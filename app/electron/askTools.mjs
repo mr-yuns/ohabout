@@ -217,12 +217,13 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
       return ok({ items });
     },
     search_messages: reading(({ query, workspace }) => {
+      // 전체 보기에서는 다이렉트 메시지를 넘기지 않아요. workspace 로 좁혀도 같아요(채널이 있는 워크스페이스 번호만 받아요).
       let space = spaceId;
       if (space === null && workspace !== undefined && workspace !== null) {
-        if (!rooms().some((r) => r.spaceId === workspace)) return refuse(ASK_TOOL_TEXT.space);
+        if (!isId(workspace) || !rooms().some((r) => !r.dm && r.spaceId === workspace)) return refuse(ASK_TOOL_TEXT.space);
         space = workspace;
       }
-      const picked = pickExcerpts(d.index, { question: typeof query === 'string' ? query.slice(0, 200) : '', spaceId: space, screen: d.screen });
+      const picked = pickExcerpts(d.index, { question: typeof query === 'string' ? query.slice(0, 200) : '', spaceId: space, screen: d.screen, channelsOnly: spaceId === null });
       const shaped = picked.map((x, i) => ({ x, n: nextN + i }));
       const { messages } = fit('messages', shaped.map(({ x, n }) => ({ n, roomId: x.roomId, room: line(x.roomTitle, 80), author: line(x.authorName, 80), at: x.createdAt, threadId: x.threadId ?? null, text: fence(x.text) })));
       for (const m of messages) {

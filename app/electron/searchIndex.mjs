@@ -642,9 +642,10 @@ export class SearchIndex {
    * AI에게 묻기(askRun.mjs)가 읽을 글 고르기: 낱말 여러 개 가운데 더 많이 든 글, 같으면 새 글부터 limit 건 + 가장 최근 글 recent 건.
    * 내가 참여한 방(색인에 있는 방)의 글만, spaceId 를 주면 그 워크스페이스의 방만 봅니다. 풀지 못한 글·지운 글·차단한 사람의 글은 색인에 없거나 여기서 뺍니다.
    * 화면 찾기와 달리 글 전문(text)을 돌려주므로, 밖으로 보낼 때는 부르는 쪽이 글자 수를 줄여야 합니다.
+   * channelsOnly: 다이렉트 메시지와 종류를 모르는 방은 읽지 않아요. 전체 보기(spaceId 없음)는 늘 그렇고, 전체 보기에서 워크스페이스로 좁힐 때도 부르는 쪽이 켜요.
    * @returns {Array<{id, roomId, threadId, authorName, authorIsAi, roomTitle, createdAt, text, score}>}
    */
-  excerpts(tokens, spaceId = null, { limit = 40, recent = 6, skip = null, recentInHitRooms = false } = {}) {
+  excerpts(tokens, spaceId = null, { limit = 40, recent = 6, skip = null, recentInHitRooms = false, channelsOnly = false } = {}) {
     const wanted = (Array.isArray(tokens) ? tokens : []).map((t) => String(t || '').normalize('NFC').trim()).filter((t) => t.length >= 2);
     const matchers = wanted.map((t) => [t, queryMatcher(t)]);
     const scored = [];
@@ -652,7 +653,7 @@ export class SearchIndex {
     for (const [roomId, room] of this.rooms) {
       if (spaceId !== null && room.spaceId !== spaceId) continue;
       if (skip && skip.has(roomId)) continue; // 부르는 쪽이 뺀 방
-      if (spaceId === null && this.kinds.get(roomId) !== false) continue; // 전체 보기: 다이렉트 메시지와 종류를 모르는 방은 읽지 않음(실패하면 닫히는 쪽)
+      if ((spaceId === null || channelsOnly) && this.kinds.get(roomId) !== false) continue; // 전체 보기: 다이렉트 메시지와 종류를 모르는 방은 읽지 않음(실패하면 닫히는 쪽)
       for (const m of this.byRoom.get(roomId)?.values() || []) {
         if (this.authorBlocked(m.authorId)) continue;
         let score = 0;
