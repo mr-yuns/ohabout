@@ -118,6 +118,64 @@ test('앱 버전 확인(426)·서버 오류의 안내 문구도 요청의 언어
   assert.equal(en426.error.message, 'You need to update the app to use it. Click "Update" at the bottom left.');
 });
 
+const enFetch = (path, init = {}) => fetch(base + path, { ...init, headers: { 'Content-Type': 'application/json', ...PROTO_HEADER, 'X-Room-Lang': 'en', ...(init.headers || {}) } });
+
+test('영어: 파일 길(fileFail)·브라우저 출처 거절(refuse)·서버 오류(500)·게임 이름 문구도 영어, detail 은 그대로', async () => {
+  const noFile = await (await enFetch(`/api/rooms/${roomId}/files/deadbeef`, { headers: { Authorization: `Bearer ${token}` } })).json();
+  assert.equal(noFile.error.code, 'no_file');
+  assert.ok(noFile.error.message && !/[가-힣]/.test(noFile.error.message), noFile.error.message);
+  const cross = await enFetch('/api/login', { method: 'POST', headers: { Origin: 'https://evil.example' }, body: '{}' });
+  assert.equal(cross.status, 403);
+  assert.deepEqual((await cross.json()).error, { code: 'cross_site', message: en.cross_site });
+  const crossKo = await fetch(`${base}/api/login`, { method: 'POST', headers: { ...PROTO_HEADER, Origin: 'https://evil.example' }, body: '{}' });
+  assert.equal((await crossKo.json()).error.message, ko.cross_site, '헤더 없으면 한국어');
+  const strict = createRoomServer({ rateLimit: false, allowedHosts: ['room.corp.example'], dbPath: join(mkdtempSync(join(tmpdir(), 'ohabout-errloc-')), 'room.db') });
+  await new Promise((r) => strict.server.listen(0, '127.0.0.1', r));
+  try {
+    const bad = await fetch(`http://127.0.0.1:${strict.server.address().port}/api/me`, { headers: { 'X-Room-Lang': 'en' } });
+    assert.equal(bad.status, 421);
+    assert.deepEqual((await bad.json()).error, { code: 'bad_host', message: en.bad_host_2 });
+  } finally { await strict.close(); strict.db.close(); }
+  // detail 은 번역하지 않고 그대로: 가입 인증번호 틀림의 남은 횟수
+  const sc = createRoomServer({ rateLimit: false, backupDir: '', signupCode: true, mailer: { send: async () => {} }, dbPath: join(mkdtempSync(join(tmpdir(), 'ohabout-errloc-')), 'room.db') });
+  await new Promise((r) => sc.server.listen(0, '127.0.0.1', r));
+  try {
+    const scBase = `http://127.0.0.1:${sc.server.address().port}`;
+    const send = async (l) => appClient(async (method, path, body) => {
+      const res = await fetch(scBase + path, { method, headers: { 'Content-Type': 'application/json', ...PROTO_HEADER, ...(l ? { 'X-Room-Lang': l } : {}) }, body: body == null ? undefined : JSON.stringify(body) });
+      return { status: res.status, ...(await res.json()) };
+    })('POST', '/api/signup', { email: 'a@example.com', name: '가', password: 'password-test-1', code: '123456' });
+    const [koErr, enErr] = [(await send()).error, (await send('en')).error];
+    assert.equal(enErr.code, 'bad_code');
+    assert.ok(enErr.detail && 'left' in enErr.detail, JSON.stringify(enErr));
+    assert.deepEqual(enErr.detail, koErr.detail);
+    assert.notEqual(enErr.message, koErr.message);
+    assert.ok(!/[가-힣]/.test(enErr.message), enErr.message);
+  } finally { await sc.close(); sc.db.close(); }
+  // 서버 안에서 난 오류: 안내 문구만(내부 내용 없음)
+  srv.db.exec("CREATE TRIGGER boom BEFORE UPDATE ON room_prefs BEGIN SELECT RAISE(ABORT, 'secret-internal-detail'); END; CREATE TRIGGER boom2 BEFORE INSERT ON room_prefs BEGIN SELECT RAISE(ABORT, 'secret-internal-detail'); END;");
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const res = await enFetch(`/api/rooms/${roomId}/prefs`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ muted: true }) });
+    assert.equal(res.status, 500);
+    assert.deepEqual((await res.json()).error, { code: 'server_error', message: en.server_error });
+  } finally { console.error = quiet; srv.db.exec('DROP TRIGGER boom; DROP TRIGGER boom2;'); }
+});
+
+test('영어 게임 문구에 한국어 게임 이름이 섞이지 않음(주사위·돌림판)', async () => {
+  const send = (type, extra) => raw('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body: `v1.${'A'.repeat(16)}.${'A'.repeat(32)}`, keyVersion: 1, meta: { game: { type, ...extra } } }, token);
+  const withLang = async (l, fn) => { lang = l; try { return await fn(); } finally { lang = undefined; } };
+  const msgs = [];
+  for (const [type, extra] of [['dice', { players: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }], ['dice', { referee: { ai: true } }], ['quiz', { players: [1, 2] }]]) {
+    const r = await withLang('en', () => send(type, extra));
+    if (r.error?.code === 'bad_game') msgs.push(r.error.message);
+  }
+  assert.ok(msgs.some((m) => /^Dice can be played by 1 to 10 players\./.test(m)), msgs.join(' | '));
+  assert.ok(msgs.some((m) => /^Dice has no referee\./.test(m)), msgs.join(' | '));
+  for (const m of msgs) assert.ok(!/[가-힣]/.test(m), m);
+});
+
 test('사전: 서버 코드가 쓰는 errors.* 키는 두 언어에 모두 있고, 두 언어의 키가 같고, 쓰지 않는 키가 없음', () => {
   const dir = new URL('../src/', import.meta.url).pathname;
   const files = ['server.js', 'games.js', 'svcBots.js', 'svcConnect.js', 'svcTriggers.js', ...readdirSync(join(dir, 'connectors')).filter((f) => f.endsWith('.js')).map((f) => `connectors/${f}`)];

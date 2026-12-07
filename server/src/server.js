@@ -8138,7 +8138,7 @@ export function createRoomServer({
     const t0 = performance.now();
     res.once('close', () => { try { logRequest(req, res, t0); } catch {} });
     res.setHeader('Cache-Control', 'no-store');
-    req.locale = requestLocale(req); // Accept-Language 에서 고른 언어 코드(헤더가 없으면 'ko'). 오류 문구·메일·알림이 이 언어를 따라요.
+    req.locale = requestLocale(req); // X-Room-Lang 에서 고른 언어 코드(헤더가 없으면 'ko'). 오류 문구·메일·알림이 이 언어를 따라요.
     const refuse = (status, code, key) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: { code, message: errorText(req.locale, key) } }));
