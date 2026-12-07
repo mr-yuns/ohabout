@@ -24,13 +24,17 @@ function Card({ card, onOpenScreen, onCard, onFix }) {
   const [st, setSt] = useState('idle'); // idle | busy | done | undone | kept | dropped | opened
   const [record, setRecord] = useState(null);
   const [why, setWhy] = useState('');
-  async function go(fn) {
+  const pending = useRef(false); // 누른 동작이 끝나기 전의 두 번째 클릭은 무시해요
+  // 실패하면 누르기 전 상태(back)로 돌아가요. 되돌리기가 실패해도 적용은 그대로니 'done'(과 record)을 지켜요.
+  async function go(back, fn) {
+    if (pending.current) return;
+    pending.current = true;
     setSt('busy'); setWhy('');
-    try { await fn(); } catch (e) { setSt('idle'); setWhy(e?.message || CARD_FAILED); }
+    try { await fn(); } catch (e) { setSt(back); setWhy(e?.message || CARD_FAILED); } finally { pending.current = false; }
   }
   const open = () => { if (onOpenScreen(card)) setSt('opened'); else setWhy('이 화면은 지금 열 수 없어요'); };
-  const apply = () => go(async () => { setRecord(await onCard.apply(card)); setSt('done'); });
-  const undo = () => go(async () => { setSt((await onCard.undo(card, record)) === 'undone' ? 'undone' : 'kept'); });
+  const apply = () => go('idle', async () => { setRecord(await onCard.apply(card)); setSt('done'); });
+  const undo = () => go('done', async () => { setSt((await onCard.undo(card, record)) === 'undone' ? 'undone' : 'kept'); });
   const busy = st === 'busy';
   return (
     <div className="ak-card" data-kind={card.kind}>

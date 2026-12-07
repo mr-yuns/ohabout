@@ -28,3 +28,11 @@ test('사용 안내: 찾기와 AI에게 묻기에 카드 설명', () => {
   assert.match(body, /카드를 보여 주고, \[열기\]·\[적용\]을 눌러야 실행돼요/);
   assert.ok(body.length <= 700, String(body.length));
 });
+
+test('답 창 카드: 되돌리기가 실패해도 적용 상태와 기록을 지키고, 누르는 중 두 번째 클릭은 무시', () => {
+  assert.match(panel, /async function go\(back, fn\)/);
+  assert.match(panel, /if \(pending\.current\) return;/);
+  assert.match(panel, /catch \(e\) \{ setSt\(back\)/);
+  assert.match(panel, /const undo = \(\) => go\('done', /);
+  assert.match(panel, /const apply = \(\) => go\('idle', /);
+});
