@@ -187,7 +187,7 @@ const THEME_MODES = ['system', 'light', 'dark'];
 const ACCENTS = [...ACCENT_PRESETS.map((a) => a.value), 'custom'];
 const themeSummary = (t, theme) => {
   const now = cleanTheme(theme);
-  return `${t(`settings.mode.${THEME_MODES.includes(now.mode) ? now.mode : THEME_MODES[0]}`)} · ${now.accent === 'custom' ? t('settings.accent.custom') : t(`settings.accent.${ACCENTS.includes(now.accent) ? now.accent : ACCENT_PRESETS[0].value}`)}`;
+  return `${t(`settings.mode.${THEME_MODES.includes(now.mode) ? now.mode : THEME_MODES[0]}`)} · ${t(`settings.accent.${ACCENTS.includes(now.accent) ? now.accent : ACCENT_PRESETS[0].value}`)}`;
 };
 const hexOf = (text) => { const t = String(text || '').trim().replace(/^#/, ''); return /^[0-9a-f]{6}$/i.test(t) ? `#${t.toLowerCase()}` : ''; };
 
