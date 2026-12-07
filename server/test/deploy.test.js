@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
@@ -984,6 +984,8 @@ function signedMacRelease(w) {
   writeFileSync(join(stage, 'deploy.sh'), readFileSync(SCRIPT));
   writeFileSync(join(stage, 'scripts', 'stage-signed-mac.mjs'), readFileSync(new URL('../scripts/stage-signed-mac.mjs', import.meta.url)));
   writeFileSync(join(electron, 'update.mjs'), readFileSync(new URL('../../app/electron/update.mjs', import.meta.url)));
+  // update.mjs 가 쓰는 번역 모음과 그 도우미(app/core)도 같은 자리에 둠(실제 체크아웃에는 이미 있음)
+  cpSync(new URL('../../app/core', import.meta.url), join(stage, '..', 'app', 'core'), { recursive: true });
   const keys = generateKeyPairSync('ed25519');
   const publicKey = keys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   writeFileSync(join(electron, 'releaseKey.mjs'), `export const RELEASE_PUBLIC_KEYS = [${JSON.stringify(publicKey)}];`);
