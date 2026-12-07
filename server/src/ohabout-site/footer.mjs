@@ -1,9 +1,11 @@
 import { wordmark, homeLabel } from './brand.mjs';
 import { ohaboutPagePath } from './routes.mjs';
 
+const CONTACT = { en: 'Contact us', ko: '문의' };
+
 export function renderOhaboutFooter({ lang, t }) {
   const links = [
-    ['docs', t.docs], ['changelog', t.changelog], ['support', lang === 'en' ? 'Contact us' : '문의'],
+    ['docs', t.docs], ['changelog', t.changelog], ['support', CONTACT[lang]],
     ['privacy', t.privacy], ['terms', t.terms],
   ];
   return `<footer class="wrap foot">

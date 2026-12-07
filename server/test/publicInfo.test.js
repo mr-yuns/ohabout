@@ -15,23 +15,23 @@ async function web(t, options = {}) {
 
 test('로그인 없이 설치 안내에서 지원, 개인정보, 이용약관을 연다', async (t) => {
   const base = await web(t, { supportEmail: 'help+trial@example.com', backupKeep: 9 });
-  const home = await (await fetch(base)).text();
+  const home = await (await fetch(base + '/ko')).text();
   for (const [path, title] of [['support', '고객 지원'], ['privacy', '개인정보처리방침'], ['terms', '이용약관']]) {
-    assert.ok(home.includes(`href="/${path}"`));
-    const response = await fetch(`${base}/${path}`);
+    assert.ok(home.includes(`href="/ko/${path}"`));
+    const response = await fetch(`${base}/ko/${path}`);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /^text\/html/);
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
     assert.match(response.headers.get('content-security-policy'), /default-src 'none'.*frame-ancestors 'none'/);
     assert.match(await response.text(), new RegExp(`<h1>${title}</h1>`));
-    const header = await fetch(`${base}/${path}`, { method: 'HEAD' });
+    const header = await fetch(`${base}/ko/${path}`, { method: 'HEAD' });
     assert.equal(header.status, 200);
     assert.equal(await header.text(), '');
   }
-  const support = await (await fetch(base + '/support')).text();
+  const support = await (await fetch(base + '/ko/support')).text();
   assert.match(support, /href="mailto:help\+trial@example\.com"/);
   assert.match(support, /비밀번호/);
-  const privacy = await (await fetch(base + '/privacy')).text();
+  const privacy = await (await fetch(base + '/ko/privacy')).text();
   assert.match(privacy, /9일/);
   assert.match(privacy, /발췌/);
   // 개인정보 안내의 AI 제공자: Claude Code·Codex 와 Mac 에서 연결한 에이전트 CLI(ACP) 모두를 적습니다. API 키로 연결한 공급자는 없앴습니다.
@@ -45,10 +45,10 @@ test('로그인 없이 설치 안내에서 지원, 개인정보, 이용약관을
 
 test('지원 주소를 설정하지 않은 서버는 초대한 관리자에게 안내한다', async (t) => {
   const base = await web(t, { backupDir: '' });
-  const support = await (await fetch(base + '/support')).text();
+  const support = await (await fetch(base + '/ko/support')).text();
   assert.match(support, /초대를 보낸 관리자/);
   assert.doesNotMatch(support, /mailto:/);
-  const privacy = await (await fetch(base + '/privacy')).text();
+  const privacy = await (await fetch(base + '/ko/privacy')).text();
   assert.doesNotMatch(privacy, /최대 14일/);
 });
 

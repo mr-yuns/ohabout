@@ -252,8 +252,9 @@ test('수락한 구성원은 방 열쇠를 따로 받고 이전 대화 범위는
 test('초대 안내는 로그인 없이 열리고 브라우저에 초대 값을 되돌려 주지 않는다', async (t) => {
   const { origin } = await setup(t);
   const token = 'x'.repeat(43);
-  const response = await fetch(origin + '/invite#' + token);
+  const response = await fetch(origin + '/invite#' + token, { headers: { 'accept-language': 'ko' } });
   assert.equal(response.status, 200);
+  assert.match(response.headers.get('vary'), /Accept-Language/);
   assert.match(response.headers.get('content-type'), /text\/html/i);
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
@@ -265,6 +266,18 @@ test('초대 안내는 로그인 없이 열리고 브라우저에 초대 값을 
   assert.match(html, /<h1>ohabout 채널 초대<\/h1>/);
   assert.match(html, /ohabout에서 열기/);
   assert.doesNotMatch(html, /이전 버전|id="legacy"/);
+  assert.match(html, /<html lang="ko">/);
+  // 언어는 주소에 담을 수 없어(앱이 만든 /invite#토큰) 쿠키 → 브라우저 언어로 정해요. 아무 정보가 없으면 영어예요.
+  for (const headers of [{}, { 'accept-language': 'fr-FR,fr;q=0.9' }, { cookie: 'ohabout_lang=en', 'accept-language': 'ko' }]) {
+    const english = await (await fetch(origin + '/invite', { headers })).text();
+    assert.match(english, /<html lang="en">/);
+    assert.match(english, /<title>Channel invite · ohabout<\/title>/);
+    assert.match(english, /Open in ohabout/);
+    assert.match(english, /aria-label="ohabout home"/);
+    assert.doesNotMatch(english.replace(/<style>[\s\S]*?<\/style>/, ''), /[가-힣]/);
+  }
+  const cookieKo = await (await fetch(origin + '/invite', { headers: { cookie: 'ohabout_lang=ko' } })).text();
+  assert.match(cookieKo, /<title>채널 초대 · ohabout<\/title>/);
 });
 
 test('유효한 링크는 방마다 50개까지 발급하고 회수하면 자리를 비운다', async (t) => {

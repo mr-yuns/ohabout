@@ -531,8 +531,8 @@ export const documentation = {
         ['create', 'Create a channel', [
           'New channels created on Mac are private. People in the same workspace join by invitation.',
         ], [
-          'Choose a workspace on the left, open Channels (채널), then select New channel (새 채널).',
-          'Under 함께할 사람, select the people to invite. Enter a channel name in 채널 이름, for example Saturday walks. You can also invite people later.',
+          'Choose a workspace on the left, open Channels, then select New channel.',
+          'Under People to add, select the people to invite. Enter a channel name in Channel name, for example Saturday walks. You can also invite people later.',
           'Choose how the conversation will run. Open More settings to add a description or select another workspace.',
           'Create the channel and send the first message.',
         ]],
@@ -581,15 +581,15 @@ export const documentation = {
           'You can read the original message and its replies together in the thread.',
         ], [
           'Find the message you want to respond to in a channel or direct message.',
-          'Choose Reply in thread (스레드에 답글) on the message.',
+          'Choose Reply in thread on the message.',
           'Send your response from the thread and check that it appears beneath the original message.',
         ]],
         ['files', 'Find something people shared', [
           'Press ⌘K on Mac to look up a message. If you already know the conversation and want an attachment, open its files and links.',
         ], [
-          'In a direct message, open More (더 보기) at the top, then Files and links (파일·링크).',
+          'In a direct message, open More at the top, then Files and links.',
           'For eight or fewer items, choose from the list. With nine or more files and links, type part of a filename, URL or sender’s name in the search field.',
-          'Select the filename to open it. To read the message it came with, choose Go to message (메시지로 이동) beside the file.',
+          'Select the filename to open it. To read the message it came with, choose Go to message beside the file.',
         ]],
       ],
       links: [['doc-channels', 'Talk in a channel'], ['doc-dms', 'Send a direct message']],
@@ -621,10 +621,10 @@ export const documentation = {
         ['connect', 'Install and connect from your Mac', [
           'ohabout uses the agent’s command-line tool (CLI) and the account you sign in to on this Mac. Set up your provider account first, then connect the agent in the app.',
         ], [
-          'In the Mac app, press ⌘ and comma to open Settings, then go to Agent Connections (에이전트 연결). Expand the rest of the list if your agent is hidden.',
-          'Open the ⋯ menu next to the agent and choose its installation and usage guide (설치·사용 안내 열기). Follow the provider’s instructions to install and sign in from Terminal. For example, use codex login for Codex or kiro-cli login for Kiro.',
-          'Return to the app, select Check again (다시 확인) at the top, and choose Connect (연결) next to your agent. Use Connect all to connect several installed agents at once.',
-          'If the row asks you to sign in, choose Sign in (로그인). A connected ACP agent also has this action in its ⋯ menu. Complete sign-in in Terminal, then return to the app to check the status again.',
+          'In the Mac app, press ⌘ and comma to open Settings, then go to Agent Connections. Expand the rest of the list if your agent is hidden.',
+          'Open the ⋯ menu next to the agent and choose its installation and usage guide. Follow the provider’s instructions to install and sign in from Terminal. For example, use codex login for Codex or kiro-cli login for Kiro.',
+          'Return to the app, select Check again at the top, and choose Connect next to your agent. Use Connect all to connect several installed agents at once.',
+          'If the row asks you to sign in, choose Sign in. A connected ACP agent also has this action in its ⋯ menu. Complete sign-in in Terminal, then return to the app to check the status again.',
         ]],
         ['acp', 'Choose an ACP agent', [
           'ACP is the protocol the app uses to chat with supported agents such as Kiro and Gemini CLI. Their replies appear in the ohabout task window, and the app uses the launch command and ACP arguments for the selected agent. Agents in the terminal group open their CLI in a terminal tab for the working folder.',
@@ -634,18 +634,18 @@ export const documentation = {
         ['defaults', 'Set a default platform and start a task', [
           'The default platform is available for new tasks and sets the personal bot’s default in new channels and direct messages. Use the settings in an individual conversation to manage an agent choice pinned there.',
         ], [
-          'At the top of Agent Connections, choose a connected interactive agent from Default platform (기본 플랫폼). You can also make an agent the default from its ⋯ menu.',
-          'If you regularly work in one folder, select it under Default working folder (기본 작업 폴더). You can choose a different folder for each new task.',
-          'Open New task (새 작업) from Agents in the sidebar, select the agent and a working folder, and start the task. To check the connection, try “Tell me what you can help with in this folder without changing any files.”',
+          'At the top of Agent Connections, choose a connected interactive agent from Default platform. You can also make an agent the default from its ⋯ menu.',
+          'If you regularly work in one folder, select it under Default working folder. You can choose a different folder for each new task.',
+          'Open New task from Agents in the sidebar, select the agent and a working folder, and start the task. To check the connection, try “Tell me what you can help with in this folder without changing any files.”',
         ]],
         ['options', 'Choose a model and an approval setting', [
           'Expand the connected agent’s row to choose defaults for the model, approvals, and any settings supplied by that agent. An ACP agent may supply its own model list and modes. You can start with its defaults while the list loads or if the agent supplies no choices.',
-          'Ask every time (매번 묻기) shows an approval card whenever the ACP agent asks. Auto-accept edits allows reads, searches, and edits whose paths can be verified inside the working folder. Commands and access outside that folder still prompt. Skip all permissions requires confirmation and grants most requests automatically. The app still asks about requests to access sensitive or protected files or change modes.',
+          'Ask every time shows an approval card whenever the ACP agent asks. Auto-accept edits allows reads, searches, and edits whose paths can be verified inside the working folder. Commands and access outside that folder still prompt. Skip all permissions requires confirmation and grants most requests automatically. The app still asks about requests to access sensitive or protected files or change modes.',
           'An agent’s own autonomous mode can act without sending an approval request to the app. When getting started, use Ask every time and check whether the agent offers a chat or planning mode. Options you choose in a conversation apply to that conversation only.',
         ]],
         ['share-bot', 'Use agents in tasks and chat', [
           'Start an agent task to look through material, then share the parts you choose in a channel or DM. Check your personal bot settings if you want others to be able to mention your agent.',
-          'Your Mac and the app must be online to answer bot mentions. If you are asked to approve other people’s requests before they run, open Bot settings and check the agent under Safe run status (안전 실행 상태). You can run the check again from that list.',
+          'Your Mac and the app must be online to answer bot mentions. If you are asked to approve other people’s requests before they run, open Bot settings and check the agent under Safe run status. You can run the check again from that list.',
         ]],
       ],
       links: [['doc-personal-bots', 'Set up your personal bot'], ['doc-agent-workspace', 'Continue in an agent workspace'], ['doc-troubleshooting', 'Troubleshoot agent connections']],
@@ -741,7 +741,7 @@ export const documentation = {
         ['create', 'Open and close a poll', [
           'If you set a deadline, the poll closes at that time. The author can also close the poll early from its card.',
         ], [
-          'Open the + menu next to the message field and select Create poll (투표 만들기).',
+          'Open the + menu next to the message field and select Create poll.',
           'Add a question such as “When should we meet?” and at least two choices, such as “Saturday morning” and “Sunday afternoon.” Choose whether people can select multiple answers or set a deadline.',
           'Post the poll. Members can vote by selecting options on the card.',
           'Read the vote counts and number of participants on the card.',
@@ -819,19 +819,19 @@ export const documentation = {
           'Check your verification email and approval status. If you can sign in and still cannot see a channel, confirm the workspace and invitation with the person who invited you.',
         ]],
         ['agent-connection', 'I cannot connect my agent', [
-          'Open Agent Connections (에이전트 연결) in Settings to see the status of the agent on your Mac.',
+          'Open Agent Connections in Settings to see the status of the agent on your Mac.',
         ], [
-          'If the agent shows as disconnected, choose Connect (연결). If it needs to be installed or the app cannot find it, use the installation guide from the ⋯ menu. If Terminal cannot find the executable either, check the provider’s PATH instructions.',
-          'If sign-in is required or the app could not confirm it, choose Sign in (로그인) on the row or in the ACP agent’s ⋯ menu. Finish signing in from Terminal, then return to the app and select Check again (다시 확인).',
+          'If the agent shows as disconnected, choose Connect. If it needs to be installed or the app cannot find it, use the installation guide from the ⋯ menu. If Terminal cannot find the executable either, check the provider’s PATH instructions.',
+          'If sign-in is required or the app could not confirm it, choose Sign in on the row or in the ACP agent’s ⋯ menu. Finish signing in from Terminal, then return to the app and select Check again.',
           'If the agent looks ready but a task will not open, check the agent name and error message. If the ACP session asks for authentication, sign back in with the provider and retry the task.',
         ]],
         ['agent-options', 'The ACP model or settings list is empty', [
-          'If the model list failed to load, select Retry (다시 받기) in the expanded agent row. If you have never loaded it, you may see Fetch now (지금 받기) instead. If the agent supplies no choices, the app uses the agent’s defaults.',
+          'If the model list failed to load, select Retry in the expanded agent row. If you have never loaded it, you may see Fetch now instead. If the agent supplies no choices, the app uses the agent’s defaults.',
           'If a task also fails, tell support the agent name, Mac app and CLI versions, status shown in Agent Connections, and error message.',
         ]],
         ['bot', 'A bot is not replying', [
           'Type @ in the conversation and check that the bot appears in the list. A personal bot needs its connected Mac and app online. For a service bot, check its placements, mention setting, caller permissions and whether the execution Mac is online.',
-          'If your personal bot only fails to answer other people, check who can call it in that conversation and look for an approval request on your Mac. After a CLI update, you can recheck Safe run status (안전 실행 상태) under Bot settings.',
+          'If your personal bot only fails to answer other people, check who can call it in that conversation and look for an approval request on your Mac. After a CLI update, you can recheck Safe run status under Bot settings.',
         ]],
         ['files', 'I cannot see a shared file', [
           'Check the destination conversation and the list of attachments you sent. If the problem repeats, note the app version, the time, and the error shown before reaching out.',
