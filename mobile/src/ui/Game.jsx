@@ -9,6 +9,7 @@ import {
   cancelLine, fairness, fairnessText, gameActions, gamePostError, gameFoot, gameName, gamePill, gamePreviewLine, gameRecordKind, gameRequest, gameResultText, refreshGame, remainingMs, runGameAction, setupDefaults, setupDesc,
   setupModeHint, splitItems, useGame, useGamePrivate,
 } from '@app/lib/games.js';
+import { catalogPeople, catalogReason, catalogTime, groupLabel } from '@app/lib/gameNames.js';
 import { GameRecordBody } from '@app/components/GameRecord.jsx';
 import { QuickBody } from '@app/components/GameBodies.jsx';
 import { MapThumb } from '@app/components/MarbleRace.jsx';
@@ -303,19 +304,19 @@ export function GamePickerSheet({ open, room, roomId, dm = false, onPick, onClos
     <Sheet open={open} onClose={onClose} title={t('games.gameUi.pickTitle')}>
       <p className="sheet-note">{t('mobile.game.pickNote')}{live != null ? t('games.gameUi.pickLive', { n: live, max: GAMES_PER_ROOM }) : <LoadingText className="game-pick-wait" text={t('games.gameUi.pickWait')} />}</p>
       {GAME_GROUPS.map((group) => (
-        <section key={group.id} className="game-pick-group" aria-label={group.label}>
-          <h3>{group.label}</h3>
+        <section key={group.id} className="game-pick-group" aria-label={groupLabel(group)}>
+          <h3>{groupLabel(group)}</h3>
           <div className="game-pick-grid">
             {GAME_CATALOG.filter((e) => e.group === group.id).map((entry, i) => {
               const st = catalogState(entry, { dm, live: live ?? 0 });
               // 사다리 만들기는 아직 폰에 없어 Mac 에서 해요(폰은 사다리 카드도 없음). 칸이 좁아 "Mac에서만"으로 줄여 써요.
               // 진행 중인 게임 수를 받기 전에도 바로 고를 수 있어요(Mac 고르기 창과 같음). 가득 찼으면 받은 뒤 흐리게 바뀌고 서버도 막아요.
               const enabled = st.enabled && !entry.legacy;
-              const reason = entry.legacy ? t('mobile.game.macOnly') : st.reason;
+              const reason = entry.legacy ? t('mobile.game.macOnly') : catalogReason(entry, { dm, live: live ?? 0 });
               return (
                 <button key={entry.type} type="button" className={`game-tile${enabled ? '' : ' dim'}`} disabled={!enabled} onClick={() => { haptic('tap'); onPick(entry.type); }}>
                   <span className={`game-tile-icon t${i % 6}`}><GameIcon type={entry.type} size={18} /></span>
-                  <span className="game-tile-text"><b>{entry.name}</b><small>{enabled ? `${entry.people} · ${entry.time}` : reason || `${entry.people} · ${entry.time}`}</small></span>
+                  <span className="game-tile-text"><b>{gameName(entry.type)}</b><small>{enabled ? `${catalogPeople(entry)} · ${catalogTime(entry)}` : reason || `${catalogPeople(entry)} · ${catalogTime(entry)}`}</small></span>
                 </button>
               );
             })}

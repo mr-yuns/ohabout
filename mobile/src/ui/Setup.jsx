@@ -81,7 +81,7 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
       patch({ prefs: out.prefs });
     } catch (e) { patch({ prefs: before }); toast?.(errorText(e), 'bad'); }
   };
-  const swatches = [...ACCENT_PRESETS, { value: 'custom', label: t('mobile.me.accentCustom') }];
+  const swatches = [...ACCENT_PRESETS.map((a) => ({ value: a.value, label: t(`settings.accent.${a.value}`) })), { value: 'custom', label: t('mobile.me.accentCustom') }];
   const setTheme = (p) => { haptic('select'); setShared?.('theme', { ...theme, ...p, ...(p.accent === 'custom' && !theme.custom ? { custom: DEFAULT_CUSTOM_ACCENT } : {}) }); };
 
   if (key === 'push') return (

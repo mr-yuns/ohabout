@@ -17,7 +17,7 @@ const reportWhen = (iso, today) => { const w = shortWhen(iso); return w === cloc
 const dayText = (iso) => dateText(iso);
 const TRACK = ['new', 'reviewing', 'resolved'];
 
-function ReportDetail({ item, onClose }) {
+export function ReportDetail({ item, onClose }) {
   const { t } = useT();
   const now = item.status === 'dismissed' ? 2 : Math.max(0, TRACK.indexOf(item.status));
   const labels = [REPORT_STATES.new, REPORT_STATES.reviewing, item.status === 'dismissed' ? REPORT_STATES.dismissed : REPORT_STATES.resolved];
