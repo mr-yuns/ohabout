@@ -409,4 +409,32 @@ export default {
     unfinished: '{name} 작업을 끝내지 못했어요.',
     relay: '{name}가 알려 준 오류를 그대로 옮겨요: {detail}',
   },
+  // 내 AI 일의 진행 이름표(core/jobLabel.mjs): 방에는 이 한국어 글이 그대로 가고, 화면은 열쇠로 다시 그려요. 그래서 ko 는 예전 글과 같아야 해요.
+  job: {
+    handoff: '넘겨받은 요청을 하는 중',
+    mention: '부른 봇이 답변을 준비하고 있어요',
+    redraft: '답을 다시 쓰고 있어요',
+    investigate: '질문을 조사하고 있어요',
+    reinvestigate: '질문을 다시 조사하고 있어요',
+    approval: '승인 기다리는 중',
+    resume: '이어서 일하고 있어요',
+    download: '첨부를 다운로드하고 있어요',
+    editedQuestion: '수정된 질문을 다시 조사하고 있어요',
+    processing: '처리하는 중',
+    command: '명령을 실행하고 있어요',
+    background: '백그라운드 실행 결과를 보고 있어요',
+    catchUp: '놓친 내용을 요약하고 있어요',
+    polish: '문장을 다듬고 있어요',
+    tool: '도구로 확인하고 있어요',
+    review: '작성한 답을 담당자가 확인하고 있어요',
+    flowPlan: '할 일을 정리하고 있어요',
+    flowWork: '할 일을 작업하고 있어요',
+    soloWait: '다른 작업이 끝난 뒤 시작해요',
+  },
+  // 세션 이름(작업 흐름 세션, 목록에서 만든 갈래). title·name 은 정리한 세션 이름
+  session: {
+    flow: '{title} · 작업 흐름',
+    branch: '{name} 분기',
+    untitled: '작업',
+  },
 };

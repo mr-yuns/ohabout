@@ -301,6 +301,30 @@ export default {
       todoNotFound: 'Can\'t find the to-do.',
       todoGone: 'The to-do is gone or isn\'t yours.',
       pendingResult: 'There\'s a result to check. Approve or discard it first.',
+      // Notes in the to-do suggestion review (flowRunner.mjs). Titles are shortened; titles lists the ones left out
+      recipientUnknown: (p) => `Couldn't tell from the sources who in another stage should get "${p.question}". Choose a recipient.`,
+      ownerUnknown: (p) => `Couldn't find the owner '${p.owner}' for "${p.title}", so it was left out of the suggestion.`,
+      alreadyListed: (p) => `"${p.title}" is already listed for the same owner with the same done criteria.`,
+      trimmed: (p) => `There were too many to-dos, so only the first ${p.max} were kept: ${[].concat(p.titles ?? []).map((x) => `"${x}"`).join(', ')}.`,
+      // The second column of a held line ("what | who or what it waits for")
+      heldDecision: 'The owner needs to decide.',
+      heldEnv: 'Needs the owner to connect a work environment or provide run results.',
+      // Rows in the workspace log (research and planning turns, turns I asked for, result review)
+      briefTask: (p) => `Organizing the base document for the '${p.stage}' stage (reading links, guide and folders)`,
+      planTask: (p) => `Organizing to-dos for the '${p.stage}' stage`,
+      rowExtra: (p) => `Added instructions to the to-do "${p.title}". Please continue.`,
+      rowAnswered: (p) => `An answer came in for the to-do "${p.title}". Please continue.`,
+      rowStart: (p) => `Please work on the to-do "${p.title}".`,
+      askSelf: (p) => `The to-do "${p.title}" is blocked and needs my answer.`,
+      blockedNoAsker: (p) => `The to-do "${p.title}" is blocked, but no one could be found to ask.`,
+      selfLater: (p) => `Questions for me will be asked again after the others answer: ${p.text}`,
+      blockedAsk: (p) => `The to-do "${p.title}" is blocked, so I'll ask ${[].concat(p.names ?? []).join(', ')}.`,
+      done: (p) => `Finished the to-do "${p.title}".`,
+      answerKept: (p) => `The answer for "${p.title}" is saved. Tap [Start] to continue.`,
+      busyHere: 'The workspace is busy with something else in this channel.',
+      askPostFailedTo: (p) => `Couldn't post the question to ${p.name}. ${p.error}`,
+      // Heading for run evidence added to the end of the handoff (the next owner and their AI see it)
+      proofHead: 'Run evidence:',
     },
     solo: {
       inUse: (p) => `It's in use in the work area of ${placeOf(p)}.`,
@@ -400,6 +424,8 @@ export default {
       botCallStopped: 'Stopped the bot call.',
       botReadReason: (p) => `Request from ${p.caller}${p.why ? ` · ${p.why}` : ''}`,
       botReadAs: (p) => `${p.path} (requested as: ${p.name})`,
+      // Who asked, for question research (the research prompt and the approval window). bot means their bot asked
+      asker: (p) => `${p.name}${p.bot ? "'s bot" : ''}${p.role ? ` (${p.role})` : ''}`,
       mentionReason: (p) => `Question from ${p.name || 'a member'} · ${p.question}`,
       secretWithheld: (p) => `The ${WHAT[p.what] || p.what} has something that looks like a secret that couldn't all be hidden, so it isn't shown. Make it again.`,
       secretHidden: (p) => `Hid something that looks like a secret in the ${WHAT[p.what] || p.what}.`,
@@ -569,6 +595,16 @@ export default {
         other: "To-do suggestions can't be requested right now.",
       },
       notReadyPlan: (p) => `${whyText(p)} The bot can't work. Check your role and bot platform.`,
+      // Notes from checking suggested to-dos against the source, and why questions weren't posted (flow.mjs). Questions and lines are cut to one line
+      ungrounded: (p) => `Left out "${p.title}" because its basis couldn't be found in the documents.`,
+      docSwap: (p) => `Left out "${p.title}" because it turned the result the source asked for into writing a document.`,
+      ownerConflict: (p) => `Left out "${p.title}" because different owners were suggested for it.`,
+      credential: 'Left out a question asking for credentials in plain text. For work that needs access, the owner should check permissions first.',
+      askNone: (p) => `Couldn't find '${p.name}' in this channel, so the question wasn't posted. Question: ${p.text}`,
+      askAmbiguous: (p) => `There's more than one '${p.name}' in this channel, so the question wasn't posted. Question: ${p.text}`,
+      askMe: (p) => `The question was for me, so it wasn't posted. Question: ${p.text}`,
+      askUnknown: (p) => `Couldn't tell who the question was for, so it wasn't posted: ${p.text}`,
+      heldCredential: 'Check access | The person who manages credentials needs to confirm.',
     },
     svc: {
       home: {

@@ -101,3 +101,76 @@ test('aiError: AI 실행부 오류 안내는 이 Mac 의 언어로 쓰고, 한�
     assert.ok(limited.resetAt > Date.now() - 1000);
   } finally { setLocale(before); }
 });
+
+test('진행 이름표: 방에는 한국어 원본을 알리고, 화면은 같은 열쇠로 보는 사람의 언어로 그려요', async () => {
+  const { jobLabel, shownJobLabel } = await import('../core/jobLabel.mjs');
+  const { progressText } = await import('../src/lib/format.js');
+  const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
+  const before = getLocale();
+  try {
+    setLocale('en');
+    assert.equal(jobLabel('processing'), '처리하는 중');
+    assert.equal(jobLabel('review'), '작성한 답을 담당자가 확인하고 있어요');
+    for (const id of ['handoff', 'mention', 'redraft', 'investigate', 'reinvestigate', 'approval', 'resume', 'download', 'editedQuestion', 'processing',
+      'command', 'background', 'catchUp', 'polish', 'tool', 'review', 'flowPlan', 'flowWork', 'soloWait']) {
+      assert.match(jobLabel(id), HANGUL, id);
+      assert.doesNotMatch(shownJobLabel(jobLabel(id)), HANGUL, id);
+    }
+    assert.doesNotMatch(progressText('놓친 내용을 요약하고 있어요'), HANGUL);
+    assert.equal(shownJobLabel('Reading files'), 'Reading files');
+    setLocale('ko');
+    assert.equal(shownJobLabel(jobLabel('catchUp')), '놓친 내용을 요약하고 있어요');
+  } finally { setLocale(before); }
+});
+
+test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는 옛 글 그대로, 영어로 그리면 한글이 없어요', async () => {
+  const { groundedPlanItems, resolveQuestions, parsePlan } = await import('../electron/flow.mjs');
+  const { getLocale, setLocale, koT, t } = await import('../core/i18n/index.mjs');
+  const members = [{ userId: 1, name: '나' }, { userId: 2, name: '지영' }, { userId: 3, name: '민수' }, { userId: 4, name: '민수' }];
+  const run = () => {
+    const notes = [];
+    groundedPlanItems([{ title: '로그인 화면', note: '그리기', evidenceId: 'G9' }], [{ id: 'G1', title: '다른 것', quote: '원문' }], notes);
+    const r = resolveQuestions([{ name: '없는사람', text: '언제 해요?' }, { name: '민수', text: '어느 쪽?' }, { name: '나', text: '내 질문' }, { name: '지영', text: '비밀번호를 알려 주세요' }],
+      members, 1, ['누구에게 물을지 모르는 줄']);
+    const held = parsePlan('[판단]\n있음\n[할 일]\n없음\n[보류]\n- 운영 DB 비밀번호 제공 | 담당자\n').held;
+    return [...notes, ...r.notes, ...held];
+  };
+  const before = getLocale();
+  try {
+    setLocale('ko');
+    assert.deepEqual(run(), [
+      '「로그인 화면」의 문서 근거를 확인할 수 없어 제외했어요.',
+      '‘없는사람’ 님을 이 채널에서 찾지 못해 질문을 올리지 않았어요. 질문: 언제 해요?',
+      '‘민수’ 님이 이 채널에 여러 명이라 질문을 올리지 않았어요. 질문: 어느 쪽?',
+      '나에게 하는 질문이라 올리지 않았어요. 질문: 내 질문',
+      '인증 정보의 원문을 요청하는 질문을 제외했어요. 접근이 필요한 업무는 담당자가 권한을 확인한 뒤 진행해 주세요.',
+      '누구에게 묻는지 알 수 없어 올리지 않았어요: 누구에게 물을지 모르는 줄',
+      '접근 권한 확인 | 인증 정보를 관리하는 담당자의 확인이 필요해요.',
+    ]);
+    assert.equal(t('notes.local.flowRun.trimmed', { max: 3, titles: ['가', '나'] }), '지금 할 일이 많아 앞의 3개만 남겼어요: 「가」, 「나」.');
+    assert.equal(t('notes.local.flowRun.blockedAsk', { title: '배포', names: ['지영', '민수'] }), '「배포」 할 일이 막혀 지영 님, 민수 님에게 물어보려고 해요.');
+    assert.equal(t('agents.session.flow', { title: '결제' }), '결제 · 작업 흐름');
+    assert.equal(t('agents.session.branch', { name: t('agents.session.untitled') }), '작업 분기');
+    assert.equal(koT('notes.local.orch.asker', { name: '지영', bot: true, role: '기획' }), '지영님의 봇 (기획)');
+    setLocale('en');
+    const shown = run().map((line) => line.replace(/로그인 화면|없는사람|언제 해요\?|민수|어느 쪽\?|내 질문|누구에게 물을지 모르는 줄/g, ''));
+    for (const line of shown) assert.doesNotMatch(line, HANGUL, line);
+    for (const [key, p] of [
+      ['notes.local.flowRun.recipientUnknown', { question: 'q' }], ['notes.local.flowRun.ownerUnknown', { title: 'x', owner: 'y' }],
+      ['notes.local.flowRun.alreadyListed', { title: 'x' }], ['notes.local.flowRun.trimmed', { max: 2, titles: ['a'] }],
+      ['notes.local.flowRun.heldDecision', {}], ['notes.local.flowRun.heldEnv', {}], ['notes.local.flowRun.briefTask', { stage: 's' }],
+      ['notes.local.flowRun.planTask', { stage: 's' }], ['notes.local.flowRun.rowExtra', { title: 'x' }], ['notes.local.flowRun.rowAnswered', { title: 'x' }],
+      ['notes.local.flowRun.rowStart', { title: 'x' }], ['notes.local.flowRun.askSelf', { title: 'x' }], ['notes.local.flowRun.blockedNoAsker', { title: 'x' }],
+      ['notes.local.flowRun.selfLater', { text: 'x' }], ['notes.local.flowRun.blockedAsk', { title: 'x', names: ['a', 'b'] }], ['notes.local.flowRun.done', { title: 'x' }],
+      ['notes.local.flowRun.answerKept', { title: 'x' }], ['notes.local.flowRun.busyHere', {}], ['notes.local.flowRun.askPostFailedTo', { name: 'a', error: 'e' }],
+      ['notes.local.flowRun.proofHead', {}], ['notes.local.flow.docSwap', { title: 'x' }], ['notes.local.flow.ownerConflict', { title: 'x' }],
+      ['notes.local.orch.asker', { name: 'Kim', bot: true, role: 'QA' }], ['agents.session.flow', { title: 'x' }], ['agents.session.branch', { name: 'x' }],
+      ['agents.session.untitled', {}], ['bots.svcAuto.checkedRepo', {}], ['flow.member', {}],
+    ]) {
+      const text = t(key, p);
+      assert.ok(text && text !== key, key);
+      assert.doesNotMatch(text, HANGUL, `${key}: ${text}`);
+    }
+    assert.equal(t('notes.local.orch.asker', { name: 'Kim', bot: true, role: 'QA' }), "Kim's bot (QA)");
+  } finally { setLocale(before); }
+});

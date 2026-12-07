@@ -1319,6 +1319,7 @@ export default {
     skip: 'Skip',
     assign: 'Assign',
     checked: 'Checked: {list}',
+    checkedRepo: 'Code repository', // One of the checked places (electron/serviceBots/lookAround.mjs)
     markAsked: 'Assigned',
     markSkipped: 'Skipped',
     onlyThisMac: 'The bot folder exists only on the Mac that runs it',

@@ -409,4 +409,32 @@ export default {
     unfinished: "{name} couldn't finish the task.",
     relay: '{name} reported this error: {detail}',
   },
+  // Progress labels for my AI's work (core/jobLabel.mjs): the channel gets the Korean text as is, and screens redraw it from the key.
+  job: {
+    handoff: 'Working on a handed-off request',
+    mention: 'The called bot is preparing an answer',
+    redraft: 'Rewriting the answer',
+    investigate: 'Researching the question',
+    reinvestigate: 'Researching the question again',
+    approval: 'Waiting for approval',
+    resume: 'Continuing the work',
+    download: 'Downloading attachments',
+    editedQuestion: 'Researching the edited question again',
+    processing: 'Processing',
+    command: 'Running a command',
+    background: 'Checking background run results',
+    catchUp: 'Summarizing what you missed',
+    polish: 'Polishing the text',
+    tool: 'Checking with tools',
+    review: 'The owner is reviewing the drafted answer',
+    flowPlan: 'Organizing to-dos',
+    flowWork: 'Working on a to-do',
+    soloWait: 'Starts after other tasks finish',
+  },
+  // Session names (the workflow session, a branch made from the list). title and name are cleaned session names
+  session: {
+    flow: '{title} · Workflow',
+    branch: '{name} (branch)',
+    untitled: 'Task',
+  },
 };
