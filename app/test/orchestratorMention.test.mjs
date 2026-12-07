@@ -21,7 +21,7 @@ function harness({ review = false, original = {} } = {}) {
     return { messages: [{ id: 12 }] };
   } };
   o.roomGuard = () => () => true;
-  o.notReadyReason = () => '';
+  o.notReadyReason = () => ''; o.notReadyWhy = () => null;
   o.reviewFirst = () => review;
   o.runAi = async () => ({ text: '추천 식당을 찾아봤어요.' });
   o.askApproval = async () => 'once';

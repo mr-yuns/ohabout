@@ -76,6 +76,7 @@ import { filesSection, planRead, readPlanned } from './botFiles.mjs';
 import { folderRiskReal, stripBidi } from './ipcGuard.mjs';
 import { has, koT, t } from '../core/i18n/index.mjs';
 import { withL10n } from '../core/l10n.mjs';
+import { localError } from './localError.mjs';
 
 // 도구 하나만 취소해도, 그 도구가 속한 차례 전체를 중지해도 대기 중인 요청을 거둡니다.
 function requestSignal(turn, tool) {
@@ -1096,8 +1097,8 @@ export class Orchestrator extends EventEmitter {
       alive();
       if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.orch.botOff', { room: roomKind(snap?.room || this.roomDm(roomId)) || '' }));
       this.roomAi.set(roomId, snap.me.ai);
-      const reason = this.notReadyReason(roomId, this.workspaceAi(roomId, snap.me.ai)); // 작업 공간 플랫폼으로(4단계)
-      if (reason) throw friendly(`${reason} 작업 공간에서 확인해 주세요.`);
+      const why = this.notReadyWhy(roomId, this.workspaceAi(roomId, snap.me.ai)); // 작업 공간 플랫폼으로(4단계)
+      if (why) throw friendly(t('notes.local.orch.notReadyCheck', why));
       const entry = await build.entry(snap);
       alive();
       const gate = await this.handoffGate(roomId, snap, entry, ac.signal);
@@ -1480,10 +1481,10 @@ export class Orchestrator extends EventEmitter {
   /** 세션 이름 바꾸기: 이 Mac 의 방 상태에 두고(사용자가 정한 이름은 자동 이름이 덮지 않음), 실행부에도 저장합니다(Claude /rename, Codex thread/name/set). */
   async renameSession(roomId, ai, raw) {
     const name = cleanSessionName(raw);
-    if (!name) throw new Error(t('notes.local.orch.nameNeeded'));
+    if (!name) throw localError(t('notes.local.orch.nameNeeded'));
     const local = this.chatLocal(roomId);
     const id = local[sessionSlot(ai)];
-    if (!id) throw new Error(t('notes.local.orch.noSessionYet'));
+    if (!id) throw localError(t('notes.local.orch.noSessionYet'));
     // Claude 가 그 세션으로 일하는 중이면 세션 파일에 함께 쓰지 않도록, 이 Mac 에만 두었다가 일이 끝난 뒤 Claude 에 저장합니다(later).
     const later = ai === 'claude' && this.running.has(roomId);
     this.chatSet(roomId, { sessionNames: { ...(local.sessionNames || {}), [ai]: { id, name, custom: true, ...(later ? { pending: true } : {}) } } });
@@ -1680,19 +1681,26 @@ export class Orchestrator extends EventEmitter {
   }
 
   // AI 가 일할 수 있는지: 폴더가 있고, 그 방에서 쓰기로 한 AI 를 이 Mac 에서 실행할 수 있어야 합니다.
-  notReadyReason(roomId, ai = this.roomAi.get(roomId), { requireFolder = true } = {}) {
-    if (this.roomUnavailable(roomId)) return `${thisRoom(this.roomDm(roomId), '에')} 더 이상 참여하지 않아`;
-    if (ai && ai !== 'none' && !Object.hasOwn(AI_NAME, ai)) return '이 앱에서 지원하지 않는 플랫폼이 선택되어 있어요.';
+  // 일할 준비가 안 된 까닭의 코드와 값: { code: 'left'|'badPlatform'|'noFolder'|'folderGone'|'cantRun', name?, room? }(괜찮으면 null).
+  // 문장은 이 코드로 사전(main.notReady)에서 만들어요. 코드마다 한국어는 "…해서" 꼴, 영어는 한 문장이에요.
+  notReadyWhy(roomId, ai = this.roomAi.get(roomId), { requireFolder = true } = {}) {
+    if (this.roomUnavailable(roomId)) return { code: 'left', room: roomKind(this.roomDm(roomId)) || '' };
+    if (ai && ai !== 'none' && !Object.hasOwn(AI_NAME, ai)) return { code: 'badPlatform' };
     if (requireFolder) {
       const folder = this.folderState(roomId);
-      if (folder === 'none') return '참고 폴더를 아직 선택하지 않아서';
-      if (folder === 'missing') return '참고 폴더를 찾을 수 없어서(옮겼거나 삭제됐어요)';
+      if (folder === 'none') return { code: 'noFolder' };
+      if (folder === 'missing') return { code: 'folderGone' };
     }
-    if (ai && ai !== 'none' && (!this.localAgentAllowed(ai) || this.aiOk[ai] === false)) return `이 Mac에서 ${AI_NAME[ai]}를 실행할 수 없어서`;
-    return '';
+    if (ai && ai !== 'none' && (!this.localAgentAllowed(ai) || this.aiOk[ai] === false)) return { code: 'cantRun', name: AI_NAME[ai] };
+    return null;
+  }
+  // 그 까닭 한 줄(지금 언어): 화면이 자기 문장에 끼워 쓰는 값이에요. 문장 안에서는 notReadyWhy 의 코드로 만드세요.
+  notReadyReason(roomId, ai = this.roomAi.get(roomId), opts = {}) {
+    const why = this.notReadyWhy(roomId, ai, opts);
+    return why ? t(`main.notReady.${why.code}`, why) : '';
   }
   isReady(roomId, ai) {
-    return !this.notReadyReason(roomId, ai);
+    return !this.notReadyWhy(roomId, ai);
   }
 
   pendingReviews(roomId) {
@@ -2097,7 +2105,7 @@ export class Orchestrator extends EventEmitter {
               s.addEventListener('abort', stop, { once: true });
               try { return await this.runAi(roomId, prompt, { mode: 'summary', signal: AbortSignal.any([s, sig]), snap, noRecord: true }); } finally { s.removeEventListener('abort', stop); }
             }), { private: true, silent: true, propagate: true, mentionReply: true });
-            if (!ran || !active()) throw Object.assign(new Error(t('notes.local.orch.botCallStopped')), { code: 'aborted' });
+            if (!ran || !active()) throw Object.assign(localError(t('notes.local.orch.botCallStopped')), { code: 'aborted' });
             return { text: String(r?.text || '') };
           };
           // 파일 읽기 블록(<ohabout-read-files>): 참고 폴더 안 파일만. 주인이 부른 호출은 바로, 남이 부른 호출은 주인 승인 카드를 거쳐 허용한 파일만 읽어요(botFiles.mjs).
@@ -2546,8 +2554,7 @@ export class Orchestrator extends EventEmitter {
       if (!current()) return;
       if (!snap.me || snap.me.ai === 'none') return void this.handled.delete(key);
       this.roomAi.set(roomId, snap.me.ai);
-      const reason = this.notReadyReason(roomId, snap.me.ai);
-      if (reason) {
+      if (this.notReadyWhy(roomId, snap.me.ai)) {
         this.handled.delete(key); // 폴더를 고르면 다시 맡을 수 있게
         // 조사하지 못한 까닭은 토스트·AI 기록에 또 적지 않습니다. 질문 글 안 줄과 방 아래 배너가 이미 알립니다.
         return;
@@ -2685,7 +2692,7 @@ export class Orchestrator extends EventEmitter {
         abort.signal.addEventListener('abort', () => {
           stuckTimer = setTimeout(() => {
             this.emit('stuck', roomId, label);
-            reject(Object.assign(new Error(t('notes.local.orch.stuck')), { code: 'stuck' }));
+            reject(Object.assign(localError(t('notes.local.orch.stuck')), { code: 'stuck' }));
           }, this.stuckGraceMs);
           stuckTimer.unref?.();
         }, { once: true });
@@ -2833,15 +2840,15 @@ export class Orchestrator extends EventEmitter {
   // 실패하거나 멈춘 질문을 다시 조사합니다. 자동 사용을 막아 둔 방에서 질문 카드의 [내 AI로 조사]를 눌렀을 때도 이 경로로 그 질문 하나만 조사합니다
   // (내가 누른 것이라 자동 사용 스위치와 질문 한도를 보지 않습니다).
   retry(roomId, questionId, onlyIfUnanswered = false) {
-    const reason = this.notReadyReason(roomId, this.roomAi?.get(roomId)); // 질문 조사는 봇 플랫폼
+    const why = this.notReadyWhy(roomId, this.roomAi?.get(roomId)); // 질문 조사는 봇 플랫폼
     if (this.questionRuns.has(questionId)) return false;
     // 이 질문을 조사한 적이 있는지(실패·멈춤 표시나 조사 기록): 없으면 처음 조사하는 것으로 알립니다.
     const history = this.logs.readLog(roomId).filter(entry => entry.questionId === questionId);
-    if (history.some(entry => entry.type === 'answer' && entry.status === 'pending')) throw new Error(t('notes.local.orch.answerExists'));
+    if (history.some(entry => entry.type === 'answer' && entry.status === 'pending')) throw localError(t('notes.local.orch.answerExists'));
     const lastAnswer = history.filter(e => e.type === 'answer').at(-1);
     if (lastAnswer?.status === 'stale') return this.resolveReview(roomId, lastAnswer.id, 'retry');
     const again = this.handled.has(`f${questionId}`) || history.length > 0;
-    if (reason) throw new Error(`${reason} ${again ? '다시 조사할' : '조사할'} 수 없어요.`);
+    if (why) throw localError(t('notes.local.orch.notReadyResearch', { ...why, again }));
     this.unmarkHandled(`f${questionId}`);
     this.handled.add(`q${questionId}`);
     this.enqueueAnswer(roomId, questionId, { label: again ? '질문을 다시 조사하고 있어요' : '질문을 조사하고 있어요', retry: !onlyIfUnanswered, onlyIfUnanswered });
@@ -2949,8 +2956,8 @@ export class Orchestrator extends EventEmitter {
     // 작업 공간 차례(내 대화·흐름 작업·넘긴 요청·다시 하기)는 작업 공간 플랫폼으로 돌아요(4단계, 봇 플랫폼과 따로). 봇 호출·질문 조사·요약은 봇의 방 플랫폼.
     // 아래에서 쓰는 me.ai 는 이 실행의 플랫폼이에요(세션 칸·도구·승인 방식 aiOptions[ai]·준비 확인·승인 카드 모두).
     const me = wsRec ? { ...bot, ai: this.workspaceAi(roomId, bot.ai) } : bot;
-    const reason = this.notReadyReason(roomId, me.ai, { requireFolder: mode !== 'summary' });
-    if (reason) throw friendly(`${reason} 작업 공간에서 확인해 주세요.`);
+    const why = this.notReadyWhy(roomId, me.ai, { requireFolder: mode !== 'summary' });
+    if (why) throw friendly(t('notes.local.orch.notReadyCheck', why));
     // 열거나 닫는 중(닫기 확인 창이 떠 있는 동안 포함)에는 차례를 시작하지 않고, 작업 폴더가 없어졌으면 실행 전에 알려요.
     if (wsRec && this.workspaces.isBusy?.(roomId)) throw Object.assign(friendly(WS_TEXT.busy), { code: 'ws_busy' });
     if (wsRec && !existsSync(wsRec.cwd)) throw Object.assign(friendly(WS_TEXT.missing), { code: 'ws_missing' });
@@ -2991,7 +2998,7 @@ export class Orchestrator extends EventEmitter {
     const wsAdmin = wsRec?.mode === 'worktree' ? linkedAdmin(wsRec) : null;
     const scanGit = wsRec?.mode === 'worktree' ? (wsAdmin ? ['--git-dir', wsAdmin, '--work-tree', wsRec.dir] : false) : [];
     const scanBefore = mode === 'chat' ? await snapshotFolder(cwd, { gitArgs: scanGit }).catch(() => null) : null;
-    if (signal?.aborted) throw Object.assign(new Error(t('notes.local.orch.stopped')), { code: 'stopped' }); // 훑는 사이 멈춤(실행부에 이미 멈춘 신호를 넘기지 않게)
+    if (signal?.aborted) throw Object.assign(localError(t('notes.local.orch.stopped')), { code: 'stopped' }); // 훑는 사이 멈춤(실행부에 이미 멈춘 신호를 넘기지 않게)
     // 명령·MCP·보조 AI 를 쓴 차례에서만 견줍니다(훅이 쓴 상태 파일이 내 AI 가 만든 파일처럼 보이지 않게, mayChangeFolder).
     const scanned = (parts) => (mayChangeFolder(parts) ? folderChanges(scanBefore, { reported: (parts || []).filter((p) => p.kind === 'diff').map((p) => p.path || p.file) }) : Promise.resolve([])).catch(() => []);
     // rewind: 되감기에 쓸 그 말의 자리(이어 가는 세션과 그 안의 번호). 방의 세션을 쓰는 내 대화에서만.
@@ -3558,8 +3565,8 @@ export class Orchestrator extends EventEmitter {
 
   // 판정 요청을 받은 내가 "다시 조사"를 시킵니다. 메모는 방에 올리지 않고 내 AI 에게만 줍니다.
   async redraft(roomId, requestId, questionId, note) {
-    const reason = this.notReadyReason(roomId, this.roomAi?.get(roomId)); // 다시 조사는 봇 플랫폼
-    if (reason) throw new Error(`${reason} 작업 공간에서 확인해 주세요.`);
+    const why = this.notReadyWhy(roomId, this.roomAi?.get(roomId)); // 다시 조사는 봇 플랫폼
+    if (why) throw localError(t('notes.local.orch.notReadyCheck', why));
     if (this.redrafting.has(questionId) || this.questionRuns.has(questionId)) throw friendly(t('notes.local.orch.alreadyResearching'));
     if (this.logs.readLog(roomId).some(e => e.type === 'answer' && e.questionId === questionId && e.status === 'pending')) {
       throw friendly(t('notes.local.orch.redraftExists'));
@@ -3682,7 +3689,7 @@ export class Orchestrator extends EventEmitter {
 
   postedDraft(draft, response) {
     const message = response?.messages?.find(item => item.kind === 'ai_draft');
-    if (!message || message.deleted || message.locked) throw Object.assign(new Error(t('notes.local.orch.shareUnknown')), {code:'post_unavailable'});
+    if (!message || message.deleted || message.locked) throw Object.assign(localError(t('notes.local.orch.shareUnknown')), {code:'post_unavailable'});
     return { ...draft, share: message.body, title: message.meta?.title || draft.title, sources: message.meta?.sources || '',
       postedId: message.id, publishPending: false };
   }
@@ -3691,12 +3698,12 @@ export class Orchestrator extends EventEmitter {
   async resolveReview(roomId, entryId, action, share) {
     const epoch = this.epoch, currentAccess = this.roomGuard(roomId);
     const reviewKey = `${epoch}:${roomId}:${entryId}`;
-    if (this.reviewActions.has(reviewKey)) throw new Error(t('notes.local.orch.answerOtherWindow'));
+    if (this.reviewActions.has(reviewKey)) throw localError(t('notes.local.orch.answerOtherWindow'));
     const entry = this.logs.readLog(roomId).find(x => x.id === entryId);
     if (action === 'retry') {
       if (entry?.type !== 'answer' || entry.status !== 'stale') throw friendly(t('notes.local.orch.researchHandled'));
-      const reason = this.notReadyReason(roomId, this.roomAi?.get(roomId)); // 질문 조사는 봇 플랫폼
-      if (reason) throw friendly(reason);
+      const why = this.notReadyWhy(roomId, this.roomAi?.get(roomId)); // 질문 조사는 봇 플랫폼
+      if (why) throw friendly(t(`main.notReady.${why.code}`, why));
       if (this.questionRuns.has(entry.questionId)) throw friendly(t('notes.local.orch.researching'));
       const other = this.logs.readLog(roomId).some(e => e.type === 'answer' && e.questionId === entry.questionId && e.status === 'pending');
       if (other) throw friendly(t('notes.local.orch.answerExists'));
@@ -3704,10 +3711,10 @@ export class Orchestrator extends EventEmitter {
       this.enqueueAnswer(roomId, entry.questionId, { label: '수정된 질문을 다시 조사하고 있어요', redraft: !!entry.redraft });
       return true;
     }
-    if (entry?.type !== 'answer' || entry.status !== 'pending') throw new Error(t('notes.local.orch.answerHandled'));
+    if (entry?.type !== 'answer' || entry.status !== 'pending') throw localError(t('notes.local.orch.answerHandled'));
     const ensure = () => {
       if (!currentAccess() || !this.logs.readLog(roomId).some(x => x.id === entryId)) {
-        throw new Error(t('notes.local.orch.answerChanged', { room: roomKind(this.roomDm(roomId)) || '' }));
+        throw localError(t('notes.local.orch.answerChanged', { room: roomKind(this.roomDm(roomId)) || '' }));
       }
     };
     const update = patch => {
@@ -3721,7 +3728,7 @@ export class Orchestrator extends EventEmitter {
         // 응답 유실 뒤 원문이 바뀌어도 먼저 실제 공개 여부를 확인합니다.
         const existing = await this.conn.api('GET', `/api/rooms/${roomId}/messages/sent/${clientId}`)
           .catch(error => {
-            if (error.code === 'not_found') throw new Error(t('notes.local.orch.serverForResult', { room: roomKind(this.roomDm(roomId)) || '' }));
+            if (error.code === 'not_found') throw localError(t('notes.local.orch.serverForResult', { room: roomKind(this.roomDm(roomId)) || '' }));
             throw error;
           });
         ensure();
@@ -3740,7 +3747,7 @@ export class Orchestrator extends EventEmitter {
         const edited = typeof share === 'object' && share ? share : { share };
         const draft = { ...entry, clientId, share: String(edited.share ?? entry.share).trim(),
           sources: edited.sources !== undefined ? withContextNote(String(edited.sources).trim(), entry.contextNote) : entry.sources };
-        if (!draft.share) throw new Error(t('notes.local.orch.postEmpty'));
+        if (!draft.share) throw localError(t('notes.local.orch.postEmpty'));
         update({clientId, publishPending:true, share:draft.share, sources:draft.sources});
         const response = await this.postDraft(roomId, draft);
         const posted = this.postedDraft(draft,response);
@@ -3775,13 +3782,13 @@ export class Orchestrator extends EventEmitter {
   // via: 'desk' 면 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(서비스 봇 v2 PR 7). 같은 범위(채널 번호)로 줄을 서서 한 번에 하나씩 돌아요.
   chat(roomId, text, attach = null, command = null, quotes = [], op = '', reviewTarget = null, via = '') {
     const ai = this.workspaceAi(roomId); // 작업 공간 플랫폼(4단계)
-    const reason = this.notReadyReason(roomId, ai, { requireFolder: ai !== undefined });
-    if (reason) throw new Error(`${reason} 지금은 작업 공간을 사용할 수 없어요.`);
+    const why = this.notReadyWhy(roomId, ai, { requireFolder: ai !== undefined });
+    if (why) throw localError(t('notes.local.orch.notReadyWsUse', why));
     const saved = attach?.saved || [];
     const body = String(text || '').trim();
     const slash = command ? parseSlashInput(body) : null;
-    if (command && !slash) throw new Error(t('notes.local.orch.badCommand'));
-    if (!body && !saved.length && !quotes.length) throw new Error(t('notes.local.orch.sendEmpty'));
+    if (command && !slash) throw localError(t('notes.local.orch.badCommand'));
+    if (!body && !saved.length && !quotes.length) throw localError(t('notes.local.orch.sendEmpty'));
     // 기록에는 파일 이름·크기만 남깁니다(경로는 남기지 않고, 볼 때 요청 번호와 파일 이름으로 다시 찾습니다).
     // 내 말은 작업을 시작할 때 기록합니다: 앞의 일이 끝나기를 기다리는 동안은 내 AI 창의 대기 줄에만 보이고, 취소하면 남지 않습니다.
     const files = saved.map(({ name, file, size, mime, image }) => ({ name, file, size, mime, image }));
@@ -3915,7 +3922,7 @@ export class Orchestrator extends EventEmitter {
       if (ac.signal.aborted || !currentAccess()) throw friendly(t('notes.local.orch.sideStopped'));
       return { text: String(r?.text || '').trim(), context: !!sessionId };
     } catch (e) {
-      if (ac.signal.aborted) throw Object.assign(new Error(t('notes.local.orch.sideClosed')), { code: 'cancelled' });
+      if (ac.signal.aborted) throw Object.assign(localError(t('notes.local.orch.sideClosed')), { code: 'cancelled' });
       throw friendly(friendlyAiError(e, ai));
     } finally {
       this.sides.get(scope)?.delete(ac);
@@ -4012,7 +4019,7 @@ export class Orchestrator extends EventEmitter {
     // Codex 의 백그라운드 터미널(그 범위의 세션에서 도는 것)
     const tid = this.codexThreadOf(scope);
     if (tid && await this.codexApi.terminate(tid, taskId).catch(() => false)) return true;
-    throw new Error(t('notes.local.orch.cantStop'));
+    throw localError(t('notes.local.orch.cantStop'));
   }
 
   /** 그 범위의 Codex 세션 번호(채널은 내 대화 세션, 홈은 그 세션). Codex 가 아니면 ''. */
@@ -4055,7 +4062,7 @@ export class Orchestrator extends EventEmitter {
       if (latestOnly) return rows.slice(-1);
       if (!after) return rows;
       const index = rows.findLastIndex(row => row.id === after);
-      if (index < 0) throw new Error(t('notes.local.orch.positionChanged'));
+      if (index < 0) throw localError(t('notes.local.orch.positionChanged'));
       return rows.slice(index + 1);
     }
     const pages = [];
@@ -4069,9 +4076,9 @@ export class Orchestrator extends EventEmitter {
       pages.push(index < 0 ? rows : rows.slice(index + 1));
       if (index >= 0) break;
       cursor = result.cursor;
-      if (cursor && seen.has(cursor)) throw new Error(t('notes.local.orch.pageFailed'));
+      if (cursor && seen.has(cursor)) throw localError(t('notes.local.orch.pageFailed'));
       seen.add(cursor);
-      if (!cursor && after) throw new Error(t('notes.local.orch.positionChanged'));
+      if (!cursor && after) throw localError(t('notes.local.orch.positionChanged'));
     } while (cursor);
     return pages.reverse().flat();
   }
@@ -4223,10 +4230,10 @@ export class Orchestrator extends EventEmitter {
 
   // 대화 중 보충한 말은 개인 세션과 같이 그대로 보냅니다. 협업 작업만 결과 인계 형식을 다시 알려 줍니다.
   async steer(roomId, text, onAccepted) {
-    const reason = this.notReadyReason(roomId, this.workspaceAi(roomId)); // 도는 작업 공간 차례에 이어 넣기라 작업 공간 플랫폼(4단계 잔여 L2)
-    if (reason) throw new Error(`${reason} 지금은 작업 공간을 사용할 수 없어요.`);
+    const why = this.notReadyWhy(roomId, this.workspaceAi(roomId)); // 도는 작업 공간 차례에 이어 넣기라 작업 공간 플랫폼(4단계 잔여 L2)
+    if (why) throw localError(t('notes.local.orch.notReadyWsUse', why));
     const body = String(text || '').trim();
-    if (!body) throw new Error(t('notes.local.orch.sendEmpty'));
+    if (!body) throw localError(t('notes.local.orch.sendEmpty'));
     if (!this.running.has(roomId)) return { ok: false, reason: 'idle' };
     const handle = this.steers.get(roomId);
     if (!handle) return { ok: false, reason: 'busy' };
@@ -4247,8 +4254,8 @@ export class Orchestrator extends EventEmitter {
   // 놓친 내용 요약: 안 읽은 구간의 글을 내 AI 에게 데이터로 넘겨 요약하게 하고, 결과는 "내 AI" 창(이 Mac 의 비공개 기록)에만 남깁니다.
   // 방에는 아무것도 올리지 않고, 진행 상황도 방에 알리지 않습니다.
   async summarize(roomId, afterId) {
-    const reason = this.notReadyReason(roomId, this.roomAi?.get(roomId)); // 요약은 봇 플랫폼의 일회용 실행
-    if (reason) throw new Error(`${reason} 지금은 요약할 수 없어요.`);
+    const why = this.notReadyWhy(roomId, this.roomAi?.get(roomId)); // 요약은 봇 플랫폼의 일회용 실행
+    if (why) throw localError(t('notes.local.orch.notReadySummary', why));
     const messages = [];
     let cursor = Math.max(0, Number(afterId) || 0);
     for (let i = 0; i < 5; i++) { // 한 번에 120개씩, 많아야 600개까지 읽습니다.
@@ -4258,7 +4265,7 @@ export class Orchestrator extends EventEmitter {
       cursor = r.messages[r.messages.length - 1].id;
     }
     const { prompt, used, skipped } = buildSummaryPrompt(messages, { myName: this.me?.name || '' });
-    if (!used) throw new Error(t('notes.local.orch.nothingToSummarize'));
+    if (!used) throw localError(t('notes.local.orch.nothingToSummarize'));
     const ask = t('notes.local.orch.summaryAsk', { n: used + skipped });
     this.enqueue(roomId, '놓친 내용을 요약하고 있어요', async (signal) => {
       this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'me', text: ask }));
@@ -4403,7 +4410,7 @@ export class Orchestrator extends EventEmitter {
   async share(roomId, text, { questionTo, needsDecision, files = [], clientId } = {}) {
     // 내 AI 답 공유(AI 메모·질문)에는 투표·사다리를 올릴 수 없습니다. 답에 붙은 블록은 빼고 안내합니다(투표는 내 AI 창의 초안 열기로 올림).
     const body = activityForPost(String(text || '').trim()).text.trim();
-    if (!body) throw new Error(t('notes.local.orch.shareEmpty'));
+    if (!body) throw localError(t('notes.local.orch.shareEmpty'));
     const attach = { ...(files.length ? { files } : {}), ...(clientId ? { clientId } : {}) };
     if (questionTo) {
       return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: true, targetUserId: questionTo, body, ...attach, meta: { needsDecision: !!needsDecision } });

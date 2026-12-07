@@ -887,7 +887,7 @@ export class FlowRunner {
       snap, meId: o.me.id, ready: o.isReady(roomId, snap.me.ai), manual: true, busy: this.active.has(roomId),
       pendingPlan: !!cur && this.plans(roomId).some((p) => p.stageId === cur.stage.id),
     });
-    if (!check.run) throw friendly(check.why === 'not_ready' ? `${o.notReadyReason(roomId, snap.me.ai)} ${PLAN_WHY.not_ready}` : PLAN_WHY[check.why] || '지금은 할 일을 제안받을 수 없어요.', check.why);
+    if (!check.run) throw friendly(check.why === 'not_ready' ? t('notes.local.flow.notReadyPlan', o.notReadyWhy(roomId, snap.me.ai) || { code: 'noFolder' }) : t(`notes.local.flow.planWhy.${Object.hasOwn(PLAN_WHY, check.why) ? check.why : 'other'}`), check.why);
     if (reply) {
       const entry = deferredPlan(o.logs, roomId, this.local(roomId).deferredPlanId);
       if (!entry || entry.id !== reply.id || !entry.held?.includes(reply.condition)) {
@@ -1749,8 +1749,8 @@ export class FlowRunner {
     const opening = !!o.workspaces && !o.workspaces.has(roomId) && open;
     // 작업 공간 차례는 작업 공간 플랫폼으로 봐요(4단계). 작업 공간이 없으면 봇의 방 플랫폼(처음 열 때 그 값을 따름).
     const wsAi = () => (o.workspaceAi ? o.workspaceAi(roomId, snap.me.ai) : snap.me.ai);
-    const reason = o.notReadyReason(roomId, wsAi(), { requireFolder: !opening });
-    if (reason) throw friendly(`${reason} ${PLAN_WHY.not_ready}`, 'not_ready');
+    const why = o.notReadyWhy(roomId, wsAi(), { requireFolder: !opening });
+    if (why) throw friendly(t('notes.local.flow.notReadyPlan', why), 'not_ready');
     // 작업 공간: 없으면 [시작]이 열어요(작업 공간 기능이 없는 실행·시험은 예전처럼 방 상태). 이어 하기는 열지 않아요.
     if (o.workspaces && !o.workspaces.has(roomId)) {
       if (!open) throw friendly(WS_TEXT.openFirst, 'no_workspace');

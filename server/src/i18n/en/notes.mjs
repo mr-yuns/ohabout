@@ -5,6 +5,9 @@ import { roomKind } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
 import main from './main.mjs';
 
+// The sentence for why this Mac can't work yet (empty when the code is missing or unknown)
+const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
+
 // Names of private safe-run results (notes.local.orch.secret*), decision labels (notes.local.orch.decided)
 const WHAT = { summary: 'summary' };
 const OUTCOME = {
@@ -350,6 +353,11 @@ export default {
       folderBlocked: (p) => `Agents can't be used in ${p.here ? 'this folder' : "this task's folder"}. ${p.reason}`,
     },
     orch: {
+      // This Mac isn't ready to work (code, name, room: main.notReady). The sentence that follows the reason
+      notReadyCheck: (p) => `${whyText(p)} Check it in the work area.`,
+      notReadyResearch: (p) => `${whyText(p)} ${p.again ? "It can't be researched again." : "It can't be researched."}`,
+      notReadyWsUse: (p) => `${whyText(p)} The work area can't be used right now.`,
+      notReadySummary: (p) => `${whyText(p)} It can't be summarized right now.`,
       tool: {
         handoff: 'Send to workspace',
         flowTask: 'Flow task',
@@ -528,6 +536,19 @@ export default {
         discarded: 'The result was discarded.',
       },
       retry: '"{title}": {why} Tap [Start] to try again.',
+      // Why a to-do suggestion can't be requested (flow.mjs planCheck why)
+      planWhy: {
+        not_feature: 'To-dos can only be suggested in feature development channels.',
+        archived: 'This channel is archived.',
+        no_stage: "Can't find the progress stages.",
+        no_guide: "This channel doesn't have bot instructions (plan) or links yet. Add them first.",
+        not_member: 'Only members of this channel can use this.',
+        not_assignee: 'Only the owner of the current stage can ask for to-do suggestions.',
+        busy: "The work area is working. Try again when it's done.",
+        pending: 'There is already a suggestion to review. Approve or decline it first.',
+        other: "To-do suggestions can't be requested right now.",
+      },
+      notReadyPlan: (p) => `${whyText(p)} The bot can't work. Check your role and bot platform.`,
     },
     svc: {
       home: {

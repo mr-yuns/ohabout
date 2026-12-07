@@ -6,9 +6,11 @@ import { setLocale, t, koT } from '../core/i18n/index.mjs';
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import './support/flowHarness.mjs'; // electron 대역을 먼저 깔아요
 import { claudeTurn } from '../electron/ai/claude.mjs';
 import { SoloRunner, homeAsk, deleteAsk, narrowedNotice } from '../electron/soloRunner.mjs';
 import { soloKey } from '../electron/soloScope.mjs';
+import { PLAN_WHY } from '../electron/flow.mjs';
 import { replyBack } from '../electron/serviceBots/connectTools.mjs';
 import { outboundCodes, outboundProblem } from '../electron/serviceBots/extGuard.mjs';
 
@@ -105,4 +107,57 @@ test('3. 나가는 글 검사에 걸린 것은 코드로 오고, 보여 줄 때 
   assert.equal(en[0], "Didn't reply on owner/repo#3 (it may share bot folder or repository path, this Mac's user name or path, email address).");
   // 옛 카드(한국어 이름표 목록)는 영어 글에 섞이지 않고 일반 문장으로
   assert.doesNotMatch(t('notes.svc.note', { ...card, rProblems: '메일 주소' }), HANGUL);
+});
+
+test('4. 일할 준비가 안 된 까닭은 코드(notReadyWhy)에서 문장마다 만들어요: ko 는 예전 글 그대로, en 은 한 문장', async () => {
+  const { Orchestrator } = await import('../electron/orchestrator.mjs');
+  const rig = (over = {}) => Object.assign(Object.create(Orchestrator.prototype), { roomUnavailable: () => false, roomDm: () => false, folderState: () => 'ok', localAgentAllowed: () => true, aiOk: {}, roomAi: new Map(), ...over });
+  const cases = [
+    [rig({ roomUnavailable: () => true }), 'claude', '이 채널에 더 이상 참여하지 않아', 'left'],
+    [rig({ roomUnavailable: () => true, roomDm: () => true }), 'claude', '이 다이렉트 메시지에 더 이상 참여하지 않아', 'left'],
+    [rig(), 'future-ai', '이 앱에서 지원하지 않는 플랫폼이 선택되어 있어요.', 'badPlatform'],
+    [rig({ folderState: () => 'none' }), 'claude', '참고 폴더를 아직 선택하지 않아서', 'noFolder'],
+    [rig({ folderState: () => 'missing' }), 'claude', '참고 폴더를 찾을 수 없어서(옮겼거나 삭제됐어요)', 'folderGone'],
+    [rig({ aiOk: { codex: false } }), 'codex', '이 Mac에서 Codex를 실행할 수 없어서', 'cantRun'],
+  ];
+  const sentences = [];
+  for (const [o, ai, clause, code] of cases) {
+    const why = o.notReadyWhy(1, ai);
+    assert.equal(why.code, code);
+    assert.equal(o.notReadyReason(1, ai), clause, `ko ${code}`);
+    sentences.push(['notReadyCheck', `${clause} 작업 공간에서 확인해 주세요.`], ['notReadyWsUse', `${clause} 지금은 작업 공간을 사용할 수 없어요.`], ['notReadySummary', `${clause} 지금은 요약할 수 없어요.`]);
+    assert.equal(t('notes.local.orch.notReadyCheck', why), `${clause} 작업 공간에서 확인해 주세요.`);
+    assert.equal(t('notes.local.orch.notReadyWsUse', why), `${clause} 지금은 작업 공간을 사용할 수 없어요.`);
+    assert.equal(t('notes.local.orch.notReadySummary', why), `${clause} 지금은 요약할 수 없어요.`);
+    assert.equal(t('notes.local.orch.notReadyResearch', { ...why, again: false }), `${clause} 조사할 수 없어요.`);
+    assert.equal(t('notes.local.orch.notReadyResearch', { ...why, again: true }), `${clause} 다시 조사할 수 없어요.`);
+    assert.equal(t('main.app.workAreaCantUsed', why), `${clause} 지금은 작업 공간을 사용할 수 없어요.`);
+    assert.equal(t('main.app.commandsCantRunRight', why), `${clause} 지금은 명령을 실행할 수 없어요.`);
+    assert.equal(t('main.app.questionsCantAskedRight', why), `${clause} 지금은 물어볼 수 없어요.`);
+    assert.equal(t('notes.local.flow.notReadyPlan', why), `${clause} ${PLAN_WHY.not_ready}`);
+  }
+  assert.equal(rig().notReadyWhy(1, 'claude'), null);
+  assert.equal(rig().notReadyReason(1, 'claude'), '');
+  assert.equal(rig().isReady(1, 'claude'), true);
+  for (const [k, text] of Object.entries(PLAN_WHY)) if (k !== 'not_ready') assert.equal(t(`notes.local.flow.planWhy.${k}`), text);
+  setLocale('en');
+  const en = [];
+  for (const [o, ai] of cases) {
+    const why = o.notReadyWhy(1, ai);
+    en.push(o.notReadyReason(1, ai));
+    for (const key of ['notes.local.orch.notReadyCheck', 'notes.local.orch.notReadyWsUse', 'notes.local.orch.notReadySummary', 'notes.local.orch.notReadyResearch', 'main.app.workAreaCantUsed', 'main.app.commandsCantRunRight', 'main.app.questionsCantAskedRight', 'notes.local.flow.notReadyPlan']) en.push(t(key, { ...why, again: true }));
+  }
+  for (const k of [...Object.keys(PLAN_WHY).filter((x) => x !== 'not_ready'), 'other']) en.push(t(`notes.local.flow.planWhy.${k}`));
+  for (const x of en) assert.doesNotMatch(x, HANGUL);
+  assert.equal(en[0], "You're no longer in this channel.");
+  assert.equal(en[1], "You're no longer in this channel. Check it in the work area.");
+  assert.equal(t('main.app.workAreaCantUsed', { code: 'cantRun', name: 'Codex' }), "Codex can't run on this Mac. The work area can't be used right now.");
+});
+
+test('13. 우리가 쓴 오류는 localError 로 던져 화면이 그대로 보여 줘요(남은 new Error(t(...)) 가 없어요)', () => {
+  for (const f of ['orchestrator.mjs', 'soloRunner.mjs', 'serviceBots/home.mjs', 'main.mjs', 'flowRunner.mjs']) assert.doesNotMatch(src(`../electron/${f}`), /new Error\((?:t|tr)\(/, f);
+  const main = src('../electron/main.mjs');
+  assert.doesNotMatch(main, /new Error\(risk\.reason\)/);
+  assert.equal((main.match(/throw localError\(risk\.reason\)/g) || []).length, 2);
+  assert.match(src('../electron/serviceBots/home.mjs'), /localError\(tr\('notes\.local\.svc\.home\.badBotId'\)\)/);
 });

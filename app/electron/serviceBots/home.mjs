@@ -21,6 +21,7 @@ import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdi
 import { dirname, join } from 'node:path';
 import { platformOf } from '../agentPlatforms.mjs';
 import { t as tr } from '../../core/i18n/index.mjs'; // tr: 글을 t 로 부르는 함수가 있어 다른 이름
+import { localError } from '../localError.mjs';
 
 export const GUARDED = ['SOUL.md', 'AGENTS.md', 'CLAUDE.md'];
 /** 봇 폴더에서 지키는 에이전트 설정 자리(파일·폴더): 실행이 만들거나 고치면 실행 전 모습으로 돌려요 */
@@ -91,7 +92,7 @@ function writeAtomic(path, text) {
 }
 const botNo = (id) => {
   const n = Number(id);
-  if (!Number.isSafeInteger(n) || n <= 0) throw new Error(tr('notes.local.svc.home.badBotId'));
+  if (!Number.isSafeInteger(n) || n <= 0) throw localError(tr('notes.local.svc.home.badBotId'));
   return n;
 };
 
@@ -146,7 +147,7 @@ export class SvcHome {
 
   base() {
     const user = Number(this.userId());
-    if (!Number.isSafeInteger(user) || user <= 0) throw new Error(tr('notes.local.svc.home.signInFirst'));
+    if (!Number.isSafeInteger(user) || user <= 0) throw localError(tr('notes.local.svc.home.signInFirst'));
     return join(this.root(), 'svcbots', createHash('sha1').update(String(this.server() || '')).digest('hex').slice(0, 10), String(user));
   }
 
@@ -251,10 +252,10 @@ export class SvcHome {
    */
   applyUpkeep(botId, runId, text) {
     const t = String(text ?? '');
-    if (t.length > FILE_MAX) throw new Error(tr('notes.local.svc.home.tidiedTooLong'));
-    if (!RUN_ID_RE.test(String(runId))) throw new Error(tr('notes.local.svc.home.badRunId'));
+    if (t.length > FILE_MAX) throw localError(tr('notes.local.svc.home.tidiedTooLong'));
+    if (!RUN_ID_RE.test(String(runId))) throw localError(tr('notes.local.svc.home.badRunId'));
     const dir = this.dirOf(botId);
-    if (!existsSync(dir)) throw new Error(tr('notes.local.svc.home.noFolder'));
+    if (!existsSync(dir)) throw localError(tr('notes.local.svc.home.noFolder'));
     const before = read(join(dir, MEMORY)) ?? '';
     writeAtomic(join(dir, UPKEEP_PREV), before);
     writeAtomic(join(dir, PREV), before);
@@ -270,12 +271,12 @@ export class SvcHome {
   revertUpkeep(botId, runId, { force = false } = {}) {
     const dir = this.dirOf(botId);
     const u = this.state(botId).upkeep;
-    if (!u || u.runId !== Number(runId)) throw Object.assign(new Error(tr('notes.local.svc.home.notLatest')), { code: 'not_latest' });
-    if (u.reverted) throw Object.assign(new Error(tr('notes.local.svc.home.reverted')), { code: 'reverted' });
+    if (!u || u.runId !== Number(runId)) throw Object.assign(localError(tr('notes.local.svc.home.notLatest')), { code: 'not_latest' });
+    if (u.reverted) throw Object.assign(localError(tr('notes.local.svc.home.reverted')), { code: 'reverted' });
     const before = read(join(dir, UPKEEP_PREV));
-    if (before === null) throw Object.assign(new Error(tr('notes.local.svc.home.noRevisionHere')), { code: 'no_revision' });
+    if (before === null) throw Object.assign(localError(tr('notes.local.svc.home.noRevisionHere')), { code: 'no_revision' });
     const now = read(join(dir, MEMORY)) ?? '';
-    if (sha(now) !== u.after && !force) throw Object.assign(new Error(tr('notes.local.svc.home.changedSince')), { code: 'changed_since' });
+    if (sha(now) !== u.after && !force) throw Object.assign(localError(tr('notes.local.svc.home.changedSince')), { code: 'changed_since' });
     writeAtomic(join(dir, PREV), now);
     writeAtomic(join(dir, MEMORY), before);
     rmSync(join(dir, UPKEEP_PREV), { force: true });
@@ -286,9 +287,9 @@ export class SvcHome {
   /** 주인이 SOUL.md 를 고침(봇 화면) */
   writeSoul(botId, text) {
     const t = String(text ?? '');
-    if (t.length > FILE_MAX) throw new Error(tr('notes.local.svc.home.purposeTooLong'));
+    if (t.length > FILE_MAX) throw localError(tr('notes.local.svc.home.purposeTooLong'));
     const dir = this.dirOf(botId);
-    if (!existsSync(dir)) throw new Error(tr('notes.local.svc.home.noFolderRunFirst'));
+    if (!existsSync(dir)) throw localError(tr('notes.local.svc.home.noFolderRunFirst'));
     writeAtomic(join(dir, 'SOUL.md'), t);
     return true;
   }
@@ -296,9 +297,9 @@ export class SvcHome {
   /** 주인이 기억을 직접 고침 */
   writeMemory(botId, text) {
     const t = String(text ?? '');
-    if (t.length > FILE_MAX) throw new Error(tr('notes.local.svc.home.memoryTooLong'));
+    if (t.length > FILE_MAX) throw localError(tr('notes.local.svc.home.memoryTooLong'));
     const dir = this.dirOf(botId);
-    if (!existsSync(dir)) throw new Error(tr('notes.local.svc.home.noFolder'));
+    if (!existsSync(dir)) throw localError(tr('notes.local.svc.home.noFolder'));
     const now = read(join(dir, MEMORY));
     if (now !== null) writeAtomic(join(dir, PREV), now);
     writeAtomic(join(dir, MEMORY), t);
@@ -310,7 +311,7 @@ export class SvcHome {
   revertMemory(botId) {
     const dir = this.dirOf(botId);
     const prev = read(join(dir, PREV));
-    if (prev === null) throw new Error(tr('notes.local.svc.home.noRevision'));
+    if (prev === null) throw localError(tr('notes.local.svc.home.noRevision'));
     const now = read(join(dir, MEMORY)) ?? '';
     writeAtomic(join(dir, MEMORY), prev);
     writeAtomic(join(dir, PREV), now);
@@ -348,7 +349,7 @@ export class SvcHome {
   }
 
   worktreeDir(botId, runId) {
-    if (!RUN_ID_RE.test(String(runId))) throw new Error(tr('notes.local.svc.home.badRunId'));
+    if (!RUN_ID_RE.test(String(runId))) throw localError(tr('notes.local.svc.home.badRunId'));
     return join(this.dirOf(botId), 'worktrees', String(runId));
   }
 }

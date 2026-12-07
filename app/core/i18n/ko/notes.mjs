@@ -6,6 +6,9 @@ import { josa as roomJosa, roomKind, roomKindName, roomPlace, roomWord, thatRoom
 import bots from './bots.mjs';
 import main from './main.mjs';
 
+// 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글)
+const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
+
 // 내 기록에만 남는 안전 실행 결과의 이름(notes.local.orch.secret*), 판정 이름표(notes.local.orch.decided)
 const WHAT = { summary: '요약' };
 const OUTCOME = {
@@ -360,6 +363,11 @@ export default {
       folderBlocked: (p) => `이 ${p.here ? '' : '작업의 '}폴더에서는 ohabout의 에이전트를 사용할 수 없어요. ${p.reason}`,
     },
     orch: {
+      // 이 Mac 에서 일할 준비가 안 됐을 때(code·name·room: main.notReady). 까닭 뒤에 이어지는 문장
+      notReadyCheck: (p) => `${whyText(p)} 작업 공간에서 확인해 주세요.`,
+      notReadyResearch: (p) => `${whyText(p)} ${p.again ? '다시 조사할' : '조사할'} 수 없어요.`,
+      notReadyWsUse: (p) => `${whyText(p)} 지금은 작업 공간을 사용할 수 없어요.`,
+      notReadySummary: (p) => `${whyText(p)} 지금은 요약할 수 없어요.`,
       tool: {
         handoff: '작업 공간 넘기기',
         flowTask: '흐름 작업',
@@ -539,6 +547,19 @@ export default {
         discarded: '결과를 버렸어요.',
       },
       retry: '「{title}」 할 일을 {why} [시작]을 누르면 다시 해요.',
+      // 할 일을 제안받을 수 없는 까닭(flow.mjs planCheck 의 why). notReady 는 이 Mac 에서 일할 준비가 안 된 까닭(code·name·room)과 함께
+      planWhy: {
+        not_feature: '기능 개발 채널에서만 할 일을 제안받을 수 있어요.',
+        archived: '보관된 채널이에요.',
+        no_stage: '진행 단계를 찾을 수 없어요.',
+        no_guide: '이 채널의 봇 지침(기획)이나 링크가 아직 없어요. 먼저 올려 주세요.',
+        not_member: '이 채널의 구성원만 사용할 수 있어요.',
+        not_assignee: '지금 단계의 담당자만 할 일을 제안받을 수 있어요.',
+        busy: '작업 공간에서 일하고 있어요. 끝난 뒤에 다시 눌러 주세요.',
+        pending: '확인할 제안이 이미 있어요. 먼저 승인하거나 거절해 주세요.',
+        other: '지금은 할 일을 제안받을 수 없어요.',
+      },
+      notReadyPlan: (p) => `${whyText(p)} 봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.`,
     },
     svc: {
       // 봇 폴더(electron/serviceBots/home.mjs)의 오류: 화면이 토스트로 보여요

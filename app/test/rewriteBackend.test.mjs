@@ -46,7 +46,7 @@ test('조정부 문장 다듬기 계약은 요약 모드·비기록 큐·실패 
 });
 
 test('summary 모드만 폴더 없이 실행하고 일반 질문·채팅은 폴더를 요구한다', () => {
-  assert.match(orchestratorSource, /notReadyReason\(roomId, ai = this\.roomAi\.get\(roomId\), \{ requireFolder = true \} = \{\}\)/);
+  assert.match(orchestratorSource, /notReadyWhy\(roomId, ai = this\.roomAi\.get\(roomId\), \{ requireFolder = true \} = \{\}\)/);
   assert.match(orchestratorSource, /requireFolder: mode !== 'summary'/);
 });
 

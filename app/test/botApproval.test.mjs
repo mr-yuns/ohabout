@@ -357,7 +357,7 @@ test('검토 1: 게임 심판·요약도 같은 검사를 거쳐요(심판은 �
   const logs = [];
   const s = Object.create(O.prototype);
   Object.assign(s, { me: { id: 7, name: '나' } });
-  s.notReadyReason = () => '';
+  s.notReadyReason = () => ''; s.notReadyWhy = () => null;
   s.roomGuard = () => () => true;
   s.conn = { api: async () => ({ room: { title: '방' }, messages: [{ id: 1, kind: 'chat', authorName: '가', body: '점심 정해요', createdAt: new Date().toISOString() }], hasNewer: false, hasMore: false }) };
   s.logs = { appendLog: (_room, entry) => { logs.push(entry); return entry; } };

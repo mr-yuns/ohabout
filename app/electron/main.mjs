@@ -1510,8 +1510,8 @@ async function remoteRoomAsk(rawRoom, text, image) {
   const roomId = roomNo(rawRoom);
   const body = cleanText(text, 100000, 'sendBody');
   // 작업 공간 차례라 작업 공간 플랫폼의 준비로 봐요(4단계 잔여 L2, 봇 플랫폼 기본 인자에 기대지 않게 늘 드러내 넘김)
-  const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId));
-  if (reason) throw localError(t('main.app.workAreaCantUsed', { reason }));
+  const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId));
+  if (why) throw localError(t('main.app.workAreaCantUsed', why));
   // 작업 공간은 [작업 공간 열기]로만 생겨요. 작업 공간이 없는 방의 요청(옛 폰의 room.ask 포함)은 열지 않고, 옛 폰도 읽을 수 있게 오류 글로 안내해요(orchestrator.askFromPhone).
   orchestrator.askFromPhone(roomId, body, () => { const ids = remoteImage(aiFiles, roomId, image); return ids.length ? aiFiles.commit(roomId, ids) : null; });
   return true;
@@ -2851,7 +2851,7 @@ handle('room:setFolder', async (rawRoom, folder, reviewOn) => {
   const roomId = roomNo(rawRoom);
   if (typeof folder !== 'string' || !pickedFolders().has(folder)) throw localError(t('main.app.onlyFoldersChoseSelect'));
   const risk = folderRiskReal(folder); // 실제 경로로도(링크로 ~/Documents 전체를 가리키면 확인 창에 그 까닭)
-  if (risk.level === 'block') throw new Error(risk.reason);
+  if (risk.level === 'block') throw localError(risk.reason);
   const before = store.room(roomId);
   // 방에 폴더를 처음 연결하거나 다른 폴더로 바꿀 때 한 번 알립니다: 이 폴더의 내용이 답으로 방에 나갈 수 있어요.
   if (before.folder !== folder) {
@@ -2888,7 +2888,7 @@ handle('room:setExtraFolders', async (rawRoom, folders) => {
     // 실제 경로로도 봐요(folderRiskReal). 다만 이미 연결해 둔 폴더가 지금 없으면(외장 디스크를 뺐음 등) 적힌 경로만 봐서 그대로 두어,
     // 관계없는 폴더 더하기·빼기가 막히지 않게 해요(3b 검토 J1). 다시 생긴 폴더는 실행 쪽(orchestrator.extraFolders)이 읽기 전에 실제 경로로 다시 봐요.
     const risk = extraFolderRisk(f, { had, exists: (p) => existsQuietly(p, existsSync) });
-    if (risk.level === 'block') throw new Error(`${f.replace(app.getPath('home'), '~')}: ${risk.reason}`);
+    if (risk.level === 'block') throw localError(`${f.replace(app.getPath('home'), '~')}: ${risk.reason}`);
     if (f !== before.folder && !next.includes(f)) next.push(f);
   }
   const added = next.filter((f) => !had.includes(f));
@@ -3082,8 +3082,8 @@ function aiFileIds(fileIds) {
 handle('ai:chat', async (rawRoom, text, fileIds, opts) => {
   const roomId = roomNo(rawRoom);
   const body = cleanText(text, 100000, 'sendBody');
-  const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId)); // 작업 공간 플랫폼(4단계 잔여 L1)
-  if (reason) throw localError(t('main.app.workAreaCantUsed', { reason }));
+  const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId)); // 작업 공간 플랫폼(4단계 잔여 L1)
+  if (why) throw localError(t('main.app.workAreaCantUsed', why));
   const want = slashRequest(body, opts);
   let command = null;
   if (want) {
@@ -3117,8 +3117,8 @@ handle('ai:shell', async (rawRoom, text) => {
   needTypedCommand();
   const roomId = roomNo(rawRoom);
   const command = cleanText(text, 4000, 'commandToRun');
-  const reason = orchestrator.notReadyReason(roomId, orchestrator.workspaceAi(roomId));
-  if (reason) throw localError(t('main.app.commandsCantRunRight', { reason }));
+  const why = orchestrator.notReadyWhy(roomId, orchestrator.workspaceAi(roomId));
+  if (why) throw localError(t('main.app.commandsCantRunRight', why));
   orchestrator.shell(roomId, command, async () => {
     const snap = await orchestrator.conn.api('GET', `/api/rooms/${roomId}`);
     const bot = snap?.me?.ai;
@@ -3138,8 +3138,8 @@ handle('ai:side', async (rawRoom, text) => {
     const bot = snap?.me?.ai;
     if (!bot || bot === 'none') throw localError(t('main.app.botRestingHere', { where: thisRoom(snap?.room, '에서는'), kind: roomKind(snap?.room) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
     const ai = orchestrator.workspaceAi(roomId, bot); // 곁 질문은 작업 공간 세션의 맥락(4단계 검토 K4)
-    const reason = orchestrator.notReadyReason(roomId, ai);
-    if (reason) throw localError(t('main.app.questionsCantAskedRight', { reason }));
+    const why = orchestrator.notReadyWhy(roomId, ai);
+    if (why) throw localError(t('main.app.questionsCantAskedRight', why));
     const local = orchestrator.chatLocal(roomId);
     return { ai, cwd: local.folder || '', sessionId: (ai === 'codex' ? local.codexThreadId : local.claudeSessionId) || '', options: local.aiOptions?.[ai] };
   });
@@ -4401,7 +4401,7 @@ handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
   const before = store.room(roomId);
   if (!workspaces.has(roomId) && before.folder !== c.cwd) {
     const risk = folderRiskReal(c.cwd);
-    if (risk.level === 'block') throw new Error(risk.reason);
+    if (risk.level === 'block') throw localError(risk.reason);
     const shown = c.cwd.replace(/\/+$/, '').split('/').pop() || c.cwd;
     const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk) : t('desktop.dialog.confirm.adoptOut') }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
     if (!answer.ok) throw Object.assign(localError(t('main.app.taskWasntImported')), { code: 'cancelled' });

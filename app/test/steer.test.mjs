@@ -224,7 +224,7 @@ test('조정부: 흐름 작업에 이어 넣으면 끝낼 때 처음 답 형식�
   const { Orchestrator } = await import('../electron/orchestrator.mjs');
   const sent = [];
   const orch = Object.create(Orchestrator.prototype);
-  orch.notReadyReason = () => '';
+  orch.notReadyReason = () => ''; orch.notReadyWhy = () => null;
   orch.running = new Map([[1, {}], [2, {}]]);
   orch.steers = new Map([[1, { key: {}, send: async (t) => { sent.push(t); return true; }, work: true }], [2, { key: {}, send: async (t) => { sent.push(t); return true; }, work: false }]]);
   orch.logs = { appendLog: (r, e) => e };

@@ -67,6 +67,7 @@ import { folderChanges, mayChangeFolder, snapshotFolder } from './folderChanges.
 import { roomKind } from '../core/roomTerms.mjs';
 import { sessionRoomOf } from '../core/workspaceText.mjs';
 import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 /** 보낸 말 → 임시 대화 이름: 첫 줄, 공백 정리, 60자까지(빗금 명령은 이름으로 쓰지 않음) */
 // 넘치면 띄어쓰기·경로 앞에서 끊고 "…"(clipName): 글자 중간에서 잘린 이름이 머리 줄·탭·목록에 보였음(최종 디자인 검토 G5)
@@ -844,8 +845,8 @@ export class SoloRunner {
     const saved = attach?.saved || [];
     const body = String(text || '').trim();
     const slash = command ? parseSlashInput(body) : null;
-    if (command && !slash) throw new Error(t('notes.local.orch.badCommand'));
-    if (!body && !saved.length) throw new Error(t('notes.local.orch.sendEmpty'));
+    if (command && !slash) throw localError(t('notes.local.orch.badCommand'));
+    if (!body && !saved.length) throw localError(t('notes.local.orch.sendEmpty'));
     const files = saved.map(({ name, file, size, mime, image }) => ({ name, file, size, mime, image }));
     const note = saved.length ? myFilesNote(attach.dir, saved) : '';
     const prompt = op ? opPrompt(op, body) : [body || '(글 없이 파일만 붙였습니다. 붙인 파일을 보고 무슨 내용인지 짧게 알려 주세요.)', note].filter(Boolean).join('\n\n');
@@ -933,7 +934,7 @@ export class SoloRunner {
     const keeper = o.undoDir ? undoKeeper(o.undoDir, 'solo') : null;
     const live = () => (o.live.streamId(key) === streamId ? o.live.parts(key) : null);
     const scanBefore = await snapshotFolder(cwd).catch(() => null);
-    if (signal?.aborted) throw Object.assign(new Error(t('notes.local.orch.stopped')), { code: 'stopped' });
+    if (signal?.aborted) throw Object.assign(localError(t('notes.local.orch.stopped')), { code: 'stopped' });
     // 명령·MCP·보조 AI 를 쓴 차례에서만 견줍니다(훅이 쓴 상태 파일이 내 AI 가 만든 파일처럼 보이지 않게, mayChangeFolder).
     const scanned = (parts) => (mayChangeFolder(parts) ? folderChanges(scanBefore, { reported: (parts || []).filter((x) => x.kind === 'diff').map((x) => x.path || x.file) }) : Promise.resolve([])).catch(() => []);
     const done = async (r) => {
@@ -1070,7 +1071,7 @@ export class SoloRunner {
   async steer(key, text, onAccepted) {
     const o = this.orch;
     const body = String(text || '').trim();
-    if (!body) throw new Error(t('notes.local.orch.sendEmpty'));
+    if (!body) throw localError(t('notes.local.orch.sendEmpty'));
     if (!o.running.has(key)) return { ok: false, reason: 'idle' };
     const handle = o.steers.get(key);
     if (!handle) return { ok: false, reason: 'busy' };
