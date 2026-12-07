@@ -7,7 +7,7 @@ import { gameName } from '@app/lib/gameNames.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tCore } from '@core/i18n/index.mjs'; // 화면 밖에서도 부르는 글 계산이라 부를 때마다 지금 언어로 풀어요
 import { senderSubject } from '@core/botName.mjs';
-import { FLOW_START_TEXT } from '@core/flowStart.mjs';
+import { flowStartText } from '@core/flowStart.mjs';
 
 const who = (m) => ({ subject: senderSubject(m.from, m.fromBot, m.fromSvc), name: m.from, bot: !!m.fromBot, svc: !!m.fromSvc });
 const NOTIFY = {
@@ -27,7 +27,7 @@ const NOTIFY = {
   // 대화방 게임의 내 차례(활동 탭 "게임 · 내 차례", 앞머리 게임 아이콘). 게임 이름만, 비밀은 싣지 않아요.
   game_turn: { icon: 'Game', tone: 'warn', text: (m) => tCore('mobile.notices.gameTurn', { name: gameName(m.gameType) }) },
   // 흐름 작업 할 일이 와서 [시작]을 기다림(3a-2, 내 Mac 이 서버에 알린 상태로 서버가 보냄)
-  flow_start: { icon: 'Bot', tone: 'warn', text: () => FLOW_START_TEXT.push },
+  flow_start: { icon: 'Bot', tone: 'warn', text: () => flowStartText(tCore).push },
 };
 export const notifyText = (m) => (NOTIFY[m.kind] ? NOTIFY[m.kind].text(m) : '');
 

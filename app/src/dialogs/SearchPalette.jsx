@@ -83,7 +83,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const [q, setQ] = useState('');
   // 채널에서 찾기(⌘F): 그 채널의 메시지만 찾습니다. 입력칸 앞의 채널 칩을 지우면(× 또는 빈 칸에서 Backspace) 전체 검색으로 넓힙니다.
   const [inRoom, setInRoom] = useState(!!roomScope);
-  const roomHint = inRoom ? thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의') : ''; // hangul-ok: phase 4.4 (josa arg of the core helper)
+  const roomHint = inRoom ? thisRoom(rooms.find((r) => r.id === roomScope?.roomId), '의', t) : ''; // hangul-ok: phase 4.4 (josa arg of the core helper)
   const input = useRef(null);
   const listId = useId(); // 스크린 리더: 입력칸(combobox)이 결과 목록(listbox)과 ↑↓로 고른 줄을 가리킴
   const widen = () => { setInRoom(false); input.current?.focus(); };
@@ -286,7 +286,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
               <button key={m.id} role="option" id={`${listId}-${i}`} disabled={pending} aria-selected={!pending && pick === i} tabIndex={-1} className={`palette-item two${!pending && pick === i ? ' on' : ''}`} onMouseMove={pending ? undefined : () => setPick(i)} onClick={() => choose({ type: 'msg', m })}>
                 <span className="palette-face" aria-hidden="true">{m.authorIsAi ? <Avatar ai size="sm" /> : <Avatar id={m.authorId} name={m.authorName} size="sm" />}</span>
                 <span className="palette-main">
-                  <span className="palette-meta-line"><b>{authorLabelOf(m)}</b>{!threadScope && !inRoom && <><span className="palette-room"><RoomTile id={m.roomId} title={m.roomTitle} size={12} />{m.roomTitle}</span>{tagOf(rooms.find((r) => r.id === m.roomId)) && <span className="space-tag">{tagOf(rooms.find((r) => r.id === m.roomId))}</span>}</>}{threadScope ? <span className="palette-reply">{m.threadId ? t('nav.search.reply') : t('nav.search.original')}</span> : m.threadId ? <span className="palette-reply">{t('nav.search.thread')}</span> : null}<time>{shortWhen(m.createdAt)}</time></span>
+                  <span className="palette-meta-line"><b>{authorLabelOf(m, null, t)}</b>{!threadScope && !inRoom && <><span className="palette-room"><RoomTile id={m.roomId} title={m.roomTitle} size={12} />{m.roomTitle}</span>{tagOf(rooms.find((r) => r.id === m.roomId)) && <span className="space-tag">{tagOf(rooms.find((r) => r.id === m.roomId))}</span>}</>}{threadScope ? <span className="palette-reply">{m.threadId ? t('nav.search.reply') : t('nav.search.original')}</span> : m.threadId ? <span className="palette-reply">{t('nav.search.thread')}</span> : null}<time>{shortWhen(m.createdAt)}</time></span>
                   <span className="palette-snippet">{highlight(hitSnippet(m, text, t), text)}</span>
                 </span>
               </button>

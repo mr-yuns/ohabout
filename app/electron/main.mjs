@@ -573,7 +573,7 @@ async function askApproval(req) {
     // "다시 묻지 않기"(엔진이 준 규칙 제안, ai/permissionRules.mjs): 보일 글과 고를 수 있는 저장 위치만 화면에 넘깁니다. 질문 조사·폴더 밖 읽기에는 없음.
     ...(req.rule && !req.noRemember && !req.outside && typeof req.onRule === 'function' ? { rule: { label: stripBidi(req.rule.label).slice(0, 300), raw: stripBidi(req.rule.raw || '').slice(0, 500), dests: (req.rule.dests || []).filter((d) => Object.hasOwn(DEST_LABEL, d)), dest: Object.hasOwn(DEST_LABEL, req.rule.dest) ? req.rule.dest : '' } } : {}),
   };
-  const botTitle = item.kind === 'botRead' ? t('desktop.notify.botReadTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'botRun' ? t('desktop.notify.botRunTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign)
+  const botTitle = item.kind === 'botRead' ? t('desktop.notify.botReadTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'botRun' ? t('desktop.notify.botRunTitle', { caller: item.bot?.caller || t('desktop.notify.memberFallback') }) : item.kind === 'flowForeign' ? foreignTitleOf(item.flow?.foreign, t)
     : item.svcBot ? t('desktop.notify.svcAskTitle', { bot: item.svcBot.botName || t('desktop.notify.svcFallback') }) : '';
   const { answer, how, dest } = await waitForApproval(item, req, botTitle || notifyWho(item.roomId, req.ai, t('desktop.notify.approvalWait'), t('desktop.notify.approvalWaitArea')), `${item.roomTitle} · ${item.tool}`);
   try { req.onSettled?.(how); } catch {}
@@ -823,7 +823,7 @@ function reminderView() {
   return reminders.refs().map((r) => {
     if (!r.fired) return r;
     const m = localMessage(r);
-    return { ...r, roomTitle: m?.roomTitle || roomStates.get(r.roomId)?.title || unnamed(roomStates.get(r.roomId)), body: m?.body || '', authorName: m?.authorName || '', ...(m?.svcName ? { svcName: m.svcName } : {}) };
+    return { ...r, roomTitle: m?.roomTitle || roomStates.get(r.roomId)?.title || unnamed(roomStates.get(r.roomId), t), body: m?.body || '', authorName: m?.authorName || '', ...(m?.svcName ? { svcName: m.svcName } : {}) };
   });
 }
 // 다음 다시 알림 시각에 깨어납니다. 잠자기·시계 변경에 늦지 않게 한 번에 1시간까지만 기다리고 다시 잽니다.
@@ -1000,7 +1000,7 @@ function probeAcp(ai, { force = false } = {}) {
       acpProbes.delete(ai);
     } catch (e) {
       entry.state = 'failed';
-      entry.error = String(e?.message || e || '').replace(/^멈췄어요$/, '시간 안에 답하지 않았어요.').slice(0, 300) || '목록을 받지 못했어요.';
+      entry.error = (e?.code === 'stopped' ? '시간 안에 답하지 않았어요.' : String(e?.message || e || '').replace(/^멈췄어요$/, '시간 안에 답하지 않았어요.')).slice(0, 300) || '목록을 받지 못했어요.';
       appLog.warn('acp', `${platformName(ai)} 고를 목록을 미리 받지 못했어요`, e);
     }
     if (epoch === orchestrator.epoch) send('ai:acpCatalog', { ai, state: acpProbes.get(ai)?.state || 'saved' });
@@ -1056,7 +1056,7 @@ const botMemory = new BotMemory({
   server: () => store.scopeBase(),
   onChange: (roomId, doc) => send('botMemory:changed', { roomId, lines: liveLines(doc) }),
   // 서버가 예전 판으로 돌아가 이 Mac 의 기억으로 다시 맞췄으면 그 대화에 안내해요(멈춰 있지 않고 다시 맞춘 것을 알림).
-  onRestored: (roomId) => send('ai:notice', { roomId, text: botMemoryRestored(roomStates.get(roomId)) }),
+  onRestored: (roomId) => send('ai:notice', { roomId, text: botMemoryRestored(roomStates.get(roomId), t) }),
 });
 orchestrator.botMemory = botMemory;
 // 봇의 방 검색(3.1 의 5): 이 Mac 의 찾기 색인에서 그 방의 글 번호만 찾아요(내용은 봇 실행부가 서버에서 다시 받아 읽을 권한을 확인).
@@ -1312,7 +1312,7 @@ function notifyAiDone(roomId, entry) {
   const soloName = isSolo(roomId) ? stripBidi(orchestrator.solo.store?.get(roomId)?.name || '').slice(0, 60) : '';
   const n = isSolo(roomId)
     ? new Notification({ title: notifyWho(roomId, '', t('desktop.notify.aiDoneSolo'), ''), body: soloName ? t('desktop.notify.aiDoneSoloBodyNamed', { name: soloName }) : t('desktop.notify.aiDoneSoloBody') })
-    : new Notification({ title: t('desktop.notify.aiDoneArea'), body: title ? t('desktop.notify.aiDoneAreaBody', { where: roomPlace(roomStates.get(roomId), title, '에서'), title, kind: roomKind(roomStates.get(roomId)) }) : t('desktop.notify.aiDoneAreaBodyPlain') });
+    : new Notification({ title: t('desktop.notify.aiDoneArea'), body: title ? t('desktop.notify.aiDoneAreaBody', { where: roomPlace(roomStates.get(roomId), title, '에서', t), title, kind: roomKind(roomStates.get(roomId)) }) : t('desktop.notify.aiDoneAreaBodyPlain') });
   n.on('click', () => { showPrimaryWindow(); if (isSolo(roomId)) send('ui:openSolo', { key: roomId }); else send('ui:openRoom', { roomId, ai: true }); });
   n.show();
 }
@@ -1851,7 +1851,7 @@ function notify(m) {
   if (!allowedNow((prefs) => shouldNotify(m, prefs, ctx), () => passGap(lastHeld, key, now, NOTIFY_GAP_MS))) return;
   if (!passGap(lastNotified, key, now, NOTIFY_GAP_MS)) return;
   // 메시지 알림은 이 Mac 이 푼 내용이 있으면 제목에 보낸이(· 종류), 본문에 그 내용을 보여요(풀지 못하면 예전 문장, core/botName.mjs messageAlert).
-  const alert = messageAlert(m);
+  const alert = messageAlert(m, t);
   const n = new Notification({ title: alert ? alert.title : NOTIFY_TITLE[m.kind](m), subtitle: (alert ? alertPlace(m) : m.roomTitle) || m.spaceName || '', body: alert ? alert.body : plainPreview(m.body || '') });
   n.on('click', () => {
     // 그 채널을 별도 창으로 열어 두었으면 그 창을 앞으로 가져와 거기서 보여 줍니다(주 창에 같은 채널을 하나 더 열지 않게).
@@ -2852,7 +2852,7 @@ handle('room:setFolder', async (rawRoom, folder, reviewOn) => {
     const answer = await confirmBox({
       ...folderConfirmText(folder, risk, roomStates.get(roomId)),
       // 이미 켜져 있거나 이번 저장에서 켜는 중이면 같은 설정을 또 묻지 않습니다.
-      ...(before.reviewBeforeShare || reviewOn === true ? {} : { checkbox: t('desktop.dialog.confirm.reviewCheckbox', { where: thisRoom(roomStates.get(roomId), '에서는'), kind: roomKind(roomStates.get(roomId)) }) }),
+      ...(before.reviewBeforeShare || reviewOn === true ? {} : { checkbox: t('desktop.dialog.confirm.reviewCheckbox', { where: thisRoom(roomStates.get(roomId), '에서는', t), kind: roomKind(roomStates.get(roomId)) }) }),
     });
     if (!answer.ok) {
       const e = new Error('폴더를 연결하지 않았어요.');
@@ -2903,7 +2903,7 @@ handle('room:setReview', async (rawRoom, on) => {
   const roomId = roomNo(rawRoom);
   // 끄는 쪽(답을 바로 올리게 됨)만 확인 창을 거칩니다.
   if (on !== true && store.room(roomId).reviewBeforeShare) {
-    const answer = await confirmBox({ message: t('desktop.dialog.confirm.reviewOff', { where: thisRoom(roomStates.get(roomId), '에서'), kind: roomKind(roomStates.get(roomId)) }) });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.reviewOff', { where: thisRoom(roomStates.get(roomId), '에서', t), kind: roomKind(roomStates.get(roomId)) }) });
     if (!answer.ok) return roomLocal(roomId);
   }
   store.setRoom(roomId, { reviewBeforeShare: on === true });
@@ -3717,7 +3717,7 @@ handle('file:upload', async (rawRoom, file) => {
 handle('file:pick', async (rawRoom, rawFree) => {
   const roomId = roomNo(rawRoom);
   const free = Number.isInteger(rawFree) ? Math.min(FILES_PER_PICK, Math.max(0, rawFree)) : FILES_PER_PICK;
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.roomFiles', { where: roomWord(roomStates.get(roomId), '에'), kind: roomKind(roomStates.get(roomId)) }) });
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], message: t('desktop.dialog.pick.roomFiles', { where: roomWord(roomStates.get(roomId), '에', t), kind: roomKind(roomStates.get(roomId)) }) });
   if (r.canceled) return [];
   const picked = r.filePaths.map((path) => {
     const name = fileLabel(basename(path));
@@ -4396,7 +4396,7 @@ handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
     const risk = folderRiskReal(c.cwd);
     if (risk.level === 'block') throw new Error(risk.reason);
     const shown = c.cwd.replace(/\/+$/, '').split('/').pop() || c.cwd;
-    const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의'), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.confirm.adoptOut') }) });
+    const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk.reason) : t('desktop.dialog.confirm.adoptOut') }) });
     if (!answer.ok) throw Object.assign(new Error('작업을 가져오지 않았어요.'), { code: 'cancelled' });
     c = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId)); // 묻는 사이 바뀌었을 수 있어 한 번 더 봄
   }

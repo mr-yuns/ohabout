@@ -150,7 +150,7 @@ export function createSvcTriggers(d) {
     try {
       return cleanSchedule(raw, clock());
     } catch (e) {
-      if (e instanceof ScheduleError) throw new HttpError(400, e.code, e.message);
+      if (e instanceof ScheduleError) throw new HttpError(400, e.code, e.key, undefined, e.params);
       throw e;
     }
   }

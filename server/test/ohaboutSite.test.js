@@ -19,7 +19,7 @@ test('한영 제품·활용·가이드·설치 페이지는 공개 GET 및 HEAD�
   const paths = ['', '/features', '/features/channel', '/features/workspace', '/features/share',
     '/use-cases', '/use-cases/conversation', '/use-cases/planning', '/use-cases/personal', '/use-cases/sharing',
     '/guides', '/guides/channel', '/guides/workspace', '/guides/share', '/install'];
-  for (const [prefix, lang] of [['', 'ko'], ['/en', 'en']]) {
+  for (const [prefix, lang] of [['', 'en'], ['/ko', 'ko']]) {
     const headings = new Set();
     for (const path of paths) {
       const url = base + prefix + path;
@@ -32,10 +32,11 @@ test('한영 제품·활용·가이드·설치 페이지는 공개 GET 및 HEAD�
       assert.match(html, new RegExp(`<html[^>]+lang="${lang}"`));
       const pageUrl = OHABOUT_SITE_ORIGIN + (prefix + path || '/');
       assert.ok(html.includes(`rel="canonical" href="${pageUrl}"`), pageUrl);
-      for (const code of ['ko', 'en']) {
-        const altPath = (code === 'en' ? '/en' : '') + path || '/';
+      for (const code of ['en', 'ko']) {
+        const altPath = (code === 'ko' ? '/ko' : '') + path || '/';
         assert.ok(html.includes(`hreflang="${code}" href="${OHABOUT_SITE_ORIGIN}${altPath}"`), pageUrl);
       }
+      assert.ok(html.includes(`hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${path || '/'}"`), pageUrl + ' x-default 는 영어(기본) 주소');
       const title = html.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/i)?.[1];
       assert.ok(title, url);
       assert.match(html, /<title>[^<]+ · ohabout<\/title>/, url);
@@ -55,10 +56,11 @@ test('한영 제품·활용·가이드·설치 페이지는 공개 GET 및 HEAD�
     }
     assert.equal(headings.size, paths.length, '서로 다른 경로가 같은 화면으로 연결되지 않아야 합니다.');
   }
-  assert.equal((await fetch(base + '/en/')).headers.get('content-language'), 'en');
+  assert.equal((await fetch(base + '/ko/')).headers.get('content-language'), 'ko');
   assert.equal((await fetch(base + '/guides/unknown')).status, 404);
   assert.equal((await fetch(base + '/features/unknown')).status, 404);
-  assert.equal((await fetch(base + '/en/use-cases/constructor')).status, 404);
+  assert.equal((await fetch(base + '/ko/use-cases/constructor')).status, 404);
+  assert.equal((await fetch(base + '/en/use-cases/constructor', { redirect: 'manual' })).status, 404, '없는 주소는 옮기지 않고 404');
 });
 
 test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동작의 사용 문서에 연결된다', async (t) => {
@@ -70,7 +72,7 @@ test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동�
     agents: { agents: 'sharing', workspace: 'agent-workspace', 'connect-agent': 'agents' },
     'service-bots': { 'service-bots': 'service-bots', 'service-setup': 'service-bots' },
   };
-  for (const prefix of ['', '/en']) {
+  for (const prefix of ['', '/ko']) {
     const html = await (await fetch(base + prefix)).text();
     assert.match(html, /<h1 id="product-heading" class="slogan" lang="en">Oh! About <span class="topic" aria-hidden="true"><span data-t>us\.<\/span><\/span><span class="sr-only">us\.<\/span><\/h1>/);
     assert.doesNotMatch(html, /class="topic" aria-live/, '바뀌는 낱말은 낭독하지 않고 제목은 늘 "Oh! About us."로 읽혀요');
@@ -102,7 +104,7 @@ test('이전 기능·사례 주소는 자바스크립트 없이도 요청한 독
   const { base } = await site(t);
   for (const [path, target] of [
     ['/?feature=workspace', '/features/workspace'], ['/?feature=overview', '/features'],
-    ['/en?feature=share', '/en/features/share'], ['/en/use-cases?case=research', '/en/use-cases/personal'],
+    ['/ko?feature=share', '/ko/features/share'], ['/ko/use-cases?case=research', '/ko/use-cases/personal'],
     ['/use-cases/sales', '/use-cases/conversation'],
   ]) {
     const redirect = await fetch(base + path, { redirect: 'manual' });
@@ -115,7 +117,7 @@ test('이전 기능·사례 주소는 자바스크립트 없이도 요청한 독
     const escaped = target.replaceAll('/', '\\/');
     assert.match(html, new RegExp(`class="tab" href="${escaped}"[^>]*aria-current="true"`), path);
   }
-  for (const path of ['/?feature=constructor', '/en/use-cases?case=unknown']) {
+  for (const path of ['/?feature=constructor', '/ko/use-cases?case=unknown']) {
     assert.equal((await fetch(base + path, { redirect: 'manual' })).status, 200);
   }
 });
@@ -127,20 +129,20 @@ test('한영 안내는 공식 주소를 표시하고 설치 파일과 스크립�
   const pkg = 'ohabout-1.2.3-arm64.zip';
   const homeAction = async (prefix) => {
     const html = await (await fetch(base + prefix + '/')).text();
-    assert.ok(html.includes(prefix ? '>App Store · Coming soon<' : '>App Store · 출시 예정<'));
-    assert.ok(html.includes(prefix ? '>GitHub · Coming soon<' : '>GitHub · 공개 예정<'));
+    assert.ok(html.includes(prefix ? '>App Store · 출시 예정<' : '>App Store · Coming soon<'));
+    assert.ok(html.includes(prefix ? '>GitHub · 공개 예정<' : '>GitHub · Coming soon<'));
     return html.match(/<div class="acts">\s*<a class="btn pri" href="([^"]+)"><svg[\s\S]*?<\/svg>([^<]+)<\/a>/)?.slice(1);
   };
-  assert.deepEqual(await homeAction(''), ['/install', 'Mac 설치 안내']);
-  assert.deepEqual(await homeAction('/en'), ['/en/install', 'Mac install guide']);
-  for (const path of ['/install', '/en/install']) {
+  assert.deepEqual(await homeAction(''), ['/install', 'Mac install guide']);
+  assert.deepEqual(await homeAction('/ko'), ['/ko/install', 'Mac 설치 안내']);
+  for (const path of ['/install', '/ko/install']) {
     assert.ok(!(await (await fetch(base + path, { headers })).text()).includes('/download/' + pkg));
   }
   await writeFile(join(dir, pkg), 'test zip');
   await writeFile(join(dir, 'version.json'), JSON.stringify({ version: '1.2.3', arch: 'arm64', file: pkg, sha256: 'aa' }));
-  assert.deepEqual(await homeAction(''), ['/download/' + pkg, 'Mac 다운로드']);
-  assert.deepEqual(await homeAction('/en'), ['/download/' + pkg, 'Download for Mac']);
-  for (const path of ['/install', '/en/install']) {
+  assert.deepEqual(await homeAction(''), ['/download/' + pkg, 'Download for Mac']);
+  assert.deepEqual(await homeAction('/ko'), ['/download/' + pkg, 'Mac 다운로드']);
+  for (const path of ['/install', '/ko/install']) {
     const html = await (await fetch(base + path, { headers })).text();
     assert.ok(html.includes(`curl -fsSL ${OHABOUT_SITE_ORIGIN}/install.sh | bash`));
     assert.ok(html.includes('href="/install.sh"'), path);
@@ -158,7 +160,7 @@ test('설치 화면은 ohabout 배포본의 내려받기 링크를 보이고 리
   const file = 'ohabout-1.0.45-arm64.zip';
   await writeFile(join(dir, file), 'test');
   await writeFile(join(dir, 'version.json'), JSON.stringify({ file, version: '1.0.45', arch: 'arm64' }));
-  for (const [path, notice] of [['/install', '리브랜딩 이전 배포본'], ['/en/install', 'an earlier release']]) {
+  for (const [path, notice] of [['/ko/install', '리브랜딩 이전 배포본'], ['/install', 'an earlier release']]) {
     const html = await (await fetch(base + path)).text();
     assert.equal(html.includes(notice), false);
     assert.ok(html.includes('href="/download/' + file + '"'));
@@ -253,7 +255,7 @@ test('허용된 공개 에셋에 올바른 MIME·HEAD를 제공하며 미등록 
 
 test('쪽 머리에서 새 파비콘과 스타일·스크립트를 불러오고 인라인 스타일을 쓰지 않는다', async (t) => {
   const { base } = await site(t);
-  for (const path of ['/', '/features', '/docs', '/install', '/en/changelog']) {
+  for (const path of ['/', '/features', '/docs', '/install', '/ko/changelog']) {
     const html = await (await fetch(base + path)).text();
     assert.ok(html.includes('rel="icon" href="/ohabout-assets/favicon.svg" type="image/svg+xml"'), path);
     assert.ok(html.includes('rel="apple-touch-icon" href="/ohabout-assets/apple-touch-icon.png"'), path);

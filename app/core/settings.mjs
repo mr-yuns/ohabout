@@ -22,7 +22,8 @@ export const GROUP_NAME_MAX = 20;
 export const GROUP_MAX = 50;
 export const GROUP_ROOMS_MAX = 500;
 export const FAVORITE_PEOPLE_MAX = 500;
-export const ALL_GROUP = '전체';
+// 저장되는 그룹 거르기 값(설정에 그대로 저장되고 폰·Mac 이 서로 맞춰 봐요)이라 바꾸지 않아요. 화면에는 사전 키(nav.allGroups)로 보는 사람의 언어로 보여요.
+export const ALL_GROUP = '전체'; // hangul-ok: 저장된 값(id), 화면 글이 아님
 export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding', 'language'];
 // 상태 키(사람이 고르는 설정이 아니라 Mac 이 알려 주는 상태, 폰이 읽기만 함). Mac 의 설정 맞추기(settingsSync)에는 넣지 않아요.
 //   botIsolation  이 Mac 의 안전 실행 상태 표 { at, platforms: [{ id, state, version, at, why }] }(docs/ACP.md "안전 실행")

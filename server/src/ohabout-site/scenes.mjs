@@ -1,6 +1,7 @@
 import { copy, features } from './content.mjs';
 import { homeScenes } from './home-content.mjs';
 
+const EXAMPLES = { en: 'Examples', ko: '사용 장면' };
 const mediaRoot = '/ohabout-assets/media';
 const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => escapes[char]);
@@ -38,7 +39,7 @@ export function renderGuideExample(lang, route) {
   const topics = route === 'doc-activities' ? ['doc-games', 'doc-polls'] : [route];
   const scenes = homeScenes.flatMap(group => group.scenes).filter(scene => topics.includes(scene.doc));
   if (!scenes.length) return '';
-  return `<div class="documentation-example" data-tabs>${sceneChips(lang, scenes, lang === 'en' ? 'Examples' : '사용 장면', ' chips-top')}
+  return `<div class="documentation-example" data-tabs>${sceneChips(lang, scenes, EXAMPLES[lang], ' chips-top')}
     ${scenes.map((scene, i) => `<figure class="shot" data-panel="${scene.id}"${i ? ' hidden' : ''}>${picture(scene.id, scene[lang][0] + ': ' + scene[lang][1], false, lang)}
       <figcaption><span>${escape(scene[lang][1])}</span></figcaption></figure>`).join('')}</div>`;
 }

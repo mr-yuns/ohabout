@@ -152,7 +152,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
   // ---- 봇: 별칭은 [계속]에서, 플랫폼·남이 부르기는 고르는 즉시
   async function saveAlias() {
     const next = cleanAlias(st.alias);
-    const problem = aliasProblem(next);
+    const problem = aliasProblem(next, t);
     if (problem) { patch({ err: problem }); return false; }
     if (!next) return true;
     try { await window.room.api('PUT', '/api/me/bot', { alias: next }); return true; } catch (e) { patch({ err: e.message || t('onboarding.err.alias') }); return false; }

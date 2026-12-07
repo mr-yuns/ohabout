@@ -106,7 +106,7 @@ export default function AiSetupMenu({ anchor, snap, local, busyReason, onMine, o
   const { t } = useT();
   const { room, me } = snap;
   const kind = roomKind(room);
-  const whereOf = thisRoom(room, '의'); const whereIn = thisRoom(room, '에서는'); const whereOnly = thisRoom(room, '만'); // hangul-ok: josa args of the core helper
+  const whereOf = thisRoom(room, '의', t); const whereIn = thisRoom(room, '에서는', t); const whereOnly = thisRoom(room, '만', t); // hangul-ok: josa args of the core helper
   const ai = me.ai || 'none';
   const usesAi = ai !== 'none';
   const [check, setCheck] = useState(null);

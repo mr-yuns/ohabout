@@ -494,6 +494,7 @@ test('가입 승인 끄기: 메일 도메인 제한은 그대로 적용, 설정�
   const { writeFileSync } = await import('node:fs');
   writeFileSync(join(dir, 'app.zip'), 'zip');
   writeFileSync(join(dir, 'version.json'), JSON.stringify({ version: '9.9.9', file: 'app.zip', arch: 'arm64', sha256: 'x' }));
+  const KO = { headers: { 'accept-language': 'ko' } }; // 설치 안내는 브라우저 언어를 따라요(없으면 영어)
   const start = async () => {
     const s = createRoomServer({ dbPath, allowedDomain: 'corp.example', rateLimit: false, downloadDir: dir });
     await new Promise((r) => s.server.listen(0, '127.0.0.1', r));
@@ -504,7 +505,7 @@ test('가입 승인 끄기: 메일 도메인 제한은 그대로 적용, 설정�
     return { status: res.status, ...(await res.json()) };
   }, { at: 1 });
   let s = await start();
-  assert.ok((await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`)).text()).includes('이 서버에서는 관리자가 승인한 뒤에 로그인할 수 있어요.'));
+  assert.ok((await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`, KO)).text()).includes('이 서버에서는 관리자가 승인한 뒤에 로그인할 수 있어요.'));
   await req(s, 'POST', '/api/signup', { email: 'admin@corp.example', name: '관리자', password: 'password-test-1' });
   const admin = (await req(s, 'POST', '/api/login', { email: 'admin@corp.example', password: 'password-test-1' })).token;
   assert.equal((await req(s, 'PATCH', '/api/admin/settings', { signupApproval: false }, admin)).settings.allowedDomain, 'corp.example');
@@ -514,7 +515,7 @@ test('가입 승인 끄기: 메일 도메인 제한은 그대로 적용, 설정�
   assert.equal((await req(s, 'POST', '/api/signup', { email: 'someone@other.example', name: '바깥', password: 'password-test-2' })).error.code, 'bad_domain');
   assert.equal((await req(s, 'POST', '/api/signup', { email: 'mate@corp.example', name: '동료', password: 'password-test-2' })).user.status, 'pending');
   // 설치 안내 쪽의 문구도 상태를 따름
-  const html = await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`)).text();
+  const html = await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`, KO)).text();
   assert.ok(html.includes('회사 계정은 관리자 승인이 필요해요.'));
   assert.ok(html.includes('개인 계정은 가입한 뒤 바로 로그인할 수 있어요.'));
   await s.close();

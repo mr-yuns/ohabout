@@ -182,7 +182,7 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
           {hasMenu ? <button type="button" className="game-more" aria-label={t('games.gameUi.menu')} onClick={() => { haptic('tap'); setMenuOpen(true); }}><Icon.More size={18} /></button> : null}
         </div>
         {game?.referee ? (
-          <div className="game-ref"><span>{t(isSecretGame(meta.type) ? 'games.gameUi.host' : 'games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" /><b>{botNameOf({ name: nameOf(game.referee.userId), botAlias: people?.get?.(game.referee.userId)?.botAlias })}</b>
+          <div className="game-ref"><span>{t(isSecretGame(meta.type) ? 'games.gameUi.host' : 'games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" /><b>{botNameOf({ name: nameOf(game.referee.userId), botAlias: people?.get?.(game.referee.userId)?.botAlias }, t)}</b>
             {game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') ? <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span> : null}</div>
         ) : null}
       </div>

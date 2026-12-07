@@ -100,7 +100,7 @@ export class MobileRoom extends Emitter {
         write: (roomId, data) => this.prefs.set(this.#botMemKey(roomId), JSON.stringify(data)),
       },
       onChange: (roomId, doc) => this.emit('botMemory', { roomId, lines: liveLines(doc) }),
-      onRestored: () => this.emit('notice', botMemoryRestored(null)), // 서버가 예전 판으로 돌아가 이 폰의 기억으로 다시 맞춤(다리는 방 종류를 몰라 "봇 기억")
+      onRestored: () => this.emit('notice', botMemoryRestored(null, tNow)), // 서버가 예전 판으로 돌아가 이 폰의 기억으로 다시 맞춤(다리는 방 종류를 몰라 "봇 기억")
     });
     // 북마크(app/electron/bookmarks.mjs 와 같은 규칙): 서버·계정별 글 번호만 이 폰에 두고, 본문은 목록을 열 때 서버에서 받아 풀어요.
     this.bookmarks = createBookmarks({ prefs: this.prefs, api: (m, p, b) => this.api(m, p, b), scope: () => (this.user ? accountKey(this.serverUrl, this.user.id) : '') });

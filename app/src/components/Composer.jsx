@@ -289,7 +289,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       if (!message || message.id !== id || message.deleted || message.locked || message.roomId !== roomId) {
         setReply({id, error: t('composer.replyGone')});
       } else {
-        setReply({id, basis:directReplyBasis(message,user.id), authorName:authorLabelOf(message, members.find((x) => x.userId === message.authorId)), body:activityPlainText(String(message.body || ''), t).replace(/\s+/g, ' ').slice(0,120), kind: message.kind, ...previewFields(message)});
+        setReply({id, basis:directReplyBasis(message,user.id), authorName:authorLabelOf(message, members.find((x) => x.userId === message.authorId), tNow), body:activityPlainText(String(message.body || ''), t).replace(/\s+/g, ' ').slice(0,120), kind: message.kind, ...previewFields(message)});
       }
     }, () => { if (current) setReply({id, error: t('composer.replyCheckFailed')}); });
     return () => { current = false; };
@@ -805,7 +805,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   }
 
   const who = targetMember?.name;
-  const polishWhere = thisRoom(dm, '에서는'); // hangul-ok: josa arg of the core helper
+  const polishWhere = thisRoom(dm, '에서는', t); // hangul-ok: josa arg of the core helper
   const placeholder = threadMode ? t('composer.ph.reply') : !asking ? t('composer.ph.message')
     : !targetMember ? t('composer.ph.pickOwner')
     : t('composer.ph.question');

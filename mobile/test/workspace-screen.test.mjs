@@ -139,8 +139,8 @@ test('플랫폼 고르기: 다리 ws.platform 요청 모양, 칩 자리·글은 
 // 5단계 옛 앱 조합 확인에서 찾음: 새 폰이 작업 공간을 모르는 옛 Mac 에 붙으면(ws.info 가 bad_op) 날 오류 글 대신 업데이트 안내, 새 칩·고르기·열기 줄은 없음
 test('옛 Mac 에 붙은 새 폰: ws.info 가 bad_op 이면 업데이트 안내만 보이고 작업 공간 칩·열기 줄은 그리지 않음', async () => {
   const src = read('src/ui/WorkspaceScreen.jsx');
-  assert.match(src, /setFailed\(e\?\.code === 'bad_op' \? WS_TEXT\.oldMac : errorText\(e\)\)/);
-  assert.match(src, /\{failed && !ws \? <div className="ws-head" role="group" aria-label=\{WS_TEXT\.headLabel\}><p className="ws-note" role="status">\{failed\}<\/p><\/div> : null\}/, '소개 글 끝 괄호가 아니라 따로 한 줄(M7)');
+  assert.match(src, /setFailed\(e\?\.code === 'bad_op' \? wsText\(t\)\.oldMac : errorText\(e\)\)/);
+  assert.match(src, /\{failed && !ws \? <div className="ws-head" role="group" aria-label=\{wsText\(t\)\.headLabel\}><p className="ws-note" role="status">\{failed\}<\/p><\/div> : null\}/, '소개 글 끝 괄호가 아니라 따로 한 줄(M7)');
   assert.doesNotMatch(src, /\{failed \? ` \(\$\{failed\}\)` : ''\}/);
   assert.equal(WS_TEXT.oldMac, 'Mac을 최신 버전으로 업데이트하면 폰에서도 작업 공간 정보를 볼 수 있어요.');
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });

@@ -1,4 +1,5 @@
 import { htmlText } from './publicInfo.mjs';
+import { DEFAULT_SITE_LANG, isSiteLang } from './ohabout-site/routes.mjs';
 
 // 공식 사이트를 내지 않는 서버(ROOM_OFFICIAL_SITE)의 /install: 이 서버에서 Mac 앱을 설치하는 방법만 보여 줍니다.
 // 초대 페이지(invitePage.mjs)의 [설치 안내] 링크와 서버 주소를 브라우저로 연 사람이 여기로 옵니다.
@@ -10,21 +11,47 @@ export const installPageHeaders = {
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
+const TEXT = {
+  ko: {
+    title: '설치 안내 · ohabout', heading: 'ohabout 설치 안내',
+    version: (v, arch) => `<p>이 서버에 올라온 앱: <strong>${v}</strong> · ${arch}</p>`,
+    terminal: '<p>Mac에서 터미널을 열고 아래 한 줄을 실행하면 앱을 설치하고 이 서버에 연결해요. 이미 설치했다면 같은 명령으로 업데이트해요.</p>',
+    zip: (href, origin) => `<p>터미널을 쓰지 않으려면 <a href="${href}">앱 파일(ZIP)</a>을 내려받아 압축을 풀고 응용 프로그램 폴더로 옮겨요. 이때는 로그인 화면의 서버를 <code>${origin}</code> 로 바꿔 주세요.</p>`,
+    none: '<p role="status">이 서버에 올라온 앱이 아직 없어요. 서버 관리자에게 알려 주세요.</p>',
+    afterApproval: '설치한 뒤 초대받은 이메일 주소로 가입하거나 로그인해요. 이 서버에서는 관리자가 승인한 뒤에 로그인할 수 있어요.',
+    afterOpen: '설치한 뒤 초대받은 이메일 주소로 가입하거나 로그인해요. 회사 계정은 관리자 승인이 필요해요. 개인 계정은 가입한 뒤 바로 로그인할 수 있어요.',
+    contact: '<p>계정이나 승인에 관한 것은 이 서버의 관리자에게 문의해 주세요.</p>',
+  },
+  en: {
+    title: 'Install guide · ohabout', heading: 'Install ohabout',
+    version: (v, arch) => `<p>App on this server: <strong>${v}</strong> · ${arch}</p>`,
+    terminal: '<p>Open Terminal on your Mac and run the line below to install the app and connect it to this server. If you have already installed it, the same command updates it.</p>',
+    zip: (href, origin) => `<p>If you would rather not use Terminal, download the <a href="${href}">app file (ZIP)</a>, unzip it, and move it to your Applications folder. Then change the server on the sign-in screen to <code>${origin}</code>.</p>`,
+    none: '<p role="status">There is no app on this server yet. Let the server administrator know.</p>',
+    afterApproval: 'After installing, sign up or sign in with the email address you were invited with. On this server, you can sign in once an administrator approves you.',
+    afterOpen: 'After installing, sign up or sign in with the email address you were invited with. Company accounts need administrator approval. Personal accounts can sign in right after signing up.',
+    contact: '<p>For anything about your account or approval, contact this server\'s administrator.</p>',
+  },
+};
+
 // origin: 설치 스크립트가 붙을 이 서버의 주소(originOf). info: 올라온 앱의 version.json(없으면 null). approval: 가입에 관리자 승인이 필요한지.
-export function installPage({ origin, info = null, approval = true }) {
+// lang: 방문자 언어(visitorLang). 사이트가 내용을 가진 언어가 아니면 기본 언어로 보여 줘요.
+export function installPage({ origin, info = null, approval = true, lang = DEFAULT_SITE_LANG }) {
+  if (!isSiteLang(lang)) lang = DEFAULT_SITE_LANG;
+  const t = TEXT[lang];
   const command = `curl -fsSL ${origin}/install.sh | bash`;
   const app = info
-    ? `<p>이 서버에 올라온 앱: <strong>${htmlText(info.version)}</strong> · ${htmlText(info.arch)}</p>
-  <p>Mac에서 터미널을 열고 아래 한 줄을 실행하면 앱을 설치하고 이 서버에 연결해요. 이미 설치했다면 같은 명령으로 업데이트해요.</p>
+    ? `${t.version(htmlText(info.version), htmlText(info.arch))}
+  ${t.terminal}
   <pre><code>${htmlText(command)}</code></pre>
-  <p>터미널을 쓰지 않으려면 <a href="/download/${encodeURIComponent(info.file)}">앱 파일(ZIP)</a>을 내려받아 압축을 풀고 응용 프로그램 폴더로 옮겨요. 이때는 로그인 화면의 서버를 <code>${htmlText(origin)}</code> 로 바꿔 주세요.</p>`
-    : '<p role="status">이 서버에 올라온 앱이 아직 없어요. 서버 관리자에게 알려 주세요.</p>';
+  ${t.zip(`/download/${encodeURIComponent(info.file)}`, htmlText(origin))}`
+    : t.none;
   return `<!doctype html>
-<html lang="ko">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>설치 안내 · ohabout</title>
+<title>${t.title}</title>
 <style>
   :root { color-scheme: light dark }
   body { font: 1rem/1.55 system-ui, sans-serif; margin: 0; padding: 3rem 1.25rem }
@@ -35,10 +62,10 @@ export function installPage({ origin, info = null, approval = true }) {
 </head>
 <body>
 <main>
-  <h1>ohabout 설치 안내</h1>
+  <h1>${t.heading}</h1>
   ${app}
-  <p>설치한 뒤 초대받은 이메일 주소로 가입하거나 로그인해요. ${approval ? '이 서버에서는 관리자가 승인한 뒤에 로그인할 수 있어요.' : '회사 계정은 관리자 승인이 필요해요. 개인 계정은 가입한 뒤 바로 로그인할 수 있어요.'}</p>
-  <p>계정이나 승인에 관한 것은 이 서버의 관리자에게 문의해 주세요.</p>
+  <p>${approval ? t.afterApproval : t.afterOpen}</p>
+  ${t.contact}
 </main>
 </body>
 </html>`;

@@ -22,7 +22,9 @@ test('ko: 모든 이벤트·옛 본문이 바꾸기 전 글과 같아요(이름 
     const base = { ...c.m };
     assert.equal(systemLine(base, tKo), c.plain, `plain: ${c.id}`);
     const withAuthor = { ...c.m, authorName: NAME };
-    assert.equal(systemLine(withAuthor, tKo, { name: NAME }), c.named, `named: ${c.id}`);
+    // 의도한 ko 수정(Task 4.4a): 서비스 봇이 나간 줄은 나간 주인 이름이 이미 문장에 있어 글쓴이 이름을 또 붙이지 않아요(옛 글은 이름이 두 번 나왔어요).
+    const left = c.m.meta?.event === 'service_bot' && c.m.meta.action === 'left';
+    assert.equal(systemLine(withAuthor, tKo, { name: NAME }), left ? c.plain : c.named, `named: ${c.id}`);
   }
 });
 
@@ -30,7 +32,7 @@ test('ko: 사전의 글이 오늘 글과 같고, 이름이 있는 쪽은 "○○
   const walk = (o, p = 'system') => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? walk(v, `${p}.${k}`) : [`${p}.${k}`]));
   const keys = walk(ko.system);
   assert.deepEqual(keys.sort(), walk(en.system).sort());
-  for (const k of keys.filter((x) => x.endsWith('.named') && !x.includes('stage') && !x.includes('unknown'))) {
+  for (const k of keys.filter((x) => x.endsWith('.named') && !x.includes('stage') && !x.includes('unknown') && !x.includes('serviceBot.left'))) { // serviceBot.left 는 위 시험처럼 이름을 또 붙이지 않아요
     const plain = tKo(k.replace(/\.named$/, '.plain'));
     assert.equal(tKo(k, { name: NAME }), `${NAME} 님이 ${plain}`, k);
   }
@@ -127,7 +129,8 @@ test('서비스 봇 줄: ko 는 서버가 저장하는 글(serviceBotNote)과 �
   for (const meta of metas) {
     const m = { kind: 'system', body: 'ignored', meta, authorName: NAME };
     assert.equal(systemLine(m, tKo), serviceBotNote(meta).text, JSON.stringify(meta));
-    assert.equal(systemLine(m, tKo, { name: NAME }), `${NAME} 님이 ${serviceBotNote(meta).text}`, JSON.stringify(meta));
+    // left 줄은 나간 사람 이름이 이미 문장에 있어 글쓴이 이름을 또 붙이지 않아요(아래 'left 줄' 시험이 문장을 고정)
+    assert.equal(systemLine(m, tKo, { name: NAME }), meta.action === 'left' ? serviceBotNote(meta).text : `${NAME} 님이 ${serviceBotNote(meta).text}`, JSON.stringify(meta));
     assert.doesNotMatch(systemLine({ ...m, meta: { ...meta, bot: { name: 'Bot' }, prev: meta.prev && { name: 'Old' }, owner: meta.owner?.name ? { name: 'Eli' } : meta.owner } }, tEn, { name: 'Dana' }), HANGUL, JSON.stringify(meta));
   }
   const sb = (meta) => ({ kind: 'system', body: '', meta: { event: 'service_bot', ...meta } });
@@ -138,6 +141,13 @@ test('서비스 봇 줄: ko 는 서버가 저장하는 글(serviceBotNote)과 �
   assert.equal(systemLine(sb({ action: 'left', bot: { name: 'Sync' }, owner: { name: 'Eli' } }), tEn, { name: 'Dana' }), 'Eli left, so the service bot “Sync” was removed too.');
   assert.equal(systemLine(sb({ action: 'place', bot: { name: '' } }), tEn), 'Added the service bot “Service bot”.');
   assert.equal(systemRef(sb({ action: 'left', bot: { name: 'Sync' } }), { hasName: true }).who, true);
+});
+
+test('ko: 서비스 봇이 나간 줄에는 이름이 한 번만 나와요(나간 주인)', () => {
+  const sb = (meta) => ({ kind: 'system', body: '', meta: { event: 'service_bot', action: 'left', ...meta } });
+  assert.equal(systemLine(sb({ bot: { name: 'Sync' }, owner: { name: '모아' } }), tKo, { name: '다나' }), "모아 님이 나가서 서비스 봇 ‘Sync’도 빠졌어요");
+  assert.equal(systemLine(sb({ bot: { name: 'Sync' }, owner: { name: '모아' } }), tKo), "모아 님이 나가서 서비스 봇 ‘Sync’도 빠졌어요");
+  assert.equal(systemLine(sb({ bot: { name: 'Sync' } }), tKo, { name: '다나' }), "서비스 봇 ‘Sync’도 빠졌어요");
 });
 
 test('systemText(옛 API)는 systemRef 와 한국어 사전에서 나와요(who 포함)', () => {

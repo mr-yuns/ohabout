@@ -7,6 +7,8 @@ import games from './games.mjs';
 const gameName = (p) => games.names[p.type] || 'This game';
 const here = (room) => (roomKind(room) ? (isDirect(room) ? 'this direct message' : 'this channel') : 'this place');
 
+// cron 칸 이름(예약 오류 글에 쓰는 낱말)
+const EN_CRON_FIELD = { minute: 'minute', hour: 'hour', dom: 'day-of-month', month: 'month', dow: 'day-of-week' };
 export default {
   not_sealed: "Your app is out of date, so this can't be sent. Please update the app.",
   too_long: "That's too long. Shorten it and send it again.",
@@ -680,4 +682,36 @@ export default {
   bad_gitlab_url: "Couldn't find the GitLab address.",
   bad_jira_url: "Couldn't find the Jira address.",
   setting_too_big: "The setting is too large.",
+  sched_cron_field: (p) => `The cron ${EN_CRON_FIELD[p.field] ?? p.field} field isn't valid: ${p.text}`,
+  sched_cron_range: (p) => `The cron ${EN_CRON_FIELD[p.field] ?? p.field} field must be ${p.min}-${p.max}: ${p.text}`,
+  sched_cron_step: (p) => `The step in the cron ${EN_CRON_FIELD[p.field] ?? p.field} field must be 1 or more.`,
+  sched_cron_reversed: (p) => `The range in the cron ${EN_CRON_FIELD[p.field] ?? p.field} field is backwards: ${p.text}`,
+  sched_cron_five: 'A cron needs five fields: minute, hour, day of month, month, day of week (for example 0 9 * * 1-5).',
+  sched_rr_value: "The {what} value in the RRULE isn't valid: {x}",
+  sched_rr_until: 'UNTIL in the RRULE must be YYYYMMDD or YYYYMMDDTHHMMSS(Z).',
+  sched_rr_pair: 'Check {pair} in the RRULE.',
+  sched_rr_dup: '{key} appears twice in the RRULE.',
+  sched_rr_unknown: "{key} in the RRULE isn't supported.",
+  sched_rr_freq: 'FREQ in the RRULE must be one of HOURLY, DAILY, WEEKLY, MONTHLY or YEARLY.',
+  sched_rr_wkst: 'Only MO is supported for WKST in the RRULE.',
+  sched_rr_count_until: "COUNT and UNTIL can't be used together in an RRULE.",
+  sched_rr_ordinal_freq: 'Ordinal weekdays (like 1MO) only work with FREQ=MONTHLY or YEARLY.',
+  sched_rr_ordinal_month: 'With FREQ=YEARLY, an ordinal weekday goes together with BYMONTH (the ordinal within that month).',
+  sched_rr_ordinal_range: 'The BYDAY ordinal in the RRULE must be -5 to 5: {x}',
+  sched_start_format: 'The start time must be YYYY-MM-DDTHH:MM.',
+  sched_start_date: 'Check the start date.',
+  sched_config: "The schedule settings aren't valid.",
+  sched_timezone: 'Check the time zone (for example Asia/Seoul).',
+  sched_time_format: 'The time must be HH:MM (24-hour).',
+  sched_minute_range: 'For an hourly schedule, pick a minute from 0 to 59.',
+  sched_pick_day: 'Pick a day of the week.',
+  sched_pick_repeat: 'Pick how often it repeats.',
+  sched_cron_check: 'Check the cron.',
+  sched_rr_check: 'Check the RRULE.',
+  sched_rr_lines: 'An RRULE can only have a DTSTART line and an RRULE line.',
+  sched_rr_dtstart: 'The DTSTART line must be DTSTART;TZID=<time zone>:YYYYMMDDTHHMMSS.',
+  sched_rr_tz: "The time zone in DTSTART differs from the schedule's time zone.",
+  sched_pick_one: 'Choose one of repeat, cron or RRULE.',
+  sched_never: 'This schedule has no upcoming runs.',
+  sched_too_often: "A schedule can't run more often than once every 5 minutes.",
 };
