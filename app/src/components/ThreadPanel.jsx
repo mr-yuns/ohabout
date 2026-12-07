@@ -8,7 +8,7 @@ import { buildReplyItems, shownMessages } from '../lib/roomItems.js';
 import { isGone } from '../lib/locked.js';
 import { roomFiles } from '../lib/fileSource.js';
 import Composer from './Composer.jsx';
-import { UP_EDIT_OLD_RANGE, upEditTarget } from '../lib/upEdit.js';
+import { upEditOldRange, upEditTarget } from '../lib/upEdit.js';
 import { roomNow } from '../lib/roomCache.js';
 import { useTimers } from '../lib/timers.js';
 import { askBotQuote, authorLabelOf } from '../../core/botName.mjs';
@@ -76,7 +76,7 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
   // ↑ 로 고칠 이 스레드의 내 마지막 댓글
   const [editReq, setEditReq] = useState(null);
   const upEdit = () => {
-    if (thread.hasNewer) { onToast?.(UP_EDIT_OLD_RANGE); return true; }
+    if (thread.hasNewer) { onToast?.(upEditOldRange()); return true; }
     const t = upEditTarget(replies, user.id, roomNow()); // 보낸 지 5분 안의 글만(서버 시각 기준)
     if (!t) return false;
     setEditReq({ id: t.id, nonce: Date.now() });

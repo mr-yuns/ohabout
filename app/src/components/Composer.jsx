@@ -23,7 +23,7 @@ import { aiOffHint, aiManualHint, answerMode, answersDirectly, decisionHelp, gro
 import { draftAfterSend, dropRecovered, restoreUnsent, swapRecovered, withSeq, withoutSeq } from '../lib/unsent.js';
 import { sentenceLines } from '../lib/lines.js';
 import { toWire } from '../lib/listInput.js';
-import { DUE_PASSED_NOTE, SEND_BLOCK_NOTE, composerWarnings, duePassed, sendBlockReason } from '../lib/sendBlock.js';
+import { duePassedNote, SEND_BLOCK_NOTE, composerWarnings, duePassed, sendBlockReason } from '../lib/sendBlock.js';
 import { nextMenuIndex } from '../lib/menuNav.js';
 import { createDraftMemo } from '../lib/roomCache.js';
 import { upEditKey } from '../lib/upEdit.js';
@@ -624,7 +624,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     if (svc.ids.length && !connected) { stop(t('composer.svcOffline')); return; }
     // 기한은 보내는 이 순간의 날짜로 다시 계산합니다. 그사이 자정을 넘겨 이미 지난 기한이면 보내지 않고 다시 고르게 합니다.
     setMinDay(dateInputValue(new Date()));
-    if (asking && needsDecision && duePassed(due)) { setDueError(DUE_PASSED_NOTE); return; }
+    if (asking && needsDecision && duePassed(due)) { setDueError(duePassedNote()); return; }
     setMentionError('');
     setDueError('');
     setRewriteError('');
