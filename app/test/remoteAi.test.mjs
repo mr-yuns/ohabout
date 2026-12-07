@@ -572,7 +572,7 @@ test('추가 폴더(3b 검토 J1): 이미 연결해 둔 폴더가 지금 없어�
     assert.equal(lv(join(home, 'keys')), 'block', '링크 → 막는 폴더');
     // main.mjs 가 이 함수를 쓰고, 어느 폴더 때문인지 알림에 적어요
     const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-    assert.match(main, /const risk = extraFolderRisk\(f, \{ had, exists: \(p\) => existsQuietly\(p, existsSync\) \}\);\n\s*if \(risk\.level === 'block'\) throw new Error\(`\$\{f\.replace\(app\.getPath\('home'\), '~'\)\}: \$\{risk\.reason\}`\);/);
+    assert.match(main, /const risk = extraFolderRisk\(f, \{ had, exists: \(p\) => existsQuietly\(p, existsSync\) \}\);\n\s*if \(risk\.level === 'block'\) throw localError\(`\$\{f\.replace\(app\.getPath\('home'\), '~'\)\}: \$\{risk\.reason\}`\);/);
     // 실행 쪽: 다시 생긴 폴더가 막는 곳을 가리키는 링크면 읽지 않아요(orchestrator.extraFolders)
     const { Orchestrator } = await import('./support/flowHarness.mjs').then(() => import('../electron/orchestrator.mjs')); // 시험 실행용 electron 대역을 먼저 둠
     const o = Object.create(Orchestrator.prototype);
