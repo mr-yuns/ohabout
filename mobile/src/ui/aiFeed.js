@@ -4,9 +4,10 @@
 //                 오래 열어 두면 Mac이 잊기(30분) 전에 다시 지켜봅니다.
 //   ApprovalQueue Mac AI의 승인 대기 목록. approval 이벤트로 더하고 approval_closed 로 빼고, Mac이 다시 켜지거나 앱이 앞에 오면 목록을 다시 받음.
 import { StreamView } from '../bridge/remote.js';
+import { t as tNow } from '@core/i18n/index.mjs';
 import { REWATCH_MS, mergeEntries, sameScope, scopeApi, settleMine, toolNote } from './aiState.js';
 
-const message = (e) => (e && typeof e.message === 'string' && e.message) || '잠시 뒤에 다시 시도해 주세요.';
+const message = (e) => (e && typeof e.message === 'string' && e.message) || tNow('mobile.message.tryLater');
 const rid = () => Math.random().toString(36).slice(2, 10);
 
 class Store {
@@ -55,7 +56,7 @@ export class ScopeFeed extends Store {
         else if (this.view.parts.length) this.#fold(entry.id);
       },
       activity: (e) => { if (this.#mine(e)) this.set({ activity: e.activity || null }); },
-      error: (e) => { if (this.#mine(e)) this.set({ notice: String(e.message || '작업 공간에서 일을 끝내지 못했어요.') }); },
+      error: (e) => { if (this.#mine(e)) this.set({ notice: String(e.message || tNow('mobile.aiState.runFailed')) }); },
       macs: () => {
         const now = this.remote.mac?.sid || null;
         if (now && now !== this.lastMac) this.load();
@@ -162,7 +163,7 @@ export class ScopeFeed extends Store {
 
 const byId = (a, b) => a.id - b.id;
 // timeout 은 옛 Mac(승인 카드가 10분 뒤 끝나던 판)이 보낸 까닭에만 와요. 지금 Mac 은 기한이 없어 abort·answered 만 보내요.
-const CLOSED = { timeout: '승인 요청에 10분 동안 답이 없어 닫혔어요.', abort: '작업 공간이 멈춰 승인 요청이 닫혔어요.', answered: '승인 요청에 Mac에서 답했어요.' };
+const CLOSED = { timeout: 'mobile.aiState.closedTimeout', abort: 'mobile.aiState.closedAbort', answered: 'mobile.aiState.closedAnswered' };
 
 export class ApprovalQueue extends Store {
   /** @param {{ remote: object, room?: object, toast?: (text: string, tone?: string) => void, onNew?: Function }} o */
@@ -191,7 +192,7 @@ export class ApprovalQueue extends Store {
         this.refreshing?.set(id, null);
         this.set({ list: this.state.list.filter((x) => x.id !== id), openId: this.state.openId === id ? null : this.state.openId });
         if (this.mine.delete(id)) return;
-        if (CLOSED[reason]) this.toast(CLOSED[reason], 'info');
+        if (CLOSED[reason]) this.toast(tNow(CLOSED[reason]), 'info');
       },
       macs: () => {
         const now = this.remote.mac?.sid || null;
@@ -260,7 +261,7 @@ export class ApprovalQueue extends Store {
     const sid = this.lastMac;
     const generation = this.macGeneration;
     if (!sid || !this.state.list.includes(a)) {
-      throw Object.assign(new Error('선택한 Mac이나 승인 요청이 바뀌었어요. 승인 요청을 다시 열어 주세요.'), { code: 'mac_changed' });
+      throw Object.assign(new Error(tNow('mobile.aiState.macChanged')), { code: 'mac_changed' });
     }
     this.mine.add(a.id);
     try {
@@ -268,7 +269,7 @@ export class ApprovalQueue extends Store {
     } catch (e) {
       if (generation !== this.macGeneration) return;
       if (e?.code !== 'answered') { this.mine.delete(a.id); throw e; }
-      this.toast('이미 처리된 승인 요청이에요.', 'info');
+      this.toast(tNow('mobile.aiState.handled'), 'info');
     }
     if (generation !== this.macGeneration) return;
     this.refreshing?.set(a.id, null);

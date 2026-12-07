@@ -1,5 +1,6 @@
 // 에이전트 사용 한도(Claude·Codex 의 5시간·주간 한도)를 폰에 보이는 글·구간으로 바꾸는 순수 함수.
 // 값은 Mac 이 받아 둔 것('limits' 요청, app/electron/remoteLimits.mjs)이고, 경고 기준(warnAt)도 Mac 설정(기본 80%)을 따라요.
+import { t as tNow } from '@core/i18n/index.mjs';
 import { clock } from '@app/lib/format.js';
 
 export const WARN_DEFAULT = 80;
@@ -31,15 +32,16 @@ export function resetText(iso, now = Date.now()) {
   const d = new Date(at);
   const today = new Date(now);
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 864e5);
-  const day = days === 0 ? '' : days === 1 ? '내일 ' : `${d.getMonth() + 1}월 ${d.getDate()}일 `;
-  return `${day}${clock(d.toISOString())}에 다시 채워져요`;
+  const time = clock(d.toISOString());
+  if (days === 0) return tNow('mobile.aiState.refillToday', { time });
+  return days === 1 ? tNow('mobile.aiState.refillTomorrow', { time }) : tNow('mobile.aiState.refillDate', { at: d, time });
 }
 
 /** 한 줄 요약: "Claude Code · 5시간 42% · 주간 18%" */
 export const summaryLine = (p) => [p.name, ...p.limits.map((l) => `${l.label} ${l.used}%`)].join(' · ');
 
 /** 한도 줄 하나의 읽기 글(VoiceOver) */
-export const limitLabel = (l) => `${l.label} 한도 ${l.used}% 사용`;
+export const limitLabel = (l) => tNow('mobile.aiState.limitAria', { label: l.label, used: l.used });
 
 /** 이 에이전트(ai)의 한도. 한도를 모르는 에이전트(Kiro·Gemini CLI 등)와 값이 없을 때는 null. */
 export const platformOf = (data, ai) => data?.platforms?.find((p) => p.id === ai) || null;
@@ -48,5 +50,5 @@ export const platformOf = (data, ai) => data?.platforms?.find((p) => p.id === ai
 export function warnLine(p, warnAt = WARN_DEFAULT) {
   const over = (p?.limits || []).filter((l) => l.used >= warnAt).sort((a, b) => b.used - a.used)[0];
   if (!over) return '';
-  return over.used >= 100 ? `${over.label} 한도를 다 사용했어요.` : `${over.label} 한도를 ${over.used}% 사용했어요.`;
+  return over.used >= 100 ? tNow('mobile.aiState.limitFull', { label: over.label }) : tNow('mobile.aiState.limitWarn', { label: over.label, used: over.used });
 }
