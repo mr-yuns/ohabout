@@ -49,8 +49,26 @@ export function stripLineComment(line) {
   return line;
 }
 
-/** 줄 안의 /* … *\/ 블록(JSX 의 {/* … *\/} 포함)을 뗍니다. */
-const stripInlineBlocks = (line) => line.replace(/\/\*.*?\*\//g, '');
+/** 줄 안의 블록 주석을 뗍니다(문자열·템플릿 안의 `image/*` 같은 글은 주석이 아님). 줄 끝까지 안 닫히면 open: true. */
+function stripBlocks(line) {
+  let out = '';
+  let q = '';
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (q) {
+      out += c;
+      if (c === '\\') { out += line[i + 1] || ''; i += 1; } else if (c === q) q = '';
+    } else if (c === '/' && line[i + 1] === '*') {
+      const end = line.indexOf('*/', i + 2);
+      if (end < 0) return { line: out, open: true };
+      i = end + 1;
+    } else {
+      if (c === "'" || c === '"' || c === '`') q = c;
+      out += c;
+    }
+  }
+  return { line: out, open: false };
+}
 
 /** 한 파일의 소스에서 번역하지 않은 한글 줄 수. */
 export function countHangul(source) {
@@ -69,9 +87,9 @@ export function countHangul(source) {
       line = line.slice(end + 2);
       block = false;
     }
-    line = stripInlineBlocks(line);
-    const open = line.indexOf('/*');
-    if (open >= 0) { block = true; line = line.slice(0, open); }
+    const stripped = stripBlocks(line);
+    line = stripped.line;
+    if (stripped.open) block = true;
     line = stripLineComment(line);
     if (HANGUL.test(line)) n += 1;
   }

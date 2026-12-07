@@ -59,4 +59,9 @@ test('app/src 는 엄격: 한글이 한 줄도 남지 않았고, 새 한글이 �
   // 명령줄: 지금은 0 으로 끝남(app/core 등 다른 폴더의 남은 한글은 막지 않음)
   const run = spawnSync(process.execPath, [`${root}ci/check-hangul.mjs`], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
+
+test('문자열 안의 /* 는 블록 주석이 아님: accept="image/*" 다음 줄의 한글도 센다', () => {
+  assert.equal(countHangul('const a = <input accept="image/*" />;\nconst b = \'한글\';\n'), 1);
+  assert.equal(countHangul("const g = '*/';\nconst h = `a/*b`;\nconst k = '한글';\n"), 1);
+  assert.equal(countHangul('/* 한글 */ const a = 1; {/* 한글 */}\n/*\n한글\n*/\n'), 0);
 });
