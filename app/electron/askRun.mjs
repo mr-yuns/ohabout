@@ -63,11 +63,10 @@ export const line = (text, n) => fence(clip(String(text || '').replace(/\s+/g, '
  * 넘길 발췌를 고릅니다. 한도 안에서 관련 높은 순(그다음 새 글 순)으로 담고, 글마다 번호(n)를 붙입니다. 이 목록이 "넘긴 글" 전부이고, 참고한 곳도 여기서만 나옵니다.
  * @returns {Array<{n:number, id:number, roomId:number, threadId:number|null, roomTitle:string, authorName:string, authorIsAi:boolean, createdAt:string, text:string}>}
  */
-export function pickExcerpts(index, { question, spaceId = null, turns = [], skip = null, screen = null, channelsOnly = false } = {}) {
+export function pickExcerpts(index, { question, spaceId = null, turns = [], skip = null, screen = null } = {}) {
   const tokens = questionTokens([question, ...turns.map((t) => t.q)].join(' '));
-  // 전체 보기(spaceId 없음)에서는 흐름용 최근 글을 관련 글이 나온 방 안에서만 고르고, skip(다이렉트 메시지)은 읽지 않아요.
-  // channelsOnly: 워크스페이스로 좁혀도 다이렉트 메시지를 읽지 않아요(전체 보기에서 도구가 워크스페이스를 고를 때).
-  const rows = index.excerpts(tokens, spaceId, { limit: ASK_LIMITS.excerpts, recent: ASK_LIMITS.recent, skip, recentInHitRooms: spaceId === null, channelsOnly });
+  // 다이렉트 메시지는 어느 범위에서도 읽지 않아요(색인이 빼요). 전체 보기(spaceId 없음)에서는 흐름용 최근 글을 관련 글이 나온 방 안에서만 골라요.
+  const rows = index.excerpts(tokens, spaceId, { limit: ASK_LIMITS.excerpts, recent: ASK_LIMITS.recent, skip, recentInHitRooms: spaceId === null });
   const out = [];
   let chars = 0;
   for (const r of rows) {

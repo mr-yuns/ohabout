@@ -180,9 +180,10 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
     bots: new Set(),
   };
 
-  // 보고 있는 채널: 지금 들어간 방일 때만 써요.
+  // 보고 있는 채널: 지금 들어간 방일 때만 써요. 다이렉트 메시지면 제목(상대 이름) 대신 '다이렉트 메시지'만 넘겨요.
   const viewing = isObject(context) ? rooms().find((r) => r.id === context.roomId && isId(r.id)) : null;
-  const ctx = viewing ? { roomId: viewing.id, threadId: isId(context.threadId) ? context.threadId : null, title: line(viewing.title || (viewing.dm ? '다이렉트 메시지' : ''), 80) } : null;
+  const roomTitle = (r) => line(r.dm ? '다이렉트 메시지' : r.title || '', 80);
+  const ctx = viewing ? { roomId: viewing.id, threadId: isId(context.threadId) ? context.threadId : null, title: roomTitle(viewing) } : null;
 
   // 앞선 카드: 앞 8장을 카탈로그·화면 목록으로 다시 정리해요(요약도 카탈로그가 다시 써요). 종류가 맞지 않거나 틀린 것은 버려요.
   const priorCards = [];
@@ -205,9 +206,9 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
       return out;
     };
   }
-  // 목록 범위: 전체 보기는 다이렉트 메시지를 빼고, 워크스페이스면 그 안만.
-  const scopedRooms = () => rooms().filter((r) => isId(r.id) && (spaceId === null ? !r.dm : r.spaceId === spaceId));
-  const roomView = (r) => ({ id: r.id, title: line(r.title || (r.dm ? '다이렉트 메시지' : ''), 80), kind: r.dm ? 'dm' : 'channel', workspace: r.spaceId ?? null, mute: r.mute ?? 'on', archived: !!r.archived });
+  // 목록 범위: 다이렉트 메시지는 빼고(보고 있는 방은 channel_info 만 따로 허용), 워크스페이스면 그 안만.
+  const scopedRooms = () => rooms().filter((r) => isId(r.id) && !r.dm && (spaceId === null || r.spaceId === spaceId));
+  const roomView = (r) => ({ id: r.id, title: roomTitle(r), kind: r.dm ? 'dm' : 'channel', workspace: r.spaceId ?? null, mute: r.mute ?? 'on', archived: !!r.archived });
   const botView = (b) => ({ id: b.id, name: line(b.name, 80), handle: line(b.handle, 80), thisMac: !!b.thisMac });
 
   const tools = {
@@ -217,13 +218,13 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
       return ok({ items });
     },
     search_messages: reading(({ query, workspace }) => {
-      // 전체 보기에서는 다이렉트 메시지를 넘기지 않아요. workspace 로 좁혀도 같아요(채널이 있는 워크스페이스 번호만 받아요).
+      // 다이렉트 메시지는 어느 범위에서도 넘기지 않아요(색인이 빼요). 전체 보기에서 workspace 로 좁힐 때는 채널이 있는 워크스페이스 번호만 받아요.
       let space = spaceId;
       if (space === null && workspace !== undefined && workspace !== null) {
         if (!isId(workspace) || !rooms().some((r) => !r.dm && r.spaceId === workspace)) return refuse(ASK_TOOL_TEXT.space);
         space = workspace;
       }
-      const picked = pickExcerpts(d.index, { question: typeof query === 'string' ? query.slice(0, 200) : '', spaceId: space, screen: d.screen, channelsOnly: spaceId === null });
+      const picked = pickExcerpts(d.index, { question: typeof query === 'string' ? query.slice(0, 200) : '', spaceId: space, screen: d.screen });
       const shaped = picked.map((x, i) => ({ x, n: nextN + i }));
       const { messages } = fit('messages', shaped.map(({ x, n }) => ({ n, roomId: x.roomId, room: line(x.roomTitle, 80), author: line(x.authorName, 80), at: x.createdAt, threadId: x.threadId ?? null, text: fence(x.text) })));
       for (const m of messages) {
