@@ -1206,6 +1206,9 @@ export class FlowRunner {
       // 자료가 일부 읽히지 않았어도 판단까지 갑니다. 근거를 확인한 제안이 없으면 판단 뒤 기준 문서의 기다리는 것을 보류로 남깁니다(briefWaits).
       missingSource = !!(unread || snap.room.aiGuideLocked || snap.room.linkLocked || (snap.room.link && !brief));
       waitsFromBrief = missingSource ? briefWaits(brief) : [];
+      // 자료를 못 읽었고 지침도 없는데 [빈칸]에 인용이 하나도 없으면, 제안을 대조할 원문이 없습니다.
+      // 근거 확인을 건너뛰지 않고 모든 제안을 근거 없음으로 봐서 보류(기다리는 것) 또는 판단 실패로 보냅니다.
+      if (missingSource && grounds === null && !String(snap.room.aiGuide || '').trim()) grounds = [];
       if (!current()) return;
       if (source !== this.projectKey(roomId)) { finish('stopped'); return; }
       // 채널 이해 요약이 있으면 담당자가 확인한 뒤에 제안합니다(요약이 없는 예전 형식이나 어긋난 답은 묻지 않고 예전처럼 진행).

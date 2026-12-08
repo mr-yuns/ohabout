@@ -112,6 +112,45 @@ test('근거를 하나도 확인하지 못하면 오류 대신 누구에게 무�
   assert.equal(app.state().planFailed, null);
 });
 
+test('자료를 못 읽고 지침도 없는데 빈칸에 인용이 없으면 지어낸 제안을 카드로 만들지 않고 보류로 남긴다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const brief = '[요구사항] 복원\n[빈칸]\n- 화면 명세를 읽지 못해 빈칸을 정할 수 없음\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
+  const { app, server } = fixture(t, { guide: '', link: jira, brief, answer: plan(['지어낸 복원 화면 | 구현 | 화면 완성']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1).catch(() => {}); await settle(app);
+  assert.equal(app.state().plans.length, 0);
+  assert.equal(server.tasks.length, 0);
+  assert.equal(server.passes.length, 0);
+  const deferred = app.disk.logs.readLog(1).filter(x => x.type === 'plan' && x.status === 'deferred');
+  assert.equal(deferred.length, 1);
+  assert.ok(deferred[0].held.some(l => l.startsWith('화면 명세(기획 폴더) |')), JSON.stringify(deferred[0].held));
+});
+
+test('제안이 모두 원문 근거 확인에서 빠지면 기준 문서의 기다리는 것을 보류로 남긴다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const brief = '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “지어낸 문장”\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
+  const { app, server } = fixture(t, { guide: '', link: jira, brief, answer: plan(['복원 옵션 | 옵션 받기 | 반영 | G1']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  assert.equal(app.state().plans.length, 0);
+  const deferred = app.disk.logs.readLog(1).filter(x => x.type === 'plan' && x.status === 'deferred');
+  assert.equal(deferred.length, 1);
+  assert.ok(deferred[0].held.some(l => l.includes('정다인(기획)에게 공유 요청')));
+  assert.equal(app.state().planFailed, null);
+  assert.equal(server.passes.length, 0);
+});
+
+test('자료가 잠겼는데 기준 문서에 기다리는 것이 없으면 보류 대신 미확인 판단 실패로 멈춘다', async t => {
+  const { app, server } = fixture(t);
+  server.room.linkLocked = true;
+  await app.orch.flowPlan(1).catch(() => {}); await settle(app);
+  const logs = app.disk.logs.readLog(1);
+  assert.equal(logs.some(x => x.type === 'plan' && x.status === 'deferred'), false);
+  assert.ok(logs.some(x => x.type === 'error' && x.text.includes('미확인 자료')), JSON.stringify(logs.filter(x => x.type === 'error')));
+  assert.equal(app.state().planFailed, 'design');
+  assert.equal(server.passes.length, 0);
+});
+
 test('판단 답이 비었거나 형식이 어긋나면 기준 문서에 대기 줄이 있어도 보류가 아니라 판단 실패로 멈춘다', async t => {
   const jira = 'https://team.example.test/browse/OPS-1';
   const brief = '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “지어낸 문장”\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
