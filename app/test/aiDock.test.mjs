@@ -240,3 +240,13 @@ test('할 일 목록의 끝난 항목은 초록 칠 대신 흐린 체크(Mac·�
   assert.match(fs.readFileSync(src('styles.css'), 'utf8'), /\.part-todos li\.done \.todo-box \{ background: transparent; border-color: var\(--line-strong\); color: var\(--sub\); \}/);
   assert.match(fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8'), /\.ai-todo li\.done svg \{ color: var\(--sub\); \}/);
 });
+
+test('승인 카드: 1~3줄 명령은 접기 머리 없이 코드만, 더 길면 "실행할 명령 · N줄" 접기(최종 검토 N3)', () => {
+  const one = { ...req(1), detail: 'npm test -- cart', lines: 1 };
+  const many = { ...req(2), detail: 'a\nb\nc\nd', lines: 4 };
+  const list = (r) => [{ id: r.id, req: r, part: part(r.id), orphan: false }];
+  const short = draw('ko', React.createElement(m.ApprovalDock, { list: list(one), index: 0, onPick() {}, onToast() {} }));
+  assert.match(short, /<pre class="code-block selectable">npm test -- cart<\/pre>/);
+  assert.ok(!short.includes('실행할 명령'), '접기 머리 없음');
+  assert.ok(draw('ko', React.createElement(m.ApprovalDock, { list: list(many), index: 0, onPick() {}, onToast() {} })).includes('실행할 명령 · 4줄'));
+});

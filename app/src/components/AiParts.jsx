@@ -414,7 +414,9 @@ function ApprovalCard({ p, req, onToast }) {
       {req.reason && <p className="approval-reason">{sentenceLines(req.reason)}</p>}
       {req.outside &&<p className="approval-reason warn">{sentenceLines(t(typeof req.roomId === 'string' ? 'ai.parts.outsideTask' : 'ai.parts.outsideRef'))}</p>}
       {req.truncated && <p className="approval-reason warn">{sentenceLines(t('ai.parts.tooLong'))}</p>}
-      {detail && (
+      {/* 1~3줄의 명령·내용은 접기 머리("실행할 명령 · 1줄 ⌄") 없이 코드만(제목이 이미 무엇인지 말함, 최종 검토 M3·N3) */}
+      {detail && !req.diff && req.lines > 0 && req.lines <= 3 && <ApprovalDetail text={detail} />}
+      {detail && !(!req.diff && req.lines > 0 && req.lines <= 3) && (
         <Fold k={`approval:${req.id}`} initial={req.lines <= 12} className="part-plain" head={req.diff ? <><span className="part-label" title={label}>{label}</span><DiffCount {...approvalDiffCount(detail)} /></> : <span className="part-label" title={label}>{label}{req.lines > 0 ? ` · ${t('ai.parts.lines', { n: req.lines })}` : ''}</span>}>
           {/* 좁은 칸에서는 머리글이 잘리므로 색의 뜻(범례)은 펼친 안쪽 첫 줄에 따로 둡니다. */}
           {req.diff && <div className="hint">{t('ai.parts.diffLegend')}</div>}
