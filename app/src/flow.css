@@ -333,6 +333,13 @@
 .ai-flow .brief-check { margin: 6px 0 0; }
 .brief-check .flow-card-actions { flex-wrap: wrap; }
 
+/* 내 방식 제안 카드와 설정 */
+.my-style-ask .flow-card-actions { flex-wrap: wrap; }
+.my-style-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.my-style-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.my-style-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; flex: 1; min-width: 0; }
+.my-style-actions { flex-wrap: wrap; justify-content: flex-start; }
+
 /* 근거 칩: 누르면 인용과 원문 열기 */
 .evidence { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .evidence-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }

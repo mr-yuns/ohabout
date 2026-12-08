@@ -25,14 +25,14 @@ const sourcesOf = (flow) => flow?.brief?.sources || [];
 const itemsOf = (row) => (row.quotes || []).map((q) => ({ sourceId: q.src, quote: q.text }));
 
 // 한 줄(읽기용): 단계 · 만들 것 · 정할 사람 · 끝 기준 · 근거 칩 · 추측 표시.
-export function RowBody({ row, stage, members, sources, idPrefix }) {
+export function RowBody({ row, stage, members, sources, idPrefix, mineHabit = false }) {
   const { t } = useT();
   return (
     <>
       <div className="direction-row-head">
         <b className="direction-stage">{stageLabelOf(stage || { label: row.stageId }, t)}</b>
-        {row.certainty !== 'sure' && <Chip tone="warn">{t('flow.direction.guess')}</Chip>}
-        {row.fromStyle && <Chip>{t('flow.direction.fromMyStyle')}</Chip>}
+        {row.certainty === 'guess' && <Chip tone="warn">{t('flow.direction.guess')}</Chip>}
+        {row.certainty === 'habit' && <Chip>{t(mineHabit ? 'flow.direction.fromMyStyle' : 'flow.direction.habitOther')}</Chip>}
       </div>
       <dl className="direction-fields">
         <dt>{t('flow.direction.produce')}</dt><dd className="selectable">{row.produce}</dd>
@@ -150,7 +150,7 @@ export default function FlowDirection({ roomId, room, answers, members = [], sta
         </div>
         <ul className="direction-rows">
           {draft.rows.map((row) => (
-            <li key={row.stageId} className="direction-row"><RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dd" /></li>
+            <li key={row.stageId} className="direction-row"><RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dd" mineHabit /></li>
           ))}
         </ul>
         <div className="flow-card-actions">
@@ -200,7 +200,7 @@ export default function FlowDirection({ roomId, room, answers, members = [], sta
           const needMe = st.waiting.includes(me_) || st.objected.includes(me_);
           return (
             <li key={row.stageId} className={`direction-row${isMine ? ' mine' : ''}`}>
-              <RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dr" />
+              <RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dr" mineHabit={room.directionBy === me_} />
               <div className="direction-row-state">
                 <Chip tone={ROW_TONE[st.status]}>{t(st.status === 'vacant' ? 'flow.direction.emptySeat' : `flow.direction.${st.status}`)}</Chip>
                 {isMine && <Chip>{t('flow.direction.mine')}</Chip>}

@@ -1,0 +1,109 @@
+// 설정 › 봇 › 내 방식. 내 봇이 방향 초안을 쓸 때 참고하는 나만의 일 방식을 보고 고치고 지워요. 나만 보여요.
+// 보내는 길: window.room.myStyle() -> {items, mutedCount, learn, offline?}, myStyleEdit({op:'edit'|'remove'|'removeAll'|'unmuteAll'|'learn', id?, fields?, on?}),
+// onMyStyle(fn)(다른 기기에서 바뀌면 다시 그려요). 파일로 저장은 window.room.saveText.
+import React, { useEffect, useState } from 'react';
+import { BusyButton, Confirm, ErrorLine, Icon, IconButton, LoadingText, Toggle } from '../ui.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { styleLine } from './MyStyleAsk.jsx';
+
+/** 파일로 저장할 글: 화면에 보이는 줄만(번호·세는 값 없이). */
+export function styleMarkdown(items, t) {
+  return `# ${t('settings.myStyle.exportTitle')}\n\n${(items || []).map((x) => `- ${styleLine(x, t)}`).join('\n')}\n`;
+}
+
+const FIELDS = ['stageRole', 'produceKind', 'deciderRole', 'doneKind'];
+const fieldsOf = (x) => ({ stageRole: x.when?.stageRole || '', produceKind: x.produceKind || '', deciderRole: x.deciderRole || '', doneKind: x.doneKind || '' });
+const toFields = (x, f) => ({ when: { stageRole: f.stageRole.trim(), position: x.when?.position || 'any' }, produceKind: f.produceKind.trim(), deciderRole: f.deciderRole.trim(), doneKind: f.doneKind.trim() });
+
+/** props: onToast, api(기본 window.room) */
+export default function MyStyleSettings({ onToast, api }) {
+  const { t } = useT();
+  const room = api || window.room;
+  const [state, setState] = useState(null); // null 불러오는 중 · {items, mutedCount, learn, offline?} · {error}
+  const [editing, setEditing] = useState('');
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [unsafe, setUnsafe] = useState(false);
+  const load = () => Promise.resolve(room?.myStyle?.()).then((r) => setState(r || { items: [], mutedCount: 0, learn: true })).catch((e) => setState({ error: e?.message || '' }));
+  useEffect(() => {
+    let live = true;
+    Promise.resolve(room?.myStyle?.()).then((r) => live && setState(r || { items: [], mutedCount: 0, learn: true })).catch((e) => live && setState({ error: e?.message || '' }));
+    const off = room?.onMyStyle?.((x) => { if (live && x) setState((s) => ({ ...(s && !s.error ? s : {}), items: x.items || [], mutedCount: x.mutedCount || 0, learn: x.learn !== false })); });
+    return () => { live = false; off?.(); };
+  }, []);
+  if (!state) return <p className="hint" role="status"><LoadingText text={t('settings.myStyle.title')} /></p>;
+  if (state.error) return <ErrorLine text={state.error} onRetry={() => { setState(null); void load(); }} />;
+  const items = state.items || [];
+
+  const edit = async (key, req) => {
+    setBusy(key);
+    try {
+      const r = await room.myStyleEdit(req);
+      if (r?.unsafe?.length || r?.ok === false) { setUnsafe(true); return false; }
+      setUnsafe(false);
+      if (r && Array.isArray(r.items)) setState(r); else await load();
+      return true;
+    } catch (e) {
+      onToast?.(e?.message || t('room.info.failedChange'), null, 'error');
+      return false;
+    } finally {
+      setBusy('');
+    }
+  };
+  const exportFile = async () => {
+    setBusy('export');
+    try { await room.saveText(`${t('settings.myStyle.exportTitle')}.md`, styleMarkdown(items, t)); } catch (e) { onToast?.(e?.message || t('room.info.failedChange'), null, 'error'); } finally { setBusy(''); }
+  };
+  const learnId = 'my-style-learn-label';
+
+  return (
+    <div className="my-style-settings">
+      <h3>{t('settings.myStyle.title')}</h3>
+      <p className="set-row-desc">{t('settings.myStyle.intro')}</p>
+      <div className="set-row">
+        <span id={learnId} className="grow">{t('settings.myStyle.learnToggle')}</span>
+        <Toggle checked={state.learn !== false} label={t('settings.myStyle.learnToggle')} describedBy={learnId} disabled={busy === 'learn'} onChange={(on) => edit('learn', { op: 'learn', on })} />
+      </div>
+      <p className="hint">{t('settings.myStyle.savedWhere')}</p>
+      {!items.length && <p id="my-style-empty" className="hint">{t('settings.myStyle.empty')}</p>}
+      {items.length > 0 && (
+        <ul className="bot-memory-list my-style-list">
+          {items.map((x) => (
+            <li key={x.id} className="bot-memory-line">
+              {editing === x.id ? (
+                <form className="my-style-edit" onSubmit={async (e) => { e.preventDefault(); if (await edit(`edit:${x.id}`, { op: 'edit', id: x.id, fields: toFields(x, draft) })) setEditing(''); }}>
+                  {FIELDS.map((k) => (
+                    <label key={k} className="mini-label">{t(k === 'stageRole' ? 'flow.direction.title' : k === 'produceKind' ? 'flow.direction.produce' : k === 'deciderRole' ? 'flow.direction.decider' : 'flow.direction.done')}
+                      <input className="input" value={draft[k]} maxLength={40} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
+                    </label>
+                  ))}
+                  {unsafe && <p className="hint warn" role="alert">{t('flow.myStyle.unsafe')}</p>}
+                  <BusyButton type="submit" className="btn sm primary" busy={busy === `edit:${x.id}`} busyText={t('flow.briefUi.sending')} disabled={!draft.produceKind.trim() || !draft.deciderRole.trim()}>{t('common.save')}</BusyButton>
+                  <button type="button" className="btn sm text" onClick={() => { setEditing(''); setUnsafe(false); }}>{t('common.cancel')}</button>
+                </form>
+              ) : (
+                <>
+                  <span className="grow selectable">{styleLine(x, t)}</span>
+                  <IconButton label={t('settings.myStyle.edit')} onClick={() => { setDraft(fieldsOf(x)); setEditing(x.id); setUnsafe(false); }}><Icon.Edit size={14} /></IconButton>
+                  <IconButton label={t('settings.myStyle.delete')} busy={busy === `remove:${x.id}`} onClick={() => edit(`remove:${x.id}`, { op: 'remove', id: x.id })}><Icon.Trash size={14} /></IconButton>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {state.mutedCount > 0 && (
+        <div className="set-row">
+          <span className="grow hint">{t('settings.myStyle.mutedCount', { n: state.mutedCount })}</span>
+          <BusyButton className="btn sm" busy={busy === 'unmute'} busyText={t('flow.briefUi.sending')} onClick={() => edit('unmute', { op: 'unmuteAll' })}>{t('settings.myStyle.unmute')}</BusyButton>
+        </div>
+      )}
+      <div className="flow-card-actions my-style-actions">
+        <BusyButton className="btn sm" busy={busy === 'export'} busyText={t('flow.briefUi.sending')} disabled={!items.length} aria-describedby={!items.length ? 'my-style-empty' : undefined} onClick={exportFile}>{t('settings.myStyle.export')}</BusyButton>
+        <button type="button" className="btn sm danger" disabled={!items.length && !state.mutedCount} onClick={() => setConfirmAll(true)}>{t('settings.myStyle.deleteAll')}</button>
+      </div>
+      {confirmAll && <Confirm title={t('settings.myStyle.deleteAllConfirm')} confirmLabel={t('settings.myStyle.deleteAll')} danger onClose={() => setConfirmAll(false)} onConfirm={async () => { await edit('removeAll', { op: 'removeAll' }); setConfirmAll(false); }} />}
+    </div>
+  );
+}

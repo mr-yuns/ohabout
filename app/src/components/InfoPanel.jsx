@@ -7,6 +7,7 @@ import { GuideSection } from './Guide.jsx';
 import { FlowChecks, FlowStages } from './FlowPanel.jsx';
 import { SourceStatus } from './FlowBrief.jsx';
 import FlowDirection from './FlowDirection.jsx';
+import MyStyleAsk from './MyStyleAsk.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { hiddenIds, setDecisionView, showAllDecisions, useDecisionView } from '../lib/decisionView.js';
 import { checkLists, hasFlow } from '../lib/flow.js';
@@ -250,6 +251,8 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
             <section id="info-direction" data-sim-pin>
               <FlowDirection roomId={room.id} room={room} answers={snap.directionAnswers} members={members} stages={roomStages(room)} me={user} flow={flow} onToast={onToast} onFlowState={onFlowState} />
             </section>
+            {/* 내 방식 제안("다음에도 이렇게 할까요?"): 나에게만 떠요 */}
+            {flow?.myStyle?.ask && <section id="info-my-style-ask" data-sim-pin><MyStyleAsk roomId={room.id} flow={flow} onToast={onToast} onFlowState={onFlowState} /></section>}
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
