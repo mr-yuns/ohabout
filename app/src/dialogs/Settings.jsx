@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
+import { pickablePlatformIds } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
@@ -34,7 +35,7 @@ import DefaultFolderField from './DefaultFolderField.jsx';
 import { AiDefaultRows } from './AiDefaults.jsx';
 import { hasOrg, isPublicDomain } from '../lib/org.js';
 import AgentIcon from '../components/AgentIcon.jsx';
-import { chatAgents, terminalAgents } from '../lib/agentCatalog.js';
+import { agentIconOf, chatAgents, terminalAgents } from '../lib/agentCatalog.js';
 import { externalLinkProps } from '../lib/externalLink.js';
 import LeftoverWorkspaces from '../components/LeftoverWorkspaces.jsx';
 import DeleteAccount from './AccountDelete.jsx';
@@ -689,7 +690,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   useEffect(() => { if (platformOn) window.room.checkAi(false).then(setCheck).catch(() => setCheck({})); }, [platformOn]);
   const platform = bot?.platform ?? prefs.bot?.platform ?? '';
   const platformChoices = [
-    ...chatAgents().filter((a) => check?.[a.id]?.connected || a.id === platform).map((a) => ({ value: a.id, label: a.label })),
+    ...pickablePlatformIds(chatAgents().map((a) => a.id), (id) => check?.[id]?.connected === true, platform).map((id) => ({ value: id, label: chatAgents().find((a) => a.id === id).label })),
     { value: 'none', label: t('settings.agents.none') },
     ...(platform ? [] : [{ value: '', label: t('settings.bot.notChosen'), disabled: true }]),
   ];
@@ -871,6 +872,7 @@ function IsolationTable({ onToast }) {
               {state.supported === false && <div className="set-row"><span className="hint warn">{t('settings.isolation.unsupported')}</span></div>}
               {isolationRows(state.rows).map((r) => (
                 <div key={r.id} className={`set-row isolation-row ${r.state}`}>
+                  <span className="isolation-icon" aria-hidden="true"><AgentIcon icon={agentIconOf(r.id)} label={r.name} size={18} /></span>
                   <SetTitle title={r.name} desc={r.state === 'failed' ? r.why : r.state === 'missing' ? t('settings.isolation.missing') : [r.version ? t('settings.isolation.versionAt', { version: r.version, at: r.at ? whenText(r.at) : '' }) : '', askLine(r, t)].filter(Boolean).join(' · ') || undefined} />
                   <span className={`isolation-state ${r.state}`} role="status">{isoLabel[r.state] || isoLabel.unknown}</span>
                   {r.liveBlocked && <button type="button" className="btn sm" onClick={() => setUnblock(r)}>{t('settings.isolation.unblock')}</button>}

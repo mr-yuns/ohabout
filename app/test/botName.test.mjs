@@ -126,3 +126,10 @@ test('[봇에게 묻기] 넣기: 이미 고른 봇 자리는 넣은 길이만큼
   assert.equal(ins.caret, ins.text.indexOf('@비서'));
   assert.deepEqual(resolveAiMentions(ins.text, members, ins.picks, { meId: 1 }).ids.sort(), [1, 2]);
 });
+
+import { readFileSync as readSrc } from 'node:fs';
+test('Mac 설정 › 봇: 안전 실행 상태 줄 앞에 플랫폼 아이콘, 플랫폼 고르기는 공용 규칙', () => {
+  const src = readSrc(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  assert.match(src, /isolation-icon[^\n]*<AgentIcon icon=\{agentIconOf\(r\.id\)\}/);
+  assert.match(src, /pickablePlatformIds\(chatAgents\(\)\.map/);
+});

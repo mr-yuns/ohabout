@@ -1254,9 +1254,10 @@ html.kb-fit .composer { padding-bottom: 7px; }
 .section-body { border: 0; border-radius: var(--r-md); }
 .section-body > * + * { box-shadow: none; }
 .section-body > :is(.nav-row, .switch-row, .profile-card) + :is(.nav-row, .switch-row)::before { content: ''; position: absolute; top: 0; right: 0; left: 56px; border-top: .5px solid var(--sep); }
-.section-body > .switch-row + .switch-row::before, .section-body > .nav-row:not(:has(.nav-icon, .avatar)) + :is(.nav-row, .switch-row)::before { left: 14px; }
+.section-body > .switch-row + .switch-row::before, .section-body > .nav-row:not(:has(.nav-icon, .nav-lead, .avatar)) + :is(.nav-row, .switch-row)::before { left: 14px; }
 .section-foot { margin: 0; padding: 7px 16px 0; font-size: var(--fs-md); }
 .nav-row, .switch-row { min-height: 48px; padding: 6px 12px 6px 14px; gap: 12px; }
+.nav-lead { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; }
 .nav-icon { width: 30px; height: 30px; border-radius: var(--r-sm); background: var(--tb, var(--chip)); color: var(--tc, var(--ink-2)); }
 .nav-icon.t0 { --tb: var(--t0-bg); --tc: var(--t0-ink); }
 .nav-icon.t1 { --tb: var(--t1-bg); --tc: var(--t1-ink); }

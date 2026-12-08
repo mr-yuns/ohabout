@@ -377,6 +377,12 @@ const steps = async (list) => {
     fixSvcRuns(room.db);
     // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
     room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
+    // 안전 실행 상태 표(설정 › 봇): Mac 이 계정 설정 botIsolation 에 올린 값(플랫폼 아이콘·긴 이름 줄 확인용)
+    if (process.env.FAKE_MAC === '1') {
+      const at = new Date().toISOString();
+      const platforms = [['claude', 'ok', '2.1.0'], ['codex', 'ok', '0.9.1'], ['kiro', 'stale', '1.2.0'], ['gemini', 'failed', ''], ['cursor', 'missing', ''], ['copilot', 'missing', '']].map(([id, state, version]) => ({ id, state, version, at, why: state === 'failed' ? 'x' : '' }));
+      room.db.prepare('INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value').run(room.db.prepare('SELECT id FROM users WHERE email = ?').get(world.me.email).id, 'botIsolation', JSON.stringify({ at, platforms }), at);
+    }
     console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   }
   // 언어: 첫 그리기부터 그 언어로(기기에 남는 마지막 언어 = ui/locale.js 의 LAST_LOCALE_KEY). 로그인 뒤에는 계정 설정(language)이 같은 값이라 그대로 유지돼요.
