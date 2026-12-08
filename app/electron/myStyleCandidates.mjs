@@ -5,8 +5,9 @@
 // Without a key (no keychain) or without a folder nothing is written: the counts stay in memory for this run only.
 // Electron is not used directly (folder and seal functions are handed in). Tests: test/myStyleMac.test.mjs
 import { createHmac, randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeAtomic0600 } from './accountCopy.mjs';
 import { STYLE_CHANNELS_NEEDED, STYLE_WINDOW_DAYS } from '../core/myStyle.mjs';
 
 const FILE = 'style-candidates.bin';
@@ -56,11 +57,7 @@ export class StyleCandidates {
     try { blob = this.seal(1, KIND, Buffer.from(JSON.stringify(this.data))); } catch { blob = null; }
     if (!blob) return; // no key: nothing on disk
     try {
-      mkdirSync(join(f, '..'), { recursive: true, mode: 0o700 });
-      const tmp = `${f}.tmp`;
-      writeFileSync(tmp, blob, { mode: 0o600 });
-      chmodSync(tmp, 0o600);
-      renameSync(tmp, f);
+      writeAtomic0600(f, blob);
       this.loaded = true;
     } catch { /* the counts stay in memory */ }
   }

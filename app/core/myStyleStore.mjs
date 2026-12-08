@@ -9,6 +9,9 @@
 import { cleanStyle, emptyStyle, mergeStyle, STYLE_KEY } from './myStyle.mjs';
 import { openAtRest, revAcceptable, saveSealed, sealAtRest } from './sealed.mjs';
 
+// What a call returns when the account changed under it: an empty doc, nothing written or announced.
+const STALE = () => ({ doc: emptyStyle(), rev: 0, offline: true, stale: true });
+
 export class MyStyleStore {
   /**
    * @param {object} o
@@ -28,6 +31,8 @@ export class MyStyleStore {
     this.now = now;
     this.state = null; // { baseRev, maxRev, doc, dirty, serverDoc }
     this.tail = Promise.resolve(); // one save at a time
+    this.gen = 0; // bumped by reset(): work that started under an older generation (another account) drops its result
+    this.known = false; // the doc was read for this account (local copy or server), so learn.on is real and not the empty default
   }
 
   #readLocal() {
@@ -40,6 +45,7 @@ export class MyStyleStore {
         if (!raw) throw new Error('none');
         const base = raw.base && raw.baseRev > 0 ? openAtRest(raw.base, me, { key: STYLE_KEY, rev: raw.baseRev }) : null;
         const mine = raw.mine && raw.mineRev > 0 ? openAtRest(raw.mine, me, { key: STYLE_KEY, rev: raw.mineRev }) : null;
+        this.known = true;
         out = { baseRev: raw.baseRev || 0, maxRev: Math.max(raw.maxRev || 0, raw.baseRev || 0), doc: cleanStyle(mine || base || emptyStyle()), dirty: !!mine, serverDoc: base ? cleanStyle(base) : null };
       } catch { /* first run, or a file of another account */ }
     }
@@ -49,6 +55,7 @@ export class MyStyleStore {
 
   #writeLocal(st) {
     this.state = st;
+    this.known = true;
     const me = this.me();
     if (!me || !this.storage) return;
     try {
@@ -73,16 +80,19 @@ export class MyStyleStore {
    * @returns {Promise<{ doc: object, rev: number, offline?: boolean, pending?: boolean }>}
    */
   load() {
+    const gen = this.gen;
     return this.#serial(async () => {
+      if (gen !== this.gen) return STALE();
       const st = this.#readLocal();
       const me = this.me();
       if (!me) return { doc: st.doc, rev: st.baseRev, offline: true };
       let r;
-      try { r = await this.api('GET', `/api/me/sealed/${STYLE_KEY}`); } catch { return { doc: st.doc, rev: st.baseRev, offline: true, pending: st.dirty }; }
+      try { r = await this.api('GET', `/api/me/sealed/${STYLE_KEY}`); } catch { return gen !== this.gen ? STALE() : { doc: st.doc, rev: st.baseRev, offline: true, pending: st.dirty }; }
+      if (gen !== this.gen) return STALE();
       const rev = Number(r?.rev) || 0;
-      if (!revAcceptable(rev, st.maxRev)) return this.#restore(st, r);
+      if (!revAcceptable(rev, st.maxRev)) return this.#restore(st, r, gen);
       const server = rev && r.body ? cleanStyle(openAtRest(r.body, me, { key: STYLE_KEY, rev })) : emptyStyle();
-      if (st.dirty) return this.#push({ ...st, serverDoc: server, baseRev: rev, maxRev: Math.max(st.maxRev, rev) }, mergeStyle(server, st.doc, { now: this.now() }));
+      if (st.dirty) return this.#push({ ...st, serverDoc: server, baseRev: rev, maxRev: Math.max(st.maxRev, rev) }, mergeStyle(server, st.doc, { now: this.now() }), { gen });
       const next = { baseRev: rev, maxRev: Math.max(st.maxRev, rev), doc: server, dirty: false, serverDoc: server };
       const changed = JSON.stringify(st.doc) !== JSON.stringify(server);
       this.#writeLocal(next);
@@ -92,18 +102,19 @@ export class MyStyleStore {
   }
 
   // The server holds an older rev than this device saw (r: { rev, body }): merge this device's doc onto the server's current rev and send it again.
-  async #restore(st, r) {
+  async #restore(st, r, gen) {
     const me = this.me();
     const rev = Number(r?.rev) || 0;
     let server = emptyStyle();
     try { if (rev && r.body) server = cleanStyle(openAtRest(r.body, me, { key: STYLE_KEY, rev })); } catch { /* an unreadable value is replaced by this device's doc */ }
+    if (gen !== this.gen) return STALE();
     this.onRestored();
-    const out = await this.#push({ ...st, serverDoc: server, baseRev: rev, maxRev: rev }, mergeStyle(server, st.doc, { now: this.now() }), { restoring: true });
+    const out = await this.#push({ ...st, serverDoc: server, baseRev: rev, maxRev: rev }, mergeStyle(server, st.doc, { now: this.now() }), { restoring: true, gen });
     return { ...out, restored: true };
   }
 
   // Send the doc (merge and retry on 409). If the server cannot be reached the doc stays in the local copy as pending.
-  async #push(st, doc, { restoring = false } = {}) {
+  async #push(st, doc, { restoring = false, gen = this.gen } = {}) {
     const me = this.me();
     const local = { ...st, doc, dirty: true };
     this.#writeLocal(local);
@@ -111,15 +122,18 @@ export class MyStyleStore {
     if (!me) return { doc, rev: st.baseRev, pending: true, offline: true };
     try {
       const out = await saveSealed({ api: this.api, me, key: STYLE_KEY, value: doc, baseRev: st.baseRev, seenMax: st.maxRev, merge: (server, mine) => mergeStyle(server, mine, { now: this.now() }) });
+      if (gen !== this.gen) return STALE(); // the account changed while sending: this device copy and screen are not this account's any more
       const saved = cleanStyle(out.value);
       this.#writeLocal({ baseRev: out.rev, maxRev: Math.max(st.maxRev, out.rev), doc: saved, dirty: false, serverDoc: saved });
       if (out.merged) this.onChange(saved);
       return { doc: saved, rev: out.rev, merged: out.merged };
     } catch (e) {
+      if (gen !== this.gen) return STALE();
       // The server went back to an older rev while sending: take its current value and re-apply once.
       if (e?.code === 'rollback' && !restoring) {
         const r = await this.api('GET', `/api/me/sealed/${STYLE_KEY}`).catch(() => null);
-        if (r) return this.#restore({ ...local, doc }, r);
+        if (gen !== this.gen) return STALE();
+        if (r) return this.#restore({ ...local, doc }, r, gen);
       }
       return { doc, rev: st.baseRev, pending: true, offline: true };
     }
@@ -127,10 +141,12 @@ export class MyStyleStore {
 
   /** Edit my style. fn(doc) -> new doc. Reads the server value first (when reachable) and edits on top of it. */
   update(fn) {
+    const gen = this.gen;
     return this.load().catch(() => null).then(() => this.#serial(async () => {
+      if (gen !== this.gen) return STALE();
       const st = { ...this.#readLocal() };
       const next = cleanStyle(fn(cleanStyle(st.doc)));
-      return this.#push(st, next);
+      return this.#push(st, next, { gen });
     }));
   }
 
@@ -149,6 +165,8 @@ export class MyStyleStore {
 
   /** Account switch or sign-out: drop the in-memory copy (the sealed device copy opens only with that account's key). */
   reset() {
+    this.gen += 1;
+    this.known = false;
     this.state = null;
     this.tail = Promise.resolve();
   }

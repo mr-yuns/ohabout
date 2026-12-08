@@ -114,3 +114,35 @@ test('store: changed() acts only for style:mine, reset() clears memory', async (
   bare.reset();
   assert.equal(liveItems(bare.cached()).length, 0, 'no device copy: reset empties it');
 });
+
+test('store: reset() while a save is in flight drops that result (no copy write, no onChange, no state) and the next account starts clean', async () => {
+  const pairB = e2ee.generateKeyPair();
+  const B = { userId: 9, publicKey: pairB.publicKey, privateKey: pairB.privateKey };
+  let who = me;
+  let release;
+  const changes = [];
+  const writes = [];
+  const rows = new Map();
+  const api = async (method, path, body) => {
+    const key = path.split('/').pop();
+    const row = rows.get(`${who?.userId}:${key}`) || { rev: 0, body: null };
+    if (method === 'GET') return { key, ...row };
+    await new Promise((r) => { release = r; });
+    rows.set(`${me.userId}:${key}`, { rev: body.baseRev + 1, body: body.body });
+    return { key, rev: body.baseRev + 1, updatedAt: 't' };
+  };
+  const storage = { read: () => null, write: (d) => writes.push(d) };
+  const s = new MyStyleStore({ api, me: () => who, storage, onChange: (d) => changes.push(d) });
+  const p = s.update(add('시안 하나'));
+  await new Promise((r) => setTimeout(r, 20));
+  const w = writes.length;
+  const c = changes.length;
+  s.reset();
+  who = B;
+  release();
+  const r = await p;
+  assert.equal(r.stale, true);
+  assert.equal(writes.length, w, 'nothing written for the new account');
+  assert.equal(changes.length, c);
+  assert.deepEqual(liveItems(s.cached()), []);
+});

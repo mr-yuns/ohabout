@@ -4,18 +4,19 @@
 //   counts       <private log folder>/style-candidates.bin (sealed with the device key, see myStyleCandidates.mjs)
 // The ask keeps its safety context (guide, links, member names ...) in memory only; it never reaches the screen or a file.
 // Electron is not used directly. Tests: test/myStyleMac.test.mjs
-import { createHash, randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MyStyleStore } from '../core/myStyleStore.mjs';
-import { addItems, clearAll, cleanKind, deleteItem, isMuted, liveItems, muteFps, savedFps, setLearn, STYLE_ITEMS_MAX, styleSafe, unmuteAll } from '../core/myStyle.mjs';
-import { defaultStageRoles } from './stageRoles.mjs';
+import { addItems, BUILTIN_ROLES, clearAll, deleteItem, editItem, isMuted, liveItems, muteFps, savedFps, setLearn, STYLE_ITEMS_MAX, styleSafe, unmuteAll } from '../core/myStyle.mjs';
+import { accountCopyDir, writeAtomic0600 } from './accountCopy.mjs';
 import { StyleCandidates } from './myStyleCandidates.mjs';
 
-const DEFAULT_ROLE_NAMES = ['기획', '디자인', '퍼블리싱', 'be 작업', 'fe 작업', '검증'].flatMap((l) => defaultStageRoles(l)); // hangul-ok: the app's own default stage names
+const POSITIONS = ['first', 'middle', 'last', 'any'];
+// a position outside the known set is refused, like an unknown op or choice
+const positionOk = (f) => f.when?.position === undefined || POSITIONS.includes(f.when.position);
 const CHOICES = ['save', 'editSave', 'never', 'later'];
 const ASKED_MAX = 200;
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export class MyStyle extends MyStyleStore {
   /**
@@ -28,26 +29,13 @@ export class MyStyle extends MyStyleStore {
    * @param {(roomId:number) => void} [o.onAsk] an ask appeared or was answered: main re-sends that room's flow state
    */
   constructor({ api, me, root, server, candidatesDir, seal, open, onChange, onRestored, onAsk = () => {}, now = Date.now }) {
-    const dir = () => {
-      const who = me();
-      const base = root?.();
-      if (!who || !base) return '';
-      return join(base, createHash('sha256').update(String(server?.() || '')).digest('hex').slice(0, 16), String(who.userId));
-    };
+    const dir = accountCopyDir({ me, root, server });
     const file = () => { const d = dir(); return d ? join(d, 'style-mine.json') : ''; };
     super({
       api, me, onChange, onRestored, now,
       storage: {
         read: () => { const f = file(); return f ? JSON.parse(readFileSync(f, 'utf8')) : null; },
-        write: (data) => {
-          const f = file();
-          if (!f) return;
-          mkdirSync(dir(), { recursive: true, mode: 0o700 });
-          const tmp = `${f}.tmp`;
-          writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-          chmodSync(tmp, 0o600);
-          renameSync(tmp, f);
-        },
+        write: (data) => { const f = file(); if (f) writeAtomic0600(f, JSON.stringify(data)); },
       },
     });
     this.dir = dir;
@@ -72,6 +60,8 @@ export class MyStyle extends MyStyleStore {
    * @returns {{id:string, roomId:number, rev:number, rows:{fp:string,item:object}[], evict?:string}|null}
    */
   observe(roomId, rev, styleRows, ctx = {}) {
+    this.cached(); // reads the device copy once
+    if (!this.known) { this.load().catch(() => {}); return null; } // learning on/off is not known yet for this account: do not count or ask
     if (!this.learnOn()) return null;
     const key = `${roomId}:${rev}`;
     if (this.seen.has(key)) return null;
@@ -108,25 +98,31 @@ export class MyStyle extends MyStyleStore {
     if (!held || held.ask.id !== askId || !CHOICES.includes(choice)) return { ok: false };
     const byFp = new Map(held.ask.rows.map((r) => [r.fp, r.item]));
     const picked = [...new Map((Array.isArray(rows) ? rows : []).filter((r) => r && byFp.has(r.fp)).map((r) => [r.fp, r])).values()];
+    let change = null; // everything up to here is synchronous, so a second answer for the same ask cannot also pass the check above
     if (choice === 'save') {
-      if (picked.length) await this.update((doc) => addItems(doc, picked.map((r) => byFp.get(r.fp)), { by: 'learned', now: this.now() }).doc);
+      if (picked.length) change = (doc) => addItems(doc, picked.map((r) => byFp.get(r.fp)), { by: 'learned', now: this.now() }).doc;
     } else if (choice === 'editSave') {
-      const roles = [...DEFAULT_ROLE_NAMES, ...(held.ctx?.roles || []), ...liveItems(this.cached()).map((x) => x.deciderRole)];
+      const roles = [...BUILTIN_ROLES, ...(held.ctx?.roles || []), ...liveItems(this.cached()).map((x) => x.deciderRole)];
       const out = [];
       const bad = [];
       for (const r of picked) {
         const base = byFp.get(r.fp);
         const f = r.fields && typeof r.fields === 'object' ? r.fields : {};
-        const safe = styleSafe({ ...base, ...f, when: { ...base.when, ...(f.when || {}) } }, { members: [], ...held.ctx, roles });
+        const safe = positionOk(f) ? styleSafe({ ...base, ...f, when: { ...base.when, ...(f.when || {}) } }, { members: [], ...held.ctx, roles }) : null;
         if (safe) out.push(safe); else bad.push(r.fp);
       }
       if (bad.length) return { ok: false, unsafe: bad };
-      if (out.length) await this.update((doc) => addItems(doc, out, { by: 'edited', now: this.now() }).doc);
+      if (out.length) change = (doc) => addItems(doc, out, { by: 'edited', now: this.now() }).doc;
     } else if (choice === 'never') {
-      if (picked.length) await this.update((doc) => muteFps(doc, picked.map((r) => r.fp), { now: this.now() }));
+      if (picked.length) change = (doc) => muteFps(doc, picked.map((r) => r.fp), { now: this.now() });
     }
     this.asks.delete(roomId);
+    const gen = this.gen;
     try { this.onAsk(roomId); } catch { /* the next state build drops it */ }
+    if (change) {
+      const r = await this.update(change);
+      if (r?.stale || gen !== this.gen) return { ok: false };
+    }
     return { ok: true };
   }
 
@@ -150,29 +146,28 @@ export class MyStyle extends MyStyleStore {
    * @returns {Promise<{items:object[], mutedCount:number, learn:boolean, offline?:boolean}|{ok:false, unsafe?:string[]}>}
    */
   async edit({ op, id, fields, on } = {}) {
+    const gen = this.gen;
+    const done = (r) => (r?.stale || gen !== this.gen ? { ok: false } : this.#viewOf(r.doc, !!r.offline));
     if (op === 'edit') {
       await this.load().catch(() => null);
+      if (gen !== this.gen) return { ok: false };
       const cur = liveItems(this.cached()).find((x) => x.id === id);
       if (!cur) return { ok: false };
       const f = fields && typeof fields === 'object' ? fields : {};
-      const roles = [...DEFAULT_ROLE_NAMES, ...liveItems(this.cached()).map((x) => x.deciderRole)];
-      const safe = styleSafe({ ...cur, ...f, when: { ...cur.when, ...(f.when || {}) } }, { roles });
+      const roles = [...BUILTIN_ROLES, ...liveItems(this.cached()).map((x) => x.deciderRole)];
+      const safe = positionOk(f) ? styleSafe({ ...cur, ...f, when: { ...cur.when, ...(f.when || {}) } }, { roles }) : null;
       if (!safe) return { ok: false, unsafe: [id] };
       const next = { when: safe.when, produceKind: safe.produceKind, deciderRole: safe.deciderRole, doneKind: safe.doneKind };
-      const r = await this.update((doc) => {
-        const it = liveItems(doc).find((x) => x.id === id);
-        if (!it) return doc;
-        return { ...doc, items: doc.items.map((x) => (x.id === id ? { ...x, ...next, by: 'edited', updatedAt: new Date(this.now()).toISOString() } : x)) };
-      });
-      return this.#viewOf(r.doc, !!r.offline);
+      return done(await this.update((doc) => editItem(doc, id, next, { now: this.now() })));
     }
     let fn = null;
-    if (op === 'remove') fn = (doc) => deleteItem(doc, cleanKindId(id), { now: this.now() });
+    if (op === 'remove') fn = (doc) => deleteItem(doc, String(id ?? ''), { now: this.now() });
     else if (op === 'removeAll') fn = (doc) => clearAll(doc, { now: this.now() });
     else if (op === 'unmuteAll') fn = (doc) => unmuteAll(doc, { now: this.now() });
     else if (op === 'learn') fn = (doc) => setLearn(doc, on === true, { now: this.now() });
     if (!fn) throw new Error('unknown op');
     const r = await this.update(fn);
+    if (r?.stale || gen !== this.gen) return { ok: false };
     if (op === 'removeAll') { this.candidates.clear(); this.asks.clear(); }
     if (op === 'learn' && on !== true) this.asks.clear();
     return this.#viewOf(r.doc, !!r.offline);
@@ -186,8 +181,6 @@ export class MyStyle extends MyStyleStore {
     this.seen.clear();
   }
 }
-
-const cleanKindId = (id) => String(id ?? '');
 
 /** sealed.changed from the server: style:* goes to my style, everything else to the room memory. */
 export function routeSealed(raw, { myStyle, botMemory }) {
