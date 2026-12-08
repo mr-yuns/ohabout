@@ -43,7 +43,7 @@ export function createRemoteLimits({ ids, fetchers, nameOf = (id) => id, now = D
       const mine = epoch;
       const load = (async () => {
         const info = await Promise.resolve().then(() => fetchers[id]()).catch(() => null);
-        const limits = (Array.isArray(info?.limits) ? info.limits : []).map(slimLimit).filter(Boolean).slice(0, 6);
+        const limits = (Array.isArray(info?.limits) ? info.limits : []).map(slimLimit).filter(Boolean).filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > now()).slice(0, 6); // 읽은 값 중 이미 지난 줄은 저장하지 않아요(TTL 을 건너뛰며 매번 다시 읽지 않게)
         if (mine !== epoch) return limits; // 언어가 바뀐 사이에 끝난 조회: 예전 언어 이름표라 저장하지 않아요
         tried.add(id);
         const prev = kept.get(id);

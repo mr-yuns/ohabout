@@ -8,6 +8,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { barPercent, cleanLimits, limitLabel, limitLevel, limitName, limitState, limitStateKey, resetText, summaryLine, warnLine } from './aiLimits.js';
 
 const FRESH_MS = 60e3;
+export const STALE_MS = 30 * 60e3; // Mac 이 답하지 않아도 마지막 값을 보여 주는 최대 시간
 const CHECKING_MS = 15e3; // 아직 "확인 중"인 플랫폼이 있으면 이 시간 뒤에 한 번 더 받아요
 const seen = new Map(); // `${로그인 차례}:${sid}` → { at, data }
 
@@ -38,7 +39,15 @@ export function useLimits(room, sid, active) {
     const timer = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) load(checking); }, checking ? CHECKING_MS : FRESH_MS);
     return () => { alive = false; clearInterval(timer); room.off('foreground', onFront); };
   }, [room, key, sid, active, checking]);
-  return data && data.platforms.length ? data : null;
+  const out = liveLimits(data, seen.get(key)?.at);
+  return out && out.platforms.length ? out : null;
+}
+
+/** 받아 둔 값에서 다시 채워질 시각이 지난 줄과, 너무 오래된(Mac 이 답하지 않은 지 오래) 값은 뺍니다. */
+export function liveLimits(data, at, now = Date.now()) {
+  if (!data) return null;
+  if (typeof at === 'number' && now - at > STALE_MS) return null;
+  return { ...data, platforms: data.platforms.map((p) => ({ ...p, limits: p.limits.filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > now) })) };
 }
 
 function Bar({ used, level }) {

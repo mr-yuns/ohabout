@@ -185,3 +185,12 @@ test('reset 은 도는 조회도 비움: 언어가 바뀌기 전에 시작한 �
   assert.equal(n, 2, '예전 결과를 저장하지 않아 새로 읽음');
   assert.equal(next.platforms[0].limits[0].label, 'New');
 });
+
+test('읽은 값이 이미 지난 시각이면 저장하지 않아 TTL 이 그대로 지켜짐(매 요청마다 다시 읽지 않음)', async () => {
+  let n = 0;
+  const read = createRemoteLimits({ ids: () => ['claude'], now: () => Date.parse('2026-12-08T00:00:00Z'), fetchers: { claude: async () => { n += 1; return { limits: [{ label: '5시간', used: 100, resetsAt: '2026-12-07T05:00:00Z' }, { label: '주간', used: 5, resetsAt: '2026-12-10T00:00:00Z' }] }; } } });
+  const out = await read();
+  assert.deepEqual(out.platforms[0].limits.map((l) => l.label), ['주간']);
+  await read(); await read();
+  assert.equal(n, 1);
+});

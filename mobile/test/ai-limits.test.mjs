@@ -112,3 +112,22 @@ test('이름표는 폰의 언어로: Mac 이 보낸 구간 코드로 만들고, 
     assert.equal(summaryLine(p), 'Antigravity · 5시간 42% · Claude 기타 75%');
   } finally { setLocale('ko'); }
 });
+
+test('폰도 지난 한도는 버림: 다시 채워질 시각이 지난 줄과 30분 넘게 새로 못 받은 값', async () => {
+  const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { liveLimits, STALE_MS } = await server.ssrLoadModule('/src/ui/AiLimits.jsx');
+    const d = cleanLimits({ platforms: [{ id: 'c', name: 'C', source: true, limits: [{ label: '5시간', used: 100, resetsAt: at(7, 11) }, { label: '주간', used: 10, resetsAt: at(9, 9) }] }] });
+    assert.deepEqual(liveLimits(d, NOW, NOW + 3600e3).platforms[0].limits.map((l) => l.label), ['주간'], '지난 줄은 뺌');
+    assert.equal(liveLimits(d, NOW, NOW + STALE_MS + 1), null, '오래된 값은 숨김');
+    assert.equal(liveLimits(null, NOW), null);
+  } finally { await server.close(); }
+});
+
+test('새로 받기: 폰은 1분(확인 중이면 15초)마다, Mac 화면도 같은 규칙으로 보이는 동안만', () => {
+  const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(src('src/ui/AiLimits.jsx'), /setInterval\([\s\S]*document\.hidden[\s\S]*checking \? CHECKING_MS : FRESH_MS\)/);
+  const mac = readFileSync(new URL('../../app/src/components/AgentLimits.jsx', import.meta.url), 'utf8');
+  assert.match(mac, /CHECKING_MS : REFRESH_MS/);
+  assert.match(mac, /visibilitychange/);
+});
