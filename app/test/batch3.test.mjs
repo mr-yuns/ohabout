@@ -216,12 +216,12 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
 
 test('#40 좁은 창: 방 머리글이 좁으면 제목보다 단계 이름·참여자·일부 아이콘을 먼저 줄이고, 제목 최소 폭을 늘림', async () => {
   const { headerFit, computeLayout, SIDEBAR_W } = await import('../src/lib/layout.js');
-  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true });
-  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true });
-  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, people: true, extraIcons: true, search: true, rename: true });
-  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: true, rename: true });
+  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botText: true });
+  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botText: true });
+  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, people: true, extraIcons: true, search: true, rename: true, botText: false });
+  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: true, rename: true, botText: false });
   // 아주 좁은 칸(두 책상 나란히): 찾기·이름 바꾸기도 더 보기로
-  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: false, rename: false });
+  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: false, rename: false, botText: false });
   // 최소 창(960)에서 내 AI 를 열면 머리글 안쪽 폭은 가장 좁은 구간
   const chat = computeLayout({ width: 960, sidebar: SIDEBAR_W, ai: true }).chatWidth;
   assert.equal(headerFit(chat - 36).extraIcons, false);

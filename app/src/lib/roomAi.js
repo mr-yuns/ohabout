@@ -8,9 +8,10 @@ import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
  * 다른 Mac 이나 다시 설치한 앱에서도 일부러 "안 씀"으로 둔 방을 기본 AI로 다시 맞추지 않습니다. 이 Mac 에도 같은 표시를 남깁니다(그 값을 주지 않는 옛 서버용).
  * @param {object} room window.room @param {number} roomId @param {{ role?: string, ai?: string }} mine @param {{ chosen?: boolean, onlyIfUnchosen?: boolean }} [opts]
  */
-export async function saveMine(room, roomId, { role = '', ai = 'none' } = {}, { chosen = true, onlyIfUnchosen = false } = {}) {
+// pinned: true 면 지금과 같은 플랫폼이어도 이 대화에 고정해요(내 봇 칩에서 기본 따르기 중에 그 플랫폼을 다시 고름). 다른 플랫폼을 고르면 서버가 저절로 고정해요.
+export async function saveMine(room, roomId, { role = '', ai = 'none', pinned = false } = {}, { chosen = true, onlyIfUnchosen = false } = {}) {
   // chosen: false 는 기본 AI를 아직 고르지 않은 채 들어가는 경우(고른 뒤 방을 열 때 맞추게, 서버에도 이 Mac 에도 표시를 남기지 않음)
-  await room.api('POST', `/api/rooms/${roomId}/join`, { role: String(role || '').trim(), ai: isChatPlatform(ai) ? ai : 'none', ...(chosen ? {} : { chosen: false }), ...(onlyIfUnchosen ? { onlyIfUnchosen: true } : {}) });
+  await room.api('POST', `/api/rooms/${roomId}/join`, { role: String(role || '').trim(), ai: isChatPlatform(ai) ? ai : 'none', ...(pinned === true ? { pinned: true } : {}), ...(chosen ? {} : { chosen: false }), ...(onlyIfUnchosen ? { onlyIfUnchosen: true } : {}) });
   if (chosen) await Promise.resolve(room.markAiChosen?.(roomId)).catch(() => {});
 }
 

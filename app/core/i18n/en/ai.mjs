@@ -287,6 +287,7 @@ export default {
     switched: (p) => `Changed the bot platform ${p.kind === 'dm' ? 'for this direct message' : p.kind === 'channel' ? 'for this channel' : 'here'} to ${p.name}.`,
     roleFailed: "Couldn't save my role. {reason}",
     sameFolder: "That's the same as the reference folder.",
+    followed: (p) => `The bot ${p.kind === 'dm' ? 'in this direct message' : p.kind === 'channel' ? 'in this channel' : 'here'} follows the default platform (${p.name}).`,
     platformOf: (p) => `Bot platform${p.kind === 'dm' ? ' for this direct message' : p.kind === 'channel' ? ' for this channel' : ''}`,
     none: 'Off',
     byMe: 'I reply myself',

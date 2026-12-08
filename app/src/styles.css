@@ -409,6 +409,11 @@ input[type="checkbox"], input[type="radio"] {
 .svc-head-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; margin-right: 4px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .svc-head-chip svg { color: var(--muted); flex: none; }
 .svc-head-chip:hover { background: var(--active); }
+/* 내 봇 칩(BotChip.jsx): 서비스 봇 칩과 같은 높이·바탕. 긴 플랫폼 이름은 말줄임표, 좁은 머리글에서는 아이콘과 ▾만(.compact) */
+.bot-head-chip { height: 26px; padding: 0 8px; margin-right: 4px; max-width: 200px; min-width: 0; flex: 0 1 auto; background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; }
+.bot-head-chip.compact { padding: 0 6px; }
+.bot-head-chip:not(:disabled):hover { background: var(--active); }
+.bot-head-chip .ai-switch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* 겹친 동그라미 사이 둘레는 뒤 배경과 같은 색이어야 떠 보이지 않습니다(마우스를 올려 배경이 바뀌면 함께 바뀜). */
 .avatar-stack .avatar { margin-left: -5px; box-shadow: 0 0 0 2px var(--stack-ring, var(--bg)); }
 .stack-more { margin-left: 5px; font-size: var(--fs-xs); color: var(--sub); }
