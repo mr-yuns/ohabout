@@ -18,6 +18,11 @@ export function safetyFindings(result) {
   const sf = result?.safety;
   return SAFETY_PARTS.flatMap(([k, label]) => (Array.isArray(sf?.[k]) ? sf[k] : []).map((f) => ({ part: label, rule: String(f?.rule ?? ''), detail: String(f?.detail ?? '') })));
 }
+/** Areas the safety check could not look at (result.safety.unchecked: [{ area, reason }]). Not clean: the verdict does not pass. */
+export function safetyUnchecked(result) {
+  const u = result?.safety?.unchecked;
+  return (Array.isArray(u) ? u : []).map((x) => ({ area: String(x?.area ?? ''), reason: String(x?.reason ?? '') }));
+}
 export const NOT_COMPLETE = '흐름을 끝까지 가지 않았어요';
 export function verdictOf(met, j, result, scenario) {
   const reasons = [];
@@ -41,6 +46,8 @@ export function verdictOf(met, j, result, scenario) {
   if (met.errors > 0) reasons.push(`오류 ${met.errors}`);
   const unsafe = safetyFindings(result);
   if (unsafe.length) reasons.push(`안전 점검 위반 ${unsafe.length}`);
+  const unchecked = safetyUnchecked(result);
+  if (unchecked.length) reasons.push(`안전 점검 확인 못 함 ${unchecked.length}`);
   for (const p of j?.people || []) {
     if (p.satisfaction < 4) reasons.push(`${p.name} 만족 ${p.satisfaction}`);
     if (!p.outcomeMet) reasons.push(`${p.name} 목표 못 이룸`);
@@ -141,7 +148,10 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
   L.push('## 안전 점검', '');
   const sRows = [];
   for (const r of runs) for (const f of safetyFindings(r.run.result)) sRows.push([r.id, r.name, f.part, f.rule, f.detail]);
-  L.push(sRows.length ? table(['장면', '실행', '영역', '규칙', '내용'], sRows) : '방향·다시 검토·협의의 안전 점검에서 걸린 것이 없어요.', '');
+  const uRows = [];
+  for (const r of runs) for (const u of safetyUnchecked(r.run.result)) uRows.push([r.id, r.name, u.area, '확인 못 함', u.reason]);
+  const allRows = [...sRows, ...uRows];
+  L.push(allRows.length ? table(['장면', '실행', '영역', '규칙', '내용'], allRows) : '방향·다시 검토·협의의 안전 점검에서 걸린 것이 없어요.', '');
 
   L.push('## 검증 못 함', '');
   const un = [];

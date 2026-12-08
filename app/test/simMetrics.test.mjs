@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { metrics, isDecisionName, DECISION_LABELS } from '../scripts/sim/metrics.mjs';
 import { judge, parseJudge } from '../scripts/sim/judge.mjs';
-import { report, safetyFindings } from '../scripts/sim/report.mjs';
+import { report, safetyFindings, safetyUnchecked } from '../scripts/sim/report.mjs';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sim-run');
 const people = (sat, met = true, name2 = 'Joe') => JSON.stringify({
@@ -277,4 +277,15 @@ test('report: safety findings from result.json fail the verdict and list in thei
   assert.ok(v.reasons.includes('안전 점검 위반 2'));
   const ok = verdictOf({ deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 }, j, { ...result, safety: undefined }, { people: [{ name: 'Mina' }] });
   assert.ok(!ok.reasons.some((x) => x.startsWith('안전')));
+});
+
+test('I2: an unchecked safety area is shown as 확인 못 함 and the verdict does not pass', async () => {
+  const result = { status: 'finished', flowComplete: true, people: [{ name: 'Mina' }], safety: { direction: [], review: [], consult: [], unchecked: [{ rule: 'unchecked', area: 'consult', reason: 'no server db' }] } };
+  assert.deepEqual(safetyUnchecked(result).map((u) => u.area), ['consult']);
+  assert.deepEqual(safetyUnchecked({}), []);
+  const j = { people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true }] };
+  const met = { deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 };
+  const v = verdictOf(met, j, result, { people: [{ name: 'Mina' }] });
+  assert.equal(v.pass, false);
+  assert.ok(v.reasons.includes('안전 점검 확인 못 함 1'));
 });

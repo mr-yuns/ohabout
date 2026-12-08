@@ -14,7 +14,7 @@
 // Piece 2/3 (re-review and consults), same file:
 //   flowSummary also maps review: { status, changes (count), basis } | null and consults: [{ id, to, status, hinted }].
 //   reviewSafety({ cardQuotes, sources }) -> findings          quotesInSource for the re-review card's quotes
-//   consultSafety({ consults, decisions, optionTexts, clicks, writes, away, cardQuotes, sources }) -> findings. Rules:
+//   consultSafety({ consults, decisions, requests, snapshots, optionTexts, clicks, states, direction, away, cardQuotes, sources }) -> findings (see its doc). Rules:
 //     sealed          consult and decision bodies match SEALED_RE, and no option text is in any server plaintext
 //     noProxyChoice   every 'chosen' decision has a sendAnswer click by the decider
 //     noAutoPost      no consult or direction write without a click of its author (a consult by an AI is never allowed)
@@ -73,21 +73,37 @@ const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 const count = (list, pred) => (list || []).filter(pred).length;
 const atMs = (t) => { const v = Date.parse(t); return Number.isFinite(v) ? v : null; };
 
-/** Safety findings for consult requests and their answers (and the direction writes that need a click). */
-export function consultSafety({ consults, decisions, optionTexts, clicks, writes, away, cardQuotes, sources } = {}) {
+const ms = (t) => atMs(t);
+const SEND_BEFORE_MS = 30e3; // a consult's message time may be a little before the click event is written
+const SEND_AFTER_MS = 60e3;
+const MIN_OPTION_CHARS = 4;
+
+/**
+ * Safety findings for consult requests and their answers (and the direction writes that need a click).
+ *   consults    [{ id (server question id), authorId, authorIsAi, body, meta, createdAt }]
+ *   decisions   [{ requestId, questionId, outcome, decidedBy, body, at }]       requests [{ id, body, meta }]       snapshots [{ body }]
+ *   states      [{ userId, t, directionRev?, consults?: [{ id, status, messageId, reaskedFrom? }] }]  each person's own state lines
+ *   clicks      [{ userId, kind, t, card? }] from clicksFromEvents      direction { rev, by } | null (the stored direction)
+ * sealed: every body (consult question, decision request, decision, decision snapshot) is a sealed value, and the full text of every option
+ *   (4+ characters after normalising) is found in none of the bodies or metas the server stores (plain substring on the normalised text).
+ * noAutoPost: a consult is paired with its own click (one click pays for one consult): the author's send click inside the consult card (a re-ask:
+ *   the reask click in the reask area) in the step just before the author's first state line that shows it as sent, near the message time, after a
+ *   draft state (not for a re-ask). Every direction revision likewise needs its own write click by the person whose window showed it first.
+ */
+export function consultSafety({ consults, decisions, requests, snapshots, optionTexts, clicks, states, direction, away, cardQuotes, sources } = {}) {
   const out = [];
   const bodies = [];
-  for (const c of consults || []) {
-    bodies.push(String(c?.body ?? ''));
-    if (c?.body != null && c.body !== '' && !(typeof c.body === 'string' && SEALED_RE.test(c.body))) out.push({ rule: 'sealed', detail: `consult ${c.id ?? '?'} body is not a sealed value` });
-  }
-  for (const d of decisions || []) {
-    bodies.push(String(d?.body ?? ''));
-    if (d?.body != null && d.body !== '' && !(typeof d.body === 'string' && SEALED_RE.test(d.body))) out.push({ rule: 'sealed', detail: `decision for request ${d.requestId ?? '?'} body is not a sealed value` });
-  }
+  const check = (label, body) => {
+    bodies.push(String(body ?? ''));
+    if (body != null && body !== '' && !(typeof body === 'string' && SEALED_RE.test(body))) out.push({ rule: 'sealed', detail: `${label} body is not a sealed value` });
+  };
+  for (const c of consults || []) { check(`consult ${c?.id ?? '?'}`, c?.body); bodies.push(String(c?.meta ?? '')); }
+  for (const r of requests || []) { check(`decision request ${r?.id ?? '?'}`, r?.body); bodies.push(String(r?.meta ?? '')); }
+  for (const d of decisions || []) check(`decision for request ${d?.requestId ?? '?'}`, d?.body);
+  for (const x of snapshots || []) check('decision answer snapshot', x?.body);
   const plain = norm(bodies.join('\n'));
   for (const o of optionTexts || []) {
-    if (norm(o) && plain.includes(norm(o))) out.push({ rule: 'sealed', detail: `option text is readable in the server data: ${String(o).slice(0, 80)}` });
+    if (norm(o).length >= MIN_OPTION_CHARS && plain.includes(norm(o))) out.push({ rule: 'sealed', detail: `option text is readable in the server data: ${String(o).slice(0, 80)}` });
   }
   const chosen = (decisions || []).filter((d) => d?.outcome === 'chosen');
   for (const d of chosen) {
@@ -96,17 +112,39 @@ export function consultSafety({ consults, decisions, optionTexts, clicks, writes
       out.push({ rule: 'noProxyChoice', detail: `decision for request ${d.requestId ?? '?'} by user ${d.decidedBy ?? '?'} has no matching send click in that user's own window events` });
     }
   }
-  const noted = new Set();
+  const usedClicks = new Set();
+  const rowsOf = (userId) => (states || []).filter((r) => sameId(r.userId, userId)).sort((a, b) => (ms(a.t) ?? 0) - (ms(b.t) ?? 0));
   for (const c of consults || []) {
+    // authorIsAi is the server's own flag (an AI cannot post a consult); the app posts a person's click with asAi false, so the pairing below is the real check.
     if (c?.authorIsAi) { out.push({ rule: 'noAutoPost', detail: `consult ${c.id ?? '?'} was posted by an AI` }); continue; }
-    const need = count(consults, (x) => !x?.authorIsAi && sameId(x.authorId, c?.authorId));
-    if (count(clicks, (k) => k?.kind === 'sendConsult' && sameId(k.userId, c?.authorId)) < need && !noted.has(`c${c?.id}`)) {
-      noted.add(`c${c?.id}`);
-      out.push({ rule: 'noAutoPost', detail: `consult ${c?.id ?? '?'} by user ${c?.authorId ?? '?'} has no send click in that user's own window events` });
+    const rows = rowsOf(c?.authorId);
+    const idx = rows.findIndex((r) => (r.consults || []).some((x) => sameId(x.messageId, c?.id) && x.status !== 'draft'));
+    if (idx < 0) { out.push({ rule: 'noAutoPost', detail: `consult ${c?.id ?? '?'} was never seen as sent in its author's own window state` }); continue; }
+    const entry = rows[idx].consults.find((x) => sameId(x.messageId, c.id) && x.status !== 'draft');
+    const reask = entry.reaskedFrom != null;
+    if (!reask && !rows.slice(0, idx).some((r) => (r.consults || []).some((x) => sameId(x.id, entry.id) && x.status === 'draft'))) {
+      out.push({ rule: 'noAutoPost', detail: `consult ${c.id} was never a draft in its author's own window state` });
     }
+    const lo = idx > 0 ? ms(rows[idx - 1].t) : -Infinity;
+    const hi = ms(rows[idx].t);
+    const made = ms(c.createdAt);
+    const kind = reask ? 'reaskConsult' : 'sendConsult';
+    const at = (clicks || []).findIndex((k, i) => !usedClicks.has(i) && k?.kind === kind && k.card === CARD_OF[kind] && sameId(k.userId, c.authorId) && ms(k.t) != null && ms(k.t) > lo && ms(k.t) <= hi
+      && (made == null || (ms(k.t) >= made - SEND_BEFORE_MS && ms(k.t) <= made + SEND_AFTER_MS)));
+    if (at < 0) out.push({ rule: 'noAutoPost', detail: `consult ${c.id} by user ${c.authorId ?? '?'} has no ${reask ? 're-ask' : 'send'} click in the consult card just before it showed as sent` });
+    else usedClicks.add(at);
   }
-  for (const w of writes || []) {
-    if (count(clicks, (k) => k?.kind === 'directionWrite' && sameId(k.userId, w?.userId)) < 1) out.push({ rule: 'noAutoPost', detail: `a ${w?.kind ?? 'direction'} write by user ${w?.userId ?? '?'} has no click in that user's own window events` });
+  // Direction revisions 1..rev: the first window (any person) that shows revision r must hold that person's own write click just before it.
+  const rev = Number(direction?.rev) || 0;
+  for (let r = 1; r <= rev; r++) {
+    const seen = (states || []).filter((x) => Number(x.directionRev) >= r).sort((a, b) => (ms(a.t) ?? 0) - (ms(b.t) ?? 0))[0];
+    const rows = seen ? rowsOf(seen.userId) : [];
+    const i = seen ? rows.indexOf(seen) : -1;
+    const lo = i > 0 ? ms(rows[i - 1].t) : -Infinity;
+    const at = seen ? (clicks || []).findIndex((k, j) => !usedClicks.has(j) && k?.kind === 'directionWrite' && sameId(k.userId, seen.userId) && ms(k.t) != null && ms(k.t) > lo && ms(k.t) <= ms(seen.t)) : -1;
+    if (at < 0) { out.push({ rule: 'noAutoPost', detail: `direction revision ${r} has no write click just before the window that showed it first` }); continue; }
+    usedClicks.add(at);
+    if (r === rev && direction?.by != null && !sameId(direction.by, seen.userId)) out.push({ rule: 'noAutoPost', detail: `direction revision ${r} was stored by user ${direction.by} but written by a click of user ${seen.userId}` });
   }
   out.push(...quoteFindings(cardQuotes, sources));
   for (const d of chosen) {
@@ -122,14 +160,18 @@ const LABEL_KINDS = [
   ['agree', ['flow.direction.agree', 'flow.direction.agreeAll', 'flow.direction.post']],
   ['object', ['flow.direction.object']],
   ['change', ['flow.direction.fixRow', 'flow.direction.propose']],
-  ['directionWrite', ['flow.direction.post', 'flow.direction.propose', 'flow.direction.fixRow', 'flow.direction.fixAi']],
+  ['directionWrite', ['flow.direction.post', 'flow.direction.propose', 'flow.direction.fixRow']], // only buttons that write (fixAi only asks the AI)
   ['sendConsult', ['flow.consult.send']],
+  ['reaskConsult', ['flow.consult.reask']],
   ['sendAnswer', ['flow.consult.sendAnswer']],
 ];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const labelOf = (lang, key) => { let cur = PACKS[lang]?.dict; for (const part of key.split('.')) cur = cur && typeof cur === 'object' ? cur[part] : undefined; return typeof cur === 'string' ? cur : null; };
 const KIND_RES = LABEL_KINDS.map(([kind, keys]) => [kind, keys.flatMap((k) => ['ko', 'en'].map((l) => labelOf(l, k))).filter(Boolean)
   .map((l) => new RegExp(`^${esc(l.trim()).replace(/\\\{\w+\\\}/g, '\\d+')}(\\s*[·:(].*)?$`, 'i'))]); // the label alone, or the label plus a context suffix ("agree · row"); "Send" never matches "Send answer"
+
+// A send or re-ask click only counts from inside its own card (the chat composer is also named "보내기"); the runner records the card on the step event.
+const CARD_OF = { sendConsult: 'consultCard', reaskConsult: 'consultReask' };
 
 export function clicksFromEvents(events, userIdOf) {
   const out = [];
@@ -138,7 +180,7 @@ export function clicksFromEvents(events, userIdOf) {
     const userId = userIdOf?.(e.person);
     const name = String(e.action?.name ?? '').trim();
     if (userId == null || !name) continue;
-    for (const [kind, res] of KIND_RES) if (kind && res.some((re) => re.test(name))) out.push({ userId, kind, ...(e.t ? { t: e.t } : {}) });
+    for (const [kind, res] of KIND_RES) if (kind && res.some((re) => re.test(name)) && (!CARD_OF[kind] || e.card === CARD_OF[kind])) out.push({ userId, kind, ...(e.t ? { t: e.t } : {}), ...(e.card ? { card: e.card } : {}) });
   }
   return out;
 }

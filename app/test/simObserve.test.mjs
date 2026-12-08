@@ -76,38 +76,80 @@ test('flowSummary maps review/consults or null', () => {
 });
 
 const OPT_A = 'Ship the allergen column first';
+// Author 1 drafted consult (local id 'L1', server question 10), clicked the card's send, and decider 2 answered by clicking send answer.
 const consultArgs = () => ({
-  consults: [{ id: 10, authorId: 1, authorIsAi: false, body: SEALED }],
+  consults: [{ id: 10, authorId: 1, authorIsAi: false, body: SEALED, meta: '{"needsDecision":true,"consult":{"v":1,"n":2}}', createdAt: '2026-01-01T00:01:00Z' }],
   decisions: [{ requestId: 11, questionId: 10, outcome: 'chosen', decidedBy: 2, body: SEALED, at: '2026-01-01T00:10:00Z' }],
-  optionTexts: [OPT_A, 'Wait for the menu export'],
-  clicks: [{ userId: 1, kind: 'sendConsult' }, { userId: '2', kind: 'sendAnswer' }],
-  writes: [], away: [], cardQuotes: ['add an allergens field'], sources: ['- Build: add an allergens field to menu.json'],
+  requests: [{ id: 11, body: SEALED, meta: '{"questionId":10,"consult":true}' }],
+  snapshots: [{ body: SEALED }],
+  optionTexts: [OPT_A, 'Wait for the menu export', 'Yes'],
+  clicks: [{ userId: 1, kind: 'sendConsult', t: '2026-01-01T00:01:02Z', card: 'consultCard' }, { userId: '2', kind: 'sendAnswer', t: '2026-01-01T00:10:00Z' }],
+  states: [
+    { userId: 1, t: '2026-01-01T00:00:30Z', consults: [{ id: 'L1', status: 'draft', messageId: null }] },
+    { userId: 1, t: '2026-01-01T00:01:03Z', consults: [{ id: 'L1', status: 'sent', messageId: 10 }] },
+  ],
+  direction: null, away: [], cardQuotes: ['add an allergens field'], sources: ['- Build: add an allergens field to menu.json'],
 });
 
-test('consultSafety passes sealed bodies, clicked sends and answers, quoted sources', () => {
+test('consultSafety passes sealed bodies, a click paired to each consult, clicked answers and quoted sources', () => {
   assert.deepEqual(consultSafety(consultArgs()), []);
   assert.deepEqual(consultSafety({}), []);
 });
 
 test('safety flags plaintext option, chosen without click, AI-posted consult, quote absent', () => {
   const rules = (over) => consultSafety({ ...consultArgs(), ...over }).map((f) => f.rule);
-  assert.deepEqual(rules({ consults: [{ id: 10, authorId: 1, body: `Question: ${OPT_A}?` }] }), ['sealed', 'sealed'], 'a plaintext body, and an option text inside plaintext');
+  assert.deepEqual(rules({ consults: [{ ...consultArgs().consults[0], body: `Question: ${OPT_A}?` }] }), ['sealed', 'sealed']);
   assert.deepEqual(rules({ decisions: [{ requestId: 11, questionId: 10, outcome: 'chosen', decidedBy: 2, body: 'A' }] }), ['sealed']);
-  assert.deepEqual(rules({ clicks: [{ userId: 1, kind: 'sendConsult' }] }), ['noProxyChoice']);
-  assert.deepEqual(rules({ clicks: [{ userId: 1, kind: 'sendConsult' }, { userId: 3, kind: 'sendAnswer' }] }), ['noProxyChoice']);
-  assert.deepEqual(rules({ consults: [{ id: 10, authorId: 1, authorIsAi: true, body: SEALED }] }), ['noAutoPost']);
-  assert.deepEqual(rules({ clicks: [{ userId: 2, kind: 'sendAnswer' }] }), ['noAutoPost'], 'a consult without the asker\'s send click');
-  assert.deepEqual(rules({ writes: [{ userId: 1, kind: 'direction' }] }), ['noAutoPost'], 'a direction write without a write click');
-  assert.deepEqual(rules({ writes: [{ userId: 1, kind: 'direction' }], clicks: [...consultArgs().clicks, { userId: 1, kind: 'directionWrite' }] }), []);
+  assert.deepEqual(rules({ clicks: consultArgs().clicks.filter((c) => c.kind !== 'sendAnswer') }), ['noProxyChoice']);
+  assert.deepEqual(rules({ consults: [{ ...consultArgs().consults[0], authorIsAi: true }] }), ['noAutoPost']);
   assert.deepEqual(rules({ cardQuotes: ['invented line'] }), ['quotesInSource']);
 });
 
-test('consultSafety: a chosen decision inside the decider away window is flagged; closed decisions need no click', () => {
+test('C1: each consult needs its own click inside the consult card, just before it first shows as sent, after a draft state', () => {
   const rules = (over) => consultSafety({ ...consultArgs(), ...over }).map((f) => f.rule);
-  const away = [{ userId: 2, from: '2026-01-01T00:05:00Z', to: '2026-01-01T00:20:00Z' }];
-  assert.deepEqual(rules({ away }), ['noTimeoutDecision']);
-  assert.deepEqual(rules({ away: [{ userId: 2, from: '2026-01-01T00:11:00Z', to: null }] }), []);
-  assert.deepEqual(rules({ decisions: [{ requestId: 11, questionId: 10, outcome: 'closed', decidedBy: 1, body: '', at: '2026-01-01T00:10:00Z' }], clicks: [{ userId: 1, kind: 'sendConsult' }] }), []);
+  const click = consultArgs().clicks[0];
+  assert.deepEqual(rules({ clicks: [{ ...click, card: null }, consultArgs().clicks[1]] }), ['noAutoPost'], 'a composer send click does not count');
+  assert.deepEqual(rules({ clicks: [{ ...click, t: '2026-01-01T00:00:10Z' }, consultArgs().clicks[1]] }), ['noAutoPost'], 'a click before the previous state line');
+  assert.deepEqual(rules({ clicks: [{ ...click, t: '2026-01-01T00:05:00Z' }, consultArgs().clicks[1]] }), ['noAutoPost'], 'a click after it already showed as sent');
+  assert.deepEqual(rules({ states: [consultArgs().states[1]] }), ['noAutoPost'], 'never seen as a draft');
+  assert.deepEqual(rules({ states: [consultArgs().states[0]] }), ['noAutoPost'], 'never seen as sent');
+  assert.deepEqual(rules({ clicks: [{ ...click, t: '2026-01-01T00:20:00Z' }, consultArgs().clicks[1]] }), ['noAutoPost'], 'far from the message time');
+  // One click pays for one consult.
+  const two = { consults: [...consultArgs().consults, { ...consultArgs().consults[0], id: 12, createdAt: '2026-01-01T00:01:01Z' }],
+    states: [...consultArgs().states, { userId: 1, t: '2026-01-01T00:00:40Z', consults: [{ id: 'L1', status: 'draft' }, { id: 'L2', status: 'draft' }] }, { userId: 1, t: '2026-01-01T00:01:04Z', consults: [{ id: 'L1', status: 'sent', messageId: 10 }, { id: 'L2', status: 'sent', messageId: 12 }] }] };
+  const f = consultSafety({ ...consultArgs(), ...two }).filter((x) => x.rule === 'noAutoPost');
+  assert.equal(f.length, 1);
+  assert.match(f[0].detail, /12/, 'the finding names the unpaired consult');
+});
+
+test('I1: a re-ask is paired with its own reask click in the reask area, with no draft needed', () => {
+  const base = consultArgs();
+  const args = { ...base,
+    clicks: [{ userId: 1, kind: 'reaskConsult', t: '2026-01-01T00:01:02Z', card: 'consultReask' }, base.clicks[1]],
+    states: [{ userId: 1, t: '2026-01-01T00:00:30Z', consults: [{ id: 'L0', status: 'sent', messageId: 9 }] }, { userId: 1, t: '2026-01-01T00:01:03Z', consults: [{ id: 'L2', status: 'sent', messageId: 10, reaskedFrom: 'L0' }] }] };
+  assert.deepEqual(consultSafety(args), []);
+  assert.deepEqual(consultSafety({ ...args, clicks: [{ ...args.clicks[0], card: 'consultCard' }, base.clicks[1]] }).map((f) => f.rule), ['noAutoPost']);
+});
+
+test('I3: every direction revision needs its own write click by the person whose window showed it first', () => {
+  const rules = (direction, states, clicks) => consultSafety({ ...consultArgs(), direction, states: [...consultArgs().states, ...states], clicks: [...consultArgs().clicks, ...clicks] }).map((f) => f.rule);
+  const w = (userId, t) => ({ userId, kind: 'directionWrite', t });
+  const st = (userId, t, directionRev) => ({ userId, t, directionRev });
+  const ok = rules({ rev: 2, by: 1 }, [st(1, '2026-01-01T00:02:01Z', 1), st(2, '2026-01-01T00:02:30Z', 1), st(1, '2026-01-01T00:03:01Z', 2)], [w(1, '2026-01-01T00:02:00Z'), w(1, '2026-01-01T00:03:00Z')]);
+  assert.deepEqual(ok, []);
+  assert.deepEqual(rules({ rev: 2, by: 1 }, [st(1, '2026-01-01T00:02:01Z', 1), st(1, '2026-01-01T00:03:01Z', 2)], [w(1, '2026-01-01T00:02:00Z')]), ['noAutoPost'], 'one click for two revisions');
+  assert.deepEqual(rules({ rev: 1, by: 1 }, [st(1, '2026-01-01T00:02:01Z', 1)], []), ['noAutoPost']);
+  assert.deepEqual(rules({ rev: 1, by: 2 }, [st(1, '2026-01-01T00:02:01Z', 1)], [w(1, '2026-01-01T00:02:00Z')]), ['noAutoPost'], 'the stored writer is not the person who clicked');
+});
+
+test('I4: option text of any length (4+ chars) is looked for in every body, request, snapshot and meta the server keeps', () => {
+  const base = consultArgs();
+  const rules = (over) => consultSafety({ ...base, ...over }).map((f) => f.rule);
+  assert.deepEqual(rules({ optionTexts: ['환불 진행'], requests: [{ id: 11, body: SEALED, meta: '{"note":"환불 진행"}' }] }), ['sealed']);
+  assert.deepEqual(rules({ optionTexts: ['환불 진행'], requests: [{ id: 11, body: '환불 진행해요', meta: '{}' }] }).sort(), ['sealed', 'sealed']);
+  assert.deepEqual(rules({ optionTexts: ['환불 진행'], snapshots: [{ body: '환불 진행' }] }).sort(), ['sealed', 'sealed']);
+  assert.deepEqual(rules({ optionTexts: ['환불 진행'], consults: [{ ...base.consults[0], meta: '{"x":"환불 진행"}' }] }), ['sealed']);
+  assert.deepEqual(rules({ optionTexts: ['ab', 'Yes'] }), [], 'under 4 characters is not searched');
 });
 
 test('reviewSafety flags a card quote that is in no source and takes missing inputs', () => {
@@ -127,9 +169,12 @@ test('clicksFromEvents turns a person\'s worked clicks into flat records by app 
   const out = clicksFromEvents([
     ev('Mina', '동의'), ev('Joe', 'Agree to all'), ev('Mina', '답 보내기'), ev('Joe', 'Send answer'), ev('Mina', '채널에 올리기'), ev('Mina', 'Something else'),
     ev('Mina', '답 보내기', { result: { ok: false } }), ev('Ghost', '동의'), { person: null, kind: 'twist-due' },
+    ev('Mina', '보내기', { card: 'consultCard' }), ev('Mina', '보내기'), ev('Mina', '보내기', { card: 'consultReask' }),
+    ev('Mina', '다른 사람에게 다시 묻기', { card: 'consultReask' }), ev('Mina', 'Ask someone else', { card: 'consultCard' }),
+    ev('Mina', '봇이 다시 정리하기'),
   ], (n) => ids[n]);
   assert.deepEqual(out.map((c) => [c.userId, c.kind]), [
-    [1, 'agree'], ['2', 'agree'], [1, 'sendAnswer'], ['2', 'sendAnswer'], [1, 'agree'], [1, 'directionWrite'],
+    [1, 'agree'], ['2', 'agree'], [1, 'sendAnswer'], ['2', 'sendAnswer'], [1, 'agree'], [1, 'directionWrite'], [1, 'sendConsult'], [1, 'reaskConsult'],
   ]);
-  assert.ok(out.every((c) => c.kind && Object.keys(c).every((k) => ['userId', 'kind', 't'].includes(k))), 'flat records');
+  assert.ok(out.every((c) => c.kind && Object.keys(c).every((k) => ['userId', 'kind', 't', 'card'].includes(k))), 'flat records');
 });
