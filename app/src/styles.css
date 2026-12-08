@@ -835,7 +835,23 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 카드가 스크롤돼도 단추는 늘 보여요(아래 붙는 단추 줄) */
 .ai-dock .ai-approval > .ai-approval-foot { position: sticky; bottom: -10px; margin: 0 -12px -10px; padding: 8px 12px 10px; background: var(--accent-bg); }
 /* 채널 작업 공간 칸처럼 좁은 칸: 승인 카드가 기록을 덮지 않게 더 낮게(안에서 스크롤) */
-.side-panel .ai-dock .ai-approval { max-height: min(38vh, 340px); }
+/* 채널 작업 공간 칸처럼 좁은 칸: 승인 카드가 기록을 덮지 않게 더 낮게(안에서 스크롤, 단추 줄은 아래 붙음). 앞의 도구 줄과 명령이 보이게(최종 검토 M3) */
+.side-panel .ai-dock .ai-approval { max-height: min(30vh, 260px); }
+/* 좁은 칸 머리: 자물쇠·⤢·⋯ 만 남는 머리 줄(탭 줄 아래, 제목은 탭과 같은 말이라 숨김)을 칩 줄 오른쪽에 겹쳐 한 줄로 합쳐요(M3·S7). */
+.pane:has(> .compact-pane-switch) .side-panel.ai-panel:has(> .ws-head):not(:has(> .ai-memory-sec)) > .panel-head { position: absolute; top: 0; right: 0; z-index: 1; height: 34px; padding: 0 6px 0 0; border-bottom: 0; background: transparent; }
+.pane:has(> .compact-pane-switch) .side-panel.ai-panel:has(> .ws-head):not(:has(> .ai-memory-sec)) > .panel-head .panel-title { flex: none; }
+.pane:has(> .compact-pane-switch) .side-panel.ai-panel:has(> .ws-head):not(:has(> .ai-memory-sec)) > .ws-head { min-height: 34px; padding-right: 108px; }
+/* 합친 한 줄에서는 뜻을 알기 어려운 크기 칩(2KB)을 빼서 칩이 둘째 줄로 넘치지 않게(S7) */
+.pane:has(> .compact-pane-switch) .side-panel.ai-panel:has(> .ws-head):not(:has(> .ai-memory-sec)) > .ws-head .tip-wrap:has(> .ws-chip-size) { display: none; }
+.ws-flow-slot:empty { display: none; }
+.ws-flow-slot:focus { outline: none; }
+/* 승인 칸이 떠 있는 동안 좁은 칸의 "할 일이 왔어요" 카드는 한 줄(제목 · [시작])로 접고, 누르면 펼쳐요(자리에 초점이 들어온 동안). */
+.side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 6px 12px 0; padding: 3px 6px 3px 10px; cursor: pointer; }
+.side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go-text { flex: 1 1 0; flex-direction: row; align-items: baseline; gap: 6px; overflow: hidden; white-space: nowrap; }
+.side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go-text > b { flex: none; }
+.side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go-title { flex: 1 1 0; color: var(--sub); }
+.side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) :is(.flow-go-text .hint, .flow-go-wide, .flow-go-actions .btn:not(.primary)) { display: none; }
+.side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go-actions { flex: none; flex-wrap: nowrap; }
 .solo-chat .ai-dock .ai-approval > .ai-approval-foot { bottom: -12px; margin: 0 -12px -12px; padding: 8px 12px 12px; }
 .ai-dock-row .part-head { color: var(--sub); }
 /* 승인 칸 카드의 도구·요약 부제는 기록 한 줄(승인 기다리는 중 · 도구 · 요약)과 같은 글이라 숨겨요(최종 검토 M1). 남의 글 확인 카드의 제목 줄은 남김 */
@@ -909,6 +925,12 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 기억 선택 글이 길어 단추가 다음 줄로 내려가도 [거절] [한 번 승인]은 줄 오른쪽 끝에 둬요(주 단추는 오른쪽 끝, 원칙 6절) */
 .ai-approval-foot > .grow + .btn { margin-left: auto; }
 .ai-approval-foot .confirm-check { font-size: var(--fs-sm); }
+/* 좁은 폭(채널 작업 공간 칸·검토 창을 연 에이전트 탭)의 카드 발: 체크 상자는 한 줄에 하나씩 쌓고, [거절]·[승인]은 오른쪽 끝 한 줄(영어에서 흩어지던 것, 최종 검토 S5) */
+.ai-approval { container-type: inline-size; }
+@container (max-width: 520px) {
+  .ai-approval-foot > :is(.rule-choice, .confirm-check) { flex: 1 0 100%; }
+  .ai-approval-foot > .grow { display: none; }
+}
 /* 줄 서 있는 내 요청 */
 .ai-queued { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .ai-me.queued { opacity: .62; }

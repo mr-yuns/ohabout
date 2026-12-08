@@ -173,3 +173,15 @@ test('AiChat: 승인은 입력칸 위 칸에만 카드로, 말풍선에는 한 �
   assert.equal((idle.match(/class="ai-reply-actions last"/g) || []).length, 1);
   assert.equal((idle.match(/class="ai-reply-actions"/g) || []).length, 1);
 });
+
+test('좁은 채널 작업 공간 칸: 승인 카드 높이를 낮추고, 흐름 카드는 승인 칸이 뜬 동안 한 줄, 도구가 없으면 도구 줄 없음, 머리 줄은 칩 줄과 한 줄(최종 검토 M3)', () => {
+  const css = fs.readFileSync(src('styles.css'), 'utf8');
+  const panel = fs.readFileSync(src('components/WorkspacePanel.jsx'), 'utf8');
+  assert.match(css, /\.side-panel \.ai-dock \.ai-approval \{ max-height: min\(30vh, 260px\); \}/);
+  assert.match(css, /\.side-panel\.ai-panel:has\(\.ai-dock\) \.ws-flow-slot:not\(:focus-within\) \.flow-go \{ flex-wrap: nowrap;/);
+  assert.match(panel, /<div className="ws-flow-slot" tabIndex=\{-1\}>\s*<FlowStartRow /, '흐름 부품은 그대로, 감싸는 자리만');
+  assert.match(panel, /if \(!tools \|\| plugins\.length \+ servers\.length === 0\) return null;/);
+  assert.match(css, /:has\(> \.ws-head\):not\(:has\(> \.ai-memory-sec\)\) > \.panel-head \{ position: absolute;/);
+  // 좁은 카드 발: 체크 상자는 한 줄에 하나, 단추는 오른쪽 끝(S5)
+  assert.match(css, /\.ai-approval \{ container-type: inline-size; \}\n@container \(max-width: 520px\) \{\n  \.ai-approval-foot > :is\(\.rule-choice, \.confirm-check\) \{ flex: 1 0 100%; \}/);
+});

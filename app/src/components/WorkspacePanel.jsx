@@ -321,6 +321,8 @@ function Tools({ roomId, ai }) {
   }, [roomId, ai]);
   const plugins = tools?.plugins || [];
   const servers = tools?.mcpServers || [];
+  // 연결된 도구가 없으면(읽는 중에도) 줄을 그리지 않아요: 빈 상태가 내용처럼 대화 위 자리를 차지하지 않게(최종 검토 M3·S7).
+  if (!tools || plugins.length + servers.length === 0) return null;
   return (
     <div className="ai-tools">
       <div className="ai-tools-head">
@@ -632,7 +634,10 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         <>
           <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
-          <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
+          {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}
+          <div className="ws-flow-slot" tabIndex={-1}>
+            <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
+          </div>
           {renaming && session?.has && <SessionBar roomId={room.id} ai={wsAi} session={session} onSaved={setSession} onToast={onToast} onDone={() => setRenaming(false)} />}
           {/* AI 자체를 실행할 수 없으면(로그인 필요 등) "연결된 도구"를 보이지 않습니다(연결된 것처럼 보이지 않게). 폴더만 없을 때는 그대로. */}
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}
