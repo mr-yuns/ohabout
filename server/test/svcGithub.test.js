@@ -447,6 +447,16 @@ test('이벤트 규칙: 묶음·저장소, 내 행동은 깨우지 않되 CI 결
   assert.equal((await drain()).length, 0, '초안·봇 브랜치·고르지 않은 저장소');
 });
 
+test('태그 이벤트: 답할 곳 이름표에 보는 사람 언어로 다시 그릴 재료(ref.l10n)를 실어요', async () => {
+  const t = await call('POST', `/api/svc-bots/${ID.bot}/triggers`, { kind: 'github', events: { groups: ['push'], repos: ['owner/api'] }, targetRoom: room }, T.me);
+  assert.equal(t.status, 200, JSON.stringify(t.error));
+  await deliver('push', { ref: 'refs/tags/v1.2', after: 'a'.repeat(40), installation: { id: INST() }, repository: P.repo(), sender: lee, compare: 'https://github.com/owner/api/compare/v1.2' });
+  const [item] = await drain();
+  assert.equal(item.ext.label, 'owner/api 태그 v1.2');
+  assert.deepEqual(item.ext.l10n, { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'owner/api', tail: 'v1.2' } });
+  await call('DELETE', `/api/svc-bots/${ID.bot}/triggers/${t.trigger.id}`, null, T.me);
+});
+
 test('이벤트 규칙 오류: 한국어 글에 사전 키를 달아 와서 요청의 언어(Content-Language)로 보여요', async () => {
   const post = async (events, locale) => {
     const res = await fetch(`${base}/api/svc-bots/${ID.bot}/triggers`, {
