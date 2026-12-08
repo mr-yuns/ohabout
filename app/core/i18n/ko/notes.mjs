@@ -33,6 +33,8 @@ const resetAt = (p) => {
 const placeOf = (p) => (p.title || roomKind(p.room) ? roomPlace(p.room, p.title, '의') : '다른 곳의');
 
 // 서비스 봇 진행 카드의 걸음: '@이름'(앱이 정한 걸음, 수가 있으면 '@이름:a:b')은 사전 글로, 그 밖(에이전트가 알린 진행)은 그대로.
+// 에이전트가 알린 진행 줄('@pg:이름:값'): 보는 사람 언어로 그려요. 값(도구·서버 이름)은 URI 로 인코딩해 둬요.
+const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return String(v); } };
 const STEP = {
   prepare: '준비하는 중',
   readLinks: '연결·저장소를 읽는 중',
@@ -48,6 +50,11 @@ const STEP = {
   work: '일하는 중',
   push: '바꾼 것을 올리는 중',
   more: (a, b) => `앞 메시지를 더 읽는 중 (${a}/${b})`,
+  pg: (a, b) => {
+    const who = safeDecode(b);
+    const t = { thinking: '생각하고 있어요', hook: '훅 실행하는 중', readFiles: '파일을 읽고 있어요', searchCode: '코드를 찾고 있어요', runCommand: '명령을 실행하고 있어요', editFiles: '파일을 고치고 있어요', webSearch: '웹을 찾아보고 있어요', mcpTool: `${who} 도구를 쓰고 있어요`, usingTool: `${who} 쓰고 있어요`, writing: '답을 쓰고 있어요', investigating: '명령으로 조사하고 있어요', makingImage: '이미지를 만들고 있어요', writingPlan: '계획을 쓰고 있어요', startGoal: '목표로 일을 시작하고 있어요', compacting: '기록을 요약해 줄이고 있어요', reviewing: '변경을 검토하고 있어요' };
+    return Object.hasOwn(t, a) ? t[a] : '';
+  },
 };
 // 주인의 확인을 기다리는 일(카드의 "· ○○"): '@이름' 은 사전 글, 그 밖(에이전트 도구 이름)은 그대로.
 const WAIT = {

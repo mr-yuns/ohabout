@@ -39,6 +39,8 @@ const placeOf = (p) => {
 };
 
 // Service bot card steps: '@name' (or '@name:a:b') is an app step, anything else is an agent's own progress text.
+// An agent's own progress line (code '@pg:name:param'): drawn in the viewer's language; the param (tool or server name) is URI-encoded.
+const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return String(v); } };
 const STEP = {
   prepare: 'Getting ready',
   readLinks: 'Reading connections and repositories',
@@ -54,6 +56,11 @@ const STEP = {
   work: 'Working',
   push: 'Pushing the changes',
   more: (a, b) => `Reading earlier messages (${a}/${b})`,
+  pg: (a, b) => {
+    const who = safeDecode(b);
+    const t = { thinking: 'Thinking', hook: 'Running a hook', readFiles: 'Reading files', searchCode: 'Searching the code', runCommand: 'Running a command', editFiles: 'Editing files', webSearch: 'Searching the web', mcpTool: `Using the ${who} tool`, usingTool: `Using ${who}`, writing: 'Writing the answer', investigating: 'Investigating with commands', makingImage: 'Creating an image', writingPlan: 'Writing the plan', startGoal: 'Starting work on the goal', compacting: 'Summarizing the history', reviewing: 'Reviewing the changes' };
+    return Object.hasOwn(t, a) ? t[a] : '';
+  },
 };
 const WAIT = {
   pcWork: 'Service bot work on this Mac',

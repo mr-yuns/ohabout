@@ -1167,7 +1167,7 @@ export class Content {
     if (m.kind === 'chat' && content.ladder && !ladderProblem(content.ladder)) out.meta.ladder = cleanLadder(content.ladder);
     if (m.kind === 'chat' && serverGame && content.game) {
       const game = matchGame(serverGame, content.game);
-      // 카드로 그릴 수 있으면 본문은 옛 앱용 안내를 뗀 한 줄로(대화 목록 미리보기·알림·찾기에 "(새 앱에서 할 수 있어요)"가 보이지 않게)
+      // 카드로 그릴 수 있으면 본문은 한 줄로(대화 목록 미리보기·알림·찾기)
       if (game) { out.meta.game = game; out.body = gameLine(game, koT); } // 본문은 AI 로 가고 기기에 저장·검색되므로 늘 한국어(화면 언어를 따르지 않음)
     }
     // 질문에 붙은 고른 글: 알려진 칸만 남겨 meta.quotes 로 넘기고, 본문 끝의 옛 앱용 꼬리를 뗍니다.
