@@ -297,7 +297,8 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, me, toa
   const handoffExtra = useCallback((e) => (e?.handoff ? <HandoffEntry e={e} remote={remote} roomId={roomId} place={kind} toast={toast} /> : null), [remote, roomId, kind, toast]);
   return (
     <AiChat
-      room={room} scope={roomScope(roomId)} me={me} toast={toast} onBack={onBack}
+      // ai: 작업 공간 플랫폼(Claude 등). 답 줄의 얼굴이 "작" 글자 하나가 아니라 Mac 처럼 그 에이전트 아이콘으로 보여요(최종 검토 S18)
+      room={room} scope={roomScope(roomId)} ai={ws?.platform || ''} me={me} toast={toast} onBack={onBack}
       title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindLabel(kind, t)}
       placeholder={t('ai.chat.idle')}
       entryExtra={handoffExtra}

@@ -146,15 +146,16 @@ test('에이전트 대화를 열 때: 기록을 다 받기 전에는 빈 화면 
   assert.match(src('App.jsx'), /<RoomSkeleton key=\{currentId\} roomId=\{currentId\} still=\{waitHere\}/);
 });
 
-test('AI 진행 칸에서 움직이는 것은 하나: 첫 칸 전에는 반짝 글씨만, 조종 줄은 정지 글 + [중지]', () => {
+test('AI 진행 칸에서 움직이는 것은 하나: 첫 칸 전에는 반짝 글씨만, 조종 줄은 정지 글(중지는 입력칸의 보내기 자리)', () => {
   const chat = src('components/AiChat.jsx');
   // 지금 하는 일은 한 단계만 '~하는 중'으로(G4: "내 요청을 처리하고 있어요 · 내 확인을 기다리고 있어요"처럼 두 문장을 붙이지 않음)
   // 첫 칸 전: 조종 줄이 없을 때만 빈 진행 칸에 "준비하는 중". 조종 줄이 있으면 그 줄 하나가 반짝 글씨로(예전엔 "준비하는 중"·"처리하는 중"이 겹쳐 보임)
   assert.match(chat, /\{!live\.parts\.length && !activity && <div className="part part-line"><div className="part-head static"><span className="part-label ai-shimmer">준비하는 중<\/span>/);
-  assert.match(chat, /<div className="live-line"><span className="grow">\{\(\(\) => \{\n\s*const l = liveLine\(activity, streaming && !live\.parts\.length && !orphanApprovals\.length\);/);
+  assert.match(chat, /const text = \(\(\) => \{\n\s*const l = liveLine\(activity, streaming && !live\.parts\.length && !orphanApprovals\.length\);/);
+  assert.match(chat, /if \(!text && !composer\) return null;\n\s*return \(\n\s*<div className="live-line"><span className="grow">\{text\}<\/span>\n\s*\{composer && <Tip /, '중지는 입력칸이 없는 대화에서만 이 줄에');
   // 진행 칸이 생긴 뒤의 조종 줄은 "작업 중 · 1분 03초"(1초마다 이 부품만 다시 그림), 승인을 기다리는 동안은 시계 없는 정지 글
   assert.match(chat, /return since > 0 && live\.parts\.length \? <LiveClock key=\{live\.streamId\} since=\{since\}/);
-  assert.match(chat, /if \(waiting\) return <><Icon\.Clock size=\{13\} className="live-wait" \/>/);
+  assert.match(chat, /if \(waiting\) return dock\.length \? null : <><Icon\.Clock size=\{13\} className="live-wait" \/>/, '승인 칸에 카드가 있으면 기다림 글을 되풀이하지 않음');
   assert.equal((chat.match(/'준비하는 중'|>준비하는 중</g) || []).length, 1, '"준비하는 중"은 한 자리에만');
   assert.match(chat, /<span className="part-label ai-shimmer">답을 쓰고 있어요<\/span>/);
 });

@@ -45,16 +45,18 @@ test('알림 줄 글: "{에이전트}가 승인을 기다려요 · ‘제목’"
   assert.equal(approvalRoomName(req), '파일 쓰기 시험이에요');
   assert.equal(approvalBannerText([req], 'solo:claude:other'), 'Claude Code가 승인을 기다려요 · ‘파일 쓰기 시험이에요’');
   assert.equal(approvalBannerText([req], SOLO), 'Claude Code가 승인을 기다려요');
-  assert.equal(approvalBannerText([{ ...req, choice: true }, req], 1), 'Claude Code가 묻고 있어요 (2건) · ‘파일 쓰기 시험이에요’');
+  // 질문과 승인이 섞이면 첫 건의 주어·종류로 묶지 않고 주어 없는 글(최종 검토 M5)
+  assert.equal(approvalBannerText([{ ...req, choice: true }, req], 1), '승인·답을 기다리는 작업 2건 · ‘파일 쓰기 시험이에요’ 외');
+  assert.equal(approvalBannerText([req, { ...req, id: 9 }], 1), 'Claude Code가 승인을 기다려요 (2건) · ‘파일 쓰기 시험이에요’', '한 에이전트·한 종류면 지금 글');
   assert.equal(approvalBannerText([{ ...req, roomTitle: '홈 · /Users/me/work' }], 1), 'Claude Code가 승인을 기다려요 · ‘/Users/me/work’', '경로뿐인 이름은 그대로');
   assert.equal(approvalBannerText([{ id: 2, roomId: 5, roomTitle: '결제', form: true }], 1), '작업 공간이 입력을 기다려요 · ‘결제’');
 });
 
-test('승인 카드·창: 질문형 제목, [거절]은 보통 단추, 주 단추 [한 번 허용]은 오른쪽 끝(기억 선택을 고르면 "허용")', () => {
+test('승인 카드·창: 질문형 제목, [거절]은 보통 단추, 주 단추 [한 번 승인]은 오른쪽 끝(기억 선택을 고르면 "허용")', () => {
   const card = src('components/AiParts.jsx');
   const dlg = src('dialogs/ApprovalDialog.jsx');
   assert.match(dlg, /const title = approvalQuestion\(req\);/);
-  assert.match(dlg, /export const allowLabel = \(req, \{ remember = false, rule = false \} = \{\}\) => \(\(req\.rule && rule\) \|\| \(remember && !req\.outside && !req\.noRemember\) \? '허용' : '한 번 허용'\);/);
+  assert.match(dlg, /export const allowLabel = \(req, \{ remember = false, rule = false \} = \{\}\) => \(\(req\.rule && rule\) \|\| \(remember && !req\.outside && !req\.noRemember\) \? '허용' : '한 번 승인'\);/);
   assert.match(card, /<button type="button" className="btn sm" disabled=\{busy\} onClick=\{\(\) => answer\('deny'\)\}>거절<\/button>\n\s*<button type="button" className="btn sm primary".*\{allowLabel\(req, \{ remember, rule \}\)\}<\/button>/);
   assert.doesNotMatch(card + dlg, /내 AI가 (명령을 실행|파일을 수정|도구를 쓰)려고 해요/);
   assert.doesNotMatch(card, /btn sm danger" disabled=\{busy\} onClick=\{\(\) => answer\('deny'\)\}/);

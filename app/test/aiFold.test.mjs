@@ -237,3 +237,12 @@ test('종류별 개수(runCounts)와 그 요약(countsSummary)은 runSummary 의
   assert.equal(a.label, b.label);
   assert.deepEqual(a.tail, b.tail);
 });
+
+test('영어 요약: 한 번 찾은 것은 "Searched code"·"Searched the web"(1 time 을 붙이지 않음), 여러 번은 횟수(최종 검토 N4)', () => {
+  setLocale('en');
+  try {
+    assert.equal(runSummary([tool('s1', 'search')]).label, 'Searched code');
+    assert.equal(runSummary([tool('s1', 'search'), tool('s2', 'search')]).label, 'Searched code 2 times');
+    assert.equal(runSummary([tool('w1', 'web')]).label, 'Searched the web');
+  } finally { setLocale('ko'); }
+});

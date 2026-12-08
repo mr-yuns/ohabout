@@ -8,12 +8,12 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import {
-  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
+  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockedWaitText, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
   shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold, workLabel,
 } from '@app/lib/aiParts.js';
 import { Icon, Spinner, haptic } from './parts.jsx';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
-import { approvalSubject, sameScope, toolName } from './aiState.js';
+import { sameScope, toolName } from './aiState.js';
 
 // 단계 줄 안에서 필요한 바깥 값: 누구의 대화인지(승인 줄의 주어)·글을 어떻게 그릴지·자세히인지·기다리는 승인 칸 연결
 const Steps = createContext({ ai: '', scope: null, textAs: 'quiet', verbose: false, awaiting: false, me: null, streamingId: '' });
@@ -145,22 +145,18 @@ function TodoRow({ p }) {
 // docked: 같은 목록에서 승인 칸으로 올라간 기다리는 요청이 둘 이상이면 첫 줄만 "승인 기다리는 중 · N건"으로 남기고 나머지는 그리지 않아요.
 function ApprovalRow({ p, docked = null }) {
   const { t } = useT();
-  const { ai, scope } = useContext(Steps);
   const approvals = useContext(ApprovalContext); // 기다리는 줄만 승인 목록을 들음(끝난 차례의 접은 줄은 승인이 바뀌어도 다시 그리지 않음)
   const dock = useContext(Docked);
   if (p.state === 'pending') {
     const req = approvals?.list?.find((x) => x.id === p.approvalId);
-    const plan = req?.kind === 'plan' || p.tool === 'ExitPlanMode';
-    const ask = req?.kind === 'choice' || req?.kind === 'form';
-    // Mac 의 승인 칸 한 줄과 같은 글: 질문·계획은 "답 기다리는 중 · Claude Code가", 도구는 "승인 기다리는 중 · 명령 실행 (Bash) · 요약"
-    const subject = ask || plan ? approvalSubject({ ai, scope }) : `${toolName(p.tool)}${p.summary ? ` · ${p.summary}` : ''}`;
     const inDock = !!req && dock?.ids.has(req.id);
     if (inDock && docked && docked.first !== p.id) return null;
     const go = () => { haptic('tap'); if (inDock) dock.focus(req.id); else approvals?.open?.(p.approvalId); };
     return (
       <button type="button" className="ai-wait-row" onClick={go} title={inDock ? t('ai.dock.go') : undefined}>
         <Icon.Clock size={14} className="ai-tool-wait" />
-        <span className="ai-step-label">{inDock && docked ? t('ai.dock.waitingMany', { n: docked.count }) : t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject })}</span>
+        {/* Mac 의 승인 칸 한 줄과 같은 글(공용 dockedWaitText): 질문은 "답 기다리는 중 · 첫 질문", 계획은 "계획 승인 기다리는 중", 도구는 "승인 기다리는 중 · 명령 실행 (Bash) · 요약" */}
+        <span className="ai-step-label">{dockedWaitText(req, { part: p, tool: toolName(p.tool), count: inDock && docked ? docked.count : 1 })}</span>
       </button>
     );
   }
@@ -234,7 +230,7 @@ function Dropped({ n }) {
  * 끝난 차례의 일을 접은 한 줄(Codex 앱처럼): "작업함 · 3분 12초 ⌄  명령 4개 실행함 · 파일 3개 읽음". 누르면 단계 줄이 열립니다.
  * counts: Mac 이 전체로 센 종류별 개수(앞쪽 단계를 생략했을 때 줄이기 전 개수를 보이려고)
  */
-function WorkFold({ id, work, took, dropped, counts }) {
+function WorkFold({ id, work, took, dropped, counts, failed = false }) {
   useT();
   const ctx = useContext(Steps);
   const quiet = useMemo(() => ({ ...ctx, textAs: 'quiet' }), [ctx]);
@@ -243,7 +239,7 @@ function WorkFold({ id, work, took, dropped, counts }) {
   const all = dropped > 0 && counts ? countsSummary(counts) : s; // 앞을 뺀 차례는 Mac 이 전체로 센 개수로 내 언어의 요약을
   const { label, tail } = all;
   return (
-    <div className={`ai-work${open ? ' open' : ''}`}>
+    <div className={`ai-work${open ? ' open' : ''}${failed ? ' failed' : ''}`}>
       <button type="button" className="ai-work-head" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}>
         <span className="ai-work-label">{workLabel(took)}</span>
         {label ? <span className="ai-work-sum" title={s.text}>{label}</span> : null}
@@ -258,9 +254,9 @@ function WorkFold({ id, work, took, dropped, counts }) {
 /**
  * 끝난 차례의 조각(기록 줄): 간단히면 답 글 앞의 일을 한 줄로 접고(turnFold), 기다리는 승인·오류 알림은 그 아래에 둡니다.
  * 보통은 접지 않고(같은 종류 묶음·이어진 일만 접음), 자세히는 묶지 않고 모든 도구를 한 줄씩 보입니다.
- * @param {object} p id: 줄 번호(펼침 기억) · parts: 줄인 조각 · took: 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지 · dropped/counts: 60개를 넘어 앞을 뺀 개수·Mac 이 전체로 센 종류별 개수
+ * @param {object} p id: 줄 번호(펼침 기억) · parts: 줄인 조각 · took: 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지 · dropped/counts: 60개를 넘어 앞을 뺀 개수·Mac 이 전체로 센 종류별 개수 · failed: 차례가 실패·중지로 끝남(접은 줄의 실패 수를 빨갛게)
  */
-export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact', dropped = 0, counts = null, ai = '', scope = null, me = null }) {
+export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact', dropped = 0, counts = null, ai = '', scope = null, me = null, failed = false }) {
   const base = useMemo(() => ({ ai, scope, textAs: answer ? 'quiet' : 'md', verbose: mode === 'verbose', awaiting: false, me, streamingId: '' }), [ai, scope, answer, mode, me]);
   const { work, after } = turnFold(parts, { mode, answer });
   const grouped = mode !== 'verbose';
@@ -268,7 +264,7 @@ export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact'
     <Steps.Provider value={base}>
       {work.length ? (
         <>
-          <WorkFold id={id} work={work} took={took} dropped={dropped} counts={counts} />
+          <WorkFold id={id} work={work} took={took} dropped={dropped} counts={counts} failed={failed} />
           <PartList parts={after} grouped={grouped} />
         </>
       ) : (
@@ -302,10 +298,15 @@ function LiveClock({ since }) {
   return <span className="live-time">{t('ai.live.working', { time: elapsedText(now - since) })}</span>;
 }
 
-/** 일하는 중 줄: 시계만(멈추기는 입력칸의 멈추기 하나). 승인을 기다리는 동안은 멈춘 시계와 "승인 기다리는 중"(시간은 흐르지 않게 보임) */
+/**
+ * 일하는 중 줄: 시계만(멈추기는 입력칸의 멈추기 하나). 승인을 기다리는 동안은 멈춘 시계와 "승인 기다리는 중"(시간은 흐르지 않게 보임).
+ * 입력칸 위 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 이 줄은 그리지 않아요(Mac 과 같게, 최종 검토 M1).
+ */
 export function LiveStatus({ since, waiting = false }) {
   const { t } = useT();
+  const dock = useContext(Docked);
   if (!since && !waiting) return null;
+  if (waiting && dock?.ids.size) return null;
   return (
     <div className="ai-live-status" role="status">
       <span className="ai-live-text">

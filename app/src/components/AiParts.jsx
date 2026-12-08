@@ -17,7 +17,7 @@ import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 
@@ -370,7 +370,7 @@ function ApprovalCard({ p, req, onToast }) {
     return (
       <div className="ai-approval">
         <div className="ai-approval-head"><Icon.Shield size={16} /><b>{APPROVAL_STATE.pending}</b><DockPager /></div>
-        <p className="ai-approval-sum">{toolLabel(p)}{p.summary ? ` · ${p.summary}` : ''}</p>
+        <p className="ai-approval-sum tool">{toolLabel(p)}{p.summary ? ` · ${p.summary}` : ''}</p>
         <p className="hint">{sentenceLines(t('ai.parts.approveInMain'))}</p>
       </div>
     );
@@ -407,13 +407,16 @@ function ApprovalCard({ p, req, onToast }) {
   return (
     <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={title}>
       <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b><DockPager /></div>
-      <p className="ai-approval-sum">{toolLabel(req)}{req.summary ? ` · ${req.summary}` : ''}</p>
+      {/* 도구·요약: 승인 칸 안에서는 기록 한 줄이 같은 글을 이미 보여 숨겨요(styles.css .ai-dock .ai-approval-sum.tool) */}
+      <p className="ai-approval-sum tool">{toolLabel(req)}{req.summary ? ` · ${req.summary}` : ''}</p>
       {asked && <p className="approval-reason warn">{sentenceLines(warn)}</p>}
       {/* 묻는 까닭(보호 파일에 닿을 수 있어 앱이 물을 때, Codex 가 알려 준 까닭 등). 승인 창(ApprovalDialog)과 같은 글 */}
       {req.reason && <p className="approval-reason">{sentenceLines(req.reason)}</p>}
       {req.outside &&<p className="approval-reason warn">{sentenceLines(t(typeof req.roomId === 'string' ? 'ai.parts.outsideTask' : 'ai.parts.outsideRef'))}</p>}
       {req.truncated && <p className="approval-reason warn">{sentenceLines(t('ai.parts.tooLong'))}</p>}
-      {detail && (
+      {/* 1~3줄의 명령·내용은 접기 머리("실행할 명령 · 1줄 ⌄") 없이 코드만(제목이 이미 무엇인지 말함, 최종 검토 M3·N3) */}
+      {detail && !req.diff && req.lines > 0 && req.lines <= 3 && <ApprovalDetail text={detail} />}
+      {detail && !(!req.diff && req.lines > 0 && req.lines <= 3) && (
         <Fold k={`approval:${req.id}`} initial={req.lines <= 12} className="part-plain" head={req.diff ? <><span className="part-label" title={label}>{label}</span><DiffCount {...approvalDiffCount(detail)} /></> : <span className="part-label" title={label}>{label}{req.lines > 0 ? ` · ${t('ai.parts.lines', { n: req.lines })}` : ''}</span>}>
           {/* 좁은 칸에서는 머리글이 잘리므로 색의 뜻(범례)은 펼친 안쪽 첫 줄에 따로 둡니다. */}
           {req.diff && <div className="hint">{t('ai.parts.diffLegend')}</div>}
@@ -424,7 +427,7 @@ function ApprovalCard({ p, req, onToast }) {
       <div className="ai-approval-foot">
         <RememberChoice req={req} remember={remember} onRemember={setRemember} rule={rule} dest={dest} onRule={setRule} onDest={setDest} tip={typeof req.roomId === 'string' ? t('ai.parts.noAskTask') : t('ai.parts.noAskRoom', { where: whereIn, kind: roomKind(req.dm) })} />
         <span className="grow" />
-        {/* 거절은 보통 단추, 주 단추([한 번 허용])는 줄 오른쪽 끝(폰 승인 시트와 같은 단추·차례). */}
+        {/* 거절은 보통 단추, 주 단추([한 번 승인])는 줄 오른쪽 끝(폰 승인 시트와 같은 단추·차례). */}
         <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>{t('ui.reject')}</button>
         <button type="button" className="btn sm primary" disabled={busy || req.truncated} onClick={() => answer(approveAnswer(req, { remember, rule, dest }))}>{allowLabel(req, { remember, rule })}</button>
       </div>
@@ -496,10 +499,7 @@ export function PlanDialog({ req, more = 0, onDismiss }) {
 // 승인 칸으로 올라간 승인·질문·계획이 말풍선 안에 남기는 한 줄("승인 기다리는 중 · 명령 실행 · npm test"): 누르면 승인 칸의 카드로 갑니다.
 function DockedRow({ req, p, onGo, count = 1 }) {
   const { t } = useT();
-  const plan = p.plan === true || p.tool === 'ExitPlanMode' || req.kind === 'plan';
-  const ask = !!(req.choice || req.form);
-  const subject = ask || plan ? approvalSubject(req) : `${toolLabel(req)}${req.summary ? ` · ${req.summary}` : ''}`;
-  const text = count > 1 ? t('ai.dock.waitingMany', { n: count }) : t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject });
+  const text = dockedWaitText(req, { part: p, tool: toolLabel(req), count });
   return (
     <div className="part part-line ai-dock-row">
       <button type="button" className="part-head" title={t('ai.dock.go')} onClick={onGo}>
@@ -696,11 +696,12 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
 // 끝난 차례의 일을 접은 한 줄(Codex 앱처럼): "작업함 · 3분 12초 ⌄  명령 4개 실행함 · 파일 3개 읽음". 펼치면 지금까지의 모양(묶음·이어진 일 포함)을
 // 그대로 보입니다. 같은 sid 를 써서 안의 칸은 진행 중에 펼친 상태를 그대로 이어 갑니다. 대화 안 찾기(⌘F)의 찾는 말이 안에 있으면 펼칩니다.
 // 머리 줄 뒤의 가는 선은 접은 일과 답 글을 나눕니다.
-function WorkFold({ work, sid, took, onToast }) {
+// failed: 차례가 실패·중지로 끝남(접은 줄의 실패 수를 빨갛게 둠). 성공한 차례에서는 중간 실패 수를 흐리게 보여요(styles.css .part-work:not(.failed)).
+function WorkFold({ work, sid, took, failed = false, onToast }) {
   useT(); // 언어를 바꾸면 다시 그림
   const s = runSummary(nestParts(work).top);
   return (
-    <Fold k={`${sid}:work`} match={useFoundAny(work)} className="part-work" extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
+    <Fold k={`${sid}:work`} match={useFoundAny(work)} className={`part-work${failed ? ' failed' : ''}`} extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
       <span className="part-label">{workLabel(took)}</span>
       {s.label && <span className="part-target" title={s.text}>{s.label}</span>}
       {s.tail.map((x) => <span key={x.status} className={`part-state ${x.status}`}>{x.text}</span>)}
@@ -712,15 +713,15 @@ function WorkFold({ work, sid, took, onToast }) {
 
 /**
  * 끝난 차례의 조각(기록 줄): 보기 방식이 간단히면 답 글 앞의 일을 한 줄로 접고(lib/aiParts.js 의 turnFold), 기다리는 승인·질문·오류 알림은 그 아래에 둡니다.
- * 보통·자세히는 PartList 그대로. took: 그 차례에 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지(없으면 끝의 본 글을 밖에 둠)
+ * 보통·자세히는 PartList 그대로. took: 그 차례에 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지(없으면 끝의 본 글을 밖에 둠) · failed: 차례가 실패·중지로 끝났는지
  */
-export const TurnParts = memo(function TurnParts({ parts, sid, took = 0, answer = true, onToast }) {
+export const TurnParts = memo(function TurnParts({ parts, sid, took = 0, answer = true, failed = false, onToast }) {
   const mode = useContext(PartsView);
   const { work, after } = turnFold(parts, { mode, answer });
   if (!work.length) return <PartList parts={after} sid={sid} onToast={onToast} />;
   return (
     <>
-      <WorkFold work={work} sid={sid} took={took} onToast={onToast} />
+      <WorkFold work={work} sid={sid} took={took} failed={failed} onToast={onToast} />
       <PartList parts={after} sid={sid} onToast={onToast} />
     </>
   );

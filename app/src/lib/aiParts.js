@@ -422,6 +422,22 @@ export function dockParts(approvals, parts) {
 }
 
 /**
+ * 승인 칸으로 올라간 요청이 기록에 남기는 한 줄(Mac DockedRow·폰 ApprovalRow 가 같은 글).
+ * 도구 승인 "승인 기다리는 중 · 명령 실행 (Bash) · 요약", 질문·입력 요청 "답 기다리는 중 · 첫 질문", 계획 "계획 승인 기다리는 중", 여럿 "승인 기다리는 중 · N건".
+ * 조사가 붙은 에이전트 이름("Claude Code가")은 넣지 않아요(문장이 깨짐, 최종 검토 M2). tool: 두 앱이 각자 만든 도구 이름 글
+ */
+export function dockedWaitText(req, { part = null, tool = '', count = 1 } = {}) {
+  if (count > 1) return t('ai.dock.waitingMany', { n: count });
+  if (part?.plan === true || part?.tool === 'ExitPlanMode' || req?.kind === 'plan') return t('ai.dock.waitingPlanBare');
+  if (req?.choice || req?.form || req?.kind === 'choice' || req?.kind === 'form') {
+    const q = String(req.questions?.find((x) => x?.question)?.question || req.message || '').replace(/\s+/g, ' ').trim();
+    return q ? t('ai.dock.waitingAsk', { subject: q }) : t('ai.dock.waitingAskBare');
+  }
+  const summary = req?.summary || part?.summary || '';
+  return t('ai.dock.waiting', { subject: `${tool}${summary ? ` · ${summary}` : ''}` });
+}
+
+/**
  * 한 목록에서 승인 칸으로 올라간 기다리는 요청이 둘 이상이면 첫 줄 하나만 "승인 기다리는 중 · N건"으로 남깁니다(하나면 null: 그대로 한 줄).
  * ids: 승인 칸에 있는 요청 번호 집합 · known(approvalId): 요청이 살아 있는지
  * @returns {{ first: string, count: number } | null}
@@ -568,20 +584,27 @@ export function approvalQuestion(req) {
  */
 export function approvalRoomName(req) {
   // 저장된 대화 제목의 앞머리("에이전트 · ")를 읽는 것이라 한국어를 그대로 둬요.
-  const title = String(req?.roomTitle || '').replace(/\s+/g, ' ').trim().replace(/^(에이전트|홈)\s*·\s*/, ''); // hangul-ok: phase 3 (reads a stored room title)
+  // 영어로 지은 제목의 앞머리("Agent · ", 예전 "Home · ")도 같이 떼요(최종 검토 M5).
+  const title = String(req?.roomTitle || '').replace(/\s+/g, ' ').trim().replace(/^(에이전트|홈|Agent|Home)\s*·\s*/, ''); // hangul-ok: phase 3 (reads a stored room title)
   const cut = title.replace(/\s+(?:~|\.{1,2})?\/\S.*$/, '').replace(/[\s,.:·]+$/, '');
   return cut || title;
 }
 
-/** 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요. */
+const waitKey = (x) => (x.choice ? 'chat.turn.aiWaitChoice' : x.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval');
+/**
+ * 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요.
+ * 여러 건에 요청한 쪽(에이전트·작업 공간)이나 종류(승인·질문·입력)가 섞이면 첫 건의 주어로 묶지 않고 주어 없이 "승인·답을 기다리는 작업 4건"(최종 검토 M5).
+ */
 export function approvalBannerText(list, currentId) {
   const first = list[0];
   if (!first) return '';
-  const waiting = first.choice ? 'chat.turn.aiWaitChoice' : first.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval';
+  const waiting = waitKey(first);
   const here = first.roomId === currentId || !first.roomId;
   const name = here ? '' : approvalRoomName(first) || t(typeof first.roomId === 'string' ? 'ai.banner.agentTask' : 'ai.banner.otherPlace');
-  const base = t(waiting, { subject: approvalSubject(first) });
   const more = list.length > 1;
+  const subject = approvalSubject(first);
+  if (more && list.some((x) => waitKey(x) !== waiting || approvalSubject(x) !== subject)) return t(name ? 'ai.banner.mixedIn' : 'ai.banner.mixed', { n: list.length, name });
+  const base = t(waiting, { subject });
   if (!more && !name) return base;
   return t(`ai.banner.${more ? (name ? 'moreIn' : 'more') : 'in'}`, { base, n: list.length, name });
 }

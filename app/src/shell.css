@@ -547,10 +547,10 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .theme-pop-follow { display: flex; align-items: center; gap: 8px; padding: 8px 10px 2px; font-size: var(--fs-md); color: var(--ink); cursor: pointer; }
 .theme-pop-follow input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 
-/* 에이전트 작업 화면의 답 글: 글 칸 사이 8px, 목록 들여쓰기 20px, 줄 높이 1.62 */
-.solo-chat .ai-log-inner { --paragraph-gap: 8px; --section-gap: 8px; --item-gap: 0px; }
-.solo-chat .ai-text.chat-prose { line-height: 1.62; }
-.solo-chat .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 20px; }
-.solo-chat .ai-text.chat-prose li { padding-inline-start: 0; }
-.solo-chat .ai-log .ai-reply > .parts + .ai-answer-prose:not(:empty) { margin-top: 0; padding-top: 0; border-top: 0; }
-.solo-chat .ai-text code { font: var(--fs-sm) var(--mono); background: var(--chip); color: inherit; padding: 1px 5px; border-radius: var(--r-key); }
+/* 에이전트 대화의 답 글(에이전트 탭·채널 작업 공간 칸이 같게): 글 칸 사이 8px, 목록 들여쓰기 20px, 줄 높이 1.62, 인라인 코드는 바탕보다 한 단계 진하게 */
+.ai-panel .ai-log-inner { --paragraph-gap: 8px; --section-gap: 8px; --item-gap: 0px; }
+.ai-panel .ai-text.chat-prose { line-height: 1.62; }
+.ai-panel .ai-text.chat-prose :is(ul, ol) { padding-inline-start: 20px; }
+.ai-panel .ai-text.chat-prose li { padding-inline-start: 0; }
+.ai-panel .ai-log .ai-reply > .parts + .ai-answer-prose:not(:empty) { margin-top: 0; padding-top: 0; border-top: 0; }
+.ai-panel .ai-text code { font: var(--fs-sm) var(--mono); background: var(--chip); color: inherit; padding: 1px 5px; border-radius: var(--r-key); }

@@ -12,9 +12,9 @@ const src = (p) => new URL(`../src/${p}`, import.meta.url).pathname;
 const entry = path.join(dir, 'entry.jsx');
 fs.writeFileSync(entry, [
   `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
-  `export { ApprovalDock, Docked, PartList, TodoStrip } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
+  `export { ApprovalDock, Docked, PartList, PartsView, TodoStrip, TurnParts } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
   `export { AiChat } from ${JSON.stringify(src('components/AiChat.jsx'))};`,
-  `export { dockedGroup, dockIndex, dockParts, dockStep, todoStrip } from ${JSON.stringify(src('lib/aiParts.js'))};`,
+  `export { dockedGroup, dockedWaitText, dockIndex, dockParts, dockStep, todoStrip } from ${JSON.stringify(src('lib/aiParts.js'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
 const out = path.join(dir, 'bundle.mjs');
@@ -87,6 +87,23 @@ test('승인 칸에 올라간 승인: 말풍선에는 한 줄만, 칸에는 카�
   assert.equal(draw('ko', React.createElement(m.ApprovalDock, { list: [], index: -1, onPick() {}, onToast() {} })), '');
 });
 
+test('dockedWaitText: 승인은 도구·요약, 질문은 첫 질문, 계획은 주어 없이, 여럿은 N건(에이전트 이름에 조사를 붙이지 않음)', () => {
+  const ko = (fn) => { m.setLocale('ko'); return fn(); };
+  const en = (fn) => { m.setLocale('en'); try { return fn(); } finally { m.setLocale('ko'); } };
+  const tool = req(1);
+  assert.equal(ko(() => m.dockedWaitText(tool, { part: part(1), tool: '명령 실행 (Bash)' })), '승인 기다리는 중 · 명령 실행 (Bash) · cmd 1');
+  const ask = req(2, { kind: 'choice', choice: true, questions: [{ id: 'q', question: '어느 폴더로\n옮길까요?', options: [] }] });
+  assert.equal(ko(() => m.dockedWaitText(ask, { part: part(2) })), '답 기다리는 중 · 어느 폴더로 옮길까요?');
+  assert.equal(en(() => m.dockedWaitText({ ...ask, questions: [{ id: 'q', question: 'Which folder should I move it to?' }] }, { part: part(2) })), 'Waiting for an answer · Which folder should I move it to?');
+  assert.equal(ko(() => m.dockedWaitText(req(3, { form: true, message: '토큰을 넣어 주세요' }))), '답 기다리는 중 · 토큰을 넣어 주세요');
+  assert.equal(ko(() => m.dockedWaitText(req(3, { kind: 'form' }))), '답 기다리는 중', '물음 글이 없으면 주어 없이');
+  assert.equal(ko(() => m.dockedWaitText(req(4, { kind: 'plan' }))), '계획 승인 기다리는 중');
+  assert.equal(ko(() => m.dockedWaitText(null, { part: part(4, 'pending', { tool: 'ExitPlanMode' }) })), '계획 승인 기다리는 중', '요청을 아직 못 받아도 조각으로');
+  assert.equal(en(() => m.dockedWaitText(req(4, { kind: 'plan' }))), 'Waiting for plan approval');
+  assert.equal(ko(() => m.dockedWaitText(tool, { count: 3 })), '승인 기다리는 중 · 3건');
+  for (const text of [ko(() => m.dockedWaitText(ask)), ko(() => m.dockedWaitText(req(4, { kind: 'plan' })))]) assert.doesNotMatch(text, /Claude Code가|승인 기다리는 중 · Claude/);
+});
+
 test('dockedGroup: 올라간 기다리는 요청이 둘 이상일 때만 첫 줄과 건수', () => {
   const ids = new Set([1, 2, 3]);
   assert.deepEqual(m.dockedGroup([part(1), part(2), part(3, 'once')], ids), { first: 'ap1', count: 2 });
@@ -142,6 +159,8 @@ test('AiChat: 승인은 입력칸 위 칸에만 카드로, 말풍선에는 한 �
   const wrap = html.slice(wrapAt);
   assert.ok(!log.includes('class="ai-approval pending"'), '말풍선 안에는 카드가 없음');
   assert.ok(log.includes('승인 기다리는 중 · '), '말풍선 안 한 줄');
+  assert.ok(!log.includes('class="live-line"'), '승인 칸에 카드가 있으면 상태 줄의 기다림 글을 되풀이하지 않고, 중지는 입력칸에 있어 줄째 없음(표시 하나)');
+  assert.ok(!wrap.slice(wrap.indexOf('class="ai-dock"')).includes('class="ai-approval-sum"'), '승인 칸 카드에 도구·요약 부제를 겹쳐 두지 않음');
   assert.ok(wrap.includes('class="ai-dock"') && wrap.includes('1/2') && wrap.includes('data-request-id="7"'), '승인 칸');
   assert.ok(wrap.indexOf('class="ai-dock"') < wrap.indexOf('class="composer-wrap"'), '입력칸 위');
   assert.ok(wrap.includes('class="ai-todo-strip"') && wrap.includes('할 일 1/2 · Run tests'), '할 일 줄');
@@ -152,4 +171,82 @@ test('AiChat: 승인은 입력칸 위 칸에만 카드로, 말풍선에는 한 �
   // 동작 줄: 마지막 AI 답만 .last
   assert.equal((idle.match(/class="ai-reply-actions last"/g) || []).length, 1);
   assert.equal((idle.match(/class="ai-reply-actions"/g) || []).length, 1);
+});
+
+test('좁은 채널 작업 공간 칸: 승인 카드 높이를 낮추고, 흐름 카드는 승인 칸이 뜬 동안 한 줄, 도구가 없으면 도구 줄 없음, 머리 줄은 칩 줄과 한 줄(최종 검토 M3)', () => {
+  const css = fs.readFileSync(src('styles.css'), 'utf8');
+  const panel = fs.readFileSync(src('components/WorkspacePanel.jsx'), 'utf8');
+  assert.match(css, /\.side-panel \.ai-dock \.ai-approval \{ max-height: min\(30vh, 260px\); \}/);
+  assert.match(css, /\.side-panel\.ai-panel:has\(\.ai-dock\) \.ws-flow-slot:not\(:focus-within\) \.flow-go \{ flex-wrap: nowrap;/);
+  assert.match(panel, /<div className="ws-flow-slot" tabIndex=\{-1\}>\s*<FlowStartRow /, '흐름 부품은 그대로, 감싸는 자리만');
+  assert.match(panel, /if \(!tools \|\| plugins\.length \+ servers\.length === 0\) return null;/);
+  assert.match(css, /:has\(> \.ws-head\):not\(:has\(> \.ai-memory-sec\)\) > \.panel-head \{ position: absolute;/);
+  // 좁은 카드 발: 체크 상자는 한 줄에 하나, 단추는 오른쪽 끝(S5)
+  assert.match(css, /\.ai-approval \{ container-type: inline-size; \}\n@container \(max-width: 520px\) \{\n  \.ai-approval-foot > :is\(\.rule-choice, \.confirm-check\) \{ flex: 1 0 100%; \}/);
+});
+
+test('단계 줄은 답 글보다 흐리게(바뀐 파일 카드는 그대로), 폰도 같음(최종 검토 S1)', () => {
+  const css = fs.readFileSync(src('styles.css'), 'utf8');
+  assert.match(css, /\.ai-log :is\(\.part-tool, \.part-group, \.part-run, \.part-think, \.part-diff, \.part-line\) > :is\(\.part-head, \.part-head-row > \.part-head\) \.part-label \{ font-weight: 400; color: var\(--sub\); \}/);
+  assert.match(css, /\.ai-log \.part-files \.part-diff \.part-head \.part-label \{ font-weight: 500; color: var\(--ink-2\); \}/);
+  const phone = fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8');
+  assert.match(phone, /\.ai-step-label \{[^}]*font-weight: 400; color: var\(--sub\); \}/);
+});
+
+test('성공한 차례의 접은 줄은 중간 실패 수를 흐리게, 실패·중지한 차례만 빨갛게(최종 검토 S2)', () => {
+  const work = [{ id: 'c1', kind: 'tool', group: 'command', status: 'error', label: 'x', target: 'npm test' }, { id: 'c2', kind: 'tool', group: 'command', status: 'done', label: 'x', target: 'npm test' }, { id: 't', kind: 'text', text: '고쳤어요.' }];
+  const fold = (failed) => draw('ko', React.createElement(m.PartsView.Provider, { value: 'compact' }, React.createElement(m.TurnParts, { parts: work, sid: 's', took: 1000, answer: false, failed, onToast() {} })));
+  assert.match(fold(false), /class="part part-work"[\s\S]*class="part-state error"/);
+  assert.match(fold(true), /class="part part-work failed"/);
+  const css = fs.readFileSync(src('styles.css'), 'utf8');
+  assert.match(css, /\.part-work:not\(\.failed\) > \.part-head-row > \.part-head \.part-state:is\(\.error, \.denied\) \{ color: var\(--sub\); \}/);
+  assert.match(fs.readFileSync(src('components/AiChat.jsx'), 'utf8'), /<TurnParts parts=\{parts\} sid=\{sid\} took=\{took\} answer=\{false\} failed onToast/, '오류·중지 줄의 차례는 failed');
+  const phone = fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8');
+  assert.match(phone, /\.ai-work:not\(\.failed\) \.ai-work-head \.ai-step-state:is\(\.error, \.denied\) \{ color: var\(--sub\); \}/);
+});
+
+test('중지는 상용 앱처럼 입력칸의 보내기 자리: 일하는 중 빈 입력칸이면 ■ 중지, 글이 있으면 ↑, 상태 줄에는 [중지]가 없음(최종 검토 S4)', () => {
+  const live = { on: true, streamId: 's1', startedAt: Date.now() - 5000, parts: [{ id: 'c', kind: 'tool', group: 'command', status: 'running', label: 'x', target: 'npm test' }], queue: [] };
+  const html = draw('ko', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live })));
+  assert.match(html, /<button type="button" class="send stop" aria-label="중지"[^>]*><span class="stop-square" aria-hidden="true"><\/span><\/button>/);
+  assert.match(html, /class="live-line"><span class="grow"><span class="live-time">작업 중 · 5초<\/span><\/span><\/div>/, '상태 줄은 시계만');
+  assert.ok(draw('en', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live }))).includes('class="send stop" aria-label="Stop"'));
+  const idle = draw('ko', React.createElement(m.AiChat, chat()));
+  assert.ok(!idle.includes('send stop') && idle.includes('class="send"'), '쉬는 동안은 보내기');
+  // 폰 입력칸 멈추기도 같은 글(ai.chat.stop)과 같은 네모
+  const phone = fs.readFileSync(new URL('../../mobile/src/ui/AiParts.jsx', import.meta.url), 'utf8');
+  assert.match(phone, /className="composer-send stop"[^>]*aria-label=\{t\('ai\.chat\.stop'\)\}>/);
+});
+
+test('에이전트 탭과 채널 작업 공간 칸은 같은 대화를 같은 모양으로: 진행·답 글 규칙은 공통 부모(.ai-panel)에, 에이전트 탭 전용은 자리(열 너비·머리·입력칸)만(최종 검토 S6)', () => {
+  const css = ['styles.css', 'shell.css', 'home.css'].map((f) => fs.readFileSync(src(f), 'utf8')).join('\n');
+  const only = [...css.matchAll(/^([^{}\n]*\.solo-chat[^{]*)\{/gm)].map((m) => m[1].trim());
+  const content = only.filter((sel) => /\.(part|ai-text|ai-reply|ai-approval|ai-log-inner \{|ctx-ring|ai-dock|ai-undo)/.test(sel) && !/is-start/.test(sel));
+  assert.deepEqual(content, [], '대화 내용을 에이전트 탭에만 다르게 그리는 규칙이 없음');
+  assert.match(css, /\.ai-panel \.ai-text code \{ font: var\(--fs-sm\) var\(--mono\); background: var\(--chip\);/, '인라인 코드 바탕은 두 곳 모두 칸 바탕보다 한 단계 진하게');
+  assert.match(css, /\.ai-panel \.part-head \{ font-size: var\(--fs-sm2\);/);
+  assert.match(css, /\.solo-chat \{ --ai-column: 700px; \}/, '글 크기는 두 곳 모두 사용자의 대화 글 크기(⌘+ ⌘−)');
+});
+
+test('검토 창을 연 에이전트 탭 머리: 브랜치가 한 글자로 남지 않고(6글자 아래로 줄지 않음), 좁으면 [터미널로 보기]는 아이콘만·브랜치는 숨김(최종 검토 S8)', () => {
+  const css = fs.readFileSync(src('home.css'), 'utf8');
+  const home = fs.readFileSync(src('components/Home.jsx'), 'utf8');
+  assert.match(css, /\.solo-heading \.solo-sub :is\(\.solo-folder, \.solo-branch\) \{ min-width: auto; \}/);
+  assert.match(css, /@container solo-head \(max-width: 560px\) \{\n  \.solo-term-btn \.solo-term-text \{ display: none; \}[\s\S]*?\.solo-heading \.solo-sub \.solo-branch \{ display: none; \}/);
+  assert.match(home, /aria-label=\{t\('workspace\.viewTerminal'\)\}[^>]*><Icon\.Terminal size=\{14\} \/><span className="solo-term-text">/, '글을 숨겨도 이름은 남음');
+});
+
+test('할 일 목록의 끝난 항목은 초록 칠 대신 흐린 체크(Mac·폰, 최종 검토 S16)', () => {
+  assert.match(fs.readFileSync(src('styles.css'), 'utf8'), /\.part-todos li\.done \.todo-box \{ background: transparent; border-color: var\(--line-strong\); color: var\(--sub\); \}/);
+  assert.match(fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8'), /\.ai-todo li\.done svg \{ color: var\(--sub\); \}/);
+});
+
+test('승인 카드: 1~3줄 명령은 접기 머리 없이 코드만, 더 길면 "실행할 명령 · N줄" 접기(최종 검토 N3)', () => {
+  const one = { ...req(1), detail: 'npm test -- cart', lines: 1 };
+  const many = { ...req(2), detail: 'a\nb\nc\nd', lines: 4 };
+  const list = (r) => [{ id: r.id, req: r, part: part(r.id), orphan: false }];
+  const short = draw('ko', React.createElement(m.ApprovalDock, { list: list(one), index: 0, onPick() {}, onToast() {} }));
+  assert.match(short, /<pre class="code-block selectable">npm test -- cart<\/pre>/);
+  assert.ok(!short.includes('실행할 명령'), '접기 머리 없음');
+  assert.ok(draw('ko', React.createElement(m.ApprovalDock, { list: list(many), index: 0, onPick() {}, onToast() {} })).includes('실행할 명령 · 4줄'));
 });

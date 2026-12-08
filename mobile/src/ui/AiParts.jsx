@@ -26,7 +26,7 @@ import { AiDock, DockProvider, LiveParts, LiveStatus, TodoStrip, TurnParts, useD
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
 import { LimitNote, useLimits } from './AiLimits.jsx';
-import { platformOf, summaryLine } from './aiLimits.js';
+import { platformOf, summaryLine, warnLine } from './aiLimits.js';
 
 const TEXT_MAX = 20000;
 // 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
@@ -239,7 +239,7 @@ export function QuestionCard({ p }) {
 
 // 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 접은 한 줄·단계 줄로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
 function Work({ e, ai, me, mode, answer }) {
-  if (e.parts?.length) return <TurnParts id={e.id} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} counts={e.counts || null} ai={ai} me={me} />;
+  if (e.parts?.length) return <TurnParts id={e.id} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} counts={e.counts || null} ai={ai} me={me} failed={e.type === 'error'} />;
   if (!e.note) return null;
   return e.type === 'error' ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p>
     : <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p>;
@@ -479,7 +479,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
           />
           {/* 보내기·멈추기는 입력칸 안 오른쪽(대화방 입력창과 같은 자리) */}
           {showStop ? (
-            <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('flow.panel.task.stop')}>
+            <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('ai.chat.stop')}>
               {stopping ? <Spinner small /> : <span className="stop-square" aria-hidden="true" />}
             </button>
           ) : (
@@ -575,7 +575,8 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       ) : null}
       <MacPick remote={remote} macs={macs} mac={mac} />
       <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
-      {limit ? <LimitNote data={limits} ai={ai} className="ai-limit" /> : null}
+      {/* 사용 한도 줄은 Mac 처럼 경고 구간에 들었을 때만(평소에는 정보 시트에서 봄). 대화 위 띠가 늘 두 줄로 붙어 있던 것(최종 검토 S15) */}
+      {limit && warnLine(limit, limits?.warnAt) ? <LimitNote data={limits} ai={ai} className="ai-limit" /> : null}
       {head}
       <div className="msg-area">
         <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll}>

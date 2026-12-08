@@ -84,6 +84,8 @@ export default {
     waiting: '승인 기다리는 중 · {subject}',
     waitingAsk: '답 기다리는 중 · {subject}',
     waitingPlan: '계획 승인 기다리는 중 · {subject}',
+    waitingAskBare: '답 기다리는 중',
+    waitingPlanBare: '계획 승인 기다리는 중',
     waitingMany: '승인 기다리는 중 · {n}건',
     label: '기다리는 요청',
     of: '{n}/{total}',
@@ -171,6 +173,8 @@ export default {
     more: '{base} ({n}건)',
     in: '{base} · ‘{name}’',
     moreIn: '{base} ({n}건) · ‘{name}’',
+    mixed: '승인·답을 기다리는 작업 {n}건',
+    mixedIn: '승인·답을 기다리는 작업 {n}건 · ‘{name}’ 외',
   },
   questionState: {
     asking: '답을 기다리는 중',

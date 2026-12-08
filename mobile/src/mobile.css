@@ -753,12 +753,12 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .ai-steps, .ai-step-list { display: flex; flex-direction: column; gap: .05rem; margin: .25rem 0 0; }
 .ai-step-list { margin: 0; }
 .ai-step { min-width: 0; }
-.ai-step-head { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: 2rem; padding: .15rem 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
+.ai-step-head { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: var(--tap); padding: .15rem 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
 .ai-step.static .ai-step-head { min-height: 1.8rem; }
 button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { background: var(--press); }
 .ai-step-head > svg:last-child, .ai-work-head > svg:last-child { color: var(--muted); flex: none; }
 .ai-kind { color: var(--muted); flex: none; }
-.ai-step-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink-2); } /* 요약이 길면 말줄임(대상이 먼저 줄어듦) */
+.ai-step-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--sub); } /* 단계 줄은 답 글보다 흐리고 가늘게(Mac 과 같게, 최종 검토 S1) */ /* 요약이 길면 말줄임(대상이 먼저 줄어듦) */
 .ai-step-target { flex: 1; min-width: 0; color: var(--sub); font-family: var(--mono); font-size: .92em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-step.open .ai-step-head { align-items: flex-start; }
 .ai-step-target.plain { font-family: inherit; font-size: inherit; } /* 생각 제목은 글이라 고정폭 글꼴이 아님(한글 띄어쓰기가 넓게 벌어졌음) */
@@ -766,6 +766,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-step.open .ai-step-target { white-space: normal; overflow-wrap: anywhere; } /* 누르면 길게 잘린 대상이 모두 보임 */
 .ai-step-state { flex: none; color: var(--sub); font-variant-numeric: tabular-nums; }
 .ai-step-state.error, .ai-step-state.denied { color: var(--danger-ink); } /* 실패·거절 수(Mac 의 .part-state 와 같은 색) */
+.ai-work:not(.failed) .ai-work-head .ai-step-state:is(.error, .denied) { color: var(--sub); } /* 성공한 차례의 접은 줄에서는 중간 실패 수를 흐리게, 실패·중지한 차례만 빨갛게(Mac 과 같게, S2) */
 .ai-step.sub { padding-left: .8rem; }
 .ai-step-kids { margin: 0 0 .2rem .55rem; padding-left: .55rem; border-left: 1px solid var(--line); }
 .ai-step-text { margin: .1rem 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -773,7 +774,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-step-todo { margin: .2rem 0; }
 .ai-step-todo-head { display: flex; align-items: center; gap: .4rem; margin: 0; color: var(--ink-2); font-size: var(--fs-sm); }
 .ai-step-todo-head small { color: var(--sub); }
-.ai-wait-row { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: 2rem; margin: .15rem 0; padding: .15rem .1rem; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
+.ai-wait-row { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: var(--tap); margin: .15rem 0; padding: .15rem .1rem; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
 .ai-work { margin: 0 0 .3rem; }
 .ai-work-head { display: flex; align-items: center; gap: .45rem; width: 100%; min-height: var(--tap); padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
 .ai-work-label { flex: none; font-weight: 500; color: var(--ink-2); }
@@ -794,7 +795,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-todo { list-style: none; margin: .45rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .2rem; }
 .ai-todo li { display: flex; align-items: center; gap: .45rem; font-size: var(--fs-sm); color: var(--ink-2); }
 .ai-todo li.done { color: var(--sub); text-decoration: line-through; }
-.ai-todo li.done svg { color: var(--ok); }
+.ai-todo li.done svg { color: var(--sub); } /* 초록 체크 대신 흐린 체크(Mac 과 같게, S16) */
 .ai-todo-dot { width: .8rem; height: .8rem; border-radius: 50%; border: 1.5px solid var(--line-strong); flex: none; margin: 0 .1rem; }
 /* 진행 중인 할 일: 강조색 정지 점(Mac 의 .todo-now). 도는 표시는 도구 줄 하나만 둬요. */
 .ai-todo-dot.now { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--surface); }
@@ -823,6 +824,13 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-dock-pager { display: inline-flex; align-items: center; flex: none; gap: .1rem; color: var(--sub); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
 .ai-dock-step { display: grid; place-items: center; width: 2rem; height: 2rem; margin: -.3rem 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); }
 .ai-dock-step:active { background: var(--press); }
+/* 넘기기 단추는 겉모습(2rem)을 그대로 두고 누르는 자리만 44px 로(최종 검토 S14) */
+.ai-dock-step { position: relative; }
+.ai-dock-step::before { content: ''; position: absolute; inset: calc((2rem - var(--tap)) / 2); }
+/* 입력칸 위 카드의 계획 본문: 길면 카드 안에서 스크롤(카드가 대화를 다 덮지 않게) */
+.ai-dock .ap-card .ap-plan:not(.folded) { max-height: 40vh; overflow-y: auto; }
+.ai-dock .ap-card .ap-plan { margin-top: 10px; }
+.ai-dock .ap-card .ap-plan ~ .ap-label { margin-top: 10px; }
 .ai-todo-strip { flex: none; padding: 0 var(--sp-3); border-top: 1px solid var(--line); background: var(--bg); }
 .ai-todo-head { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: 2.25rem; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
 .ai-todo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

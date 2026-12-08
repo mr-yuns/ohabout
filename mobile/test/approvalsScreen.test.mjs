@@ -51,7 +51,7 @@ test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조
   assert.match(src, /: <button type="button" className="btn primary" onClick=\{open\}>\{plan \? t\('ai\.parts\.approveGo'\) : t\('chat\.approval\.allowOnce'\)\}<\/button>\}/);
   assert.match(src, /mobile\.approvals\.none/);
   assert.equal(ko('ai.parts.approveGo'), '승인하고 진행');
-  assert.equal(ko('chat.approval.allowOnce'), '한 번 허용');
+  assert.equal(ko('chat.approval.allowOnce'), '한 번 승인'); // 용어집: 승인 창 단추는 [거절]/[승인](최종 검토 M4)
   assert.equal(ko('mobile.approvals.none'), '기다리는 승인이 없어요');
 });
 

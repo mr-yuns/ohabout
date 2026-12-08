@@ -572,7 +572,7 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     assert.match(tool, /<span class="ap-sub">Claude Code · ‘파일 만들기’<\/span><span class="ap-more-n">뒤에 2건 더<\/span>/);
     assert.match(tool, /echo hi &gt; hello\.txt/);
     assert.match(tool, /명령 실행 \(Bash\)/);
-    assert.match(tool, />한 번 허용</);
+    assert.match(tool, />한 번 승인</);
     assert.match(tool, />거절</);
     assert.match(tool, /계속 허용·다시 묻지 않기는 Mac에서만/);
     assert.match(tool, /분 \d\d초 남음/);
@@ -595,7 +595,7 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
       const mac = sheet({ id: 3, scope: { kind: 'solo', key: 'claude:k1' }, ai: 'claude', tool: 'Bash', kind: why === 'form' ? 'form' : 'tool', canRespond: false, macOnly: why, ...(why === 'long' ? { detail: 'x'.repeat(10) } : {}) });
       assert.match(mac, /Mac에서 승인이 필요해요/, why);
       assert.match(mac, WHY[why], why);
-      assert.doesNotMatch(mac, /한 번 허용|답 보내기|승인하고 진행/, why);
+      assert.doesNotMatch(mac, /한 번 승인|답 보내기|승인하고 진행/, why);
       assert.doesNotMatch(mac, /class="ap-pre/, `${why}: 폰에서는 내용을 보이지 않음`);
     }
     const plan = sheet({ id: 4, scope: { kind: 'solo', key: 'codex:k' }, ai: 'codex', tool: 'plan', kind: 'plan', canRespond: true, detail: '# 계획\n1. 파일 만들기', planChoices: [{ value: 'plan-default', label: '지금 승인 방식', description: '' }, { value: 'plan-acceptEdits', label: '', description: '' }] });
@@ -615,7 +615,9 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     const { ApprovalPill } = await load('/src/ui/Approvals.jsx');
     // 위쪽 알림 줄은 Mac 띠와 같은 글(두 앱 공통 표 3). 예전 "승인 요청 2"는 누가 어디서 기다리는지 알 수 없었어요.
     const pending = [{ id: 1, ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 만들기' }, { id: 2, ai: 'codex', scope: { kind: 'solo', key: 'j' } }];
-    assert.match(renderToStaticMarkup(React.createElement(ApprovalPill, { list: pending, onOpen: () => {} })), /Claude Code가 승인을 기다려요 \(2건\) · ‘파일 만들기’/);
+    // 에이전트가 섞이면(Claude Code·Codex) 첫 건의 이름으로 모두를 부르지 않고 주어 없이(최종 검토 M5), 한 에이전트면 지금 글
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalPill, { list: pending, onOpen: () => {} })), /승인·답을 기다리는 작업 2건 · ‘파일 만들기’ 외/);
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalPill, { list: [pending[0], { ...pending[0], id: 3 }], onOpen: () => {} })), /Claude Code가 승인을 기다려요 \(2건\) · ‘파일 만들기’/);
     assert.equal(renderToStaticMarkup(React.createElement(ApprovalPill, { list: [], onOpen: () => {} })), '');
     // 최종 검토 G2: 닫히는 동안(요청이 비어도) 마지막으로 보인 요청으로 그려 제목이 기본 "도구를 써도 될까요?"로 바뀌지 않아요.
     // 시트를 여는지는 지금 요청으로만 정해요(요청이 없으면 닫힘).
@@ -775,6 +777,9 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
     const draw = (mode) => renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 192_000, mode }));
     const normal = draw('normal');
     assert.doesNotMatch(normal, /ai-work/);
+    // 실패·중지한 차례만 접은 줄의 실패 수를 빨갛게(.failed), 성공한 차례는 흐리게(최종 검토 S2)
+    assert.match(renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 1000, mode: 'compact', failed: true })), /class="ai-work failed"/);
+    assert.match(renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 1000, mode: 'compact' })), /class="ai-work"/);
     assert.match(normal, /파일 2개 읽음 · 명령 1개 실행함 · 파일 1개 고침 · 승인 1번/, '이어진 일은 한 줄로 접힘');
     const verbose = draw('verbose');
     assert.doesNotMatch(verbose, /ai-work/);
@@ -841,9 +846,32 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     }
     const many = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(Probe2)));
     assert.equal([...many.matchAll(/승인 기다리는 중 · 2건/g)].length, 1);
+    // 질문·계획 한 줄: 조사 붙은 에이전트 이름 대신 첫 질문 · 주어 없는 계획 글(Mac 과 같은 공용 dockedWaitText)
+    const askList = { ...approvals, list: [req(5, { kind: 'choice', tool: '', questions: [{ id: 'q', question: '어느 폴더로 옮길까요?', options: [] }] }), req(6, { tool: 'ExitPlanMode', kind: 'plan' })] };
+    const askParts = [{ id: 'ap5', kind: 'approval', approvalId: 5, tool: '', state: 'pending' }];
+    const planParts = [{ id: 'ap6', kind: 'approval', approvalId: 6, tool: 'ExitPlanMode', state: 'pending' }];
+    const row = (ps) => renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: askList }, React.createElement(() => { const d = useDock(askList, scope, ps); return React.createElement(DockProvider, { value: d.ctx }, React.createElement(LiveParts, { parts: ps, on: true, ai: 'claude', scope, approvals: askList })); })));
+    assert.match(row(askParts), /답 기다리는 중 · 어느 폴더로 옮길까요\?/);
+    assert.match(row(planParts), /계획 승인 기다리는 중<\/span>/);
+    assert.doesNotMatch(row(askParts) + row(planParts), /Claude Code가/);
+    // 승인 칸에 카드가 있으면 일하는 중 줄의 "승인 기다리는 중"은 그리지 않음(표시 하나)
+    const { LiveStatus } = await load('/src/ui/AiSteps.jsx');
+    const status = renderToStaticMarkup(React.createElement(DockProvider, { value: { ids: new Set([1]), focus() {} } }, React.createElement(LiveStatus, { since: 0, waiting: true })));
+    assert.equal(status, '');
     assert.ok(!/명령 실행 \(Bash\)/.test(many), '둘째 줄은 따로 그리지 않음');
     const none = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [], open: () => {}, respond: async () => {} } }, React.createElement(() => { const d = useDock({ list: [] }, scope, []); return React.createElement(AiDock, { dock: d, approvals }); })));
     assert.equal(none, '');
+    // 계획 승인 카드: Mac 계획 카드처럼 본문(40줄 넘으면 접음)·승인한 뒤 방식·[계속 계획] [승인하고 진행]을 카드에서 바로(최종 검토 S13)
+    const { ApprovalCard } = await load('/src/ui/Approvals.jsx');
+    const planCard = (detail) => renderToStaticMarkup(React.createElement(ApprovalCard, { a: req(9, { kind: 'plan', tool: 'ExitPlanMode', detail, summary: '' }), onRespond: async () => {}, onOpen: () => {} }));
+    const short = planCard('# 계획\n1. 시험 고치기\n2. 배포');
+    assert.match(short, /class="ap-plan selectable"[\s\S]*시험 고치기/);
+    assert.match(short, />계속 계획<\/button>[\s\S]*>승인하고 진행<\/button>/);
+    assert.doesNotMatch(short, /열어서 답하기/);
+    const arrays = renderToStaticMarkup(React.createElement(ApprovalCard, { a: req(10, { kind: 'plan', tool: 'ExitPlanMode', detail: '계획', planChoices: [['plan-default', '매번 묻기', ''], ['plan-acceptEdits', '자동 수정', '']] }), onRespond: async () => {}, onOpen: () => {} }));
+    assert.match(arrays, /<b>매번 묻기<\/b>[\s\S]*<b>자동 수정<\/b>/, '선택지가 [값, 이름, 설명] 모양이어도 이름이 보임');
+    assert.match(planCard(Array.from({ length: 41 }, (_, i) => `줄 ${i}`).join('\n')), /class="ap-plan selectable folded"/, '40줄을 넘으면 접음');
+    assert.doesNotMatch(planCard(Array.from({ length: 30 }, (_, i) => `줄 ${i}`).join('\n')), /ap-plan selectable folded/, '40줄까지는 펼친 채(안에서 스크롤)');
   });
 });
 
@@ -910,4 +938,16 @@ test('마지막 답에는 [복사] 줄이 보이고 지난 답은 길게 눌러 
       assert.match(live(5), /5 earlier steps are hidden/);
     } finally { core.setLocale('ko'); }
   });
+});
+
+test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추는 겉모습 그대로 누르는 자리만 44px(최종 검토 S14)', () => {
+  const css = readFileSync(fileURLToPath(new URL('../src/mobile.css', import.meta.url)), 'utf8');
+  assert.match(css, /\.ai-step-head \{[^}]*min-height: var\(--tap\);/);
+  assert.match(css, /\.ai-wait-row \{[^}]*min-height: var\(--tap\);/);
+  assert.match(css, /\.ai-dock-step::before \{ content: ''; position: absolute; inset: calc\(\(2rem - var\(--tap\)\) \/ 2\); \}/);
+});
+
+test('대화 화면의 사용 한도 줄은 Mac 처럼 경고 구간일 때만(평소에는 정보 시트, 최종 검토 S15)', () => {
+  const src = readFileSync(fileURLToPath(new URL('../src/ui/AiParts.jsx', import.meta.url)), 'utf8');
+  assert.match(src, /\{limit && warnLine\(limit, limits\?\.warnAt\) \? <LimitNote data=\{limits\} ai=\{ai\} className="ai-limit" \/> : null\}/);
 });
