@@ -282,3 +282,15 @@ test('cost r1: params are capped and unread params cost nothing (no quadratic pr
   const each = (performance.now() - started) / 20;
   assert.ok(each < 25, `${each.toFixed(1)} ms per check`);
 });
+
+test('영어로 쓴 진짜 카드(작업 폴더 문제 코드·Google 연결 오류)는 위조 검사를 통과해요(M1-r2)', () => {
+  const cases = [
+    { state: 'done', result: '', noteCode: 'blocked', nProblem: 'blockedGitdir' },
+    { state: 'done', result: '', noteCode: 'blocked', nProblem: '작업 폴더에 바뀐 것이 남아 있어요' },
+    { state: 'done', result: '', reply: { reply: 'failed', rSrc: 'calendar', rError: '@network', rDetail: 'ECONNRESET' } },
+  ];
+  for (const p of cases) {
+    const s = sharedTextIn('en', 'notes.svc.card.done', p);
+    assert.equal(l10nMatches(s.l10n, s.text), true, JSON.stringify(p));
+  }
+});

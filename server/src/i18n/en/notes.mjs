@@ -113,7 +113,7 @@ const heldWhy = (p) => {
 // Why a Google reply failed: '@code' or '@code:status' (the Google API's HTTP status).
 const GOOGLE = {
   google: (p, status) => (status ? `Google answered with ${status}` : 'couldn\'t reach Google'),
-  network: () => 'couldn\'t reach Google',
+  network: (p) => `couldn't reach Google (${typeof p.detail === 'number' ? `${p.detail}s` : p.detail || 'network'})`, // detail: seconds on timeout (number), else the connection error code
   no_target: (p) => (p.src === 'mail' ? 'couldn\'t find the email to reply to' : 'couldn\'t find the event for the note'),
   scope: (p, status) => (status ? `Google answered with ${status}` : p.src === 'mail' ? 'the Google sign-in has no consent to send email' : 'the Google sign-in has no consent to edit events'),
   not_connected: () => 'not signed in to Google',
@@ -145,8 +145,8 @@ const REPLY = {
 };
 const replyLine = (p, h) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p, h), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 const WT = {
-  // nProblem is the problem code (main.worktree.note.blocked*); old cards carry a Korean problem sentence instead, which is shown in ko only
-  blocked: (p) => (typeof p.nProblem === 'string' && /^blocked[A-Z]\w*$/.test(p.nProblem) && Object.hasOwn(main.worktree.note, p.nProblem) ? main.worktree.note[p.nProblem] : 'Found a problem in the changes, so didn\'t commit or push.'),
+  // nProblem is the problem code (main.worktree.note.blocked*); old cards carry a Korean problem sentence instead, which every pack shows as it is
+  blocked: (p) => (typeof p.nProblem === 'string' && /^blocked[A-Z]\w*$/.test(p.nProblem) && Object.hasOwn(main.worktree.note, p.nProblem) ? main.worktree.note[p.nProblem] : `${p.nProblem || 'Found a problem in the changes'}. Didn't commit or push.`),
   noRemote: (p) => `There's no remote (origin), so it was committed only to branch ${p.nBranch}.`,
   pushHeld: (p) => `The owner didn't allow push or PR, so it was committed only to branch ${p.nBranch}.`,
   pushFailed: (p) => `Couldn't push branch ${p.nBranch} (check the owner's git sign-in).`,
