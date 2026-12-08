@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPatch, reviewAct, reviewDiff, reviewList } from '../electron/gitReview.mjs';
+import { buildPatch, readSmall, reviewAct, reviewDiff, reviewList } from '../electron/gitReview.mjs';
 import { guardEnv, guardNames, hookNames } from '../electron/workspaceGit.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
 
@@ -188,4 +188,35 @@ test('M2 묶음 패치는 그 묶음 내용만: 이름 바꾼 파일의 한 묶�
   await reviewAct(two, { scope: 'uncommitted', action: 'stageHunk', path: 'b.txt', hunk: 0, hash: d.parts[0].hunks[0].hash });
   assert.match(g(two, 'ls-files', '-s', 'b.txt'), /^100644 /, '모드는 올리지 않음');
   assert.match(g(two, 'diff', '--cached'), /\+bee 2/);
+});
+
+test('L1 휴지통 직전 확인: 앞 파일을 옮기는 사이 위 폴더가 밖을 가리키는 링크로 바뀌면 밖의 파일을 옮기지 않음', T, async () => {
+  const { base, dir } = repo();
+  const outside = join(base, 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'b.txt'), 'outside file\n');
+  mkdirSync(join(dir, 'd'));
+  writeFileSync(join(dir, 'd', 'a.txt'), 'a\n');
+  writeFileSync(join(dir, 'd', 'b.txt'), 'b\n');
+  const moved = [];
+  const trash = async (p) => {
+    moved.push(p);
+    rmSync(p);
+    if (moved.length === 1) { rmSync(join(dir, 'd'), { recursive: true }); execFileSync('ln', ['-s', outside, join(dir, 'd')]); } // 그사이 에이전트가 바꿈
+  };
+  await assert.rejects(reviewAct(dir, { scope: 'uncommitted', action: 'revertAll' }, { confirm: yes, trash }), (e) => e.code === 'review_outside');
+  assert.deepEqual(moved, [join(dir, 'd', 'a.txt')]);
+  assert.ok(existsSync(join(outside, 'b.txt')), '밖의 파일은 그대로');
+});
+
+test('L2 새 파일 읽기: FIFO 에서 멈추지 않고 링크를 따라가지 않으며, 연 뒤의 정보로 크기를 봄', T, async () => {
+  const { base, dir } = repo();
+  execFileSync('mkfifo', [join(dir, 'pipe')]);
+  writeFileSync(join(base, 'secret.txt'), 'secret\n');
+  execFileSync('ln', ['-s', join(base, 'secret.txt'), join(base, 'link.txt')]);
+  assert.deepEqual(await readSmall(join(dir, 'pipe')), { kind: 'other' });
+  assert.deepEqual(await readSmall(join(base, 'link.txt')), { kind: 'other' });
+  assert.deepEqual(await readSmall(join(base, 'secret.txt'), 3), { kind: 'large' });
+  assert.equal((await readSmall(join(base, 'secret.txt'))).buf.toString(), 'secret\n');
+  assert.deepEqual((await reviewList(dir, { scope: 'uncommitted' })).files, [], 'git 은 FIFO 를 새 파일로 보지 않고, 목록도 멈추지 않음');
 });

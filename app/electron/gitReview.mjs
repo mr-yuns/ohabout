@@ -14,8 +14,9 @@
 // 원격(폰)의 읽기도 같은 함수를 부르도록 Electron 을 쓰지 않습니다(시험: test/gitReview.test.mjs).
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { constants as fsConstants } from 'node:fs';
 import { lstat, open as openFile, readFile, realpath } from 'node:fs/promises';
-import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { FILTER_LIST, guardEnv, guardNames, linkError, linkedAdmin } from './workspaceGit.mjs';
 import { GIT_FILES_MAX, baseCandidates, parseRefs } from './gitInfo.mjs';
 import { localError } from './localError.mjs';
@@ -322,23 +323,35 @@ function turnSet(repo, paths = []) {
 
 // 추적하지 않는 파일의 줄 수(바뀐 줄 수 칸): 링크·너무 큰 파일·바이너리는 세지 않습니다.
 async function untrackedCount(abs) {
-  try {
-    const s = await lstat(abs);
-    if (!s.isFile()) return { added: 0, binary: false, large: false };
-    if (s.size > DIFF_BYTES_MAX) return { added: 0, binary: false, large: true };
-    const buf = await readHead(abs, s.size);
-    if (buf.includes(0)) return { added: 0, binary: true, large: false };
-    const text = buf.toString('utf8');
-    return { added: text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0, binary: false, large: false };
-  } catch { return { added: 0, binary: false, large: false }; }
+  const r = await readSmall(abs, DIFF_BYTES_MAX);
+  if (r.kind === 'large') return { added: 0, binary: false, large: true };
+  if (r.kind !== 'file') return { added: 0, binary: false, large: false };
+  if (r.buf.includes(0)) return { added: 0, binary: true, large: false };
+  const text = r.buf.toString('utf8');
+  return { added: text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0, binary: false, large: false };
 }
-async function readHead(abs, size) {
-  const fh = await openFile(abs, 'r');
+
+/**
+ * 작업 폴더의 파일 하나를 안전하게 읽기: 링크를 따라가지 않고(O_NOFOLLOW), FIFO·장치에서 멈추지 않으며(O_NONBLOCK),
+ * 연 뒤의 정보(fh.stat)로 보통 파일인지·크기를 봐요(확인과 열기 사이에 바뀌어도 연 것을 기준으로).
+ * → { kind: 'file', buf } | { kind: 'large' } | { kind: 'other' }(링크·폴더·FIFO·없음)
+ */
+export async function readSmall(abs, max = DIFF_BYTES_MAX) {
+  let fh;
+  try { fh = await openFile(abs, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK); } catch { return { kind: 'other' }; }
   try {
-    const buf = Buffer.alloc(Math.min(size, DIFF_BYTES_MAX));
-    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-    return buf.subarray(0, bytesRead);
-  } finally { await fh.close(); }
+    const st = await fh.stat();
+    if (!st.isFile()) return { kind: 'other' };
+    if (st.size > max) return { kind: 'large' };
+    const buf = Buffer.alloc(st.size);
+    let at = 0;
+    while (at < buf.length) {
+      const { bytesRead } = await fh.read(buf, at, buf.length - at, at);
+      if (!bytesRead) break;
+      at += bytesRead;
+    }
+    return { kind: 'file', buf: buf.subarray(0, at) };
+  } catch { return { kind: 'other' }; } finally { await fh.close().catch(() => {}); }
 }
 
 const STATUS_NAME = { M: 'modified', T: 'modified', A: 'added', D: 'deleted', R: 'renamed', C: 'added' };
@@ -462,12 +475,9 @@ export async function reviewDiff(dir, req, { run = runGit, max = DIFF_BYTES_MAX 
   if (f.status === 'untracked') {
     // 새 파일은 git 이 아니라 직접 읽어요: 작업 폴더 밖을 가리키는 링크는 읽지 않고(guardPath), 링크·폴더는 내용 없이, 크면 "너무 커요", NUL 이 있으면 바이너리
     const { abs } = await guardPath(repo, f.top);
-    let buf = Buffer.alloc(0);
-    try {
-      const s = await lstat(abs);
-      if (s.isFile() && s.size > max) return { ...out, tooLarge: true };
-      if (s.isFile()) buf = await readHead(abs, s.size);
-    } catch {}
+    const r = await readSmall(abs, max);
+    if (r.kind === 'large') return { ...out, tooLarge: true };
+    const buf = r.kind === 'file' ? r.buf : Buffer.alloc(0);
     if (buf.includes(0)) return { ...out, binary: true };
     const h = addedHunk(buf.toString('utf8'));
     out.parts.push({ part: 'untracked', hunks: h ? [{ ...h, hash: hunkHash(f.top, 'untracked', h) }] : [] });
@@ -517,6 +527,18 @@ export async function guardPath(repo, topPath) {
   return { abs, exists: !!s };
 }
 
+/**
+ * 휴지통으로 옮길 실제 경로: 옮기기 바로 전에 위 폴더의 실제 위치를 다시 보고(그사이 위 폴더가 밖을 가리키는 링크로 바뀌었으면 거절),
+ * 그 실제 위치 + 파일 이름을 넘겨요(링크를 따라 밖의 파일을 옮기지 않게).
+ */
+async function trashTarget(repo, abs) {
+  let parent;
+  try { parent = await realpath(dirname(abs)); } catch { throw bad('outside', 'review_outside'); }
+  const r = relative(repo.real, parent);
+  if (r !== '' && (r.startsWith('..') || isAbsolute(r))) throw bad('outside', 'review_outside');
+  return join(parent, basename(abs));
+}
+
 // 패치 적용: 화면이 고른 묶음을 지금 diff 에서 다시 찾아 지문이 같을 때만. → 패치 글
 async function pickHunk(repo, run, f, part, req) {
   const d = await partDiff(repo, run, f, part, '', DIFF_BYTES_MAX);
@@ -557,7 +579,7 @@ async function revertFiles(repo, run, files, trash) {
   for (const p of [...fresh, ...restore]) checked.push([p, await guardPath(repo, p)]);
   const staged = files.filter((f) => f.status !== 'untracked' && (isNew(f) || f.status === 'renamed' || !repo.head)).map((f) => f.top);
   await mustPaths(run, repo, ['rm', '--cached', '-q', '-r', '--ignore-unmatch'], staged);
-  for (const [p, g] of checked) if (fresh.includes(p) && g.exists) await trash(g.abs);
+  for (const [p, g] of checked) if (fresh.includes(p) && g.exists) await trash(await trashTarget(repo, g.abs));
   await mustPaths(run, repo, ['restore', '--source=HEAD', '--staged', '--worktree'], restore);
 }
 
