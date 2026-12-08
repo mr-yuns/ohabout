@@ -893,6 +893,9 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .part-think-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); line-height: 1.6; color: var(--sub); padding-left: 10px; border-left: 2px solid var(--line); max-height: 320px; overflow-y: auto; }
 .part-activity { font-size: var(--fs-sm); color: var(--sub); }
 .part-tool.sub .part-label { font-weight: 400; }
+/* 단계 줄(생각·도구·묶음·이어진 일·고친 파일 한 줄·답한 승인 줄)은 답 글보다 흐리고 가늘게(Codex·Claude 의 흐린 단계 줄, 최종 검토 S1). 바뀐 파일 카드·승인 카드는 그대로 */
+.ai-log :is(.part-tool, .part-group, .part-run, .part-think, .part-diff, .part-line) > :is(.part-head, .part-head-row > .part-head) .part-label { font-weight: 400; color: var(--sub); }
+.ai-log .part-files .part-diff .part-head .part-label { font-weight: 500; color: var(--ink-2); }
 /* 끝난 차례의 일을 접은 한 줄(Codex 앱의 "Worked for …"): 흐린 글과 줄 끝까지 이어지는 가는 선. 펼친 안은 들여 쓰지 않습니다. */
 .part-work > .part-head-row { width: 100%; }
 .part-work > .part-head-row > .part-head .part-label { color: var(--sub); }

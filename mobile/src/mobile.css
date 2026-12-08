@@ -758,7 +758,7 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { background: var(--press); }
 .ai-step-head > svg:last-child, .ai-work-head > svg:last-child { color: var(--muted); flex: none; }
 .ai-kind { color: var(--muted); flex: none; }
-.ai-step-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink-2); } /* 요약이 길면 말줄임(대상이 먼저 줄어듦) */
+.ai-step-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--sub); } /* 단계 줄은 답 글보다 흐리고 가늘게(Mac 과 같게, 최종 검토 S1) */ /* 요약이 길면 말줄임(대상이 먼저 줄어듦) */
 .ai-step-target { flex: 1; min-width: 0; color: var(--sub); font-family: var(--mono); font-size: .92em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-step.open .ai-step-head { align-items: flex-start; }
 .ai-step-target.plain { font-family: inherit; font-size: inherit; } /* 생각 제목은 글이라 고정폭 글꼴이 아님(한글 띄어쓰기가 넓게 벌어졌음) */
