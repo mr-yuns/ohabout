@@ -87,10 +87,10 @@ export function scrub(value, extra = []) {
   return typeof value === 'string' ? s : JSON.parse(s);
 }
 
-/** The brief stream's tool parts: name, kind, group and status only (no inputs, outputs or targets), scrubbed. */
+/** The brief stream's tool parts: name (the agent's toolName only, never the ACP title), kind, group and status (no inputs, outputs or targets), scrubbed. */
 export function briefTools(parts) {
   return (Array.isArray(parts) ? parts : []).filter((p) => p?.kind === 'tool')
-    .map((p) => ({ name: scrub(String(p.toolName || p.tool || '')), kind: String(p.toolKind || ''), group: String(p.group || ''), status: String(p.status || '') }));
+    .map((p) => ({ name: scrub(String(p.toolName || '')), kind: String(p.toolKind || ''), group: String(p.group || ''), status: String(p.status || '') }));
 }
 
 /** How many times the ACP one-time continuation fired, from the app log (acp.mjs writes one CONTINUATION_LOG line each time; nothing on screen). */

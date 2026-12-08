@@ -17,15 +17,15 @@ test('P5 harness 기록: 기준 문서의 도구 조각은 이름·종류·무�
   const parts = [
     { kind: 'text', text: 'hi' },
     { kind: 'tool', tool: 'Read', toolName: 'read_file', toolKind: 'read', group: 'read', status: 'done', input: '/Users/someone/secret.txt', output: 'TOKEN=abc', target: '/Users/someone/secret.txt' },
-    { kind: 'tool', tool: 'Fetch someone@example.com', toolKind: 'fetch', group: 'web', status: 'denied', input: 'https://x', output: '' },
-    { kind: 'tool', tool: 'Search', status: 'running' },
+    { kind: 'tool', tool: 'Fetch someone@example.com', toolName: 'fetch someone@example.com', toolKind: 'fetch', group: 'web', status: 'denied', input: 'https://x', output: '' },
+    { kind: 'tool', tool: 'Search https://example.com/private', status: 'running' },
   ];
   const out = briefTools(parts);
   assert.deepEqual(out, [
     { name: 'read_file', kind: 'read', group: 'read', status: 'done' },
-    { name: 'Fetch <email>', kind: 'fetch', group: 'web', status: 'denied' },
-    { name: 'Search', kind: '', group: '', status: 'running' },
-  ]);
+    { name: 'fetch <email>', kind: 'fetch', group: 'web', status: 'denied' },
+    { name: '', kind: '', group: '', status: 'running' },
+  ], 'P5 고침 M5: 이름은 toolName 만(ACP 제목으로 물러나지 않음)');
   assert.ok(!JSON.stringify(out).includes('secret') && !JSON.stringify(out).includes('TOKEN'));
   assert.deepEqual(briefTools(undefined), []);
 });
