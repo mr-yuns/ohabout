@@ -88,7 +88,7 @@ const FAKE_MAC = `(async () => {
   const remote = window.ohaboutShotSeed.remote;
   const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
   const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
-  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true };
+  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true, ws: false };
   const LIMIT = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(opt.lang || 'ko').t(`agents.limit.${k}`)])))};
   const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
   // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
@@ -122,6 +122,20 @@ const FAKE_MAC = `(async () => {
     ask('sv2', 0, { ai: 'codex', tool: 'svcRun', kind: 'tool', createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), summary: '', detail: 'CI 지킴이가 이 Mac에서 일해도 될까요?', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 2, pcWork: true } }),
     ask('sv3', 0, { ai: 'codex', tool: 'Edit', kind: 'tool', createdAt: new Date(Date.now() - 60 * 60e3).toISOString(), summary: 'release.md', detail: '- 1.8.1\\n+ 1.8.2', diff: true, svcBot: { botId: botOf('릴리스 봇').id, botName: '릴리스 봇', runId: 3, where: '배포 준비' } }),
   ];
+  // 끝난 차례의 줄인 조각(Mac 의 slimTurnParts 와 같은 모양, docs/remote-ai.md 4절)과 걸린 시간: 폰이 "작업함 · 3분 12초"로 접는 견본
+  const TURN = [
+    { id: 'th', kind: 'thinking', done: true, title: '실패하는 테스트 원인 찾기', ms: 4200 },
+    { id: 'x1', kind: 'text', text: '먼저 장바구니 계산부터 살펴볼게요.' },
+    { id: 'r1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/cart.js', status: 'done' },
+    { id: 'r2', kind: 'tool', group: 'read', label: '파일 읽기', target: 'test/cart.test.js', status: 'done' },
+    { id: 's1', kind: 'tool', group: 'search', label: '검색', target: 'total(', status: 'done' },
+    { id: 'c1', kind: 'tool', group: 'command', label: '명령 실행', target: 'npm test -- cart', status: 'error', exit: 1, ms: 3200 },
+    { id: 'ap', kind: 'approval', approvalId: 'old1', tool: 'Bash', summary: 'npm test -- cart', state: 'once' },
+    { id: 'd1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, status: 'done' },
+    { id: 'd2', kind: 'diff', file: 'test/cart.test.js', added: 14, removed: 0, status: 'done', created: false },
+    { id: 'c2', kind: 'tool', group: 'command', label: '명령 실행', target: 'npm test', status: 'done', exit: 0, ms: 5100 },
+  ];
+  const TURN_ROW = { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험 2개를 더했어요. 전체 시험이 모두 통과해요.', at: at(14, 25), took: 192000, changed: 2, parts: TURN, note: '파일 2개 읽음 · 검색 1개 · 명령 2개 실행함 · 파일 2개 고침 · 승인 1번 · 1개 실패', history: true };
   const err = (code, message) => Object.assign(new Error(message), { code });
   remote.request = async (op, args) => {
     if (!F.mac) throw err('offline', '켜져 있는 내 Mac이 없어요.');
@@ -133,16 +147,21 @@ const FAKE_MAC = `(async () => {
       if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };
       return { entries: [
         { id: 'h1', type: 'me', text: 'cart.js 의 total 이 수량을 무시하고 가격만 더하고 있어요. 수량 기준으로 고치고 시험도 돌려 줘.', at: at(14, 20), history: true },
-        { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험을 더했어요.', at: at(14, 25), history: true }], cursor: null };
+        TURN_ROW], cursor: null };
     }
     // 실제 Mac 의 solo.watch(remoteAi.mjs watchView)처럼 지금 도는 진행 조각(할 일·바뀐 파일·기다리는 승인)을 응답에 실어요.
     if (op === 'solo.watch') {
       if (args?.key !== SOLO_ROWS[0].key) return { scope: { kind: 'solo', key: args?.key }, live: null, queued: 0, activity: null };
-      return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: { label: '승인을 기다리는 중' }, live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 60e3, parts: [
+      return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: { label: '승인을 기다리는 중' }, live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 63e3, elapsed: 63e3, parts: [
+        { id: 'th', kind: 'thinking', done: true, title: '실패 원인 찾기', ms: 3000 },
         { id: 't1', kind: 'text', text: '테스트 2개가 실패해요. cart.total() 이 수량(qty)을 곱하지 않아서예요.' },
+        { id: 'r1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/cart.js', status: 'done' },
+        { id: 'r2', kind: 'tool', group: 'read', label: '파일 읽기', target: 'test/cart.test.js', status: 'done' },
+        { id: 'c0', kind: 'tool', group: 'command', label: '명령 실행', target: 'npm test -- cart', status: 'error', exit: 1, ms: 2800 },
         { id: 'todo', kind: 'todo', items: [{ text: '실패 원인 찾기', status: 'done' }, { text: 'src/cart.js 고치기', status: 'running' }, { text: '테스트 다시 돌리기', status: 'pending' }] },
-        { id: 'df1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, diff: '', status: 'done' },
-        { id: 'df2', kind: 'diff', file: 'test/cart.test.js', added: 4, removed: 1, diff: '', status: 'done' },
+        { id: 'df1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, status: 'done' },
+        { id: 'df2', kind: 'diff', file: 'test/cart.test.js', added: 4, removed: 1, status: 'done' },
+        { id: 't2', kind: 'text', text: '고쳤어요. 시험을 다시 돌려 볼게요.' },
         { id: 'ap1', kind: 'approval', approvalId: 'ap1', tool: 'Bash', summary: '테스트를 다시 돌려 고친 곳을 확인해요', state: 'pending' }] } };
     }
     if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
@@ -151,7 +170,9 @@ const FAKE_MAC = `(async () => {
       { id: 'claude', name: 'Claude Code', source: true, limits: [{ label: LIMIT.fiveHour, used: 42, resetsAt: at(15, 20) }, { label: LIMIT.weekly, used: 18, resetsAt: at(9, 0, -2) }] },
       { id: 'codex', name: 'Codex', source: true, limits: [{ label: LIMIT.fiveHour, used: 85, resetsAt: at(13, 0) }, { label: LIMIT.weekly, used: 31, resetsAt: at(9, 0, -4) }] },
       { id: 'kiro', name: 'Kiro', source: false, limits: [] }, { id: 'gemini', name: 'Gemini CLI', source: false, limits: [] }] };
-    if (op === 'ws.info') return { workspace: null };
+    if (op === 'ws.info') return { workspace: F.ws ? { has: true, available: true, carry: false, folderLabel: 'real-shop', busy: '', mode: 'worktree', branch: 'ai/deploy-check', platform: 'claude', state: 'idle', bytes: 2400000 } : null };
+    if (F.ws && op === 'room.log') return { entries: [{ id: 'w1', type: 'me', text: '배포 전에 확인할 것을 정리해 줘', at: at(14, 20) }, { ...TURN_ROW, id: 'w2', at: at(14, 25), history: false }], cursor: null };
+    if (F.ws && op === 'room.watch') return { scope: { kind: 'room', roomId: args.roomId }, live: null, queued: 0, activity: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, ready: 'ok' };
     if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
     if (op === 'ask.stop') return { stopped: true };

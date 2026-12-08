@@ -1,0 +1,426 @@
+[
+ {
+  "name": "ph-fold-light",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "ph-fold-open-light",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".ai-work-head"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "ph-live-light",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ]
+ },
+ {
+  "name": "ph-work-light",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ ws: true })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 1
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row",
+    "includes": true
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "click": "작업 공간",
+    "scope": ".icon-btn"
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "ph-fold-dark",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "ph-fold-open-dark",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".ai-work-head"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "ph-live-dark",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ]
+ },
+ {
+  "name": "ph-work-dark",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "eval": "window.__fake({ ws: true })"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 1
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row",
+    "includes": true
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "click": "작업 공간",
+    "scope": ".icon-btn"
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ }
+]
