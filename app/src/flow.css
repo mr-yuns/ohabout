@@ -361,3 +361,22 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .flow-fold li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; line-height: 1.5; overflow-wrap: anywhere; }
 .flow-fold li b { font-weight: 500; }
 .flow-fold-sub { color: var(--sub); }
+
+/* 채널 방향 카드(채널 흐름 패널 맨 위)와 요약 확인 카드의 방향 줄·다른 점 */
+.direction-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.direction-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--surface); }
+.direction-row.mine { border-color: var(--accent-line); box-shadow: inset 3px 0 0 var(--accent); }
+.direction-row-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.direction-stage { font-size: var(--fs-md); font-weight: 600; }
+.direction-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: var(--fs-sm); line-height: 1.5; }
+.direction-fields dt { color: var(--sub); }
+.direction-fields dd { margin: 0; overflow-wrap: anywhere; }
+.direction-row-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.direction-row-actions .flow-card-actions { flex-wrap: wrap; justify-content: flex-start; }
+.direction-object, .direction-fix { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.direction-who { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; font-size: var(--fs-sm); }
+.direction-ok { color: var(--ok-ink, var(--ink)); }
+.direction-wait { color: var(--sub); }
+.brief-diff { display: flex; flex-direction: column; gap: 4px; }
+.brief-diff ul { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.brief-diff .link-btn { align-self: flex-start; height: auto; padding: 0 2px; color: var(--accent-ink); font-size: var(--fs-xs); }

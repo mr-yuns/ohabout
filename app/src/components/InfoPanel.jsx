@@ -6,10 +6,11 @@ import { lockedText } from '../lib/locked.js';
 import { GuideSection } from './Guide.jsx';
 import { FlowChecks, FlowStages } from './FlowPanel.jsx';
 import { SourceStatus } from './FlowBrief.jsx';
+import FlowDirection from './FlowDirection.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { hiddenIds, setDecisionView, showAllDecisions, useDecisionView } from '../lib/decisionView.js';
 import { checkLists, hasFlow } from '../lib/flow.js';
-import { flowBasis, roleLabel } from '../lib/stages.js';
+import { flowBasis, roleLabel, roomStages } from '../lib/stages.js';
 import { LinkLine } from './RoomLink.jsx';
 import { quiet } from '../lib/quiet.js';
 import { openProfile } from '../lib/profileCard.js';
@@ -245,6 +246,10 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
 
         {feature && (
           <>
+            {/* 이 채널의 방향(단계마다 만들 것·정할 사람·끝 기준과 동의): 단계 줄을 열지 않아도 맨 위에 보여요 */}
+            <section id="info-direction" data-sim-pin>
+              <FlowDirection roomId={room.id} room={room} answers={snap.directionAnswers} members={members} stages={roomStages(room)} me={user} flow={flow} onToast={onToast} onFlowState={onFlowState} />
+            </section>
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
