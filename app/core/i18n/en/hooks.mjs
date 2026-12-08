@@ -45,7 +45,7 @@ const glLabel = (p) => (Object.hasOwn(GL_LK, p.lk) ? GL_LK[p.lk](p) : p.label);
 const eventHead = (name, label, what, p) => `[${name}] ${label} ${what}${p.title ? ` · ${p.title}` : ''}${p.workflow ? ` · ${p.workflow}` : ''}${p.environment ? ` · ${p.environment}` : ''}${p.labelName ? ` · ${p.labelName}` : ''}${after(p.who)}`;
 const raw = (head, url) => [head, url].filter(Boolean).join('\n');
 
-// When an event starts (Mon, Dec 3, 10:00 AM GMT+9), in the bot owner's Mac zone (p.tz, UTC when missing).
+// When an event starts (Mon, Dec 3, 10:00 AM GMT+9), in the bot owner's Mac zone (p.tz, Asia/Seoul when missing, like ko).
 // Stored text is re-rendered on every reading device and compared with the stored text (l10nMatches), so it must not depend on
 // the device's zone or ICU version: Intl only reads the numeric parts in that zone (en-US, h23), and the words and offset are built here.
 // All-day events show the date; no time at all shows nothing.
@@ -56,7 +56,7 @@ const when = (p) => {
   if (!(ms > 0)) return p.day ? `${p.day} (all day)` : '';
   try {
     const minute = Math.floor(ms / 60000) * 60000;
-    const f = new Intl.DateTimeFormat('en-US', { timeZone: typeof p.tz === 'string' && p.tz ? p.tz : 'UTC', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: typeof p.tz === 'string' && p.tz ? p.tz : 'Asia/Seoul', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
     const x = Object.fromEntries(f.formatToParts(new Date(minute)).map((part) => [part.type, Number(part.value)]));
     const local = new Date(Date.UTC(x.year, x.month - 1, x.day, x.hour % 24, x.minute));
     const off = Math.round((local.getTime() - minute) / 60000);

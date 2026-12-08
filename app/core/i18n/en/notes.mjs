@@ -95,10 +95,11 @@ const place = (p, h) => {
   const s = typeof f === 'function' ? f(Object.fromEntries(WHERE_PARAMS.map((n) => [n, p[`rW${n}`]])), h) : f;
   return typeof s === 'string' ? s : '';
 };
-// What the outbound check found (codes joined by commas, names in main.extGuard.problem). Older cards hold Korean names: those are not shown here.
+// What the outbound check found (codes joined by commas, names in main.extGuard.problem). Unknown entries (older cards hold Korean names) are
+// shown as they are, like ko: every pack must show the same text params, or a sender could hide text from the stored copy (core/l10n.mjs l10nMatches).
 const problemNames = (codes) => {
   const list = String(codes || '').split(',').map((c) => c.trim()).filter(Boolean);
-  return list.length && list.every((c) => Object.hasOwn(main.extGuard.problem, c)) ? list.map((c) => main.extGuard.problem[c]).join(', ') : 'something private';
+  return list.length ? list.map((c) => (Object.hasOwn(main.extGuard.problem, c) ? main.extGuard.problem[c] : c)).join(', ') : 'something private';
 };
 const HELD = { secret: 'couldn\'t hide the secrets', owner: 'not confirmed by the owner', outbound: (p) => `it may share ${problemNames(p.problems)}` };
 // The codes connectTools.replyBack sends (ownerCheck, outboundProblems) mean the same reasons.
@@ -140,7 +141,7 @@ const REPLY = {
   noteDone: (p) => `Left a note at the end of the ${at(p)} description.`,
   notOrganizer: (p) => `${at(p)} isn't an event I created, so no note was left.`,
   relogin: (p) => `Couldn't reply on ${at(p)}. Sign in to Google again.`,
-  googleError: (p) => `Couldn't reply on ${at(p)} (${googleWhy(p) || 'Google error'}).`, // reason (the provider's own message) is shown in ko only
+  googleError: (p) => `Couldn't reply on ${at(p)} (${googleWhy(p) || p.reason || 'Google error'}).`, // reason: the provider's own message for an unknown code
 };
 const replyLine = (p, h) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p, h), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 const WT = {
@@ -233,7 +234,7 @@ export default {
       autoJoined: "It's my turn, so my bot joins this channel's flow. To-dos, results and moving stages on need my approval. To stop, turn off auto progress in Progress stages.",
       questionGone: (p) => `The question "${p.title}" was waiting on can't be seen. Check it, then start again.`,
       questionUnanswered: (p) => `The to-do "${p.title}" got no answer to the question it was waiting on. Ask directly.`,
-      advanceFailed: 'Couldn\'t move to the next stage.',
+      advanceFailed: (p) => `Couldn't move to the next stage. ${p.error}`,
       answerHeld: 'Answer the current hold condition, or if the resources changed, select [Re-check conditions].',
       kept: 'The materials and progress are the same, so the earlier decision was kept.',
       planLimit: (p) => `Went over the hourly limit (${p.limit}), so to-do suggestions stopped.`,
@@ -443,8 +444,8 @@ export default {
       // Who asked, for question research (the research prompt and the approval window). bot means their bot asked
       asker: (p) => `${p.name}${p.bot ? "'s bot" : ''}${p.role ? ` (${p.role})` : ''}`,
       mentionReason: (p) => `Question from ${p.name || 'a member'} · ${p.question}`,
-      secretWithheld: (p) => `The ${WHAT[p.what] || p.what} has something that looks like a secret that couldn't all be hidden, so it isn't shown. Make it again.`,
-      secretHidden: (p) => `Hid something that looks like a secret in the ${WHAT[p.what] || p.what}.`,
+      secretWithheld: (p) => `The ${WHAT[p.what] || p.what} has something that looks like a secret (${p.kinds}) that couldn't all be hidden, so it isn't shown. Make it again.`,
+      secretHidden: (p) => `Hid something that looks like a secret (${p.kinds}) in the ${WHAT[p.what] || p.what}.`,
       askNoIsolation: 'This Mac can\'t run it safely, so it isn\'t used for asking AI.',
       askNeedsCheck: (p) => `${p.name} needs a safe run check.`,
       decided: (p) => `${p.name} decided on "${p.title}": ${OUTCOME[p.kind]?.[p.outcome] || ''}.${p.note ? ` Note: ${p.note}` : ''}`,
@@ -463,14 +464,14 @@ export default {
       unreadAttach: (p, h) => `${h.plural(p.n, { one: '# attachment wasn\'t', other: '# attachments weren\'t' })} checked (${p.names}${p.more ? ' and more' : ''}). Check the answer.`,
       questionTask: (p) => `Question from ${p.bot ? `${p.name}'s bot` : p.name}${p.role ? ` (${p.role})` : ''} · ${p.title}`,
       partial: 'The project research only partly finished. Review what was checked.',
-      secretReview: (p) => `Hid something that looks like a secret in the answer. Check it, then post.`,
+      secretReview: (p) => `Hid something that looks like a secret (${p.kinds}) in the answer. Check it, then post.`,
       blockedSecret: 'Blocked reading a file with secrets during research. Check the answer.',
       blockedOther: 'Blocked something not approved during research. Check the answer.',
       missingLinks: (p, h) => `Couldn't check the content of ${h.plural(p.n, { one: '# reference link', other: '# reference links' })} named in the question. Check what the answer is based on.`,
       badFormat: 'The answer is in a different format. Check the part to share.',
       sensitive: (p) => `Part of it looks like a secret: ${p.kind}${p.hint ? ` — ${p.hint}` : ''}. If it isn't a secret, post it as is.`,
       recheckBeforePost: 'The current question is checked again before posting.',
-      postFailed: (p) => `Couldn't post to the ${kindOf(p.room)}. Check the connection and post again.`,
+      postFailed: (p) => `Couldn't post to the ${kindOf(p.room)} (${p.error}). Check the connection and post again.`,
       postedBeforeDelete: (p) => `This answer was posted to the ${kindOf(p.room)} before the question was deleted.`,
       changedQuestion: 'The question was edited, so the answer researched under the earlier version wasn\'t posted. Research the edited question again.',
       unknownBasis: 'The question was edited and it\'s unclear which version this draft was based on. Research the current question again.',

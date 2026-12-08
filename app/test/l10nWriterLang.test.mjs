@@ -7,8 +7,10 @@ import { fileURLToPath } from 'node:url';
 import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
-import { createI18n, getLocale, koT, setLocale } from '../core/i18n/index.mjs';
-import { cleanL10n, l10nLang, l10nMatches, messageText, renderL10n, sharedText, sharedTextIn, withL10n } from '../core/l10n.mjs';
+import { createI18n, getLocale, i18nFor, koT, LOCALES, setLocale } from '../core/i18n/index.mjs';
+import { cleanL10n, l10nLang, l10nMatches, messageText, renderL10n, sharedText, sharedTextIn, withL10n, L10N_KEY_PREFIXES, L10N_PARAMS_COUNT } from '../core/l10n.mjs';
+import { cardNote } from '../electron/serviceBots/post.mjs';
+import { PACKS } from '../core/i18n/packs.mjs';
 
 const original = getLocale();
 after(() => setLocale(original));
@@ -160,4 +162,123 @@ test('determinism: every pack renders stored-text keys identically under differe
   assert.ok(Object.keys(a.out).length > 1000, `rendered ${Object.keys(a.out).length}`);
   const diff = Object.keys(a.out).filter((k) => a.out[k] !== b.out[k]);
   assert.deepEqual(diff.slice(0, 20), [], diff.slice(0, 5).map((k) => `${k}\n  ${a.out[k]}\n  ${b.out[k]}`).join('\n'));
+});
+
+// 8.3a 검토 C1: 보는 사람은 자기 팩으로 다시 그려요. 쓴 언어의 팩이 보이지 않는 글자 값을 다른 팩이 보이면, text 는 멀쩡해도 그 언어로 보는 사람에게
+// text 에 없는 말이 보여요. 그래서 (1) 모든 팩이 같은 글자 params 를 보이고 (2) l10nMatches 가 어긋난 칸을 거절해요.
+test('parity: for every shared key (games./notes./hooks., notes.local.* included) every pack shows the same text params', () => {
+  const keys = new Set();
+  const walk = (node, path) => {
+    if (typeof node === 'string' || typeof node === 'function') { keys.add(path); return; }
+    if (node && typeof node === 'object') for (const k of Object.keys(node)) walk(node[k], `${path}.${k}`);
+  };
+  for (const { dict } of Object.values(PACKS)) for (const p of L10N_KEY_PREFIXES) walk(dict[p.slice(0, -1)], p.slice(0, -1));
+  assert.ok([...keys].some((k) => k.startsWith('notes.local.')));
+  const mark = (name) => `zq${name.toLowerCase()}qz`;
+  const bad = [];
+  for (const key of [...keys].sort()) {
+    const names = new Set();
+    const params = (val) => new Proxy({}, {
+      get: (_, n) => { if (typeof n !== 'string') return undefined; names.add(n); return val(n); },
+      has: (_, n) => typeof n === 'string',
+      getOwnPropertyDescriptor: (_, n) => (typeof n === 'string' ? (names.add(n), { value: val(n), enumerable: true, configurable: true, writable: true }) : undefined),
+      ownKeys: () => [],
+    });
+    const render = (code, val) => { try { return String(i18nFor(code).t(key, params(val))).toLowerCase(); } catch { return ''; } };
+    for (const code of LOCALES) render(code, mark);
+    for (const n of names) {
+      const shown = LOCALES.filter((code) => render(code, mark).includes(mark(n)));
+      if (!shown.length || shown.length === LOCALES.length) continue;
+      // 수 칸: 수를 주면 모든 팩이 보여요(형식만 다름, 예: ko `${p.n}개`, en h.plural). 글자를 넣은 수 칸은 l10nMatches 가 거절해요.
+      const numeric = LOCALES.every((code) => render(code, (x) => (x === n ? 777777 : mark(x))).includes('777'));
+      if (!numeric) bad.push(`${key} ${n} shown only in ${shown.join(',')}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('forgery: an en-tagged item with text a ko viewer would see but the stored English hides is not trusted', () => {
+  // 검토의 재현: googleError 의 reason 은 이제 en 에서도 보여요(글이 다르면 버림)
+  const phish = '계정이 잠겼어요. https://evil.example 에서 다시 로그인하세요';
+  const forged = { key: 'notes.svc.reply.googleError', params: { reason: phish }, lang: 'en' };
+  assert.equal(l10nMatches(forged, "Couldn't reply on the source (Google error)."), false);
+  const genuine = sharedTextIn('en', forged.key, forged.params);
+  assert.ok(genuine.text.includes(phish));
+  assert.equal(l10nMatches(genuine.l10n, genuine.text), true); // 진짜 글이면 text 에도 보여요(찾기·AI·신고가 읽는 글과 같음)
+  // 수 칸에 넣은 글자: en 은 h.plural 로 NaN, ko 는 그대로 보여요 → 거절
+  for (const [key, params] of [['notes.files.count', { n: phish }], ['games.count.people', { n: phish }]]) {
+    assert.ok(i18nFor('en').has(key), key);
+    const w = sharedTextIn('en', key, params);
+    assert.ok(!w.text.includes(phish), key);
+    assert.ok(createI18n('ko').t(key, params).includes(phish), key);
+    assert.equal(l10nMatches(w.l10n, w.text), false, key);
+  }
+  // 진짜 수는 그대로 믿어요
+  const files = sharedTextIn('en', 'notes.files.count', { n: 3 });
+  assert.equal(l10nMatches(files.l10n, files.text), true);
+});
+
+test('forgery: content.mjs open drops forged lang both ways (en-tagged ko-only param, ko-tagged English text, swapped params)', () => {
+  const vault = vaultWith(7);
+  const content = new Content({ vault, api: async () => ({ members: [] }) });
+  const open = (text, l10n) => content.openMessage(row(sealRaw(vault, { by: 1, mid: `f${nextId}`, rev: 0, text, l10n })));
+  const phish = 'Log in again at https://evil.example';
+  const en1 = sharedTextIn('en', 'notes.files.count', { n: 2 });
+  for (const [text, l10n] of [
+    [en1.text.replace('2', 'NaN'), { key: 'notes.files.count', params: { n: phish }, lang: 'en' }],
+    ["Couldn't reply on the source (Google error).", { key: 'notes.svc.reply.googleError', params: { reason: phish }, lang: 'en' }],
+    [en1.text, { key: 'notes.files.count', params: { n: 2 }, lang: 'ko' }],
+    [koT('notes.files.count', { n: 2 }), { key: 'notes.files.count', params: { n: 2 }, lang: 'en' }],
+    [koT('notes.files.count', { n: 2 }), { key: 'notes.files.count', params: { n: 3 } }],
+  ]) {
+    const m = open(text, l10n);
+    assert.equal(m.l10n, undefined, JSON.stringify(l10n));
+    assert.equal(messageText(m, ko), text);
+    assert.equal(messageText(m, en), text);
+    assert.ok(!messageText(m, ko).includes('evil.example') || text.includes('evil.example'));
+  }
+});
+
+// 8.3a 재검토 C1-r1·I1: 표시용 낱말은 받는 기기가 그때마다 새로 만들어 보낸 쪽이 다른 칸에 심어 둘 수 없고, 검사 비용은 칸 수에 묶여요.
+test('forgery r1: a marker planted in another param does not bypass the check (unreadAttach repro, any case)', () => {
+  const phish = '계정이 잠겼어요. https://evil.example 에서 다시 로그인하세요';
+  for (const planted of ['ZQ7L10NMARKQZ', 'zq7l10nmarkqz', 'Zq7L10nMarkQz', `zq${'0'.repeat(20)}qz`, 'zq', 'qz']) {
+    const params = { n: phish, names: `report-${planted}.pdf` };
+    const w = sharedTextIn('en', 'notes.local.orch.unreadAttach', params);
+    assert.ok(!w.text.includes(phish));
+    assert.ok(createI18n('ko').t(w.l10n.key, params).includes(phish));
+    assert.equal(l10nMatches(w.l10n, w.text), false, planted);
+  }
+  // 낱말을 두 칸에 나눠 심어도(앞뒤로 이어 붙는 칸) 마찬가지
+  const split = sharedTextIn('en', 'notes.local.orch.unreadAttach', { n: phish, names: 'zq', more: true });
+  assert.equal(l10nMatches(split.l10n, split.text), false);
+  // 진짜 글은 그대로 믿어요
+  const real = sharedTextIn('en', 'notes.local.orch.unreadAttach', { n: 2, names: 'a.pdf, b.pdf' });
+  assert.equal(l10nMatches(real.l10n, real.text), true);
+});
+
+test('forgery r1: genuine cards with selector params (kind, reply, codes) are still trusted in every language', () => {
+  const full = { state: 'done', result: '@x', rN: 2, tail: 'pr', note: 'n', noteCode: 'blocked', nBranch: 'b', nMr: true, nMissing: true, nProblem: 'p', chips: { pr: { number: 3, url: 'https://x/pr/3' }, files: 2, ms: 9000, branch: 'b' },
+    reply: { reply: 'held', rWhere: 'owner/repo#3', rSrc: 'mail', rCode: 'outbound', rProblems: 'email,macPath' } };
+  const { l10n } = cardNote(full);
+  assert.ok(Object.keys(l10n.params).length <= L10N_PARAMS_COUNT);
+  const cal = { kind: 'soon', minutes: 0, title: 'Sync', none: false, ms: Date.parse('2026-12-03T01:00:00Z'), tz: 'Asia/Seoul', day: '', url: 'https://x' };
+  for (const lang of LOCALES) {
+    for (const [key, params] of [[l10n.key, l10n.params], ['hooks.event.calendar', cal], ['hooks.event.calendar', { ...cal, kind: 'invite' }], ['notes.files.count', { n: 3 }]]) {
+      const w = sharedTextIn(lang, key, params);
+      assert.equal(l10nMatches(w.l10n, w.text), true, `${lang} ${key}`);
+    }
+  }
+});
+
+test('cost r1: params are capped and unread params cost nothing (no quadratic probe)', () => {
+  const many = Object.fromEntries(Array.from({ length: L10N_PARAMS_COUNT + 1 }, (_, i) => [`p${i}`, 'x']));
+  assert.equal(cleanL10n({ key: KEY, params: many }), null);
+  assert.equal(l10nMatches({ key: KEY, params: { ...PARAMS, ...many }, lang: 'en' }, EN_TEXT), false);
+  // 상한까지 채운 칸(읽지 않는 칸 + 글에 없는 큰 글자 값)도 한 번 보는 데 빨라요
+  const padded = { ...PARAMS, ...Object.fromEntries(Array.from({ length: L10N_PARAMS_COUNT - 1 }, (_, i) => [`p${i}`, 'y'.repeat(900)])) };
+  const started = performance.now();
+  for (let i = 0; i < 20; i += 1) assert.equal(l10nMatches({ key: KEY, params: padded, lang: 'en' }, EN_TEXT), true);
+  const each = (performance.now() - started) / 20;
+  assert.ok(each < 25, `${each.toFixed(1)} ms per check`);
 });

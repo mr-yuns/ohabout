@@ -87,10 +87,12 @@ test('원본 답 보류·작업 폴더 메모·Google 오류: 코드로 싣고, 
   setLocale('en');
   const held = cardNote({ state: 'done', result: '', reply: { reply: 'held', rSrc: 'mail', rCode: 'outbound', rProblems: '메일 주소' } });
   setLocale('ko');
-  assert.equal(held.text, "Done.\n\n(Didn't reply on that email (it may share something private).)");
+  // 모르는 이름(옛 카드의 한국어 이름 등)은 모든 팩이 그대로 보여요(core/l10n.mjs: 모든 팩이 같은 글자 params 를 보여야 해요)
+  assert.equal(held.text, "Done.\n\n(Didn't reply on that email (it may share 메일 주소).)");
   assert.equal(held.l10n.lang, 'en');
   assert.equal(view('ko', held), '끝났어요.\n\n(그 이메일에 답하지 않았어요(메일 주소).)');
   assert.equal(view('en', held), held.text);
+  assert.equal(view('en', cardNote({ state: 'done', result: '', reply: { reply: 'held', rSrc: 'mail', rCode: 'outbound', rProblems: '' } })), "Done.\n\n(Didn't reply on that email (it may share something private).)");
   // ko 로 쓴 카드는 예전 글과 한 글자도 같아요(lang 'ko')
   const heldKo = cardNote({ state: 'done', result: '', reply: { reply: 'held', rSrc: 'mail', rCode: 'outbound', rProblems: '메일 주소' } });
   assert.equal(heldKo.text, '끝났어요.\n\n(그 이메일에 답하지 않았어요(메일 주소).)');
@@ -201,7 +203,7 @@ test('Google 원본 답 실패: 코드와 HTTP 상태로 싣고, ko 글은 googl
   setLocale('ko');
 });
 
-test('Google 연결 오류·모르는 오류: 날것(detail·Google 쪽 글)으로 ko 글은 예전과 한 글자도 같고, en 에는 그 글을 넣지 않아요', () => {
+test('Google 연결 오류·모르는 오류: 날것(detail·Google 쪽 글)으로 ko 글은 예전과 한 글자도 같고, en 은 모르는 오류만 날것의 글 그대로', () => {
   // 실행기(runner.mjs)가 Google 오류 e 로 싣는 재료와 같은 모양, 예전 ko 글은 `${where}에 답하지 못했어요(${e.message || 'Google 오류'}).`
   const paramsOf = (e) => ({ reply: 'googleError', rWhere: '‘주간 회의’ 일정', rSrc: 'event', rError: e?.code ? `@${e.code}${/^\d{3}$/.test(String(e.status ?? '')) ? `:${e.status}` : ''}` : '', rDetail: e?.detail ?? '', rReason: String(e?.message || '') });
   const errors = [
@@ -216,7 +218,9 @@ test('Google 연결 오류·모르는 오류: 날것(detail·Google 쪽 글)으�
     const n = cardNote({ state: 'done', result: '', reply: paramsOf(e) });
     assert.equal(n.text, `끝났어요.\n\n(‘주간 회의’ 일정에 답하지 못했어요(${e.message || 'Google 오류'}).)`, e.message);
     assert.equal(view('ko', n), n.text);
-    assert.ok(!HANGUL.test(view('en', n).replace('‘주간 회의’ 일정', '')), view('en', n));
+    // en 은 아는 코드면 영어 글, 모르는 오류면 ko 처럼 날것의 글(Mac 의 오류 글)을 그대로 보여요(모든 팩이 같은 글자 params 를 보임, core/l10n.mjs hidesParam).
+    const shown = view('en', n).replace('‘주간 회의’ 일정', '');
+    assert.ok(!HANGUL.test(shown) || shown.includes(`(${e.message}).`), shown);
   }
   assert.equal(cardNote({ state: 'done', result: '', reply: { reply: 'googleError', rSrc: 'event' } }).text, '끝났어요.\n\n(그 일정에 답하지 못했어요(Google 오류).)');
   setLocale('ko');

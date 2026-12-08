@@ -111,8 +111,8 @@ test('3. 나가는 글 검사에 걸린 것은 코드로 오고, 보여 줄 때 
   for (const x of en) assert.doesNotMatch(x, HANGUL);
   assert.equal(en[1], "The PR description contains this Mac's user name or path, email address. Use it anyway?");
   assert.equal(en[0], "Didn't reply on owner/repo#3 (it may share bot folder or repository path, this Mac's user name or path, email address).");
-  // 옛 카드(한국어 이름표 목록)는 영어 글에 섞이지 않고 일반 문장으로
-  assert.doesNotMatch(t('notes.svc.note', { ...card, rProblems: '메일 주소' }), HANGUL);
+  // 옛 카드(한국어 이름표 목록)의 모르는 이름은 ko 처럼 그대로 보여요(모든 팩이 같은 글자 params 를 보임, core/l10n.mjs hidesParam)
+  assert.equal(t('notes.svc.note', { ...card, rProblems: '메일 주소' }), "Didn't reply on owner/repo#3 (it may share 메일 주소).");
 });
 
 test('4. 일할 준비가 안 된 까닭은 코드(notReadyWhy)에서 문장마다 만들어요: ko 는 예전 글 그대로, en 은 한 문장', async () => {
