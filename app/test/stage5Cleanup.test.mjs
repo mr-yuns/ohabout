@@ -38,6 +38,14 @@ test('짝 맞춤: main 의 IPC 처리와 preload 의 부르기가 하나씩 짝�
   // 화면이 부르지 않지만 남기기로 한 것(시험 도구 전용).
   const KEPT = {
     devPresence: '개발 실행에서 접속 표시를 확인할 때 시험 도구가 부르는 것(잠자기·잠금·입력 없음 흉내, 설치본에는 처리기가 없음)',
+    flowReview: '다시 검토·협의 요청(조각 2·3)의 메인 처리는 들어왔고 화면 연결은 다음 작업(Task 7)에서 함',
+    flowReviewAccept: '다시 검토·협의 요청(조각 2·3)의 메인 처리는 들어왔고 화면 연결은 다음 작업(Task 7)에서 함',
+    flowReviewDismiss: '다시 검토·협의 요청(조각 2·3)의 메인 처리는 들어왔고 화면 연결은 다음 작업(Task 7)에서 함',
+    flowReviewFromAnswer: '다시 검토·협의 요청(조각 2·3)의 메인 처리는 들어왔고 화면 연결은 다음 작업(Task 7)에서 함',
+    flowConsultSend: '다시 검토·협의 요청(조각 2·3)의 메인 처리는 들어왔고 화면 연결은 다음 작업(Task 7)에서 함',
+    flowConsultDiscard: '다시 검토·협의 요청(조각 2·3)의 메인 처리는 들어왔고 화면 연결은 다음 작업(Task 7)에서 함',
+    flowConsultAnswer: '다시 검토·협의 요청(조각 2·3)의 메인 처리는 들어왔고 화면 연결은 다음 작업(Task 7)에서 함',
+    flowConsultReask: '다시 검토·협의 요청(조각 2·3)의 메인 처리는 들어왔고 화면 연결은 다음 작업(Task 7)에서 함',
   };
   const unused = keys.filter((k) => !new RegExp(`\\b${k}\\b`).test(src));
   assert.deepEqual(unused.filter((k) => !Object.hasOwn(KEPT, k)), [], '화면이 쓰지 않는 preload 항목(남기려면 KEPT 에 까닭과 함께)');

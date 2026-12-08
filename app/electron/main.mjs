@@ -19,6 +19,7 @@ import { plainHttp, serverAddress } from './serverAddress.mjs';
 import { passwordMinOf } from './passwordRule.mjs';
 import { inviteTokenFromUrl, pendingInvite } from '../core/inviteLinks.mjs';
 import { svcRunFromUrl } from '../core/serviceBotText.mjs';
+import { QUOTE_MAX } from '../core/quotes.mjs';
 import { rememberServerId, scopeBaseFor, validServerId } from './serverScope.mjs';
 import { Orchestrator } from './orchestrator.mjs';
 import { claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, followedClaudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
@@ -1559,7 +1560,8 @@ orchestrator.on('review', (roomId, entry) => {
 // 작업 흐름: 이 방의 흐름 상태가 바뀌면(제안·결과 도착, 작업 시작·끝, 멈춤) 화면에 알립니다. 확인할 것이 생기면 macOS 알림도 띄웁니다.
 orchestrator.on('flow', (roomId, state) => { send('flow:changed', { roomId, state }); remoteAi.workspace(roomId); }); // 폰의 작업 공간 화면도 시작 줄(할 일 도착·도는 작업)을 다시 받음
 orchestrator.on('flowReview', (roomId, { kind, entry, roomTitle }) => {
-  if (!entry || (win && win.isFocused() && currentRoom === roomId) || !notifySupported() || osNotifyOff()) return;
+  // A consult draft or a review card stays on the screen only (they are this person's own next click, not an arrival).
+  if (!entry || kind === 'consult' || kind === 'review' || (win && win.isFocused() && currentRoom === roomId) || !notifySupported() || osNotifyOff()) return;
   const n = new Notification({
     title: kind === 'brief' ? t('desktop.notify.flowBrief') : kind === 'plan' ? t('desktop.notify.flowPlan') : entry.outcome === 'blocked' ? t('desktop.notify.flowBlocked') : entry.outcome === 'ask' ? t('desktop.notify.flowAsk') : t('desktop.notify.flowDone'),
     subtitle: stripBidi(roomTitle || '').slice(0, 200), body: plainPreview(kind === 'brief' ? entry.summary?.goal || '' : kind === 'plan' ? (entry.items || []).map((i) => i.title).join(', ') : entry.title || ''),
@@ -3529,6 +3531,45 @@ handle('flow:direction', (roomId, action, payload) => {
   }
   return orchestrator.flowDirectionDiscard(id);
 });
+// Re-review and consults (pieces 2·3). Every one is this person's own click: a review stays on this Mac, a consult goes out only from flow:consultSend,
+// and an answer or a re-ask is checked again by the server (target only, asker only, one answer).
+const reviewIds = (ids) => {
+  if (!Array.isArray(ids) || !ids.length || ids.length > QUOTE_MAX) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return [...new Set(ids.map((x) => idNo(x, 'messageNo')))];
+};
+const CONSULT_CHOICES = ['A', 'B', 'C', 'other'];
+const consultDue = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v !== 'string' || v.length > 40 || !Number.isFinite(Date.parse(v))) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return new Date(Date.parse(v)).toISOString();
+};
+const consultEdits = (e) => {
+  if (e === null || e === undefined) return {};
+  if (typeof e !== 'object' || Array.isArray(e)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  const out = {};
+  if (e.issue !== undefined) out.issue = cleanText(e.issue, 300, 'fixBody');
+  if (e.why !== undefined) out.why = cleanText(e.why, 300, 'fixBody');
+  if (e.options !== undefined) {
+    if (!Array.isArray(e.options) || e.options.length < 2 || e.options.length > 3) throw localError(t('main.app.couldntProcessRequestPlease'));
+    out.options = e.options.map((o) => ({ text: cleanText(o?.text, 200, 'fixBody'), impact: cleanText(o?.impact, 200, 'fixBody') }));
+  }
+  if (e.noGroundsShown === true) out.noGroundsShown = true;
+  return out;
+};
+handle('flow:review', (roomId, ids) => orchestrator.flowReview(roomNo(roomId), reviewIds(ids)));
+handle('flow:reviewAccept', (roomId, logId) => orchestrator.flowReviewAccept(roomNo(roomId), uuid(logId, 'entryNo')));
+handle('flow:reviewDismiss', (roomId) => orchestrator.flowReviewDismiss(roomNo(roomId)));
+handle('flow:reviewFromAnswer', (roomId) => orchestrator.flowReviewFromAnswer(roomNo(roomId)));
+handle('flow:consultSend', (roomId, draftId, to, dueAt, edits) => orchestrator.flowConsultSend(roomNo(roomId), uuid(draftId, 'entryNo'), to === null || to === undefined ? null : idNo(to), consultDue(dueAt), consultEdits(edits)));
+handle('flow:consultDiscard', (roomId, draftId) => orchestrator.flowConsultDiscard(roomNo(roomId), uuid(draftId, 'entryNo')));
+handle('flow:consultAnswer', (roomId, qid, choice, note, files) => {
+  const id = roomNo(roomId);
+  const text = cleanText(note, 500, 'decisionNote');
+  if (!CONSULT_CHOICES.includes(choice) || (choice === 'other' && !text.trim())) throw localError(t('main.app.couldntProcessRequestPlease'));
+  if (files !== undefined && files !== null && (!Array.isArray(files) || files.length > 5)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return orchestrator.flowConsultAnswer(id, idNo(qid, 'questionNo'), choice, text, (files || []).map(fileNo));
+});
+handle('flow:consultReask', (roomId, qid, to) => orchestrator.flowConsultReask(roomNo(roomId), idNo(qid, 'questionNo'), idNo(to)));
 // [시작]·[지시 더하기](3a-2): 작업 공간이 없으면 [시작]이 열어요(Mac 은 넘겨받기 확인 창 길이 있음). carry: true·false·null(옛 세션이 있으면 고르게 ws_choose).
 const flowCarry = (v) => (v === true || v === false ? v : null);
 const flowTakeover = async (other) => (await confirmBox(workspaceTakeoverText(other))).ok;

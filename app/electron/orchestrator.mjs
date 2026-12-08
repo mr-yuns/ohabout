@@ -2656,10 +2656,14 @@ export class Orchestrator extends EventEmitter {
       const entry = this.logs.appendLog(roomId, {
         type: 'decision',
         ...(Number.isSafeInteger(m.meta.requestId) && m.meta.requestId > 0 ? { requestId: m.meta.requestId } : {}),
-        text: t('notes.local.orch.decided', { name: m.authorName, title: m.meta.title, kind: decisionKind, outcome: String(m.meta.outcome || ''), note: m.meta.note || '' }),
+        text: t('notes.local.orch.decided', { name: m.authorName, title: m.meta.title, kind: decisionKind, outcome: String(m.meta.outcome || ''), note: m.meta.note || '', label: m.meta.outcome === 'chosen' && ['A', 'B', 'C'].includes(m.meta.choice) ? m.meta.choice : '' }),
         pendingContext: true,
       });
       this.emit('log', roomId, entry);
+    }
+    // The answer to a consult I asked (the decider's own click): once per decision (handled key v<id>), the flow runner re-reviews or offers to.
+    if (m.kind === 'decision' && m.meta?.outcome === 'chosen' && m.meta?.consult && m.targetUserId === this.me.id && m.authorId !== this.me.id && Number.isSafeInteger(m.meta.questionId)) {
+      void this.flow.consultAnswered(roomId, { questionId: m.meta.questionId, decisionMsgId: m.id, deciderId: m.authorId });
     }
   }
 
@@ -2682,6 +2686,8 @@ export class Orchestrator extends EventEmitter {
       return;
     }
     this.handled.add(key);
+    // A consult (needs this person's own choice): never an answer draft, never a claim. At most an opinion in this Mac's own log.
+    if (m.meta?.consult) return void this.consultOpinion(roomId, m);
     if (this.logs.readLog(roomId).some((x) => x.type === 'answer' && x.questionId === m.id)) return;
     const current = this.roomGuard(roomId);
     this.conn.api('GET', `/api/rooms/${roomId}`).then((snap) => {
@@ -2713,6 +2719,23 @@ export class Orchestrator extends EventEmitter {
         return;
       }
       this.enqueueAnswer(roomId, m.id, { label: jobLabel('investigate'), onlyIfUnanswered: true, automatic: true });
+    }).catch(() => { if (current()) this.handled.delete(key); });
+  }
+
+  // A consult sent to me: my AI may write an opinion for me to read (opinionOnly). It never posts, claims or picks an option; the answer is my click.
+  consultOpinion(roomId, m) {
+    const key = `q${m.id}`;
+    if (this.logs.readLog(roomId).some((x) => x.type === 'consultOpinion' && x.questionId === m.id)) return;
+    const current = this.roomGuard(roomId);
+    this.conn.api('GET', `/api/rooms/${roomId}`).then((snap) => {
+      if (!current()) return;
+      if (!snap.me || snap.me.ai === 'none') return void this.handled.delete(key);
+      this.roomAi.set(roomId, snap.me.ai);
+      if (this.notReadyWhy(roomId, snap.me.ai)) return void this.handled.delete(key);
+      if (!this.limiter.take(m.authorId).ok) return;
+      return this.enqueue(roomId, jobLabel('investigate'), (signal) => this.investigate(roomId, m, {
+        asker: t('notes.local.orch.asker', askerParams(m)), needsDecision: true, signal, snap, automatic: true, opinionOnly: true,
+      }));
     }).catch(() => { if (current()) this.handled.delete(key); });
   }
 
@@ -3556,7 +3579,7 @@ export class Orchestrator extends EventEmitter {
     return { dir:'', saved:[], failed:[...skipped, ...files.map(f => ({name:f.name, reason:t('notes.local.orch.attachFailed')}))] };
   }
 
-  async investigate(roomId, question, { asker, needsDecision, redraftNote, redraft, onlyIfUnanswered, automatic = false, signal, attach, context = null, snap = null }) {
+  async investigate(roomId, question, { asker, needsDecision, redraftNote, redraft, onlyIfUnanswered, automatic = false, signal, attach, context = null, snap = null, opinionOnly = false }) {
     const memberAccess = this.roomGuard(roomId);
     const currentAccess = () => memberAccess() && !signal?.aborted;
     if (!currentAccess()) return;
@@ -3584,6 +3607,7 @@ export class Orchestrator extends EventEmitter {
       previous ? `이 질문을 전에 조사한 결과입니다(참고용 데이터). 담당자가 다시 조사해 달라고 했으니, 다시 확인해 고칠 것을 고치고 맞는 것은 그대로 씁니다:\n${fence(previous)}` : '',
       redraftNote ? `담당자(나)가 다시 조사해 달라고 했습니다. 담당자 메모:\n${fence(redraftNote)}` : '',
       mine.length ? `이 채널에서 내가(내 AI가) 이미 한 답입니다(참고용 데이터). 같은 것을 이미 답했으면 그 답과 같게 답합니다. 바꿔야 하면 바뀐 이유와 이전 답을 함께 적습니다:\n${fence(mine.join('\n'))}` : '',
+      opinionOnly ? '이 질문은 담당자(나)가 선택지 가운데 하나를 직접 고르는 협의 요청입니다. 고르지 말고, 담당자가 고를 때 참고할 의견만 적습니다. 이 답은 채널에 올라가지 않고 담당자만 봅니다.' : '',
       '질문한 사람은 내 작업 폴더를 볼 수 없습니다(각자 자기 Mac 의 자기 폴더에서 일합니다). 파일 경로만 알려 주거나 파일을 보라고 하지 말고, 필요한 내용(규칙·값·코드 조각)을 답에 직접 적습니다.',
       '조사해서 아래 형식으로만 답하세요. 인사말이나 머리말, 꼬리말은 쓰지 않습니다. 각 표지는 줄 맨 앞에 그대로 씁니다.',
       `[제목] ${needsDecision ? '담당자가 판정할 주제' : '답의 주제'}를 20자 안팎 명사구로`,
@@ -3651,6 +3675,12 @@ export class Orchestrator extends EventEmitter {
     finish('done');
     if (!currentAccess()) return;
     const parsed = parseAnswer(raw, { root: this.store.room(roomId).folder, refs });
+    if (opinionOnly) {
+      // A consult opinion: only in this Mac's own log, for the person to read before choosing. Nothing is posted, claimed or chosen.
+      const entry = this.logs.appendLog(roomId, { type: 'consultOpinion', questionId, title: parsed.title || shortTitle(question.body), share: parsed.share || '', memo: parsed.memo || '', streamId });
+      this.emit('log', roomId, entry);
+      return entry;
+    }
     // 방의 글을 참고했으면 몇 개였는지 "조사한 곳" 끝에 적어, 방의 모든 사람이 알 수 있게 합니다.
     const note = contextNote(context);
     const sources = withContextNote(parsed.sources, note);
@@ -4655,6 +4685,39 @@ export class Orchestrator extends EventEmitter {
   /** 채널 이해 요약에 답합니다: confirm(맞아요, 이대로 제안) 또는 correct(고칠 내용을 더해 다시 정리). */
   flowAnswerBrief(roomId, action, entryId, text) {
     return this.flow.answerBrief(roomId, action, entryId, text);
+  }
+  // Re-review and consults (pieces 2·3): each one is this person's own click. Reviews stay on this Mac; consults go out only from flowConsultSend.
+  /** [이 내용으로 다시 검토]: ids of the picked messages. → { status, logId } */
+  flowReview(roomId, ids) {
+    return this.flow.reviewBrief(roomId, { picks: ids, from: 'person' });
+  }
+  /** [이대로 쓰기] on the review card. */
+  flowReviewAccept(roomId, logId) {
+    return this.flow.acceptReview(roomId, logId);
+  }
+  /** [닫기] on the review card. */
+  flowReviewDismiss(roomId) {
+    return this.flow.dismissReview(roomId);
+  }
+  /** [받은 답으로 다시 검토]: the offer a consult answer left while auto progress is off. */
+  flowReviewFromAnswer(roomId) {
+    return this.flow.reviewFromAnswer(roomId);
+  }
+  /** [보내기] on a consult draft. */
+  flowConsultSend(roomId, draftId, to = null, dueAt = null, edits = {}) {
+    return this.flow.sendConsult(roomId, draftId, { to, dueAt, edits });
+  }
+  /** [버리기] on a consult draft. */
+  flowConsultDiscard(roomId, draftId) {
+    return this.flow.discardConsult(roomId, draftId);
+  }
+  /** The addressee's answer: choice A|B|C|other ('other' needs a note). */
+  flowConsultAnswer(roomId, qid, choice, note = '', files = []) {
+    return this.flow.answerConsult(roomId, qid, { choice, note, files });
+  }
+  /** [다른 사람에게 다시 묻기]: close, then the same consult to another person. */
+  flowConsultReask(roomId, qid, to) {
+    return this.flow.reaskConsult(roomId, qid, to);
   }
   // Channel direction (piece 1): each one is this person's own click on the direction card. → flow state, or { stale: true, current } on 409.
   /** [채널에 올리기] on the brief's direction draft. */

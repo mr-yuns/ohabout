@@ -60,6 +60,7 @@ export class FakeServer {
     this.directionAnswers = []; // [{ userId, rev, rows, note, at }] (opened shape)
     this.directionPuts = []; // accepted PUT /direction bodies { userId, baseRev, direction }
     this.directionLines = []; // the "everyone agreed" system lines { userId, rev }
+    this.decisions = []; // decision rows (opened shape, as content.mjs openDecision returns them): consult answers and closes
   }
 
   attach(userId, orch) {
@@ -110,6 +111,21 @@ export class FakeServer {
     return this.post(userId, { kind: 'chat', body, threadId, ...(replyTo ? { meta: { replyTo } } : {}) });
   }
 
+  /** The author edits a message (bodyRev goes up, like server.js editMessage). */
+  editPost(id, body) {
+    const msg = this.messages.find((x) => x.id === id);
+    Object.assign(msg, { body: String(body), bodyRev: (msg.bodyRev || 0) + 1, editedAt: iso() });
+    this.broadcast('message.updated', this.messageOut(msg));
+    return msg;
+  }
+  /** The author deletes a message (the body goes away). */
+  deletePost(id) {
+    const msg = this.messages.find((x) => x.id === id);
+    Object.assign(msg, { body: '', deleted: true });
+    this.broadcast('message.updated', this.messageOut(msg));
+    return msg;
+  }
+
   post(userId, b) {
     // 같은 clientId 로 다시 보내면 같은 글(서버의 postedMessages 처럼, 한 번만 만듦)
     this.clientIds ||= new Map();
@@ -119,7 +135,7 @@ export class FakeServer {
     const kind = b.kind || 'chat';
     const m = {
       id: ++this.seq, roomId: 1, kind, authorId: userId, authorName: me.name, authorIsAi: !!b.asAi, authorRole: me.role, targetUserId: null, targetName: null,
-      parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), ...(b.l10n ? { l10n: b.l10n } : {}), meta: {}, deleted: false, createdAt: new Date().toISOString(),
+      parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), ...(b.l10n ? { l10n: b.l10n } : {}), meta: {}, deleted: false, bodyRev: 0, createdAt: new Date().toISOString(),
     };
     if (kind === 'question') {
       if (this.failQuestions) throw this.failQuestions;
@@ -128,8 +144,14 @@ export class FakeServer {
       if (target.userId === userId) throw refuse(400, 'self_question', '나에게는 질문할 수 없어요.');
       m.targetUserId = target.userId;
       m.targetName = target.name;
-      m.meta = { needsDecision: !!b.meta?.needsDecision };
+      m.meta = { needsDecision: !!b.meta?.needsDecision, ...(typeof b.meta?.dueAt === 'string' ? { dueAt: b.meta.dueAt } : {}) };
       if (Array.isArray(b.targetUserIds) && b.targetUserIds.length > 1) m.meta.targets = b.targetUserIds.map((id) => ({ userId: id, name: this.member(id).name }));
+      // Consult (content.mjs: top-level b.consult, only on a person's single-target question that needs a decision). The fake keeps the opened shape.
+      if (b.consult !== undefined) {
+        const c = b.consult;
+        if (b.asAi || !b.meta?.needsDecision || m.meta.targets || !c?.issue || !Array.isArray(c.options) || c.options.length < 2 || c.options.length > 3) throw refuse(400, 'bad_consult', '협의 요청의 모양이 맞지 않아요.');
+        m.meta.consult = copy(c);
+      }
     }
     if (kind === 'ai_draft') {
       const q = this.messages.find((x) => x.id === b.parentId && x.kind === 'question');
@@ -201,6 +223,45 @@ export class FakeServer {
     return this.directionChanged();
   }
 
+  // server.js answerConsult / closeConsultRoute, plaintext: the target alone answers (403 consult_not_target), the asker alone closes
+  // (403 consult_not_asker), and one of the two wins (409 decided with the decision that won). The decision row and message carry the
+  // opened choice, as content.mjs openDecision / openMessage give them.
+  consultRoute(user, qid, action, b) {
+    const me = this.member(user.id);
+    if (!me) throw refuse(403, 'not_member', '이 방의 구성원만 쓸 수 있어요.');
+    const q = this.messages.find((x) => x.id === qid && x.kind === 'question' && x.meta?.consult);
+    if (!q) throw refuse(404, 'no_message', '메시지를 찾을 수 없어요.');
+    if (action === 'answer' && (q.meta.targets || q.targetUserId !== user.id)) throw refuse(403, 'consult_not_target', '이 요청은 받은 사람만 답할 수 있어요.');
+    if (action === 'close' && q.authorId !== user.id) throw refuse(403, 'consult_not_asker', '요청을 보낸 사람만 닫을 수 있어요.');
+    const done = this.decisions.find((d) => d.questionId === qid);
+    if (done || q.meta.closed) throw refuse(409, 'decided', done?.outcome === 'chosen' ? '이미 판정한 요청이에요.' : '닫힌 요청이에요.', { decision: copy(done || { outcome: 'closed' }) });
+    const reqMeta = { questionId: qid, questionRev: q.bodyRev || 0, consult: true, askerId: q.authorId, decisionKind: 'tech', ...(q.meta.dueAt ? { dueAt: q.meta.dueAt } : {}) };
+    const at = iso();
+    const base = { roomId: 1, authorName: me.name, authorIsAi: false, authorRole: me.role, threadId: null, deleted: false, bodyRev: 0, createdAt: at };
+    const request = { ...base, id: ++this.seq, kind: 'decision_request', authorId: user.id, targetUserId: action === 'answer' ? user.id : q.targetUserId, parentId: qid, body: q.meta.consult.issue, meta: reqMeta };
+    this.messages.push(request);
+    if (action === 'close') {
+      q.meta.closed = true;
+      const decision = { id: this.decisions.length + 1, roomId: 1, requestId: request.id, questionId: qid, outcome: 'closed', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note: '', decisionKind: 'tech', createdAt: at };
+      this.decisions.push(decision);
+      this.broadcast('message.created', this.messageOut(request));
+      this.broadcast('message.updated', this.messageOut(q));
+      return { decision: copy(decision) };
+    }
+    const choice = b.choice;
+    const option = q.meta.consult.options.find((o) => o.label === choice);
+    const note = String(b.note || '').trim();
+    if (!(choice === 'other' ? note : option)) throw refuse(400, 'bad_consult', '협의 요청의 모양이 맞지 않아요.');
+    const optionText = option?.text || '';
+    const decision = { id: this.decisions.length + 1, roomId: 1, requestId: request.id, questionId: qid, outcome: 'chosen', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note, choice, optionText, decisionKind: 'tech', createdAt: at };
+    this.decisions.push(decision);
+    const message = { ...base, id: ++this.seq, kind: 'decision', authorId: user.id, targetUserId: q.authorId, parentId: request.id, body: note || 'chosen', meta: { ...reqMeta, outcome: 'chosen', requestId: request.id, title: q.meta.consult.issue, choice, optionText, note } };
+    this.messages.push(message);
+    this.broadcast('message.created', this.messageOut(request));
+    this.broadcast('message.created', this.messageOut(message));
+    return { request: this.messageOut(request), decision: copy(decision), message: this.messageOut(message) };
+  }
+
   /** 그 사용자의 앱이 쓰는 연결(조정부의 connection 자리). */
   connect(user) {
     const server = this;
@@ -263,7 +324,7 @@ export class FakeServer {
           : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: 1, until: new Date(adv.until).toISOString() }] : [],
       };
     }
-    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: [], artifacts: [], directionAnswers: this.directionAnswersOut() };
+    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: copy(this.decisions), artifacts: [], directionAnswers: this.directionAnswersOut() };
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?after=(\d+)$/.exec(path))) return { messages: this.messages.filter((x) => x.id > Number(m[1]) && !x.threadId).map((x) => this.messageOut(x)), hasNewer: false };
     // 앞·뒤 쪽 읽기(limit 포함): 서버의 messageWindow 처럼 방 본문의 글만, 한 쪽에 limit 개까지
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?(before|after)=(\d+)&limit=(\d+)$/.exec(path))) {
@@ -289,6 +350,16 @@ export class FakeServer {
       if (!msg) throw refuse(404, 'no_message', '메시지를 찾을 수 없어요.');
       return { message: this.messageOut(msg) };
     }
+    // Batched originals for picked messages (server.js quote-originals): the messages as stored, for this room only.
+    if (method === 'GET' && (m = /^\/api\/rooms\/1\/quote-originals\?ids=([\d,]+)$/.exec(path))) {
+      const ids = m[1].split(',').map(Number);
+      return { messages: this.messages.filter((x) => ids.includes(x.id)).map((x) => this.messageOut(x)) };
+    }
+    // A consult ends only by the target's answer or the asker's close (server.js consults/:qid/answer|close).
+    if (method === 'POST' && (m = /^\/api\/rooms\/1\/messages\/(\d+)\/(close|claim)$/.exec(path)) && this.messages.find((x) => x.id === Number(m[1]))?.meta?.consult) {
+      throw refuse(400, 'bad_consult', '협의 요청의 모양이 맞지 않아요.');
+    }
+    if (method === 'POST' && (m = /^\/api\/rooms\/1\/consults\/(\d+)\/(answer|close)$/.exec(path))) return this.consultRoute(user, Number(m[1]), m[2], b || {});
     if (method === 'POST' && (m = /^\/api\/rooms\/1\/messages\/(\d+)\/close$/.exec(path))) {
       const msg = this.messages.find((x) => x.id === Number(m[1]));
       if (msg?.kind === 'question') msg.meta.closed = true;
@@ -606,7 +677,7 @@ export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-'))
  * acp: 참이면 ACP 실행부(runners.acp)도 같은 가짜 AI 로 둬요(기본은 없음: ACP 내 AI 는 실행부가 없다고 봄).
  * confirm(req): 단계를 넘길지 묻는 확인 창의 답({ ok, dismissed } 또는 null). 물은 것은 confirms 에 적힙니다.
  */
-export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(1).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(1).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150, acp = false } = {}) {
+export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(1).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(1).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150, acp = false, readDocument = null } = {}) {
   const calls = [];
   const confirms = [];
   const notices = [];
@@ -637,7 +708,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     },
     // 이 Mac 의 실제 Claude·Codex 설정을 읽지 않게(시험은 사람의 설정에 기대지 않음, Codex 를 띄우지 않음)
     // 세션 이름 짓기도 가짜로(이 Mac 의 실제 Claude·Codex 세션 파일을 건드리거나 Codex 를 띄우지 않게)
-    deps: { store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
+    deps: { ...(readDocument ? { readDocument } : {}), store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
   });
   orch.on('error', (roomId, e) => errors.push(e.message));
   orch.on('notice', (roomId, text) => notices.push(text));

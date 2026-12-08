@@ -16,14 +16,23 @@
 // "단계 방문"은 단계 번호와 방의 stageSeq 를 묶은 열쇠입니다(같은 단계에 다시 들어오면 새로 시작).
 import {
   advanceCheck, advanceQuestion, answerBasis, briefPrompt, checkDirectionDiff, checkDirectionQuotes, briefWaits, dependencyKey, uniqueHeld, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, parseBriefAnswer, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
-  questionTargets, relativePaths, repliedQuestion, resolveQuestions, sensitiveReason, visitKey, workPrompt, SELF_ANSWER_MAX, SELF_ANSWERS_MAX,
+  questionTargets, quoteGrounds, relativePaths, repliedQuestion, resolveQuestions, reviewPrompt, reviewSources, sensitiveReason, visitKey, workPrompt, SELF_ANSWER_MAX, SELF_ANSWERS_MAX,
   FAILS_MAX, HANDOFF_MAX, PLAN_ITEMS_MAX, PLAN_QUESTIONS_MAX, PLAN_TRIES_MAX, PLAN_WHY, TASK_NOTE_MAX, TASK_TITLE_MAX, WAIT_QUESTIONS_MAX, WORK_QUESTIONS_MAX,
 } from './flow.mjs';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import * as appLog from './appLog.mjs';
 import { scopedAiOptions, storedAiOptions, runAiOptions } from './aiOptions.mjs';
-import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, directionDiff, directionDraft, planCards, sourceStatus, takeJson, withCards } from './flowBrief.mjs';
+import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, consultDraft, directionDiff, directionDraft, planCards, reviewAnswer, sourceStatus, takeJson, withCards } from './flowBrief.mjs';
+import { alreadyIn, chatSources, checkReviewQuotes, diffSections, mergeChanges, newLinks, pickKeys, reviewFingerprint } from './review.mjs';
+import { cleanConsult, consultTarget } from './consult.mjs';
+import { collectAttachments, saveAttachments } from './attachments.mjs';
+import { textAttachments } from './textAttachment.mjs';
+import { readPlanDocument } from './linkPreview.mjs';
+import { explainSensitive } from './secrets.mjs';
+import { QUOTE_KINDS, QUOTE_MAX, quoteOf } from '../core/quotes.mjs';
 import { DIRECTION_ROWS_MAX, ROW_TEXT_MAX, agreedShape, cleanRows, directionStatus, mineOf, withSince } from './direction.mjs';
 import { stoppedBy } from './aiError.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
@@ -107,6 +116,35 @@ const briefDraft = (entry, rev = 0) => (!rev && entry?.direction?.rows?.length &
 const rowSig = (r) => JSON.stringify({ ...r, since: 0 }); // same comparison as withSince
 
 const carriedOf = (all, taskId) => ((all || {})[taskId] || []).map((x) => (typeof x === 'string' ? { text: x } : x)).filter((x) => x && typeof x.text === 'string');
+
+// Re-review and consult requests (pieces 2·3). Review results stay in this Mac's private log; the store keeps pointers only.
+const REVIEWS_MAX = 20; // remembered review fingerprints → log entry (same input → the same card, no AI run)
+const REVIEW_DOCS_CHARS = 60000; // new links and files read for one review, together (the brief's context budget keeps room for the rest)
+const CONSULT_PICK_KINDS = [...QUOTE_KINDS, 'decision']; // a consult answer reviews the question and its decision message
+const CONSULT_CHOICES = ['A', 'B', 'C', 'other'];
+const CONSULTS_SHOWN = 10;
+const nameKey = (v) => String(v ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+// Every json block at the end of an answer, last first (a consult may sit in its own block after the summary block).
+function jsonBlocks(text, max = 3) {
+  const out = [];
+  let rest = String(text || '');
+  for (let i = 0; i < max; i++) {
+    const { json, rest: next } = takeJson(rest);
+    if (next === rest) break;
+    if (json) out.push(json);
+    rest = next;
+  }
+  return out;
+}
+// A consult answer reads as its chosen option for the AI (the decision body alone is only the note). Same words as prompts.mjs decidedLabel.
+function decisionSource(m) {
+  if (m?.kind !== 'decision' || m.meta?.outcome !== 'chosen' || m.deleted || m.locked) return m;
+  const { choice, optionText = '', note = '' } = m.meta;
+  const head = choice === 'other' ? `다른 방법 — ${oneLineName(note, 200)}` : `${oneLineName(choice, 4)}안 선택${optionText ? ` — ${oneLineName(optionText, 200)}` : ''}`; // hangul-ok: AI 프롬프트 데이터(판정 줄, prompts.mjs decidedLabel 과 같은 말)
+  return { ...m, body: [head, choice !== 'other' ? String(note || '').trim() : ''].filter(Boolean).join('\n') };
+}
+// The consult question's body: plain lines for old apps and for the AIs that read the channel (the options themselves are sealed in consult).
+const consultBody = (c) => [c.issue, c.why, ...c.options.map((x) => `${x.label}. ${x.text}${x.impact ? ` — ${x.impact}` : ''}`)].filter(Boolean).join('\n');
 
 // The one-row revise prompt (a tool-less once/safe run). Members' text goes in data fences.
 function reviseRowPrompt({ row, stage, instruction, members, guide = '', brief = '' }) {
@@ -272,6 +310,8 @@ export class FlowRunner {
       ...(this.o.workspaceAi ? { wsReady: this.o.isReady(roomId, this.o.workspaceAi(roomId)), wsNotReady: this.o.notReadyReason(roomId, this.o.workspaceAi(roomId)) } : {}),
       brief: this.briefView(roomId), // 지금 기준 문서의 자료 읽기 상태와 채널 이해 요약(확인 대기면 confirm 'wait')
       direction: this.directionView(roomId), // channel direction: { rev, status, mine, draft, diff, locked } (rev·status·mine are the sim observation fields)
+      review: this.reviewView(roomId), // re-review card (pieces 2·3): { status, logId, changes, basis, offer, … } or null
+      consults: this.consultsView(roomId), // consult requests this person drafted or sent: [{ id, to, status, overdue, hinted, … }]
     };
   }
 
@@ -611,6 +651,414 @@ export class FlowRunner {
     return this.state(roomId);
   }
 
+  // ---------- Re-review from picked messages and consult requests (pieces 2·3)
+  // A review rewrites the current brief from the picked messages only (plus new links and files in them) and stays on this Mac: no route,
+  // timer or event here writes review text to the server. A consult is only drafted by an AI; sending, answering and re-asking are each one
+  // person's click (sendConsult / answerConsult / reaskConsult). Nothing picks an option for anyone, and a due date decides nothing.
+
+  /** The re-review card for the screen: { status, logId, at, basis, basisAt, picked, newSources, changes, directionDiff, none, consultId, staleTasks, solo, offer } or null. */
+  reviewView(roomId) {
+    const r = this.o.store.room(roomId).review;
+    if (!r || typeof r !== 'object') return null;
+    const log = r.logId || r.offer ? this.o.logs.readLog(roomId) : [];
+    const e = r.logId ? log.find((x) => x.id === r.logId && x.type === 'brief' && x.review) : null;
+    const basis = e?.basis ? log.find((x) => x.id === e.basis && x.type === 'brief') : null;
+    const d = this.dirs.get(roomId);
+    return {
+      status: r.status || null, logId: e ? e.id : null, at: e?.at || null, basis: e?.basis || null, basisAt: basis?.at || null,
+      picked: e?.picks?.length || 0, newSources: e?.newSources || [], changes: e?.review?.changes || [], directionDiff: e?.review?.directionDiff || null,
+      none: !!e?.review?.none, consultId: e?.consultId || null, staleTasks: Array.isArray(r.staleTasks) ? r.staleTasks : [], solo: d?.members.length ? soloOf(d.members) : false,
+      offer: r.offer && Number.isSafeInteger(r.offer.questionId) ? { questionId: r.offer.questionId, decisionMsgId: r.offer.decisionMsgId } : null,
+    };
+  }
+
+  /** Consult requests this person's AI drafted or this person sent (newest last): drafts are local until a click sends them. */
+  consultsView(roomId) {
+    const now = Date.now();
+    return this.o.logs.readLog(roomId).filter((e) => e.type === 'consult' && e.status !== 'discarded').slice(-CONSULTS_SHOWN).map((e) => ({
+      id: e.id, status: e.status, to: e.to ?? null, overdue: e.status === 'sent' && Date.parse(e.dueAt || '') < now, hinted: !!e.hint, hint: e.hint || null,
+      named: e.named ?? null, namedName: e.namedName || '', emptySeat: !!e.emptySeat, solo: !!e.solo, noGrounds: !e.quotes?.length,
+      issue: e.issue || '', why: e.why || '', options: e.options || [], quotes: e.quotes || [], stageId: e.stageId || '', messageId: e.messageId ?? null,
+      dueAt: e.dueAt || null, origin: e.origin || '', reaskedFrom: e.reaskedFrom ?? null, at: e.at,
+    }));
+  }
+
+  showReview(roomId, { status, logId = null, staleTasks }) {
+    this.o.store.setRoom(roomId, { review: { status, logId, at: Date.now(), ...(staleTasks ? { staleTasks } : {}) } });
+    this.report(roomId);
+    return { status, logId };
+  }
+
+  // The review entries on the current brief's chain: the ones it was built from, and the ones made on any of them.
+  reviewChain(roomId, entry) {
+    const log = this.o.logs.readLog(roomId);
+    const ids = new Set();
+    for (let e = entry; e && ids.size < 50; e = e.basis ? log.find((x) => x.id === e.basis && x.type === 'brief') : null) ids.add(e.id);
+    return log.filter((x) => x.type === 'brief' && x.review && (ids.has(x.id) || ids.has(x.basis)));
+  }
+
+  /**
+   * [다시 검토]: one AI run that rewrites the current brief from the picked messages (re-fetched from the server; screen copies are never
+   * used). from: 'person' (the pick bar) | 'consult' (a consult answer: the question and its decision). Same input → the stored card (reused);
+   * every pick already reviewed on this chain → alreadyIn. No server write. → { status: 'shown'|'reused'|'alreadyIn'|'none'|'failed', logId }
+   */
+  async reviewBrief(roomId, { picks = [], from = 'person', decisionId = null } = {}) {
+    const o = this.o;
+    const stillMember = o.roomGuard(roomId);
+    const gone = () => friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+    const ids = [...new Set((Array.isArray(picks) ? picks : []).map((p) => (p && typeof p === 'object' ? p.id : p)).filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, QUOTE_MAX);
+    const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
+    if (!stillMember()) throw gone();
+    this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
+    const mark = o.store.room(roomId).brief;
+    const prev = this.currentBrief(roomId);
+    const cur = currentStage(snap.room);
+    if (!snap.room?.flow || !cur || !prev || !ids.length) throw friendly(t('flow.review.pickNote'), 'no_brief');
+    if (!snap.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
+    const kinds = from === 'consult' ? CONSULT_PICK_KINDS : QUOTE_KINDS;
+    const got = await o.quoteOriginals(roomId, ids.map((id) => ({ id })));
+    if (!stillMember()) throw gone();
+    if (!got?.size) return this.showReview(roomId, { status: 'failed' }); // the originals could not be read: nothing is trusted
+    const originals = new Map([...got].map(([id, m]) => [id, m ? decisionSource(m) : m]));
+    const keys = pickKeys(originals, { kinds });
+    // The pick is the server original itself (quoteCheck then only passes a live, readable message); a deleted or locked one is not a source.
+    const chat = chatSources(ids.map((id) => { const m = originals.get(id); return m && !m.deleted && !m.locked && typeof m.body === 'string' ? quoteOf(m) : { id }; }), originals, { kinds });
+    const used = chat.map((c) => originals.get(c.id));
+    const links = newLinks(chat.map((c) => c.text), linkList(snap.room.link)); // channel links are never re-read here (a changed one re-runs the brief)
+    const { files } = collectAttachments(used[0] || null, used.slice(1));
+    const fp = reviewFingerprint({ mark, basisId: prev.id, picks: keys, links, files: files.map((f) => f.id), decisionId });
+    const hit = (o.store.room(roomId).reviews || []).find((x) => x.fp === fp);
+    if (hit) return this.showReview(roomId, { status: 'reused', logId: hit.logId });
+    if (!chat.length && !links.length && !files.length) return this.showReview(roomId, { status: 'none' });
+    if (alreadyIn(keys, this.reviewChain(roomId, prev), { decisionId, links, files: files.map((f) => f.id) })) return this.showReview(roomId, { status: 'alreadyIn' });
+    o.store.setRoom(roomId, { review: { status: 'running', logId: null, at: Date.now() } });
+    this.report(roomId);
+    const job = (signal) => this.runReview(roomId, { snap, prev, chat, links, files, keys, fp, from, decisionId, cur, signal });
+    const out = await o.enqueue(roomId, jobLabel('flowPlan'), job, { propagate: true, why: 'flow' }).catch((e) => {
+      if (!stillMember()) throw gone();
+      appLog.warn('flow', 're-review failed', e);
+      return null;
+    });
+    return out || this.showReview(roomId, { status: 'failed' });
+  }
+
+  async runReview(roomId, { snap, prev, chat, links, files, keys, fp, from, decisionId, cur, signal }) {
+    const o = this.o;
+    const stillMember = o.roomGuard(roomId);
+    const streamId = `r${Date.now()}`;
+    const task = o.logs.appendLog(roomId, { type: 'task', status: 'running', flow: 'review', text: t('flow.review.running'), streamId, reviewFp: fp, by: from });
+    o.emit('log', roomId, task);
+    const finish = (status) => o.emit('log', roomId, o.logs.updateLog(roomId, task.id, { status }));
+    let dir = '';
+    try {
+      // New links: the same reader and filter as the brief's channel links (a body that looks like a secret is dropped), within one length budget.
+      const read = o.readDocument || readPlanDocument;
+      const documents = [];
+      let size = 0;
+      for (const doc of await Promise.all(links.map((url) => Promise.resolve().then(() => read(url, { signal })).catch(() => null)))) {
+        if (!doc || typeof doc.text !== 'string' || !doc.text.trim() || explainSensitive(doc.text) || size + doc.text.length > REVIEW_DOCS_CHARS) continue;
+        size += doc.text.length;
+        documents.push({ url: String(doc.url || ''), text: doc.text });
+      }
+      // Files in the picked messages (collectAttachments limits): saved to a temp folder only for this run, text files read, the folder removed below.
+      const fileTexts = [];
+      if (files.length) {
+        dir = mkdtempSync(join(tmpdir(), 'ohabout-review-'));
+        const saved = await saveAttachments(dir, chat[0].id, files, (id) => o.conn.download(`/api/rooms/${roomId}/files/${id}`));
+        for (const f of saved.saved) {
+          let text = '';
+          try { text = textAttachments({ saved: [f] }); } catch { continue; }
+          if (!text || explainSensitive(text) || size + text.length > REVIEW_DOCS_CHARS) continue;
+          size += text.length;
+          fileTexts.push({ name: f.name, text });
+        }
+      }
+      if (!stillMember() || signal?.aborted) throw friendly(t('notes.local.flowRun.researchStopped'), 'session_changed');
+      const direction = this.directionFor(snap);
+      const prompt = reviewPrompt({ snap, meId: o.me.id, prev, chat, documents, files: fileTexts, direction, personal: [] }); // personal: piece 4 fills it later
+      const r = await o.runAi(roomId, prompt, {
+        streamId, mode: 'question', brief: true, planning: true, noSession: true, snap, signal, asker: '이 채널의 기준 문서(현황 조사)', // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(ensureBrief 와 같은 글)
+      });
+      if (!stillMember()) throw friendly(t('notes.local.flowRun.accountOrChannel'), 'session_changed');
+      const roomLinks = linkList(snap.room.link);
+      const { brief, text: answerText } = parseBriefAnswer(r.text, r.parts, { documentOnly: this.documentOnly(roomId, snap.me?.ai), noLinks: !roomLinks.length && !snap.room.linkLocked });
+      if (!brief.ok) {
+        finish('failed');
+        return this.showReview(roomId, { status: 'failed' });
+      }
+      const blocks = jsonBlocks(answerText);
+      const json = blocks.find((j) => j.review || j.summary) || null;
+      const answer = reviewAnswer(json) || { none: true, changes: [] };
+      // Quote checks: S# against the stored excerpts and the new documents and files, numbered as reviewSources numbers them; M# only against the
+      // re-fetched originals (checkReviewQuotes). The direction diff grounds on both (checkDirectionDiff reads the room and these sources only).
+      const all = reviewSources(prev, documents, fileTexts);
+      const excerpts = all.map((x) => ({ url: x.ref || x.id, text: x.text }));
+      const picked = chat.filter((c) => c.state === 'ok').map((c) => ({ url: `message:${c.id}`, text: c.text }));
+      const asQuotes = (c) => (c.quote ? (c.src.length ? c.src : ['']).map((src) => ({ src, text: c.quote })) : []);
+      const checked = checkReviewQuotes(answer.changes.map(({ src, quote, ...c }) => ({ ...c, certainty: 'firm', quotes: asQuotes({ src, quote }) })), { chat, room: snap.room, sourceTexts: excerpts, quoteGrounds })
+        .map((c) => ({ ...c, quotes: c.quotes.filter((q, i, list) => list.findIndex((x) => x.text === q.text) === i) }));
+      const changes = mergeChanges(checked, diffSections(prev.text, brief.text));
+      // Direction differences: only the current stage's row (a model-chosen stageId never fills another stage).
+      const dirDiff = direction ? checkDirectionDiff(directionDiff(blocks.find((j) => j.direction) || null, cur.stage.id), snap.room, [...excerpts, ...picked]) : null;
+      const none = !changes.length && !dirDiff?.length;
+      // Stored excerpts: the earlier verified ones as they were (with their S#), and from the new sources and picks only the quotes that matched.
+      const verified = planGrounds(brief.text, snap.room, [...excerpts, ...picked]) || [];
+      const quoteTexts = [...new Set([...verified.map((g) => g.quote), ...changes.flatMap((c) => c.quotes.map((q) => q.text)), ...(dirDiff || []).filter((x) => x.certainty === 'sure').map((x) => x.quote)].filter(Boolean))];
+      const stored = (prev.sourceTexts || []).filter((x) => x && typeof x.text === 'string' && x.text.trim()).slice(0, all.filter((x) => x.kind === 'excerpt').length);
+      const ids = new Map(stored.map((x, i) => [x, all[i].id]));
+      const keep = (list) => list.map((x) => ({ ...x, text: quoteTexts.filter((q) => x.text.includes(q)).join('\n') })).filter((x) => x.text);
+      const sourceTexts = [
+        ...(prev.sourceTexts || []).map((x) => (ids.has(x) ? { ...x, id: ids.get(x) } : x)),
+        ...keep(all.filter((x) => x.kind !== 'excerpt').map((x) => ({ id: x.id, url: x.ref, text: x.text }))),
+        ...keep(picked),
+      ];
+      const summary = briefSummary(json, prev.sources || []) || prev.summary || null;
+      const carried = Object.fromEntries(['sources', 'diff', 'direction', 'directionPosted', 'directionDropped'].filter((k) => Object.hasOwn(prev, k)).map((k) => [k, prev[k]]));
+      const entry = o.logs.appendLog(roomId, {
+        type: 'brief', stageLabel: prev.stageLabel || cur.stage.label || '', text: brief.text, unread: brief.unread, sourceTexts, ...carried, ...(summary ? { summary } : {}),
+        basis: prev.id, picks: keys, review: { none, changes, directionDiff: dirDiff?.length ? dirDiff : null }, reviewFp: fp, by: from,
+        newSources: [...documents.map((d) => d.url), ...fileTexts.map((f) => f.name)], ...(decisionId ? { decisionId } : {}),
+      });
+      o.emit('log', roomId, entry);
+      o.store.setRoom(roomId, { reviews: [...(o.store.room(roomId).reviews || []).filter((x) => x.fp !== fp), { fp, logId: entry.id }].slice(-REVIEWS_MAX) });
+      const consult = this.consultDraftFrom(roomId, answerText, { kind: 'review', stageId: cur.stage.id, snap, chat, sourceTexts: excerpts, logId: entry.id });
+      if (consult) o.logs.updateLog(roomId, entry.id, { consultId: consult.id });
+      finish('done');
+      return this.showReview(roomId, { status: none ? 'none' : 'shown', logId: entry.id });
+    } catch (e) {
+      finish(stoppedBy(signal) ? 'stopped' : 'failed');
+      throw e;
+    } finally {
+      if (dir) rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * [이대로 쓰기]: the review entry becomes the current brief (same hash, key, source and revision, so ensureBrief reuses it and nothing re-reads),
+   * proposals still waiting give way to a new one, approved tasks whose grounds are gone are marked (never dropped), then one plan.
+   */
+  async acceptReview(roomId, logId) {
+    const o = this.o;
+    const mark = o.store.room(roomId).brief;
+    const prev = this.currentBrief(roomId);
+    const entry = o.logs.readLog(roomId).find((x) => x.id === logId && x.type === 'brief' && x.review);
+    if (!entry || !prev || entry.basis !== prev.id || entry.review.none) throw friendly(t('notes.local.flowRun.staleBrief'), 'stale_review');
+    o.store.setRoom(roomId, { brief: { ...mark, logId: entry.id, at: entry.at, confirm: 'ok', reuse: true } });
+    const pool = [entry.text, ...(entry.sourceTexts || []).map((x) => x.text)].join('\n').replace(/\s+/g, ' ');
+    const staleTasks = [];
+    for (const p of o.logs.readLog(roomId).filter((x) => x.type === 'plan' && x.status === 'approved' && Array.isArray(x.items))) {
+      let changed = false;
+      const items = p.items.map((i) => {
+        const quote = String(i?.sourceQuote || '').replace(/\s+/g, ' ').trim();
+        if (!quote || i.reviewStale || pool.includes(quote)) return i;
+        changed = true;
+        staleTasks.push(String(i.title || ''));
+        return { ...i, reviewStale: true };
+      });
+      if (changed) o.emit('log', roomId, o.logs.updateLog(roomId, p.id, { items }));
+    }
+    for (const p of this.plans(roomId)) if (!p.publishPending) o.emit('log', roomId, o.logs.updateLog(roomId, p.id, { status: 'expired', reason: t('flow.review.staleTask') }));
+    this.showReview(roomId, { status: 'accepted', logId: entry.id, staleTasks });
+    o.emit('reviewAccepted', roomId, { sections: [...new Set(entry.review.changes.map((c) => c.section))] }); // piece 4 seam: section names only, in memory
+    return this.plan(roomId, false, null, { skipPrev: true });
+  }
+
+  /** [닫기] on the review card: the card goes away (its fingerprint stays, so the same picks show it again without a run). */
+  dismissReview(roomId) {
+    this.o.store.setRoom(roomId, { review: null });
+    this.report(roomId);
+    return this.state(roomId);
+  }
+
+  /** [받은 답으로 다시 검토]: the offer left by a consult answer while auto progress is off. */
+  async reviewFromAnswer(roomId) {
+    const offer = this.o.store.room(roomId).review?.offer;
+    if (!offer || !Number.isSafeInteger(offer.questionId) || !Number.isSafeInteger(offer.decisionMsgId)) throw friendly(t('notes.local.flowRun.staleBrief'), 'stale_review');
+    return this.reviewBrief(roomId, { picks: [offer.questionId, offer.decisionMsgId], from: 'consult', decisionId: offer.decisionMsgId });
+  }
+
+  /**
+   * A consult this person asked got its answer (the decision message, once per decision: handled key v<id>). Gives the piece 4 seam signal
+   * consultAnswered(roomId, { stageIndex, deciderRole, n }) in memory only. With auto progress on, one review of the question and its answer
+   * (no server write); otherwise only an offer on the card.
+   */
+  consultAnswered(roomId, { questionId, decisionMsgId, deciderId = null }) {
+    const o = this.o;
+    const key = `v${decisionMsgId}`;
+    if (!Number.isSafeInteger(questionId) || !Number.isSafeInteger(decisionMsgId) || o.handled.has(key)) return Promise.resolve();
+    o.markHandled(key);
+    return this.track((async () => {
+      const stillMember = o.roomGuard(roomId);
+      const entry = o.logs.readLog(roomId).find((x) => x.type === 'consult' && x.messageId === questionId);
+      if (entry && entry.status !== 'answered') o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'answered', decisionMsgId }));
+      const snap = await o.conn.api('GET', `/api/rooms/${roomId}`).catch(() => null);
+      if (!stillMember()) return;
+      const question = (snap?.messages || []).find((m) => m.id === questionId);
+      const stageId = entry?.stageId || question?.meta?.consult?.stageId || '';
+      const decider = (snap?.members || []).find((m) => m.userId === deciderId);
+      o.emit('consultAnswered', roomId, { stageIndex: (snap?.room?.stages || []).findIndex((st) => st.id === stageId), deciderRole: String(decider?.role || ''), n: entry?.options?.length || question?.meta?.consult?.options?.length || 0 });
+      const offer = () => {
+        o.store.setRoom(roomId, { review: { ...(o.store.room(roomId).review || {}), offer: { questionId, decisionMsgId } } });
+        this.report(roomId);
+      };
+      if (!this.auto(roomId)) return offer();
+      try {
+        await this.reviewBrief(roomId, { picks: [questionId, decisionMsgId], from: 'consult', decisionId: decisionMsgId });
+      } catch (e) {
+        if (stillMember() && e?.code !== 'session_changed') offer();
+      }
+    })());
+  }
+
+  /**
+   * A consult draft from an AI answer (brief, plan, work or review): the json consult block, else the [협의] text block. Quotes are checked
+   * against the sources (M# only against the re-fetched picks), the addressee is the stage's decider (an AI-named other person only makes a
+   * hint). The draft stays in this Mac's log; nothing is sent. → the entry, or null.
+   */
+  consultDraftFrom(roomId, raw, { kind = '', stageId = '', snap, chat = [], sourceTexts = [], taskId = null, logId = null } = {}) {
+    const o = this.o;
+    try {
+      if (!snap?.room || !stageId) return null;
+      const d = consultDraft(jsonBlocks(raw).find((j) => j.consult) || null, raw);
+      const c = d ? cleanConsult({ ...d, stageId }) : null;
+      if (!c) return null;
+      if (o.logs.readLog(roomId).some((e) => e.type === 'consult' && ['draft', 'sent'].includes(e.status) && e.stageId === stageId && e.issue === c.issue)) return null;
+      const quotes = checkReviewQuotes([{ quotes: c.quotes }], { chat, room: snap.room, sourceTexts, quoteGrounds })[0].quotes;
+      const members = (snap.members || []).filter((m) => m && !m.disabled && Number.isSafeInteger(m.userId));
+      const hits = members.filter((m) => nameKey(m.name) === nameKey(d.to));
+      const named = hits.length === 1 ? hits[0].userId : null;
+      const direction = this.directionFor(snap) || briefDraft(this.currentBrief(roomId), snap.room.directionRev) || null;
+      const target = consultTarget({ direction, stages: snap.room.stages || [], members, stageId, named, meId: o.me.id });
+      const entry = o.logs.appendLog(roomId, {
+        type: 'consult', status: 'draft', origin: kind, stageId, issue: c.issue, why: c.why, options: c.options, quotes,
+        namedName: oneLineName(d.to, 80), named, to: target.userId, hint: target.hint, emptySeat: !!target.emptySeat, solo: !!target.solo, self: !!target.self,
+        ...(taskId != null ? { taskId } : {}), ...(logId ? { reviewLogId: logId } : {}),
+      });
+      o.emit('log', roomId, entry);
+      o.emit('flowReview', roomId, { kind: 'consult', entry, roomTitle: snap.room.title });
+      this.report(roomId);
+      return entry;
+    } catch (e) {
+      appLog.warn('flow', 'consult draft skipped', e);
+      return null;
+    }
+  }
+
+  // Posts one consult question (a person's own, single target, needs a decision). The options travel sealed in consult; the server sees v and n only.
+  async postConsult(roomId, consult, to, dueAt) {
+    const out = await this.o.conn.api('POST', `/api/rooms/${roomId}/messages`, {
+      kind: 'question', asAi: false, body: consultBody(consult), targetUserId: to, consult, meta: { needsDecision: true, ...(dueAt ? { dueAt } : {}) },
+    });
+    return out?.messages?.[0] || null;
+  }
+
+  // The addressee for a send: an active member other than me (a draft with an empty seat needs one picked).
+  consultTo(snap, to) {
+    const ok = Number.isSafeInteger(to) && to !== this.o.me.id && (snap.members || []).some((m) => m && m.userId === to && !m.disabled);
+    if (!ok) throw friendly(t('flow.consult.emptySeat'), 'empty_seat');
+    return to;
+  }
+
+  /**
+   * [보내기] on a consult draft (a click only). to: the member picked (default: the draft's decider), dueAt: ISO or null, edits:
+   * { issue?, why?, options?, noGroundsShown? }. A draft whose quotes were all dropped is sent only once the screen showed flow.consult.noGrounds.
+   * A solo channel never posts it: it goes to this person's own "@나" list. → flow state
+   */
+  sendConsult(roomId, draftId, { to = null, dueAt = null, edits = {} } = {}) {
+    return this.once(`consult:${draftId}`, async () => {
+      const o = this.o;
+      const stillMember = o.roomGuard(roomId);
+      const entry = o.logs.readLog(roomId).find((x) => x.id === draftId && x.type === 'consult');
+      if (!entry || entry.status !== 'draft') throw friendly(t('flow.consult.closed'), 'stale_consult');
+      const e = edits && typeof edits === 'object' ? edits : {};
+      const consult = cleanConsult({ issue: e.issue ?? entry.issue, why: e.why ?? entry.why, options: Array.isArray(e.options) ? e.options : entry.options, quotes: entry.quotes, stageId: entry.stageId });
+      if (!consult) throw friendly(t('errors.bad_consult'), 'bad_consult');
+      if (!consult.quotes.length && e.noGroundsShown !== true) throw friendly(t('flow.consult.noGrounds'), 'no_grounds');
+      const due = dueAt == null || dueAt === '' ? null : Number.isFinite(Date.parse(dueAt)) ? new Date(Date.parse(dueAt)).toISOString() : undefined;
+      if (due === undefined) throw friendly(t('errors.bad_consult'), 'bad_consult');
+      const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
+      if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+      const update = (patch) => o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, patch));
+      if (soloOf(snap.members)) {
+        // Solo: nobody else to ask. A consult from a task joins that task's own question list (the same "@나" path as a solo work question).
+        const task = entry.taskId != null ? (snap.tasks || []).find((x) => x.id === entry.taskId && x.ownerId === o.me.id && !x.locked) : null;
+        if (task) {
+          const saved = o.logs.appendLog(roomId, { type: 'result', taskId: task.id, stageId: task.stageId, stageSeq: task.stageSeq || 0, title: task.title, ...(Number.isSafeInteger(task.revision) ? { revision: task.revision } : {}),
+            outcome: 'ask', share: '', questions: [{ toName: t('flow.panel.me'), text: consultBody(consult) }], notes: [], status: 'pending', text: t('notes.local.flowRun.askSelf', { title: short(task.title) }) });
+          o.emit('log', roomId, saved);
+          o.emit('flowReview', roomId, { kind: 'result', entry: saved, roomTitle: snap.room.title });
+        }
+        update({ status: 'self', issue: consult.issue, why: consult.why, options: consult.options });
+        this.report(roomId);
+        return this.state(roomId);
+      }
+      const target = this.consultTo(snap, Number.isSafeInteger(to) ? to : entry.to);
+      const m = await this.postConsult(roomId, consult, target, due);
+      if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+      update({ status: 'sent', messageId: m?.id ?? null, to: target, dueAt: due, issue: consult.issue, why: consult.why, options: consult.options, sentAt: new Date().toISOString() });
+      this.report(roomId);
+      return this.state(roomId);
+    });
+  }
+
+  /** [버리기] on a consult draft: it is never sent. */
+  discardConsult(roomId, draftId) {
+    const o = this.o;
+    const entry = o.logs.readLog(roomId).find((x) => x.id === draftId && x.type === 'consult');
+    if (!entry || entry.status !== 'draft') throw friendly(t('flow.consult.closed'), 'stale_consult');
+    o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'discarded' }));
+    this.report(roomId);
+    return this.state(roomId);
+  }
+
+  /** The addressee's own click: choice A|B|C|other ('other' needs a note). The server checks the target (403 consult_not_target) and one answer (409 decided). */
+  async answerConsult(roomId, qid, { choice, note = '', files = [] } = {}) {
+    const text = String(note || '').trim().slice(0, 500);
+    if (!Number.isSafeInteger(qid) || !CONSULT_CHOICES.includes(choice) || (choice === 'other' && !text)) throw friendly(t('errors.bad_consult'), 'bad_consult');
+    const ids = Array.isArray(files) ? files.map(String) : [];
+    const out = await this.o.conn.api('POST', `/api/rooms/${roomId}/consults/${qid}/answer`, { choice, note: text, ...(ids.length ? { files: ids } : {}) });
+    return { ok: true, decisionId: out?.decision?.id ?? null };
+  }
+
+  /**
+   * [다른 사람에게 다시 묻기] (the asker's click): close first. A 409 decided means the answer (or another close) won: nothing new is sent.
+   * Only after the close succeeded does a new consult with the same content go to `to`. → { answered, closed?, questionId? }
+   */
+  async reaskConsult(roomId, qid, to) {
+    const o = this.o;
+    const stillMember = o.roomGuard(roomId);
+    const gone = () => friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+    const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
+    if (!stillMember()) throw gone();
+    const target = this.consultTo(snap, to);
+    const entry = o.logs.readLog(roomId).find((x) => x.type === 'consult' && x.messageId === qid);
+    let consult = entry ? cleanConsult(entry) : null;
+    if (!consult) {
+      const { message } = await o.conn.api('GET', `/api/rooms/${roomId}/messages/${qid}`);
+      consult = message?.authorId === o.me.id ? cleanConsult(message.meta?.consult) : null;
+    }
+    if (!consult) throw friendly(t('errors.bad_consult'), 'bad_consult');
+    try {
+      await o.conn.api('POST', `/api/rooms/${roomId}/consults/${qid}/close`, {});
+    } catch (e) {
+      if (e?.code !== 'decided') throw e;
+      const closed = e.detail?.decision?.outcome === 'closed';
+      if (entry && !closed) o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'answered' }));
+      this.report(roomId);
+      return closed ? { answered: false, closed: true } : { answered: true };
+    }
+    if (!stillMember()) throw gone();
+    if (entry) o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'closed' }));
+    const m = await this.postConsult(roomId, consult, target, null);
+    if (!stillMember()) throw gone();
+    o.emit('log', roomId, o.logs.appendLog(roomId, {
+      type: 'consult', status: 'sent', origin: 'reask', stageId: consult.stageId || entry?.stageId || '', issue: consult.issue, why: consult.why, options: consult.options, quotes: consult.quotes,
+      to: target, messageId: m?.id ?? null, reaskedFrom: qid, ...(entry?.taskId != null ? { taskId: entry.taskId } : {}), sentAt: new Date().toISOString(),
+    }));
+    this.report(roomId);
+    return { answered: false, questionId: m?.id ?? null };
+  }
+
   /** 담당자가 [시작]하기를 기다리는 할 일 [{ taskId, title, stageId, why: 'new'|'answers'|'resume' }](방을 마지막으로 확인한 때의 것). */
   incoming(roomId) {
     return this.arrived.get(roomId) || [];
@@ -668,7 +1116,8 @@ export class FlowRunner {
       s.results.map((r) => [r.id, !!r.publishPending, r.reason, r.basis?.stamp]), s.assigned.map((a) => [a.id, a.revision, a.at]),
       s.answers.map((a) => a.id), s.deferredPlan?.id, s.deferredPlan?.conditionAnswers, s.held, s.ready, s.wsReady, s.planFailed, s.planFailedWhy, s.paused?.until || 0,
       s.brief?.id, s.brief?.confirm, s.brief?.corrections?.length, s.brief?.solo, !!s.brief?.draft, s.incoming.map((x) => [x.taskId, x.why, x.title]), s.confirming,
-      s.direction.rev, s.direction.status, s.direction.mine, s.direction.draft?.id, s.direction.diff?.length, s.direction.locked]);
+      s.direction.rev, s.direction.status, s.direction.mine, s.direction.draft?.id, s.direction.diff?.length, s.direction.locked,
+      s.review?.status, s.review?.logId, s.review?.offer?.decisionMsgId, s.review?.staleTasks?.length, s.consults.map((c) => [c.id, c.status, c.to, c.overdue])]);
     if (this.shown.get(roomId) !== sig) {
       this.shown.set(roomId, sig);
       this.o.emit('flow', roomId, s);
@@ -1511,6 +1960,7 @@ export class FlowRunner {
       ...(draftChecked ? { direction: { rows: draftChecked, solo: soloOf(snap.members) } } : {}), ...(direction ? { diff: diff ?? null } : {}) }); // the draft stays in this private log only
     o.emit('log', roomId, entry);
     o.store.setRoom(roomId, { brief: { hash, key, source, revision:snap.room.planRevision, logId: entry.id, at: entry.at } });
+    if (cur?.stage?.id) this.consultDraftFrom(roomId, answerText, { kind: 'brief', stageId: cur.stage.id, snap, sourceTexts: documents.map((doc) => ({ url: doc.url, text: doc.text })) }); // a local draft only
     return brief.text;
   }
 
@@ -1664,6 +2114,7 @@ export class FlowRunner {
       return;
     }
     const parsed = parsePlan(r.text);
+    this.consultDraftFrom(roomId, r.text, { kind: 'plan', stageId, snap: latest, sourceTexts }); // a local draft only: sending is a person's click
     // 짧은 제안 카드(까닭·완료 기준·확실한 정도·근거): 답 끝의 JSON 블록에서 읽어 같은 제목의 항목에 붙입니다. 없으면 예전 카드로 보입니다.
     const cards = listed.length ? planCards(takeJson(r.text).json, listed) : null;
     if (cards) parsed.items = withCards(parsed.items, cards.tasks);
@@ -2546,6 +2997,11 @@ export class FlowRunner {
     // 이어 넣은 말로 답이 여럿이면, 뒤에서부터 형식([상태]·[결과])이 맞는 답을 씁니다(덧붙인 말에 대한 짧은 답이 결과를 가리지 않게).
     const candidates = [...(r.texts || []), r.text].reverse().map(parseWork);
     const parsed = candidates.find((x) => x.formatOk) || candidates[0];
+    { // A consult this run asked for stays a local draft (sending is a person's click). Quotes check against the brief's excerpts and the documents read for this run.
+      const raw = [...(r.texts || []), r.text].reverse()[candidates.indexOf(parsed)] || r.text;
+      const excerpts = this.currentBrief(roomId)?.sourceTexts || [];
+      this.consultDraftFrom(roomId, raw, { kind: 'work', stageId: task.stageId, snap, taskId: task.id, sourceTexts: [...excerpts, ...(workRequest.documents || []).map((d) => ({ url: d.url, text: d.text }))] });
+    }
     // 메모(notes)는 쓴 사람(이 Mac)의 언어: 검토 기록에도, 반환 사유처럼 구성원이 보는 칸에도 그대로 써요
     const blocked = parsed.status === 'blocked';
     const { ok: questions, self, notes } = blocked

@@ -176,6 +176,15 @@ contextBridge.exposeInMainWorld('roomBridge', {
   flowPlan: (roomId, fresh = false) => call('flow:plan', roomId, fresh === true),
   flowBrief: (roomId, action, entryId, text = '') => call('flow:brief', roomId, action, entryId, String(text || '')),
   flowDirection: (roomId, action, payload = {}) => call('flow:direction', roomId, action, payload), // action: answer | post | propose | revise | discard
+  // Re-review and consults (pieces 2·3): each is this person's own click.
+  flowReview: (roomId, ids) => call('flow:review', roomId, ids),
+  flowReviewAccept: (roomId, logId) => call('flow:reviewAccept', roomId, logId),
+  flowReviewDismiss: (roomId) => call('flow:reviewDismiss', roomId),
+  flowReviewFromAnswer: (roomId) => call('flow:reviewFromAnswer', roomId),
+  flowConsultSend: (roomId, draftId, to = null, dueAt = null, edits = {}) => call('flow:consultSend', roomId, draftId, to, dueAt, edits),
+  flowConsultDiscard: (roomId, draftId) => call('flow:consultDiscard', roomId, draftId),
+  flowConsultAnswer: (roomId, qid, choice, note = '', files = []) => call('flow:consultAnswer', roomId, qid, choice, String(note || ''), files),
+  flowConsultReask: (roomId, qid, to) => call('flow:consultReask', roomId, qid, to),
   flowStart: (roomId, taskId, carry = null) => call('flow:start', roomId, taskId, carry),
   flowNote: (roomId, taskId, text, carry = null) => call('flow:note', roomId, taskId, text, carry),
   flowStop: (roomId) => call('flow:stop', roomId),

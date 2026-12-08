@@ -150,7 +150,7 @@ function decidedLabel({ decisionKind, outcome, choice, optionText, note }) {
   if (outcome === 'chosen') {
     if (choice === 'other') return note ? `다른 방법 — ${oneLineName(note, 200)}` : '다른 방법'; // hangul-ok: AI 프롬프트
     if (choice && optionText) return `${oneLineName(choice, 4)}안 선택 — ${oneLineName(optionText, 200)}`; // hangul-ok: AI 프롬프트
-    return '선택'; // hangul-ok: AI 프롬프트
+    return choice && choice !== 'other' ? `${oneLineName(choice, 4)}안 선택` : '선택'; // hangul-ok: AI 프롬프트
   }
   return OUTCOME[decisionKind]?.[outcome] || UNSPECIFIED_OUTCOME[outcome] || oneLineName(outcome, 20);
 }

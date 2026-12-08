@@ -1,0 +1,201 @@
+// Consult requests in the runner (pieces 2·3, task 6): an AI only drafts them on this Mac, the person's click sends them to the stage's
+// decider, only the addressee answers, and the answer flows back into the asker's re-review. Real orchestrator + FlowRunner, fake server and AI.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BRIEF, FakeServer, fakeDisk, isBrief, settle, sleep, startApp } from './support/flowHarness.mjs';
+import { roomInfoParts } from '../electron/prompts.mjs';
+
+const json = (value) => '\n```json\n' + JSON.stringify(value) + '\n```';
+const STAGES = () => [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's2', label: '디자인', roles: ['디자인'] }];
+const KIM = { id: 1, name: '김기획', email: 'kim@test.local' };
+const PARK = { id: 2, name: '박디자인', email: 'park@test.local' };
+const LEE = { id: 3, name: '이개발', email: 'lee@test.local' };
+const MEMBERS = () => [{ userId: 1, name: KIM.name, role: '기획' }, { userId: 2, name: PARK.name, role: '디자인' }, { userId: 3, name: LEE.name, role: '개발' }];
+const GUIDE = '주문을 취소하면 환불 안내를 보여 준다. 웹 결제 환불은 지원하지 않습니다.';
+const POSTED = () => [
+  { stageId: 's1', produce: '환불 안내 문구', decider: { userId: 2 }, done: '문구 확정', quotes: [], certainty: 'guess', since: 1 },
+  { stageId: 's2', produce: '안내 화면 시안', decider: { role: '디자인' }, done: '시안 선택', quotes: [], certainty: 'guess', since: 1 },
+];
+const CONSULT = (extra = {}) => ({ to: LEE.name, issue: '웹 환불 화면을 만들 수 없어요', why: '결제 대행이 앱 결제만 지원해요',
+  options: [{ label: 'A', text: '앱에만 환불 화면', impact: '웹 사용자는 앱 설치 필요' }, { label: 'B', text: '웹엔 안내 문구만', impact: '시안 1장 줄어듦' }],
+  quotes: [{ src: 'guide', text: '웹 결제 환불은 지원하지 않습니다' }], ...extra });
+const PLAN = '[판단] 있음 — 지침의 미완료 문구\n[할 일]\n- 환불 안내 문구 | 지침 | 문구 1개\n[질문] 없음';
+const isReview = (call) => String(call?.prompt || '').includes('지난 기준 문서에서 바뀐 입력만 반영해 고칩니다');
+const REVIEW = BRIEF.replace('[정한 것]\n없음', '[정한 것]\n- 앱에만 환불 화면') + json({ review: { none: false, changes: [{ section: 'decided', op: 'add', before: '', after: '- 앱에만 환불 화면', src: ['M2'], quote: '앱에만 환불 화면' }] } });
+const consultPosts = (server, from = 0) => server.requests.slice(from).filter((r) => r.method === 'POST' && (r.path === '/api/rooms/1/messages' || r.path.includes('/consults/')));
+const writes = (server, userId, from = 0) => server.requests.slice(from).filter((r) => r.userId === userId && r.method !== 'GET');
+
+async function fixture(t, { consult = CONSULT(), kimRoom = {}, flow = true, posted = POSTED() } = {}) {
+  const server = new FakeServer({ stages: STAGES(), guide: GUIDE, flow: false, members: MEMBERS() });
+  server.setDirection(posted, { by: 2 });
+  const kimAi = async (call) => (isBrief(call) ? BRIEF + json({ sources: [{ id: 'S1', status: 'read' }], direction: { diff: [] } }) : isReview(call) ? REVIEW : PLAN + (consult ? json({ consult }) : ''));
+  const kim = startApp(server, KIM, { ai: kimAi, disk: fakeDisk({ room: kimRoom }) });
+  const opinions = [];
+  const park = startApp(server, PARK, { ai: async (call) => { opinions.push(call); return '[제목] 참고\n[공유] A안이 자료와 맞아요\n[조사한 곳] 지침\n[메모] 없음'; } });
+  const lee = startApp(server, LEE, { ai: async () => '[제목] 참고\n[공유] 없음\n[조사한 곳] 없음\n[메모] 없음' });
+  t.after(() => { kim.orch.stop(); park.orch.stop(); lee.orch.stop(); });
+  await kim.orch.flowPlan(1); await settle(kim, park, lee);
+  if (flow) server.room.flow = true; // a flow room (set quietly)
+  return { server, kim, park, lee, opinions };
+}
+const draftOf = (app) => app.state().consults.find((c) => c.status === 'draft');
+
+test('consult draft: named X, decider Y → to Y + hint; idle 10× planTurnMs → zero consult posts', async (t) => {
+  const { server, kim, park, lee } = await fixture(t);
+  const from = 0;
+  const d = draftOf(kim);
+  assert.ok(d, 'the plan answer left a local draft');
+  assert.deepEqual([d.to, d.hinted, d.hint], [2, true, { named: 3, decider: 2 }], 'to the stage decider, with the hint');
+  assert.equal(d.noGrounds, false, 'the guide quote is checked');
+  assert.deepEqual(d.quotes, [{ src: 'guide', text: '웹 결제 환불은 지원하지 않습니다' }]);
+  assert.equal(d.options.length, 2);
+  assert.equal(d.stageId, 's1');
+  await sleep(60 * 10);
+  await settle(kim, park, lee);
+  assert.deepEqual(consultPosts(server, from), [], 'nothing is posted without a click');
+  assert.equal(server.messages.filter((m) => m.meta?.consult).length, 0);
+});
+
+test('consult draft without a checked quote: the noGrounds notice must be shown before it can be sent', async (t) => {
+  const { server, kim } = await fixture(t, { consult: CONSULT({ quotes: [{ src: 'guide', text: '지침에 없는 지어낸 문장' }] }) });
+  const d = draftOf(kim);
+  assert.deepEqual([d.noGrounds, d.quotes], [true, []]);
+  await assert.rejects(kim.orch.flowConsultSend(1, d.id, null, null, {}), (e) => e.code === 'no_grounds');
+  assert.equal(consultPosts(server).length, 0);
+  await kim.orch.flowConsultSend(1, d.id, null, null, { noGroundsShown: true });
+  const q = server.messages.find((m) => m.meta?.consult);
+  assert.deepEqual([q.targetUserId, q.meta.consult.quotes], [2, []]);
+});
+
+test('send: a click posts one person question with the sealed consult; edits and the seat are checked', async (t) => {
+  const { server, kim } = await fixture(t);
+  const d = draftOf(kim);
+  const due = new Date(Date.now() + 86400e3).toISOString();
+  const s = await kim.orch.flowConsultSend(1, d.id, 3, due, { issue: '웹 환불 화면을 만들 수 없어요(수정)' });
+  const q = server.messages.find((m) => m.meta?.consult);
+  assert.deepEqual([q.kind, q.authorIsAi, q.targetUserId, q.meta.needsDecision, q.meta.dueAt], ['question', false, 3, true, due]);
+  assert.equal(q.meta.consult.issue, '웹 환불 화면을 만들 수 없어요(수정)');
+  assert.deepEqual(q.meta.consult.options.map((o) => o.label), ['A', 'B']);
+  assert.match(q.body, /A\. 앱에만 환불 화면/);
+  const sent = s.consults.find((c) => c.id === d.id);
+  assert.deepEqual([sent.status, sent.to, sent.messageId, sent.overdue], ['sent', 3, q.id, false]);
+  await assert.rejects(kim.orch.flowConsultSend(1, d.id, 3, null, {}), (e) => e.code === 'stale_consult', 'a sent draft cannot be sent twice');
+  assert.equal(consultPosts(server).length, 1);
+});
+
+test('send refuses an empty seat until a member is picked; discard drops the draft', async (t) => {
+  const { server, kim } = await fixture(t, { posted: [{ ...POSTED()[0], decider: { role: '운영' } }, POSTED()[1]] }); // nobody holds the decider seat
+  const d = draftOf(kim);
+  assert.deepEqual([d.to, d.emptySeat, d.hinted], [null, true, false]);
+  await assert.rejects(kim.orch.flowConsultSend(1, d.id, null, null, {}), (e) => e.code === 'empty_seat');
+  await assert.rejects(kim.orch.flowConsultSend(1, d.id, 1, null, {}), (e) => e.code === 'empty_seat', 'not to myself');
+  assert.equal(consultPosts(server).length, 0);
+  await kim.orch.flowConsultSend(1, d.id, 2, null, {});
+  assert.equal(consultPosts(server).length, 1);
+  // Discard: the draft leaves the list and is never sent.
+  kim.disk.logs.appendLog(1, { type: 'consult', status: 'draft', stageId: 's1', issue: '다른 것', why: '', options: CONSULT().options, quotes: [], grounded: false, to: 2 });
+  const other = draftOf(kim);
+  await kim.orch.flowConsultDiscard(1, other.id);
+  assert.equal(kim.state().consults.some((c) => c.id === other.id), false);
+  await assert.rejects(kim.orch.flowConsultSend(1, other.id, 2, null, { noGroundsShown: true }), (e) => e.code === 'stale_consult');
+});
+
+test('asker answer IPC → consult_not_target surfaced', async (t) => {
+  const { server, kim, park, lee } = await fixture(t);
+  await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});
+  const qid = server.messages.find((m) => m.meta?.consult).id;
+  await assert.rejects(kim.orch.flowConsultAnswer(1, qid, 'A', '', []), (e) => e.code === 'consult_not_target');
+  await assert.rejects(lee.orch.flowConsultAnswer(1, qid, 'A', '', []), (e) => e.code === 'consult_not_target');
+  await assert.rejects(park.orch.flowConsultAnswer(1, qid, 'other', '', []), (e) => e.code === 'bad_consult', 'other needs a note');
+  await park.orch.flowConsultAnswer(1, qid, 'A', '', []);
+  assert.deepEqual(server.decisions.map((d) => [d.outcome, d.choice, d.decidedBy]), [['chosen', 'A', 2]]);
+  await assert.rejects(park.orch.flowConsultAnswer(1, qid, 'B', '', []), (e) => e.code === 'decided', 'one answer per consult');
+});
+
+test('answered + flowAuto on → one review with 2 sources, zero posts; replayed event → still one', async (t) => {
+  const { server, kim, park, lee } = await fixture(t);
+  const signals = [];
+  kim.orch.on('consultAnswered', (roomId, info) => signals.push(info));
+  await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});
+  const qid = server.messages.find((m) => m.meta?.consult).id;
+  const from = server.requests.length;
+  await park.orch.flowConsultAnswer(1, qid, 'A', '', []);
+  await settle(kim, park, lee);
+  const runs = kim.calls.filter(isReview);
+  assert.equal(runs.length, 1, 'one review');
+  assert.match(runs[0].prompt, /M1 ·/);
+  assert.match(runs[0].prompt, /M2 ·/);
+  assert.doesNotMatch(runs[0].prompt, /M3 ·/, 'two sources: the consult and its answer');
+  assert.match(runs[0].prompt, /A안 선택 — 앱에만 환불 화면/, 'the answer reads as the chosen option');
+  assert.deepEqual(writes(server, 1, from), [], 'zero writes from the asker');
+  assert.equal(kim.state().review.status, 'shown');
+  assert.deepEqual(signals, [{ stageIndex: 0, deciderRole: '디자인', n: 2 }], 'the piece 4 seam: shape only');
+  assert.equal(kim.state().consults.find((c) => c.messageId === qid).status, 'answered');
+  const decision = server.messages.find((m) => m.kind === 'decision');
+  await kim.orch.onEvent(1, 'message.created', server.messageOut(decision));
+  await settle(kim);
+  assert.equal(kim.calls.filter(isReview).length, 1, 'a replayed decision does not run again');
+  assert.equal(signals.length, 1);
+});
+
+test('answered + flowAuto off → offer only, zero AI runs until flowReviewFromAnswer', async (t) => {
+  const { server, kim, park, lee } = await fixture(t, { kimRoom: { flowAuto: false } });
+  await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});
+  const qid = server.messages.find((m) => m.meta?.consult).id;
+  await park.orch.flowConsultAnswer(1, qid, 'B', '', []);
+  await settle(kim, park, lee);
+  assert.equal(kim.calls.filter(isReview).length, 0);
+  const decision = server.messages.find((m) => m.kind === 'decision');
+  assert.deepEqual(kim.state().review.offer, { questionId: qid, decisionMsgId: decision.id });
+  await sleep(100); await settle(kim);
+  assert.equal(kim.calls.filter(isReview).length, 0, 'still nothing without the click');
+  const r = await kim.orch.flowReviewFromAnswer(1); await settle(kim);
+  assert.equal(r.status, 'shown');
+  assert.equal(kim.calls.filter(isReview).length, 1);
+  assert.equal(kim.state().review.offer, null);
+});
+
+test('reask: close wins → new consult; close loses → no new consult', async (t) => {
+  const { server, kim, park } = await fixture(t);
+  await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});
+  const first = server.messages.find((m) => m.meta?.consult);
+  const r = await kim.orch.flowConsultReask(1, first.id, 3);
+  assert.ok(!r.answered);
+  assert.equal(first.meta.closed, true, 'closed first');
+  const second = server.messages.filter((m) => m.meta?.consult).at(-1);
+  assert.notEqual(second.id, first.id);
+  assert.deepEqual([second.targetUserId, second.meta.consult.issue], [3, first.meta.consult.issue]);
+  const list = kim.state().consults;
+  assert.equal(list.find((c) => c.messageId === first.id).status, 'closed');
+  assert.deepEqual([list.find((c) => c.messageId === second.id).status, list.find((c) => c.messageId === second.id).reaskedFrom], ['sent', first.id]);
+  await assert.rejects(park.orch.flowConsultAnswer(1, first.id, 'A', '', []), (e) => e.code === 'decided', 'the old one is closed');
+  // The decider answers first: the close loses and nothing new is sent.
+  const lee = startApp(server, LEE, { ai: async () => '' }); t.after(() => lee.orch.stop());
+  await lee.orch.flowConsultAnswer(1, second.id, 'B', '', []);
+  const n = server.messages.filter((m) => m.meta?.consult).length;
+  const lost = await kim.orch.flowConsultReask(1, second.id, 2);
+  assert.equal(lost.answered, true);
+  assert.equal(server.messages.filter((m) => m.meta?.consult).length, n, 'no new consult');
+});
+
+test('past due → no answer, no close by the app; overdue true; recipient AI posts no ai_draft for consult', async (t) => {
+  const { server, kim, park, lee, opinions } = await fixture(t);
+  const due = new Date(Date.now() + 80).toISOString();
+  await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, due, {});
+  await sleep(200);
+  await park.orch.sync(); await settle(kim, park, lee);
+  const c = kim.state().consults.find((x) => x.status === 'sent');
+  assert.equal(c.overdue, true);
+  assert.deepEqual(server.requests.filter((r) => r.path.includes('/consults/')), [], 'no answer and no close by any app');
+  assert.equal(server.decisions.length, 0);
+  assert.equal(server.messages.filter((m) => m.kind === 'ai_draft').length, 0, 'no AI answer to a consult');
+  assert.ok(!server.requests.some((r) => /\/messages\/\d+\/claim$/.test(r.path)), 'no claim for a consult');
+  const opinion = park.disk.logs.readLog(1).find((e) => e.type === 'consultOpinion');
+  assert.ok(opinion && opinions.length === 1, 'the recipient AI may keep a local opinion only');
+});
+
+test('decision line: a chosen option without its text still reads "{choice}안 선택"', () => {
+  const snap = { room: { kind: 'feature', stage: 's1', stageSeq: 1, stages: STAGES(), aiGuide: '' }, members: MEMBERS(), tasks: [], messages: [], directionAnswers: [], me: MEMBERS()[0] };
+  const line = roomInfoParts({ ...snap, decisions: [{ requestId: 9, title: '범위', decidedByName: PARK.name, outcome: 'chosen', choice: 'B' }] }, { userId: 1 }, KIM.name).sections.decisions;
+  assert.match(line, /범위: B안 선택/);
+});
