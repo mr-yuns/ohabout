@@ -420,6 +420,8 @@ async function changes(repo, run, req, { countLines = true } = {}) {
       files.push({ path: shownPath(repo, topPath), top: topPath, status: 'untracked', added: n.added, removed: 0, ...(n.binary ? { binary: true } : {}), ...(n.large ? { large: true } : {}), staged: false, unstaged: true });
     }
   }
+  // UTF-8 이 아닌 이름(git 이 바이트 그대로 줌)은 글자가 깨져 그 이름으로는 같은 파일을 다시 가리킬 수 없어요: 보기만(이름을 읽을 수 없어요)
+  for (const f of files) if (f.path.includes('\uFFFD') || f.old?.includes('\uFFFD')) f.unreadable = true;
   let list = files.sort((a, b) => a.path.localeCompare(b.path));
   if (req.scope === 'turn') {
     const want = turnSet(repo, req.paths || []);

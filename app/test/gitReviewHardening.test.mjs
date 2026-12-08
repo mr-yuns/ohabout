@@ -241,3 +241,16 @@ test('L4 새 파일이 너무 많아 상태 읽기가 상한을 넘으면: 새 �
   await reviewAct(dir, { scope: 'uncommitted', action: 'stageAll' }, { run });
   assert.equal(g(dir, 'diff', '--cached', '--name-only'), 'a.txt', '묶인 폴더는 올리지 않음');
 });
+
+test('L5 UTF-8 이 아닌 파일 이름: 그 파일만 "이름을 읽을 수 없어요"(보기만), 다른 파일은 그대로', T, async () => {
+  const { dir } = repo();
+  writeFileSync(join(dir, 'a.txt'), 'changed\n');
+  writeFileSync(join(dir, 'b.txt'), 'bee changed\n');
+  // macOS 는 UTF-8 이 아닌 이름을 만들 수 없어, git 이 돌려준 이름이 깨진 것처럼 바꿔 봄
+  const run = (cwd, args, opts) => runGit(cwd, args, opts).then((r) => ({ ...r, out: r.out.replaceAll('b.txt', 'b�.txt') }));
+  const list = await reviewList(dir, { scope: 'uncommitted' }, { run });
+  assert.deepEqual(list.files.map((f) => [f.path, !!f.unreadable]), [['a.txt', false], ['b�.txt', true]]);
+  await assert.rejects(reviewAct(dir, { scope: 'uncommitted', action: 'stage', path: 'b�.txt' }, { run }), (e) => e.code === 'review_inert');
+  await reviewAct(dir, { scope: 'uncommitted', action: 'stageAll' }, { run });
+  assert.equal(g(dir, 'diff', '--cached', '--name-only'), 'a.txt');
+});
