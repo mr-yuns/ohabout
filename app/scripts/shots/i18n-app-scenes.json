@@ -4198,13 +4198,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4268,13 +4274,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4316,13 +4328,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4369,13 +4387,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4419,13 +4443,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4468,13 +4498,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4517,13 +4553,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4570,13 +4612,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4625,13 +4673,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4680,13 +4734,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4735,13 +4795,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4784,13 +4850,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4834,13 +4906,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4883,13 +4961,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4932,13 +5016,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4948,7 +5038,12 @@
 {
 "auth": {
 "error": {
-"message": "임시 비밀번호는 24시간이 지나 만료됐어요. 관리자에게 다시 요청해 주세요."
+"message": {
+"key": "errors.reset_expired",
+"params": {
+"resetHours": 24
+}
+}
 }
 }
 },
@@ -4981,13 +5076,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -4997,7 +5098,10 @@
 {
 "auth": {
 "error": {
-"message": "재설정 화면이 닫혔어요. 새 비밀번호로 로그인해 주세요."
+"message": {
+"ko": "재설정 화면이 닫혔어요. 새 비밀번호로 로그인해 주세요.",
+"en": "The reset screen was closed. Sign in with your new password."
+}
 }
 }
 },
@@ -5180,7 +5284,12 @@
 {
 "auth": {
 "error": {
-"message": "비밀번호는 10자 이상이어야 해요.",
+"message": {
+"key": "auth.login.pwMin",
+"params": {
+"n": 10
+}
+},
 "field": "password"
 }
 }
@@ -5241,7 +5350,12 @@
 {
 "auth": {
 "error": {
-"message": "허용된 회사 도메인(example.com) 이메일만 가입할 수 있어요.",
+"message": {
+"key": "errors.bad_domain",
+"params": {
+"allowedDomains": "example.com"
+}
+},
 "field": "email"
 }
 }
@@ -5412,7 +5526,12 @@
 {
 "auth": {
 "error": {
-"message": "가입은 1시간에 5번까지예요. 조금 뒤 다시 시도해 주세요."
+"message": {
+"key": "errors.signup_limited",
+"params": {
+"signupLimit": 5
+}
+}
 }
 }
 },
@@ -5702,7 +5821,12 @@
 {
 "auth": {
 "error": {
-"message": "인증번호가 맞지 않아요. 3번 더 확인할 수 있어요.",
+"message": {
+"key": "misc.auth.code.wrongLeft",
+"params": {
+"left": 3
+}
+},
 "field": "code"
 }
 }
@@ -5840,7 +5964,10 @@
 {
 "auth": {
 "error": {
-"message": "인증번호가 만료됐어요. 번호를 다시 받아 주세요.",
+"message": {
+"ko": "인증번호가 만료됐어요. 번호를 다시 받아 주세요.",
+"en": "The code has expired. Please get a new one."
+},
 "field": "code"
 }
 }
@@ -5909,7 +6036,9 @@
 {
 "auth": {
 "error": {
-"message": "인증번호를 너무 자주 받았어요. 1분 뒤에 다시 받아 주세요.",
+"message": {
+"key": "misc.auth.code.tooOften"
+},
 "field": "code"
 }
 }
@@ -6009,8 +6138,14 @@
 "auth": {
 "form": {
 "__merge": {
-"name": "정유진",
-"title": "서비스 기획",
+"name": {
+"ko": "정유진",
+"en": "Yujin Jeong"
+},
+"title": {
+"ko": "서비스 기획",
+"en": "Product planning"
+},
 "email": "yujin@example.com",
 "password": "x"
 }
@@ -6052,8 +6187,14 @@
 "auth": {
 "form": {
 "__merge": {
-"name": "정유진",
-"title": "대표",
+"name": {
+"ko": "정유진",
+"en": "Yujin Jeong"
+},
+"title": {
+"ko": "대표",
+"en": "CEO"
+},
 "email": "yujin@newco.kr",
 "password": "x"
 }
@@ -6100,7 +6241,9 @@
 14
 ],
 "info": {
-"resetBy": "관리자"
+"resetBy": {
+"key": "auth.whoAdmin"
+}
 }
 }
 }
@@ -6144,7 +6287,9 @@
 14
 ],
 "info": {
-"resetBy": "관리자"
+"resetBy": {
+"key": "auth.whoAdmin"
+}
 }
 }
 }
@@ -6179,7 +6324,12 @@
 "newPw": "thursday",
 "newPw2": "thursday",
 "error": {
-"message": "비밀번호는 10자 이상이어야 해요.",
+"message": {
+"key": "auth.login.pwMin",
+"params": {
+"n": 10
+}
+},
 "field": "new"
 },
 "resetInfo": {
@@ -6188,7 +6338,9 @@
 14
 ],
 "info": {
-"resetBy": "관리자"
+"resetBy": {
+"key": "auth.whoAdmin"
+}
 }
 }
 }
@@ -6232,7 +6384,9 @@
 14
 ],
 "info": {
-"resetBy": "관리자"
+"resetBy": {
+"key": "auth.whoAdmin"
+}
 }
 }
 }
@@ -6397,7 +6551,9 @@
 "sentTo": "me@example.com",
 "password": "Thursday-deploy1",
 "repeat": "Thursday-deploy1",
-"problem": "인증번호가 맞지 않아요. 다시 확인해 주세요."
+"problem": {
+"key": "misc.auth.code.wrong"
+}
 }
 },
 {
@@ -6485,7 +6641,10 @@
 "code": "30418562",
 "password": "Thursday-deploy1",
 "repeat": "Thursday-deploy1",
-"problem": "로그인 상태나 서버가 바뀌었어요. 복구 화면을 다시 열어 주세요."
+"problem": {
+"ko": "로그인 상태나 서버가 바뀌었어요. 복구 화면을 다시 열어 주세요.",
+"en": "Your sign-in or the server has changed. Please open the recovery screen again."
+}
 }
 },
 {
@@ -6553,7 +6712,12 @@
 "steps": [
 {
 "app": {
-"authNotice": "로그인한 지 오래되어 로그아웃됐어요. 다시 로그인해 주세요. 다시 로그인하면 쓰던 글을 되살려요."
+"authNotice": {
+"keys": [
+"alerts.notice.expired",
+"nav.app.heldNote"
+]
+}
 }
 },
 {
@@ -6566,13 +6730,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -6605,13 +6775,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -6644,13 +6820,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -6683,13 +6865,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -6722,13 +6910,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -6761,13 +6955,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -6794,13 +6994,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -6884,13 +7090,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
@@ -6918,13 +7130,19 @@
 "savedAccounts": [
 {
 "id": "a2",
-"name": "나주인",
+"name": {
+"ko": "나주인",
+"en": "Juin Na"
+},
 "email": "juin@sideproject.kr",
 "tone": 3
 },
 {
 "id": "a3",
-"name": "QA 시험 계정",
+"name": {
+"ko": "QA 시험 계정",
+"en": "QA test account"
+},
 "email": "qa@example.com",
 "tone": 4,
 "expired": true
