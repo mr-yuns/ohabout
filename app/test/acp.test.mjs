@@ -385,6 +385,73 @@ test('도구 시험: 안전 모드로 "대화만"(chat) 모드를 실제로 골�
   } finally { goose.pool.closeAll(); kiro.pool.closeAll(); none.pool.closeAll(); }
 });
 
+// ── 거절 뒤 에이전트가 스스로 끝낸 차례(Grok: reject-once 를 받으면 stopReason 'cancelled', platform-parity-findings §2)
+// 우리가 멈추지 않았으면 "멈췄어요"가 아니에요. 일회용·안전 실행이면 같은 세션에 이어 가기 말을 한 번만 보내요.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const selfCancel = (env, extra = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'acp-self-cancel-'));
+  const log = join(dir, 'log');
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_LOG: log, ...env }) });
+  const run = () => pool.run({ agent: 'grok', cwd: CWD, prompt: '기준 문서를 써 줘', once: true, safe: true, isolation: ISO, approval: 'readOnly', ...extra });
+  const lines = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const prompts = () => lines().filter((x) => x.method === 'session/prompt').map((x) => x.params.prompt.map((b) => b.text || '').join(''));
+  const answers = () => lines().filter((x) => x.cancelOnRejectAnswer).map((x) => x.cancelOnRejectAnswer);
+  return { run, prompts, answers, done: () => { pool.closeAll(); rmSync(dir, { recursive: true, force: true }); } };
+};
+
+test('거절 뒤 에이전트가 cancelled 로 끝내면(우리가 멈추지 않음) 일회용·안전 실행은 같은 세션에 이어 가기 말을 한 번 보내고 그 답을 받아요(거절은 그대로)', async () => {
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' });
+  try {
+    const r = await s.run();
+    assert.match(r.text, /읽은 것만으로 답을 끝냈어요/);
+    assert.equal(r.stopReason, 'end_turn');
+    const sent = s.prompts();
+    assert.equal(sent.length, 2, '프롬프트를 두 번 보냄');
+    assert.match(sent[1], /Fetch/, '이어 가기 말에 거절된 도구 이름');
+    assert.doesNotMatch(sent[1], /기준 문서를 써 줘/, '처음 말·지침을 다시 붙이지 않음');
+    assert.doesNotMatch(sent[1], /https?:\/\//, '도구 제목의 주소는 빼요');
+    assert.deepEqual(s.answers(), [{ outcome: 'selected', optionId: 'reject-once' }], '거절만, 새 승인 없음');
+    assert.equal(r.parts.find((p) => p.id === 'call-1-0').status, 'denied');
+  } finally { s.done(); }
+});
+
+test('이어 가기 뒤에도 cancelled 로 끝나면 더 보내지 않고 agent_cancelled(플랫폼·도구 이름, "멈췄어요" 아님)로 끝내요', async () => {
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: 'always' });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && e.friendly === true && /Grok/.test(e.message) && /Fetch/.test(e.message) && !/멈췄어요/.test(e.message) && !/https?:\/\//.test(e.message));
+    assert.equal(s.prompts().length, 2, '이어 가기는 한 번만');
+    assert.equal(s.answers().length, 2, '두 번 다 거절');
+  } finally { s.done(); }
+});
+
+test('거절 없이 에이전트가 cancelled 로 끝내면 이어 가지 않고 agent_cancelled 로 끝내요', async () => {
+  const s = selfCancel({ FAKE_ACP_PLAIN: '1', FAKE_ACP_STOP: 'cancelled' });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && /Grok/.test(e.message) && !/멈췄어요/.test(e.message));
+    assert.equal(s.prompts().length, 1);
+  } finally { s.done(); }
+});
+
+test('내 대화(persist)에서 사람이 거절한 뒤 cancelled 로 끝나면 이어 가지 않고 agent_cancelled 로 끝내요', async () => {
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { once: false, safe: false, isolation: null, approval: '', scope: 'p1', askApproval: async () => 'deny' });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && /Fetch/.test(e.message));
+    assert.equal(s.prompts().length, 1, '사람이 거절한 뒤 저절로 계속 시키지 않음');
+    assert.deepEqual(s.answers(), [{ outcome: 'selected', optionId: 'reject-once' }]);
+  } finally { s.done(); }
+});
+
+test('일회용·안전 실행에서 권한을 묻는 중에 사람이 멈추면 이어 가지 않고 "멈췄어요"로 끝내요', async () => {
+  const ac = new AbortController();
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { approval: '', signal: ac.signal, askApproval: async () => { ac.abort(); return 'deny'; } });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'stopped' && /멈췄어요/.test(e.message));
+    assert.equal(s.prompts().length, 1);
+  } finally { s.done(); }
+});
+
 // 실제 ACP 녹화(test/fixtures/acp-reads, 2026-12-08)로 웹 읽기 도구 칸 모양을 확인합니다.
 import { readFileSync } from 'node:fs';
 const acpRead = (name) => JSON.parse(readFileSync(new URL(`./fixtures/acp-reads/${name}.json`, import.meta.url), 'utf8'));

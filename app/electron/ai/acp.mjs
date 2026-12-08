@@ -18,7 +18,7 @@ import { childEnv, locate } from './locate.mjs';
 import { cliName, platformOf, platformName } from '../agentPlatforms.mjs';
 import { elicitFields } from './elicit.mjs';
 import { koSettingName } from './acpKo.mjs';
-import { t } from '../../core/i18n/index.mjs';
+import { koT, t } from '../../core/i18n/index.mjs';
 import { ownError } from './ownError.mjs';
 import { stoppedBy } from '../aiError.mjs';
 import { acpAutoAnswer, acpSettings, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
@@ -243,6 +243,15 @@ export const commandList = (u) => (Array.isArray(u?.availableCommands) ? u.avail
   .filter((c) => typeof c?.name === 'string' && c.name)
   .map((c) => ({ name: c.name, description: typeof c.description === 'string' ? c.description : '', hint: typeof c.input?.hint === 'string' ? c.input.hint : '' }));
 
+// 거절한 도구를 글에 적을 이름: 에이전트가 준 이름·제목·종류에서 주소·경로·파일 이름 같은 낱말과 글자·숫자가 아닌 기호를 빼고 40자까지(없으면 'tool').
+// 에이전트가 준 글이라 그대로 옮기지 않아요(예: Grok 의 "Fetch: https://example.com" → "Fetch").
+const deniedToolName = (call) => {
+  const edge = /^[\s:.-]+|[\s:.-]+$/g;
+  const clean = (v) => String(v ?? '').replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, ' ').replace(/[^\p{L}\p{N}_\s.:/\\~-]/gu, ' ').split(/\s+/)
+    .filter((w) => w && !/[\\/~]/.test(w) && !w.startsWith('.') && !/\.[a-z0-9]{1,8}$/i.test(w)).join(' ').replace(edge, '').slice(0, 40).replace(edge, '');
+  return [call?.name, call?.title, call?.kind].map(clean).find(Boolean) || 'tool';
+};
+
 /**
  * ACP session/update 알림을 feed 로 옮기는 번역기(순수: feed 와 상태만 만짐). 반환한 함수에 update 를 넣습니다.
  * state: { usage, modes, models, commands, title } 를 채웁니다.
@@ -250,6 +259,7 @@ export const commandList = (u) => (Array.isArray(u?.availableCommands) ? u.avail
 export function updateTranslator(feed, { cwd = '', state = {}, stopping = null } = {}) {
   const calls = new Map(); // toolCallId → { kind, title, shown: 'tool'|'diff'|null, diffs: n, status }
   const deniedIds = new Set(); // 거절한 권한 요청의 id(도구 알림이 그 뒤에 와도 거절함으로)
+  const deniedNames = []; // 이 차례에 거절한 도구의 이름(deniedToolName, 거절한 차례로)
   const showTool = (id, c) => {
     if (c.shown) return;
     c.shown = 'tool';
@@ -378,6 +388,7 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
    */
   route.deny = (toolCallId, toolCall = null) => {
     const id = String(toolCallId || '');
+    deniedNames.push(deniedToolName({ ...(calls.get(id) || {}), ...(toolCall || {}) }));
     if (!id) return;
     deniedIds.add(id);
     const own = calls.get(id);
@@ -389,6 +400,8 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
       x.kind === toolCall.kind && urlOf(x) === want);
     if (pair) pair.denied = true;
   };
+  /** 이 번역기(이 차례)에서 거절한 도구 이름(겹침 없이) */
+  route.denied = () => [...new Set(deniedNames)];
   return route;
 }
 
@@ -804,7 +817,7 @@ export class AcpPool {
     const key = once ? `once:${agent}:${randomUUID()}` : scope || `${agent}:${cwd}`;
     // calm: [매번 묻기로 실행](3a-2). 이 차례만 승인을 건너뛰게 하는 에이전트 설정을 묻는 값으로 바꿔요(calmRunPlan). 바꾸지 못하면 보내지 않아요.
     // guardWide: 확인 카드 없이 도는 남의 글이 든 흐름 작업 차례(3a-2). 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면 보내지 않아요(code flow_gate).
-    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
+    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, once, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
   }
 
   /** 일회용 세션을 버립니다: 에이전트가 session/close·session/delete 를 알리면 부르고(기록이 남지 않게), 프로세스를 끝냅니다. */
@@ -820,7 +833,7 @@ export class AcpPool {
     this.close(key);
   }
 
-  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, persist = true }) {
+  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, once = false, persist = true }) {
     // persist: 남의 글이 실리는 실행(safe)·일회용 실행의 도구 결과 이미지는 디스크에 보관하지 않아요(aiStore.mjs).
     const feed = liveFeed(onPart, { persist });
     const state = {};
@@ -893,11 +906,15 @@ export class AcpPool {
     // chatMode: 안전 모드로 "대화만" 모드를 실제로 골랐는지(도구 시험의 "웹 도구 없음" 답을 믿어도 되는지)
     let anon = 0;
     const grace = { timer: null, kind: '', id: '' };
+    // weCancelled: 이 차례에 우리가 session/cancel 을 보냈는지(사람이 멈춤 onAbort·도구 끊기 cutTools·도중 모드 바꾸기 watchWide).
+    // 보내지 않았는데 stopReason 'cancelled' 면 에이전트가 스스로 끝낸 차례예요(아래 이어 가기·agent_cancelled).
+    let weCancelled = false;
     const cutTools = (kind, autoRan) => {
       if (toolHit) return;
       clearTimeout(grace.timer);
       grace.timer = null;
       toolHit = { kind, autoRan };
+      weCancelled = true;
       a.peer?.notify('session/cancel', { sessionId: a.sessionId });
       this.close(key);
     };
@@ -948,6 +965,7 @@ export class AcpPool {
       watch.foreign = (u) => { if (isTool(u)) count(u, 'other:'); };
       watch.known = inner.known;
       watch.deny = inner.deny;
+      watch.denied = inner.denied;
       a.route = watch;
       a.watchAll = true;
     }
@@ -1012,7 +1030,7 @@ export class AcpPool {
     const prompts = [{ type: 'text', text: `${lead}${String((restarted && fallbackPrompt) || prompt || '')}` }];
     if (images?.length && a.caps?.promptCapabilities?.image) prompts.push(...imageBlocks(images));
     let stopReason = '';
-    const onAbort = () => a.peer?.notify('session/cancel', { sessionId: a.sessionId });
+    const onAbort = () => { weCancelled = true; a.peer?.notify('session/cancel', { sessionId: a.sessionId }); };
     // watchWide(3a-2): [실행] 없이 도는 남의 글 흐름 차례. 도는 중에 에이전트가 묻지 않게 하는 값(yolo·Autopilot 등, 표로 판단)으로 바뀌었다고 알리면
     // 그 차례를 멈추고 flow_gate 로 끝내요(실패로 세지 않음, 다음 [시작]이 카드를 띄움). 플랫폼 이름으로 가르지 않아요.
     // 멈춤을 따르지 않고 계속 돌면 몇 초 뒤 그 세션 프로세스를 끝내요(알리기 전에 한 일은 되돌리지 못함: docs/ACP.md).
@@ -1021,17 +1039,27 @@ export class AcpPool {
       const now = a.settings().filter((x) => riskyChoice(x, x.current));
       if (!now.length) return;
       wideMid = now;
+      weCancelled = true;
       a.peer?.notify('session/cancel', { sessionId: a.sessionId });
       wideKill = setTimeout(() => this.close(key), this.wideKillMs);
       wideKill.unref?.();
     } : null;
+    let denied = []; // 이 차례에 거절한 도구 이름(agent_cancelled 글에)
     signal?.addEventListener?.('abort', onAbort, { once: true });
     try {
-      const turn = a.peer.request('session/prompt', { sessionId: a.sessionId, prompt: prompts });
-      const r = signal
-        ? await Promise.race([turn, new Promise((res, rej) => signal.addEventListener('abort', () => setTimeout(() => rej(ownError(t('agents.stopped'), { code: 'stopped' })), CANCEL_WAIT_MS).unref?.(), { once: true }))])
-        : await turn;
-      stopReason = String(r?.stopReason || '');
+      // 거절 뒤 에이전트가 스스로 cancelled 로 끝낸 차례(예: Grok 은 reject_once 를 "끊고 다음 지시를 기다림"으로 받음)는
+      // 일회용·안전 실행이면 같은 세션에 이어 가기 말을 한 번만 보내요. 거절은 그대로이고(새 승인 없음) 지침은 다시 붙이지 않아요.
+      // 우리가 멈췄거나(weCancelled·사람이 멈춤) 내 대화(persist: 사람이 거절한 뒤 저절로 계속 시키지 않음)면 보내지 않아요.
+      for (let blocks = prompts, more = false; ; more = true) {
+        const turn = a.peer.request('session/prompt', { sessionId: a.sessionId, prompt: blocks });
+        const r = signal
+          ? await Promise.race([turn, new Promise((res, rej) => signal.addEventListener('abort', () => setTimeout(() => rej(ownError(t('agents.stopped'), { code: 'stopped' })), CANCEL_WAIT_MS).unref?.(), { once: true }))])
+          : await turn;
+        stopReason = String(r?.stopReason || '');
+        denied = a.route?.denied?.() || [];
+        if (more || stopReason !== 'cancelled' || weCancelled || signal?.aborted || persist || !(once || safe) || !denied.length) break;
+        blocks = [{ type: 'text', text: koT('agents.acp.continueAfterDenial', { tools: denied.slice(0, 3).join(', ') }) }]; // AI 에게 가는 글이라 한국어(prompts.mjs 와 같게)
+      }
     } catch (err) {
       if (toolHit) { this.close(key); throw toolStop(); }
       if (signal?.aborted) { this.close(key); throw ownError(t('agents.stopped'), { code: 'stopped' }); }
@@ -1061,7 +1089,14 @@ export class AcpPool {
     if (toolHit) throw toolStop();
     if (!a.dead) this.idle(key);
     if (wideMid.length && !signal?.aborted) throw Object.assign(friendly(wideText(agent, wideMid.map((x) => koName(x.id)))), { code: 'flow_gate', acpWide: true });
-    if (stopReason === 'cancelled' || signal?.aborted) throw ownError(t('agents.stopped'), { code: 'stopped' });
+    if (signal?.aborted || (stopReason === 'cancelled' && weCancelled)) throw ownError(t('agents.stopped'), { code: 'stopped' });
+    if (stopReason === 'cancelled') {
+      // 우리가 멈추지 않았는데 에이전트가 끝낸 차례: "멈췄어요"(사람이 멈춤)가 아니에요. 앱이 쓴 글에 플랫폼과 거절한 도구 이름만 넣어요.
+      const tools = denied.slice(0, 3).join(', ');
+      const said = tools ? 'agents.acp.agentCancelled' : 'agents.acp.agentCancelledPlain';
+      const params = { agent: platformName(agent), ...(tools ? { tools } : {}) };
+      throw Object.assign(friendly(t(said, params), 'agent_cancelled'), { key: said, params }); // key·params: 폰이 자기 언어로 다시 그려요(aiErrorL10n)
+    }
     feed.part();
     if (stopReason === 'max_tokens') feed.notice(t('agents.acp.maxTokens'), 'warn');
     if (stopReason === 'max_turn_requests') feed.notice(t('agents.acp.maxTurnRequests'), 'warn');
