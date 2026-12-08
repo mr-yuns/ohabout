@@ -43,7 +43,7 @@ test('도착한 자리를 바로 기억(붙잡는 동안 다른 채널에 다녀
 
 test('내 역할·AI·구성원 정보가 바뀌어 다시 읽어도 읽던 범위를 지킴(지금 화면과 합침)', () => {
   assert.match(app, /const reloadHere = \(id\) => loadRoom\(id, \{ keepMarker: true, \.\.\.\(snapRef\.current\?\.room\.id === id \? \{ fresh: \{ snap: snapRef\.current \} \} : \{\}\) \}\);/);
-  assert.equal((app.match(/reloadHere\(/g) || []).length, 5); // 기본 AI 맞춤·내 구성원 정보 바뀜·내 AI 선택 창·작업 흐름 시작 창·채널 삭제 실패
+  assert.equal((app.match(/reloadHere\(/g) || []).length, 6); // 기본 AI 맞춤·내 구성원 정보 바뀜·내 AI 선택 창·작업 흐름 시작 창·채널 삭제 실패·합의 답 다시 읽기(64cca1a6 이 범위를 지키는 reloadHere 로 옮김)
   assert.ok(!/loadRoom\([^,]+, \{ keepMarker: true \}\)/.test(app), '범위를 버리는 다시 읽기가 남아 있음');
 });
 
