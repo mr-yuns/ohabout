@@ -60,6 +60,12 @@ test('I1·I2·I3: 쉬던 대화의 기본 따르기는 기본 플랫폼으로 �
   const info = src('src/components/InfoPanel.jsx');
   assert.match(info, /if \(next === 'follow'\) await \(me\.ai === 'none' \? saveMine\(window\.room, room\.id, \{ role: me\.role, ai: def, pinned: false \}\) : window\.room\.api\('POST', '\/api\/me\/bot\/unpin', \{ roomIds: \[room\.id\] \}\)\);/);
   assert.match(info, /else await saveMine\(window\.room, room\.id, \{ role: me\.role, ai: next, pinned: true \}\);/);
+  // N1: 역할 저장은 차례가 왔을 때의 플랫폼으로 보내고, 플랫폼·기본 따르기를 저장하는 동안 역할 칸을 막음
+  assert.match(setup, /onMine\(typeof patch === 'function' \? patch\(\) : patch\)/);
+  assert.match(setup, /await sendMine\(\(\) => \(\{ role: next, ai: aiRef\.current \}\)\);/);
+  assert.match(setup, /disabled=\{archived \|\| saving\}/);
+  // N2: 보관한 칩(aria-disabled)은 마우스를 올려도 바탕이 바뀌지 않음
+  assert.match(src('src/styles.css'), /\.bot-head-chip\.ai-switch\[aria-disabled="true"\]:hover \{ background: var\(--chip\);/);
   const phone = src('../mobile/src/ui/RoomDetails.jsx');
   assert.match(phone, /if \(next === 'follow' && mine\?\.ai === 'none' && botPlatform && botPlatform !== 'none'\) await room\.api\('POST', `\/api\/rooms\/\$\{roomId\}\/join`, \{ role: mine\?\.role \|\| '', ai: botPlatform, pinned: false \}\);/);
   assert.match(phone, /ai: next, pinned: true \}\);/);

@@ -414,6 +414,7 @@ input[type="checkbox"], input[type="radio"] {
 .bot-head-chip.ai-switch.compact { padding: 0 6px; }
 .bot-head-chip.ai-switch:not([aria-disabled="true"]):hover { background: var(--active); color: var(--ink-2); }
 .bot-head-chip.ai-switch[aria-disabled="true"] { cursor: default; opacity: .6; }
+.bot-head-chip.ai-switch[aria-disabled="true"]:hover { background: var(--chip); color: var(--ink-2); } /* .ai-switch:not(:disabled):hover 를 덮어 보관한 칩은 바탕이 바뀌지 않게 */
 .bot-head-chip .ai-switch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* 겹친 동그라미 사이 둘레는 뒤 배경과 같은 색이어야 떠 보이지 않습니다(마우스를 올려 배경이 바뀌면 함께 바뀜). */
 .avatar-stack .avatar { margin-left: -5px; box-shadow: 0 0 0 2px var(--stack-ring, var(--bg)); }
