@@ -52,6 +52,14 @@ test('seal: answers send enums plus a sealed note, nothing else', async () => {
   assert.deepEqual(bare, { rev: 2, rows: { a: 'agree' } });
 });
 
+test('M1: clearing the reason (note \'\') reaches the server as note \'\'; a blank note that was never set is not sent', async () => {
+  const content = new Content({ vault: vaultWith(7), api: async () => ({}) });
+  const cleared = await content.seal('POST', '/api/rooms/7/direction/answers', { rev: 2, rows: { a: 'agree', b: 'agree' }, note: '' });
+  assert.deepEqual(cleared, { rev: 2, rows: { a: 'agree', b: 'agree' }, note: '' });
+  assert.deepEqual(await content.seal('POST', '/api/rooms/7/direction/answers', { rev: 2, rows: { a: 'agree' }, note: '   ' }), { rev: 2, rows: { a: 'agree' } });
+  assert.deepEqual(await content.seal('POST', '/api/rooms/7/direction/answers', { rev: 2, rows: { a: 'agree' }, note: null }), { rev: 2, rows: { a: 'agree' } });
+});
+
 test('open: wrong by or rev -> directionLocked failed; key not received -> waiting', async () => {
   const vault = vaultWith(7);
   const content = new Content({ vault, api: async () => ({}) });

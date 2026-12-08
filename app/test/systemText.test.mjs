@@ -94,3 +94,16 @@ test('systemRef: direction proposed/changed use person(), agreed has no name', (
   assert.equal(systemRef(m('changed')).key, 'system.direction.changed.plain');
   for (const hasName of [true, false]) assert.deepEqual(systemRef(m('agreed'), { hasName }), { key: 'system.direction.agreed', params: {}, needsName: false, who: false });
 });
+
+test('M5: the direction-changed line says 수정 (screen terms), in the app copy and the server line', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const ko = createI18n('ko').t;
+  for (const k of ['named', 'plain']) {
+    const line = ko(`system.direction.changed.${k}`, { name: '가나' });
+    assert.match(line, /수정했어요/, line);
+    assert.doesNotMatch(line, /고쳤어요/, line);
+  }
+  const server = readFileSync(new URL('../../server/src/server.js', import.meta.url), 'utf8');
+  assert.ok(server.includes("'단계별 방향을 수정했어요.'"));
+  assert.ok(!server.includes('단계별 방향을 고쳤어요'));
+});

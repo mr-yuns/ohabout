@@ -464,3 +464,56 @@ test('I1: posting a revision keeps the poster\'s own standing objection; only ch
   assert.equal(kim.state().direction.status, 'split', 'the objection on row 3 still stands');
   assert.equal(park.state().direction.status, 'split');
 });
+
+test('M3: after a 409 the cached answers are not trusted; agreedNow is worked out on a fresh read', async (t) => {
+  // s1 needs only Kim (기획); s2 needs both. Park agreed s2 on rev 1, then (events held from Kim) revises s1 to rev 2 and objects to s2.
+  const stages = [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's2', label: '디자인', roles: ['기획', '디자인'] }];
+  const rows = [
+    { stageId: 's1', produce: '환불 안내 문구', decider: { role: '기획' }, done: '문구 확정', quotes: [], certainty: 'guess', since: 1 },
+    { stageId: 's2', produce: '안내 화면 시안', decider: { role: '디자인' }, done: '시안 선택', quotes: [], certainty: 'guess', since: 1 },
+  ];
+  const server = new FakeServer({ stages, guide: GUIDE, flow: false, members: [{ userId: 1, name: KIM.name, role: '기획' }, { userId: 2, name: PARK.name, role: '디자인' }] });
+  server.setDirection(rows, { by: 1 });
+  const make = (user) => { const app = startApp(server, user, { ai: async (call) => (isBrief(call) ? BRIEF : PLAN) }); t.after(() => app.orch.stop()); return app; };
+  const kim = make(KIM);
+  const park = make(PARK);
+  await settle(kim, park);
+  await park.orch.flowDirectionAnswer(1, 1, { s2: 'agree' }, ''); await settle(kim, park);
+  await kim.orch.flowDirectionAnswer(1, 1, { s1: 'agree' }, ''); await settle(kim, park); // Kim's cache now holds rev 1 with its members and answers
+  const send = server.broadcast.bind(server);
+  let held = true;
+  server.broadcast = (event, data) => (held ? null : send(event, data)); // nothing reaches Kim meanwhile
+  await park.orch.flowDirectionRevise(1, 's1', { produce: '환불 안내 문구 2종', done: '문구 확정' }, '');
+  await park.orch.flowDirectionPropose(1, park.state().direction.draft.id, 1);
+  await park.orch.flowDirectionAnswer(1, 2, { s2: 'object' }, '시안이 하나 더 필요해요');
+  const bodies = [];
+  const handle = server.handle.bind(server);
+  server.handle = (user, method, path, b) => { if (method === 'POST' && path === '/api/rooms/1/direction/answers') bodies.push({ userId: user.id, b }); return handle(user, method, path, b); };
+  const lost = await kim.orch.flowDirectionAnswer(1, 1, { s2: 'agree' }, '');
+  assert.equal(lost.stale, true, 'Kim answered the old rev: 409');
+  await kim.orch.flowDirectionAnswer(1, 2, { s1: 'agree', s2: 'agree' }, '');
+  const last = bodies.at(-1);
+  assert.deepEqual([last.userId, last.b.rev], [1, 2]);
+  assert.equal(last.b.agreedNow, undefined, 'Park still objects to s2 on rev 2: not agreed now');
+  assert.equal(server.directionLines.length, 0, 'no "everyone agreed" line from the stale cache');
+  held = false;
+  await settle(kim, park);
+  assert.equal(kim.state().direction.status, 'split');
+});
+
+test('M4: a person\'s own row edit drops a kind or doneKind the edit made stale', async (t) => {
+  const { server, make } = fixture(t, { brief: briefWith({}) });
+  server.setDirection(POSTED().map((r) => ({ ...r, kind: '안내 문구', doneKind: '문구 확정' })), { by: 2 });
+  const kim = make(KIM);
+  await settle(kim);
+  await kim.orch.flowDirectionRevise(1, 's1', { produce: '환불 안내 화면', done: '문구 확정' }, '');
+  let row = kim.state().direction.draft.rows.find((r) => r.stageId === 's1');
+  assert.equal(row.kind, undefined, 'produce changed: the old kind no longer describes it');
+  assert.equal(row.doneKind, '문구 확정', 'done unchanged: its kind still fits');
+  await kim.orch.flowDirectionRevise(1, 's2', { produce: '안내 화면 시안', done: '두 안 중 선택' }, '');
+  row = kim.state().direction.draft.rows.find((r) => r.stageId === 's2');
+  assert.deepEqual([row.kind, row.doneKind], ['안내 문구', undefined]);
+  await kim.orch.flowDirectionPropose(1, kim.state().direction.draft.id, 1); await settle(kim);
+  const sealed = server.room.direction.rows;
+  assert.deepEqual(sealed.map((r) => [r.kind, r.doneKind]), [[undefined, '문구 확정'], ['안내 문구', undefined]], 'the posted direction carries no stale kind');
+});

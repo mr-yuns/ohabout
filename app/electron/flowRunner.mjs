@@ -506,9 +506,12 @@ export class FlowRunner {
           : { aiGuide: prev?.room.aiGuide || '', link: prev?.room.link || '', guideLocked: !!prev?.room.guideLocked }) },
       members: Array.isArray(members) ? members : prev?.members || [],
       answers: Array.isArray(answers) ? answers : prev?.answers || [],
+      // answersFresh: the answers came with this value (or with an earlier value of the same rev). A room read without answers on a new rev
+      // (the 409 detail in currentDirection) leaves old answers that may miss newer ones: nothing is worked out from them until a fresh read.
+      answersFresh: Array.isArray(answers) || (!!prev?.answersFresh && prev.room.directionRev === rev),
     };
     this.dirs.set(roomId, next);
-    const st = this.statusOf(next);
+    const st = next.answersFresh ? this.statusOf(next) : null;
     if (st?.status === 'agreed' || st?.status === 'solo') {
       const done = this.agreedRevs.get(roomId) || new Set();
       if (!done.has(rev)) {
@@ -605,7 +608,7 @@ export class FlowRunner {
     const text = String(note || '').trim();
     if (values.some(([, v]) => v !== 'agree') && !text) throw directionError('bad_direction');
     let d = this.dirs.get(roomId);
-    if (!d || d.room.directionRev !== rev || !d.members.length) {
+    if (!d || d.room.directionRev !== rev || !d.members.length || !d.answersFresh) {
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
       if (!stillMember()) throw gone();
       d = this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers)?.next || d;
@@ -731,7 +734,13 @@ export class FlowRunner {
     const base = own?.rows || snap.room.direction?.rows || briefDraft(entry)?.rows || [];
     const row = base.find((r) => r.stageId === stageId) || { stageId, produce: '', decider: { role: '' }, done: '', quotes: [], certainty: 'guess' };
     let next;
-    if (fields) next = { ...row, produce: String(fields.produce ?? row.produce), done: String(fields.done ?? row.done), quotes: [], certainty: 'sure' };
+    if (fields) {
+      // A person's edit: kind and doneKind (the general kinds my style learns from) are kept only for the text the edit left as it was.
+      const produce = String(fields.produce ?? row.produce);
+      const done = String(fields.done ?? row.done);
+      const { kind, doneKind, ...rest } = row;
+      next = { ...rest, produce, done, ...(kind && produce === row.produce ? { kind } : {}), ...(doneKind && done === row.done ? { doneKind } : {}), quotes: [], certainty: 'sure' };
+    }
     else {
       const ask = String(instruction || '').trim();
       if (!ask) throw directionError('bad_direction');
