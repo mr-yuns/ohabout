@@ -200,12 +200,12 @@ function bundleRead(real) {
   return [dirname(real), ...parent];
 }
 // 런처 힌트(isolation.launch)를 쓰기 전 확인: 격리 밖에서 런타임 <플래그> --version 이 0 으로 끝나는지. 시험에서 가짜로 바꿀 때만 바꿔요.
-// 앱의 메인 스레드를 막지 않게 비동기로 부르고, 같은 파일(실제 경로·inode·크기·바뀐 시각)·같은 인자의 성공만 기억해요(실패는 다음에 다시 확인).
+// 앱의 메인 스레드를 막지 않게 비동기로 부르고, 같은 파일(실제 경로·inode·크기·mtime·ctime)·같은 인자의 성공만 기억해요(실패는 다음에 다시 확인).
 const versionSeen = new Set();
 export const launcherDeps = {
   versionOk: async (command, args) => {
     let key;
-    try { const st = statSync(command); key = JSON.stringify([realpathSync(command), st.ino, st.size, st.mtimeMs, args]); } catch { return false; }
+    try { const st = statSync(command); key = JSON.stringify([realpathSync(command), st.ino, st.size, st.mtimeMs, st.ctimeMs, args]); } catch { return false; }
     if (versionSeen.has(key)) return true;
     const ok = await new Promise((res) => execFile(command, args, { timeout: 10000, env: { PATH: '/usr/bin:/bin' } }, (err) => res(!err)));
     if (ok) versionSeen.add(key);
@@ -215,8 +215,9 @@ export const launcherDeps = {
 const HINT_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/; // 런처의 실제 폴더 안 파일 이름 하나(폴더 구분·'..'·절대 경로 없음)
 const HINT_FLAG = /^--[a-z0-9][a-z0-9-]*$/; // 값을 붙이지 않는 긴 플래그만
 const HINT_ENV = /^[A-Z_][A-Z0-9_]*$/;
-// 안전 실행이 정하는 변수와 런타임·로더를 바꾸는 변수는 힌트로 넘기지 않아요(있으면 힌트 전체를 받지 않음). NODE_OPTIONS 등은 플래그 허용 목록을 건너뛰게 해요.
-const HINT_ENV_BLOCKED = /^(HOME|PATH|TMPDIR|SHELL|USER|LOGNAME|XDG_\w*|OHABOUT_\w*|ROOM_\w*|NODE_\w*|DYLD_\w*|LD_\w*)$/;
+// 안전 실행이 정하는 변수와 런타임·로더를 바꾸는 변수는 런처에서 넘기지 않아요. NODE_OPTIONS 등은 플래그 허용 목록을 건너뛰게 해요.
+// launch 힌트에 있으면 힌트 전체를 받지 않고(닫힘), Homebrew 래퍼의 VAR="값" 에 있으면 그 변수만 빼요(래퍼는 그대로 씀).
+const LAUNCHER_ENV_BLOCKED = /^(HOME|PATH|TMPDIR|SHELL|USER|LOGNAME|XDG_\w*|OHABOUT_\w*|ROOM_\w*|NODE_\w*|DYLD_\w*|LD_\w*)$/;
 // Mach-O(64·32비트, 두 바이트 순서)와 유니버설(fat) 표지
 const MACHO_MAGIC = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe', 'bebafeca']);
 function machoExecutable(p) {
@@ -240,7 +241,7 @@ async function hintedLauncher(real, head, launch, versionOk) {
   const { runtime, entry, flags = [], env = {}, exec = [] } = launch;
   if (!Array.isArray(exec) || ![runtime, entry, ...exec].every((n) => typeof n === 'string' && HINT_NAME.test(n))) return null;
   if (!Array.isArray(flags) || !flags.every((f) => typeof f === 'string' && HINT_FLAG.test(f))) return null;
-  if (!env || typeof env !== 'object' || Array.isArray(env) || !Object.entries(env).every(([k, v]) => HINT_ENV.test(k) && !HINT_ENV_BLOCKED.test(k) && typeof v === 'string')) return null;
+  if (!env || typeof env !== 'object' || Array.isArray(env) || !Object.entries(env).every(([k, v]) => HINT_ENV.test(k) && !LAUNCHER_ENV_BLOCKED.test(k) && typeof v === 'string')) return null;
   const dir = dirname(real);
   const inDir = (name) => { const p = realOf(join(dir, name)); try { return p && dirname(p) === dir && statSync(p).isFile() ? p : ''; } catch { return ''; } };
   const named = (name) => new RegExp(`/${name.replace(/\./g, '\\.')}(?=["'\\s]|$)`, 'm').test(head);
@@ -276,7 +277,7 @@ export async function resolveLauncher(bin, { read = (p) => readFileSync(p), find
   if (/^#!\s*\/bin\/(ba)?sh/.test(first) && wrap) {
     const target = realOf(wrap[2]);
     if (!target) return null;
-    const env = Object.fromEntries([...wrap[0].matchAll(/([A-Z_][A-Z0-9_]*)="([^"$`\\]*)"/g)].map((m) => [m[1], m[2]]));
+    const env = Object.fromEntries([...wrap[0].matchAll(/([A-Z_][A-Z0-9_]*)="([^"$`\\]*)"/g)].map((m) => [m[1], m[2]]).filter(([k]) => !LAUNCHER_ENV_BLOCKED.test(k)));
     const inner = await resolveLauncher(target, { read, findNode });
     return inner && inner.prefix.length === 0 ? { ...inner, env: { ...env, ...inner.env } } : null;
   }
@@ -548,7 +549,9 @@ export async function copyAuth(list, label = '') {
   // 칸 모양이 틀리거나 exp 를 풀 수 없으면 닫아요. 글·기록에 토큰과 시각을 넣지 않아요. 확인한 값을 그대로 옮겨요(다시 읽지 않음).
   const pre = new Map();
   for (const a of list) {
-    if (a.expiry === undefined || a.kind === 'sqlite') continue;
+    if (a.expiry === undefined) continue;
+    // sqlite 칸은 토큰 자리를 가리킬 길이 없어 확인할 수 없어요. 건너뛰지 않고 닫아요.
+    if (a.kind === 'sqlite') throw friendly(tr('agents.iso.loginExpiring', { label: label || tr('agents.iso.platformFallback') }), 'isolation');
     const raw = a.keychain ? await keychainDeps.read(keychainRef(a.keychain)) : readOr(a.from);
     pre.set(a, raw);
     if (raw === null || raw === undefined) continue; // 없음은 아래에서(로그인이 필요해요·optional)

@@ -10,7 +10,7 @@ const test = (name, fn) => nodeTest(name, { timeout: 120e3 }, fn);
 test.after = nodeTest.after;
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createAskSession } from '../electron/askTools.mjs';
 import { listenAskSocket } from '../electron/askMcp.mjs';
@@ -922,6 +922,45 @@ test('P4 고침 M4: 키체인 칸의 로그인 옮기기가 실패하면 실패 
     const at2 = c2.findLastIndex((c) => c[0] === 'stdin');
     assert.equal(listCalls(c2, at2), 2, '넣기 자리의 되돌리기에 더해, 실패 길에서 한 번 더');
   } finally { Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL); }
+});
+
+// ── P4 고침 2회차(재검토 Minor)
+test('P4 고침2 M1: sqlite 칸에 expiry 가 있으면 건너뛰지 않고 닫아요(아무것도 만들지 않음)', async () => {
+  const d = mkdtempSync(join(root, 'sq-exp-'));
+  const from = join(d, 'data.sqlite3');
+  writeFileSync(from, '');
+  const to = join(d, 'out', 'data.sqlite3');
+  await assert.rejects(copyAuth([{ from, to, kind: 'sqlite', tables: { auth_kv: null }, key: 'key', expiry: { jwt: '', minSec: 900 } }], 'Kiro'), (e) => e.code === 'isolation' && /Kiro 로그인이 곧 끝나/.test(e.message));
+  assert.ok(!existsSync(to) && !existsSync(dirname(to)), '임시 홈에 아무것도 만들지 않아요');
+});
+
+test('P4 고침2 M2: 판 확인 기억은 ctime 이 바뀌면(바뀐 시각은 그대로여도) 다시 확인해요', async () => {
+  const { launcherDeps } = await import('../electron/ai/isolation.mjs');
+  const d = realpathSync(mkdtempSync(join(root, 'ver-c-')));
+  const count = join(d, 'count');
+  const rt = put(join(d, 'rt'), `#!/bin/sh\necho x >> "${count}"\nexit 0\n`);
+  const lines = () => readFileSync(count, 'utf8').split('\n').filter(Boolean).length;
+  assert.equal(await launcherDeps.versionOk(rt, ['--version']), true);
+  assert.equal(await launcherDeps.versionOk(rt, ['--version']), true);
+  assert.equal(lines(), 1);
+  const before = statSync(rt);
+  await new Promise((r) => setTimeout(r, 20));
+  chmodSync(rt, 0o755); // 내용·크기·mtime 은 그대로, ctime 만 바뀜
+  const after = statSync(rt);
+  assert.equal(after.mtimeMs, before.mtimeMs);
+  assert.notEqual(after.ctimeMs, before.ctimeMs);
+  assert.equal(await launcherDeps.versionOk(rt, ['--version']), true);
+  assert.equal(lines(), 2, 'ctime 이 바뀌면 다시 확인해요');
+});
+
+test('P4 고침2 M3: Homebrew 래퍼의 변수 가운데 막힌 이름(NODE_*·DYLD_* 등)은 빼고, 나머지는 넘기고 래퍼는 그대로 풀어요', async () => {
+  const d = mkdtempSync(join(root, 'wrap-'));
+  const real = put(join(d, 'agent-real'), MACHO);
+  const wrap = put(join(d, 'agy'), `#!/bin/bash\nAGY_CLI_DISABLE_AUTO_UPDATE="true" NODE_OPTIONS="--require /tmp/x.js" DYLD_INSERT_LIBRARIES="/tmp/x.dylib" HOME="/tmp" exec "${real}" "$@"\n`);
+  const w = await resolveLauncher(wrap);
+  assert.ok(w, '래퍼는 실패하지 않고 풀려요');
+  assert.equal(w.command, realpathSync(real));
+  assert.deepEqual(w.env, { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
 });
 
 test('P4 Cursor 칸: launch 힌트(상대 이름만·판 폴더 없음)와 키체인 두 항목(같은 임시 키체인, 돌려놓기 없음), 다른 플랫폼에는 힌트가 없어요(순수)', () => {
