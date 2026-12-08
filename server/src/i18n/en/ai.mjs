@@ -77,6 +77,8 @@ export default {
   },
   live: {
     working: 'Working · {time}',
+    doing: '{label} · {time}',
+    after: ' · {time}',
   },
   dock: {
     waiting: 'Waiting for approval · {subject}',

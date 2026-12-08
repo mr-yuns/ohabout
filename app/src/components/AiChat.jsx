@@ -917,7 +917,7 @@ export function ViewMenuItems({ close, onToast }) {
     <>
       <div className="menu-sep" role="separator" />
       <div className="menu-label view-menu-label">{t('ai.view.title')}<kbd>{AI_SHORTCUT.view}</kbd></div>
-      {VIEW_MODES.map((m) => <MenuItem key={m} checked={view === m} onClick={() => { close(); changeAiView(m, onToast); }}>{t(`ai.view.${m}`)}</MenuItem>)}
+      {VIEW_MODES.map((m) => <MenuItem key={m} radio checked={view === m} onClick={() => { close(); changeAiView(m, onToast); }}>{t(`ai.view.${m}`)}</MenuItem>)}
     </>
   );
 }
@@ -932,7 +932,7 @@ function LiveClock({ since, label = '', bare = false }) {
     return () => clearInterval(id);
   }, []);
   const time = elapsedText(now - since);
-  return <span className="live-time">{bare ? ` · ${time}` : label ? `${label} · ${time}` : t('ai.live.working', { time })}</span>;
+  return <span className="live-time">{bare ? t('ai.live.after', { time }) : label ? t('ai.live.doing', { label, time }) : t('ai.live.working', { time })}</span>;
 }
 
 // 줄 서 있는 내 요청 한 건: 내 말처럼 보이고, 앞의 작업이 끝나면 보낸다는 안내와 [취소](멈춘 뒤에는 [보내기]도)
@@ -1719,7 +1719,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 const waiting = !l.shimmer && (WAITING.test(l.text) || pendingApproval);
                 if (waiting) return <><Icon.Clock size={13} className="live-wait" />{WAITING.test(l.text) ? l.text : t('ai.parts.awaiting')}</>;
                 const since = streaming && live.startedAt ? live.startedAt : 0;
-                if (l.shimmer) return <><span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span>{since > 0 && <LiveClock key={live.streamId} since={since} bare />}</>;
+                if (l.shimmer) return <><span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span>{since > 0 && live.parts.length > 0 && <LiveClock key={live.streamId} since={since} bare />}</>; // 첫 칸이 오기 전에는 시계를 붙이지 않음(움직이는 표시는 하나)
                 // 내 요청의 차례는 "작업 중", 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
                 return since > 0 && live.parts.length ? <LiveClock key={live.streamId} since={since} label={activity.why ? l.text : ''} /> : l.text;
               })()}</span>
