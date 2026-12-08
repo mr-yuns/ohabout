@@ -463,12 +463,13 @@ test('main.mjs passes the prompt tap file of the dev sim hooks to the orchestrat
 
 test('orchestrator source: runAi and runAsk give every runner the room and the flow purpose; the own redo says redo', () => {
   const orch = readFileSync(new URL('../electron/orchestrator.mjs', import.meta.url), 'utf8');
-  assert.match(orch, /purpose: brief && planning \? 'brief' : planning \? 'plan' : work \? 'work' : mode === 'chat' \? 'chat' : String\(mode \|\| ''\)/);
+  assert.match(orch, /purpose: purpose \? String\(purpose\) : brief && planning \? 'brief' : planning \? 'plan' : work \? 'work' : mode === 'chat' \? 'chat' : String\(mode \|\| ''\)/);
   for (const r of ['acp({ agent: me.ai, ...tapId,', "codex({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId,", "claude({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId,", 'acp({ agent: platform, ...tapId, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: \'deny\', askApproval: async () => \'deny\', noTools: true', "[platform]({ ...tapId, mode: 'summary'"]) {
     assert.ok(orch.includes(r), r);
   }
   const flow = readFileSync(new URL('../electron/flowRunner.mjs', import.meta.url), 'utf8');
   assert.match(flow, /o\.runAsk\(snap\.me\.ai, \{ roomId, purpose: 'redo', prompt: reviseRowPrompt/);
+  assert.match(flow, /mode: 'question', brief: true, planning: true, noSession: true, snap, signal, purpose: 'review',/, 'the re-review run is tapped as review');
 });
 
 test('I3: under the hook Codex never follows the person\'s own Codex config (approval, sandbox, reviewer, notify)', async () => {

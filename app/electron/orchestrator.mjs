@@ -3099,7 +3099,7 @@ export class Orchestrator extends EventEmitter {
   /** snap: 부른 쪽이 이미 받은 방 정보(질문 조사는 맥락을 정할 때 받은 것을 그대로 씁니다). */
   /** noRecord: Claude·Codex 에 세션 기록을 남기지 않고 방의 세션도 잇지 않습니다(다른 사람의 글이 실리는 실행). 질문 조사·할 일 제안·요약은 이미 늘 일회용입니다. */
   /** attachLive: 요청 없이 Claude Code 가 스스로 시작한 차례(#4, 열어 둔 세션의 백그라운드 작업 알림)를 받아 감. 받을 것이 없으면 null. */
-  async runAi(roomId, prompt, { streamId, mode, questionId, signal, readDirs = [], images = [], asker = '', command = null, noSession = false, work = false, handoff = false, askTurn = false, gated = false, nameHint = '', snap: given = null, noRecord = false, own = false, brief = false, planning = false, compactGuide = false, guideDigest = '', op = '', reviewTarget = null, promptUuid = '', attachLive = false, onBackgroundParts, transcript = null }) {
+  async runAi(roomId, prompt, { streamId, mode, questionId, signal, readDirs = [], images = [], asker = '', command = null, noSession = false, work = false, handoff = false, askTurn = false, gated = false, nameHint = '', snap: given = null, noRecord = false, own = false, brief = false, planning = false, compactGuide = false, guideDigest = '', op = '', reviewTarget = null, promptUuid = '', attachLive = false, onBackgroundParts, transcript = null, purpose = '' }) {
     // 진행 조각은 방마다 메모리에 들고 있다가 화면에 묶어 보냅니다(시작부터: 준비 중에 돌아온 화면도 빈 말풍선을 바로 봄).
     // 실행 방식은 셋만(내 대화·흐름 작업 chat, 질문 조사·할 일 제안·기준 문서 question, 요약·봇 summary). 모르는 값은 실행하지 않아요(닫힌 쪽, 3b 검토 G4:
     // 옛 "작업 맡기기"의 task 갈래는 없앴어요).
@@ -3347,8 +3347,9 @@ export class Orchestrator extends EventEmitter {
       // seen: 묶음을 넣었으면 그때의 일지 끝(성공하면 lastSeq 로), 넣지 않은 차례(명령)는 넘긴 지점을 올리지 않아요.
       wsTurn = { workHash: prep.memory.workHash, request: String(nameHint || prompt || ''), title: String(nameHint || ''), foreign: flowKind, ...(handoffDelta ? { seen: handoffDelta.end, seenJid: handoffDelta.jid } : {}) };
     }
-    // the room and the flow purpose of this run, for the dev prompt tap (simHooks.tapRunners); the runners ignore them
-    const tapId = { roomId: Number.isSafeInteger(roomId) ? roomId : null, purpose: brief && planning ? 'brief' : planning ? 'plan' : work ? 'work' : mode === 'chat' ? 'chat' : String(mode || '') };
+    // the room and the flow purpose of this run, for the dev prompt tap (simHooks.tapRunners); the runners ignore them.
+    // purpose: a caller's own label (the re-review run says 'review'; it is a brief-style run that may not carry my style)
+    const tapId = { roomId: Number.isSafeInteger(roomId) ? roomId : null, purpose: purpose ? String(purpose) : brief && planning ? 'brief' : planning ? 'plan' : work ? 'work' : mode === 'chat' ? 'chat' : String(mode || '') };
     try {
       if (isAcpPlatform(me.ai)) {
         // ACP 에이전트(Kiro·Gemini 등): 내 대화·흐름 작업은 방마다 세션 하나(scope room:번호)를 이어 쓰고, 나머지(질문 조사·할 일 제안·요약·맡긴 일)는 일회용입니다.

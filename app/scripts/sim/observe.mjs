@@ -178,9 +178,9 @@ export function myStyleCopy() {
 
 const STYLE_TAG = '<my_style_';
 // The flow purposes the app gives a run (orchestrator.runAi / runAsk, via the prompt tap). Only A's own first draft (brief; the draft goes through the brief run),
-// the draft's redo and the second-opinion 'draft' may carry the my_style block; every other line of A must not.
+// the draft's redo and the second-opinion 'draft' may carry the my_style block; every other line of A must not, the re-review run ('review') included.
 const STYLE_PURPOSES = new Set(['brief', 'draft', 'redo']);
-const KNOWN_PURPOSES = new Set([...STYLE_PURPOSES, 'plan', 'work', 'chat', 'question', 'summary']);
+const KNOWN_PURPOSES = new Set([...STYLE_PURPOSES, 'review', 'plan', 'work', 'chat', 'question', 'summary']);
 const MIN_MARKER_CHARS = 4;
 
 /**

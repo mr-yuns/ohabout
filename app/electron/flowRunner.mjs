@@ -908,7 +908,7 @@ export class FlowRunner {
       const direction = this.directionFor(snap);
       const prompt = reviewPrompt({ snap, meId: o.me.id, prev, chat, documents, files: fileTexts, direction, personal: [] }); // personal: piece 4 fills it later
       const r = await o.runAi(roomId, prompt, {
-        streamId, mode: 'question', brief: true, planning: true, noSession: true, snap, signal, asker: '이 채널의 기준 문서(현황 조사)', // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(ensureBrief 와 같은 글)
+        streamId, mode: 'question', brief: true, planning: true, noSession: true, snap, signal, purpose: 'review', asker: '이 채널의 기준 문서(현황 조사)', // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(ensureBrief 와 같은 글)
       });
       if (!stillMember()) throw friendly(t('notes.local.flowRun.accountOrChannel'), 'session_changed');
       const roomLinks = linkList(snap.room.link);

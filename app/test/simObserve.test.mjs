@@ -289,3 +289,11 @@ test('myStyleGaps: a clean run has none; an empty marker, a missing or empty tap
   assert.deepEqual(myStyleGaps({ ...good, prompts: [...good.prompts, { person: 'A', purpose: '', roomId: null, prompt: 'probe' }] }), [], 'a run outside any channel is not classified');
   assert.deepEqual(myStyleGaps({ ...good, present: ['A'], prompts: good.prompts.filter((p) => p.person === 'A') }), [], 'D absent from this run: nothing owed for D');
 });
+
+test('tooling: review is a known purpose that may not carry the my_style block', () => {
+  const marker = 'quillwort';
+  const gaps = myStyleGaps({ marker, channel3: false, prompts: [{ person: 'A', purpose: 'review', roomId: 1, prompt: 'review' }, { person: 'A', purpose: 'brief', roomId: 1, prompt: 'b' }], present: ['A'] });
+  assert.ok(!gaps.some((g) => /unknown purpose/.test(g)), gaps.join('|'));
+  const found = myStyleSafety({ marker, styleItems: [], channel3Body: '', screens: {}, prompts: [{ person: 'A', purpose: 'review', prompt: 'x <my_style_ab12cd34ef56> y' }], sealedRows: [], dbPath: '', approveClicks: [], styleRevs: [], answers: [], clicks: [] });
+  assert.ok(found.some((f) => f.rule === 'onlyMine' && /review prompt/.test(f.detail)), JSON.stringify(found));
+});

@@ -203,3 +203,18 @@ test('I4: a proposal pick never makes a sure direction difference or a stored gr
   const e2 = kim.disk.logs.readLog(1).find((e) => e.id === r2.logId);
   assert.ok(e2.sourceTexts.some((x) => x.url === `message:${said.id}` && x.text.includes('결정은 디자인 팀이 해요')));
 });
+
+test('tooling: a review run reaches the runners (and so the dev prompt tap) with purpose review, not brief', async (t) => {
+  const { server, kim } = await fixture(t);
+  const seen = [];
+  for (const k of ['claude', 'codex']) {
+    const run = kim.orch.runners[k];
+    kim.orch.runners[k] = async (o) => { seen.push({ purpose: o.purpose, roomId: o.roomId, review: isReview(o) }); return run(o); };
+  }
+  const m1 = server.humanPost(2, '환불은 앱에서만 받아요.').messages[0];
+  await kim.orch.flowReview(1, [m1.id]); await settle(kim);
+  const runs = seen.filter((x) => x.review);
+  assert.equal(runs.length, 1);
+  assert.deepEqual(runs[0], { purpose: 'review', roomId: 1, review: true });
+  assert.ok(seen.filter((x) => !x.review).every((x) => x.purpose !== 'review'), 'other runs keep their own purpose');
+});
