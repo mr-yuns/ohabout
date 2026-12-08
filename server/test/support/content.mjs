@@ -1072,7 +1072,7 @@ export class Content {
       const current = await this.vault.currentRoomKey(roomId);
       out.note = this.#sealWith(current, roomId, KIND.directionNote, { by: this.#me(), rev: b.rev, text });
       out.noteKey = current.keyVersion;
-    }
+    } else if (b.note === '') out.note = ''; // 사유 지우기(모든 줄을 동의로 되돌릴 때 앱이 보냄): 서버가 옛 잠긴 사유를 지워요
     if (b.agreedNow) out.agreedNow = true;
     return out;
   }
