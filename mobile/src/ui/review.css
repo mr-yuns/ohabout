@@ -1,0 +1,65 @@
+/* 변경 사항 시트(ui/Review.jsx): 큰 시트 안에 범위 칩 · 파일 목록 · 파일 diff, 아래에 의견 칸. 누르는 칸은 모두 44px(--tap) 이상, 코드 줄은 줄 전체가 누르는 칸. */
+.sheet-items > .rv { flex: 1 1 auto; min-height: 0; height: min(calc(100dvh - var(--top, 0px) - 7rem), 48rem); display: flex; flex-direction: column; gap: .4rem; }
+.rv-bar { flex: none; display: flex; flex-direction: column; gap: .4rem; }
+.rv-seg { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; margin-inline: calc(var(--gut) * -1); padding-inline: var(--gut); }
+.rv-seg::-webkit-scrollbar { display: none; }
+.rv-chip { flex: none; min-height: var(--tap); padding: 0 .95rem; border: 0; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-md); font-weight: 500; white-space: nowrap; }
+.rv-chip.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.rv-pick { display: flex; gap: .5rem; flex-wrap: wrap; }
+.rv-select { position: relative; flex: 1 1 9rem; min-width: 0; display: flex; align-items: center; }
+.rv-select > svg { position: absolute; left: .8rem; pointer-events: none; color: var(--sub); }
+.rv-select select { min-height: var(--tap); padding-left: 2.3rem; font-size: var(--fs-md); text-overflow: ellipsis; }
+.rv-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: .5rem; }
+.rv-hint { margin: .4rem 0; color: var(--sub); font-size: var(--fs-md); line-height: 1.5; }
+.rv-quiet { font-size: var(--fs-sm); }
+.rv-notgit { display: flex; gap: .4rem; align-items: flex-start; }
+.rv-notgit svg { flex: none; margin-top: .2rem; }
+.rv-total { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin: .3rem 0 .2rem; font-size: var(--fs-md); font-weight: 600; color: var(--ink-2); }
+.rv-branch { margin-left: auto; display: inline-flex; align-items: center; gap: .25rem; font-weight: 400; font-size: var(--fs-sm); color: var(--sub); max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-files { list-style: none; margin: 0; padding: 0; }
+.rv-files > li + li { border-top: .5px solid var(--line); }
+.rv-file { display: flex; align-items: center; gap: .5rem; width: 100%; min-height: 3.25rem; padding: .4rem .1rem; border: 0; background: none; text-align: left; color: var(--ink); }
+.rv-file:active:not(:disabled) { background: var(--press); }
+.rv-file:disabled { color: var(--sub); }
+.rv-path { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rv-path b { font-weight: 600; font-size: var(--fs-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-dir { color: var(--sub); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.rv-badge { flex: none; padding: .05rem .45rem; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); }
+.rv-badge.added { background: var(--ok-bg); color: var(--ok-ink); }
+.rv-badge.deleted { background: var(--danger-bg); color: var(--danger-ink); }
+.rv-go { flex: none; color: var(--muted); }
+.rv-filehead { flex: none; display: flex; align-items: center; gap: .4rem; min-height: var(--tap); }
+.rv-back { flex: none; display: inline-flex; align-items: center; gap: .15rem; min-height: var(--tap); padding: 0 .6rem 0 .1rem; border: 0; background: none; color: var(--accent-ink); font-weight: 500; font-size: var(--fs-base); }
+.rv-filename { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: var(--fs-sm); color: var(--ink-2); }
+.rv-part-label { margin: .6rem 0 .2rem; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
+.rv-code { margin: .4rem 0; overflow-x: auto; border: .5px solid var(--line); border-radius: var(--r-md); font-family: var(--mono); font-size: .78rem; line-height: 1.45; background: var(--surface); }
+.rv-row { min-width: 100%; width: max-content; }
+.rv-line { display: flex; align-items: stretch; width: 100%; min-width: 100%; min-height: 1.8rem; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--ink-2); }
+.rv-line:active:not(:disabled) { filter: brightness(.94); }
+.rv-gut { flex: none; width: 2.4rem; padding: .15rem .35rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; user-select: none; }
+.rv-mark { flex: none; width: 1.1rem; padding: .15rem 0; text-align: center; user-select: none; }
+.rv-text { flex: 1; padding: .15rem .6rem .15rem .2rem; white-space: pre; }
+.rv-row.add .rv-line { background: var(--ok-bg); color: var(--ok-ink); }
+.rv-row.del .rv-line { background: var(--danger-bg); color: var(--danger-ink); }
+.rv-row.picked .rv-line { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-row.hunk { display: flex; background: var(--chip); color: var(--sub); }
+.rv-row.hunk .rv-gut { width: 2.4rem; }
+.rv-notes { position: sticky; left: 0; width: min(100%, 100vw); max-width: 100%; padding: .4rem .5rem; background: var(--surface); border-block: .5px solid var(--line); font-family: var(--font, inherit); }
+.rv-note { display: flex; align-items: flex-start; gap: .4rem; padding: .15rem 0; font-size: var(--fs-md); color: var(--ink); }
+.rv-note > svg { flex: none; margin-top: .3rem; color: var(--accent-ink); }
+.rv-note-text { flex: 1; min-width: 0; padding-top: .1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-x { flex: none; display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); margin: -.6rem -.5rem -.6rem 0; padding: 0; border: 0; background: none; color: var(--sub); }
+.rv-edit textarea { min-height: 4.5rem; font-size: var(--fs-base); }
+.rv-edit-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .4rem; }
+.rv-tray { display: flex; flex-direction: column; gap: .3rem; padding-top: .35rem; border-top: .5px solid var(--line); }
+.rv-tray-list { list-style: none; margin: 0; padding: 0; max-height: 9rem; overflow-y: auto; font-size: var(--fs-sm); }
+.rv-tray-list li { display: flex; flex-direction: column; gap: .05rem; position: relative; padding: .3rem 2.5rem .3rem 0; border-bottom: .5px solid var(--line); }
+.rv-tray-list .rv-x { position: absolute; right: -.5rem; top: 0; margin: 0; }
+.rv-tray-where { color: var(--sub); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-tray-text { color: var(--ink); overflow-wrap: anywhere; }
+.rv-tray-bar { display: flex; align-items: center; gap: .5rem; }
+.rv-tray-count { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: .4rem; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font-weight: 600; font-size: var(--fs-base); text-align: left; }
+.rv-tray-count .chev, .rv-tray-count svg:last-child { color: var(--muted); }
+.rv-tray-count svg:last-child:not(.open) { transform: rotate(180deg); }
+.ai-changed { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.ai-changed-go { min-height: var(--tap); margin: -.5rem 0; padding-block: 0; font-size: var(--fs-sm); }

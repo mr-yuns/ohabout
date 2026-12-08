@@ -954,6 +954,13 @@ export default {
     newWithName: '{name}와 새 작업',
     soloIntro: (p) => `${p.folder ? `내 Mac의 ‘${p.folder}’ 폴더에서 일해요. ` : ''}파일을 고치거나 명령을 실행하려 하면 폰으로 승인 요청이 와요.`,
   },
+  review: {
+    back: '파일 목록',
+    tapHint: '줄을 누르면 의견을 달 수 있어요.',
+    readOnlyPhone: '폰에서는 보기와 의견 보내기만 해요.',
+    tooLargePhone: '파일이 너무 커서 폰에서는 바뀐 내용을 볼 수 없어요. Mac에서 확인해 주세요.',
+    macOld: 'Mac 앱을 업데이트하면 폰에서 변경 사항을 볼 수 있어요.',
+  },
   reports: {
     reason: '이유',
     todayAt: '오늘 {time}',

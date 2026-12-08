@@ -22,6 +22,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { createI18n, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
 import { aiName, imageProblem } from './aiState.js';
+import { ChangedRow, ReviewContext, ReviewSheet } from './Review.jsx';
 import { AiDock, DockProvider, LiveParts, LiveStatus, TodoStrip, TurnParts, useDock } from './AiSteps.jsx';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
@@ -284,7 +285,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           <Markdown html text={e.text} names={[]} me={me?.name} />
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
-          {e.changed ? <p className="ai-tag-line">{t('mobile.aiParts.changedFiles', { n: e.changed })}</p> : null}
+          {e.changed ? <ChangedRow e={e} /> : null}
           <ToolImages refs={e.images} />
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
           {e.parts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
@@ -508,6 +509,8 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
 export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, entryExtra = null, info = null }) {
   const { t } = useT();
   const [infoOpen, setInfoOpen] = useState(false);
+  const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
+  const openReview = useCallback((r) => { setInfoOpen(false); setReview({ scope: 'uncommitted', ...r, n: Date.now() }); }, []);
   const remote = room.remote;
   const { macs, mac, off } = useMacs(remote);
   const limits = useLimits(room, mac?.sid || '', !!mac && !off); // 이 에이전트의 사용 한도(한도를 모르는 에이전트는 정보 시트에만 "볼 수 없어요")
@@ -562,17 +565,20 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
   return (
     <DockProvider value={dock.ctx}>
+    <ReviewContext.Provider value={openReview}>
     <div className="screen ai-screen">
-      <Header title={title} sub={sub} onBack={onBack} right={info ? <IconButton icon="More" label={t('session.info.title')} onClick={() => setInfoOpen(true)} /> : null} />
-      {info ? (
-        <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title={t('session.info.title')}>
+      <Header title={title} sub={sub} onBack={onBack} right={<IconButton icon="More" label={t('session.info.title')} onClick={() => setInfoOpen(true)} />} />
+      <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title={t('session.info.title')}>
+        <SheetAction icon="Edit" onClick={() => openReview({ scope: 'uncommitted' })}>{t('review.open')}</SheetAction>
+        {info ? (
           <dl className="ai-facts">
             {info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
             <div><dt>{t('mobile.aiParts.runMac')}</dt><dd>{mac?.device || 'Mac'}</dd></div>
             {limit ? <div><dt>{t('ai.chat.limits')}</dt><dd>{summaryLine(limit).replace(`${limit.name} · `, '')}</dd></div> : null}
           </dl>
-        </Sheet>
-      ) : null}
+        ) : null}
+      </Sheet>
+      <ReviewSheet req={review} onClose={() => setReview(null)} remote={remote} scope={scope} send={send} ready={!offline} toast={toast} />
       <MacPick remote={remote} macs={macs} mac={mac} />
       <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
       {limit ? <LimitNote data={limits} ai={ai} className="ai-limit" /> : null}
@@ -593,6 +599,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {s.live.on ? <TodoStrip parts={s.live.parts} /> : null}
       {composer || <AiComposer disabled={offline} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} />}
     </div>
+    </ReviewContext.Provider>
     </DockProvider>
   );
 }

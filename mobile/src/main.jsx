@@ -6,6 +6,7 @@ import './mobile.css';
 import '@app/loading.css'; // 불러오기·처리 중 표시(Mac 과 공용, app/src/loading.css)
 import './ui/settingsm.css'; // 설정 화면 줄·묶음 모양
 import './ui/motion.css'; // 움직임(Mac 의 app/src/motion.css 와 같은 이름·길이·곡선)
+import './ui/review.css'; // 변경 사항 시트
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from '@app/ErrorBoundary.jsx';
