@@ -97,6 +97,20 @@ test('채널 링크 안에서 이어 읽은 정책서의 원문으로 제안한�
   assert.ok(briefLog.sourceTexts.every(s => !s.text.includes('그 밖의 문단')));
 });
 
+test('이어 읽은 문서는 일치한 발췌가 있을 때만 기준 문서 기록에 남기고 도구 입력은 남기지 않는다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const rule = '복원 화면은 옵션 3개를 받는다.';
+  const brief = () => ({ text: '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “' + rule + '”\n[못 읽은 것]\n- 화면 명세(기획 폴더) 열지 못함',
+    parts: [{ kind:'tool', tool:'WebFetch', status:'done', input: JSON.stringify({ url: policy, prompt: '옵션 개수' }), output: '# 정책\n' + rule },
+      { kind:'tool', group:'mcp', tool:'mcp__wiki__getPage', status:'done', input:'{"pageId":"42"}', output:'운영 공지 문안' }] });
+  const { app } = fixture(t, { guide: '', link: jira, brief, answer: plan(['복원 옵션 | 옵션 받기 | 반영 | G1']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  const briefLog = app.disk.logs.readLog(1).find(x => x.type === 'brief');
+  assert.deepEqual(briefLog.sourceTexts.filter(s => s.followed).map(s => [s.url, s.text]), [[policy, rule]]);
+  assert.ok(briefLog.sourceTexts.every(s => !('input' in s)), JSON.stringify(briefLog.sourceTexts));
+});
+
 test('근거를 하나도 확인하지 못하면 오류 대신 누구에게 무엇을 요청할지 보류로 남긴다', async t => {
   const jira = 'https://team.example.test/browse/OPS-1';
   const brief = '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “지어낸 문장”\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 화면 명세(기획 폴더)';

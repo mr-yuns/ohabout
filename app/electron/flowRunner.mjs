@@ -1132,7 +1132,7 @@ export class FlowRunner {
       text: verified.filter(gap => gap.sourceUrl === doc.url).map(gap => gap.quote).join('\n'),
       ...(doc.fromTool ? {fromTool:true} : {}),
       ...(doc.followed ? {followed:true} : {}),
-    }));
+    })).filter(entry => !entry.followed || entry.text); // 일치한 발췌가 없는 이어 읽은 문서는 남기지 않음(채널 링크는 읽었다는 표시로 남김)
     // 자료 읽기 상태와 채널 이해 요약: 답 끝의 JSON 블록에서 읽고, 링크·폴더는 앱이 확인한 사실로 바로잡습니다. 블록이 없으면 앱이 아는 것만으로 정합니다.
     const { json } = takeJson(r.text);
     const status = sourceStatus(listed, json?.sources, {
