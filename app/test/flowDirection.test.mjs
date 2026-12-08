@@ -86,6 +86,19 @@ test('open: answer notes check author and rev; snapshot and event are opened', a
   assert.equal(ev.data.answers[0].noteKey, undefined);
 });
 
+test('open: PUT and answers responses open answers[].note like the event', async () => {
+  const content = new Content({ vault: vaultWith(7), api: async () => ({}) });
+  const sent = await content.seal('POST', '/api/rooms/7/direction/answers', { rev: 2, rows: { a: 'change' }, note: 'fix scope' });
+  const a = { userId: 1, rev: 2, rows: { a: 'change' }, note: sent.note, noteKey: sent.noteKey };
+  for (const path of ['/api/rooms/7/direction', '/api/rooms/7/direction/answers']) {
+    const out = content.open(path.endsWith('answers') ? 'POST' : 'PUT', path, { room: { id: 7, direction: '', directionRev: 0 }, answers: [a] });
+    assert.equal(out.answers[0].note, 'fix scope', path);
+    assert.equal(out.answers[0].noteKey, undefined);
+  }
+  // other responses with an `answers` key are left alone
+  assert.deepEqual(content.open('GET', '/api/rooms/7/other', { room: { id: 7 }, answers: [a] }).answers, [a]);
+});
+
 test('kinds can\'t be swapped: a sealed direction in aiGuide fails, and the reverse', async () => {
   const content = new Content({ vault: vaultWith(7), api: async () => ({ members: [], room: { id: 7, aiGuide: '' } }) });
   const d = await content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, basis, rows: [], ai: null, solo: false } });

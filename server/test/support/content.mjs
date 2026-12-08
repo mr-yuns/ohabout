@@ -1458,6 +1458,8 @@ export class Content {
     if (Array.isArray(o.tasks)) o.tasks = o.tasks.map((t) => this.openTask(t));
     if (Array.isArray(o.passes)) o.passes = o.passes.map((x) => this.openPass(x));
     if (Array.isArray(o.directionAnswers)) o.directionAnswers = o.directionAnswers.map((x) => this.openDirectionAnswer(x, o.room?.id));
+    // PUT /direction and POST /direction/answers answer with { room, answers } (the same shape as the direction.changed event)
+    if (Array.isArray(o.answers) && /^\/api\/rooms\/\d+\/direction(\/|$)/.test(p)) o.answers = o.answers.map((x) => this.openDirectionAnswer(x, o.room?.id));
     if (Array.isArray(o.decisions)) o.decisions = o.decisions.map((d) => this.openDecision(d));
     if (o.decision && typeof o.decision === 'object') o.decision = this.openDecision(o.decision);
     if (Array.isArray(o.openRequests)) o.openRequests = o.openRequests.map((r) => this.#titled(r));
