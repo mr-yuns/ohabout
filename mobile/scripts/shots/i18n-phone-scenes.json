@@ -951,6 +951,53 @@
 ]
 },
 {
+"name": "m.agents.limits",
+"size": [
+375,
+812
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": "건너뛰기",
+"scope": ".m-setup button"
+},
+{
+"clickIf": "나중에",
+"scope": ".m-setup button"
+},
+{
+"clickIf": "건너뛰기",
+"scope": ".m-setup button"
+},
+{
+"home": true
+},
+{
+"eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+},
+{
+"clickCss": ".tabbar .tab",
+"nth": 3
+},
+{
+"wait": 800
+},
+{
+"wait": 1500
+},
+{
+"clickCss": ".limit-strip"
+},
+{
+"wait": 900
+}
+]
+},
+{
 "name": "m.agents.task",
 "size": [
 375,

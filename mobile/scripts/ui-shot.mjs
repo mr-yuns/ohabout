@@ -38,6 +38,7 @@ import { createRoomServer } from '../../server/src/server.js';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
 import { seedSettingsExtras } from '../../app/scripts/shotExtras.mjs';
 import { auditExpr, labeler, localize } from '../../app/scripts/shotLang.mjs';
+import { createI18n } from '../../app/core/i18n/index.mjs';
 
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SETTLE = 450;
@@ -88,6 +89,7 @@ const FAKE_MAC = `(async () => {
   const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
   const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
   const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true };
+  const LIMIT = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(opt.lang || 'ko').t(`agents.limit.${k}`)])))};
   const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
   // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
   const SOLO_ROWS = [['claude', '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', 'real-shop', sessAt(17, 11), {}], ['claude', 'UI/UX 디자인 및 기능 개선', 'workspace', sessAt(16, 35), { busy: true }], ['codex', 'cart.js 줄 수만 숫자로 알려 줘', 'real-shop', sessAt(15, 54), { unread: true }], ['kiro', 'src/cart.js 의 total 에 수량(qty)을 곱하게 고치고 테스트 추가해 줘', 'real-shop', sessAt(15, 30), { unread: true }],
@@ -144,6 +146,11 @@ const FAKE_MAC = `(async () => {
         { id: 'ap1', kind: 'approval', approvalId: 'ap1', tool: 'Bash', summary: '테스트를 다시 돌려 고친 곳을 확인해요', state: 'pending' }] } };
     }
     if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
+    // 사용 한도(remoteLimits.mjs 의 모양): 연결한 플랫폼 모두, 한도를 읽을 곳이 없는 Kiro·Gemini CLI 는 빈 목록("한도를 볼 수 없어요"). 이름표는 Mac 언어의 사전 글
+    if (op === 'limits') return { warnAt: 80, platforms: [
+      { id: 'claude', name: 'Claude Code', limits: [{ label: LIMIT.fiveHour, used: 42, resetsAt: at(15, 20) }, { label: LIMIT.weekly, used: 18, resetsAt: at(9, 0, -2) }] },
+      { id: 'codex', name: 'Codex', limits: [{ label: LIMIT.fiveHour, used: 85, resetsAt: at(13, 0) }, { label: LIMIT.weekly, used: 31, resetsAt: at(9, 0, -4) }] },
+      { id: 'kiro', name: 'Kiro', limits: [] }, { id: 'gemini', name: 'Gemini CLI', limits: [] }] };
     if (op === 'ws.info') return { workspace: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, ready: 'ok' };
     if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
