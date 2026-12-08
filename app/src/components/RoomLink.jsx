@@ -107,7 +107,12 @@ export function LinkInput({ id, value, onChange, disabled = false, autoFocus = f
 }
 
 // 링크 하나의 줄: 누르면 바로 열리는 링크(기존 외부 링크 여는 방식)
+// http·https 가 아닌 출처(도구로 이어 읽은 문서의 'tool:…' 표시)는 열 수 없으므로 링크 모양 없이 글로만 보입니다.
 export function RoomReferenceLink({ url }) {
+  if (!/^https?:\/\//i.test(String(url || ''))) {
+    const text = String(url || '').replace(/^tool:/, '');
+    return <span className="room-link-plain" title={text}><span className="room-link-title">{text}</span></span>;
+  }
   const view = linkView(url);
   return (
     <a className="room-link-a" {...externalLinkProps(url, (u) => window.room.openExternal(u))} title={url}>

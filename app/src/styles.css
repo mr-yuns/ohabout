@@ -1990,6 +1990,7 @@ body.resizing * { cursor: col-resize !important; }
 .room-link-a { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--accent-ink); font-size: var(--fs-md); text-decoration: none; }
 .room-link-a:hover .room-link-title { text-decoration: underline; }
 .room-link-a > svg { flex: none; color: var(--sub); }
+.room-link-plain { display: inline-flex; min-width: 0; max-width: 100%; color: var(--sub); font-size: var(--fs-md); }
 .room-link-kind { flex: none; font-size: var(--fs-sm); color: var(--sub); }
 .room-link-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .room-link-edit { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--sub); }
