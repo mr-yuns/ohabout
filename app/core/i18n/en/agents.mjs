@@ -309,6 +309,7 @@ export default {
   limit: {
     fiveHour: '5-hour',
     weekly: 'Weekly',
+    monthly: 'Monthly',
     weeklyOpus: 'Weekly · Opus',
     weeklySonnet: 'Weekly · Sonnet',
     days: (p, h) => h.plural(p.n, { one: '# day', other: '# days' }),

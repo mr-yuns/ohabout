@@ -19,10 +19,11 @@ const data = () => cleanLimits({ warnAt: 80, platforms: [
 test('Mac 이 보낸 값 걸러 받기: 모르는 모양은 버리고 경고 기준이 없으면 80', () => {
   assert.deepEqual(cleanLimits(null), { platforms: [], warnAt: 80 });
   assert.deepEqual(cleanLimits({ platforms: [{ id: '', limits: [{ label: 'a', used: 1 }] }, { limits: [] }, null] }).platforms, []);
-  assert.deepEqual(cleanLimits({ platforms: [{ id: 'kiro', name: 'Kiro', limits: [] }, { id: 'cursor', limits: [{ used: 3 }] }] }).platforms,
-    [{ id: 'kiro', name: 'Kiro', limits: [] }, { id: 'cursor', name: 'cursor', limits: [] }], '한도를 모르는 플랫폼도 이름은 남김("볼 수 없어요")');
-  const out = cleanLimits({ warnAt: 70, platforms: [{ id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 42.4, resetsAt: '아무 글' }, { label: '주간', used: '9' }, { used: 3 }] }] });
-  assert.deepEqual(out, { warnAt: 70, platforms: [{ id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 42, resetsAt: null }] }] });
+  assert.deepEqual(cleanLimits({ platforms: [{ id: 'kiro', name: 'Kiro', limits: [] }, { id: 'cursor', limits: [{ used: 3 }], checking: true }, { id: 'agy', limits: [], source: true, checking: true }] }).platforms,
+    [{ id: 'kiro', name: 'Kiro', limits: [], source: false, checking: false }, { id: 'cursor', name: 'cursor', limits: [], source: false, checking: false }, { id: 'agy', name: 'agy', limits: [], source: true, checking: true }],
+    '한도를 모르는 플랫폼도 이름은 남김, 읽을 곳이 없으면 checking 은 무시');
+  const out = cleanLimits({ warnAt: 70, platforms: [{ id: 'claude', name: 'Claude Code', source: true, limits: [{ label: '5시간', used: 42.4, resetsAt: '아무 글' }, { label: '주간', used: '9' }, { used: 3 }] }] });
+  assert.deepEqual(out, { warnAt: 70, platforms: [{ id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 42, resetsAt: null }], source: true, checking: false }] });
   assert.equal(cleanLimits({ warnAt: 500, platforms: [] }).warnAt, 80);
 });
 
@@ -50,6 +51,8 @@ test('요약 줄과 안내 글: 한 줄 요약, 가장 많이 쓴 한도만 안�
   assert.equal(platformOf(d, 'codex').name, 'Codex');
   assert.equal(platformOf(d, 'kiro'), null, 'Mac 이 보내지 않은 에이전트');
   assert.equal(summaryLine({ name: 'Kiro', limits: [] }), 'Kiro · 한도를 볼 수 없어요');
+  assert.equal(summaryLine({ name: 'Antigravity', limits: [], source: true, checking: true }), 'Antigravity · 확인 중');
+  assert.equal(summaryLine({ name: 'Claude Code', limits: [], source: true }), 'Claude Code · 한도를 읽지 못했어요', 'Claude·Codex 를 못 읽으면 플랫폼 탓을 하지 않음');
   assert.equal(platformOf(null, 'claude'), null);
 });
 
@@ -72,9 +75,10 @@ test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼�
     assert.match(h(React.createElement(LimitNote, { data: data(), ai: 'claude' })), /limit-note ok[^>]*>[\s\S]*5시간 42% · 주간 18%/);
     assert.equal(h(React.createElement(LimitNote, { data: data(), ai: 'kiro' })), '', 'Mac 이 보내지 않은 에이전트는 숨김');
     // 연결했지만 한도를 읽을 곳이 없는 플랫폼: 에이전트 탭 줄에 "한도를 볼 수 없어요"(숨기지 않음, 오류 아님), 작업 화면의 한 줄은 그리지 않음
-    const more = cleanLimits({ warnAt: 80, platforms: [...data().platforms, { id: 'antigravity', name: 'Antigravity', limits: [{ label: '주간', used: 13 }] }, { id: 'kiro', name: 'Kiro', limits: [] }] });
+    const more = cleanLimits({ warnAt: 80, platforms: [...data().platforms, { id: 'antigravity', name: 'Antigravity', source: true, limits: [{ label: '주간', used: 13 }] }, { id: 'kiro', name: 'Kiro', limits: [] }, { id: 'grok', name: 'Grok', source: true, checking: true, limits: [] }] });
     const all = h(React.createElement(LimitStrip, { data: more }));
-    assert.deepEqual([...all.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ['Claude Code', 'Codex', 'Antigravity', 'Kiro'], '연결한 플랫폼 모두');
+    assert.deepEqual([...all.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]), ['Claude Code', 'Codex', 'Antigravity', 'Kiro', 'Grok'], '연결한 플랫폼 모두');
+    assert.match(all, /<b>Grok<\/b><span class="limit-item none"><span>확인 중<\/span>/, '아직 읽는 중이면 "확인 중"');
     assert.match(all, /<span>주간 13%<\/span>/);
     assert.match(all, /aria-label="Kiro · 한도를 볼 수 없어요"><b>Kiro<\/b><span class="limit-item none"><span>한도를 볼 수 없어요<\/span><\/span>/);
     assert.doesNotMatch(all, /danger|오류/);

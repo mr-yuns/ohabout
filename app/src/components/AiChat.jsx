@@ -34,6 +34,7 @@ import { REVIEW_KINDS, reviewRequest } from '../lib/reviewTarget.js';
 import { caretAtEdge, historyDir, historyMove, myPrompts, searchPrompts } from '../lib/inputHistory.js';
 import { useScrollFollow } from '../lib/scrollFollow.js';
 import { usageNotice, usageWarned } from '../../electron/usage.mjs';
+import { limitStateKey } from '../../core/aiLimits.mjs';
 import { effortAt, effortIndex, effortName, effortUnknown } from '../lib/effort.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
@@ -380,8 +381,8 @@ const OPTION_LABEL = tTable('ai.chat.optionLabel', ['effort', 'speed', 'thinking
 // 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않으면 Claude·Codex 에 정해 둔 기본값을 씁니다.
 // 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 메뉴(대화 길이·사용 한도·다시 확인).
 // ctx: lib/aiUsage.js 의 contextRing 값. onRefresh 가 없으면 다시 확인 항목을 두지 않습니다.
-// known: 이 플랫폼의 한도를 읽어 봤는지. 읽어 봤는데 한도가 없으면(한도를 알려 주지 않는 플랫폼) "볼 수 없어요" 한 줄을 둡니다(폰의 에이전트 탭과 같은 규칙).
-function ContextRing({ ctx, limits = [], known = false, warnAt, loading = false, onRefresh = null }) {
+// empty: 읽어 봤는데 한도 값이 없을 때 보일 글의 사전 키(읽을 곳 없음 "이 플랫폼은 남은 한도를 볼 수 없어요."·못 읽음 "한도를 읽지 못했어요", app/core/aiLimits.mjs). 폰의 에이전트 탭과 같은 규칙.
+function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = false, onRefresh = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const R = 6;
@@ -403,10 +404,10 @@ function ContextRing({ ctx, limits = [], known = false, warnAt, loading = false,
         <Menu anchor={menu} up align="right" width={260} onClose={() => setMenu(null)} label={t('ai.chat.usage')}>
           <div className="menu-label">{t('session.info.section.context')}</div>
           <p className="ctx-menu-line">{ctx.tip}</p>
-          {(limits.length > 0 || known) && <div className="menu-label">{t('ai.chat.limits')}</div>}
-          {known && !limits.length && <p className="ctx-menu-line hint">{t('ai.chat.limitNone')}</p>}
-          {limits.map((l) => (
-            <p key={l.label} className={`ctx-menu-line limit${usageWarned(l, warnAt) ? ' danger' : ''}`}>
+          {(limits.length > 0 || empty) && <div className="menu-label">{t('ai.chat.limits')}</div>}
+          {empty && <p className="ctx-menu-line hint">{t(empty)}</p>}
+          {limits.map((l, i) => (
+            <p key={`${l.label}:${i}`} className={`ctx-menu-line limit${usageWarned(l, warnAt) ? ' danger' : ''}`}>
               <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{l.label} {l.used}%
             </p>
           ))}
@@ -429,7 +430,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const [modeMenu, setModeMenu] = useState(null); // 승인 방식 메뉴를 연 단추
   const [cfgMenu, setCfgMenu] = useState(null); // ACP 모드 설정 메뉴 { id, anchor }
   const [preparing, setPreparing] = useState(false); // ACP "목록 받기" 중
-  const [acpLimits, setAcpLimits] = useState(null); // ACP 에이전트의 사용 한도 { ai, limits }: ai:info 와 따로 읽어요(느린 CLI 가 모델 고르기를 막지 않게)
+  const [acpLimits, setAcpLimits] = useState(null); // ACP 에이전트의 사용 한도 { ai, limits, source }: ai:info 와 따로 읽어요(느린 CLI 가 모델 고르기를 막지 않게)
   const [loading, setLoading] = useState(false);
   const modelBtn = useRef(null);
   const modeBtn = useRef(null);
@@ -461,7 +462,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const dirty = useRef(false); // 저장하지 않은/저장 중인 바뀐 값이 있으면 다시 읽은 값으로 덮지 않습니다.
   const load = (force) => {
     setLoading(true);
-    if (acp) Promise.resolve(window.room.aiLimits?.(ai, force)).then((r) => setAcpLimits({ ai, limits: Array.isArray(r?.limits) ? r.limits : [] })).catch(() => setAcpLimits({ ai, limits: [] }));
+    if (acp) Promise.resolve(window.room.aiLimits?.(ai, force)).then((r) => setAcpLimits({ ai, limits: Array.isArray(r?.limits) ? r.limits : [], source: r?.source === true })).catch(() => setAcpLimits({ ai, limits: [], source: false }));
     return window.room.aiInfo(ai, force, scope)
       .then((next) => setInfo((cur) => (dirty.current && cur ? { ...next, model: cur.model, options: cur.options } : next)))
       .catch(() => setInfo((cur) => cur || { models: [], limits: [], model: '', options: null }))
@@ -561,8 +562,11 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     else change(modeKey, value);
   };
   // 사용 한도: Claude·Codex 는 ai:info 가 함께 주고, ACP 에이전트는 ai:limits 로 따로 받아요. null 이면 아직 읽는 중.
-  const limitsNow = acp ? (acpLimits?.ai === ai ? acpLimits.limits : null) : info ? info.limits || [] : null;
-  const limits = limitsNow || [];
+  // Claude·Codex 는 한도를 알려 주는 플랫폼이라 비어 있으면 "한도를 읽지 못했어요"(API 키 로그인·시간 초과), 읽을 곳이 없는 ACP 는 "볼 수 없어요".
+  const limitsNow = acp ? (acpLimits?.ai === ai ? acpLimits : null) : info ? { limits: info.limits || [], source: true } : null;
+  const limits = limitsNow?.limits || [];
+  const emptyKey = limitsNow ? limitStateKey(limitsNow, true) : '';
+  const emptyShort = limitsNow ? limitStateKey(limitsNow) : '';
   const notice = usageNotice(limits, warnAt); // 경고 구간(설정 › AI › 사용량 경고, 기본 80%)에 들면 짧은 안내 한 줄
   useEffect(() => { if (inline) onNotice?.(notice || ''); }, [inline, notice]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (inline) onNotice?.(''); }, [inline]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -695,7 +699,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     <>
       <div className="ai-meter inline">{pickers}</div>
       {middle}
-      {context && <ContextRing ctx={context} limits={limits} known={limitsNow !== null} warnAt={warnAt} loading={loading} onRefresh={() => load(true)} />}
+      {context && <ContextRing ctx={context} limits={limits} empty={emptyKey} warnAt={warnAt} loading={loading} onRefresh={() => load(true)} />}
       {menus}
     </>
   );
@@ -703,8 +707,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     <div className="ai-meter">
       {pickers}
       <div className="ai-limits">
-        {limits.map((l) => (
-          <span key={l.label} className={`limit${usageWarned(l, warnAt) ? ' danger' : ''}`} title={t('ai.chat.limitUsed', { label: l.label, used: l.used, refill: when(l.resetsAt) })}>
+        {emptyShort && <span className="limit none">{t(emptyShort)}</span>}
+        {limits.map((l, i) => (
+          <span key={`${l.label}:${i}`} className={`limit${usageWarned(l, warnAt) ? ' danger' : ''}`} title={t('ai.chat.limitUsed', { label: l.label, used: l.used, refill: when(l.resetsAt) })}>
             <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{l.label} {l.used}%
           </span>
         ))}
@@ -721,7 +726,7 @@ const PANEL_TITLE = tTable('ai.chat.panelTitle', ['status', 'memory', 'mcp', 're
 function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, onToast }) {
   const { t, number } = useT();
   const [info, setInfo] = useState(null);
-  const [acpLimits, setAcpLimits] = useState(null); // ACP 에이전트의 사용 한도(ai:limits, 모르면 null)
+  const [acpLimits, setAcpLimits] = useState(null); // ACP 에이전트의 사용 한도 { limits, source }(ai:limits, 모르면 null)
   const [step, setStep] = useState(null); // /review: 고른 대상 종류(base·commit)
   const [refs, setRefs] = useState(undefined); // /review: 그 폴더의 브랜치·최근 커밋(undefined 읽는 중, null 저장소 아님)
   const [files, setFiles] = useState(null);
@@ -729,12 +734,12 @@ function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, 
   const mcp = useMcpRows(api, ai, { onToast, onChanged: onMcpChanged, enabled: kind === 'mcp' });
   useEffect(() => {
     if (kind === 'status') window.room.aiInfo(ai, false, api.scope || null).then(setInfo).catch(() => setInfo({ models: [], limits: [], options: null }));
-    if (kind === 'status' && isAcpPlatform(ai)) Promise.resolve(window.room.aiLimits?.(ai, false)).then((r) => setAcpLimits(Array.isArray(r?.limits) ? r.limits : [])).catch(() => setAcpLimits([]));
+    if (kind === 'status' && isAcpPlatform(ai)) Promise.resolve(window.room.aiLimits?.(ai, false)).then((r) => setAcpLimits({ limits: Array.isArray(r?.limits) ? r.limits : [], source: r?.source === true })).catch(() => setAcpLimits({ limits: [], source: false }));
     if (kind === 'memory') Promise.resolve(api.memory?.(ai)).then((l) => setFiles(Array.isArray(l) ? l : [])).catch(() => setFiles([]));
     if (kind === 'review') Promise.resolve(api.gitRefs?.()).then((r) => setRefs(r && typeof r === 'object' ? r : null)).catch(() => setRefs(null));
   }, [kind, ai]); // eslint-disable-line react-hooks/exhaustive-deps
   const last = [...entries].reverse().find((e) => e.type === 'ai' && e.usage);
-  const statusLimits = isAcpPlatform(ai) ? acpLimits : info ? info.limits || [] : null; // 한도가 없으면 "볼 수 없어요"(폰의 에이전트 탭과 같은 규칙)
+  const statusLimits = isAcpPlatform(ai) ? acpLimits : info ? { limits: info.limits || [], source: true } : null; // 한도 값이 없으면 상태 글(폰의 에이전트 탭과 같은 규칙)
   const u = last?.usage;
   return (
     <div className="ai-info-panel" role="region" aria-label={PANEL_TITLE[kind]}>
@@ -746,8 +751,8 @@ function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, 
           <dt>{t('ai.chat.mode')}</dt><dd>{info ? modeLabel(ai, info.options || {}, info.userMode) : t('ai.chat.checking')}</dd>
           <dt>{t('session.info.section.context')}</dt><dd>{u?.window ? `${usagePercent(u)}% · ${t('session.info.tokens', { used: number(u.used), window: number(u.window) })}` : usageLabel(u) || t('ai.chat.unknown')}</dd>
           {u && <><dt>{t('ai.chat.lastReply')}</dt><dd>{usageLine(u) || t('ai.chat.noTokens')}</dd></>}
-          {(statusLimits || []).map((l) => <React.Fragment key={l.label}><dt>{t('ai.chat.limitOf', { label: l.label })}</dt><dd>{t('ai.chat.usedPct', { used: l.used })}</dd></React.Fragment>)}
-          {statusLimits && !statusLimits.length && <><dt>{t('ai.chat.limits')}</dt><dd>{t('ai.chat.limitNoneShort')}</dd></>}
+          {(statusLimits?.limits || []).map((l, i) => <React.Fragment key={`${l.label}:${i}`}><dt>{t('ai.chat.limitOf', { label: l.label })}</dt><dd>{t('ai.chat.usedPct', { used: l.used })}</dd></React.Fragment>)}
+          {statusLimits && !statusLimits.limits.length && <><dt>{t('ai.chat.limits')}</dt><dd>{t(limitStateKey(statusLimits))}</dd></>}
         </dl>
       )}
       {kind === 'memory' && (

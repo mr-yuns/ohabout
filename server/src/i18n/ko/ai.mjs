@@ -458,6 +458,7 @@ export default {
     limitOf: '{label} 한도',
     limitNone: '이 플랫폼은 남은 한도를 볼 수 없어요.',
     limitNoneShort: '한도를 볼 수 없어요',
+    limitUnread: '한도를 읽지 못했어요',
     usedPct: '{used}% 사용',
     searching: '찾고 있어요.',
     thisFolder: '이 폴더',

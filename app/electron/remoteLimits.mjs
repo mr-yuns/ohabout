@@ -1,6 +1,7 @@
 // 사용 한도(Claude·Codex 의 5시간·주간 한도, Antigravity 의 주간 한도 등). 폰의 에이전트 탭과 Mac 의 대화 화면이 함께 써요.
 // Mac 화면이 쓰는 조회(claudeInfo·codexInfo·ai/platformLimits.mjs)를 그대로 쓰되, 열 때마다 플랫폼에 다시 묻지 않게 받아 둔 값을 TTL 동안 돌려줍니다(Mac 화면의 갱신 주기와 같은 60초).
-// 이 Mac 에서 연결한 플랫폼은 모두 한 줄씩 보내요. 한도를 읽을 곳이 없거나 아직 못 읽은 플랫폼은 limits 가 빈 목록이고, 화면은 "한도를 볼 수 없어요"로 보여요.
+// 이 Mac 에서 연결한 플랫폼은 모두 한 줄씩 보내요: { id, name, limits, source(읽을 곳이 있는지), checking(읽을 곳은 있는데 아직 한 번도 다 읽지 못함) }.
+// 화면은 app/core/aiLimits.mjs 의 limitState 로 "한도를 볼 수 없어요"(source 없음)·"확인 중"·"한도를 읽지 못했어요"를 갈라 보여요(옛 폰은 모르는 필드를 무시).
 // 읽지 못하면(시간 초과 등) 전에 읽어 둔 값을 계속 보여 줘요. 느린 조회 하나가 다른 플랫폼을 붙잡지 않게 플랫폼마다 기다리는 시간을 따로 둬요(그 조회는 뒤에서 마저 받아 둠).
 export const LIMITS_TTL_MS = 60e3;
 export const LIMITS_WAIT_MS = 12e3; // 폰 요청(30초)보다 넉넉히 짧게
@@ -26,6 +27,7 @@ export function slimLimit(l) {
 export function createRemoteLimits({ ids, fetchers, nameOf = (id) => id, now = Date.now, ttl = LIMITS_TTL_MS, wait = LIMITS_WAIT_MS }) {
   const kept = new Map(); // id → { at, limits }
   const loads = new Map(); // 도는 조회는 함께 기다립니다
+  const tried = new Set(); // 한 번이라도 조회가 끝난(성공·실패) 플랫폼
   async function one(id, force = false) {
     if (typeof fetchers[id] !== 'function') return [];
     const hit = kept.get(id);
@@ -33,6 +35,7 @@ export function createRemoteLimits({ ids, fetchers, nameOf = (id) => id, now = D
     if (!loads.has(id)) {
       const load = (async () => {
         const info = await Promise.resolve().then(() => fetchers[id]()).catch(() => null);
+        tried.add(id);
         const limits = (Array.isArray(info?.limits) ? info.limits : []).map(slimLimit).filter(Boolean).slice(0, 6);
         const before = kept.get(id)?.limits || [];
         // 읽었는데 한도가 없으면(Codex 가 한도를 주지 않을 때) 그 결과도 TTL 동안 기억해 요청마다 다시 읽지 않아요(전에 읽어 둔 값은 그대로 보여 줌).
@@ -52,9 +55,15 @@ export function createRemoteLimits({ ids, fetchers, nameOf = (id) => id, now = D
   }
   async function read() {
     const want = [...new Set(ids())];
-    return { platforms: await Promise.all(want.map(async (id) => ({ id, name: text(nameOf(id), 40) || id, limits: await within(id) }))) };
+    return { platforms: await Promise.all(want.map(async (id) => {
+      const source = typeof fetchers[id] === 'function';
+      const limits = source ? await within(id) : [];
+      return { id, name: text(nameOf(id), 40) || id, limits, source, checking: source && !limits.length && !tried.has(id) };
+    })) };
   }
   /** 플랫폼 하나의 한도(Mac 의 대화 화면). force 면 받아 둔 값을 건너뛰고 다시 읽어요. */
   read.of = (id, force = false) => one(id, !!force);
+  /** 그 플랫폼에 한도를 읽을 곳이 있는지 */
+  read.has = (id) => typeof fetchers[id] === 'function';
   return read;
 }

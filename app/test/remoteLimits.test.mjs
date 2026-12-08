@@ -29,8 +29,8 @@ test('플랫폼별 한도만 보냄(모델 목록·요금제 같은 다른 값�
   const t = make();
   const out = await t.read();
   assert.deepEqual(out, { platforms: [
-    { id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 42, resetsAt: '2026-12-07T06:20:00.000Z' }, { label: '주간', used: 18, resetsAt: null }] },
-    { id: 'codex', name: 'Codex', limits: [{ label: '5시간', used: 90, resetsAt: '2026-12-07T05:00:00.000Z' }] },
+    { id: 'claude', name: 'Claude Code', limits: [{ label: '5시간', used: 42, resetsAt: '2026-12-07T06:20:00.000Z' }, { label: '주간', used: 18, resetsAt: null }], source: true, checking: false },
+    { id: 'codex', name: 'Codex', limits: [{ label: '5시간', used: 90, resetsAt: '2026-12-07T05:00:00.000Z' }], source: true, checking: false },
   ] });
   assert.doesNotMatch(JSON.stringify(out), /secret-model|max/);
 });
@@ -61,7 +61,7 @@ test('연결한 플랫폼만, 한 번씩: 한도를 읽을 곳이 없는 에이�
   const t = make({ ids: ['codex', 'cursor', 'codex'] });
   const out = await t.read();
   assert.deepEqual(out.platforms.map((p) => p.id), ['codex', 'cursor']);
-  assert.deepEqual(out.platforms[1], { id: 'cursor', name: 'Cursor', limits: [] });
+  assert.deepEqual(out.platforms[1], { id: 'cursor', name: 'Cursor', limits: [], source: false, checking: false }, '읽을 곳 없음 → "볼 수 없어요"');
   assert.deepEqual(t.calls, { claude: 0, codex: 1 });
   assert.deepEqual(await make({ ids: [] }).read(), { platforms: [] });
 });
@@ -101,7 +101,7 @@ test('느린 조회 하나가 다른 플랫폼을 붙잡지 않음: 기다리는
   const slow = new Promise((resolve) => { release = resolve; });
   const t = make({ ids: ['claude', 'antigravity'], wait: 20, fetchers: { antigravity: async () => { t.calls.antigravity = (t.calls.antigravity || 0) + 1; await slow; return { limits: [{ label: '주간', used: 13 }] }; } } });
   const first = await t.read();
-  assert.deepEqual(first.platforms.map((p) => [p.id, p.limits.length]), [['claude', 2], ['antigravity', 0]]);
+  assert.deepEqual(first.platforms.map((p) => [p.id, p.limits.length, p.checking]), [['claude', 2, false], ['antigravity', 0, true]], '아직 한 번도 못 읽음 → "확인 중"(볼 수 없어요가 아님)');
   release();
   await new Promise((r) => setTimeout(r, 5));
   const next = await t.read();
@@ -118,4 +118,12 @@ test('플랫폼 하나(Mac 대화 화면의 ai:limits): 받아 둔 값을 같이
   await t.read.of('codex', true);
   assert.equal(t.calls.codex, 2);
   assert.deepEqual(await t.read.of('kiro'), []);
+});
+
+test('상태: 조회가 끝났는데 한도가 없거나 실패하면 checking 이 아님("한도를 읽지 못했어요"), 읽을 곳이 있는 플랫폼은 source', async () => {
+  const t = make({ fetchers: { claude: async () => { throw new Error('timeout'); }, codex: async () => ({ limits: [] }) } });
+  const out = await t.read();
+  assert.deepEqual(out.platforms.map((p) => [p.id, p.limits.length, p.source, p.checking]), [['claude', 0, true, false], ['codex', 0, true, false]]);
+  assert.equal(t.read.has('codex'), true);
+  assert.equal(t.read.has('kiro'), false);
 });

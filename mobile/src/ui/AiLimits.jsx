@@ -1,10 +1,11 @@
 // 에이전트 사용 한도 보기(Mac 에서 연결한 플랫폼 모두): 에이전트 탭의 짧은 줄 + 자세히 시트, 새 작업·작업 화면의 한 줄.
-// 한도를 읽을 곳이 없는 플랫폼(Kiro·Cursor 등)은 에이전트 탭의 줄과 시트에 "한도를 볼 수 없어요"로 보이고, 작업 화면의 한 줄은 그리지 않아요.
+// 한도 값이 없는 플랫폼은 에이전트 탭의 줄과 시트에 상태 글(읽을 곳 없음 "한도를 볼 수 없어요"·아직 읽는 중 "확인 중"·못 읽음 "한도를 읽지 못했어요",
+// app/core/aiLimits.mjs 의 limitState)로 보이고, 작업 화면의 한 줄은 그리지 않아요.
 // 값은 Mac 이 받아 둔 것을 'limits' 요청으로 받아요(1분 동안은 폰도 다시 묻지 않음). Mac 이 꺼져 있거나 값이 없으면 아무것도 그리지 않아요.
 import React, { useEffect, useState } from 'react';
 import { Icon, Section, Sheet, haptic } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { barPercent, cleanLimits, limitLabel, limitLevel, resetText, summaryLine, warnLine } from './aiLimits.js';
+import { barPercent, cleanLimits, limitLabel, limitLevel, limitStateKey, resetText, summaryLine, warnLine } from './aiLimits.js';
 
 const FRESH_MS = 60e3;
 const seen = new Map(); // `${로그인 차례}:${sid}` → { at, data }
@@ -52,7 +53,7 @@ export function LimitStrip({ data }) {
           {data.platforms.map((p) => (
             <span key={p.id} className="limit-line" aria-label={summaryLine(p)}>
               <b>{p.name}</b>
-              {!p.limits.length ? <span className="limit-item none"><span>{t('ai.chat.limitNoneShort')}</span></span> : null}
+              {!p.limits.length ? <span className="limit-item none"><span>{t(limitStateKey(p))}</span></span> : null}
               {p.limits.map((l, i) => {
                 const level = limitLevel(l.used, data.warnAt);
                 return <span key={`${l.label}:${i}`} className={`limit-item ${level}`}><span>{l.label} {l.used}%</span><Bar used={l.used} level={level} /></span>;
@@ -75,7 +76,7 @@ export function LimitSheet({ open, onClose, data, only = '' }) {
     <Sheet open={open} onClose={onClose} title={t('ai.chat.limits')}>
       {list.map((p) => (
         <Section key={p.id} title={p.name}>
-          {!p.limits.length ? <p className="limit-none">{t('ai.chat.limitNone')}</p> : null}
+          {!p.limits.length ? <p className="limit-none">{t(limitStateKey(p, true))}</p> : null}
           {p.limits.map((l, i) => {
             const level = limitLevel(l.used, data.warnAt);
             const reset = resetText(l.resetsAt);

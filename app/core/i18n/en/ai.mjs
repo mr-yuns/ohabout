@@ -458,6 +458,7 @@ export default {
     limitOf: '{label} limit',
     limitNone: "This platform doesn't show its remaining limit.",
     limitNoneShort: 'Limit not available',
+    limitUnread: "Couldn't read the limit",
     usedPct: '{used}% used',
     searching: 'Searching.',
     thisFolder: 'This folder',

@@ -45,6 +45,7 @@ import AgentImport from './AgentImport.jsx';
 import { startStillCurrent } from '../lib/workspace.js';
 import '../workspace-layout.css';
 import AgentFoot from './AgentFoot.jsx';
+import AgentLimits from './AgentLimits.jsx';
 import ListFind from './ListFind.jsx';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
@@ -704,6 +705,8 @@ export function SessionList({ shown = true, beside = false, motion = null, onMot
           ? <div className="solo-list-foot">{listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)}</div>
           : null
       )}
+      {/* 연결한 플랫폼 모두의 사용 한도(폰의 에이전트 탭과 같은 값): 연결 카드 바로 위 한 줄, 누르면 플랫폼별 메뉴(AgentLimits.jsx) */}
+      <AgentLimits />
       {/* 목록 맨 아래의 에이전트 연결 카드: 대화 화면의 목록과 같은 부품(AgentFoot.jsx)·같은 자리·같은 동작(설정 › 에이전트 연결 열기) */}
       <AgentFoot onOpen={onSettings} />
       {resize}

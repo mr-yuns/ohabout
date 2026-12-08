@@ -1420,11 +1420,12 @@ orchestrator.on('error', (scope, e) => remoteAi.error(scope, e?.message || ''));
 // 폰에 알릴 이 Mac 의 정보: 쓸 수 있는 AI(대화로 쓰는 플랫폼 모두: Claude·Codex·ACP 에이전트)와 모델 목록, 새 대화에 쓸 수 있는 폴더(이 Mac 에서 이미 확인한 최근 폴더만).
 // 사용 한도: 이 Mac 에서 연결한 대화 플랫폼 모두(설정 › 봇의 에이전트 고르기와 같은 규칙). Claude·Codex 는 Mac 화면과 같은 조회, 그 밖의 플랫폼은
 // 설치된 CLI 가 알려 주는 값(ai/platformLimits.mjs, 지금은 Antigravity)이고 읽을 곳이 없으면 빈 목록("한도를 볼 수 없어요"). 60초 동안 받아 둔 값을 써요.
-// 폰(경고 기준과 함께, 설정 › 사용량 경고)과 Mac 대화 화면(ai:limits)이 같은 값을 봐요. 시험 실행(가짜 AI)에서는 설치된 CLI 를 부르지 않아요.
+// 폰(경고 기준과 함께, 설정 › 사용량 경고)·Mac 에이전트 탭(ai:limitsAll)·Mac 대화 화면(ai:limits)이 같은 값을 봐요.
+// 시험 실행(가짜 AI)에서는 설치된 CLI 를 부르지 않고, 가짜 AI 가 준 조회(fakeAi.limits)가 있으면 Claude·Codex 것도 그것으로 바꿔요.
 const otherLimits = (fakeAi || fakeAcp) ? (fakeAi?.limits || {}) : platformLimitReaders({ locate: async (id) => [...(await locateMany(platformCommands(id))).values()].find(Boolean) || null, env: childEnv });
 const remoteLimitsRead = createRemoteLimits({
   ids: () => CHAT_PLATFORM_IDS.filter((id) => localAgentAllowed(id)),
-  fetchers: { ...otherLimits, claude: () => claudeInfo(false), codex: () => codexInfo() },
+  fetchers: { claude: () => claudeInfo(false), codex: () => codexInfo(), ...otherLimits },
   nameOf: platformName,
 });
 async function remoteLimitsNow() {
@@ -3626,9 +3627,11 @@ handle('ai:info', async (rawAi, force, rawScope) => {
 // 한 플랫폼의 사용 한도(대화 화면의 사용량 메뉴·/status). ACP 에이전트는 ai:info 와 따로 읽어 느린 CLI 가 모델 고르기를 막지 않게 해요.
 handle('ai:limits', async (rawAi, force) => {
   const ai = optionAi(rawAi);
-  if (!localAgentAllowed(ai)) return { limits: [] };
-  return { limits: await remoteLimitsRead.of(ai, force === true) };
+  if (!localAgentAllowed(ai)) return { limits: [], source: false };
+  return { limits: await remoteLimitsRead.of(ai, force === true), source: remoteLimitsRead.has(ai) };
 });
+// 에이전트 탭의 사용 한도 메뉴(Mac): 폰의 에이전트 탭과 같은 값(연결한 플랫폼 모두, 같은 차례·같은 상태, 60초 받아 둔 값, 느린 조회는 플랫폼마다 기다림 제한).
+handle('ai:limitsAll', () => remoteLimitsNow());
 // 모델·세부 설정을 함께 저장합니다(다음 요청부터 적용). 아는 키·값 모양만 받고, 모델에 맞는지는 알고 있는 목록으로 다시 맞춥니다.
 const fullAccessAsk = { claude: null, codex: null }; // 떠 있는 전체 접근·모든 권한 건너뛰기 확인 창(AI 마다, 같은 요청은 합침)
 const riskyAsk = {}; // 떠 있는 ACP 위험 설정 확인 창(에이전트·범위·내용마다)
