@@ -8,8 +8,8 @@ import { CONTEXT_CHARS, fence, oneLineName, escapeData, summaryLine, workTurnRul
 import { advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
-import { koT, t } from '../core/i18n/index.mjs';
-import { withL10n } from '../core/l10n.mjs';
+import { getLocale, koT, t } from '../core/i18n/index.mjs';
+import { sharedTextIn } from '../core/l10n.mjs';
 import { PLAN_READY_MAX, QUOTE_MAX, SUMMARY_ROWS_MAX, sourceLines, takeJson } from './flowBrief.mjs';
 
 export const PLAN_ITEMS_MAX = 5; // 제안 한 번의 할 일 수
@@ -289,7 +289,7 @@ export function parsePlan(text) {
   const { questions, loose } = questionLines(s.lines('질문'), PLAN_QUESTIONS_MAX);
   const held = s.lines('보류').map(unbullet).filter(l => l && !NONE.test(l)).slice(0, 10).map(line =>
     /(?:비밀번호|비밀키|토큰|TOKEN|PASSWORD|PASSPHRASE)(?:[\s`*_)]*(?:의|실제|원문|값|을|를))*\s*(?:제공|전달|공유)(?:\s|[|:：]|$)/iu.test(line)
-      ? koT('notes.local.flow.heldCredential') : oneLineName(line, 300)); // 보류 줄은 한국어(조건 답·AI 프롬프트에 다시 들어가요). 화면은 src/lib/flow.js heldLineText
+      ? sharedTextIn(getLocale(), 'notes.local.flow.heldCredential').text : oneLineName(line, 300)); // 앱이 붙인 보류 줄은 쓴 사람의 언어. 화면은 src/lib/flow.js heldLineText 가 어느 언어로 저장된 줄이든 알아봐요
   // 외부 대기만 남은 경우에도 지금 실행할 일은 없을 수 있습니다.
   const contradictory = verdict === 'no' && items.length > 0;
   const formatOk = !contradictory && (!judge || !!marker) && (s.has('할 일') || verdict === 'no');
@@ -560,10 +560,10 @@ const QUESTION_PROBLEM = { none: 'askNone', ambiguous: 'askAmbiguous', me: 'askM
  * AI 가 적은 질문 목록을 올릴 수 있는 질문과 메모로 나눕니다.
  * askSelf: 작업 중 막힘일 때. 담당자 본인("@나", 내 이름)에게 하는 질문은 버리지 않고 self 로 돌려줍니다(내 AI 창에서 내가 답함).
  * 이 방에 나 말고 구성원이 없으면 누구에게 묻는지 적지 않은 질문도 나에게 하는 질문으로 봅니다.
- * tr: 메모(notes)를 그릴 함수. 기본은 한국어(koT): 반환 사유처럼 다른 구성원이 보는 칸·AI 에 들어가요. 이 Mac 화면에만 보일 때 t 를 넘겨요.
+ * tr: 메모(notes)를 그릴 함수. 기본은 이 Mac 의 지금 언어(t, 쓴 사람의 언어): 반환 사유처럼 다른 구성원이 보는 칸에도 그대로 들어가요.
  * @returns {{ ok: { to: number, toName: string, text: string }[], self: { text: string }[], notes: string[] }}
  */
-export function resolveQuestions(questions, members, meId, loose = [], { askSelf = false, keepAmbiguous = false, tr = koT } = {}) {
+export function resolveQuestions(questions, members, meId, loose = [], { askSelf = false, keepAmbiguous = false, tr = t } = {}) {
   const ok = [];
   const self = [];
   const notes = [];
@@ -615,17 +615,15 @@ export function sensitiveReason(...texts) {
 // ---------- 방에 올리는 글과 이 Mac 의 기록에 남기는 글
 
 /**
- * 할 일을 끝냈다는 방의 글(내 AI 이름으로 올라감) → { text, l10n }. text 는 한국어, l10n 은 보는 사람 언어로 그릴 재료(core/l10n.mjs).
+ * 할 일을 끝냈다는 방의 글(내 AI 이름으로 올라감) → { text, l10n }. text 는 쓴 사람(이 Mac)의 언어, l10n 은 보는 사람 언어로 그릴 재료(core/l10n.mjs, lang 포함).
  * 화면(app/src/lib/flow.js flowDoneNote)이 이 키로 제목·요약·넘길 내용 안내를 나눠 그려요.
  */
-export function doneNote(title, share, hasHandoff = false) {
+export function doneNote(title, share, hasHandoff = false, lang = getLocale()) {
   const params = { title: oneLineName(title, TASK_TITLE_MAX), summary: String(share || '').trim(), handoff: !!hasHandoff };
-  return withL10n(koT('notes.flow.done', params), 'notes.flow.done', params);
+  return sharedTextIn(lang, 'notes.flow.done', params);
 }
-/** 할 일을 끝냈다는 방의 글(한국어 글만). */
-export const doneBody = (title, share, hasHandoff = false) => doneNote(title, share, hasHandoff).text;
-/** 완료 글 끝에 붙는 한 줄: 넘길 내용 전문은 방 정보의 진행 단계에서 봅니다. */
-export const handoffPointer = () => koT('notes.flow.handoffPointer');
+/** 할 일을 끝냈다는 방의 글(글만). lang: 그 언어로(기본은 쓴 사람의 언어, 올린 글과 견줄 때는 올린 글의 l10n 언어). */
+export const doneBody = (title, share, hasHandoff = false, lang = getLocale()) => doneNote(title, share, hasHandoff, lang).text;
 
 /** 제안 기록의 한 줄 요약("내 AI" 창에 보이는 글). */
 export function planText(stageLabel, items, questions, held = [], tr = koT) {

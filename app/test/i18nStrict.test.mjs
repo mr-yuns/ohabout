@@ -155,12 +155,19 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
     assert.equal(t('agents.session.branch', { name: t('agents.session.untitled') }), '작업 분기');
     assert.equal(koT('notes.local.orch.asker', { name: '지영', bot: true, role: '기획' }), '지영님의 봇 (기획)');
     setLocale('en');
-    // 구성원이 보는 칸·AI 에 들어가는 모양은 영어 Mac 에서도 한국어(기본 tr 은 koT, 저장하는 보류 줄도 한국어)
+    // 구성원이 보는 칸(반환 사유)과 저장하는 보류 줄은 쓴 사람(이 Mac)의 언어(기본 tr 은 t)
     const shared = resolveQuestions(QS, members, 1, ['누구에게 물을지 모르는 줄']).notes;
     assert.equal(shared.length, 5);
-    for (const line of shared) assert.match(line, HANGUL, line);
-    assert.equal(shared[4], '누구에게 묻는지 알 수 없어 올리지 않았어요: 누구에게 물을지 모르는 줄');
-    assert.deepEqual(parsePlan('[판단]\n있음\n[할 일]\n없음\n[보류]\n- 운영 DB 비밀번호 제공 | 담당자\n').held, ['접근 권한 확인 | 인증 정보를 관리하는 담당자의 확인이 필요해요.']);
+    assert.equal(shared[4], "Couldn't tell who the question was for, so it wasn't posted: 누구에게 물을지 모르는 줄");
+    const enHeld = parsePlan('[판단]\n있음\n[할 일]\n없음\n[보류]\n- 운영 DB 비밀번호 제공 | 담당자\n').held;
+    assert.deepEqual(enHeld, ['Check access | The person who manages credentials needs to confirm.']);
+    // 영어로 저장된 보류 줄도 알아봐요: 한국어 화면에서는 한국어로, 영어 화면에서는 그대로
+    assert.equal(heldLineText(enHeld[0]), enHeld[0]);
+    setLocale('ko');
+    assert.equal(heldLineText(enHeld[0]), '접근 권한 확인 | 인증 정보를 관리하는 담당자의 확인이 필요해요.');
+    assert.equal(heldLineText('로그인 | The owner needs to decide.'), '로그인 | 담당자의 결정이 필요해요.');
+    assert.equal(heldLineText('로그인 | Needs the owner to connect a work environment or provide run results.'), '로그인 | 담당자의 작업 환경 연결 또는 실행 결과가 필요해요.');
+    setLocale('en');
     assert.equal(heldLineText('로그인 | 담당자의 결정이 필요해요.'), `로그인 | ${t('notes.local.flowRun.heldDecision')}`);
     assert.doesNotMatch(heldLineText(`x | ${koT('notes.local.flowRun.heldEnv')}`), HANGUL);
     assert.equal(heldLineText('AI 가 쓴 줄 | 그대로'), 'AI 가 쓴 줄 | 그대로');
@@ -186,16 +193,16 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
   } finally { setLocale(before); }
 });
 
-test('막혔는데 물어볼 사람이 없음(@noAsker): 반환 사유에는 한국어 메모(koNotes)를 실어요', async () => {
+test('막혔는데 물어볼 사람이 없음(@noAsker): 반환 사유에는 쓴 사람(이 Mac)의 언어 메모를 그대로 실어요', async () => {
   const { FlowRunner } = await import('../electron/flowRunner.mjs');
   const calls = [];
   const self = { o: { store: { room: () => ({ folder: '/work', extraFolders: [] }) } }, giveUp: (...a) => calls.push(a) };
   const task = { id: 5, title: '배포', stageId: 's1' };
   await FlowRunner.prototype.settle.call(self, 1, { room: {} }, task, { status: 'blocked', share: '범위를 정하지 못했어요.', handoff: '' }, [],
-    ["Didn't post the question because it's unclear who it's for: x"], [], null, { koNotes: ['누구에게 묻는지 알 수 없어 올리지 않았어요: x'] });
+    ["Couldn't tell who the question was for, so it wasn't posted: x"], [], null, {});
   assert.equal(calls.length, 1);
   assert.equal(calls[0][2], '@noAsker');
-  assert.equal(calls[0][3], '범위를 정하지 못했어요.\n누구에게 묻는지 알 수 없어 올리지 않았어요: x');
+  assert.equal(calls[0][3], "범위를 정하지 못했어요.\nCouldn't tell who the question was for, so it wasn't posted: x");
 });
 
 test('서비스 봇 PC 작업 확인의 "어디서": 이벤트 이름과 곳 이름표를 이 Mac 의 언어로 그려요(sourceWhere)', async () => {

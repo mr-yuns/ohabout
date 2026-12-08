@@ -76,7 +76,7 @@ import { filesSection, planRead, readPlanned } from './botFiles.mjs';
 import { folderRiskReal, stripBidi } from './ipcGuard.mjs';
 import { has, koT, t } from '../core/i18n/index.mjs';
 import { jobLabel, shownJobLabel } from '../core/jobLabel.mjs';
-import { withL10n } from '../core/l10n.mjs';
+import { sharedText } from '../core/l10n.mjs';
 import { localError } from './localError.mjs';
 import { keyedFriendly } from './keyedError.mjs';
 
@@ -102,8 +102,8 @@ const lastParagraph = (text, max = 300) => [...(String(text || '').trim().split(
 export const acpForeign = ({ mode, noRecord = false, attachLive = false } = {}) => !(mode === 'chat' && !noRecord && !attachLive);
 /** runAi 가 받는 실행 방식(3b 검토 G4: 옛 맡긴 일의 task 는 없앰). 그 밖은 실행하지 않아요. */
 export const RUN_MODES = Object.freeze(['chat', 'question', 'summary']);
-// 방에 올리는 안내 글: 한국어 글(text)과 번역 칸(l10n)을 함께 만들어요. 받는 사람은 자기 언어로 봐요(core/l10n.mjs).
-const roomNote = (key, params = {}) => withL10n(koT(key, params), key, params);
+// 방에 올리는 안내 글: 쓴 사람(이 Mac)의 언어 글(text)과 번역 칸(l10n, lang 포함)을 함께 만들어요. 받는 사람은 자기 언어로 봐요(core/l10n.mjs).
+const roomNote = (key, params = {}) => sharedText(key, params);
 // 질문 한도에 걸려 조사하지 않았다는 방 안내. 화면(questionStates.js 의 isLimitNote)이 이 키로 알아보고 연달아 온 것을 묶습니다.
 export const limitNote = (name, asker) => roomNote('notes.question.limit', { name, asker });
 // 시간 제한: 남이 보낸 질문의 조사·할 일 제안·요약처럼 스스로 도는 일에만 겁니다(그 방의 줄을 오래 막지 않게).
@@ -2116,7 +2116,7 @@ export class Orchestrator extends EventEmitter {
             return { text: String(r?.text || '') };
           };
           // 파일 읽기 블록(<ohabout-read-files>): 참고 폴더 안 파일만. 주인이 부른 호출은 바로, 남이 부른 호출은 주인 승인 카드를 거쳐 허용한 파일만 읽어요(botFiles.mjs).
-          const ownerName = oneLineName(this.me?.name || '주인', 40); // hangul-ok: 방에 남기는 한국어 안내(koT notes.bot.read*)의 주인 이름 기본값
+          const ownerName = oneLineName(this.me?.name || '주인', 40); // hangul-ok: 방에 남기는 안내(notes.bot.read*, 쓴 사람의 언어)의 주인 이름 기본값(이 Mac 의 이름은 늘 있어 쓰이지 않음)
           const readFiles = async ({ paths, why }) => {
             const folder = this.store.room(roomId).folder || '';
             if (!folder) return { text: '이 채널에는 참고 폴더가 없어 파일을 읽을 수 없어요. 파일 없이 답하세요.' }; // hangul-ok: AI 에게 돌려주는 파일 읽기 결과
@@ -2128,8 +2128,8 @@ export class Orchestrator extends EventEmitter {
                 reason: t('notes.local.orch.botReadReason', { caller: callerName, why: why || '' }), detail: plan.ok.map((f) => (f.real === f.rel ? f.abs : t('notes.local.orch.botReadAs', { path: f.abs, name: f.rel }))).join('\n'),
                 bot: { caller: callerName, files: plan.ok.map((f) => f.real), why, platform: provider } });
               if (!r.ok) {
-                // 봇의 답 끝에 붙는 한 줄: 답 본문은 봇이 쓴 글이라 번역 칸이 없어 한국어(koT)로 붙여요.
-                const note = koT(r.how === 'busy' ? 'notes.bot.readBusy' : 'notes.bot.readDenied', { owner: ownerName });
+                // 봇의 답 끝에 붙는 한 줄: 답 본문은 봇이 쓴 글이라 번역 칸이 없어 쓴 사람(이 Mac)의 언어 글로 붙여요.
+                const note = sharedText(r.how === 'busy' ? 'notes.bot.readBusy' : 'notes.bot.readDenied', { owner: ownerName }).text;
                 return { text: `봇 주인이 이 파일 읽기를 허용하지 않았어요. 파일 없이 답하세요.${plan.refused.length ? `\n\n${filesSection([], plan.refused, fence)}` : ''}`, note }; // hangul-ok: AI 에게 돌려주는 파일 읽기 결과
               }
             }
@@ -2873,7 +2873,7 @@ export class Orchestrator extends EventEmitter {
     if (cur.progress === label) return;
     cur.progress = label;
     // 방에는 도구 이름 없이 일반 문구만 알립니다. 도구를 쓰는 진행은 실행부가 준 종류(kind)로 알아보고, 종류가 없는 옛 실행부만 한국어 글로 봐요.
-    // 방에 평문으로 알리는 글은 한국어(다른 구성원이 읽는 진행 표시): 키가 있으면 koT 로 그려요.
+    // 방에 평문으로 알리는 진행 표시(ai_progress)는 번역 칸 없이 한국어 원본이에요: 다른 구성원의 앱이 그 글로 열쇠를 찾아(core/jobLabel.mjs shownJobLabel) 자기 언어로 그려요. 키가 있으면 koT 로 그려요.
     const tool = info?.kind ? info.kind === 'tool' : /도구를 쓰고/.test(label); // hangul-ok: legacy progress label before kinds
     const shared = tool ? jobLabel('tool') : info?.key && has(info.key) ? koT(info.key, info.params || {}) : label;
     if (!cur.private && !local) this.conn.send({ type: 'ai_progress', roomId, label: shared, active: true, ...(cur.questionId ? { questionId: cur.questionId } : {}) });
