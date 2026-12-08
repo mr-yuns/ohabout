@@ -913,7 +913,7 @@ export default {
     imgOnMac: 'Mac에서 볼 수 있어요',
     imgLoading: '이미지 불러오는 중',
     imgAlt: '도구 결과 이미지',
-    dropped: '앞의 단계 {n}개는 줄여서 보이지 않아요',
+    dropped: '앞의 단계 {n}개는 숨겼어요',
     todoAria: '할 일 {done}/{total}',
     imgDefault: '그림',
     removeImage: '{name} 빼기',

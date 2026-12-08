@@ -2,21 +2,21 @@
 //   · 계산은 모두 공용 순수 함수(@app/lib/aiParts.js: turnFold·groupParts·runParts·runSummary·workLabel·todoStrip·dockParts …)를 그대로 씁니다.
 //   TurnParts   끝난 차례: 간단히면 "작업함 · 3분 12초 ⌄"(눌러 단계 줄 열기) + 답 아래 밖에 둘 것, 보통·자세히는 접지 않음(자세히는 묶지 않고 모두)
 //   PartList    단계 줄 목록(도구 한 줄마다 종류 아이콘·이름·대상·상태·+/−, 같은 종류 묶음·이어진 일 접기). 일하는 중에도 같은 줄을 차례대로 그림
-//   LiveStatus  일하는 중 줄 "작업 중 · 1분 03초"(1초마다 이 글만 다시 그림) + [중지]
+//   LiveStatus  일하는 중 줄 "작업 중 · 1분 03초"(1초마다 이 글만 다시 그림, 멈추기는 입력칸의 것 하나)
 //   TodoStrip   일하는 중 입력칸 위의 할 일 줄 · AiDock 입력칸 위에 모은 기다리는 승인·질문·계획 카드
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import {
-  APPROVAL_STATE, STATUS_LABEL, dockIndex, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
+  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
   shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold, workLabel,
 } from '@app/lib/aiParts.js';
 import { Icon, Spinner, haptic } from './parts.jsx';
-import { ApprovalCard } from './Approvals.jsx';
+import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import { approvalSubject, sameScope, toolName } from './aiState.js';
 
 // 단계 줄 안에서 필요한 바깥 값: 누구의 대화인지(승인 줄의 주어)·글을 어떻게 그릴지·자세히인지·기다리는 승인 칸 연결
-const Steps = createContext({ ai: '', scope: null, textAs: 'quiet', verbose: false, awaiting: false, approvals: null, me: null, streamingId: '' });
+const Steps = createContext({ ai: '', scope: null, textAs: 'quiet', verbose: false, awaiting: false, me: null, streamingId: '' });
 // 입력칸 위 승인 칸에 올라가 있는 요청 번호들({ ids: Set, focus(id) }): 말풍선 안에는 그 자리의 한 줄만 남기고, 누르면 승인 칸으로 갑니다.
 const Docked = createContext(null);
 
@@ -121,9 +121,11 @@ function ThinkingRow({ p }) {
 
 function TextRow({ p }) {
   const { textAs, me, streamingId } = useContext(Steps);
-  if (textAs === 'md') return <Markdown html text={p.text} names={[]} me={me?.name} streaming={streamingId === p.id} />;
+  const { t } = useT();
+  const note = p.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null; // Mac 이 길어서 줄여 보낸 글
+  if (textAs === 'md') return <><Markdown html text={p.text} names={[]} me={me?.name} streaming={streamingId === p.id} />{note}</>;
   const text = String(p.text || '').trim();
-  return text ? <p className="ai-step-text">{text}</p> : null; // Mac 이 중간 글은 첫머리만 보내므로 세 줄까지만(CSS)
+  return text ? <><p className="ai-step-text">{text}</p>{note}</> : null; // Mac 이 중간 글은 첫머리만 보내므로 세 줄까지만(CSS)
 }
 
 function TodoRow({ p }) {
@@ -142,7 +144,8 @@ function TodoRow({ p }) {
 
 function ApprovalRow({ p }) {
   const { t } = useT();
-  const { ai, scope, approvals } = useContext(Steps);
+  const { ai, scope } = useContext(Steps);
+  const approvals = useContext(ApprovalContext); // 기다리는 줄만 승인 목록을 들음(끝난 차례의 접은 줄은 승인이 바뀌어도 다시 그리지 않음)
   const dock = useContext(Docked);
   if (p.state === 'pending') {
     const req = approvals?.list?.find((x) => x.id === p.approvalId);
@@ -225,16 +228,16 @@ function Dropped({ n }) {
 
 /**
  * 끝난 차례의 일을 접은 한 줄(Codex 앱처럼): "작업함 · 3분 12초 ⌄  명령 4개 실행함 · 파일 3개 읽음". 누르면 단계 줄이 열립니다.
- * note: Mac 이 전체로 센 한 줄 요약(앞쪽 단계를 생략했을 때 줄이기 전 개수를 보이려고)
+ * counts: Mac 이 전체로 센 종류별 개수(앞쪽 단계를 생략했을 때 줄이기 전 개수를 보이려고)
  */
-function WorkFold({ id, work, took, dropped, note }) {
+function WorkFold({ id, work, took, dropped, counts }) {
   useT();
   const ctx = useContext(Steps);
   const quiet = useMemo(() => ({ ...ctx, textAs: 'quiet' }), [ctx]);
   const [open, toggle] = useOpen(id);
   const s = runSummary(nestParts(work).top);
-  const label = dropped > 0 && note ? note : s.label;
-  const tail = dropped > 0 && note ? [] : s.tail;
+  const all = dropped > 0 && counts ? countsSummary(counts) : s; // 앞을 뺀 차례는 Mac 이 전체로 센 개수로 내 언어의 요약을
+  const { label, tail } = all;
   return (
     <div className={`ai-work${open ? ' open' : ''}`}>
       <button type="button" className="ai-work-head" aria-expanded={open} onClick={() => { haptic('select'); toggle(); }}>
@@ -251,17 +254,17 @@ function WorkFold({ id, work, took, dropped, note }) {
 /**
  * 끝난 차례의 조각(기록 줄): 간단히면 답 글 앞의 일을 한 줄로 접고(turnFold), 기다리는 승인·오류 알림은 그 아래에 둡니다.
  * 보통은 접지 않고(같은 종류 묶음·이어진 일만 접음), 자세히는 묶지 않고 모든 도구를 한 줄씩 보입니다.
- * @param {object} p id: 줄 번호(펼침 기억) · parts: 줄인 조각 · took: 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지 · dropped/note: 60개를 넘어 앞을 뺀 개수·Mac 의 전체 요약
+ * @param {object} p id: 줄 번호(펼침 기억) · parts: 줄인 조각 · took: 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지 · dropped/counts: 60개를 넘어 앞을 뺀 개수·Mac 이 전체로 센 종류별 개수
  */
-export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact', dropped = 0, note = '', ai = '', scope = null, approvals = null, me = null }) {
-  const base = useMemo(() => ({ ai, scope, textAs: answer ? 'quiet' : 'md', verbose: mode === 'verbose', awaiting: false, approvals, me, streamingId: '' }), [ai, scope, answer, mode, approvals, me]);
+export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact', dropped = 0, counts = null, ai = '', scope = null, me = null }) {
+  const base = useMemo(() => ({ ai, scope, textAs: answer ? 'quiet' : 'md', verbose: mode === 'verbose', awaiting: false, me, streamingId: '' }), [ai, scope, answer, mode, me]);
   const { work, after } = turnFold(parts, { mode, answer });
   const grouped = mode !== 'verbose';
   return (
     <Steps.Provider value={base}>
       {work.length ? (
         <>
-          <WorkFold id={id} work={work} took={took} dropped={dropped} note={note} />
+          <WorkFold id={id} work={work} took={took} dropped={dropped} counts={counts} />
           <PartList parts={after} grouped={grouped} />
         </>
       ) : (
@@ -276,9 +279,9 @@ export function TurnParts({ id, parts, took = 0, answer = true, mode = 'compact'
 
 /** 일하는 중인 진행의 단계 줄(같은 표시, 글은 차례대로 Markdown). 할 일은 입력칸 위 줄이 맡아요. */
 const LIVE_SKIP = ['todo'];
-export function LiveParts({ parts, on, ai = '', scope = null, approvals = null, me = null, awaiting = false }) {
+export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaiting = false }) {
   const last = [...parts].reverse().find((p) => p.kind === 'text' && !p.sub && p.text)?.id;
-  const ctx = useMemo(() => ({ ai, scope, textAs: 'md', verbose: false, awaiting, approvals, me, streamingId: on ? last || '' : '' }), [ai, scope, awaiting, approvals, me, on, last]);
+  const ctx = useMemo(() => ({ ai, scope, textAs: 'md', verbose: false, awaiting, me, streamingId: on ? last || '' : '' }), [ai, scope, awaiting, me, on, last]);
   return <Steps.Provider value={ctx}><PartList parts={parts} skip={LIVE_SKIP} /></Steps.Provider>;
 }
 
@@ -295,22 +298,15 @@ function LiveClock({ since }) {
   return <span className="live-time">{t('ai.live.working', { time: elapsedText(now - since) })}</span>;
 }
 
-/** 일하는 중 줄: 시계 + [중지]. 승인을 기다리는 동안은 멈춘 시계와 "승인 기다리는 중"(시간은 흐르지 않게 보임) */
-export function LiveStatus({ since, waiting = false, onStop = null }) {
+/** 일하는 중 줄: 시계만(멈추기는 입력칸의 멈추기 하나). 승인을 기다리는 동안은 멈춘 시계와 "승인 기다리는 중"(시간은 흐르지 않게 보임) */
+export function LiveStatus({ since, waiting = false }) {
   const { t } = useT();
-  const [stopping, setStopping] = useState(false);
   if (!since && !waiting) return null;
-  const stop = async () => {
-    haptic('tap');
-    setStopping(true);
-    try { await onStop(); } catch { /* 멈추기 실패는 입력칸의 멈추기가 알려요 */ } finally { setStopping(false); }
-  };
   return (
     <div className="ai-live-status" role="status">
       <span className="ai-live-text">
         {waiting ? <><Icon.Clock size={14} className="ai-tool-wait" />{t('ai.parts.awaiting')}</> : <LiveClock since={since} />}
       </span>
-      {onStop ? <button type="button" className="link-btn ai-live-stop" disabled={stopping} onClick={stop}>{t('flow.panel.task.stop')}</button> : null}
     </div>
   );
 }
@@ -346,7 +342,7 @@ export function TodoStrip({ parts }) {
 export function useDock(approvals, scope, parts) {
   const [id, setId] = useState(null);
   const ref = useRef(null);
-  const list = useMemo(() => dockParts((approvals?.list || []).filter((a) => sameScope(a.scope, scope)), parts), [approvals?.list, scope, parts]);
+  const list = useMemo(() => dockParts((approvals?.list || []).filter((a) => !a.svcBot && sameScope(a.scope, scope)), parts), [approvals?.list, scope, parts]);
   const index = dockIndex(list, id);
   const ctx = useMemo(() => ({
     ids: new Set(list.map((d) => d.id)),

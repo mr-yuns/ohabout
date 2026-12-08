@@ -756,7 +756,7 @@ test('끝난 답(간단히): 일을 "작업함 · 3분 12초" 한 줄로 접고(
     // 걸린 시간을 모르면 "작업 과정"
     assert.match(row(turnRow({ took: 0 })), /class="ai-work-label">작업 과정</);
     // 앞 단계를 뺐으면(60개 넘음) Mac 이 전체로 센 요약을 씀
-    assert.match(row(turnRow({ partsDropped: 30, note: '명령 90개 실행함' })), /ai-work-sum[^>]*>명령 90개 실행함</);
+    assert.match(row(turnRow({ partsDropped: 30, counts: { kinds: [['command', 90]], error: 0, denied: 0, stopped: 0 } })), /ai-work-sum[^>]*>명령 90개 실행함</);
     // 옛 Mac·옛 기록: parts 없음 → note 한 줄 그대로
     const old = row({ id: 'a2', type: 'ai', text: '답', note: '도구 1번 씀' });
     assert.match(old, /class="ai-note">[\s\S]*도구 1번 씀/);
@@ -797,11 +797,11 @@ test('일하는 중: 단계가 온 차례대로, 글은 중간에 끼어 보이�
     const { LiveCard } = await load('/src/ui/AiParts.jsx');
     const { LiveStatus, TodoStrip } = await load('/src/ui/AiSteps.jsx');
     const parts = [{ id: 'x1', kind: 'text', text: '먼저 파일을 볼게요.' }, tl('r1', 'read'), tl('c1', 'command', 'running', { target: 'npm test' }), { id: 'td', kind: 'todo', items: [{ text: '고치기', status: 'running' }] }];
-    const html = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts, since: Date.now() - 63_000, dropped: 2 }, activity: null, onStop: () => {} }));
+    const html = renderToStaticMarkup(React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts, since: Date.now() - 63_000, dropped: 2 }, activity: null }));
     assert.ok(html.indexOf('먼저 파일을 볼게요') < html.indexOf('class="ai-step"'), '글 → 단계 줄 순서');
     assert.match(html, /작업 중 · 1분 03초/);
-    assert.match(html, />멈추기<\/button>/);
-    assert.match(html, /앞의 단계 2개는 줄여서 보이지 않아요/);
+    assert.doesNotMatch(html, /멈추기/, '멈추기는 입력칸의 것 하나뿐');
+    assert.match(html, /앞의 단계 2개는 숨겼어요/);
     assert.equal([...html.matchAll(/class="spin /g)].length, 1, '움직이는 표시는 실행 중인 줄 하나');
     assert.match(renderToStaticMarkup(React.createElement(LiveStatus, { since: 0, waiting: true })), /승인 기다리는 중/);
     assert.equal(renderToStaticMarkup(React.createElement(LiveStatus, { since: 0 })), '', '시작을 모르면 시계 없음');
@@ -819,7 +819,7 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     const { ApprovalContext } = await load('/src/ui/Approvals.jsx');
     const scope = { kind: 'solo', key: 'k1' };
     const req = (id, extra = {}) => ({ id, scope, ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: true, summary: '테스트를 돌려요', detail: 'npm test', lines: 1, ...extra });
-    const list = [req(1), req(2, { tool: 'ExitPlanMode', kind: 'plan' }), { ...req(3), scope: { kind: 'solo', key: 'other' } }];
+    const list = [req(1), req(2, { tool: 'ExitPlanMode', kind: 'plan' }), { ...req(3), scope: { kind: 'solo', key: 'other' } }, req(4, { svcBot: { botId: 1, botName: 'CI 지킴이' } })];
     const parts = [{ id: 'ap1', kind: 'approval', approvalId: 1, tool: 'Bash', summary: '테스트를 돌려요', state: 'pending' }];
     const approvals = { list, open: () => {}, respond: async () => {} };
     function Probe() {
@@ -828,7 +828,7 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     }
     const html = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(Probe)));
     assert.match(html, /class="ai-dock"[^>]*aria-label="기다리는 요청"/);
-    assert.match(html, /1\/2/, '다른 대화의 요청은 세지 않음');
+    assert.match(html, /1\/2/, '다른 대화의 요청과 서비스 봇 승인은 세지 않음');
     assert.match(html, /class="ap-card"/, '승인 카드(ApprovalCard)가 칸 안에 있음');
     assert.match(html, /승인 기다리는 중 · 명령 실행 \(Bash\) · 테스트를 돌려요/, '말풍선 안에는 그 한 줄만');
     assert.equal([...html.matchAll(/class="ap-card"/g)].length, 1, '카드는 한 번에 하나');
@@ -848,5 +848,56 @@ test('설정 › 화면: AI 작업 보기 방식(간단히·보통·자세히), 
     assert.match(ko, /aria-checked="true" class="on"><span>간단히/, '기본은 간단히');
     core.setLocale('en');
     try { assert.match(draw('en'), /AI work view[\s\S]*Compact[\s\S]*Normal[\s\S]*Verbose/); } finally { core.setLocale('ko'); }
+  });
+});
+
+test('진행 모으기: 뺀 조각(droppedIds)의 늦은 바뀜은 맨 뒤에 붙이지 않고, 생각 조각은 제목이 빠진 바뀜에도 제목을 지킴', async () => {
+  const { StreamView } = await import('../src/bridge/remote.js');
+  const v = new StreamView({ live: { streamId: 's', parts: [{ id: 'th', kind: 'thinking', done: false, title: '계획 세우기' }], partsDropped: 2, droppedIds: ['old1', 'old2'] } });
+  assert.equal(v.apply([{ streamId: 's', changes: [{ id: 'old1', kind: 'tool', status: 'done' }, { id: 'old2', kind: 'text', from: 5, add: '뒤' }] }]), 'ok', '뺀 조각의 늦은 바뀜은 버리고 다시 받지 않음');
+  assert.deepEqual(v.parts.map((p) => p.id), ['th']);
+  v.apply([{ streamId: 's', changes: [{ id: 'th', kind: 'thinking', done: true, ms: 3000 }] }]);
+  assert.deepEqual(v.parts[0], { id: 'th', kind: 'thinking', done: true, title: '계획 세우기', ms: 3000 });
+  v.apply([{ streamId: 's', changes: [{ id: 'new', kind: 'tool', status: 'running' }] }]);
+  assert.deepEqual(v.parts.map((p) => p.id), ['th', 'new'], '새 조각은 그대로 붙음');
+});
+
+test('답 줄이 왔는데 걸린 시간이 없으면 진행 시계로 채움(다시 불러와도 접은 줄의 시간이 같도록)', async () => {
+  const { remote, feed } = soloFeed();
+  const scope = { kind: 'solo', key: 'claude:k1' };
+  remote.replies['solo.watch'] = { scope, live: { streamId: 's9', elapsed: 63_000, parts: [{ id: 't', kind: 'tool', status: 'done' }] }, queued: 0, activity: null };
+  feed.start();
+  await settle();
+  remote.fire('entry', { scope, entry: { id: 'x1', type: 'error', stopped: true, text: '멈췄어요' } });
+  const row = feed.state.entries.find((e) => e.id === 'x1');
+  assert.ok(row.took >= 63_000 && row.took < 70_000);
+  remote.fire('entry', { scope, entry: { id: 'x2', type: 'ai', text: '다른 답', took: 5000 } });
+  assert.equal(feed.state.entries.find((e) => e.id === 'x2').took, 5000, 'Mac 이 준 시간은 그대로');
+  feed.stop();
+});
+
+test('마지막 답에는 [복사] 줄이 보이고 지난 답은 길게 눌러 여는 시트에 복사가 있음; 앞을 뺀 차례의 요약은 내 언어로, 잘린 글은 안내', async () => {
+  await screens(async (load) => {
+    const { AiEntry } = await load('/src/ui/AiParts.jsx');
+    const row = (e, extra = {}) => renderToStaticMarkup(React.createElement(AiEntry, { e, ai: 'claude', me: { name: '김하늘' }, onRetry: () => {}, onDrop: () => {}, ...extra }));
+    const last = row(turnRow(), { lastReply: true });
+    assert.match(last, /class="ai-actions"[\s\S]*복사/);
+    assert.doesNotMatch(row(turnRow(), { lastReply: false }), /class="ai-actions"/, '지난 답은 줄을 늘 보이지 않음(길게 눌러 시트)');
+    const dropped = row(turnRow({ partsDropped: 30, counts: { kinds: [['command', 90], ['read', 12]], error: 2, denied: 0, stopped: 0 } }));
+    assert.match(dropped, /명령 90개 실행함 · 파일 12개 읽음<\/span><span class="ai-step-state error">2개 실패/);
+    const { TurnParts } = await load('/src/ui/AiSteps.jsx');
+    const cut = renderToStaticMarkup(React.createElement(TurnParts, { id: 'c', parts: [{ id: 'x', kind: 'text', text: '앞부분', cut: true }], answer: false, mode: 'normal' }));
+    assert.match(cut, /일부만 보여요/);
+    const { I18nProvider } = await load('/@fs/' + fileURLToPath(new URL('../../app/src/lib/i18n.jsx', import.meta.url)));
+    const core = await load('@core/i18n/index.mjs');
+    core.setLocale('en');
+    try {
+      const en = (n) => renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' }, React.createElement(AiEntry, { e: turnRow({ partsDropped: n }), ai: 'claude', onRetry: () => {}, onDrop: () => {}, mode: 'normal' })));
+      void en;
+      const { LiveCard } = await load('/src/ui/AiParts.jsx');
+      const live = (n) => renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'en' }, React.createElement(LiveCard, { ai: 'claude', live: { on: true, parts: [], since: 0, dropped: n }, activity: null })));
+      assert.match(live(1), /1 earlier step is hidden/);
+      assert.match(live(5), /5 earlier steps are hidden/);
+    } finally { core.setLocale('ko'); }
   });
 });

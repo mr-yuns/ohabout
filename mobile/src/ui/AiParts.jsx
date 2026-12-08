@@ -11,10 +11,11 @@ import { activityLine, clock } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
 import { questionAnswer, QUESTION_STATE_LABEL } from '@app/lib/aiParts.js';
 import { useAiView } from '@app/lib/aiView.js';
+import { copyText } from '@app/lib/copy.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { Choice, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom } from './parts.jsx';
+import { Choice, Empty, SheetAction, useLongPress, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -238,16 +239,19 @@ export function QuestionCard({ p }) {
 
 // 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 접은 한 줄·단계 줄로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
 function Work({ e, ai, me, mode, answer }) {
-  const approvals = useContext(ApprovalContext);
-  if (e.parts?.length) return <TurnParts id={e.id} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} note={e.note || ''} ai={ai} approvals={approvals} me={me} />;
+  if (e.parts?.length) return <TurnParts id={e.id} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} counts={e.counts || null} ai={ai} me={me} />;
   if (!e.note) return null;
   return e.type === 'error' ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p>
     : <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p>;
 }
 
 /** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄 */
-export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null }) {
+export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null, lastReply = false, toast = null }) {
   const { t } = useT();
+  const [menu, setMenu] = useState(false);
+  // 답 글 복사: 마지막 답은 카드 아래 [복사] 줄, 지난 답은 카드를 길게 눌러 여는 시트에서(Mac 은 마지막 답의 동작만 늘 보이고 지난 답은 마우스를 올릴 때 보여요)
+  const copy = async () => { const ok = await copyText(e.text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenu(false); };
+  const press = useLongPress(() => { if (e.text && !lastReply) setMenu(true); });
   const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값
   const when = e.at ? clock(e.at) : '';
   if (e.type === 'me') {
@@ -274,7 +278,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
   if (e.type === 'ai') {
     return (
       <div className="ai-row ai">
-        <div className="ai-card">
+        <div className="ai-card" {...(e.text && !lastReply ? press : {})}>
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
           <Work e={e} ai={ai} me={me} mode={mode} answer={!!e.text} />
           <Markdown html text={e.text} names={[]} me={me?.name} />
@@ -285,7 +289,9 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
           {e.parts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
           {extra ? extra(e) : null}
+          {e.text && lastReply ? <p className="ai-actions"><button type="button" className="link-btn" onClick={() => { haptic('tap'); copy(); }}><Icon.Copy size={14} /> {t('ai.task.copy')}</button></p> : null}
         </div>
+        {e.text ? <Sheet open={menu} onClose={() => setMenu(false)} title={aiName(ai)}><SheetAction icon="Copy" onClick={copy}>{t('ai.task.copy')}</SheetAction></Sheet> : null}
       </div>
     );
   }
@@ -368,9 +374,8 @@ function ToolImage({ r }) {
  * ③ 둘 다 아니면 맨 아래 진행 줄을 반짝 글씨로. 답 글이 흐르는 동안은 자라는 글이 곧 표시라 따로 두지 않아요.
  * 기다리는 승인 카드는 입력칸 위 승인 칸(AiDock)에 있고, 여기에는 그 자리의 한 줄만 남아요. 할 일은 입력칸 위 줄(TodoStrip)이 맡아요.
  */
-export function LiveCard({ ai, scope = null, live, activity, me, onStop = null }) {
+export function LiveCard({ ai, scope = null, live, activity, me }) {
   const { t } = useT();
-  const approvals = useContext(ApprovalContext);
   const parts = live.parts;
   const hasText = parts.some((p) => p.kind === 'text' && !p.sub && p.text);
   const waiting = parts.some((p) => p.kind === 'approval' && p.state === 'pending');
@@ -382,13 +387,13 @@ export function LiveCard({ ai, scope = null, live, activity, me, onStop = null }
       <div className="ai-card">
         <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b></div>
         {live.dropped > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n: live.dropped })}</p> : null}
-        <LiveParts parts={parts} on={live.on} ai={ai} scope={scope} approvals={approvals} me={me} awaiting={waiting} />
+        <LiveParts parts={parts} on={live.on} ai={ai} scope={scope} me={me} awaiting={waiting} />
         <ToolImages refs={parts.flatMap((p) => (Array.isArray(p.images) ? p.images : []))} />
         {parts.filter((p) => p.kind === 'question').map((q) => <QuestionCard key={q.id} p={q} />)}
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
             승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
         {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><span className="ai-shimmer">{activityLine(activity)}</span></p> : null}
-        {live.on ? <LiveStatus since={live.since} waiting={waiting} onStop={onStop} /> : null}
+        {live.on ? <LiveStatus since={live.since} waiting={waiting} /> : null}
       </div>
     </div>
   );
@@ -552,6 +557,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   };
   const retry = (e) => { s.drop(e.id); send(e.text).catch((err) => toast(errorText(err), 'bad')); };
 
+  const lastReplyId = s.entries.findLast((x) => x.type === 'ai' && x.text)?.id; // 답 글이 있는 마지막 답(그 답만 동작이 늘 보임)
   const offline = !mac || off;
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
   return (
@@ -578,8 +584,8 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
-          {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={retry} onDrop={s.drop} extra={entryExtra} />)}
-          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} onStop={offline ? null : s.stop} />
+          {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={retry} onDrop={s.drop} extra={entryExtra} lastReply={e.id === lastReplyId} toast={toast} />)}
+          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
         </div>
       </div>

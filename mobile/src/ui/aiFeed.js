@@ -48,7 +48,9 @@ export class ScopeFeed extends Store {
       },
       entry: (e) => {
         if (!this.#mine(e) || !e.entry) return;
-        const entry = e.entry;
+        let entry = e.entry;
+        // 걸린 시간을 못 받은 답·멈춘 줄(옛 Mac 이나 멈춤)은 지금 진행의 시계로 채워, 다시 불러와도 접은 줄의 시간이 달라지지 않게 합니다.
+        if ((entry.type === 'ai' || entry.type === 'error') && !(Number(entry.took) > 0) && this.view.since && (this.view.live || this.view.parts.length)) entry = { ...entry, took: Math.max(1000, Date.now() - this.view.since) };
         this.set({ entries: settleMine(this.state.entries, entry), notice: '' });
         if (entry.type !== 'ai' && entry.type !== 'error') return;
         // 끝난 진행의 답이 기록에 생기면 진행 칸을 비우고, 쓴 도구 수·알림을 그 답에 짧게 남깁니다. 진행 중이면 끝날 때 합니다.

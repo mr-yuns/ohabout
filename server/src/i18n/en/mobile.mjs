@@ -913,7 +913,7 @@ export default {
     imgOnMac: 'Available on your Mac',
     imgLoading: 'Loading image',
     imgAlt: 'Tool result image',
-    dropped: 'The first {n} steps are not shown',
+    dropped: (p, h) => h.plural(p.n, { one: '# earlier step is hidden', other: '# earlier steps are hidden' }),
     todoAria: 'To do {done}/{total}',
     imgDefault: 'Image',
     removeImage: 'Remove {name}',
