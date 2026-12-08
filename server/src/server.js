@@ -369,8 +369,9 @@ export const BOT_CHAIN_CALLS_MAX = 8;
 // owner_busy: 부른 사람의 요청이 이미 주인의 확인을 여럿 기다리고 있어 카드를 더 띄우지 않음. secret_withheld: 봇 답에 가리지 못한 비밀값 모양이 있어 올리지 않음.
 const BOT_FAIL_REASONS = ['acp_others_off', 'owner_declined', 'owner_timeout', 'isolation_failed', 'owner_busy', 'secret_withheld'];
 // 나만 읽는 잠긴 값(user_sealed, app/core/sealed.mjs): 키 모양·종류·body 상한(글자 수)
-// 키는 정해 둔 종류만: botmem:<방 번호>(내가 그 대화의 구성원일 때만 쓰기)
-const SEALED_KEY_RE = /^(botmem):([1-9][0-9]{0,15})$/;
+// 키는 정해 둔 종류만: botmem:<방 번호>(내가 그 대화의 구성원일 때만 쓰기), style:mine(내 방식, 사람마다 하나)
+const SEALED_KEY_RE = /^(botmem|style):([A-Za-z0-9_-]{1,64})$/;
+const sealedKeyOk = (m) => m[1] === 'style' ? m[2] === 'mine' : /^[1-9][0-9]{0,15}$/.test(m[2]);
 // 작업 공간(room_workspaces): 상태 값과 잠긴 보이기용 값의 상한(이름·브랜치·요약 3줄을 잠근 크기)
 const WORKSPACE_STATES = ['idle', 'working', 'waiting'];
 const WORKSPACE_SEALED_MAX = 16 * 1024;
@@ -6109,14 +6110,15 @@ export function createRoomServer({
     }),
     R('GET', '/api/me/sealed/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})', (req, b, [key]) => {
       const user = auth(req);
-      if (!SEALED_KEY_RE.test(key)) throw new HttpError(404, 'unknown_sealed', 'errors.unknown_sealed');
+      const km = SEALED_KEY_RE.exec(key);
+      if (!km || !sealedKeyOk(km)) throw new HttpError(404, 'unknown_sealed', 'errors.unknown_sealed');
       const row = q.sealedGet.get(user.id, key);
       return row ? { key, rev: row.rev, body: row.body, updatedAt: row.updated_at } : { key, rev: 0, body: null, updatedAt: null };
     }),
     R('PUT', '/api/me/sealed/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})', T((req, b, [key]) => {
       const user = auth(req);
       const m = SEALED_KEY_RE.exec(key);
-      if (!m) throw new HttpError(404, 'unknown_sealed', 'errors.unknown_sealed');
+      if (!m || !sealedKeyOk(m)) throw new HttpError(404, 'unknown_sealed', 'errors.unknown_sealed');
       // 방 기억은 내가 구성원인 대화에만 써요(다른 번호로 서버 저장소를 쓰지 못하게).
       if (m[1] === 'botmem' && !q.member.get(Number(m[2]), user.id)) throw new HttpError(403, 'not_member', 'errors.not_member_2'); // 방이 있는지·종류를 알리지 않음
       hit(`sealed:${user.id}`, 240, 'errors.too_fast_9');
