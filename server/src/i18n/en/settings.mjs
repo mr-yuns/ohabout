@@ -136,6 +136,8 @@ export default {
     aliasDesc: 'Others call your bot with @nickname. Leave it blank to use the default name. The default name is "{name}".',
     cPlatform: 'Default platform',
     platformDesc: 'In new channels and direct messages, and anywhere the platform isn\'t pinned, your bot replies with this platform. If it\'s Off, your bot rests there. Changing it doesn\'t break the thread: your bot carries on from its memory and recent messages. You can pin this for each channel and direct message in its info panel.',
+    platformDisconnected: '{name} · not connected on your Mac',
+    platformDisconnectedDesc: "Your bot can't reply with {name} until you connect it again in Settings › Agent connections on your Mac. Select another platform to use now.",
     cOthers: 'Let others call my bot',
     othersDesc: 'When on, members call your bot with @ and it replies from your Mac. The usage counts as yours. You can set this separately for each channel and direct message in its info panel.',
     cUsage: 'Usage history',

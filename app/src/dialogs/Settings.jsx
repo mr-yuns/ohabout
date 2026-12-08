@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
-import { pickablePlatformIds } from '../../core/platformPick.mjs';
+import { pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
@@ -690,8 +690,13 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   const [platformBusy, setPlatformBusy] = useState(false);
   useEffect(() => { if (platformOn) window.room.checkAi(false).then(setCheck).catch(() => setCheck({})); }, [platformOn]);
   const platform = bot?.platform ?? prefs.bot?.platform ?? '';
+  const platformGone = !!check && platformDisconnected(platform, (id) => check?.[id]?.connected === true);
+  const platformGoneName = chatAgents().find((a) => a.id === platform)?.label || platform;
   const platformChoices = [
-    ...pickablePlatformIds(chatAgents().map((a) => a.id), (id) => check?.[id]?.connected === true, platform).map((id) => ({ value: id, label: chatAgents().find((a) => a.id === id).label })),
+    ...pickablePlatformIds(chatAgents().map((a) => a.id), (id) => check?.[id]?.connected === true, platform).map((id) => {
+      const label = chatAgents().find((a) => a.id === id).label;
+      return { value: id, label: id === platform && platformGone ? t('settings.bot.platformDisconnected', { name: label }) : label };
+    }),
     { value: 'none', label: t('settings.agents.none') },
     ...(platform ? [] : [{ value: '', label: t('settings.bot.notChosen'), disabled: true }]),
   ];
@@ -739,7 +744,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
           <h3>{t('settings.bot.platform')}</h3>
           <div className="set-rows">
             <div className="set-row">
-              <SetTitle title={t('settings.bot.cPlatform')} desc={t('settings.bot.platformDesc')} />
+              <SetTitle title={t('settings.bot.cPlatform')} desc={platformGone ? `${t('settings.bot.platformDesc')} ${t('settings.bot.platformDisconnectedDesc', { name: platformGoneName })}` : t('settings.bot.platformDesc')} />
               <Select size="sm" className="set-select" aria-label={t('settings.bot.cPlatform')} disabled={!check || !bot || platformBusy} value={platform} onChange={setPlatform} options={platformChoices} />
             </div>
           </div>

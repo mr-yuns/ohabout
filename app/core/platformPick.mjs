@@ -10,3 +10,6 @@ export const pickablePlatformIds = (ids, isConnected, current) => ids.filter((id
 
 /** 폰: Mac 정보(remote.info().ais)로 연결 여부를 가려요. connected 를 모르는 옛 Mac 은 ok 로 봐요. */
 export const connectedInInfo = (ais) => (id) => (Array.isArray(ais) ? ais : []).some((a) => a?.id === id && (a.connected ?? a.ok) === true);
+
+/** 지금 고른 플랫폼이 실제 플랫폼인데 이 Mac 에 연결돼 있지 않은지(둘 다 이 경우 '연결 끊김'으로 보여 줘요). 연결 여부를 아직 모르면(isConnected 가 null) 아니라고 봐요. */
+export const platformDisconnected = (current, isConnected) => !!isConnected && !!current && current !== 'none' && !isConnected(current);

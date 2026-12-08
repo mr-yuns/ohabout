@@ -1,0 +1,67 @@
+// 폰 봇 플랫폼 고르기·에이전트 연결 목록(재확인 F-1, F-2, F-7, F-8):
+//   · 보기만 하는 줄은 단추가 아니에요(눌림·진동 없음)
+//   · Mac 이 꺼졌거나 받는 중이면 안내를 보이고 고른 것은 그대로 보여요, Mac 이 켜지면 목록을 다시 받아요
+//   · 연결이 끊긴 플랫폼은 '연결이 끊겼어요'로 보여요
+//   · 에이전트 연결 목록은 실패하면 [다시 시도]가 있고 앱이 앞으로 돌아오면 다시 받아요
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { platformDisconnected, connectedInInfo } from '../../app/core/platformPick.mjs';
+import { en, ko } from './support/dict.mjs';
+
+const here = fileURLToPath(new URL('..', import.meta.url));
+const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+test('연결이 끊긴 현재 플랫폼만 끊김으로 보고, 모르는 동안·사용 안 함·미선택은 아님', () => {
+  const on = connectedInInfo([{ id: 'claude', connected: true }, { id: 'codex', connected: false }]);
+  assert.equal(platformDisconnected('codex', on), true);
+  assert.equal(platformDisconnected('claude', on), false);
+  assert.equal(platformDisconnected('none', on), false);
+  assert.equal(platformDisconnected('', on), false);
+  assert.equal(platformDisconnected('codex', null), false, '연결 여부를 아직 모름');
+});
+
+test('보기만 하는 줄(static)은 div 이고 단추·꺾쇠가 없어요', async () => {
+  const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { NavRow } = await server.ssrLoadModule('/src/ui/parts.jsx');
+    const stat = renderToStaticMarkup(React.createElement(NavRow, { title: 'Claude', value: 'ok', static: true }));
+    assert.match(stat, /^<div class="nav-row static"/);
+    assert.doesNotMatch(stat, /<button|nav-chev/);
+    const live = renderToStaticMarkup(React.createElement(NavRow, { title: 'Claude', onClick() {} }));
+    assert.match(live, /^<button type="button" class="nav-row"/);
+  } finally { await server.close(); }
+});
+
+test('Me.jsx: 안전 실행 줄은 static, Mac 정보는 처음·시트 열 때·macs·foreground 에 다시 받고 꺼짐/받는 중 안내가 있어요', () => {
+  const me = read('../src/ui/Me.jsx');
+  assert.match(me, /<NavRow key=\{r\.id\} chevron=\{false\} static /);
+  assert.match(me, /remote\.on\?\.\('macs', again\)/);
+  assert.match(me, /room\.on\?\.\('foreground', again\)/);
+  assert.match(me, /if \(platformOpen\) loadAis\(\)/);
+  assert.match(me, /macAis === 'off'[\s\S]{0,200}mobile\.me\.platformNoMac/);
+  assert.match(me, /mobile\.me\.platformLoading/);
+  assert.match(me, /settings\.bot\.platformDisconnected/);
+});
+
+test('ServiceBots.jsx: 에이전트 연결 목록에 [다시 시도]와 foreground 새로고침', () => {
+  const sb = read('../src/ui/ServiceBots.jsx');
+  const i = sb.indexOf('export function AgentConnections');
+  const body = sb.slice(i, sb.indexOf('/** svcOn', i));
+  assert.match(body, /room\.on\?\.\('foreground', front\)/);
+  assert.match(body, /agentsFailed[\s\S]{0,200}common\.retry/);
+});
+
+test('문구: 영어·한국어 모두 있고 영어에 암호 용어가 없어요', () => {
+  for (const d of [en, ko]) {
+    for (const k of ['mobile.me.platformNoMac', 'mobile.me.platformLoading', 'mobile.me.platformNoMacRetry', 'settings.bot.platformDisconnected', 'settings.bot.platformDisconnectedDesc']) {
+      assert.ok(d(k, { name: 'Codex' }), k);
+    }
+  }
+  assert.equal(en('mobile.me.platformNoMac'), 'Turn on your Mac to see the platforms you can choose.');
+  assert.match(en('settings.bot.platformDisconnected', { name: 'Codex' }), /^Codex · not connected on your Mac$/);
+});

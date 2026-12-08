@@ -1001,14 +1001,20 @@ export function AgentConnections({ room }) {
   const sid = mac?.sid || '';
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [again, setAgain] = useState(0); // 다시 시도·앱이 앞으로 돌아올 때 올라가 목록을 다시 받아요
+  useEffect(() => { setRows(null); setFailed(false); }, [sid, off, gen]);
   useEffect(() => {
-    setRows(null);
     setFailed(false);
     if (!sid || off) return undefined;
     let live = true;
-    remote.info().then((v) => { if (live) setRows(agentConnRows(v?.ais)); }, () => { if (live) setFailed(true); });
+    remote.info().then((v) => { if (live) { setRows(agentConnRows(v?.ais)); setFailed(false); } }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [remote, sid, off, gen]);
+  }, [remote, sid, off, gen, again]);
+  useEffect(() => {
+    const front = () => setAgain((n) => n + 1);
+    room.on?.('foreground', front);
+    return () => room.off?.('foreground', front);
+  }, [room]);
   return (
     <section className="svc-sec">
       <h2 className="svc-sec-h">{t('settings.nav.ai')}{rows ? <> <span>{rows.length}</span></> : null}</h2>
@@ -1021,7 +1027,7 @@ export function AgentConnections({ room }) {
       {sid && !off && !rows && !failed ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
       {rows && !rows.length ? <p className="svc-calm">{t('mobile.svc.agentsNone')}</p> : null}
       {!sid || off ? <p className="svc-calm">{t('mobile.svc.agentsNoMac')}</p> : null}
-      {failed ? <p className="svc-calm">{t('mobile.svc.agentsFailed')}</p> : null}
+      {failed ? <p className="svc-calm">{t('mobile.svc.agentsFailed')} <button type="button" className="link-btn" onClick={() => setAgain((n) => n + 1)}>{t('common.retry')}</button></p> : null}
     </section>
   );
 }

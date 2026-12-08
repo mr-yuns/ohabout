@@ -17,3 +17,13 @@ test('폰: Mac 정보의 ais 로 연결 여부를 가림(정보가 없으면 아
   assert.deepEqual(ids.filter(isOn), ['claude', 'codex', 'gemini']); // Mac 처럼 연결만 보면 돼요(로그인이 필요해도 보임)
   assert.deepEqual(ids.filter(connectedInInfo(null)), []);
 });
+
+test('지금 고른 플랫폼이 연결돼 있지 않으면 끊김으로 알림(모르는 동안·사용 안 함·미선택은 아님)', async () => {
+  const { platformDisconnected } = await import('../core/platformPick.mjs');
+  const on = (id) => id === 'claude';
+  assert.equal(platformDisconnected('codex', on), true);
+  assert.equal(platformDisconnected('claude', on), false);
+  assert.equal(platformDisconnected('none', on), false);
+  assert.equal(platformDisconnected('', on), false);
+  assert.equal(platformDisconnected('codex', null), false);
+});
