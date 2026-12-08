@@ -726,6 +726,12 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .send.ready { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 .send.ready:hover { opacity: .86; }
 .send.ready:active { transform: scale(.94); }
+/* 일하는 중 빈 입력칸의 중지 단추: 회색 바탕에 검은 네모(폰 입력칸 .composer-send.stop 과 같은 모양) */
+.send.stop { background: var(--chip); border-color: transparent; color: var(--ink); }
+.send.stop:hover { background: var(--hover); }
+.send.stop:active { transform: scale(.94); }
+.composer-row > .send-tip { margin-left: auto; flex: none; display: inline-flex; }
+.send .stop-square { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
 .composer-bar { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: -3px 0 9px -4px; padding: 0 0 8px 4px; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); color: var(--sub); }
 .composer-reply { display: flex; align-items: center; gap: 7px; min-height: 28px; margin: -3px 0 9px -4px; padding: 5px 4px 8px; border-bottom: 1px solid var(--line-soft); color: var(--sub); font-size: var(--fs-sm); }
 .composer-recovered { max-height: 110px; overflow-y: auto; color: var(--sub); font-size: var(--fs-sm); }

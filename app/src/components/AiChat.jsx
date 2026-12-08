@@ -1523,6 +1523,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     await chatWithSavedOptions(body, fileIds, picked.length ? { ...(command || {}), quotes: picked } : command);
   }
   const canSend = (!!text.trim() || (!shellMode && (attach.files.length > 0 || quotes.length > 0))) && ready && !attach.uploading && !optionsSaving;
+  // 일하는 중 빈 입력칸: 보내기 자리에 중지(글·첨부·인용이 하나라도 있으면 보내기)
+  const stopNow = working && !text.trim() && !attach.files.length && !attach.uploading && !quotes.length;
+  const [stopping, setStopping] = useState(false);
+  const stopWork = () => { setStopping(true); api.stop().catch(() => {}).finally(() => setStopping(false)); };
   // 다음 요청 제안(#18): 일하지 않고 입력칸이 비어 있을 때만 보입니다(새 요청을 보내면 메인이 지움).
   const suggestion = ready && !working && !text && !shellMode && !composer ? String(live.extra?.suggestion || '') : '';
   // Codex 목표(#11): 대화를 열 때와 일이 끝났을 때 읽어 목표 줄을 맞춥니다(실험 API, 못 읽으면 줄이 없음).
@@ -1742,8 +1746,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 이 줄의 "처리하는 중"이 함께 보였어요(liveLine, 원칙 8절 '한 영역에는 표시 하나'). */}
             {/* 일하는 중 줄(Codex 처럼): 진행 칸이 생긴 뒤에는 "작업 중 · 1분 03초"(1초마다 이 줄만 다시 그림), 승인을 기다리는 동안은 시계 없이 정지 글.
                 진행의 시작 시각(live.startedAt)을 모르면 지금 하는 일 글만 둡니다. */}
-            {activity && (
-              <div className="live-line"><span className="grow">{(() => {
+            {/* 중지는 상용 앱처럼 입력칸의 보내기 단추 자리(일하는 중 빈 입력칸이면 ■)에 하나만 둬요(최종 검토 S4). 입력칸 대신 다른 것을 둔 대화(composer)만 이 줄에 [중지]를 남겨요.
+                승인 칸에 카드가 있어 글이 없으면 줄째 그리지 않아요(M1). */}
+            {activity && (() => {
+              const text = (() => {
                 const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length);
                 const waiting = !l.shimmer && (WAITING.test(l.text) || pendingApproval);
                 // 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 여기에는 기다림 글을 두지 않아요(같은 기다림을 세 번 보이지 않게, 최종 검토 M1).
@@ -1752,10 +1758,14 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 if (l.shimmer) return <><span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span>{since > 0 && live.parts.length > 0 && <LiveClock key={live.streamId} since={since} bare />}</>; // 첫 칸이 오기 전에는 시계를 붙이지 않음(움직이는 표시는 하나)
                 // 내 요청의 차례는 "작업 중", 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
                 return since > 0 && live.parts.length ? <LiveClock key={live.streamId} since={since} label={activity.why ? l.text : ''} /> : l.text;
-              })()}</span>
-                <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip>
-              </div>
-            )}
+              })();
+              if (!text && !composer) return null;
+              return (
+                <div className="live-line"><span className="grow">{text}</span>
+                  {composer && <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip>}
+                </div>
+              );
+            })()}
             {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
           </div>
           </AgentFiles>
@@ -1920,7 +1930,12 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 onToast={onToast} />;
                 return optsEl ? <>{createPortal(React.cloneElement(meter, { middle: null }), optsEl)}<span className="composer-hint grow"><kbd>↵</kbd> {t('ai.chat.hintSend')} · <kbd>⇧</kbd><kbd>↵</kbd> {t('ai.chat.hintNewline')}</span></> : meter;
               })()}
-              <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t('ai.chat.sendNow') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t('ai.chat.sendNowTip') : undefined} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
+              {/* 일하는 중이고 입력칸이 비어 있으면 보내기 단추가 ■ 중지로 바뀌어요(Codex·Claude 앱, 폰 입력칸과 같은 단추·글). Esc 도 그대로 멈춰요. 글이 있으면 지금처럼 ↑ */}
+              {stopNow ? (
+                <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop} className="send-tip">{(id) => <button type="button" className="send stop" aria-label={t('ai.chat.stop')} aria-describedby={id} disabled={stopping} onClick={stopWork}><span className="stop-square" aria-hidden="true" /></button>}</Tip>
+              ) : (
+                <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t('ai.chat.sendNow') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t('ai.chat.sendNowTip') : undefined} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
+              )}
             </div>
           </div>
         </div>

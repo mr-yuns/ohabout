@@ -479,7 +479,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
           />
           {/* 보내기·멈추기는 입력칸 안 오른쪽(대화방 입력창과 같은 자리) */}
           {showStop ? (
-            <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('flow.panel.task.stop')}>
+            <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('ai.chat.stop')}>
               {stopping ? <Spinner small /> : <span className="stop-square" aria-hidden="true" />}
             </button>
           ) : (

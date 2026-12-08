@@ -159,8 +159,7 @@ test('AiChat: 승인은 입력칸 위 칸에만 카드로, 말풍선에는 한 �
   const wrap = html.slice(wrapAt);
   assert.ok(!log.includes('class="ai-approval pending"'), '말풍선 안에는 카드가 없음');
   assert.ok(log.includes('승인 기다리는 중 · '), '말풍선 안 한 줄');
-  const line = log.slice(log.indexOf('class="live-line"'));
-  assert.ok(line.length > 20 && !line.includes('승인 기다리는 중'), '상태 줄에는 기다림 글을 되풀이하지 않음(표시 하나)');
+  assert.ok(!log.includes('class="live-line"'), '승인 칸에 카드가 있으면 상태 줄의 기다림 글을 되풀이하지 않고, 중지는 입력칸에 있어 줄째 없음(표시 하나)');
   assert.ok(!wrap.slice(wrap.indexOf('class="ai-dock"')).includes('class="ai-approval-sum"'), '승인 칸 카드에 도구·요약 부제를 겹쳐 두지 않음');
   assert.ok(wrap.includes('class="ai-dock"') && wrap.includes('1/2') && wrap.includes('data-request-id="7"'), '승인 칸');
   assert.ok(wrap.indexOf('class="ai-dock"') < wrap.indexOf('class="composer-wrap"'), '입력칸 위');
@@ -204,4 +203,17 @@ test('성공한 차례의 접은 줄은 중간 실패 수를 흐리게, 실패·
   assert.match(fs.readFileSync(src('components/AiChat.jsx'), 'utf8'), /<TurnParts parts=\{parts\} sid=\{sid\} took=\{took\} answer=\{false\} failed onToast/, '오류·중지 줄의 차례는 failed');
   const phone = fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8');
   assert.match(phone, /\.ai-work:not\(\.failed\) \.ai-work-head \.ai-step-state:is\(\.error, \.denied\) \{ color: var\(--sub\); \}/);
+});
+
+test('중지는 상용 앱처럼 입력칸의 보내기 자리: 일하는 중 빈 입력칸이면 ■ 중지, 글이 있으면 ↑, 상태 줄에는 [중지]가 없음(최종 검토 S4)', () => {
+  const live = { on: true, streamId: 's1', startedAt: Date.now() - 5000, parts: [{ id: 'c', kind: 'tool', group: 'command', status: 'running', label: 'x', target: 'npm test' }], queue: [] };
+  const html = draw('ko', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live })));
+  assert.match(html, /<button type="button" class="send stop" aria-label="중지"[^>]*><span class="stop-square" aria-hidden="true"><\/span><\/button>/);
+  assert.match(html, /class="live-line"><span class="grow"><span class="live-time">작업 중 · 5초<\/span><\/span><\/div>/, '상태 줄은 시계만');
+  assert.ok(draw('en', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live }))).includes('class="send stop" aria-label="Stop"'));
+  const idle = draw('ko', React.createElement(m.AiChat, chat()));
+  assert.ok(!idle.includes('send stop') && idle.includes('class="send"'), '쉬는 동안은 보내기');
+  // 폰 입력칸 멈추기도 같은 글(ai.chat.stop)과 같은 네모
+  const phone = fs.readFileSync(new URL('../../mobile/src/ui/AiParts.jsx', import.meta.url), 'utf8');
+  assert.match(phone, /className="composer-send stop"[^>]*aria-label=\{t\('ai\.chat\.stop'\)\}>/);
 });
