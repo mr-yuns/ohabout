@@ -55,7 +55,8 @@ const PARTICLES = ['에서', '에게', '으로', '부터', '까지', '은', '는
 // generic work nouns (kinds and the default role names) are the whole point of a style item, not names: allowed even when the channel text uses them. Plain data list.
 const GENERIC = new Set(['\uAE30\uD68D\uC548', '\uC0B0\uCD9C\uBB3C', '\uBCF4\uACE0\uC11C', '\uBA85\uC138\uC11C', '\uACB0\uACFC\uBB3C', '\uC640\uC774\uC5B4\uD504\uB808\uC784', '\uB514\uC790\uC778', '\uD14C\uC2A4\uD2B8', '\uC694\uAD6C\uC0AC\uD56D', '\uD68C\uC758\uB85D', '\uC124\uACC4\uC11C', '\uAC80\uD1A0', '\uC2DC\uC548', '\uACB0\uACFC', '\uC815\uB9AC', '\uBCF4\uACE0', '\uD655\uC778', '\uBB38\uC11C', '\uCD08\uC548', '\uACC4\uD68D', '\uC77C\uC815', '\uAC1C\uBC1C', '\uBC30\uD3EC', '\uAE30\uD68D', '\uB9AC\uBDF0', '\uBD84\uC11D', '\uD68C\uC758', '\uACF5\uC720', '\uC2B9\uC778', '\uD53C\uB4DC\uBC31', '\uB9C8\uCF00\uD305', '\uC601\uC5C5', '\uC6B4\uC601', '\uAD50\uC721', '\uCC44\uC6A9', '\uC608\uC0B0', '\uACC4\uC57D', '\uACAC\uC801', '\uCF58\uD150\uCE20', '\uD654\uBA74', '\uB370\uC774\uD130', '\uD37C\uBE14\uB9AC\uC2F1', '\uD504\uB860\uD2B8', '\uBC31\uC5D4\uB4DC', '\uD504\uB860\uD2B8\uC5D4\uB4DC']);
 // the app's own default role names (stageRoles.mjs): QA, planning, design, publishing, frontend, backend, other (+ common aliases). Channel-defined roles are free text and are NOT in this list.
-export const BUILTIN_ROLES = new Set(['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'qa', '기타', '프론트엔드', 'fe', 'be', 'markup', 'planning', 'design', 'publishing', 'frontend', 'front-end', 'backend', 'back-end', 'other']);
+// Frozen (read-only for every caller) and lower-case; a test keeps it equal to the stageRoles ROLE_BY_ALIAS key set (core cannot import electron/).
+export const BUILTIN_ROLES = Object.freeze(['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'qa', '기타', '프론트엔드', 'fe', 'be', 'markup', 'planning', 'design', 'publishing', 'frontend', 'front-end', 'backend', 'back-end', 'other']);
 // Korean number words for amounts and dates followed by a unit (thirty-million won, December): the numeral run needs a big numeral (ten/hundred/thousand/ten-thousand/hundred-million) or 2+ numeral syllables, so ordinary words like 'division' or 'staff' pass
 const NUMWORD_RE = /[\uC77C\uC774\uC0BC\uC0AC\uC624\uC721\uCE60\uD314\uAD6C\uC2ED\uBC31\uCC9C\uB9CC\uC5B5]*[\uC2ED\uBC31\uCC9C\uB9CC\uC5B5][\uC77C\uC774\uC0BC\uC0AC\uC624\uC721\uCE60\uD314\uAD6C\uC2ED\uBC31\uCC9C\uB9CC\uC5B5]*(?:\uC6D0|\uC6D4|\uC77C|\uB144|\uC8FC|\uC2DC|\uBD84|\uCD08|\uD37C\uC13C\uD2B8)|[\uC77C\uC774\uC0BC\uC0AC\uC624\uC721\uCE60\uD314\uAD6C]{2,}(?:\uC6D0|\uC6D4|\uC77C|\uB144|\uC8FC|\uC2DC|\uBD84|\uCD08|\uD37C\uC13C\uD2B8)/;
 // hangul-ok-end
@@ -122,7 +123,7 @@ export function styleSafe(item, { members = [], guide = '', links = [], sourceTe
       const t = cleanKind(text);
       if (!t || !plain(t)) return '';
       if (roleSet && !roleSet.has(t.toLowerCase())) return '';
-      return BUILTIN_ROLES.has(t.toLowerCase()) || !fromSources(t) ? t : '';
+      return BUILTIN_ROLES.includes(t.toLowerCase()) || !fromSources(t) ? t : '';
     };
     const produceKind = kind(item.produceKind);
     const deciderRole = role(item.deciderRole);

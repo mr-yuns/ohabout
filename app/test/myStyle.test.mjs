@@ -1,7 +1,8 @@
 // My way of working: model, safety filter, merge (app/core/myStyle.mjs). The doc keeps only the shape of how a person works, never channel content.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addItems, cleanKind, clearAll, deleteItem, editItem, emptyStyle, isMuted, liveItems, mergeStyle, muteFps, savedFps, setLearn, STYLE_ITEMS_MAX, styleFingerprint, styleSafe, unmuteAll } from '../core/myStyle.mjs';
+import { readFileSync } from 'node:fs';
+import { addItems, BUILTIN_ROLES, cleanKind, clearAll, deleteItem, editItem, emptyStyle, isMuted, liveItems, mergeStyle, muteFps, savedFps, setLearn, STYLE_ITEMS_MAX, styleFingerprint, styleSafe, unmuteAll } from '../core/myStyle.mjs';
 
 const members = [{ name: '김기획', aliases: ['기획님'] }, { name: '박디자인' }];
 const roles = ['기획', '디자인', '개발'];
@@ -202,4 +203,15 @@ test('F7: common work words stay allowed even when the sources use them; code na
     assert.ok(styleSafe({ ...base, produceKind: k }, g), k);
   }
   for (const k of ['한빛페이 결제 시안', '오로라 화면 시안', '삼천만원 예산안', '십이월 계획', '이십오일 보고', '오백원 견적']) assert.equal(styleSafe({ ...base, produceKind: k }, g), null, k);
+});
+
+test('BUILTIN_ROLES is read-only and is exactly the stageRoles ROLE_BY_ALIAS key set (the default role names and their aliases)', async () => {
+  assert.ok(Object.isFrozen(BUILTIN_ROLES), 'frozen');
+  assert.throws(() => { 'use strict'; BUILTIN_ROLES.push('my role'); }, TypeError);
+  assert.ok(!BUILTIN_ROLES.includes('my role'));
+  // ROLE_BY_ALIAS is private to stageRoles.mjs (shared with the room server copy): load the real file with one extra export instead of copying its tables here
+  const src = readFileSync(new URL('../electron/stageRoles.mjs', import.meta.url), 'utf8');
+  const mod = await import(`data:text/javascript,${encodeURIComponent(`${src}\nexport const aliasKeys = [...ROLE_BY_ALIAS.keys()];`)}`);
+  assert.ok(mod.aliasKeys.length > 0);
+  assert.deepEqual([...BUILTIN_ROLES].sort(), [...mod.aliasKeys].sort());
 });
