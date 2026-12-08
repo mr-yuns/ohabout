@@ -104,11 +104,12 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
   // Mac 정보는 처음·시트를 열 때·Mac 이 (다시) 켜질 때·앱이 앞으로 돌아올 때 다시 받아요(늦게 켜진 Mac 의 목록이 채워지게).
   const [macAis, setMacAis] = useState(null);
   const platformsOn = user?.features?.botPlatform === true;
-  const loadAis = useCallback(() => {
+  const loadAis = useCallback((manual) => {
     const remote = room.remote;
     if (!platformsOn || !remote?.info) return undefined;
     let live = true;
-    remote.info().then((v) => { if (live) setMacAis(v?.ais || []); }).catch(() => { if (live) setMacAis((prev) => (Array.isArray(prev) ? prev : 'off')); });
+    if (manual === true) setMacAis(null);
+    remote.info().then((v) => { if (live) setMacAis(v?.ais || []); }).catch(() => { if (live) setMacAis('off'); });
     return () => { live = false; };
   }, [room, platformsOn]);
   useEffect(() => {
@@ -169,7 +170,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
             {[...pickablePlatformIds(CHAT_PLATFORM_IDS, macAis === 'off' || macAis === null ? (id) => id === platform : isOn, platform), 'none'].map((id) => (
               <Choice key={id} name="bot-platform" lead={<AgentIcon icon={id === 'none' ? 'none' : agentIconOf(id)} label={platformName(id)} size={22} />} checked={platform === id} label={platformName(id)} hint={id === platform && gone ? t('settings.bot.platformDisconnected', { name: platformName(id) }) : undefined} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
             ))}
-            {macAis === 'off' ? <NavRow title={t('mobile.me.platformNoMacRetry')} value={t('common.retry')} chevron={false} onClick={loadAis} /> : null}
+            {macAis === 'off' ? <NavRow title={t('mobile.me.platformNoMacRetry')} value={t('common.retry')} chevron={false} onClick={() => loadAis(true)} /> : null}
           </Section>
         </Sheet>
       ) : null}

@@ -27,3 +27,13 @@ test('지금 고른 플랫폼이 연결돼 있지 않으면 끊김으로 알림(
   assert.equal(platformDisconnected('', on), false);
   assert.equal(platformDisconnected('codex', null), false);
 });
+
+test('Mac 설정: checkAi 를 못 받았거나 실패하면 연결 여부를 모름(끊김으로 보지 않음)', async () => {
+  const { connectedInCheck, platformDisconnected } = await import('../core/platformPick.mjs');
+  assert.equal(connectedInCheck(null), null);
+  assert.equal(connectedInCheck({ failed: true }), null);
+  assert.equal(platformDisconnected('codex', connectedInCheck({ failed: true })), false);
+  const ok = connectedInCheck({ claude: { connected: true }, codex: { connected: false } });
+  assert.equal(platformDisconnected('codex', ok), true);
+  assert.equal(platformDisconnected('claude', ok), false);
+});

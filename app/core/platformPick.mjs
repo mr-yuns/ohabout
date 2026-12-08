@@ -13,3 +13,6 @@ export const connectedInInfo = (ais) => (id) => (Array.isArray(ais) ? ais : []).
 
 /** 지금 고른 플랫폼이 실제 플랫폼인데 이 Mac 에 연결돼 있지 않은지(둘 다 이 경우 '연결 끊김'으로 보여 줘요). 연결 여부를 아직 모르면(isConnected 가 null) 아니라고 봐요. */
 export const platformDisconnected = (current, isConnected) => !!isConnected && !!current && current !== 'none' && !isConnected(current);
+
+/** Mac 설정: checkAi 결과로 연결 여부를 가려요. 아직 못 받았거나 읽기에 실패했으면(check.failed) null = 모름(끊김으로 보지 않아요). */
+export const connectedInCheck = (check) => (!check || check.failed ? null : (id) => check[id]?.connected === true);

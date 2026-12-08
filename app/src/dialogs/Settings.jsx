@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
-import { pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
+import { connectedInCheck, pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
@@ -688,9 +688,9 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   const platformOn = user?.features?.botPlatform === true;
   const [check, setCheck] = useState(null);
   const [platformBusy, setPlatformBusy] = useState(false);
-  useEffect(() => { if (platformOn) window.room.checkAi(false).then(setCheck).catch(() => setCheck({})); }, [platformOn]);
+  useEffect(() => { if (platformOn) window.room.checkAi(false).then(setCheck).catch(() => setCheck({ failed: true })); }, [platformOn]);
   const platform = bot?.platform ?? prefs.bot?.platform ?? '';
-  const platformGone = !!check && platformDisconnected(platform, (id) => check?.[id]?.connected === true);
+  const platformGone = platformDisconnected(platform, connectedInCheck(check));
   const platformGoneName = chatAgents().find((a) => a.id === platform)?.label || platform;
   const platformChoices = [
     ...pickablePlatformIds(chatAgents().map((a) => a.id), (id) => check?.[id]?.connected === true, platform).map((id) => {

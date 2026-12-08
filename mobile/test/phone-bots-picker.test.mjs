@@ -45,6 +45,8 @@ test('Me.jsx: 안전 실행 줄은 static, Mac 정보는 처음·시트 열 때�
   assert.match(me, /if \(platformOpen\) loadAis\(\)/);
   assert.match(me, /macAis === 'off'[\s\S]{0,200}mobile\.me\.platformNoMac/);
   assert.match(me, /mobile\.me\.platformLoading/);
+  assert.match(me, /if \(manual === true\) setMacAis\(null\)/, '다시 시도는 받는 중으로 바뀜');
+  assert.match(me, /catch\(\(\) => \{ if \(live\) setMacAis\('off'\)/, '실패하면 늘 꺼짐 안내');
   assert.match(me, /settings\.bot\.platformDisconnected/);
 });
 
