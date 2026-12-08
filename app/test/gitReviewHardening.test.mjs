@@ -327,3 +327,22 @@ test('H1-R 레코드 없는 폴더: 처음 본 git 폴더를 기억해 .git 을 
   writeFileSync(join(two, '.git', 'commondir'), `${join(src, '.git')}\n`);
   await assert.rejects(reviewList(two, { scope: 'uncommitted' }, { known }), (e) => e.code === 'git_unchecked');
 });
+
+test('M1-R 스테이징한 이름 바꾸기 + 더 고침(RM): 파일 스테이지·모두 스테이지가 옛 이름 때문에 실패하지 않음', T, async () => {
+  const { dir } = repo();
+  g(dir, 'mv', 'a.txt', 'c.txt');
+  writeFileSync(join(dir, 'c.txt'), lines(20, (i) => (i === 5 ? 'FIVE' : `line ${i}`)));
+  writeFileSync(join(dir, 'new.txt'), 'n\n');
+  const f = (await reviewList(dir, { scope: 'uncommitted' })).files.find((x) => x.path === 'c.txt');
+  assert.deepEqual([f.status, f.old, f.staged, f.unstaged], ['renamed', 'a.txt', true, true]);
+  assert.ok(!('indexRenamed' in f), '안쪽 표시는 화면에 주지 않음');
+  await reviewAct(dir, { scope: 'uncommitted', action: 'stage', path: 'c.txt' });
+  assert.match(g(dir, 'diff', '--cached'), /\+FIVE/);
+  writeFileSync(join(dir, 'c.txt'), lines(20, (i) => (i === 5 ? 'FIVE' : i === 9 ? 'NINE' : `line ${i}`)));
+  await reviewAct(dir, { scope: 'uncommitted', action: 'stageAll' });
+  const ns = g(dir, 'diff', '--cached', '-M', '--name-status').split('\n');
+  assert.match(ns[0], /^R\d+\ta\.txt\tc\.txt$/);
+  assert.equal(ns[1], 'A\tnew.txt');
+  assert.match(g(dir, 'diff', '--cached'), /\+NINE/);
+  assert.equal(g(dir, 'diff', '--name-only'), '', '남은 스테이징 안 된 변경 없음');
+});

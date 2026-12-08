@@ -423,7 +423,7 @@ async function changes(repo, run, req, { countLines = true } = {}) {
     files.push({
       path: shownPath(repo, topPath), top: topPath, ...(oldTop ? { old: shownPath(repo, oldTop), topOld: oldTop } : {}),
       status: STATUS_NAME[k.status] || 'modified', added: c.added, removed: c.removed, ...(c.binary ? { binary: true } : {}),
-      staged: cached || ![' ', '?', '!'].includes(s.x), unstaged: !cached && ![' ', '?', '!'].includes(s.y),
+      staged: cached || ![' ', '?', '!'].includes(s.x), unstaged: !cached && ![' ', '?', '!'].includes(s.y), ...(s.x === 'R' ? { indexRenamed: true } : {}),
     });
   }
   if (!cached) {
@@ -451,7 +451,7 @@ async function changes(repo, run, req, { countLines = true } = {}) {
   return { files: list, ...extra };
 }
 
-const publicFile = ({ top, topOld, large, ...f }) => ({ ...f, ...(large ? { tooLarge: true } : {}) });
+const publicFile = ({ top, topOld, large, indexRenamed, ...f }) => ({ ...f, ...(large ? { tooLarge: true } : {}) });
 
 /**
  * 폴더 하나의 바뀐 파일 목록. 저장소가 아니면 { git: false }.
@@ -581,6 +581,8 @@ async function must(run, repo, args, input = null) {
 }
 
 const pathsOf = (files) => files.flatMap((f) => [f.top, ...(f.topOld ? [f.topOld] : [])]);
+// git add 에 넘길 경로: 인덱스에 이미 이름 바꾸기가 있으면(status X 가 R) 옛 이름은 인덱스에도 작업 트리에도 없어 넘기면 실패해요
+const addPaths = (files) => files.flatMap((f) => [f.top, ...(f.topOld && !f.indexRenamed ? [f.topOld] : [])]);
 /** 동작할 수 있는 항목: 하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일은 보여 주기만 */
 export const actionable = (f) => !f.nested && !f.dir && !f.unreadable;
 // 경로는 인자 대신 표준 입력(NUL 로 끊음)으로: 파일이 많아도 인자 길이 상한에 걸리지 않고, 옵션으로 읽히지 않아요
@@ -634,7 +636,7 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash, known 
       case 'stage': {
         const f = one();
         for (const p of pathsOf([f])) await guardPath(repo, p);
-        await mustPaths(run, repo, ['add', '-A'], pathsOf([f]));
+        await mustPaths(run, repo, ['add', '-A'], addPaths([f]));
         break;
       }
       case 'unstage': {
@@ -664,7 +666,7 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash, known 
       case 'stageAll': {
         if (!live.length) break;
         for (const p of pathsOf(live)) await guardPath(repo, p);
-        await mustPaths(run, repo, ['add', '-A'], pathsOf(live));
+        await mustPaths(run, repo, ['add', '-A'], addPaths(live));
         break;
       }
       case 'unstageAll': {
