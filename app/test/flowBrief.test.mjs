@@ -201,6 +201,76 @@ test('할 일 제안은 이 채널에서 고른 모델을 쓰고 승인 방식�
   assert.match(read('electron/flowRunner.mjs'), /runAiOptions\(me\.ai, this\.planOptions\(room\.id, me\.ai\), models\)/);
 });
 
+// 기준 문서 조사가 늘 같은 까닭으로 실패하는 경우(안전 실행을 못 하는 플랫폼·에이전트가 스스로 끝낸 차례): 까닭과 다음 할 일을 보이고 ‘다시’를 권하지 않아요.
+const SHELL = '이 플랫폼은 셸 스크립트로 실행돼 안전 실행을 할 수 없어요.';
+const fail = (code, message) => { throw Object.assign(new Error(message), { friendly: true, ...(code ? { code } : {}) }); };
+const errorRows = (app) => app.disk.logs.readLog(1).filter((e) => e.type === 'error');
+const noRetryHint = (app) => {
+  for (const text of [...errorRows(app).map((e) => e.text), ...app.errors, ...app.notices]) assert.ok(!text.includes('‘다시’'), text);
+};
+const ONE = '[판단] 있음 — x\n[할 일]\n- 배너 시안 | 지침 | 시안 1장\n[질문] 없음';
+
+test('흐름: 안전 실행을 못 하는 플랫폼(isolation)의 기준 문서 실패는 까닭과 다음 할 일을 보이고 ‘다시’를 권하지 않는다', async (t) => {
+  const { app } = fixture(t, { brief: () => fail('isolation', SHELL), plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].text.includes(SHELL), rows[0].text);
+  assert.match(rows[0].text, /다른 AI 플랫폼을 고르거나/);
+  noRetryHint(app);
+  assert.equal(app.calls.length, 1, '같은 실패를 저절로 되풀이하지 않음');
+  const state = app.state();
+  assert.equal(state.planFailed, 'design');
+  assert.ok(state.planFailedWhy.includes(SHELL), '진행 현황에는 [다시] 대신 이 안내');
+});
+
+test('흐름: 영구 실패 뒤 손으로 다시 해도 조용히 되풀이하지 않고 같은 안내를 보이며, 플랫폼을 고치면 이어서 제안한다', async (t) => {
+  let fixed = false;
+  const { app } = fixture(t, { brief: () => (fixed ? BRIEF : fail('isolation', SHELL)), plan: () => ONE });
+  await app.orch.flowPlan(1); await settle(app);
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 2, '다시 할 때마다 안내를 남김');
+  assert.ok(rows.every((e) => e.text.includes(SHELL)), JSON.stringify(rows.map((e) => e.text)));
+  noRetryHint(app);
+  assert.equal(app.calls.filter((c) => !isBrief(c)).length, 0, '기준 문서 없이 제안하지 않음');
+  assert.ok(app.state().planFailedWhy.includes(SHELL));
+  fixed = true;
+  await app.orch.flowPlan(1); await settle(app);
+  const state = app.state();
+  assert.deepEqual([state.planFailed, state.planFailedWhy], [null, '']);
+  assert.deepEqual(state.plans[0].items.map((i) => i.title), ['배너 시안']);
+});
+
+test('흐름: 에이전트가 스스로 끝낸 차례(agent_cancelled)도 까닭을 보이고, 까닭이 비면 일반 안내를 쓴다', async (t) => {
+  const why = 'AI가 거절된 도구 뒤에 답을 끝냈어요.';
+  const { app } = fixture(t, { brief: () => fail('agent_cancelled', why), plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.ok(errorRows(app)[0].text.includes(why), errorRows(app)[0].text);
+  assert.ok(app.state().planFailedWhy.includes(why));
+  noRetryHint(app);
+
+  const empty = fixture(t, { brief: () => fail('isolation', ''), plan: () => PLAN }).app;
+  await empty.orch.flowPlan(1); await settle(empty);
+  assert.match(errorRows(empty)[0].text, /이 AI 플랫폼으로는 지금 기준 문서를 조사할 수 없어요\./);
+  noRetryHint(empty);
+});
+
+test('흐름: 영구 실패가 아닌 기준 문서 실패는 지금처럼 ‘다시’를 권한다', async (t) => {
+  const { app } = fixture(t, { brief: () => { throw new Error('boom'); }, plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.match(errorRows(app)[0].text, /기준 문서 조사에 실패해 할 일을 제안하지 않았어요\. ‘다시’를 눌러 주세요\./);
+  const state = app.state();
+  assert.deepEqual([state.planFailed, state.planFailedWhy], ['design', '']);
+});
+
+test('화면: 영구 실패면 진행 현황의 내 줄에 [다시] 대신 안내를 보인다', () => {
+  const panel = read('src/components/FlowPanel.jsx');
+  assert.match(panel, /const planFixWhy = planFailed && flow\?\.planFailedWhy/);
+  assert.match(panel, /\{p\.me && planFailed && !planFixWhy && p\.state !== 'tasks' && p\.state !== 'pass' && canAi && <button/);
+  assert.match(panel, /\{p\.me && planFixWhy && p\.state !== 'tasks' && p\.state !== 'pass' && <span className="flow-person-line selectable">\{planFixWhy\}<\/span>\}/);
+});
+
 test('화면: 채널 정보의 자료 상태 줄, 내가 확인할 것의 요약 확인 카드, 짧은 제안 카드의 카드별 단추와 접힌 기다리는 것', () => {
   const info = read('src/components/InfoPanel.jsx');
   const panel = read('src/components/FlowPanel.jsx');

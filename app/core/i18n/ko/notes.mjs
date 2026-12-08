@@ -272,6 +272,8 @@ export default {
       serverPost: '게시하려면 서버 업데이트가 필요해요.',
       accountOrChannel: '계정이나 채널이 바뀌었어요.',
       baseDocFailed: '기준 문서 조사에 실패해 할 일을 제안하지 않았어요. ‘다시’를 눌러 주세요.',
+      baseDocBlocked: '기준 문서를 조사하지 못해 할 일을 제안하지 않았어요. {reason} 이 흐름에 쓸 다른 AI 플랫폼을 고르거나, 그 플랫폼 설정을 고친 뒤 다시 해 보세요.',
+      baseDocBlockedWhy: '이 AI 플랫폼으로는 지금 기준 문서를 조사할 수 없어요.',
       doneCantHand: '끝낸 할 일이 있어 담당을 넘길 수 없어요. 남은 할 일을 ‘안 함’으로 바꿔 주세요.',
       onlyMine: '내가 맡은 할 일만 작업 공간에서 진행할 수 있어요.',
       noOwnerToTake: '넘겨받을 담당이 없어요.',

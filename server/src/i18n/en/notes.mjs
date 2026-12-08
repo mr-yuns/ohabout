@@ -264,6 +264,8 @@ export default {
       serverPost: 'The server needs an update to post this.',
       accountOrChannel: 'The account or channel changed.',
       baseDocFailed: 'Researching the base document failed, so no to-dos were suggested. Select [Retry].',
+      baseDocBlocked: "Couldn't research the base document, so no to-dos were suggested. {reason} Choose another AI platform for this flow, or fix that platform's setup and try again.",
+      baseDocBlockedWhy: "This AI platform can't research the base document right now.",
       doneCantHand: 'Some to-dos are done, so you can\'t hand them over. Mark the remaining to-dos \'Skipped\'.',
       onlyMine: 'Only to-dos you own can be worked on in the work area.',
       noOwnerToTake: 'There\'s no owner to take over from.',

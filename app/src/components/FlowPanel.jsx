@@ -993,6 +993,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   const subNames = judged ? t('flow.panel.judgedStage') : people.length ? people.map((p) => p.name).join(', ') : '';
   const ready = !!view?.ready && (view.mine || view.open);
   const planFailed = now && flow?.planFailed === stage.id; // 내 AI가 할 일이 있는지 판단하지 못함
+  const planFixWhy = planFailed && flow?.planFailedWhy; // 다시 해도 같은 까닭으로 실패함: [다시] 대신 까닭과 다음 할 일을 보여요
 
   return (
     <li className={`flow-stage ${state}`}>
@@ -1022,8 +1023,9 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
                         ? <button type="button" className="flow-person-line flow-why" aria-expanded={whyOpen === p.userId} title={t('flow.panel.stage.seeWhy')} onClick={() => setWhyOpen(whyOpen === p.userId ? null : p.userId)}>{judgeLine(p, tasks)}<Icon.Down size={12} /></button>
                         : <span className="flow-person-line">{judgeLine(p, tasks)}</span>}
                     {p.state === 'pass' && whyOpen === p.userId && <span className="flow-person-line selectable">{lockedText(p.pass) || p.pass.note}</span>}
+                    {p.me && planFixWhy && p.state !== 'tasks' && p.state !== 'pass' && <span className="flow-person-line selectable">{planFixWhy}</span>}
                   </span>
-                  {p.me && planFailed && p.state !== 'tasks' && p.state !== 'pass' && canAi && <button type="button" className="btn sm" disabled={planBusy || planning || !!planBlock} title={planBlock || t('flow.panel.stage.retryTitle')} onClick={() => plan()}>{t('flow.panel.stage.retry')}</button>}
+                  {p.me && planFailed && !planFixWhy && p.state !== 'tasks' && p.state !== 'pass' && canAi && <button type="button" className="btn sm" disabled={planBusy || planning || !!planBlock} title={planBlock || t('flow.panel.stage.retryTitle')} onClick={() => plan()}>{t('flow.panel.stage.retry')}</button>}
                   {p.off && <Chip tone="warn" title={t('flow.panel.stage.offTitle')}>{t('flow.panel.stage.off')}</Chip>}
                 </li>
               ))}
