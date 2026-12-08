@@ -46,8 +46,9 @@ test('/install.sh: 맨 주소·모르는 값·망가진 값은 한국어, ?lang=
   // 한국어는 예전 설정 폴더 이름(저장된 데이터)뿐
   assert.deepEqual(en.split('\n').filter((l) => HANGUL.test(l)), ['OLD_CONF="$SUPPORT/협업방"']);
   // 영어 스크립트도 bash 문법에 맞음
+  // CI 서버 시험은 bash 가 없는 node:22-alpine 에서 돌아서, bash 가 있을 때만 확인해요.
   const syntax = spawnSync('bash', ['-n'], { input: en });
-  assert.equal(syntax.status, 0, String(syntax.stderr));
+  if (syntax.error?.code !== 'ENOENT') assert.equal(syntax.status, 0, String(syntax.stderr));
   assert.equal((await fetch(`${base}/install.sh?lang=en`, { method: 'HEAD' })).status, 200);
 });
 
