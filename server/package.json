@@ -8,7 +8,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node --no-warnings src/server.js",
-    "test": "node --no-warnings --test test/*.test.js"
+    "test": "node --no-warnings --import ../ci/test-tmpdir.mjs --test test/*.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1184.0",

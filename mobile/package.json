@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --import ./test/support/register.mjs --test test/*.test.mjs",
-    "test:remote-integration": "node --import ./test/support/register.mjs --test test/integration/*.test.mjs",
+    "test": "node --import ../ci/test-tmpdir.mjs --import ./test/support/register.mjs --test test/*.test.mjs",
+    "test:remote-integration": "node --import ../ci/test-tmpdir.mjs --import ./test/support/register.mjs --test test/integration/*.test.mjs",
     "ios:sync": "vite build && node scripts/check-release-bundle.mjs && cap sync ios",
     "ios:sync:debug": "vite build --mode debug && cap sync ios",
     "android:services": "node scripts/android-services.mjs",

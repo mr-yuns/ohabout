@@ -82,7 +82,7 @@ jobs:
         run: |
           gpg --version >/dev/null
           npm ci --prefix server --no-audit --no-fund
-          node --no-warnings --test server/test/offsiteBackup.test.js
+          node --no-warnings --import ./ci/test-tmpdir.mjs --test server/test/offsiteBackup.test.js
 
   server-stage:
     needs: [changes, server-test]
@@ -172,7 +172,7 @@ jobs:
       - name: iOS Swift 암호문 호환 시험
         run: |
           xcrun --sdk macosx --find swiftc
-          node --import ./test/support/register.mjs --test \
+          node --import ../ci/test-tmpdir.mjs --import ./test/support/register.mjs --test \
             --test-name-pattern='iOS 네이티브' test/notificationPreviewNative.test.mjs
 
   # ---------- 데스크톱 앱 (시험은 호스트 러너)
