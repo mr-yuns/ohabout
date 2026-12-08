@@ -36,9 +36,10 @@ export const AGENT_PLATFORMS = [
     // 읽기·찾기 도구가 쓰는 번들 rg 만 실행을 열어요(cursor-askpass 등 나머지는 열지 않음).
     // 로그인은 키체인(account cursor-user, 접근·갱신 토큰)에만 있어요. 두 항목을 같은 임시 키체인 하나에 넣어요(로그인 상태는 두 토큰이 다 있어야 됨).
     // 토큰 모양·계정 표지를 확인하기 전이라 돌려놓지 않아요(sync 없음). 임시 키체인은 실행 뒤 읽지 않아요(Antigravity 칸과 같은 까닭).
+    // 그래서 격리 안에서 갱신하지 않게, 접근 토큰(JWT)이 15분보다 적게 남았으면 실행하지 않아요(expiry; cursor-agent 는 5분 안 남으면 갱신해요).
     isolation: iso({
       auth: [file('~/.cursor/cli-config.json'),
-        { keychain: { service: 'cursor-access-token', account: 'cursor-user' }, store: 'keychain', to: 'Library/Keychains/login.keychain-db' },
+        { keychain: { service: 'cursor-access-token', account: 'cursor-user' }, store: 'keychain', to: 'Library/Keychains/login.keychain-db', expiry: { jwt: '', minSec: 900 } },
         { keychain: { service: 'cursor-refresh-token', account: 'cursor-user' }, store: 'keychain', to: 'Library/Keychains/login.keychain-db' }],
       launch: { runtime: 'node', entry: 'index.js', flags: ['--disable-sigusr1', '--use-system-ca'], env: { CURSOR_INVOKED_AS: 'cursor-agent' }, exec: ['rg'] },
       mach: ['keychain'], exec: ['/usr/bin/security'], pass: ['CURSOR_API_KEY'] }) },

@@ -98,25 +98,25 @@ test('격리 환경: 홈·임시 폴더를 바꾸고, 다른 플랫폼의 키는
   assert.ok(passes('ANTHROPIC_BASE_URL', ['ANTHROPIC_*']) && !passes('ANTHROPIC', ['ANTHROPIC_*']));
 });
 
-test('실행 파일 풀기: 바이너리는 그대로, node 스크립트는 node 로, Homebrew 래퍼는 안의 실행 파일로, 그 밖의 셸 스크립트는 받지 않아요', () => {
+test('실행 파일 풀기: 바이너리는 그대로, node 스크립트는 node 로, Homebrew 래퍼는 안의 실행 파일로, 그 밖의 셸 스크립트는 받지 않아요', async () => {
   const d = mkdtempSync(join(root, 'bin-'));
   const real = join(d, 'agent-real');
   writeFileSync(real, Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0]));
   chmodSync(real, 0o755);
-  assert.equal(resolveLauncher(real).command, realpathSync(real));
+  assert.equal((await resolveLauncher(real)).command, realpathSync(real));
   const js = join(d, 'cli.js');
   writeFileSync(js, '#!/usr/bin/env node\nconsole.log(1)\n');
-  const l = resolveLauncher(js, { findNode: () => node });
+  const l = await resolveLauncher(js, { findNode: () => node });
   assert.equal(l.command, node);
   assert.deepEqual(l.prefix, [realpathSync(js)]);
   const wrap = join(d, 'agy');
   writeFileSync(wrap, `#!/bin/bash\nAGY_X="true" exec "${real}"  "$@"\n`);
-  const w = resolveLauncher(wrap);
+  const w = await resolveLauncher(wrap);
   assert.equal(w.command, realpathSync(real));
   assert.deepEqual(w.env, { AGY_X: 'true' });
   const sh = join(d, 'run.sh');
   writeFileSync(sh, '#!/bin/sh\ncd /tmp && ./agent "$@"\n');
-  assert.equal(resolveLauncher(sh), null);
+  assert.equal(await resolveLauncher(sh), null);
 });
 
 // ── P4: 셸 런처가 같은 폴더의 번들 런타임으로 스크립트를 띄우는 꼴(Cursor). 벤더 스크립트를 복사하지 않고 같은 꼴로 짧게 만들어요.
@@ -141,13 +141,13 @@ function agentBundle(o = {}) {
   return { d, dist, link: join(d, 'bin', 'agent'), outside };
 }
 
-test('P4 런처 힌트: bash 런처 + 같은 폴더의 Mach-O 런타임 + entry 는 그 런타임과 앞 인자(플래그·entry)로 풀어요(힌트 없으면 지금처럼 null)', () => {
+test('P4 런처 힌트: bash 런처 + 같은 폴더의 Mach-O 런타임 + entry 는 그 런타임과 앞 인자(플래그·entry)로 풀어요(힌트 없으면 지금처럼 null)', async () => {
   const b = agentBundle();
   const calls = [];
   const versionOk = (cmd, args) => { calls.push([cmd, args]); return true; };
-  assert.equal(resolveLauncher(b.link, { versionOk }), null, '힌트가 없으면 셸 스크립트라 받지 않아요');
+  assert.equal(await resolveLauncher(b.link, { versionOk }), null, '힌트가 없으면 셸 스크립트라 받지 않아요');
   assert.equal(calls.length, 0);
-  const l = resolveLauncher(b.link, { launch: HINT, versionOk });
+  const l = await resolveLauncher(b.link, { launch: HINT, versionOk });
   assert.ok(l, '힌트가 맞으면 풀어요');
   assert.equal(l.command, join(b.dist, 'node'));
   assert.deepEqual(l.prefix, ['--disable-sigusr1', '--use-system-ca', join(b.dist, 'index.js')]);
@@ -157,40 +157,40 @@ test('P4 런처 힌트: bash 런처 + 같은 폴더의 Mach-O 런타임 + entry 
   assert.deepEqual(l.read, [b.dist, dirname(b.dist)], '읽기는 그 폴더와 한 단계 위(바이너리 갈래와 같음)');
   assert.deepEqual(calls, [[join(b.dist, 'node'), ['--disable-sigusr1', '--use-system-ca', '--version']]], '쓰기 전에 격리 밖에서 런타임 <플래그> --version 을 한 번 확인해요');
   // 런처를 직접 가리켜도(링크 아님) 같아요
-  assert.equal(resolveLauncher(join(b.dist, 'agent'), { launch: HINT, versionOk }).command, join(b.dist, 'node'));
+  assert.equal((await resolveLauncher(join(b.dist, 'agent'), { launch: HINT, versionOk })).command, join(b.dist, 'node'));
   // /bin/sh 런처도 같은 규칙
   const sh = agentBundle({ shebang: '#!/bin/sh' });
-  assert.equal(resolveLauncher(sh.link, { launch: HINT, versionOk }).command, join(sh.dist, 'node'));
+  assert.equal((await resolveLauncher(sh.link, { launch: HINT, versionOk })).command, join(sh.dist, 'node'));
 });
 
-test('P4 런처 힌트: 확인 하나라도 어긋나면 null(닫힘)', () => {
+test('P4 런처 힌트: 확인 하나라도 어긋나면 null(닫힘)', async () => {
   const ok = () => true;
-  const none = (b, why, launch = HINT, versionOk = ok) => assert.equal(resolveLauncher(b.link, { launch, versionOk }), null, why);
-  assert.ok(resolveLauncher(agentBundle().link, { launch: HINT, versionOk: ok }), '대조: 바꾸지 않은 묶음은 풀려요(아래는 하나씩만 어긋나게)');
+  const none = async (b, why, launch = HINT, versionOk = ok) => assert.equal(await resolveLauncher(b.link, { launch, versionOk }), null, why);
+  assert.ok(await resolveLauncher(agentBundle().link, { launch: HINT, versionOk: ok }), '대조: 바꾸지 않은 묶음은 풀려요(아래는 하나씩만 어긋나게)');
   // 런타임
-  { const b = agentBundle(); put(join(b.dist, 'node'), '#!/bin/sh\nexec /usr/bin/true\n'); none(b, '런타임이 스크립트'); }
-  { const b = agentBundle(); put(join(b.dist, 'node'), 'console.log(1)\n'); none(b, '런타임이 Mach-O 가 아님'); }
-  { const b = agentBundle(); rmSync(join(b.dist, 'node')); none(b, '런타임이 없음'); }
-  { const b = agentBundle(); chmodSync(join(b.dist, 'node'), 0o644); none(b, '런타임에 실행 권한이 없음'); }
-  { const b = agentBundle(); rmSync(join(b.dist, 'node')); symlinkSync(put(join(b.outside, 'node'), MACHO), join(b.dist, 'node')); none(b, '런타임이 폴더 밖을 가리키는 링크'); }
-  { const b = agentBundle(); rmSync(join(b.dist, 'node')); mkdirSync(join(b.dist, 'node')); none(b, '런타임이 폴더'); }
+  { const b = agentBundle(); put(join(b.dist, 'node'), '#!/bin/sh\nexec /usr/bin/true\n'); await none(b, '런타임이 스크립트'); }
+  { const b = agentBundle(); put(join(b.dist, 'node'), 'console.log(1)\n'); await none(b, '런타임이 Mach-O 가 아님'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'node')); await none(b, '런타임이 없음'); }
+  { const b = agentBundle(); chmodSync(join(b.dist, 'node'), 0o644); await none(b, '런타임에 실행 권한이 없음'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'node')); symlinkSync(put(join(b.outside, 'node'), MACHO), join(b.dist, 'node')); await none(b, '런타임이 폴더 밖을 가리키는 링크'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'node')); mkdirSync(join(b.dist, 'node')); await none(b, '런타임이 폴더'); }
   // entry
-  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); none(b, 'entry 가 없음'); }
-  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); symlinkSync(put(join(b.outside, 'evil.js'), 'x', 0o644), join(b.dist, 'index.js')); none(b, 'entry 가 폴더 밖을 가리키는 링크'); }
-  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); mkdirSync(join(b.dist, 'index.js')); none(b, 'entry 가 폴더'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); await none(b, 'entry 가 없음'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); symlinkSync(put(join(b.outside, 'evil.js'), 'x', 0o644), join(b.dist, 'index.js')); await none(b, 'entry 가 폴더 밖을 가리키는 링크'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); mkdirSync(join(b.dist, 'index.js')); await none(b, 'entry 가 폴더'); }
   // 스크립트 글
-  none(agentBundle({ runtime: 'nodejs' }), '스크립트에 런타임 이름이 없음(/nodejs 는 /node 가 아님)');
-  none(agentBundle({ runtime: 'node_modules' }), '스크립트에 런타임 이름이 없음(/node_modules 는 /node 가 아님)');
-  none(agentBundle({ entry: 'main.js' }), '스크립트에 entry 이름이 없음');
-  none(agentBundle({ script: '#!/usr/bin/env python3\n# $SCRIPT_DIR/node "$SCRIPT_DIR/index.js"\n' }), 'bash·sh 가 아닌 스크립트');
-  none(agentBundle({ script: '#!/usr/bin/env zsh\nexec "$SCRIPT_DIR/node" "$SCRIPT_DIR/index.js" "$@"\n' }), 'zsh 런처');
-  none(agentBundle({ runtime: './node' }), '이름은 파일 이름 하나만(같은 파일을 가리켜도 ./ 꼴은 받지 않아요)', { ...HINT, runtime: './node' });
+  await none(agentBundle({ runtime: 'nodejs' }), '스크립트에 런타임 이름이 없음(/nodejs 는 /node 가 아님)');
+  await none(agentBundle({ runtime: 'node_modules' }), '스크립트에 런타임 이름이 없음(/node_modules 는 /node 가 아님)');
+  await none(agentBundle({ entry: 'main.js' }), '스크립트에 entry 이름이 없음');
+  await none(agentBundle({ script: '#!/usr/bin/env python3\n# $SCRIPT_DIR/node "$SCRIPT_DIR/index.js"\n' }), 'bash·sh 가 아닌 스크립트');
+  await none(agentBundle({ script: '#!/usr/bin/env zsh\nexec "$SCRIPT_DIR/node" "$SCRIPT_DIR/index.js" "$@"\n' }), 'zsh 런처');
+  await none(agentBundle({ runtime: './node' }), '이름은 파일 이름 하나만(같은 파일을 가리켜도 ./ 꼴은 받지 않아요)', { ...HINT, runtime: './node' });
   // 번들 실행 파일(exec 힌트)
-  { const b = agentBundle(); rmSync(join(b.dist, 'rg')); none(b, 'exec 힌트 파일이 없음'); }
-  { const b = agentBundle(); put(join(b.dist, 'rg'), '#!/bin/sh\n'); none(b, 'exec 힌트 파일이 스크립트'); }
-  { const b = agentBundle(); rmSync(join(b.dist, 'rg')); symlinkSync(put(join(b.outside, 'rg'), MACHO), join(b.dist, 'rg')); none(b, 'exec 힌트 파일이 폴더 밖 링크'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'rg')); await none(b, 'exec 힌트 파일이 없음'); }
+  { const b = agentBundle(); put(join(b.dist, 'rg'), '#!/bin/sh\n'); await none(b, 'exec 힌트 파일이 스크립트'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'rg')); symlinkSync(put(join(b.outside, 'rg'), MACHO), join(b.dist, 'rg')); await none(b, 'exec 힌트 파일이 폴더 밖 링크'); }
   // --version 확인 실패
-  none(agentBundle(), '런타임 <플래그> --version 이 0 으로 끝나지 않음', HINT, () => false);
+  await none(agentBundle(), '런타임 <플래그> --version 이 0 으로 끝나지 않음', HINT, () => false);
   // 힌트 모양
   const b = agentBundle();
   for (const [why, launch] of [
@@ -199,7 +199,9 @@ test('P4 런처 힌트: 확인 하나라도 어긋나면 null(닫힘)', () => {
     ['exec 힌트가 배열이 아님', { ...HINT, exec: 'rg' }], ['플래그 모양이 다름(값 붙임)', { ...HINT, flags: ['--inspect=0.0.0.0:9229'] }], ['짧은 플래그', { ...HINT, flags: ['-e'] }],
     ['플래그가 배열이 아님', { ...HINT, flags: '--disable-sigusr1' }], ['변수 이름이 다름', { ...HINT, env: { 'bad-name': 'x' } }], ['변수 값이 글자가 아님', { ...HINT, env: { X: 1 } }],
     ['힌트가 배열', []], ['힌트가 글자', 'node'],
-  ]) none(b, why, launch);
+    // 안전 실행이 정하는 변수·런타임을 바꾸는 변수는 힌트로 넘기지 않아요(힌트 전체를 받지 않음)
+    ...['HOME', 'PATH', 'TMPDIR', 'SHELL', 'USER', 'LOGNAME', 'XDG_CONFIG_HOME', 'OHABOUT_RUN', 'ROOM_TOKEN', 'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'DYLD_INSERT_LIBRARIES', 'LD_PRELOAD'].map((k) => [`막힌 변수 ${k}`, { ...HINT, env: { ...HINT.env, [k]: 'x' } }]),
+  ]) await none(b, why, launch);
 });
 
 test('로그인 칸: JSON 은 고른 칸(점 경로)만, Claude 는 갱신 토큰·MCP 토큰을 옮기지 않아요(순수)', () => {
@@ -749,10 +751,10 @@ test('재검토 A: 격리 코드에는 실행 뒤 임시 키체인 경로를 sec
 });
 
 // ── P4: 한 실행의 같은 임시 키체인에 항목 둘(Cursor 의 접근·갱신 토큰). security 는 가짜(keychainDeps)로만 불러요(실제 키체인을 건드리지 않음).
-const fakeKeychain = (keychainDeps, { values = {}, addOk = () => true, list = [] } = {}) => {
+const fakeKeychain = (keychainDeps, { values = {}, addOk = () => true, list = [], readThrows = '' } = {}) => {
   const calls = [];
   Object.assign(keychainDeps, {
-    read: async (ref) => { calls.push(['read', ref.service, ref.account]); return Object.hasOwn(values, ref.service) ? values[ref.service] : null; },
+    read: async (ref) => { calls.push(['read', ref.service, ref.account]); if (ref.service === readThrows) throw new Error('read failed'); return Object.hasOwn(values, ref.service) ? values[ref.service] : null; },
     run: async (args) => { calls.push(['run', ...(args[0] === 'create-keychain' ? [args[0], args[1], '<pass>', ...args.slice(3)] : args)]); return args[0] === 'list-keychains' && args.length === 3 ? list.map((p) => `    "${p}"`).join('\n') : ''; },
     stdin: async (line) => { calls.push(['stdin', line]); return addOk(line); },
   });
@@ -791,7 +793,7 @@ test('P4 키체인: Cursor 칸의 두 항목은 같은 임시 키체인 하나�
   const prev = { ...keychainDeps };
   const tempHome = tempRun();
   const file = join(tempHome, 'Library/Keychains/login.keychain-db');
-  const at = 'at-Xk3Lm9Qw2Er8Ty5Ui1Op7As4Df0Gh6';
+  const at = jwt({ sub: 'u-1', exp: Math.floor(Date.now() / 1000) + 3600 });
   const rt = 'rt-Zx8Cv2Bn5Mq9Wl3Ek7Rj1Tp4Ys6';
   const calls = fakeKeychain(keychainDeps, { values: { 'cursor-access-token': at, 'cursor-refresh-token': rt } });
   try {
@@ -824,6 +826,104 @@ test('P4 키체인: Cursor 칸의 두 항목은 같은 임시 키체인 하나�
   } finally { Object.assign(keychainDeps, prev); forgetSecrets(); }
 });
 
+// ── P4 고침 1: 로그인 남은 시간(expiry). 격리 안에서 토큰을 갱신하지 않게, 실행 전에 접근 토큰(JWT exp)이 minSec 보다 짧게 남았으면 아무것도 만들지 않고 닫아요.
+test('P4 고침 I1: expiry 칸은 JWT exp 가 minSec 보다 적게 남았거나 풀 수 없으면 아무것도 만들기 전에 닫고, 토큰은 글에 넣지 않아요', async () => {
+  const { keychainDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const now = Math.floor(Date.now() / 1000);
+  const auth = () => resolveSpec('cursor', { home: '/Users/me', tempHome: tempRun() }).auth;
+  try {
+    for (const [why, token] of [
+      ['899초 남음', jwt({ sub: 'u', exp: now + 899 })], ['끝남', jwt({ sub: 'u', exp: now - 10 })], ['exp 없음', jwt({ sub: 'u' })],
+      ['exp 가 숫자가 아님', jwt({ sub: 'u', exp: 'soon' })], ['JWT 가 아님', 'at-Xk3Lm9Qw2Er8Ty5Ui1Op7As4Df0Gh6'],
+    ]) {
+      const calls = fakeKeychain(keychainDeps, { values: { 'cursor-access-token': token, 'cursor-refresh-token': 'rt-Zx8Cv2Bn5Mq9Wl3Ek7Rj1Tp4Ys6' } });
+      await assert.rejects(copyAuth(auth(), 'Cursor'), (e) => {
+        assert.equal(e.code, 'isolation', why);
+        assert.match(e.message, /Cursor 로그인이 곧 끝나/, why);
+        assert.ok(!e.message.includes(token) && !e.message.includes(String(now + 899)), `${why}: 토큰·시각을 글에 넣지 않아요`);
+        return true;
+      });
+      assert.ok(!calls.some((c) => c[0] === 'stdin' || c[1] === 'create-keychain'), `${why}: 임시 키체인을 만들지 않아요`);
+    }
+    const ok = fakeKeychain(keychainDeps, { values: { 'cursor-access-token': jwt({ sub: 'u', exp: now + 3600 }), 'cursor-refresh-token': 'rt-1' } });
+    assert.equal((await copyAuth(auth(), 'Cursor')).filter((a) => a.store === 'keychain').length, 2, '3600초 남으면 옮겨요');
+    assert.equal(ok.filter((c) => c[0] === 'read' && c[1] === 'cursor-access-token').length, 1, '접근 토큰은 한 번만 읽어요(확인한 값 그대로 옮김)');
+    // 칸 모양이 틀리면 닫아요(점 경로 JSON 은 받아요)
+    const item = (expiry) => [{ keychain: { service: 's', account: 'a' }, store: 'keychain', to: join(tempRun(), 'k.keychain-db'), expiry }];
+    for (const bad of [{ jwt: 5, minSec: 900 }, { jwt: '', minSec: -1 }, { jwt: '', minSec: 'x' }, { jwt: '' }, 'yes', null, []]) {
+      fakeKeychain(keychainDeps, { values: { s: jwt({ exp: now + 3600 }) } });
+      await assert.rejects(copyAuth(item(bad), 'X'), (e) => e.code === 'isolation', JSON.stringify(bad));
+    }
+    fakeKeychain(keychainDeps, { values: { s: JSON.stringify({ o: { at: jwt({ exp: now + 3600 }) } }) } });
+    await copyAuth(item({ jwt: 'o.at', minSec: 900 }), 'X');
+    fakeKeychain(keychainDeps, { values: { s: JSON.stringify({ o: { at: jwt({ exp: now + 60 }) } }) } });
+    await assert.rejects(copyAuth(item({ jwt: 'o.at', minSec: 900 }), 'X'), (e) => e.code === 'isolation');
+  } finally { Object.assign(keychainDeps, prev); forgetSecrets(); }
+});
+
+// ── P4 고침 2: 런처의 변수(launch.env·Homebrew 래퍼 변수)는 안전 실행이 정하는 값(HOME·PATH·TMPDIR·SHELL·XDG_*·OHABOUT_ISOLATED)을 이기지 못해요.
+test('P4 고침 I2: 격리 환경은 런처 변수를 먼저 두고 안전 값으로 덮어요', () => {
+  const env = isolatedEnv({}, { home: '/private/tmp/r/home', tmp: '/private/tmp/r/tmp', launcher: { command: '/opt/x/node', exec: ['/opt/x/node'], env: { HOME: '/Users/me', PATH: '/evil', TMPDIR: '/evil/', SHELL: '/bin/sh', XDG_CONFIG_HOME: '/Users/me/.config', OHABOUT_ISOLATED: '0', AGENT_INVOKED_AS: 'agent' } }, spec: { pass: [], env: {} } });
+  assert.equal(env.HOME, '/private/tmp/r/home');
+  assert.equal(env.PATH, '/opt/x:/usr/bin:/bin');
+  assert.equal(env.TMPDIR, '/private/tmp/r/tmp/');
+  assert.equal(env.SHELL, '/bin/false');
+  assert.equal(env.XDG_CONFIG_HOME, '/private/tmp/r/home/.config');
+  assert.equal(env.OHABOUT_ISOLATED, '1');
+  assert.equal(env.AGENT_INVOKED_AS, 'agent', '다른 런처 변수는 그대로 넘겨요');
+});
+
+// ── P4 고침 3: --version 확인은 앱을 멈추지 않게(비동기) 하고, 실제 경로·inode·크기·바뀐 시각이 같으면 다시 부르지 않아요(성공만 기억).
+test('P4 고침 M3: 런처 판 확인은 비동기이고, 같은 파일이면 성공을 기억하고, 바뀌거나 실패하면 다시 확인해요', async () => {
+  const { launcherDeps } = await import('../electron/ai/isolation.mjs');
+  const d = realpathSync(mkdtempSync(join(root, 'ver-')));
+  const count = join(d, 'count');
+  const okRt = put(join(d, 'rt-ok'), `#!/bin/sh\necho x >> "${count}"\nexit 0\n`);
+  const lines = () => (existsSync(count) ? readFileSync(count, 'utf8').split('\n').filter(Boolean).length : 0);
+  const pending = launcherDeps.versionOk(okRt, ['--flag', '--version']);
+  assert.ok(pending instanceof Promise, '앱의 메인 스레드를 막지 않아요(execFileSync 아님)');
+  assert.equal(await pending, true);
+  assert.equal(await launcherDeps.versionOk(okRt, ['--flag', '--version']), true);
+  assert.equal(lines(), 1, '같은 파일·같은 인자는 다시 부르지 않아요');
+  assert.equal(await launcherDeps.versionOk(okRt, ['--version']), true);
+  assert.equal(lines(), 2, '인자가 다르면 따로 확인해요');
+  utimesSync(okRt, new Date(), new Date(Date.now() + 5000));
+  assert.equal(await launcherDeps.versionOk(okRt, ['--flag', '--version']), true);
+  assert.equal(lines(), 3, '파일이 바뀌면(바뀐 시각) 다시 확인해요');
+  const bad = put(join(d, 'rt-bad'), `#!/bin/sh\necho x >> "${count}"\nexit 3\n`);
+  assert.equal(await launcherDeps.versionOk(bad, ['--version']), false);
+  assert.equal(await launcherDeps.versionOk(bad, ['--version']), false);
+  assert.equal(lines(), 5, '실패는 기억하지 않아요');
+  assert.equal(await launcherDeps.versionOk(join(d, 'none'), ['--version']), false);
+});
+
+// ── P4 고침 4: 로그인 옮기기가 중간에 실패해도(copied 가 비어 있어도) 키체인 항목이 있는 칸이면 검색 목록을 한 번 더 정리해요.
+test('P4 고침 M4: 키체인 칸의 로그인 옮기기가 실패하면 실패 길에서도 검색 목록을 정리해요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { keychainDeps, launcherDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const prevL = { ...launcherDeps };
+  launcherDeps.versionOk = async () => true;
+  const b = agentBundle();
+  const home = mkdtempSync(join(root, 'home-'));
+  const at = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
+  const listCalls = (calls, from) => calls.slice(from).filter((c) => c[0] === 'run' && c[1] === 'list-keychains').length;
+  try {
+    // 두 번째 항목 읽기가 던짐: 첫 항목의 키체인은 이미 만들었고 copied 는 비어 있어요
+    const c1 = fakeKeychain(keychainDeps, { values: { 'cursor-access-token': at }, readThrows: 'cursor-refresh-token' });
+    await assert.rejects(prepareIsolation('cursor', { bin: b.link, home }), /read failed/);
+    const at1 = c1.findIndex((c) => c[0] === 'read' && c[1] === 'cursor-refresh-token');
+    assert.ok(at1 > 0 && listCalls(c1, at1) >= 1, '던진 뒤 검색 목록을 정리해요');
+    // 두 번째 넣기가 던짐
+    const c2 = fakeKeychain(keychainDeps, { values: { 'cursor-access-token': at, 'cursor-refresh-token': 'rt-1' } });
+    keychainDeps.stdin = async (line) => { c2.push(['stdin', line]); if (line.includes('cursor-refresh-token')) throw new Error('add failed'); return true; };
+    await assert.rejects(prepareIsolation('cursor', { bin: b.link, home }), /add failed/);
+    const at2 = c2.findLastIndex((c) => c[0] === 'stdin');
+    assert.equal(listCalls(c2, at2), 2, '넣기 자리의 되돌리기에 더해, 실패 길에서 한 번 더');
+  } finally { Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL); }
+});
+
 test('P4 Cursor 칸: launch 힌트(상대 이름만·판 폴더 없음)와 키체인 두 항목(같은 임시 키체인, 돌려놓기 없음), 다른 플랫폼에는 힌트가 없어요(순수)', () => {
   const cursor = AGENT_PLATFORMS.find((p) => p.id === 'cursor').isolation;
   assert.deepEqual(cursor.launch, { runtime: 'node', entry: 'index.js', flags: ['--disable-sigusr1', '--use-system-ca'], env: { CURSOR_INVOKED_AS: 'cursor-agent' }, exec: ['rg'] });
@@ -837,6 +937,9 @@ test('P4 Cursor 칸: launch 힌트(상대 이름만·판 폴더 없음)와 키�
     assert.equal(a.sync, undefined, '토큰 모양을 확인하기 전에는 돌려놓지 않아요');
     assert.ok(!a.optional);
   }
+  assert.deepEqual(kc[0].expiry, { jwt: '', minSec: 900 }, '접근 토큰(JWT)은 남은 시간이 15분보다 적으면 실행하지 않아요');
+  assert.equal(kc[1].expiry, undefined);
+  for (const id of ['claude', 'antigravity', 'codex', 'kiro', 'grok']) assert.ok(AGENT_PLATFORMS.find((p) => p.id === id).isolation.auth.every((a) => a.expiry === undefined), id);
   assert.ok(cursor.mach.includes('keychain') && cursor.exec.includes('/usr/bin/security'));
   assert.ok(cursor.auth.some((a) => a.from === '~/.cursor/cli-config.json'), '설정 파일은 그대로');
   const spec = resolveSpec('cursor', { home: '/Users/me', tempHome: '/private/tmp/run/home' });
@@ -849,7 +952,7 @@ test('P4 prepareIsolation: Cursor 꼴 런처는 힌트로 풀어 sandbox-exec �
   const { keychainDeps, launcherDeps } = await import('../electron/ai/isolation.mjs');
   const prev = { ...keychainDeps };
   const prevL = { ...launcherDeps };
-  fakeKeychain(keychainDeps, { values: { 'cursor-access-token': 'at-1', 'cursor-refresh-token': 'rt-1' } });
+  fakeKeychain(keychainDeps, { values: { 'cursor-access-token': jwt({ exp: Math.floor(Date.now() / 1000) + 3600 }), 'cursor-refresh-token': 'rt-1' } });
   const versions = [];
   launcherDeps.versionOk = (cmd, args) => { versions.push([cmd, args]); return true; };
   const b = agentBundle();

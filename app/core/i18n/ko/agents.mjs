@@ -291,6 +291,7 @@ export default {
     readFailed: '로그인 정보를 읽지 못해 안전 실행을 하지 못했어요.',
     platformFallback: '플랫폼',
     loginExpired: '{label} 로그인이 끝났어요. 한 번 실행하면 갱신돼요.',
+    loginExpiring: '{label} 로그인이 곧 끝나서 안전 실행을 하지 않았어요. {label}에서 한 번 로그인을 갱신한 뒤 다시 시도해 주세요.',
     reloginChanged: '{label}의 로그인 토큰이 안전 실행 중에 바뀌었지만 같은 계정인지 확인할 수 없어 원래 로그인에 돌려놓지 않았어요. 다시 로그인이 필요할 수 있어요.',
     reloginLink: '{label}의 로그인 파일이 링크라 안전 실행 중에 바뀐 토큰을 돌려놓지 않았어요. 다시 로그인이 필요할 수 있어요.',
     unsupported: '이 Mac에서 안전 실행을 할 수 없어요.',

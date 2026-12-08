@@ -291,6 +291,7 @@ export default {
     readFailed: "Couldn't read your sign-in info, so safe run couldn't start.",
     platformFallback: 'platform',
     loginExpired: 'The {label} sign-in has expired. Running it once will refresh it.',
+    loginExpiring: "The {label} sign-in is about to expire, so safe run didn't start. Open {label} once to refresh its sign-in, then try again.",
     reloginChanged: "The {label} sign-in changed during safe run, but it couldn't be confirmed as the same account, so it wasn't put back. You may need to sign in again.",
     reloginLink: "The {label} sign-in file is a link, so the sign-in that changed during safe run wasn't put back. You may need to sign in again.",
     unsupported: "Safe run isn't available on this Mac.",
