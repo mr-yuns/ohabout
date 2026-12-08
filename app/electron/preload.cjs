@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   setupTestNotify: () => call('setup:testNotify'),
   setupOpenNotifySettings: () => call('setup:openNotifySettings'),
   checkAi: (refresh) => call('ai:check', refresh),
+  detectLocalAgents: () => call('ai:detectLocal'),
   connectLocalAgents: (requested) => call('ai:connectLocal', requested),
   disconnectLocalAgent: (id) => call('ai:disconnectLocal', id),
   aiStop: (roomId) => call('ai:stop', roomId),

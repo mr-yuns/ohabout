@@ -234,6 +234,7 @@ export function resolveLauncher(bin, { read = (p) => readFileSync(p), findNode =
 //   { keychain: { service, account: '$USER' }, to: '.claude/.credentials.json', pick, rotate }   키체인 항목을 임시 홈의 파일로
 //   { keychain: { service, account }, store: 'keychain', to: 'Library/Keychains/login.keychain-db', format?, rotate }  그 항목 하나만 든 임시 키체인으로
 //   { from: '~/…/data.sqlite3', kind: 'sqlite', tables: { 표: [키…] | null }, key: '키 칸', rotate: { table, key, path } }  sqlite 의 정한 표·줄만(표 모양은 모두)
+// 점 경로의 '*' 칸은 그 자리의 모든 키예요(맨 위 키가 계정마다 다른 파일, 예: Grok 의 `https://auth.x.ai::<계정 id>`). rotate·sync 의 경로에 써요.
 // rotate: 갱신 토큰(refresh token)의 자리. 격리 안에서 이 값이 바뀌었는데 돌려놓지 못하면 주인에게 "다시 로그인이 필요할 수 있어요"를 알려요.
 // sync: { fields: [돌려놓을 토큰 칸], identity: { jwt: [JWT 칸], claims: [[클레임 경로]] } }
 //   격리 안에서 쓴 파일은 믿지 않아요. 원본 토큰과 새 토큰의 JWT 를 격리 밖에서 풀어 계정 표지(sub·email·계정 id)가 같을 때만,
@@ -278,6 +279,23 @@ function setPath(o, path, v) {
   for (const k of ks.slice(0, -1)) { if (!cur[k] || typeof cur[k] !== 'object') cur[k] = {}; cur = cur[k]; }
   cur[ks.at(-1)] = v;
 }
+/** 점 경로의 '*' 칸을 그 자리의 실제 키로 펼친 경로 목록('*' 가 없으면 그 경로 하나, 펼칠 곳이 객체가 아니면 없음). 순수 함수 */
+export function expandPath(o, path) {
+  let out = [[]];
+  for (const k of pathOf(path)) {
+    out = out.flatMap((p) => {
+      if (k !== '*') return [[...p, k]];
+      const x = dig(o, p);
+      return x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).map((key) => [...p, key]) : [];
+    });
+  }
+  return out;
+}
+/** 격리 안에서 갱신 토큰(rotate 경로)이 바뀌었는지. 새 파일에 있는 값이 원본과 다르면(새로 생긴 계정 키 포함) 바뀐 것. 순수 함수 */
+export function rotatedToken(before, after, path) {
+  if (!path) return false;
+  return expandPath(after, path).some((p) => { const v = dig(after, p); return v !== undefined && v !== dig(before, p); });
+}
 const parseJson = (buf) => { try { const v = JSON.parse(Buffer.isBuffer(buf) ? buf.toString('utf8') : String(buf)); return v && typeof v === 'object' ? v : null; } catch { return null; } };
 /** JSON 에서 정한 칸(점 경로, 'a.b' 는 a 안의 b 만)만 남긴 사본(pick 이 없으면 통째로). 순수 함수 */
 export function pickJson(obj, pick) {
@@ -299,24 +317,33 @@ export function jwtClaims(token) {
 export function sameIdentity(orig, next, identity) {
   if (!identity?.jwt?.length || !identity?.claims?.length) return false;
   let checked = 0;
-  for (const p of identity.jwt) {
-    const a = jwtClaims(dig(orig, p));
-    if (!a) continue;
-    const b = jwtClaims(dig(next, p));
-    if (!b) return false;
-    for (const c of identity.claims) {
-      const x = dig(a, c);
-      if (x === undefined || x === null || x === '') continue;
-      if (JSON.stringify(x) !== JSON.stringify(dig(b, c))) return false;
-      checked++;
+  // '*' 는 원본의 키로 펼쳐요. 새 파일에 같은 키가 없으면 풀 수 없어 false 예요.
+  // '*' 로 펼친 자리(계정)는 하나하나 확인돼야 해요: 원본 JWT 를 풀 수 없거나 표지 클레임이 없는 계정이 하나라도 있으면 false
+  // (mergeFields 가 원본의 모든 계정 키에 토큰 칸을 얹으니, 한 계정의 확인으로 다른 계정을 덮지 않게).
+  for (const q of identity.jwt) {
+    const wild = pathOf(q).includes('*');
+    for (const p of expandPath(orig, q)) {
+      const a = jwtClaims(dig(orig, p));
+      if (!a) { if (wild) return false; continue; }
+      const b = jwtClaims(dig(next, p));
+      if (!b) return false;
+      let here = 0;
+      for (const c of identity.claims) {
+        const x = dig(a, c);
+        if (x === undefined || x === null || x === '') continue;
+        if (JSON.stringify(x) !== JSON.stringify(dig(b, c))) return false;
+        here++;
+      }
+      if (wild && !here) return false;
+      checked += here;
     }
   }
   return checked > 0;
 }
-/** 원본 JSON 에 새 JSON 의 fields 칸만 얹은 것(나머지 칸은 원본 그대로). 순수 함수 */
+/** 원본 JSON 에 새 JSON 의 fields 칸만 얹은 것(나머지 칸은 원본 그대로, '*' 는 원본에 있는 키만). 순수 함수 */
 export function mergeFields(orig, next, fields) {
   const out = structuredClone(orig);
-  for (const f of fields || []) { const v = dig(next, f); if (typeof v === 'string' || typeof v === 'number') setPath(out, f, v); }
+  for (const f of (fields || []).flatMap((q) => expandPath(orig, q))) { const v = dig(next, f); if (typeof v === 'string' || typeof v === 'number') setPath(out, f, v); }
   return out;
 }
 
@@ -522,7 +549,7 @@ export async function syncAuthBack(copied, { warn = () => {}, label = '', base =
       const after = inRun(a.to);
       if (!after || sha(after) === a.copied) continue;
       const afterJson = parseJson(after);
-      const rotated = !!a.rotate && dig(afterJson, a.rotate) !== undefined && dig(afterJson, a.rotate) !== dig(a.json, a.rotate);
+      const rotated = rotatedToken(a.json, afterJson, a.rotate);
       if (!a.sync) { if (rotated) relogin(); continue; }
       // 원본이 링크면 이름 바꾸기로 링크가 일반 파일로 바뀌어 버려요. 돌려놓지 않고 알려요.
       if (lstatSync(a.from).isSymbolicLink()) {

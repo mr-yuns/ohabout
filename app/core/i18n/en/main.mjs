@@ -86,6 +86,7 @@ const main = {
     accountChangedSoFolder: 'The account changed, so folder selection was canceled.',
     agentCantConnectedMac: "This agent can't be connected with this Mac account.",
     ohaboutAccountChangedSo: 'The account changed, so the connection was canceled.',
+    accountChangedFindAgain: 'The account changed. Search for agents again.',
     connectAgentFirstThen3: 'Connect this agent first, then use it.',
     couldntGetList2: "Couldn't get the list from {platformName}. {error}",
     couldntFindConnectionInfo: "Couldn't find the connection info.",
