@@ -4,6 +4,7 @@
 // 화면(src/lib/flowBrief.js)도 일부를 씁니다(노드 전용 모듈은 부르지 않음).
 import { linkKind } from './linkKind.mjs';
 import { linkList } from './roomLink.mjs';
+import { cleanRows } from './direction.mjs';
 
 export const SOURCE_STATUS = ['read', 'partial', 'unread'];
 export const CERTAINTY = ['doc', 'guess', 'missing'];
@@ -148,6 +149,49 @@ export function briefSummary(json, sources) {
   const ids = new Set(sources.map((x) => x.id));
   const out = { goal: line(s.goal, 200), scope: rows(s.scope, ids), decided: rows(s.decided, ids), open: rows(s.open, ids) };
   return out.goal || out.scope.length || out.decided.length ? out : null;
+}
+
+const nameKey = (text) => String(text ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+export const DIRECTION_DIFF_FIELDS = ['produce', 'decider', 'done'];
+const DIFF_MAX = 6;
+
+/**
+ * 방향 초안: 답 끝 JSON 의 direction.rows 를 앱의 행 모양으로 바꿉니다(알 수 없는 단계는 버리고 길이를 다듬음).
+ * decider 는 구성원 이름이면 그 사람(userId)으로, 아니면 역할 이름으로 둡니다(같은 이름이 둘이면 비워 둠).
+ * 인용은 앱이 원문과 대조하기 전이라(checkDirectionQuotes) 출처 칸은 임시 값이고, 대조 때 실제 출처로 바뀝니다.
+ * @returns {object[] | null} 블록이 없거나 쓸 수 있는 줄이 없으면 null(방향 없이 예전처럼 진행)
+ */
+export function directionDraft(json, { stages = [], members = [] } = {}) {
+  const raw = json?.direction?.rows;
+  if (!Array.isArray(raw)) return null;
+  const active = members.filter((m) => m && !m.disabled && Number.isSafeInteger(m.userId));
+  const decider = (d) => {
+    if (d && typeof d === 'object') return d;
+    const key = nameKey(d);
+    if (!key) return { role: '' };
+    const hits = active.filter((m) => nameKey(m.name) === key);
+    return hits.length === 1 ? { userId: hits[0].userId } : hits.length > 1 ? { role: '' } : { role: String(d) };
+  };
+  const rows = cleanRows(raw.map((r) => (r && typeof r === 'object' ? {
+    ...r,
+    decider: decider(r.decider),
+    quotes: (Array.isArray(r.quotes) ? r.quotes : []).map((q) => (typeof q === 'string' ? { src: 'guide', text: q } : { src: q?.src || 'guide', text: q?.text ?? q?.quote })),
+    since: undefined,
+  } : r)), stages);
+  return rows.length ? rows : null;
+}
+
+/**
+ * 방향과 원문이 다른 점: 지금 단계의 줄에 대한 것만 남깁니다.
+ * @returns {{ stageId: string, field: string, says: string, quote: string }[] | null} 블록이 없으면 null, 다른 점이 없으면 [].
+ */
+export function directionDiff(json, stageId) {
+  const raw = json?.direction?.diff;
+  if (!Array.isArray(raw)) return null;
+  return raw.filter((d) => d && typeof d === 'object' && d.stageId === stageId && DIRECTION_DIFF_FIELDS.includes(d.field))
+    .map((d) => ({ stageId, field: d.field, says: line(d.says, 160), quote: line(d.quote, 160) }))
+    .filter((d) => d.says)
+    .slice(0, DIFF_MAX);
 }
 
 /**

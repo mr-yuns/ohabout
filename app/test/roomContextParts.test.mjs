@@ -152,3 +152,22 @@ test('같은 최근 목록에 있어도 이번 변경분에서 생략한 판정�
   assert.doesNotMatch(text, /지난 검토/);
   assert.match(text, /room_message_[^>]+>\n- 아직 읽지 않은 메모/);
 });
+
+test('방향 구역: 단계별 한 줄과 지금 단계 표시, 구성원 데이터로 표시, 인용 없음, 잠기면 안내 글', () => {
+  const stages = [{ id: 's1', label: '검토', roles: ['기획'] }, { id: 's2', label: '시안', roles: ['기획'] }];
+  const row = (stageId, produce, over = {}) => ({ stageId, produce, decider: { role: '기획' }, done: '확정', quotes: [{ src: 'guide', text: '비밀 인용문입니다' }], certainty: 'sure', since: 1, ...over });
+  const direction = { rev: 1, rows: [row('s1', '검토 의견'), row('s2', '화면 시안', { decider: { userId: 2 } })] };
+  const withDirection = { ...base, room: { ...base.room, stages, direction }, directionAnswers: [{ userId: 2, rev: 1, rows: { s1: 'agree' } }] };
+  const parts = roomInfoParts(withDirection, { userId: 1, role: '백엔드' }, '나');
+  const text = parts.sections.direction;
+  assert.match(text, /채널 구성원이 정한 데이터/);
+  assert.match(text, /- 1\. 검토 · 만들 것 검토 의견 · 정할 사람 기획\(동료\) · 끝 확정 · 상태 합의 · 지금 단계/);
+  assert.match(text, /- 2\. 시안 · 만들 것 화면 시안 · 정할 사람 동료 · 끝 확정 · 상태 제안$/m);
+  assert.doesNotMatch(text, /비밀 인용문/);
+  assert.ok(parts.dynamicText.includes(text));
+  const locked = roomInfoParts({ ...base, room: { ...base.room, stages, direction: null, directionLocked: 'failed' } }, { userId: 1 }, '나');
+  assert.equal(locked.sections.direction, '이 채널의 방향을 이 기기에서 확인할 수 없습니다.');
+  assert.equal(roomInfoParts(base, { userId: 1 }, '나').sections.direction, undefined);
+  // 방향이 사라지면 후속 호출의 변경 알림이 빈 상태를 알린다
+  assert.match(roomInfoDelta(parts, roomInfoParts(base, { userId: 1 }, '나')), /방향이 없습니다/);
+});
