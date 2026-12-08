@@ -2765,6 +2765,19 @@ export default function App() {
     if (section) setInfoFocus({ section, roomId: currentRef.current, nonce: Date.now(), taskId:Number.isSafeInteger(taskId) ? taskId : null });
     openSide('info');
   }
+  // 채널 작업 공간 칸의 [넓게 보기]: 그 작업 공간의 세션 줄을 에이전트 탭의 탭으로 열고(이미 열려 있으면 그 탭으로) 그리로 가요.
+  async function openWide(id, ai) {
+    try {
+      let rows = (await window.room.soloList(false, true)).rows || [];
+      const find = (list) => { const mine = list.filter((r) => r.channel?.workspace && r.channel.roomId === id); return mine.find((r) => r.ai === ai) || mine[0]; };
+      let row = find(rows);
+      if (!row) { rows = (await window.room.soloList(true, false)).rows || []; row = find(rows); }
+      if (!row) { notify(tNow('ai.wide.none')); return; }
+      if (row.home && !row.homeOk) await window.room.soloAllowHome(row.key);
+      goHome();
+      setSoloKey(row.key);
+    } catch (e) { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }
+  }
   // 알림 줄·홈에서 그 방의 내 AI 창으로 갑니다.
   function openAi(id) {
     if (id !== currentRef.current) openRoom(id);
@@ -3600,7 +3613,7 @@ export default function App() {
   const aiBody = showAi && snap && (
     <ErrorBoundary where="ai-panel" resetKey={roomId}><AiPanel currentDeferredId={flowNow?.deferredPlan?.id} brief={flowNow?.brief || null} reviewEdits={answerReviewEdits.current} snap={snap} user={user} local={local} activity={activity[roomId]} log={log} usageWarnAt={prefs.usageWarnAt} prefill={aiPrefill && aiPrefill.roomId === roomId ? aiPrefill : null} onPrefillUsed={(n) => setAiPrefill((p) => (p && p.nonce === n ? null : p))}
             approvals={roomApprovals} approvalFocus={approvalFocus} draftKey={`${roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}:ai`}
-            onClose={() => openSide(null)} onOpen={actions.open} onToast={notify} onJump={openQuoteSource} onFlowOpen={(section = 'flow') => { if (roomId === currentRef.current) showRight(section); }} onTasks={updateRoomTasks}
+            onClose={() => openSide(null)} onOpen={actions.open} onToast={notify} onJump={openQuoteSource} onOpenWide={config.windowRoomId ? undefined : openWide} onFlowOpen={(section = 'flow') => { if (roomId === currentRef.current) showRight(section); }} onTasks={updateRoomTasks}
             // 머리글의 내 AI 선택 창: 역할·AI 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽습니다
             setupOpen={aiSetup} setupClose={aiSetupClose} onSetupClose={() => settleAiWait(true)}
             onMine={async (mine) => {
