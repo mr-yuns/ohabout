@@ -74,3 +74,16 @@ test('머리 글은 주석: 등록된 모든 언어에서 set 앞의 줄이 전�
     for (const l of lines.slice(0, end)) assert.ok(l.startsWith('#'), `${lang}: ${l}`);
   }
 });
+
+test('쉬운 영어 문구: 설치 스크립트·로그인 잠금·웹훅 서명', async () => {
+  const en = await get('/install.sh?lang=en');
+  assert.ok(en.includes('There is no app to install yet. Please try again later or contact support.'));
+  assert.ok(!/server admin/i.test(en));
+  const packs = await import('../src/i18n/en/auth.mjs');
+  const errors = await import('../src/i18n/en/errors.mjs');
+  const bots = await import('../src/i18n/en/bots.mjs');
+  assert.equal(packs.default.login.stepWho, 'Approval by the {who}');
+  assert.ok(!/\d+ minutes/.test(packs.default.login.lockedSub));
+  assert.ok(!/10 minutes/.test(errors.default.locked));
+  assert.ok(!/verification code \(X-Ohabout-Signature/.test(JSON.stringify(bots.default)));
+});
