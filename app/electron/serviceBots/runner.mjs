@@ -77,7 +77,11 @@ const coded = (code, rN = 0) => ({ text: wT('notes.svc.runText', { result: code,
 // 에이전트가 알린 진행: 실행부가 진행 키(agents.progress.*)를 주면 '@pg:이름:값' 코드로 잠가 보는 사람 언어로 그려요. 그 밖의 키는 쓴 사람 언어(wT) 글, 키가 없으면(옛 실행부) 받은 글 그대로.
 const progressStep = (label, info) => {
   const m = /^agents\.progress\.([A-Za-z]+)$/.exec(String(info?.key || ''));
-  if (m && has(info.key)) return `@pg:${m[1]}:${encodeURIComponent(String(info.params?.server ?? info.params?.name ?? '').slice(0, 40))}`; // 코드로 잠가 보는 사람 언어로 그려요(notes.svc.step '@pg')
+  if (m && has(info.key)) {
+    let who = '';
+    try { who = encodeURIComponent(Array.from(String(info.params?.server ?? info.params?.name ?? '')).slice(0, 40).join('')); } catch { who = ''; } // 코드 단위로 자르고(짝 글자 보호), 인코딩이 실패해도 진행 줄은 계속
+    return `@pg:${m[1]}:${who}`; // 코드로 잠가 보는 사람 언어로 그려요(notes.svc.step '@pg')
+  }
   return String((info?.key && has(info.key) ? wT(info.key, info.params || {}) : label) || '').slice(0, 80);
 };
 export { progressStep };

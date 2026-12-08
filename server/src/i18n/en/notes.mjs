@@ -5,6 +5,7 @@ import { roomKind } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
 import main from './main.mjs';
 import hooks from './hooks.mjs';
+import agents from './agents.mjs';
 
 // The sentence for why this Mac can't work yet (empty when the code is missing or unknown)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -58,8 +59,8 @@ const STEP = {
   more: (a, b) => `Reading earlier messages (${a}/${b})`,
   pg: (a, b) => {
     const who = safeDecode(b);
-    const t = { thinking: 'Thinking', hook: 'Running a hook', readFiles: 'Reading files', searchCode: 'Searching the code', runCommand: 'Running a command', editFiles: 'Editing files', webSearch: 'Searching the web', mcpTool: `Using the ${who} tool`, usingTool: `Using ${who}`, writing: 'Writing the answer', investigating: 'Investigating with commands', makingImage: 'Creating an image', writingPlan: 'Writing the plan', startGoal: 'Starting work on the goal', compacting: 'Summarizing the history', reviewing: 'Reviewing the changes' };
-    return Object.hasOwn(t, a) ? t[a] : '';
+    const line = Object.hasOwn(agents.progress, a) ? agents.progress[a] : null;
+    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', who).replaceAll('{name}', who) : STEP.work;
   },
 };
 const WAIT = {

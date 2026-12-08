@@ -6,6 +6,7 @@ import { josa as roomJosa, roomKind, roomKindName, roomPlace, roomWord, thatRoom
 import bots from './bots.mjs';
 import main from './main.mjs';
 import hooks from './hooks.mjs';
+import agents from './agents.mjs';
 
 // 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -52,8 +53,8 @@ const STEP = {
   more: (a, b) => `앞 메시지를 더 읽는 중 (${a}/${b})`,
   pg: (a, b) => {
     const who = safeDecode(b);
-    const t = { thinking: '생각하고 있어요', hook: '훅 실행하는 중', readFiles: '파일을 읽고 있어요', searchCode: '코드를 찾고 있어요', runCommand: '명령을 실행하고 있어요', editFiles: '파일을 고치고 있어요', webSearch: '웹을 찾아보고 있어요', mcpTool: `${who} 도구를 쓰고 있어요`, usingTool: `${who} 쓰고 있어요`, writing: '답을 쓰고 있어요', investigating: '명령으로 조사하고 있어요', makingImage: '이미지를 만들고 있어요', writingPlan: '계획을 쓰고 있어요', startGoal: '목표로 일을 시작하고 있어요', compacting: '기록을 요약해 줄이고 있어요', reviewing: '변경을 검토하고 있어요' };
-    return Object.hasOwn(t, a) ? t[a] : '';
+    const line = Object.hasOwn(agents.progress, a) ? agents.progress[a] : null;
+    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', who).replaceAll('{name}', who) : STEP.work;
   },
 };
 // 주인의 확인을 기다리는 일(카드의 "· ○○"): '@이름' 은 사전 글, 그 밖(에이전트 도구 이름)은 그대로.
