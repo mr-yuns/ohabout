@@ -204,7 +204,7 @@ function FlowEntry({ e, onFlowOpen, currentDeferredId }) {
 // 기준 문서(현황 조사): 할 일을 제안하기 전에 내 AI가 링크·지침·폴더·끝난 일을 읽어 정리한 것. 이 Mac 에만 있고 방에 올라가지 않습니다.
 // 자료 읽기 상태가 있으면 "AI가 읽은 자료 N/M" 한 줄로(자세한 것은 채널 정보), 채널 이해 요약은 짧은 카드로 보이고, 긴 본문은 접어 둡니다.
 // 확인을 기다리는 요약(brief.id 가 이 기록)이면 [맞아요]·[고쳐 주세요]가 함께 보입니다.
-function BriefEntry({ e, roomId, brief, onToast }) {
+function BriefEntry({ e, roomId, brief, members, stages, onToast }) {
   const { t } = useT();
   const current = brief?.id === e.id ? brief : null;
   const sources = e.sources || [];
@@ -217,7 +217,7 @@ function BriefEntry({ e, roomId, brief, onToast }) {
         <time>{clock(e.at)}</time>
       </div>
       {sources.length > 0 ? <p className="ai-flow-share">{sourceLine(sources).text}</p> : e.unread && <p className="ai-flow-share">{t('workspace.flow.unread', { text: e.unread })}</p>}
-      {e.summary && <BriefCheck roomId={roomId} brief={current || { id: e.id, summary: e.summary, sources, stageLabel: e.stageLabel, corrections: e.corrections }} onToast={onToast} />}
+      {e.summary && <BriefCheck roomId={roomId} brief={current || { id: e.id, summary: e.summary, sources, stageLabel: e.stageLabel, corrections: e.corrections }} members={members} stages={stages} onToast={onToast} />}
       <details className="ai-activity">
         <summary>{t('workspace.flow.summaryOpen')}</summary>
         <Markdown conversation text={sources.length ? briefBody(e.text) : e.text} className="ai-text chat-prose" />
@@ -229,13 +229,13 @@ function BriefEntry({ e, roomId, brief, onToast }) {
 // 채널에만 있는 기록 줄: 할 일 제안·결과, 기준 문서, 질문 조사 기록, 판정, 질문에 대한 답. 공통 부품(AiChat.jsx)이 줄마다 먼저 물어보고,
 // 여기서 그리지 않는 줄(undefined)은 공통 모양(내 말·답·세션 구분·오류)으로 그립니다.
 // members·meId: 맡긴 일의 게임 제안 미리보기가 오목 상대 이름을 방 구성원 번호로 바꾸고 [수정] 설정 창을 채울 때 써요.
-function channelEntry(roomId, reviewEdits, currentDeferredId, brief, onJump, members = [], me = null, dm = null) {
+function channelEntry(roomId, reviewEdits, currentDeferredId, brief, onJump, members = [], me = null, dm = null, stages = []) {
   const t = tNow;
   return (e, { working, onToast, onFlowOpen }) => {
     // 내 AI에게 맡긴 일의 검토 카드(AiTaskCard.jsx)
     if (e.type === 'aitask') return <AiTaskCard e={e} roomId={roomId} dm={dm} working={!!working} onJump={(id, threadId) => onJump?.current?.(id, threadId)} onToast={onToast} members={members} me={me} />;
     if (e.type === 'plan' || e.type === 'result') return <FlowEntry e={e} onFlowOpen={onFlowOpen} currentDeferredId={currentDeferredId} />;
-    if (e.type === 'brief') return <BriefEntry e={e} roomId={roomId} brief={brief} onToast={onToast} />;
+    if (e.type === 'brief') return <BriefEntry e={e} roomId={roomId} brief={brief} members={members} stages={stages} onToast={onToast} />;
     if (e.type === 'task' && e.flow === 'plan') {
       // 할 일 제안을 위한 조사(질문 조사가 아님). waiting: 채널 이해 요약을 확인해야 제안을 이어 감
       const state = e.status === 'running' ? (working ? t('workspace.flow.sum.running') : t('workspace.flow.sum.stalled')) : e.status === 'failed' ? t('workspace.flow.sum.failed') : e.status === 'stopped' ? t('workspace.flow.sum.stopped') : e.status === 'waiting' ? t('workspace.flow.sum.waiting') : t('workspace.flow.sum.done');
@@ -496,7 +496,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     // 넘겨받은 요청(3b): 내 줄의 요청한 사람·[다시 하기], 답 줄의 [방에 올리기](이 길로만 방에 나감)
     HandoffMe: (p) => <HandoffMeNote {...p} roomId={room.id} />,
     HandoffPost: (p) => <HandoffPost {...p} roomId={room.id} dm={!!room.dm} archived={!!room.archived} onJump={(id) => jumpRef.current?.(id, null)} />,
-    entry: channelEntry(room.id, reviewEdits, currentDeferredId, brief, jumpRef, members, user, !!room.dm), commands: others.length && !room.archived ? SLASH_COMMANDS : [], flow: room.kind === 'feature', onFlowOpen: section => flowOpenRef.current?.(section === 'stages' ? 'stages' : 'flow'),
+    entry: channelEntry(room.id, reviewEdits, currentDeferredId, brief, jumpRef, members, user, !!room.dm, roomStages(room)), commands: others.length && !room.archived ? SLASH_COMMANDS : [], flow: room.kind === 'feature', onFlowOpen: section => flowOpenRef.current?.(section === 'stages' ? 'stages' : 'flow'),
   }), [room.id, room.dm, room.kind, room.archived, room.stageSeq, stage?.id, stage?.label, taskAllowed, canPostActivity, others, members, user, draftKey, reviewEdits, currentDeferredId, brief]);
   const hasAi = me && me.ai !== 'none';
   // 봇 호출(할 일 제안받기)은 봇 플랫폼의 준비로, 작업 공간 차례(입력칸·준비 줄·세션 메뉴)는 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸).

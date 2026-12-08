@@ -128,7 +128,6 @@ export function BriefCheck({ roomId, brief, members = [], stages = [], onRevise,
   // 혼자인 채널: 방향 초안 줄을 요약 위에 함께 보이고 단추는 하나(누른 그대로 채널 기록으로 저장, 메인이 처리)
   const draftRows = brief.solo && brief.draft?.rows?.length ? brief.draft.rows : null;
   const diff = Array.isArray(brief.diff) ? brief.diff : [];
-  const askRevise = (stageId) => (onRevise ? onRevise(stageId) : document.getElementById('info-direction')?.scrollIntoView?.({ block: 'start' }));
   async function answer(action) {
     setBusy(action);
     try {
@@ -158,7 +157,7 @@ export function BriefCheck({ roomId, brief, members = [], stages = [], onRevise,
               </li>
             ))}
           </ul>
-          <button type="button" className="link-btn" onClick={() => askRevise(diff[0].stageId)}>{t('flow.direction.diffAsk')}</button>
+          {onRevise && <button type="button" className="link-btn" onClick={() => onRevise(diff[0].stageId)}>{t('flow.direction.diffAsk')}</button>}
         </div>
       )}
       {draftRows && (

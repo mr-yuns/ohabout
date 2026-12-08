@@ -89,7 +89,8 @@ test('locked waiting → keyWaiting, zero buttons', () => {
 
 test('draft → one [채널에 올리기], no 동의', () => {
   const html = render({ room: { id: 1, direction: null, directionRev: 0 }, flow: { direction: { draft: { id: 'e1', rows } } } });
-  assert.equal(buttons(html.replace(/<button[^>]*evidence-chip[^>]*>/g, '')), 1);
+  assert.equal(buttons(html.replace(/<button[^>]*evidence-chip[^>]*>/g, '')), 2, '[채널에 올리기]와 [그만두기]뿐');
+  assert.equal((html.match(/btn primary/g) || []).length, 1, '주 단추는 하나');
   assert.ok(html.includes(`>${D('post')}<`) && !html.includes(`>${D('agree')}<`) && !html.includes(`>${D('agreeAll')}<`));
 });
 
@@ -110,7 +111,11 @@ test('solo BriefCheck: one button labeled soloConfirm', () => {
 test('diff shown at top of BriefCheck', () => {
   const brief = { id: 'e1', confirm: 'wait', diff: [{ stageId: 's1', field: 'done', says: '2안 선택', quote: '2안' }], summary: { goal: '목표', scope: [], decided: [], open: [] }, sources: [] };
   const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(BriefCheck, { roomId: 1, brief, stages, onToast() {} })));
-  assert.ok(html.includes(D('diffTitle')) && html.includes('2안 선택') && html.includes(`>${D('diffAsk')}<`));
+  assert.ok(html.includes(D('diffTitle')) && html.includes('2안 선택'));
+  assert.ok(html.includes('기획') && !html.includes('>s1<'), '단계 이름(아이디 아님)');
+  assert.ok(!html.includes(D('diffAsk')), '고칠 카드가 없으면 링크 숨김');
+  const withCard = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(BriefCheck, { roomId: 1, brief, stages, onRevise() {}, onToast() {} })));
+  assert.ok(withCard.includes(`>${D('diffAsk')}<`));
   assert.ok(html.indexOf(D('diffTitle')) < html.indexOf('목표'));
   assert.ok(!renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(BriefCheck, { roomId: 1, brief: { ...brief, diff: [] }, onToast() {} }))).includes(D('diffTitle')));
 });
@@ -132,4 +137,37 @@ test('no 괄호 조사 or "AI" in copy', () => {
     }
   }
   assert.doesNotMatch(html, /\bAI\b/);
+});
+
+test('fix round 1: [이 줄 고치기] on every row for an active member, agree/object only where I am needed', () => {
+  const html = render({ me: { id: 1 }, answers: [{ userId: 1, rev: 1, rows: { s1: 'agree', s2: 'agree' } }] }); // 나는 이미 모두 동의함
+  const outsider = render({ me: { id: 4 }, room: { ...room, direction: { rev: 1, rows: [rows[0]] } }, members: [...members, { userId: 4, name: '사아', role: '디자인' }] }); // 이 줄에 이름이 없음
+  assert.equal((outsider.match(new RegExp(`>${D('fixRow')}<`, 'g')) || []).length, 1);
+  assert.ok(!outsider.includes(`>${D('agree')}<`));
+  assert.equal((html.match(new RegExp(`>${D('fixRow')}<`, 'g')) || []).length, 2, '동의한 줄·이름 없는 줄에도 고치기');
+  assert.ok(!html.includes(`>${D('agree')}<`) && !html.includes(`>${D('object')}<`));
+  assert.ok(!render({ me: { id: 99 } }).includes(`>${D('fixRow')}<`), '구성원이 아니면 없음');
+});
+
+test('fix round 1: othersAgreed hint, objection note, discard button, no raw error', () => {
+  const two = { room: { ...room, direction: { rev: 1, rows: [rows[0]] } }, members: members.slice(0, 2) };
+  const hint = render({ ...two, me: { id: 1 }, members: [{ userId: 1, name: '가나', role: '기획' }, { userId: 3, name: '마바', role: '기획' }], answers: [{ userId: 3, rev: 1, rows: { s1: 'agree' } }] });
+  assert.ok(hint.includes(D('onlyYouLeft')));
+  const note = render({ ...two, room: { ...room, direction: { rev: 1, rows: [{ ...rows[0], decider: { userId: 2 } }] } }, me: { id: 1 }, answers: [{ userId: 2, rev: 1, rows: { s1: 'object' }, note: '범위가 커요' }] });
+  assert.ok(note.includes(D('objectedNotice', { name: '다라', stage: '기획', reason: '범위가 커요' })));
+  const draft = render({ room: { id: 1, direction: null, directionRev: 0 }, flow: { direction: { draft: { id: 'e1', rows } } } });
+  assert.ok(draft.includes(`>${D('discard')}<`) && draft.includes(`>${D('post')}<`));
+  const src = fs.readFileSync(path.join(here, '../src/components/FlowDirection.jsx'), 'utf8');
+  assert.ok(!/e\??\.message/.test(src), '원문 오류 글을 그대로 보이지 않음');
+  assert.match(src, /if \(!send\) return false/);
+  assert.equal((src.match(/aria-describedby=/g) || []).length, 2);
+});
+
+test('fix round 1: revise event opens the card form; decider name shows in the draft rows', async () => {
+  const src = fs.readFileSync(path.join(here, '../src/components/FlowDirection.jsx'), 'utf8');
+  assert.match(src, /addEventListener\?\.\(DIRECTION_REVISE_EVENT/);
+  for (const f of ['FlowPanel.jsx']) assert.match(fs.readFileSync(path.join(here, '../src/components', f), 'utf8'), /DIRECTION_REVISE_EVENT[\s\S]{0,400}stageId/);
+  const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(BriefCheck, { roomId: 1, brief: { id: 'e1', confirm: 'wait', solo: true, draft: { rows }, summary: { goal: '목표' }, sources: [] }, members, stages, onToast() {} })));
+  assert.ok(html.includes('다라') && !html.includes(D('emptySeat')) && html.includes('기획') && !html.includes('>s2<'));
+  assert.doesNotMatch(fs.readFileSync(path.join(here, '../src/components/WorkspacePanel.jsx'), 'utf8').match(/<BriefCheck[^\n]*/)[0], /onRevise/, '작업 공간에는 카드가 없어 링크 없음');
 });

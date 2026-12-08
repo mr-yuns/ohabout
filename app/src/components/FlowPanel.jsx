@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
 import { RoomReferenceLink } from './RoomLink.jsx';
 import { BriefCheck, EvidenceChips } from './FlowBrief.jsx';
+import { DIRECTION_REVISE_EVENT } from './FlowDirection.jsx';
 import { CERTAINTY_HELP, CERTAINTY_LABEL, CERTAINTY_TONE, cardDone, cardPlan, cardWhy, waitRows } from '../lib/flowBrief.js';
 import { Markdown } from '../lib/markdown.jsx';
 import { clock, supportsAgentWork } from '../lib/format.js';
@@ -1173,7 +1174,7 @@ export function FlowChecks({ snap, user, online, flow, onOpenThread, onFlowState
   return (
     <section id="info-checks" className="flow-checks" aria-label={t('flow.panel.checks.title')}>
       <h3>{t('flow.panel.checks.title')} <span>{total}</span></h3>
-      {brief && <BriefCheck roomId={roomId} brief={brief} onToast={onToast} onDone={reload} />}
+      {brief && <BriefCheck roomId={roomId} brief={brief} members={snap.members} stages={stages} onRevise={room.direction?.rows?.length && !room.directionLocked ? (stageId) => window.dispatchEvent(new CustomEvent(DIRECTION_REVISE_EVENT, { detail: { roomId, stageId } })) : undefined} onToast={onToast} onDone={reload} />}
       {assigned.map((a) => <AssignedCard key={`${roomId}:${a.id}`} entry={a} roomId={roomId} userId={user.id} onToast={onToast} onFlowState={onFlowState} />)}
       {plans.map((p) => <PlanCard key={p.id} entry={p} roomId={roomId} tasks={snap.tasks} recipients={recipients} mates={p.stageId === room.stage ? claimView(stages.find((s) => s.id === room.stage), { room, members: snap.members, tasks: snap.tasks, meId: user.id }).mates : []} offline={offlineIds} onToast={onToast} onDone={reload} />)}
       {bulk.length > 1 && (
