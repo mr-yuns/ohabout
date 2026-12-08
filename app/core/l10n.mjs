@@ -1,24 +1,30 @@
 // 방 메시지의 번역 칸(l10n): 앱이 누군가를 대신해 쓰는 글(봇 진행·결과 카드, AI·흐름 메모, 웹훅 카드)을 보는 사람 언어로 그려요.
-// 잠긴 본문(content.mjs 의 msg.<글 종류>)에 text 옆으로 l10n: { key, params } 를 함께 잠가요. 평문 meta 로는 절대 보내지 않아요.
-// - text 는 늘 한국어로 둬요(기기를 떠나는 글: AI 방 맥락·찾기·옛 앱). 옛 앱은 l10n 을 모르니 text 를 그대로 보여요.
+// 잠긴 본문(content.mjs 의 msg.<글 종류>)에 text 옆으로 l10n: { key, params, lang } 을 함께 잠가요. 평문 meta 로는 절대 보내지 않아요.
+// - text 는 쓴 사람의 언어(그 글을 만든 기기·앱의 언어, lang)로 둬요. lang 이 없는 옛 자료는 'ko' 예요.
 // - 보여 줄 때만 보는 사람의 t 로 그려요(renderL10n). 번역한 글은 저장하지도 보내지도 않아요.
-// - 받는 앱이 모르는 키(새 앱이 보낸 키, 나중에 지운 키)면 풀 때 칸을 버리고 text 를 보여요.
-//   ko 사전에 없는 키는 text 와 맞는지 볼 수 없어서예요(나중에 ja 팩만 그 키를 가져도 보낸 쪽 params 를 그리지 않게).
+// - 받는 앱이 모르는 키(새 앱이 보낸 키, 나중에 지운 키)나 모르는 lang 이면 풀 때 칸을 버리고 text 를 보여요.
 // - params 는 날것의 값(시각은 타임스탬프, 수는 숫자)만. 받는 기기가 자기 언어로 형식을 맞춰요.
 // 이 파일의 사본이 server/test/support/ 에 있어요(content.mjs·notificationPreview.mjs 가 부름). 고치면 사본도 같게 맞춰요.
 //
-// - 받는 앱은 풀 때 text 와 맞는지 봐요(l10nMatches): ko 사전으로 그린 글이 text 와 다르면 칸을 버려요.
-//   그래서 보이는 글과 찾기·AI·복사·신고가 읽는 text 가 서로 다른 말이 될 수 없어요(ko 는 늘 text 그대로).
+// - 받는 앱은 풀 때 text 와 맞는지 봐요(l10nMatches): lang 의 사전으로 그린 글이 text 와 다르면 칸을 버려요.
+//   그래서 보이는 글과 찾기·AI·복사·신고가 읽는 text 가 서로 다른 말이 될 수 없어요.
+//   이 영역(L10N_KEY_PREFIXES)의 글은 어느 언어 팩에서도 기기 시간대·ICU 에 기대지 않아야 해요(app/test/l10nWriterLang.test.mjs 가 두 프로세스로 확인).
 // - 키는 L10N_KEY_PREFIXES 의 영역만 받아요(다른 기기가 앱의 아무 문구나 함수를 부르지 못하게).
 //
-// 쓰는 법(3.3 봇·AI·흐름 메모, 4.3 웹훅 카드가 이렇게 부를 예정. 먼저 그 키의 영역을 L10N_KEY_PREFIXES 에 더해요):
-//   const { text, l10n } = withL10n(koT('flow.note.done', { title }), 'flow.note.done', { title });
+// API(8.3, 자세한 것은 .superpowers/sdd/PLAN/task-8.3a-api.md):
+//   sharedText(key, params)          → { text, l10n: { key, params, lang } }  이 기기의 지금 언어(쓴 사람의 언어)로. Mac 메인·폰·화면에서.
+//   sharedTextIn(lang, key, params)  → 같은 모양, 언어를 직접(서버: requestLocale(req)). 등록되지 않은 lang 은 'ko'.
+//   withL10n(text, key, params, lang = 'ko') → { text, l10n: { key, params, lang } }  옛 모양(koT 글을 넘기던 곳). 바꾸는 동안만 남겨요.
+//   l10nMatches(l10n, text)          lang(없으면 'ko')의 사전으로 다시 그린 글 === text 인지. 모르는 lang·키면 false.
+//   l10nLang(l10n)                   칸의 언어(없으면 'ko').
+// 쓰는 법:
+//   const { text, l10n } = sharedText('notes.flow.done', { title });
 //   await api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: text, l10n }); // content.mjs 가 l10n 을 본문과 함께 잠가요
-//   // 웹훅 카드: const { text, l10n } = withL10n(koT(`hooks.github.${ev}`, params), `hooks.github.${ev}`, params);
 //   // 앱이 고치는 카드(서비스 봇 진행 카드 등): 메인 프로세스가 고칠 때 새로 만든 l10n 을 함께 넘겨요(content.mjs #sealEdit).
 //   //   await content.request('PATCH', `/api/rooms/${roomId}/messages/${id}`, { body: text, l10n, svcDevice, svcLease });
 //   //   화면(렌더러)이 보낸 고치기에서는 l10n 을 떼요(ipcGuard withoutEditL10n). 사람이 고친 글은 칸이 없어요.
-import { has, koT } from './i18n/index.mjs';
+//   // 저장한 글을 코드가 다시 알아볼 때는 text 를 견주지 말고 l10n.key·params(또는 따로 둔 id)를 봐요(글은 쓴 사람마다 언어가 달라요).
+import { has, i18nFor, sharedText, sharedTextIn } from './i18n/index.mjs';
 import { gameLine } from './games/index.mjs';
 
 /**
@@ -31,6 +37,8 @@ export const L10N_KEY_MAX = 80;
 // 20,264자, 서비스 봇 CARD_TEXT_MAX 12,000자)을 UTF-8(한글 3바이트)로 적은 크기를 덮어요. 잠근 글 전체의 상한(SEALED_MAX)은 content.mjs 가 따로 지켜요.
 export const L10N_PARAMS_MAX = 64 * 1024;
 const KEY_RE = /^[a-z][\w.]*$/;
+// 언어 태그(BCP 47 꼴, 35자 이하). 모양만 봐요: 등록되지 않은 언어는 l10nMatches 가 false 로 거절해요.
+const LANG_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
 const PARAM_RE = /^[A-Za-z_]\w{0,39}$/;
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -38,13 +46,19 @@ const isPlain = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && [Obj
 const okValue = (v) => typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
 const bytes = (s) => new TextEncoder().encode(s).length;
 
-/** 보낼 글과 번역 칸을 함께 만들어요. text 는 부르는 쪽이 한국어로 만든 글(koT)이에요. → { text, l10n: { key, params } } */
-export function withL10n(text, key, params = {}) {
-  return { text, l10n: { key, params } };
+export { sharedText, sharedTextIn };
+
+/** 보낼 글과 번역 칸을 함께 만들어요. text 는 부르는 쪽이 lang 으로 만든 글(옛 부르는 곳은 koT 라 기본 'ko'). → { text, l10n: { key, params, lang } } */
+export function withL10n(text, key, params = {}, lang = 'ko') {
+  return { text, l10n: { key, params, lang } };
 }
 
+/** 번역 칸의 언어: lang 이 없으면(옛 자료) 'ko'. */
+export const l10nLang = (l10n) => (typeof l10n?.lang === 'string' && l10n.lang ? l10n.lang : 'ko');
+
 /**
- * 믿을 수 있는 번역 칸만 남겨요(다른 기기가 잠근 값이라 모양을 다시 봐요). → { key, params } 또는 null
+ * 믿을 수 있는 번역 칸만 남겨요(다른 기기가 잠근 값이라 모양을 다시 봐요). → { key, params, lang? } 또는 null
+ * lang: 없으면 그대로 없음(읽을 때 'ko'), 있으면 언어 태그 꼴(LANG_RE)이어야 해요.
  * key: 80자 이하, 소문자로 시작하는 점 이름(/^[a-z][\w.]*$/), L10N_KEY_PREFIXES 의 영역 안.
  * params: 평범한 객체(물려받은 모양·함수 없음), 이름은 낱말 글자, 값은 글자·유한한 수·참거짓만(겹친 객체·배열은 아직 부르는 곳이 없어 받지 않음),
  * JSON 으로 64KB 이하. 하나라도 어긋나면 칸 전체를 버려요(자리표시자가 빈 채로 그려지지 않게).
@@ -62,17 +76,20 @@ export function cleanL10n(v) {
     params[name] = value;
   }
   if (bytes(JSON.stringify(params)) > L10N_PARAMS_MAX) return null;
-  return { key, params };
+  if (v.lang === undefined) return { key, params };
+  if (typeof v.lang !== 'string' || v.lang.length > 35 || !LANG_RE.test(v.lang)) return null;
+  return { key, params, lang: v.lang };
 }
 
 /**
- * 번역 칸이 잠긴 글(text)과 맞는지: koT(key, params) 가 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을 번역 칸에 실은 것이라 버려요
- * (content.mjs openMessage). 이 기기의 ko 사전에 그 키가 없으면(새 앱이 보낸 키) 맞는지 볼 수 없으니 역시 버려요(보이는 글은 어차피 text).
+ * 번역 칸이 잠긴 글(text)과 맞는지: 칸의 언어(lang, 없으면 'ko')의 사전으로 그린 글이 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을
+ * 번역 칸에 실은 것이라 버려요(content.mjs openMessage). 이 기기에 그 언어 팩이 없거나 그 키가 없으면(새 앱이 보낸 것) 맞는지 볼 수 없으니 역시 버려요.
  */
 export function l10nMatches(l10n, text) {
-  if (!l10n || !koT.has(l10n.key)) return false;
+  const tr = l10n ? i18nFor(l10nLang(l10n)) : null;
+  if (!tr || !tr.has(l10n.key)) return false;
   try {
-    return koT(l10n.key, l10n.params) === text;
+    return tr.t(l10n.key, l10n.params) === text;
   } catch {
     return false;
   }
@@ -100,7 +117,7 @@ export const LAST_PREVIEW_MAX = 90;
 
 /**
  * 줄인 사본(방 목록 마지막 글·북마크·답장 막대)에 함께 실을 "보는 사람 언어로 다시 그릴 재료": 번역 칸과 대화방 게임(meta.game).
- * 푼 메시지(openMessage)에서 나온 값만 받아요. → { l10n?, meta?: { game } } (없으면 빈 객체). body 는 부르는 쪽이 한국어로 둬요.
+ * 푼 메시지(openMessage)에서 나온 값만 받아요. → { l10n?, meta?: { game } } (없으면 빈 객체). body 는 부르는 쪽이 저장된 글 그대로 둬요.
  */
 export function previewFields(m) {
   const l10n = cleanL10n(m?.l10n);

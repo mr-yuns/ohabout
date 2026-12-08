@@ -19,10 +19,16 @@ const kindOf = (r) => ({ dm: 'direct message', channel: 'channel' }[roomKind(r)]
 
 // Agent usage limit names (notes.local.status.limit*): unknown kinds go unnamed
 const LIMIT = { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly (Opus)', seven_day_sonnet: 'Weekly (Sonnet)', seven_day_overage_included: 'Weekly', overage: 'Extra usage' };
-const resetAt = (p, h) => {
-  if (!(Number(p.at) > 0)) return '';
-  const opts = { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' };
-  try { return h.date(Number(p.at), typeof p.tz === 'string' && p.tz ? { ...opts, timeZone: p.tz } : opts); } catch { return h.date(Number(p.at), opts); }
+// When it resets (December 8 at 3:05 PM), in the sender's zone (p.tz, Asia/Seoul when missing or unknown, like ko), built here so the
+// text does not depend on the reading device's zone or ICU version (same way as the hook calendar's when).
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const resetAt = (p) => {
+  const ms = Number(p.at);
+  if (!(ms > 0)) return '';
+  const zone = (z) => { try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return z; } catch { return ''; } };
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: (typeof p.tz === 'string' && zone(p.tz)) || 'Asia/Seoul', hourCycle: 'h23', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const hour = Number(parts.hour) % 24;
+  return `${MONTHS[Number(parts.month) - 1]} ${Number(parts.day)} at ${hour % 12 || 12}:${String(parts.minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
 };
 
 // A place with a work area, by room name (title) and kind (room: 'dm' | 'channel' | '')

@@ -57,7 +57,7 @@ test('할 일 끝 글(flow.mjs doneNote): 글은 doneBody 와 같고 번역 칸�
   const n = doneNote('시안 정리', '  메인 시안을 정리했어요.  ', true);
   assert.equal(n.text, doneBody('시안 정리', '  메인 시안을 정리했어요.  ', true));
   assert.equal(n.text, '「시안 정리」 할 일을 끝냈어요.\n\n메인 시안을 정리했어요.\n\n넘길 내용은 진행 단계에서 볼 수 있어요.');
-  assert.deepEqual(n.l10n, { key: 'notes.flow.done', params: { title: '시안 정리', summary: '메인 시안을 정리했어요.', handoff: true } });
+  assert.deepEqual(n.l10n, { key: 'notes.flow.done', params: { title: '시안 정리', summary: '메인 시안을 정리했어요.', handoff: true }, lang: 'ko' });
   assert.match(readFileSync(new URL('../electron/flowRunner.mjs', import.meta.url), 'utf8'), /doneNote\(d\.title, d\.share, !!handoff\)/);
 });
 
@@ -103,7 +103,7 @@ test('파일만 보낸 글: 둘 이상이면 "파일 N개"와 번역 칸을 함�
   const row = (body) => ({ id: 9, roomId: 7, kind: 'chat', authorId: 1, authorName: 'Dana', keyVersion: 1, body, meta: { files: [{ id: 'f1' }, { id: 'f2' }] }, createdAt: '2026-12-08T01:00:00Z' });
   const opened = content.openMessage(row(two.body));
   assert.equal(opened.body, '파일 2개');
-  assert.deepEqual(opened.l10n, { key: 'notes.files.count', params: { n: 2 } });
+  assert.deepEqual(opened.l10n, { key: 'notes.files.count', params: { n: 2 }, lang: 'ko' });
   assert.equal(messageText(opened, en), '2 files');
   const single = content.openMessage(row(one.body));
   assert.equal(single.body, 'f1.png');

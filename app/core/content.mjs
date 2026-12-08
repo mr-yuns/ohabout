@@ -18,8 +18,8 @@
 //                     새 앱은 풀 때 그 꼬리를 뗍니다(quoteTail).
 //                   - 질문·AI 답의 제목과 "조사한 곳", 판정의 제목·메모, 첨부의 이름·종류·파일 열쇠가 본문과 함께 잠깁니다.
 //                   - 넘기기 카드(봇 답, 3b): handoff?: { title, summary, prints? } 를 본문과 함께 잠가요(prints: 봇이 읽은 요청 글 지문). 서버에는 상태(meta.botHandoff { state, open?, result?, token? })만 평문으로 가요.
-//                   - 번역 칸(l10n.mjs): l10n?: { key, params } 를 본문과 함께 잠가요(앱이 대신 쓰는 봇·AI·흐름·웹훅 글). 평문 meta 로는 보내지 않아요.
-//                     text 는 늘 한국어(옛 앱·찾기·AI 가 읽음)이고, 받는 앱은 풀 때 cleanL10n 으로 맞는 칸만 남겨 보는 사람 언어로 그려요(messageText).
+//                   - 번역 칸(l10n.mjs): l10n?: { key, params, lang? } 를 본문과 함께 잠가요(앱이 대신 쓰는 봇·AI·흐름·웹훅 글). 평문 meta 로는 보내지 않아요.
+//                     text 는 쓴 사람의 언어(lang, 없으면 ko)이고, 받는 앱은 풀 때 cleanL10n·l10nMatches 로 맞는 칸만 남겨 보는 사람 언어로 그려요(messageText).
 //                     사람이 글을 고치면 l10n 을 떼요(그 사람의 말이 이겨요).
 //                   - 판정 기록(decisions)에는 판정 글(msg.decision)과 같은 값을 둡니다.
 //                   - by 는 글쓴이 번호, mid 는 앱이 만든 무작위 글 식별자, rev 는 고친 횟수입니다. 풀 때 서버가 알려 준 글쓴이와
@@ -40,7 +40,7 @@ import { cleanQuotes, quoteIssue, quoteTail, withoutTail, questionBasisPreview }
 import { cleanPoll, pollIssue, pollProblem, pollText } from './poll.mjs';
 import { cleanLadder, ladderIssue, ladderProblem, ladderText } from './ladder.mjs';
 import { activityForPost } from './activityRequest.mjs';
-import { cleanL10n, l10nMatches, previewFields, LAST_PREVIEW_MAX } from './l10n.mjs';
+import { cleanL10n, l10nMatches, previewFields, sharedText, LAST_PREVIEW_MAX } from './l10n.mjs';
 import { COMMIT_RE, SEED_RE, gameLine, gameProblem, gameContent, gamePlainMeta, gameText, matchGame, seedHashOf, startsAtCreate } from './games/index.mjs';
 export { POLL_OPTIONS_MAX, POLL_QUESTION_MAX, POLL_OPTION_MAX, pollProblem, cleanPoll, pollText } from './poll.mjs';
 
@@ -647,16 +647,16 @@ export class Content {
       if (!f || f.roomId !== roomId) throw refuse('bad_file', 'errors.bad_file');
       return { id, name: f.name, mime: f.mime, size: f.size, key: e2ee.toBase64url(f.key) };
     });
-    // 글 없이 파일만 보내면 파일 이름을 본문으로 둡니다(둘 이상이면 "파일 N개", 보는 사람 언어로 그리게 번역 칸을 함께 잠가요).
-    const fileCount = !text && files.length > 1 ? { key: 'notes.files.count', params: { n: files.length } } : null;
-    const content = { text: text || (files.length ? (fileCount ? koT(fileCount.key, fileCount.params) : files[0].name) : '') };
+    // 글 없이 파일만 보내면 파일 이름을 본문으로 둡니다(둘 이상이면 "파일 N개"를 쓴 사람의 언어로, 보는 사람 언어로 그리게 번역 칸을 함께 잠가요).
+    const fileCount = !text && files.length > 1 ? sharedText('notes.files.count', { n: files.length }) : null;
+    const content = { text: text || (files.length ? (fileCount ? fileCount.text : files[0].name) : '') };
     if (!content.text) throw refuse('empty', 'errors.empty');
     if (files.length) content.files = files;
     if (poll) content.poll = poll;
     if (ladder) content.ladder = ladder;
     if (game) content.game = gameContent(game);
     // 번역 칸(l10n.mjs): 본문 글자가 그 글인 메시지에만(투표·사다리·게임은 본문을 앱이 만듦). 모양이 맞지 않으면 버려요(text 는 그대로 가요).
-    const l10n = poll || ladder || game ? null : fileCount || cleanL10n(b.l10n);
+    const l10n = poll || ladder || game ? null : fileCount?.l10n || cleanL10n(b.l10n);
     if (l10n) content.l10n = l10n;
     const given = b.meta && typeof b.meta === 'object' && !Array.isArray(b.meta) ? b.meta : null;
     if (kind === 'ai_draft') {
@@ -1173,7 +1173,7 @@ export class Content {
       if (quotes.length) out.meta.quotes = quotes;
       out.body = withoutTail(text, content.quotes.length);
     }
-    // 번역 칸(l10n.mjs): 본문이 그 글인 메시지에서, 잠긴 text 와 맞을 때만 붙여요(l10nMatches: ko 사전으로 그린 글 === text).
+    // 번역 칸(l10n.mjs): 본문이 그 글인 메시지에서, 잠긴 text 와 맞을 때만 붙여요(l10nMatches: 칸의 lang(없으면 ko) 사전으로 그린 글 === text).
     // 맞는지를 보면 보이는 글과 찾기·AI·복사·신고가 읽는 text 가 다른 말일 수 없어서, 글쓴이나 글 종류로는 막지 않아요.
     // 3.3 의 흐름 메모처럼 사람 계정으로(그 사람의 Mac 이) 올리는 글도 번역 칸을 실을 수 있어야 하기 때문이에요.
     if (!['decision', 'decision_request'].includes(m.kind) && !out.meta.game) {
@@ -1346,7 +1346,7 @@ export class Content {
     const { body, keyVersion, ...out } = p;
     // body 는 공지 줄의 한 줄 미리보기, full 은 펼쳤을 때 보여 줄 원문(줄바꿈·코드 블록 그대로)입니다.
     // svcName: 서비스 봇 글이면 서버가 실은 봇 이름(서버 pinsOut). 받은 값만 한 줄로 다듬어요.
-    // l10n: 화면이 보는 사람 언어로 다시 그리는 데 써요(l10n.mjs, body·full 은 한국어 그대로).
+    // l10n: 화면이 보는 사람 언어로 다시 그리는 데 써요(l10n.mjs, body·full 은 저장된 글 그대로).
     return { ...out, ...svcNameField(p), title: m.meta.title || '', body: oneLine(m.body, 140), full: typeof m.body === 'string' ? m.body : '', ...(m.locked ? { locked: m.locked } : {}), ...(m.l10n ? { l10n: m.l10n } : {}) };
   }
 
@@ -1356,7 +1356,7 @@ export class Content {
     // id: 그 글의 번호(내 AI 바로 쓰기를 켠 때의 기준 번호를 잡는 데 씁니다. autoAnswer.mjs)
     // 서비스 봇 글(meta.svcBot)은 봇 이름(svcName)을 실어요. 줄인 사본에는 meta 가 없어 목록이 "○○님의 봇"으로 보이지 않게(서비스 봇 v2 설계안 2.3 가).
     const svc = svcNameField(m);
-    // l10n·meta.game: 화면이 보는 사람 언어로 다시 그리는 데 써요(l10n.mjs messageText, body 는 한국어 그대로).
+    // l10n·meta.game: 화면이 보는 사람 언어로 다시 그리는 데 써요(l10n.mjs messageText, body 는 저장된 글 그대로).
     return { id: m.id, authorName: m.authorName, authorIsAi: m.authorIsAi, ...svc, ...(m.authorIsAi && !svc.svcName && typeof m.authorBotAlias === 'string' && m.authorBotAlias ? { authorBotAlias: m.authorBotAlias.slice(0, 40) } : {}), kind: m.kind, body: oneLine(m.body, LAST_PREVIEW_MAX), createdAt: m.createdAt, ...(m.locked ? { locked: m.locked } : {}),
       ...previewFields(m) };
   }

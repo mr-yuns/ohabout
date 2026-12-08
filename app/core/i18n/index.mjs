@@ -2,7 +2,7 @@
 // 이 폴더를 고치면 server/src/i18n 도 같이 바꿉니다(app/test/i18nShare.test.mjs 가 두 폴더가 같은지 봄).
 // 번역 모듈: 키로 문구를 찾고, 자리표시자·복수형·날짜·숫자를 로케일에 맞춰 채워요.
 // 언어 팩은 packs.mjs 의 등록표에서 읽어요. 빠진 키는 그 언어 → meta.fallback(이어서) → en → ko 순서로 찾아요.
-import { PACKS, DEFAULT_LOCALE } from './packs.mjs';
+import { PACKS, DEFAULT_LOCALE, isLocale } from './packs.mjs';
 import { subjectJosa } from './josa.mjs';
 
 const BUILTIN = Object.fromEntries(Object.entries(PACKS).map(([code, p]) => [code, p.dict]));
@@ -123,6 +123,30 @@ export const has = (key) => current.has(key);
 t.has = has;
 
 let koI18n = null;
-/** 화면 언어와 상관없이 한국어로 풀어요(AI 로 가는 글·옛 앱이 읽는 글·잠긴 본문처럼 기기를 떠나는 글은 한국어를 지켜요). 처음 쓸 때 만들어요(불러올 때 t 를 부르지 않음). */
+/**
+ * 화면 언어와 상관없이 한국어로 풀어요: AI 로 가는 프롬프트·지시 글, 코드가 글자로 다시 읽는 표시처럼 한국어로 둬야 하는 글만.
+ * 다른 구성원·기기가 읽는 공유 글은 쓴 사람의 언어로 저장해요(sharedText·sharedTextIn). 처음 쓸 때 만들어요(불러올 때 t 를 부르지 않음).
+ */
 export const koT = (key, params) => (koI18n ||= createI18n('ko')).t(key, params);
 koT.has = (key) => (koI18n ||= createI18n('ko')).has(key);
+
+// 언어마다 한 번만 만드는 번역기(공유 글을 그 언어로 그리거나 견줄 때). 처음 쓸 때 만들어요(불러올 때 t 를 부르지 않음).
+const byLang = new Map();
+/** 등록된 언어 코드의 번역기(createI18n 결과, 만들어 둔 것을 다시 씀). 등록되지 않은 코드는 null. */
+export function i18nFor(lang) {
+  if (!isLocale(lang)) return null;
+  if (!byLang.has(lang)) byLang.set(lang, createI18n(lang));
+  return byLang.get(lang);
+}
+
+/**
+ * 공유 글(다른 구성원·다른 기기가 읽게 저장하는 글)을 쓴 사람의 언어 lang 으로 그리고 번역 재료를 함께 돌려줘요.
+ * → { text, l10n: { key, params, lang } }. 등록되지 않은 lang 은 'ko'(lang 없는 옛 자료와 같은 뜻).
+ * 서버는 요청의 언어(requestLocale)를, 앱은 sharedText(지금 화면 언어)를 써요. 이 키의 글은 기기 시간대·ICU 에 기대면 안 돼요(l10n.mjs l10nMatches).
+ */
+export function sharedTextIn(lang, key, params = {}) {
+  const tr = i18nFor(lang) || i18nFor('ko');
+  return { text: tr.t(key, params), l10n: { key, params, lang: tr.locale } };
+}
+/** 공유 글을 이 기기의 지금 언어(쓴 사람의 언어)로: sharedTextIn(getLocale(), key, params). */
+export const sharedText = (key, params = {}) => sharedTextIn(current.locale, key, params);

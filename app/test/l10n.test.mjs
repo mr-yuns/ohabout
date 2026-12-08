@@ -60,8 +60,8 @@ test('i18n has: 찾는 순서(그 언어 → en → ko)에 글이 있는 키만 
 });
 
 test('withL10n: 글과 번역 칸을 함께 만들고, cleanL10n 은 맞는 모양만 남겨요', () => {
-  assert.deepEqual(withL10n(KO_TEXT, KEY, PARAMS), { text: KO_TEXT, l10n: { key: KEY, params: PARAMS } });
-  assert.deepEqual(withL10n('글', 'games.b'), { text: '글', l10n: { key: 'games.b', params: {} } });
+  assert.deepEqual(withL10n(KO_TEXT, KEY, PARAMS), { text: KO_TEXT, l10n: { key: KEY, params: PARAMS, lang: 'ko' } });
+  assert.deepEqual(withL10n('글', 'games.b'), { text: '글', l10n: { key: 'games.b', params: {}, lang: 'ko' } });
   assert.deepEqual(cleanL10n({ key: KEY, params: PARAMS }), { key: KEY, params: PARAMS });
   assert.deepEqual(cleanL10n({ key: 'games.b' }), { key: 'games.b', params: {} });
   assert.deepEqual(cleanL10n({ key: 'games.b', params: { n: 3, ok: true, s: '', at: 1765155600000 } }), { key: 'games.b', params: { n: 3, ok: true, s: '', at: 1765155600000 } });
@@ -121,8 +121,8 @@ test('보내기: l10n 은 잠긴 본문에만 들어가고, 서버로 가는 요
   const wire = JSON.stringify(posted);
   for (const leak of [KEY, 'Dana', 'l10n', '무르자고']) assert.ok(!wire.includes(leak), leak);
   const opened = content.openMessage(row(posted.body, { kind: 'ai_note', authorIsAi: true, meta: { shared: true } }));
-  assert.equal(opened.body, KO_TEXT); // 저장·찾기·AI 가 읽는 body 는 한국어 그대로
-  assert.deepEqual(opened.l10n, { key: KEY, params: PARAMS });
+  assert.equal(opened.body, KO_TEXT); // 저장·찾기·AI 가 읽는 body 는 쓴 사람의 언어(여기서는 ko) 그대로
+  assert.deepEqual(opened.l10n, { key: KEY, params: PARAMS, lang: 'ko' });
   assert.equal(messageText(opened, createI18n('en').t), EN_TEXT);
   assert.equal(messageText(opened, createI18n('ko').t), KO_TEXT);
   // 보낼 때 모양이 틀린 칸은 버려요(글은 그대로 감)

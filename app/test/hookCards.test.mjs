@@ -5,7 +5,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createI18n, getLocale, koT, setLocale } from '../core/i18n/index.mjs';
-import { cleanL10n, l10nMatches, L10N_KEY_PREFIXES, L10N_PARAMS_MAX, messageText, renderL10n } from '../core/l10n.mjs';
+import { cleanL10n, l10nMatches, L10N_KEY_PREFIXES, L10N_PARAMS_MAX, messageText, renderL10n, sharedTextIn } from '../core/l10n.mjs';
 import { GH_EVENT_LABEL } from '../core/hookPresets/github.mjs';
 import { GL_EVENT_LABEL } from '../core/hookPresets/gitlab.mjs';
 import { JIRA_EVENT_LABEL } from '../core/hookPresets/jira.mjs';
@@ -19,7 +19,6 @@ const original = getLocale();
 after(() => setLocale(original));
 const en = createI18n('en').t;
 // en 일정 시각: 보는 사람(이 기기)의 시간대·언어
-const viewerTime = (ms) => createI18n('en').date(ms, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 const START = '2026-12-03T01:00:00Z';
 
 // 카드 하나 → { text, l10n }: 웹훅은 toMessage 의 text·l10n, 연결 이벤트는 rawText·rawL10n
@@ -73,18 +72,27 @@ test('영어 대표 글: 프리셋마다 한 줄씩', () => {
   assert.equal(say(EVENT_CASES, 'jira.transitioned'), '[Jira] OPS-7 [Bug] Status changed · Disk is full · To Do → In Progress · Park\nhttps://acme.atlassian.net/browse/OPS-7');
   assert.equal(say(EVENT_CASES, 'slack.channel'), '[Slack] #dev New message · Choi\ndeploy is ready\nhttps://acme.slack.com/archives/C01/p1');
   assert.equal(say(EVENT_CASES, 'gmail.nosubject'), '[Gmail] New email · Boss <boss@​acme.com>\nSubject: (no subject)');
-  assert.equal(say(EVENT_CASES, 'cal.soon'), `[Google Calendar] Starts in 10 minutes · Weekly sync\n${viewerTime(Date.parse(START))}\nhttps://calendar.google.com/event?eid=1`);
+  assert.equal(say(EVENT_CASES, 'cal.soon'), `[Google Calendar] Starts in 10 minutes · Weekly sync\nThu, Dec 3, 10:00 AM GMT+9\nhttps://calendar.google.com/event?eid=1`);
   assert.equal(say(EVENT_CASES, 'cal.allday'), '[Google Calendar] New invitation · Weekly sync\n2026-12-25 (all day)\nhttps://calendar.google.com/event?eid=1');
 });
 
-test('일정 시각: en 은 보는 사람의 시간대로, ko 는 봇 주인 Mac 의 시간대로(l10nMatches 는 ko 글만 견줌)', () => {
+test('일정 시각: ko·en 모두 봇 주인 Mac 의 시간대로(en 은 시차를 함께 적고, 쓴 언어의 글로 l10nMatches)', () => {
   const ev = { summary: 'Sync', start: { dateTime: START } };
   const card = (tz, minutes = 5) => calendarEventText(ev, { kind: 'soon', tz, minutes });
   const seoul = card('Asia/Seoul');
   const ny = card('America/New_York');
-  // en: 두 카드 모두 이 기기(보는 사람)의 시간대 글
-  for (const r of [seoul, ny]) assert.equal(renderL10n({ text: r.rawText, l10n: r.rawL10n }, en), `[Google Calendar] Starts in 5 minutes · Sync\n${viewerTime(Date.parse(START))}`);
-  assert.match(viewerTime(Date.parse(START)), /GMT|UTC|[A-Z]{3}/, '시간대 이름이 보여요');
+  // en: 봇 주인 Mac 의 시간대와 시차(읽는 기기의 시간대·ICU 와 무관)
+  assert.equal(renderL10n({ text: seoul.rawText, l10n: seoul.rawL10n }, en), '[Google Calendar] Starts in 5 minutes · Sync\nThu, Dec 3, 10:00 AM GMT+9');
+  assert.equal(renderL10n({ text: ny.rawText, l10n: ny.rawL10n }, en), '[Google Calendar] Starts in 5 minutes · Sync\nWed, Dec 2, 8:00 PM GMT-5');
+  assert.equal(en('hooks.when', { ms: Date.parse(START), tz: 'UTC' }), 'Thu, Dec 3, 1:00 AM UTC');
+  assert.equal(en('hooks.when', { ms: Date.parse('2026-12-02T18:35:00Z'), tz: 'Asia/Kolkata' }), 'Thu, Dec 3, 12:05 AM GMT+5:30');
+  assert.equal(en('hooks.when', { ms: Date.parse('2026-12-03T12:00:00Z'), tz: 'UTC' }), 'Thu, Dec 3, 12:00 PM UTC');
+  assert.equal(en('hooks.when', { ms: Date.parse(START), tz: 'Not/AZone' }), '2026-12-03T01:00:00.000Z');
+  for (const tz of ['Asia/Seoul', 'America/New_York', 'UTC']) {
+    const r = card(tz);
+    const w = sharedTextIn('en', r.rawL10n.key, r.rawL10n.params);
+    assert.ok(l10nMatches(w.l10n, w.text), `en ${tz}`);
+  }
   // ko: 봇 주인 Mac 의 시간대(예전 글 그대로)
   assert.match(seoul.rawText, /\n12\/3\(목\) 10:00$/);
   assert.match(ny.rawText, /\n12\/2\(수\) 20:00$/);

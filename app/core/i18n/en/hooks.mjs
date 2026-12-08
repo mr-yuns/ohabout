@@ -45,13 +45,25 @@ const glLabel = (p) => (Object.hasOwn(GL_LK, p.lk) ? GL_LK[p.lk](p) : p.label);
 const eventHead = (name, label, what, p) => `[${name}] ${label} ${what}${p.title ? ` · ${p.title}` : ''}${p.workflow ? ` · ${p.workflow}` : ''}${p.environment ? ` · ${p.environment}` : ''}${p.labelName ? ` · ${p.labelName}` : ''}${after(p.who)}`;
 const raw = (head, url) => [head, url].filter(Boolean).join('\n');
 
-// When an event starts, in the viewer's language and time zone (the zone name is shown). The Korean text uses the bot owner's Mac zone (p.tz).
+// When an event starts (Mon, Dec 3, 10:00 AM GMT+9), in the bot owner's Mac zone (p.tz, UTC when missing).
+// Stored text is re-rendered on every reading device and compared with the stored text (l10nMatches), so it must not depend on
+// the device's zone or ICU version: Intl only reads the numeric parts in that zone (en-US, h23), and the words and offset are built here.
 // All-day events show the date; no time at all shows nothing.
-const when = (p, h) => {
+const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const when = (p) => {
   const ms = Number(p.ms);
   if (!(ms > 0)) return p.day ? `${p.day} (all day)` : '';
   try {
-    return h.date(ms, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    const minute = Math.floor(ms / 60000) * 60000;
+    const f = new Intl.DateTimeFormat('en-US', { timeZone: typeof p.tz === 'string' && p.tz ? p.tz : 'UTC', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    const x = Object.fromEntries(f.formatToParts(new Date(minute)).map((part) => [part.type, Number(part.value)]));
+    const local = new Date(Date.UTC(x.year, x.month - 1, x.day, x.hour % 24, x.minute));
+    const off = Math.round((local.getTime() - minute) / 60000);
+    const abs = Math.abs(off);
+    const zone = off ? `GMT${off < 0 ? '-' : '+'}${Math.floor(abs / 60)}${abs % 60 ? `:${String(abs % 60).padStart(2, '0')}` : ''}` : 'UTC';
+    const hour = local.getUTCHours();
+    return `${WEEKDAY[local.getUTCDay()]}, ${MONTH[local.getUTCMonth()]} ${local.getUTCDate()}, ${hour % 12 || 12}:${String(local.getUTCMinutes()).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'} ${zone}`;
   } catch { return new Date(ms).toISOString(); }
 };
 
