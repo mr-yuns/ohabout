@@ -469,7 +469,7 @@ export default {
     chainHelp: '새 채널에서 봇이 다른 구성원의 봇을 불러 의견을 주고받아요. 3번까지는 바로 이어지고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요. 채널 정보에서 채널마다 바꿀 수 있어요.',
     platformFooter: (p) => `새 채널·다이렉트 메시지와 플랫폼을 고정하지 않은 곳에서 봇이 이 플랫폼으로 답해요. ‘사용 안 함’이면 그런 곳에서 봇이 쉬어요. 바꿔도 봇은 봇 기억과 최근 메시지로 이어 가요. 봇은 Mac에서 답하므로 Mac에서 연결한 플랫폼을 선택해 주세요.${p.unset ? ' 아직 고르지 않았다면 Mac에서 에이전트를 연결할 때 자동으로 정해져요.' : ''}`,
     platformLoading: 'Mac을 확인하는 중…',
-    platformNoMac: 'Mac을 켜면 고를 수 있는 플랫폼이 보여요.',
+    platformNoMac: 'Mac을 켜면 선택할 수 있는 플랫폼이 보여요.',
     platformNoMacRetry: 'Mac에 연결하지 못했어요. 다시 시도해 주세요.',
     usageLoading: '사용 기록을 불러오는 중…',
     usageRange: (p, h) => `7일 ${h.number(p.n7)}회 · 30일 ${h.number(p.n30)}회`,

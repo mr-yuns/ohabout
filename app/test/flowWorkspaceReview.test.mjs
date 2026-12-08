@@ -497,7 +497,7 @@ test('Codex: 남의 글이 든 흐름 작업 차례를 [실행] 없이 돌리면
   // 열린 범위 확인: 읽기 전용 흐름 작업은 readOnly 여야 하고, 쓰기 흐름 작업은 작업 폴더 쓰기여야 해요
   const ro = { sandbox: { type: 'readOnly', networkAccess: false }, activePermissionProfile: { id: 'ohabout' }, approvalPolicy: 'on-request' };
   assert.equal(threadScopeProblem('chat', ro, { work: true, cwd: '/w', approval: 'read-only', readWork: true }), '');
-  assert.match(threadScopeProblem('chat', ro, { work: true, cwd: '/w', approval: 'auto' }), /참고 폴더 쓰기까지만이 아니에요/);
+  assert.match(threadScopeProblem('chat', ro, { work: true, cwd: '/w', approval: 'auto' }), /참고 폴더에만 쓰도록 제한하지 않았어요/);
   // 조정부: 카드 없이 남의 글 차례(auto) → work, [실행] → work 아님, [매번 묻기로 실행] → work(읽기 전용 프리셋이라 읽기 전용 프로필)
   for (const [opts, answer, wantWork] of [[{ approval: 'auto' }, null, true], [{ approval: 'full-access' }, 'once', false], [{ approval: 'full-access' }, 'ask', true]]) {
     const server = room({ ai: 'codex' });
