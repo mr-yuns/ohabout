@@ -23,7 +23,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CONTINUATION_LOG } from '../../electron/ai/acp.mjs';
-import { ACP_MCP_PATHS, acpMcpProblems } from '../../electron/simHooks.mjs';
+import { ACP_MCP_PATHS, acpMcpProblems, SIM_ISOLATION_LOG, simIsolationLogged } from '../../electron/simHooks.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -42,7 +42,7 @@ export const mcpConfigProblems = (agent, home = HOME) => acpMcpProblems(agent, {
 // Throws unless the agent's own MCP config files are all absent/empty; says which preflight passed.
 function acpPreflight(agent, why) {
   const bad = mcpConfigProblems(agent);
-  if (bad.length) throw new Error(`Refusing to run ${agent} (${why}): its own MCP config would load in your real home: ${bad.join(', ')}. Empty or move those files first.`);
+  if (bad.length) throw new Error(`Refusing to run ${agent} (${why}): its own MCP config or personal instructions would load in your real home: ${bad.join(', ')}. Empty or move those files first.`);
   say({ preflight: 'acp-mcp-config', agent, why, files: ACP_MCP_PATHS[agent].map((f) => `~/${f}`), result: 'absent-or-empty' });
 }
 
@@ -299,6 +299,12 @@ async function harness(ai) {
     await h.signup(ui, 'owner@example.com', 'Kim Owner', password);
     await h.onboarding(ui);
     mark('signed-up');
+    // Isolated runs go past the brief only when the app itself says the isolate hook is active (marker line in the window's main.log).
+    if (isolated) {
+      const marker = join(h.root, 'p1', 'logs', 'main.log');
+      if (!simIsolationLogged(existsSync(marker) ? readFileSync(marker, 'utf8') : '')) throw new Error(`ROOM_TEST_AI_ISOLATE is set but the app did not log "${SIM_ISOLATION_LOG}". Refusing plan/work stages.`);
+      mark('isolation-marker');
+    }
     const B = 'window.room';
     // 내 AI 연결(설치·로그인 확인은 앱이 함: main.mjs ai:connectLocal)
     const connected = await ui.read(`(async () => { await ${B}.connectLocalAgents(${JSON.stringify(ai)}); const p = await ${B}.getPrefs(); return { local: p.localAgents || null, investigateWithMySettings: p.investigateWithMySettings }; })()`);

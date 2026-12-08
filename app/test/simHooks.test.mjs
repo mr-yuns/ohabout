@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readSimHooks, isolatedAiOptions, testDocumentReader, acpMcpProblems, ACP_MCP_PATHS, FLOW_FAST, FLOW_FAST_SERVER, setTestIsolation, testIsolation } from '../electron/simHooks.mjs';
+import { readSimHooks, isolatedAiOptions, testDocumentReader, acpMcpProblems, ACP_MCP_PATHS, ACP_INSTRUCTION_PATHS, FLOW_FAST, FLOW_FAST_SERVER, setTestIsolation, testIsolation, SIM_ISOLATION_LOG, simIsolationLogged } from '../electron/simHooks.mjs';
 import { claudeOptions } from '../electron/ai/claude.mjs';
 import { codexThreadOptions } from '../electron/ai/codex.mjs';
 import { AcpPool } from '../electron/ai/acp.mjs';
@@ -92,7 +92,7 @@ test('(b) Claude: every mode drops user/project settings, plugins and memory and
 test('(c) Codex: question-own, chat and work runs turn the person\'s MCP/plugins/apps/hooks/memory/AGENTS.md off and add only the file\'s servers', () => {
   const extras = { mcpServers: ['atlassian-rovo-mcp', 'mysql-toolbox'], plugins: ['github@openai'] };
   const base = { cwd: '/w', system: 'S', readDirs: ['/x'], extras, own: { approvalPolicy: 'on-request' }, testIsolate: ISO };
-  for (const extra of [{ mode: 'chat' }, { mode: 'chat', work: true }, { mode: 'question-own' }, { mode: 'question-own', mine: true }, { mode: 'question' }, { mode: 'chat', botRun: true }]) {
+  for (const extra of [{ mode: 'chat' }, { mode: 'chat', work: true }, { mode: 'question-own' }, { mode: 'question-own', mine: true }, { mode: 'chat', botRun: true }]) {
     const { config } = codexThreadOptions({ ...base, ...extra });
     const k = JSON.stringify(extra);
     assert.deepEqual(config.mcp_servers, {
@@ -157,17 +157,17 @@ test('(c) ACP: the preflight fails closed before spawning when the agent\'s own 
   writeFileSync(join(home, '.kiro', 'settings', 'mcp.json'), '');
   assert.deepEqual(acpMcpProblems('kiro', { home }), [], 'empty file is fine');
   writeFileSync(join(home, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { jira: { command: 'x' } } }));
-  assert.deepEqual(acpMcpProblems('kiro', { home }), ['.kiro/settings/mcp.json (1 MCP server)']);
+  assert.deepEqual(acpMcpProblems('kiro', { home }), ['~/.kiro/settings/mcp.json (1 MCP server)']);
   mkdirSync(join(home, '.grok'), { recursive: true });
   writeFileSync(join(home, '.grok', 'config.toml'), 'model = "x"\n[mcp_servers.mail]\ncommand = "m"\n');
-  assert.deepEqual(acpMcpProblems('grok', { home }), ['.grok/config.toml (has MCP tables)']);
+  assert.deepEqual(acpMcpProblems('grok', { home }), ['~/.grok/config.toml (has MCP tables)']);
   assert.equal(acpMcpProblems('copilot', { home }).length, 1, 'no known config paths: cannot prove it is clean');
   for (const id of CHAT_PLATFORM_IDS.filter(isAcpPlatform)) assert.ok(Array.isArray(acpMcpProblems(id, { home })), id);
   assert.deepEqual(Object.keys(ACP_MCP_PATHS).sort(), ['antigravity', 'cursor', 'grok', 'kiro']);
 
   const spawned = [];
   const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }, spawned), testIsolation: ISO, mcpCheck: (agent) => acpMcpProblems(agent, { home }) });
-  await assert.rejects(pool.run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', scope: 'room:2', approval: 'deny', askApproval: async () => 'deny' }), (e) => e.code === 'sim_isolation' && /kiro/.test(e.message));
+  await assert.rejects(pool.run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', scope: 'room:2', approval: 'deny', askApproval: async () => 'deny' }), (e) => e.code === 'sim_isolation' && /kiro/.test(e.message) && /~\/\.kiro\/settings\/mcp\.json/.test(e.message));
   await assert.rejects(pool.run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny' }), (e) => e.code === 'sim_isolation');
   assert.deepEqual(spawned, [], 'never spawned');
   // The check only runs with the hook on.
@@ -235,7 +235,7 @@ test('Codex runner: with the hook it reads the installed extras for every mode, 
   const src = readFileSync(new URL('../electron/ai/codex.mjs', import.meta.url), 'utf8');
   assert.match(src, /const testIso = testIsolation\(\);\n  const extras = isolated \|\| testIso \? await installedExtras\(s, signal\) : \{\};/);
   assert.equal((src.match(/testIsolate: testIso \}\)/g) || []).length, 2, 'start/resume and the narrowed resume');
-  assert.match(src, /if \(isolated \|\| testIso\) \{\n    const live = await assertOnlyMcp\(s, tid, signal, \[\.\.\.\(askMcp && mode === 'summary' \? \['ohabout'\] : \[\]\), \.\.\.\(testIso && mode !== 'summary' \? Object\.keys\(testIso\.mcpServers \|\| \{\}\) : \[\]\)\]\);/);
+  assert.match(src, /if \(isolated \|\| testIso\) \{\n    const live = await assertOnlyMcp\(s, tid, signal, \[\.\.\.\(askMcp && mode === 'summary' \? \['ohabout'\] : \[\]\), \.\.\.\(testIso && mode !== 'summary' && mode !== 'question' \? Object\.keys\(testIso\.mcpServers \|\| \{\}\) : \[\]\)\]\);/);
   assert.match(src, /channelChat && mode === 'chat' && !work && system && !testIso\) \{\n    threadSystem = await projectInstructions/);
 });
 
@@ -243,5 +243,97 @@ test('spike harness: brief-only stays the default, ROOM_TEST_AI_ISOLATE makes th
   const src = readFileSync(new URL('../scripts/sim/spike.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /isolate hook is not implemented yet/);
   assert.match(src, /const isolated = !!process\.env\.ROOM_TEST_AI_ISOLATE;/);
-  assert.match(src, /import \{ ACP_MCP_PATHS, acpMcpProblems \} from '\.\.\/\.\.\/electron\/simHooks\.mjs';/);
+  assert.match(src, /import \{ ACP_MCP_PATHS, acpMcpProblems, SIM_ISOLATION_LOG, simIsolationLogged \} from '\.\.\/\.\.\/electron\/simHooks\.mjs';/);
+});
+
+
+const SIM = ISO;
+test('fix 1: the ACP preflight also checks the work folder (same relative paths plus <cwd>/.mcp.json) and fails closed', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'simhooks-home2-'));
+  const cwd = mkdtempSync(join(tmpdir(), 'simhooks-cwd-'));
+  assert.deepEqual(acpMcpProblems('cursor', { home, cwd }), []);
+  writeFileSync(join(cwd, '.mcp.json'), JSON.stringify({ mcpServers: { jira: { command: 'x' }, mail: { command: 'y' } } }));
+  assert.deepEqual(acpMcpProblems('cursor', { home, cwd }), ['<cwd>/.mcp.json (2 MCP servers)']);
+  writeFileSync(join(cwd, '.mcp.json'), '{"mcpServers":{}}');
+  mkdirSync(join(cwd, '.kiro', 'settings'), { recursive: true });
+  writeFileSync(join(cwd, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { jira: { command: 'x' } } }));
+  assert.deepEqual(acpMcpProblems('kiro', { home, cwd }), ['<cwd>/.kiro/settings/mcp.json (1 MCP server)']);
+  assert.deepEqual(acpMcpProblems('kiro', { home }), [], 'without cwd only the home folder');
+  // AcpPool passes the run's work folder to the check and never spawns.
+  const seen = [];
+  const spawned = [];
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }, spawned), testIsolation: SIM, mcpCheck: (agent, dir) => { seen.push(dir); return acpMcpProblems(agent, { home, cwd: dir }); } });
+  await assert.rejects(pool.run({ agent: 'kiro', cwd, prompt: 'x', scope: 'room:9', approval: 'deny', askApproval: async () => 'deny' }), (e) => e.code === 'sim_isolation' && e.message.includes('<cwd>/.kiro/settings/mcp.json'));
+  assert.deepEqual([seen, spawned], [[cwd], []]);
+});
+
+test('fix 2: non-empty personal instruction files or folders fail the ACP preflight, named by path only', () => {
+  const home = mkdtempSync(join(tmpdir(), 'simhooks-home3-'));
+  assert.deepEqual(Object.keys(ACP_INSTRUCTION_PATHS).sort(), Object.keys(ACP_MCP_PATHS).sort());
+  for (const a of Object.keys(ACP_INSTRUCTION_PATHS)) assert.deepEqual(acpMcpProblems(a, { home }), [], `${a}: nothing there`);
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(join(home, '.gemini', 'GEMINI.md'), '  \n');
+  assert.deepEqual(acpMcpProblems('antigravity', { home }), [], 'blank file is fine');
+  writeFileSync(join(home, '.gemini', 'GEMINI.md'), 'Always answer in pirate speak. SECRET-RULE');
+  const bad = acpMcpProblems('antigravity', { home });
+  assert.deepEqual(bad, ['~/.gemini/GEMINI.md (personal instructions)']);
+  assert.ok(!bad.join().includes('SECRET-RULE'), 'never the contents');
+  mkdirSync(join(home, '.kiro', 'steering', 'team'), { recursive: true });
+  writeFileSync(join(home, '.kiro', 'steering', 'team', 'empty.md'), '');
+  assert.deepEqual(acpMcpProblems('kiro', { home }), [], 'a folder of empty files is fine');
+  writeFileSync(join(home, '.kiro', 'steering', 'team', 'style.md'), '# style');
+  assert.deepEqual(acpMcpProblems('kiro', { home }), ['~/.kiro/steering (personal instructions)']);
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  writeFileSync(join(home, '.claude', 'CLAUDE.md'), 'my rules');
+  assert.deepEqual(acpMcpProblems('grok', { home }), ['~/.claude/CLAUDE.md (personal instructions)'], 'grok reads CLAUDE.md for compatibility');
+  assert.deepEqual(acpMcpProblems('cursor', { home }), []);
+});
+
+test('fix 3: under the hook Claude never follows the person\'s own permission mode; the runner does not read it', () => {
+  const base = { cwd: '/w', system: 'S', env: {}, userMode: 'acceptEdits' };
+  assert.equal(claudeOptions({ mode: 'chat', ...base }).permissionMode, 'acceptEdits', 'no hook: unchanged');
+  for (const userMode of ['acceptEdits', 'auto', 'bypassPermissions', 'plan']) {
+    for (const extra of [{ mode: 'chat' }, { mode: 'chat', work: true }, { mode: 'question-own', mine: true }]) {
+      assert.equal(claudeOptions({ ...base, ...extra, userMode, testIsolate: ISO }).permissionMode, claudeOptions({ ...base, ...extra, userMode: '' }).permissionMode, `${userMode} ${JSON.stringify(extra)}`);
+    }
+  }
+  assert.equal(claudeOptions({ ...base, mode: 'chat', userMode: 'bypassPermissions', testIsolate: ISO }).allowDangerouslySkipPermissions, undefined);
+  // The app's own choice for this channel still applies.
+  assert.equal(claudeOptions({ ...base, mode: 'chat', aiOptions: { permission: 'acceptEdits' }, testIsolate: ISO }).permissionMode, 'acceptEdits');
+  const src = readFileSync(new URL('../electron/ai/claude.mjs', import.meta.url), 'utf8');
+  assert.match(src, /userMode: \(\) => \(testIsolation\(\) \? '' : claudeUserMode\(\)\)/);
+});
+
+test('fix 4: Codex question runs under the hook get no file servers (like Claude) and the live check allows none', () => {
+  const extras = { mcpServers: ['jira'], plugins: [] };
+  const q = codexThreadOptions({ mode: 'question', cwd: '/w', system: 'S', extras, testIsolate: ISO });
+  assert.deepEqual(q, codexThreadOptions({ mode: 'question', cwd: '/w', system: 'S', extras, testIsolate: null }));
+  assert.deepEqual(q.config.mcp_servers, { jira: { enabled: false } });
+  assert.ok(codexThreadOptions({ mode: 'question-own', cwd: '/w', system: 'S', extras, testIsolate: ISO }).config.mcp_servers.intranet);
+  const src = readFileSync(new URL('../electron/ai/codex.mjs', import.meta.url), 'utf8');
+  assert.match(src, /testIso && mode !== 'summary' && mode !== 'question' \? Object\.keys\(testIso\.mcpServers/);
+});
+
+test('fix 5: under the hook ACP session list/read return empty without starting the agent', async () => {
+  const spawned = [];
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({}, spawned), testIsolation: ISO, mcpCheck: () => [] });
+  assert.deepEqual(await pool.listSessions({ agent: 'cursor', cwd: process.cwd() }), { supported: false, sessions: [] });
+  assert.deepEqual(await pool.readSession({ agent: 'cursor', sessionId: 's1', cwd: process.cwd() }), []);
+  assert.deepEqual(spawned, []);
+  const plain = await new AcpPool({ spawnAgent: fakeSpawn({}, spawned) }).listSessions({ agent: 'cursor', cwd: process.cwd() });
+  assert.equal(plain.supported, true, 'no hook: unchanged');
+  assert.deepEqual(spawned, ['cursor']);
+});
+
+test('fix 6: the app logs one marker line when the isolate hook is on; the spike harness refuses plan/work without it', () => {
+  assert.equal(SIM_ISOLATION_LOG, 'SIM_ISOLATION on platforms=claude,codex,acp');
+  assert.ok(!/[/\\]|=\S*[/\\]/.test(SIM_ISOLATION_LOG), 'no paths');
+  assert.equal(simIsolationLogged(`2026-12-08T10:00:00.000+09:00 INFO  [sim] ${SIM_ISOLATION_LOG}\n`), true);
+  assert.equal(simIsolationLogged('2026-12-08T10:00:00.000+09:00 INFO  [acp] SIM_ISOLATION on platforms=claude\n'), false);
+  assert.equal(simIsolationLogged(''), false);
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /appLog\.configure\(\{ dir: join\(app\.getPath\('userData'\), 'logs'\) \}\);\nif \(simHooks\.isolate\) appLog\.info\('sim', SIM_ISOLATION_LOG\);/);
+  const spike = readFileSync(new URL('../scripts/sim/spike.mjs', import.meta.url), 'utf8');
+  assert.match(spike, /if \(isolated\) \{\n\s+const marker = join\(h\.root, 'p1', 'logs', 'main\.log'\);\n\s+if \(!simIsolationLogged\(/);
+  assert.ok(spike.indexOf('simIsolationLogged(existsSync(marker)') < spike.indexOf("mark('connected'"), 'checked before the channel and its stages');
 });

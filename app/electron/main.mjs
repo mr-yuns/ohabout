@@ -83,7 +83,7 @@ import { IsolationStatus, publicRows } from './isolationStatus.mjs';
 import { isolationSupported, onIsolationNotice, sweepIsolation } from './ai/isolation.mjs';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { AcpPool } from './ai/acp.mjs';
-import { readSimHooks, setTestIsolation, testDocumentReader, FLOW_FAST } from './simHooks.mjs';
+import { readSimHooks, setTestIsolation, testDocumentReader, FLOW_FAST, SIM_ISOLATION_LOG } from './simHooks.mjs';
 import { createScanner as programStatusScanner, nextStatus as nextProgramStatus, statusPhase, QUERY_REPLY as PROGRAM_STATUS_REPLY } from './programStatus.mjs';
 import { AgentChats } from './agentChats.mjs';
 import { TaskWorktrees } from './taskWorktree.mjs';
@@ -212,6 +212,7 @@ if (devEnv('ROOM_USER_DATA')) {
 app.setPath('sessionData', app.getPath('userData'));
 // 앱 기록: 데이터 폴더의 logs/main.log (appLog.mjs). 대화 내용·열쇠·토큰은 남기지 않습니다.
 appLog.configure({ dir: join(app.getPath('userData'), 'logs') });
+if (simHooks.isolate) appLog.info('sim', SIM_ISOLATION_LOG); // dev-only marker the sim harness checks before plan/work stages
 // 두 번 실행 막기: 같은 데이터 폴더로 ohabout이 이미 떠 있으면(터미널·open -n·다른 곳의 앱 사본) 이 실행은 그 창을 앞으로 가져오고 바로 끝냅니다.
 // 두 앱이 대화 보관소·내 AI 기록·설정을 함께 쓰면 기록이 깨집니다. 잠금은 데이터 폴더에 생기므로 폴더를 옮긴(정한) 뒤에, 그리고 그 폴더의
 // 무엇(남은 AI 프로세스 정리, 설정 다듬기)도 건드리기 전에 겁니다. 개발 실행에서 ROOM_USER_DATA 를 다르게 주면 폴더가 달라 따로 뜹니다.

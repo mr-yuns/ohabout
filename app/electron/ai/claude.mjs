@@ -604,7 +604,8 @@ export function chatPostToolUse({ cwd, onEditDone }) {
 // testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): every run loads no user/project settings, instructions,
 // memory, plugins or MCP, only the file's MCP servers. null (default when the hook is off) leaves the options unchanged.
 export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], mcp = null, testIsolate = testIsolation(), ...args }) {
-  const options = claudeOptionsBase(args);
+  // Sim isolation: never follow the person's own permission mode (defaultMode in ~/.claude/settings.json); the app's own default applies.
+  const options = claudeOptionsBase(testIsolate ? { ...args, userMode: '' } : args);
   if (args.mode === 'ask') {
     options.mcpServers = { ohabout: mcp?.ohabout };
     options.allowedTools = [...ASK_ALLOWED];
@@ -1295,7 +1296,8 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
 }
 
 // 시험에서 바꿔 끼우는 자리(가짜 SDK query·실행 파일 찾기·내 Claude 설정의 권한 모드). 앱에서는 늘 실제 것을 씁니다.
-const claudeDeps = { query, locate, userMode: () => claudeUserMode(), summariesUnset: () => claudeSummariesUnset(), userLogin: () => claudeUserLogin(), isolate: (platform, opts) => prepareIsolation(platform, opts) };
+// userMode: under the dev-only sim isolation hook the person's ~/.claude/settings.json defaultMode is never read (the app's own default).
+const claudeDeps = { query, locate, userMode: () => (testIsolation() ? '' : claudeUserMode()), summariesUnset: () => claudeSummariesUnset(), userLogin: () => claudeUserLogin(), isolate: (platform, opts) => prepareIsolation(platform, opts) };
 // 안전 실행: SDK 가 띄우려는 Claude Code 를 sandbox-exec 로 감싸요. 환경은 격리의 것(임시 홈 등)에 SDK 가 붙인 표지 변수만 더해요.
 const SDK_ENV = /^(CLAUDE_CODE_ENTRYPOINT|CLAUDE_AGENT_SDK_\w+|CLAUDE_CODE_SDK_\w+|CLAUDE_CODE_DISABLE_\w+|DISABLE_\w+)$/;
 export function isolatedSpawn(iso, o) {

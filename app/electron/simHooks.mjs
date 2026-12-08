@@ -4,7 +4,7 @@
 //   ROOM_TEST_READ_DOCS=<folder>     channel links are read from <folder>/<host>/<path> instead of the network
 //   ROOM_TEST_FLOW_FAST=1            the flow's human waits (5 min, 30 min, 2 min, ...) use the short FLOW_FAST values
 // Read with the devEnv rule of main.mjs: a packaged app ignores all of them.
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, relative, isAbsolute, resolve, sep } from 'node:path';
@@ -43,6 +43,11 @@ function parseServers(text, file) {
   }
   return out;
 }
+
+// The one main.log line (context "sim") the app writes when ROOM_TEST_AI_ISOLATE is active: no paths or values. The spike harness and
+// the sim runner refuse plan/work stages unless the window's main.log has it (simIsolationLogged).
+export const SIM_ISOLATION_LOG = 'SIM_ISOLATION on platforms=claude,codex,acp';
+export const simIsolationLogged = (logText) => String(logText || '').split('\n').some((line) => line.trimEnd().endsWith(`[sim] ${SIM_ISOLATION_LOG}`));
 
 // The isolation the runners use (main.mjs sets it once at start; null = hook off).
 let current = null;
@@ -106,23 +111,55 @@ export const ACP_MCP_PATHS = {
   antigravity: ['.gemini/config/mcp_config.json', '.gemini/antigravity/mcp_config.json', '.gemini/antigravity-cli/mcp_config.json', '.gemini/settings.json'],
 };
 
-/** The agent's own MCP config files that would load in the real home (never their contents). Agents without known paths cannot be checked. */
-export function acpMcpProblems(agent, { home = homedir(), read = (p) => readFileSync(p, 'utf8'), exists = existsSync } = {}) {
+// Personal instruction, rule, steering and memory files each ACP platform loads from the home folder (files or folders of files).
+// Sources: grok — its bundled docs (~/.grok/docs user-guide 01, 05, 12): ~/.grok/AGENTS.md, $GROK_HOME/rules/, ~/.claude/rules/ and
+// ~/.cursor/rules/ (compat), CLAUDE.md files (compat, so ~/.claude/CLAUDE.md), ~/.grok/memory-v2/; cursor — ~/.cursor/rules/;
+// kiro — kiro-cli strings: ~/.kiro/steering/; antigravity — Gemini's ~/.gemini/GEMINI.md. Not proven complete: a platform may read more.
+export const ACP_INSTRUCTION_PATHS = {
+  cursor: ['.cursor/rules'],
+  grok: ['.grok/AGENTS.md', '.grok/rules', '.grok/memory-v2', '.claude/CLAUDE.md', '.claude/rules', '.cursor/rules'],
+  kiro: ['.kiro/steering'],
+  antigravity: ['.gemini/GEMINI.md'],
+};
+
+/**
+ * Why the agent could load the person's own setup (never file contents; labels only: ~/<rel> or <cwd>/<rel>). [] = clean.
+ * - MCP config files (ACP_MCP_PATHS) in the home folder and, when cwd is given, the same relative paths under cwd plus <cwd>/.mcp.json.
+ * - Non-empty personal instruction files or folders (ACP_INSTRUCTION_PATHS) in the home folder.
+ * Agents without known paths cannot be checked and always fail.
+ */
+export function acpMcpProblems(agent, { home = homedir(), cwd = '', read = (p) => readFileSync(p, 'utf8'), exists = existsSync, list = (p) => readdirSync(p, { withFileTypes: true }), size = (p) => statSync(p).size } = {}) {
   const paths = ACP_MCP_PATHS[agent];
   if (!paths) return [`no known MCP config paths for ${agent}`];
   const bad = [];
-  for (const rel of paths) {
+  const roots = [['~', home], ...(cwd && resolve(cwd) !== resolve(home) ? [['<cwd>', cwd]] : [])];
+  for (const [label, root] of roots) {
+    for (const rel of label === '<cwd>' ? [...paths, '.mcp.json'] : paths) {
+      const p = join(root, rel);
+      const name = `${label}/${rel}`;
+      if (!exists(p)) continue;
+      let txt;
+      try { txt = read(p); } catch { bad.push(`${name} (unreadable)`); continue; }
+      if (!txt.trim()) continue;
+      if (rel.endsWith('.toml')) { if (/^\s*\[\s*mcp(_servers)?\s*[.\]]/m.test(txt)) bad.push(`${name} (has MCP tables)`); continue; }
+      try {
+        const o = JSON.parse(txt);
+        const n = [o?.mcpServers, o?.servers, o?.mcp_servers].filter((x) => x && typeof x === 'object').reduce((a, x) => a + Object.keys(x).length, 0);
+        if (n > 0) bad.push(`${name} (${n} MCP server${n > 1 ? 's' : ''})`);
+      } catch { bad.push(`${name} (not parseable)`); }
+    }
+  }
+  // A folder counts when any file in it (two levels deep) is non-empty; a file when it has non-blank text.
+  const filled = (p, depth = 0) => {
+    let entries;
+    try { entries = list(p); } catch {
+      try { return !!read(p).trim(); } catch { return true; }
+    }
+    return entries.some((e) => (e.isDirectory() ? depth < 2 && filled(join(p, e.name), depth + 1) : (() => { try { return size(join(p, e.name)) > 0; } catch { return true; } })()));
+  };
+  for (const rel of ACP_INSTRUCTION_PATHS[agent] || []) {
     const p = join(home, rel);
-    if (!exists(p)) continue;
-    let txt;
-    try { txt = read(p); } catch { bad.push(`${rel} (unreadable)`); continue; }
-    if (!txt.trim()) continue;
-    if (rel.endsWith('.toml')) { if (/^\s*\[\s*mcp(_servers)?\s*[.\]]/m.test(txt)) bad.push(`${rel} (has MCP tables)`); continue; }
-    try {
-      const o = JSON.parse(txt);
-      const n = [o?.mcpServers, o?.servers, o?.mcp_servers].filter((x) => x && typeof x === 'object').reduce((a, x) => a + Object.keys(x).length, 0);
-      if (n > 0) bad.push(`${rel} (${n} MCP server${n > 1 ? 's' : ''})`);
-    } catch { bad.push(`${rel} (not parseable)`); }
+    if (exists(p) && filled(p)) bad.push(`~/${rel} (personal instructions)`);
   }
   return bad;
 }

@@ -672,9 +672,9 @@ export function workReadOnly(approval, own = {}) {
   return chatAccess(approval || '', own || {}).sandbox === 'read-only';
 }
 
-// testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): every non-summary run gets isolationConfig(extras) on top
-// (the installed MCP servers, plugins, apps, hooks, memories, web search and project AGENTS.md off) plus only the file's MCP servers.
-// Summaries are isolated already. null leaves the options unchanged.
+// testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): chat, work and question-own runs get isolationConfig(extras)
+// on top (the installed MCP servers, plugins, apps, hooks, memories, web search and project AGENTS.md off) plus only the file's MCP servers.
+// Summaries and question runs are isolated already and get no servers (like Claude, which denies MCP in question runs). null = unchanged.
 export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false, askMcp = null, testIsolate = null }) {
   const isolated = mode === 'question' || mode === 'summary';
   const investigating = mode !== 'chat';
@@ -720,7 +720,7 @@ export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs
     const config = { ...tuned.config, ...pinned, ...permissionsWith(readDirs, { denySensitive: investigating, cwd }), ...iso };
     options = { cwd, config, ...approval, developerInstructions: system };
   }
-  if (testIsolate && mode !== 'summary') options = isolatedAiOptions('codex', options, { ...testIsolate, off: isolationConfig(extras) });
+  if (testIsolate && mode !== 'summary' && mode !== 'question') options = isolatedAiOptions('codex', options, { ...testIsolate, off: isolationConfig(extras) });
   // 질문 조사·할 일 제안·요약은 기록을 남기지 않는 일회용 스레드(Codex 앱 목록에 쌓이지 않게). 방의 세션은 내 대화·흐름 작업의 것 하나입니다.
   // noRecord(다른 사람의 글이 실리는 실행)는 그 밖의 실행에도 일회용을 겹쳐 겁니다.
   if (mode !== 'chat' || noRecord) options.ephemeral = true;
@@ -1508,7 +1508,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   }
   // 안전 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
   if (isolated || testIso) {
-    const live = await assertOnlyMcp(s, tid, signal, [...(askMcp && mode === 'summary' ? ['ohabout'] : []), ...(testIso && mode !== 'summary' ? Object.keys(testIso.mcpServers || {}) : [])]);
+    const live = await assertOnlyMcp(s, tid, signal, [...(askMcp && mode === 'summary' ? ['ohabout'] : []), ...(testIso && mode !== 'summary' && mode !== 'question' ? Object.keys(testIso.mcpServers || {}) : [])]);
     if (askMcp && mode === 'summary' && !live.includes('ohabout')) throw new CodexError(tr('agents.codex.noMcp'), 'nomcp');
   }
   // 쓰는 스레드 번호를 일을 시키기 전에 알립니다(부른 쪽이 '사용 중'으로 두게).

@@ -698,7 +698,7 @@ export class AcpPool {
   /** testIsolation (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): before spawning, mcpCheck(agent) must find the agent's own
    *  MCP config files absent or empty (otherwise fail closed, never spawn); sessions get only the file's MCP servers (tool-less runs get none).
    *  null leaves everything unchanged. */
-  constructor({ spawnAgent = spawnPlatform, clientInfo = { name: 'ohabout', title: 'ohabout', version: '1.0.0' }, idleMs = ACP_IDLE_MS, onSettings = null, knownIds = null, allowRisky = null, onAuth = null, testIsolation = null, mcpCheck = (agent) => acpMcpProblems(agent) } = {}) {
+  constructor({ spawnAgent = spawnPlatform, clientInfo = { name: 'ohabout', title: 'ohabout', version: '1.0.0' }, idleMs = ACP_IDLE_MS, onSettings = null, knownIds = null, allowRisky = null, onAuth = null, testIsolation = null, mcpCheck = (agent, cwd) => acpMcpProblems(agent, { cwd }) } = {}) {
     this.testIsolation = testIsolation;
     this.mcpCheck = mcpCheck;
     this.onAuth = onAuth; // onAuth(agent, ok): 세션을 열었으면 ok=true, 로그인이 필요하다고 답했으면 false(화면의 [로그인] 표시)
@@ -748,9 +748,10 @@ export class AcpPool {
     if (e?.a.busy) throw friendly(t('agents.acp.stillWorking'));
     if (e) return { a: e.a, restarted: false, fresh: false };
     if (this.testIsolation) {
-      // Dev-only sim hook: fail closed (never spawn) when the agent's own MCP config could load. Not user-visible copy.
-      const bad = this.mcpCheck(agent);
-      if (bad.length) throw Object.assign(new Error(`Sim isolation: ${agent} has MCP config: ${bad.join(', ')}`), { code: 'sim_isolation' });
+      // Dev-only sim hook: fail closed (never spawn) when the agent's own MCP config (home or work folder) or personal instruction
+      // files could load. Not user-visible copy.
+      const bad = this.mcpCheck(agent, cwd);
+      if (bad.length) throw Object.assign(new Error(`Sim isolation: ${agent} loads own setup: ${bad.join(', ')}`), { code: 'sim_isolation' });
       if (!toolless) mcpServers = isolatedAiOptions(agent, { mcpServers }, this.testIsolation).mcpServers;
     }
     const a = new AcpAgent({ agent, cwd, spawnAgent: this.spawnAgent, clientInfo: this.clientInfo });
@@ -1152,6 +1153,7 @@ export class AcpPool {
    * → { supported, sessions: [{ id, cwd, title, at }] } (최근 것부터, 최대 200개). 목록을 내지 않는 에이전트는 supported: false.
    */
   async listSessions({ agent, cwd, signal = null }) {
+    if (this.testIsolation) return { supported: false, sessions: [] }; // dev-only sim hook: never start the agent to list the person's sessions
     const a = new AcpAgent({ agent, cwd, spawnAgent: this.spawnAgent, clientInfo: this.clientInfo });
     try {
       await a.start({ signal });
@@ -1180,6 +1182,7 @@ export class AcpPool {
    * → [{ type: 'me', text } | { type: 'ai', text, parts }] (오래된 것부터)
    */
   async readSession({ agent, sessionId, cwd, signal = null, quietMs = 400 }) {
+    if (this.testIsolation) return []; // dev-only sim hook: never start the agent to read the person's sessions
     const a = new AcpAgent({ agent, cwd, spawnAgent: this.spawnAgent, clientInfo: this.clientInfo });
     const rows = [];
     let me = null;
