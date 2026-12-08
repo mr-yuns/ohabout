@@ -133,29 +133,54 @@ export function runParts(items) {
 // 요약에서 셀 종류: 고친 파일과 파일 수정 도구는 edit, 이름 없는 도구(other 등)는 "도구 N번 씀"(mcp)에 함께 셉니다.
 const bucketOf = (p) => (p.kind === 'approval' ? 'approval' : p.kind === 'diff' || p.group === 'edit' ? 'edit' : hasDone(p.group) ? p.group : 'mcp');
 const TAIL = ['error', 'denied', 'stopped'];
-/**
- * 이어진 일 한 줄의 요약(Mac 의 접힌 줄과 폰의 도구 한 줄이 함께 씀). parts: 도구·묶음·고친 파일(다른 조각은 건너뜀)
- * 끝났으면 처음 나온 순서대로 "명령 4개 실행함 · 파일 3개 읽음 · 파일 2개 고침", 하는 중이면 label "명령을 실행하는 중"과 target(그 도구의 대상).
- * tail: 실패·거절·멈춤 수([{ status, text: '1개 실패' }]), status: 머리의 표시(groupStatus 와 같은 차례)
- * @returns {{ count, status, label, target, tail, text }} text: 한 줄 글 전체(title·읽기용)
- */
-export function runSummary(parts) {
-  // 답한 승인은 상태(status)로 바꿔 셉니다: 승인함은 "승인 N번", 거절·시간 초과는 꼬리의 "N개 거절함", 멈춤은 "N개 멈춤".
+// 요약이 세는 조각들(답한 승인은 상태로 바꿔 셈)
+function runItems(parts) {
   const asItem = (x) => (settledApproval(x) ? { ...x, status: APPROVED(x.state) ? 'done' : x.state === 'stopped' ? 'stopped' : 'denied' } : x);
-  const items = (parts || []).flatMap((p) => (p.kind === 'group' || p.kind === 'run' ? p.items.flatMap((x) => (x.kind === 'group' ? x.items : [x])) : p.kind === 'tool' || p.kind === 'diff' || settledApproval(p) ? [p] : [])).map(asItem);
-  const seen = new Map(); // 종류 → 센 것(고친 파일은 같은 파일을 한 번만)
+  return (parts || []).flatMap((p) => (p.kind === 'group' || p.kind === 'run' ? p.items.flatMap((x) => (x.kind === 'group' ? x.items : [x])) : p.kind === 'tool' || p.kind === 'diff' || settledApproval(p) ? [p] : [])).map(asItem);
+}
+// 종류 → 센 것(고친 파일은 같은 파일을 한 번만). 거절한 일은 하지 않은 일이라 세지 않고 꼬리에만 둡니다(실패·멈춤은 실제로 돌았으므로 셈).
+function runSeen(items) {
+  const seen = new Map();
   for (const p of items) {
     if (p.kind === 'approval' && p.status !== 'done') continue;
-    // 거절한 일은 하지 않은 일이라 "파일 1개 고침"처럼 세지 않고 꼬리("1개 거절함")에만 둬요(실패·멈춤은 실제로 돌았으므로 셈).
     if (p.status === 'denied') continue;
     const b = bucketOf(p);
     if (!seen.has(b)) seen.set(b, new Set());
     seen.get(b).add(b === 'edit' ? p.file || p.target || p.id : p.id);
   }
-  // 거절·멈춘 승인과 그 도구(거절함·멈춤)는 같은 일 하나라 두 번 세지 않습니다(승인 줄과 도구 줄 가운데 많은 쪽).
-  const count = (st) => (st === 'denied' || st === 'stopped'
-    ? Math.max(items.filter((x) => x.kind !== 'approval' && x.status === st).length, items.filter((x) => x.kind === 'approval' && x.status === st).length)
-    : items.filter((x) => x.status === st).length);
+  return seen;
+}
+// 거절·멈춘 승인과 그 도구(거절함·멈춤)는 같은 일 하나라 두 번 세지 않습니다(승인 줄과 도구 줄 가운데 많은 쪽).
+const runCount = (items, st) => (st === 'denied' || st === 'stopped'
+  ? Math.max(items.filter((x) => x.kind !== 'approval' && x.status === st).length, items.filter((x) => x.kind === 'approval' && x.status === st).length)
+  : items.filter((x) => x.status === st).length);
+
+/**
+ * 끝난 일의 종류별 개수(순수, Mac 이 60개를 넘는 차례의 앞쪽 단계를 뺄 때 폰에 보내는 값). → { kinds: [[종류, 개수]…](처음 나온 순서), error, denied, stopped }
+ * 폰이 countsSummary 로 자기 언어의 한 줄을 만듭니다.
+ */
+export function runCounts(parts) {
+  const items = runItems(parts);
+  return { kinds: [...runSeen(items)].map(([b, set]) => [b, set.size]), error: runCount(items, 'error'), denied: runCount(items, 'denied'), stopped: runCount(items, 'stopped') };
+}
+/** runCounts 의 값 → { label: "명령 4개 실행함 · 파일 3개 읽음", tail: [{ status, text }] } */
+export function countsSummary(c) {
+  const kinds = Array.isArray(c?.kinds) ? c.kinds : [];
+  return {
+    label: kinds.map(([b, n]) => doneText(b, n)).join(' · '),
+    tail: TAIL.map((status) => ({ status, n: Number(c?.[status]) || 0 })).filter((x) => x.n).map(({ status, n }) => ({ status, text: t(`ai.tail.${status}`, { n }) })),
+  };
+}
+
+/**
+ * 이어진 일 한 줄의 요약(Mac 의 접힌 줄과 폰의 단계 줄이 함께 씀). parts: 도구·묶음·고친 파일(다른 조각은 건너뜀)
+ * 끝났으면 처음 나온 순서대로 "명령 4개 실행함 · 파일 3개 읽음", 하는 중이면 label "명령을 실행하는 중"과 target(그 도구의 대상).
+ * @returns {{ count, status, label, target, tail, text }} tail: 실패·거절·멈춤 수, status: 머리의 표시, text: 한 줄 글 전체
+ */
+export function runSummary(parts) {
+  const items = runItems(parts);
+  const seen = runSeen(items);
+  const count = (st) => runCount(items, st);
   const now = items.findLast((x) => x.status === 'running');
   const known = now && (now.kind === 'diff' || hasDone(now.group));
   const label = now ? nowText(bucketOf(now)) : [...seen].map(([b, set]) => doneText(b, set.size)).join(' · ');

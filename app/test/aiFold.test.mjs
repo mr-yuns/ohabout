@@ -225,3 +225,15 @@ test('지난 Claude 대화: 사람이 쓰지 않은 알림(백그라운드 끝�
   ]);
   assert.deepEqual(rows.map((e) => [e.type, e.took || 0]), [['me', 0], ['ai', 60_000], ['ai', 30_000]]);
 });
+
+test('종류별 개수(runCounts)와 그 요약(countsSummary)은 runSummary 의 끝난 요약과 같은 글', async () => {
+  const { runCounts, countsSummary } = await import('../src/lib/aiParts.js');
+  const parts = [tool('r1', 'read'), tool('r2', 'read'), tool('c1', 'command', 'error'), { id: 'd1', kind: 'diff', file: 'a.js', status: 'done' }, { id: 'ap', kind: 'approval', state: 'deny' }];
+  const counts = runCounts(parts);
+  assert.deepEqual(counts.kinds, [['read', 2], ['command', 1], ['edit', 1]]);
+  assert.deepEqual([counts.error, counts.denied, counts.stopped], [1, 1, 0]);
+  const a = countsSummary(counts);
+  const b = runSummary(parts);
+  assert.equal(a.label, b.label);
+  assert.deepEqual(a.tail, b.tail);
+});

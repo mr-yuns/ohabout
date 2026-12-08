@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
+import { REMOTE_BODY_MAX } from '../core/remote.mjs';
 import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace, slimAsk, slimCard } from '../electron/remoteAi.mjs';
 import { readKoSource } from './koSource.mjs';
 
@@ -300,7 +301,7 @@ test('답 줄: 다 끝난 조각으로 만든 한 일 요약(Mac 의 접은 줄�
   const e = slimEntry({ id: 'a', type: 'ai', text: '끝', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done', output: '비밀' }, { id: '2', kind: 'tool', group: 'command', status: 'done' }, { id: '3', kind: 'approval', state: 'once' }, { id: '4', kind: 'diff', file: 'a', status: 'done', diff: '+x' }, { id: '5', kind: 'diff', file: 'b', status: 'done' }] });
   const { parts, ...rest } = e;
   assert.deepEqual(rest, { id: 'a', type: 'ai', text: '끝', changed: 2, note: '파일 1개 읽음 · 명령 1개 실행함 · 승인 1번 · 파일 2개 고침' }); // changed: Mac 의 "파일 N개 바뀜"과 같은 셈
-  assert.deepEqual(parts.map((p) => p.id), ['1', '2', '3', '4', '5']);
+  assert.deepEqual(parts.map((p) => p.id), ['p1', 'p2', 'p3', 'p4', 'p5'], '번호는 차례 안에서 새로 매김');
   assert.ok(!JSON.stringify(e).includes('비밀') && !JSON.stringify(e).includes('+x'), '출력·diff 본문은 보내지 않음');
   assert.equal(slimEntry({ id: 'b', type: 'ai', text: '답', parts: [{ id: 't', kind: 'text', text: '답' }] }).note, undefined, '한 일이 없으면 요약 없음');
   assert.equal(slimEntry({ id: 'c', type: 'me', text: '말', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done' }] }).note, undefined);
@@ -909,4 +910,55 @@ test('폰으로 보내는 한 일 요약(note)은 Mac 언어를 따르고(영어
     assert.equal(getLocale(), 'en');
   } finally { setLocale('ko'); }
   assert.equal(slimEntry({ id: 'a', type: 'ai', text: 'x', parts }).note, '파일 1개 읽음 · 명령 1개 실행함');
+});
+
+test('기록 한 쪽: 긴 한글 답 15개 × 도구 40개도 잠근 body 가 상한(256KB) 안이고, 조각은 새 줄부터 들어가며 결과는 too_big 이 아님', async () => {
+  const t = setup();
+  const entries = [];
+  for (let i = 0; i < 15; i++) {
+    entries.push({ id: `m${i}`, type: 'me', text: `질문 ${i}` });
+    entries.push({ id: `a${i}`, type: 'ai', text: '가'.repeat(4000), parts: Array.from({ length: 40 }, (_, k) => ({ id: `t${i}-${k}`, kind: 'tool', group: 'command', label: '명령 실행', target: `npm test -- 한글 대상 ${k}`.padEnd(100, '가'), status: 'done' })) });
+  }
+  t.deps.soloHistory = async () => ({ entries, cursor: null });
+  const id = await t.ask('solo.history', { key: 'claude:k1', cursor: null });
+  const res = t.resultOf(id);
+  assert.equal(res.ok, true, '조각이 얹혀도 too_big 이 아님');
+  assert.ok(t.sent.every((m) => m.body.length <= REMOTE_BODY_MAX), '잠근 body 가 상한 안');
+  assert.ok(res.value.entries.filter((e) => e.type === 'ai').every((e) => e.note), '조각이 빠진 줄도 note 가 있음');
+  // 글이 작으면 조각이 새 줄부터 들어가고, 안 들어가는 줄은 조각 없이 둠
+  t.sent.length = 0;
+  const small = entries.map((e) => (e.type === 'ai' ? { ...e, text: '답'.repeat(300) } : e));
+  t.deps.soloHistory = async () => ({ entries: small, cursor: null });
+  const page = t.resultOf(await t.ask('solo.history', { key: 'claude:k1', cursor: null })).value.entries.filter((e) => e.type === 'ai');
+  assert.ok(page.at(-1).parts?.length === 40, '가장 새 줄은 조각이 있음');
+  assert.ok(page.some((e) => !e.parts), '예산을 넘는 오래된 줄은 조각 없음');
+  assert.ok(t.sent.every((m) => m.body.length <= REMOTE_BODY_MAX));
+});
+
+test('조각 때문에 too_big 이면 조각을 빼고 한 번 더 보냄(안전망)', () => {
+  const t = setup();
+  const entries = [{ id: 'a1', type: 'ai', text: '답', note: '명령 1개 실행함', parts: Array.from({ length: 3000 }, (_, k) => ({ id: `p${k}`, kind: 'tool', label: '가'.repeat(60), target: '나'.repeat(120), status: 'done' })) }];
+  assert.equal(t.r.emitTo(PHONE, { t: 'result', re: 'x'.repeat(10), ok: true, value: { entries, cursor: null } }), true);
+  const m = t.sent.at(-1);
+  assert.ok(m.body.length <= REMOTE_BODY_MAX);
+  const res = t.results().at(-1);
+  assert.equal(res.ok, true);
+  assert.equal(res.value.entries[0].parts, undefined);
+  assert.equal(res.value.entries[0].note, '명령 1개 실행함');
+});
+
+test('진행: 생각 글은 보내지 않아도 이어 붙인 글에서 제목을 계산해 매 조각에 실음(aiLive 모양: 글은 add 로만 옴)', () => {
+  const t = setup();
+  t.r.watch(PHONE, 'claude:k1');
+  t.r.live('claude:k1', { streamId: 's1', seq: 1, begin: true, kind: 'chat' });
+  t.r.live('claude:k1', { streamId: 's1', seq: 2, changes: [{ id: 'th', part: { id: 'th', kind: 'thinking', done: false }, from: 0, add: '**파일 먼저 보기**\n' }] });
+  t.r.flush('claude:k1');
+  t.r.live('claude:k1', { streamId: 's1', seq: 3, changes: [{ id: 'th', part: { id: 'th', kind: 'thinking', done: false }, from: 18, add: '비밀 생각' }] });
+  t.r.live('claude:k1', { streamId: 's1', seq: 4, changes: [{ id: 'th', part: { id: 'th', kind: 'thinking', done: true, ms: 2000 } }] });
+  t.r.flush('claude:k1');
+  const ch = t.events('stream').flatMap((e) => e.items).flatMap((i) => i.changes || []).filter((c) => c.id === 'th');
+  assert.equal(ch[0].title, '파일 먼저 보기');
+  assert.equal(ch[1].title, '파일 먼저 보기', '글이 더 늘어도 제목 유지');
+  assert.ok(!JSON.stringify(ch).includes('비밀'), '글은 보내지 않음');
+  assert.equal(ch.at(-1).done, true);
 });

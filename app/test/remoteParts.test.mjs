@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { TURN_PARTS_MAX, liveView, slimEntry, slimPage, slimPart, slimTurnParts } from '../electron/remoteAi.mjs';
+import { TURN_PARTS_MAX, capParts, liveView, slimEntry, slimPage, slimPart, slimTurnParts } from '../electron/remoteAi.mjs';
 import { updateTranslator } from '../electron/ai/acp.mjs';
 import { finalParts, liveFeed } from '../electron/ai/feed.mjs';
 import { turnFold } from '../src/lib/aiParts.js';
@@ -24,10 +24,10 @@ test('조각 줄이기: 이름·대상·상태·+/− 만 남기고 출력·입�
   ];
   const { parts } = slimTurnParts({ id: 'e', type: 'ai', text: '끝', parts: input });
   assert.deepEqual(parts.map((p) => p.kind), ['thinking', 'text', 'tool', 'diff', 'todo', 'question', 'notice', 'approval']);
-  assert.deepEqual(parts[0], { id: 'th', kind: 'thinking', done: true, title: '파일 먼저 보기', ms: 4200 });
-  assert.deepEqual(parts[2], { id: 't1', kind: 'tool', label: '명령 실행', target: 'npm test -- case-1', status: 'done', group: 'command', images: 2, exit: 0, ms: 1201 });
-  assert.deepEqual(parts[3], { id: 'df', kind: 'diff', file: 'a.js', added: 3, removed: 1, status: 'done', created: true });
-  assert.deepEqual(parts[5], { id: 'q', kind: 'question', state: 'answered', title: '어느 쪽?' });
+  assert.deepEqual(parts[0], { id: 'p1', kind: 'thinking', done: true, title: '파일 먼저 보기', ms: 4200 });
+  assert.deepEqual(parts[2], { id: 'p3', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test -- case-1', status: 'done', group: 'command', images: 2, exit: 0, ms: 1201 });
+  assert.deepEqual(parts[3], { id: 'p4', kind: 'diff', file: 'a.js', added: 3, removed: 1, status: 'done', created: true });
+  assert.deepEqual(parts[5], { id: 'p6', kind: 'question', state: 'answered', title: '어느 쪽?' });
   const json = JSON.stringify(parts);
   for (const secret of ['SECRET', '비밀스러운', ref, 'input', '/abs/a.js']) assert.ok(!json.includes(secret), `${secret} 은 보내지 않음`);
 });
@@ -44,8 +44,9 @@ test('한 차례에 60개까지(뒤쪽을 남기고 앞은 개수만), 크기는
   const e = slimEntry({ id: 'a', type: 'ai', text: '끝', parts, took: 192_000 });
   assert.equal(e.parts.length, TURN_PARTS_MAX);
   assert.equal(e.partsDropped, 90);
-  assert.equal(e.parts[0].id, 't90');
-  assert.equal(e.parts.at(-1).id, 't149');
+  assert.equal(e.parts[0].id, 'p1', '번호는 차례 안에서 새로 매김');
+  assert.equal(e.parts.length, 60);
+  assert.deepEqual(e.counts.kinds, [['command', 150]], '앞을 뺀 차례는 전체로 센 종류별 개수를 보냄(폰이 자기 언어로 요약)');
   assert.equal(e.took, 192_000);
   assert.ok(e.note, '전체로 센 한 줄 요약(note)은 그대로');
   const size = JSON.stringify(e).length;
@@ -55,15 +56,47 @@ test('한 차례에 60개까지(뒤쪽을 남기고 앞은 개수만), 크기는
   assert.ok(JSON.stringify(worst).length < 24_000, `최악도 24KB 안(지금 ${JSON.stringify(worst).length})`);
 });
 
-test('답이 따로 없는 줄은 끝의 글을 더 길게(밖에 두는 답), 답이 있으면 중간 글은 첫머리만. 멈춘 줄은 글을 said 로만 보냄', () => {
+test('답이 따로 없는 줄은 끝에 이어진 본 글만 길게(2000자), 나머지 중간 글은 160자·잘렸다고 표시. 멈춘 줄은 글을 said 로만 보냄', () => {
   const long = '가'.repeat(900);
-  const noAnswer = slimTurnParts({ id: 'a', type: 'ai', text: '', parts: [tool(1), { id: 'x', kind: 'text', text: long }] });
-  assert.equal(noAnswer.parts[1].text.length, 900);
+  const noAnswer = slimTurnParts({ id: 'a', type: 'ai', text: '', parts: [{ id: 'x0', kind: 'text', text: long }, tool(1), { id: 'x', kind: 'text', text: long }] });
+  assert.equal(noAnswer.parts[0].text.length, 160, '앞의 중간 글은 첫머리만');
+  assert.equal(noAnswer.parts[0].cut, true);
+  assert.equal(noAnswer.parts[2].text.length, 900, '끝의 본 글은 길게');
+  assert.equal(noAnswer.parts[2].cut, undefined);
   const withAnswer = slimTurnParts({ id: 'a', type: 'ai', text: '최종 답', parts: [{ id: 'x', kind: 'text', text: long }, tool(1)] });
   assert.equal(withAnswer.parts[0].text.length, 160);
   const stopped = slimEntry({ id: 's', type: 'error', stopped: true, text: '멈췄어요', parts: [tool(1), { id: 'x', kind: 'text', text: '쓰던 답' }] });
   assert.deepEqual(stopped.parts.map((p) => p.kind), ['tool']);
   assert.equal(stopped.said, '쓰던 답');
+});
+
+test('60개 줄이기: 마지막 할 일·기다리는 승인·돌고 있는 조각·부모는 늘 남기고, 도구·sub 표시는 기록에도 남음', () => {
+  const list = [{ id: 'ag', kind: 'tool', label: '보조', status: 'running' }, { id: 'td', kind: 'todo', items: [] }, { id: 'ap', kind: 'approval', state: 'pending' },
+    ...Array.from({ length: 100 }, (_, i) => ({ id: `k${i}`, kind: 'tool', status: 'done', ...(i === 99 ? { parent: 'old' } : {}) })), { id: 'old', kind: 'tool', status: 'done' }];
+  // 부모는 목록 뒤에 있어도 byId 로 찾아 남김
+  const { parts, dropped } = capParts(list, 10);
+  const ids = parts.map((p) => p.id);
+  for (const id of ['ag', 'td', 'ap', 'k99', 'old']) assert.ok(ids.includes(id), id);
+  assert.equal(parts.length + dropped.length, list.length);
+  assert.ok(parts.length <= 12);
+  const e = slimTurnParts({ id: 'a', type: 'ai', text: '끝', parts: [{ id: 'g', kind: 'tool', tool: 'Task', label: 'x', group: 'agent', status: 'done' }, { id: 'c', kind: 'tool', tool: 'Bash', label: 'x', group: 'command', sub: true, parent: 'g', status: 'done', ms: 2000 }] });
+  assert.equal(e.parts[0].tool, 'Task');
+  assert.deepEqual([e.parts[1].sub, e.parts[1].parent, e.parts[1].tool], [true, 'p1', 'Bash'], 'parent 도 새 번호로');
+});
+
+test('기록 한 쪽: 안 들어가는 큰 줄 하나가 더 오래된 줄의 조각을 지우지 않음(건너뛰고 계속)', () => {
+  const at = (s) => new Date(Date.UTC(2026, 11, 8, 3, 0, s)).toISOString();
+  const rows = (n, len) => Array.from({ length: n }, (_, k) => tool(k, { target: 'T'.repeat(len), id: `r${k}` }));
+  const entries = [
+    { id: 'm0', type: 'me', text: 'q', at: at(0) }, { id: 'a0', type: 'ai', text: '답', at: at(5), parts: rows(3, 20) },
+    { id: 'm1', type: 'me', text: 'q', at: at(10) }, { id: 'a1', type: 'ai', text: '답', at: at(15), parts: rows(60, 120) },
+    { id: 'm2', type: 'me', text: 'q', at: at(20) }, { id: 'a2', type: 'ai', text: '답', at: at(25), parts: rows(3, 20) },
+  ];
+  const page = slimPage(entries, { room: 9_000 });
+  const by = Object.fromEntries(page.map((e) => [e.id, e]));
+  assert.ok(by.a2.parts && by.a0.parts, '작은 줄은 새것·옛것 모두 들어감');
+  assert.equal(by.a1.parts, undefined, '큰 줄만 조각 없음');
+  assert.ok(by.a1.note);
 });
 
 test('차례의 일이 폰에서도 Mac 과 같이 접힘(turnFold 에 줄인 조각을 그대로 넣음), ACP 차례 포함', () => {
