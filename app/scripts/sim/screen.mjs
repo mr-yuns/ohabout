@@ -1,31 +1,37 @@
 // Flow simulator: read a real app window as text plus the controls a person could use right now, and act on those controls.
 // A persona AI sees only what readScreen returns (never app internals) and picks one action for act.
 //
-//   readScreen(win) -> { readId, text, controls: [{ ref, role, name, enabled, value? }], dialogs: [{ kind, name, text }], focusRoom }
-//   act(win, action, screen) -> { ok: true } | { ok: false, error }
-//   screenKey(screen) -> string   short hash to tell whether the screen changed
+//   readScreen(win) -> { readId, text, controls: [{ ref, role, name, enabled, value?, offscreen? }], dialogs: [{ kind, name, modal, text }], focusRoom }
+//   act(win, action, screen, { filesRoot }) -> { ok: true } | { ok: false, error }
+//   screenKey(screen) -> string   short hash to tell whether the screen changed (clock and relative times ignored)
 //
 // `win` is a window object from electronHarness.mjs openClient (uses win.read, win.call and win.port).
 // The reader is a DOM summary taken with Runtime.evaluate (not the accessibility tree):
 // - A control is a button, link, input, textarea, select, contenteditable, or an element with an interactive role
 //   (button, link, tab, menuitem*, option, checkbox, radio, switch, combobox, textbox, slider, treeitem). Click listeners are not chased.
-// - It is listed only when it is visible now: non-zero box, its center inside the viewport (controls scrolled out of view are not listed;
-//   the persona can scroll with keys), and document.elementFromPoint at that center hits it or something inside it (or its label).
-//   Controls under aria-hidden="true" are skipped.
-// - When a dialog is open (role dialog/alertdialog or <dialog open>), only controls inside the topmost dialog are listed, plus popup
-//   menus/listboxes that are not inside any dialog (menus are portaled to the page body) and still pass the hit test.
+// - It is listed when it is visible now: non-zero box, its center inside the viewport, and document.elementFromPoint at that center hits it
+//   or something inside it (or its label). Controls under aria-hidden="true" are skipped.
+// - Controls scrolled out of view inside a scrollable area are listed too, with offscreen: true. Acting on one scrolls it to the middle
+//   of its area first (scrollIntoView) and hit-tests it again.
+// - Hover-only message tools: for each visible chat message row (.msg[data-mid]) that passes the hit test, its .msg-actions buttons are
+//   listed without a hit test, named "<action> · <author>: <first 30 chars>". Clicking one first moves the mouse over the row.
+// - Only a modal ([aria-modal="true"] or a <dialog> opened as modal) narrows the list: then only controls inside the topmost modal are
+//   listed, plus popup menus/listboxes that are not inside any dialog (menus are portaled to the page body) and pass the hit test.
+//   Non-modal dialogs and popovers (role dialog/alertdialog without aria-modal) only show in dialogs[].
 // - name is the accessible name: aria-label, aria-labelledby, label, text, placeholder, title (whitespace collapsed, 160 chars max).
 // - ref numbers are valid for this read only: each read stamps data-sim-ref="<readId>:<ref>" on the listed elements and removes older stamps,
 //   so a ref from an older read (or a control that went away) fails with no-such-control.
 // File choosers: the reader installs a page guard so a file input click never opens the native file dialog on screen. The click is held
-// instead and shows as a dialog { kind: 'file-chooser' } until an attach action fills it.
+// instead and shows as a dialog { kind: 'file-chooser' }. attach fills only such a held chooser (one a person's click opened);
+// Escape cancels it (the input gets a cancel event, as when a person closes the native dialog).
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { resolve as resolvePath } from 'node:path';
+import { realpathSync, statSync } from 'node:fs';
+import { resolve as resolvePath, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const TEXT_MAX = 20000; // screen text cap: the start (sidebar, header) and the end (latest messages, composer) are kept
 const TEXT_HEAD = 4000;
+const SESSION_MS = 15000;
 
 // ── page side (serialized into Runtime.evaluate; must not close over anything)
 function pageLib() {
@@ -33,8 +39,11 @@ function pageLib() {
   const lines = (s) => String(s ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
   const ROLES = ['button', 'link', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'checkbox', 'radio', 'switch', 'combobox', 'textbox', 'searchbox', 'slider', 'spinbutton', 'treeitem'];
   const SEL = ['button', 'a[href]', 'input:not([type=hidden])', 'textarea', 'select', 'summary', '[contenteditable=""]', '[contenteditable=true]', '[contenteditable=plaintext-only]', ...ROLES.map((r) => `[role=${r}]`)].join(',');
-  const DIALOG_SEL = '[role=dialog], [role=alertdialog], dialog[open]';
+  const DIALOG_SEL = '[role=dialog], [role=alertdialog], dialog[open], [aria-modal="true"]';
+  const MODAL_SEL = '[aria-modal="true"], dialog:modal';
   const POPUP_SEL = '[role=menu], [role=listbox]';
+  const ROW_SEL = '.msg[data-mid]';
+  const TOOLS_SEL = '.msg-actions';
   const sized = (el) => { const r = el.getBoundingClientRect(); return r.width >= 1 && r.height >= 1; };
   // The box a person would click: the element, or the first sized label of a zero-size input (custom checkboxes).
   const target = (el) => { if (sized(el)) return el; for (const l of el.labels || []) if (sized(l)) return l; return null; };
@@ -49,20 +58,49 @@ function pageLib() {
     if (hit === el || el.contains(hit) || t.contains(hit) || [...(el.labels || [])].some((l) => l.contains(hit))) return { x, y };
     return null;
   };
+  const onTop = (d) => { const r = d.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!h && d.contains(h); };
+  const topOf = (list) => (list.filter(onTop).at(-1) || list.at(-1) || null);
+  // Visible dialogs (topmost last) and the topmost modal, which alone narrows the control list.
   const dialogs = () => {
     const list = [...document.querySelectorAll(DIALOG_SEL)].filter((d) => sized(d) && getComputedStyle(d).visibility !== 'hidden');
-    const onTop = list.filter((d) => { const r = d.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return h && d.contains(h); });
-    const top = (onTop.length ? onTop : list).at(-1) || null;
-    return { list: top ? [...list.filter((d) => d !== top), top] : list, top };
+    const top = topOf(list);
+    const modal = topOf(list.filter((d) => d.matches(MODAL_SEL)));
+    return { list: top ? [...list.filter((d) => d !== top), top] : list, modal };
   };
-  const inScope = (el, top) => {
-    if (!top || top.contains(el)) return true;
+  const isModal = (d) => d.matches(MODAL_SEL);
+  const inScope = (el, modal) => {
+    if (!modal || modal.contains(el)) return true;
     const pop = el.closest(POPUP_SEL);
     return !!pop && !pop.closest(DIALOG_SEL);
   };
   const disabled = (el) => !!(el.disabled || el.closest('fieldset:disabled') || el.closest('[aria-disabled="true"]'));
   const isField = (el) => el.tagName === 'TEXTAREA' || el.isContentEditable
     || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'file', 'range', 'color'].includes(el.type));
+  // Nearest ancestor that scrolls (has overflow to show).
+  const scrollerOf = (el) => {
+    for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      const y = /(auto|scroll|overlay)/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 1;
+      const x = /(auto|scroll|overlay)/.test(s.overflowX) && p.scrollWidth > p.clientWidth + 1;
+      if (x || y) return p;
+    }
+    return null;
+  };
+  // Scrolled out of view inside a scrollable area that is itself on screen (not hidden, not faded out, not click-through).
+  const offscreen = (el) => {
+    if (!sized(el)) return false;
+    const st = getComputedStyle(el);
+    if (st.visibility === 'hidden' || st.pointerEvents === 'none' || Number(st.opacity) === 0) return false;
+    const sc = scrollerOf(el);
+    if (!sc || !sized(sc)) return false;
+    const a = sc.getBoundingClientRect();
+    const view = { left: Math.max(a.left, 0), top: Math.max(a.top, 0), right: Math.min(a.right, innerWidth), bottom: Math.min(a.bottom, innerHeight) };
+    if (view.right <= view.left || view.bottom <= view.top) return false;
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2; const y = r.top + r.height / 2;
+    return x < view.left || x >= view.right || y < view.top || y >= view.bottom;
+  };
+  const toolRow = (el) => (el.closest(TOOLS_SEL) ? el.closest(ROW_SEL) : null);
   const roleOf = (el) => {
     const r = clean(el.getAttribute('role')).split(' ')[0];
     // Text entry with autocomplete (role=combobox on a textarea, like the message box) reads as a textbox: it is filled, not picked from.
@@ -85,6 +123,37 @@ function pageLib() {
     if (!n) n = clean([...el.querySelectorAll('img[alt], [aria-label]')].map((x) => x.getAttribute('alt') || x.getAttribute('aria-label')).join(' '));
     return n.slice(0, 160);
   };
+  // Message tool names: every tool label in a row repeats the same "which message" words (before or after the action, by language).
+  // The words all labels share are cut off; what is left is the action.
+  const rowInfo = (row) => {
+    const labels = [...row.querySelectorAll(`${TOOLS_SEL} button`)].map((b) => nameOf(b));
+    let pre = ''; let suf = '';
+    if (labels.length > 1) {
+      pre = labels.reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); });
+      suf = labels.reduce((a, b) => { let i = 0; while (i < a.length && a[a.length - 1 - i] === b[b.length - 1 - i]) i++; return a.slice(a.length - i); });
+      pre = pre.slice(0, pre.lastIndexOf(' ') + 1); // whole words only
+      suf = suf.slice(suf.indexOf(' ') < 0 ? suf.length : suf.indexOf(' '));
+    }
+    let author = '';
+    if (!row.classList.contains('mine')) {
+      const rows = [...document.querySelectorAll(ROW_SEL)];
+      for (let i = rows.indexOf(row); i >= 0 && !author; i--) {
+        const n = rows[i].querySelector('.msg-name');
+        if (n) author = clean(n.innerText);
+        else if (!rows[i].classList.contains('grouped') || rows[i].classList.contains('mine')) break;
+      }
+    }
+    if (!author) author = clean(`${pre} ${suf}`).replace(/^[\s:·,.-]+|[\s:·,.-]+$/g, '');
+    const body = clean(row.querySelector('.msg-body')?.innerText || '');
+    return { pre, suf, author, snippet: body.length > 30 ? `${body.slice(0, 30)}…` : body };
+  };
+  const toolName = (el, info) => {
+    let n = nameOf(el);
+    if (info.pre && n.startsWith(info.pre)) n = n.slice(info.pre.length);
+    if (info.suf && n.endsWith(info.suf)) n = n.slice(0, n.length - info.suf.length);
+    n = n.replace(/^[\s:·,.-]+|[\s:·,.-]+$/g, '') || nameOf(el);
+    return `${n} · ${info.author}: ${info.snippet}`.slice(0, 160);
+  };
   const valueOf = (el) => {
     const tag = el.tagName;
     let v;
@@ -106,6 +175,9 @@ function pageLib() {
     }
     return String(v ?? '').slice(0, 500);
   };
+  // The pane (room view) an element sits in: the nearest ancestor that also holds a message box.
+  const paneOf = (el) => { let p = el; while (p && !p.querySelector?.('.composer-input')) p = p.parentElement; return p; };
+  const focusedIn = (el) => !!el && !!document.activeElement && el.contains(document.activeElement);
   // Hold file chooser clicks (in the page or on a detached input, like the composer's attach) instead of opening the native dialog.
   const guard = () => {
     if (window.__simGuard) return;
@@ -117,41 +189,65 @@ function pageLib() {
     if (pick) HTMLInputElement.prototype.showPicker = function simShowPicker() { if (this.type === 'file') { hold(this); return undefined; } return pick.call(this); };
     window.addEventListener('click', (e) => { const t = e.target; if (t instanceof HTMLInputElement && t.type === 'file') { e.preventDefault(); hold(t); } }, true);
   };
-  return { clean, lines, SEL, sized, point, dialogs, inScope, disabled, isField, roleOf, nameOf, valueOf, guard };
+  return { clean, lines, SEL, sized, point, dialogs, isModal, inScope, disabled, isField, offscreen, scrollerOf, toolRow, rowInfo, toolName, roleOf, nameOf, valueOf, paneOf, focusedIn, guard };
 }
 
 function pageRead(readId, lib) {
   const L = lib();
   L.guard();
   for (const el of document.querySelectorAll('[data-sim-ref]')) el.removeAttribute('data-sim-ref');
-  const { list, top } = L.dialogs();
+  const { list, modal } = L.dialogs();
+  const rows = new Map(); // message row -> { visible, info }
   const controls = [];
   for (const el of document.querySelectorAll(L.SEL)) {
-    if (el.closest('[aria-hidden="true"]') || !L.inScope(el, top) || !L.point(el)) continue;
+    if (el.closest('[aria-hidden="true"]') || !L.inScope(el, modal)) continue;
+    let name; let off = false;
+    const row = L.toolRow(el);
+    if (row) {
+      if (!rows.has(row)) rows.set(row, { visible: !!L.point(row) });
+      const r = rows.get(row);
+      if (!r.visible) continue;
+      r.info ||= L.rowInfo(row);
+      name = L.toolName(el, r.info);
+    } else if (!L.point(el)) {
+      if (!L.offscreen(el)) continue;
+      off = true;
+    }
     const ref = controls.length + 1;
     el.setAttribute('data-sim-ref', `${readId}:${ref}`);
-    const c = { ref, role: L.roleOf(el), name: L.nameOf(el), enabled: !L.disabled(el) };
+    const c = { ref, role: L.roleOf(el), name: name ?? L.nameOf(el), enabled: !L.disabled(el) };
     const v = L.valueOf(el);
     if (v !== undefined) c.value = v;
+    if (off) c.offscreen = true;
     controls.push(c);
   }
-  const ds = list.map((d) => ({ kind: 'dialog', name: L.clean(d.getAttribute('aria-label') || d.querySelector('h1, h2, h3')?.innerText || '').slice(0, 160), text: L.lines(d.innerText).slice(0, 2000) }));
+  const ds = list.map((d) => ({ kind: 'dialog', name: L.clean(d.getAttribute('aria-label') || d.querySelector('h1, h2, h3')?.innerText || '').slice(0, 160), modal: L.isModal(d), text: L.lines(d.innerText).slice(0, 2000) }));
   const chooser = window.__simChooser;
-  if (chooser) ds.push({ kind: 'file-chooser', name: 'file chooser', text: [chooser.multiple ? 'multiple files' : 'one file', chooser.accept ? `accepts ${chooser.accept}` : ''].filter(Boolean).join(', ') });
-  const head = document.querySelector('.room-header h1');
-  return { readId, text: L.lines(document.body.innerText), controls, dialogs: ds, focusRoom: head && L.sized(head) ? L.clean(head.innerText) || null : null };
+  if (chooser) ds.push({ kind: 'file-chooser', name: 'file chooser', modal: true, text: [chooser.multiple ? 'multiple files' : 'one file', chooser.accept ? `accepts ${chooser.accept}` : ''].filter(Boolean).join(', ') });
+  // The channel in view: the header of the pane that has the focus, else the first visible header.
+  const heads = [...document.querySelectorAll('.room-header h1')].filter(L.sized);
+  const head = heads.find((h) => L.focusedIn(L.paneOf(h))) || heads[0];
+  return { readId, text: L.lines(document.body.innerText), controls, dialogs: ds, focusRoom: head ? L.clean(head.innerText) || null : null };
 }
 
-// Where to click a stamped element now; errors as act reports them.
+// Where to click a stamped element now; errors as act reports them. A hover-only message tool returns { hover } (the row center) until
+// the mouse is over its row; an element scrolled out of view is scrolled to the middle of its area first.
 function pageLocate(selector, lib) {
   const L = lib();
   L.guard();
   const el = document.querySelector(selector);
   if (!el || !el.isConnected) return { error: 'no-such-control' };
   if (L.disabled(el)) return { error: 'disabled' };
-  const p = L.point(el);
-  if (!p) return { error: 'no-such-control' };
-  return { ...p, field: L.isField(el) };
+  let p = L.point(el);
+  if (p) return { ...p, field: L.isField(el) };
+  const row = L.toolRow(el);
+  if (row) { const rp = L.point(row); return rp ? { hover: rp } : { error: 'no-such-control' }; }
+  if (L.scrollerOf(el)) {
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    p = L.point(el);
+    if (p) return { ...p, field: L.isField(el) };
+  }
+  return { error: 'no-such-control' };
 }
 
 function pageFocused(selector) {
@@ -167,31 +263,53 @@ function pageFieldValue(selector) {
   return el.isContentEditable ? String(el.innerText).replace(/\n$/, '') : el.value;
 }
 
-// The message box to send with: the focused visible composer, else the first visible one in scope. Stamps it and its send button.
+// The message box to send with: the only visible one, or the focused one when there are several. Stamps it and its send button.
 function pageComposer(token, lib) {
   const L = lib();
-  const { top } = L.dialogs();
-  const list = [...document.querySelectorAll('.composer-input')].filter((el) => L.inScope(el, top) && L.point(el));
-  const box = list.find((el) => el === document.activeElement) || list[0];
-  if (!box) return false;
+  const { modal } = L.dialogs();
+  const list = [...document.querySelectorAll('.composer-input')].filter((el) => L.inScope(el, modal) && L.point(el));
+  if (!list.length) return 'no-such-control';
+  const box = list.length === 1 ? list[0] : list.find((el) => el === document.activeElement);
+  if (!box) return 'ambiguous';
   const send = box.closest('.composer')?.querySelector('button.send');
-  if (!send) return false;
+  if (!send) return 'no-such-control';
   for (const el of document.querySelectorAll('[data-sim-send]')) el.removeAttribute('data-sim-send');
   box.setAttribute('data-sim-send', `${token}:box`);
   send.setAttribute('data-sim-send', `${token}:send`);
-  return true;
+  return 'ok';
 }
 
-// The file input to fill: a held chooser first, else a file input in the current scope. Returns the element (for an objectId) or a string error.
-function pageFileTarget(lib) {
+// Where to turn the mouse wheel: the given element (a scroll area or a control inside one), else the main message list
+// (.thread) of the focused pane, else the first visible one. delta is about one screenful of that area.
+function pageScrollPoint(selector, lib) {
   const L = lib();
-  const held = window.__simChooser;
-  if (held) return held;
-  const { top } = L.dialogs();
-  const input = [...document.querySelectorAll('input[type=file]')].find((el) => L.inScope(el, top) && !el.closest('[aria-hidden="true"]'));
-  if (!input) return 'no-such-control';
-  if (L.disabled(input)) return 'disabled';
-  return input;
+  const { modal } = L.dialogs();
+  let el;
+  if (selector) {
+    el = document.querySelector(selector);
+    if (!el || !el.isConnected) return { error: 'no-such-control' };
+  } else {
+    const list = [...document.querySelectorAll('.thread')].filter((t) => L.sized(t) && L.inScope(t, modal));
+    el = list.find((t) => L.focusedIn(L.paneOf(t))) || list[0];
+    if (!el) return { error: 'no-such-control' };
+  }
+  const area = (el.scrollHeight > el.clientHeight + 1 ? el : L.scrollerOf(el)) || el;
+  const r = el.getBoundingClientRect();
+  const left = Math.max(r.left, 0); const right = Math.min(r.right, innerWidth); const top = Math.max(r.top, 0); const bottom = Math.min(r.bottom, innerHeight);
+  if (right <= left || bottom <= top) return { error: 'no-such-control' };
+  const x = (left + right) / 2; const y = (top + bottom) / 2;
+  const hit = document.elementFromPoint(x, y);
+  if (!hit || !(el.contains(hit) || hit.contains(el))) return { error: 'no-such-control' };
+  return { x, y, delta: Math.max(200, Math.round(area.clientHeight * 0.8)) };
+}
+
+// Escape on a held file chooser: close it the way the native dialog does (a cancel event on the input).
+function pageCancelChooser() {
+  const input = window.__simChooser;
+  if (!input) return false;
+  window.__simChooser = null;
+  input.dispatchEvent(new Event('cancel', { bubbles: true }));
+  return true;
 }
 
 const call = (fn, ...args) => `(${fn})(${args.map((a) => (typeof a === 'function' ? `(${a})` : JSON.stringify(a))).join(', ')})`;
@@ -214,13 +332,24 @@ export async function readScreen(win) {
   return s;
 }
 
-/** Short hash of what a person would notice (text, controls and their state, dialogs, channel), ignoring refs and the read id. */
+// Clock times and relative times change on their own; they must not make a still screen look new.
+const TIMES = [
+  /(오전|오후)\s*\d{1,2}:\d{2}/g,
+  /\b\d{1,2}:\d{2}(:\d{2})?(\s*[AaPp]\.?\s?[Mm]\.?)?/g,
+  /\d+\s*(초|분|시간|일|주)\s*전/g,
+  /\b\d+\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?)\s+ago\b/gi,
+  /방금(\s*전)?/g,
+  /\bjust now\b/gi,
+];
+export const steadyText = (s) => TIMES.reduce((t, re) => t.replace(re, '<time>'), String(s ?? ''));
+
+/** Short hash of what a person would notice (text, controls and their state, dialogs, channel), ignoring refs, the read id and times. */
 export function screenKey(screen) {
   const s = screen || {};
   const body = JSON.stringify({
-    text: s.text || '',
-    controls: (s.controls || []).map((c) => [c.role, c.name, !!c.enabled, c.value ?? null]),
-    dialogs: (s.dialogs || []).map((d) => [d.kind || '', d.name || '', d.text || '']),
+    text: steadyText(s.text || ''),
+    controls: (s.controls || []).map((c) => [c.role, steadyText(c.name), !!c.enabled, c.value ?? null, !!c.offscreen]),
+    dialogs: (s.dialogs || []).map((d) => [d.kind || '', d.name || '', steadyText(d.text || '')]),
     focusRoom: s.focusRoom ?? null,
   });
   return createHash('sha1').update(body).digest('hex').slice(0, 16);
@@ -267,15 +396,27 @@ async function pressKey(win, k) {
   await win.call('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
 }
 
+// Locates a control; for a hover-only message tool, moves the mouse over its row, waits a frame and locates it again.
+async function locate(win, selector) {
+  let at = await evaluate(win, pageLocate, selector, pageLib);
+  for (let i = 0; i < 5 && at.hover; i++) {
+    await win.call('Page.bringToFront');
+    await win.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.hover.x, y: at.hover.y });
+    await delay(50);
+    at = await evaluate(win, pageLocate, selector, pageLib);
+  }
+  return at.hover ? { error: 'no-such-control' } : at;
+}
+
 async function clickSelector(win, selector) {
-  const at = await evaluate(win, pageLocate, selector, pageLib);
+  const at = await locate(win, selector);
   if (at.error) return { ok: false, error: at.error };
   await mouseClick(win, at);
   return { ok: true };
 }
 
 async function fillSelector(win, selector, text) {
-  const at = await evaluate(win, pageLocate, selector, pageLib);
+  const at = await locate(win, selector);
   if (at.error) return { ok: false, error: at.error };
   if (!at.field) return { ok: false, error: 'not-editable' };
   await mouseClick(win, at);
@@ -291,30 +432,47 @@ async function fillSelector(win, selector, text) {
 const refSelector = (screen, ref) => `[data-sim-ref="${screen.readId}:${Number(ref)}"]`;
 const knownRef = (screen, ref) => !!screen?.readId && Number.isInteger(Number(ref)) && (screen.controls || []).some((c) => c.ref === Number(ref));
 
-// One CDP session for the steps that need a live object handle (file inputs that may be detached from the page).
-async function withSession(port, fn) {
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-  const page = targets.find((t) => t.type === 'page');
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }); });
-  let id = 0;
-  const pending = new Map();
-  ws.addEventListener('message', (e) => { const msg = JSON.parse(e.data); if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); } });
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const i = ++id;
-    pending.set(i, (msg) => (msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result)));
-    ws.send(JSON.stringify({ id: i, method, params }));
-  });
-  try { return await fn(send); } finally { ws.close(); }
+// One CDP session for the steps that need a live object handle (a held file input may be detached from the page).
+async function withSession(port, fn, ms = SESSION_MS) {
+  let ws;
+  let timer;
+  const work = (async () => {
+    const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    const page = targets.find((t) => t.type === 'page');
+    if (!page?.webSocketDebuggerUrl) throw new Error(`no page to talk to in the window (CDP port ${port})`);
+    ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', () => reject(new Error(`CDP connection failed (port ${port})`)), { once: true }); });
+    let id = 0;
+    const pending = new Map();
+    ws.addEventListener('message', (e) => { const msg = JSON.parse(e.data); if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); } });
+    const send = (method, params = {}) => new Promise((resolve, reject) => {
+      const i = ++id;
+      pending.set(i, (msg) => (msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result)));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    });
+    return fn(send);
+  })();
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`CDP session timed out after ${ms / 1000} s (port ${port})`)), ms); });
+  try { return await Promise.race([work, timeout]); } finally { clearTimeout(timer); ws?.close(); }
 }
 
-async function attach(win, file) {
-  const path = resolvePath(String(file || ''));
-  if (!file || !existsSync(path)) return { ok: false, error: 'no-such-file' };
+// The file must be a regular file inside filesRoot (after resolving links); otherwise no-such-file.
+function fileInside(file, filesRoot) {
+  if (!file || !filesRoot) return null;
+  try {
+    const root = realpathSync(resolvePath(String(filesRoot)));
+    const path = realpathSync(resolvePath(root, String(file)));
+    if (!path.startsWith(root + sep) || !statSync(path).isFile()) return null;
+    return path;
+  } catch { return null; }
+}
+
+async function attach(win, file, filesRoot) {
+  const path = fileInside(file, filesRoot);
+  if (!path) return { ok: false, error: 'no-such-file' };
   return withSession(win.port, async (send) => {
-    const r = await send('Runtime.evaluate', { expression: call(pageFileTarget, pageLib), returnByValue: false });
+    const r = await send('Runtime.evaluate', { expression: 'window.__simChooser || null', returnByValue: false });
     if (r.exceptionDetails) throw new Error(`screen script failed: ${r.exceptionDetails.text}`);
-    if (r.result.type === 'string') return { ok: false, error: r.result.value };
     if (!r.result.objectId) return { ok: false, error: 'no-such-control' };
     await send('DOM.setFileInputFiles', { files: [path], objectId: r.result.objectId });
     await send('Runtime.evaluate', { expression: 'window.__simChooser = null, true', returnByValue: true });
@@ -322,18 +480,36 @@ async function attach(win, file) {
   });
 }
 
+async function scroll(win, a, screen) {
+  if (a.direction !== 'up' && a.direction !== 'down') return { ok: false, error: 'bad-direction' };
+  let selector = null;
+  if (a.ref !== undefined && a.ref !== null) {
+    if (!knownRef(screen, a.ref)) return { ok: false, error: 'no-such-control' };
+    selector = refSelector(screen, a.ref);
+  }
+  const at = await evaluate(win, pageScrollPoint, selector, pageLib);
+  if (at.error) return { ok: false, error: at.error };
+  await win.call('Page.bringToFront');
+  await win.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+  await win.call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: a.direction === 'up' ? -at.delta : at.delta });
+  await delay(150); // let the scroll land before the next read
+  return { ok: true };
+}
+
 /**
  * Acts on the window. action:
- *   { type: 'click', ref }            press a listed control
+ *   { type: 'click', ref }            press a listed control (offscreen ones are scrolled into view, message tools hovered first)
  *   { type: 'fill', ref, text }       replace the text of a listed text field
  *   { type: 'pick', messageRefs: [] } select chat messages; no app feature yet, so it clicks each ref in order (first failure returned)
- *   { type: 'send', text }            type into the visible message box and press its send button
- *   { type: 'attach', file }          fill the held file chooser (or the file input in scope) with a local file
- *   { type: 'key', key }              press a key on the focused element ('Enter', 'Escape', 'Meta+K' …)
- * Errors: no-such-control (unknown/stale ref, or the control is gone or covered), disabled, not-editable, fill-failed, no-such-file,
- * unknown-key, unknown-action.
+ *   { type: 'send', text }            type into the visible message box (the focused one if there are several) and press its send button
+ *   { type: 'attach', file }          fill the file chooser a click opened with a file inside options.filesRoot
+ *   { type: 'key', key }              press a key on the focused element ('Enter', 'Escape', 'Meta+K' …); Escape closes a held chooser
+ *   { type: 'scroll', direction, ref? } turn the mouse wheel up or down over a control/scroll area, or over the message list
+ * options: { filesRoot } the folder attach may read from (required for attach).
+ * Errors: no-such-control (unknown/stale ref, or the control is gone or covered), disabled, not-editable, fill-failed, ambiguous
+ * (several message boxes and none focused), no-such-file, bad-direction, unknown-key, unknown-action.
  */
-export async function act(win, action, screen) {
+export async function act(win, action, screen, { filesRoot } = {}) {
   const a = action || {};
   switch (a.type) {
     case 'click':
@@ -353,7 +529,8 @@ export async function act(win, action, screen) {
     }
     case 'send': {
       const token = randomUUID().slice(0, 8);
-      if (!(await evaluate(win, pageComposer, token, pageLib))) return { ok: false, error: 'no-such-control' };
+      const found = await evaluate(win, pageComposer, token, pageLib);
+      if (found !== 'ok') return { ok: false, error: found };
       const filled = await fillSelector(win, `[data-sim-send="${token}:box"]`, String(a.text ?? ''));
       if (!filled.ok) return filled;
       // The send button turns on after the app sees the text.
@@ -366,10 +543,13 @@ export async function act(win, action, screen) {
       return r;
     }
     case 'attach':
-      return attach(win, a.file);
+      return attach(win, a.file, filesRoot);
+    case 'scroll':
+      return scroll(win, a, screen);
     case 'key': {
       const k = parseKey(a.key);
       if (!k) return { ok: false, error: 'unknown-key' };
+      if (k.key === 'Escape' && !k.modifiers && await evaluate(win, pageCancelChooser)) return { ok: true };
       await win.call('Page.bringToFront');
       await pressKey(win, k);
       return { ok: true };

@@ -9,7 +9,7 @@ export const HISTORY_LIMIT = 12;
 export const SCREEN_TEXT_MAX = 6000;
 export const HISTORY_ENTRY_MAX = 300;
 const cap = (t, n) => (t.length > n ? `${t.slice(0, n)}…(cut)` : t);
-const TYPES = new Set(['click', 'fill', 'pick', 'send', 'attach', 'key', 'wait']);
+const TYPES = new Set(['click', 'fill', 'pick', 'send', 'attach', 'key', 'scroll', 'wait']);
 const DONE = new Set(['satisfied', 'gave-up']);
 const noControl = (refs) => `The control you chose does not exist on the screen now${refs && refs.length ? ` (${refs.join(', ')})` : ''}. Choose again from the list below.`;
 
@@ -71,7 +71,7 @@ function extractJson(text) {
 function check(obj, screen) {
   if (!obj) return { problem: 'the reply was not valid JSON' };
   const a = obj.action;
-  if (!a || typeof a !== 'object' || !TYPES.has(a.type)) return { problem: 'action.type must be one of click, fill, pick, send, attach, key, wait' };
+  if (!a || typeof a !== 'object' || !TYPES.has(a.type)) return { problem: 'action.type must be one of click, fill, pick, send, attach, key, scroll, wait' };
   if (!Number.isInteger(obj.mood) || obj.mood < 1 || obj.mood > 5) return { problem: 'mood must be an integer from 1 to 5' };
   const why = typeof obj.why === 'string' ? obj.why : '';
   const out = { action: { ...a }, why, mood: obj.mood };
@@ -91,6 +91,11 @@ function check(obj, screen) {
   } else if (a.type === 'send' && typeof a.text !== 'string') return { problem: 'send needs "text"' };
   else if (a.type === 'attach' && typeof a.file !== 'string') return { problem: 'attach needs "file"' };
   else if (a.type === 'key' && typeof a.key !== 'string') return { problem: 'key needs "key"' };
+  else if (a.type === 'scroll') {
+    if (a.direction !== 'up' && a.direction !== 'down') return { problem: 'scroll needs "direction": "up" or "down"' };
+    if (a.ref !== undefined && typeof a.ref !== 'string') return { problem: 'scroll "ref" must be a control ref when given' };
+    if (a.ref !== undefined && !refs.has(a.ref)) return invalid([a.ref]);
+  }
   return { value: out };
 }
 

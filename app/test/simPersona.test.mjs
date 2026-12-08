@@ -161,3 +161,20 @@ test('placeholders inside values are not re-expanded', () => {
   const p = buildPersonaPrompt(args({ person: { ...person, goal: 'literal {{SCREEN}} text' } }));
   assert.ok(p.includes('literal {{SCREEN}} text'));
 });
+
+test('scroll: direction up or down, ref optional; bad direction is re-asked; ref must be on screen; prompt lists it', async () => {
+  const ok = seq(J({ action: { type: 'scroll', direction: 'up' }, why: 'older messages', mood: 3 }));
+  assert.deepEqual((await personaStep(args(), { callModel: ok })).action, { type: 'scroll', direction: 'up' });
+  const withRef = seq(J({ action: { type: 'scroll', direction: 'down', ref: 'c2' }, why: 'w', mood: 3 }));
+  assert.deepEqual((await personaStep(args(), { callModel: withRef })).action, { type: 'scroll', direction: 'down', ref: 'c2' });
+  const bad = seq(J({ action: { type: 'scroll', direction: 'sideways' }, why: 'w', mood: 3 }), J({ action: { type: 'scroll', direction: 'down' }, why: 'w', mood: 3 }));
+  assert.equal((await personaStep(args(), { callModel: bad })).action.direction, 'down');
+  assert.match(bad.calls[1], /scroll needs "direction"/);
+  const missing = seq(J({ action: { type: 'scroll', direction: 'up', ref: 'zz' }, why: 'w', mood: 3 }));
+  const r = await personaStep(args(), { callModel: missing });
+  assert.equal(r.invalidRef, true);
+  assert.deepEqual(r.badRefs, ['zz']);
+  const p = buildPersonaPrompt(args());
+  assert.match(p, /\{"type":"scroll","direction":"up"\|"down"/);
+  assert.match(p, /older messages/);
+});

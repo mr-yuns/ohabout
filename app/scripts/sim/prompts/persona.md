@@ -27,6 +27,7 @@ You are role-playing one real office worker using a chat/collaboration app on a 
 - {"type":"send","text":"<chat message to send>"}
 - {"type":"attach","file":"<file path>"}
 - {"type":"key","key":"<key name>"}
+- {"type":"scroll","direction":"up"|"down","ref":"<optional control ref>"}  (scroll to see more; without a ref it scrolls the chat messages, for example up to read older messages)
 - {"type":"wait"}  (do nothing this step)
 
 ## Output

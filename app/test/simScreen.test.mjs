@@ -37,3 +37,19 @@ test('parseKey: named keys, single characters and modifier combos; unknown names
   assert.equal(parseKey('Hyper+Q'), null);
   assert.equal(parseKey('NoSuchKey'), null);
 });
+
+test('screenKey ignores clock times and relative times (ko and en)', () => {
+  const at = (text, name) => screen({ text, controls: [{ ref: 1, role: 'button', name, enabled: true }] });
+  assert.equal(screenKey(at('Test Owner 오후 9:49\nhello\n3분 전', '답글 · Test Owner 오후 9:49 메시지: hello')),
+    screenKey(at('Test Owner 오후 10:02\nhello\n방금', '답글 · Test Owner 오후 10:02 메시지: hello')));
+  assert.equal(screenKey(at('Message at 9:49 PM\n5 min ago', 'Reply')), screenKey(at('Message at 11:03 AM\njust now', 'Reply')));
+  assert.equal(screenKey(at('updated 2 hours ago', 'x')), screenKey(at('updated 1 hour ago', 'x')));
+  assert.notEqual(screenKey(at('hello\n3분 전', 'x')), screenKey(at('hello there\n3분 전', 'x')), 'other text still counts');
+  assert.notEqual(screenKey(at('3 tasks', 'x')), screenKey(at('4 tasks', 'x')), 'plain numbers still count');
+});
+
+test('screenKey counts the offscreen mark', () => {
+  const a = screen();
+  const b = screen({ controls: a.controls.map((c, i) => (i === 0 ? { ...c, offscreen: true } : c)) });
+  assert.notEqual(screenKey(a), screenKey(b));
+});
