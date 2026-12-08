@@ -727,3 +727,22 @@ test('모델이 원문 표지를 생략한 인용도 실문서와 대조하고 �
   assert.deepEqual(planGrounds(brief, room).map(g => g.quote), ['기존 승인 기록을 보관한다.']);
   assert.deepEqual(planGrounds('[빈칸]\n- 보고서 | 근거를 찾지 못함', room), []);
 });
+
+test('이어 읽은 문서의 인용과 말줄임 인용을 원문 근거로 인정한다', () => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const text = '지금 복원 API는 옵션을 하나도 받지 않는다. 화면의 옵션 3개, 옵션 이력 저장, 결과 목록은 모두 신규 구현이다.';
+  const docs = [{ url: policy, text, fromTool: true, followed: true }];
+  const brief = '[빈칸]\n- 복원 옵션 | 원문: "지금 복원 API는 옵션을 하나도 받지 않는다. 화면의 옵션 3개, 옵션 이력 저장 ... 모두 신규 구현이다"';
+  const [g] = planGrounds(brief, { link: jira, aiGuide: '' }, docs);
+  assert.equal(g.sourceUrl, policy);
+  assert.equal(g.sourceTool, true);
+});
+
+test('말줄임 조각이 순서가 다르거나 다른 문서에 흩어지거나 너무 짧으면 인정하지 않는다', () => {
+  const a = { url: 'https://a.example.test', text: '첫째 조건을 지킨다. 둘째 조건을 지킨다.', fromTool: true, followed: true };
+  const b = { url: 'https://b.example.test', text: '셋째 조건을 지킨다.', fromTool: true, followed: true };
+  const room = { link: '', aiGuide: '' };
+  assert.deepEqual(planGrounds('[빈칸]\n- 순서 | 원문: "둘째 조건을 지킨다 ... 첫째 조건을 지킨다"', room, [a, b]), []);
+  assert.deepEqual(planGrounds('[빈칸]\n- 흩어짐 | 원문: "첫째 조건을 지킨다 ... 셋째 조건을 지킨다"', room, [a, b]), []);
+  assert.deepEqual(planGrounds('[빈칸]\n- 짧음 | 원문: "첫째 … 둘째"', room, [a, b]), []);
+});

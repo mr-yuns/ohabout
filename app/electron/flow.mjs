@@ -362,7 +362,7 @@ export function planGrounds(brief, room, sourceTexts = []) {
   const conditionOnly = text => /^(?:(?:완료|수용|인수|검수)\s*기준\s*(?:은|는|[:：])|(?:acceptance criteria|definition of done)\s*[:：]|[-*]\s*\[[xX]\])/iu.test(text)
     || /(?:제외(?:한다|합니다|하기로 했다|됨)?|(?:승인|검수|작업)\s*완료|(?:이미\s*)?확정(?:했다|됐습니다|되었습니다|됐어요|함|됨)?|추가\s*작업\s*없음|out of scope|already (?:approved|completed))[.!。]?$/iu.test(text);
   const links = new Set(String(room.link || '').split('\n').map(url => url.trim()).filter(Boolean));
-  const sources = sourceTexts.filter(source => links.has(source.url)).map(source => ({ ...source, text:normalize(source.text) }));
+  const sources = sourceTexts.filter(source => links.has(source.url) || source.followed).map(source => ({ ...source, text:normalize(source.text) }));
   const reportedLink = [...links].some(url => !sources.some(source => source.url === url)) && !parseBrief(brief).unread;
   const gaps = [];
   let cited = false;
@@ -381,9 +381,13 @@ export function planGrounds(brief, room, sourceTexts = []) {
       const quote = normalize(text);
       const matches = clauses.filter(line => line.includes(quote));
       if (!quote || conditionOnly(quote) || (matches.length && matches.every(conditionOnly))) return null;
-      const document = sources.find(source => source.text.includes(quote));
-      const fromGuide = guide.includes(quote);
-      const fromAnswer = !fromGuide && !document && room.conditionAnswers?.some(item => normalize(item.answer).includes(quote));
+      // 말줄임(... 또는 …)으로 이은 인용은 조각마다 6자 이상이어야 하고, 한 문서 안에서 앞 조각 뒤에 순서대로 나와야 합니다.
+      const parts = quote.split(/\.{3,}/u).map(part => part.trim()).filter(Boolean);
+      if (!parts.length || (parts.length > 1 || /\.{3,}/u.test(quote)) && parts.some(part => part.length < 6)) return null;
+      const inOrder = haystack => { let at = 0; for (const part of parts) { const found = haystack.indexOf(part, at); if (found < 0) return false; at = found + part.length; } return true; };
+      const document = sources.find(source => inOrder(source.text));
+      const fromGuide = inOrder(guide);
+      const fromAnswer = !fromGuide && !document && room.conditionAnswers?.some(item => inOrder(normalize(item.answer)));
       return fromGuide || document || fromAnswer || reportedLink ? { text, quote, document, fromGuide, fromAnswer } : null;
     });
     if (!checked.length || checked.some(c => !c)) continue;
