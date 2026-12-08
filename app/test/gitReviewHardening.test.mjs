@@ -299,3 +299,31 @@ test('C1-R 목록을 읽은 뒤 더한 훅·필터(확인 창 사이·동시에 
   assert.deepEqual([mark, `${mark}-h`, `${mark}-f`].filter((p) => existsSync(p)), []);
   assert.match(g(dir, '--no-optional-locks', 'diff', '--cached', '--name-only'), /^b\.txt$/m, '마지막 스테이지는 됨');
 });
+
+test('H1-R 레코드 없는 폴더: 처음 본 git 폴더를 기억해 .git 을 작업 트리 밖의 가짜로 바꾸면 거절, .git 폴더 안의 commondir 도 거절', T, async () => {
+  const { base, dir } = repo();
+  const wt = join(base, 'wt2');
+  g(dir, 'worktree', 'add', '-q', '-b', 'side2', wt);
+  writeFileSync(join(wt, 'a.txt'), 'real change\n');
+  const seen = new Map();
+  const known = { get: (k) => seen.get(k) || null, set: (k, v) => seen.set(k, v) };
+  assert.deepEqual((await reviewList(wt, { scope: 'uncommitted' }, { known })).files.map((f) => f.path), ['a.txt']);
+  assert.equal(seen.size, 1);
+  assert.ok([...seen.values()][0].gitDir.endsWith('/.git/worktrees/wt2'));
+  // 에이전트: 작업 트리 밖(/tmp 같은 곳)에 가짜 git 폴더를 만들고 .git 이 그것을 가리키게 함
+  const src = join(base, 'fake-src');
+  mkdirSync(src);
+  g(src, 'init', '-q', '-b', 'main');
+  writeFileSync(join(src, 'a.txt'), 'FAKE HEAD CONTENT\n');
+  g(src, 'add', '.');
+  g(src, 'commit', '-qm', 'fake');
+  writeFileSync(join(wt, '.git'), `gitdir: ${join(src, '.git')}\n`);
+  assert.equal(execFileSync('git', ['-C', wt, 'show', 'HEAD:a.txt'], { encoding: 'utf8' }), 'FAKE HEAD CONTENT\n', '재현: 보통의 git 은 가짜를 봄');
+  await assert.rejects(reviewList(wt, { scope: 'uncommitted' }, { known }), (e) => e.code === 'git_link_changed');
+  await assert.rejects(reviewAct(wt, { scope: 'uncommitted', action: 'revert', path: 'a.txt' }, { confirm: yes, trash: noTrash, known }), (e) => e.code === 'git_link_changed');
+  assert.equal(execFileSync('cat', [join(wt, 'a.txt')], { encoding: 'utf8' }), 'real change\n');
+  // 보통 저장소의 .git 폴더에 commondir(다른 git 폴더를 함께 쓰게 함)을 넣음
+  const two = repo().dir;
+  writeFileSync(join(two, '.git', 'commondir'), `${join(src, '.git')}\n`);
+  await assert.rejects(reviewList(two, { scope: 'uncommitted' }, { known }), (e) => e.code === 'git_unchecked');
+});

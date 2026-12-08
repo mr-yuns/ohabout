@@ -350,11 +350,13 @@ test('main.mjs·preload: ai:review*·solo:review* 를 gitInfo 옆에 두고, 같
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
   const at = (s) => main.indexOf(s);
-  assert.ok(at("handle('ai:reviewList'") > at("handle('ai:gitInfo'") && at("handle('ai:reviewList'") - at("handle('ai:gitInfo'") < 4000, 'ai:gitInfo 바로 뒤');
+  assert.ok(at("handle('ai:reviewList'") > at("handle('ai:gitInfo'") && at("handle('ai:reviewList'") - at("handle('ai:gitInfo'") < 6000, 'ai:gitInfo 바로 뒤');
   assert.ok(at("handle('solo:reviewList'") > at("handle('solo:gitInfo'") && at("handle('solo:reviewList'") - at("handle('solo:gitInfo'") < 2000, 'solo:gitInfo 바로 뒤');
   assert.match(main, /handle\('ai:reviewAct', async \(rawRoom, raw\) => \{ needUser\(\); const roomId = roomNo\(rawRoom\); return reviewActIn\(reviewRoomDirs\(roomId\), reviewInput\(raw, \{ act: true \}\), reviewWrite\); \}\);/);
   assert.match(main, /const reviewSoloDirs = async \(rawKey\) => \{ needUser\(\); const c = await orchestrator\.solo\.fileContext\(soloNo\(rawKey\)\)/);
-  assert.match(main, /const reviewWrite = \{ confirm: async \(info\) => \(reviewConfirmNative\(info\) \? reviewNative\(reviewRevertText\(info\)\) : \(await confirmBox\(reviewRevertText\(info\)\)\)\.ok\), trash: \(path\) => shell\.trashItem\(path\) \};/);
+  assert.match(main, /const reviewWrite = \{ confirm: async \(info\) => \(reviewConfirmNative\(info\) \? reviewNative\(reviewRevertText\(info\)\) : \(await confirmBox\(reviewRevertText\(info\)\)\)\.ok\), trash: \(path\) => shell\.trashItem\(path\), known: reviewGitDirs \};/);
+  assert.match(main, /reviewListIn\(reviewRoomDirs\(roomId\), reviewInput\(raw\), \{ known: reviewGitDirs \}\)/, '처음 본 git 폴더를 기억·확인');
+  assert.match(main, /reviewListIn\(await reviewSoloDirs\(rawKey\), req, \{ known: reviewGitDirs \}\)/);
   assert.match(main, /const reviewNative = async \(text\) => \{[\s\S]{0,400}dialog\.showMessageBox\(win, opts\)[\s\S]{0,80}\.response === 1;\n\};/, '모두 되돌리기·새 파일 되돌리기는 macOS 대화 상자');
   assert.match(main, /reviewRoomDirs = \(roomId\) => \{\n  const folder = store\.room\(roomId\)\.folder;\n  if \(!orchestrator\.me \|\| !folder \|\| orchestrator\.folderState\(roomId\) !== 'ok'\) return \[\];/);
   assert.match(main, /const work = ws\?\.mode === 'worktree' && ws\.cwd \? \{ path: ws\.cwd, rec: ws \} : orchestrator\.chatLocal\(roomId\)\.folder \|\| folder;\n  return \[work, \.\.\.orchestrator\.extraFolders\(roomId\)\]\.slice\(0, REVIEW_FOLDERS_MAX\);/, '작업 공간이 있으면 그 작업 폴더(worktree 는 레코드와 함께)');

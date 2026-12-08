@@ -259,7 +259,8 @@ export async function gitLinkOk(top) {
   let s;
   try { s = await lstat(link); } catch { return false; }
   if (s.isSymbolicLink()) return false;
-  if (s.isDirectory()) return true;
+  // 보통 저장소의 .git 폴더: 그 안에 commondir 이 있으면(다른 곳의 git 폴더를 함께 쓰게 하는 파일) 믿지 않아요
+  if (s.isDirectory()) { try { await lstat(join(link, 'commondir')); return false; } catch { return true; } }
   if (!s.isFile() || s.size > 4096) return false;
   let text = '';
   try { text = await readFile(link, 'utf8'); } catch { return false; }
@@ -276,7 +277,7 @@ export async function gitLinkOk(top) {
  * 폴더의 저장소 정보. 저장소가 아니면 null, 설정·연결을 확인하지 못하면 { unchecked: true }.
  * item: 폴더 경로, 또는 { path, rec }(채널 작업 공간: rec 가 worktree 모드면 레코드로 확인한 관리 폴더를 --git-dir 로 넘겨 작업 폴더 안의 `.git` 을 믿지 않음).
  */
-async function openRepo(item, run) {
+async function openRepo(item, run, known = null) {
   const dir = typeof item === 'string' ? item : item?.path;
   const rec = item && typeof item === 'object' && item.rec?.mode === 'worktree' ? item.rec : null;
   if (!dir) return null;
@@ -287,12 +288,26 @@ async function openRepo(item, run) {
     pre = ['--git-dir', admin, '--work-tree', rec.dir];
   }
   const base = guardEnv(process.env);
-  const r = await run(dir, [...pre, 'rev-parse', '--is-inside-work-tree', '--show-toplevel', '--show-prefix'], { env: base });
+  const r = await run(dir, [...pre, 'rev-parse', '--is-inside-work-tree', '--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--show-prefix'], { env: base });
   if (r.unchecked) return { unchecked: true };
   if (r.code) return null;
-  const [inside, top, prefix = ''] = r.out.split('\n');
+  const [inside, top, gitDirOut, commonOut, prefix = ''] = r.out.split('\n');
   if (inside !== 'true' || !top) return null;
-  if (!rec && !(await gitLinkOk(top))) return { unchecked: true };
+  if (!rec) {
+    if (!(await gitLinkOk(top))) return { unchecked: true };
+    // 이 폴더의 git 폴더를 처음 본 것으로 기억하고(known: 메인이 이 Mac 에 둠), 다음부터 달라지면(.git 을 다른 곳의 가짜로 바꿈) 거절해요.
+    // 그 뒤의 git 은 그 git 폴더를 --git-dir 로 직접 넘겨 작업 폴더 안의 .git 을 다시 읽지 않아요.
+    let gitDir;
+    let common;
+    let realTop;
+    try { gitDir = await realpath(gitDirOut); common = await realpath(resolve(dir, commonOut)); realTop = await realpath(top); } catch { return { unchecked: true }; }
+    if (known) {
+      const was = known.get(realTop);
+      if (was && (was.gitDir !== gitDir || was.common !== common)) throw linkError();
+      if (!was) known.set(realTop, { gitDir, common });
+    }
+    pre = ['--git-dir', gitDir, '--work-tree', top];
+  }
   const listing = await run(top, [...pre, ...FILTER_LIST], { env: base });
   const names = guardNames(listing.code ? null : listing.out); // 필터와 설정으로 정한 훅(hook.<이름>.*)을 모두 꺼요(workspaceGit.mjs)
   if (!names) return { unchecked: true };
@@ -442,8 +457,8 @@ const publicFile = ({ top, topOld, large, ...f }) => ({ ...f, ...(large ? { tooL
  * 폴더 하나의 바뀐 파일 목록. 저장소가 아니면 { git: false }.
  * → { git: true, branch, head, scope, files, added, removed, more, base?, bases? }
  */
-export async function reviewList(dir, req, { run = runGit } = {}) {
-  const repo = await openRepo(dir, run);
+export async function reviewList(dir, req, { run = runGit, known = null } = {}) {
+  const repo = await openRepo(dir, run, known);
   if (!repo) return { git: false };
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
   const { files, base, bases } = await changes(repo, run, req);
@@ -473,9 +488,9 @@ const shownHunks = (topPath, part, file) => (file?.hunks || []).map((h) => ({ he
  * 파일 하나의 diff: 그 범위의 목록에 있는 파일만. → { path, old?, status, binary?, tooLarge?, parts: [{ part, hunks }] }
  * part: 'staged' | 'unstaged' | 'untracked' | 'branch'. 묶음마다 hash(지문)를 줘서 바꾸는 요청이 같은 묶음인지 확인합니다.
  */
-export async function reviewDiff(dir, req, { run = runGit, max = DIFF_BYTES_MAX } = {}) {
+export async function reviewDiff(dir, req, { run = runGit, max = DIFF_BYTES_MAX, known = null } = {}) {
   if (!req.path) throw bad('input');
-  const repo = await openRepo(dir, run);
+  const repo = await openRepo(dir, run, known);
   if (!repo) throw bad('notGit', 'review_not_git');
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
   const ch = await changes(repo, run, req, { countLines: false });
@@ -604,9 +619,9 @@ async function revertFiles(repo, run, files, trash) {
  * 바꾸는 요청 하나. confirm(info) → Promise<boolean>: 되돌리기 전에 묻기(info: { kind: 'file'|'hunk'|'all', name, n }).
  * trash(절대 경로) → Promise: 새 파일을 휴지통으로. → { ok: true } | { cancelled: true }
  */
-export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {}) {
+export async function reviewAct(dir, req, { run = runGit, confirm, trash, known = null } = {}) {
   if (!ALLOWED[req.scope]?.has(req.action)) throw bad('readOnly', 'review_read_only');
-  const repo = await openRepo(dir, run);
+  const repo = await openRepo(dir, run, known);
   if (!repo) throw bad('notGit', 'review_not_git');
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
   const { files } = await changes(repo, run, req, { countLines: false });
@@ -680,6 +695,15 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {})
  * 화면 안 확인 모달(confirmGate)은 화면이 답을 보내므로, 화면이 잘못 조작돼도 스스로 승인하지 못하게 이 둘은 메인이 직접 띄워요.
  */
 export const reviewConfirmNative = (info) => info?.kind === 'all' || !!info?.fresh;
+
+/**
+ * 폴더의 git 폴더를 기억만 해요(세션 정보의 git 정보를 읽을 때처럼 처음 보는 때): reviewList 등과 같은 확인·기억. 실패는 조용히.
+ * known: { get(실제 작업 트리) → { gitDir, common } | null, set(키, 값) }
+ */
+export async function rememberGitDir(item, known, { run = runGit } = {}) {
+  if (!known || !item) return;
+  try { await openRepo(item, run, known); } catch {}
+}
 
 // ---------- 범위의 폴더 여럿(main.mjs·원격이 함께 씀)
 
