@@ -293,13 +293,13 @@ export class SvcRunner extends EventEmitter {
         } else {
           const r = await this.#replyBack(job, outcome.text);
           // 결과 카드의 원본 답 한 줄: 종류와 재료만 두고 카드(notes.svc.card.done)가 보는 사람 언어로 그려요.
-          outcome.reply = { reply: r.state === 'sent' ? 'sent' : r.state === 'held' ? 'held' : 'failed', rWhere: extLabelText(item.ext, koT), rReason: r.reason || '', rCode: r.code || '', rProblems: listOf(r.params?.problems) };
+          outcome.reply = { reply: r.state === 'sent' ? 'sent' : r.state === 'held' ? 'held' : 'failed', rWhere: extLabelText(item.ext, koT), rWl10n: item.ext?.l10n, rReason: r.reason || '', rCode: r.code || '', rProblems: listOf(r.params?.problems) };
         }
       } catch (e) {
         // 답하는 동안 주인 확인이 멈추기·앱 끄기·임대 잃음으로 끊김
         if (!job.lost) {
           this.log.warn('svc', '원본에 답하지 못했어요', e); // hangul-ok: 이 Mac 의 기록(log)
-          outcome.reply = { reply: 'stopped', rWhere: extLabelText(item.ext, koT) };
+          outcome.reply = { reply: 'stopped', rWhere: extLabelText(item.ext, koT), rWl10n: item.ext?.l10n };
         }
       }
       if (job.lost) {
@@ -971,7 +971,7 @@ export class SvcRunner extends EventEmitter {
     const label = extLabelText(job.payload?.ref, koT);
     const src = item.source === 'gmail' ? 'mail' : 'event';
     const where = extLabelText(job.payload?.ref, t) || t(`notes.local.svc.that.${src}`);
-    const line = (reply, extra = {}) => ({ reply: { reply, rWhere: label, rSrc: src, ...extra } });
+    const line = (reply, extra = {}) => ({ reply: { reply, rWhere: label, rWl10n: job.payload?.ref?.l10n, rSrc: src, ...extra } });
     const report = (state, error = '', extId = '') => this.api('POST', `/api/svc-bots/runs/${item.runId}/local-reply`, { state, ...(error ? { error } : {}), ...(extId ? { extId } : {}), ...this.#tok(job) })
       .catch((e) => { this.log.warn('svc', '원본 답 결과를 서버에 알리지 못했어요', e); this.#checkLost(job, e); }); // hangul-ok: 이 Mac 의 기록(log)
     if (job.lost) return { state: 'failed' };

@@ -4,6 +4,7 @@
 import { roomKind } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
 import main from './main.mjs';
+import hooks from './hooks.mjs';
 
 // The sentence for why this Mac can't work yet (empty when the code is missing or unknown)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -79,7 +80,15 @@ const filesChanged = (n, h) => h.plural(n, { one: '# file changed', other: '# fi
 const chipLine = (p, h) => [p.pr ? `PR #${p.pr} ${p.url}` : p.branch ? `Branch ${p.branch}` : '', p.files ? filesChanged(p.files, h) : '', p.ms ? took(p.ms) : ''].filter(Boolean).join(' · ');
 const HANDOFF_POINTER = 'Handoff notes are in the progress stages.';
 const SRC = { mail: 'that email', event: 'that event' };
-const at = (p) => p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : 'the source');
+const at = (p) => p.place || p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : 'the source');
+// The source's name: rWhere is the stored Korean label, rWk + rW<name> are its redraw material (hooks.extLabel, electron/serviceBots/post.mjs).
+// With material every language draws from it (ko gives the same text as the label). Without it (older cards) or with missing material the stored label shows.
+const WHERE_PARAMS = ['lk', 'repo', 'tail', 'subject', 'title', 'none', 'ms', 'tz', 'day'];
+const place = (p, h) => {
+  const f = typeof p.rWk === 'string' && Object.hasOwn(hooks.extLabel, p.rWk) ? hooks.extLabel[p.rWk] : null;
+  const s = typeof f === 'function' ? f(Object.fromEntries(WHERE_PARAMS.map((n) => [n, p[`rW${n}`]])), h) : f;
+  return typeof s === 'string' ? s : '';
+};
 // What the outbound check found (codes joined by commas, names in main.extGuard.problem). Older cards hold Korean names: those are not shown here.
 const problemNames = (codes) => {
   const list = String(codes || '').split(',').map((c) => c.trim()).filter(Boolean);
@@ -127,7 +136,7 @@ const REPLY = {
   relogin: (p) => `Couldn't reply on ${at(p)}. Sign in to Google again.`,
   googleError: (p) => `Couldn't reply on ${at(p)} (${googleWhy(p) || 'Google error'}).`, // reason (the provider's own message) is shown in ko only
 };
-const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
+const replyLine = (p, h) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p, h), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 const WT = {
   blocked: () => 'Found a problem in the changes, so didn\'t commit or push.', // nProblem is a Korean label from the worktree check: ko only
   noRemote: (p) => `There's no remote (origin), so it was committed only to branch ${p.nBranch}.`,
@@ -138,7 +147,7 @@ const WT = {
   prFailed: (p) => `Pushed branch ${p.nBranch}. Couldn't make the ${p.nMr ? 'MR' : 'PR'} (${p.nMissing ? `couldn't find ${p.nMr ? 'glab' : 'gh'}` : 'check the owner\'s sign-in'}).`,
 };
 const wtNote = (p) => (typeof p.noteCode === 'string' && Object.hasOwn(WT, p.noteCode) ? WT[p.noteCode](p) : p.note);
-const noteLine = (p) => [wtNote(p), replyLine(p)].filter(Boolean).join('\n');
+const noteLine = (p, h) => [wtNote(p), replyLine(p, h)].filter(Boolean).join('\n');
 const RESULT = {
   noLook: () => 'Nothing connected to look around, so the agent wasn\'t called.',
   suggested: (p, h) => h.plural(p.rN, { one: 'Left # suggestion.', other: 'Left # suggestions.' }),
@@ -176,7 +185,7 @@ export default {
     card: {
       running: (p) => [`⏳ Working · ${stepText(p.step) || STEP.prepare}`, ...[p.s1, p.s2, p.s3].map(stepText).filter(Boolean).map((s) => `· ${s}`)].join('\n'),
       needsOwner: (p) => `🟠 Waiting for the owner's approval${p.wait ? ` · ${waitText(p.wait)}` : ''}`,
-      done: (p, h) => clip([runText(p, h) || 'Done.', noteLine(p) ? `(${noteLine(p)})` : '', chipLine(p, h) ? `— ${chipLine(p, h)}` : ''].filter(Boolean).join('\n\n')),
+      done: (p, h) => clip([runText(p, h) || 'Done.', noteLine(p, h) ? `(${noteLine(p, h)})` : '', chipLine(p, h) ? `— ${chipLine(p, h)}` : ''].filter(Boolean).join('\n\n')),
       cancelled: '⏹ Run stopped.',
       requeued: '⏸ The owner\'s Mac stopped the run. Waiting again.',
       failed: (p) => `❌ Couldn't run: ${failText(p.code)}`,
@@ -191,7 +200,7 @@ export default {
     runText: (p, h) => runText(p, h),
     tail: TAIL,
     reply: REPLY,
-    note: (p) => noteLine(p),
+    note: (p, h) => noteLine(p, h),
   },
   files: {
     count: (p, h) => h.plural(p.n, { one: '# file', other: '# files' }),

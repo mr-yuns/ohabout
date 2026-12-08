@@ -36,6 +36,9 @@ const CAL_EVENT = { soon: '곧 시작할 일정', invite: '새 초대' };
 // 카드의 대상 이름: 늘 있는 이름(label)이거나, 앞에 낱말이 붙는 것(lk: 태그·릴리스·배포·보안, tail: 그 뒤의 값)
 const ghLabel = (p) => (Object.hasOwn(GH_LK, p.lk) ? GH_LK[p.lk](p) : p.label);
 const GH_LK = { tag: (p) => `${p.repo} 태그 ${p.tail}`, release: (p) => `${p.repo} 릴리스 ${p.tail}`, deploy: (p) => `${p.repo} 배포 ${p.tail}`, security: (p) => `${p.repo} 보안 알림 #${p.tail}` };
+// 이름표 재료(lk·repo·tail)가 다 있나요(hooks.extLabel)
+const lkFull = (p) => typeof p.repo === 'string' && ['string', 'number'].includes(typeof p.tail);
+const lkLabel = (p) => (typeof p.label === 'string' ? p.label : '');
 const glLabel = (p) => (Object.hasOwn(GL_LK, p.lk) ? GL_LK[p.lk](p) : p.label);
 const GL_LK = { tag: (p) => `${p.repo} 태그 ${p.tail}`, release: (p) => `${p.repo} 릴리스 ${p.tail}`, deploy: (p) => `${p.repo} 배포 ${p.tail}`, security: (p) => `${p.repo} 보안 작업 ${p.tail}` };
 const eventHead = (name, label, what, p) => `[${name}] ${label} ${what}${p.title ? ` · ${p.title}` : ''}${p.workflow ? ` · ${p.workflow}` : ''}${p.environment ? ` · ${p.environment}` : ''}${p.labelName ? ` · ${p.labelName}` : ''}${after(p.who)}`;
@@ -100,10 +103,11 @@ export default {
   },
   // 외부 출처의 이름표(ref.label 의 다시 그릴 재료 ref.l10n, core/serviceBotText.mjs extLabelText). ko 는 저장하는 한국어 label 과 같아야 해요
   extLabel: {
-    github: (p) => ghLabel(p),
-    gitlab: (p) => glLabel(p),
-    gmail: (p) => `이메일 ‘${p.none ? '제목 없음' : p.subject}’`,
-    calendar: (p) => `일정 ‘${p.none ? '제목 없음' : p.title}’ ${when(p)}`.trim(),
+    // 재료가 빠지면 label 칸(있으면) 또는 빈 글(그리는 쪽이 저장된 label 로 돌아가요. 'undefined' 를 그리지 않게)
+    github: (p) => (Object.hasOwn(GH_LK, p.lk) && lkFull(p) ? GH_LK[p.lk](p) : lkLabel(p)),
+    gitlab: (p) => (Object.hasOwn(GL_LK, p.lk) && lkFull(p) ? GL_LK[p.lk](p) : lkLabel(p)),
+    gmail: (p) => (p.none || typeof p.subject === 'string' ? `이메일 ‘${p.none ? '제목 없음' : p.subject}’` : ''),
+    calendar: (p) => (p.none || typeof p.title === 'string' ? `일정 ‘${p.none ? '제목 없음' : p.title}’ ${when(p)}`.trim() : ''),
     mailThread: '메일 스레드',
     calendarItem: '일정',
   },

@@ -5,6 +5,7 @@
 import { josa as roomJosa, roomKind, roomKindName, roomPlace, roomWord, thatRoom, thisRoom } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
 import main from './main.mjs';
+import hooks from './hooks.mjs';
 
 // 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -107,7 +108,15 @@ const googleWhy = (p) => {
   const [id, status = ''] = p.error.slice(1).split(':');
   return Object.hasOwn(GOOGLE, id) ? GOOGLE[id](p, /^\d{3}$/.test(status) ? status : '') : '';
 };
-const at = (p) => p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : '원본');
+const at = (p) => p.place || p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : '원본');
+// 원본 곳 이름: rWhere 는 저장한 한국어 이름표, rWk·rW<이름> 은 그 재료(hooks.extLabel, electron/serviceBots/post.mjs).
+// 재료가 있으면 어느 언어든 재료로 그려요(ko 는 이름표와 같은 글이라 옛 글 그대로, 재료와 글이 맞는지 l10nMatches 가 봐요). 없거나 빠지면 rWhere.
+const WHERE_PARAMS = ['lk', 'repo', 'tail', 'subject', 'title', 'none', 'ms', 'tz', 'day'];
+const place = (p, h) => {
+  const f = typeof p.rWk === 'string' && Object.hasOwn(hooks.extLabel, p.rWk) ? hooks.extLabel[p.rWk] : null;
+  const s = typeof f === 'function' ? f(Object.fromEntries(WHERE_PARAMS.map((n) => [n, p[`rW${n}`]])), h) : f;
+  return typeof s === 'string' ? s : '';
+};
 const REPLY = {
   sent: (p) => `${at(p)}에 답했어요.`,
   held: (p) => `${at(p)}에 답하지 않았어요(${heldWhy(p)}).`,
@@ -128,7 +137,7 @@ const REPLY = {
   googleError: (p) => `${at(p)}에 답하지 못했어요(${googleWhy(p) || p.reason || 'Google 오류'}).`, // reason: 모르는 코드일 때 Google 쪽 오류 글 그대로(ko 만)
 };
 // 카드 params 의 원본 답(reply: 종류, rWhere·rSrc·rReason·rError·rSendOff) → 한 줄
-const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
+const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 // 작업 폴더(worktree) 메모(serviceBots/worktree.mjs): noteCode 가 아는 코드면 아래 글(nBranch·nMr·nMissing·nProblem 은 날것의 값), 아니면 note 글 그대로.
 const WT = {
   blocked: (p) => `${p.nProblem}. 커밋·push 하지 않았어요.`,

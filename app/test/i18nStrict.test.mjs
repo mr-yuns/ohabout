@@ -299,3 +299,46 @@ test('둘러보기에서 본 곳(checked)의 저장소 낱말은 한국어로 �
   assert.match(src, /checked\.push\(koT\('bots\.svcAuto\.checkedRepo'\)\)/);
   assert.match(readFileSync(new URL('../src/components/ServiceBotAuto.jsx', import.meta.url), 'utf8'), /x === koT\('bots\.svcAuto\.checkedRepo'\) \? t\('bots\.svcAuto\.checkedRepo'\)/);
 });
+
+test('결과 카드의 원본 답 줄: ko 는 저장한 이름표 그대로, en 은 재료(rWk·rW*)로 곳 이름을 다시 그려요', async () => {
+  const { cardNote, noteText } = await import('../electron/serviceBots/post.mjs');
+  const { koT } = await import('../core/i18n/index.mjs');
+  const gh = { label: 'acme/api 태그 v1', l10n: { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'acme/api', tail: 'v1' } } };
+  const mail = { label: '이메일 ‘주간 회의’', l10n: { key: 'hooks.extLabel.gmail', params: { subject: '주간 회의', none: false } } };
+  const cases = [
+    [{ reply: 'sent', rWhere: gh.label, rWl10n: gh.l10n }, { reply: 'sent', rWhere: gh.label }, /Replied on acme\/api tag v1\./],
+    [{ reply: 'stopped', rWhere: gh.label, rWl10n: gh.l10n }, { reply: 'stopped', rWhere: gh.label }, /acme\/api tag v1/],
+    [{ reply: 'mailDraft', rWhere: mail.label, rWl10n: mail.l10n, rSrc: 'mail' }, { reply: 'mailDraft', rWhere: mail.label, rSrc: 'mail' }, /Email ‘주간 회의’ thread/],
+  ];
+  for (const [reply, old, en1] of cases) {
+    const card = cardNote({ state: 'done', result: '끝', reply });
+    // ko: 재료가 있어도 글은 옛 카드(재료 없음)와 한 글자도 같아요
+    assert.equal(card.text, cardNote({ state: 'done', result: '끝', reply: old }).text);
+    assert.equal(koT(card.l10n.key, card.l10n.params), card.text);
+    const text = en.t(card.l10n.key, card.l10n.params);
+    assert.match(text, en1);
+    assert.doesNotMatch(text.replace('주간 회의', '').replace('끝', ''), HANGUL, text);
+    // 실행 기록의 덧붙임 글도 같은 재료
+    assert.equal(noteText({ reply }), noteText({ reply: old }));
+  }
+  // 옛 카드(재료 없음)·재료가 빠진 카드는 저장한 이름표 그대로
+  assert.match(en.t('notes.svc.note', { reply: 'sent', rWhere: gh.label }), /Replied on acme\/api 태그 v1\./);
+  assert.match(en.t('notes.svc.note', { reply: 'sent', rWhere: mail.label, rWk: 'gmail' }), /Replied on 이메일 ‘주간 회의’\./);
+  assert.match(en.t('notes.svc.note', { reply: 'sent', rWhere: gh.label, rWk: 'github', rWlk: 'tag' }), /Replied on acme\/api 태그 v1\./);
+  assert.match(en.t('notes.svc.note', { reply: 'sent', rWhere: gh.label, rWk: 'nope' }), /Replied on acme\/api 태그 v1\./);
+});
+
+test("extLabelText: 재료가 빠지면 'undefined' 를 그리지 않고 저장한 이름표로 돌아가요", async () => {
+  const { extLabelText } = await import('../core/serviceBotText.mjs');
+  const { koT, t } = await import('../core/i18n/index.mjs');
+  for (const tr of [t, koT, en.t]) {
+    for (const key of ['hooks.extLabel.gmail', 'hooks.extLabel.calendar', 'hooks.extLabel.github', 'hooks.extLabel.gitlab']) {
+      assert.equal(extLabelText({ label: 'X', l10n: { key, params: {} } }, tr), 'X', key);
+      assert.doesNotMatch(String(tr(key, {})), /undefined/, key);
+    }
+    assert.equal(extLabelText({ label: 'X', l10n: { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'a/b' } } }, tr), 'X');
+    assert.equal(extLabelText({ label: 'X', l10n: { key: 'hooks.extLabel.github', params: { lk: 'toString', repo: 'a/b', tail: '1' } } }, tr), 'X');
+  }
+  assert.equal(extLabelText({ label: 'X', l10n: { key: 'hooks.extLabel.gmail', params: { none: true } } }, en.t), 'Email ‘No subject’');
+  assert.equal(extLabelText({ label: 'X', l10n: { key: 'hooks.extLabel.github', params: { lk: 'security', repo: 'a/b', tail: 7 } } }, koT), 'a/b 보안 알림 #7');
+});
