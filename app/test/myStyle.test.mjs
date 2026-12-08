@@ -163,7 +163,7 @@ test('F3: Hangul code names and product names present in the sources are rejecte
 });
 
 test('F4: digits of any script and Korean number words for amounts or dates are rejected', () => {
-  for (const k of ['삼천만원 예산안', '십이월 시안', '시안 ２', '시안 ①', '일월 계획', '시안 一']) assert.equal(styleSafe({ ...base, produceKind: k }, ctx), null, k);
+  for (const k of ['삼천만원 예산안', '십이월 시안', '시안 ２', '시안 ①', '이십오일 계획', '시안 一', '삼오일 계획']) assert.equal(styleSafe({ ...base, produceKind: k }, ctx), null, k);
   assert.ok(styleSafe({ ...base, produceKind: '공원 시안' }, ctx));
   assert.ok(styleSafe({ ...base, produceKind: '화면 시안' }, ctx));
 });
@@ -178,4 +178,28 @@ test('F5: a deleted pattern stays deleted when another device learned it under a
   // learned again after the delete comes back
   const c = addItems(emptyStyle(), [base], { by: 'learned', now: D(5) });
   assert.equal(liveItems(mergeStyle(del, c.doc, { now: D(6) })).length, 1);
+});
+
+test('F6: the same pattern learned on two devices in the same millisecond stays live after repeated merges', () => {
+  const a = addItems(emptyStyle(), [base], { by: 'learned', now: D(1) });
+  const b = addItems(emptyStyle(), [base], { by: 'learned', now: D(1) });
+  const m1 = mergeStyle(a.doc, b.doc, { now: D(2) });
+  assert.equal(liveItems(m1).length, 1);
+  const m2 = mergeStyle(m1, a.doc, { now: D(3) });
+  const m3 = mergeStyle(b.doc, m2, { now: D(4) });
+  assert.equal(liveItems(m2).length, 1);
+  assert.equal(liveItems(m3).length, 1);
+  assert.equal(liveItems(mergeStyle(m3, m3, { now: D(5) })).length, 1);
+  assert.ok(m1.items.filter((x) => x.deleted).every((x) => !x.fp), 'dedupe losers carry no fp');
+  // a real delete still sticks
+  const del = deleteItem(m3, liveItems(m3)[0].id, { now: D(6) });
+  assert.equal(liveItems(mergeStyle(del, a.doc, { now: D(7) })).length, 0);
+});
+
+test('F7: common work words stay allowed even when the sources use them; code names are still rejected', () => {
+  const g = { ...ctx, roles: null, links: [], sourceTexts: [], guide: '디자인 테스트 요구사항 회의록 설계서 검토 시안 결과 정리 보고 확인 문서 초안 계획 일정 개발 배포 기획 리뷰 분석 회의 공유 승인 피드백 마케팅 영업 운영 교육 채용 예산 계약 견적 콘텐츠 화면 데이터 한빛페이 오로라' };
+  for (const k of ['디자인 시안', '테스트 결과', '요구사항 정리', '회의록 공유', '설계서 검토', '개발 배포', '마케팅 계획', '견적 승인', '콘텐츠 초안', '데이터 분석', '구분 정리', '사원 확인', '일원화 방안', '일일 보고', '일시 정지 안', '이분 확인']) {
+    assert.ok(styleSafe({ ...base, produceKind: k }, g), k);
+  }
+  for (const k of ['한빛페이 결제 시안', '오로라 화면 시안', '삼천만원 예산안', '십이월 계획', '이십오일 보고', '오백원 견적']) assert.equal(styleSafe({ ...base, produceKind: k }, g), null, k);
 });
