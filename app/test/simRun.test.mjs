@@ -347,6 +347,25 @@ test('people: made-up work emails (unique), the first verified person sets the a
   assert.equal(fileName('Mina Park'), 'Mina Park');
 });
 
+test('personaView tells each person who their colleagues are (name, role, work email) and who sets the app up', () => {
+  const people = [person('Mina Park', 'claude', { role: 'lead' }), person('Leo Kim', 'codex', { role: 'designer' }), person('Ann Lee', 'claude', { role: 'QA' })];
+  const emails = emailsFor(people);
+  const team = people.map((p, i) => ({ name: p.name, role: p.role, email: emails[i] }));
+  const line = (v) => v.goal.split('\n').flatMap((l) => l.split('. ')).filter((l) => /colleague/i.test(l) && /@/.test(l)).join(' ');
+  const setup = personaView(people[0], { email: emails[0], first: true, team, setupBy: 'Mina Park' });
+  const l0 = line(setup);
+  for (const c of [team[1], team[2]]) { assert.ok(l0.includes(c.name), c.name); assert.ok(l0.includes(c.role), c.role); assert.ok(l0.includes(c.email), c.email); }
+  assert.ok(!l0.includes(team[0].email), 'own email is not a colleague');
+  const joiner = personaView(people[1], { email: emails[1], first: false, team, setupBy: 'Mina Park' });
+  const l1 = line(joiner);
+  for (const c of [team[0], team[2]]) { assert.ok(l1.includes(c.name), c.name); assert.ok(l1.includes(c.role), c.role); assert.ok(l1.includes(c.email), c.email); }
+  assert.ok(!l1.includes(team[1].email), 'own email is not a colleague');
+  assert.match(joiner.goal, /Mina Park is setting the app up/);
+  const solo = personaView(people[0], { email: emails[0], first: true, team: [team[0]], setupBy: 'Mina Park' });
+  assert.doesNotMatch(solo.goal, /colleague.*@/i);
+  assert.doesNotMatch(personaView(people[0], { email: emails[0], first: true }).goal, /colleague.*@/i);
+});
+
 test('buildResult follows the output contract', () => {
   const cp = {
     startedAt: '2026-12-08T00:00:00.000Z', elapsedMs: 90e3, stagesDone: 1, stagesTotal: 2,

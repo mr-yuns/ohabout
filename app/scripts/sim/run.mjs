@@ -359,10 +359,13 @@ export function emailsFor(people) {
 }
 
 /** The person as the persona sees them: the scenario's person plus the facts a real person would know (their work email, who sets the app up). */
-export function personaView(person, { email, first }) {
+export function personaView(person, { email, first, team = [], setupBy = '' }) {
   const facts = [`Your work email is ${email}; choose your own password when you sign up.`,
     first ? 'Nobody at your company uses this app yet: you set it up — create your account, the workspace and the channel for this work, and bring your colleagues in.'
-      : 'A colleague is preparing the app for your team; join it with your work email and find the channel for this work.'];
+      : setupBy ? `${setupBy} is setting the app up for your team; join it with your work email and find the channel for this work.`
+        : 'A colleague is preparing the app for your team; join it with your work email and find the channel for this work.'];
+  const others = (team || []).filter((c) => c && c.email !== email && c.name !== person.name);
+  if (others.length) facts.push(`Your colleagues on this work: ${others.map((c) => `${c.name} (${c.role}, work email ${c.email})`).join('; ')}.`);
   return { ...person, goal: `${person.goal}\n${facts.join(' ')}` };
 }
 
@@ -682,9 +685,11 @@ export async function runScenario(opts) {
     const views = {};
     cp.setupBy ||= live()[0]; // pinned: a resumed run tells the same person they set the app up
     const logFrom = {};
+    const teamEmails = emailsFor(scenario.people);
+    const team = scenario.people.map((q, i) => ({ name: q.name, role: q.role, email: teamEmails[i] }));
     for (const name of live()) {
       const p = cp.people[name];
-      views[name] = personaView(scenario.people[p.index], { email: p.email, first: name === cp.setupBy });
+      views[name] = personaView(scenario.people[p.index], { email: p.email, first: name === cp.setupBy, team, setupBy: cp.setupBy });
       if (!p.viewLogged) { runner('persona_view', { person: name, goal: views[name].goal }); p.viewLogged = true; }
       mkdirSync(p.profile, { recursive: true });
       if (!existsSync(join(p.profile, 'config.json'))) writeFileSync(join(p.profile, 'config.json'), JSON.stringify({ lastLanguage: p.appLang }));
