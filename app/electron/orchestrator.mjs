@@ -1290,7 +1290,7 @@ export class Orchestrator extends EventEmitter {
       // 이 차례가 일지에 남긴 차례 항목(F3: 공유하면 그때부터 봇에게 요약을 보여요)
       const turnSeq = (this.workspaces.readJournal?.(roomId) || []).filter((x) => x.kind === 'turn' && x.seq > before).at(-1)?.seq;
       const journal = [this.logs.readLog(roomId).find((x) => x.id === meId)?.handoffJournal, turnSeq].filter(Number.isSafeInteger);
-      const row = this.logs.appendLog(roomId, { type: 'ai', text: withoutActivity(text), streamId, handoff: { ...(entry.card ? { card: entry.card } : {}), ...(entry.fromTask && Number.isSafeInteger(entry.quotes?.[0]?.id) ? { origin: entry.quotes[0].id } : {}), title: entry.title, foreign: gate.kind || entry.foreign || '', ...(journal.length ? { journal } : {}) },
+      const row = this.logs.appendLog(roomId, { type: 'ai', text: withoutActivity(text), streamId, ...this.live?.tookOf(roomId, streamId), handoff: { ...(entry.card ? { card: entry.card } : {}), ...(entry.fromTask && Number.isSafeInteger(entry.quotes?.[0]?.id) ? { origin: entry.quotes[0].id } : {}), title: entry.title, foreign: gate.kind || entry.foreign || '', ...(journal.length ? { journal } : {}) },
         ...(answer.partial ? { partial: true } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
     }, { private: true, long: true, queued: { kind: 'handoff', text: `「${entry.title}」 ${entry.fromTask ? HANDOFF_TEXT.carryEntry : HANDOFF_TEXT.entryLabel}` } }).catch((e) => {
@@ -3956,7 +3956,7 @@ export class Orchestrator extends EventEmitter {
       if (answer.permissionMode) this.keepPermission(roomId, answer.permissionMode);
       if (answer.codexMode) this.keepCodexMode(roomId, answer.codexMode);
       const activityPost = signal?.aborted ? null : await this.postReadyActivity(roomId, answerText, `ai-panel-activity-${roomId}-${streamId}`);
-      const row = this.logs.appendLog(roomId, { type: 'ai', text: answerText, ...(activityPost ? { activityPost } : {}), ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}), ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.roomContext ? { roomContext: answer.roomContext } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.logs.appendLog(roomId, { type: 'ai', text: answerText, ...this.live?.tookOf(roomId, streamId), ...(activityPost ? { activityPost } : {}), ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}), ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.roomContext ? { roomContext: answer.roomContext } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
       background?.bind(row);
     }, { private: true, long: true, queued: { kind: 'chat', text: body, ...(via === 'desk' ? { via } : {}), steerAi: !run && !op && !attach && !quotes.length ? ai : undefined, files: files.map(({ name, size, image }) => ({ name, size, image: !!image })), batch: attach?.batch, ...(quotes.length ? { quotes: quotes.length, quoteList: quotes } : {}) } });
@@ -4350,7 +4350,7 @@ export class Orchestrator extends EventEmitter {
       const answer = await this.runAi(scope, '', { streamId, mode: 'chat', signal, attachLive: true, onBackgroundParts: background.record });
       if (!answer) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
-      const row = this.logs.appendLog(scope, { type: 'ai', text, streamId, auto: true, ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const row = this.logs.appendLog(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: true, ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', scope, row);
       background.bind(row);
     }, { private: true, long: true });
@@ -4414,7 +4414,7 @@ export class Orchestrator extends EventEmitter {
       // 요약에는 투표·사다리 제안이 없습니다. 방의 글을 따라 쓴 블록이 있어도 빼고 남깁니다.
       // 안전 실행 결과라 내보내기 검사를 거쳐요(내 기록에서 [공유]로 방에 올릴 수 있어서). 가리지 못하면 요약을 남기지 않아요.
       const text = this.screenPrivate(roomId, withoutActivity(answer.text), 'summary');
-      this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'ai', text, ...(answer.partial ? {partial:true} : {}), streamId, summary: true, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}) }));
+      this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'ai', text, ...(answer.partial ? {partial:true} : {}), streamId, ...this.live?.tookOf(roomId, streamId), summary: true, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}) }));
     }, { private: true, queued: { kind: 'summary', text: ask }, why: 'summary' });
     return { count: used + skipped };
   }

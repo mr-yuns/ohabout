@@ -64,6 +64,20 @@ export default {
     min: '{m}분 {s}초',
     hour: '{h}시간 {m}분',
   },
+  fold: {
+    worked: '작업함 · {time}',
+    steps: '작업 과정',
+  },
+  view: {
+    title: '보기 방식',
+    compact: '간단히',
+    normal: '보통',
+    verbose: '자세히',
+    toast: '보기 방식: {mode}',
+  },
+  live: {
+    working: '작업 중 · {time}',
+  },
   toolExit: '종료 {code}',
   approval: {
     pending: '내 확인을 기다려요',

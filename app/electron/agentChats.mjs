@@ -1,6 +1,7 @@
 // ACP 에이전트(Cursor·Copilot 등) 홈 대화의 기록: 이 Mac 에만 세션마다 JSON Lines 파일 하나로 둡니다(방 서버로 보내지 않음).
 // Claude·Codex 는 각 플랫폼이 대화 원본을 들고 있어 거기서 읽지만, ACP 는 지난 대화를 읽어 오는 표준 방법이 없어 ohabout 이 주고받은 줄을 남깁니다.
-// 줄 모양은 soloSessions.mjs 의 기록 줄과 같습니다: { id, type: 'me'|'ai'|'error', text, at, parts?, files?, usage?, history: true }
+// 줄 모양은 soloSessions.mjs 의 기록 줄과 같습니다: { id, type: 'me'|'ai'|'error', text, at, took?, parts?, files?, usage?, history: true }
+// took: 그 차례에 걸린 시간(ms, 접은 줄의 "작업함 · 3분 12초"). 내 말과 답을 차례가 끝난 뒤 함께 남겨 시각으로는 셀 수 없어 따로 둡니다.
 // Electron 을 쓰지 않습니다(시험: test/agentChats.test.mjs).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -43,7 +44,7 @@ export class AgentChats {
     const n = Date.now() * 1000 + Math.floor(Math.random() * 1000);
     const at = entry.at || new Date().toISOString();
     const row = entry.type === 'ai'
-      ? { n, type: 'ai', text: String(entry.text || ''), at, ...(entry.parts?.length ? { parts: finalParts(entry.parts, entry.text) } : {}), ...(entry.usage ? { usage: entry.usage } : {}) }
+      ? { n, type: 'ai', text: String(entry.text || ''), at, ...(Number(entry.took) > 0 ? { took: Math.round(Number(entry.took)) } : {}), ...(entry.parts?.length ? { parts: finalParts(entry.parts, entry.text) } : {}), ...(entry.usage ? { usage: entry.usage } : {}) }
       : { n, type: entry.type, text: String(entry.text || ''), at, ...(entry.files?.length ? { files: entry.files } : {}), ...(entry.stopped ? { stopped: true } : {}) };
     appendFileSync(p, `${JSON.stringify(row)}\n`, { mode: 0o600 });
     try { if (statSync(p).size > CHAT_FILE_MAX) this.trim(key); } catch { /* 크기 확인 실패는 넘김 */ }

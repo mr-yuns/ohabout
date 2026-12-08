@@ -826,7 +826,8 @@ export class SoloRunner {
   }
 
   appendReply(key, reply) {
-    const entry = this.emitLog(key, this.logs.appendLog(key, { type: 'ai', ...reply }));
+    // took: 이 차례에 걸린 시간(진행이 끝나기 전에 남기므로 진행의 시작 시각으로 셈, 접은 줄의 "작업함 · 3분 12초")
+    const entry = this.emitLog(key, this.logs.appendLog(key, { type: 'ai', ...this.orch.live?.tookOf(key, reply.streamId), ...reply }));
     try {
       this.store.put(key, { unreadReply: entry.id, unreadDigest: replyDigest(entry.text), unreadTurn: entry.rewind?.ref, at: Date.now() });
       this.orch.emit('soloList', { cached: true });
@@ -996,7 +997,7 @@ export class SoloRunner {
           const options = r.modes ? { options: { ...own, config: { ...scopedAiOptions(o.prefs(), ai, own).config, ...r.modes } } } : {};
           this.store.put(key, { sessionId: sid, fresh: undefined, at: Date.now(), ...(title ? { name: title } : {}), ...options });
           this.chats?.append(chatKey(ai, sid), { type: 'me', text: nameHint || prompt });
-          this.chats?.append(chatKey(ai, sid), { type: 'ai', text: r.text, parts: live() || r.parts || [], usage: r.usage || null });
+          this.chats?.append(chatKey(ai, sid), { type: 'ai', text: r.text, parts: live() || r.parts || [], usage: r.usage || null, ...o.live?.tookOf(key, streamId) });
         }
         r = { ...r, restarted: false };
       } else if (ai === 'codex') {

@@ -64,6 +64,20 @@ export default {
     min: '{m}m {s}s',
     hour: '{h}h {m}m',
   },
+  fold: {
+    worked: 'Worked for {time}',
+    steps: 'Work steps',
+  },
+  view: {
+    title: 'View',
+    compact: 'Compact',
+    normal: 'Normal',
+    verbose: 'Verbose',
+    toast: 'View: {mode}',
+  },
+  live: {
+    working: 'Working · {time}',
+  },
   toolExit: 'Exit {code}',
   approval: {
     pending: 'Waiting for you',

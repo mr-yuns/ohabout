@@ -141,13 +141,18 @@ const STOPPED = /^\[Request interrupted by user/;
 
 // 답 하나(내 말과 다음 내 말 사이)를 모으는 곳: 생각·도구·고친 파일·글을 순서대로 조각으로 두고, 끝의 글은 답 글로 뺍니다.
 // 생각 칸: 걸린 시간을 아는 것(Codex 항목의 startedAtMs·completedAtMs)은 "생각함 · N초", 모르는 것(Claude)은 past 로 "생각함"만 보입니다.
+// 차례에 걸린 시간(took, 접은 줄의 "작업함 · 3분 12초"): begin(내 말 시각) 뒤 seen 으로 받은 가장 늦은 시각까지. 모르면 넣지 않습니다.
 function replyCollector() {
   let feed = null;
   let id = '';
   let at;
   let clock = 0; // 생각 칸의 시작·끝 시각(기록이 알려 줄 때만 맞춰 둠)
+  let from = 0;
+  let last = 0;
   return {
     get feed() { return feed; },
+    begin(ms) { from = Number.isFinite(ms) ? ms : 0; last = 0; },
+    seen(ms) { if (Number.isFinite(ms) && ms > last) last = ms; },
     open(firstId, when) {
       if (!feed) { feed = liveFeed(null, { now: () => clock }); id = firstId; at = when; }
       return feed;
@@ -175,7 +180,8 @@ function replyCollector() {
         const { startedAt, ...rest } = p; // 지난 생각의 시작 시각은 화면에 쓰지 않음
         return { ...rest, done: true, ...(rest.ms > 0 ? {} : { past: true }) };
       });
-      if (parts.length || text) out.push({ id: `h-${id}`, type: 'ai', text, ...(at ? { at } : {}), ...(parts.length ? { parts } : {}), history: true, ...extra });
+      const took = from && last > from ? last - from : 0;
+      if (parts.length || text) out.push({ id: `h-${id}`, type: 'ai', text, ...(at ? { at } : {}), ...(took ? { took } : {}), ...(parts.length ? { parts } : {}), history: true, ...extra });
       feed = null;
     },
   };
@@ -245,6 +251,7 @@ export function claudeHistory(messages, { cutAt = 0 } = {}) {
     const blocks = claudeBlocks(m);
     if (m.type === 'user') {
       const results = blocks.filter((b) => b.type === 'tool_result');
+      if (results.length || sub) reply.seen(ts); // 도구 결과도 그 차례의 일(다음 내 말의 시각은 넣지 않음)
       for (const r of results) {
         const state = ended.get(r.tool_use_id)?.state;
         // 거절·중지는 실패로 세지 않아요(실시간과 같은 규칙, claudeResultStatus).
@@ -261,11 +268,13 @@ export function claudeHistory(messages, { cutAt = 0 } = {}) {
       const files = claudeUserFiles(blocks, m.uuid);
       if (!text && !files.length) continue;
       reply.close(out, turnRef ? { turnRef } : {});
+      reply.begin(ts);
       tasks = [];
       turnRef = m.uuid;
       out.push({ id: `h-${m.uuid}`, type: 'me', text, ...(files.length ? { files } : {}), ...(when ? { at: when } : {}), history: true, turnRef });
     } else if (m.type === 'assistant') {
       const feed = reply.open(m.uuid, when);
+      reply.seen(ts);
       for (const b of blocks) {
         if (b.type === 'text' && !sub && String(b.text || '').trim()) { feed.part(); feed.text(String(b.text)); feed.part(); }
         else if (b.type === 'thinking' && !sub) reply.thought(b.thinking); // 가린 생각(redacted_thinking)·빈 생각은 넣지 않음
@@ -299,7 +308,10 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
     const reply = replyCollector();
     const fileChanges = new Map();
     let n = 0;
-    const close = () => { reply.close(out, { turnRef: t.id }); n += 1; };
+    // 차례에 걸린 시간: 끝난 시각(completedAt, 초)이나 durationMs 를 알려 주면 그 차례의 마지막 답 줄에 둡니다.
+    const ended = Number(t.completedAt) * 1000;
+    const took = Number(t.durationMs) > 0 ? Number(t.durationMs) : Number.isFinite(started) && started > 0 && Number.isFinite(ended) && ended > started ? ended - started : 0;
+    const close = (last = false) => { reply.close(out, { turnRef: t.id, ...(last && took ? { took } : {}) }); n += 1; };
     for (const it of Array.isArray(t.items) ? t.items : []) {
       if (!it || typeof it !== 'object') continue;
       if (it.type === 'userMessage') {
@@ -320,7 +332,7 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
       showCodexEvent(feed, 'item/started', { item: it }, { cwd, fileChanges });
       showCodexEvent(feed, 'item/completed', { item: it }, { cwd, fileChanges, stopping: () => t.status === 'interrupted' });
     }
-    close();
+    close(true);
     if (t.status === 'interrupted') out.push({ id: `h-${t.id}-stop`, type: 'error', stopped: true, text: tr('main.soloSessions.taskStopped'), ...(when ? { at: when } : {}), history: true, turnRef: t.id });
     else if (t.status === 'failed') out.push({ id: `h-${t.id}-fail`, type: 'error', text: tr('main.soloSessions.taskDidntFinish', { detail: t.error?.message ? ` ${one(t.error.message, 300)}` : '' }), ...(when ? { at: when } : {}), history: true, turnRef: t.id });
   }

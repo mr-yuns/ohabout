@@ -167,6 +167,56 @@ export function runSummary(parts) {
 }
 
 /**
+ * 끝난 차례의 일을 한 줄로 접기(Codex 앱의 "Worked for 3m 12s", 순수 함수). parts: entryParts(e) 의 결과(답 글 조각은 이미 빠짐)
+ * 간단히(compact)일 때만 접습니다. 보통·자세히는 지금처럼 모두 보입니다(work 가 빔).
+ * 접지 않는 것(접은 줄 뒤에 원래 차례대로): 기다리는 승인 카드, 질문 카드, 오류 알림.
+ * answer: 답 글(e.text)이 따로 있는지. 없으면(멈춤·실패·흐름 작업) 끝에 이어진 본 글을 지금까지의 답으로 보고 밖에 둡니다.
+ * 접을 것이 없거나 생각 칸(예전 기록의 활동 칸) 하나뿐이면 접지 않습니다(접은 줄 안에 또 접은 줄 하나만 있지 않게).
+ * @returns {{ work: object[], after: object[] }} work: 접은 줄 안에 그릴 조각, after: 접은 줄 아래에 그대로 둘 조각
+ */
+const staysOut = (p) => (p?.kind === 'approval' && p.state === 'pending') || p?.kind === 'question' || (p?.kind === 'notice' && p.tone === 'error');
+export function turnFold(parts, { mode = 'compact', answer = true } = {}) {
+  const list = parts || [];
+  if (mode !== 'compact') return { work: [], after: list };
+  let tail = list.length;
+  if (!answer) while (tail > 0 && list[tail - 1]?.kind === 'text' && !list[tail - 1].parent) tail -= 1;
+  const work = [];
+  const after = [];
+  list.forEach((p, i) => (i >= tail || staysOut(p) ? after : work).push(p));
+  const shown = work.filter((p) => p?.kind !== 'text' || String(p.text || '').trim());
+  if (!shown.length || (shown.length === 1 && ['thinking', 'activity'].includes(shown[0].kind))) return { work: [], after: list };
+  return { work, after };
+}
+
+/** 걸린 시간 "12초"·"1분 03초"·"1시간 2분"(접은 줄과 일하는 중 줄의 시계, 순수 함수). 1초보다 짧으면 "0초" */
+export function elapsedText(ms) {
+  const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  if (s < 60) return t('ai.duration.sec', { s });
+  if (s < 3600) return t('ai.duration.min', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') });
+  return t('ai.duration.hour', { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
+}
+/** 접은 줄의 머리글: "작업함 · 3분 12초", 걸린 시간을 모르면 "작업 과정" */
+export const workLabel = (took) => (Number(took) > 0 ? t('ai.fold.worked', { time: elapsedText(Math.max(1000, took)) }) : t('ai.fold.steps'));
+
+const SIX_HOURS = 6 * 3600e3;
+/**
+ * 기록 줄마다 그 차례에 걸린 시간(ms, 모르면 0)을 한 번에 셉니다(순수 함수). 줄의 took(일이 끝날 때 남긴 값)을 먼저 쓰고,
+ * 없으면 바로 앞의 내 말 시각부터 이 줄 시각까지(6시간 안일 때만, 예전 기록·이어 받은 기록).
+ */
+export function entryTook(entries) {
+  const out = new Array((entries || []).length).fill(0);
+  let mine = 0;
+  (entries || []).forEach((e, i) => {
+    const at = Date.parse(e?.at || '') || 0;
+    if (e?.type === 'me') { mine = at; return; }
+    if (e?.type !== 'ai' && e?.type !== 'error') return;
+    if (Number(e.took) > 0) out[i] = Number(e.took);
+    else if (mine && at > mine && at - mine <= SIX_HOURS) out[i] = at - mine;
+  });
+  return out;
+}
+
+/**
  * 답 하나에서 바뀐 파일(답 끝의 "파일 N개 바뀜" 카드): 끝난 고친 파일 조각(parts)과 작업 전후로 폴더를 견줘 찾은 변경(changed)을 경로마다 한 줄로.
  * 같은 파일을 여러 번 고쳤으면 +/− 는 더하고, 나머지(경로·가림·열어 볼 조각)는 나중 것을 씁니다. 새로 만든 파일이면 created.
  * command: 명령으로 바뀐 파일(폴더 견주기, id 가 scan: 로 시작)이 있음(되돌리기에 잡히지 않음을 알림)

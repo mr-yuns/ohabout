@@ -1,16 +1,18 @@
 // 내 AI 입력칸의 단축키(Claude Code 와 같은 키): Esc 중지 · ⇧Tab 승인 방식 돌리기 · ⌥P 모델 · ⌥T 생각하기 · ⌥O 빠르게 · ⌃R 지난 요청 검색
-// · ⌃B 지금 도는 명령·보조 AI 를 뒤로 보내기(Claude, 일하는 중에만).
+// · ⌃B 지금 도는 명령·보조 AI 를 뒤로 보내기(Claude, 일하는 중에만) · ⌃O 보기 방식 돌리기(간단히 → 보통 → 자세히, Claude 앱의 Transcript view).
 // ⌥ 키는 macOS 에서 글자(π·†·ø)를 넣으므로 key 가 아니라 keydown 의 code 로 봅니다. 시험: test/aiKeys.test.mjs
 // 근거: https://code.claude.com/docs/en/interactive-mode · https://code.claude.com/docs/en/permission-modes (2026-11-17 확인)
 
-export const AI_SHORTCUT = { stop: 'Esc', mode: '⇧Tab', model: '⌥P', thinking: '⌥T', fast: '⌥O', search: '⌃R', background: '⌃B' };
+export const AI_SHORTCUT = { stop: 'Esc', mode: '⇧Tab', model: '⌥P', thinking: '⌥T', fast: '⌥O', search: '⌃R', background: '⌃B', view: '⌃O' };
 
-/** keydown 하나 → 'mode' | 'model' | 'thinking' | 'fast' | 'search' | 'background' | null (조합 중인 한글 입력은 보지 않음) */
+/** keydown 하나 → 'mode' | 'model' | 'thinking' | 'fast' | 'search' | 'background' | 'view' | null (조합 중인 한글 입력은 보지 않음) */
 export function aiShortcut({ key = '', code = '', shiftKey = false, altKey = false, metaKey = false, ctrlKey = false, isComposing = false } = {}) {
   if (isComposing) return null;
   if (key === 'Tab' && shiftKey && !altKey && !metaKey && !ctrlKey) return 'mode';
   if (ctrlKey && !metaKey && !altKey && !shiftKey && code === 'KeyR') return 'search';
   if (ctrlKey && !metaKey && !altKey && !shiftKey && code === 'KeyB') return 'background';
+  // ⌃O: macOS 입력칸에서는 커서 뒤에 줄을 넣는 키라 부른 쪽이 기본 동작을 막습니다.
+  if (ctrlKey && !metaKey && !altKey && !shiftKey && code === 'KeyO') return 'view';
   if (altKey && !metaKey && !ctrlKey && !shiftKey) {
     if (code === 'KeyP') return 'model';
     if (code === 'KeyT') return 'thinking';
@@ -57,4 +59,12 @@ export function toggleValue(ai, what, choices = {}, opts = {}) {
     return fast ? { key: 'speed', value: opts.speed === fast.value ? '' : fast.value } : null;
   }
   return null;
+}
+
+/** 끝난 차례를 보이는 방식: 간단히(일을 한 줄로 접음) · 보통(지금까지의 모양) · 자세히(묶지 않고 생각·고친 내용을 펼침) */
+export const VIEW_MODES = ['compact', 'normal', 'verbose'];
+/** ⌃O 의 다음 보기 방식(순수 함수). 모르는 값이면 간단히 다음인 보통으로 */
+export function nextView(current) {
+  const i = VIEW_MODES.indexOf(current);
+  return VIEW_MODES[((i < 0 ? 0 : i) + 1) % VIEW_MODES.length];
 }
