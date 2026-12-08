@@ -600,10 +600,19 @@ test('기준 문서 답 읽기: 형식에 맞지 않으면 최상위 글 조각�
   const got = parseBriefAnswer(tail, parts);
   assert.equal(got.brief.ok, true);
   assert.match(got.brief.text, /^\[요구사항\]\n- 알레르기 표시\(지침\)/);
-  assert.equal(got.text, `${FORMAT}\n\n${tail}`, '이은 글(JSON 블록도 이 글에서 읽음)');
+  assert.equal(got.text, FORMAT, '표지가 없는 뒤 조각(맺음말)은 잇지 않음(JSON 블록도 이 글에서 읽음)');
+  assert.deepEqual(got.brief.unreadLines, [], '맺음말이 [못 읽은 것] 줄이 되지 않음');
+  assert.deepEqual(parseBriefAnswer('Done.', [{ id: 't1', kind: 'text', text: FORMAT }]).brief.unreadLines, []);
   // 답 글이 조각에 그대로 남아 있어도(끝에 다른 조각이 붙음) 두 번 잇지 않음
   const kept = parseBriefAnswer(tail, [...parts, { id: 't2', kind: 'text', text: tail }]);
-  assert.equal(kept.text, `${FORMAT}\n\n${tail}`);
+  assert.equal(kept.text, FORMAT);
+  // 표지가 있는 첫 조각부터 마지막 조각까지만 이어요(앞 설명은 빼고, 그 사이의 글은 그대로)
+  const split = parseBriefAnswer('Done.', [{ id: 'a', kind: 'text', text: '먼저 살펴볼게요.' }, { id: 'b', kind: 'text', text: '[요구사항]\n- A' }, { id: 'c', kind: 'text', text: '- B(이어서)' }, { id: 'd', kind: 'text', text: '[빈칸]\n- C' }]);
+  assert.deepEqual([split.brief.ok, split.text], [true, '[요구사항]\n- A\n\n- B(이어서)\n\n[빈칸]\n- C']);
+  // 이어 읽을 때는 [요구사항]이 비어 있으면 받지 않음: 표지 이름만 늘어놓은 설명 + 영어 제목 답
+  const narration = parseBriefAnswer('### Requirements\n- allergens', [{ id: 'n', kind: 'text', text: '형식 표지:\n[요구사항]\n[빈칸]' }]);
+  assert.equal(narration.brief.ok, false);
+  assert.equal(parseBriefAnswer('Done.', [{ id: 'n', kind: 'text', text: '[요구사항]\n없음\n[빈칸]\n- C' }]).brief.ok, false, '없음뿐인 요구사항도');
   // 형식에 맞는 답은 그대로(조각을 보지 않음)
   const direct = parseBriefAnswer(FORMAT, [{ id: 't0', kind: 'text', text: '먼저 살펴볼게요.' }]);
   assert.deepEqual([direct.brief.ok, direct.text], [true, FORMAT]);

@@ -197,6 +197,7 @@ export default {
     agentCancelledPersistNoTool: (p, h) => `${p.agent}${h.josa(p.agent)} 답하지 않고 스스로 차례를 끝냈어요. 다음 지시를 보내면 이어 가요.`,
     continueAfterDenial: '앞에서 쓰려던 도구({tools})는 이 실행에서 쓸 수 없어 거절됐어요. 그 도구를 다시 쓰지 말고, 지금까지 알게 된 것만으로 처음 요청한 형식대로 답을 끝내 주세요.',
     readOnlyToolsNote: '이 실행에서는 명령 실행·파일 수정 도구를 쓸 수 없어요(쓰면 거절돼요). 파일 읽기·찾기 도구만 써 주세요. 브랜치처럼 명령이 있어야 알 수 있는 것은 지어내지 말고, 답 형식에 [현재 상태]가 있으면 거기에 ‘작업 때 확인’으로 적어 주세요.',
+    noToolsNote: '이 실행에서는 도구를 하나도 쓸 수 없어요(파일 읽기·찾기도 거절돼요). 도구를 쓰지 말고, 여기에 주어진 글만으로 답해 주세요.',
     noHistory: '{agent}는 이전 기록을 불러올 수 없어요.',
     failed: '{agent}가 일을 마치지 못했어요: {why}{tail}',
     modelDescExperimental: '{name} 실험 미리보기예요.',

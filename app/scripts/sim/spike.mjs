@@ -86,6 +86,11 @@ export function scrub(value, extra = []) {
   return typeof value === 'string' ? s : JSON.parse(s);
 }
 
+/** The harness result's brief with the answer text (scrubbed, capped at 4000). When the wait timed out, brief is null: keep the answer anyway. */
+export function briefWithAnswer(brief, texts) {
+  return { ...(brief || { status: 'timeout' }), answer: scrub((Array.isArray(texts) ? texts : []).join('\n\n')).slice(0, 4000) };
+}
+
 // ── platforms: 설치·로그인
 async function cliStatus(id, bin) {
   // 각 CLI 자체의 상태 명령(앱은 ACP 로그인을 세션을 열 때만 알아요: main.mjs platformProbe·acpLoginNeeded)
@@ -359,7 +364,7 @@ async function harness(ai) {
     if (prefNow) throw new Error('investigateWithMySettings became true during the run. Stopping.');
     // Top-level text parts of the last brief stream in this channel, joined in order (what the app parses), scrubbed and capped.
     const answerParts = await ui.read(`(() => { const s = (window.__spikeBrief || []).filter((x) => x.roomId === Number(${JSON.stringify(room)})).at(-1); return s ? s.order.map((id) => s.parts[id]).filter((p) => p.kind === 'text' && !p.parent).map((p) => String(p.text || '')) : []; })()`).catch(() => []);
-    if (brief) brief.answer = scrub((answerParts || []).join('\n\n')).slice(0, 4000);
+    brief = briefWithAnswer(brief, answerParts);
     mark('brief-finished', { brief });
     await ui.shot(join(out, 'after-brief.png')).catch(() => {});
     const screen = await ui.read(`document.body.innerText.slice(0, 4000)`).catch(() => '');
@@ -405,5 +410,5 @@ async function main() {
     if (cmd === 'platforms' || cmd === 'config') { try { (await import('../../electron/ai/codex.mjs')).stopCodex(); } catch { /* 띄우지 않음 */ } }
   }
 }
-// Run the CLI only when executed directly, not when imported (the file exports scrub, mcpConfigProblems and ACP_MCP_PATHS).
+// Run the CLI only when executed directly, not when imported (the file exports scrub, briefWithAnswer, mcpConfigProblems and ACP_MCP_PATHS).
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

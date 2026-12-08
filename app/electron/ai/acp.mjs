@@ -803,7 +803,7 @@ export class AcpPool {
    * model·config: 고른 세션 설정(보내기 전에 지금 세션과 다른 것만 바꿈), approval: ohabout 승인 방식(ACP_MODES 의 value)
    * → { text, texts, sessionId, parts, refs, usage, restarted, stopReason, title, commands, settings }
    */
-  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, mcp = null, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
+  async run({ agent, cwd, prompt, fallbackPrompt = '', sessionId = '', scope = '', model = '', config = {}, approval = '', system = '', systemSent, safe = false, calm = false, guardWide = false, watchWide = false, once = false, isolation = null, noTools = false, toolWatch = false, answerFirst = false, mcp = null, images = [], askApproval, onElicit = null, onPart, onSession, signal }) {
     // isolation: 안전 실행({ readDirs }). 일회용(once)·safe 실행에만 받아요(이어 쓰는 내 대화 세션은 격리하지 않음).
     if (isolation && (!once || !safe)) throw friendly(t('agents.acp.safeOnceOnly'));
     // noTools: 도구 알림이 하나라도 오면 바로 끊음(AI에게 묻기). toolWatch: 끊지 않고 도구마다 권한 요청 없이 끝났는지를 모아 돌려줌(안전 실행 확인의 도구 시험). 둘 다 안전 실행 안에서만 받아요.
@@ -817,7 +817,7 @@ export class AcpPool {
     const key = once ? `once:${agent}:${randomUUID()}` : scope || `${agent}:${cwd}`;
     // calm: [매번 묻기로 실행](3a-2). 이 차례만 승인을 건너뛰게 하는 에이전트 설정을 묻는 값으로 바꿔요(calmRunPlan). 바꾸지 못하면 보내지 않아요.
     // guardWide: 확인 카드 없이 도는 남의 글이 든 흐름 작업 차례(3a-2). 설정을 맞춘 뒤 세션의 지금 값이 묻지 않게 하면 보내지 않아요(code flow_gate).
-    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, once, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
+    try { return await this.turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId: once ? '' : sessionId, model, config, approval, system, systemSent, safe, calm, guardWide, watchWide, isolation, noTools, toolWatch, answerFirst, mcp, images, askApproval, onElicit: once ? null : onElicit, onPart, onSession, signal, once, persist: !safe && !once }); } finally { if (once) await this.discard(key); }
   }
 
   /** 일회용 세션을 버립니다: 에이전트가 session/close·session/delete 를 알리면 부르고(기록이 남지 않게), 프로세스를 끝냅니다. */
@@ -833,7 +833,7 @@ export class AcpPool {
     this.close(key);
   }
 
-  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, once = false, persist = true }) {
+  async turn({ key, agent, cwd, prompt, fallbackPrompt, sessionId, model, config, approval, system, systemSent, safe, calm = false, guardWide = false, watchWide = false, isolation = null, noTools = false, toolWatch = false, answerFirst = false, mcp = null, images, askApproval, onElicit = null, onPart, onSession, signal, once = false, persist = true }) {
     // persist: 남의 글이 실리는 실행(safe)·일회용 실행의 도구 결과 이미지는 디스크에 보관하지 않아요(aiStore.mjs).
     const feed = liveFeed(onPart, { persist });
     const state = {};
@@ -873,8 +873,8 @@ export class AcpPool {
           if (guardWide && wide.length) throw Object.assign(friendly(`${wideText(agent, wide.map((s) => koName(s.id)))}`), { code: 'flow_gate', acpWide: true, notSent: true }); // 아무것도 보내지 않음(부른 쪽이 카드로 이어 감)
           return done;
         }
-        // 도구 감시가 아닌 안전 실행(기준 문서·할 일 제안·질문 조사·요약)은 답 형식이 정해져 있어 답만 하는 모드를 먼저 골라요(answerFirst).
-        const plan = safeRunPlan(a.settings(), { chatFirst: noTools || toolWatch, answerFirst: !(noTools || toolWatch) });
+        // answerFirst: 답 형식이 정해진 안전 실행(기준 문서·할 일 제안·질문 조사·요약, 부른 쪽이 정함)은 답만 하는 모드를 먼저 골라요. 도구 감시는 지금처럼.
+        const plan = safeRunPlan(a.settings(), { chatFirst: noTools || toolWatch, answerFirst: answerFirst && !(noTools || toolWatch) });
         if (plan.unsafe.length) throw friendly(unsafeText(agent, plan.unsafe.map(koName)));
         const more = await a.applyOptions({ config: plan.config }, { signal });
         const left = unsafeLeft(a.settings(), plan.config);

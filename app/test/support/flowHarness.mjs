@@ -555,7 +555,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
   const reminds = []; // 확인 대기가 오래 남아 한 번 더 알린 것
   const approving = new Set(); // 결과를 승인하는 중(approve 가 켜진 앱)
   const runner = async (args) => {
-    const call = { mode: args.mode, prompt: args.prompt, system: args.system, sessionId: args.sessionId, signal: args.signal, readDirs: args.readDirs || [], model: args.model || '', aiOptions: args.aiOptions || null, ...(args.agent ? { agent: args.agent, approval: args.approval } : {}) }; // ACP 실행(runners.acp)은 에이전트·승인 방식도 적어요
+    const call = { mode: args.mode, prompt: args.prompt, system: args.system, sessionId: args.sessionId, signal: args.signal, readDirs: args.readDirs || [], model: args.model || '', aiOptions: args.aiOptions || null, ...(args.agent ? { agent: args.agent, approval: args.approval, answerFirst: args.answerFirst } : {}) }; // ACP 실행(runners.acp)은 에이전트·승인 방식·answerFirst 도 적어요
     calls.push(call);
     const text = await ai(call, calls.length);
     // 답 여러 개(일하는 중에 이어 넣은 말로 result 가 여럿)를 흉내 낼 때는 { text, texts } 를 돌려줍니다.

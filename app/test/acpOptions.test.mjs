@@ -205,6 +205,18 @@ test('answerFirst: 답 형식이 정해진 안전 실행은 답만 하는 모드
   const planned = (description) => ({ modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan', ...(description ? { description } : {}) }] } });
   for (const d of ['Read-only planning', 'readonly', 'Plans without making changes', "Researches but doesn't edit files", 'No edits, plan only']) assert.deepEqual(pick(planned(d)), { mode: 'plan' }, d);
   for (const d of ['', 'Writes a plan file and waits for approval', 'Plan in Markdown']) assert.deepEqual(pick(planned(d)), { mode: 'default' }, d || '(설명 없음)');
+  // 계획 모드는 이름이 plan(plan mode·plan-only)일 때만, 설명이 읽기 전용을 부정하면 아님: "plan-and-act" 는 계획 모드가 아니에요
+  const act = { modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan-and-act', name: 'Plan and act', description: 'Not read-only: edits files directly' }, { id: 'plan', name: 'Plan' }] } };
+  assert.deepEqual(pick(act), { mode: 'default' }, 'plan-and-act 를 읽기 전용 계획으로 보지 않음');
+  const notRo = (description) => ({ modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan', description }] } });
+  for (const d of ['Not read-only: edits files directly', 'Unlike read-only mode, it writes a plan file', "This isn't read-only"]) assert.deepEqual(pick(notRo(d)), { mode: 'default' }, d);
+  assert.deepEqual(pick({ modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan_mode', name: 'Plan mode', description: 'Read-only' }] } }), { mode: 'plan_mode' });
+  // 묻는 기본 모드라도 설명이 묻지 않고 실행한다고 하면 고르지 않음(RISKY 는 "for all" 이 없는 "without asking" 을 놓침)
+  const silent = { modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default', description: 'Edits files and runs commands without asking' }, { id: 'plan', name: 'Plan' }] } };
+  assert.deepEqual(pick(silent), { mode: 'plan' }, '다음 차례(plan)로');
+  assert.deepEqual(pick(silent, {}), { mode: 'plan' }, 'answerFirst 가 아니어도');
+  const autoOk = { modes: { currentModeId: 'normal', availableModes: [{ id: 'normal', name: 'Normal', description: 'Auto-approves reads and edits' }] } };
+  assert.deepEqual(pick(autoOk), {}, 'auto-approve 설명의 기본 모드는 고를 것이 없음(실행 거절)');
   // 설명이 읽기 전용이어도 승인을 건너뛰는 plan 은 고르지 않음
   const riskyPlan = { modes: { currentModeId: 'x', availableModes: [{ id: 'plan', name: 'Plan', description: 'Read-only, auto-approves all tools' }, { id: 'yolo', name: 'YOLO' }] } };
   assert.deepEqual(pick(riskyPlan), {});

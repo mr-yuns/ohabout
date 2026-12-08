@@ -395,12 +395,16 @@ test('안전 실행의 모드: Antigravity 는 기준 문서 같은 형식 있�
   const sets = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => x.method === 'session/set_config_option' || x.method === 'session/set_mode').map((x) => x.params.value || x.params.modeId);
   const mode = (r) => r.settings.find((s) => s.category === 'mode').current;
   try {
-    const r = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '기준 문서를 써 줘', once: true, safe: true, isolation: ISO, approval: 'readOnly', askApproval: async () => 'deny' });
+    const r = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '기준 문서를 써 줘', once: true, safe: true, isolation: ISO, approval: 'readOnly', askApproval: async () => 'deny', answerFirst: true });
     assert.equal(mode(r), 'default');
     assert.deepEqual(sets(), [], '이미 default 라 바꾸지 않음(plan 으로 바꾸지 않음)');
-    const w = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '묻기', once: true, safe: true, isolation: ISO, approval: 'deny', askApproval: async () => 'deny', toolWatch: true });
-    assert.equal(mode(w), 'plan', '도구 감시는 지금처럼');
+    const w = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '묻기', once: true, safe: true, isolation: ISO, approval: 'deny', askApproval: async () => 'deny', toolWatch: true, answerFirst: true });
+    assert.equal(mode(w), 'plan', '도구 감시는 answerFirst 를 받아도 지금처럼');
     assert.deepEqual(sets(), ['plan']);
+    // answerFirst 를 넘기지 않은 안전 실행(안전 실행 확인·게임 심판)은 예전 모드 고르기 그대로
+    const p = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '확인', once: true, safe: true, isolation: ISO, approval: 'bypassPermissions', askApproval: async () => 'deny' });
+    assert.equal(mode(p), 'plan');
+    assert.deepEqual(sets(), ['plan', 'plan']);
   } finally { pool.closeAll(); rmSync(dir, { recursive: true, force: true }); }
 });
 

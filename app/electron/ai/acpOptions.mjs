@@ -202,6 +202,8 @@ export function riskyConfig(settings, next = {}, before = {}) {
   }).filter((x) => x.risky).map(({ risky, ...x }) => x); // eslint-disable-line no-unused-vars
 }
 // 에이전트가 보낸 모드 설명이 읽기 전용·수정 없음이라고 하는지(answerFirst 에서 계획 모드를 앞에 둘 때만 봄)
+// "Not read-only: edits files" 처럼 읽기 전용을 부정하는 설명
+const NOT_READ_ONLY = /\b(not|unlike|isn'?t)\b[^.]*read[-_ ]?only/i;
 const READ_ONLY_DESC = /\b(read[-_ ]?only|readonly|plan[-_ ]only|no (file )?(edits?|changes|modifications)|(does ?n[o']t|does not|won'?t|will not|never) (edit|modify|change|write)|without (making |any )*(changes|edits|modifications|editing))\b/i;
 /**
  * 일회용 실행(남의 글을 다루는 요약·질문 조사 등)에 쓸 모드: 모드 설정마다 읽기 전용·계획·대화만 하는 모드, 없으면 기본(묻는) 모드를 골라요.
@@ -215,10 +217,12 @@ export function safeModeConfig(settings, { chatFirst = false, answerFirst = fals
   const out = {};
   for (const s of (settings || []).filter(isModeSetting)) {
     const pick = (re, ok = () => true) => s.options.find((o) => !riskyChoice(s, o.value) && (re.test(o.value) || re.test(o.name)) && ok(o));
+    // 묻는 기본 모드: 설명이 묻지 않고 실행한다고 하면 빼요(RISKY 는 "for all" 이 없는 "without asking" 을 놓침)
+    const asks = (x) => !/without (asking|approval|confirmation)|auto[- ]?approv/i.test(x.description || '');
     const asking = /^(default|ask|normal|manual|supervised|approve)$/i;
     const o = answerFirst
-      ? (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|ask|chat)$/i) || pick(/plan/i, (x) => READ_ONLY_DESC.test(x.description || '')) || pick(asking) || pick(/^plan$/i)
-      : (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|plan|chat)$/i) || pick(asking);
+      ? (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|ask|chat)$/i) || pick(/^plan(?:[-_ ]?(?:mode|only))?$/i, (x) => READ_ONLY_DESC.test(x.description || '') && !NOT_READ_ONLY.test(x.description || '')) || pick(asking, asks) || pick(/^plan$/i)
+      : (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|plan|chat)$/i) || pick(asking, asks);
     if (o) out[s.id] = o.value;
   }
   return out;

@@ -3324,6 +3324,8 @@ export class Orchestrator extends EventEmitter {
         // 흐름 작업(3a-2)은 담당자의 작업 공간 세션에서 고른 승인 방식으로 돌고(남의 글은 flow_input 펜스, 모든 권한 건너뛰기면 실행 전 확인 카드),
         // 기록 없는 대화(noRecord)처럼 남의 글을 다루는 그 밖의 채팅 실행은 모두 거절(deny)이에요.
         const foreign = acpForeignRun;
+        // 격리하는 실행(요약·질문 조사·기준 문서·할 일 제안)은 답 형식이 정해져 있어 답만 하는 모드를 먼저 골라요(acpOptions.mjs safeModeConfig).
+        // 안전 실행 확인(isolationProbe)·게임 심판은 넘기지 않아 예전 모드 고르기를 써요.
         const isolated = mode === 'summary' || mode === 'question';
         // 남의 글을 다루는 일회용 실행은 안전 실행으로만 돌아요(스위치로 풀던 길은 없앰). 격리하지 않는 그 밖의 길은 실행하지 않아요.
         if (foreign && !isolated) throw Object.assign(friendly(t('notes.local.orch.foreignIsolated')), { code: 'isolation' });
@@ -3332,8 +3334,9 @@ export class Orchestrator extends EventEmitter {
         // 지침을 보낸 세션 번호(방 상태의 acpSystem:<id>): 이어 쓰거나 홈에서 옮겨 온 세션이 지침 없이 이어지지 않게 그 세션에 처음 보낼 때 붙입니다.
         const sysSlot = slot ? `acpSystem:${me.ai}` : '';
         // 지침 판(지침 글의 지문)까지 함께 적어요: 지침이 바뀌면(낱말 규칙 등) 이미 열린 세션에도 다음 차례에 한 번 다시 붙여요(R4). 옛 칸(세션 번호만)도 다르게 보여 한 번 다시 붙어요.
-        // 읽기만·거절 실행은 명령·수정 도구를 늘 거절하므로(acpAutoAnswer) 그 실행의 지침에만 한 줄 알려요(AI 에게 가는 글이라 한국어, prompts.mjs 와 같게).
-        const toolsNote = policy === 'readOnly' || policy === 'deny' ? `\n- ${koT('agents.acp.readOnlyToolsNote')}` : '';
+        // 읽기만 실행은 명령·수정 도구를, 거절 실행은 읽기까지 모든 도구를 늘 거절하므로(acpAutoAnswer) 그 실행의 지침에만 한 줄 알려요
+        // (AI 에게 가는 글이라 한국어, prompts.mjs 와 같게). 거절 실행에 읽기 도구를 권하면 거절 뒤 이어 가기·스스로 끝냄으로 번져요.
+        const toolsNote = policy === 'readOnly' ? `\n- ${koT('agents.acp.readOnlyToolsNote')}` : policy === 'deny' ? `\n- ${koT('agents.acp.noToolsNote')}` : '';
         const sysText = (mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules()) + toolsNote;
         const sysMark = (sid) => `${sid}#${systemVersion(sysText)}`;
         const sid0 = slot ? normSessionId(String(local[slot] || '')) : '';
@@ -3345,7 +3348,7 @@ export class Orchestrator extends EventEmitter {
         const wideKey = `${roomId}:${me.ai}`;
         const r = await this.runners.acp({ agent: me.ai, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide, watchWide,
           ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] } } : {}),
-          model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: sysText,
+          model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(isolated ? { answerFirst: true } : {}), ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: sysText,
           ...(slot ? { systemSent: !!sid0 && local[sysSlot] === sysMark(sid0) } : {}),
           images: mode === 'chat' ? images : [], askApproval: approval, onElicit: mode === 'chat' && !work && !safe ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, onPart, onSession, signal }).catch((e) => { if (e?.acpWide) this.acpWide.set(wideKey, true); throw e; });
         if (slot && typeof r.wide === 'boolean') this.acpWide.set(wideKey, r.wide);

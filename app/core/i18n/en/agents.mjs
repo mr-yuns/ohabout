@@ -197,6 +197,7 @@ export default {
     agentCancelledPersistNoTool: '{agent} ended its turn on its own without answering. Send your next instruction to continue.',
     continueAfterDenial: 'The tool you tried to use ({tools}) is not available in this run and was declined. Do not try it again. Finish your answer in the format first requested, using only what you have learned so far.',
     readOnlyToolsNote: 'Command and file-editing tools are not available in this run and will be declined. Use only file read and search tools. Do not guess anything that needs a command to find out (such as the branch); if the answer format has a current-state section, list it there as something to check during the work.',
+    noToolsNote: 'No tools are available in this run, not even file read or search; any tool call will be declined. Do not use tools and answer only from what is given here.',
     noHistory: "{agent} can't load earlier history.",
     failed: "{agent} couldn't finish: {why}{tail}",
     modelDescExperimental: 'Experimental preview of {name}.',

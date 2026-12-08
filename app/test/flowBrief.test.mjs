@@ -331,23 +331,31 @@ test('흐름: 작업 폴더가 없음(folder_missing)은 영구 실패가 아니
 
 // ACP 의 읽기만·거절 실행은 명령·수정 도구를 늘 거절해요(acpOptions.mjs acpAutoAnswer). 기준 문서 프롬프트가 브랜치처럼 명령이 있어야 아는 것을 묻기도 해서
 // (platform-parity-findings §3 ②) 그런 실행의 지침에만 안내 한 줄을 붙여요. 내 대화(고른 승인 방식)·Claude·Codex 실행에는 없어요.
+// 거절(deny) 실행은 읽기·찾기도 거절하므로 읽기 도구를 권하지 않고 "도구 없음" 안내를 붙여요(읽기를 부추기면 거절 뒤 이어 가기·스스로 끝냄으로 번짐).
 const TOOLS_NOTE = koT('agents.acp.readOnlyToolsNote');
+const NO_TOOLS_NOTE = koT('agents.acp.noToolsNote');
 test('지침: ACP 의 읽기만·거절 실행에만 명령 도구 안내 줄이 붙는다(기준 문서·요약), 내 대화·Claude 실행에는 없다', async (t) => {
   assert.ok(TOOLS_NOTE && TOOLS_NOTE !== 'agents.acp.readOnlyToolsNote', '문구가 있음');
+  assert.ok(NO_TOOLS_NOTE && NO_TOOLS_NOTE !== 'agents.acp.noToolsNote', '거절 실행 문구가 있음');
   const { app } = fixture(t, { ai: 'kiro', brief: () => BRIEF, plan: () => ONE });
   await app.orch.flowPlan(1); await settle(app);
   const brief = app.calls.find(isBrief);
   assert.deepEqual([brief.agent, brief.approval], ['kiro', 'readOnly']);
   assert.ok(brief.system.endsWith(`\n- ${TOOLS_NOTE}`), '기준 문서 지침 끝에 한 줄');
   assert.equal(brief.system.split(TOOLS_NOTE).length, 2, '한 번만');
+  assert.ok(!brief.system.includes(NO_TOOLS_NOTE));
+  assert.equal(brief.answerFirst, true, '기준 문서는 답 형식이 정해진 실행(answerFirst)');
   await app.orch.runAi(1, '요약해 줘', { mode: 'summary' });
   const summary = app.calls.at(-1);
   assert.equal(summary.approval, 'deny');
-  assert.ok(summary.system.includes(TOOLS_NOTE), '도구 없는 실행(deny)에도');
+  assert.ok(summary.system.endsWith(`\n- ${NO_TOOLS_NOTE}`), '도구 없는 실행(deny)은 도구 없음 안내');
+  assert.ok(!summary.system.includes(TOOLS_NOTE), '읽기 도구를 권하지 않음');
+  assert.equal(summary.answerFirst, true, '요약도 answerFirst');
   await app.orch.runAi(1, '안녕', { mode: 'chat' });
   const chat = app.calls.at(-1);
   assert.notEqual(chat.approval, 'readOnly');
-  assert.ok(!chat.system.includes(TOOLS_NOTE), '내 대화(고른 승인 방식)에는 없음');
+  assert.ok(!chat.system.includes(TOOLS_NOTE) && !chat.system.includes(NO_TOOLS_NOTE), '내 대화(고른 승인 방식)에는 없음');
+  assert.ok(!chat.answerFirst, '내 대화는 answerFirst 아님');
   const claude = fixture(t, { brief: () => BRIEF, plan: () => ONE }).app;
   await claude.orch.flowPlan(1); await settle(claude);
   assert.ok(!claude.calls.find(isBrief).system.includes(TOOLS_NOTE), 'Claude 기준 문서에는 없음');
@@ -363,6 +371,8 @@ test('흐름: 형식 답이 앞 글 조각에 있고 답 글이 맺음말뿐이�
   const row = app.disk.logs.readLog(1).find((e) => e.type === 'brief');
   assert.ok(row, '기준 문서 기록');
   assert.match(row.text, /^\[요구사항\]\n- 주문 취소 시 환불 안내\(지침\)/);
+  assert.equal(row.unread, '', '맺음말이 못 읽은 것으로 남지 않음');
+  assert.ok(!row.text.includes(tail), '맺음말은 기준 문서에 넣지 않음');
 });
 
 test('화면: 영구 실패면 진행 현황의 내 줄에 [다시] 대신 안내를 보인다', () => {
