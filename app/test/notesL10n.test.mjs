@@ -129,7 +129,7 @@ test('줄 선 요청 안내: 지금 도는 일의 종류(activity.why)로 고르
   assert.match(readFileSync(new URL('../electron/flowRunner.mjs', import.meta.url), 'utf8'), /why: 'flow'/);
 });
 
-test('서비스 봇 core 글(serviceBotText): 값은 ko 사전(bots.*)에서 읽을 때 그려요', () => {
+test('서비스 봇 core 글(serviceBotText): 값은 사전(bots.*)에서 읽을 때 이 기기의 지금 언어로 그려요', () => {
   assert.equal(failText('secret_withheld'), '결과에 비밀값처럼 보이는 것이 있어 올리지 않았어요.');
   assert.equal(failText('zzz'), failText('run_error'));
   assert.equal(CONN_STATUS.admin.label, '관리자 승인 대기');
@@ -139,9 +139,9 @@ test('서비스 봇 core 글(serviceBotText): 값은 ko 사전(bots.*)에서 읽
   assert.equal(extAskTitle({}), '외부 사람 님이 ‘서비스 봇’을 불렀어요');
   assert.equal(extAskTitle({ botName: '릴리스 봇', reason: 'loop' }), '‘릴리스 봇’이 같은 곳에서 너무 자주 불려 멈췄어요');
   assert.equal(extReplyText({ extReply: 'sent' }), '원본에 답함');
-  // 앱 언어가 영어여도 core 글은 한국어(실행기·서버 기록이 읽음). 화면은 svcText.js 가 같은 키를 보는 언어로 그려요.
+  // 저장하지 않는 글이라 앱 언어를 따라요(실패 까닭은 코드로 저장하고 화면이 다시 그려요)
   setLocale('en');
-  try { assert.equal(failText('empty'), '봇이 빈 답을 보냈어요.'); } finally { setLocale(original); }
+  try { assert.equal(failText('empty'), 'The bot sent an empty reply.'); } finally { setLocale(original); }
 });
 
 test('내 차례 제목·흐름 질문 글·MCP 입력 요청: 번역 칸·서버 이름으로 보는 사람 언어로 그려요', async () => {

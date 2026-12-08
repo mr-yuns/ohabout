@@ -9,20 +9,23 @@ export const STEPS_SHOWN = 3;
 
 // 실패 까닭 문구는 화면(진행 카드·홈 탭)과 함께 써서 core 에 둬요.
 import { FAIL_TEXT, failText } from '../../core/serviceBotText.mjs';
-import { koT } from '../../core/i18n/index.mjs';
-import { withL10n } from '../../core/l10n.mjs';
+import { getLocale } from '../../core/i18n/index.mjs';
+import { sharedText } from '../../core/l10n.mjs';
+
+// 방에 잠그는 글은 쓴 사람(이 Mac)의 언어로 그려요(sharedText). 보는 사람은 번역 칸(l10n)으로 자기 언어로 다시 그려요.
+const wT = (key, params) => sharedText(key, params).text;
 
 export { FAIL_TEXT, failText };
 
 /** 걸린 시간 "6분"·"40초"·"1시간 5분" */
-export const took = (ms) => koT('notes.svc.took', { ms: Number(ms) || 0 });
+export const took = (ms) => wT('notes.svc.took', { ms: Number(ms) || 0 });
 
 // 칩 재료 { pr: { number, url }?, files, ms, branch } → 번역 칸에 실을 날것의 값
 const chipParams = ({ pr = null, files = 0, ms = 0, branch = '' } = {}) => ({ pr: pr?.number || 0, url: pr?.url || '', branch: branch || '', files: files || 0, ms: ms || 0 });
 
 /** 끝 카드의 칩 줄: PR #128 · 파일 4개 바뀜 · 6분 */
 export function chips(c = {}) {
-  return koT('notes.svc.chips', chipParams(c));
+  return wT('notes.svc.chips', chipParams(c));
 }
 
 // 걸음·기다리는 일: '@이름'(앱이 정한 것)은 사전이 보는 사람 언어로 그리고, 그 밖(에이전트가 알린 글)은 그대로 실어요.
@@ -38,27 +41,30 @@ const whereParams = (l) => {
 const compact = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== false && v !== 0));
 // 원본 답 한 줄의 재료 { reply: 종류, rWhere, rSrc, rReason, rCode, rProblems, rError, rDetail, rSendOff } → 번역 칸 params(빈 칸은 싣지 않음).
 // rCode·rError 는 코드('@scope' 등), rReason 은 코드를 모를 때만 쓰는 옛 까닭 글, rProblems 는 나가는 글 검사에 걸린 것들.
-// rWl10n 은 원본 곳 이름표(rWhere, 한국어)를 다시 그릴 재료(ref.l10n). 번역 칸은 납작한 값만 받아 rWk(hooks.extLabel 의 종류)·rW<이름>으로 펴요.
+// rWl10n 은 원본 곳 이름표(rWhere, 쓴 사람 언어)를 다시 그릴 재료(ref.l10n). 번역 칸은 납작한 값만 받아 rWk(hooks.extLabel 의 종류)·rW<이름>으로 펴요.
 const replyParams = (r) => (r?.reply ? { ...compact({ reply: one(r.reply), rWhere: one(r.rWhere), rSrc: one(r.rSrc), rReason: one(r.rReason), rCode: one(r.rCode), rProblems: one(r.rProblems), rError: one(r.rError), rDetail: typeof r.rDetail === 'number' ? r.rDetail : one(r.rDetail), rSendOff: !!r.rSendOff }), ...whereParams(r.rWl10n) } : {});
 // 작업 폴더 메모의 재료 { note: 글, noteCode, nBranch, nMr, nMissing, nProblem }(코드가 있으면 화면이 사전 글로 그려요)
 const noteParams = (o) => ({ note: one(o.note), ...compact({ noteCode: one(o.noteCode), nBranch: one(o.nBranch), nMr: !!o.nMr, nMissing: !!o.nMissing, nProblem: one(o.nProblem) }) });
 // 결과 글의 재료 { result: 봇의 답 또는 '@이름', rN, tail }
 export const resultParams = (o) => ({ result: one(o.result), ...compact({ rN: Number(o.rN) || 0, tail: one(o.tail) }) });
 
-/** 끝 카드·실행 기록의 덧붙임 글(한국어): 워크트리 메모 + 원본 답 한 줄 */
-export const noteText = (o = {}) => koT('notes.svc.note', { ...noteParams(o), ...replyParams(o.reply) });
-
-/** 실행 요약에 함께 잠글 번역 재료(코드와 날것의 값만): 결과 글·덧붙임 글을 보는 사람 언어로 다시 그려요(core/serviceBotText.mjs runSummaryView). */
-export const summaryL10n = (o = {}) => ({ ...compact({ result: o.code || '', rN: Number(o.rN) || 0, tail: one(o.tail) }), ...noteParams(o), ...replyParams(o.reply) });
+/** 끝 카드·실행 기록의 덧붙임 글(쓴 사람 언어): 워크트리 메모 + 원본 답 한 줄 */
+export const noteText = (o = {}) => wT('notes.svc.note', { ...noteParams(o), ...replyParams(o.reply) });
 
 /**
- * 진행 카드의 본문과 번역 칸 → { text, l10n }. text 는 한국어(옛 앱·찾기가 읽음), l10n 은 보는 사람 언어로 그릴 재료(core/l10n.mjs).
+ * 실행 요약에 함께 잠글 번역 재료(코드와 날것의 값만): 결과 글·덧붙임 글을 보는 사람 언어로 다시 그려요(core/serviceBotText.mjs runSummaryView).
+ * lang 은 요약 글(text)의 언어(쓴 사람 언어): 보는 쪽이 그 언어의 덧붙임 줄을 떼어 내요.
+ */
+export const summaryL10n = (o = {}) => ({ ...compact({ result: o.code || '', rN: Number(o.rN) || 0, tail: one(o.tail) }), ...noteParams(o), ...replyParams(o.reply), lang: getLocale() });
+
+/**
+ * 진행 카드의 본문과 번역 칸 → { text, l10n }. text 는 쓴 사람(이 Mac) 언어(찾기가 읽음), l10n 은 보는 사람 언어로 그릴 재료(core/l10n.mjs, lang 포함).
  * @param {{ state:'running'|'needs_owner'|'done'|'failed'|'cancelled'|'requeued', step?:string, steps?:string[], waitFor?:string, result?:string, rN?:number, tail?:string, error?:string, note?:string, noteCode?:string, chips?:object }} c
  *   step·steps·waitFor 는 '@이름'(notes.mjs 의 걸음·기다리는 일) 또는 에이전트가 알린 글. chips 는 { pr, files, ms, branch }(끝 카드).
  *   reply 는 원본 답 한 줄의 재료 { reply: 'sent'|'held'|…, rWhere, rSrc, rReason, rError, rSendOff }(끝 카드).
  */
 export function cardNote(c) {
-  const of = (key, params = {}) => withL10n(koT(key, params), key, params);
+  const of = (key, params = {}) => sharedText(key, params);
   switch (c.state) {
     case 'running': {
       const [s1 = '', s2 = '', s3 = ''] = (c.steps || []).filter(Boolean).slice(-STEPS_SHOWN).map(one);
@@ -77,7 +83,7 @@ export function cardNote(c) {
   }
 }
 
-/** 진행 카드의 본문(한국어 글만). */
+/** 진행 카드의 본문(쓴 사람 언어의 글만). */
 export const cardText = (c) => cardNote(c).text;
 
 /**

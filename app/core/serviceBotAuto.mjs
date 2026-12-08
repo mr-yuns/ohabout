@@ -80,6 +80,8 @@ export const plainTriggers = (triggers = []) => (triggers || []).filter((t) => !
 // ---------- 실행 결과(잠근 요약의 look·upkeep 칸)
 
 export const SUGGEST_MAX = 5;
+// 둘러보기에서 본 곳(look.checked) 한 칸 → 보는 사람의 t 로. 봇의 코드 저장소는 코드 '@repo'(실행기 lookAround.mjs)이고, 옛 요약은 한국어 낱말이에요.
+export const lookCheckedText = (x, t) => (x === '@repo' || x === koT('bots.svcAuto.checkedRepo') ? t('bots.svcAuto.checkedRepo') : x);
 
 /**
  * 둘러보기 결과의 제안 가운데 아직 주인이 답하지 않은 것: 실행 목록(최근 것부터)에서 끝난 둘러보기 실행의 제안 + 실행 표시(marks).

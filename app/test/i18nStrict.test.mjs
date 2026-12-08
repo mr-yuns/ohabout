@@ -228,7 +228,7 @@ test('서비스 봇 PC 작업 확인의 "어디서": 이벤트 이름과 곳 이
   } finally { setLocale(before); }
 });
 
-test('외부 곳 이름표(ref.label): 저장은 한국어 그대로, 화면은 ref.l10n 으로 보는 사람 언어로(옛 자료는 label 그대로)', async () => {
+test('외부 곳 이름표(ref.label): 저장은 쓴 사람 언어, 화면은 ref.l10n 으로 보는 사람 언어로(옛 자료는 label 그대로)', async () => {
   const { extLabelText, extAskTitle, extReplyText } = await import('../core/serviceBotText.mjs');
   const svcText = await import('../src/lib/svcText.js');
   const { ghClassify } = await import('../core/hookPresets/github.mjs');
@@ -251,13 +251,16 @@ test('외부 곳 이름표(ref.label): 저장은 한국어 그대로, 화면은 
       assert.equal(extLabelText(ref, koT), ev.label);
       assert.doesNotMatch(extLabelText(ref, t), HANGUL, ev.label);
     }
-    // Gmail·Calendar: label 은 hooks.extLabel 의 한국어(영어 Mac 에서도), 재료 labelL10n 으로 다시 그려요
+    // Gmail·Calendar: label 은 쓴 사람(이 Mac) 언어의 hooks.extLabel 글, 재료 labelL10n 으로 다시 그려요
     for (const r of [gmailEventText({ subject: 'Weekly' }), gmailEventText({}), calendarEventText({ summary: 'Sync', start: { dateTime: '2026-12-09T10:00:00+09:00' } }, { tz: 'Asia/Seoul' }), calendarEventText({ start: { date: '2026-12-10' } })]) {
-      assert.match(r.label, HANGUL);
-      assert.equal(extLabelText({ label: r.label, l10n: r.labelL10n }, koT), r.label);
-      assert.doesNotMatch(extLabelText({ label: r.label, l10n: r.labelL10n }, t), HANGUL, r.label);
+      assert.doesNotMatch(r.label, HANGUL);
+      assert.equal(extLabelText({ label: r.label, l10n: r.labelL10n }, t), r.label);
+      assert.match(extLabelText({ label: r.label, l10n: r.labelL10n }, koT), HANGUL, r.label);
     }
+    assert.equal(gmailEventText({ subject: 'Weekly' }).label, 'Email ‘Weekly’');
+    setLocale('ko');
     assert.equal(gmailEventText({ subject: '회의' }).label, '이메일 ‘회의’');
+    setLocale('en');
     // 옛 자료·모르는 열쇠·모양이 다른 재료는 저장한 label 그대로
     assert.equal(extLabelText({ label: 'acme/api 태그 v1' }, t), 'acme/api 태그 v1');
     assert.equal(extLabelText({ label: 'x', l10n: { key: 'hooks.event.github', params: {} } }, t), 'x');
@@ -267,9 +270,9 @@ test('외부 곳 이름표(ref.label): 저장은 한국어 그대로, 화면은 
     const ask = { botName: 'Bot', provider: 'gmail', providerLabel: 'Gmail', reason: 'loop', ref: { label: '메일 스레드', l10n: { key: 'hooks.extLabel.mailThread', params: {} } } };
     assert.doesNotMatch(svcText.extAskTitle(ask), HANGUL);
     assert.doesNotMatch(svcText.extReplyText({ extReply: 'sent', ext: { label: '일정', l10n: { key: 'hooks.extLabel.calendarItem', params: {} } } }), HANGUL);
-    // core(한국어) 쪽은 그대로 한국어
-    assert.match(extAskTitle(ask), /메일 스레드/);
-    assert.match(extReplyText({ extReply: 'sent', ext: { label: '일정', l10n: { key: 'hooks.extLabel.calendarItem', params: {} } } }), /일정/);
+    // core 쪽도 이 기기의 지금 언어(저장하지 않는 글)
+    assert.equal(extAskTitle(ask), svcText.extAskTitle(ask));
+    assert.doesNotMatch(extReplyText({ extReply: 'sent', ext: { label: '일정', l10n: { key: 'hooks.extLabel.calendarItem', params: {} } } }), HANGUL);
   } finally { setLocale(before); }
 });
 
@@ -290,14 +293,14 @@ test('AI 실행부 오류는 폰이 다시 그릴 열쇠(key·params)를 함께 
   } finally { setLocale(before); }
 });
 
-test('둘러보기에서 본 곳(checked)의 저장소 낱말은 한국어로 저장하고 화면이 같은 열쇠로 그려요', async () => {
+test('둘러보기에서 본 곳(checked)의 저장소는 코드(@repo)로 저장하고 화면이 같은 열쇠로 그려요', async () => {
   const { readFileSync } = await import('node:fs');
   const { koT } = await import('../core/i18n/index.mjs');
   assert.equal(koT('bots.svcAuto.checkedRepo'), '코드 저장소');
   assert.equal(en.t('bots.svcAuto.checkedRepo'), 'Code repository');
   const src = readFileSync(new URL('../electron/serviceBots/lookAround.mjs', import.meta.url), 'utf8');
-  assert.match(src, /checked\.push\(koT\('bots\.svcAuto\.checkedRepo'\)\)/);
-  assert.match(readFileSync(new URL('../src/components/ServiceBotAuto.jsx', import.meta.url), 'utf8'), /x === koT\('bots\.svcAuto\.checkedRepo'\) \? t\('bots\.svcAuto\.checkedRepo'\)/);
+  assert.match(src, /checked\.push\('@repo'\)/);
+  assert.match(readFileSync(new URL('../src/components/ServiceBotAuto.jsx', import.meta.url), 'utf8'), /look\.checked\.map\(\(x\) => lookCheckedText\(x, t\)\)/);
 });
 
 test('결과 카드의 원본 답 줄: ko 는 저장한 이름표 그대로, en 은 재료(rWk·rW*)로 곳 이름을 다시 그려요', async () => {

@@ -9,7 +9,7 @@
 //   mailPlain                      메일 HTML → 평문(숨은 글자·스타일·스크립트를 지움, 6.4)
 //   gmailEventText·calendarEventText  에이전트에게 줄 자료와 그대로 올리기 문장(Gmail 은 보낸 사람·제목·링크만, 4절)
 import { clean, hookError, rawCard } from './events.mjs';
-import { koT } from '../i18n/index.mjs';
+import { koT, sharedText } from '../i18n/index.mjs';
 
 export const GOOGLE_SCOPE = {
   openid: 'openid',
@@ -201,13 +201,13 @@ export const gmailLink = (threadId) => (threadId && /^[A-Za-z0-9_-]{1,64}$/.test
  * m: { from, to, cc, subject, date, body(평문), attachments:[{ name, size }], threadId }
  */
 export function gmailEventText(m) {
-  // 곳 이름표: 저장하는 한국어 label(옛 앱·AI 자료)과 보는 사람 언어로 다시 그릴 재료(labelL10n → ref.l10n, core/serviceBotText.mjs extLabelText)
+  // 곳 이름표: 저장하는 label(쓴 사람 언어, AI 자료에도 씀)과 보는 사람 언어로 다시 그릴 재료(labelL10n → ref.l10n, core/serviceBotText.mjs extLabelText)
   const labelL10n = { key: 'hooks.extLabel.gmail', params: { subject: m.subject ? clean(m.subject, 60) : '', none: !m.subject } };
   // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
   const subject = clean(m.subject || '(제목 없음)', 200);
   const from = clean(m.from || '', 200);
   const url = gmailLink(m.threadId);
-  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역). 제목이 없으면 none(앞 낱말은 사전이 정해요)
+  // 그대로 올리기 글: 쓴 사람 언어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역). 제목이 없으면 none(앞 낱말은 사전이 정해요)
   const { rawText, rawL10n } = rawCard('hooks.event.gmail', { from, subject: m.subject ? subject : '', none: !m.subject, url });
   const att = (m.attachments || []).slice(0, 20).map((a) => `- ${clean(a.name || '이름 없음', 120)} (${sizeText(Number(a.size) || 0)})`).join('\n');
   const body = str(m.body).slice(0, MAIL_TEXT_MAX);
@@ -215,7 +215,7 @@ export function gmailEventText(m) {
     '이벤트: 새 메일', `보낸 사람: ${from}`, m.to ? `받는 사람: ${clean(m.to, 300)}` : '', m.cc ? `참조: ${clean(m.cc, 300)}` : '', `제목: ${subject}`, m.date ? `보낸 때: ${clean(m.date, 60)}` : '',
     att ? `첨부(이름·크기만, 내용은 넣지 않았어요):\n${att}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, rawL10n, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: koT(labelL10n.key, labelL10n.params), labelL10n };
+  return { rawText, rawL10n, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: sharedText(labelL10n.key, labelL10n.params).text, labelL10n };
   // hangul-ok-end
 }
 
@@ -229,13 +229,13 @@ export function whenText(ev, tz = 'Asia/Seoul') {
  * 일정 → 자료·그대로 올리기 문장. kind: soon·invite. 설명은 평문으로(HTML 이면 지움), 참석자는 이름·답만.
  */
 export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minutes = 0 } = {}) {
-  // 곳 이름표: 저장하는 한국어 label 과 다시 그릴 재료 labelL10n(gmailEventText 와 같아요)
+  // 곳 이름표: 저장하는 label(쓴 사람 언어)과 다시 그릴 재료 labelL10n(gmailEventText 와 같아요)
   const labelL10n = { key: 'hooks.extLabel.calendar', params: { title: ev?.summary ? clean(ev.summary, 60) : '', none: !ev?.summary, ...whenParams(ev, tz) } };
   // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
   const title = clean(ev?.summary || '(제목 없음)', 200);
   const when = whenText(ev, tz);
   const url = typeof ev?.htmlLink === 'string' && /^https:\/\//.test(ev.htmlLink) ? ev.htmlLink : '';
-  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역). 일정은 그 시간대의 시각이에요(받는 사람 기기의 시간대가 아니라, 그래야 글이 모두에게 같아요).
+  // 그대로 올리기 글: 쓴 사람 언어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역). 일정은 그 시간대의 시각이에요(받는 사람 기기의 시간대가 아니라, 그래야 글이 모두에게 같아요).
   const { rawText, rawL10n } = rawCard('hooks.event.calendar', { kind, minutes: Number(minutes) || 0, title: ev?.summary ? title : '', none: !ev?.summary, ...whenParams(ev, tz), url });
   const people = (ev?.attendees || []).slice(0, 50).map((a) => `- ${clean(a.displayName || a.email || '?', 80)}${a.self ? '(나)' : ''} · ${{ accepted: '수락', declined: '거절', tentative: '미정', needsAction: '답 안 함' }[a.responseStatus] || '?'}`).join('\n');
   const desc = mailPlain(ev?.description || '').slice(0, MAIL_TEXT_MAX);
@@ -244,6 +244,6 @@ export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minute
     ev?.organizer ? `주최: ${clean(ev.organizer.displayName || ev.organizer.email || '', 120)}${ev.organizer.self ? '(나)' : ''}` : '',
     ev?.location ? `장소: ${clean(ev.location, 200)}` : '', isOnline(ev) ? '온라인 회의: 예' : '', people ? `참석자:\n${people}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, rawL10n, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: koT(labelL10n.key, labelL10n.params), labelL10n };
+  return { rawText, rawL10n, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: sharedText(labelL10n.key, labelL10n.params).text, labelL10n };
   // hangul-ok-end
 }

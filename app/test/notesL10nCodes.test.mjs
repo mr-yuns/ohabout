@@ -22,7 +22,7 @@ after(() => setLocale(original));
 const HANGUL = /[가-힣]/;
 const tEn = createI18n('en').t;
 const tKo = createI18n('ko').t;
-const view = (lang, n) => { setLocale(lang); return cardOf(n.text, {}, n.l10n).text; };
+const view = (lang, n) => { const was = getLocale(); setLocale(lang); try { return cardOf(n.text, {}, n.l10n).text; } finally { setLocale(was); } };
 
 test('끝 카드: 원본 답 한 줄만 있어도, 작업 폴더 메모와 함께여도 번역 칸으로 보는 사람 언어로 그려요(I1)', () => {
   const replyOnly = cardNote({ state: 'done', result: '', reply: { reply: 'sent', rSrc: 'mail' } });
@@ -61,7 +61,21 @@ test('실행 요약: 잠근 코드로 열 때 보는 사람 언어로 그리고,
   assert.equal(en.note, 'Replied on that event.');
   // 봇이 쓴 답 + 덧붙임: 한국어 덧붙임 줄을 떼고 결과로 쓴 뒤 덧붙임만 보는 사람 언어로
   const answer = { text: koT('notes.svc.runText', { result: '봇의 답', tail: 'pcDenied' }), note: '', l10n: summaryL10n({ tail: 'pcDenied' }) };
+  assert.equal(answer.l10n.lang, 'ko');
   assert.equal(runSummaryView(answer, tEn).text, "봇의 답\n\n(The bot's owner didn't allow the work on this Mac.)");
+  // 영어 Mac 이 쓴 요약: 영어 덧붙임 줄을 lang 으로 떼어 내고, ko 로 보는 사람에게는 한국어 덧붙임으로
+  setLocale('en');
+  const enAnswer = { text: createI18n('en').t('notes.svc.runText', { result: 'The answer', tail: 'pcDenied' }), note: '', l10n: summaryL10n({ tail: 'pcDenied' }) };
+  setLocale('ko');
+  assert.equal(enAnswer.l10n.lang, 'en');
+  assert.equal(runSummaryView(enAnswer, tKo).text, 'The answer\n\n(봇 주인이 이 Mac에서 하는 작업을 허용하지 않았어요.)');
+  assert.equal(runSummaryView(enAnswer, tEn).text, enAnswer.text);
+  // 모르는 언어(lang)면 덧붙임 줄을 떼지 못하니 두 번 그리지 않아요
+  const odd = { ...enAnswer, l10n: { ...enAnswer.l10n, lang: 'xx' } };
+  assert.equal(runSummaryView(odd, tKo).text, enAnswer.text);
+  // 옛 요약(lang 없음)은 한국어로 보고 떼어 내요
+  const { lang: _drop, ...oldL10n } = answer.l10n;
+  assert.equal(runSummaryView({ ...answer, l10n: oldL10n }, tEn).text, "봇의 답\n\n(The bot's owner didn't allow the work on this Mac.)");
   const old = { text: '옛 요약', note: '옛 덧붙임' };
   assert.equal(runSummaryView(old, tEn), old);
   assert.deepEqual(runSummaryView(sealed, tKo), sealed);
@@ -69,10 +83,18 @@ test('실행 요약: 잠근 코드로 열 때 보는 사람 언어로 그리고,
 });
 
 test('원본 답 보류·작업 폴더 메모·Google 오류: 코드로 싣고, 모르는 코드는 옛 글이나 일반 문구로(I3)', () => {
+  // 쓴 사람이 en 이면 카드 글은 영어로 잠기고(lang 'en'), ko 로 보는 사람은 번역 칸으로 한국어를 봐요
   setLocale('en');
   const held = cardNote({ state: 'done', result: '', reply: { reply: 'held', rSrc: 'mail', rCode: 'outbound', rProblems: '메일 주소' } });
-  assert.equal(held.text, '끝났어요.\n\n(그 이메일에 답하지 않았어요(메일 주소).)');
-  assert.equal(view('en', held), "Done.\n\n(Didn't reply on that email (it may share something private).)");
+  setLocale('ko');
+  assert.equal(held.text, "Done.\n\n(Didn't reply on that email (it may share something private).)");
+  assert.equal(held.l10n.lang, 'en');
+  assert.equal(view('ko', held), '끝났어요.\n\n(그 이메일에 답하지 않았어요(메일 주소).)');
+  assert.equal(view('en', held), held.text);
+  // ko 로 쓴 카드는 예전 글과 한 글자도 같아요(lang 'ko')
+  const heldKo = cardNote({ state: 'done', result: '', reply: { reply: 'held', rSrc: 'mail', rCode: 'outbound', rProblems: '메일 주소' } });
+  assert.equal(heldKo.text, '끝났어요.\n\n(그 이메일에 답하지 않았어요(메일 주소).)');
+  assert.equal(heldKo.l10n.lang, 'ko');
   const legacyHeld = cardNote({ state: 'done', result: '', reply: { reply: 'held', rSrc: 'mail', rReason: '@secret' } });
   assert.equal(view('en', legacyHeld), "Done.\n\n(Didn't reply on that email (couldn't hide the secrets).)");
   for (const code of ['blocked', 'noRemote', 'pushHeld', 'pushFailed', 'notForge', 'noPrUrl', 'prFailed']) {

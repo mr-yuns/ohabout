@@ -148,8 +148,8 @@ export function extSection(value, { label = '', asker = '', own = false } = {}) 
 // hangul-ok-end
 
 /**
- * 그대로 올리기(결정 2): 프리셋 문장(toMessage) 그대로 → { text(한국어, 올릴 글이 없으면 ''), l10n?(보는 사람 언어로 그릴 재료) }.
- * l10n 은 text 와 맞을 때만 실어요(core/l10n.mjs l10nMatches): 봉한 본문은 서버가 만든 것이라 다시 확인하고, 모양·크기가 어긋나면 한국어 글만 올려요.
+ * 그대로 올리기(결정 2): 프리셋 문장(toMessage) 그대로 → { text(쓴 사람 언어: 이 Mac 또는 서버가 그린 봇 주인 언어, 올릴 글이 없으면 ''), l10n?(보는 사람 언어로 그릴 재료, lang 포함) }.
+ * l10n 은 text 와 맞을 때만 실어요(core/l10n.mjs l10nMatches): 봉한 본문은 서버가 만든 것이라 다시 확인하고, 모양·크기가 어긋나면 글만 올려요.
  */
 export function rawCard(value) {
   const v = value && typeof value === 'object' ? value : {};
@@ -164,7 +164,7 @@ const withMatching = (text, raw) => {
   const l10n = cleanL10n(raw);
   return l10n && l10nMatches(l10n, text) ? { text, l10n } : { text };
 };
-/** 그대로 올리기 글(한국어만). 올릴 글이 없으면 ''. */
+/** 그대로 올리기 글(글만). 올릴 글이 없으면 ''. */
 export const rawText = (value) => rawCard(value).text;
 
 /** 부른 글에서 봇 부르기(@이름)를 빼요. 남은 글이 없으면 ''. */

@@ -40,14 +40,14 @@ import { BotContext } from '../botContext.mjs';
 import { fence, oneLineName } from '../prompts.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { quoteWho } from '../../core/quotes.mjs';
-import { has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트·채널·기록에 남는 글(한국어), t: 이 Mac 의 사람에게만 보이는 글
+import { has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트(한국어), t: 이 Mac 의 사람에게만 보이는 글. 방·기록에 남는 글은 wT(쓴 사람 언어)
 import {
   LOCAL_SOURCES, MORE_MAX, capPermission, cleanSettings, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
 import { FORCED_REASON, FORCED_TOOLS, forcedApproval, outboundCodes } from './extGuard.mjs';
 import { replyBack, replyText, shouldReply } from './connectTools.mjs';
 import { FAIL_TEXT, cardNote, noteText, prBody, prTitle, resultParams, screen as screenDefault, summaryL10n } from './post.mjs';
-import { withL10n } from '../../core/l10n.mjs';
+import { sharedText } from '../../core/l10n.mjs';
 import { addUsage } from './execute.mjs';
 import { isAcpPlatform } from '../agentPlatforms.mjs';
 import { setupRules, takeSetups } from '../../core/serviceBotSetup.mjs';
@@ -69,11 +69,13 @@ const ASK_MAX = 4000; // 봇 대화 한 번의 주인 글(요약에 함께 잠�
 const CHAT_HISTORY = 6; // 봇 대화에 넣는 앞 대화 수
 const SETUP_ROOMS_MAX = 60;
 
+// 방·실행 기록·원본 답에 남는 글: 쓴 사람(이 Mac)의 언어. 보는 사람은 함께 잠근 코드·번역 칸으로 자기 언어로 다시 그려요.
+const wT = (key, params) => sharedText(key, params).text;
 const failure = (code, message = FAIL_TEXT[code] || code) => Object.assign(new Error(message), { code, friendly: true });
-// 앱이 쓴 결과('@이름', notes.svc.runText): 한국어 글(text)과 함께 코드를 두어 카드·요약이 보는 사람 언어로 그려요.
-const coded = (code, rN = 0) => ({ text: koT('notes.svc.runText', { result: code, rN }), code, rN });
-// 에이전트가 알린 진행: 실행부가 키를 주면(onProgress(label, { key, params, kind })) 카드에 잠그는 글은 한국어(koT)로, 아니면(옛 실행부) 받은 글 그대로.
-const progressStep = (label, info) => String((info?.key && has(info.key) ? koT(info.key, info.params || {}) : label) || '').slice(0, 80);
+// 앱이 쓴 결과('@이름', notes.svc.runText): 쓴 사람 언어의 글(text)과 함께 코드를 두어 카드·요약이 보는 사람 언어로 그려요.
+const coded = (code, rN = 0) => ({ text: wT('notes.svc.runText', { result: code, rN }), code, rN });
+// 에이전트가 알린 진행: 실행부가 키를 주면(onProgress(label, { key, params, kind })) 카드에 잠그는 글은 쓴 사람 언어(wT)로, 아니면(옛 실행부) 받은 글 그대로.
+const progressStep = (label, info) => String((info?.key && has(info.key) ? wT(info.key, info.params || {}) : label) || '').slice(0, 80);
 // 작업 폴더 메모: worktree.mjs 가 note 글 곁에 코드와 날것의 값({ code, params })을 주면 카드가 사전 글로 그려요. 없으면(옛 값) note 글 그대로.
 const wtNote = (w) => {
   const code = w?.noteCode || w?.code || '';
@@ -293,13 +295,13 @@ export class SvcRunner extends EventEmitter {
         } else {
           const r = await this.#replyBack(job, outcome.text);
           // 결과 카드의 원본 답 한 줄: 종류와 재료만 두고 카드(notes.svc.card.done)가 보는 사람 언어로 그려요.
-          outcome.reply = { reply: r.state === 'sent' ? 'sent' : r.state === 'held' ? 'held' : 'failed', rWhere: extLabelText(item.ext, koT), rWl10n: item.ext?.l10n, rReason: r.reason || '', rCode: r.code || '', rProblems: listOf(r.params?.problems) };
+          outcome.reply = { reply: r.state === 'sent' ? 'sent' : r.state === 'held' ? 'held' : 'failed', rWhere: extLabelText(item.ext, wT), rWl10n: item.ext?.l10n, rReason: r.reason || '', rCode: r.code || '', rProblems: listOf(r.params?.problems) };
         }
       } catch (e) {
         // 답하는 동안 주인 확인이 멈추기·앱 끄기·임대 잃음으로 끊김
         if (!job.lost) {
           this.log.warn('svc', '원본에 답하지 못했어요', e); // hangul-ok: 이 Mac 의 기록(log)
-          outcome.reply = { reply: 'stopped', rWhere: extLabelText(item.ext, koT), rWl10n: item.ext?.l10n };
+          outcome.reply = { reply: 'stopped', rWhere: extLabelText(item.ext, wT), rWl10n: item.ext?.l10n };
         }
       }
       if (job.lost) {
@@ -313,7 +315,7 @@ export class SvcRunner extends EventEmitter {
     } else if (job.roomId && outcome.result === 'done' && outcome.text && !outcome.posted) {
       // 카드 없이 올리는 결과 글: 앱이 쓴 결과·덧붙임이 있으면 번역 칸을 함께(봇의 답만이면 그 글 그대로)
       const params = resultParams({ ...outcome, result: outcome.code || (outcome.answer ?? outcome.text) });
-      const note = outcome.code || outcome.tail ? withL10n(koT('notes.svc.runText', params), 'notes.svc.runText', params) : outcome.text;
+      const note = outcome.code || outcome.tail ? sharedText('notes.svc.runText', params) : outcome.text;
       await this.#post(job, note, 'result').catch((e) => this.log.warn('svc', '서비스 봇 결과를 올리지 못했어요', e)); // hangul-ok: 이 Mac 의 기록(log)
     }
     const me = this.me();
@@ -520,8 +522,8 @@ export class SvcRunner extends EventEmitter {
     if (mailDraft?.withheld || eventNote?.withheld) throw failure('secret_withheld');
     if (!s.text.trim() && !tail && !setups.length && !mailDraft?.text && !eventNote?.text) throw failure('empty');
     return {
-      // 덧붙임(tail)이 있으면 한국어 글은 예전처럼 답 끝에 붙이고(원본 답·PR·요약이 읽음), 카드는 답(answer)과 tail 로 그려요.
-      result: 'done', text: tail ? koT('notes.svc.runText', { result: s.text, tail }) : s.text, ...(tail ? { answer: s.text, tail } : {}), setups, mailDraft: mailDraft?.text || '', eventNote: eventNote?.text || '', mailSend: !!first?.mailSend, ...wtNote(worktree), pr: worktree?.pr || null, branch: worktree?.pushed || worktree?.commits ? worktree.branch : '', files: worktree?.files || 0,
+      // 덧붙임(tail)이 있으면 쓴 사람 언어의 덧붙임 줄을 답 끝에 붙이고(원본 답·PR·요약이 읽음, 요약은 lang 으로 떼어 냄), 카드는 답(answer)과 tail 로 그려요.
+      result: 'done', text: tail ? wT('notes.svc.runText', { result: s.text, tail }) : s.text, ...(tail ? { answer: s.text, tail } : {}), setups, mailDraft: mailDraft?.text || '', eventNote: eventNote?.text || '', mailSend: !!first?.mailSend, ...wtNote(worktree), pr: worktree?.pr || null, branch: worktree?.pushed || worktree?.commits ? worktree.branch : '', files: worktree?.files || 0,
       chips: { pr: worktree?.pr, files: worktree?.files || 0, ms: this.now() - job.startedAt, branch: worktree?.commits && !worktree?.pr ? worktree.branch : '' },
     };
   }
@@ -968,7 +970,7 @@ export class SvcRunner extends EventEmitter {
     const { item } = job;
     const target = job.payload?.ref?.target;
     // 돌려주는 reply 는 결과 카드의 원본 답 한 줄 재료(notes.svc.card.done 이 보는 사람 언어로 그림). 승인 카드 글은 이 Mac 의 언어(t).
-    const label = extLabelText(job.payload?.ref, koT);
+    const label = extLabelText(job.payload?.ref, wT);
     const src = item.source === 'gmail' ? 'mail' : 'event';
     const where = extLabelText(job.payload?.ref, t) || t(`notes.local.svc.that.${src}`);
     const line = (reply, extra = {}) => ({ reply: { reply, rWhere: label, rWl10n: job.payload?.ref?.l10n, rSrc: src, ...extra } });

@@ -8,7 +8,6 @@
 // Electron 을 쓰지 않아요. 시험: test/serviceBotAuto.test.mjs
 import { execFile } from 'node:child_process';
 import { fence } from '../prompts.mjs';
-import { koT } from '../../core/i18n/index.mjs';
 import { SUGGEST_MAX } from '../../core/serviceBotAuto.mjs';
 import { GIT_HARDEN, hardenedEnv } from './worktree.mjs';
 
@@ -124,7 +123,7 @@ export async function gather({ api, botId, settings = {}, google = null, run = d
     if (st !== null) {
       const log = await cmd('코드 저장소', 'git', ['-C', settings.repo, 'log', '--oneline', '-10']); // hangul-ok: AI 에게 넣는 둘러보기 자료(읽지 못한 곳의 이름)
       sections.push({ label: '봇의 코드 저장소(이 Mac)', text: `상태:\n${st.split('\n').slice(0, 40).join('\n')}\n최근 커밋:\n${log || ''}` }); // hangul-ok: AI 에게 넣는 둘러보기 자료
-      checked.push(koT('bots.svcAuto.checkedRepo')); // 실행 요약에 저장하는 한국어 원본(화면은 ServiceBotAuto.jsx 가 같은 열쇠로 다시 그려요)
+      checked.push('@repo'); // 실행 요약에는 코드로 저장(화면은 core/serviceBotAuto.mjs lookCheckedText 가 보는 사람 언어로 그려요)
     }
   }
   // Gmail·Calendar(이 Mac 의 Google 로그인, 봇에서 켰을 때만): 안 읽은 메일 제목·앞으로 12시간 일정

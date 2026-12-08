@@ -4,11 +4,11 @@
 // 돌려주는 값: { event, key, text, l10n? } 또는 null(다루지 않는 이벤트·거른 이벤트).
 //   event  이 파일이 붙인 이벤트 이름(설정의 events 로 고를 때 씀. 아래 EVENTS)
 //   key    스레드 기준(같은 key 의 알림은 한 스레드에 답글로). null 이면 늘 새 메시지
-//   text   올릴 글(한국어). 제목·상태·누가·링크만 싣고, 이슈·MR 설명이나 코멘트 본문은 싣지 않습니다(민감 정보가 대화로 새지 않게).
-//   l10n   { key, params }: text 를 보는 사람 언어로 다시 그릴 재료(core/l10n.mjs). 올릴 때 text 옆에 함께 잠가요. 범용 글은 쓴 사람의 글 그대로라 없어요.
+//   text   올릴 글(쓴 사람 언어: 그 기기의 지금 언어, 서버는 'ko' 로 만들고 svcConnect 가 봇 주인 언어로 다시 그려요). 제목·상태·누가·링크만 싣고, 이슈·MR 설명이나 코멘트 본문은 싣지 않습니다(민감 정보가 대화로 새지 않게).
+//   l10n   { key, params, lang }: text 를 보는 사람 언어로 다시 그릴 재료(core/l10n.mjs, lang 은 text 의 언어). 올릴 때 text 옆에 함께 잠가요. 범용 글은 쓴 사람의 글 그대로라 없어요.
 // 외부에서 온 글은 정리합니다: 보이지 않는 글자·줄바꿈을 빼고 길이를 자르며, @ 가 ohabout 구성원을 부르지 않게 하고, 링크는 https 만 싣습니다.
 
-import { koT } from '../i18n/index.mjs';
+import { koT, sharedText } from '../i18n/index.mjs';
 
 export const EVENTS = {
   github: ['pull_request.opened', 'pull_request.closed', 'pull_request.merged', 'pull_request.reopened', 'pull_request.review_requested', 'pull_request.ready_for_review',
@@ -41,13 +41,13 @@ export function link(value) {
     return '';
   }
 }
-// 글(한국어)과 번역 재료를 함께: params 는 날것의 값(글자·수·참거짓)만이에요
-const card = (key, params) => ({ text: koT(key, params), l10n: { key, params } });
+// 글(쓴 사람 언어)과 번역 재료를 함께: params 는 날것의 값(글자·수·참거짓)만이에요
+const card = (key, params) => sharedText(key, params);
 /**
  * 규칙 모양 오류: 메시지는 한국어(로그·옛 앱), key·params 는 서버가 요청의 언어로 다시 만들 재료(i18n errors 영역, server.js HttpError).
  */
 export const hookError = (key, params = {}) => Object.assign(new Error(koT(key, params)), { key, params });
-/** 그대로 올리기 글(서비스 봇 연결의 *EventText)용: { rawText(한국어), rawL10n: { key, params } } */
+/** 그대로 올리기 글(서비스 봇 연결의 *EventText)용: { rawText(쓴 사람 언어), rawL10n: { key, params, lang } } */
 export const rawCard = (key, params) => {
   const { text, l10n } = card(key, params);
   return { rawText: text, rawL10n: l10n };

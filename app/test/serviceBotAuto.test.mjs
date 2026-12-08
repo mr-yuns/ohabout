@@ -13,7 +13,7 @@ import { openAtRest, sealAtRest } from '../core/sealed.mjs';
 import { sealInbox } from '../core/serviceBotInbox.mjs';
 import { cleanSchedule, localParts, nextRun } from '../core/serviceBotSchedule.mjs';
 import {
-  LOOK_DEFAULT, autoScheduleText, lookAroundForm, lookAroundSchedule, openSuggestions, plainTriggers, upkeepForm, upkeepLine, upkeepRevertible, upkeepSchedule,
+  LOOK_DEFAULT, autoScheduleText, lookAroundForm, lookCheckedText, lookAroundSchedule, openSuggestions, plainTriggers, upkeepForm, upkeepLine, upkeepRevertible, upkeepSchedule,
 } from '../core/serviceBotAuto.mjs';
 import { SvcRunner } from '../electron/serviceBots/runner.mjs';
 import { SvcHome } from '../electron/serviceBots/home.mjs';
@@ -170,7 +170,12 @@ test('자료 모으기: 연결한 저장소·코드 저장소·Google 을 읽기
   };
   const google = { lookAround: async (o) => { assert.deepEqual([o.mail, o.calendar], [true, false]); return { mail: [{ from: 'ci@x', subject: '배포 실패' }], events: [] }; } };
   const g = await gather({ api, botId: 3, settings: { repo: '/tmp/repo' }, google, run });
-  assert.deepEqual(g.checked, ['GitHub acme/api', '코드 저장소', 'Gmail']);
+  assert.deepEqual(g.checked, ['GitHub acme/api', '@repo', 'Gmail']); // 코드 저장소는 언어와 상관없는 코드로 저장
+  // 화면은 코드도, 옛 요약의 한국어 낱말도 보는 사람 언어로(영어 Mac 이 쓴 요약도 같은 코드라 알아봐요)
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  assert.deepEqual(g.checked.map((x) => lookCheckedText(x, createI18n('en').t)), ['GitHub acme/api', 'Code repository', 'Gmail']);
+  assert.equal(lookCheckedText('@repo', createI18n('ko').t), '코드 저장소');
+  assert.equal(lookCheckedText('코드 저장소', createI18n('en').t), 'Code repository');
   assert.match(g.sections.find((s) => s.label === 'GitHub acme/api').text, /#12 결제 고치기 · @kim · 리뷰 REVIEW_REQUIRED[\s\S]*ci · main · completed\/failure/);
   assert.ok(g.sections.some((s) => /실패한 실행 1개/.test(s.text)));
   assert.deepEqual(g.notes, ['GitLab g/p: 이 Mac에 glab 이(가) 없어요']);
@@ -249,7 +254,7 @@ test('둘러보기 실행: 읽기 명령으로 모은 자료를 바깥 글 펜�
   const sum = openAtRest(ack.summary, me, { key: 'svcrun:301', rev: 1 });
   assert.equal(sum.text, 'main CI 가 깨졌어요.');
   assert.deepEqual(sum.look.suggestions, [{ title: 'CI 고치기', body: 'ci 실패: 테스트 하나' }, { title: '바로 고치기', body: '파일 고치기' }]);
-  assert.deepEqual(sum.look.checked, ['GitHub acme/api', '코드 저장소']);
+  assert.deepEqual(sum.look.checked, ['GitHub acme/api', '@repo']);
   assert.match(notices[0].text, /둘러보고 제안 2개를 남겼어요/);
   // 둘러볼 것이 없으면 에이전트를 부르지 않아요
   srv.connectors = [];
