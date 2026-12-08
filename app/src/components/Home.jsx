@@ -15,7 +15,7 @@ import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '.
 import { sentenceLines } from '../lib/lines.js';
 import { soloAi } from '../lib/aiBackend.js';
 import WorkspaceTab from './WorkspaceTab.jsx';
-import { AiChat, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog } from './AiChat.jsx';
+import { AiChat, ViewMenuItems, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog } from './AiChat.jsx';
 import { takeAskHandoff } from '../lib/askHandoff.js';
 import SessionInfo, { InfoToggle, useInfoPane } from './SessionInfo.jsx';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
@@ -75,7 +75,8 @@ const MENU_ICON = { pin: Icon.Pin, read: Icon.CheckAll, rename: Icon.Edit, fork:
 
 // target: { key, ai, name, has, channel?, archived?, elsewhere?, busy? } · anchor(⋯ 단추) 또는 at(오른쪽 클릭한 자리 {x, y})
 // 항목과 막힌 까닭은 lib/soloList.js 의 sessionMenuItems 가 정하고, 고른 항목은 onAct(id) 로 넘깁니다.
-function SessionMenu({ target, anchor, at, align = 'right', working = false, job = false, picking = false, beside = false, onClose, onAct }) {
+// view: 열어 둔 작업의 머리 줄 메뉴에만 보기 방식(간단히·보통·자세히, ⌃O) 구획을 둡니다(목록 줄 메뉴에는 없음).
+function SessionMenu({ target, anchor, at, align = 'right', working = false, job = false, picking = false, beside = false, view = false, onClose, onAct, onToast }) {
   const { t } = useT();
   const [resume, setResume] = useState(null);
   const [atEl, setAtEl] = useState(null);
@@ -99,6 +100,7 @@ function SessionMenu({ target, anchor, at, align = 'right', working = false, job
             const I = MENU_ICON[x.id];
             return <MenuItem key={x.id} icon={I ? <I size={16} /> : null} danger={x.danger} disabled={x.disabled} onClick={() => { onClose(); onAct(x.id); }}>{x.label}</MenuItem>;
           })}
+          {view && <ViewMenuItems close={onClose} onToast={onToast} />}
           {notes.length > 0 && <div className="menu-label solo-menu-note">{notes.map((t) => <span key={t}>{t}</span>)}</div>}
         </Menu>
       )}
@@ -1109,7 +1111,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         </div>
         </div>
       </header>
-      {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} job={busyJob} onClose={() => setMenu(null)} onAct={act} />}
+      {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} job={busyJob} view onClose={() => setMenu(null)} onAct={act} onToast={onToast} />}
       {folderMenu && <Menu anchor={folderMenu} align="left" width={260} label={t('solo.ui.workFolder')} onClose={() => setFolderMenu(null)}>
         {defaultFolder && <MenuItem checked={sessionFolder === defaultFolder} onClick={() => moveFolder('')}>{t('solo.ui.defaultFolderIs', { name: folderName(defaultFolder, memo.list?.home).name })}</MenuItem>}
         {(memo.list?.folders || []).filter((p) => p !== defaultFolder).slice(0, 8).map((p) => <MenuItem key={p} checked={p === sessionFolder} title={folderName(p, memo.list?.home).path} onClick={() => moveFolder(p)}>{folderName(p, memo.list?.home).path}</MenuItem>)}

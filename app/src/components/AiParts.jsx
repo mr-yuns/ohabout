@@ -16,7 +16,7 @@ import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 
@@ -44,17 +44,25 @@ export function fileParts(parts, folder) {
 }
 
 // 펼침 상태는 말풍선이 진행 → 기록으로 바뀌어도(다시 그려져도) 이어지게, 조각 번호로 기억합니다(이 창이 켜져 있는 동안만).
+// 직접 펼치거나 접지 않은 칸은 initial 을 그때그때 따릅니다(보기 방식을 자세히로 바꾸면 생각·고친 내용이 바로 펼쳐짐).
 const opened = new Map();
 function useOpen(key, initial = false) {
-  const [open, setOpen] = useState(() => (opened.has(key) ? opened.get(key) : initial));
-  const toggle = () => setOpen((v) => { opened.set(key, !v); return !v; });
+  const [, redraw] = useState(0);
+  const open = opened.has(key) ? opened.get(key) : initial;
+  const toggle = () => { opened.set(key, !open); redraw((n) => n + 1); };
   return [open, toggle];
 }
+
+// 끝난 차례를 보이는 방식(lib/aiView.js): 'compact'(일을 한 줄로 접음)·'normal'(지금까지의 모양)·'verbose'(묶지 않고 생각·고친 내용을 펼침).
+// 기록 목록만 이 값을 줍니다. 지금 쓰는 중인 답은 늘 보통으로 그립니다(보기 방식과 상관없이 같은 모양).
+export const PartsView = createContext('normal');
 
 // 같은 답 안에 승인 카드가 떠 있으면 true: 그동안 도는 도구 줄은 실제로 멈춰 나를 기다리므로 스피너 대신 정지 시계로 그려요(원칙 8절 '승인 기다림: 정지').
 const Awaiting = createContext(false);
 
-function StatusMark({ status }) {
+// 끝난 줄의 표시: 초록 체크 대신 흐린 종류 아이콘(Claude·Codex 앱처럼 끝난 일은 조용히). 종류를 모르면 도구 아이콘.
+const KIND_ICON = { read: Icon.Doc, search: Icon.Search, command: Icon.Terminal, web: Icon.Globe, mcp: Icon.Plug, agent: Icon.Bot, hook: Icon.Bolt, imageView: Icon.Image, imageGen: Icon.Image, edit: Icon.Edit, run: Icon.Layers };
+function StatusMark({ status, kind = '' }) {
   const { t } = useT();
   const awaiting = useContext(Awaiting);
   if (status === 'running' && awaiting) return <Icon.Clock size={14} className="part-dim" role="img" aria-hidden={false} aria-label={t('ai.parts.awaiting')} />;
@@ -63,7 +71,8 @@ function StatusMark({ status }) {
   if (status === 'error') return <Icon.Close size={14} className="part-bad" />;
   if (status === 'denied') return <Icon.Shield size={14} className="part-bad" />;
   if (status === 'stopped') return <Icon.Info size={14} className="part-dim" />;
-  return <Icon.Check size={14} className="part-ok" />;
+  const Kind = KIND_ICON[kind] || Icon.Tool;
+  return <Kind size={14} className="part-dim part-kind" />;
 }
 
 // 펼치고 접는 한 줄. head 는 늘 보이는 요약, children 은 펼쳤을 때만 그립니다.
@@ -92,8 +101,9 @@ function Fold({ k, head, children, initial = false, className = '', extra = null
 const ThinkingPart = memo(function ThinkingPart({ p, k }) {
   useT(); // 언어를 바꾸면 다시 그림
   const title = thinkingTitle(p.text);
+  const verbose = useContext(PartsView) === 'verbose';
   return (
-    <Fold k={k} match={useFound(p)} className="part-think" head={<>
+    <Fold k={k} match={useFound(p)} initial={verbose && !!p.done} className="part-think" head={<>
       <Icon.Bulb size={14} className="part-dim" />
       <span className={`part-label${p.done ? '' : ' ai-shimmer'}`}>{!p.done && title ? title : thinkingLabel(p)}</span>
       {p.done && title && <span className="part-target" title={title}>{title}</span>}
@@ -197,7 +207,7 @@ const ToolPart = memo(function ToolPart({ p, k }) {
     : p.url ? <a className="link-btn part-open" title={p.url} {...externalLinkProps(p.url, (u) => window.room.openExternal(u))}>{t('ai.parts.open')}</a> : null;
   return (
     <Fold k={k} match={useFound(p)} extra={extra} className={`part-tool${p.sub ? ' sub' : ''}${kids?.length ? ' has-sub' : ''}`} head={<>
-      <StatusMark status={p.status} />
+      <StatusMark status={p.status} kind={p.group} />
       <span className="part-label" title={p.label}>{p.sub ? '↳ ' : ''}{p.label}</span>
       {p.target && <span className="part-target" title={p.target}>{shownTarget(p.target)}</span>}
       {p.images?.length > 0 && <span className="part-state">{t('ai.parts.imageCount', { n: p.images.length })}</span>}
@@ -215,7 +225,7 @@ const GroupPart = memo(function GroupPart({ g, k }) {
   const label = groupLabel(g);
   return (
     <Fold k={k} match={useFound(g)} className="part-group" head={<>
-      <StatusMark status={status} />
+      <StatusMark status={status} kind={g.group} />
       <span className="part-label" title={label}>{label}</span>
       {!running && <span className="part-target">{g.items.map((x) => shownTarget(x.target)).filter(Boolean).slice(0, 3).join(', ')}{g.items.length > 3 ? ' …' : ''}</span>}
     </>}>
@@ -252,8 +262,9 @@ const DiffPart = memo(function DiffPart({ p, k }) {
   const extra = can ? <button type="button" className="link-btn part-open" title={t('ai.parts.openEdited', { path: p.path })} onClick={() => opener.open(p.path)}>{t('ai.parts.open')}</button> : null;
   // 실패·거절한 고침: 왜 안 됐는지(도구가 돌려준 글, 예: "String to replace not found")를 diff 아래에 보입니다.
   const why = ['error', 'denied'].includes(p.status) && p.output ? p.output : '';
+  const verbose = useContext(PartsView) === 'verbose';
   return (
-    <Fold k={k} match={useFound(p)} className="part-diff" extra={extra} head={<>
+    <Fold k={k} match={useFound(p)} initial={verbose && p.status === 'done' && !!p.diff} className="part-diff" extra={extra} head={<>
       {p.status === 'running' || ['error', 'denied', 'stopped'].includes(p.status) ? <StatusMark status={p.status} /> : <Icon.Edit size={14} className="part-dim" />}
       <span className="part-label">{p.sub ? t('ai.parts.editedSub') : t('ai.parts.edited')}</span>
       <span className="part-target mono" title={p.file}>{p.file}</span>
@@ -275,6 +286,12 @@ function WorkPart({ p, k }) {
   return <ToolPart p={p} k={k} />;
 }
 
+// 이어진 일이 모두 같은 종류면 그 종류 아이콘, 섞였으면 겹친 칸 아이콘(고친 파일은 edit)
+function runKind(items) {
+  const kinds = new Set(items.flatMap((x) => (x.kind === 'group' ? x.items : [x])).map((x) => (x.kind === 'diff' ? 'edit' : x.kind === 'approval' ? 'run' : x.group)));
+  return kinds.size === 1 ? [...kinds][0] : 'run';
+}
+
 // 글 사이에 이어진 일(2개 이상)을 접은 한 줄: "명령 2개 실행함 · 파일 3개 읽음", 하는 중이면 "명령을 실행하는 중 · npm test".
 // 펼치면 원래 줄들(같은 종류 묶음 포함)을 그대로 보입니다. 안의 줄은 맨 위에 있을 때와 같은 번호로 펼침 상태를 기억합니다.
 const RunPart = memo(function RunPart({ r, k, sid }) {
@@ -282,7 +299,7 @@ const RunPart = memo(function RunPart({ r, k, sid }) {
   const s = runSummary(r.items);
   return (
     <Fold k={k} match={useFound(r)} className="part-run" head={<>
-      <StatusMark status={['error', 'denied'].includes(s.status) ? 'done' : s.status} />
+      <StatusMark status={['error', 'denied'].includes(s.status) ? 'done' : s.status} kind={runKind(r.items)} />
       <span className="part-label" title={s.text}>{s.label}</span>
       {s.target && <span className="part-target" title={s.target}>{shownTarget(s.target)}</span>}
       {s.tail.map((t) => <span key={t.status} className={`part-state ${t.status}`}>{t.text}</span>)}
@@ -564,8 +581,10 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
   const nested = nestParts(parts);
   // 보조 AI 안의 조각은 그 칸 아래로(바깥 목록이 이미 떼어 준 것도 함께 씀)
   const ctx = nested.kids.size ? { kids: new Map([...(outer?.kids || []), ...nested.kids]) } : outer;
-  const grouped = groupParts(nested.top);
-  const items = runs ? runParts(grouped) : grouped;
+  // 자세히: 같은 종류도 묶지 않고 이어진 일도 접지 않아, 도구마다 한 줄씩 보입니다.
+  const verbose = useContext(PartsView) === 'verbose';
+  const grouped = verbose ? nested.top : groupParts(nested.top);
+  const items = runs && !verbose ? runParts(grouped) : grouped;
   const awaitingOuter = useContext(Awaiting);
   const awaiting = awaitingOuter || (parts || []).some((p) => p.kind === 'approval' && p.state === 'pending');
   if (!items.length) return null;
@@ -588,6 +607,39 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
   );
   const wrapped = awaiting !== awaitingOuter ? <Awaiting.Provider value={awaiting}>{list}</Awaiting.Provider> : list;
   return ctx !== outer ? <SubParts.Provider value={ctx}>{wrapped}</SubParts.Provider> : wrapped;
+});
+
+// 끝난 차례의 일을 접은 한 줄(Codex 앱처럼): "작업함 · 3분 12초 ⌄  명령 4개 실행함 · 파일 3개 읽음". 펼치면 지금까지의 모양(묶음·이어진 일 포함)을
+// 그대로 보입니다. 같은 sid 를 써서 안의 칸은 진행 중에 펼친 상태를 그대로 이어 갑니다. 대화 안 찾기(⌘F)의 찾는 말이 안에 있으면 펼칩니다.
+// 머리 줄 뒤의 가는 선은 접은 일과 답 글을 나눕니다.
+function WorkFold({ work, sid, took, onToast }) {
+  useT(); // 언어를 바꾸면 다시 그림
+  const s = runSummary(nestParts(work).top);
+  return (
+    <Fold k={`${sid}:work`} match={useFoundAny(work)} className="part-work" extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
+      <span className="part-label">{workLabel(took)}</span>
+      {s.label && <span className="part-target" title={s.text}>{s.label}</span>}
+      {s.tail.map((x) => <span key={x.status} className={`part-state ${x.status}`}>{x.text}</span>)}
+    </>}>
+      <PartList parts={work} sid={sid} onToast={onToast} />
+    </Fold>
+  );
+}
+
+/**
+ * 끝난 차례의 조각(기록 줄): 보기 방식이 간단히면 답 글 앞의 일을 한 줄로 접고(lib/aiParts.js 의 turnFold), 기다리는 승인·질문·오류 알림은 그 아래에 둡니다.
+ * 보통·자세히는 PartList 그대로. took: 그 차례에 걸린 시간(ms, 모르면 0) · answer: 답 글이 따로 있는지(없으면 끝의 본 글을 밖에 둠)
+ */
+export const TurnParts = memo(function TurnParts({ parts, sid, took = 0, answer = true, onToast }) {
+  const mode = useContext(PartsView);
+  const { work, after } = turnFold(parts, { mode, answer });
+  if (!work.length) return <PartList parts={after} sid={sid} onToast={onToast} />;
+  return (
+    <>
+      <WorkFold work={work} sid={sid} took={took} onToast={onToast} />
+      <PartList parts={after} sid={sid} onToast={onToast} />
+    </>
+  );
 });
 
 // 바뀐 파일 카드의 파일 한 줄: 경로·새 파일 표시·+/−, 펼치면 고친 내용, 열어 볼 수 있으면 [열기]

@@ -21,7 +21,7 @@ import { cleanTaskTitle, heldLineText, planReceiptLabel, replyTaskTitles, TASK_T
 import { briefBody, sourceLine } from '../lib/flowBrief.js';
 import { BriefCheck } from './FlowBrief.jsx';
 import { canActOnStage, flowBasis, roomStages, stageClosing, stageLabelOf } from '../lib/stages.js';
-import { AiChat, clearAiDrafts, useAiLog as useScopeLog } from './AiChat.jsx';
+import { AiChat, ViewMenuItems, clearAiDrafts, useAiLog as useScopeLog } from './AiChat.jsx';
 import ShareBox from './ShareBox.jsx';
 import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
 import AiTaskCard from './AiTaskCard.jsx';
@@ -611,6 +611,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {hasAi && canExport && <MenuItem icon={<Icon.Download size={16} />} title={t('workspace.panel.exportTip')} onClick={exportChat}>{t('workspace.panel.export')}</MenuItem>}
           {/* 내 봇의 이 대화 기억: 봇 호출에 들어가는 결정·진행·사실. 내 모든 Mac·iPhone 에서 같아요. */}
           {me && user.features?.sealed === true && <MenuItem icon={<Icon.Bookmark size={16} />} onClick={() => { setMenu(null); setMemoryOpen(true); }}>{t('workspace.panel.viewMemory', { name: botMemoryName(room, t) })}</MenuItem>}
+          {/* 보기 방식(간단히·보통·자세히, ⌃O): 에이전트 탭의 작업과 같은 이 Mac 의 한 값 */}
+          {hasAi && <ViewMenuItems close={() => setMenu(null)} onToast={onToast} />}
           {ws?.has && <hr />}
           {ws?.has && <MenuItem icon={<Icon.Close size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyClose') : wsText(t).closeHelp} onClick={closeWorkspace}>{wsText(t).closeMenu}</MenuItem>}
           {entries.length > 0 && <hr />}
