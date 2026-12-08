@@ -36,16 +36,24 @@ export function unreadQuestionLinks(question, roomLinks, documents, parts) {
   return required.filter(url => !read.has(url));
 }
 
-// 완료된 읽기 도구 호출(WebFetch 또는 get/read/fetch/retrieve/download MCP 읽기, 출력 있음)만 고릅니다.
+// 문서를 가져오는 도구 이름(get/read/fetch/retrieve/download 가 낱말로 들어 있음). 예: getJiraIssue, get_page, mcp_wiki_get_page, "Get page (wiki)"
+const READ_NAME = /(?:^|[^A-Za-z0-9])(?:[Gg]et|[Rr]ead|[Ff]etch|[Rr]etrieve|[Dd]ownload)(?![a-z0-9])/;
+const WEB_URL = /https?:\/\/[^\s"'<>()\x60]+/u;
+
+// 완료되고 출력이 있는 문서 읽기 도구 호출만 고릅니다. 어느 AI 플랫폼이든 같은 기준입니다(도구 칸 모양만 다름).
+// - 웹 페이지 읽기: Claude WebFetch, ACP 에이전트의 fetch 종류(toolKind). 읽은 주소가 있어야 합니다.
+// - 연결 도구(MCP) 읽기: 이름이 READ_NAME 인 것. 이름은 Claude 는 mcp__서버__도구, Codex 는 target, ACP(other 종류)는 name 이나 title 입니다.
+// 웹 찾기(Codex web·Claude WebSearch·ACP search)는 결과 목록이라, 이 Mac 의 파일 읽기(read 묶음·파일 경로가 있는 칸)는 폴더·첨부에서 따로 다뤄서 세지 않습니다.
 function readParts(parts = []) {
   const reads = [];
   for (const part of parts) {
-    if (part.kind !== 'tool' || !['done','completed'].includes(part.status) || !part.output?.trim()) continue;
-    const fetch = part.tool === 'WebFetch';
-    const name = part.tool === 'mcp' ? part.target : part.tool?.split('__').at(-1);
-    const read = part.group === 'mcp' && /(?:^|[_./-])(?:get|read|fetch|retrieve|download)(?:[_./-]|[A-Z]|$)/.test(name || '');
-    if (!fetch && !read) continue;
-    const locators = [part.input, part.target].filter(value => typeof value === 'string').join('\n');
+    if (part?.kind !== 'tool' || !['done','completed'].includes(part.status) || !part.output?.trim() || part.path) continue;
+    const locators = [part.input, part.target, part.url].filter(value => typeof value === 'string' && value).join('\n');
+    const page = (part.tool === 'WebFetch' || part.toolKind === 'fetch') && WEB_URL.test(locators);
+    const acpName = part.toolKind && ![part.toolKind, 'tool'].includes(part.tool) ? part.tool : part.label;
+    const name = String((part.tool === 'mcp' ? part.target : part.toolKind ? acpName : part.tool) || '').split('__').at(-1);
+    const read = part.group === 'mcp' && READ_NAME.test(name);
+    if (!page && !read) continue;
     reads.push({part, name, locators});
   }
   return reads;
@@ -80,9 +88,9 @@ export function followedDocuments(links, parts = []) {
   for (const read of readParts(parts)) {
     const {part, name, locators} = read;
     if (matchedLinks(links, read).length || explainSensitive(part.output)) continue;
-    const url = locators.match(/https?:\/\/[^\s"'<>()\x60]+/u)?.[0] ||
+    const url = locators.match(WEB_URL)?.[0] ||
       'tool:' + name + ' ' + String(part.input ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    const input = [part.input, part.target].map(value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value)).filter(Boolean).join('\n');
+    const input = [part.input, part.target, part.url].map(value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value)).filter(Boolean).join('\n');
     const doc = byUrl.get(url);
     if (doc) { doc.text += '\n' + part.output; doc.input += '\n' + input; }
     else byUrl.set(url, {url, text: part.output, input, fromTool: true, followed: true});

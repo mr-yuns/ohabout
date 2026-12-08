@@ -114,3 +114,65 @@ test('도구 출력이 입력을 되풀이한 문장은 이어 읽은 문서의 
   // 입력에 없는 출력 문장은 그대로 근거로 쓴다
   assert.equal(planGrounds('[빈칸]\n- 화면 | 원문: "이전 화면은 삭제한다"' + unread, room, echoed)[0].sourceUrl, 'https://x.example.test/p');
 });
+
+// 플랫폼마다 도구 칸 모양이 다릅니다. ACP 칸은 실제 번역기(updateTranslator)로 만들고, Claude·Codex 칸은 각 실행부가 만드는 모양 그대로 씁니다.
+async function acpParts(updates) {
+  const { liveFeed } = await import('../electron/ai/feed.mjs');
+  const { updateTranslator } = await import('../electron/ai/acp.mjs');
+  const feed = liveFeed(null);
+  const route = updateTranslator(feed, { cwd: '/w' });
+  for (const u of updates) route(u);
+  return feed.parts();
+}
+const said = text => [{ type:'content', content:{ type:'text', text } }];
+
+test('모든 플랫폼에서 실제로 읽은 웹 페이지·연결 문서를 이어 읽은 문서로 센다', async () => {
+  const { followedDocuments, connectorDocuments } = await import('../electron/referenceDocuments.mjs');
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const policy = 'https://design.example.test/policy/restore';
+  const acp = await acpParts([
+    { sessionUpdate:'tool_call', toolCallId:'f', kind:'fetch', title:'Fetch ' + policy, name:'read_url_content', status:'in_progress', rawInput:{ url: policy, prompt:'옵션 개수' } },
+    { sessionUpdate:'tool_call_update', toolCallId:'f', status:'completed', content: said('복원 옵션 3개를 받는다.') },
+    { sessionUpdate:'tool_call', toolCallId:'m', kind:'other', title:'getConfluencePage (atlassian MCP Server)', status:'in_progress', rawInput:{ pageId:'42' } },
+    { sessionUpdate:'tool_call_update', toolCallId:'m', status:'completed', content: said('운영 공지 문안') },
+    { sessionUpdate:'tool_call', toolCallId:'n', kind:'other', title:'Wiki page', name:'mcp_wiki_get_page', status:'in_progress', rawInput:{ pageId:'7' } },
+    { sessionUpdate:'tool_call_update', toolCallId:'n', status:'completed', content: said('배포 절차') },
+  ]);
+  const codexMcp = { kind:'tool', tool:'mcp', label:'MCP', target:'get_document', group:'mcp', input:JSON.stringify({ id:'9' }, null, 2), status:'done', output:'점검 공지' };
+  const claudeFetch = { kind:'tool', tool:'WebFetch', label:'웹', target: policy + '/v2', group:'web', url: policy + '/v2', input:JSON.stringify({ url: policy + '/v2', prompt:'요약' }, null, 2), status:'done', output:'옵션은 4개다.' };
+  const got = followedDocuments([jira], [...acp, codexMcp, claudeFetch]);
+  assert.deepEqual(got.map(d => [d.url, d.text]), [
+    [policy, '복원 옵션 3개를 받는다.'],
+    ['tool:getConfluencePage (atlassian MCP Server) { "pageId": "42" }', '운영 공지 문안'],
+    ['tool:mcp_wiki_get_page { "pageId": "7" }', '배포 절차'],
+    ['tool:get_document { "id": "9" }', '점검 공지'],
+    [policy + '/v2', '옵션은 4개다.'],
+  ]);
+  assert.ok(got.every(d => d.fromTool && d.followed));
+  // 도구 입력(ACP rawInput 의 질문)은 되풀이 확인용으로 함께 둡니다.
+  assert.match(got[0].input, /옵션 개수/);
+  // ACP 로 채널 링크 자체를 읽었으면 그 링크를 읽은 것으로 셉니다.
+  assert.deepEqual(connectorDocuments([policy], acp).map(d => d.url), [policy]);
+});
+
+test('웹 찾기와 이 Mac 파일 읽기는 어느 플랫폼에서도 이어 읽은 문서로 세지 않는다', async () => {
+  const { followedDocuments, connectorDocuments } = await import('../electron/referenceDocuments.mjs');
+  const policy = 'https://design.example.test/policy/restore';
+  const list = '- 복원 정책 ' + policy;
+  const acp = await acpParts([
+    { sessionUpdate:'tool_call', toolCallId:'s', kind:'search', title:'Search web: 복원 정책', name:'google_web_search', status:'in_progress', rawInput:{ query:'복원 정책 ' + policy } },
+    { sessionUpdate:'tool_call_update', toolCallId:'s', status:'completed', content: said(list) },
+    { sessionUpdate:'tool_call', toolCallId:'r', kind:'read', title:'File notes.txt', name:'read_file', status:'in_progress', rawInput:{ Path:'/w/notes.txt' }, locations:[{ path:'/w/notes.txt' }] },
+    { sessionUpdate:'tool_call_update', toolCallId:'r', status:'completed', content: said('메모 ' + policy) },
+    { sessionUpdate:'tool_call', toolCallId:'o', kind:'other', title:'spec.md', name:'read_file', status:'in_progress', rawInput:{ path:'/w/spec.md' }, locations:[{ path:'/w/spec.md' }] },
+    { sessionUpdate:'tool_call_update', toolCallId:'o', status:'completed', content: said('명세 ' + policy) },
+  ]);
+  assert.equal(acp.length, 3);
+  const codexSearch = { kind:'tool', tool:'web', label:'웹', target:'복원 정책', group:'web', input:'복원 정책', status:'done', output:list };
+  const codexOpen = { kind:'tool', tool:'web', label:'웹', target:'', group:'web', input:'', url:policy, status:'done', output:list };
+  const claudeSearch = { kind:'tool', tool:'WebSearch', label:'웹', target:'복원 정책', group:'web', input:JSON.stringify({ query:'복원 정책 ' + policy }, null, 2), status:'done', output:list };
+  const claudeRead = { kind:'tool', tool:'Read', label:'읽기', target:'notes.txt', group:'read', input:'/w/notes.txt', path:'/w/notes.txt', line:0, status:'done', output:'메모 ' + policy };
+  const parts = [...acp, codexSearch, codexOpen, claudeSearch, claudeRead];
+  assert.deepEqual(followedDocuments([], parts), []);
+  assert.deepEqual(connectorDocuments([policy], parts), []);
+});

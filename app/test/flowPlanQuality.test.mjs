@@ -97,6 +97,21 @@ test('채널 링크 안에서 이어 읽은 정책서의 원문으로 제안한�
   assert.ok(briefLog.sourceTexts.every(s => !s.text.includes('그 밖의 문단')));
 });
 
+test('ACP 에이전트가 이어 읽은 웹 페이지의 원문으로도 제안하고, 웹 찾기 결과는 근거로 쓰지 않는다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const rule = '복원 화면은 옵션 3개를 받는다.', hint = '검색 결과의 한 줄 요약이다';
+  // updateTranslator 가 만드는 ACP 도구 칸 모양(fetch·search 종류)
+  const acp = (id, toolKind, group, rawInput, output) => ({ id, kind:'tool', tool:toolKind, label:toolKind, target: rawInput.url || rawInput.query, group,
+    input: JSON.stringify(rawInput, null, 2), ...(rawInput.url ? { url: rawInput.url } : {}), toolKind, status:'done', output });
+  const brief = () => ({ text: '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “' + rule + '”\n- 검색 | 원문: “' + hint + '”\n[못 읽은 것]\n- 화면 명세(기획 폴더) 열지 못함',
+    parts: [acp('s', 'search', 'search', { query: '복원 정책' }, '- ' + hint + ' ' + policy), acp('f', 'fetch', 'web', { url: policy }, '# 정책\n' + rule + '\n그 밖의 문단')] });
+  const { app } = fixture(t, { guide: '', link: jira, brief, answer: plan(['복원 옵션 | 옵션 받기 | 반영 | G1']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  const briefLog = app.disk.logs.readLog(1).find(x => x.type === 'brief');
+  assert.deepEqual(briefLog.sourceTexts.filter(s => s.followed).map(s => [s.url, s.text]), [[policy, rule]]);
+});
+
 test('이어 읽은 문서는 일치한 발췌가 있을 때만 기준 문서 기록에 남기고 도구 입력은 남기지 않는다', async t => {
   const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
   const rule = '복원 화면은 옵션 3개를 받는다.';

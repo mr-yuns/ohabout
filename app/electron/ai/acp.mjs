@@ -231,7 +231,8 @@ export function toolLook(call, cwd = '') {
   const input = Object.keys(raw).length ? JSON.stringify(raw, null, 2) : '';
   const abs = first && isAbsolute(String(first.path)) ? String(first.path) : '';
   const url = typeof raw.url === 'string' ? raw.url : '';
-  return { tool: call?.name || call?.kind || 'tool', label, target: String(target || ''), group: k.group, input, ...(abs ? { path: abs, line } : {}), ...(url ? { url } : {}) };
+  // toolKind: 알린 종류(모르는 종류는 other). 읽은 문서를 고를 때 웹 페이지 읽기(fetch)와 찾기(search)를 가립니다(referenceDocuments.mjs).
+  return { tool: call?.name || call?.kind || 'tool', label, target: String(target || ''), group: k.group, input, ...(abs ? { path: abs, line } : {}), ...(url ? { url } : {}), toolKind: KIND[call?.kind] ? call.kind : 'other' };
 }
 
 /** 에이전트가 알린 / 명령 목록(available_commands_update) → [{ name, description, hint }] */
@@ -298,6 +299,8 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
     // 파일 수정인데 diff 를 받지 못했으면 rawInput 의 바꿀 글로 고친 파일 칸을 만듭니다(끝난 것만).
     if (!c.diffs && EDITS.has(c.kind) && (STATUS[status] || status) === 'done') { const made = callDiffs(c); if (made.length) applyContent(id, c, made); }
     if (!c.shown) showTool(id, c);
+    // 도구 칸을 보인 뒤에야 주소(rawInput.url)를 알린 웹 읽기도 읽은 주소를 칸에 답니다.
+    else if (c.shown === 'tool') { const { url } = toolLook(c, cwd); if (url) feed.toolInfo?.(id, { url }); }
     // 승인을 거절한 도구는 에이전트가 failed·cancelled 로 끝내도 "거절함", 사람이 멈춘 차례면 "멈춤"으로 둡니다(실패로 따로 세지 않게).
     const st = acpEndStatus(status, { denied: !!c.denied, stopping });
     // 글 결과(content)가 없으면 rawOutput(명령 출력·종료 코드 등)으로 채웁니다. 결과가 잘렸으면 전체를 넘겨 feed 가 보관합니다.
