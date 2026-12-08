@@ -197,6 +197,7 @@ export default {
     never: "Don't ask about this",
     row: '{stage} stage · Makes: {produce} · Decided by: {role} · Done when: {done}',
     pos: { first: 'First', middle: 'Middle', last: 'Last', any: 'Any' },
+    stageField: 'Stage',
     unsafe: "Names, numbers and channel text can't go here.",
     capNotice: 'Saving removes the oldest item, "{name}".',
   },

@@ -197,6 +197,7 @@ export default {
     never: '이건 묻지 않기',
     row: '{stage} 단계 · 만들 것: {produce} · 정할 사람: {role} · 끝: {done}',
     pos: { first: '첫', middle: '중간', last: '마지막', any: '모든' },
+    stageField: '단계',
     unsafe: '이름·숫자·채널 글은 넣을 수 없어요.',
     capNotice: '가장 오래된 "{name}" 항목을 정리하고 저장해요.',
   },

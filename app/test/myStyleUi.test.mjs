@@ -16,10 +16,10 @@ globalThis.window = globalThis.window || { room: {}, addEventListener() {}, remo
 
 const out = path.join(dir, 'bundle.mjs');
 await build({
-  stdin: { contents: "export { default as MyStyleAsk, answerRequest, styleLine } from './src/components/MyStyleAsk.jsx'; export { default as MyStyleSettings, styleMarkdown } from './src/components/MyStyleSettings.jsx'; export { default as FlowDirection } from './src/components/FlowDirection.jsx'; export { I18nProvider } from './src/lib/i18n.jsx';", resolveDir: path.join(here, '..'), loader: 'js' },
+  stdin: { contents: "export { default as MyStyleAsk, answerRequest, styleLine, sendAnswer } from './src/components/MyStyleAsk.jsx'; export { default as MyStyleSettings, styleMarkdown, applyEdit } from './src/components/MyStyleSettings.jsx'; export { default as FlowDirection } from './src/components/FlowDirection.jsx'; export { I18nProvider } from './src/lib/i18n.jsx';", resolveDir: path.join(here, '..'), loader: 'js' },
   outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty' },
 });
-const { MyStyleAsk, answerRequest, styleLine, MyStyleSettings, styleMarkdown, FlowDirection, I18nProvider } = await import(pathToFileURL(out).href);
+const { MyStyleAsk, answerRequest, styleLine, sendAnswer, MyStyleSettings, styleMarkdown, applyEdit, FlowDirection, I18nProvider } = await import(pathToFileURL(out).href);
 const ko = createI18n('ko').t;
 const en = createI18n('en').t;
 const M = (k, p) => ko(`flow.myStyle.${k}`, p);
@@ -67,10 +67,11 @@ test('close sends later; save sends checked fps only', async () => {
   assert.equal(save.choice, 'save');
   const fields = { when: { stageRole: '디자인', position: 'last' }, produceKind: '시안', deciderRole: '디자인', doneKind: '' };
   assert.deepEqual(answerRequest(7, ask2, 'editSave', {}, { f1: fields, f2: fields }).rows, [{ fp: 'f1', fields }, { fp: 'f2', fields }]);
-  const src = fs.readFileSync(path.join(here, '../src/components/MyStyleAsk.jsx'), 'utf8');
-  assert.match(src, /answer\('later'\)/);
-  assert.match(src, /answer\(editing \? 'editSave' : 'save'\)/);
-  assert.match(src, /answer\('never'\)/);
+  const sent = [];
+  const send = async (req) => { sent.push(req); return { ok: true }; };
+  for (const choice of ['later', 'never', 'save']) assert.equal((await sendAnswer(send, answerRequest(7, ask2, choice, { f2: false }, {}))).ok, true);
+  assert.deepEqual(sent.map((x) => [x.choice, x.rows.length]), [['later', 0], ['never', 1], ['save', 1]]);
+  assert.deepEqual(sent[2].rows, [{ fp: 'f1' }]);
 });
 
 test('other member view of a habit row shows habitOther and no item text', () => {
@@ -82,7 +83,7 @@ test('other member view of a habit row shows habitOther and no item text', () =>
   const other = render({ id: 2 });
   assert.ok(other.includes(ko('flow.direction.habitOther')));
   assert.ok(!other.includes(ko('flow.direction.fromMyStyle')) && !other.includes(`>${ko('flow.direction.guess')}<`));
-  assert.ok(!other.includes('한 안 선택') || other.includes('1안 선택'));
+  assert.ok(other.includes('1안 선택'), '줄의 글은 그대로');
   // 내 줄
   const mine = render({ id: 1 });
   assert.ok(mine.includes(ko('flow.direction.fromMyStyle')), '내 습관 줄');
@@ -95,17 +96,57 @@ test('other member view of a habit row shows habitOther and no item text', () =>
   assert.ok(!fs.readFileSync(path.join(here, '../src/components/FlowDirection.jsx'), 'utf8').includes('fromStyle'));
 });
 
-test('settings: title, intro, learn switch, savedWhere; toggle and deleteAll go through myStyleEdit', async () => {
-  const html = await renderSettings({ myStyle: () => new Promise(() => {}) });
-  assert.ok(html.length > 0);
-  const src = fs.readFileSync(path.join(here, '../src/components/MyStyleSettings.jsx'), 'utf8');
-  for (const s of ["settings.myStyle.title", 'settings.myStyle.intro', 'settings.myStyle.learnToggle', 'settings.myStyle.savedWhere', 'settings.myStyle.mutedCount', 'settings.myStyle.unmute', 'settings.myStyle.export', 'settings.myStyle.deleteAll', 'settings.myStyle.deleteAllConfirm', 'settings.myStyle.empty', 'settings.myStyle.edit', 'settings.myStyle.delete']) assert.ok(src.includes(s), s);
-  assert.match(src, /op: 'learn', on/);
-  assert.match(src, /op: 'removeAll'/);
-  assert.match(src, /<Confirm title=\{t\('settings\.myStyle\.deleteAllConfirm'\)\}/, '모두 지우기는 먼저 물어요');
-  assert.match(src, /op: 'unmuteAll'/);
-  const settings = fs.readFileSync(path.join(here, '../src/dialogs/Settings.jsx'), 'utf8');
-  assert.match(settings, /<MyStyleSettings onToast=\{onToast\} \/>/);
+test('answer failures keep the card: ok:false, throw, no send path; unsafe is flagged', async () => {
+  const req = answerRequest(7, ask1, 'save', {}, {});
+  assert.equal((await sendAnswer(async () => ({ ok: false }), req)).ok, false);
+  const thrown = await sendAnswer(async () => { throw new Error('x'); }, req);
+  assert.equal(thrown.ok, false);
+  assert.equal(thrown.error.message, 'x');
+  assert.equal((await sendAnswer(undefined, req)).ok, false);
+  const bad = await sendAnswer(async () => ({ ok: true, unsafe: ['f1'] }), req);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.unsafe, true);
+});
+
+test('stage field has its own label and a changed ask id with stale edits does not crash', () => {
+  const html = wrap(React.createElement(MyStyleAsk, { roomId: 7, flow: { myStyle: { ask: ask2 } }, initial: { editing: true, edits: { gone: {} } } }));
+  assert.ok(html.includes(M('stageField')));
+  assert.ok(!html.includes(`>${ko('flow.direction.title')}`), '단계 칸 이름이 "이 채널의 방향"이 아니어요');
+  assert.equal((html.match(/<input class="input"/g) || []).length, 8);
+  const src = fs.readFileSync(path.join(here, '../src/components/InfoPanel.jsx'), 'utf8');
+  assert.match(src, /<MyStyleAsk key=\{flow\.myStyle\.ask\.id\}/);
+});
+
+test('settings list renders items with edit/delete, muted count with unmute, empty state', () => {
+  const items = [item(1), item(2)];
+  const html = wrap(React.createElement(MyStyleSettings, { initial: { state: { items, mutedCount: 2, learn: true } } }));
+  for (const x of items) assert.ok(html.includes(esc(styleLine(x, ko))), styleLine(x, ko));
+  assert.equal((html.match(new RegExp(`aria-label="${S('edit')}"`, 'g')) || []).length, 2);
+  assert.equal((html.match(new RegExp(`aria-label="${S('delete')}"`, 'g')) || []).length, 2);
+  for (const s of [S('title'), S('intro'), S('savedWhere'), S('mutedCount', { n: 2 }), `>${S('unmute')}<`, `>${S('export')}<`, `>${S('deleteAll')}<`]) assert.ok(html.includes(s), s);
+  assert.match(html, /role="switch"[^>]*aria-checked="true"/);
+  const empty = wrap(React.createElement(MyStyleSettings, { initial: { state: { items: [], mutedCount: 0, learn: false } } }));
+  assert.ok(empty.includes(S('empty')));
+  assert.ok(!empty.includes(S('unmute')) && /aria-checked="false"/.test(empty));
+  assert.match(empty, /<button[^>]*disabled[^>]*>[^<]*<\/button>|disabled=""[^>]*>/, '빈 목록의 단추는 꺼져 있어요');
+  assert.ok(empty.includes('aria-describedby="my-style-empty"'), '꺼진 파일로 저장 단추는 이유를 가리켜요');
+});
+
+test('delete all asks first, then sends removeAll; a failed answer is reported', async () => {
+  const html = wrap(React.createElement(MyStyleSettings, { initial: { state: { items: [item(1)], mutedCount: 0, learn: true }, confirmAll: true } }));
+  assert.ok(html.includes(esc(S('deleteAllConfirm'))) || html.includes(S('deleteAllConfirm')), '확인 창');
+  const calls = [];
+  const ok = await applyEdit({ myStyleEdit: async (r) => { calls.push(r); return { items: [], mutedCount: 0, learn: true }; } }, { op: 'removeAll' });
+  assert.deepEqual(calls, [{ op: 'removeAll' }]);
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.state.items, []);
+  const failed = await applyEdit({ myStyleEdit: async () => ({ ok: false }) }, { op: 'removeAll' });
+  assert.equal(failed.ok, false);
+  assert.ok(!failed.unsafe, '지우기 실패는 글 검사 실패가 아니라 알림');
+  assert.equal((await applyEdit({ myStyleEdit: async () => ({ ok: false }) }, { op: 'edit', id: 'a' })).unsafe, true);
+  assert.equal((await applyEdit({ myStyleEdit: async () => { throw new Error('boom'); } }, { op: 'learn', on: false })).error.message, 'boom');
+  assert.equal((await applyEdit({}, { op: 'learn', on: false })).ok, false);
+  assert.equal(true, /<MyStyleSettings onToast=\{onToast\} \/>/.test(fs.readFileSync(path.join(here, '../src/dialogs/Settings.jsx'), 'utf8')));
 });
 
 test('export markdown has only the visible lines', () => {

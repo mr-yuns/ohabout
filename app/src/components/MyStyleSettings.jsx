@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { BusyButton, Confirm, ErrorLine, Icon, IconButton, LoadingText, Toggle } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
-import { styleLine } from './MyStyleAsk.jsx';
+import { styleLine, fieldLabel } from './MyStyleAsk.jsx';
 
 /** 파일로 저장할 글: 화면에 보이는 줄만(번호·세는 값 없이). */
 export function styleMarkdown(items, t) {
@@ -15,15 +15,28 @@ const FIELDS = ['stageRole', 'produceKind', 'deciderRole', 'doneKind'];
 const fieldsOf = (x) => ({ stageRole: x.when?.stageRole || '', produceKind: x.produceKind || '', deciderRole: x.deciderRole || '', doneKind: x.doneKind || '' });
 const toFields = (x, f) => ({ when: { stageRole: f.stageRole.trim(), position: x.when?.position || 'any' }, produceKind: f.produceKind.trim(), deciderRole: f.deciderRole.trim(), doneKind: f.doneKind.trim() });
 
-/** props: onToast, api(기본 window.room) */
-export default function MyStyleSettings({ onToast, api }) {
+/** 고치기 보내기: {ok, unsafe?, state?, error?}. 글 검사에 걸린 고치기는 unsafe, 그 밖의 {ok:false}·던짐·보낼 길 없음은 알려야 하는 실패예요. */
+export async function applyEdit(room, req) {
+  if (!room?.myStyleEdit) return { ok: false, missing: true };
+  try {
+    const r = await room.myStyleEdit(req);
+    if (r?.unsafe?.length || (req.op === 'edit' && r?.ok === false)) return { ok: false, unsafe: true };
+    if (r?.ok === false) return { ok: false };
+    return { ok: true, state: r && Array.isArray(r.items) ? r : null };
+  } catch (e) {
+    return { ok: false, error: e };
+  }
+}
+
+/** props: onToast, api(기본 window.room), initial(시험용 첫 상태: {state, confirmAll, editing, draft}) */
+export default function MyStyleSettings({ onToast, api, initial = {} }) {
   const { t } = useT();
   const room = api || window.room;
-  const [state, setState] = useState(null); // null 불러오는 중 · {items, mutedCount, learn, offline?} · {error}
-  const [editing, setEditing] = useState('');
-  const [draft, setDraft] = useState(null);
+  const [state, setState] = useState(initial.state || null); // null 불러오는 중 · {items, mutedCount, learn, offline?} · {error}
+  const [editing, setEditing] = useState(initial.editing || '');
+  const [draft, setDraft] = useState(initial.draft || null);
   const [busy, setBusy] = useState('');
-  const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmAll, setConfirmAll] = useState(!!initial.confirmAll);
   const [unsafe, setUnsafe] = useState(false);
   const load = () => Promise.resolve(room?.myStyle?.()).then((r) => setState(r || { items: [], mutedCount: 0, learn: true })).catch((e) => setState({ error: e?.message || '' }));
   useEffect(() => {
@@ -38,18 +51,13 @@ export default function MyStyleSettings({ onToast, api }) {
 
   const edit = async (key, req) => {
     setBusy(key);
-    try {
-      const r = await room.myStyleEdit(req);
-      if (r?.unsafe?.length || r?.ok === false) { setUnsafe(true); return false; }
-      setUnsafe(false);
-      if (r && Array.isArray(r.items)) setState(r); else await load();
-      return true;
-    } catch (e) {
-      onToast?.(e?.message || t('room.info.failedChange'), null, 'error');
-      return false;
-    } finally {
-      setBusy('');
-    }
+    const res = await applyEdit(room, req);
+    setBusy('');
+    if (res.unsafe) { setUnsafe(true); return false; }
+    if (!res.ok) { onToast?.(res.error?.message || t('room.info.failedChange'), null, 'error'); return false; }
+    setUnsafe(false);
+    if (res.state) setState(res.state); else await load();
+    return true;
   };
   const exportFile = async () => {
     setBusy('export');
@@ -74,7 +82,7 @@ export default function MyStyleSettings({ onToast, api }) {
               {editing === x.id ? (
                 <form className="my-style-edit" onSubmit={async (e) => { e.preventDefault(); if (await edit(`edit:${x.id}`, { op: 'edit', id: x.id, fields: toFields(x, draft) })) setEditing(''); }}>
                   {FIELDS.map((k) => (
-                    <label key={k} className="mini-label">{t(k === 'stageRole' ? 'flow.direction.title' : k === 'produceKind' ? 'flow.direction.produce' : k === 'deciderRole' ? 'flow.direction.decider' : 'flow.direction.done')}
+                    <label key={k} className="mini-label">{fieldLabel(k, t)}
                       <input className="input" value={draft[k]} maxLength={40} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
                     </label>
                   ))}
@@ -103,7 +111,7 @@ export default function MyStyleSettings({ onToast, api }) {
         <BusyButton className="btn sm" busy={busy === 'export'} busyText={t('flow.briefUi.sending')} disabled={!items.length} aria-describedby={!items.length ? 'my-style-empty' : undefined} onClick={exportFile}>{t('settings.myStyle.export')}</BusyButton>
         <button type="button" className="btn sm danger" disabled={!items.length && !state.mutedCount} onClick={() => setConfirmAll(true)}>{t('settings.myStyle.deleteAll')}</button>
       </div>
-      {confirmAll && <Confirm title={t('settings.myStyle.deleteAllConfirm')} confirmLabel={t('settings.myStyle.deleteAll')} danger onClose={() => setConfirmAll(false)} onConfirm={async () => { await edit('removeAll', { op: 'removeAll' }); setConfirmAll(false); }} />}
+      {confirmAll && <Confirm title={t('settings.myStyle.deleteAllConfirm')} confirmLabel={t('settings.myStyle.deleteAll')} danger onClose={() => setConfirmAll(false)} onConfirm={async () => { if (await edit('removeAll', { op: 'removeAll' })) setConfirmAll(false); }} />}
     </div>
   );
 }

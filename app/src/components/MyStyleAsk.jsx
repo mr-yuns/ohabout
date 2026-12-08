@@ -22,20 +22,36 @@ export function answerRequest(roomId, ask, choice, checked, edits) {
   };
 }
 
-const FIELDS = ['stageRole', 'produceKind', 'deciderRole', 'doneKind'];
+export const FIELDS = ['stageRole', 'produceKind', 'deciderRole', 'doneKind'];
+const FIELD_KEYS = { stageRole: 'flow.myStyle.stageField', produceKind: 'flow.direction.produce', deciderRole: 'flow.direction.decider', doneKind: 'flow.direction.done' };
+/** 고치는 칸의 이름(카드와 설정 화면이 같이 써요). */
+export const fieldLabel = (k, t) => t(FIELD_KEYS[k]);
+
+/** 답 보내기: {ok, unsafe?} 로 돌려줘요. 보낼 길이 없거나 {ok:false} 이거나 던지면 ok:false(카드를 그대로 두고 알려요). */
+export async function sendAnswer(send, req) {
+  if (!send) return { ok: false, missing: true };
+  try {
+    const r = await send(req);
+    if (r?.unsafe?.length) return { ok: false, unsafe: true, r };
+    if (r?.ok === false) return { ok: false, r };
+    return { ok: true, r };
+  } catch (e) {
+    return { ok: false, error: e };
+  }
+}
 const initEdits = (ask) => Object.fromEntries(ask.rows.map((r) => [r.fp, { when: { stageRole: r.item?.when?.stageRole || '', position: r.item?.when?.position || 'any' }, produceKind: r.item?.produceKind || '', deciderRole: r.item?.deciderRole || '', doneKind: r.item?.doneKind || '' }]));
-const fieldValue = (e, k) => (k === 'stageRole' ? e.when.stageRole : e[k]);
-const setField = (e, k, v) => (k === 'stageRole' ? { ...e, when: { ...e.when, stageRole: v } } : { ...e, [k]: v });
+const fieldValue = (e, k) => (k === 'stageRole' ? e?.when?.stageRole : e?.[k]) || '';
+const setField = (e, k, v) => (k === 'stageRole' ? { ...e, when: { ...e?.when, stageRole: v } } : { ...e, [k]: v });
 
 /** props: roomId, flow(flow.myStyle.ask 를 담은 흐름 상태), api(기본 window.room), onToast, onFlowState */
-export default function MyStyleAsk({ roomId, flow, api, onToast, onFlowState }) {
+export default function MyStyleAsk({ roomId, flow, api, onToast, onFlowState, initial = {} }) {
   const { t } = useT();
   const ask = flow?.myStyle?.ask || null;
   const [busy, setBusy] = useState('');
   const [gone, setGone] = useState('');
   const [checked, setChecked] = useState({});
-  const [editing, setEditing] = useState(false);
-  const [edits, setEdits] = useState(null);
+  const [editing, setEditing] = useState(!!initial.editing);
+  const [edits, setEdits] = useState(initial.edits || null);
   const [unsafe, setUnsafe] = useState(false);
   if (!ask || ask.id === gone) return null;
   const rows = ask.rows || [];
@@ -47,22 +63,16 @@ export default function MyStyleAsk({ roomId, flow, api, onToast, onFlowState }) 
   const send = (api || window.room)?.myStyleAnswer?.bind(api || window.room);
 
   async function answer(choice) {
-    if (!send) return;
     setBusy(choice);
-    try {
-      const r = await send(answerRequest(roomId, ask, choice, checked, edits || initEdits(ask)));
-      if (r?.unsafe?.length) { setUnsafe(true); return; }
-      setUnsafe(false);
-      setGone(ask.id);
-      if (r && typeof r === 'object' && 'incoming' in r) onFlowState?.(r);
-    } catch (e) {
-      onToast?.(e?.message || t('room.info.failedChange'), null, 'error');
-    } finally {
-      setBusy('');
-    }
+    const res = await sendAnswer(send, answerRequest(roomId, ask, choice, checked, edits || initEdits(ask)));
+    setBusy('');
+    if (res.unsafe) { setUnsafe(true); return; }
+    if (!res.ok) { onToast?.(res.error?.message || t('room.info.failedChange'), null, 'error'); return; }
+    setUnsafe(false);
+    setGone(ask.id);
+    if (res.r && typeof res.r === 'object' && 'incoming' in res.r) onFlowState?.(res.r);
   }
   const startEdit = () => { setEdits((x) => x || initEdits(ask)); setEditing(true); };
-  const label = (k) => t(k === 'stageRole' ? 'flow.direction.title' : k === 'produceKind' ? 'flow.direction.produce' : k === 'deciderRole' ? 'flow.direction.decider' : 'flow.direction.done');
 
   return (
     <div className="flow-card my-style-ask" role="group" aria-label={t('flow.myStyle.ask')}>
@@ -81,7 +91,7 @@ export default function MyStyleAsk({ roomId, flow, api, onToast, onFlowState }) 
               ? (
                 <div className="my-style-edit">
                   {FIELDS.map((k) => (
-                    <label key={k} className="mini-label">{label(k)}
+                    <label key={k} className="mini-label">{fieldLabel(k, t)}
                       <input className="input" value={fieldValue((edits || initEdits(ask))[r.fp], k)} maxLength={40} disabled={!!busy}
                         onChange={(e) => setEdits({ ...(edits || initEdits(ask)), [r.fp]: setField((edits || initEdits(ask))[r.fp], k, e.target.value) })} />
                     </label>
