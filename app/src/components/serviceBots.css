@@ -42,7 +42,7 @@
 .svc-row.dim .svc-row-text b { color: var(--sub); }
 .svc-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.3; }
 .svc-row-text b { font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.svc-row-text small { font-size: var(--fs-xs); color: var(--sub); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.svc-row-text small { font-size: var(--fs-xs); color: var(--sub); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: break-word; }
 .svc-row-text small.warn { color: var(--warn-ink); }
 .svc-row-text small.acc { color: var(--accent-ink); }
 .svc-row-text small.bad { color: var(--danger-ink); }

@@ -112,7 +112,7 @@
 .alert-icon.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .alert-icon.accent { background: var(--accent-bg, var(--chip)); color: var(--accent-ink); }
 .alert-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
-.alert-text b { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.alert-text b { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: break-word; }
 .alert-text small { font-size: var(--fs-xs); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alert-dot { flex: none; width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--accent); }
 .alert-row-wrap:hover .alert-dot { opacity: 0; }
@@ -147,7 +147,7 @@
 .side-foot-icon { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); }
 .side-foot-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
 .side-foot-text b { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-foot-text small { font-size: var(--fs-xs); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.side-foot-text small { font-size: var(--fs-xs); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: break-word; }
 
 /* 대화 색 타일(ui.jsx RoomTile): 크기·둥글기(30%)·글자 크기는 부품이 크기에 맞춰 넣어요 */
 .room-tile { display: inline-grid; place-items: center; flex: none; font-weight: 600; line-height: 1; letter-spacing: -.01em; }

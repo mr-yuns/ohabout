@@ -270,7 +270,7 @@ input[type="checkbox"], input[type="radio"] {
 .input.area { height: 104px; padding: 10px 11px; resize: none; line-height: 1.55; }
 .readonly { height: var(--h-input); display: flex; align-items: center; padding: 0 11px; border-radius: var(--r-md); background: var(--hover-soft); border: 1px solid var(--line-soft); color: var(--sub); user-select: text; }
 
-.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 8px; min-width: 0; }
 .seg-item {
   display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; min-height: var(--h-input); padding: 7px 12px;
   border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line-strong);
@@ -280,7 +280,7 @@ input[type="checkbox"], input[type="radio"] {
 .seg-item:enabled:hover { border-color: var(--muted); }
 .seg-item.on { border-color: var(--accent); background: var(--accent-bg); }
 .seg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.seg-label { min-width: 0; font-size: var(--fs-md); font-weight: 500; overflow-wrap: anywhere; line-height: 1.25; } /* 긴 이름은 칸 안에서 두 줄까지 줄바꿈 */
+.seg-label { min-width: min-content; font-size: var(--fs-md); font-weight: 500; overflow-wrap: break-word; line-height: 1.25; } /* 긴 이름은 칸 안에서 두 줄까지 줄바꿈 */
 .seg-item.on .seg-label { color: var(--accent-ink); }
 .seg-desc { font-size: var(--fs-sm); color: var(--sub); line-height: 1.4; }
 .seg-status { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-sm); color: var(--sub); }
