@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { writeFileSync, mkdtempSync, existsSync, accessSync, mkdirSync, chmodSync, copyFileSync, rmSync, realpathSync, constants as FS } from 'node:fs';
-import { tmpdir, hostname, userInfo } from 'node:os';
+import { tmpdir, hostname, userInfo, homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { spawn, execFile, execFileSync } from 'node:child_process';
@@ -66,6 +66,7 @@ import { createKeepPurge, resolveKeep } from './keepLogin.mjs';
 import { wipeAccountFiles, dropAccountStore, googleKeyOf, soloChatKeys } from './accountScope.mjs';
 import { isLocalError } from './localError.mjs';
 import { verifyRelease, checkZip, findBundle, checkBundle, swapArgs, newerVersion, fetchCapped, downloadWithProgress, restartCountdown, friendlyUpdateError, localError, rollbackReason, installCommand, IDLE_TIMEOUT_MS, MAX_ZIP_BYTES } from './update.mjs';
+import { appPlace, bundleOf, updatePlan, pickInstalled, placePlan, openKey, moveBodyKey, moveConflict, openInstalledArgs } from './appPlace.mjs';
 import { prepareDataDir, oldDataWaiting, requestAdoptOld, DATA_DIR_NAME } from './dataDir.mjs';
 import { RELEASE_PUBLIC_KEYS } from './releaseKey.mjs';
 import { markQuarantine } from './quarantine.mjs';
@@ -5339,7 +5340,86 @@ handle('approval:open', (e, rawId) => {
 // ---------- 업데이트: 방 서버에 올라온 버전이 더 새것이면 알려 주고, 앱 안에서 바로 바꿉니다.
 // 바꾸기 전에 배포자 서명을 확인합니다(update.mjs). 방 서버나 통신 구간에서 파일을 바꿔도 서명이 맞지 않으면 받지 않습니다.
 let updateVersion = null;
-const updateInfo = () => ({ version: updateVersion, current: app.getVersion(), canInstall: app.isPackaged, command: installCommand(store.get('serverUrl'), getLocale()), insecure: plainHttp(store.get('serverUrl')) });
+// 이 앱이 있는 자리에서 스스로 바꿔 넣을 수 있는지(appPlace.mjs): canInstall 이면 바로, moveNeeded 면 응용 프로그램 폴더로 옮긴 뒤,
+// 둘 다 아니면 설치 명령 복사(개발 실행, 쓸 수 없는 응용 프로그램 폴더).
+// Electron 이 이미 응용 프로그램 폴더라고 보면(이름이 Applications 인 폴더 어디든) 옮기기는 아무것도 하지 않으므로 묻지 않습니다.
+const electronInApps = () => { try { return process.platform === 'darwin' && app.isInApplicationsFolder(); } catch { return false; } };
+const ownPlace = (bundle) => appPlace(bundle, homedir(), { electronInApps: electronInApps() });
+function installPlan() {
+  const bundle = bundleOf(process.execPath);
+  let parentWritable = false;
+  try { accessSync(dirname(bundle), FS.W_OK); parentWritable = true; } catch {}
+  return updatePlan({ packaged: app.isPackaged && process.platform === 'darwin', place: ownPlace(bundle), parentWritable });
+}
+const updateInfo = () => ({ version: updateVersion, current: app.getVersion(), ...installPlan(), command: installCommand(store.get('serverUrl'), getLocale()), insecure: plainHttp(store.get('serverUrl')) });
+// ---------- 응용 프로그램 폴더로 옮기기: 다운로드 폴더나 macOS 임시 위치(App Translocation)에서 열린 앱은 스스로 업데이트할 수 없습니다.
+// 켤 때 한 번 묻고([나중에]는 기억), 업데이트 단추를 누르면 다시 묻습니다. 응용 프로그램 폴더에 이미 같거나 더 새 사본이 있으면
+// 옮기지 않고 그 사본을 열지 묻습니다(다운로드에 남은 옛 사본이 계속 업데이트를 권하지 않게).
+const appCopy = (path) => {
+  const read = (key) => {
+    try { return String(execFileSync('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', join(path, 'Contents', 'Info.plist')], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] })).trim(); } catch { return ''; }
+  };
+  return existsSync(path) ? { path, id: read('CFBundleIdentifier'), version: read('CFBundleShortVersionString') } : null;
+};
+// 이 앱 자신은 읽지 않습니다(평소처럼 응용 프로그램 폴더에서 열었으면 plutil 을 부르지 않음).
+const installedCopy = (bundle) => pickInstalled(['/Applications', join(homedir(), 'Applications')].map((dir) => join(dir, basename(bundle))).filter((path) => path !== bundle).map(appCopy).filter(Boolean), bundle);
+const placeDialog = (opts) => (win && !win.isDestroyed() && win.isVisible() ? dialog.showMessageBox(win, opts) : dialog.showMessageBox(opts));
+let placeAsking = false;
+/** why: 'launch'(켤 때, 첫 창 전) | 'update'(업데이트 단추). → 'moving' | 'opening' (앱이 곧 꺼짐) | 'stay' */
+async function placeAsk(why) {
+  if (placeAsking || !app.isPackaged || process.platform !== 'darwin') return 'stay';
+  placeAsking = true;
+  try {
+    const bundle = bundleOf(process.execPath);
+    const place = ownPlace(bundle);
+    const installed = installedCopy(bundle);
+    const declined = why === 'launch' ? (store.get('placeDeclined') || {}) : {};
+    const plan = placePlan({ packaged: true, place, current: app.getVersion(), installed, declined });
+    const remember = (patch) => { if (why === 'launch') store.set('placeDeclined', { ...declined, ...patch }); };
+    if (plan.ask === 'openInstalled') {
+      const r = await placeDialog({ type: 'question', message: t('main.move.openTitle'), detail: t('main.move.openBody', { version: plan.installed.version }), buttons: [t('main.move.open'), t('main.move.notNow')], defaultId: 0, cancelId: 1, noLink: true });
+      if (r.response !== 0) { remember({ open: openKey(plan.installed) }); return 'stay'; }
+      appLog.info('app', `응용 프로그램 폴더의 ${plan.installed.version} 을 열고 이 사본(${app.getVersion()})은 꺼요`); // hangul-ok: log
+      spawn('/bin/sh', openInstalledArgs({ pid: process.pid, path: plan.installed.path }), { detached: true, stdio: 'ignore' }).unref();
+      setTimeout(() => app.quit(), 100);
+      return 'opening';
+    }
+    if (plan.ask !== 'askMove') return 'stay';
+    const r = await placeDialog({ type: 'question', message: t('main.move.title'), detail: t(moveBodyKey(place, why)), buttons: [t('main.move.move'), t('main.move.notNow')], defaultId: 0, cancelId: 1, noLink: true });
+    if (r.response !== 0) { remember({ move: true }); return 'stay'; }
+    const failed = async () => {
+      await placeDialog({ type: 'warning', message: t('main.move.failed'), buttons: [t('common.ok')], noLink: true });
+      if (why === 'update') setUpdateState({ stage: 'failed', code: 'move_failed', reason: t('main.move.failed') });
+      return 'stay';
+    };
+    // 옮길 자리에 다른 앱이나 읽지 못한 앱이 있으면 옮기지 않고 Finder 로 옮기도록 알립니다. 관리자 권한이 필요한 길에서는 Electron 이
+    // conflictHandler 를 묻지 않고 그 자리를 지우고(rm -rf) 넣기 때문에, 미리 막습니다.
+    const existing = appCopy(join('/Applications', basename(bundle)));
+    if (existing && !moveConflict('exists', existing, app.getVersion())) return failed();
+    // 업데이트 단추로 옮기면 앱이 꺼졌다 다시 열리므로, 평소 업데이트처럼 내 AI 가 일하는 중인지 먼저 묻습니다(옮긴 뒤 끄기에서 취소하는 일이 없게).
+    if (why === 'update') {
+      if ((await askBusy('update')) === 'cancel') return 'stay';
+      quitDecided = true;
+    }
+    try {
+      // 옮기고 나면 Electron 이 이 앱을 끄고 옮긴 자리에서 다시 엽니다. 관리자 권한이 필요하면 macOS 가 따로 묻습니다(취소하면 false).
+      // Electron 이 이미 응용 프로그램 폴더라고 보면 옮기지 않고 true 를 돌려주니, 그때는 그대로 둡니다.
+      if (!electronInApps() && app.moveToApplicationsFolder({ conflictHandler: (type) => moveConflict(type, existing, app.getVersion()) })) return 'moving';
+      if (why === 'update') { quitDecided = false; orchestrator.resumeAfterQuit(); }
+      return 'stay';
+    } catch (e) {
+      appLog.warn('app', '응용 프로그램 폴더로 옮기지 못했어요', e); // hangul-ok: log
+      if (why === 'update') { quitDecided = false; orchestrator.resumeAfterQuit(); }
+      return failed();
+    }
+  } catch (e) {
+    appLog.warn('app', '앱 위치를 확인하지 못했어요', e); // hangul-ok: log
+    return 'stay';
+  } finally {
+    placeAsking = false;
+  }
+}
+handle('app:moveToApplications', () => placeAsk('update'));
 async function checkUpdate({ strict = false } = {}) {
   try {
     const h = await conn.api('GET', '/api/health', undefined, { timeout: 8000 });
@@ -5415,16 +5495,26 @@ handle('update:install', async (confirmFirst) => {
   const info = updateInfo();
   if (!app.isPackaged) throw localError(t('main.app.appIsntReplacedDevelopment', { command: info.command }));
   if (updateRunning() || updateAsking) return updateState; // 받는 중에 다시 눌러도 두 번 시작하지 않습니다.
+  // 다운로드 폴더·macOS 임시 위치에서 열린 앱: 권한 오류나 터미널 명령 대신 응용 프로그램 폴더로 옮길지 묻습니다.
+  if (info.moveNeeded) {
+    if (updateState?.stage === 'failed') setUpdateState(null); // 지난 실패 줄은 걷고 다시 묻습니다(옮기지 못하면 placeAsk 가 다시 남김)
+    await placeAsk('update');
+    return updateState;
+  }
   const bundle = resolve(process.execPath, '..', '..', '..'); // …/ohabout.app
   try {
+    if (!info.canInstall) throw new Error('not writable');
     accessSync(dirname(bundle), FS.W_OK);
   } catch {
-    throw localError(t('main.app.noPermissionChangeApps', { command: info.command }));
+    // 쓸 수 없는 응용 프로그램 폴더: 진행 줄에 실패와 이유를 남기고, [다시 시도]는 설치 명령 복사 창을 엽니다(App.jsx).
+    setUpdateState({ stage: 'failed', code: 'no_write', reason: t('main.app.noPermissionChangeApps', { command: info.command }) });
+    return updateState;
   }
   // 내 AI 가 일하는 중이면 먼저 묻습니다(끝나면 업데이트 · 멈추고 업데이트 · 취소).
   updateAsking = true;
   try {
-    if ((await askBusy('update', { plainConfirm: confirmFirst === true ? t('main.app.updateVersion', { version: info.version }) : '' })) === 'cancel') throw localError(t('main.app.updatePostponedWhatWork'));
+    // 미룬 것은 사용자가 고른 일이라 오류가 아니라 알림으로 돌려줍니다(화면이 빨간 오류 대신 평범한 알림으로 보임).
+    if ((await askBusy('update', { plainConfirm: confirmFirst === true ? t('main.app.updateVersion', { version: info.version }) : '' })) === 'cancel') return { postponed: true, notice: t('main.app.updatePostponedWhatWork') };
   } finally {
     updateAsking = false;
   }
@@ -5800,14 +5890,25 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler(() => false);
   applyLocaleNow(); // 메뉴를 만들고 첫 창을 열기 전에 언어를 정함(화면이 첫 그리기 전에 getLocale 로 받음)
   if (!menuBuilt) buildMenu(); // 언어가 바뀌어 applyLocaleNow 가 이미 만들었으면 다시 만들지 않음
-  createWindow();
+  // 응용 프로그램 폴더 밖에서 열렸으면 창을 열기 전에 옮길지 묻습니다. 옮기거나 다른 사본을 열면 이 앱은 곧 꺼지니 창을 만들지 않습니다.
+  // 꺼지지 않았으면(끄기를 취소하는 등) 20초 뒤 평소처럼 엽니다(창 없이 남지 않게).
+  if ((await placeAsk('launch')) === 'stay') startMain();
+  else setTimeout(() => { if (!quitReady) startMain(); }, 20e3);
+});
+// 첫 창과 앱의 바탕 일(접속 표시·깨어남·업데이트 확인·모델 목록)을 한 번만 시작합니다.
+// 켤 때 묻는 창이 떠 있는 사이에 Dock·다시 열기·초대 링크로 창이 이미 생겼으면 새로 만들지 않고 그 창을 앞으로 가져옵니다(주 창이 둘 생기지 않게).
+let mainStarted = false;
+function startMain() {
+  if (mainStarted) return;
+  mainStarted = true;
+  if (!win || win.isDestroyed()) createWindow(); else showPrimaryWindow();
   // 접속 표시: 잠자기·잠금·한동안 입력 없음이면 자리 비움으로 알려요(presenceWatch.mjs). 개발 실행은 ROOM_TEST_IDLE_SEC 로 입력 없음 기준을 줄일 수 있어요.
   presence = watchPresence({ powerMonitor, setAway: (away) => { conn.setAway(away); send('presence:away', { away }); }, idleSec: Number(devEnv('ROOM_TEST_IDLE_SEC')) || IDLE_AWAY_SEC });
   powerMonitor.on('resume', () => { conn.restart(); scheduleReminders(); planScheduled(); planRoutines(); }); // 잠자기에서 깨면 옛 소켓을 믿지 않고 새로 연결하고, 지난 다시 알림을 바로 알림(예약 메시지는 다시 연결되면 보냄)
   setTimeout(checkUpdate, 2500);
   // 모델 목록은 앱을 연 뒤 뒤에서 한 번 새로 읽어 둡니다(화면을 막지 않음. Claude Code·Codex 가 업데이트됐으면 새 모델이 보이게).
   if (!fakeAi) setTimeout(() => { for (const ai of LOCAL_AGENTS.filter(localAgentAllowed)) modelCatalog.refresh(ai).catch(() => {}); }, 20000).unref?.();
-});
+}
 app.on('activate', () => showPrimaryWindow());
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

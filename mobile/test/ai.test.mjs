@@ -658,7 +658,7 @@ test('진행 칸: 실시간 글·생각 중·도구 한 줄·할 일·승인 대
       ai: 'claude', me: { name: 'Hana' }, activity: null,
       live: { on: true, parts: [{ id: 'w1', kind: 'approval', approvalId: 9, tool: 'Bash', summary: 'touch a.txt', state: 'pending' }] },
     }))); } finally { core.setLocale('ko'); }
-    assert.match(en, /Claude Code is waiting for approval/);
+    assert.match(en, /Claude Code needs approval/);
     assert.doesNotMatch(en, /승인을 기다려요/);
     assert.match(live, /touch a\.txt/);
     // 같은 이유로 실행 중인 도구 줄이 있으면 맨 아래 진행 줄은 숨겨요. 도구 줄이 없을 때만 반짝 글씨 한 줄로 보여요.

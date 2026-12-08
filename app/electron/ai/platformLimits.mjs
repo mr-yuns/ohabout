@@ -7,36 +7,31 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { t as tr } from '../../core/i18n/index.mjs';
+import { joinLabel } from '../../core/aiLimits.mjs';
 import { track } from '../procs.mjs';
 
 export const LIMIT_READ_TIMEOUT_MS = 20e3; // claudeInfo 의 한도 조회와 같은 시간
 const OUT_MAX = 1024 * 1024;
-const LABEL_MAX = 20;
 
-// 구간 이름은 늘 사전 글이에요(CLI 가 붙인 영어 이름을 그대로 보이지 않음). 모르는 구간은 일반 이름 "사용 한도".
-const WINDOW_KEY = { weekly: 'agents.limit.weekly', week: 'agents.limit.weekly', five_hour: 'agents.limit.fiveHour', '5h': 'agents.limit.fiveHour', monthly: 'agents.limit.monthly', month: 'agents.limit.monthly' };
+// 구간 이름은 늘 사전 글이에요(CLI 가 붙인 영어 이름을 그대로 보이지 않음). 모르는 구간은 "기타"(화면에서 "{이름} 한도"로 감싸도 어색하지 않게).
+// 폰은 글 대신 구간 코드(win)로 자기 언어의 이름표를 만들어요.
+const WINDOW_CODE = { weekly: 'weekly', week: 'weekly', five_hour: 'fiveHour', '5h': 'fiveHour', monthly: 'monthly', month: 'monthly' };
 
 const fraction = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null);
 
-function windowLabel(bucket) {
+function windowCode(bucket) {
   const w = String(bucket?.window || '').toLowerCase();
-  if (WINDOW_KEY[w]) return tr(WINDOW_KEY[w]);
-  if (w === 'daily' || w === 'day') return tr('agents.limit.days', { n: 1 });
-  return tr('ai.chat.limits');
+  if (WINDOW_CODE[w]) return { key: WINDOW_CODE[w] };
+  if (w === 'daily' || w === 'day') return { key: 'days', n: 1 };
+  return { key: 'other' };
 }
+const codeLabel = (w) => tr(`agents.limit.${w.key}`, w.n === undefined ? undefined : { n: w.n });
 
 /** 묶음이 여럿일 때 붙이는 머리: 모델 계열 이름(첫 낱말, 예: "Gemini Models" → "Gemini"), 없으면 순번 "#2". */
 const groupHead = (g, i) => (typeof g?.name === 'string' && g.name.trim() ? g.name.trim().match(/^\S+/)[0] : `#${i + 1}`);
 
-/** 머리 + 구간 이름을 20자 안으로: 구간 이름은 자르지 않고 머리 쪽을 줄여요. */
-function joinLabel(head, label) {
-  if (!head) return label.slice(0, LABEL_MAX);
-  const room = LABEL_MAX - label.length - 1;
-  return room > 0 ? `${head.slice(0, room)} ${label}` : label.slice(0, LABEL_MAX);
-}
-
 /**
- * `agy usage --json` 출력 → 한도 줄 [{ label, used(%), resetsAt }].
+ * `agy usage --json` 출력 → 한도 줄 [{ label, win, used(%), resetsAt }].
  * 모양: { command: { data: { groups: [{ name, buckets: [{ window, remaining_fraction(0~1), reset_time }] }] } } }
  * 묶음(모델 무리)이 여럿이면 이름 앞에 묶음 머리를 붙여 구분해요("Gemini 주간"). 모르는 모양은 빈 목록.
  */
@@ -48,7 +43,9 @@ export function agyLimits(out) {
     for (const b of Array.isArray(g?.buckets) ? g.buckets : []) {
       const left = fraction(b?.remaining_fraction);
       if (left === null) continue;
-      rows.push({ label: joinLabel(many ? groupHead(g, gi) : '', windowLabel(b)), used: Math.round((1 - left) * 100), resetsAt: typeof b.reset_time === 'string' ? b.reset_time : null });
+      const code = windowCode(b);
+      const head = many ? groupHead(g, gi) : '';
+      rows.push({ label: joinLabel(head, codeLabel(code)), win: { ...code, ...(head ? { head: head.slice(0, 20) } : {}) }, used: Math.round((1 - left) * 100), resetsAt: typeof b.reset_time === 'string' ? b.reset_time : null });
     }
   });
   return rows;

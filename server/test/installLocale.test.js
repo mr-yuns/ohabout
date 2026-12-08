@@ -63,7 +63,7 @@ test('설치 안내 페이지: 영어(맨 주소)는 ?lang=en 을 따옴표로 �
   const en = await get('/install', { 'Accept-Language': 'en' });
   assert.ok(en.includes(`curl -fsSL &quot;${base}/install.sh?lang=en&quot; | bash`));
   const ko = await get('/install', { 'Accept-Language': 'ko' });
-  assert.ok(ko.includes(`curl -fsSL ${base}/install.sh | bash`));
+  assert.ok(ko.includes(`curl -fsSL &quot;${base}/install.sh?lang=ko&quot; | bash`));
 });
 
 test('머리 글은 주석: 등록된 모든 언어에서 set 앞의 줄이 전부 # 로 시작한다', () => {

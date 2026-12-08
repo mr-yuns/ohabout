@@ -12,7 +12,7 @@ test('설정 › 봇: 기본 플랫폼이 비어 있으면 Mac에서 에이전�
 
 test('설정 › 봇(폰): 플랫폼 고르기는 Mac 과 같은 규칙(연결한 것 + 지금 고른 것)이고 줄마다 플랫폼 아이콘이 붙음', () => {
   const me = readFileSync(new URL('../src/ui/Me.jsx', import.meta.url), 'utf8');
-  assert.match(me, /pickablePlatformIds\(CHAT_PLATFORM_IDS, connectedInInfo\(macAis\), platform\)/);
+  assert.match(me, /const isOn = connectedInInfo\(Array\.isArray\(macAis\) \? macAis : null\)[\s\S]*pickablePlatformIds\(CHAT_PLATFORM_IDS, [^\n]*isOn, platform\)/);
   assert.match(me, /<Choice [^>]*lead=\{<AgentIcon/);
-  assert.match(me, /<NavRow key=\{r\.id\} chevron=\{false\} lead=\{<AgentIcon icon=\{agentIconOf\(r\.id\)\}/);
+  assert.match(me, /<NavRow key=\{r\.id\} chevron=\{false\} static lead=\{<AgentIcon icon=\{agentIconOf\(r\.id\)\}/);
 });

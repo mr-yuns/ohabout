@@ -14,7 +14,7 @@ import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName,
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { connectedInInfo, pickablePlatformIds } from '@core/platformPick.mjs';
+import { connectedInInfo, pickablePlatformIds, platformDisconnected } from '@core/platformPick.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
 import './settingsAccount.css';
 import './settingsFinal.css';
@@ -100,17 +100,31 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
   const chainOn = shared?.bot?.chain !== false; // 봇끼리 서로 부르기의 기본값(새 채널의 처음 값, 기본 켜짐, Mac 과 같은 설정)
   // 봇 기본 플랫폼(Mac 설정 › 봇 › 기본 플랫폼과 같은 값, 3.5): 고정하지 않은 대화도 함께 바뀌어요. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
   const [platformOpen, setPlatformOpen] = useState(false);
-  // Mac 설정과 같은 규칙: 이 Mac 에 연결한 플랫폼만 고르게 해요(Mac 정보를 받기 전·Mac 이 꺼져 있으면 고른 것과 '사용 안 함'만).
+  // Mac 설정과 같은 규칙: 이 Mac 에 연결한 플랫폼만 고르게 해요. macAis: null = 받는 중, 'off' = Mac 이 꺼졌거나 닿지 않음, 배열 = 받음.
+  // Mac 정보는 처음·시트를 열 때·Mac 이 (다시) 켜질 때·앱이 앞으로 돌아올 때 다시 받아요(늦게 켜진 Mac 의 목록이 채워지게).
   const [macAis, setMacAis] = useState(null);
   const platformsOn = user?.features?.botPlatform === true;
-  useEffect(() => {
-    if (!platformsOn || !room.remote?.info) return undefined;
+  const loadAis = useCallback((manual) => {
+    const remote = room.remote;
+    if (!platformsOn || !remote?.info) return undefined;
     let live = true;
-    room.remote.info().then((v) => { if (live) setMacAis(v?.ais || []); }).catch(() => { if (live) setMacAis([]); });
+    if (manual === true) setMacAis(null);
+    remote.info().then((v) => { if (live) setMacAis(v?.ais || []); }).catch(() => { if (live) setMacAis('off'); });
     return () => { live = false; };
   }, [room, platformsOn]);
+  useEffect(() => {
+    if (!platformsOn || !room.remote?.info) return undefined;
+    let stop = loadAis();
+    const again = () => { stop?.(); stop = loadAis(); };
+    room.remote.on?.('macs', again);
+    room.on?.('foreground', again);
+    return () => { stop?.(); room.remote.off?.('macs', again); room.off?.('foreground', again); };
+  }, [room, platformsOn, loadAis]);
+  useEffect(() => { if (platformOpen) loadAis(); }, [platformOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const platform = bot?.platform ?? shared?.bot?.platform ?? '';
   const platformName = (id) => (id === 'none' ? t('settings.agents.none') : aiLabelOf(id) || id || t('settings.bot.notChosen'));
+  const isOn = connectedInInfo(Array.isArray(macAis) ? macAis : null);
+  const gone = Array.isArray(macAis) && platformDisconnected(platform, isOn);
   const setPlatform = async (next) => {
     try {
       const r = await room.api('PUT', '/api/me/bot', { platform: next });
@@ -145,16 +159,18 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
         </div>
       ) : null}
       {user?.features?.botPlatform === true ? (
-        <Section title={t('settings.bot.platform')} footer={t('mobile.me.platformFooter', { unset: !!(bot && !platform) })}>
-          <NavRow icon="Bot" tone="t1" title={t('settings.bot.cPlatform')} value={platformName(platform)} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
+        <Section title={t('settings.bot.platform')} footer={[t('mobile.me.platformFooter', { unset: !!(bot && !platform) }), gone ? t('settings.bot.platformDisconnectedDesc', { name: platformName(platform) }) : ''].filter(Boolean).join(' ')}>
+          <NavRow icon="Bot" tone="t1" title={t('settings.bot.cPlatform')} value={gone ? t('settings.bot.platformDisconnected', { name: platformName(platform) }) : platformName(platform)} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
         </Section>
       ) : null}
       {user?.features?.botPlatform === true ? (
         <Sheet open={platformOpen} onClose={() => setPlatformOpen(false)} title={t('settings.bot.cPlatform')}>
-          <Section>
-            {[...pickablePlatformIds(CHAT_PLATFORM_IDS, connectedInInfo(macAis), platform), 'none'].map((id) => (
-              <Choice key={id} name="bot-platform" lead={<AgentIcon icon={id === 'none' ? 'none' : agentIconOf(id)} label={platformName(id)} size={22} />} checked={platform === id} label={platformName(id)} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
+          <Section footer={macAis === 'off' ? t('mobile.me.platformNoMac') : undefined}>
+            {macAis === null ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub"><Spinner small /> {t('mobile.me.platformLoading')}</span></span></div> : null}
+            {[...pickablePlatformIds(CHAT_PLATFORM_IDS, macAis === 'off' || macAis === null ? (id) => id === platform : isOn, platform), 'none'].map((id) => (
+              <Choice key={id} name="bot-platform" lead={<AgentIcon icon={id === 'none' ? 'none' : agentIconOf(id)} label={platformName(id)} size={22} />} checked={platform === id} label={platformName(id)} hint={id === platform && gone ? t('settings.bot.platformDisconnected', { name: platformName(id) }) : undefined} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
             ))}
+            {macAis === 'off' ? <NavRow title={t('mobile.me.platformNoMacRetry')} value={t('common.retry')} chevron={false} onClick={() => loadAis(true)} /> : null}
           </Section>
         </Sheet>
       ) : null}
@@ -183,7 +199,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       <Section title={t('settings.isolation.title')} footer={t('settings.isolation.help')}>
         {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoLoading')}</span></span></div>
           : isolationRows(isolation.platforms).map((r) => (
-            <NavRow key={r.id} chevron={false} lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
+            <NavRow key={r.id} chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
           ))}
         {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
       </Section>

@@ -38,18 +38,18 @@ export const copy = {
     "relatedGuide": "관련 기능 가이드",
     "relatedFeature": "이 사례의 제품 화면 보기",
     "guidesTitle": "가이드",
-    "guidesDesc": "Mac에 설치하고, 동료의 에이전트를 부르고, 필요한 파일을 공유하는 방법입니다.",
+    "guidesDesc": "Mac에 설치하고, 동료의 에이전트를 부르고, 필요한 파일을 공유하는 방법이에요.",
     "contents": "가이드 목차",
     "start": "시작하기",
     "guideSteps": "따라 하기",
     "next": "다음 가이드",
     "goProduct": "제품에서 화면 보기",
     "installTitle": "Mac에서 시작하기",
-    "installDesc": "Apple Silicon Mac에서 ohabout을 설치하고 첫 채널에 참여하는 순서입니다.",
+    "installDesc": "Apple Silicon Mac에서 ohabout을 설치하고 첫 채널에 참여하는 순서예요.",
     "prep": "시작 전 확인",
     "requirements": "Apple Silicon Mac · macOS 13 Ventura 이상",
     "phone": "iPhone",
-    "phoneDesc": "iPhone 앱은 배포를 준비하고 있습니다.",
+    "phoneDesc": "iPhone 앱은 배포를 준비하고 있어요.",
     "copy": "복사",
     "copied": "복사됨",
     "copyFailed": "복사할 명령을 직접 선택해 주세요.",
@@ -61,24 +61,26 @@ export const copy = {
     "homeSetup": "Mac에서 시작하기",
     "latest": "현재 버전",
     "download": "Mac 앱 ZIP 다운로드",
-    "ready": "이 서버의 Mac 앱 배포 파일을 준비하고 있습니다.",
+    "ready": "이 서버의 Mac 앱 배포 파일을 준비하고 있어요.",
     "request": "가입 신청",
     "owner": "계정 승인",
     "conversation": "첫 메시지",
     "run": "앱 설치",
-    "instructions": "터미널을 열고 아래 명령을 실행하세요. 설치 프로그램이 앱과 이 서버의 주소를 함께 설정합니다.",
-    "directZip": "ZIP을 열고 앱을 응용 프로그램 폴더로 옮긴 뒤 실행하세요.",
+    "instructions": "터미널을 열고 아래 명령을 실행하세요. 설치 프로그램이 앱을 설치하고 설정해 줘요.",
+    "directZip": "ZIP 파일을 풀고 ohabout을 응용 프로그램 폴더로 끌어다 놓은 뒤, 그곳에서 열어요.",
+    "firstOpen": "처음 열 때 macOS가 인터넷에서 받은 앱을 열지 물어볼 수 있어요. [열기]를 눌러 주세요. 열리지 않으면 시스템 설정 › 개인정보 보호 및 보안에서 [그래도 열기]를 눌러요.",
+    "heroHint": "내려받은 ZIP을 풀고 ohabout을 응용 프로그램 폴더로 끌어다 놓은 뒤, 그곳에서 열어요.",
     "terminalInstall": "터미널로 설치하기",
     "apply": "앱을 열어 가입 신청을 선택하고 계정 정보를 입력하세요.",
-    "approvalAll": "이 서버에서는 관리자 승인 후 로그인할 수 있습니다.",
-    "approvalCompany": "회사 계정은 관리자 승인이 필요합니다. 개인 계정은 가입 후 로그인할 수 있습니다.",
-    "firstChat": "워크스페이스에서 채널을 선택하고 동료에게 첫 메시지를 보내세요. 에이전트는 이후에도 연결할 수 있습니다.",
+    "approvalAll": "이 서버에서는 관리자 승인 후 로그인할 수 있어요.",
+    "approvalCompany": "회사 계정은 관리자 승인이 필요해요. 개인 계정은 가입 후 로그인할 수 있어요.",
+    "firstChat": "워크스페이스에서 채널을 선택하고 동료에게 첫 메시지를 보내세요. 에이전트는 이후에도 연결할 수 있어요.",
     "region": "설치 지원 환경",
     "guideBefore": "시작 전",
     "guideAfter": "완료 확인",
     "demo": "기능 시연",
-    "captured": "공개용 예시 계정과 데이터로 촬영한 실제 한국어 앱 화면입니다.",
-    "caseCapture": "예시 메시지와 파일을 사용해 실제 앱 화면에서 촬영했습니다.",
+    "captured": "공개용 예시 계정과 데이터로 촬영한 실제 한국어 앱 화면이에요.",
+    "caseCapture": "예시 메시지와 파일을 사용해 실제 앱 화면에서 촬영했어요.",
     "screenshot": "전체 화면",
     "koName": "한국어",
     "enName": "영어",
@@ -91,13 +93,13 @@ export const copy = {
     "site": "ohabout",
     "seeInstall": "전체 설치 안내",
     "scriptFile": "설치 스크립트 받기",
-    "installCommand": "curl -fsSL {origin}/install.sh | bash",
-    "scriptHref": "/install.sh",
+    "installCommand": "curl -fsSL \"{origin}/install.sh?lang=ko\" | bash",
+    "scriptHref": "/install.sh?lang=ko",
     "scriptHelp": "공식 주소에 연결되지 않으면 스크립트를 직접 받으세요. 받은 파일이 있는 폴더에서 다음 명령을 실행하세요.",
     "appStore": "App Store · 출시 예정",
-    "appStorePending": "iOS용 ohabout은 출시 준비 중입니다.",
+    "appStorePending": "iOS용 ohabout은 출시 준비 중이에요.",
     "github": "GitHub · 공개 예정",
-    "githubPending": "GitHub 공개 저장소는 준비 중입니다.",
+    "githubPending": "GitHub 공개 저장소는 준비 중이에요.",
     "theme": "밝은 화면과 어두운 화면 바꾸기",
     "downloadShort": "다운로드",
     "crumb": "현재 위치",
@@ -176,8 +178,10 @@ export const copy = {
     "owner": "Account approval",
     "conversation": "First message",
     "run": "Install the app",
-    "instructions": "Open Terminal and run the command below. The installer sets up the app and its connection to this server.",
-    "directZip": "Open the ZIP, move the app to Applications, then launch it.",
+    "instructions": "Open Terminal and run the command below. The installer sets up the app for you.",
+    "directZip": "Unzip the file, drag ohabout into your Applications folder, then open it from there.",
+    "firstOpen": "The first time, macOS may ask whether to open an app downloaded from the internet. Choose Open. If it won't open, go to System Settings › Privacy &amp; Security and choose Open Anyway.",
+    "heroHint": "After downloading, unzip the file, drag ohabout into Applications, then open it from there.",
     "terminalInstall": "Install from Terminal",
     "apply": "Open the app, select the sign-up option, and enter your account details.",
     "approvalAll": "An administrator must approve accounts on this server before they can sign in.",
@@ -228,7 +232,7 @@ export const features = {
       "label": "전체 화면",
       "shortLabel": "전체 화면",
       "title": "워크스페이스에서 첫 메시지 보내기",
-      "description": "왼쪽에서 채널을 선택하고 주고받은 메시지를 확인하세요. 그 자리에서 동료나 에이전트에게 일을 요청할 수 있습니다.",
+      "description": "왼쪽에서 채널을 선택하고 주고받은 메시지를 확인하세요. 그 자리에서 동료나 에이전트에게 일을 요청할 수 있어요.",
       "alt": "워크스페이스의 채널 목록과 주말 모임에 관한 메시지"
     },
     "en": {
@@ -245,16 +249,16 @@ export const features = {
       "label": "채널에서 부르기",
       "shortLabel": "채널",
       "title": "에이전트에게 바로 요청하기",
-      "description": "채널이나 다이렉트 메시지에서 에이전트를 부르면 앞서 주고받은 내용을 바탕으로 답합니다.",
+      "description": "채널이나 다이렉트 메시지에서 에이전트를 부르면 앞서 주고받은 내용을 바탕으로 답해요.",
       "alt": "주말 모임 채널에서 메모 봇을 부르는 장면",
       "steps": [
-        "워크스페이스에서 채널이나 다이렉트 메시지를 엽니다.",
-        "메시지에 @를 입력해 목록에서 호출할 봇을 선택합니다.",
-        "예를 들어 “이번 주말 모임의 시간과 준비물을 정리해 줘”라고 요청하고 답을 확인합니다."
+        "워크스페이스에서 채널이나 다이렉트 메시지를 열어요.",
+        "메시지에 @를 입력해 목록에서 호출할 봇을 선택해요.",
+        "예를 들어 “이번 주말 모임의 시간과 준비물을 정리해 줘”라고 요청하고 답을 확인해요."
       ],
-      "note": "동료의 개인 봇을 사용할 때는 봇이 연결된 Mac이 켜져 있어야 합니다.",
+      "note": "동료의 개인 봇을 사용할 때는 봇이 연결된 Mac이 켜져 있어야 해요.",
       "before": "워크스페이스에 참여하고 해당 채널이나 다이렉트 메시지에서 부를 수 있는 봇을 확인하세요.",
-      "after": "동료들도 요청을 보낸 곳에서 에이전트의 답을 확인할 수 있습니다."
+      "after": "동료들도 요청을 보낸 곳에서 에이전트의 답을 확인할 수 있어요."
     },
     "en": {
       "label": "Call in a channel",
@@ -278,16 +282,16 @@ export const features = {
       "label": "내 작업으로 이어가기",
       "shortLabel": "작업 공간",
       "title": "요청을 내 작업 공간으로",
-      "description": "채널에서 받은 질문을 개인 작업으로 이어가며 필요한 에이전트와 자료를 확인합니다.",
+      "description": "채널에서 받은 질문을 개인 작업으로 이어가며 필요한 에이전트와 자료를 확인해요.",
       "alt": "배포 준비 채널과 내 Mac의 에이전트 작업 공간을 함께 연 화면",
       "steps": [
-        "채널에 들어온 요청을 확인합니다.",
-        "요청을 작업 공간으로 넘기는 카드에서 내 작업을 엽니다.",
-        "원래 질문과 참고 자료를 확인하고 에이전트와 작업을 이어갑니다."
+        "채널에 들어온 요청을 확인해요.",
+        "요청을 작업 공간으로 넘기는 카드에서 내 작업을 열어요.",
+        "원래 질문과 참고 자료를 확인하고 에이전트와 작업을 이어가요."
       ],
-      "note": "작업 공간에서 만든 개인 초안은 공유할 내용을 고르는 단계에서 검토할 수 있습니다.",
-      "before": "개인 작업으로 이어갈 요청과 작업 공간이 필요합니다.",
-      "after": "원래 질문과 참고 맥락이 있는 개인 작업에서 후속 요청을 진행할 수 있습니다."
+      "note": "작업 공간에서 만든 개인 초안은 공유할 내용을 고르는 단계에서 검토할 수 있어요.",
+      "before": "개인 작업으로 이어갈 요청과 작업 공간이 필요해요.",
+      "after": "원래 질문과 참고 맥락이 있는 개인 작업에서 후속 요청을 진행할 수 있어요."
     },
     "en": {
       "label": "Continue privately",
@@ -311,16 +315,16 @@ export const features = {
       "label": "결과 공유하기",
       "shortLabel": "결과 공유",
       "title": "고른 내용과 파일을 공유하기",
-      "description": "공유할 답과 파일을 직접 고르고 요청한 동료에게 보냅니다.",
+      "description": "공유할 답과 파일을 직접 고르고 요청한 동료에게 보내요.",
       "alt": "주말 모임 메모와 파일을 모임 채널에 공유하는 화면",
       "steps": [
-        "작업 공간에서 동료에게 전달할 답을 검토합니다.",
-        "공유 동작을 열고 보낼 문구와 필요한 파일을 고릅니다.",
-        "받는 채널이나 다이렉트 메시지를 확인한 뒤 공유하고, 보낸 곳에서 결과를 확인합니다."
+        "작업 공간에서 동료에게 전달할 답을 검토해요.",
+        "공유 동작을 열고 보낼 문구와 필요한 파일을 골라요.",
+        "받는 채널이나 다이렉트 메시지를 확인한 뒤 공유하고, 보낸 곳에서 결과를 확인해요."
       ],
-      "note": "동료가 필요한 파일과 답만 골라 전달할 수 있습니다.",
+      "note": "동료가 필요한 파일과 답만 골라 전달할 수 있어요.",
       "before": "공유할 답이나 파일이 있는 개인 작업을 준비하세요.",
-      "after": "선택한 답과 파일이 지정한 채널이나 다이렉트 메시지에서 보입니다."
+      "after": "선택한 답과 파일이 지정한 채널이나 다이렉트 메시지에서 보여요."
     },
     "en": {
       "label": "Share results",
@@ -346,11 +350,11 @@ export const useCases = {
     "ko": {
       "label": "일상 대화",
       "title": "일상 이야기는 채널과 다이렉트 메시지에서",
-      "description": "여럿과 나눌 이야기는 채널에서 계속하고, 가까운 사람에게는 다이렉트 메시지를 보냅니다.",
+      "description": "여럿과 나눌 이야기는 채널에서 계속하고, 가까운 사람에게는 다이렉트 메시지를 보내요.",
       "steps": [
-        "모두와 나눌 이야기를 채널에 남깁니다.",
-        "개인적으로 이어갈 얘기는 다이렉트 메시지에서 나눕니다.",
-        "앞에서 나눈 메시지와 공유한 파일을 필요할 때 다시 엽니다."
+        "모두와 나눌 이야기를 채널에 남겨요.",
+        "개인적으로 이어갈 얘기는 다이렉트 메시지에서 나눠요.",
+        "앞에서 나눈 메시지와 공유한 파일을 필요할 때 다시 열어요."
       ],
       "outcome": "안부, 사진, 링크를 한곳에서"
     },
@@ -373,9 +377,9 @@ export const useCases = {
       "title": "흩어진 이야기를 함께 정리하기",
       "description": "만날 시간이나 준비물이 여러 메시지에 흩어져 있다면 에이전트에게 모아 달라고 부탁하세요.",
       "steps": [
-        "채널이나 다이렉트 메시지에서 가능한 시간과 준비물을 이야기합니다.",
-        "@로 에이전트를 부르고 정리할 내용을 알려줍니다.",
-        "요청을 보낸 곳에서 답을 읽고 서로 확인합니다."
+        "채널이나 다이렉트 메시지에서 가능한 시간과 준비물을 이야기해요.",
+        "@로 에이전트를 부르고 정리할 내용을 알려줘요.",
+        "요청을 보낸 곳에서 답을 읽고 서로 확인해요."
       ],
       "outcome": "모두가 볼 수 있는 시간·장소·준비물"
     },
@@ -396,11 +400,11 @@ export const useCases = {
     "ko": {
       "label": "내 Mac의 AI 쓰기",
       "title": "내 Mac에서 요청 이어받기",
-      "description": "함께 이야기하던 내용을 내 작업 공간으로 가져와 에이전트와 메모나 파일을 정리합니다.",
+      "description": "함께 이야기하던 내용을 내 작업 공간으로 가져와 에이전트와 메모나 파일을 정리해요.",
       "steps": [
-        "이어서 다룰 요청 메시지를 엽니다.",
-        "앞서 주고받은 메시지와 함께 내 Mac의 작업 공간으로 가져옵니다.",
-        "에이전트와 내용을 정리하고 보낼 항목을 고릅니다."
+        "이어서 다룰 요청 메시지를 열어요.",
+        "앞서 주고받은 메시지와 함께 내 Mac의 작업 공간으로 가져와요.",
+        "에이전트와 내용을 정리하고 보낼 항목을 골라요."
       ],
       "outcome": "함께 나눈 이야기를 담은 나만의 메모와 파일"
     },
@@ -421,13 +425,13 @@ export const useCases = {
     "ko": {
       "label": "필요한 내용만 공유하기",
       "title": "공유할 만큼만 골라 보내기",
-      "description": "작업 공간에서 만든 내용 중 함께 볼 문장과 파일을 선택해 요청한 사람에게 보냅니다.",
+      "description": "작업 공간에서 만든 내용 중 함께 볼 문장과 파일을 선택해 요청한 사람에게 보내요.",
       "steps": [
-        "공유할 메모나 파일을 엽니다.",
-        "받는 곳과 보낼 항목을 확인합니다.",
-        "상대가 받은 메시지와 첨부 파일을 확인합니다."
+        "공유할 메모나 파일을 열어요.",
+        "받는 곳과 보낼 항목을 확인해요.",
+        "상대가 받은 메시지와 첨부 파일을 확인해요."
       ],
-      "outcome": "요청한 사람이 필요한 답과 파일을 받습니다"
+      "outcome": "요청한 사람이 필요한 답과 파일을 받아요"
     },
     "en": {
       "label": "Share what's needed",

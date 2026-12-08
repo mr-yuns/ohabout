@@ -220,10 +220,10 @@ export function Section({ title, footer, children, className = '' }) {
 }
 
 /** 눌러서 다른 화면으로 가는 줄(오른쪽 꺾쇠). icon 은 색 네모 안의 아이콘. */
-export function NavRow({ icon, lead = null, tone = 'accent', title, sub, value, onClick, badge = 0, danger = false, chevron = true, disabled = false }) {
+export function NavRow({ icon, lead = null, tone = 'accent', title, sub, value, onClick, badge = 0, danger = false, chevron = true, disabled = false, static: isStatic = false }) {
   const Glyph = icon ? Icon[icon] : null;
-  return (
-    <button type="button" className={`nav-row${danger ? ' danger' : ''}`} onClick={() => { haptic('tap'); onClick?.(); }} disabled={disabled}>
+  const body = (
+    <>
       {Glyph ? <span className={`nav-icon ${tone}`} aria-hidden="true"><Glyph size={18} sw={1.8} /></span> : lead ? <span className="nav-lead" aria-hidden="true">{lead}</span> : null}
       <span className="nav-text">
         <span className="nav-title">{title}</span>
@@ -231,7 +231,14 @@ export function NavRow({ icon, lead = null, tone = 'accent', title, sub, value, 
       </span>
       {value ? <span className="nav-value">{value}</span> : null}
       <Badge n={badge} tone="accent" />
-      {chevron && !danger ? <Icon.Right size={16} className="nav-chev" /> : null}
+      {chevron && !danger && !isStatic ? <Icon.Right size={16} className="nav-chev" /> : null}
+    </>
+  );
+  // static: 보기만 하는 줄(누르는 단추가 아니라서 눌림 표시·진동·'버튼' 읽기가 없어요)
+  if (isStatic) return <div className={`nav-row static${danger ? ' danger' : ''}`}>{body}</div>;
+  return (
+    <button type="button" className={`nav-row${danger ? ' danger' : ''}`} onClick={() => { haptic('tap'); onClick?.(); }} disabled={disabled}>
+      {body}
     </button>
   );
 }

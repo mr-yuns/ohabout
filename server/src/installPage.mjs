@@ -14,10 +14,10 @@ export const installPageHeaders = {
 const TEXT = {
   ko: {
     title: '설치 안내 · ohabout', heading: 'ohabout 설치 안내',
-    command: (origin) => `curl -fsSL ${origin}/install.sh | bash`,
+    command: (origin) => `curl -fsSL "${origin}/install.sh?lang=ko" | bash`,
     version: (v, arch) => `<p>이 서버에 올라온 앱: <strong>${v}</strong> · ${arch}</p>`,
     terminal: '<p>Mac에서 터미널을 열고 아래 한 줄을 실행하면 앱을 설치하고 이 서버에 연결해요. 이미 설치했다면 같은 명령으로 업데이트해요.</p>',
-    zip: (href, origin) => `<p>터미널을 쓰지 않으려면 <a href="${href}">앱 파일(ZIP)</a>을 내려받아 압축을 풀고 응용 프로그램 폴더로 옮겨요. 이때는 로그인 화면의 서버를 <code>${origin}</code> 로 바꿔 주세요.</p>`,
+    zip: (href, origin) => `<p>터미널을 쓰지 않으려면 <a href="${href}">앱 파일(ZIP)</a>을 내려받아 압축을 풀고, ohabout을 응용 프로그램 폴더로 끌어다 놓은 뒤 그곳에서 열어요. 이때는 로그인 화면의 서버를 <code>${origin}</code> 로 바꿔 주세요.</p><p>처음 열 때 macOS가 인터넷에서 받은 앱을 열지 물어볼 수 있어요. [열기]를 눌러 주세요. 열리지 않으면 시스템 설정 › 개인정보 보호 및 보안에서 [그래도 열기]를 눌러요.</p>`,
     none: '<p role="status">이 서버에 올라온 앱이 아직 없어요. 서버 관리자에게 알려 주세요.</p>',
     afterApproval: '설치한 뒤 초대받은 이메일 주소로 가입하거나 로그인해요. 이 서버에서는 관리자가 승인한 뒤에 로그인할 수 있어요.',
     afterOpen: '설치한 뒤 초대받은 이메일 주소로 가입하거나 로그인해요. 회사 계정은 관리자 승인이 필요해요. 개인 계정은 가입한 뒤 바로 로그인할 수 있어요.',
@@ -29,7 +29,7 @@ const TEXT = {
     command: (origin) => `curl -fsSL "${origin}/install.sh?lang=en" | bash`,
     version: (v, arch) => `<p>App on this server: <strong>${v}</strong> · ${arch}</p>`,
     terminal: '<p>Open Terminal on your Mac and run the line below to install the app and connect it to this server. If you have already installed it, the same command updates it.</p>',
-    zip: (href, origin) => `<p>If you would rather not use Terminal, download the <a href="${href}">app file (ZIP)</a>, unzip it, and move it to your Applications folder. Then change the server on the sign-in screen to <code>${origin}</code>.</p>`,
+    zip: (href, origin) => `<p>If you would rather not use Terminal, download the <a href="${href}">app file (ZIP)</a>, unzip it, drag ohabout into your Applications folder, then open it from there. Then change the server on the sign-in screen to <code>${origin}</code>.</p><p>The first time, macOS may ask whether to open an app downloaded from the internet. Choose Open. If it won\'t open, go to System Settings › Privacy &amp; Security and choose Open Anyway.</p>`,
     none: '<p role="status">There is no app on this server yet. Let the server administrator know.</p>',
     afterApproval: 'After installing, sign up or sign in with the email address you were invited with. On this server, you can sign in once an administrator approves you.',
     afterOpen: 'After installing, sign up or sign in with the email address you were invited with. Company accounts need administrator approval. Personal accounts can sign in right after signing up.',

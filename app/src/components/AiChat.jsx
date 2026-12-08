@@ -34,7 +34,7 @@ import { REVIEW_KINDS, reviewRequest } from '../lib/reviewTarget.js';
 import { caretAtEdge, historyDir, historyMove, myPrompts, searchPrompts } from '../lib/inputHistory.js';
 import { useScrollFollow } from '../lib/scrollFollow.js';
 import { usageNotice, usageWarned } from '../../electron/usage.mjs';
-import { limitStateKey } from '../../core/aiLimits.mjs';
+import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
 import { effortAt, effortIndex, effortName, effortUnknown } from '../lib/effort.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
@@ -408,7 +408,7 @@ function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = false, on
           {empty && <p className="ctx-menu-line hint">{t(empty)}</p>}
           {limits.map((l, i) => (
             <p key={`${l.label}:${i}`} className={`ctx-menu-line limit${usageWarned(l, warnAt) ? ' danger' : ''}`}>
-              <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{l.label} {l.used}%
+              <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{limitName(l)} {l.used}%
             </p>
           ))}
           {onRefresh && <><div className="menu-sep" role="separator" /><MenuItem icon={<Icon.Refresh size={16} />} onClick={() => { setMenu(null); onRefresh(); }}>{t('ai.chat.usageRefresh')}</MenuItem></>}
@@ -709,8 +709,8 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       <div className="ai-limits">
         {emptyShort && <span className="limit none">{t(emptyShort)}</span>}
         {limits.map((l, i) => (
-          <span key={`${l.label}:${i}`} className={`limit${usageWarned(l, warnAt) ? ' danger' : ''}`} title={t('ai.chat.limitUsed', { label: l.label, used: l.used, refill: when(l.resetsAt) })}>
-            <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{l.label} {l.used}%
+          <span key={`${l.label}:${i}`} className={`limit${usageWarned(l, warnAt) ? ' danger' : ''}`} title={t('ai.chat.limitUsed', { label: limitName(l), used: l.used, refill: when(l.resetsAt) })}>
+            <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{limitName(l)} {l.used}%
           </span>
         ))}
       </div>
@@ -751,7 +751,7 @@ function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, 
           <dt>{t('ai.chat.mode')}</dt><dd>{info ? modeLabel(ai, info.options || {}, info.userMode) : t('ai.chat.checking')}</dd>
           <dt>{t('session.info.section.context')}</dt><dd>{u?.window ? `${usagePercent(u)}% · ${t('session.info.tokens', { used: number(u.used), window: number(u.window) })}` : usageLabel(u) || t('ai.chat.unknown')}</dd>
           {u && <><dt>{t('ai.chat.lastReply')}</dt><dd>{usageLine(u) || t('ai.chat.noTokens')}</dd></>}
-          {(statusLimits?.limits || []).map((l, i) => <React.Fragment key={`${l.label}:${i}`}><dt>{t('ai.chat.limitOf', { label: l.label })}</dt><dd>{t('ai.chat.usedPct', { used: l.used })}</dd></React.Fragment>)}
+          {(statusLimits?.limits || []).map((l, i) => <React.Fragment key={`${l.label}:${i}`}><dt>{t('ai.chat.limitOf', { label: limitName(l) })}</dt><dd>{t('ai.chat.usedPct', { used: l.used })}</dd></React.Fragment>)}
           {statusLimits && !statusLimits.limits.length && <><dt>{t('ai.chat.limits')}</dt><dd>{t(limitStateKey(statusLimits))}</dd></>}
         </dl>
       )}

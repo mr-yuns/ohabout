@@ -478,16 +478,16 @@ test('H1·M5 Codex: 질문 조사·요약은 MCP·플러그인·웹 검색을 �
   const ro = { approval: 'read-only' };
   for (const mode of ['question', 'summary', 'question-own']) assert.equal(threadScopeProblem(mode, okStart(mode)), '', mode);
   for (const mode of ['question', 'summary', 'question-own']) assert.equal(threadScopeProblem(mode, okStart(mode), { approval: 'full-access' }), '', mode); // 격리 모드는 고른 승인 방식과 상관없음
-  assert.match(threadScopeProblem('question', { ...okStart('question'), sandbox: { type: 'dangerFullAccess' } }, { approval: 'full-access' }), /읽기 전용이 아니에요/);
+  assert.match(threadScopeProblem('question', { ...okStart('question'), sandbox: { type: 'dangerFullAccess' } }, { approval: 'full-access' }), /읽기 전용으로 작업을 열지 않았어요/);
   assert.match(threadScopeProblem('question', { ...okStart('question'), activePermissionProfile: null }), /권한 프로필/); // 질문 조사는 여전히 앱의 프로필
   // 내 비공개 대화에서 고른 읽기 전용: Codex 의 읽기 전용 샌드박스(앱의 프로필이 없어도 됨)와 요청 때 승인
   const roStart = { sandbox: { type: 'readOnly' }, approvalPolicy: 'on-request', approvalsReviewer: 'user', activePermissionProfile: null };
   assert.equal(threadScopeProblem('chat', roStart, ro), '');
   assert.equal(threadScopeProblem('chat', okStart('chat'), ro), '');
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(threadScopeProblem('chat', { ...roStart, sandbox: { type: 'dangerFullAccess' } }, ro), /샌드박스가 선택한 승인 방식과 달라요/);
+  assert.match(threadScopeProblem('chat', { ...roStart, sandbox: { type: 'dangerFullAccess' } }, ro), /고른 승인 방식과 다른 권한으로/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(threadScopeProblem('chat', { ...roStart, sandbox: { type: 'workspaceWrite' } }, ro), /샌드박스가 선택한 승인 방식과 달라요/);
+  assert.match(threadScopeProblem('chat', { ...roStart, sandbox: { type: 'workspaceWrite' } }, ro), /고른 승인 방식과 다른 권한으로/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(threadScopeProblem('chat', { ...roStart, approvalPolicy: 'never' }, ro), /승인 방식이 선택한 것과 달라요/);
   assert.match(threadScopeProblem('chat', {}, ro), /알 수 없어요/); // 응답에 값이 없으면 확인할 수 없으므로 시작하지 않음
@@ -497,19 +497,19 @@ test('H1·M5 Codex: 질문 조사·요약은 MCP·플러그인·웹 검색을 �
   assert.equal(threadScopeProblem('chat', autoStart, { approval: 'auto', cwd: '/w' }), '');
   assert.equal(threadScopeProblem('chat', fullStart, { approval: 'full-access' }), '');
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(threadScopeProblem('chat', fullStart, { approval: 'auto' }), /샌드박스가 선택한 승인 방식과 달라요/); // 전에 전체 접근이던 스레드는 그대로 쓰지 않음
+  assert.match(threadScopeProblem('chat', fullStart, { approval: 'auto' }), /고른 승인 방식과 다른 권한으로/); // 전에 전체 접근이던 스레드는 그대로 쓰지 않음
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(threadScopeProblem('chat', autoStart, { approval: 'full-access' }), /샌드박스가 선택한 승인 방식과 달라요/);
+  assert.match(threadScopeProblem('chat', autoStart, { approval: 'full-access' }), /고른 승인 방식과 다른 권한으로/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(threadScopeProblem('chat', { ...autoStart, approvalPolicy: 'never' }, { approval: 'auto', cwd: '/w' }), /승인 방식이 선택한 것과 달라요/);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(threadScopeProblem('chat', okStart('chat'), { approval: 'full-access' }), /샌드박스가 선택한 승인 방식과 달라요/);
+  assert.match(threadScopeProblem('chat', okStart('chat'), { approval: 'full-access' }), /고른 승인 방식과 다른 권한으로/);
   // 작업 흐름은 그대로 앱의 쓰기 프로필 검사(작업 폴더에만 쓰기, /tmp 쓰기 없음, 앱의 프로필)
   const flowStart = { ...autoStart, sandbox: { ...autoStart.sandbox, excludeTmpdirEnvVar: true, excludeSlashTmp: true }, activePermissionProfile: { id: 'ohabout', extends: null } };
   assert.equal(threadScopeProblem('chat', flowStart, { work: true, cwd: '/w' }), '');
   assert.match(threadScopeProblem('chat', autoStart, { work: true, cwd: '/w' }), /\/tmp/);
   assert.match(threadScopeProblem('chat', { ...flowStart, activePermissionProfile: null }, { work: true, cwd: '/w' }), /권한 프로필/);
-  assert.match(threadScopeProblem('chat', fullStart, { work: true, cwd: '/w' }), /참고 폴더 쓰기까지만이 아니에요/);
+  assert.match(threadScopeProblem('chat', fullStart, { work: true, cwd: '/w' }), /참고 폴더에만 쓰도록 제한하지 않았어요/);
   // 내 Codex 설정 따르기: 새로 시작할 때(own 없음)는 Codex 가 정한 대로. 이어 갈 때는 내 설정 값과 견줘 다르면 내려놓고 다시 이어 감.
   // 내 설정에 값이 없어 견줄 것이 없을 때 승인 방식이 바뀌었으면 이어 가지 않고 새 세션(runCodex, test/codexSession.test.mjs)
   for (const r of [okStart('chat'), autoStart, fullStart]) assert.equal(threadScopeProblem('chat', r), '');
@@ -520,7 +520,7 @@ test('H1·M5 Codex: 질문 조사·요약은 MCP·플러그인·웹 검색을 �
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(threadScopeProblem('chat', fullStart, { own: OWN }), /승인 방식이 선택한 것과 달라요/); // 전에 전체 접근(never)으로 열린 스레드
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(threadScopeProblem('chat', { ...autoStart }, { own: OWN }), /샌드박스가 선택한 승인 방식과 달라요/);
+  assert.match(threadScopeProblem('chat', { ...autoStart }, { own: OWN }), /고른 승인 방식과 다른 권한으로/);
   assert.match(threadScopeProblem('chat', { ...fullStart, approvalPolicy: 'on-request', approvalsReviewer: 'user' }, { own: OWN }), /자동 검토/);
   assert.match(threadScopeProblem('question-own', { ...okStart('question-own'), approvalsReviewer: 'auto_review' }), /자동 검토자/);
   // 내 채널의 기준 문서 조사(mine): 범위는 앱의 읽기 전용 그대로, 승인 방식·자동 검토는 고른 것(없으면 내 설정)
@@ -529,7 +529,7 @@ test('H1·M5 Codex: 질문 조사·요약은 MCP·플러그인·웹 검색을 �
   assert.match(threadScopeProblem('question-own', { ...okStart('question-own'), approvalPolicy: 'never', approvalsReviewer: 'auto_review' }, { mine: true, approval: 'full-access', own: OWN }), /승인 방식/);
   assert.match(threadScopeProblem('question-own', okStart('question-own'), { mine: true, own: OWN }), /자동 검토/);
   assert.match(threadScopeProblem('question-own', { ...okStart('question-own'), activePermissionProfile: null }, { mine: true, own: OWN }), /권한 프로필/);
-  assert.match(threadScopeProblem('question-own', { ...okStart('question-own'), sandbox: { type: 'dangerFullAccess' } }, { mine: true, approval: 'full-access', own: OWN }), /읽기 전용이 아니에요/);
+  assert.match(threadScopeProblem('question-own', { ...okStart('question-own'), sandbox: { type: 'dangerFullAccess' } }, { mine: true, approval: 'full-access', own: OWN }), /읽기 전용으로 작업을 열지 않았어요/);
   assert.match(threadScopeProblem('question', { ...okStart('question'), approvalPolicy: 'on-request' }), /승인 방식/);
   // 흐름 작업: 작업 폴더에만 쓸 수 있는 샌드박스여야 함(실제 응답 모양: workspaceWrite, writableRoots 빔)
   const workStart = (over = {}) => ({ ...okStart('chat'), approvalsReviewer: 'auto_review', sandbox: { type: 'workspaceWrite', writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true, ...over } });
@@ -539,15 +539,15 @@ test('H1·M5 Codex: 질문 조사·요약은 MCP·플러그인·웹 검색을 �
   assert.equal(threadScopeProblem('chat', { ...workStart(), approvalPolicy: 'never' }, { ...scope, approval: 'full-access' }), '');
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(threadScopeProblem('chat', workStart(), { ...scope, approval: 'full-access' }), /승인 방식이 선택한 것과 달라요/);
-  assert.match(threadScopeProblem('chat', { ...workStart(), sandbox: { type: 'dangerFullAccess' }, approvalPolicy: 'never' }, { ...scope, approval: 'full-access' }), /참고 폴더 쓰기까지만이 아니에요/);
+  assert.match(threadScopeProblem('chat', { ...workStart(), sandbox: { type: 'dangerFullAccess' }, approvalPolicy: 'never' }, { ...scope, approval: 'full-access' }), /참고 폴더에만 쓰도록 제한하지 않았어요/);
   assert.match(threadScopeProblem('chat', { ...workStart(), activePermissionProfile: null }, scope), /권한 프로필/);
   assert.equal(threadScopeProblem('chat', workStart({ writableRoots: ['/w/'] }), scope), '');
   assert.match(threadScopeProblem('chat', workStart({ writableRoots: ['/Users/me'] }), scope), /참고 폴더 밖에 쓰기/);
   assert.match(threadScopeProblem('chat', workStart({ networkAccess: true }), scope), /네트워크/);
   // /tmp·$TMPDIR 에 쓰기가 열려 있으면(값이 없어도) 시작하지 않음
   for (const over of [{ excludeSlashTmp: false }, { excludeTmpdirEnvVar: false }, { excludeSlashTmp: undefined }, { excludeTmpdirEnvVar: undefined }]) assert.match(threadScopeProblem('chat', workStart(over), scope), /참고 폴더 밖\(\/tmp\)에 쓰기/, JSON.stringify(over));
-  assert.match(threadScopeProblem('chat', { ...workStart(), sandbox: { type: 'dangerFullAccess' } }, scope), /참고 폴더 쓰기까지만이 아니에요/);
-  assert.match(threadScopeProblem('chat', okStart('chat'), scope), /참고 폴더 쓰기까지만이 아니에요/); // 읽기 전용으로 남아 있던 스레드는 새로 시작
+  assert.match(threadScopeProblem('chat', { ...workStart(), sandbox: { type: 'dangerFullAccess' } }, scope), /참고 폴더에만 쓰도록 제한하지 않았어요/);
+  assert.match(threadScopeProblem('chat', okStart('chat'), scope), /참고 폴더에만 쓰도록 제한하지 않았어요/); // 읽기 전용으로 남아 있던 스레드는 새로 시작
   assert.equal(threadScopeProblem('question', workStart(), { work: true, cwd: '/w' }) !== '', true); // work 는 chat 에서만
   const roots = q.config.permissions.ohabout.filesystem[':project_roots'];
   for (const g of codexDenyGlobs({ compact: true })) assert.equal(roots[g], 'deny', g);

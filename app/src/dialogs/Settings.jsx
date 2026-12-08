@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
-import { pickablePlatformIds } from '../../core/platformPick.mjs';
+import { connectedInCheck, pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
@@ -38,6 +38,7 @@ import { hasOrg, isPublicDomain } from '../lib/org.js';
 import AgentIcon from '../components/AgentIcon.jsx';
 import { agentIconOf, chatAgents, terminalAgents } from '../lib/agentCatalog.js';
 import { externalLinkProps } from '../lib/externalLink.js';
+import { failReason } from '../lib/updateProgress.js';
 import LeftoverWorkspaces from '../components/LeftoverWorkspaces.jsx';
 import DeleteAccount from './AccountDelete.jsx';
 
@@ -327,16 +328,36 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
   const [wiped, setWiped] = useState(false);
   const [error, setError] = useState('');
   const [upd, setUpd] = useState({ state: 'idle', version: null }); // idle · checking · latest · new
+  // 업데이트 길(main.mjs updateInfo): canInstall 이면 [업데이트], moveNeeded 면 [응용 프로그램 폴더로 옮기기], 둘 다 아니면 [설치 명령 복사]
+  const [how, setHow] = useState({ canInstall: true, moveNeeded: false, command: '' });
+  // 업데이트가 실패한 까닭: 지나가는 알림이 아니라 이 카드 아래에 남겨 둡니다(진행 줄의 실패도 같이 보임).
+  const [updFail, setUpdFail] = useState('');
   const [oss, setOss] = useState(false);
+  const takeInfo = (i) => { if (i) setHow({ canInstall: !!i.canInstall, moveNeeded: !!i.moveNeeded, command: i.command || '' }); return i; };
   useEffect(() => { window.room.feedbackEnv?.().then((e) => setAppVersion(e?.appVersion || '')).catch(() => {}); }, []);
-  useEffect(() => { window.room.updateInfo?.().then((i) => i?.version && setUpd({ state: 'new', version: i.version })).catch(() => {}); }, []);
+  useEffect(() => { window.room.updateInfo?.().then((i) => takeInfo(i)?.version && setUpd({ state: 'new', version: i.version })).catch(() => {}); }, []);
+  useEffect(() => {
+    const show = (p) => setUpdFail(p?.stage === 'failed' ? failReason(p) : '');
+    window.room.updateProgress?.().then(show).catch(() => {});
+    return window.room.onUpdateProgress?.(show);
+  }, []);
   const check = async () => {
     setUpd({ state: 'checking', version: null });
     try {
-      const i = await window.room.updateCheck();
+      const i = takeInfo(await window.room.updateCheck());
       setUpd(i?.version ? { state: 'new', version: i.version } : { state: 'latest', version: null });
     } catch (e) { setUpd({ state: 'idle', version: null }); onToast?.(e.message || t('settings.about.checkFailed'), null, 'error'); }
   };
+  // 내가 미룬 업데이트(postponed)는 실패가 아니라 평범한 알림으로 보입니다.
+  const install = () => { setUpdFail(''); return window.room.installUpdate(true).then((r) => { if (r?.postponed) onToast?.(r.notice); }).catch((e) => setUpdFail(e.message)); };
+  const move = () => { setUpdFail(''); return window.room.moveApp().catch((e) => setUpdFail(e.message)); };
+  const copyCommand = () => window.room.copyText(how.command).then(() => onToast?.(t('nav.app.installCopied'))).catch((e) => setUpdFail(e.message));
+  const updateButton = how.moveNeeded
+    ? <BusyButton className="btn sm primary" onClick={move}>{t('settings.about.moveApp')}</BusyButton>
+    : !how.canInstall
+      ? <BusyButton className="btn sm primary" onClick={copyCommand}>{t('nav.app.copyCommand')}</BusyButton>
+      : <BusyButton className="btn sm primary" onClick={install}><Icon.Download size={14} />{t('settings.about.update')}</BusyButton>;
+  const updateHint = upd.state !== 'new' ? '' : how.moveNeeded ? t('settings.about.moveHint') : !how.canInstall ? t('settings.about.commandHint') : '';
   const status = upd.state === 'checking' ? <span className="set-updpill"><i className="spin sm" aria-hidden="true" />{t('settings.about.checking')}</span>
     : upd.state === 'latest' ? <span className="set-updpill ok">{t('settings.about.latest')}</span>
     : upd.state === 'new' ? <span className="set-updpill acc">{t('settings.about.newVersion', { version: upd.version })}</span> : null;
@@ -352,10 +373,12 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
           <span className="set-ctl">
             {onWhatsNew && <button type="button" className="btn sm" onClick={onWhatsNew}>{whatsNewDot && <Dot tone="accent" />}{t('settings.about.releaseNotes')}</button>}
             {upd.state === 'new'
-              ? <BusyButton className="btn sm primary" onClick={() => window.room.installUpdate(true).catch((e) => onToast?.(e.message, null, 'error'))}><Icon.Download size={14} />{t('settings.about.update')}</BusyButton>
+              ? updateButton
               : <button type="button" className="btn sm" disabled={upd.state === 'checking'} onClick={check}>{t('settings.about.checkUpdate')}</button>}
           </span>
         </div>
+        {updateHint && <p className="set-desc">{updateHint}</p>}
+        {updFail && <ErrorLine text={updFail} />}
         <ServiceLinks />
       </div>
       <div className="set-rows">
@@ -688,10 +711,15 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   const platformOn = user?.features?.botPlatform === true;
   const [check, setCheck] = useState(null);
   const [platformBusy, setPlatformBusy] = useState(false);
-  useEffect(() => { if (platformOn) window.room.checkAi(false).then(setCheck).catch(() => setCheck({})); }, [platformOn]);
+  useEffect(() => { if (platformOn) window.room.checkAi(false).then(setCheck).catch(() => setCheck({ failed: true })); }, [platformOn]);
   const platform = bot?.platform ?? prefs.bot?.platform ?? '';
+  const platformGone = platformDisconnected(platform, connectedInCheck(check));
+  const platformGoneName = chatAgents().find((a) => a.id === platform)?.label || platform;
   const platformChoices = [
-    ...pickablePlatformIds(chatAgents().map((a) => a.id), (id) => check?.[id]?.connected === true, platform).map((id) => ({ value: id, label: chatAgents().find((a) => a.id === id).label })),
+    ...pickablePlatformIds(chatAgents().map((a) => a.id), (id) => check?.[id]?.connected === true, platform).map((id) => {
+      const label = chatAgents().find((a) => a.id === id).label;
+      return { value: id, label: id === platform && platformGone ? t('settings.bot.platformDisconnected', { name: label }) : label };
+    }),
     { value: 'none', label: t('settings.agents.none') },
     ...(platform ? [] : [{ value: '', label: t('settings.bot.notChosen'), disabled: true }]),
   ];
@@ -739,7 +767,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
           <h3>{t('settings.bot.platform')}</h3>
           <div className="set-rows">
             <div className="set-row">
-              <SetTitle title={t('settings.bot.cPlatform')} desc={t('settings.bot.platformDesc')} />
+              <SetTitle title={t('settings.bot.cPlatform')} desc={platformGone ? `${t('settings.bot.platformDesc')} ${t('settings.bot.platformDisconnectedDesc', { name: platformGoneName })}` : t('settings.bot.platformDesc')} />
               <Select size="sm" className="set-select" aria-label={t('settings.bot.cPlatform')} disabled={!check || !bot || platformBusy} value={platform} onChange={setPlatform} options={platformChoices} />
             </div>
           </div>
