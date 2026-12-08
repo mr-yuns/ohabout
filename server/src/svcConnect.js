@@ -474,7 +474,7 @@ export function createSvcConnect(d) {
     const params = Object.fromEntries(p.filter(([k, v]) => /^[A-Za-z]{1,20}$/.test(k) && ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => [k, typeof v === 'string' ? clip(v, 200) : v]));
     return { key: l.key, params };
   };
-  // 서버가 만드는 서비스 봇 글(웹훅 그대로 올리기 글·폰 푸시의 곳 이름)에는 요청한 기기가 없어요: 봇 주인 계정의 언어 설정(user_settings language)으로 그려요.
+  // 서버가 만드는 서비스 봇 글(웹훅 그대로 올리기 글)에는 요청한 기기가 없어요: 봇 주인 계정의 언어 설정(user_settings language)으로 그려요.
   // 'auto'(기기 따름, 처음 값)·없음·모르는 값이면 가장 최근에 쓴 폰 알림 기기의 언어(push_devices.lang), 그것도 없으면 'ko'.
   const ownerLang = (userId) => {
     let v = null;
@@ -482,12 +482,6 @@ export function createSvcConnect(d) {
     if (i18nFor(v)) return v;
     const d = c$.deviceLanguage.get(userId)?.lang;
     return i18nFor(d) ? d : 'ko';
-  };
-  // 곳 이름표(ref.label)를 lang 으로: 다시 그릴 재료(ref.l10n, hooks.extLabel.*)가 있으면 사전으로, 없으면 저장된 label(core/serviceBotText.mjs extLabelText 와 같은 규칙)
-  const labelIn = (ref, lang) => {
-    const l = l10nOut(ref?.l10n);
-    const tr = i18nFor(lang);
-    return (l && tr?.has(l.key) ? tr.t(l.key, l.params) : '') || ref?.label;
   };
   const refOut = (r, connId) => ({ thread: clip(r?.thread, 300), label: clip(r?.label, 200), ...(l10nOut(r?.l10n) ? { l10n: l10nOut(r.l10n) } : {}), ...(r?.url ? { url: clip(r.url, 500) } : {}), ...(r?.postId ? { postId: clip(r.postId, 200) } : {}), ...(r?.target ? { target: r.target } : {}), ...(connId ? { connectionId: connId } : {}) });
 
@@ -522,7 +516,7 @@ export function createSvcConnect(d) {
     c$.addAsk.run(id, bot.id, bot.owner_id, provider, reason, connection?.id ?? null, triggerId, user, where, askerId, depth, sealed, t, t + EXT_ASK_TTL_MS);
     sendTo(bot.owner_id, { type: 'svc.extAsk', botId: bot.id });
     const who = extUser?.login ? `@${clip(extUser.login, 60)}` : clip(extUser?.name || extUser?.id, 60);
-    pushAsk(bot, { botId: bot.id, botName: bot.name, reason, who, where: clip(labelIn(ref, ownerLang(bot.owner_id)), 100), provider: providers.get(provider)?.label || provider }, t);
+    pushAsk(bot, { botId: bot.id, botName: bot.name, reason, who, where: clip(ref?.label, 100), ...(l10nOut(ref?.l10n) ? { whereL10n: l10nOut(ref.l10n) } : {}), provider: providers.get(provider)?.label || provider }, t);
     return { id, merged: false };
   }
   // 확인 필요 알림 묶기: 창이 끝나면 정리하거나 새 요청을 받을 때 그동안 온 요청을 한 번에 알려요.

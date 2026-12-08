@@ -1896,7 +1896,11 @@ export function createRoomServer({
   function pushContent(userId, kind, data, room, lang = 'ko') {
     // 별칭 없는 사람의 봇은 보낸 사람 이름을 받는 사람의 언어로 만들어요(botOwner 가 없으면 from 그대로).
     const sender = data.fromBot && !data.fromSvc && 'botOwner' in data ? i18nFor(lang).t(data.botOwner ? 'push.botOf' : 'push.botNameless', { name: data.botOwner }) : data.from;
-    const shown = sender === data.from ? data : { ...data, from: sender };
+    // 서비스 봇 확인 요청의 곳 이름(svcConnect pushAsk): 재료(whereL10n, hooks.extLabel.*)가 있으면 이 기기의 언어로, 없거나 그리지 못하면 where(저장된 이름표) 그대로
+    const wl = data.whereL10n;
+    const tr = i18nFor(lang);
+    const place = wl && typeof wl.key === 'string' && /^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(wl.key) && tr.has(wl.key) ? tr.t(wl.key, wl.params && typeof wl.params === 'object' && !Array.isArray(wl.params) ? wl.params : {}) : '';
+    const shown = { ...(sender === data.from ? data : { ...data, from: sender }), ...(place ? { where: String(place).slice(0, 100) } : {}) };
     const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : (data.spaceName || 'ohabout');
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
