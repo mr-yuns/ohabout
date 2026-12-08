@@ -144,7 +144,13 @@ const OUTCOME = {
   review: { approve: '동의', conditional: '조건부 동의', reject: '반대' },
 };
 const UNSPECIFIED_OUTCOME = { approve: '가능·동의', conditional: '조건부', reject: '불가·반대' };
-function decidedLabel({ decisionKind, outcome }) {
+// 협의 요청의 선택('chosen'): 서버는 어느 안인지 모르고, 열어 본 글자(choice·optionText)가 있을 때만 보여 줍니다.
+function decidedLabel({ decisionKind, outcome, choice, optionText, note }) {
+  if (outcome === 'chosen') {
+    if (choice === 'other') return note ? `다른 방법 — ${oneLineName(note, 200)}` : '다른 방법'; // hangul-ok: AI 프롬프트
+    if (choice && optionText) return `${oneLineName(choice, 4)}안 선택 — ${oneLineName(optionText, 200)}`; // hangul-ok: AI 프롬프트
+    return '선택'; // hangul-ok: AI 프롬프트
+  }
   return OUTCOME[decisionKind]?.[outcome] || UNSPECIFIED_OUTCOME[outcome] || oneLineName(outcome, 20);
 }
 
@@ -247,7 +253,7 @@ export function roomInfoParts(snap, me, myName, { includeTasks = false, guideMod
   const decided = (snap.decisions || []).filter(d => d && !d.locked && d.title).slice(-MEMORY_DECISIONS).reverse();
   const decisionRows = decided.map(d => ({
     requestId: d.requestId,
-    text: [`${oneLineName(d.title, 120)}: ${decidedLabel(d)}`, oneLineName(d.decidedByName, 80), oneLineName(d.note, 500)].filter(Boolean).join(' · '),
+    text: [`${oneLineName(d.title, 120)}: ${decidedLabel(d)}`, oneLineName(d.decidedByName, 80), d.outcome === 'chosen' && d.choice === 'other' ? '' : oneLineName(d.note, 500)].filter(Boolean).join(' · '),
   }));
   if (decisionRows.length) sections.decisions = decisionSection(decisionRows);
   const activities = visibleActivities(snap.messages || []);

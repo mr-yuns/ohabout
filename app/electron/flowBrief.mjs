@@ -5,6 +5,7 @@
 import { linkKind } from './linkKind.mjs';
 import { linkList } from './roomLink.mjs';
 import { cleanRows } from './direction.mjs';
+import { SECTION_KEYS } from './review.mjs';
 
 export const SOURCE_STATUS = ['read', 'partial', 'unread'];
 export const CERTAINTY = ['doc', 'guess', 'missing'];
@@ -192,6 +193,74 @@ export function directionDiff(json, stageId) {
     .map((d) => ({ stageId, field: d.field, says: line(d.says, 160), quote: line(d.quote, 160) }))
     .filter((d) => d.says)
     .slice(0, DIFF_MAX);
+}
+
+export const REVIEW_OPS = ['add', 'remove', 'change'];
+const REVIEW_CHANGES_MAX = 30;
+const CONSULT_OPTIONS_MAX = 3;
+const CONSULT_QUOTES_MAX = 4;
+const CONSULT_LABELS = ['A', 'B', 'C'];
+
+/**
+ * 다시 검토 답 끝 JSON 의 review 를 읽습니다. 알 수 없는 구획·op 는 버립니다.
+ * 근거 인용 확인은 부르는 쪽(checkReviewQuotes)이 합니다.
+ * @returns {{ none: boolean, changes: object[], directionDiff: object[]|null } | null} review 칸이 없으면 null
+ */
+export function reviewAnswer(json) {
+  const r = json?.review;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  const changes = r.none === true ? [] : (Array.isArray(r.changes) ? r.changes : [])
+    .filter((c) => c && typeof c === 'object' && SECTION_KEYS.includes(c.section) && REVIEW_OPS.includes(c.op))
+    .map((c) => ({
+      section: c.section,
+      op: c.op,
+      before: line(c.before, 300),
+      after: line(c.after, 300),
+      src: [...new Set((Array.isArray(c.src) ? c.src : typeof c.src === 'string' ? [c.src] : []).filter((id) => typeof id === 'string' && /^[MS]\d{1,3}$/.test(id)))].slice(0, 3),
+      quote: line(c.quote, QUOTE_MAX),
+    }))
+    .filter((c) => (c.op === 'remove' ? c.before : c.after))
+    .slice(0, REVIEW_CHANGES_MAX);
+  const diff = Array.isArray(json?.direction?.diff)
+    ? json.direction.diff.filter((d) => d && typeof d === 'object' && typeof d.stageId === 'string' && DIRECTION_DIFF_FIELDS.includes(d.field))
+      .map((d) => ({ stageId: d.stageId, field: d.field, says: line(d.says, 160), quote: line(d.quote, 160) }))
+      .filter((d) => d.says).slice(0, DIFF_MAX)
+    : null;
+  return { none: r.none === true || !changes.length, changes, directionDiff: diff?.length ? diff : null };
+}
+
+const consultOptions = (list) => (Array.isArray(list) ? list : [])
+  .map((o) => ({ text: line(typeof o === 'string' ? o : o?.text, 200), impact: line(typeof o === 'string' ? '' : o?.impact, 200) }))
+  .filter((o) => o.text).slice(0, CONSULT_OPTIONS_MAX)
+  .map((o, i) => ({ label: CONSULT_LABELS[i], ...o }));
+
+const consultOf = (c) => {
+  const to = line(c?.to, 80);
+  const issue = line(c?.issue, 200);
+  const options = consultOptions(c?.options);
+  if (!to || !issue || options.length < 2) return null;
+  const quotes = (Array.isArray(c.quotes) ? c.quotes : []).map((q) => ({ src: line(q?.src, 200), text: line(q?.text, QUOTE_MAX) })).filter((q) => q.src && q.text).slice(0, CONSULT_QUOTES_MAX);
+  return { to, issue, why: line(c.why, 200), options, quotes };
+};
+
+/**
+ * 협의 요청 초안: 답 끝 JSON 의 consult 를 먼저 읽고, 없거나 쓸 수 없으면 글의 [협의] 블록을 읽습니다.
+ * 블록 모양: "- @이름: 정할 것" 다음에 "A. 방법 | 달라지는 것" 줄 2~3개.
+ * 인용은 블록에 없어 빈 목록입니다(앱이 원문과 대조하기 전의 초안).
+ * @returns {{ to: string, issue: string, why: string, options: {label,text,impact}[], quotes: {src,text}[] } | null} 둘 다 없으면 null(예전 [질문] 길)
+ */
+export function consultDraft(json, text) {
+  const fromJson = json?.consult && typeof json.consult === 'object' ? consultOf(json.consult) : null;
+  if (fromJson) return fromJson;
+  const m = /^\[협의\][ \t]*(.*)$/m.exec(String(text || '')); // hangul-ok: AI 답 형식의 표지
+  if (!m) return null;
+  const rest = String(text).slice(m.index + m[0].length);
+  const end = /^\[[^\]\n]+\]/m.exec(rest);
+  const lines = [m[1], ...(end ? rest.slice(0, end.index) : rest).split('\n')].map((l) => l.trim()).filter(Boolean);
+  const head = lines.map((l) => /^[-*•]?\s*@(\S+?)\s*[:：]\s*(.+)$/.exec(l)).find(Boolean);
+  const options = lines.map((l) => /^[-*•]?\s*([A-C])\s*[.):：]\s*(.+)$/.exec(l)).filter(Boolean)
+    .map((o) => { const [t, impact = ''] = o[2].split('|'); return { text: t, impact }; });
+  return head ? consultOf({ to: head[1], issue: head[2], options }) : null;
 }
 
 /**
