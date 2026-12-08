@@ -1112,7 +1112,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         {/* 도구 묶음(시안 ag.session): 테두리 한 덩어리 [터미널로 보기][잠금][나누기][⋯]. 잠금은 "나만 볼 수 있어요" 말풍선, ⋯ 는 이 작업의 메뉴(제목을 눌렀을 때와 같음).
             오른쪽 칸 토글은 칸이 닫혀 있으면 여기, 열려 있으면 칸 머리 줄의 같은 자리 */}
         <div className="room-tool-group">
-        {termShown && <button type="button" className="btn sm text solo-term-btn" title={termBlock || t('solo.ui.viewTermTip')} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={14} />{t('workspace.viewTerminal')}</button>}
+        {termShown && <button type="button" className="btn sm text solo-term-btn" title={termBlock || t('solo.ui.viewTermTip')} aria-label={t('workspace.viewTerminal')} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={14} /><span className="solo-term-text">{t('workspace.viewTerminal')}</span></button>}
         <Tip text={t('workspace.private')} className="solo-private">{(id) => <span className="private-note icon-btn" tabIndex={0} aria-label={t('workspace.private')} aria-describedby={id}><Icon.Lock size={14} /></span>}</Tip>
         {!infoOpen && <InfoToggle open={false} onToggle={toggleInfo} />}
         <IconButton label={t('workspace.panel.more')} aria-haspopup="menu" aria-expanded={!!menu} active={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>

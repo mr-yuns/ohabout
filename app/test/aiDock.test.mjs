@@ -227,3 +227,11 @@ test('에이전트 탭과 채널 작업 공간 칸은 같은 대화를 같은 �
   assert.match(css, /\.ai-panel \.part-head \{ font-size: var\(--fs-sm2\);/);
   assert.match(css, /\.solo-chat \{ --ai-column: 700px; \}/, '글 크기는 두 곳 모두 사용자의 대화 글 크기(⌘+ ⌘−)');
 });
+
+test('검토 창을 연 에이전트 탭 머리: 브랜치가 한 글자로 남지 않고(6글자 아래로 줄지 않음), 좁으면 [터미널로 보기]는 아이콘만·브랜치는 숨김(최종 검토 S8)', () => {
+  const css = fs.readFileSync(src('home.css'), 'utf8');
+  const home = fs.readFileSync(src('components/Home.jsx'), 'utf8');
+  assert.match(css, /\.solo-heading \.solo-sub :is\(\.solo-folder, \.solo-branch\) \{ min-width: auto; \}/);
+  assert.match(css, /@container solo-head \(max-width: 560px\) \{\n  \.solo-term-btn \.solo-term-text \{ display: none; \}[\s\S]*?\.solo-heading \.solo-sub \.solo-branch \{ display: none; \}/);
+  assert.match(home, /aria-label=\{t\('workspace\.viewTerminal'\)\}[^>]*><Icon\.Terminal size=\{14\} \/><span className="solo-term-text">/, '글을 숨겨도 이름은 남음');
+});
