@@ -64,7 +64,7 @@ const AI_RESERVED = new Set(['constructor', 'prototype', ...Object.getOwnPropert
 export const aiOk = (ai) => typeof ai === 'string' && AI_ID.test(ai) && !AI_RESERVED.has(ai);
 // 없앤 기능(API 키로 연결한 LLM)의 값: 옛 앱이 'llm'(더 예전에는 'internal')을 보내도 거절하지 않고 "안 씀"으로 받습니다.
 export const aiValue = (ai) => (ai === 'llm' || ai === 'internal' ? 'none' : ai);
-export const OUTCOMES = ['approve', 'conditional', 'reject'];
+export const OUTCOMES = ['approve', 'conditional', 'reject', 'chosen'];
 const MAX_AI_HOPS = 3;
 const SESSION_DAYS = 30;
 // 폰 세션(docs/mobile-design.md 3.4): 쓸 때마다 14일씩 늘고, 늘어도 로그인한 때부터 30일이 지나면 끝납니다(그 뒤 비밀번호로 다시 로그인).
@@ -617,6 +617,8 @@ export const UNREAD_THREADS_SQL = `SELECT x.room_id AS roomId, x.thread_id AS th
 const PENDING_FOR_ME = `(m.target_user_id = $me OR EXISTS (SELECT 1 FROM json_each(m.meta, '$.targets') j WHERE json_extract(j.value, '$.userId') = $me))
         AND json_extract(m.meta, '$.closed') IS NULL
         AND NOT EXISTS (SELECT 1 FROM json_each(m.meta, '$.closedBy') j WHERE j.value = $me)
+        AND NOT (json_extract(m.meta, '$.consult') IS NOT NULL AND EXISTS (SELECT 1 FROM messages rq JOIN decisions cd ON cd.request_id = rq.id
+          WHERE rq.room_id = m.room_id AND rq.kind = 'decision_request' AND json_extract(rq.meta, '$.questionId') = m.id AND cd.outcome != 'superseded'))
         AND NOT EXISTS (SELECT 1 FROM messages d WHERE d.parent_id = m.id AND d.kind = 'ai_draft' AND d.deleted = 0 AND d.author_id = $me)
         AND NOT EXISTS (SELECT 1 FROM messages c WHERE c.room_id = m.room_id AND c.author_id = $me AND c.kind = 'chat' AND c.deleted = 0
                         AND (json_extract(c.meta, '$.replyTo') = m.id OR c.thread_id = m.id))`;
@@ -1531,6 +1533,15 @@ export function createRoomServer({
       AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id) ORDER BY m.id`),
     openRequestsOf: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'decision_request' AND m.target_user_id = ?
       AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = m.id)`),
+    // 상담 요청(meta.consult): 이 사람이 받은 아직 열린 것(닫히지 않았고 판정도 없음), 그리고 한 질문의 끝난 판정(뒤에 바뀐 것 제외)
+    openConsultsOf: db.prepare(`SELECT m.* FROM messages m WHERE m.room_id = ? AND m.kind = 'question' AND m.deleted = 0 AND m.target_user_id = ?
+      AND json_extract(m.meta, '$.consult') IS NOT NULL AND json_extract(m.meta, '$.closed') IS NULL
+      AND NOT EXISTS (SELECT 1 FROM messages rq JOIN decisions d ON d.request_id = rq.id WHERE rq.room_id = m.room_id AND rq.kind = 'decision_request'
+        AND json_extract(rq.meta, '$.questionId') = m.id AND d.outcome != 'superseded')`),
+    consultDecision: db.prepare(`SELECT d.*, u.name AS decided_by_name,
+      CASE WHEN json_extract(rq.meta, '$.decisionKind') IN ('tech', 'review') THEN json_extract(rq.meta, '$.decisionKind') END AS request_decision_kind
+      FROM decisions d JOIN users u ON u.id = d.decided_by JOIN messages rq ON rq.id = d.request_id
+      WHERE d.room_id = ? AND rq.kind = 'decision_request' AND json_extract(rq.meta, '$.questionId') = ? AND d.outcome != 'superseded' ORDER BY d.id LIMIT 1`),
   };
 
   // 가입 시 확인한 열쇠에만 기본 공간 자격을 발급합니다. pending 증명은 별도의 승인 전에는 사용할 수 없습니다.
@@ -4191,6 +4202,14 @@ export function createRoomServer({
         if (due - Date.now() < DAY_MS) meta.dueSent = Object.fromEntries(targets.map((t) => [t.user_id, { soon: true }]));
       }
       meta.decisionKind = input.meta?.decisionKind === 'review' ? 'review' : 'tech';
+      // 상담 요청: 판정이 필요한 한 사람에게 2~3개 선택지를 묻는 질문. 서버는 {v:1,n} 만 압니다(선택지 글은 잠긴 본문 안). AI 가 올릴 수 없습니다.
+      if (input.meta?.consult !== undefined) {
+        const c = input.meta.consult;
+        if (asAi || !meta.needsDecision || targets.length !== 1 || !c || typeof c !== 'object' || Array.isArray(c) || c.v !== 1 || ![2, 3].includes(c.n)) {
+          throw new HttpError(400, 'bad_consult', 'errors.bad_consult');
+        }
+        meta.consult = { v: 1, n: c.n };
+      }
       meta.targetRole = target.role;
       meta.targetAi = target.ai;
       if (asAi) {
@@ -4212,6 +4231,8 @@ export function createRoomServer({
       if (!question || question.kind !== 'question') throw new HttpError(400, 'no_question', 'errors.no_question');
       if (!targetIdsOf(question).includes(user.id)) throw new HttpError(403, 'not_target', 'errors.not_target');
       if (question.deleted) throw new HttpError(409, 'question_deleted', 'errors.question_deleted');
+      // 상담 요청에는 AI 초안도, 판정 요청도 만들지 않습니다(받은 사람이 직접 고른 답만 남음).
+      if (JSON.parse(question.meta || '{}').consult) throw new HttpError(400, 'bad_consult', 'errors.bad_consult');
       checkQuestionRevision(question, input.expectedQuestionRev);
       // 다시 조사한 답이 아니면, 한 질문에 한 사람은 답을 한 번만 올립니다(같은 계정으로 켠 다른 기기가 또 답하지 않게).
       // 여러 명에게 한 질문이면 받은 사람마다 자기 답을 하나씩 올립니다.
@@ -4253,7 +4274,7 @@ export function createRoomServer({
       const question = threadRoot || q.message.get(meta.replyTo);
       if (question?.kind === 'question' && question.room_id === roomId && !question.deleted && canRead(question, user.id)) {
         const qMeta = JSON.parse(question.meta || '{}');
-        if (qMeta.needsDecision && targetIdsOf(question, qMeta).includes(user.id)) {
+        if (qMeta.needsDecision && !qMeta.consult && targetIdsOf(question, qMeta).includes(user.id)) {
           const currentRev = question.body_rev || 0;
           const rev = input.expectedQuestionRev === undefined ? currentRev : input.expectedQuestionRev;
           if (!Number.isSafeInteger(rev) || rev < 0 || rev > currentRev) throw new HttpError(400, 'bad_revision', 'errors.bad_revision');
@@ -4500,7 +4521,8 @@ export function createRoomServer({
     const request = q.message.get(Number(requestId));
     if (!request || request.room_id !== roomId || request.kind !== 'decision_request') throw new HttpError(404, 'no_request', 'errors.no_request');
     if (request.target_user_id !== user.id) throw new HttpError(403, 'not_decider', 'errors.not_decider_2');
-    if (!OUTCOMES.includes(outcome)) throw new HttpError(400, 'bad_outcome', 'errors.bad_outcome');
+    // 'chosen' 은 상담 요청의 답(POST /consults/:qid/answer)만 남깁니다. 판정 요청으로는 고를 수 없어요.
+    if (outcome === 'chosen' || !OUTCOMES.includes(outcome)) throw new HttpError(400, 'bad_outcome', 'errors.bad_outcome');
     // 판정에 붙이는 첨부: 글의 첨부와 같은 규칙(이 방에 내가 올려 둔, 아직 어디에도 붙지 않은 파일, 5개까지).
     // 파일의 이름·열쇠는 판정 글의 잠긴 내용에 들어 있고, 파일은 방에 남는 판정 글에 붙어 그 글을 볼 수 있는 사람만 받습니다.
     const fileIds = Array.isArray(rawFiles) ? [...new Set(rawFiles.map(String))] : [];
@@ -4541,6 +4563,82 @@ export function createRoomServer({
     return { decision, message: msg };
   }
 
+  // ---------- 상담 요청 ----------
+  // 상담 요청: 판정이 필요한 질문 하나(meta.consult)에 받은 한 사람만 답합니다(고른 결과 'chosen'). 시간이 지나도 서버가 저절로 정하지 않습니다.
+  // 답(answer)과 닫기(close)는 같은 질문에 대한 조건부 한 트랜잭션이라 둘 중 하나만 이깁니다.
+  function consultOf(roomId, user, questionId) {
+    requireMember(roomId, user.id);
+    requireWritable(roomId);
+    const question = q.message.get(Number(questionId));
+    const meta = question ? JSON.parse(question.meta || '{}') : {};
+    if (!question || question.room_id !== roomId || question.kind !== 'question' || !meta.consult || !canRead(question, user.id)) throw new HttpError(404, 'no_message', 'errors.no_message_3');
+    if (question.deleted) throw new HttpError(409, 'question_deleted', 'errors.question_deleted');
+    return { question, meta };
+  }
+  function consultRevision(question, expectedRev) {
+    if (!Number.isSafeInteger(expectedRev) || expectedRev < 0) throw new HttpError(400, 'bad_revision', 'errors.bad_revision');
+    checkQuestionRevision(question, expectedRev);
+  }
+  // 질문을 닫고(meta.closed) 받은 사람 앞의 요청과 'closed' 판정을 남깁니다. 부르는 쪽이 트랜잭션 안에서 부릅니다.
+  function closeConsult(roomId, question, meta, { actor, role, requestBody, keyVersion }) {
+    q.setMeta.run(JSON.stringify({ ...meta, closed: true }), question.id);
+    const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
+      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}) };
+    const r = q.insertMessage.run(roomId, 'decision_request', actor.id, 0, role, question.target_user_id, question.id, requestBody, keyVersion, JSON.stringify(reqMeta), now(), null);
+    const requestId = Number(r.lastInsertRowid);
+    q.insertDecision.run(roomId, requestId, '', 0, 'closed', actor.id, now());
+    q.touchRoom.run(now(), roomId);
+    broadcastMessage(roomId, messageOut(requestId));
+    broadcastMessage(roomId, messageOut(question.id), 'message.updated'); // 기다리는 사람 화면이 "닫혔어요"로 바뀌게
+    broadcastDecision(roomId, requestId);
+    return requestId;
+  }
+  function answerConsult(roomId, user, questionId, { requestBody, body, keyVersion, expectedRev, files: rawFiles }) {
+    const me = requireMember(roomId, user.id);
+    hit(`consult:${user.id}`, 30, 'errors.too_fast_17');
+    const { question, meta } = consultOf(roomId, user, questionId);
+    const targets = targetIdsOf(question, meta);
+    if (targets.length !== 1 || targets[0] !== user.id) throw new HttpError(403, 'consult_not_target', 'errors.consult_not_target');
+    if (meta.closed || q.consultDecision.get(roomId, question.id)) throw new HttpError(409, 'decided', meta.closed ? 'errors.decided_3' : 'errors.decided');
+    consultRevision(question, expectedRev);
+    const fileIds = Array.isArray(rawFiles) ? [...new Set(rawFiles.map(String))] : [];
+    if (fileIds.length > FILES_PER_MESSAGE) throw new HttpError(400, 'too_many_files', 'errors.too_many_files', undefined, { filesPerMessage: FILES_PER_MESSAGE });
+    const files = fileIds.map((id) => q.file.get(id));
+    if (files.some((f) => !f || f.room_id !== roomId || f.uploaded_by !== user.id || f.message_id)) throw new HttpError(400, 'bad_file', 'errors.bad_file');
+    requireDiskSpace();
+    const sealedRequest = sealedValue(requestBody, SEALED_SMALL_MAX);
+    const sealed = sealedValue(body, files.length ? SEALED_MAX : SEALED_SMALL_MAX);
+    const version = currentKey(roomId, keyVersion);
+    const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
+      askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}) };
+    const rq = q.insertMessage.run(roomId, 'decision_request', user.id, 0, me.role, user.id, question.id, sealedRequest, version, JSON.stringify(reqMeta), now(), null);
+    const requestId = Number(rq.lastInsertRowid);
+    q.insertDecision.run(roomId, requestId, sealed, version, 'chosen', user.id, now());
+    const r = q.insertMessage.run(roomId, 'decision', user.id, 0, me.role, question.author_id, requestId, sealed, version,
+      JSON.stringify({ ...reqMeta, outcome: 'chosen', requestId, ...(files.length ? { files: files.map(fileOut) } : {}) }), now(), null);
+    for (const f of files) q.attachFile.run(Number(r.lastInsertRowid), f.id);
+    q.touchRoom.run(now(), roomId);
+    const request = messageOut(requestId);
+    const message = messageOut(Number(r.lastInsertRowid));
+    broadcastMessage(roomId, request);
+    broadcastMessage(roomId, message);
+    broadcastDecision(roomId, requestId);
+    if (question.author_id !== user.id) notifyUser(question.author_id, 'decision', { roomId, roomTitle: notifyTitle(q.room.get(roomId)), messageId: message.id, from: user.name, outcome: 'chosen' });
+    return { request, decision: decisionOut(q.decisionByRequest.get(requestId)), message };
+  }
+  function closeConsultRoute(roomId, user, questionId, { requestBody, keyVersion, expectedRev }) {
+    const me = requireMember(roomId, user.id);
+    const { question, meta } = consultOf(roomId, user, questionId);
+    if (question.author_id !== user.id) throw new HttpError(403, 'consult_not_asker', 'errors.consult_not_asker');
+    const done = q.consultDecision.get(roomId, question.id);
+    if (done) throw new HttpError(409, 'decided', done.outcome === 'closed' ? 'errors.decided_3' : 'errors.decided', { decision: decisionOut(done, user.id) });
+    consultRevision(question, expectedRev);
+    const sealedRequest = sealedValue(requestBody, SEALED_SMALL_MAX);
+    const version = currentKey(roomId, keyVersion);
+    const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version });
+    return { decision: decisionOut(q.decisionByRequest.get(requestId), user.id) };
+  }
+
   function roomsFor(user, archived) {
     return q.rooms.all(user.id, user.id, user.id, user.id, user.id, archived ? 1 : 0).map((r) => {
       // 마지막 글 미리보기도 내가 받을 수 있는 글에서만 고릅니다.
@@ -4567,6 +4665,8 @@ export function createRoomServer({
   // / 답은 왔고 판정을 기다림(decision) / 끝남(answered)
   function targetState(question, meta, userId) {
     if (!memberIds(question.room_id).has(userId)) return 'gone';
+    // 상담 요청은 AI 답 없이 받은 사람이 고르면 끝납니다.
+    if (meta.consult && q.consultDecision.get(question.room_id, question.id)) return 'answered';
     if (q.hasAnswerBy.get({ $room: question.room_id, $target: userId, $question: question.id })) {
       const request = meta.needsDecision && q.openRequestsForQuestion.all(question.room_id, question.id, userId)[0];
       if (!request) return 'answered';
@@ -4849,6 +4949,8 @@ export function createRoomServer({
       q.insertDecision.run(roomId, r.id, '', 0, 'closed', user.id, now());
       broadcastDecision(roomId, r.id);
     }
+    // 나가는 사람이 받은 상담 요청(아직 고르지 않은 것)도 닫습니다. 묻는 사람이 다른 사람에게 다시 물을 수 있게.
+    for (const c of q.openConsultsOf.all(roomId, user.id)) closeConsult(roomId, c, JSON.parse(c.meta || '{}'), { actor: user, role: q.member.get(roomId, user.id)?.role || '', requestBody: '', keyVersion: 0 });
     const role = q.member.get(roomId, user.id)?.role;
     if (room.kind === 'feature') q.bumpPlanRevision.run(roomId);
     removeMember(roomId, user.id);
@@ -7926,6 +8028,8 @@ export function createRoomServer({
     R('PATCH', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), b))),
     R('DELETE', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), { remove: true }))),
     R('POST', '/api/rooms/(\\d+)/decisions', T((req, b, [id]) => decide(Number(id), auth(req), b))),
+    R('POST', '/api/rooms/(\\d+)/consults/(\\d+)/answer', T((req, b, [id, qid]) => answerConsult(Number(id), auth(req), Number(qid), b || {}))),
+    R('POST', '/api/rooms/(\\d+)/consults/(\\d+)/close', T((req, b, [id, qid]) => closeConsultRoute(Number(id), auth(req), Number(qid), b || {}))),
     R('POST', '/api/rooms/(\\d+)/artifacts', (req, b, [id]) => {
       const user = auth(req);
       const roomId = Number(id);
