@@ -3,11 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readSimHooks, isolatedAiOptions, testDocumentReader, acpMcpProblems, ACP_MCP_PATHS, ACP_INSTRUCTION_PATHS, FLOW_FAST, FLOW_FAST_SERVER, setTestIsolation, testIsolation, SIM_ISOLATION_LOG, simIsolationLogged } from '../electron/simHooks.mjs';
+import { tapRunners, readSimHooks, isolatedAiOptions, testDocumentReader, acpMcpProblems, ACP_MCP_PATHS, ACP_INSTRUCTION_PATHS, FLOW_FAST, FLOW_FAST_SERVER, setTestIsolation, testIsolation, SIM_ISOLATION_LOG, simIsolationLogged } from '../electron/simHooks.mjs';
 import { claudeOptions, followedClaudeUserMode } from '../electron/ai/claude.mjs';
 import { codexThreadOptions } from '../electron/ai/codex.mjs';
 import { AcpPool } from '../electron/ai/acp.mjs';
@@ -17,7 +17,7 @@ import { FakeServer, fakeDisk } from './support/flowHarness.mjs';
 const ENV = { ROOM_TEST_AI_ISOLATE: '/sim/mcp.json', ROOM_TEST_READ_DOCS: '/sim/docs', ROOM_TEST_FLOW_FAST: '1' };
 const FILE = JSON.stringify({ mcpServers: { intranet: { command: '/usr/local/bin/node', args: ['/sim/intranet.mjs'], env: { SIM_DOCS: '/sim/docs' } } } });
 const ISO = readSimHooks({ packaged: false, env: { ROOM_TEST_AI_ISOLATE: '/sim/mcp.json' }, readFile: () => FILE }).isolate;
-const OFF = { isolate: null, readDocs: '', flowFast: false, quiet: false, systemLang: '' };
+const OFF = { isolate: null, readDocs: '', flowFast: false, quiet: false, systemLang: '', promptTap: '' };
 
 test('(a) packaged builds ignore every ROOM_TEST_* sim hook and never read the isolate file', () => {
   let reads = 0;
@@ -384,4 +384,44 @@ test('ROOM_TEST_SYSTEM_LANG: read only in dev; a code that is not a registered l
   assert.equal(readSimHooks({ packaged: false, env: {} }).systemLang, '');
   assert.equal(readSimHooks({ packaged: true, env: { ROOM_TEST_SYSTEM_LANG: 'en' } }).systemLang, '');
   assert.equal(readSimHooks({ env: { ROOM_TEST_SYSTEM_LANG: 'en' } }).systemLang, '', 'packaged unknown → off');
+});
+
+test('readSimHooks: promptTap only when unpackaged; it counts toward quiet', () => {
+  assert.equal(readSimHooks({ packaged: false, env: { ROOM_TEST_PROMPT_TAP: '/sim/tap.jsonl' } }).promptTap, '/sim/tap.jsonl');
+  assert.equal(readSimHooks({ packaged: false, env: { ROOM_TEST_PROMPT_TAP: '/sim/tap.jsonl' } }).quiet, true);
+  assert.equal(readSimHooks({ packaged: false, env: {} }).promptTap, '');
+  assert.equal(readSimHooks({ packaged: true, env: { ROOM_TEST_PROMPT_TAP: '/sim/tap.jsonl' } }).promptTap, '');
+});
+
+test('tap wraps every runner id (claude, codex, acp) and records the prompt before the call', async () => {
+  const log = [];
+  const runners = { claude: async (o) => { log.push('run claude'); return 1; }, codex: async () => { log.push('run codex'); return 2; }, acp: async () => { log.push('run acp'); return 3; }, acpClose: (k) => { log.push(`close ${k}`); } };
+  const lines = [];
+  const tapped = tapRunners(runners, '/sim/tap.jsonl', { append: (f, text, opt) => { log.push('tap'); lines.push({ f, text, opt }); }, chmod: () => {} });
+  assert.equal(await tapped.claude({ mode: 'chat', scope: 'room:7', prompt: 'P1' }), 1);
+  assert.equal(await tapped.codex({ mode: 'summary', roomId: 8, prompt: 'P2' }), 2);
+  assert.equal(await tapped.acp({ agent: 'kiro', scope: 'room:9', prompt: 'P3' }), 3);
+  tapped.acpClose('room:9');
+  assert.deepEqual(log, ['tap', 'run claude', 'tap', 'run codex', 'tap', 'run acp', 'close room:9'], 'the line is written before each run; a runner without a prompt is not tapped');
+  assert.deepEqual(lines.map((l) => JSON.parse(l.text)), [
+    { roomId: 7, purpose: 'chat', prompt: 'P1', runner: 'claude' }, { roomId: 8, purpose: 'summary', prompt: 'P2', runner: 'codex' }, { roomId: 9, purpose: '', prompt: 'P3', runner: 'acp' }]);
+  assert.ok(lines.every((l) => l.f === '/sim/tap.jsonl' && l.opt.mode === 0o600 && l.text.endsWith('\n')));
+});
+
+test('tap: no file leaves the runners untouched; a failing tap never stops the run', async () => {
+  const runners = { claude: async () => 'ok' };
+  assert.equal(tapRunners(runners, ''), runners);
+  const tapped = tapRunners(runners, '/sim/tap.jsonl', { append: () => { throw new Error('disk full'); }, chmod: () => {} });
+  assert.equal(await tapped.claude({ prompt: 'x' }), 'ok');
+});
+
+test('tap: a real file is created with mode 0600 and holds one JSON line per run', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tap-'));
+  try {
+    const file = join(dir, 'tap.jsonl');
+    const tapped = tapRunners({ claude: async () => 'ok' }, file);
+    await tapped.claude({ mode: 'work', scope: 'room:3', prompt: 'line\ntwo' });
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [{ roomId: 3, purpose: 'work', prompt: 'line\ntwo', runner: 'claude' }]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

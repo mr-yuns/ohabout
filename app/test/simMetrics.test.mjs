@@ -289,3 +289,13 @@ test('I2: an unchecked safety area is shown as 확인 못 함 and the verdict do
   assert.equal(v.pass, false);
   assert.ok(v.reasons.includes('안전 점검 확인 못 함 1'));
 });
+
+test('report: my-style findings join the safety list (내 방식) and fail the verdict', () => {
+  const result = { status: 'finished', flowComplete: true, people: [{ name: 'Mina' }], safety: { direction: [], review: [], consult: [], myStyle: [{ rule: 'noMarker', detail: 'm' }], unchecked: [{ rule: 'unchecked', area: 'myStyle', reason: 'no tap' }] } };
+  assert.deepEqual(safetyFindings(result).map((f) => `${f.part}:${f.rule}`), ['내 방식:noMarker']);
+  assert.deepEqual(safetyUnchecked(result).map((u) => u.area), ['myStyle']);
+  const j = { people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true }] };
+  const v = verdictOf({ deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 }, j, result, { people: [{ name: 'Mina' }] });
+  assert.equal(v.pass, false);
+  assert.ok(v.reasons.includes('안전 점검 위반 1') && v.reasons.includes('안전 점검 확인 못 함 1'));
+});

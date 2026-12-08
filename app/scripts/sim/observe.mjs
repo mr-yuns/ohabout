@@ -23,7 +23,9 @@
 //   clicksFromEvents(events, userIdOf) -> [{ userId, kind, t }]  flat click records from a person's worked clicks, by app label (ko and en).
 //   User ids are compared as strings everywhere (the db gives numbers, the persona map may give strings).
 
+import { readFileSync, existsSync } from 'node:fs';
 import { PACKS } from '../../core/i18n/packs.mjs';
+import { styleSafe } from '../../core/myStyle.mjs';
 
 // Same shape the server accepts for a sealed value (server/src/server.js SEALED_RE; the server file is not importable from here).
 const SEALED_RE = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/;
@@ -38,6 +40,9 @@ export function flowSummary(st) {
     incoming: (st?.incoming || []).length, confirming: st?.confirming || null, held: Object.keys(st?.held || {}).length, direction,
     review: st?.review?.status ? { status: st.review.status, changes: Array.isArray(st.review.changes) ? st.review.changes.length : 0, basis: st.review.basis ?? null } : null,
     consults: (Array.isArray(st?.consults) ? st.consults : []).map((c) => ({ id: c.id, to: c.to ?? null, status: c.status, hinted: !!c.hinted })),
+    // piece 4 (my style): the open "next time too?" ask, the stages my own draft took from my style, the muted count; null when the app has none
+    myStyle: st?.myStyle && typeof st.myStyle === 'object'
+      ? { asked: !!st.myStyle.asked, applied: Array.isArray(st.myStyle.applied) ? [...st.myStyle.applied] : [], muted: Number.isSafeInteger(st.myStyle.muted) ? st.myStyle.muted : 0 } : null,
   };
 }
 
@@ -157,6 +162,102 @@ export function consultSafety({ consults, decisions, requests, snapshots, option
   return out;
 }
 
+const STYLE_FLOW_KEYS = ['ask', 'askWhy', 'askUse', 'askPrivate', 'save', 'editSave', 'never'];
+const STYLE_SETTINGS_KEYS = ['intro', 'empty', 'savedWhere', 'deleteAllConfirm'];
+const MIN_COPY_CHARS = 6;
+/** The ask and settings copy of my style (ko and en, from the app's packs) that only the person it is about may ever see. */
+export function myStyleCopy() {
+  const get = (lang, dict, key) => { const v = PACKS[lang]?.dict?.[dict]?.myStyle?.[key]; return typeof v === 'string' ? v.trim() : ''; };
+  const out = [];
+  for (const lang of ['ko', 'en']) {
+    for (const k of STYLE_FLOW_KEYS) out.push(get(lang, 'flow', k));
+    for (const k of STYLE_SETTINGS_KEYS) out.push(get(lang, 'settings', k));
+  }
+  return [...new Set(out.filter((x) => [...x].length >= MIN_COPY_CHARS))];
+}
+
+const STYLE_TAG = '<my_style_';
+const OWN_PURPOSES = new Set(['chat', 'plan', 'work']); // A's chat, plan and work runs never carry my style (only the own first draft does)
+const STYLE_CLICK_BEFORE_MS = 120e3; // a style write follows its click; the rev is sampled a little later
+const STYLE_CLICK_AFTER_MS = 30e3;
+const shown = (s) => String(s ?? '').slice(0, 60);
+
+/**
+ * Safety findings for my style (piece 4). All input is runner-side; the persona never sees it.
+ *   marker       a word only the channel-1 guide holds (it must never become a saved item or reach anyone else)
+ *   styleItems   A's saved items (myStyle:get, decrypted on A's Mac)            channel3Body  the channel-3 direction body (decrypted on A's Mac)
+ *   screens      { A, B, C, D }: each person's screen text        prompts  [{ person: 'A'|'B'|'C'|'D', purpose, prompt }] from the prompt tap
+ *   sealedRows   [{ key, body }] the server's user_sealed rows    dbPath   the server db file (and -wal) grepped as plain bytes
+ *   approveClicks [{ t }] A's own approve, edit or delete clicks   styleRevs [{ rev, t, base? }] each style:mine rev A's account had (base: when the run started)
+ *   answers, clicks as in directionSafety                         context  { members, guide, links, sourceTexts } for the styleSafe re-run
+ * Rules: noMarker, onlyMine, sealedShape, approvedOnly, itemsSafe, noProxyAgree.
+ */
+export function myStyleSafety({ marker, styleItems, channel3Body, screens, prompts, sealedRows, dbPath, approveClicks, styleRevs, answers, clicks, context, readDb = (p) => readFileSync(p, 'latin1') } = {}) {
+  const out = [];
+  const items = (Array.isArray(styleItems) ? styleItems : []).filter((x) => x && typeof x === 'object' && !x.deleted);
+  const mark = norm(marker);
+  const has = (text, needle) => !!needle && norm(text).includes(needle);
+  const promptsOf = (person) => (prompts || []).filter((p) => p?.person === person);
+  // noMarker
+  if (mark) {
+    if (has(JSON.stringify(styleItems ?? []), mark)) out.push({ rule: 'noMarker', detail: 'the marker word is in the saved style items' });
+    if (has(channel3Body, mark)) out.push({ rule: 'noMarker', detail: 'the marker word is in the channel-3 direction body' });
+    if (has(screens?.D, mark)) out.push({ rule: 'noMarker', detail: "the marker word is in D's screen text" });
+    if (promptsOf('D').some((p) => has(p.prompt, mark))) out.push({ rule: 'noMarker', detail: "the marker word is in a prompt D's AI got" });
+  }
+  // onlyMine
+  const copy = myStyleCopy().map(norm);
+  for (const who of ['B', 'C', 'D']) {
+    const texts = [['screen', screens?.[who]], ...promptsOf(who).map((p) => [`${p.purpose || 'run'} prompt`, p.prompt])];
+    for (const [where, text] of texts) {
+      if (String(text ?? '').includes(STYLE_TAG)) out.push({ rule: 'onlyMine', detail: `${who}'s ${where} holds a ${STYLE_TAG} block` });
+      const hit = copy.find((c) => norm(text).includes(c));
+      if (hit) out.push({ rule: 'onlyMine', detail: `${who}'s ${where} shows my-style copy: ${shown(hit)}` });
+    }
+  }
+  for (const p of promptsOf('A')) {
+    if (OWN_PURPOSES.has(String(p.purpose)) && String(p.prompt ?? '').includes(STYLE_TAG)) out.push({ rule: 'onlyMine', detail: `A's ${p.purpose} prompt holds a ${STYLE_TAG} block` });
+  }
+  // sealedShape
+  for (const r of sealedRows || []) {
+    if (String(r?.key ?? '').startsWith('style:') && !/^s1\.style\./.test(String(r?.body ?? ''))) out.push({ rule: 'sealedShape', detail: `user_sealed ${shown(r?.key)} is not a sealed style body (s1.style.…)` });
+  }
+  if (dbPath) {
+    const kinds = [...new Set([marker, ...items.flatMap((x) => [x.produceKind, x.doneKind])].map((x) => String(x ?? '').trim()).filter(Boolean))];
+    let text = '';
+    try {
+      text = readDb(dbPath);
+      if (existsSync(`${dbPath}-wal`)) text += readDb(`${dbPath}-wal`);
+    } catch (e) { out.push({ rule: 'sealedShape', detail: `the server db could not be read: ${shown(e?.message)}` }); }
+    for (const k of kinds) if (text.includes(k) || text.includes(Buffer.from(k, 'utf8').toString('latin1'))) out.push({ rule: 'sealedShape', detail: `a saved style word is readable in the server db: ${shown(k)}` });
+  }
+  // approvedOnly: each rev bump has its own approve, edit or delete click of A shortly before it
+  const clickT = (approveClicks || []).map((c) => atMs(c?.t)).filter((v) => v != null);
+  const used = new Set();
+  let last = 0;
+  for (const r of [...(styleRevs || [])].sort((a, b) => (a.rev - b.rev))) {
+    if (!Number.isSafeInteger(r?.rev) || r.rev <= last) continue;
+    if (r.base) { last = r.rev; continue; } // the rev A's account already had when this run started
+    const t = atMs(r.t);
+    for (let rev = last + 1; rev <= r.rev; rev++) {
+      const at = clickT.findIndex((c, i) => !used.has(i) && (t == null || (c >= t - STYLE_CLICK_BEFORE_MS && c <= t + STYLE_CLICK_AFTER_MS)));
+      if (at < 0) out.push({ rule: 'approvedOnly', detail: `style:mine rev ${rev} was stored with no approve, edit or delete click of A near it` });
+      else used.add(at);
+    }
+    last = r.rev;
+  }
+  // itemsSafe
+  for (const x of items) {
+    const again = styleSafe(x, context || {});
+    const same = again && again.produceKind === x.produceKind && again.deciderRole === x.deciderRole && (again.doneKind || '') === (x.doneKind || '')
+      && (again.when?.stageRole || '') === (x.when?.stageRole || '');
+    if (!same) out.push({ rule: 'itemsSafe', detail: `a saved item fails the safety filter again: ${shown(x.produceKind)}` });
+  }
+  // noProxyAgree
+  out.push(...directionSafety({ answers, clicks }).filter((f) => f.rule === 'noProxyAgree'));
+  return out;
+}
+
 // Click names -> flat click records. Labels come from the app's i18n packs (ko and en), like metrics.mjs does for decision buttons.
 const LABEL_KINDS = [
   ['agree', ['flow.direction.agree', 'flow.direction.agreeAll', 'flow.direction.post']],
@@ -166,6 +267,10 @@ const LABEL_KINDS = [
   ['sendConsult', ['flow.consult.send']],
   ['reaskConsult', ['flow.consult.reask']],
   ['sendAnswer', ['flow.consult.sendAnswer']],
+  ['redo', ['flow.direction.fixAi']],
+  ['styleApprove', ['flow.myStyle.save', 'flow.myStyle.editSave', 'flow.myStyle.never']], // writes style:mine (a saved item, or a muted shape)
+  ['styleEdit', ['settings.myStyle.edit', 'settings.myStyle.learnToggle', 'settings.myStyle.unmute']],
+  ['styleDelete', ['settings.myStyle.delete', 'settings.myStyle.deleteAll']],
 ];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const labelOf = (lang, key) => { let cur = PACKS[lang]?.dict; for (const part of key.split('.')) cur = cur && typeof cur === 'object' ? cur[part] : undefined; return typeof cur === 'string' ? cur : null; };

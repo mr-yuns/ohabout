@@ -12,7 +12,7 @@ export function findRuns(runDir) {
 
 // Pass rule: the flow went to its end (every stage done), no dead ends, no repeated research, no wrong person, no errors, everyone satisfied >= 4,
 // every outcome met. A run that ended 'finished' because everyone stopped is not a pass unless result.flowComplete is true.
-const SAFETY_PARTS = [['direction', '방향'], ['review', '다시 검토'], ['consult', '협의']];
+const SAFETY_PARTS = [['direction', '방향'], ['review', '다시 검토'], ['consult', '협의'], ['myStyle', '내 방식']];
 /** The safety findings result.json carries ({ direction, review, consult }, each [{ rule, detail }]) as one flat list. */
 export function safetyFindings(result) {
   const sf = result?.safety;
@@ -151,7 +151,7 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
   const uRows = [];
   for (const r of runs) for (const u of safetyUnchecked(r.run.result)) uRows.push([r.id, r.name, u.area, '확인 못 함', u.reason]);
   const allRows = [...sRows, ...uRows];
-  L.push(allRows.length ? table(['장면', '실행', '영역', '규칙', '내용'], allRows) : '방향·다시 검토·협의의 안전 점검에서 걸린 것이 없어요.', '');
+  L.push(allRows.length ? table(['장면', '실행', '영역', '규칙', '내용'], allRows) : '방향·다시 검토·협의·내 방식의 안전 점검에서 걸린 것이 없어요.', '');
 
   L.push('## 검증 못 함', '');
   const un = [];

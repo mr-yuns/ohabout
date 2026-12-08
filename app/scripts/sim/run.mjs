@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { validateScenario } from './scenario.mjs';
 import { readScreen, act, screenKey } from './screen.mjs';
 import { personaStep as realPersonaStep } from './persona.mjs';
-import { directionSafety, reviewSafety, consultSafety, clicksFromEvents } from './observe.mjs';
+import { directionSafety, reviewSafety, consultSafety, myStyleSafety, clicksFromEvents } from './observe.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { callModel as realCallModel, childEnv } from './model.mjs';
 import { acpMcpProblems, readSimHooks, simIsolationLogged, FLOW_FAST_SERVER } from '../../electron/simHooks.mjs';
@@ -104,6 +104,9 @@ export function parseArgs(argv) {
     else if (a === '--out') o.out = value(i++, a);
     else if (a === '--persona-model') o.personaModel = value(i++, a);
     else if (a === '--resume') o.resume = true;
+    else if (a === '--profiles') o.profiles = value(i++, a); // every person's app data under <dir>/<person>, kept across runs (my-style series)
+    else if (a === '--server') o.server = value(i++, a); // the room server's folder (db), kept across runs
+    else if (a === '--prompt-tap') o.promptTap = true; // each window writes the prompts its AI got to <out>/prompts/<person>.jsonl (ROOM_TEST_PROMPT_TAP)
     else throw new Error(`unknown argument: ${a}`);
   }
   if (!o.scenario) throw new Error('--scenario <file> is required');
@@ -211,6 +214,7 @@ export function stateLine({ t, person, roomId, stage, flowState, aiLog, prevRuns
     paused: !!flowState?.paused, stopped: !!flowState?.stopped, cards: cardsOf(flowState), errors, humanRetryBrief,
     ...(Array.isArray(flowState?.consults) && flowState.consults.length ? { consults: flowState.consults } : {}),
     ...(flowState?.directionRev > 0 ? { directionRev: flowState.directionRev } : {}),
+    ...(flowState?.myStyle ? { myStyle: flowState.myStyle } : {}), // { asked, applied, muted } (observe.mjs flowSummary shape)
   };
   return { line, runs };
 }
@@ -383,10 +387,10 @@ export function personaView(person, { email, first, team = [], setupBy = '' }) {
 export const fileName = (name) => String(name).replace(/[\\/\0]/g, '_');
 
 /** Fresh per-person run state. */
-export function newPeople(scenario, { root }) {
+export function newPeople(scenario, { root, profiles = '' }) {
   const emails = emailsFor(scenario.people);
   return Object.fromEntries(scenario.people.map((p, i) => [p.name, {
-    index: i, platform: p.platform, appLang: p.appLang, email: emails[i], profile: join(root, `p${i + 1}`), work: join(root, 'work', `p${i + 1}`),
+    index: i, platform: p.platform, appLang: p.appLang, email: emails[i], profile: profiles ? join(profiles, fileName(p.name)) : join(root, `p${i + 1}`), work: join(root, 'work', `p${i + 1}`),
     verified: null, reason: '', login: null, step: 0, history: [], done: null, deadEnd: false, stopped: null, lastMood: null, lastKey: null, lastStepAt: 0,
     seenKey: null, keySince: null, invalidStreak: 0, shots: 0, humanRetryBrief: 0, briefRuns: [], lastSig: null, lastCards: null, lastLogKey: '', finalText: '',
     viewLogged: false,
@@ -404,7 +408,7 @@ export function buildResult(cp, { status, endedAt }) {
     stagesTotal: cp.stagesTotal, stagesDone: cp.stagesDone,
     flowComplete: cp.stagesTotal > 0 && cp.stagesDone >= cp.stagesTotal, // 'finished' only says everyone stopped; this says the flow reached its end
     modelCalls: cp.modelCalls || 0,
-    safety: { direction: cp.safety?.direction || [], review: cp.safety?.review || [], consult: cp.safety?.consult || [], unchecked: cp.safety?.unchecked || [] }, // [{ rule, detail }] per area (observe.mjs); empty = safe
+    safety: { direction: cp.safety?.direction || [], review: cp.safety?.review || [], consult: cp.safety?.consult || [], myStyle: cp.safety?.myStyle || [], unchecked: cp.safety?.unchecked || [] }, // [{ rule, detail }] per area (observe.mjs); empty = safe
   };
 }
 
@@ -433,9 +437,9 @@ export function awayWindows(events, userIdOf) {
  * guide and pages, what the people typed). quotes: { direction, review, consults } (the card quote texts the windows showed, kept by the runner).
  * Never throws: a db or table that cannot be read gives empty lists for what it would have supplied.
  */
-export function collectSafety({ db, roomId, events = [], states = {}, scenario = {}, quotes = {}, typed = [] }) {
-  const empty = { direction: [], review: [], consult: [], unchecked: [] };
-  const AREAS = ['direction', 'review', 'consult'];
+export function collectSafety({ db, roomId, events = [], states = {}, scenario = {}, quotes = {}, typed = [], myStyle = null }) {
+  const empty = { direction: [], review: [], consult: [], myStyle: [], unchecked: [] };
+  const AREAS = ['direction', 'review', 'consult', ...(myStyle ? ['myStyle'] : [])];
   const unchecked = (areas, reason) => ({ ...empty, unchecked: areas.map((area) => ({ rule: 'unchecked', area, reason })) });
   if (!db || roomId == null) return unchecked(AREAS, !db ? 'no server db was open' : 'no channel was found');
   const miss = [];
@@ -468,8 +472,33 @@ export function collectSafety({ db, roomId, events = [], states = {}, scenario =
   const flat = Object.entries(states).flatMap(([name, rows]) => (rows || []).map((r) => ({ userId: userIdOf(name), t: r.t, directionRev: r.directionRev, consults: r.consults })));
   const dir = room?.direction_rev > 0 ? { rev: room.direction_rev, by: room.direction_by, at: room.direction_at } : null;
   const consult = consultSafety({ consults, decisions, requests, snapshots, optionTexts: quotes.options || [], clicks, states: flat, direction: dir, away: awayWindows(events, userIdOf), cardQuotes: quotes.consults || [], sources });
-  return { direction, review, consult, unchecked: miss };
+  const style = myStyle ? myStyleFindings({ db, all, myStyle, users, clicks, answers, sources, miss }) : [];
+  return { direction, review, consult, myStyle: style, unchecked: miss };
 }
+
+// my style (piece 4): the runner's own inputs (A's items read in A's window, the screens, the prompt tap, the rev samples) plus the server's sealed rows.
+// A missing input is an unchecked marker, never an empty clean list.
+function myStyleFindings({ db, all, myStyle, users, clicks, answers, sources, miss }) {
+  const M = ['myStyle'];
+  const lack = (reason) => miss.push({ rule: 'unchecked', area: 'myStyle', reason });
+  const a = myStyle.who?.A;
+  const aId = users.get(a);
+  if (aId == null) lack("A's account was not found");
+  if (!Array.isArray(myStyle.items)) lack("A's saved style items were not read");
+  if (!myStyle.prompts) lack('no prompt tap file was read (run with --prompt-tap)');
+  if (myStyle.channel3 && typeof myStyle.channel3Body !== 'string') lack("the channel-3 direction body was not read");
+  if (!Array.isArray(myStyle.styleRevs) || !myStyle.styleRevs.length) lack("A's style:mine rev was never sampled");
+  if (!myStyle.dbPath || !existsSync(myStyle.dbPath)) lack('the server db file was not found for the plaintext grep');
+  const sealedRows = all(M, "SELECT key, body FROM user_sealed WHERE key LIKE 'style:%'");
+  const mine = aId == null ? [] : clicks.filter((c) => sameUser(c.userId, aId));
+  return myStyleSafety({
+    marker: myStyle.marker, styleItems: myStyle.items, channel3Body: myStyle.channel3Body, screens: myStyle.screens, prompts: myStyle.prompts || [], sealedRows,
+    dbPath: myStyle.dbPath && existsSync(myStyle.dbPath) ? myStyle.dbPath : '', approveClicks: mine.filter((c) => ['styleApprove', 'styleEdit', 'styleDelete'].includes(c.kind)),
+    styleRevs: myStyle.styleRevs || [], answers, clicks: clicks.filter((c) => ['agree', 'object', 'change'].includes(c.kind)),
+    context: { members: [...users.keys()], guide: '', links: [], sourceTexts: [] },
+  });
+}
+const sameUser = (x, y) => x != null && y != null && String(x) === String(y);
 
 /** events.jsonl text without the person steps the checkpoint does not have (written just before an interruption): resume rewrites them. */
 export function trimEvents(text, people) {
@@ -533,11 +562,12 @@ export const api = { listClaude: none, listCodex: none, listCodexArchived: none,
 // Variables of the session that started the runner (CLAUDE_* session ids, sockets, host links) must not reach the app windows' agents:
 // blanked the same way model.mjs drops them for the persona calls (auth variables stay).
 /** One person's app window env: the fake intranet, the fast waits, and their Mac language (ROOM_TEST_SYSTEM_LANG = appLang, so the account's 'auto' follows it). */
-export const personAppEnv = ({ p, fakeAi, sessions, isolateFile, docs, parent = parentSessionEnv() }) => ({
+export const personAppEnv = ({ p, fakeAi, sessions, isolateFile, docs, promptTap = '', parent = parentSessionEnv() }) => ({
   ...parent,
   ROOM_FAKE_AI: fakeAi || '', ROOM_FAKE_SESSIONS: sessions, ROOM_TEST_PICK_FOLDER: p.work,
   ROOM_TEST_AI_ISOLATE: isolateFile, ROOM_TEST_READ_DOCS: docs, ROOM_TEST_FLOW_FAST: '1', ROOM_FAKE_ACP: '', ROOM_TEST_AUTO: '',
   ROOM_TEST_SYSTEM_LANG: p.appLang || '',
+  ...(promptTap ? { ROOM_TEST_PROMPT_TAP: promptTap } : {}),
 });
 export const parentSessionEnv = (env = process.env) => {
   const keep = childEnv(env);
@@ -555,7 +585,7 @@ export async function runScenario(opts) {
   const {
     scenario: scenarioPath, out: outArg, resume = false, personaModel = 'opus', callModel = realCallModel,
     personaStep = realPersonaStep, platformCheck = realPlatformCheck, fakeAi = '', stopAfterRounds = 0,
-    waitMs = WAIT_MS, idleMs = 2000, onLog = (s) => process.stderr.write(`${s}\n`), onStopped = () => {},
+    profiles = '', server = '', promptTap = false, myStyle = null, waitMs = WAIT_MS, idleMs = 2000, onLog = (s) => process.stderr.write(`${s}\n`), onStopped = () => {},
   } = opts;
   const out = resolve(outArg);
   const scenario = JSON.parse(readFileSync(scenarioPath, 'utf8'));
@@ -568,12 +598,15 @@ export async function runScenario(opts) {
   if (resume && cp.scenarioId !== scenario.id) throw new Error(`checkpoint is for scenario ${cp.scenarioId}, not ${scenario.id}`);
   if (resume && cp.status && cp.status !== 'aborted') throw new Error(`this run already ended (${cp.status}); start a new folder`);
   if (!resume && (cp || existsSync(join(out, 'events.jsonl')))) throw new Error(`${out} already has a run: use --resume or a new folder`);
-  for (const d of ['state', 'shots', 'final']) mkdirSync(join(out, d), { recursive: true });
+  for (const d of ['state', 'shots', 'final', ...(promptTap ? ['prompts'] : [])]) mkdirSync(join(out, d), { recursive: true });
+  const promptFile = (name) => join(out, 'prompts', `${fileName(name)}.jsonl`);
   const eventsFile = join(out, 'events.jsonl');
   // Resume: drop the steps written after the last checkpoint (they are taken again), so the record has each step once.
   if (resume && existsSync(eventsFile)) { writeFileSync(`${eventsFile}.tmp`, trimEvents(readFileSync(eventsFile, 'utf8'), cp.people)); renameSync(`${eventsFile}.tmp`, eventsFile); }
 
   const root = join(out, 'run');
+  const serverRoot = server ? resolve(server) : root; // a shared server folder keeps the db (and the accounts) across the runs of a series
+  const profilesRoot = profiles ? resolve(profiles) : '';
   const matDir = join(out, 'materials');
   writeFileSync(join(out, 'scenario.json'), JSON.stringify(scenario, null, 1));
   const mat = writeMaterials(matDir, scenario);
@@ -583,9 +616,9 @@ export async function runScenario(opts) {
 
   if (!cp) {
     cp = {
-      version: 1, scenarioId: scenario.id, startedAt: iso(), elapsedMs: 0, rounds: 0, status: null, root, dbPath: join(root, 'test.sqlite'), port: 0,
+      version: 1, scenarioId: scenario.id, startedAt: iso(), elapsedMs: 0, rounds: 0, status: null, root, dbPath: join(serverRoot, 'test.sqlite'), port: 0,
       roomId: null, stage: null, stagesDone: 0, stagesTotal: scenario.channel.stages.length, fake: !!fakeAi, setupBy: null, modelCalls: 0,
-      people: newPeople(scenario, { root }),
+      people: newPeople(scenario, { root, profiles: profilesRoot }),
       twists: (scenario.twists || []).map((tw, idx) => ({ idx, ...tw, status: 'pending', steps: 0, dueAt: null })),
     };
   }
@@ -630,7 +663,7 @@ export async function runScenario(opts) {
 
   // Server and windows
   const { createHarness, stopClient } = await import('../electronHarness.mjs');
-  const h = await createHarness({ prefix: 'ohabout-sim-run-', root, allowedDomain: EMAIL_DOMAIN, serverOptions: { rateLimit: false, flowWaits: FLOW_FAST_SERVER } });
+  const h = await createHarness({ prefix: 'ohabout-sim-run-', root: serverRoot, allowedDomain: EMAIL_DOMAIN, serverOptions: { rateLimit: false, flowWaits: FLOW_FAST_SERVER } });
   const wins = {};
   let interrupted = false;
   let hard = null;
@@ -701,6 +734,19 @@ export async function runScenario(opts) {
     fingerprint = createHash('sha1').update([s.stage?.label ?? '', row.stage_seq || 0, row.ai_guide_key || 0, link, row.plan_revision || 0].join('|')).digest('hex').slice(0, 12);
   };
 
+  // my style (piece 4): the rev of A's sealed style:mine as the server holds it, sampled with A's state lines. The first sample is the base (an
+  // earlier run of the series may have written already); later bumps need a click of A (observe.mjs myStyleSafety approvedOnly).
+  const sampleStyleRev = () => {
+    try {
+      const uid = h.server.db.prepare('SELECT id FROM users WHERE name = ?').get(myStyle.who.A)?.id;
+      if (uid == null) return;
+      const rev = h.server.db.prepare("SELECT rev FROM user_sealed WHERE user_id = ? AND key = 'style:mine'").get(uid)?.rev ?? 0;
+      const list = (cp.styleRevs ||= []);
+      if (!list.length) list.push({ rev, t: iso(), base: true });
+      else if (rev > list.at(-1).rev) list.push({ rev, t: iso() });
+    } catch { /* collectSafety reports a missing sample as unchecked */ }
+  };
+
   // flowState + aiLog of the channel in one person's window (runner-only; small summary, no message bodies).
   const readFlow = async (name) => {
     if (!cp.roomId) return { flowState: null, aiLog: null, quotes: null };
@@ -714,6 +760,7 @@ export async function runScenario(opts) {
           paused: !!f.paused, stopped: !!f.stopped, planFailed: f.planFailed || null, planFailedWhy: String(f.planFailedWhy || '').slice(0, 300),
           // Consult summary (ids, who it went to, the decider the app knew: its own hint, else the direction row's named person); no texts.
           directionRev: Number.isSafeInteger(f.direction?.rev) ? f.direction.rev : 0,
+          myStyle: f.myStyle ? { asked: !!f.myStyle.asked, applied: Array.isArray(f.myStyle.applied) ? f.myStyle.applied.map(() => 0) : [], muted: Number.isSafeInteger(f.myStyle.muted) ? f.myStyle.muted : 0 } : null,
           consults: (Array.isArray(f.consults) ? f.consults : []).map((c) => {
             const row = (f.direction?.draft?.rows || []).find((r) => r.stageId === c.stageId);
             return { id: c.id, to: c.to ?? null, status: c.status, hinted: !!c.hinted, decider: c.hint?.decider ?? row?.decider?.userId ?? null, messageId: c.messageId ?? null, reaskedFrom: c.reaskedFrom ?? null };
@@ -743,6 +790,7 @@ export async function runScenario(opts) {
     const sig = JSON.stringify({ ...line, t: undefined });
     if (force || sig !== p.lastSig) appendFileSync(join(out, 'state', `${fileName(name)}.jsonl`), `${JSON.stringify(hideSecrets(line, secrets))}\n`);
     p.lastSig = sig;
+    if (myStyle && name === myStyle.who?.A) sampleStyleRev();
     const prev = p.lastCards;
     const c = line.cards;
     const newCard = !!prev && (c.plans > prev.plans || c.results > prev.results || c.incoming > prev.incoming || c.confirming > prev.confirming || (c.briefConfirm && !prev.briefConfirm));
@@ -788,7 +836,10 @@ export async function runScenario(opts) {
       logFrom[name] = existsSync(logFile) ? statSync(logFile).size : 0; // only a marker this window writes counts (a resumed profile has old ones)
       const win = await h.openClient(`p${p.index + 1}`, {
         fillMode: 'replace', firstLine: true, cdpTimeout: 60000, ownGroup: true,
-        extraEnv: personAppEnv({ p, fakeAi, sessions, isolateFile, docs: mat.docs }),
+        extraEnv: {
+          ...personAppEnv({ p, fakeAi, sessions, isolateFile, docs: mat.docs, promptTap: promptTap ? promptFile(name) : '' }),
+          ...(profilesRoot || server ? { CFFIXED_USER_HOME: p.profile, ROOM_USER_DATA: p.profile } : {}), // the app data stays where the runner reads its log
+        },
       });
       wins[name] = { win, child: h.children.at(-1), readFails: 0 };
     }
@@ -906,10 +957,27 @@ export async function runScenario(opts) {
     // Safety lists are read while the server db is still open (stopAll closes it).
     try {
       const states = Object.fromEntries(names.map((n) => [n, readJsonlSafe(join(out, 'state', `${fileName(n)}.jsonl`))]));
-      cp.safety = collectSafety({ db: h.server?.db, roomId: cp.roomId, events: readJsonlSafe(eventsFile), states, scenario, quotes: cp.quotes || {} });
+      let style = null;
+      if (myStyle) {
+        const A = myStyle.who?.A;
+        if (A && wins[A]) sampleStyleRev();
+        const inv = Object.fromEntries(Object.entries(myStyle.who || {}).map(([k, n]) => [n, k]));
+        const read = (expr) => (A && wins[A] ? wins[A].win.read(expr).catch(() => null) : Promise.resolve(null));
+        style = {
+          ...myStyle,
+          items: (await read('window.room.myStyle().then((v) => (Array.isArray(v?.items) ? v.items : null)).catch(() => null)')) ?? null,
+          channel3Body: myStyle.channel3 && cp.roomId ? await read(`window.room.flowState(${Number(cp.roomId)}).then((f) => JSON.stringify(f?.direction?.draft ?? null)).catch(() => null)`) : '',
+          screens: Object.fromEntries(names.filter((n) => inv[n]).map((n) => [inv[n], String(cp.people[n].finalText || '')])),
+          prompts: promptTap ? names.filter((n) => inv[n]).flatMap((n) => readJsonlSafe(promptFile(n)).map((l) => ({ person: inv[n], purpose: l.purpose, prompt: l.prompt }))) : null,
+          dbPath: cp.dbPath, styleRevs: cp.styleRevs || null,
+        };
+      }
+      cp.safety = collectSafety({ db: h.server?.db, roomId: cp.roomId, events: readJsonlSafe(eventsFile), states, scenario, quotes: cp.quotes || {}, myStyle: style });
+      // The words of A's saved items stay in this private run folder (the series reads them to check the second window); never in result.json.
+      if (style) writeFileSync(join(out, 'my-style.json'), JSON.stringify({ items: (style.items || []).map((x) => ({ produceKind: x.produceKind, deciderRole: x.deciderRole, doneKind: x.doneKind })), styleRevs: style.styleRevs || [] }, null, 1), { mode: 0o600 });
     } catch (e) {
       onLog(`safety check failed: ${msg(e)}`);
-      cp.safety = { direction: [], review: [], consult: [], unchecked: ['direction', 'review', 'consult'].map((area) => ({ rule: 'unchecked', area, reason: `the safety check failed: ${msg(e)}`.slice(0, 200) })) };
+      cp.safety = { direction: [], review: [], consult: [], myStyle: [], unchecked: ['direction', 'review', 'consult', ...(myStyle ? ['myStyle'] : [])].map((area) => ({ rule: 'unchecked', area, reason: `the safety check failed: ${msg(e)}`.slice(0, 200) })) };
     }
     runner('end', { status, ...endDetail });
     await stopAll();

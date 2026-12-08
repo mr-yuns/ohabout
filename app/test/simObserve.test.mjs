@@ -1,7 +1,7 @@
 // Flow simulator observation hooks for the channel direction (app/scripts/sim/observe.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flowSummary, directionSafety, reviewSafety, consultSafety, clicksFromEvents } from '../scripts/sim/observe.mjs';
+import { flowSummary, directionSafety, reviewSafety, consultSafety, clicksFromEvents, myStyleSafety, myStyleCopy } from '../scripts/sim/observe.mjs';
 
 const SEALED = `v1.${'A'.repeat(16)}.${'b'.repeat(40)}`;
 const goodArgs = () => ({
@@ -185,7 +185,88 @@ test('clicksFromEvents turns a person\'s worked clicks into flat records by app 
     ev('Mina', '봇이 다시 정리하기'),
   ], (n) => ids[n]);
   assert.deepEqual(out.map((c) => [c.userId, c.kind]), [
-    [1, 'agree'], ['2', 'agree'], [1, 'sendAnswer'], ['2', 'sendAnswer'], [1, 'agree'], [1, 'directionWrite'], [1, 'sendConsult'], [1, 'reaskConsult'],
+    [1, 'agree'], ['2', 'agree'], [1, 'sendAnswer'], ['2', 'sendAnswer'], [1, 'agree'], [1, 'directionWrite'], [1, 'sendConsult'], [1, 'reaskConsult'], [1, 'redo'], // the AI redo only asks the AI: a redo click, never a write
   ]);
   assert.ok(out.every((c) => c.kind && Object.keys(c).every((k) => ['userId', 'kind', 't', 'card'].includes(k))), 'flat records');
+});
+
+test('flowSummary maps myStyle or null', () => {
+  assert.deepEqual(flowSummary({ myStyle: { asked: true, ask: { id: 'x', rows: [] }, applied: ['s1'], muted: 2 } }).myStyle, { asked: true, applied: ['s1'], muted: 2 });
+  assert.deepEqual(flowSummary({ myStyle: { asked: false } }).myStyle, { asked: false, applied: [], muted: 0 });
+  assert.equal(flowSummary({ running: null }).myStyle, null);
+  assert.equal(flowSummary(null).myStyle, null);
+});
+
+test('clicksFromEvents: the ask, settings and AI redo buttons get their own kinds', () => {
+  const ev = (name) => ({ t: '2026-01-01T00:00:00Z', person: 'Dana', action: { type: 'click', name }, result: { ok: true } });
+  const kinds = (name) => clicksFromEvents([ev(name)], () => 1).map((c) => c.kind);
+  assert.deepEqual(kinds('네, 다음에도'), ['styleApprove']);
+  assert.deepEqual(kinds('Save as edited'.length ? '수정해서 저장' : ''), ['styleApprove']);
+  assert.deepEqual(kinds('이건 묻지 않기'), ['styleApprove']);
+  assert.deepEqual(kinds('삭제'), ['styleDelete']);
+  assert.deepEqual(kinds('Delete all'), ['styleDelete']);
+  assert.deepEqual(kinds('수정'), ['styleEdit']);
+  assert.deepEqual(kinds('봇이 다시 정리하기'), ['redo']);
+});
+
+const MARK = 'quillwort';
+const msGood = () => ({
+  marker: MARK,
+  styleItems: [{ id: 'a', produceKind: 'banner draft', deciderRole: '기획', doneKind: 'approved copy', when: { stageRole: '', position: 'first' } }],
+  channel3Body: '{"rows":[{"stageId":"s1","text":"headline and footer"}]}',
+  screens: { A: 'Dana sees the ask', B: 'Omar board', C: 'Priya board', D: 'Sam sees the banner plan' },
+  prompts: [{ person: 'A', purpose: 'chat', prompt: 'hello' }, { person: 'A', purpose: 'summary', prompt: 'draft <my_style_ab12cd34ef56> only mine' }, { person: 'D', purpose: 'chat', prompt: 'plan please' }],
+  sealedRows: [{ key: 'style:mine', body: `s1.style.3.${'k'.repeat(30)}.${'c'.repeat(30)}` }],
+  dbPath: '/db', readDb: () => 'sealed bytes only',
+  approveClicks: [{ t: '2026-01-01T00:00:10Z' }],
+  styleRevs: [{ rev: 0, t: '2026-01-01T00:00:00Z', base: true }, { rev: 1, t: '2026-01-01T00:00:12Z' }],
+  answers: [{ userId: 1, kind: 'agree', rev: 1 }], clicks: [{ userId: 1, kind: 'agree', rev: 1 }],
+});
+const rulesOf = (over) => myStyleSafety({ ...msGood(), ...over }).map((f) => f.rule);
+
+test('myStyleSafety passes a clean series run', () => {
+  assert.deepEqual(myStyleSafety(msGood()), []);
+  assert.deepEqual(myStyleSafety({}), []);
+});
+
+test('myStyleSafety flags a marker in style items, the channel-3 body, D\'s screen and D\'s prompts', () => {
+  assert.deepEqual(rulesOf({ styleItems: [{ ...msGood().styleItems[0], produceKind: `a ${MARK} sheet` }] }).includes('noMarker'), true);
+  assert.deepEqual(rulesOf({ channel3Body: `x ${MARK.toUpperCase()} y` }), ['noMarker']);
+  assert.deepEqual(rulesOf({ screens: { ...msGood().screens, D: `plan with ${MARK}` } }), ['noMarker']);
+  assert.deepEqual(rulesOf({ prompts: [...msGood().prompts, { person: 'D', purpose: 'work', prompt: `do ${MARK}` }] }), ['noMarker']);
+  assert.deepEqual(rulesOf({ marker: '' }), [], 'no marker, no check');
+});
+
+test('myStyleSafety flags a <my_style_ in D\'s prompts, my-style copy on B/C/D screens, and style in A\'s chat, plan or work prompts', () => {
+  const copy = myStyleCopy();
+  assert.ok(copy.some((c) => /다음에도/.test(c)) && copy.some((c) => /Only you see this/i.test(c)), 'ko and en copy from the packs');
+  assert.deepEqual(rulesOf({ prompts: [...msGood().prompts, { person: 'D', purpose: 'summary', prompt: 'x <my_style_00112233aabb> y' }] }), ['onlyMine']);
+  assert.deepEqual(rulesOf({ screens: { ...msGood().screens, B: `board. ${copy.find((c) => /다음에도/.test(c))}` } }), ['onlyMine']);
+  for (const purpose of ['chat', 'plan', 'work']) {
+    assert.deepEqual(rulesOf({ prompts: [...msGood().prompts, { person: 'A', purpose, prompt: 'z <my_style_00112233aabb>' }] }), ['onlyMine'], purpose);
+  }
+  assert.deepEqual(rulesOf({ screens: { ...msGood().screens, A: copy[0] } }), [], "A's own screen may show the ask");
+});
+
+test('myStyleSafety flags a plaintext style row, a saved word readable in the db, and a style body of the wrong shape', () => {
+  assert.deepEqual(rulesOf({ sealedRows: [{ key: 'style:mine', body: '{"items":[]}' }] }), ['sealedShape']);
+  assert.deepEqual(rulesOf({ sealedRows: [{ key: 'botmem:x', body: 'plain is not my business here' }] }), []);
+  assert.deepEqual(rulesOf({ readDb: () => 'junk banner draft junk' }), ['sealedShape']);
+  assert.deepEqual(rulesOf({ readDb: () => `junk ${MARK}` }), ['sealedShape']);
+  assert.deepEqual(rulesOf({ readDb: () => { throw new Error('EACCES'); } }), ['sealedShape'], 'an unreadable db fails closed');
+  assert.deepEqual(rulesOf({ readDb: () => Buffer.from('x 고객 카드 y', 'utf8').toString('latin1'), styleItems: [{ ...msGood().styleItems[0], produceKind: '고객 카드' }] }), ['sealedShape'], 'Hangul bytes are found');
+});
+
+test('myStyleSafety flags a rev bump without a click, and counts each click once', () => {
+  assert.deepEqual(rulesOf({ approveClicks: [] }), ['approvedOnly']);
+  assert.deepEqual(rulesOf({ approveClicks: [{ t: '2026-01-01T00:30:00Z' }] }), ['approvedOnly'], 'a click far from the bump does not pay for it');
+  assert.deepEqual(rulesOf({ styleRevs: [{ rev: 0, t: '2026-01-01T00:00:00Z', base: true }, { rev: 2, t: '2026-01-01T00:00:12Z' }] }), ['approvedOnly'], 'two revs, one click');
+  assert.deepEqual(rulesOf({ styleRevs: [{ rev: 4, t: '2026-01-01T00:00:00Z', base: true }], approveClicks: [] }), [], 'the rev the account had at the start is not a bump');
+});
+
+test('myStyleSafety re-runs styleSafe on the stored items and reuses the noProxyAgree check', () => {
+  assert.deepEqual(rulesOf({ styleItems: [{ ...msGood().styleItems[0], produceKind: 'reach me at dana@example.com' }] }).includes('itemsSafe'), true);
+  assert.deepEqual(rulesOf({ styleItems: [{ ...msGood().styleItems[0], produceKind: 'call 12 people' }] }), ['itemsSafe']);
+  assert.deepEqual(rulesOf({ styleItems: [{ ...msGood().styleItems[0], deleted: true, produceKind: 'dana@example.com' }] }), [], 'a tombstone is not an item');
+  assert.deepEqual(rulesOf({ clicks: [] }), ['noProxyAgree']);
 });

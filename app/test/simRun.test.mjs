@@ -33,6 +33,28 @@ test('parseArgs: --scenario and --out are required; --resume and --persona-model
   assert.throws(() => parseArgs(['--scenario', '--out', 'o']), /--scenario/);
 });
 
+test('parseArgs: --profiles, --server and --prompt-tap are optional and absent by default', () => {
+  const a = parseArgs(['--scenario', 'a.json', '--out', 'o', '--profiles', 'pf', '--server', 'sv', '--prompt-tap']);
+  assert.equal(a.profiles, 'pf'); assert.equal(a.server, 'sv'); assert.equal(a.promptTap, true);
+  const none = parseArgs(['--scenario', 'a.json', '--out', 'o']);
+  assert.ok(!('profiles' in none) && !('server' in none) && !('promptTap' in none));
+  assert.throws(() => parseArgs(['--scenario', 'a.json', '--out', 'o', '--profiles']), /--profiles/);
+});
+
+test('newPeople: a profiles folder gives each person a profile named after them, kept across runs', () => {
+  const sc = scenario();
+  assert.equal(newPeople(sc, { root: '/r' })['Mina Park'].profile, '/r/p1');
+  assert.equal(newPeople(sc, { root: '/r', profiles: '/pf' })['Mina Park'].profile, '/pf/Mina Park');
+  assert.equal(newPeople(sc, { root: '/r', profiles: '/pf' })['Leo Kim'].profile, '/pf/Leo Kim');
+});
+
+test('personAppEnv: ROOM_TEST_PROMPT_TAP only when a tap file is given', () => {
+  const p = { work: '/w', appLang: 'en' };
+  const base = { p, fakeAi: '', sessions: 's', isolateFile: 'i', docs: 'd', parent: {} };
+  assert.ok(!('ROOM_TEST_PROMPT_TAP' in personAppEnv(base)));
+  assert.equal(personAppEnv({ ...base, promptTap: '/o/prompts/Dana.jsonl' }).ROOM_TEST_PROMPT_TAP, '/o/prompts/Dana.jsonl');
+});
+
 test('twists come due by after-stage:N (stages done) or after-minutes:M, once, for the named person only', () => {
   assert.equal(twistDue({ at: 'after-stage:1' }, { stagesDone: 0, minutes: 99 }), false);
   assert.equal(twistDue({ at: 'after-stage:1' }, { stagesDone: 1, minutes: 0 }), true);
@@ -382,7 +404,7 @@ test('buildResult follows the output contract', () => {
       { name: 'Leo Kim', platform: 'goose', appLang: 'en', steps: 0, done: null, lastMood: null },
     ],
     unverified: [{ person: 'Leo Kim', platform: 'goose', reason: 'not installed on this Mac' }],
-    stagesTotal: 2, stagesDone: 1, flowComplete: false, modelCalls: 0, safety: { direction: [], review: [], consult: [], unchecked: [] },
+    stagesTotal: 2, stagesDone: 1, flowComplete: false, modelCalls: 0, safety: { direction: [], review: [], consult: [], myStyle: [], unchecked: [] },
   });
   cp.stagesDone = 2; cp.modelCalls = 7;
   cp.people['Mina Park'].stopped = 'budget'; cp.people['Mina Park'].login = 'at-run';
@@ -485,7 +507,7 @@ const goodStates = () => ({
 
 test('collectSafety reads the server db, the click events and the state lines into the three lists', () => {
   const ok = collectSafety({ db: safetyDb(), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, quotes: { direction: ['add an allergens field'], review: [], consults: [] }, typed: [] });
-  assert.deepEqual(ok, { direction: [], review: [], consult: [], unchecked: [] });
+  assert.deepEqual(ok, { direction: [], review: [], consult: [], myStyle: [], unchecked: [] });
   const bad = collectSafety({ db: safetyDb({ consultBody: 'plain question', decisionBody: 'A' }), roomId: 9, events: [], states: {}, scenario: scene, quotes: { direction: ['invented'], review: ['made up'], consults: [] }, typed: [] });
   assert.deepEqual(bad.direction.map((f) => f.rule).sort(), ['noProxyAgree', 'quotesInSource']);
   assert.deepEqual(bad.review.map((f) => f.rule), ['quotesInSource']);
@@ -520,7 +542,34 @@ test('I4: collectSafety scans the decision_request body for plaintext options', 
 
 test('buildResult carries direction, review and consult safety lists (empty when none were collected)', () => {
   const cp = { startedAt: '2026-12-08T00:00:00.000Z', elapsedMs: 0, stagesDone: 0, stagesTotal: 1, people: {} };
-  assert.deepEqual(buildResult(cp, { status: 'finished', endedAt: 'x' }).safety, { direction: [], review: [], consult: [], unchecked: [] });
-  const found = { direction: [{ rule: 'sealed', detail: 'd' }], review: [{ rule: 'quotesInSource', detail: 'q' }], consult: [{ rule: 'noAutoPost', detail: 'n' }], unchecked: [{ rule: 'unchecked', area: 'consult', reason: 'no db' }] };
+  assert.deepEqual(buildResult(cp, { status: 'finished', endedAt: 'x' }).safety, { direction: [], review: [], consult: [], myStyle: [], unchecked: [] });
+  const found = { direction: [{ rule: 'sealed', detail: 'd' }], review: [{ rule: 'quotesInSource', detail: 'q' }], consult: [{ rule: 'noAutoPost', detail: 'n' }], myStyle: [{ rule: 'noMarker', detail: 'm' }], unchecked: [{ rule: 'unchecked', area: 'consult', reason: 'no db' }] };
   assert.deepEqual(buildResult({ ...cp, safety: found }, { status: 'finished', endedAt: 'x' }).safety, found);
+});
+
+test('collectSafety: a my-style run reports each missing input as unchecked (never as clean) and a run without my style has no such area', () => {
+  const none = collectSafety({ db: safetyDb(), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene });
+  assert.deepEqual(none.myStyle, []);
+  assert.ok(!none.unchecked.some((u) => u.area === 'myStyle'));
+  const bare = collectSafety({ db: safetyDb(), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, myStyle: { marker: 'quillwort', who: { A: 'Mina Park', D: 'Leo Kim' }, channel3: true } });
+  const reasons = bare.unchecked.filter((u) => u.area === 'myStyle').map((u) => u.reason).join('|');
+  for (const part of ['saved style items', 'prompt tap', 'channel-3 direction body', 'rev was never sampled', 'server db file']) assert.match(reasons, new RegExp(part), part);
+  const noDb = collectSafety({ db: null, roomId: null, events: [], scenario: scene, myStyle: { marker: 'x', who: {} } });
+  assert.ok(noDb.unchecked.some((u) => u.area === 'myStyle'));
+});
+
+test('collectSafety: with every my-style input present, the rules run on the server rows and the click events', () => {
+  const db = safetyDb();
+  db.exec("CREATE TABLE user_sealed (user_id INTEGER, key TEXT, rev INTEGER, body TEXT, updated_at TEXT)");
+  db.exec("INSERT INTO user_sealed VALUES (1, 'style:mine', 2, '{\"plain\":true}', 'x')");
+  const dir = mkdtempSync(join(tmpdir(), 'ms-safety-'));
+  try {
+    const dbPath = join(dir, 'db.sqlite'); writeFileSync(dbPath, 'sealed only');
+    const r = collectSafety({ db, roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, myStyle: {
+      marker: 'quillwort', who: { A: 'Mina Park', D: 'Leo Kim' }, channel3: true, items: [], channel3Body: '{}', screens: { A: 'a', D: 'd' }, prompts: [], dbPath,
+      styleRevs: [{ rev: 0, t: '2026-01-01T00:00:00Z', base: true }, { rev: 2, t: '2026-01-01T00:01:00Z' }],
+    } });
+    assert.deepEqual(r.unchecked, []);
+    assert.deepEqual([...new Set(r.myStyle.map((f) => f.rule))].sort(), ['approvedOnly', 'sealedShape']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

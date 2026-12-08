@@ -4,14 +4,15 @@
 //   ROOM_TEST_READ_DOCS=<folder>     channel links are read from <folder>/<host>/<path> instead of the network
 //   ROOM_TEST_FLOW_FAST=1            the flow's human waits (5 min, 30 min, 2 min, ...) use the short FLOW_FAST values
 //   ROOM_TEST_SYSTEM_LANG=<code>     the simulated person's Mac language (a registered language pack code): the account's 'auto' resolves from it
+//   ROOM_TEST_PROMPT_TAP=<file>     every AI run (native or ACP) appends {roomId, purpose, prompt} as one JSONL line to <file> (created 0600) before it runs; local file only
 // Read with the devEnv rule of main.mjs: a packaged app ignores all of them.
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isLocale } from '../core/i18n/locale.mjs';
 import { join, relative, isAbsolute, resolve, sep } from 'node:path';
 
-const OFF = Object.freeze({ isolate: null, readDocs: '', flowFast: false, quiet: false, systemLang: '' });
+const OFF = Object.freeze({ isolate: null, readDocs: '', flowFast: false, quiet: false, systemLang: '', promptTap: '' });
 
 /** The sim hooks of this run. packaged: app.isPackaged (then every hook is off and nothing is read). A broken isolate file throws. */
 export function readSimHooks({ packaged, env = {}, readFile: read = (p) => readFileSync(p, 'utf8') } = {}) {
@@ -22,13 +23,14 @@ export function readSimHooks({ packaged, env = {}, readFile: read = (p) => readF
   const flowFast = get('ROOM_TEST_FLOW_FAST') === '1';
   const lang = get('ROOM_TEST_SYSTEM_LANG');
   const systemLang = isLocale(lang) ? lang : '';
+  const promptTap = get('ROOM_TEST_PROMPT_TAP');
   let isolate = null;
   if (file) {
     let text;
     try { text = read(file); } catch (e) { throw new Error(`ROOM_TEST_AI_ISOLATE: cannot read ${file}: ${e?.message || e}`); }
     isolate = { file, mcpServers: parseServers(text, file) };
   }
-  return { isolate, readDocs, flowFast, systemLang, quiet: !!(file || readDocs || get('ROOM_TEST_FLOW_FAST')) };
+  return { isolate, readDocs, flowFast, systemLang, promptTap, quiet: !!(file || readDocs || promptTap || get('ROOM_TEST_FLOW_FAST')) };
 }
 
 // { "mcpServers": { name: { command, args?, env? } | { type: "http", url, headers? } } } (the .mcp.json shape) → normalized servers
@@ -44,6 +46,34 @@ function parseServers(text, file) {
     if (typeof s?.url === 'string' && s.url) out[name] = { type: s.type === 'sse' ? 'sse' : 'http', url: s.url, headers: strings(s.headers) };
     else if (typeof s?.command === 'string' && s.command) out[name] = { type: 'stdio', command: s.command, args: Array.isArray(s.args) ? s.args.map(String) : [], env: strings(s.env) };
     else throw new Error(`ROOM_TEST_AI_ISOLATE: ${name} needs command or url`);
+  }
+  return out;
+}
+
+/**
+ * ROOM_TEST_PROMPT_TAP: wraps every runner of the Orchestrator (claude, codex, acp, the side and shell ones) so each run that carries a prompt first
+ * appends one JSONL line { roomId, purpose, prompt, runner } to `file` (created 0600, local only, no network). roomId comes from o.roomId or a
+ * "room:<id>" scope (null when the run has none); purpose is the run's mode (chat, work, plan, summary, ask, ...). A tap that cannot write never
+ * stops the run. Runners that take no prompt (acpClose, acpList, ...) pass through unchanged. Dev builds only: the caller passes a file only
+ * when readSimHooks gave one.
+ */
+export function tapRunners(runners, file, { append = appendFileSync, chmod = chmodSync } = {}) {
+  if (!file) return runners;
+  const out = {};
+  for (const [id, fn] of Object.entries(runners || {})) {
+    if (typeof fn !== 'function') { out[id] = fn; continue; }
+    out[id] = (...args) => {
+      const o = args[0];
+      if (o && typeof o === 'object' && typeof o.prompt === 'string') {
+        try {
+          const m = /^room:(\d+)$/.exec(String(o.scope || ''));
+          const roomId = Number.isSafeInteger(o.roomId) ? o.roomId : m ? Number(m[1]) : null;
+          append(file, `${JSON.stringify({ roomId, purpose: String(o.purpose || o.mode || ''), prompt: o.prompt, runner: id })}\n`, { mode: 0o600 });
+          chmod(file, 0o600);
+        } catch { /* the tap is an observation only */ }
+      }
+      return fn(...args);
+    };
   }
   return out;
 }
