@@ -21,7 +21,7 @@ import { inviteTokenFromUrl, pendingInvite } from '../core/inviteLinks.mjs';
 import { svcRunFromUrl } from '../core/serviceBotText.mjs';
 import { rememberServerId, scopeBaseFor, validServerId } from './serverScope.mjs';
 import { Orchestrator } from './orchestrator.mjs';
-import { claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, claudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
+import { claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, followedClaudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
 import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
 import { DEST_LABEL, parseRuleAnswer } from './ai/permissionRules.mjs';
 import { elicitFields, elicitContent } from './ai/elicit.mjs';
@@ -3645,7 +3645,7 @@ handle('ai:info', async (rawAi, force, rawScope) => {
   const options = normalizeAiOptions(ai, currentOptions(ai, scope), info.models);
   // Codex 계획 모드를 이 Codex 가 알려 주지 않으면(실험 API 를 받지 않는 판) 고른 계획 모드는 보이지 않게 끔
   if (ai === 'codex' && !info.planMode) options.collab = '';
-  const userMode = ai === 'claude' && FOLLOW_MODES.has(claudeUserMode()) ? claudeUserMode() : '';
+  const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
   return { ...info, model: options.model, options, userMode };
 });
 // 한 플랫폼의 사용 한도(대화 화면의 사용량 메뉴·/status). ACP 에이전트는 ai:info 와 따로 읽어 느린 CLI 가 모델 고르기를 막지 않게 해요.
@@ -3733,7 +3733,7 @@ handle('ai:models', async (rawAi, force) => {
   }
   const list = await modelCatalog.list(ai, { force: force === true });
   const options = normalizeAiOptions(ai, storedAiOptions(store.get('prefs') || {}, ai), list.models);
-  const userMode = ai === 'claude' && FOLLOW_MODES.has(claudeUserMode()) ? claudeUserMode() : '';
+  const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
   return { ...list, options, userMode };
 });
 

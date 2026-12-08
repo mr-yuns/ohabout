@@ -23,7 +23,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CONTINUATION_LOG } from '../../electron/ai/acp.mjs';
-import { ACP_MCP_PATHS, acpMcpProblems, SIM_ISOLATION_LOG, simIsolationLogged } from '../../electron/simHooks.mjs';
+import { ACP_MCP_PATHS, ACP_INSTRUCTION_PATHS, acpMcpProblems, SIM_ISOLATION_LOG, simIsolationLogged } from '../../electron/simHooks.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,7 +43,7 @@ export const mcpConfigProblems = (agent, home = HOME) => acpMcpProblems(agent, {
 function acpPreflight(agent, why) {
   const bad = mcpConfigProblems(agent);
   if (bad.length) throw new Error(`Refusing to run ${agent} (${why}): its own MCP config or personal instructions would load in your real home: ${bad.join(', ')}. Empty or move those files first.`);
-  say({ preflight: 'acp-mcp-config', agent, why, files: ACP_MCP_PATHS[agent].map((f) => `~/${f}`), result: 'absent-or-empty' });
+  say({ preflight: 'acp-mcp-config', agent, why, files: [...ACP_MCP_PATHS[agent], ...(ACP_INSTRUCTION_PATHS[agent] || [])].map((f) => `~/${f}`), result: 'absent-or-empty' });
 }
 
 // 개인 정보 가리기: 메일, 홈 경로, 임시 폴더, 사용자 이름

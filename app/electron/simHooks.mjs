@@ -124,7 +124,8 @@ export const ACP_INSTRUCTION_PATHS = {
 
 /**
  * Why the agent could load the person's own setup (never file contents; labels only: ~/<rel> or <cwd>/<rel>). [] = clean.
- * - MCP config files (ACP_MCP_PATHS) in the home folder and, when cwd is given, the same relative paths under cwd plus <cwd>/.mcp.json.
+ * - MCP config files (ACP_MCP_PATHS) in the home folder and, when cwd is given, the same relative paths under cwd plus <cwd>/.mcp.json
+ *   (~/.mcp.json when cwd is the home folder).
  * - Non-empty personal instruction files or folders (ACP_INSTRUCTION_PATHS) in the home folder.
  * Agents without known paths cannot be checked and always fail.
  */
@@ -132,9 +133,11 @@ export function acpMcpProblems(agent, { home = homedir(), cwd = '', read = (p) =
   const paths = ACP_MCP_PATHS[agent];
   if (!paths) return [`no known MCP config paths for ${agent}`];
   const bad = [];
-  const roots = [['~', home], ...(cwd && resolve(cwd) !== resolve(home) ? [['<cwd>', cwd]] : [])];
+  // A work folder that is the home folder is checked once, as ~, with <cwd>/.mcp.json (= ~/.mcp.json) included.
+  const cwdIsHome = !!cwd && resolve(cwd) === resolve(home);
+  const roots = [['~', home], ...(cwd && !cwdIsHome ? [['<cwd>', cwd]] : [])];
   for (const [label, root] of roots) {
-    for (const rel of label === '<cwd>' ? [...paths, '.mcp.json'] : paths) {
+    for (const rel of label === '<cwd>' || cwdIsHome ? [...paths, '.mcp.json'] : paths) {
       const p = join(root, rel);
       const name = `${label}/${rel}`;
       if (!exists(p)) continue;
@@ -149,13 +152,14 @@ export function acpMcpProblems(agent, { home = homedir(), cwd = '', read = (p) =
       } catch { bad.push(`${name} (not parseable)`); }
     }
   }
-  // A folder counts when any file in it (two levels deep) is non-empty; a file when it has non-blank text.
+  // A folder counts when any file in it (two levels deep) is non-empty, or when a subfolder remains past that limit (fails closed);
+  // a file when it has non-blank text.
   const filled = (p, depth = 0) => {
     let entries;
     try { entries = list(p); } catch {
       try { return !!read(p).trim(); } catch { return true; }
     }
-    return entries.some((e) => (e.isDirectory() ? depth < 2 && filled(join(p, e.name), depth + 1) : (() => { try { return size(join(p, e.name)) > 0; } catch { return true; } })()));
+    return entries.some((e) => (e.isDirectory() ? depth >= 2 || filled(join(p, e.name), depth + 1) : (() => { try { return size(join(p, e.name)) > 0; } catch { return true; } })()));
   };
   for (const rel of ACP_INSTRUCTION_PATHS[agent] || []) {
     const p = join(home, rel);

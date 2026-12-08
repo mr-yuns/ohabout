@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSimHooks, isolatedAiOptions, testDocumentReader, acpMcpProblems, ACP_MCP_PATHS, ACP_INSTRUCTION_PATHS, FLOW_FAST, FLOW_FAST_SERVER, setTestIsolation, testIsolation, SIM_ISOLATION_LOG, simIsolationLogged } from '../electron/simHooks.mjs';
-import { claudeOptions } from '../electron/ai/claude.mjs';
+import { claudeOptions, followedClaudeUserMode } from '../electron/ai/claude.mjs';
 import { codexThreadOptions } from '../electron/ai/codex.mjs';
 import { AcpPool } from '../electron/ai/acp.mjs';
 import { CHAT_PLATFORM_IDS, isAcpPlatform } from '../electron/agentPlatforms.mjs';
@@ -243,7 +243,7 @@ test('spike harness: brief-only stays the default, ROOM_TEST_AI_ISOLATE makes th
   const src = readFileSync(new URL('../scripts/sim/spike.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /isolate hook is not implemented yet/);
   assert.match(src, /const isolated = !!process\.env\.ROOM_TEST_AI_ISOLATE;/);
-  assert.match(src, /import \{ ACP_MCP_PATHS, acpMcpProblems, SIM_ISOLATION_LOG, simIsolationLogged \} from '\.\.\/\.\.\/electron\/simHooks\.mjs';/);
+  assert.match(src, /import \{ ACP_MCP_PATHS, ACP_INSTRUCTION_PATHS, acpMcpProblems, SIM_ISOLATION_LOG, simIsolationLogged \} from '\.\.\/\.\.\/electron\/simHooks\.mjs';/);
 });
 
 
@@ -301,7 +301,8 @@ test('fix 3: under the hook Claude never follows the person\'s own permission mo
   // The app's own choice for this channel still applies.
   assert.equal(claudeOptions({ ...base, mode: 'chat', aiOptions: { permission: 'acceptEdits' }, testIsolate: ISO }).permissionMode, 'acceptEdits');
   const src = readFileSync(new URL('../electron/ai/claude.mjs', import.meta.url), 'utf8');
-  assert.match(src, /userMode: \(\) => \(testIsolation\(\) \? '' : claudeUserMode\(\)\)/);
+  assert.match(src, /followedClaudeUserMode = \(\) => \(testIsolation\(\) \? '' : claudeUserMode\(\)\)/);
+  assert.match(src, /userMode: \(\) => followedClaudeUserMode\(\)/);
 });
 
 test('fix 4: Codex question runs under the hook get no file servers (like Claude) and the live check allows none', () => {
@@ -336,4 +337,41 @@ test('fix 6: the app logs one marker line when the isolate hook is on; the spike
   const spike = readFileSync(new URL('../scripts/sim/spike.mjs', import.meta.url), 'utf8');
   assert.match(spike, /if \(isolated\) \{\n\s+const marker = join\(h\.root, 'p1', 'logs', 'main\.log'\);\n\s+if \(!simIsolationLogged\(/);
   assert.ok(spike.indexOf('simIsolationLogged(existsSync(marker)') < spike.indexOf("mark('connected'"), 'checked before the channel and its stages');
+});
+
+test('re-review 1: an instruction folder deeper than the walk limit fails closed (a non-empty file 4 levels down counts)', () => {
+  const home = mkdtempSync(join(tmpdir(), 'simhooks-deep-'));
+  mkdirSync(join(home, '.kiro/steering/a/b/c'), { recursive: true });
+  writeFileSync(join(home, '.kiro/steering/a/b/c/rule.md'), 'deep rule');
+  assert.deepEqual(acpMcpProblems('kiro', { home }), ['~/.kiro/steering (personal instructions)']);
+  const shallow = mkdtempSync(join(tmpdir(), 'simhooks-shallow-'));
+  mkdirSync(join(shallow, '.kiro/steering/a'), { recursive: true });
+  writeFileSync(join(shallow, '.kiro/steering/a/empty.md'), '');
+  assert.deepEqual(acpMcpProblems('kiro', { home: shallow }), [], 'empty files within the limit stay fine');
+});
+
+test('re-review 2: when the work folder is the home folder, ~/.mcp.json is still checked', () => {
+  const home = mkdtempSync(join(tmpdir(), 'simhooks-homecwd-'));
+  writeFileSync(join(home, '.mcp.json'), JSON.stringify({ mcpServers: { a: {} } }));
+  assert.deepEqual(acpMcpProblems('cursor', { home, cwd: home }), ['~/.mcp.json (1 MCP server)']);
+  assert.deepEqual(acpMcpProblems('cursor', { home, cwd: `${home}/` }), ['~/.mcp.json (1 MCP server)']);
+  assert.deepEqual(acpMcpProblems('cursor', { home }), [], 'no work folder: home MCP config paths only');
+});
+
+test('re-review 3: under the hook the orchestrator and ai:info never read the person\'s Claude mode', () => {
+  const claude = readFileSync(new URL('../electron/ai/claude.mjs', import.meta.url), 'utf8');
+  assert.match(claude, /export const followedClaudeUserMode = \(\) => \(testIsolation\(\) \? '' : claudeUserMode\(\)\);/);
+  assert.match(claude, /userMode: \(\) => followedClaudeUserMode\(\)/);
+  const orch = readFileSync(new URL('../electron/orchestrator.mjs', import.meta.url), 'utf8');
+  assert.match(orch, /this\.claudeUserMode = deps\.claudeUserMode \|\| followedClaudeUserMode;/);
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /claudeUserMode\(\)/, 'main.mjs reads the mode only through the hook-aware path');
+  assert.equal((main.match(/FOLLOW_MODES\.has\(followedClaudeUserMode\(\)\) \? followedClaudeUserMode\(\) : ''/g) || []).length, 2, 'ai:info and its list twin');
+  setTestIsolation(ISO);
+  try { assert.equal(followedClaudeUserMode(), ''); } finally { setTestIsolation(null); }
+});
+
+test('re-review 4: the spike ACP preflight lists the personal instruction paths it checked too', () => {
+  const spike = readFileSync(new URL('../scripts/sim/spike.mjs', import.meta.url), 'utf8');
+  assert.match(spike, /files: \[\.\.\.ACP_MCP_PATHS\[agent\], \.\.\.\(ACP_INSTRUCTION_PATHS\[agent\] \|\| \[\]\)\]\.map\(\(f\) => `~\/\$\{f\}`\)/);
 });

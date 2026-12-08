@@ -30,7 +30,7 @@ import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RUL
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
-import { runClaude, claudeSide, claudeSessionTitle, renameClaudeSession, forkClaudeSession, claudeSessionMessages, removeTaskSession, claudeUserMode } from './ai/claude.mjs';
+import { runClaude, claudeSide, claudeSessionTitle, renameClaudeSession, forkClaudeSession, claudeSessionMessages, removeTaskSession, followedClaudeUserMode } from './ai/claude.mjs';
 import { runCodex, setCodexThreadName, forkCodexThread, revertCodexThread, codexShell, codexSide, codexTerminals, codexTerminate, codexCleanTerminals, codexGoal, codexThreadTurns } from './ai/codex.mjs';
 import { runShell, clipShell, withShellContext, SHELL_COMMAND_MAX, SHELL_NOTES } from './ai/shell.mjs';
 import { workspaceView, workspacePatch, roomSessions } from './aiSession.mjs';
@@ -231,7 +231,7 @@ export class Orchestrator extends EventEmitter {
     // 작업 공간(workspace.mjs, 3a): 있으면 내 대화는 작업 공간에서만 돌아요. 작업 기억은 workspaceMemory.mjs.
     this.workspaces = deps.workspaces || null;
     this.workspaceMemory = deps.workspaceMemory || (this.workspaces ? new WorkspaceMemory() : null);
-    this.claudeUserMode = deps.claudeUserMode || claudeUserMode;
+    this.claudeUserMode = deps.claudeUserMode || followedClaudeUserMode; // never the person's mode under the sim isolation hook
     // 승인 방식을 고르지 않아 플랫폼 설정을 따를 때 그 설정을 읽는 곳(흐름 작업 확인 카드, flowGate.wideTurn). 플랫폼 id → () => Promise<설정|null>
     this.ownAccess = deps.ownAccess || { codex: () => codexOwnAccess() };
     this.wsBusy = new Set(); // 작업 공간 차례가 도는 방(상태 working)
