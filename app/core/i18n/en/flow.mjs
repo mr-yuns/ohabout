@@ -182,6 +182,8 @@ export default {
     keyWaiting: 'Waiting for access. The direction shows once it arrives.',
     objectedNotice: '{name} objected to ‘{stage}’: {reason}',
     fromMyStyle: 'From my way of working',
+    onlyYouLeft: 'Only you are left. Everyone else agreed.',
+    discard: 'Discard',
   },
   notReady: {
     tail: "The work area can't work right now.",

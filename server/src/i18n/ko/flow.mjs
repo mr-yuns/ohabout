@@ -179,9 +179,11 @@ export default {
     soloConfirm: '맞아요, 이대로 해요',
     diffTitle: '방향과 다른 점',
     diffAsk: '방향을 고칠까요?',
-    keyWaiting: '열쇠를 받는 중이에요. 받으면 방향이 보여요.',
+    keyWaiting: '채널 정보를 받는 중이에요. 받으면 방향이 보여요.',
     objectedNotice: '{name} 님이 ‘{stage}’ 줄에 반대했어요: {reason}',
     fromMyStyle: '내 방식에서 가져옴',
+    onlyYouLeft: '나만 남았어요. 다른 사람은 모두 동의했어요.',
+    discard: '그만두기',
   },
   notReady: {
     tail: '지금은 작업 공간에서 일할 수 없어요.',
