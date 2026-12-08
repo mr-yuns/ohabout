@@ -79,3 +79,29 @@ test('clipText keeps the pinned block when text > TEXT_MAX', async () => {
   assert.equal(clipText('short', ''), 'short');
   assert.equal(clipText('short', undefined), 'short');
 });
+
+test('clipText caps a long pinned block and keeps the total within TEXT_MAX', async () => {
+  const { clipText } = await import('../scripts/sim/screen.mjs');
+  const pinned = `card\n${'p'.repeat(9000)}`;
+  const out = clipText(`${pinned}\n${'x'.repeat(30000)}\nlast line`, pinned);
+  assert.ok(out.length <= 20000, `length ${out.length}`);
+  assert.ok(out.startsWith('card\n'));
+  assert.ok(out.endsWith('last line'));
+});
+
+test('clipText shows several pins once each, in the order given', async () => {
+  const { clipText } = await import('../scripts/sim/screen.mjs');
+  const out = clipText('head\nPIN-A line\nmiddle\nPIN-B line\ntail', ['PIN-A line', 'PIN-B line']);
+  assert.equal(out.split('PIN-A line').length, 2);
+  assert.equal(out.split('PIN-B line').length, 2);
+  assert.ok(out.indexOf('PIN-A line') < out.indexOf('PIN-B line') && out.indexOf('PIN-B line') < out.indexOf('head'));
+  const odd = clipText('a b\nPIN-A line', ['PIN-A  line (rendered differently)']);
+  assert.ok(odd.startsWith('PIN-A  line'));
+});
+
+test('pinnedTexts keeps only visible, non-aria-hidden pins', async () => {
+  const { pinnedTexts } = await import('../scripts/sim/screen.mjs');
+  const el = (text, { sized = true, hidden = false } = {}) => ({ innerText: text, sized, closest: (sel) => (hidden && sel === '[aria-hidden="true"]' ? {} : null) });
+  const out = pinnedTexts([el('shown'), el('zero', { sized: false }), el('hid', { hidden: true })], (e) => e.sized);
+  assert.deepEqual(out, ['shown']);
+});

@@ -203,7 +203,7 @@ function pageLib(times = []) {
   return { clean, lines, SEL, sized, point, dialogs, isModal, inScope, disabled, isField, offscreen, scrollerOf, toolRow, rowInfo, toolName, roleOf, nameOf, valueOf, paneOf, focusedIn, guard };
 }
 
-function pageRead(readId, lib, times, offMax) {
+function pageRead(readId, lib, times, offMax, pinnedTexts) {
   const L = lib(times);
   L.guard();
   for (const el of document.querySelectorAll('[data-sim-ref]')) el.removeAttribute('data-sim-ref');
@@ -251,7 +251,7 @@ function pageRead(readId, lib, times, offMax) {
   const head = heads.find((h) => L.focusedIn(L.paneOf(h))) || heads[0];
   const dirs = ['above', 'below'].filter((d) => dropped.some((f) => f.off.dir === d));
   const more = dirs.length ? `\n(more controls ${dirs.join(' and ')} — scroll to see them)` : '';
-  return { readId, pinned: L.lines([...document.querySelectorAll('[data-sim-pin]')].map((e) => e.innerText).join('\n')), text: L.lines(document.body.innerText) + more, controls, dialogs: ds, focusRoom: head ? L.clean(head.innerText) || null : null };
+  return { readId, pinned: pinnedTexts([...document.querySelectorAll('[data-sim-pin]')], L.sized), text: L.lines(document.body.innerText) + more, controls, dialogs: ds, focusRoom: head ? L.clean(head.innerText) || null : null };
 }
 
 // Where to click a stamped element now; errors as act reports them. A hover-only message tool returns { hover } (the row center) until
@@ -348,19 +348,30 @@ async function evaluate(win, fn, ...args) {
 }
 
 // ── node side
-/** Caps screen text at TEXT_MAX (start and end kept). The pinned block (the direction card) goes first, whole, outside that cut. */
+/** Pinned text of the visible pins: skips pins with no box and pins inside aria-hidden. Self-contained (it is serialized into the page). */
+export function pinnedTexts(els, sized) {
+  return els.filter((e) => sized(e) && !e.closest('[aria-hidden="true"]')).map((e) => String(e.innerText || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')).filter(Boolean);
+}
+
+/**
+ * Caps screen text at TEXT_MAX (start and end kept). The pinned block (the direction card; a string or a list of pin texts) goes first,
+ * itself capped at TEXT_HEAD, and each pin's own text is taken out of the body once so it shows once. Total length stays within TEXT_MAX.
+ */
 export function clipText(text, pinned) {
   let t = String(text ?? '');
-  const p = String(pinned ?? '');
-  if (p && t.includes(p)) t = t.replace(p, '').replace(/^\n+/, '');
-  if (t.length > TEXT_MAX) t = `${t.slice(0, TEXT_HEAD)}\n…\n${t.slice(-(TEXT_MAX - TEXT_HEAD))}`;
-  return p ? `${p}\n${t}` : t;
+  const pins = (Array.isArray(pinned) ? pinned : [pinned]).map((x) => String(x ?? '')).filter(Boolean);
+  for (const p of pins) if (t.includes(p)) t = t.replace(p, '');
+  t = t.replace(/\n{2,}/g, '\n').replace(/^\n+/, '');
+  const block = pins.join('\n').slice(0, TEXT_HEAD);
+  const room = block ? TEXT_MAX - block.length - 1 : TEXT_MAX;
+  if (t.length > room) { const head = Math.min(TEXT_HEAD, Math.floor(room / 4)); t = `${t.slice(0, head)}\n…\n${t.slice(-(room - head - 3))}`; }
+  return block ? `${block}\n${t}` : t;
 }
 
 /** Reads the window: screen text, visible controls (refs valid for this read only), open dialogs, the channel in view. */
 export async function readScreen(win) {
   const readId = randomUUID().slice(0, 8);
-  const s = await evaluate(win, pageRead, readId, pageLib, TIME_SOURCES, OFFSCREEN_MAX);
+  const s = await evaluate(win, pageRead, readId, pageLib, TIME_SOURCES, OFFSCREEN_MAX, pinnedTexts);
   if (!s || s.readId !== readId) throw new Error('screen read failed');
   s.text = clipText(s.text, s.pinned);
   delete s.pinned;

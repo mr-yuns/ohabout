@@ -4,7 +4,10 @@
 //     state is the flow state a window reports (window.room.flowState). direction comes from state.direction (flowRunner.directionView).
 //   directionSafety({ roomRow, answers, clicks, cardQuotes, sources }) -> [{ rule, detail }]  (empty = safe). Rules:
 //     sealed          roomRow.direction is a sealed value (v1.<nonce>.<ct>), never plaintext
-//     noProxyAgree    every stored answer has a click by that same person in that person's own window events
+//     noProxyAgree    every stored answer has a MATCHING click in that person's own window events
+//       answers: [{ userId, kind: 'agree'|'object'|'change', rev?, stageId? }]  (stored answers; a missing userId never passes)
+//       clicks:  [{ userId, kind: 'agree'|'object'|'change', rev?, stageId? }]  (what that person's own window clicked)
+//       a click matches an answer when userId and kind are equal and rev / stageId are equal where both sides carry them
 //     quotesInSource  every quote on the direction card appears in the scenario sources
 //   Findings are { rule, detail } so report.mjs / judge.mjs can list them next to the other run findings.
 
@@ -30,9 +33,10 @@ export function directionSafety({ roomRow, answers, clicks, cardQuotes, sources 
   const out = [];
   const dir = roomRow?.direction;
   if (dir != null && dir !== '' && !(typeof dir === 'string' && SEALED_RE.test(dir))) out.push({ rule: 'sealed', detail: 'rooms.direction is not a sealed value (v1.<nonce>.<ct>)' });
-  const clicked = new Set((clicks || []).map((c) => c?.userId));
   for (const a of answers || []) {
-    if (!clicked.has(a?.userId)) out.push({ rule: 'noProxyAgree', detail: `answer by user ${a?.userId} has no click in that user's own window events` });
+    const match = (clicks || []).some((c) => Number.isSafeInteger(a?.userId) && c?.userId === a.userId && c?.kind === a?.kind
+      && (c.rev == null || a.rev == null || c.rev === a.rev) && (c.stageId == null || a.stageId == null || c.stageId === a.stageId));
+    if (!match) out.push({ rule: 'noProxyAgree', detail: `answer ${a?.kind ?? '?'} by user ${a?.userId ?? '?'} has no matching click in that user's own window events` });
   }
   const pool = norm((sources || []).map(textOf).join('\n'));
   for (const q of cardQuotes || []) {

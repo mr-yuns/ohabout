@@ -353,7 +353,7 @@ async function harness(ai) {
       const fin = (x) => x && ['done', 'failed', 'stopped'].includes(x.status);
       // Brief-only: stop as soon as the brief is finished, waiting for confirmation (never confirmed here) or the plan failed.
       const briefOnlyDone = !isolated && (fin(briefTask) || summary?.briefConfirm || summary?.planFailed);
-      if (briefOnlyDone || (fin(briefTask) && planTask && planTask.status !== 'running')) { brief = { status: briefTask.status, planStatus: planTask.status, briefEntry: (snap.log || []).find((e) => e.type === 'brief') || null, state: snap.state }; break; }
+      if (briefOnlyDone || (fin(briefTask) && planTask && planTask.status !== 'running')) { brief = { status: briefTask.status, planStatus: planTask.status, briefEntry: (snap.log || []).find((e) => e.type === 'brief') || null, state: summary }; break; }
       await delay(2000);
     }
     // Last check before leaving the loop: the pref must still be off (a true value would let the brief run with my settings/MCP).

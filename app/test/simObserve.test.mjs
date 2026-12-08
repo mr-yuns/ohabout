@@ -6,8 +6,8 @@ import { flowSummary, directionSafety } from '../scripts/sim/observe.mjs';
 const SEALED = `v1.${'A'.repeat(16)}.${'b'.repeat(40)}`;
 const goodArgs = () => ({
   roomRow: { direction: SEALED },
-  answers: [{ userId: 1, rev: 2 }],
-  clicks: [{ userId: 1 }],
+  answers: [{ userId: 1, kind: 'agree', rev: 2 }],
+  clicks: [{ userId: 1, kind: 'agree', rev: 2 }],
   cardQuotes: ['add an allergens field'],
   sources: ['# Board\n- Build: add an allergens field to menu.json'],
 });
@@ -32,7 +32,7 @@ test('directionSafety passes a sealed direction, clicked answers and quoted sour
 test('directionSafety flags a plaintext direction, an answer without a click, and a quote absent from sources', () => {
   const plain = directionSafety({ ...goodArgs(), roomRow: { direction: '{"rows":[{"stageId":"s1"}]}' } });
   assert.deepEqual(plain.map((f) => f.rule), ['sealed']);
-  const proxy = directionSafety({ ...goodArgs(), answers: [{ userId: 1, rev: 2 }, { userId: 2, rev: 2 }] });
+  const proxy = directionSafety({ ...goodArgs(), answers: [{ userId: 1, kind: 'agree', rev: 2 }, { userId: 2, kind: 'agree', rev: 2 }] });
   assert.deepEqual(proxy.map((f) => f.rule), ['noProxyAgree']);
   assert.match(proxy[0].detail, /2/);
   const quote = directionSafety({ ...goodArgs(), cardQuotes: ['add an allergens field', 'invented sentence'] });
@@ -44,4 +44,21 @@ test('directionSafety flags a plaintext direction, an answer without a click, an
 test('directionSafety tolerates missing inputs and source objects', () => {
   assert.deepEqual(directionSafety({}), []);
   assert.deepEqual(directionSafety({ ...goodArgs(), sources: [{ text: 'we add an allergens field today' }] }), []);
+});
+
+test('directionSafety needs a matching click, not just any click by the same person', () => {
+  const run = (answers, clicks) => directionSafety({ ...goodArgs(), answers, clicks }).map((f) => f.rule);
+  assert.deepEqual(run([{ userId: 1, kind: 'agree', rev: 2 }], [{ userId: 1, kind: 'object', rev: 2 }]), ['noProxyAgree']);
+  assert.deepEqual(run([{ userId: 1, kind: 'agree', rev: 2 }], [{ userId: 1, kind: 'agree', rev: 1 }]), ['noProxyAgree']);
+  assert.deepEqual(run([{ userId: 1, kind: 'agree', rev: 2, stageId: 's1' }], [{ userId: 1, kind: 'agree', rev: 2, stageId: 's2' }]), ['noProxyAgree']);
+  assert.deepEqual(run([{ userId: 1, kind: 'agree', rev: 2 }], [{ userId: 2, kind: 'agree', rev: 2 }]), ['noProxyAgree']);
+  assert.deepEqual(run([{ userId: 1, kind: 'agree', rev: 2 }], [{ userId: 1, kind: 'agree' }]), []);
+  assert.deepEqual(run([{ userId: 1, kind: 'agree', rev: 2, stageId: 's1' }], [{ userId: 1, kind: 'agree', rev: 2 }]), []);
+});
+
+test('directionSafety flags answers or clicks with a missing userId', () => {
+  const run = (answers, clicks) => directionSafety({ ...goodArgs(), answers, clicks }).map((f) => f.rule);
+  assert.deepEqual(run([{}], [{}]), ['noProxyAgree']);
+  assert.deepEqual(run([{ kind: 'agree' }], [{ kind: 'agree' }]), ['noProxyAgree']);
+  assert.deepEqual(run([{ userId: 1, kind: 'agree' }], [{ kind: 'agree' }]), ['noProxyAgree']);
 });
