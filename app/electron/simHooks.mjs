@@ -3,13 +3,15 @@
 //   ROOM_TEST_AI_ISOLATE=<mcp.json>  every platform loads no user/project settings, instructions, memory, plugins or MCP; only this file's servers
 //   ROOM_TEST_READ_DOCS=<folder>     channel links are read from <folder>/<host>/<path> instead of the network
 //   ROOM_TEST_FLOW_FAST=1            the flow's human waits (5 min, 30 min, 2 min, ...) use the short FLOW_FAST values
+//   ROOM_TEST_SYSTEM_LANG=<code>     the simulated person's Mac language (a registered language pack code): the account's 'auto' resolves from it
 // Read with the devEnv rule of main.mjs: a packaged app ignores all of them.
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { isLocale } from '../core/i18n/locale.mjs';
 import { join, relative, isAbsolute, resolve, sep } from 'node:path';
 
-const OFF = Object.freeze({ isolate: null, readDocs: '', flowFast: false, quiet: false });
+const OFF = Object.freeze({ isolate: null, readDocs: '', flowFast: false, quiet: false, systemLang: '' });
 
 /** The sim hooks of this run. packaged: app.isPackaged (then every hook is off and nothing is read). A broken isolate file throws. */
 export function readSimHooks({ packaged, env = {}, readFile: read = (p) => readFileSync(p, 'utf8') } = {}) {
@@ -18,13 +20,15 @@ export function readSimHooks({ packaged, env = {}, readFile: read = (p) => readF
   const file = get('ROOM_TEST_AI_ISOLATE');
   const readDocs = get('ROOM_TEST_READ_DOCS');
   const flowFast = get('ROOM_TEST_FLOW_FAST') === '1';
+  const lang = get('ROOM_TEST_SYSTEM_LANG');
+  const systemLang = isLocale(lang) ? lang : '';
   let isolate = null;
   if (file) {
     let text;
     try { text = read(file); } catch (e) { throw new Error(`ROOM_TEST_AI_ISOLATE: cannot read ${file}: ${e?.message || e}`); }
     isolate = { file, mcpServers: parseServers(text, file) };
   }
-  return { isolate, readDocs, flowFast, quiet: !!(file || readDocs || get('ROOM_TEST_FLOW_FAST')) };
+  return { isolate, readDocs, flowFast, systemLang, quiet: !!(file || readDocs || get('ROOM_TEST_FLOW_FAST')) };
 }
 
 // { "mcpServers": { name: { command, args?, env? } | { type: "http", url, headers? } } } (the .mcp.json shape) → normalized servers

@@ -203,7 +203,7 @@ if (devEnv('ROOM_USER_DATA')) {
     app.setPath('userData', prepareDataDir(app.getPath('appData'), { oldAppRunning }).path);
   } catch (e) {
     try { appLog.configure({ dir: join(app.getPath('appData'), DATA_DIR_NAME, 'logs') }); appLog.error('boot', '데이터 폴더를 준비하지 못했어요', e); } catch {} // hangul-ok: log
-    try { setLocale(resolveLocale({ setting: 'auto', ...systemLocaleInput(app) })); } catch {} // 설정을 읽기 전이라 기기 언어로
+    try { setLocale(resolveLocale({ setting: 'auto', ...systemLocaleInput(app, simHooks.systemLang) })); } catch {} // 설정을 읽기 전이라 기기 언어로
     dialog.showErrorBox(t('desktop.dialog.startFailTitle'), sentenceLines(`${e?.message || e}\n${t('desktop.dialog.startFailHint')}`));
     process.exit(1); // 여기서 바로 끝냅니다(아래 코드가 빈 새 폴더를 만들지 않게).
   }
@@ -5665,7 +5665,7 @@ function applyLocaleNow() {
     setting = cleanLanguage(store.scopedPrefs().language);
     if (store.get('lastLanguage') !== setting) store.set('lastLanguage', setting);
   }
-  return applyLocale({ setting, app, windows: appWindows, onChange: () => { buildMenu(); remoteLimitsRead.reset(); } });
+  return applyLocale({ setting, app, systemLang: simHooks.systemLang, windows: appWindows, onChange: () => { buildMenu(); remoteLimitsRead.reset(); } });
 }
 
 const WINDOW_BG_LIGHT = '#efe9e0'; // --tray 밝게

@@ -17,7 +17,7 @@ import { FakeServer, fakeDisk } from './support/flowHarness.mjs';
 const ENV = { ROOM_TEST_AI_ISOLATE: '/sim/mcp.json', ROOM_TEST_READ_DOCS: '/sim/docs', ROOM_TEST_FLOW_FAST: '1' };
 const FILE = JSON.stringify({ mcpServers: { intranet: { command: '/usr/local/bin/node', args: ['/sim/intranet.mjs'], env: { SIM_DOCS: '/sim/docs' } } } });
 const ISO = readSimHooks({ packaged: false, env: { ROOM_TEST_AI_ISOLATE: '/sim/mcp.json' }, readFile: () => FILE }).isolate;
-const OFF = { isolate: null, readDocs: '', flowFast: false, quiet: false };
+const OFF = { isolate: null, readDocs: '', flowFast: false, quiet: false, systemLang: '' };
 
 test('(a) packaged builds ignore every ROOM_TEST_* sim hook and never read the isolate file', () => {
   let reads = 0;
@@ -374,4 +374,14 @@ test('re-review 3: under the hook the orchestrator and ai:info never read the pe
 test('re-review 4: the spike ACP preflight lists the personal instruction paths it checked too', () => {
   const spike = readFileSync(new URL('../scripts/sim/spike.mjs', import.meta.url), 'utf8');
   assert.match(spike, /files: \[\.\.\.ACP_MCP_PATHS\[agent\], \.\.\.\(ACP_INSTRUCTION_PATHS\[agent\] \|\| \[\]\)\]\.map\(\(f\) => `~\/\$\{f\}`\)/);
+});
+
+test('ROOM_TEST_SYSTEM_LANG: read only in dev; a code that is not a registered language pack is ignored', () => {
+  assert.equal(readSimHooks({ packaged: false, env: { ROOM_TEST_SYSTEM_LANG: 'en' } }).systemLang, 'en');
+  assert.equal(readSimHooks({ packaged: false, env: { ROOM_TEST_SYSTEM_LANG: 'ko' } }).systemLang, 'ko');
+  assert.equal(readSimHooks({ packaged: false, env: { ROOM_TEST_SYSTEM_LANG: 'xx' } }).systemLang, '');
+  assert.equal(readSimHooks({ packaged: false, env: { ROOM_TEST_SYSTEM_LANG: 'en-US' } }).systemLang, '');
+  assert.equal(readSimHooks({ packaged: false, env: {} }).systemLang, '');
+  assert.equal(readSimHooks({ packaged: true, env: { ROOM_TEST_SYSTEM_LANG: 'en' } }).systemLang, '');
+  assert.equal(readSimHooks({ env: { ROOM_TEST_SYSTEM_LANG: 'en' } }).systemLang, '', 'packaged unknown → off');
 });

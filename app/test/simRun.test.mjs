@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import {
   parseArgs, twistDue, updateTwists, dueTwistsFor, carryTwists, shouldStep, applyStep, stateLine, cardsOf,
   checkPlatform, buildResult, isolateConfig, writeMaterials, approvedCards, personaView, emailsFor, hooksConfirmed,
-  stageOf, newPeople, fileName, parentSessionEnv, DEAD_END_STREAK, ISOLATE_SERVER,
+  stageOf, newPeople, fileName, parentSessionEnv, personAppEnv, DEAD_END_STREAK, ISOLATE_SERVER,
   noteKey, stepBudgetHit, limitsOf, modelTimeout, LIMIT_DEFAULTS, LOGIN_CHECKS, cliLogin, appSaysSignedOut, hideSecrets, redactStep, SECRET, trimEvents, isApproveName,
 } from '../scripts/sim/run.mjs';
 import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
@@ -400,4 +400,13 @@ test('checkpoint: saved atomically after every step and loaded back with the sam
 test('the app windows do not inherit the starting session\'s CLAUDE_* variables (auth variables stay)', () => {
   const env = { PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'abc', CLAUDE_CODE_OAUTH_TOKEN: 'keep', HOME: '/h' };
   assert.deepEqual(parentSessionEnv(env), { CLAUDECODE: '', CLAUDE_CODE_SESSION_ID: '' });
+});
+
+test('each person\'s app env carries their Mac language (ROOM_TEST_SYSTEM_LANG = appLang)', () => {
+  const base = { fakeAi: '', sessions: '/s.mjs', isolateFile: '/i.json', docs: '/docs', parent: {} };
+  const en = personAppEnv({ ...base, p: { appLang: 'en', work: '/w' } });
+  assert.equal(en.ROOM_TEST_SYSTEM_LANG, 'en');
+  assert.equal(en.ROOM_TEST_AI_ISOLATE, '/i.json');
+  assert.equal(en.ROOM_TEST_PICK_FOLDER, '/w');
+  assert.equal(personAppEnv({ ...base, p: { appLang: 'ko', work: '/w' } }).ROOM_TEST_SYSTEM_LANG, 'ko');
 });

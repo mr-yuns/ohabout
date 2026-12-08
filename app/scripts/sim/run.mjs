@@ -455,6 +455,13 @@ export const api = { listClaude: none, listCodex: none, listCodexArchived: none,
 
 // Variables of the session that started the runner (CLAUDE_* session ids, sockets, host links) must not reach the app windows' agents:
 // blanked the same way model.mjs drops them for the persona calls (auth variables stay).
+/** One person's app window env: the fake intranet, the fast waits, and their Mac language (ROOM_TEST_SYSTEM_LANG = appLang, so the account's 'auto' follows it). */
+export const personAppEnv = ({ p, fakeAi, sessions, isolateFile, docs, parent = parentSessionEnv() }) => ({
+  ...parent,
+  ROOM_FAKE_AI: fakeAi || '', ROOM_FAKE_SESSIONS: sessions, ROOM_TEST_PICK_FOLDER: p.work,
+  ROOM_TEST_AI_ISOLATE: isolateFile, ROOM_TEST_READ_DOCS: docs, ROOM_TEST_FLOW_FAST: '1', ROOM_FAKE_ACP: '', ROOM_TEST_AUTO: '',
+  ROOM_TEST_SYSTEM_LANG: p.appLang || '',
+});
 export const parentSessionEnv = (env = process.env) => {
   const keep = childEnv(env);
   return Object.fromEntries(Object.keys(env).filter((k) => !(k in keep)).map((k) => [k, '']));
@@ -685,11 +692,7 @@ export async function runScenario(opts) {
       logFrom[name] = existsSync(logFile) ? statSync(logFile).size : 0; // only a marker this window writes counts (a resumed profile has old ones)
       const win = await h.openClient(`p${p.index + 1}`, {
         fillMode: 'replace', firstLine: true, cdpTimeout: 60000, ownGroup: true,
-        extraEnv: {
-          ...parentSessionEnv(),
-          ROOM_FAKE_AI: fakeAi || '', ROOM_FAKE_SESSIONS: sessions, ROOM_TEST_PICK_FOLDER: p.work,
-          ROOM_TEST_AI_ISOLATE: isolateFile, ROOM_TEST_READ_DOCS: mat.docs, ROOM_TEST_FLOW_FAST: '1', ROOM_FAKE_ACP: '', ROOM_TEST_AUTO: '',
-        },
+        extraEnv: personAppEnv({ p, fakeAi, sessions, isolateFile, docs: mat.docs }),
       });
       wins[name] = { win, child: h.children.at(-1), readFails: 0 };
     }
