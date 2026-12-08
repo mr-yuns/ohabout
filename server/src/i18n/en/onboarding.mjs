@@ -2,7 +2,7 @@
 export default {
   steps: {
     welcome: {
-      title: 'Welcome to ohabout',
+      title: 'Welcome',
       sub: 'People and their own bots work together in one channel. Setup takes about 2 minutes.',
       label: 'Welcome',
     },
@@ -20,7 +20,7 @@ export default {
     },
     agents: {
       title: 'Connect the agents on this Mac',
-      sub: 'ohabout uses the agents you already use. Your sign-ins and usage stay yours.',
+      sub: 'Use the agents you already use. Your sign-ins and usage stay yours.',
       label: 'Connect agents',
       cap: 'Connected agents are ready to use in channels and on the Agents screen.',
     },
@@ -40,7 +40,7 @@ export default {
       title: "You're all set",
       sub: 'You can change everything you selected in Settings.',
       label: 'Done',
-      cap: 'ohabout opens just like this.',
+      cap: 'It opens just like this.',
     },
   },
   look: {
@@ -141,7 +141,7 @@ export default {
   },
   eyebrow: {
     welcome: 'Nice to meet you, {name}',
-    device: 'You opened ohabout on a new Mac for the first time',
+    device: 'First time opening on this Mac',
     resumed: "Let's pick up where you left off",
   },
   sub: {
@@ -155,9 +155,9 @@ export default {
   later: 'Do it later',
   prev: 'Back',
   start: 'Get started',
-  startApp: 'Start ohabout',
+  startApp: 'Get started',
   continue: 'Continue',
-  inApp: 'In ohabout',
+  inApp: 'How you work together',
   previewCap: 'Preview · changes as you select',
   pv: {
     bannerText: 'I booked the meeting room. See you at 4.',
@@ -218,7 +218,7 @@ export default {
   },
   quit: {
     title: 'Stop setting up?',
-    desc: "Everything you've selected so far is saved. You can finish the remaining steps next time you open ohabout.",
+    desc: 'Everything you\'ve selected so far is saved. You can finish the remaining steps next time you open the app.',
     keep: 'Keep setting up',
     go: 'Stop',
   },

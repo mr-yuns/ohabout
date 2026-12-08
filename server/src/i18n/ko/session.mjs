@@ -36,7 +36,7 @@ export default {
     noSplit: '아직 분류를 알 수 없어요.',
     splitLabel: '기록 길이 분류',
     noConnectors: '연결된 커넥터가 없어요.',
-    noConnectorSupport: '이 에이전트는 지원하지 않아요. 연결된 커넥터 목록을 ohabout에 알려 주지 않아요.',
+    noConnectorSupport: '이 에이전트는 지원하지 않아요. 연결된 커넥터 목록을 알려 주지 않아요.',
     noOutputs: '아직 만들거나 고친 파일이 없어요.',
     created: '새로 만듦',
     unknownFolder: '폴더를 아직 몰라요.',

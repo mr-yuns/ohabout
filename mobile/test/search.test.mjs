@@ -19,7 +19,7 @@ test('입력 전: Mac 연결이 없으면 묻기 줄·방 묶음·할 수 있는
     const { default: Search } = await server.ssrLoadModule('/src/ui/Search.jsx');
     const c = { rooms: [{ id: 1, title: '배포 준비', joined: true }], space: null, go() {}, openRoom() {} };
     const html = renderToStaticMarkup(React.createElement(Search, { c, onClose() {}, onTab() {} }));
-    assert.match(html, /placeholder="무엇이든 묻거나 찾기"/);
+    assert.match(html, /placeholder="무엇이든 묻거나 검색"/);
     assert.match(html, />취소</);
     assert.match(html, /Mac이 켜져 있을 때 AI에게 물어볼 수 있어요/);
     assert.doesNotMatch(html, /배포 준비|할 수 있는 일|이렇게 물어볼|AI에게 묻기/);

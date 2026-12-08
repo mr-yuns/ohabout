@@ -24,6 +24,9 @@
 .ak-src { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; text-align: left; padding: 7px 10px; border-radius: var(--r-md); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); transition: background .12s, transform .1s var(--ease-soft); }
 .ak-src:hover { background: var(--chip); }
 .ak-src:active { transform: scale(.992); }
+/* 사용 안내 줄(여는 화면 없음): 누를 수 없으니 반응하지 않아요 */
+.ak-src.static:hover { background: var(--panel); }
+.ak-src.static:active { transform: none; }
 .ak-src .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ak-src b { font-weight: 500; font-size: var(--fs-md); }
 .ak-src small { color: var(--sub); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -48,3 +51,13 @@
 .palette-askno { display: flex; align-items: center; gap: 10px; margin: 2px 4px 6px; padding: 9px 10px; border-radius: var(--r-md); background: var(--panel); color: var(--sub); font-size: var(--fs-md); box-shadow: inset 0 0 0 1px var(--line); }
 .palette-askno > svg { flex: none; }
 .palette-askno .grow { flex: 1; min-width: 0; }
+
+/* 대신 해 주기 카드(.ak-card): 서비스 봇 카드(.svc-rw-card)와 같은 여백·테두리·둥글기 */
+.ak-cards { display: flex; flex-direction: column; gap: 8px; }
+.ak-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.ak-card-kind { font-size: var(--fs-sm); font-weight: 600; color: var(--accent-ink); }
+.ak-a p.ak-card-sum { color: var(--ink); }
+.ak-card-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ak-card-res { font-size: var(--fs-md); color: var(--sub); }
+.ak-a p.ak-card-err { color: var(--danger); font-size: var(--fs-md); }
+.ak-assistnote { padding: 0 0 6px 34px; }

@@ -83,9 +83,9 @@ test('4. 폴더를 쓸 수 없는 까닭은 코드에서 만들어요: 확인 �
   }
   assert.equal(kos[0], '이 작업의 폴더를 알 수 없어요.');
   assert.equal(kos[1], '이 작업의 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).');
-  assert.equal(kos[2], '이 작업의 폴더에서는 ohabout의 에이전트를 사용할 수 없어요. 디스크 전체는 선택할 수 없어요. 일할 폴더를 선택해 주세요.');
+  assert.equal(kos[2], '이 작업의 폴더에서는 에이전트를 사용할 수 없어요. 디스크 전체는 선택할 수 없어요. 일할 폴더를 선택해 주세요.');
   assert.equal(kos[3], '이 폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).');
-  assert.equal(kos[4], '이 폴더에서는 ohabout의 에이전트를 사용할 수 없어요. 디스크 전체는 선택할 수 없어요. 일할 폴더를 선택해 주세요.');
+  assert.equal(kos[4], '이 폴더에서는 에이전트를 사용할 수 없어요. 디스크 전체는 선택할 수 없어요. 일할 폴더를 선택해 주세요.');
   assert.equal(kos[5], '디스크 전체는 선택할 수 없어요.');
   assert.equal(kos[6], '‘Documents’ 폴더에서 에이전트를 쓸까요? ~/Documents 전체예요.');
   assert.equal(kos[7], '‘Documents’ 폴더에서 터미널을 열까요? ~/Documents 전체예요.');

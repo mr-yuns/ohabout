@@ -270,7 +270,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
             <li key={m.id}>
               <span className="avatar-wrap"><Avatar id={m.id} name={m.name} />{online?.has(m.id) && <i className="presence" />}</span>
               <span className="member-text">
-                <span className="member-name">{m.name}{m.id === user.id && <span className="me-tag">{t('room.info.me')}</span>}{m.spaceAdmin && <span className="me-tag">{t('space.dlg.spaceAdmin')}</span>}{m.disabled && <span className="me-tag" title={t('space.dlg.disabledTip')}>{t('room.people.disabled')}</span>}{m.hidden && <span className="me-tag" title={t('space.dlg.hiddenTip')}>{t('space.dlg.hidden')}</span>}</span>
+                <span className="member-name">{m.name}{m.id === user.id && <span className="me-tag">{t('room.info.me')}</span>}{m.spaceAdmin && <span className="me-tag">{t('space.dlg.spaceAdmin')}</span>}{m.disabled && <span className="me-tag" title={t('space.dlg.disabledTip')}>{t('room.people.disabled')}</span>}{m.hidden && <span className="me-tag" title={t('space.dlg.hiddenTip')}>{t('space.dlg.hidden')}</span>}{m.selfHidden && <span className="me-tag" title={t('space.dlg.selfHiddenTip')}>{t('space.dlg.selfHidden')}</span>}</span>
                 <span className="member-sub">{[m.title, m.email].filter(Boolean).join(' · ')}</span>
               </span>
               {manage && (

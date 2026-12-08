@@ -197,6 +197,7 @@ export default {
     modelDescLatest: 'The latest {name} model.',
     modelDescPlain: '{name} model.',
     medium: 'Medium',
+    mcpRefused: 'This agent didn\'t accept the connection to ohabout\'s tools.',
   },
   look: {
     read: 'Read file',
@@ -291,6 +292,7 @@ export default {
     shellScript: "This platform runs as a shell script, so safe run isn't available.",
     wholeHome: "The safe run info tried to open your whole home folder, so it didn't run.",
     noToolsOnce: 'Safe run can only be used for one-off runs without tools.',
+    badSocket: 'This connection can\'t be used in safe run.',
   },
   live: {
     closed: 'The Claude task was closed.',
@@ -349,7 +351,7 @@ export default {
     requestFailed: 'The Codex request failed.',
     cantStop: "Can't stop right now.",
     notFound: "Couldn't find Codex on this Mac. It isn't installed.",
-    cantToggleMcp: "ohabout can't turn this MCP server on or off.",
+    cantToggleMcp: 'This MCP server can\'t be turned on or off here.',
     configUnreadable: "Couldn't read Codex's settings. Update Codex to the latest version.",
     configUnsafe: "Couldn't read Codex's settings, so the question research can't run safely.",
     toolStatusUnknown: "Couldn't check Codex's tools, so the research didn't run.",
@@ -395,6 +397,7 @@ export default {
     apMismatchApp: "The approval mode doesn't match what the app set.",
     reviewerNotOwner: 'Approvals are set to be made by the auto reviewer, not the owner of this Mac.',
     resumeFailedSolo: "Couldn't continue the Codex task. {problem} Create a new task.",
+    noMcp: 'Codex couldn\'t attach ohabout\'s tools.',
   },
   stopped: 'Stopped',
   stoppedDot: 'Stopped.',

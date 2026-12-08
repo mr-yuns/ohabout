@@ -2,14 +2,14 @@
    홈 전용(.home-screen)이라 다른 탭에는 번지지 않아요. 색·둥글기는 공용 토큰(theme/tokens.css)만 써요. */
 .home-screen { background: var(--tray-img), var(--tray); }
 .home-wsrow { padding: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); display: flex; }
-.home-wsrow .ws-switch { margin: 0; min-height: 36px; padding: 0 12px 0 6px; gap: 8px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-line); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); font-size: 14px; font-weight: 500; }
+.home-wsrow .ws-switch { margin: 0; min-height: 36px; padding: 0 12px 0 6px; gap: 8px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--glass-line); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); font-size: var(--fs-md); font-weight: 500; } /* 에이전트 탭의 Mac 칩(.task-mac .mac-chip)과 같은 단계 */
 .home-wsrow .ws-tile { width: 24px; height: 24px; border-radius: 50%; background: var(--chip); color: var(--sub); }
 .home-wsrow .ws-tile.all { background: var(--chip); color: var(--sub); }
 
 /* 숫자 카드 */
 .home-stat { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); }
 .home-stat-c { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); padding: 16px 20px 18px; display: flex; flex-direction: column; gap: 4px; min-height: 118px; min-width: 0; }
-.home-stat-c small { font-size: 14px; color: var(--sub); display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.home-stat-c small { font-size: var(--fs-md); color: var(--sub); display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .home-stat-c small svg { flex: none; color: var(--muted); }
 /* 숫자 카드는 누를 수 있는 단추(눌린 느낌만 더하고 모양은 카드 그대로) */
 button.home-stat-c { width: 100%; text-align: left; color: var(--ink); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s ease, background-color .12s ease; }
@@ -18,24 +18,24 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 @media (prefers-reduced-motion: reduce) { button.home-stat-c { transition: none; } button.home-stat-c:active { transform: none; } }
 .home-stat-c b { font-size: 40px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
 .home-stat-c b.acc { color: var(--accent-ink); }
-.home-stat-c span { font-size: 13px; color: var(--sub); }
+.home-stat-c span { font-size: var(--fs-sm); color: var(--sub); }
 
 /* 섹션 카드 */
 .home-screen .home-group { scroll-margin-top: 72px; margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-card); overflow: hidden; }
-.home-screen .home-group h2 { display: flex; align-items: center; gap: 8px; padding: 16px 20px 4px; min-height: 40px; font-size: 14px; color: var(--sub); font-weight: 500; }
-.home-screen .home-group h2 .home-group-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: 14px; font-weight: 500; }
-.home-screen .home-group h2 .home-group-n { color: var(--sub); font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 500; }
-.home-screen .home-group-link { margin-left: 0; min-height: 28px; height: 28px; padding: 0 2px 0 8px; font-size: 13px; }
-.home-screen .home-group .sec-empty { padding: 6px 20px 18px; font-size: 14px; }
+.home-screen .home-group h2 { display: flex; align-items: center; gap: 8px; padding: 16px 20px 4px; min-height: 40px; font-size: var(--fs-md); color: var(--sub); font-weight: 500; }
+.home-screen .home-group h2 .home-group-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-md); font-weight: 500; }
+.home-screen .home-group h2 .home-group-n { color: var(--sub); font-variant-numeric: tabular-nums; font-size: var(--fs-md); font-weight: 500; }
+.home-screen .home-group-link { margin-left: 0; min-height: 28px; padding: 0 2px 0 8px; font-size: var(--fs-md); }
+.home-screen .home-group .sec-empty { padding: 6px 20px 18px; font-size: var(--fs-md); }
 .home-screen .home-group .rows > li + li::before, .home-screen .home-group li + li .task-line::before { left: 72px; right: 20px; border-top-color: var(--line); }
 .home-screen .home-group .room-row { align-items: center; min-height: 0; padding: 12px 20px; gap: 12px; }
 .home-screen .home-group .room-row:active, .home-screen .home-group .task-line:active { background: var(--side-on, var(--press)); }
 .home-screen .home-group .room-row .avatar.lg { width: 40px; height: 40px; margin-top: 0; font-size: 17px; border-radius: var(--r-md); }
 .home-screen .home-group .room-row .avatar.lg:not(.channel) { border-radius: 50%; }
 .home-screen .home-group .room-main { padding-top: 0; gap: 0; }
-.home-screen .home-group .room-name { font-size: 17px; font-weight: 500; }
-.home-screen .home-group .room-preview { font-size: 15px; color: var(--sub); line-height: 1.4; -webkit-line-clamp: 1; }
-.home-screen .home-group .room-when { color: var(--sub); font-size: 13px; }
+.home-screen .home-group .room-name { font-size: var(--fs-base); font-weight: 500; }
+.home-screen .home-group .room-preview { font-size: var(--fs-md); color: var(--sub); line-height: 1.4; -webkit-line-clamp: 1; }
+.home-screen .home-group .room-when { color: var(--sub); font-size: var(--fs-sm); }
 .home-screen .home-group .room-row.unread .room-when { color: var(--sub); font-weight: 400; }
 .home-screen .home-group .room-row.unread .room-preview { color: var(--sub); }
 .home-screen .home-group .badge:not(.danger):not(.warn) { background: var(--chip); color: var(--ink); font-weight: 500; }
@@ -44,18 +44,19 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .task-approval { padding: 12px 20px; }
 
 /* 내 메모 */
-.home-screen .home-group .memo-new { padding: 8px 20px 12px; align-items: flex-end; gap: 10px; }
-.home-screen .home-group .memo-input { border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; font-size: 16px; line-height: 1.45; min-height: 0; }
+.home-screen .home-group .memo-new { flex-direction: column; align-items: stretch; padding: 8px 20px 12px; gap: 8px; }
+.home-screen .home-group .memo-input { flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; font-size: var(--fs-base); line-height: 1.45; min-height: 44px; }
+.home-screen .home-group .memo-new-foot { display: flex; justify-content: flex-end; animation: fade .15s ease both; }
 .home-screen .home-group .memo-save { min-height: 44px; border-radius: var(--r-md); font-weight: 600; }
 .home-screen .home-group .memo-list { border-top: 1px solid var(--line); }
 .home-screen .home-group .memo-row { padding: 12px 20px; gap: 4px; }
 .home-screen .home-group .memo-list li + li .memo-row { border-top: 1px solid var(--line-soft); }
 .home-screen .home-group .memo-row.pinned { background: transparent; }
-.home-screen .home-group .memo-text { font-size: 15px; -webkit-line-clamp: 3; }
-.home-screen .home-group .memo-meta { font-size: 12.5px; gap: 3px; }
+.home-screen .home-group .memo-text { font-size: var(--fs-base); -webkit-line-clamp: 3; }
+.home-screen .home-group .memo-meta { font-size: var(--fs-sm); gap: 3px; }
 
 /* 찾기 칸(누르면 찾기 화면) */
-.home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); height: 40px; margin: 0 calc(var(--gut) + var(--right)) 14px calc(var(--gut) + var(--left)); padding: 0 12px; border: 0; border-radius: var(--r-md); background: var(--chip); color: var(--sub); font: inherit; font-size: 16px; text-align: left; }
+.home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); min-height: 36px; margin: 0 calc(var(--gut) + var(--right)) 14px calc(var(--gut) + var(--left)); padding: 6px 12px; border: 0; border-radius: var(--r-md); background: var(--chip); color: var(--sub); font: inherit; font-size: var(--fs-sub); text-align: left; }
 .home-screen .m-find > svg { flex: none; width: 16px; height: 16px; }
 
 /* 답을 기다리는 작업: 줄 하나 = 글 단추 + [허용] */
@@ -65,12 +66,12 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-ask-q { width: 100%; padding-right: 20px; }
 .home-ask-q > svg { flex: none; color: var(--muted); }
 .home-ask-main .task-text { flex: 1; min-width: 0; }
-.home-ask-main .task-text strong { font-size: 15.5px; font-weight: 500; -webkit-line-clamp: 1; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; }
-.home-ask-main .task-text small { display: -webkit-box; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; font-size: 13px; color: var(--sub); -webkit-line-clamp: 2; }
+.home-ask-main .task-text strong { font-size: var(--fs-base); font-weight: 500; -webkit-line-clamp: 1; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; }
+.home-ask-main .task-text small { display: -webkit-box; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-md); color: var(--sub); -webkit-line-clamp: 2; }
 .home-screen .home-group .task-approval-icon { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--warn-bg); color: var(--warn-ink); }
 .home-screen .home-group .task-approval-icon.q { background: var(--accent-soft); color: var(--accent-ink); }
 .home-q-mark { font-size: 18px; font-weight: 600; }
-.home-ask-allow { flex: none; min-width: 56px; height: 36px; min-height: 36px; padding: 0 14px; border-radius: var(--r-md); font-size: 14px; font-weight: 600; justify-content: center; }
-.home-screen .home-group .memo-save { flex: none; width: 56px; min-width: 56px; height: 36px; min-height: 36px; padding: 0; font-size: 14px; }
+.home-ask-allow { flex: none; min-width: 56px; min-height: 36px; padding: 0 14px; border-radius: var(--r-md); font-size: var(--fs-md); font-weight: 600; justify-content: center; }
+.home-screen .home-group .memo-save { flex: none; min-width: 64px; min-height: 36px; padding: 0 16px; font-size: var(--fs-md); }
 .home-screen .toolbar-side > .icon-btn { color: var(--ink); }
 .home-screen .toolbar-side { margin-right: 2px; }

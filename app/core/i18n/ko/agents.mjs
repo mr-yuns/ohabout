@@ -197,6 +197,7 @@ export default {
     modelDescLatest: '최신 {name} 모델이에요.',
     modelDescPlain: '{name} 모델이에요.',
     medium: '보통',
+    mcpRefused: '이 에이전트가 ohabout 도구 연결을 받지 않았어요.',
   },
   look: {
     read: '파일 읽기',
@@ -291,6 +292,7 @@ export default {
     shellScript: '이 플랫폼은 셸 스크립트로 실행돼 안전 실행을 할 수 없어요.',
     wholeHome: '안전 실행 정보가 홈 폴더 전체를 열려고 해 실행하지 않았어요.',
     noToolsOnce: '안전 실행은 도구 없는 일회용 실행에서만 써요.',
+    badSocket: '안전 실행에 쓸 수 없는 연결이에요.',
   },
   live: {
     closed: 'Claude 작업이 닫혔어요.',
@@ -349,7 +351,7 @@ export default {
     requestFailed: 'Codex 요청이 실패했어요.',
     cantStop: '지금은 멈출 수 없어요.',
     notFound: '이 Mac에서 Codex를 찾지 못했어요. 설치되어 있지 않습니다.',
-    cantToggleMcp: '이 MCP 서버는 ohabout에서 켜고 끌 수 없어요.',
+    cantToggleMcp: '이 MCP 서버는 여기서 켜고 끌 수 없어요.',
     configUnreadable: 'Codex 설정을 읽지 못했어요. Codex를 최신 버전으로 올려 주세요.',
     configUnsafe: 'Codex 설정을 읽지 못해 질문 조사를 안전하게 실행할 수 없어요.',
     toolStatusUnknown: 'Codex 도구 상태를 확인하지 못해 조사하지 않았어요.',
@@ -395,6 +397,7 @@ export default {
     apMismatchApp: '승인 방식이 앱이 정한 것과 달라요.',
     reviewerNotOwner: '승인을 이 Mac의 주인이 아니라 자동 검토자가 하게 되어 있어요.',
     resumeFailedSolo: 'Codex 작업을 이어 가지 못했어요. {problem} 새 작업을 만들어 주세요.',
+    noMcp: 'Codex가 ohabout 도구를 붙이지 못했어요.',
   },
   stopped: '멈췄어요',
   stoppedDot: '멈췄어요.',

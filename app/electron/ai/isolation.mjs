@@ -96,7 +96,10 @@ const SYSCTL_PREFIX = ['hw.', 'kern.', 'machdep.cpu.', 'sysctl.proc_', 'vm.loada
  * - mach: 더 여는 서비스 이름, keychain: 키체인 서비스를 열지, localhost: localhost 연결을 열지(자기 언어 서버와 이야기하는 플랫폼)
  * - network: 'https'(TCP 443 + 시스템 DNS) 또는 'none'
  */
-export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles = [], libs = [], readOnly = [], write = [], mach = [], keychain = false, network = 'https', localhost = false } = {}) {
+/** 질문용 앱 안 소켓 경로 모양(askMcp.listenAskSocket 이 만드는 것) */
+export const ASK_SOCKET_PATH = /^\/private\/tmp\/oha-[A-Za-z0-9]{6}\/[0-9a-f]{48}\.s$/;
+
+export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles = [], libs = [], readOnly = [], write = [], mach = [], keychain = false, network = 'https', localhost = false, sockets = [] } = {}) {
   const lines = ['(version 1)', '(deny default)'];
   const sub = (list) => list.map((p) => `(subpath ${sbString(p)})`).join(' ');
   const lit = (list) => list.map((p) => `(literal ${sbString(p)})`).join(' ');
@@ -149,6 +152,8 @@ export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles 
   // 그 밖은 localhost(127.0.0.1·::1)의 443 도 막아요(*:443 허용 뒤에 두어 뒤의 거절이 이김). 사설 IP 는 Seatbelt 가 주소 범위를 받지 않아 막지 못해요.
   if (localhost) lines.push('(allow network-bind network-inbound (local ip "localhost:*"))', '(allow network-outbound (remote ip "localhost:*"))');
   else lines.push('(deny network-outbound (remote ip "localhost:*"))');
+  // 질문 하나가 쓰는 앱 안 소켓: 정확히 그 경로만 열어요(localhost 는 위에서 그대로 막혀 있어요)
+  for (const sock of [...new Set(sockets)]) lines.push(`(allow network-outbound (remote unix-socket (path-literal ${sbString(sock)})))`);
   return `${lines.join('\n')}\n`;
 }
 
@@ -698,8 +703,9 @@ export function sweepIsolation({ warn = () => {} } = {}) {
  * → { home, work, env(덮어쓸 변수), command, args(앞), wrap(args) → { command, args }, profile, cleanup() }
  * 준비하지 못하면(macOS 가 아님·sandbox-exec 없음·칸 없음·로그인 정보 없음·셸 스크립트 런처) 실패로 닫아요(실행하지 않음).
  */
-export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv = {}, findNode = () => '', home = homedir(), extraExec = [], extraRead = [] } = {}) {
+export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv = {}, findNode = () => '', home = homedir(), extraExec = [], extraRead = [], sockets = [] } = {}) {
   if (!isolationSupported()) throw friendly(tr('agents.iso.unsupported'));
+  for (const sock of sockets) if (typeof sock !== 'string' || !ASK_SOCKET_PATH.test(sock)) throw friendly(tr('agents.iso.badSocket'));
   const spec0 = platformOf(platformId)?.isolation;
   if (!spec0 || spec0.none) throw friendly(tr('agents.iso.noSpec'));
   if (!bin) throw friendly(tr('agents.iso.noBin'), 'missing');
@@ -770,7 +776,7 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     const exec = [...new Set([...launcher.exec, ...spec.exec.map((p) => realOf(p)).filter(Boolean), ...extraExec])];
     // 실행 파일들이 기대는 동적 라이브러리(Homebrew node 등)만 읽기 전용으로 열어요. 폴더째 열지 않아요(2b CI 에서 찾음).
     const libs = dylibClosure(exec).files;
-    const profile = sandboxProfile({ exec, read: [...reads, ...extra], libs, readOnly: ro, write: [runReal], mach: spec.mach, keychain: spec.keychain, localhost: spec.localhost });
+    const profile = sandboxProfile({ exec, read: [...reads, ...extra], libs, readOnly: ro, write: [runReal], mach: spec.mach, keychain: spec.keychain, localhost: spec.localhost, sockets });
     writeFileSync(profilePath, profile, { mode: 0o600 });
     // OHABOUT_RUN: 이 실행의 프로세스를 정리 때 찾는 표지(endRunProcesses)
     const env = { ...isolatedEnv(baseEnv, { home: tempHome, tmp, launcher, spec }), OHABOUT_RUN: runId };

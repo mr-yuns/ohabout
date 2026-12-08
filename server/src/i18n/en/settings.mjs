@@ -31,6 +31,7 @@ export default {
     notOpenNote: "This component follows the provider's terms of use ({license}), not an open-source license.",
     fullText: 'The full license text is in the file that came with this component.',
     noResults: 'No results.',
+    desc: (p, h) => `It uses the ${h.plural(p.n, { one: '# component', other: '# components' })} below, each under its own license.`,
   },
   about: {
     checkFailed: "Couldn't check for a new version.",
@@ -43,7 +44,7 @@ export default {
     releaseNotes: 'Release notes',
     update: 'Update',
     checkUpdate: 'Check for updates',
-    ossDesc: 'The open-source software ohabout uses, and its licenses.',
+    ossDesc: 'The open-source software this app uses, and its licenses.',
     view: 'View',
     logs: 'Log folder',
     logsDesc: 'Send the logs in this folder when you report a problem and it gets fixed faster.',
@@ -70,7 +71,7 @@ export default {
     expand: 'Expand {name} settings',
     collapse: 'Collapse {name} settings',
     menuFor: '{name} menu',
-    toolsUnknown: "This agent doesn't share its connected tools (plugins, MCP) with ohabout. {name}'s own settings are used as they are.",
+    toolsUnknown: 'This agent doesn\'t share its list of connected tools (plugins, MCP). {name}\'s own settings are used as they are.',
     isDefault: 'This is the default platform',
     makeDefault: 'Set as default platform',
     terminalFailed: "Couldn't open Terminal. Try again in a moment.",
@@ -167,6 +168,8 @@ export default {
     stateFailed: 'Failed',
     stateUnknown: 'Not checked yet',
     stateChecking: 'Checking',
+    checkAll: 'Check all',
+    checkingAll: 'Checking {done}/{total}',
   },
   rules: {
     sub: 'Set how your bot and work area research questions and post answers to channels or direct messages.',
@@ -392,6 +395,8 @@ export default {
     auditTarget: 'Target {email}',
     showLess: 'Show less',
     showMore: 'Show more ({n})',
+    selfHiddenTag: 'Hidden by self',
+    selfHiddenTitle: 'This person hid themselves from the workspace member list and people search. Only they can change this.',
   },
   org: {
     autoOn: 'People who verify a company email can now join right away.',
@@ -618,5 +623,12 @@ export default {
     open: 'Open',
     openRight: 'Open to the right',
     openBelow: 'Open below',
+  },
+  selfHide: {
+    title: 'Member list',
+    label: 'Hide me from the member list',
+    desc: 'When on, you won\'t appear in the workspace member list, people search or the online list. Channels and direct messages you\'re already in stay the same.',
+    hidden: 'You\'re now hidden from the member list.',
+    shown: 'You\'re visible in the member list again.',
   },
 };

@@ -129,6 +129,7 @@ export default {
     modeCount: '{mode} {n}명',
     helpTech: '가능·조건부 가능·불가로 답받기',
     helpAgree: '동의·조건부 동의·반대로 답받기',
+    ex3: '서비스 봇은 어떻게 만들어?',
   },
   auth: {
     disabled: '관리자가 가입 신청을 받지 않았어요. 관리자에게 문의해 주세요.',

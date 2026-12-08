@@ -49,7 +49,7 @@ export default {
     disabled: '관리자가 이 계정의 사용을 중지했어요. 관리자에게 문의해 주세요.',
     expired: '로그인한 지 오래되어 로그아웃됐어요. 다시 로그인해 주세요.',
     accountDeleted: '계정 삭제 요청으로 로그인이 끝났어요.',
-    deletionRemoved: 'ohabout 서버에서 계정이 삭제됐어요.',
+    deletionRemoved: '계정이 삭제됐어요.',
     deletionUnconfirmed: '계정 삭제 결과를 아직 확인하지 못했어요.',
     deletionProcessing: '계정 삭제 요청을 받았어요. 서버에서 처리하는 중이에요.',
     locked: '로그인이 풀렸어요. 비밀번호로 다시 로그인해 주세요.',

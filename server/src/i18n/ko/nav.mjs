@@ -259,7 +259,7 @@ export default {
     hasAnswer: '확인할 답이 있어요',
     conn: {
       connecting: '서버의 연결 응답을 기다리고 있어요.',
-      limited: '다른 기기에서 열린 ohabout 연결이 많아요. 사용하지 않는 창을 닫고 다시 연결해 주세요.',
+      limited: '다른 기기에서 열린 연결이 많아요. 사용하지 않는 창을 닫고 다시 연결해 주세요.',
       busy: '서버가 지금 연결을 더 받을 수 없어요. 잠시 후 자동으로 다시 시도해요.',
       timeout: '서버가 연결 요청에 응답하지 않았어요. 자동으로 다시 시도해요.',
       unavailable: '서버가 잠시 응답하지 않아요. 자동으로 다시 시도해요.',
@@ -350,7 +350,7 @@ export default {
     joining: '참여하는 중',
     joinChannel: '채널 참여',
     otherAccount: '다른 계정으로 로그인',
-    askLater: '다음에 ohabout을 열 때 다시 물어볼게요.',
+    askLater: '다음에 앱을 열 때 다시 물어볼게요.',
     listClosed: '시작 목록을 닫았어요. 설정 › 앱 정보에서 처음 설정을 다시 볼 수 있어요.',
     openChannelFirst: '채널을 연 뒤 다시 눌러 주세요.',
     tryMention: '채널 입력칸에 @를 입력해 봇을 불러 보세요.',

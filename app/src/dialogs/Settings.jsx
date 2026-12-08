@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
-import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
+import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
@@ -107,6 +107,43 @@ function DevicesGroup({ onToast }) {
       )}
       {ask && <Confirm title={t('account.devices.askSignOut', { name: ask.device || t('account.devices.thisDevice') })} confirmLabel={t('account.signOut')} danger onClose={() => setAsk(null)}
         onConfirm={async () => { try { await window.room.api('DELETE', `/api/me/devices/${ask.id}`); onToast(t('account.devices.signedOut')); await load(); } catch (e) { onToast(e.message, null, 'error'); } setAsk(null); }} />}
+    </>
+  );
+}
+
+// 설정 › 계정 › 구성원 목록: 나를 워크스페이스 구성원 목록·사람 검색·접속 중 목록에서 숨기기(PUT /api/me/directory-hidden, 서버가 features.selfHide 를 알릴 때만).
+// 관리자가 숨긴 것은 여기서 알 수 없고 풀 수도 없어요(본인 표시만 바꿈).
+function SelfHide({ user, onUser, onToast }) {
+  const { t } = useT();
+  const [on, setOn] = useState(!!user.selfHidden);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { setOn(!!user.selfHidden); }, [user.selfHidden]);
+  async function change(v) {
+    setBusy(true);
+    setError('');
+    setOn(v);
+    try {
+      const r = await window.room.api('PUT', '/api/me/directory-hidden', { hidden: v });
+      if (r?.user) onUser?.(r.user);
+      onToast?.(v ? t('settings.selfHide.hidden') : t('settings.selfHide.shown'));
+    } catch (e) {
+      setOn(!v);
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <h3>{t('settings.selfHide.title')}</h3>
+      <div className="set-rows">
+        <div className="set-row">
+          <SetTitle title={t('settings.selfHide.label')} desc={t('settings.selfHide.desc')} />
+          <Toggle checked={on} disabled={busy} onChange={change} label={t('settings.selfHide.label')} />
+        </div>
+      </div>
+      {error && <ErrorLine text={error} />}
     </>
   );
 }
@@ -221,6 +258,8 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwi
           <BusyButton className="btn primary" disabled={!dirty || !name.trim()} onClick={saveProfile}>{t('common.save')}</BusyButton>
         </div>
       </div>
+
+      {user.features?.selfHide && <SelfHide user={user} onUser={onUser} onToast={onToast} />}
 
       <h3>{t('account.login.title')}</h3>
       <div className="set-rows">
@@ -777,13 +816,42 @@ function IsolationTable({ onToast }) {
   const [unblock, setUnblock] = useState(null); // 막힘 풀기 확인 중인 줄
   const load = useCallback(() => window.room.isolationList().then(setState).catch((e) => setState({ error: e.message || t('settings.isolation.loadFailed') })), [t]);
   useEffect(() => { void load(); return window.room.onIsolation?.((d) => setState((cur) => ({ ...(cur || {}), rows: d.rows }))); }, [load]);
-  const check = async (row) => {
+  const [all, setAll] = useState(null); // [모두 확인] 진행: { done, total }
+  // quiet: [모두 확인] 안에서는 줄마다의 알림을 띄우지 않고 끝에 한 번만 알려요. 결과 { ok } 를 돌려줘요.
+  const check = async (row, { quiet = false } = {}) => {
+    let ok = false;
+    let why = '';
     try {
       const r = await window.room.isolationCheck(row.id);
-      onToast?.(r?.state === 'ok' ? t('settings.isolation.checked', { name: row.name, ask: askLine(r, t) }) : t('settings.isolation.checkFailed', { name: row.name, why: r?.why || '' }), null, r?.state === 'ok' ? 'info' : 'error');
-    } catch (e) { onToast?.(e.message || t('settings.isolation.checkError'), null, 'error'); }
+      ok = r?.state === 'ok';
+      why = ok ? '' : r?.why || '';
+      if (!quiet) onToast?.(ok ? t('settings.isolation.checked', { name: row.name, ask: askLine(r, t) }) : t('settings.isolation.checkFailed', { name: row.name, why: r?.why || '' }), null, ok ? 'info' : 'error');
+    } catch (e) {
+      why = e.message || t('settings.isolation.checkError');
+      if (!quiet) onToast?.(why, null, 'error');
+    }
     await load();
+    return { ok, why };
   };
+  // [모두 확인]: 설치된 플랫폼을 하나씩 차례로 확인해요(실제 에이전트를 격리해 돌리는 일이라 동시에 돌리지 않음).
+  const checkAll = async () => {
+    const targets = isolationCheckTargets(state?.rows);
+    if (!targets.length) return;
+    const results = [];
+    setAll({ done: 0, total: targets.length });
+    try {
+      for (const row of targets) {
+        const { ok, why } = await check(row, { quiet: true });
+        results.push({ name: row.name, ok, why });
+        setAll({ done: results.length, total: targets.length });
+      }
+    } finally { setAll(null); }
+    onToast?.(isolationSummary(results, t), null, results.every((r) => r.ok) ? 'info' : 'error');
+  };
+  // 다른 확인이 돌고 있으면 [모두 확인]·줄 단추를 막아 서로 다른 플랫폼 확인이 동시에 돌지 않게 해요(메인은 같은 플랫폼만 하나로 묶음).
+  const busy = !!all || isolationBusy(state?.rows);
+  const hasTargets = !!state?.rows && state.supported !== false && isolationCheckTargets(state.rows).length > 0;
+  const canAll = hasTargets && !busy;
   const release = async (row) => {
     try {
       await window.room.isolationUnblock(row.id);
@@ -794,7 +862,7 @@ function IsolationTable({ onToast }) {
   const isoLabel = { ok: t('settings.isolation.stateOk'), stale: t('settings.isolation.stateStale'), failed: t('settings.isolation.stateFailed'), unknown: t('settings.isolation.stateUnknown'), missing: t('settings.isolation.stateUnknown'), checking: t('settings.isolation.stateChecking') };
   return (
     <>
-      <h3>{t('settings.isolation.title')}</h3>
+      <h3>{t('settings.isolation.title')}{(hasTargets || all) && <span className="set-h3-right"><BusyButton className="btn sm text" busy={!!all} busyText={all ? t('settings.isolation.checkingAll', { done: all.done, total: all.total }) : ''} disabled={!canAll && !all} onClick={checkAll}>{t('settings.isolation.checkAll')}</BusyButton></span>}</h3>
       <p className="set-row-desc bot-usage-sub">{t('settings.isolation.help')}</p>
       {!state ? <p className="hint" role="status"><LoadingText text={t('settings.isolation.loading')} /></p>
         : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><BusyButton className="btn sm" onClick={load}>{t('common.retry')}</BusyButton></div></div>
@@ -806,7 +874,7 @@ function IsolationTable({ onToast }) {
                   <SetTitle title={r.name} desc={r.state === 'failed' ? r.why : r.state === 'missing' ? t('settings.isolation.missing') : [r.version ? t('settings.isolation.versionAt', { version: r.version, at: r.at ? whenText(r.at) : '' }) : '', askLine(r, t)].filter(Boolean).join(' · ') || undefined} />
                   <span className={`isolation-state ${r.state}`} role="status">{isoLabel[r.state] || isoLabel.unknown}</span>
                   {r.liveBlocked && <button type="button" className="btn sm" onClick={() => setUnblock(r)}>{t('settings.isolation.unblock')}</button>}
-                  <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false} onClick={() => check(r)}>{r.state === 'ok' ? t('settings.agents.recheck') : t('settings.isolation.check')}</BusyButton>
+                  <BusyButton className="btn sm" disabled={r.state === 'checking' || state.supported === false || busy} onClick={() => check(r)}>{r.state === 'ok' ? t('settings.agents.recheck') : t('settings.isolation.check')}</BusyButton>
                 </div>
               ))}
             </div>
@@ -1336,7 +1404,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
               <li key={u.id}>
                 <Avatar id={u.id} name={u.name} />
                 <span className="member-text">
-                  <span className="member-name">{u.name}{u.id === me.id && <span className="me-tag">{t('settings.users.me')}</span>}{u.isAdmin && <span className="me-tag">{t('settings.users.admin')}</span>}{u.orgAdmin && <span className="me-tag org">{u.orgRole === 'sub' ? t('settings.users.subAdmin') : t('settings.users.orgAdmin')}</span>}{g.key === 'pending' && u.orgAdminCandidate && <span className="me-tag org" title={t('settings.users.candidateTitle', { domain: u.domain })}>{t('settings.users.candidate')}</span>}{u.mustChange && <span className="me-tag" title={t('settings.users.mustChangeTitle')}>{t('settings.users.mustChange')}</span>}{u.hidden && <span className="me-tag" title={t('settings.users.hiddenTitle')}>{t('settings.users.hiddenTag')}</span>}</span>
+                  <span className="member-name">{u.name}{u.id === me.id && <span className="me-tag">{t('settings.users.me')}</span>}{u.isAdmin && <span className="me-tag">{t('settings.users.admin')}</span>}{u.orgAdmin && <span className="me-tag org">{u.orgRole === 'sub' ? t('settings.users.subAdmin') : t('settings.users.orgAdmin')}</span>}{g.key === 'pending' && u.orgAdminCandidate && <span className="me-tag org" title={t('settings.users.candidateTitle', { domain: u.domain })}>{t('settings.users.candidate')}</span>}{u.mustChange && <span className="me-tag" title={t('settings.users.mustChangeTitle')}>{t('settings.users.mustChange')}</span>}{u.hidden && <span className="me-tag" title={t('settings.users.hiddenTitle')}>{t('settings.users.hiddenTag')}</span>}{u.selfHidden && <span className="me-tag" title={t('settings.users.selfHiddenTitle')}>{t('settings.users.selfHiddenTag')}</span>}</span>
                   <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
                   {/* 회사(메일 도메인): 공개 메일이면 회사가 없습니다. 회사 관리자가 승인할 수 있는 신청은 함께 적습니다. */}
                   {u.domain && <span className="member-spaces"><span className="space-chip" title={orgOf(u) ? t('settings.users.sameDomain') : t('settings.users.publicEmail')}>{orgOf(u) ? t('settings.users.company', { domain: u.domain }) : t('settings.users.publicDomain', { domain: u.domain })}</span></span>}
@@ -1354,9 +1422,10 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
                   </>
                 )}
                 {/* 내 계정은 행 메뉴가 없어, 구성원 목록에서 숨기기만 따로 둡니다(앱 관리자 계정을 다른 사람 목록에서 빼고 싶을 때). */}
+                {/* 내가 스스로 숨었으면(설정 › 계정) 여기서는 바꾸지 않아요(관리자 표시까지 켜면 계정 설정의 스위치로 풀 수 없게 돼요). */}
                 {g.key === 'active' && u.id === me.id && (u.hidden
                   ? <BusyButton className="btn text sm" onClick={() => showAgain(u)}>{t('settings.users.showAgain')}</BusyButton>
-                  : <button className="btn text sm hov-only" onClick={() => hideAsk(u)}>{t('settings.users.hideFromList')}</button>)}
+                  : !u.selfHidden && <button className="btn text sm hov-only" onClick={() => hideAsk(u)}>{t('settings.users.hideFromList')}</button>)}
                 {g.key === 'active' && u.id !== me.id && (
                   <>
                     {(u.canResetPassword ?? !orgOf(u)) && <button className="btn text sm hov-only" onClick={() => setAsk({
@@ -1553,7 +1622,8 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
 }
 
 // 설정 › 회사의 구성원 목록에서 숨긴 계정(회사 관리자·서브 관리자): 같은 회사 계정을 워크스페이스 구성원 목록·사람 검색·접속 중 목록에서 숨기거나 다시 보이게 해요.
-// org.members(서버가 회사 관리자에게만 줌)의 hidden 으로 그립니다. 옛 서버처럼 목록이 없으면 그리지 않아요.
+// org.members(서버가 회사 관리자에게만 줌)의 hidden(관리자가 숨김)·selfHidden(본인이 숨김)으로 그립니다. 옛 서버처럼 목록이 없으면 그리지 않아요.
+// 본인이 숨은 계정은 '본인이 숨김'으로 함께 보이고, 관리자가 다시 보이게 할 수는 없어요(본인이 설정 › 계정에서 바꿈).
 function OrgHidden({ org, meId, onOrgRefresh, onToast }) {
   const { t } = useT();
   const [adding, setAdding] = useState(false);
@@ -1561,8 +1631,8 @@ function OrgHidden({ org, meId, onOrgRefresh, onToast }) {
   const [error, setError] = useState('');
   if (!Array.isArray(org.members)) return null;
   // canHide: 내가 숨김을 바꿀 수 있는 계정(서브 관리자는 회사 관리자·앱 관리자 계정을 바꾸지 못함). 옛 서버는 값이 없어 모두 바꿀 수 있는 것으로 봐요.
-  const hidden = org.members.filter((m) => m.hidden);
-  const others = org.members.filter((m) => !m.hidden && m.canHide !== false);
+  const hidden = org.members.filter((m) => m.hidden || m.selfHidden);
+  const others = org.members.filter((m) => !m.hidden && !m.selfHidden && m.canHide !== false);
   async function setHidden(u, on) {
     setError('');
     try {
@@ -1592,7 +1662,9 @@ function OrgHidden({ org, meId, onOrgRefresh, onToast }) {
         {hidden.map((u) => (
           <li key={u.id}>
             {person(u)}
-            {u.canHide !== false && <BusyButton className="btn text sm" onClick={() => setHidden(u, false)}>{t('settings.users.showAgain')}</BusyButton>}
+            {u.hidden && u.canHide !== false
+              ? <BusyButton className="btn text sm" onClick={() => setHidden(u, false)}>{t('settings.users.showAgain')}</BusyButton>
+              : !u.hidden && <span className="member-sub">{t('settings.users.selfHiddenTag')}</span>}
           </li>
         ))}
         {hidden.length === 0 && <li className="list-empty">{t('settings.org.hiddenNone')}</li>}

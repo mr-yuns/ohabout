@@ -567,6 +567,8 @@ export default {
       shareEmpty: 'Nothing to share.',
       sendFromCard: 'Send it from the review card.',
       taskRunning: 'The work area is doing this. Stop it first.',
+      probeNoAgent: 'This agent can\'t be used on this Mac.',
+      probeLimit: 'The test hit the Ask limit before it could finish.',
     },
     // One-line agent status notes (electron/ai/statusLine.mjs notice): limit is a limit-kind code, at is the reset time (ms)
     status: {

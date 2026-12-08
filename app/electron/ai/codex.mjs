@@ -25,6 +25,7 @@ import { maskSecrets } from '../secrets.mjs';
 import { prepareIsolation } from './isolation.mjs';
 import { t as tr } from '../../core/i18n/index.mjs';
 import { ownError } from './ownError.mjs';
+import { NC_BRIDGE } from '../askMcp.mjs';
 
 // 이번 실행에서 이미 보인 Codex 설정 파일 경고(statusLine.mjs 의 config 표시)
 const SHOWN_CONFIG_NOTES = new Set();
@@ -597,12 +598,15 @@ async function installedExtras(s, signal) {
   return { mcpServers: Object.keys(config.mcp_servers || {}), plugins: Object.keys(config.plugins || {}) };
 }
 
-// 격리해서 시작한 스레드에 MCP 서버가 하나라도 붙어 있으면 조사를 하지 않습니다(끄지 못한 도구로 조사가 돌지 않게).
-async function assertNoMcp(s, threadId, signal) {
+// 격리해서 시작한 스레드에 허용하지 않은 MCP 서버가 살아 있으면 조사를 하지 않습니다(끄지 못한 도구로 조사가 돌지 않게).
+// 살아 있는 허용 서버의 이름을 돌려줍니다(묻기가 ohabout 도구를 실제로 붙였는지 보려고).
+export async function assertOnlyMcp(s, threadId, signal, allowed = []) {
   const r = await s.request('mcpServerStatus/list', { threadId }, { timeout: 8000, signal }).catch((e) => { if (e?.code === 'aborted') throw e; return null; });
   if (!r?.data) throw ownError(tr('agents.codex.toolStatusUnknown'));
   const live = r.data.filter((m) => !['disabled', 'failed', 'stopped'].includes(String(m.runtimeStatus || m.status || '').toLowerCase())).map((m) => m.name);
-  if (live.length) throw ownError(tr('agents.codex.toolsStillOn', { names: live.slice(0, 5).join(', ') }));
+  const extra = live.filter((n) => !allowed.includes(n));
+  if (extra.length) throw ownError(tr('agents.codex.toolsStillOn', { names: extra.slice(0, 5).join(', ') }));
+  return live;
 }
 
 // thread/start 의 sandbox 값과 응답의 sandbox.type(실제 응답으로 확인한 이름)
@@ -666,7 +670,7 @@ export function workReadOnly(approval, own = {}) {
   return chatAccess(approval || '', own || {}).sandbox === 'read-only';
 }
 
-export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false }) {
+export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false, askMcp = null }) {
   const isolated = mode === 'question' || mode === 'summary';
   const investigating = mode !== 'chat';
   const write = mode === 'chat' && work === true; // 앱의 쓰기 프로필은 작업 흐름(내가 승인한 할 일)에서만
@@ -706,6 +710,8 @@ export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs
     const iso = isolated ? isolationConfig(extras) : {};
     // 요약은 도구 없이 한 번만 답해요(셸·파일 보기 등을 끔, 묻지 않음·읽기 전용·빈 작업 폴더와 겹쳐 겁니다)
     if (mode === 'summary') Object.assign(iso, { features: { ...iso.features, ...SUMMARY_TOOLS_OFF }, include_apply_patch_tool: false });
+    // 묻기(summary + askMcp): 앱 안 ohabout 도구 하나만 붙입니다(nc 로 앱의 소켓에 잇기). 다른 MCP 는 위에서 꺼 둔 그대로예요.
+    if (mode === 'summary' && askMcp?.sock) iso.mcp_servers = { ...iso.mcp_servers, ohabout: { command: NC_BRIDGE, args: ['-U', askMcp.sock], startup_timeout_sec: 10, tool_timeout_sec: 30 } };
     const config = { ...tuned.config, ...pinned, ...permissionsWith(readDirs, { denySensitive: investigating, cwd }), ...iso };
     options = { cwd, config, ...approval, developerInstructions: system };
   }
@@ -1002,7 +1008,7 @@ async function runCodexIsolated(args) {
   if ((args.mode || 'chat') !== 'summary') throw new CodexError(tr('agents.iso.noToolsOnce'), 'isolation');
   const bin = await locate('codex');
   if (!bin) throw ownError(tr('agents.codex.notFound'), { code: 'missing' });
-  const iso = await codexDeps.isolate('codex', { bin, baseEnv: childEnv(), readDirs: [] });
+  const iso = await codexDeps.isolate('codex', { bin, baseEnv: childEnv(), readDirs: [], extraExec: args.isolation?.extraExec || [], sockets: args.isolation?.sockets || [] });
   const server = new CodexServer(bin, iso);
   activeRuns++;
   try {
@@ -1317,7 +1323,7 @@ export const CODEX_PLAN_GO = '담당자가 위 계획을 승인했습니다. 계
 /** 방 하나의 Codex 스레드에서 한 번 작업을 시킵니다. */
 /** threadAccess: 이어 갈 스레드를 만들거나 마지막으로 이어 갈 때 쓴 승인 방식(방 상태에 저장된 값, 모르면 undefined). noRecord: 기록을 남기지 않는 일회용 스레드로만. */
 // onElicit: MCP 서버의 입력 폼(#19)을 화면에 묻는 함수(내 비공개 대화에서만). 없으면 칸이 있는 입력 요청은 거절합니다.
-async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, sessionFallbackPrompt = '', system, threadId, threadAccess, model, aiOptions, askApproval: approve, askUser, onEdit, onEditDone, onElicit = null, readDirs = [], images = [], skills = [], onProgress, onPart, onSteer, onSession, onTurnStarted, signal, work = false, fresh = false, noRecord = false, foreign = false, op = '', reviewTarget = null, onContextCompacted = null, mine = false, botRun = false }, s) {
+async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, sessionFallbackPrompt = '', system, threadId, threadAccess, model, aiOptions, askApproval: approve, askUser, onEdit, onEditDone, onElicit = null, readDirs = [], images = [], skills = [], onProgress, onPart, onSteer, onSession, onTurnStarted, signal, work = false, fresh = false, noRecord = false, foreign = false, op = '', reviewTarget = null, onContextCompacted = null, mine = false, botRun = false, askMcp = null }, s) {
   // op: 앱 명령으로 부른 Codex 기능(내 비공개 대화에서만). compact: thread/compact/start, review: review/start(아직 커밋하지 않은 변경, 인자가 있으면 그 지시로),
   // goal: thread/goal/set(#11, 목표를 정하면 Codex 가 그 목표로 차례를 스스로 시작함, 빈 CODEX_HOME 실측), 그 밖은 보통 요청.
   const special = mode === 'chat' && (op === 'compact' || op === 'review' || op === 'goal') ? op : '';
@@ -1344,7 +1350,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   if (!personal && channelChat && mode === 'chat' && !work && system) {
     threadSystem = await projectInstructions(s, cwd, system, signal);
   }
-  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun });
+  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, askMcp });
   const scope = { work, cwd, approval: aiOptions?.approval || '', own, mine: brief, readWork: work === true && workReadOnly(aiOptions?.approval, own) };
   const fileChanges = new Map(); // itemId -> 바꿀 파일과 diff (승인 창에 보여 주려고 보관)
   const blocked = []; // 거절한 요청(질문 조사). 있으면 답을 올리기 전에 담당자가 확인합니다.
@@ -1492,7 +1498,10 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     tid = started.thread.id;
   }
   // 안전 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
-  if (isolated) await assertNoMcp(s, tid, signal);
+  if (isolated) {
+    const live = await assertOnlyMcp(s, tid, signal, askMcp && mode === 'summary' ? ['ohabout'] : []);
+    if (askMcp && mode === 'summary' && !live.includes('ohabout')) throw new CodexError(tr('agents.codex.noMcp'), 'nomcp');
+  }
   // 쓰는 스레드 번호를 일을 시키기 전에 알립니다(부른 쪽이 '사용 중'으로 두게).
   ownedThreads.clear();
   ownedThreads.add(tid);

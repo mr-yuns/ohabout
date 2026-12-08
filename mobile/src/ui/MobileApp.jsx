@@ -33,6 +33,7 @@ import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
 import { visibleInSpace } from '@app/lib/spaceGroups.js';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
 import { pushRoute, svcAskFor } from './pushRoute.js';
+import { askViewedRoom } from './ask.js';
 import { ImageOpener } from '@app/lib/markdown.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import Setup from './Setup.jsx';
@@ -442,7 +443,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const ctx = {
     room, push, user, org, spaces, rooms, listState, turn, asks, alertThreads, alertTasks, alertAgents, counts, conn: { ...conn, notice: connNote.shown }, toast,
     me: { id: user.id, name: user.name, moderationReports: user.moderationReports },
-    go, back, showTab, openRoom, refreshAll, loadTurn, setUser,
+    go, back, showTab, openRoom, askContext: () => askViewedRoom(stackRef.current), refreshAll, loadTurn, setUser,
     shared: shared.values, setShared: shared.set, replaySetup, groupSel, setGroupSel, recent, space, setSpace, tabReq,
   };
   // 잠깐 끊겼다 붙는 것(앱 전환·짧은 네트워크 끊김)은 띠를 보이지 않습니다. 오래 붙지 못하면 차분한 띠, 더 길어지면 끊겼다고 알립니다.

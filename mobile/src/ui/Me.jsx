@@ -439,6 +439,25 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
     return () => { active = false; };
   }, [room]);
   const changed = name.trim() && (name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || '').trim());
+  // 구성원 목록에서 나 숨기기(서버가 features.selfHide 를 알릴 때만). 관리자가 숨긴 것은 여기서 알 수 없고 풀 수도 없어요.
+  const [selfHidden, setSelfHidden] = useState(!!user.selfHidden);
+  const [hideBusy, setHideBusy] = useState(false);
+  useEffect(() => { setSelfHidden(!!user.selfHidden); }, [user.selfHidden]);
+  const changeHidden = async (hidden) => {
+    setHideBusy(true);
+    setSelfHidden(hidden);
+    try {
+      const out = await room.api('PUT', '/api/me/directory-hidden', { hidden });
+      if (out?.user) onUser(out.user);
+      haptic('ok');
+      toast(hidden ? t('settings.selfHide.hidden') : t('settings.selfHide.shown'));
+    } catch (e) {
+      setSelfHidden(!hidden);
+      toast(errorText(e), 'bad');
+    } finally {
+      setHideBusy(false);
+    }
+  };
   const save = async () => {
     const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim() });
     onUser(out.user);
@@ -459,6 +478,12 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
           <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('common.save')}</Busy>
         </div>
       </Section>
+      {user.features?.selfHide === true ? (
+        <Section title={t('settings.selfHide.title')}>
+          <Switch checked={selfHidden} disabled={hideBusy} label={t('settings.selfHide.label')}
+            hint={t('settings.selfHide.desc')} onChange={changeHidden} />
+        </Section>
+      ) : null}
       {canDelete ? <Section><NavRow icon="Trash" tone="danger" title={t('account.deletion.card')} danger onClick={onDelete} /></Section> : null}
     </Page>
   );
@@ -754,9 +779,10 @@ export function OrgPage({ room, toast, onBack }) {
     toast(hidden ? t('settings.users.hidden', { name: member.name }) : t('settings.users.shownAgain', { name: member.name }));
     await load();
   };
-  const hiddenMembers = (org?.members || []).filter((member) => member.hidden);
+  // hidden: 관리자가 숨김(다시 보이게 할 수 있음) · selfHidden: 본인이 숨김(본인만 바꿈, '본인이 숨김'으로만 보여 줘요)
+  const hiddenMembers = (org?.members || []).filter((member) => member.hidden || member.selfHidden);
   // canHide: 서브 관리자는 회사 관리자·앱 관리자 계정을 바꾸지 못해요(서버가 알려 줌, 옛 서버는 값이 없어 모두 바꿀 수 있는 것으로 봐요).
-  const hideable = (org?.members || []).filter((member) => !member.hidden && member.canHide !== false);
+  const hideable = (org?.members || []).filter((member) => !member.hidden && !member.selfHidden && member.canHide !== false);
   const candidates = (org?.members || []).filter((member) => member.role !== 'main');
   const subs = (org?.members || []).filter((member) => member.role === 'sub');
   const appointable = candidates.filter((member) => member.role !== 'sub');
@@ -821,7 +847,9 @@ export function OrgPage({ room, toast, onBack }) {
                 <div className="org-person" key={member.id}>
                   <span className="avatar">{initial(member.name)}</span>
                   <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
-                  {member.canHide !== false && <Busy className="btn small gray" onClick={() => setHidden(member, false)} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.showAgain')}</Busy>}
+                  {member.hidden && member.canHide !== false
+                    ? <Busy className="btn small gray" onClick={() => setHidden(member, false)} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.showAgain')}</Busy>
+                    : !member.hidden ? <span className="nav-value">{t('settings.users.selfHiddenTag')}</span> : null}
                 </div>
               ))}
               {hideable.length ? <NavRow icon="Eye" tone="t3" title={t('mobile.me.hiddenPick')} chevron={false} onClick={() => { setHidePick(null); setHiding(true); }} /> : null}

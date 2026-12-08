@@ -22,6 +22,7 @@ import * as appLog from './appLog.mjs';
 import { roomKind, thisRoom } from '../core/roomTerms.mjs';
 import { getLocale, koT, setLocale, t } from '../core/i18n/index.mjs';
 import { askRequest } from './ipcGuard.mjs';
+import { ASK_TOOL_LABEL } from './askTools.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find'];
@@ -223,13 +224,29 @@ function slimPage(entries) {
 }
 
 // AI에게 묻기(폰): 이벤트·찾기 결과를 폰용으로 줄여요. 폰은 답 글과 참고한 곳(방·글 번호는 Mac 이 넘긴 글 가운데서만 옴)만 받아요.
-const askRefs = (refs) => (Array.isArray(refs) ? refs : []).slice(0, 5).map((r) => ({
-  id: Number(r?.id) || 0, roomId: Number(r?.roomId) || 0, threadId: Number.isSafeInteger(r?.threadId) ? r.threadId : null,
-  roomTitle: str(r?.roomTitle, 120), authorName: str(r?.authorName, 80), createdAt: str(r?.createdAt, 40), preview: str(r?.preview, 120),
-})).filter((r) => r.id > 0 && r.roomId > 0);
+// 사용 안내 줄({ kind: 'guide' })은 항목 이름·제목만 넘겨요(폰은 설정 화면을 열지 않아 open 은 빼요).
+const GUIDE_ID = /^[a-z][a-z0-9-]{0,40}$/;
+const askRef = (r) => (r?.kind === 'guide'
+  ? (GUIDE_ID.test(String(r.id)) ? { kind: 'guide', id: r.id, title: str(r.title, 80) } : null)
+  : { id: Number(r?.id) || 0, roomId: Number(r?.roomId) || 0, threadId: Number.isSafeInteger(r?.threadId) ? r.threadId : null,
+    roomTitle: str(r?.roomTitle, 120), authorName: str(r?.authorName, 80), createdAt: str(r?.createdAt, 40), preview: str(r?.preview, 120) });
+const askRefs = (refs) => (Array.isArray(refs) ? refs : []).map(askRef).filter((r) => r && (r.kind === 'guide' || (r.id > 0 && r.roomId > 0))).slice(0, 5);
+const ASK_CARD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// 진행 줄 글은 지금 언어로 옮긴 것이라 보낼 때마다 비교해요(모듈을 불러올 때 t 를 부르지 않음).
+const isAskProgress = (label) => Object.values(ASK_TOOL_LABEL).includes(label);
+/** 대신 해 주기 카드는 요약만 폰에 가요(실행 이름·값은 Mac 에만 있고, 누르는 건 Mac 에서만 해요). */
+export function slimCard(c) {
+  if (!c || typeof c.id !== 'string' || !ASK_CARD_ID.test(c.id) || !['B', 'C', 'D'].includes(c.kind) || typeof c.summary !== 'string') return null;
+  return { id: c.id, kind: c.kind, summary: str(c.summary, 200) };
+}
+/** 폰에 보낼 모양으로 줄여요. 진행 줄은 Mac 이 정해 둔 글일 때만 보내고, 아니면 null(보내지 않음). */
 export function slimAsk(payload) {
   const id = str(payload?.id, 64);
-  if (payload?.state === 'answer') return { id, state: 'answer', text: str(payload.text, 6000), refs: askRefs(payload.refs), sent: Number(payload.sent) || 0, scope: payload.scope === 'all' ? 'all' : 'space' };
+  if (payload?.state === 'answer') {
+    return { id, state: 'answer', text: str(payload.text, 6000), refs: askRefs(payload.refs), sent: Number(payload.sent) || 0, scope: payload.scope === 'all' ? 'all' : 'space',
+      cards: (Array.isArray(payload.cards) ? payload.cards : []).map(slimCard).filter(Boolean).slice(0, 8), note: str(payload.note, 200) };
+  }
+  if (payload?.state === 'progress') return isAskProgress(payload.label) ? { id, state: 'progress', label: payload.label } : null;
   return { id, state: 'error', code: str(payload?.code, 40) || 'error', message: str(payload?.message, 300) };
 }
 // 메시지 찾기 결과 한 줄(미리보기·방·시각만). 글 전문은 보내지 않아요.
@@ -510,8 +527,8 @@ export class RemoteAi {
         const r = await d.wsSetPlatform(roomId, a.platform);
         return { changed: !!r?.changed, count: Number.isSafeInteger(r?.count) ? r.count : 0, workspace: await d.wsInfo(roomId) };
       }
-      // AI에게 묻기(폰, docs/remote-ai.md): 화면의 묻기와 같은 길(main.mjs startAsk). 폰이 보낸 값은 askRequest 가 질문·워크스페이스·앞선 쌍만 남기고 걸러요
-      // (방·글 번호·발췌·한도는 폰이 정하지 못함). 켜짐·처음 안내 확인·에이전트·동시 2개는 Mac 이 다시 봐요. 답은 이 요청을 보낸 폰 하나에만 이벤트(ask)로 가요.
+      // AI에게 묻기(폰, docs/remote-ai.md): 화면의 묻기와 같은 길(main.mjs startAsk). 폰이 보낸 값은 askRequest 가 질문·워크스페이스·앞선 쌍·보고 있는 채널(context)만 남기고 걸러요
+      // (앞선 카드(prior)·방·글 번호·발췌·한도는 폰이 정하지 못함. 보는 채널도 묻기 세션이 참여 여부를 다시 확인해요). 켜짐·처음 안내 확인·에이전트·동시 2개는 Mac 이 다시 봐요. 답은 이 요청을 보낸 폰 하나에만 이벤트(ask)로 가요.
       case 'ask.status': {
         const st = (await d.askStatus()) || {};
         const ag = st.agent && typeof st.agent === 'object' ? { id: str(st.agent.id, 40), name: str(st.agent.name, 60), maker: str(st.agent.maker, 40), via: str(st.agent.via, 10) } : null;
@@ -522,10 +539,10 @@ export class RemoteAi {
       case 'ask.start': {
         if (!from) throw refuse('bad_request', t('main.remoteAi.cantTellWhichPhone'));
         let req;
-        try { req = askRequest(a); } catch (e) { throw refuse('bad_request', String(e?.message || t('main.ipcGuard.checkWhatWantAsk'))); }
+        try { req = askRequest({ ...a, prior: undefined }); } catch (e) { throw refuse('bad_request', String(e?.message || t('main.ipcGuard.checkWhatWantAsk'))); }
         let started;
         try {
-          started = await d.askStart(req, (payload) => { if (this.prefs().remoteAi) this.event(from, 'ask', slimAsk(payload)); }, from);
+          started = await d.askStart(req, (payload) => { if (this.prefs().remoteAi) { const out = slimAsk(payload); if (out) this.event(from, 'ask', out); } }, from);
         } catch (e) {
           if (ASK_CODES.has(e?.code)) throw refuse(e.code, String(e.message || '').slice(0, 300));
           throw refuse('failed', t('main.remoteAi.couldntAsk'));

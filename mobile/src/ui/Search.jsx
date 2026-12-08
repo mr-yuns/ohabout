@@ -154,7 +154,7 @@ export default function Search({ c, onClose, onTab }) {
       <header className="ms-bar">
         <label className={`ms-field${query ? ' has' : ''}`}>
           <Icon.Search size={16} />
-          <input ref={input} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && query && state === 'on') ask(query); }} placeholder={t('nav.topBar.placeholder')} aria-label={t('nav.topBar.placeholder')} autoCapitalize="none" autoCorrect="off" />
+          <input ref={input} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && query && state === 'on') ask(query); }} placeholder={t('mobile.search.placeholder')} aria-label={t('nav.topBar.placeholder')} autoCapitalize="none" autoCorrect="off" />
           {q ? <button type="button" className="search-clear" onClick={() => { setQ(''); input.current?.focus(); }} aria-label={t('mobile.search.clear')}><Icon.Close size={14} /></button> : null}
         </label>
         <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); onClose(); }}>{t('common.cancel')}</button>

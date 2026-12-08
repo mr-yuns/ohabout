@@ -1,5 +1,6 @@
 // 폰의 AI에게 묻기(Search.jsx 의 줄, Ask.jsx 의 답 화면)가 함께 쓰는 계산(React 없이, 시험에서 바로 부름).
-// 답은 같은 사람의 Mac 의 에이전트가 만들어요(원격 ask.*, docs/remote-ai.md). 폰이 보내는 값은 질문·워크스페이스·앞선 질문과 답뿐이고, 읽는 범위는 Mac 이 정해요.
+// 답은 같은 사람의 Mac 의 에이전트가 만들어요(원격 ask.*, docs/remote-ai.md). 폰이 보내는 값은 질문·워크스페이스·앞선 질문과 답·보고 있는 채널뿐이고, 읽는 범위는 Mac 이 정해요.
+import { askNoticeKey } from '@core/appActions.mjs';
 
 import { t } from '@core/i18n/index.mjs'; // 화면 밖(시험)에서도 부르는 계산이라 부를 때마다 지금 언어로 풀어요
 
@@ -11,6 +12,23 @@ export const askExamples = (tr) => [tr('misc.ask.ex1'), tr('mobile.search.ex2')]
 
 /** 워크스페이스: 전체 워크스페이스(isDefault)는 null, 팀 워크스페이스는 그 번호. 폰이 보내는 건 이 값 하나뿐이고 Mac 이 그 안의 방만 읽어요. */
 export const askSpaceId = (space) => (space && !space.isDefault && Number.isSafeInteger(space.id) ? space.id : null);
+
+/**
+ * 묻는 화면(맨 위) 바로 아래부터 내려가며 처음 만나는 채널·스레드 = 사용자가 보던 채널. 없으면 null.
+ * Mac 이 참여한 채널인지 다시 확인하고, 아니면 무시해요.
+ */
+export function askViewedRoom(stack) {
+  const list = Array.isArray(stack) ? stack : [];
+  for (let i = list.length - 2; i >= 0; i -= 1) {
+    const e = list[i];
+    if (e?.kind !== 'room' && e?.kind !== 'thread') continue;
+    const roomId = Number(e.params?.roomId);
+    if (!Number.isSafeInteger(roomId) || roomId <= 0) return null;
+    const threadId = e.kind === 'thread' && Number.isSafeInteger(Number(e.params?.threadId)) && Number(e.params.threadId) > 0 ? Number(e.params.threadId) : null;
+    return { roomId, threadId };
+  }
+  return null;
+}
 
 /**
  * 찾기 화면의 묻기 줄 상태.
@@ -71,10 +89,10 @@ export function askNoticeText(agent, spaceId) {
 }
 
 const NOTICE_KEY = 'ohabout.askNoticed';
-/** 이 폰에서 처음 안내를 본 에이전트인지(이 기기에만 기억, 저장이 막혀 있으면 매번 안내) */
+/** 이 폰에서 처음 안내를 본 에이전트·안내 판인지(이 기기에만 기억, 저장이 막혀 있으면 매번 안내) */
 export function phoneNoticed(agentId, storage = globalThis.localStorage) {
-  try { return storage?.getItem(NOTICE_KEY) === String(agentId); } catch { return false; }
+  try { return storage?.getItem(NOTICE_KEY) === askNoticeKey(agentId); } catch { return false; }
 }
 export function notePhoneNoticed(agentId, storage = globalThis.localStorage) {
-  try { storage?.setItem(NOTICE_KEY, String(agentId)); } catch { /* 저장이 막혀 있으면 다음에도 안내해요 */ }
+  try { storage?.setItem(NOTICE_KEY, askNoticeKey(agentId)); } catch { /* 저장이 막혀 있으면 다음에도 안내해요 */ }
 }

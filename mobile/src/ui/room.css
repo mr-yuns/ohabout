@@ -166,7 +166,7 @@
 /* 처음 불러오는 동안의 입력칸 자리(누를 수 없음): 실제 입력칸과 같은 높이·모양 */
 .room-screen .composer-wait { pointer-events: none; }
 .room-screen .composer-wait .composer-attach { color: var(--muted); }
-.room-screen .composer-wait-text { display: block; flex: 1; min-height: 28px; padding: 3px 6px 3px 14px; line-height: 22px; color: var(--muted); font-size: max(15px, .88rem); }
+.room-screen .composer-wait-text { display: block; flex: 1; min-height: 28px; padding: 3px 6px 3px 14px; line-height: 22px; color: var(--muted); font-size: var(--fs-base); }
 
 /* 봇 호출 줄(Mac 의 .ai-mention-state·.bot-remembered·.bot-held 와 같은 뜻):
    답하지 못한 까닭(경고 색), 걸어 둔 호출의 [이어 하기], 내 봇 답 아래 "기억했어요 · [취소]", 봇끼리 대화 중 · [멈추기] */

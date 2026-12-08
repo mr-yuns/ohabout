@@ -67,7 +67,7 @@ export default {
     one: (p) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} "${p.name}"?`,
     many: (p, h) => `${p.verb[0].toUpperCase()}${p.verb.slice(1)} ${h.plural(p.n, { one: '# task', other: '# tasks' })}?`,
     subDelete: "This can't be undone.",
-    subClaude: 'Claude tasks are only hidden in the ohabout list.',
+    subClaude: 'Claude tasks are only hidden in this list.',
     subArchive: 'You can bring it back from archived tasks.',
     workingOne: (p) => `It is working now, so its current work will stop first.`,
     workingMany: (p, h) => `${h.plural(p.n, { one: '# is', other: '# are' })} working, so their current work will stop first.`,

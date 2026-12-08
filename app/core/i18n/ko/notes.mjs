@@ -420,7 +420,7 @@ export default {
       // here: "이 작업의 폴더" 대신 "이 폴더"(새 작업을 만들 때)
       folderUnknown: (p) => `이 ${p.here ? '' : '작업의 '}폴더를 알 수 없어요.`,
       folderGone: (p) => `이 ${p.here ? '' : '작업의 '}폴더를 찾을 수 없어요(옮겼거나 삭제됐어요).`,
-      folderBlocked: (p) => `이 ${p.here ? '' : '작업의 '}폴더에서는 ohabout의 에이전트를 사용할 수 없어요. ${p.reason}`,
+      folderBlocked: (p) => `이 ${p.here ? '' : '작업의 '}폴더에서는 에이전트를 사용할 수 없어요. ${p.reason}`,
     },
     orch: {
       // 이 Mac 에서 일할 준비가 안 됐을 때(code·name·room: main.notReady). 까닭 뒤에 이어지는 문장
@@ -576,6 +576,8 @@ export default {
       shareEmpty: '공유할 내용이 비어 있어요.',
       sendFromCard: '보내기는 검토 카드에서 해 주세요.',
       taskRunning: '작업 공간에서 이 일을 하고 있어요. 먼저 멈춰 주세요.',
+      probeNoAgent: '이 Mac에서 이 에이전트를 사용할 수 없어요.',
+      probeLimit: '시험이 묻기 한도에 닿아 끝까지 보지 못했어요.',
     },
     // 작업 흐름(flowRunner.mjs): 멈춘 할 일의 까닭(flow.held 의 '@이름')과 알림
     // 실행부가 알려 주는 상태 한 줄(electron/ai/statusLine.mjs 의 notice): limit 은 한도 종류 코드, at 은 풀리는 때(ms), 모델·설정 이름은 날것

@@ -161,7 +161,7 @@
 .game-person { min-height: 36px; }
 :where(html[data-reduced-motion]) .wheel-spin { transition: none; }
 :where(html[data-reduced-motion]) :is(.die.rolled, .lots-cell.fresh, .game-row.flip) { animation: m-fade var(--dur) linear; }
-.game-setup textarea.game-items { padding: 10px 12px; border: 0; border-radius: var(--r-md); background: var(--field); font: inherit; font-size: max(16px, var(--fs-base)); color: var(--ink); }
+.game-setup textarea.game-items { padding: 10px 12px; border: 0; border-radius: var(--r-md); background: var(--field); font: inherit; font-size: var(--fs-base); color: var(--ink); }
 .game-foot > .btn:not(.btn + .btn) { margin-left: auto; }
 
 /* 오목 전체 화면 판(ui/OmokFull.jsx). 겹침 20: 앱 화면(5 이하) 위, 시트(30)·알림 줄(45) 아래라 [기권] 시트와 오류 알림이 판 위에 보여요. */

@@ -260,7 +260,7 @@ test('화면 글: 삭제 카드·확인 창·로그인 화면 안내에 금지�
     '삭제한 계정을 되돌릴 수 없다는 점을 확인했어요', '먼저 넘겨야 할 권한', '다른 관리자를 지정한 뒤 다시 확인해 주세요.', '삭제 결과 확인', '계정 영구 삭제',
     '삭제 요청이 접수되지 않았어요. 삭제하려면 다시 본인 확인을 해 주세요.', '삭제 요청의 응답을 받지 못했어요. 먼저 처리 결과를 확인해 주세요.']) assert.ok(ui.includes(phrase), phrase);
   assert.equal(expiredNotice('account_deleted'), '계정 삭제 요청으로 로그인이 끝났어요.');
-  assert.equal(expiredNotice('deletion_removed'), 'ohabout 서버에서 계정이 삭제됐어요.');
+  assert.equal(expiredNotice('deletion_removed'), '계정이 삭제됐어요.');
 });
 
 // ---------- 실제 방 서버(임시, 삭제 켬)와 한 바퀴 ----------

@@ -10,4 +10,4 @@ export const askState = (status) => (!status || status.enabled === false ? 'off'
 export const askAvailable = (status) => askState(status) === 'on';
 
 // 입력이 없을 때 보이는 물어볼 만한 예시
-export const askExamples = () => [tNow('misc.ask.ex1'), tNow('misc.ask.ex2')];
+export const askExamples = () => [tNow('misc.ask.ex1'), tNow('misc.ask.ex2'), tNow('misc.ask.ex3')];

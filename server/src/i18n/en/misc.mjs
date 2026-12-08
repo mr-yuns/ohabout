@@ -128,6 +128,7 @@ export default {
     modeCount: '{mode}: {n}',
     helpTech: 'Answer with Feasible, Feasible with conditions, or Not feasible',
     helpAgree: 'Answer with Agree, Agree with conditions, or Disagree',
+    ex3: 'How do I make a service bot?',
   },
   auth: {
     disabled: 'The admin isn\'t accepting sign-up requests. Contact an admin.',

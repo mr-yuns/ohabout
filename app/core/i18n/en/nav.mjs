@@ -261,7 +261,7 @@ export default {
     hasAnswer: 'There are answers to check',
     conn: {
       connecting: 'Waiting for the server to respond.',
-      limited: "Too many ohabout connections are open from other devices. Close the ones you don't use and reconnect.",
+      limited: 'Too many connections are open on other devices. Close the windows you aren\'t using and connect again.',
       busy: "The server can't accept more connections right now. It will retry automatically in a moment.",
       timeout: "The server didn't respond to the connection request. It will retry automatically.",
       unavailable: "The server isn't responding for the moment. It will retry automatically.",
@@ -352,7 +352,7 @@ export default {
     joining: 'Joining',
     joinChannel: 'Join channel',
     otherAccount: 'Sign in with another account',
-    askLater: "We'll ask again the next time you open ohabout.",
+    askLater: 'We\'ll ask again the next time you open the app.',
     listClosed: 'Closed the getting-started list. You can see first-time setup again in Settings › About.',
     openChannelFirst: 'Open a channel first, then try again.',
     tryMention: 'Type @ in a channel to call a bot.',

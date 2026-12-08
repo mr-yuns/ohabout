@@ -169,7 +169,7 @@ export default {
       button: '모두 지우기',
     },
     confirm: {
-      importOld: '예전 자료를 가져오고 ohabout을 다시 열까요?',
+      importOld: '예전 자료를 가져오고 앱을 다시 열까요?',
       switchAsk: '작업 공간이 일하는 중이에요. 계정을 바꾸면 멈춰요. 바꿀까요?',
       logoutPurge: '로그아웃해도 이 Mac에 남는 메시지와 작업 공간 기록을 삭제할까요? 작업 공간 기록은 되살릴 수 없어요.',
       extraFolders: '추가 폴더를 연결할까요?\n{names}\n내용이 답으로 공유될 수 있어요.',
@@ -193,7 +193,7 @@ export default {
     },
     screenFail: {
       message: '화면을 다시 표시하지 못했어요.',
-      detail: 'ohabout을 끈 뒤 다시 열어 주세요.',
+      detail: '앱을 끈 뒤 다시 열어 주세요.',
     },
   },
 

@@ -17,7 +17,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
   const [error, setError] = useState('');
   const request = useRef(null);
   const changes = useRef(new Map());
-  const title = threadId ? t('nav.search.dialog.thread') : t('nav.search.dialog.room');
+  const title = threadId ? t('mobile.search.inThread') : t('mobile.search.inRoom');
 
   function cancel() {
     request.current?.abort();

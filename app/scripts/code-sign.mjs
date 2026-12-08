@@ -12,13 +12,15 @@
 //     키체인 접근에서 그 인증서를 .p12 로 내보낸 뒤: node scripts/code-sign.mjs --import <파일.p12>   (p12 암호는 OHABOUT_P12_PASS 환경 변수로)
 // 팀 ID 는 아래 TEAM_ID 로 고정합니다. 다른 팀의 인증서나 자체 서명 인증서로 서명되면 배포하지 않습니다.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, writeFileSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export const TEAM_ID = '3AGZUL82ST';
+// hardened runtime 권한 파일. 공증(scripts/notarize.mjs)은 hardened runtime·시간 도장이 붙은 서명만 받아요.
+export const ENTITLEMENTS = fileURLToPath(new URL('../build/entitlements.mac.plist', import.meta.url));
 const dir = process.env.OHABOUT_SIGN_DIR || join(homedir(), '.config', 'ohabout-signing');
 const keychain = process.env.OHABOUT_SIGN_KEYCHAIN || join(homedir(), 'Library', 'Keychains', 'ohabout-signing.keychain-db');
 const passFile = join(dir, 'keychain-pass');
@@ -48,13 +50,55 @@ export function requirementOk(text, team = TEAM_ID) {
   return /designated => .*\banchor apple generic\b/.test(t) && new RegExp(`certificate leaf\\[subject\\.OU\\] = "?${team}"?(?![\\w])`).test(t);
 }
 
-/** 앱 번들을 팀 TEAM_ID 의 Developer ID 인증서로 다시 서명하고, 지정 요구 조건이 그 팀에 묶였는지 확인합니다. */
+/** 파일 머리가 Mach-O(64·32비트, 유니버설)인지 */
+export function isMachO(head) {
+  if (!head || head.length < 4) return false;
+  const m = head.readUInt32BE(0);
+  return [0xcffaedfe, 0xcefaedfe, 0xfeedfacf, 0xfeedface, 0xcafebabe, 0xbebafeca].includes(m);
+}
+
+const depth = (p) => p.split('/').length;
+/** 서명 순서: 안쪽 실행 파일(깊은 것부터) → 안쪽 번들(.app·.framework, 깊은 것부터) → 앱 자신. 바깥 서명이 안쪽 서명을 봉인하므로 안에서 밖으로 서명해요. */
+export function signOrder(bundle, files, bundles) {
+  const byDepth = (list) => [...new Set(list)].filter((p) => p !== bundle).sort((a, b) => depth(b) - depth(a) || a.localeCompare(b));
+  return [...byDepth(files), ...byDepth(bundles), bundle];
+}
+
+/** codesign 인자: hardened runtime·시간 도장·권한 파일을 늘 붙여요(--deep 은 쓰지 않고 하나씩). */
+export const signArgs = (id, kc) => ['--force', '--sign', id, '--keychain', kc, '--timestamp', '--options', 'runtime', '--entitlements', ENTITLEMENTS];
+
+/** 번들 안의 Mach-O 파일과 안쪽 번들(.app·.framework) 경로. 심볼릭 링크는 따라가지 않아요(.framework 의 Versions/Current 등). */
+function bundleParts(bundle) {
+  const files = [];
+  const bundles = [];
+  const head = Buffer.alloc(4);
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      const st = lstatSync(p);
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) {
+        if (/\.(app|framework)$/.test(name)) bundles.push(p);
+        walk(p);
+      } else if (st.isFile() && st.size >= 4) {
+        const fd = openSync(p, 'r');
+        try { readSync(fd, head, 0, 4, 0); } finally { closeSync(fd); }
+        if (isMachO(head)) files.push(p);
+      }
+    }
+  };
+  walk(bundle);
+  return { files, bundles };
+}
+
+/** 앱 번들을 팀 TEAM_ID 의 Developer ID 인증서로 안에서 밖으로 하나씩 다시 서명하고(hardened runtime), 지정 요구 조건이 그 팀에 묶였는지 확인합니다. */
 export function signBundle(bundle) {
   if (!signingReady()) throw new Error(`코드 서명 키체인이 없어요: ${keychain} (배포하는 Mac 에서 node scripts/code-sign.mjs --import <Developer ID 인증서.p12>)`);
   unlock();
   const id = pickIdentity(run('/usr/bin/security', ['find-identity', '-v', '-p', 'codesigning', keychain]));
   if (!id) throw new Error(`서명 키체인에 팀 ${TEAM_ID} 의 Developer ID Application 인증서가 없어요. 이대로 배포하면 팀원 Mac 이 업데이트마다 키체인 암호를 다시 물어요. (node scripts/code-sign.mjs --import <파일.p12>)`);
-  execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', id, '--keychain', keychain, bundle], { stdio: 'inherit' });
+  const { files, bundles } = bundleParts(bundle);
+  for (const target of signOrder(bundle, files, bundles)) execFileSync('/usr/bin/codesign', [...signArgs(id, keychain), target], { stdio: ['ignore', 'ignore', 'inherit'] });
   // 지정 요구 조건은 출력 통로가 macOS 판마다 달라 표준 출력·오류를 함께 읽습니다.
   const r = require_('/usr/bin/codesign', ['-d', '-r-', bundle]);
   const text = `${r.stdout}\n${r.stderr}`;

@@ -511,9 +511,11 @@ export function stripBidi(value) {
 }
 
 /**
- * AI에게 묻기 요청(ask:start): 질문 글, 워크스페이스 번호(없으면 전체 보기), 이어서 묻기의 앞선 질문·답 쌍만 받습니다.
- * 방 번호나 글 번호는 받지 않아요: 읽을 글은 메인 프로세스가 이 Mac 의 색인에서 정합니다(화면이 범위를 넓힐 수 없음).
- * @returns {{ question: string, spaceId: number|null, turns: Array<{q: string, a: string}> }}
+ * AI에게 묻기 요청(ask:start): 질문 글, 워크스페이스 번호(없으면 전체 보기), 이어서 묻기의 앞선 질문·답 쌍,
+ * 보고 있는 채널(context)과 같은 창의 앞선 카드·확인된 번호(prior)만 받습니다. 고른 메시지 같은 다른 칸은 버려요.
+ * 읽을 글은 메인 프로세스가 이 Mac 의 색인에서 정하고(화면이 범위를 넓힐 수 없음), 보는 채널·앞선 카드·확인된 번호도 묻기 세션이 다시 확인해요(askTools.createAskSession).
+ * @returns {{ question: string, spaceId: number|null, turns: Array<{q: string, a: string}>, context: {roomId: number, threadId: number|null}|null,
+ *   prior: {cards: Array<{id: string, kind: 'B'|'C'|'D', action: string, args: object, summary: string}>, known: {rooms: number[], people: number[], bots: number[]}}|null }}
  */
 export function askRequest(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw bad(tr('main.ipcGuard.checkWhatWantAsk'));
@@ -523,5 +525,37 @@ export function askRequest(raw) {
   const list = raw.turns === undefined || raw.turns === null ? [] : raw.turns;
   if (!Array.isArray(list) || list.length > 8) throw bad(tr('main.ipcGuard.checkEarlierQuestionsAnswers'));
   const turns = list.slice(-4).map((t) => ({ q: text(t?.q, 500, 'priorQuestion').trim(), a: text(t?.a, 8000, 'priorAnswer').trim() }));
-  return { question, spaceId, turns };
+  return { question, spaceId, turns, context: askContext(raw.context), prior: askPrior(raw.prior) };
+}
+
+const isPlain = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v));
+const ASK_PRIOR_CARDS = 8;
+const ASK_KNOWN_MAX = 50;
+const ASK_CARD_ACTION = /^[a-z][a-zA-Z.]{0,40}$/;
+
+// 보고 있는 채널: { roomId, threadId|null }. 번호가 틀리면 묻기를 받지 않아요.
+function askContext(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw bad(tr('main.ipcGuard.checkViewedChannel'));
+  return { roomId: roomNo(raw.roomId), threadId: raw.threadId === undefined || raw.threadId === null ? null : idNo(raw.threadId, 'threadNo') };
+}
+
+// 앞선 카드 하나: 모양이 맞는 것만 그 다섯 칸으로 다시 만들어요(아니면 null 로 버림). 값(args)은 JSON 으로 옮겨 평범한 객체로 만들어요.
+function askPriorCard(c) {
+  if (!isPlain(c) || typeof c.id !== 'string' || !UUID.test(c.id) || !['B', 'C', 'D'].includes(c.kind)) return null;
+  if (typeof c.action !== 'string' || !ASK_CARD_ACTION.test(c.action) || typeof c.summary !== 'string' || c.summary.length > 200 || !isPlain(c.args)) return null;
+  let json;
+  try { json = JSON.stringify(c.args); } catch { return null; }
+  if (typeof json !== 'string' || json.length > 2000) return null;
+  return { id: c.id, kind: c.kind, action: c.action, args: JSON.parse(json), summary: c.summary };
+}
+
+// 앞선 카드(8장까지)와 확인된 번호(채널·사람·봇 각각 양의 정수 50개까지). 틀린 카드·번호는 버리고 묻기는 받아요.
+function askPrior(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw bad(tr('main.ipcGuard.checkPriorCards'));
+  const cards = (Array.isArray(raw.cards) ? raw.cards : []).map(askPriorCard).filter(Boolean).slice(0, ASK_PRIOR_CARDS);
+  const ids = (v) => (Array.isArray(v) ? v.filter((x) => Number.isSafeInteger(x) && x > 0).slice(0, ASK_KNOWN_MAX) : []);
+  const known = isPlain(raw.known) ? raw.known : {};
+  return { cards, known: { rooms: ids(known.rooms), people: ids(known.people), bots: ids(known.bots) } };
 }

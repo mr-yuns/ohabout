@@ -190,7 +190,7 @@ test('보관·삭제 확인 글: 질문 한 줄(개수와 플랫폼) + 보조 �
   // 질문 한 줄 + 꼭 필요할 때만 짧은 보조 한 줄(문구 길이 기준). 건너뛸 수 같은 세부는 결과 알림으로.
   assert.deepEqual(splitConfirmTitle(manageAsk('delete', claude149)), { q: '작업 149개를 삭제할까요?', sub: '되돌릴 수 없어요.' });
   assert.deepEqual(splitConfirmTitle(manageAsk('delete', [rows[0]], { name: '결제 오류 조사' })), { q: '‘결제 오류 조사’ 작업을 삭제할까요?', sub: '되돌릴 수 없어요.' });
-  assert.deepEqual(splitConfirmTitle(manageAsk('archive', rows.slice(0, 3))), { q: '작업 3개를 보관할까요?', sub: 'Claude 작업은 ohabout 목록에서만 숨겨요.' });
+  assert.deepEqual(splitConfirmTitle(manageAsk('archive', rows.slice(0, 3))), { q: '작업 3개를 보관할까요?', sub: 'Claude 작업은 이 목록에서만 숨겨요.' });
   assert.deepEqual(splitConfirmTitle(manageAsk('unarchive', [rows[1]])), { q: '작업 1개를 보관 해제할까요?', sub: '' });
   // 일하는 중인 세션: 하던 일을 멈추고 정리한다고 알림
   assert.deepEqual(splitConfirmTitle(manageAsk('archive', [rows[1]], { name: '결제', busy: 1 })), { q: '‘결제’ 작업을 보관할까요?', sub: '보관된 작업에서 꺼낼 수 있어요. 지금 일하는 중이라 하던 일을 멈추고 보관해요.' });
@@ -213,7 +213,7 @@ test('일괄 처리 결과 글: 모두 했는지, N개 중 M개, 중지·건너�
 
 test('Claude 보관은 ohabout 목록에서만 숨긴다고 알림, 대화에서 쓰는 세션은 따로 셈', async () => {
   const { splitConfirmTitle } = await import('../src/lib/confirmText.js');
-  assert.deepEqual(splitConfirmTitle(manageAsk('archive', [{ ai: 'claude' }, { ai: 'codex' }])), { q: '작업 2개를 보관할까요?', sub: 'Claude 작업은 ohabout 목록에서만 숨겨요.' });
+  assert.deepEqual(splitConfirmTitle(manageAsk('archive', [{ ai: 'claude' }, { ai: 'codex' }])), { q: '작업 2개를 보관할까요?', sub: 'Claude 작업은 이 목록에서만 숨겨요.' });
   assert.deepEqual(splitConfirmTitle(manageAsk('archive', [{ ai: 'codex' }])), { q: '작업 1개를 보관할까요?', sub: '보관된 작업에서 꺼낼 수 있어요.' });
   // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
   assert.equal(manageResult({ action: 'archive', total: 3, done: 3, ok: 1, skipped: { channel: 2 }, failed: 0 }, { claude: true }).text, '1개를 보관했어요. 2개는 채널이나 다이렉트 메시지에서 사용하는 작업이라 건너뛰었어요. Claude 작업은 Claude 앱 목록에 그대로 있어요.');

@@ -49,7 +49,7 @@ export default {
     disabled: 'An admin deactivated this account. Contact your admin.',
     expired: 'You were signed out because it has been a while. Please sign in again.',
     accountDeleted: 'You were signed out because you requested account deletion.',
-    deletionRemoved: 'Your account was deleted from the ohabout server.',
+    deletionRemoved: 'Your account was deleted.',
     deletionUnconfirmed: 'We haven\'t been able to confirm the account deletion yet.',
     deletionProcessing: 'We received your account deletion request. The server is processing it.',
     locked: 'You were signed out. Sign in again with your password.',

@@ -2,7 +2,7 @@
 export default {
   steps: {
     welcome: {
-      title: 'ohabout에 오신 걸 환영해요',
+      title: '환영해요',
       sub: '사람과 각자의 봇이 한 채널에서 함께 일해요. 준비는 2분이면 끝나요.',
       label: '환영',
     },
@@ -20,7 +20,7 @@ export default {
     },
     agents: {
       title: '이 Mac의 에이전트를 연결해요',
-      sub: 'ohabout은 각자 쓰는 에이전트를 그대로 써요. 로그인도 사용량도 내 것 그대로예요.',
+      sub: '각자 쓰는 에이전트를 그대로 써요. 로그인도 사용량도 내 것 그대로예요.',
       label: '에이전트 연결',
       cap: '연결한 에이전트는 채널과 에이전트 화면에서 바로 써요.',
     },
@@ -40,7 +40,7 @@ export default {
       title: '준비가 끝났어요',
       sub: '선택한 것은 모두 설정에서 다시 바꿀 수 있어요.',
       label: '준비 끝',
-      cap: '이 모습 그대로 ohabout이 열려요.',
+      cap: '이 모습 그대로 열려요.',
     },
   },
   look: {
@@ -141,7 +141,7 @@ export default {
   },
   eyebrow: {
     welcome: '{name} 님, 반가워요',
-    device: '새 Mac에서 ohabout을 처음 열었어요',
+    device: '이 Mac에서 처음 열었어요',
     resumed: '이어서 할게요',
   },
   sub: {
@@ -155,9 +155,9 @@ export default {
   later: '나중에 하기',
   prev: '이전',
   start: '시작하기',
-  startApp: 'ohabout 시작하기',
+  startApp: '시작하기',
   continue: '계속',
-  inApp: 'ohabout에서는',
+  inApp: '이렇게 함께 일해요',
   previewCap: '미리보기 · 선택하면 바로 바뀌어요',
   pv: {
     bannerText: '회의실 예약했어요. 4시에 봬요.',
@@ -218,7 +218,7 @@ export default {
   },
   quit: {
     title: '처음 설정을 그만둘까요?',
-    desc: '지금까지 선택한 것은 저장돼요. 남은 단계는 다음에 ohabout을 열 때 이어서 할 수 있어요.',
+    desc: '지금까지 선택한 것은 저장돼요. 남은 단계는 다음에 앱을 열 때 이어서 할 수 있어요.',
     keep: '계속 설정하기',
     go: '그만두기',
   },

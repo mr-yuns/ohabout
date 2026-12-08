@@ -78,5 +78,7 @@ export default {
     askLeave: '‘{name}’ 워크스페이스에서 나갈까요? 관리자가 추가해야 다시 들어와요.',
     askDelete: '‘{name}’ 워크스페이스를 삭제할까요? 구성원 모두 볼 수 없게 돼요. 설정 › 사용자 관리에서 되살릴 수 있어요.',
     askAgain: '그래도 삭제할까요? {message}',
+    selfHidden: '본인이 숨김',
+    selfHiddenTip: '본인이 구성원 목록과 사람 검색에서 숨었어요. 관리하는 사람에게만 보여요.',
   },
 };

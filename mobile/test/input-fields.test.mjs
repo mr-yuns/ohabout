@@ -25,7 +25,7 @@ test('크기 조절 손잡이는 없고, 늘어나는 칸은 AutoTextarea 를 �
   assert.match(css, /^textarea \{ resize: none; \}/m);
   assert.doesNotMatch(css, /\.task-field textarea \{[^}]*resize/);
   assert.match(read('../src/ui/MobileMessageEdit.jsx'), /<AutoTextarea rows=\{4\}/);
-  assert.match(read('../src/ui/HomeMemo.jsx'), /<AutoTextarea className="memo-input" rows=\{2\}/);
+  assert.match(read('../src/ui/HomeMemo.jsx'), /<AutoTextarea className="memo-input" rows=\{1\}/);
 });
 
 test('시트 단추는 스크롤 밖 SheetFooter 에 둔다', () => {

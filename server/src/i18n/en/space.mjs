@@ -78,5 +78,7 @@ export default {
     askLeave: 'Leave "{name}"? An admin will need to add you again.',
     askDelete: 'Delete "{name}"? No one will be able to see it. You can restore it in Settings › User management.',
     askAgain: 'Delete anyway? {message}',
+    selfHidden: 'Hidden by self',
+    selfHiddenTip: 'They hid themselves from the member list and people search. Only admins can see this.',
   },
 };

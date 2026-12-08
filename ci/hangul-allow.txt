@@ -13,3 +13,5 @@ server/src/ohabout-site/**
 server/src/publicInfo.mjs
 server/src/installPage.mjs
 server/src/invitePage.mjs
+# 앱 안 사용 안내(AI에게 묻기가 읽는 긴 글): 언어별 원문 표(ko·en)를 파일 안에 갖고 있어요(공개 웹사이트 content.mjs 와 같은 방식). 영어 표에 한글이 없는지와 두 표의 항목 짝은 app/test/appGuide.test.mjs 가 봐요.
+app/core/appGuideText.mjs

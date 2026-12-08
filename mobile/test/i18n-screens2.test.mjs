@@ -103,9 +103,9 @@ test('로그인(Auth)·승인 대기·비밀번호 재설정(en/ko)', async () =
   await withScreens(async (server, draw) => {
     const a = await server.ssrLoadModule('/src/ui/Auth.jsx');
     const login = (locale) => draw(locale, React.createElement(a.default, { room, prefs: { get: () => null, set: noop }, notice: '' }));
-    has(login('en'), ['Sign in to ohabout', 'Email', 'Password', 'Sign in', 'Forgot your password?', 'Request to join']);
+    has(login('en'), ['Email', 'Password', 'Sign in', 'Forgot your password?', 'Request to join']);
     assert.doesNotMatch(all(login('en')), hangul);
-    has(login('ko'), ['ohabout에 로그인', '이메일', '비밀번호', '로그인', '비밀번호를 잊었나요?', '가입 신청']);
+    has(login('ko'), ['이메일', '비밀번호', '로그인', '비밀번호를 잊었나요?', '가입 신청']);
     const pending = (locale, name) => draw(locale, React.createElement(a.Pending, { room, who: { email: 'new@example.com', name, password: 'pw' }, checking: false, setChecking: noop, toast: noop, toastNode: null, onBack: noop }));
     assert.doesNotMatch(all(pending('en', 'Dana')), hangul);
     assert.match(all(pending('ko', '정새봄')), /정새봄|승인/);

@@ -31,7 +31,7 @@ export default {
   },
   import: {
     title: 'Import earlier tasks',
-    desc: 'Continue tasks left in {name} on this Mac in ohabout.',
+    desc: 'Continue tasks left in {name} on this Mac here.',
     find: 'Search tasks',
     reading: 'Reading the task list from {name}',
     reread: 'Try again',

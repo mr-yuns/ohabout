@@ -1,6 +1,6 @@
 // AI에게 묻기 답 화면(폰): 질문 → (이 폰에서 처음 한 번 안내) → 만드는 중 → 답(참고한 곳·[채널에 공유]·[작업으로 맡기기]) 또는 실패. 아래 입력칸으로 이어서 물으면 같은 화면에 쌓여요.
-// 답은 같은 사람의 Mac 의 에이전트가 이 Mac 에 받아 둔 내가 볼 수 있는 대화만 읽고 만들어요(원격 ask.*, Mac 의 electron/askRun.mjs). 폰은 질문·워크스페이스·앞선 질문과 답만 보내고,
-// 읽을 방·글은 폰이 정하지 못해요. 서버는 잠긴 덩어리를 중계만 하고, 창을 닫으면 답은 사라져요.
+// 답은 같은 사람의 Mac 의 에이전트가 이 Mac 에 받아 둔 내가 볼 수 있는 대화만 읽고 만들어요(원격 ask.*, Mac 의 electron/askRun.mjs). 폰은 질문·워크스페이스·앞선 질문과 답·보고 있는 채널만 보내고
+// (Mac 이 참여 여부를 다시 확인해요), 읽을 방·글은 폰이 정하지 못해요. 대신 해 주기 카드는 요약만 보여 주고 누를 수 없어요(Mac 의 상단 막대에서 물어야 해요). 서버는 잠긴 덩어리를 중계만 하고, 창을 닫으면 답은 사라져요.
 // 순서와 문구는 Mac 의 답 창(app/src/dialogs/AskPanel.jsx)과 같고, [채널에 공유]는 폰의 기존 글 보내기 길(방 글 올리기)로 올리기 전에 한 번 확인해요.
 import React, { useEffect, useRef, useState } from 'react';
 import AgentIcon from '@app/components/AgentIcon.jsx';
@@ -13,23 +13,49 @@ import { roomsInSpace } from './workspace.js';
 import { ASK_WAIT_MS, answerBlocks, askErrorText, askNoticeText, handoffText, notePhoneNoticed, phoneNoticed, shareText } from './ask.js';
 import './ask.css';
 
+// 폰의 카드는 보기만 해요(단추 없음): 이 일은 Mac 의 상단 막대에서 물어야 해요.
+const CARD_KINDS = ['B', 'C', 'D'];
+function Cards({ cards }) {
+  const { t } = useT();
+  if (!cards?.length) return null;
+  return (
+    <div className="ak-cards">
+      {cards.map((c) => (
+        <div key={c.id} className="ak-card static" data-kind={c.kind}>
+          <span className="ak-card-kind">{CARD_KINDS.includes(c.kind) ? t(`ai.card.kind.${c.kind}`) : t('ai.card.kind.other')}</span>
+          <p className="ak-card-sum">{c.summary}</p>
+        </div>
+      ))}
+      <p className="ak-card-note">{t('mobile.ask.macOnlyCards')}</p>
+    </div>
+  );
+}
+
 function Answer({ turn, agent, onOpen, onShare, onTask }) {
   const { t } = useT();
   return (
     <div className="ak-a">
       <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small>{t('ai.ask.justNow')}</small></div>
       {answerBlocks(turn.text).map((b, i) => (b.list ? <ul key={i}>{b.items.map((it, j) => <li key={j}>{it}</li>)}</ul> : <p key={i}>{b.p}</p>))}
+      <Cards cards={turn.cards} />
+      {turn.note ? <p className="ak-assistnote">{turn.note}</p> : null}
       {turn.refs.length > 0 && (
         <>
           <div className="ak-sh">{t('ai.ask.sources')}<span>{turn.refs.length}</span></div>
           <div className="ak-srcs">
-            {turn.refs.map((r) => (
+            {turn.refs.map((r) => (r.kind === 'guide' ? (
+              // 사용 안내 줄: 폰에서는 설정 화면을 열지 않아 누를 수 없는 줄이에요.
+              <div key={`g:${r.id}`} className="ak-src static">
+                <span className="ak-sic"><Icon.Info size={15} /></span>
+                <span className="grow"><b>{t('ai.ask.guideRef', { title: r.title })}</b></span>
+              </div>
+            ) : (
               <button key={`${r.roomId}:${r.id}`} type="button" className="ak-src" onClick={() => { haptic('tap'); onOpen(r); }}>
                 <span className="ak-sic">{r.threadId ? <Icon.Chat size={14} /> : <Avatar id={r.roomId} name={r.roomTitle} channel size="xs" />}</span>
                 <span className="grow"><b>{r.roomTitle}</b><small>{[r.authorName, shortWhen(r.createdAt), r.preview].filter(Boolean).join(' · ')}</small></span>
                 <Icon.Right size={14} />
               </button>
-            ))}
+            )))}
           </div>
         </>
       )}
@@ -46,7 +72,7 @@ function ShareSheet({ turn, agent, rooms, onClose, onPost }) {
   const { t } = useT();
   const [pick, setPick] = useState(null);
   useEffect(() => { if (!turn) setPick(null); }, [turn]);
-  const others = pick && turn ? [...new Set(turn.refs.filter((r) => r.roomId !== pick.id).map((r) => r.roomTitle))] : [];
+  const others = pick && turn ? [...new Set(turn.refs.filter((r) => r.kind !== 'guide' && r.roomId !== pick.id).map((r) => r.roomTitle))] : [];
   return (
     <Sheet open={!!turn} onClose={onClose} title={pick ? t('mobile.ask.shareTitle', { title: pick.title }) : t('ai.ask.shareTo')}>
       {!pick ? (
@@ -87,13 +113,14 @@ export default function Ask({ c, question, spaceId, status }) {
   const done = (key) => { const r = runs.current.get(key); if (r) { clearTimeout(r.timer); runs.current.delete(key); } };
   const settle = (key, ev) => {
     done(key);
-    if (ev.state === 'answer') apply(key, { st: 'answer', text: ev.text || '', refs: Array.isArray(ev.refs) ? ev.refs : [] });
+    if (ev.state === 'answer') apply(key, { st: 'answer', text: ev.text || '', refs: Array.isArray(ev.refs) ? ev.refs : [], cards: Array.isArray(ev.cards) ? ev.cards : [], note: ev.note || '' });
     else apply(key, { st: 'error', why: ev.code === 'timeout' ? ev.message || '' : ev.message || '' });
   };
   // 진행 번호가 같은 이벤트만 그 질문 칸에 반영해요(여러 번 물어도 섞이지 않음).
   useEffect(() => {
     const onAsk = (ev) => {
       const hit = [...runs.current].find(([, r]) => r.id === ev.id);
+      if (ev.state === 'progress') { if (hit) apply(hit[0], { label: ev.label || '' }); return; } // 진행 줄은 글만 바꾸고 끝내지 않아요(먼저 와도 버림)
       if (hit) settle(hit[0], ev); else early.current.set(ev.id, ev);
     };
     remote.ask.on(onAsk);
@@ -115,7 +142,7 @@ export default function Ask({ c, question, spaceId, status }) {
     const slot = { id: '', timer: setTimeout(() => { done(key); apply(key, { st: 'error', why: '' }); if (slot.id) remote.ask.stop(slot.id).catch(() => {}); }, ASK_WAIT_MS) };
     runs.current.set(key, slot);
     try {
-      const r = await remote.ask.start({ question: q, spaceId, turns: past });
+      const r = await remote.ask.start({ question: q, spaceId, turns: past, context: c.askContext() });
       if (runs.current.get(key) !== slot) { remote.ask.stop(r.id).catch(() => {}); return; } // 그사이 그만뒀어요
       slot.id = r.id;
       const ev = early.current.get(r.id);
@@ -191,7 +218,7 @@ export default function Ask({ c, question, spaceId, status }) {
             )}
             {tn.st === 'loading' && (
               <div className="ak-a ak-load" role="status">
-                <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={t('ai.ask.reading')} /></small></div>
+                <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={tn.label || t('ai.ask.reading')} /></small></div>
                 <i className="sk ak-sk" style={{ width: '92%' }} /><i className="sk ak-sk" style={{ width: '78%' }} /><i className="sk ak-sk" style={{ width: '54%' }} />
                 <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(tn.key)}>{t('ai.ask.giveUp')}</button></div>
               </div>

@@ -491,6 +491,10 @@ function profileOf(u) {
 }
 // 옛 서비스 봇(PR #9 토큰 봇) 계정 줄은 옛 글의 글쓴이로만 남아요. 메일 칸은 자리 값이라 보내지 않고 bot 으로 표시해요(서비스 봇 v2 설계안 8.1).
 // 숨김 표시(hidden)는 여기 싣지 않아요. 그 계정을 관리하는 사람에게만 server 의 hiddenMark 로 더해요.
+// users.directory_hidden 은 두 표시를 더한 값이에요: HIDDEN_ADMIN(앱 관리자·회사 관리자가 숨김) + HIDDEN_SELF(본인이 숨김). 0 이 아니면 사람 목록에서 빠져요.
+// 둘은 따로 켜고 꺼요(관리자가 다시 보이게 해도 본인이 숨긴 것은 남고, 본인은 관리자가 숨긴 것을 풀지 못해요).
+const HIDDEN_ADMIN = 1;
+const HIDDEN_SELF = 2;
 function publicUser(u) {
   return u && { id: u.id, email: u.bot_room ? '' : u.email, name: u.name, title: u.title || '', isAdmin: !!u.is_admin, ...profileOf(u), ...(u.bot_room ? { bot: true } : {}) };
 }
@@ -500,11 +504,14 @@ function selfUserBase(u) {
   return u && {
     ...publicUser(u), status: u.status, mustChange: !!u.must_change, moderationReports: true, userBlocks: true,
     domain: domainOf(u.email), orgAdmin: !!u.org_admin, orgRole: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, orgAdminCandidate: !!u.org_admin_candidate, approvalBy: u.approval_by || null,
+    // selfHidden: 내가 스스로 구성원 목록에서 숨었는지(PUT /api/me/directory-hidden). 관리자가 숨긴 것은 알리지 않아요(hiddenMark).
+    selfHidden: !!(u.directory_hidden & HIDDEN_SELF),
     // 이 서버가 아는 기능(앱이 새 경로를 쓸지 정함). personalBot: 사람의 봇 별칭(/api/me/bot)·대화별 남이 부르기·사용 기록(docs/features.md "봇")
     // sealed: 나만 읽는 잠긴 값(/api/me/sealed, 방 기억) · botPlatform: 봇 기본 플랫폼과 대화별 고정(PUT /api/me/bot { platform }, /api/me/bot/unpin)
     // botChain: 봇끼리 부르기(meta.botHop·[이어 하기]·[멈추기]·대화 설정 botChain)
     // workspaces: 작업 공간 있음·상태(GET/PUT/DELETE /api/rooms/:id/workspace, workspace.changed 알림)
-    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true },
+    // selfHide: 나를 구성원 목록에서 숨기기(PUT /api/me/directory-hidden)
+    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, selfHide: true },
   };
 }
 
@@ -642,7 +649,7 @@ export function createRoomServer({
   dbPath = ':memory:', allowedDomain = '', rateLimit = true, trustProxy = 0, trustedProxies = null, publicUrl = '', allowedHosts = null, tls = null,
   downloadDir = '', filesDir = '', dueCheckMs = 60e3, sessionCheckMs = 30e3, authWaitMs = 5000, limits = {}, backupDir, backupKeep = 14,
   gitlab = null, github = null, gitlabTickMs = 60e3, clock = Date.now,
-  requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true, resetChat = false,
+  requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
   officialSite = 'auto',
   krRanges, // 시험용: 한국 IP 범위를 직접 넘겨요(비우면 kr-ranges.json, null 이면 IP 판단 없음)
@@ -1408,8 +1415,8 @@ export function createRoomServer({
     returnCompanyApplicants: db.prepare(`UPDATE users SET approval_by = 'app', org_admin_candidate = 0 WHERE status = 'pending' AND approval_by = 'org' AND ${DOMAIN_SQL} = ?`),
     orgPending: db.prepare(`SELECT * FROM users WHERE status = 'pending' AND approval_by = 'org' AND ${DOMAIN_SQL} = ? ORDER BY created_at, id`),
     orgSettings: db.prepare('SELECT * FROM org_settings WHERE domain = ?'),
-    hiddenUsers: db.prepare('SELECT id, email, is_admin FROM users WHERE directory_hidden = 1'),
-    setDirectoryHidden: db.prepare('UPDATE users SET directory_hidden = ? WHERE id = ?'),
+    hiddenUsers: db.prepare('SELECT id, email, is_admin FROM users WHERE directory_hidden != 0'),
+    setDirectoryHidden: db.prepare('UPDATE users SET directory_hidden = ? WHERE id = ?'), // 두 표시를 더한 값(HIDDEN_ADMIN·HIDDEN_SELF)
     setOrgSettings: db.prepare(`INSERT INTO org_settings (domain, auto_approve, updated_at, updated_by) VALUES (?, ?, ?, ?)
       ON CONFLICT(domain) DO UPDATE SET auto_approve = excluded.auto_approve, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
     orgActiveIds: db.prepare(`SELECT id FROM users WHERE status = 'active' AND ${DOMAIN_SQL} = ?`),
@@ -2731,8 +2738,10 @@ export function createRoomServer({
   // 숨김을 바꾸고 숨긴 계정을 표시와 함께 볼 수 있는 사람은 앱 관리자와 그 계정의 회사 관리자(대표·서브)예요.
   const listedFor = (viewer, u) => !u.directory_hidden || u.id === viewer.id;
   const canManageHidden = (viewer, target) => !!viewer?.is_admin || orgAdminOf(viewer, orgOf(target));
-  // 숨김 표시(hidden)는 그 계정을 관리하는 사람에게만 실어요(본인·다른 사람에게는 숨겼는지 알리지 않음).
-  const hiddenMark = (viewer, u) => (u?.directory_hidden && canManageHidden(viewer, u) ? { hidden: true } : {});
+  // 숨김 표시는 그 계정을 관리하는 사람에게만 실어요(본인·다른 사람에게는 관리자가 숨겼는지 알리지 않음).
+  // hidden: 관리자가 숨김(관리자가 켜고 끔) · selfHidden: 본인이 숨김(관리자는 바꾸지 못함). 둘 중 하나라도 있으면 사람 목록에서 빠져요.
+  const hiddenFlags = (u) => ({ ...(u.directory_hidden & HIDDEN_ADMIN ? { hidden: true } : {}), ...(u.directory_hidden & HIDDEN_SELF ? { selfHidden: true } : {}) });
+  const hiddenMark = (viewer, u) => (u?.directory_hidden && canManageHidden(viewer, u) ? hiddenFlags(u) : {});
   // 이 사람이 관리하는 숨긴 계정 번호(공간 응답의 hiddenIds). 요청마다 한 번 읽어 여러 공간에 씁니다. 관리자가 아니면 읽지 않아요.
   const managedHiddenIds = (viewer) => (viewer?.is_admin || viewer?.org_admin ? new Set(q.hiddenUsers.all().filter((u) => canManageHidden(viewer, u)).map((u) => u.id)) : new Set());
   // 회사 관리자 후보: 앱 관리자가 지금 승인하면 그 회사의 관리자가 되는 신청자(대표가 없고 쓰는 구성원도 없는 회사의 승인 대기).
@@ -2863,12 +2872,17 @@ export function createRoomServer({
     const count = admins.length ? q.orgPending.all(org).length : 0;
     if (count) for (const a of admins) notifyUser(a.id, 'org_pending', { count, ...(name ? { name } : {}) });
   }
-  // 사람 목록에서 숨기기·다시 보이기(앱 관리자는 'user.*', 회사 관리자는 'org.*' 감사 기록). 그 사람이 속한 워크스페이스의 구성원 앱이 목록을 다시 읽게 알려요.
-  function setDirectoryHidden(actor, target, hidden, byApp) {
-    if (!!target.directory_hidden === hidden) return;
-    q.setDirectoryHidden.run(hidden ? 1 : 0, target.id);
-    audit(actor, `${byApp ? 'user' : 'org'}.directory_${hidden ? 'hide' : 'show'}`, { target, detail: byApp ? '' : orgOf(target) });
-    for (const sp of q.mySpaces.all(target.id)) spaceChanged(sp.id, [target.id]);
+  // 사람 목록에서 숨기기·다시 보이기(앱 관리자는 'user.*', 회사 관리자는 'org.*', 본인은 'user.self_*' 감사 기록). 관리자는 HIDDEN_ADMIN, 본인은 HIDDEN_SELF 만 바꿔요.
+  // 목록에서 빠지는지가 바뀌면 그 사람이 속한 워크스페이스의 구성원 앱이 목록을 다시 읽게 알려요.
+  function setDirectoryHidden(actor, target, hidden, byApp, bit = HIDDEN_ADMIN) {
+    const was = target.directory_hidden || 0;
+    if (!!(was & bit) === hidden) return;
+    const next = hidden ? was | bit : was & ~bit;
+    q.setDirectoryHidden.run(next, target.id);
+    const action = bit === HIDDEN_SELF ? `user.self_${hidden ? 'hide' : 'show'}` : `${byApp ? 'user' : 'org'}.directory_${hidden ? 'hide' : 'show'}`;
+    audit(actor, action, { target, detail: byApp || bit === HIDDEN_SELF ? '' : orgOf(target) });
+    // 본인이 바꾼 것은 목록에서 빠지는지와 상관없이 알려요(알림이 오는지로 관리자가 숨겼는지 짐작하지 못하게).
+    if (!!was !== !!next || bit === HIDDEN_SELF) for (const sp of q.mySpaces.all(target.id)) spaceChanged(sp.id, [target.id]);
   }
   // 회사 관리자 정하기·해제. 회사마다 한 명이라, 정하면 그 회사의 다른 회사 관리자는 해제됩니다(서브 관리자는 그대로). 바뀐 사람의 앱에는 org_changed 를 보냅니다.
   function setOrgAdmin(actor, target, on) {
@@ -4749,36 +4763,6 @@ export function createRoomServer({
     if (out.rooms || out.failed) logLine('info', 'empty_rooms_purged', out);
     return out;
   }
-  // 한 번만(2026-11-17, 시험 운영 중 사용자 요청): 로그인 계정만 남기고 채팅 자료를 모두 지웁니다.
-  // 남기는 것: 계정(users)·로그인(sessions·known_logins)·구성원 확인 기록(key_trust)·전체 워크스페이스와 그 구성원·열쇠.
-  // 지우는 것: 채널·다이렉트 메시지와 그 안의 모든 것(메시지·첨부·판정·자료·할 일·열쇠), 팀 워크스페이스, 열쇠 요청, 내 방식, 개선 요청, 감사 기록.
-  // ROOM_RESET_CHAT=20261117 일 때만 돌고(배포 스크립트가 넘김), 한 번 하면 meta 표시로 다시 하지 않습니다. 계정이 없는 DB 는 표시만 남깁니다. meta 의 reset_rooms·reset_messages 는 배포 스크립트의 건수 확인이 셉니다.
-  const RESET_KEY = 'reset_chat_20261117';
-  function resetChatOnce() {
-    if (q.metaGet.get(RESET_KEY)) return null;
-    if (!db.prepare('SELECT COUNT(*) AS n FROM users').get().n) { q.metaSet.run(RESET_KEY, 'new_db'); return null; }
-    const out = tx(() => {
-      const rooms = db.prepare('SELECT COUNT(*) AS n FROM rooms').get().n;
-      const messages = db.prepare('SELECT COUNT(*) AS n FROM messages').get().n;
-      const def = db.prepare('SELECT id FROM spaces WHERE is_default = 1').get();
-      for (const table of ['reactions', 'poll_votes', 'games', 'pins', 'receipts', 'thread_reads', 'decisions', 'files', 'tasks', 'stage_passes', 'artifacts', 'messages',
-        'room_prefs', 'room_keys', 'key_requests', 'members', 'rooms', 'stage_presets', 'feedback_files', 'feedback', 'audit', 'login_failures']) db.exec(`DELETE FROM ${table}`);
-      if (def) {
-        for (const table of ['space_keys', 'space_members']) db.prepare(`DELETE FROM ${table} WHERE space_id != ?`).run(def.id);
-        db.prepare('DELETE FROM spaces WHERE id != ?').run(def.id);
-      }
-      q.metaSet.run('reset_rooms', String((Number(q.metaGet.get('reset_rooms')?.value) || 0) + rooms));
-      q.metaSet.run('reset_messages', String((Number(q.metaGet.get('reset_messages')?.value) || 0) + messages));
-      q.metaSet.run(RESET_KEY, now());
-      return { rooms, messages };
-    });
-    // 첨부(채널마다 폴더)와 개선 요청 첨부는 DB 를 지운 뒤에 지웁니다.
-    for (const root of [fileRoot, feedbackRoot]) {
-      for (const name of readdirSync(root)) if (name !== '.tmp') rmSync(join(root, name), { recursive: true, force: true });
-    }
-    logLine('info', 'chat_reset', out);
-    return out;
-  }
   // 공간에서 빼기: 그 공간의 방에서도 함께 나갑니다. 글·결정·첨부는 방에 그대로 남습니다.
   function dropFromSpace(space, target) {
     for (const room of q.spaceRoomsOfUser.all(target.id, space.id)) {
@@ -5993,6 +5977,14 @@ export function createRoomServer({
     }),
     // 서비스 봇의 토큰으로 부르면 봇에 필요한 값만 줘요(사람의 봇·회사·기능 표시 같은 사람 계정의 값은 주지 않음, 0단계 검토 R-4).
     R('GET', '/api/me', (req) => ({ user: sessionUser(auth(req)) })),
+    // 나를 워크스페이스 구성원 목록·사람 찾기·접속 중 목록에서 숨기기·다시 보이기(본인 표시만, 관리자가 숨긴 것은 그대로).
+    // 이미 함께 쓰는 채널·DM·공간과 그 안의 이름·대화는 그대로예요(관리자가 숨긴 것과 같은 규칙, 앱 관리자·회사 관리자에게는 selfHidden 표시와 함께 보임).
+    R('PUT', '/api/me/directory-hidden', (req, b) => {
+      const user = auth(req);
+      if (typeof b?.hidden !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      setDirectoryHidden(user, user, b.hidden, false, HIDDEN_SELF);
+      return { user: selfUser(q.userById.get(user.id)) };
+    }),
     R('GET', '/api/me/blocks', (req) => ({ items: q.myBlocks.all(auth(req).id) })),
     R('PUT', '/api/me/blocks/(\\d+)', T((req, b, [id]) => updateBlock(auth(req), Number(id), true))),
     R('DELETE', '/api/me/blocks/(\\d+)', T((req, b, [id]) => updateBlock(auth(req), Number(id), false))),
@@ -6145,7 +6137,7 @@ export function createRoomServer({
       // orgHasMain: 그 사람의 회사에 대표 회사 관리자가 있는지(없으면 앱 관리자가 회사 관리자를 지정할 수 있음). 공개 메일은 false.
       const users = q.allUsers.all();
       const withMain = new Set(users.filter((u) => u.org_admin === 1 && orgOf(u)).map((u) => orgOf(u)));
-      return { users: users.map((u) => ({ ...selfUser(u), hidden: !!u.directory_hidden, spaces: bySpace.get(u.id) || [], canResetPassword: !orgOf(u), orgHasMain: !!orgOf(u) && withMain.has(orgOf(u)) })) };
+      return { users: users.map((u) => ({ ...selfUser(u), ...hiddenFlags(u), spaces: bySpace.get(u.id) || [], canResetPassword: !orgOf(u), orgHasMain: !!orgOf(u) && withMain.has(orgOf(u)) })) };
     }),
     // 앱 관리자의 사용자 바꾸기: status(승인·거절·중지·다시 쓰기), isAdmin(앱 관리자), orgAdmin(그 회사의 관리자). 앱은 POST 를 쓰고 PATCH 도 같습니다.
     // 여러 줄을 바꾸므로 트랜잭션으로 묶어, 중간 검증에 걸리면 앞선 변경도 남지 않게 합니다.
@@ -6188,9 +6180,9 @@ export function createRoomServer({
       return {
         domain: domainOf(user.email), isPublic: !org, admin: admin ? { id: admin.id, name: admin.name } : null, admins,
         me: { orgAdmin: !!role, orgRole: role, canAppoint }, settings: orgSettingsOut(org),
-        // members: 회사 관리자(대표·서브)에게만. hidden 은 구성원 목록·사람 찾기에서 숨긴 계정(회사 관리자가 바꿈).
+        // members: 회사 관리자(대표·서브)에게만. hidden 은 관리자가 구성원 목록·사람 찾기에서 숨긴 계정(회사 관리자가 바꿈), selfHidden 은 본인이 숨은 계정(바꾸지 못함).
         // canHide: 내가 이 사람의 숨김을 바꿀 수 있는지(서브 관리자는 대표·앱 관리자 계정을 바꾸지 못함).
-        ...(role ? { members: q.orgMembers.all(org).map((u) => ({ id: u.id, name: u.name, email: u.email, title: u.title || '', role: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, hidden: !!u.directory_hidden, canHide: orgCanHide(user, u) })) } : {}),
+        ...(role ? { members: q.orgMembers.all(org).map((u) => ({ id: u.id, name: u.name, email: u.email, title: u.title || '', role: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, ...hiddenFlags(u), canHide: orgCanHide(user, u) })) } : {}),
       };
     }),
     // 회사 대표가 같은 회사의 활성 구성원을 서브 관리자로 정하거나 해제합니다.
@@ -8814,7 +8806,6 @@ export function createRoomServer({
   };
   // 시작 때의 정리가 쓰지 못해도(디스크 가득 등) 서버는 떠서 읽기·실시간 연결을 이어 갑니다(재시작을 되풀이하지 않게).
   try { purge(true); } catch (e) { logLine('error', 'purge_failed', { err: errInfo(e) }); }
-  try { if (resetChat) resetChatOnce(); } catch (e) { logLine('error', 'chat_reset_failed', { err: errInfo(e) }); }
   try { if (purgeEmptyRooms) purgeEmpty(); } catch (e) { logLine('error', 'empty_rooms_purge_failed', { err: errInfo(e) }); }
   const purgeTimer = setInterval(() => { try { purge(); } catch (e) { logLine('error', 'purge_failed', { err: errInfo(e) }); } }, 3600e3);
   purgeTimer.unref();
@@ -8971,8 +8962,6 @@ export function configFromEnv(env = process.env) {
       requestLog: env.ROOM_LOG_REQUESTS || 'changes',
       // 서버를 켤 때 모두 나가서 구성원이 없는, 보관되지 않은 방(1:1 대화 제외)을 지울지. 0 이면 지우지 않고 그대로 둡니다.
       purgeEmptyRooms: env.ROOM_PURGE_EMPTY !== '0',
-      // 한 번만 하는 채팅 자료 초기화(resetChatOnce): 배포 스크립트가 그 판에서만 ROOM_RESET_CHAT=20261117 을 넘깁니다.
-      resetChat: env.ROOM_RESET_CHAT === '20261117',
       gitlab: gitlabConfig({ url: env.GITLAB_URL, project: env.GITLAB_PROJECT, token: env.GITLAB_TOKEN, erasureToken: env.GITLAB_FEEDBACK_ERASURE_TOKEN }),
       github: githubConfig({ repo: env.GITHUB_REPO, token: env.GITHUB_TOKEN, erasureToken: env.GITHUB_FEEDBACK_ERASURE_TOKEN }),
       appOrigins,

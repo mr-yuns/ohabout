@@ -661,7 +661,8 @@ export class SearchIndex {
 
   /**
    * AI에게 묻기(askRun.mjs)가 읽을 글 고르기: 낱말 여러 개 가운데 더 많이 든 글, 같으면 새 글부터 limit 건 + 가장 최근 글 recent 건.
-   * 내가 참여한 방(색인에 있는 방)의 글만, spaceId 를 주면 그 워크스페이스의 방만 봅니다. 풀지 못한 글·지운 글·차단한 사람의 글은 색인에 없거나 여기서 뺍니다.
+   * 내가 참여한 채널(색인에 있는 방)의 글만, spaceId 를 주면 그 워크스페이스의 채널만 봅니다. 풀지 못한 글·지운 글·차단한 사람의 글은 색인에 없거나 여기서 뺍니다.
+   * 다이렉트 메시지와 종류를 모르는 방은 전체 보기에서도 워크스페이스에서도 읽지 않아요(서버는 다이렉트 메시지에도 워크스페이스 번호를 붙이고, 종류를 모르면 닫히는 쪽).
    * 화면 찾기와 달리 글 전문(text)을 돌려주므로, 밖으로 보낼 때는 부르는 쪽이 글자 수를 줄여야 합니다.
    * @returns {Array<{id, roomId, threadId, authorName, authorIsAi, roomTitle, createdAt, text, score}>}
    */
@@ -673,7 +674,7 @@ export class SearchIndex {
     for (const [roomId, room] of this.rooms) {
       if (spaceId !== null && room.spaceId !== spaceId) continue;
       if (skip && skip.has(roomId)) continue; // 부르는 쪽이 뺀 방
-      if (spaceId === null && this.kinds.get(roomId) !== false) continue; // 전체 보기: 다이렉트 메시지와 종류를 모르는 방은 읽지 않음(실패하면 닫히는 쪽)
+      if (this.kinds.get(roomId) !== false) continue; // 다이렉트 메시지와 종류를 모르는 방은 읽지 않음(실패하면 닫히는 쪽)
       for (const m of this.byRoom.get(roomId)?.values() || []) {
         if (this.authorBlocked(m.authorId)) continue;
         let score = 0;

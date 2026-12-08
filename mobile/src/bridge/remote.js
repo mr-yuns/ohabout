@@ -11,7 +11,7 @@
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
 //   remote.approvals.list()/respond(id, answer, expectedMacSid)
-//   remote.ask.status()/start({ question, spaceId, turns })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
+//   remote.ask.status()/start({ question, spaceId, turns, context })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
 //     폰이 보낼 수 있는 값은 질문·워크스페이스·앞선 질문과 답뿐이에요(읽을 방·글은 Mac 이 정함).
 //   remote.on('macs' | 'stream' | 'activity' | 'entry' | 'error' | 'approval' | 'approval_closed' | 'settings', fn)
 //   remote.solo.on(ev, fn) · remote.room.on(ev, fn): 그 종류의 범위 이벤트만 · remote.approvals.on('request' | 'closed', fn)
@@ -65,6 +65,7 @@ export class RemoteAi extends Emitter {
     super();
     this.requireSigned = requireSigned;
     this.deviceOf = new Map(); // Mac 세션 번호 → 그 Mac 이 서명하며 알려 준 기기 번호
+    this.learning = new Map(); // Mac 세션 번호 → 기기 번호를 알아내려고 보낸 'info' (mac_changed 뒤 다시 보내기, #send)
     this.signedStore = signedStore; // { get(userId): boolean, set(userId): void } 서명을 받은 계정 표시를 기기에 남김(재실행 뒤에도 유지)
     this.signedUsers = new Set(); // 서명 있는 메시지를 한 번이라도 받은 계정
     this.retryMs = retryMs;
@@ -129,7 +130,7 @@ export class RemoteAi extends Emitter {
     // AI에게 묻기(이 Mac 화면의 묻기를 원격으로): 상태·시작·멈춤은 요청, 답은 ask 이벤트. 메시지 찾기(find)는 Mac 의 찾기 색인에서 미리보기·방·시각만 받아요.
     this.ask = {
       status: () => this.request('ask.status'),
-      start: ({ question, spaceId = null, turns = [] }) => this.request('ask.start', { question, spaceId, turns }),
+      start: ({ question, spaceId = null, turns = [], context = null }) => this.request('ask.start', { question, spaceId, turns, ...(context ? { context } : {}) }),
       stop: (id) => this.request('ask.stop', { id }),
       find: (query, spaceId = null) => this.request('ask.find', { query, spaceId }).then((v) => v.hits || []),
       on: (fn) => this.on('ask', fn),
@@ -212,7 +213,33 @@ export class RemoteAi extends Emitter {
     return this.#send(this.macs.find((m) => m.online && m.sid === macSid) || null, op, args);
   }
 
+  // 앱을 새로 켠 직후에는 Mac 의 기기 번호를 아직 몰라(받는 기기 빈 값), 'info' 가 아닌 첫 요청을 Mac 이 mac_changed 로 거절해요
+  // (에이전트 탭이 늘 '불러오지 못했어요'로 열리던 문제). 그러면 그 Mac 에 'info' 를 한 번 물어 기기 번호를 알아낸 뒤 같은 요청을 한 번만 다시 보내요.
+  // 받는 기기를 비워 보낸 요청만 이렇게 해요. 이미 기기 번호를 실어 보낸 요청이 거절되면(서버가 다른 Mac 으로 돌렸을 수 있음) 다시 묶지 않고 오류로 알려요.
+  // 동시에 여러 요청이 거절돼도 'info' 는 Mac 마다 한 번만 묻고(learning), 그 사이 기기 번호를 알게 됐으면 묻지 않고 바로 다시 보내요.
   #send(mac, op, args) {
+    const unbound = !!mac && !this.deviceOf.get(mac.sid);
+    return this.#sendOnce(mac, op, args).catch((e) => {
+      if (e?.code !== 'mac_changed' || op === 'info' || !unbound) throw e;
+      const learned = this.deviceOf.get(mac.sid) ? Promise.resolve() : this.#learnDevice(mac.sid);
+      return learned.then(() => {
+        const again = this.macs.find((m) => m.online && m.sid === mac.sid) || null;
+        return this.#sendOnce(again, op, args);
+      });
+    });
+  }
+
+  #learnDevice(sid) {
+    let p = this.learning.get(sid);
+    if (!p) {
+      const mac = this.macs.find((m) => m.online && m.sid === sid) || null;
+      p = this.#sendOnce(mac, 'info', {}).then(() => {}).finally(() => { if (this.learning.get(sid) === p) this.learning.delete(sid); });
+      this.learning.set(sid, p);
+    }
+    return p;
+  }
+
+  #sendOnce(mac, op, args) {
     const me = this.meFn();
     if (!me) return Promise.reject(err('locked', tNow('mobile.bridge.loginLostAgain')));
     if (!mac) return Promise.reject(err('offline', serverError('offline')));
@@ -280,7 +307,8 @@ export class RemoteAi extends Emitter {
       // 요청에 실은 받는 기기와 응답의 보낸 기기가 같아야 합니다(서버가 다른 Mac 의 응답을 붙이는 것 막기). 기기 번호는 이 요청의 응답에서만 기억합니다.
       if (signed && request.to && value.error?.code !== 'mac_changed' && from !== request.to) return true;
       if (signed && from && !request.to) this.deviceOf.set(msg.fromSid, from);
-      if (!value.ok && value.error?.code === 'mac_changed') this.deviceOf.delete(msg.fromSid); // Mac 이 바뀜: 다음에 서명을 받으면 다시 기억
+      // Mac 이 바뀜: 다음에 서명을 받으면 다시 기억. 받는 기기를 비워 보낸 요청의 거절은 지우지 않아요(그 사이 'info' 로 알아낸 번호를 늦게 온 거절이 지우지 않게).
+      if (!value.ok && value.error?.code === 'mac_changed' && request.to) this.deviceOf.delete(msg.fromSid);
       if (value.ok) this.#settle(value.re, value.value ?? null, null);
       else this.#settle(value.re, null, err(String(value.error?.code || 'failed'), String(value.error?.message || tNow('mobile.bridge.processFailed')), typeof value.error?.key === 'string' ? { key: value.error.key, params: value.error.params } : {}));
       return true;
@@ -328,6 +356,7 @@ export class RemoteAi extends Emitter {
     this.macs = [];
     this.picked = null;
     this.deviceOf.clear();
+    this.learning.clear();
     this.signedUsers.clear();
     this.replay.clear();
     this.emit('macs', this.macs);

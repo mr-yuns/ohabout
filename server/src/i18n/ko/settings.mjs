@@ -23,7 +23,7 @@ export default {
   },
   licenses: {
     loadError: '오픈소스 고지 자료를 읽지 못했어요.',
-    desc: 'ohabout은 아래 {n}개 구성 요소를 써요. 각 사용권을 그대로 따라요.',
+    desc: '아래 {n}개 구성 요소를 써요. 각 사용권을 그대로 따라요.',
     title: '오픈소스 고지',
     searchPh: '이름 검색',
     searchLabel: '오픈소스 검색',
@@ -43,7 +43,7 @@ export default {
     releaseNotes: '릴리스 노트',
     update: '업데이트',
     checkUpdate: '업데이트 확인',
-    ossDesc: 'ohabout이 쓰는 오픈소스와 그 사용권이에요.',
+    ossDesc: '이 앱이 쓰는 오픈소스와 그 사용권이에요.',
     view: '보기',
     logs: '기록 폴더',
     logsDesc: '문제를 알릴 때 이 폴더의 기록을 함께 보내면 빨리 찾아요.',
@@ -70,7 +70,7 @@ export default {
     expand: '{name} 설정 펼치기',
     collapse: '{name} 설정 접기',
     menuFor: '{name} 메뉴',
-    toolsUnknown: '연결된 도구(플러그인·MCP) 목록은 이 에이전트가 ohabout에 알려 주지 않아요. {name} 설정을 그대로 써요.',
+    toolsUnknown: '연결된 도구(플러그인·MCP) 목록은 이 에이전트가 알려 주지 않아요. {name} 설정을 그대로 써요.',
     isDefault: '기본 플랫폼이에요',
     makeDefault: '기본 플랫폼으로 정하기',
     terminalFailed: '터미널을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.',
@@ -167,6 +167,8 @@ export default {
     stateFailed: '실패',
     stateUnknown: '확인 전',
     stateChecking: '확인하는 중',
+    checkAll: '모두 확인',
+    checkingAll: '확인하는 중 {done}/{total}',
   },
   rules: {
     sub: '내 봇과 작업 공간이 질문을 조사하고 채널이나 다이렉트 메시지에 답을 올리는 방식을 정해요.',
@@ -392,6 +394,8 @@ export default {
     auditTarget: '대상 {email}',
     showLess: '접기',
     showMore: '더 보기 ({n}건)',
+    selfHiddenTag: '본인이 숨김',
+    selfHiddenTitle: '본인이 워크스페이스 구성원 목록과 사람 검색에서 숨었어요. 본인만 바꿀 수 있어요.',
   },
   org: {
     autoOn: '이제 같은 회사 이메일 인증을 마치면 바로 들어와요.',
@@ -618,5 +622,12 @@ export default {
     open: '열기',
     openRight: '오른쪽에 열기',
     openBelow: '아래에 열기',
+  },
+  selfHide: {
+    title: '구성원 목록',
+    label: '구성원 목록에서 나 숨기기',
+    desc: '켜면 워크스페이스 구성원 목록, 사람 검색, 접속 중 목록에 내가 보이지 않아요. 이미 함께 있는 채널과 다이렉트 메시지는 그대로예요.',
+    hidden: '구성원 목록에서 나를 숨겼어요.',
+    shown: '구성원 목록에 내가 다시 보여요.',
   },
 };

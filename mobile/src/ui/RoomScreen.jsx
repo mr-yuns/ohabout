@@ -682,7 +682,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         sub={lead ? null : sub}
         onBack={onBack}
         right={<>
-          {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? t('nav.search.dialog.thread') : t('nav.search.dialog.room')} onClick={() => setSearchOpen(true)} /> : null}
+          {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? t('mobile.search.inThread') : t('mobile.search.inRoom')} onClick={() => setSearchOpen(true)} /> : null}
           {lead && !dm && onAskAi ? <IconButton icon="Bot" label={t('chat.approval.workArea')} onClick={onAskAi} size={24} /> : null}
         </>}
       />
