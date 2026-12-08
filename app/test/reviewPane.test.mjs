@@ -161,7 +161,7 @@ test('창(en)과 줄 의견: 줄 아래 의견, 모음 줄 "의견 N개 · 보�
   m.addReviewComment('render-c', { folder: 0, folderName: 'real-shop', path: 'src/cart.js', line: 11, side: 'old', text: 'keep' });
   const en = pane('en', { scopeKey: 'render-c' });
   assert.match(en, /aria-label="Changes"/);
-  for (const label of ['Uncommitted', 'Staged', 'This turn', 'Against base branch', 'Stage all', 'Revert all']) assert.ok(en.includes(`>${label}<`), label);
+  for (const label of ['Uncommitted', 'Staged', 'This turn', 'Base branch', 'Stage all', 'Revert all']) assert.ok(en.includes(`>${label}<`), label);
   assert.ok(en.includes('>2 files<'));
   assert.equal((en.match(/class="review-note"/g) || []).length, 2);
   assert.ok(en.includes('Use Number(qty) here'));

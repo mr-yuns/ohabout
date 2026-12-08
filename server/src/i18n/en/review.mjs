@@ -7,7 +7,7 @@ export default {
   refresh: 'Refresh',
   folder: 'Folder',
   base: 'Base branch',
-  scope: { label: 'Compare', uncommitted: 'Uncommitted', staged: 'Staged', turn: 'This turn', branch: 'Against base branch' },
+  scope: { label: 'Compare', uncommitted: 'Uncommitted', staged: 'Staged', turn: 'This turn', branch: 'Base branch' },
   files: (p, h) => h.plural(p.n, { one: '# file', other: '# files' }),
   stage: 'Stage',
   unstage: 'Unstage',

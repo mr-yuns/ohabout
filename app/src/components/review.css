@@ -1,5 +1,7 @@
 /* ---------- 변경 사항 창(ReviewPane.jsx): 작업 정보 칸과 같은 자리의 오른쪽 칸(dock·overlay), 채널 작업 공간에서는 넓게 덮는 시트(sheet) */
 .review { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; max-width: 72%; background: var(--panel); border-left: 1px solid var(--line); font-size: var(--fs-sm); }
+/* 나란히 놓일 때는 대화 칸이 읽을 만큼(420px) 남게 줄어들어요(SessionInfo 의 대화 최소 너비와 같은 생각). */
+.review.review-dock { min-width: 320px; max-width: calc(100% - 420px); }
 .review.review-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 15; max-width: 92%; box-shadow: var(--shadow-pop); }
 .review.review-sheet { position: absolute; top: var(--head-h); right: 0; bottom: 0; left: 0; z-index: 16; max-width: none; border-left: 0; border-top: 1px solid var(--line); }
 .review > .split-handle.right { left: -4px; }
