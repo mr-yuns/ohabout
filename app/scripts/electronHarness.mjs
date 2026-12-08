@@ -69,7 +69,7 @@ export async function createHarness({ prefix, allowedDomain = 'example.invalid',
     }
     const ids = { claude: 0, codex: 0 };
     const idOf = (x) => (x.ai === 'claude' ? `00000000-0000-4000-8000-0000000001${String(++ids.claude).padStart(2, '0')}` : `00000000-0000-4000-8000-0000000002${String(++ids.codex).padStart(2, '0')}`);
-    for (const x of list) if (x.ai === 'claude' || x.ai === 'codex') x.id = idOf(x);
+    for (const x of list) if (x.ai === 'claude' || x.ai === 'codex') x.id = x.fixedId || idOf(x);
     const live = (x) => !x.arch;
     const claude = list.filter((x) => x.ai === 'claude').map((x) => ({ sessionId: x.id, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
     const codex = list.filter((x) => x.ai === 'codex' && live(x)).map((x) => ({ id: x.id, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));

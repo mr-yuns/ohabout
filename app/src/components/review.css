@@ -41,11 +41,12 @@
 .review-file-tools { flex: none; display: flex; align-items: center; gap: 0; opacity: 0; transition: opacity var(--dur-fast); }
 .review-file-head:hover .review-file-tools, .review-file-head:focus-within .review-file-tools, .review-file.open .review-file-tools { opacity: 1; }
 .review-file-tools .link-btn { height: 22px; padding: 0 5px; font-size: var(--fs-xs); }
-.review-file-tools .review-file-more { display: none; width: 22px; height: 22px; }
+.review-file-tools > .icon-tip { display: none; }
+.review-file-tools .review-file-more { width: 22px; height: 22px; }
 /* 좁은 칸: 첫 동작(보통 [스테이지])만 보이고 나머지는 ⋯ 메뉴로 */
 @container review (max-width: 560px) {
-  .review-file-tools > :nth-child(n+2):not(.review-file-more) { display: none; }
-  .review-file-tools .review-file-more { display: inline-flex; }
+  .review-file-tools > .link-btn:nth-child(n+2) { display: none; }
+  .review-file-tools > .icon-tip { display: inline-flex; }
 }
 .review-file-body { padding: 2px 0 8px 18px; }
 .review-part + .review-part { margin-top: 6px; }

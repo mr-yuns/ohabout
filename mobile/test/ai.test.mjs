@@ -832,6 +832,16 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     assert.match(html, /class="ap-card"/, '승인 카드(ApprovalCard)가 칸 안에 있음');
     assert.match(html, /승인 기다리는 중 · 명령 실행 \(Bash\) · 테스트를 돌려요/, '말풍선 안에는 그 한 줄만');
     assert.equal([...html.matchAll(/class="ap-card"/g)].length, 1, '카드는 한 번에 하나');
+    assert.ok(html.indexOf('ai-dock-pager') > html.indexOf('ap-card-head') && html.indexOf('ai-dock-pager') < html.indexOf('ap-card-pre'), '‹ 1/2 › 는 카드 머리 줄 안에');
+    // 승인 칸에 올라간 기다리는 요청이 둘이면 말풍선에는 "승인 기다리는 중 · 2건" 한 줄만
+    const two = [...parts, { id: 'ap2', kind: 'approval', approvalId: 2, tool: 'ExitPlanMode', summary: '', state: 'pending' }];
+    function Probe2() {
+      const dock = useDock(approvals, scope, two);
+      return React.createElement(DockProvider, { value: dock.ctx }, React.createElement(LiveParts, { parts: two, on: true, ai: 'claude', scope, approvals }));
+    }
+    const many = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(Probe2)));
+    assert.equal([...many.matchAll(/승인 기다리는 중 · 2건/g)].length, 1);
+    assert.ok(!/명령 실행 \(Bash\)/.test(many), '둘째 줄은 따로 그리지 않음');
     const none = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [], open: () => {}, respond: async () => {} } }, React.createElement(() => { const d = useDock({ list: [] }, scope, []); return React.createElement(AiDock, { dock: d, approvals }); })));
     assert.equal(none, '');
   });

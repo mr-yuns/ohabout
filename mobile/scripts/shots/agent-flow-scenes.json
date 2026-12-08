@@ -526,5 +526,117 @@
     "wait": 1800
    }
   ]
+ },
+ {
+  "name": "ph-dock-light",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "eval": "(() => { const d = document.querySelector('.ai-dock'); if (d) d.scrollIntoView({block:'end'}); return !!d; })()",
+    "print": true
+   },
+   {
+    "wait": 400
+   }
+  ]
+ },
+ {
+  "name": "ph-dock-dark",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "배포 스크립트 점검하고",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   },
+   {
+    "eval": "(() => { const d = document.querySelector('.ai-dock'); if (d) d.scrollIntoView({block:'end'}); return !!d; })()",
+    "print": true
+   },
+   {
+    "wait": 400
+   }
+  ]
  }
 ]

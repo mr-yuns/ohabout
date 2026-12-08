@@ -145,7 +145,9 @@ export function fixMemoTimes(db) {
 // 이 Mac 의 에이전트 작업(화면 촬영에서 에이전트 목록에 보이게 하는 지어낸 세션). ago 는 NOW 로부터 분 단위.
 // SHOT_LONG=1: 긴 기록을 보이는 줄만 그리는 모습(PR 5)을 찍으려는 때만 아주 긴 세션 하나를 더합니다.
 export const LONG_TITLE = '긴 기록 살펴보기';
+// SHOT_WIDE=1: 채널 작업 공간의 가짜 세션(shot-ws-1)이 에이전트 목록에도 있게 해서 [넓게 보기]가 열 줄을 찾게 합니다.
 export const SESSIONS = [
+  ...(process.env.SHOT_WIDE ? [{ ai: 'claude', title: '배포 체크리스트 정리', cwd: '/Users/me/real-shop', ago: 5, fixedId: 'shot-ws-1' }] : []),
   ...(process.env.SHOT_LONG ? [{ ai: 'claude', title: LONG_TITLE, cwd: '/Users/me/real-shop', ago: 20 }] : []),
   // ago: NOW 로부터 분. pin: 고정, arch: 보관, ask: 첫 요청 글. 에이전트 8종(Claude·Codex 는 가짜 목록, 그 밖은 ACP 라 이 Mac 의 solo 저장 파일에 미리 써 둠: harness.writeSoloStore)
   { ai: 'codex', title: 'cart.js 의 total 계산을 수량 기준으로 고치기', cwd: '/Users/me/real-shop', ago: 74 },

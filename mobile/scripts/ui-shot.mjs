@@ -116,6 +116,7 @@ const FAKE_MAC = `(async () => {
   const ask = (id, row, extra) => ({ id, scope: { kind: 'solo', key: SOLO_ROWS[row].key }, roomTitle: SOLO_ROWS[row].name, canRespond: true, context: { kind: 'chat' }, lines: 1, diff: false, ...extra });
   const APPROVALS = [
     ask('ap1', 0, { ai: 'claude', tool: 'Bash', kind: 'tool', act: 'command', createdAt: at(17, 8), summary: '테스트를 다시 돌려 고친 곳을 확인해요', detail: 'npm test -- cart' }),
+    ask('ap4', 0, { ai: 'claude', tool: 'Edit', kind: 'tool', createdAt: at(17, 9), summary: 'src/cart.js', detail: '- old\\n+ new', diff: true }),
     ask('ap2', 1, { ai: 'claude', tool: 'Edit', kind: 'tool', createdAt: at(16, 40), summary: 'src/ui/Panel.jsx', detail: '- old\\n+ new', diff: true }),
     ask('ap3', 6, { ai: 'cursor', tool: 'ExitPlanMode', kind: 'plan', createdAt: at(12, 0, 3), summary: '', detail: '결제 모듈 리팩터링 계획', planChoices: [['plan-default', '매번 묻기'], ['plan-acceptEdits', '편집 자동 수락']] }),
     ask('sv1', 0, { scope: { kind: 'room', roomId: roomId('배포 준비') }, ai: 'codex', tool: 'Bash', kind: 'tool', act: 'command', createdAt: new Date(Date.now() - 3 * 60e3).toISOString(), summary: 'git push origin fix/retry', detail: 'git push origin fix/retry', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 1, where: '인프라 알림' } }),
