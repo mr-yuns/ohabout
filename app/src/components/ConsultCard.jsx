@@ -30,7 +30,7 @@ export function consultAnswerArgs(m, { choice, note = '' }) {
 }
 /** 답을 보내다 거절당했을 때의 안내 글 키. */
 export function consultAnswerErrorKey(e) {
-  if (e?.code === 'question_changed' || e?.code === 'consult_changed') return 'errors.consult_changed';
+  if (e?.code === 'question_changed' || e?.code === 'consult_changed') return 'flow.consult.changed';
   if (e?.code === 'consult_not_target' || e?.code === 'decided' || e?.code === 'stale_consult') return 'flow.consult.closed';
   return 'flow.consult.answerFailed';
 }

@@ -657,6 +657,7 @@ export default {
   },
   consult: {
     draftTitle: 'Consult request',
+    changed: 'The request was edited. Check the new options and choose again.',
     to: 'To: {name}',
     changeTo: 'Change recipient',
     deciderHint: 'The bot named {named}, but {decider} decides this stage.',

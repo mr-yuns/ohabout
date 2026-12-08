@@ -242,12 +242,14 @@ test('en copy renders; no 괄호 조사 or "AI" in the copy', () => {
 test('answer forwards the question rev; changed/closed codes map to copy', () => {
   assert.deepEqual(consultAnswerArgs({ id: 77, bodyRev: 3 }, { choice: 'B', note: '메모' }), [77, 'B', '', [], 3]);
   assert.deepEqual(consultAnswerArgs({ id: 77, bodyRev: 0 }, { choice: 'other', note: ' 다음 주 ' }), [77, 'other', '다음 주', [], 0]);
-  assert.equal(consultAnswerErrorKey({ code: 'question_changed' }), 'errors.consult_changed');
-  assert.equal(consultAnswerErrorKey({ code: 'consult_changed' }), 'errors.consult_changed');
+  // The app's own copy lives under flow.consult (the server errors dictionary holds only keys the server sends).
+  assert.equal(consultAnswerErrorKey({ code: 'question_changed' }), 'flow.consult.changed');
+  assert.equal(consultAnswerErrorKey({ code: 'consult_changed' }), 'flow.consult.changed');
   for (const code of ['consult_not_target', 'decided']) assert.equal(consultAnswerErrorKey({ code }), 'flow.consult.closed');
   assert.equal(consultAnswerErrorKey({ code: 'bad_consult' }), 'flow.consult.answerFailed');
-  assert.ok(ko('errors.consult_changed') === '요청이 수정됐어요. 바뀐 내용을 확인하고 다시 선택해 주세요.');
-  assert.ok(en('errors.consult_changed').startsWith('The request was edited'));
+  assert.ok(ko('flow.consult.changed') === '요청이 수정됐어요. 바뀐 내용을 확인하고 다시 선택해 주세요.');
+  assert.ok(en('flow.consult.changed').startsWith('The request was edited'));
+  assert.equal(ko('errors.consult_changed'), 'errors.consult_changed', 'no longer in the server errors dictionary');
   const src = fs.readFileSync(path.join(here, '../src/components/ConsultCard.jsx'), 'utf8');
   assert.match(src, /flowConsultAnswer\?\.\(roomId, \.\.\.consultAnswerArgs\(/);
   assert.match(src, /onReload\?\.\(\)/);

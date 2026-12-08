@@ -123,7 +123,6 @@ export default {
   answered_2: '이 질문에는 이미 봇 답이 올라가 있어요.',
   bad_revision: '질문 버전이 올바르지 않아요.',
   question_changed: '질문이 수정됐어요. 최신 질문으로 다시 조사해 주세요.',
-  consult_changed: '요청이 수정됐어요. 바뀐 내용을 확인하고 다시 선택해 주세요.',
   bad_bot_request_by: '요청 표시는 봇 호출에 답하는 메시지에만 붙일 수 있어요.',
   too_many_files: (p) => `한 번에 파일 ${p.filesPerMessage}개까지 첨부할 수 있어요.`,
   bad_file: '첨부할 수 없는 파일이 있어요. 다시 올려 주세요.',

@@ -657,6 +657,7 @@ export default {
   },
   consult: {
     draftTitle: '협의 요청',
+    changed: '요청이 수정됐어요. 바뀐 내용을 확인하고 다시 선택해 주세요.',
     to: '받는 사람: {name}',
     changeTo: '받는 사람 바꾸기',
     deciderHint: '봇은 {named} 님을 적었지만 이 단계를 정할 사람은 {decider} 님이에요.',
