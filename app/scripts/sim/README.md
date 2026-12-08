@@ -83,6 +83,15 @@ node scripts/sim/run.mjs --scenario ~/.ohabout-dev/audit/sim/fixed/sim-1-01.json
 - After a run, check that no Electron or agent process from it is left: the windows and the agents they start carry the run folder
   in their arguments or environment, so `ps -axeww -o pid,command | grep -F "<out folder>" | grep -v grep` should print nothing.
 
+### When the tester model fails
+
+- A persona step whose model call fails keeps why in its `events.jsonl` line (`modelFailure`: each failed call's kind `usage_limit`,
+  `timeout`, `format` or `other`, its exit code, and the first part of stderr and of the reply, redacted: emails, tokens, home folder
+  names and the run's secrets are hidden).
+- A reply in the wrong form or a passing failure is asked once more; a usage limit is not (the step waits).
+- If one person's steps are 20% or more such failures, `result.json` gets `unchecked: [{ reason: 'persona_model_failures', ... }]` and the
+  report shows the run as 검증 못 함, never a pass. A failed judge call keeps the same record in `judge.json` (`failure`).
+
 ### Resume
 
 The runner saves `checkpoint.json` after every step. If a run is interrupted (Ctrl-C once finishes the current step and saves; a

@@ -169,6 +169,11 @@ export function shouldStep(p, { key, now, waitMs = WAIT_MS, twists = [], settleM
   return now - (p.lastStepAt || 0) >= waitMs;
 }
 
+// A run where one person's steps got no usable persona-model answer this often is not measured (result.unchecked persona_model_failures).
+export const MODEL_FAIL_SHARE = 0.2;
+/** The step event's record of failed persona-model calls ({ failed, attempts }), or null for a clean step. */
+export const modelFailureOf = (res) => (res?.modelFailures?.length ? { failed: !!res.modelFailed, attempts: res.modelFailures } : null);
+
 /** True when the person has used their steps (limits.maxSteps): they stop with reason 'budget'. */
 export const stepBudgetHit = (p, { maxSteps }) => maxSteps > 0 && p.step >= maxSteps;
 
@@ -409,10 +414,14 @@ export function newPeople(scenario, { root, profiles = '' }) {
  */
 export function buildResult(cp, { status, endedAt, myStyle = false }) {
   const people = Object.entries(cp.people);
+  // Fail closed: a verified person whose steps were MODEL_FAIL_SHARE or more persona-model failures makes the run unchecked (report.mjs).
+  const modelFailing = people.filter(([, p]) => p.verified === true && p.step > 0 && (p.modelFails || 0) / p.step >= MODEL_FAIL_SHARE)
+    .map(([name, p]) => ({ person: name, failures: p.modelFails, steps: p.step }));
   return {
     status, startedAt: cp.startedAt, endedAt, minutes: Math.round((cp.elapsedMs || 0) / 600) / 100,
     people: people.map(([name, p]) => ({ name, platform: p.platform, appLang: p.appLang, steps: p.step, done: p.done || null, lastMood: p.lastMood ?? null,
-      ...(p.stopped ? { stopped: p.stopped } : {}), ...(p.login ? { login: p.login } : {}) })),
+      ...(p.stopped ? { stopped: p.stopped } : {}), ...(p.login ? { login: p.login } : {}), ...(p.modelFails ? { modelFailures: p.modelFails } : {}) })),
+    ...(modelFailing.length ? { unchecked: [{ reason: 'persona_model_failures', people: modelFailing }] } : {}),
     unverified: people.filter(([, p]) => p.verified === false).map(([name, p]) => ({ person: name, platform: p.platform, reason: p.reason })),
     // A verified person whose window flow state was never read: their metrics are not measured (report: 확인 못 함), not zero.
     stateUnread: people.filter(([, p]) => p.verified === true && !(p.stateReads > 0)).map(([name]) => name),
@@ -980,6 +989,8 @@ export async function runScenario(opts) {
         const safeResult = hideSecrets(result, secrets);
         if (ctl && action.type === 'click' && result.ok && RECHECK.has(String(ctl.name).trim())) p.humanRetryBrief += 1;
         applyStep(p, safe, safeResult);
+        if (res.modelFailed) p.modelFails = (p.modelFails || 0) + 1;
+        const failed = modelFailureOf(res); // why the persona model failed (short, redacted; secrets hidden again by ev)
         memory[name].push(stepEntry({ ...res, action }, result));
         const carried = carryTwists(cp.twists, name, action, result);
         p.lastKey = key;
@@ -988,7 +999,9 @@ export async function runScenario(opts) {
           person: name, step: p.step, screenKey: key, action: recorded, ...(safe.chosen ? { chosen: safe.chosen } : {}), result: safeResult, mood: res.mood, why: safe.why || '',
           ...(res.done ? { done: res.done } : {}), ...(safe.note ? { note: safe.note } : {}), ...(res.invalidRef ? { invalidRef: true } : {}), ...(card ? { card } : {}),
           ...(carried.length ? { twist: { at: carried[0].at, who: carried[0].who, kind: carried[0].kind, content: carried[0].content } } : {}),
+          ...(failed ? { modelFailure: failed } : {}),
         });
+        if (failed) onLog(`persona model ${failed.failed ? 'failed' : 'retried'}: ${name} #${p.step} ${failed.attempts.map((a) => `${a.kind}${a.exitCode == null ? '' : `/${a.exitCode}`}`).join(', ')}`);
         if (p.deadEnd) onLog(`dead end: ${name} chose ${DEAD_END_STREAK} controls in a row that are not on screen`);
         if (approving) {
           await delay(300);

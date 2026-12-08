@@ -195,7 +195,7 @@ test('report: 오류가 담긴 판정 캐시는 다시 부른다', async () => {
 test('judge: 모델 호출이 던지면 judge-failed 모양으로 돌려준다', async () => {
   const scenario = JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));
   const r = await judge(join(FX, 'pass-a'), scenario, { callModel: async () => { throw new Error('boom a@b.com'); } });
-  assert.deepEqual(r, { people: [], findings: [], wrongPerson: [], error: 'judge-failed', detail: 'boom <email>' });
+  assert.deepEqual(r, { people: [], findings: [], wrongPerson: [], error: 'judge-failed', detail: 'boom <email>', failure: { kind: 'other', exitCode: null, stderr: 'boom <email>', reply: '' } });
 });
 test('judge: 두 번째 호출은 낮은 만족과 AND 한 목표·다음 단계를 쓴다', async () => {
   const scenario = JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));

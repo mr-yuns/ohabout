@@ -2,7 +2,7 @@
 // The model sees only screen text + visible controls. No app internals are ever put in the prompt.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { callModel as realCallModel } from './model.mjs';
+import { callModel as realCallModel, describeModelError, redactModelText } from './model.mjs';
 import { AGENT_PLATFORMS } from '../../electron/agentPlatforms.mjs';
 
 const TEMPLATE = fileURLToPath(new URL('./prompts/persona.md', import.meta.url));
@@ -114,17 +114,32 @@ function check(obj, screen) {
 
 const FALLBACK = { action: { type: 'wait' }, why: 'could not decide what to do', mood: 3 };
 
+/**
+ * One persona step. At most two model calls: a reply in the wrong form is asked again with the problem named, a call that failed for a
+ * passing reason (timeout, other) is asked again with the same prompt, and a usage limit is not asked again. Every failed call is kept in
+ * modelFailures ({ attempt, kind, exitCode, stderr, reply, problem? }, short and redacted: model.mjs describeModelError); modelFailed is
+ * true when the step got no usable answer (it falls back to wait). A clean step carries neither field.
+ */
 export async function personaStep({ person, scenario, screen, history = [], twistsDue = [] }, { callModel = realCallModel, model } = {}) {
   const base = buildPersonaPrompt({ person, scenario, screen, history, twistsDue });
   const ask = async (prompt) => (model ? callModel(prompt, { model }) : callModel(prompt));
+  const failures = [];
+  const withFailures = (v) => (failures.length ? { ...v, modelFailures: failures } : v);
   let prompt = base;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     let raw;
-    try { raw = await ask(prompt); } catch { raw = null; }
-    const r = raw == null ? { problem: 'the reply was not valid JSON' } : check(extractJson(raw), screen);
-    if (r.value) return r.value;
-    if (r.invalid) return r.invalid;
+    try { raw = await ask(prompt); } catch (e) {
+      const f = describeModelError(e);
+      failures.push({ attempt, ...f });
+      if (f.kind === 'usage_limit') break;
+      prompt = base;
+      continue;
+    }
+    const r = check(extractJson(raw), screen);
+    if (r.value) return withFailures(r.value);
+    if (r.invalid) return withFailures(r.invalid);
+    failures.push({ attempt, kind: 'format', exitCode: 0, problem: r.problem, stderr: '', reply: redactModelText(raw) });
     prompt = `${base}\n\nYour previous reply was rejected: ${r.problem}. Reply again with ONLY the one JSON object described in "Output".\n`;
   }
-  return { ...FALLBACK };
+  return { ...FALLBACK, modelFailed: true, modelFailures: failures };
 }
