@@ -109,6 +109,8 @@ const taskPatch = (task, patch) => Number.isSafeInteger(task?.revision) && task.
 const DIRECTION_SEALED_MAX = 64000;
 const sealedSize = (value) => 20 + 4 * Math.ceil((Buffer.byteLength(JSON.stringify(value), 'utf8') + 16) / 3);
 const DIRECTION_ANSWERS = ['agree', 'change', 'object'];
+// My bot is off in this channel (no member row or ai 'none'): every run that needs my bot stops here with the one notice.
+const needBot = (snap) => { if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff')); };
 const directionError = (code) => friendly(t(`errors.${code}`), code); // code: 'direction_stale' | 'bad_direction' (the screen maps them to its own toast)
 const soloOf = (members) => (members || []).filter((m) => m && !m.disabled).length === 1; // same test as briefPrompt's solo
 // The brief entry's own draft, while it is not posted or discarded yet.
@@ -719,7 +721,7 @@ export class FlowRunner {
     else {
       const ask = String(instruction || '').trim();
       if (!ask) throw directionError('bad_direction');
-      if (!snap.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
+      needBot(snap);
       const personal = (await this.personalFor(stages)).filter((p) => p.stageId === stageId); // my own redo: my saved item for this stage only
       if (!stillMember()) throw gone();
       const answer = await o.runAsk(snap.me.ai, { prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text, personal }) });
@@ -820,7 +822,7 @@ export class FlowRunner {
     const prev = this.currentBrief(roomId);
     const cur = currentStage(snap.room);
     if (!snap.room?.flow || !cur || !prev || !ids.length) throw friendly(t('flow.review.pickNote'), 'no_brief');
-    if (!snap.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
+    needBot(snap);
     const kinds = from === 'consult' ? CONSULT_PICK_KINDS : QUOTE_KINDS;
     const got = await o.quoteOriginals(roomId, ids.map((id) => ({ id })));
     if (!stillMember()) throw gone();
@@ -1821,7 +1823,7 @@ export class FlowRunner {
     const stillMember = o.roomGuard(roomId);
     const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
     if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
-    if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
+    needBot(snap);
     o.roomAi.set(roomId, snap.me.ai);
     const basis = fresh || reply || skipPrev ? '' : await this.planBasis(this.withConditionAnswers(roomId, snap)).catch(() => '');
     if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
@@ -2733,7 +2735,7 @@ export class FlowRunner {
     const read = async () => {
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
       if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
-      if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
+      needBot(snap);
       o.roomAi.set(roomId, snap.me.ai);
       const task = (snap.tasks || []).find((t) => t.id === taskId);
       if (!task) throw friendly(t('notes.local.flowRun.todoNotFound'), 'no_task');

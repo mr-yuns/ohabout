@@ -40,8 +40,9 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   assert.ok(read('src/components/Room.jsx').includes("'{where} 봇이 쉬고 있어요.'"));
   assert.equal(createI18n('ko').t('chat.room.aiRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요.');
   assert.ok(read('electron/flow.mjs').includes('봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.'));
-  // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.equal(read('electron/flowRunner.mjs').split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 2);
+  // 말씨 기준(docs/glossary.md): '고르다' → '선택'. 봇이 쉬는 채널의 안내는 도우미(needBot) 한 곳에서만 만들어요(실행마다 따로 적으면 이 수가 늘어요).
+  const runner = read('electron/flowRunner.mjs');
+  assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 1);
   assert.ok(read('electron/orchestrator.mjs').split('작업 공간에서 확인해 주세요').length - 1 >= 3);
   // 방 메뉴의 항목 이름도 같은 말
   assert.match(read('src/components/RoomMenu.jsx'), />내 역할과 봇 플랫폼<\/MenuItem>/);
