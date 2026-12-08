@@ -99,7 +99,7 @@ const SYSCTL_PREFIX = ['hw.', 'kern.', 'machdep.cpu.', 'sysctl.proc_', 'vm.loada
 /** 질문용 앱 안 소켓 경로 모양(askMcp.listenAskSocket 이 만드는 것) */
 export const ASK_SOCKET_PATH = /^\/private\/tmp\/oha-[A-Za-z0-9]{6}\/[0-9a-f]{48}\.s$/;
 
-export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles = [], libs = [], readOnly = [], write = [], mach = [], keychain = false, network = 'https', localhost = false, sockets = [] } = {}) {
+export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles = [], libs = [], readOnly = [], write = [], mach = [], keychain = false, network = 'https', localhost = false, sockets = [], socketDirs = [] } = {}) {
   const lines = ['(version 1)', '(deny default)'];
   const sub = (list) => list.map((p) => `(subpath ${sbString(p)})`).join(' ');
   const lit = (list) => list.map((p) => `(literal ${sbString(p)})`).join(' ');
@@ -154,6 +154,8 @@ export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles 
   else lines.push('(deny network-outbound (remote ip "localhost:*"))');
   // 질문 하나가 쓰는 앱 안 소켓: 정확히 그 경로만 열어요(localhost 는 위에서 그대로 막혀 있어요)
   for (const sock of [...new Set(sockets)]) lines.push(`(allow network-outbound (remote unix-socket (path-literal ${sbString(sock)})))`);
+  // 이 실행만 쓰는 짧은 폴더($SHORT): 그 안에서만 자기 유닉스 소켓을 열고 붙어요(CLI 가 자기 일꾼 프로세스와 이야기하는 소켓)
+  for (const dir of [...new Set(socketDirs)]) lines.push(`(allow network-bind (local unix-socket (subpath ${sbString(dir)})))`, `(allow network-outbound (remote unix-socket (subpath ${sbString(dir)})))`);
   return `${lines.join('\n')}\n`;
 }
 
@@ -171,7 +173,7 @@ export function expandHome(p, home = homedir()) {
  * 플랫폼의 isolation 칸을 이 실행에 쓸 값으로 풀어요(순수 함수). 모르는 플랫폼·칸이 없는 플랫폼은 null(격리할 수 없음 → 실행하지 않음).
  * → { auth: [{ from, to, kind, tables, account, sync }], read: [절대 경로], exec: [절대 경로], env: { 이름: 값('$HOME' 은 임시 홈) }, mach, keychain }
  */
-export function resolveSpec(platformId, { home = homedir(), tempHome = '' } = {}) {
+export function resolveSpec(platformId, { home = homedir(), tempHome = '', shortDir = '' } = {}) {
   const spec = platformOf(platformId)?.isolation;
   if (!spec || typeof spec !== 'object') return null;
   const toHome = (to) => (tempHome ? join(tempHome, String(to)) : String(to));
@@ -181,7 +183,9 @@ export function resolveSpec(platformId, { home = homedir(), tempHome = '' } = {}
     // link: 임시 홈 안 같은 자리에 원본을 가리키는 링크(플랫폼이 홈 기준으로 찾는 번들 런타임 등, 읽기만). 링크 대상은 read 에도 있어야 읽혀요.
     link: (spec.link || []).map((p) => ({ from: expandHome(p, home), to: toHome(relative(home, expandHome(p, home))) })).filter((l) => l.from && !l.to.startsWith('..')),
     exec: (spec.exec || []).map((p) => expandHome(p, home)).filter(Boolean),
-    env: Object.fromEntries(Object.entries(spec.env || {}).map(([k, v]) => [k, String(v).replace(/\$HOME/g, tempHome || '$HOME').replace(/\$TMP/g, tempHome ? join(dirname(tempHome), 'tmp') : '$TMP')])),
+    env: Object.fromEntries(Object.entries(spec.env || {}).map(([k, v]) => [k, String(v).replace(/\$HOME/g, tempHome || '$HOME').replace(/\$TMP/g, tempHome ? join(dirname(tempHome), 'tmp') : '$TMP').replace(/\$SHORT/g, shortDir || '$SHORT')])),
+    // $SHORT: 이 실행만 쓰는 짧은 폴더가 필요한 칸(prepareIsolation 이 만들어요)
+    short: Object.values(spec.env || {}).some((v) => String(v).includes('$SHORT')),
     mach: Array.isArray(spec.mach) ? spec.mach.filter((m) => m !== 'keychain') : [],
     localhost: Array.isArray(spec.net) && spec.net.includes('localhost'),
     pass: Array.isArray(spec.pass) ? spec.pass.filter((x) => typeof x === 'string' && /^[A-Za-z_][A-Za-z0-9_]*\*?$/.test(x)) : [],
@@ -768,6 +772,9 @@ export function runBounded(command, args, { env, cwd, timeoutMs = 30000, maxByte
 
 // 지금 이 프로세스가 쓰는 임시 홈(정리에서 빼요). 다른 ohabout(같은 Mac 의 다른 앱)이 쓰는 것은 그 앱의 표시 파일(owner)의 프로세스가 살아 있으면 빼요.
 const activeRuns = new Set();
+// $SHORT 칸의 짧은 폴더를 두는 곳(실제 경로). 시스템 임시 폴더(/var/folders/…)는 소켓 경로에 너무 길어요(askMcp 의 소켓 폴더와 같은 까닭).
+const SHORT_ROOT = '/private/tmp';
+const shortPath = (runId) => join(SHORT_ROOT, `oha-run-${runId}`);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; } };
 /**
  * 앱을 켤 때 남은 임시 홈을 지워요(이 앱이 만든 run- 폴더와 프로파일). 나이와 상관없이 지우되, 지금 실행 중인 것은 빼요.
@@ -800,6 +807,21 @@ export function sweepIsolation({ warn = () => {} } = {}) {
       try { renameSync(target, `${target}.dead`); target = `${target}.dead`; } catch { /* 이미 없음·옮기지 못함 */ }
     }
     try { rmSync(target, { recursive: true, force: true }); if (!m[2]) n++; } catch { /* 넘김 */ }
+  }
+  // 짧은 폴더(/private/tmp/oha-run-<실행 번호>): 같은 주인 표시로 판단해요. 내 것인 진짜 폴더만 지우고 링크·남의 것은 두어요.
+  let shorts = [];
+  try { shorts = readdirSync(SHORT_ROOT); } catch { /* 없음 */ }
+  for (const name of shorts) {
+    const m = /^oha-run-([0-9a-f]{16})$/.exec(name);
+    if (!m) continue;
+    const runBase = join(d, `run-${m[1]}`);
+    if (activeRuns.has(runBase)) continue;
+    const owner = Number(String(readOr(`${runBase}.owner`) || '').trim());
+    if (owner && owner !== process.pid && alive(owner)) continue;
+    try {
+      const st = lstatSync(join(SHORT_ROOT, name));
+      if (st.isDirectory() && st.uid === process.getuid()) rmSync(join(SHORT_ROOT, name), { recursive: true, force: true });
+    } catch { /* 넘김 */ }
   }
   if (blind) warn('남은 안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음). 임시 홈은 지웠어요.'); // hangul-ok: log line, not shown
   return n;
@@ -840,9 +862,14 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
   const work = join(runReal, 'work');
   const tmp = join(runReal, 'tmp');
   for (const d of [tempHome, work, tmp]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  // 짧은 폴더($SHORT 칸만): run 폴더는 유닉스 소켓 경로(104바이트)에 너무 길어요. 실행 번호로 이름을 지어 이미 있으면 실패로 닫아요(남이 미리 만든 것을 쓰지 않음).
+  let short = '';
+  try {
+    if (resolveSpec(platformId)?.short) { mkdirSync(shortPath(runId), { mode: 0o700 }); chmodSync(shortPath(runId), 0o700); short = shortPath(runId); }
+  } catch (e) { rmSync(runReal, { recursive: true, force: true }); activeRuns.delete(runReal); rmSync(ownerPath, { force: true }); throw e; }
   let copied = [];
   const removeRun = () => {
-    for (const p of [runReal, deadPath, scratch]) rmSync(p, { recursive: true, force: true }); // 안의 링크는 따라가지 않아요
+    for (const p of [runReal, deadPath, scratch, short].filter(Boolean)) rmSync(p, { recursive: true, force: true }); // 안의 링크는 따라가지 않아요
     rmSync(profilePath, { force: true }); rmSync(ownerPath, { force: true }); activeRuns.delete(runReal);
   };
   // 얼리기: run 폴더를 쓰기 허용 밖 이름(.dead)으로 옮겨, 아직 도는 격리 안 프로세스가 더는 그 안을 바꾸지 못하게 해요(프로파일의 쓰기는 runReal 아래만).
@@ -870,7 +897,7 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     }
   })());
   try {
-    const spec = resolveSpec(platformId, { home, tempHome });
+    const spec = resolveSpec(platformId, { home, tempHome, shortDir: short });
     copied = await copyAuth(spec.auth, label);
     for (const l of spec.link) {
       if (!existsSync(l.from)) continue;
@@ -886,7 +913,7 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     const exec = [...new Set([...launcher.exec, ...spec.exec.map((p) => realOf(p)).filter(Boolean), ...extraExec])];
     // 실행 파일들이 기대는 동적 라이브러리(Homebrew node 등)만 읽기 전용으로 열어요. 폴더째 열지 않아요(2b CI 에서 찾음).
     const libs = dylibClosure(exec).files;
-    const profile = sandboxProfile({ exec, read: [...reads, ...extra], libs, readOnly: ro, write: [runReal], mach: spec.mach, keychain: spec.keychain, localhost: spec.localhost, sockets });
+    const profile = sandboxProfile({ exec, read: [...reads, ...extra], libs, readOnly: ro, write: [runReal, short].filter(Boolean), mach: spec.mach, keychain: spec.keychain, localhost: spec.localhost, sockets, socketDirs: short ? [short] : [] });
     writeFileSync(profilePath, profile, { mode: 0o600 });
     // OHABOUT_RUN: 이 실행의 프로세스를 정리 때 찾는 표지(endRunProcesses)
     const env = { ...isolatedEnv(baseEnv, { home: tempHome, tmp, launcher, spec }), OHABOUT_RUN: runId };

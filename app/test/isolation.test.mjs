@@ -1014,6 +1014,111 @@ test('P4 prepareIsolation: Cursor 꼴 런처는 힌트로 풀어 sandbox-exec �
   } finally { Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL); }
 });
 
+// ── P5: 유닉스 소켓 경로가 긴 임시 홈에서는 CLI 가 /tmp 로 물러나요(macOS 소켓 경로 104바이트). 칸의 env 에 '$SHORT' 를 적으면
+// 이 실행만 쓰는 짧은 폴더(/private/tmp/oha-run-<실행 번호>)를 만들어 쓰기·소켓을 그 폴더에만 열어요.
+test('P5 프로파일: socketDirs 는 그 폴더 아래 유닉스 소켓 bind·connect 만 열고, 없으면 소켓 bind 줄이 없어요(순수)', () => {
+  const p = sandboxProfile({ write: ['/private/tmp/oha-run-1'], socketDirs: ['/private/tmp/oha-run-1'] });
+  assert.ok(p.includes('(allow network-bind (local unix-socket (subpath "/private/tmp/oha-run-1")))'));
+  assert.ok(p.includes('(allow network-outbound (remote unix-socket (subpath "/private/tmp/oha-run-1")))'));
+  const none = sandboxProfile({ write: ['/private/tmp/run-1'] });
+  assert.ok(!/network-bind[^\n]*unix-socket/.test(none) && !/remote unix-socket \(subpath/.test(none), '칸이 원하지 않으면 소켓을 열지 않아요');
+});
+
+test('P5 칸: Cursor 만 데이터 폴더를 $SHORT 로 두고, resolveSpec 은 짧은 폴더로 바꿔요(순수)', () => {
+  const cursor = AGENT_PLATFORMS.find((p) => p.id === 'cursor').isolation;
+  assert.deepEqual(cursor.env, { CURSOR_DATA_DIR: '$SHORT' });
+  const spec = resolveSpec('cursor', { home: '/Users/me', tempHome: '/private/var/x/run-1/home', shortDir: '/private/tmp/oha-run-1' });
+  assert.equal(spec.env.CURSOR_DATA_DIR, '/private/tmp/oha-run-1');
+  assert.equal(spec.short, true);
+  for (const p of AGENT_PLATFORMS) if (p.id !== 'cursor') assert.equal(resolveSpec(p.id, { home: '/Users/me', tempHome: '/r/home', shortDir: '/s' })?.short ?? false, false, p.id);
+});
+
+test('P5 실제 sandbox-exec: socketDirs 폴더 안에서는 소켓을 열고 붙고, 쓰기만 연 폴더에서는 막혀요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const libs = dylibClosure([node]).files;
+  const dir = realpathSync(mkdtempSync('/private/tmp/oha-test-'));
+  const run = (socketDirs) => {
+    const sb = `${dir}.sb`;
+    writeFileSync(sb, sandboxProfile({ exec: [node], libs, write: [dir], socketDirs }));
+    const code = `const net=require('net');const p=${JSON.stringify(join(dir, 'w.sock'))};require('fs').rmSync(p,{force:true});const s=net.createServer(c=>c.end('ok'));s.on('error',e=>{process.stdout.write('bind:'+e.code);process.exit(0)});s.listen(p,()=>{const c=net.connect(p);c.on('data',d=>{process.stdout.write(String(d));process.exit(0)});c.on('error',e=>{process.stdout.write('connect:'+e.code);process.exit(0)})});`;
+    try { return execFileSync('/usr/bin/sandbox-exec', ['-f', sb, node, '-e', code], { env: { PATH: '/usr/bin:/bin', HOME: dir }, timeout: 30e3 }).toString(); } finally { rmSync(sb, { force: true }); }
+  };
+  try {
+    assert.equal(run([]), 'bind:EPERM', '쓰기만 연 폴더에서는 소켓을 열지 못해요(고치기 전 Cursor 의 다음 실패)');
+    assert.equal(run([dir]), 'ok');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('P5 prepareIsolation: $SHORT 칸은 /private/tmp 에 이 실행만 쓰는 짧은 폴더(0700)를 만들어 쓰기·소켓을 열고, 끝나면 지워요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { keychainDeps, launcherDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const prevL = { ...launcherDeps };
+  fakeKeychain(keychainDeps, { values: { 'cursor-access-token': jwt({ exp: Math.floor(Date.now() / 1000) + 3600 }), 'cursor-refresh-token': 'rt-1' } });
+  launcherDeps.versionOk = () => true;
+  const b = agentBundle();
+  const home = mkdtempSync(join(root, 'home-'));
+  try {
+    const iso = await prepareIsolation('cursor', { bin: b.link, home });
+    const short = iso.env.CURSOR_DATA_DIR;
+    try {
+      assert.match(short, /^\/private\/tmp\/oha-run-[0-9a-f]{16}$/);
+      assert.ok(join(short, 'projects').length <= 83, 'CLI 가 /tmp 로 물러나지 않을 만큼 짧아요');
+      const st = lstatSync(short);
+      assert.ok(st.isDirectory() && !st.isSymbolicLink());
+      assert.equal(st.mode & 0o777, 0o700, '다른 사용자는 들어오지 못해요');
+      assert.equal(st.uid, process.getuid());
+      assert.equal(short.slice(-16), iso.dir.slice(-16), '실행 번호로 run 폴더와 짝을 지어요');
+      assert.ok(iso.profile.includes(`(allow file-read* file-write* file-map-executable file-ioctl (subpath ${sbString(iso.dir)}) (subpath ${sbString(short)}))`));
+      assert.ok(iso.profile.includes(`(allow network-bind (local unix-socket (subpath ${sbString(short)})))`));
+      assert.ok(iso.profile.includes(`(allow network-outbound (remote unix-socket (subpath ${sbString(short)})))`));
+      assert.ok(!iso.profile.includes('/tmp/.cursor'), '/tmp/.cursor 는 열지 않아요');
+      assert.equal(iso.env.TMPDIR, `${iso.tmp}/`, '안전 값(임시 폴더)은 그대로');
+    } finally { await iso.cleanup(); }
+    assert.ok(!existsSync(short), '끝나면 짧은 폴더도 지워요');
+    // 다른 칸(짧은 폴더를 원하지 않음)은 /private/tmp 에 아무것도 만들지 않아요
+    const before = readdirSync('/private/tmp').filter((n) => n.startsWith('oha-run-')).length;
+    const other = await prepareIsolation('opencode', { bin: node, home });
+    try {
+      assert.equal(readdirSync('/private/tmp').filter((n) => n.startsWith('oha-run-')).length, before);
+      assert.ok(!/unix-socket \(subpath/.test(other.profile));
+    } finally { await other.cleanup(); }
+  } finally { Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL); }
+});
+
+test('P5 남은 짧은 폴더: 주인이 끝난 실행의 것은 지우고, 지금 쓰는 실행·남의 이름·링크는 건드리지 않아요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { keychainDeps, launcherDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const prevL = { ...launcherDeps };
+  fakeKeychain(keychainDeps, { values: { 'cursor-access-token': jwt({ exp: Math.floor(Date.now() / 1000) + 3600 }), 'cursor-refresh-token': 'rt-1' } });
+  launcherDeps.versionOk = () => true;
+  const b = agentBundle();
+  const home = mkdtempSync(join(root, 'home-'));
+  const id = 'ab'.repeat(8);
+  const stale = `/private/tmp/oha-run-${id}`;
+  const linkId = 'cd'.repeat(8);
+  const link = `/private/tmp/oha-run-${linkId}`;
+  const target = mkdtempSync(join(root, 'target-'));
+  writeFileSync(join(target, 'keep.txt'), 'x');
+  try {
+    mkdirSync(stale, { mode: 0o700 });
+    writeFileSync(join(stale, 'worker.log'), 'x');
+    writeFileSync(join(root, 'runs', `run-${id}.owner`), '999999');
+    symlinkSync(target, link);
+    const iso = await prepareIsolation('cursor', { bin: b.link, home });
+    try {
+      sweepIsolation();
+      assert.ok(!existsSync(stale), '주인이 끝난 실행의 짧은 폴더는 지워요');
+      assert.ok(existsSync(iso.env.CURSOR_DATA_DIR), '지금 쓰는 실행의 짧은 폴더는 남겨요');
+      assert.ok(existsSync(join(target, 'keep.txt')), '링크는 따라가지 않아요');
+    } finally { await iso.cleanup(); }
+  } finally {
+    rmSync(stale, { recursive: true, force: true }); rmSync(link, { force: true });
+    Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL);
+  }
+});
+
 // ── 2b 재검토 D: Codex 돌려놓기는 원본이 링크면 쓰지 않아요(이름 바꾸기로 링크가 일반 파일이 되지 않게)
 test('재검토 D: 원래 로그인 파일이 링크면 돌려놓지 않고 알려요', async (t) => {
   if (!mac) return t.skip('macOS 가 아니에요');
