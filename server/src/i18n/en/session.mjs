@@ -92,6 +92,7 @@ export default {
       shell: 'Open shell tab',
       nextRequest: 'Next request waiting for a reply',
       nextReply: 'Next new reply',
+      review: 'Open or close the changes pane',
       help: 'Show task shortcuts',
     },
   },

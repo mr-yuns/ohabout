@@ -35,6 +35,8 @@ const useFound = (p) => useFoundAny(p.kind === 'run' ? p.items : [p]);
 // AI 가 고치거나 만든 파일을 열어 보는 곳(내 AI 창이 줍니다: { open(path), folder }). 없으면 열기 단추를 두지 않습니다.
 // 답 글 속 파일 링크·경로(lib/markdown.jsx)도 같은 곳으로 엽니다.
 export const FileOpener = LocalFiles;
+// 바뀐 파일 카드의 [검토]: 그 차례의 파일로 변경 사항 창을 엽니다(내 AI 창이 줍니다: (files) => void). 없으면 단추를 두지 않습니다.
+export const ReviewOpen = createContext(null);
 // 열어 볼 수 있는 고침 조각: 이 방에 고른 폴더 안이고, 끝났고, 내용을 가린 파일(비밀값)이 아닌 것
 const openable = (p, folder) => !!folder && String(p.path || '').startsWith(`${folder.replace(/\/$/, '')}/`) && !p.hidden && !p.sub && p.status === 'done';
 /** 답 하나에서 내 AI 가 만들거나 고친 파일(이 방의 폴더 안에서 열어 볼 수 있는 것만, 경로마다 하나) */
@@ -239,20 +241,27 @@ const GroupPart = memo(function GroupPart({ g, k }) {
 
 // 고친 내용: 줄 번호를 아는 diff(Claude 가 실제로 적용한 것·Codex unified diff)는 옛·새 줄 번호 칸을 두고, 건너뛴 곳은 "⋯" 줄로.
 // 넣은 줄·지운 줄은 +/− 표시와 색으로(글자 앞의 +/− 는 칸으로 떼어 복사할 때 섞이지 않게). 같은 줄은 흐리게.
-export function DiffText({ text, onLine = null }) {
+// 변경 사항 창(ReviewPane.jsx)만 쓰는 것: headless(맨 앞 묶음 머리의 "⋯" 줄을 두지 않음, 창이 묶음 머리를 따로 그림),
+// comment({ add(row), below(row), label }): 줄을 가리키면(포커스해도) + 단추로 그 줄에 의견을 달고, 줄 아래에 쓰는 칸·단 의견을 그림.
+export function DiffText({ text, onLine = null, headless = false, comment = null }) {
   const { t } = useT();
-  const { rows, numbered } = diffRows(text);
+  const { rows: all, numbered } = diffRows(text);
+  const rows = headless && all[0]?.kind === 'hunk' ? all.slice(1) : all;
   return (
-    <div className={`code-block part-pre diff-view selectable${numbered ? ' numbered' : ''}`} role="table" aria-label={t('ai.parts.diffLabel')}>
+    <div className={`code-block part-pre diff-view selectable${numbered ? ' numbered' : ''}${comment ? ' commentable' : ''}`} role="table" aria-label={t('ai.parts.diffLabel')}>
       {rows.map((r, i) => (r.kind === 'hunk' ? (
         <div key={i} className="diff-row diff-hunk" role="row"><span className="diff-gut" aria-hidden="true">⋯</span>{numbered && <span className="diff-gut" aria-hidden="true" />}<span className="diff-mark" aria-hidden="true" /><span className="diff-text">{r.text}</span></div>
       ) : (
-        <div key={i} className={`diff-row${r.kind === 'add' ? ' diff-add' : r.kind === 'del' ? ' diff-del' : r.kind === 'meta' ? ' diff-meta' : ''}`} role="row">
-          {numbered && <span className="diff-gut" aria-hidden="true">{r.old || ''}</span>}
-          {numbered && (onLine && r.new ? <button type="button" className="diff-gut link" tabIndex={-1} title={t('ai.parts.openLine', { n: r.new })} onClick={() => onLine(r.new)}>{r.new}</button> : <span className="diff-gut" aria-hidden="true">{r.new || ''}</span>)}
-          <span className="diff-mark" aria-hidden="true">{r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ''}</span>
-          <span className="diff-text">{r.text || '\u200b'}</span>
-        </div>
+        <React.Fragment key={i}>
+          <div className={`diff-row${r.kind === 'add' ? ' diff-add' : r.kind === 'del' ? ' diff-del' : r.kind === 'meta' ? ' diff-meta' : ''}`} role="row">
+            {numbered && <span className="diff-gut" aria-hidden="true">{r.old || ''}</span>}
+            {numbered && (onLine && r.new ? <button type="button" className="diff-gut link" tabIndex={-1} title={t('ai.parts.openLine', { n: r.new })} onClick={() => onLine(r.new)}>{r.new}</button> : <span className="diff-gut" aria-hidden="true">{r.new || ''}</span>)}
+            <span className="diff-mark" aria-hidden="true">{r.kind === 'add' ? '+' : r.kind === 'del' ? '−' : ''}</span>
+            <span className="diff-text">{r.text || '\u200b'}</span>
+            {comment && r.kind !== 'meta' && (r.new || r.old) ? <button type="button" className="diff-note-add" aria-label={comment.label(r)} title={comment.label(r)} onClick={() => comment.add(r)}><Icon.Plus size={12} /></button> : null}
+          </div>
+          {comment ? comment.below(r) : null}
+        </React.Fragment>
       )))}
     </div>
   );
@@ -738,11 +747,13 @@ function ChangedFile({ f, k, opener }) {
 export function ChangedFiles({ parts, changed, sid }) {
   const { t } = useT();
   const opener = useContext(FileOpener);
+  const review = useContext(ReviewOpen);
   const c = changedFiles(parts, changed);
   const match = useFoundAny(c.files.map((f) => ({ kind: 'diff', file: f.file, diff: f.diff })));
   if (!c.files.length) return null;
+  const extra = review ? <button type="button" className="link-btn part-open part-review" title={t('review.open')} onClick={() => review(c.files)}>{t('review.review')}</button> : null;
   return (
-    <Fold k={`${sid}:changed`} match={match} className="part-files" caretFirst head={<>
+    <Fold k={`${sid}:changed`} match={match} className="part-files" caretFirst extra={extra} head={<>
       <Icon.Edit size={14} className="part-dim" />
       <span className="part-label">{t('ai.parts.filesChanged', { n: c.files.length })}</span>
       <DiffCount added={c.added} removed={c.removed} />

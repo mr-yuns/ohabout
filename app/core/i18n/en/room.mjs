@@ -245,6 +245,7 @@ export default {
         workspace: 'Open or close the work area',
         sidebar: 'Hide or show the sidebar',
         info: 'Open or close the info panel',
+        review: 'Open or close the changes pane',
         fontSize: 'Smaller or larger message text',
         fontReset: 'Reset message text size',
         settings: 'Settings',

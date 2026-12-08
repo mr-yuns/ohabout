@@ -141,7 +141,7 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
             <WorkspaceHead ws={ws} dm={dm} pick={!archived && ws?.has ? <PlatformChip ws={ws} roomId={roomId} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null} />
             <WorkspaceNotes ws={ws} roomId={roomId} onChanged={() => readWs()} />
             <AiChat api={api} scopeKey={`desk:${roomId}`} ai={wsAi} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
-              approvals={approvals} approvalFocus={approvalFocus} draftKey={draftKey} usageWarnAt={usageWarnAt} folder={ws?.folder || local?.folder} channel={chan} focused={focused} onToast={onToast}
+              approvals={approvals} approvalFocus={approvalFocus} draftKey={draftKey} usageWarnAt={usageWarnAt} folder={ws?.folder || local?.folder} channel={chan} focused={focused} reviewKey={skey} onToast={onToast}
               idleText={wsDeskText(t).idle(name)} offText={archived ? t('workspace.archivedOff', { room: roomWord(place, '', t) }) : wsDeskText(t).off(place)}
               empty={<EmptyState title={wsDeskText(t).emptyTitle}>{`${wsDeskText(t).emptyText(place)} ${wsDeskText(t).readRule(place)}`}</EmptyState>}
               top={other ? (

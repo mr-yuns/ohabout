@@ -1,0 +1,77 @@
+/* ---------- 변경 사항 창(ReviewPane.jsx): 작업 정보 칸과 같은 자리의 오른쪽 칸(dock·overlay), 채널 작업 공간에서는 넓게 덮는 시트(sheet) */
+.review { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; max-width: 72%; background: var(--panel); border-left: 1px solid var(--line); font-size: var(--fs-sm); }
+/* 나란히 놓일 때는 대화 칸이 읽을 만큼(420px) 남게 줄어들어요(SessionInfo 의 대화 최소 너비와 같은 생각). */
+.review.review-dock { min-width: 320px; max-width: calc(100% - 420px); }
+.review.review-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 15; max-width: 92%; box-shadow: var(--shadow-pop); }
+.review.review-sheet { position: absolute; top: var(--head-h); right: 0; bottom: 0; left: 0; z-index: 16; max-width: none; border-left: 0; border-top: 1px solid var(--line); }
+.review > .split-handle.right { left: -4px; }
+.review-head { height: var(--tab-h); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 var(--head-pad); border-bottom: 1px solid var(--line-soft); }
+.review-sheet .review-head { height: 44px; }
+.review-head h2 { font-size: var(--fs-lg); font-weight: 600; }
+.review-total { display: inline-flex; align-items: baseline; gap: 6px; color: var(--sub); font-size: var(--fs-sm); }
+.review-head-tools { display: flex; align-items: center; gap: 2px; }
+.review-bar { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line-soft); }
+.review-scopes.mini-seg.fit { width: 100%; }
+.review-scopes.mini-seg.fit button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: 28px; }
+.review-danger:not(:disabled):hover { color: var(--danger-ink); }
+.review-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 0 16px; }
+.review-hint { margin: 6px 14px; color: var(--sub); line-height: 1.45; }
+.review-hint.review-quiet { font-size: var(--fs-xs); }
+.review-notgit { display: flex; gap: 6px; align-items: flex-start; color: var(--ink-2); }
+.review-notgit svg { flex: none; margin-top: 2px; color: var(--sub); }
+.review-group + .review-group { margin-top: 6px; }
+.review-folder { display: flex; align-items: center; gap: 6px; margin: 6px 14px 2px; color: var(--sub); font-size: var(--fs-xs); font-weight: 600; }
+
+/* 파일 한 줄: 펼치기 단추 + 오른쪽 동작(가리키거나 포커스가 들어오면 보임, 펼친 파일은 늘 보임) */
+.review-file { margin: 0 8px; border-radius: var(--r-sm); }
+.review-file + .review-file { margin-top: 2px; }
+.review-file-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; min-height: 30px; padding-right: 4px; border-radius: var(--r-sm); background: var(--panel); }
+.review-file-head:hover { background: var(--hover); }
+.review-file-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 6px; color: var(--ink-2); text-align: left; }
+.review-file-btn > svg { flex: none; color: var(--sub); }
+.review-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.review-path .review-dir { color: var(--sub); }
+.review-path b { font-weight: 500; color: var(--ink); }
+.review-badge { flex: none; padding: 0 5px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); line-height: 17px; }
+.review-badge.added { color: var(--ok-ink); }
+.review-badge.deleted { color: var(--danger-ink); }
+.review-file-btn .part-count { margin-left: auto; }
+.review-file-tools { flex: none; display: flex; align-items: center; gap: 0; opacity: 0; transition: opacity var(--dur-fast); }
+.review-file-head:hover .review-file-tools, .review-file-head:focus-within .review-file-tools, .review-file.open .review-file-tools { opacity: 1; }
+.review-file-tools .link-btn { height: 22px; padding: 0 5px; font-size: var(--fs-xs); }
+.review-file-body { padding: 2px 0 8px 18px; }
+.review-part + .review-part { margin-top: 6px; }
+.review-part-label { margin: 4px 0 2px; color: var(--sub); font-size: var(--fs-xs); font-weight: 600; }
+
+/* 묶음(hunk): 머리 줄(범위 · 함수 문맥 · 동작) + 줄 번호 있는 diff */
+.review-hunk { margin-top: 4px; border: 1px solid var(--line-soft); border-radius: var(--r-sm); overflow: hidden; background: var(--surface); }
+.review-hunk-head { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 4px 0 8px; background: var(--hover); color: var(--muted); font-size: var(--fs-xs); }
+.review-hunk-range { flex: none; }
+.review-hunk-ctx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-hunk-head .link-btn { height: 22px; padding: 0 5px; font-size: var(--fs-xs); }
+.review-hunk .diff-view { margin: 0; border: 0; border-radius: 0; background: transparent; }
+
+/* 줄 의견: 줄을 가리키면(포커스해도) 줄 번호 칸 위에 + 단추 */
+.diff-view.commentable .diff-row { position: relative; }
+.diff-note-add { position: absolute; left: 2px; top: 1px; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--accent); color: var(--on-accent); opacity: 0; transition: opacity var(--dur-fast); }
+.diff-view.commentable .diff-row:hover .diff-note-add, .diff-note-add:focus-visible { opacity: 1; }
+.review-notes { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 6px 12px; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); background: var(--panel); font-size: var(--fs-sm); line-height: 1.45; font-family: var(--font); white-space: normal; }
+.review-note { display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink); }
+.review-note > svg { flex: none; margin-top: 3px; color: var(--accent-ink); }
+.review-note-text { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.review-note .icon-btn { width: 20px; height: 20px; }
+.review-note-edit { display: flex; flex-direction: column; gap: 6px; }
+.review-note-edit textarea { width: 100%; min-height: 52px; resize: vertical; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-family: inherit; font-size: var(--fs-sm); line-height: 1.45; }
+.review-note-edit textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
+.review-note-actions { display: flex; justify-content: flex-end; gap: 4px; }
+
+/* 보낼 의견 모음(창 아래) */
+.review-tray { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); }
+.review-tray > svg { color: var(--accent-ink); }
+.review-tray-count { font-weight: 500; color: var(--ink); }
+
+/* 바뀐 파일 카드의 [검토] */
+.part-files > .part-head-row { width: 100%; }
+.part-files > .part-head-row > .part-head { flex: 1 1 auto; }
+.part-review { margin-right: 4px; }

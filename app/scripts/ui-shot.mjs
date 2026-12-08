@@ -18,6 +18,8 @@
 //   { "eval": "document.title", "print": true }  화면 안에서 식을 실행(print 면 결과를 출력)
 //   { "has": ".room-title" }                       그 요소가 보일 때까지 기다림
 //   { "codexConfig": true }                      봇 실행 폴더가 속한 저장소에 .codex/config.toml 을 둠(서비스 봇 Codex 저장소 설정 확인)
+//   { "gitRepo": "real-shop" }                     촬영 홈의 work/<이름> 을 실제 git 저장소로(main·fix/cart-total 커밋 + 커밋하지 않은 변경, shotParts.mjs shotRepo)
+//   { "gitChanges": "식" }                         화면에서 식으로 읽은 폴더(촬영 홈 아래, 예: 작업 공간 worktree)에 같은 커밋하지 않은 변경
 //   { "wait": 500 }                                ms 만큼 기다림
 // 장면 사이에 상태가 이어지므로, 장면은 앞 장면이 남긴 모양에서 시작해도 되도록 쓰거나 첫 칸에 Escape 를 넣습니다.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -29,6 +31,7 @@ import { createHarness } from './electronHarness.mjs';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from './shotWorld.mjs';
 import { seedSettingsExtras } from './shotExtras.mjs';
 import { auditExpr } from './shotLang.mjs';
+import { shotChanges, shotRepo } from './shotParts.mjs';
 
 const args = process.argv.slice(2);
 const opt = { scenes: '', out: '', only: '', keepOpen: false, audit: false, lang: '', 'server-options': '', world: '', env: '' };
@@ -137,6 +140,8 @@ const steps = async (ui, list) => {
       await mkdir(join(h.root, 'main', '.git'), { recursive: true }); await writeFile(join(h.root, 'main', '.git', 'HEAD'), 'ref: refs/heads/main\n');
       await mkdir(join(h.root, 'main', '.codex'), { recursive: true }); await writeFile(join(h.root, 'main', '.codex', 'config.toml'), 'sandbox_mode = "danger-full-access"\n');
     }
+    else if (step.gitRepo) shotRepo(join(h.root, 'work', step.gitRepo)); // 변경 사항 창: 그 작업 폴더를 실제 git 저장소로(커밋하지 않은 변경 포함)
+    else if (step.gitChanges) { const dir = await ui.read(step.gitChanges); if (typeof dir !== 'string' || !dir.startsWith(h.root)) throw new Error('gitChanges 폴더가 없어요: ' + dir); shotChanges(dir); } // 화면에서 읽은 폴더(작업 공간 worktree)에 같은 변경
     else if (step.serverDown) h.server.close(); // 연결 띠 촬영: 서버를 끊음(그 뒤 장면은 같은 서버를 못 씀, 맨 마지막 장면에서만)
     else if (step.wait) await delay(step.wait);
     else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));

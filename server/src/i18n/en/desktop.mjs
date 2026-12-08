@@ -163,6 +163,14 @@ export default {
       orphan: "Delete the leftover work area folder?\n• This work area folder's info couldn't be read. All files in it are deleted and this can't be undone.",
       discard: 'Delete',
     },
+    review: {
+      file: 'Revert the changes to ‘{name}’?',
+      hunk: 'Revert this part of ‘{name}’?',
+      all: (p, h) => h.plural(p.n, { one: 'Revert all changes to # file?', other: 'Revert all changes to # files?' }),
+      cant: 'This can’t be undone.',
+      trash: 'New files move to the Trash.',
+      approve: 'Revert',
+    },
     takeover: {
       ask: 'This work area is open on another Mac. Open it on this Mac?',
       where: 'Open on: {name}',

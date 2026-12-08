@@ -40,7 +40,9 @@ import { effortAt, effortIndex, effortName, effortUnknown } from '../lib/effort.
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
-import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
+import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, ReviewOpen, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
+import ReviewPane from './ReviewPane.jsx';
+import { openReviewPane, useReviewPane } from '../lib/review.js';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
 import Sources from './Sources.jsx';
 import { QuoteFold } from './Quotes.jsx';
@@ -957,10 +959,14 @@ function QueuedRequest({ q, why, onAction }) {
  * top: 모델 줄 위에 둘 안내 · empty: 빈 화면 · idleText: 입력칸의 안내 글 · offText: 보낼 수 없을 때의 안내 글
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
-export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true,
+export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
   prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onToast }) {
   const { t, locale } = useT();
   const view = useAiView(); // 끝난 차례를 보이는 방식(이 Mac 하나에 한 값, ⌃O)
+  // 변경 사항 창: 바뀐 파일 카드의 [검토]가 그 차례의 파일로 엽니다. 채널 작업 공간은 이 대화 위를 넓게 덮는 시트로(옆에 둘 자리가 없음),
+  // 홈의 작업은 부른 쪽(Home 의 SoloView)이 작업 정보 칸 자리에 엽니다. reviewKey: 에이전트 탭의 작업 공간 탭 키(⌘⌥B 가 그 탭 키로 엶).
+  const reviewOpen = useCallback((files) => openReviewPane(scopeKey, { scope: 'turn', files }), [scopeKey]);
+  const [reviewReq, closeReview] = useReviewPane(channel ? scopeKey : null, channel ? reviewKey : null);
   const [optionsSaving, setOptionsSavingState] = useState(false);
   const optionsSavingRef = useRef(false);
   const setOptionsSaving = useCallback((saving) => {
@@ -1689,6 +1695,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         <div className="ai-log" ref={list} onScroll={onScroll} tabIndex={-1} onKeyDown={(e) => chatKeys(e, false)}>
           <FindQuery.Provider value={findQuery.trim() ? findQuery : ''}>
           <Docked.Provider value={dockCtx}>
+          <ReviewOpen.Provider value={api?.reviewList ? reviewOpen : null}>
           <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} onToast={onToast}>
           <div className="ai-log-inner" ref={inner}>
             {/* 홈: 지난 대화가 더 있으면 맨 위에서 더 읽습니다(위로 올리면 저절로, 단추로도). */}
@@ -1729,6 +1736,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
           </div>
           </AgentFiles>
+          </ReviewOpen.Provider>
           </Docked.Provider>
           </FindQuery.Provider>
         </div>
@@ -1896,6 +1904,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         </>}
         {blank && start && <div ref={startRef} className="ai-start-slot">{start}</div>}
       </div>
+      {channel && reviewReq && api?.reviewList && <ReviewPane api={api} scopeKey={scopeKey} request={reviewReq} entries={entries} live={live} working={working} ready={ready} mode="sheet" escActive={focused} onClose={closeReview} onToast={onToast} />}
     </>
   );
 }

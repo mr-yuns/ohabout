@@ -17,7 +17,9 @@ import { soloAi } from '../lib/aiBackend.js';
 import WorkspaceTab from './WorkspaceTab.jsx';
 import { AiChat, ViewMenuItems, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog } from './AiChat.jsx';
 import { takeAskHandoff } from '../lib/askHandoff.js';
-import SessionInfo, { InfoToggle, useInfoPane } from './SessionInfo.jsx';
+import SessionInfo, { InfoToggle, hideInfoPane, useInfoPane } from './SessionInfo.jsx';
+import ReviewPane from './ReviewPane.jsx';
+import { useReviewPane } from '../lib/review.js';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
 import { infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
@@ -866,6 +868,12 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   const [edit, setEdit] = useState(null); // 고치는 중인 세션 이름
   const [menu, setMenu] = useState(null);
   const [infoOpen, toggleInfo] = useInfoPane(skey, infoMode, focused, onInfoOpen);
+  // 변경 사항 창(ReviewPane): 작업 정보 칸과 같은 자리에 둘 중 하나만. 이 창을 열면 작업 정보 칸을 잠깐 내리고(기억한 열림은 그대로),
+  // 작업 정보 칸을 다시 열면(⌘I·단추) 이 창을 닫아요.
+  const [reviewReq, closeReview] = useReviewPane(skey);
+  useEffect(() => { if (reviewReq) hideInfoPane(skey); }, [reviewReq?.n, skey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const infoWas = useRef(infoOpen);
+  useEffect(() => { if (infoOpen && !infoWas.current && reviewReq) closeReview(); infoWas.current = infoOpen; }, [infoOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // 칸 안에서 닫으면(Esc·칸 머리의 토글) 포커스를 대화 머리의 '대화 정보 열기' 단추로 돌려줍니다.
   const closeInfo = () => { toggleInfo(); requestAnimationFrame(() => viewRef.current?.querySelector('.solo-head button[data-info-toggle]')?.focus()); };
   const working = !!activity;
@@ -1151,7 +1159,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
           </div>
         ) : null} />
     </section>
-    {infoOpen && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={log.live} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured}
+    {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={log.live} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
+    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={log.live} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured}
       routine={info && !info.channel ? <RoutineRows routine={info.routine || null} onToast={onToast} onSave={async (next) => { const routine = await window.room.soloRoutine(skey, next); setInfo((cur) => (cur ? { ...cur, routine } : cur)); }} /> : undefined} onToast={onToast} />}
     </div>
   );
