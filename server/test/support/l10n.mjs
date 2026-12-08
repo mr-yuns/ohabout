@@ -14,7 +14,6 @@
 // API(8.3, 자세한 것은 .superpowers/sdd/PLAN/task-8.3a-api.md):
 //   sharedText(key, params)          → { text, l10n: { key, params, lang } }  이 기기의 지금 언어(쓴 사람의 언어)로. Mac 메인·폰·화면에서.
 //   sharedTextIn(lang, key, params)  → 같은 모양, 언어를 직접(서버: requestLocale(req)). 등록되지 않은 lang 은 'ko'.
-//   withL10n(text, key, params, lang = 'ko') → { text, l10n: { key, params, lang } }  옛 모양(koT 글을 넘기던 곳). 바꾸는 동안만 남겨요.
 //   l10nMatches(l10n, text)          lang(없으면 'ko')의 사전으로 다시 그린 글 === text 이고, 다른 팩만 보이는 글자 params 가 없는지. 모르는 lang·키면 false.
 //   l10nLang(l10n)                   칸의 언어(없으면 'ko').
 // 쓰는 법:
@@ -49,11 +48,6 @@ const okValue = (v) => typeof v === 'string' || typeof v === 'boolean' || (typeo
 const bytes = (s) => new TextEncoder().encode(s).length;
 
 export { sharedText, sharedTextIn };
-
-/** 보낼 글과 번역 칸을 함께 만들어요. text 는 부르는 쪽이 lang 으로 만든 글(옛 부르는 곳은 koT 라 기본 'ko'). → { text, l10n: { key, params, lang } } */
-export function withL10n(text, key, params = {}, lang = 'ko') {
-  return { text, l10n: { key, params, lang } };
-}
 
 /** 번역 칸의 언어: lang 이 없으면(옛 자료) 'ko'. */
 export const l10nLang = (l10n) => (typeof l10n?.lang === 'string' && l10n.lang ? l10n.lang : 'ko');

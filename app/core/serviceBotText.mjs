@@ -35,8 +35,10 @@ export function extLabelText(ref, tr = t) {
   const k = ref?.l10n?.key;
   if (typeof k === 'string' && /^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(k) && has(k)) {
     const p = ref.l10n.params;
-    const s = tr(k, p && typeof p === 'object' && !Array.isArray(p) ? p : {});
-    if (typeof s === 'string' && s) return s;
+    try {
+      const s = tr(k, p && typeof p === 'object' && !Array.isArray(p) ? p : {});
+      if (typeof s === 'string' && s) return s;
+    } catch { /* 사전 함수가 던지면 저장된 label 로 */ }
   }
   return typeof ref?.label === 'string' ? ref.label : '';
 }

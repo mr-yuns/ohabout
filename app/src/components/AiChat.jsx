@@ -1661,7 +1661,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         {rewindAsk && (
           <ConfirmModal qkey={rewindAsk.e.id + (rewindAsk.conflict ? '-chat' : '')} busy={rewinding} title={rewindAsk.conflict ? t('ai.chat.rewindKeep', { conflict: rewindAsk.conflict }) : t('ai.chat.rewindAsk')}
             checkbox={rewindAsk.files ? t(rewindAsk.legacy ? 'ai.chat.rewindFilesLegacy' : 'ai.chat.rewindFiles', { n: rewindAsk.files }) : undefined}
-            rejectLabel={t('common.cancel')} approveLabel={rewindAsk.conflict ? t('ai.chat.rewindOnly') : t('ai.chat.rewindHere')} onApprove={(checked) => doRewind(checked)} onReject={() => setRewindAsk(null)} />
+            rejectLabel={t('common.cancel')} approveLabel={rewindAsk.conflict ? t('ai.chat.rewindOnly') : t('ai.chat.rewindHereConfirm')} onApprove={(checked) => doRewind(checked)} onReject={() => setRewindAsk(null)} />
         )}
       </div>
       <div className="ai-composer-wrap" onKeyDown={(e) => { if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyF') { e.preventDefault(); e.stopPropagation(); openFind(); } }}>

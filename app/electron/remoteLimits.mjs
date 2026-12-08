@@ -63,6 +63,8 @@ export function createRemoteLimits({ ids, fetchers, nameOf = (id) => id, now = D
   }
   /** 플랫폼 하나의 한도(Mac 의 대화 화면). force 면 받아 둔 값을 건너뛰고 다시 읽어요. */
   read.of = (id, force = false) => one(id, !!force);
+  /** 받아 둔 값을 비웁니다(언어가 바뀌면 구간 이름이 예전 언어로 남지 않게). */
+  read.reset = () => { kept.clear(); };
   /** 그 플랫폼에 한도를 읽을 곳이 있는지 */
   read.has = (id) => typeof fetchers[id] === 'function';
   return read;

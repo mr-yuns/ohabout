@@ -8,7 +8,7 @@ import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
 import { createI18n, getLocale, i18nFor, koT, LOCALES, setLocale } from '../core/i18n/index.mjs';
-import { cleanL10n, l10nLang, l10nMatches, messageText, renderL10n, sharedText, sharedTextIn, withL10n, L10N_KEY_PREFIXES, L10N_PARAMS_COUNT } from '../core/l10n.mjs';
+import { cleanL10n, l10nLang, l10nMatches, messageText, renderL10n, sharedText, sharedTextIn, L10N_KEY_PREFIXES, L10N_PARAMS_COUNT } from '../core/l10n.mjs';
 import { cardNote } from '../electron/serviceBots/post.mjs';
 import { PACKS } from '../core/i18n/packs.mjs';
 
@@ -66,8 +66,6 @@ test('cleanL10n keeps a well-formed lang, drops a malformed one; missing lang re
   for (const lang of ['', 'EN', 'e', 'en_US', 7, null, true, 'en-', `en-${'a'.repeat(40)}`, 'ko<script>']) assert.equal(cleanL10n({ key: KEY, params: PARAMS, lang }), null, String(lang));
   assert.equal(l10nLang({ key: KEY }), 'ko');
   assert.equal(l10nLang({ key: KEY, lang: 'en' }), 'en');
-  assert.deepEqual(withL10n(KO_TEXT, KEY, PARAMS), { text: KO_TEXT, l10n: { key: KEY, params: PARAMS, lang: 'ko' } });
-  assert.deepEqual(withL10n(EN_TEXT, KEY, PARAMS, 'en'), { text: EN_TEXT, l10n: { key: KEY, params: PARAMS, lang: 'en' } });
 });
 
 test('l10nMatches: uses the pack of l10n.lang (missing → ko); forged or unknown-lang text is not trusted', () => {

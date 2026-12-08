@@ -13,7 +13,7 @@ const LEVEL_CLASS = { ok: '', warn: ' warn', full: ' danger' };
 const load = (keep) => Promise.resolve(window.room.aiLimitsAll?.()).then((v) => { last = cleanLimits(v); keep(last); }).catch(() => {});
 
 export default function AgentLimits() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const [data, setData] = useState(last);
   const [menu, setMenu] = useState(null);
   useEffect(() => {
@@ -24,14 +24,14 @@ export default function AgentLimits() {
     const on = () => load(keep);
     window.addEventListener('ohabout-ai-check', on);
     return () => { alive = false; window.removeEventListener('ohabout-ai-check', on); };
-  }, []);
+  }, [locale]); // 언어가 바뀌면 구간 이름을 새 언어로 다시 받아요
   if (!data?.platforms.length) return null;
   const worst = worstLimit(data);
   const level = worst ? limitLevel(worst.l.used, data.warnAt) : 'ok';
   const open = (e) => { setMenu(menu ? null : e.currentTarget); if (!menu) load(setData); };
   return (
     <>
-      <button type="button" className={`agent-limits${LEVEL_CLASS[level]}`} aria-haspopup="menu" aria-expanded={!!menu} aria-label={t('mobile.aiState.detailAria')} onClick={open}>
+      <button type="button" className={`agent-limits${LEVEL_CLASS[level]}`} aria-haspopup="menu" aria-expanded={!!menu} onClick={open}>
         <Icon.Bolt size={14} />
         <span className="agent-limits-title">{t('ai.chat.limits')}</span>
         {worst ? <span className="agent-limits-worst" title={`${worst.p.name} · ${worst.l.label} ${worst.l.used}%`}>{worst.p.name} {worst.l.used}%</span> : null}

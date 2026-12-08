@@ -127,3 +127,13 @@ test('상태: 조회가 끝났는데 한도가 없거나 실패하면 checking �
   assert.equal(t.read.has('codex'), true);
   assert.equal(t.read.has('kiro'), false);
 });
+
+test('reset: 받아 둔 값을 비우면 TTL 안이어도 다시 읽어요(언어가 바뀐 뒤 예전 구간 이름이 남지 않게)', async () => {
+  let n = 0;
+  const read = createRemoteLimits({ ids: () => ['claude'], fetchers: { claude: async () => { n += 1; return { limits: claude }; } } });
+  await read(); await read();
+  assert.equal(n, 1);
+  read.reset();
+  await read();
+  assert.equal(n, 2);
+});

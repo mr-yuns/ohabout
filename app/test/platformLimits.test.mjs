@@ -96,8 +96,8 @@ test('Antigravity 조회: 시간을 넘기면 끝내고 null', async () => {
 test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내고, Mac 대화 화면은 ACP 한도를 따로(ai:limits) 받아 "볼 수 없어요"를 보여 줌', () => {
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   const main = src('electron/main.mjs');
-  assert.match(main, /ids: \(\) => CHAT_PLATFORM_IDS\.filter\(\(id\) => localAgentAllowed\(id\)\)/);
-  assert.match(main, /fetchers: \{ claude: \(\) => claudeInfo\(false\), codex: \(\) => codexInfo\(\), \.\.\.otherLimits \}/);
+  assert.match(main, /ids: \(\) => pickablePlatformIds\(CHAT_PLATFORM_IDS, localAgentAllowed, ''\)/);
+  assert.match(main, /fetchers: fakeAi\?\.limits\s*\? \{ claude: \(\) => claudeInfo\(false\), codex: \(\) => codexInfo\(\), \.\.\.otherLimits \}[^\n]*\n\s*: \{ \.\.\.otherLimits, claude: \(\) => claudeInfo\(false\), codex: \(\) => codexInfo\(\) \}/, '가짜 조회만 Claude·Codex 를 덮고, 실제 조회기는 덮지 못함');
   assert.match(main, /handle\('ai:limitsAll', \(\) => remoteLimitsNow\(\)\)/, 'Mac 에이전트 탭은 폰과 같은 값');
   assert.match(src('electron/preload.cjs'), /aiLimitsAll: \(\) => call\('ai:limitsAll'\)/);
   assert.match(main, /\(fakeAi \|\| fakeAcp\) \? \(fakeAi\?\.limits \|\| \{\}\) : platformLimitReaders\(/, '시험 실행에서는 설치된 CLI 를 부르지 않음');

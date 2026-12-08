@@ -130,7 +130,7 @@ export function installScript(origin, locale) {
   const i18n = createI18n(locale || 'ko');
   const body = TEMPLATE.replace(/@@(\w+)@@/g, (_, key) => {
     const text = i18n.t(`server.install.${key}`, SENTINEL_PARAMS);
-    return /^c[A-Z]/.test(key) ? text.replace(/\s*\n\s*/g, ' ') : quoteSafe(text);
+    return /^(c[A-Z]|head$)/.test(key) ? text.replace(/\s*\n\s*/g, ' ') : quoteSafe(text);
   }).replace(/\u0001(\w+)\u0002/g, (_, name) => SHELL_VARS[name]);
   return body.replace('__OLD_CONF_NAME__', () => OLD_CONF_NAME).replace('__ORIGIN__', () => origin);
 }

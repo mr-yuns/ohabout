@@ -76,11 +76,13 @@ export function runJson(bin, args, { env, timeout = LIMIT_READ_TIMEOUT_MS, spawn
       child = track(spawn(bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'ignore'], detached: true, windowsHide: true }), name);
     } catch { finish(null); return; }
     let out = '';
+    child.stdout?.setEncoding?.('utf8');
     child.stdout?.on('data', (d) => { out += d; if (out.length > OUT_MAX) { stop(); finish(null); } });
     const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} } };
     timer = setTimeout(() => { stop(); finish(null); }, timeout);
     child.on('error', () => finish(null));
     child.on('close', (code) => {
+      try { process.kill(-child.pid, 'SIGTERM'); } catch {} // 남은 손자 프로세스 정리
       if (code !== 0) return finish(null);
       try { finish(JSON.parse(out)); } catch { finish(null); }
     });

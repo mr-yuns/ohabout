@@ -2149,6 +2149,7 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .ctx-ring[aria-busy="true"] svg { opacity: .5; } /* 사용량을 읽는 동안: 깜빡이지 않고 흐리게만 */
 .ctx-menu-line { display: flex; align-items: center; gap: 6px; margin: 0; padding: 2px 10px 6px; font-size: var(--fs-sm); color: var(--ink-2); }
 .ctx-menu-line.limit.danger { color: var(--danger-ink); }
+.ctx-menu-line.hint { color: var(--sub); }
 /* ⌃R 지난 요청 검색: "/" 목록 자리에 검색 칸 한 줄과 지난 요청(두 줄까지) */
 .ai-history { width: min(420px, calc(100% - 16px)); }
 .hist-search { display: flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--muted); }

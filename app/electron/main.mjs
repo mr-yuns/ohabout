@@ -75,6 +75,7 @@ import { DEFAULT_LIMITS, normalizeLimits } from './limits.mjs';
 import { autoAnswerFrom, roomAutoAnswer, switchedOn } from './autoAnswer.mjs';
 import { usageWarnAt } from './usage.mjs';
 import { createRemoteLimits } from './remoteLimits.mjs';
+import { pickablePlatformIds } from '../core/platformPick.mjs';
 import { platformLimitReaders } from './ai/platformLimits.mjs';
 import { forgetLocations, locate, locateMany, childEnv } from './ai/locate.mjs';
 import { IsolationStatus, publicRows } from './isolationStatus.mjs';
@@ -1424,8 +1425,10 @@ orchestrator.on('error', (scope, e) => remoteAi.error(scope, e?.message || ''));
 // 시험 실행(가짜 AI)에서는 설치된 CLI 를 부르지 않고, 가짜 AI 가 준 조회(fakeAi.limits)가 있으면 Claude·Codex 것도 그것으로 바꿔요.
 const otherLimits = (fakeAi || fakeAcp) ? (fakeAi?.limits || {}) : platformLimitReaders({ locate: async (id) => [...(await locateMany(platformCommands(id))).values()].find(Boolean) || null, env: childEnv });
 const remoteLimitsRead = createRemoteLimits({
-  ids: () => CHAT_PLATFORM_IDS.filter((id) => localAgentAllowed(id)),
-  fetchers: { claude: () => claudeInfo(false), codex: () => codexInfo(), ...otherLimits },
+  ids: () => pickablePlatformIds(CHAT_PLATFORM_IDS, localAgentAllowed, ''),
+  fetchers: fakeAi?.limits
+    ? { claude: () => claudeInfo(false), codex: () => codexInfo(), ...otherLimits } // 시험 실행: 가짜 조회가 Claude·Codex 것도 바꿔요
+    : { ...otherLimits, claude: () => claudeInfo(false), codex: () => codexInfo() }, // 실제 조회기가 Claude·Codex 를 조용히 덮지 못하게
   nameOf: platformName,
 });
 async function remoteLimitsNow() {
@@ -5528,7 +5531,7 @@ function applyLocaleNow() {
     setting = cleanLanguage(store.scopedPrefs().language);
     if (store.get('lastLanguage') !== setting) store.set('lastLanguage', setting);
   }
-  return applyLocale({ setting, app, windows: appWindows, onChange: () => buildMenu() });
+  return applyLocale({ setting, app, windows: appWindows, onChange: () => { buildMenu(); remoteLimitsRead.reset(); } });
 }
 
 const WINDOW_BG_LIGHT = '#efe9e0'; // --tray 밝게

@@ -897,12 +897,13 @@ test('limits: 본인 기기 요청에 한도를 돌려주고(Mac 의 limits 그�
   assert.deepEqual(old.resultOf(await old.ask('limits', {})).value, { platforms: [] });
 });
 
-test('폰으로 보내는 한 일 요약(note)은 Mac 이 영어여도 한국어로 나가고, 보낸 뒤 Mac 언어는 그대로', async () => {
+test('폰으로 보내는 한 일 요약(note)은 Mac 언어를 따르고(영어면 영어, 한국어면 한국어), 보낸 뒤 Mac 언어는 그대로', async () => {
   const { setLocale, getLocale } = await import('../core/i18n/index.mjs');
   const parts = [{ id: '1', kind: 'tool', group: 'read', status: 'done' }, { id: '2', kind: 'tool', group: 'command', status: 'done' }];
   setLocale('en');
   try {
-    assert.equal(slimEntry({ id: 'a', type: 'ai', text: 'x', parts }).note, '파일 1개 읽음 · 명령 1개 실행함');
+    assert.equal(slimEntry({ id: 'a', type: 'ai', text: 'x', parts }).note, 'Read 1 file · Ran 1 command');
     assert.equal(getLocale(), 'en');
   } finally { setLocale('ko'); }
+  assert.equal(slimEntry({ id: 'a', type: 'ai', text: 'x', parts }).note, '파일 1개 읽음 · 명령 1개 실행함');
 });

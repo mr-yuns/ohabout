@@ -376,6 +376,7 @@ export default {
     editSend: 'Edit and resend',
     rewindTip: 'Forget this message and everything after it, and bring this message back to the input box.',
     rewindHere: 'Redo from here',
+    rewindHereConfirm: 'Start over from here',
     unanswered: "No reply came. Ask again if you need to.",
     reresearch: 'Research again',
     retry: 'Try again',

@@ -376,6 +376,7 @@ export default {
     editSend: '수정해서 보내기',
     rewindTip: '이 말과 그 아래 기록을 잊고, 이 말을 입력칸으로 가져와요.',
     rewindHere: '여기서부터 다시',
+    rewindHereConfirm: '여기부터 다시',
     unanswered: '답을 받지 못했어요. 필요하면 다시 물어봐 주세요.',
     reresearch: '다시 조사',
     retry: '다시 하기',

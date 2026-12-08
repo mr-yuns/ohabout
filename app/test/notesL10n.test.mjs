@@ -8,7 +8,7 @@ import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
 import { createI18n, getLocale, koT, setLocale } from '../core/i18n/index.mjs';
-import { l10nMatches, messageText, withL10n } from '../core/l10n.mjs';
+import { l10nMatches, messageText } from '../core/l10n.mjs';
 import { doneBody, doneNote } from '../electron/flow.mjs';
 import { flowDoneNote } from '../src/lib/flow.js';
 import { questionStates } from '../src/lib/questionStates.js';
@@ -20,7 +20,7 @@ const original = getLocale();
 after(() => setLocale(original));
 const en = createI18n('en').t;
 const ko = createI18n('ko').t;
-const note = (key, params = {}) => withL10n(koT(key, params), key, params);
+const note = (key, params = {}) => ({ text: koT(key, params), l10n: { key, params, lang: 'ko' } });
 
 // 메모마다: 예전 한국어 글, 같은 메모의 영어 글
 const NOTES = [

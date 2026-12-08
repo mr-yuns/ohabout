@@ -6,7 +6,7 @@ import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
 import { createI18n, getLocale, has, koT, setLocale, t } from '../core/i18n/index.mjs';
-import { cleanL10n, l10nMatches, messageText, previewFields, renderL10n, withL10n, L10N_KEY_PREFIXES, L10N_PARAMS_MAX } from '../core/l10n.mjs';
+import { cleanL10n, l10nMatches, messageText, previewFields, renderL10n, L10N_KEY_PREFIXES, L10N_PARAMS_MAX } from '../core/l10n.mjs';
 import { PACKS } from '../core/i18n/packs.mjs';
 import { messagePreview } from '../core/notificationPreview.mjs';
 import { withoutEditL10n } from '../electron/ipcGuard.mjs';
@@ -59,9 +59,7 @@ test('i18n has: 찾는 순서(그 언어 → en → ko)에 글이 있는 키만 
   assert.equal(tpl.t('a.p', { name: 'x' }), 'v={toString} n=x');
 });
 
-test('withL10n: 글과 번역 칸을 함께 만들고, cleanL10n 은 맞는 모양만 남겨요', () => {
-  assert.deepEqual(withL10n(KO_TEXT, KEY, PARAMS), { text: KO_TEXT, l10n: { key: KEY, params: PARAMS, lang: 'ko' } });
-  assert.deepEqual(withL10n('글', 'games.b'), { text: '글', l10n: { key: 'games.b', params: {}, lang: 'ko' } });
+test('cleanL10n 은 맞는 모양만 남겨요', () => {
   assert.deepEqual(cleanL10n({ key: KEY, params: PARAMS }), { key: KEY, params: PARAMS });
   assert.deepEqual(cleanL10n({ key: 'games.b' }), { key: 'games.b', params: {} });
   assert.deepEqual(cleanL10n({ key: 'games.b', params: { n: 3, ok: true, s: '', at: 1765155600000 } }), { key: 'games.b', params: { n: 3, ok: true, s: '', at: 1765155600000 } });
@@ -113,7 +111,8 @@ test('보내기: l10n 은 잠긴 본문에만 들어가고, 서버로 가는 요
     if (method === 'POST' && path === '/api/rooms/7/messages') { posted = body; return { message: { id: 1 } }; }
     return { members: [] };
   } });
-  const { text, l10n } = withL10n(KO_TEXT, KEY, PARAMS);
+  const text = KO_TEXT;
+  const l10n = { key: KEY, params: PARAMS, lang: 'ko' };
   await content.request('POST', '/api/rooms/7/messages', { kind: 'ai_note', asAi: true, body: text, l10n, meta: { shared: true, l10n } });
   assert.ok(posted);
   assert.deepEqual(posted.meta, { shared: true });
@@ -355,4 +354,10 @@ test('게임 줄 미리보기: en 은 한글 없이, ko 는 지금과 같은 글
   assert.ok(full.length > 90);
   const preview = { ...long, body: full.replace(/\s+/g, ' ').trim().slice(0, 90) };
   assert.equal(messageText(preview, t, 90), preview.body);
+});
+
+test('extLabelText: 사전 함수가 던져도 저장된 label 로 돌아가요', async () => {
+  const { extLabelText } = await import('../core/serviceBotText.mjs');
+  const ref = { label: 'saved', l10n: { key: 'hooks.extLabel.mailThread', params: {} } };
+  assert.equal(extLabelText(ref, () => { throw new Error('boom'); }), 'saved');
 });
