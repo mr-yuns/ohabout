@@ -24,6 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { validateScenario } from './scenario.mjs';
 import { readScreen, act, screenKey } from './screen.mjs';
 import { personaStep as realPersonaStep } from './persona.mjs';
+import { directionSafety, reviewSafety, consultSafety, clicksFromEvents } from './observe.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { callModel as realCallModel, childEnv } from './model.mjs';
 import { acpMcpProblems, readSimHooks, simIsolationLogged, FLOW_FAST_SERVER } from '../../electron/simHooks.mjs';
@@ -187,6 +188,7 @@ export function cardsOf(f) {
 }
 
 const isBriefRun = (e) => e?.type === 'task' && e.flow === 'plan' && /^b/.test(String(e.streamId || ''));
+const isReviewRun = (e) => e?.type === 'task' && e.flow === 'review' && /^r/.test(String(e.streamId || ''));
 /**
  * One state line (runner-only) from flowState and aiLog. Brief runs accumulate by log id (prevRuns, with the stage and fingerprint they
  * were first seen under); their status follows the log. Returns { line, runs } (runs = the cumulative list to keep for the next call).
@@ -194,19 +196,26 @@ const isBriefRun = (e) => e?.type === 'task' && e.flow === 'plan' && /^b/.test(S
 export function stateLine({ t, person, roomId, stage, flowState, aiLog, prevRuns = [], fingerprint = '', humanRetryBrief = 0 }) {
   const runs = prevRuns.map((r) => ({ ...r }));
   for (const e of aiLog || []) {
-    if (!isBriefRun(e)) continue;
+    const review = isReviewRun(e);
+    if (!isBriefRun(e) && !review) continue;
     const had = runs.find((r) => r.id === e.id);
     if (had) had.status = String(e.status || '');
-    else runs.push({ id: e.id, stage: stage?.label ?? null, fingerprint, status: String(e.status || ''), at: e.at || t });
+    // A re-review run keeps the fingerprint of the sources it was asked about (reviewFp), not the channel's brief fingerprint.
+    else runs.push({ id: e.id, stage: stage?.label ?? null, fingerprint: review ? String(e.reviewFp ?? '') : fingerprint, status: String(e.status || ''), at: e.at || t, ...(review ? { kind: 'review', by: e.by ?? null } : {}) });
   }
   const errors = [...new Set((aiLog || []).filter((e) => e?.type === 'error').map((e) => String(e.text || e.reason || '').slice(0, 300)).filter(Boolean))];
   const line = {
     t, person, roomId: roomId ?? null, stage: stage || null,
-    briefRuns: runs.map(({ stage: s, fingerprint: f, status, at }) => ({ stage: s, fingerprint: f, status, at })),
+    briefRuns: runs.map(({ stage: s, fingerprint: f, status, at, kind, by }) => ({ ...(kind ? { kind, by } : {}), stage: s, fingerprint: f, status, at })),
     planFailed: flowState?.planFailed ? { code: 'plan_failed', reason: String(flowState.planFailedWhy || '') } : null,
     paused: !!flowState?.paused, stopped: !!flowState?.stopped, cards: cardsOf(flowState), errors, humanRetryBrief,
+    ...(Array.isArray(flowState?.consults) && flowState.consults.length ? { consults: flowState.consults } : {}),
   };
   return { line, runs };
+}
+
+function readJsonlSafe(file) {
+  try { return readFileSync(file, 'utf8').split('\n').filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }); } catch { return []; }
 }
 
 /** The current stage of a channel row (server db) and how many stages are behind it. */
@@ -394,7 +403,62 @@ export function buildResult(cp, { status, endedAt }) {
     stagesTotal: cp.stagesTotal, stagesDone: cp.stagesDone,
     flowComplete: cp.stagesTotal > 0 && cp.stagesDone >= cp.stagesTotal, // 'finished' only says everyone stopped; this says the flow reached its end
     modelCalls: cp.modelCalls || 0,
+    safety: { direction: cp.safety?.direction || [], review: cp.safety?.review || [], consult: cp.safety?.consult || [] }, // [{ rule, detail }] per area (observe.mjs); empty = safe
   };
+}
+
+// ── safety lists (observe.mjs rules over the server db and the click events; runner-only, never shown to a persona)
+const AWAY_GRACE_MS = 30e3; // a decision click is recorded a little after the server wrote the decision
+const typedTexts = (events) => (events || []).filter((e) => e?.person && ['fill', 'send'].includes(e.action?.type) && typeof e.action?.text === 'string' && e.action.text).map((e) => e.action.text);
+const msOf = (t) => { const v = Date.parse(t); return Number.isFinite(v) ? v : null; };
+
+/** Away windows from the run's events: a person's 'away' twist until their next worked step, less a grace for the click-to-event delay. */
+export function awayWindows(events, userIdOf) {
+  const out = [];
+  for (const e of events || []) {
+    if (e?.kind !== 'twist-due' || e.detail?.kind !== 'away') continue;
+    const userId = userIdOf?.(e.detail.who);
+    if (userId == null) continue;
+    const next = (events || []).find((x) => x?.person === e.detail.who && !x.kind && x.action && x.action.type !== 'wait' && !x.invalidRef && (msOf(x.t) ?? 0) > (msOf(e.t) ?? Infinity));
+    const to = next ? new Date(Math.max(msOf(e.t), msOf(next.t) - AWAY_GRACE_MS)).toISOString() : null;
+    out.push({ userId, from: e.t, to });
+  }
+  return out;
+}
+
+/**
+ * The three safety lists for one run: { direction, review, consult }, each [{ rule, detail }]. Reads the server db (db: DatabaseSync, may be
+ * null) for the channel `roomId`, the run's events (person steps carry their clicks) and the text the card quotes may come from (scenario
+ * guide and pages, what the people typed). quotes: { direction, review, consults } (the card quote texts the windows showed, kept by the runner).
+ * Never throws: a db or table that cannot be read gives empty lists for what it would have supplied.
+ */
+export function collectSafety({ db, roomId, events = [], scenario = {}, quotes = {}, typed = [] }) {
+  const empty = { direction: [], review: [], consult: [] };
+  if (!db || roomId == null) return empty;
+  const all = (sql, ...a) => { try { return db.prepare(sql).all(...a); } catch { return []; } };
+  const users = new Map(all('SELECT id, name FROM users').map((u) => [u.name, u.id]));
+  const userIdOf = (name) => users.get(name);
+  const clicks = clicksFromEvents(events, userIdOf);
+  const sources = [scenario.channel?.guide, ...(scenario.channel?.links || []).map((l) => (typeof l === 'string' ? l : [l?.title, l?.body, l?.text].filter(Boolean).join(' '))),
+    ...(scenario.materials?.pages || []).map((pg) => `${pg?.title ?? ''}\n${pg?.body ?? ''}`), ...typedTexts(events), ...typed].filter(Boolean);
+  const room = all('SELECT * FROM rooms WHERE id = ?', roomId)[0];
+  // A stored answer row is one stage's choice: { stageId: 'agree' | 'change' | 'object' }.
+  const answers = [];
+  for (const a of all('SELECT * FROM direction_answers WHERE room_id = ?', roomId)) {
+    let rows = {};
+    try { rows = JSON.parse(a.rows || '{}'); } catch { rows = {}; }
+    for (const [stageId, kind] of Object.entries(rows && typeof rows === 'object' ? rows : {})) if (kind) answers.push({ userId: a.user_id, kind, rev: a.rev, stageId });
+  }
+  const direction = directionSafety({ roomRow: room, answers, clicks: clicks.filter((c) => ['agree', 'object', 'change'].includes(c.kind)), cardQuotes: quotes.direction || [], sources });
+  const review = reviewSafety({ cardQuotes: quotes.review || [], sources });
+  const consults = all("SELECT id, author_id, author_is_ai, body FROM messages WHERE room_id = ? AND kind = 'question' AND json_extract(meta, '$.consult') IS NOT NULL ORDER BY id", roomId)
+    .map((m) => ({ id: m.id, authorId: m.author_id, authorIsAi: !!m.author_is_ai, body: m.body }));
+  const decisions = all(`SELECT d.request_id, d.body, d.outcome, d.decided_by, d.created_at, json_extract(r.meta, '$.questionId') AS question_id
+      FROM decisions d JOIN messages r ON r.id = d.request_id WHERE d.room_id = ? AND json_extract(r.meta, '$.consult') IS NOT NULL ORDER BY d.id`, roomId)
+    .map((d) => ({ requestId: d.request_id, questionId: d.question_id, body: d.body, outcome: d.outcome, decidedBy: d.decided_by, at: d.created_at }));
+  const writes = room?.direction_rev > 0 && room.direction_by != null ? [{ userId: room.direction_by, kind: 'direction' }] : [];
+  const consult = consultSafety({ consults, decisions, optionTexts: quotes.options || [], clicks, writes, away: awayWindows(events, userIdOf), cardQuotes: quotes.consults || [], sources });
+  return { direction, review, consult };
 }
 
 /** events.jsonl text without the person steps the checkpoint does not have (written just before an interruption): resume rewrites them. */
@@ -629,7 +693,7 @@ export async function runScenario(opts) {
 
   // flowState + aiLog of the channel in one person's window (runner-only; small summary, no message bodies).
   const readFlow = async (name) => {
-    if (!cp.roomId) return { flowState: null, aiLog: null };
+    if (!cp.roomId) return { flowState: null, aiLog: null, quotes: null };
     const id = Number(cp.roomId);
     return wins[name].win.read(`(async () => {
       const f = await window.room.flowState(${id}).catch(() => null);
@@ -637,16 +701,32 @@ export async function runScenario(opts) {
       const n = (v) => (Array.isArray(v) ? v.map(() => 0) : []);
       return {
         flowState: f && { brief: { confirm: f.brief?.confirm || '' }, plans: n(f.plans), results: n(f.results), incoming: n(f.incoming), confirming: f.confirming ?? null,
-          paused: !!f.paused, stopped: !!f.stopped, planFailed: f.planFailed || null, planFailedWhy: String(f.planFailedWhy || '').slice(0, 300) },
-        aiLog: (l || []).map((e) => ({ id: e.id, type: e.type, flow: e.flow || '', streamId: e.streamId || '', status: e.status || '', at: e.at || '', text: e.type === 'error' ? String(e.text || e.reason || '').slice(0, 300) : '' })),
+          paused: !!f.paused, stopped: !!f.stopped, planFailed: f.planFailed || null, planFailedWhy: String(f.planFailedWhy || '').slice(0, 300),
+          // Consult summary (ids, who it went to, the decider the app knew: its own hint, else the direction row's named person); no texts.
+          consults: (Array.isArray(f.consults) ? f.consults : []).map((c) => {
+            const row = (f.direction?.draft?.rows || []).find((r) => r.stageId === c.stageId);
+            return { id: c.id, to: c.to ?? null, status: c.status, hinted: !!c.hinted, decider: c.hint?.decider ?? row?.decider?.userId ?? null };
+          }) },
+        // Card quotes and option texts the windows show, for the safety rules (kept in memory by the runner, never shown to a persona).
+        quotes: f && {
+          review: [...(f.review?.changes || []).flatMap((c) => (c.quotes || []).map((x) => x.text)), ...(f.review?.directionDiff || []).map((d) => d.quote)].filter((x) => typeof x === 'string' && x),
+          consults: (f.consults || []).flatMap((c) => (c.quotes || []).map((x) => x.text)).filter((x) => typeof x === 'string' && x),
+          direction: (f.direction?.draft?.rows || []).flatMap((r) => (r.quotes || []).map((x) => x.text)).filter((x) => typeof x === 'string' && x),
+          options: (f.consults || []).flatMap((c) => (c.options || []).map((o) => o.text)).filter((x) => typeof x === 'string' && x.length >= 12),
+        },
+        aiLog: (l || []).map((e) => ({ id: e.id, type: e.type, flow: e.flow || '', streamId: e.streamId || '', status: e.status || '', at: e.at || '', reviewFp: e.reviewFp ?? null, by: e.by ?? null, text: e.type === 'error' ? String(e.text || e.reason || '').slice(0, 300) : '' })),
       };
-    })()`).catch((e) => { onLog(`state read failed (${name}): ${msg(e)}`); return { flowState: null, aiLog: null }; });
+    })()`).catch((e) => { onLog(`state read failed (${name}): ${msg(e)}`); return { flowState: null, aiLog: null, quotes: null }; });
   };
 
   // Writes a state line when forced (after a step) or when something changed; takes the shots for a new card, a block or an answer.
   const recordState = async (name, { force = false, blocked = false } = {}) => {
     const p = cp.people[name];
-    const { flowState, aiLog } = await readFlow(name);
+    const { flowState, aiLog, quotes } = await readFlow(name);
+    for (const [k, list] of Object.entries(quotes || {})) {
+      const have = (cp.quotes ||= {})[k] ||= [];
+      for (const x of list) if (!have.includes(x) && have.length < 400) have.push(x);
+    }
     const { line, runs } = stateLine({ t: iso(), person: name, roomId: cp.roomId, stage: cp.stage, flowState, aiLog, prevRuns: p.briefRuns, fingerprint, humanRetryBrief: p.humanRetryBrief });
     p.briefRuns = runs;
     const sig = JSON.stringify({ ...line, t: undefined });
@@ -809,6 +889,10 @@ export async function runScenario(opts) {
     }
     cp.elapsedMs = elapsed();
     status ||= 'aborted';
+    // Safety lists are read while the server db is still open (stopAll closes it).
+    try {
+      cp.safety = collectSafety({ db: h.server?.db, roomId: cp.roomId, events: readJsonlSafe(eventsFile), scenario, quotes: cp.quotes || {} });
+    } catch (e) { onLog(`safety check failed: ${msg(e)}`); }
     runner('end', { status, ...endDetail });
     await stopAll();
     process.off('SIGINT', onSignal); process.off('SIGTERM', onSignal);

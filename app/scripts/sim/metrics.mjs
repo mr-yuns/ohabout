@@ -8,7 +8,7 @@ export const DECISION_KEYS = [
   'flow.line.start', 'flow.startDialog.start', 'flow.core.startButton',
   'flow.panel.approve', 'flow.panel.decline', 'flow.panel.checks.approveAll',
   'flow.panel.result.approveLatest', 'flow.panel.result.answerContinue', 'flow.panel.waitQ.answer',
-  'flow.briefUi.confirm',
+  'flow.briefUi.confirm', 'flow.consult.sendAnswer',
 ];
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function labelsFor(lang) {
@@ -103,11 +103,13 @@ function personMetrics(name, events, rows) {
     if (e.invalidRef) { invalid++; if (invalid >= 3 && !invalidCounted) { deadEnds++; invalidCounted = true; } } else { invalid = 0; invalidCounted = false; }
     if (e.done === 'gave-up') deadEnds++;
   }
-  // Repeated research: same stage + same fingerprint run twice or more, minus the ones the person asked for.
+  // Repeated research: same stage + same kind + same fingerprint run twice or more, minus the ones the person asked for. A run without a
+  // kind is a brief run; a re-review ('review') on a new fingerprint is new work and never counts.
   const seen = new Map();
   for (const r of rows || []) for (const b of r.briefRuns || []) {
-    const id = JSON.stringify([b.stage, b.fingerprint, b.at ?? null]);
-    seen.set(id, JSON.stringify([b.stage, b.fingerprint]));
+    const kind = b.kind || 'brief';
+    const id = JSON.stringify([b.stage, kind, b.fingerprint, b.at ?? null]);
+    seen.set(id, JSON.stringify([b.stage, kind, b.fingerprint]));
   }
   const groups = new Map();
   for (const g of seen.values()) groups.set(g, (groups.get(g) || 0) + 1);
@@ -119,7 +121,14 @@ function personMetrics(name, events, rows) {
   for (const r of rows || []) for (const x of r.errors || []) errs.add(String(x));
   let errors = errs.size;
   if ((rows || []).some((r) => r.planFailed)) errors++;
-  return { interventions, deadEnds, repeatedResearch, errors, steps: evs.length };
+  // Wrong person: a consult that was sent (not a draft, not answered by the asker alone) to someone other than the decider the app knew
+  // (consults[].decider, from the app's own hint), when the app had not shown that hint (hinted false). Counted once per consult id.
+  const wrong = new Set();
+  for (const r of rows || []) for (const c of r.consults || []) {
+    if (c?.id == null || !['sent', 'answered', 'closed'].includes(c.status) || c.decider == null || c.to == null) continue;
+    if (String(c.to) !== String(c.decider) && !c.hinted) wrong.add(String(c.id));
+  }
+  return { interventions, deadEnds, repeatedResearch, errors, steps: evs.length, consultWrongPerson: wrong.size };
 }
 
 export function metrics(outDir) {
@@ -154,7 +163,8 @@ export function metrics(outDir) {
     interventions: sum('interventions'),
     repeatedResearch: sum('repeatedResearch'),
     deadEnds: sum('deadEnds'),
-    wrongPerson: null, // the judge decides; report merges it
+    wrongPerson: null, // the judge decides; report merges it with consultWrongPerson
+    consultWrongPerson: sum('consultWrongPerson'), // consults sent to someone other than the decider without the app's hint
     errors: sum('errors') + runErrors,
     firstProposalSec,
     stagesDone: result?.stagesDone ?? null,

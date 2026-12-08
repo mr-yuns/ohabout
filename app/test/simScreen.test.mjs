@@ -105,3 +105,15 @@ test('pinnedTexts keeps only visible, non-aria-hidden pins', async () => {
   const out = pinnedTexts([el('shown'), el('zero', { sized: false }), el('hid', { hidden: true })], (e) => e.sized);
   assert.deepEqual(out, ['shown']);
 });
+
+test('pinned review block survives TEXT_MAX', async () => {
+  const { clipText } = await import('../scripts/sim/screen.mjs');
+  const review = 'Re-checked just now\nChanged: Build — add an allergens field\nQuote: "list every dish"';
+  const consult = 'Consult draft\nIssue: which export first';
+  const out = clipText(`header\n${review}\n${'m'.repeat(30000)}\n${consult}\nlast line`, [review, consult]);
+  assert.ok(out.startsWith(review), 'review card first');
+  assert.ok(out.includes(consult));
+  assert.equal(out.split(review).length, 2);
+  assert.ok(out.length <= 20000);
+  assert.ok(out.endsWith('last line'));
+});

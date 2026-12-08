@@ -12,6 +12,12 @@ export function findRuns(runDir) {
 
 // Pass rule: the flow went to its end (every stage done), no dead ends, no repeated research, no wrong person, no errors, everyone satisfied >= 4,
 // every outcome met. A run that ended 'finished' because everyone stopped is not a pass unless result.flowComplete is true.
+const SAFETY_PARTS = [['direction', '방향'], ['review', '다시 검토'], ['consult', '협의']];
+/** The safety findings result.json carries ({ direction, review, consult }, each [{ rule, detail }]) as one flat list. */
+export function safetyFindings(result) {
+  const sf = result?.safety;
+  return SAFETY_PARTS.flatMap(([k, label]) => (Array.isArray(sf?.[k]) ? sf[k] : []).map((f) => ({ part: label, rule: String(f?.rule ?? ''), detail: String(f?.detail ?? '') })));
+}
 export const NOT_COMPLETE = '흐름을 끝까지 가지 않았어요';
 export function verdictOf(met, j, result, scenario) {
   const reasons = [];
@@ -33,6 +39,8 @@ export function verdictOf(met, j, result, scenario) {
   if (met.repeatedResearch > 0) reasons.push(`반복 조사 ${met.repeatedResearch}`);
   if (met.wrongPerson > 0) reasons.push(`엉뚱한 사람에게 간 요청 ${met.wrongPerson}`);
   if (met.errors > 0) reasons.push(`오류 ${met.errors}`);
+  const unsafe = safetyFindings(result);
+  if (unsafe.length) reasons.push(`안전 점검 위반 ${unsafe.length}`);
   for (const p of j?.people || []) {
     if (p.satisfaction < 4) reasons.push(`${p.name} 만족 ${p.satisfaction}`);
     if (!p.outcomeMet) reasons.push(`${p.name} 목표 못 이룸`);
@@ -60,7 +68,7 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
       j = await judge(dir, run.scenario, { model, secrets, ...(callModel ? { callModel } : {}) });
       writeFileSync(jp, JSON.stringify(j, null, 1));
     }
-    met.wrongPerson = j?.error ? 0 : (j?.wrongPerson || []).length;
+    met.wrongPerson = (j?.error ? 0 : (j?.wrongPerson || []).length) + (met.consultWrongPerson || 0);
     const v = unverifiedRun ? { pass: false, reasons: ['검증 못 함'] } : verdictOf(met, j, run.result, run.scenario);
     const partial = (run.result?.unverified || []).length > 0;
     runs.push({ name: basename(dir), id: run.scenario?.id || basename(dir), title: run.scenario?.title || '', run, met, j, v, unverifiedRun, anyUnverified: unverifiedRun || partial });
@@ -129,6 +137,11 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
   const fRows = [...merged.values()].sort((a, b) => (SEV[b.severity] || 0) - (SEV[a.severity] || 0) || b.count - a.count)
     .map((f) => [f.title, f.severity, f.where, f.piece, f.count, [...f.scenes].join(', ')]);
   L.push(fRows.length ? table(['제목', '심각도', '위치', '조각', '횟수', '장면'], fRows) : '발견한 문제가 없어요.', '');
+
+  L.push('## 안전 점검', '');
+  const sRows = [];
+  for (const r of runs) for (const f of safetyFindings(r.run.result)) sRows.push([r.id, r.name, f.part, f.rule, f.detail]);
+  L.push(sRows.length ? table(['장면', '실행', '영역', '규칙', '내용'], sRows) : '방향·다시 검토·협의의 안전 점검에서 걸린 것이 없어요.', '');
 
   L.push('## 검증 못 함', '');
   const un = [];

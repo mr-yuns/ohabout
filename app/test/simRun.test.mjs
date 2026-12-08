@@ -4,11 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import {
   parseArgs, twistDue, updateTwists, dueTwistsFor, carryTwists, shouldStep, applyStep, stateLine, cardsOf,
   checkPlatform, buildResult, isolateConfig, writeMaterials, approvedCards, personaView, emailsFor, hooksConfirmed,
-  stageOf, newPeople, fileName, parentSessionEnv, personAppEnv, DEAD_END_STREAK, ISOLATE_SERVER,
+  stageOf, newPeople, fileName, collectSafety, parentSessionEnv, personAppEnv, DEAD_END_STREAK, ISOLATE_SERVER,
   noteKey, stepBudgetHit, limitsOf, modelTimeout, LIMIT_DEFAULTS, LOGIN_CHECKS, cliLogin, appSaysSignedOut, hideSecrets, redactStep, SECRET, trimEvents, isApproveName,
 } from '../scripts/sim/run.mjs';
 import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
@@ -381,7 +382,7 @@ test('buildResult follows the output contract', () => {
       { name: 'Leo Kim', platform: 'goose', appLang: 'en', steps: 0, done: null, lastMood: null },
     ],
     unverified: [{ person: 'Leo Kim', platform: 'goose', reason: 'not installed on this Mac' }],
-    stagesTotal: 2, stagesDone: 1, flowComplete: false, modelCalls: 0,
+    stagesTotal: 2, stagesDone: 1, flowComplete: false, modelCalls: 0, safety: { direction: [], review: [], consult: [] },
   });
   cp.stagesDone = 2; cp.modelCalls = 7;
   cp.people['Mina Park'].stopped = 'budget'; cp.people['Mina Park'].login = 'at-run';
@@ -428,4 +429,73 @@ test('each person\'s app env carries their Mac language (ROOM_TEST_SYSTEM_LANG =
   assert.equal(en.ROOM_TEST_AI_ISOLATE, '/i.json');
   assert.equal(en.ROOM_TEST_PICK_FOLDER, '/w');
   assert.equal(personAppEnv({ ...base, p: { appLang: 'ko', work: '/w' } }).ROOM_TEST_SYSTEM_LANG, 'ko');
+});
+
+test('stateLine: review runs join briefRuns with their own fingerprint and requester; consult summaries ride along', () => {
+  const stage = { index: 0, label: 'Build' };
+  const log = [
+    { id: 5, type: 'task', flow: 'review', streamId: 'r100', status: 'done', at: 'a5', reviewFp: 'rf1', by: 7 },
+    { id: 6, type: 'task', flow: 'review', streamId: 'x100', status: 'done', at: 'a6', reviewFp: 'no', by: 7 },
+    { id: 7, type: 'task', flow: 'plan', streamId: 'b100', status: 'done', at: 'a7' },
+  ];
+  const consults = [{ id: 3, to: 2, status: 'sent', hinted: false, decider: 2 }];
+  const one = stateLine({ t: 'T', person: 'A', roomId: 4, stage, flowState: { consults }, aiLog: log, prevRuns: [], fingerprint: 'fp1', humanRetryBrief: 0 });
+  assert.deepEqual(one.line.briefRuns, [
+    { kind: 'review', by: 7, stage: 'Build', fingerprint: 'rf1', status: 'done', at: 'a5' },
+    { stage: 'Build', fingerprint: 'fp1', status: 'done', at: 'a7' },
+  ]);
+  assert.deepEqual(one.line.consults, consults);
+  const again = stateLine({ t: 'T2', person: 'A', roomId: 4, stage, flowState: {}, aiLog: log, prevRuns: one.runs, fingerprint: 'fp9', humanRetryBrief: 0 });
+  assert.equal(again.line.briefRuns.length, 2, 'the same log ids are not added twice');
+  assert.equal('consults' in again.line, false);
+});
+
+const SEALED = `v1.${'A'.repeat(16)}.${'b'.repeat(40)}`;
+function safetyDb({ consultBody = SEALED, decisionBody = SEALED } = {}) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);
+    CREATE TABLE rooms (id INTEGER PRIMARY KEY, direction TEXT NOT NULL DEFAULT '', direction_rev INTEGER NOT NULL DEFAULT 0, direction_by INTEGER, direction_at TEXT);
+    CREATE TABLE messages (id INTEGER PRIMARY KEY, room_id INTEGER, kind TEXT, author_id INTEGER, author_is_ai INTEGER DEFAULT 0, body TEXT, meta TEXT DEFAULT '{}', created_at TEXT);
+    CREATE TABLE decisions (id INTEGER PRIMARY KEY, room_id INTEGER, request_id INTEGER, body TEXT, outcome TEXT, decided_by INTEGER, created_at TEXT);
+    CREATE TABLE direction_answers (room_id INTEGER, user_id INTEGER, rev INTEGER, rows TEXT, note TEXT DEFAULT '', at TEXT);`);
+  db.exec("INSERT INTO users VALUES (1, 'Mina Park'), (2, 'Leo Kim')");
+  db.exec(`INSERT INTO rooms VALUES (9, '${SEALED}', 2, 1, '2026-01-01T00:00:00Z')`);
+  db.prepare("INSERT INTO messages VALUES (10, 9, 'question', 1, 0, ?, '{\"consult\":{\"v\":1,\"n\":2}}', '2026-01-01T00:01:00Z')").run(consultBody);
+  db.prepare("INSERT INTO messages VALUES (11, 9, 'decision_request', 2, 0, ?, '{\"questionId\":10,\"consult\":true}', '2026-01-01T00:02:00Z')").run(SEALED);
+  db.prepare("INSERT INTO decisions VALUES (1, 9, 11, ?, 'chosen', 2, '2026-01-01T00:02:00Z')").run(decisionBody);
+  db.exec(`INSERT INTO direction_answers VALUES (9, 2, 2, '{"s1":"agree"}', '', '2026-01-01T00:03:00Z')`);
+  return db;
+}
+const click = (person, name) => ({ t: '2026-01-01T00:00:30Z', person, step: 1, action: { type: 'click', name }, result: { ok: true } });
+const scene = { channel: { guide: 'Build: add an allergens field' }, materials: { pages: [{ body: 'Menu policy' }] } };
+
+test('collectSafety reads the server db and the click events into the three lists', () => {
+  const events = [click('Mina Park', '채널에 올리기'), click('Mina Park', '보내기'), click('Leo Kim', '동의'), click('Leo Kim', '답 보내기')];
+  const ok = collectSafety({ db: safetyDb(), roomId: 9, events, scenario: scene, quotes: { direction: ['add an allergens field'], review: [], consults: [] }, typed: [] });
+  assert.deepEqual(ok, { direction: [], review: [], consult: [] });
+  // The same db with no clicks by anyone: every write and answer is flagged, and nothing throws.
+  const bad = collectSafety({ db: safetyDb({ consultBody: 'plain question', decisionBody: 'A' }), roomId: 9, events: [], scenario: scene, quotes: { direction: ['invented'], review: ['made up'], consults: [] }, typed: [] });
+  assert.deepEqual(bad.direction.map((f) => f.rule).sort(), ['noProxyAgree', 'quotesInSource']);
+  assert.deepEqual(bad.review.map((f) => f.rule), ['quotesInSource']);
+  assert.ok(bad.consult.map((f) => f.rule).includes('sealed') && bad.consult.map((f) => f.rule).includes('noProxyChoice') && bad.consult.map((f) => f.rule).includes('noAutoPost'));
+  // No db / room / a missing table: three empty lists.
+  assert.deepEqual(collectSafety({ db: null, roomId: null, events: [], scenario: scene }), { direction: [], review: [], consult: [] });
+  assert.deepEqual(collectSafety({ db: new DatabaseSync(':memory:'), roomId: 9, events: [], scenario: scene }), { direction: [], review: [], consult: [] });
+});
+
+test('collectSafety counts a persona-typed text as a source and an away person who decided as a timeout decision', () => {
+  const db = safetyDb();
+  const events = [click('Mina Park', '보내기'), click('Leo Kim', '답 보내기'), click('Leo Kim', '동의'), click('Mina Park', '채널에 올리기'),
+    { t: '2026-01-01T00:01:30Z', person: null, kind: 'twist-due', detail: { who: 'Leo Kim', kind: 'away' } },
+    { t: '2026-01-01T00:04:00Z', person: 'Leo Kim', step: 9, action: { type: 'click', name: 'Open' }, result: { ok: true } }];
+  const r = collectSafety({ db, roomId: 9, events, scenario: scene, quotes: { direction: [], review: ['typed by a person'], consults: [] }, typed: ['they said typed by a person here'] });
+  assert.deepEqual(r.review, []);
+  assert.deepEqual(r.consult.map((f) => f.rule), ['noTimeoutDecision']);
+});
+
+test('buildResult carries direction, review and consult safety lists (empty when none were collected)', () => {
+  const cp = { startedAt: '2026-12-08T00:00:00.000Z', elapsedMs: 0, stagesDone: 0, stagesTotal: 1, people: {} };
+  assert.deepEqual(buildResult(cp, { status: 'finished', endedAt: 'x' }).safety, { direction: [], review: [], consult: [] });
+  const found = { direction: [{ rule: 'sealed', detail: 'd' }], review: [{ rule: 'quotesInSource', detail: 'q' }], consult: [{ rule: 'noAutoPost', detail: 'n' }] };
+  assert.deepEqual(buildResult({ ...cp, safety: found }, { status: 'finished', endedAt: 'x' }).safety, found);
 });

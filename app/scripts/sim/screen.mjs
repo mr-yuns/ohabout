@@ -18,6 +18,9 @@
 //   listed without a hit test, named "<action> · <author>: <first 30 chars>" (clock and relative times dropped, as in screenKey).
 //   Clicking one first moves the mouse over the row.
 // - The direction card is pinned at the top of the panel text: text in [data-sim-pin] is read first and kept outside the TEXT_MAX cut (clipText).
+//   The re-review card and the consult drafts are pinned under the direction card (same [data-sim-pin] mark), so a long channel never cuts them.
+// - The pick path (re-review of chosen messages) uses the existing select mode: the hover-only message tool (more) -> its menu item (select) ->
+//   a click on each message row -> the pick bar, whose buttons (including the re-review action) are listed as ordinary controls.
 // - Only a modal ([aria-modal="true"] or a <dialog> opened as modal) narrows the list: then only controls inside the topmost modal are
 //   listed, plus popup menus/listboxes that are not inside any dialog (menus are portaled to the page body) and pass the hit test.
 //   Non-modal dialogs and popovers (role dialog/alertdialog without aria-modal) only show in dialogs[].

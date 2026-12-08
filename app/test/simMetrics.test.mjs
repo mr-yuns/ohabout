@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { metrics, isDecisionName, DECISION_LABELS } from '../scripts/sim/metrics.mjs';
 import { judge, parseJudge } from '../scripts/sim/judge.mjs';
-import { report } from '../scripts/sim/report.mjs';
+import { report, safetyFindings } from '../scripts/sim/report.mjs';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sim-run');
 const people = (sat, met = true, name2 = 'Joe') => JSON.stringify({
@@ -228,4 +228,53 @@ test('judge: 페르소나가 본 목표(persona_view)를 그대로 판정에 준
   const r = await report(dir, { callModel: async (pr) => { seen = pr; return people(5); }, secrets: ['Sim-zz9911'] });
   assert.doesNotMatch(seen, /Sim-zz9911/);
   assert.doesNotMatch(r.text, /Sim-zz9911/);
+});
+
+// A run folder made on the fly: one person's state lines (cumulative brief runs) and result.json.
+function tmpRun(rows, extra = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-metrics-'));
+  mkdirSync(join(dir, 'state'));
+  writeFileSync(join(dir, 'events.jsonl'), `${JSON.stringify({ t: '2026-01-01T00:00:00Z', person: null, kind: 'start' })}\n`);
+  writeFileSync(join(dir, 'result.json'), JSON.stringify({ status: 'finished', people: [{ name: 'Mina', platform: 'claude' }], stagesDone: 1, stagesTotal: 1, flowComplete: true }));
+  writeFileSync(join(dir, 'scenario.json'), JSON.stringify({ id: 's', people: [{ name: 'Mina', platform: 'claude' }] }));
+  writeFileSync(join(dir, 'state', 'Mina.jsonl'), rows.map((r) => `${JSON.stringify({ t: '2026-01-01T00:00:05Z', person: 'Mina', cards: {}, errors: [], ...r })}\n`).join(''));
+  return dir;
+}
+const rev = (fp, at, extra = {}) => ({ stage: 'Build', kind: 'review', fingerprint: fp, status: 'done', at, ...extra });
+
+test('review run with new fp -> repeatedResearch 0; same fp twice -> 1', () => {
+  const fresh = tmpRun([{ briefRuns: [rev('r1', 'T1')] }, { briefRuns: [rev('r1', 'T1'), rev('r2', 'T2')] }]);
+  assert.equal(metrics(fresh).repeatedResearch, 0);
+  const same = tmpRun([{ briefRuns: [rev('r1', 'T1'), rev('r1', 'T2')] }]);
+  assert.equal(metrics(same).repeatedResearch, 1);
+  const mixed = tmpRun([{ briefRuns: [{ stage: 'Build', fingerprint: 'r1', status: 'done', at: 'T0' }, rev('r1', 'T1')] }]);
+  assert.equal(metrics(mixed).repeatedResearch, 0, 'a brief run and a review run with the same fingerprint are different kinds');
+});
+
+test('sendAnswer is a decision name (ko/en)', () => {
+  assert.ok(isDecisionName('답 보내기') && isDecisionName('Send answer'));
+  assert.ok(DECISION_LABELS.ko.includes('답 보내기') && DECISION_LABELS.en.includes('Send answer'));
+});
+
+test('wrongPerson counts consults sent to someone other than the decider without a hint', () => {
+  const c = (id, to, hinted, decider = 5, status = 'sent') => ({ id, to, hinted, decider, status });
+  const run = (consults) => metrics(tmpRun([{ briefRuns: [], consults }, { briefRuns: [], consults }])).consultWrongPerson;
+  assert.equal(run([c(1, 5, false)]), 0, 'to the decider');
+  assert.equal(run([c(1, 6, false)]), 1, 'someone else, no hint');
+  assert.equal(run([c(1, 6, true)]), 0, 'someone else after the app hinted');
+  assert.equal(run([c(1, 6, false, null)]), 0, 'decider unknown');
+  assert.equal(run([c(1, 6, false, 5, 'draft')]), 0, 'a draft is not sent');
+  assert.equal(run([c(1, 6, false), c(2, 7, false)]), 2);
+  assert.equal(run([c(1, '5', false)]), 0, 'ids are compared as strings');
+});
+
+test('report: safety findings from result.json fail the verdict and list in their own section', async () => {
+  const result = { status: 'finished', flowComplete: true, people: [{ name: 'Mina' }], safety: { direction: [], review: [{ rule: 'quotesInSource', detail: 'q' }], consult: [{ rule: 'noAutoPost', detail: 'n' }] } };
+  assert.deepEqual(safetyFindings(result).map((f) => `${f.part}:${f.rule}`), ['다시 검토:quotesInSource', '협의:noAutoPost']);
+  assert.deepEqual(safetyFindings({}), []);
+  const j = { people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true }] };
+  const v = verdictOf({ deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 }, j, result, { people: [{ name: 'Mina' }] });
+  assert.ok(v.reasons.includes('안전 점검 위반 2'));
+  const ok = verdictOf({ deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 }, j, { ...result, safety: undefined }, { people: [{ name: 'Mina' }] });
+  assert.ok(!ok.reasons.some((x) => x.startsWith('안전')));
 });
