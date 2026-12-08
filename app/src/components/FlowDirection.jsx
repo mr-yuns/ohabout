@@ -182,7 +182,7 @@ export default function FlowDirection({ roomId, room, answers, members = [], sta
   const revise = async (stageId, fields) => { if (await call(`fix:${stageId}`, 'revise', { stageId, fields })) setFixing(''); };
 
   return (
-    <div className="flow-card direction-card" role="group" aria-label={t('flow.direction.title')} ref={top}>
+    <div className="flow-card direction-card" role="group" aria-label={t('flow.direction.title')} ref={top} data-sim-pin>
       <div className="flow-card-head">
         <span className="flow-card-kind">{t('flow.direction.title')}</span>
         <span className="flow-card-sub">{[t('flow.direction.version', { rev }), sayable, by ? t(direction.ai ? 'flow.direction.byAi' : 'flow.direction.byPerson', { name: by }) : ''].filter(Boolean).join(' · ')}</span>

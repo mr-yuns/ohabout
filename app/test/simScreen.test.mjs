@@ -66,3 +66,16 @@ test('withSession: after the time limit nothing more runs against the window', a
     assert.equal(ran, 0, 'the work did not run after the failure was reported');
   } finally { server.closeAllConnections?.(); server.close(); }
 });
+
+test('clipText keeps the pinned block when text > TEXT_MAX', async () => {
+  const { clipText } = await import('../scripts/sim/screen.mjs');
+  const pinned = 'Direction card\nBuild: add allergens';
+  const body = `${pinned}\n${'x'.repeat(30000)}\nlast line`;
+  const out = clipText(body, pinned);
+  assert.ok(out.startsWith(pinned));
+  assert.ok(out.length <= 20000 + pinned.length + 10);
+  assert.ok(out.endsWith('last line'));
+  assert.equal(out.split(pinned).length, 2, 'pinned text appears once');
+  assert.equal(clipText('short', ''), 'short');
+  assert.equal(clipText('short', undefined), 'short');
+});

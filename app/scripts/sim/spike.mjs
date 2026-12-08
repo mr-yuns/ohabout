@@ -22,6 +22,7 @@ import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { flowSummary } from './observe.mjs';
 import { CONTINUATION_LOG } from '../../electron/ai/acp.mjs';
 import { ACP_MCP_PATHS, ACP_INSTRUCTION_PATHS, acpMcpProblems, SIM_ISOLATION_LOG, simIsolationLogged } from '../../electron/simHooks.mjs';
 
@@ -339,10 +340,11 @@ async function harness(ai) {
     let brief = null;
     const end = Date.now() + 10 * 60e3;
     while (Date.now() < end) {
-      const snap = await ui.read(`(async () => { const log = await ${B}.aiLog(${room}); const st = await ${B}.flowState(${room}); return { log: (log || []).map((e) => ({ id: e.id, type: e.type, status: e.status || '', flow: e.flow || '', outcome: e.outcome || '', text: String(e.text || e.reason || '').slice(0, 160), usage: e.usage || null, parts: (e.parts || []).filter((p) => p.kind === 'tool').map((p) => p.tool + ':' + p.status) })), state: { running: st?.running?.kind || '', plans: (st?.plans || []).length, results: (st?.results || []).length, planFailed: st?.planFailed || null, notReady: st?.notReady || '', paused: !!st?.paused, briefConfirm: st?.brief?.confirm || '', briefSummary: !!st?.brief?.summary, incoming: (st?.incoming || []).length, confirming: st?.confirming || null, held: Object.keys(st?.held || {}).length } }; })()`).catch((e) => ({ error: String(e.message || e) }));
+      const snap = await ui.read(`(async () => { const log = await ${B}.aiLog(${room}); const st = await ${B}.flowState(${room}); return { log: (log || []).map((e) => ({ id: e.id, type: e.type, status: e.status || '', flow: e.flow || '', outcome: e.outcome || '', text: String(e.text || e.reason || '').slice(0, 160), usage: e.usage || null, parts: (e.parts || []).filter((p) => p.kind === 'tool').map((p) => p.tool + ':' + p.status) })), state: { running: st?.running ? { kind: st.running.kind } : null, plans: (st?.plans || []).map(() => 0), results: (st?.results || []).map(() => 0), planFailed: st?.planFailed || null, notReady: st?.notReady || '', paused: !!st?.paused, brief: st?.brief ? { confirm: st.brief.confirm || '', summary: !!st.brief.summary } : null, incoming: (st?.incoming || []).map(() => 0), confirming: st?.confirming || null, held: Object.fromEntries(Object.keys(st?.held || {}).map((k) => [k, 1])), direction: st?.direction ? { rev: st.direction.rev, status: st.direction.status, mine: st.direction.mine } : null } }; })()`).catch((e) => ({ error: String(e.message || e) }));
       for (const e of snap.log || []) { const k = `${e.id}:${e.status}`; if (!seen.has(k)) { seen.add(k); mark('log', e); } }
-      const stKey = JSON.stringify(snap.state || snap.error);
-      if (!seen.has(stKey)) { seen.add(stKey); mark('state', snap.state || { error: snap.error }); }
+      const summary = snap.state ? flowSummary(snap.state) : null;
+      const stKey = JSON.stringify(summary || snap.error);
+      if (!seen.has(stKey)) { seen.add(stKey); mark('state', summary || { error: snap.error }); }
       // 흐름 차례 기록 둘: 먼저 생기는 "할 일 정리"(제안) 칸과 그 안의 "기준 문서 정리" 칸. 기준 문서 칸이 끝나고,
       // 제안 칸이 더는 도는 중이 아니면(끝남·기다림) 멈춰요(제안 AI 를 더 기다리지 않음: 실제 AI 사용을 짧게).
       if (!isolated && (snap.log || []).some((e) => e.type === 'task' && e.flow && e.flow !== 'plan')) throw new Error('A stage beyond the brief started without ROOM_TEST_AI_ISOLATE. Stopping.');
@@ -350,7 +352,7 @@ async function harness(ai) {
       const [planTask, briefTask] = tasks;
       const fin = (x) => x && ['done', 'failed', 'stopped'].includes(x.status);
       // Brief-only: stop as soon as the brief is finished, waiting for confirmation (never confirmed here) or the plan failed.
-      const briefOnlyDone = !isolated && (fin(briefTask) || snap.state?.briefConfirm || snap.state?.planFailed);
+      const briefOnlyDone = !isolated && (fin(briefTask) || summary?.briefConfirm || summary?.planFailed);
       if (briefOnlyDone || (fin(briefTask) && planTask && planTask.status !== 'running')) { brief = { status: briefTask.status, planStatus: planTask.status, briefEntry: (snap.log || []).find((e) => e.type === 'brief') || null, state: snap.state }; break; }
       await delay(2000);
     }

@@ -17,6 +17,7 @@
 // - Hover-only message tools: for each visible chat message row (.msg[data-mid]) that passes the hit test, its .msg-actions buttons are
 //   listed without a hit test, named "<action> · <author>: <first 30 chars>" (clock and relative times dropped, as in screenKey).
 //   Clicking one first moves the mouse over the row.
+// - The direction card is pinned at the top of the panel text: text in [data-sim-pin] is read first and kept outside the TEXT_MAX cut (clipText).
 // - Only a modal ([aria-modal="true"] or a <dialog> opened as modal) narrows the list: then only controls inside the topmost modal are
 //   listed, plus popup menus/listboxes that are not inside any dialog (menus are portaled to the page body) and pass the hit test.
 //   Non-modal dialogs and popovers (role dialog/alertdialog without aria-modal) only show in dialogs[].
@@ -250,7 +251,7 @@ function pageRead(readId, lib, times, offMax) {
   const head = heads.find((h) => L.focusedIn(L.paneOf(h))) || heads[0];
   const dirs = ['above', 'below'].filter((d) => dropped.some((f) => f.off.dir === d));
   const more = dirs.length ? `\n(more controls ${dirs.join(' and ')} — scroll to see them)` : '';
-  return { readId, text: L.lines(document.body.innerText) + more, controls, dialogs: ds, focusRoom: head ? L.clean(head.innerText) || null : null };
+  return { readId, pinned: L.lines([...document.querySelectorAll('[data-sim-pin]')].map((e) => e.innerText).join('\n')), text: L.lines(document.body.innerText) + more, controls, dialogs: ds, focusRoom: head ? L.clean(head.innerText) || null : null };
 }
 
 // Where to click a stamped element now; errors as act reports them. A hover-only message tool returns { hover } (the row center) until
@@ -347,12 +348,22 @@ async function evaluate(win, fn, ...args) {
 }
 
 // ── node side
+/** Caps screen text at TEXT_MAX (start and end kept). The pinned block (the direction card) goes first, whole, outside that cut. */
+export function clipText(text, pinned) {
+  let t = String(text ?? '');
+  const p = String(pinned ?? '');
+  if (p && t.includes(p)) t = t.replace(p, '').replace(/^\n+/, '');
+  if (t.length > TEXT_MAX) t = `${t.slice(0, TEXT_HEAD)}\n…\n${t.slice(-(TEXT_MAX - TEXT_HEAD))}`;
+  return p ? `${p}\n${t}` : t;
+}
+
 /** Reads the window: screen text, visible controls (refs valid for this read only), open dialogs, the channel in view. */
 export async function readScreen(win) {
   const readId = randomUUID().slice(0, 8);
   const s = await evaluate(win, pageRead, readId, pageLib, TIME_SOURCES, OFFSCREEN_MAX);
   if (!s || s.readId !== readId) throw new Error('screen read failed');
-  if (s.text.length > TEXT_MAX) s.text = `${s.text.slice(0, TEXT_HEAD)}\n…\n${s.text.slice(-(TEXT_MAX - TEXT_HEAD))}`;
+  s.text = clipText(s.text, s.pinned);
+  delete s.pinned;
   return s;
 }
 
