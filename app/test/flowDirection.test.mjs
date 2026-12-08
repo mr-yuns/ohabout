@@ -189,7 +189,7 @@ test('roomCache: direction.changed merges room fields and answers', () => {
 });
 
 test('vacant rows never count as agreed; overall needs a named row', () => {
-  const st = [...stages, { id: 'c', label: '검증·확정', roles: [] }, { id: 'd', label: 'Ops', roles: ['QA'] }];
+  const st = [...stages, { id: 'c', label: '검증·확정', roles: [] }];
   const rows = (extra) => cleanRows([...rawRows, ...extra], st);
   // closing stage with no responders and a decider role nobody holds
   const d = dir(rows([{ stageId: 'c', produce: 'sign off', decider: { role: '디자인' }, done: 'ok' }]));
