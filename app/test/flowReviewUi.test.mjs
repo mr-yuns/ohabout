@@ -198,6 +198,29 @@ test('outcomeLabel/export chosen', async () => {
   assert.ok(md.includes(ko('chat.fmt.chosen', { label: 'B' })), md);
 });
 
+test('I2: a consult answered "neither" (choice other) never shows the raw token; only A, B or C become an option label', async () => {
+  for (const [loc, tr] of [['ko', ko], ['en', en]]) {
+    const other = tr('chat.fmt.chosenOther');
+    assert.ok(other && other !== 'chat.fmt.chosenOther', loc);
+    assert.doesNotMatch(other, /\bother\b|\bAI\b/, loc);
+  }
+  assert.equal(ko('chat.fmt.chosenOther'), '다른 안으로 정함');
+  assert.equal(outcomeLabel('tech', 'chosen', 'other'), ko('chat.fmt.chosenOther'));
+  assert.doesNotMatch(outcomeLabel('tech', 'chosen', 'other'), /\bother\b/);
+  for (const label of ['A', 'B', 'C']) assert.equal(outcomeLabel('tech', 'chosen', label), ko('chat.fmt.chosen', { label }));
+  for (const odd of ['D', 'x', '<b>', 'Other', 7]) assert.equal(outcomeLabel('tech', 'chosen', odd), ko('chat.fmt.chosenPlain'), String(odd));
+  const o = path.join(dir, 'export-other.mjs');
+  await build({ entryPoints: [path.join(here, '../src/lib/exportDecisions.js')], outfile: o, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], logLevel: 'silent' });
+  const { decisionsMarkdown } = await import(pathToFileURL(o).href);
+  const md = decisionsMarkdown({ room: { title: '채널' }, decisions: [{ decisionKind: 'tech', outcome: 'chosen', choice: 'other', title: '화면 수', decidedByName: '박디자인', createdAt: '2026-12-08T01:00:00.000Z', question: { body: '몇 개로 할까요?', authorName: '김기획', createdAt: '2026-12-08T00:00:00.000Z' }, answer: null }] });
+  assert.ok(md.includes(ko('chat.fmt.chosenOther')) && !/other안|option other/i.test(md), md);
+  // Every chip that shows a decided consult goes through outcomeLabel with the stored choice.
+  const src = (f) => fs.readFileSync(path.join(here, '..', f), 'utf8');
+  assert.match(src('src/components/Message.jsx'), /outcomeLabel\(kind, d\.outcome, d\.choice\)/);
+  assert.match(src('src/components/InfoPanel.jsx'), /outcomeLabel\('tech', d\.outcome, d\.choice\)/);
+  assert.match(src('src/lib/exportDecisions.js'), /outcomeLabel\(d\.decisionKind, d\.outcome, d\.choice\)/);
+});
+
 test('en copy renders; no 괄호 조사 or "AI" in the copy', () => {
   const enHtml = [rc({}, 'en'), cd({}, {}, 'en'), ca({}, 'en')].join('\n');
   assert.ok(enHtml.includes(en('flow.review.title')) && enHtml.includes(en('flow.consult.draftTitle')) && enHtml.includes(en('flow.consult.sendAnswer')));
