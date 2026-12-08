@@ -46,9 +46,10 @@ export async function stopClient(child) {
 }
 
 // prefix: 임시 폴더 이름. allowedDomain: 서버가 받는 메일 도메인. serverOptions: 임시 서버에 더 넘길 설정(예: publicEmailDomains 로 그 도메인을 회사가 없는 공개 메일로 다룸).
-export async function createHarness({ prefix, allowedDomain = 'example.invalid', serverOptions = {}, lang = 'ko' }) {
+// root: 정한 폴더를 그대로 씀(이어 달리기에서 같은 서버 db·프로필을 다시 열 때). 없으면 임시 폴더를 새로 만듦.
+export async function createHarness({ prefix, root: fixedRoot = '', allowedDomain = 'example.invalid', serverOptions = {}, lang = 'ko' }) {
   const electron = createRequire(import.meta.url)('electron');
-  const root = await mkdtemp(join(tmpdir(), prefix));
+  const root = fixedRoot ? (await mkdir(fixedRoot, { recursive: true }), fixedRoot) : await mkdtemp(join(tmpdir(), prefix));
   const h = { root, server: null, serverUrl: '', children: [], lang };
   const L = labeler(lang); // 단추 글자 지정(한국어 글자는 en 에서 같은 키의 영어 글로)
   h.L = L;

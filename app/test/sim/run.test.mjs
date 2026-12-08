@@ -1,0 +1,179 @@
+// Real-window check of the flow simulator runner (app/scripts/sim/run.mjs).
+// macOS, after `cd app && npm run build`: node --test test/sim/run.test.mjs   (not in the default npm test glob)
+// Two people, two stages, the harness's fake AI (ROOM_FAKE_AI: no real AI runs) and a fake persona that follows a scripted path through
+// the screen (only screen actions on listed controls). Platform checks are faked as passing for the windowed run; the uninstalled-platform
+// case uses the real check with a platform that has no CLI on this Mac.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { runScenario } from '../../scripts/sim/run.mjs';
+import { loadCheckpoint } from '../../scripts/sim/checkpoint.mjs';
+import { createI18n } from '../../core/i18n/index.mjs';
+
+const { t } = createI18n('ko');
+const dir = mkdtempSync(join(tmpdir(), 'sim-run-test-'));
+after(() => { if (!process.env.SIM_KEEP) rmSync(dir, { recursive: true, force: true }); }); // SIM_KEEP=1 keeps the run folders to look at
+
+const CHANNEL = 'Lunch allergens';
+const person = (name, extra) => ({ name, role: 'dev', country: 'KR', lang: 'Korean', appLang: 'ko', platform: 'claude', temperament: 'calm', goal: 'Show allergens on the lunch page.', goodOutcome: ['the channel exists'], ...extra });
+const scenario = (over = {}) => ({
+  id: 'sim-run-test', seed: 7, title: 'Lunch allergens', company: { policy: 'Made-up office.', language: 'ko', approvals: 'Team lead.' },
+  people: [person('Mina Park'), person('Leo Kim', { role: 'QA', platform: 'codex' })],
+  channel: { title: CHANNEL, purpose: 'Show allergens next to each dish.', guide: '# Lunch\n- Build: add allergens.\n- Review: check every dish.', links: [], stages: [{ label: 'Build', roles: ['dev'] }, { label: 'Review', roles: ['QA'] }] },
+  materials: { pages: [{ id: 'menu', title: 'Menu policy', url: 'https://wiki.example.test/menu', body: 'Allergens must be listed.' }], files: [{ name: 'menu.json', description: 'five days of dishes' }] },
+  twists: [{ at: 'after-minutes:0', who: 'Mina Park', kind: 'away', content: 'You have a meeting soon.' }],
+  size: 'simple', mode: 'together', limits: { minutes: 4 }, ...over,
+});
+
+// A scripted person, chosen only by what is on screen (so a resumed window on another screen still goes on): a field that still needs its text
+// first, then the most advanced button of its path that is on screen, else wait. It finishes ("satisfied") when its end condition shows.
+// It never reads app internals.
+const PASSWORD = 'Sim-' + Math.random().toString(36).slice(2) + '9a';
+const has = (c, role, name) => c.role === role && (typeof name === 'string' ? c.name === name : name.test(c.name));
+const filled = (c, text) => (c.value === '(hidden)' ? true : c.value === text);
+function scripted(scripts) {
+  const seen = []; // every screen the persona got, for the resume check
+  const fake = async ({ person: p, screen, history }) => {
+    seen.push({ name: p.name, history: history.length });
+    const me = scripts[p.name];
+    if (me.done(screen)) return { action: { type: 'wait' }, why: 'my part is done', mood: 5, done: 'satisfied' };
+    // One deliberate miss on the second step (what persona.mjs returns for a ref that is not on screen), to check the runner records it.
+    if (history.length === 1) return { action: { type: 'wait' }, why: 'looked for a button that is not there', mood: 3, invalidRef: true, badRefs: ['999'], chosen: { type: 'click', ref: '999' } };
+    const on = (s) => (screen.controls || []).find((x) => x.enabled !== false && has(x, s.role, s.name));
+    for (const s of me.fills) {
+      const c = on(s);
+      if (c && !filled(c, s.fill)) return { action: { type: 'fill', ref: String(c.ref), text: s.fill, tag: s.tag }, why: `typing ${s.tag}`, mood: 4 };
+    }
+    for (const s of me.clicks) {
+      const c = on(s);
+      if (c && s.when && !s.when(c)) continue;
+      if (c) return { action: { type: 'click', ref: String(c.ref), tag: s.tag }, why: `pressing ${s.tag}`, mood: 4 };
+    }
+    return { action: { type: 'wait' }, why: 'waiting', mood: 4 };
+  };
+  return { fake, seen };
+}
+const signupFills = (name, email) => [
+  { tag: 'name', role: 'textbox', name: t('auth.login.name'), fill: name },
+  { tag: 'email', role: 'textbox', name: t('auth.login.companyEmail'), fill: email },
+  { tag: 'password', role: 'textbox', name: t('auth.login.password'), fill: PASSWORD },
+];
+const signupClicks = [
+  { tag: 'submit', role: 'button', name: new RegExp(`^${t('auth.login.applyBtn')}`) },
+  { tag: 'apply', role: 'button', name: t('auth.login.applyTitle') },
+];
+const scripts = {
+  'Mina Park': {
+    fills: [...signupFills('Mina Park', 'mina.park@example.com'), { tag: 'title', role: 'textbox', name: new RegExp(`^${t('room.dlg.channelName')}`), fill: CHANNEL }],
+    clicks: [
+      { tag: 'feature', role: 'radio', name: new RegExp(`^${t('presets.builtin.feature')}`), when: (c) => c.value !== 'checked' },
+      { tag: 'create', role: 'button', name: new RegExp(`^${t('room.dlg.create')}`) },
+      { tag: 'new-channel', role: 'button', name: new RegExp(`^${t('nav.newChannel')}`) },
+      { tag: 'channels', role: 'button', name: new RegExp(`^${t('nav.lists.channel')}`) },
+      { tag: 'skip-onboarding', role: 'button', name: t('onboarding.skipAll') },
+      { tag: 'close-checklist', role: 'button', name: t('onboarding.startList.close') },
+      { tag: 'close', role: 'button', name: t('common.close') },
+      ...signupClicks,
+    ],
+    done: (s) => s.focusRoom === CHANNEL,
+  },
+  'Leo Kim': {
+    fills: signupFills('Leo Kim', 'leo.kim@example.com'),
+    clicks: signupClicks,
+    done: (s) => s.text.includes(t('auth.login.waitTitle')),
+  },
+};
+
+const okCheck = async (platform) => ({ ok: true, platform });
+const FAKE_AI = join(dir, 'fake-ai.mjs');
+writeFileSync(FAKE_AI, "export async function run() { throw new Error('fake AI: no answer in this check'); }\n");
+const events = (out) => readFileSync(join(out, 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+const noElectronLeft = (out) => {
+  let ps = '';
+  // -E adds each process's environment: the app windows carry ROOM_USER_DATA=<out>/run/p<n>
+  try { ps = execFileSync('/bin/ps', ['-AEww', '-o', 'command'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); } catch { return true; }
+  return !ps.includes(`ROOM_USER_DATA=${join(out, 'run')}`);
+};
+
+test('two people, two stages: the scripted personas sign up and make the channel on screen; an interrupted run resumes with the same history and finishes', async () => {
+  const file = join(dir, 'scenario.json');
+  writeFileSync(file, JSON.stringify(scenario()));
+  const out = join(dir, 'out');
+  const { fake, seen } = scripted(scripts);
+  const opts = { scenario: file, out, personaStep: fake, platformCheck: okCheck, fakeAi: FAKE_AI, waitMs: 4000, idleMs: 500, onLog: () => {} };
+
+  // First leg: stop after 6 rounds (like an interruption). Interrupted runs never count as finished.
+  const first = await runScenario({ ...opts, stopAfterRounds: 6 });
+  assert.equal(first.status, 'aborted');
+  assert.ok(noElectronLeft(out), 'windows closed after the first leg');
+  const cp = loadCheckpoint(out);
+  assert.equal(cp.status, 'aborted');
+  const stepsBefore = cp.people['Mina Park'].step;
+  assert.ok(stepsBefore >= 1, 'steps were taken before the interruption');
+  assert.equal(cp.people['Mina Park'].history.length, stepsBefore);
+  assert.ok(existsSync(cp.dbPath), 'the server db stays for the resume');
+
+  // Resume: same people, same history, same profiles; runs until both are done.
+  const r = await runScenario({ ...opts, resume: true });
+  assert.equal(r.status, 'finished', JSON.stringify(r));
+  const resumed = seen.filter((s) => s.name === 'Mina Park').map((s) => s.history);
+  assert.ok(resumed.includes(stepsBefore), 'the first resumed step got the saved history');
+  const ev = events(out);
+  const mina = ev.filter((e) => e.person === 'Mina Park');
+  assert.deepEqual(mina.map((e) => e.step), mina.map((_, i) => i + 1), 'step counters continue across the resume');
+  assert.equal(ev.filter((e) => e.kind === 'start').length, 2);
+  assert.deepEqual(ev.filter((e) => e.kind === 'end').map((e) => e.detail.status), ['aborted', 'finished']);
+  assert.ok(ev.some((e) => e.kind === 'twist-due' && e.detail.who === 'Mina Park'));
+  assert.ok(mina.some((e) => e.twist?.kind === 'away'), 'the twist was carried out by a step');
+  assert.ok(mina.some((e) => e.invalidRef && e.chosen?.ref === '999' && e.result.error === 'no-such-control'));
+  const click = mina.find((e) => e.action.type === 'click' && e.action.tag === 'new-channel');
+  assert.ok(click.action.name.startsWith(t('nav.newChannel')), 'action.name is the control name from the screen read');
+  for (const name of ['Mina Park', 'Leo Kim']) {
+    assert.ok(ev.some((e) => e.person === name && e.done === 'satisfied'));
+    const st = readFileSync(join(out, 'state', `${name}.jsonl`), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.ok(st.length >= 1);
+    for (const k of ['t', 'person', 'roomId', 'stage', 'briefRuns', 'planFailed', 'paused', 'stopped', 'cards', 'errors', 'humanRetryBrief']) assert.ok(k in st[0], `state has ${k}`);
+    assert.ok(readFileSync(join(out, 'final', `${name}.txt`), 'utf8').length > 0);
+  }
+  assert.equal(readFileSync(join(out, 'final', 'Mina Park.txt'), 'utf8').includes(CHANNEL), true);
+  assert.ok(readdirSync(join(out, 'shots')).some((f) => /^Mina Park-\d+\.png$/.test(f)));
+  assert.deepEqual(r.people.map((p) => [p.name, p.platform, p.done]), [['Mina Park', 'claude', 'satisfied'], ['Leo Kim', 'codex', 'satisfied']]);
+  assert.deepEqual(r.unverified, []);
+  // A feature channel was made on screen: the runner found it in the server db and followed its stage (runner-only).
+  const stage = ev.find((e) => e.kind === 'stage');
+  assert.ok(stage && Number.isInteger(stage.detail.roomId) && stage.detail.stage.index === 0, JSON.stringify(stage));
+  assert.ok(r.stagesTotal >= 2);
+  const minaState = readFileSync(join(out, 'state', 'Mina Park.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.ok(minaState.some((x) => x.roomId === stage.detail.roomId), 'state lines carry the channel once it exists');
+  assert.ok(existsSync(join(out, 'materials', 'pages', 'menu.md')));
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'materials', 'isolate.json'), 'utf8')).mcpServers.sim_intranet.args.slice(-1), [join(out, 'materials')]);
+  assert.ok(noElectronLeft(out), 'no window left running');
+  await assert.rejects(runScenario({ ...opts, resume: true }), /already ended/, 'a finished run is not resumed');
+}, { timeout: 280000 });
+
+test('an uninstalled platform stays unverified and is never swapped; with nobody verified the run is unverified and opens no window', async () => {
+  const file = join(dir, 'scenario-missing.json');
+  // 'goose' has no CLI on this Mac; the real platform check runs.
+  writeFileSync(file, JSON.stringify(scenario({ id: 'sim-run-missing', twists: [], people: [person('Ann Lee', { platform: 'goose' }), person('Bo Han', { platform: 'goose' })] })));
+  const out = join(dir, 'out-missing');
+  const r = await runScenario({ scenario: file, out, personaStep: async () => { throw new Error('no persona should run'); }, onLog: () => {} });
+  assert.equal(r.status, 'unverified');
+  assert.deepEqual(r.unverified, [
+    { person: 'Ann Lee', platform: 'goose', reason: 'not installed on this Mac' },
+    { person: 'Bo Han', platform: 'goose', reason: 'not installed on this Mac' },
+  ]);
+  assert.deepEqual(r.people.map((p) => p.platform), ['goose', 'goose']);
+  const ev = events(out);
+  assert.equal(ev.filter((e) => e.kind === 'unverified').length, 2);
+  assert.ok(!existsSync(join(out, 'run', 'test.sqlite')) && !existsSync(join(out, 'run', 'p1')), 'no server or window was started');
+});
+
+test('an invalid scenario is refused before anything runs', async () => {
+  const file = join(dir, 'bad.json');
+  writeFileSync(file, JSON.stringify({ ...scenario(), people: [] }));
+  await assert.rejects(runScenario({ scenario: file, out: join(dir, 'out-bad') }), (e) => e.code === 'invalid_scenario');
+  assert.ok(!existsSync(join(dir, 'out-bad')));
+});
