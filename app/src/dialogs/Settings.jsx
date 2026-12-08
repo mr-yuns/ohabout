@@ -348,7 +348,8 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
       setUpd(i?.version ? { state: 'new', version: i.version } : { state: 'latest', version: null });
     } catch (e) { setUpd({ state: 'idle', version: null }); onToast?.(e.message || t('settings.about.checkFailed'), null, 'error'); }
   };
-  const install = () => { setUpdFail(''); return window.room.installUpdate(true).catch((e) => setUpdFail(e.message)); };
+  // 내가 미룬 업데이트(postponed)는 실패가 아니라 평범한 알림으로 보입니다.
+  const install = () => { setUpdFail(''); return window.room.installUpdate(true).then((r) => { if (r?.postponed) onToast?.(r.notice); }).catch((e) => setUpdFail(e.message)); };
   const move = () => { setUpdFail(''); return window.room.moveApp().catch((e) => setUpdFail(e.message)); };
   const copyCommand = () => window.room.copyText(how.command).then(() => onToast?.(t('nav.app.installCopied'))).catch((e) => setUpdFail(e.message));
   const updateButton = how.moveNeeded

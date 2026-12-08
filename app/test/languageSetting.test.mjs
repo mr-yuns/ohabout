@@ -79,7 +79,8 @@ test('연결: main.mjs·preload·화면이 같은 길로 이어짐', () => {
   assert.match(main, /'theme', 'gameReferee', 'bot', 'onboarding', 'language'\]\) if \(key in clean\)/);
   assert.match(main, /if \('language' in personal\) applyLocaleNow\(\);/);
   assert.match(main, /handle\('locale:get', \(\) => getLocale\(\)\)/);
-  assert.match(main, /applyLocaleNow\(\);[^\n]*\n  if \(!menuBuilt\) buildMenu\(\);[^\n]*\n  createWindow\(\);/, '메뉴를 만들기 전에 언어를 정함');
+  // 켤 때 옮기기를 묻는 창(appPlace)도 언어를 정한 뒤, 첫 창(startMain)보다 먼저
+  assert.match(main, /applyLocaleNow\(\);[^\n]*\n  if \(!menuBuilt\) buildMenu\(\);[^\n]*\n(?:  \/\/[^\n]*\n)*  if \(\(await placeAsk\('launch'\)\) === 'stay'\) startMain\(\);/, '메뉴를 만들기 전에 언어를 정함');
   const preload = read('electron/preload.cjs');
   assert.match(preload, /getLocale: \(\) => call\('locale:get'\)/);
   assert.match(preload, /onLocale: \(fn\) => on\('locale:changed', fn\)/);

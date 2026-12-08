@@ -705,7 +705,7 @@ const main = {
     openTitle: 'Open ohabout from the Applications folder?',
     openBody: 'Version {version} is already there. You can delete this copy.',
     open: 'Open',
-    failed: "Couldn't move the app. Drag it into the Applications folder in Finder.",
+    failed: "Couldn't move the app, so drag it into the Applications folder in Finder.",
   },
   update: {
     slow: 'The connection is too slow to download the new version. Check your connection and try again.',

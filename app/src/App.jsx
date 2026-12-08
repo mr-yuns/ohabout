@@ -2734,8 +2734,9 @@ export default function App() {
     const revision = ++updateRevision.current;
     setUpdateProg({ stage: 'prepare' });
     window.room.installUpdate(confirmFirst === true).then(progress => {
-      // 옮기기를 묻고 [나중에]를 고르면 진행이 없어(null) 진행 줄을 걷습니다.
-      if (updateRevision.current === revision) setUpdateProg(progress || null);
+      // 옮기기를 묻고 [나중에]를 고르면 진행이 없어(null) 진행 줄을 걷습니다. 내가 미룬 업데이트(postponed)는 오류가 아닌 알림으로.
+      if (progress?.postponed) notify(progress.notice);
+      if (updateRevision.current === revision) setUpdateProg(progress?.stage ? progress : null);
     }).catch(e => {
       if (updateRevision.current === revision) setUpdateProg(null);
       notify(e.message, null, 'error');

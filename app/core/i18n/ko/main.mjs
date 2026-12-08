@@ -705,7 +705,7 @@ const main = {
     openTitle: '응용 프로그램 폴더의 ohabout을 열까요?',
     openBody: '{version} 버전이 이미 있어요. 이 사본은 삭제해도 돼요.',
     open: '열기',
-    failed: '앱을 옮기지 못했어요. Finder에서 응용 프로그램 폴더로 끌어다 놓아 주세요.',
+    failed: '앱을 옮기지 못했으니 Finder에서 응용 프로그램 폴더로 끌어다 놓아 주세요.',
   },
   update: {
     slow: '연결이 느려 새 버전을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.',

@@ -13,13 +13,16 @@ export const bundleOf = (execPath) => resolve(String(execPath || '/'), '..', '..
 const under = (path, dir) => !!dir && path.startsWith(`${dir}/`);
 
 /**
- * 앱이 있는 곳. home 은 사용자 홈 폴더.
+ * 앱이 있는 곳. home 은 사용자 홈 폴더, electronInApps 는 app.isInApplicationsFolder() 의 값.
  * 'translocated'(macOS 임시 위치) · 'applications'(/Applications 아래) · 'userApplications'(~/Applications 아래)
  * · 'downloads'(~/Downloads 아래) · 'other'(그 밖)
  */
-export function appPlace(bundle, home) {
+export function appPlace(bundle, home, { electronInApps = false } = {}) {
   const path = resolve(String(bundle || '/'));
   const h = home ? resolve(String(home)) : '';
+  // Electron 의 app.isInApplicationsFolder() 가 true 면(이름이 Applications 인 폴더 어디든, 예: /Volumes/Data/Applications,
+  // ~/Downloads/Applications) moveToApplicationsFolder 는 옮기지 않고 true 만 돌려줍니다. 그런 곳은 응용 프로그램 폴더로 보고 옮기기를 묻지 않습니다.
+  if (electronInApps) return 'applications';
   if (path.includes('/AppTranslocation/')) return 'translocated';
   if (under(path, '/Applications')) return 'applications';
   if (h && under(path, join(h, 'Applications'))) return 'userApplications';
