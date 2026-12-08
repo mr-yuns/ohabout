@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPatch, readSmall, reviewAct, reviewDiff, reviewList } from '../electron/gitReview.mjs';
+import { buildPatch, readSmall, reviewAct, reviewConfirmNative, reviewDiff, reviewList } from '../electron/gitReview.mjs';
 import { guardEnv, guardNames, hookNames } from '../electron/workspaceGit.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
 
@@ -219,4 +219,12 @@ test('L2 새 파일 읽기: FIFO 에서 멈추지 않고 링크를 따라가지 
   assert.deepEqual(await readSmall(join(base, 'secret.txt'), 3), { kind: 'large' });
   assert.equal((await readSmall(join(base, 'secret.txt'))).buf.toString(), 'secret\n');
   assert.deepEqual((await reviewList(dir, { scope: 'uncommitted' })).files, [], 'git 은 FIFO 를 새 파일로 보지 않고, 목록도 멈추지 않음');
+});
+
+test('L3 화면 밖 확인: 모두 되돌리기와 새 파일을 휴지통으로 옮기는 되돌리기만 macOS 대화 상자, 묶음·고친 파일은 화면 안', () => {
+  assert.equal(reviewConfirmNative({ kind: 'all', n: 2 }), true);
+  assert.equal(reviewConfirmNative({ kind: 'file', name: 'a.txt', fresh: true }), true);
+  assert.equal(reviewConfirmNative({ kind: 'file', name: 'a.txt', fresh: false }), false);
+  assert.equal(reviewConfirmNative({ kind: 'hunk', name: 'a.txt' }), false);
+  assert.equal(reviewConfirmNative(null), false);
 });

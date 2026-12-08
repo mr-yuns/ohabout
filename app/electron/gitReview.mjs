@@ -658,6 +658,12 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {})
   return { ok: true };
 }
 
+/**
+ * 되돌리기 확인을 화면 밖의 macOS 대화 상자로 물을지: 모두 되돌리기와 새 파일을 휴지통으로 옮기는 되돌리기.
+ * 화면 안 확인 모달(confirmGate)은 화면이 답을 보내므로, 화면이 잘못 조작돼도 스스로 승인하지 못하게 이 둘은 메인이 직접 띄워요.
+ */
+export const reviewConfirmNative = (info) => info?.kind === 'all' || !!info?.fresh;
+
 // ---------- 범위의 폴더 여럿(main.mjs·원격이 함께 씀)
 
 const itemPath = (d) => (typeof d === 'string' ? d : d?.path || '');

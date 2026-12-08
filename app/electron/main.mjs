@@ -32,7 +32,7 @@ import { cleanRoutine, dueSlot, routineView, routineWake } from './soloRoutine.m
 import { MANAGE_ACTIONS, SOLO_MANAGE_MAX, homeFolderFile, homeMentionSkip, channelOf, chatKey } from './soloRunner.mjs';
 import { cleanScope } from './soloRange.mjs';
 import { gitInfo, gitRefs } from './gitInfo.mjs';
-import { REVIEW_FOLDERS_MAX, reviewActIn, reviewDiffIn, reviewInput, reviewListIn } from './gitReview.mjs';
+import { REVIEW_FOLDERS_MAX, reviewActIn, reviewConfirmNative, reviewDiffIn, reviewInput, reviewListIn } from './gitReview.mjs';
 import { chatMarkdown, exportEntries, exportFileName } from './exportChat.mjs';
 import { localTranscript, workTurnRefs } from './exportScope.mjs';
 import { readUndoRecord } from './undo.mjs';
@@ -3204,7 +3204,14 @@ const reviewRoomDirs = (roomId) => {
   const work = ws?.mode === 'worktree' && ws.cwd ? { path: ws.cwd, rec: ws } : orchestrator.chatLocal(roomId).folder || folder;
   return [work, ...orchestrator.extraFolders(roomId)].slice(0, REVIEW_FOLDERS_MAX);
 };
-const reviewWrite = { confirm: async (info) => (await confirmBox(reviewRevertText(info))).ok, trash: (path) => shell.trashItem(path) };
+// 되돌리기 확인: 모두 되돌리기·새 파일을 휴지통으로 옮기는 되돌리기는 macOS 대화 상자(화면이 답할 수 없음), 그 밖(묶음·고친 파일)은 화면 안 확인 모달
+const reviewNative = async (text) => {
+  if (devEnv('ROOM_TEST_AUTO')) return (await confirmBox(text)).ok;
+  const [message, ...rest] = String(text.message || '').split('\n');
+  const opts = { type: 'warning', message, detail: rest.join('\n'), buttons: [t('common.cancel'), text.approve], defaultId: 0, cancelId: 0, noLink: true };
+  return (win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)).response === 1;
+};
+const reviewWrite = { confirm: async (info) => (reviewConfirmNative(info) ? reviewNative(reviewRevertText(info)) : (await confirmBox(reviewRevertText(info))).ok), trash: (path) => shell.trashItem(path) };
 handle('ai:reviewList', async (rawRoom, raw) => { const roomId = roomNo(rawRoom); return reviewListIn(reviewRoomDirs(roomId), reviewInput(raw)); });
 handle('ai:reviewDiff', async (rawRoom, raw) => { const roomId = roomNo(rawRoom); return reviewDiffIn(reviewRoomDirs(roomId), reviewInput(raw)); });
 handle('ai:reviewAct', async (rawRoom, raw) => { needUser(); const roomId = roomNo(rawRoom); return reviewActIn(reviewRoomDirs(roomId), reviewInput(raw, { act: true }), reviewWrite); });
