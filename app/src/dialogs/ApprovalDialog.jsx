@@ -47,7 +47,7 @@ export function RememberChoice({ req, remember, onRemember, rule, dest, onRule, 
   );
 }
 
-/** 승인 주 단추의 글: 기억 선택(계속 허용·다시 묻지 않기)을 고르지 않았으면 "한 번 허용", 골랐으면 "허용"(고른 선택이 단추 글과 어긋나지 않게). */
+/** 승인 주 단추의 글: 기억 선택(계속 허용·다시 묻지 않기)을 고르지 않았으면 "한 번 승인", 골랐으면 "허용"(고른 선택이 단추 글과 어긋나지 않게). */
 export const allowLabel = (req, { remember = false, rule = false } = {}) => ((req.rule && rule) || (remember && !req.outside && !req.noRemember) ? tNow('chat.approval.allow') : tNow('chat.approval.allowOnce'));
 
 /** 승인 단추의 답: 다시 묻지 않기를 골랐으면 'rule:<저장 위치>', 같은 요청 계속 승인이면 'room', 아니면 'once' */
@@ -229,7 +229,7 @@ function ToolApproval({ req, more, onAnswer, onDismiss }) {
       <div className="modal-foot">
         <RememberChoice req={req} remember={remember} onRemember={setRemember} rule={rule} dest={dest} onRule={setRule} onDest={setDest} tip={typeof req.roomId === 'string' ? t('chat.approval.tipTask') : t('chat.approval.tipRoom', { where: tipWhere, dm: !!req.dm })} />
         <span className="grow" />
-        {/* 거절은 안전한 선택이라 보통 단추, 주 단추([한 번 허용])는 줄 오른쪽 끝(두 앱 같은 단추). */}
+        {/* 거절은 안전한 선택이라 보통 단추, 주 단추([한 번 승인])는 줄 오른쪽 끝(두 앱 같은 단추). */}
         <BusyButton className="btn" onClick={() => onAnswer('deny')}>{req.kind === 'mentionReply' ? t('chat.approval.dontShare') : t('chat.approval.decline')}</BusyButton>
         <BusyButton className="btn primary" disabled={req.truncated} onClick={() => onAnswer(approveAnswer(req, { remember, rule, dest }))}>{req.kind === 'mentionReply' ? t('chat.shareBox.share', { kind: roomKind(req.dm) || '' }) : allowLabel(req, { remember, rule })}</BusyButton>
       </div>

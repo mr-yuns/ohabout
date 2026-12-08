@@ -359,7 +359,7 @@ export default {
     saveTo: '저장할 곳',
     keepApproving: '같은 요청 계속 승인',
     allow: '허용',
-    allowOnce: '한 번 허용',
+    allowOnce: '한 번 승인',
     shareReply: (p) => `이 답변을 ${p.where} 공유할까요?`,
     replyToShare: '공유할 답변',
     botWants: '봇이 하려는 일',

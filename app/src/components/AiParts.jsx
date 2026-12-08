@@ -425,7 +425,7 @@ function ApprovalCard({ p, req, onToast }) {
       <div className="ai-approval-foot">
         <RememberChoice req={req} remember={remember} onRemember={setRemember} rule={rule} dest={dest} onRule={setRule} onDest={setDest} tip={typeof req.roomId === 'string' ? t('ai.parts.noAskTask') : t('ai.parts.noAskRoom', { where: whereIn, kind: roomKind(req.dm) })} />
         <span className="grow" />
-        {/* 거절은 보통 단추, 주 단추([한 번 허용])는 줄 오른쪽 끝(폰 승인 시트와 같은 단추·차례). */}
+        {/* 거절은 보통 단추, 주 단추([한 번 승인])는 줄 오른쪽 끝(폰 승인 시트와 같은 단추·차례). */}
         <button type="button" className="btn sm" disabled={busy} onClick={() => answer('deny')}>{t('ui.reject')}</button>
         <button type="button" className="btn sm primary" disabled={busy || req.truncated} onClick={() => answer(approveAnswer(req, { remember, rule, dest }))}>{allowLabel(req, { remember, rule })}</button>
       </div>

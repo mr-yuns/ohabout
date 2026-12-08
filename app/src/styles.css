@@ -906,7 +906,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .ai-approval-sum { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
 .ai-approval .approval-reason { margin: 0; }
 .ai-approval-foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-/* 기억 선택 글이 길어 단추가 다음 줄로 내려가도 [거절] [한 번 허용]은 줄 오른쪽 끝에 둬요(주 단추는 오른쪽 끝, 원칙 6절) */
+/* 기억 선택 글이 길어 단추가 다음 줄로 내려가도 [거절] [한 번 승인]은 줄 오른쪽 끝에 둬요(주 단추는 오른쪽 끝, 원칙 6절) */
 .ai-approval-foot > .grow + .btn { margin-left: auto; }
 .ai-approval-foot .confirm-check { font-size: var(--fs-sm); }
 /* 줄 서 있는 내 요청 */

@@ -353,7 +353,7 @@ export default {
     saveTo: 'Save to',
     keepApproving: 'Keep approving the same request',
     allow: 'Allow',
-    allowOnce: 'Allow once',
+    allowOnce: 'Approve once',
     shareReply: (p) => `Share this reply to ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'}?`,
     replyToShare: 'Reply to share',
     botWants: 'What the bot wants to do',

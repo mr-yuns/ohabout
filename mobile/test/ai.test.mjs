@@ -572,7 +572,7 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     assert.match(tool, /<span class="ap-sub">Claude Code · ‘파일 만들기’<\/span><span class="ap-more-n">뒤에 2건 더<\/span>/);
     assert.match(tool, /echo hi &gt; hello\.txt/);
     assert.match(tool, /명령 실행 \(Bash\)/);
-    assert.match(tool, />한 번 허용</);
+    assert.match(tool, />한 번 승인</);
     assert.match(tool, />거절</);
     assert.match(tool, /계속 허용·다시 묻지 않기는 Mac에서만/);
     assert.match(tool, /분 \d\d초 남음/);
@@ -595,7 +595,7 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
       const mac = sheet({ id: 3, scope: { kind: 'solo', key: 'claude:k1' }, ai: 'claude', tool: 'Bash', kind: why === 'form' ? 'form' : 'tool', canRespond: false, macOnly: why, ...(why === 'long' ? { detail: 'x'.repeat(10) } : {}) });
       assert.match(mac, /Mac에서 승인이 필요해요/, why);
       assert.match(mac, WHY[why], why);
-      assert.doesNotMatch(mac, /한 번 허용|답 보내기|승인하고 진행/, why);
+      assert.doesNotMatch(mac, /한 번 승인|답 보내기|승인하고 진행/, why);
       assert.doesNotMatch(mac, /class="ap-pre/, `${why}: 폰에서는 내용을 보이지 않음`);
     }
     const plan = sheet({ id: 4, scope: { kind: 'solo', key: 'codex:k' }, ai: 'codex', tool: 'plan', kind: 'plan', canRespond: true, detail: '# 계획\n1. 파일 만들기', planChoices: [{ value: 'plan-default', label: '지금 승인 방식', description: '' }, { value: 'plan-acceptEdits', label: '', description: '' }] });

@@ -52,11 +52,11 @@ test('알림 줄 글: "{에이전트}가 승인을 기다려요 · ‘제목’"
   assert.equal(approvalBannerText([{ id: 2, roomId: 5, roomTitle: '결제', form: true }], 1), '작업 공간이 입력을 기다려요 · ‘결제’');
 });
 
-test('승인 카드·창: 질문형 제목, [거절]은 보통 단추, 주 단추 [한 번 허용]은 오른쪽 끝(기억 선택을 고르면 "허용")', () => {
+test('승인 카드·창: 질문형 제목, [거절]은 보통 단추, 주 단추 [한 번 승인]은 오른쪽 끝(기억 선택을 고르면 "허용")', () => {
   const card = src('components/AiParts.jsx');
   const dlg = src('dialogs/ApprovalDialog.jsx');
   assert.match(dlg, /const title = approvalQuestion\(req\);/);
-  assert.match(dlg, /export const allowLabel = \(req, \{ remember = false, rule = false \} = \{\}\) => \(\(req\.rule && rule\) \|\| \(remember && !req\.outside && !req\.noRemember\) \? '허용' : '한 번 허용'\);/);
+  assert.match(dlg, /export const allowLabel = \(req, \{ remember = false, rule = false \} = \{\}\) => \(\(req\.rule && rule\) \|\| \(remember && !req\.outside && !req\.noRemember\) \? '허용' : '한 번 승인'\);/);
   assert.match(card, /<button type="button" className="btn sm" disabled=\{busy\} onClick=\{\(\) => answer\('deny'\)\}>거절<\/button>\n\s*<button type="button" className="btn sm primary".*\{allowLabel\(req, \{ remember, rule \}\)\}<\/button>/);
   assert.doesNotMatch(card + dlg, /내 AI가 (명령을 실행|파일을 수정|도구를 쓰)려고 해요/);
   assert.doesNotMatch(card, /btn sm danger" disabled=\{busy\} onClick=\{\(\) => answer\('deny'\)\}/);
