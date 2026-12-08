@@ -349,6 +349,55 @@ export function parseBrief(text, { documentOnly = false, noLinks = false } = {})
 }
 // hangul-ok-end
 
+// hangul-ok-start: AI·사람이 쓴 보류 줄을 비교용 열쇠로 줄이는 파서
+// 숫자·부정·주체·코드 이름은 그대로 두고, 같은 결정을 요청하는 종결 표현만 맞춥니다.
+export function dependencyKey(value) {
+  return String(value || '').normalize('NFKC').replace(/[`*]/g, '').trim()
+    .replace(/[.?!。]+$/u, '').replace(/\s+/gu, ' ')
+    .replace(/(\d) (?:버전 )?(?:처리 )?정책/gu, '$1 정책')
+    .replace(/(?:확정|결정)해\s*주세요$/u, '결정')
+    .replace(/(?:을|를)?\s*알려\s*주세요$/u, '')
+    .replace(/정책(?:을|를) (?=결정)/gu, '정책 ')
+    .replace(/의 (?=(?:승인|결정))/gu, ' ')
+    .replace(/(결정|승인)(?:이|을)? (?:대기|필요(?:해요|합니다|함)?)$/u, '$1')
+    .trim();
+}
+// hangul-ok-end
+/** 보류 줄("무엇 | 누구·무엇을 기다림")에서 같은 의존성을 한 번만 남깁니다. */
+export function uniqueHeld(lines) {
+  const seen = new Set();
+  return lines.filter(line => {
+    const key = JSON.stringify(line.split('|').map(dependencyKey));
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// hangul-ok-start: AI 답(기준 문서 형식 표지)을 읽는 파서
+/**
+ * 기준 문서에 적힌 기다리는 것: [외부 대기] 줄(그대로)과 [못 읽은 것] 줄(AI가 적은 "항목 | 까닭·요청할 사람" 그대로, 둘째 칸이 없으면 "항목 | 원문 확인이 필요해요."(쓴 사람의 언어)).
+ * 근거를 확인하지 못해 제안을 못 했을 때 오류 대신 누구에게 무엇을 요청할지 보류로 남기는 데 씁니다. 둘 다 없으면 [].
+ * @returns {string[]}
+ */
+export function briefWaits(brief) {
+  const s = sectionsOf(brief, BRIEF_SECTIONS);
+  const lines = name => s.lines(name).map(unbullet).filter(line => line && !NONE.test(line)).map(line => oneLineName(line, 300));
+  const unread = sharedText('notes.local.flowRun.heldUnread').text; // 앱이 붙이는 보류 줄은 쓴 사람의 언어(화면은 src/lib/flow.js heldLineText)
+  const waits = lines('외부 대기');
+  // AI가 까닭·요청할 사람을 둘째 칸에 적었으면 그대로 두고, 없을 때만 앱의 '원문 확인 필요' 칸을 붙입니다.
+  const missing = lines('못 읽은 것').map(line => {
+    const [first, ...rest] = line.split('|');
+    const why = rest.join('|').trim();
+    return `${first.trim()} | ${why || unread}`;
+  });
+  return uniqueHeld([...waits, ...missing]).slice(0, 10);
+}
+// hangul-ok-end
+
+// 말줄임 인용의 조각 사이(앞 조각 끝 ~ 다음 조각 시작)로 허용하는 원문 글자 수(정규화한 원문 기준)
+const ELIDED_GAP_MAX = 300;
+
 // hangul-ok-start: 기준 문서와 원문을 읽는 파서
 // 구형 기준 문서는 번호가 없습니다. 새 형식에서는 원문에서 확인한 산출물 하나가 제안 한 건의 근거입니다.
 export function planGrounds(brief, room, sourceTexts = []) {
@@ -362,7 +411,7 @@ export function planGrounds(brief, room, sourceTexts = []) {
   const conditionOnly = text => /^(?:(?:완료|수용|인수|검수)\s*기준\s*(?:은|는|[:：])|(?:acceptance criteria|definition of done)\s*[:：]|[-*]\s*\[[xX]\])/iu.test(text)
     || /(?:제외(?:한다|합니다|하기로 했다|됨)?|(?:승인|검수|작업)\s*완료|(?:이미\s*)?확정(?:했다|됐습니다|되었습니다|됐어요|함|됨)?|추가\s*작업\s*없음|out of scope|already (?:approved|completed))[.!。]?$/iu.test(text);
   const links = new Set(String(room.link || '').split('\n').map(url => url.trim()).filter(Boolean));
-  const sources = sourceTexts.filter(source => links.has(source.url)).map(source => ({ ...source, text:normalize(source.text) }));
+  const sources = sourceTexts.filter(source => links.has(source.url) || source.followed).map(source => ({ ...source, text:normalize(source.text), input:normalize(source.input) }));
   const reportedLink = [...links].some(url => !sources.some(source => source.url === url)) && !parseBrief(brief).unread;
   const gaps = [];
   let cited = false;
@@ -381,9 +430,34 @@ export function planGrounds(brief, room, sourceTexts = []) {
       const quote = normalize(text);
       const matches = clauses.filter(line => line.includes(quote));
       if (!quote || conditionOnly(quote) || (matches.length && matches.every(conditionOnly))) return null;
-      const document = sources.find(source => source.text.includes(quote));
-      const fromGuide = guide.includes(quote);
-      const fromAnswer = !fromGuide && !document && room.conditionAnswers?.some(item => normalize(item.answer).includes(quote));
+      // 원문에 그대로 있는 인용(진짜 "..." 포함)은 통째로 먼저 대조합니다. 실패했고 말줄임이 있을 때만 조각별 순서 대조(조각마다 6자 이상)로 넘어갑니다.
+      const elided = /\.{3,}/u.test(quote);
+      const parts = quote.split(/\.{3,}/u).map(part => part.trim()).filter(Boolean);
+      // 조각으로만 맞는 인용은 한 절 안에 통째로 들어 있지 않으므로, 완료·제외 조건 절을 조각마다 따로 걸러냅니다.
+      if (elided && ![guide, ...sources.map(source => source.text), ...(room.conditionAnswers || []).map(item => normalize(item.answer))].some(text => text.includes(quote))
+        && parts.some(part => conditionOnly(part) || (() => { const held = clauses.filter(line => line.includes(part)); return held.length && held.every(conditionOnly); })())) return null;
+      const inOrder = haystack => {
+        if (haystack.includes(quote)) return true;
+        if (!elided || !parts.length || parts.some(part => part.length < 6)) return false;
+        // 멀리 떨어진 조각을 이어 붙여 뜻을 바꾸지 않게, 앞 조각 끝과 다음 조각 시작 사이는 원문에서 ELIDED_GAP_MAX 자 이내여야 합니다.
+        // 첫 조각이 여러 번 나오면 각 위치에서 시도하고, 뒤 조각은 가장 가까운 다음 위치를 씁니다.
+        for (let start = haystack.indexOf(parts[0]); start >= 0; start = haystack.indexOf(parts[0], start + 1)) {
+          let at = start + parts[0].length;
+          const fits = parts.slice(1).every(part => {
+            const found = haystack.indexOf(part, at);
+            if (found < 0 || found - at > ELIDED_GAP_MAX) return false;
+            at = found + part.length;
+            return true;
+          });
+          if (fits) return true;
+        }
+        return false;
+      };
+      // 이어 읽은 문서의 도구 출력이 입력(찾을 제목·WebFetch 질문)을 되풀이한 것이면, 그 인용이나 조각은 원문 근거가 아닙니다.
+      const echoes = input => !!input && (input.includes(quote) || (elided && parts.some(part => input.includes(part))));
+      const document = sources.find(source => inOrder(source.text) && !echoes(source.input));
+      const fromGuide = inOrder(guide);
+      const fromAnswer = !fromGuide && !document && room.conditionAnswers?.some(item => inOrder(normalize(item.answer)));
       return fromGuide || document || fromAnswer || reportedLink ? { text, quote, document, fromGuide, fromAnswer } : null;
     });
     if (!checked.length || checked.some(c => !c)) continue;

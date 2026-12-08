@@ -15,7 +15,7 @@
 //   flow.wait(할 일 → 올린 질문 번호·질문받은 사람·어디까지 답을 봤는지), flow.live(이어 볼 것이 남았는지)
 // "단계 방문"은 단계 번호와 방의 stageSeq 를 묶은 열쇠입니다(같은 단계에 다시 들어오면 새로 시작).
 import {
-  advanceCheck, advanceQuestion, answerBasis, briefPrompt, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
+  advanceCheck, advanceQuestion, answerBasis, briefPrompt, briefWaits, dependencyKey, uniqueHeld, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
   questionTargets, relativePaths, repliedQuestion, resolveQuestions, sensitiveReason, visitKey, workPrompt, SELF_ANSWER_MAX, SELF_ANSWERS_MAX,
   FAILS_MAX, HANDOFF_MAX, PLAN_ITEMS_MAX, PLAN_QUESTIONS_MAX, PLAN_TRIES_MAX, PLAN_WHY, TASK_NOTE_MAX, TASK_TITLE_MAX, WAIT_QUESTIONS_MAX, WORK_QUESTIONS_MAX,
 } from './flow.mjs';
@@ -27,7 +27,7 @@ import { stoppedBy } from './aiError.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
 import { sentTaskNote, sentTaskTitle } from '../core/content.mjs';
 import { fence, oneLineName } from './prompts.mjs';
-import { connectorDocuments, referencePrompt } from './referenceDocuments.mjs';
+import { connectorDocuments, followedDocuments, referencePrompt } from './referenceDocuments.mjs';
 import { FLOW_START_TEXT, flowStartText, reviewReasonOf } from '../core/flowStart.mjs';
 import { keyedFriendly } from './keyedError.mjs';
 import { gateDecision, hasFlowInput } from './flowGate.mjs';
@@ -66,29 +66,6 @@ function friendly(message, code) {
   return e;
 }
 const short = (title) => oneLineName(title, 60);
-// hangul-ok-start: AI·사람이 쓴 보류 줄을 비교용 열쇠로 줄이는 파서
-// 숫자·부정·주체·코드 이름은 그대로 두고, 같은 결정을 요청하는 종결 표현만 맞춥니다.
-function dependencyKey(value) {
-  return String(value || '').normalize('NFKC').replace(/[`*]/g, '').trim()
-    .replace(/[.?!。]+$/u, '').replace(/\s+/gu, ' ')
-    .replace(/(\d) (?:버전 )?(?:처리 )?정책/gu, '$1 정책')
-    .replace(/(?:확정|결정)해\s*주세요$/u, '결정')
-    .replace(/(?:을|를)?\s*알려\s*주세요$/u, '')
-    .replace(/정책(?:을|를) (?=결정)/gu, '정책 ')
-    .replace(/의 (?=(?:승인|결정))/gu, ' ')
-    .replace(/(결정|승인)(?:이|을)? (?:대기|필요(?:해요|합니다|함)?)$/u, '$1')
-    .trim();
-}
-// hangul-ok-end
-function uniqueHeld(lines) {
-  const seen = new Set();
-  return lines.filter(line => {
-    const key = JSON.stringify(line.split('|').map(dependencyKey));
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
 
 function uniqueQuestions(questions) {
   const seen = new Set();
@@ -1082,8 +1059,8 @@ export class FlowRunner {
         if (!manual) return ''; // 자동 재시도는 같은 실패를 반복하지 않음
       } else if (!had.redo) {
         const text = this.briefText(roomId, had);
-        // 링크는 수동 재시도 때 최신 본문을 다시 읽음. 방금 요약을 확인하고 제안받는 것(reuse)은 확인한 그 문서를 씀
-        if (text && !(manual && snap.room.link && !had.reuse)) {
+        // 같은 방문·지침·링크·폴더의 성공한 기준 문서는 수동 재시도에도 재사용함. 새로 읽는 것은 [다시 조사](fresh)나 지문이 바뀐 때뿐
+        if (text) {
           if (had.reuse) o.store.setRoom(roomId, { brief: { ...had, reuse: false } });
           return text;
         }
@@ -1126,8 +1103,9 @@ export class FlowRunner {
     if (!current()) throw friendly(t('notes.local.flowRun.accountOrChannel'), 'session_changed');
     if (source !== this.projectKey(roomId)) { finish('stopped'); return ''; }
     const brief = parseBrief(r.text, {documentOnly:this.documentOnly(roomId, snap.me?.ai), noLinks:!links.length && !snap.room.linkLocked});
-    const documents = [...sources.documents, ...connectorDocuments(links, r.parts)];
-    const remaining = links.filter(url => !documents.some(doc => doc.url === url));
+    // 채널 링크 안에서 AI가 이어 읽은 문서(정책서 등)도 원문으로 대조합니다. 못 읽은 채널 링크는 그 링크 자체를 읽은 것만으로 셉니다.
+    const documents = [...sources.documents, ...connectorDocuments(links, r.parts), ...followedDocuments(links, r.parts)];
+    const remaining = links.filter(url => !documents.some(doc => !doc.followed && doc.url === url));
     if (remaining.length) {
       const missing = '본문 확인이 필요한 링크: ' + remaining.join(' · '); // hangul-ok: 기준 문서 본문(AI 가 한국어 형식 표지로 쓰고 parseBrief 가 다시 읽는 문서)
       brief.unread = [brief.unread, missing].filter(Boolean).join('\n');
@@ -1153,7 +1131,8 @@ export class FlowRunner {
       url: doc.url,
       text: verified.filter(gap => gap.sourceUrl === doc.url).map(gap => gap.quote).join('\n'),
       ...(doc.fromTool ? {fromTool:true} : {}),
-    }));
+      ...(doc.followed ? {followed:true} : {}),
+    })).filter(entry => !entry.followed || entry.text); // 일치한 발췌가 없는 이어 읽은 문서는 남기지 않음(채널 링크는 읽었다는 표시로 남김)
     // 자료 읽기 상태와 채널 이해 요약: 답 끝의 JSON 블록에서 읽고, 링크·폴더는 앱이 확인한 사실로 바로잡습니다. 블록이 없으면 앱이 아는 것만으로 정합니다.
     const { json } = takeJson(r.text);
     const status = sourceStatus(listed, json?.sources, {
@@ -1199,6 +1178,7 @@ export class FlowRunner {
     const finish = (status) => task && o.emit('log', roomId, o.logs.updateLog(roomId, task.id, { status }));
     let r;
     let missingSource;
+    let waitsFromBrief = []; // 근거를 확인하지 못했을 때 남길 보류(기준 문서의 [외부 대기]·[못 읽은 것])
     let extraItems = [];
     let recheckNote = '';
     // 내보내기 검사(runAi)에서 가린 것의 종류: 첫 판단과 보충 실행(누락 산출물) 모두 모아 주인에게 알려요.
@@ -1223,10 +1203,12 @@ export class FlowRunner {
       listed = briefEntry?.sources || [];
       grounds = planGrounds(brief, snap.room, sourceTexts);
       const unread = brief ? parseBrief(brief).unread : '';
+      // 자료가 일부 읽히지 않았어도 판단까지 갑니다. 근거를 확인한 제안이 없으면 판단 뒤 기준 문서의 기다리는 것을 보류로 남깁니다(briefWaits).
       missingSource = !!(unread || snap.room.aiGuideLocked || snap.room.linkLocked || (snap.room.link && !brief));
-      if (missingSource && !String(snap.room.aiGuide || '').trim() && !grounds?.some(gap => gap.sourceUrl)) {
-        throw friendly(t('notes.local.flowRun.refsFailed'), 'unread_basis');
-      }
+      waitsFromBrief = missingSource ? briefWaits(brief) : [];
+      // 자료를 못 읽었고 지침도 없는데 [빈칸]에 인용이 하나도 없으면, 제안을 대조할 원문이 없습니다.
+      // 근거 확인을 건너뛰지 않고 모든 제안을 근거 없음으로 봐서 보류(기다리는 것) 또는 판단 실패로 보냅니다.
+      if (missingSource && grounds === null && !String(snap.room.aiGuide || '').trim()) grounds = [];
       if (!current()) return;
       if (source !== this.projectKey(roomId)) { finish('stopped'); return; }
       // 채널 이해 요약이 있으면 담당자가 확인한 뒤에 제안합니다(요약이 없는 예전 형식이나 어긋난 답은 묻지 않고 예전처럼 진행).
@@ -1396,12 +1378,25 @@ export class FlowRunner {
       finish('failed');
       throw friendly(t('notes.local.flowRun.mismatch'));
     }
-    if (!proposed.length && !questions.length && base.held.length && !removedItems && parsed.formatOk && !notes.length) {
+    // 지금 할 일 없이 기다리는 것만 남았으면 보류로 남깁니다(화면의 보류 카드·조건 답 입력, deferredPlan).
+    const defer = (held) => {
       finish('done');
-      const entry = o.logs.appendLog(roomId, { ...base, ...(snap.room.conditionAnswers?.length ? {conditionAnswers:snap.room.conditionAnswers} : {}), status:'deferred', text:base.held.join('\n') });
+      const entry = o.logs.appendLog(roomId, { ...base, held, ...(snap.room.conditionAnswers?.length ? {conditionAnswers:snap.room.conditionAnswers} : {}), status:'deferred', text:held.join('\n') });
       this.setLocal(roomId, { deferredPlanId:entry.id });
       o.emit('log', roomId, entry);
       this.report(roomId);
+    };
+    if (!proposed.length && !questions.length && base.held.length && !removedItems && parsed.formatOk && !notes.length) {
+      defer(base.held);
+      return;
+    }
+    // 자료를 다 읽지 못해 근거를 확인한 제안이 하나도 없으면("없음"으로 판단, 또는 제안이 모두 근거 확인에서 빠짐) 오류로 멈추지 않고
+    // 기준 문서가 적은 누구에게 무엇을 요청할지를 보류로 남깁니다. 판단 답이 형식에 맞고 끝까지 온 경우만이에요(빈 답·형식 어긋난 답·끊긴 답은
+    // 판단 실패로 보고 아래에서 예전처럼 다시 조사). 무엇을 기다리는지도 모르면 역시 예전처럼 멈춥니다.
+    const unverifiedOnly = removedItems && ungrounded > 0 && ungrounded >= parsed.items.length;
+    if (!proposed.length && !questions.length && !base.held.length && missingSource && !r.blocked?.length && waitsFromBrief.length &&
+        parsed.formatOk && !r.partial && (removedItems ? unverifiedOnly : parsed.verdict === 'no')) {
+      defer(waitsFromBrief);
       return;
     }
     if (this.local(roomId).deferredPlanId) this.setLocal(roomId, { deferredPlanId:null });
@@ -1410,7 +1405,7 @@ export class FlowRunner {
       // 제안한 할 일이 모두 원문 근거 확인에서 빠졌으면 조용히 끝내지 않습니다: 그대로 두면 단계에 할 일도 "할 일 없음"도 없어
       // 아무도 모른 채 멈춥니다. 판단 실패로 보고 몇 번 다시 판단하고, 그래도 안 되면 진행 현황에 [다시]와 알림을 보입니다(planFailed).
       // 이미 등록된 일과 같아서 빠진 것 등은 예전처럼 기록만 남기고 끝냅니다(할 일이 이미 있음).
-      if (ungrounded > 0 && ungrounded >= parsed.items.length) {
+      if (unverifiedOnly) {
         finish('failed');
         throw friendly(t('notes.local.flowRun.unverified'), 'ungrounded_plan');
       }

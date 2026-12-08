@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   advanceCheck, advanceQuestion, answerLines, answerOf, currentStage, doneBody, failureOf, flowOf, guideHash, nextTask, parsePlan, parseWork, planCheck, planPrompt,
   planText, questionTargets, repliedQuestion, resolveMember, resolveQuestions, selfAnswerLines, sensitiveReason, visitKey, workPrompt, PLAN_WHY, TITLE_NOTE,
-  briefPrompt, parseBrief, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems,
+  briefPrompt, parseBrief, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems, briefWaits,
 } from '../electron/flow.mjs';
 
 const STAGES = [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's2', label: '디자인', roles: ['디자인'] }, { id: 's3', label: '기획 확정', roles: [] }, { id: 's4', label: '검증', roles: ['QA'] }, { id: 's5', label: '완료', roles: [] }];
@@ -726,4 +726,71 @@ test('모델이 원문 표지를 생략한 인용도 실문서와 대조하고 �
   const brief = '[빈칸]\n- **승인 기록** | “기존 승인 기록을 보관한다.”\n- 보고서 | “월간 보고서를 작성한다.”';
   assert.deepEqual(planGrounds(brief, room).map(g => g.quote), ['기존 승인 기록을 보관한다.']);
   assert.deepEqual(planGrounds('[빈칸]\n- 보고서 | 근거를 찾지 못함', room), []);
+});
+
+test('이어 읽은 문서의 인용과 말줄임 인용을 원문 근거로 인정한다', () => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const text = '지금 복원 API는 옵션을 하나도 받지 않는다. 화면의 옵션 3개, 옵션 이력 저장, 결과 목록은 모두 신규 구현이다.';
+  const docs = [{ url: policy, text, fromTool: true, followed: true }];
+  const brief = '[빈칸]\n- 복원 옵션 | 원문: "지금 복원 API는 옵션을 하나도 받지 않는다. 화면의 옵션 3개, 옵션 이력 저장 ... 모두 신규 구현이다"';
+  const [g] = planGrounds(brief, { link: jira, aiGuide: '' }, docs);
+  assert.equal(g.sourceUrl, policy);
+  assert.equal(g.sourceTool, true);
+});
+
+test('말줄임 조각이 순서가 다르거나 다른 문서에 흩어지거나 너무 짧으면 인정하지 않는다', () => {
+  const a = { url: 'https://a.example.test', text: '첫째 조건을 지킨다. 둘째 조건을 지킨다.', fromTool: true, followed: true };
+  const b = { url: 'https://b.example.test', text: '셋째 조건을 지킨다.', fromTool: true, followed: true };
+  const room = { link: '', aiGuide: '' };
+  assert.deepEqual(planGrounds('[빈칸]\n- 순서 | 원문: "둘째 조건을 지킨다 ... 첫째 조건을 지킨다"', room, [a, b]), []);
+  assert.deepEqual(planGrounds('[빈칸]\n- 흩어짐 | 원문: "첫째 조건을 지킨다 ... 셋째 조건을 지킨다"', room, [a, b]), []);
+  assert.deepEqual(planGrounds('[빈칸]\n- 짧음 | 원문: "첫째 … 둘째"', room, [a, b]), []);
+});
+
+test('원문에 그대로 있는 말줄임표 인용은 통째로 대조해 근거로 인정한다', () => {
+  const text = '버튼을 누르면 로딩 중... 문구를 보인다.';
+  const grounds = planGrounds('[빈칸]\n- 로딩 | 원문: "버튼을 누르면 로딩 중... 문구를 보인다."', { link: '', aiGuide: text });
+  assert.equal(grounds.length, 1);
+  const doc = { url: 'https://a.example.test', text, fromTool: true, followed: true };
+  assert.equal(planGrounds('[빈칸]\n- 로딩 | 원문: "버튼을 누르면 로딩 중... 문구를 보인다."', { link: '', aiGuide: '' }, [doc])[0].sourceUrl, doc.url);
+});
+
+test('말줄임 인용의 조각이 완료·제외 조건 절에서 왔으면 새 작업 근거로 쓰지 않는다', () => {
+  const guide = '- [x] 로그인 화면 구현. 다음 작업은 결제 연동.';
+  assert.deepEqual(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현 ... 결제 연동"', { link: '', aiGuide: guide }), []);
+  const long = '- [x] 로그인 화면 구현을 마쳤다. 다음 작업은 결제 연동 화면을 만드는 것이다.';
+  assert.deepEqual(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현을 마쳤다 ... 결제 연동 화면을 만드는 것이다"', { link: '', aiGuide: long }), []);
+  const open = '로그인 화면 구현을 시작한다. 다음 작업은 결제 연동 화면을 만드는 것이다.';
+  assert.equal(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현을 시작한다 ... 결제 연동 화면을 만드는 것이다"', { link: '', aiGuide: open }).length, 1);
+});
+
+test('말줄임 조각 사이가 원문에서 300자를 넘게 떨어져 있으면 이어 붙여 인정하지 않는다', () => {
+  const quote = '결제 모듈을 ... 화면은 삭제한다';
+  const textWithGap = gap => {
+    const fixed = ' 유지한다. '.length + ' 이전 '.length;
+    const text = '결제 모듈을 유지한다. ' + 'a'.repeat(gap - fixed) + ' 이전 화면은 삭제한다.';
+    assert.equal(text.indexOf('화면은 삭제한다') - '결제 모듈을'.length, gap);
+    return text;
+  };
+  const room = { link: '', aiGuide: '' };
+  const brief = `[빈칸]\n- 화면 정리 | 원문: "${quote}"`;
+  const doc = gap => [{ url: 'https://a.example.test', text: textWithGap(gap), fromTool: true, followed: true }];
+  assert.equal(planGrounds(brief, room, doc(300)).length, 1);
+  assert.deepEqual(planGrounds(brief, room, doc(301)), []);
+  assert.deepEqual(planGrounds(brief, room, doc(5000)), []);
+  // 앞 조각이 멀리 한 번, 뒤 조각 가까이 또 한 번 나오면 가까운 쪽으로 인정한다
+  const twice = [{ url: 'https://a.example.test', text: '결제 모듈을 먼저 본다. ' + 'a'.repeat(1000) + ' ' + textWithGap(40), fromTool: true, followed: true }];
+  assert.equal(planGrounds(brief, room, twice).length, 1);
+  assert.equal(planGrounds(brief, { link: '', aiGuide: textWithGap(301) }).length, 0);
+});
+
+test('기준 문서의 [못 읽은 것] 줄은 AI가 적은 까닭·요청할 사람을 그대로 두고, 없을 때만 원문 확인 필요를 붙인다', () => {
+  const brief = '[요구사항] 복원\n[빈칸]\n없음\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 정책 위키 | 권한 없음 — 정다인에게 요청\n- 화면 명세(기획 폴더)\n- 운영 공지 |  ';
+  assert.deepEqual(briefWaits(brief), [
+    '화면 명세 원문 | 정다인(기획)에게 공유 요청',
+    '정책 위키 | 권한 없음 — 정다인에게 요청',
+    '화면 명세(기획 폴더) | 원문 확인이 필요해요.',
+    '운영 공지 | 원문 확인이 필요해요.',
+  ]);
+  assert.deepEqual(briefWaits('[요구사항] 복원\n[빈칸]\n없음\n[외부 대기]\n없음\n[못 읽은 것]\n없음'), []);
 });
