@@ -40,7 +40,7 @@ import { BotContext } from '../botContext.mjs';
 import { fence, oneLineName } from '../prompts.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { quoteWho } from '../../core/quotes.mjs';
-import { has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트(한국어), t: 이 Mac 의 사람에게만 보이는 글. 방·기록에 남는 글은 wT(쓴 사람 언어)
+import { getLocale, has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트(한국어), t: 이 Mac 의 사람에게만 보이는 글. 방·기록에 남는 글은 wT(쓴 사람 언어)
 import {
   LOCAL_SOURCES, MORE_MAX, capPermission, cleanSettings, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
 } from './policy.mjs';
@@ -281,6 +281,7 @@ export class SvcRunner extends EventEmitter {
     } catch (e) {
       outcome = this.#failed(job, e);
     }
+    outcome.lang = getLocale(); // 답 글을 그린 때의 언어: 주인 승인을 오래 기다리다 언어가 바뀌어도 요약이 같은 언어로 꼬리를 떼요
     if (job.lost) {
       this.log.warn('svc', `서비스 봇 요청의 임대를 잃어 멈췄어요 (실행 ${item.runId})`); // hangul-ok: 이 Mac 의 기록(log)
       return;

@@ -14,8 +14,8 @@ import { UserSearch } from './RoomDialogs.jsx';
 import { authorLabelOf } from '../../core/botName.mjs';
 import { thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { t as tNow, koT } from '../../core/i18n/index.mjs';
-import { messageText } from '../../core/l10n.mjs';
+import { t as tNow, i18nFor, koT } from '../../core/i18n/index.mjs';
+import { l10nLang, messageText } from '../../core/l10n.mjs';
 import { topBarCols, paletteBox } from '../lib/topBar.js';
 import { askState, askExamples } from '../lib/askAvailable.js';
 
@@ -52,13 +52,14 @@ function around(body, q) {
 
 /**
  * 찾은 글의 조각: 번역 칸·게임 줄이 있는 글(색인의 l10n·game, electron/searchIndex.mjs)은 보는 사람 언어로 그린 글에서도 찾는 말이 보이면
- * 그 글로, 아니면 지금처럼 색인의 한국어 조각으로(찾은 자리를 잃지 않게). 그린 글이 한국어로 그린 글과 같으면 언제나 한국어 조각이에요.
+ * 그 글로, 아니면 지금처럼 색인 본문(저장된 언어: 번역 칸은 쓴 사람의 언어, 게임 줄은 한국어)의 조각으로(찾은 자리를 잃지 않게). 그린 글이 저장된 언어로 그린 글과 같으면 언제나 색인 조각이에요.
  */
 export function hitSnippet(m, q, t) {
   if (!m.l10n && !m.game) return around(m.body, q);
   const source = { kind: 'chat', body: '', l10n: m.l10n, meta: m.game ? { game: m.game } : {} };
   const shown = messageText(source, t);
-  if (!shown || shown === messageText(source, koT)) return around(m.body, q);
+  const stored = m.l10n ? (i18nFor(l10nLang(m.l10n)) || i18nFor('ko')).t : koT; // 색인 본문의 언어: 번역 칸이면 쓴 사람의 언어, 게임 줄은 한국어
+  if (!shown || shown === messageText(source, stored)) return around(m.body, q);
   return String(q || '').trim().length < 2 || findQueryMatch(plainPreview(shown).replace(/\s+/g, ' '), q) ? around(shown, q) : around(m.body, q);
 }
 

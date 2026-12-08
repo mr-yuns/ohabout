@@ -55,7 +55,7 @@ export const noteText = (o = {}) => wT('notes.svc.note', { ...noteParams(o), ...
  * 실행 요약에 함께 잠글 번역 재료(코드와 날것의 값만): 결과 글·덧붙임 글을 보는 사람 언어로 다시 그려요(core/serviceBotText.mjs runSummaryView).
  * lang 은 요약 글(text)의 언어(쓴 사람 언어): 보는 쪽이 그 언어의 덧붙임 줄을 떼어 내요.
  */
-export const summaryL10n = (o = {}) => ({ ...compact({ result: o.code || '', rN: Number(o.rN) || 0, tail: one(o.tail) }), ...noteParams(o), ...replyParams(o.reply), lang: getLocale() });
+export const summaryL10n = (o = {}) => ({ ...compact({ result: o.code || '', rN: Number(o.rN) || 0, tail: one(o.tail) }), ...noteParams(o), ...replyParams(o.reply), lang: o.lang || getLocale() });
 
 /**
  * 진행 카드의 본문과 번역 칸 → { text, l10n }. text 는 쓴 사람(이 Mac) 언어(찾기가 읽음), l10n 은 보는 사람 언어로 그릴 재료(core/l10n.mjs, lang 포함).

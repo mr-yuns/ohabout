@@ -1,4 +1,5 @@
-import { FLOW_START_TEXT } from '../../core/flowStart.mjs';
+import { flowStartText } from '../../core/flowStart.mjs';
+import { t } from '../../core/i18n/index.mjs';
 // 작업 흐름 시험용: 메모리 안의 가짜 방 서버와, 가짜 연결·가짜 AI 를 꽂은 실제 조정부(Orchestrator)를 만듭니다.
 // 방 서버의 할 일·단계 넘기기·질문·답 규칙은 server/src/server.js 의 것을 필요한 만큼만 흉내 냅니다(잠그기·풀기는 없음: 조정부는 푼 값을 받음).
 import { registerHooks } from 'node:module';
@@ -114,7 +115,7 @@ export class FakeServer {
     const kind = b.kind || 'chat';
     const m = {
       id: ++this.seq, roomId: 1, kind, authorId: userId, authorName: me.name, authorIsAi: !!b.asAi, authorRole: me.role, targetUserId: null, targetName: null,
-      parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), meta: {}, deleted: false, createdAt: new Date().toISOString(),
+      parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), ...(b.l10n ? { l10n: b.l10n } : {}), meta: {}, deleted: false, createdAt: new Date().toISOString(),
     };
     if (kind === 'question') {
       if (this.failQuestions) throw this.failQuestions;
@@ -384,7 +385,7 @@ export class FakeServer {
       task.doneAt = task.doneAt || iso();
       task.updatedAt = iso();
       task.revision += 1;
-      const message = this.post(user.id, { kind: 'ai_note', asAi: true, body, meta: { shared: true, completedTaskId: task.id } }).messages[0];
+      const message = this.post(user.id, { kind: 'ai_note', asAi: true, body, l10n: b.message?.l10n, meta: { shared: true, completedTaskId: task.id } }).messages[0];
       this.taskCompletions.set(receiptKey, { taskId: task.id, messageId: message.id, revision: task.revision });
       return { messages: [message], tasks: this.tasksOut() };
     }
@@ -609,7 +610,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     // approve: 끝낸 일의 결과가 오면 담당자가 바로 [승인]하는 것처럼 굽니다(결과는 늘 승인을 거쳐 방에 올라감).
     // 남의 글이 든 차례라 확인을 거치는 결과·막힘 질문(3a-2)도 담당자가 보고 승인한 것처럼 올려요. 그 밖의 까닭(비밀값 등)이 있으면 승인하지 않아요.
     // 막힘 질문은 예전에 저절로 올라가던 것이라 approve 가 꺼져 있어도 담당자가 바로 승인하는 것처럼 굽니다("올리기 전에 내가 확인"이 켜져 있으면 승인하지 않음, askQuestions).
-    const foreignOnly = info.entry?.reason === FLOW_START_TEXT.foreignReview;
+    const foreignOnly = info.entry?.reason === flowStartText(t).foreignReview; // 검토 사유는 이 Mac 의 언어
     if (info.kind !== 'result' || !foreignOnly && info.entry.reason) return;
     if (info.entry.outcome === 'blocked' ? !(foreignOnly && askQuestions) : !(approve && info.entry.outcome === 'done')) return;
     const p = Promise.resolve().then(() => orch.resolveResult(1, info.entry.id, 'share')).catch(() => {}).finally(() => approving.delete(p));

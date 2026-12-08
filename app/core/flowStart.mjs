@@ -2,11 +2,11 @@
 // Mac(FlowPanel·WorkspacePanel)·폰(작업 공간 화면·방 화면)·메인 프로세스(확인 카드·알림)가 같은 문구·순서를 쓰게 한곳에 둬요.
 // 채널 맥락이라 "AI"라는 말을 쓰지 않아요. 할 일 제목 뒤에는 조사를 붙이지 않게 「」로 감싸 문장을 지어요(제목의 받침을 알 수 없어서).
 import { roomKind, roomKindLabel } from './roomTerms.mjs';
-import { koT } from './i18n/index.mjs';
+import { koT, i18nFor, LOCALES } from './i18n/index.mjs';
 import { koLazy, memoByT } from './i18n/lazy.mjs';
 
 // 글은 사전(flow.core)에 있고, 이 파일은 그 글을 보는 사람의 t 로 모아 줘요(flowStartText(t)). 기기를 떠나는 글(메인 프로세스가 폰에 보내는 까닭·알림·일지 줄)과
-// 글 그대로 맞춰 보는 값(isForeignReview)은 한국어 판 FLOW_START_TEXT 를 그대로 써요.
+// 한국어 판 FLOW_START_TEXT 는 한국어로 남기는 줄(일지)에 그대로 써요. 글 그대로 맞춰 보는 isForeignReview 는 등록된 모든 언어의 글과 견줘요.
 const FLOW_PLAIN = [
   'incomingTitle', 'autoLabel', 'autoHelp', 'startButton', 'noteButton', 'notePlaceholder', 'noteSend', 'noteCancel', 'noteSteered', 'noteQueued',
   'noteStarted', 'noteLeft', 'noteStale', 'confirming', 'started', 'cancelled', 'needWorkspace', 'chooseFirst', 'openAndStart', 'carryAndStart',
@@ -47,8 +47,8 @@ export const foreignTitleOf = (kind, t = koT) => { const w = flowStartText(t); r
 export const reviewReasonOf = (kind, t = koT) => { const w = flowStartText(t); return kind === 'external' ? w.externalReview : w.foreignReview; };
 export const sharedNoticeOf = (kind, t = koT) => { const w = flowStartText(t); return kind === 'external' ? w.externalNotice : w.sharedNotice; };
 export const memoryNoticeOf = (kind, t = koT) => { const w = flowStartText(t); return kind === 'external' ? w.memoryNoticeExternal : w.memoryNotice; };
-/** 결과 확인 까닭이 남의 글·바깥 글 차례 때문인지(시험 틀·화면이 같은 판단을 씀). 까닭은 메인 프로세스가 한국어로 보낸 글이라 한국어 판과 맞춰 봐요. */
-export const isForeignReview = (reason) => reason === FLOW_START_TEXT.foreignReview || reason === FLOW_START_TEXT.externalReview;
+/** 결과 확인 까닭이 남의 글·바깥 글 차례 때문인지(시험 틀·화면이 같은 판단을 씀). 까닭은 쓴 사람의 언어로 저장되므로 등록된 모든 언어의 글과 맞춰 봐요. */
+export const isForeignReview = (reason) => LOCALES.map(i18nFor).filter(Boolean).some((p) => reason === reviewReasonOf('members', p.t) || reason === reviewReasonOf('external', p.t));
 
 /**
  * 흐름 카드·작업 공간 패널(Mac·폰)에 보일 시작 줄(순수). flow: FlowRunner.state() 또는 폰이 받은 같은 모양.

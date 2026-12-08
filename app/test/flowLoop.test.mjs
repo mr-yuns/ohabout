@@ -822,7 +822,7 @@ test('검증 단계의 완료는 실행 증거가 없으면 확인 대기, 있�
   assert.equal(taskOf(server, '잡 업로드 확인').handoff, '키 목록\n\n실행 증거:\nnode check.mjs → .exit.json 생성');
 });
 
-test('Mac 이 영어여도 구성원이 보는 칸은 한국어: 넘길 내용의 "실행 증거" 머리말, 질문을 올리지 못한 반환 사유', async () => {
+test('구성원이 보는 칸은 쓴 사람(이 Mac)의 언어: 영어 Mac 이면 넘길 내용의 "실행 증거" 머리말과 질문을 올리지 못한 반환 사유가 통째로 영어', async () => {
   const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
   const before = getLocale();
   setLocale('en');
@@ -834,16 +834,17 @@ test('Mac 이 영어여도 구성원이 보는 칸은 한국어: 넘길 내용�
     await settle(kim);
     await kim.orch.resolvePlan(1, kim.state().plans[0].id, 'approve');
     await until(() => taskOf(server, '잡 업로드 확인')?.status === 'done', '증거 있는 검증은 승인됨');
-    assert.equal(taskOf(server, '잡 업로드 확인').handoff, '키 목록\n\n실행 증거:\nnode check.mjs → .exit.json 생성');
+    assert.equal(taskOf(server, '잡 업로드 확인').handoff, '키 목록\n\nRun evidence:\nnode check.mjs → .exit.json 생성');
 
     const other = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE });
-    other.failQuestions = Object.assign(new Error('AI끼리 이어지는 질문(3번)을 넘었어요. 사람이 이어 주세요.'), { status: 429, code: 'hop_limit' });
+    // 서버는 요청 언어(Accept-Language: 이 Mac 의 언어)로 오류 글을 줘요
+    other.failQuestions = Object.assign(new Error('Too many AI-to-AI questions in a row. A person needs to continue.'), { status: 429, code: 'hop_limit' });
     const lee = startApp(other, KIM, { ai: script({ plan: () => PLAN('취소 정책 정리'), work: () => '[상태] 막힘\n[결과] 범위가 정해지지 않았어요.\n[질문]\n- @박디자인: 화면이 따로 있나요?\n[메모] -' }) });
     await lee.orch.sync();
     await settle(lee);
     await lee.orch.resolvePlan(1, lee.state().plans[0].id, 'approve');
     await settle(lee);
-    assert.match(other.tasks[0].returnReason, /범위가 정해지지 않았어요\.\n박디자인 님에게 질문을 올리지 못했어요\. /);
+    assert.equal(other.tasks[0].returnReason, '범위가 정해지지 않았어요.\nCouldn\'t post the question to 박디자인. Too many AI-to-AI questions in a row. A person needs to continue.');
   } finally { setLocale(before); }
 });
 
@@ -1175,6 +1176,39 @@ test('완료 응답을 잃고 앱을 다시 켜도 승인한 공개본과 인계
   assert.equal(server.messages.length, 1);
   assert.equal(log.postedId, server.messages[0].id);
   reopened.quit();
+});
+
+test('영어 Mac 이 올린 완료 글은 언어를 한국어로 바꾼 뒤 확인해도 같은 글로 알아봐요(다시 올리지도, 최신 글 안내도 없음)', async () => {
+  const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
+  const before = getLocale();
+  setLocale('en');
+  try {
+    const server = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE });
+    const ai = script({ plan: () => PLAN('진행 기록 정리'), work: () => DONE('검토 전 초안') });
+    const kim = startApp(server, KIM, { ai, approve: false });
+    await kim.orch.sync();
+    await settle(kim);
+    await kim.orch.resolvePlan(1, kim.state().plans[0].id, 'approve');
+    await settle(kim);
+    const result = kim.state().results[0];
+    const send = kim.conn.api.bind(kim.conn);
+    let applied = false;
+    kim.conn.api = async (method, path, body) => {
+      if (path.endsWith('/complete')) { await send(method, path, body); applied = true; }
+      if (applied) throw Object.assign(new Error('offline'), { code: 'offline' });
+      return send(method, path, body);
+    };
+    await assert.rejects(kim.orch.resolveResult(1, result.id, 'share'), { code: 'offline' });
+    assert.equal(kim.state().results[0].publishPending, true);
+    kim.quit();
+    setLocale('ko');
+    const reopened = startApp(server, KIM, { ai, approve: false, disk: kim.disk });
+    try {
+      await reopened.orch.resolveResult(1, result.id, 'check');
+      const log = reopened.disk.logs.readLog(1).find(e => e.id === result.id);
+      assert.deepEqual([log.status, log.reason, log.postedBody, log.publishPending, server.messages.length], ['shared', '', undefined, false, 1]);
+    } finally { reopened.quit(); }
+  } finally { setLocale(before); }
 });
 
 test('자동으로 올린 질문의 응답을 잃어도 재시작한 확인 카드에서 새 질문 없이 복구한다', async () => {
