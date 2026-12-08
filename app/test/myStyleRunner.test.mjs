@@ -3,8 +3,10 @@
 // Made-up names and texts only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { BRIEF, FakeSealed, FakeServer, fakeMyStyle, isBrief, settle, sleep, startApp } from './support/flowHarness.mjs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BRIEF, FakeSealed, FakeServer, fakeMyStyle, isBrief, settle, sleep, startApp, until } from './support/flowHarness.mjs';
 import { addItems } from '../core/myStyle.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -13,6 +15,7 @@ const STAGES = () => [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's
 const KIM = { id: 1, name: '김기획', email: 'kim@test.local' };
 const PARK = { id: 2, name: '박디자인', email: 'park@test.local' };
 const CHOI = { id: 4, name: '최시안', email: 'choi@test.local' };
+const LEE = { id: 3, name: '이개발', email: 'lee@test.local' }; // another account on the same Mac
 const TWO = (other = PARK) => [{ userId: 1, name: KIM.name, role: '기획' }, { userId: other.id, name: other.name, role: '디자인' }];
 const GUIDE = '주문을 취소하면 환불 안내를 보여 준다. 시안은 디자인이 고른다.';
 const SUMMARY = { goal: '환불 안내를 보여 준다', scope: [{ text: '취소 화면', src: ['S1'] }], decided: [], open: [] };
@@ -53,7 +56,7 @@ function account(t) {
   const sealed = new FakeSealed();
   const home = new FakeServer({ stages: STAGES(), members: TWO(), sealed, roomId: 99 });
   const style = (user) => fakeMyStyle(home, user);
-  return { sealed, style, kimPuts: () => sealed.puts.filter((p) => p.userId === KIM.id).length };
+  return { sealed, home, style, kimPuts: () => sealed.puts.filter((p) => p.userId === KIM.id).length };
 }
 function channel(t, acc, { roomId, members = TWO(), flow = false, guide = GUIDE, ai = script(), stages = STAGES() }) {
   const server = new FakeServer({ stages, guide, flow, members, roomId, sealed: acc.sealed });
@@ -319,7 +322,7 @@ test('main: styleFields refuses an unknown position; wipeLiveAccount clears the 
   assert.equal(styleFields(f('last')).when.position, 'last');
   assert.ok(!('position' in styleFields(f(undefined)).when), 'no position given keeps the item\'s own');
   const wipe = /async function wipeLiveAccount\(\) \{[\s\S]*?\n\}\n/.exec(src)?.[0] || '';
-  assert.match(wipe, /myStyle\.candidates\.clear\(\)/);
+  assert.match(wipe, /wipeMyStyleLocal\(myStyle\)/); // which clears the counts (and the open ask): see the wipeMyStyleLocal test
 });
 
 test('flowBrief: the habit comment in directionDraft is Korean like the rest of the file', () => {
@@ -328,4 +331,97 @@ test('flowBrief: the habit comment in directionDraft is Korean like the rest of 
   const comment = line.slice(line.indexOf('//'));
   assert.match(comment, /[가-힣]/);
   assert.ok(!/only the app marks/.test(comment));
+});
+
+// ---------- Fix round 1: account switches and "delete my data on this Mac"
+
+test('an account switch while the first count is still loading counts nothing into the next account (real reset path, device copy, count file)', async (t) => {
+  const acc = account(t);
+  const dir = mkdtempSync(join(tmpdir(), 'ohabout-mystyle-run-'));
+  const ms = fakeMyStyle(acc.home, KIM, { dir });
+  // the next account on this Mac (B) already has its own device copy
+  ms.signIn(LEE);
+  await saved(ms, [ITEM_S1]);
+  ms.reset();
+  ms.signIn(KIM);
+  assert.equal(ms.known, false, 'A starts cold: the first agreement waits for a load');
+  const { server, make } = channel(t, acc, { roomId: 1 });
+  server.setDirection(ROWS(), { by: PARK.id });
+  const kim = make(KIM, ms);
+  const park = make(PARK);
+  await settle(kim, park);
+  await Promise.all([kim.orch.flow.checkOnce(1), park.orch.flow.checkOnce(1)]); await settle(kim, park);
+  let release;
+  ms.gate = new Promise((r) => { release = r; });
+  const calls = ms.calls;
+  await kim.orch.flowDirectionAnswer(1, 1, { s1: 'agree', s2: 'agree' }, '');
+  await park.orch.flowDirectionAnswer(1, 1, { s2: 'agree' }, '');
+  await until(() => ms.calls > calls, 'the first load is in flight');
+  // A signs out and B signs in on this Mac before that load comes back (main.mjs forgetLocal → myStyle.reset(), then orchestrator.setUser)
+  ms.reset();
+  kim.orch.setUser(null);
+  ms.signIn(LEE);
+  kim.orch.setUser({ ...LEE });
+  ms.gate = null;
+  release();
+  await settle(kim, park);
+  assert.deepEqual(ms.observed, [], "A's agreed rows are not counted into B");
+  assert.equal(ms.askFor(1), null);
+  assert.deepEqual(Object.keys(ms.candidates.data?.fps || {}), []);
+  assert.equal(existsSync(join(dir, 'scope', String(LEE.id), 'style-candidates.bin')), false, "no count file for B from A's channel");
+});
+
+test('delete my data on this Mac drops the counts, the open ask and its context (main.mjs wipeMyStyleLocal)', async (t) => {
+  const src = read('../electron/main.mjs');
+  const block = /\nfunction wipeMyStyleLocal\(ms\) \{[\s\S]*?\n\}\n/.exec(src)?.[0];
+  assert.ok(block, 'wipeMyStyleLocal is in main.mjs');
+  assert.match(/async function wipeLiveAccount\(\) \{[\s\S]*?\n\}\n/.exec(src)?.[0] || '', /wipeMyStyleLocal\(myStyle\)/);
+  const wipe = new Function(`${block}\nreturn wipeMyStyleLocal;`)();
+  const acc = account(t);
+  const kimStyle = acc.style(KIM);
+  await agreeIn(t, acc, 1, kimStyle);
+  const two = await agreeIn(t, acc, 2, kimStyle);
+  assert.ok(kimStyle.askFor(2));
+  const told = [];
+  kimStyle.listeners.add((roomId) => told.push(roomId));
+  wipe(kimStyle);
+  assert.equal(kimStyle.askFor(2), null);
+  assert.equal(kimStyle.asks.size, 0, 'the ask and its safety context are gone');
+  assert.deepEqual(Object.keys(kimStyle.candidates.data?.fps || {}), []);
+  assert.deepEqual(told, [2], 'the channel screen is told');
+  await settle(two.kim);
+  assert.equal(two.kim.state().myStyle.ask, null);
+  const three = await agreeIn(t, acc, 3, kimStyle);
+  assert.equal(three.kim.state().myStyle.ask, null, 'counting starts from zero again');
+  assert.equal(acc.kimPuts(), 0);
+});
+
+test("an account switch on this Mac drops the last account's direction drafts, agreed revs and habit marks", async (t) => {
+  const acc = account(t);
+  const kimStyle = acc.style(KIM);
+  await saved(kimStyle);
+  const revise = (call) => json({ row: { produce: '안내 화면 시안 두 안', kind: '화면 시안', decider: '디자인', done: '시안 선택', doneKind: '한 안 선택', quotes: [], certainty: 'guess', style: offered(call.prompt).s2 || 'none' } });
+  const ch = channel(t, acc, { roomId: 8, members: [...TWO(), { userId: LEE.id, name: LEE.name, role: '기획' }], ai: script({ revise }) });
+  ch.server.setDirection(ROWS(), { by: PARK.id });
+  const kim = ch.make(KIM, kimStyle);
+  await settle(kim);
+  await kim.orch.flowDirectionRevise(8, 's2', null, '시안을 두 안으로 해 주세요'); await settle(kim);
+  assert.ok(kim.state().direction.draft, "A's unposted draft");
+  assert.deepEqual(kim.state().myStyle.applied, ['s2']);
+  kimStyle.reset();
+  kim.orch.setUser(null);
+  kimStyle.signIn(LEE);
+  kim.orch.setUser({ ...LEE });
+  const flow = kim.orch.flow;
+  assert.deepEqual([flow.dirs.size, flow.drafts.size, flow.agreedRevs.size, flow.applied.size], [0, 0, 0, 0]);
+  let s = kim.state();
+  assert.deepEqual([s.direction.draft, s.direction.rev, s.myStyle.applied], [null, 0, []]);
+  await flow.checkOnce(8); await settle(kim);
+  s = kim.state();
+  assert.equal(s.direction.rev, 1, 'B reads the posted direction');
+  assert.equal(s.direction.draft, null, "never A's unposted draft");
+  // leaving a room drops its habit marks too
+  flow.applied.set(8, ['s2']);
+  flow.dropRoom(8);
+  assert.equal(flow.applied.has(8), false);
 });

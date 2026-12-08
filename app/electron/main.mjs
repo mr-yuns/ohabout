@@ -2726,7 +2726,7 @@ async function wipeLiveAccount() {
   soloSlots.clear();
   mentions.clear();
   acpPool.closeAll();
-  myStyle.candidates.clear(); // 내 방식의 반복 횟수(이 Mac 의 잠긴 파일과 메모리)도 지워요. 다음 셈이 지운 횟수를 다시 쓰지 않게
+  wipeMyStyleLocal(myStyle); // 내 방식의 반복 횟수(이 Mac 의 잠긴 파일과 메모리)와 열린 물음(안의 채널 맥락)도 지워요. 다음 셈이 지운 횟수를 다시 쓰지 않게
   orchestrator.solo.wipe(); // 도는 홈 작업을 멈추고 메모리를 비운 뒤 홈 세션의 이름·폴더 정보를 지움(Claude·Codex 의 세션 자체는 그 앱의 것이라 지우지 않음)
   planRoutines(); // 예약 작업도 홈 세션 정보와 함께 지워졌으니 타이머를 멈춤
   if (orchestrator.me) {
@@ -2745,6 +2745,15 @@ async function wipeLiveAccount() {
   if (orchestrator.me) delete handled[orchestrator.handledKey()];
   store.set('handled', handled);
   orchestrator.handled = new Set();
+}
+// 내 방식에서 이 Mac 에만 있는 것: 반복 횟수(잠긴 파일과 메모리), 열린 "다음에도 이렇게 할까요?" 물음과 그 안전 맥락(지침·이름), 본 합의 표시.
+// 물음이 떠 있던 채널에는 흐름 상태를 다시 보내 카드를 거둬요. 서버의 style:mine(저장한 항목)은 그대로예요.
+function wipeMyStyleLocal(ms) {
+  const rooms = [...ms.asks.keys()];
+  ms.candidates.clear();
+  ms.asks.clear();
+  ms.seen.clear();
+  for (const roomId of rooms) try { ms.onAsk(roomId); } catch { /* the next state build drops it */ }
 }
 // 이 Mac 에서 내 자료 지우기: 위를 지운 뒤 이 Mac 의 공용 기록(ACP 대화·이어 가기 정보·임시 파일)도 지우고, 계속 쓰는 계정이면 빈 색인·보관소로 다시 시작합니다.
 async function wipeLocalData() {

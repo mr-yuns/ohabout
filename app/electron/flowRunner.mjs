@@ -354,8 +354,11 @@ export class FlowRunner {
   async personalFor(stages) {
     const ms = this.o.myStyle;
     if (!ms) return [];
+    const gen = ms.gen;
+    const meId = this.o.me?.id;
     try {
       if (!ms.known) await ms.load().catch(() => null);
+      if (gen !== ms.gen || this.o.me?.id !== meId) return []; // another account now: never its items in this account's prompt
       const safe = (ms.activeItems() || []).map((x) => styleSafe(x, {})).filter(Boolean);
       return pickPersonal(safe, stages);
     } catch (e) {
@@ -374,9 +377,15 @@ export class FlowRunner {
     const ms = this.o.myStyle;
     const meId = this.o.me?.id;
     if (!ms || !Number.isSafeInteger(meId)) return;
+    // The agreement as seen now, and who saw it. The account may change while the store loads (sign-out → sign-in): then nothing is counted,
+    // because cached() would open the next account's copy and count this account's rows into it.
+    const d = this.dirs.get(roomId);
+    const gen = ms.gen;
+    const still = typeof this.o.roomGuard === 'function' ? this.o.roomGuard(roomId) : () => true;
+    const same = () => gen === ms.gen && still() && this.o.me?.id === meId;
     try {
       if (!ms.known) await ms.load().catch(() => null);
-      const d = this.dirs.get(roomId);
+      if (!same()) return;
       const room = d?.room;
       if (!room?.direction?.rows?.length || room.directionLocked || room.guideLocked || room.directionRev !== rev || !ms.learnOn()) return;
       const sourceTexts = (this.currentBrief(roomId)?.sourceTexts || []).flatMap((x) => [x?.url, x?.text]).filter((x) => typeof x === 'string' && x);
@@ -386,7 +395,7 @@ export class FlowRunner {
     } catch (e) {
       appLog.warn('flow', 'my style: could not count an agreement', e);
     }
-    if (this.dirs.has(roomId)) this.report(roomId);
+    if (same() && this.dirs.has(roomId)) this.report(roomId);
   }
 
   // The current brief entry (this visit, guide and folder). null when there is none.
@@ -1391,6 +1400,11 @@ export class FlowRunner {
     this.seen.clear();
     this.seenAuto.clear();
     this.plain.clear();
+    // the channel direction and my style marks belong to this account: the next account on this Mac starts without them
+    this.dirs.clear();
+    this.drafts.clear();
+    this.agreedRevs.clear();
+    this.applied.clear();
   }
 
   /** 삭제된 방: 그 방의 예약·확인 창·기억을 지웁니다(도는 작업은 조정부가 멈춥니다). 다른 방은 그대로입니다. */
@@ -1405,7 +1419,7 @@ export class FlowRunner {
     const active = this.active.get(roomId);
     if (active) active.cancelled = true; // 줄 서 있던 흐름 작업은 시작하지 않습니다.
     this.cards.get(roomId)?.abort.abort(); // 방에서 나감·방 삭제: 떠 있는 확인 카드를 거둬요
-    for (const byRoom of [this.cards, this.lastRow, this.arrived, this.notes, this.quiet, this.followUps, this.told, this.timers, this.later, this.pauses, this.turns, this.open, this.active, this.sent, this.shown, this.waiting, this.swept, this.titles, this.given, this.seen, this.seenAuto, this.checking, this.dirs, this.drafts, this.agreedRevs]) byRoom.delete(roomId);
+    for (const byRoom of [this.cards, this.lastRow, this.arrived, this.notes, this.quiet, this.followUps, this.told, this.timers, this.later, this.pauses, this.turns, this.open, this.active, this.sent, this.shown, this.waiting, this.swept, this.titles, this.given, this.seen, this.seenAuto, this.checking, this.dirs, this.drafts, this.agreedRevs, this.applied]) byRoom.delete(roomId);
     for (const rooms of [this.dirty, this.joinOpen, this.unshown, this.missed, this.plain]) rooms.delete(roomId);
     // [시작] 처리 중 표시(starting)는 지우지 않고(그 [시작]이 finally 에서 풀어요) 세대만 올려, 처리 중이던 [시작]이 카드를 띄우거나 줄에 서지 않게 해요.
     this.gen.set(roomId, (this.gen.get(roomId) || 0) + 1);

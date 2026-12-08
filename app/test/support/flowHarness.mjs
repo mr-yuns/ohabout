@@ -3,7 +3,7 @@ import { t } from '../../core/i18n/index.mjs';
 // 작업 흐름 시험용: 메모리 안의 가짜 방 서버와, 가짜 연결·가짜 AI 를 꽂은 실제 조정부(Orchestrator)를 만듭니다.
 // 방 서버의 할 일·단계 넘기기·질문·답 규칙은 server/src/server.js 의 것을 필요한 만큼만 흉내 냅니다(잠그기·풀기는 없음: 조정부는 푼 값을 받음).
 import { registerHooks } from 'node:module';
-import { randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
@@ -813,22 +813,38 @@ export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.ro
 }
 
 /**
- * One person's "my style" on their Mac (electron/myStyle.mjs MyStyle) over the FakeServer's /api/me/sealed, kept in memory (no device copy,
- * counts not written). Give the same one to that person's apps in several channels (FakeServers sharing one FakeSealed).
+ * One person's "my style" on their Mac (electron/myStyle.mjs MyStyle) over the FakeServer's /api/me/sealed. Give the same one to that person's
+ * apps in several channels (FakeServers sharing one FakeSealed).
+ * dir: '' keeps everything in memory (no device copy, counts not written). A folder gives the real Mac paths under it: the sealed device copy
+ *   (<dir>/botmem/…/<userId>/style-mine.json) and the sealed count file (<dir>/scope/<userId>/style-candidates.bin, a test device key).
+ * signIn(user): the account on this Mac changes (each user has its own key pair); with reset() this is the real sign-out → sign-in path.
+ * gate: a promise every server call waits for first (holds a load in flight); calls counts the calls that reached it.
  * observed: every observe() call { roomId, rev, rows }.
  */
-export function fakeMyStyle(server, user, { now = Date.now } = {}) {
-  const keys = generateKeyPair();
-  const conn = server.connect(user);
+export function fakeMyStyle(server, user, { now = Date.now, dir = '' } = {}) {
+  const keyring = new Map();
+  const keysOf = (u) => { if (!keyring.has(u.id)) keyring.set(u.id, generateKeyPair()); return keyring.get(u.id); };
+  let current = user;
   const listeners = new Set();
+  const lock = randomBytes(32); // a stand-in for this Mac's device key (sealLocal / openLocal contract: bytes in, bytes out)
+  const seal = (_room, kind, bytes) => { const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', lock, iv); c.setAAD(Buffer.from(kind)); const ct = Buffer.concat([c.update(Buffer.from(bytes)), c.final()]); return Buffer.concat([iv, c.getAuthTag(), ct]); };
+  const open = (_room, kind, blob) => { const b = Buffer.from(blob); const d = createDecipheriv('aes-256-gcm', lock, b.subarray(0, 12)); d.setAAD(Buffer.from(kind)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]); };
   const ms = new MyStyle({
-    api: (method, path, body) => conn.api(method, path, body),
-    me: () => ({ userId: user.id, publicKey: keys.publicKey, privateKey: keys.privateKey }),
-    root: () => '', server: () => 'ohabout-test', candidatesDir: () => '', seal: () => null, open: () => null, now,
+    api: async (method, path, body) => {
+      ms.calls += 1;
+      if (ms.gate) await ms.gate;
+      return server.connect(current).api(method, path, body);
+    },
+    me: () => (current ? { userId: current.id, publicKey: keysOf(current).publicKey, privateKey: keysOf(current).privateKey } : null),
+    root: () => (dir ? join(dir, 'botmem') : ''), server: () => 'ohabout-test',
+    candidatesDir: () => (dir && current ? join(dir, 'scope', String(current.id)) : ''), seal: dir ? seal : () => null, open: dir ? open : () => null, now,
     onAsk: (roomId) => { for (const fn of listeners) fn(roomId); },
   });
   ms.listeners = listeners;
-  ms.keys = keys;
+  ms.keys = keysOf(user);
+  ms.calls = 0;
+  ms.gate = null;
+  ms.signIn = (u) => { current = u; };
   ms.observed = [];
   const observe = ms.observe.bind(ms);
   ms.observe = (roomId, rev, rows, ctx) => { ms.observed.push({ roomId, rev, rows }); return observe(roomId, rev, rows, ctx); };
