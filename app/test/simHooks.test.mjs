@@ -425,3 +425,37 @@ test('tap: a real file is created with mode 0600 and holds one JSON line per run
     assert.deepEqual(readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [{ roomId: 3, purpose: 'work', prompt: 'line\ntwo', runner: 'claude' }]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('orchestrator: deps.promptTap wraps this.runners (claude, codex, acp) so every run appends its prompt first; without it the runners are the given ones', async () => {
+  const me = { id: 7, name: 'Me' };
+  const { Orchestrator } = await import('../electron/orchestrator.mjs');
+  const make = (extra) => {
+    const server = new FakeServer({ stages: [{ id: 's', label: 'Dev' }], members: [{ userId: me.id, name: me.name, ai: 'claude' }], flow: false });
+    const disk = fakeDisk();
+    const order = [];
+    const mk = (id) => async (o) => { order.push(`run ${id}`); return { text: id, sessionId: 's', blocked: [], o }; };
+    const runners = { claude: mk('claude'), codex: mk('codex'), acp: mk('acp') };
+    const orch = new Orchestrator({ connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, deps: { store: disk.store, logs: disk.logs, runners, ...extra(order) } });
+    return { orch, order, runners };
+  };
+  const plain = make(() => ({}));
+  assert.equal(plain.orch.runners.claude, plain.runners.claude);
+  const dir = mkdtempSync(join(tmpdir(), 'tap-orch-'));
+  try {
+    const file = join(dir, 'tap.jsonl');
+    const tapped = make(() => ({ promptTap: file }));
+    assert.notEqual(tapped.orch.runners.claude, tapped.runners.claude);
+    await tapped.orch.runners.claude({ mode: 'chat', scope: 'room:5', prompt: 'P-claude' });
+    await tapped.orch.runners.codex({ mode: 'summary', prompt: 'P-codex' });
+    await tapped.orch.runners.acp({ agent: 'kiro', scope: 'room:6', prompt: 'P-acp' });
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [
+      { roomId: 5, purpose: 'chat', prompt: 'P-claude', runner: 'claude' }, { roomId: null, purpose: 'summary', prompt: 'P-codex', runner: 'codex' }, { roomId: 6, purpose: '', prompt: 'P-acp', runner: 'acp' }]);
+    assert.deepEqual(tapped.order, ['run claude', 'run codex', 'run acp']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('main.mjs passes the prompt tap file of the dev sim hooks to the orchestrator deps', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /deps: \{[^\n]*promptTap: simHooks\.promptTap \|\| undefined,/);
+});

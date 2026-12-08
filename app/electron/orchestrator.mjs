@@ -80,6 +80,7 @@ import { has, koT, t } from '../core/i18n/index.mjs';
 import { jobLabel, shownJobLabel } from '../core/jobLabel.mjs';
 import { sharedText } from '../core/l10n.mjs';
 import { localError } from './localError.mjs';
+import { tapRunners } from './simHooks.mjs';
 import { keyedFriendly } from './keyedError.mjs';
 
 // 도구 하나만 취소해도, 그 도구가 속한 차례 전체를 중지해도 대기 중인 요청을 거둡니다.
@@ -219,6 +220,7 @@ export class Orchestrator extends EventEmitter {
     // shell·codexShell: ! 셸 모드(내가 친 명령을 실행, ai/shell.mjs·ai/codex.mjs 의 codexShell)
     // side·codexSide: 곁 질문(본 세션 기록을 바꾸지 않는 일회용 질문, #10)
     this.runners = { claude: runClaude, codex: runCodex, shell: runShell, codexShell, claudeSide, codexSide, ...(deps.runners || {}) };
+    if (deps.promptTap) this.runners = tapRunners(this.runners, deps.promptTap); // dev sim hook (ROOM_TEST_PROMPT_TAP): each run's prompt goes to a local 0600 file first
     this.sides = new Map(); // 범위 → 도는 곁 질문들의 AbortController(곁 질문 칸을 닫으면 멈춤)
     this.shellNoteRevision = new Map();
     this.shellNotes = new Map(); // 범위 → 다음 요청에 붙일 셸 명령과 출력(ohabout 이 실행한 것만, 메모리)
