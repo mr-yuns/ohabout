@@ -233,7 +233,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
     );
     // 실행부가 알려 준 까닭(stderr 끝, 비밀값은 가림)은 접어 두고 펼쳐 볼 수 있게 합니다.
     const more = e.detail ? <details className="ai-err-detail"><summary>{t('ai.chat.details')}</summary><pre>{e.detail}</pre></details> : null;
-    return parts.length || e.changed?.length || more ? <div className="ai-reply"><TurnParts parts={parts} sid={sid} took={took} answer={false} onToast={onToast} /><ChangedFiles parts={parts} changed={e.changed} sid={sid} />{line}{more}</div> : line;
+    return parts.length || e.changed?.length || more ? <div className="ai-reply"><TurnParts parts={parts} sid={sid} took={took} answer={false} failed onToast={onToast} /><ChangedFiles parts={parts} changed={e.changed} sid={sid} />{line}{more}</div> : line;
   }
   function shared(opts) {
     setBox(null);

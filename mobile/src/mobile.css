@@ -766,6 +766,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-step.open .ai-step-target { white-space: normal; overflow-wrap: anywhere; } /* 누르면 길게 잘린 대상이 모두 보임 */
 .ai-step-state { flex: none; color: var(--sub); font-variant-numeric: tabular-nums; }
 .ai-step-state.error, .ai-step-state.denied { color: var(--danger-ink); } /* 실패·거절 수(Mac 의 .part-state 와 같은 색) */
+.ai-work:not(.failed) .ai-work-head .ai-step-state:is(.error, .denied) { color: var(--sub); } /* 성공한 차례의 접은 줄에서는 중간 실패 수를 흐리게, 실패·중지한 차례만 빨갛게(Mac 과 같게, S2) */
 .ai-step.sub { padding-left: .8rem; }
 .ai-step-kids { margin: 0 0 .2rem .55rem; padding-left: .55rem; border-left: 1px solid var(--line); }
 .ai-step-text { margin: .1rem 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -777,6 +777,9 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
     const draw = (mode) => renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 192_000, mode }));
     const normal = draw('normal');
     assert.doesNotMatch(normal, /ai-work/);
+    // 실패·중지한 차례만 접은 줄의 실패 수를 빨갛게(.failed), 성공한 차례는 흐리게(최종 검토 S2)
+    assert.match(renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 1000, mode: 'compact', failed: true })), /class="ai-work failed"/);
+    assert.match(renderToStaticMarkup(React.createElement(TurnParts, { id: 'x', parts: TURN, took: 1000, mode: 'compact' })), /class="ai-work"/);
     assert.match(normal, /파일 2개 읽음 · 명령 1개 실행함 · 파일 1개 고침 · 승인 1번/, '이어진 일은 한 줄로 접힘');
     const verbose = draw('verbose');
     assert.doesNotMatch(verbose, /ai-work/);

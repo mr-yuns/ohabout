@@ -12,7 +12,7 @@ const src = (p) => new URL(`../src/${p}`, import.meta.url).pathname;
 const entry = path.join(dir, 'entry.jsx');
 fs.writeFileSync(entry, [
   `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
-  `export { ApprovalDock, Docked, PartList, TodoStrip, TurnParts } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
+  `export { ApprovalDock, Docked, PartList, PartsView, TodoStrip, TurnParts } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
   `export { AiChat } from ${JSON.stringify(src('components/AiChat.jsx'))};`,
   `export { dockedGroup, dockedWaitText, dockIndex, dockParts, dockStep, todoStrip } from ${JSON.stringify(src('lib/aiParts.js'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
@@ -192,4 +192,16 @@ test('단계 줄은 답 글보다 흐리게(바뀐 파일 카드는 그대로), 
   assert.match(css, /\.ai-log \.part-files \.part-diff \.part-head \.part-label \{ font-weight: 500; color: var\(--ink-2\); \}/);
   const phone = fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8');
   assert.match(phone, /\.ai-step-label \{[^}]*font-weight: 400; color: var\(--sub\); \}/);
+});
+
+test('성공한 차례의 접은 줄은 중간 실패 수를 흐리게, 실패·중지한 차례만 빨갛게(최종 검토 S2)', () => {
+  const work = [{ id: 'c1', kind: 'tool', group: 'command', status: 'error', label: 'x', target: 'npm test' }, { id: 'c2', kind: 'tool', group: 'command', status: 'done', label: 'x', target: 'npm test' }, { id: 't', kind: 'text', text: '고쳤어요.' }];
+  const fold = (failed) => draw('ko', React.createElement(m.PartsView.Provider, { value: 'compact' }, React.createElement(m.TurnParts, { parts: work, sid: 's', took: 1000, answer: false, failed, onToast() {} })));
+  assert.match(fold(false), /class="part part-work"[\s\S]*class="part-state error"/);
+  assert.match(fold(true), /class="part part-work failed"/);
+  const css = fs.readFileSync(src('styles.css'), 'utf8');
+  assert.match(css, /\.part-work:not\(\.failed\) > \.part-head-row > \.part-head \.part-state:is\(\.error, \.denied\) \{ color: var\(--sub\); \}/);
+  assert.match(fs.readFileSync(src('components/AiChat.jsx'), 'utf8'), /<TurnParts parts=\{parts\} sid=\{sid\} took=\{took\} answer=\{false\} failed onToast/, '오류·중지 줄의 차례는 failed');
+  const phone = fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8');
+  assert.match(phone, /\.ai-work:not\(\.failed\) \.ai-work-head \.ai-step-state:is\(\.error, \.denied\) \{ color: var\(--sub\); \}/);
 });

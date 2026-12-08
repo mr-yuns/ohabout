@@ -239,7 +239,7 @@ export function QuestionCard({ p }) {
 
 // 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 접은 한 줄·단계 줄로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
 function Work({ e, ai, me, mode, answer }) {
-  if (e.parts?.length) return <TurnParts id={e.id} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} counts={e.counts || null} ai={ai} me={me} />;
+  if (e.parts?.length) return <TurnParts id={e.id} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} counts={e.counts || null} ai={ai} me={me} failed={e.type === 'error'} />;
   if (!e.note) return null;
   return e.type === 'error' ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p>
     : <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p>;
