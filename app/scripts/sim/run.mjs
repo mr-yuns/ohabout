@@ -228,10 +228,12 @@ export function stageOf(row, { lastStageDone = false } = {}) {
  *          the app's report (checkAi login 'needed') during the run and marks the person unverified then
  */
 const AT_RUN = { by: 'at-run' };
+/** A CLI status answer read by its row: signed-out first (so "Not logged in" is never read as "logged in"), then signed-in, else left to the run. */
+export const cliLogin = (how, text) => (how.no.test(text) ? 'needed' : how.yes.test(text) ? 'logged-in' : 'at-run');
 export const LOGIN_CHECKS = {
   claude: { by: 'app' }, codex: { by: 'app' },
-  cursor: { by: 'cli', args: ['status'], yes: /Logged in/i, no: /not logged in|please log in|login required/i },
-  kiro: { by: 'cli', args: ['whoami'], yes: /Logged in/i, no: /not logged in|please log in|login required/i },
+  cursor: { by: 'cli', args: ['status'], yes: /(?<!not\s)logged in/i, no: /not logged in|please log in|login required/i },
+  kiro: { by: 'cli', args: ['whoami'], yes: /(?<!not\s)logged in/i, no: /not logged in|please log in|login required/i },
   copilot: AT_RUN, gemini: AT_RUN, antigravity: AT_RUN, grok: AT_RUN, opencode: AT_RUN, opencode2: AT_RUN, 'qwen-code': AT_RUN, kimi: AT_RUN,
   droid: AT_RUN, goose: AT_RUN, aug: AT_RUN, cline: AT_RUN, kilo: AT_RUN, hermes: AT_RUN, devin: AT_RUN, codebuddy: AT_RUN, 'mimo-code': AT_RUN, omp: AT_RUN,
 };
@@ -426,7 +428,7 @@ async function realLogin(id, bin) {
   if (how.by === 'cli') {
     let o = '';
     try { const { stdout, stderr } = await run(bin, how.args, { timeout: 15000 }); o = `${stdout}${stderr}`; } catch (e) { o = `${e.stdout || ''}${e.stderr || ''}`; }
-    return how.yes.test(o) ? 'logged-in' : how.no.test(o) ? 'needed' : 'at-run';
+    return cliLogin(how, o);
   }
   return 'at-run';
 }

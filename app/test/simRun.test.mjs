@@ -9,7 +9,7 @@ import {
   parseArgs, twistDue, updateTwists, dueTwistsFor, carryTwists, shouldStep, applyStep, stateLine, cardsOf,
   checkPlatform, buildResult, isolateConfig, writeMaterials, approvedCards, personaView, emailsFor, hooksConfirmed,
   stageOf, newPeople, fileName, parentSessionEnv, DEAD_END_STREAK, ISOLATE_SERVER,
-  noteKey, stepBudgetHit, limitsOf, modelTimeout, LIMIT_DEFAULTS, LOGIN_CHECKS, appSaysSignedOut, hideSecrets, redactStep, SECRET, trimEvents, isApproveName,
+  noteKey, stepBudgetHit, limitsOf, modelTimeout, LIMIT_DEFAULTS, LOGIN_CHECKS, cliLogin, appSaysSignedOut, hideSecrets, redactStep, SECRET, trimEvents, isApproveName,
 } from '../scripts/sim/run.mjs';
 import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { saveCheckpoint, loadCheckpoint, CHECKPOINT_FILE } from '../scripts/sim/checkpoint.mjs';
@@ -236,6 +236,14 @@ test('login checks: one entry per chat platform (data, no name branches); the ap
   for (const [id, c] of Object.entries(LOGIN_CHECKS)) {
     assert.ok(['app', 'cli', 'at-run'].includes(c.by), id);
     if (c.by === 'cli') assert.ok(Array.isArray(c.args) && c.yes instanceof RegExp && c.no instanceof RegExp, id);
+  }
+  const cli = Object.entries(LOGIN_CHECKS).filter(([, c]) => c.by === 'cli');
+  assert.ok(cli.length >= 2);
+  for (const [id, c] of cli) {
+    for (const text of ['Not logged in', 'not logged in. Run login first.', 'Error: Please log in', 'login required']) assert.equal(cliLogin(c, text), 'needed', `${id}: ${text}`);
+    for (const text of ['Logged in as x', '✓ logged in as x@example.com']) assert.equal(cliLogin(c, text), 'logged-in', `${id}: ${text}`);
+    assert.equal(cliLogin(c, 'something else'), 'at-run', `${id}: an unclear answer is left to the run`);
+    assert.equal(c.yes.test('Not logged in'), false, `${id}: the signed-in pattern does not match a signed-out answer`);
   }
   assert.equal(LOGIN_CHECKS.claude.by, 'app');
   assert.equal(LOGIN_CHECKS.codex.by, 'app');
