@@ -240,3 +240,16 @@ export function leftoversDiscardAllText(n) {
   const button = t('desktop.dialog.leftoversDiscardAll.button');
   return { message: t('desktop.dialog.leftoversDiscardAll.message', { n }), approve: button, danger: true, buttons: [button, t('common.cancel')] };
 }
+
+/**
+ * 변경 사항 창의 되돌리기 확인 창(gitReview.mjs reviewAct 의 confirm). info: { kind: 'file'|'hunk'|'all', name(폴더 안 경로), n, fresh(새 파일이 있음) }.
+ * 질문 한 줄 + "되돌릴 수 없어요."(새 파일이 있으면 휴지통으로 옮긴다는 한 줄 더). 파일 이름은 마지막 부분만, 길면 줄여요.
+ */
+export function reviewRevertText(info = {}) {
+  const file = String(info.name || '').split('/').pop();
+  const name = shown(file, 60) || shown(info.name, 60);
+  const ask = info.kind === 'all' ? t('desktop.dialog.review.all', { n: Number(info.n) || 0 }) : t(info.kind === 'hunk' ? 'desktop.dialog.review.hunk' : 'desktop.dialog.review.file', { name });
+  const lines = [ask, t('desktop.dialog.review.cant'), ...(info.fresh ? [t('desktop.dialog.review.trash')] : [])];
+  const button = t('desktop.dialog.review.approve');
+  return { message: lines.join('\n'), approve: button, danger: true, buttons: [button, t('common.cancel')] };
+}

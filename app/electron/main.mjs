@@ -32,6 +32,7 @@ import { cleanRoutine, dueSlot, routineView, routineWake } from './soloRoutine.m
 import { MANAGE_ACTIONS, SOLO_MANAGE_MAX, homeFolderFile, homeMentionSkip, channelOf, chatKey } from './soloRunner.mjs';
 import { cleanScope } from './soloRange.mjs';
 import { gitInfo, gitRefs } from './gitInfo.mjs';
+import { REVIEW_FOLDERS_MAX, reviewActIn, reviewDiffIn, reviewInput, reviewListIn } from './gitReview.mjs';
 import { chatMarkdown, exportEntries, exportFileName } from './exportChat.mjs';
 import { localTranscript, workTurnRefs } from './exportScope.mjs';
 import { readUndoRecord } from './undo.mjs';
@@ -124,7 +125,7 @@ import { Scheduled, cleanPayload, afterFailure, sentLate, nextWake, itemView } f
 import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
 import { SHELL_LABEL, createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
-import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceDiscardText, folderWarnText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
+import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceDiscardText, folderWarnText, workspaceTakeoverText, leftoversDiscardAllText, reviewRevertText } from './dialogText.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { foreignTitleOf } from '../core/flowStart.mjs';
 import { QUIT_EXIT_MS, aiBusy, quitPlan } from './quitPlan.mjs';
@@ -3192,6 +3193,17 @@ handle('ai:gitRefs', async (rawRoom) => {
   if (!orchestrator.me || !folder || orchestrator.folderState(roomId) !== 'ok') return null;
   return gitRefs(folder).catch(() => null);
 });
+// 변경 사항 창(검토, gitReview.mjs): 폴더는 ai:gitInfo 와 같은 길(참고 폴더 + 추가 폴더)로 메인이 정하고, 화면은 폴더 번호·범위·경로·묶음 번호·지문만 보내요.
+// 바꾸는 요청은 로그인한 사람만, 되돌리기는 늘 메인의 확인 창을 거치고, 새 파일은 휴지통으로 옮겨요.
+const reviewRoomDirs = (roomId) => {
+  const folder = store.room(roomId).folder;
+  if (!orchestrator.me || !folder || orchestrator.folderState(roomId) !== 'ok') return [];
+  return [folder, ...orchestrator.extraFolders(roomId)].slice(0, REVIEW_FOLDERS_MAX);
+};
+const reviewWrite = { confirm: async (info) => (await confirmBox(reviewRevertText(info))).ok, trash: (path) => shell.trashItem(path) };
+handle('ai:reviewList', async (rawRoom, raw) => { const roomId = roomNo(rawRoom); return reviewListIn(reviewRoomDirs(roomId), reviewInput(raw)); });
+handle('ai:reviewDiff', async (rawRoom, raw) => { const roomId = roomNo(rawRoom); return reviewDiffIn(reviewRoomDirs(roomId), reviewInput(raw)); });
+handle('ai:reviewAct', async (rawRoom, raw) => { needUser(); const roomId = roomNo(rawRoom); return reviewActIn(reviewRoomDirs(roomId), reviewInput(raw, { act: true }), reviewWrite); });
 // 내 AI 입력칸의 "/" 목록: 그 방의 작업 폴더에서 그 AI 가 쓸 수 있는 명령·스킬·MCP(토큰을 쓰지 않는 조회, 잠깐 캐시)
 // force: 창을 새로 열었거나 AI 를 바꾼 뒤 처음 묻는 것이면 캐시를 건너뜁니다.
 function slashItems(roomId, ai, force = false) {
@@ -4888,6 +4900,11 @@ handle('solo:gitRefs', async (rawKey) => {
   const c = await orchestrator.solo.fileContext(soloNo(rawKey)).catch(() => null);
   return c?.cwd ? gitRefs(c.cwd).catch(() => null) : null;
 });
+// 변경 사항 창: 그 세션의 폴더 하나(solo:gitInfo 와 같은 판정, soloRunner.fileContext). 못 쓰면 폴더 없음.
+const reviewSoloDirs = async (rawKey) => { needUser(); const c = await orchestrator.solo.fileContext(soloNo(rawKey)).catch(() => null); return c?.cwd ? [c.cwd] : []; };
+handle('solo:reviewList', async (rawKey, raw) => { const req = reviewInput(raw); return reviewListIn(await reviewSoloDirs(rawKey), req); });
+handle('solo:reviewDiff', async (rawKey, raw) => { const req = reviewInput(raw); return reviewDiffIn(await reviewSoloDirs(rawKey), req); });
+handle('solo:reviewAct', async (rawKey, raw) => { const req = reviewInput(raw, { act: true }); return reviewActIn(await reviewSoloDirs(rawKey), req, reviewWrite); });
 handle('solo:stop', (key) => { needUser(); return orchestrator.cancel(soloNo(key)); });
 handle('solo:queue', async (rawKey, id, action) => {
   needUser();
