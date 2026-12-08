@@ -37,7 +37,8 @@ export async function until(cond, what = '조건') {
 export class FakeServer {
   constructor({ stages, members, guide = '', link = '', title = '주문 취소 개선', flow = true, createdBy = 0 }) {
     // flow: 이 방에서 작업 흐름을 켰는지. stageSeq·stageAt: 지금 단계에 들어온 번호와 때(단계가 바뀔 때마다 새로)
-    this.room = { id: 1, title, kind: 'feature', stage: stages[0].id, stages, archived: false, aiGuide: guide, link, flow, stageSeq: 1, stageAt: iso(), createdBy, planRevision: 0 };
+    this.room = { id: 1, title, kind: 'feature', stage: stages[0].id, stages, archived: false, aiGuide: guide, link, flow, stageSeq: 1, stageAt: iso(), createdBy, planRevision: 0,
+      direction: null, directionRev: 0, directionBy: null, directionAt: null }; // channel direction (opened shape, as content.mjs openRoom returns it)
     // aiStatus: 앱이 알린 값(ai_status). 앱을 켜지 않은 구성원은 offline 입니다.
     // online: 앱이 연결돼 있는지. flowApp: 그 앱이 작업 흐름을 지원하는지(flow_capable 을 알린 앱).
     // flowAuto: 그 앱이 알린 "내 AI 참여" 값('on'·'off'·'unset', 알리지 않았으면 '')
@@ -56,6 +57,9 @@ export class FakeServer {
     this.flowSent = []; // 받은 flow_status
     this.failQuestions = null; // 질문 올리기를 이 오류로 거절
     this.requests = [];
+    this.directionAnswers = []; // [{ userId, rev, rows, note, at }] (opened shape)
+    this.directionPuts = []; // accepted PUT /direction bodies { userId, baseRev, direction }
+    this.directionLines = []; // the "everyone agreed" system lines { userId, rev }
   }
 
   attach(userId, orch) {
@@ -175,6 +179,26 @@ export class FakeServer {
     return { passes: this.passes };
   }
 
+  // Channel direction, like server.js directionAnswersOut / directionChanged (plaintext: the app gets opened values).
+  directionAnswersOut() {
+    const rev = this.room.directionRev || 0;
+    return rev ? copy(this.directionAnswers.filter((a) => a.rev === rev)) : [];
+  }
+  directionChanged() {
+    const out = { room: copy(this.room), answers: this.directionAnswersOut() };
+    this.broadcast('direction.changed', out);
+    return copy(out);
+  }
+  directionStale() {
+    return refuse(409, 'stale', '그사이 방향이 바뀌었어요.', { directionRev: this.room.directionRev || 0, direction: copy(this.room.direction), directionKey: 0, directionBy: this.room.directionBy });
+  }
+  /** Puts a direction straight into the room (a direction someone posted earlier). */
+  setDirection(rows, { by = 1, solo = false, ai = true } = {}) {
+    const rev = (this.room.directionRev || 0) + 1;
+    Object.assign(this.room, { direction: { rev, basis: null, rows: copy(rows), ai, solo, by }, directionRev: rev, directionBy: by, directionAt: iso() });
+    return this.directionChanged();
+  }
+
   /** 그 사용자의 앱이 쓰는 연결(조정부의 connection 자리). */
   connect(user) {
     const server = this;
@@ -198,6 +222,7 @@ export class FakeServer {
         server.broadcast('member.flow', { userId: user.id, flow: payload.flow || '', flowTaskId: payload.taskId ?? null, flowAuto });
       },
       download: async () => Buffer.alloc(0),
+      openRoom: (room) => room, // content.mjs openRoom: the fake server keeps values in plaintext
       api: async (method, path, body) => {
         await Promise.resolve();
         if (!conn.connected) throw refuse(0, 'offline', '연결되지 않았어요.');
@@ -236,7 +261,7 @@ export class FakeServer {
           : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: 1, until: new Date(adv.until).toISOString() }] : [],
       };
     }
-    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: [], artifacts: [] };
+    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: [], artifacts: [], directionAnswers: this.directionAnswersOut() };
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?after=(\d+)$/.exec(path))) return { messages: this.messages.filter((x) => x.id > Number(m[1]) && !x.threadId).map((x) => this.messageOut(x)), hasNewer: false };
     // 앞·뒤 쪽 읽기(limit 포함): 서버의 messageWindow 처럼 방 본문의 글만, 한 쪽에 limit 개까지
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?(before|after)=(\d+)&limit=(\d+)$/.exec(path))) {
@@ -498,6 +523,41 @@ export class FakeServer {
       if (left && b.force !== true) throw refuse(409, 'open_tasks', `끝나지 않은 할 일이 ${left}개 있어요.`, { open: left });
       this.enter(stages[at + 1].id);
       return { room: this.room };
+    }
+    // Channel direction (server.js PUT /direction and POST /direction/answers, plaintext): changes only on the current rev, else 409 stale with the current value.
+    if (method === 'PUT' && path === '/api/rooms/1/direction') {
+      if (!me) throw refuse(403, 'not_member', '이 방의 구성원만 쓸 수 있어요.');
+      if (!Number.isSafeInteger(b.baseRev) || b.baseRev < 0 || !b.direction || !Array.isArray(b.direction.rows)) throw refuse(400, 'bad_direction', '방향 내용이 올바르지 않아요.');
+      if (b.direction.rows.some((r) => !Number.isSafeInteger(r?.since) || r.since < 1 || r.since > b.baseRev + 1)) throw refuse(400, 'bad_direction', '방향 내용이 올바르지 않아요.'); // content.mjs #sealDirection
+      if (b.baseRev !== (this.room.directionRev || 0)) throw this.directionStale();
+      const rev = b.baseRev + 1;
+      const d = b.direction;
+      Object.assign(this.room, { direction: { rev, basis: d.basis ?? null, rows: copy(d.rows), ai: d.ai ?? null, solo: !!d.solo, by: user.id }, directionRev: rev, directionBy: user.id, directionAt: iso() });
+      this.directionPuts.push({ userId: user.id, baseRev: b.baseRev, direction: copy(d) });
+      return this.directionChanged();
+    }
+    if (method === 'POST' && path === '/api/rooms/1/direction/answers') {
+      if (!me) throw refuse(403, 'not_member', '이 방의 구성원만 쓸 수 있어요.');
+      const rev = this.room.directionRev || 0;
+      if (!rev || !this.room.direction || b.rev !== rev) throw this.directionStale();
+      const ids = new Set(this.room.stages.map((s) => s.id));
+      const rows = b.rows;
+      const bad = () => refuse(400, 'bad_direction', '방향 내용이 올바르지 않아요.');
+      if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw bad();
+      const keys = Object.keys(rows);
+      if (!keys.length || keys.length > 12 || keys.some((k) => !ids.has(k) || !['agree', 'change', 'object'].includes(rows[k]))) throw bad();
+      const old = this.directionAnswers.find((a) => a.userId === user.id && a.rev === rev);
+      const merged = Object.fromEntries(Object.entries({ ...(old?.rows || {}), ...rows }).filter(([k]) => ids.has(k)));
+      let note = old?.note || '';
+      if (b.note === '') note = '';
+      else if (b.note !== undefined && b.note !== null) note = String(b.note);
+      const needsNote = (r) => Object.values(r).some((v) => v !== 'agree');
+      if (needsNote(rows) && !(typeof b.note === 'string' && b.note !== '')) throw bad();
+      if (needsNote(merged) && !note) throw bad();
+      this.directionAnswers = [...this.directionAnswers.filter((a) => a !== old), { userId: user.id, rev, rows: merged, note, at: iso() }];
+      const everyAgree = ids.size > 0 && [...ids].every((k) => merged[k] === 'agree');
+      if (b.agreedNow === true && everyAgree && !this.directionLines.some((l) => l.rev === rev)) this.directionLines.push({ userId: user.id, rev });
+      return this.directionChanged();
     }
     throw refuse(404, 'not_found', `가짜 서버가 모르는 요청: ${method} ${path}`);
   }

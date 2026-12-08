@@ -15,14 +15,16 @@
 //   flow.wait(할 일 → 올린 질문 번호·질문받은 사람·어디까지 답을 봤는지), flow.live(이어 볼 것이 남았는지)
 // "단계 방문"은 단계 번호와 방의 stageSeq 를 묶은 열쇠입니다(같은 단계에 다시 들어오면 새로 시작).
 import {
-  advanceCheck, advanceQuestion, answerBasis, briefPrompt, briefWaits, dependencyKey, uniqueHeld, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, parseBriefAnswer, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
+  advanceCheck, advanceQuestion, answerBasis, briefPrompt, checkDirectionDiff, checkDirectionQuotes, briefWaits, dependencyKey, uniqueHeld, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, parseBriefAnswer, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
   questionTargets, relativePaths, repliedQuestion, resolveQuestions, sensitiveReason, visitKey, workPrompt, SELF_ANSWER_MAX, SELF_ANSWERS_MAX,
   FAILS_MAX, HANDOFF_MAX, PLAN_ITEMS_MAX, PLAN_QUESTIONS_MAX, PLAN_TRIES_MAX, PLAN_WHY, TASK_NOTE_MAX, TASK_TITLE_MAX, WAIT_QUESTIONS_MAX, WORK_QUESTIONS_MAX,
 } from './flow.mjs';
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import * as appLog from './appLog.mjs';
 import { scopedAiOptions, storedAiOptions, runAiOptions } from './aiOptions.mjs';
-import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, planCards, sourceStatus, takeJson, withCards } from './flowBrief.mjs';
+import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, directionDiff, directionDraft, planCards, sourceStatus, takeJson, withCards } from './flowBrief.mjs';
+import { DIRECTION_ROWS_MAX, ROW_TEXT_MAX, agreedShape, cleanRows, directionStatus, mineOf, withSince } from './direction.mjs';
 import { stoppedBy } from './aiError.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
 import { sentTaskNote, sentTaskTitle } from '../core/content.mjs';
@@ -36,7 +38,7 @@ import { linkList } from './roomLink.mjs';
 import { strongerKind } from './workspaceJournal.mjs';
 import { readQuestionActivity } from './questionActivity.mjs';
 import { uncertainPost } from './postReceipt.mjs';
-import { ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageLabel as stageNameOf, stageResponders, taskCreator } from './stageRoles.mjs';
+import { ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, roleKey, stageLabel as stageNameOf, stageResponders, taskCreator } from './stageRoles.mjs';
 import { has, t, t as tr } from '../core/i18n/index.mjs'; // tr: 할 일을 t 로 부르는 자리에서 씀
 import { l10nLang, sharedText } from '../core/l10n.mjs';
 import { jobLabel } from '../core/jobLabel.mjs';
@@ -91,7 +93,34 @@ const taskPatch = (task, patch) => Number.isSafeInteger(task?.revision) && task.
   : patch;
 
 // 남겨 둔 [지시 더하기] 목록: [{ text, at }](at: 남긴 때, 이 Mac 시각). 시각이 없는 3차 전 개발판 값(글만)은 견줄 수 없어 그대로 담아요(at 없음).
+// Channel direction (piece 1). The server caps a sealed direction at 64000 (server.js SEALED_DIRECTION_MAX), below the app-wide SEALED_MAX,
+// so the runner checks the sealed size before PUT. The estimate follows e2ee.encryptText: "v1." + base64(nonce 12) + "." + base64(text + tag 16).
+const DIRECTION_SEALED_MAX = 64000;
+const sealedSize = (value) => 20 + 4 * Math.ceil((Buffer.byteLength(JSON.stringify(value), 'utf8') + 16) / 3);
+const DIRECTION_ANSWERS = ['agree', 'change', 'object'];
+const directionError = (code) => friendly(t(`errors.${code}`), code); // code: 'direction_stale' | 'bad_direction' (the screen maps them to its own toast)
+const soloOf = (members) => (members || []).filter((m) => m && !m.disabled).length === 1; // same test as briefPrompt's solo
+// The brief entry's own draft, while it is not posted or discarded yet.
+const briefDraft = (entry) => (entry?.direction?.rows?.length && !entry.directionPosted && !entry.directionDropped ? entry.direction : null);
+const rowSig = (r) => JSON.stringify({ ...r, since: 0 }); // same comparison as withSince
+
 const carriedOf = (all, taskId) => ((all || {})[taskId] || []).map((x) => (typeof x === 'string' ? { text: x } : x)).filter((x) => x && typeof x.text === 'string');
+
+// The one-row revise prompt (a tool-less once/safe run). Members' text goes in data fences.
+function reviseRowPrompt({ row, stage, instruction, members, guide = '', brief = '' }) {
+  const who = Number.isSafeInteger(row.decider?.userId) ? members.find((m) => m.userId === row.decider.userId)?.name || '' : row.decider?.role || '';
+  return [
+    'Rewrite one row of this channel\'s direction: for one stage, what to make, who decides it and what "done" looks like. Use only what the channel guide and the base document below say.',
+    `Stage (data):\n${fence(oneLineName(stage.label || stage.id, 40))}`,
+    `Current row (data):\n${fence(JSON.stringify({ produce: row.produce || '', decider: who, done: row.done || '' }))}`,
+    `What the person asked for (data):\n${fence(instruction)}`,
+    String(guide || '').trim() ? `Channel guide (data):\n${fence(String(guide).slice(0, 8000))}` : '',
+    String(brief || '').trim() ? `Base document (data):\n${fence(String(brief).slice(0, 8000))}` : '',
+    'Answer with one ```json block only:',
+    '{"row":{"produce":"","decider":"","done":"","quotes":[{"src":"guide","text":""}],"certainty":"sure"}}',
+    `Write each field in the same language as the current row, within ${ROW_TEXT_MAX} characters. decider is a stage role name or one member name ("" if unknown). quotes copy the guide or base document word for word (up to 2); when there is no such text, use [] and "guess". Do not make up quotes.`,
+  ].filter(Boolean).join('\n\n');
+}
 
 export class FlowRunner {
   /**
@@ -148,6 +177,9 @@ export class FlowRunner {
     this.starting = new Set(); // roomId: [시작]을 처리하는 중(같은 방의 두 번째 [시작]은 busy)
     this.gen = new Map(); // roomId → 세대: 방에서 나가거나 방이 지워지면(dropRoom) 올려요. 그 전에 시작한 [시작]은 카드를 띄우거나 줄에 서기 전에 멈춰요.
     this.told = new Map(); // roomId → Set('taskId:why:arrival'): 이미 알린 도착(같은 뜻의 도착은 다시 알리지 않고, 뜻이 바뀐 새 도착은 알림)
+    this.dirs = new Map(); // roomId → { room: { direction, directionRev, directionLocked, stages }, members, answers }: the last seen channel direction
+    this.drafts = new Map(); // roomId → { id, rows, ai, person, baseRev }: a revision made by [이 줄 고치기], kept in memory until posted or discarded
+    this.agreedRevs = new Map(); // roomId → Set(rev): revs the directionAgreed signal was already given for (memory only)
   }
 
   // ---------- 이 Mac 에 두는 값
@@ -237,6 +269,29 @@ export class FlowRunner {
       // [시작]·[지시 더하기]는 작업 공간 플랫폼의 준비로(4단계, 봇 플랫폼과 따로). 작업 공간이 없으면 위와 같아요.
       ...(this.o.workspaceAi ? { wsReady: this.o.isReady(roomId, this.o.workspaceAi(roomId)), wsNotReady: this.o.notReadyReason(roomId, this.o.workspaceAi(roomId)) } : {}),
       brief: this.briefView(roomId), // 지금 기준 문서의 자료 읽기 상태와 채널 이해 요약(확인 대기면 confirm 'wait')
+      direction: this.directionView(roomId), // channel direction: { rev, status, mine, draft, diff, locked } (rev·status·mine are the sim observation fields)
+    };
+  }
+
+  // The current brief entry (this visit, guide and folder). null when there is none.
+  currentBrief(roomId) {
+    const mark = this.o.store.room(roomId).brief;
+    if (!mark?.logId || mark.failed || mark.source !== this.projectKey(roomId)) return null;
+    return this.o.logs.readLog(roomId).find((x) => x.id === mark.logId && x.type === 'brief') || null;
+  }
+
+  /** The channel direction for the screen: { rev, status, mine, draft: { id, rows, solo? } | null, diff, locked }. */
+  directionView(roomId, entry = this.currentBrief(roomId)) {
+    const d = this.dirs.get(roomId);
+    const meId = this.o.me?.id ?? null;
+    const room = d?.room;
+    const st = room?.direction?.rows?.length && !room.directionLocked ? directionStatus(room.direction, d.answers, d.members, room.stages, meId) : null;
+    const own = this.drafts.get(roomId);
+    const mine = briefDraft(entry);
+    const draft = own ? { id: own.id, rows: own.rows } : mine ? { id: entry.id, rows: mine.rows, ...(mine.solo ? { solo: true } : {}) } : null;
+    return {
+      rev: room?.directionRev || 0, status: st?.status || null, mine: st ? mineOf(st, meId) : null, draft,
+      diff: entry && Array.isArray(entry.diff) ? entry.diff : null, locked: room?.directionLocked || null,
     };
   }
 
@@ -245,8 +300,11 @@ export class FlowRunner {
     const mark = this.o.store.room(roomId).brief;
     if (!mark?.logId || mark.failed || mark.source !== this.projectKey(roomId)) return null;
     const e = this.o.logs.readLog(roomId).find((x) => x.id === mark.logId && x.type === 'brief');
-    if (!e || (!e.sources?.length && !e.summary)) return null;
-    return { id: e.id, at: e.at, stageLabel: e.stageLabel || '', sources: e.sources || [], summary: e.summary || null, corrections: e.corrections || [], confirm: mark.confirm || '' };
+    const draft = briefDraft(e);
+    if (!e || (!e.sources?.length && !e.summary && !draft && !Array.isArray(e.diff))) return null;
+    const members = this.dirs.get(roomId)?.members;
+    return { id: e.id, at: e.at, stageLabel: e.stageLabel || '', sources: e.sources || [], summary: e.summary || null, corrections: e.corrections || [], confirm: mark.confirm || '',
+      solo: members ? soloOf(members) : !!draft?.solo, ...(draft ? { draft: { rows: draft.rows } } : {}), ...(Object.hasOwn(e, 'diff') ? { diff: e.diff } : {}) };
   }
 
   /**
@@ -259,6 +317,17 @@ export class FlowRunner {
     const entry = mark?.logId === entryId && mark.confirm === 'wait' && mark.source === this.projectKey(roomId)
       ? o.logs.readLog(roomId).find((x) => x.id === entryId && x.type === 'brief') : null;
     if (!entry) throw friendly(t('notes.local.flowRun.staleBrief'), 'stale_brief');
+    // Solo channel with a direction draft: this one click saves the draft as the channel direction ("혼자 정함") and is this person's own agreement.
+    // A lost race (someone posted first) keeps the wait and says so; nothing is retried.
+    if (action === 'confirm' && briefDraft(entry)) {
+      const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
+      if (snap?.room) this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
+      if (soloOf(snap?.members)) {
+        const r = await this.proposeDirection(roomId, { baseRev: 0, rows: briefDraft(entry).rows, solo: true, ai: true });
+        if (r.stale) { this.report(roomId); throw directionError('direction_stale'); }
+        await this.directionPosted(roomId, entry.id, r);
+      }
+    }
     if (action === 'correct') {
       const note = String(text || '').trim().slice(0, 1000);
       if (!note) throw friendly(t('notes.local.flowRun.editRequired'), 'bad_answer');
@@ -273,6 +342,265 @@ export class FlowRunner {
       this.report(roomId);
       throw e;
     }
+  }
+
+  // ---------- Channel direction (piece 1)
+  // Answers are written only by this person's own clicks (IPC) and the solo confirm click. Nothing is inferred from time, silence or a stage
+  // advance, and work never waits on agreement (not a gate). A direction change never bumps plan_revision or flowHash, so no brief re-runs.
+
+  // The room's direction for prompts (null when there is none or the key is not here yet).
+  directionFor(snap) {
+    const room = snap?.room;
+    return !room?.directionLocked && room?.direction?.rows?.length ? room.direction : null;
+  }
+
+  statusOf(d) {
+    return d?.room.direction?.rows?.length && !d.room.directionLocked ? directionStatus(d.room.direction, d.answers, d.members, d.room.stages, this.o.me?.id ?? null) : null;
+  }
+
+  /**
+   * Remembers the room's direction (members and answers when given). When the status first reaches agreed for a rev, gives the
+   * directionAgreed signal once (piece 4 seam: the shape only, in memory, nothing stored). The first sight of a room only notes it.
+   */
+  rememberDirection(roomId, room, members = null, answers = null) {
+    if (!room || typeof room !== 'object') return null;
+    const prev = this.dirs.get(roomId) || null;
+    const rev = Number.isSafeInteger(room.directionRev) ? room.directionRev : 0;
+    const next = {
+      room: { direction: room.direction ?? null, directionRev: rev, directionLocked: room.directionLocked || null, stages: Array.isArray(room.stages) ? room.stages : prev?.room.stages || [] },
+      members: Array.isArray(members) ? members : prev?.members || [],
+      answers: Array.isArray(answers) ? answers : prev?.room.directionRev === rev ? prev.answers : [],
+    };
+    this.dirs.set(roomId, next);
+    const st = this.statusOf(next);
+    if (st?.status === 'agreed') {
+      const done = this.agreedRevs.get(roomId) || new Set();
+      if (!done.has(rev)) {
+        done.add(rev);
+        this.agreedRevs.set(roomId, done);
+        if (prev) this.o.emit('directionAgreed', roomId, { rev, rows: agreedShape(next.room.direction, next.room.stages) });
+      }
+    }
+    return { prev, next };
+  }
+
+  /** direction.changed (event) or a PUT/answers response: { room, answers }. */
+  directionChanged(roomId, data, { event = false } = {}) {
+    if (!data?.room) return;
+    const seen = this.rememberDirection(roomId, data.room, null, Array.isArray(data.answers) ? data.answers : []);
+    if (event && seen?.prev) this.objectionNotice(roomId, seen.prev, seen.next);
+    this.report(roomId);
+  }
+
+  // A new objection on a row I decide: a local notice (nothing is sent).
+  objectionNotice(roomId, prev, next) {
+    const meId = this.o.me?.id;
+    const rev = next.room.directionRev;
+    if (!next.room.direction?.rows?.length || next.room.directionLocked || prev.room.directionRev !== rev) return;
+    const me = next.members.find((m) => m.userId === meId);
+    const decides = (d) => (Number.isSafeInteger(d?.userId) ? d.userId === meId : !!(d?.role && me?.role && roleKey(me.role) === roleKey(d.role)));
+    for (const row of next.room.direction.rows.filter((r) => decides(r.decider))) {
+      for (const a of next.answers) {
+        if (a.userId === meId || a.rev !== rev || a.rows?.[row.stageId] !== 'object') continue;
+        if (prev.answers.some((p) => p.userId === a.userId && p.rev === rev && p.rows?.[row.stageId] === 'object')) continue;
+        const stage = next.room.stages.find((s) => s.id === row.stageId) || { label: row.stageId };
+        const name = next.members.find((m) => m.userId === a.userId)?.name || t('flow.member');
+        this.o.emit('notice', roomId, t('flow.direction.objectedNotice', { name, stage: stageNameOf(stage, t), reason: a.noteLocked ? '' : String(a.note || '') }));
+      }
+    }
+  }
+
+  // The direction now on the server, from a 409 detail ({ directionRev, direction, directionKey, directionBy }; it has no room id).
+  async currentDirection(roomId, detail) {
+    let room = detail && typeof detail === 'object' && this.o.conn.openRoom ? this.o.conn.openRoom({ id: roomId, ...detail }) : null;
+    if (!room) room = (await this.o.conn.api('GET', `/api/rooms/${roomId}`).catch(() => null))?.room || null;
+    return { rev: room?.directionRev || 0, direction: room?.direction || null, locked: room?.directionLocked || null };
+  }
+
+  /**
+   * The only PUT caller. Rows go through the source check (a quote not found is dropped and the row becomes 'guess') and withSince, then PUT.
+   * A row unchanged from the posted one keeps its quotes (another member may have checked a source this Mac did not read); a person's own
+   * edit (person: stage ids) has no quotes and stays 'sure'. On 409 → { stale: true, current } and no retry. Otherwise the server's { room, answers }.
+   */
+  async proposeDirection(roomId, { baseRev, rows, solo = false, ai = true, person = [] }) {
+    const o = this.o;
+    const stillMember = o.roomGuard(roomId);
+    const gone = () => friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+    if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw directionError('bad_direction');
+    const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
+    if (!stillMember()) throw gone();
+    this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
+    if (snap.room.directionLocked) throw directionError('direction_stale'); // the current one cannot be read yet: do not write over it
+    const stages = snap.room.stages || [];
+    const prev = snap.room.directionRev === baseRev ? snap.room.direction?.rows || [] : [];
+    const sourceTexts = this.currentBrief(roomId)?.sourceTexts || [];
+    const checked = cleanRows(rows, stages).map((row) => (prev.some((p) => p.stageId === row.stageId && rowSig(p) === rowSig(row)) ? row
+      : person.includes(row.stageId) && !row.quotes.length ? { ...row, certainty: 'sure' } : checkDirectionQuotes([row], snap.room, sourceTexts)[0]));
+    if (!checked.length) throw directionError('bad_direction');
+    const basis = { flowHash: flowHash(snap.room), stagesHash: guideHash(JSON.stringify(stages.map((st) => [st.id, st.label, st.roles || []]))) };
+    const direction = { v: 1, basis, rows: withSince(prev, checked, baseRev + 1), ai: !!ai, solo: !!solo || soloOf(snap.members) };
+    if (sealedSize({ ...direction, by: o.me.id, rev: baseRev + 1 }) > DIRECTION_SEALED_MAX) throw directionError('bad_direction');
+    let out;
+    try {
+      out = await o.conn.api('PUT', `/api/rooms/${roomId}/direction`, { baseRev, direction });
+    } catch (e) {
+      if (e?.status !== 409 && e?.code !== 'stale') throw e;
+      if (!stillMember()) throw gone();
+      return { stale: true, current: await this.currentDirection(roomId, e.detail) };
+    }
+    if (!stillMember()) throw gone();
+    this.directionChanged(roomId, out);
+    return out;
+  }
+
+  /**
+   * This person's answer ({ stageId: agree|change|object }; a change or objection needs its reason on the same request).
+   * agreedNow: this answer is what makes the whole direction agreed (only this person's answer is added; nobody else's is assumed). The server
+   * writes the "everyone agreed" line only when the caller's merged rows agree on every stage, so the stages this person was not asked about are
+   * filled with agree; they do not count for anyone's row status. → flow state, or { stale: true, current } on 409.
+   */
+  async answerDirection(roomId, { rev, rows, note = '' }) {
+    const o = this.o;
+    const stillMember = o.roomGuard(roomId);
+    const gone = () => friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+    const values = rows && typeof rows === 'object' && !Array.isArray(rows) ? Object.entries(rows) : [];
+    if (!Number.isSafeInteger(rev) || rev < 1 || !values.length || values.length > DIRECTION_ROWS_MAX || values.some(([, v]) => !DIRECTION_ANSWERS.includes(v))) throw directionError('bad_direction');
+    const text = String(note || '').trim();
+    if (values.some(([, v]) => v !== 'agree') && !text) throw directionError('bad_direction');
+    let d = this.dirs.get(roomId);
+    if (!d || d.room.directionRev !== rev || !d.members.length) {
+      const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
+      if (!stillMember()) throw gone();
+      d = this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers)?.next || d;
+    }
+    const stages = d?.room.stages || [];
+    if (values.some(([k]) => !stages.some((st) => st.id === k))) throw directionError('bad_direction');
+    let send = Object.fromEntries(values);
+    let agreedNow = false;
+    const meId = o.me.id;
+    if (d.room.direction?.rows?.length && !d.room.directionLocked && d.room.directionRev === rev) {
+      const merged = { ...Object.assign({}, ...d.answers.filter((a) => a.userId === meId && a.rev === rev).map((a) => a.rows || {})), ...send };
+      const after = [...d.answers.filter((a) => !(a.userId === meId && a.rev === rev)), { userId: meId, rev, rows: merged }];
+      const was = directionStatus(d.room.direction, d.answers, d.members, stages).status;
+      if (was !== 'agreed' && directionStatus(d.room.direction, after, d.members, stages).status === 'agreed') {
+        agreedNow = true;
+        if (stages.length <= DIRECTION_ROWS_MAX) send = { ...Object.fromEntries(stages.filter((st) => !Object.hasOwn(merged, st.id)).map((st) => [st.id, 'agree'])), ...send };
+      }
+    }
+    let out;
+    try {
+      out = await o.conn.api('POST', `/api/rooms/${roomId}/direction/answers`, { rev, rows: send, ...(text ? { note: text } : {}), ...(agreedNow ? { agreedNow: true } : {}) });
+    } catch (e) {
+      if (e?.status !== 409 && e?.code !== 'stale') throw e;
+      if (!stillMember()) throw gone();
+      return { stale: true, current: await this.currentDirection(roomId, e.detail) };
+    }
+    if (!stillMember()) throw gone();
+    this.directionChanged(roomId, out);
+    return this.state(roomId);
+  }
+
+  // After a successful PUT: mark the brief draft posted and record the poster's own agreement (the same click; agree-all for this person only).
+  async directionPosted(roomId, entryId, out) {
+    const o = this.o;
+    const rev = out?.room?.directionRev;
+    if (entryId) {
+      const e = o.logs.updateLog(roomId, entryId, { directionPosted: rev });
+      if (e) o.emit('log', roomId, e);
+    }
+    const stages = (out?.room?.stages || []).slice(0, DIRECTION_ROWS_MAX);
+    if (!Number.isSafeInteger(rev) || rev < 1 || !stages.length) return;
+    await this.answerDirection(roomId, { rev, rows: Object.fromEntries(stages.map((st) => [st.id, 'agree'])) });
+  }
+
+  // A posted draft that held the brief's confirm wait: the post is the confirmation, so plan now.
+  afterPost(roomId, entryId) {
+    const mark = this.o.store.room(roomId).brief;
+    if (entryId && mark?.logId === entryId && mark.confirm === 'wait') return this.answerBrief(roomId, 'confirm', entryId);
+    this.report(roomId);
+    return this.state(roomId);
+  }
+
+  /** [채널에 올리기] on the brief's draft: PUT on baseRev 0, the poster's agree-all, the brief confirmed, then plan. → flow state or { stale, current }. */
+  async postDirection(roomId, entryId) {
+    const entry = this.currentBrief(roomId);
+    const draft = entry?.id === entryId ? briefDraft(entry) : null;
+    if (!draft) throw directionError('direction_stale');
+    const r = await this.proposeDirection(roomId, { baseRev: 0, rows: draft.rows, ai: true });
+    if (r.stale) { this.report(roomId); return r; } // the draft stays local
+    await this.directionPosted(roomId, entry.id, r);
+    return this.afterPost(roomId, entry.id);
+  }
+
+  /** [올리기] on a local draft (a revision, or a brief draft that lost the race): PUT on baseRev (the rev the person sees). */
+  async proposeDraft(roomId, draftId = null, baseRev = null) {
+    const own = this.drafts.get(roomId);
+    const entry = own ? null : this.currentBrief(roomId);
+    const mine = briefDraft(entry);
+    const draft = own || (mine ? { id: entry.id, rows: mine.rows, ai: true, person: [], baseRev: 0 } : null);
+    if (!draft || (draftId && draft.id !== draftId)) throw directionError('direction_stale');
+    const r = await this.proposeDirection(roomId, { baseRev: Number.isSafeInteger(baseRev) ? baseRev : draft.baseRev, rows: draft.rows, ai: draft.ai, person: draft.person });
+    if (r.stale) { this.report(roomId); return r; } // the draft stays local
+    if (own && this.drafts.get(roomId) === own) this.drafts.delete(roomId);
+    await this.directionPosted(roomId, own ? null : entry.id, r);
+    return this.afterPost(roomId, own ? null : entry.id);
+  }
+
+  /** [그만두기]: drops the shown draft without posting. A brief draft that alone held the confirm wait lets planning go on. */
+  async discardDirection(roomId) {
+    if (this.drafts.delete(roomId)) { this.report(roomId); return this.state(roomId); }
+    const entry = this.currentBrief(roomId);
+    if (briefDraft(entry)) {
+      const e = this.o.logs.updateLog(roomId, entry.id, { directionDropped: true });
+      if (e) this.o.emit('log', roomId, e);
+      const mark = this.o.store.room(roomId).brief;
+      if (mark?.confirm === 'wait' && !entry.summary && !entry.diff?.length) return this.answerBrief(roomId, 'confirm', entry.id);
+    }
+    this.report(roomId);
+    return this.state(roomId);
+  }
+
+  /**
+   * [이 줄 고치기]: fields ({ produce, done }) is a person's edit (no quotes, 'sure'); instruction makes one tool-less, once/safe AI run that
+   * returns that row, checked against the sources. Either way the result is a local draft (nothing is posted); revisions stack on it.
+   */
+  async reviseDirection(roomId, { stageId, fields = null, instruction = '' }) {
+    const o = this.o;
+    const stillMember = o.roomGuard(roomId);
+    const gone = () => friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+    const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
+    if (!stillMember()) throw gone();
+    this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
+    if (snap.room.directionLocked) throw directionError('direction_stale');
+    const stages = snap.room.stages || [];
+    const stage = stages.find((st) => st.id === stageId);
+    if (!stage) throw directionError('bad_direction');
+    const own = this.drafts.get(roomId);
+    const entry = this.currentBrief(roomId);
+    const base = own?.rows || snap.room.direction?.rows || briefDraft(entry)?.rows || [];
+    const row = base.find((r) => r.stageId === stageId) || { stageId, produce: '', decider: { role: '' }, done: '', quotes: [], certainty: 'guess' };
+    let next;
+    if (fields) next = { ...row, produce: String(fields.produce ?? row.produce), done: String(fields.done ?? row.done), quotes: [], certainty: 'sure' };
+    else {
+      const ask = String(instruction || '').trim();
+      if (!ask) throw directionError('bad_direction');
+      if (!snap.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
+      const answer = await o.runAsk(snap.me.ai, { prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text }) });
+      if (!stillMember()) throw gone();
+      const got = takeJson(answer).json?.row;
+      const rows = got && typeof got === 'object' ? directionDraft({ direction: { rows: [{ ...got, stageId }] } }, { stages, members: snap.members || [] }) : null;
+      if (!rows) throw directionError('bad_direction');
+      next = checkDirectionQuotes(rows, snap.room, entry?.sourceTexts || [])[0];
+      if (!next.decider?.role && !Number.isSafeInteger(next.decider?.userId)) next = { ...next, decider: row.decider };
+    }
+    const cleaned = cleanRows([next], stages)[0];
+    if (!cleaned) throw directionError('bad_direction');
+    const person = new Set(own?.person || []);
+    if (fields) person.add(stageId); else person.delete(stageId);
+    const rows = stages.map((st) => (st.id === stageId ? cleaned : base.find((r) => r.stageId === st.id))).filter(Boolean);
+    this.drafts.set(roomId, { id: randomUUID(), rows, ai: fields ? !!own?.ai : true, person: [...person], baseRev: own?.baseRev ?? (snap.room.directionRev || 0) });
+    this.report(roomId);
+    return this.state(roomId);
   }
 
   /** 담당자가 [시작]하기를 기다리는 할 일 [{ taskId, title, stageId, why: 'new'|'answers'|'resume' }](방을 마지막으로 확인한 때의 것). */
@@ -331,7 +659,8 @@ export class FlowRunner {
     const sig = JSON.stringify([s.auto, s.autoSet, s.flow, s.taskId, s.running, s.plans.map((p) => [p.id, !!p.publishPending, p.reason]),
       s.results.map((r) => [r.id, !!r.publishPending, r.reason, r.basis?.stamp]), s.assigned.map((a) => [a.id, a.revision, a.at]),
       s.answers.map((a) => a.id), s.deferredPlan?.id, s.deferredPlan?.conditionAnswers, s.held, s.ready, s.wsReady, s.planFailed, s.planFailedWhy, s.paused?.until || 0,
-      s.brief?.id, s.brief?.confirm, s.brief?.corrections?.length, s.incoming.map((x) => [x.taskId, x.why, x.title]), s.confirming]);
+      s.brief?.id, s.brief?.confirm, s.brief?.corrections?.length, s.brief?.solo, !!s.brief?.draft, s.incoming.map((x) => [x.taskId, x.why, x.title]), s.confirming,
+      s.direction.rev, s.direction.status, s.direction.mine, s.direction.draft?.id, s.direction.diff?.length, s.direction.locked]);
     if (this.shown.get(roomId) !== sig) {
       this.shown.set(roomId, sig);
       this.o.emit('flow', roomId, s);
@@ -468,7 +797,7 @@ export class FlowRunner {
     const active = this.active.get(roomId);
     if (active) active.cancelled = true; // 줄 서 있던 흐름 작업은 시작하지 않습니다.
     this.cards.get(roomId)?.abort.abort(); // 방에서 나감·방 삭제: 떠 있는 확인 카드를 거둬요
-    for (const byRoom of [this.cards, this.lastRow, this.arrived, this.notes, this.quiet, this.followUps, this.told, this.timers, this.later, this.pauses, this.turns, this.open, this.active, this.sent, this.shown, this.waiting, this.swept, this.titles, this.given, this.seen, this.seenAuto, this.checking]) byRoom.delete(roomId);
+    for (const byRoom of [this.cards, this.lastRow, this.arrived, this.notes, this.quiet, this.followUps, this.told, this.timers, this.later, this.pauses, this.turns, this.open, this.active, this.sent, this.shown, this.waiting, this.swept, this.titles, this.given, this.seen, this.seenAuto, this.checking, this.dirs, this.drafts, this.agreedRevs]) byRoom.delete(roomId);
     for (const rooms of [this.dirty, this.joinOpen, this.unshown, this.missed, this.plain]) rooms.delete(roomId);
     // [시작] 처리 중 표시(starting)는 지우지 않고(그 [시작]이 finally 에서 풀어요) 세대만 올려, 처리 중이던 [시작]이 카드를 띄우거나 줄에 서지 않게 해요.
     this.gen.set(roomId, (this.gen.get(roomId) || 0) + 1);
@@ -536,6 +865,7 @@ export class FlowRunner {
   }
 
   onEvent(roomId, event, m) {
+    if (event === 'direction.changed') return this.directionChanged(roomId, m, { event: true }); // never re-runs the brief or bumps anything
     if (event === 'room.changed' || event === 'member.changed') this.plain.delete(roomId);
     if (event === 'room.changed' || event === 'tasks.changed' || event === 'passes.changed') return this.schedule(roomId);
     if (event === 'member.changed') {
@@ -598,6 +928,7 @@ export class FlowRunner {
     // [시작]을 기다리는 할 일(3a-2): 이번 확인에서 정한 목록으로 바꾸고 상태를 알려요(아래의 끝마다 부름)
     const settle = (list = []) => { this.setIncoming(roomId, list, snap?.room?.title || ''); return void this.report(roomId); };
     if (!snap?.room || !snap.me) { this.setIncoming(roomId, []); return void this.plain.add(roomId); } // 이 방의 구성원이 아니거나 기능 개발 방이 아님
+    this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
     const cur = snap.room.archived ? null : currentStage(snap.room);
     const waitingPlan = deferredPlan(o.logs, roomId, this.local(roomId).deferredPlanId);
     if (waitingPlan && this.expiredPlan(waitingPlan, snap.room, cur)) this.setLocal(roomId, { deferredPlanId:null });
@@ -1087,10 +1418,15 @@ export class FlowRunner {
     o.emit('log', roomId, task);
     const finish = (status) => o.emit('log', roomId, o.logs.updateLog(roomId, task.id, { status }));
     const links = linkList(snap.room.link);
+    // Channel direction: with none yet (rev 0, not locked) this same run drafts it (ensureBrief runs only on my plan turn); with one, it only looks for
+    // differences in this stage's row. A locked one (key not here yet) gets neither. An old server without directionRev gets neither.
+    const locked = !!snap.room.directionLocked;
+    const direction = !locked && snap.room.direction?.rows?.length ? snap.room.direction : null;
+    const drafting = !locked && !direction && snap.room.directionRev === 0;
     let sources;
     let r;
     try {
-      sources = await referencePrompt(snap, briefPrompt({snap, meId:o.me.id, extraFolders:o.extraFolders?.(roomId) || [], sources:listed, corrections}), {name:o.me.name, readDocument:o.readDocument, signal});
+      sources = await referencePrompt(snap, briefPrompt({snap, meId:o.me.id, extraFolders:o.extraFolders?.(roomId) || [], sources:listed, corrections, direction, draft: drafting, personal: []}), {name:o.me.name, readDocument:o.readDocument, signal}); // personal: piece 4 fills it later
       if (!current() || signal?.aborted) throw friendly(t('notes.local.flowRun.researchStopped'), 'session_changed');
       const {prompt, documents} = sources;
       const own = links.some(url => !documents.some(doc => doc.url === url));
@@ -1140,21 +1476,31 @@ export class FlowRunner {
     // 본문은 잠긴 내 AI 기록에만 두고, 방 설정에는 어느 기록인지만 둡니다(평문 설정 파일에 링크·지침 내용이 남지 않게).
     // 기준 문서 캐시에 링크 본문 전체를 복사하지 않고 실제로 일치한 발췌만 둡니다.
     const verified = planGrounds(brief.text, snap.room, documents) || [];
+    // The answer may put "direction" in its own last json block (the prompt allows either); the summary then sits in the block before it.
+    const last = takeJson(answerText);
+    const prior = last.json && Object.keys(last.json).every((k) => k === 'direction') ? takeJson(last.rest).json : null;
+    const json = prior || last.json;
+    const dirJson = last.json?.direction ? last.json : prior?.direction ? prior : null;
+    // Direction quotes are checked against the full documents here; the verified ones join the stored excerpts so later checks (post, revise) still find them.
+    const draftRows = drafting ? directionDraft(dirJson, { stages: snap.room.stages || [], members: snap.members || [] }) : null;
+    const draftChecked = draftRows ? checkDirectionQuotes(draftRows, snap.room, documents) : null;
+    const diff = direction ? checkDirectionDiff(directionDiff(dirJson, cur?.stage?.id), snap.room, documents) : undefined;
+    const quoted = [...(draftChecked || []).flatMap((row) => row.quotes), ...(diff || []).filter((d) => d.certainty === 'sure').map((d) => ({ src: d.src, text: d.quote }))];
     const sourceTexts = documents.map(doc => ({
       url: doc.url,
-      text: verified.filter(gap => gap.sourceUrl === doc.url).map(gap => gap.quote).join('\n'),
+      text: [...verified.filter(gap => gap.sourceUrl === doc.url).map(gap => gap.quote), ...quoted.filter((q) => q.src === doc.url).map((q) => q.text)].join('\n'),
       ...(doc.fromTool ? {fromTool:true} : {}),
       ...(doc.followed ? {followed:true} : {}),
     })).filter(entry => !entry.followed || entry.text); // 일치한 발췌가 없는 이어 읽은 문서는 남기지 않음(채널 링크는 읽었다는 표시로 남김)
     // 자료 읽기 상태와 채널 이해 요약: 답 끝의 JSON 블록에서 읽고, 링크·폴더는 앱이 확인한 사실로 바로잡습니다. 블록이 없으면 앱이 아는 것만으로 정합니다.
-    const { json } = takeJson(answerText);
     const status = sourceStatus(listed, json?.sources, {
       readUrls: new Set(documents.map((doc) => doc.url)), unread: brief.unreadLines.join('\n'),
       missing: new Set(listed.filter((x) => x.kind === 'folder' && !existsSync(x.path)).map((x) => x.path)),
     });
     const summary = briefSummary(json, listed);
     const entry = o.logs.appendLog(roomId, { type:'brief', stageLabel:cur?.stage?.label || '', text:brief.text, unread:brief.unread, sourceTexts,
-      ...(status.length ? { sources:status } : {}), ...(summary ? { summary } : {}), ...(corrections.length ? { corrections } : {}) });
+      ...(status.length ? { sources:status } : {}), ...(summary ? { summary } : {}), ...(corrections.length ? { corrections } : {}),
+      ...(draftChecked ? { direction: { rows: draftChecked, solo: soloOf(snap.members) } } : {}), ...(direction ? { diff: diff ?? null } : {}) }); // the draft stays in this private log only
     o.emit('log', roomId, entry);
     o.store.setRoom(roomId, { brief: { hash, key, source, revision:snap.room.planRevision, logId: entry.id, at: entry.at } });
     return brief.text;
@@ -1180,6 +1526,7 @@ export class FlowRunner {
     const source = this.projectKey(roomId);
     const snap = this.withConditionAnswers(roomId, await o.conn.api('GET', `/api/rooms/${roomId}`));
     if (!current()) return;
+    this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
     const cur = currentStage(snap.room);
     if (!cur || cur.stage.id !== stageId || visitKey(stageId, snap.room.stageSeq) !== key) return; // 줄을 서 있는 사이 단계가 넘어감
     if (!snap.me || snap.me.ai === 'none' || flowHash(snap.room) !== hash || (revision !== undefined && snap.room.planRevision !== revision) ||
@@ -1227,7 +1574,11 @@ export class FlowRunner {
       if (!current()) return;
       if (source !== this.projectKey(roomId)) { finish('stopped'); return; }
       // 채널 이해 요약이 있으면 담당자가 확인한 뒤에 제안합니다(요약이 없는 예전 형식이나 어긋난 답은 묻지 않고 예전처럼 진행).
-      if (briefEntry?.summary && briefMark?.confirm !== 'ok') {
+      // Direction: a draft waits like the summary (the card offers [채널에 올리기]). With a posted direction, no difference in this stage's row (diff [])
+      // means nothing to confirm: mark it read and plan. A difference waits with the diff on top; a missing diff JSON (null) waits as today.
+      const diff = briefEntry && Object.hasOwn(briefEntry, 'diff') ? briefEntry.diff : null;
+      if (briefMark?.confirm !== 'ok' && Array.isArray(diff) && !diff.length) o.store.setRoom(roomId, { brief: { ...briefMark, confirm: 'ok', read: true } });
+      else if (briefMark?.confirm !== 'ok' && (briefEntry?.summary || briefDraft(briefEntry) || diff?.length)) {
         o.store.setRoom(roomId, { brief: { ...briefMark, confirm: 'wait' } });
         o.emit('log', roomId, o.logs.updateLog(roomId, task.id, { status: 'waiting' }));
         this.report(roomId);
@@ -1235,7 +1586,7 @@ export class FlowRunner {
         return;
       }
       const documentOnly = this.documentOnly(roomId, snap.me.ai);
-      const prompt = planPrompt({snap, meId, brief, sourceTexts, documentOnly, sources: listed});
+      const prompt = planPrompt({snap, meId, brief, sourceTexts, documentOnly, sources: listed, direction: this.directionFor(snap)});
       const options = {streamId, mode:'question', planning:true, compactGuide:!!brief, guideDigest:hash, snap, signal, asker:'이 채널의 기획(할 일 제안)', noSession:true}; // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(AI 실행 맥락, app/src/lib/flow.js PLAN_ASKER 와 같은 글)
       r = await o.runAi(roomId, prompt, options);
       for (const k of r.secretKinds || []) secretKinds.add(k);
@@ -1839,7 +2190,8 @@ export class FlowRunner {
   workScope(roomId, snap) {
     const o = this.o;
     const shared = o.othersEver ? o.othersEver(roomId, snap) : true;
-    return { shared, guide: o.guideForeign?.(roomId, snap) ? String(snap.room.aiGuide || '') : '' };
+    // direction: fenced as flow_input when shared, else as the room's own data (workPrompt picks the fence from shared)
+    return { shared, guide: o.guideForeign?.(roomId, snap) ? String(snap.room.aiGuide || '') : '', direction: this.directionFor(snap) };
   }
 
   // 이 차례가 남의 글 차례인지(확인 카드 판단, 3a-2): '' | 'members' | 'external'. runWork 가 실제로 만들 프롬프트와 같은 재료로 만들고,

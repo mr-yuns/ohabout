@@ -943,6 +943,7 @@ async function sendScheduled(item, scopeId) {
 }
 const secureConn = {
   api: (method, path, body) => content.request(method, path, body),
+  openRoom: (room) => content.openRoom(room), // opens a 409 detail (the shared response opener does not open error bodies)
   send: (payload) => conn.send(payload),
   get connected() { return conn.connected; },
   download: async (path) => {
@@ -3489,6 +3490,29 @@ handle('flow:plan', (roomId, fresh) => orchestrator.flowPlan(roomNo(roomId), fre
 handle('flow:brief', (roomId, action, entryId, text) => {
   if (!['confirm', 'correct'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
   return orchestrator.flowAnswerBrief(roomNo(roomId), action, uuid(entryId, 'entryNo'), action === 'correct' ? cleanText(text, 1000, 'fixBody') : '');
+});
+// Channel direction (piece 1): the direction card's clicks. Answers are only ever this person's own click; rows are checked here and again in the runner.
+const DIRECTION_ACTIONS = ['answer', 'post', 'propose', 'revise', 'discard'];
+const directionRows = (rows) => {
+  const entries = rows && typeof rows === 'object' && !Array.isArray(rows) ? Object.entries(rows) : [];
+  if (!entries.length || entries.length > 12 || entries.some(([, v]) => !['agree', 'change', 'object'].includes(v))) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return Object.fromEntries(entries.map(([k, v]) => [stageNo(k), v]));
+};
+const directionFields = (f) => (f && typeof f === 'object' && !Array.isArray(f) ? { produce: cleanText(f.produce, 160, 'fixBody'), done: cleanText(f.done, 160, 'fixBody') } : null);
+handle('flow:direction', (roomId, action, payload) => {
+  if (!DIRECTION_ACTIONS.includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  const id = roomNo(roomId);
+  const p = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  if (action === 'answer') return orchestrator.flowDirectionAnswer(id, idNo(p.rev), directionRows(p.rows), cleanText(p.note, 200, 'reason'));
+  if (action === 'post') return orchestrator.flowDirectionPost(id, uuid(p.entryId, 'entryNo'));
+  if (action === 'propose') return orchestrator.flowDirectionPropose(id, p.draftId == null ? null : uuid(p.draftId, 'entryNo'), countNo(p.baseRev));
+  if (action === 'revise') {
+    const fields = directionFields(p.fields);
+    const instruction = cleanText(p.instruction, 1000, 'fixBody');
+    if (!fields && !instruction.trim()) throw localError(t('main.app.couldntProcessRequestPlease'));
+    return orchestrator.flowDirectionRevise(id, stageNo(p.stageId), fields, fields ? '' : instruction);
+  }
+  return orchestrator.flowDirectionDiscard(id);
 });
 // [시작]·[지시 더하기](3a-2): 작업 공간이 없으면 [시작]이 열어요(Mac 은 넘겨받기 확인 창 길이 있음). carry: true·false·null(옛 세션이 있으면 고르게 ws_choose).
 const flowCarry = (v) => (v === true || v === false ? v : null);

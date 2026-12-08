@@ -4656,6 +4656,27 @@ export class Orchestrator extends EventEmitter {
   flowAnswerBrief(roomId, action, entryId, text) {
     return this.flow.answerBrief(roomId, action, entryId, text);
   }
+  // Channel direction (piece 1): each one is this person's own click on the direction card. → flow state, or { stale: true, current } on 409.
+  /** [채널에 올리기] on the brief's direction draft. */
+  flowDirectionPost(roomId, entryId) {
+    return this.flow.postDirection(roomId, entryId);
+  }
+  /** This person's answer to the current direction: rows { stageId: 'agree'|'change'|'object' }, note = the reason for a change or objection. */
+  flowDirectionAnswer(roomId, rev, rows, note = '') {
+    return this.flow.answerDirection(roomId, { rev, rows, note });
+  }
+  /** [이 줄 고치기]: fields { produce, done } (a person's edit) or an instruction for one AI run. The result is a local draft. */
+  flowDirectionRevise(roomId, stageId, fields, instruction = '') {
+    return this.flow.reviseDirection(roomId, { stageId, fields, instruction });
+  }
+  /** [올리기] on the local draft, on the rev the person sees. */
+  flowDirectionPropose(roomId, draftId = null, baseRev = null) {
+    return this.flow.proposeDraft(roomId, draftId, baseRev);
+  }
+  /** [그만두기] on the local draft. */
+  flowDirectionDiscard(roomId) {
+    return this.flow.discardDirection(roomId);
+  }
   /** 제안을 승인(고친 목록)하거나 거절합니다. */
   resolvePlan(roomId, entryId, action, edited) {
     return this.flow.resolvePlan(roomId, entryId, action, edited);

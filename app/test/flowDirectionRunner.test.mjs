@@ -1,0 +1,321 @@
+// Channel direction in the runner (piece 1, task 5): the brief run drafts it, only a person's click posts or answers it,
+// a later member's brief compares against it, and the agreed signal fires once per rev. Real orchestrator + FlowRunner, fake server and AI.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BRIEF, FakeServer, isBrief, settle, sleep, startApp } from './support/flowHarness.mjs';
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const json = (value) => '\n```json\n' + JSON.stringify(value) + '\n```';
+const STAGES = () => [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's2', label: '디자인', roles: ['디자인'] }];
+const KIM = { id: 1, name: '김기획', email: 'kim@test.local' };
+const PARK = { id: 2, name: '박디자인', email: 'park@test.local' };
+const GUIDE = '주문을 취소하면 환불 안내를 보여 준다. 시안은 디자인이 고른다.';
+const SUMMARY = { goal: '환불 안내를 보여 준다', scope: [{ text: '취소 화면', src: ['S1'] }], decided: [], open: [] };
+const DRAFT = { rows: [
+  { stageId: 's1', produce: '환불 안내 문구', decider: '기획', done: '문구 확정', quotes: [{ src: 'guide', text: '주문을 취소하면 환불 안내를 보여 준다' }], certainty: 'sure' },
+  { stageId: 's2', produce: '안내 화면 시안', decider: '디자인', done: '시안 선택', quotes: [{ src: 'guide', text: '지침에 없는 지어낸 문장' }], certainty: 'sure' },
+] };
+// A posted direction (rows as the app seals them: checked quotes, since).
+const POSTED = () => [
+  { stageId: 's1', produce: '환불 안내 문구', decider: { role: '기획' }, done: '문구 확정', quotes: [{ src: 'guide', text: '주문을 취소하면 환불 안내를 보여 준다' }], certainty: 'sure', since: 1 },
+  { stageId: 's2', produce: '안내 화면 시안', decider: { role: '디자인' }, done: '시안 선택', quotes: [], certainty: 'guess', since: 1 },
+];
+const PLAN = '[판단] 있음 — 지침의 미완료 문구\n[할 일]\n- 환불 안내 문구 | 지침 | 문구 1개\n[질문] 없음';
+const briefWith = (extra) => () => BRIEF + json({ sources: [{ id: 'S1', status: 'read' }], summary: SUMMARY, ...extra });
+const plans = (app) => app.calls.filter((c) => !isBrief(c) && c.mode !== 'summary');
+const briefs = (app) => app.calls.filter(isBrief);
+const puts = (server) => server.requests.filter((r) => r.method === 'PUT' && r.path === '/api/rooms/1/direction');
+const answerPosts = (server) => server.requests.filter((r) => r.method === 'POST' && r.path === '/api/rooms/1/direction/answers');
+
+function fixture(t, { members = [{ userId: 1, name: KIM.name, role: '기획' }, { userId: 2, name: PARK.name, role: '디자인' }], brief = briefWith({ direction: DRAFT }), flow = false, ai = null } = {}) {
+  const server = new FakeServer({ stages: STAGES(), guide: GUIDE, flow, members });
+  const make = (user, b = brief) => {
+    const app = startApp(server, user, { ai: ai || (async (call) => (isBrief(call) ? b(call) : PLAN)) });
+    t.after(() => app.orch.stop());
+    return app;
+  };
+  return { server, make };
+}
+
+test('first turn: one brief run produces the draft; no extra AI call', async (t) => {
+  const { server, make } = fixture(t);
+  const kim = make(KIM);
+  await kim.orch.flowPlan(1); await settle(kim);
+  assert.equal(briefs(kim).length, 1);
+  assert.equal(kim.calls.length, 1, 'the draft comes from the same brief run');
+  assert.match(briefs(kim)[0].prompt, /direction\.rows/);
+  const s = kim.state();
+  assert.deepEqual([s.brief.confirm, s.direction.rev, s.direction.status, s.direction.mine], ['wait', 0, null, null]);
+  assert.ok(kim.reviews.some((r) => r.kind === 'brief'));
+  const rows = s.direction.draft.rows;
+  assert.deepEqual(rows.map((r) => [r.stageId, r.quotes.length, r.certainty]), [['s1', 1, 'sure'], ['s2', 0, 'guess']], 'a quote not in the source is dropped');
+  assert.deepEqual(rows[0].decider, { role: '기획' });
+  assert.equal(s.brief.draft.rows.length, 2);
+  assert.equal(s.brief.solo, false);
+  const entry = kim.disk.logs.readLog(1).find((e) => e.type === 'brief');
+  assert.equal(entry.direction.rows.length, 2, 'the draft stays in the private log');
+  assert.equal(puts(server).length, 0);
+  assert.equal(server.room.directionRev, 0);
+});
+
+test('no click → server gets zero PUT and zero answers, even after 10× planTurnMs', async (t) => {
+  const { server, make } = fixture(t, { flow: true });
+  const kim = make(KIM);
+  const park = make(PARK);
+  await Promise.all([kim.orch.sync(), park.orch.sync()]);
+  await settle(kim, park);
+  await sleep(60 * 10);
+  await settle(kim, park);
+  assert.equal(briefs(kim).length, 1);
+  assert.ok(kim.state().direction.draft, 'the draft waits for a click');
+  assert.equal(puts(server).length, 0);
+  assert.equal(answerPosts(server).length, 0);
+  assert.deepEqual([server.room.directionRev, server.directionAnswers.length], [0, 0]);
+});
+
+test('post click → PUT baseRev 0 + poster agree-all, then plan', async (t) => {
+  const { server, make } = fixture(t);
+  const kim = make(KIM);
+  await kim.orch.flowPlan(1); await settle(kim);
+  assert.equal(plans(kim).length, 0, 'the draft waits before planning');
+  const draftId = kim.state().direction.draft.id;
+  const r = await kim.orch.flowDirectionPost(1, draftId); await settle(kim);
+  assert.ok('incoming' in r, 'a flow state comes back');
+  assert.deepEqual(server.directionPuts.map((p) => p.baseRev), [0]);
+  const sealed = server.directionPuts[0].direction;
+  assert.deepEqual(sealed.rows.map((x) => x.since), [1, 1]);
+  assert.equal(sealed.solo, false);
+  assert.deepEqual(server.directionAnswers.map((a) => [a.userId, a.rev, a.rows]), [[1, 1, { s1: 'agree', s2: 'agree' }]]);
+  assert.equal(plans(kim).length, 1);
+  const s = kim.state();
+  assert.deepEqual([s.brief.confirm, s.direction.rev, s.direction.status, s.direction.mine, s.direction.draft], ['ok', 1, 'proposed', 'agreed', null]);
+  await assert.rejects(kim.orch.flowDirectionPost(1, draftId), (e) => e.code === 'direction_stale', 'a posted draft cannot be posted twice');
+  assert.equal(puts(server).length, 1);
+});
+
+test('solo: one confirm click → PUT solo + agree-all + plan; IPC calls === 1', async (t) => {
+  const { server, make } = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }] });
+  const kim = make(KIM);
+  await kim.orch.flowPlan(1); await settle(kim);
+  const s = kim.state();
+  assert.deepEqual([s.brief.solo, s.brief.confirm, s.direction.draft.solo], [true, 'wait', true]);
+  const before = server.requests.length;
+  await kim.orch.flowAnswerBrief(1, 'confirm', s.brief.id); // the one click
+  await settle(kim);
+  const sent = server.requests.slice(before);
+  assert.equal(sent.filter((x) => x.method === 'PUT').length, 1);
+  assert.equal(sent.filter((x) => x.path === '/api/rooms/1/direction/answers').length, 1);
+  assert.deepEqual([server.room.directionRev, server.room.direction.solo], [1, true]);
+  assert.deepEqual(server.directionAnswers.map((a) => a.rows), [{ s1: 'agree', s2: 'agree' }]);
+  assert.equal(plans(kim).length, 1);
+  assert.deepEqual([kim.state().direction.status, kim.state().brief.confirm], ['solo', 'ok']);
+});
+
+test('solo confirm that loses the race keeps the wait and says direction_stale', async (t) => {
+  const { server, make } = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }] });
+  const kim = make(KIM);
+  await kim.orch.flowPlan(1); await settle(kim);
+  server.setDirection(POSTED(), { by: 1 });
+  await settle(kim);
+  await assert.rejects(kim.orch.flowAnswerBrief(1, 'confirm', kim.state().brief.id), (e) => e.code === 'direction_stale');
+  assert.equal(kim.state().brief.confirm, 'wait');
+  assert.equal(server.directionPuts.length, 0);
+  assert.equal(server.directionAnswers.length, 0, 'no answer is written for a lost race');
+  assert.equal(plans(kim).length, 0);
+});
+
+test('second member: brief carries direction, diff [] → no confirm wait; diff non-empty → wait with diff', async (t) => {
+  for (const [diff, waits] of [[[], false], [[{ stageId: 's2', field: 'done', says: '시안은 디자인이 고른다', quote: '시안은 디자인이 고른다' }, { stageId: 's2', field: 'produce', says: '지어낸 것', quote: '원문에 없는 인용' }], true]]) {
+    const { server, make } = fixture(t, { brief: briefWith({ direction: { diff } }) });
+    server.setDirection(POSTED(), { by: 1 });
+    server.room.stage = 's2';
+    const park = make(PARK);
+    await park.orch.flowPlan(1); await settle(park);
+    assert.equal(briefs(park).length, 1);
+    const prompt = briefs(park)[0].prompt;
+    assert.match(prompt, /방향을 다시 만들지 않습니다/);
+    assert.ok(!prompt.includes('direction.rows'), 'no new draft when a direction exists');
+    const s = park.state();
+    assert.equal(s.direction.draft, null);
+    if (!waits) {
+      assert.equal(s.brief.confirm, 'ok', 'nothing differs: no confirm wait');
+      assert.deepEqual(s.brief.diff, []);
+      assert.equal(plans(park).length, 1);
+    } else {
+      assert.equal(s.brief.confirm, 'wait');
+      assert.equal(plans(park).length, 0);
+      assert.deepEqual(s.brief.diff.map((d) => [d.field, d.quote, d.certainty]), [['done', '시안은 디자인이 고른다', 'sure'], ['produce', '', 'guess']], 'unverified diff quotes are cleared');
+      assert.deepEqual(s.direction.diff, s.brief.diff);
+    }
+    assert.equal(puts(server).length, 0);
+    assert.equal(server.room.planRevision, 0);
+  }
+});
+
+test('direction JSON missing → today\'s confirm wait', async (t) => {
+  const { server, make } = fixture(t, { brief: briefWith({}) });
+  const kim = make(KIM);
+  await kim.orch.flowPlan(1); await settle(kim);
+  const s = kim.state();
+  assert.deepEqual([s.brief.confirm, s.direction.draft, s.brief.draft], ['wait', null, undefined]);
+  assert.equal(plans(kim).length, 0);
+  // A direction exists but the answer has no diff: same as today (summary → wait).
+  const other = fixture(t, { brief: briefWith({}) });
+  other.server.setDirection(POSTED(), { by: 1 });
+  const kim2 = other.make(KIM);
+  await kim2.orch.flowPlan(1); await settle(kim2);
+  assert.deepEqual([kim2.state().brief.confirm, kim2.state().brief.diff], ['wait', null]);
+  assert.equal(puts(server).length + puts(other.server).length, 0);
+});
+
+test('two drafts race → loser gets stale, draft kept local, no overwrite', async (t) => {
+  const { server, make } = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }, { userId: 2, name: PARK.name, role: '기획' }] });
+  const kim = make(KIM);
+  const park = make(PARK);
+  await kim.orch.flowPlan(1); await park.orch.flowPlan(1); await settle(kim, park);
+  const kd = kim.state().direction.draft.id;
+  const pd = park.state().direction.draft.id;
+  await kim.orch.flowDirectionPost(1, kd); await settle(kim, park);
+  const lost = await park.orch.flowDirectionPost(1, pd); await settle(kim, park);
+  assert.equal(lost.stale, true);
+  assert.deepEqual([lost.current.rev, lost.current.direction.by], [1, 1]);
+  assert.equal(park.state().direction.draft.id, pd, 'the loser keeps the draft');
+  assert.equal(puts(server).length, 2);
+  assert.deepEqual([server.room.directionRev, server.room.directionBy, server.directionPuts.length], [1, 1, 1], 'no overwrite');
+  assert.deepEqual(server.directionAnswers.map((a) => a.userId), [1], 'the loser did not answer');
+  assert.equal(park.state().brief.confirm, 'wait');
+});
+
+test('locked direction → no draft, no PUT', async (t) => {
+  const { server, make } = fixture(t);
+  Object.assign(server.room, { directionRev: 1, direction: null, directionLocked: 'waiting', directionBy: 2 });
+  const kim = make(KIM);
+  await kim.orch.flowPlan(1); await settle(kim);
+  const prompt = briefs(kim)[0].prompt;
+  assert.ok(!prompt.includes('direction.rows') && !prompt.includes('방향을 다시 만들지 않습니다'));
+  const s = kim.state();
+  assert.deepEqual([s.direction.locked, s.direction.draft, s.brief.confirm], ['waiting', null, 'wait']);
+  assert.equal(kim.disk.logs.readLog(1).find((e) => e.type === 'brief').direction, undefined);
+  await assert.rejects(kim.orch.flowDirectionPost(1, s.brief.id));
+  assert.equal(puts(server).length, 0);
+});
+
+test('AI revise with a fabricated quote → quote dropped, row guess', async (t) => {
+  let asked = '';
+  const { server, make } = fixture(t, {
+    ai: async (call) => {
+      if (isBrief(call)) return BRIEF;
+      if (call.mode === 'summary') { asked = call.prompt; return json({ row: { produce: '화면 시안 2안', decider: '디자인', done: '한 안 선택', quotes: [{ src: 'guide', text: '디자인이 마음대로 정한다' }], certainty: 'sure' } }); }
+      return PLAN;
+    },
+  });
+  server.setDirection(POSTED(), { by: 1 });
+  const kim = make(KIM);
+  await settle(kim);
+  const r = await kim.orch.flowDirectionRevise(1, 's2', null, '시안을 두 안으로 해 주세요');
+  assert.ok('incoming' in r);
+  assert.match(asked, /시안을 두 안으로 해 주세요/);
+  let draft = kim.state().direction.draft;
+  assert.deepEqual(draft.rows.map((x) => x.stageId), ['s1', 's2']);
+  assert.deepEqual([draft.rows[1].produce, draft.rows[1].quotes, draft.rows[1].certainty], ['화면 시안 2안', [], 'guess']);
+  assert.equal(puts(server).length, 0, 'a revision is a local draft');
+  // A person's edit: no quotes, sure.
+  await kim.orch.flowDirectionRevise(1, 's1', { produce: '환불 안내 문구 2종', done: '문구 확정' }, '');
+  draft = kim.state().direction.draft;
+  assert.deepEqual([draft.rows[0].produce, draft.rows[0].quotes, draft.rows[0].certainty], ['환불 안내 문구 2종', [], 'sure']);
+  assert.equal(draft.rows[1].produce, '화면 시안 2안', 'revisions stack on the draft');
+  await kim.orch.flowDirectionPropose(1, draft.id, 1); await settle(kim);
+  assert.deepEqual(server.directionPuts.map((p) => p.baseRev), [1]);
+  const rows = server.room.direction.rows;
+  assert.deepEqual(rows.map((x) => [x.since, x.certainty]), [[2, 'sure'], [2, 'guess']]);
+  assert.equal(kim.state().direction.draft, null);
+  // Discard drops a draft without posting.
+  await kim.orch.flowDirectionRevise(1, 's1', { produce: '다른 문구', done: '' }, '');
+  assert.ok(kim.state().direction.draft);
+  await kim.orch.flowDirectionDiscard(1);
+  assert.equal(kim.state().direction.draft, null);
+  assert.equal(puts(server).length, 1);
+});
+
+test('a revision of one row keeps the other rows\' since and quotes', async (t) => {
+  const { server, make } = fixture(t, { brief: briefWith({}) });
+  server.setDirection(POSTED(), { by: 2 });
+  const kim = make(KIM);
+  await settle(kim);
+  await kim.orch.flowDirectionRevise(1, 's2', { produce: '화면 시안 3안', done: '한 안 선택' }, '');
+  await kim.orch.flowDirectionPropose(1, kim.state().direction.draft.id, 1);
+  const rows = server.room.direction.rows;
+  assert.deepEqual(rows[0], POSTED()[0], 'an unchanged row is not re-checked and keeps since');
+  assert.deepEqual([rows[1].since, rows[1].certainty], [2, 'sure']);
+});
+
+test('direction change does not re-run the brief', async (t) => {
+  const { server, make } = fixture(t);
+  const kim = make(KIM);
+  const park = make(PARK);
+  await kim.orch.flowPlan(1); await settle(kim, park);
+  await kim.orch.flowDirectionPost(1, kim.state().direction.draft.id); await settle(kim, park);
+  const before = briefs(kim).length;
+  await park.orch.flowDirectionAnswer(1, 1, { s2: 'agree' }, ''); await settle(kim, park);
+  await kim.orch.flowDirectionRevise(1, 's1', { produce: '환불 안내 문구 2종', done: '문구 확정' }, '');
+  await kim.orch.flowDirectionPropose(1, kim.state().direction.draft.id, 1); await settle(kim, park);
+  await kim.orch.flow.checkOnce(1); await settle(kim, park);
+  assert.equal(briefs(kim).length, before);
+  assert.equal(server.room.planRevision, 0, 'a direction change never bumps plan_revision');
+  assert.ok(kim.state().brief, 'the brief mark is kept');
+});
+
+test('directionAgreed fires once per rev with shape only', async (t) => {
+  const { server, make } = fixture(t);
+  const kim = make(KIM);
+  const park = make(PARK);
+  const signals = { 1: [], 2: [] };
+  kim.orch.on('directionAgreed', (roomId, info) => signals[1].push(info));
+  park.orch.on('directionAgreed', (roomId, info) => signals[2].push(info));
+  await kim.orch.flowPlan(1); await settle(kim, park);
+  await kim.orch.flowDirectionPost(1, kim.state().direction.draft.id); await settle(kim, park);
+  assert.deepEqual(signals[1], [], 'the poster alone is not agreement');
+  assert.equal(server.directionLines.length, 0);
+  const r = await park.orch.flowDirectionAnswer(1, 1, { s2: 'agree' }, ''); await settle(kim, park);
+  assert.ok('incoming' in r);
+  assert.equal(server.directionLines.length, 1, 'agreedNow writes the agreed line');
+  for (const id of [1, 2]) {
+    assert.equal(signals[id].length, 1);
+    assert.deepEqual(signals[id][0], { rev: 1, rows: [{ stage: 0, produce: '환불 안내 문구', deciderRole: '기획', done: '문구 확정' }, { stage: 1, produce: '안내 화면 시안', deciderRole: '디자인', done: '시안 선택' }] });
+  }
+  await park.orch.flowDirectionAnswer(1, 1, { s2: 'agree' }, ''); await settle(kim, park);
+  assert.deepEqual([signals[1].length, signals[2].length, server.directionLines.length], [1, 1, 1], 'once per rev');
+  assert.deepEqual([kim.state().direction.status, park.state().direction.mine], ['agreed', 'agreed']);
+});
+
+test('an objection on a row I decide raises a local notice; answers need a note and never a stale rev', async (t) => {
+  const { server, make } = fixture(t);
+  const kim = make(KIM);
+  const park = make(PARK);
+  await kim.orch.flowPlan(1); await settle(kim, park);
+  await kim.orch.flowDirectionPost(1, kim.state().direction.draft.id); await settle(kim, park);
+  await assert.rejects(park.orch.flowDirectionAnswer(1, 1, { s1: 'object' }, ''), (e) => e.code === 'bad_direction');
+  await assert.rejects(park.orch.flowDirectionAnswer(1, 1, {}, ''), (e) => e.code === 'bad_direction');
+  assert.equal(answerPosts(server).length, 1, 'bad answers are not sent');
+  const stale = await park.orch.flowDirectionAnswer(1, 7, { s2: 'agree' }, '');
+  assert.equal(stale.stale, true);
+  await park.orch.flowDirectionAnswer(1, 1, { s1: 'object' }, '범위가 달라요'); await settle(kim, park);
+  assert.ok(kim.notices.some((n) => n.includes('범위가 달라요') && n.includes(PARK.name)), 'the decider hears about it');
+  assert.ok(!park.notices.some((n) => n.includes('범위가 달라요')));
+  assert.equal(kim.state().direction.status, 'proposed', 'only named people count for a row; the notice still reaches the decider');
+});
+
+test('personal is always []', async (t) => {
+  const { make } = fixture(t);
+  const kim = make(KIM);
+  await kim.orch.flowPlan(1); await settle(kim);
+  assert.ok(!briefs(kim)[0].prompt.includes('내가 예전에 정한 방식'));
+  assert.match(read('../electron/flowRunner.mjs'), /personal: \[\]/);
+});
+
+test('the direction IPC channel is open in main and preload', () => {
+  assert.match(read('../electron/main.mjs'), /handle\('flow:direction', \(roomId, action, payload\) => \{/);
+  assert.match(read('../electron/preload.cjs'), /flowDirection: \(roomId, action, payload[^)]*\) => call\('flow:direction', roomId, action, payload/);
+  assert.match(read('../electron/main.mjs'), /openRoom: \(room\) => content\.openRoom\(room\)/);
+});

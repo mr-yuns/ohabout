@@ -175,6 +175,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   flowAnswerPlan: (roomId, id, condition, answer) => call('flow:answerPlan', roomId, id, condition, answer),
   flowPlan: (roomId, fresh = false) => call('flow:plan', roomId, fresh === true),
   flowBrief: (roomId, action, entryId, text = '') => call('flow:brief', roomId, action, entryId, String(text || '')),
+  flowDirection: (roomId, action, payload = {}) => call('flow:direction', roomId, action, payload), // action: answer | post | propose | revise | discard
   flowStart: (roomId, taskId, carry = null) => call('flow:start', roomId, taskId, carry),
   flowNote: (roomId, taskId, text, carry = null) => call('flow:note', roomId, taskId, text, carry),
   flowStop: (roomId) => call('flow:stop', roomId),
