@@ -746,3 +746,11 @@ test('말줄임 조각이 순서가 다르거나 다른 문서에 흩어지거�
   assert.deepEqual(planGrounds('[빈칸]\n- 흩어짐 | 원문: "첫째 조건을 지킨다 ... 셋째 조건을 지킨다"', room, [a, b]), []);
   assert.deepEqual(planGrounds('[빈칸]\n- 짧음 | 원문: "첫째 … 둘째"', room, [a, b]), []);
 });
+
+test('원문에 그대로 있는 말줄임표 인용은 통째로 대조해 근거로 인정한다', () => {
+  const text = '버튼을 누르면 로딩 중... 문구를 보인다.';
+  const grounds = planGrounds('[빈칸]\n- 로딩 | 원문: "버튼을 누르면 로딩 중... 문구를 보인다."', { link: '', aiGuide: text });
+  assert.equal(grounds.length, 1);
+  const doc = { url: 'https://a.example.test', text, fromTool: true, followed: true };
+  assert.equal(planGrounds('[빈칸]\n- 로딩 | 원문: "버튼을 누르면 로딩 중... 문구를 보인다."', { link: '', aiGuide: '' }, [doc])[0].sourceUrl, doc.url);
+});
