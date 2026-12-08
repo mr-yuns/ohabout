@@ -2,7 +2,7 @@
 // decider, only the addressee answers, and the answer flows back into the asker's re-review. Real orchestrator + FlowRunner, fake server and AI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIEF, FakeServer, fakeDisk, isBrief, settle, sleep, startApp } from './support/flowHarness.mjs';
+import { BRIEF, FakeServer, fakeDisk, isBrief, settle, sleep, startApp, until } from './support/flowHarness.mjs';
 import { roomInfoParts } from '../electron/prompts.mjs';
 
 const json = (value) => '\n```json\n' + JSON.stringify(value) + '\n```';
@@ -310,4 +310,39 @@ test('the recipient opinion is in the flow state (local only): consultOpinions[q
   assert.equal(typeof op.memo, 'string');
   assert.deepEqual(Object.keys(kim.state().consultOpinions), [], 'the asker has none');
   assert.ok(!server.requests.some((r) => r.userId === 2 && r.method !== 'GET'), 'nothing of it goes to the server');
+});
+
+// ---------- Fix round 2
+
+test('N1: the catch-up review after reconnect does not hold up sync()', async (t) => {
+  const { server, kim, park, lee } = await fixture(t);
+  await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});
+  const qid = server.messages.find((m) => m.meta?.consult).id;
+  kim.quit();
+  await park.orch.flowConsultAnswer(1, qid, 'A', '', [], 0);
+  await settle(park, lee);
+  let release;
+  const slow = new Promise((r) => { release = r; });
+  const back = startApp(server, KIM, { disk: kim.disk, ai: async (call) => (isReview(call) ? (await slow, REVIEW) : PLAN) });
+  t.after(() => { release(); back.orch.stop(); });
+  const started = Date.now();
+  const synced = back.orch.sync().then(() => Date.now() - started);
+  const raced = await Promise.race([synced, sleep(1500).then(() => 'stalled')]);
+  assert.notEqual(raced, 'stalled', 'sync() finishes while the review is still running');
+  await until(() => back.calls.some(isReview), 'the review starts after sync');
+  assert.equal(back.calls.filter(isReview).length, 1);
+  release();
+  await settle(back);
+  assert.equal(back.state().review.status, 'shown');
+});
+
+test('N2: two re-ask clicks at once post exactly one new consult', async (t) => {
+  const { server, kim } = await fixture(t);
+  await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});
+  const first = server.messages.find((m) => m.meta?.consult);
+  const n = server.messages.filter((m) => m.kind === 'question' && m.meta?.consult).length;
+  const both = await Promise.allSettled([kim.orch.flowConsultReask(1, first.id, 3), kim.orch.flowConsultReask(1, first.id, 3)]);
+  assert.equal(server.messages.filter((m) => m.kind === 'question' && m.meta?.consult).length, n + 1, 'one new consult');
+  assert.equal(both.filter((x) => x.status === 'fulfilled' && Number.isSafeInteger(x.value?.questionId)).length, 1);
+  assert.equal(kim.state().consults.filter((c) => c.reaskedFrom === first.id).length, 1);
 });

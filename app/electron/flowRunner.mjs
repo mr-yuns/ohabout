@@ -957,7 +957,8 @@ export class FlowRunner {
         if (!list.length || !out.hasNewer) break;
         after = list.at(-1).id;
       }
-      if (m) await this.consultAnswered(roomId, { questionId: e.messageId, decisionMsgId: m.id, deciderId: m.authorId });
+      // Not awaited, like the live path: the review may take long, and sync() must not wait for it (consultAnswered tracks and catches it).
+      if (m) void this.consultAnswered(roomId, { questionId: e.messageId, decisionMsgId: m.id, deciderId: m.authorId }).catch(() => {});
     }
   }
 
@@ -1078,7 +1079,12 @@ export class FlowRunner {
    * [다른 사람에게 다시 묻기] (the asker's click): close first. A 409 decided means the answer (or another close) won: nothing new is sent.
    * Only after the close succeeded does a new consult with the same content go to `to`. → { answered, closed?, questionId? }
    */
-  async reaskConsult(roomId, qid, to) {
+  reaskConsult(roomId, qid, to) {
+    // One re-ask per question at a time: a second click while the first is posting would otherwise see "closed by me" and post again.
+    return this.once(`reask:${qid}`, () => this.reaskOnce(roomId, qid, to));
+  }
+
+  async reaskOnce(roomId, qid, to) {
     const o = this.o;
     const stillMember = o.roomGuard(roomId);
     const gone = () => friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
