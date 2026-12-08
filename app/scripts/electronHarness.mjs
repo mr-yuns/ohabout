@@ -301,9 +301,15 @@ export const limits = {
     }
     // 대표 회사 관리자가 아직 회사 기본 워크스페이스를 정하지 않았으면 닫을 수 없는 창이 떠 시작 목록 단추를 가려요: 첫 보기(기존 워크스페이스)로 정해요.
     const orgHome = h.dialog('회사 기본 워크스페이스 정하기');
-    for (let i = 0; i < 20 && !(await ui.read(`!!document.querySelector(${JSON.stringify(orgHome)})`)); i++) await delay(100);
+    for (let i = 0; i < 6 && !(await ui.read(`!!document.querySelector(${JSON.stringify(orgHome)})`)); i++) await delay(100); // 창이 없는 계정은 0.6초만 기다림
     if (await ui.read(`!!document.querySelector(${JSON.stringify(orgHome)})`)) {
-      await ui.clickCss(orgHome.split(', ').map((x) => `${x} .btn.primary`).join(', '));
+      const save = orgHome.split(', ').map((x) => `${x} .btn.primary`).join(', ');
+      // 저장 단추가 꺼져 있으면(고를 곳이 없어 새로 만들기 모드, 또는 고르지 않음) 이름을 쓰거나 첫 항목을 골라 켠 뒤 누름
+      if (!(await ui.read(`document.querySelector(${JSON.stringify(save)})?.disabled === false`))) {
+        if (await ui.read(`!!document.querySelector('#org-home-name')`)) await ui.fill('#org-home-name', '기본 워크스페이스');
+        else await ui.clickCss(orgHome.split(', ').map((x) => `${x} input[name="org-home"]`).join(', '));
+      }
+      await ui.clickCss(save.split(', ').map((x) => `${x}:not([disabled])`).join(', '));
       await ui.gone(orgHome);
     }
     if (await ui.read(`!!document.querySelector('.ob-check')`)) await ui.click('시작 목록 닫기', '.ob-check button');
