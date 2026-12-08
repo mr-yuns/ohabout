@@ -74,8 +74,17 @@ const wT = (key, params) => sharedText(key, params).text;
 const failure = (code, message = FAIL_TEXT[code] || code) => Object.assign(new Error(message), { code, friendly: true });
 // 앱이 쓴 결과('@이름', notes.svc.runText): 쓴 사람 언어의 글(text)과 함께 코드를 두어 카드·요약이 보는 사람 언어로 그려요.
 const coded = (code, rN = 0) => ({ text: wT('notes.svc.runText', { result: code, rN }), code, rN });
-// 에이전트가 알린 진행: 실행부가 키를 주면(onProgress(label, { key, params, kind })) 카드에 잠그는 글은 쓴 사람 언어(wT)로, 아니면(옛 실행부) 받은 글 그대로.
-const progressStep = (label, info) => String((info?.key && has(info.key) ? wT(info.key, info.params || {}) : label) || '').slice(0, 80);
+// 에이전트가 알린 진행: 실행부가 진행 키(agents.progress.*)를 주면 '@pg:이름:값' 코드로 잠가 보는 사람 언어로 그려요. 그 밖의 키는 쓴 사람 언어(wT) 글, 키가 없으면(옛 실행부) 받은 글 그대로.
+const progressStep = (label, info) => {
+  const m = /^agents\.progress\.([A-Za-z]+)$/.exec(String(info?.key || ''));
+  if (m && has(info.key)) {
+    let who = '';
+    try { who = encodeURIComponent(Array.from(String(info.params?.server ?? info.params?.name ?? '')).slice(0, 40).join('')); } catch { who = ''; } // 코드 단위로 자르고(짝 글자 보호), 인코딩이 실패해도 진행 줄은 계속
+    return `@pg:${m[1]}:${who}`; // 코드로 잠가 보는 사람 언어로 그려요(notes.svc.step '@pg')
+  }
+  return String((info?.key && has(info.key) ? wT(info.key, info.params || {}) : label) || '').slice(0, 80);
+};
+export { progressStep };
 // 작업 폴더 메모: worktree.mjs 가 note 글 곁에 코드와 날것의 값({ code, params })을 주면 카드가 사전 글(notes 영역의 WT)로 그려요. 없으면(옛 값) note 글 그대로.
 // worktree.mjs 의 코드(main.worktree.note.*) → 카드 코드. blocked* 는 blocked 하나로 두고 문제 코드를 nProblem 에 실어요.
 const WT_CODE = { noOrigin: 'noRemote', heldByOwner: 'pushHeld', noForge: 'notForge', prToolMissing: 'prFailed' };

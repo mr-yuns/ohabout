@@ -6,6 +6,7 @@ import { josa as roomJosa, roomKind, roomKindName, roomPlace, roomWord, thatRoom
 import bots from './bots.mjs';
 import main from './main.mjs';
 import hooks from './hooks.mjs';
+import agents from './agents.mjs';
 
 // 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -33,6 +34,8 @@ const resetAt = (p) => {
 const placeOf = (p) => (p.title || roomKind(p.room) ? roomPlace(p.room, p.title, '의') : '다른 곳의');
 
 // 서비스 봇 진행 카드의 걸음: '@이름'(앱이 정한 걸음, 수가 있으면 '@이름:a:b')은 사전 글로, 그 밖(에이전트가 알린 진행)은 그대로.
+// 에이전트가 알린 진행 줄('@pg:이름:값'): 보는 사람 언어로 그려요. 값(도구·서버 이름)은 URI 로 인코딩해 둬요.
+const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return String(v); } };
 const STEP = {
   prepare: '준비하는 중',
   readLinks: '연결·저장소를 읽는 중',
@@ -48,6 +51,11 @@ const STEP = {
   work: '일하는 중',
   push: '바꾼 것을 올리는 중',
   more: (a, b) => `앞 메시지를 더 읽는 중 (${a}/${b})`,
+  pg: (a, b) => {
+    const who = safeDecode(b);
+    const line = Object.hasOwn(agents.progress, a) ? agents.progress[a] : null;
+    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', who).replaceAll('{name}', who) : STEP.work;
+  },
 };
 // 주인의 확인을 기다리는 일(카드의 "· ○○"): '@이름' 은 사전 글, 그 밖(에이전트 도구 이름)은 그대로.
 const WAIT = {

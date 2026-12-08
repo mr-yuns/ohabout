@@ -95,7 +95,7 @@ test('안내 문구는 마지막 인자의 번역 함수로 만든다(서버가 
 
 test('기기를 떠나는 글은 화면 언어와 상관없이 한국어: 옛 앱 본문·심판 AI 에 넘기는 주제', () => {
   setLocale('en');
-  assert.equal(gameText({ type: 'dice', title: 'x' }), '🎲 주사위: x (새 앱에서 할 수 있어요)');
+  assert.equal(gameText({ type: 'dice', title: 'x' }), '🎲 주사위: x');
   const job = liar.jobInput({ state: { job: { task: 'judge_liar', text: 'g' }, category: 'food' }, hidden: { word: 'w' } });
   assert.equal(job.category, '음식');
   assert.equal(liarCategoryKo('genre'), '영화 장르');
