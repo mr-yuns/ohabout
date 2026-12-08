@@ -10,7 +10,7 @@
  "toolUpdates": [
   {
    "sessionUpdate": "tool_call",
-   "toolCallId": "call-10e1c47c-0112-42e9-a153-265340d2278a-0",
+   "toolCallId": "call-1-0",
    "title": "search_tool",
    "rawInput": {
     "query": "web search",
@@ -29,7 +29,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-10e1c47c-0112-42e9-a153-265340d2278a-0",
+   "toolCallId": "call-1-0",
    "kind": "other",
    "title": "Search tools: \"web search\"",
    "locations": [],
@@ -51,7 +51,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-10e1c47c-0112-42e9-a153-265340d2278a-0",
+   "toolCallId": "call-1-0",
    "status": "completed",
    "content": [
     {
@@ -70,7 +70,7 @@
   },
   {
    "sessionUpdate": "tool_call",
-   "toolCallId": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+   "toolCallId": "call-2-1",
    "title": "web_fetch",
    "rawInput": {
     "url": "https://html.duckduckgo.com/html/?q=example+domain"
@@ -88,7 +88,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+   "toolCallId": "call-2-1",
    "kind": "fetch",
    "title": "Fetch: https://html.duckduckgo.com/html/?q=example+domain",
    "locations": [],
@@ -109,7 +109,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+   "toolCallId": "call-2-1",
    "status": "failed",
    "content": [
     {
@@ -128,7 +128,7 @@
  "permissionRequests": [
   {
    "toolCall": {
-    "toolCallId": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+    "toolCallId": "call-2-1",
     "kind": "fetch",
     "title": "Fetch: https://html.duckduckgo.com/html/?q=example+domain",
     "rawInput": {
@@ -144,7 +144,7 @@
       "label": "Web Fetch",
       "read_only": true
      },
-     "x.ai/requestingSessionId": "01a25526-8371-7f22-9c11-9f4bc50ea8db"
+     "x.ai/requestingSessionId": "<session-id>"
     }
    },
    "options": [
@@ -174,7 +174,7 @@
  "askedHuman": [],
  "parts": [
   {
-   "id": "call-10e1c47c-0112-42e9-a153-265340d2278a-0",
+   "id": "call-1-0",
    "kind": "tool",
    "tool": "other",
    "label": "search_tool",
@@ -187,7 +187,7 @@
    "toolKind": "other"
   },
   {
-   "id": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+   "id": "call-2-1",
    "kind": "tool",
    "tool": "other",
    "label": "web_fetch",

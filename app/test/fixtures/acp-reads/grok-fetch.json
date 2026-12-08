@@ -10,7 +10,7 @@
  "toolUpdates": [
   {
    "sessionUpdate": "tool_call",
-   "toolCallId": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+   "toolCallId": "call-1-0",
    "title": "web_fetch",
    "rawInput": {
     "url": "https://example.com"
@@ -28,7 +28,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+   "toolCallId": "call-1-0",
    "kind": "fetch",
    "title": "Fetch: https://example.com",
    "locations": [],
@@ -49,7 +49,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+   "toolCallId": "call-1-0",
    "status": "failed",
    "content": [
     {
@@ -68,7 +68,7 @@
  "permissionRequests": [
   {
    "toolCall": {
-    "toolCallId": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+    "toolCallId": "call-1-0",
     "kind": "fetch",
     "title": "Fetch: https://example.com",
     "rawInput": {
@@ -84,7 +84,7 @@
       "label": "Web Fetch",
       "read_only": true
      },
-     "x.ai/requestingSessionId": "01a25526-77ba-7721-8904-76dac4c1d597"
+     "x.ai/requestingSessionId": "<session-id>"
     }
    },
    "options": [
@@ -114,7 +114,7 @@
  "askedHuman": [],
  "parts": [
   {
-   "id": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+   "id": "call-1-0",
    "kind": "tool",
    "tool": "other",
    "label": "web_fetch",

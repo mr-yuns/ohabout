@@ -10,7 +10,7 @@
  "toolUpdates": [
   {
    "sessionUpdate": "tool_call",
-   "toolCallId": "call-0662972c-d833-454b-b4c3-25fa58ec585f-0\nfc_3663bd3a-b314-9de5-b6d3-85869074c7b8_0",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
    "title": "Web Search",
    "kind": "search",
    "status": "pending",
@@ -18,7 +18,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-0662972c-d833-454b-b4c3-25fa58ec585f-0\nfc_3663bd3a-b314-9de5-b6d3-85869074c7b8_0",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
    "title": "Web Search: \"example domain\"",
    "rawInput": {
     "searchTerm": "example domain"
@@ -26,12 +26,12 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-0662972c-d833-454b-b4c3-25fa58ec585f-0\nfc_3663bd3a-b314-9de5-b6d3-85869074c7b8_0",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
    "status": "in_progress"
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-0662972c-d833-454b-b4c3-25fa58ec585f-0\nfc_3663bd3a-b314-9de5-b6d3-85869074c7b8_0",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
    "status": "completed",
    "rawOutput": {
     "rejected": true,
@@ -69,7 +69,7 @@
  "askedHuman": [],
  "parts": [
   {
-   "id": "call-0662972c-d833-454b-b4c3-25fa58ec585f-0\nfc_3663bd3a-b314-9de5-b6d3-85869074c7b8_0",
+   "id": "call-1-0\nfc_<id-2>_0",
    "kind": "tool",
    "tool": "search",
    "label": "찾기",

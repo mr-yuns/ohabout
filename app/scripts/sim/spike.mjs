@@ -1,10 +1,16 @@
 // 흐름 검증 도구(app/scripts/sim)를 만들기 전에 사실을 확인하는 짧은 시험입니다. 다시 돌려도 됩니다.
 //   node app/scripts/sim/spike.mjs platforms            이 Mac 의 채팅 플랫폼: 설치·로그인(실제 AI 를 부르지 않음)
 //   node app/scripts/sim/spike.mjs config               흐름 실행마다 앱이 넘기는 설정(순수 함수로 만든 옵션, 실제 AI 를 부르지 않음)
-//   node app/scripts/sim/spike.mjs claude-mcp           그 옵션으로 Claude Code 세션을 입력 없이 열어 실린 MCP·플러그인 이름만 읽음(토큰·도구 호출 없음)
-//   node app/scripts/sim/spike.mjs acp-shapes <플랫폼>   ACP 에이전트에 웹 페이지 읽기·웹 찾기를 한 번씩 시켜 날것의 알림과 ohabout 조각을 남김
+//   node app/scripts/sim/spike.mjs claude-mcp [--i-know-this-starts-my-mcp]   그 옵션으로 Claude Code 세션을 입력 없이 열어 실린 MCP·플러그인 이름만 읽음(토큰·도구 호출 없음)
+//   node app/scripts/sim/spike.mjs acp-shapes <플랫폼> [--direct] [--open] [--only fetch|search] [--write-fixtures]   ACP 에이전트에 웹 페이지 읽기·웹 찾기를 한 번씩 시켜 날것의 알림과 ohabout 조각을 남김
 //   node app/scripts/sim/spike.mjs harness <플랫폼>      임시 서버 + 실제 앱 창 하나(가짜 AI 끔)에서 흐름 채널의 기준 문서를 실제 AI 로 한 번 돌림
 //   node app/scripts/sim/spike.mjs reads-check          기록한 ACP 조각을 읽은 문서 고르기(referenceDocuments.mjs)에 넣어 셈
+// Safety summary (English): this script never starts your real MCP connectors silently, never approves a permission dialog, never copies credentials,
+// and writes only to temp dirs and SIM_OUT (default ~/.ohabout-dev/audit/sim/spike). Runs that could load your own MCP setup are refused unless you opt in:
+//   claude-mcp          the "question-own" case (loads user/project/local settings, MCP servers, plugins, hooks) needs --i-know-this-starts-my-mcp
+//   acp-shapes --direct|--open   runs the agent in your real HOME (its own MCP config can load): refused unless the ACP MCP config files below are absent/empty
+//   harness             brief-only unless ROOM_TEST_AI_ISOLATE is set (Task 2 hook): stops at the brief and never confirms it or starts plan/work; ACP platforms also need the preflight
+//   acp-shapes          writes to SIM_OUT (default ~/.ohabout-dev/audit/sim/acp-shapes); --write-fixtures is required to overwrite app/test/fixtures/acp-reads
 // 안전: 실제 MCP 를 부르지 않고 어떤 권한 요청도 승인하지 않아요. acp-shapes 는 앱의 안전 실행(sandbox-exec·임시 홈, 읽기만 허용)으로,
 // harness 는 링크 없는 채널이라 기준 문서가 격리된 조사(question)로 돌아요(내 설정·MCP 를 싣는 question-own 을 타지 않음). 시작 전에 확인하고 아니면 멈춰요.
 // 결과: 표준 출력(JSON 한 줄씩) + SIM_OUT(기본 ~/.ohabout-dev/audit/sim/spike) 폴더. 개인 정보(메일·홈 경로·세션 번호)는 가려 적어요.
@@ -15,24 +21,68 @@ import { join, dirname } from 'node:path';
 import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = dirname(dirname(here));
-const OUT = process.env.SIM_OUT || join(homedir(), '.ohabout-dev', 'audit', 'sim', 'spike');
+const SIM_ROOT = join(homedir(), '.ohabout-dev', 'audit', 'sim');
+const OUT = process.env.SIM_OUT || join(SIM_ROOT, 'spike');
 const HOME = homedir();
 const say = (o) => console.log(JSON.stringify(o));
 
+// ACP platforms' own MCP config files (home-relative). Preflight: every file must be absent, empty, or declare no servers.
+// Sources: cursor — Cursor CLI docs, ~/.cursor/mcp.json (also imported by grok); grok — grok's bundled docs (~/.grok/docs): [mcp_servers.<name>] tables in
+// ~/.grok/config.toml, plus it imports ~/.cursor/mcp.json and ./.mcp.json (project, not checked: the harness/spike cwd is an empty temp dir);
+// kiro — kiro-cli strings: settings/mcp.json under ~/.kiro (legacy ~/.aws/amazonq/mcp.json); antigravity — ~/.gemini/config/mcp_config.json (found on disk),
+// ~/.gemini/antigravity/ and antigravity-cli/ mcp_config.json variants, and mcpServers in ~/.gemini/settings.json.
+export const ACP_MCP_PATHS = {
+  cursor: ['.cursor/mcp.json'],
+  grok: ['.grok/config.toml', '.grok/mcp.json', '.cursor/mcp.json'],
+  kiro: ['.kiro/settings/mcp.json', '.aws/amazonq/mcp.json'],
+  antigravity: ['.gemini/config/mcp_config.json', '.gemini/antigravity/mcp_config.json', '.gemini/antigravity-cli/mcp_config.json', '.gemini/settings.json'],
+};
+const ACP_PLATFORMS = Object.keys(ACP_MCP_PATHS);
+// Returns the home-relative files that hold MCP servers (or cannot be read/parsed, which counts as non-empty). Never prints file contents.
+export function mcpConfigProblems(agent, home = HOME) {
+  const bad = [];
+  for (const rel of ACP_MCP_PATHS[agent] || []) {
+    const p = join(home, rel);
+    if (!existsSync(p)) continue;
+    let txt;
+    try { txt = readFileSync(p, 'utf8'); } catch { bad.push(`${rel} (unreadable)`); continue; }
+    if (!txt.trim()) continue;
+    if (rel.endsWith('.toml')) { if (/^\s*\[\s*mcp(_servers)?\s*[.\]]/m.test(txt)) bad.push(`${rel} (has MCP tables)`); continue; }
+    try {
+      const o = JSON.parse(txt);
+      const n = [o?.mcpServers, o?.servers, o?.mcp_servers].filter((x) => x && typeof x === 'object').reduce((a, x) => a + Object.keys(x).length, 0);
+      if (n > 0) bad.push(`${rel} (${n} MCP server${n > 1 ? 's' : ''})`);
+    } catch { bad.push(`${rel} (not parseable)`); }
+  }
+  return bad;
+}
+// Throws unless the agent's own MCP config files are all absent/empty; says which preflight passed.
+function acpPreflight(agent, why) {
+  const bad = mcpConfigProblems(agent);
+  if (bad.length) throw new Error(`Refusing to run ${agent} (${why}): its own MCP config would load in your real home: ${bad.join(', ')}. Empty or move those files first.`);
+  say({ preflight: 'acp-mcp-config', agent, why, files: ACP_MCP_PATHS[agent].map((f) => `~/${f}`), result: 'absent-or-empty' });
+}
+
 // 개인 정보 가리기: 메일, 홈 경로, 임시 폴더, 사용자 이름
 const USER = process.env.USER || '';
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function scrub(value, extra = []) {
   let s = typeof value === 'string' ? value : JSON.stringify(value);
   for (const [from, to] of extra) s = s.split(from).join(to);
   s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '<email>');
   s = s.split(HOME).join('~');
   s = s.replace(/\/private\/var\/folders\/[^"\s/]+\/[^"\s/]+\/T\/[^"\s/]*/g, '<tmp>').replace(/\/var\/folders\/[^"\s/]+\/[^"\s/]+\/T\/[^"\s/]*/g, '<tmp>');
-  if (USER) s = s.replace(new RegExp(`\\b${USER}\\b`, 'g'), '<user>');
+  if (USER) s = s.replace(new RegExp(`\\b${escapeRe(USER)}\\b`, 'g'), '<user>');
+  // Ids: UUIDs become small numbers by first appearance (same id → same number, so tool-call pairing survives); long hex strings are dropped.
+  s = s.replace(/("x\.ai\/requestingSessionId"\s*:\s*")[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"/gi, '$1<session-id>"');
+  const ids = new Map();
+  s = s.replace(/(call-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, (m, call) => { const k = m.slice(call ? 5 : 0).toLowerCase(); if (!ids.has(k)) ids.set(k, ids.size + 1); return call ? `call-${ids.get(k)}` : `<id-${ids.get(k)}>`; });
+  s = s.replace(/\b[0-9a-f]{32,}\b/gi, '<hex>');
   return typeof value === 'string' ? s : JSON.parse(s);
 }
 
@@ -95,13 +145,20 @@ async function config() {
 
 // ── claude-mcp: 흐름 실행 모드의 옵션 그대로 Claude Code 세션을 열고(입력 없음, 토큰 없음) 실린 MCP 서버·플러그인 이름만 읽음.
 // 앱의 "/" 목록 읽기(claude.mjs claudeCommands)와 같은 방법이에요. MCP 도구는 부르지 않아요.
-async function claudeMcp() {
+async function claudeMcp(flags = []) {
   const { query } = await import('@anthropic-ai/claude-agent-sdk');
   const { claudeOptions } = await import('../../electron/ai/claude.mjs');
   const { locate, childEnv } = await import('../../electron/ai/locate.mjs');
   const bin = await locate('claude');
   const out = {};
-  for (const [label, args] of Object.entries({ 'question (brief without unread link)': { mode: 'question' }, 'question-own mine (brief with unread link)': { mode: 'question-own', mine: true } })) {
+  // The question-own case loads settingSources user/project/local, so reading its MCP status makes the SDK start/connect your real MCP servers, plugins and hooks. Opt-in only.
+  const allowOwn = flags.includes('--i-know-this-starts-my-mcp');
+  const cases = { 'question (brief without unread link)': { mode: 'question' } };
+  if (allowOwn) {
+    console.error('WARNING: --i-know-this-starts-my-mcp: the next session loads your user/project/local settings, so the SDK will START your enabled MCP servers, plugins and hooks (no tool calls are made, no tokens are spent).');
+    cases['question-own mine (brief with unread link)'] = { mode: 'question-own', mine: true };
+  } else out['question-own mine (brief with unread link)'] = { skipped: 'would start your real MCP servers, plugins and hooks; pass --i-know-this-starts-my-mcp to run it' };
+  for (const [label, args] of Object.entries(cases)) {
     const cwd = await mkdtemp(join(tmpdir(), 'ohabout-sim-mcp-'));
     const ac = new AbortController();
     async function* idle() { await new Promise((r) => ac.signal.addEventListener('abort', r)); }
@@ -129,9 +186,12 @@ async function acpShapes(agent, flags = []) {
   const direct = flags.includes('--direct');
   const open = flags.includes('--open');
   const only = flags.includes('--only') ? flags[flags.indexOf('--only') + 1] : '';
+  const writeFixtures = flags.includes('--write-fixtures');
+  // --direct / --open run the agent in your real HOME, where its own MCP config can load: refuse unless those files are absent/empty.
+  if (direct || open) acpPreflight(agent, direct ? '--direct runs in the real home' : '--open turns safe mode off');
   const { AcpPool, spawnPlatform } = await import('../../electron/ai/acp.mjs');
   const { followedDocuments, connectorDocuments } = await import('../../electron/referenceDocuments.mjs');
-  const fixtures = join(appDir, 'test', 'fixtures', 'acp-reads');
+  const fixtures = writeFixtures ? join(appDir, 'test', 'fixtures', 'acp-reads') : (process.env.SIM_OUT || join(SIM_ROOT, 'acp-shapes'));
   mkdirSync(fixtures, { recursive: true });
   const results = {};
   for (const kind of ['fetch', 'search'].filter((k) => !only || k === only)) {
@@ -211,6 +271,11 @@ async function limitsOf(ai) {
 
 // ── harness: 실제 앱 창에서 기준 문서 한 번
 async function harness(ai) {
+  // Isolation guard. Until the dev-only ROOM_TEST_AI_ISOLATE hook exists, the run is brief-only: it stops once the brief is finished or waiting for
+  // confirmation and never confirms the brief or starts plan/work (those stages may load user settings and MCP connectors).
+  const isolated = !!process.env.ROOM_TEST_AI_ISOLATE;
+  say({ preflight: 'harness-mode', mode: isolated ? 'isolated (ROOM_TEST_AI_ISOLATE set)' : 'brief-only (never confirms the brief, never starts plan/work)' });
+  if (ACP_PLATFORMS.includes(ai)) acpPreflight(ai, 'harness runs the agent for the brief');
   const limitsBefore = await limitsOf(ai);
   const { createHarness, until } = await import('../electronHarness.mjs');
   const started = Date.now();
@@ -218,10 +283,13 @@ async function harness(ai) {
   const marks = [];
   const mark = (what, extra = {}) => { const m = { s: t(), what, ...extra }; marks.push(m); say(m); };
   const h = await createHarness({ prefix: 'ohabout-sim-spike-', allowedDomain: 'example.com' });
+  // Kill the Electron windows and the temp server on Ctrl-C too (h.cleanup stops every child it started: SIGTERM, then SIGKILL after 3 s).
+  const onSignal = () => { h.cleanup().catch(() => {}).finally(() => process.exit(130)); };
+  process.once('SIGINT', onSignal); process.once('SIGTERM', onSignal);
   const out = join(OUT, `harness-${ai}`);
-  mkdirSync(out, { recursive: true });
   let ui;
   try {
+    mkdirSync(out, { recursive: true });
     await h.startServer();
     // 장면의 임시 작업 폴더(앱 AI 의 참고 폴더): 지어낸 메모 하나
     const work = join(h.root, 'work', 'notes');
@@ -229,7 +297,7 @@ async function harness(ai) {
     await writeFile(join(work, 'README.md'), '# Lunch menu board\n\nA tiny fictional project: a web page that shows this week\'s lunch menu for a small office.\n\n- menu.json holds five days of dishes.\n- The page must show allergens next to each dish.\n');
     await writeFile(join(work, 'menu.json'), JSON.stringify({ mon: 'bibimbap', tue: 'udon', wed: 'curry', thu: 'pasta', fri: 'tacos' }, null, 1));
     // 가짜 AI·가짜 세션을 끔(빈 값). 폴더 고르기 창 대신 작업 폴더.
-    ui = await h.openClient('p1', { fillMode: 'replace', firstLine: true, cdpTimeout: 90000, extraEnv: { ROOM_FAKE_AI: '', ROOM_FAKE_SESSIONS: '', ROOM_TEST_PICK_FOLDER: work } });
+    ui = await h.openClient('p1', { fillMode: 'replace', firstLine: true, cdpTimeout: 90000, extraEnv: { ROOM_FAKE_AI: '', ROOM_FAKE_SESSIONS: '', ROOM_TEST_PICK_FOLDER: work, ...(isolated ? { ROOM_TEST_AI_ISOLATE: process.env.ROOM_TEST_AI_ISOLATE } : {}) } });
     mark('window');
     const password = 'Spike-' + Math.random().toString(36).slice(2) + '9a';
     await h.signup(ui, 'owner@example.com', 'Kim Owner', password);
@@ -247,6 +315,14 @@ async function harness(ai) {
     // 참고 폴더: 고르기(시험 폴더) → 연결(앱의 확인 창을 누름: 폴더 연결 확인이지 도구 권한이 아님)
     await ui.read(`(async () => { const f = await ${B}.pickFolder(); window.__spikeFolder = ${B}.setFolder(${room}, f).then(() => 'ok', (e) => String(e?.message || e)); return f; })()`);
     await ui.has('[role=dialog] .btn.primary', 15000);
+    // Only press the primary button when the dialog is the app's folder-connect confirmation (text from the app's own i18n); anything else (e.g. a permission dialog) aborts.
+    const dialogText = String(await ui.read(`document.querySelector('[role=dialog]')?.innerText || ''`)).replace(/\s+/g, ' ');
+    const { i18nFor } = await import('../../core/i18n/index.mjs');
+    const isFolderDialog = ['ko', 'en'].some((lang) => {
+      const ask = i18nFor(lang).t('desktop.dialog.folder.ask', { name: 'notes', where: '@@', kind: 'feature' });
+      return ask.split('@@').map((x) => x.trim()).filter(Boolean).every((part) => dialogText.includes(part));
+    });
+    if (!isFolderDialog) throw new Error(`Unexpected dialog, not clicking it. Text: ${scrub(dialogText).slice(0, 400)}`);
     await ui.clickCss('[role=dialog] .btn.primary');
     const folderSet = await ui.read('window.__spikeFolder');
     mark('folder', { folderSet });
@@ -264,10 +340,13 @@ async function harness(ai) {
       if (!seen.has(stKey)) { seen.add(stKey); mark('state', snap.state || { error: snap.error }); }
       // 흐름 차례 기록 둘: 먼저 생기는 "할 일 정리"(제안) 칸과 그 안의 "기준 문서 정리" 칸. 기준 문서 칸이 끝나고,
       // 제안 칸이 더는 도는 중이 아니면(끝남·기다림) 멈춰요(제안 AI 를 더 기다리지 않음: 실제 AI 사용을 짧게).
+      if (!isolated && (snap.log || []).some((e) => e.type === 'task' && e.flow && e.flow !== 'plan')) throw new Error('A stage beyond the brief started without ROOM_TEST_AI_ISOLATE. Stopping.');
       const tasks = (snap.log || []).filter((e) => e.type === 'task' && e.flow === 'plan');
       const [planTask, briefTask] = tasks;
       const fin = (x) => x && ['done', 'failed', 'stopped'].includes(x.status);
-      if (fin(briefTask) && planTask && planTask.status !== 'running') { brief = { status: briefTask.status, planStatus: planTask.status, briefEntry: (snap.log || []).find((e) => e.type === 'brief') || null, state: snap.state }; break; }
+      // Brief-only: stop as soon as the brief is finished, waiting for confirmation (never confirmed here) or the plan failed.
+      const briefOnlyDone = !isolated && (fin(briefTask) || snap.state?.briefConfirm || snap.state?.planFailed);
+      if (briefOnlyDone || (fin(briefTask) && planTask && planTask.status !== 'running')) { brief = { status: briefTask.status, planStatus: planTask.status, briefEntry: (snap.log || []).find((e) => e.type === 'brief') || null, state: snap.state }; break; }
       await delay(2000);
     }
     mark('brief-finished', { brief });
@@ -280,19 +359,40 @@ async function harness(ai) {
     const limitsAfter = await limitsOf(ai);
     return { ai, seconds: t(), brief, limitsBefore, limitsAfter, marks: scrub(marks, [[h.root, '<root>']]) };
   } finally {
+    process.off('SIGINT', onSignal); process.off('SIGTERM', onSignal);
     await h.cleanup().catch(() => {});
   }
 }
 
-const [cmd, arg] = process.argv.slice(2);
-try {
-  if (cmd === 'platforms') say({ platforms: await platforms() });
-  else if (cmd === 'config') say(await config());
-  else if (cmd === 'claude-mcp') say(await claudeMcp());
-  else if (cmd === 'reads-check') for (const r of await readsCheck()) say(r);
-  else if (cmd === 'acp-shapes') say(await acpShapes(arg, process.argv.slice(4)));
-  else if (cmd === 'harness') { const r = await harness(arg || 'claude'); mkdirSync(OUT, { recursive: true }); writeFileSync(join(OUT, `harness-${arg || 'claude'}.json`), JSON.stringify(r, null, 1)); say({ done: true, seconds: r.seconds, brief: r.brief }); }
-  else { console.error('usage: spike.mjs platforms | config | acp-shapes <platform> | harness <platform>'); process.exitCode = 2; }
-} finally {
-  if (cmd === 'platforms' || cmd === 'config') { try { (await import('../../electron/ai/codex.mjs')).stopCodex(); } catch { /* 띄우지 않음 */ } }
+const USAGE = `usage: spike.mjs <command>
+  platforms
+  config
+  claude-mcp [--i-know-this-starts-my-mcp]
+  acp-shapes <${ACP_PLATFORMS.join('|')}> [--direct] [--open] [--only fetch|search] [--write-fixtures]
+  harness <claude|codex|${ACP_PLATFORMS.join('|')}>
+  reads-check`;
+
+async function main() {
+  const [cmd, arg, ...rest] = process.argv.slice(2);
+  const flags = process.argv.slice(3);
+  const fail = (msg) => { if (msg) console.error(msg); console.error(USAGE); process.exitCode = 1; };
+  const known = ['platforms', 'config', 'claude-mcp', 'reads-check', 'acp-shapes', 'harness'];
+  if (!known.includes(cmd)) return fail(cmd ? `unknown command: ${cmd}` : '');
+  if (cmd === 'acp-shapes' && !ACP_PLATFORMS.includes(arg)) return fail(`acp-shapes needs a platform: ${ACP_PLATFORMS.join(', ')}`);
+  if (cmd === 'harness' && !['claude', 'codex', ...ACP_PLATFORMS].includes(arg)) return fail(`harness needs a platform: claude, codex, ${ACP_PLATFORMS.join(', ')}`);
+  if (cmd === 'acp-shapes' && flags.includes('--only') && !['fetch', 'search'].includes(flags[flags.indexOf('--only') + 1])) return fail('--only takes fetch or search');
+  try {
+    if (cmd === 'platforms') say({ platforms: await platforms() });
+    else if (cmd === 'config') say(await config());
+    else if (cmd === 'claude-mcp') say(await claudeMcp(flags));
+    else if (cmd === 'reads-check') for (const r of await readsCheck()) say(r);
+    else if (cmd === 'acp-shapes') say(await acpShapes(arg, rest));
+    else if (cmd === 'harness') { const r = await harness(arg); mkdirSync(OUT, { recursive: true }); writeFileSync(join(OUT, `harness-${arg}.json`), JSON.stringify(r, null, 1)); say({ done: true, seconds: r.seconds, brief: r.brief }); }
+  } catch (e) {
+    console.error(String(e?.message || e)); process.exitCode = 1;
+  } finally {
+    if (cmd === 'platforms' || cmd === 'config') { try { (await import('../../electron/ai/codex.mjs')).stopCodex(); } catch { /* 띄우지 않음 */ } }
+  }
 }
+// Run the CLI only when executed directly, not when imported (the file exports scrub, mcpConfigProblems and ACP_MCP_PATHS).
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

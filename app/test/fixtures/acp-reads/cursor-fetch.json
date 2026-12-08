@@ -10,7 +10,7 @@
  "toolUpdates": [
   {
    "sessionUpdate": "tool_call",
-   "toolCallId": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
    "title": "Web Fetch",
    "kind": "fetch",
    "status": "pending",
@@ -18,7 +18,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
    "title": "Web Fetch: https://example.com",
    "rawInput": {
     "url": "https://example.com"
@@ -26,12 +26,12 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
    "status": "in_progress"
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
    "status": "completed",
    "rawOutput": {
     "rejected": true,
@@ -40,7 +40,7 @@
   },
   {
    "sessionUpdate": "tool_call",
-   "toolCallId": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "toolCallId": "call-3-1\nfc_<id-4>_0",
    "title": "Web Fetch",
    "kind": "fetch",
    "status": "pending",
@@ -48,7 +48,7 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "toolCallId": "call-3-1\nfc_<id-4>_0",
    "title": "Web Fetch: https://example.com",
    "rawInput": {
     "url": "https://example.com"
@@ -56,12 +56,12 @@
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "toolCallId": "call-3-1\nfc_<id-4>_0",
    "status": "in_progress"
   },
   {
    "sessionUpdate": "tool_call_update",
-   "toolCallId": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "toolCallId": "call-3-1\nfc_<id-4>_0",
    "status": "completed",
    "rawOutput": {
     "rejected": true,
@@ -124,7 +124,7 @@
  "askedHuman": [],
  "parts": [
   {
-   "id": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "id": "call-1-0\nfc_<id-2>_0",
    "kind": "tool",
    "tool": "fetch",
    "label": "웹 읽기",
@@ -138,7 +138,7 @@
    "url": "https://example.com"
   },
   {
-   "id": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "id": "call-3-1\nfc_<id-4>_0",
    "kind": "tool",
    "tool": "fetch",
    "label": "웹 읽기",
