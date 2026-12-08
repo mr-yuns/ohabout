@@ -4706,7 +4706,7 @@ export function createRoomServer({
     const ids = [...spaceIds(s.id)];
     const me = q.spaceMember.get(s.id, user.id);
     return {
-      id: s.id, name: s.name, description: s.description, isDefault: !!s.is_default, isAdmin: !!me?.is_admin, canManage: canManageSpace(s, user), canDelete: !s.deleted_at && canDeleteSpace(s, user), org: s.org || '', parentId: s.parent_id || null,
+      id: s.id, name: s.name, description: s.description, isDefault: !!s.is_default, isAdmin: !!me?.is_admin, canManage: canManageSpace(s, user), canDelete: !s.deleted_at && !isOrgHome(s) && canDeleteSpace(s, user), org: s.org || '', parentId: s.parent_id || null,
       // hiddenIds: 구성원 가운데 내가 관리하는 숨긴 계정(나 빼고). 관리하지 않는 사람에게는 늘 빈 목록이에요(숨겼는지 알리지 않음).
       // 앱이 접속 중인 사람 수처럼 사람을 세거나 그릴 때 거릅니다. memberIds(열쇠·권한 계산)는 그대로예요.
       memberCount: ids.length, memberIds: ids, hiddenIds: ids.filter((id) => id !== user.id && hidden.has(id)), createdAt: s.created_at,
@@ -6331,9 +6331,9 @@ export function createRoomServer({
       return {
         domain: domainOf(user.email), isPublic: !org, admin: admin ? { id: admin.id, name: admin.name } : null, admins,
         me: { orgAdmin: !!role, orgRole: role, canAppoint }, settings: orgSettingsOut(org),
-        // homeSpace: 회사 기본 워크스페이스. 없으면 대표 회사 관리자가 꼭 정해요(앱이 창을 띄움). homeChoices: 고를 수 있는 기존 회사 워크스페이스(맨 위 단계).
+        // homeSpace: 회사 기본 워크스페이스. 없으면 대표 회사 관리자가 꼭 정해요(앱이 창을 띄움). homeChoices: 대표에게만, 기본으로 고를 수 있는 다른 회사 워크스페이스(맨 위 단계).
         homeSpace: (() => { const id = orgHomeId(org); const sp = id ? q.space.get(id) : null; return sp ? { id: sp.id, name: sp.name } : null; })(),
-        ...(role === 'main' && org && !orgHomeId(org) ? { homeChoices: orgTopSpaces(org).map((sp) => ({ id: sp.id, name: sp.name })) } : {}),
+        ...(role === 'main' ? { homeChoices: orgTopSpaces(org).filter((sp) => sp.id !== orgHomeId(org)).map((sp) => ({ id: sp.id, name: sp.name })) } : {}),
         // members: 회사 관리자(대표·서브)에게만. hidden 은 관리자가 구성원 목록·사람 찾기에서 숨긴 계정(회사 관리자가 바꿈), selfHidden 은 본인이 숨은 계정(바꾸지 못함).
         // canHide: 내가 이 사람의 숨김을 바꿀 수 있는지(서브 관리자는 대표·앱 관리자 계정을 바꾸지 못함).
         // companyOnly: 회사 전용 계정(전체 워크스페이스에 없음). canScope: 내가 이 계정을 회사 전용으로 바꾸거나 다시 열 수 있는지(앱 관리자 계정은 아님).

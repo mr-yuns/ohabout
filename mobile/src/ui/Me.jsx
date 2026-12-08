@@ -8,6 +8,7 @@ import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
 import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
 import { MBrand } from './brand.jsx';
+import { OrgHomeForm } from './OrgHome.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
 import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
@@ -743,6 +744,10 @@ export function OrgPage({ room, toast, onBack }) {
   const [askAuto, setAskAuto] = useState(false); // 가입 방식을 '승인 없이 바로 가입'으로 바꿀지 묻는 중
   const [hiding, setHiding] = useState(false); // 구성원 목록에서 숨길 사람을 고르는 중
   const [hidePick, setHidePick] = useState(null); // 고른 사람(아래 [숨기기]로 확정)
+  const [homeOpen, setHomeOpen] = useState(false); // 회사 기본 워크스페이스를 바꾸는 시트
+  const [askOnly, setAskOnly] = useState(null); // 회사 전용 가입을 켤지(true)·끌지(false) 묻는 중
+  const [scoping, setScoping] = useState(false); // 회사 전용으로 바꿀 사람을 고르는 중
+  const [scopeAsk, setScopeAsk] = useState(null); // { member, on } 회사 전용으로 바꾸거나 다시 열지 묻는 중
   const load = useCallback(async () => {
     try {
       const o = await room.api('GET', '/api/org');
@@ -791,6 +796,27 @@ export function OrgPage({ room, toast, onBack }) {
     toast(hidden ? t('settings.users.hidden', { name: member.name }) : t('settings.users.shownAgain', { name: member.name }));
     await load();
   };
+  // 회사 기본 워크스페이스·회사 전용 가입(Mac 설정 › 회사와 같은 규칙). 옛 서버는 값이 없어 그리지 않아요.
+  // 회사 전용을 켜면 관리자가 아닌 회사 계정이 전체 워크스페이스에서 빠지고 회사 워크스페이스 안에서만 지내요. 기본 워크스페이스가 있어야 켤 수 있어요.
+  const home = org?.homeSpace || null;
+  const onlyOn = org?.settings?.companyOnly === true;
+  const willLimit = (org?.members || []).filter((member) => !member.role && !member.companyOnly && member.canScope !== false).length;
+  const setOnly = async (on) => {
+    await room.api('PATCH', '/api/org/settings', { companyOnly: on });
+    haptic('ok');
+    toast(on ? t('settings.org.companyOnlyOn') : t('settings.org.companyOnlyOff'));
+    await load();
+  };
+  // 계정마다 전체 워크스페이스에 다시 열거나 회사 전용으로 닫기(회사 관리자·서브 관리자, 앱 관리자 계정은 아님. 서버가 확인).
+  const scopeShown = (org?.members || []).some((member) => 'canScope' in member) && !!home;
+  const limited = (org?.members || []).filter((member) => member.companyOnly);
+  const scopeOthers = (org?.members || []).filter((member) => !member.companyOnly && member.canScope);
+  const setScope = async (member, on) => {
+    await room.api('PATCH', `/api/org/users/${member.id}/scope`, { companyOnly: on });
+    haptic('ok');
+    toast(on ? t('settings.org.scopeClosed', { name: member.name }) : t('settings.org.scopeOpened', { name: member.name }));
+    await load();
+  };
   // hidden: 관리자가 숨김(다시 보이게 할 수 있음) · selfHidden: 본인이 숨김(본인만 바꿈, '본인이 숨김'으로만 보여 줘요)
   const hiddenMembers = (org?.members || []).filter((member) => member.hidden || member.selfHidden);
   // canHide: 서브 관리자는 회사 관리자·앱 관리자 계정을 바꾸지 못해요(서버가 알려 줌, 옛 서버는 값이 없어 모두 바꿀 수 있는 것으로 봐요).
@@ -816,6 +842,33 @@ export function OrgPage({ room, toast, onBack }) {
             <Section title={t('settings.org.method')} footer={autoAvailable ? (autoOn ? t('mobile.me.joinFooterAuto') : t('mobile.me.joinFooterOrg')) : t('mobile.me.joinFooterNoAuto')}>
               <Choice name="org-join" checked={!autoOn} label={t('settings.org.orgApproval')} onChange={() => { if (autoOn) setJoin(false).catch((e) => toast(errorText(e), 'bad')); }} />
               <Choice name="org-join" checked={autoOn} disabled={!autoAvailable} label={t('settings.org.autoJoin')} hint={t('mobile.me.joinAutoHint')} onChange={() => { if (!autoOn) setAskAuto(true); }} />
+            </Section>
+          ) : null}
+          {!org.isPublic && 'homeSpace' in org ? (
+            <Section title={t('settings.org.home')} footer={t('settings.org.homeDesc')}>
+              {org.me?.canAppoint
+                ? <NavRow icon="Layers" tone="t2" title={home ? home.name : t('settings.org.homeNone')} value={t('settings.org.homeChange')} onClick={() => setHomeOpen(true)} />
+                : <div className="nav-row info-row kv" data-org-home><span className="nav-text"><span className="nav-title">{home ? home.name : t('settings.org.homeNone')}</span></span></div>}
+            </Section>
+          ) : null}
+          {!org.isPublic && 'companyOnly' in (org.settings || {}) ? (
+            <Section footer={org.me?.canAppoint && !home && !onlyOn ? t('settings.org.companyOnlyNeedHome') : t('settings.org.companyOnlyDesc')}>
+              {org.me?.canAppoint
+                ? <Switch checked={onlyOn} disabled={!home && !onlyOn} label={t('settings.org.companyOnly')} onChange={(v) => setAskOnly(v)} />
+                : <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">{t('settings.org.companyOnly')}</span></span><span className="nav-value">{onlyOn ? t('settings.org.onShort') : t('settings.org.offShort')}</span></div>}
+            </Section>
+          ) : null}
+          {org.me?.orgAdmin && scopeShown ? (
+            <Section title={t('settings.org.scopeTitle')} footer={t('settings.org.scopeDesc')}>
+              {limited.map((member) => (
+                <div className="org-person" key={member.id} data-org-scope={member.id}>
+                  <span className="avatar">{initial(member.name)}</span>
+                  <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
+                  {member.canScope ? <button type="button" className="btn small gray" onClick={() => setScopeAsk({ member, on: false })}>{t('settings.org.scopeOpen')}</button> : null}
+                </div>
+              ))}
+              {!limited.length ? <p className="sheet-note">{t('settings.org.scopeNone')}</p> : null}
+              {scopeOthers.length ? <NavRow icon="Lock" tone="t3" title={t('settings.org.scopeAdd')} chevron={false} onClick={() => setScoping(true)} /> : null}
             </Section>
           ) : null}
           {org.me?.orgAdmin ? (
@@ -891,6 +944,28 @@ export function OrgPage({ room, toast, onBack }) {
             ))}
             <p className="sheet-note">{t('mobile.me.hideNote')}</p>
             <div className="sheet-actions one"><Busy className="btn big primary" disabled={!hidePick} onClick={async () => { await setHidden(hidePick, true); setHiding(false); setHidePick(null); }} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.hide')}</Busy></div>
+          </Sheet>
+          <Sheet open={homeOpen} title={t('settings.org.homeTitle')} onClose={() => setHomeOpen(false)}>
+            {homeOpen ? <OrgHomeForm room={room} org={org} toast={toast} onDone={async () => { setHomeOpen(false); await load(); }} /> : null}
+          </Sheet>
+          <Sheet open={askOnly !== null} title={askOnly ? t('settings.org.askCompanyOnly', { n: willLimit }) : t('settings.org.askCompanyOnlyOff')} onClose={() => setAskOnly(null)}>
+            <div className="sheet-actions">
+              <button type="button" className="btn big gray" onClick={() => setAskOnly(null)}>{t('common.cancel')}</button>
+              <Busy className="btn big primary" onClick={async () => { await setOnly(askOnly); setAskOnly(null); }} onError={(e) => toast(errorText(e), 'bad')}>{t('account.login.apply')}</Busy>
+            </div>
+          </Sheet>
+          <Sheet open={scoping} title={t('settings.org.scopeAdd')} onClose={() => setScoping(false)}>
+            {scopeOthers.map((member) => (
+              <button key={member.id} type="button" className="sheet-item" onClick={() => { setScoping(false); setScopeAsk({ member, on: true }); }}>
+                <span className="note-text"><span className="note-title">{member.name}</span><span className="note-sub">{member.email}</span></span>
+              </button>
+            ))}
+          </Sheet>
+          <Sheet open={!!scopeAsk} title={scopeAsk ? (scopeAsk.on ? t('settings.org.askScopeClose', { name: scopeAsk.member.name }) : t('settings.org.askScopeOpen', { name: scopeAsk.member.name })) : ''} onClose={() => setScopeAsk(null)}>
+            <div className="sheet-actions">
+              <button type="button" className="btn big gray" onClick={() => setScopeAsk(null)}>{t('common.cancel')}</button>
+              <Busy className="btn big primary" onClick={async () => { const a = scopeAsk; await setScope(a.member, a.on); setScopeAsk(null); }} onError={(e) => toast(errorText(e), 'bad')}>{scopeAsk?.on ? t('settings.org.scopeMake') : t('settings.org.scopeOpen')}</Busy>
+            </div>
           </Sheet>
           <Sheet open={askAuto} title={t('mobile.me.askAutoTitle')} onClose={() => setAskAuto(false)}>
             <p className="sheet-note">{t('mobile.me.askAutoNote')}</p>

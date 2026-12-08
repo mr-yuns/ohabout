@@ -111,7 +111,8 @@ test('회사 기본 워크스페이스: 대표만 정하고, 회사 가입자는
   await app.syncAll(); // 대표의 앱이 새 워크스페이스의 열쇠를 처음 만들어요(앱은 spaces.changed 를 받으면 바로 맞춤)
   org = await raw('GET', '/api/org', undefined, T.boss);
   assert.deepEqual(org.homeSpace, { id: ID.home, name: 'ACME' });
-  assert.equal(org.homeChoices, undefined);
+  assert.deepEqual(org.homeChoices, []);
+  assert.equal((await raw('GET', '/api/org', undefined, T.root)).homeChoices, undefined);
   assert.ok((await raw('GET', '/api/org/spaces', undefined, T.boss)).spaces.some((s) => s.id === ID.home && s.home));
 
   // 회사 관리자가 승인하면 기본 워크스페이스 열쇠를 사람의 확인 없이 받아요(가입 증명).
@@ -126,6 +127,9 @@ test('회사 기본 워크스페이스: 대표만 정하고, 회사 가입자는
   assert.ok(keys.spaces.find((s) => s.isDefault).keys.length > 0, '전체 워크스페이스 열쇠도 받음');
   assert.deepEqual(app.asks.filter((a) => a.targetId === ID.home).map(({ bundle, ...a }) => a), [], '사람에게 묻지 않음');
 
+  const homeOut = (await raw('GET', '/api/spaces', undefined, T.boss)).spaces.find((s) => s.id === ID.home);
+  assert.equal(homeOut.orgHome, true);
+  assert.equal(homeOut.canDelete, false, '앱이 삭제 버튼을 감춤');
   const del = await raw('POST', `/api/spaces/${ID.home}/delete`, { confirm: true }, T.boss);
   assert.equal(del.error.code, 'org_home_space');
   assert.equal((await raw('DELETE', `/api/spaces/${ID.home}/members/${ID.staff}`, undefined, T.staff)).error.code, 'org_home_space');

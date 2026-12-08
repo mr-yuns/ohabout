@@ -87,6 +87,7 @@ import ApprovalDialog from './dialogs/ApprovalDialog.jsx';
 import ChoiceDialog from './dialogs/ChoiceDialog.jsx';
 import FormDialog from './dialogs/FormDialog.jsx';
 import WhatsNewDialog from './dialogs/WhatsNewDialog.jsx';
+import OrgHomeDialog from './dialogs/OrgHomeDialog.jsx';
 import FlowStartDialog from './dialogs/FlowStartDialog.jsx';
 import { releaseHistory, notesUnseen, NO_NOTES } from './lib/whatsNew.js';
 import whatsNewText from './whats-new.md?raw';
@@ -97,7 +98,7 @@ import Settings from './dialogs/Settings.jsx';
 import FeedbackDialog from './dialogs/FeedbackDialog.jsx';
 import { NewSpaceDialog, SpaceSettingsDialog } from './dialogs/SpaceDialogs.jsx';
 import { elsewhereBadge, spaceBadges } from './lib/spaces.js';
-import { foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
+import { dmSpaceOf, foldKey, spaceTag, visibleInSpace } from './lib/spaceGroups.js';
 import { BusyButton, Confirm, EmptyState, Icon, IconButton, Leave, LoadingText, Modal, SplitHandle, escTaken, usePaneClose } from './ui.jsx';
 import { SIDEBAR_SHORTCUT, readSidebarHidden, sidebarAttention, writeSidebarHidden } from './lib/sidebarPref.js';
 import { toggleInfoPane } from './components/SessionInfo.jsx';
@@ -1294,7 +1295,7 @@ export default function App() {
     // 팀 공간을 보던 중에 다른 공간의 방(알림·찾기에서 고른 방)을 열면 그 공간으로 바꾼 다음 엽니다. 전체 공간을 보는 중이면 공간을 바꾸지 않고 그대로 엽니다.
     const row = roomsRef.current.find((r) => r.id === id) || archivedRef.current?.find((r) => r.id === id);
     const sp = spacesRef.current.find((x) => x.id === spaceIdRef.current);
-    if (row && sp && !visibleInSpace(row, sp)) switchSpace(row.dm ? spacesRef.current.find((x) => x.isDefault)?.id : row.spaceId, { keepRoom: true });
+    if (row && sp && !visibleInSpace(row, sp)) switchSpace(row.dm ? dmSpaceOf(row, spacesRef.current)?.id : row.spaceId, { keepRoom: true });
     boardLeave.current?.(row?.dm ? 'dm' : 'channel');
     setCurrentId(id);
   }, [openThread, switchSpace, config.windowRoomId, notify]);
@@ -1692,7 +1693,7 @@ export default function App() {
       else if (unread) notify(tNow('nav.app.readAllUnread', { unread }));
       // 마지막으로 본 공간을 기억해 두었다가 그 공간으로 엽니다(더 속해 있지 않으면 전체 공간).
       const popout = config.windowRoomId && list.find(r => r.id === config.windowRoomId);
-      const targetSpace = popout && mySpaces.find(x => popout.dm ? x.isDefault : x.id === popout.spaceId);
+      const targetSpace = popout && (popout.dm ? dmSpaceOf(popout, mySpaces) : mySpaces.find(x => x.id === popout.spaceId));
       const sp = targetSpace || mySpaces.find((x) => x.id === Number(recall('lastSpace'))) || mySpaces.find((x) => x.isDefault) || mySpaces[0];
       setSpaceId(sp?.id ?? null);
       setNavigationReady(true);
@@ -2059,7 +2060,7 @@ export default function App() {
     if (!snap || !spaces.length || snap.room.id !== currentId) return;
     const sp = spaces.find((x) => x.id === spaceId);
     if (sp && visibleInSpace(snap.room, sp)) return;
-    const target = snap.room.dm ? spaces.find((x) => x.isDefault) : spaces.find((x) => x.id === snap.room.spaceId);
+    const target = snap.room.dm ? dmSpaceOf(snap.room, spaces) : spaces.find((x) => x.id === snap.room.spaceId);
     if (target) switchSpace(target.id, { keepRoom: true });
   }, [snap?.room.id, currentId, spaces, spaceId, switchSpace]);
 
@@ -3967,6 +3968,9 @@ export default function App() {
       )}
       {accountsOpen && <AccountsScreen serverUrl={config.serverUrl} onClose={() => setAccountsOpen(false)} onSwitch={(id) => { setAccountsOpen(false); switchAccount(id); }} onAdd={() => { setAccountsOpen(false); switchAccount(null); }} />}
       {whatsNew && NOTES && !overlay && !approval && !invitePending && <WhatsNewDialog releases={RELEASES} onClose={closeWhatsNew} />}
+      {/* 회사 기본 워크스페이스(dialogs/OrgHomeDialog.jsx): 대표 회사 관리자가 아직 정하지 않았으면 꼭 정하게 해요(닫을 수 없음). 처음 설정 중에는 끝난 뒤에 떠요. */}
+      {org?.me?.orgRole === 'main' && org.isPublic !== true && 'homeSpace' in org && !org.homeSpace && !setupOpen && !approval && !invitePending
+        && <OrgHomeDialog required org={org} onToast={notify} onDone={async () => { await loadOrg(); await loadSpaces(); }} />}
       {/* 처음 설정(components/Onboarding.jsx): 새 계정은 전체, 새 Mac 은 이 Mac 에서 할 것만. 그만두면 이어 하기 카드, 끝내면 시작 목록이 앱 왼쪽 아래에 떠요. */}
       {setupOpen && !approval && <Onboarding flow={setupOpen.flow} step={setupOpen.step} resumed={setupOpen.resumed} user={user} prefs={prefs} onPrefs={savePrefs} onUser={setUser} onProgress={setupProgress} onFinish={setupFinish} onQuit={setupQuit} onToast={notify} />}
       {setupResume && !approval && !overlay && <ResumeCard progress={resumeProgress(setupResume.flow, setupMac?.step)}

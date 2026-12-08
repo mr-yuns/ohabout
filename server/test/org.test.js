@@ -218,7 +218,7 @@ test('승인 경로: 공개 메일 도메인은 앱 관리자, 회사 관리자�
   assert.deepEqual({ ...org, members: undefined }, {
     status: 200, domain: 'acme.example', isPublic: false, admin: { id: ID.boss, name: '보스' },
     admins: [{ id: ID.boss, name: '보스', email: 'boss@acme.example', role: 'main' }],
-    me: { orgAdmin: true, orgRole: 'main', canAppoint: true }, settings: { autoApprove: false, autoApproveAvailable: true }, members: undefined,
+    me: { orgAdmin: true, orgRole: 'main', canAppoint: true }, settings: { autoApprove: false, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null }, homeSpace: null, homeChoices: [], members: undefined,
   });
   assert.deepEqual(org.members.map((u) => u.id).sort(), [ID.boss, ID.cand2].sort(), '서브 관리자로 정할 수 있는 같은 회사 사람');
   const plain = await call('GET', '/api/org', null, T.cand2);
@@ -533,7 +533,7 @@ test('회사 가입 방식: 대표만 바로 가입을 고르고, 켜면 메일 
   // 켜기 전에 들어온 신청은 켠 뒤에도 회사 관리자가 승인
   const early = await signUp('early@auto.example', '먼저 신청');
   assert.equal(early.user.approvalBy, 'org');
-  assert.deepEqual((await call('GET', '/api/org', null, subToken)).settings, { autoApprove: false, autoApproveAvailable: true });
+  assert.deepEqual((await call('GET', '/api/org', null, subToken)).settings, { autoApprove: false, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null });
   // 대표만 바꿈: 서브 관리자·앱 관리자는 403, 잘못된 값은 400
   assert.equal((await rawCall('PATCH', '/api/org/settings', { autoApprove: true }, subToken)).error.code, 'not_org_admin');
   assert.equal((await rawCall('PATCH', '/api/org/settings', { autoApprove: true }, T.admin)).status, 403);
@@ -541,7 +541,7 @@ test('회사 가입 방식: 대표만 바로 가입을 고르고, 켜면 메일 
   const subSock = await openSocket(WebSocket, base, subToken);
   const on = await rawCall('PATCH', '/api/org/settings', { autoApprove: true }, bossToken);
   assert.equal(on.status, 200, JSON.stringify(on));
-  assert.deepEqual(on.settings, { autoApprove: true, autoApproveAvailable: true });
+  assert.deepEqual(on.settings, { autoApprove: true, autoApproveAvailable: true, companyOnly: false, homeSpaceId: null });
   await wait(50);
   assert.ok(subSock.events.some((e) => e.type === 'org_changed'), '같은 회사 관리자에게 org_changed');
   subSock.close();

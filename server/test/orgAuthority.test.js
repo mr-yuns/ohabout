@@ -96,11 +96,11 @@ test('가입 인증번호를 쓰지 않는 서버: 회사의 바로 가입을 �
   const boss = await signup('boss@example.invalid', '대표');
   assert.equal((await app('POST', `/api/admin/users/${boss.user.id}`, { status: 'active' }, root)).user.orgRole, 'main');
   const company = await login('boss@example.invalid');
-  assert.deepEqual((await raw('GET', '/api/org', undefined, company)).settings, { autoApprove: false, autoApproveAvailable: false });
+  assert.deepEqual((await raw('GET', '/api/org', undefined, company)).settings, { autoApprove: false, autoApproveAvailable: false, companyOnly: false, homeSpaceId: null });
   const refused = await raw('PATCH', '/api/org/settings', { autoApprove: true }, company);
   assert.equal(refused.status, 409);
   assert.equal(refused.error.code, 'signup_code_off');
-  assert.deepEqual((await raw('PATCH', '/api/org/settings', { autoApprove: false }, company)).settings, { autoApprove: false, autoApproveAvailable: false });
+  assert.deepEqual((await raw('PATCH', '/api/org/settings', { autoApprove: false }, company)).settings, { autoApprove: false, autoApproveAvailable: false, companyOnly: false, homeSpaceId: null });
   server.db.prepare("INSERT INTO org_settings (domain, auto_approve, updated_at) VALUES ('example.invalid', 1, 'x') ON CONFLICT(domain) DO UPDATE SET auto_approve = 1").run();
   assert.equal((await raw('GET', '/api/org', undefined, company)).settings.autoApprove, false);
   const member = await signup('member@example.invalid', '직원');
