@@ -65,8 +65,8 @@ test('AI 단추는 막혀 있어도 그대로 보이고, 누르면 선택 창부
   // 고르기 줄의 [내 AI에게 묻기]: 고른 메시지를 그대로 둔 채 선택 창부터
   assert.match(read('components/Room.jsx'), /if \(aiBlock && onNeedAi\) onNeedAi\('task', ask\); else ask\(\);/);
   // 선택 창이 닫히면 App 이 기다리던 동작을 이어 하거나 그만둠
-  const panel = read('components/WorkspacePanel.jsx');
-  assert.match(panel, /onClose=\{\(\) => \{ setMenu\(null\); onSetupClose\?\.\(\); \}\}/);
+  const chip = read('components/BotChip.jsx'); // 채널 머리글의 내 봇 칩이 선택 창을 열고 닫음
+  assert.match(chip, /onClose=\{\(\) => \{ setMenu\(null\); onSetupClose\?\.\(\); \}\}/);
 });
 
 // ---------- App 에 이어진 동작: 문지기(createAiGate)와 입력칸 이어 맡기기(composerAfterAi)를 App 과 같은 방식으로 이어 돌립니다.

@@ -22,7 +22,7 @@ import RoomMessageSearch from './RoomMessageSearch.jsx';
 import { prefersReducedMotion } from './motion.js';
 import { Avatar, Busy, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, errorText, haptic } from './parts.jsx';
 import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
-import { clock, dayLabel, distinctInitials } from '@app/lib/format.js';
+import { aiLabelOf, clock, dayLabel, distinctInitials } from '@app/lib/format.js';
 import { isGone } from '@app/lib/locked.js';
 import { copyText } from '@app/lib/copy.js';
 import { messageText } from '@core/l10n.mjs'; // 길게 눌러 여는 메뉴 머리의 미리보기는 보는 사람 언어로(번역 칸·게임 줄)
@@ -670,7 +670,9 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const answer = useCallback((x) => onThread(x.id, { answering: true }), [onThread]);
 
   const waiting = snap?.keyState === 'waiting';
-  const sub = threadId ? snap?.room?.title || '' : dm ? t('nav.lists.dm') : snap ? t('room.members.head', { n: snap.members?.length || 0 }) : '';
+  // 머리 부제 끝의 "내 봇 이름"(Mac 머리글의 내 봇 칩과 같은 값): 누르면 대화 정보가 열리고 거기서 기본 따르기·고정·쉬기를 골라요. 서비스 봇 줄에는 없어요.
+  const botSub = !threadId && meRow && !meRow.bot ? t('chat.room.botSub', { name: !meRow.ai || meRow.ai === 'none' ? t('chat.room.botChipRest') : aiLabelOf(meRow.ai) || meRow.ai }) : '';
+  const sub = threadId ? snap?.room?.title || '' : [dm ? t('nav.lists.dm') : snap ? t('room.members.head', { n: snap.members?.length || 0 }) : '', botSub].filter(Boolean).join(' · ');
   const lead = !threadId && snap?.room;
   return (
     <SvcRoomContext.Provider value={svcRoom}>
