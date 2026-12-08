@@ -8,14 +8,14 @@
 //
 // - 받는 앱은 풀 때 text 와 맞는지 봐요(l10nMatches): lang 의 사전으로 그린 글이 text 와 다르면 칸을 버려요.
 //   그래서 보이는 글과 찾기·AI·복사·신고가 읽는 text 가 서로 다른 말이 될 수 없어요.
-//   이 영역(L10N_KEY_PREFIXES)의 글은 어느 언어 팩에서도 기기 시간대·ICU 에 기대지 않아야 해요(app/test/l10nWriterLang.test.mjs 가 두 프로세스로 확인).
+//   이 영역(L10N_KEY_PREFIXES)의 글은 어느 언어 팩에서도 기기 시간대·ICU 에 기대지 않아야 하고, 모든 팩이 같은 글자 params 를 보여야 해요(app/test/l10nWriterLang.test.mjs).
 // - 키는 L10N_KEY_PREFIXES 의 영역만 받아요(다른 기기가 앱의 아무 문구나 함수를 부르지 못하게).
 //
 // API(8.3, 자세한 것은 .superpowers/sdd/PLAN/task-8.3a-api.md):
 //   sharedText(key, params)          → { text, l10n: { key, params, lang } }  이 기기의 지금 언어(쓴 사람의 언어)로. Mac 메인·폰·화면에서.
 //   sharedTextIn(lang, key, params)  → 같은 모양, 언어를 직접(서버: requestLocale(req)). 등록되지 않은 lang 은 'ko'.
 //   withL10n(text, key, params, lang = 'ko') → { text, l10n: { key, params, lang } }  옛 모양(koT 글을 넘기던 곳). 바꾸는 동안만 남겨요.
-//   l10nMatches(l10n, text)          lang(없으면 'ko')의 사전으로 다시 그린 글 === text 인지. 모르는 lang·키면 false.
+//   l10nMatches(l10n, text)          lang(없으면 'ko')의 사전으로 다시 그린 글 === text 이고, 다른 팩만 보이는 글자 params 가 없는지. 모르는 lang·키면 false.
 //   l10nLang(l10n)                   칸의 언어(없으면 'ko').
 // 쓰는 법:
 //   const { text, l10n } = sharedText('notes.flow.done', { title });
@@ -24,7 +24,7 @@
 //   //   await content.request('PATCH', `/api/rooms/${roomId}/messages/${id}`, { body: text, l10n, svcDevice, svcLease });
 //   //   화면(렌더러)이 보낸 고치기에서는 l10n 을 떼요(ipcGuard withoutEditL10n). 사람이 고친 글은 칸이 없어요.
 //   // 저장한 글을 코드가 다시 알아볼 때는 text 를 견주지 말고 l10n.key·params(또는 따로 둔 id)를 봐요(글은 쓴 사람마다 언어가 달라요).
-import { has, i18nFor, sharedText, sharedTextIn } from './i18n/index.mjs';
+import { has, i18nFor, sharedText, sharedTextIn, LOCALES } from './i18n/index.mjs';
 import { gameLine } from './games/index.mjs';
 
 /**
@@ -84,15 +84,43 @@ export function cleanL10n(v) {
 /**
  * 번역 칸이 잠긴 글(text)과 맞는지: 칸의 언어(lang, 없으면 'ko')의 사전으로 그린 글이 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을
  * 번역 칸에 실은 것이라 버려요(content.mjs openMessage). 이 기기에 그 언어 팩이 없거나 그 키가 없으면(새 앱이 보낸 것) 맞는지 볼 수 없으니 역시 버려요.
+ * 보는 사람은 자기 팩으로 다시 그리므로, 쓴 언어의 팩이 보이지 않는 글자 값을 다른 팩이 보이면 그것도 버려요(hidesParam).
  */
 export function l10nMatches(l10n, text) {
   const tr = l10n ? i18nFor(l10nLang(l10n)) : null;
   if (!tr || !tr.has(l10n.key)) return false;
   try {
-    return tr.t(l10n.key, l10n.params) === text;
+    return tr.t(l10n.key, l10n.params) === text && !hidesParam(l10n.key, l10n.params || {}, tr);
   } catch {
     return false;
   }
+}
+
+// 자리 표시용 낱말(소문자·숫자만: 사전이 대소문자를 바꿔도 찾을 수 있게)
+const MARK = 'zq7l10nmarkqz';
+const shows = (tr, key, params) => {
+  try {
+    const out = tr.t(key, params);
+    return typeof out === 'string' && out.toLowerCase().includes(MARK);
+  } catch {
+    return false;
+  }
+};
+/**
+ * 글자 값 params 중, 쓴 언어의 팩(writer)은 보이지 않는데 다른 등록 팩은 보이는 것이 있는지. 있으면 text(쓴 언어의 글)는 멀쩡해 보여도
+ * 다른 언어로 보는 사람에게는 text 에 없는 말이 보이게 돼요(예: lang 'en' 에 ko 만 보이는 까닭 칸, 수 칸에 넣은 글자).
+ * 값마다 그 값만 표시용 낱말로 바꿔 그려 봐요(고르기용 값 kind·lk 처럼 글에 나오지 않는 값은 어느 팩에도 보이지 않아 걸리지 않음).
+ * 진짜 글이 걸리지 않게 모든 팩이 같은 글자 params 를 보여야 해요(app/test/l10nWriterLang.test.mjs 가 확인).
+ */
+function hidesParam(key, params, writer) {
+  const others = LOCALES.filter((c) => c !== writer.locale).map(i18nFor).filter((o) => o && o.has(key));
+  for (const name of Object.keys(params)) {
+    if (typeof params[name] !== 'string' || !params[name]) continue;
+    const probe = { ...params, [name]: MARK };
+    if (shows(writer, key, probe)) continue;
+    if (others.some((o) => shows(o, key, probe))) return true;
+  }
+  return false;
 }
 
 /**

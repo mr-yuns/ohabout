@@ -3,6 +3,8 @@
 // 번역 모듈: 키로 문구를 찾고, 자리표시자·복수형·날짜·숫자를 로케일에 맞춰 채워요.
 // 언어 팩은 packs.mjs 의 등록표에서 읽어요. 빠진 키는 그 언어 → meta.fallback(이어서) → en → ko 순서로 찾아요.
 import { PACKS, DEFAULT_LOCALE, isLocale } from './packs.mjs';
+
+export { LOCALES } from './packs.mjs';
 import { subjectJosa } from './josa.mjs';
 
 const BUILTIN = Object.fromEntries(Object.entries(PACKS).map(([code, p]) => [code, p.dict]));
