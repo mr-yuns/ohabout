@@ -580,7 +580,10 @@ export class RemoteAi {
         if ((a.key === undefined) === (a.roomId === undefined)) throw refuse('bad_request', t('review.error.input'));
         const scope = a.key !== undefined ? { key: soloKeyArg(a.key) } : { roomId: roomArg(a.roomId) };
         const req = reviewRemoteInput(a);
-        if (op === 'review.list') return reviewRemoteList(await d.review('list', scope, req));
+        if (op === 'review.list') {
+          if (req.scope === 'turn' && !req.turn) throw refuse('bad_request', t('review.error.input'));
+          return reviewRemoteList(await d.review('list', scope, req));
+        }
         if (!req.path) throw refuse('bad_request', t('review.error.input'));
         return reviewRemoteDiff(await d.review('diff', scope, req, { max: REVIEW_REMOTE_DIFF_BYTES }));
       }

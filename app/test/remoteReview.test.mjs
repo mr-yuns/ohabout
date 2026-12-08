@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import * as e2ee from '../core/e2ee.mjs';
 import { REMOTE_BODY_MAX, openSigned, sealSigned } from '../core/remote.mjs';
 import { RemoteAi, REMOTE_OPS } from '../electron/remoteAi.mjs';
-import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from '../electron/remoteReview.mjs';
+import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList, turnPathsFor } from '../electron/remoteReview.mjs';
 import { reviewDiffIn, reviewListIn } from '../electron/gitReview.mjs';
 
 // 이 파일의 git 은 사용자의 실제 git 설정을 읽거나 바꾸지 않게 임시 HOME 으로 격리해요.
@@ -52,7 +52,7 @@ test('원격 요청 종류: 변경 사항은 읽기(list·diff)만 있고 스테
   // 소스에도 쓰는 길을 잇지 않았는지: 원격 쪽 파일은 reviewAct 를 부르지 않고, main.mjs 의 원격 review 칸도 읽는 함수 둘만 씀
   for (const f of ['remoteAi.mjs', 'remoteReview.mjs']) assert.ok(!/reviewAct/.test(readFileSync(new URL(`../electron/${f}`, import.meta.url), 'utf8')), f);
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  const block = main.slice(main.indexOf('const remoteAi = new RemoteAi('), main.indexOf('liveSnapshot: (scope)'));
+  const block = main.slice(main.indexOf('const remoteAi = new RemoteAi('), main.indexOf('// 작업 공간(ws.*)'));
   assert.ok(/review: async \(kind, scope, req, opts\)/.test(block));
   assert.ok(!/reviewActIn|reviewWrite|reviewAct/.test(block), '원격 칸은 쓰는 함수를 쓰지 않음');
   assert.ok(/reviewSoloDirs\(scope\.key\)/.test(block) && /reviewRoomDirs\(roomNo\(scope\.roomId\)\)/.test(block), 'Mac 화면과 같은 폴더 판정');
@@ -60,16 +60,16 @@ test('원격 요청 종류: 변경 사항은 읽기(list·diff)만 있고 스테
 
 test('폴더 판정은 Mac 화면과 같은 함수: 홈 대화(key)와 채널 작업 공간(roomId) 중 하나만, 모양 확인은 gitReview 의 reviewInput 그대로', async () => {
   const t = setup();
-  const solo = await t.ask('review.list', { key: 'claude:k1', scope: 'turn', paths: ['a.txt', 'sub/b.txt'], folder: 1, action: 'revertAll', hunk: 3 });
+  const solo = await t.ask('review.list', { key: 'claude:k1', scope: 'turn', turn: 'e1', paths: ['/etc/passwd', 'a.txt'], folder: 1, action: 'revertAll', hunk: 3 });
   assert.equal(solo.ok, true);
-  assert.deepEqual(t.calls[0].slice(0, 3), ['list', { key: 'claude:k1' }, { folder: 1, scope: 'turn', paths: ['a.txt', 'sub/b.txt'] }], 'action·hunk 같은 쓰기 값은 버림');
+  assert.deepEqual(t.calls[0].slice(0, 3), ['list', { key: 'claude:k1' }, { folder: 1, scope: 'turn', turn: 'e1' }], 'action·hunk 같은 쓰기 값은 버림');
   assert.deepEqual(solo.value.folders, [{ name: 'shop' }], '폴더 경로는 폰에 보내지 않음');
   await t.ask('review.diff', { roomId: 12, scope: 'branch', base: 'main', path: 'src/a.js' });
   assert.deepEqual(t.calls[1].slice(0, 3), ['diff', { roomId: 12 }, { folder: 0, scope: 'branch', base: 'main', path: 'src/a.js' }]);
   assert.deepEqual(t.calls[1][3], { max: REVIEW_REMOTE_DIFF_BYTES }, '폰용 diff 상한을 실어 부름');
   const before = t.calls.length;
   for (const [op, args] of [
-    ['review.list', { scope: 'uncommitted' }], ['review.list', { key: 'claude:k1', roomId: 1, scope: 'uncommitted' }], ['review.list', { key: '../../etc', scope: 'uncommitted' }],
+    ['review.list', { scope: 'uncommitted' }], ['review.list', { key: 'claude:k1', scope: 'turn' }], ['review.list', { key: 'claude:k1', scope: 'turn', turn: 5 }], ['review.list', { key: 'claude:k1', roomId: 1, scope: 'uncommitted' }], ['review.list', { key: '../../etc', scope: 'uncommitted' }],
     ['review.list', { roomId: '12', scope: 'uncommitted' }], ['review.list', { roomId: 1, scope: 'everything' }], ['review.list', { roomId: 1, scope: 'uncommitted', folder: 6 }],
     ['review.list', { roomId: 1, scope: 'branch', base: '--output=x' }], ['review.diff', { roomId: 1, scope: 'staged' }], ['review.diff', { roomId: 1, scope: 'staged', path: '../../etc/passwd' }],
     ['review.diff', { roomId: 1, scope: 'staged', path: '/etc/passwd' }], ['review.diff', { roomId: 1, scope: 'staged', path: '.git/config' }],
@@ -99,7 +99,27 @@ test('실행부의 오류(저장소 아님·폴더 없음 등)는 코드와 번�
 
 test('reviewRemoteInput: 폴더·범위·기준·차례 파일·경로만 받고 쓰는 값은 모양 확인에서도 남지 않음', () => {
   assert.deepEqual(reviewRemoteInput({ scope: 'uncommitted', action: 'stageAll', hunk: 1, hash: 'x'.repeat(16), key: 'k' }), { folder: 0, scope: 'uncommitted' });
-  assert.throws(() => reviewRemoteInput({ scope: 'uncommitted', paths: 'a' }));
+  assert.deepEqual(reviewRemoteInput({ scope: 'turn', turn: 'e1', paths: ['/etc/passwd'] }), { folder: 0, scope: 'turn', turn: 'e1' }, 'paths 는 받지 않음');
+  assert.throws(() => reviewRemoteInput({ scope: 'turn', turn: 7 }));
+});
+
+const D = (path, extra = {}) => ({ id: `d:${path}`, kind: 'diff', file: path.split('/').pop(), path, added: 1, removed: 0, status: 'done', ...extra });
+test('이번 차례 파일: 기록 줄의 실제 경로(Claude·Codex·ACP 차례), ai 줄이 아니면 없음', () => {
+  // Claude: 고친 파일 조각
+  assert.deepEqual(turnPathsFor({ id: 'c1', type: 'ai', parts: [D('/w/src/a.js'), D('/w/src/a.js'), D('/w/src/b.js'), D('/w/x.js', { status: 'error' })] }), ['/w/src/a.js', '/w/src/b.js']);
+  // Codex: 파일 조각 + 명령으로 바뀐 파일(폴더 견주기 changed)
+  assert.deepEqual(turnPathsFor({ id: 'x1', type: 'ai', parts: [D('/w/a.js')], changed: [D('/w/gen/out.js', { id: 'scan:gen/out.js' })] }), ['/w/a.js', '/w/gen/out.js']);
+  // ACP: 조각의 path 가 없고 file 이름만 있어도 그 이름을 씀
+  assert.deepEqual(turnPathsFor({ id: 'k1', type: 'ai', parts: [{ id: 'k', kind: 'diff', file: 'src/k.js', status: 'done' }] }), ['src/k.js']);
+  assert.equal(turnPathsFor({ id: 'm1', type: 'me', text: 'x' }), null);
+  assert.equal(turnPathsFor(undefined), null);
+});
+test('main.mjs: 차례 번호는 그 범위의 기록에서만 찾고 없으면 빈 목록(turn_unknown), paths 는 Mac 이 만든 것만', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const block = main.slice(main.indexOf('review: async (kind, scope, req, opts)'), main.indexOf('// 작업 공간(ws.*)'));
+  assert.ok(/shellAttachmentLog\(key\)\)\.find\(\(e\) => e\?\.id === turn\)/.test(block), '그 범위(key)의 기록에서 찾음');
+  assert.ok(/turn_unknown/.test(block) && /turnPathsFor\(entry\)/.test(block));
+  assert.ok(!/req\.paths/.test(block), '폰이 보낸 paths 를 쓰지 않음');
 });
 
 test('파일 하나의 diff 상한은 글자 수가 아니라 UTF-8 바이트: 한글 줄 4만 자(≈120KB 넘음)는 너무 커요, 그 아래는 그대로 오고 봉투도 256KB 안', () => {
@@ -166,6 +186,10 @@ test('실제 git: 한글 파일의 목록·diff 가 폰 모양으로 오고, 크
   assert.deepEqual(memo.parts[0].hunks[0].lines, [' 첫째 줄', '-둘째 줄', '+바뀐 둘째 줄', '+셋째 줄']);
   const big = reviewRemoteDiff(await reviewDiffIn([dir], req({ path: 'big.md' }), { max: REVIEW_REMOTE_DIFF_BYTES }));
   assert.deepEqual([big.tooLarge, big.parts], [true, []]);
+  // 이번 차례: 기록 줄의 실제(절대) 경로가 폴더의 상대 경로로 맞춰져 그 파일만 나옴
+  const entry = { id: 'e1', type: 'ai', parts: [D(join(dir, '메모.md'))] };
+  const turn = reviewRemoteList(await reviewListIn([dir], { ...req({ scope: 'turn' }), paths: turnPathsFor(entry) }, {}));
+  assert.deepEqual(turn.files.map((f) => f.path), ['메모.md']);
   // 폴더 밖·없는 폴더 번호는 실행부가 거절/빈 목록으로
   assert.deepEqual(await reviewListIn([dir], req({ folder: 2 }), {}), { folders: [{ name: 'repo', path: dir }], git: false, none: true });
   await assert.rejects(reviewDiffIn([dir], req({ folder: 2, path: '메모.md' }), {}));

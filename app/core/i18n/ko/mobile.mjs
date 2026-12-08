@@ -955,6 +955,7 @@ export default {
     soloIntro: (p) => `${p.folder ? `내 Mac의 ‘${p.folder}’ 폴더에서 일해요. ` : ''}파일을 고치거나 명령을 실행하려 하면 폰으로 승인 요청이 와요.`,
   },
   review: {
+    turnGone: '이 차례의 기록을 Mac에서 찾지 못했어요.',
     back: '파일 목록',
     tapHint: '줄을 누르면 의견을 달 수 있어요.',
     readOnlyPhone: '폰에서는 보기와 의견 보내기만 해요.',
