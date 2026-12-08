@@ -3193,12 +3193,13 @@ handle('ai:gitRefs', async (rawRoom) => {
   if (!orchestrator.me || !folder || orchestrator.folderState(roomId) !== 'ok') return null;
   return gitRefs(folder).catch(() => null);
 });
-// 변경 사항 창(검토, gitReview.mjs): 폴더는 ai:gitInfo 와 같은 길(참고 폴더 + 추가 폴더)로 메인이 정하고, 화면은 폴더 번호·범위·경로·묶음 번호·지문만 보내요.
+// 변경 사항 창(검토, gitReview.mjs): 폴더는 ai:gitInfo 와 같은 판정(참고 폴더가 있음)으로 메인이 정하고(작업 폴더 + 추가 폴더), 화면은 폴더 번호·범위·경로·묶음 번호·지문만 보내요.
 // 바꾸는 요청은 로그인한 사람만, 되돌리기는 늘 메인의 확인 창을 거치고, 새 파일은 휴지통으로 옮겨요.
 const reviewRoomDirs = (roomId) => {
   const folder = store.room(roomId).folder;
   if (!orchestrator.me || !folder || orchestrator.folderState(roomId) !== 'ok') return [];
-  return [folder, ...orchestrator.extraFolders(roomId)].slice(0, REVIEW_FOLDERS_MAX);
+  // 첫 폴더는 에이전트가 실제로 고치는 곳: 작업 공간이 있으면 그 작업 폴더(worktree 모드면 작업 공간의 worktree), 없으면 참고 폴더
+  return [orchestrator.chatLocal(roomId).folder || folder, ...orchestrator.extraFolders(roomId)].slice(0, REVIEW_FOLDERS_MAX);
 };
 const reviewWrite = { confirm: async (info) => (await confirmBox(reviewRevertText(info))).ok, trash: (path) => shell.trashItem(path) };
 handle('ai:reviewList', async (rawRoom, raw) => { const roomId = roomNo(rawRoom); return reviewListIn(reviewRoomDirs(roomId), reviewInput(raw)); });
