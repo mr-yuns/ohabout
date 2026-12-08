@@ -100,8 +100,8 @@ function SessionMenu({ target, anchor, at, align = 'right', working = false, job
             const I = MENU_ICON[x.id];
             return <MenuItem key={x.id} icon={I ? <I size={16} /> : null} danger={x.danger} disabled={x.disabled} onClick={() => { onClose(); onAct(x.id); }}>{x.label}</MenuItem>;
           })}
-          {view && <ViewMenuItems close={onClose} onToast={onToast} />}
           {notes.length > 0 && <div className="menu-label solo-menu-note">{notes.map((t) => <span key={t}>{t}</span>)}</div>}
+          {view && <ViewMenuItems close={onClose} onToast={onToast} />}
         </Menu>
       )}
     </>
