@@ -23,7 +23,7 @@ import { svcRunFromUrl } from '../core/serviceBotText.mjs';
 import { rememberServerId, scopeBaseFor, validServerId } from './serverScope.mjs';
 import { Orchestrator } from './orchestrator.mjs';
 import { claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, claudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
-import { LOCAL_AGENTS, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
+import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
 import { DEST_LABEL, parseRuleAnswer } from './ai/permissionRules.mjs';
 import { elicitFields, elicitContent } from './ai/elicit.mjs';
 import { codexAvailable, codexTools, codexInfo, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
@@ -3028,6 +3028,16 @@ handle('ai:connectLocal', async (requested = 'all') => {
   // 새로 연결한 ACP 에이전트: 대화 전에도 모델·모드를 고를 수 있게 목록을 바로 받아 둡니다(기다리지 않음).
   for (const id of found.filter((x) => isAcpPlatform(x) && !existing.includes(x))) { acpWarmed.add(id); void probeAcp(id, { force: true }).catch(() => null); }
   return { connected: found, added: found.filter((id) => !existing.includes(id)) };
+});
+// 처음 설정의 에이전트 찾기: 연결하지 않은 것도 설치·로그인을 살펴 보여 줘요(연결은 하지 않음).
+// checkAi 는 연결한 것만 쓸 수 있다고(available) 알려 다른 화면·조정부가 그대로 믿으니, 이 결과는 조정부에 알리거나 캐시하지 않아요.
+handle('ai:detectLocal', async () => {
+  needUser();
+  const epoch = orchestrator.epoch;
+  const owner = orchestrator.me.id;
+  const found = await detectLocalAgents(localAgentProbes, await checkAi(true));
+  if (epoch !== orchestrator.epoch || owner !== orchestrator.me?.id) throw new Error('계정이 바뀌어 다시 찾아야 해요.');
+  return found;
 });
 // 화면의 [다시 받기]: 그 ACP 에이전트의 고를 목록을 버릴 세션으로 다시 받습니다.
 handle('ai:acpProbe', async (rawAi) => {

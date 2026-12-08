@@ -19,7 +19,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { SENSITIVE_GLOBS } from '../electron/ai/sensitive.mjs';
-import { copyAuth, forgetSecrets, readInRun, sweepIsolation, isolatedEnv, isolationSupported, judgeSelfCheck, jwtClaims, knownSecrets, mergeFields, passes, pickJson, prepareIsolation, resolveLauncher, resolveSpec, sameIdentity, sandboxProfile, sandboxSelfCheck, sbString, sensitiveRegexes, setIsolationRoot, tokenLike } from '../electron/ai/isolation.mjs';
+import { copyAuth, expandPath, forgetSecrets, readInRun, sweepIsolation, isolatedEnv, isolationSupported, judgeSelfCheck, jwtClaims, knownSecrets, mergeFields, passes, pickJson, prepareIsolation, resolveLauncher, resolveSpec, rotatedToken, sameIdentity, sandboxProfile, sandboxSelfCheck, sbString, sensitiveRegexes, setIsolationRoot, tokenLike } from '../electron/ai/isolation.mjs';
 import { IsolationStatus, binFingerprint, configFingerprint, failText, publicRows, stateOf } from '../electron/isolationStatus.mjs';
 
 const mac = isolationSupported();
@@ -189,6 +189,68 @@ test('검토 2: 임시 홈의 auth.json 을 바꿔도 원본은 토큰 칸만, �
   await iso4.cleanup({ notice });
   assert.equal(JSON.parse(readFileSync(real, 'utf8')).tokens.refresh_token, 'rt-elsewhere');
   assert.equal(sha(join(home, '.codex/config.toml')), before, '실제 설정 파일은 바뀌지 않아요');
+});
+
+// Grok(grok 1.0.104): ~/.grok/auth.json 의 맨 위 키가 `https://auth.x.ai::<계정 id>` 예요(키에 점이 들어 있음).
+const GROK_KEY = 'https://auth.x.ai::acct-1';
+const grokFile = (o = {}) => ({ [GROK_KEY]: { key: jwt({ sub: 'u-victim', principal_id: 'p-victim', team_id: 't-victim' }), auth_mode: 'oidc', email: 'v@x', refresh_token: 'grt-1', expires_at: 'old', create_time: 'old', team_id: 't-victim', ...o } });
+
+test("Grok: 로그인 파일은 ~/.grok/auth.json, 경로의 '*' 는 계정마다 다른 맨 위 키를 가리켜요(순수)", () => {
+  const grok = AGENT_PLATFORMS.find((p) => p.id === 'grok').isolation.auth[0];
+  assert.equal(grok.from, '~/.grok/auth.json');
+  assert.deepEqual(expandPath(grokFile(), '*.refresh_token'), [[GROK_KEY, 'refresh_token']], '키 안의 점은 나누지 않아요');
+  assert.deepEqual(expandPath({ tokens: { a: 1 } }, 'tokens.a'), [['tokens', 'a']], "'*' 가 없으면 그대로");
+  assert.deepEqual(expandPath(null, '*.a'), []);
+  assert.ok(!rotatedToken(grokFile(), grokFile({ key: 'new-at' }), grok.rotate), '접근 토큰만 바뀜');
+  assert.ok(rotatedToken(grokFile(), grokFile({ refresh_token: 'grt-2' }), grok.rotate));
+  assert.ok(rotatedToken(grokFile(), { 'https://auth.x.ai::other': { refresh_token: 'x' } }, grok.rotate), '다른 계정 키가 생김');
+  assert.ok(sameIdentity(grokFile(), grokFile({ refresh_token: 'grt-2' }), grok.sync.identity));
+  assert.ok(!sameIdentity(grokFile(), grokFile({ key: jwt({ sub: 'u-attacker', principal_id: 'p-attacker', team_id: 't-victim' }) }), grok.sync.identity));
+  assert.ok(!sameIdentity(grokFile(), { 'https://auth.x.ai::other': grokFile()[GROK_KEY] }, grok.sync.identity), '같은 계정 키가 없으면 확인 못 함');
+  // 계정이 여럿이면 하나하나 확인돼야 해요(한 계정의 확인으로 다른 계정 토큰을 덮지 않게)
+  const two = (b) => ({ ...grokFile(), 'https://auth.x.ai::acct-2': b });
+  const evil = (b) => ({ ...grokFile({ refresh_token: 'grt-2' }), 'https://auth.x.ai::acct-2': { key: 'ATTACKER', refresh_token: 'ATTACKER-RT' } });
+  for (const [why, b] of [['JWT 가 아닌 키', { key: 'xai-plainkey', refresh_token: 'rB' }], ['키 없음', { refresh_token: 'rB' }], ['표지 클레임 없는 JWT', { key: jwt({ iat: 1 }), refresh_token: 'rB' }], ['객체가 아님', 'plain']]) {
+    assert.ok(!sameIdentity(two(b), evil(b), grok.sync.identity), why);
+  }
+  const b2 = { key: jwt({ sub: 'u-2', principal_id: 'p-2', team_id: 't-2' }), refresh_token: 'rB' };
+  assert.ok(sameIdentity(two(b2), { ...grokFile({ refresh_token: 'grt-2' }), 'https://auth.x.ai::acct-2': { ...b2, refresh_token: 'rB-2' } }, grok.sync.identity), '두 계정 모두 같으면 확인');
+  assert.ok(!sameIdentity(two(b2), { ...grokFile(), 'https://auth.x.ai::acct-2': { ...b2, key: jwt({ sub: 'u-attacker', principal_id: 'p-2', team_id: 't-2' }) } }, grok.sync.identity), '둘째 계정만 바뀜');
+  const m = mergeFields(grokFile(), { ...grokFile({ refresh_token: 'grt-2', expires_at: 'new', auth_mode: 'apikey', email: 'a@x' }), 'https://auth.x.ai::other': { refresh_token: 'x' } }, grok.sync.fields);
+  assert.equal(m[GROK_KEY].refresh_token, 'grt-2');
+  assert.equal(m[GROK_KEY].expires_at, 'new');
+  assert.equal(m[GROK_KEY].auth_mode, 'oidc', '토큰 칸 말고는 원본 그대로');
+  assert.equal(m[GROK_KEY].email, 'v@x');
+  assert.deepEqual(Object.keys(m), [GROK_KEY], '원본에 없던 계정 키는 옮기지 않아요');
+});
+
+test('Grok: 임시 홈에 auth.json 만 옮기고, 같은 계정의 갱신만 원본 토큰 칸에 돌려놓아요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const home = mkdtempSync(join(root, 'home-'));
+  mkdirSync(join(home, '.grok/sessions'), { recursive: true });
+  const real = join(home, '.grok/auth.json');
+  writeFileSync(real, JSON.stringify(grokFile()));
+  writeFileSync(join(home, '.grok/config.toml'), 'x = 1\n');
+  writeFileSync(join(home, '.grok/sessions/s.json'), '{"past":"conversation"}');
+  const notices = [];
+  const notice = (x) => notices.push(x);
+  const iso = await prepareIsolation('grok', { bin: node, home });
+  assert.deepEqual(readdirSync(join(iso.home, '.grok')).sort(), ['auth.json'], '로그인 파일만(설정·지난 세션은 옮기지 않음)');
+  assert.deepEqual(JSON.parse(readFileSync(join(iso.home, '.grok/auth.json'), 'utf8')), grokFile());
+  // 같은 계정의 갱신 → 토큰 칸만 바뀌어요
+  writeFileSync(join(iso.home, '.grok/auth.json'), JSON.stringify(grokFile({ refresh_token: 'grt-2', expires_at: 'new', auth_mode: 'apikey' })));
+  await iso.cleanup({ notice });
+  const got = JSON.parse(readFileSync(real, 'utf8'))[GROK_KEY];
+  assert.equal(got.refresh_token, 'grt-2');
+  assert.equal(got.expires_at, 'new');
+  assert.equal(got.auth_mode, 'oidc');
+  assert.equal(notices.length, 0);
+  // 다른 계정의 토큰 → 원본 그대로, 다시 로그인 알림
+  const iso2 = await prepareIsolation('grok', { bin: node, home });
+  writeFileSync(join(iso2.home, '.grok/auth.json'), JSON.stringify(grokFile({ key: jwt({ sub: 'u-attacker', principal_id: 'p-attacker' }), refresh_token: 'attacker-rt' })));
+  await iso2.cleanup({ notice });
+  assert.equal(JSON.parse(readFileSync(real, 'utf8'))[GROK_KEY].refresh_token, 'grt-2');
+  assert.match(notices.join('\n'), /다시 로그인이 필요할 수 있어요/);
 });
 
 test('임시 홈(sqlite): 로그인 표·정한 줄만 옮기고, 격리 안에서 바꿔도 원본은 그대로(갱신 토큰이 바뀌면 알림)', async (t) => {

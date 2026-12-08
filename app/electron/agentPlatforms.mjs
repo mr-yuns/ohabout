@@ -38,7 +38,11 @@ export const AGENT_PLATFORMS = [
     // Google 은 갱신 때 갱신 토큰을 바꾸지 않고, Antigravity 는 갱신한 토큰을 저장하지도 않아요(이 Mac 에서 확인). 돌려놓지 않아요.
     // 임시 키체인은 실행 뒤 읽지 않아요(security 가 경로의 링크를 따라가 격리 밖을 읽을 수 있어서, 2b 재검토 A). 그래서 갱신 토큰 바뀜 알림(rotate)도 없어요.
     isolation: iso({ auth: [{ keychain: { service: 'gemini', account: 'antigravity' }, store: 'keychain', to: 'Library/Keychains/login.keychain-db', format: 'go-keyring' }], mach: ['keychain'], exec: ['/usr/bin/security'], net: ['localhost'] }) },
-  { id: 'grok', label: 'Grok', maker: 'xAI', cmd: 'grok', homepage: 'https://x.ai/cli', connect: 'acp', acp: acp(['agent', 'stdio']), login: 'grok login', isolation: iso({ auth: [file('~/.grok/user-settings.json')], pass: ['GROK_API_KEY', 'XAI_API_KEY'] }) },
+  { id: 'grok', label: 'Grok', maker: 'xAI', cmd: 'grok', homepage: 'https://x.ai/cli', connect: 'acp', acp: acp(['agent', 'stdio']), login: 'grok login',
+    // 로그인은 ~/.grok/auth.json 에 있어요(grok 1.0.104, 이 Mac 에서 확인: 이 파일만 있는 임시 홈에서 session/new 가 됨). 맨 위 키가 `https://auth.x.ai::<계정 id>` 라 '*' 로 가리켜요.
+    // 접근 토큰(key, JWT)은 6시간이라 격리 안에서 갱신될 수 있어요. JWT 의 계정 표지(sub·principal_id·team_id)가 같을 때만 토큰 칸을 원본에 돌려놓아요.
+    isolation: iso({ auth: [file('~/.grok/auth.json', { rotate: '*.refresh_token',
+      sync: { fields: ['*.key', '*.refresh_token', '*.expires_at', '*.create_time'], identity: { jwt: ['*.key'], claims: [['sub'], ['principal_id'], ['team_id']] } } })], pass: ['GROK_API_KEY', 'XAI_API_KEY'] }) },
   { id: 'opencode', label: 'OpenCode', maker: 'SST', cmd: 'opencode', homepage: 'https://opencode.ai/docs/cli/', connect: 'acp', acp: acp(['acp'], { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' }), login: 'opencode auth login', isolation: iso({ auth: [file('~/.local/share/opencode/auth.json')], pass: ['OPENCODE_*', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] }) },
   { id: 'opencode2', label: 'OpenCode 2', maker: 'SST', cmd: 'opencode2', homepage: 'https://opencode.ai/v2/docs/', connect: 'acp', acp: acp(['acp'], { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' }), login: 'opencode2 auth login', isolation: iso({ auth: [file('~/.local/share/opencode/auth.json')], pass: ['OPENCODE_*', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] }) },
   { id: 'qwen-code', label: 'Qwen Code', maker: 'Alibaba', cmd: 'qwen', homepage: 'https://github.com/QwenLM/qwen-code', connect: 'acp', acp: acp(['--acp']), login: 'qwen', isolation: iso({ auth: [file('~/.qwen/oauth_creds.json'), file('~/.qwen/settings.json')], pass: ['DASHSCOPE_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'OPENAI_MODEL'] }) },
