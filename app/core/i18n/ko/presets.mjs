@@ -35,7 +35,7 @@ export default {
     nameLabel: '내 방식 이름',
     busy: '저장하는 중',
     withGuide: '이 채널의 봇 지침도 서식으로 담기',
-    guideWarn: '서버 관리자가 이 지침을 볼 수 있어요. 민감한 내용은 담지 마세요.',
+    guideWarn: '서버 관리자가 이 지침을 볼 수 있어요. 민감한 내용은 담지 말아 주세요.',
   },
   rename: {
     title: '내 방식 이름 바꾸기',

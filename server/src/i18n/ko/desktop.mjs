@@ -181,7 +181,7 @@ export default {
       defaultFolder: '‘{path}’을 이 Mac의 기본 작업 폴더로 쓸까요? {reason}',
       deviceApprove: '새 기기의 로그인을 승인할까요?',
       deviceUnknown: '알 수 없는 기기',
-      deviceHint: '직접 시작한 요청인 경우에만 승인하세요.',
+      deviceHint: '직접 시작한 요청인 경우에만 승인해 주세요.',
     },
     pick: {
       terminalFolder: '터미널에서 사용할 폴더를 선택해 주세요.',
