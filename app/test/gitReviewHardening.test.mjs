@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPatch, readSmall, reviewAct, reviewConfirmNative, reviewDiff, reviewList } from '../electron/gitReview.mjs';
+import { buildPatch, readSmall, reviewAct, reviewConfirmNative, reviewDiff, reviewList, runGit } from '../electron/gitReview.mjs';
 import { guardEnv, guardNames, hookNames } from '../electron/workspaceGit.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
 
@@ -227,4 +227,17 @@ test('L3 화면 밖 확인: 모두 되돌리기와 새 파일을 휴지통으로
   assert.equal(reviewConfirmNative({ kind: 'file', name: 'a.txt', fresh: false }), false);
   assert.equal(reviewConfirmNative({ kind: 'hunk', name: 'a.txt' }), false);
   assert.equal(reviewConfirmNative(null), false);
+});
+
+test('L4 새 파일이 너무 많아 상태 읽기가 상한을 넘으면: 새 폴더를 한 줄(폴더, 보기만)로 묶어 목록은 보이고 다른 파일은 그대로 동작', T, async () => {
+  const { dir } = repo();
+  mkdirSync(join(dir, 'node_modules', 'pkg'), { recursive: true });
+  for (let i = 0; i < 30; i++) writeFileSync(join(dir, 'node_modules', 'pkg', `f${i}.js`), 'x\n');
+  writeFileSync(join(dir, 'a.txt'), 'changed\n');
+  // 출력 상한을 넘은 것처럼: --untracked-files=all 만 실패
+  const run = (cwd, args, opts) => (args.includes('--untracked-files=all') ? Promise.resolve({ code: -1, out: '', over: true, err: '' }) : runGit(cwd, args, opts));
+  const list = await reviewList(dir, { scope: 'uncommitted' }, { run });
+  assert.deepEqual(list.files.map((f) => [f.path, !!f.dir]), [['a.txt', false], ['node_modules/', true]]);
+  await reviewAct(dir, { scope: 'uncommitted', action: 'stageAll' }, { run });
+  assert.equal(g(dir, 'diff', '--cached', '--name-only'), 'a.txt', '묶인 폴더는 올리지 않음');
 });

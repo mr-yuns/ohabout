@@ -55,7 +55,7 @@ export function withConfig(env, pairs) {
 }
 
 // git 하나 실행: 셸 없이, 시간·출력 상한. → { code, out, over(출력 상한을 넘음), err }
-function runGit(cwd, args, { env = guardEnv(process.env), timeout = READ_MS, max = LIST_BYTES, input = null } = {}) {
+export function runGit(cwd, args, { env = guardEnv(process.env), timeout = READ_MS, max = LIST_BYTES, input = null } = {}) {
   return new Promise((resolve) => {
     const child = execFile('git', ['-C', cwd, ...args], { timeout, maxBuffer: max, env, encoding: 'buffer' }, (err, stdout, stderr) => {
       resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, out: stdout ? stdout.toString('utf8') : '', over: err?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', err: stderr ? stderr.toString('utf8') : '' });
@@ -372,7 +372,10 @@ async function branchBase(repo, run, want) {
  * → { files: [{ path, old?, top, topOld?, status, added, removed, binary?, large?, staged, unstaged }], base?, bases? }
  */
 async function changes(repo, run, req, { countLines = true } = {}) {
-  const st = await repo.git(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all', '--', repo.spec]);
+  const statusOf = (mode) => repo.git(['status', '--porcelain=v1', '-z', `--untracked-files=${mode}`, '--ignore-submodules=all', '--', repo.spec]);
+  let st = await statusOf('all');
+  // 새 파일이 아주 많으면(.gitignore 없는 node_modules 등) 출력 상한·시간을 넘어요: 새 폴더를 한 줄로 묶어 다시 읽어요(묶인 폴더는 보기만)
+  if (st.code || st.over) st = await statusOf('normal');
   if (st.code) throw bad('failed', 'review_git');
   const status = parseStatusZ(st.out);
   let against = repo.tree;
