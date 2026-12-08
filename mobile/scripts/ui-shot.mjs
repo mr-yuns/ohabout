@@ -118,9 +118,9 @@ const FAKE_MAC = `(async () => {
     ask('ap1', 0, { ai: 'claude', tool: 'Bash', kind: 'tool', act: 'command', createdAt: at(17, 8), summary: '테스트를 다시 돌려 고친 곳을 확인해요', detail: 'npm test -- cart' }),
     ask('ap2', 1, { ai: 'claude', tool: 'Edit', kind: 'tool', createdAt: at(16, 40), summary: 'src/ui/Panel.jsx', detail: '- old\\n+ new', diff: true }),
     ask('ap3', 6, { ai: 'cursor', tool: 'ExitPlanMode', kind: 'plan', createdAt: at(12, 0, 3), summary: '', detail: '결제 모듈 리팩터링 계획', planChoices: [['plan-default', '매번 묻기'], ['plan-acceptEdits', '편집 자동 수락']] }),
-    ask('sv1', 0, { ai: 'codex', tool: 'Bash', kind: 'tool', act: 'command', createdAt: new Date(Date.now() - 3 * 60e3).toISOString(), summary: 'git push origin fix/retry', detail: 'git push origin fix/retry', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 1, where: '인프라 알림' } }),
-    ask('sv2', 0, { ai: 'codex', tool: 'svcRun', kind: 'tool', createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), summary: '', detail: 'CI 지킴이가 이 Mac에서 일해도 될까요?', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 2, pcWork: true } }),
-    ask('sv3', 0, { ai: 'codex', tool: 'Edit', kind: 'tool', createdAt: new Date(Date.now() - 60 * 60e3).toISOString(), summary: 'release.md', detail: '- 1.8.1\\n+ 1.8.2', diff: true, svcBot: { botId: botOf('릴리스 봇').id, botName: '릴리스 봇', runId: 3, where: '배포 준비' } }),
+    ask('sv1', 0, { scope: { kind: 'room', roomId: roomId('배포 준비') }, ai: 'codex', tool: 'Bash', kind: 'tool', act: 'command', createdAt: new Date(Date.now() - 3 * 60e3).toISOString(), summary: 'git push origin fix/retry', detail: 'git push origin fix/retry', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 1, where: '인프라 알림' } }),
+    ask('sv2', 0, { scope: { kind: 'room', roomId: roomId('배포 준비') }, ai: 'codex', tool: 'svcRun', kind: 'tool', createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), summary: '', detail: 'CI 지킴이가 이 Mac에서 일해도 될까요?', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 2, pcWork: true } }),
+    ask('sv3', 0, { scope: { kind: 'room', roomId: roomId('배포 준비') }, ai: 'codex', tool: 'Edit', kind: 'tool', createdAt: new Date(Date.now() - 60 * 60e3).toISOString(), summary: 'release.md', detail: '- 1.8.1\\n+ 1.8.2', diff: true, svcBot: { botId: botOf('릴리스 봇').id, botName: '릴리스 봇', runId: 3, where: '배포 준비' } }),
   ];
   // 끝난 차례의 줄인 조각(Mac 의 slimTurnParts 와 같은 모양, docs/remote-ai.md 4절)과 걸린 시간: 폰이 "작업함 · 3분 12초"로 접는 견본
   const TURN = [
