@@ -148,7 +148,8 @@ export default function AiSetupMenu({ anchor, snap, local, prefs = null, feature
 
   // AI 바꾸기와 역할 저장은 차례대로 보냅니다(응답 순서가 뒤바뀌어 옛 값으로 되돌아가지 않게).
   const chain = useRef(Promise.resolve());
-  const sendMine = (patch) => (chain.current = chain.current.catch(() => {}).then(() => onMine(patch)));
+  // patch 가 함수면 차례가 왔을 때 만들어요(앞 요청 뒤 다시 읽은 지금의 봇 플랫폼으로 보내, 기본 따르기 직후 역할 저장이 옛 플랫폼으로 다시 고정하지 않게).
+  const sendMine = (patch) => (chain.current = chain.current.catch(() => {}).then(() => onMine(typeof patch === 'function' ? patch() : patch)));
   const pickAi = async (next) => {
     // 기본 따르기 중에 지금 플랫폼을 다시 누르면 그 플랫폼을 이 대화에 고정해요(기본값을 바꿔도 따라가지 않게).
     if ((next === ai && !(following && next !== 'none')) || saving || archived) return;
@@ -185,7 +186,7 @@ export default function AiSetupMenu({ anchor, snap, local, prefs = null, feature
     savedRole.current = next;
     if (!closing) setRoleError('');
     try {
-      await sendMine({ role: next, ai: aiRef.current });
+      await sendMine(() => ({ role: next, ai: aiRef.current }));
     } catch (e) {
       savedRole.current = before;
       // 창을 닫으며 저장하다 실패하면 칸이 없어 알림으로 보입니다(저장된 줄 알고 넘어가지 않게).
@@ -240,7 +241,7 @@ export default function AiSetupMenu({ anchor, snap, local, prefs = null, feature
         <Head label={t('ai.setup.myRole')} help={helpOf('role')} />
         <div className="ai-setup-block" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveRole(role); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.target.matches?.('input')) { e.preventDefault(); saveRole(role); } }}>
-          <ChipChoice value={role} presets={ROLE_PRESETS} labelOf={(r) => roleLabel(r, t)} disabled={archived} onChange={(v) => { setRole(v); if (ROLE_PRESETS.includes(v)) saveRole(v); }} />
+          <ChipChoice value={role} presets={ROLE_PRESETS} labelOf={(r) => roleLabel(r, t)} disabled={archived || saving} onChange={(v) => { setRole(v); if (ROLE_PRESETS.includes(v)) saveRole(v); }} />
           {roleError && <span className="hint warn" role="alert">{sentenceLines(roleError)}</span>}
         </div>
 
