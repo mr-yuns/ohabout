@@ -16,6 +16,7 @@ import { kiroRows } from './shotParts.mjs';
 import { normSessionId } from '../electron/soloScope.mjs';
 import { pathToFileURL } from 'node:url';
 import { labeler } from './shotLang.mjs';
+import { createI18n } from '../core/i18n/index.mjs';
 
 // 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
 const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
@@ -100,7 +101,14 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     return { text: '이번 주 배포는 금요일 오후 4시로 잡혀 있어요. 아직 정해야 할 것은 두 가지예요. [1]\\n- 롤백 담당은 박서준 님으로 확인됐어요. [2]\\n- 배포 체크리스트 5개 중 3개를 마쳤고, 시험 서버 확인과 알림 문구가 남았어요. [1]\\n- 디자인 고도화에서 버튼 눌림 크기 확인이 배포 전에 남아 있어요. [3]', sessionId: '', threadId: '' };
   }
   throw new Error('이 검사는 AI를 실행하지 않습니다.');
-}`);
+}
+// 사용 한도 견본(에이전트 탭의 사용 한도 줄·메뉴 촬영용): Claude·Codex 만 값이 있고, 다른 연결 플랫폼은 읽을 곳이 없어 "볼 수 없어요"로 보여요. 이름표는 앱 언어의 사전 글.
+const L = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(lang || 'ko').t(`agents.limit.${k}`)])))};
+const later = (h) => new Date(Date.now() + h * 36e5).toISOString();
+export const limits = {
+  claude: async () => ({ limits: [{ label: L.fiveHour, used: 42, resetsAt: later(3) }, { label: L.weekly, used: 18, resetsAt: later(50) }] }),
+  codex: async () => ({ limits: [{ label: L.fiveHour, used: 85, resetsAt: later(2) }, { label: L.weekly, used: 31, resetsAt: later(96) }] }),
+};`);
   };
 
   // 계정으로 로그인한 뒤(userId 를 안 뒤) 이 Mac 의 solo 저장 파일(soloStore.mjs)에 ACP 에이전트 작업과 고정·보관 표시를 미리 씁니다.

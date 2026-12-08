@@ -148,9 +148,9 @@ const FAKE_MAC = `(async () => {
     if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
     // 사용 한도(remoteLimits.mjs 의 모양): 연결한 플랫폼 모두, 한도를 읽을 곳이 없는 Kiro·Gemini CLI 는 빈 목록("한도를 볼 수 없어요"). 이름표는 Mac 언어의 사전 글
     if (op === 'limits') return { warnAt: 80, platforms: [
-      { id: 'claude', name: 'Claude Code', limits: [{ label: LIMIT.fiveHour, used: 42, resetsAt: at(15, 20) }, { label: LIMIT.weekly, used: 18, resetsAt: at(9, 0, -2) }] },
-      { id: 'codex', name: 'Codex', limits: [{ label: LIMIT.fiveHour, used: 85, resetsAt: at(13, 0) }, { label: LIMIT.weekly, used: 31, resetsAt: at(9, 0, -4) }] },
-      { id: 'kiro', name: 'Kiro', limits: [] }, { id: 'gemini', name: 'Gemini CLI', limits: [] }] };
+      { id: 'claude', name: 'Claude Code', source: true, limits: [{ label: LIMIT.fiveHour, used: 42, resetsAt: at(15, 20) }, { label: LIMIT.weekly, used: 18, resetsAt: at(9, 0, -2) }] },
+      { id: 'codex', name: 'Codex', source: true, limits: [{ label: LIMIT.fiveHour, used: 85, resetsAt: at(13, 0) }, { label: LIMIT.weekly, used: 31, resetsAt: at(9, 0, -4) }] },
+      { id: 'kiro', name: 'Kiro', source: false, limits: [] }, { id: 'gemini', name: 'Gemini CLI', source: false, limits: [] }] };
     if (op === 'ws.info') return { workspace: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, ready: 'ok' };
     if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
