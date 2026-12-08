@@ -782,4 +782,12 @@ export default {
   bad_stage_roles_2: '담당 역할 이름을 입력해 주세요.',
   bad_stage_roles_3: (p) => `담당 역할 이름은 ${p.max}자까지 입력할 수 있어요.`,
   bad_stage_roles_4: (p) => `담당 역할은 단계마다 ${p.max}개까지 정할 수 있어요.`,
+  org_home_delete: '회사 기본 워크스페이스는 삭제할 수 없어요. 다른 워크스페이스를 기본으로 정한 뒤 삭제해 주세요.',
+  org_home_leave: '회사 기본 워크스페이스에서는 나갈 수 없어요.',
+  org_home_remove: '회사 사람은 회사 기본 워크스페이스에서 뺄 수 없어요.',
+  org_home_required: '먼저 회사 기본 워크스페이스를 정해 주세요.',
+  org_home_main_only: '회사 기본 워크스페이스는 회사 대표 관리자가 정해요.',
+  org_only_space: '회사 전용 계정은 회사 워크스페이스에만 넣을 수 있어요.',
+  org_scope_denied: '이 계정은 바꿀 수 없어요.',
+  public_mail_code_off: '이 서버는 가입 때 이메일 인증을 하지 않아 켤 수 없어요.',
 };

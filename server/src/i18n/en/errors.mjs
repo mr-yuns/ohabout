@@ -783,4 +783,12 @@ export default {
   bad_stage_roles_2: 'Enter a role name.',
   bad_stage_roles_3: (p, h) => `A role name can be up to ${h.plural(p.max, { one: '# character', other: '# characters' })}.`,
   bad_stage_roles_4: (p, h) => `A stage can have up to ${h.plural(p.max, { one: '# role', other: '# roles' })} in charge.`,
+  org_home_delete: "You can't delete the company's main workspace. Choose another main workspace first, then delete it.",
+  org_home_leave: "You can't leave the company's main workspace.",
+  org_home_remove: "People from the company can't be removed from its main workspace.",
+  org_home_required: "Choose the company's main workspace first.",
+  org_home_main_only: "Only the company's main admin can choose its main workspace.",
+  org_only_space: 'Company-only accounts can only be added to company workspaces.',
+  org_scope_denied: "You can't change this account.",
+  public_mail_code_off: "This server doesn't verify email at sign-up, so this can't be turned on.",
 };

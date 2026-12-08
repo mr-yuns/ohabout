@@ -744,6 +744,9 @@ export function openDb(path) {
   // 1(앱 관리자나 그 회사 관리자가 숨김)과 2(본인이 숨김)를 더한 값이에요(server.js HIDDEN_ADMIN·HIDDEN_SELF).
   // 화면의 사람 목록에서만 빠지고, 로그인·공간·방 구성원·열쇠·이미 있는 대화는 그대로예요.
   if (!ucols.includes('directory_hidden')) db.exec('ALTER TABLE users ADD COLUMN directory_hidden INTEGER NOT NULL DEFAULT 0');
+  // org_only: 1 이면 회사 전용 계정이에요. 전체 워크스페이스 구성원이 아니고, 그 회사의 워크스페이스 트리(회사 워크스페이스와 그 아래) 안에서만 써요.
+  // 회사 대표가 설정 › 회사에서 '회사 전용 가입'을 켜거나 계정마다 다시 열고 닫아요(server.js setCompanyOnly).
+  if (!ucols.includes('org_only')) db.exec('ALTER TABLE users ADD COLUMN org_only INTEGER NOT NULL DEFAULT 0');
   // API 키로 연결한 LLM 기능을 없앴습니다: 회사 공용 LLM 표를 지우고(API 키는 두지 않던 표, 색인도 함께 지워짐),
   // 구성원의 AI 값 중 그 기능의 값('llm', 더 예전 이름 'internal')은 "안 씀"으로 바꿉니다. 여러 번 해도 같습니다.
   db.exec('DROP TABLE IF EXISTS org_llm');
@@ -851,6 +854,11 @@ export function openDb(path) {
   migrateSvcBots(db);
   // 한 번만: 회사의 '승인 없이 바로 가입'(org_settings.auto_approve)은 한동안 서버가 무시하던 값이라, 그때 남은 1 이 새 서버에서 몰래 켜지지 않게 끕니다.
   // 그 뒤로는 회사 대표가 설정 › 회사에서 다시 고른 값만 씁니다. meta 의 표시로 다시 하지 않습니다.
+  // 회사 기본 워크스페이스(home_space: 그 회사 가입자를 모두 자동으로 넣는 회사 워크스페이스)와 회사 전용 가입(company_only: 켜면 그 회사 계정은
+  // 전체 워크스페이스에 들어가지 않고 회사 워크스페이스 트리 안에서만 씀).
+  const ocols = db.prepare('PRAGMA table_info(org_settings)').all().map((c) => c.name);
+  if (!ocols.includes('home_space')) db.exec('ALTER TABLE org_settings ADD COLUMN home_space INTEGER');
+  if (!ocols.includes('company_only')) db.exec('ALTER TABLE org_settings ADD COLUMN company_only INTEGER NOT NULL DEFAULT 0');
   if (!db.prepare("SELECT 1 AS x FROM meta WHERE key = 'org_auto_approve_reset_1'").get()) {
     const reset = db.prepare('UPDATE org_settings SET auto_approve = 0 WHERE auto_approve != 0').run().changes;
     db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('org_auto_approve_reset_1', String(reset));
@@ -1476,7 +1484,7 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
     db.prepare(`UPDATE users SET email = '#deleted:' || id, name = '삭제된 계정', title = '', status_text = '', key_replacement_proof = NULL,
       tone = NULL, photo = '', photo_v = 0, login_hash = '', kdf_salt = '', kdf_n = 0, enc_private_key = '',
       enc_sign_key = '', status = 'deleted', is_admin = 0, must_change = 0, reset_at = NULL, reset_by = NULL,
-      org_admin = 0, approval_by = '', org_admin_candidate = 0, directory_hidden = 0 WHERE id = ?`).run(userId);
+      org_admin = 0, approval_by = '', org_admin_candidate = 0, directory_hidden = 0, org_only = 0 WHERE id = ?`).run(userId);
     // hangul-ok-end
     db.exec('COMMIT');
     return true;
