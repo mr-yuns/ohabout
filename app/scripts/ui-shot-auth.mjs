@@ -1,6 +1,7 @@
 // 로그인 전 화면을 실제 Electron 창에서 찍습니다(임시 서버·임시 프로필, 로그인하지 않은 채로).
 // macOS 에서 npm run build 뒤에 실행합니다.
-//   node scripts/ui-shot-auth.mjs --scenes scenes.json --out ./shots [--only a,b] [--server-options '{...}']
+//   node scripts/ui-shot-auth.mjs --scenes scenes.json --out ./shots [--only a,b] [--server-options '{...}'] [--lang ko|en] [--audit]
+//   --lang: 로그인 전 언어(config.json 의 lastLanguage 로 첫 그리기부터). --audit: 장면마다 검사해 <out>/audit.json 에 씀(ui-shot.mjs 와 같음). 장면 칸 "runner": "auth" 가 있는 것만 찍는 쪽은 --runner-auth 1(통합 장면 파일용).
 // 장면 파일은 ui-shot.mjs 와 같은 모양이고, 단계는 같은 것에 아래가 더해집니다.
 //   { "auth": { "mode": "waiting", "error": {"message":"..."} } }   로그인 화면의 상태를 직접 지정(React 상태 훅 이름: 아래 AUTH_STATE)
 //   { "seed": [ { "email": "...", "name": "...", "password": "...", "approve": true } ] }  서버에 계정을 미리 만든 뒤 화면을 새로 고침
@@ -10,19 +11,20 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
+import { auditExpr, localize } from './shotLang.mjs';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', 'server-options': '' };
-for (let i = 0; i < args.length; i++) if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
+const opt = { scenes: '', out: '', only: '', 'server-options': '', lang: '', audit: false, 'runner-auth': '' };
+for (let i = 0; i < args.length; i++) { if (args[i] === '--audit') opt.audit = true; else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i]; }
 if (!opt.scenes || !opt.out) { console.error('사용법: node scripts/ui-shot-auth.mjs --scenes <장면.json> --out <폴더> [--only 이름,이름]'); process.exit(2); }
 const scenes = JSON.parse(await readFile(resolve(opt.scenes), 'utf8'));
 const only = opt.only ? new Set(opt.only.split(',')) : null;
-const picked = scenes.filter((scene) => !only || only.has(scene.name));
+const picked = scenes.filter((scene) => (!opt['runner-auth'] || scene.runner === 'auth') && (!only || only.has(scene.name)));
 await mkdir(resolve(opt.out), { recursive: true });
 const SETTLE = 450;
 // 임시 서버는 운영과 같게: 가입 인증번호와 비밀번호 재설정을 켜고, 이메일은 보내지 않는 가짜 발송부를 씁니다.
 const FAKE_MAILER = { transport: 'fake', send: async () => {} };
-const h = await createHarness({ prefix: 'ohabout-auth-shot-', serverOptions: { signupCode: true, accountRecoveryEnabled: true, mailer: FAKE_MAILER, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
+const h = await createHarness({ prefix: 'ohabout-auth-shot-', lang: opt.lang, serverOptions: { signupCode: true, accountRecoveryEnabled: true, mailer: FAKE_MAILER, ...(opt['server-options'] ? JSON.parse(opt['server-options']) : {}) } });
 
 // Auth 컴포넌트의 useState 이름을 선언 순서대로. 리액트 파이버에서 훅 목록을 찾아 값을 바꿉니다(제품 코드에는 시험용 길이 없음).
 const AUTH_STATE = ['adoptError', 'mode', 'newPw', 'newPw2', 'resetInfo', 'approval', 'pwMin', 'needCode', 'canRecover', 'trustedDeviceRecovery', 'code', 'codeSent', 'resendAt', 'now', 'sending', 'waitInfo', 'form', 'busy', 'error', 'showPw', 'forgot', 'keep', 'recScene', 'waitSince', 'locked'];
@@ -93,10 +95,10 @@ const stepsRun = async (ui, list) => {
     else if (step.eval) await ui.read(step.eval);
     else if (step.has) await ui.has(step.has);
     else if (step.wait) await delay(step.wait);
-    else if (step.auth) { const r = await ui.read(SET_AUTH(step.auth)); if (r !== 'ok') throw new Error('auth 상태 지정 실패: ' + r); }
-    else if (step.app) { const r = await ui.read(SET_APP(step.app)); if (r !== 'ok') throw new Error('App 상태 지정 실패: ' + r); }
-    else if (step.rec) { const r = await ui.read(SET_REC(step.rec)); if (r !== 'ok') throw new Error('재설정 상태 지정 실패: ' + r); }
-    else if (step.savedAccounts) { const r = await ui.read(SET_SAVED(step.savedAccounts)); if (r !== 'ok') throw new Error('저장된 계정 지정 실패: ' + r); }
+    else if (step.auth) { const r = await ui.read(SET_AUTH(localize(step.auth, opt.lang || 'ko'))); if (r !== 'ok') throw new Error('auth 상태 지정 실패: ' + r); }
+    else if (step.app) { const r = await ui.read(SET_APP(localize(step.app, opt.lang || 'ko'))); if (r !== 'ok') throw new Error('App 상태 지정 실패: ' + r); }
+    else if (step.rec) { const r = await ui.read(SET_REC(localize(step.rec, opt.lang || 'ko'))); if (r !== 'ok') throw new Error('재설정 상태 지정 실패: ' + r); }
+    else if (step.savedAccounts) { const r = await ui.read(SET_SAVED(localize(step.savedAccounts, opt.lang || 'ko'))); if (r !== 'ok') throw new Error('저장된 계정 지정 실패: ' + r); }
     else if (step.stopServer) await h.stopServer();
     else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
     await delay(step.settle ?? SETTLE);
@@ -115,6 +117,7 @@ try {
   let id = 0; const pending = new Map();
   ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
   const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+  const audit = {};
   for (const scene of picked) {
     const [width, height] = scene.size || [1176, 744];
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -127,7 +130,9 @@ try {
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(file, Buffer.from(shot.result.data, 'base64'));
     console.log('저장:', file);
+    if (opt.audit && scene.audit !== false) audit[`${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}`] = await ui.read(auditExpr({ lang: opt.lang || 'ko' })).catch((e) => ({ error: String(e.message || e) }));
   }
+  if (opt.audit) await writeFile(join(resolve(opt.out), 'audit.json'), JSON.stringify({ ...(await readFile(join(resolve(opt.out), 'audit.json'), 'utf8').then(JSON.parse, () => ({}))), ...audit }, null, 1));
 } finally {
   await h.cleanup();
 }
