@@ -110,6 +110,7 @@ const PRESET = { name: 30, max: 20, guide: 100000 };
 const SEALED_TASK_MAX = 84 * 1024;
 const SEALED_DIRECTION_MAX = 64000; // 단계별 방향(잠근 크기의 상한)
 const DIRECTION_ANSWERS = new Set(['agree', 'change', 'object']);
+const DIRECTION_ANSWER_REVS = 20; // 구성원마다 내보내는 지난 판 답의 수(바뀌지 않은 줄의 동의를 잇는 데 쓰임)
 // 작업 흐름(docs/flow-design.md)
 const TASK_STATUSES = ['todo', 'doing', 'waiting', 'done', 'dropped'];
 const TASK_OPEN = ['todo', 'doing', 'waiting']; // 끝나지 않은 할 일
@@ -1487,7 +1488,9 @@ export function createRoomServer({
     deletePassesOf: db.prepare('DELETE FROM stage_passes WHERE room_id = ? AND user_id = ?'),
     // 단계별 방향: 판 번호가 맞을 때만 바꾸고(changes 가 1 이 아니면 다른 사람이 먼저 올린 것), 구성원별 답은 판마다 한 줄입니다.
     putDirection: db.prepare('UPDATE rooms SET direction = ?, direction_key = ?, direction_rev = direction_rev + 1, direction_by = ?, direction_at = ?, updated_at = ? WHERE id = ? AND direction_rev = ?'),
-    directionAnswers: db.prepare('SELECT * FROM direction_answers WHERE room_id = ? AND rev = ? ORDER BY at, user_id'),
+    // 구성원마다 최근 판의 답(지금 판 이하, 한 사람당 ?3 판까지), 새 판이 먼저. 나간 사람·지운 계정의 답은 이미 지워져 있습니다.
+    directionAnswers: db.prepare(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY rev DESC) AS n FROM direction_answers WHERE room_id = ?1 AND rev <= ?2)
+      WHERE n <= ?3 ORDER BY rev DESC, at, user_id`),
     directionAnswer: db.prepare('SELECT * FROM direction_answers WHERE room_id = ? AND user_id = ? AND rev = ?'),
     putDirectionAnswer: db.prepare(`INSERT INTO direction_answers (room_id, user_id, rev, rows, note, note_key, at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(room_id, user_id, rev) DO UPDATE SET rows = excluded.rows, note = excluded.note, note_key = excluded.note_key, at = excluded.at`),
@@ -3578,11 +3581,12 @@ export function createRoomServer({
     if (q.deleteDirectionAnswersOf.run(roomId, userId).changes) directionChanged(roomId); // 나간 사람이 방향에 한 답도 지웁니다.
   }
   // "이 단계에서 할 일 없음" 표시. body: 표시한 사람의 앱이 잠근 이유 한 줄. 지난 단계의 표시도 기록으로 남습니다.
-  // 지금 판의 구성원별 답(옛 판의 답은 내보내지 않습니다). rows 는 평문 값(줄 번호별 agree·change·object), note 는 방 열쇠로 잠긴 말입니다.
+  // 구성원별 답: 지금 판뿐 아니라 지난 판의 답도 내보냅니다(한 사람당 최근 DIRECTION_ANSWER_REVS 판, 새 판이 먼저). 바뀌지 않은 줄은
+  // 예전 판의 동의를 앱이 줄의 since 로 이어 셉니다. rows 는 평문 값(줄 번호별 agree·change·object), note 는 방 열쇠로 잠긴 말입니다.
   function directionAnswersOut(roomId) {
     const rev = q.room.get(roomId)?.direction_rev || 0;
     if (!rev) return [];
-    return q.directionAnswers.all(roomId, rev).map((a) => ({ userId: a.user_id, rev: a.rev, rows: JSON.parse(a.rows), note: a.note, noteKey: a.note_key, at: a.at }));
+    return q.directionAnswers.all(roomId, rev, DIRECTION_ANSWER_REVS).map((a) => ({ userId: a.user_id, rev: a.rev, rows: JSON.parse(a.rows), note: a.note, noteKey: a.note_key, at: a.at }));
   }
   function directionChanged(roomId) {
     const room = q.room.get(roomId);
@@ -8392,9 +8396,10 @@ export function createRoomServer({
       if (needsNote(merged) && !note) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
       const at = now();
       q.putDirectionAnswer.run(roomId, user.id, rev, JSON.stringify(merged), note, noteKey, at);
-      // "모두 동의" 줄은 이 사람의 합친 답이 모든 단계에 agree 일 때만 남기고, 아니면 답만 저장합니다.
-      const everyAgree = ids.size > 0 && [...ids].every((k) => merged[k] === 'agree');
-      if (b.agreedNow === true && everyAgree && !q.directionAgreedLine.get(roomId, rev)) {
+      // "모두 동의" 줄은 판마다 한 번, 앱이 이 답으로 전체가 동의됐다고 알릴 때(agreedNow) 남깁니다. 전체 상태는 앱이 셈하고(줄은 표시일 뿐),
+      // 서버는 이번 요청의 줄이 모두 agree 이고 합친 답에 change·object 가 없는지만 봅니다. 답하지 않은 줄을 대신 채우지 않습니다.
+      const realAgree = keys.every((k) => rows[k] === 'agree') && !needsNote(merged);
+      if (b.agreedNow === true && realAgree && !q.directionAgreedLine.get(roomId, rev)) {
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, '단계별 방향에 모두 동의했어요.', 0, JSON.stringify({ event: 'direction', state: 'agreed', rev, agreed: rev }), at, null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }

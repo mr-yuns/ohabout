@@ -177,33 +177,59 @@ test('answers: stale rev 409; unknown stage id or value 400; object without note
   // 이번 요청에 말이 없으면 change 는 안 됨(예전 말은 셈하지 않음)
   assert.equal((await answer(room, T.design, { rows: { [a.id]: 'change' } })).error.code, 'bad_direction');
   assert.equal((await answer(room, T.design, { rows: { [a.id]: 'change' }, ...{ note: sealed('u'), noteKey: keyOf(room.id) } })).status, 200);
-  // 새 판이 올라오면 이전 판의 답은 보이지 않음
+  // 새 판이 올라와도 이전 판의 답은 그대로 보임(바뀌지 않은 줄의 동의는 앱이 줄의 since 로 이어 셈)
   await put(room, sealed('l'), T.plan, { baseRev: 1 });
-  assert.deepEqual((await snap(room.id, T.back)).directionAnswers, []);
+  assert.deepEqual((await snap(room.id, T.back)).directionAnswers.map((x) => [x.userId, x.rev, x.rows]), [[ID.design, 1, { [a.id]: 'change', [b.id]: 'object' }]]);
   sock.close();
 });
 
-test('answers: agreedNow writes one agreed line per rev, only when the caller agrees on every stage', async () => {
+test('answers: a new rev keeps each member\'s earlier-rev answers, newest first, capped per member', async () => {
+  const room = await freeRoom('방향 지난 답');
+  await put(room, sealed('v'), T.plan);
+  const [a, b] = room.stages;
+  const all = Object.fromEntries(room.stages.map((s) => [s.id, 'agree']));
+  for (const t of [T.plan, T.design, T.back]) assert.equal((await answer(room, t, { rows: all })).status, 200);
+  // 2판: 줄 B 만 바뀜. 1판의 답이 그대로 내려가야 A 의 동의가 이어짐
+  await put(room, sealed('w'), T.plan, { baseRev: 1 });
+  const two = await answer(room, T.design, { rev: 2, rows: { [b.id]: 'agree' } });
+  assert.equal(two.status, 200, JSON.stringify(two.error));
+  const seen = (await snap(room.id, T.back)).directionAnswers;
+  assert.deepEqual(seen.map((x) => [x.userId, x.rev]), [[ID.design, 2], ...[ID.plan, ID.design, ID.back].map((u) => [u, 1])], 'newest rev first');
+  assert.deepEqual(seen.find((x) => x.userId === ID.plan).rows, all);
+  assert.deepEqual(two.answers.map((x) => x.rev), seen.map((x) => x.rev), 'the answers response carries the same records');
+  // 한 사람당 최근 20판까지만
+  for (let rev = 2; rev <= 22; rev++) {
+    if (rev > 2) assert.equal((await put(room, sealed('x'), T.plan, { baseRev: rev - 1 })).status, 200);
+    assert.equal((await answer(room, T.plan, { rev, rows: { [a.id]: 'agree' } })).status, 200);
+  }
+  const capped = (await snap(room.id, T.back)).directionAnswers.filter((x) => x.userId === ID.plan).map((x) => x.rev);
+  assert.deepEqual(capped, Array.from({ length: 20 }, (_, i) => 22 - i));
+});
+
+test('answers: agreedNow writes one agreed line per rev from the rows the caller actually answered', async () => {
   const room = await freeRoom('방향 동의 줄');
   await put(room, sealed('m'), T.plan);
-  const [a, b, ...rest] = room.stages;
+  const [a, b] = room.stages;
   const all = Object.fromEntries(room.stages.map((s) => [s.id, 'agree']));
   const agreed = () => lines(room).filter((m) => m.state === 'agreed');
-  // 일부 줄만 agree, 또는 object 가 있으면 줄 없음(답은 저장됨)
-  assert.equal((await answer(room, T.plan, { rows: { [a.id]: 'agree' }, agreedNow: true })).status, 200);
-  const obj = await answer(room, T.design, { rows: { ...all, [b.id]: 'object' }, note: sealed('n'), noteKey: keyOf(room.id), agreedNow: true });
+  const count = () => srv.db.prepare('SELECT COUNT(*) AS n FROM direction_answers WHERE room_id = ?').get(room.id).n;
+  // 이번 요청에 change·object 가 있거나, 합친 답에 남아 있거나, agreedNow 가 없으면 줄 없음(답은 저장됨)
+  const obj = await answer(room, T.design, { rows: { [a.id]: 'agree', [b.id]: 'object' }, note: sealed('n'), noteKey: keyOf(room.id), agreedNow: true });
   assert.equal(obj.status, 200, JSON.stringify(obj.error));
+  assert.equal((await answer(room, T.design, { rows: { [a.id]: 'agree' }, agreedNow: true })).status, 200); // b 의 object 가 남아 있음
+  assert.equal((await answer(room, T.back, { rows: { [a.id]: 'change' }, note: sealed('c'), noteKey: keyOf(room.id), agreedNow: true })).status, 200);
+  assert.equal((await answer(room, T.plan, { rows: { [a.id]: 'agree' } })).status, 200);
   assert.deepEqual(agreed(), []);
-  assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM direction_answers WHERE room_id = ?').get(room.id).n, 2);
-  // 모든 줄에 agree: 한 번만
-  assert.equal((await answer(room, T.plan, { rows: all, agreedNow: true })).status, 200);
-  assert.equal((await answer(room, T.back, { rows: all, agreedNow: true })).status, 200);
+  assert.equal(count(), 3);
+  // 한 줄만 agree 해도(앱이 이 답으로 전체 동의가 된다고 판단) 줄을 한 번 남김. 답하지 않은 줄은 채우지 않음
   assert.equal((await answer(room, T.plan, { rows: { [a.id]: 'agree' }, agreedNow: true })).status, 200);
   assert.deepEqual(agreed(), [{ event: 'direction', state: 'agreed', rev: 1, agreed: 1 }]);
-  assert.equal(rest.length > 0, true);
+  assert.deepEqual(JSON.parse(srv.db.prepare('SELECT rows FROM direction_answers WHERE room_id = ? AND user_id = ?').get(room.id, ID.plan).rows), { [a.id]: 'agree' });
+  assert.equal((await answer(room, T.plan, { rows: all, agreedNow: true })).status, 200);
+  assert.deepEqual(agreed().map((m) => m.rev), [1], 'once per rev');
   // 다음 판은 새로 한 줄
   await put(room, sealed('o'), T.plan, { baseRev: 1 });
-  await answer(room, T.plan, { rev: 2, rows: all, agreedNow: true });
+  await answer(room, T.plan, { rev: 2, rows: { [b.id]: 'agree' }, agreedNow: true });
   assert.deepEqual(agreed().map((m) => m.rev), [1, 2]);
   assert.equal(JSON.stringify(lines(room)).includes('agree"'), false);
 });
