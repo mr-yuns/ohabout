@@ -33,7 +33,7 @@ import { textAttachments } from './textAttachment.mjs';
 import { readPlanDocument } from './linkPreview.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { QUOTE_KINDS, QUOTE_MAX, quoteOf } from '../core/quotes.mjs';
-import { DIRECTION_ROWS_MAX, ROW_TEXT_MAX, agreedShape, cleanRows, directionStatus, mineOf, withSince } from './direction.mjs';
+import { DIRECTION_ROWS_MAX, ROW_TEXT_MAX, agreedShape, cleanRows, directionStatus, latestAnswers, mineOf, withSince } from './direction.mjs';
 import { markHabit, pickPersonal, styleRowsOf } from './myStyleFlow.mjs';
 import { styleSafe } from '../core/myStyle.mjs';
 import { stoppedBy } from './aiError.mjs';
@@ -637,7 +637,9 @@ export class FlowRunner {
     return this.state(roomId);
   }
 
-  // After a successful PUT: mark the brief draft posted and record the poster's own agreement (the same click; agree-all for this person only).
+  // After a successful PUT: mark the brief draft posted and record the poster's own agreement (the same click, for this person only; the card
+  // says "올리면 동의로 기록돼요"). A row this post changed is always the poster's agree. An unchanged row where the poster still has a change
+  // or objection standing (answered on or after the row's since) is left as it is: posting never turns the poster's own objection into agree.
   async directionPosted(roomId, entryId, out) {
     const o = this.o;
     const rev = out?.room?.directionRev;
@@ -647,7 +649,19 @@ export class FlowRunner {
     }
     const stages = (out?.room?.stages || []).slice(0, DIRECTION_ROWS_MAX);
     if (!Number.isSafeInteger(rev) || rev < 1 || !stages.length) return;
-    await this.answerDirection(roomId, { rev, rows: Object.fromEntries(stages.map((st) => [st.id, 'agree'])) });
+    const rows = Array.isArray(out.room.direction?.rows) ? out.room.direction.rows : [];
+    const mine = latestAnswers(this.dirs.get(roomId)?.answers || (Array.isArray(out.answers) ? out.answers : []), rev).get(o.me.id);
+    const standing = (stageId) => {
+      const row = rows.find((r) => r.stageId === stageId);
+      if (!row) return false;
+      const since = Number.isSafeInteger(row.since) && row.since >= 1 && row.since <= rev ? row.since : rev;
+      if (since === rev) return false; // changed in this post
+      const a = mine?.get(stageId);
+      return !!a && a.rev >= since && (a.value === 'change' || a.value === 'object');
+    };
+    const agree = stages.filter((st) => !standing(st.id));
+    if (!agree.length) return;
+    await this.answerDirection(roomId, { rev, rows: Object.fromEntries(agree.map((st) => [st.id, 'agree'])) });
   }
 
   // A posted draft that held the brief's confirm wait: the post is the confirmation, so plan now.

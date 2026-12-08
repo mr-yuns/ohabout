@@ -172,6 +172,7 @@ export default {
     object: '반대',
     objectReason: '반대하는 이유를 한 줄로 입력해 주세요.',
     post: '채널에 올리기',
+    postAgrees: '올리면 동의로 기록돼요.',
     propose: '방향 수정',
     waitingFor: '{name} 님을 기다려요',
     mine: '내 줄',

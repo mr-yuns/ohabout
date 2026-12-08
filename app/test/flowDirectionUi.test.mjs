@@ -94,6 +94,20 @@ test('draft → one [채널에 올리기], no 동의', () => {
   assert.ok(html.includes(`>${D('post')}<`) && !html.includes(`>${D('agree')}<`) && !html.includes(`>${D('agreeAll')}<`));
 });
 
+test('I1: the draft card says posting records the poster\'s agreement, next to [채널에 올리기] (ko and en)', () => {
+  for (const [loc, tr] of [['ko', ko], ['en', en]]) {
+    const notice = tr('flow.direction.postAgrees');
+    assert.ok(notice && notice !== 'flow.direction.postAgrees', loc);
+    const html = render({ room: { id: 1, direction: null, directionRev: 0 }, flow: { direction: { draft: { id: 'e1', rows } } } }, loc);
+    assert.ok(html.includes(notice), loc);
+    assert.ok(html.indexOf(notice) < html.indexOf(`>${tr('flow.direction.post')}<`), 'the notice sits with the post button');
+    const revision = render({ room, flow: { direction: { draft: { id: 'd1', rows } } } }, loc);
+    assert.ok(revision.includes(notice), 'a revision draft shows it too');
+    assert.ok(!render({}, loc).includes(notice), 'no draft: no notice');
+  }
+  assert.equal(ko('flow.direction.postAgrees'), '올리면 동의로 기록돼요.');
+});
+
 test('vacant row is shown as an empty seat, never as agreed', () => {
   const html = render({ room: { ...room, direction: { rev: 1, rows: [{ ...rows[0], decider: { role: '' } }] } }, members: [] , answers: [] });
   assert.ok(html.includes(D('emptySeat')) && !html.includes(`>${D('agreed')}<`));
@@ -130,7 +144,7 @@ test('en locale renders en copy', () => {
 test('no 괄호 조사 or "AI" in copy', () => {
   const html = render({});
   for (const loc of [ko, en]) {
-    for (const k of ['title', 'draft', 'proposed', 'agreed', 'split', 'solo', 'byAi', 'byPerson', 'agree', 'agreeAll', 'fixRow', 'object', 'objectReason', 'post', 'propose', 'waitingFor', 'mine', 'mineNeeded', 'soloConfirm', 'diffTitle', 'diffAsk', 'keyWaiting']) {
+    for (const k of ['title', 'draft', 'proposed', 'agreed', 'split', 'solo', 'byAi', 'byPerson', 'agree', 'agreeAll', 'fixRow', 'object', 'objectReason', 'post', 'propose', 'waitingFor', 'mine', 'mineNeeded', 'soloConfirm', 'diffTitle', 'diffAsk', 'keyWaiting', 'postAgrees']) {
       const s = loc(`flow.direction.${k}`, { name: '가나', rev: 1 });
       assert.doesNotMatch(s, /\((을|를|이|가|은|는|와|과)\)/, s);
       assert.doesNotMatch(s, /\bAI\b/, s);

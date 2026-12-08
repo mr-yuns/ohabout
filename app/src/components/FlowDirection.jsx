@@ -153,6 +153,7 @@ export default function FlowDirection({ roomId, room, answers, members = [], sta
             <li key={row.stageId} className="direction-row"><RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dd" mineHabit /></li>
           ))}
         </ul>
+        <p className="hint">{t('flow.direction.postAgrees')}</p>
         <div className="flow-card-actions">
           <button type="button" className="btn text sm" disabled={!!busy} onClick={() => call('discard', 'discard', {})}>{t('flow.direction.discard')}</button>
           <BusyButton className="btn primary sm" busy={busy === 'post'} busyText={t('flow.briefUi.sending')} disabled={!!busy} onClick={post}>{t('flow.direction.post')}</BusyButton>

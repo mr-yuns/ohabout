@@ -438,3 +438,29 @@ test('the direction IPC channel is open in main and preload', () => {
   assert.match(read('../electron/preload.cjs'), /flowDirection: \(roomId, action, payload[^)]*\) => call\('flow:direction', roomId, action, payload/);
   assert.match(read('../electron/main.mjs'), /openRoom: \(room\) => content\.openRoom\(room\)/);
 });
+
+test('I1: posting a revision keeps the poster\'s own standing objection; only changed rows and rows without one are recorded as agree', async (t) => {
+  // s1 and s3 need both people, s2 only the poster (기획). Park agrees s1 and s3; Kim objects to s3, then edits s2 and posts.
+  const stages = [{ id: 's1', label: '기획', roles: ['기획', '디자인'] }, { id: 's2', label: '정리', roles: ['기획'] }, { id: 's3', label: '검토', roles: ['기획', '디자인'] }];
+  const rows = [
+    { stageId: 's1', produce: '환불 안내 문구', decider: { role: '기획' }, done: '문구 확정', quotes: [], certainty: 'guess', since: 1 },
+    { stageId: 's2', produce: '정리 문서', decider: { role: '기획' }, done: '문서 확정', quotes: [], certainty: 'guess', since: 1 },
+    { stageId: 's3', produce: '검토 결과', decider: { role: '디자인' }, done: '검토 끝', quotes: [], certainty: 'guess', since: 1 },
+  ];
+  const server = new FakeServer({ stages, guide: GUIDE, flow: false, members: [{ userId: 1, name: KIM.name, role: '기획' }, { userId: 2, name: PARK.name, role: '디자인' }] });
+  server.setDirection(rows, { by: 2 });
+  const make = (user) => { const app = startApp(server, user, { ai: async (call) => (isBrief(call) ? BRIEF : PLAN) }); t.after(() => app.orch.stop()); return app; };
+  const kim = make(KIM);
+  const park = make(PARK);
+  await settle(kim, park);
+  await park.orch.flowDirectionAnswer(1, 1, { s1: 'agree', s3: 'agree' }, ''); await settle(kim, park);
+  await kim.orch.flowDirectionAnswer(1, 1, { s1: 'agree', s2: 'agree', s3: 'object' }, '검토 기준이 빠졌어요'); await settle(kim, park);
+  await kim.orch.flowDirectionRevise(1, 's2', { produce: '정리 문서 2종', done: '문서 확정' }, '');
+  await kim.orch.flowDirectionPropose(1, kim.state().direction.draft.id, 1); await settle(kim, park);
+  assert.equal(server.room.directionRev, 2);
+  assert.deepEqual(server.room.direction.rows.map((r) => r.since), [1, 2, 1], 'only s2 changed');
+  assert.deepEqual(server.directionAnswers.filter((a) => a.userId === 1 && a.rev === 2).map((a) => a.rows), [{ s1: 'agree', s2: 'agree' }], 'row 3 is never recorded as the poster\'s agree');
+  assert.equal(server.directionLines.length, 0, 'no "everyone agreed" line');
+  assert.equal(kim.state().direction.status, 'split', 'the objection on row 3 still stands');
+  assert.equal(park.state().direction.status, 'split');
+});
