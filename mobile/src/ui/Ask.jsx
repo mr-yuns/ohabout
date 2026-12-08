@@ -10,7 +10,7 @@ import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { AutoTextarea, Avatar, Busy, Header, Icon, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
 import { roomsInSpace } from './workspace.js';
-import { ASK_WAIT_MS, answerBlocks, askErrorText, askNoticeText, handoffText, notePhoneNoticed, phoneNoticed, shareText } from './ask.js';
+import { ASK_WAIT_MS, answerBlocks, askProgressKey, askErrorText, askNoticeText, handoffText, notePhoneNoticed, phoneNoticed, shareText } from './ask.js';
 import './ask.css';
 
 // 폰의 카드는 보기만 해요(단추 없음): 이 일은 Mac 의 상단 막대에서 물어야 해요.
@@ -218,7 +218,7 @@ export default function Ask({ c, question, spaceId, status }) {
             )}
             {tn.st === 'loading' && (
               <div className="ak-a ak-load" role="status">
-                <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={tn.tool ? t(`ai.ask.progress.${tn.tool}`) : t('ai.ask.reading')} /></small></div>
+                <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={t(askProgressKey(tn.tool))} /></small></div>
                 <i className="sk ak-sk" style={{ width: '92%' }} /><i className="sk ak-sk" style={{ width: '78%' }} /><i className="sk ak-sk" style={{ width: '54%' }} />
                 <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(tn.key)}>{t('ai.ask.giveUp')}</button></div>
               </div>

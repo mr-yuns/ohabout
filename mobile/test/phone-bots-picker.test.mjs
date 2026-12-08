@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { platformDisconnected, connectedInInfo, pickablePlatformIds } from '../../app/core/platformPick.mjs';
+import { platformDisconnected, connectedInInfo, sheetPlatformIds } from '../../app/core/platformPick.mjs';
+import { ASK_TOOL_NAMES } from '../../app/electron/askTools.mjs';
 import { en, ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -25,18 +26,15 @@ test('연결이 끊긴 현재 플랫폼만 끊김으로 보고, 모르는 동안
   assert.equal(platformDisconnected('codex', null), false, '연결 여부를 아직 모름');
 });
 
-// Me.jsx 가 시트 목록을 만드는 규칙 그대로(받는 중·꺼짐이면 고른 것만, 받았으면 연결한 것 + 고른 것)
-const sheetIds = (all, macAis, platform) => pickablePlatformIds(all, macAis === 'off' || macAis === null ? (id) => id === platform : connectedInInfo(macAis), platform);
-
 test('연결이 끊긴 고른 플랫폼도 목록에 남고(끊김 표시), 받는 중·Mac 꺼짐일 때는 고른 것만 보임', () => {
   const all = ['claude', 'codex', 'gemini'];
   const ais = [{ id: 'claude', connected: true }, { id: 'codex', connected: false }, { id: 'gemini', connected: true }];
-  assert.deepEqual(sheetIds(all, ais, 'codex'), ['claude', 'codex', 'gemini'], '끊긴 codex 도 남음');
+  assert.deepEqual(sheetPlatformIds(all, ais, 'codex'), ['claude', 'codex', 'gemini'], '끊긴 codex 도 남음');
   assert.equal(platformDisconnected('codex', connectedInInfo(ais)), true);
-  assert.deepEqual(sheetIds(all, ais, 'claude'), ['claude', 'gemini'], '고르지 않은 끊긴 플랫폼은 빠짐');
-  assert.deepEqual(sheetIds(all, null, 'codex'), ['codex'], '받는 중');
-  assert.deepEqual(sheetIds(all, 'off', 'codex'), ['codex'], 'Mac 꺼짐');
-  assert.deepEqual(sheetIds(all, 'off', ''), [], '고른 것이 없으면 비어 있음(안내 글이 대신 보임)');
+  assert.deepEqual(sheetPlatformIds(all, ais, 'claude'), ['claude', 'gemini'], '고르지 않은 끊긴 플랫폼은 빠짐');
+  assert.deepEqual(sheetPlatformIds(all, null, 'codex'), ['codex'], '받는 중');
+  assert.deepEqual(sheetPlatformIds(all, 'off', 'codex'), ['codex'], 'Mac 꺼짐');
+  assert.deepEqual(sheetPlatformIds(all, 'off', ''), [], '고른 것이 없으면 비어 있음(안내 글이 대신 보임)');
 });
 
 test('보기만 하는 줄(static)은 div 이고 단추·꺾쇠가 없어요', async () => {
@@ -82,9 +80,14 @@ test('문구: 영어·한국어 모두 있고 영어에 암호 용어가 없어�
   assert.match(en('settings.bot.platformDisconnected', { name: 'Codex' }), /^Codex · not connected on your Mac$/);
 });
 
-test('묻기 진행 줄: 폰은 도구 코드를 받아 자기 언어 사전 글로 보임(Mac 의 언어 글을 쓰지 않음)', () => {
+test('묻기 진행 줄: 폰은 도구 코드를 받아 자기 언어 사전 글로 보임(Mac 의 언어 글을 쓰지 않음)', async () => {
   const ask = read('../src/ui/Ask.jsx');
   assert.match(ask, /apply\(hit\[0\], \{ tool: ev\.tool \|\| '' \}\)/);
-  assert.match(ask, /tn\.tool \? t\(`ai\.ask\.progress\.\$\{tn\.tool\}`\)/);
-  for (const tool of ['guide_search', 'list_channels', 'propose']) for (const d of [en, ko]) assert.ok(d(`ai.ask.progress.${tool}`), tool);
+  assert.match(ask, /t\(askProgressKey\(tn\.tool\)\)/);
+  const { askProgressKey } = await import('../src/ui/ask.js');
+  assert.equal(askProgressKey('propose'), 'ai.ask.progress.propose');
+  assert.equal(askProgressKey('future_tool'), 'ai.ask.reading', '모르는 코드는 기본 글');
+  assert.equal(askProgressKey(undefined), 'ai.ask.reading');
+  for (const tool of ASK_TOOL_NAMES) for (const d of [en, ko]) assert.ok(d(`ai.ask.progress.${tool}`), tool);
+  assert.match(read('../src/ui/Me.jsx'), /sheetPlatformIds\(CHAT_PLATFORM_IDS, macAis, platform\)/);
 });
