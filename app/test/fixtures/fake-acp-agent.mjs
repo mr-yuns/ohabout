@@ -8,6 +8,8 @@
 // (tool_call → ask 면 권한 요청 → tools/call → completed). FAKE_ACP_NO_MCP=1 이면 MCP 서버가 든 session/new 를 오류로 답해요.
 // FAKE_ACP_CANCEL_ON_REJECT: Grok 처럼(test/fixtures/acp-reads/grok-fetch.json 의 도구 알림·권한 선택지 그대로) 웹 읽기 권한을 묻고, 거절되면 도구를
 // failed(_meta.toolNotRun 'rejected')로 끝내고 stopReason 'cancelled' 로 차례를 끝내요. '1' 이면 그 세션의 다음 session/prompt 에는 글로 답하고, 'always' 면 다음에도 똑같이 끝내요.
+// 'silent' 면 다음 session/prompt 에 글 없이 end_turn 으로 끝내요. FAKE_ACP_REJECT_TEXT: 거절된 도구 뒤, cancelled 로 끝내기 전에 쓰는 글.
+// FAKE_ACP_ONLY_ALLOW=1: 권한 선택지에서 거절(reject_*)을 빼고 보내요(앱이 outcome 'cancelled' 로 답하게).
 // FAKE_ACP_STOP=cancelled: FAKE_ACP_PLAIN 등 짧은 흐름을 권한 요청·거절 없이 글도 없이 stopReason 'cancelled' 로 끝내요(에이전트가 스스로 끝냄).
 import { createInterface } from 'node:readline';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -64,6 +66,7 @@ async function prompt(id, { sessionId, prompt: blocks }) {
   const text = (blocks || []).map((b) => b.text || '').join('');
   if (mcp) return mcpTurn(id, sessionId);
   if (GROK) {
+    if (process.env.FAKE_ACP_CANCEL_ON_REJECT === 'silent' && rejectedOnce.has(sessionId)) return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
     if (process.env.FAKE_ACP_CANCEL_ON_REJECT !== 'always' && rejectedOnce.has(sessionId)) {
       update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '읽은 것만으로 답을 끝냈어요.' } });
       return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
@@ -72,7 +75,8 @@ async function prompt(id, { sessionId, prompt: blocks }) {
     update(sessionId, call);
     update(sessionId, more);
     const req = GROK.permissionRequests[0];
-    const r = await ask('session/request_permission', { sessionId, toolCall: req.toolCall, options: req.options });
+    const options = process.env.FAKE_ACP_ONLY_ALLOW ? req.options.filter((o) => o.kind.startsWith('allow')) : req.options;
+    const r = await ask('session/request_permission', { sessionId, toolCall: req.toolCall, options });
     log({ cancelOnRejectAnswer: r?.outcome });
     const picked = req.options.find((o) => o.optionId === r?.outcome?.optionId);
     if (String(picked?.kind || '').startsWith('allow')) {
@@ -81,6 +85,7 @@ async function prompt(id, { sessionId, prompt: blocks }) {
       return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
     }
     update(sessionId, rejected);
+    if (process.env.FAKE_ACP_REJECT_TEXT) update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: process.env.FAKE_ACP_REJECT_TEXT } });
     rejectedOnce.add(sessionId);
     return send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } });
   }

@@ -398,7 +398,8 @@ const selfCancel = (env, extra = {}) => {
   const lines = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const prompts = () => lines().filter((x) => x.method === 'session/prompt').map((x) => x.params.prompt.map((b) => b.text || '').join(''));
   const answers = () => lines().filter((x) => x.cancelOnRejectAnswer).map((x) => x.cancelOnRejectAnswer);
-  return { run, prompts, answers, done: () => { pool.closeAll(); rmSync(dir, { recursive: true, force: true }); } };
+  const sessions = () => lines().filter((x) => x.method === 'session/prompt').map((x) => x.params.sessionId);
+  return { run, prompts, answers, sessions, done: () => { pool.closeAll(); rmSync(dir, { recursive: true, force: true }); } };
 };
 
 test('거절 뒤 에이전트가 cancelled 로 끝내면(우리가 멈추지 않음) 일회용·안전 실행은 같은 세션에 이어 가기 말을 한 번 보내고 그 답을 받아요(거절은 그대로)', async () => {
@@ -409,6 +410,8 @@ test('거절 뒤 에이전트가 cancelled 로 끝내면(우리가 멈추지 않
     assert.equal(r.stopReason, 'end_turn');
     const sent = s.prompts();
     assert.equal(sent.length, 2, '프롬프트를 두 번 보냄');
+    const [first, second] = s.sessions();
+    assert.ok(first && first === second && first === r.sessionId, '두 프롬프트가 같은 세션으로 감(m5)');
     assert.match(sent[1], /Fetch/, '이어 가기 말에 거절된 도구 이름');
     assert.doesNotMatch(sent[1], /기준 문서를 써 줘/, '처음 말·지침을 다시 붙이지 않음');
     assert.doesNotMatch(sent[1], /https?:\/\//, '도구 제목의 주소는 빼요');
@@ -420,7 +423,7 @@ test('거절 뒤 에이전트가 cancelled 로 끝내면(우리가 멈추지 않
 test('이어 가기 뒤에도 cancelled 로 끝나면 더 보내지 않고 agent_cancelled(플랫폼·도구 이름, "멈췄어요" 아님)로 끝내요', async () => {
   const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: 'always' });
   try {
-    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && e.friendly === true && /Grok/.test(e.message) && /Fetch/.test(e.message) && !/멈췄어요/.test(e.message) && !/https?:\/\//.test(e.message));
+    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && e.friendly === true && /Grok/.test(e.message) && /Fetch/.test(e.message) && !/멈췄어요/.test(e.message) && !/https?:\/\//.test(e.message) && !/다음 지시/.test(e.message));
     assert.equal(s.prompts().length, 2, '이어 가기는 한 번만');
     assert.equal(s.answers().length, 2, '두 번 다 거절');
   } finally { s.done(); }
@@ -437,10 +440,54 @@ test('거절 없이 에이전트가 cancelled 로 끝내면 이어 가지 않고
 test('내 대화(persist)에서 사람이 거절한 뒤 cancelled 로 끝나면 이어 가지 않고 agent_cancelled 로 끝내요', async () => {
   const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { once: false, safe: false, isolation: null, approval: '', scope: 'p1', askApproval: async () => 'deny' });
   try {
-    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && /Fetch/.test(e.message));
+    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && /Fetch/.test(e.message) && /다음 지시를 보내면 이어 가요\./.test(e.message));
     assert.equal(s.prompts().length, 1, '사람이 거절한 뒤 저절로 계속 시키지 않음');
     assert.deepEqual(s.answers(), [{ outcome: 'selected', optionId: 'reject-once' }]);
   } finally { s.done(); }
+});
+
+test('I1 이어 가기: 거절 뒤 끊기 전에 쓴 글은 답이 아니에요(두 번째 글만 답, 두 번째가 글 없이 끝나면 답 없음)', async () => {
+  const pre = { FAKE_ACP_REJECT_TEXT: '거절돼서 여기서 멈출게요.' };
+  const answered = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1', ...pre });
+  const silent = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: 'silent', ...pre });
+  try {
+    const r = await answered.run();
+    assert.equal(r.text, '읽은 것만으로 답을 끝냈어요.', '앞 글과 붙지 않음');
+    assert.deepEqual(r.texts, [r.text]);
+    assert.ok(r.parts.some((p) => p.kind === 'text' && p.text === '거절돼서 여기서 멈출게요.'), '앞 글은 조각에 따로 남음');
+    const q = await silent.run();
+    assert.equal(silent.prompts().length, 2);
+    assert.equal(q.text, '', '앞 글을 답으로 돌려주지 않음');
+    assert.deepEqual(q.texts, []);
+  } finally { answered.done(); silent.done(); }
+});
+
+test('m2 거절 선택지가 없어 우리가 권한에 cancelled 로 답한 차례는 우리가 멈춘 것: 이어 가지 않고 "멈췄어요"', async () => {
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1', FAKE_ACP_ONLY_ALLOW: '1' });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'stopped' && /멈췄어요/.test(e.message));
+    assert.deepEqual(s.answers(), [{ outcome: 'cancelled' }], '허용하지 않고 취소로 답함');
+    assert.equal(s.prompts().length, 1);
+  } finally { s.done(); }
+});
+
+test('m3 이어 가기 뒤 차례가 끝나면 멈춤 신호에 붙인 듣는 함수를 남기지 않아요', async () => {
+  const { getEventListeners } = await import('node:events');
+  const ac = new AbortController();
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { signal: ac.signal });
+  try {
+    const r = await s.run();
+    assert.equal(s.prompts().length, 2);
+    assert.match(r.text, /읽은 것만으로/);
+    assert.equal(getEventListeners(ac.signal, 'abort').length, 0);
+  } finally { s.done(); }
+});
+
+test('m1 거절한 도구 이름: 주소·호스트·경로·파일 이름 같은 낱말은 빼고 글자·숫자·공백·_·- 만 남겨요', () => {
+  const route = updateTranslator(liveFeed(), { cwd: '/w' });
+  const titles = ['Fetch: https://example.com', 'Open evil.com now', 'Connect evil.com:8080', 'ssh 192.168.0.1:22', 'Read C:Users', 'Mail me@evil.com', 'Read /Users/me/.ssh/x and ~/y', 'run `rm -rf ..`', 'web_fetch'];
+  titles.forEach((title, i) => route.deny(`d${i}`, { title }));
+  assert.deepEqual(route.denied(), ['Fetch', 'Open now', 'Connect', 'ssh', 'Read', 'Mail', 'Read and', 'run rm -rf', 'web_fetch']);
 });
 
 test('일회용·안전 실행에서 권한을 묻는 중에 사람이 멈추면 이어 가지 않고 "멈췄어요"로 끝내요', async () => {

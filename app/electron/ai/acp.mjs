@@ -243,12 +243,12 @@ export const commandList = (u) => (Array.isArray(u?.availableCommands) ? u.avail
   .filter((c) => typeof c?.name === 'string' && c.name)
   .map((c) => ({ name: c.name, description: typeof c.description === 'string' ? c.description : '', hint: typeof c.input?.hint === 'string' ? c.input.hint : '' }));
 
-// 거절한 도구를 글에 적을 이름: 에이전트가 준 이름·제목·종류에서 주소·경로·파일 이름 같은 낱말과 글자·숫자가 아닌 기호를 빼고 40자까지(없으면 'tool').
-// 에이전트가 준 글이라 그대로 옮기지 않아요(예: Grok 의 "Fetch: https://example.com" → "Fetch").
+// 거절한 도구를 글에 적을 이름: 에이전트가 준 이름·제목·종류에서 주소·호스트·경로·파일 이름 같은 낱말(글자 사이에 . : @ / \ 가 있거나 ~·/·\ 가 든 것, . 로 시작하는 것)을
+// 빼고, 남은 낱말은 글자·숫자·_·- 만 두어 40자까지(없으면 'tool'). 에이전트가 준 글이라 그대로 옮기지 않아요(예: Grok 의 "Fetch: https://example.com" → "Fetch").
 const deniedToolName = (call) => {
-  const edge = /^[\s:.-]+|[\s:.-]+$/g;
-  const clean = (v) => String(v ?? '').replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, ' ').replace(/[^\p{L}\p{N}_\s.:/\\~-]/gu, ' ').split(/\s+/)
-    .filter((w) => w && !/[\\/~]/.test(w) && !w.startsWith('.') && !/\.[a-z0-9]{1,8}$/i.test(w)).join(' ').replace(edge, '').slice(0, 40).replace(edge, '');
+  const clean = (v) => String(v ?? '').replace(/[a-z][a-z0-9+.-]*:\/\/\S*/gi, ' ').split(/\s+/)
+    .filter((w) => w && !/\w[.:@\\/]\w/.test(w) && !/[\\/~]/.test(w) && !w.startsWith('.'))
+    .map((w) => w.replace(/[^\p{L}\p{N}_-]/gu, '')).filter(Boolean).join(' ').slice(0, 40).replace(/^[\s-]+|[\s-]+$/g, '');
   return [call?.name, call?.title, call?.kind].map(clean).find(Boolean) || 'tool';
 };
 
@@ -974,7 +974,7 @@ export class AcpPool {
     const modesBefore = Object.fromEntries(a.settings().filter(isModeSetting).map((x) => [x.id, x.current]));
     let wideMid = []; // watchWide 로 멈춘 차례의 위험한 설정(아래 a.watch)
     let wideKill = null;
-    a.ask = async (params) => {
+    const answerAsk = async (params) => {
       // mcp: 이름으로 ohabout 서버의 도구임이 분명한 권한 요청만 묻지 않고 허용해요(보기·제안만 하는 도구). 유예 타이머로 끊지 않아요.
       // 그 밖의 권한 요청은 지금처럼 거절하고(아래) 이 차례를 끊어요. 그 호출의 뒤따르는 알림도 ohabout 도구로 보지 않아요.
       if (mcp) {
@@ -1012,6 +1012,13 @@ export class AcpPool {
       else if (full.toolCall?.kind === 'switch_mode') switched = true; // 사람이 모드 바꾸기(계획 끝내기 등)를 허용함
       return res;
     };
+    // 권한에 outcome 'cancelled' 로 답하면(사람이 멈춤·거절 선택지 없음·watchWide 등) ACP 는 클라이언트가 차례를 취소한 것으로 읽어요.
+    // 그래서 우리가 멈춘 것으로 세요(weCancelled): 그 뒤의 stopReason 'cancelled' 는 이어 가지 않고 "멈췄어요"로 끝내요.
+    a.ask = async (params) => {
+      const res = await answerAsk(params);
+      if (res?.outcome?.outcome === 'cancelled') weCancelled = true;
+      return res;
+    };
     // 입력 요청(폼): 화면의 작은 폼으로 묻고(내 대화에서만, 남의 글을 다루는 실행은 묻지 않음), 대화에는 질문 카드로 남깁니다.
     a.elicit = async (params) => {
       const fields = !safe && onElicit && params?.mode !== 'url' ? elicitFields(params?.requestedSchema ?? { type: 'object', properties: {} }) : null;
@@ -1045,19 +1052,28 @@ export class AcpPool {
       wideKill.unref?.();
     } : null;
     let denied = []; // 이 차례에 거절한 도구 이름(agent_cancelled 글에)
+    let from = 0; // 답 글을 찾기 시작할 조각 자리(이어 가기를 보냈으면 그 뒤에 온 조각만 답)
     signal?.addEventListener?.('abort', onAbort, { once: true });
+    // 사람이 멈춘 뒤 에이전트가 차례를 끝내지 않으면 CANCEL_WAIT_MS 뒤 멈춤으로 끝내요. 듣는 함수는 한 번만 붙이고 finally 에서 떼요.
+    let stopLate = null;
+    const late = signal ? new Promise((res, rej) => {
+      stopLate = () => setTimeout(() => rej(ownError(t('agents.stopped'), { code: 'stopped' })), CANCEL_WAIT_MS).unref?.();
+      signal.addEventListener('abort', stopLate, { once: true });
+    }) : null;
+    late?.catch(() => {});
     try {
       // 거절 뒤 에이전트가 스스로 cancelled 로 끝낸 차례(예: Grok 은 reject_once 를 "끊고 다음 지시를 기다림"으로 받음)는
       // 일회용·안전 실행이면 같은 세션에 이어 가기 말을 한 번만 보내요. 거절은 그대로이고(새 승인 없음) 지침은 다시 붙이지 않아요.
       // 우리가 멈췄거나(weCancelled·사람이 멈춤) 내 대화(persist: 사람이 거절한 뒤 저절로 계속 시키지 않음)면 보내지 않아요.
       for (let blocks = prompts, more = false; ; more = true) {
         const turn = a.peer.request('session/prompt', { sessionId: a.sessionId, prompt: blocks });
-        const r = signal
-          ? await Promise.race([turn, new Promise((res, rej) => signal.addEventListener('abort', () => setTimeout(() => rej(ownError(t('agents.stopped'), { code: 'stopped' })), CANCEL_WAIT_MS).unref?.(), { once: true }))])
-          : await turn;
+        const r = late ? await Promise.race([turn, late]) : await turn;
         stopReason = String(r?.stopReason || '');
         denied = a.route?.denied?.() || [];
         if (more || stopReason !== 'cancelled' || weCancelled || signal?.aborted || persist || !(once || safe) || !denied.length) break;
+        // 앞 차례에서 끊기 전에 쓴 글은 답이 아니에요: 열린 글 조각을 닫고, 답은 이 뒤에 온 조각에서만 찾아요(글이 없으면 답 없음).
+        feed.part();
+        from = feed.parts().length;
         blocks = [{ type: 'text', text: koT('agents.acp.continueAfterDenial', { tools: denied.slice(0, 3).join(', ') }) }]; // AI 에게 가는 글이라 한국어(prompts.mjs 와 같게)
       }
     } catch (err) {
@@ -1070,6 +1086,7 @@ export class AcpPool {
       clearTimeout(wideKill);
       clearTimeout(grace.timer); // 유예 타이머는 차례가 끝나면 더 돌지 않게(유예 중에 끝났는지는 timer 값으로 아래에서 봐요)
       signal?.removeEventListener?.('abort', onAbort);
+      if (stopLate) signal.removeEventListener('abort', stopLate);
       a.watch = null;
       a.route = null;
       a.watchAll = false;
@@ -1095,6 +1112,8 @@ export class AcpPool {
       const tools = denied.slice(0, 3).join(', ');
       const said = tools ? 'agents.acp.agentCancelled' : 'agents.acp.agentCancelledPlain';
       const params = { agent: platformName(agent), ...(tools ? { tools } : {}) };
+      // 내 대화(persist)는 세션이 남아 있어 다음 말로 이어 갈 수 있어요: 다음 할 일을 덧붙여요(두 키를 이은 글이라 key·params 는 싣지 않음).
+      if (persist) throw friendly(`${t(said, params)} ${t('agents.acp.nextToContinue')}`, 'agent_cancelled');
       throw Object.assign(friendly(t(said, params), 'agent_cancelled'), { key: said, params }); // key·params: 폰이 자기 언어로 다시 그려요(aiErrorL10n)
     }
     feed.part();
@@ -1104,7 +1123,7 @@ export class AcpPool {
     const parts = feed.parts();
     // 답 글은 마지막 본 글 하나입니다(중간 설명 글은 조각에 남음). texts 에 중간 글을 넣으면 화면이 답에 한 번 더 붙입니다(Claude 실행부와 같게).
     let last = -1;
-    for (let i = parts.length - 1; i >= 0; i--) if (parts[i].kind === 'text' && !parts[i].parent) { last = i; break; }
+    for (let i = parts.length - 1; i >= from; i--) if (parts[i].kind === 'text' && !parts[i].parent) { last = i; break; }
     const text = last >= 0 ? parts[last].text : '';
     const settings = a.settings();
     const modes = switched ? Object.fromEntries(settings.filter(isModeSetting).filter((x) => x.current && x.current !== modesBefore[x.id]).map((x) => [x.id, x.current])) : {};
