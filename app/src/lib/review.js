@@ -55,15 +55,20 @@ export function splitPath(path) {
 }
 
 /** 묶음 하나를 DiffText 가 읽는 글로(머리 줄 + 본문) */
+/** 동작·diff 가 없는 항목(하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일) */
+export const inertFile = (f) => !!(f?.nested || f?.dir || f?.unreadable);
 export const hunkText = (h) => [h.header, ...(h.lines || [])].join('\n');
 
-/** 파일 상태 표시(새 파일·삭제됨·이름 바뀜·바이너리) 키 */
+/** 파일 상태 표시(새 파일·삭제됨·이름 바뀜·바이너리) 키. 하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일은 그 표시 하나(보기만) */
 export function fileBadges(f) {
   const out = [];
   if (f.status === 'untracked' || f.status === 'added') out.push('added');
   if (f.status === 'deleted') out.push('deleted');
   if (f.status === 'renamed') out.push('renamed');
   if (f.binary) out.push('binary');
+  if (f.nested) return ['nested'];
+  if (f.dir) return ['dir'];
+  if (f.unreadable) return ['unreadable'];
   return out;
 }
 

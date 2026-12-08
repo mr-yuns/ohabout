@@ -379,6 +379,13 @@ async function changes(repo, run, req, { countLines = true } = {}) {
     let counted = 0; // 새 파일 줄 수는 목록에 싣는 만큼만 셉니다(빌드 폴더처럼 수천 개여도 느려지지 않게). diff·바꾸기에는 세지 않음.
     for (const [topPath, s] of status) {
       if (s.x !== '?' || !inFolder(repo, topPath)) continue;
+      // 이름이 '/' 로 끝나면 하위 저장소(그 안에 .git)이거나 하나로 묶인 폴더: 보여 주기만 하고 diff·동작은 없어요(git add 가 하위 저장소를 gitlink 로 올리지 않게)
+      if (topPath.endsWith('/')) {
+        let nested = false;
+        try { await lstat(join(repo.top, topPath, '.git')); nested = true; } catch {}
+        files.push({ path: shownPath(repo, topPath), top: topPath, status: 'untracked', added: 0, removed: 0, ...(nested ? { nested: true } : { dir: true }), staged: false, unstaged: false });
+        continue;
+      }
       const n = countLines && counted++ < GIT_FILES_MAX ? await untrackedCount(join(repo.top, topPath)) : { added: 0, binary: false, large: false };
       files.push({ path: shownPath(repo, topPath), top: topPath, status: 'untracked', added: n.added, removed: 0, ...(n.binary ? { binary: true } : {}), ...(n.large ? { large: true } : {}), staged: false, unstaged: true });
     }
@@ -437,6 +444,7 @@ export async function reviewDiff(dir, req, { run = runGit, max = DIFF_BYTES_MAX 
   const f = ch.files.find((x) => x.path === req.path);
   if (!f) throw bad('notFound', 'review_changed');
   const out = { path: f.path, ...(f.old ? { old: f.old } : {}), status: f.status, ...(f.binary ? { binary: true } : {}), parts: [] };
+  if (!actionable(f)) return { ...out, ...(f.nested ? { nested: true } : {}), ...(f.dir ? { dir: true } : {}), ...(f.unreadable ? { unreadable: true } : {}) };
   if (f.status === 'untracked') {
     // 새 파일은 git 이 아니라 직접 읽어요: 작업 폴더 밖을 가리키는 링크는 읽지 않고(guardPath), 링크·폴더는 내용 없이, 크면 "너무 커요", NUL 이 있으면 바이너리
     const { abs } = await guardPath(repo, f.top);
@@ -511,6 +519,15 @@ async function must(run, repo, args, input = null) {
 }
 
 const pathsOf = (files) => files.flatMap((f) => [f.top, ...(f.topOld ? [f.topOld] : [])]);
+/** 동작할 수 있는 항목: 하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일은 보여 주기만 */
+export const actionable = (f) => !f.nested && !f.dir && !f.unreadable;
+// 경로는 인자 대신 표준 입력(NUL 로 끊음)으로: 파일이 많아도 인자 길이 상한에 걸리지 않고, 옵션으로 읽히지 않아요
+const byPaths = (args, paths) => [[...args, '--pathspec-from-file=-', '--pathspec-file-nul'], paths.join('\0')];
+async function mustPaths(run, repo, args, paths) {
+  if (!paths.length) return null;
+  const [a, input] = byPaths(args, paths);
+  return must(run, repo, a, input);
+}
 // HEAD 에 없는 파일(새로 만든 것): 되돌리면 휴지통으로
 const isNew = (f) => f.status === 'untracked' || f.status === 'added';
 
@@ -525,9 +542,9 @@ async function revertFiles(repo, run, files, trash) {
   const checked = [];
   for (const p of [...fresh, ...restore]) checked.push([p, await guardPath(repo, p)]);
   const staged = files.filter((f) => f.status !== 'untracked' && (isNew(f) || f.status === 'renamed' || !repo.head)).map((f) => f.top);
-  if (staged.length) await must(run, repo, ['rm', '--cached', '-q', '-r', '--ignore-unmatch', '--', ...staged]);
+  await mustPaths(run, repo, ['rm', '--cached', '-q', '-r', '--ignore-unmatch'], staged);
   for (const [p, g] of checked) if (fresh.includes(p) && g.exists) await trash(g.abs);
-  if (restore.length) await must(run, repo, ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...restore]);
+  await mustPaths(run, repo, ['restore', '--source=HEAD', '--staged', '--worktree'], restore);
 }
 
 /**
@@ -540,20 +557,22 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {})
   if (!repo) throw bad('notGit', 'review_not_git');
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
   const { files } = await changes(repo, run, req, { countLines: false });
-  const one = () => { const f = files.find((x) => x.path === req.path); if (!f) throw bad('notFound', 'review_changed'); return f; };
+  const one = () => { const f = files.find((x) => x.path === req.path); if (!f) throw bad('notFound', 'review_changed'); if (!actionable(f)) throw bad('inert', 'review_inert'); return f; };
+  const unstageArgs = () => (repo.head ? ['reset', '-q'] : ['rm', '--cached', '-q', '-r', '--ignore-unmatch']);
+  const live = files.filter(actionable); // "모두 …" 는 확인한 파일 목록 그대로(폴더 전체 pathspec 이 아니라)
   const ask = async (info) => { if (typeof confirm !== 'function' || !(await confirm(info))) throw Object.assign(new Error('cancelled'), { code: 'cancelled', quiet: true }); };
   try {
     switch (req.action) {
       case 'stage': {
         const f = one();
         for (const p of pathsOf([f])) await guardPath(repo, p);
-        await must(run, repo, ['add', '-A', '--', ...pathsOf([f])]);
+        await mustPaths(run, repo, ['add', '-A'], pathsOf([f]));
         break;
       }
       case 'unstage': {
         const f = one();
         for (const p of pathsOf([f])) await guardPath(repo, p);
-        await must(run, repo, repo.head ? ['reset', '-q', '--', ...pathsOf([f])] : ['rm', '--cached', '-q', '-r', '--ignore-unmatch', '--', ...pathsOf([f])]);
+        await mustPaths(run, repo, unstageArgs(), pathsOf([f]));
         break;
       }
       case 'revert': {
@@ -575,23 +594,23 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {})
         break;
       }
       case 'stageAll': {
-        if (!files.length) break;
-        for (const p of pathsOf(files)) await guardPath(repo, p);
-        await must(run, repo, ['add', '-A', '--', ...(req.scope === 'turn' ? pathsOf(files) : [repo.spec])]);
+        if (!live.length) break;
+        for (const p of pathsOf(live)) await guardPath(repo, p);
+        await mustPaths(run, repo, ['add', '-A'], pathsOf(live));
         break;
       }
       case 'unstageAll': {
-        const staged = files.filter((f) => f.staged);
+        const staged = live.filter((f) => f.staged);
         if (!staged.length) break;
         for (const p of pathsOf(staged)) await guardPath(repo, p);
-        await must(run, repo, repo.head ? ['reset', '-q', '--', ...pathsOf(staged)] : ['rm', '--cached', '-q', '-r', '--ignore-unmatch', '--', ...pathsOf(staged)]);
+        await mustPaths(run, repo, unstageArgs(), pathsOf(staged));
         break;
       }
       case 'revertAll': {
-        if (!files.length) break;
-        for (const p of pathsOf(files)) await guardPath(repo, p);
-        await ask({ kind: 'all', n: files.length, fresh: files.some(isNew) });
-        await revertFiles(repo, run, files, trash);
+        if (!live.length) break;
+        for (const p of pathsOf(live)) await guardPath(repo, p);
+        await ask({ kind: 'all', n: live.length, fresh: live.some(isNew) });
+        await revertFiles(repo, run, live, trash);
         break;
       }
       default: throw bad('input');

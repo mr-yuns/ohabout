@@ -138,3 +138,28 @@ test('H1 .git 연결 바꿔치기: 레코드가 없는 폴더는 작업 트리 �
   await assert.rejects(reviewAct(item, { scope: 'uncommitted', action: 'revert', path: 'b.txt' }, { confirm: yes, trash: noTrash }), (e) => e.code === 'git_link_changed');
   assert.equal(execFileSync('cat', [join(rec.cwd, 'b.txt')], { encoding: 'utf8' }), 'bee changed\n');
 });
+
+test('M1 추적하지 않는 하위 저장소: 보여 주기만(하위 저장소 표시), 모두 스테이지·모두 되돌리기는 확인한 파일 목록만(gitlink 로 올리지 않음)', T, async () => {
+  const { dir } = repo();
+  const nested = join(dir, 'nested');
+  mkdirSync(nested);
+  g(nested, 'init', '-q', '-b', 'main');
+  writeFileSync(join(nested, 'n.txt'), 'nested\n');
+  g(nested, 'add', '.');
+  g(nested, 'commit', '-qm', 'n');
+  writeFileSync(join(dir, 'a.txt'), 'changed\n');
+  writeFileSync(join(dir, 'new.txt'), 'new\n');
+  const list = await reviewList(dir, { scope: 'uncommitted' });
+  assert.deepEqual(list.files.map((f) => [f.path, !!f.nested]), [['a.txt', false], ['nested/', true], ['new.txt', false]]);
+  assert.equal(list.files[1].unstaged, false);
+  assert.equal((await reviewDiff(dir, { scope: 'uncommitted', path: 'a.txt' })).parts.length, 1, '다른 파일의 diff 는 그대로');
+  await assert.rejects(reviewAct(dir, { scope: 'uncommitted', action: 'stage', path: 'nested' }), (e) => e.code === 'review_changed' || e.code === 'review_inert');
+  await reviewAct(dir, { scope: 'uncommitted', action: 'stageAll' });
+  assert.deepEqual(g(dir, 'diff', '--cached', '--name-only').split('\n'), ['a.txt', 'new.txt']);
+  assert.equal(g(dir, 'ls-files', '-s', '--', 'nested'), '', '하위 저장소를 gitlink 로 올리지 않음');
+  const trashed = [];
+  await reviewAct(dir, { scope: 'uncommitted', action: 'revertAll' }, { confirm: yes, trash: async (p) => { trashed.push(p); rmSync(p); } });
+  assert.deepEqual(trashed, [join(dir, 'new.txt')]);
+  assert.ok(existsSync(join(nested, 'n.txt')), '하위 저장소는 그대로');
+  assert.deepEqual((await reviewList(dir, { scope: 'uncommitted' })).files.map((f) => f.path), ['nested/']);
+});

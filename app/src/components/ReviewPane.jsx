@@ -9,7 +9,7 @@ import FilePreview from './FilePreview.jsx';
 import { DiffCount, DiffText } from './AiParts.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { num } from '../lib/format.js';
-import { REVIEW_CAN, REVIEW_SCOPES, REVIEW_SHORTCUT, REVIEW_W, addReviewComment, clampReviewWidth, fileBadges, hunkText, readReviewWidth, removeReviewComment, reviewRequestText, setReviewComments, splitPath, turnFiles, useReviewComments, writeReviewWidth } from '../lib/review.js';
+import { REVIEW_CAN, REVIEW_SCOPES, REVIEW_SHORTCUT, REVIEW_W, addReviewComment, clampReviewWidth, fileBadges, hunkText, inertFile, readReviewWidth, removeReviewComment, reviewRequestText, setReviewComments, splitPath, turnFiles, useReviewComments, writeReviewWidth } from '../lib/review.js';
 import './review.css';
 
 const AUTO_OPEN = 6; // 파일이 이만큼 이하면 처음에 모두 펼쳐 diff 를 보여 줘요
@@ -81,7 +81,7 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
     setData(next);
     if (next.error) return;
     // 펼친 파일: 처음 연 범위는 파일이 적으면 모두, 그 뒤로는 사람이 고른 그대로(목록에서 사라진 것은 뺌)
-    const all = next.groups.flatMap((g) => (g.res?.git ? g.res.files.map((f) => fileKey(g.folder, f.path)) : []));
+    const all = next.groups.flatMap((g) => (g.res?.git ? g.res.files.filter((f) => !inertFile(f)).map((f) => fileKey(g.folder, f.path)) : []));
     const id = `${scope}:${folder}:${base}`;
     let want = new Set([...openRef.current].filter((k) => all.includes(k)));
     if (!opened.current.has(id)) { opened.current.add(id); if (all.length <= AUTO_OPEN) want = new Set(all); }
@@ -253,24 +253,25 @@ function FileBlock({ f, g, can, open, diff, onToggle, onAct, onOpenFile, comment
   const { t } = useT();
   const { dir, name } = splitPath(f.path);
   const badges = fileBadges(f);
+  const inert = inertFile(f); // 하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일: 보여 주기만(펼치기·동작 없음)
   return (
     <div className={`review-file${open ? ' open' : ''}`}>
       <div className="review-file-head">
-        <button type="button" className="review-file-btn" aria-expanded={open} onClick={onToggle} title={f.old ? t('review.renamedFrom', { old: f.old }) : f.path}>
+        <button type="button" className="review-file-btn" aria-expanded={inert ? undefined : open} disabled={inert} onClick={onToggle} title={f.old ? t('review.renamedFrom', { old: f.old }) : f.path}>
           <Icon.Chevron open={open} size={12} />
           <span className="review-path mono"><span className="review-dir">{dir}</span><b>{name}</b></span>
           {badges.map((b) => <span key={b} className={`review-badge ${b}`}>{t(`review.state.${b}`)}</span>)}
           {f.staged && can.stage && <span className="review-badge staged">{t('review.state.staged')}</span>}
           <DiffCount added={f.added} removed={f.removed} />
         </button>
-        <div className="review-file-tools">
+        {!inert && <div className="review-file-tools">
           {can.stage && f.unstaged && <BusyButton className="link-btn" onClick={() => onAct({ action: 'stage', path: f.path })}>{t('review.stage')}</BusyButton>}
           {can.unstage && f.staged && <BusyButton className="link-btn" onClick={() => onAct({ action: 'unstage', path: f.path })}>{t('review.unstage')}</BusyButton>}
           {can.revert && <BusyButton className="link-btn review-danger" onClick={() => onAct({ action: 'revert', path: f.path })}>{t('review.revert')}</BusyButton>}
           {onOpenFile && f.status !== 'deleted' && <button type="button" className="link-btn" onClick={onOpenFile}>{t('review.openFile')}</button>}
-        </div>
+        </div>}
       </div>
-      {open && (
+      {open && !inert && (
         <div className="review-file-body">
           {!diff || (diff.loading && !diff.parts) ? <p className="review-hint"><LoadingText text={t('review.loading')} /></p>
             : diff.error ? <p className="review-hint">{diff.error}</p>
