@@ -264,7 +264,8 @@ function pageLocate(selector, lib) {
   if (p) return { ...p, field: L.isField(el) };
   const row = L.toolRow(el);
   if (row) { const rp = L.point(row); return rp ? { hover: rp } : { error: 'no-such-control' }; }
-  if (L.scrollerOf(el)) {
+  // Scroll only when it is out of its area's view; a control in view but covered by something else stays an error.
+  if (L.offscreen(el)) {
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     p = L.point(el);
     if (p) return { ...p, field: L.isField(el) };
@@ -457,26 +458,33 @@ const refSelector = (screen, ref) => `[data-sim-ref="${screen.readId}:${Number(r
 const knownRef = (screen, ref) => !!screen?.readId && Number.isInteger(Number(ref)) && (screen.controls || []).some((c) => c.ref === Number(ref));
 
 // One CDP session for the steps that need a live object handle (a held file input may be detached from the page).
-async function withSession(port, fn, ms = SESSION_MS) {
+// After the time limit the session is aborted: a socket that opens later is closed at once and no further command is sent.
+export async function withSession(port, fn, ms = SESSION_MS) {
   let ws;
   let timer;
+  let aborted = false;
+  const stop = () => { if (aborted) throw new Error('CDP session aborted'); };
   const work = (async () => {
     const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+    stop();
     const page = targets.find((t) => t.type === 'page');
     if (!page?.webSocketDebuggerUrl) throw new Error(`no page to talk to in the window (CDP port ${port})`);
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', () => reject(new Error(`CDP connection failed (port ${port})`)), { once: true }); });
+    if (aborted) { ws.close(); stop(); }
     let id = 0;
     const pending = new Map();
     ws.addEventListener('message', (e) => { const msg = JSON.parse(e.data); if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); } });
     const send = (method, params = {}) => new Promise((resolve, reject) => {
+      if (aborted) { reject(new Error(`CDP session aborted before ${method}`)); return; }
       const i = ++id;
       pending.set(i, (msg) => (msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result)));
       ws.send(JSON.stringify({ id: i, method, params }));
     });
     return fn(send);
   })();
-  const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`CDP session timed out after ${ms / 1000} s (port ${port})`)), ms); });
+  work.catch(() => {}); // a late failure after the time limit is already reported as the timeout
+  const timeout = new Promise((_, reject) => { timer = setTimeout(() => { aborted = true; ws?.close(); reject(new Error(`CDP session timed out after ${ms / 1000} s (port ${port})`)); }, ms); });
   try { return await Promise.race([work, timeout]); } finally { clearTimeout(timer); ws?.close(); }
 }
 

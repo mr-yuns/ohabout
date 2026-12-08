@@ -37,7 +37,7 @@ function historyBlock(history) {
   }).join('\n');
 }
 function screenBlock(screen = {}) {
-  const ctrls = (screen.controls || []).map((c) => `ref=${c.ref} [${c.role}] "${c.name}"${c.enabled === false ? ' (disabled)' : ''}${c.value ? ` value="${c.value}"` : ''}`);
+  const ctrls = (screen.controls || []).map((c) => `ref=${c.ref} [${c.role}] "${c.name}"${c.enabled === false ? ' (disabled)' : ''}${c.value ? ` value="${c.value}"` : ''}${c.offscreen ? ' (scrolled out of view)' : ''}`);
   const dialogs = (screen.dialogs || []).map((d) => (typeof d === 'string' ? d : JSON.stringify(d)));
   const raw = String(screen.text || '');
   const text = raw.length > SCREEN_TEXT_MAX ? `…(cut)\n${raw.slice(-SCREEN_TEXT_MAX)}` : raw;

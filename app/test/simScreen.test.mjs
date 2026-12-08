@@ -2,7 +2,7 @@
 // The real-window checks live in test/sim/screen.test.mjs (run after npm run build).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { screenKey, parseKey } from '../scripts/sim/screen.mjs';
+import { screenKey, parseKey, withSession } from '../scripts/sim/screen.mjs';
 
 const screen = (over = {}) => ({
   readId: 'r1',
@@ -52,4 +52,17 @@ test('screenKey counts the offscreen mark', () => {
   const a = screen();
   const b = screen({ controls: a.controls.map((c, i) => (i === 0 ? { ...c, offscreen: true } : c)) });
   assert.notEqual(screenKey(a), screenKey(b));
+});
+
+test('withSession: after the time limit nothing more runs against the window', async () => {
+  const { createServer } = await import('node:http');
+  // A CDP endpoint that answers the target list only after the limit.
+  const server = createServer((req, res) => { setTimeout(() => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify([{ type: 'page', webSocketDebuggerUrl: 'ws://127.0.0.1:9/devtools/page/x' }])); }, 400); });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  let ran = 0;
+  try {
+    await assert.rejects(withSession(server.address().port, async () => { ran++; }, 150), /timed out after 0.15 s/);
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal(ran, 0, 'the work did not run after the failure was reported');
+  } finally { server.closeAllConnections?.(); server.close(); }
 });

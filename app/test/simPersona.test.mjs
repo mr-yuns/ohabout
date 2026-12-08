@@ -202,3 +202,12 @@ test('integer refs from the screen reader: number or numeric string accepted, or
   const bad = seq(J({ action: { type: 'click', ref: { x: 1 } }, why: 'w', mood: 3 }), J({ action: { type: 'click', ref: 7 }, why: 'w', mood: 3 }));
   assert.deepEqual((await personaStep(args({ screen: numScreen }), { callModel: bad })).action, { type: 'click', ref: 7 });
 });
+
+test('offscreen controls are marked as scrolled out of view; visible ones are not; rules say to scroll first', () => {
+  const sc = { ...screen, controls: [{ ref: 3, role: 'button', name: 'Show older', enabled: true, offscreen: true }, { ref: 4, role: 'button', name: 'Send', enabled: true }] };
+  const p = buildPersonaPrompt(args({ screen: sc }));
+  assert.match(p, /ref=3 \[button\] "Show older" \(scrolled out of view\)/);
+  assert.match(p, /ref=4 \[button\] "Send"\n|ref=4 \[button\] "Send"$/m);
+  assert.doesNotMatch(p, /ref=4 \[button\] "Send" \(scrolled out of view\)/);
+  assert.match(p, /scrolled out of view.*scroll/i);
+});
