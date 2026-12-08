@@ -387,7 +387,7 @@ export default {
     planAuto: '자동',
     planAutoDesc: '작업 폴더 안은 묻지 않고 고쳐요.',
     sbUnknown: 'Codex가 어떤 권한으로 작업을 열었는지 알 수 없어요.',
-    sbWritable: 'Codex가 참고 폴더에만 쓰도록 제한해서 작업을 열지 않았어요.',
+    sbWritable: 'Codex가 작업을 열 때 참고 폴더에만 쓰도록 제한하지 않았어요.',
     sbTmp: '참고 폴더 밖(/tmp)에 쓰기가 열려 있어요.',
     sbOutside: '참고 폴더 밖에 쓰기가 열려 있어요.',
     sbNotReadOnly: 'Codex가 읽기 전용으로 작업을 열지 않았어요.',
