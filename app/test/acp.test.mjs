@@ -446,6 +446,27 @@ test('내 대화(persist)에서 사람이 거절한 뒤 cancelled 로 끝나면 
   } finally { s.done(); }
 });
 
+test('내 대화(persist)의 agent_cancelled 도 key·params 를 실어 폰이 자기 언어로 다시 그려요(도구 있음·없음)', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const en = createI18n('en');
+  const chat = { once: false, safe: false, isolation: null, approval: '', askApproval: async () => 'deny' };
+  const withTool = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { ...chat, scope: 'p2' });
+  const noTool = selfCancel({ FAKE_ACP_PLAIN: '1', FAKE_ACP_STOP: 'cancelled' }, { ...chat, scope: 'p3' });
+  try {
+    const a = await withTool.run().then(() => null, (e) => e);
+    assert.equal(a?.code, 'agent_cancelled');
+    assert.equal(a.key, 'agents.acp.agentCancelledPersist');
+    assert.deepEqual(a.params, { agent: 'Grok', tools: 'Fetch' });
+    assert.match(a.message, /다음 지시를 보내면 이어 가요/);
+    assert.match(en.t(a.key, a.params), /^Grok .*\(Fetch\).*Send your next instruction to continue\.$/);
+    const b = await noTool.run().then(() => null, (e) => e);
+    assert.equal(b?.code, 'agent_cancelled');
+    assert.equal(b.key, 'agents.acp.agentCancelledPersistNoTool');
+    assert.deepEqual(b.params, { agent: 'Grok' });
+    assert.match(en.t(b.key, b.params), /^Grok .*Send your next instruction to continue\.$/);
+  } finally { withTool.done(); noTool.done(); }
+});
+
 test('I1 이어 가기: 거절 뒤 끊기 전에 쓴 글은 답이 아니에요(두 번째 글만 답, 두 번째가 글 없이 끝나면 답 없음)', async () => {
   const pre = { FAKE_ACP_REJECT_TEXT: '거절돼서 여기서 멈출게요.' };
   const answered = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1', ...pre });

@@ -1110,10 +1110,9 @@ export class AcpPool {
     if (stopReason === 'cancelled') {
       // 우리가 멈추지 않았는데 에이전트가 끝낸 차례: "멈췄어요"(사람이 멈춤)가 아니에요. 앱이 쓴 글에 플랫폼과 거절한 도구 이름만 넣어요.
       const tools = denied.slice(0, 3).join(', ');
-      const said = tools ? 'agents.acp.agentCancelled' : 'agents.acp.agentCancelledPlain';
+      // 내 대화(persist)는 세션이 남아 있어 다음 말로 이어 갈 수 있어 다음 할 일을 담은 문구를 써요.
+      const said = persist ? (tools ? 'agents.acp.agentCancelledPersist' : 'agents.acp.agentCancelledPersistNoTool') : tools ? 'agents.acp.agentCancelled' : 'agents.acp.agentCancelledPlain';
       const params = { agent: platformName(agent), ...(tools ? { tools } : {}) };
-      // 내 대화(persist)는 세션이 남아 있어 다음 말로 이어 갈 수 있어요: 다음 할 일을 덧붙여요(두 키를 이은 글이라 key·params 는 싣지 않음).
-      if (persist) throw friendly(`${t(said, params)} ${t('agents.acp.nextToContinue')}`, 'agent_cancelled');
       throw Object.assign(friendly(t(said, params), 'agent_cancelled'), { key: said, params }); // key·params: 폰이 자기 언어로 다시 그려요(aiErrorL10n)
     }
     feed.part();
