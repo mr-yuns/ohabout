@@ -32,13 +32,13 @@
 .rv-back { flex: none; display: inline-flex; align-items: center; gap: .15rem; min-height: var(--tap); padding: 0 .6rem 0 .1rem; border: 0; background: none; color: var(--accent-ink); font-weight: 500; font-size: var(--fs-base); }
 .rv-filename { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: var(--fs-sm); color: var(--ink-2); }
 .rv-part-label { margin: .6rem 0 .2rem; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
-.rv-code { margin: .4rem 0; overflow-x: auto; border: .5px solid var(--line); border-radius: var(--r-md); font-family: var(--mono); font-size: .78rem; line-height: 1.45; background: var(--surface); }
-.rv-row { min-width: 100%; width: max-content; }
-.rv-line { display: flex; align-items: stretch; width: 100%; min-width: 100%; min-height: 1.8rem; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--ink-2); }
+.rv-code { margin: .4rem 0; overflow-x: hidden; border: .5px solid var(--line); border-radius: var(--r-md); font-family: var(--mono); font-size: .78rem; line-height: 1.45; background: var(--surface); }
+.rv-row { width: 100%; }
+.rv-line { display: flex; align-items: flex-start; width: 100%; min-height: 1.8rem; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--ink-2); }
 .rv-line:active:not(:disabled) { filter: brightness(.94); }
 .rv-gut { flex: none; width: 2.4rem; padding: .15rem .35rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; user-select: none; }
 .rv-mark { flex: none; width: 1.1rem; padding: .15rem 0; text-align: center; user-select: none; }
-.rv-text { flex: 1; padding: .15rem .6rem .15rem .2rem; white-space: pre; }
+.rv-text { flex: 1; min-width: 0; padding: .15rem .6rem .15rem .2rem; white-space: pre-wrap; overflow-wrap: anywhere; } /* 긴 줄은 줄바꿈(번호 칸은 맨 위에 고정) */
 .rv-row.add .rv-line { background: var(--ok-bg); color: var(--ok-ink); }
 .rv-row.del .rv-line { background: var(--danger-bg); color: var(--danger-ink); }
 .rv-row.picked .rv-line { outline: 2px solid var(--accent); outline-offset: -2px; }

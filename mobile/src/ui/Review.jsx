@@ -5,33 +5,28 @@
 //   ChangedRow                    답 끝의 "파일 N개 바뀜" 줄 + [검토]
 //   ReviewSheet                   시트(파일 목록 ↔ 파일 diff, 의견 쓰기, 아래 의견 칸)
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { changedFiles, diffRows } from '@app/lib/aiParts.js';
+import { diffRows } from '@app/lib/aiParts.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { num } from '@app/lib/format.js';
 import { REVIEW_SCOPES, addReviewComment, fileBadges, hunkText, inertFile, removeReviewComment, reviewRequestText, setReviewComments, splitPath, useReviewComments } from '@app/lib/review.js';
 import { Busy, ErrorState, Icon, LoadingLine, Sheet, SheetFooter, errorText } from './parts.jsx';
 
 export const ReviewContext = createContext(null);
-/** 변경 사항 시트를 여는 함수({ scope?, paths? }). 시트가 없는 자리(시험·미리보기)에서는 null. */
+/** 변경 사항 시트를 여는 함수({ scope?, turn? }, turn: 그 차례 기록 줄 번호). 시트가 없는 자리(시험·미리보기)에서는 null. */
 export const useReviewOpen = () => useContext(ReviewContext);
 
-const PATHS_MAX = 200;
 const sideOf = (r) => (r.kind === 'del' ? 'old' : 'new');
 const lineOf = (r) => (r.kind === 'del' ? r.old : r.new || r.old);
 const lineKey = (path, side, line) => `${path}:${side}:${line}`;
-
-/** 이 차례에 고친 파일 이름들(끝난 답의 diff 조각, Mac 이 보낸 줄인 조각). 조각이 없으면 빈 목록. */
-export const turnPathsOf = (parts) => [...new Set(changedFiles(parts || []).files.map((f) => f.path || f.file).filter(Boolean))].slice(0, PATHS_MAX);
 
 /** 답 끝의 "파일 N개 바뀜" 줄: 누르면 그 차례의 변경 사항(조각이 없으면 커밋하지 않은 변경)을 열어요. */
 export function ChangedRow({ e }) {
   const { t } = useT();
   const open = useReviewOpen();
-  const paths = useMemo(() => turnPathsOf(e.parts), [e.parts]);
   return (
     <p className="ai-tag-line ai-changed">
       <span>{t('mobile.aiParts.changedFiles', { n: e.changed })}</span>
-      {open ? <button type="button" className="link-btn ai-changed-go" aria-label={t('review.open')} onClick={() => open(paths.length ? { scope: 'turn', paths } : { scope: 'uncommitted' })}>{t('review.review')}</button> : null}
+      {open ? <button type="button" className="link-btn ai-changed-go" aria-label={t('review.open')} onClick={() => open(e.id ? { scope: 'turn', turn: e.id } : { scope: 'uncommitted' })}>{t('review.review')}</button> : null}
     </p>
   );
 }
@@ -40,7 +35,7 @@ export function ChangedRow({ e }) {
 const problemText = (e, t) => (e?.code === 'bad_op' ? t('mobile.review.macOld') : errorText(e, t('review.failed')));
 
 /**
- * 시트. req: 열림 요청({ scope, paths, n })이고 닫히면 null. scope: { kind:'solo', key } | { kind:'room', roomId }
+ * 시트. req: 열림 요청({ scope, turn?, n })이고 닫히면 null. scope: { kind:'solo', key } | { kind:'room', roomId }
  * send(text): 폰의 보통 보내기 · ready: 보낼 수 있는지(Mac 이 꺼져 있지 않음) · toast(text, tone)
  */
 export function ReviewSheet({ req, onClose, remote, scope, send, ready = true, toast }) {
@@ -68,9 +63,8 @@ function ReviewBody({ req, remote, scope, send, ready, toast, onClose }) {
   const [diff, setDiff] = useState(null); // { loading } | { error } | { res }
   const [draft, setDraft] = useState(null); // 쓰는 중인 줄 의견 { path, line, side }
   const seq = useRef(0);
-  const paths = req.paths || [];
-  const pathsId = paths.join('\n');
-  const reqOf = useCallback((extra = {}) => ({ folder, scope: sc, ...(sc === 'turn' ? { paths: paths.slice(0, PATHS_MAX) } : {}), ...(sc === 'branch' && base ? { base } : {}), ...extra }), [folder, sc, base, pathsId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 이번 차례는 파일 이름이 아니라 그 차례의 기록 번호로 물어요(Mac 이 자기 기록에서 실제 경로를 찾음). 열 때 차례가 없으면 이번 차례 범위는 빈 목록.
+  const reqOf = useCallback((extra = {}) => ({ folder, scope: sc, ...(sc === 'turn' && req.turn ? { turn: req.turn } : {}), ...(sc === 'branch' && base ? { base } : {}), ...extra }), [folder, sc, base, req.turn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async () => {
     const n = ++seq.current;
@@ -84,7 +78,7 @@ function ReviewBody({ req, remote, scope, send, ready, toast, onClose }) {
       if (n === seq.current) setList({ error: e });
     }
   }, [remote, scope, reqOf]);
-  useEffect(() => { setFile(null); setDiff(null); setDraft(null); load(); }, [sc, folder, base, pathsId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setFile(null); setDiff(null); setDraft(null); load(); }, [sc, folder, base, req.turn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openFile = async (f) => {
     setFile(f);
@@ -137,7 +131,7 @@ export function ListView({ list, sc, onOpen, onRetry }) {
     <>
       <p className="rv-hint rv-quiet">{t('mobile.review.readOnlyPhone')}{sc === 'branch' ? ` ${t('review.readOnly')}` : ''}</p>
       {sc === 'branch' && !bases.length ? <p className="rv-hint">{t('review.noBase')}</p> : null}
-      {files.length ? (
+      {res.reason === 'turn_unknown' ? <p className="rv-hint">{t('mobile.review.turnGone')}</p> : files.length ? (
         <>
           <p className="rv-total">{t('review.files', { n: files.length })}<span className="ai-diff-n"><span className="add">+{num(res.added)}</span> <span className="del">−{num(res.removed)}</span></span>{res.branch ? <span className="rv-branch mono"><Icon.Branch size={12} />{res.branch}</span> : null}</p>
           <ul className="rv-files">{files.map((f) => <li key={f.path}><FileRow f={f} staged={f.staged && sc === 'uncommitted'} onOpen={() => onOpen(f)} /></li>)}</ul>

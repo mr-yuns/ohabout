@@ -955,6 +955,7 @@ export default {
     soloIntro: (p) => `${p.folder ? `Works in the '${p.folder}' folder on your Mac. ` : ''}When it wants to edit a file or run a command, an approval request comes to your phone.`,
   },
   review: {
+    turnGone: "Couldn't find this turn in the Mac's history.",
     back: 'File list',
     tapHint: 'Tap a line to leave a comment.',
     readOnlyPhone: 'On your phone you can only read changes and send comments.',

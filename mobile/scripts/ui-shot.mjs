@@ -184,8 +184,8 @@ const FAKE_MAC = `(async () => {
     if (op === 'review.list') {
       const f = (path, status, added, removed, extra = {}) => ({ path, status, added, removed, staged: false, unstaged: true, ...extra });
       const all = [f('src/cart.js', 'modified', 8, 2), f('test/cart.test.js', 'modified', 14, 0), f('src/format.js', 'modified', 3, 3, { staged: true, unstaged: false }), f('notes/release-notes.md', 'untracked', 12, 0), f('legacy/old-total.js', 'deleted', 0, 21)];
-      const files = args.scope === 'turn' ? all.filter((x) => (args.paths || []).includes(x.path)) : args.scope === 'staged' ? all.filter((x) => x.staged) : args.scope === 'branch' ? [...all, f('docs/api.md', 'modified', 5, 1)] : all;
-      return { folders: [{ name: 'real-shop' }, { name: 'infra' }], git: true, branch: 'ai/deploy-check', head: 'f80ad00', scope: args.scope, files, added: files.reduce((n, x) => n + x.added, 0), removed: files.reduce((n, x) => n + x.removed, 0), more: 0,
+      const files = args.scope === 'turn' ? (args.turn === TURN_ROW.id ? all.filter((x) => ['src/cart.js', 'test/cart.test.js'].includes(x.path)) : []) : args.scope === 'staged' ? all.filter((x) => x.staged) : args.scope === 'branch' ? [...all, f('docs/api.md', 'modified', 5, 1)] : all;
+      return { ...(args.scope === 'turn' && !files.length ? { reason: 'turn_unknown' } : {}), folders: [{ name: 'real-shop' }, { name: 'infra' }], git: true, branch: 'ai/deploy-check', head: 'f80ad00', scope: args.scope, files, added: files.reduce((n, x) => n + x.added, 0), removed: files.reduce((n, x) => n + x.removed, 0), more: 0,
         ...(args.scope === 'branch' ? { base: args.base || 'main', bases: ['main', 'origin/main'] } : {}) };
     }
     if (op === 'review.diff') {

@@ -44,9 +44,9 @@ test('다리: remote.review.list·diff 는 범위(key | roomId)와 요청 값을
   const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME });
   remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z' }] });
   const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
-  remote.review.list({ kind: 'solo', key: 'claude:k1' }, { folder: 0, scope: 'turn', paths: ['a.js'] }).catch(() => {});
+  remote.review.list({ kind: 'solo', key: 'claude:k1' }, { folder: 0, scope: 'turn', turn: 'h2' }).catch(() => {});
   remote.review.diff({ kind: 'room', roomId: 12 }, { folder: 1, scope: 'branch', base: 'main', path: 'x/y.md' }).catch(() => {});
-  assert.deepEqual(opened(sent[0]), { op: 'review.list', args: { key: 'claude:k1', folder: 0, scope: 'turn', paths: ['a.js'] } });
+  assert.deepEqual(opened(sent[0]), { op: 'review.list', args: { key: 'claude:k1', folder: 0, scope: 'turn', turn: 'h2' } });
   assert.deepEqual(opened(sent[1]), { op: 'review.diff', args: { roomId: 12, folder: 1, scope: 'branch', base: 'main', path: 'x/y.md' } });
   assert.deepEqual(Object.keys(remote.review), ['list', 'diff'], '읽기 둘뿐');
 });
@@ -89,6 +89,8 @@ test('파일 목록 상태(ko·en): 저장소 아님·폴더 없음·빈 범위�
     }
     assert.match(draw('ko', view({ res: { ...LIST, scope: 'branch', files: [], base: '', bases: [] } }, 'branch')), /견줄 기준 브랜치가 없어요/);
     assert.match(draw('ko', view({ res: { ...LIST, more: 7 } })), /파일 7개는 목록에 다 싣지 못했어요/);
+    assert.match(draw('ko', view({ res: { ...LIST, files: [], reason: 'turn_unknown' } }, 'turn')), /이 차례의 기록을 Mac에서 찾지 못했어요/);
+    assert.match(draw('en', view({ res: { ...LIST, files: [], reason: 'turn_unknown' } }, 'turn')), /Couldn&#x27;t find this turn/);
     assert.match(draw('ko', view({ loading: true })), /role="status" aria-busy="true"/, '300ms 뒤부터 보이는 불러오는 표시 자리');
   });
 });
@@ -187,19 +189,19 @@ test('의견 → 보낼 글: Mac 과 같은 reviewRequestText(폴더가 여럿�
   });
 });
 
-test('이번 차례 파일 이름과 [검토] 줄: 끝난 답의 고친 조각에서 이름을 모으고, 시트를 열 수 있는 자리에서만 [검토], 누르는 칸 44px', async () => {
+test('[검토] 줄: 시트를 열 수 있는 자리에서만 [검토], 누르는 칸 44px', async () => {
   await withUi(async ({ ui, draw }) => {
-    const parts = [{ id: 'd1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, status: 'done' }, { id: 'd2', kind: 'diff', file: 'src/cart.js', added: 1, removed: 0, status: 'done' }, { id: 'd3', kind: 'diff', file: 'test/cart.test.js', added: 14, removed: 0, status: 'done' }, { id: 'd4', kind: 'diff', file: 'broken.js', added: 1, removed: 1, status: 'error' }, { id: 't', kind: 'tool', target: 'x' }];
-    assert.deepEqual(ui.turnPathsOf(parts), ['src/cart.js', 'test/cart.test.js'], '끝난 조각만, 같은 파일은 한 번');
-    assert.deepEqual(ui.turnPathsOf(undefined), []);
-    assert.deepEqual(ui.turnPathsOf(Array.from({ length: 300 }, (_, i) => ({ id: `p${i}`, kind: 'diff', file: `f${i}.js`, status: 'done' }))).length, 200, '이름은 200개까지(Mac 요청 상한)');
-    const row = (lang, open) => draw(lang, h(ui.ReviewContext.Provider, { value: open }, h(ui.ChangedRow, { e: { changed: 2, parts } })));
+    const parts = [{ id: 'd1', kind: 'diff', file: 'src/cart.js', status: 'done' }];
+    assert.equal(ui.turnPathsOf, undefined, '파일 이름은 폰이 정하지 않음(기록 줄 번호만 보냄)');
+    const row = (lang, open) => draw(lang, h(ui.ReviewContext.Provider, { value: open }, h(ui.ChangedRow, { e: { id: 'h2', changed: 2, parts } })));
     const k = row('ko', () => {});
     assert.match(k, /<span>파일 2개를 바꿨어요<\/span><button type="button" class="link-btn ai-changed-go" aria-label="변경 사항 검토">검토<\/button>/);
     assert.doesNotMatch(row('ko', null), /<button/, '시트가 없는 자리에서는 글만');
     assert.match(row('en', () => {}), />Review<\/button>/);
   });
   const css = read('src/ui/review.css');
+  assert.match(css, /\.rv-text \{[^}]*white-space: pre-wrap; overflow-wrap: anywhere/, '긴 코드 줄은 줄바꿈');
+  assert.doesNotMatch(read('src/ui/Review.jsx'), /paths/, '이번 차례 파일 이름 목록을 보내지 않음');
   for (const sel of ['.rv-chip', '.rv-select select', '.rv-file', '.rv-back', '.rv-x', '.rv-tray-count', '.ai-changed-go']) {
     const rule = css.split('\n').find((l) => l.startsWith(`${sel} {`));
     assert.ok(rule && /(min-height|height): ?(var\(--tap\)|3\.25rem)/.test(rule), `${sel} 은 44px 이상`);
