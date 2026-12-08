@@ -376,7 +376,7 @@ export function uniqueHeld(lines) {
 
 // hangul-ok-start: AI 답(기준 문서 형식 표지)을 읽는 파서
 /**
- * 기준 문서에 적힌 기다리는 것: [외부 대기] 줄(그대로)과 [못 읽은 것] 줄("항목 | 원문 확인 필요", 뒤 칸은 쓴 사람의 언어).
+ * 기준 문서에 적힌 기다리는 것: [외부 대기] 줄(그대로)과 [못 읽은 것] 줄(AI가 적은 "항목 | 까닭·요청할 사람" 그대로, 둘째 칸이 없으면 "항목 | 원문 확인이 필요해요."(쓴 사람의 언어)).
  * 근거를 확인하지 못해 제안을 못 했을 때 오류 대신 누구에게 무엇을 요청할지 보류로 남기는 데 씁니다. 둘 다 없으면 [].
  * @returns {string[]}
  */
@@ -385,7 +385,12 @@ export function briefWaits(brief) {
   const lines = name => s.lines(name).map(unbullet).filter(line => line && !NONE.test(line)).map(line => oneLineName(line, 300));
   const unread = sharedText('notes.local.flowRun.heldUnread').text; // 앱이 붙이는 보류 줄은 쓴 사람의 언어(화면은 src/lib/flow.js heldLineText)
   const waits = lines('외부 대기');
-  const missing = lines('못 읽은 것').map(line => `${line.split('|')[0].trim()} | ${unread}`);
+  // AI가 까닭·요청할 사람을 둘째 칸에 적었으면 그대로 두고, 없을 때만 앱의 '원문 확인 필요' 칸을 붙입니다.
+  const missing = lines('못 읽은 것').map(line => {
+    const [first, ...rest] = line.split('|');
+    const why = rest.join('|').trim();
+    return `${first.trim()} | ${why || unread}`;
+  });
   return uniqueHeld([...waits, ...missing]).slice(0, 10);
 }
 // hangul-ok-end

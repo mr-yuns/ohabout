@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   advanceCheck, advanceQuestion, answerLines, answerOf, currentStage, doneBody, failureOf, flowOf, guideHash, nextTask, parsePlan, parseWork, planCheck, planPrompt,
   planText, questionTargets, repliedQuestion, resolveMember, resolveQuestions, selfAnswerLines, sensitiveReason, visitKey, workPrompt, PLAN_WHY, TITLE_NOTE,
-  briefPrompt, parseBrief, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems,
+  briefPrompt, parseBrief, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems, briefWaits,
 } from '../electron/flow.mjs';
 
 const STAGES = [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's2', label: '디자인', roles: ['디자인'] }, { id: 's3', label: '기획 확정', roles: [] }, { id: 's4', label: '검증', roles: ['QA'] }, { id: 's5', label: '완료', roles: [] }];
@@ -782,4 +782,15 @@ test('말줄임 조각 사이가 원문에서 300자를 넘게 떨어져 있으�
   const twice = [{ url: 'https://a.example.test', text: '결제 모듈을 먼저 본다. ' + 'a'.repeat(1000) + ' ' + textWithGap(40), fromTool: true, followed: true }];
   assert.equal(planGrounds(brief, room, twice).length, 1);
   assert.equal(planGrounds(brief, { link: '', aiGuide: textWithGap(301) }).length, 0);
+});
+
+test('기준 문서의 [못 읽은 것] 줄은 AI가 적은 까닭·요청할 사람을 그대로 두고, 없을 때만 원문 확인 필요를 붙인다', () => {
+  const brief = '[요구사항] 복원\n[빈칸]\n없음\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 정책 위키 | 권한 없음 — 정다인에게 요청\n- 화면 명세(기획 폴더)\n- 운영 공지 |  ';
+  assert.deepEqual(briefWaits(brief), [
+    '화면 명세 원문 | 정다인(기획)에게 공유 요청',
+    '정책 위키 | 권한 없음 — 정다인에게 요청',
+    '화면 명세(기획 폴더) | 원문 확인이 필요해요.',
+    '운영 공지 | 원문 확인이 필요해요.',
+  ]);
+  assert.deepEqual(briefWaits('[요구사항] 복원\n[빈칸]\n없음\n[외부 대기]\n없음\n[못 읽은 것]\n없음'), []);
 });
