@@ -36,6 +36,8 @@ export const L10N_KEY_MAX = 80;
 // params 를 JSON 으로 적은 크기(바이트). 봇 결과 카드·할 일 완료 글은 본문 전체를 params 에 싣으므로, 본문 상한(content.mjs COMPLETION_BODY_MAX
 // 20,264자, 서비스 봇 CARD_TEXT_MAX 12,000자)을 UTF-8(한글 3바이트)로 적은 크기를 덮어요. 잠근 글 전체의 상한(SEALED_MAX)은 content.mjs 가 따로 지켜요.
 export const L10N_PARAMS_MAX = 64 * 1024;
+// params 칸 수의 상한(가장 많이 싣는 서비스 봇 끝 카드도 40개 안쪽). 받는 기기가 칸마다 하는 검사(hidesParam)를 작게 묶어요.
+export const L10N_PARAMS_COUNT = 64;
 const KEY_RE = /^[a-z][\w.]*$/;
 // 언어 태그(BCP 47 꼴, 35자 이하). 모양만 봐요: 등록되지 않은 언어는 l10nMatches 가 false 로 거절해요.
 const LANG_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
@@ -69,8 +71,10 @@ export function cleanL10n(v) {
   if (typeof key !== 'string' || key.length > L10N_KEY_MAX || !KEY_RE.test(key) || !L10N_KEY_PREFIXES.some((p) => key.startsWith(p))) return null;
   const raw = v.params ?? {};
   if (!isPlain(raw)) return null;
+  const names = Object.keys(raw);
+  if (names.length > L10N_PARAMS_COUNT) return null;
   const params = {};
-  for (const name of Object.keys(raw)) {
+  for (const name of names) {
     const value = raw[name];
     if (!PARAM_RE.test(name) || RESERVED.has(name) || !okValue(value)) return null;
     params[name] = value;
@@ -84,41 +88,69 @@ export function cleanL10n(v) {
 /**
  * 번역 칸이 잠긴 글(text)과 맞는지: 칸의 언어(lang, 없으면 'ko')의 사전으로 그린 글이 text 와 같아야 해요. 다르면 보낸 쪽이 text 와 다른 말을
  * 번역 칸에 실은 것이라 버려요(content.mjs openMessage). 이 기기에 그 언어 팩이 없거나 그 키가 없으면(새 앱이 보낸 것) 맞는지 볼 수 없으니 역시 버려요.
- * 보는 사람은 자기 팩으로 다시 그리므로, 쓴 언어의 팩이 보이지 않는 글자 값을 다른 팩이 보이면 그것도 버려요(hidesParam).
+ * 보는 사람은 자기 팩으로 다시 그리므로, text 에 없는 글자 값을 다른 팩이 보이게 되는 칸도 버려요(hidesParam).
  */
 export function l10nMatches(l10n, text) {
   const tr = l10n ? i18nFor(l10nLang(l10n)) : null;
-  if (!tr || !tr.has(l10n.key)) return false;
+  if (!tr || !tr.has(l10n.key) || typeof text !== 'string') return false;
+  if (l10n.params && Object.keys(l10n.params).length > L10N_PARAMS_COUNT) return false;
   try {
-    return tr.t(l10n.key, l10n.params) === text && !hidesParam(l10n.key, l10n.params || {}, tr);
+    return tr.t(l10n.key, l10n.params) === text && !hidesParam(l10n.key, l10n.params || {}, text, tr);
   } catch {
     return false;
   }
 }
 
-// 자리 표시용 낱말(소문자·숫자만: 사전이 대소문자를 바꿔도 찾을 수 있게)
-const MARK = 'zq7l10nmarkqz';
-const shows = (tr, key, params) => {
+// 그 팩이 읽는 params 이름을 적어 가며 한 번 그려요(고른 갈래에서 실제로 읽는 칸만).
+function readNames(tr, key, params, into) {
+  const note = (name) => { if (typeof name === 'string') into.add(name); };
+  const tracked = new Proxy({ ...params }, {
+    get: (t, name, r) => { note(name); return Reflect.get(t, name, r); },
+    has: (t, name) => { note(name); return Reflect.has(t, name); },
+    getOwnPropertyDescriptor: (t, name) => { note(name); return Reflect.getOwnPropertyDescriptor(t, name); },
+  });
+  try { tr.t(key, tracked); } catch { /* 던지는 팩은 아무것도 보이지 않아요 */ }
+}
+// 보낸 쪽이 미리 알 수 없는 표시용 낱말(소문자·숫자만: 사전이 대소문자를 바꿔도 찾게). 이 기기에서 부를 때마다 새로 만들어요.
+function freshMark() {
+  const bytes = new Uint8Array(10);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') globalThis.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  return `zq${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}qz`;
+}
+const shows = (tr, key, params, mark) => {
   try {
     const out = tr.t(key, params);
-    return typeof out === 'string' && out.toLowerCase().includes(MARK);
+    return typeof out === 'string' && out.toLowerCase().includes(mark);
   } catch {
     return false;
   }
 };
 /**
- * 글자 값 params 중, 쓴 언어의 팩(writer)은 보이지 않는데 다른 등록 팩은 보이는 것이 있는지. 있으면 text(쓴 언어의 글)는 멀쩡해 보여도
- * 다른 언어로 보는 사람에게는 text 에 없는 말이 보이게 돼요(예: lang 'en' 에 ko 만 보이는 까닭 칸, 수 칸에 넣은 글자).
- * 값마다 그 값만 표시용 낱말로 바꿔 그려 봐요(고르기용 값 kind·lk 처럼 글에 나오지 않는 값은 어느 팩에도 보이지 않아 걸리지 않음).
- * 진짜 글이 걸리지 않게 모든 팩이 같은 글자 params 를 보여야 해요(app/test/l10nWriterLang.test.mjs 가 확인).
+ * text(쓴 언어의 글)에 없는 글자 값을 어떤 팩이 보이게 되는지. 그러면 text 는 멀쩡해 보여도 그 언어로 보는 사람에게 text 에 없는 말이 보여요
+ * (예: lang 'en' 에 ko 만 보이는 까닭 칸, 수 칸에 넣은 글자).
+ * 1) 팩마다 한 번씩 그리며 읽는 params 이름을 모아요(읽지 않는 칸은 어느 팩에도 보이지 않음. 칸 수는 cleanL10n 이 L10N_PARAMS_COUNT 로 묶음).
+ * 2) 읽는 글자 값이 text 에 그대로 있으면 괜찮아요(찾기·AI·신고가 읽는 글에도 있으니까).
+ * 3) 없으면 고르기용 값(kind·lk·reply 처럼 글에 나오지 않는 값)인지 봐요: 그 값만 이 기기에서 새로 만든 표시용 낱말로 바꿔 그려,
+ *    쓴 언어의 팩은 보이지 않는데 다른 팩이 보이면 거절해요. 낱말은 보낸 쪽이 알 수 없어 다른 칸에 심어 둘 수 없어요.
+ * 진짜 글이 걸리지 않게 모든 팩이 같은 글자 params 를 보여야 해요(app/test/l10nWriterLang.test.mjs).
  */
-function hidesParam(key, params, writer) {
-  const others = LOCALES.filter((c) => c !== writer.locale).map(i18nFor).filter((o) => o && o.has(key));
-  for (const name of Object.keys(params)) {
-    if (typeof params[name] !== 'string' || !params[name]) continue;
-    const probe = { ...params, [name]: MARK };
-    if (shows(writer, key, probe)) continue;
-    if (others.some((o) => shows(o, key, probe))) return true;
+function hidesParam(key, params, text, writer) {
+  const packs = LOCALES.map(i18nFor).filter((o) => o && o.has(key));
+  const read = new Set();
+  for (const o of packs) readNames(o, key, params, read);
+  const suspects = [...read].filter((n) => Object.hasOwn(params, n) && typeof params[n] === 'string' && params[n] && !text.includes(params[n]));
+  if (!suspects.length) return false;
+  const mark = freshMark();
+  const lowered = text.toLowerCase();
+  if (lowered.includes(mark) || Object.values(params).some((v) => typeof v === 'string' && v.toLowerCase().includes(mark))) return true;
+  const probe = { ...params };
+  for (const name of suspects) {
+    const real = probe[name];
+    probe[name] = mark;
+    const hidden = !shows(writer, key, probe, mark) && packs.some((o) => o !== writer && shows(o, key, probe, mark));
+    probe[name] = real;
+    if (hidden) return true;
   }
   return false;
 }

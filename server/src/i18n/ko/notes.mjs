@@ -134,7 +134,7 @@ const REPLY = {
   noteDone: (p) => `${at(p)} 설명 끝에 메모를 남겼어요.`,
   notOrganizer: (p) => `${at(p)}${roomJosa(at(p), '은/는')} 내가 만든 일정이 아니라 메모를 남기지 않았어요.`,
   relogin: (p) => `${at(p)}에 답하지 못했어요. Google 다시 로그인이 필요해요.`,
-  googleError: (p) => `${at(p)}에 답하지 못했어요(${googleWhy(p) || p.reason || 'Google 오류'}).`, // reason: 모르는 코드일 때 Google 쪽 오류 글 그대로(ko 만)
+  googleError: (p) => `${at(p)}에 답하지 못했어요(${googleWhy(p) || p.reason || 'Google 오류'}).`, // reason: 모르는 코드일 때 Google 쪽 오류 글 그대로(en 도 같이 보여요)
 };
 // 카드 params 의 원본 답(reply: 종류, rWhere·rSrc·rReason·rError·rSendOff) → 한 줄
 const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');

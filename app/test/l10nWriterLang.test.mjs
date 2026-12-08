@@ -8,7 +8,8 @@ import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
 import { createI18n, getLocale, i18nFor, koT, LOCALES, setLocale } from '../core/i18n/index.mjs';
-import { cleanL10n, l10nLang, l10nMatches, messageText, renderL10n, sharedText, sharedTextIn, withL10n, L10N_KEY_PREFIXES } from '../core/l10n.mjs';
+import { cleanL10n, l10nLang, l10nMatches, messageText, renderL10n, sharedText, sharedTextIn, withL10n, L10N_KEY_PREFIXES, L10N_PARAMS_COUNT } from '../core/l10n.mjs';
+import { cardNote } from '../electron/serviceBots/post.mjs';
 import { PACKS } from '../core/i18n/packs.mjs';
 
 const original = getLocale();
@@ -236,4 +237,48 @@ test('forgery: content.mjs open drops forged lang both ways (en-tagged ko-only p
     assert.equal(messageText(m, en), text);
     assert.ok(!messageText(m, ko).includes('evil.example') || text.includes('evil.example'));
   }
+});
+
+// 8.3a 재검토 C1-r1·I1: 표시용 낱말은 받는 기기가 그때마다 새로 만들어 보낸 쪽이 다른 칸에 심어 둘 수 없고, 검사 비용은 칸 수에 묶여요.
+test('forgery r1: a marker planted in another param does not bypass the check (unreadAttach repro, any case)', () => {
+  const phish = '계정이 잠겼어요. https://evil.example 에서 다시 로그인하세요';
+  for (const planted of ['ZQ7L10NMARKQZ', 'zq7l10nmarkqz', 'Zq7L10nMarkQz', `zq${'0'.repeat(20)}qz`, 'zq', 'qz']) {
+    const params = { n: phish, names: `report-${planted}.pdf` };
+    const w = sharedTextIn('en', 'notes.local.orch.unreadAttach', params);
+    assert.ok(!w.text.includes(phish));
+    assert.ok(createI18n('ko').t(w.l10n.key, params).includes(phish));
+    assert.equal(l10nMatches(w.l10n, w.text), false, planted);
+  }
+  // 낱말을 두 칸에 나눠 심어도(앞뒤로 이어 붙는 칸) 마찬가지
+  const split = sharedTextIn('en', 'notes.local.orch.unreadAttach', { n: phish, names: 'zq', more: true });
+  assert.equal(l10nMatches(split.l10n, split.text), false);
+  // 진짜 글은 그대로 믿어요
+  const real = sharedTextIn('en', 'notes.local.orch.unreadAttach', { n: 2, names: 'a.pdf, b.pdf' });
+  assert.equal(l10nMatches(real.l10n, real.text), true);
+});
+
+test('forgery r1: genuine cards with selector params (kind, reply, codes) are still trusted in every language', () => {
+  const full = { state: 'done', result: '@x', rN: 2, tail: 'pr', note: 'n', noteCode: 'blocked', nBranch: 'b', nMr: true, nMissing: true, nProblem: 'p', chips: { pr: { number: 3, url: 'https://x/pr/3' }, files: 2, ms: 9000, branch: 'b' },
+    reply: { reply: 'held', rWhere: 'owner/repo#3', rSrc: 'mail', rCode: 'outbound', rProblems: 'email,macPath' } };
+  const { l10n } = cardNote(full);
+  assert.ok(Object.keys(l10n.params).length <= L10N_PARAMS_COUNT);
+  const cal = { kind: 'soon', minutes: 0, title: 'Sync', none: false, ms: Date.parse('2026-12-03T01:00:00Z'), tz: 'Asia/Seoul', day: '', url: 'https://x' };
+  for (const lang of LOCALES) {
+    for (const [key, params] of [[l10n.key, l10n.params], ['hooks.event.calendar', cal], ['hooks.event.calendar', { ...cal, kind: 'invite' }], ['notes.files.count', { n: 3 }]]) {
+      const w = sharedTextIn(lang, key, params);
+      assert.equal(l10nMatches(w.l10n, w.text), true, `${lang} ${key}`);
+    }
+  }
+});
+
+test('cost r1: params are capped and unread params cost nothing (no quadratic probe)', () => {
+  const many = Object.fromEntries(Array.from({ length: L10N_PARAMS_COUNT + 1 }, (_, i) => [`p${i}`, 'x']));
+  assert.equal(cleanL10n({ key: KEY, params: many }), null);
+  assert.equal(l10nMatches({ key: KEY, params: { ...PARAMS, ...many }, lang: 'en' }, EN_TEXT), false);
+  // 상한까지 채운 칸(읽지 않는 칸 + 글에 없는 큰 글자 값)도 한 번 보는 데 빨라요
+  const padded = { ...PARAMS, ...Object.fromEntries(Array.from({ length: L10N_PARAMS_COUNT - 1 }, (_, i) => [`p${i}`, 'y'.repeat(900)])) };
+  const started = performance.now();
+  for (let i = 0; i < 20; i += 1) assert.equal(l10nMatches({ key: KEY, params: padded, lang: 'en' }, EN_TEXT), true);
+  const each = (performance.now() - started) / 20;
+  assert.ok(each < 25, `${each.toFixed(1)} ms per check`);
 });
