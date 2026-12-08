@@ -108,6 +108,8 @@ const PRESET = { name: 30, max: 20, guide: 100000 };
 // 재작업은 작업 메모·승인 요약·대기/반환 사유(각 2,000자)와 인계(4,000자)를 함께 보관합니다.
 // 제목 200자를 포함해 JSON 이스케이프와 암호문의 Base64 인코딩까지 허용합니다.
 const SEALED_TASK_MAX = 84 * 1024;
+const SEALED_DIRECTION_MAX = 64000; // 단계별 방향(잠근 크기의 상한)
+const DIRECTION_ANSWERS = new Set(['agree', 'change', 'object']);
 // 작업 흐름(docs/flow-design.md)
 const TASK_STATUSES = ['todo', 'doing', 'waiting', 'done', 'dropped'];
 const TASK_OPEN = ['todo', 'doing', 'waiting']; // 끝나지 않은 할 일
@@ -1480,6 +1482,14 @@ export function createRoomServer({
       ON CONFLICT(room_id, stage_id, user_id) DO UPDATE SET body = excluded.body, key_version = excluded.key_version, by_ai = excluded.by_ai, created_at = excluded.created_at, stage_seq = excluded.stage_seq`),
     deletePass: db.prepare('DELETE FROM stage_passes WHERE room_id = ? AND stage_id = ? AND user_id = ?'),
     deletePassesOf: db.prepare('DELETE FROM stage_passes WHERE room_id = ? AND user_id = ?'),
+    // 단계별 방향: 판 번호가 맞을 때만 바꾸고(changes 가 1 이 아니면 다른 사람이 먼저 올린 것), 구성원별 답은 판마다 한 줄입니다.
+    putDirection: db.prepare('UPDATE rooms SET direction = ?, direction_key = ?, direction_rev = direction_rev + 1, direction_by = ?, direction_at = ?, updated_at = ? WHERE id = ? AND direction_rev = ?'),
+    directionAnswers: db.prepare('SELECT * FROM direction_answers WHERE room_id = ? AND rev = ? ORDER BY at, user_id'),
+    directionAnswer: db.prepare('SELECT * FROM direction_answers WHERE room_id = ? AND user_id = ? AND rev = ?'),
+    putDirectionAnswer: db.prepare(`INSERT INTO direction_answers (room_id, user_id, rev, rows, note, note_key, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(room_id, user_id, rev) DO UPDATE SET rows = excluded.rows, note = excluded.note, note_key = excluded.note_key, at = excluded.at`),
+    deleteDirectionAnswersOf: db.prepare('DELETE FROM direction_answers WHERE room_id = ? AND user_id = ?'),
+    directionAgreedLine: db.prepare("SELECT 1 FROM messages WHERE room_id = ? AND kind = 'system' AND json_extract(meta, '$.event') = 'direction' AND json_extract(meta, '$.agreed') = ? LIMIT 1"),
     // 이번 방문(stage_seq)에서 그 단계에 올린 내 할 일('안 함' 제외)
     myStageTasks: db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE room_id = ? AND stage_id = ? AND owner_id = ? AND status != 'dropped' AND stage_seq = ?"),
     setFlow: db.prepare('UPDATE rooms SET flow = ?, updated_at = ? WHERE id = ?'),
@@ -3105,6 +3115,7 @@ export function createRoomServer({
       flow: !!room.flow, stageAt: room.stage_at || null, stageSeq: room.stage_seq || 0,
       aiGuide: room.ai_guide || '', aiGuideKey: room.ai_guide_key || 0, aiGuideBy: room.ai_guide_by || null, // 방 열쇠로 잠긴 AI 지침, 그 열쇠의 번호, 올린 사람
       link: room.link || '', linkKey: room.link_key || 0, linkBy: room.link_by || null, // 방 열쇠로 잠긴 참고 링크(http·https 주소 하나), 그 열쇠의 번호, 올린 사람
+      direction: room.direction || '', directionKey: room.direction_key || 0, directionRev: room.direction_rev || 0, directionBy: room.direction_by || null, directionAt: room.direction_at || null, // 방 열쇠로 잠긴 단계별 방향, 그 열쇠의 번호, 판 번호(0 이면 없음), 올린 사람과 때
       planRevision: Number(room.plan_revision) || 0,
       // 질문 조사 때 방의 최근 대화 참고: 방에서 켰고 서버 관리자가 막지 않았을 때만 켜짐입니다. 1:1 대화는 늘 꺼짐입니다.
       questionContext: !isDm(room) && !!room.question_context && questionContextAllowed(),
@@ -3551,8 +3562,21 @@ export function createRoomServer({
   function dropTasksOf(roomId, userId) {
     if (q.dropTasksOf.run(now(), roomId, userId).changes) tasksChanged(roomId);
     if (q.deletePassesOf.run(roomId, userId).changes) passesChanged(roomId); // 나간 사람의 "할 일 없음" 표시도 지웁니다.
+    if (q.deleteDirectionAnswersOf.run(roomId, userId).changes) directionChanged(roomId); // 나간 사람이 방향에 한 답도 지웁니다.
   }
   // "이 단계에서 할 일 없음" 표시. body: 표시한 사람의 앱이 잠근 이유 한 줄. 지난 단계의 표시도 기록으로 남습니다.
+  // 지금 판의 구성원별 답(옛 판의 답은 내보내지 않습니다). rows 는 평문 값(줄 번호별 agree·change·object), note 는 방 열쇠로 잠긴 말입니다.
+  function directionAnswersOut(roomId) {
+    const rev = q.room.get(roomId)?.direction_rev || 0;
+    if (!rev) return [];
+    return q.directionAnswers.all(roomId, rev).map((a) => ({ userId: a.user_id, rev: a.rev, rows: JSON.parse(a.rows), note: a.note, noteKey: a.note_key, at: a.at }));
+  }
+  function directionChanged(roomId) {
+    const room = q.room.get(roomId);
+    const answers = directionAnswersOut(roomId);
+    broadcastRoom(roomId, 'direction.changed', { room: roomOut(room), answers });
+    return { room: roomOut(room), answers };
+  }
   function passesOut(roomId) {
     return q.passes.all(roomId).map((p) => ({ roomId, stageId: p.stage_id, stageSeq: p.stage_seq || 0, userId: p.user_id, userName: p.user_name, body: p.body, keyVersion: p.key_version, byAi: !!p.by_ai, createdAt: p.created_at }));
   }
@@ -3665,6 +3689,7 @@ export function createRoomServer({
       artifacts: artifactsOut(roomId),
       tasks: tasksOut(roomId),
       passes: passesOut(roomId),
+      directionAnswers: directionAnswersOut(roomId),
       decisions: q.decisions.all(roomId).filter((d) => recordOk(q.message.get(d.request_id), userId)).map((d) => decisionOut(d, userId)),
       openRequests: q.openRequests.all(roomId).filter((m) => canRead(m, userId) && !q.hasBlock.get(userId, m.author_id)).map((m) => {
         const meta = JSON.parse(m.meta || '{}');
@@ -4867,6 +4892,7 @@ export function createRoomServer({
     'DELETE FROM files WHERE room_id = ?',
     'DELETE FROM tasks WHERE room_id = ?',
     'DELETE FROM stage_passes WHERE room_id = ?',
+    'DELETE FROM direction_answers WHERE room_id = ?',
     'DELETE FROM artifacts WHERE room_id = ?',
     'DELETE FROM task_wait_receipts WHERE room_id = ?',
     'DELETE FROM messages WHERE room_id = ?',
@@ -8181,6 +8207,62 @@ export function createRoomServer({
       const body = sealedValue(b.body, SEALED_TASK_MAX);
       q.putPass.run(roomId, room.stage, user.id, body, currentKey(roomId, b.keyVersion), b.byAi ? 1 : 0, now(), room.stage_seq || 0);
       return passesChanged(roomId);
+    })),
+    // 단계별 방향(방 열쇠로 잠긴 값 하나): 방 구성원이 올리고, 판 번호(baseRev)가 지금과 같을 때만 바뀝니다.
+    // 서버는 내용을 풀 수 없고, 판 번호·올린 사람·때만 압니다. 먼저 올린 사람이 이기고 나중 사람은 409(stale)로 지금 판을 받습니다.
+    R('PUT', '/api/rooms/(\\d+)/direction', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      if (!canEditGuide(room, user)) throw new HttpError(403, 'not_owner', 'errors.not_owner_3');
+      requireFlowRoom(room, 'errors.dm_room_11');
+      requireWritable(roomId);
+      hit(`direction:${user.id}`, 60, 'errors.too_fast_17');
+      if (!Number.isSafeInteger(b.baseRev) || b.baseRev < 0) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
+      const body = sealedValue(b.body, SEALED_DIRECTION_MAX);
+      const key = currentKey(roomId, b.keyVersion);
+      const stale = () => new HttpError(409, 'stale', 'errors.direction_stale', { directionRev: room.direction_rev || 0, direction: room.direction || '', directionKey: room.direction_key || 0, directionBy: room.direction_by || null });
+      if (b.baseRev !== (room.direction_rev || 0)) throw stale();
+      const at = now();
+      if (q.putDirection.run(body, key, user.id, at, at, roomId, b.baseRev).changes !== 1) throw stale();
+      const rev = b.baseRev + 1;
+      // 올렸다는 사실만 방에 한 줄 남깁니다(서버가 만드는 안내 글: 평문, 줄 내용은 담지 않음).
+      const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, rev === 1 ? '단계별 방향을 올렸어요.' : '단계별 방향을 고쳤어요.', 0, JSON.stringify({ event: 'direction', state: rev === 1 ? 'proposed' : 'changed', rev }), at, null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
+      broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      return directionChanged(roomId);
+    })),
+    // 방향의 줄마다 내 답(agree·change·object)을 남깁니다. 내 답만 쓰이고(userId 는 받지 않음), 같은 판의 내 이전 답과 합쳐집니다.
+    R('POST', '/api/rooms/(\\d+)/direction/answers', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = visibleRoom(roomId, user.id);
+      requireMember(roomId, user.id);
+      requireFlowRoom(room, 'errors.dm_room_11');
+      requireWritable(roomId);
+      hit(`direction:${user.id}`, 60, 'errors.too_fast_17');
+      const rev = room.direction_rev || 0;
+      if (!rev || b.rev !== rev) throw new HttpError(409, 'stale', 'errors.direction_stale', { directionRev: rev, direction: room.direction || '', directionKey: room.direction_key || 0, directionBy: room.direction_by || null });
+      const ids = new Set(stagesOf(room).map((s) => s.id));
+      const rows = b.rows;
+      if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
+      const keys = Object.keys(rows);
+      if (keys.length > 12 || keys.some((k) => !ids.has(k) || !DIRECTION_ANSWERS.has(rows[k]))) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
+      const old = q.directionAnswer.get(roomId, user.id, rev);
+      const merged = { ...(old ? JSON.parse(old.rows) : {}), ...rows };
+      let note = old?.note || '';
+      let noteKey = old?.note_key || 0;
+      if (b.note !== undefined && b.note !== null && b.note !== '') {
+        note = sealedValue(b.note, SEALED_SMALL_MAX);
+        noteKey = currentKey(roomId, b.noteKey);
+      }
+      if (Object.values(merged).some((v) => v !== 'agree') && !note) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
+      const at = now();
+      q.putDirectionAnswer.run(roomId, user.id, rev, JSON.stringify(merged), note, noteKey, at);
+      if (b.agreedNow === true && !q.directionAgreedLine.get(roomId, rev)) {
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, '단계별 방향에 모두 동의했어요.', 0, JSON.stringify({ event: 'direction', state: 'agreed', rev, agreed: rev }), at, null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
+      return directionChanged(roomId);
     })),
     // 내 표시를 지웁니다(없으면 그대로).
     R('POST', '/api/rooms/(\\d+)/stage/pass/cancel', (req, b, [id]) => {
