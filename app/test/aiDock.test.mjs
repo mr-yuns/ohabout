@@ -235,3 +235,8 @@ test('검토 창을 연 에이전트 탭 머리: 브랜치가 한 글자로 남�
   assert.match(css, /@container solo-head \(max-width: 560px\) \{\n  \.solo-term-btn \.solo-term-text \{ display: none; \}[\s\S]*?\.solo-heading \.solo-sub \.solo-branch \{ display: none; \}/);
   assert.match(home, /aria-label=\{t\('workspace\.viewTerminal'\)\}[^>]*><Icon\.Terminal size=\{14\} \/><span className="solo-term-text">/, '글을 숨겨도 이름은 남음');
 });
+
+test('할 일 목록의 끝난 항목은 초록 칠 대신 흐린 체크(Mac·폰, 최종 검토 S16)', () => {
+  assert.match(fs.readFileSync(src('styles.css'), 'utf8'), /\.part-todos li\.done \.todo-box \{ background: transparent; border-color: var\(--line-strong\); color: var\(--sub\); \}/);
+  assert.match(fs.readFileSync(new URL('../../mobile/src/mobile.css', import.meta.url), 'utf8'), /\.ai-todo li\.done svg \{ color: var\(--sub\); \}/);
+});

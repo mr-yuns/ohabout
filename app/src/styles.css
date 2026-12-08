@@ -924,7 +924,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .part-todos li.done span:last-child { color: var(--sub); text-decoration: line-through; text-decoration-color: var(--line-strong); }
 .part-todos li.running span:last-child { font-weight: 500; }
 .todo-box { flex: none; width: 14px; height: 14px; margin-top: 3px; border-radius: 3px; border: 1.5px solid var(--line-strong); display: inline-flex; align-items: center; justify-content: center; color: var(--on-accent); }
-.part-todos li.done .todo-box { background: var(--ok); border-color: var(--ok); }
+.part-todos li.done .todo-box { background: transparent; border-color: var(--line-strong); color: var(--sub); } /* 끝난 항목은 초록 칠 대신 흐린 체크(Codex 계획 목록처럼, 설계 D·최종 검토 S16) */
 .part-todos li.running .todo-box { border-color: var(--accent); }
 .todo-now { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 /* 승인 대기 칸(말풍선 안) */
