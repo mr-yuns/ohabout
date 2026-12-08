@@ -1,5 +1,5 @@
 // 끝난 차례를 보이는 방식(간단히·보통·자세히)을 이 Mac 하나에 한 값으로 기억합니다(localStorage).
-// 에이전트 탭의 작업과 모든 채널의 작업 공간이 같은 값을 봅니다. 다른 창에서 바꿔도 storage 알림으로 따라갑니다. 시험: test/aiView.test.mjs
+// 에이전트 탭의 작업과 모든 채널의 작업 공간이 같은 값을 봅니다. 다른 창에서 바꿔도 storage 알림으로 따라갑니다. 시험: test/aiFold.test.mjs
 import { useSyncExternalStore } from 'react';
 import { VIEW_MODES } from './aiKeys.js';
 

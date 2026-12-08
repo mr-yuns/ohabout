@@ -266,7 +266,12 @@ export function claudeHistory(messages, { cutAt = 0 } = {}) {
       }
       const text = claudeUserText(raw);
       const files = claudeUserFiles(blocks, m.uuid);
-      if (!text && !files.length) continue;
+      if (!text && !files.length) {
+        // 사람이 쓴 말이 아닌 알림(백그라운드 작업 끝남 등): 앞 답을 여기서 닫고 이어지는 자동 답은 새 답으로(앞 차례의 걸린 시간이 늘어나지 않게)
+        reply.close(out, turnRef ? { turnRef } : {});
+        reply.begin(ts);
+        continue;
+      }
       reply.close(out, turnRef ? { turnRef } : {});
       reply.begin(ts);
       tasks = [];

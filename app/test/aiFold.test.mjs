@@ -70,6 +70,18 @@ test('답 글이 따로 없는 차례(멈춤·실패·흐름 작업): 끝에 이
   assert.deepEqual(ids(turnFold(parts, { answer: true }).work), ['r1', 'mid', 'c1', 'end']);
 });
 
+test('답 글이 따로 없을 때 끝 본 글 뒤에 알림·훅 줄이 붙어도 그 본 글을 접지 않음(알림·훅은 접은 일 안에)', () => {
+  const parts = [tool('r1', 'read'), { id: 'end', kind: 'text', text: '여기까지 했어요' }, { id: 'no', kind: 'notice', text: '훅 실행함' }, tool('h1', 'hook')];
+  const { work, after } = turnFold(parts, { answer: false });
+  assert.deepEqual(ids(work), ['r1', 'no', 'h1']);
+  assert.deepEqual(ids(after), ['end']);
+  // 밖에 둘 오류 알림은 건너뛰고 찾되 그대로 밖
+  const withError = [tool('r1', 'read'), { id: 'end', kind: 'text', text: '여기까지' }, { id: 'err', kind: 'notice', tone: 'error', text: '실패' }];
+  const out = turnFold(withError, { answer: false });
+  assert.deepEqual(ids(out.work), ['r1']);
+  assert.deepEqual(ids(out.after), ['end', 'err']);
+});
+
 test('보통·자세히는 접지 않음(지금까지의 모양)', () => {
   const parts = [tool('r1', 'read'), tool('c1', 'command')];
   for (const mode of ['normal', 'verbose']) assert.deepEqual(turnFold(parts, { mode }), { work: [], after: parts });
@@ -119,6 +131,27 @@ test('기록 줄의 걸린 시간: 남긴 took 먼저, 없으면 앞의 내 말 
   ];
   assert.deepEqual(entryTook(entries), [0, 192_000, 0, 4200, 0, 0, 0, 0]);
   assert.deepEqual(entryTook([]), []);
+});
+
+test('기록 줄의 걸린 시간: 내 말 뒤 첫 답만 시각으로 세고, 스스로 이어 온 답·요약과 1초 안의 줄은 세지 않음', () => {
+  const at = (hms) => `2026-12-08T${hms}Z`;
+  // 내 말 00:00 → 답 00:01(took 60초) → 자동 답 02:30: 자동 답에 2시간 30분이 붙지 않음
+  const entries = [
+    { id: 'm1', type: 'me', at: at('00:00:00.000') },
+    { id: 'a1', type: 'ai', at: at('00:00:01.000'), took: 60_000 },
+    { id: 'a2', type: 'ai', auto: true, at: at('02:30:00.000') },
+  ];
+  assert.deepEqual(entryTook(entries), [0, 60_000, 0]);
+  // 시각만 있는 첫 답을 쓰고 나면 뒤 답은 0, 자동·요약 줄은 건너뛰고 첫 일반 답이 셈
+  assert.deepEqual(entryTook([
+    { id: 'm', type: 'me', at: at('00:00:00.000') },
+    { id: 'x', type: 'ai', summary: true, at: at('00:00:30.000') },
+    { id: 'a', type: 'ai', at: at('00:01:00.000') },
+    { id: 'b', type: 'ai', at: at('00:05:00.000') },
+  ]), [0, 0, 60_000, 0]);
+  // 예전 ACP 기록: 내 말과 답이 0~2ms 간격 → 시간 없음(작업 과정)
+  assert.deepEqual(entryTook([{ id: 'm', type: 'me', at: at('00:00:00.000') }, { id: 'a', type: 'ai', at: at('00:00:00.001') }]), [0, 0]);
+  assert.equal(workLabel(entryTook([{ type: 'me', at: at('00:00:00.000') }, { type: 'ai', at: at('00:00:00.001') }])[1]), '작업 과정');
 });
 
 test('보기 방식은 이 Mac 에 한 값: 없거나 모르는 값이면 간단히', () => {
@@ -180,4 +213,15 @@ test('지난 대화의 took: Claude 는 내 말부터 그 차례 마지막 메�
     { id: 'T2', status: 'completed', startedAt: 1700000100, items: [{ type: 'userMessage', id: 'j1', content: [{ type: 'text', text: '또' }] }, { type: 'agentMessage', id: 'j2', text: '네' }] },
   ]);
   assert.deepEqual(codex.filter((e) => e.type === 'ai').map((e) => [e.text, e.took || 0]), [['중간', 0], ['끝', 75_000], ['네', 0]]);
+});
+
+test('지난 Claude 대화: 사람이 쓰지 않은 알림(백그라운드 끝남)은 앞 차례를 닫아, 이어지는 자동 답이 앞 차례의 시간을 늘리지 않음', () => {
+  const m = (type, uuid, content, s) => ({ type, uuid, message: { role: type, content }, parent_tool_use_id: null, timestamp: `2026-11-01T01:${s}.000Z` });
+  const rows = claudeHistory([
+    m('user', 'u1', '빌드해 줘', '00:00'),
+    m('assistant', 'a1', [{ type: 'text', text: '빌드를 시작했어요.' }], '01:00'),
+    m('user', 'u2', '<task-notification>빌드 끝남</task-notification>', '21:00'),
+    m('assistant', 'a2', [{ type: 'text', text: '빌드가 끝났어요.' }], '21:30'),
+  ]);
+  assert.deepEqual(rows.map((e) => [e.type, e.took || 0]), [['me', 0], ['ai', 60_000], ['ai', 30_000]]);
 });

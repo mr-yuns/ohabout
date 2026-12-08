@@ -178,11 +178,19 @@ const staysOut = (p) => (p?.kind === 'approval' && p.state === 'pending') || p?.
 export function turnFold(parts, { mode = 'compact', answer = true } = {}) {
   const list = parts || [];
   if (mode !== 'compact') return { work: [], after: list };
+  // 답 글이 따로 없으면 끝에 이어진 본 글이 지금까지의 답: 그 뒤에 붙은 밖에 둘 조각·알림·훅 줄은 건너뛰고 찾습니다(건너뛴 알림·훅은 접은 일 안에 남음).
   let tail = list.length;
-  if (!answer) while (tail > 0 && list[tail - 1]?.kind === 'text' && !list[tail - 1].parent) tail -= 1;
+  let end = list.length;
+  if (!answer) {
+    const skip = (p) => staysOut(p) || p?.kind === 'notice' || (p?.kind === 'tool' && p.group === 'hook');
+    while (end > 0 && skip(list[end - 1])) end -= 1;
+    tail = end;
+    while (tail > 0 && list[tail - 1]?.kind === 'text' && !list[tail - 1].parent) tail -= 1;
+    if (tail === end) tail = end = list.length;
+  }
   const work = [];
   const after = [];
-  list.forEach((p, i) => (i >= tail || staysOut(p) ? after : work).push(p));
+  list.forEach((p, i) => ((i >= tail && i < end) || staysOut(p) ? after : work).push(p));
   const shown = work.filter((p) => p?.kind !== 'text' || String(p.text || '').trim());
   if (!shown.length || (shown.length === 1 && ['thinking', 'activity'].includes(shown[0].kind))) return { work: [], after: list };
   return { work, after };
@@ -210,8 +218,12 @@ export function entryTook(entries) {
     const at = Date.parse(e?.at || '') || 0;
     if (e?.type === 'me') { mine = at; return; }
     if (e?.type !== 'ai' && e?.type !== 'error') return;
+    // 스스로 이어 온 답·요약 줄은 내 말에서 비롯한 차례가 아니라 시각으로 세지 않고, 내 말 뒤 첫 답만 세어 그 뒤 줄에 시간이 번지지 않게 합니다.
+    if (e.auto || e.summary) { if (Number(e.took) > 0) out[i] = Number(e.took); return; }
     if (Number(e.took) > 0) out[i] = Number(e.took);
-    else if (mine && at > mine && at - mine <= SIX_HOURS) out[i] = at - mine;
+    // 1초도 안 되는 간격은 내 말과 답을 한꺼번에 적은 예전 기록(ACP)이라 걸린 시간이 아님
+    else if (mine && at - mine >= 1000 && at - mine <= SIX_HOURS) out[i] = at - mine;
+    mine = 0;
   });
   return out;
 }
