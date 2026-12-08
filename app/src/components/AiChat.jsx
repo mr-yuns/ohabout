@@ -924,14 +924,15 @@ export function changeAiView(mode, onToast) {
 }
 
 /** 작업 ⋯ 메뉴·작업 공간 ⋯ 메뉴의 보기 방식 구획: 지금 방식에 체크, 고르면 메뉴를 닫고 바꿈(⌃O 와 같은 값). */
+// 보기 방식 구획은 ⋯ 메뉴 맨 위에 둬요(긴 메뉴 아래에 묻혀 744px 높이에서 잘리지 않게, 최종 검토 S3). 아래 항목과는 구분선으로 나눠요.
 export function ViewMenuItems({ close, onToast }) {
   const { t } = useT();
   const view = useAiView();
   return (
     <>
-      <div className="menu-sep" role="separator" />
       <div className="menu-label view-menu-label">{t('ai.view.title')}<kbd>{AI_SHORTCUT.view}</kbd></div>
       {VIEW_MODES.map((m) => <MenuItem key={m} radio checked={view === m} onClick={() => { close(); changeAiView(m, onToast); }}>{t(`ai.view.${m}`)}</MenuItem>)}
+      <div className="menu-sep" role="separator" />
     </>
   );
 }

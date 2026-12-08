@@ -16,3 +16,11 @@ test('일하는 중 시계의 글은 사전 키로(label · time, 반짝 글씨 
   assert.match(chat, /t\('ai\.live\.doing', \{ label, time \}\)/);
   assert.match(chat, /since > 0 && live\.parts\.length > 0 && <LiveClock key=\{live\.streamId\} since=\{since\} bare \/>/);
 });
+
+test('보기 방식 구획은 ⋯ 메뉴 맨 위(긴 메뉴에서 잘리지 않게), 항목 글은 아이콘 항목과 같은 자리(최종 검토 S3)', () => {
+  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  assert.match(read('components/Home.jsx'), /label=\{t\('solo\.ui\.menuOf', \{ name: target\.name \}\)\}>\n\s*\{view && <ViewMenuItems close=\{onClose\} onToast=\{onToast\} \/>\}\n\s*\{items\.map/);
+  assert.match(read('components/WorkspacePanel.jsx'), /label=\{t\('workspace\.panel\.menu'\)\}>\n(\s*\{\/\*.*\*\/\}\n)?\s*\{hasAi && <ViewMenuItems /);
+  assert.match(read('components/AiChat.jsx'), /\{t\(`ai\.view\.\$\{m\}`\)\}<\/MenuItem>\)\}\n\s*<div className="menu-sep" role="separator" \/>/, '구분선은 구획 아래');
+  assert.match(read('styles.css'), /\.view-menu-label ~ \.menu-item\[role="menuitemradio"\] \{ padding-left: 33px; \}/);
+});

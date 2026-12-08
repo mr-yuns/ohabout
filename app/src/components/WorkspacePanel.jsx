@@ -556,6 +556,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           터미널·외부 앱에서 이어 가기·주간 정리 초안처럼 드물게 쓰는 바로 가기는 뺐습니다. */}
       {menu && (
         <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={248} label={t('workspace.panel.menu')}>
+          {/* 보기 방식(간단히·보통·자세히, ⌃O): 에이전트 탭의 작업과 같은 이 Mac 의 한 값. 메뉴 맨 위(두 곳 같은 자리) */}
+          {hasAi && <ViewMenuItems close={() => setMenu(null)} onToast={onToast} />}
           {hasAi && session?.has && (
             <>
               {/* 새 세션으로 시작: 지금 세션은 지우지 않고(각 앱에서 다시 열 수 있음) 다음 요청부터 새 세션 */}
@@ -569,8 +571,6 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {hasAi && canExport && <MenuItem icon={<Icon.Download size={16} />} title={t('workspace.panel.exportTip')} onClick={exportChat}>{t('workspace.panel.export')}</MenuItem>}
           {/* 내 봇의 이 대화 기억: 봇 호출에 들어가는 결정·진행·사실. 내 모든 Mac·iPhone 에서 같아요. */}
           {me && user.features?.sealed === true && <MenuItem icon={<Icon.Bookmark size={16} />} onClick={() => { setMenu(null); setMemoryOpen(true); }}>{t('workspace.panel.viewMemory', { name: botMemoryName(room, t) })}</MenuItem>}
-          {/* 보기 방식(간단히·보통·자세히, ⌃O): 에이전트 탭의 작업과 같은 이 Mac 의 한 값 */}
-          {hasAi && <ViewMenuItems close={() => setMenu(null)} onToast={onToast} />}
           {ws?.has && <hr />}
           {ws?.has && <MenuItem icon={<Icon.Close size={16} />} danger disabled={working} title={working ? t('workspace.panel.busyClose') : wsText(t).closeHelp} onClick={closeWorkspace}>{wsText(t).closeMenu}</MenuItem>}
           {entries.length > 0 && <hr />}

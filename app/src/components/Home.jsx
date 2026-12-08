@@ -97,13 +97,13 @@ function SessionMenu({ target, anchor, at, align = 'right', working = false, job
       {at && createPortal(<span ref={setAtEl} className="ctx-anchor" aria-hidden="true" style={{ position: 'fixed', left: at.x, top: at.y, width: 0, height: 0 }} />, document.body)}
       {where && (
         <Menu anchor={where} align={at ? 'left' : align} onClose={onClose} width={250} reflow={resume} label={t('solo.ui.menuOf', { name: target.name })}>
+          {view && <ViewMenuItems close={onClose} onToast={onToast} />}
           {items.map((x, i) => {
             if (x.sep) return <div key={`s${i}`} className="menu-sep" role="separator" />;
             const I = MENU_ICON[x.id];
             return <MenuItem key={x.id} icon={I ? <I size={16} /> : null} danger={x.danger} disabled={x.disabled} onClick={() => { onClose(); onAct(x.id); }}>{x.label}</MenuItem>;
           })}
           {notes.length > 0 && <div className="menu-label solo-menu-note">{notes.map((t) => <span key={t}>{t}</span>)}</div>}
-          {view && <ViewMenuItems close={onClose} onToast={onToast} />}
         </Menu>
       )}
     </>

@@ -907,6 +907,8 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .live-time { font-variant-numeric: tabular-nums; }
 .view-menu-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .view-menu-label kbd { font: inherit; color: var(--muted); }
+/* 보기 방식 항목의 글은 아이콘 항목의 글과 같은 자리에서 시작(아이콘 칸 16px + 사이 9px, S3) */
+.view-menu-label ~ .menu-item[role="menuitemradio"] { padding-left: 33px; }
 /* 할 일과 답 끝의 "파일 N개 바뀜"은 따로 다루는 물건이라 같은 모양의 카드로 둡니다. */
 .part-todo, .part-files { border: 1px solid var(--line); padding: 4px 10px 6px; background: var(--surface); }
 .part-todo .part-head, .part-files > .part-head { margin-left: -4px; }
