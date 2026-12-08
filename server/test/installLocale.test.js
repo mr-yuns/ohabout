@@ -23,10 +23,10 @@ before(async () => {
 after(async () => { await srv.close(); srv.db.close(); });
 const get = async (path, headers) => (await fetch(base + path, { headers })).text();
 
-test('맨 /install.sh 는 예전 한국어 스크립트와 한 글자도 다르지 않다', () => {
-  // 2a68ae… 는 이 작업 전의 INSTALL_SH 에 주소 http://127.0.0.1:1 을 넣은 출력의 sha256
+test('맨 /install.sh 는 고정한 한국어 스크립트와 한 글자도 다르지 않다', () => {
+  // 고정값: 설치 안내 글(주석·echo 문구)을 쉬운 말로 고친 뒤 출력(주소 http://127.0.0.1:1)의 sha256. 글만 바뀌고 동작은 같아요(bash -n 통과).
   const sum = crypto.createHash('sha256').update(installScript('http://127.0.0.1:1', null)).digest('hex');
-  assert.equal(sum, '2a68ae8aad24b10b258aecf0e3e2b42ab06cb247a3c15e81e9f65ff389f1f5ba');
+  assert.equal(sum, 'fed00bf9be57f923036210cbf2e29d61971c4a71aee5f54325f68b7b376ad307');
 });
 
 test('/install.sh: 맨 주소·모르는 값·망가진 값은 한국어, ?lang=en 은 영어(HTTP)', async () => {
