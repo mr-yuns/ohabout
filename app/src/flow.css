@@ -387,3 +387,30 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .brief-diff { display: flex; flex-direction: column; gap: 4px; }
 .brief-diff ul { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .brief-diff .link-btn { align-self: flex-start; height: auto; padding: 0 2px; color: var(--accent-ink); font-size: var(--fs-xs); }
+
+/* 다시 검토 카드·협의 요청 카드·선택지로 묻기 */
+.review-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.review-rows { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.review-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.review-row-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.review-op { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-weight: 700; color: var(--accent-ink); background: var(--accent-bg); }
+.review-row.add .review-op { color: var(--ok-ink, var(--accent-ink)); }
+.review-row.remove .review-op { color: var(--danger-ink, var(--accent-ink)); }
+.review-op-text { font-size: var(--fs-sm); color: var(--sub); }
+.review-before, .review-after { margin: 0; overflow-wrap: anywhere; }
+.review-before { color: var(--sub); }
+.review-direction { display: flex; flex-direction: column; gap: 6px; }
+.review-direction-title { font-size: var(--fs-sm); }
+.review-offer { justify-content: flex-start; margin-bottom: 10px; }
+.consult-to { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.consult-options { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.consult-impact { color: var(--sub); }
+.consult-answer { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.consult-answer.wait { border: 0; padding: 0; }
+.consult-legend { padding: 0 4px; font-size: var(--fs-sm); color: var(--sub); }
+.consult-choice { display: flex; align-items: flex-start; gap: 8px; padding: 4px 2px; cursor: pointer; }
+.consult-choice.on { font-weight: 600; }
+.consult-opinion { padding: 6px 8px; border-radius: var(--r-md); background: var(--accent-bg); }
+.composer-options { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; }
+.composer-option-row { display: flex; align-items: center; gap: 6px; }
+.composer-option-row .share-input { flex: 1; min-width: 0; }

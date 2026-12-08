@@ -6,6 +6,7 @@ import { lockedText } from '../lib/locked.js';
 import { GuideSection } from './Guide.jsx';
 import { FlowChecks, FlowStages } from './FlowPanel.jsx';
 import { SourceStatus } from './FlowBrief.jsx';
+import { ReviewSection } from './FlowReview.jsx';
 import FlowDirection from './FlowDirection.jsx';
 import MyStyleAsk from './MyStyleAsk.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
@@ -251,6 +252,10 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
             <section id="info-direction" data-sim-pin>
               <FlowDirection roomId={room.id} room={room} answers={snap.directionAnswers} members={members} stages={roomStages(room)} me={user} flow={flow} onToast={onToast} onFlowState={onFlowState} />
             </section>
+            {/* 다시 검토 카드·받은 답으로 다시 검토·협의 요청 초안: 방향 카드 바로 아래 */}
+            <section id="info-review" data-sim-pin>
+              <ReviewSection roomId={room.id} review={flow?.review || null} consults={flow?.consults || []} flow={flow} stages={roomStages(room)} members={members} me={user} onToast={onToast} onFlowState={onFlowState} onFlowReload={onFlowReload} />
+            </section>
             {/* 내 방식 제안("다음에도 이렇게 할까요?"): 나에게만 떠요 */}
             {flow?.myStyle?.ask && <section id="info-my-style-ask" data-sim-pin><MyStyleAsk key={flow.myStyle.ask.id} roomId={room.id} flow={flow} onToast={onToast} onFlowState={onFlowState} /></section>}
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
@@ -366,7 +371,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
                   <li key={d.id}>
                     <button onClick={() => { setDecisionView(snap.room.id, d.requestId, ''); onJump(d.requestId); }}>
                       <span className="decision-list-title">{lockedText(d) || d.title}</span>
-                      <span className="decision-list-sub"><Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome)}</Chip>{shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}</span>
+                      <span className="decision-list-sub"><Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome, d.choice)}</Chip>{shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}</span>
                     </button>
                   </li>
                 ))}

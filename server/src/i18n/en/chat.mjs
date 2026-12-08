@@ -51,6 +51,7 @@ export default {
     tech: { approve: 'Feasible', conditional: 'Feasible with conditions', reject: 'Not feasible' },
     review: { approve: 'Agree', conditional: 'Agree with conditions', reject: 'Disagree' },
     chosen: 'Chose option {label}',
+    chosenPlain: 'Chose one',
     botPlatform: 'The bot platform',
     cantUseWs: "{name} isn't available on this Mac, so you can't ask the work area right now.",
     cantUseBot: "{name} isn't available on this Mac, so your bot won't answer questions.",

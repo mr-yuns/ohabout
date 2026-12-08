@@ -54,7 +54,7 @@ export function decisionsMarkdown(data, bases = new Map(), room = null) {
   out.push(tNow('misc.export.exportedAt', { at: stamp(data?.exportedAt || new Date().toISOString()) }), tNow('misc.export.count', { n: list.length }), '');
   if (!list.length) out.push(tNow('misc.export.none'), '');
   list.forEach((d, i) => {
-    const label = outcomeLabel(d.decisionKind, d.outcome);
+    const label = outcomeLabel(d.decisionKind, d.outcome, d.choice);
     out.push(`## ${i + 1}. ${heading(d.title) || tNow('misc.export.noTitle')}`, '');
     out.push(tNow('misc.export.outcome', { label, kind: DECISION_KIND[d.decisionKind] || DECISION_KIND.tech }));
     out.push(tNow('misc.export.by', { name: shownName(d.decidedByName || '', tNow), at: stamp(d.createdAt) }));

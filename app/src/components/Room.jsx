@@ -8,7 +8,7 @@ import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
 import { revealDecision } from '../lib/decisionView.js';
 import { aiLabelOf, dayLabel, progressText, shortWhen, dupNameSet, distinctInitials, supportsAgentWork, cantUseText } from '../lib/format.js';
-import { roomStages, stageLabelOf, stageNumber, stageOf } from '../lib/stages.js';
+import { flowBasis, roomStages, stageLabelOf, stageNumber, stageOf } from '../lib/stages.js';
 import Message, { cancelAuthorClicks } from './Message.jsx';
 import { roomFiles } from '../lib/fileSource.js';
 import RoomMenu from './RoomMenu.jsx';
@@ -103,7 +103,7 @@ function Banner({ tone, text, action, onAction, dismissible, onDismiss }) {
 // 고르기 모드에서 입력칸 자리에 뜨는 줄: 고른 수와 [내 AI에게 묻기]·[사람에게 질문]·[복사]·[취소].
 // 쓸 수 없는 단추는 막고, 왜 막혔는지는 줄 아래에 한 줄로 보입니다(상태 글).
 // aiFix: 내 AI 가 없거나 아직 일할 수 없지만 내 AI 선택 창에서 고칠 수 있음. 그때 [내 AI에게 묻기]는 누를 수 있고, 선택 창부터 엽니다(고른 메시지는 그대로).
-function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onAskAi, onAskPerson, onCopy, onCancel }) {
+export function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onReview, reviewBlock = '', onAskAi, onAskPerson, onCopy, onCancel }) {
   const { t } = useT();
   const none = count === 0;
   return (
@@ -114,11 +114,12 @@ function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onAskAi, onA
         <div className="pick-actions">
           <button type="button" className="btn sm primary" aria-disabled={none || (!!aiBlock && !aiFix) || undefined} onClick={() => !none && (!aiBlock || aiFix) && onAskAi()}><Icon.Lock size={14} />{t('chat.room.askWs')}</button>
           <button type="button" className="btn sm" aria-disabled={none || !!askBlock || undefined} onClick={() => !none && !askBlock && onAskPerson()}><Icon.Question size={14} />{t('chat.room.askPerson')}</button>
+          {onReview && <button type="button" className="btn sm" aria-disabled={none || !!reviewBlock || undefined} onClick={() => !none && !reviewBlock && onReview()}><Icon.Refresh size={14} />{t('flow.review.pickAction')}</button>}
           <button type="button" className="btn sm text" aria-disabled={none || undefined} onClick={() => !none && onCopy()}><Icon.Copy size={14} />{t('chat.room.copy')}</button>
           <button type="button" className="btn sm text" onClick={onCancel}>{t('common.cancel')}</button>
         </div>
       </div>
-      {[notice, aiBlock && t(aiFix ? 'chat.room.askWsNoteFix' : 'chat.room.askWsNote', { block: aiBlock }), askBlock && t('chat.room.askPersonNote', { block: askBlock })].filter(Boolean).map((line) => <div key={line} className="pick-note" role="status">{sentenceLines(line)}</div>)}
+      {[notice, aiBlock && t(aiFix ? 'chat.room.askWsNoteFix' : 'chat.room.askWsNote', { block: aiBlock }), askBlock && t('chat.room.askPersonNote', { block: askBlock }), onReview && reviewBlock].filter(Boolean).map((line) => <div key={line} className="pick-note" role="status">{sentenceLines(line)}</div>)}
     </div>
   );
 }
@@ -799,6 +800,19 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), 'ws')
     : local.folderState !== 'ok' ? t('chat.room.pickFolderFirst')
     : !(local.wsReady ?? local.ready) ? ((typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) ? t('chat.room.notReadyWs', { reason: typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady }) : t('chat.room.notReadyWsDefault')) : '';
+  // [다시 검토]: 흐름이 켜진 채널에서 요약(안내 글·링크)이 있을 때만 켜져요. 결과 카드는 흐름 패널(방향 카드 아래)에 떠요.
+  const reviewBlock = !canPost || room.archived || !flowBasis(room) ? t('flow.review.pickNote') : '';
+  async function reviewPicked() {
+    const ids = quotes.map((q) => q.id);
+    if (!ids.length) return;
+    endPick('composer');
+    try {
+      await window.room.flowReview(room.id, ids);
+      onFlowOpen?.();
+    } catch (e) {
+      onToast?.(e?.message || t('room.info.failedChange'), null, 'error');
+    }
+  }
   const askBlock = !canPost ? t('chat.room.cantPost', { where: thisRoom(room, '에는', t), dm: !!room.dm }) : !members.some((m) => m.userId !== user.id && !m.disabled) ? t('chat.room.noOneToAsk') : ''; // hangul-ok: josa arg of the core helper
   const goneWhere = thisRoom(room, '은/는', t); // hangul-ok: josa arg of the core helper
   async function copyPicked() {
@@ -916,6 +930,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         })}
         {pick && (
           <PickBar count={quotes.length} notice={pick.notice} aiBlock={aiBlock} aiFix={!!aiBlock && !!me && !room.archived && !!onNeedAi} askBlock={askBlock}
+            onReview={room.flow && !room.dm ? reviewPicked : undefined} reviewBlock={reviewBlock}
             // 내 AI 가 없으면 고르기 줄을 그대로 둔 채 내 AI 선택 창부터 열고, 고른 뒤 고른 메시지로 이어 묻습니다.
             onAskAi={() => { const ask = () => { onAskAi?.(quotes); endPick('composer'); }; if (aiBlock && onNeedAi) onNeedAi('task', ask); else ask(); }}
             onAskPerson={() => { setQuoteReq({ quotes, nonce: Date.now() }); setPick(null); /* 입력칸이 질문 모드로 바뀌며 포커스를 가져갑니다. */ }}
