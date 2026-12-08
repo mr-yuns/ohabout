@@ -178,3 +178,27 @@ test('scroll: direction up or down, ref optional; bad direction is re-asked; ref
   assert.match(p, /\{"type":"scroll","direction":"up"\|"down"/);
   assert.match(p, /older messages/);
 });
+
+test('integer refs from the screen reader: number or numeric string accepted, original number passed on', async () => {
+  const numScreen = { text: 'Room', controls: [
+    { ref: 7, role: 'button', name: 'Send', enabled: true },
+    { ref: 8, role: 'textbox', name: 'Message', enabled: true, value: '' },
+    { ref: 12, role: 'button', name: 'Reply · Kim: hi', enabled: true },
+  ], dialogs: [], focusRoom: 'Room' };
+  const run = async (action) => (await personaStep(args({ screen: numScreen }), { callModel: seq(J({ action, why: 'w', mood: 3 })) })).action;
+  assert.deepEqual(await run({ type: 'click', ref: 7 }), { type: 'click', ref: 7 });
+  assert.deepEqual(await run({ type: 'click', ref: '7' }), { type: 'click', ref: 7 });
+  assert.deepEqual(await run({ type: 'fill', ref: '8', text: 'hi' }), { type: 'fill', ref: 8, text: 'hi' });
+  assert.deepEqual(await run({ type: 'pick', messageRefs: ['12', 7] }), { type: 'pick', messageRefs: [12, 7] });
+  assert.deepEqual(await run({ type: 'scroll', direction: 'up', ref: '8' }), { type: 'scroll', direction: 'up', ref: 8 });
+  const miss = await personaStep(args({ screen: numScreen }), { callModel: seq(J({ action: { type: 'click', ref: 99 }, why: 'w', mood: 3 })) });
+  assert.equal(miss.invalidRef, true);
+  assert.deepEqual(miss.badRefs, [99]);
+  const p = buildPersonaPrompt(args({ screen: numScreen }));
+  assert.match(p, /ref=7 \[button\] "Send"/);
+  // string refs keep working
+  assert.deepEqual((await personaStep(args(), { callModel: seq(J({ action: { type: 'click', ref: 'c1' }, why: 'w', mood: 3 })) })).action, { type: 'click', ref: 'c1' });
+  // a non-numeric, non-string ref is malformed
+  const bad = seq(J({ action: { type: 'click', ref: { x: 1 } }, why: 'w', mood: 3 }), J({ action: { type: 'click', ref: 7 }, why: 'w', mood: 3 }));
+  assert.deepEqual((await personaStep(args({ screen: numScreen }), { callModel: bad })).action, { type: 'click', ref: 7 });
+});

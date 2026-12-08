@@ -11,10 +11,12 @@
 //   (button, link, tab, menuitem*, option, checkbox, radio, switch, combobox, textbox, slider, treeitem). Click listeners are not chased.
 // - It is listed when it is visible now: non-zero box, its center inside the viewport, and document.elementFromPoint at that center hits it
 //   or something inside it (or its label). Controls under aria-hidden="true" are skipped.
-// - Controls scrolled out of view inside a scrollable area are listed too, with offscreen: true. Acting on one scrolls it to the middle
-//   of its area first (scrollIntoView) and hit-tests it again.
+// - Controls scrolled out of view inside a scrollable area are listed too, with offscreen: true: at most OFFSCREEN_MAX (40), nearest to the
+//   visible area first; when more exist, text ends with "(more controls above/below — scroll to see them)". Acting on one scrolls it to
+//   the middle of its area first (scrollIntoView) and hit-tests it again.
 // - Hover-only message tools: for each visible chat message row (.msg[data-mid]) that passes the hit test, its .msg-actions buttons are
-//   listed without a hit test, named "<action> · <author>: <first 30 chars>". Clicking one first moves the mouse over the row.
+//   listed without a hit test, named "<action> · <author>: <first 30 chars>" (clock and relative times dropped, as in screenKey).
+//   Clicking one first moves the mouse over the row.
 // - Only a modal ([aria-modal="true"] or a <dialog> opened as modal) narrows the list: then only controls inside the topmost modal are
 //   listed, plus popup menus/listboxes that are not inside any dialog (menus are portaled to the page body) and pass the hit test.
 //   Non-modal dialogs and popovers (role dialog/alertdialog without aria-modal) only show in dialogs[].
@@ -32,10 +34,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 const TEXT_MAX = 20000; // screen text cap: the start (sidebar, header) and the end (latest messages, composer) are kept
 const TEXT_HEAD = 4000;
 const SESSION_MS = 15000;
+export const OFFSCREEN_MAX = 40; // offscreen controls listed per read, nearest to the visible area first
 
 // ── page side (serialized into Runtime.evaluate; must not close over anything)
-function pageLib() {
+function pageLib(times = []) {
   const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  // Clock and relative-time tokens (the same patterns screenKey ignores) are dropped from message tool names.
+  const TIME_RES = times.map(([src, flags]) => new RegExp(src, flags));
+  const timeless = (s) => clean(TIME_RES.reduce((t, re) => t.replace(re, ' '), String(s ?? '')));
   const lines = (s) => String(s ?? '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
   const ROLES = ['button', 'link', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'checkbox', 'radio', 'switch', 'combobox', 'textbox', 'searchbox', 'slider', 'spinbutton', 'treeitem'];
   const SEL = ['button', 'a[href]', 'input:not([type=hidden])', 'textarea', 'select', 'summary', '[contenteditable=""]', '[contenteditable=true]', '[contenteditable=plaintext-only]', ...ROLES.map((r) => `[role=${r}]`)].join(',');
@@ -86,19 +92,22 @@ function pageLib() {
     }
     return null;
   };
-  // Scrolled out of view inside a scrollable area that is itself on screen (not hidden, not faded out, not click-through).
+  // Scrolled out of view inside a scrollable area that is itself on screen (not hidden, not faded out, not click-through):
+  // { dist, dir } with how far (px) its center is past the visible edge and on which side (above/below), else null.
   const offscreen = (el) => {
-    if (!sized(el)) return false;
+    if (!sized(el)) return null;
     const st = getComputedStyle(el);
-    if (st.visibility === 'hidden' || st.pointerEvents === 'none' || Number(st.opacity) === 0) return false;
+    if (st.visibility === 'hidden' || st.pointerEvents === 'none' || Number(st.opacity) === 0) return null;
     const sc = scrollerOf(el);
-    if (!sc || !sized(sc)) return false;
+    if (!sc || !sized(sc)) return null;
     const a = sc.getBoundingClientRect();
     const view = { left: Math.max(a.left, 0), top: Math.max(a.top, 0), right: Math.min(a.right, innerWidth), bottom: Math.min(a.bottom, innerHeight) };
-    if (view.right <= view.left || view.bottom <= view.top) return false;
+    if (view.right <= view.left || view.bottom <= view.top) return null;
     const r = el.getBoundingClientRect();
     const x = r.left + r.width / 2; const y = r.top + r.height / 2;
-    return x < view.left || x >= view.right || y < view.top || y >= view.bottom;
+    const dist = Math.max(view.top - y, y - view.bottom, view.left - x, x - view.right);
+    if (!(x < view.left || x >= view.right || y < view.top || y >= view.bottom)) return null;
+    return { dist, dir: y < view.top || (y < view.bottom && x < view.left) ? 'above' : 'below' };
   };
   const toolRow = (el) => (el.closest(TOOLS_SEL) ? el.closest(ROW_SEL) : null);
   const roleOf = (el) => {
@@ -144,7 +153,8 @@ function pageLib() {
       }
     }
     if (!author) author = clean(`${pre} ${suf}`).replace(/^[\s:·,.-]+|[\s:·,.-]+$/g, '');
-    const body = clean(row.querySelector('.msg-body')?.innerText || '');
+    author = timeless(author);
+    const body = timeless(row.querySelector('.msg-body')?.innerText || '');
     return { pre, suf, author, snippet: body.length > 30 ? `${body.slice(0, 30)}…` : body };
   };
   const toolName = (el, info) => {
@@ -192,16 +202,16 @@ function pageLib() {
   return { clean, lines, SEL, sized, point, dialogs, isModal, inScope, disabled, isField, offscreen, scrollerOf, toolRow, rowInfo, toolName, roleOf, nameOf, valueOf, paneOf, focusedIn, guard };
 }
 
-function pageRead(readId, lib) {
-  const L = lib();
+function pageRead(readId, lib, times, offMax) {
+  const L = lib(times);
   L.guard();
   for (const el of document.querySelectorAll('[data-sim-ref]')) el.removeAttribute('data-sim-ref');
   const { list, modal } = L.dialogs();
   const rows = new Map(); // message row -> { visible, info }
-  const controls = [];
+  const found = [];
   for (const el of document.querySelectorAll(L.SEL)) {
     if (el.closest('[aria-hidden="true"]') || !L.inScope(el, modal)) continue;
-    let name; let off = false;
+    let name; let off = null;
     const row = L.toolRow(el);
     if (row) {
       if (!rows.has(row)) rows.set(row, { visible: !!L.point(row) });
@@ -210,9 +220,19 @@ function pageRead(readId, lib) {
       r.info ||= L.rowInfo(row);
       name = L.toolName(el, r.info);
     } else if (!L.point(el)) {
-      if (!L.offscreen(el)) continue;
-      off = true;
+      off = L.offscreen(el);
+      if (!off) continue;
     }
+    found.push({ el, name, off });
+  }
+  // At most offMax offscreen controls, the nearest to the visible area first; the rest are only hinted at in the text.
+  const offs = found.filter((f) => f.off).sort((a, b) => a.off.dist - b.off.dist);
+  const dropped = offs.slice(offMax);
+  const drop = new Set(dropped);
+  const controls = [];
+  for (const f of found) {
+    if (drop.has(f)) continue;
+    const { el, name, off } = f;
     const ref = controls.length + 1;
     el.setAttribute('data-sim-ref', `${readId}:${ref}`);
     const c = { ref, role: L.roleOf(el), name: name ?? L.nameOf(el), enabled: !L.disabled(el) };
@@ -227,7 +247,9 @@ function pageRead(readId, lib) {
   // The channel in view: the header of the pane that has the focus, else the first visible header.
   const heads = [...document.querySelectorAll('.room-header h1')].filter(L.sized);
   const head = heads.find((h) => L.focusedIn(L.paneOf(h))) || heads[0];
-  return { readId, text: L.lines(document.body.innerText), controls, dialogs: ds, focusRoom: head ? L.clean(head.innerText) || null : null };
+  const dirs = ['above', 'below'].filter((d) => dropped.some((f) => f.off.dir === d));
+  const more = dirs.length ? `\n(more controls ${dirs.join(' and ')} — scroll to see them)` : '';
+  return { readId, text: L.lines(document.body.innerText) + more, controls, dialogs: ds, focusRoom: head ? L.clean(head.innerText) || null : null };
 }
 
 // Where to click a stamped element now; errors as act reports them. A hover-only message tool returns { hover } (the row center) until
@@ -326,13 +348,14 @@ async function evaluate(win, fn, ...args) {
 /** Reads the window: screen text, visible controls (refs valid for this read only), open dialogs, the channel in view. */
 export async function readScreen(win) {
   const readId = randomUUID().slice(0, 8);
-  const s = await evaluate(win, pageRead, readId, pageLib);
+  const s = await evaluate(win, pageRead, readId, pageLib, TIME_SOURCES, OFFSCREEN_MAX);
   if (!s || s.readId !== readId) throw new Error('screen read failed');
   if (s.text.length > TEXT_MAX) s.text = `${s.text.slice(0, TEXT_HEAD)}\n…\n${s.text.slice(-(TEXT_MAX - TEXT_HEAD))}`;
   return s;
 }
 
 // Clock times and relative times change on their own; they must not make a still screen look new.
+// Also passed into the page (as [source, flags]) to drop them from message tool names.
 const TIMES = [
   /(오전|오후)\s*\d{1,2}:\d{2}/g,
   /\b\d{1,2}:\d{2}(:\d{2})?(\s*[AaPp]\.?\s?[Mm]\.?)?/g,
@@ -341,6 +364,7 @@ const TIMES = [
   /방금(\s*전)?/g,
   /\bjust now\b/gi,
 ];
+const TIME_SOURCES = TIMES.map((re) => [re.source, re.flags]);
 export const steadyText = (s) => TIMES.reduce((t, re) => t.replace(re, '<time>'), String(s ?? ''));
 
 /** Short hash of what a person would notice (text, controls and their state, dialogs, channel), ignoring refs, the read id and times. */

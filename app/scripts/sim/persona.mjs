@@ -78,23 +78,32 @@ function check(obj, screen) {
   if (obj.done !== undefined) { if (!DONE.has(obj.done)) return { problem: 'done must be "satisfied" or "gave-up"' }; out.done = obj.done; }
   if (typeof obj.note === 'string' && obj.note) out.note = obj.note;
   if (out.done) { out.action = { type: 'wait' }; return { value: out }; }
-  const refs = new Set((screen?.controls || []).map((c) => c.ref));
+  // Refs are compared as text (the screen reader numbers controls; the model may answer 7 or "7"); the action passed on keeps the
+  // screen's own ref value so the window driver resolves it.
+  const refs = new Map((screen?.controls || []).map((c) => [String(c.ref), c.ref]));
+  const isRef = (r) => typeof r === 'string' || (typeof r === 'number' && Number.isFinite(r));
+  const has = (r) => refs.has(String(r));
+  const own = (r) => refs.get(String(r));
   const invalid = (bad) => ({ invalid: { action: { type: 'wait' }, why, mood: obj.mood, invalidRef: true, badRefs: bad, chosen: out.action, ...(out.note ? { note: out.note } : {}) } });
   if (a.type === 'click' || a.type === 'fill') {
-    if (typeof a.ref !== 'string') return { problem: `${a.type} needs a "ref"` };
+    if (!isRef(a.ref)) return { problem: `${a.type} needs a "ref"` };
     if (a.type === 'fill' && typeof a.text !== 'string') return { problem: 'fill needs "text"' };
-    if (!refs.has(a.ref)) return invalid([a.ref]);
+    if (!has(a.ref)) return invalid([a.ref]);
+    out.action.ref = own(a.ref);
   } else if (a.type === 'pick') {
     if (!Array.isArray(a.messageRefs) || !a.messageRefs.length) return { problem: 'pick needs a non-empty "messageRefs" array' };
-    const miss = a.messageRefs.filter((r) => !refs.has(r));
+    if (!a.messageRefs.every(isRef)) return { problem: 'pick "messageRefs" must be control refs' };
+    const miss = a.messageRefs.filter((r) => !has(r));
     if (miss.length) return invalid(miss);
+    out.action.messageRefs = a.messageRefs.map(own);
   } else if (a.type === 'send' && typeof a.text !== 'string') return { problem: 'send needs "text"' };
   else if (a.type === 'attach' && typeof a.file !== 'string') return { problem: 'attach needs "file"' };
   else if (a.type === 'key' && typeof a.key !== 'string') return { problem: 'key needs "key"' };
   else if (a.type === 'scroll') {
     if (a.direction !== 'up' && a.direction !== 'down') return { problem: 'scroll needs "direction": "up" or "down"' };
-    if (a.ref !== undefined && typeof a.ref !== 'string') return { problem: 'scroll "ref" must be a control ref when given' };
-    if (a.ref !== undefined && !refs.has(a.ref)) return invalid([a.ref]);
+    if (a.ref !== undefined && !isRef(a.ref)) return { problem: 'scroll "ref" must be a control ref when given' };
+    if (a.ref !== undefined && !has(a.ref)) return invalid([a.ref]);
+    if (a.ref !== undefined) out.action.ref = own(a.ref);
   }
   return { value: out };
 }

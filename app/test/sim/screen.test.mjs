@@ -147,7 +147,10 @@ test('hover-only message tools are listed for visible messages and reached by ho
   let s = await openRoom();
   const tools = s.controls.filter((c) => / · .*: hello from the sim/.test(c.name));
   assert.ok(tools.length >= 3, `message tools listed: ${JSON.stringify(tools.map((c) => c.name))}`);
-  for (const c of tools) assert.match(c.name, /^[^·]+ · .*Test Owner.*: hello from the sim/);
+  for (const c of tools) {
+    assert.match(c.name, /^[^·]+ · .*Test Owner.*: hello from the sim/);
+    assert.doesNotMatch(c.name, /\d{1,2}:\d{2}|오전|오후/, 'no clock time in the tool name');
+  }
   const quote = tools.find((c) => c.name.split(' · ')[0].endsWith(t('misc.msg.quote', {})));
   assert.ok(quote, `quote reply tool: ${JSON.stringify(tools.map((c) => c.name))}`);
   assert.deepEqual(await act(ui, { type: 'click', ref: quote.ref }, s), { ok: true });
@@ -245,4 +248,27 @@ test('send with two message boxes and none focused is ambiguous', { timeout: 600
   s = await until(async () => { const x = await readScreen(ui); return x.controls.filter((c) => c.role === 'textbox' && !c.offscreen && c.name === t('composer.message')).length >= 2 && x; }, 'thread box open');
   await ui.read('(document.activeElement?.blur(), true)');
   assert.deepEqual(await act(ui, { type: 'send', text: 'which box?' }, await readScreen(ui)), { ok: false, error: 'ambiguous' });
+});
+
+test('offscreen controls are capped at 40, nearest first, with a scroll hint in the text', { timeout: 30000 }, async () => {
+  await openRoom();
+  // A scroll box with 100 buttons put in the page by the test: about 4 fit, the rest are below.
+  await ui.read(`(() => { const box = document.createElement('div'); box.id = 'sim-cap-box'; box.style.cssText = 'position:fixed;left:420px;top:120px;width:220px;height:120px;overflow:auto;z-index:99999;background:#fff';
+    window.__simCap = [];
+    for (let i = 0; i < 100; i++) { const b = document.createElement('button'); b.textContent = 'Cap ' + String(i).padStart(3, '0'); b.style.cssText = 'display:block;height:30px;width:200px'; b.onclick = () => window.__simCap.push(i); box.append(b); }
+    document.body.append(box); return true; })()`);
+  try {
+    const s = await readScreen(ui);
+    const off = s.controls.filter((c) => c.offscreen);
+    assert.ok(off.length <= 40, `offscreen ${off.length}`);
+    const cap = (i) => s.controls.find((c) => c.name === `Cap ${String(i).padStart(3, '0')}`);
+    assert.ok(cap(0) && !cap(0).offscreen, 'first button is on screen');
+    assert.ok(cap(5)?.offscreen, 'a near offscreen button is listed');
+    assert.equal(cap(99), undefined, 'the farthest one is left out');
+    assert.match(s.text, /\(more controls below — scroll to see them\)$/);
+    assert.deepEqual(await act(ui, { type: 'click', ref: cap(20).ref }, s), { ok: true });
+    assert.deepEqual(await ui.read('window.__simCap'), [20]);
+  } finally {
+    await ui.read(`(document.getElementById('sim-cap-box')?.remove(), true)`);
+  }
 });
