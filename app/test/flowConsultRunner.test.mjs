@@ -143,6 +143,73 @@ test('solo: a consult drafted by the brief (no to-do) goes to my own "@나" list
   assert.deepEqual(writes(server, 1, from), [], 'nothing is written to the server');
 });
 
+// Solo channel whose brief answer carries a consult (no to-do): the shared setup for the "@나" decision tests below.
+async function soloBrief(t) {
+  const server = new FakeServer({ stages: STAGES(), guide: GUIDE, flow: true, members: [{ userId: 1, name: KIM.name, role: '' }] });
+  const summary = { goal: '환불 안내', scope: [{ text: '환불 안내 문구', src: ['S1'] }], decided: [], open: [] }; // a summary makes the brief wait for my confirm
+  const ai = async (call) => (isBrief(call) ? BRIEF + json({ sources: [{ id: 'S1', status: 'read' }], summary, consult: CONSULT({ to: KIM.name }) }) : PLAN);
+  const kim = startApp(server, KIM, { ai });
+  t.after(() => kim.orch.stop());
+  await kim.orch.flowPlan(1); await settle(kim);
+  assert.equal(kim.state().brief?.confirm, 'wait', 'the summary waits for my confirm');
+  return { server, kim, d: draftOf(kim) };
+}
+
+test('I1: my answer to a solo "@나" consult (no to-do) reaches my next brief and plan prompts as my own decision, and nothing is posted', async (t) => {
+  const { server, kim, d } = await soloBrief(t);
+  const s = await kim.orch.flowConsultSend(1, d.id, null, null, {});
+  const ask = s.results.find((r) => r.consultId === d.id);
+  await kim.orch.resolveResult(1, ask.id, 'answer', { answer: 'A안으로 해요' }); await settle(kim);
+  const from = kim.calls.length;
+  await kim.orch.flowAnswerBrief(1, 'correct', kim.state().brief.id, '환불 문구만 다뤄요'); await settle(kim);
+  const brief = kim.calls.slice(from).find(isBrief);
+  assert.ok(brief, 'the brief ran again');
+  assert.match(brief.prompt, /내가 직접 정한 것/);
+  assert.match(brief.prompt, /웹 환불 화면을 만들 수 없어요: A안으로 해요/);
+  const at = kim.calls.length;
+  await kim.orch.flowAnswerBrief(1, 'confirm', kim.state().brief.id); await settle(kim);
+  const plan = kim.calls.slice(at).find((c) => !isBrief(c));
+  assert.ok(plan, 'the plan ran');
+  assert.match(plan.prompt, /웹 환불 화면을 만들 수 없어요: A안으로 해요/);
+  assert.equal(server.messages.some((m) => String(m.body || '').includes('A안으로 해요')), false, 'the answer never goes to the channel');
+});
+
+test('I1: only my answered decisions of this stage go in; an unanswered or discarded one does not', async (t) => {
+  const { kim, d } = await soloBrief(t);
+  await kim.orch.flowConsultSend(1, d.id, null, null, {}); // sent to "@나" but not answered yet
+  kim.disk.logs.appendLog(1, { type: 'consult', status: 'self', stageId: 's2', issue: '다른 단계의 것', why: '', options: CONSULT().options, quotes: [], solo: true, to: null, answer: '다른 단계 답' });
+  const from = kim.calls.length;
+  await kim.orch.flowAnswerBrief(1, 'correct', kim.state().brief.id, '다시 정리해 주세요'); await settle(kim);
+  const brief = kim.calls.slice(from).find(isBrief);
+  assert.doesNotMatch(brief.prompt, /내가 직접 정한 것/);
+  assert.doesNotMatch(brief.prompt, /다른 단계 답/);
+});
+
+test('I2: a consult already sent to "@나" (and one I answered) is not drafted again when the brief runs again', async (t) => {
+  const { kim, d } = await soloBrief(t);
+  const s = await kim.orch.flowConsultSend(1, d.id, null, null, {});
+  await kim.orch.flowAnswerBrief(1, 'correct', kim.state().brief.id, '다시 정리해 주세요'); await settle(kim);
+  assert.equal(draftOf(kim), undefined, 'the same consult is not drafted again while it waits in my list');
+  const ask = s.results.find((r) => r.consultId === d.id);
+  await kim.orch.resolveResult(1, ask.id, 'answer', { answer: 'A안으로 해요' }); await settle(kim);
+  await kim.orch.flowAnswerBrief(1, 'correct', kim.state().brief.id, '한 번 더 정리해 주세요'); await settle(kim);
+  assert.equal(draftOf(kim), undefined, 'nor after I answered it');
+  assert.equal(kim.disk.logs.readLog(1).filter((e) => e.type === 'consult' && e.issue === CONSULT().issue).length, 1);
+});
+
+test('M2: the send checks the decider now: a self draft whose stage now has another decider is refreshed, not sent to "@나"', async (t) => {
+  const { server, kim } = await fixture(t, { posted: [{ ...POSTED()[0], decider: { userId: 1 } }, POSTED()[1]] });
+  const d = draftOf(kim);
+  assert.equal(d.self, true);
+  server.setDirection(POSTED(), { by: 2 }); // the s1 decider is now 박디자인
+  await assert.rejects(kim.orch.flowConsultSend(1, d.id, null, null, {}), (e) => e.code === 'consult_changed');
+  assert.deepEqual(consultPosts(server), [], 'nothing went out on the stale card');
+  const now = draftOf(kim);
+  assert.deepEqual([now.id, now.self, now.to], [d.id, false, 2], 'the card now shows the new decider');
+  await kim.orch.flowConsultSend(1, d.id, null, null, {});
+  assert.equal(server.messages.find((m) => m.meta?.consult).targetUserId, 2);
+});
+
 test('asker answer IPC → consult_not_target surfaced', async (t) => {
   const { server, kim, park, lee } = await fixture(t);
   await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});

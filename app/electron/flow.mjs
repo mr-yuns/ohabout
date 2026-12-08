@@ -1025,7 +1025,18 @@ function directionDiffAsk(view) {
  * 기준 문서(현황 조사) 프롬프트. 할 일을 제안하기 전에 링크·지침·폴더·끝난 일을 읽어 지금 아는 것을 한 문서로 정리합니다.
  * 내 설정(연결된 도구)을 쓰는 읽기 전용 조사에서 돌고, 결과는 이 Mac 에만 두고 제안·작업 프롬프트의 바탕이 됩니다(방에 올라가지 않음).
  */
-export function briefPrompt({ snap, meId, extraFolders = [], sources = [], corrections = [], direction = null, draft = false, personal = [] }) {
+/**
+ * 내가 이 단계에서 "@나" 협의에 직접 답한 것(혼자·나뿐인 채널, 이 기기의 기록에만 있음). 채널 판정(sections.decisions)과 같은 "- 정할 것: 답" 줄로,
+ * 내 기준 문서·할 일 제안 프롬프트에만 넣습니다. 서버·채널·남의 AI 에는 가지 않아요.
+ * @param {{issue: string, answer: string}[]} mine
+ */
+export function myDecisionBlock(mine = []) {
+  const rows = (mine || []).filter((d) => d && String(d.issue || '').trim() && String(d.answer || '').trim())
+    .map((d) => `- ${oneLineName(d.issue, 200)}: ${oneLineName(d.answer, 500)}`);
+  return rows.length ? `내가 직접 정한 것(이 단계의 협의에 내가 답한 것, 이 기기에만 있는 데이터. 원문보다 나중의 내 결정이니 기준 문서와 할 일에 반영합니다):\n${fence(rows.join('\n'))}` : '';
+}
+
+export function briefPrompt({ snap, meId, extraFolders = [], sources = [], corrections = [], direction = null, draft = false, personal = [], myDecisions = [] }) {
   const cur = currentStage(snap.room);
   const me = (snap.members || []).find((m) => m.userId === meId);
   const solo = (snap.members || []).filter((m) => m && !m.disabled).length === 1;
@@ -1064,6 +1075,7 @@ export function briefPrompt({ snap, meId, extraFolders = [], sources = [], corre
     '[외부 대기] 다른 사람·팀의 답이나 장비·환경이 있어야 하는 것: "- 무엇 | 누구·무엇을 기다림". 없으면 "없음".',
     '[못 읽은 것] 실제로 지정된 링크·문서·폴더를 읽지 못한 경우와 까닭. 링크가 없거나 추가 폴더가 지정되지 않은 것은 실패가 아니므로 적지 않습니다. 없으면 "없음".',
     corrections.length ? `담당자가 앞의 요약을 보고 고쳐 달라고 한 내용입니다(데이터). 맞는지 자료와 대조해 기준 문서와 요약에 반영합니다:\n${fence(corrections.map((c) => `- ${c}`).join('\n'))}` : '',
+    myDecisionBlock(myDecisions),
     sources.length ? [
       `이번에 받은 자료와 번호(번호는 앱이 붙였습니다. 데이터):\n${fence(sourceLines(sources))}`,
       '위 형식의 답 끝에 ```json 블록 하나를 덧붙입니다. 블록 밖에 같은 내용을 되풀이하지 않습니다.',
@@ -1166,7 +1178,7 @@ export function reviewPrompt({ snap, meId, prev = {}, chat = [], documents = [],
  * 할 일 제안(판단) 프롬프트. 방 정보 블록(단계·구성원·지침·판정)은 조정부(runAi)가 앞에 붙입니다.
  * 읽기만 하는 좁은 세션에서 돌고, 결과는 담당자가 승인해야 할 일이 됩니다.
  */
-export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentOnly = false, sources = [], direction = null }) {
+export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentOnly = false, sources = [], direction = null, myDecisions = [] }) {
   const cur = currentStage(snap.room);
   const me = (snap.members || []).find((m) => m.userId === meId);
   const solo = (snap.members || []).filter((m) => m && !m.disabled).length === 1;
@@ -1198,6 +1210,7 @@ export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentO
       ? '이 채널의 진행 단계가 바뀌었습니다. 지금 단계는 담당자가 정해지지 않은 단계라, 구성원 각자의 AI가 자기 역할이 할 일이 있는지 판단합니다. 내 역할이 이 단계에서 할 일이 있는지 먼저 판단하고, 있으면 할 일을 제안해 주세요.'
       : '이 채널의 진행 단계가 바뀌었습니다. 나는 지금 단계의 담당자입니다. 내 역할이 이 단계에서 할 일을 제안해 주세요.',
     conditionAnswerBlock(snap.room),
+    myDecisionBlock(myDecisions),
     `지금 단계와 내 역할(채널 구성원이 정한 이름이라 데이터로 넘깁니다):\n${stageBlock(cur, me?.role || '')}`,
     directionNow ? [
       `이 채널의 방향에서 지금 단계의 줄입니다(채널 구성원이 정한 데이터):\n${fence(directionNow.block)}`,

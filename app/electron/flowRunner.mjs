@@ -112,6 +112,7 @@ const DIRECTION_ANSWERS = ['agree', 'change', 'object'];
 // My bot is off in this channel (no member row or ai 'none'): every run that needs my bot stops here with the one notice.
 const needBot = (snap) => { if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff')); };
 const directionError = (code) => friendly(t(`errors.${code}`), code); // code: 'direction_stale' | 'bad_direction' (the screen maps them to its own toast)
+const MY_DECISIONS_MAX = 6; // my own "@나" consult answers a brief or plan reads (newest)
 const soloOf = (members) => (members || []).filter((m) => m && !m.disabled).length === 1; // same test as briefPrompt's solo
 // The brief entry's own draft, while it is not posted or discarded yet.
 // The brief's own draft is offered only while the room has no direction (rev: the room's directionRev as last seen). Once someone posted one,
@@ -407,7 +408,7 @@ export class FlowRunner {
     return this.o.logs.readLog(roomId).find((x) => x.id === mark.logId && x.type === 'brief') || null;
   }
 
-  /** The channel direction for the screen: { rev, status, mine, draft: { id, rows, solo? } | null, diff, locked }. */
+  /** The channel direction for the screen: { rev, status, mine, draft: { id, rows, own?, solo? } | null, diff, locked }. own: my [이 줄 고치기] draft. */
   directionView(roomId, entry = this.currentBrief(roomId)) {
     const d = this.dirs.get(roomId);
     const meId = this.o.me?.id ?? null;
@@ -416,7 +417,7 @@ export class FlowRunner {
     const own = this.drafts.get(roomId);
     const mine = briefDraft(entry, room?.directionRev);
     const solo = d?.members.length ? soloOf(d.members) : !!mine?.solo; // the members now (the brief-time value only when they are not known yet)
-    const draft = own ? { id: own.id, rows: own.rows } : mine ? { id: entry.id, rows: mine.rows, ...(solo ? { solo: true } : {}) } : null;
+    const draft = own ? { id: own.id, rows: own.rows, own: true, ...(solo ? { solo: true } : {}) } : mine ? { id: entry.id, rows: mine.rows, ...(solo ? { solo: true } : {}) } : null;
     return {
       rev: room?.directionRev || 0, status: st?.status || null, mine: st ? mineOf(st, meId) : null, draft,
       diff: entry && Array.isArray(entry.diff) ? entry.diff : null, locked: room?.directionLocked || null,
@@ -791,6 +792,14 @@ export class FlowRunner {
     };
   }
 
+  /** My answers to "@나" consults of this stage (solo or self, this Mac's log only), oldest first: my brief and plan read them as my own decisions. */
+  myDecisions(roomId, stageId) {
+    if (!stageId) return [];
+    return this.o.logs.readLog(roomId)
+      .filter((e) => e.type === 'consult' && e.status === 'self' && e.stageId === stageId && String(e.answer || '').trim())
+      .slice(-MY_DECISIONS_MAX).map((e) => ({ issue: e.issue || '', answer: e.answer }));
+  }
+
   /** Consult requests this person's AI drafted or this person sent (newest last): drafts are local until a click sends them. */
   consultsView(roomId) {
     const now = Date.now();
@@ -1091,7 +1100,8 @@ export class FlowRunner {
       const d = consultDraft(jsonBlocks(raw).find((j) => j.consult) || null, raw);
       const c = d ? cleanConsult({ ...d, stageId }) : null;
       if (!c) return null;
-      if (o.logs.readLog(roomId).some((e) => e.type === 'consult' && ['draft', 'sent'].includes(e.status) && e.stageId === stageId && e.issue === c.issue)) return null;
+      // the same consult of this stage is not drafted again while it is open, sent to me ("@나"), or answered
+      if (o.logs.readLog(roomId).some((e) => e.type === 'consult' && (['draft', 'sent', 'self', 'answered'].includes(e.status) || !!e.answer) && e.stageId === stageId && e.issue === c.issue)) return null;
       const quotes = checkReviewQuotes([{ quotes: c.quotes }], { chat, room: snap.room, sourceTexts, quoteGrounds })[0].quotes;
       const members = (snap.members || []).filter((m) => m && !m.disabled && Number.isSafeInteger(m.userId));
       const hits = members.filter((m) => nameKey(m.name) === nameKey(d.to));
@@ -1149,7 +1159,20 @@ export class FlowRunner {
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
       if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
       const update = (patch) => o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, patch));
-      if (soloOf(snap.members) || (entry.self === true && !entry.emptySeat && !Number.isSafeInteger(to))) {
+      // M2: who decides is checked again now (the direction or the members may have changed since the draft). A card that showed "to me" (self)
+      // but now has another decider, or the other way round, is refreshed and nothing goes out: the person sees the new addressee first.
+      const solo = soloOf(snap.members);
+      if (!solo && !Number.isSafeInteger(to)) {
+        const members = (snap.members || []).filter((m) => m && !m.disabled && Number.isSafeInteger(m.userId));
+        const direction = this.directionFor(snap) || briefDraft(this.currentBrief(roomId), snap.room?.directionRev) || null;
+        const now = consultTarget({ direction, stages: snap.room?.stages || [], members, stageId: entry.stageId, named: entry.named ?? null, meId: o.me.id });
+        if (!!now.self !== (entry.self === true)) {
+          update({ to: now.userId, hint: now.hint, emptySeat: !!now.emptySeat, solo: !!now.solo, self: !!now.self });
+          this.report(roomId);
+          throw friendly(t('flow.consult.changed'), 'consult_changed');
+        }
+      }
+      if (solo || (entry.self === true && !entry.emptySeat && !Number.isSafeInteger(to))) {
         // Solo (or self: I am the stage's only decider): nobody else to ask. It joins my own "@나" question list (the same card as a solo work
         // question): a consult from a task joins that task's list; one without a to-do (brief, plan, review, or its to-do is gone) gets its own entry.
         const task = entry.taskId != null ? (snap.tasks || []).find((x) => x.id === entry.taskId && x.ownerId === o.me.id && !x.locked) : null;
@@ -2080,7 +2103,7 @@ export class FlowRunner {
     try {
       // My style (piece 4) goes only into my own first draft; a member who finds a direction already there gets none.
       personal = drafting ? await this.personalFor(snap.room.stages || []) : [];
-      sources = await referencePrompt(snap, briefPrompt({snap, meId:o.me.id, extraFolders:o.extraFolders?.(roomId) || [], sources:listed, corrections, direction, draft: drafting, personal}), {name:o.me.name, readDocument:o.readDocument, signal});
+      sources = await referencePrompt(snap, briefPrompt({snap, meId:o.me.id, extraFolders:o.extraFolders?.(roomId) || [], sources:listed, corrections, direction, draft: drafting, personal, myDecisions: this.myDecisions(roomId, cur?.stage?.id)}), {name:o.me.name, readDocument:o.readDocument, signal});
       if (!current() || signal?.aborted) throw friendly(t('notes.local.flowRun.researchStopped'), 'session_changed');
       const {prompt, documents} = sources;
       const own = links.some(url => !documents.some(doc => doc.url === url));
@@ -2245,7 +2268,7 @@ export class FlowRunner {
         return;
       }
       const documentOnly = this.documentOnly(roomId, snap.me.ai);
-      const prompt = planPrompt({snap, meId, brief, sourceTexts, documentOnly, sources: listed, direction: this.directionFor(snap)});
+      const prompt = planPrompt({snap, meId, brief, sourceTexts, documentOnly, sources: listed, direction: this.directionFor(snap), myDecisions: this.myDecisions(roomId, stageId)});
       const options = {streamId, mode:'question', planning:true, compactGuide:!!brief, guideDigest:hash, snap, signal, asker:'이 채널의 기획(할 일 제안)', noSession:true}; // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(AI 실행 맥락, app/src/lib/flow.js PLAN_ASKER 와 같은 글)
       r = await o.runAi(roomId, prompt, options);
       for (const k of r.secretKinds || []) secretKinds.add(k);
