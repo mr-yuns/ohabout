@@ -84,6 +84,8 @@ export default {
     waiting: 'Waiting for approval · {subject}',
     waitingAsk: 'Waiting for an answer · {subject}',
     waitingPlan: 'Waiting for plan approval · {subject}',
+    waitingAskBare: 'Waiting for an answer',
+    waitingPlanBare: 'Waiting for plan approval',
     waitingMany: 'Waiting for approval · {n}',
     label: 'Waiting requests',
     of: '{n}/{total}',

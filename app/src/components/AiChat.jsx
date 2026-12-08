@@ -1745,7 +1745,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               <div className="live-line"><span className="grow">{(() => {
                 const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length);
                 const waiting = !l.shimmer && (WAITING.test(l.text) || pendingApproval);
-                if (waiting) return <><Icon.Clock size={13} className="live-wait" />{WAITING.test(l.text) ? l.text : t('ai.parts.awaiting')}</>;
+                // 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 여기에는 기다림 글을 두지 않아요(같은 기다림을 세 번 보이지 않게, 최종 검토 M1).
+                if (waiting) return dock.length ? null : <><Icon.Clock size={13} className="live-wait" />{WAITING.test(l.text) ? l.text : t('ai.parts.awaiting')}</>;
                 const since = streaming && live.startedAt ? live.startedAt : 0;
                 if (l.shimmer) return <><span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span>{since > 0 && live.parts.length > 0 && <LiveClock key={live.streamId} since={since} bare />}</>; // 첫 칸이 오기 전에는 시계를 붙이지 않음(움직이는 표시는 하나)
                 // 내 요청의 차례는 "작업 중", 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).

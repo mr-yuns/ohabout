@@ -84,6 +84,8 @@ export default {
     waiting: '승인 기다리는 중 · {subject}',
     waitingAsk: '답 기다리는 중 · {subject}',
     waitingPlan: '계획 승인 기다리는 중 · {subject}',
+    waitingAskBare: '답 기다리는 중',
+    waitingPlanBare: '계획 승인 기다리는 중',
     waitingMany: '승인 기다리는 중 · {n}건',
     label: '기다리는 요청',
     of: '{n}/{total}',

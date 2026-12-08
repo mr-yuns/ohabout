@@ -17,7 +17,7 @@ import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 
@@ -370,7 +370,7 @@ function ApprovalCard({ p, req, onToast }) {
     return (
       <div className="ai-approval">
         <div className="ai-approval-head"><Icon.Shield size={16} /><b>{APPROVAL_STATE.pending}</b><DockPager /></div>
-        <p className="ai-approval-sum">{toolLabel(p)}{p.summary ? ` · ${p.summary}` : ''}</p>
+        <p className="ai-approval-sum tool">{toolLabel(p)}{p.summary ? ` · ${p.summary}` : ''}</p>
         <p className="hint">{sentenceLines(t('ai.parts.approveInMain'))}</p>
       </div>
     );
@@ -407,7 +407,8 @@ function ApprovalCard({ p, req, onToast }) {
   return (
     <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={title}>
       <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b><DockPager /></div>
-      <p className="ai-approval-sum">{toolLabel(req)}{req.summary ? ` · ${req.summary}` : ''}</p>
+      {/* 도구·요약: 승인 칸 안에서는 기록 한 줄이 같은 글을 이미 보여 숨겨요(styles.css .ai-dock .ai-approval-sum.tool) */}
+      <p className="ai-approval-sum tool">{toolLabel(req)}{req.summary ? ` · ${req.summary}` : ''}</p>
       {asked && <p className="approval-reason warn">{sentenceLines(warn)}</p>}
       {/* 묻는 까닭(보호 파일에 닿을 수 있어 앱이 물을 때, Codex 가 알려 준 까닭 등). 승인 창(ApprovalDialog)과 같은 글 */}
       {req.reason && <p className="approval-reason">{sentenceLines(req.reason)}</p>}
@@ -496,10 +497,7 @@ export function PlanDialog({ req, more = 0, onDismiss }) {
 // 승인 칸으로 올라간 승인·질문·계획이 말풍선 안에 남기는 한 줄("승인 기다리는 중 · 명령 실행 · npm test"): 누르면 승인 칸의 카드로 갑니다.
 function DockedRow({ req, p, onGo, count = 1 }) {
   const { t } = useT();
-  const plan = p.plan === true || p.tool === 'ExitPlanMode' || req.kind === 'plan';
-  const ask = !!(req.choice || req.form);
-  const subject = ask || plan ? approvalSubject(req) : `${toolLabel(req)}${req.summary ? ` · ${req.summary}` : ''}`;
-  const text = count > 1 ? t('ai.dock.waitingMany', { n: count }) : t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject });
+  const text = dockedWaitText(req, { part: p, tool: toolLabel(req), count });
   return (
     <div className="part part-line ai-dock-row">
       <button type="button" className="part-head" title={t('ai.dock.go')} onClick={onGo}>

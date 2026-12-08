@@ -841,6 +841,18 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     }
     const many = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals }, React.createElement(Probe2)));
     assert.equal([...many.matchAll(/승인 기다리는 중 · 2건/g)].length, 1);
+    // 질문·계획 한 줄: 조사 붙은 에이전트 이름 대신 첫 질문 · 주어 없는 계획 글(Mac 과 같은 공용 dockedWaitText)
+    const askList = { ...approvals, list: [req(5, { kind: 'choice', tool: '', questions: [{ id: 'q', question: '어느 폴더로 옮길까요?', options: [] }] }), req(6, { tool: 'ExitPlanMode', kind: 'plan' })] };
+    const askParts = [{ id: 'ap5', kind: 'approval', approvalId: 5, tool: '', state: 'pending' }];
+    const planParts = [{ id: 'ap6', kind: 'approval', approvalId: 6, tool: 'ExitPlanMode', state: 'pending' }];
+    const row = (ps) => renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: askList }, React.createElement(() => { const d = useDock(askList, scope, ps); return React.createElement(DockProvider, { value: d.ctx }, React.createElement(LiveParts, { parts: ps, on: true, ai: 'claude', scope, approvals: askList })); })));
+    assert.match(row(askParts), /답 기다리는 중 · 어느 폴더로 옮길까요\?/);
+    assert.match(row(planParts), /계획 승인 기다리는 중<\/span>/);
+    assert.doesNotMatch(row(askParts) + row(planParts), /Claude Code가/);
+    // 승인 칸에 카드가 있으면 일하는 중 줄의 "승인 기다리는 중"은 그리지 않음(표시 하나)
+    const { LiveStatus } = await load('/src/ui/AiSteps.jsx');
+    const status = renderToStaticMarkup(React.createElement(DockProvider, { value: { ids: new Set([1]), focus() {} } }, React.createElement(LiveStatus, { since: 0, waiting: true })));
+    assert.equal(status, '');
     assert.ok(!/명령 실행 \(Bash\)/.test(many), '둘째 줄은 따로 그리지 않음');
     const none = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [], open: () => {}, respond: async () => {} } }, React.createElement(() => { const d = useDock({ list: [] }, scope, []); return React.createElement(AiDock, { dock: d, approvals }); })));
     assert.equal(none, '');

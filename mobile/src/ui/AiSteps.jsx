@@ -8,12 +8,12 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import {
-  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
+  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockedWaitText, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
   shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold, workLabel,
 } from '@app/lib/aiParts.js';
 import { Icon, Spinner, haptic } from './parts.jsx';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
-import { approvalSubject, sameScope, toolName } from './aiState.js';
+import { sameScope, toolName } from './aiState.js';
 
 // 단계 줄 안에서 필요한 바깥 값: 누구의 대화인지(승인 줄의 주어)·글을 어떻게 그릴지·자세히인지·기다리는 승인 칸 연결
 const Steps = createContext({ ai: '', scope: null, textAs: 'quiet', verbose: false, awaiting: false, me: null, streamingId: '' });
@@ -145,22 +145,18 @@ function TodoRow({ p }) {
 // docked: 같은 목록에서 승인 칸으로 올라간 기다리는 요청이 둘 이상이면 첫 줄만 "승인 기다리는 중 · N건"으로 남기고 나머지는 그리지 않아요.
 function ApprovalRow({ p, docked = null }) {
   const { t } = useT();
-  const { ai, scope } = useContext(Steps);
   const approvals = useContext(ApprovalContext); // 기다리는 줄만 승인 목록을 들음(끝난 차례의 접은 줄은 승인이 바뀌어도 다시 그리지 않음)
   const dock = useContext(Docked);
   if (p.state === 'pending') {
     const req = approvals?.list?.find((x) => x.id === p.approvalId);
-    const plan = req?.kind === 'plan' || p.tool === 'ExitPlanMode';
-    const ask = req?.kind === 'choice' || req?.kind === 'form';
-    // Mac 의 승인 칸 한 줄과 같은 글: 질문·계획은 "답 기다리는 중 · Claude Code가", 도구는 "승인 기다리는 중 · 명령 실행 (Bash) · 요약"
-    const subject = ask || plan ? approvalSubject({ ai, scope }) : `${toolName(p.tool)}${p.summary ? ` · ${p.summary}` : ''}`;
     const inDock = !!req && dock?.ids.has(req.id);
     if (inDock && docked && docked.first !== p.id) return null;
     const go = () => { haptic('tap'); if (inDock) dock.focus(req.id); else approvals?.open?.(p.approvalId); };
     return (
       <button type="button" className="ai-wait-row" onClick={go} title={inDock ? t('ai.dock.go') : undefined}>
         <Icon.Clock size={14} className="ai-tool-wait" />
-        <span className="ai-step-label">{inDock && docked ? t('ai.dock.waitingMany', { n: docked.count }) : t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject })}</span>
+        {/* Mac 의 승인 칸 한 줄과 같은 글(공용 dockedWaitText): 질문은 "답 기다리는 중 · 첫 질문", 계획은 "계획 승인 기다리는 중", 도구는 "승인 기다리는 중 · 명령 실행 (Bash) · 요약" */}
+        <span className="ai-step-label">{dockedWaitText(req, { part: p, tool: toolName(p.tool), count: inDock && docked ? docked.count : 1 })}</span>
       </button>
     );
   }
@@ -302,10 +298,15 @@ function LiveClock({ since }) {
   return <span className="live-time">{t('ai.live.working', { time: elapsedText(now - since) })}</span>;
 }
 
-/** 일하는 중 줄: 시계만(멈추기는 입력칸의 멈추기 하나). 승인을 기다리는 동안은 멈춘 시계와 "승인 기다리는 중"(시간은 흐르지 않게 보임) */
+/**
+ * 일하는 중 줄: 시계만(멈추기는 입력칸의 멈추기 하나). 승인을 기다리는 동안은 멈춘 시계와 "승인 기다리는 중"(시간은 흐르지 않게 보임).
+ * 입력칸 위 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 이 줄은 그리지 않아요(Mac 과 같게, 최종 검토 M1).
+ */
 export function LiveStatus({ since, waiting = false }) {
   const { t } = useT();
+  const dock = useContext(Docked);
   if (!since && !waiting) return null;
+  if (waiting && dock?.ids.size) return null;
   return (
     <div className="ai-live-status" role="status">
       <span className="ai-live-text">

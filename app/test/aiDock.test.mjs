@@ -14,7 +14,7 @@ fs.writeFileSync(entry, [
   `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
   `export { ApprovalDock, Docked, PartList, TodoStrip } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
   `export { AiChat } from ${JSON.stringify(src('components/AiChat.jsx'))};`,
-  `export { dockedGroup, dockIndex, dockParts, dockStep, todoStrip } from ${JSON.stringify(src('lib/aiParts.js'))};`,
+  `export { dockedGroup, dockedWaitText, dockIndex, dockParts, dockStep, todoStrip } from ${JSON.stringify(src('lib/aiParts.js'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
 const out = path.join(dir, 'bundle.mjs');
@@ -87,6 +87,23 @@ test('승인 칸에 올라간 승인: 말풍선에는 한 줄만, 칸에는 카�
   assert.equal(draw('ko', React.createElement(m.ApprovalDock, { list: [], index: -1, onPick() {}, onToast() {} })), '');
 });
 
+test('dockedWaitText: 승인은 도구·요약, 질문은 첫 질문, 계획은 주어 없이, 여럿은 N건(에이전트 이름에 조사를 붙이지 않음)', () => {
+  const ko = (fn) => { m.setLocale('ko'); return fn(); };
+  const en = (fn) => { m.setLocale('en'); try { return fn(); } finally { m.setLocale('ko'); } };
+  const tool = req(1);
+  assert.equal(ko(() => m.dockedWaitText(tool, { part: part(1), tool: '명령 실행 (Bash)' })), '승인 기다리는 중 · 명령 실행 (Bash) · cmd 1');
+  const ask = req(2, { kind: 'choice', choice: true, questions: [{ id: 'q', question: '어느 폴더로\n옮길까요?', options: [] }] });
+  assert.equal(ko(() => m.dockedWaitText(ask, { part: part(2) })), '답 기다리는 중 · 어느 폴더로 옮길까요?');
+  assert.equal(en(() => m.dockedWaitText({ ...ask, questions: [{ id: 'q', question: 'Which folder should I move it to?' }] }, { part: part(2) })), 'Waiting for an answer · Which folder should I move it to?');
+  assert.equal(ko(() => m.dockedWaitText(req(3, { form: true, message: '토큰을 넣어 주세요' }))), '답 기다리는 중 · 토큰을 넣어 주세요');
+  assert.equal(ko(() => m.dockedWaitText(req(3, { kind: 'form' }))), '답 기다리는 중', '물음 글이 없으면 주어 없이');
+  assert.equal(ko(() => m.dockedWaitText(req(4, { kind: 'plan' }))), '계획 승인 기다리는 중');
+  assert.equal(ko(() => m.dockedWaitText(null, { part: part(4, 'pending', { tool: 'ExitPlanMode' }) })), '계획 승인 기다리는 중', '요청을 아직 못 받아도 조각으로');
+  assert.equal(en(() => m.dockedWaitText(req(4, { kind: 'plan' }))), 'Waiting for plan approval');
+  assert.equal(ko(() => m.dockedWaitText(tool, { count: 3 })), '승인 기다리는 중 · 3건');
+  for (const text of [ko(() => m.dockedWaitText(ask)), ko(() => m.dockedWaitText(req(4, { kind: 'plan' })))]) assert.doesNotMatch(text, /Claude Code가|승인 기다리는 중 · Claude/);
+});
+
 test('dockedGroup: 올라간 기다리는 요청이 둘 이상일 때만 첫 줄과 건수', () => {
   const ids = new Set([1, 2, 3]);
   assert.deepEqual(m.dockedGroup([part(1), part(2), part(3, 'once')], ids), { first: 'ap1', count: 2 });
@@ -142,6 +159,9 @@ test('AiChat: 승인은 입력칸 위 칸에만 카드로, 말풍선에는 한 �
   const wrap = html.slice(wrapAt);
   assert.ok(!log.includes('class="ai-approval pending"'), '말풍선 안에는 카드가 없음');
   assert.ok(log.includes('승인 기다리는 중 · '), '말풍선 안 한 줄');
+  const line = log.slice(log.indexOf('class="live-line"'));
+  assert.ok(line.length > 20 && !line.includes('승인 기다리는 중'), '상태 줄에는 기다림 글을 되풀이하지 않음(표시 하나)');
+  assert.ok(!wrap.slice(wrap.indexOf('class="ai-dock"')).includes('class="ai-approval-sum"'), '승인 칸 카드에 도구·요약 부제를 겹쳐 두지 않음');
   assert.ok(wrap.includes('class="ai-dock"') && wrap.includes('1/2') && wrap.includes('data-request-id="7"'), '승인 칸');
   assert.ok(wrap.indexOf('class="ai-dock"') < wrap.indexOf('class="composer-wrap"'), '입력칸 위');
   assert.ok(wrap.includes('class="ai-todo-strip"') && wrap.includes('할 일 1/2 · Run tests'), '할 일 줄');
