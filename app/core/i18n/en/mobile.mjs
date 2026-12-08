@@ -241,7 +241,7 @@ export default {
   },
   ask: {
     failed: "Couldn't make an answer. Please try again in a moment. If this keeps happening, check the agent connection on your Mac.",
-    errUpdate: 'Update the Mac app. The app on this Mac can\'t take Ask AI yet.',
+    errUpdate: 'Update the Mac app. The app on this Mac doesn\'t support Ask AI yet.',
     errOffline: "Couldn't reach a Mac that's on. Make sure your Mac is on.",
     errRemoteOff: 'Using the work area from your phone is turned off in the Mac settings.',
     errNotice: 'First read the notice shown before your first question in the Mac app.',

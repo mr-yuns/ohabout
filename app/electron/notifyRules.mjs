@@ -7,7 +7,7 @@
 // - 방 알림이 켜져 있으면 일반 새 글(kind 'chat')도 알립니다(내가 쓴 글 제외).
 import { messagePreview } from '../core/notificationPreview.mjs';
 import { keywordList } from '../core/settings.mjs';
-import { botAuthorName, svcNameOf } from '../core/botName.mjs';
+import { svcNameOf } from '../core/botName.mjs';
 import { t } from '../core/i18n/index.mjs';
 
 // game_turn: 대화방 게임의 내 차례(design.md 1.4, 방 알림을 꺼도 받음). 방 서버의 PUSH_ALWAYS 와 같아요.

@@ -395,7 +395,7 @@ export default {
     auditTarget: 'Target {email}',
     showLess: 'Show less',
     showMore: 'Show more ({n})',
-    selfHiddenTag: 'Hidden by self',
+    selfHiddenTag: 'Self-hidden',
     selfHiddenTitle: 'This person hid themselves from the workspace member list and people search. Only they can change this.',
   },
   org: {

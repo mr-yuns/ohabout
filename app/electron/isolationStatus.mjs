@@ -318,6 +318,7 @@ export class IsolationStatus {
             : !String(r?.text || '').includes(PROBE_OK) ? 'answer' : '';
       return { mcp: !why, why };
     } catch (e) {
+      if (signal?.aborted) return { mcp: undefined, why: 'stopped' };
       return unfinished(e?.message);
     }
   }

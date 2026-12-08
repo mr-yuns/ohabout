@@ -35,6 +35,7 @@ export const ASK_LIMITS = Object.freeze({
 });
 
 const STOP = new Set(['알려줘', '알려', '알려주세요', '해줘', '해주세요', '요약해줘', '요약', '정리해줘', '정리', '뭐야', '뭔가요', '무엇', '어떻게', '누가', '언제', '어디', '있어', '있나요', '있는지', '대해', '관련', '그리고', '그런데', '이번', '지난', '어제', '오늘', '내일', '이것', '그것', '무슨', '얼마나', '좀', '혹시']); // hangul-ok: Korean stopword list for query matching
+const STOP_EN = new Set(['how', 'the', 'and', 'for', 'are', 'was', 'can', 'could', 'would', 'should', 'does', 'did', 'what', 'who', 'whom', 'whose', 'when', 'where', 'why', 'which', 'this', 'that', 'these', 'those', 'with', 'from', 'into', 'about', 'any', 'you', 'your', 'her', 'his', 'its', 'our', 'their', 'there', 'have', 'has', 'had', 'been', 'will', 'not', 'but', 'please', 'tell', 'show', 'give', 'let', 'get', 'got', 'out', 'off', 'than', 'then', 'them', 'they', 'him', 'she', 'myself', 'yourself', 'also', 'just', 'some', 'more', 'most', 'such']); // hangul-ok: 영어 질문 낱말 맞추기(화면 글 아님)
 const PARTICLE = /(?:으로|에서|에게|까지|부터|이랑|하고|만큼|은|는|이|가|을|를|에|의|도|로|와|과|만)$/; // hangul-ok: AI-facing prompt
 
 /** 질문에서 찾을 낱말(두 글자 이상, 조사를 뗀 것, 많아야 8개). */
@@ -42,6 +43,7 @@ export function questionTokens(question) {
   const out = [];
   for (const raw of String(question || '').normalize('NFC').toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
     if (raw.length < 2 || STOP.has(raw)) continue;
+    if (/^[a-z0-9]+$/.test(raw) && (raw.length < 3 || STOP_EN.has(raw))) continue; // 영어 낱말은 3글자 이상, 불용어 제외
     const stem = raw.length >= 3 ? raw.replace(PARTICLE, '') : raw;
     const word = stem.length >= 2 ? stem : raw;
     if (!/[\p{L}\p{N}]{2}/u.test(word) || /^[ㄱ-ㅎㅏ-ㅣ]+$/.test(word) || STOP.has(word) || out.includes(word)) continue; // hangul-ok: AI-facing prompt
@@ -129,8 +131,9 @@ export function scoreGuide(tokens, guide = appGuide()) {
   return guide.filter((x) => x.id !== GUIDE_OVERVIEW_ID).map((x, i) => {
     const [title, keys, body] = [low(x.title), low(x.keys), low(x.body)];
     // 제목·찾을 말에 맞는 말이 있어야 골라요. 본문만 맞는 건(대화 내용 질문에 흔한 말) 순서만 거들어요.
-    const hit = tokens.reduce((n, t) => n + (title.includes(t) ? 3 : 0) + (keys.includes(t) ? 2 : 0), 0);
-    const score = hit ? hit + tokens.filter((t) => body.includes(t)).length : 0;
+    const has = (text, t) => (/^[a-z0-9]+$/.test(t) ? new RegExp(`\\b${t}\\b`).test(text) : text.includes(t)); // 영어 낱말은 낱말 경계에서 맞춰요
+    const hit = tokens.reduce((n, t) => n + (has(title, t) ? 3 : 0) + (has(keys, t) ? 2 : 0), 0);
+    const score = hit ? hit + tokens.filter((t) => has(body, t)).length : 0;
     return { x, i, score };
   }).filter((r) => r.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
 }
