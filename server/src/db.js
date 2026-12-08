@@ -1584,7 +1584,8 @@ function migrateSpaces(db, roomCols) {
     db.prepare("UPDATE spaces SET name = ? WHERE id = ? AND name = '전체 공간'").run(DEFAULT_SPACE_NAME, def.id); // hangul-ok: 저장하는 기본 워크스페이스 이름·설명(데이터). 앱이 isDefault 로 보는 사람의 언어로 그림
     db.prepare("UPDATE spaces SET description = '가입한 사람 모두가 함께 쓰는 워크스페이스예요.' WHERE id = ? AND description = '가입한 사람 모두가 함께 쓰는 공간이에요.'").run(def.id); // hangul-ok: 저장하는 기본 워크스페이스 이름·설명(데이터). 앱이 isDefault 로 보는 사람의 언어로 그림
     db.prepare('UPDATE rooms SET space_id = ? WHERE space_id IS NULL').run(def.id);
-    db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) SELECT ?, id, 0, created_at FROM users').run(def.id);
+    // 회사 전용 계정(org_only)은 전체 워크스페이스에 넣지 않아요(열 때마다 다시 넣으면 제한이 풀려요).
+    db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) SELECT ?, id, 0, created_at FROM users WHERE org_only = 0').run(def.id);
     db.exec('CREATE INDEX IF NOT EXISTS rooms_space ON rooms(space_id)');
     db.exec('COMMIT');
   } catch (e) {

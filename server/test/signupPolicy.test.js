@@ -2,7 +2,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomServer } from '../src/server.js';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { appClient, PROTO_HEADER } from './support/client.js';
+import { openDb } from '../src/db.js';
 
 const PW = 'fixture-password';
 let srv;
@@ -211,4 +215,57 @@ test('회사 전용: 켜면 기존 계정(관리자 빼고)과 새 가입자가 
 
   const audit = (await raw('GET', '/api/admin/audit', undefined, T.root)).entries;
   assert.ok(audit.every((e) => !['org.company_only_on', 'org.scope_close', 'org.home_set'].includes(e.action)), '회사 안의 일은 앱 관리자 감사 기록에 싣지 않음');
+});
+
+test('회사 전용 가장자리: 1:1 대화는 회사 트리 안으로만 옮기고, 트리 밖 공간의 마지막 관리자는 넘기며, 관리자는 제한하지 않음', async () => {
+  // staff 는 위 시험에서 회사 전용으로 닫혀 있어요. 다시 연 다음 회사 밖 사람과 함께 쓰는 여러 회사 프로젝트를 만들어요.
+  assert.equal((await raw('PATCH', `/api/org/users/${ID.staff}/scope`, { companyOnly: false }, T.staff)).status, 403);
+  assert.equal((await raw('PATCH', `/api/org/users/${ID.staff}/scope`, { companyOnly: false }, T.boss)).status, 200);
+  const def = (await raw('GET', '/api/spaces', undefined, T.staff)).spaces.find((s) => s.isDefault).id;
+  // staff 를 서브 관리자로 올렸다 내리면(관리자는 회사 전용이 아님) 공간을 만들 수 있어요.
+  assert.equal((await raw('PATCH', `/api/org/admins/${ID.staff}`, { sub: true }, T.boss)).status, 200);
+  const shared = (await app('POST', '/api/spaces', { name: '같이 쓰는 프로젝트', parentId: def, project: true }, T.staff)).space;
+  assert.equal((await app('POST', `/api/spaces/${shared.id}/members`, { userId: (await raw('GET', '/api/me', undefined, T.quick)).user.id }, T.staff)).status, 200);
+  // 서브 관리자는 회사 전용으로 바꿀 수 없어요(회사 관리자는 회사 밖 공간을 만들 수 있어 제한이 새요).
+  assert.equal((await raw('PATCH', `/api/org/users/${ID.staff}/scope`, { companyOnly: true }, T.boss)).status, 403);
+  assert.equal((await raw('GET', '/api/org', undefined, T.boss)).members.find((m) => m.id === ID.staff).canScope, false);
+  assert.equal((await raw('PATCH', `/api/org/admins/${ID.staff}`, { sub: false }, T.boss)).status, 200);
+
+  // 회사 밖 사람과의 대화는 전체 워크스페이스에 있어요. 닫으면 함께 쓰는 회사 밖 프로젝트로 옮기지 않고 숨겨요.
+  const close = await raw('PATCH', `/api/org/users/${ID.staff}/scope`, { companyOnly: true }, T.boss);
+  assert.equal(close.status, 200, JSON.stringify(close));
+  const quickView = await raw('GET', `/api/rooms/${ID.outsideDm}`, undefined, T.quick);
+  assert.equal(quickView.room.spaceId, def, '회사 밖 프로젝트로 옮기지 않음');
+  assert.equal((await raw('GET', `/api/rooms/${ID.outsideDm}`, undefined, T.staff)).status, 404);
+  // 마지막 관리자였던 회사 밖 프로젝트는 남은 사람에게 관리자를 넘겨요.
+  const left = await raw('GET', `/api/spaces/${shared.id}/members`, undefined, T.quick);
+  assert.equal(left.status, 200, JSON.stringify(left));
+  assert.ok(left.members.some((m) => m.spaceAdmin), '관리자 없는 공간이 남지 않음');
+  // 회사 전용 계정은 회사 트리 밖에 공간을 만들지 못해요.
+  assert.equal((await raw('POST', '/api/spaces', { name: '밖', parentId: def, project: true }, T.staff)).status, 403);
+  // 다시 열면 숨겼던 대화가 돌아와요.
+  assert.equal((await raw('PATCH', `/api/org/users/${ID.staff}/scope`, { companyOnly: false }, T.boss)).status, 200);
+  assert.equal((await raw('GET', `/api/rooms/${ID.outsideDm}`, undefined, T.staff)).status, 200);
+  // 서브 관리자로 올리면 회사 전용이 풀려요.
+  assert.equal((await raw('PATCH', `/api/org/users/${ID.staff}/scope`, { companyOnly: true }, T.boss)).status, 200);
+  assert.equal((await raw('PATCH', `/api/org/admins/${ID.staff}`, { sub: true }, T.boss)).status, 200);
+  assert.equal((await raw('GET', '/api/me', undefined, T.staff)).user.companyOnly, false);
+  assert.ok((await raw('GET', '/api/spaces', undefined, T.staff)).spaces.some((s) => s.isDefault));
+});
+
+test('DB: 다시 열어도 회사 전용 계정을 전체 워크스페이스에 넣지 않음', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'ohabout-org-only-')), 'rooms.db');
+  let db = openDb(path);
+  const add = db.prepare(`INSERT INTO users (email, name, login_hash, kdf_salt, kdf_n, public_key, enc_private_key, sign_public_key, enc_sign_key, created_at, org_only)
+    VALUES (?, ?, 'h', 's', 1, 'p', 'e', 'sp', 'es', 'x', ?)`);
+  const only = Number(add.run('only@acme.example', 'only', 1).lastInsertRowid);
+  const open = Number(add.run('open@acme.example', 'open', 0).lastInsertRowid);
+  const def = db.prepare('SELECT id FROM spaces WHERE is_default = 1').get().id;
+  db.prepare('DELETE FROM space_members WHERE space_id = ?').run(def);
+  db.close();
+  db = openDb(path);
+  const member = (id) => !!db.prepare('SELECT 1 FROM space_members WHERE space_id = ? AND user_id = ?').get(def, id);
+  assert.equal(member(only), false);
+  assert.equal(member(open), true);
+  db.close();
 });
