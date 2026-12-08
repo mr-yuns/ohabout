@@ -672,6 +672,9 @@ export function workReadOnly(approval, own = {}) {
   return chatAccess(approval || '', own || {}).sandbox === 'read-only';
 }
 
+// Top-level Codex config keys with side effects that the sim isolation hook turns off (on top of isolationConfig).
+const SIM_CONFIG_OFF = Object.freeze({ notify: Object.freeze([]) });
+
 // testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): chat, work and question-own runs get isolationConfig(extras)
 // on top (the installed MCP servers, plugins, apps, hooks, memories, web search and project AGENTS.md off) plus only the file's MCP servers.
 // Summaries and question runs are isolated already and get no servers (like Claude, which denies MCP in question runs). null = unchanged.
@@ -720,7 +723,8 @@ export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs
     const config = { ...tuned.config, ...pinned, ...permissionsWith(readDirs, { denySensitive: investigating, cwd }), ...iso };
     options = { cwd, config, ...approval, developerInstructions: system };
   }
-  if (testIsolate && mode !== 'summary' && mode !== 'question') options = isolatedAiOptions('codex', options, { ...testIsolate, off: isolationConfig(extras) });
+  // notify: [] keeps the person's notify program (a top-level config key) from running on every sim turn with the turn's content.
+  if (testIsolate && mode !== 'summary' && mode !== 'question') options = isolatedAiOptions('codex', options, { ...testIsolate, off: { ...isolationConfig(extras), ...SIM_CONFIG_OFF } });
   // 질문 조사·할 일 제안·요약은 기록을 남기지 않는 일회용 스레드(Codex 앱 목록에 쌓이지 않게). 방의 세션은 내 대화·흐름 작업의 것 하나입니다.
   // noRecord(다른 사람의 글이 실리는 실행)는 그 밖의 실행에도 일회용을 겹쳐 겁니다.
   if (mode !== 'chat' || noRecord) options.ephemeral = true;
@@ -986,9 +990,19 @@ async function readOwnAccess(s, signal) {
   }
 }
 
+// Dev-only sim isolation (simHooks.mjs): the app's own safe values in place of the person's Codex config, like Claude's
+// followedClaudeUserMode. Codex's ask-each-time preset (read-only sandbox, approval on request) and the owner approves (no auto review).
+export const CODEX_SIM_ACCESS = Object.freeze({ ...codexPreset('read-only'), approvalsReviewer: 'user' });
+
+/** 따를 승인 값: 보통은 내 Codex 설정(readOwnAccess), sim 격리 훅이 켜져 있으면 설정을 읽지 않고 앱의 안전한 값(CODEX_SIM_ACCESS). */
+export async function followedCodexAccess(s, signal, iso = testIsolation()) {
+  if (iso) return { ...CODEX_SIM_ACCESS };
+  return readOwnAccess(s, signal);
+}
+
 /** 내 Codex 설정의 샌드박스·승인 방식(흐름 작업 확인 카드가 "기본 설정"이 묻지 않는 방식인지 볼 때, flowGate). 읽지 못하면 null. */
 export async function codexOwnAccess() {
-  try { return await readOwnAccess(await getServer()); } catch { return null; }
+  try { return await followedCodexAccess(await getServer()); } catch { return null; }
 }
 
 // 스레드 지침을 명시하면 Codex가 설정의 developer_instructions를 대체하므로 폴더의 값도 함께 적용합니다.
@@ -1346,7 +1360,8 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   // 내 비공개 대화·흐름 작업: 내 Codex 설정의 샌드박스·승인 방식·자동 검토(고른 승인 방식이 없을 때 그대로 다시 넘기고, 자동 검토는 늘 따름)
   // 기준 문서 조사(mine)도 고른 승인 방식이 없을 때 내 설정의 승인 방식·자동 검토를 따르므로 읽습니다.
   const brief = mode === 'question-own' && mine === true;
-  const own = mode === 'chat' || brief ? await readOwnAccess(s, signal) : {};
+  // Under the sim isolation hook the person's config is never read (followedCodexAccess → CODEX_SIM_ACCESS).
+  const own = mode === 'chat' || brief ? await followedCodexAccess(s, signal) : {};
   // 홈 대화는 스레드 고유 지침을 Codex에 맡깁니다. 첨부 안내는 사용자 메시지와 분리해 이 차례에만 전합니다.
   const personal = mode === 'chat' && foreign;
   let threadSystem = personal ? undefined : system;

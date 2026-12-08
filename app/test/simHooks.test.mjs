@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tapRunners, readSimHooks, isolatedAiOptions, testDocumentReader, acpMcpProblems, ACP_MCP_PATHS, ACP_INSTRUCTION_PATHS, FLOW_FAST, FLOW_FAST_SERVER, setTestIsolation, testIsolation, SIM_ISOLATION_LOG, simIsolationLogged } from '../electron/simHooks.mjs';
 import { claudeOptions, followedClaudeUserMode } from '../electron/ai/claude.mjs';
-import { codexThreadOptions } from '../electron/ai/codex.mjs';
+import { codexThreadOptions, followedCodexAccess, CODEX_SIM_ACCESS } from '../electron/ai/codex.mjs';
+import { wideTurn } from '../electron/flowGate.mjs';
 import { AcpPool } from '../electron/ai/acp.mjs';
 import { CHAT_PLATFORM_IDS, isAcpPlatform } from '../electron/agentPlatforms.mjs';
 import { FakeServer, fakeDisk } from './support/flowHarness.mjs';
@@ -468,4 +469,43 @@ test('orchestrator source: runAi and runAsk give every runner the room and the f
   }
   const flow = readFileSync(new URL('../electron/flowRunner.mjs', import.meta.url), 'utf8');
   assert.match(flow, /o\.runAsk\(snap\.me\.ai, \{ roomId, purpose: 'redo', prompt: reviseRowPrompt/);
+});
+
+test('I3: under the hook Codex never follows the person\'s own Codex config (approval, sandbox, reviewer, notify)', async () => {
+  // A fixture standing in for a personal Codex config (never the real one): the widest values plus a notify program.
+  const FIXTURE = { approval_policy: 'never', sandbox_mode: 'danger-full-access', approvals_reviewer: 'auto_review', notify: ['/fixture/notify'] };
+  let reads = 0;
+  const server = { request: async (method) => { reads++; assert.equal(method, 'config/read'); return { config: FIXTURE }; } };
+  // No hook: unchanged, the person's config is followed.
+  assert.deepEqual(await followedCodexAccess(server, undefined, null), { sandbox: 'danger-full-access', approvalPolicy: 'never', approvalsReviewer: 'auto_review' });
+  assert.equal(reads, 1);
+  // Hook: the config is not read at all; the app's own safe values (Codex's ask-each-time preset, the owner approves).
+  reads = 0;
+  assert.deepEqual(await followedCodexAccess(server, undefined, ISO), { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' });
+  assert.equal(reads, 0);
+  assert.ok(Object.isFrozen(CODEX_SIM_ACCESS));
+  const extras = { mcpServers: ['jira'], plugins: [] };
+  const own = await followedCodexAccess(server, undefined, ISO);
+  const chat = codexThreadOptions({ mode: 'chat', cwd: '/w', system: 'S', extras, own, testIsolate: ISO });
+  assert.equal(chat.approvalPolicy, 'on-request');
+  assert.equal(chat.approvalsReviewer, 'user');
+  assert.equal(chat.sandbox, 'read-only');
+  assert.deepEqual(chat.config.notify, [], 'the person\'s notify program never runs on a sim turn');
+  const work = codexThreadOptions({ mode: 'chat', work: true, cwd: '/w', system: 'S', extras, own, testIsolate: ISO });
+  assert.equal(work.approvalPolicy, 'on-request');
+  assert.equal(work.approvalsReviewer, 'user');
+  assert.equal(work.config.sandbox_mode, 'read-only');
+  assert.deepEqual(work.config.notify, []);
+  const brief = codexThreadOptions({ mode: 'question-own', mine: true, cwd: '/w', system: 'S', extras, own, testIsolate: ISO });
+  assert.equal(brief.approvalPolicy, 'on-request');
+  assert.deepEqual(brief.config.notify, []);
+  // No hook: no notify override (the person's own setting stays theirs in the real app).
+  assert.equal(codexThreadOptions({ mode: 'chat', cwd: '/w', system: 'S', extras }).config.notify, undefined);
+  // The flow gate reads the same access: the app's safe values are not a no-ask mode.
+  assert.equal(wideTurn('codex', {}, { own }), false);
+  // Wiring: the runner and the flow gate both go through followedCodexAccess.
+  const src = readFileSync(new URL('../electron/ai/codex.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const own = mode === 'chat' \|\| brief \? await followedCodexAccess\(s, signal\) : \{\};/);
+  assert.match(src, /export async function codexOwnAccess\(\) \{\n  try \{ return await followedCodexAccess\(await getServer\(\)\); \}/);
+  assert.doesNotMatch(src, /await readOwnAccess\(/);
 });

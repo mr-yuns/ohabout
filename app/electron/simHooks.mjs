@@ -98,7 +98,8 @@ const acpServer = (name, s) => (s.type === 'stdio' ? { name, command: s.command,
  * - claude (claudeOptions result): no setting sources (no CLAUDE.md, memory, hooks, plugins, user MCP), strict MCP config, no claude.ai
  *   connectors; MCP servers = the file's servers. Tool-less runs (summary, ask: tools []) keep their own servers (none, or the app's ohabout).
  * - codex (thread options): isolate.off = isolationConfig(installed extras) from codex.mjs turns the person's MCP servers, plugins, apps,
- *   hooks, memories, web search and project AGENTS.md off; then only the file's servers are added. The global ~/.codex/AGENTS.md still loads.
+ *   hooks, memories, web search and project AGENTS.md off (codex.mjs also adds notify: [] and never reads the person's approval, sandbox
+ *   or reviewer under the hook: CODEX_SIM_ACCESS); then only the file's servers are added. The global ~/.codex/AGENTS.md still loads.
  * - ACP platforms (session params { mcpServers }): the file's servers are added after the run's own (the app's ohabout for ask).
  */
 export function isolatedAiOptions(platform, base, isolate) {
