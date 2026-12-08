@@ -1150,14 +1150,17 @@ export class FlowRunner {
       if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
       const update = (patch) => o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, patch));
       if (soloOf(snap.members) || (entry.self === true && !entry.emptySeat && !Number.isSafeInteger(to))) {
-        // Solo (or self: I am the stage's only decider): nobody else to ask. A consult from a task joins that task's own question list (the same "@나" path as a solo work question).
+        // Solo (or self: I am the stage's only decider): nobody else to ask. It joins my own "@나" question list (the same card as a solo work
+        // question): a consult from a task joins that task's list; one without a to-do (brief, plan, review, or its to-do is gone) gets its own entry.
         const task = entry.taskId != null ? (snap.tasks || []).find((x) => x.id === entry.taskId && x.ownerId === o.me.id && !x.locked) : null;
-        if (task) {
-          const saved = o.logs.appendLog(roomId, { type: 'result', taskId: task.id, stageId: task.stageId, stageSeq: task.stageSeq || 0, title: task.title, ...(Number.isSafeInteger(task.revision) ? { revision: task.revision } : {}),
-            outcome: 'ask', share: '', questions: [{ toName: t('flow.panel.me'), text: consultBody(consult) }], notes: [], status: 'pending', text: t('notes.local.flowRun.askSelf', { title: short(task.title) }) });
-          o.emit('log', roomId, saved);
-          o.emit('flowReview', roomId, { kind: 'result', entry: saved, roomTitle: snap.room.title });
-        }
+        const questions = [{ toName: t('flow.panel.me'), text: consultBody(consult) }];
+        const saved = o.logs.appendLog(roomId, task
+          ? { type: 'result', taskId: task.id, stageId: task.stageId, stageSeq: task.stageSeq || 0, title: task.title, ...(Number.isSafeInteger(task.revision) ? { revision: task.revision } : {}),
+            outcome: 'ask', share: '', questions, notes: [], status: 'pending', consultId: entry.id, text: t('notes.local.flowRun.askSelf', { title: short(task.title) }) }
+          : { type: 'result', taskId: null, stageId: entry.stageId, stageSeq: Number(snap.room?.stageSeq) || 0, title: consult.issue,
+            outcome: 'ask', share: consult.why, questions, notes: [], status: 'pending', consultId: entry.id, text: t('notes.local.flowRun.askSelfConsult', { title: short(consult.issue) }) });
+        o.emit('log', roomId, saved);
+        o.emit('flowReview', roomId, { kind: 'result', entry: saved, roomTitle: snap.room.title });
         update({ status: 'self', issue: consult.issue, why: consult.why, options: consult.options });
         this.report(roomId);
         return this.state(roomId);
@@ -3398,6 +3401,20 @@ export class FlowRunner {
           if (e.code !== 'post_unavailable' && !GONE.has(e.code)) throw e;
           update({ status: 'unavailable', publishPending: false, reason: e.message });
         }
+        return void done();
+      }
+      // A consult asked to myself without a to-do (solo or self): answering or discarding stays in this Mac's log; there is no to-do to move.
+      if (entry.taskId == null && entry.consultId) {
+        if (action === 'discard') {
+          update({ status: 'discarded' });
+          return void done();
+        }
+        if (entry.outcome !== 'ask' || action !== 'answer') throw friendly(t('notes.local.flowRun.answerOrDiscard'));
+        const answer = String(edited?.answer || '').trim().slice(0, SELF_ANSWER_MAX);
+        if (!answer) throw friendly(t('notes.local.flowRun.answerRequired'));
+        update({ status: 'answered', answer, reason: '' });
+        const consult = o.logs.readLog(roomId).find((x) => x.id === entry.consultId && x.type === 'consult');
+        if (consult) o.emit('log', roomId, o.logs.updateLog(roomId, consult.id, { answer, answeredAt: new Date().toISOString() }));
         return void done();
       }
       if (action === 'discard') {

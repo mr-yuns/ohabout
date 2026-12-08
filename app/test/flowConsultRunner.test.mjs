@@ -110,6 +110,39 @@ test('self: I am the only decider of the stage → the draft goes to me, [보내
   assert.equal(server.messages.filter((m) => m.meta?.consult).length, 0);
 });
 
+test('solo: a consult drafted by the brief (no to-do) goes to my own "@나" list on [보내기]; answering or discarding it posts nothing', async (t) => {
+  const server = new FakeServer({ stages: STAGES(), guide: GUIDE, flow: true, members: [{ userId: 1, name: KIM.name, role: '' }] });
+  const ai = async (call) => (isBrief(call) ? BRIEF + json({ sources: [{ id: 'S1', status: 'read' }], consult: CONSULT({ to: KIM.name }) }) : PLAN);
+  const kim = startApp(server, KIM, { ai });
+  t.after(() => kim.orch.stop());
+  await kim.orch.flowPlan(1); await settle(kim);
+  const d = draftOf(kim);
+  assert.ok(d, 'the brief answer left a local draft');
+  assert.deepEqual([d.origin, d.to, d.solo, d.emptySeat], ['brief', null, true, false]);
+  const from = server.requests.length;
+  const s = await kim.orch.flowConsultSend(1, d.id, null, null, {});
+  assert.equal(s.consults.find((c) => c.id === d.id).status, 'self');
+  const ask = s.results.find((r) => r.consultId === d.id);
+  assert.ok(ask, 'the consult is in my own question list, not silently gone');
+  assert.deepEqual([ask.outcome, ask.status, ask.taskId ?? null, ask.stageId, ask.title], ['ask', 'pending', null, 's1', CONSULT().issue]);
+  assert.equal(ask.questions.length, 1);
+  assert.match(ask.questions[0].text, /앱에만 환불 화면/);
+  assert.match(ask.questions[0].text, /웹엔 안내 문구만/);
+  await kim.orch.resolveResult(1, ask.id, 'answer', { answer: 'A안으로 해요' });
+  const after = kim.state();
+  assert.equal(after.results.some((r) => r.id === ask.id), false, 'answered: it leaves the list');
+  assert.equal(kim.disk.logs.readLog(1).find((e) => e.id === ask.id).answer, 'A안으로 해요');
+  assert.equal(kim.disk.logs.readLog(1).find((e) => e.id === d.id).answer, 'A안으로 해요', 'the answer is kept on the consult too');
+  // Discard: a second one goes away without touching a to-do on the server.
+  kim.disk.logs.appendLog(1, { type: 'consult', status: 'draft', stageId: 's1', issue: '다른 것', why: '', options: CONSULT().options, quotes: [], solo: true, to: null });
+  const other = draftOf(kim);
+  const s2 = await kim.orch.flowConsultSend(1, other.id, null, null, { noGroundsShown: true });
+  const ask2 = s2.results.find((r) => r.consultId === other.id);
+  await kim.orch.resolveResult(1, ask2.id, 'discard');
+  assert.equal(kim.state().results.some((r) => r.id === ask2.id), false);
+  assert.deepEqual(writes(server, 1, from), [], 'nothing is written to the server');
+});
+
 test('asker answer IPC → consult_not_target surfaced', async (t) => {
   const { server, kim, park, lee } = await fixture(t);
   await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});

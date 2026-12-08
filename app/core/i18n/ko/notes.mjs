@@ -343,6 +343,7 @@ export default {
       rowAnswered: (p) => `「${p.title}」 할 일에 답이 왔어요. 이어서 진행해 주세요.`,
       rowStart: (p) => `「${p.title}」 할 일을 진행해 주세요.`,
       askSelf: (p) => `「${p.title}」 할 일이 막혀 내 답이 필요해요.`,
+      askSelfConsult: (p) => `「${p.title}」 정할 것이 있어 내 답이 필요해요.`,
       blockedNoAsker: (p) => `「${p.title}」 할 일이 막혔는데 물어볼 담당자를 찾지 못했어요.`,
       selfLater: (p) => `나에게 하는 질문은 다른 사람의 답을 받은 뒤 다시 물어요: ${p.text}`,
       blockedAsk: (p) => `「${p.title}」 할 일이 막혀 ${[].concat(p.names ?? []).map((n) => `${n} 님`).join(', ')}에게 물어보려고 해요.`,

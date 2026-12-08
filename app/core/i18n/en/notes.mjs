@@ -335,6 +335,7 @@ export default {
       rowAnswered: (p) => `An answer came in for the to-do "${p.title}". Please continue.`,
       rowStart: (p) => `Please work on the to-do "${p.title}".`,
       askSelf: (p) => `The to-do "${p.title}" is blocked and needs my answer.`,
+      askSelfConsult: (p) => `"${p.title}" needs my decision.`,
       blockedNoAsker: (p) => `The to-do "${p.title}" is blocked, but no one could be found to ask.`,
       selfLater: (p) => `Questions for me will be asked again after the others answer: ${p.text}`,
       blockedAsk: (p) => `The to-do "${p.title}" is blocked, so I'll ask ${[].concat(p.names ?? []).join(', ')}.`,
