@@ -17,10 +17,10 @@ export default {
     done: {
       approval: (p, h) => h.plural(p.n, { one: '# approval', other: '# approvals' }),
       read: (p, h) => h.plural(p.n, { one: 'Read # file', other: 'Read # files' }),
-      search: (p, h) => h.plural(p.n, { one: 'Searched code # time', other: 'Searched code # times' }),
+      search: (p, h) => h.plural(p.n, { one: 'Searched code', other: 'Searched code # times' }),
       command: (p, h) => h.plural(p.n, { one: 'Ran # command', other: 'Ran # commands' }),
       edit: (p, h) => h.plural(p.n, { one: 'Edited # file', other: 'Edited # files' }),
-      web: (p, h) => h.plural(p.n, { one: 'Searched the web # time', other: 'Searched the web # times' }),
+      web: (p, h) => h.plural(p.n, { one: 'Searched the web', other: 'Searched the web # times' }),
       mcp: (p, h) => h.plural(p.n, { one: 'Used a tool', other: 'Used tools # times' }),
       agent: (p, h) => h.plural(p.n, { one: 'Handed off to a sub-agent', other: 'Handed off to sub-agents # times' }),
       hook: (p, h) => h.plural(p.n, { one: 'Ran # hook', other: 'Ran # hooks' }),
