@@ -16,7 +16,7 @@ import { createAskSession } from '../electron/askTools.mjs';
 import { listenAskSocket } from '../electron/askMcp.mjs';
 import { dylibClosure } from '../electron/ai/macho.mjs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { SENSITIVE_GLOBS } from '../electron/ai/sensitive.mjs';
 import { copyAuth, expandPath, forgetSecrets, readInRun, sweepIsolation, isolatedEnv, isolationSupported, judgeSelfCheck, jwtClaims, knownSecrets, mergeFields, passes, pickJson, prepareIsolation, resolveLauncher, resolveSpec, rotatedToken, sameIdentity, sandboxProfile, sandboxSelfCheck, sbString, sensitiveRegexes, setIsolationRoot, tokenLike } from '../electron/ai/isolation.mjs';
@@ -117,6 +117,89 @@ test('실행 파일 풀기: 바이너리는 그대로, node 스크립트는 node
   const sh = join(d, 'run.sh');
   writeFileSync(sh, '#!/bin/sh\ncd /tmp && ./agent "$@"\n');
   assert.equal(resolveLauncher(sh), null);
+});
+
+// ── P4: 셸 런처가 같은 폴더의 번들 런타임으로 스크립트를 띄우는 꼴(Cursor). 벤더 스크립트를 복사하지 않고 같은 꼴로 짧게 만들어요.
+// 플랫폼 칸의 launch 힌트(이름은 런처의 실제 폴더 기준)로만 풀고, 하나라도 어긋나면 null(셸 스크립트 문구)이에요.
+const MACHO = Buffer.from([0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 1, 0, 0, 0, 0]);
+const HINT = { runtime: 'node', entry: 'index.js', flags: ['--disable-sigusr1', '--use-system-ca'], env: { AGENT_INVOKED_AS: 'agent' }, exec: ['rg'] };
+const bashLauncher = ({ runtime = 'node', entry = 'index.js', shebang = '#!/usr/bin/env bash' } = {}) => `${shebang}\nset -euo pipefail\nexport AGENT_INVOKED_AS="$(basename "$0")"\nSCRIPT_DIR="$(dirname "$(realpath "$0")")"\nNODE_BIN="$SCRIPT_DIR/${runtime}"\nNODE_FLAGS="--disable-sigusr1 --use-system-ca"\nif "$NODE_BIN" $NODE_FLAGS --version >/dev/null 2>&1; then\n  exec -a "$0" "$NODE_BIN" $NODE_FLAGS "$SCRIPT_DIR/${entry}" "$@"\nfi\nexec -a "$0" "$NODE_BIN" "$SCRIPT_DIR/${entry}" "$@"\n`;
+const put = (p, body, mode = 0o755) => { writeFileSync(p, body); chmodSync(p, mode); return p; };
+/** 판 폴더 안의 dist(런처·node·index.js·rg·askpass)와, 그 런처를 가리키는 bin 링크(Homebrew 꼴) */
+function agentBundle(o = {}) {
+  const d = realpathSync(mkdtempSync(join(root, 'bundle-')));
+  const dist = join(d, 'pkg-1.2.3', 'dist');
+  mkdirSync(dist, { recursive: true });
+  put(join(dist, 'agent'), o.script ?? bashLauncher(o));
+  put(join(dist, 'node'), MACHO);
+  put(join(dist, 'index.js'), 'console.log(1)\n', 0o644);
+  put(join(dist, 'rg'), MACHO);
+  put(join(dist, 'askpass'), '#!/bin/sh\necho x\n');
+  mkdirSync(join(d, 'bin'));
+  symlinkSync(join(dist, 'agent'), join(d, 'bin', 'agent'));
+  const outside = mkdtempSync(join(root, 'outside-'));
+  return { d, dist, link: join(d, 'bin', 'agent'), outside };
+}
+
+test('P4 런처 힌트: bash 런처 + 같은 폴더의 Mach-O 런타임 + entry 는 그 런타임과 앞 인자(플래그·entry)로 풀어요(힌트 없으면 지금처럼 null)', () => {
+  const b = agentBundle();
+  const calls = [];
+  const versionOk = (cmd, args) => { calls.push([cmd, args]); return true; };
+  assert.equal(resolveLauncher(b.link, { versionOk }), null, '힌트가 없으면 셸 스크립트라 받지 않아요');
+  assert.equal(calls.length, 0);
+  const l = resolveLauncher(b.link, { launch: HINT, versionOk });
+  assert.ok(l, '힌트가 맞으면 풀어요');
+  assert.equal(l.command, join(b.dist, 'node'));
+  assert.deepEqual(l.prefix, ['--disable-sigusr1', '--use-system-ca', join(b.dist, 'index.js')]);
+  assert.deepEqual(l.env, { AGENT_INVOKED_AS: 'agent' });
+  assert.deepEqual(l.exec, [join(b.dist, 'node'), join(b.dist, 'rg')], '실행 허용은 런타임과 힌트의 번들 실행 파일만(askpass 등 폴더째 열지 않음)');
+  assert.equal(l.execDirs, undefined);
+  assert.deepEqual(l.read, [b.dist, dirname(b.dist)], '읽기는 그 폴더와 한 단계 위(바이너리 갈래와 같음)');
+  assert.deepEqual(calls, [[join(b.dist, 'node'), ['--disable-sigusr1', '--use-system-ca', '--version']]], '쓰기 전에 격리 밖에서 런타임 <플래그> --version 을 한 번 확인해요');
+  // 런처를 직접 가리켜도(링크 아님) 같아요
+  assert.equal(resolveLauncher(join(b.dist, 'agent'), { launch: HINT, versionOk }).command, join(b.dist, 'node'));
+  // /bin/sh 런처도 같은 규칙
+  const sh = agentBundle({ shebang: '#!/bin/sh' });
+  assert.equal(resolveLauncher(sh.link, { launch: HINT, versionOk }).command, join(sh.dist, 'node'));
+});
+
+test('P4 런처 힌트: 확인 하나라도 어긋나면 null(닫힘)', () => {
+  const ok = () => true;
+  const none = (b, why, launch = HINT, versionOk = ok) => assert.equal(resolveLauncher(b.link, { launch, versionOk }), null, why);
+  assert.ok(resolveLauncher(agentBundle().link, { launch: HINT, versionOk: ok }), '대조: 바꾸지 않은 묶음은 풀려요(아래는 하나씩만 어긋나게)');
+  // 런타임
+  { const b = agentBundle(); put(join(b.dist, 'node'), '#!/bin/sh\nexec /usr/bin/true\n'); none(b, '런타임이 스크립트'); }
+  { const b = agentBundle(); put(join(b.dist, 'node'), 'console.log(1)\n'); none(b, '런타임이 Mach-O 가 아님'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'node')); none(b, '런타임이 없음'); }
+  { const b = agentBundle(); chmodSync(join(b.dist, 'node'), 0o644); none(b, '런타임에 실행 권한이 없음'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'node')); symlinkSync(put(join(b.outside, 'node'), MACHO), join(b.dist, 'node')); none(b, '런타임이 폴더 밖을 가리키는 링크'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'node')); mkdirSync(join(b.dist, 'node')); none(b, '런타임이 폴더'); }
+  // entry
+  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); none(b, 'entry 가 없음'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); symlinkSync(put(join(b.outside, 'evil.js'), 'x', 0o644), join(b.dist, 'index.js')); none(b, 'entry 가 폴더 밖을 가리키는 링크'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'index.js')); mkdirSync(join(b.dist, 'index.js')); none(b, 'entry 가 폴더'); }
+  // 스크립트 글
+  none(agentBundle({ runtime: 'nodejs' }), '스크립트에 런타임 이름이 없음(/nodejs 는 /node 가 아님)');
+  none(agentBundle({ runtime: 'node_modules' }), '스크립트에 런타임 이름이 없음(/node_modules 는 /node 가 아님)');
+  none(agentBundle({ entry: 'main.js' }), '스크립트에 entry 이름이 없음');
+  none(agentBundle({ script: '#!/usr/bin/env python3\n# $SCRIPT_DIR/node "$SCRIPT_DIR/index.js"\n' }), 'bash·sh 가 아닌 스크립트');
+  none(agentBundle({ script: '#!/usr/bin/env zsh\nexec "$SCRIPT_DIR/node" "$SCRIPT_DIR/index.js" "$@"\n' }), 'zsh 런처');
+  none(agentBundle({ runtime: './node' }), '이름은 파일 이름 하나만(같은 파일을 가리켜도 ./ 꼴은 받지 않아요)', { ...HINT, runtime: './node' });
+  // 번들 실행 파일(exec 힌트)
+  { const b = agentBundle(); rmSync(join(b.dist, 'rg')); none(b, 'exec 힌트 파일이 없음'); }
+  { const b = agentBundle(); put(join(b.dist, 'rg'), '#!/bin/sh\n'); none(b, 'exec 힌트 파일이 스크립트'); }
+  { const b = agentBundle(); rmSync(join(b.dist, 'rg')); symlinkSync(put(join(b.outside, 'rg'), MACHO), join(b.dist, 'rg')); none(b, 'exec 힌트 파일이 폴더 밖 링크'); }
+  // --version 확인 실패
+  none(agentBundle(), '런타임 <플래그> --version 이 0 으로 끝나지 않음', HINT, () => false);
+  // 힌트 모양
+  const b = agentBundle();
+  for (const [why, launch] of [
+    ['런타임 이름에 ..', { ...HINT, runtime: '../node' }], ['런타임 이름에 폴더', { ...HINT, runtime: 'bin/node' }], ['런타임이 절대 경로', { ...HINT, runtime: join(b.dist, 'node') }],
+    ['entry 이름에 폴더', { ...HINT, entry: 'lib/index.js' }], ['entry 가 비었음', { ...HINT, entry: '' }], ['exec 힌트가 절대 경로', { ...HINT, exec: ['/usr/bin/true'] }],
+    ['exec 힌트가 배열이 아님', { ...HINT, exec: 'rg' }], ['플래그 모양이 다름(값 붙임)', { ...HINT, flags: ['--inspect=0.0.0.0:9229'] }], ['짧은 플래그', { ...HINT, flags: ['-e'] }],
+    ['플래그가 배열이 아님', { ...HINT, flags: '--disable-sigusr1' }], ['변수 이름이 다름', { ...HINT, env: { 'bad-name': 'x' } }], ['변수 값이 글자가 아님', { ...HINT, env: { X: 1 } }],
+    ['힌트가 배열', []], ['힌트가 글자', 'node'],
+  ]) none(b, why, launch);
 });
 
 test('로그인 칸: JSON 은 고른 칸(점 경로)만, Claude 는 갱신 토큰·MCP 토큰을 옮기지 않아요(순수)', () => {
@@ -663,6 +746,130 @@ test('재검토 A: 격리 코드에는 실행 뒤 임시 키체인 경로를 sec
   assert.equal((src.match(/'delete-keychain'/g) || []).length, 1, '만들다 실패했을 때(안전 실행 전)만');
   assert.ok(!/keychainRead\([^)]*a\.to/.test(src), '실행 뒤 임시 키체인을 읽지 않아요');
   assert.ok(!/readOr\(a\.to\)|sqliteSnap\(a\.to/.test(src), 'run 폴더 안 파일은 readInRun 으로만');
+});
+
+// ── P4: 한 실행의 같은 임시 키체인에 항목 둘(Cursor 의 접근·갱신 토큰). security 는 가짜(keychainDeps)로만 불러요(실제 키체인을 건드리지 않음).
+const fakeKeychain = (keychainDeps, { values = {}, addOk = () => true, list = [] } = {}) => {
+  const calls = [];
+  Object.assign(keychainDeps, {
+    read: async (ref) => { calls.push(['read', ref.service, ref.account]); return Object.hasOwn(values, ref.service) ? values[ref.service] : null; },
+    run: async (args) => { calls.push(['run', ...(args[0] === 'create-keychain' ? [args[0], args[1], '<pass>', ...args.slice(3)] : args)]); return args[0] === 'list-keychains' && args.length === 3 ? list.map((p) => `    "${p}"`).join('\n') : ''; },
+    stdin: async (line) => { calls.push(['stdin', line]); return addOk(line); },
+  });
+  return calls;
+};
+const hex = (s) => Buffer.from(s, 'utf8').toString('hex');
+const tempRun = () => join(root, 'runs', `run-${Math.random().toString(16).slice(2, 10)}`, 'home');
+
+test('P4 키체인: 항목 하나(Antigravity 칸)는 예전과 똑같이 불러요(만들기 → 설정 → 넣기 → 검색 목록 되돌리기)', async () => {
+  const { keychainDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const tempHome = tempRun();
+  const file = join(tempHome, 'Library/Keychains/login.keychain-db');
+  const login = '/Users/me/Library/Keychains/login.keychain-db';
+  const calls = fakeKeychain(keychainDeps, { values: { gemini: 'go-keyring-base64:eyJ0b2tlbiI6InQifQ==' }, list: [login, file] });
+  try {
+    const out = await copyAuth(resolveSpec('antigravity', { home: '/Users/me', tempHome }).auth, 'Antigravity');
+    assert.equal(out.length, 1);
+    assert.deepEqual(calls, [
+      ['read', 'gemini', 'antigravity'],
+      ['run', 'create-keychain', '-p', '<pass>', file],
+      ['run', 'set-keychain-settings', file],
+      ['stdin', `add-generic-password -A -a "antigravity" -s "gemini" -X ${hex('go-keyring-base64:eyJ0b2tlbiI6InQifQ==')} "${file}"`],
+      ['run', 'list-keychains', '-d', 'user'],
+      ['run', 'list-keychains', '-d', 'user', '-s', login],
+    ]);
+    // 넣기에 실패하면 지금처럼 그 자리에서 만든 키체인을 지우고 실패로 닫아요
+    const failed = fakeKeychain(keychainDeps, { values: { gemini: 'v' }, addOk: () => false });
+    await assert.rejects(copyAuth(resolveSpec('antigravity', { home: '/Users/me', tempHome: tempRun() }).auth), (e) => e.code === 'isolation');
+    assert.deepEqual(failed.filter((c) => c[0] === 'run').map((c) => c[1]), ['create-keychain', 'set-keychain-settings', 'delete-keychain', 'list-keychains']);
+  } finally { Object.assign(keychainDeps, prev); }
+});
+
+test('P4 키체인: Cursor 칸의 두 항목은 같은 임시 키체인 하나에 들어가요(만들기는 한 번, 넣기는 두 번)', async () => {
+  const { keychainDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const tempHome = tempRun();
+  const file = join(tempHome, 'Library/Keychains/login.keychain-db');
+  const at = 'at-Xk3Lm9Qw2Er8Ty5Ui1Op7As4Df0Gh6';
+  const rt = 'rt-Zx8Cv2Bn5Mq9Wl3Ek7Rj1Tp4Ys6';
+  const calls = fakeKeychain(keychainDeps, { values: { 'cursor-access-token': at, 'cursor-refresh-token': rt } });
+  try {
+    forgetSecrets();
+    const out = await copyAuth(resolveSpec('cursor', { home: '/Users/me', tempHome }).auth, 'Cursor');
+    assert.deepEqual(out.map((a) => a.keychain?.service).filter(Boolean), ['cursor-access-token', 'cursor-refresh-token']);
+    assert.equal(calls.filter((c) => c[1] === 'create-keychain').length, 1, '같은 실행의 같은 키체인은 한 번만 만들어요');
+    assert.deepEqual(calls.filter((c) => c[0] === 'stdin').map((c) => c[1]), [
+      `add-generic-password -A -a "cursor-user" -s "cursor-access-token" -X ${hex(at)} "${file}"`,
+      `add-generic-password -A -a "cursor-user" -s "cursor-refresh-token" -X ${hex(rt)} "${file}"`,
+    ]);
+    assert.ok(!calls.some((c) => c[1] === 'delete-keychain'));
+    assert.ok(knownSecrets().includes(at) && knownSecrets().includes(rt), '옮긴 토큰은 봇 답 검사(known)에 넘겨요');
+    // 두 번째 넣기가 실패하면 실패로 닫아요(이미 만든 키체인은 run 폴더와 함께 지워요: delete-keychain 을 부르지 않음)
+    const second = fakeKeychain(keychainDeps, { values: { 'cursor-access-token': at, 'cursor-refresh-token': rt }, addOk: (line) => !line.includes('cursor-refresh-token') });
+    await assert.rejects(copyAuth(resolveSpec('cursor', { home: '/Users/me', tempHome: tempRun() }).auth), (e) => e.code === 'isolation');
+    assert.ok(!second.some((c) => c[1] === 'delete-keychain'));
+    // 다른 자리(to)면 따로 만들고, 다른 실행(copyAuth 한 번)은 같은 경로라도 새로 만들어요
+    const twoFiles = fakeKeychain(keychainDeps, { values: { a: 'v1', b: 'v2' } });
+    const base = tempRun();
+    await copyAuth([{ keychain: { service: 'a', account: 'u' }, store: 'keychain', to: join(base, 'k1.keychain-db') }, { keychain: { service: 'b', account: 'u' }, store: 'keychain', to: join(base, 'k2.keychain-db') }]);
+    assert.equal(twoFiles.filter((c) => c[1] === 'create-keychain').length, 2);
+    const again = fakeKeychain(keychainDeps, { values: { a: 'v1' } });
+    const one = [{ keychain: { service: 'a', account: 'u' }, store: 'keychain', to: join(base, 'k3.keychain-db') }];
+    await copyAuth(one); await copyAuth(one);
+    assert.equal(again.filter((c) => c[1] === 'create-keychain').length, 2, '같은 실행 안에서만 이어 넣어요');
+    // 로그인 전(항목 없음)은 지금처럼 로그인이 필요하다고 닫아요
+    fakeKeychain(keychainDeps, { values: {} });
+    await assert.rejects(copyAuth(resolveSpec('cursor', { home: '/Users/me', tempHome: tempRun() }).auth), (e) => e.code === 'isolation' && /로그인/.test(e.message));
+  } finally { Object.assign(keychainDeps, prev); forgetSecrets(); }
+});
+
+test('P4 Cursor 칸: launch 힌트(상대 이름만·판 폴더 없음)와 키체인 두 항목(같은 임시 키체인, 돌려놓기 없음), 다른 플랫폼에는 힌트가 없어요(순수)', () => {
+  const cursor = AGENT_PLATFORMS.find((p) => p.id === 'cursor').isolation;
+  assert.deepEqual(cursor.launch, { runtime: 'node', entry: 'index.js', flags: ['--disable-sigusr1', '--use-system-ca'], env: { CURSOR_INVOKED_AS: 'cursor-agent' }, exec: ['rg'] });
+  assert.ok(!JSON.stringify(cursor.launch).includes('/'), '경로 없이 이름만');
+  assert.ok(!/\d{4}\.\d{1,2}\.\d{1,2}|Caskroom|homebrew/i.test(JSON.stringify(cursor)), '판·설치 폴더 이름 없음');
+  const kc = cursor.auth.filter((a) => a.keychain);
+  assert.deepEqual(kc.map((a) => a.keychain), [{ service: 'cursor-access-token', account: 'cursor-user' }, { service: 'cursor-refresh-token', account: 'cursor-user' }]);
+  for (const a of kc) {
+    assert.equal(a.store, 'keychain');
+    assert.equal(a.to, 'Library/Keychains/login.keychain-db', '같은 임시 키체인(임시 홈의 기본 키체인 자리)');
+    assert.equal(a.sync, undefined, '토큰 모양을 확인하기 전에는 돌려놓지 않아요');
+    assert.ok(!a.optional);
+  }
+  assert.ok(cursor.mach.includes('keychain') && cursor.exec.includes('/usr/bin/security'));
+  assert.ok(cursor.auth.some((a) => a.from === '~/.cursor/cli-config.json'), '설정 파일은 그대로');
+  const spec = resolveSpec('cursor', { home: '/Users/me', tempHome: '/private/tmp/run/home' });
+  assert.equal(spec.keychain, true);
+  for (const p of AGENT_PLATFORMS) if (p.id !== 'cursor') assert.equal(p.isolation.launch, undefined, p.id);
+});
+
+test('P4 prepareIsolation: Cursor 꼴 런처는 힌트로 풀어 sandbox-exec 아래 런타임을 바로 띄우고, 번들 rg 만 실행을 열어요(가짜 키체인·가짜 --version)', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { keychainDeps, launcherDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const prevL = { ...launcherDeps };
+  fakeKeychain(keychainDeps, { values: { 'cursor-access-token': 'at-1', 'cursor-refresh-token': 'rt-1' } });
+  const versions = [];
+  launcherDeps.versionOk = (cmd, args) => { versions.push([cmd, args]); return true; };
+  const b = agentBundle();
+  const home = mkdtempSync(join(root, 'home-'));
+  try {
+    const iso = await prepareIsolation('cursor', { bin: b.link, home });
+    try {
+      const w = iso.wrap(['--disable-auto-update', 'acp']);
+      assert.deepEqual(w.args, ['-f', iso.profilePath, join(b.dist, 'node'), '--disable-sigusr1', '--use-system-ca', join(b.dist, 'index.js'), '--disable-auto-update', 'acp']);
+      assert.equal(iso.env.CURSOR_INVOKED_AS, 'cursor-agent');
+      assert.ok(iso.exec.includes(join(b.dist, 'rg')) && !iso.exec.includes(join(b.dist, 'askpass')) && iso.exec.includes('/usr/bin/security'));
+      assert.ok(!/\(allow process-exec[^\n]*subpath/.test(iso.profile), '폴더째 실행을 열지 않아요');
+      assert.ok(/\(allow process-exec [^\n]*"[^"]*\/dist\/rg"/.test(iso.profile));
+      assert.equal(iso.keychain, true);
+      assert.deepEqual(versions, [[join(b.dist, 'node'), ['--disable-sigusr1', '--use-system-ca', '--version']]]);
+    } finally { await iso.cleanup(); }
+    // 확인이 실패하면 지금처럼 셸 스크립트 문구로 닫혀요
+    launcherDeps.versionOk = () => false;
+    await assert.rejects(prepareIsolation('cursor', { bin: b.link, home }), (e) => e.code === 'isolation' && /셸 스크립트/.test(e.message));
+  } finally { Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL); }
 });
 
 // ── 2b 재검토 D: Codex 돌려놓기는 원본이 링크면 쓰지 않아요(이름 바꾸기로 링크가 일반 파일이 되지 않게)

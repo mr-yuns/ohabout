@@ -10,7 +10,8 @@ import { t } from '../core/i18n/index.mjs';
 
 const acp = (args, env = {}) => ({ args, env });
 // 안전 실행(ai/isolation.mjs) 칸: auth(임시 홈에 복사할 로그인 정보), read(더 읽을 경로), link(임시 홈 같은 자리에 둘 읽기 전용 링크), exec(더 실행할 파일), env(덮어쓸 변수, $HOME 은 임시 홈·$TMP 는 임시 폴더), pass(바깥에서 넘길 변수 이름, 끝 * 는 앞부분), mach(더 열 서비스, 'keychain' 은 키체인), net(더 열 연결, 'localhost')
-const iso = ({ auth = [], read = [], link = [], exec = [], env = {}, pass = [], mach = [], net = [] } = {}) => ({ auth, read, link, exec, env, pass, mach, net });
+// launch(있을 때만): 셸 런처가 같은 폴더의 번들 런타임으로 스크립트를 띄우는 CLI 를 셸 없이 띄울 힌트 { runtime, entry, flags, env, exec }. 이름은 런처의 실제 폴더 기준 파일 이름 하나(경로·판 이름 없음). 확인은 isolation.mjs hintedLauncher.
+const iso = ({ auth = [], read = [], link = [], exec = [], env = {}, pass = [], mach = [], net = [], launch = null } = {}) => ({ auth, read, link, exec, env, pass, mach, net, ...(launch ? { launch } : {}) });
 // 로그인 파일 하나(없어도 실행은 해 보고, 플랫폼이 로그인이 필요하다고 알림). 이 Mac 에서 확인하지 않은 플랫폼은 공개 자료의 기본 위치예요.
 // 터미널로 여는 CLI 는 봇·일회용 실행에 쓰이지 않아 격리 칸이 비어 있어요(안전 실행으로 띄우지 않음).
 const TERMINAL_ISO = Object.freeze({ auth: [], read: [], link: [], exec: [], env: {}, pass: [], mach: [], net: [], none: true });
@@ -30,7 +31,17 @@ export const AGENT_PLATFORMS = [
       sync: { fields: ['tokens.id_token', 'tokens.access_token', 'tokens.refresh_token'], stamp: 'last_refresh',
         identity: { jwt: ['tokens.id_token', 'tokens.access_token'], claims: [['sub'], ['email'], ['https://api.openai.com/auth', 'chatgpt_account_id'], ['https://api.openai.com/auth', 'chatgpt_user_id'], ['https://api.openai.com/profile', 'email']] } } }], env: { CODEX_HOME: '$HOME/.codex' }, pass: ['OPENAI_*', 'AZURE_OPENAI_*'] }) },
   // ── 앱 대화(ACP)
-  { id: 'cursor', label: 'Cursor', maker: 'Cursor', cmd: 'cursor-agent', homepage: 'https://cursor.com/cli', connect: 'acp', acp: acp(['--disable-auto-update', 'acp']), login: 'cursor-agent login', isolation: iso({ auth: [file('~/.cursor/cli-config.json')], pass: ['CURSOR_API_KEY'] }) },
+  { id: 'cursor', label: 'Cursor', maker: 'Cursor', cmd: 'cursor-agent', homepage: 'https://cursor.com/cli', connect: 'acp', acp: acp(['--disable-auto-update', 'acp']), login: 'cursor-agent login',
+    // cursor-agent 는 bash 런처가 같은 폴더의 번들 node 로 index.js 를 띄워요(exec "$SCRIPT_DIR/node" --disable-sigusr1 --use-system-ca "$SCRIPT_DIR/index.js"). launch 힌트로 셸 없이 띄우고,
+    // 읽기·찾기 도구가 쓰는 번들 rg 만 실행을 열어요(cursor-askpass 등 나머지는 열지 않음).
+    // 로그인은 키체인(account cursor-user, 접근·갱신 토큰)에만 있어요. 두 항목을 같은 임시 키체인 하나에 넣어요(로그인 상태는 두 토큰이 다 있어야 됨).
+    // 토큰 모양·계정 표지를 확인하기 전이라 돌려놓지 않아요(sync 없음). 임시 키체인은 실행 뒤 읽지 않아요(Antigravity 칸과 같은 까닭).
+    isolation: iso({
+      auth: [file('~/.cursor/cli-config.json'),
+        { keychain: { service: 'cursor-access-token', account: 'cursor-user' }, store: 'keychain', to: 'Library/Keychains/login.keychain-db' },
+        { keychain: { service: 'cursor-refresh-token', account: 'cursor-user' }, store: 'keychain', to: 'Library/Keychains/login.keychain-db' }],
+      launch: { runtime: 'node', entry: 'index.js', flags: ['--disable-sigusr1', '--use-system-ca'], env: { CURSOR_INVOKED_AS: 'cursor-agent' }, exec: ['rg'] },
+      mach: ['keychain'], exec: ['/usr/bin/security'], pass: ['CURSOR_API_KEY'] }) },
   { id: 'copilot', label: 'GitHub Copilot', maker: 'GitHub', cmd: 'copilot', homepage: 'https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli', connect: 'acp', acp: acp(['--acp']), login: 'copilot', isolation: iso({ auth: [file('~/.copilot/config.json')], pass: ['GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_*'] }) },
   { id: 'gemini', label: 'Gemini CLI', maker: 'Google', cmd: 'gemini', homepage: 'https://github.com/google-gemini/gemini-cli', connect: 'acp', acp: acp(['--experimental-acp']), login: 'gemini', isolation: iso({ auth: [file('~/.gemini/oauth_creds.json'), file('~/.gemini/google_accounts.json')], pass: ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_GENAI_USE_VERTEXAI'] }) },
   { id: 'antigravity', label: 'Antigravity', maker: 'Google', cmd: 'agy', homepage: 'https://antigravity.google/docs/getting-started?tab=cli', connect: 'acp', acp: acp(['acp'], { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }), login: 'agy',
