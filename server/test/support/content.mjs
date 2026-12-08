@@ -48,8 +48,8 @@ export const TEXT_MAX = 20000; // 글 하나의 글자 수(서버는 잠긴 크�
 export const GUIDE_MAX = 100000; // 방별 AI 지침 글자 수
 export const FILE_MAX = 20 * 1024 * 1024; // 첨부 파일 하나(잠그기 전 크기)
 export const TASK_TITLE_MAX = 200; // 할 일 한 줄
-// 완료 글은 담당자가 편집한 결과에 할 일 제목과 고정 안내 두 줄(doneBody)을 더해 게시합니다.
-const COMPLETION_BODY_MAX = TEXT_MAX + TASK_TITLE_MAX + 64;
+// 완료 글은 담당자가 편집한 결과에 할 일 제목과 고정 안내 두 줄(doneBody, 쓴 사람의 언어)을 더해 게시합니다. 여유분은 어느 언어 팩의 고정 글도 들어가게(app/test/l10nWriterLangFlow.test.mjs).
+export const COMPLETION_BODY_MAX = TEXT_MAX + TASK_TITLE_MAX + 256;
 export const TASK_NOTE_MAX = 2000; // 할 일의 작업 메모·결과 요약·막힌 이유 각각의 최대 길이
 const TASK_HANDOFF_MAX = 4000; // 끝낸 할 일의 "넘길 내용"(다음 담당자가 이어서 일할 수 있게 적은 전체 내용)
 export const PASS_NOTE_MAX = 200; // "이 단계에서 할 일 없음" 표시의 이유 한 줄

@@ -822,7 +822,7 @@ test('검증 단계의 완료는 실행 증거가 없으면 확인 대기, 있�
   assert.equal(taskOf(server, '잡 업로드 확인').handoff, '키 목록\n\n실행 증거:\nnode check.mjs → .exit.json 생성');
 });
 
-test('Mac 이 영어여도 구성원이 보는 칸은 한국어: 넘길 내용의 "실행 증거" 머리말, 질문을 올리지 못한 반환 사유', async () => {
+test('구성원이 보는 칸은 쓴 사람(이 Mac)의 언어: 영어 Mac 이면 넘길 내용의 "실행 증거" 머리말과 질문을 올리지 못한 반환 사유가 통째로 영어', async () => {
   const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
   const before = getLocale();
   setLocale('en');
@@ -834,16 +834,17 @@ test('Mac 이 영어여도 구성원이 보는 칸은 한국어: 넘길 내용�
     await settle(kim);
     await kim.orch.resolvePlan(1, kim.state().plans[0].id, 'approve');
     await until(() => taskOf(server, '잡 업로드 확인')?.status === 'done', '증거 있는 검증은 승인됨');
-    assert.equal(taskOf(server, '잡 업로드 확인').handoff, '키 목록\n\n실행 증거:\nnode check.mjs → .exit.json 생성');
+    assert.equal(taskOf(server, '잡 업로드 확인').handoff, '키 목록\n\nRun evidence:\nnode check.mjs → .exit.json 생성');
 
     const other = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE });
-    other.failQuestions = Object.assign(new Error('AI끼리 이어지는 질문(3번)을 넘었어요. 사람이 이어 주세요.'), { status: 429, code: 'hop_limit' });
+    // 서버는 요청 언어(Accept-Language: 이 Mac 의 언어)로 오류 글을 줘요
+    other.failQuestions = Object.assign(new Error('Too many AI-to-AI questions in a row. A person needs to continue.'), { status: 429, code: 'hop_limit' });
     const lee = startApp(other, KIM, { ai: script({ plan: () => PLAN('취소 정책 정리'), work: () => '[상태] 막힘\n[결과] 범위가 정해지지 않았어요.\n[질문]\n- @박디자인: 화면이 따로 있나요?\n[메모] -' }) });
     await lee.orch.sync();
     await settle(lee);
     await lee.orch.resolvePlan(1, lee.state().plans[0].id, 'approve');
     await settle(lee);
-    assert.match(other.tasks[0].returnReason, /범위가 정해지지 않았어요\.\n박디자인 님에게 질문을 올리지 못했어요\. /);
+    assert.equal(other.tasks[0].returnReason, '범위가 정해지지 않았어요.\nCouldn\'t post the question to 박디자인. Too many AI-to-AI questions in a row. A person needs to continue.');
   } finally { setLocale(before); }
 });
 

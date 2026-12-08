@@ -5,7 +5,8 @@ import { STAGE_ROLES_MAX, advanceState, advanceTurn, canActOnStage, claimOf, flo
 import { plainPreview } from '../../electron/plainText.mjs';
 import { blocksStart, flowStartText } from '../../core/flowStart.mjs';
 import { josa } from '../../core/roomTerms.mjs';
-import { has, koT, t } from '../../core/i18n/index.mjs';
+import { has, i18nFor, t } from '../../core/i18n/index.mjs';
+import { LOCALES } from '../../core/i18n/packs.mjs';
 import { tTable } from './tTable.js';
 
 export const OPEN_STATUS = ['todo', 'doing', 'waiting'];
@@ -607,15 +608,18 @@ export function addRole(roles, text) {
  */
 export const heldText = (held) => (typeof held === 'string' && held.startsWith('@') && has(`notes.local.flow.held.${held.slice(1)}`) ? t(`notes.local.flow.held.${held.slice(1)}`) : String(held || ''));
 /**
- * 제안의 보류 줄(entry.held) 하나를 보는 사람 언어로. 앱이 붙인 낱말은 한국어로 저장돼요(조건 답·AI 프롬프트에 다시 들어가서, electron/flow.mjs parsePlan·flowRunner).
- * 그 낱말만 사전으로 바꾸고, AI 가 쓴 줄은 그대로예요. 조건 답을 보낼 때는 저장된 줄 그대로 써야 해요(이 함수는 보이기만).
+ * 제안의 보류 줄(entry.held) 하나를 보는 사람 언어로. 앱이 붙인 낱말은 쓴 때의 언어로 저장돼요(electron/flow.mjs parsePlan·flowRunner, 옛 줄은 한국어).
+ * 등록된 모든 언어의 그 낱말과 견줘 알아보고 사전으로 바꾸며, AI 가 쓴 줄은 그대로예요. 조건 답을 보낼 때는 저장된 줄 그대로 써야 해요(이 함수는 보이기만).
  */
 export function heldLineText(line) {
   const s = String(line ?? '');
-  if (s === koT('notes.local.flow.heldCredential')) return t('notes.local.flow.heldCredential');
+  const packs = LOCALES.map(i18nFor).filter(Boolean);
+  if (packs.some((p) => s === p.t('notes.local.flow.heldCredential'))) return t('notes.local.flow.heldCredential');
   for (const k of ['heldDecision', 'heldEnv']) {
-    const ko = `| ${koT(`notes.local.flowRun.${k}`)}`;
-    if (s.endsWith(ko)) return `${s.slice(0, -ko.length)}| ${t(`notes.local.flowRun.${k}`)}`;
+    for (const p of packs) {
+      const tail = `| ${p.t(`notes.local.flowRun.${k}`)}`;
+      if (s.endsWith(tail)) return `${s.slice(0, -tail.length)}| ${t(`notes.local.flowRun.${k}`)}`;
+    }
   }
   return s;
 }

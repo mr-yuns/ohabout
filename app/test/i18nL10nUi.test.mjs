@@ -112,3 +112,12 @@ test('찾기 결과 조각·스레드 미리보기·신고 발췌: 보는 사람
   assert.equal(m.messageReport(note, 7, en).text, EN_TEXT);
   assert.equal(m.messageReport(note, 7, ko).text, KO_TEXT);
 });
+
+test('찾기 결과 조각: 영어로 저장된 번역 칸 글(lang en)은 저장된 언어로 견줘요', () => {
+  const en = m.createI18n('en').t;
+  const ko = m.createI18n('ko').t;
+  const hit = { body: EN_TEXT, l10n: { ...l10n, lang: 'en' } };
+  assert.ok(m.hitSnippet(hit, 'Dana', en).includes('undo')); // 저장된 글과 같으면 색인 조각
+  assert.ok(m.hitSnippet(hit, 'Dana', ko).includes(KO_TEXT)); // 한국어로 보는 사람은 한국어 조각
+  assert.ok(m.hitSnippet(hit, 'undo', ko).includes('undo')); // 한국어 글에 없는 말은 색인(영어) 조각
+});
