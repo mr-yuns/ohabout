@@ -6,7 +6,7 @@
 //   remote.mac                        지금 요청을 보낼 Mac(고른 Mac, 없으면 가장 최근에 쓴 켜진 Mac). 없으면 null
 //   remote.pickMac(sid|null)          보낼 Mac 고르기(null 이면 자동)
 //   remote.macGen                     보낼 Mac 이 (다시) 켜질 때마다 1씩 오름. Mac 앱이 다시 시작돼 같은 Mac 이 꺼졌다 켜진 것도 셈(화면이 목록을 다시 받는 신호)
-//   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
+//   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, available?, login?, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
 //   remote.solo.list()/history(key, cursor)/read(key)/start(ai, folder)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)

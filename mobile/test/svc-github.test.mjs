@@ -27,8 +27,7 @@ test('설정 › 연결: 내 GitHub 설치(조직·저장소 수·내 계정)와
   } finally { await server.close(); }
   const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
   assert.match(src, /room\.api\('DELETE', `\/api\/svc-connect\/github\/installs\/\$\{i\.installationId\}`\)/);
-  assert.match(src, /sub=\{c\.provider === 'github' && gh\?\.app \? t\('mobile\.svc\.ghApp', \{ account: c\.extAccount, n: gh\.app\.installs \?\? 0 \}\) : ''\}/);
-  assert.equal(ko('mobile.svc.ghApp', { account: 'x', n: 2 }), 'x 앱 · 설치 2곳');
+  assert.doesNotMatch(src, /serverConnections/, '폰은 이 서버(공개 주소·서버 연결) 묶음을 그리지 않음(PLAN 9a)');
   assert.doesNotMatch(src, /svc-connect\/github\/(?:install|link|manifest)'/, '폰은 연결 만들기를 하지 않음');
 });
 

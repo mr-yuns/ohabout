@@ -9,13 +9,16 @@ import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { HOME_SVC_KINDS, agoText, cardOf, chipOf, homeSvcGroups, homeSvcItems, svcMentionRole, took, triggerSummary, triggerTitle } from '@app/lib/serviceBots.js';
-import { aiLabelOf, clock, dateText, initial } from '@app/lib/format.js';
+import { aiCheckLabel, aiLabelOf, clock, dateText, initial } from '@app/lib/format.js';
 import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, failText, autoScheduleText, upkeepLine } from '@app/lib/svcText.js';
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { requestByLabel } from '@core/botName.mjs';
 import { extLabelText, runLogSteps } from '@core/serviceBotText.mjs';
 import { Busy, Empty, Header, Icon, RoomContext, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
+import { useMacs } from './AiParts.jsx';
+import { aiName, isAgentId } from './aiState.js';
+import { AGENT_PLATFORMS } from '../../../app/electron/agentPlatforms.mjs';
 import { roomsInSpace } from './workspace.js';
 import {
   RoomSvc, revertUpkeepOnMac, askKind, askQuestion, askWhere, botChip, botNameOf, endedRuns, liveRuns, loadRunLog, missedOf, needCount, nextOf, placeChoices, placeName, placeNote, runStateText, runTitle, svcApprovals, svcStore, upcoming,
@@ -931,7 +934,7 @@ export function SvcPick({ c }) {
 // ---------- 설정 › 연결(설계안 7.8 "보기와 [끊기]만", PR 8). 만들기(OAuth·토큰)·잇기는 Mac에서 해요.
 
 const connWho = (c) => [c.providerLabel, c.label].filter(Boolean).join(' · ');
-/** 설정 › 연결(폰): 서버 공개 주소(읽기 전용), 서버 연결(관리자), 내 연결([끊기]), 내 외부 계정([끊기]) */
+/** 설정 › 연결(폰): 내 Mac의 에이전트 연결(보기만), 내 연결([끊기]), 내 외부 계정([끊기]). 서버 공개 주소는 폰에 보이지 않아요. */
 /**
  * 봇 자세히의 연결 상태 줄(설계안 7.8: 읽기 전용, 끊김·승인 대기면 "Mac에서 고쳐 주세요").
  * 서버가 외부 연결을 켜지 않았으면(404) 그리지 않아요.
@@ -982,7 +985,49 @@ export function BotConnList({ list }) {
   );
 }
 
-export function ConnectionsPage({ room, toast, onBack }) {
+/** 설정 › 연결(폰) 맨 위: 내 Mac에서 연결한 에이전트(설정 › 에이전트 연결과 같은 이름·만든 곳·상태 알약, 보기만). 연결하기·끊기는 Mac에서 해요. */
+export function agentConnRows(ais) {
+  return (Array.isArray(ais) ? ais : []).filter((a) => isAgentId(a?.id) && a.connected !== false).map((a) => {
+    const p = AGENT_PLATFORMS.find((x) => x.id === a.id);
+    // 옛 Mac은 available·login 없이 ok만 보내요: 안 되면 로그인 필요로 봐요
+    const st = aiCheckLabel({ connected: true, available: a.available ?? a.ok, login: a.login ?? (a.ok ? undefined : 'needed') }, aiName(a.id));
+    return { id: a.id, name: aiName(a.id), sub: p ? [p.cmd, p.maker].filter(Boolean).join(' · ') : '', tone: st.tone, label: st.text };
+  });
+}
+export function AgentConnections({ room }) {
+  const { t } = useT();
+  const remote = room.remote;
+  const { mac, off, gen } = useMacs(remote);
+  const sid = mac?.sid || '';
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setRows(null);
+    setFailed(false);
+    if (!sid || off) return undefined;
+    let live = true;
+    remote.info().then((v) => { if (live) setRows(agentConnRows(v?.ais)); }, () => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [remote, sid, off, gen]);
+  return (
+    <section className="svc-sec">
+      <h2 className="svc-sec-h">{t('settings.nav.ai')}{rows ? <> <span>{rows.length}</span></> : null}</h2>
+      {rows?.map((r) => (
+        <div key={r.id} className="svc-conn-row-m" data-agent={r.id}>
+          <span className="svc-row-text"><b>{r.name}</b>{r.sub ? <small>{r.sub}</small> : null}</span>
+          <span className={`svc-chip ${r.tone === 'ok' ? 'ok' : 'warn'}`}>{r.label}</span>
+        </div>
+      ))}
+      {sid && !off && !rows && !failed ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
+      {rows && !rows.length ? <p className="svc-calm">{t('mobile.svc.agentsNone')}</p> : null}
+      {!sid || off ? <p className="svc-calm">{t('mobile.svc.agentsNoMac')}</p> : null}
+      {failed ? <p className="svc-calm">{t('mobile.svc.agentsFailed')}</p> : null}
+    </section>
+  );
+}
+
+/** svcOn: 서버가 서비스 봇 외부 연결을 켰는지(features.svcBotConnectors). 꺼져 있으면 서비스 연결 묶음은 없고 에이전트 연결만 보여요. */
+export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
   const { t } = useT();
   const [data, setData] = useState(null);
   const [gh, setGh] = useState(null); // GitHub 앱 연결(PR 9): 내 설치·승인 대기·앱 설치 수
@@ -1002,31 +1047,26 @@ export function ConnectionsPage({ room, toast, onBack }) {
   };
   const forget = async (i) => { await room.api('DELETE', `/api/svc-connect/github/installs/${i.installationId}`); haptic('ok'); toast?.(t('mobile.svc.forgotInstall', { account: i.account })); setInst(null); await load(); };
   useEffect(() => {
+    if (!svcOn) return undefined;
     void load();
     const on = (msg) => { if (msg?.type === 'svc.connections' || msg?.type === 'svc.changed') void load(); };
     room.on?.('event', on);
     return () => room.off?.('event', on);
-  }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [room, svcOn]); // eslint-disable-line react-hooks/exhaustive-deps
   // Slack [토큰 잊기](7.8 보기·[끊기]·[잊기]): 구성 토큰만 지우고 이미 만든 봇 앱은 그대로
   const forgetSlack = async (c) => { await room.api('POST', `/api/svc-connect/slack/${c.id}/forget`, {}); haptic('ok'); toast?.(t('bots.svcSl.forgot')); setOpen(null); await load(); };
   const drop = async (c) => { await room.api('DELETE', `/api/svc-connect/connections/${c.id}`); haptic('ok'); toast?.(t('mobile.svc.dropped', { label: c.providerLabel })); setOpen(null); await load(); };
   const unlink = async (i) => { await room.api('DELETE', `/api/svc-connect/identities/${i.provider}/${encodeURIComponent(i.extId)}`); haptic('ok'); toast?.(t('settings.connections.unlinked')); await load(); };
   const label0 = (id) => (data?.providers || []).find((p) => p.id === id)?.label || id;
-  const srv = data?.server || {};
-  const reach = srv.reachable === true && srv.https ? t('settings.connections.reachable') : srv.problem || t('settings.connections.notChecked');
   return (
     <div className="screen">
       <Header title={t('settings.nav.connections')} onBack={onBack} />
       <div className="scroll grouped svc-conn-page">
-        {error ? <p className="inline-error" role="alert">{error}</p> : null}
-        {!data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
-        {data ? (
+        {room.remote ? <AgentConnections room={room} /> : null}
+        {svcOn && error ? <p className="inline-error" role="alert">{error}</p> : null}
+        {svcOn && !data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
+        {svcOn && data ? (
           <>
-            <section className="svc-sec">
-              <h2 className="svc-sec-h">{t('settings.connections.thisServer')}</h2>
-              <div className="svc-conn-row-m"><span className="svc-row-text"><b>{t('settings.connections.publicUrl')}</b><small>{srv.publicUrl || t('settings.connections.empty')}</small></span><span className={`svc-chip ${srv.usable ? 'ok' : 'bad'}`}>{reach}</span></div>
-              {data.admin ? (data.serverConnections || []).map((c) => <ConnRowM key={c.id} c={c} sub={c.provider === 'github' && gh?.app ? t('mobile.svc.ghApp', { account: c.extAccount, n: gh.app.installs ?? 0 }) : ''} />) : null}
-            </section>
             <section className="svc-sec">
               <h2 className="svc-sec-h">{t('settings.connections.mine')}</h2>
               {(data.mine || []).map((c) => <ConnRowM key={c.id} c={c} onOpen={setOpen} sub={extSubM(c, ext)} />)}

@@ -320,7 +320,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}
       <Section>
         <NavRow icon="Bot" tone="t1" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
-        {user?.features?.svcBotConnectors === true ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
+        {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
       </Section>
       <Section title={t('mobile.me.security')}>
         <NavRow icon="Shield" tone="t1" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
