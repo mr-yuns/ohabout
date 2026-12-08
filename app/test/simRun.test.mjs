@@ -337,14 +337,14 @@ test('approvedCards: only the person\'s own working click on an approve control 
   const before = [{ id: 1, tool: 'mcp__sim_intranet__get_page', server: 'sim_intranet' }, { id: 2, tool: 'Bash' }];
   const after = [{ id: 2, tool: 'Bash' }];
   const ok = { ok: true };
-  for (const name of ['허용', '한 번 승인', 'Allow', 'Approve once']) assert.ok(isApproveName(name), name);
+  for (const name of ['승인', '한 번 승인', 'Approve', 'Approve once']) assert.ok(isApproveName(name), name);
   assert.deepEqual(approvedCards(before, after, { type: 'click', name: '한 번 승인' }, ok), [{ id: 1, tool: 'mcp__sim_intranet__get_page', server: 'sim_intranet' }]);
   assert.deepEqual(approvedCards(before, after, { type: 'click', name: '거절' }, ok), [], 'decline');
   assert.deepEqual(approvedCards(before, after, { type: 'click', name: 'Decline' }, ok), []);
   assert.deepEqual(approvedCards(before, after, { type: 'click', name: '채널 목록' }, ok), [], 'a card gone after some other click is not an approval');
-  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '허용' }, { ok: false, error: 'disabled' }), [], 'the click did not work');
+  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '승인' }, { ok: false, error: 'disabled' }), [], 'the click did not work');
   assert.deepEqual(approvedCards(before, after, { type: 'wait' }, ok), [], 'gone without a click (timed out) is not an approval');
-  assert.deepEqual(approvedCards(before, before, { type: 'click', name: '허용' }, ok), []);
+  assert.deepEqual(approvedCards(before, before, { type: 'click', name: '승인' }, ok), []);
 });
 
 test('people: made-up work emails (unique), the first verified person sets the app up; the persona learns only facts a person would know', () => {

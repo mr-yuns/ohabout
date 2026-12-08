@@ -352,7 +352,7 @@ export default {
     neverAsk: "Don't ask again · {rule}",
     saveTo: 'Save to',
     keepApproving: 'Keep approving the same request',
-    allow: 'Allow',
+    allow: 'Approve',
     allowOnce: 'Approve once',
     shareReply: (p) => `Share this reply to ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'}?`,
     replyToShare: 'Reply to share',
