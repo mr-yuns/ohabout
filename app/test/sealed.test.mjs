@@ -97,3 +97,29 @@ test("'style' kind seals and opens, and a botmem body cannot open as style:mine"
   assert.equal(code(() => openAtRest(mem, me, { key: 'style:mine', rev: 1 })), 'swapped');
   assert.equal(code(() => openAtRest(body, me, { key: 'botmem:12', rev: 1 })), 'swapped');
 });
+
+test('saveSealed stops the 409 retry once alive() is false (the account changed while the PUT was out): no re-fetch, no re-send', async () => {
+  const server = { rev: 4, body: sealAtRest({ items: ['server'] }, me, { key: KEY, rev: 4 }) };
+  let live = true;
+  const calls = [];
+  // 409 with the current value attached: without alive() the next step would be a second PUT
+  const withDetail = async (method, path, b) => {
+    calls.push(method);
+    if (method === 'PUT') { live = false; throw Object.assign(new Error('stale'), { code: 'stale', detail: { key: KEY, rev: server.rev, body: server.body } }); }
+    return { key: KEY, rev: server.rev, body: server.body };
+  };
+  await assert.rejects(saveSealed({ api: withDetail, me, key: KEY, value: { items: ['mine'] }, baseRev: 3, merge: (s, m) => m, alive: () => live }), (e) => e.code === 'account_changed');
+  assert.deepEqual(calls, ['PUT']);
+  // 409 without the value: the re-fetch is skipped too
+  live = true;
+  calls.length = 0;
+  const bare = async (method) => { calls.push(method); if (method === 'PUT') { live = false; throw Object.assign(new Error('stale'), { code: 'stale' }); } return { key: KEY, rev: server.rev, body: server.body }; };
+  await assert.rejects(saveSealed({ api: bare, me, key: KEY, value: { items: ['mine'] }, baseRev: 3, merge: (s, m) => m, alive: () => live }), (e) => e.code === 'account_changed');
+  assert.deepEqual(calls, ['PUT']);
+  // the account changes during the re-fetch: the re-send is skipped
+  live = true;
+  calls.length = 0;
+  const midGet = async (method) => { calls.push(method); if (method === 'PUT') throw Object.assign(new Error('stale'), { code: 'stale' }); live = false; return { key: KEY, rev: server.rev, body: server.body }; };
+  await assert.rejects(saveSealed({ api: midGet, me, key: KEY, value: { items: ['mine'] }, baseRev: 3, merge: (s, m) => m, alive: () => live }), (e) => e.code === 'account_changed');
+  assert.deepEqual(calls, ['PUT', 'GET']);
+});

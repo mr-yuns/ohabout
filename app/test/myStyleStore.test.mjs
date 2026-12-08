@@ -146,3 +146,36 @@ test('store: reset() while a save is in flight drops that result (no copy write,
   assert.equal(changes.length, c);
   assert.deepEqual(liveItems(s.cached()), []);
 });
+
+test('store: a 409 that comes back after reset() and an account switch is not merged and re-sent under the next account', async () => {
+  const pairB = e2ee.generateKeyPair();
+  const B = { userId: 9, publicKey: pairB.publicKey, privateKey: pairB.privateKey };
+  let who = me;
+  let release;
+  const rows = new Map(); // `${user}:${key}` → { rev, body }: the session decides whose row a request touches
+  const calls = [];
+  rows.set(`${B.userId}:${STYLE_KEY}`, { rev: 1, body: sealAtRest(add('B only')(emptyStyle()), B, { key: STYLE_KEY, rev: 1 }) });
+  const api = async (method, path, body) => {
+    const user = who.userId;
+    const key = path.split('/').pop();
+    calls.push(`${user} ${method}`);
+    if (method === 'GET') return { key, ...(rows.get(`${user}:${key}`) || { rev: 0, body: null }) };
+    if (user === me.userId) await new Promise((r) => { release = r; });
+    const row = rows.get(`${user}:${key}`) || { rev: 0, body: null };
+    if (body.baseRev !== row.rev) throw Object.assign(new Error('stale'), { code: 'stale', detail: { key, ...row } });
+    rows.set(`${user}:${key}`, { rev: body.baseRev + 1, body: body.body });
+    return { key, rev: body.baseRev + 1, updatedAt: 't' };
+  };
+  const s = new MyStyleStore({ api, me: () => who, storage: null });
+  const p = s.update(add('A only'));
+  await new Promise((r) => setTimeout(r, 20));
+  // another device of A wrote meanwhile, so A's PUT comes back 409
+  rows.set(`${me.userId}:${STYLE_KEY}`, { rev: 1, body: sealAtRest(add('A other')(emptyStyle()), me, { key: STYLE_KEY, rev: 1 }) });
+  s.reset();
+  who = B;
+  release();
+  const r = await p;
+  assert.equal(r.stale, true);
+  assert.deepEqual(calls.filter((c) => c.startsWith(`${B.userId} `)), [], 'nothing was fetched or sent under the next account');
+  assert.deepEqual(kinds(openAtRest(rows.get(`${B.userId}:${STYLE_KEY}`).body, B, { key: STYLE_KEY, rev: 1 })), ['B only']);
+});

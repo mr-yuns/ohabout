@@ -9,6 +9,7 @@
 //
 // 모양: body = "s1.<종류>.<판>.<잠긴 열쇠(v1.4조각)>.<잠긴 본문(v1.3조각)>" (점으로 나눈 10조각). 서버는 앞의 세 조각(종류·판)만 확인해요.
 // 서버와 주고받기(saveSealed): PUT /api/me/sealed/:key { baseRev, body } 가 409 stale 이면 서버 값을 받아 합친 뒤(merge) 다시 보내요.
+//   그 사이 계정이 바뀌었으면(alive() 가 false) 다시 읽거나 보내지 않아요(앞 계정의 값이 다음 계정에 들어가지 않게).
 // Electron·Node 전용 API 를 쓰지 않아요(방 핵심의 규칙, app/test/core.test.mjs).
 import { E2eeError, decryptText, encryptText, newKey, openKey, sealKey } from './e2ee.mjs';
 import { koT } from './i18n/index.mjs';
@@ -118,9 +119,12 @@ export async function loadSealed(api, me, key, { seenMax = 0 } = {}) {
  * @param {any} o.value 저장할 내 값 @param {number} o.baseRev 내 값이 바탕으로 한 서버 판(처음이면 0)
  * @param {(server:any, mine:any) => any} o.merge 합치기(botMemoryMerge.mjs 의 mergeMemory 등)
  * @param {number} [o.tries] 다시 보내는 횟수
+ * @param {() => boolean} [o.alive] 아직 같은 계정인지. 보내는 사이 로그아웃·계정 전환이 있었으면 false 를 돌려줘요.
+ *   409 뒤에 다시 읽고 다시 보내는 일은 다음 계정의 세션으로 가니, false 면 멈추고 account_changed 로 던져요.
  * @returns {Promise<{ rev:number, value:any, updatedAt:string, merged:boolean }>}
  */
-export async function saveSealed({ api, me, key, value, baseRev = 0, merge, seenMax = 0, tries = 4 }) {
+export async function saveSealed({ api, me, key, value, baseRev = 0, merge, seenMax = 0, tries = 4, alive = () => true }) {
+  const gone = () => new E2eeError('account_changed', 'account changed while saving a sealed value');
   let base = Number.isSafeInteger(baseRev) && baseRev >= 0 ? baseRev : 0;
   let mine = value;
   let merged = false;
@@ -132,8 +136,10 @@ export async function saveSealed({ api, me, key, value, baseRev = 0, merge, seen
       return { rev: Number(r?.rev) || rev, value: mine, updatedAt: r?.updatedAt || '', merged };
     } catch (e) {
       if (e?.code !== 'stale' || i === tries - 1) throw e;
+      if (!alive()) throw gone();
       // 서버가 지금 값을 함께 돌려줘요(없으면 다시 읽음). 이 기기가 본 판보다 낮으면 받지 않아요.
       const cur = e.detail && Number.isSafeInteger(e.detail.rev) ? e.detail : await api('GET', `/api/me/sealed/${key}`);
+      if (!alive()) throw gone();
       const curRev = Number(cur?.rev) || 0;
       if (!revAcceptable(curRev, Math.max(seenMax, base))) throw keyed('rollback', 'core.sealed.rollback');
       const server = curRev && cur.body ? openAtRest(cur.body, me, { key, rev: curRev }) : null;

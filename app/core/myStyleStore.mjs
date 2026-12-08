@@ -121,7 +121,7 @@ export class MyStyleStore {
     this.onChange(doc);
     if (!me) return { doc, rev: st.baseRev, pending: true, offline: true };
     try {
-      const out = await saveSealed({ api: this.api, me, key: STYLE_KEY, value: doc, baseRev: st.baseRev, seenMax: st.maxRev, merge: (server, mine) => mergeStyle(server, mine, { now: this.now() }) });
+      const out = await saveSealed({ api: this.api, me, key: STYLE_KEY, value: doc, baseRev: st.baseRev, seenMax: st.maxRev, merge: (server, mine) => mergeStyle(server, mine, { now: this.now() }), alive: () => gen === this.gen });
       if (gen !== this.gen) return STALE(); // the account changed while sending: this device copy and screen are not this account's any more
       const saved = cleanStyle(out.value);
       this.#writeLocal({ baseRev: out.rev, maxRev: Math.max(st.maxRev, out.rev), doc: saved, dirty: false, serverDoc: saved });
