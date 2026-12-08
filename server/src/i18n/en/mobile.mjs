@@ -481,7 +481,7 @@ export default {
     themeFooter: "System follows your device's light or dark setting.",
     textSize: 'Text size',
     textSizeFooter: 'Applies to this phone only. Text changes in Home, channels and direct messages.',
-    aiView: 'AI work view',
+    aiView: 'Agent work view',
     aiViewFooter: 'Applies to this phone only. Finished work is folded into one line (Compact), shown unfolded (Normal), or with every step open (Verbose).',
     size: { small: 'Small', normal: 'Normal', large: 'Large' },
     previewName: 'ohabout team',

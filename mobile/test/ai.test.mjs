@@ -844,10 +844,10 @@ test('설정 › 화면: AI 작업 보기 방식(간단히·보통·자세히), 
     const core = await load('@core/i18n/index.mjs');
     const draw = (locale) => renderToStaticMarkup(React.createElement(I18nProvider, { locale }, React.createElement(me.DisplayPage, { theme: { mode: 'system', accent: 'blue' }, onTheme: () => {}, onBack: () => {} })));
     const ko = draw('ko');
-    assert.match(ko, /AI 작업 보기 방식[\s\S]*role="radiogroup"[\s\S]*간단히[\s\S]*보통[\s\S]*자세히/);
+    assert.match(ko, /에이전트 작업 보기 방식[\s\S]*role="radiogroup"[\s\S]*간단히[\s\S]*보통[\s\S]*자세히/);
     assert.match(ko, /aria-checked="true" class="on"><span>간단히/, '기본은 간단히');
     core.setLocale('en');
-    try { assert.match(draw('en'), /AI work view[\s\S]*Compact[\s\S]*Normal[\s\S]*Verbose/); } finally { core.setLocale('ko'); }
+    try { assert.match(draw('en'), /Agent work view[\s\S]*Compact[\s\S]*Normal[\s\S]*Verbose/); } finally { core.setLocale('ko'); }
   });
 });
 

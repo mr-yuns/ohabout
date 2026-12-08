@@ -481,7 +481,7 @@ export default {
     themeFooter: '\'시스템\'은 기기의 밝게·어둡게를 따라요.',
     textSize: '글씨 크기',
     textSizeFooter: '이 폰에만 적용돼요. 홈·채널·다이렉트 메시지 글씨가 모두 바뀌어요.',
-    aiView: 'AI 작업 보기 방식',
+    aiView: '에이전트 작업 보기 방식',
     aiViewFooter: '이 폰에만 적용돼요. 끝난 작업을 한 줄로 접어서(간단히), 접지 않고(보통), 모든 단계를 펼쳐서(자세히) 보여요.',
     size: { small: '작게', normal: '보통', large: '크게' },
     previewName: '오하바웃 팀',
