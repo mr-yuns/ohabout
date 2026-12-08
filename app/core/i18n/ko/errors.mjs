@@ -787,6 +787,8 @@ export default {
   org_home_remove: '회사 사람은 회사 기본 워크스페이스에서 뺄 수 없어요.',
   org_home_required: '먼저 회사 기본 워크스페이스를 정해 주세요.',
   org_home_main_only: '회사 기본 워크스페이스는 회사 대표 관리자가 정해요.',
+  direction_stale: '다른 사람이 먼저 방향을 바꿨어요. 새 방향을 확인한 뒤 다시 올려 주세요.',
+  bad_direction: '방향의 모양이 맞지 않아요.',
   org_only_space: '회사 전용 계정은 회사 워크스페이스에만 넣을 수 있어요.',
   org_scope_denied: '이 계정은 바꿀 수 없어요.',
   public_mail_code_off: '이 서버는 가입 때 이메일 인증을 하지 않아 켤 수 없어요.',

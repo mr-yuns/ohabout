@@ -85,3 +85,12 @@ test('Mac·폰 화면은 안내 줄을 같은 함수로 그려요(말풍선·목
   assert.match(read('../mobile/src/ui/Message.jsx'), /systemLine\(m, t, \{ name: m\.authorName, stageLabel: \(label\) => stageLabelOf\(\{ label \}, t\) \}\)/);
   assert.match(read('../mobile/src/ui/Rooms.jsx'), /last\.kind === 'system'[^\n]*systemLine\(last, t,/);
 });
+
+test('systemRef: direction proposed/changed use person(), agreed has no name', () => {
+  const m = (state) => ({ body: '', meta: { event: 'direction', state } });
+  assert.deepEqual(systemRef(m('proposed'), { hasName: true }), { key: 'system.direction.proposed.named', params: {}, needsName: true, who: true });
+  assert.deepEqual(systemRef(m('proposed')), { key: 'system.direction.proposed.plain', params: {}, needsName: false, who: true });
+  assert.equal(systemRef(m('changed'), { hasName: true }).key, 'system.direction.changed.named');
+  assert.equal(systemRef(m('changed')).key, 'system.direction.changed.plain');
+  for (const hasName of [true, false]) assert.deepEqual(systemRef(m('agreed'), { hasName }), { key: 'system.direction.agreed', params: {}, needsName: false, who: false });
+});

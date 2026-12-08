@@ -788,6 +788,8 @@ export default {
   org_home_remove: "People from the company can't be removed from its main workspace.",
   org_home_required: "Choose the company's main workspace first.",
   org_home_main_only: "Only the company's main admin can choose its main workspace.",
+  direction_stale: 'Someone changed the direction first. Check the new one, then post again.',
+  bad_direction: "The direction isn't in the right shape.",
   org_only_space: 'Company-only accounts can only be added to company workspaces.',
   org_scope_denied: "You can't change this account.",
   public_mail_code_off: "This server doesn't verify email at sign-up, so this can't be turned on.",
