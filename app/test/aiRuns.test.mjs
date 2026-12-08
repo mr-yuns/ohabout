@@ -82,7 +82,9 @@ test('바뀐 파일 카드: 끝난 고친 파일 + 폴더 견주기 변경을 �
 
 test('화면: 답 맨 위만 접고(보조 AI 칸 안은 접지 않음), 접은 줄도 찾는 말이 있으면 펼침, 새 파일은 바뀐 파일 카드에서만', () => {
   const src = readFileSync(new URL('../src/components/AiParts.jsx', import.meta.url), 'utf8');
-  assert.match(src, /const items = runs \? runParts\(grouped\) : grouped;/);
+  // 자세히(보기 방식 verbose)는 묶지도 접지도 않음
+  assert.match(src, /const grouped = verbose \? nested\.top : groupParts\(nested\.top\);/);
+  assert.match(src, /const items = runs && !verbose \? runParts\(grouped\) : grouped;/);
   assert.match(src, /<PartList parts=\{kids\} sid=\{`\$\{k\}\/sub`\} runs=\{false\} \/>/);
   assert.match(src, /<Fold k=\{k\} match=\{useFound\(r\)\} className="part-run"/);
   assert.match(src, /파일 \{n\}개 바뀜/);

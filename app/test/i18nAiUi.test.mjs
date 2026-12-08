@@ -14,7 +14,7 @@ const entry = path.join(dir, 'entry.jsx');
 fs.writeFileSync(entry, [
   `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
   `export { FlowSwitch, FlowChecks, FlowStages } from ${JSON.stringify(src('components/FlowPanel.jsx'))};`,
-  `export { PartList, ChangedFiles } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
+  `export { PartList, ChangedFiles, TurnParts, PartsView } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
   `export { AiChat, UndoButton } from ${JSON.stringify(src('components/AiChat.jsx'))};`,
   `export { notReadyText } from ${JSON.stringify(src('lib/flow.js'))};`,
   `export { readLine } from ${JSON.stringify(src('components/AiTaskCard.jsx'))};`,
@@ -261,10 +261,30 @@ const chatEntries = [
 ];
 const chatProps = { api: chatApi, scopeKey: 'k1', ai: 'claude', ready: true, working: false, activity: null, entries: chatEntries, live: { on: false, parts: [], queue: [] }, approvals: [], draftKey: 'k1', folder: '/w', loaded: true, onToast() {} };
 
+test('끝난 차례(TurnParts): 간단히는 "작업함" 한 줄로 접고, 보통은 지금 모양, 자세히는 묶지 않고 생각을 펼침', () => {
+  const done = toolParts.slice(0, 5); // 생각·읽기 2개·명령·중간 글
+  const view = (mode, locale = 'ko') => draw(locale, (p) => React.createElement(m.PartsView.Provider, { value: mode }, React.createElement(m.TurnParts, p)), { parts: done, sid: `tp-${mode}`, took: 192000, onToast() {} });
+  const compact = view('compact');
+  for (const text of ['작업함 · 3분 12초', '파일 2개 읽음 · 명령 1개 실행함']) assert.ok(compact.includes(text), `compact: ${text}`);
+  assert.ok(!compact.includes('생각함') && !compact.includes('Here is the result.'), '접힌 안은 그리지 않음');
+  assert.match(compact, /class="part-head" aria-expanded="false"/);
+  assert.ok(view('compact', 'en').includes('Worked for 3m 12s'));
+  const normal = view('normal');
+  assert.ok(!normal.includes('작업함') && normal.includes('생각함 · 3초') && normal.includes('Here is the result.'));
+  assert.ok(normal.includes('part-run'), '보통은 이어진 일을 지금처럼 한 줄로');
+  const verbose = view('verbose');
+  assert.ok(!verbose.includes('part-run') && !verbose.includes('part-group'), '자세히는 묶지 않음');
+  assert.equal((verbose.match(/class="part part-tool/g) || []).length, 3, '도구마다 한 줄');
+  assert.ok(verbose.includes('Plan the change'), '생각 칸은 펼침');
+});
+
 test('AI 대화 화면(AiChat): 영어에는 한글이 없고 한국어는 정확한 원문', () => {
   const ko = draw('ko', m.AiChat, chatProps);
-  for (const text of ['생각함 · 3초', '파일 2개 읽음 · 명령 1개 실행함', '고친 파일 2개 (보관하지 못해 되돌릴 수 없는 파일 1개 제외)']) assert.ok(ko.includes(text), `ko: ${text}`);
+  // 보기 방식 기본(간단히): 끝난 차례의 일은 "작업함 · 1분 00초" 한 줄로 접힘(안의 글은 조각 목록 시험이 봄). 걸린 시간은 내 말 시각부터.
+  for (const text of ['작업함 · 1분 00초', '고친 파일 2개 (보관하지 못해 되돌릴 수 없는 파일 1개 제외)']) assert.ok(ko.includes(text), `ko: ${text}`);
+  assert.ok(!ko.includes('생각함 · 3초'), '접힌 일은 그리지 않음');
   const en = draw('en', m.AiChat, chatProps);
+  assert.ok(en.includes('Worked for 1m 00s'), 'en fold');
   assert.ok(!en.includes('고친 파일') && !en.includes('생각함'));
   assert.ok(en.includes('2 edited files (1 file excluded because it was not kept and cannot be reverted)'), 'en undo');
   assert.ok(en.includes('Please fix the bug') && en.includes('Done, I fixed it.'));

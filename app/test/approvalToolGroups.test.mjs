@@ -131,7 +131,9 @@ test('5 도구 묶음: 멈춤·거절·실패를 따로 세고, 멈춘 묶음은
   assert.equal(groupStatus(g(tool('a', 'command'), tool('b', 'command'))), 'done');
   const parts = read('src/components/AiParts.jsx');
   assert.match(parts, /const status = groupStatus\(g\);/);
-  assert.match(parts, /className="part-group" head=\{<>\n\s*<StatusMark status=\{status\} \/>/);
+  assert.match(parts, /className="part-group" head=\{<>\n\s*<StatusMark status=\{status\} kind=\{g\.group\} \/>/);
+  // 끝난 줄은 초록 체크 대신 흐린 종류 아이콘(설계 D: Claude·Codex 앱처럼 끝난 일은 조용히)
+  assert.match(parts, /return <Kind size=\{14\} className="part-dim part-kind" \/>;/);
 });
 
 test('6 텍스트 미리보기: BOM(UTF-8·UTF-16LE·BE)을 먼저 보고, UTF-8 이 아니면 EUC-KR(CP949)로 읽고 알림', async () => {
