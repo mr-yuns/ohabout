@@ -85,3 +85,41 @@ test('409 stale 를 받으면 서버의 지금 값을 풀어 합친 뒤 새 판�
   const low = async (method) => { if (method === 'PUT') throw Object.assign(new Error('stale'), { code: 'stale', detail: { rev: 1, body: null } }); return {}; };
   await assert.rejects(saveSealed({ api: low, me, key: KEY, value: {}, baseRev: 3, merge: (a, b) => b }), (e) => e.code === 'rollback');
 });
+
+test("'style' kind seals and opens, and a botmem body cannot open as style:mine", () => {
+  const doc = { v: 1, items: [], muted: [], learn: { on: true, at: '' }, clearedAt: '' };
+  assert.equal(isSealedKey('style:mine'), true);
+  const body = sealAtRest(doc, me, { key: 'style:mine', rev: 1 });
+  assert.deepEqual(sealedHead(body), { kind: 'style', rev: 1 });
+  assert.deepEqual(openAtRest(body, me, { key: 'style:mine', rev: 1 }), doc);
+  assert.equal(code(() => openAtRest(body, other, { key: 'style:mine', rev: 1 })), 'decrypt_failed');
+  const mem = sealAtRest(doc, me, { key: 'botmem:12', rev: 1 });
+  assert.equal(code(() => openAtRest(mem, me, { key: 'style:mine', rev: 1 })), 'swapped');
+  assert.equal(code(() => openAtRest(body, me, { key: 'botmem:12', rev: 1 })), 'swapped');
+});
+
+test('saveSealed stops the 409 retry once alive() is false (the account changed while the PUT was out): no re-fetch, no re-send', async () => {
+  const server = { rev: 4, body: sealAtRest({ items: ['server'] }, me, { key: KEY, rev: 4 }) };
+  let live = true;
+  const calls = [];
+  // 409 with the current value attached: without alive() the next step would be a second PUT
+  const withDetail = async (method, path, b) => {
+    calls.push(method);
+    if (method === 'PUT') { live = false; throw Object.assign(new Error('stale'), { code: 'stale', detail: { key: KEY, rev: server.rev, body: server.body } }); }
+    return { key: KEY, rev: server.rev, body: server.body };
+  };
+  await assert.rejects(saveSealed({ api: withDetail, me, key: KEY, value: { items: ['mine'] }, baseRev: 3, merge: (s, m) => m, alive: () => live }), (e) => e.code === 'account_changed');
+  assert.deepEqual(calls, ['PUT']);
+  // 409 without the value: the re-fetch is skipped too
+  live = true;
+  calls.length = 0;
+  const bare = async (method) => { calls.push(method); if (method === 'PUT') { live = false; throw Object.assign(new Error('stale'), { code: 'stale' }); } return { key: KEY, rev: server.rev, body: server.body }; };
+  await assert.rejects(saveSealed({ api: bare, me, key: KEY, value: { items: ['mine'] }, baseRev: 3, merge: (s, m) => m, alive: () => live }), (e) => e.code === 'account_changed');
+  assert.deepEqual(calls, ['PUT']);
+  // the account changes during the re-fetch: the re-send is skipped
+  live = true;
+  calls.length = 0;
+  const midGet = async (method) => { calls.push(method); if (method === 'PUT') throw Object.assign(new Error('stale'), { code: 'stale' }); live = false; return { key: KEY, rev: server.rev, body: server.body }; };
+  await assert.rejects(saveSealed({ api: midGet, me, key: KEY, value: { items: ['mine'] }, baseRev: 3, merge: (s, m) => m, alive: () => live }), (e) => e.code === 'account_changed');
+  assert.deepEqual(calls, ['PUT', 'GET']);
+});

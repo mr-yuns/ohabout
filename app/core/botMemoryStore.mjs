@@ -9,6 +9,7 @@
 //   나간 방   서버가 구성원이 아니라고 하면(403 not_member, 나간 대화·지운 대화) 사본을 지우지 않고 "나간 방"(left)으로 표시한 뒤 저장 시도를 멈춰요.
 //            읽기·알림으로는 다시 올리지 않고, 주인·봇이 다시 고칠 때만 한 번 더 올려 봐요(다시 들어왔으면 표시가 풀림).
 //   쓰는 쪽  봇(주인 모드 호출의 <ohabout-remember>, Mac 만)과 주인(Mac 설정·작업 공간 패널, 폰 설정·대화 정보). 안전 모드 호출은 쓰지 않아요.
+//   계정 전환 reset() 이 세대(gen)를 올려요. 그 전에 시작한 읽기·저장은 결과를 버리고(사본·화면·메모리에 쓰지 않음) 409 다시 보내기도 멈춰요(myStyleStore.mjs 와 같은 방식).
 // Electron·Node 전용 API 를 쓰지 않아요(방 핵심의 규칙). 시험: app/test/botMemory.test.mjs, mobile/test/bot-memory.test.mjs
 import { addLines, cleanMemory, deleteLine, editLine, emptyMemory, liveLines, memoryKey, mergeMemory } from './botMemoryMerge.mjs';
 import { openAtRest, revAcceptable, saveSealed, sealAtRest } from './sealed.mjs';
@@ -17,6 +18,8 @@ import { koT } from './i18n/index.mjs';
 const roomOk = (n) => Number.isSafeInteger(n) && n > 0;
 // message 는 한국어 그대로, key 로 화면이 보는 사람의 언어로 그려요.
 const badRoom = () => Object.assign(new Error(koT('core.botMemory.badRoom')), { key: 'core.botMemory.badRoom' });
+// 도중에 계정이 바뀐 호출이 돌려주는 값: 빈 문서, 아무것도 쓰거나 알리지 않아요.
+const STALE = (roomId) => ({ doc: emptyMemory(roomId), rev: 0, offline: true, stale: true });
 
 export class BotMemoryStore {
   /**
@@ -37,6 +40,7 @@ export class BotMemoryStore {
     this.now = now;
     this.mem = new Map(); // 방 → { baseRev, maxRev, doc, dirty }(이 실행의 사본)
     this.queue = new Map(); // 방 → 앞 저장이 끝나면 이어 하는 약속(한 방은 한 번에 하나씩)
+    this.gen = 0; // reset() 이 올려요: 앞 세대(다른 계정)에서 시작한 일은 결과를 버려요
   }
 
   // 이 기기의 사본 읽기: 서버 값(잠긴 채로)과 올리지 못한 고침(잠긴 채로)을 풀어요. 풀지 못하면 없는 것으로 봐요.
@@ -88,18 +92,21 @@ export class BotMemoryStore {
    */
   load(roomId) {
     if (!roomOk(roomId)) return Promise.reject(badRoom());
+    const gen = this.gen;
     return this.#serial(roomId, async () => {
+      if (gen !== this.gen) return STALE(roomId);
       const st = this.#readLocal(roomId);
       const me = this.me();
       if (!me) return { doc: st.doc, rev: st.baseRev, offline: true };
       if (st.left) return { doc: st.doc, rev: st.baseRev, left: true }; // 나간 방: 사본만 보이고 서버에 다시 올리지 않아요
       const key = memoryKey(roomId);
       let r;
-      try { r = await this.api('GET', `/api/me/sealed/${key}`); } catch { return { doc: st.doc, rev: st.baseRev, offline: true, pending: st.dirty }; }
+      try { r = await this.api('GET', `/api/me/sealed/${key}`); } catch { return gen !== this.gen ? STALE(roomId) : { doc: st.doc, rev: st.baseRev, offline: true, pending: st.dirty }; }
+      if (gen !== this.gen) return STALE(roomId);
       const rev = Number(r?.rev) || 0;
-      if (!revAcceptable(rev, st.maxRev)) return this.#restore(roomId, st, r);
+      if (!revAcceptable(rev, st.maxRev)) return this.#restore(roomId, st, r, gen);
       const server = rev && r.body ? cleanMemory(openAtRest(r.body, me, { key, rev }), roomId) : emptyMemory(roomId);
-      if (st.dirty) return this.#push(roomId, { ...st, serverDoc: server, baseRev: rev, maxRev: Math.max(st.maxRev, rev) }, mergeMemory(server, st.doc, { now: this.now(), roomId }));
+      if (st.dirty) return this.#push(roomId, { ...st, serverDoc: server, baseRev: rev, maxRev: Math.max(st.maxRev, rev) }, mergeMemory(server, st.doc, { now: this.now(), roomId }), { gen });
       const next = { baseRev: rev, maxRev: Math.max(st.maxRev, rev), doc: server, dirty: false, serverDoc: server };
       const changed = JSON.stringify(st.doc) !== JSON.stringify(server);
       this.#writeLocal(roomId, next);
@@ -110,19 +117,20 @@ export class BotMemoryStore {
 
   // 서버가 이 기기가 본 판보다 예전 판(r: 서버에서 받은 { rev, body })이에요: 이 기기의 기억에 서버 값을 합쳐 서버의 지금 판 위에 다시 올려요.
   // 본 판(maxRev)은 서버의 지금 판으로 내려 다시 맞춘 뒤로는 그 판부터 되돌림을 막아요.
-  async #restore(roomId, st, r) {
+  async #restore(roomId, st, r, gen) {
     const me = this.me();
     const key = memoryKey(roomId);
     const rev = Number(r?.rev) || 0;
     let server = emptyMemory(roomId);
     try { if (rev && r.body) server = cleanMemory(openAtRest(r.body, me, { key, rev }), roomId); } catch { /* 풀지 못하는 값은 버리고 이 기기의 기억으로 덮어요 */ }
+    if (gen !== this.gen) return STALE(roomId);
     this.onRestored(roomId);
-    const out = await this.#push(roomId, { ...st, serverDoc: server, baseRev: rev, maxRev: rev }, mergeMemory(server, st.doc, { now: this.now(), roomId }), { restoring: true });
+    const out = await this.#push(roomId, { ...st, serverDoc: server, baseRev: rev, maxRev: rev }, mergeMemory(server, st.doc, { now: this.now(), roomId }), { restoring: true, gen });
     return { ...out, restored: true };
   }
 
   // 고친 문서를 올려요(409 면 합쳐 다시). 서버에 닿지 못하면 사본에 남겨 두고 pending 으로 돌려줘요.
-  async #push(roomId, st, doc, { restoring = false } = {}) {
+  async #push(roomId, st, doc, { restoring = false, gen = this.gen } = {}) {
     const me = this.me();
     const key = memoryKey(roomId);
     const local = { ...st, doc, dirty: true };
@@ -130,16 +138,19 @@ export class BotMemoryStore {
     this.onChange(roomId, doc);
     if (!me) return { doc, rev: st.baseRev, pending: true, offline: true };
     try {
-      const out = await saveSealed({ api: this.api, me, key, value: doc, baseRev: st.baseRev, seenMax: st.maxRev, merge: (server, mine) => mergeMemory(server, mine, { now: this.now(), roomId }) });
+      const out = await saveSealed({ api: this.api, me, key, value: doc, baseRev: st.baseRev, seenMax: st.maxRev, merge: (server, mine) => mergeMemory(server, mine, { now: this.now(), roomId }), alive: () => gen === this.gen });
+      if (gen !== this.gen) return STALE(roomId); // 보내는 사이 계정이 바뀌었어요: 이 기기의 사본·화면은 이제 이 계정 것이 아니에요
       const saved = cleanMemory(out.value, roomId); // 올라갔으면 "나간 방" 표시도 풀려요(새 상태에 left 없음)
       this.#writeLocal(roomId, { baseRev: out.rev, maxRev: Math.max(st.maxRev, out.rev), doc: saved, dirty: false, serverDoc: saved });
       if (out.merged) this.onChange(roomId, saved);
       return { doc: saved, rev: out.rev, merged: out.merged };
     } catch (e) {
+      if (gen !== this.gen) return STALE(roomId);
       // 올리는 사이 서버가 예전 판으로 돌아갔어요: 지금 서버 값을 받아 한 번 다시 맞춰요(그래도 안 되면 이 기기에 남겨 두고 다음에 다시).
       if (e?.code === 'rollback' && !restoring) {
         const r = await this.api('GET', `/api/me/sealed/${key}`).catch(() => null);
-        if (r) return this.#restore(roomId, { ...local, doc }, r);
+        if (gen !== this.gen) return STALE(roomId);
+        if (r) return this.#restore(roomId, { ...local, doc }, r, gen);
       }
       // 구성원이 아니에요(나간 대화·지운 대화): 사본은 그대로 두고 "나간 방"으로 표시해 다시 시도하지 않아요.
       if (e?.code === 'not_member') {
@@ -153,11 +164,13 @@ export class BotMemoryStore {
   /** 방 기억을 고쳐요. fn(doc) → 새 문서. 서버 값을 먼저 받아(가능하면) 그 위에 고친 뒤 올려요. */
   update(roomId, fn) {
     if (!roomOk(roomId)) return Promise.reject(badRoom());
+    const gen = this.gen;
     return this.load(roomId).catch(() => null).then(() => this.#serial(roomId, async () => {
+      if (gen !== this.gen) return STALE(roomId);
       const st = { ...this.#readLocal(roomId) };
       delete st.left; // 직접 고칠 때는 한 번 더 올려 봐요(다시 들어온 대화면 그대로 저장)
       const next = cleanMemory(fn(cleanMemory(st.doc, roomId)), roomId);
-      return this.#push(roomId, st, next);
+      return this.#push(roomId, st, next, { gen });
     }));
   }
 
@@ -203,6 +216,7 @@ export class BotMemoryStore {
 
   /** 계정이 바뀌거나 로그아웃: 메모리의 사본을 비워요(기기의 잠긴 사본은 그 계정의 열쇠로만 열림). */
   reset() {
+    this.gen += 1;
     this.mem.clear();
     this.queue.clear();
   }

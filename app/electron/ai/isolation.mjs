@@ -5,13 +5,13 @@
 // - 네트워크 나가기는 TCP 443 과 DNS 만 열어요. Apple Events·LaunchServices 는 열지 않아요(다른 앱을 띄우지 못하게).
 // - 임시 홈에는 그 플랫폼의 로그인 정보(isolation.auth)만 복사하고, 끝나면 지워요. 사용자의 실제 설정 파일은 건드리지 않아요.
 //   로그인 정보가 실행 중에 새로 고쳐졌으면(토큰 갱신) 원본이 그대로이고 같은 계정일 때만 원본에 돌려놓아요(sync).
-// - 플랫폼 이름으로 갈라지는 분기는 두지 않아요. 플랫폼마다 다른 것은 agentPlatforms.mjs 의 isolation 칸(auth·read·exec·env·mach)뿐이에요.
+// - 플랫폼 이름으로 갈라지는 분기는 두지 않아요. 플랫폼마다 다른 것은 agentPlatforms.mjs 의 isolation 칸(auth·read·exec·env·mach·launch)뿐이에요.
 // 순수 함수(sandboxProfile·resolveSpec 등)와 파일을 다루는 함수(prepareIsolation)로 나눠요. 시험: test/isolation.test.mjs
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, closeSync, constants as FS, existsSync, fstatSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { platformOf } from '../agentPlatforms.mjs';
 import { SENSITIVE_GLOBS } from './sensitive.mjs';
 import { dylibClosure } from './macho.mjs';
@@ -99,7 +99,7 @@ const SYSCTL_PREFIX = ['hw.', 'kern.', 'machdep.cpu.', 'sysctl.proc_', 'vm.loada
 /** 질문용 앱 안 소켓 경로 모양(askMcp.listenAskSocket 이 만드는 것) */
 export const ASK_SOCKET_PATH = /^\/private\/tmp\/oha-[A-Za-z0-9]{6}\/[0-9a-f]{48}\.s$/;
 
-export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles = [], libs = [], readOnly = [], write = [], mach = [], keychain = false, network = 'https', localhost = false, sockets = [] } = {}) {
+export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles = [], libs = [], readOnly = [], write = [], mach = [], keychain = false, network = 'https', localhost = false, sockets = [], socketDirs = [] } = {}) {
   const lines = ['(version 1)', '(deny default)'];
   const sub = (list) => list.map((p) => `(subpath ${sbString(p)})`).join(' ');
   const lit = (list) => list.map((p) => `(literal ${sbString(p)})`).join(' ');
@@ -154,6 +154,8 @@ export function sandboxProfile({ exec = [], execDirs = [], read = [], readFiles 
   else lines.push('(deny network-outbound (remote ip "localhost:*"))');
   // 질문 하나가 쓰는 앱 안 소켓: 정확히 그 경로만 열어요(localhost 는 위에서 그대로 막혀 있어요)
   for (const sock of [...new Set(sockets)]) lines.push(`(allow network-outbound (remote unix-socket (path-literal ${sbString(sock)})))`);
+  // 이 실행만 쓰는 짧은 폴더($SHORT): 그 안에서만 자기 유닉스 소켓을 열고 붙어요(CLI 가 자기 일꾼 프로세스와 이야기하는 소켓)
+  for (const dir of [...new Set(socketDirs)]) lines.push(`(allow network-bind (local unix-socket (subpath ${sbString(dir)})))`, `(allow network-outbound (remote unix-socket (subpath ${sbString(dir)})))`);
   return `${lines.join('\n')}\n`;
 }
 
@@ -171,9 +173,11 @@ export function expandHome(p, home = homedir()) {
  * 플랫폼의 isolation 칸을 이 실행에 쓸 값으로 풀어요(순수 함수). 모르는 플랫폼·칸이 없는 플랫폼은 null(격리할 수 없음 → 실행하지 않음).
  * → { auth: [{ from, to, kind, tables, account, sync }], read: [절대 경로], exec: [절대 경로], env: { 이름: 값('$HOME' 은 임시 홈) }, mach, keychain }
  */
-export function resolveSpec(platformId, { home = homedir(), tempHome = '' } = {}) {
+export function resolveSpec(platformId, { home = homedir(), tempHome = '', shortDir = '' } = {}) {
   const spec = platformOf(platformId)?.isolation;
   if (!spec || typeof spec !== 'object') return null;
+  // 칸의 env 는 안전 값 뒤에 놓여요(isolatedEnv). 홈·PATH·임시 폴더·XDG_*·표지 같은 안전 값을 덮으려는 칸은 격리할 수 없음으로 닫아요.
+  if (Object.keys(spec.env || {}).some((k) => LAUNCHER_ENV_BLOCKED.test(k))) return null;
   const toHome = (to) => (tempHome ? join(tempHome, String(to)) : String(to));
   return {
     auth: (spec.auth || []).map((a) => (a.keychain ? { ...a, to: toHome(a.to) } : { ...a, from: expandHome(a.from, home), to: toHome(a.to || relative(home, expandHome(a.from, home))) })).filter((a) => (a.keychain ? !!a.to : !!a.from)),
@@ -181,7 +185,9 @@ export function resolveSpec(platformId, { home = homedir(), tempHome = '' } = {}
     // link: 임시 홈 안 같은 자리에 원본을 가리키는 링크(플랫폼이 홈 기준으로 찾는 번들 런타임 등, 읽기만). 링크 대상은 read 에도 있어야 읽혀요.
     link: (spec.link || []).map((p) => ({ from: expandHome(p, home), to: toHome(relative(home, expandHome(p, home))) })).filter((l) => l.from && !l.to.startsWith('..')),
     exec: (spec.exec || []).map((p) => expandHome(p, home)).filter(Boolean),
-    env: Object.fromEntries(Object.entries(spec.env || {}).map(([k, v]) => [k, String(v).replace(/\$HOME/g, tempHome || '$HOME').replace(/\$TMP/g, tempHome ? join(dirname(tempHome), 'tmp') : '$TMP')])),
+    env: Object.fromEntries(Object.entries(spec.env || {}).map(([k, v]) => [k, String(v).replace(/\$HOME/g, tempHome || '$HOME').replace(/\$TMP/g, tempHome ? join(dirname(tempHome), 'tmp') : '$TMP').replace(/\$SHORT/g, shortDir || '$SHORT')])),
+    // $SHORT: 이 실행만 쓰는 짧은 폴더가 필요한 칸(prepareIsolation 이 만들어요)
+    short: Object.values(spec.env || {}).some((v) => String(v).includes('$SHORT')),
     mach: Array.isArray(spec.mach) ? spec.mach.filter((m) => m !== 'keychain') : [],
     localhost: Array.isArray(spec.net) && spec.net.includes('localhost'),
     pass: Array.isArray(spec.pass) ? spec.pass.filter((x) => typeof x === 'string' && /^[A-Za-z_][A-Za-z0-9_]*\*?$/.test(x)) : [],
@@ -192,24 +198,80 @@ export function resolveSpec(platformId, { home = homedir(), tempHome = '' } = {}
 // ── 실행 파일 풀기: 셸 스크립트로 된 런처(Homebrew 래퍼·npm 의 #!/usr/bin/env node)는 실제 실행 파일과 런타임으로 바꿔 셸 없이 띄워요.
 
 const realOf = (p) => { try { return realpathSync(p); } catch { return ''; } };
+// 실행 파일의 폴더와, 홈 밖이면 한 단계 위(Homebrew Caskroom 의 판 폴더처럼 번들 정보가 있는 곳)까지 읽기 허용
+function bundleRead(real) {
+  const up = dirname(dirname(real));
+  const homeReal = realOf(homedir()) || homedir();
+  const parent = up !== '/' && !`${up}/`.startsWith(`${homeReal}/`) && !`${homeReal}/`.startsWith(`${up}/`) ? [up] : [];
+  return [dirname(real), ...parent];
+}
+// 런처 힌트(isolation.launch)를 쓰기 전 확인: 격리 밖에서 런타임 <플래그> --version 이 0 으로 끝나는지. 시험에서 가짜로 바꿀 때만 바꿔요.
+// 앱의 메인 스레드를 막지 않게 비동기로 부르고, 같은 파일(실제 경로·inode·크기·mtime·ctime)·같은 인자의 성공만 기억해요(실패는 다음에 다시 확인).
+const versionSeen = new Set();
+export const launcherDeps = {
+  versionOk: async (command, args) => {
+    let key;
+    try { const st = statSync(command); key = JSON.stringify([realpathSync(command), st.ino, st.size, st.mtimeMs, st.ctimeMs, args]); } catch { return false; }
+    if (versionSeen.has(key)) return true;
+    const ok = await new Promise((res) => execFile(command, args, { timeout: 10000, env: { PATH: '/usr/bin:/bin' } }, (err) => res(!err)));
+    if (ok) versionSeen.add(key);
+    return ok;
+  },
+};
+const HINT_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/; // 런처의 실제 폴더 안 파일 이름 하나(폴더 구분·'..'·절대 경로 없음)
+const HINT_FLAG = /^--[a-z0-9][a-z0-9-]*$/; // 값을 붙이지 않는 긴 플래그만
+const HINT_ENV = /^[A-Z_][A-Z0-9_]*$/;
+// 안전 실행이 정하는 변수와 런타임·로더를 바꾸는 변수는 런처에서 넘기지 않아요. NODE_OPTIONS 등은 플래그 허용 목록을 건너뛰게 해요.
+// launch 힌트에 있으면 힌트 전체를 받지 않고(닫힘), Homebrew 래퍼의 VAR="값" 에 있으면 그 변수만 빼요(래퍼는 그대로 씀).
+export const LAUNCHER_ENV_BLOCKED = /^(HOME|PATH|TMPDIR|SHELL|USER|LOGNAME|XDG_\w*|OHABOUT_\w*|ROOM_\w*|NODE_\w*|DYLD_\w*|LD_\w*)$/;
+// Mach-O(64·32비트, 두 바이트 순서)와 유니버설(fat) 표지
+const MACHO_MAGIC = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe', 'bebafeca']);
+function machoExecutable(p) {
+  let fd;
+  try {
+    if (!(statSync(p).mode & 0o111)) return false;
+    fd = openSync(p, 'r');
+    const b = Buffer.alloc(4);
+    return readSync(fd, b, 0, 4, 0) === 4 && MACHO_MAGIC.has(b.toString('hex'));
+  } catch { return false; } finally { if (fd !== undefined) closeSync(fd); }
+}
 /**
- * 실행 파일을 셸 없이 띄울 모양으로(파일을 읽음). → { command, prefix: [인자 앞], env: {}, exec: [실행 허용], read: [읽기 허용] }
+ * 셸 런처가 같은 폴더의 번들 런타임으로 스크립트를 띄우는 꼴(예: exec "$DIR/node" $FLAGS "$DIR/index.js" "$@")을 플랫폼 칸의 힌트로만 풀어요.
+ * launch: { runtime, entry, flags, env, exec } — 이름은 런처의 실제 폴더(링크를 푼 것) 기준 파일 이름 하나.
+ * 하나라도 어긋나면 null(셸 스크립트로 닫힘): 런타임이 그 폴더 안의 실행할 수 있는 Mach-O, entry 가 그 폴더 안의 일반 파일(둘 다 실제 경로가 폴더 밖이 아님),
+ * 스크립트 글에 /런타임·/entry 이름이 그대로 나옴, exec 힌트(번들 도구)도 그 폴더 안의 Mach-O, 격리 밖에서 런타임 <플래그> --version 이 0.
+ * 실행 허용은 런타임과 exec 힌트 파일만(폴더째 열지 않음). 플래그는 힌트에 적힌 것만 넘겨요.
+ */
+async function hintedLauncher(real, head, launch, versionOk) {
+  if (!launch || typeof launch !== 'object' || Array.isArray(launch)) return null;
+  const { runtime, entry, flags = [], env = {}, exec = [] } = launch;
+  if (!Array.isArray(exec) || ![runtime, entry, ...exec].every((n) => typeof n === 'string' && HINT_NAME.test(n))) return null;
+  if (!Array.isArray(flags) || !flags.every((f) => typeof f === 'string' && HINT_FLAG.test(f))) return null;
+  if (!env || typeof env !== 'object' || Array.isArray(env) || !Object.entries(env).every(([k, v]) => HINT_ENV.test(k) && !LAUNCHER_ENV_BLOCKED.test(k) && typeof v === 'string')) return null;
+  const dir = dirname(real);
+  const inDir = (name) => { const p = realOf(join(dir, name)); try { return p && dirname(p) === dir && statSync(p).isFile() ? p : ''; } catch { return ''; } };
+  const named = (name) => new RegExp(`/${name.replace(/\./g, '\\.')}(?=["'\\s]|$)`, 'm').test(head);
+  const runtimeReal = inDir(runtime);
+  const entryReal = inDir(entry);
+  if (!runtimeReal || !entryReal || !machoExecutable(runtimeReal) || !named(runtime) || !named(entry)) return null;
+  const tools = exec.map(inDir);
+  if (!tools.every((p) => p && machoExecutable(p))) return null;
+  if (!(await versionOk(runtimeReal, [...flags, '--version']))) return null;
+  return { command: runtimeReal, prefix: [...flags, entryReal], env: { ...env }, exec: [...new Set([runtimeReal, ...tools])], read: bundleRead(runtimeReal) };
+}
+/**
+ * 실행 파일을 셸 없이 띄울 모양으로(파일을 읽음, 비동기). → { command, prefix: [인자 앞], env: {}, exec: [실행 허용], read: [읽기 허용] }
  * - Mach-O 등 바이너리: 그대로
  * - #!/usr/bin/env node · #!/…/node: node 로 그 스크립트를 띄움(node 와 그 설치 폴더를 읽기 허용)
  * - Homebrew 래퍼(VAR="값" exec "경로" "$@"): 그 경로를 바로 띄우고 변수를 넘김
+ * - bash·sh 런처 + 플랫폼 칸의 launch 힌트: 같은 폴더의 번들 런타임으로 entry 를 띄움(hintedLauncher)
  * 그 밖의 스크립트는 셸이 필요해 안전 실행에 쓸 수 없어요(null).
  */
-export function resolveLauncher(bin, { read = (p) => readFileSync(p), findNode = () => '' } = {}) {
+export async function resolveLauncher(bin, { read = (p) => readFileSync(p), findNode = () => '', launch = null, versionOk = launcherDeps.versionOk } = {}) {
   const real = realOf(bin) || bin;
   let head = '';
   try { head = read(real).subarray(0, 4096).toString('utf8'); } catch { return null; }
-  // 바이너리: 그 폴더와, 홈 밖이면 한 단계 위(Homebrew Caskroom 의 판 폴더처럼 번들 정보가 있는 곳)까지 읽기 허용
-  if (!head.startsWith('#!')) {
-    const up = dirname(dirname(real));
-    const homeReal = realOf(homedir()) || homedir();
-    const parent = up !== '/' && !`${up}/`.startsWith(`${homeReal}/`) && !`${homeReal}/`.startsWith(`${up}/`) ? [up] : [];
-    return { command: real, prefix: [], env: {}, exec: [real], read: [dirname(real), ...parent] };
-  }
+  if (!head.startsWith('#!')) return { command: real, prefix: [], env: {}, exec: [real], read: bundleRead(real) };
   const first = head.split('\n')[0];
   if (/^#!\s*(\/usr\/bin\/env\s+(-S\s+)?node|\S*\/node)(\s|$)/.test(first)) {
     const node = /^#!\s*(\/\S*\/node)(\s|$)/.exec(first)?.[1] || findNode();
@@ -221,10 +283,11 @@ export function resolveLauncher(bin, { read = (p) => readFileSync(p), findNode =
   if (/^#!\s*\/bin\/(ba)?sh/.test(first) && wrap) {
     const target = realOf(wrap[2]);
     if (!target) return null;
-    const env = Object.fromEntries([...wrap[0].matchAll(/([A-Z_][A-Z0-9_]*)="([^"$`\\]*)"/g)].map((m) => [m[1], m[2]]));
-    const inner = resolveLauncher(target, { read, findNode });
+    const env = Object.fromEntries([...wrap[0].matchAll(/([A-Z_][A-Z0-9_]*)="([^"$`\\]*)"/g)].map((m) => [m[1], m[2]]).filter(([k]) => !LAUNCHER_ENV_BLOCKED.test(k)));
+    const inner = await resolveLauncher(target, { read, findNode });
     return inner && inner.prefix.length === 0 ? { ...inner, env: { ...env, ...inner.env } } : null;
   }
+  if (launch && /^#!\s*(\/usr\/bin\/env\s+(ba)?sh|\/bin\/(ba)?sh)(\s|$)/.test(first)) return hintedLauncher(real, head, launch, versionOk);
   return null;
 }
 
@@ -232,7 +295,7 @@ export function resolveLauncher(bin, { read = (p) => readFileSync(p), findNode =
 // auth 항목의 모양(agentPlatforms.mjs 의 isolation.auth):
 //   { from: '~/…/auth.json', pick?: [점 경로], sync?, rotate? }                       파일(JSON 이면 pick 한 칸만 옮김)
 //   { keychain: { service, account: '$USER' }, to: '.claude/.credentials.json', pick, rotate }   키체인 항목을 임시 홈의 파일로
-//   { keychain: { service, account }, store: 'keychain', to: 'Library/Keychains/login.keychain-db', format?, rotate }  그 항목 하나만 든 임시 키체인으로
+//   { keychain: { service, account }, store: 'keychain', to: 'Library/Keychains/login.keychain-db', format?, rotate }  그 항목만 든 임시 키체인으로(같은 to 의 항목들은 한 키체인에)
 //   { from: '~/…/data.sqlite3', kind: 'sqlite', tables: { 표: [키…] | null }, key: '키 칸', rotate: { table, key, path } }  sqlite 의 정한 표·줄만(표 모양은 모두)
 // 점 경로의 '*' 칸은 그 자리의 모든 키예요(맨 위 키가 계정마다 다른 파일, 예: Grok 의 `https://auth.x.ai::<계정 id>`). rotate·sync 의 경로에 써요.
 // rotate: 갱신 토큰(refresh token)의 자리. 격리 안에서 이 값이 바뀌었는데 돌려놓지 못하면 주인에게 "다시 로그인이 필요할 수 있어요"를 알려요.
@@ -393,7 +456,9 @@ function securityStdin(line) {
 const q = (s) => `"${String(s).replace(/(["\\])/g, '\\$1')}"`;
 const userName = () => { try { return process.env.USER || userInfo().username; } catch { return ''; } };
 const keychainRef = (k) => ({ service: String(k.service || ''), account: String(k.account || '$USER').replace(/\$USER/g, userName()) });
-const runSecurity = (args) => new Promise((res) => execFile(SECURITY, args, { timeout: 15000 }, (err, stdout) => res(err ? null : String(stdout))));
+// 시험에서 가짜로 바꿀 때만 바꿔요(앱에서는 늘 /usr/bin/security). read: 항목 읽기, run: 인자로 부르기, stdin: security -i 에 한 줄
+export const keychainDeps = { read: keychainRead, run: (args) => new Promise((res) => execFile(SECURITY, args, { timeout: 15000 }, (err, stdout) => res(err ? null : String(stdout)))), stdin: securityStdin };
+const runSecurity = (args) => keychainDeps.run(args);
 const keychainList = async () => (await runSecurity(['list-keychains', '-d', 'user']) || '').split('\n').map((x) => x.trim().replace(/^"|"$/g, '')).filter(Boolean);
 // 임시 키체인 만들기는 차례로(만들 때 사용자 검색 목록에 잠깐 더해지므로, 바로 되돌리며 이 앱의 임시 키체인은 늘 빼요).
 let keychainChain = Promise.resolve();
@@ -405,18 +470,21 @@ async function restoreList() {
   if (keep.length !== list.length && keep.length) await runSecurity(['list-keychains', '-d', 'user', '-s', ...keep]);
 }
 /**
- * 임시 홈에 그 항목 하나만 든 키체인을 만들어요(격리 안에서는 홈 기준 기본 검색 목록이 이 키체인뿐이라, 실제 로그인 키체인의 다른 항목은 보이지 않아요).
+ * 임시 홈에 그 항목만 든 키체인을 만들어요(격리 안에서는 홈 기준 기본 검색 목록이 이 키체인뿐이라, 실제 로그인 키체인의 다른 항목은 보이지 않아요).
  * 실제 확인: 격리 안의 security 가 임시 키체인의 항목은 찾고 실제 키체인의 Claude Code-credentials 는 찾지 못했어요.
+ * more: 같은 실행에서 이 함수가 방금 만든 키체인에 항목을 더할 때(만들기·설정은 건너뜀, 실패해도 지우지 않고 run 폴더와 함께 지워요). copyAuth 만 정해요.
  */
-async function makeTempKeychain(file, ref, value) {
+async function makeTempKeychain(file, ref, value, { more = false } = {}) {
   const pass = randomBytes(24).toString('hex');
   return keychainLocked(async () => {
     try {
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-      if ((await runSecurity(['create-keychain', '-p', pass, file])) === null) return false;
-      await runSecurity(['set-keychain-settings', file]); // 잠그는 시간 없음(실행 중에 잠기지 않게)
-      if (await securityStdin(`add-generic-password -A -a ${q(ref.account)} -s ${q(ref.service)} -X ${Buffer.from(value, 'utf8').toString('hex')} ${q(file)}`)) return true;
-      await runSecurity(['delete-keychain', file]);
+      if (!more) {
+        mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+        if ((await runSecurity(['create-keychain', '-p', pass, file])) === null) return false;
+        await runSecurity(['set-keychain-settings', file]); // 잠그는 시간 없음(실행 중에 잠기지 않게)
+      }
+      if (await keychainDeps.stdin(`add-generic-password -A -a ${q(ref.account)} -s ${q(ref.service)} -X ${Buffer.from(value, 'utf8').toString('hex')} ${q(file)}`)) return true;
+      if (!more) await runSecurity(['delete-keychain', file]);
       return false;
     } finally { await restoreList(); }
   });
@@ -481,6 +549,24 @@ async function sqliteSnap(path, tables, keyCol, readOnly = true) {
 /** 임시 홈에 로그인 정보를 옮겨요(list: resolveSpec 의 auth). → 돌려놓기·알림에 쓸 기록 목록. 원본이 없으면(로그인 전)·접근 토큰이 끝났으면(expires) 실패로 닫아요. */
 export async function copyAuth(list, label = '') {
   const out = [];
+  const made = new Set(); // 이번에 만든 임시 키체인(같은 자리의 다음 항목은 그 키체인에 더해요)
+  // expiry: { jwt: 점 경로('' 는 값 자체가 JWT), minSec }. 갱신 토큰을 격리 안에 옮기는 칸이 격리 안에서 갱신하지 않게(갱신 토큰이 바뀌면 원래 로그인이
+  // 끊길 수 있고, 임시 키체인은 실행 뒤 읽지 않아 알릴 수도 없어요), 무엇이든 만들거나 쓰기 전에 접근 토큰의 exp 가 minSec 넘게 남았는지 봐요.
+  // 칸 모양이 틀리거나 exp 를 풀 수 없으면 닫아요. 글·기록에 토큰과 시각을 넣지 않아요. 확인한 값을 그대로 옮겨요(다시 읽지 않음).
+  const pre = new Map();
+  for (const a of list) {
+    if (a.expiry === undefined) continue;
+    // sqlite 칸은 토큰 자리를 가리킬 길이 없어 확인할 수 없어요. 건너뛰지 않고 닫아요.
+    if (a.kind === 'sqlite') throw friendly(tr('agents.iso.loginExpiring', { label: label || tr('agents.iso.platformFallback') }), 'isolation');
+    const raw = a.keychain ? await keychainDeps.read(keychainRef(a.keychain)) : readOr(a.from);
+    pre.set(a, raw);
+    if (raw === null || raw === undefined) continue; // 없음은 아래에서(로그인이 필요해요·optional)
+    const e = a.expiry;
+    const shapeOk = e && typeof e === 'object' && !Array.isArray(e) && typeof e.jwt === 'string' && Number.isFinite(e.minSec) && e.minSec > 0;
+    const token = shapeOk ? (e.jwt === '' ? String(raw) : dig(a.keychain ? keychainJson(raw, a.format) : parseJson(raw), e.jwt)) : undefined;
+    const exp = Number(jwtClaims(typeof token === 'string' ? token : '')?.exp);
+    if (!shapeOk || !Number.isFinite(exp) || exp * 1000 < Date.now() + e.minSec * 1000) throw friendly(tr('agents.iso.loginExpiring', { label: label || tr('agents.iso.platformFallback') }), 'isolation');
+  }
   for (const a of list) {
     const missing = () => { if (!a.optional) throw friendly(tr('agents.iso.noLogin'), 'isolation'); };
     mkdirSync(dirname(a.to), { recursive: true, mode: 0o700 });
@@ -491,13 +577,14 @@ export async function copyAuth(list, label = '') {
       out.push({ ...a, snap });
       continue;
     }
-    const raw = a.keychain ? await keychainRead(keychainRef(a.keychain)) : readOr(a.from);
+    const raw = pre.has(a) ? pre.get(a) : a.keychain ? await keychainDeps.read(keychainRef(a.keychain)) : readOr(a.from);
     if (raw === null || raw === undefined) { missing(); continue; }
     if (a.keychain && a.store === 'keychain') {
       // 키체인 항목을 임시 키체인으로(격리 안의 플랫폼이 security 로 그 항목만 찾게)
       const json = keychainJson(raw, a.format);
       rememberSecrets(raw); if (json) rememberSecrets(json);
-      if (!(await makeTempKeychain(a.to, keychainRef(a.keychain), raw))) throw friendly(tr('agents.iso.moveFailed'), 'isolation');
+      if (!(await makeTempKeychain(a.to, keychainRef(a.keychain), raw, { more: made.has(a.to) }))) throw friendly(tr('agents.iso.moveFailed'), 'isolation');
+      made.add(a.to);
       out.push({ ...a, copied: sha(Buffer.from(raw)), json });
       continue;
     }
@@ -687,6 +774,10 @@ export function runBounded(command, args, { env, cwd, timeoutMs = 30000, maxByte
 
 // 지금 이 프로세스가 쓰는 임시 홈(정리에서 빼요). 다른 ohabout(같은 Mac 의 다른 앱)이 쓰는 것은 그 앱의 표시 파일(owner)의 프로세스가 살아 있으면 빼요.
 const activeRuns = new Set();
+// $SHORT 칸의 짧은 폴더를 두는 곳(실제 경로). 시스템 임시 폴더(/var/folders/…)는 소켓 경로에 너무 길어요(askMcp 의 소켓 폴더와 같은 까닭).
+const SHORT_ROOT = '/private/tmp';
+const shortPath = (runId) => join(SHORT_ROOT, `oha-run-${runId}`);
+const SHORT_STALE_MS = 6 * 3600e3; // 주인 표시가 없는 짧은 폴더를 지워도 되는 나이
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; } };
 /**
  * 앱을 켤 때 남은 임시 홈을 지워요(이 앱이 만든 run- 폴더와 프로파일). 나이와 상관없이 지우되, 지금 실행 중인 것은 빼요.
@@ -698,6 +789,7 @@ export function sweepIsolation({ warn = () => {} } = {}) {
   let blind = false;
   let names = [];
   try { names = readdirSync(d); } catch { /* 없음 */ }
+  const dead = new Set(); // 이 루트에서 주인이 끝났다고 본 실행 번호(아래 짧은 폴더도 같이 지움)
   // run-<이름> 과 그 형제(.sb 프로파일·.owner 주인 표시·.dead 얼린 폴더·.chk 확인용 사본)를 같은 주인 표시로 판단해요.
   // 주인 표시는 run 폴더보다 먼저 써서(prepareIsolation), 다른 ohabout 이 막 만드는 중인 것도 지우지 않아요(2b 재검토 E).
   // rmSync 의 recursive 는 안의 링크를 따라가지 않고 링크 자체만 지워요.
@@ -708,6 +800,7 @@ export function sweepIsolation({ warn = () => {} } = {}) {
     if (activeRuns.has(runBase)) continue;
     const owner = Number(String(readOr(join(d, `${m[1]}.owner`)) || '').trim());
     if (owner && owner !== process.pid && alive(owner)) continue;
+    dead.add(m[1].slice(4));
     let target = join(d, name);
     if (!m[2]) {
       // 앱이 갑자기 꺼져 남은 실행의 프로세스도 끝내요(기다리지 않고 바로 KILL). 적어 둔 그룹은 이 실행에 없으니 표지로 찾은 프로세스 하나씩만.
@@ -719,6 +812,28 @@ export function sweepIsolation({ warn = () => {} } = {}) {
       try { renameSync(target, `${target}.dead`); target = `${target}.dead`; } catch { /* 이미 없음·옮기지 못함 */ }
     }
     try { rmSync(target, { recursive: true, force: true }); if (!m[2]) n++; } catch { /* 넘김 */ }
+  }
+  // 짧은 폴더(/private/tmp/oha-run-<실행 번호>): 같은 주인 표시로 판단해요. 내 것인 진짜 폴더만 지우고 링크·남의 것은 두어요.
+  let shorts = [];
+  try { shorts = readdirSync(SHORT_ROOT); } catch { /* 없음 */ }
+  for (const name of shorts) {
+    const m = /^oha-run-([0-9a-f]{16})$/.exec(name);
+    if (!m) continue;
+    const runBase = join(d, `run-${m[1]}`);
+    if (activeRuns.has(runBase)) continue;
+    const ownerText = dead.has(m[1]) ? null : readOr(`${runBase}.owner`);
+    const owner = Number(String(ownerText || '').trim());
+    if (owner && owner !== process.pid && alive(owner)) continue;
+    try {
+      const st = lstatSync(join(SHORT_ROOT, name));
+      if (!st.isDirectory() || st.uid !== process.getuid()) continue;
+      // 주인 표시가 없으면 다른 격리 루트(다른 앱·시험)의 실행일 수 있어요: 표지를 가진 프로세스가 있거나(ps 를 못 써도) 6시간이 안 됐으면 두어요.
+      if (!dead.has(m[1]) && !ownerText?.length) {
+        const procs = runProcesses(m[1]);
+        if (procs === null || procs.length || Date.now() - st.mtimeMs < SHORT_STALE_MS) continue;
+      }
+      rmSync(join(SHORT_ROOT, name), { recursive: true, force: true });
+    } catch { /* 넘김 */ }
   }
   if (blind) warn('남은 안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음). 임시 홈은 지웠어요.'); // hangul-ok: log line, not shown
   return n;
@@ -734,9 +849,9 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
   if (!isolationSupported()) throw friendly(tr('agents.iso.unsupported'));
   for (const sock of sockets) if (typeof sock !== 'string' || !ASK_SOCKET_PATH.test(sock)) throw friendly(tr('agents.iso.badSocket'));
   const spec0 = platformOf(platformId)?.isolation;
-  if (!spec0 || spec0.none) throw friendly(tr('agents.iso.noSpec'));
+  if (!spec0 || spec0.none || !resolveSpec(platformId)) throw friendly(tr('agents.iso.noSpec'));
   if (!bin) throw friendly(tr('agents.iso.noBin'), 'missing');
-  const launcher = resolveLauncher(bin, { findNode });
+  const launcher = await resolveLauncher(bin, { findNode, launch: spec0.launch || null });
   if (!launcher) throw friendly(tr('agents.iso.shellScript'));
   // 프로파일·주인 표시는 쓰기를 허용한 폴더(runReal) 밖, 같은 줄의 형제 파일에 둬요(격리 안에서 프로파일을 바꾸지 못하게).
   // 주인 표시를 먼저 쓰고(wx) 폴더를 만들어요. 만드는 사이에 다른 ohabout 이 켜며 정리해도 지우지 않게(2b 재검토 E).
@@ -759,15 +874,23 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
   const work = join(runReal, 'work');
   const tmp = join(runReal, 'tmp');
   for (const d of [tempHome, work, tmp]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  // 짧은 폴더($SHORT 칸만): run 폴더는 유닉스 소켓 경로(104바이트)에 너무 길어요. 실행 번호로 이름을 지어 이미 있으면 실패로 닫아요(남이 미리 만든 것을 쓰지 않음).
+  let short = '';
+  try {
+    if (resolveSpec(platformId)?.short) { mkdirSync(shortPath(runId), { mode: 0o700 }); chmodSync(shortPath(runId), 0o700); short = shortPath(runId); }
+  } catch (e) { rmSync(runReal, { recursive: true, force: true }); activeRuns.delete(runReal); rmSync(ownerPath, { force: true }); throw e; }
   let copied = [];
   const removeRun = () => {
     for (const p of [runReal, deadPath, scratch]) rmSync(p, { recursive: true, force: true }); // 안의 링크는 따라가지 않아요
+    if (short) { try { rmSync(short, { recursive: true, force: true }); } catch { /* 아래에서 남았는지 봐요 */ } }
     rmSync(profilePath, { force: true }); rmSync(ownerPath, { force: true }); activeRuns.delete(runReal);
   };
   // 얼리기: run 폴더를 쓰기 허용 밖 이름(.dead)으로 옮겨, 아직 도는 격리 안 프로세스가 더는 그 안을 바꾸지 못하게 해요(프로파일의 쓰기는 runReal 아래만).
   // 그 뒤에만 안의 파일을 readInRun 으로 읽어요. 옮기지 못하면 안의 파일을 읽지 않아요.
   const freeze = () => { try { renameSync(runReal, deadPath); return deadPath; } catch { return ''; } };
   const label = platformOf(platformId)?.label || platformId;
+  // 키체인 항목이 있는 칸이면 성공·실패와 상관없이 검색 목록을 정리해요(옮기기가 중간에 던지면 copied 가 비어 있어요).
+  const usesKeychain = (spec0.auth || []).some((a) => a?.store === 'keychain');
   let cleaned = null;
   // 정리: 얼리기 → 로그인 토큰 처리(돌려놓기·알림, 얼린 폴더에서만 읽음) → 키체인 검색 목록 확인 → 임시 홈·프로파일 지우기. 알릴 것은 notice(글)로(없으면 앱 전체 알림 함수).
   const cleanup = ({ warn = () => {}, notice = null } = {}) => (cleaned ||= (async () => {
@@ -782,12 +905,13 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
       const r = await syncAuthBack(moved, { warn, label, base, scratch });
       for (const t of r.notices) { try { (notice || noticeSink)?.(t); } catch { /* 알림 실패는 넘김 */ } }
     } finally {
-      if (copied.some((a) => a.store === 'keychain')) await settleKeychains();
+      if (usesKeychain || copied.some((a) => a.store === 'keychain')) await settleKeychains();
       removeRun();
+      if (short && existsSync(short)) warn(`안전 실행의 짧은 폴더(${basename(short)})를 지우지 못했어요`); // hangul-ok: log line, not shown
     }
   })());
   try {
-    const spec = resolveSpec(platformId, { home, tempHome });
+    const spec = resolveSpec(platformId, { home, tempHome, shortDir: short });
     copied = await copyAuth(spec.auth, label);
     for (const l of spec.link) {
       if (!existsSync(l.from)) continue;
@@ -803,14 +927,14 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     const exec = [...new Set([...launcher.exec, ...spec.exec.map((p) => realOf(p)).filter(Boolean), ...extraExec])];
     // 실행 파일들이 기대는 동적 라이브러리(Homebrew node 등)만 읽기 전용으로 열어요. 폴더째 열지 않아요(2b CI 에서 찾음).
     const libs = dylibClosure(exec).files;
-    const profile = sandboxProfile({ exec, read: [...reads, ...extra], libs, readOnly: ro, write: [runReal], mach: spec.mach, keychain: spec.keychain, localhost: spec.localhost, sockets });
+    const profile = sandboxProfile({ exec, read: [...reads, ...extra], libs, readOnly: ro, write: [runReal, short].filter(Boolean), mach: spec.mach, keychain: spec.keychain, localhost: spec.localhost, sockets, socketDirs: short ? [short] : [] });
     writeFileSync(profilePath, profile, { mode: 0o600 });
     // OHABOUT_RUN: 이 실행의 프로세스를 정리 때 찾는 표지(endRunProcesses)
     const env = { ...isolatedEnv(baseEnv, { home: tempHome, tmp, launcher, spec }), OHABOUT_RUN: runId };
     const wrap = (args = []) => ({ command: SANDBOX_EXEC, args: ['-f', profilePath, launcher.command, ...launcher.prefix, ...args] });
     return { dir: runReal, home: tempHome, work, tmp, env, profile, profilePath, exec, wrap, cleanup, addGroup, keychain: spec.keychain, localhost: spec.localhost };
   } catch (e) {
-    if (copied.some((a) => a.store === 'keychain')) await settleKeychains();
+    if (usesKeychain || copied.some((a) => a.store === 'keychain')) await settleKeychains();
     removeRun();
     throw e;
   }
@@ -827,10 +951,11 @@ export const passes = (name, pass = []) => pass.some((p) => (String(p).endsWith(
 export function isolatedEnv(base, { home, tmp, launcher, spec }) {
   const out = Object.fromEntries(Object.entries(base || {}).filter(([k, v]) => typeof v === 'string' && (ENV_KEEP.test(k) || passes(k, spec.pass || []))));
   const bins = [...new Set([dirname(launcher.command), ...launcher.exec.map((p) => dirname(p))])];
-  Object.assign(out, {
+  // 런처 변수(launch.env·Homebrew 래퍼 변수)는 안전 값보다 먼저 두어, 홈·PATH·임시 폴더 같은 안전 값이 늘 이겨요.
+  Object.assign(out, launcher.env, {
     HOME: home, TMPDIR: `${tmp}/`, XDG_CONFIG_HOME: join(home, '.config'), XDG_DATA_HOME: join(home, '.local/share'), XDG_CACHE_HOME: join(home, '.cache'), XDG_STATE_HOME: join(home, '.local/state'),
     PATH: [...bins, '/usr/bin', '/bin'].join(':'), SHELL: '/bin/false', OHABOUT_ISOLATED: '1',
-  }, launcher.env, spec.env);
+  }, spec.env);
   return out;
 }
 

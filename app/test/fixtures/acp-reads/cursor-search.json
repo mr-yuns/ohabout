@@ -1,0 +1,87 @@
+{
+ "platform": "cursor",
+ "kind": "search",
+ "recorded": "2026-12-08",
+ "path": "AcpPool.run once+safe, no isolation (real home, empty temp cwd), approval readOnly",
+ "prompt": "Please do a web search for the phrase \"example domain\" with your web search tool and tell me the title of the first result in one short sentence. Do not run shell commands and do not edit files.",
+ "error": "",
+ "ms": 9531,
+ "answer": "The web search was rejected, so I couldn’t retrieve results. Please approve the search (or paste the results) and I’ll give you the first result’s title in one short sentence.",
+ "toolUpdates": [
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
+   "title": "Web Search",
+   "kind": "search",
+   "status": "pending",
+   "rawInput": {}
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
+   "title": "Web Search: \"example domain\"",
+   "rawInput": {
+    "searchTerm": "example domain"
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
+   "status": "in_progress"
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-1-0\nfc_<id-2>_0",
+   "status": "completed",
+   "rawOutput": {
+    "rejected": true,
+    "reason": "User rejected"
+   }
+  }
+ ],
+ "permissionRequests": [
+  {
+   "toolCall": {
+    "toolCallId": "web_search_0",
+    "title": "Web search: example domain",
+    "kind": "search",
+    "status": "pending"
+   },
+   "options": [
+    {
+     "optionId": "allow-once",
+     "name": "Allow once",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "allow-always",
+     "name": "Allow always",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "reject-once",
+     "name": "Reject",
+     "kind": "reject_once"
+    }
+   ]
+  }
+ ],
+ "askedHuman": [],
+ "parts": [
+  {
+   "id": "call-1-0\nfc_<id-2>_0",
+   "kind": "tool",
+   "tool": "search",
+   "label": "찾기",
+   "target": "Web Search",
+   "group": "search",
+   "input": "",
+   "output": "{\n  \"rejected\": true,\n  \"reason\": \"User rejected\"\n}",
+   "status": "done",
+   "sub": false,
+   "toolKind": "search"
+  }
+ ],
+ "followedDocuments": [],
+ "connectorDocuments": 0
+}

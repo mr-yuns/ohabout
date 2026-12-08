@@ -1,0 +1,105 @@
+{
+ "platform": "kiro",
+ "kind": "fetch",
+ "recorded": "2026-12-08",
+ "path": "AcpPool.run once+safe+isolation, approval readOnly (orchestrator.mjs ACP question/brief path)",
+ "prompt": "Please open the web page https://example.com with your web fetch / read-URL tool and tell me its main heading in one short sentence. Do not run shell commands and do not edit files.",
+ "error": "",
+ "ms": 6795,
+ "answer": "The web fetch was rejected, so I can't retrieve the page. You'd need to allow that tool call for me to read external URLs.",
+ "toolUpdates": [
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "tooluse_EbNz3zdAjEnmrTanNy5AWT",
+   "title": "Fetch URL",
+   "kind": "fetch",
+   "status": "pending",
+   "rawInput": {
+    "url": "https://example.com",
+    "mode": "truncated"
+   },
+   "_meta": {
+    "kiro": {
+     "toolOrigin": "default"
+    }
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "tooluse_EbNz3zdAjEnmrTanNy5AWT",
+   "status": "failed",
+   "title": "Fetch URL",
+   "rawInput": {
+    "url": "https://example.com",
+    "mode": "truncated"
+   },
+   "rawOutput": {
+    "message": "The user rejected this tool call."
+   },
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "The user rejected this tool call."
+     }
+    }
+   ],
+   "_meta": {
+    "kiro": {
+     "toolOrigin": "default"
+    }
+   }
+  }
+ ],
+ "permissionRequests": [
+  {
+   "toolCall": {
+    "toolCallId": "tooluse_EbNz3zdAjEnmrTanNy5AWT",
+    "status": "pending",
+    "title": "Fetch URL"
+   },
+   "options": [
+    {
+     "optionId": "accept",
+     "name": "Allow",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "always-accept",
+     "name": "Always allow",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "reject",
+     "name": "Deny",
+     "kind": "reject_once"
+    },
+    {
+     "optionId": "always-reject",
+     "name": "Always deny",
+     "kind": "reject_always"
+    }
+   ]
+  }
+ ],
+ "askedHuman": [],
+ "parts": [
+  {
+   "id": "tooluse_EbNz3zdAjEnmrTanNy5AWT",
+   "kind": "tool",
+   "tool": "fetch",
+   "label": "웹 읽기",
+   "target": "https://example.com",
+   "group": "web",
+   "input": "{\n  \"url\": \"https://example.com\",\n  \"mode\": \"truncated\"\n}",
+   "output": "The user rejected this tool call.",
+   "status": "denied",
+   "sub": false,
+   "url": "https://example.com",
+   "toolKind": "fetch"
+  }
+ ],
+ "followedDocuments": [],
+ "connectorDocuments": 0
+}

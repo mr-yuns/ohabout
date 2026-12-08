@@ -115,3 +115,14 @@ test('ACP 도구: 권한 거절은 거절함, 사람이 멈춘 차례는 멈춤,
   const acpSrc = readFileSync(new URL('../electron/ai/acp.mjs', import.meta.url), 'utf8');
   assert.match(acpSrc, /if \(signal\?\.aborted\) return res;\n\s+if \(!String\(picked\?\.kind \|\| ''\)\.startsWith\('allow'\)\) a\.route\?\.deny\?\./);
 });
+
+test('Claude 제어 세션: 작업 폴더가 없으면 설치 안내(missing)가 아니라 폴더 안내(folder_missing), 실행 파일이 없을 때만 missing', async () => {
+  const { claudeMcp } = await import('../electron/ai/claude.mjs');
+  const { setLocation, forgetLocations } = await import('../electron/ai/locate.mjs');
+  try {
+    setLocation('claude', process.execPath);
+    await assert.rejects(claudeMcp(''), (e) => e.code === 'folder_missing' && /작업 폴더/.test(e.message) && !/설치/.test(e.message));
+    setLocation('claude', null);
+    await assert.rejects(claudeMcp('/tmp'), (e) => e.code === 'missing' && /설치/.test(e.message));
+  } finally { forgetLocations(); }
+});

@@ -772,3 +772,14 @@ test('삭제할 첨부를 디스크에서 지우고 실패한 파일만 남겨 �
   assert.deepEqual(storage.drainAccountDeletionFiles(reopened, filesDir, feedbackDir), { removed: 1, pending: 0 });
   assert.ok(!existsSync(join(feedbackDir, '5', 'retry-file')));
 });
+
+test('계정 삭제는 사람마다 하나인 style:mine 잠긴 값도 지운다', async (t) => {
+  const { raw, call, server, colleague } = await setup(t, { accountDeletionEnabled: true });
+  const user = await colleague('style@example.com');
+  const sealed = `s1.style.1.v1.${'A'.repeat(43)}.${'A'.repeat(16)}.${'A'.repeat(64)}.v1.${'A'.repeat(16)}.${'A'.repeat(80)}`;
+  assert.equal((await raw('PUT', '/api/me/sealed/style:mine', { baseRev: 0, body: sealed }, user.token)).status, 200);
+  const count = () => server.db.prepare('SELECT COUNT(*) AS n FROM user_sealed WHERE user_id = ? AND key = ?').get(user.user.id, 'style:mine').n;
+  assert.equal(count(), 1);
+  assert.equal((await raw('POST', PREVIEW, await confirmBody(raw, call, user), user.token)).status, 200);
+  assert.equal(count(), 0);
+});

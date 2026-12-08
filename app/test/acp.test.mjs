@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { AcpPool, callDiffs, permissionOutcome, describePermission, toolLook, updateTranslator, isAuthRequired, loginHint } from '../electron/ai/acp.mjs';
+import { AcpPool, CONTINUATION_LOG, callDiffs, permissionOutcome, describePermission, toolLook, updateTranslator, isAuthRequired, loginHint } from '../electron/ai/acp.mjs';
 import { liveFeed } from '../electron/ai/feed.mjs';
+import * as appLog from '../electron/appLog.mjs';
 import { AGENT_PLATFORMS, platformOf, isAcpPlatform, isTerminalPlatform, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
@@ -383,4 +384,264 @@ test('도구 시험: 안전 모드로 "대화만"(chat) 모드를 실제로 골�
     assert.equal((await kiro.run()).chatMode, false, '계획 모드만 있으면 아님');
     assert.equal((await none.run()).chatMode, false, '모드 설정이 없으면 아님');
   } finally { goose.pool.closeAll(); kiro.pool.closeAll(); none.pool.closeAll(); }
+});
+
+// 형식이 정해진 안전 실행(기준 문서·질문 조사, platform-parity-findings §3): Antigravity 의 Plan(설명 없음)은 계획 보고서 형식으로 답해요.
+// 도구 감시가 아닌 안전 실행은 answerFirst 로 묻는 기본 모드(default)를 쓰고, 도구 감시(toolWatch)는 지금처럼 골라요.
+test('안전 실행의 모드: Antigravity 는 기준 문서 같은 형식 있는 실행에서 default, 도구 감시에서는 지금처럼 plan', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'acp-answer-first-'));
+  const log = join(dir, 'log');
+  const env = { FAKE_ACP_PLAIN: '1', FAKE_ACP_SHAPE: 'antigravity', FAKE_ACP_LOG: log };
+  const pool = new AcpPool({ spawnAgent: fakeSpawn(env) });
+  const sets = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => x.method === 'session/set_config_option' || x.method === 'session/set_mode').map((x) => x.params.value || x.params.modeId);
+  const mode = (r) => r.settings.find((s) => s.category === 'mode').current;
+  try {
+    const r = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '기준 문서를 써 줘', once: true, safe: true, isolation: ISO, approval: 'readOnly', askApproval: async () => 'deny', answerFirst: true });
+    assert.equal(mode(r), 'default');
+    assert.deepEqual(sets(), [], '이미 default 라 바꾸지 않음(plan 으로 바꾸지 않음)');
+    const w = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '묻기', once: true, safe: true, isolation: ISO, approval: 'deny', askApproval: async () => 'deny', toolWatch: true, answerFirst: true });
+    assert.equal(mode(w), 'plan', '도구 감시는 answerFirst 를 받아도 지금처럼');
+    assert.deepEqual(sets(), ['plan']);
+    // answerFirst 를 넘기지 않은 안전 실행(안전 실행 확인·게임 심판)은 예전 모드 고르기 그대로
+    const p = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '확인', once: true, safe: true, isolation: ISO, approval: 'bypassPermissions', askApproval: async () => 'deny' });
+    assert.equal(mode(p), 'plan');
+    assert.deepEqual(sets(), ['plan', 'plan']);
+  } finally { pool.closeAll(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+// ── 거절 뒤 에이전트가 스스로 끝낸 차례(Grok: reject-once 를 받으면 stopReason 'cancelled', platform-parity-findings §2)
+// 우리가 멈추지 않았으면 "멈췄어요"가 아니에요. 일회용·안전 실행이면 같은 세션에 이어 가기 말을 한 번만 보내요.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const selfCancel = (env, extra = {}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'acp-self-cancel-'));
+  const log = join(dir, 'log');
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_LOG: log, ...env }) });
+  const run = () => pool.run({ agent: 'grok', cwd: CWD, prompt: '기준 문서를 써 줘', once: true, safe: true, isolation: ISO, approval: 'readOnly', ...extra });
+  const lines = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const prompts = () => lines().filter((x) => x.method === 'session/prompt').map((x) => x.params.prompt.map((b) => b.text || '').join(''));
+  const answers = () => lines().filter((x) => x.cancelOnRejectAnswer).map((x) => x.cancelOnRejectAnswer);
+  const sessions = () => lines().filter((x) => x.method === 'session/prompt').map((x) => x.params.sessionId);
+  return { run, prompts, answers, sessions, done: () => { pool.closeAll(); rmSync(dir, { recursive: true, force: true }); } };
+};
+
+test('거절 뒤 에이전트가 cancelled 로 끝내면(우리가 멈추지 않음) 일회용·안전 실행은 같은 세션에 이어 가기 말을 한 번 보내고 그 답을 받아요(거절은 그대로)', async () => {
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' });
+  const marks = () => appLog.recent(1e6).split('\n').filter((l) => l.includes(CONTINUATION_LOG)).length;
+  const before = marks();
+  try {
+    const r = await s.run();
+    assert.equal(marks() - before, 1, 'P5: 이어 가기를 보낸 것은 앱 기록(화면 아님)에 한 줄 남아 하네스가 알 수 있어요');
+    assert.ok(!Object.hasOwn(r, 'continued'), '결과·화면에는 표지를 더하지 않아요');
+    assert.match(r.text, /읽은 것만으로 답을 끝냈어요/);
+    assert.equal(r.stopReason, 'end_turn');
+    const sent = s.prompts();
+    assert.equal(sent.length, 2, '프롬프트를 두 번 보냄');
+    const [first, second] = s.sessions();
+    assert.ok(first && first === second && first === r.sessionId, '두 프롬프트가 같은 세션으로 감(m5)');
+    assert.match(sent[1], /Fetch/, '이어 가기 말에 거절된 도구 이름');
+    assert.doesNotMatch(sent[1], /기준 문서를 써 줘/, '처음 말·지침을 다시 붙이지 않음');
+    assert.doesNotMatch(sent[1], /https?:\/\//, '도구 제목의 주소는 빼요');
+    assert.deepEqual(s.answers(), [{ outcome: 'selected', optionId: 'reject-once' }], '거절만, 새 승인 없음');
+    assert.equal(r.parts.find((p) => p.id === 'call-1-0').status, 'denied');
+  } finally { s.done(); }
+});
+
+test('이어 가기 뒤에도 cancelled 로 끝나면 더 보내지 않고 agent_cancelled(플랫폼·도구 이름, "멈췄어요" 아님)로 끝내요', async () => {
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: 'always' });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && e.friendly === true && /Grok/.test(e.message) && /Fetch/.test(e.message) && !/멈췄어요/.test(e.message) && !/https?:\/\//.test(e.message) && !/다음 지시/.test(e.message));
+    assert.equal(s.prompts().length, 2, '이어 가기는 한 번만');
+    assert.equal(s.answers().length, 2, '두 번 다 거절');
+  } finally { s.done(); }
+});
+
+test('거절 없이 에이전트가 cancelled 로 끝내면 이어 가지 않고 agent_cancelled 로 끝내요', async () => {
+  const s = selfCancel({ FAKE_ACP_PLAIN: '1', FAKE_ACP_STOP: 'cancelled' });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && /Grok/.test(e.message) && !/멈췄어요/.test(e.message));
+    assert.equal(s.prompts().length, 1);
+  } finally { s.done(); }
+});
+
+test('내 대화(persist)에서 사람이 거절한 뒤 cancelled 로 끝나면 이어 가지 않고 agent_cancelled 로 끝내요', async () => {
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { once: false, safe: false, isolation: null, approval: '', scope: 'p1', askApproval: async () => 'deny' });
+  const marks = () => appLog.recent(1e6).split('\n').filter((l) => l.includes(CONTINUATION_LOG)).length;
+  const before = marks();
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && /Fetch/.test(e.message) && /다음 지시를 보내면 이어 가요\./.test(e.message));
+    assert.equal(s.prompts().length, 1, '사람이 거절한 뒤 저절로 계속 시키지 않음');
+    assert.equal(marks(), before, 'P5: 이어 가지 않았으면 기록도 없어요');
+    assert.deepEqual(s.answers(), [{ outcome: 'selected', optionId: 'reject-once' }]);
+  } finally { s.done(); }
+});
+
+test('내 대화(persist)의 agent_cancelled 도 key·params 를 실어 폰이 자기 언어로 다시 그려요(도구 있음·없음)', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const en = createI18n('en');
+  const chat = { once: false, safe: false, isolation: null, approval: '', askApproval: async () => 'deny' };
+  const withTool = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { ...chat, scope: 'p2' });
+  const noTool = selfCancel({ FAKE_ACP_PLAIN: '1', FAKE_ACP_STOP: 'cancelled' }, { ...chat, scope: 'p3' });
+  try {
+    const a = await withTool.run().then(() => null, (e) => e);
+    assert.equal(a?.code, 'agent_cancelled');
+    assert.equal(a.key, 'agents.acp.agentCancelledPersist');
+    assert.deepEqual(a.params, { agent: 'Grok', tools: 'Fetch' });
+    assert.match(a.message, /다음 지시를 보내면 이어 가요/);
+    assert.match(en.t(a.key, a.params), /^Grok .*\(Fetch\).*Send your next instruction to continue\.$/);
+    const b = await noTool.run().then(() => null, (e) => e);
+    assert.equal(b?.code, 'agent_cancelled');
+    assert.equal(b.key, 'agents.acp.agentCancelledPersistNoTool');
+    assert.deepEqual(b.params, { agent: 'Grok' });
+    assert.match(en.t(b.key, b.params), /^Grok .*Send your next instruction to continue\.$/);
+  } finally { withTool.done(); noTool.done(); }
+});
+
+test('I1 이어 가기: 거절 뒤 끊기 전에 쓴 글은 답이 아니에요(두 번째 글만 답, 두 번째가 글 없이 끝나면 답 없음)', async () => {
+  const pre = { FAKE_ACP_REJECT_TEXT: '거절돼서 여기서 멈출게요.' };
+  const answered = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1', ...pre });
+  const silent = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: 'silent', ...pre });
+  try {
+    const r = await answered.run();
+    assert.equal(r.text, '읽은 것만으로 답을 끝냈어요.', '앞 글과 붙지 않음');
+    assert.deepEqual(r.texts, [r.text]);
+    assert.ok(r.parts.some((p) => p.kind === 'text' && p.text === '거절돼서 여기서 멈출게요.'), '앞 글은 조각에 따로 남음');
+    const q = await silent.run();
+    assert.equal(silent.prompts().length, 2);
+    assert.equal(q.text, '', '앞 글을 답으로 돌려주지 않음');
+    assert.deepEqual(q.texts, []);
+  } finally { answered.done(); silent.done(); }
+});
+
+test('m2 거절 선택지가 없어 우리가 권한에 cancelled 로 답한 차례는 우리가 멈춘 것: 이어 가지 않고 "멈췄어요"', async () => {
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1', FAKE_ACP_ONLY_ALLOW: '1' });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'stopped' && /멈췄어요/.test(e.message));
+    assert.deepEqual(s.answers(), [{ outcome: 'cancelled' }], '허용하지 않고 취소로 답함');
+    assert.equal(s.prompts().length, 1);
+  } finally { s.done(); }
+});
+
+test('m3 이어 가기 뒤 차례가 끝나면 멈춤 신호에 붙인 듣는 함수를 남기지 않아요', async () => {
+  const { getEventListeners } = await import('node:events');
+  const ac = new AbortController();
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { signal: ac.signal });
+  try {
+    const r = await s.run();
+    assert.equal(s.prompts().length, 2);
+    assert.match(r.text, /읽은 것만으로/);
+    assert.equal(getEventListeners(ac.signal, 'abort').length, 0);
+  } finally { s.done(); }
+});
+
+test('m1 거절한 도구 이름: 주소·호스트·경로·파일 이름 같은 낱말은 빼고 글자·숫자·공백·_·- 만 남겨요', () => {
+  const route = updateTranslator(liveFeed(), { cwd: '/w' });
+  const titles = ['Fetch: https://example.com', 'Open evil.com now', 'Connect evil.com:8080', 'ssh 192.168.0.1:22', 'Read C:Users', 'Mail me@evil.com', 'Read /Users/me/.ssh/x and ~/y', 'run `rm -rf ..`', 'web_fetch'];
+  titles.forEach((title, i) => route.deny(`d${i}`, { title }));
+  assert.deepEqual(route.denied(), ['Fetch', 'Open now', 'Connect', 'ssh', 'Read', 'Mail', 'Read and', 'run rm -rf', 'web_fetch']);
+});
+
+test('일회용·안전 실행에서 권한을 묻는 중에 사람이 멈추면 이어 가지 않고 "멈췄어요"로 끝내요', async () => {
+  const ac = new AbortController();
+  const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { approval: '', signal: ac.signal, askApproval: async () => { ac.abort(); return 'deny'; } });
+  try {
+    await assert.rejects(s.run(), (e) => e.code === 'stopped' && /멈췄어요/.test(e.message));
+    assert.equal(s.prompts().length, 1);
+  } finally { s.done(); }
+});
+
+// 실제 ACP 녹화(test/fixtures/acp-reads, 2026-12-08)로 웹 읽기 도구 칸 모양을 확인합니다.
+import { readFileSync } from 'node:fs';
+const acpRead = (name) => JSON.parse(readFileSync(new URL(`./fixtures/acp-reads/${name}.json`, import.meta.url), 'utf8'));
+const replay = (updates, { deny = {} } = {}) => {
+  const feed = liveFeed();
+  const route = updateTranslator(feed, { cwd: '/w' });
+  updates.forEach((u, i) => { route(u); for (const call of deny[i] || []) route.deny(call.toolCallId, call); });
+  return feed.parts();
+};
+
+test('ACP 녹화: 뒤 알림에서 온 종류·제목·입력·위치를 도구 칸에 반영합니다(Grok·Cursor)', () => {
+  // Grok: 첫 tool_call 에 kind 가 없고 다음 update 에서야 fetch 가 옵니다.
+  const grok = acpRead('grok-fetch').toolUpdates.map((u) => ({ ...u }));
+  grok[2] = { sessionUpdate: 'tool_call_update', toolCallId: grok[0].toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: '# Example Domain' } }] };
+  const [g] = replay(grok);
+  assert.deepEqual([g.toolKind, g.group, g.target, g.url, g.status], ['fetch', 'web', 'https://example.com', 'https://example.com', 'done']);
+  assert.match(g.input, /"variant": "WebFetch"/);
+  // Cursor: 첫 tool_call 의 rawInput 이 비어 있고 다음 update 에 주소가 옵니다.
+  const cursor = acpRead('cursor-fetch').toolUpdates.slice(0, 2);
+  const [c] = replay(cursor);
+  assert.deepEqual([c.target, c.url], ['https://example.com', 'https://example.com']);
+  assert.match(c.input, /"url": "https:\/\/example.com"/);
+  // 늦게 온 위치(상대 경로 포함)도 칸에 남깁니다.
+  const [o] = replay([
+    { sessionUpdate: 'tool_call', toolCallId: 'q', kind: 'other', title: 'Tool', status: 'pending', rawInput: {} },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'q', title: 'notes', locations: [{ path: 'notes.md' }] },
+  ]);
+  assert.equal(o.located, true);
+});
+
+test('ACP 녹화: 거절돼 돌지 않은 도구(rawOutput.rejected·_meta.toolNotRun)는 완료가 아니라 거절함입니다', () => {
+  // Cursor 는 거절돼도 status completed + rawOutput {rejected:true} 로 끝냅니다. 권한 요청 id 가 달라 deny 로 짝짓지 못한 경우입니다.
+  const cursor = replay(acpRead('cursor-fetch').toolUpdates);
+  assert.deepEqual(cursor.map((p) => p.status), ['denied', 'denied']);
+  // Grok 은 failed + _meta.toolNotRun 'rejected' 입니다(권한 요청과 짝짓지 못했어도 거절함).
+  const grok = replay(acpRead('grok-fetch').toolUpdates);
+  assert.deepEqual(grok.map((p) => p.status), ['denied']);
+});
+
+test('ACP 녹화: 권한 요청 id 가 도구 알림 id 와 달라도(Cursor) 거절을 그 도구 칸에 짝지어 답니다', () => {
+  const rec = acpRead('cursor-fetch');
+  // 거절 표지(rawOutput.rejected)를 빼도 짝지은 거절로 거절함이 되어야 합니다.
+  const updates = rec.toolUpdates.map((u) => (u.rawOutput ? { ...u, rawOutput: {} } : u));
+  const parts = replay(updates, { deny: { 1: [rec.permissionRequests[0].toolCall], 5: [rec.permissionRequests[1].toolCall] } });
+  assert.deepEqual(parts.map((p) => p.status), ['denied', 'denied']);
+});
+
+test('I-R2-1 ACP 거절 짝짓기: 종류·주소로 확실할 때만 다른 id 에 짝짓고, 권한 요청 id 는 늘 기억합니다', () => {
+  const out = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
+  const run = (steps) => {
+    const feed = liveFeed();
+    const route = updateTranslator(feed, { cwd: '/w' });
+    for (const s of steps) (s.deny ? route.deny(s.deny, s.toolCall) : route(s));
+    return Object.fromEntries(feed.parts().filter((p) => p.kind === 'tool').map((p) => [p.id, p.status]));
+  };
+  // 종류·주소가 없는 권한 요청은 대기 중인 다른 도구에 짝짓지 않습니다.
+  assert.deepEqual(run([
+    { sessionUpdate: 'tool_call', toolCallId: 'r1', kind: 'other', title: 'get_page', name: 'get_page', rawInput: { id: '1' } },
+    { deny: 'perm_x', toolCall: { toolCallId: 'perm_x', title: 'Run command' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'r1', status: 'completed', content: out('real page text') },
+  ]), { r1: 'done' });
+  // 권한 요청이 같은 id 의 도구 알림보다 먼저 와도 그 도구가 거절함이 되고, 대기 중인 다른 같은 종류 도구는 그대로입니다.
+  assert.deepEqual(run([
+    { sessionUpdate: 'tool_call', toolCallId: 'y', kind: 'fetch', title: 'Fetch', rawInput: {} },
+    { deny: 'x', toolCall: { toolCallId: 'x', kind: 'fetch', title: 'Fetch' } },
+    { sessionUpdate: 'tool_call', toolCallId: 'x', kind: 'fetch', title: 'Fetch https://a.example/doc', rawInput: { url: 'https://a.example/doc' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'completed', content: out('Denied by user but here is text') },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'y', rawInput: { url: 'https://b.example/doc' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'y', status: 'completed', content: out('real') },
+  ]), { y: 'done', x: 'denied' });
+});
+
+test('M-R2-6 ACP 거절 짝짓기: 생각(think) 도구에는 짝짓지 않습니다', () => {
+  const out = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
+  const run = (steps) => {
+    const feed = liveFeed();
+    const route = updateTranslator(feed, { cwd: '/w' });
+    for (const s of steps) (s.deny ? route.deny(s.deny, s.toolCall) : route(s));
+    return Object.fromEntries(feed.parts().filter((p) => p.kind === 'tool').map((p) => [p.id, p.status]));
+  };
+  // 나중에 종류가 바뀌어 웹 읽기가 되어도 그 거절이 붙지 않음
+  assert.deepEqual(run([
+    { sessionUpdate: 'tool_call', toolCallId: 't', kind: 'think', title: 'https://a.example/doc' },
+    { deny: 'p', toolCall: { toolCallId: 'p', kind: 'think', title: 'https://a.example/doc' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 't', kind: 'fetch', rawInput: { url: 'https://a.example/doc' }, status: 'completed', content: out('page') },
+  ]), { t: 'done' });
+});
+
+test('U-R2-2 ACP 녹화: 주소가 늦게 온 웹 읽기(Cursor)는 참고 자료에 제목이 아니라 주소를 남깁니다', () => {
+  const feed = liveFeed();
+  const route = updateTranslator(feed, { cwd: '/w' });
+  for (const u of acpRead('cursor-fetch').toolUpdates) route(u);
+  assert.deepEqual(feed.refs(), [{ kind: 'url', text: 'https://example.com' }]);
 });

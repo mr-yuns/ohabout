@@ -163,3 +163,8 @@ test('push 사전: ko 는 예전 PUSH_TEXT 문구 그대로, en 은 모든 종�
   assert.equal(en.t('push.fallback'), 'You have a new notification');
   assert.equal(createI18n('ko').t('push.fallback'), '새 알림이 있어요');
 });
+
+test('push decision chosen has no option text (ko/en)', () => {
+  assert.equal(PUSH_TEXT.decision({ from: '가온', outcome: 'chosen' }), '가온님이 골랐어요');
+  assert.equal(createI18n('en').t('push.decision', { from: 'Dana', outcome: 'chosen' }), 'Dana chose an option');
+});

@@ -201,16 +201,28 @@ export function riskyConfig(settings, next = {}, before = {}) {
     return { id, value: v, name: s?.name || id, label: s?.options?.find((o) => o.value === v)?.name || v, risky: riskyChoice(s, v) };
   }).filter((x) => x.risky).map(({ risky, ...x }) => x); // eslint-disable-line no-unused-vars
 }
+// 에이전트가 보낸 모드 설명이 읽기 전용·수정 없음이라고 하는지(answerFirst 에서 계획 모드를 앞에 둘 때만 봄)
+// "Not read-only: edits files" 처럼 읽기 전용을 부정하는 설명
+const NOT_READ_ONLY = /\b(not|unlike|isn'?t)\b[^.]*read[-_ ]?only/i;
+const READ_ONLY_DESC = /\b(read[-_ ]?only|readonly|plan[-_ ]only|no (file )?(edits?|changes|modifications)|(does ?n[o']t|does not|won'?t|will not|never) (edit|modify|change|write)|without (making |any )*(changes|edits|modifications|editing))\b/i;
 /**
  * 일회용 실행(남의 글을 다루는 요약·질문 조사 등)에 쓸 모드: 모드 설정마다 읽기 전용·계획·대화만 하는 모드, 없으면 기본(묻는) 모드를 골라요.
  * 승인을 건너뛰는 값은 고르지 않아요. 고를 것이 없는 모드 설정은 빠져요(safeRunPlan 이 실행을 거절). → { 설정 id: 값 }
  * chatFirst: AI에게 묻기처럼 도구가 필요 없는 실행은 "대화만" 모드(chat)를 먼저 골라요.
+ * answerFirst: 답 형식이 정해진 실행(기준 문서·할 일 제안·질문 조사)은 답만 하는 모드(읽기 전용·ask·chat)를 먼저 고르고, 계획 모드는
+ *   에이전트가 보낸 설명이 읽기 전용·수정 없음이라고 할 때만 묻는 기본 모드보다 앞에 둬요. 계획 문서를 쓰는 plan 은 우리가 준 형식 대신
+ *   자기 계획 보고서로 답하기 때문이에요(platform-parity-findings §3). 화면용 사전(acpKo)의 설명은 보지 않아요(플랫폼마다 가르지 않게).
  */
-export function safeModeConfig(settings, { chatFirst = false } = {}) {
+export function safeModeConfig(settings, { chatFirst = false, answerFirst = false } = {}) {
   const out = {};
   for (const s of (settings || []).filter(isModeSetting)) {
-    const pick = (re) => s.options.find((o) => !riskyChoice(s, o.value) && (re.test(o.value) || re.test(o.name)));
-    const o = (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|plan|chat)$/i) || pick(/^(default|ask|normal|manual|supervised|approve)$/i);
+    const pick = (re, ok = () => true) => s.options.find((o) => !riskyChoice(s, o.value) && (re.test(o.value) || re.test(o.name)) && ok(o));
+    // 묻는 기본 모드: 설명이 묻지 않고 실행한다고 하면 빼요(RISKY 는 "for all" 이 없는 "without asking" 을 놓침)
+    const asks = (x) => !/without (asking|approval|confirmation)|auto[- ]?approv/i.test(x.description || '');
+    const asking = /^(default|ask|normal|manual|supervised|approve)$/i;
+    const o = answerFirst
+      ? (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|ask|chat)$/i) || pick(/^plan(?:[-_ ]?(?:mode|only))?$/i, (x) => READ_ONLY_DESC.test(x.description || '') && !NOT_READ_ONLY.test(x.description || '')) || pick(asking, asks) || pick(/^plan$/i)
+      : (chatFirst && pick(/^chat$/i)) || pick(/^(read[-_ ]?only|readonly|plan|chat)$/i) || pick(asking, asks);
     if (o) out[s.id] = o.value;
   }
   return out;

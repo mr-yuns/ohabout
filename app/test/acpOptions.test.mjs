@@ -174,6 +174,59 @@ test('위험한 에이전트 설정: 승인을 건너뛰는 모드는 확인 창
   assert.deepEqual(safeRunPlan(both).config, { mode: 'plan' });
 });
 
+// 형식이 정해진 일회용 실행(기준 문서·할 일 제안·질문 조사, platform-parity-findings §3): 계획 문서를 쓰는 plan 모드는 우리가 준 답 형식을 바꿔요.
+// answerFirst: 읽기 전용·ask·chat → 에이전트가 보낸 설명이 읽기 전용·수정 없음이라고 하는 plan → 묻는 기본 모드 → plan 차례.
+test('answerFirst: 답 형식이 정해진 안전 실행은 답만 하는 모드, 설명이 읽기 전용인 plan, 묻는 기본, plan 차례로 골라요', async () => {
+  const { safeModeConfig } = await import('../electron/ai/acpOptions.mjs');
+  const pick = (shape, opts = { answerFirst: true }) => safeModeConfig(acpSettings(shape), opts);
+  // 녹화한 모양: agy 의 Plan 은 설명이 없고, Default 는 "Ask before edits and commands." → 묻는 기본 모드
+  assert.deepEqual(pick(ACP_SHAPES.antigravity), { mode: 'default' });
+  assert.deepEqual(pick(ACP_SHAPES.antigravity, {}), { mode: 'plan' }, 'answerFirst 가 아니면 지금처럼');
+  // Kiro 의 Plan 은 설명이 "Plan-only mode"(계획만, 고치지 않음) → plan 그대로(검증된 길)
+  assert.deepEqual(pick({ configOptions: ACP_SHAPES.kiro.late }), { mode: 'plan' });
+  assert.deepEqual(pick(ACP_SHAPES.kiro), { mode: 'plan' });
+  // Gemini 모양에는 읽기 전용 모드가 없어요(default·autoEdit·yolo) → 묻는 기본
+  assert.deepEqual(pick(ACP_SHAPES.gemini), { mode: 'default' });
+  // 읽기 전용 모드가 있으면 그것을 먼저(이름·값으로)
+  assert.deepEqual(pick({ modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }, { id: 'read-only', name: 'Read-only' }] } }), { mode: 'read-only' });
+  // Cursor(agent·plan·ask, 설명 없음): ask 가 먼저
+  const cursor = { modes: { currentModeId: 'agent', availableModes: [{ id: 'agent', name: 'Agent' }, { id: 'plan', name: 'Plan' }, { id: 'ask', name: 'Ask' }] } };
+  assert.deepEqual(pick(cursor), { mode: 'ask' });
+  assert.deepEqual(pick(cursor, {}), { mode: 'plan' }, 'answerFirst 가 아니면 지금처럼');
+  // opencode2(build·plan, 설명 없음): 묻는 기본 모드가 없어 plan
+  assert.deepEqual(pick(ACP_SHAPES.opencode2), { mode: 'plan' });
+  // hermes: 모드 설정 id 가 edit_approval_policy, 값 ask(이름 Default)
+  assert.deepEqual(pick(ACP_SHAPES.hermes), { edit_approval_policy: 'ask' });
+  assert.deepEqual(pick(ACP_SHAPES.goose), { mode: 'chat' });
+  assert.deepEqual(pick(ACP_SHAPES.unsafe), {}, '승인을 건너뛰는 값은 고르지 않음');
+  assert.deepEqual(pick(ACP_SHAPES.grouped), {});
+  assert.deepEqual(pick(ACP_SHAPES.none), {});
+  // plan 을 앞에 두는 것은 에이전트가 보낸 설명이 읽기 전용·수정 없음이라고 할 때만(이름·플랫폼이 아니라)
+  const planned = (description) => ({ modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan', ...(description ? { description } : {}) }] } });
+  for (const d of ['Read-only planning', 'readonly', 'Plans without making changes', "Researches but doesn't edit files", 'No edits, plan only']) assert.deepEqual(pick(planned(d)), { mode: 'plan' }, d);
+  for (const d of ['', 'Writes a plan file and waits for approval', 'Plan in Markdown']) assert.deepEqual(pick(planned(d)), { mode: 'default' }, d || '(설명 없음)');
+  // 계획 모드는 이름이 plan(plan mode·plan-only)일 때만, 설명이 읽기 전용을 부정하면 아님: "plan-and-act" 는 계획 모드가 아니에요
+  const act = { modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan-and-act', name: 'Plan and act', description: 'Not read-only: edits files directly' }, { id: 'plan', name: 'Plan' }] } };
+  assert.deepEqual(pick(act), { mode: 'default' }, 'plan-and-act 를 읽기 전용 계획으로 보지 않음');
+  const notRo = (description) => ({ modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan', description }] } });
+  for (const d of ['Not read-only: edits files directly', 'Unlike read-only mode, it writes a plan file', "This isn't read-only"]) assert.deepEqual(pick(notRo(d)), { mode: 'default' }, d);
+  assert.deepEqual(pick({ modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan_mode', name: 'Plan mode', description: 'Read-only' }] } }), { mode: 'plan_mode' });
+  // 묻는 기본 모드라도 설명이 묻지 않고 실행한다고 하면 고르지 않음(RISKY 는 "for all" 이 없는 "without asking" 을 놓침)
+  const silent = { modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default', description: 'Edits files and runs commands without asking' }, { id: 'plan', name: 'Plan' }] } };
+  assert.deepEqual(pick(silent), { mode: 'plan' }, '다음 차례(plan)로');
+  assert.deepEqual(pick(silent, {}), { mode: 'plan' }, 'answerFirst 가 아니어도');
+  const autoOk = { modes: { currentModeId: 'normal', availableModes: [{ id: 'normal', name: 'Normal', description: 'Auto-approves reads and edits' }] } };
+  assert.deepEqual(pick(autoOk), {}, 'auto-approve 설명의 기본 모드는 고를 것이 없음(실행 거절)');
+  // 설명이 읽기 전용이어도 승인을 건너뛰는 plan 은 고르지 않음
+  const riskyPlan = { modes: { currentModeId: 'x', availableModes: [{ id: 'plan', name: 'Plan', description: 'Read-only, auto-approves all tools' }, { id: 'yolo', name: 'YOLO' }] } };
+  assert.deepEqual(pick(riskyPlan), {});
+  // chatFirst 는 그대로: chat 이 있으면 먼저
+  assert.deepEqual(pick(ACP_SHAPES.goose, { chatFirst: true }), { mode: 'chat' });
+  // safeRunPlan 도 같은 옵션을 넘겨요(Kiro Autopilot 은 지금처럼 끔)
+  assert.deepEqual(safeRunPlan(acpSettings(ACP_SHAPES.antigravity), { answerFirst: true }), { config: { mode: 'default' }, unsafe: [] });
+  assert.deepEqual(safeRunPlan(acpSettings({ configOptions: ACP_SHAPES.kiro.late }), { answerFirst: true }), { config: { mode: 'plan', autopilot: 'off' }, unsafe: [] });
+});
+
 test('기억한 목록: 플랫폼별 마지막 목록을 파일에 두고, 지금 값은 빼고 돌려주며 빈 목록도 "주지 않음"으로 기억', () => {
   const dir = mkdtempSync(join(tmpdir(), 'acp-cat-'));
   try {

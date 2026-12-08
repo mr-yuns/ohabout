@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LEGACY_SYSTEM_TEXT, systemText } from '../core/systemText.mjs';
+import { LEGACY_SYSTEM_TEXT, systemRef, systemText } from '../core/systemText.mjs';
 import { stageMovedText } from '../src/lib/stages.js';
 import { stageMovedText as coreStageMoved } from '../core/systemText.mjs';
 
@@ -84,4 +84,26 @@ test('Mac·폰 화면은 안내 줄을 같은 함수로 그려요(말풍선·목
   assert.match(read('src/lib/homeBoard.js'), /last\.kind === 'system'[^\n]*systemLine\(last, t,/);
   assert.match(read('../mobile/src/ui/Message.jsx'), /systemLine\(m, t, \{ name: m\.authorName, stageLabel: \(label\) => stageLabelOf\(\{ label \}, t\) \}\)/);
   assert.match(read('../mobile/src/ui/Rooms.jsx'), /last\.kind === 'system'[^\n]*systemLine\(last, t,/);
+});
+
+test('systemRef: direction proposed/changed use person(), agreed has no name', () => {
+  const m = (state) => ({ body: '', meta: { event: 'direction', state } });
+  assert.deepEqual(systemRef(m('proposed'), { hasName: true }), { key: 'system.direction.proposed.named', params: {}, needsName: true, who: true });
+  assert.deepEqual(systemRef(m('proposed')), { key: 'system.direction.proposed.plain', params: {}, needsName: false, who: true });
+  assert.equal(systemRef(m('changed'), { hasName: true }).key, 'system.direction.changed.named');
+  assert.equal(systemRef(m('changed')).key, 'system.direction.changed.plain');
+  for (const hasName of [true, false]) assert.deepEqual(systemRef(m('agreed'), { hasName }), { key: 'system.direction.agreed', params: {}, needsName: false, who: false });
+});
+
+test('M5: the direction-changed line says 수정 (screen terms), in the app copy and the server line', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const ko = createI18n('ko').t;
+  for (const k of ['named', 'plain']) {
+    const line = ko(`system.direction.changed.${k}`, { name: '가나' });
+    assert.match(line, /수정했어요/, line);
+    assert.doesNotMatch(line, /고쳤어요/, line);
+  }
+  const server = readFileSync(new URL('../../server/src/server.js', import.meta.url), 'utf8');
+  assert.ok(server.includes("'단계별 방향을 수정했어요.'"));
+  assert.ok(!server.includes('단계별 방향을 고쳤어요'));
 });

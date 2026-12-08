@@ -163,3 +163,18 @@ test('room.systemLine 은 없어요(사전과 화면 어디에도)', () => {
     assert.match(text, /system(Line|Ref)\(/, f);
   }
 });
+
+test('direction 줄: 보는 사람의 언어로(ko 한글 문장, en 에는 한글 없음)', () => {
+  const m = (state) => ({ body: '', meta: { event: 'direction', state } });
+  assert.equal(systemLine(m('proposed'), tKo, { name: '김기획' }), '김기획 님이 이 채널의 방향을 제안했어요.');
+  assert.equal(systemLine(m('changed'), tKo), '이 채널의 방향을 수정했어요.');
+  assert.equal(systemLine(m('agreed'), tKo, { name: '김기획' }), '이 채널의 방향이 합의됐어요.');
+  assert.equal(systemLine(m('proposed'), tEn, { name: 'Kim' }), 'Kim proposed a direction for this channel.');
+  assert.equal(systemLine(m('proposed'), tEn), 'Proposed a direction for this channel.');
+  assert.equal(systemLine(m('changed'), tEn, { name: 'Kim' }), "Kim changed this channel's direction.");
+  assert.equal(systemLine(m('agreed'), tEn, { name: 'Kim' }), "This channel's direction is agreed.");
+  for (const s of ['proposed', 'changed', 'agreed']) assert.doesNotMatch(systemLine(m(s), tEn), HANGUL);
+  assert.equal(tEn('errors.direction_stale'), 'Someone changed the direction first. Check the new one, then post again.');
+  assert.match(tKo('flow.direction.keyWaiting'), /채널 정보를 받는 중이에요/);
+  assert.equal(tEn('flow.direction.version', { rev: 3 }), 'v3');
+});

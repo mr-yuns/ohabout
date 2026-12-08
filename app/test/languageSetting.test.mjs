@@ -89,3 +89,13 @@ test('연결: main.mjs·preload·화면이 같은 길로 이어짐', () => {
   assert.match(entry, /I18nProvider/);
   assert.match(read('src/dialogs/Settings.jsx'), /t\('settings\.language\.title'\)/);
 });
+
+test('시뮬레이터 기기 언어(systemLang): auto 는 그 언어를 따르고, 계정에서 고른 언어가 이기고, 없으면 그대로', () => {
+  const mac = fakeApp(['ko-KR'], 'KR');
+  assert.deepEqual(systemLocaleInput(mac, 'en'), { languages: ['en'], region: '' });
+  assert.deepEqual(systemLocaleInput(mac, ''), { languages: ['ko-KR'], region: 'KR' });
+  assert.equal(applyLocale({ setting: 'auto', app: mac, systemLang: 'en' }), 'en');
+  assert.equal(applyLocale({ setting: 'ko', app: mac, systemLang: 'en' }), 'ko');
+  assert.equal(applyLocale({ setting: 'auto', app: mac }), 'ko');
+  assert.equal(applyLocale({ setting: 'auto', app: mac, systemLang: '' }), 'ko');
+});

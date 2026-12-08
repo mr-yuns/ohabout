@@ -6,10 +6,13 @@ import { lockedText } from '../lib/locked.js';
 import { GuideSection } from './Guide.jsx';
 import { FlowChecks, FlowStages } from './FlowPanel.jsx';
 import { SourceStatus } from './FlowBrief.jsx';
+import { ReviewSection } from './FlowReview.jsx';
+import FlowDirection from './FlowDirection.jsx';
+import MyStyleAsk from './MyStyleAsk.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { hiddenIds, setDecisionView, showAllDecisions, useDecisionView } from '../lib/decisionView.js';
 import { checkLists, hasFlow } from '../lib/flow.js';
-import { flowBasis, roleLabel } from '../lib/stages.js';
+import { flowBasis, roleLabel, roomStages } from '../lib/stages.js';
 import { LinkLine } from './RoomLink.jsx';
 import { quiet } from '../lib/quiet.js';
 import { openProfile } from '../lib/profileCard.js';
@@ -246,6 +249,16 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
 
         {feature && (
           <>
+            {/* 이 채널의 방향(단계마다 만들 것·정할 사람·끝 기준과 동의): 단계 줄을 열지 않아도 맨 위에 보여요 */}
+            <section id="info-direction" data-sim-pin>
+              <FlowDirection roomId={room.id} room={room} answers={snap.directionAnswers} members={members} stages={roomStages(room)} me={user} flow={flow} onToast={onToast} onFlowState={onFlowState} />
+            </section>
+            {/* 다시 검토 카드·받은 답으로 다시 검토·협의 요청 초안: 방향 카드 바로 아래 */}
+            <section id="info-review" data-sim-pin>
+              <ReviewSection roomId={room.id} review={flow?.review || null} consults={flow?.consults || []} flow={flow} stages={roomStages(room)} members={members} me={user} onToast={onToast} onFlowState={onFlowState} onFlowReload={onFlowReload} />
+            </section>
+            {/* 내 방식 제안("다음에도 이렇게 할까요?"): 나에게만 떠요 */}
+            {flow?.myStyle?.ask && <section id="info-my-style-ask" data-sim-pin><MyStyleAsk key={flow.myStyle.ask.id} roomId={room.id} flow={flow} onToast={onToast} onFlowState={onFlowState} /></section>}
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
@@ -359,7 +372,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
                   <li key={d.id}>
                     <button onClick={() => { setDecisionView(snap.room.id, d.requestId, ''); onJump(d.requestId); }}>
                       <span className="decision-list-title">{lockedText(d) || d.title}</span>
-                      <span className="decision-list-sub"><Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome)}</Chip>{shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}</span>
+                      <span className="decision-list-sub"><Chip tone={OUTCOME_TONE[d.outcome]}>{d.outcome === 'chosen' ? outcomeLabel('tech', d.outcome, d.choice) : outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome)}</Chip>{shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}</span>
                     </button>
                   </li>
                 ))}

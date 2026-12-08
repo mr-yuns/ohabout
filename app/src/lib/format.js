@@ -91,8 +91,11 @@ export function linksOf(text, max = 2) {
 export const DECISION_KIND = { get tech() { return t('chat.fmt.kindTech'); }, get review() { return t('chat.fmt.kindReview'); } };
 const outcomeSet = (kind) => ({ get approve() { return t(`chat.fmt.${kind}.approve`); }, get conditional() { return t(`chat.fmt.${kind}.conditional`); }, get reject() { return t(`chat.fmt.${kind}.reject`); } });
 const OUTCOME = { tech: outcomeSet('tech'), review: outcomeSet('review') };
-export const outcomeLabel = (kind, outcome) => (OUTCOME[kind] || OUTCOME.tech)[outcome] || outcome;
-export const OUTCOME_TONE = { approve: 'ok', conditional: 'warn', reject: 'danger' };
+// 협의 요청에서 안을 고른 판정(chosen): 고른 안이 A·B·C 면 "B안으로 정함", "둘 다 아님"(other)이면 "다른 안으로 정함", 그 밖(없음·모르는 값)은 "하나로 정함"입니다.
+// 저장된 choice 를 그대로 이름표에 넣지 않아요(날 값이 칩·정보 패널·내보내기에 보이지 않게).
+const chosenLabel = (label) => (label === 'other' ? t('chat.fmt.chosenOther') : typeof label === 'string' && /^[ABC]$/.test(label) ? t('chat.fmt.chosen', { label }) : t('chat.fmt.chosenPlain'));
+export const outcomeLabel = (kind, outcome, label = '') => (outcome === 'chosen' ? chosenLabel(label) : (OUTCOME[kind] || OUTCOME.tech)[outcome] || outcome);
+export const OUTCOME_TONE = { approve: 'ok', conditional: 'warn', reject: 'danger', chosen: 'ok' };
 
 // 받침에 따라 조사를 고릅니다. josa('가능', '으로', '로') → '으로'
 // 받침 판단(한글·영문·숫자)은 core/roomTerms.mjs 의 josa 한 곳에서 해요(폰·메인과 같은 규칙). 영문 받침 짐작은 그 파일의 latinFinal.
