@@ -280,7 +280,7 @@ input[type="checkbox"], input[type="radio"] {
 .seg-item:enabled:hover { border-color: var(--muted); }
 .seg-item.on { border-color: var(--accent); background: var(--accent-bg); }
 .seg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.seg-label { min-width: 0; font-size: var(--fs-md); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 긴 이름은 칸 안에서 말줄임 */
+.seg-label { min-width: 0; font-size: var(--fs-md); font-weight: 500; overflow-wrap: anywhere; line-height: 1.25; } /* 긴 이름은 칸 안에서 두 줄까지 줄바꿈 */
 .seg-item.on .seg-label { color: var(--accent-ink); }
 .seg-desc { font-size: var(--fs-sm); color: var(--sub); line-height: 1.4; }
 .seg-status { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-sm); color: var(--sub); }
@@ -996,6 +996,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .menu-item.two-line { min-height: 44px; padding-block: 4px; }
 .menu-item.two-line .mi-label { display: flex; flex-direction: column; gap: 1px; line-height: 1.3; }
 .mi-name, .mi-sub-line { overflow: hidden; text-overflow: ellipsis; }
+.mi-sub-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .mi-sub-line { font-size: var(--fs-xs); color: var(--sub); }
 .menu-empty { padding: 6px 8px 8px; font-size: var(--fs-sm); color: var(--sub); }
 
@@ -2174,7 +2175,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 /* 제목: 두 줄이 되면 비슷한 길이로 */
 .empty h2, .auth-head h1, .notice-text b, .modal-head h1 { text-wrap: balance; }
 /* 단추·탭·칩 글자는 줄바꿈하지 않습니다. */
-.set-tab, .seg-label, .side-action > span, .head-btn, .tool-btn, .menu-done, .pw-toggle, .strip-btn, .stage-chip, .new-pill, .link-btn, .quiet-row, .pending-row > span { white-space: nowrap; }
+.set-tab, .side-action > span, .head-btn, .tool-btn, .menu-done, .pw-toggle, .strip-btn, .stage-chip, .new-pill, .link-btn, .quiet-row, .pending-row > span { white-space: nowrap; }
 
 .modal.confirm .modal-foot { padding: 14px 20px 16px; }
 .modal.confirm .modal-foot .btn { height: var(--h-md); font-size: var(--fs-md); }
