@@ -53,7 +53,7 @@ test('Antigravity·Gemini·opencode·hermes·goose: 알려진 모드·생각 수
   assert.deepEqual(byId(ag, 'thought_level').options.map((o) => o.name), ['낮음', '보통', '높음']);
   assert.deepEqual(byId(ag, 'mode').options.map((o) => o.name), ['기본', '편집 자동 수락', '계획']);
   const gem = koSettings('gemini', acpSettings(ACP_SHAPES.gemini));
-  assert.deepEqual(byId(gem, 'mode').options.map((o) => o.name), ['기본', '편집 자동 수락', '모두 자동 승인(YOLO)']);
+  assert.deepEqual(byId(gem, 'mode').options.map((o) => o.name), ['기본', '편집 자동 수락', '모두 자동 승인']);
   assert.equal(name(byId(gem, 'model'), 'auto'), '자동');
   assert.equal(name(byId(gem, 'model'), 'gemini-2.5-pro'), 'Gemini 2.5 Pro', '모델 이름은 그대로');
   const oc = koSettings('opencode2', acpSettings(ACP_SHAPES.opencode2));

@@ -19,12 +19,12 @@ export function renderSiteHeader({ lang, route, t }) {
   <header class="nav" data-nav><div class="nav-in wrap">
     <a class="brand isl" href="${url(lang, 'product')}" aria-label="${esc(homeLabel(lang))}">${wordmark}</a>
     <div class="isl isl-r">
-      <nav class="isl-links" aria-label="${esc(t.nav)}"><a class="nl hide-sm" href="${url(lang, 'docs')}"${current(docsActive)}>Docs</a><a class="nl hide-sm" href="${url(lang, 'changelog')}"${current(route === 'changelog')}>Changelog</a>${github(' hide-sm')}</nav>
+      <nav class="isl-links" aria-label="${esc(t.nav)}"><a class="nl hide-sm" href="${url(lang, 'docs')}"${current(docsActive)}>${esc(t.docs)}</a><a class="nl hide-sm" href="${url(lang, 'changelog')}"${current(route === 'changelog')}>${esc(t.changelog)}</a>${github(' hide-sm')}</nav>
       ${language(' hide-sm')}
       <button class="icon-btn" type="button" data-theme-toggle aria-label="${esc(t.theme)}">${icon('moon', 'i-moon')}${icon('sun', 'i-sun')}</button>
       <a class="btn pri sm" href="${url(lang, 'install')}" aria-label="${esc(t.downloadMac)}">${icon('download')}<span>${esc(t.downloadShort)}</span></a>
       <details class="menu"><summary class="icon-btn" aria-label="${esc(t.menu)}">${icon('menu')}</summary><div class="menu-pop">
-        <a class="nl" href="${url(lang, 'docs')}">Docs</a><a class="nl" href="${url(lang, 'changelog')}">Changelog</a>${github('')}${language('')}
+        <a class="nl" href="${url(lang, 'docs')}">${esc(t.docs)}</a><a class="nl" href="${url(lang, 'changelog')}">${esc(t.changelog)}</a>${github('')}${language('')}
         <a class="nl" href="${url(lang, 'install')}">${esc(t.install)}</a><a class="nl" href="${url(lang, 'support')}">${esc(t.support)}</a>
       </div></details>
     </div>

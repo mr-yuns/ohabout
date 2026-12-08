@@ -83,3 +83,13 @@ test('영문 지원·개인정보 안내에 운영자가 활성화한 옵션과 
   assert.doesNotMatch(support, /mailto:/);
   assert.doesNotMatch(support, /choose password recovery/);
 });
+
+test('지원·개인정보·약관 페이지는 사용자에게 암호 용어를 쓰지 않는다', () => {
+  for (const slug of ['support', 'privacy', 'terms']) {
+    const en = publicInfoPage('/' + slug, options).replace(/<head>[\s\S]*?<\/head>/, '');
+    assert.doesNotMatch(en, /encrypt|private key|signature|fingerprint/i, slug);
+    const ko = publicInfoPage('/ko/' + slug, options).replace(/<head>[\s\S]*?<\/head>/, '');
+    assert.doesNotMatch(ko, /암호화|개인 키|서명|지문/, slug);
+    assert.doesNotMatch(ko, /(있습니다|합니다|됩니다|입니다)[.<]/, slug);
+  }
+});

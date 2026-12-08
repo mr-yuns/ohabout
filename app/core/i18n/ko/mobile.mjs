@@ -294,8 +294,8 @@ export default {
     deleteBtn: '삭제하기',
     saveAnyway: '그래도 저장',
     answered: '답이 달린 메시지예요. 저장하면 답에 ‘원문이 수정됨’이 보여요.',
-    deleteInDm: '이 메시지를 이 다이렉트 메시지에서 삭제합니다. 다시 되돌릴 수 없어요.',
-    deleteInChannel: '이 메시지를 이 채널에서 삭제합니다. 다시 되돌릴 수 없어요.',
+    deleteInDm: '이 메시지를 이 다이렉트 메시지에서 삭제해요. 다시 되돌릴 수 없어요.',
+    deleteInChannel: '이 메시지를 이 채널에서 삭제해요. 다시 되돌릴 수 없어요.',
   },
   parts: {
     back: '뒤로',

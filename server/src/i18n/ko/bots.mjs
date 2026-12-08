@@ -1338,7 +1338,7 @@ export default {
     repos: '저장소',
     public: '공개',
     checking: 'GitHub 연결을 확인하는 중',
-    noApp: '이 서버에 GitHub 앱이 없어요. 관리자에게 요청하세요 · 앱 없이 받기만 하려면 트리거 탭의 GitHub 웹훅(손 웹훅)을 써요.',
+    noApp: '이 서버에 GitHub 앱이 없어요. 관리자에게 요청해 주세요 · 앱 없이 받기만 하려면 트리거 탭의 GitHub 웹훅(손 웹훅)을 써요.',
     on: (p) => `GitHub 를 켰어요 · 저장소 ${p.n}개`,
     stepsAria: '연결 단계',
     step1: '앱 설치',

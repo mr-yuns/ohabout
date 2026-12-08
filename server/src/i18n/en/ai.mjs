@@ -134,9 +134,9 @@ export default {
   banner: {
     agentTask: 'Agent task',
     otherPlace: 'Another channel or direct message',
-    more: '{base} ({n} requests)',
+    more: '{base} ({n})',
     in: '{base} · "{name}"',
-    moreIn: '{base} ({n} requests) · "{name}"',
+    moreIn: '{base} ({n}) · "{name}"',
   },
   questionState: {
     asking: 'Waiting for your answer',

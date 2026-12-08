@@ -275,7 +275,7 @@ test('그 밖의 알림 글: 한국어는 옛 글, 영어에는 한글이 없어
     ['desktop.dialog.confirm.saveFile', { name: 'a.sh', kind: 'sh' }, '‘a.sh’ 파일을 저장할까요? 열면 프로그램이 실행될 수 있어요(.sh).'],
     ['desktop.dialog.confirm.adoptFolder', { where: '이 채널의', folder: '배포', reason: '내용이 답으로 공유될 수 있어요.', kind: 'channel' }, '이 채널의 참고 폴더를 ‘배포’ 폴더로 바꿀까요? 이 작업을 쓰던 폴더예요. 내용이 답으로 공유될 수 있어요.'],
     ['desktop.dialog.confirm.defaultFolder', { path: '/a', reason: '디스크 전체예요. 모든 파일이 답으로 공유될 수 있어요.' }, '‘/a’을 이 Mac의 기본 작업 폴더로 쓸까요? 디스크 전체예요. 모든 파일이 답으로 공유될 수 있어요.'],
-    ['desktop.dialog.confirm.deviceApprove', {}, '새 기기의 로그인을 승인할까요?'], ['desktop.dialog.confirm.deviceUnknown', {}, '알 수 없는 기기'], ['desktop.dialog.confirm.deviceHint', {}, '직접 시작한 요청인 경우에만 승인하세요.'],
+    ['desktop.dialog.confirm.deviceApprove', {}, '새 기기의 로그인을 승인할까요?'], ['desktop.dialog.confirm.deviceUnknown', {}, '알 수 없는 기기'], ['desktop.dialog.confirm.deviceHint', {}, '직접 시작한 요청인 경우에만 승인해 주세요.'],
     ['desktop.dialog.pick.terminalFolder', {}, '터미널에서 사용할 폴더를 선택해 주세요.'], ['desktop.dialog.pick.referenceFolder', {}, '작업 공간의 참고 폴더를 선택해 주세요.'],
     ['desktop.dialog.pick.undoFolder', {}, '편집 전 파일의 사본을 저장할 폴더를 선택해 주세요.'], ['desktop.dialog.pick.roomFiles', { where: '채널에', kind: 'channel' }, '채널에 올릴 파일을 선택해 주세요. 하나에 20MB까지 올릴 수 있어요.'],
     ['desktop.dialog.pick.workAreaFiles', {}, '작업 공간에 보여 줄 파일을 선택해 주세요(하나에 20MB).'], ['desktop.dialog.pick.agentFiles', {}, '에이전트에게 보여 줄 파일을 선택해 주세요(하나에 20MB).'],
