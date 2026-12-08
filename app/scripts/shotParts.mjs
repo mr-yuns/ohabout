@@ -19,24 +19,40 @@ export const read = (feed, id, file) => tool(feed, id, '파일 읽기', file, 'r
 export const search = (feed, id, what) => tool(feed, id, '코드 찾기', what, 'search', 'Grep');
 export const run = (feed, id, command, o) => tool(feed, id, '명령 실행', command, 'command', 'Bash', { input: command, ...o });
 
-/** 작업 화면 촬영용(Kiro 의 "배포 스크립트에 롤백 단계 넣기") 한 차례의 기록 줄 */
-export function kiroRows(startMs) {
-  const { feed, parts, tick } = collector();
+// 배포 스크립트에 롤백 단계 넣기: 생각 → 읽기 2개 → 중간 글 → 명령 → 고친 파일 → 명령 2개(하나 실패) → 새 파일, 그리고 답 글
+const DEPLOY_ANSWER = '배포가 실패하면 바로 직전 버전으로 되돌리도록 했어요.\n\n- `helm upgrade` 에 `--atomic --timeout 5m` 을 붙였어요.\n- 그래도 상태 확인이 실패하면 `helm rollback` 으로 직전 버전으로 돌아가요.\n- 되돌린 뒤에는 종료 코드 1로 끝나서 파이프라인이 실패로 보여요.\n\n처음 `bash -n` 은 줄 끝 공백 때문에 실패해서 고친 뒤 다시 확인했어요.';
+function deployTurn(feed, tick = () => {}) {
   feed.thinking('deploy.sh 가 helm upgrade 만 하고 있어요. --atomic 을 쓰거나 실패 시 helm rollback 을 호출하는 단계를 넣으면 돼요.');
   tick(8000);
   feed.part();
   read(feed, 'r1', 'scripts/deploy.sh');
   read(feed, 'r2', 'scripts/lib.sh');
+  // 중간 글: 끝난 차례를 접으면(보기 방식 간단히) 도구·생각과 함께 "작업함 · 3분 12초" 안으로 들어가요.
+  feed.text('지금은 `helm upgrade` 만 하고 실패를 확인하지 않아요. 직전 배포 번호를 먼저 보고 되돌리는 단계를 넣을게요.');
+  feed.part();
   run(feed, 'c1', 'helm history api -n prod --max 3', { output: 'REVISION  STATUS\n41  deployed' });
   feed.diff('e1', 'scripts/deploy.sh', `${lines('-', 4, (i) => `  helm upgrade api ./chart --set image.tag=$TAG # ${i}`)}\n${lines('+', 18, (i) => `  step ${i + 1}: 배포 단계 ${i + 1}`)}`, { status: 'done' });
   run(feed, 'c2', 'shellcheck scripts/deploy.sh', { output: '' });
   run(feed, 'c3', 'bash -n scripts/deploy.sh', { status: 'error', exit: 2, output: 'scripts/deploy.sh: line 31: syntax error: unexpected end of file' });
   feed.diff('e2', 'scripts/rollback.sh', lines('+', 26, (i) => `rollback step ${i + 1}`), { status: 'done', created: true });
-  const answer = '배포가 실패하면 바로 직전 버전으로 되돌리도록 했어요.\n\n- `helm upgrade` 에 `--atomic --timeout 5m` 을 붙였어요.\n- 그래도 상태 확인이 실패하면 `helm rollback` 으로 직전 버전으로 돌아가요.\n- 되돌린 뒤에는 종료 코드 1로 끝나서 파이프라인이 실패로 보여요.\n\n처음 `bash -n` 은 줄 끝 공백 때문에 실패해서 고친 뒤 다시 확인했어요.';
+}
+
+/** 작업 화면 촬영용(Kiro 의 "배포 스크립트에 롤백 단계 넣기") 한 차례의 기록 줄. took: 접은 줄의 "작업함 · 3분 12초" */
+export function kiroRows(startMs) {
+  const { feed, parts, tick } = collector();
+  deployTurn(feed, tick);
   return [
     { type: 'me', text: '배포 스크립트에 실패하면 이전 버전으로 되돌리는 단계를 넣어 줘.', at: new Date(startMs).toISOString() },
-    { type: 'ai', text: answer, at: new Date(startMs + 60e3).toISOString(), parts, usage: { used: 24000, window: 200000 } },
+    { type: 'ai', text: DEPLOY_ANSWER, at: new Date(startMs + 192e3).toISOString(), took: 192e3, parts, usage: { used: 24000, window: 200000 } },
   ];
+}
+
+/** 채널 작업 공간 촬영용: 같은 차례를 진행으로 보이고 답 글을 돌려줘요(끝나면 기록 줄이 되어 접은 줄로 보임). */
+export async function deployLive(onPart, wait = 1500) {
+  let t = 0;
+  deployTurn(liveFeed(onPart, { persist: false, now: () => t }), (ms) => { t += ms; });
+  await new Promise((r) => setTimeout(r, wait));
+  return DEPLOY_ANSWER;
 }
 
 /** 에이전트 홈 촬영용(Codex 의 cart.js 작업): 실행 중에 조각을 보이고 승인을 기다려요. */
