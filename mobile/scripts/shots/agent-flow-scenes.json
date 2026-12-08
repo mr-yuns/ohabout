@@ -422,5 +422,109 @@
     "wait": 1500
    }
   ]
+ },
+ {
+  "name": "ph-run-light",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "eval": "window.__fake({ run: true })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ]
+ },
+ {
+  "name": "ph-run-dark",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "eval": "window.__fake({ run: true })"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1800
+   }
+  ]
  }
 ]

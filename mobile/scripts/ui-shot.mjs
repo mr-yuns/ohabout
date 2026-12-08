@@ -88,7 +88,7 @@ const FAKE_MAC = `(async () => {
   const remote = window.ohaboutShotSeed.remote;
   const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
   const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
-  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true, ws: false };
+  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true, ws: false, run: false };
   const LIMIT = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(opt.lang || 'ko').t(`agents.limit.${k}`)])))};
   const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
   // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
@@ -151,6 +151,15 @@ const FAKE_MAC = `(async () => {
     }
     // 실제 Mac 의 solo.watch(remoteAi.mjs watchView)처럼 지금 도는 진행 조각(할 일·바뀐 파일·기다리는 승인)을 응답에 실어요.
     if (op === 'solo.watch') {
+      // 승인 없이 도는 진행(읽는 중인 도구 하나 + 할 일 + 흐르는 시계)
+      if (F.run && args?.key === SOLO_ROWS[2].key) return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: null, live: { streamId: 's5', kind: 'chat', startedAt: Date.now() - 63e3, elapsed: 63e3, parts: [
+        { id: 'th', kind: 'thinking', done: true, title: '읽을 파일 순서 정하기', ms: 2400 },
+        { id: 't1', kind: 'text', text: 'src 폴더에 파일이 열한 개 있어요. 하나씩 읽으면서 정리할게요.' },
+        { id: 'r1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/cart.js', status: 'done' },
+        { id: 'r2', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/checkout.js', status: 'done' },
+        { id: 's1', kind: 'tool', group: 'search', label: '검색', target: 'export function', status: 'done' },
+        { id: 'td', kind: 'todo', items: [{ text: '파일 목록 확인', status: 'done' }, { text: '파일 하나씩 읽기', status: 'running' }, { text: '하는 일 정리하기', status: 'pending' }] },
+        { id: 'r3', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/payment/retry.js', status: 'running' }] } };
       if (args?.key !== SOLO_ROWS[0].key) return { scope: { kind: 'solo', key: args?.key }, live: null, queued: 0, activity: null };
       return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: { label: '승인을 기다리는 중' }, live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 63e3, elapsed: 63e3, parts: [
         { id: 'th', kind: 'thinking', done: true, title: '실패 원인 찾기', ms: 3000 },
@@ -428,7 +437,8 @@ const steps = async (list) => {
   console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   fixMemoTimes(room.db);
-  await steps([{ click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
+  // 대표 회사 관리자의 기본 워크스페이스 정하기 화면(OrgHomeGate)과 처음 설정 화면이 앱을 덮으면 먼저 닫아요.
+  await steps([{ clickIf: '정하기', scope: '.m-setup button' }, { wait: 1500 }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { clickIf: '나중에', scope: '.m-setup button' }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
   await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
   }
 
