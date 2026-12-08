@@ -140,7 +140,8 @@ test('solo and self consult drafts: to me, no empty-seat line or picker, send on
       const name = JSON.stringify(flags);
       assert.ok(!html.includes(tr('flow.consult.emptySeat')), `${name} ${loc}: no empty-seat line`);
       assert.ok(!html.includes(tr('flow.consult.pickToPlaceholder')) && !/<select/.test(html), `${name} ${loc}: no recipient picker`);
-      assert.ok(!html.includes(tr('flow.consult.changeTo')), `${name} ${loc}: nobody else to change to`);
+      assert.equal(html.includes(tr('flow.consult.changeTo')), !!flags.self, `${name} ${loc}: [받는 사람 바꾸기] only when someone else is here (M1)`);
+      assert.ok(!html.includes(tr('flow.consult.due')) && !/type="date"/.test(html), `${name} ${loc}: no due date for my own list (M4)`);
       assert.ok(html.includes(tr('flow.consult.to', { name: tr('flow.panel.me') })), `${name} ${loc}: says it goes to me`);
       const send = /<button([^>]*)>(?:(?!<\/button>).)*?(?:보내기|Send)/s.exec(html)[1];
       assert.ok(!/disabled/.test(send), `${name} ${loc}: send is on`);
@@ -148,6 +149,10 @@ test('solo and self consult drafts: to me, no empty-seat line or picker, send on
   }
   const empty = cd({ emptySeat: true, to: null, namedName: '' });
   assert.ok(empty.includes(C('emptySeat')) && /disabled/.test(sendOf(empty)) && empty.includes(C('pickToPlaceholder')), 'an empty seat is unchanged');
+  assert.ok(cd({}).includes(C('due')), 'a normal draft keeps the due date');
+  // M3: an empty seat with nobody else to pick goes to me (the main process takes the solo path for it)
+  const lonely = cd({ emptySeat: true, to: null, namedName: '' }, { members: alone });
+  assert.ok(!lonely.includes(C('emptySeat')) && !/disabled/.test(sendOf(lonely)) && lonely.includes(C('to', { name: ko('flow.panel.me') })));
   const joined = cd({ solo: true, to: null, named: null, namedName: '' });
   assert.ok(joined.includes(C('pickToPlaceholder')) && /disabled/.test(sendOf(joined)), 'someone joined since the solo draft: pick a member as before');
 });

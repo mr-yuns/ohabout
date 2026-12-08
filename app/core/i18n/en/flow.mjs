@@ -420,6 +420,12 @@ export default {
       checkPosted: 'Check posting result',
       answerContinue: 'Reply and continue',
       approveLatest: 'Approve after checking the latest replies',
+      kindDecide: 'For me to decide',
+      decideQuestions: 'To decide',
+      decideAnswerLabel: 'My answer to this decision',
+      hintDecide: 'My bot uses this answer in its next summary and to-do suggestions. Nothing is posted to the channel.',
+      answerSave: 'Save answer',
+      discardDecide: 'Remove this question without answering',
     },
     waitQ: {
       loading: 'Loading the original question',

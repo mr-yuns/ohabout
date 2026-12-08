@@ -9,7 +9,7 @@ import { useT } from '../lib/i18n.jsx';
 
 const itemsOf = (quotes) => (quotes || []).map((q) => ({ sourceId: q.src, quote: q.text }));
 // busy: 같은 요청을 이미 처리하는 중(flowRunner once)이라 거절했어요. 실패가 아니라 "이미 처리하고 있어요" 를 보여요.
-const CODE_KEY = { stale_consult: 'flow.consult.closed', no_grounds: 'flow.consult.noGrounds', empty_seat: 'flow.consult.emptySeat', consult_not_target: 'flow.consult.closed', decided: 'flow.consult.closed', busy: 'notes.local.flowRun.alreadyHandling' };
+const CODE_KEY = { stale_consult: 'flow.consult.closed', consult_changed: 'flow.consult.changed', no_grounds: 'flow.consult.noGrounds', empty_seat: 'flow.consult.emptySeat', consult_not_target: 'flow.consult.closed', decided: 'flow.consult.closed', busy: 'notes.local.flowRun.alreadyHandling' };
 /** 협의 요청 보내기·다시 묻기가 거절당했을 때의 안내 글 키. */
 export const consultErrorKey = (e) => (Object.hasOwn(CODE_KEY, e?.code || '') ? CODE_KEY[e.code] : 'room.info.failedChange');
 const errorText = (e, t) => t(consultErrorKey(e));
@@ -51,9 +51,10 @@ export function ConsultDraft({ roomId, draft, flow, members = [], me, api, onToa
   const [due, setDue] = useState('');
   const rpc = api || (typeof window !== 'undefined' ? window.room : null);
   const choosable = (members || []).filter((m) => !m.disabled && m.userId !== me?.id);
-  // 혼자인 채널(solo)이거나 이 단계를 정할 사람이 나뿐이면(self) 물을 다른 사람이 없어요: 받는 사람은 나이고 [보내기]는 내 "@나" 목록으로 가요.
-  // 혼자일 때 만든 초안이라도 그사이 다른 구성원이 들어왔으면 예전처럼 받을 사람을 골라요.
-  const toMe = !draft.emptySeat && (draft.self === true || (draft.solo === true && !choosable.length));
+  // 받는 사람이 나(내 "@나" 목록)인 초안: 이 단계를 정할 사람이 나뿐이거나(self), 고를 다른 구성원이 없어요(혼자 채널·빈 자리). 메인의 sendConsult 판정과 같아요.
+  // 혼자일 때 만든 초안이라도 그사이 다른 구성원이 들어왔으면 예전처럼 받을 사람을 골라요. self 는 다른 구성원이 있으면 [받는 사람 바꾸기]로 고를 수 있어요.
+  const toMe = (draft.self === true && !draft.emptySeat) || (!choosable.length && (draft.solo === true || draft.emptySeat === true));
+  const mine = toMe && picked === null; // 지금 받는 사람이 나
   const to = picked ?? draft.to ?? null;
   const seatEmpty = !toMe && (draft.emptySeat || to === null) && picked === null;
   const edited = issue !== (draft.issue || '') || why !== (draft.why || '') || JSON.stringify(options) !== JSON.stringify((draft.options || []).map((o) => ({ text: o.text, impact: o.impact })));
@@ -66,15 +67,15 @@ export function ConsultDraft({ roomId, draft, flow, members = [], me, api, onToa
       if (r && typeof r === 'object' && 'incoming' in r) onFlowState?.(r); else onFlowReload?.();
     } catch (e) {
       onToast?.(errorText(e, t), null, 'error');
-      if (e?.code === 'stale_consult') onFlowReload?.();
+      if (e?.code === 'stale_consult' || e?.code === 'consult_changed') onFlowReload?.();
     } finally {
       setBusy('');
     }
   }
-  const send = () => call('send', () => rpc?.flowConsultSend?.(roomId, ...consultSendArgs(draft, { to, due, edits: edited ? { issue, why, options } : null })));
+  const send = () => call('send', () => rpc?.flowConsultSend?.(roomId, ...consultSendArgs(draft, { to, due: mine ? '' : due, edits: edited ? { issue, why, options } : null })));
   const discard = () => call('discard', () => rpc?.flowConsultDiscard?.(roomId, draft.id));
   const hint = draft.hint ? C_HINT(t, whoName(members, draft.hint.named), whoName(members, draft.hint.decider)) : '';
-  const toName = toMe ? t('flow.panel.me') : nameOf(members, to) || draft.namedName || '';
+  const toName = mine ? t('flow.panel.me') : nameOf(members, to) || draft.namedName || '';
 
   return (
     <div id={`consult-${draft.id}`} className="flow-card consult-card" role="group" aria-label={t('flow.consult.draftTitle')}>
@@ -84,7 +85,7 @@ export function ConsultDraft({ roomId, draft, flow, members = [], me, api, onToa
       {seatEmpty && <p className="hint" role="status">{t('flow.consult.emptySeat')}</p>}
       <div className="consult-to">
         {!seatEmpty && toName && <span>{t('flow.consult.to', { name: toName })}</span>}
-        {toMe ? null : (seatEmpty || changing) ? (
+        {toMe && !choosable.length ? null : (seatEmpty || changing) ? (
           <label className="mini-label">{t('flow.consult.pickTo')}
             <select className="share-input" value={picked ?? ''} disabled={!!busy} onChange={(e) => { setPicked(e.target.value ? Number(e.target.value) : null); setChanging(false); }}>
               <option value="">{t('flow.consult.pickToPlaceholder')}</option>
@@ -124,7 +125,7 @@ export function ConsultDraft({ roomId, draft, flow, members = [], me, api, onToa
           {draft.quotes?.length > 0 && <EvidenceChips sources={flow?.brief?.sources || []} items={itemsOf(draft.quotes)} id={`cd-${draft.id}`} />}
         </>
       )}
-      <label className="mini-label">{t('flow.consult.due')}<input type="date" className="due-date" value={due} disabled={!!busy} onChange={(e) => setDue(e.target.value)} /></label>
+      {!mine && <label className="mini-label">{t('flow.consult.due')}<input type="date" className="due-date" value={due} disabled={!!busy} onChange={(e) => setDue(e.target.value)} /></label>}
       <div className="flow-card-actions">
         <button type="button" className="btn text sm" disabled={!!busy} onClick={discard}>{t('flow.consult.discard')}</button>
         <button type="button" className="btn text sm" disabled={!!busy} onClick={() => setEditing((v) => !v)}>{t('flow.consult.edit')}</button>

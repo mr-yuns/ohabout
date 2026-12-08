@@ -421,6 +421,12 @@ export default {
       checkPosted: '게시 결과 확인',
       answerContinue: '답하고 이어 하기',
       approveLatest: '최신 답 확인 후 승인',
+      kindDecide: '내가 정할 것',
+      decideQuestions: '정할 것',
+      decideAnswerLabel: '정할 것에 대한 내 답',
+      hintDecide: '답하면 내 봇이 다음 정리와 할 일 제안에 반영해요. 채널에는 올리지 않아요.',
+      answerSave: '답 남기기',
+      discardDecide: '답하지 않고 이 질문을 지워요',
     },
     waitQ: {
       loading: '질문 원문을 불러오는 중',

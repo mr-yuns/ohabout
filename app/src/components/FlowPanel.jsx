@@ -449,6 +449,8 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
   const { t } = useT();
   const done = entry.outcome === 'done';
   const ask = entry.outcome === 'ask'; // 내 AI가 나에게 물은 것: 여기서 답하면 그 답으로 이어 함
+  // 할 일 없이 내게 온 협의(혼자·나뿐인 채널의 "@나"): 이어 할 할 일이 없어요. 답은 내 다음 정리·할 일 제안에 들어가요(할 일·이어 하기를 약속하지 않음).
+  const decide = ask && entry.taskId == null && !!entry.consultId;
   const saved = resultDrafts.get(entry.id);
   const [text, setText] = useState(() => saved?.text ?? entry.share ?? '');
   const [answer, setAnswer] = useState(() => saved?.answer ?? '');
@@ -484,7 +486,7 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
 
   return (
     <div className="flow-card" data-flow-result={entry.id} tabIndex={-1}>
-      <CardHead kind={done ? t('flow.panel.result.kindDone') : ask ? t('flow.panel.result.kindAsk') : t('flow.panel.result.kindBlocked')} sub={`「${entry.title}」`} at={entry.at} />
+      <CardHead kind={done ? t('flow.panel.result.kindDone') : decide ? t('flow.panel.result.kindDecide') : ask ? t('flow.panel.result.kindAsk') : t('flow.panel.result.kindBlocked')} sub={`「${entry.title}」`} at={entry.at} />
       {entry.reason && <p className="approval-reason warn">{sentenceLines(entry.reason)}</p>}
       {done ? (
         <>
@@ -505,11 +507,11 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
         </>
       ) : ask ? (
         <>
-          <div className="mini-label">{t('flow.panel.blockedWhy')}</div>
+          <div className="mini-label">{decide ? t('flow.consult.why') : t('flow.panel.blockedWhy')}</div>
           <p className="flow-blocked selectable">{entry.share || t('flow.panel.result.noReason')}</p>
-          <div className="mini-label">{t('flow.panel.result.areaQuestions')}</div>
+          <div className="mini-label">{decide ? t('flow.panel.result.decideQuestions') : t('flow.panel.result.areaQuestions')}</div>
           <ul className="flow-ask-list">{(entry.questions || []).map((q, i) => <li key={i} className="selectable">{q.text}</li>)}</ul>
-          <AutoTextarea className="share-input" value={answer} min={64} max={240} maxLength={4000} disabled={busy} placeholder={t('flow.panel.result.answerPh')} aria-label={t('flow.panel.result.answerLabel')} onChange={(e) => setAnswer(e.target.value)} />
+          <AutoTextarea className="share-input" value={answer} min={64} max={240} maxLength={4000} disabled={busy} placeholder={t('flow.panel.result.answerPh')} aria-label={decide ? t('flow.panel.result.decideAnswerLabel') : t('flow.panel.result.answerLabel')} onChange={(e) => setAnswer(e.target.value)} />
           {entry.notes?.length > 0 && (
             <div className="flow-notes">
               <div className="mini-label">{t('flow.panel.result.notQuestions')}</div>
@@ -532,10 +534,10 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
         </>
       )}
       <Memo text={entry.memo} />
-      <p className="hint flow-card-hint">{sentenceLines(entry.publishPending ? t('flow.panel.result.hintPending') : done ? t('flow.panel.result.hintDone') : ask ? t('flow.panel.result.hintAsk') : t('flow.panel.result.hintBlocked'))}</p>
+      <p className="hint flow-card-hint">{sentenceLines(entry.publishPending ? t('flow.panel.result.hintPending') : done ? t('flow.panel.result.hintDone') : decide ? t('flow.panel.result.hintDecide') : ask ? t('flow.panel.result.hintAsk') : t('flow.panel.result.hintBlocked'))}</p>
       <div className="flow-card-actions">
-        {!entry.publishPending && <button className="btn danger sm" disabled={busy} title={t('flow.panel.result.discardTitle')} onClick={() => resolve('discard')}>{t('flow.panel.discard')}</button>}
-        <BusyButton className="btn primary sm" busy={working} busyText={entry.publishPending ? t('flow.panel.checkingBusy') : ask ? t('flow.panel.result.sending') : t('flow.panel.sharing')} disabled={locked || (!entry.publishPending && (done ? !text.trim() : ask ? !answer.trim() : !readyQuestions))} onClick={() => resolve('share')}>{entry.publishPending ? t('flow.panel.result.checkPosted') : ask ? t('flow.panel.result.answerContinue') : entry.basisChanged ? t('flow.panel.result.approveLatest') : t('flow.panel.approve')}</BusyButton>
+        {!entry.publishPending && <button className="btn danger sm" disabled={busy} title={decide ? t('flow.panel.result.discardDecide') : t('flow.panel.result.discardTitle')} onClick={() => resolve('discard')}>{t('flow.panel.discard')}</button>}
+        <BusyButton className="btn primary sm" busy={working} busyText={entry.publishPending ? t('flow.panel.checkingBusy') : ask ? t('flow.panel.result.sending') : t('flow.panel.sharing')} disabled={locked || (!entry.publishPending && (done ? !text.trim() : ask ? !answer.trim() : !readyQuestions))} onClick={() => resolve('share')}>{entry.publishPending ? t('flow.panel.result.checkPosted') : decide ? t('flow.panel.result.answerSave') : ask ? t('flow.panel.result.answerContinue') : entry.basisChanged ? t('flow.panel.result.approveLatest') : t('flow.panel.approve')}</BusyButton>
       </div>
     </div>
   );
