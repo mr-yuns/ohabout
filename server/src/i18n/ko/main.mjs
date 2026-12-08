@@ -86,6 +86,7 @@ const main = {
     accountChangedSoFolder: '계정이 바뀌어 폴더 선택을 취소했어요.',
     agentCantConnectedMac: '이 Mac 계정으로 연결할 수 없는 에이전트예요.',
     ohaboutAccountChangedSo: '계정이 바뀌어 연결을 취소했어요.',
+    accountChangedFindAgain: '계정이 바뀌어 다시 찾아야 해요.',
     connectAgentFirstThen3: '이 에이전트를 연결한 뒤 사용해 주세요.',
     couldntGetList2: '{platformName}의 목록을 받지 못했어요. {error}',
     couldntFindConnectionInfo: '연결 정보를 찾지 못했어요.',
