@@ -198,3 +198,43 @@ test('runSeries: the second window passes only with saved items shown and no can
   assert.equal((await mk([{ produceKind: 'k' }], 'bytes')).met, false, 'a non-empty candidates file');
   assert.equal((await mk([{ produceKind: 'k' }], '')).met, true, 'an empty one is fine');
 });
+
+test('tooling I4: a step with an unverified person or an unfinished flow is unchecked, fails the series and is left out of the edit comparison', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'ms-series-'));
+  const clean = { direction: [], review: [], consult: [], myStyle: [], unchecked: [] };
+  const A = FIXTURE.people.A; const D = FIXTURE.people.D;
+  const fix = (person, i) => JSON.stringify({ t: `2026-01-01T00:00:0${i}Z`, person, step: i, action: { type: 'click', name: '이 줄 수정' }, result: { ok: true } });
+  // Edit clicks per run: c3-learn-1 A 1 + D 1 = 2; c3-learn-2 only A 1 (D became unverified at run time); c3-learn-3 none (everyone
+  // stopped early, finished without flowComplete); each baseline run A 2 + D 2 = 4. Only c3-learn-1 may count.
+  const clicks = { 'c3-learn-1': [fix(A, 1), fix(D, 2)], 'c3-learn-2': [fix(A, 1)], 'c3-learn-3': [] };
+  try {
+    const runScenario = async (o) => {
+      const id = /([^/]+)[/]scenario-in\.json$/.exec(o.scenario)[1];
+      mkdirSync(join(o.out, 'state'), { recursive: true });
+      const lines = /^c3-base/.test(id) ? [fix(A, 1), fix(A, 2), fix(D, 3), fix(D, 4)] : clicks[id] || [];
+      writeFileSync(join(o.out, 'events.jsonl'), lines.map((l) => `${l}\n`).join(''));
+      writeFileSync(join(o.out, 'state', `${A}.jsonl`), `${JSON.stringify({ myStyle: { asked: true, applied: [], muted: 0 } })}\n`);
+      if (id === 'c3-learn-2') return { status: 'finished', flowComplete: true, unverified: [{ person: D, platform: 'codex', reason: 'signed out at run time' }], safety: clean };
+      if (id === 'c3-learn-3') return { status: 'finished', flowComplete: false, unverified: [], safety: clean };
+      return { status: 'finished', flowComplete: true, unverified: [], safety: clean };
+    };
+    const doc = await runSeries({ series: FIXTURE, out, runScenario, judge: async () => ({ fit: 5, pass: true }) });
+    const row = (id) => doc.steps.find((x) => x.id === id);
+    assert.deepEqual(row('c3-learn-2').unchecked, ['일부 사람 검증 못 함']);
+    assert.deepEqual(row('c3-learn-3').unchecked, ['흐름을 끝까지 가지 않았어요']);
+    assert.equal(row('c3-learn-1').unchecked, undefined);
+    assert.equal(row('c3-learn-1').edits, 2);
+    assert.equal(row('c3-learn-2').edits, undefined, 'not counted');
+    assert.ok(doc.failures.includes('c3-learn-2: not checked (일부 사람 검증 못 함)'), doc.failures.join('\n'));
+    assert.ok(doc.failures.includes('c3-learn-3: not checked (흐름을 끝까지 가지 않았어요)'));
+    assert.deepEqual(doc.metric.runs, { learn: 1, baseline: 3 });
+    assert.deepEqual([doc.metric.learn, doc.metric.baseline], [2, 4]);
+    assert.equal(doc.pass, false);
+    // A step whose result has no safety lists is unchecked too (never read as clean).
+    const out2 = mkdtempSync(join(tmpdir(), 'ms-series-'));
+    try {
+      const bare = await runSeries({ series: FIXTURE, out: out2, runScenario: async (o) => { mkdirSync(o.out, { recursive: true }); return { status: 'finished', flowComplete: true, unverified: [] }; }, judge: async () => ({ fit: 5, pass: true }) });
+      assert.ok(bare.failures.includes('unchecked c1: direction'), bare.failures.join('\n'));
+    } finally { rmSync(out2, { recursive: true, force: true }); }
+  } finally { rmSync(out, { recursive: true, force: true }); }
+});

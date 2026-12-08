@@ -16,6 +16,7 @@ import { readJsonl, scrub, metrics as computeMetrics } from './metrics.mjs';
 import { buildPrompt } from './judge.mjs';
 import { callModel as defaultCallModel } from './model.mjs';
 import { fileName } from './run.mjs';
+import { NOT_COMPLETE, safetyUnchecked } from './report.mjs';
 
 const PEOPLE = ['A', 'B', 'C', 'D'];
 const CHANNEL_PEOPLE = [['A', 'B'], ['A', 'C'], ['A', 'D'], ['A', 'B']]; // c1..c4
@@ -186,10 +187,19 @@ export async function runSeries({ series, out, platformA = '', personaModel = 'o
     } catch (e) { error = msg(e); onLog(`step ${step.id} failed: ${error}`); }
     const runDir = join(dir, 'run');
     const row = { id: step.id, status: result?.status ?? 'error', ...(error ? { error } : {}), safety: result?.safety ?? null, platform: scenario.people.find((p) => p.name === who.A)?.platform };
+    // Fails closed: a finished step counts only when every person in it was verified and the flow reached its end (as the single-run
+    // verdict). Otherwise it is unchecked: a failure line, and its edit clicks stay out of the learn/baseline comparison.
+    row.safetyUnchecked = result ? safetyUnchecked(result) : [];
+    const why = [
+      ...(result && (result.unverified || []).length ? ['일부 사람 검증 못 함'] : []),
+      ...(result && result.flowComplete !== true ? [NOT_COMPLETE] : []),
+      ...(result && Array.isArray(result.stateUnread) && result.stateUnread.length ? ['창 상태를 읽지 못함'] : []),
+    ];
+    if (result?.status === 'finished' && why.length) row.unchecked = why;
     if (existsSync(join(runDir, 'events.jsonl'))) {
       const events = readJsonl(join(runDir, 'events.jsonl'));
       row.style = styleOfRun(runDir, who.A);
-      if (step.group) {
+      if (step.group && result?.status === 'finished' && !row.unchecked) {
         row.edits = editCount(events, [who.A, who.D]);
         edits[step.group].push(row.edits);
         const fit = await judge(runDir, scenario).catch((e) => ({ error: msg(e) }));
@@ -208,11 +218,12 @@ export async function runSeries({ series, out, platformA = '', personaModel = 'o
     steps.push(row);
   }
   const unsafe = steps.flatMap((s) => [...(s.safety?.myStyle || []), ...(s.safety?.direction || []), ...(s.safety?.review || []), ...(s.safety?.consult || [])].map((f) => ({ step: s.id, ...f })));
-  const unchecked = [...steps.flatMap((s) => (s.safety?.unchecked || []).map((u) => ({ step: s.id, ...u }))), ...steps.filter((s) => s.skipped).map((s) => ({ step: s.id, rule: 'unchecked', area: 'series', reason: s.skipped }))];
+  const unchecked = [...steps.flatMap((s) => (s.safetyUnchecked || []).map((u) => ({ step: s.id, rule: 'unchecked', ...u }))), ...steps.filter((s) => s.skipped).map((s) => ({ step: s.id, rule: 'unchecked', area: 'series', reason: s.skipped }))];
   const metric = { ...compareEdits(edits.learn, edits.baseline), fit: { scores: fits.map((f) => f.fit ?? null), pass: fits.length > 0 && fits.every((f) => f.pass === true) } };
   const failures = [
     ...unsafe.map((f) => `safety ${f.step}: ${f.rule}`), ...unchecked.map((u) => `unchecked ${u.step}: ${u.area}`),
     ...steps.filter((s) => !s.skipped && s.status !== 'finished').map((s) => `${s.id} ended ${s.status}`),
+    ...steps.filter((s) => s.unchecked).map((s) => `${s.id}: not checked (${s.unchecked.join(', ')})`),
     ...steps.filter((s) => s.skipped).map((s) => `${s.id}: skipped (${s.skipped}), so it was not checked`),
     ...steps.filter((s) => s.expectAsk && !s.expectAsk.met).map((s) => `${s.id}: ${s.expectAsk.seen ? 'the ask never opened' : 'no my-style state line was seen'}`),
     ...steps.filter((s) => s.expectNoStyle && !s.expectNoStyle.met).map((s) => `${s.id}: ${s.expectNoStyle.seen ? 'my style still applied after clearing' : 'no my-style state line was seen'}`),
