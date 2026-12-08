@@ -1,0 +1,133 @@
+{
+ "platform": "grok",
+ "kind": "fetch",
+ "recorded": "2026-12-08",
+ "path": "AcpPool.run once+safe+isolation, approval readOnly (orchestrator.mjs ACP question/brief path)",
+ "prompt": "Please open the web page https://example.com with your web fetch / read-URL tool and tell me its main heading in one short sentence. Do not run shell commands and do not edit files.",
+ "error": "멈췄어요",
+ "ms": 3257,
+ "answer": "",
+ "toolUpdates": [
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+   "title": "web_fetch",
+   "rawInput": {
+    "url": "https://example.com"
+   },
+   "_meta": {
+    "x.ai/tool": {
+     "version": 1,
+     "name": "web_fetch",
+     "kind": "web_fetch",
+     "namespace": "grok_build",
+     "label": "Web Fetch",
+     "read_only": true
+    }
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+   "kind": "fetch",
+   "title": "Fetch: https://example.com",
+   "locations": [],
+   "rawInput": {
+    "variant": "WebFetch",
+    "url": "https://example.com"
+   },
+   "_meta": {
+    "x.ai/tool": {
+     "version": 1,
+     "name": "web_fetch",
+     "kind": "web_fetch",
+     "namespace": "grok_build",
+     "label": "Web Fetch",
+     "read_only": true
+    }
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+   "status": "failed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "User rejected the execution for tool `web_fetch`"
+     }
+    }
+   ],
+   "_meta": {
+    "toolNotRun": "rejected"
+   }
+  }
+ ],
+ "permissionRequests": [
+  {
+   "toolCall": {
+    "toolCallId": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+    "kind": "fetch",
+    "title": "Fetch: https://example.com",
+    "rawInput": {
+     "variant": "WebFetch",
+     "url": "https://example.com"
+    },
+    "_meta": {
+     "x.ai/tool": {
+      "version": 1,
+      "name": "web_fetch",
+      "kind": "web_fetch",
+      "namespace": "grok_build",
+      "label": "Web Fetch",
+      "read_only": true
+     },
+     "x.ai/requestingSessionId": "01a25526-77ba-7721-8904-76dac4c1d597"
+    }
+   },
+   "options": [
+    {
+     "optionId": "allow-always-domain",
+     "name": "Yes, always allow example.com for this project",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "allow-once",
+     "name": "Yes, allow once",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "reject-once",
+     "name": "No, and tell Grok what to do differently",
+     "kind": "reject_once"
+    },
+    {
+     "optionId": "reject-always-domain",
+     "name": "No, never allow example.com for this project",
+     "kind": "reject_always"
+    }
+   ]
+  }
+ ],
+ "askedHuman": [],
+ "parts": [
+  {
+   "id": "call-6cd645fe-2ece-4204-b20e-078d42ff2ed2-0",
+   "kind": "tool",
+   "tool": "other",
+   "label": "web_fetch",
+   "target": "https://example.com",
+   "group": "mcp",
+   "input": "{\n  \"url\": \"https://example.com\"\n}",
+   "output": "User rejected the execution for tool `web_fetch`",
+   "status": "denied",
+   "sub": false,
+   "url": "https://example.com",
+   "toolKind": "other"
+  }
+ ],
+ "followedDocuments": [],
+ "connectorDocuments": 0
+}

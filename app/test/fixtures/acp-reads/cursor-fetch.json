@@ -1,0 +1,162 @@
+{
+ "platform": "cursor",
+ "kind": "fetch",
+ "recorded": "2026-12-08",
+ "path": "AcpPool.run once+safe, no isolation (real home, empty temp cwd), approval readOnly",
+ "prompt": "Please open the web page https://example.com with your web fetch / read-URL tool and tell me its main heading in one short sentence. Do not run shell commands and do not edit files.",
+ "error": "",
+ "ms": 14888,
+ "answer": "I couldn’t read the page: both attempts to open `https://example.com` with the web fetch tool were rejected, so I don’t have the live content to report the main heading from.\n\nApprove the next fetch of that URL and I’ll answer in one short sentence.",
+ "toolUpdates": [
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "title": "Web Fetch",
+   "kind": "fetch",
+   "status": "pending",
+   "rawInput": {}
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "title": "Web Fetch: https://example.com",
+   "rawInput": {
+    "url": "https://example.com"
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "status": "in_progress"
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "status": "completed",
+   "rawOutput": {
+    "rejected": true,
+    "reason": "User rejected"
+   }
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "title": "Web Fetch",
+   "kind": "fetch",
+   "status": "pending",
+   "rawInput": {}
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "title": "Web Fetch: https://example.com",
+   "rawInput": {
+    "url": "https://example.com"
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "status": "in_progress"
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "status": "completed",
+   "rawOutput": {
+    "rejected": true,
+    "reason": "User rejected"
+   }
+  }
+ ],
+ "permissionRequests": [
+  {
+   "toolCall": {
+    "toolCallId": "web_fetch_0",
+    "title": "Fetch https://example.com",
+    "kind": "fetch",
+    "status": "pending"
+   },
+   "options": [
+    {
+     "optionId": "allow-once",
+     "name": "Allow once",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "allow-always",
+     "name": "Allow always",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "reject-once",
+     "name": "Reject",
+     "kind": "reject_once"
+    }
+   ]
+  },
+  {
+   "toolCall": {
+    "toolCallId": "web_fetch_1",
+    "title": "Fetch https://example.com",
+    "kind": "fetch",
+    "status": "pending"
+   },
+   "options": [
+    {
+     "optionId": "allow-once",
+     "name": "Allow once",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "allow-always",
+     "name": "Allow always",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "reject-once",
+     "name": "Reject",
+     "kind": "reject_once"
+    }
+   ]
+  }
+ ],
+ "askedHuman": [],
+ "parts": [
+  {
+   "id": "call-158bfce4-d9ea-4fe4-a7e0-584322309b11-0\nfc_6f2b3da2-2447-4c02-9c6a-722e1d9a2310_0",
+   "kind": "tool",
+   "tool": "fetch",
+   "label": "웹 읽기",
+   "target": "Web Fetch",
+   "group": "web",
+   "input": "",
+   "output": "{\n  \"rejected\": true,\n  \"reason\": \"User rejected\"\n}",
+   "status": "done",
+   "sub": false,
+   "toolKind": "fetch",
+   "url": "https://example.com"
+  },
+  {
+   "id": "call-0aa75963-2172-49df-8673-471671f19f55-1\nfc_43e3511f-9774-4761-aeb1-c7ff1fdb66f5_0",
+   "kind": "tool",
+   "tool": "fetch",
+   "label": "웹 읽기",
+   "target": "Web Fetch",
+   "group": "web",
+   "input": "",
+   "output": "{\n  \"rejected\": true,\n  \"reason\": \"User rejected\"\n}",
+   "status": "done",
+   "sub": false,
+   "toolKind": "fetch",
+   "url": "https://example.com"
+  }
+ ],
+ "followedDocuments": [
+  {
+   "url": "https://example.com",
+   "followed": true
+  }
+ ],
+ "connectorDocuments": 0
+}

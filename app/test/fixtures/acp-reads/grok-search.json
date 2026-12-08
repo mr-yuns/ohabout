@@ -1,0 +1,206 @@
+{
+ "platform": "grok",
+ "kind": "search",
+ "recorded": "2026-12-08",
+ "path": "AcpPool.run once+safe+isolation, approval readOnly (orchestrator.mjs ACP question/brief path)",
+ "prompt": "Please do a web search for the phrase \"example domain\" with your web search tool and tell me the title of the first result in one short sentence. Do not run shell commands and do not edit files.",
+ "error": "멈췄어요",
+ "ms": 9120,
+ "answer": "",
+ "toolUpdates": [
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call-10e1c47c-0112-42e9-a153-265340d2278a-0",
+   "title": "search_tool",
+   "rawInput": {
+    "query": "web search",
+    "limit": 5
+   },
+   "_meta": {
+    "x.ai/tool": {
+     "version": 1,
+     "name": "search_tool",
+     "kind": "search_tool",
+     "namespace": "grok_build",
+     "label": "Search Tools",
+     "read_only": false
+    }
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-10e1c47c-0112-42e9-a153-265340d2278a-0",
+   "kind": "other",
+   "title": "Search tools: \"web search\"",
+   "locations": [],
+   "rawInput": {
+    "variant": "SearchTool",
+    "query": "web search",
+    "limit": 5
+   },
+   "_meta": {
+    "x.ai/tool": {
+     "version": 1,
+     "name": "search_tool",
+     "kind": "search_tool",
+     "namespace": "grok_build",
+     "label": "Search Tools",
+     "read_only": false
+    }
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-10e1c47c-0112-42e9-a153-265340d2278a-0",
+   "status": "completed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "{\n  \"results\": [],\n  \"total_hidden_tools\": 0,\n  \"status\": \"ready\",\n  \"note\": \"No MCP tools are available in this session. Connect MCP servers here, or if this is a subagent, check the agent's mcpInheritance.\"\n}"
+     }
+    }
+   ],
+   "rawOutput": {
+    "type": "SearchTool",
+    "result_count": 0,
+    "content": "{\n  \"results\": [],\n  \"total_hidden_tools\": 0,\n  \"status\": \"ready\",\n  \"note\": \"No MCP tools are available in this session. Connect MCP servers here, or if this is a subagent, check the agent's mcpInheritance.\"\n}"
+   }
+  },
+  {
+   "sessionUpdate": "tool_call",
+   "toolCallId": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+   "title": "web_fetch",
+   "rawInput": {
+    "url": "https://html.duckduckgo.com/html/?q=example+domain"
+   },
+   "_meta": {
+    "x.ai/tool": {
+     "version": 1,
+     "name": "web_fetch",
+     "kind": "web_fetch",
+     "namespace": "grok_build",
+     "label": "Web Fetch",
+     "read_only": true
+    }
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+   "kind": "fetch",
+   "title": "Fetch: https://html.duckduckgo.com/html/?q=example+domain",
+   "locations": [],
+   "rawInput": {
+    "variant": "WebFetch",
+    "url": "https://html.duckduckgo.com/html/?q=example+domain"
+   },
+   "_meta": {
+    "x.ai/tool": {
+     "version": 1,
+     "name": "web_fetch",
+     "kind": "web_fetch",
+     "namespace": "grok_build",
+     "label": "Web Fetch",
+     "read_only": true
+    }
+   }
+  },
+  {
+   "sessionUpdate": "tool_call_update",
+   "toolCallId": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+   "status": "failed",
+   "content": [
+    {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "User rejected the execution for tool `web_fetch`"
+     }
+    }
+   ],
+   "_meta": {
+    "toolNotRun": "rejected"
+   }
+  }
+ ],
+ "permissionRequests": [
+  {
+   "toolCall": {
+    "toolCallId": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+    "kind": "fetch",
+    "title": "Fetch: https://html.duckduckgo.com/html/?q=example+domain",
+    "rawInput": {
+     "variant": "WebFetch",
+     "url": "https://html.duckduckgo.com/html/?q=example+domain"
+    },
+    "_meta": {
+     "x.ai/tool": {
+      "version": 1,
+      "name": "web_fetch",
+      "kind": "web_fetch",
+      "namespace": "grok_build",
+      "label": "Web Fetch",
+      "read_only": true
+     },
+     "x.ai/requestingSessionId": "01a25526-8371-7f22-9c11-9f4bc50ea8db"
+    }
+   },
+   "options": [
+    {
+     "optionId": "allow-always-domain",
+     "name": "Yes, always allow html.duckduckgo.com for this project",
+     "kind": "allow_always"
+    },
+    {
+     "optionId": "allow-once",
+     "name": "Yes, allow once",
+     "kind": "allow_once"
+    },
+    {
+     "optionId": "reject-once",
+     "name": "No, and tell Grok what to do differently",
+     "kind": "reject_once"
+    },
+    {
+     "optionId": "reject-always-domain",
+     "name": "No, never allow html.duckduckgo.com for this project",
+     "kind": "reject_always"
+    }
+   ]
+  }
+ ],
+ "askedHuman": [],
+ "parts": [
+  {
+   "id": "call-10e1c47c-0112-42e9-a153-265340d2278a-0",
+   "kind": "tool",
+   "tool": "other",
+   "label": "search_tool",
+   "target": "web search",
+   "group": "mcp",
+   "input": "{\n  \"query\": \"web search\",\n  \"limit\": 5\n}",
+   "output": "{\n  \"results\": [],\n  \"total_hidden_tools\": 0,\n  \"status\": \"ready\",\n  \"note\": \"No MCP tools are available in this session. Connect MCP servers here, or if this is a subagent, check the agent's mcpInheritance.\"\n}",
+   "status": "done",
+   "sub": false,
+   "toolKind": "other"
+  },
+  {
+   "id": "call-d973f06b-352c-4616-a720-f504c5680977-1",
+   "kind": "tool",
+   "tool": "other",
+   "label": "web_fetch",
+   "target": "https://html.duckduckgo.com/html/?q=example+domain",
+   "group": "mcp",
+   "input": "{\n  \"url\": \"https://html.duckduckgo.com/html/?q=example+domain\"\n}",
+   "output": "User rejected the execution for tool `web_fetch`",
+   "status": "denied",
+   "sub": false,
+   "url": "https://html.duckduckgo.com/html/?q=example+domain",
+   "toolKind": "other"
+  }
+ ],
+ "followedDocuments": [],
+ "connectorDocuments": 0
+}
