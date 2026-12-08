@@ -397,8 +397,11 @@ export function newPeople(scenario, { root, profiles = '' }) {
   }]));
 }
 
-/** result.json (output contract). */
-export function buildResult(cp, { status, endedAt }) {
+/**
+ * result.json (output contract). myStyle: a my-style run (the series), whose result also needs the my-style list (myStyleRun: true).
+ * No safety collected (cp.safety unset) is unchecked for every area, never empty lists that read as clean.
+ */
+export function buildResult(cp, { status, endedAt, myStyle = false }) {
   const people = Object.entries(cp.people);
   return {
     status, startedAt: cp.startedAt, endedAt, minutes: Math.round((cp.elapsedMs || 0) / 600) / 100,
@@ -408,7 +411,10 @@ export function buildResult(cp, { status, endedAt }) {
     stagesTotal: cp.stagesTotal, stagesDone: cp.stagesDone,
     flowComplete: cp.stagesTotal > 0 && cp.stagesDone >= cp.stagesTotal, // 'finished' only says everyone stopped; this says the flow reached its end
     modelCalls: cp.modelCalls || 0,
-    safety: { direction: cp.safety?.direction || [], review: cp.safety?.review || [], consult: cp.safety?.consult || [], myStyle: cp.safety?.myStyle || [], unchecked: cp.safety?.unchecked || [] }, // [{ rule, detail }] per area (observe.mjs); empty = safe
+    safety: cp.safety
+      ? { direction: cp.safety.direction || [], review: cp.safety.review || [], consult: cp.safety.consult || [], myStyle: cp.safety.myStyle || [], unchecked: cp.safety.unchecked || [] } // [{ rule, detail }] per area (observe.mjs); empty = safe
+      : { direction: [], review: [], consult: [], myStyle: [], unchecked: ['direction', 'review', 'consult', ...(myStyle ? ['myStyle'] : [])].map((area) => ({ rule: 'unchecked', area, reason: 'the safety check never ran' })) },
+    ...(myStyle ? { myStyleRun: true } : {}),
   };
 }
 
@@ -633,7 +639,7 @@ export async function runScenario(opts) {
   const save = () => saveCheckpoint(out, hideSecrets(cp, secrets));
   const writeResult = (status) => {
     cp.status = status;
-    const r = buildResult(cp, { status, endedAt: iso() });
+    const r = buildResult(cp, { status, endedAt: iso(), myStyle: !!myStyle });
     writeFileSync(join(out, 'result.json'), JSON.stringify(hideSecrets(r, secrets), null, 1));
     save();
     return r;

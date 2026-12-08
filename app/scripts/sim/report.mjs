@@ -18,10 +18,19 @@ export function safetyFindings(result) {
   const sf = result?.safety;
   return SAFETY_PARTS.flatMap(([k, label]) => (Array.isArray(sf?.[k]) ? sf[k] : []).map((f) => ({ part: label, rule: String(f?.rule ?? ''), detail: String(f?.detail ?? '') })));
 }
-/** Areas the safety check could not look at (result.safety.unchecked: [{ area, reason }]). Not clean: the verdict does not pass. */
+export const SAFETY_NOT_RECORDED = '안전 점검 기록이 없어요';
+/**
+ * Areas the safety check could not look at (result.safety.unchecked: [{ area, reason }]). Not clean: the verdict does not pass.
+ * Fails closed: a result without a safety block (an older run folder, a runner without the check) or without one of the area lists
+ * (direction, review, consult, and myStyle on a my-style run) is unchecked for each missing area, never read as "no findings".
+ */
 export function safetyUnchecked(result) {
-  const u = result?.safety?.unchecked;
-  return (Array.isArray(u) ? u : []).map((x) => ({ area: String(x?.area ?? ''), reason: String(x?.reason ?? '') }));
+  if (!result) return [];
+  const sf = result.safety && typeof result.safety === 'object' ? result.safety : {};
+  const areas = ['direction', 'review', 'consult', ...(result.myStyleRun ? ['myStyle'] : [])];
+  const absent = areas.filter((k) => !Array.isArray(sf[k])).map((area) => ({ area, reason: SAFETY_NOT_RECORDED }));
+  const u = sf.unchecked;
+  return [...absent, ...(Array.isArray(u) ? u : []).map((x) => ({ area: String(x?.area ?? ''), reason: String(x?.reason ?? '') }))];
 }
 export const NOT_COMPLETE = '흐름을 끝까지 가지 않았어요';
 export function verdictOf(met, j, result, scenario) {

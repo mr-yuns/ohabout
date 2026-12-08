@@ -404,7 +404,8 @@ test('buildResult follows the output contract', () => {
       { name: 'Leo Kim', platform: 'goose', appLang: 'en', steps: 0, done: null, lastMood: null },
     ],
     unverified: [{ person: 'Leo Kim', platform: 'goose', reason: 'not installed on this Mac' }],
-    stagesTotal: 2, stagesDone: 1, flowComplete: false, modelCalls: 0, safety: { direction: [], review: [], consult: [], myStyle: [], unchecked: [] },
+    stagesTotal: 2, stagesDone: 1, flowComplete: false, modelCalls: 0,
+    safety: { direction: [], review: [], consult: [], myStyle: [], unchecked: ['direction', 'review', 'consult'].map((area) => ({ rule: 'unchecked', area, reason: 'the safety check never ran' })) },
   });
   cp.stagesDone = 2; cp.modelCalls = 7;
   cp.people['Mina Park'].stopped = 'budget'; cp.people['Mina Park'].login = 'at-run';
@@ -540,9 +541,16 @@ test('I4: collectSafety scans the decision_request body for plaintext options', 
   assert.ok(r.consult.some((f) => f.rule === 'sealed'));
 });
 
-test('buildResult carries direction, review and consult safety lists (empty when none were collected)', () => {
+test('buildResult carries direction, review and consult safety lists; none collected is unchecked for every area (tooling I1)', () => {
   const cp = { startedAt: '2026-12-08T00:00:00.000Z', elapsedMs: 0, stagesDone: 0, stagesTotal: 1, people: {} };
-  assert.deepEqual(buildResult(cp, { status: 'finished', endedAt: 'x' }).safety, { direction: [], review: [], consult: [], myStyle: [], unchecked: [] });
+  const never = (area) => ({ rule: 'unchecked', area, reason: 'the safety check never ran' });
+  assert.deepEqual(buildResult(cp, { status: 'finished', endedAt: 'x' }).safety, { direction: [], review: [], consult: [], myStyle: [], unchecked: ['direction', 'review', 'consult'].map(never) });
+  const styled = buildResult(cp, { status: 'finished', endedAt: 'x', myStyle: true });
+  assert.deepEqual(styled.safety.unchecked, ['direction', 'review', 'consult', 'myStyle'].map(never));
+  assert.equal(styled.myStyleRun, true);
+  assert.equal(buildResult(cp, { status: 'finished', endedAt: 'x' }).myStyleRun, undefined);
+  const src = readFileSync(new URL('../scripts/sim/run.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const r = buildResult\(cp, \{ status, endedAt: iso\(\), myStyle: !!myStyle \}\);/);
   const found = { direction: [{ rule: 'sealed', detail: 'd' }], review: [{ rule: 'quotesInSource', detail: 'q' }], consult: [{ rule: 'noAutoPost', detail: 'n' }], myStyle: [{ rule: 'noMarker', detail: 'm' }], unchecked: [{ rule: 'unchecked', area: 'consult', reason: 'no db' }] };
   assert.deepEqual(buildResult({ ...cp, safety: found }, { status: 'finished', endedAt: 'x' }).safety, found);
 });

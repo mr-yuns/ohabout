@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { metrics, isDecisionName, DECISION_LABELS } from '../scripts/sim/metrics.mjs';
 import { judge, parseJudge } from '../scripts/sim/judge.mjs';
-import { report, safetyFindings, safetyUnchecked } from '../scripts/sim/report.mjs';
+import { report, safetyFindings, safetyUnchecked, SAFETY_NOT_RECORDED } from '../scripts/sim/report.mjs';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sim-run');
 const people = (sat, met = true, name2 = 'Joe') => JSON.stringify({
@@ -126,7 +126,7 @@ import { verdictOf, NOT_COMPLETE } from '../scripts/sim/report.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
 const OKMET = { deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 };
 const J = (extra = {}) => ({ people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true, nextStepClear: true }, { name: 'Joe', satisfaction: 5, outcomeMet: true, nextStepClear: true }], ...extra });
-const RES = (extra = {}) => ({ status: 'finished', people: [{ name: 'Mina' }, { name: 'Joe' }], unverified: [], flowComplete: true, ...extra });
+const RES = (extra = {}) => ({ status: 'finished', people: [{ name: 'Mina' }, { name: 'Joe' }], unverified: [], flowComplete: true, safety: { direction: [], review: [], consult: [], unchecked: [] }, ...extra });
 
 test('verdict: timeout, aborted, 빈 상태는 실패', () => {
   assert.equal(verdictOf(OKMET, J(), RES(), null).pass, true);
@@ -275,14 +275,42 @@ test('report: safety findings from result.json fail the verdict and list in thei
   const j = { people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true }] };
   const v = verdictOf({ deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 }, j, result, { people: [{ name: 'Mina' }] });
   assert.ok(v.reasons.includes('안전 점검 위반 2'));
-  const ok = verdictOf({ deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 }, j, { ...result, safety: undefined }, { people: [{ name: 'Mina' }] });
-  assert.ok(!ok.reasons.some((x) => x.startsWith('안전')));
+  const clean = verdictOf({ deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 }, j, { ...result, safety: { direction: [], review: [], consult: [], unchecked: [] } }, { people: [{ name: 'Mina' }] });
+  assert.equal(clean.pass, true, 'checked and clean');
+});
+
+test('tooling I1: a result.json without safety (or with a list missing) is 확인 못 함, never clean', async () => {
+  const j = { people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true }] };
+  const met = { deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0, missing: [] };
+  const base = { status: 'finished', flowComplete: true, people: [{ name: 'Mina' }] };
+  // No safety at all (an older run folder): every area unchecked.
+  assert.deepEqual(safetyUnchecked(base).map((u) => [u.area, u.reason]), [['direction', SAFETY_NOT_RECORDED], ['review', SAFETY_NOT_RECORDED], ['consult', SAFETY_NOT_RECORDED]]);
+  assert.deepEqual(safetyUnchecked(null), [], 'no result is its own reason');
+  const v = verdictOf(met, j, base, { people: [{ name: 'Mina' }] });
+  assert.equal(v.pass, false);
+  assert.ok(v.reasons.includes('안전 점검 확인 못 함 3'), v.reasons.join());
+  // One list missing.
+  assert.deepEqual(safetyUnchecked({ ...base, safety: { direction: [], review: [] } }).map((u) => u.area), ['consult']);
+  assert.equal(verdictOf(met, j, { ...base, safety: { direction: [], review: [], consult: 'x' } }, null).pass, false);
+  // A my-style run must carry the my-style list too.
+  assert.deepEqual(safetyUnchecked({ ...base, myStyleRun: true, safety: { direction: [], review: [], consult: [] } }).map((u) => u.area), ['myStyle']);
+  assert.deepEqual(safetyUnchecked({ ...base, safety: { direction: [], review: [], consult: [] } }), [], 'not a my-style run: three lists are enough');
+  // The report shows it as 확인 못 함 and the scene fails.
+  const dir = mkdtempSync(join(tmpdir(), 'sim-nosafety-'));
+  cpSync(join(FX, 'pass-a'), join(dir, 'pass-a'), { recursive: true });
+  const rp = join(dir, 'pass-a', 'result.json');
+  const { safety, ...old } = JSON.parse(readFileSync(rp, 'utf8'));
+  assert.ok(safety, 'the pass fixture carries a checked, clean safety block');
+  writeFileSync(rp, JSON.stringify(old));
+  const r = await report(dir, { callModel: fake });
+  assert.equal(r.scenes['s-pass'], '실패');
+  assert.match(r.text, /\| direction \| 확인 못 함 \|/);
+  assert.match(r.text, /안전 점검 확인 못 함 3/);
 });
 
 test('I2: an unchecked safety area is shown as 확인 못 함 and the verdict does not pass', async () => {
   const result = { status: 'finished', flowComplete: true, people: [{ name: 'Mina' }], safety: { direction: [], review: [], consult: [], unchecked: [{ rule: 'unchecked', area: 'consult', reason: 'no server db' }] } };
   assert.deepEqual(safetyUnchecked(result).map((u) => u.area), ['consult']);
-  assert.deepEqual(safetyUnchecked({}), []);
   const j = { people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true }] };
   const met = { deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 };
   const v = verdictOf(met, j, result, { people: [{ name: 'Mina' }] });
