@@ -7,6 +7,7 @@
 // 해석은 순수 함수입니다(시험: test/sessionInfo.test.mjs).
 import { FILTER_LIST, guardEnv, guardNames } from './workspaceGit.mjs';
 import { execFile } from 'node:child_process';
+import { sandboxedGit } from './gitSandbox.mjs';
 
 export const GIT_FILES_MAX = 200;
 
@@ -40,9 +41,12 @@ export function summarizeChanges(numstat, untracked = [], max = GIT_FILES_MAX) {
 }
 
 // env: 보호 환경(guardEnv). 하위 모듈로 들어가지 않아요(들어가면 하위 모듈의 .git 이 가리키는 config 로 git 이 하나 더 떠 그 필터가 돌 수 있음).
+// git 은 Seatbelt 안에서(gitSandbox.mjs, git 과 그 하위 명령만 실행). 감쌀 수 없으면 부르지 않고 null(모름).
 function git(dir, args, { timeout = 3000, env = guardEnv(process.env) } = {}) {
+  let cmd;
+  try { cmd = sandboxedGit(['-C', dir, ...args]); } catch { return Promise.resolve(null); }
   return new Promise((resolve) => {
-    execFile('git', ['-C', dir, ...args], { timeout, maxBuffer: 1024 * 1024, env }, (err, stdout) => resolve(err ? null : String(stdout)));
+    execFile(cmd.file, cmd.args, { timeout, maxBuffer: 1024 * 1024, env }, (err, stdout) => resolve(err ? null : String(stdout)));
   });
 }
 

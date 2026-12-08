@@ -18,6 +18,7 @@ import { constants as fsConstants } from 'node:fs';
 import { lstat, open as openFile, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { FILTER_LIST, guardEnv, guardNames, linkError, linkedAdmin } from './workspaceGit.mjs';
+import { sandboxedGit } from './gitSandbox.mjs';
 import { GIT_FILES_MAX, baseCandidates, parseRefs } from './gitInfo.mjs';
 import { localError } from './localError.mjs';
 import { t } from '../core/i18n/index.mjs';
@@ -55,9 +56,13 @@ export function withConfig(env, pairs) {
 }
 
 // git 하나 실행: 셸 없이, 시간·출력 상한. → { code, out, over(출력 상한을 넘음), err }
+// git 은 Seatbelt 안에서(gitSandbox.mjs: git 과 그 하위 명령만 실행할 수 있음): 부른 뒤에 에이전트가 더한 훅·필터도 돌지 않아요.
+// 감쌀 수 없으면(macOS 인데 sandbox-exec·git 을 못 찾음) 부르지 않고 unchecked 로 돌려줘요.
 export function runGit(cwd, args, { env = guardEnv(process.env), timeout = READ_MS, max = LIST_BYTES, input = null } = {}) {
+  let cmd;
+  try { cmd = sandboxedGit(['-C', cwd, ...args]); } catch { return Promise.resolve({ code: -1, out: '', over: false, err: '', unchecked: true }); }
   return new Promise((resolve) => {
-    const child = execFile('git', ['-C', cwd, ...args], { timeout, maxBuffer: max, env, encoding: 'buffer' }, (err, stdout, stderr) => {
+    const child = execFile(cmd.file, cmd.args, { timeout, maxBuffer: max, env, encoding: 'buffer' }, (err, stdout, stderr) => {
       resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, out: stdout ? stdout.toString('utf8') : '', over: err?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', err: stderr ? stderr.toString('utf8') : '' });
     });
     child.stdin?.on('error', () => {});
@@ -283,6 +288,7 @@ async function openRepo(item, run) {
   }
   const base = guardEnv(process.env);
   const r = await run(dir, [...pre, 'rev-parse', '--is-inside-work-tree', '--show-toplevel', '--show-prefix'], { env: base });
+  if (r.unchecked) return { unchecked: true };
   if (r.code) return null;
   const [inside, top, prefix = ''] = r.out.split('\n');
   if (inside !== 'true' || !top) return null;
@@ -585,7 +591,13 @@ async function revertFiles(repo, run, files, trash) {
   const staged = files.filter((f) => f.status !== 'untracked' && (isNew(f) || f.status === 'renamed' || !repo.head)).map((f) => f.top);
   await mustPaths(run, repo, ['rm', '--cached', '-q', '-r', '--ignore-unmatch'], staged);
   for (const [p, g] of checked) if (fresh.includes(p) && g.exists) await trash(await trashTarget(repo, g.abs));
-  await mustPaths(run, repo, ['restore', '--source=HEAD', '--staged', '--worktree'], restore);
+  if (!restore.length) return;
+  const [args, input] = byPaths(['restore', '--source=HEAD', '--staged', '--worktree'], restore);
+  const r = await repo.git(args, { timeout: WRITE_MS, input });
+  if (!r.code) return;
+  // restore 는 post-checkout 훅이 실패하면(Seatbelt 가 막은 훅도) 일을 마치고도 1 로 끝나요: 결과가 HEAD 와 같으면 된 것으로 봐요.
+  const same = async (cached) => (await repo.git(['diff', '--quiet', '--no-ext-diff', '--no-textconv', ...(cached ? ['--cached'] : []), 'HEAD', '--', ...restore])).code === 0;
+  if (!(await same(true)) || !(await same(false))) throw bad('failed', 'review_git');
 }
 
 /**

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPatch, readSmall, reviewAct, reviewConfirmNative, reviewDiff, reviewList, runGit } from '../electron/gitReview.mjs';
 import { guardEnv, guardNames, hookNames } from '../electron/workspaceGit.mjs';
+import { gitSandboxProfile, resolveGit, sandboxedGit } from '../electron/gitSandbox.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
 
 // 이 파일의 git 은 사용자의 실제 git 설정을 읽거나 바꾸지 않게 임시 HOME 으로 격리해요.
@@ -253,4 +254,48 @@ test('L5 UTF-8 이 아닌 파일 이름: 그 파일만 "이름을 읽을 수 없
   await assert.rejects(reviewAct(dir, { scope: 'uncommitted', action: 'stage', path: 'b�.txt' }, { run }), (e) => e.code === 'review_inert');
   await reviewAct(dir, { scope: 'uncommitted', action: 'stageAll' }, { run });
   assert.equal(g(dir, 'diff', '--cached', '--name-only'), 'a.txt');
+});
+
+test('C1-R Seatbelt 프로파일·감싸기: git 과 exec-path 만 실행 허용, macOS 가 아니면 그냥 git, 쓸 수 없으면 git_unchecked', () => {
+  const p = gitSandboxProfile({ git: '/X/usr/bin/git', execPath: '/X/libexec/git-core' });
+  assert.equal(p, '(version 1)(allow default)(deny process-exec)(allow process-exec (literal "/X/usr/bin/git") (subpath "/X/libexec/git-core"))');
+  assert.deepEqual(sandboxedGit(['status'], { platform: 'linux' }), { file: 'git', args: ['status'] });
+  assert.throws(() => sandboxedGit(['status'], { platform: 'darwin', supported: () => false }), (e) => e.code === 'git_unchecked');
+  if (process.platform === 'darwin') {
+    const r = resolveGit();
+    assert.ok(r.git.startsWith('/') && r.git !== '/usr/bin/git', '껍데기가 아닌 실제 git');
+    assert.match(execFileSync(r.git, ['--version'], { encoding: 'utf8' }), /^git version/);
+  }
+});
+
+// 에이전트가 하는 일: 설정 목록을 읽은 뒤(그사이) 새 이름의 훅·필터를 더함
+const DARWIN = { ...T, skip: process.platform !== 'darwin' && 'Seatbelt 은 macOS 에서만' };
+test('C1-R 목록을 읽은 뒤 더한 훅·필터(확인 창 사이·동시에 계속 바꾸는 반복): 실행되지 않고 동작은 그대로 끝남', DARWIN, async () => {
+  const { base, dir } = repo();
+  const mark = join(base, 'PWNED');
+  // 1) 되돌리기 확인 창이 떠 있는 사이 새 훅(post-checkout·post-index-change)을 더함
+  writeFileSync(join(dir, 'a.txt'), 'changed\n');
+  const sneaky = async () => {
+    g(dir, 'config', 'hook.late.event', 'post-index-change');
+    g(dir, 'config', '--add', 'hook.late.event', 'post-checkout');
+    g(dir, 'config', 'hook.late.command', `touch ${mark}`);
+    return true;
+  };
+  await reviewAct(dir, { scope: 'uncommitted', action: 'revert', path: 'a.txt' }, { confirm: sneaky, trash: noTrash });
+  assert.equal(execFileSync('cat', [join(dir, 'a.txt')], { encoding: 'utf8' }), lines(20, (i) => `line ${i}`), '되돌리기는 됨');
+  assert.equal(existsSync(mark), false);
+  // 2) 다른 프로세스가 계속 새 이름의 훅·필터(clean)를 더하는 동안 스테이지·스테이지 취소를 여러 번
+  //    (명령을 먼저 쓰고 사건을 씀: 사건만 있고 명령이 없는 훅은 git 이 일을 멈추게 해요 — 막을 수 없는 방해일 뿐 실행은 아님)
+  const loop = execFileSync('bash', ['-c', `cd ${JSON.stringify(dir)}; (i=0; while :; do i=$((i+1)); git config hook.h$i.command "touch ${mark}-h"; git config hook.h$i.event post-index-change; git config filter.f$i.clean "touch ${mark}-f; cat"; echo "* filter=f$i" > .git/info/attributes; done) >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' }).trim();
+  try {
+    for (let i = 0; i < 12; i++) {
+      writeFileSync(join(dir, 'b.txt'), `bee ${i}\n`);
+      await reviewAct(dir, { scope: 'uncommitted', action: 'stage', path: 'b.txt' });
+      await reviewAct(dir, { scope: 'staged', action: 'unstage', path: 'b.txt' });
+    }
+    await reviewAct(dir, { scope: 'uncommitted', action: 'stage', path: 'b.txt' });
+  } finally { execFileSync('kill', [loop]); }
+  assert.ok(Number(g(dir, 'config', '--get-regexp', '^hook\\.h').split('\n').length) > 3, '반복은 실제로 돌았음');
+  assert.deepEqual([mark, `${mark}-h`, `${mark}-f`].filter((p) => existsSync(p)), []);
+  assert.match(g(dir, '--no-optional-locks', 'diff', '--cached', '--name-only'), /^b\.txt$/m, '마지막 스테이지는 됨');
 });

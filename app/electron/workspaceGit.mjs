@@ -17,6 +17,8 @@
 //      git 을 부르지 않고 code 'git_unchecked'(확인하지 못함)로 던져요.
 //   6) 다른 곳에서 개체를 받아 오지 않아요(GIT_NO_LAZY_FETCH=1·protocol.allow=never). 에이전트가 설정에 partial clone 원격과
 //      core.sshCommand 를 넣고 없는 개체를 가리키게 하면, status·diff·show 가 개체를 받으려고 그 명령을 실행했어요(재현, 시험에 고정).
+//   7) 세 함수 모두 git 을 Seatbelt 안에서 불러요(sandbox: true → taskWorktree.mjs git → gitSandbox.mjs): 설정 목록을 읽은 뒤 에이전트가 더한
+//      훅·필터도 실행되지 않게(git 과 그 하위 명령만 실행 허용). 목록으로 끄는 것(guardNames)은 그 앞의 두 번째 겹이에요.
 // 지금 부르는 명령(status·ls-files·rev-parse·rev-list·show-ref·branch·worktree add/remove/prune·diff·show·cat-file·config·for-each-ref·log)에서
 // 명령을 실행할 수 있는 설정과 막는 방법(test/workspaceGit.test.mjs 에서 실제 git 으로 확인):
 //   · core.fsmonitor·core.hooksPath(post-checkout·reference-transaction·post-index-change 훅) → 보호 환경으로 끔
@@ -159,7 +161,7 @@ export function linkedAdmin(rec) {
 export async function worktreeGit(gitRun, rec, args, opts = {}) {
   const admin = linkedAdmin(rec);
   if (!admin) throw linkError();
-  const run = (a, names) => gitRun(['--git-dir', admin, '--work-tree', rec.dir, ...a], { ...opts, cwd: rec.dir, env: guardEnv(opts.env || process.env, names.filters, names.hooks) });
+  const run = (a, names) => gitRun(['--git-dir', admin, '--work-tree', rec.dir, ...a], { ...opts, cwd: rec.dir, sandbox: true, env: guardEnv(opts.env || process.env, names.filters, names.hooks) });
   const names = guardNames(await run(FILTER_LIST, { filters: [], hooks: [] }).catch(() => null));
   if (!names) throw uncheckedError();
   return run(args, names);
@@ -173,7 +175,7 @@ export async function worktreeGit(gitRun, rec, args, opts = {}) {
 export async function repoGit(gitRun, rec, args, opts = {}) {
   const common = commonDir(rec);
   if (!common) throw Object.assign(localError(t('main.workspaceGit.couldntFindOriginalRepository')), { code: 'no_repo' });
-  const run = (a, hooks) => gitRun(['--git-dir', common, ...a], { ...opts, cwd: rec.top && plainDir(rec.top) ? rec.top : common, env: guardEnv(opts.env || process.env, [], hooks) });
+  const run = (a, hooks) => gitRun(['--git-dir', common, ...a], { ...opts, cwd: rec.top && plainDir(rec.top) ? rec.top : common, sandbox: true, env: guardEnv(opts.env || process.env, [], hooks) });
   const hooks = hookNames(await run(FILTER_LIST, []).catch(() => null));
   if (!hooks) throw uncheckedError();
   return run(args, hooks);
@@ -181,5 +183,5 @@ export async function repoGit(gitRun, rec, args, opts = {}) {
 
 /** 사용자가 고른 폴더(작업 공간을 열기 전, 에이전트가 아직 손대지 않은 곳)에서 부르는 git. 보호 환경만 더해요. */
 export function folderGit(gitRun, cwd, args, opts = {}) {
-  return gitRun(args, { ...opts, cwd, env: guardEnv(opts.env || process.env) });
+  return gitRun(args, { ...opts, cwd, sandbox: true, env: guardEnv(opts.env || process.env) });
 }
