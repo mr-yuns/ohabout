@@ -22,6 +22,7 @@ import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { CONTINUATION_LOG } from '../../electron/ai/acp.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -84,6 +85,17 @@ export function scrub(value, extra = []) {
   s = s.replace(/(call-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, (m, call) => { const k = m.slice(call ? 5 : 0).toLowerCase(); if (!ids.has(k)) ids.set(k, ids.size + 1); return call ? `call-${ids.get(k)}` : `<id-${ids.get(k)}>`; });
   s = s.replace(/\b[0-9a-f]{32,}\b/gi, '<hex>');
   return typeof value === 'string' ? s : JSON.parse(s);
+}
+
+/** The brief stream's tool parts: name, kind, group and status only (no inputs, outputs or targets), scrubbed. */
+export function briefTools(parts) {
+  return (Array.isArray(parts) ? parts : []).filter((p) => p?.kind === 'tool')
+    .map((p) => ({ name: scrub(String(p.toolName || p.tool || '')), kind: String(p.toolKind || ''), group: String(p.group || ''), status: String(p.status || '') }));
+}
+
+/** How many times the ACP one-time continuation fired, from the app log (acp.mjs writes one CONTINUATION_LOG line each time; nothing on screen). */
+export function continuationCount(logText) {
+  return String(logText || '').split('\n').filter((l) => l.includes(CONTINUATION_LOG)).length;
 }
 
 /** The harness result's brief with the answer text (scrubbed, capped at 4000). When the wait timed out, brief is null: keep the answer anyway. */
@@ -365,15 +377,21 @@ async function harness(ai) {
     // Top-level text parts of the last brief stream in this channel, joined in order (what the app parses), scrubbed and capped.
     const answerParts = await ui.read(`(() => { const s = (window.__spikeBrief || []).filter((x) => x.roomId === Number(${JSON.stringify(room)})).at(-1); return s ? s.order.map((id) => s.parts[id]).filter((p) => p.kind === 'text' && !p.parent).map((p) => String(p.text || '')) : []; })()`).catch(() => []);
     brief = briefWithAnswer(brief, answerParts);
+    // The brief stream's tool parts (name, kind, group, status only; briefTools drops inputs and outputs).
+    const streamParts = await ui.read(`(() => { const s = (window.__spikeBrief || []).filter((x) => x.roomId === Number(${JSON.stringify(room)})).at(-1); return s ? s.order.map((id) => s.parts[id]).filter((p) => p.kind === 'tool').map((p) => ({ kind: p.kind, tool: p.tool, toolName: p.toolName, toolKind: p.toolKind, group: p.group, status: p.status })) : []; })()`).catch(() => []);
+    brief.tools = briefTools(streamParts);
     mark('brief-finished', { brief });
     await ui.shot(join(out, 'after-brief.png')).catch(() => {});
     const screen = await ui.read(`document.body.innerText.slice(0, 4000)`).catch(() => '');
     writeFileSync(join(out, 'screen.txt'), scrub(screen));
     // 앱 기록(logs/main.log): 대화 내용·토큰은 남지 않는 기록
     const logFile = join(h.root, 'p1', 'logs', 'main.log');
-    if (existsSync(logFile)) writeFileSync(join(out, 'main.log'), scrub(readFileSync(logFile, 'utf8'), [[h.root, '<root>']]));
+    const logText = existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
+    if (logText) writeFileSync(join(out, 'main.log'), scrub(logText, [[h.root, '<root>']]));
+    // ACP one-time continuation after an agent-ended turn (P2): counted from the app log line acp.mjs writes (not shown on screen).
+    const continuation = ACP_PLATFORMS.includes(ai) ? { fired: continuationCount(logText) > 0, count: continuationCount(logText) } : null;
     const limitsAfter = await limitsOf(ai);
-    return { ai, seconds: t(), brief, limitsBefore, limitsAfter, marks: scrub(marks, [[h.root, '<root>']]) };
+    return { ai, seconds: t(), brief, continuation, limitsBefore, limitsAfter, marks: scrub(marks, [[h.root, '<root>']]) };
   } finally {
     process.off('SIGINT', onSignal); process.off('SIGTERM', onSignal);
     await h.cleanup().catch(() => {});
@@ -403,12 +421,12 @@ async function main() {
     else if (cmd === 'claude-mcp') say(await claudeMcp(flags));
     else if (cmd === 'reads-check') for (const r of await readsCheck()) say(r);
     else if (cmd === 'acp-shapes') say(await acpShapes(arg, rest));
-    else if (cmd === 'harness') { const r = await harness(arg); mkdirSync(OUT, { recursive: true }); writeFileSync(join(OUT, `harness-${arg}.json`), JSON.stringify(r, null, 1)); say({ done: true, seconds: r.seconds, brief: r.brief }); }
+    else if (cmd === 'harness') { const r = await harness(arg); mkdirSync(OUT, { recursive: true }); writeFileSync(join(OUT, `harness-${arg}.json`), JSON.stringify(r, null, 1)); say({ done: true, seconds: r.seconds, brief: r.brief, continuation: r.continuation }); }
   } catch (e) {
     console.error(String(e?.message || e)); process.exitCode = 1;
   } finally {
     if (cmd === 'platforms' || cmd === 'config') { try { (await import('../../electron/ai/codex.mjs')).stopCodex(); } catch { /* 띄우지 않음 */ } }
   }
 }
-// Run the CLI only when executed directly, not when imported (the file exports scrub, briefWithAnswer, mcpConfigProblems and ACP_MCP_PATHS).
+// Run the CLI only when executed directly, not when imported (the file exports scrub, briefWithAnswer, briefTools, continuationCount, mcpConfigProblems and ACP_MCP_PATHS).
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

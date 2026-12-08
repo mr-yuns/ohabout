@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { AcpPool, callDiffs, permissionOutcome, describePermission, toolLook, updateTranslator, isAuthRequired, loginHint } from '../electron/ai/acp.mjs';
+import { AcpPool, CONTINUATION_LOG, callDiffs, permissionOutcome, describePermission, toolLook, updateTranslator, isAuthRequired, loginHint } from '../electron/ai/acp.mjs';
 import { liveFeed } from '../electron/ai/feed.mjs';
+import * as appLog from '../electron/appLog.mjs';
 import { AGENT_PLATFORMS, platformOf, isAcpPlatform, isTerminalPlatform, CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
@@ -427,8 +428,12 @@ const selfCancel = (env, extra = {}) => {
 
 test('거절 뒤 에이전트가 cancelled 로 끝내면(우리가 멈추지 않음) 일회용·안전 실행은 같은 세션에 이어 가기 말을 한 번 보내고 그 답을 받아요(거절은 그대로)', async () => {
   const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' });
+  const marks = () => appLog.recent(1e6).split('\n').filter((l) => l.includes(CONTINUATION_LOG)).length;
+  const before = marks();
   try {
     const r = await s.run();
+    assert.equal(marks() - before, 1, 'P5: 이어 가기를 보낸 것은 앱 기록(화면 아님)에 한 줄 남아 하네스가 알 수 있어요');
+    assert.ok(!Object.hasOwn(r, 'continued'), '결과·화면에는 표지를 더하지 않아요');
     assert.match(r.text, /읽은 것만으로 답을 끝냈어요/);
     assert.equal(r.stopReason, 'end_turn');
     const sent = s.prompts();
@@ -462,9 +467,12 @@ test('거절 없이 에이전트가 cancelled 로 끝내면 이어 가지 않고
 
 test('내 대화(persist)에서 사람이 거절한 뒤 cancelled 로 끝나면 이어 가지 않고 agent_cancelled 로 끝내요', async () => {
   const s = selfCancel({ FAKE_ACP_CANCEL_ON_REJECT: '1' }, { once: false, safe: false, isolation: null, approval: '', scope: 'p1', askApproval: async () => 'deny' });
+  const marks = () => appLog.recent(1e6).split('\n').filter((l) => l.includes(CONTINUATION_LOG)).length;
+  const before = marks();
   try {
     await assert.rejects(s.run(), (e) => e.code === 'agent_cancelled' && /Fetch/.test(e.message) && /다음 지시를 보내면 이어 가요\./.test(e.message));
     assert.equal(s.prompts().length, 1, '사람이 거절한 뒤 저절로 계속 시키지 않음');
+    assert.equal(marks(), before, 'P5: 이어 가지 않았으면 기록도 없어요');
     assert.deepEqual(s.answers(), [{ outcome: 'selected', optionId: 'reject-once' }]);
   } finally { s.done(); }
 });

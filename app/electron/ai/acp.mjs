@@ -24,6 +24,10 @@ import { stoppedBy } from '../aiError.mjs';
 import { acpAutoAnswer, acpSettings, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
 import { prepareIsolation, spawnIsolated } from './isolation.mjs';
 import { allowOption, ohaboutCalls } from './acpMcp.mjs';
+import * as appLog from '../appLog.mjs';
+
+// 거절 뒤 이어 가기 말을 보냈다는 앱 기록 한 줄의 표지(화면·결과에는 넣지 않음). 실제 AI 확인 도구(scripts/sim/spike.mjs harness)가 이 줄을 세요.
+export const CONTINUATION_LOG = 'continuation sent after an agent-ended turn';
 
 export const ACP_PROTOCOL_VERSION = 1;
 export const ACP_IDLE_MS = 10 * 60e3; // 이만큼 쓰지 않은 에이전트 프로세스는 닫습니다
@@ -1076,6 +1080,7 @@ export class AcpPool {
         feed.part();
         from = feed.parts().length;
         blocks = [{ type: 'text', text: koT('agents.acp.continueAfterDenial', { tools: denied.slice(0, 3).join(', ') }) }]; // AI 에게 가는 글이라 한국어(prompts.mjs 와 같게)
+        appLog.info('acp', `${CONTINUATION_LOG} (${agent})`);
       }
     } catch (err) {
       if (toolHit) { this.close(key); throw toolStop(); }
