@@ -142,6 +142,12 @@ test('uncommitted: 바뀐·지운·새·이름 바꾼 파일, 스테이징 여�
   const n = await reviewDiff(dir, { scope: 'uncommitted', path: 'new.txt' });
   assert.deepEqual(n.parts, [{ part: 'untracked', hunks: [{ header: '@@ -0,0 +1,2 @@', oldStart: 0, oldLines: 0, newStart: 1, newLines: 2, lines: ['+n1', '+n2'], hash: n.parts[0].hunks[0].hash }] }]);
   await assert.rejects(reviewDiff(dir, { scope: 'uncommitted', path: 'nope.txt' }), (e) => e.code === 'review_changed');
+  // 새 파일: NUL 이 있으면 바이너리, 상한을 넘으면 "너무 커요"(원격처럼 상한을 작게 줄 수 있음), 고친 파일도 diff 가 상한을 넘으면 같음
+  writeFileSync(join(dir, 'blob.bin'), Buffer.from([1, 0, 2, 3]));
+  assert.deepEqual(await reviewDiff(dir, { scope: 'uncommitted', path: 'blob.bin' }), { path: 'blob.bin', status: 'untracked', binary: true, parts: [] });
+  assert.equal((await reviewList(dir, { scope: 'uncommitted' })).files.find((f) => f.path === 'blob.bin').binary, true);
+  assert.equal((await reviewDiff(dir, { scope: 'uncommitted', path: 'new.txt' }, { max: 3 })).tooLarge, true);
+  assert.equal((await reviewDiff(dir, { scope: 'uncommitted', path: 'a.txt' }, { max: 40 })).tooLarge, true);
   // 스테이징됨 범위: 인덱스 vs HEAD 만
   const staged = await reviewList(dir, { scope: 'staged' });
   assert.deepEqual(staged.files.map((f) => f.path).sort(), ['a.txt', 'sub/moved.txt']);

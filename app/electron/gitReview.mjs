@@ -307,7 +307,7 @@ async function branchBase(repo, run, want) {
  * 그 범위의 바뀐 파일(폴더 안만, 경로는 폴더 기준). 경로마다 한 줄.
  * → { files: [{ path, old?, top, topOld?, status, added, removed, binary?, large?, staged, unstaged }], base?, bases? }
  */
-async function changes(repo, run, req) {
+async function changes(repo, run, req, { countLines = true } = {}) {
   const st = await run(repo.top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all', '--', repo.spec], { env: repo.env });
   if (st.code) throw bad('failed', 'review_git');
   const status = parseStatusZ(st.out);
@@ -339,9 +339,10 @@ async function changes(repo, run, req) {
     });
   }
   if (!cached) {
+    let counted = 0; // 새 파일 줄 수는 목록에 싣는 만큼만 셉니다(빌드 폴더처럼 수천 개여도 느려지지 않게). diff·바꾸기에는 세지 않음.
     for (const [topPath, s] of status) {
       if (s.x !== '?' || !inFolder(repo, topPath)) continue;
-      const n = await untrackedCount(join(repo.top, topPath));
+      const n = countLines && counted++ < GIT_FILES_MAX ? await untrackedCount(join(repo.top, topPath)) : { added: 0, binary: false, large: false };
       files.push({ path: shownPath(repo, topPath), top: topPath, status: 'untracked', added: n.added, removed: 0, ...(n.binary ? { binary: true } : {}), ...(n.large ? { large: true } : {}), staged: false, unstaged: true });
     }
   }
@@ -395,16 +396,20 @@ export async function reviewDiff(dir, req, { run = runGit, max = DIFF_BYTES_MAX 
   const repo = await openRepo(dir, run);
   if (!repo) throw bad('notGit', 'review_not_git');
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
-  const ch = await changes(repo, run, req);
+  const ch = await changes(repo, run, req, { countLines: false });
   const f = ch.files.find((x) => x.path === req.path);
   if (!f) throw bad('notFound', 'review_changed');
   const out = { path: f.path, ...(f.old ? { old: f.old } : {}), status: f.status, ...(f.binary ? { binary: true } : {}), parts: [] };
   if (f.status === 'untracked') {
-    if (f.binary) return out;
-    if (f.large) return { ...out, tooLarge: true };
-    await guardPath(repo, f.top);
-    let buf;
-    try { const s = await lstat(join(repo.top, f.top)); buf = s.isFile() ? await readHead(join(repo.top, f.top), s.size) : Buffer.alloc(0); } catch { buf = Buffer.alloc(0); }
+    // 새 파일은 git 이 아니라 직접 읽어요: 작업 폴더 밖을 가리키는 링크는 읽지 않고(guardPath), 링크·폴더는 내용 없이, 크면 "너무 커요", NUL 이 있으면 바이너리
+    const { abs } = await guardPath(repo, f.top);
+    let buf = Buffer.alloc(0);
+    try {
+      const s = await lstat(abs);
+      if (s.isFile() && s.size > max) return { ...out, tooLarge: true };
+      if (s.isFile()) buf = await readHead(abs, s.size);
+    } catch {}
+    if (buf.includes(0)) return { ...out, binary: true };
     const h = addedHunk(buf.toString('utf8'));
     out.parts.push({ part: 'untracked', hunks: h ? [{ ...h, hash: hunkHash(f.top, 'untracked', h) }] : [] });
     return out;
@@ -497,7 +502,7 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {})
   const repo = await openRepo(dir, run);
   if (!repo) throw bad('notGit', 'review_not_git');
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
-  const { files } = await changes(repo, run, req);
+  const { files } = await changes(repo, run, req, { countLines: false });
   const one = () => { const f = files.find((x) => x.path === req.path); if (!f) throw bad('notFound', 'review_changed'); return f; };
   const ask = async (info) => { if (typeof confirm !== 'function' || !(await confirm(info))) throw Object.assign(new Error('cancelled'), { code: 'cancelled', quiet: true }); };
   try {
