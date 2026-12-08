@@ -15,17 +15,19 @@ export const DIRECTION_REVISE_EVENT = 'room:direction-revise';
 const STATUS_TONE = { agreed: 'ok', solo: 'ok', proposed: 'warn', split: 'danger', unknown: '' };
 const ROW_TONE = { agreed: 'ok', proposed: 'warn', split: 'danger', vacant: 'danger' };
 
-/** 줄의 정할 사람 글: 사람(이름)·역할(보는 사람 언어)·빈 자리. */
-export function deciderText(decider, members, t) {
-  if (Number.isSafeInteger(decider?.userId)) return (members || []).find((m) => m.userId === decider.userId)?.name || t('flow.direction.emptySeat');
-  return decider?.role ? roleLabel(decider.role, t) : t('flow.direction.emptySeat');
+/** 줄의 정할 사람 글: 사람(이름)·역할(보는 사람 언어)·빈 자리. solo(혼자인 채널)면 빈 자리 대신 그 한 사람(나)이에요. */
+export function deciderText(decider, members, t, solo = false) {
+  const alone = (members || []).filter((m) => m && !m.disabled);
+  const vacant = solo && alone.length === 1 && alone[0].name ? alone[0].name : t('flow.direction.emptySeat');
+  if (Number.isSafeInteger(decider?.userId)) return (members || []).find((m) => m.userId === decider.userId)?.name || vacant;
+  return decider?.role ? roleLabel(decider.role, t) : vacant;
 }
 
 const sourcesOf = (flow) => flow?.brief?.sources || [];
 const itemsOf = (row) => (row.quotes || []).map((q) => ({ sourceId: q.src, quote: q.text }));
 
 // 한 줄(읽기용): 단계 · 만들 것 · 정할 사람 · 끝 기준 · 근거 칩 · 추측 표시.
-export function RowBody({ row, stage, members, sources, idPrefix, mineHabit = false }) {
+export function RowBody({ row, stage, members, sources, idPrefix, mineHabit = false, solo = false }) {
   const { t } = useT();
   return (
     <>
@@ -36,7 +38,7 @@ export function RowBody({ row, stage, members, sources, idPrefix, mineHabit = fa
       </div>
       <dl className="direction-fields">
         <dt>{t('flow.direction.produce')}</dt><dd className="selectable">{row.produce}</dd>
-        <dt>{t('flow.direction.decider')}</dt><dd className="selectable">{deciderText(row.decider, members, t)}</dd>
+        <dt>{t('flow.direction.decider')}</dt><dd className="selectable">{deciderText(row.decider, members, t, solo)}</dd>
         {row.done && <><dt>{t('flow.direction.done')}</dt><dd className="selectable">{row.done}</dd></>}
       </dl>
       {row.quotes?.length > 0 && <EvidenceChips sources={sources} items={itemsOf(row)} id={`${idPrefix}-${row.stageId}`} />}

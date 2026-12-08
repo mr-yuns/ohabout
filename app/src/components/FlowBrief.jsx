@@ -162,7 +162,7 @@ export function BriefCheck({ roomId, brief, members = [], stages = [], onRevise,
       )}
       {draftRows && (
         <ul className="direction-rows">
-          {draftRows.map((row) => <li key={row.stageId} className="direction-row"><RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={brief.sources} idPrefix="bd" /></li>)}
+          {draftRows.map((row) => <li key={row.stageId} className="direction-row"><RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={brief.sources} idPrefix="bd" solo /></li>)}
         </ul>
       )}
       {summary.goal && <p className="brief-goal selectable"><b>{t('flow.briefUi.goal')}</b> {summary.goal}</p>}

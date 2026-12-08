@@ -122,6 +122,20 @@ test('solo BriefCheck: one button labeled soloConfirm', () => {
   assert.ok(plain.includes(ko('flow.briefUi.confirm')) && !plain.includes(D('soloConfirm')));
 });
 
+test('solo draft rows: a vacant decider shows me (the only member), never an empty seat; a shared draft keeps the empty seat', () => {
+  const vacantRows = [{ ...rows[0], decider: { role: '' } }, { ...rows[1], decider: { userId: 99 } }];
+  const solo = [{ userId: 1, name: '가나', role: '' }, { userId: 7, name: '나간사람', disabled: true }];
+  const brief = { id: 'e1', confirm: 'wait', solo: true, draft: { rows: vacantRows }, summary: { goal: '목표' }, sources: [] };
+  for (const [loc, tr] of [['ko', ko], ['en', en]]) {
+    const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: loc }, React.createElement(BriefCheck, { roomId: 1, brief, members: solo, stages, onToast() {} })));
+    assert.ok(!html.includes(tr('flow.direction.emptySeat')), `${loc}: no empty seat in a solo draft`);
+    assert.equal((html.match(/>가나</g) || []).length, 2, `${loc}: both rows name me`);
+    assert.ok(!html.includes('나간사람'));
+  }
+  const shared = render({ room: { id: 1, direction: null, directionRev: 0 }, flow: { direction: { draft: { id: 'e1', rows: vacantRows } } } });
+  assert.equal((shared.match(new RegExp(`>${D('emptySeat')}<`, 'g')) || []).length, 2, 'a shared channel draft still shows the empty seat');
+});
+
 test('diff shown at top of BriefCheck', () => {
   const brief = { id: 'e1', confirm: 'wait', diff: [{ stageId: 's1', field: 'done', says: '2안 선택', quote: '2안' }], summary: { goal: '목표', scope: [], decided: [], open: [] }, sources: [] };
   const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(BriefCheck, { roomId: 1, brief, stages, onToast() {} })));
