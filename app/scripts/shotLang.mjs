@@ -69,12 +69,29 @@ export function labeler(lang) {
   };
 }
 
-/** 장면이 화면 상태로 직접 넣는 값(auth·app·rec·savedAccounts)의 글을 언어에 맞춤: 사전의 한국어 글과 정확히 같으면 en 에서는 같은 키의 영어 글로 바꿈(깊이 훑음) */
+/** 장면의 글자 값 하나를 그 언어의 글로 바꿈. { "key": "사전.키", "params": {…} } → 사전 글, { "keys": ["키", "키"] } → 사전 글들을 한 칸씩 띄워 이음, { "ko": "…", "en": "…" } → 그 언어 글(없으면 en, ko 순). 해당 없으면 undefined */
+const pick = (value, lang) => {
+  const names = Object.keys(value);
+  if (!names.length) return undefined;
+  const t = createI18n(lang).t;
+  if (names.every((n) => n === 'key' || n === 'params') && typeof value.key === 'string') return t(value.key, value.params);
+  if (names.length === 1 && Array.isArray(value.keys) && value.keys.every((k) => typeof k === 'string')) return value.keys.map((k) => t(k)).join(' ');
+  if (names.every((n) => n === 'ko' || n === 'en') && names.every((n) => typeof value[n] === 'string')) return value[lang] ?? value.en ?? value.ko;
+  return undefined;
+};
+
+/** 장면이 화면 상태로 직접 넣는 값(auth·app·rec·savedAccounts)의 글을 언어에 맞춤(깊이 훑음).
+ *  - { key, params } · { keys } · { ko, en } 로 쓴 글은 그 언어의 사전 글(또는 짝 글)로 바뀜: ko 일 때도 같음(사전이 바뀌어도 장면 글이 어긋나지 않음)
+ *  - 그냥 문자열은 ko 사전의 한국어 글과 정확히 같을 때만 en 에서 같은 키의 영어 글로 바뀜(예전 장면 호환) */
 export function localize(value, lang) {
-  if (lang === 'ko' || value == null) return value;
-  if (typeof value === 'string') return reverseKoEn().get(value)?.[0] ?? value;
+  if (value == null) return value;
+  if (typeof value === 'string') return lang === 'ko' ? value : (reverseKoEn().get(value)?.[0] ?? value);
   if (Array.isArray(value)) return value.map((v) => localize(v, lang));
-  if (typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localize(v, lang)]));
+  if (typeof value === 'object') {
+    const hit = pick(value, lang);
+    if (hit !== undefined) return hit;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localize(v, lang)]));
+  }
   return value;
 }
 
