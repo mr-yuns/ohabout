@@ -40,7 +40,9 @@ export const AGENT_PLATFORMS = [
     // 일꾼 프로세스 소켓은 CURSOR_DATA_DIR/projects → CURSOR_DATA_DIR → $TMPDIR/.cursor 가운데 83자 이하인 곳에 두고, 다 길면 /tmp/.cursor 로 물러나요.
     // 임시 홈·임시 폴더는 그보다 길어 짧은 폴더($SHORT)를 데이터 폴더로 줘요(/tmp/.cursor 는 열지 않음).
     isolation: iso({
-      auth: [file('~/.cursor/cli-config.json'),
+      // 설정은 cursor-agent 가 읽는 자리(CURSOR_CONFIG_DIR → XDG_CONFIG_HOME/cursor → ~/.cursor; 격리 안에서는 XDG_CONFIG_HOME/cursor)로,
+      // 모델 선택과 개인정보 모드(privacyCache)만 옮겨요. 승인 방식·샌드박스·권한 목록·계정 정보는 옮기지 않아요.
+      auth: [file('~/.cursor/cli-config.json', { to: '.config/cursor/cli-config.json', pick: ['model', 'selectedModel', 'privacyCache'] }),
         { keychain: { service: 'cursor-access-token', account: 'cursor-user' }, store: 'keychain', to: 'Library/Keychains/login.keychain-db', expiry: { jwt: '', minSec: 900 } },
         { keychain: { service: 'cursor-refresh-token', account: 'cursor-user' }, store: 'keychain', to: 'Library/Keychains/login.keychain-db' }],
       launch: { runtime: 'node', entry: 'index.js', flags: ['--disable-sigusr1', '--use-system-ca'], env: { CURSOR_INVOKED_AS: 'cursor-agent' }, exec: ['rg'] },

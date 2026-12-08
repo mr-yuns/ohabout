@@ -11,7 +11,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, closeSync, constants as FS, existsSync, fstatSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { platformOf } from '../agentPlatforms.mjs';
 import { SENSITIVE_GLOBS } from './sensitive.mjs';
 import { dylibClosure } from './macho.mjs';
@@ -176,6 +176,8 @@ export function expandHome(p, home = homedir()) {
 export function resolveSpec(platformId, { home = homedir(), tempHome = '', shortDir = '' } = {}) {
   const spec = platformOf(platformId)?.isolation;
   if (!spec || typeof spec !== 'object') return null;
+  // 칸의 env 는 안전 값 뒤에 놓여요(isolatedEnv). 홈·PATH·임시 폴더·XDG_*·표지 같은 안전 값을 덮으려는 칸은 격리할 수 없음으로 닫아요.
+  if (Object.keys(spec.env || {}).some((k) => LAUNCHER_ENV_BLOCKED.test(k))) return null;
   const toHome = (to) => (tempHome ? join(tempHome, String(to)) : String(to));
   return {
     auth: (spec.auth || []).map((a) => (a.keychain ? { ...a, to: toHome(a.to) } : { ...a, from: expandHome(a.from, home), to: toHome(a.to || relative(home, expandHome(a.from, home))) })).filter((a) => (a.keychain ? !!a.to : !!a.from)),
@@ -221,7 +223,7 @@ const HINT_FLAG = /^--[a-z0-9][a-z0-9-]*$/; // 값을 붙이지 않는 긴 플�
 const HINT_ENV = /^[A-Z_][A-Z0-9_]*$/;
 // 안전 실행이 정하는 변수와 런타임·로더를 바꾸는 변수는 런처에서 넘기지 않아요. NODE_OPTIONS 등은 플래그 허용 목록을 건너뛰게 해요.
 // launch 힌트에 있으면 힌트 전체를 받지 않고(닫힘), Homebrew 래퍼의 VAR="값" 에 있으면 그 변수만 빼요(래퍼는 그대로 씀).
-const LAUNCHER_ENV_BLOCKED = /^(HOME|PATH|TMPDIR|SHELL|USER|LOGNAME|XDG_\w*|OHABOUT_\w*|ROOM_\w*|NODE_\w*|DYLD_\w*|LD_\w*)$/;
+export const LAUNCHER_ENV_BLOCKED = /^(HOME|PATH|TMPDIR|SHELL|USER|LOGNAME|XDG_\w*|OHABOUT_\w*|ROOM_\w*|NODE_\w*|DYLD_\w*|LD_\w*)$/;
 // Mach-O(64·32비트, 두 바이트 순서)와 유니버설(fat) 표지
 const MACHO_MAGIC = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe', 'bebafeca']);
 function machoExecutable(p) {
@@ -775,6 +777,7 @@ const activeRuns = new Set();
 // $SHORT 칸의 짧은 폴더를 두는 곳(실제 경로). 시스템 임시 폴더(/var/folders/…)는 소켓 경로에 너무 길어요(askMcp 의 소켓 폴더와 같은 까닭).
 const SHORT_ROOT = '/private/tmp';
 const shortPath = (runId) => join(SHORT_ROOT, `oha-run-${runId}`);
+const SHORT_STALE_MS = 6 * 3600e3; // 주인 표시가 없는 짧은 폴더를 지워도 되는 나이
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; } };
 /**
  * 앱을 켤 때 남은 임시 홈을 지워요(이 앱이 만든 run- 폴더와 프로파일). 나이와 상관없이 지우되, 지금 실행 중인 것은 빼요.
@@ -786,6 +789,7 @@ export function sweepIsolation({ warn = () => {} } = {}) {
   let blind = false;
   let names = [];
   try { names = readdirSync(d); } catch { /* 없음 */ }
+  const dead = new Set(); // 이 루트에서 주인이 끝났다고 본 실행 번호(아래 짧은 폴더도 같이 지움)
   // run-<이름> 과 그 형제(.sb 프로파일·.owner 주인 표시·.dead 얼린 폴더·.chk 확인용 사본)를 같은 주인 표시로 판단해요.
   // 주인 표시는 run 폴더보다 먼저 써서(prepareIsolation), 다른 ohabout 이 막 만드는 중인 것도 지우지 않아요(2b 재검토 E).
   // rmSync 의 recursive 는 안의 링크를 따라가지 않고 링크 자체만 지워요.
@@ -796,6 +800,7 @@ export function sweepIsolation({ warn = () => {} } = {}) {
     if (activeRuns.has(runBase)) continue;
     const owner = Number(String(readOr(join(d, `${m[1]}.owner`)) || '').trim());
     if (owner && owner !== process.pid && alive(owner)) continue;
+    dead.add(m[1].slice(4));
     let target = join(d, name);
     if (!m[2]) {
       // 앱이 갑자기 꺼져 남은 실행의 프로세스도 끝내요(기다리지 않고 바로 KILL). 적어 둔 그룹은 이 실행에 없으니 표지로 찾은 프로세스 하나씩만.
@@ -816,11 +821,18 @@ export function sweepIsolation({ warn = () => {} } = {}) {
     if (!m) continue;
     const runBase = join(d, `run-${m[1]}`);
     if (activeRuns.has(runBase)) continue;
-    const owner = Number(String(readOr(`${runBase}.owner`) || '').trim());
+    const ownerText = dead.has(m[1]) ? null : readOr(`${runBase}.owner`);
+    const owner = Number(String(ownerText || '').trim());
     if (owner && owner !== process.pid && alive(owner)) continue;
     try {
       const st = lstatSync(join(SHORT_ROOT, name));
-      if (st.isDirectory() && st.uid === process.getuid()) rmSync(join(SHORT_ROOT, name), { recursive: true, force: true });
+      if (!st.isDirectory() || st.uid !== process.getuid()) continue;
+      // 주인 표시가 없으면 다른 격리 루트(다른 앱·시험)의 실행일 수 있어요: 표지를 가진 프로세스가 있거나(ps 를 못 써도) 6시간이 안 됐으면 두어요.
+      if (!dead.has(m[1]) && !ownerText?.length) {
+        const procs = runProcesses(m[1]);
+        if (procs === null || procs.length || Date.now() - st.mtimeMs < SHORT_STALE_MS) continue;
+      }
+      rmSync(join(SHORT_ROOT, name), { recursive: true, force: true });
     } catch { /* 넘김 */ }
   }
   if (blind) warn('남은 안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음). 임시 홈은 지웠어요.'); // hangul-ok: log line, not shown
@@ -837,7 +849,7 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
   if (!isolationSupported()) throw friendly(tr('agents.iso.unsupported'));
   for (const sock of sockets) if (typeof sock !== 'string' || !ASK_SOCKET_PATH.test(sock)) throw friendly(tr('agents.iso.badSocket'));
   const spec0 = platformOf(platformId)?.isolation;
-  if (!spec0 || spec0.none) throw friendly(tr('agents.iso.noSpec'));
+  if (!spec0 || spec0.none || !resolveSpec(platformId)) throw friendly(tr('agents.iso.noSpec'));
   if (!bin) throw friendly(tr('agents.iso.noBin'), 'missing');
   const launcher = await resolveLauncher(bin, { findNode, launch: spec0.launch || null });
   if (!launcher) throw friendly(tr('agents.iso.shellScript'));
@@ -869,7 +881,8 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
   } catch (e) { rmSync(runReal, { recursive: true, force: true }); activeRuns.delete(runReal); rmSync(ownerPath, { force: true }); throw e; }
   let copied = [];
   const removeRun = () => {
-    for (const p of [runReal, deadPath, scratch, short].filter(Boolean)) rmSync(p, { recursive: true, force: true }); // 안의 링크는 따라가지 않아요
+    for (const p of [runReal, deadPath, scratch]) rmSync(p, { recursive: true, force: true }); // 안의 링크는 따라가지 않아요
+    if (short) { try { rmSync(short, { recursive: true, force: true }); } catch { /* 아래에서 남았는지 봐요 */ } }
     rmSync(profilePath, { force: true }); rmSync(ownerPath, { force: true }); activeRuns.delete(runReal);
   };
   // 얼리기: run 폴더를 쓰기 허용 밖 이름(.dead)으로 옮겨, 아직 도는 격리 안 프로세스가 더는 그 안을 바꾸지 못하게 해요(프로파일의 쓰기는 runReal 아래만).
@@ -894,6 +907,7 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     } finally {
       if (usesKeychain || copied.some((a) => a.store === 'keychain')) await settleKeychains();
       removeRun();
+      if (short && existsSync(short)) warn(`안전 실행의 짧은 폴더(${basename(short)})를 지우지 못했어요`); // hangul-ok: log line, not shown
     }
   })());
   try {

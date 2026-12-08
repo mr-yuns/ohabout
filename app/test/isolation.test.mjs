@@ -1104,6 +1104,7 @@ test('P5 남은 짧은 폴더: 주인이 끝난 실행의 것은 지우고, 지�
   try {
     mkdirSync(stale, { mode: 0o700 });
     writeFileSync(join(stale, 'worker.log'), 'x');
+    mkdirSync(join(root, 'runs'), { recursive: true });
     writeFileSync(join(root, 'runs', `run-${id}.owner`), '999999');
     symlinkSync(target, link);
     const iso = await prepareIsolation('cursor', { bin: b.link, home });
@@ -1115,6 +1116,96 @@ test('P5 남은 짧은 폴더: 주인이 끝난 실행의 것은 지우고, 지�
     } finally { await iso.cleanup(); }
   } finally {
     rmSync(stale, { recursive: true, force: true }); rmSync(link, { force: true });
+    Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL);
+  }
+});
+
+// ── P5 고침 1
+test('P5 고침 I1: 주인 표시가 없는 짧은 폴더는 표지를 가진 프로세스가 있거나 6시간이 안 됐으면 두고, 오래되고 아무도 쓰지 않으면 지워요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { runProcesses } = await import('../electron/ai/isolation.mjs');
+  const mk = (id, ageH) => { const d = `/private/tmp/oha-run-${id}`; mkdirSync(d, { mode: 0o700 }); writeFileSync(join(d, 'w.log'), 'x'); const at = new Date(Date.now() - ageH * 3600e3); utimesSync(d, at, at); return d; };
+  const fresh = mk('e1'.repeat(8), 1); // 다른 격리 루트(다른 앱·시험)의 막 만든 실행
+  const old = mk('e2'.repeat(8), 7);
+  const liveId = 'e3'.repeat(8);
+  const busy = mk(liveId, 7);
+  const holder = spawn(node, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore', detached: true, env: { ...process.env, OHABOUT_RUN: liveId } });
+  holder.unref();
+  try {
+    await new Promise((r) => setTimeout(r, 300));
+    const envVisible = (runProcesses(liveId) || []).some((x) => x.pid === holder.pid);
+    sweepIsolation();
+    assert.ok(existsSync(fresh), '주인 표시가 없어도 6시간이 안 된 것은 두어요');
+    assert.ok(!existsSync(old), '오래되고 표지를 가진 프로세스가 없으면 지워요');
+    if (envVisible) assert.ok(existsSync(busy), '표지를 가진 프로세스가 살아 있으면 오래돼도 두어요');
+    else t.diagnostic('ps -E 로 환경 표지가 보이지 않아 살아 있는 실행 확인은 건너뛰어요');
+  } finally {
+    try { process.kill(holder.pid, 'SIGKILL'); } catch { /* 이미 끝남 */ }
+    for (const d of [fresh, old, busy]) rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test('P5 고침 I2: Cursor 설정은 cursor-agent 가 읽는 자리(XDG_CONFIG_HOME/cursor)에 모델·개인정보 모드만 옮기고, 승인·샌드박스·권한·계정 칸은 옮기지 않아요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { keychainDeps, launcherDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const prevL = { ...launcherDeps };
+  fakeKeychain(keychainDeps, { values: { 'cursor-access-token': jwt({ exp: Math.floor(Date.now() / 1000) + 3600 }), 'cursor-refresh-token': 'rt-1' } });
+  launcherDeps.versionOk = () => true;
+  const b = agentBundle();
+  const home = mkdtempSync(join(root, 'home-'));
+  mkdirSync(join(home, '.cursor'));
+  writeFileSync(join(home, '.cursor', 'cli-config.json'), JSON.stringify({ version: 1, model: { modelId: 'm-1' }, selectedModel: { modelId: 'm-1', parameters: [] }, privacyCache: { ghostMode: true, privacyMode: 2, updatedAt: 1 },
+    approvalMode: 'unrestricted', sandbox: { mode: 'disabled', networkAccess: 'all' }, permissions: { allow: ['Shell(*)'], deny: [] }, authInfo: { email: 'me@example.com', userId: 7 }, autoAcceptWebSearch: true }));
+  try {
+    const iso = await prepareIsolation('cursor', { bin: b.link, home });
+    try {
+      assert.equal(iso.env.CURSOR_CONFIG_DIR, undefined, '설정 폴더는 XDG_CONFIG_HOME 기준(cursor-agent: CURSOR_CONFIG_DIR → XDG_CONFIG_HOME/cursor → ~/.cursor)');
+      const where = join(iso.env.XDG_CONFIG_HOME, 'cursor', 'cli-config.json');
+      assert.ok(where.startsWith(`${iso.home}/`));
+      const got = JSON.parse(readFileSync(where, 'utf8'));
+      assert.deepEqual(got, { model: { modelId: 'm-1' }, selectedModel: { modelId: 'm-1', parameters: [] }, privacyCache: { ghostMode: true, privacyMode: 2, updatedAt: 1 } });
+      assert.ok(!existsSync(join(iso.home, '.cursor', 'cli-config.json')), '읽지 않는 자리에는 두지 않아요');
+    } finally { await iso.cleanup(); }
+  } finally { Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL); }
+});
+
+test('P5 고침 M3: 어느 칸의 env 도 안전 값(HOME·TMPDIR·PATH·XDG_*·OHABOUT_* 등)을 덮지 않고, 덮으려 하면 resolveSpec 이 닫아요', async () => {
+  const { LAUNCHER_ENV_BLOCKED } = await import('../electron/ai/isolation.mjs');
+  for (const p of AGENT_PLATFORMS) for (const k of Object.keys(p.isolation?.env || {})) assert.ok(!LAUNCHER_ENV_BLOCKED.test(k), `${p.id}: ${k}`);
+  const env = AGENT_PLATFORMS.find((p) => p.id === 'cursor').isolation.env;
+  for (const k of ['HOME', 'TMPDIR', 'XDG_CONFIG_HOME', 'OHABOUT_RUN', 'PATH']) {
+    env[k] = '/x';
+    try { assert.equal(resolveSpec('cursor', { home: '/Users/me', tempHome: '/r/home' }), null, k); } finally { delete env[k]; }
+  }
+  assert.ok(resolveSpec('cursor', { home: '/Users/me', tempHome: '/r/home' }));
+});
+
+test('P5 고침 M4: 정리 뒤에도 짧은 폴더가 남으면 폴더 이름만 담아 알려요', async (t) => {
+  if (!mac) return t.skip('macOS 가 아니에요');
+  const { keychainDeps, launcherDeps } = await import('../electron/ai/isolation.mjs');
+  const prev = { ...keychainDeps };
+  const prevL = { ...launcherDeps };
+  fakeKeychain(keychainDeps, { values: { 'cursor-access-token': jwt({ exp: Math.floor(Date.now() / 1000) + 3600 }), 'cursor-refresh-token': 'rt-1' } });
+  launcherDeps.versionOk = () => true;
+  const b = agentBundle();
+  const home = mkdtempSync(join(root, 'home-'));
+  let short = '';
+  try {
+    const iso = await prepareIsolation('cursor', { bin: b.link, home });
+    short = iso.env.CURSOR_DATA_DIR;
+    mkdirSync(join(short, 'stuck'));
+    writeFileSync(join(short, 'stuck', 'f'), 'x');
+    chmodSync(join(short, 'stuck'), 0o500); // 안의 파일을 지우지 못하게
+    const warned = [];
+    await iso.cleanup({ warn: (m) => warned.push(m) });
+    assert.ok(existsSync(short));
+    const name = short.split('/').at(-1);
+    assert.equal(warned.filter((m) => m.includes(name)).length, 1, warned.join(' | '));
+    assert.ok(warned.every((m) => !m.includes('/private/tmp')), '폴더 이름만');
+    assert.ok(!existsSync(iso.dir), 'run 폴더는 그대로 지워요');
+  } finally {
+    if (short) { try { chmodSync(join(short, 'stuck'), 0o700); } catch { /* 없음 */ } rmSync(short, { recursive: true, force: true }); }
     Object.assign(keychainDeps, prev); Object.assign(launcherDeps, prevL);
   }
 });
