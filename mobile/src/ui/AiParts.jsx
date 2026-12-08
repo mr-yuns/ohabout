@@ -26,7 +26,7 @@ import { AiDock, DockProvider, LiveParts, LiveStatus, TodoStrip, TurnParts, useD
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
 import { LimitNote, useLimits } from './AiLimits.jsx';
-import { platformOf, summaryLine } from './aiLimits.js';
+import { platformOf, summaryLine, warnLine } from './aiLimits.js';
 
 const TEXT_MAX = 20000;
 // 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
@@ -575,7 +575,8 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       ) : null}
       <MacPick remote={remote} macs={macs} mac={mac} />
       <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
-      {limit ? <LimitNote data={limits} ai={ai} className="ai-limit" /> : null}
+      {/* 사용 한도 줄은 Mac 처럼 경고 구간에 들었을 때만(평소에는 정보 시트에서 봄). 대화 위 띠가 늘 두 줄로 붙어 있던 것(최종 검토 S15) */}
+      {limit && warnLine(limit, limits?.warnAt) ? <LimitNote data={limits} ai={ai} className="ai-limit" /> : null}
       {head}
       <div className="msg-area">
         <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll}>
