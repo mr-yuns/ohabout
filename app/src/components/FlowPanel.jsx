@@ -268,6 +268,7 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
           <div className="plan-card-head">
             <span className="plan-card-title selectable">{it.title || t('flow.panel.untitled')}</span>
             {it.certainty && <Chip tone={CERTAINTY_TONE[it.certainty]} title={CERTAINTY_HELP[it.certainty]}>{CERTAINTY_LABEL[it.certainty]}</Chip>}
+            {it.reviewStale && <Chip tone="warn">{t('flow.review.staleTask')}</Chip>}
           </div>
           {why && <p className="plan-card-why selectable">{why}</p>}
           {it.evidence?.length ? <EvidenceChips sources={entry.sources} items={it.evidence} id={`ev-${entry.id}-${it.k}`} /> : source(it)}

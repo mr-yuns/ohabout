@@ -304,7 +304,7 @@ function followNewMessage(el, node) {
   if (node?.hasAttribute('data-reply-depth')) node.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
-export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typing, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi }) {
+export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typing, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom }) {
   const { t } = useT();
   const { room, members, messages, me } = snap;
   const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
@@ -699,7 +699,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
 
   // 메시지 줄에 넘기는 값은 바뀔 때만 새로 만듭니다(새 글 하나에 모든 줄을 다시 그리지 않게).
   const latest = useRef({});
-  latest.current = { onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
+  latest.current = { consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
   const hasAi = !!me && me.ai !== 'none';
   const canInvestigate = supportsAgentWork(me?.ai);
   const files = useMemo(() => roomFiles(room.id), [room.id]);
@@ -722,6 +722,10 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     svc: svcRoom,
     user, members, names, dupNames, canPost, roomId: room.id, dm: !!room.dm, linkPreview, hasAi, canInvestigate, bookmarkRefs, reminderRefs, resultTaskIds, openedAt,
     onOpenTask: id => latest.current.onFlowOpen?.(id),
+    // 협의 요청 카드: 받는 사람 Mac 에만 있는 봇 참고 의견(이 Mac 밖으로 나가지 않음)과 다시 묻기 대기, 수정된 질문 다시 읽기
+    consultOpinionOf: (id) => latest.current.consultOpinions?.[id] || null,
+    consultReaskPending: (id) => !!(latest.current.consults || []).find((c) => c.messageId === id && c.reaskPending),
+    onReloadRoom: () => latest.current.onReloadRoom?.(),
     // 판정 카드의 "티켓 초안"·"초안을 복사"(방 참여자에게만 보입니다)
     onTicket: me ? (...a) => latest.current.onTicket?.(...a) : null,
     files, // 첨부를 받아 오고 미리 보는 곳(방 서버)

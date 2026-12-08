@@ -21,6 +21,17 @@ export function consultSendArgs(draft, { to = null, due = '', edits = null } = {
   return [draft.id, to ?? null, dayEnd(due), { ...(edits || {}), ...(draft.noGrounds ? { noGroundsShown: true } : {}) }];
 }
 
+/** [답 보내기]가 부르는 flowConsultAnswer 의 인자(qid, choice, note, files, rev). rev 는 사람이 본 질문의 bodyRev 예요(요청이 그사이 수정됐으면 서버가 거절). */
+export function consultAnswerArgs(m, { choice, note = '' }) {
+  return [m.id, choice, choice === 'other' ? String(note).trim() : '', [], m.bodyRev];
+}
+/** 답을 보내다 거절당했을 때의 안내 글 키. */
+export function consultAnswerErrorKey(e) {
+  if (e?.code === 'question_changed' || e?.code === 'consult_changed') return 'errors.consult_changed';
+  if (e?.code === 'consult_not_target' || e?.code === 'decided' || e?.code === 'stale_consult') return 'flow.consult.closed';
+  return 'flow.consult.answerFailed';
+}
+
 const nameOf = (members, id) => (members || []).find((m) => m.userId === id)?.name || '';
 const whoName = (members, v) => (Number.isSafeInteger(v) ? nameOf(members, v) : String(v || ''));
 
@@ -123,7 +134,7 @@ const C_HINT = (t, named, decider) => t('flow.consult.deciderHint', { named, dec
  * props: m(질문 글: meta.consult·meta.dueAt·targetUserId·authorId), user, members, state('open'|'answered'|'closed'), opinion({share,memo} 받는 사람의 봇 참고 의견),
  *        initial({choice,note}: 첫 값), now(기한 비교 시각, 기본 지금).
  */
-export function ConsultAnswer({ roomId, m, user, members = [], state = 'open', opinion = null, initial = null, now = Date.now(), api, onToast, onFlowState, onFlowReload }) {
+export function ConsultAnswer({ roomId, m, user, members = [], state = 'open', opinion = null, initial = null, reaskPending = false, now = Date.now(), api, onToast, onFlowState, onFlowReload, onReload }) {
   const { t } = useT();
   const [choice, setChoice] = useState(initial?.choice || '');
   const [note, setNote] = useState(initial?.note || '');
@@ -132,22 +143,23 @@ export function ConsultAnswer({ roomId, m, user, members = [], state = 'open', o
   const rpc = api || (typeof window !== 'undefined' ? window.room : null);
   const consult = m?.meta?.consult && typeof m.meta.consult === 'object' ? m.meta.consult : null;
   const closed = state === 'closed' || m?.meta?.closedByServer === true;
-  if (closed) return <p className="hint consult-closed" role="status">{t('flow.consult.closed')}</p>;
-  if (!consult || state === 'answered') return null;
+  const asker = user?.id === m?.authorId;
+  const reasking = closed && asker && reaskPending; // 닫았지만 새 요청이 아직 안 나갔어요: 다음 누름이 마저 보내요
+  if (closed && !reasking) return <p className="hint consult-closed" role="status">{t('flow.consult.closed')}</p>;
+  if ((!consult && !reasking) || state === 'answered') return null;
   const target = m.targetUserId ?? m.meta?.targets?.[0]?.userId;
   const targetName = nameOf(members, target) || m.targetName || m.meta?.targets?.[0]?.name || '';
   const addressee = user?.id === target;
-  const asker = user?.id === m.authorId;
   const due = m.meta?.dueAt ? Date.parse(m.meta.dueAt) : NaN;
-  const overdue = Number.isFinite(due) && due < now;
+  const overdue = Number.isFinite(due) && due < now && !reasking;
 
   if (!addressee) {
     return (
       <div className="consult-answer wait">
-        <p className="hint" role="status">{t('flow.consult.waiting', { name: targetName })}</p>
-        {asker && overdue && (
+        {!reasking && <p className="hint" role="status">{t('flow.consult.waiting', { name: targetName })}</p>}
+        {asker && (overdue || reasking) && (
           <div className="consult-reask">
-            <p className="hint" role="status">{t('flow.consult.overdue')}</p>
+            {overdue && <p className="hint" role="status">{t('flow.consult.overdue')}</p>}
             <label className="mini-label">{t('flow.consult.reaskTo')}
               <select className="share-input" value={reaskTo} disabled={!!busy} onChange={(e) => setReaskTo(e.target.value)}>
                 <option value="">{t('flow.consult.pickToPlaceholder')}</option>
@@ -177,10 +189,11 @@ export function ConsultAnswer({ roomId, m, user, members = [], state = 'open', o
   async function answer() {
     setBusy('answer');
     try {
-      const r = await rpc?.flowConsultAnswer?.(roomId, m.id, choice, choice === 'other' ? note.trim() : '');
+      const r = await rpc?.flowConsultAnswer?.(roomId, ...consultAnswerArgs(m, { choice, note }));
       if (r && typeof r === 'object' && 'incoming' in r) onFlowState?.(r); else onFlowReload?.();
     } catch (e) {
-      onToast?.(errorText(e, t, 'flow.consult.answerFailed'), null, 'error');
+      onToast?.(t(consultAnswerErrorKey(e)), null, 'error');
+      if (e?.code === 'question_changed' || e?.code === 'consult_changed') { setChoice(''); setNote(''); onReload?.(); }
     } finally {
       setBusy('');
     }

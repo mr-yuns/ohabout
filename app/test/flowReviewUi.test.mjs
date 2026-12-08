@@ -17,12 +17,12 @@ globalThis.window = globalThis.window || { room: {}, addEventListener() {}, remo
 const out = path.join(dir, 'bundle.mjs');
 await build({
   stdin: {
-    contents: "export { ReviewCard, ReviewSection } from './src/components/FlowReview.jsx'; export { ConsultDraft, ConsultAnswer } from './src/components/ConsultCard.jsx'; export { PickBar } from './src/components/Room.jsx'; export { outcomeLabel, OUTCOME_TONE } from './src/lib/format.js'; export { I18nProvider } from './src/lib/i18n.jsx';",
+    contents: "export { ReviewCard, ReviewSection } from './src/components/FlowReview.jsx'; export { ConsultDraft, ConsultAnswer, consultAnswerArgs, consultAnswerErrorKey } from './src/components/ConsultCard.jsx'; export { PickBar } from './src/components/Room.jsx'; export { outcomeLabel, OUTCOME_TONE } from './src/lib/format.js'; export { I18nProvider } from './src/lib/i18n.jsx';",
     resolveDir: path.join(here, '..'), loader: 'js',
   },
   outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty' },
 });
-const { ReviewCard, ReviewSection, ConsultDraft, ConsultAnswer, PickBar, outcomeLabel, OUTCOME_TONE, I18nProvider } = await import(pathToFileURL(out).href);
+const { ReviewCard, ReviewSection, ConsultDraft, ConsultAnswer, consultAnswerArgs, consultAnswerErrorKey, PickBar, outcomeLabel, OUTCOME_TONE, I18nProvider } = await import(pathToFileURL(out).href);
 const ko = createI18n('ko').t;
 const en = createI18n('en').t;
 const R = (k, p) => ko(`flow.review.${k}`, p);
@@ -127,7 +127,6 @@ test('consult draft shows deciderHint; send disabled on empty seat until picked'
   assert.ok(empty.includes(C('emptySeat')));
   assert.match(empty, /<button[^>]*disabled=""[^>]*>[^<]*(?:<[^>]+>)*[^<]*보내기/, '빈 자리면 보내기가 꺼져 있어요');
   assert.ok(empty.includes(C('pickToPlaceholder')) && empty.includes('박디자인'), '받을 사람 고르는 목록');
-  assert.ok(!/disabled=""[^>]*>[^<]*<?[^>]*>?보내기/.test(cd({})) || true);
   const sendOf = (h) => /<button([^>]*)>(?:(?!<\/button>).)*?보내기/s.exec(h)[1];
   assert.ok(/disabled/.test(sendOf(empty)) && !/disabled/.test(sendOf(html)));
 });
@@ -214,4 +213,43 @@ test('en copy renders; no 괄호 조사 or "AI" in the copy', () => {
       if (locale === 'ko') assert.ok(!/새 방|쓸 수 있어요|골라 주세요|고치기/.test(v), `ko ${k}: 쓰지 않는 말 ${v}`);
     }
   }
+});
+
+// ---- fix round 1 ----
+test('answer forwards the question rev; changed/closed codes map to copy', () => {
+  assert.deepEqual(consultAnswerArgs({ id: 77, bodyRev: 3 }, { choice: 'B', note: '메모' }), [77, 'B', '', [], 3]);
+  assert.deepEqual(consultAnswerArgs({ id: 77, bodyRev: 0 }, { choice: 'other', note: ' 다음 주 ' }), [77, 'other', '다음 주', [], 0]);
+  assert.equal(consultAnswerErrorKey({ code: 'question_changed' }), 'errors.consult_changed');
+  assert.equal(consultAnswerErrorKey({ code: 'consult_changed' }), 'errors.consult_changed');
+  for (const code of ['consult_not_target', 'decided']) assert.equal(consultAnswerErrorKey({ code }), 'flow.consult.closed');
+  assert.equal(consultAnswerErrorKey({ code: 'bad_consult' }), 'flow.consult.answerFailed');
+  assert.ok(ko('errors.consult_changed') === '요청이 수정됐어요. 바뀐 내용을 확인하고 다시 선택해 주세요.');
+  assert.ok(en('errors.consult_changed').startsWith('The request was edited'));
+  const src = fs.readFileSync(path.join(here, '../src/components/ConsultCard.jsx'), 'utf8');
+  assert.match(src, /flowConsultAnswer\?\.\(roomId, \.\.\.consultAnswerArgs\(/);
+  assert.match(src, /onReload\?\.\(\)/);
+});
+
+test('recipient opinion shows beside the answer buttons', () => {
+  const html = ca({ opinion: { share: '두 화면이 낫다고 봐요', memo: '일정이 짧아요' } });
+  assert.ok(html.includes(C('aiOpinion')) && html.includes('두 화면이 낫다고 봐요') && html.includes('일정이 짧아요'));
+  assert.ok(html.indexOf('두 화면이 낫다고 봐요') < html.indexOf(C('sendAnswer')));
+  assert.ok(!ca({ user: { id: 3 }, opinion: { share: '비밀 의견', memo: '' } }).includes('비밀 의견'), '받는 사람만 봐요');
+  const room = fs.readFileSync(path.join(here, '../src/components/Room.jsx'), 'utf8');
+  assert.match(room, /consultOpinionOf: \(id\) => latest\.current\.consultOpinions\?\.\[id\]/);
+  assert.match(fs.readFileSync(path.join(here, '../src/App.jsx'), 'utf8'), /consultOpinions=\{flowNow\?\.consultOpinions\}/);
+});
+
+test('reaskPending keeps the reask button; the offer survives a failed review', () => {
+  const past = q({ meta: { ...q().meta, dueAt: '2020-01-01T00:00:00.000Z' } });
+  const pending = ca({ m: past, user: { id: 1 }, state: 'closed', reaskPending: true });
+  assert.ok(pending.includes(C('reask')) && !pending.includes(C('closed')));
+  assert.ok(!ca({ m: past, user: { id: 3 }, state: 'closed', reaskPending: true }).includes(C('reask')));
+  const failed = wrap(React.createElement(ReviewSection, { roomId: 1, review: { status: 'failed', offer: { questionId: 5, decisionMsgId: 9 } }, consults: [], flow, stages, members, me: { id: 1 } }));
+  assert.ok(failed.includes(R('failed')) && failed.includes(`>${R('fromAnswer')}<`));
+});
+
+test('plan items with reviewStale show the stale mark and are kept', () => {
+  const src = fs.readFileSync(path.join(here, '../src/components/FlowPanel.jsx'), 'utf8');
+  assert.match(src, /it\.reviewStale && <Chip tone="warn">\{t\('flow\.review\.staleTask'\)\}<\/Chip>/);
 });

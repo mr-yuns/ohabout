@@ -371,7 +371,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
                   <li key={d.id}>
                     <button onClick={() => { setDecisionView(snap.room.id, d.requestId, ''); onJump(d.requestId); }}>
                       <span className="decision-list-title">{lockedText(d) || d.title}</span>
-                      <span className="decision-list-sub"><Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome, d.choice)}</Chip>{shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}</span>
+                      <span className="decision-list-sub"><Chip tone={OUTCOME_TONE[d.outcome]}>{d.outcome === 'chosen' ? outcomeLabel('tech', d.outcome, d.choice) : outcomeLabel(d.decisionKind || kindOf(d.requestId), d.outcome)}</Chip>{shownName(d.decidedByName, t)} · {shortWhen(d.createdAt)}</span>
                     </button>
                   </li>
                 ))}

@@ -124,6 +124,7 @@ export default {
   answered_2: "This question already has a bot reply.",
   bad_revision: "Something went wrong with this request. Update the app and try again.",
   question_changed: "The question was edited. Please research the latest question again.",
+  consult_changed: 'The request was edited. Check the new options and choose again.',
   bad_bot_request_by: "A request label can only be added to messages that answer a bot call.",
   too_many_files: (p, h) => `You can attach up to ${h.plural(p.filesPerMessage, { one: '# file', other: '# files' })} at a time.`,
   bad_file: "Some files can't be attached. Please upload them again.",

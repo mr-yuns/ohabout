@@ -3858,7 +3858,7 @@ export default function App() {
           progress={progress[roomId]} typing={typing[roomId]} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
           aiOn={showAi} infoOn={showInfo} aiDot={aiDot} pendingQuestions={pendingQuestions} loadingOlder={loadingOlder === snap.room.id}
           guideRetry={guideRetryFor(guideRetry, snap, recall)} onGuideRetry={() => { const retry = guideRetryFor(guideRetry, snap, recall); setOverlay({ type: 'roomSettings', guideDraft: retry?.text, linkDraft: retry?.link }); }} onGuideRetryDismiss={() => { if (snap) { remember(`draft:guide:${snap.room.id}`, ''); remember(`draft:link:${snap.room.id}`, ''); } setGuideRetry(null); }}
-          flowLine={flowLine} flowOpen={showInfo} onFlowToggle={() => showRight('flow', true)} onFlowOpen={taskId => showRight('stages', false, taskId)} onGuideOpen={() => showRight('guide')}
+          consultOpinions={flowNow?.consultOpinions} consults={flowNow?.consults} onReloadRoom={() => reloadHere(snap.room.id)} flowLine={flowLine} flowOpen={showInfo} onFlowToggle={() => showRight('flow', true)} onFlowOpen={taskId => showRight('stages', false, taskId)} onGuideOpen={() => showRight('guide')}
           onFlowCta={(kind, cta) => {
             // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 / 내 역할과 AI
             if (kind === 'flow') setOverlay({ type: 'flowStart', roomId: snap.room.id });

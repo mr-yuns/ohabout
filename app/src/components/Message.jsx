@@ -1385,7 +1385,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {m.kind === 'question' && m.meta?.consult && !m.deleted && (
                 <ConsultAnswer roomId={ctx.roomId || m.roomId} m={m} user={user} members={members} onToast={ctx.onToast}
                   state={m.meta.closedByServer || qstate?.some((s) => s.state === 'decisionClosed') ? 'closed' : qstate?.some((s) => s.state === 'decided') ? 'answered' : 'open'}
-                  opinion={ctx.consultOpinionOf?.(m.id) || null} />
+                  opinion={ctx.consultOpinionOf?.(m.id) || null} reaskPending={!!ctx.consultReaskPending?.(m.id)} onReload={ctx.onReloadRoom} />
               )}
               {missingDecisionStatus ? <QuestionDecisionHistory key={`${m.roomId}:${m.id}`} question={m} ctx={ctx} />
                  : m.kind === 'question' && <QuestionStates m={m} states={qstate} ctx={ctx} />}

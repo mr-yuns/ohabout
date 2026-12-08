@@ -393,7 +393,7 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .review-rows { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .review-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
 .review-row-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.review-op { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-weight: 700; color: var(--accent-ink); background: var(--accent-bg); }
+.review-op { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; font-weight: 600; color: var(--accent-ink); background: var(--accent-bg); }
 .review-row.add .review-op { color: var(--ok-ink, var(--accent-ink)); }
 .review-row.remove .review-op { color: var(--danger-ink, var(--accent-ink)); }
 .review-op-text { font-size: var(--fs-sm); color: var(--sub); }
