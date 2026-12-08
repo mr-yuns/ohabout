@@ -310,6 +310,7 @@ export default {
     fiveHour: '5시간',
     weekly: '주간',
     monthly: '월간',
+    other: '기타',
     weeklyOpus: '주간 · Opus',
     weeklySonnet: '주간 · Sonnet',
     days: (p) => `${p.n}일`,

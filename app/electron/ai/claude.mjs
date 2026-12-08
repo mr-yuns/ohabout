@@ -696,7 +696,7 @@ function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, s
 }
 
 // 모델 목록과 사용 한도: 대화를 시작하지 않고(입력을 주지 않고) Claude Code 에 물어봅니다. 토큰은 쓰지 않습니다.
-const LIMIT_LABEL = { five_hour: 'agents.limit.fiveHour', seven_day: 'agents.limit.weekly', seven_day_opus: 'agents.limit.weeklyOpus', seven_day_sonnet: 'agents.limit.weeklySonnet' }; // 사전 키(보일 때 t 로)
+const LIMIT_LABEL = { five_hour: 'fiveHour', seven_day: 'weekly', seven_day_opus: 'weeklyOpus', seven_day_sonnet: 'weeklySonnet' }; // 구간 코드(agents.limit.<코드> 사전 글, 폰은 코드로 자기 언어 이름표를 만듦)
 let infoCache = null;
 let infoLoad = null; // 도는 조회가 있으면 같이 기다립니다(방을 빨리 오갈 때 Claude 를 여러 번 띄우지 않게).
 const within = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
@@ -735,7 +735,7 @@ async function loadClaudeInfo() {
       data.plan = u?.subscription_type || null;
       for (const [key, label] of Object.entries(LIMIT_LABEL)) {
         const w = u?.rate_limits?.[key];
-        if (w && typeof w.utilization === 'number') data.limits.push({ label: t(label), used: Math.round(w.utilization), resetsAt: w.resets_at || null });
+        if (w && typeof w.utilization === 'number') data.limits.push({ label: t(`agents.limit.${label}`), win: { key: label }, used: Math.round(w.utilization), resetsAt: w.resets_at || null });
       }
     }
     infoCache = { at: Date.now(), data };

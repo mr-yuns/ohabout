@@ -8,13 +8,44 @@ import { t as tNow } from './i18n/index.mjs';
 
 export const WARN_DEFAULT = 80;
 
+// 한도 구간의 이름표 코드: Mac 이 글 대신(글도 함께) { key, n?, head? } 를 보내면 보는 기기가 자기 언어로 이름표를 만들어요(옛 Mac 은 label 글만 보내요).
+const WIN_KEY = { fiveHour: 'agents.limit.fiveHour', weekly: 'agents.limit.weekly', monthly: 'agents.limit.monthly', weeklyOpus: 'agents.limit.weeklyOpus', weeklySonnet: 'agents.limit.weeklySonnet', days: 'agents.limit.days', hours: 'agents.limit.hours', other: 'agents.limit.other' };
+const LABEL_MAX = 20;
+
+/** 구간 코드를 걸러요(모르는 모양은 null). days·hours 는 n(1 이상 정수), head 는 묶음 머리(모델 계열 이름·순번). */
+export function cleanWin(w) {
+  if (!w || typeof w !== 'object' || !Object.hasOwn(WIN_KEY, w.key)) return null;
+  const out = { key: w.key };
+  if (w.key === 'days' || w.key === 'hours') {
+    const n = Math.round(Number(w.n));
+    if (!(n >= 1 && n <= 9999)) return null;
+    out.n = n;
+  }
+  if (typeof w.head === 'string' && w.head.trim()) out.head = w.head.trim().slice(0, LABEL_MAX);
+  return out;
+}
+
+/** 머리 + 구간 이름을 20자 안으로: 구간 이름은 자르지 않고 머리 쪽을 줄여요. */
+export function joinLabel(head, label) {
+  if (!head) return label.slice(0, LABEL_MAX);
+  const room = LABEL_MAX - label.length - 1;
+  return room > 0 ? `${head.slice(0, room)} ${label}` : label.slice(0, LABEL_MAX);
+}
+
+/** 한도 줄의 이름표: 구간 코드(win)가 있으면 지금 기기의 언어로 만들고, 없으면(옛 Mac) Mac 이 보낸 글. */
+export function limitName(l) {
+  const w = l?.win;
+  if (!w || !Object.hasOwn(WIN_KEY, w.key)) return l?.label || '';
+  return joinLabel(w.head || '', tNow(WIN_KEY[w.key], w.n === undefined ? undefined : { n: w.n }));
+}
+
 /** Mac 이 보낸 값을 다시 한 번 걸러요(모르는 모양·이상한 숫자는 버림). 한도가 없는 플랫폼도 이름과 상태는 남겨요(빈 limits). */
 export function cleanLimits(v) {
   const warn = Number(v?.warnAt);
   const platforms = (Array.isArray(v?.platforms) ? v.platforms : []).map((p) => {
     const limits = (Array.isArray(p?.limits) ? p.limits : [])
       .filter((l) => l && typeof l.label === 'string' && l.label && typeof l.used === 'number' && Number.isFinite(l.used))
-      .map((l) => ({ label: l.label.slice(0, 20), used: Math.max(0, Math.round(l.used)), resetsAt: typeof l.resetsAt === 'string' && Number.isFinite(Date.parse(l.resetsAt)) ? l.resetsAt : null }));
+      .map((l) => ({ label: l.label.slice(0, 20), used: Math.max(0, Math.round(l.used)), resetsAt: typeof l.resetsAt === 'string' && Number.isFinite(Date.parse(l.resetsAt)) ? l.resetsAt : null, ...(cleanWin(l.win) ? { win: cleanWin(l.win) } : {}) }));
     return typeof p?.id === 'string' && p.id ? { id: p.id, name: typeof p.name === 'string' && p.name ? p.name.slice(0, 40) : p.id, limits, source: p.source === true, checking: p.source === true && p.checking === true } : null;
   }).filter(Boolean);
   return { platforms, warnAt: Number.isFinite(warn) && warn >= 1 && warn <= 100 ? Math.round(warn) : WARN_DEFAULT };
@@ -45,7 +76,7 @@ export function limitLevel(used, warnAt = WARN_DEFAULT) {
 export const barPercent = (used) => Math.max(0, Math.min(100, Math.round(used)));
 
 /** 한 줄 요약: "Claude Code · 5시간 42% · 주간 18%", 한도 값이 없으면 "Kiro · 한도를 볼 수 없어요" */
-export const summaryLine = (p) => [p.name, ...(p.limits.length ? p.limits.map((l) => `${l.label} ${l.used}%`) : [limitStateText(p)])].join(' · ');
+export const summaryLine = (p) => [p.name, ...(p.limits.length ? p.limits.map((l) => `${limitName(l)} ${l.used}%`) : [limitStateText(p)])].join(' · ');
 
 /** 이 에이전트(ai)의 한도 줄. Mac 이 보내지 않은 에이전트(연결하지 않음·옛 Mac)와 값이 없을 때는 null. */
 export const platformOf = (data, ai) => data?.platforms?.find((p) => p.id === ai) || null;
@@ -54,7 +85,7 @@ export const platformOf = (data, ai) => data?.platforms?.find((p) => p.id === ai
 export function warnLine(p, warnAt = WARN_DEFAULT) {
   const over = (p?.limits || []).filter((l) => l.used >= warnAt).sort((a, b) => b.used - a.used)[0];
   if (!over) return '';
-  return over.used >= 100 ? tNow('mobile.aiState.limitFull', { label: over.label }) : tNow('mobile.aiState.limitWarn', { label: over.label, used: over.used });
+  return over.used >= 100 ? tNow('mobile.aiState.limitFull', { label: limitName(over) }) : tNow('mobile.aiState.limitWarn', { label: limitName(over), used: over.used });
 }
 
 /** 모든 플랫폼 가운데 가장 많이 쓴 한도 { p, l }(없으면 null): 에이전트 탭의 짧은 요약에 씀. */

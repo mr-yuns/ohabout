@@ -376,8 +376,9 @@ export async function codexInfo() {
     for (const w of [rl?.primary, rl?.secondary]) {
       if (!w || typeof w.usedPercent !== 'number') continue;
       const mins = w.windowDurationMins || 0;
-      const label = mins === 300 ? tr('agents.limit.fiveHour') : mins === 10080 ? tr('agents.limit.weekly') : mins >= 1440 ? tr('agents.limit.days', { n: Math.round(mins / 1440) }) : tr('agents.limit.hours', { n: Math.round(mins / 60) });
-      data.limits.push({ label, used: Math.round(w.usedPercent), resetsAt: w.resetsAt ? new Date(w.resetsAt * 1000).toISOString() : null });
+      const win = mins === 300 ? { key: 'fiveHour' } : mins === 10080 ? { key: 'weekly' } : mins >= 1440 ? { key: 'days', n: Math.round(mins / 1440) } : { key: 'hours', n: Math.max(1, Math.round(mins / 60)) };
+      const label = tr(`agents.limit.${win.key}`, win.n === undefined ? undefined : { n: win.n });
+      data.limits.push({ label, win, used: Math.round(w.usedPercent), resetsAt: w.resetsAt ? new Date(w.resetsAt * 1000).toISOString() : null });
     }
   } catch {}
   return data;
