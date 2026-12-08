@@ -85,3 +85,15 @@ test('409 stale 를 받으면 서버의 지금 값을 풀어 합친 뒤 새 판�
   const low = async (method) => { if (method === 'PUT') throw Object.assign(new Error('stale'), { code: 'stale', detail: { rev: 1, body: null } }); return {}; };
   await assert.rejects(saveSealed({ api: low, me, key: KEY, value: {}, baseRev: 3, merge: (a, b) => b }), (e) => e.code === 'rollback');
 });
+
+test("'style' kind seals and opens, and a botmem body cannot open as style:mine", () => {
+  const doc = { v: 1, items: [], muted: [], learn: { on: true, at: '' }, clearedAt: '' };
+  assert.equal(isSealedKey('style:mine'), true);
+  const body = sealAtRest(doc, me, { key: 'style:mine', rev: 1 });
+  assert.deepEqual(sealedHead(body), { kind: 'style', rev: 1 });
+  assert.deepEqual(openAtRest(body, me, { key: 'style:mine', rev: 1 }), doc);
+  assert.equal(code(() => openAtRest(body, other, { key: 'style:mine', rev: 1 })), 'decrypt_failed');
+  const mem = sealAtRest(doc, me, { key: 'botmem:12', rev: 1 });
+  assert.equal(code(() => openAtRest(mem, me, { key: 'style:mine', rev: 1 })), 'swapped');
+  assert.equal(code(() => openAtRest(body, me, { key: 'botmem:12', rev: 1 })), 'swapped');
+});

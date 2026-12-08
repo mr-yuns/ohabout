@@ -17,7 +17,8 @@ export const SEALED_BODY_MAX = 256 * 1024; // 서버가 받는 body 의 상한(�
 // botmem: 방 기억(user_sealed) · ws: 작업 공간의 보이기용 값(room_workspaces.sealed, 키 ws:<방>)
 // svcbot: 서비스 봇의 목적·지시·플랫폼·폴더(svc_bots.sealed, 키 svcbot:<봇>) · svcrun: 서비스 봇 실행 요약(svc_bot_runs.sealed_summary, 키 svcrun:<실행>, 판 1)
 // svctrig: 서비스 봇 트리거의 지시문(svc_bot_triggers.sealed, 키 svctrig:<트리거>) · memo: 내 메모의 글(memos.sealed, 키 memo:<메모 번호>, core/memos.mjs)
-export const SEALED_KINDS = ['botmem', 'ws', 'svcbot', 'svcrun', 'svctrig', 'memo'];
+// style: 내 방식(사람마다 하나, user_sealed, 키 style:mine, core/myStyle.mjs: 일의 모양만 담고 대화 내용은 담지 않음)
+export const SEALED_KINDS = ['botmem', 'ws', 'svcbot', 'svcrun', 'svctrig', 'memo', 'style'];
 // 키 모양: "<종류>:<이름>"(예: botmem:12). 서버와 같은 규칙이에요.
 const KEY_RE = /^([a-z]{1,20}):([A-Za-z0-9_-]{1,64})$/;
 export const isSealedKey = (key) => typeof key === 'string' && KEY_RE.test(key) && SEALED_KINDS.includes(key.split(':')[0]);
