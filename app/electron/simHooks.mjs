@@ -53,7 +53,7 @@ function parseServers(text, file) {
 /**
  * ROOM_TEST_PROMPT_TAP: wraps every runner of the Orchestrator (claude, codex, acp, the side and shell ones) so each run that carries a prompt first
  * appends one JSONL line { roomId, purpose, prompt, runner } to `file` (created 0600, local only, no network). roomId comes from o.roomId or a
- * "room:<id>" scope (null when the run has none); purpose is the run's mode (chat, work, plan, summary, ask, ...). A tap that cannot write never
+ * "room:<id>" scope (null when the run has none); purpose is the flow purpose the app passes (brief, plan, work, chat, redo, question, summary; '' for a run outside a room). A tap that cannot write never
  * stops the run. Runners that take no prompt (acpClose, acpList, ...) pass through unchanged. Dev builds only: the caller passes a file only
  * when readSimHooks gave one.
  */
@@ -68,7 +68,7 @@ export function tapRunners(runners, file, { append = appendFileSync, chmod = chm
         try {
           const m = /^room:(\d+)$/.exec(String(o.scope || ''));
           const roomId = Number.isSafeInteger(o.roomId) ? o.roomId : m ? Number(m[1]) : null;
-          append(file, `${JSON.stringify({ roomId, purpose: String(o.purpose || o.mode || ''), prompt: o.prompt, runner: id })}\n`, { mode: 0o600 });
+          append(file, `${JSON.stringify({ roomId, purpose: String(o.purpose || ''), prompt: o.prompt, runner: id })}\n`, { mode: 0o600 });
           chmod(file, 0o600);
         } catch { /* the tap is an observation only */ }
       }
@@ -118,7 +118,7 @@ export function isolatedAiOptions(platform, base, isolate) {
     };
   }
   if (platform === 'codex') {
-    if (!isolate.off) throw new Error('codex isolation needs the config that turns the installed extras off');
+    if (!isolate.off) throw new Error('codex sim run needs the config that turns the installed extras off');
     const config = base.config || {};
     return {
       ...base,

@@ -398,13 +398,13 @@ test('tap wraps every runner id (claude, codex, acp) and records the prompt befo
   const runners = { claude: async (o) => { log.push('run claude'); return 1; }, codex: async () => { log.push('run codex'); return 2; }, acp: async () => { log.push('run acp'); return 3; }, acpClose: (k) => { log.push(`close ${k}`); } };
   const lines = [];
   const tapped = tapRunners(runners, '/sim/tap.jsonl', { append: (f, text, opt) => { log.push('tap'); lines.push({ f, text, opt }); }, chmod: () => {} });
-  assert.equal(await tapped.claude({ mode: 'chat', scope: 'room:7', prompt: 'P1' }), 1);
-  assert.equal(await tapped.codex({ mode: 'summary', roomId: 8, prompt: 'P2' }), 2);
+  assert.equal(await tapped.claude({ mode: 'chat', purpose: 'chat', scope: 'room:7', prompt: 'P1' }), 1);
+  assert.equal(await tapped.codex({ mode: 'summary', purpose: 'plan', roomId: 8, prompt: 'P2' }), 2);
   assert.equal(await tapped.acp({ agent: 'kiro', scope: 'room:9', prompt: 'P3' }), 3);
   tapped.acpClose('room:9');
   assert.deepEqual(log, ['tap', 'run claude', 'tap', 'run codex', 'tap', 'run acp', 'close room:9'], 'the line is written before each run; a runner without a prompt is not tapped');
   assert.deepEqual(lines.map((l) => JSON.parse(l.text)), [
-    { roomId: 7, purpose: 'chat', prompt: 'P1', runner: 'claude' }, { roomId: 8, purpose: 'summary', prompt: 'P2', runner: 'codex' }, { roomId: 9, purpose: '', prompt: 'P3', runner: 'acp' }]);
+    { roomId: 7, purpose: 'chat', prompt: 'P1', runner: 'claude' }, { roomId: 8, purpose: 'plan', prompt: 'P2', runner: 'codex' }, { roomId: 9, purpose: '', prompt: 'P3', runner: 'acp' }]);
   assert.ok(lines.every((l) => l.f === '/sim/tap.jsonl' && l.opt.mode === 0o600 && l.text.endsWith('\n')));
 });
 
@@ -420,7 +420,7 @@ test('tap: a real file is created with mode 0600 and holds one JSON line per run
   try {
     const file = join(dir, 'tap.jsonl');
     const tapped = tapRunners({ claude: async () => 'ok' }, file);
-    await tapped.claude({ mode: 'work', scope: 'room:3', prompt: 'line\ntwo' });
+    await tapped.claude({ purpose: 'work', scope: 'room:3', prompt: 'line\ntwo' });
     assert.equal(statSync(file).mode & 0o777, 0o600);
     assert.deepEqual(readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [{ roomId: 3, purpose: 'work', prompt: 'line\ntwo', runner: 'claude' }]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -445,12 +445,12 @@ test('orchestrator: deps.promptTap wraps this.runners (claude, codex, acp) so ev
     const file = join(dir, 'tap.jsonl');
     const tapped = make(() => ({ promptTap: file }));
     assert.notEqual(tapped.orch.runners.claude, tapped.runners.claude);
-    await tapped.orch.runners.claude({ mode: 'chat', scope: 'room:5', prompt: 'P-claude' });
-    await tapped.orch.runners.codex({ mode: 'summary', prompt: 'P-codex' });
+    await tapped.orch.runners.claude({ purpose: 'chat', roomId: 5, prompt: 'P-claude' });
+    await tapped.orch.runners.codex({ prompt: 'P-codex' });
     await tapped.orch.runners.acp({ agent: 'kiro', scope: 'room:6', prompt: 'P-acp' });
     assert.equal(statSync(file).mode & 0o777, 0o600);
     assert.deepEqual(readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [
-      { roomId: 5, purpose: 'chat', prompt: 'P-claude', runner: 'claude' }, { roomId: null, purpose: 'summary', prompt: 'P-codex', runner: 'codex' }, { roomId: 6, purpose: '', prompt: 'P-acp', runner: 'acp' }]);
+      { roomId: 5, purpose: 'chat', prompt: 'P-claude', runner: 'claude' }, { roomId: null, purpose: '', prompt: 'P-codex', runner: 'codex' }, { roomId: 6, purpose: '', prompt: 'P-acp', runner: 'acp' }]);
     assert.deepEqual(tapped.order, ['run claude', 'run codex', 'run acp']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
@@ -458,4 +458,14 @@ test('orchestrator: deps.promptTap wraps this.runners (claude, codex, acp) so ev
 test('main.mjs passes the prompt tap file of the dev sim hooks to the orchestrator deps', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /deps: \{[^\n]*promptTap: simHooks\.promptTap \|\| undefined,/);
+});
+
+test('orchestrator source: runAi and runAsk give every runner the room and the flow purpose; the own redo says redo', () => {
+  const orch = readFileSync(new URL('../electron/orchestrator.mjs', import.meta.url), 'utf8');
+  assert.match(orch, /purpose: brief && planning \? 'brief' : planning \? 'plan' : work \? 'work' : mode === 'chat' \? 'chat' : String\(mode \|\| ''\)/);
+  for (const r of ['acp({ agent: me.ai, ...tapId,', "codex({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId,", "claude({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId,", 'acp({ agent: platform, ...tapId, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: \'deny\', askApproval: async () => \'deny\', noTools: true', "[platform]({ ...tapId, mode: 'summary'"]) {
+    assert.ok(orch.includes(r), r);
+  }
+  const flow = readFileSync(new URL('../electron/flowRunner.mjs', import.meta.url), 'utf8');
+  assert.match(flow, /o\.runAsk\(snap\.me\.ai, \{ roomId, purpose: 'redo', prompt: reviseRowPrompt/);
 });

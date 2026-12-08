@@ -2466,7 +2466,8 @@ export class Orchestrator extends EventEmitter {
    * 빈 폴더에서 안전 실행으로, 권한 요청은 모두 거절하고 기록·세션을 남기지 않아요(게임 심판과 같은 방식). 답은 비밀값 검사를 거치고, 가리지 못하면 돌려주지 않아요.
    * Claude·Codex 는 도구를 설정으로 끈 실행이고, ACP 에이전트는 안전 실행 확인을 통과한 것만 쓰며(askReady) 도구 알림이 하나라도 오면 바로 끊고 답을 버려요(noTools).
    */
-  async runAsk(platform, { prompt, system, signal }) {
+  async runAsk(platform, { prompt, system, signal, roomId = null, purpose = '' }) {
+    const tapId = { roomId: Number.isSafeInteger(roomId) ? roomId : null, purpose: String(purpose || '') }; // dev prompt tap only
     const noagent = () => Object.assign(friendly(t('notes.local.orch.noAgent')), { code: 'noagent' });
     let r;
     if (isAcpPlatform(platform)) {
@@ -2475,7 +2476,7 @@ export class Orchestrator extends EventEmitter {
       if (ready !== 'ok') throw Object.assign(friendly(askReadyText(ready, shortAiName(platform) || platformName(platform), reason)), { code: ready === 'blocked' ? 'blocked' : 'needcheck' });
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
       try {
-        r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, signal });
+        r = await this.runners.acp({ agent: platform, ...tapId, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, signal });
       } catch (e) {
         // 권한을 묻지 않고 도구를 쓴 것이 드러나면 그 에이전트는 다음부터 묻기에 쓰지 않아요.
         if (e?.code === 'tools' && e.autoRan) { try { await this.isolation?.markTools?.(platform, false); } catch (err) { appLog.warn('ai', '묻기 도구 시험 결과를 적지 못했어요', err); } } // hangul-ok: 이 Mac 의 기록(appLog)
@@ -2484,7 +2485,7 @@ export class Orchestrator extends EventEmitter {
     } else {
       if ((platform !== 'claude' && platform !== 'codex') || !this.localAgentAllowed(platform) || typeof this.runners[platform] !== 'function') throw noagent();
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
-      r = await this.runners[platform]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
+      r = await this.runners[platform]({ ...tapId, mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
     }
     return this.askAnswerText(r?.text);
   }
@@ -3346,6 +3347,8 @@ export class Orchestrator extends EventEmitter {
       // seen: 묶음을 넣었으면 그때의 일지 끝(성공하면 lastSeq 로), 넣지 않은 차례(명령)는 넘긴 지점을 올리지 않아요.
       wsTurn = { workHash: prep.memory.workHash, request: String(nameHint || prompt || ''), title: String(nameHint || ''), foreign: flowKind, ...(handoffDelta ? { seen: handoffDelta.end, seenJid: handoffDelta.jid } : {}) };
     }
+    // the room and the flow purpose of this run, for the dev prompt tap (simHooks.tapRunners); the runners ignore them
+    const tapId = { roomId: Number.isSafeInteger(roomId) ? roomId : null, purpose: brief && planning ? 'brief' : planning ? 'plan' : work ? 'work' : mode === 'chat' ? 'chat' : String(mode || '') };
     try {
       if (isAcpPlatform(me.ai)) {
         // ACP 에이전트(Kiro·Gemini 등): 내 대화·흐름 작업은 방마다 세션 하나(scope room:번호)를 이어 쓰고, 나머지(질문 조사·할 일 제안·요약·맡긴 일)는 일회용입니다.
@@ -3380,7 +3383,7 @@ export class Orchestrator extends EventEmitter {
         // [실행] 없이 도는 남의 글 차례(카드 없음·[매번 묻기로 실행]): 도는 중에 에이전트가 묻지 않는 모드로 바뀌었다고 알리면 멈추고 flow_gate 로 끝내요(acp.mjs watchWide)
         const watchWide = !!flowKind && !(gatedNow && !askNow);
         const wideKey = `${roomId}:${me.ai}`;
-        const r = await this.runners.acp({ agent: me.ai, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide, watchWide,
+        const r = await this.runners.acp({ agent: me.ai, ...tapId, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide, watchWide,
           ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] } } : {}),
           model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(isolated ? { answerFirst: true } : {}), ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: sysText,
           ...(slot ? { systemSent: !!sid0 && local[sysSlot] === sysMark(sid0) } : {}),
@@ -3413,7 +3416,7 @@ export class Orchestrator extends EventEmitter {
         // 남의 글이 든 흐름 작업 차례를 [실행] 없이 돌리면(카드 없음·[매번 묻기로 실행]) 앱의 흐름 작업 프로필(작업 폴더에만 쓰기·민감한 파일 막기·보호 목록 읽기만·네트워크 없음)과
         // 고른 프리셋 가운데 좁은 쪽으로 이 차례만 돌려요(ai/codex.mjs work·workReadOnly). 같은 세션을 내려놓고 다시 이어 범위를 바꿔요(threadScopeProblem).
         const codexWork = !!flowKind && !(gatedNow && !askNow);
-        const r = await this.runners.codex({ ...(mode === 'summary' ? { isolation: {} } : {}), mode: run, work: codexWork, channelChat: mode === 'chat' && !noRecord, cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, threadId, threadAccess: slot ? local[accessSlot(slot)] : undefined, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, onElicit: mode === 'chat' ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, readDirs, images, skills: cmd?.skills || [], onProgress, onPart, onSteer, onSession, onTurnStarted, onContextCompacted, signal, fresh: !!(slot && local.codexFresh), noRecord, mine, op: mode === 'chat' ? op : '', reviewTarget: mode === 'chat' && op === 'review' ? reviewTarget : null });
+        const r = await this.runners.codex({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId, mode: run, work: codexWork, channelChat: mode === 'chat' && !noRecord, cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, threadId, threadAccess: slot ? local[accessSlot(slot)] : undefined, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, onElicit: mode === 'chat' ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, readDirs, images, skills: cmd?.skills || [], onProgress, onPart, onSteer, onSession, onTurnStarted, onContextCompacted, signal, fresh: !!(slot && local.codexFresh), noRecord, mine, op: mode === 'chat' ? op : '', reviewTarget: mode === 'chat' && op === 'review' ? reviewTarget : null });
         if (r.goal !== undefined && slot) this.live.setExtra(roomId, { goal: r.goal }); // 목표 줄(#11)
         if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
         if (slot && sameRoom()) { // 도는 사이 참고 폴더를 바꿨으면 옛 폴더의 세션을 다시 붙이지 않음
@@ -3444,7 +3447,7 @@ export class Orchestrator extends EventEmitter {
       const liveArgs = slot && !claudeWork ? { live: this.claudeLive, scope: roomId, keepDirs: extraDirs, attachRoot: this.attachDirOf?.(roomId) || '', attach: attachLive === true, onBackgroundParts, onElicit: this.formAsker(roomId, snap.room.title, me.ai, signal) } : {};
       const promptSystem = mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules();
       // 도구 없는 실행(요약·봇)은 안전 실행으로(ai/claude.mjs). 질문 조사는 지금처럼 Claude 의 도구 판단(judgeTool)·거절 규칙으로 돌아요.
-      const r = await this.runners.claude({ ...(mode === 'summary' ? { isolation: {} } : {}), mode: run, ...(claudeWork ? { work: true } : {}), cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, sessionId, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, roomAllowed: this.roomAllowed.get(roomId), readDirs, images: mode === 'chat' ? images : [], promptUuid: slot ? promptUuid : '', onProgress, onPart, onSteer, onSession, onContextCompacted, signal, noRecord, mine, ...liveArgs });
+      const r = await this.runners.claude({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId, mode: run, ...(claudeWork ? { work: true } : {}), cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, sessionId, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, roomAllowed: this.roomAllowed.get(roomId), readDirs, images: mode === 'chat' ? images : [], promptUuid: slot ? promptUuid : '', onProgress, onPart, onSteer, onSession, onContextCompacted, signal, noRecord, mine, ...liveArgs });
       if (!r) return null; // 받아 갈 차례가 없었음(이미 다른 요청이 함께 받아 감)
       if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
       if (slot && sameRoom()) {

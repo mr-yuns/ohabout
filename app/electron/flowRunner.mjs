@@ -724,7 +724,7 @@ export class FlowRunner {
       needBot(snap);
       const personal = (await this.personalFor(stages)).filter((p) => p.stageId === stageId); // my own redo: my saved item for this stage only
       if (!stillMember()) throw gone();
-      const answer = await o.runAsk(snap.me.ai, { prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text, personal }) });
+      const answer = await o.runAsk(snap.me.ai, { roomId, purpose: 'redo', prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text, personal }) });
       if (!stillMember()) throw gone();
       const got = takeJson(answer).json?.row;
       const rows = got && typeof got === 'object' ? directionDraft({ direction: { rows: [{ ...got, stageId }] } }, { stages, members: snap.members || [] }) : null;

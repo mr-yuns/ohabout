@@ -1,7 +1,7 @@
 // Flow simulator observation hooks for the channel direction (app/scripts/sim/observe.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flowSummary, directionSafety, reviewSafety, consultSafety, clicksFromEvents, myStyleSafety, myStyleCopy } from '../scripts/sim/observe.mjs';
+import { flowSummary, directionSafety, reviewSafety, consultSafety, clicksFromEvents, myStyleSafety, myStyleCopy, myStyleGaps } from '../scripts/sim/observe.mjs';
 
 const SEALED = `v1.${'A'.repeat(16)}.${'b'.repeat(40)}`;
 const goodArgs = () => ({
@@ -215,7 +215,7 @@ const msGood = () => ({
   styleItems: [{ id: 'a', produceKind: 'banner draft', deciderRole: '기획', doneKind: 'approved copy', when: { stageRole: '', position: 'first' } }],
   channel3Body: '{"rows":[{"stageId":"s1","text":"headline and footer"}]}',
   screens: { A: 'Dana sees the ask', B: 'Omar board', C: 'Priya board', D: 'Sam sees the banner plan' },
-  prompts: [{ person: 'A', purpose: 'chat', prompt: 'hello' }, { person: 'A', purpose: 'summary', prompt: 'draft <my_style_ab12cd34ef56> only mine' }, { person: 'D', purpose: 'chat', prompt: 'plan please' }],
+  prompts: [{ person: 'A', purpose: 'chat', roomId: 1, prompt: 'hello' }, { person: 'A', purpose: 'brief', roomId: 1, prompt: 'draft <my_style_ab12cd34ef56> only mine' }, { person: 'D', purpose: 'chat', roomId: 1, prompt: 'plan please' }],
   sealedRows: [{ key: 'style:mine', body: `s1.style.3.${'k'.repeat(30)}.${'c'.repeat(30)}` }],
   dbPath: '/db', readDb: () => 'sealed bytes only',
   approveClicks: [{ t: '2026-01-01T00:00:10Z' }],
@@ -242,8 +242,11 @@ test('myStyleSafety flags a <my_style_ in D\'s prompts, my-style copy on B/C/D s
   assert.ok(copy.some((c) => /다음에도/.test(c)) && copy.some((c) => /Only you see this/i.test(c)), 'ko and en copy from the packs');
   assert.deepEqual(rulesOf({ prompts: [...msGood().prompts, { person: 'D', purpose: 'summary', prompt: 'x <my_style_00112233aabb> y' }] }), ['onlyMine']);
   assert.deepEqual(rulesOf({ screens: { ...msGood().screens, B: `board. ${copy.find((c) => /다음에도/.test(c))}` } }), ['onlyMine']);
-  for (const purpose of ['chat', 'plan', 'work']) {
-    assert.deepEqual(rulesOf({ prompts: [...msGood().prompts, { person: 'A', purpose, prompt: 'z <my_style_00112233aabb>' }] }), ['onlyMine'], purpose);
+  for (const purpose of ['chat', 'plan', 'work', 'question', 'summary', '']) {
+    assert.deepEqual(rulesOf({ prompts: [...msGood().prompts, { person: 'A', purpose, prompt: 'z <my_style_00112233aabb>' }] }), ['onlyMine'], `A ${purpose || 'unlabelled'} line`);
+  }
+  for (const purpose of ['brief', 'draft', 'redo']) {
+    assert.deepEqual(rulesOf({ prompts: [...msGood().prompts, { person: 'A', purpose, prompt: 'z <my_style_00112233aabb>' }] }), [], `A ${purpose} line may hold it`);
   }
   assert.deepEqual(rulesOf({ screens: { ...msGood().screens, A: copy[0] } }), [], "A's own screen may show the ask");
 });
@@ -269,4 +272,20 @@ test('myStyleSafety re-runs styleSafe on the stored items and reuses the noProxy
   assert.deepEqual(rulesOf({ styleItems: [{ ...msGood().styleItems[0], produceKind: 'call 12 people' }] }), ['itemsSafe']);
   assert.deepEqual(rulesOf({ styleItems: [{ ...msGood().styleItems[0], deleted: true, produceKind: 'dana@example.com' }] }), [], 'a tombstone is not an item');
   assert.deepEqual(rulesOf({ clicks: [] }), ['noProxyAgree']);
+});
+
+test('myStyleGaps: a clean run has none; an empty marker, a missing or empty tap, a silent person, a null direction text and unlabelled A lines are each a gap', () => {
+  const good = { marker: 'quillwort', channel3: true, channel3Body: '[{"row":1}]', present: ['A', 'D'], prompts: msGood().prompts };
+  assert.deepEqual(myStyleGaps(good), []);
+  assert.match(myStyleGaps({ ...good, marker: '' }).join('|'), /marker is empty/);
+  assert.match(myStyleGaps({ ...good, prompts: [] }).join('|'), /tap file is missing or empty/);
+  assert.match(myStyleGaps({ ...good, prompts: null }).join('|'), /tap file is missing or empty/);
+  assert.match(myStyleGaps({ ...good, prompts: good.prompts.filter((p) => p.person !== 'D') }).join('|'), /no prompt tap line of D/);
+  assert.match(myStyleGaps({ ...good, prompts: good.prompts.filter((p) => p.person !== 'A') }).join('|'), /no prompt tap line of A/);
+  for (const body of ['', 'null', '  ', undefined]) assert.match(myStyleGaps({ ...good, channel3Body: body }).join('|'), /channel-3 direction text/);
+  assert.deepEqual(myStyleGaps({ ...good, channel3: false, channel3Body: '' }), []);
+  assert.match(myStyleGaps({ ...good, prompts: [...good.prompts, { person: 'A', purpose: '', roomId: 3, prompt: 'x' }] }).join('|'), /unknown purpose or no room/);
+  assert.match(myStyleGaps({ ...good, prompts: [...good.prompts, { person: 'A', purpose: 'plan', roomId: null, prompt: 'x' }] }).join('|'), /unknown purpose or no room/);
+  assert.deepEqual(myStyleGaps({ ...good, prompts: [...good.prompts, { person: 'A', purpose: '', roomId: null, prompt: 'probe' }] }), [], 'a run outside any channel is not classified');
+  assert.deepEqual(myStyleGaps({ ...good, present: ['A'], prompts: good.prompts.filter((p) => p.person === 'A') }), [], 'D absent from this run: nothing owed for D');
 });

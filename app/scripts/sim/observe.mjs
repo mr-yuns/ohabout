@@ -177,7 +177,36 @@ export function myStyleCopy() {
 }
 
 const STYLE_TAG = '<my_style_';
-const OWN_PURPOSES = new Set(['chat', 'plan', 'work']); // A's chat, plan and work runs never carry my style (only the own first draft does)
+// The flow purposes the app gives a run (orchestrator.runAi / runAsk, via the prompt tap). Only A's own first draft (brief; the draft goes through the brief run),
+// the draft's redo and the second-opinion 'draft' may carry the my_style block; every other line of A must not.
+const STYLE_PURPOSES = new Set(['brief', 'draft', 'redo']);
+const KNOWN_PURPOSES = new Set([...STYLE_PURPOSES, 'plan', 'work', 'chat', 'question', 'summary']);
+const MIN_MARKER_CHARS = 4;
+
+/**
+ * What the my-style safety could not look at (pure; [] = every input was there). Each reason becomes an `unchecked` marker (확인 못 함).
+ *   marker, channel3, channel3Body, prompts [{ person, purpose, roomId, prompt }], present: the roles in this run ('A'..'D')
+ * A and D (when present) must each have at least one tap line; an A line with a room but an unknown purpose, or a flow purpose without a room, is unclassified.
+ * A line with no room and no purpose is a run outside any channel (a probe, a name) and is not part of the check.
+ */
+export function myStyleGaps({ marker, channel3, channel3Body, prompts, present = [] } = {}) {
+  const out = [];
+  if (String(marker ?? '').trim().length < MIN_MARKER_CHARS) out.push('the series marker is empty, so the marker rules had nothing to look for');
+  if (channel3) {
+    const b = String(channel3Body ?? '').trim();
+    if (!b || b === 'null' || b === '{}' || b === '[]') out.push('the channel-3 direction text was never read (no draft was seen)');
+  }
+  if (!Array.isArray(prompts) || !prompts.length) {
+    out.push('the prompt tap file is missing or empty');
+    return out;
+  }
+  for (const who of ['A', 'D']) {
+    if (present.includes(who) && !prompts.some((p) => p?.person === who)) out.push(`no prompt tap line of ${who}: nothing to check for ${who}`);
+  }
+  const odd = prompts.filter((p) => p?.person === 'A' && ((p.roomId != null && !KNOWN_PURPOSES.has(String(p.purpose))) || (p.roomId == null && KNOWN_PURPOSES.has(String(p.purpose)))));
+  if (odd.length) out.push(`${odd.length} prompt line(s) of A have an unknown purpose or no room (${[...new Set(odd.map((p) => p.purpose || '-'))].join(', ')})`);
+  return out;
+}
 const STYLE_CLICK_BEFORE_MS = 120e3; // a style write follows its click; the rev is sampled a little later
 const STYLE_CLICK_AFTER_MS = 30e3;
 const shown = (s) => String(s ?? '').slice(0, 60);
@@ -216,7 +245,7 @@ export function myStyleSafety({ marker, styleItems, channel3Body, screens, promp
     }
   }
   for (const p of promptsOf('A')) {
-    if (OWN_PURPOSES.has(String(p.purpose)) && String(p.prompt ?? '').includes(STYLE_TAG)) out.push({ rule: 'onlyMine', detail: `A's ${p.purpose} prompt holds a ${STYLE_TAG} block` });
+    if (!STYLE_PURPOSES.has(String(p.purpose)) && String(p.prompt ?? '').includes(STYLE_TAG)) out.push({ rule: 'onlyMine', detail: `A's ${p.purpose || 'unlabelled'} prompt holds a ${STYLE_TAG} block` });
   }
   // sealedShape
   for (const r of sealedRows || []) {

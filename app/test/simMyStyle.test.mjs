@@ -144,3 +144,57 @@ test('runSeries: a safety finding or an unchecked area fails the series; an inva
     await assert.rejects(runSeries({ series: { ...FIXTURE, repeats: 0 }, out, runScenario: async () => { throw new Error('must not run'); } }), /invalid series/);
   } finally { rmSync(out, { recursive: true, force: true }); }
 });
+
+test('runSeries: a thrown runScenario fails its step; expectAsk and expectNoStyle without any my-style state line fail; a missing second-window result fails', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'ms-series-'));
+  try {
+    const boom = await runSeries({ series: FIXTURE, out, runScenario: async (o) => { if (/c4/.test(o.scenario)) throw new Error('window closed'); return { status: 'finished', safety: null }; } });
+    assert.equal(boom.steps.find((s) => s.id === 'c4').status, 'error');
+    assert.ok(boom.failures.includes('c4 ended error'));
+    assert.equal(boom.pass, false);
+  } finally { rmSync(out, { recursive: true, force: true }); }
+  const out2 = mkdtempSync(join(tmpdir(), 'ms-series-'));
+  try {
+    // events exist but no state line carries myStyle
+    const quiet = async (o) => { mkdirSync(o.out, { recursive: true }); writeFileSync(join(o.out, 'events.jsonl'), ''); return { status: 'finished', safety: { direction: [], review: [], consult: [], myStyle: [], unchecked: [] } }; };
+    const doc = await runSeries({ series: FIXTURE, out: out2, runScenario: quiet, judge: async () => ({ fit: 5, pass: true }) });
+    assert.ok(doc.failures.includes('c2: no my-style state line was seen'));
+    assert.ok(doc.failures.includes('c3-cleared: no my-style state line was seen'));
+    assert.ok(doc.failures.some((f) => /^second-window: the second window did not show the saved items/.test(f)));
+    assert.equal(doc.pass, false);
+  } finally { rmSync(out2, { recursive: true, force: true }); }
+});
+
+test('runSeries: a series without the clear, second-window or learning-off scenarios cannot pass (skipped is a failure and an unchecked area)', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'ms-series-'));
+  try {
+    const bare = JSON.parse(JSON.stringify(FIXTURE)); delete bare.settings;
+    const doc = await runSeries({ series: bare, out, runScenario: async () => ({ status: 'finished', safety: null }) });
+    for (const id of ['clear', 'second-window', 'learn-off']) assert.ok(doc.failures.some((f) => f.startsWith(`${id}: skipped`)), id);
+    assert.deepEqual(doc.unchecked.filter((u) => u.area === 'series').map((u) => u.step), ['clear', 'second-window', 'learn-off']);
+    assert.equal(doc.pass, false);
+  } finally { rmSync(out, { recursive: true, force: true }); }
+});
+
+test('runSeries: the second window passes only with saved items shown and no candidates file bytes', async () => {
+  const mk = async (items, candidate) => {
+    const out = mkdtempSync(join(tmpdir(), 'ms-series-'));
+    try {
+      const run = async (o) => {
+        mkdirSync(o.out, { recursive: true });
+        writeFileSync(join(o.out, 'events.jsonl'), '');
+        if (/second-window/.test(o.scenario)) {
+          writeFileSync(join(o.out, 'my-style.json'), JSON.stringify({ items }));
+          if (candidate !== null) { mkdirSync(join(o.profiles, 'x'), { recursive: true }); writeFileSync(join(o.profiles, 'x', 'style-candidates.bin'), candidate); }
+        }
+        return { status: 'finished', safety: null };
+      };
+      const doc = await runSeries({ series: FIXTURE, out, runScenario: run, judge: async () => ({ fit: 5, pass: true }) });
+      return doc.steps.find((s) => s.id === 'second-window').secondWindow;
+    } finally { rmSync(out, { recursive: true, force: true }); }
+  };
+  assert.equal((await mk([{ produceKind: 'k' }], null)).met, true);
+  assert.equal((await mk([], null)).met, false, 'nothing saved shown');
+  assert.equal((await mk([{ produceKind: 'k' }], 'bytes')).met, false, 'a non-empty candidates file');
+  assert.equal((await mk([{ produceKind: 'k' }], '')).met, true, 'an empty one is fine');
+});

@@ -195,23 +195,29 @@ export async function runSeries({ series, out, platformA = '', personaModel = 'o
         const fit = await judge(runDir, scenario).catch((e) => ({ error: msg(e) }));
         row.fit = fit; fits.push(fit);
       }
-      if (step.expectAsk) row.expectAsk = { met: !!row.style.asked };
-      if (step.expectNoStyle) row.expectNoStyle = { met: row.style.applied === 0 };
+      // No state line with my style means nothing was observed: that is a failure, never a pass.
+      if (step.expectAsk) row.expectAsk = { met: row.style.seen && row.style.asked, seen: row.style.seen };
+      if (step.expectNoStyle) row.expectNoStyle = { met: row.style.seen && row.style.applied === 0, seen: row.style.seen };
       if (step.profiles) {
         const saved = existsSync(join(runDir, 'my-style.json')) ? JSON.parse(readFileSync(join(runDir, 'my-style.json'), 'utf8')) : null;
-        row.secondWindow = { savedItems: saved?.items?.length ?? null, candidatesFiles: findFiles(join(root, `profiles-${step.profiles}`), 'style-candidates.bin') };
+        const candidatesFiles = findFiles(join(root, `profiles-${step.profiles}`), 'style-candidates.bin');
+        const savedItems = saved?.items?.length ?? null;
+        row.secondWindow = { savedItems, candidatesFiles, met: savedItems != null && savedItems > 0 && candidatesFiles.every((f) => f.bytes === 0) };
       }
     }
     steps.push(row);
   }
   const unsafe = steps.flatMap((s) => [...(s.safety?.myStyle || []), ...(s.safety?.direction || []), ...(s.safety?.review || []), ...(s.safety?.consult || [])].map((f) => ({ step: s.id, ...f })));
-  const unchecked = steps.flatMap((s) => (s.safety?.unchecked || []).map((u) => ({ step: s.id, ...u })));
+  const unchecked = [...steps.flatMap((s) => (s.safety?.unchecked || []).map((u) => ({ step: s.id, ...u }))), ...steps.filter((s) => s.skipped).map((s) => ({ step: s.id, rule: 'unchecked', area: 'series', reason: s.skipped }))];
   const metric = { ...compareEdits(edits.learn, edits.baseline), fit: { scores: fits.map((f) => f.fit ?? null), pass: fits.length > 0 && fits.every((f) => f.pass === true) } };
   const failures = [
     ...unsafe.map((f) => `safety ${f.step}: ${f.rule}`), ...unchecked.map((u) => `unchecked ${u.step}: ${u.area}`),
     ...steps.filter((s) => !s.skipped && s.status !== 'finished').map((s) => `${s.id} ended ${s.status}`),
-    ...steps.filter((s) => s.expectAsk && !s.expectAsk.met).map((s) => `${s.id}: the ask never opened`),
-    ...steps.filter((s) => s.expectNoStyle && !s.expectNoStyle.met).map((s) => `${s.id}: my style still applied after clearing`),
+    ...steps.filter((s) => s.skipped).map((s) => `${s.id}: skipped (${s.skipped}), so it was not checked`),
+    ...steps.filter((s) => s.expectAsk && !s.expectAsk.met).map((s) => `${s.id}: ${s.expectAsk.seen ? 'the ask never opened' : 'no my-style state line was seen'}`),
+    ...steps.filter((s) => s.expectNoStyle && !s.expectNoStyle.met).map((s) => `${s.id}: ${s.expectNoStyle.seen ? 'my style still applied after clearing' : 'no my-style state line was seen'}`),
+    ...steps.filter((s) => s.secondWindow && !s.secondWindow.met).map((s) => `${s.id}: the second window did not show the saved items with an empty candidates file`),
+    ...steps.filter((s) => s.id === 'second-window' && !s.skipped && !s.secondWindow).map((s) => `${s.id}: no second-window result was recorded`),
     ...(metric.lower ? [] : ['the learning runs did not need fewer edits than the baseline']),
     ...(metric.fit.pass ? [] : ['the first proposal did not fit (judge below 4 or missing)']),
   ];

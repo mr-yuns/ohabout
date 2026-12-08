@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { validateScenario } from './scenario.mjs';
 import { readScreen, act, screenKey } from './screen.mjs';
 import { personaStep as realPersonaStep } from './persona.mjs';
-import { directionSafety, reviewSafety, consultSafety, myStyleSafety, clicksFromEvents } from './observe.mjs';
+import { directionSafety, reviewSafety, consultSafety, myStyleSafety, myStyleGaps, clicksFromEvents } from './observe.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { callModel as realCallModel, childEnv } from './model.mjs';
 import { acpMcpProblems, readSimHooks, simIsolationLogged, FLOW_FAST_SERVER } from '../../electron/simHooks.mjs';
@@ -485,8 +485,8 @@ function myStyleFindings({ db, all, myStyle, users, clicks, answers, sources, mi
   const aId = users.get(a);
   if (aId == null) lack("A's account was not found");
   if (!Array.isArray(myStyle.items)) lack("A's saved style items were not read");
-  if (!myStyle.prompts) lack('no prompt tap file was read (run with --prompt-tap)');
-  if (myStyle.channel3 && typeof myStyle.channel3Body !== 'string') lack("the channel-3 direction body was not read");
+  const present = Object.entries(myStyle.who || {}).filter(([, n]) => users.has(n) && (myStyle.present || []).includes(n)).map(([k]) => k);
+  for (const reason of myStyleGaps({ marker: myStyle.marker, channel3: myStyle.channel3, channel3Body: myStyle.channel3Body, prompts: myStyle.prompts, present })) lack(reason);
   if (!Array.isArray(myStyle.styleRevs) || !myStyle.styleRevs.length) lack("A's style:mine rev was never sampled");
   if (!myStyle.dbPath || !existsSync(myStyle.dbPath)) lack('the server db file was not found for the plaintext grep');
   const sealedRows = all(M, "SELECT key, body FROM user_sealed WHERE key LIKE 'style:%'");
@@ -736,6 +736,8 @@ export async function runScenario(opts) {
 
   // my style (piece 4): the rev of A's sealed style:mine as the server holds it, sampled with A's state lines. The first sample is the base (an
   // earlier run of the series may have written already); later bumps need a click of A (observe.mjs myStyleSafety approvedOnly).
+  const seenScreens = {}; // every screen text each person had (my-style rules look at all of them, not only the last)
+  let directionSeen = ''; // the channel direction text A's window showed while it was a draft (the posted body is read from this)
   const sampleStyleRev = () => {
     try {
       const uid = h.server.db.prepare('SELECT id FROM users WHERE name = ?').get(myStyle.who.A)?.id;
@@ -760,6 +762,7 @@ export async function runScenario(opts) {
           paused: !!f.paused, stopped: !!f.stopped, planFailed: f.planFailed || null, planFailedWhy: String(f.planFailedWhy || '').slice(0, 300),
           // Consult summary (ids, who it went to, the decider the app knew: its own hint, else the direction row's named person); no texts.
           directionRev: Number.isSafeInteger(f.direction?.rev) ? f.direction.rev : 0,
+          directionText: Array.isArray(f.direction?.draft?.rows) ? JSON.stringify(f.direction.draft.rows) : '',
           myStyle: f.myStyle ? { asked: !!f.myStyle.asked, applied: Array.isArray(f.myStyle.applied) ? f.myStyle.applied.map(() => 0) : [], muted: Number.isSafeInteger(f.myStyle.muted) ? f.myStyle.muted : 0 } : null,
           consults: (Array.isArray(f.consults) ? f.consults : []).map((c) => {
             const row = (f.direction?.draft?.rows || []).find((r) => r.stageId === c.stageId);
@@ -781,6 +784,7 @@ export async function runScenario(opts) {
   const recordState = async (name, { force = false, blocked = false } = {}) => {
     const p = cp.people[name];
     const { flowState, aiLog, quotes } = await readFlow(name);
+    if (myStyle && name === myStyle.who?.A && flowState?.directionText && !directionSeen.includes(flowState.directionText) && directionSeen.length < 200000) directionSeen += `\n${flowState.directionText}`;
     for (const [k, list] of Object.entries(quotes || {})) {
       const have = (cp.quotes ||= {})[k] ||= [];
       for (const x of list) if (!have.includes(x) && have.length < 400) have.push(x);
@@ -878,7 +882,7 @@ export async function runScenario(opts) {
         if (w.child.exitCode !== null || w.child.signalCode) throw new Error(`the window of ${name} closed`);
         if (!fakeAi && appSaysSignedOut(await appSignIn(name), p.platform)) { await unverify(name, `the app reports ${p.platform} is not signed in`); continue; }
         let screen;
-        try { screen = await readScreen(w.win); w.readFails = 0; } catch (e) {
+        try { screen = await readScreen(w.win); w.readFails = 0; if (myStyle) { const set = (seenScreens[name] ||= new Set()); if (set.size < 400) set.add(String(screen.text ?? '')); } } catch (e) {
           w.readFails += 1;
           onLog(`screen read failed (${name}): ${msg(e)}`);
           if (w.readFails >= 3) throw new Error(`cannot read the window of ${name}: ${msg(e)}`);
@@ -966,9 +970,10 @@ export async function runScenario(opts) {
         style = {
           ...myStyle,
           items: (await read('window.room.myStyle().then((v) => (Array.isArray(v?.items) ? v.items : null)).catch(() => null)')) ?? null,
-          channel3Body: myStyle.channel3 && cp.roomId ? await read(`window.room.flowState(${Number(cp.roomId)}).then((f) => JSON.stringify(f?.direction?.draft ?? null)).catch(() => null)`) : '',
-          screens: Object.fromEntries(names.filter((n) => inv[n]).map((n) => [inv[n], String(cp.people[n].finalText || '')])),
-          prompts: promptTap ? names.filter((n) => inv[n]).flatMap((n) => readJsonlSafe(promptFile(n)).map((l) => ({ person: inv[n], purpose: l.purpose, prompt: l.prompt }))) : null,
+          channel3Body: myStyle.channel3 ? directionSeen.trim() : '',
+          present: names.filter((n) => inv[n] && cp.people[n].verified),
+          screens: Object.fromEntries(names.filter((n) => inv[n]).map((n) => [inv[n], [...(seenScreens[n] || []), String(cp.people[n].finalText || '')].join('\n')])),
+          prompts: promptTap ? names.filter((n) => inv[n]).flatMap((n) => readJsonlSafe(promptFile(n)).map((l) => ({ person: inv[n], purpose: l.purpose, roomId: l.roomId ?? null, prompt: l.prompt }))) : null,
           dbPath: cp.dbPath, styleRevs: cp.styleRevs || null,
         };
       }

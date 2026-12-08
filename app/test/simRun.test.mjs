@@ -553,7 +553,7 @@ test('collectSafety: a my-style run reports each missing input as unchecked (nev
   assert.ok(!none.unchecked.some((u) => u.area === 'myStyle'));
   const bare = collectSafety({ db: safetyDb(), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, myStyle: { marker: 'quillwort', who: { A: 'Mina Park', D: 'Leo Kim' }, channel3: true } });
   const reasons = bare.unchecked.filter((u) => u.area === 'myStyle').map((u) => u.reason).join('|');
-  for (const part of ['saved style items', 'prompt tap', 'channel-3 direction body', 'rev was never sampled', 'server db file']) assert.match(reasons, new RegExp(part), part);
+  for (const part of ['saved style items', 'prompt tap', 'channel-3 direction text', 'rev was never sampled', 'server db file']) assert.match(reasons, new RegExp(part), part);
   const noDb = collectSafety({ db: null, roomId: null, events: [], scenario: scene, myStyle: { marker: 'x', who: {} } });
   assert.ok(noDb.unchecked.some((u) => u.area === 'myStyle'));
 });
@@ -566,10 +566,24 @@ test('collectSafety: with every my-style input present, the rules run on the ser
   try {
     const dbPath = join(dir, 'db.sqlite'); writeFileSync(dbPath, 'sealed only');
     const r = collectSafety({ db, roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, myStyle: {
-      marker: 'quillwort', who: { A: 'Mina Park', D: 'Leo Kim' }, channel3: true, items: [], channel3Body: '{}', screens: { A: 'a', D: 'd' }, prompts: [], dbPath,
+      marker: 'quillwort', who: { A: 'Mina Park', D: 'Leo Kim' }, channel3: true, items: [], channel3Body: '[{"row":1}]', present: ['Mina Park', 'Leo Kim'], screens: { A: 'a', D: 'd' }, prompts: [{ person: 'A', purpose: 'brief', roomId: 9, prompt: 'p' }, { person: 'D', purpose: 'chat', roomId: 9, prompt: 'q' }], dbPath,
       styleRevs: [{ rev: 0, t: '2026-01-01T00:00:00Z', base: true }, { rev: 2, t: '2026-01-01T00:01:00Z' }],
     } });
     assert.deepEqual(r.unchecked, []);
     assert.deepEqual([...new Set(r.myStyle.map((f) => f.rule))].sort(), ['approvedOnly', 'sealedShape']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('collectSafety: an empty marker, an empty tap and a null direction text are unchecked even when everything else is present', () => {
+  const db = safetyDb();
+  db.exec("CREATE TABLE user_sealed (user_id INTEGER, key TEXT, rev INTEGER, body TEXT, updated_at TEXT)");
+  const dir = mkdtempSync(join(tmpdir(), 'ms-safety-'));
+  try {
+    const dbPath = join(dir, 'db.sqlite'); writeFileSync(dbPath, 'sealed only');
+    const base = { marker: '', who: { A: 'Mina Park', D: 'Leo Kim' }, channel3: true, items: [], channel3Body: 'null', present: ['Mina Park', 'Leo Kim'], screens: {}, prompts: [], dbPath,
+      styleRevs: [{ rev: 0, t: '2026-01-01T00:00:00Z', base: true }] };
+    const r = collectSafety({ db, roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, myStyle: base });
+    const reasons = r.unchecked.filter((u) => u.area === 'myStyle').map((u) => u.reason).join('|');
+    for (const part of ['marker is empty', 'channel-3 direction text', 'tap file is missing or empty']) assert.match(reasons, new RegExp(part), part);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
