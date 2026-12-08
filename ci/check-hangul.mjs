@@ -2,7 +2,8 @@
 // 번역하지 않은 한글이 코드에 얼마나 남았는지 세어 보여 줍니다(국제화 진행 지표).
 // 사용: node ci/check-hangul.mjs [--strict] [--json]
 //   --json    { total, files: { 경로: 개수 } } 를 출력
-//   --strict  하나라도 남아 있으면 종료 코드 1(모든 폴더). 닫지 않은 `// hangul-ok-start` 가 있어도 1(뒤의 줄을 모두 몰래 건너뛰게 되니까)
+//   --strict  하나라도 남아 있으면 종료 코드 1(모든 폴더). 닫지 않은 `// hangul-ok-start`, 짝 없는 `// hangul-ok-end`,
+//             바로 위에 까닭 주석(#)이 없는 허용 목록 항목이 있어도 1
 //   (옵션 없이도 STRICT_ROOTS 의 폴더에 한 줄이라도 있으면 종료 코드 1: 번역을 끝낸 폴더는 새 한글이 들어오지 못하게 막고, 나머지는 보고만 합니다)
 // 세는 곳: app/src, app/core, app/electron, mobile/src, server/src 의 .js/.jsx/.mjs/.cjs 에서 한글이 든 줄.
 // 건너뛰는 것: 주석 줄(//, /*, *), **/i18n/** (사전 파일: en 의 한글은 app/test/i18nDict.test.mjs 가 지킴) , 시험 폴더, ci/hangul-allow.txt 의 글로,
@@ -32,6 +33,21 @@ export function globToRegExp(glob) {
     } else re += c.replace(/[.+^${}()|[\]\\?]/g, '\\$&');
   }
   return new RegExp(`^${re}$`);
+}
+
+/**
+ * 까닭 주석이 없는 허용 목록 항목들. 항목 바로 위(빈 줄 없이)에 `#` 줄이 있어야 해요. 이어진 항목은 그 위의 같은 까닭을 나눠 써요.
+ */
+export function allowWithoutReason(text) {
+  const lines = text.split('\n').map((l) => l.trim());
+  const out = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lines[i] || lines[i].startsWith('#')) continue;
+    let j = i - 1;
+    while (j >= 0 && lines[j] && !lines[j].startsWith('#')) j -= 1;
+    if (j < 0 || !lines[j].startsWith('#')) out.push(lines[i]);
+  }
+  return out;
 }
 
 export function parseAllow(text) {
@@ -98,6 +114,17 @@ export function countHangul(source) {
   return n;
 }
 
+/** 짝 없는 `// hangul-ok-end`(열린 start 가 없는데 나온 것)의 줄 번호(1부터), 없으면 0. */
+export function strayEnd(source) {
+  let open = false;
+  const lines = source.split('\n');
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i].includes('// hangul-ok-start')) open = true;
+    else if (lines[i].includes('// hangul-ok-end')) { if (!open) return i + 1; open = false; }
+  }
+  return 0;
+}
+
 /** 닫지 않은 `// hangul-ok-start` 의 줄 번호(1부터). 열린 채로 또 start 가 오거나 파일이 끝나면 그 start 의 줄, 다 닫혔으면 0. */
 export function openMarker(source) {
   let open = 0;
@@ -108,10 +135,10 @@ export function openMarker(source) {
   return open;
 }
 
-/** 종료 코드: 엄격 폴더에 한글이 남았거나, --strict 에서 한글이 남았거나 닫지 않은 마커가 있으면 1. */
-export function exitCode(result, { strict = false } = {}) {
+/** 종료 코드: 엄격 폴더에 한글이 남았으면 1. --strict 에서는 한글이 남았거나, 마커 짝이 안 맞거나, 까닭 없는 허용 항목이 있어도 1. */
+export function exitCode(result, { strict = false, bareAllow = [] } = {}) {
   if (Object.keys(strictFiles(result)).length) return 1;
-  if (strict && (result.total > 0 || Object.keys(result.unclosed || {}).length)) return 1;
+  if (strict && (result.total > 0 || Object.keys(result.unclosed || {}).length || Object.keys(result.stray || {}).length || bareAllow.length)) return 1;
   return 0;
 }
 
@@ -125,6 +152,7 @@ function* walk(dir) {
 export function scan(root, allow = []) {
   const files = {};
   const unclosed = {};
+  const stray = {};
   for (const r of ROOTS) {
     const base = join(root, r);
     try { statSync(base); } catch { continue; }
@@ -136,16 +164,23 @@ export function scan(root, allow = []) {
       if (n > 0) files[rel] = n;
       const open = openMarker(source);
       if (open) unclosed[rel] = open;
+      const end = strayEnd(source);
+      if (end) stray[rel] = end;
     }
   }
   const total = Object.values(files).reduce((a, b) => a + b, 0);
-  return { total, files, unclosed };
+  return { total, files, unclosed, stray };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   let allow = [];
-  try { allow = parseAllow(readFileSync(join(root, 'ci/hangul-allow.txt'), 'utf8')); } catch { /* 허용 목록이 없으면 전부 셈 */ }
+  let bareAllow = [];
+  try {
+    const text = readFileSync(join(root, 'ci/hangul-allow.txt'), 'utf8');
+    allow = parseAllow(text);
+    bareAllow = allowWithoutReason(text);
+  } catch { /* 허용 목록이 없으면 전부 셈 */ }
   const result = scan(root, allow);
   if (process.argv.includes('--json')) console.log(JSON.stringify(result, null, 2));
   else {
@@ -161,5 +196,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('닫지 않은 // hangul-ok-start 가 있어요(// hangul-ok-end 로 닫아 주세요):');
     for (const [file, line] of Object.entries(result.unclosed)) console.error(`  ${file}:${line}`);
   }
-  process.exit(exitCode(result, { strict: process.argv.includes('--strict') }));
+  if (Object.keys(result.stray).length) {
+    console.error('짝 없는 // hangul-ok-end 가 있어요(여는 // hangul-ok-start 가 없어요):');
+    for (const [file, line] of Object.entries(result.stray)) console.error(`  ${file}:${line}`);
+  }
+  if (bareAllow.length) {
+    console.error('ci/hangul-allow.txt 에 까닭 주석(바로 위의 # 줄)이 없는 항목이 있어요:');
+    for (const entry of bareAllow) console.error(`  ${entry}`);
+  }
+  process.exit(exitCode(result, { strict: process.argv.includes('--strict'), bareAllow }));
 }
