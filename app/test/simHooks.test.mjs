@@ -482,7 +482,7 @@ test('I3: under the hook Codex never follows the person\'s own Codex config (app
   assert.equal(reads, 1);
   // Hook: the config is not read at all; the app's own safe values (Codex's ask-each-time preset, the owner approves).
   reads = 0;
-  assert.deepEqual(await followedCodexAccess(server, undefined, ISO), { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' });
+  assert.deepEqual(await followedCodexAccess(server, undefined, ISO), { sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'user' });
   assert.equal(reads, 0);
   assert.ok(Object.isFrozen(CODEX_SIM_ACCESS));
   const extras = { mcpServers: ['jira'], plugins: [] };
@@ -490,7 +490,7 @@ test('I3: under the hook Codex never follows the person\'s own Codex config (app
   const chat = codexThreadOptions({ mode: 'chat', cwd: '/w', system: 'S', extras, own, testIsolate: ISO });
   assert.equal(chat.approvalPolicy, 'on-request');
   assert.equal(chat.approvalsReviewer, 'user');
-  assert.equal(chat.sandbox, 'read-only');
+  assert.equal(chat.sandbox, 'workspace-write', 'a person with no config gets the app write profile, so the sim does too');
   assert.deepEqual(chat.config.notify, [], 'the person\'s notify program never runs on a sim turn');
   const work = codexThreadOptions({ mode: 'chat', work: true, cwd: '/w', system: 'S', extras, own, testIsolate: ISO });
   assert.equal(work.approvalPolicy, 'on-request');
@@ -500,6 +500,11 @@ test('I3: under the hook Codex never follows the person\'s own Codex config (app
   const brief = codexThreadOptions({ mode: 'question-own', mine: true, cwd: '/w', system: 'S', extras, own, testIsolate: ISO });
   assert.equal(brief.approvalPolicy, 'on-request');
   assert.deepEqual(brief.config.notify, []);
+  // Runs that carry other people's text (summary, question) never run the person's notify program either.
+  for (const mode of ['summary', 'question']) {
+    const o = codexThreadOptions({ mode, cwd: '/w', system: 'S', extras, own, testIsolate: ISO });
+    assert.deepEqual(o.config.notify, [], mode + ' run: notify off');
+  }
   // No hook: no notify override (the person's own setting stays theirs in the real app).
   assert.equal(codexThreadOptions({ mode: 'chat', cwd: '/w', system: 'S', extras }).config.notify, undefined);
   // The flow gate reads the same access: the app's safe values are not a no-ask mode.

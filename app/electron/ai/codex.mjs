@@ -725,6 +725,8 @@ export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs
   }
   // notify: [] keeps the person's notify program (a top-level config key) from running on every sim turn with the turn's content.
   if (testIsolate && mode !== 'summary' && mode !== 'question') options = isolatedAiOptions('codex', options, { ...testIsolate, off: { ...isolationConfig(extras), ...SIM_CONFIG_OFF } });
+  // Summary and question runs are isolated already (no servers) but carry other people's text: notify goes off for them too.
+  else if (testIsolate) options = { ...options, config: { ...options.config, notify: [] } };
   // 질문 조사·할 일 제안·요약은 기록을 남기지 않는 일회용 스레드(Codex 앱 목록에 쌓이지 않게). 방의 세션은 내 대화·흐름 작업의 것 하나입니다.
   // noRecord(다른 사람의 글이 실리는 실행)는 그 밖의 실행에도 일회용을 겹쳐 겁니다.
   if (mode !== 'chat' || noRecord) options.ephemeral = true;
@@ -991,8 +993,9 @@ async function readOwnAccess(s, signal) {
 }
 
 // Dev-only sim isolation (simHooks.mjs): the app's own safe values in place of the person's Codex config, like Claude's
-// followedClaudeUserMode. Codex's ask-each-time preset (read-only sandbox, approval on request) and the owner approves (no auto review).
-export const CODEX_SIM_ACCESS = Object.freeze({ ...codexPreset('read-only'), approvalsReviewer: 'user' });
+// followedClaudeUserMode. Codex's 'auto' preset (workspace-write sandbox, approval on request) is what a person with no Codex config gets
+// from the app's write profile, so the sim measures the same thing; the owner approves (no auto review). Never reads the person's config.
+export const CODEX_SIM_ACCESS = Object.freeze({ ...codexPreset('auto'), approvalsReviewer: 'user' });
 
 /** 따를 승인 값: 보통은 내 Codex 설정(readOwnAccess), sim 격리 훅이 켜져 있으면 설정을 읽지 않고 앱의 안전한 값(CODEX_SIM_ACCESS). */
 export async function followedCodexAccess(s, signal, iso = testIsolation()) {
