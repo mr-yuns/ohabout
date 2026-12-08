@@ -393,7 +393,7 @@ export function newPeople(scenario, { root, profiles = '' }) {
     index: i, platform: p.platform, appLang: p.appLang, email: emails[i], profile: profiles ? join(profiles, fileName(p.name)) : join(root, `p${i + 1}`), work: join(root, 'work', `p${i + 1}`),
     verified: null, reason: '', login: null, step: 0, history: [], done: null, deadEnd: false, stopped: null, lastMood: null, lastKey: null, lastStepAt: 0,
     seenKey: null, keySince: null, invalidStreak: 0, shots: 0, humanRetryBrief: 0, briefRuns: [], lastSig: null, lastCards: null, lastLogKey: '', finalText: '',
-    viewLogged: false,
+    viewLogged: false, stateReads: 0, stateFails: 0,
   }]));
 }
 
@@ -408,6 +408,9 @@ export function buildResult(cp, { status, endedAt, myStyle = false }) {
     people: people.map(([name, p]) => ({ name, platform: p.platform, appLang: p.appLang, steps: p.step, done: p.done || null, lastMood: p.lastMood ?? null,
       ...(p.stopped ? { stopped: p.stopped } : {}), ...(p.login ? { login: p.login } : {}) })),
     unverified: people.filter(([, p]) => p.verified === false).map(([name, p]) => ({ person: name, platform: p.platform, reason: p.reason })),
+    // A verified person whose window flow state was never read: their metrics are not measured (report: 확인 못 함), not zero.
+    stateUnread: people.filter(([, p]) => p.verified === true && !(p.stateReads > 0)).map(([name]) => name),
+    ...(people.some(([, p]) => p.stateFails > 0) ? { stateReadFails: Object.fromEntries(people.filter(([, p]) => p.stateFails > 0).map(([name, p]) => [name, p.stateFails])) } : {}),
     stagesTotal: cp.stagesTotal, stagesDone: cp.stagesDone,
     flowComplete: cp.stagesTotal > 0 && cp.stagesDone >= cp.stagesTotal, // 'finished' only says everyone stopped; this says the flow reached its end
     modelCalls: cp.modelCalls || 0,
@@ -790,6 +793,8 @@ export async function runScenario(opts) {
   const recordState = async (name, { force = false, blocked = false } = {}) => {
     const p = cp.people[name];
     const { flowState, aiLog, quotes } = await readFlow(name);
+    if (flowState) p.stateReads = (p.stateReads || 0) + 1;
+    else if (cp.roomId) p.stateFails = (p.stateFails || 0) + 1;
     if (myStyle && name === myStyle.who?.A && flowState?.directionText && !directionSeen.includes(flowState.directionText) && directionSeen.length < 200000) directionSeen += `\n${flowState.directionText}`;
     for (const [k, list] of Object.entries(quotes || {})) {
       const have = (cp.quotes ||= {})[k] ||= [];

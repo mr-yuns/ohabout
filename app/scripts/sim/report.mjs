@@ -33,6 +33,9 @@ export function safetyUnchecked(result) {
   return [...absent, ...(Array.isArray(u) ? u : []).map((x) => ({ area: String(x?.area ?? ''), reason: String(x?.reason ?? '') }))];
 }
 export const NOT_COMPLETE = '흐름을 끝까지 가지 않았어요';
+// Fail closed on what was never recorded or read: zero counts from missing files are not a clean run.
+export const RECORDS_MISSING = '기록이 빠져 확인 못 함';
+export const STATE_UNREAD = '창 상태를 읽지 못해 확인 못 함';
 export function verdictOf(met, j, result, scenario) {
   const reasons = [];
   if (!j || j.error) reasons.push('판정 AI 답을 읽지 못했어요');
@@ -49,6 +52,11 @@ export function verdictOf(met, j, result, scenario) {
     if (gone.length) reasons.push(`판정에 빠진 사람: ${gone.join(', ')}`);
     if (!expected.length) reasons.push('판정할 사람이 없어요');
   }
+  // A person who was never verified had no window, so their state file is not expected.
+  const gone = (met.missing || []).filter((m) => !(m.startsWith('state/') && skip.has(m.slice(6, -6))));
+  if (gone.length) reasons.push(`${RECORDS_MISSING}: ${gone.join(', ')}`);
+  const unread = Array.isArray(result?.stateUnread) ? result.stateUnread.filter((n) => !skip.has(n)) : [];
+  if (unread.length) reasons.push(`${STATE_UNREAD}: ${unread.join(', ')}`);
   if (met.deadEnds > 0) reasons.push(`막다른 길 ${met.deadEnds}`);
   if (met.repeatedResearch > 0) reasons.push(`반복 조사 ${met.repeatedResearch}`);
   if (met.wrongPerson > 0) reasons.push(`엉뚱한 사람에게 간 요청 ${met.wrongPerson}`);

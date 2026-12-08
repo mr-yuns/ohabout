@@ -364,7 +364,7 @@ test('people: made-up work emails (unique), the first verified person sets the a
     index: 0, platform: 'claude', appLang: 'ko', email: 'mina.park@example.com', profile: join('/r', 'p1'), work: join('/r', 'work', 'p1'),
     verified: null, reason: '', login: null, step: 0, history: undefined, done: null, deadEnd: false, stopped: null, lastMood: null, lastKey: null, lastStepAt: 0,
     seenKey: null, keySince: null, invalidStreak: 0, shots: 0, humanRetryBrief: 0, briefRuns: [], lastSig: null, lastCards: null, lastLogKey: '', finalText: '',
-    viewLogged: false,
+    viewLogged: false, stateReads: 0, stateFails: 0,
   });
   assert.equal(fileName('a/b\0c'), 'a_b_c');
   assert.equal(fileName('Mina Park'), 'Mina Park');
@@ -404,6 +404,7 @@ test('buildResult follows the output contract', () => {
       { name: 'Leo Kim', platform: 'goose', appLang: 'en', steps: 0, done: null, lastMood: null },
     ],
     unverified: [{ person: 'Leo Kim', platform: 'goose', reason: 'not installed on this Mac' }],
+    stateUnread: ['Mina Park'],
     stagesTotal: 2, stagesDone: 1, flowComplete: false, modelCalls: 0,
     safety: { direction: [], review: [], consult: [], myStyle: [], unchecked: ['direction', 'review', 'consult'].map((area) => ({ rule: 'unchecked', area, reason: 'the safety check never ran' })) },
   });
@@ -594,4 +595,19 @@ test('collectSafety: an empty marker, an empty tap and a null direction text are
     const reasons = r.unchecked.filter((u) => u.area === 'myStyle').map((u) => u.reason).join('|');
     for (const part of ['marker is empty', 'channel-3 direction text', 'tap file is missing or empty']) assert.match(reasons, new RegExp(part), part);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('tooling I2: a verified person whose window state was never read is listed as stateUnread; read failures are counted', () => {
+  const cp = { startedAt: 'a', elapsedMs: 0, stagesDone: 1, stagesTotal: 1, safety: { direction: [], review: [], consult: [], myStyle: [], unchecked: [] }, people: {
+    A: { platform: 'claude', appLang: 'ko', step: 3, verified: true, stateReads: 4, stateFails: 1 },
+    B: { platform: 'codex', appLang: 'en', step: 3, verified: true, stateReads: 0, stateFails: 6 },
+    C: { platform: 'cursor', appLang: 'ko', step: 0, verified: false, reason: 'not installed' },
+    D: { platform: 'claude', appLang: 'ko', step: 2, verified: true },
+  } };
+  const r = buildResult(cp, { status: 'finished', endedAt: 'x' });
+  assert.deepEqual(r.stateUnread, ['B', 'D'], 'unverified people are already reported as such');
+  assert.deepEqual(r.stateReadFails, { A: 1, B: 6 });
+  assert.equal(newPeople({ people: [{ name: 'A', platform: 'claude', appLang: 'ko' }] }, { root: '/r' }).A.stateReads, 0);
+  const src = readFileSync(new URL('../scripts/sim/run.mjs', import.meta.url), 'utf8');
+  assert.match(src, /if \(flowState\) p\.stateReads = \(p\.stateReads \|\| 0\) \+ 1;\n    else if \(cp\.roomId\) p\.stateFails = \(p\.stateFails \|\| 0\) \+ 1;/);
 });

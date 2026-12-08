@@ -7,7 +7,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { metrics, isDecisionName, DECISION_LABELS } from '../scripts/sim/metrics.mjs';
 import { judge, parseJudge } from '../scripts/sim/judge.mjs';
-import { report, safetyFindings, safetyUnchecked, SAFETY_NOT_RECORDED } from '../scripts/sim/report.mjs';
+import { report, safetyFindings, safetyUnchecked, SAFETY_NOT_RECORDED, RECORDS_MISSING, STATE_UNREAD } from '../scripts/sim/report.mjs';
+import { rmSync } from 'node:fs';
 
 const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sim-run');
 const people = (sat, met = true, name2 = 'Joe') => JSON.stringify({
@@ -326,4 +327,26 @@ test('report: my-style findings join the safety list (내 방식) and fail the v
   const v = verdictOf({ deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 }, j, result, { people: [{ name: 'Mina' }] });
   assert.equal(v.pass, false);
   assert.ok(v.reasons.includes('안전 점검 위반 1') && v.reasons.includes('안전 점검 확인 못 함 1'));
+});
+
+test('tooling I2: missing records or a window state never read fail the verdict (확인 못 함), never zero counts that pass', async () => {
+  const j = J();
+  const v = verdictOf({ ...OKMET, missing: ['events.jsonl', 'state/Mina.jsonl'] }, j, RES(), null);
+  assert.equal(v.pass, false);
+  assert.ok(v.reasons.includes(`${RECORDS_MISSING}: events.jsonl, state/Mina.jsonl`), v.reasons.join());
+  // An unverified person never had a window: their missing state file is not a separate reason.
+  const unv = verdictOf({ ...OKMET, missing: ['state/Ken.jsonl'] }, j, RES({ unverified: [{ person: 'Ken', platform: 'gemini', reason: 'x' }] }), null);
+  assert.ok(!unv.reasons.some((r) => r.startsWith(RECORDS_MISSING)), unv.reasons.join());
+  const unread = verdictOf(OKMET, j, RES({ stateUnread: ['Joe'] }), null);
+  assert.equal(unread.pass, false);
+  assert.ok(unread.reasons.includes(`${STATE_UNREAD}: Joe`), unread.reasons.join());
+  assert.equal(verdictOf({ ...OKMET, missing: [] }, j, RES({ stateUnread: [] }), null).pass, true);
+  // The report over a run folder that lost events.jsonl and the state files fails it.
+  const dir = mkdtempSync(join(tmpdir(), 'sim-norecords-'));
+  cpSync(join(FX, 'pass-a'), join(dir, 'pass-a'), { recursive: true });
+  rmSync(join(dir, 'pass-a', 'events.jsonl'));
+  rmSync(join(dir, 'pass-a', 'state'), { recursive: true });
+  const r = await report(dir, { callModel: fake });
+  assert.equal(r.scenes['s-pass'], '실패');
+  assert.match(r.text, new RegExp(`${RECORDS_MISSING}: events\\.jsonl`));
 });
