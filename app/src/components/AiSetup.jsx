@@ -12,6 +12,7 @@ import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { roleLabel } from '../lib/stages.js';
+import { botFollowState } from '../lib/roomAi.js';
 
 // 내 AI 선택 창: 내 AI 창 머리글의 AI 이름을 누르면 뜨는 창에서 이 방의 AI(Claude·Codex·안 씀), 내 역할, 참고 폴더·추가 폴더,
 // 남의 질문에 내 AI 바로 쓰기, 올리기 전 확인을 바로 바꿉니다. 고르는 즉시 저장합니다(저장 단추 없음).
@@ -104,7 +105,7 @@ export function AiRows({ ai, check, checking = false, saving = false, busyReason
  * @param {string} p.busyReason AI 를 바꿀 수 없는 까닭(없으면 '') @param {(mine: { role: string, ai: string }) => Promise<void>} p.onMine
  * @param {(local: object) => void} p.onLocal 폴더·스위치를 바꾼 뒤의 새 방 상태 @param {(text: string, roomId?: number|null, tone?: string) => void} p.onToast
  */
-// prefs·features·onFollow: 봇 기본 플랫폼(설정 › 봇)을 따르는 "기본 따르기" 줄. 서버가 고정 여부(me.aiPinned)를 주고 features.botPlatform 이 켜진 때만 보여요(채널 정보의 봇 플랫폼 줄과 같은 규칙).
+// prefs·features·onFollow: 봇 기본 플랫폼(설정 › 봇)을 따르는 "기본 따르기" 줄. 서버가 내 구성원 줄에 고정 여부(aiPinned)를 주고 features.botPlatform 이 켜진 때만 보여요(채널 정보의 봇 플랫폼 줄과 같은 규칙).
 export default function AiSetupMenu({ anchor, snap, local, prefs = null, features = null, busyReason, onMine, onFollow, onLocal, onToast, onClose }) {
   const { t } = useT();
   const { room, me } = snap;
@@ -113,10 +114,11 @@ export default function AiSetupMenu({ anchor, snap, local, prefs = null, feature
   const ai = me.ai || 'none';
   const usesAi = ai !== 'none';
   // 기본 따르기(docs/features.md "봇"): 고정하지 않은 대화(aiPinned false)는 설정의 봇 기본 플랫폼을 따라요. 기본값이 없거나 봇 쉬기면 고를 수 없어요.
-  const canFollow = !!onFollow && features?.botPlatform === true && 'aiPinned' in me;
-  const def = prefs?.bot?.platform || '';
+  // 고정 여부는 스냅숏의 me 가 아니라 내 구성원 줄에 있어요(lib/roomAi.js botFollowState).
+  const follow = botFollowState({ me, members: snap.members, prefs, features });
+  const showFollow = !!onFollow && follow.known;
+  const { def, following } = follow;
   const defLabel = def === 'none' ? t('room.info.botRest') : aiLabelOf(def) || def || t('room.info.notSet');
-  const following = canFollow && me.aiPinned === false && usesAi;
   const [check, setCheck] = useState(null);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -161,10 +163,13 @@ export default function AiSetupMenu({ anchor, snap, local, prefs = null, feature
     }
   };
   const pickFollow = async () => {
-    if (following || saving || archived || !canFollow) return;
+    if (following || saving || archived || !showFollow || !follow.canFollow) return;
     setSaving(true);
     try {
-      await onFollow();
+      // 역할 저장과 같은 줄에 세워 보내요(순서가 뒤집혀 다시 고정되지 않게). 봇이 쉬던 대화는 고정 풀기만으로는 켜지지 않아
+      // 기본 플랫폼으로 켜면서 고정을 풀어요(서버 unpin 은 봇 쉬기인 대화를 그대로 둠).
+      if (usesAi) await (chain.current = chain.current.catch(() => {}).then(() => onFollow()));
+      else await sendMine({ role: savedRole.current, ai: def, pinned: false });
       onToast(t('ai.setup.followed', { where: whereOf, kind, name: defLabel }));
     } catch (e) {
       onToast(e.message, null, 'error');
@@ -222,10 +227,10 @@ export default function AiSetupMenu({ anchor, snap, local, prefs = null, feature
           {/* AI 상태 새로고침: 확인 결과는 잠깐 다시 쓰므로(빨리 열리게), 설치·로그인·네트워크를 바꾼 뒤에는 여기서 새로 확인합니다. */}
           <button type="button" className="mode-refresh" onClick={() => runCheck(true)} disabled={checking} aria-busy={checking || undefined} aria-label={checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')} title={t('flow.startDialog.refresh')}>{checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}</button>
         </Head>
-        {canFollow && (
+        {showFollow && (
           <MenuItem icon={<AgentIcon icon={agentIconOf(def && def !== 'none' ? def : 'none')} label={defLabel} size={15} />} checked={following}
             hint={following ? t('ai.setup.nowWith', { text: defLabel }) : defLabel}
-            disabled={saving || archived || !def || def === 'none' || (!following && def !== ai && !!busyReason)} onClick={pickFollow}>{t('bots.core.followDefault')}</MenuItem>
+            disabled={saving || archived || !follow.canFollow || (!following && def !== ai && !!busyReason)} onClick={pickFollow}>{t('bots.core.followDefault')}</MenuItem>
         )}
         <AiRows ai={ai} check={check} checking={checking} saving={saving} busyReason={busyReason} blocked={archived ? archivedNote() : ''} following={following} onPick={pickAi} onRecheck={() => runCheck(true)} onLoginError={(m) => onToast(m, null, 'error')}>
           <MenuItem icon={<AgentIcon icon="none" label={t('ai.setup.none')} size={15} />} checked={!usesAi} hint={usesAi ? t('ai.setup.byMe') : t('ai.setup.now')} disabled={saving || archived || (usesAi && !!busyReason)} onClick={() => pickAi('none')}>{t('ai.setup.none')}</MenuItem>

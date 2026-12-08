@@ -670,8 +670,9 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const answer = useCallback((x) => onThread(x.id, { answering: true }), [onThread]);
 
   const waiting = snap?.keyState === 'waiting';
-  // 머리 부제 끝의 "내 봇 이름"(Mac 머리글의 내 봇 칩과 같은 값): 누르면 대화 정보가 열리고 거기서 기본 따르기·고정·쉬기를 골라요. 서비스 봇 줄에는 없어요.
-  const botSub = !threadId && meRow && !meRow.bot ? t('chat.room.botSub', { name: !meRow.ai || meRow.ai === 'none' ? t('chat.room.botChipRest') : aiLabelOf(meRow.ai) || meRow.ai }) : '';
+  // 머리 부제 끝의 "내 봇 이름"(Mac 머리글의 내 봇 칩과 같은 값): 누르면 대화 정보가 열리고 거기서 기본 따르기·고정·쉬기를 골라요.
+  // 대화 정보의 봇 플랫폼 칸과 같은 조건(서비스 봇 줄·옛 서버·보관한 대화에는 없음).
+  const botSub = !threadId && meRow && !meRow.bot && 'aiPinned' in meRow && !snap?.room?.archived ? t('chat.room.botSub', { name: !meRow.ai || meRow.ai === 'none' ? t('chat.room.botChipRest') : aiLabelOf(meRow.ai) || meRow.ai }) : '';
   const sub = threadId ? snap?.room?.title || '' : [dm ? t('nav.lists.dm') : snap ? t('room.members.head', { n: snap.members?.length || 0 }) : '', botSub].filter(Boolean).join(' · ');
   const lead = !threadId && snap?.room;
   return (
