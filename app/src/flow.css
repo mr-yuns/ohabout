@@ -179,7 +179,7 @@
 .step-n { position: relative; z-index: 1; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 3px var(--surface); }
 .step.now .step-n { background: var(--accent); color: var(--on-accent); }
 .step.more .step-n { background: var(--surface); border: 1px dashed var(--line-strong); color: var(--sub); }
-.step-name { max-width: 100%; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
+.step-name { max-width: 100%; padding: 0 3px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: break-word; line-height: 1.25; text-wrap: balance; font-size: var(--fs-sm); font-weight: 500; color: var(--ink); }
 .step.more .step-name { color: var(--sub); font-weight: 400; }
 .step-roles { max-width: 100%; min-height: 15px; padding: 0 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--sub); }
 

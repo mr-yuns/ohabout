@@ -13,7 +13,7 @@
 .ms-actions > li + li { border-top: .5px solid var(--sep); }
 .ms-act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 16px; border: 0; background: none; color: var(--ink); font-size: var(--fs-lg); text-align: left; }
 .ms-act > svg:last-child:not(:first-child) { flex: none; color: var(--muted); }
-.ms-act-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-act-text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
 .ms-tile { flex: none; width: 32px; height: 32px; border-radius: var(--r-ctl); display: grid; place-items: center; background: var(--chip); color: var(--sub); }
 .ms-tile.ask { background: var(--accent-soft); color: var(--accent-ink); }
 .ms-note { display: flex; gap: 8px; align-items: flex-start; margin: 12px var(--gut) 8px; padding: 10px 12px; border-radius: var(--r-md); background: var(--field); color: var(--sub); font-size: var(--fs-base); line-height: 1.5; }
