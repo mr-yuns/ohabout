@@ -180,9 +180,11 @@ export class FakeServer {
   }
 
   // Channel direction, like server.js directionAnswersOut / directionChanged (plaintext: the app gets opened values).
+  // Each member's answers up to the current rev (the last 20 revs per member, newest first): rows unchanged since an earlier rev keep that agreement.
   directionAnswersOut() {
     const rev = this.room.directionRev || 0;
-    return rev ? copy(this.directionAnswers.filter((a) => a.rev === rev)) : [];
+    const kept = this.directionAnswers.filter((a) => a.rev <= rev).sort((x, y) => y.rev - x.rev);
+    return rev ? copy(kept.filter((a) => kept.filter((b) => b.userId === a.userId && b.rev > a.rev).length < 20)) : [];
   }
   directionChanged() {
     const out = { room: copy(this.room), answers: this.directionAnswersOut() };
@@ -555,8 +557,8 @@ export class FakeServer {
       if (needsNote(rows) && !(typeof b.note === 'string' && b.note !== '')) throw bad();
       if (needsNote(merged) && !note) throw bad();
       this.directionAnswers = [...this.directionAnswers.filter((a) => a !== old), { userId: user.id, rev, rows: merged, note, at: iso() }];
-      const everyAgree = ids.size > 0 && [...ids].every((k) => merged[k] === 'agree');
-      if (b.agreedNow === true && everyAgree && !this.directionLines.some((l) => l.rev === rev)) this.directionLines.push({ userId: user.id, rev });
+      const realAgree = keys.every((k) => rows[k] === 'agree') && !needsNote(merged); // this request's rows only; unanswered rows are never filled
+      if (b.agreedNow === true && realAgree && !this.directionLines.some((l) => l.rev === rev)) this.directionLines.push({ userId: user.id, rev });
       return this.directionChanged();
     }
     throw refuse(404, 'not_found', `가짜 서버가 모르는 요청: ${method} ${path}`);

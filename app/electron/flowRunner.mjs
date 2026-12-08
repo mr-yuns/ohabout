@@ -101,7 +101,9 @@ const DIRECTION_ANSWERS = ['agree', 'change', 'object'];
 const directionError = (code) => friendly(t(`errors.${code}`), code); // code: 'direction_stale' | 'bad_direction' (the screen maps them to its own toast)
 const soloOf = (members) => (members || []).filter((m) => m && !m.disabled).length === 1; // same test as briefPrompt's solo
 // The brief entry's own draft, while it is not posted or discarded yet.
-const briefDraft = (entry) => (entry?.direction?.rows?.length && !entry.directionPosted && !entry.directionDropped ? entry.direction : null);
+// The brief's own draft is offered only while the room has no direction (rev: the room's directionRev as last seen). Once someone posted one,
+// the posted version is shown instead; an old draft goes back up only through an explicit revision on that version.
+const briefDraft = (entry, rev = 0) => (!rev && entry?.direction?.rows?.length && !entry.directionPosted && !entry.directionDropped ? entry.direction : null);
 const rowSig = (r) => JSON.stringify({ ...r, since: 0 }); // same comparison as withSince
 
 const carriedOf = (all, taskId) => ((all || {})[taskId] || []).map((x) => (typeof x === 'string' ? { text: x } : x)).filter((x) => x && typeof x.text === 'string');
@@ -287,8 +289,9 @@ export class FlowRunner {
     const room = d?.room;
     const st = room?.direction?.rows?.length && !room.directionLocked ? directionStatus(room.direction, d.answers, d.members, room.stages, meId) : null;
     const own = this.drafts.get(roomId);
-    const mine = briefDraft(entry);
-    const draft = own ? { id: own.id, rows: own.rows } : mine ? { id: entry.id, rows: mine.rows, ...(mine.solo ? { solo: true } : {}) } : null;
+    const mine = briefDraft(entry, room?.directionRev);
+    const solo = d?.members.length ? soloOf(d.members) : !!mine?.solo; // the members now (the brief-time value only when they are not known yet)
+    const draft = own ? { id: own.id, rows: own.rows } : mine ? { id: entry.id, rows: mine.rows, ...(solo ? { solo: true } : {}) } : null;
     return {
       rev: room?.directionRev || 0, status: st?.status || null, mine: st ? mineOf(st, meId) : null, draft,
       diff: entry && Array.isArray(entry.diff) ? entry.diff : null, locked: room?.directionLocked || null,
@@ -300,11 +303,11 @@ export class FlowRunner {
     const mark = this.o.store.room(roomId).brief;
     if (!mark?.logId || mark.failed || mark.source !== this.projectKey(roomId)) return null;
     const e = this.o.logs.readLog(roomId).find((x) => x.id === mark.logId && x.type === 'brief');
-    const draft = briefDraft(e);
+    const d = this.dirs.get(roomId);
+    const draft = briefDraft(e, d?.room.directionRev);
     if (!e || (!e.sources?.length && !e.summary && !draft && !Array.isArray(e.diff))) return null;
-    const members = this.dirs.get(roomId)?.members;
     return { id: e.id, at: e.at, stageLabel: e.stageLabel || '', sources: e.sources || [], summary: e.summary || null, corrections: e.corrections || [], confirm: mark.confirm || '',
-      solo: members ? soloOf(members) : !!draft?.solo, ...(draft ? { draft: { rows: draft.rows } } : {}), ...(Object.hasOwn(e, 'diff') ? { diff: e.diff } : {}) };
+      solo: d?.members.length ? soloOf(d.members) : !!draft?.solo, ...(draft ? { draft: { rows: draft.rows } } : {}), ...(Object.hasOwn(e, 'diff') ? { diff: e.diff } : {}) };
   }
 
   /**
@@ -318,14 +321,17 @@ export class FlowRunner {
       ? o.logs.readLog(roomId).find((x) => x.id === entryId && x.type === 'brief') : null;
     if (!entry) throw friendly(t('notes.local.flowRun.staleBrief'), 'stale_brief');
     // Solo channel with a direction draft: this one click saves the draft as the channel direction ("혼자 정함") and is this person's own agreement.
-    // A lost race (someone posted first) keeps the wait and says so; nothing is retried.
+    // A lost race (posted first, e.g. from another device) drops the draft and plans with the posted direction: a solo person never waits on it.
     if (action === 'confirm' && briefDraft(entry)) {
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
       if (snap?.room) this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
-      if (soloOf(snap?.members)) {
+      if (soloOf(snap?.members) && briefDraft(entry, snap.room?.directionRev)) {
         const r = await this.proposeDirection(roomId, { baseRev: 0, rows: briefDraft(entry).rows, solo: true, ai: true });
-        if (r.stale) { this.report(roomId); throw directionError('direction_stale'); }
-        await this.directionPosted(roomId, entry.id, r);
+        if (!r.stale) await this.directionPosted(roomId, entry.id, r);
+        else {
+          const e = o.logs.updateLog(roomId, entry.id, { directionDropped: true });
+          if (e) o.emit('log', roomId, e);
+        }
       }
     }
     if (action === 'correct') {
@@ -359,8 +365,9 @@ export class FlowRunner {
   }
 
   /**
-   * Remembers the room's direction (members and answers when given). When the status first reaches agreed for a rev, gives the
-   * directionAgreed signal once (piece 4 seam: the shape only, in memory, nothing stored). The first sight of a room only notes it.
+   * Remembers the room's direction (members and answers when given; answers span revs, so they are kept across a rev change until new ones come).
+   * When the status first reaches agreed (or solo: one person's own direction) for a rev, gives the directionAgreed signal once (piece 4 seam:
+   * the shape only, in memory, nothing stored). The first sight of a room only notes it.
    */
   rememberDirection(roomId, room, members = null, answers = null) {
     if (!room || typeof room !== 'object') return null;
@@ -369,11 +376,11 @@ export class FlowRunner {
     const next = {
       room: { direction: room.direction ?? null, directionRev: rev, directionLocked: room.directionLocked || null, stages: Array.isArray(room.stages) ? room.stages : prev?.room.stages || [] },
       members: Array.isArray(members) ? members : prev?.members || [],
-      answers: Array.isArray(answers) ? answers : prev?.room.directionRev === rev ? prev.answers : [],
+      answers: Array.isArray(answers) ? answers : prev?.answers || [],
     };
     this.dirs.set(roomId, next);
     const st = this.statusOf(next);
-    if (st?.status === 'agreed') {
+    if (st?.status === 'agreed' || st?.status === 'solo') {
       const done = this.agreedRevs.get(roomId) || new Set();
       if (!done.has(rev)) {
         done.add(rev);
@@ -414,6 +421,7 @@ export class FlowRunner {
   async currentDirection(roomId, detail) {
     let room = detail && typeof detail === 'object' && this.o.conn.openRoom ? this.o.conn.openRoom({ id: roomId, ...detail }) : null;
     if (!room) room = (await this.o.conn.api('GET', `/api/rooms/${roomId}`).catch(() => null))?.room || null;
+    if (room) this.rememberDirection(roomId, room); // the screen shows the posted version from now on (a brief draft is no longer offered)
     return { rev: room?.directionRev || 0, direction: room?.direction || null, locked: room?.directionLocked || null };
   }
 
@@ -455,9 +463,9 @@ export class FlowRunner {
 
   /**
    * This person's answer ({ stageId: agree|change|object }; a change or objection needs its reason on the same request).
-   * agreedNow: this answer is what makes the whole direction agreed (only this person's answer is added; nobody else's is assumed). The server
-   * writes the "everyone agreed" line only when the caller's merged rows agree on every stage, so the stages this person was not asked about are
-   * filled with agree; they do not count for anyone's row status. → flow state, or { stale: true, current } on 409.
+   * Only the rows this person answered are sent (a row they were not asked about is never filled in). agreedNow: this answer is what makes
+   * the whole direction agreed (only this person's answer is added; nobody else's is assumed); the server then writes the "everyone agreed"
+   * line once. Switching every change/objection back to agree clears the old reason (note ''). → flow state, or { stale: true, current } on 409.
    */
   async answerDirection(roomId, { rev, rows, note = '' }) {
     const o = this.o;
@@ -475,21 +483,21 @@ export class FlowRunner {
     }
     const stages = d?.room.stages || [];
     if (values.some(([k]) => !stages.some((st) => st.id === k))) throw directionError('bad_direction');
-    let send = Object.fromEntries(values);
+    const send = Object.fromEntries(values);
     let agreedNow = false;
+    let clear = false;
     const meId = o.me.id;
     if (d.room.direction?.rows?.length && !d.room.directionLocked && d.room.directionRev === rev) {
-      const merged = { ...Object.assign({}, ...d.answers.filter((a) => a.userId === meId && a.rev === rev).map((a) => a.rows || {})), ...send };
+      const before = Object.assign({}, ...d.answers.filter((a) => a.userId === meId && a.rev === rev).map((a) => a.rows || {}));
+      const merged = { ...before, ...send };
       const after = [...d.answers.filter((a) => !(a.userId === meId && a.rev === rev)), { userId: meId, rev, rows: merged }];
       const was = directionStatus(d.room.direction, d.answers, d.members, stages).status;
-      if (was !== 'agreed' && directionStatus(d.room.direction, after, d.members, stages).status === 'agreed') {
-        agreedNow = true;
-        if (stages.length <= DIRECTION_ROWS_MAX) send = { ...Object.fromEntries(stages.filter((st) => !Object.hasOwn(merged, st.id)).map((st) => [st.id, 'agree'])), ...send };
-      }
+      agreedNow = was !== 'agreed' && directionStatus(d.room.direction, after, d.members, stages).status === 'agreed';
+      clear = !text && Object.values(before).some((v) => v !== 'agree') && Object.values(merged).every((v) => v === 'agree');
     }
     let out;
     try {
-      out = await o.conn.api('POST', `/api/rooms/${roomId}/direction/answers`, { rev, rows: send, ...(text ? { note: text } : {}), ...(agreedNow ? { agreedNow: true } : {}) });
+      out = await o.conn.api('POST', `/api/rooms/${roomId}/direction/answers`, { rev, rows: send, ...(text ? { note: text } : clear ? { note: '' } : {}), ...(agreedNow ? { agreedNow: true } : {}) });
     } catch (e) {
       if (e?.status !== 409 && e?.code !== 'stale') throw e;
       if (!stillMember()) throw gone();
@@ -524,7 +532,7 @@ export class FlowRunner {
   /** [채널에 올리기] on the brief's draft: PUT on baseRev 0, the poster's agree-all, the brief confirmed, then plan. → flow state or { stale, current }. */
   async postDirection(roomId, entryId) {
     const entry = this.currentBrief(roomId);
-    const draft = entry?.id === entryId ? briefDraft(entry) : null;
+    const draft = entry?.id === entryId ? briefDraft(entry, this.dirs.get(roomId)?.room.directionRev) : null;
     if (!draft) throw directionError('direction_stale');
     const r = await this.proposeDirection(roomId, { baseRev: 0, rows: draft.rows, ai: true });
     if (r.stale) { this.report(roomId); return r; } // the draft stays local
@@ -536,7 +544,7 @@ export class FlowRunner {
   async proposeDraft(roomId, draftId = null, baseRev = null) {
     const own = this.drafts.get(roomId);
     const entry = own ? null : this.currentBrief(roomId);
-    const mine = briefDraft(entry);
+    const mine = briefDraft(entry, this.dirs.get(roomId)?.room.directionRev);
     const draft = own || (mine ? { id: entry.id, rows: mine.rows, ai: true, person: [], baseRev: 0 } : null);
     if (!draft || (draftId && draft.id !== draftId)) throw directionError('direction_stale');
     const r = await this.proposeDirection(roomId, { baseRev: Number.isSafeInteger(baseRev) ? baseRev : draft.baseRev, rows: draft.rows, ai: draft.ai, person: draft.person });
@@ -1578,7 +1586,7 @@ export class FlowRunner {
       // means nothing to confirm: mark it read and plan. A difference waits with the diff on top; a missing diff JSON (null) waits as today.
       const diff = briefEntry && Object.hasOwn(briefEntry, 'diff') ? briefEntry.diff : null;
       if (briefMark?.confirm !== 'ok' && Array.isArray(diff) && !diff.length) o.store.setRoom(roomId, { brief: { ...briefMark, confirm: 'ok', read: true } });
-      else if (briefMark?.confirm !== 'ok' && (briefEntry?.summary || briefDraft(briefEntry) || diff?.length)) {
+      else if (briefMark?.confirm !== 'ok' && (briefEntry?.summary || briefDraft(briefEntry, snap.room.directionRev) || diff?.length)) {
         o.store.setRoom(roomId, { brief: { ...briefMark, confirm: 'wait' } });
         o.emit('log', roomId, o.logs.updateLog(roomId, task.id, { status: 'waiting' }));
         this.report(roomId);

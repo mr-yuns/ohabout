@@ -97,6 +97,8 @@ test('post click → PUT baseRev 0 + poster agree-all, then plan', async (t) => 
 test('solo: one confirm click → PUT solo + agree-all + plan; IPC calls === 1', async (t) => {
   const { server, make } = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }] });
   const kim = make(KIM);
+  const signals = [];
+  kim.orch.on('directionAgreed', (roomId, info) => signals.push(info));
   await kim.orch.flowPlan(1); await settle(kim);
   const s = kim.state();
   assert.deepEqual([s.brief.solo, s.brief.confirm, s.direction.draft.solo], [true, 'wait', true]);
@@ -110,19 +112,37 @@ test('solo: one confirm click → PUT solo + agree-all + plan; IPC calls === 1',
   assert.deepEqual(server.directionAnswers.map((a) => a.rows), [{ s1: 'agree', s2: 'agree' }]);
   assert.equal(plans(kim).length, 1);
   assert.deepEqual([kim.state().direction.status, kim.state().brief.confirm], ['solo', 'ok']);
+  assert.deepEqual(signals, [{ rev: 1, rows: [{ stage: 0, produce: '환불 안내 문구', deciderRole: '기획', done: '문구 확정' }, { stage: 1, produce: '안내 화면 시안', deciderRole: '디자인', done: '시안 선택' }] }], 'a solo direction counts as agreed once (piece 4 learns from it)');
+  await kim.orch.flow.checkOnce(1); await settle(kim);
+  assert.equal(signals.length, 1, 'once per rev');
 });
 
-test('solo confirm that loses the race keeps the wait and says direction_stale', async (t) => {
+test('solo confirm after someone else posted: the draft is dropped and the plan goes on with the posted direction', async (t) => {
+  // The posted direction is already known (event) → the confirm skips the draft.
   const { server, make } = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }] });
   const kim = make(KIM);
   await kim.orch.flowPlan(1); await settle(kim);
   server.setDirection(POSTED(), { by: 1 });
   await settle(kim);
-  await assert.rejects(kim.orch.flowAnswerBrief(1, 'confirm', kim.state().brief.id), (e) => e.code === 'direction_stale');
-  assert.equal(kim.state().brief.confirm, 'wait');
-  assert.equal(server.directionPuts.length, 0);
-  assert.equal(server.directionAnswers.length, 0, 'no answer is written for a lost race');
-  assert.equal(plans(kim).length, 0);
+  assert.equal(kim.state().direction.draft, null, 'the posted version is shown, not the old draft');
+  await kim.orch.flowAnswerBrief(1, 'confirm', kim.state().brief.id); await settle(kim);
+  assert.deepEqual([kim.state().brief.confirm, plans(kim).length, server.directionPuts.length, server.directionAnswers.length], ['ok', 1, 0, 0]);
+  assert.match(plans(kim)[0].prompt, /환불 안내 문구/, 'the plan reads the posted direction');
+  // The PUT itself loses (409) → no error, the draft is dropped, the plan goes on; nothing is written.
+  const other = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }] });
+  const kim2 = other.make(KIM);
+  await kim2.orch.flowPlan(1); await settle(kim2);
+  const handle = other.server.handle.bind(other.server);
+  other.server.handle = (user, method, path, b) => {
+    if (method === 'PUT' && path === '/api/rooms/1/direction' && !other.server.room.directionRev) {
+      Object.assign(other.server.room, { direction: { rev: 1, basis: null, rows: POSTED(), ai: true, solo: true, by: 1 }, directionRev: 1, directionBy: 1 }); // posted from another device a moment earlier
+    }
+    return handle(user, method, path, b);
+  };
+  await kim2.orch.flowAnswerBrief(1, 'confirm', kim2.state().brief.id); await settle(kim2);
+  assert.deepEqual([kim2.state().brief.confirm, plans(kim2).length, other.server.directionPuts.length, other.server.directionAnswers.length], ['ok', 1, 0, 0]);
+  assert.equal(kim2.disk.logs.readLog(1).find((e) => e.type === 'brief').directionDropped, true);
+  assert.deepEqual([kim2.state().direction.draft, kim2.state().direction.rev], [null, 1]);
 });
 
 test('second member: brief carries direction, diff [] → no confirm wait; diff non-empty → wait with diff', async (t) => {
@@ -169,22 +189,51 @@ test('direction JSON missing → today\'s confirm wait', async (t) => {
   assert.equal(puts(server).length + puts(other.server).length, 0);
 });
 
-test('two drafts race → loser gets stale, draft kept local, no overwrite', async (t) => {
+test('two drafts race → the loser sees the posted version; the old draft cannot be posted over it', async (t) => {
   const { server, make } = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }, { userId: 2, name: PARK.name, role: '기획' }] });
   const kim = make(KIM);
   const park = make(PARK);
   await kim.orch.flowPlan(1); await park.orch.flowPlan(1); await settle(kim, park);
   const kd = kim.state().direction.draft.id;
   const pd = park.state().direction.draft.id;
-  await kim.orch.flowDirectionPost(1, kd); await settle(kim, park);
-  const lost = await park.orch.flowDirectionPost(1, pd); await settle(kim, park);
+  // The PUT loses (409): the winner posted a moment before, and the event has not arrived yet.
+  const send = server.broadcast.bind(server);
+  let held = true;
+  server.broadcast = (event, data) => (held && event === 'direction.changed' ? null : send(event, data));
+  await kim.orch.flowDirectionPost(1, kd);
+  const lost = await park.orch.flowDirectionPost(1, pd);
   assert.equal(lost.stale, true);
   assert.deepEqual([lost.current.rev, lost.current.direction.by], [1, 1]);
-  assert.equal(park.state().direction.draft.id, pd, 'the loser keeps the draft');
+  held = false;
+  await settle(kim, park);
   assert.equal(puts(server).length, 2);
   assert.deepEqual([server.room.directionRev, server.room.directionBy, server.directionPuts.length], [1, 1, 1], 'no overwrite');
   assert.deepEqual(server.directionAnswers.map((a) => a.userId), [1], 'the loser did not answer');
-  assert.equal(park.state().brief.confirm, 'wait');
+  // The card now shows the posted version, not the old draft; the brief keeps its own confirm.
+  const s = park.state();
+  assert.deepEqual([s.direction.rev, s.direction.draft, s.brief.draft, s.brief.confirm], [1, null, undefined, 'wait']);
+  await assert.rejects(park.orch.flowDirectionPropose(1, pd, 1), (e) => e.code === 'direction_stale', 'an old draft needs an explicit revise first');
+  await assert.rejects(park.orch.flowDirectionPost(1, pd), (e) => e.code === 'direction_stale');
+  assert.equal(puts(server).length, 2);
+  await park.orch.flowAnswerBrief(1, 'confirm', s.brief.id); await settle(kim, park);
+  assert.deepEqual([puts(server).length, plans(park).length, park.state().brief.confirm], [2, 1, 'ok']);
+});
+
+test('a draft made alone follows the members now: solo → two shows [채널에 올리기], two → solo shows the one confirm', async (t) => {
+  const { server, make } = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }] });
+  const kim = make(KIM);
+  await kim.orch.flowPlan(1); await settle(kim);
+  assert.deepEqual([kim.state().direction.draft.solo, kim.state().brief.solo], [true, true]);
+  server.members.push({ userId: 2, name: PARK.name, role: '디자인' });
+  await kim.orch.flow.checkOnce(1); await settle(kim);
+  assert.deepEqual([kim.state().direction.draft.solo, kim.state().brief.solo], [undefined, false], 'two people: the draft is postable');
+  const other = fixture(t);
+  const kim2 = other.make(KIM);
+  await kim2.orch.flowPlan(1); await settle(kim2);
+  assert.deepEqual([kim2.state().direction.draft.solo, kim2.state().brief.solo], [undefined, false]);
+  other.server.members.splice(1);
+  await kim2.orch.flow.checkOnce(1); await settle(kim2);
+  assert.deepEqual([kim2.state().direction.draft.solo, kim2.state().brief.solo], [true, true], 'alone now: only the confirm card offers it');
 });
 
 test('locked direction → no draft, no PUT', async (t) => {
@@ -304,6 +353,61 @@ test('an objection on a row I decide raises a local notice; answers need a note 
   assert.ok(kim.notices.some((n) => n.includes('범위가 달라요') && n.includes(PARK.name)), 'the decider hears about it');
   assert.ok(!park.notices.some((n) => n.includes('범위가 달라요')));
   assert.equal(kim.state().direction.status, 'proposed', 'only named people count for a row; the notice still reaches the decider');
+});
+
+test('an agree that completes agreement stores only the answered row, writes the line once, and a later role change does not agree for anyone', async (t) => {
+  for (const n of [2, 13]) {
+    const stages = Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, label: `단계${i + 1}`, roles: [i === 1 ? '디자인' : '기획'] }));
+    const server = new FakeServer({ stages, guide: GUIDE, flow: false, members: [{ userId: 1, name: KIM.name, role: '기획' }, { userId: 2, name: PARK.name, role: '디자인' }] });
+    const rows = stages.slice(0, 12).map((st) => ({ stageId: st.id, produce: `${st.label} 산출물`, decider: { role: st.roles[0] }, done: '확정', quotes: [], certainty: 'guess', since: 1 }));
+    server.setDirection(rows, { by: 1 });
+    const kim = startApp(server, KIM, { ai: async () => PLAN });
+    const park = startApp(server, PARK, { ai: async () => PLAN });
+    t.after(() => { kim.orch.stop(); park.orch.stop(); });
+    await settle(kim, park);
+    await kim.orch.flowDirectionAnswer(1, 1, Object.fromEntries(rows.map((r) => [r.stageId, 'agree'])), ''); await settle(kim, park);
+    assert.equal(server.directionLines.length, 0, `${n}: one person is not agreement`);
+    await park.orch.flowDirectionAnswer(1, 1, { s2: 'agree' }, ''); await settle(kim, park);
+    assert.deepEqual(server.directionAnswers.find((a) => a.userId === 2).rows, { s2: 'agree' }, `${n}: only the row park answered is stored`);
+    assert.equal(server.directionLines.length, 1, `${n}: the agreed line is written once`);
+    assert.equal(kim.state().direction.status, 'agreed');
+    // park now also holds the 기획 role: the rows park never answered do not count as park's agreement.
+    server.members.find((m) => m.userId === 2).role = '기획';
+    await kim.orch.flow.checkOnce(1); await settle(kim, park);
+    assert.equal(kim.state().direction.status, 'proposed', `${n}: no agreement on park's behalf`);
+    assert.equal(server.directionLines.length, 1);
+  }
+});
+
+test('a new rev that changes only row B keeps row A agreed and asks again only for B', async (t) => {
+  const { server, make } = fixture(t);
+  server.setDirection(POSTED(), { by: 1 });
+  const kim = make(KIM);
+  const park = make(PARK);
+  await settle(kim, park);
+  await kim.orch.flowDirectionAnswer(1, 1, { s1: 'agree' }, '');
+  await park.orch.flowDirectionAnswer(1, 1, { s2: 'agree' }, ''); await settle(kim, park);
+  assert.equal(kim.state().direction.status, 'agreed');
+  server.setDirection([POSTED()[0], { ...POSTED()[1], produce: '화면 시안 3안', since: 2 }], { by: 1 });
+  await settle(kim, park);
+  const rowsOf = (app) => app.orch.flow.statusOf(app.orch.flow.dirs.get(1)).rows.map((r) => [r.stageId, r.status]);
+  assert.deepEqual(rowsOf(kim), [['s1', 'agreed'], ['s2', 'proposed']]);
+  assert.deepEqual([kim.state().direction.rev, kim.state().direction.status, kim.state().direction.mine, park.state().direction.mine], [2, 'proposed', 'agreed', 'wait']);
+  // A later member reads the same from the snapshot.
+  const lee = make({ id: 1, name: KIM.name, email: 'kim2@test.local' });
+  await lee.orch.flow.checkOnce(1); await settle(lee);
+  assert.deepEqual(rowsOf(lee), [['s1', 'agreed'], ['s2', 'proposed']]);
+});
+
+test('switching an objection back to agree clears the old reason', async (t) => {
+  const { server, make } = fixture(t);
+  server.setDirection(POSTED(), { by: 1 });
+  const park = make(PARK);
+  await settle(park);
+  await park.orch.flowDirectionAnswer(1, 1, { s1: 'object', s2: 'agree' }, '범위가 달라요'); await settle(park);
+  assert.equal(server.directionAnswers[0].note, '범위가 달라요');
+  await park.orch.flowDirectionAnswer(1, 1, { s1: 'agree' }, ''); await settle(park);
+  assert.deepEqual([server.directionAnswers[0].rows, server.directionAnswers[0].note], [{ s1: 'agree', s2: 'agree' }, ''], 'no stale reason stays on the server');
 });
 
 test('personal is always []', async (t) => {
