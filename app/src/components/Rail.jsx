@@ -84,6 +84,7 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
 // (확인·설치처럼 양을 모르는 단계는 고리 자리에 강조색 스피너 .spin.md.accent), 끝나면 앱이 알아서 다시 시작합니다. 실패하면 빨간 표시를 눌러 다시 시도합니다.
 // 화면 읽기 프로그램에는 단계 이름만 알립니다(받는 중 1%마다 다시 읽히지 않게).
 const RING = 2 * Math.PI * 8.5;
+// 실패면 까닭(첫 문장)까지: 단추에 올린 말풍선에서도 왜 멈췄는지 읽을 수 있게.
 function updateStageText(stage, line, t) {
   if (stage === 'download') return t('nav.rail.updateDownloading');
   return line.failed ? [line.title, line.detail].filter(Boolean).join(' ') : line.title;
@@ -94,7 +95,7 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
   if (!line && !update?.version) return null;
   const pct = line ? (line.pct ?? (progress?.stage === 'restart' ? 100 : null)) : null;
   const spinning = !!line && pct === null && !line.failed;
-  const label = !line ? t('nav.rail.updateTo', { version: update.version }) : line.failed ? t('nav.rail.updateRetry', { title: line.title }) : line.pct !== null ? t('nav.rail.updatePct', { pct: line.pct }) : line.title;
+  const label = !line ? t('nav.rail.updateTo', { version: update.version }) : line.failed ? t('nav.rail.updateRetry', { title: updateStageText(progress.stage, line, t) }) : line.pct !== null ? t('nav.rail.updatePct', { pct: line.pct }) : line.title;
   const state = !line ? 'ready' : line.failed ? 'failed' : 'busy';
   return (
     <>

@@ -279,6 +279,8 @@ contextBridge.exposeInMainWorld('roomBridge', {
   openSourceList: () => call('licenses:list'),
   openLogs: () => call('logs:open'),
   installUpdate: (confirmFirst) => call('update:install', confirmFirst === true),
+  // 응용 프로그램 폴더 밖(다운로드·임시 위치)에서 열린 앱: 옮길지 묻고 옮깁니다(앱이 다시 열림). → 'moving' | 'opening' | 'stay'
+  moveApp: () => call('app:moveToApplications'),
   updateProgress: () => call('update:progress'),
   onUpdateProgress: (fn) => on('update:progress', fn),
   onUpdate: (fn) => on('update:available', fn),
