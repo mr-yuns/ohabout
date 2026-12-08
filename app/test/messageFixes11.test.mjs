@@ -38,7 +38,7 @@ test('올리는 중인 첨부는 이름과 취소 단추를 보이고, 취소하
 });
 
 test('담당자 목록: 고른 상태를 화면 읽기 프로그램에 알리고, 한도로 꺼진 사람에게 까닭을 보임', () => {
-  assert.match(src('ui.jsx'), /role=\{checked === undefined \? 'menuitem' : 'menuitemcheckbox'\} aria-checked=\{checked === undefined \? undefined : !!checked\}/);
+  assert.match(src('ui.jsx'), /role=\{checked === undefined \? 'menuitem' : radio \? 'menuitemradio' : 'menuitemcheckbox'\} aria-checked=\{checked === undefined \? undefined : !!checked\}/);
   assert.match(src('components/TargetMenu.jsx'), /full\(m\) \? '최대 \{n\}명'/);
 });
 
