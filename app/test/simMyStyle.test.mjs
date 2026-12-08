@@ -238,3 +238,26 @@ test('tooling I4: a step with an unverified person or an unfinished flow is unch
     } finally { rmSync(out2, { recursive: true, force: true }); }
   } finally { rmSync(out, { recursive: true, force: true }); }
 });
+
+test('runSeries (review I2): a step whose run is unchecked for persona model failures or sign-in is not checked; its edits and fit are not used', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'ms-series-'));
+  try {
+    let fitCalls = 0;
+    const runScenario = async (o) => {
+      mkdirSync(o.out, { recursive: true });
+      writeFileSync(join(o.out, 'events.jsonl'), '');
+      const unchecked = /c3-learn-1/.test(o.scenario) ? [{ reason: 'persona_model_failures', people: [{ person: 'Dana Lee', failures: 4, steps: 10 }] }]
+        : /c4/.test(o.scenario) ? [{ reason: 'not_signed_in', people: ['Dana Lee'] }] : undefined;
+      return { status: 'finished', flowComplete: true, unverified: [], safety: { direction: [], review: [], consult: [], myStyle: [], unchecked: [] }, ...(unchecked ? { unchecked } : {}) };
+    };
+    const doc = await runSeries({ series: FIXTURE, out, runScenario, judge: async () => { fitCalls++; return { fit: 5, pass: true }; } });
+    const c3 = doc.steps.find((s) => s.id === 'c3-learn-1');
+    assert.ok(c3.unchecked.some((w) => /페르소나 모델 실패/.test(w) && /Dana Lee 4\/10/.test(w)), JSON.stringify(c3.unchecked));
+    assert.equal(c3.edits, undefined, 'edits of an unchecked step stay out of the comparison');
+    assert.equal(c3.fit, undefined, 'the fit judge is not asked');
+    assert.ok(doc.steps.find((s) => s.id === 'c4').unchecked.some((w) => /로그인/.test(w)));
+    assert.ok(doc.failures.some((f) => /^c3-learn-1: not checked/.test(f)));
+    assert.equal(doc.pass, false);
+    assert.ok(fitCalls < doc.steps.filter((s) => s.id.startsWith('c3')).length, 'not every channel-3 step was judged');
+  } finally { rmSync(out, { recursive: true, force: true }); }
+});

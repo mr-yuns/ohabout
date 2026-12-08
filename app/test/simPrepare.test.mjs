@@ -85,7 +85,8 @@ test('every person can sign in with the password made for them (kept in memory o
     const r = await login(api, { email: p.email, password: out.passwords.get(p.email) }, { minN: kdf.minN });
     assert.equal(r.user.email, p.email);
   }
-  assert.ok(!out.passwords.has(OPERATOR.email), 'the operator password is not handed out');
+  assert.ok(!out.passwords.has(OPERATOR.email), 'the persons map holds persons only');
+  assert.equal(typeof out.operatorPassword, 'string', 'the operator password is returned apart (kept in memory by the runner)');
 });
 
 test('a solo scene is prepared the same way: operator, the setter as the company admin, the company workspace, no channel', async () => {
@@ -101,4 +102,49 @@ test('a solo scene is prepared the same way: operator, the setter as the company
   assert.equal(r.homeSpaceId, s.homeSpaceId);
   assert.equal(s.channels, 0);
   assert.deepEqual([...r.passwords.keys()], [only.email]);
+});
+
+// ---- reuse of a prepared server (a shared --server across runs, or a resumed run): review I1
+import { ensurePeople, serverPlan, markPrepared, credentialsFor, forgetCredentials } from '../scripts/sim/prepare.mjs';
+import { mkdtempSync, existsSync, readFileSync as readFile } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as pjoin } from 'node:path';
+
+test('serverPlan: an empty server is prepared fresh; a server whose preparation did not finish is never reused; a marked one is reused', async () => {
+  const dir = mkdtempSync(pjoin(tmpdir(), 'sim-plan-'));
+  const marker = pjoin(dir, 'sim-prepared.json');
+  const { srv: s1, url: u1 } = await startServer();
+  assert.equal(serverPlan(s1.db, marker), 'fresh');
+  const [one] = people(['Ida Berg']);
+  await prepareCompany({ serverUrl: u1, setter: one, others: [], kdf });
+  assert.throws(() => serverPlan(s1.db, marker), /did not finish/, 'operator but no marker: a half-prepared db');
+  markPrepared(marker, { operator: OPERATOR.email, homeSpaceId: 1 });
+  assert.ok(existsSync(marker));
+  assert.doesNotMatch(readFile(marker, 'utf8'), /Sim-|password/i, 'the marker holds no password');
+  assert.equal(serverPlan(s1.db, marker), 'reuse');
+});
+
+test('ensurePeople: on a reused server a new person signs up and is approved into the company workspace with the admin kept in memory; without it they stay unprepared', async () => {
+  const { srv: s2, url: u2 } = await startServer();
+  const [a, b, c] = people(['Ola Nord', 'Per Vik', 'Siv Lund']);
+  const cred = credentialsFor('test-db-1');
+  const first = await prepareCompany({ serverUrl: u2, setter: a, others: [b], kdf });
+  cred.set(OPERATOR.email, first.operatorPassword);
+  for (const [e, pw] of first.passwords) cred.set(e, pw);
+  const steps2 = [];
+  const r = await ensurePeople({ serverUrl: u2, db: s2.db, people: [a, b, c], credentials: cred, kdf, onEvent: (e) => steps2.push(e) });
+  assert.deepEqual(r.unprepared, []);
+  assert.deepEqual(r.added, [c.email]);
+  assert.ok(cred.has(c.email), 'the new password is kept in memory for the window sign-in');
+  const st = companyState(s2.db);
+  const cu = st.users.find((u) => u.email === c.email);
+  assert.equal(cu.status, 'active');
+  assert.ok(st.homeMembers.includes(cu.id));
+  assert.deepEqual(steps2.map((e) => e.kind), ['company-approve']);
+  // Without the company admin's sign-in (another process), a missing person cannot be approved: unprepared, never a silent pass.
+  forgetCredentials('test-db-1');
+  const [d] = people(['Tor Ek']);
+  const r2 = await ensurePeople({ serverUrl: u2, db: s2.db, people: [a, d], credentials: credentialsFor('test-db-1'), kdf });
+  assert.deepEqual(r2.unprepared.map((x) => x.email), [d.email]);
+  assert.match(r2.unprepared[0].why, /company admin/);
 });

@@ -6,7 +6,7 @@
 // case uses the real check with a platform that has no CLI on this Mac.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -157,6 +157,11 @@ test('two people, two stages: the company is prepared, both start signed in, the
   assert.deepEqual(signInSeen, [], 'no persona got a sign-in screen (the resumed windows kept the sign-in)');
   assert.ok(!ev.some((e) => e.action?.type === 'fill' && /@/.test(String(e.action.text))), 'no persona typed an email');
   assert.equal(ev.filter((e) => e.kind === 'prepared').length, 1, 'prepared once (not again on resume)');
+  // Review I1: the resumed run checks the people and the sign-in again (not only the first leg); all signed in, so nothing is unchecked.
+  assert.equal(ev.filter((e) => e.kind === 'prepare-check').length, 1, 'the resume checks every person again');
+  assert.deepEqual(ev.filter((e) => e.kind === 'signed-in').map((e) => e.detail), [{ 'Mina Park': true, 'Leo Kim': true }, { 'Mina Park': true, 'Leo Kim': true }]);
+  assert.equal(r.unchecked, undefined);
+  assert.ok(existsSync(join(out, 'run', 'sim-prepared.json')), 'the finished preparation is marked');
   assert.equal(r.prepared.setter, 'Mina Park');
   // The goal each persona was shown is recorded once (for the judge), even across the resume.
   const views = ev.filter((e) => e.kind === 'persona_view');
@@ -218,3 +223,36 @@ test('an invalid scenario is refused before anything runs', async () => {
   await assert.rejects(runScenario({ scenario: file, out: join(dir, 'out-bad') }), (e) => e.code === 'invalid_scenario');
   assert.ok(!existsSync(join(dir, 'out-bad')));
 });
+
+test('review I1: a shared server is reused: a new person is signed up and approved, new profiles sign in from memory; a half-prepared server is refused', async () => {
+  const server = join(dir, 'shared-server');
+  const done = async () => ({ action: { type: 'wait' }, why: 'nothing to do in this check', mood: 4, done: 'satisfied' });
+  const base = { personaStep: done, platformCheck: okCheck, fakeAi: FAKE_AI, waitMs: 2000, idleMs: 300, server, onLog: () => {} };
+  const solo = join(dir, 'scenario-solo.json');
+  writeFileSync(solo, JSON.stringify(scenario({ id: 'sim-run-solo', twists: [], mode: 'solo', people: [person('Mina Park')], channel: { ...scenario().channel, stages: [{ label: 'Build', roles: ['dev'] }, { label: 'Review', roles: ['dev'] }] } })));
+  const a = await runScenario({ ...base, scenario: solo, out: join(dir, 'out-shared-a'), profiles: join(dir, 'profiles-a') });
+  assert.equal(a.prepared.reused, undefined);
+  assert.equal(a.unchecked, undefined, JSON.stringify(a.unchecked));
+  // The next run of the series: the same server, new app profiles (signed out), and a person who has no account yet.
+  const two = join(dir, 'scenario-two.json');
+  writeFileSync(two, JSON.stringify(scenario({ id: 'sim-run-two', twists: [], people: [person('Mina Park'), person('Ana Ro', { role: 'QA', platform: 'codex' })] })));
+  const outB = join(dir, 'out-shared-b');
+  const b = await runScenario({ ...base, scenario: two, out: outB, profiles: join(dir, 'profiles-b') });
+  const evB = events(outB);
+  assert.deepEqual(evB.filter((e) => /^prepare-/.test(e.kind)).map((e) => [e.kind, e.detail.name]), [['prepare-company-approve', 'Ana Ro']], 'only the new person is signed up and approved');
+  const prepB = evB.find((e) => e.kind === 'prepared').detail;
+  assert.deepEqual([prepB.reused, prepB.people, prepB.added, prepB.channels], [true, ['Mina Park', 'Ana Ro'], ['Ana Ro'], 0]);
+  assert.deepEqual(evB.find((e) => e.kind === 'signed-in').detail, { 'Mina Park': true, 'Ana Ro': true }, 'new profiles signed in with the passwords kept in memory');
+  assert.equal(b.unchecked, undefined, JSON.stringify(b.unchecked));
+  assert.ok(noElectronLeft(outB));
+  // A server whose preparation did not finish (accounts, no marker) is never reused.
+  const half = join(dir, 'half-server');
+  cpSync(server, half, { recursive: true, filter: (f) => !f.endsWith('sim-prepared.json') && !/[\\/]p\d+$/.test(f) });
+  const outHalf = join(dir, 'out-half');
+  const c = await runScenario({ ...base, server: half, scenario: solo, out: outHalf, profiles: join(dir, 'profiles-c') });
+  assert.equal(c.status, 'aborted', 'the run stops (an aborted run never counts)');
+  const evC = events(outHalf);
+  assert.ok(evC.some((e) => e.kind === 'error' && /did not finish/.test(e.detail.message)), JSON.stringify(evC.filter((e) => e.kind === 'error')));
+  assert.ok(!evC.some((e) => e.kind === 'prepared' || e.person), 'nothing is prepared on it and no persona acts');
+  assert.ok(noElectronLeft(outHalf));
+}, { timeout: 240000 });

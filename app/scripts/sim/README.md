@@ -76,6 +76,14 @@ node scripts/sim/run.mjs --scenario ~/.ohabout-dev/audit/sim/fixed/sim-1-01.json
   setter. Each step goes through the server API with the same requests the app sends. Every window is then signed in by the runner with a
   password made for the run and kept in memory only. No channel is made and nobody is invited: personas create the channel, invite each
   other and work through the flow on screen. The preparation time is not scene time (`result.json` `prepared.prepMinutes`).
+  Unlike the earlier baseline runs, which counted sign-up and approval inside the scene, scene minutes now start after the preparation;
+  compare them with the baseline with that in mind. The app's first-sign-in onboarding still happens on screen and is still measured.
+- An empty server is prepared and then marked (`sim-prepared.json` in the server folder, no passwords). A marked server (a shared
+  `--server` across a series, or a resumed run) is reused: every run checks that each person of the scene has an active account in the
+  company workspace, and signs up and approves a missing one the same way (the passwords live in this process only, so this works within
+  one series process). A server with accounts but no marker (a preparation that failed half-way) is refused: use a new `--server` folder.
+- Every run (a resumed one too) checks that each window starts signed in. A window that is not, or a person the preparation could not set
+  up, makes the run unchecked (`result.json` `unchecked` with `not_signed_in` or `not_prepared`): the report shows 검증 못 함, never a pass.
 - Each persona is told only that they are already signed in to their company's workspace, who starts the work, and who their colleagues are.
 - `--persona-model <model>` picks the persona model (default `opus`).
 - Run one scenario at a time. A run ends when everyone is done, when `limits.minutes` pass (`timeout`), when a step or model-call
@@ -88,9 +96,14 @@ node scripts/sim/run.mjs --scenario ~/.ohabout-dev/audit/sim/fixed/sim-1-01.json
 - A persona step whose model call fails keeps why in its `events.jsonl` line (`modelFailure`: each failed call's kind `usage_limit`,
   `timeout`, `format` or `other`, its exit code, and the first part of stderr and of the reply, redacted: emails, tokens, home folder
   names and the run's secrets are hidden).
-- A reply in the wrong form or a passing failure is asked once more; a usage limit is not (the step waits).
+- A reply in the wrong form or a passing failure is asked once more; a usage limit is not (the step waits). The number of tries is
+  `MODEL_ATTEMPTS` in `model.mjs`, the one place it is defined. Only the CLI's own limit notice (or a failed call whose output says rate
+  limit, 429 or quota) counts as a usage limit; a JSON answer that happens to mention one is an answer.
 - If one person's steps are 20% or more such failures, `result.json` gets `unchecked: [{ reason: 'persona_model_failures', ... }]` and the
-  report shows the run as 검증 못 함, never a pass. A failed judge call keeps the same record in `judge.json` (`failure`).
+  report shows the run as 검증 못 함, never a pass, and the judge is not asked for it. The share is `MODEL_FAIL_SHARE` in `model.mjs`.
+- A failed judge call keeps the same record in `judge.json` (`failure`; an unparsable reply keeps each try's redacted reply and problem).
+  The judge makes at most `MODEL_ATTEMPTS` calls per opinion: 2 for a run, up to 4 when a boundary score asks for a second opinion. If the
+  second opinion fails, `secondOpinionFailure` is recorded and a boundary 4 is lowered to 3 (fail closed).
 
 ### Resume
 
@@ -116,7 +129,7 @@ folder in that case.
 
 ## 3. Report
 
-`report.mjs` computes metrics (`metrics.mjs`), asks the judge model once per run (`judge.mjs`, cached in `judge.json`) and writes
+`report.mjs` computes metrics (`metrics.mjs`), asks the judge model once per run (`judge.mjs`, cached in `judge.json`; not for a run left unchecked) and writes
 `report.md` in the folder you give it (one run folder, or a folder of run folders):
 
 ```sh

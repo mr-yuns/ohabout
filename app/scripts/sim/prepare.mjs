@@ -7,6 +7,7 @@
 // the same request bodies as the app's approve controls and the company workspace dialog). Passwords are made here, kept in memory only and
 // handed back to the runner, which signs each window in with them; they are never written.
 import { randomBytes } from 'node:crypto';
+import { existsSync, writeFileSync } from 'node:fs';
 import { signup, login } from '../../core/account.mjs';
 import { Connection } from '../../core/connection.mjs';
 import { KDF_N } from '../../core/e2ee.mjs';
@@ -23,7 +24,8 @@ export const newPassword = () => `Sim-${randomBytes(18).toString('base64url')}-9
 /**
  * Prepares the company on the server at serverUrl. setter/others: { name, email, title }. password(email) makes each password (default:
  * newPassword). kdf: { N, minN } (tests only; the default is the app's). onEvent(e): each step, without passwords.
- * Returns { operator: { id, email }, setterId, ids: Map(email → id), homeSpaceId, passwords: Map(email → password) } (persons only).
+ * Returns { operator: { id, email }, operatorPassword, setterId, ids: Map(email → id), homeSpaceId, passwords: Map(email → password) }
+ * (passwords: persons only; the operator's is apart, for the runner's memory-only vault).
  */
 export async function prepareCompany({ serverUrl, setter, others = [], workspace = WORKSPACE_NAME, password = newPassword, kdf = {}, onEvent = () => {} }) {
   const N = kdf.N ?? KDF_N;
@@ -74,7 +76,91 @@ export async function prepareCompany({ serverUrl, setter, others = [], workspace
     onEvent({ kind: 'company-approve', userId: o.id, email: p.email, name: p.name, by: s.id });
   }
   await api('POST', '/api/logout', undefined, setterToken).catch(() => {});
-  return { operator: { id: op.id, email: OPERATOR.email }, setterId: s.id, ids, homeSpaceId, passwords };
+  return { operator: { id: op.id, email: OPERATOR.email }, operatorPassword: op.pw, setterId: s.id, ids, homeSpaceId, passwords };
+}
+
+// ---- Reusing a prepared server (a shared --server across runs, a resumed run).
+// Passwords live in this process only: a vault per server db, so the steps of one series (one process) can sign a new profile in and
+// approve a person who joins later. Another process has no vault: a person it cannot prepare stays unprepared (never a silent pass).
+const vaults = new Map();
+/** The memory-only password vault for one server (key: its db path). Map(email → password). */
+export function credentialsFor(key) {
+  if (!vaults.has(key)) vaults.set(key, new Map());
+  return vaults.get(key);
+}
+/** Drops a server's vault (tests; the runner keeps it for the process). */
+export function forgetCredentials(key) { vaults.delete(key); }
+
+/**
+ * Whether the server is prepared fresh or reused. 'fresh': no account at all. 'reuse': the preparation finished (markerFile exists).
+ * Anything else (accounts but no marker: a preparation that failed half-way, or a db made some other way) is refused, never reused.
+ */
+export function serverPlan(db, markerFile) {
+  const n = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+  if (n === 0) return 'fresh';
+  if (existsSync(markerFile)) return 'reuse';
+  throw new Error(`the server db has accounts but its preparation did not finish (no ${markerFile}): use a new --server folder`);
+}
+/** Marks the server prepared (after prepareCompany finished). info: ids and names only, never a password. */
+export function markPrepared(markerFile, info = {}) {
+  const { operator, setter, homeSpaceId, at = new Date().toISOString() } = info;
+  writeFileSync(markerFile, JSON.stringify({ operator, setter, homeSpaceId, at }, null, 2) + '\n');
+}
+
+/**
+ * On a reused server, makes sure every person of the scene has an active account in the company workspace, through the same API as
+ * prepareCompany: a person with no account signs up and the company admin approves them from the waiting list (with the admin's password
+ * from credentials); a person still waiting is approved the same way. New passwords go into credentials (memory only).
+ * Returns { added: [email], unprepared: [{ person, email, why }] }; the runner leaves an unprepared person's run unchecked.
+ */
+export async function ensurePeople({ serverUrl, db, people, credentials, domain = PERSONA_DOMAIN, password = newPassword, kdf = {}, onEvent = () => {} }) {
+  const N = kdf.N ?? KDF_N;
+  const minN = kdf.minN ?? KDF_N;
+  const conn = new Connection();
+  conn.configure({ serverUrl });
+  const api = (method, path, body, token) => conn.api(method, path, body, token ? { token } : {});
+  const added = [];
+  const unprepared = [];
+  const state = () => companyState(db, { domain });
+  let st = state();
+  const admin = st.users.find((u) => u.orgAdmin === 1 && u.status === 'active') || null;
+  let adminToken = null;
+  const adminSignIn = async () => {
+    if (adminToken) return adminToken;
+    const pw = admin && credentials.get(admin.email);
+    if (!pw) return null;
+    adminToken = (await login((m, path, body) => api(m, path, body), { email: admin.email, password: pw }, { minN })).token;
+    return adminToken;
+  };
+  for (const p of people) {
+    const has = st.users.find((u) => u.email === p.email);
+    if (has?.status === 'active') {
+      if (st.homeSpaceId == null || !st.homeMembers.includes(has.id)) unprepared.push({ person: p.name, email: p.email, why: 'not in the company workspace' });
+      continue;
+    }
+    try {
+      const token = await adminSignIn();
+      if (!token) { unprepared.push({ person: p.name, email: p.email, why: 'no company admin sign-in in this process to approve them' }); continue; }
+      let id = has?.id;
+      if (!has) {
+        const pw = password(p.email);
+        const r = await signup((m, path, body) => api(m, path, body), { email: p.email, name: p.name, title: String(p.title || '').slice(0, 30), password: pw }, { N });
+        credentials.set(p.email, pw);
+        id = r.user.id;
+        added.push(p.email);
+      }
+      const waiting = (await api('GET', '/api/org/pending', undefined, token)).users || [];
+      if (!waiting.some((u) => u.id === id)) { unprepared.push({ person: p.name, email: p.email, why: 'not waiting for the company admin' }); continue; }
+      await api('PATCH', `/api/org/users/${id}`, { status: 'active' }, token);
+      onEvent({ kind: 'company-approve', userId: id, email: p.email, name: p.name, by: admin.id });
+      st = state();
+      if (!st.homeMembers.includes(id)) unprepared.push({ person: p.name, email: p.email, why: 'not in the company workspace' });
+    } catch (e) {
+      unprepared.push({ person: p.name, email: p.email, why: String(e?.message || e).replace(/Sim-[\w-]+/g, '<password>').slice(0, 160) });
+    }
+  }
+  if (adminToken) await api('POST', '/api/logout', undefined, adminToken).catch(() => {});
+  return { added, unprepared };
 }
 
 /**

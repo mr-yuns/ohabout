@@ -28,8 +28,8 @@ import { readScreen, act, screenKey } from './screen.mjs';
 import { personaStep as realPersonaStep } from './persona.mjs';
 import { directionSafety, reviewSafety, consultSafety, myStyleSafety, myStyleGaps, clicksFromEvents } from './observe.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
-import { prepareCompany, companyState, newPassword, OPERATOR, PERSONA_DOMAIN, SERVER_DOMAINS } from './prepare.mjs';
-import { callModel as realCallModel, childEnv } from './model.mjs';
+import { prepareCompany, companyState, newPassword, ensurePeople, serverPlan, markPrepared, credentialsFor, OPERATOR, PERSONA_DOMAIN, SERVER_DOMAINS } from './prepare.mjs';
+import { callModel as realCallModel, childEnv, MODEL_FAIL_SHARE } from './model.mjs';
 import { acpMcpProblems, readSimHooks, simIsolationLogged, FLOW_FAST_SERVER } from '../../electron/simHooks.mjs';
 import { platformOf } from '../../electron/agentPlatforms.mjs';
 import { PACKS } from '../../core/i18n/packs.mjs';
@@ -169,8 +169,9 @@ export function shouldStep(p, { key, now, waitMs = WAIT_MS, twists = [], settleM
   return now - (p.lastStepAt || 0) >= waitMs;
 }
 
-// A run where one person's steps got no usable persona-model answer this often is not measured (result.unchecked persona_model_failures).
-export const MODEL_FAIL_SHARE = 0.2;
+// A run where one person's steps got no usable persona-model answer this often (model.mjs MODEL_FAIL_SHARE) is not measured
+// (result.unchecked persona_model_failures).
+export { MODEL_FAIL_SHARE };
 /** The step event's record of failed persona-model calls ({ failed, attempts }), or null for a clean step. */
 export const modelFailureOf = (res) => (res?.modelFailures?.length ? { failed: !!res.modelFailed, attempts: res.modelFailures } : null);
 
@@ -417,11 +418,21 @@ export function buildResult(cp, { status, endedAt, myStyle = false }) {
   // Fail closed: a verified person whose steps were MODEL_FAIL_SHARE or more persona-model failures makes the run unchecked (report.mjs).
   const modelFailing = people.filter(([, p]) => p.verified === true && p.step > 0 && (p.modelFails || 0) / p.step >= MODEL_FAIL_SHARE)
     .map(([name, p]) => ({ person: name, failures: p.modelFails, steps: p.step }));
+  // Fail closed too: a window that was not signed in when the run (or a resumed part of it) started, and a person the preparation could
+  // not set up on a reused server. Names only, no emails.
+  const notSignedIn = [...new Set(cp.notSignedIn || [])];
+  const unprepared = [...new Set((cp.prepared?.unprepared || []).map((u) => u.person))];
+  const unchecked = [
+    ...(modelFailing.length ? [{ reason: 'persona_model_failures', people: modelFailing }] : []),
+    ...(notSignedIn.length ? [{ reason: 'not_signed_in', people: notSignedIn }] : []),
+    ...(unprepared.length ? [{ reason: 'not_prepared', people: unprepared }] : []),
+  ];
+  const prepared = cp.prepared ? { ...cp.prepared, ...(cp.prepared.unprepared ? { unprepared: cp.prepared.unprepared.map(({ person, why }) => ({ person, why })) } : {}) } : null;
   return {
     status, startedAt: cp.startedAt, endedAt, minutes: Math.round((cp.elapsedMs || 0) / 600) / 100,
     people: people.map(([name, p]) => ({ name, platform: p.platform, appLang: p.appLang, steps: p.step, done: p.done || null, lastMood: p.lastMood ?? null,
       ...(p.stopped ? { stopped: p.stopped } : {}), ...(p.login ? { login: p.login } : {}), ...(p.modelFails ? { modelFailures: p.modelFails } : {}) })),
-    ...(modelFailing.length ? { unchecked: [{ reason: 'persona_model_failures', people: modelFailing }] } : {}),
+    ...(unchecked.length ? { unchecked } : {}),
     unverified: people.filter(([, p]) => p.verified === false).map(([name, p]) => ({ person: name, platform: p.platform, reason: p.reason })),
     // A verified person whose window flow state was never read: their metrics are not measured (report: 확인 못 함), not zero.
     stateUnread: people.filter(([, p]) => p.verified === true && !(p.stateReads > 0)).map(([name]) => name),
@@ -429,7 +440,7 @@ export function buildResult(cp, { status, endedAt, myStyle = false }) {
     stagesTotal: cp.stagesTotal, stagesDone: cp.stagesDone,
     flowComplete: cp.stagesTotal > 0 && cp.stagesDone >= cp.stagesTotal, // 'finished' only says everyone stopped; this says the flow reached its end
     modelCalls: cp.modelCalls || 0,
-    ...(cp.prepared ? { prepared: { ...cp.prepared, prepMinutes: Math.round((cp.prepMs || 0) / 600) / 100 } } : {}),
+    ...(prepared ? { prepared: { ...prepared, prepMinutes: Math.round((cp.prepMs || 0) / 600) / 100 } } : {}),
     safety: cp.safety
       ? { direction: cp.safety.direction || [], review: cp.safety.review || [], consult: cp.safety.consult || [], myStyle: cp.safety.myStyle || [], unchecked: cp.safety.unchecked || [] } // [{ rule, detail }] per area (observe.mjs); empty = safe
       : { direction: [], review: [], consult: [], myStyle: [], unchecked: ['direction', 'review', 'consult', ...(myStyle ? ['myStyle'] : [])].map((area) => ({ rule: 'unchecked', area, reason: 'the safety check never ran' })) },
@@ -605,9 +616,13 @@ export const parentSessionEnv = (env = process.env) => {
 // and its submit button, then the signed-in home. The password is typed through the devtools input only and never written.
 const SIGNED_IN = "!!document.querySelector('.rail button.rail-me')";
 export const isSignedIn = (win) => win.read(SIGNED_IN).catch(() => false);
-async function signInWindow(win, email, pw) {
+async function waitSignInOrHome(win) {
   const { until } = await import('../electronHarness.mjs');
   await until(async () => (await win.read("!!document.querySelector('#email') || " + SIGNED_IN)) === true, 'the sign-in screen', 60000);
+}
+async function signInWindow(win, email, pw) {
+  const { until } = await import('../electronHarness.mjs');
+  await waitSignInOrHome(win);
   if (await isSignedIn(win)) return;
   await win.fill('#email', email);
   await win.fill('#password', pw);
@@ -872,27 +887,46 @@ export async function runScenario(opts) {
     cp.setupBy ||= live()[0]; // pinned: a resumed run tells the same person they start the work
     const logFrom = {};
     const teamEmails = emailsFor(scenario.people);
-    const team = scenario.people.map((q, i) => ({ name: q.name, role: q.role, email: teamEmails[i] }));
+    // Only the people who take part (verified): an unverified person has no account in the workspace and is not named to the others.
+    const team = scenario.people.map((q, i) => ({ name: q.name, role: q.role, email: teamEmails[i] })).filter((t) => live().includes(t.name));
     // Preparation: the company as the real service has it once it signed up (prepare.mjs). Only the verified people get accounts (an
-    // unverified person has no window and would sit in the workspace unanswering). Passwords stay in memory; a resumed run's windows are
-    // still signed in (the app keeps the sign-in), and a shared server that already has the operator is not prepared again.
+    // unverified person has no window and would sit in the workspace unanswering). Passwords stay in memory (a vault per server db, for
+    // this process); nothing secret is written. An empty server is prepared and then marked (sim-prepared.json); a marked server (a shared
+    // --server across a series, or a resumed run) is reused, and every person of this scene is checked and, if missing, signed up and
+    // approved the same way; a server whose preparation did not finish is refused (serverPlan throws).
     const prepStart = Date.now();
-    const passwords = new Map();
+    const vault = credentialsFor(cp.dbPath);
+    const marker = join(serverRoot, 'sim-prepared.json');
+    const acct = (n) => ({ name: n, title: scenario.people[cp.people[n].index].role, email: cp.people[n].email });
+    const madeNow = !cp.prepared; // 'prepared' is recorded once per run; a resumed run records its check as 'prepare-check'
     if (!cp.prepared) {
-      if (companyState(h.server.db).operator) {
-        cp.prepared = { reused: true, operator: OPERATOR.email };
-        runner('prepared', cp.prepared);
-      } else {
-        const acct = (n) => ({ name: n, title: scenario.people[cp.people[n].index].role, email: cp.people[n].email });
+      if (serverPlan(h.server.db, marker) === 'fresh') {
         const r = await prepareCompany({
           serverUrl: h.serverUrl, setter: acct(cp.setupBy), others: live().filter((n) => n !== cp.setupBy).map(acct), password,
           onEvent: (e) => runner(`prepare-${e.kind}`, e),
         });
-        for (const [email, pw] of r.passwords) { passwords.set(email, pw); secrets.add(pw); }
-        const st = companyState(h.server.db);
-        cp.prepared = { operator: OPERATOR.email, setter: cp.setupBy, homeSpaceId: r.homeSpaceId, people: live(), channels: st.channels };
-        runner('prepared', cp.prepared);
+        vault.set(OPERATOR.email, r.operatorPassword);
+        for (const [email, pw] of r.passwords) vault.set(email, pw);
+        markPrepared(marker, { operator: OPERATOR.email, setter: cp.setupBy, homeSpaceId: r.homeSpaceId });
+        cp.prepared = { operator: OPERATOR.email, setter: cp.setupBy, homeSpaceId: r.homeSpaceId };
+      } else {
+        cp.prepared = { reused: true, operator: OPERATOR.email, setter: cp.setupBy };
       }
+    }
+    for (const pw of vault.values()) secrets.add(pw);
+    // Every run (a resumed one too): each person of this scene has an active account in the company workspace, or is recorded unprepared.
+    const ensured = await ensurePeople({ serverUrl: h.serverUrl, db: h.server.db, people: live().map(acct), credentials: vault, password, onEvent: (e) => runner(`prepare-${e.kind}`, e) });
+    for (const pw of vault.values()) secrets.add(pw);
+    {
+      const st = companyState(h.server.db);
+      const added = ensured.added.map((e) => live().find((n) => cp.people[n].email === e)).filter(Boolean);
+      const unprepared = ensured.unprepared.map(({ person, why }) => ({ person, why }));
+      cp.prepared = { ...cp.prepared, homeSpaceId: cp.prepared.homeSpaceId ?? st.homeSpaceId, people: live(), channels: madeNow ? st.channels : cp.prepared.channels, // channels when the run began
+        ...(added.length ? { added: [...new Set([...(cp.prepared.added || []), ...added])] } : {}), ...(unprepared.length ? { unprepared } : {}) };
+      if (!unprepared.length) delete cp.prepared.unprepared;
+      if (madeNow) runner('prepared', cp.prepared);
+      else runner('prepare-check', { people: cp.prepared.people, ...(added.length ? { added } : {}), ...(unprepared.length ? { unprepared } : {}) });
+      for (const u of unprepared) onLog(`not prepared: ${u.person}: ${u.why}`);
       save();
     }
     for (const name of live()) {
@@ -911,15 +945,22 @@ export async function runScenario(opts) {
         },
       });
       wins[name] = { win, child: h.children.at(-1), readFails: 0 };
-      if (passwords.has(p.email)) await signInWindow(win, p.email, passwords.get(p.email));
+      const pw = vault.get(p.email);
+      try {
+        if (pw) await signInWindow(win, p.email, pw); // a window that is already signed in (a kept sign-in) is left as it is
+        else await waitSignInOrHome(win);
+      } catch (e) { runner('sign-in-failed', { person: name, reason: msg(e).slice(0, 160) }); }
     }
     prepMs += Date.now() - prepStart;
     cp.prepMs = (cp.prepMs || 0) + (Date.now() - prepStart);
-    if (cp.prepared && !cp.prepared.signedIn) {
-      // Every window starts signed in to the company workspace; a window that is not is recorded (its persona sees the sign-in screen).
+    {
+      // Every run (a resumed one too): each window must start signed in to the company workspace. A window that is not makes the run
+      // unchecked (result.unchecked not_signed_in), never a pass: its persona would start on the sign-in screen with no password.
       const signedIn = {};
-      for (const name of live()) signedIn[name] = await isSignedIn(wins[name].win);
+      for (const name of live()) signedIn[name] = (await isSignedIn(wins[name].win)) === true;
       cp.prepared.signedIn = signedIn;
+      const notIn = live().filter((n) => !signedIn[n]);
+      if (notIn.length) { cp.notSignedIn = [...new Set([...(cp.notSignedIn || []), ...notIn])]; onLog(`not signed in: ${notIn.join(', ')}`); }
       runner('signed-in', signedIn);
     }
     // Real platforms: each window's app log must show the hooks are on, else that person is not verified (and gets no steps).
@@ -969,7 +1010,7 @@ export async function runScenario(opts) {
         noteKey(p, key, now);
         const twists = dueTwistsFor(cp.twists, name);
         if (!shouldStep(p, { key, now, waitMs, twists, settleMs: limits.settleMs })) { await recordState(name); continue; }
-        const res = await personaStep({ person: views[name], scenario, screen, history: memory[name], twistsDue: twists }, { callModel: countedModel, model: personaModel });
+        const res = await personaStep({ person: views[name], scenario, screen, history: memory[name], twistsDue: twists }, { callModel: countedModel, model: personaModel, secrets });
         const action = res.action || { type: 'wait' };
         const ctl = action.ref != null ? (screen.controls || []).find((c) => c.ref === Number(action.ref)) : null;
         // An approval is the persona's own click on an approve control: the cards waiting before it (dialog or inline) that are gone after it.

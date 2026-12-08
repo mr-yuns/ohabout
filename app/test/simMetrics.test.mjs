@@ -68,7 +68,9 @@ test('judge: 깨진 JSON 은 한 번 다시 묻고, 그래도 깨지면 judge-un
   assert.equal(calls[0], 'fable');
   assert.equal(ok.people.length, 2);
   const bad = await judge(join(FX, 'pass-a'), scenario, { callModel: async () => 'nope' });
-  assert.deepEqual(bad, { people: [], findings: [], error: 'judge-unparsable' });
+  assert.equal(bad.error, 'judge-unparsable');
+  assert.deepEqual([bad.people, bad.findings], [[], []]);
+  assert.deepEqual(bad.failure.attempts.map((a) => [a.kind, a.reply]), [['format', 'nope'], ['format', 'nope']]);
 });
 
 test('judge: 만족 3~4 경계면 한 번 더 불러 낮은 쪽을 쓴다, 5 면 한 번만', async () => {
@@ -195,7 +197,8 @@ test('report: 오류가 담긴 판정 캐시는 다시 부른다', async () => {
 test('judge: 모델 호출이 던지면 judge-failed 모양으로 돌려준다', async () => {
   const scenario = JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));
   const r = await judge(join(FX, 'pass-a'), scenario, { callModel: async () => { throw new Error('boom a@b.com'); } });
-  assert.deepEqual(r, { people: [], findings: [], wrongPerson: [], error: 'judge-failed', detail: 'boom <email>', failure: { kind: 'other', exitCode: null, stderr: 'boom <email>', reply: '' } });
+  const one = { kind: 'other', exitCode: null, stderr: 'boom <email>', reply: '' };
+  assert.deepEqual(r, { people: [], findings: [], wrongPerson: [], error: 'judge-failed', detail: 'boom <email>', failure: { attempt: 2, ...one, attempts: [{ attempt: 1, ...one }, { attempt: 2, ...one }] } });
 });
 test('judge: 두 번째 호출은 낮은 만족과 AND 한 목표·다음 단계를 쓴다', async () => {
   const scenario = JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));

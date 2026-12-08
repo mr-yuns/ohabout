@@ -151,3 +151,97 @@ test('judge: a usage limit is recorded with its kind and not asked again; a pass
   assert.equal(ok.people.length, 2);
   assert.ok(!ok.error);
 });
+
+// ---- review fixes (I3, I4, M2-M6, I1 result)
+import { MODEL_ATTEMPTS, MODEL_FAIL_SHARE as SHARED_SHARE } from '../scripts/sim/model.mjs';
+import { MODEL_FAIL_SHARE as RUN_SHARE } from '../scripts/sim/run.mjs';
+import { runUnchecked } from '../scripts/sim/report.mjs';
+
+test('I4: only the CLI limit notice is a usage limit; a JSON answer that mentions a usage limit is an answer', async () => {
+  const answer = JSON.stringify({ action: { type: 'wait' }, why: 'the usage limit reached in the screen text, 429 quota', mood: 3 });
+  assert.equal(await callModel('p', { spawnImpl: fakeSpawn([{ code: 0, stdout: answer }]) }), answer);
+  assert.equal(await callModel('p', { spawnImpl: fakeSpawn([{ code: 0, stdout: 'I see the rate limit text on screen' }]) }), 'I see the rate limit text on screen', 'exit 0 prose that does not start with the notice is a reply (the caller sees a format problem)');
+  assert.equal(await callModel('p', { spawnImpl: fakeSpawn([{ code: 0, stdout: answer, stderr: '429 retrying' }]) }), answer, 'a good answer with a retry note on stderr is an answer');
+  for (const stdout of ['Claude AI usage limit reached|1765300000', "You've hit your limit · resets 3am (Asia/Seoul)", '5-hour limit reached ∙ resets 4am']) {
+    const f = await failOf(callModel('p', { spawnImpl: fakeSpawn([{ code: 0, stdout }]) }));
+    assert.equal(f.kind, 'usage_limit', stdout);
+  }
+  for (const stderr of ['API Error: 429 Too Many Requests', 'rate limit exceeded', 'quota exceeded for this org']) {
+    const f = await failOf(callModel('p', { spawnImpl: fakeSpawn([{ code: 1, stderr }]) }));
+    assert.equal(f.kind, 'usage_limit', stderr);
+  }
+  const other = await failOf(callModel('p', { spawnImpl: fakeSpawn([{ code: 1, stderr: 'API Error: 500 internal' }]) }));
+  assert.equal(other.kind, 'other');
+});
+
+test('M3: text is redacted before it is cut (a token across the cut never leaks), and the error message is redacted too', async () => {
+  const tok = `sk-ant-api03-${'k'.repeat(60)}`;
+  const e = await callModel('p', { spawnImpl: fakeSpawn([{ code: 2, stderr: `${'a '.repeat(240)}${tok}` }]) }).catch((x) => x);
+  assert.doesNotMatch(e.message, /sk-ant|kkkkkkkk/);
+  assert.doesNotMatch(describeModelError(e).stderr, /sk-ant|kkkkkkkk/);
+  const r = await personaStep(args, { callModel: async () => 'my password is Sim-pw-12345-9a, not JSON', secrets: new Set(['Sim-pw-12345-9a']) });
+  assert.doesNotMatch(JSON.stringify(r.modelFailures), /Sim-pw-12345-9a/);
+});
+
+test('M2/M4: one retry limit and one failure share, defined once', () => {
+  assert.equal(MODEL_ATTEMPTS, 2);
+  assert.equal(SHARED_SHARE, 0.2);
+  assert.equal(RUN_SHARE, SHARED_SHARE);
+  assert.equal(MODEL_FAIL_PCT, SHARED_SHARE);
+});
+
+const scen = () => JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));
+const sat = (s) => JSON.stringify({ people: [{ name: 'Mina', satisfaction: s, why: 'w', outcomeMet: true, nextStepClear: true }, { name: 'Joe', satisfaction: 5, why: 'w', outcomeMet: true, nextStepClear: true }], findings: [], wrongPerson: [] });
+
+test('I3/M2: the judge makes at most MODEL_ATTEMPTS calls per opinion; unparsable replies are kept (format, redacted reply, problem)', async () => {
+  let n = 0;
+  const r = await judge(join(FX, 'pass-a'), scen(), { callModel: async () => { n++; return `not json from x@y.com #${n}`; } });
+  assert.equal(n, MODEL_ATTEMPTS);
+  assert.equal(r.error, 'judge-unparsable');
+  assert.equal(r.failure.kind, 'format');
+  assert.equal(r.failure.attempts.length, MODEL_ATTEMPTS);
+  for (const a of r.failure.attempts) { assert.equal(a.kind, 'format'); assert.match(a.reply, /^not json from <email>/); assert.ok(a.problem); }
+  let m = 0;
+  const thrown = await judge(join(FX, 'pass-a'), scen(), { callModel: async () => { m++; throw busyErr(); } });
+  assert.equal(m, MODEL_ATTEMPTS, 'a passing error is asked once more, not more');
+  assert.equal(thrown.error, 'judge-failed');
+});
+
+test('I3: a failed second opinion is recorded and a boundary 4 is lowered to 3 (fail closed)', async () => {
+  let n = 0;
+  const r = await judge(join(FX, 'pass-a'), scen(), { callModel: async () => { n++; if (n === 1) return sat(4); throw busyErr(); } });
+  assert.equal(n, 1 + MODEL_ATTEMPTS);
+  assert.equal(r.people.find((p) => p.name === 'Mina').satisfaction, 3);
+  assert.equal(r.people.find((p) => p.name === 'Joe').satisfaction, 5);
+  assert.equal(r.secondOpinionFailure.kind, 'other');
+  const ok = await judge(join(FX, 'pass-a'), scen(), { callModel: async () => sat(4) });
+  assert.equal(ok.people.find((p) => p.name === 'Mina').satisfaction, 4, 'a second opinion that answers keeps the score');
+  assert.equal(ok.secondOpinionFailure, undefined);
+});
+
+test('M5: a run left out for persona model failures (or any run-level unchecked) is not sent to the judge', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-nojudge-'));
+  cpSync(join(FX, 'pass-a'), join(dir, 'pass-a'), { recursive: true });
+  const rp = join(dir, 'pass-a', 'result.json');
+  writeFileSync(rp, JSON.stringify({ ...JSON.parse(readFileSync(rp, 'utf8')), ...UNCHECKED }));
+  let n = 0;
+  const r = await report(dir, { callModel: async () => { n++; return sat(5); } });
+  assert.equal(n, 0);
+  assert.equal(r.scenes['s-pass'], '검증 못 함');
+});
+
+test('I1: windows not signed in and people not prepared make the run unchecked; the report shows them as 검증 못 함', async () => {
+  const cp = { startedAt: 't', elapsedMs: 60e3, stagesDone: 2, stagesTotal: 2, notSignedIn: ['B'], prepared: { reused: true, people: ['A', 'B'], channels: 0, unprepared: [{ person: 'C', email: 'c@example.com', why: 'no account and no company admin sign-in in memory' }] },
+    people: { A: { platform: 'claude', appLang: 'ko', step: 5, verified: true }, B: { platform: 'codex', appLang: 'en', step: 5, verified: true } } };
+  const res = buildResult(cp, { status: 'finished', endedAt: 't2' });
+  assert.deepEqual(res.unchecked.map((u) => u.reason), ['not_signed_in', 'not_prepared']);
+  assert.deepEqual(res.unchecked[0].people, ['B']);
+  assert.ok(!JSON.stringify(res.unchecked).includes('c@example.com'), 'no email in the result');
+  assert.deepEqual(runUnchecked(res).map((u) => u.reason), ['not_signed_in', 'not_prepared']);
+  const v = verdictOf(OKMET, J5, RES({ unchecked: res.unchecked }), null);
+  assert.equal(v.pass, false);
+  assert.ok(v.reasons.some((x) => /로그인/.test(x) && /B/.test(x)), v.reasons.join(', '));
+  assert.ok(v.reasons.some((x) => /준비/.test(x) && /C/.test(x)), v.reasons.join(', '));
+  const unknown = verdictOf(OKMET, J5, RES({ unchecked: [{ reason: 'something_new' }] }), null);
+  assert.equal(unknown.pass, false, 'an unknown unchecked reason fails closed');
+});

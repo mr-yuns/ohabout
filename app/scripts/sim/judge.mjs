@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callModel as defaultCallModel, describeModelError } from './model.mjs';
+import { callModel as defaultCallModel, askModel } from './model.mjs';
 import { loadRun, metrics as computeMetrics, scrub } from './metrics.mjs';
 
 const PROMPT = join(dirname(fileURLToPath(import.meta.url)), 'prompts', 'judge.md');
@@ -74,33 +74,34 @@ function normalize(v) {
   return { people, findings, wrongPerson };
 }
 
-// A call that failed for a passing reason (timeout, other) is made once more; a usage limit is not (it is thrown with its kind).
-async function callOnce(call, prompt, model) {
-  try { return await call(prompt, { model }); } catch (e) {
-    if (describeModelError(e).kind === 'usage_limit') throw e;
-    return call(prompt, { model });
-  }
-}
-async function ask(call, prompt, model) {
-  let text = await callOnce(call, prompt, model);
-  let v = parseJudge(text);
-  if (v) return v;
-  text = await call(`${prompt}\n\nYour previous reply was not valid JSON. Reply again with the JSON object only, no prose and no code fence.`, { model });
-  return parseJudge(text);
+// One opinion with model.mjs askModel (at most MODEL_ATTEMPTS calls): a reply that is not the JSON object is asked again, a passing failure
+// is called again, a usage limit is not. → { value } or { failure } (judge.json keeps why: kind, exit code, short redacted stderr/reply).
+async function opinion(call, prompt, model, secrets) {
+  const r = await askModel({
+    call: (p) => call(p, { model }), prompt, secrets,
+    parse: (raw) => parseJudge(raw) || { problem: 'the reply was not the JSON object asked for' },
+    retryPrompt: () => `${prompt}\n\nYour previous reply was not valid JSON. Reply again with the JSON object only, no prose and no code fence.`,
+  });
+  if (!r.failed) return { value: r.answer };
+  const last = r.failures.at(-1);
+  return { failure: { ...last, attempts: r.failures } };
 }
 
 export async function judge(outDir, scenario, { model = 'fable', callModel = defaultCallModel, secrets = [] } = {}) {
   const prompt = buildPrompt(outDir, scenario, computeMetrics(outDir), { secrets });
-  let first;
-  // A failed judge call keeps why (kind, exit code, short redacted stderr and reply) in judge.json; report.mjs asks again next time.
-  try { first = await ask(callModel, prompt, model); } catch (e) { return { people: [], findings: [], wrongPerson: [], error: 'judge-failed', detail: scrub(e.message), failure: describeModelError(e, secrets) }; }
-  if (!first) return { people: [], findings: [], error: 'judge-unparsable' };
-  // Boundary scores (3 or 4) get a second opinion; keep the lower score.
+  const one = await opinion(callModel, prompt, model, secrets);
+  if (one.failure) {
+    // All calls gave replies in the wrong form: judge-unparsable. A call that failed (usage limit, timeout, other): judge-failed.
+    if (one.failure.attempts.every((a) => a.kind === 'format')) return { people: [], findings: [], error: 'judge-unparsable', failure: { kind: 'format', attempts: one.failure.attempts } };
+    return { people: [], findings: [], wrongPerson: [], error: 'judge-failed', detail: scrub(one.failure.stderr || one.failure.reply || one.failure.kind, secrets), failure: one.failure };
+  }
+  const first = one.value;
+  // Boundary scores (3 or 4) get a second opinion; keep the lower score. A second opinion that cannot be had fails closed: a 4 becomes 3
+  // (it no longer passes), and why is kept (secondOpinionFailure).
   if (first.people.some((p) => p.satisfaction === 3 || p.satisfaction === 4)) {
-    let second = null;
-    try { second = await ask(callModel, prompt, model); } catch { /* keep the first */ }
-    if (second) {
-      const by = new Map(second.people.map((p) => [p.name, p]));
+    const two = await opinion(callModel, prompt, model, secrets);
+    if (two.value) {
+      const by = new Map(two.value.people.map((p) => [p.name, p]));
       for (const p of first.people) {
         const q = by.get(p.name);
         if (!q) continue;
@@ -108,6 +109,9 @@ export async function judge(outDir, scenario, { model = 'fable', callModel = def
         p.outcomeMet = p.outcomeMet && q.outcomeMet;
         p.nextStepClear = p.nextStepClear && q.nextStepClear;
       }
+    } else {
+      first.secondOpinionFailure = two.failure;
+      for (const p of first.people) if (p.satisfaction === 4) p.satisfaction = 3;
     }
   }
   return first;

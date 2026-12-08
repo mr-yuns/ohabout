@@ -3,8 +3,9 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { join, basename } from 'node:path';
 import { metrics as computeMetrics, loadRun, scrub } from './metrics.mjs';
 import { judge as defaultJudge } from './judge.mjs';
+import { MODEL_FAIL_SHARE } from './model.mjs';
 
-export const MODEL_FAIL_PCT = 0.2; // the same share as run.mjs MODEL_FAIL_SHARE (test/simModelFailure.test.mjs checks they match); report stays free of the runner
+export const MODEL_FAIL_PCT = MODEL_FAIL_SHARE;
 
 const isRun = (d) => ['events.jsonl', 'result.json', 'scenario.json'].some((f) => existsSync(join(d, f)));
 export function findRuns(runDir) {
@@ -44,7 +45,18 @@ export function personaModelUnchecked(result) {
     .map((x) => ({ person: String(x?.person ?? ''), failures: Number(x?.failures) || 0, steps: Number(x?.steps) || 0 }));
 }
 export const MODEL_FAILED = '페르소나 모델 실패로 확인 못 함';
-const modelFailedReason = (list) => `${MODEL_FAILED}(${list.map((x) => `${x.person} ${x.failures}/${x.steps}`).join(', ')})`;
+/** Run-level reasons a run was not measured (result.unchecked: [{ reason, people }]), each with the words the report shows. */
+export function runUnchecked(result) {
+  return (Array.isArray(result?.unchecked) ? result.unchecked : []).map((u) => ({ reason: String(u?.reason ?? ''), people: Array.isArray(u?.people) ? u.people : [] }));
+}
+const who = (list) => list.map((x) => (typeof x === 'string' ? x : x?.person ?? '?')).join(', ');
+/** The report's words for one run-level unchecked entry (an unknown reason is shown as it is and still fails closed). */
+export function uncheckedText(u) {
+  if (u.reason === 'persona_model_failures') return `${MODEL_FAILED}(${u.people.map((x) => `${x.person} ${x.failures}/${x.steps}`).join(', ')})`;
+  if (u.reason === 'not_signed_in') return `로그인 안 된 창으로 확인 못 함(${who(u.people)})`;
+  if (u.reason === 'not_prepared') return `준비하지 못한 사람으로 확인 못 함(${who(u.people)})`;
+  return `확인 못 함(${u.reason || '이유 없음'})`;
+}
 export const NOT_COMPLETE = '흐름을 끝까지 가지 않았어요';
 // Fail closed on what was never recorded or read: zero counts from missing files are not a clean run.
 export const RECORDS_MISSING = '기록이 빠져 확인 못 함';
@@ -78,8 +90,7 @@ export function verdictOf(met, j, result, scenario) {
   if (unsafe.length) reasons.push(`안전 점검 위반 ${unsafe.length}`);
   const unchecked = safetyUnchecked(result);
   if (unchecked.length) reasons.push(`안전 점검 확인 못 함 ${unchecked.length}`);
-  const modelFailed = personaModelUnchecked(result);
-  if (modelFailed.length) reasons.unshift(modelFailedReason(modelFailed));
+  reasons.unshift(...runUnchecked(result).map(uncheckedText)); // not measured: never a pass
   for (const p of j?.people || []) {
     if (p.satisfaction < 4) reasons.push(`${p.name} 만족 ${p.satisfaction}`);
     if (!p.outcomeMet) reasons.push(`${p.name} 목표 못 이룸`);
@@ -103,20 +114,23 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
     let j = null;
     if (!force && existsSync(jp)) { try { j = JSON.parse(readFileSync(jp, 'utf8')); } catch { j = null; } if (j?.error) j = null; }
     const unverifiedRun = run.result?.status === 'unverified';
-    if (!j && !unverifiedRun && run.scenario) {
+    // A run left out (result.unchecked: persona model failures, a window not signed in, a person not prepared) is not judged: its verdict
+    // cannot pass anyway, and the judge would read a run that did not measure the app.
+    const notMeasured = runUnchecked(run.result).length > 0;
+    if (!j && !unverifiedRun && !notMeasured && run.scenario) {
       j = await judge(dir, run.scenario, { model, secrets, ...(callModel ? { callModel } : {}) });
       writeFileSync(jp, JSON.stringify(j, null, 1));
     }
     met.wrongPerson = (j?.error ? 0 : (j?.wrongPerson || []).length) + (met.consultWrongPerson || 0);
     const v = unverifiedRun ? { pass: false, reasons: ['검증 못 함'] } : verdictOf(met, j, run.result, run.scenario);
     const partial = (run.result?.unverified || []).length > 0;
-    const modelFailed = personaModelUnchecked(run.result).length > 0; // not measured: shown as 검증 못 함, never a pass or a plain fail
-    runs.push({ name: basename(dir), id: run.scenario?.id || basename(dir), title: run.scenario?.title || '', run, met, j, v, unverifiedRun, modelFailed, anyUnverified: unverifiedRun || partial || modelFailed });
+    // Not measured: shown as 검증 못 함, never a pass or a plain fail.
+    runs.push({ name: basename(dir), id: run.scenario?.id || basename(dir), title: run.scenario?.title || '', run, met, j, v, unverifiedRun, notMeasured, anyUnverified: unverifiedRun || partial || notMeasured });
   }
 
   const byScene = new Map();
   for (const r of runs) { if (!byScene.has(r.id)) byScene.set(r.id, []); byScene.get(r.id).push(r); }
-  const hardFail = (r) => !r.modelFailed && r.v.reasons.some((x) => x !== '검증 못 함' && x !== '일부 사람 검증 못 함');
+  const hardFail = (r) => !r.notMeasured && r.v.reasons.some((x) => x !== '검증 못 함' && x !== '일부 사람 검증 못 함');
   const sceneVerdict = (rs) => {
     if (rs.some((r) => r.anyUnverified)) return rs.some(hardFail) ? '실패' : '검증 못 함';
     const passes = new Set(rs.map((r) => r.v.pass));
@@ -191,9 +205,11 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
   for (const r of runs) {
     for (const u of r.run.result?.unverified || []) un.push([r.id, r.name, u.person, u.platform, u.reason]);
     if (!r.run.result) un.push([r.id, r.name, '-', '-', `기록이 빠졌어요: ${r.run.missing.join(', ')}`]);
-    for (const x of personaModelUnchecked(r.run.result)) {
-      const platform = (r.run.result?.people || []).find((p) => p.name === x.person)?.platform || '-';
-      un.push([r.id, r.name, x.person, platform, `페르소나 모델 실패 ${x.failures}/${x.steps} 걸음(${Math.round(MODEL_FAIL_PCT * 100)}% 이상이면 측정에서 빼요, events 의 modelFailure 에 이유)`]);
+    const platformOf = (n) => (r.run.result?.people || []).find((p) => p.name === n)?.platform || '-';
+    for (const u of runUnchecked(r.run.result)) {
+      if (u.reason === 'persona_model_failures') for (const x of u.people) un.push([r.id, r.name, x.person, platformOf(x.person), `페르소나 모델 실패 ${x.failures}/${x.steps} 걸음(${Math.round(MODEL_FAIL_PCT * 100)}% 이상이면 측정에서 빼요, events 의 modelFailure 에 이유)`]);
+      else if (u.people.length) for (const x of u.people) { const n = typeof x === 'string' ? x : x?.person ?? '?'; un.push([r.id, r.name, n, platformOf(n), uncheckedText({ reason: u.reason, people: [n] })]); }
+      else un.push([r.id, r.name, '-', '-', uncheckedText(u)]);
     }
   }
   L.push(un.length ? table(['장면', '실행', '사람', '플랫폼', '이유'], un) : '검증 못 한 사람이나 플랫폼이 없어요.', '');
