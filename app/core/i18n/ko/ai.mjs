@@ -96,7 +96,7 @@ export default {
   wide: {
     open: '넓게 보기',
     tip: '에이전트 탭에서 이 작업 공간을 크게 열어요',
-    none: '아직 넓게 열 세션이 없어요. 먼저 한 번 보내 보세요.',
+    none: '아직 넓게 열 작업이 없어요. 먼저 한 번 보내 보세요.',
   },
   toolExit: '종료 {code}',
   approval: {

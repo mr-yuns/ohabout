@@ -102,7 +102,7 @@ test('3 끝난 승인 창·선택 질문·입력 요청: 끝난 까닭(abort·an
   assert.equal(remainSoon(now + 60e3, now), true);
   assert.equal(remainSoon(0, now), false);
   const choice = read('src/dialogs/ChoiceDialog.jsx');
-  assert.match(choice, /<b>\{title\}<\/b><\/div>/);
+  assert.match(choice, /<b>\{title\}<\/b>(<DockPager \/>)?<\/div>/);
   assert.match(choice, /foot=\{buttons\}>/);
 });
 
