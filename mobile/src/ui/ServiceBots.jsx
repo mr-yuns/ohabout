@@ -1059,7 +1059,7 @@ export function ConnectionsPage({ room, toast, onBack }) {
     <div className="screen">
       <Header title={t('settings.nav.connections')} onBack={onBack} />
       <div className="scroll grouped svc-conn-page">
-        <AgentConnections room={room} />
+        {room.remote ? <AgentConnections room={room} /> : null}
         {error ? <p className="inline-error" role="alert">{error}</p> : null}
         {!data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
         {data ? (
