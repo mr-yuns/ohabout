@@ -3,13 +3,13 @@
 // git 은 메인 프로세스가 그 범위의 폴더에서만 돌리고(electron/gitReview.mjs, api.reviewList·reviewDiff·reviewAct), 이 창은 폴더 번호·경로·묶음 번호·지문만 보냅니다.
 // 되돌리기는 메인의 확인 창을 거칩니다. 줄 의견은 범위마다 기억했다가(lib/review.js) 한 번에 평범한 글로 보냅니다(일하는 중이면 줄을 섬).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BusyButton, Icon, IconButton, LoadingText, Select, SplitHandle, useEscape } from '../ui.jsx';
+import { BusyButton, Icon, IconButton, LoadingText, Menu, MenuItem, Select, SplitHandle, useEscape } from '../ui.jsx';
 import { MiniSeg } from './MiniSeg.jsx';
 import FilePreview from './FilePreview.jsx';
 import { DiffCount, DiffText } from './AiParts.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { num } from '../lib/format.js';
-import { REVIEW_CAN, REVIEW_SCOPES, REVIEW_SHORTCUT, REVIEW_W, addReviewComment, clampReviewWidth, fileBadges, hunkText, readReviewWidth, removeReviewComment, reviewRequestText, setReviewComments, splitPath, turnFiles, useReviewComments, writeReviewWidth } from '../lib/review.js';
+import { REVIEW_CAN, REVIEW_SCOPES, REVIEW_SHORTCUT, REVIEW_W, addReviewComment, clampReviewWidth, fileActions, fileBadges, hunkText, readReviewWidth, removeReviewComment, reviewRequestText, setReviewComments, splitPath, turnFiles, useReviewComments, writeReviewWidth } from '../lib/review.js';
 import './review.css';
 
 const AUTO_OPEN = 6; // 파일이 이만큼 이하면 처음에 모두 펼쳐 diff 를 보여 줘요
@@ -253,6 +253,20 @@ function FileBlock({ f, g, can, open, diff, onToggle, onAct, onOpenFile, comment
   const { t } = useT();
   const { dir, name } = splitPath(f.path);
   const badges = fileBadges(f);
+  // 동작이 둘 이상이면 넓은 칸에서는 모두 줄에, 좁은 칸에서는 첫 동작만 보이고 나머지는 ⋯ 메뉴(review.css 의 container query)
+  const actions = fileActions(f, can, !!onOpenFile);
+  const [more, setMore] = useState(null);
+  const label = { stage: t('review.stage'), unstage: t('review.unstage'), revert: t('review.revert'), open: t('review.openFile') };
+  const act = {
+    stage: () => onAct({ action: 'stage', path: f.path }), unstage: () => onAct({ action: 'unstage', path: f.path }),
+    revert: () => onAct({ action: 'revert', path: f.path }), open: () => onOpenFile(),
+  };
+  const run = {
+    stage: <BusyButton key="stage" className="link-btn" onClick={act.stage}>{label.stage}</BusyButton>,
+    unstage: <BusyButton key="unstage" className="link-btn" onClick={act.unstage}>{label.unstage}</BusyButton>,
+    revert: <BusyButton key="revert" className="link-btn review-danger" onClick={act.revert}>{label.revert}</BusyButton>,
+    open: <button key="open" type="button" className="link-btn" onClick={onOpenFile}>{label.open}</button>,
+  };
   return (
     <div className={`review-file${open ? ' open' : ''}`}>
       <div className="review-file-head">
@@ -264,12 +278,17 @@ function FileBlock({ f, g, can, open, diff, onToggle, onAct, onOpenFile, comment
           <DiffCount added={f.added} removed={f.removed} />
         </button>
         <div className="review-file-tools">
-          {can.stage && f.unstaged && <BusyButton className="link-btn" onClick={() => onAct({ action: 'stage', path: f.path })}>{t('review.stage')}</BusyButton>}
-          {can.unstage && f.staged && <BusyButton className="link-btn" onClick={() => onAct({ action: 'unstage', path: f.path })}>{t('review.unstage')}</BusyButton>}
-          {can.revert && <BusyButton className="link-btn review-danger" onClick={() => onAct({ action: 'revert', path: f.path })}>{t('review.revert')}</BusyButton>}
-          {onOpenFile && f.status !== 'deleted' && <button type="button" className="link-btn" onClick={onOpenFile}>{t('review.openFile')}</button>}
+          {actions.map((a) => run[a])}
+          {actions.length > 1 && (
+            <IconButton className="review-file-more" label={t('review.moreActions')} aria-haspopup="menu" aria-expanded={!!more} onClick={(e) => setMore(more ? null : e.currentTarget)}><Icon.More size={14} /></IconButton>
+          )}
         </div>
       </div>
+      {more && (
+        <Menu anchor={more} align="right" width={180} label={t('review.moreActions')} onClose={() => setMore(null)}>
+          {actions.slice(1).map((a) => <MenuItem key={a} danger={a === 'revert'} onClick={() => { setMore(null); act[a](); }}>{label[a]}</MenuItem>)}
+        </Menu>
+      )}
       {open && (
         <div className="review-file-body">
           {!diff || (diff.loading && !diff.parts) ? <p className="review-hint"><LoadingText text={t('review.loading')} /></p>

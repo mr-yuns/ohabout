@@ -5,6 +5,7 @@
 .review.review-overlay { position: absolute; top: 0; right: 0; bottom: 0; z-index: 15; max-width: 92%; box-shadow: var(--shadow-pop); }
 .review.review-sheet { position: absolute; top: var(--head-h); right: 0; bottom: 0; left: 0; z-index: 16; max-width: none; border-left: 0; border-top: 1px solid var(--line); }
 .review > .split-handle.right { left: -4px; }
+.review { container-type: inline-size; container-name: review; }
 .review-head { height: var(--tab-h); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 var(--head-pad); border-bottom: 1px solid var(--line-soft); }
 .review-sheet .review-head { height: 44px; }
 .review-head h2 { font-size: var(--fs-lg); font-weight: 600; }
@@ -40,6 +41,12 @@
 .review-file-tools { flex: none; display: flex; align-items: center; gap: 0; opacity: 0; transition: opacity var(--dur-fast); }
 .review-file-head:hover .review-file-tools, .review-file-head:focus-within .review-file-tools, .review-file.open .review-file-tools { opacity: 1; }
 .review-file-tools .link-btn { height: 22px; padding: 0 5px; font-size: var(--fs-xs); }
+.review-file-tools .review-file-more { display: none; width: 22px; height: 22px; }
+/* 좁은 칸: 첫 동작(보통 [스테이지])만 보이고 나머지는 ⋯ 메뉴로 */
+@container review (max-width: 560px) {
+  .review-file-tools > :nth-child(n+2):not(.review-file-more) { display: none; }
+  .review-file-tools .review-file-more { display: inline-flex; }
+}
 .review-file-body { padding: 2px 0 8px 18px; }
 .review-part + .review-part { margin-top: 6px; }
 .review-part-label { margin: 4px 0 2px; color: var(--sub); font-size: var(--fs-xs); font-weight: 600; }

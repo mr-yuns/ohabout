@@ -57,6 +57,19 @@ export function splitPath(path) {
 /** 묶음 하나를 DiffText 가 읽는 글로(머리 줄 + 본문) */
 export const hunkText = (h) => [h.header, ...(h.lines || [])].join('\n');
 
+/**
+ * 파일 줄의 동작을 보여 줄 차례대로(스테이지 · 스테이지 취소 · 되돌리기 · 열기). 좁은 칸에서는 첫 것만 보이고 나머지는 ⋯ 메뉴로 들어가요.
+ * @returns {('stage'|'unstage'|'revert'|'open')[]}
+ */
+export function fileActions(f, can, canOpen) {
+  const out = [];
+  if (can.stage && f.unstaged) out.push('stage');
+  if (can.unstage && f.staged) out.push('unstage');
+  if (can.revert) out.push('revert');
+  if (canOpen && f.status !== 'deleted') out.push('open');
+  return out;
+}
+
 /** 파일 상태 표시(새 파일·삭제됨·이름 바뀜·바이너리) 키 */
 export function fileBadges(f) {
   const out = [];

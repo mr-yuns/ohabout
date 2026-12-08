@@ -107,6 +107,13 @@ test('창 열림·⌘⌥B·줄 의견 기억: 범위마다, 닫아도 의견은 
   assert.ok(SESSION_SHORTCUTS.some(([k, label]) => k === '⌘⌥B' && label === '변경 사항 창 열기·닫기'));
   assert.equal(m.splitPath('src/deep/a.js').name, 'a.js');
   assert.deepEqual(m.fileBadges({ status: 'untracked', binary: true }), ['added', 'binary']);
+  // 파일 줄의 동작 차례: 좁은 칸에서는 첫 동작만 보이고 나머지는 ⋯ 메뉴
+  const all = m.REVIEW_CAN.uncommitted;
+  assert.deepEqual(m.fileActions({ unstaged: true, staged: true, status: 'modified' }, all, true), ['stage', 'unstage', 'revert', 'open']);
+  assert.deepEqual(m.fileActions({ unstaged: false, staged: true, status: 'modified' }, all, true), ['unstage', 'revert', 'open']);
+  assert.deepEqual(m.fileActions({ unstaged: true, status: 'deleted' }, all, true), ['stage', 'revert'], '삭제된 파일은 열 수 없음');
+  assert.deepEqual(m.fileActions({ staged: true, status: 'modified' }, m.REVIEW_CAN.staged, false), ['unstage']);
+  assert.deepEqual(m.fileActions({ unstaged: true, status: 'modified' }, m.REVIEW_CAN.branch, true), ['open']);
 });
 
 // ---------- 그린 모양
