@@ -335,7 +335,7 @@ test('저장소 설정이 고른 필터·외부 diff 를 돌리지 않음', T, a
 test('reviewRevertText: 질문 한 줄 + "되돌릴 수 없어요", 새 파일이면 휴지통 줄, 빨간 [되돌리기] (ko·en)', () => {
   try {
     const f = reviewRevertText({ kind: 'file', name: 'src/deep/cart.js', fresh: true });
-    assert.equal(f.message, '‘cart.js’의 변경을 되돌릴까요?\n되돌릴 수 없어요.\n새 파일은 휴지통으로 옮겨요.');
+    assert.equal(f.message, '‘deep/cart.js’의 변경을 되돌릴까요?\n되돌릴 수 없어요.\n새 파일은 휴지통으로 옮겨요.', '위 폴더 한 단계까지');
     assert.deepEqual([f.approve, f.danger], ['되돌리기', true]);
     assert.equal(reviewRevertText({ kind: 'hunk', name: 'a.js' }).message, '‘a.js’에서 이 부분을 되돌릴까요?\n되돌릴 수 없어요.');
     assert.equal(reviewRevertText({ kind: 'all', n: 3 }).message.split('\n')[0], '파일 3개의 변경을 모두 되돌릴까요?');
