@@ -898,7 +898,7 @@ export class KeyVault extends Emitter {
       if (!Number.isSafeInteger(s?.spaceId) || s.spaceId <= 0) continue;
       const members = idSet(s.members);
       const current = version(s.version);
-      spaces.set(s.spaceId, { version: current, stale: current !== null && !!s.stale, isDefault: !!s.isDefault, members });
+      spaces.set(s.spaceId, { version: current, stale: current !== null && !!s.stale, isDefault: !!s.isDefault, orgHome: !!s.orgHome, members });
       const have = this.spaceKeys.get(s.spaceId) || new Map();
       this.spaceKeys.set(s.spaceId, have);
       const rows = rowsOf(s.keys, current).map((k) => ({
@@ -1151,9 +1151,9 @@ export class KeyVault extends Emitter {
     const pin = this.#pin(req.userId, bundle);
     if (pin === 'bad') return;
     const tk = tkey(req.kind, req.targetId);
-    // 서버에서 정상 가입·활성화와 첫 공개 열쇠를 확인한 기본 공간에만 적용합니다.
+    // 서버에서 정상 가입·활성화와 첫 공개 열쇠를 확인한 기본 공간과, 그 사람 회사의 기본 워크스페이스(회사 가입자는 모두 자동으로 들어감)에만 적용합니다.
     const space = req.kind === 'space' ? this.spaces.get(req.targetId) : null;
-    const signupGrant = req.signupGrant === true && space?.isDefault === true &&
+    const signupGrant = req.signupGrant === true && (space?.isDefault === true || space?.orgHome === true) &&
       space.members.has(req.userId) && space.members.has(this.me.userId) && pin !== 'changed';
     const have = (req.kind === 'space' ? this.spaceKeys : this.roomKeys).get(req.targetId) || new Map();
     const missing = (Array.isArray(req.missing) ? req.missing.slice(0, MAX_ROWS) : []).filter((v) => have.has(v));

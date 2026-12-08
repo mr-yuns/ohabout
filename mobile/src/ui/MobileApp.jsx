@@ -30,7 +30,8 @@ import { shownRooms } from '@core/displayNames.mjs';
 import { ALL_GROUP } from '@app/lib/chatGroups.js';
 import { applyLocale, lastLocale, resolvePhoneLocale } from './locale.js';
 import { readSpaceSel, resolveSpace, writeSpaceSel } from './workspace.js';
-import { visibleInSpace } from '@app/lib/spaceGroups.js';
+import { dmSpaceOf, visibleInSpace } from '@app/lib/spaceGroups.js';
+import { OrgHomeGate } from './OrgHome.jsx';
 import { readRecent, rememberRecent, tabCounts, writeRecent } from './navLists.js';
 import { pushRoute, svcAskFor } from './pushRoute.js';
 import { askViewedRoom } from './ask.js';
@@ -326,13 +327,13 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const openRoom = useCallback((roomId, { threadId = null, focusId = null, answering = false, fresh = false, spaceId = null } = {}) => {
     const id = Number(roomId);
     if (!id) return;
-    // 다른 워크스페이스의 방이어도 막지 않고 엽니다. Mac 처럼 목록은 그 방이 속한 워크스페이스로 맞춥니다(DM 은 전체 워크스페이스).
+    // 다른 워크스페이스의 방이어도 막지 않고 엽니다. Mac 처럼 목록은 그 방이 속한 워크스페이스로 맞춥니다(DM 은 전체 워크스페이스, 회사 전용 계정은 상대가 있는 워크스페이스).
     const target = roomsRef.current.find((r) => r.id === id);
     if (spaceId) setSpace(spaceId);
     else if (target) {
       const list = spacesRef.current;
       const cur = resolveSpace(list, spaceSelRef.current);
-      if (cur && !visibleInSpace(target, cur)) setSpace((target.dm ? list.find((s) => s.isDefault) : list.find((s) => s.id === target.spaceId))?.id ?? null);
+      if (cur && !visibleInSpace(target, cur)) setSpace((target.dm ? dmSpaceOf(target, list) : list.find((s) => s.id === target.spaceId))?.id ?? null);
     }
     const add = [entry('room', { roomId: id, focusId: threadId || focusId })];
     if (threadId) add.push(entry('thread', { roomId: id, threadId: Number(threadId), focusId, answering }));
@@ -480,6 +481,9 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
               openRoom(roomId, { spaceId, fresh: true });
             })}
           />
+          {/* 회사 기본 워크스페이스(OrgHome.jsx): 대표 회사 관리자가 아직 정하지 않았으면 꼭 정하게 해요(닫는 길 없음). 처음 설정 중에는 끝난 뒤에 떠요. */}
+          {!setupOpen && org?.me?.orgRole === 'main' && org.isPublic !== true && 'homeSpace' in org && !org.homeSpace
+            ? <OrgHomeGate room={room} org={org} toast={toast} onDone={() => refreshAll()} /> : null}
           {setupOpen ? <Setup key={`${setupOpen.flow}-${setupOpen.replay}`} room={room} push={push} user={user} shared={shared.values} setShared={shared.set} flow={setupOpen.flow} step={setupOpen.step} onUser={setUser} onProgress={(p) => setupProgress({ ...p, info: p.info })} onFinish={setupFinish} toast={toast} /> : null}
           {toastNode}
           {mdImage ? <ImageViewer src={mdImage.src} alt={mdImage.name} onClose={closeImage} /> : null}

@@ -506,6 +506,8 @@ function selfUserBase(u) {
     domain: domainOf(u.email), orgAdmin: !!u.org_admin, orgRole: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, orgAdminCandidate: !!u.org_admin_candidate, approvalBy: u.approval_by || null,
     // selfHidden: 내가 스스로 구성원 목록에서 숨었는지(PUT /api/me/directory-hidden). 관리자가 숨긴 것은 알리지 않아요(hiddenMark).
     selfHidden: !!(u.directory_hidden & HIDDEN_SELF),
+    // companyOnly: 회사 전용 계정인지(전체 워크스페이스 구성원이 아니고 회사 워크스페이스 트리 안에서만 씀).
+    companyOnly: !!u.org_only,
     // 이 서버가 아는 기능(앱이 새 경로를 쓸지 정함). personalBot: 사람의 봇 별칭(/api/me/bot)·대화별 남이 부르기·사용 기록(docs/features.md "봇")
     // sealed: 나만 읽는 잠긴 값(/api/me/sealed, 방 기억) · botPlatform: 봇 기본 플랫폼과 대화별 고정(PUT /api/me/bot { platform }, /api/me/bot/unpin)
     // botChain: 봇끼리 부르기(meta.botHop·[이어 하기]·[멈추기]·대화 설정 botChain)
@@ -1305,6 +1307,8 @@ export function createRoomServer({
     spaceAdminCount: db.prepare(`SELECT COUNT(*) AS n FROM space_members sm JOIN users u ON u.id = sm.user_id WHERE sm.space_id = ? AND sm.is_admin = 1 AND u.status = 'active'`),
     addSpaceMember: db.prepare('INSERT OR IGNORE INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, ?, ?)'),
     setSpaceAdmin: db.prepare('UPDATE space_members SET is_admin = ? WHERE space_id = ? AND user_id = ?'),
+    // 관리자를 넘겨받을 사람: 그 공간에 가장 먼저 들어온, 쓸 수 있는 다른 사람 계정(봇 방 계정 제외)
+    spaceHeir: db.prepare(`SELECT sm.user_id FROM space_members sm JOIN users u ON u.id = sm.user_id WHERE sm.space_id = ? AND sm.user_id != ? AND u.status = 'active' AND u.bot_room IS NULL ORDER BY sm.joined_at, sm.user_id LIMIT 1`),
     removeSpaceMember: db.prepare('DELETE FROM space_members WHERE space_id = ? AND user_id = ?'),
     spaceRoomCount: db.prepare("SELECT COUNT(*) AS n FROM rooms WHERE space_id = ? AND kind != 'dm'"),
     spaceRoomIds: db.prepare('SELECT id FROM rooms WHERE space_id = ?'),
@@ -1415,6 +1419,19 @@ export function createRoomServer({
     returnCompanyApplicants: db.prepare(`UPDATE users SET approval_by = 'app', org_admin_candidate = 0 WHERE status = 'pending' AND approval_by = 'org' AND ${DOMAIN_SQL} = ?`),
     orgPending: db.prepare(`SELECT * FROM users WHERE status = 'pending' AND approval_by = 'org' AND ${DOMAIN_SQL} = ? ORDER BY created_at, id`),
     orgSettings: db.prepare('SELECT * FROM org_settings WHERE domain = ?'),
+    setOrgHome: db.prepare(`INSERT INTO org_settings (domain, auto_approve, updated_at, updated_by, home_space) VALUES (?, 0, ?, ?, ?)
+      ON CONFLICT(domain) DO UPDATE SET home_space = excluded.home_space, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+    setOrgCompanyOnly: db.prepare(`INSERT INTO org_settings (domain, auto_approve, updated_at, updated_by, company_only) VALUES (?, 0, ?, ?, ?)
+      ON CONFLICT(domain) DO UPDATE SET company_only = excluded.company_only, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+    setOrgOnly: db.prepare('UPDATE users SET org_only = ? WHERE id = ?'),
+    // 회사 전용 가입을 켤 때 함께 제한할 기존 계정: 회사 관리자(대표·서브)와 앱 관리자, 봇은 빼요.
+    orgScopeTargets: db.prepare(`SELECT * FROM users WHERE status != 'deleted' AND bot_room IS NULL AND is_admin = 0 AND org_admin = 0 AND org_only = 0 AND ${DOMAIN_SQL} = ? ORDER BY id`),
+    // 회사 기본 워크스페이스에 넣을 그 회사 계정(지운 계정·봇 빼고)
+    orgAccounts: db.prepare(`SELECT * FROM users WHERE status != 'deleted' AND bot_room IS NULL AND ${DOMAIN_SQL} = ? ORDER BY id`),
+    // 두 사람이 함께 쓰는 워크스페이스(전체 워크스페이스·지운 공간 빼고)
+    sharedTeamSpaceIds: db.prepare(`SELECT a.space_id AS id FROM space_members a JOIN space_members b ON b.space_id = a.space_id JOIN spaces s ON s.id = a.space_id
+      WHERE a.user_id = ? AND b.user_id = ? AND s.is_default = 0 AND s.deleted_at IS NULL ORDER BY a.space_id`),
+    moveRoomSpace: db.prepare('UPDATE rooms SET space_id = ? WHERE id = ?'),
     hiddenUsers: db.prepare('SELECT id, email, is_admin FROM users WHERE directory_hidden != 0'),
     setDirectoryHidden: db.prepare('UPDATE users SET directory_hidden = ? WHERE id = ?'), // 두 표시를 더한 값(HIDDEN_ADMIN·HIDDEN_SELF)
     setOrgSettings: db.prepare(`INSERT INTO org_settings (domain, auto_approve, updated_at, updated_by) VALUES (?, ?, ?, ?)
@@ -1509,12 +1526,17 @@ export function createRoomServer({
     const proof = signupProof(proofKey, user.status, spaceId, user);
     q.insertSignupDefaultGrant.run(user.id, spaceId, user.public_key, user.sign_public_key, proof, now());
   };
+  // 가입 증명은 전체 워크스페이스 번호에 묶여 있어요. 같은 증명으로 그 사람 회사의 기본 워크스페이스 열쇠도 묻지 않고 건네요
+  // (회사 가입자는 모두 회사 기본 워크스페이스에 자동으로 들어가요. 회사 전용 계정은 전체 워크스페이스 구성원이 아니어도 증명은 남겨 둬요).
   const verifiedSignupGrant = (spaceId, user, phase = 'active') => {
-    if (!proofKey || user.must_change || user.status !== phase || !q.space.get(spaceId)?.is_default) return false;
+    if (!proofKey || user.must_change || user.status !== phase) return false;
+    const target = q.space.get(spaceId);
+    if (!target || target.deleted_at) return false;
     const row = q.signupDefaultGrant.get(user.id);
-    return !!row && !row.revoked_at && row.space_id === spaceId &&
-      row.public_key === user.public_key && row.sign_public_key === user.sign_public_key &&
-      matchesSignupProof(row.proof, signupProof(proofKey, phase, spaceId, user));
+    if (!row || row.revoked_at || !q.space.get(row.space_id)?.is_default) return false;
+    const fits = target.is_default ? row.space_id === spaceId : (!!orgOf(user) && orgHomeId(orgOf(user)) === spaceId);
+    return fits && row.public_key === user.public_key && row.sign_public_key === user.sign_public_key &&
+      matchesSignupProof(row.proof, signupProof(proofKey, phase, row.space_id, user));
   };
 
   // ---------- 실시간 중계 ----------
@@ -2060,10 +2082,13 @@ export function createRoomServer({
     const peer = q.dmPeer.get(room.id, userId);
     return peer ? { userId: peer.id, name: peer.name, ...profileOf(peer) } : { userId: null, name: locale ? i18nFor(locale).t('server.dm.unknownPeer') : '(알 수 없음)' }; // hangul-ok: 옛 앱·다른 사람 기기로 가는 값은 한국어 그대로(새 앱은 displayNames 가 그림)
   }
+  // 1:1 대화를 더 이어 갈 수 없는지: 서로 차단했거나, 상대가 회사 전용 계정이라 이 대화가 있는 공간에 없을 때(회사 밖 사람과의 대화)예요.
   function dmContactBlocked(room, userId) {
     if (!isDm(room) || !room.dm_key) return false;
     const [a, b] = room.dm_key.split(':').map(Number);
-    return !!q.pairBlocked.get(userId, userId === a ? b : a);
+    const peer = userId === a ? b : a;
+    if (q.pairBlocked.get(userId, peer)) return true;
+    return !!q.userById.get(peer)?.org_only && !q.spaceMemberRow.get(room.space_id, peer);
   }
   const dmUnavailable = () => new HttpError(409, 'dm_unavailable', 'errors.dm_unavailable');
   const titleFor = (room, userId, locale = null) => (isDm(room) ? dmOf(room, userId, locale).name : room.title);
@@ -2124,7 +2149,11 @@ export function createRoomServer({
   }
   // 서버 관리자의 차단 스위치: 끄면 어느 방도 질문 조사 때 방의 최근 대화를 참고하지 않습니다(기본은 허용, 방마다 따로 켜야 동작).
   const questionContextAllowed = () => q.metaGet.get('question_context_allowed')?.value !== '0';
-  const adminSettings = () => ({ signupApproval: signupApproval(), questionContextAllowed: questionContextAllowed(), allowedDomain, publicMode, pendingUsers: q.pendingUsers.get().n });
+  // 공용 메일(gmail·naver 같은 PUBLIC_EMAIL_DOMAINS) 가입을 앱 관리자 승인 없이 바로 들이기(기본 꺼짐). 메일 인증번호를 받는 서버에서만 켜져요
+  // (주소의 주인인지 확인한 가입만 바로 들어와요). 공용 메일은 회사가 아니라 회사 관리자도 생기지 않아요.
+  const publicMailAuto = () => !!signupCode && q.metaGet.get('public_mail_auto')?.value === '1';
+  const adminSettings = () => ({ signupApproval: signupApproval(), questionContextAllowed: questionContextAllowed(), allowedDomain, publicMode, pendingUsers: q.pendingUsers.get().n,
+    publicMailAuto: publicMailAuto(), publicMailAutoAvailable: !!signupCode });
 
   // ---------- 계정 ----------
   // client·device: 로그인한 앱이 알려 준 기기 종류('mac'·'mobile')와 이름(기기 목록에 보임). 폰 세션은 14일 뒤 끝나고, 쓸 때마다 늘어납니다.
@@ -2374,9 +2403,14 @@ export function createRoomServer({
     // 회사 대표가 있는 회사가 '승인 없이 바로 가입'을 골랐으면, 메일 인증번호를 거친 가입은 바로 들어옵니다(대표가 없는 회사는 앱 관리자 승인 그대로).
     // 대표가 사용 중지(disabled)면 바로 가입도 멈춰요(q.orgAdmin 은 쓰는 계정의 대표만 찾음).
     const orgAuto = companyJoin && !!codeKey && !!q.orgAdmin.get(joinOrg) && orgAutoApprove(joinOrg);
-    const active = first || orgAuto || (!companyJoin && !signupApproval());
+    // 공용 메일 바로 가입: 앱 관리자가 켜 두었고 메일 인증번호를 확인한 가입이면 승인 없이 들어와요.
+    const publicAuto = !first && !joinOrg && !!codeKey && publicMailAuto();
+    const active = first || orgAuto || publicAuto || (!companyJoin && !signupApproval());
+    // 회사 전용 가입을 켠 회사의 새 가입자는 회사 전용 계정이에요(전체 워크스페이스에 넣지 않음).
+    const orgOnlyJoin = companyJoin && orgCompanyOnly(joinOrg);
     q.insertUser.run(email, name, cleanTitle(b.title), login.hash, login.salt, login.n, pair.publicKey, pair.encPrivateKey, pair.signPublicKey, pair.encSignKey, active ? 'active' : 'pending', first ? 1 : 0, now());
     if (codeKey) q.dropSignupCode.run(codeKey);
+    if (orgOnlyJoin) q.setOrgOnly.run(1, q.userByEmail.get(email).id);
     let user = q.userByEmail.get(email);
     // 새 계정 표시: 처음 설정을 아직 끝내지 않은 계정으로 적어 둡니다. 이 키가 없는 계정은 앱이 기존 계정으로 보고 처음 설정을 띄우지 않아요(app/core/onboarding.mjs).
     q.putUserSetting.run(user.id, 'onboarding', JSON.stringify(cleanSetting('onboarding', { done: false }).value), now());
@@ -2389,19 +2423,21 @@ export function createRoomServer({
       q.setApproval.run(!org || !orgAdmin ? 'app' : 'org', org && !orgAdmin && !q.orgHasMembers.get(org) ? 1 : 0, user.id);
       user = q.userById.get(user.id);
     }
-    // 가입한 사람은 전체 공간에만 들어갑니다. 팀 공간은 공간 관리자가 넣어 줍니다.
-    // 기본 공간 열쇠는 가입을 승인한 앱이 함께 주거나, 가입 증명을 확인한 기존 구성원의 앱이 전달합니다.
+    // 가입한 사람은 전체 공간에 들어갑니다(회사 전용 계정은 빼요). 회사 가입자는 회사 기본 워크스페이스에도 자동으로 들어가요. 다른 팀 공간은 공간 관리자가 넣어 줍니다.
+    // 기본 공간·회사 기본 워크스페이스 열쇠는 가입을 승인한 앱이 함께 주거나, 가입 증명을 확인한 기존 구성원의 앱이 전달합니다.
+    // 가입 증명은 회사 전용 계정에도 남겨요(회사 기본 워크스페이스 열쇠와, 나중에 전체 워크스페이스에 다시 열 때 씀).
     const defaultSpaceId = q.defaultSpace.get().id;
-    q.addSpaceMember.run(defaultSpaceId, user.id, 0, now());
+    if (!user.org_only) q.addSpaceMember.run(defaultSpaceId, user.id, 0, now());
     recordSignup(defaultSpaceId, user);
     spaceIdCache.clear();
+    if (org) joinOrgHome(user);
     // 관리자에게: 승인이 필요하면 승인 대기를, 아니면 누가 가입했는지를 알립니다. 회사 관리자가 승인할 신청이면 그 회사 관리자에게도 알립니다.
     // 회사 관리자가 승인할 신청은 앱 관리자에게 승인 대기로 알리지 않습니다(회사 관리자에게만).
     // 회사가 바로 가입을 허용해 들어온 사람은 그 회사 관리자들에게만 알립니다(회사 일이라 앱 관리자에게는 알리지 않음).
     if (orgAuto) for (const a of q.orgAdmins.all(org)) notifyUser(a.id, 'joined', { name: user.name });
     else if (!first && (active || user.approval_by !== 'org')) for (const admin of db.prepare("SELECT id FROM users WHERE is_admin = 1 AND status = 'active'").all()) notifyUser(admin.id, active ? 'joined' : 'pending', { name: user.name });
     if (user.approval_by === 'org') notifyOrgPending(org, user.name);
-    if (!first && active) audit(user, orgAuto ? 'signup.org_auto' : 'signup.auto', { detail: user.email });
+    if (!first && active) audit(user, orgAuto ? 'signup.org_auto' : publicAuto ? 'signup.public_auto' : 'signup.auto', { detail: user.email });
     return { user: selfUser(user) };
   }
 
@@ -2729,11 +2765,127 @@ export function createRoomServer({
   // 회사가 '승인 없이 바로 가입'을 골랐는지. 가입 때 메일 인증번호를 받는 서버(signupCode)에서만 켜진 것으로 봅니다.
   const orgAutoApprove = (org) => !!signupCode && !!org && !!q.orgSettings.get(org)?.auto_approve;
   // GET /api/org 의 settings. autoApproveAvailable: 이 서버에서 '승인 없이 바로 가입'을 고를 수 있는지(메일 인증번호를 받는 서버만).
-  const orgSettingsOut = (org) => ({ autoApprove: orgAutoApprove(org), autoApproveAvailable: !!signupCode });
+  // companyOnly: 회사 전용 가입(새 가입자와 관리자가 아닌 기존 계정을 회사 워크스페이스 트리 안으로 제한). homeSpaceId: 회사 기본 워크스페이스.
+  const orgSettingsOut = (org) => ({ autoApprove: orgAutoApprove(org), autoApproveAvailable: !!signupCode, companyOnly: orgCompanyOnly(org), homeSpaceId: orgHomeId(org) });
+  // 회사 기본 워크스페이스: 회사 대표가 처음 들어올 때 이름을 넣어 만들거나 고른 회사 워크스페이스예요. 그 회사 계정은 모두 자동으로 들어가요.
+  // 지웠거나 다른 회사 것이 된 공간은 없는 것으로 봐요(그러면 회사 대표가 다시 정해요).
+  const orgHomeId = (org) => {
+    const id = org ? q.orgSettings.get(org)?.home_space : null;
+    const s = id ? q.space.get(id) : null;
+    return s && !s.deleted_at && !s.is_default && s.org === org ? s.id : null;
+  };
+  const isOrgHome = (s) => !!s?.org && orgHomeId(s.org) === s.id;
+  const orgCompanyOnly = (org) => !!org && !!q.orgSettings.get(org)?.company_only;
+  // 그 회사의 워크스페이스 트리 안인지: 이 공간이나 그 위 공간 가운데 하나가 그 회사 공간이면 안이에요(회사 공간 아래의 여러 회사 프로젝트 포함).
+  // 전체 워크스페이스는 늘 밖이에요.
+  function inOrgTree(space, org) {
+    const seen = new Set();
+    for (let s = space; s && !seen.has(s.id); s = s.parent_id ? q.space.get(s.parent_id) : null) {
+      if (s.is_default) return false;
+      if (org && s.org === org) return true;
+      seen.add(s.id);
+    }
+    return false;
+  }
+  // 이 사람을 이 공간에 넣을 수 있는지: 회사 전용 계정은 자기 회사 워크스페이스 트리 안에만 들어가요.
+  const spaceOpenTo = (space, u) => !u?.org_only || inOrgTree(space, orgOf(u));
+  // 회사 기본 워크스페이스에 넣기(이미 구성원이면 그대로). 쓸 수 있는 계정이면 앱이 열쇠를 받게 알려요.
+  function joinOrgHome(user) {
+    const home = orgHomeId(orgOf(user));
+    if (!home || q.spaceMemberRow.get(home, user.id)) return false;
+    q.addSpaceMember.run(home, user.id, 0, now());
+    spaceIdCache.delete(home);
+    if (user.status === 'active') {
+      keysChanged([user.id], 'space', home);
+      sendTo(user.id, { type: 'rooms.changed' });
+    }
+    spaceChanged(home);
+    return true;
+  }
+  // 요청한 사람이 기본으로 쓰는 공간: 전체 워크스페이스, 회사 전용 계정은 회사 기본 워크스페이스(없으면 첫 공간). 예전 앱이 공간을 주지 않을 때 씁니다.
+  function startSpaceOf(user) {
+    const def = q.defaultSpace.get().id;
+    if (inSpace(def, user.id)) return def;
+    const home = orgHomeId(orgOf(user));
+    if (home && inSpace(home, user.id)) return home;
+    return q.mySpaces.all(user.id)[0]?.id ?? def;
+  }
+  // 두 사람의 1:1 대화를 둘 공간: 둘 다 전체 워크스페이스에 있으면 그곳, 아니면 함께 쓰는 워크스페이스(회사 기본 워크스페이스 먼저). 없으면 null.
+  function dmSpaceFor(aId, bId) {
+    const def = q.defaultSpace.get().id;
+    if (q.spaceMemberRow.get(def, aId) && q.spaceMemberRow.get(def, bId)) return def;
+    const shared = q.sharedTeamSpaceIds.all(aId, bId).map((r) => r.id);
+    const home = orgHomeId(orgOf(q.userById.get(aId)));
+    return shared.includes(home) ? home : shared[0] ?? null;
+  }
+  // 회사 전용으로 바꾸며 전체 워크스페이스(와 회사 트리 밖 공간)에서 빼기. 1:1 대화는 나가지 않아요: 두 사람이 함께 쓰는 다른 워크스페이스가 있으면
+  // 그리로 옮기고, 없으면(회사 밖 사람) 제한된 동안 보이지 않다가 다시 열면 돌아와요.
+  function leaveOutsideSpaces(target) {
+    const def = q.defaultSpace.get();
+    for (const room of q.spaceRoomsOfUser.all(target.id, def.id)) {
+      if (!isDm(room)) continue;
+      const peer = [...memberIds(room.id)].find((id) => id !== target.id);
+      // 옮길 곳은 회사 트리 안의 함께 쓰는 워크스페이스만(트리 밖 공간은 바로 아래에서 빠지므로 그리로 옮기면 다시 열어도 못 봐요)
+      const to = peer ? q.sharedTeamSpaceIds.all(target.id, peer).map((r) => r.id).filter((id) => inOrgTree(q.space.get(id), orgOf(target))) : [];
+      const home = orgHomeId(orgOf(target));
+      const dest = to.includes(home) ? home : to[0];
+      if (dest) {
+        q.moveRoomSpace.run(dest, room.id);
+        for (const id of [target.id, peer]) sendTo(id, { type: 'rooms.changed' });
+      }
+    }
+    if (q.spaceMemberRow.get(def.id, target.id)) dropFromSpace(def, target, { keepDms: true });
+    for (const s of q.mySpaces.all(target.id)) {
+      if (s.is_default || inOrgTree(s, orgOf(target))) continue;
+      // 그 공간의 마지막 관리자였으면 가장 먼저 들어온 다른 구성원에게 관리자를 넘겨요(관리자 없는 공간이 남지 않게).
+      const row = q.spaceMemberRow.get(s.id, target.id);
+      if (row?.is_admin && target.status === 'active' && q.spaceAdminCount.get(s.id).n <= 1) {
+        const heir = q.spaceHeir.get(s.id, target.id);
+        if (heir) q.setSpaceAdmin.run(1, s.id, heir.user_id);
+      }
+      dropFromSpace(s, target, { keepDms: true });
+    }
+  }
+  // 회사 전용으로 제한하거나(on) 전체 워크스페이스에 다시 열기(off). 바뀌었으면 true.
+  function setCompanyOnly(actor, target, on) {
+    if (!!target.org_only === on) return false;
+    return batchSpaces(() => setCompanyOnlyNow(actor, target, on));
+  }
+  function setCompanyOnlyNow(actor, target, on) {
+    q.setOrgOnly.run(on ? 1 : 0, target.id);
+    const after = q.userById.get(target.id);
+    if (on) {
+      joinOrgHome(after);
+      leaveOutsideSpaces(after);
+    } else {
+      const def = q.defaultSpace.get().id;
+      if (!q.spaceMemberRow.get(def, after.id)) {
+        q.addSpaceMember.run(def, after.id, 0, now());
+        spaceIdCache.delete(def);
+        if (after.status === 'active') keysChanged([after.id], 'space', def);
+        spaceChanged(def);
+      }
+    }
+    audit(actor, on ? 'org.scope_close' : 'org.scope_open', { target: after, detail: orgOf(after) });
+    sendTo(after.id, { type: 'spaces.changed' });
+    sendTo(after.id, { type: 'rooms.changed' });
+    sendTo(after.id, { type: 'org_changed' });
+    return true;
+  }
   /** 이 사람이 그 회사(org)의 관리자(회사 관리자·서브 관리자)인지 */
   const orgAdminOf = (u, org) => !!org && !!u?.org_admin && orgOf(u) === org;
   // 회사 관리자가 이 계정의 숨김을 바꿀 수 있는지: 대표(1)는 회사 안 누구든, 서브(2)는 대표와 앱 관리자 계정은 빼고.
   const orgCanHide = (actor, target) => actor.org_admin === 1 || (!target.is_admin && target.org_admin !== 1);
+  // 회사 관리자가 이 계정을 회사 전용으로 바꾸거나 다시 열 수 있는지: 앱 관리자 계정은 아니고, 서브 관리자는 대표 계정을 바꾸지 못해요.
+  // 회사 관리자(대표·서브)도 회사 전용으로 바꾸지 않아요(회사 전체 스위치와 같은 규칙. 관리자는 회사 밖 공간을 만들 수 있어 제한이 새요).
+  const orgCanScope = (actor, target) => !target.is_admin && !target.org_admin;
+  // 관리자(앱 관리자·회사 관리자·서브 관리자)가 된 회사 전용 계정은 전체 워크스페이스에 다시 열어요.
+  function liftCompanyOnly(actor, targetId) {
+    const t = q.userById.get(targetId);
+    if (t?.org_only) setCompanyOnly(actor, t, false);
+  }
+  // 회사 기본 워크스페이스로 고를 수 있는 그 회사의 맨 위 워크스페이스(위 공간이 없거나 전체 워크스페이스 바로 아래, 지우지 않은 것)
+  const orgTopSpaces = (org) => q.allSpaces.all().filter((sp) => !sp.is_default && !sp.deleted_at && sp.org === org && (!sp.parent_id || !!q.space.get(sp.parent_id)?.is_default));
   // 숨긴 계정(directory_hidden): 사람 목록(사람 찾기·접속 중·워크스페이스 구성원·추가 후보)에서만 빠져요. 본인에게는 늘 보여요.
   // 숨김을 바꾸고 숨긴 계정을 표시와 함께 볼 수 있는 사람은 앱 관리자와 그 계정의 회사 관리자(대표·서브)예요.
   const listedFor = (viewer, u) => !u.directory_hidden || u.id === viewer.id;
@@ -2896,6 +3048,7 @@ export function createRoomServer({
       }
       q.setOrgAdmin.run(1, target.id);
       if (target.org_admin !== 1) audit(actor, 'org.admin_grant', { target, detail: org });
+      liftCompanyOnly(actor, target.id);
       notifyOrgPending(org);
     } else if (target.org_admin) {
       q.setOrgAdmin.run(0, target.id);
@@ -2913,7 +3066,9 @@ export function createRoomServer({
     } else if (status !== 'active') {
       q.revokeSignupDefaultGrant.run(now(), target.id);
     }
-    if (status === 'active' && spaceKeys.length) storeUserKeys('space', q.defaultSpace.get().id, target, spaceKeys, actor);
+    // 승인하는 앱은 전체 공간 열쇠를 함께 올려요. 회사 전용 계정은 전체 공간 구성원이 아니라 받지 않아요(열쇠를 저장하지 않음).
+    const homeId = q.defaultSpace.get().id;
+    if (status === 'active' && spaceKeys.length && q.spaceMemberRow.get(homeId, target.id)) storeUserKeys('space', homeId, target, spaceKeys, actor);
     if (status !== target.status) audit(actor, action, { target });
     spaceIdCache.clear(); // 쓸 수 있는 계정만 공간 구성원으로 칩니다.
     if (status !== 'active') {
@@ -3107,6 +3262,7 @@ export function createRoomServer({
     if (issuer?.status !== 'active' || !inSpace(space.id, issuer.id) || !q.member.get(room.id, issuer.id)) throw invalidInviteLink();
     // 팀 공간에 새 사람을 넣으려면 수락하는 지금도 발급자가 그 공간의 관리자여야 합니다.
     if (!inWorkspace && (space.is_default || !q.spaceMember.get(space.id, issuer.id)?.is_admin)) throw invalidInviteLink();
+    if (!inWorkspace && !spaceOpenTo(space, user)) throw new HttpError(403, 'org_only_space', 'errors.org_only_space');
     if (!q.consumeInviteLink.run(at, user.id, link.id).changes) throw invalidInviteLink();
     if (!inWorkspace) {
       q.addSpaceMember.run(space.id, user.id, 0, at);
@@ -4573,10 +4729,12 @@ export function createRoomServer({
     const ids = [...spaceIds(s.id)];
     const me = q.spaceMember.get(s.id, user.id);
     return {
-      id: s.id, name: s.name, description: s.description, isDefault: !!s.is_default, isAdmin: !!me?.is_admin, canManage: canManageSpace(s, user), canDelete: !s.deleted_at && canDeleteSpace(s, user), org: s.org || '', parentId: s.parent_id || null,
+      id: s.id, name: s.name, description: s.description, isDefault: !!s.is_default, isAdmin: !!me?.is_admin, canManage: canManageSpace(s, user), canDelete: !s.deleted_at && !isOrgHome(s) && canDeleteSpace(s, user), org: s.org || '', parentId: s.parent_id || null,
       // hiddenIds: 구성원 가운데 내가 관리하는 숨긴 계정(나 빼고). 관리하지 않는 사람에게는 늘 빈 목록이에요(숨겼는지 알리지 않음).
       // 앱이 접속 중인 사람 수처럼 사람을 세거나 그릴 때 거릅니다. memberIds(열쇠·권한 계산)는 그대로예요.
       memberCount: ids.length, memberIds: ids, hiddenIds: ids.filter((id) => id !== user.id && hidden.has(id)), createdAt: s.created_at,
+      // orgHome: 회사 기본 워크스페이스(그 회사 계정이 모두 들어가고, 회사 사람은 나가거나 뺄 수 없음)
+      ...(isOrgHome(s) ? { orgHome: true } : {}),
       defaultStages: spaceDefaultStages(s), stagesCustom: !!parseStages(s.default_stages), canStages: canSetSpaceStages(s, user), supportsSettingsPatch: true,
     };
   }
@@ -4589,7 +4747,27 @@ export function createRoomServer({
   };
   const spaceOrgAdminIds = (space) => space?.org ? q.orgAdmins.all(space.org).map((user) => user.id) : [];
   // 공간이 바뀌면 해당 구성원과 회사 관리자에게 다시 읽도록 알립니다.
+  // 여러 계정을 한꺼번에 바꿀 때(회사 기본 워크스페이스 정하기·회사 전용 켜기)는 공간 알림을 모았다가 끝난 뒤 공간마다 한 번만 보내요(사람 수의 제곱으로 늘지 않게).
+  let spaceBatch = null;
+  function batchSpaces(fn) {
+    if (spaceBatch) return fn();
+    spaceBatch = { changed: new Map(), stale: new Set() };
+    try {
+      return fn();
+    } finally {
+      const b = spaceBatch;
+      spaceBatch = null;
+      for (const id of b.stale) keysChanged(spaceIds(id), 'space', id);
+      for (const [id, extra] of b.changed) spaceChanged(id, [...extra]);
+    }
+  }
   function spaceChanged(spaceId, extra = []) {
+    if (spaceBatch) {
+      const set = spaceBatch.changed.get(spaceId) || new Set();
+      for (const id of extra) set.add(id);
+      spaceBatch.changed.set(spaceId, set);
+      return;
+    }
     for (const id of new Set([...spaceIds(spaceId), ...spaceOrgAdminIds(q.space.get(spaceId)), ...extra])) sendTo(id, { type: 'spaces.changed', spaceId });
   }
   // 접속 알림은 같은 공간을 하나라도 함께 쓰는 사람에게만 보냅니다. 전체 워크스페이스는 모두가 함께 쓰므로 가입한 사람 모두에게 갑니다.
@@ -4764,8 +4942,10 @@ export function createRoomServer({
     return out;
   }
   // 공간에서 빼기: 그 공간의 방에서도 함께 나갑니다. 글·결정·첨부는 방에 그대로 남습니다.
-  function dropFromSpace(space, target) {
+  // keepDms: 1:1 대화에서는 나가지 않아요(회사 전용으로 바꿀 때. 다시 열면 그 대화가 돌아와요).
+  function dropFromSpace(space, target, { keepDms = false } = {}) {
     for (const room of q.spaceRoomsOfUser.all(target.id, space.id)) {
+      if (keepDms && isDm(room)) continue;
       leaveRoom(room, target);
       // 혼자 있던 방은 볼 사람이 없어지므로 보관해 둡니다(지우지 않음).
       if (!room.archived && q.memberCount.get(room.id).n === 0) q.archiveRoom.run(now(), room.id);
@@ -4832,7 +5012,8 @@ export function createRoomServer({
   function markSpaceStale(spaceId) {
     if (!spaceKeyVersion(spaceId)) return;
     q.setSpaceStale.run(1, spaceId);
-    keysChanged(spaceIds(spaceId), 'space', spaceId);
+    if (spaceBatch) spaceBatch.stale.add(spaceId);
+    else keysChanged(spaceIds(spaceId), 'space', spaceId);
   }
   function markRoomStale(roomId) {
     if (!roomKeyVersion(roomId)) return;
@@ -4911,7 +5092,12 @@ export function createRoomServer({
           : q.insertRoomKey.run(targetId, k.version, target.id, null, k.wrapped, by.id, k.sig, k.prev, k.proof, at)).changes);
       }
       const complete = !missingVersions(kind, targetId, target.id).length;
-      if (complete && kind === 'space') q.finishSignupGrant.run(at, targetId, target.id);
+      // 가입 증명은 전체 워크스페이스와 회사 기본 워크스페이스 열쇠를 다 받은 뒤에 거둬요(하나를 먼저 받아도 다른 하나는 묻지 않고 받게).
+      if (complete && kind === 'space') {
+        const def = q.defaultSpace.get().id;
+        const open = [def, orgHomeId(orgOf(target))].filter((sid) => sid && sid !== targetId && keyMember('space', sid, target.id) && missingVersions('space', sid, target.id).length);
+        if (!open.length) q.finishSignupGrant.run(at, def, target.id);
+      }
       return complete && q.dropKeyRequest.run(kind, targetId, target.id).changes;
     });
     if (completed) {
@@ -4953,7 +5139,7 @@ export function createRoomServer({
   // 내가 낸 열쇠 요청의 상태, 그리고 내가 맡겨 둔 "열쇠 기억"(잠긴 채로)
   function keysFor(user, locale = 'ko') {
     const spaces = q.mySpaces.all(user.id).map((s) => ({
-      spaceId: s.id, isDefault: !!s.is_default, version: s.key_version, stale: spaceStale(s), members: spaceMemberIdsAll(s.id),
+      spaceId: s.id, isDefault: !!s.is_default, ...(isOrgHome(s) ? { orgHome: true } : {}), version: s.key_version, stale: spaceStale(s), members: spaceMemberIdsAll(s.id),
       keys: q.spaceKeysOf.all(s.id, user.id).map((grant) => recipientKeyOut('space', grant)),
     }));
     const rooms = q.keyRooms.all(user.id, user.id).map((r) => ({
@@ -5365,6 +5551,7 @@ export function createRoomServer({
     if (b.isAdmin !== undefined) {
       q.setUserAdmin.run(b.isAdmin ? 1 : 0, target.id);
       if (!!b.isAdmin !== !!target.is_admin) audit(admin, b.isAdmin ? 'user.admin_grant' : 'user.admin_revoke', { target });
+      if (b.isAdmin) liftCompanyOnly(admin, target.id);
     }
     const after = q.userById.get(target.id);
     return { user: { ...selfUser(after), ...hiddenMark(admin, after) } };
@@ -5457,6 +5644,13 @@ export function createRoomServer({
         const before = signupApproval();
         q.metaSet.run('signup_approval', b.signupApproval ? '1' : '0');
         if (before !== b.signupApproval) audit(admin, b.signupApproval ? 'settings.approval_on' : 'settings.approval_off');
+      }
+      if (b.publicMailAuto !== undefined) {
+        if (typeof b.publicMailAuto !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+        if (b.publicMailAuto && !signupCode) throw new HttpError(409, 'signup_code_off', 'errors.public_mail_code_off');
+        const before = publicMailAuto();
+        q.metaSet.run('public_mail_auto', b.publicMailAuto ? '1' : '0');
+        if (before !== b.publicMailAuto) audit(admin, b.publicMailAuto ? 'settings.public_auto_on' : 'settings.public_auto_off');
       }
       if (b.questionContextAllowed !== undefined) {
         if (typeof b.questionContextAllowed !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
@@ -6099,7 +6293,9 @@ export function createRoomServer({
       }
       // 메일 주소 전체로 찾기: 숨긴 계정은 메일 주소로도 새로 찾지 못해요(이미 있는 대화는 방 목록에 그대로 있음).
       const exact = EMAIL_RE.test(text) ? q.userByEmail.get(text) : null;
-      if (exact && exact.status === 'active' && listedFor(user, exact) && !list.some((u) => u.id === exact.id) && (!spaceId || inSpace(spaceId, exact.id))) {
+      // 회사 전용 계정이 끼면 같은 회사이거나 워크스페이스를 함께 쓸 때만 찾아져요.
+      const scopeOk = (u) => !(user.org_only || u.org_only) || (!!orgOf(user) && orgOf(user) === orgOf(u)) || !!q.sharedSpace.get(user.id, u.id);
+      if (exact && exact.status === 'active' && listedFor(user, exact) && scopeOk(exact) && !list.some((u) => u.id === exact.id) && (!spaceId || inSpace(spaceId, exact.id))) {
         if (exact.id !== user.id) q.putLookup.run(user.id, exact.id, now());
         list = [exact];
       }
@@ -6116,7 +6312,7 @@ export function createRoomServer({
         const shared = one === user.id || (visibleSet(user, false).has(one) && !!q.sharedSpace.get(user.id, one));
         return { users: shared && them?.status === 'active' && isShownOnline(one) ? [publicUser(them)] : [] };
       }
-      const space = requireSpace(Number(url.searchParams.get('spaceId')) || q.defaultSpace.get().id, user.id);
+      const space = requireSpace(Number(url.searchParams.get('spaceId')) || startSpaceOf(user), user.id);
       const inside = spaceIds(space.id);
       // presence=1: 앱이 접속 표시(방 구성원의 초록 점)를 채울 때 씁니다. 숨긴 계정도 넣되, 그 계정을 관리하지 않는 사람에게는 번호만 줘요
       // (이름·직함 같은 사람 정보와 숨김 표시는 빼요). 관리하는 사람에게는 hidden 표시와 함께. presence 가 없으면 사람 목록용이라 숨긴 계정을 빼요.
@@ -6180,9 +6376,14 @@ export function createRoomServer({
       return {
         domain: domainOf(user.email), isPublic: !org, admin: admin ? { id: admin.id, name: admin.name } : null, admins,
         me: { orgAdmin: !!role, orgRole: role, canAppoint }, settings: orgSettingsOut(org),
+        // homeSpace: 회사 기본 워크스페이스. 없으면 대표 회사 관리자가 꼭 정해요(앱이 창을 띄움). homeChoices: 대표에게만, 기본으로 고를 수 있는 다른 회사 워크스페이스(맨 위 단계).
+        homeSpace: (() => { const id = orgHomeId(org); const sp = id ? q.space.get(id) : null; return sp ? { id: sp.id, name: sp.name } : null; })(),
+        ...(role === 'main' ? { homeChoices: orgTopSpaces(org).filter((sp) => sp.id !== orgHomeId(org)).map((sp) => ({ id: sp.id, name: sp.name })) } : {}),
         // members: 회사 관리자(대표·서브)에게만. hidden 은 관리자가 구성원 목록·사람 찾기에서 숨긴 계정(회사 관리자가 바꿈), selfHidden 은 본인이 숨은 계정(바꾸지 못함).
         // canHide: 내가 이 사람의 숨김을 바꿀 수 있는지(서브 관리자는 대표·앱 관리자 계정을 바꾸지 못함).
-        ...(role ? { members: q.orgMembers.all(org).map((u) => ({ id: u.id, name: u.name, email: u.email, title: u.title || '', role: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, ...hiddenFlags(u), canHide: orgCanHide(user, u) })) } : {}),
+        // companyOnly: 회사 전용 계정(전체 워크스페이스에 없음). canScope: 내가 이 계정을 회사 전용으로 바꾸거나 다시 열 수 있는지(앱 관리자 계정은 아님).
+        ...(role ? { members: q.orgMembers.all(org).map((u) => ({ id: u.id, name: u.name, email: u.email, title: u.title || '', role: u.org_admin === 1 ? 'main' : u.org_admin === 2 ? 'sub' : null, ...hiddenFlags(u), canHide: orgCanHide(user, u),
+          ...(u.org_only ? { companyOnly: true } : {}), canScope: orgCanScope(user, u) })) } : {}),
       };
     }),
     // 회사 대표가 같은 회사의 활성 구성원을 서브 관리자로 정하거나 해제합니다.
@@ -6198,6 +6399,7 @@ export function createRoomServer({
       if (target.org_admin !== next) {
         q.setOrgAdmin.run(next, target.id);
         audit(user, b.sub ? 'org.sub_grant' : 'org.sub_revoke', { target, detail: org });
+        if (b.sub) liftCompanyOnly(user, target.id);
         sendTo(target.id, { type: 'org_changed' });
         if (b.sub) notifyOrgPending(org);
       }
@@ -6220,7 +6422,7 @@ export function createRoomServer({
       const org = orgOf(user);
       return {
         spaces: q.allSpaces.all().filter((s) => !s.is_default && s.org === org).map((s) => ({
-          id: s.id, name: s.name, description: s.description, deletedAt: s.deleted_at || null, member: !!q.spaceMemberRow.get(s.id, user.id),
+          id: s.id, name: s.name, description: s.description, deletedAt: s.deleted_at || null, member: !!q.spaceMemberRow.get(s.id, user.id), home: isOrgHome(s),
           roomCount: q.spaceRoomCount.get(s.id).n, memberCount: q.spaceMembers.all(s.id).length, admins: q.spaceMembers.all(s.id).filter((u) => u.space_admin).map((u) => u.name),
         })),
       };
@@ -6230,16 +6432,74 @@ export function createRoomServer({
     R('PATCH', '/api/org/settings', (req, b) => {
       const user = orgAdminOnly(req);
       if (user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', 'errors.not_org_admin_4');
-      if (typeof b?.autoApprove !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
-      if (b.autoApprove && !signupCode) throw new HttpError(409, 'signup_code_off', 'errors.signup_code_off');
+      const hasAuto = b?.autoApprove !== undefined;
+      const hasOnly = b?.companyOnly !== undefined;
+      if ((!hasAuto && !hasOnly) || (hasAuto && typeof b.autoApprove !== 'boolean') || (hasOnly && typeof b.companyOnly !== 'boolean')) throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      if (hasAuto && b.autoApprove && !signupCode) throw new HttpError(409, 'signup_code_off', 'errors.signup_code_off');
       const org = orgOf(user);
-      if (orgAutoApprove(org) !== b.autoApprove) {
-        q.setOrgSettings.run(org, b.autoApprove ? 1 : 0, now(), user.id);
-        audit(user, b.autoApprove ? 'org.auto_approve_on' : 'org.auto_approve_off', { detail: org });
-        for (const a of q.orgAdmins.all(org)) sendTo(a.id, { type: 'org_changed' });
-      }
+      // 회사 전용 가입은 회사 기본 워크스페이스가 있어야 켤 수 있어요(제한된 계정이 들어갈 곳).
+      if (hasOnly && b.companyOnly && !orgHomeId(org)) throw new HttpError(409, 'org_home_required', 'errors.org_home_required');
+      let changed = false;
+      tx(() => {
+        if (hasAuto && orgAutoApprove(org) !== b.autoApprove) {
+          q.setOrgSettings.run(org, b.autoApprove ? 1 : 0, now(), user.id);
+          audit(user, b.autoApprove ? 'org.auto_approve_on' : 'org.auto_approve_off', { detail: org });
+          changed = true;
+        }
+        if (hasOnly && orgCompanyOnly(org) !== b.companyOnly) {
+          q.setOrgCompanyOnly.run(org, now(), user.id, b.companyOnly ? 1 : 0);
+          audit(user, b.companyOnly ? 'org.company_only_on' : 'org.company_only_off', { detail: org });
+          // 켜면 이미 있는 계정(회사 관리자·앱 관리자 빼고)도 회사 전용으로 바꿔요. 끄면 새 가입자만 전처럼 들어오고, 이미 제한한 계정은 그대로예요(계정마다 다시 열기).
+          if (b.companyOnly) batchSpaces(() => { for (const u of q.orgScopeTargets.all(org)) setCompanyOnly(user, u, true); });
+          changed = true;
+        }
+      });
+      if (changed) for (const a of q.orgAdmins.all(org)) sendTo(a.id, { type: 'org_changed' });
       return { settings: orgSettingsOut(org) };
     }),
+    // 회사 기본 워크스페이스 정하기(대표 회사 관리자만): spaceId 로 기존 회사 워크스페이스(맨 위 단계)를 고르거나, name 으로 새로 만들어요.
+    // 정하면 그 회사 계정(지운 계정·봇 빼고)을 모두 넣어요. 바꿀 때도 같고, 예전 기본 워크스페이스의 구성원은 그대로예요.
+    R('PUT', '/api/org/home', T((req, b) => {
+      const user = orgAdminOnly(req);
+      if (user.org_admin !== 1) throw new HttpError(403, 'not_org_admin', 'errors.org_home_main_only');
+      const org = orgOf(user);
+      let space;
+      if (b?.spaceId !== undefined) {
+        const sid = Number(b.spaceId);
+        space = Number.isSafeInteger(sid) && sid > 0 ? q.space.get(sid) : null;
+        if (!space || !orgTopSpaces(org).some((sp) => sp.id === space.id)) throw new HttpError(404, 'no_space', 'errors.no_space');
+      } else {
+        const name = clean(b?.name, 30);
+        if (!name) throw new HttpError(400, 'bad_name', 'errors.bad_name_4');
+        if (q.liveSiblingByName.get(org, null, name)) throw new HttpError(409, 'space_exists', 'errors.space_exists');
+        const t = now();
+        const id = Number(q.insertSpace.run(name, '', user.id, t, org, null).lastInsertRowid);
+        q.addSpaceMember.run(id, user.id, 1, t);
+        spaceIdCache.delete(id);
+        space = q.space.get(id);
+      }
+      if (orgHomeId(org) !== space.id) {
+        q.setOrgHome.run(org, now(), user.id, space.id);
+        audit(user, 'org.home_set', { space, detail: org });
+      }
+      batchSpaces(() => { for (const u of q.orgAccounts.all(org)) joinOrgHome(u); });
+      spaceChanged(space.id);
+      for (const a of q.orgAdmins.all(org)) sendTo(a.id, { type: 'org_changed' });
+      return { homeSpace: { id: space.id, name: space.name }, space: spaceOut(q.space.get(space.id), user) };
+    })),
+    // 회사 관리자가 같은 회사 계정을 회사 전용으로 바꾸거나(companyOnly true) 전체 워크스페이스에 다시 열어요(false).
+    // 서브 관리자는 대표 회사 관리자 계정을 바꾸지 못하고, 앱 관리자 계정은 누구도 바꾸지 못해요. 제한하려면 회사 기본 워크스페이스가 있어야 해요.
+    R('PATCH', '/api/org/users/(\\d+)/scope', T((req, b, [id]) => {
+      const user = orgAdminOnly(req);
+      if (typeof b?.companyOnly !== 'boolean') throw new HttpError(400, 'bad_setting', 'errors.bad_setting');
+      const target = q.userById.get(Number(id));
+      if (!target || target.status === 'deleted' || target.bot_room || orgOf(target) !== orgOf(user)) throw new HttpError(404, 'no_user', 'errors.no_user');
+      if (!orgCanScope(user, target)) throw new HttpError(403, 'org_scope_denied', 'errors.org_scope_denied');
+      if (b.companyOnly && !orgHomeId(orgOf(user))) throw new HttpError(409, 'org_home_required', 'errors.org_home_required');
+      setCompanyOnly(user, target, b.companyOnly);
+      for (const a of q.orgAdmins.all(orgOf(user))) sendTo(a.id, { type: 'org_changed' });
+      return { user: { ...publicUser(q.userById.get(target.id)), companyOnly: !!q.userById.get(target.id).org_only } };
+    })),
     // 회사 관리자(대표·서브)가 같은 회사 계정을 워크스페이스 구성원 목록·사람 찾기에서 숨기거나 다시 보이게 해요(다른 회사·공개 메일 계정은 없는 사람처럼 404).
     R('PATCH', '/api/org/users/(\\d+)/hidden', (req, b, [id]) => {
       const user = orgAdminOnly(req);
@@ -6278,11 +6538,19 @@ export function createRoomServer({
       // 저장은 전체 공간에 합니다(팀 공간 구성원이 바뀌어도 대화가 사라지지 않게). 화면에서는 두 사람이 함께 있는 공간마다 보입니다.
       if (!q.sharedSpace.get(user.id, target.id) || !canSee(user, target.id)) throw new HttpError(404, 'no_user', 'errors.no_user');
       if (q.pairBlocked.get(user.id, target.id)) throw dmUnavailable();
+      // 회사 전용 계정이 끼면 대화는 두 사람이 함께 쓰는 워크스페이스에 둬요(전체 워크스페이스 구성원이 아니므로). 예전 대화가 한쪽이 못 보는 공간에 있으면 옮겨요.
+      const dmSpace = dmSpaceFor(user.id, target.id);
+      if (!dmSpace) throw new HttpError(404, 'no_user', 'errors.no_user');
       const key = `${Math.min(user.id, target.id)}:${Math.max(user.id, target.id)}`;
       let room = q.roomByDm.get(key);
+      if (room && !(inSpace(room.space_id, user.id) && inSpace(room.space_id, target.id))) {
+        q.moveRoomSpace.run(dmSpace, room.id);
+        room = q.room.get(room.id);
+        for (const id of [user.id, target.id]) sendTo(id, { type: 'rooms.changed' });
+      }
       if (!room) {
         const t = now();
-        const roomId = Number(q.insertDmIn.run(user.id, t, t, key, q.defaultSpace.get().id).lastInsertRowid);
+        const roomId = Number(q.insertDmIn.run(user.id, t, t, key, dmSpace).lastInsertRowid);
         setMember(roomId, user.id, '', 'none', 0, t);
         setMember(roomId, target.id, '', 'none', 0, t);
         room = q.room.get(roomId);
@@ -6310,6 +6578,9 @@ export function createRoomServer({
       if (parentId !== null && (!parent || parent.deleted_at || (!parent.is_default && !canManageSpace(parent, user)))) throw new HttpError(403, 'parent_forbidden', 'errors.parent_forbidden');
       const project = b.project === true;
       if (project && parentId === null) throw new HttpError(400, 'project_parent_required', 'errors.project_parent_required');
+      // 회사 전용 계정은 회사 트리 밖에 워크스페이스를 만들지 못해요(여러 회사 프로젝트는 회사 트리 안의 위 공간 아래에만).
+      const outsideTree = parent && !parent.is_default ? !spaceOpenTo(parent, user) : project;
+      if (user.org_only && outsideTree) throw new HttpError(403, 'org_only_space', 'errors.org_only_space');
       if (parent && !parent.is_default && parent.org && parent.org !== orgOf(user) && !project) throw new HttpError(403, 'parent_org_mismatch', 'errors.parent_org_mismatch');
       const org = project ? '' : orgOf(user);
       if (q.liveSiblingByName.get(org, parentId, name)) throw new HttpError(409, 'space_exists', 'errors.space_exists');
@@ -6370,6 +6641,7 @@ export function createRoomServer({
       if (!s || s.deleted_at || (!orgAdminOf(user, s.org) && !inSpace(s.id, user.id))) throw new HttpError(404, 'no_space', 'errors.no_space');
       if (s.is_default) throw new HttpError(400, 'default_space', 'errors.default_space_2');
       if (!canDeleteSpace(s, user)) throw new HttpError(403, 'not_admin', 'errors.not_admin_3');
+      if (isOrgHome(s)) throw new HttpError(409, 'org_home_space', 'errors.org_home_delete');
       const rooms = q.spaceRoomCount.get(s.id).n;
       if (rooms && b.confirm !== true) throw new HttpError(409, 'has_rooms', 'errors.has_rooms', undefined, { rooms });
       const members = [...spaceIds(s.id)];
@@ -6429,7 +6701,7 @@ export function createRoomServer({
       const text = clean(url.searchParams.get('q'), 120).toLowerCase();
       const t = `%${text.slice(0, 40)}%`;
       // 숨긴 계정은 숨김을 관리하는 사람(앱 관리자·그 계정의 회사 관리자)에게만 후보로 보여요(메일 주소 전체로 찾아도 같음).
-      const shown = (u) => listedFor(user, u) || canManageHidden(user, u);
+      const shown = (u) => (listedFor(user, u) || canManageHidden(user, u)) && spaceOpenTo(s, u);
       let list = q.spaceCandidates.all(t, t, t, s.org, s.org, s.id).filter(shown);
       const exact = EMAIL_RE.test(text) ? q.userByEmail.get(text) : null;
       if (exact && exact.status === 'active' && shown(exact) && (!s.org || orgOf(exact) === s.org) && !q.spaceMemberRow.get(s.id, exact.id) && !list.some((u) => u.id === exact.id)) {
@@ -6449,6 +6721,8 @@ export function createRoomServer({
       if (!target || target.status !== 'active' || !canSee(user, target.id)) throw new HttpError(404, 'no_user', 'errors.no_user');
       // 회사 워크스페이스에는 그 회사 사람만 넣을 수 있습니다(여러 회사 프로젝트는 org 가 없어 누구나).
       if (s.org && orgOf(target) !== s.org) throw new HttpError(403, 'org_space_member', 'errors.org_space_member');
+      // 회사 전용 계정은 자기 회사 워크스페이스 트리 밖 공간에 넣을 수 없어요.
+      if (!spaceOpenTo(s, target)) throw new HttpError(403, 'org_only_space', 'errors.org_only_space');
       // 넣는 사람의 앱이 공간 열쇠를 새 구성원의 공개 열쇠로 잠가 함께 올립니다(keys). 없으면 새 구성원의 앱이 열쇠를 요청하고,
       // 열쇠를 가진 구성원이 화면에서 확인한 뒤에 건넵니다.
       const keys = keyList(b.keys, 'version');
@@ -6487,6 +6761,8 @@ export function createRoomServer({
       const row = q.spaceMemberRow.get(s.id, Number(uid));
       if (!row) throw new HttpError(404, 'no_user', 'errors.no_user_3');
       const target = q.userById.get(row.user_id);
+      // 회사 기본 워크스페이스에는 그 회사 계정이 늘 들어 있어요(나가거나 뺄 수 없음. 쓰지 않게 하려면 계정을 중지해요).
+      if (isOrgHome(s) && orgOf(target) === s.org) throw new HttpError(409, 'org_home_space', self ? 'errors.org_home_leave' : 'errors.org_home_remove');
       if (row.is_admin && target.status === 'active' && q.spaceAdminCount.get(s.id).n <= 1) {
         throw new HttpError(409, 'last_space_admin', self ? 'errors.last_space_admin_2' : 'errors.last_space_admin_3');
       }
@@ -6702,7 +6978,7 @@ export function createRoomServer({
       // 방은 공간 하나에 속합니다. 공간을 주지 않으면(예전 앱) 전체 공간에 만듭니다.
       // 공간을 줬는데 숫자가 아니거나, 없거나 내가 구성원이 아닌 공간이면 거절합니다(조용히 전체 공간에 만들지 않음).
       let space;
-      if (b.spaceId === undefined || b.spaceId === null) space = requireSpace(q.defaultSpace.get().id, user.id);
+      if (b.spaceId === undefined || b.spaceId === null) space = requireSpace(startSpaceOf(user), user.id);
       else {
         const sid = typeof b.spaceId === 'number' || (typeof b.spaceId === 'string' && /^\d+$/.test(b.spaceId)) ? Number(b.spaceId) : NaN;
         const found = Number.isInteger(sid) && sid > 0 ? q.space.get(sid) : null;

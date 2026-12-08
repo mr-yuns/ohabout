@@ -28,6 +28,7 @@ import FeedbackAdmin from './FeedbackAdmin.jsx';
 import ReportHistory from '../components/ReportHistory.jsx';
 import { BlockedUsers } from '../components/UserBlocks.jsx';
 import ServiceLinks from '../components/ServiceLinks.jsx';
+import OrgHomeDialog from './OrgHomeDialog.jsx';
 import AiLoginButton from '../components/AiLogin.jsx';
 import PullRefresh from '../components/PullRefresh.jsx';
 import { usePullRefresh } from '../lib/usePullRefresh.js';
@@ -1272,6 +1273,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
   const [copied, runCopy] = useCopy(1500);
   const [settings, setSettings] = useState(null); // 서버 설정 { signupApproval, allowedDomain, pendingUsers }
   const [askApproval, setAskApproval] = useState(false);
+  const [askPublicMail, setAskPublicMail] = useState(false);
   const [audit, setAudit] = useState(null); // 감사 기록(최근 것부터): 서버 관리자가 한 일
   const [auditAll, setAuditAll] = useState(false);
   const loadAudit = () => window.room.api('GET', '/api/admin/audit?limit=100').then((r) => setAudit(r.entries)).catch(() => {});
@@ -1308,6 +1310,18 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
       setSettings(r.settings);
       await load();
       onToast(on ? t('settings.users.approvalOn') : t('settings.users.approvalOff'));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // 공용 메일 바로 가입 켜기/끄기(메일 인증번호를 받는 서버만). 켤 때는 확인을 받습니다.
+  async function setPublicMail(on) {
+    setError('');
+    try {
+      const r = await window.room.api('PATCH', '/api/admin/settings', { publicMailAuto: on });
+      setSettings(r.settings);
+      onToast(on ? t('settings.users.publicMailOn') : t('settings.users.publicMailOff'));
     } catch (e) {
       setError(e.message);
     }
@@ -1369,6 +1383,15 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
             </div>
             <Toggle checked={settings.signupApproval} disabled={settings.signupApproval && (!settings.allowedDomain || !!settings.publicMode)} onChange={(v) => (v ? setApproval(true) : setAskApproval(true))} label={t('settings.users.signupApproval')} />
           </div>
+          {'publicMailAuto' in settings && (
+            <div className="set-row" data-setting="public-mail-auto">
+              <div>
+                <b>{t('settings.users.publicMail')}</b>
+                <p className="set-row-desc">{settings.publicMailAutoAvailable ? t('settings.users.publicMailDesc') : t('settings.users.publicMailUnavailable')}</p>
+              </div>
+              <Toggle checked={settings.publicMailAuto} disabled={!settings.publicMailAutoAvailable && !settings.publicMailAuto} onChange={(v) => (v ? setAskPublicMail(true) : setPublicMail(false))} label={t('settings.users.publicMail')} />
+            </div>
+          )}
           {'questionContextAllowed' in settings && (
             <div className="set-row">
               <div>
@@ -1379,6 +1402,10 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
             </div>
           )}
         </div>
+      )}
+      {askPublicMail && (
+        <Confirm title={t('settings.users.askPublicMail')} confirmLabel={t('account.login.apply')} onClose={() => setAskPublicMail(false)}
+          onConfirm={async () => { await setPublicMail(true); setAskPublicMail(false); }} />
       )}
       {askApproval && (
         <Confirm title={t('settings.users.askApprovalOff', { domain: settings?.allowedDomain })} onClose={() => setAskApproval(false)}
@@ -1520,6 +1547,22 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
   const autoOn = org.settings?.autoApprove === true;
   const autoAvailable = org.settings?.autoApproveAvailable === true;
   const [askAuto, setAskAuto] = useState(false); // 바로 가입으로 바꿀지 묻는 중
+  const [homeOpen, setHomeOpen] = useState(false); // 회사 기본 워크스페이스 바꾸기 창
+  const [askOnly, setAskOnly] = useState(null); // 회사 전용 가입을 켜거나 끌지 묻는 중(true·false)
+  const home = org.homeSpace || null;
+  const onlyOn = org.settings?.companyOnly === true;
+  // 회사 전용 가입을 켜면 함께 제한될 계정 수(관리자·앱 관리자·이미 회사 전용인 계정 빼고). 서버가 목록을 준 회사 관리자에게만 셉니다.
+  const willLimit = (Array.isArray(org.members) ? org.members : []).filter((m) => !m.role && !m.companyOnly && m.canScope !== false).length;
+  // 회사 전용 가입 켜기·끄기(대표 회사 관리자만, 서버가 확인). 켜면 서버가 기존 계정도 함께 제한해요.
+  async function setOnly(on) {
+    try {
+      await window.room.api('PATCH', '/api/org/settings', { companyOnly: on });
+      onToast(on ? t('settings.org.companyOnlyOn') : t('settings.org.companyOnlyOff'));
+      await onOrgRefresh?.();
+    } catch (e) {
+      onToast(e.message, null, 'error');
+    }
+  }
   // 가입 방식 바꾸기(대표 회사 관리자만, 서버가 확인). 바꾼 뒤 회사 정보를 다시 읽어 고른 칸을 맞춥니다.
   async function setJoin(auto) {
     try {
@@ -1587,13 +1630,36 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
             ]} />
             : <span className="set-value">{autoOn ? t('settings.org.autoShort') : t('settings.org.orgShort')}</span>}
         </div>
+        {/* 회사 기본 워크스페이스(옛 서버는 값이 없어 그리지 않음): 회사 가입자가 모두 자동으로 들어가요. 대표만 바꿔요. */}
+        {'homeSpace' in org && (
+          <div className="set-row" data-setting="org-home">
+            <SetTitle title={t('settings.org.home')} desc={t('settings.org.homeDesc')} />
+            <span className="set-value">{home ? home.name : <span className="hint">{t('settings.org.homeNone')}</span>}</span>
+            {canAppoint && <button type="button" className="btn text sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
+          </div>
+        )}
+        {/* 회사 전용 가입: 켜면 관리자가 아닌 회사 계정은 전체 워크스페이스에 들어가지 않아요. 기본 워크스페이스가 있어야 켤 수 있어요. */}
+        {'companyOnly' in (org.settings || {}) && (
+          <div className="set-row" data-setting="org-company-only">
+            <SetTitle title={t('settings.org.companyOnly')} desc={canAppoint && !home && !onlyOn ? t('settings.org.companyOnlyNeedHome') : t('settings.org.companyOnlyDesc')} />
+            {canAppoint
+              ? <Toggle checked={onlyOn} disabled={!home && !onlyOn} onChange={(v) => setAskOnly(v)} label={t('settings.org.companyOnly')} />
+              : <span className="set-value">{onlyOn ? t('settings.org.onShort') : t('settings.org.offShort')}</span>}
+          </div>
+        )}
       </div>
+      {homeOpen && <OrgHomeDialog org={org} onClose={() => setHomeOpen(false)} onToast={onToast} onDone={async () => { setHomeOpen(false); await onOrgRefresh?.(); }} />}
+      {askOnly !== null && (
+        <Confirm title={askOnly ? t('settings.org.askCompanyOnly', { n: willLimit }) : t('settings.org.askCompanyOnlyOff')} confirmLabel={t('account.login.apply')}
+          onClose={() => setAskOnly(null)} onConfirm={async () => { await setOnly(askOnly); setAskOnly(null); }} />
+      )}
       {askAuto && (
         <Confirm title={t('settings.org.askAuto')} confirmLabel={t('account.login.apply')}
           onClose={() => setAskAuto(false)} onConfirm={async () => { await setJoin(true); setAskAuto(false); }} />
       )}
       {admin && <OrgAdmins org={org} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
       {admin && <OrgHidden org={org} meId={meId} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
+      {admin && <OrgScope org={org} meId={meId} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
       {admin && <OrgSpaces onToast={onToast} />}
       {admin && (
         <div className="user-group">
@@ -1685,6 +1751,71 @@ function OrgHidden({ org, meId, onOrgRefresh, onToast }) {
       )}
       {ask && <Confirm title={t('settings.users.askHide', { name: ask.name })} confirmLabel={t('settings.users.hide')}
         onClose={() => setAsk(null)} onConfirm={async () => { await setHidden(ask, true); setAsk(null); }} />}
+    </div>
+  );
+}
+
+// 설정 › 회사의 회사 전용 계정(회사 관리자·서브 관리자): 전체 워크스페이스에 들어가지 않고 회사 워크스페이스 트리 안에서만 쓰는 계정이에요.
+// 계정마다 전체 워크스페이스를 다시 열거나(PATCH /api/org/users/:id/scope { companyOnly: false }) 회사 전용으로 바꿔요.
+// org.members 의 companyOnly·canScope 로 그립니다. 옛 서버(canScope 가 없음)와 기본 워크스페이스를 정하기 전에는 그리지 않아요.
+function OrgScope({ org, meId, onOrgRefresh, onToast }) {
+  const { t } = useT();
+  const [adding, setAdding] = useState(false);
+  const [ask, setAsk] = useState(null); // { u, on } 바꿀지 묻는 중
+  const [error, setError] = useState('');
+  const members = Array.isArray(org.members) ? org.members : [];
+  if (!members.some((m) => 'canScope' in m) || !org.homeSpace) return null;
+  const limited = members.filter((m) => m.companyOnly);
+  const others = members.filter((m) => !m.companyOnly && m.canScope);
+  async function setScope(u, on) {
+    setError('');
+    try {
+      await window.room.api('PATCH', `/api/org/users/${u.id}/scope`, { companyOnly: on });
+      onToast(on ? t('settings.org.scopeClosed', { name: u.name }) : t('settings.org.scopeOpened', { name: u.name }));
+      setAdding(false);
+      await onOrgRefresh?.();
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  const person = (u) => (
+    <>
+      <Avatar id={u.id} name={u.name} />
+      <span className="member-text">
+        <span className="member-name">{u.name}{u.id === meId && <span className="me-tag">{t('settings.users.me')}</span>}</span>
+        <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
+      </span>
+    </>
+  );
+  return (
+    <div className="user-group" data-org-section="scope">
+      <div className="mini-label set-title">{t('settings.org.scopeTitle')}{limited.length > 0 && <span>{limited.length}</span>}</div>
+      <p className="hint">{t('settings.org.scopeDesc')}</p>
+      {error && <ErrorLine text={error} />}
+      <ul className="user-list flat set-card">
+        {limited.map((u) => (
+          <li key={u.id}>
+            {person(u)}
+            {u.canScope && <button type="button" className="btn text sm" onClick={() => setAsk({ u, on: false })}>{t('settings.org.scopeOpen')}</button>}
+          </li>
+        ))}
+        {limited.length === 0 && <li className="list-empty">{t('settings.org.scopeNone')}</li>}
+        {!adding && others.length > 0 && <li className="org-add-row"><button type="button" className="link-btn" onClick={() => setAdding(true)}><Icon.Plus size={14} />{t('settings.org.scopeAdd')}</button></li>}
+      </ul>
+      {adding && (
+        <ul className="user-list flat set-card">
+          {others.map((u) => (
+            <li key={u.id}>
+              {person(u)}
+              <button type="button" className="btn sm" onClick={() => setAsk({ u, on: true })}>{t('settings.org.scopeMake')}</button>
+            </li>
+          ))}
+          <li className="org-add-row"><button type="button" className="link-btn" onClick={() => setAdding(false)}>{t('common.close')}</button></li>
+        </ul>
+      )}
+      {ask && <Confirm title={ask.on ? t('settings.org.askScopeClose', { name: ask.u.name }) : t('settings.org.askScopeOpen', { name: ask.u.name })}
+        confirmLabel={ask.on ? t('settings.org.scopeMake') : t('settings.org.scopeOpen')}
+        onClose={() => setAsk(null)} onConfirm={async () => { await setScope(ask.u, ask.on); setAsk(null); }} />}
     </div>
   );
 }
@@ -1793,12 +1924,12 @@ function OrgSpaces({ onToast }) {
             <li key={sp.id}>
               <SpaceTile space={sp} size="md" />
               <span className="member-text">
-                <span className="member-name">{sp.name}{sp.deletedAt && <span className="me-tag">{t('settings.org.deleted')}</span>}</span>
+                <span className="member-name">{sp.name}{sp.home && <span className="me-tag org">{t('settings.org.homeTag')}</span>}{sp.deletedAt && <span className="me-tag">{t('settings.org.deleted')}</span>}</span>
                 <span className="member-sub">{t('settings.org.spaceSub', { members: sp.memberCount, rooms: sp.roomCount, admins: sp.admins?.length ? sp.admins.join(', ') : '' })}</span>
               </span>
               {sp.deletedAt
                 ? <BusyButton className="btn text sm" onClick={() => act(sp, 'restore')}>{t('settings.org.restore')}</BusyButton>
-                : <button className="btn text sm danger-text" onClick={() => setAsk({ sp })}>{t('common.delete')}</button>}
+                : !sp.home && <button className="btn text sm danger-text" onClick={() => setAsk({ sp })}>{t('common.delete')}</button>}
             </li>
           ))}
         </ul>

@@ -208,13 +208,15 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
   }
 
   const desc = space.isDefault || manage ? undefined : space.description || undefined;
+  // 회사 기본 워크스페이스는 그 회사 사람이 나갈 수 없어요(서버도 막음). 다른 회사에서 초대받은 사람은 나갈 수 있어요.
+  const homeLocked = !!space.orgHome && !!space.org && String(user.email || '').toLowerCase().endsWith(`@${space.org}`);
   return (
     <>
       {/* 저장하는 동안에는 ×·[취소]로 닫지 않습니다(저장이 끝났는지 모른 채 창이 사라지지 않게). */}
       <Modal lockOutside lockEscape={dirty || stagesDirty || saving} title={settings ? t('space.dlg.settingsTitle') : t('space.dlg.membersTitle', { name: space.name })} desc={desc} onClose={saving ? undefined : onClose} foot={(
         <>
           {!space.isDefault && (space.canDelete ?? user.isAdmin) && <button className="btn text danger-text" onClick={() => setAsk({ type: 'delete' })}>{t('space.dlg.delete')}</button>}
-          {!space.isDefault && members?.some((m) => m.id === user.id) && <button className="btn text" disabled={lastAdmin} aria-describedby={lastAdmin ? 'space-last-admin' : undefined} onClick={() => setAsk({ type: 'leave' })}>{t('space.dlg.leave')}</button>}
+          {!space.isDefault && !homeLocked && members?.some((m) => m.id === user.id) && <button className="btn text" disabled={lastAdmin} aria-describedby={lastAdmin ? 'space-last-admin' : undefined} onClick={() => setAsk({ type: 'leave' })}>{t('space.dlg.leave')}</button>}
           <span className="foot-gap" />
           {settings
             ? (<><button className="btn text" disabled={saving} onClick={onClose}>{t('common.cancel')}</button><BusyButton className="btn primary" busyText={t('space.dlg.saving')} disabled={!canSave} onClick={saveAll}>{t('common.save')}</BusyButton></>)
