@@ -15,6 +15,8 @@ const EN_CRON_FIELD = { minute: 'minute', hour: 'hour', dom: 'day-of-month', mon
 const HOOK_WHAT = { groups: 'event groups', repo: 'repositories', project: 'projects', branches: 'branches', labels: 'labels', workflows: 'workflow names', environments: 'environments', securityKinds: 'security alert kinds', channels: 'channels', words: 'words', people: 'Slack people', jiraProjects: 'Jira project keys', statuses: 'status names', issueTypes: 'issue types', calendars: 'calendars' };
 const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : String(p.what));
 export default {
+  direction_stale: 'Someone changed the direction first. Check the new one, then post again.',
+  bad_direction: "The direction couldn't be read.",
   not_sealed: "Your app is out of date, so this can't be sent. Please update the app.",
   too_long: "That's too long. Shorten it and send it again.",
   bad_sealed: "The note is missing or too long.",
@@ -788,8 +790,6 @@ export default {
   org_home_remove: "People from the company can't be removed from its main workspace.",
   org_home_required: "Choose the company's main workspace first.",
   org_home_main_only: "Only the company's main admin can choose its main workspace.",
-  direction_stale: 'Someone changed the direction first. Check the new one, then post again.',
-  bad_direction: "The direction isn't in the right shape.",
   org_only_space: 'Company-only accounts can only be added to company workspaces.',
   org_scope_denied: "You can't change this account.",
   public_mail_code_off: "This server doesn't verify email at sign-up, so this can't be turned on.",
