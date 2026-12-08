@@ -56,6 +56,15 @@
     "wait": 1200
    },
    {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
     "click": {
      "key": "review.scope.uncommitted"
     },
@@ -124,6 +133,15 @@
    },
    {
     "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
    },
    {
     "click": {
@@ -196,6 +214,15 @@
     "wait": 1200
    },
    {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
     "click": "cart.js",
     "scope": ".rv-file",
     "includes": true
@@ -260,6 +287,15 @@
    },
    {
     "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
    },
    {
     "click": "cart.js",
@@ -355,6 +391,15 @@
     "wait": 1200
    },
    {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
     "click": "cart.js",
     "scope": ".rv-file",
     "includes": true
@@ -419,6 +464,15 @@
    },
    {
     "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
    },
    {
     "click": "cart.js",
