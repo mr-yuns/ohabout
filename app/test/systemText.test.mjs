@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LEGACY_SYSTEM_TEXT, systemText } from '../core/systemText.mjs';
+import { LEGACY_SYSTEM_TEXT, systemRef, systemText } from '../core/systemText.mjs';
 import { stageMovedText } from '../src/lib/stages.js';
 import { stageMovedText as coreStageMoved } from '../core/systemText.mjs';
 
