@@ -751,7 +751,7 @@ export class AcpPool {
       // Dev-only sim hook: fail closed (never spawn) when the agent's own MCP config (home or work folder) or personal instruction
       // files could load. Not user-visible copy.
       const bad = this.mcpCheck(agent, cwd);
-      if (bad.length) throw Object.assign(new Error(`Sim isolation: ${agent} loads own setup: ${bad.join(', ')}`), { code: 'sim_isolation' });
+      if (bad.length) throw Object.assign(new Error(`Sim run blocked: ${agent} loads own setup: ${bad.join(', ')}`), { code: 'sim_isolation' });
       if (!toolless) mcpServers = isolatedAiOptions(agent, { mcpServers }, this.testIsolation).mcpServers;
     }
     const a = new AcpAgent({ agent, cwd, spawnAgent: this.spawnAgent, clientInfo: this.clientInfo });
