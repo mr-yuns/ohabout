@@ -618,7 +618,7 @@ export default {
   },
   review: {
     pickAction: '다시 검토',
-    pickNote: '흐름이 켜진 채널에서 이 단계 검토가 있을 때 쓸 수 있어요.',
+    pickNote: '흐름이 켜진 채널에서 이 단계 검토가 있을 때 사용할 수 있어요.',
     title: '다시 검토했어요',
     compared: '지난 검토({time})와 비교',
     picked: '고른 메시지 {n}개',
@@ -653,7 +653,7 @@ export default {
     to: '받는 사람: {name}',
     changeTo: '받는 사람 바꾸기',
     deciderHint: '봇은 {named} 님을 적었지만 이 단계를 정할 사람은 {decider} 님이에요.',
-    emptySeat: '정할 사람이 비어 있어요. 받을 사람을 골라 주세요.',
+    emptySeat: '정할 사람이 비어 있어요. 받을 사람을 선택해 주세요.',
     issue: '무엇이 안 되나',
     why: '근거',
     option: '{label}안',
