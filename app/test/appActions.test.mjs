@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { koT } from '../core/i18n/index.mjs';
 import { FEATURE_ROWS } from './fixtures/featureTable.mjs';
 import { readFileSync } from 'node:fs';
 import { APP_ACTIONS, X_PREF_KEYS, SCREENS, SETTINGS_TABS, actionById, actionList, cleanProposal, cleanScreen, proposalProblem, settingsTabFor } from '../core/appActions.mjs';
@@ -109,7 +110,8 @@ test('낱말 알림 카드: 있던 낱말과 새 낱말이 20개를 넘으면 �
 });
 
 test('설정 탭: Settings.jsx 의 탭 14개와 같은 id·이름·차례', () => {
-  const found = [...src('src/dialogs/Settings.jsx').matchAll(/\{ id: '([a-z]+)', group: '[^']+',(?: admin: true,)? label: '([^']+)'/g)].map((m) => [m[1], m[2]]);
+  // 탭 이름은 사전 키(settings.nav.<id>)로 옮겼어요. 한국어로 풀어 비교해요.
+  const found = [...src('src/dialogs/Settings.jsx').matchAll(/\{ id: '([a-z]+)', group: '[^']+',(?: admin: true,)? label: t\('settings\.nav\.([a-z]+)'\)/g)].map((m) => [m[1], koT(`settings.nav.${m[2]}`)]);
   assert.equal(found.length, 14);
   assert.deepEqual(found, SETTINGS_TABS.map((t) => [t.id, t.label]));
 });

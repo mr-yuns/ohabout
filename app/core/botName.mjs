@@ -274,13 +274,13 @@ export const isolationCheckTargets = (rows) => isolationRows(rows).filter((r) =>
 /** 지금 확인하고 있는 줄이 있는지(줄 단추로 시작했거나, 설정을 닫았다 다시 열었을 때 메인이 아직 확인 중인 것) */
 export const isolationBusy = (rows) => (Array.isArray(rows) ? rows : []).some((r) => r.state === 'checking');
 /** [모두 확인]이 끝난 뒤 알림. results: [{ name, ok, why? }]. 실패가 있으면 첫 실패의 까닭을 둘째 줄에 붙여요(연결 안 됨처럼 표에 남지 않는 까닭도 알 수 있게). */
-export function isolationSummary(results) {
+export function isolationSummary(results, t = koT) {
   const list = Array.isArray(results) ? results : [];
-  if (!list.length) return '확인할 플랫폼이 없어요.';
+  if (!list.length) return t('bots.core.isoAll.none');
   const failed = list.filter((r) => !r.ok);
-  if (!failed.length) return `${list.length}개 플랫폼의 안전 실행을 확인했어요.`;
+  if (!failed.length) return t('bots.core.isoAll.allOk', { n: list.length });
   const why = failed.find((r) => r.why);
-  return `${list.length}개 중 ${list.length - failed.length}개를 확인했어요. 실패: ${failed.map((r) => r.name).join(', ')}${why ? `\n${why.name}: ${why.why}` : ''}`;
+  return `${t('bots.core.isoAll.some', { n: list.length, ok: list.length - failed.length, names: failed.map((r) => r.name).join(', ') })}${why ? `\n${why.name}: ${why.why}` : ''}`;
 }
 
 // 메시지 알림(새 메시지·멘션·스레드 답글·답장·질문·답변)은 "○○ 님이 메시지를 보냈어요" 같은 문장 대신 보낸이와 실제 내용을 보여요.

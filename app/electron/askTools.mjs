@@ -12,6 +12,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { actionList, cleanProposal, cleanScreen, proposalProblem, SCREENS, X_PREF_KEYS } from '../core/appActions.mjs';
 import { fence, line, pickExcerpts, questionTokens, scoreGuide } from './askRun.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 export const ASK_TOOL_LIMITS = Object.freeze({
   calls: 16, // 묻기 한 번의 도구 호출 수
@@ -25,22 +26,11 @@ export const ASK_TOOL_LIMITS = Object.freeze({
 
 export const ASK_TOOL_NAMES = Object.freeze(['guide_search', 'search_messages', 'list_channels', 'channel_info', 'find_people', 'get_settings', 'list_service_bots', 'service_bot_info', 'list_actions', 'open_screen', 'propose']);
 
-/** 실행 중 진행 줄에 보이는 쉬운 말 */
-export const ASK_TOOL_LABEL = Object.freeze({
-  guide_search: '사용 안내를 찾는 중…',
-  search_messages: '메시지를 찾는 중…',
-  list_channels: '채널 목록을 보는 중…',
-  channel_info: '채널 정보를 보는 중…',
-  find_people: '사람을 찾는 중…',
-  get_settings: '내 설정을 보는 중…',
-  list_service_bots: '서비스 봇 목록을 보는 중…',
-  service_bot_info: '서비스 봇 정보를 보는 중…',
-  list_actions: '할 수 있는 일을 보는 중…',
-  open_screen: '열 화면을 고르는 중…',
-  propose: '초안을 만드는 중…',
-});
+/** 실행 중 진행 줄에 보이는 쉬운 말(읽을 때 지금 언어로 옮겨요. 모듈을 불러올 때 t 를 부르지 않음) */
+export const ASK_TOOL_LABEL = Object.freeze(Object.defineProperties({}, Object.fromEntries(ASK_TOOL_NAMES.map((name) => [name, { enumerable: true, get: () => t(`ai.ask.progress.${name}`) }]))));
 
 /** 도구 결과 글(에이전트에게 돌려줌) */
+// hangul-ok-start: AI-facing 도구 결과 글(에이전트가 읽음, 화면에 보이지 않음)
 export const ASK_TOOL_TEXT = Object.freeze({
   ended: '이 묻기는 끝났어요.',
   calls: '도구는 한 번 묻기에 16번까지 쓸 수 있어요.',
@@ -57,6 +47,7 @@ export const ASK_TOOL_TEXT = Object.freeze({
   email: '메일 주소로는 찾지 않아요. 이름으로 찾아 주세요.',
   failed: '지금은 읽지 못했어요. 잠시 뒤에 다시 해 보세요.',
 });
+// hangul-ok-end
 
 const SETTINGS_AREAS = ['notify', 'appearance', 'ask', 'agents', 'bot', 'security'];
 const ACTION_AREAS = ['notify', 'appearance'];
@@ -76,6 +67,7 @@ const KNOWN_MAX = 50; // 이어 받고 돌려주는 확인된 번호(채널·사
 const schema = (properties = {}, required = []) => ({ type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false });
 const def = (name, description, inputSchema) => Object.freeze({ name, description, inputSchema });
 
+// hangul-ok-start: AI-facing 도구 설명(에이전트가 읽음)
 export const ASK_TOOL_DEFS = Object.freeze([
   def('guide_search', 'ohabout 사용 안내에서 질문과 맞는 항목을 3개까지 찾아요. 앱 사용법·기능을 답할 때 먼저 써요.',
     schema({ query: { type: 'string', maxLength: 200 } }, ['query'])),
@@ -99,6 +91,7 @@ export const ASK_TOOL_DEFS = Object.freeze([
   def('propose', '사용자가 눌러야 실행되는 초안 카드를 답 창에 올려요. 직접 바꾸지는 않아요. action 은 list_actions 의 id, args 는 그 일의 값이에요(예: notify.dnd 는 {"on": true}, notify.keywords.add 는 {"words": ["배포"]}).',
     schema({ action: { type: 'string' }, args: { type: 'object' } }, ['action', 'args'])),
 ]);
+// hangul-ok-end
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isId = (v) => Number.isSafeInteger(v) && v > 0;
@@ -182,7 +175,7 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
 
   // 보고 있는 채널: 지금 들어간 방일 때만 써요. 다이렉트 메시지면 제목(상대 이름) 대신 '다이렉트 메시지'만 넘겨요.
   const viewing = isObject(context) ? rooms().find((r) => r.id === context.roomId && isId(r.id)) : null;
-  const roomTitle = (r) => line(r.dm ? '다이렉트 메시지' : r.title || '', 80);
+  const roomTitle = (r) => line(r.dm ? '다이렉트 메시지' : r.title || '', 80); // hangul-ok: AI-facing 도구 결과(에이전트가 읽음)
   const ctx = viewing ? { roomId: viewing.id, threadId: isId(context.threadId) ? context.threadId : null, title: roomTitle(viewing) } : null;
 
   // 앞선 카드: 앞 8장을 카탈로그·화면 목록으로 다시 정리해요(요약도 카탈로그가 다시 써요). 종류가 맞지 않거나 틀린 것은 버려요.
@@ -265,7 +258,7 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
       const prefs = isObject(d.prefs?.()) ? d.prefs() : {};
       const values = {};
       for (const k of AREA_KEYS[area]) {
-        if (area === 'security') values[k] = '보안 설정';
+        if (area === 'security') values[k] = '보안 설정'; // hangul-ok: AI-facing 도구 결과(에이전트가 읽음)
         else if (Object.hasOwn(prefs, k)) values[k] = plainValue(prefs[k]);
       }
       return ok({ area, values });

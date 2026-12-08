@@ -1,19 +1,20 @@
 // 묻기 창의 카드를 화면에서 실행해요. 카드에 적힌 값 그대로만 실행하고, 그 밖의 값은 받지 않아요.
 import { actionById, cleanProposal, cleanScreen, SCREENS, settingsTabFor } from '../../core/appActions.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
-const CHANGED = '카드 내용이 바뀌어 실행하지 않았어요.';
+const changed = () => new Error(t('ai.card.changed'));
 
 /** D 카드 실행. ctx = { getPrefs, setPrefs }. setPrefs 는 저장에 실패하면 던져야 해요. */
 export async function applyCard(card, ctx) {
   const clean = cleanProposal(card?.action, card?.args);
-  if (!clean || JSON.stringify(clean.args) !== JSON.stringify(card.args)) throw new Error(CHANGED);
+  if (!clean || JSON.stringify(clean.args) !== JSON.stringify(card.args)) throw changed();
   return actionById(card.action).run(clean.args, ctx);
 }
 
 /** [되돌리기]. 적용 뒤에 그 설정이 바뀌었으면 건드리지 않고 'changed'. */
 export async function undoCard(card, record, ctx) {
   const action = actionById(card?.action);
-  if (!action) throw new Error(CHANGED);
+  if (!action) throw changed();
   return action.undo(record, ctx);
 }
 

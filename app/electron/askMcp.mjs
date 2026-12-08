@@ -16,6 +16,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { ASK_TOOL_DEFS, ASK_TOOL_LIMITS, ASK_TOOL_TEXT } from './askTools.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 export const NC_BRIDGE = '/usr/bin/nc';
 
@@ -48,7 +49,7 @@ export async function listenAskSocket(session, { root = '/tmp' } = {}) {
   const sockPath = join(dir, `${session.token}.s`);
   if (sockPath.length > SOCK_PATH_MAX) {
     rmSync(dir, { recursive: true, force: true });
-    throw new Error('연결 경로가 너무 길어요.');
+    throw new Error(t('ai.ask.sockPathTooLong'));
   }
 
   const live = new Set();
