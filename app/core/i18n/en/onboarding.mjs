@@ -119,7 +119,7 @@ export default {
     rescan: 'Check again',
     allConnected: 'All connected',
     connectAll: 'Connect everything found',
-    summary: (p, h) => `Found ${h.number(p.n)}. Pick the ones to connect.`,
+    summary: (p, h) => `Found ${h.number(p.n)}. Select the ones to connect.`,
     noneFound: "Couldn't find any agents you can use on this Mac.",
     notFoundTitle: "Couldn't find any on this Mac",
     installHint: 'Install and sign in to an agent, then press "Check again".',

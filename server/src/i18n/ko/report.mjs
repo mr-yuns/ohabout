@@ -25,7 +25,7 @@ export default {
     deletedUser: '탈퇴한 사용자',
     user: '사용자',
     message: '메시지',
-    messageRef: '채널·다이렉트 메시지 {room} · 이 메시지(수정 {rev})',
+    messageRef: '채널·다이렉트 메시지 {room} · 메시지 {id} · 버전 {rev}',
     excerpt: '신고자 제공 발췌문',
     reviewer: '최근 담당자',
     operator: '운영자 {id}',

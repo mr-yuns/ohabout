@@ -102,7 +102,7 @@ function product(c) {
         <button type="button" class="btn ghost" data-say="${esc(t.githubPending)}">${esc(t.github)}</button>
       </div>
       <div class="req">${t.requirements}</div>
-      <p class="req">${t.heroHint}</p>
+      ${zip ? `<p class="req">${t.heroHint}</p>` : ''}
       <div class="show">${picture('mac-hero', t.heroAlt, true, lang)}</div>
     </section>
     ${homeTour(c)}

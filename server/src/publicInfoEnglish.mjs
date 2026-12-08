@@ -23,7 +23,7 @@ export function englishInfoSections(path, options, contact) {
     ];
     case '/privacy': return [
       ['account-information', 'Information we process and why', `<dl class="policy-facts">
-<dt>Accounts and devices</dt><dd>We process email addresses, names and profile details, sign-in records, and device and session records to manage accounts and access.</dd>
+<dt>Accounts and devices</dt><dd>We process email addresses, names and profile details, information used to check your password at sign-in (not the password itself), and device and session records to manage accounts and access.</dd>
 <dt>Messages and files</dt><dd>The app protects the contents and attachments of channels and direct messages so that only the people in the conversation can read them. To connect members and deliver messages, the server processes workspace and channel names, membership and permissions, timestamps, and message identifiers.</dd>
 <dt>Operating the service</dt><dd>We keep request and error logs to protect sign-ins, diagnose issues, and operate the service. If notifications are enabled, we process device registrations needed for delivery.</dd></dl>`],
       ['external-providers', 'External providers and device notifications', `<p>When the service sends a sign-up verification or password recovery email, the email delivery provider processes the recipient’s email address and the contents of the email.</p>
