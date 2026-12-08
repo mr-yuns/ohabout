@@ -406,7 +406,7 @@ export function planGrounds(brief, room, sourceTexts = []) {
   const conditionOnly = text => /^(?:(?:완료|수용|인수|검수)\s*기준\s*(?:은|는|[:：])|(?:acceptance criteria|definition of done)\s*[:：]|[-*]\s*\[[xX]\])/iu.test(text)
     || /(?:제외(?:한다|합니다|하기로 했다|됨)?|(?:승인|검수|작업)\s*완료|(?:이미\s*)?확정(?:했다|됐습니다|되었습니다|됐어요|함|됨)?|추가\s*작업\s*없음|out of scope|already (?:approved|completed))[.!。]?$/iu.test(text);
   const links = new Set(String(room.link || '').split('\n').map(url => url.trim()).filter(Boolean));
-  const sources = sourceTexts.filter(source => links.has(source.url) || source.followed).map(source => ({ ...source, text:normalize(source.text) }));
+  const sources = sourceTexts.filter(source => links.has(source.url) || source.followed).map(source => ({ ...source, text:normalize(source.text), input:normalize(source.input) }));
   const reportedLink = [...links].some(url => !sources.some(source => source.url === url)) && !parseBrief(brief).unread;
   const gaps = [];
   let cited = false;
@@ -448,7 +448,9 @@ export function planGrounds(brief, room, sourceTexts = []) {
         }
         return false;
       };
-      const document = sources.find(source => inOrder(source.text));
+      // 이어 읽은 문서의 도구 출력이 입력(찾을 제목·WebFetch 질문)을 되풀이한 것이면, 그 인용이나 조각은 원문 근거가 아닙니다.
+      const echoes = input => !!input && (input.includes(quote) || (elided && parts.some(part => input.includes(part))));
+      const document = sources.find(source => inOrder(source.text) && !echoes(source.input));
       const fromGuide = inOrder(guide);
       const fromAnswer = !fromGuide && !document && room.conditionAnswers?.some(item => inOrder(normalize(item.answer)));
       return fromGuide || document || fromAnswer || reportedLink ? { text, quote, document, fromGuide, fromAnswer } : null;

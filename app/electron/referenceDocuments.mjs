@@ -73,6 +73,8 @@ export function connectorDocuments(links, parts = []) {
 }
 
 // 채널 링크와 짝이 맞지 않지만 에이전트가 실제로 읽은 문서(링크 안에서 이어 읽은 문서)를 도구 출력 그대로 모읍니다.
+// input: 그 읽기에 넘긴 도구 입력(주소·제목·WebFetch 질문). 출력이 입력을 되풀이한 문장을 근거로 쓰지 않으려고 메모리에만 두고,
+// 기준 문서 기록(sourceTexts)이나 캐시에는 저장하지 않습니다.
 export function followedDocuments(links, parts = []) {
   const byUrl = new Map();
   for (const read of readParts(parts)) {
@@ -80,9 +82,10 @@ export function followedDocuments(links, parts = []) {
     if (matchedLinks(links, read).length || explainSensitive(part.output)) continue;
     const url = locators.match(/https?:\/\/[^\s"'<>()\x60]+/u)?.[0] ||
       'tool:' + name + ' ' + String(part.input ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const input = [part.input, part.target].map(value => typeof value === 'string' ? value : value == null ? '' : JSON.stringify(value)).filter(Boolean).join('\n');
     const doc = byUrl.get(url);
-    if (doc) doc.text += '\n' + part.output;
-    else byUrl.set(url, {url, text: part.output, fromTool: true, followed: true});
+    if (doc) { doc.text += '\n' + part.output; doc.input += '\n' + input; }
+    else byUrl.set(url, {url, text: part.output, input, fromTool: true, followed: true});
   }
   return [...byUrl.values()];
 }

@@ -92,3 +92,25 @@ test('비밀값처럼 보이는 도구 출력은 이어 읽은 문서로 쓰지 
   const part = { kind:'tool', tool:'WebFetch', status:'done', input:'https://x.example.test/a', output:'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY' };
   assert.deepEqual(followedDocuments([], [part]), []);
 });
+
+test('도구 출력이 입력을 되풀이한 문장은 이어 읽은 문서의 근거로 쓰지 않는다', async () => {
+  const { followedDocuments } = await import('../electron/referenceDocuments.mjs');
+  const { planGrounds } = await import('../electron/flow.mjs');
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const claim = '복원 화면은 옵션 5개를 받는다';
+  const parts = [{ kind:'tool', group:'mcp', tool:'mcp__wiki__getPage', status:'done', input:JSON.stringify({ title: claim }), output:`No page titled "${claim}" was found.` }];
+  const docs = followedDocuments([jira], parts);
+  assert.equal(docs.length, 1);
+  assert.equal(docs[0].input, JSON.stringify({ title: claim }));
+  const room = { link: jira, aiGuide: '' };
+  const unread = '\n[못 읽은 것]\n- 본문 확인이 필요한 링크: ' + jira;
+  const brief = `[빈칸]\n- 복원 옵션 | 원문: "${claim}"` + unread;
+  assert.deepEqual(planGrounds(brief, room, docs), []);
+  // 말줄임 조각 하나가 입력에서 온 것이어도 근거로 쓰지 않는다
+  const fetch = [{ kind:'tool', tool:'WebFetch', status:'done', input:JSON.stringify({ url:'https://x.example.test/p', prompt:'결제 모듈을 유지하는지' }),
+    output:'질문: 결제 모듈을 유지하는지. 답: 이전 화면은 삭제한다.' }];
+  const echoed = followedDocuments([jira], fetch);
+  assert.deepEqual(planGrounds('[빈칸]\n- 결제 | 원문: "결제 모듈을 유지하는지 ... 이전 화면은 삭제한다"' + unread, room, echoed), []);
+  // 입력에 없는 출력 문장은 그대로 근거로 쓴다
+  assert.equal(planGrounds('[빈칸]\n- 화면 | 원문: "이전 화면은 삭제한다"' + unread, room, echoed)[0].sourceUrl, 'https://x.example.test/p');
+});
