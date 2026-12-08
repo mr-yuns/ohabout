@@ -286,6 +286,8 @@ export class Orchestrator extends EventEmitter {
     // 봇 차례(botTurn.mjs)가 쓰는 방 기억(botMemory.mjs)과 이 Mac 의 찾기 색인(searchIndex.findInRoom). 없으면 방 기억·검색 없이 돌아요(시험·옛 설정).
     this.botMemory = deps.botMemory || null;
     this.searchRoom = deps.searchRoom || null;
+    // 내 방식(myStyle.mjs, piece 4): 흐름 실행부가 합의 뒤 세고 내 첫 방향 초안에 씁니다. 없으면 배우지도 쓰지도 않아요(시험·옛 설정). main.mjs 가 뒤에 넣어도 돼요.
+    this.myStyle = deps.myStyle || null;
     // 안전 실행 확인 결과(isolationStatus.mjs): 격리를 확인한 플랫폼만 남의 호출을 바로 실행해요. 없으면 확인하지 않은 것으로 봐요(늘 카드).
     this.isolation = deps.isolation || null;
     this.mentionAborts = new Map(); // 봇 호출 키 → 멈추개([멈추기]로 그 호출이 끝나면 하던 차례를 멈춤)

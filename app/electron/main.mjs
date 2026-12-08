@@ -2726,6 +2726,7 @@ async function wipeLiveAccount() {
   soloSlots.clear();
   mentions.clear();
   acpPool.closeAll();
+  myStyle.candidates.clear(); // 내 방식의 반복 횟수(이 Mac 의 잠긴 파일과 메모리)도 지워요. 다음 셈이 지운 횟수를 다시 쓰지 않게
   orchestrator.solo.wipe(); // 도는 홈 작업을 멈추고 메모리를 비운 뒤 홈 세션의 이름·폴더 정보를 지움(Claude·Codex 의 세션 자체는 그 앱의 것이라 지우지 않음)
   planRoutines(); // 예약 작업도 홈 세션 정보와 함께 지워졌으니 타이머를 멈춤
   if (orchestrator.me) {
@@ -4194,7 +4195,9 @@ const styleFp = (v) => { const s = cleanText(v, 16, 'content'); if (!/^[0-9a-f]{
 const styleFields = (f) => {
   if (f === undefined || f === null) return undefined;
   if (typeof f !== 'object' || Array.isArray(f)) throw localError(t('main.app.unknownRequest'));
-  const when = f.when && typeof f.when === 'object' ? { stageRole: cleanText(f.when.stageRole, 80, 'content'), position: MY_STYLE_POSITIONS.includes(f.when.position) ? f.when.position : 'any' } : undefined;
+  // 위치는 정해 둔 값만 받아요(모르는 op·choice 와 같은 길로 거절). 보내지 않았으면 항목의 지금 위치를 그대로 둬요.
+  if (f.when && typeof f.when === 'object' && f.when.position !== undefined && !MY_STYLE_POSITIONS.includes(f.when.position)) throw localError(t('main.app.unknownRequest'));
+  const when = f.when && typeof f.when === 'object' ? { stageRole: cleanText(f.when.stageRole, 80, 'content'), ...(f.when.position !== undefined ? { position: f.when.position } : {}) } : undefined;
   return { ...(when ? { when } : {}), produceKind: cleanText(f.produceKind, 80, 'content'), deciderRole: cleanText(f.deciderRole, 80, 'content'), doneKind: cleanText(f.doneKind, 80, 'content') };
 };
 handle('myStyle:get', async () => { needUser(); return myStyle.get(); });

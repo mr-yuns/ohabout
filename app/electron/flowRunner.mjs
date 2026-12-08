@@ -16,7 +16,7 @@
 // "단계 방문"은 단계 번호와 방의 stageSeq 를 묶은 열쇠입니다(같은 단계에 다시 들어오면 새로 시작).
 import {
   advanceCheck, advanceQuestion, answerBasis, briefPrompt, checkDirectionDiff, checkDirectionQuotes, briefWaits, dependencyKey, uniqueHeld, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, parseBriefAnswer, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
-  questionTargets, quoteGrounds, relativePaths, repliedQuestion, resolveQuestions, reviewPrompt, reviewSources, sensitiveReason, visitKey, workPrompt, SELF_ANSWER_MAX, SELF_ANSWERS_MAX,
+  questionTargets, quoteGrounds, relativePaths, repliedQuestion, resolveQuestions, reviewPrompt, reviewSources, sensitiveReason, visitKey, workPrompt, SELF_ANSWER_MAX, SELF_ANSWERS_MAX, myStyleBlock,
   FAILS_MAX, HANDOFF_MAX, PLAN_ITEMS_MAX, PLAN_QUESTIONS_MAX, PLAN_TRIES_MAX, PLAN_WHY, TASK_NOTE_MAX, TASK_TITLE_MAX, WAIT_QUESTIONS_MAX, WORK_QUESTIONS_MAX,
 } from './flow.mjs';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -34,6 +34,8 @@ import { readPlanDocument } from './linkPreview.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { QUOTE_KINDS, QUOTE_MAX, quoteOf } from '../core/quotes.mjs';
 import { DIRECTION_ROWS_MAX, ROW_TEXT_MAX, agreedShape, cleanRows, directionStatus, mineOf, withSince } from './direction.mjs';
+import { markHabit, pickPersonal, styleRowsOf } from './myStyleFlow.mjs';
+import { styleSafe } from '../core/myStyle.mjs';
 import { stoppedBy } from './aiError.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
 import { sentTaskNote, sentTaskTitle } from '../core/content.mjs';
@@ -148,18 +150,22 @@ function decisionSource(m) {
 const consultBody = (c) => [c.issue, c.why, ...c.options.map((x) => `${x.label}. ${x.text}${x.impact ? ` — ${x.impact}` : ''}`)].filter(Boolean).join('\n');
 
 // The one-row revise prompt (a tool-less once/safe run). Members' text goes in data fences.
-function reviseRowPrompt({ row, stage, instruction, members, guide = '', brief = '' }) {
+// personal: my saved item for this stage only (my own redo, piece 4); it adds the one my_style block and the row's style field.
+function reviseRowPrompt({ row, stage, instruction, members, guide = '', brief = '', personal = [] }) {
   const who = Number.isSafeInteger(row.decider?.userId) ? members.find((m) => m.userId === row.decider.userId)?.name || '' : row.decider?.role || '';
+  const mine = myStyleBlock(personal);
   return [
     'Rewrite one row of this channel\'s direction: for one stage, what to make, who decides it and what "done" looks like. Use only what the channel guide and the base document below say.',
     `Stage (data):\n${fence(oneLineName(stage.label || stage.id, 40))}`,
-    `Current row (data):\n${fence(JSON.stringify({ produce: row.produce || '', decider: who, done: row.done || '' }))}`,
+    `Current row (data):\n${fence(JSON.stringify({ produce: row.produce || '', kind: row.kind || '', decider: who, done: row.done || '', doneKind: row.doneKind || '' }))}`,
     `What the person asked for (data):\n${fence(instruction)}`,
     String(guide || '').trim() ? `Channel guide (data):\n${fence(String(guide).slice(0, 8000))}` : '',
     String(brief || '').trim() ? `Base document (data):\n${fence(String(brief).slice(0, 8000))}` : '',
     'Answer with one ```json block only:',
-    '{"row":{"produce":"","decider":"","done":"","quotes":[{"src":"guide","text":""}],"certainty":"sure"}}',
+    `{"row":{"produce":"","kind":"","decider":"","done":"","doneKind":"",${mine ? '"style":"",' : ''}"quotes":[{"src":"guide","text":""}],"certainty":"sure"}}`,
     `Write each field in the same language as the current row, within ${ROW_TEXT_MAX} characters. decider is a stage role name or one member name ("" if unknown). quotes copy the guide or base document word for word (up to 2); when there is no such text, use [] and "guess". Do not make up quotes.`,
+    'kind is the general kind of what to make and doneKind the general kind of "done": 2 to 4 plain nouns each, with no channel-specific names, person names, numbers or dates, and the same words as the current row when they still fit.',
+    mine,
   ].filter(Boolean).join('\n\n');
 }
 
@@ -218,9 +224,16 @@ export class FlowRunner {
     this.starting = new Set(); // roomId: [시작]을 처리하는 중(같은 방의 두 번째 [시작]은 busy)
     this.gen = new Map(); // roomId → 세대: 방에서 나가거나 방이 지워지면(dropRoom) 올려요. 그 전에 시작한 [시작]은 카드를 띄우거나 줄에 서기 전에 멈춰요.
     this.told = new Map(); // roomId → Set('taskId:why:arrival'): 이미 알린 도착(같은 뜻의 도착은 다시 알리지 않고, 뜻이 바뀐 새 도착은 알림)
-    this.dirs = new Map(); // roomId → { room: { direction, directionRev, directionLocked, stages }, members, answers }: the last seen channel direction
+    this.dirs = new Map(); // roomId → { room: { direction, directionRev, directionLocked, stages, aiGuide, link, guideLocked }, members, answers }: the last seen channel direction
     this.drafts = new Map(); // roomId → { id, rows, ai, person, baseRev }: a revision made by [이 줄 고치기], kept in memory until posted or discarded
     this.agreedRevs = new Map(); // roomId → Set(rev): revs the directionAgreed signal was already given for (memory only)
+    this.applied = new Map(); // roomId → [stageId]: 내 방향 초안에서 앱이 "내 방식"(habit)으로 표시한 단계(이 Mac 메모리에만, 시뮬레이터 관측값)
+    // 내 방식(piece 4): 합의가 끝나면 내가 직접 동의한 줄만 이 Mac 에서 셉니다. 신호는 메모리 안의 것이고 서버로 아무것도 보내지 않아요.
+    if (typeof orch?.on === 'function') {
+      orch.on('directionAgreed', (roomId, info) => { this.track(this.learnStyle(roomId, info)); });
+      // 협의 답(consultAnswered)은 받기만 해요. 계획(piece 4 plan)이 이 신호로 무엇을 셀지 정하지 않아(나중 일) 이 판에서는 아무것도 세지 않아요.
+      orch.on('consultAnswered', () => {});
+    }
   }
 
   // ---------- 이 Mac 에 두는 값
@@ -314,7 +327,66 @@ export class FlowRunner {
       review: this.reviewView(roomId), // re-review card (pieces 2·3): { status, logId, changes, basis, offer, … } or null
       consults: this.consultsView(roomId), // consult requests this person drafted or sent: [{ id, to, status, overdue, hinted, … }]
       consultOpinions: this.consultOpinionsView(roomId), // { [questionId]: { share, memo } }: my AI's opinion on consults sent to me (this Mac only)
+      myStyle: this.myStyleView(roomId), // my style (piece 4, this Mac only): { asked, ask: { id, rows, evict? } | null, applied, muted } or null; asked·applied·muted are sim observation fields
     };
+  }
+
+  /** My style for this channel's screen: the open "next time too?" ask (no room, rev or safety context), the stages my draft took from my style, the muted count. */
+  myStyleView(roomId) {
+    const ms = this.o.myStyle;
+    if (!ms) return null;
+    const ask = ms.askFor?.(roomId) || null;
+    let muted = 0;
+    // only after this account's doc was read: an early cached() before unlock would hold an empty copy
+    if (ms.known) try { muted = (ms.cached().muted || []).filter((m) => m && !m.deleted).length; } catch { /* not readable yet */ }
+    return {
+      asked: !!ask,
+      ask: ask ? { id: ask.id, rows: (ask.rows || []).map((r) => ({ fp: r.fp, item: r.item })), ...(ask.evict ? { evict: ask.evict } : {}) } : null,
+      applied: [...(this.applied.get(roomId) || [])],
+      muted,
+    };
+  }
+
+  /**
+   * My saved items for my own draft or my own AI redo: read once for this account, each checked again with styleSafe (another device or an old app
+   * may have stored anything), then one per stage (pickPersonal). None without a store or while learning is off.
+   */
+  async personalFor(stages) {
+    const ms = this.o.myStyle;
+    if (!ms) return [];
+    try {
+      if (!ms.known) await ms.load().catch(() => null);
+      const safe = (ms.activeItems() || []).map((x) => styleSafe(x, {})).filter(Boolean);
+      return pickPersonal(safe, stages);
+    } catch (e) {
+      appLog.warn('flow', 'my style: could not read the saved items', e);
+      return [];
+    }
+  }
+
+  /**
+   * directionAgreed (only this person's own runner hears it): count the rows I agreed to myself as style shapes on this Mac (myStyle.observe),
+   * which may make the one "next time too?" ask. Nothing is sent or stored on the server; an error is logged and never blocks the flow.
+   * The store is read first so learning on/off is known before the first count. A guide or link that cannot be read yet stops the count
+   * (styleSafe could not check the shapes against it).
+   */
+  async learnStyle(roomId, { rev } = {}) {
+    const ms = this.o.myStyle;
+    const meId = this.o.me?.id;
+    if (!ms || !Number.isSafeInteger(meId)) return;
+    try {
+      if (!ms.known) await ms.load().catch(() => null);
+      const d = this.dirs.get(roomId);
+      const room = d?.room;
+      if (!room?.direction?.rows?.length || room.directionLocked || room.guideLocked || room.directionRev !== rev || !ms.learnOn()) return;
+      const sourceTexts = (this.currentBrief(roomId)?.sourceTexts || []).flatMap((x) => [x?.url, x?.text]).filter((x) => typeof x === 'string' && x);
+      const ctx = { members: d.members, guide: room.aiGuide || '', links: linkList(room.link), sourceTexts };
+      const rows = styleRowsOf({ direction: room.direction, answers: d.answers, stages: room.stages, members: d.members, meId, ctx });
+      ms.observe(roomId, rev, rows, ctx);
+    } catch (e) {
+      appLog.warn('flow', 'my style: could not count an agreement', e);
+    }
+    if (this.dirs.has(roomId)) this.report(roomId);
   }
 
   // The current brief entry (this visit, guide and folder). null when there is none.
@@ -416,7 +488,11 @@ export class FlowRunner {
     const prev = this.dirs.get(roomId) || null;
     const rev = Number.isSafeInteger(room.directionRev) ? room.directionRev : 0;
     const next = {
-      room: { direction: room.direction ?? null, directionRev: rev, directionLocked: room.directionLocked || null, stages: Array.isArray(room.stages) ? room.stages : prev?.room.stages || [] },
+      room: { direction: room.direction ?? null, directionRev: rev, directionLocked: room.directionLocked || null, stages: Array.isArray(room.stages) ? room.stages : prev?.room.stages || [],
+        // the guide and link (for my style's safety check, piece 4); a room value without them keeps the last seen ones
+        ...('aiGuide' in room || 'link' in room
+          ? { aiGuide: String(room.aiGuide || ''), link: String(room.link || ''), guideLocked: !!(room.aiGuideLocked || room.linkLocked) }
+          : { aiGuide: prev?.room.aiGuide || '', link: prev?.room.link || '', guideLocked: !!prev?.room.guideLocked }) },
       members: Array.isArray(members) ? members : prev?.members || [],
       answers: Array.isArray(answers) ? answers : prev?.answers || [],
     };
@@ -635,12 +711,19 @@ export class FlowRunner {
       const ask = String(instruction || '').trim();
       if (!ask) throw directionError('bad_direction');
       if (!snap.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff'));
-      const answer = await o.runAsk(snap.me.ai, { prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text }) });
+      const personal = (await this.personalFor(stages)).filter((p) => p.stageId === stageId); // my own redo: my saved item for this stage only
+      if (!stillMember()) throw gone();
+      const answer = await o.runAsk(snap.me.ai, { prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text, personal }) });
       if (!stillMember()) throw gone();
       const got = takeJson(answer).json?.row;
       const rows = got && typeof got === 'object' ? directionDraft({ direction: { rows: [{ ...got, stageId }] } }, { stages, members: snap.members || [] }) : null;
       if (!rows) throw directionError('bad_direction');
-      next = checkDirectionQuotes(rows, snap.room, entry?.sourceTexts || [])[0];
+      // quotes first, then the habit check; markHabit always drops the AI's style id (it never reaches the draft or the channel)
+      const marked = markHabit(checkDirectionQuotes(rows, snap.room, entry?.sourceTexts || []), personal);
+      next = marked.rows[0];
+      const applied = new Set(this.applied.get(roomId) || []);
+      if (marked.applied.includes(stageId)) applied.add(stageId); else applied.delete(stageId);
+      this.applied.set(roomId, [...applied]);
       if (!next.decider?.role && !Number.isSafeInteger(next.decider?.userId)) next = { ...next, decider: row.decider };
     }
     const cleaned = cleanRows([next], stages)[0];
@@ -1184,7 +1267,8 @@ export class FlowRunner {
       s.answers.map((a) => a.id), s.deferredPlan?.id, s.deferredPlan?.conditionAnswers, s.held, s.ready, s.wsReady, s.planFailed, s.planFailedWhy, s.paused?.until || 0,
       s.brief?.id, s.brief?.confirm, s.brief?.corrections?.length, s.brief?.solo, !!s.brief?.draft, s.incoming.map((x) => [x.taskId, x.why, x.title]), s.confirming,
       s.direction.rev, s.direction.status, s.direction.mine, s.direction.draft?.id, s.direction.diff?.length, s.direction.locked,
-      s.review?.status, s.review?.logId, s.review?.offer?.decisionMsgId, s.review?.staleTasks?.length, s.consults.map((c) => [c.id, c.status, c.to, c.overdue]), Object.keys(s.consultOpinions)]);
+      s.review?.status, s.review?.logId, s.review?.offer?.decisionMsgId, s.review?.staleTasks?.length, s.consults.map((c) => [c.id, c.status, c.to, c.overdue]), Object.keys(s.consultOpinions),
+      s.myStyle?.ask?.id ?? null, s.myStyle?.applied, s.myStyle?.muted]);
     if (this.shown.get(roomId) !== sig) {
       this.shown.set(roomId, sig);
       this.o.emit('flow', roomId, s);
@@ -1949,8 +2033,11 @@ export class FlowRunner {
     const drafting = !locked && !direction && snap.room.directionRev === 0;
     let sources;
     let r;
+    let personal = [];
     try {
-      sources = await referencePrompt(snap, briefPrompt({snap, meId:o.me.id, extraFolders:o.extraFolders?.(roomId) || [], sources:listed, corrections, direction, draft: drafting, personal: []}), {name:o.me.name, readDocument:o.readDocument, signal}); // personal: piece 4 fills it later
+      // My style (piece 4) goes only into my own first draft; a member who finds a direction already there gets none.
+      personal = drafting ? await this.personalFor(snap.room.stages || []) : [];
+      sources = await referencePrompt(snap, briefPrompt({snap, meId:o.me.id, extraFolders:o.extraFolders?.(roomId) || [], sources:listed, corrections, direction, draft: drafting, personal}), {name:o.me.name, readDocument:o.readDocument, signal});
       if (!current() || signal?.aborted) throw friendly(t('notes.local.flowRun.researchStopped'), 'session_changed');
       const {prompt, documents} = sources;
       const own = links.some(url => !documents.some(doc => doc.url === url));
@@ -2007,7 +2094,11 @@ export class FlowRunner {
     const dirJson = last.json?.direction ? last.json : prior?.direction ? prior : null;
     // Direction quotes are checked against the full documents here; the verified ones join the stored excerpts so later checks (post, revise) still find them.
     const draftRows = drafting ? directionDraft(dirJson, { stages: snap.room.stages || [], members: snap.members || [] }) : null;
-    const draftChecked = draftRows ? checkDirectionQuotes(draftRows, snap.room, documents) : null;
+    // Quotes first, then my-style habit marks (only on quote-less rows whose AI style id names the item offered for that stage). markHabit always
+    // drops the AI's style ids, so they are never stored in the draft or sent.
+    const habit = draftRows ? markHabit(checkDirectionQuotes(draftRows, snap.room, documents), personal) : null;
+    const draftChecked = habit ? habit.rows : null;
+    if (drafting) this.applied.set(roomId, habit?.applied || []);
     const diff = direction ? checkDirectionDiff(directionDiff(dirJson, cur?.stage?.id), snap.room, documents) : undefined;
     const quoted = [...(draftChecked || []).flatMap((row) => row.quotes), ...(diff || []).filter((d) => d.certainty === 'sure').map((d) => ({ src: d.src, text: d.quote }))];
     const sourceTexts = documents.map(doc => ({

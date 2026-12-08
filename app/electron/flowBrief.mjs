@@ -176,7 +176,7 @@ export function directionDraft(json, { stages = [], members = [] } = {}) {
   const styleOf = new Map();
   const rows = cleanRows(raw.map((r) => (r && typeof r === 'object' ? {
     ...r,
-    certainty: r.certainty === 'habit' ? 'guess' : r.certainty, // only the app marks a habit (markHabit), never the AI's say-so
+    certainty: r.certainty === 'habit' ? 'guess' : r.certainty, // habit 표시는 앱(markHabit)만 달아요. AI 가 habit 이라고 적어도 따르지 않아요
     decider: decider(r.decider),
     quotes: (Array.isArray(r.quotes) ? r.quotes : []).map((q) => (typeof q === 'string' ? { src: 'guide', text: q } : { src: q?.src || 'guide', text: q?.text ?? q?.quote })),
     since: undefined,

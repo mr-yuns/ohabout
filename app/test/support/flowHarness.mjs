@@ -21,6 +21,8 @@ registerHooks({
   },
 });
 const { Orchestrator } = await import('../../electron/orchestrator.mjs');
+const { MyStyle } = await import('../../electron/myStyle.mjs');
+const { generateKeyPair } = await import('../../core/e2ee.mjs');
 
 const refuse = (status, code, message, detail) => Object.assign(new Error(message), { status, code, ...(detail ? { detail } : {}) });
 const copy = (v) => structuredClone(v);
@@ -34,10 +36,37 @@ export async function until(cond, what = '조건') {
   throw new Error(`기다렸지만 되지 않음: ${what}`);
 }
 
+// The per-person sealed values (server.js user_sealed, /api/me/sealed): one table shared by every FakeServer that stands for the same server,
+// so one person's style:mine is the same in every channel. Bodies stay sealed (the app seals them with the person's key); puts lists every PUT.
+export class FakeSealed {
+  constructor() {
+    this.rows = new Map(); // `${userId}:${key}` → { rev, body, updatedAt }
+    this.puts = []; // { userId, key, baseRev }
+  }
+  handle(user, method, key, b = {}) {
+    if (key !== 'style:mine') throw refuse(404, 'unknown_sealed', 'unknown sealed key');
+    const id = `${user.id}:${key}`;
+    const row = this.rows.get(id) || { rev: 0, body: null, updatedAt: null };
+    if (method === 'GET') return { key, ...row };
+    if (method !== 'PUT') throw refuse(404, 'not_found', `${method} ${key}`);
+    this.puts.push({ userId: user.id, key, baseRev: b?.baseRev });
+    const body = b?.body;
+    if (!Number.isSafeInteger(b?.baseRev) || b.baseRev < 0) throw refuse(400, 'bad_rev', 'bad rev');
+    if (typeof body !== 'string' || !body.startsWith(`s1.style.${b.baseRev + 1}.`)) throw refuse(400, 'bad_sealed', 'bad sealed');
+    if (b.baseRev !== row.rev) throw refuse(409, 'stale', 'stale', { key, ...row });
+    const next = { rev: row.rev + 1, body, updatedAt: iso() };
+    this.rows.set(id, next);
+    return { key, rev: next.rev, updatedAt: next.updatedAt };
+  }
+}
+
 export class FakeServer {
-  constructor({ stages, members, guide = '', link = '', title = '주문 취소 개선', flow = true, createdBy = 0 }) {
+  // roomId: this channel's number (several FakeServers with different numbers stand for different channels of one server).
+  // sealed: the per-person sealed table (share one FakeSealed between channels of the same server).
+  constructor({ stages, members, guide = '', link = '', title = '주문 취소 개선', flow = true, createdBy = 0, roomId = 1, sealed = new FakeSealed() }) {
+    this.sealed = sealed;
     // flow: 이 방에서 작업 흐름을 켰는지. stageSeq·stageAt: 지금 단계에 들어온 번호와 때(단계가 바뀔 때마다 새로)
-    this.room = { id: 1, title, kind: 'feature', stage: stages[0].id, stages, archived: false, aiGuide: guide, link, flow, stageSeq: 1, stageAt: iso(), createdBy, planRevision: 0,
+    this.room = { id: roomId, title, kind: 'feature', stage: stages[0].id, stages, archived: false, aiGuide: guide, link, flow, stageSeq: 1, stageAt: iso(), createdBy, planRevision: 0,
       direction: null, directionRev: 0, directionBy: null, directionAt: null }; // channel direction (opened shape, as content.mjs openRoom returns it)
     // aiStatus: 앱이 알린 값(ai_status). 앱을 켜지 않은 구성원은 offline 입니다.
     // online: 앱이 연결돼 있는지. flowApp: 그 앱이 작업 흐름을 지원하는지(flow_capable 을 알린 앱).
@@ -71,7 +100,7 @@ export class FakeServer {
   }
   broadcast(event, data) {
     if (this.planEvents) { this.planEvents.push([event,copy(data)]); return; }
-    for (const orch of this.apps.values()) queueMicrotask(() => orch.onEvent(1, event, copy(data)).catch(() => {}));
+    for (const orch of this.apps.values()) queueMicrotask(() => orch.onEvent(this.room.id, event, copy(data)).catch(() => {}));
   }
   /** 방의 AI 지침(기획)을 올리거나 고칩니다. */
   setGuide(text) {
@@ -134,7 +163,7 @@ export class FakeServer {
     const me = this.member(userId);
     const kind = b.kind || 'chat';
     const m = {
-      id: ++this.seq, roomId: 1, kind, authorId: userId, authorName: me.name, authorIsAi: !!b.asAi, authorRole: me.role, targetUserId: null, targetName: null,
+      id: ++this.seq, roomId: this.room.id, kind, authorId: userId, authorName: me.name, authorIsAi: !!b.asAi, authorRole: me.role, targetUserId: null, targetName: null,
       parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), ...(b.l10n ? { l10n: b.l10n } : {}), meta: {}, deleted: false, bodyRev: 0, createdAt: new Date().toISOString(),
     };
     if (kind === 'question') {
@@ -241,12 +270,12 @@ export class FakeServer {
     if (action === 'answer' && b.expectedRev !== undefined && b.expectedRev !== (q.bodyRev || 0)) throw refuse(409, 'question_changed', '질문이 바뀌었어요.');
     const reqMeta = { questionId: qid, questionRev: q.bodyRev || 0, consult: true, askerId: q.authorId, decisionKind: 'tech', ...(q.meta.dueAt ? { dueAt: q.meta.dueAt } : {}) };
     const at = iso();
-    const base = { roomId: 1, authorName: me.name, authorIsAi: false, authorRole: me.role, threadId: null, deleted: false, bodyRev: 0, createdAt: at };
+    const base = { roomId: this.room.id, authorName: me.name, authorIsAi: false, authorRole: me.role, threadId: null, deleted: false, bodyRev: 0, createdAt: at };
     const request = { ...base, id: ++this.seq, kind: 'decision_request', authorId: user.id, targetUserId: action === 'answer' ? user.id : q.targetUserId, parentId: qid, body: q.meta.consult.issue, meta: reqMeta };
     this.messages.push(request);
     if (action === 'close') {
       q.meta.closed = true;
-      const decision = { id: this.decisions.length + 1, roomId: 1, requestId: request.id, questionId: qid, outcome: 'closed', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note: '', decisionKind: 'tech', createdAt: at };
+      const decision = { id: this.decisions.length + 1, roomId: this.room.id, requestId: request.id, questionId: qid, outcome: 'closed', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note: '', decisionKind: 'tech', createdAt: at };
       this.decisions.push(decision);
       this.broadcast('message.created', this.messageOut(request));
       this.broadcast('message.updated', this.messageOut(q));
@@ -257,7 +286,7 @@ export class FakeServer {
     const note = String(b.note || '').trim();
     if (!(choice === 'other' ? note : option)) throw refuse(400, 'bad_consult', '협의 요청의 모양이 맞지 않아요.');
     const optionText = option?.text || '';
-    const decision = { id: this.decisions.length + 1, roomId: 1, requestId: request.id, questionId: qid, outcome: 'chosen', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note, choice, optionText, decisionKind: 'tech', createdAt: at };
+    const decision = { id: this.decisions.length + 1, roomId: this.room.id, requestId: request.id, questionId: qid, outcome: 'chosen', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note, choice, optionText, decisionKind: 'tech', createdAt: at };
     this.decisions.push(decision);
     // content.mjs openMessage drops meta.consult from a decision (it is a sealed-content key and is restored only for questions and requests).
     const { consult: _sealedOnly, ...decisionMeta } = reqMeta;
@@ -315,7 +344,10 @@ export class FakeServer {
   handle(user, method, path, b = {}) {
     const me = this.member(user.id);
     let m;
-    if (method === 'GET' && path === '/api/rooms') return { rooms: [{ id: 1, kind: this.room.kind, stage: this.room.stage, archived: false, joined: !!me, myRole: me?.role, myAi: me?.ai, last: this.messages.length ? { id: this.messages[this.messages.length - 1].id } : null }] };
+    if ((m = /^\/api\/me\/sealed\/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})$/.exec(path))) return this.sealed.handle(user, method, m[1], b);
+    // The routes below are written for room 1; another channel number reads the same way.
+    if (this.room.id !== 1) path = path.replace(new RegExp(`^/api/rooms/${this.room.id}(?=[/?]|$)`), '/api/rooms/1');
+    if (method === 'GET' && path === '/api/rooms') return { rooms: [{ id: this.room.id, kind: this.room.kind, stage: this.room.stage, archived: false, joined: !!me, myRole: me?.role, myAi: me?.ai, last: this.messages.length ? { id: this.messages[this.messages.length - 1].id } : null }] };
     if (method === 'GET' && path === '/api/my-turn') {
       if (!this.room.flow || !me) return { decisions: [], questions: [], waiting: [], stages: [], advances: [] };
       const stages = this.room.stages;
@@ -325,9 +357,9 @@ export class FakeServer {
       const adv = this.advance();
       return {
         decisions: [], questions: [], waiting: [],
-        stages: mine ? [{ type: 'stage', roomId: 1, stageId: this.room.stage, judged: stageMode(this.stageNow(), this.members, last) === 'judged', tasks: this.tasks.filter((t) => t.stageId === this.room.stage && t.status !== 'dropped').length, myOpenTasks: open.length }] : [],
-        advances: adv.ready && (adv.askIds.includes(user.id) || adv.open) ? [{ type: 'advance', roomId: 1, stageId: this.room.stage }]
-          : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: 1, until: new Date(adv.until).toISOString() }] : [],
+        stages: mine ? [{ type: 'stage', roomId: this.room.id, stageId: this.room.stage, judged: stageMode(this.stageNow(), this.members, last) === 'judged', tasks: this.tasks.filter((t) => t.stageId === this.room.stage && t.status !== 'dropped').length, myOpenTasks: open.length }] : [],
+        advances: adv.ready && (adv.askIds.includes(user.id) || adv.open) ? [{ type: 'advance', roomId: this.room.id, stageId: this.room.stage }]
+          : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: this.room.id, until: new Date(adv.until).toISOString() }] : [],
       };
     }
     if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: this.decisions.map(({ questionId: _q, ...d }) => copy(d)), artifacts: [], directionAnswers: this.directionAnswersOut() };
@@ -455,7 +487,7 @@ export class FakeServer {
           this.notified.push({ kind: 'assign', to: owner, from: me.name, title: it.title });
         }
         const top = Math.max(0, ...this.tasks.filter((t) => t.stageId === it.stageId).map((t) => t.order));
-        this.tasks.push({ id: ++this.seq, roomId: 1, stageId: it.stageId, ownerId: owner, ownerName: this.member(owner).name, createdBy: user.id, createdAt: iso(), title: it.title, note: it.note || '', authors: { title: user.id, ...(it.note ? { note: user.id } : {}) }, status: 'todo', byAi: !!it.byAi, questionId: null, order: top + 1, doneAt: null, updatedAt: iso(), stageSeq: it.stageId === this.room.stage ? this.room.stageSeq : 0, revision: 0 });
+        this.tasks.push({ id: ++this.seq, roomId: this.room.id, stageId: it.stageId, ownerId: owner, ownerName: this.member(owner).name, createdBy: user.id, createdAt: iso(), title: it.title, note: it.note || '', authors: { title: user.id, ...(it.note ? { note: user.id } : {}) }, status: 'todo', byAi: !!it.byAi, questionId: null, order: top + 1, doneAt: null, updatedAt: iso(), stageSeq: it.stageId === this.room.stage ? this.room.stageSeq : 0, revision: 0 });
       }
       // 할 일을 올린 단계의 내 "할 일 없음" 표시는 지움
       const kept = this.passes.filter((p) => !(p.userId === user.id && b.items.some((it) => it.stageId === p.stageId)));
@@ -582,7 +614,7 @@ export class FakeServer {
       if (b.stageId !== this.room.stage) throw refuse(409, 'stage_changed', '진행 단계가 이미 바뀌었어요. 다시 확인해 주세요.');
       if (this.failPass) throw this.failPass;
       if (this.tasks.some((t) => t.stageId === b.stageId && t.ownerId === user.id && t.status !== 'dropped' && t.stageSeq === this.room.stageSeq)) throw refuse(409, 'has_tasks', '이 단계에 내 할 일이 있어요.');
-      this.passes = [...this.passes.filter((p) => !(p.stageId === b.stageId && p.userId === user.id)), { roomId: 1, stageId: b.stageId, stageSeq: this.room.stageSeq, userId: user.id, userName: me.name, note: String(b.note || ''), byAi: !!b.byAi, createdAt: iso() }];
+      this.passes = [...this.passes.filter((p) => !(p.stageId === b.stageId && p.userId === user.id)), { roomId: this.room.id, stageId: b.stageId, stageSeq: this.room.stageSeq, userId: user.id, userName: me.name, note: String(b.note || ''), byAi: !!b.byAi, createdAt: iso() }];
       return this.passesChanged();
     }
     if (method === 'POST' && path === '/api/rooms/1/stage/pass/cancel') {
@@ -646,9 +678,9 @@ export class FakeServer {
 // flowAuto: 내 AI가 이 방의 흐름에 참여하는지. 시험에서는 이미 "참여"로 정해 둔 것이 기본이고, 정하지 않은 상태를 보려면 room: { flowAuto: undefined } 를 줍니다.
 // folder: 방의 참고 폴더. 기본은 시험마다 빈 임시 폴더(내 AI 작업 전후로 폴더를 훑으므로 시스템 임시 폴더 전체를 쓰지 않음).
 // prefs: 이 Mac 의 설정. 흐름·세션 시험은 남의 질문에 내 AI를 바로 쓰는 것(aiAutoAnswer)을 켜 둔 상태가 기본입니다(앱의 기본은 막기. autoAnswer.test.mjs 가 봄).
-export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-')), room = {}, prefs = { aiAutoAnswer: true } } = {}) {
+export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-')), room = {}, prefs = { aiAutoAnswer: true }, roomId = 1 } = {}) {
   const data = { serverUrl: 'http://test.local', prefs: { ...prefs }, handled: {} };
-  const rooms = { 1: { folder, flowAuto: true, ...room } };
+  const rooms = { [roomId]: { folder, flowAuto: true, ...room } };
   const logs = [];
   return {
     store: {
@@ -683,7 +715,7 @@ export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-'))
  * acp: 참이면 ACP 실행부(runners.acp)도 같은 가짜 AI 로 둬요(기본은 없음: ACP 내 AI 는 실행부가 없다고 봄).
  * confirm(req): 단계를 넘길지 묻는 확인 창의 답({ ok, dismissed } 또는 null). 물은 것은 confirms 에 적힙니다.
  */
-export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(1).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(1).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150, acp = false, readDocument = null } = {}) {
+export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.room.id }), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(server.room.id).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(server.room.id).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150, acp = false, readDocument = null, myStyle = null } = {}) {
   const calls = [];
   const confirms = [];
   const notices = [];
@@ -714,9 +746,11 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     },
     // 이 Mac 의 실제 Claude·Codex 설정을 읽지 않게(시험은 사람의 설정에 기대지 않음, Codex 를 띄우지 않음)
     // 세션 이름 짓기도 가짜로(이 Mac 의 실제 Claude·Codex 세션 파일을 건드리거나 Codex 를 띄우지 않게)
-    deps: { ...(readDocument ? { readDocument } : {}), store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
+    deps: { ...(readDocument ? { readDocument } : {}), ...(myStyle ? { myStyle } : {}), store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
   });
   orch.on('error', (roomId, e) => errors.push(e.message));
+  // my style: an ask appeared or was answered → this channel's flow state goes out again (main.mjs onAsk does the same)
+  if (myStyle) myStyle.listeners?.add((roomId) => { if (roomId === server.room.id) orch.emit('flow', roomId, orch.flowState(roomId)); });
   orch.on('notice', (roomId, text) => notices.push(text));
   // 작업 공간이 비고 [시작]을 기다리는 할 일이 줄에 남아 있으면(이미 알린 도착은 다시 알리지 않음, 3a-2) 담당자가 그 줄의 [시작]을 누르는 것처럼 굽니다.
   // 같은 줄(할 일·까닭)은 한 번만 누르고, 방금 끝낸(실패한) 그 할 일은 다시 누르지 않아요.
@@ -753,7 +787,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     const foreignOnly = info.entry?.reason === flowStartText(t).foreignReview; // 검토 사유는 이 Mac 의 언어
     if (info.kind !== 'result' || !foreignOnly && info.entry.reason) return;
     if (info.entry.outcome === 'blocked' ? !(foreignOnly && askQuestions) : !(approve && info.entry.outcome === 'done')) return;
-    const p = Promise.resolve().then(() => orch.resolveResult(1, info.entry.id, 'share')).catch(() => {}).finally(() => approving.delete(p));
+    const p = Promise.resolve().then(() => orch.resolveResult(roomId, info.entry.id, 'share')).catch(() => {}).finally(() => approving.delete(p));
     approving.add(p);
   });
   orch.setUser(user);
@@ -765,7 +799,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     orch, conn, disk, calls, confirms, notices, errors, flows, reviews, withdrawn, reminds, approving, user, incoming,
     /** 담당자가 [시작]을 누르는지(끄면 할 일이 와도 누르지 않음, 3a-2: 자동 진행 스위치와 따로). */
     pressStart(on) { start = !!on; },
-    state: () => orch.flowState(1),
+    state: () => orch.flowState(server.room.id),
     /** 앱을 끕니다(로그아웃이 아니라 종료: 이 Mac 의 설정과 기록은 남음). */
     quit() {
       server.detach(user.id);
@@ -776,6 +810,29 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     },
   };
   return app;
+}
+
+/**
+ * One person's "my style" on their Mac (electron/myStyle.mjs MyStyle) over the FakeServer's /api/me/sealed, kept in memory (no device copy,
+ * counts not written). Give the same one to that person's apps in several channels (FakeServers sharing one FakeSealed).
+ * observed: every observe() call { roomId, rev, rows }.
+ */
+export function fakeMyStyle(server, user, { now = Date.now } = {}) {
+  const keys = generateKeyPair();
+  const conn = server.connect(user);
+  const listeners = new Set();
+  const ms = new MyStyle({
+    api: (method, path, body) => conn.api(method, path, body),
+    me: () => ({ userId: user.id, publicKey: keys.publicKey, privateKey: keys.privateKey }),
+    root: () => '', server: () => 'ohabout-test', candidatesDir: () => '', seal: () => null, open: () => null, now,
+    onAsk: (roomId) => { for (const fn of listeners) fn(roomId); },
+  });
+  ms.listeners = listeners;
+  ms.keys = keys;
+  ms.observed = [];
+  const observe = ms.observe.bind(ms);
+  ms.observe = (roomId, rev, rows, ctx) => { ms.observed.push({ roomId, rev, rows }); return observe(roomId, rev, rows, ctx); };
+  return ms;
 }
 
 /** 모든 앱의 흐름이 조용해질 때까지 기다립니다(예약된 확인과 도는 작업이 없음). */

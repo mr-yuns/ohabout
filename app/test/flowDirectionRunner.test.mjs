@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BRIEF, FakeServer, isBrief, settle, sleep, startApp } from './support/flowHarness.mjs';
+import { BRIEF, FakeServer, fakeMyStyle, isBrief, settle, sleep, startApp } from './support/flowHarness.mjs';
+import { addItems } from '../core/myStyle.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const json = (value) => '\n```json\n' + JSON.stringify(value) + '\n```';
@@ -410,12 +411,26 @@ test('switching an objection back to agree clears the old reason', async (t) => 
   assert.deepEqual([server.directionAnswers[0].rows, server.directionAnswers[0].note], [{ s1: 'agree', s2: 'agree' }, ''], 'no stale reason stays on the server');
 });
 
-test('personal is always []', async (t) => {
-  const { make } = fixture(t);
-  const kim = make(KIM);
-  await kim.orch.flowPlan(1); await settle(kim);
-  assert.ok(!briefs(kim)[0].prompt.includes('내가 예전에 정한 방식'));
-  assert.match(read('../electron/flowRunner.mjs'), /personal: \[\]/);
+test('personal is [] when learning is off or no item matches', async (t) => {
+  const item = (stageRole) => ({ when: { stageRole, position: 'any' }, produceKind: '문구 초안', deciderRole: '기획', doneKind: '한 안 확정' });
+  const draftWith = async ({ items = null, learn = true } = {}) => {
+    const { server, make } = fixture(t);
+    const style = items ? fakeMyStyle(server, KIM) : null;
+    if (style) {
+      await style.update((doc) => addItems(doc, items, { by: 'learned', now: Date.now() }).doc);
+      if (!learn) await style.edit({ op: 'learn', on: false });
+    }
+    const kim = style ? startApp(server, KIM, { ai: async (call) => (isBrief(call) ? briefWith({ direction: DRAFT })(call) : PLAN), myStyle: style }) : make(KIM);
+    t.after(() => kim.orch.stop());
+    await kim.orch.flowPlan(1); await settle(kim);
+    const prompt = briefs(kim)[0].prompt;
+    assert.ok(!prompt.includes('내가 예전에 정한 방식'));
+    return (prompt.match(/<my_style_/g) || []).length;
+  };
+  assert.equal(await draftWith(), 0, 'no my-style store');
+  assert.equal(await draftWith({ items: [item('기획')], learn: false }), 0, 'learning off');
+  assert.equal(await draftWith({ items: [item('백엔드')] }), 0, 'no item fits any stage');
+  assert.equal(await draftWith({ items: [item('기획')] }), 1, 'a fitting item with learning on is offered');
 });
 
 test('the direction IPC channel is open in main and preload', () => {
