@@ -312,6 +312,9 @@ async function harness(ai) {
     if (connected.investigateWithMySettings) throw new Error('investigateWithMySettings 가 켜져 있어 기준 문서가 내 설정(MCP)으로 돌 수 있어요. 멈춰요.');
     // 흐름 채널: 링크 없음(기준 문서가 격리된 조사로 돎), 단계 둘
     const guide = ['# Lunch menu board', '## Goal', '- Show allergens next to each dish on the lunch page.', '## Stages', '- Build (dev): add an allergens field to menu.json and render it.', '- Review (QA): check every dish has allergens listed.'].join('\n');
+    // The brief's answer text: a brief that fails the format check is not saved in the log, so collect the live text parts of brief streams
+    // (flowRunner brief stream ids start with 'b') from the app's own progress events, before the channel exists.
+    await ui.read(`(() => { window.__spikeBrief = []; ${B}.onAiStream((p) => { if (!/^b/.test(String(p?.streamId || ''))) return; let s = window.__spikeBrief.find((x) => x.streamId === p.streamId); if (!s) { s = { roomId: Number(p.roomId), streamId: p.streamId, order: [], parts: {} }; window.__spikeBrief.push(s); } for (const c of p.changes || []) { const prev = s.parts[c.id]; if (!prev) s.order.push(c.id); const text = c.add !== undefined ? String(prev?.text || '').slice(0, c.from) + c.add : c.part?.text; s.parts[c.id] = { ...(prev || {}), ...(c.part || {}), ...(text !== undefined ? { text } : {}) }; } }); return true; })()`);
     const room = await ui.read(`(async () => { const r = await ${B}.api('POST', '/api/rooms', { kind: 'feature', title: 'Lunch allergens', ai: ${JSON.stringify(ai)}, role: 'dev', flow: true, stages: [{ label: 'Build', roles: ['dev'] }, { label: 'Review', roles: ['QA'] }], invite: [] }); await ${B}.api('PATCH', '/api/rooms/' + r.room.id, { aiGuide: ${JSON.stringify(guide)} }); return r.room.id; })()`);
     mark('room', { room });
     // 참고 폴더: 고르기(시험 폴더) → 연결(앱의 확인 창을 누름: 폴더 연결 확인이지 도구 권한이 아님)
@@ -354,6 +357,9 @@ async function harness(ai) {
     // Last check before leaving the loop: the pref must still be off (a true value would let the brief run with my settings/MCP).
     const prefNow = await ui.read(`(async () => (await ${B}.getPrefs()).investigateWithMySettings)()`);
     if (prefNow) throw new Error('investigateWithMySettings became true during the run. Stopping.');
+    // Top-level text parts of the last brief stream in this channel, joined in order (what the app parses), scrubbed and capped.
+    const answerParts = await ui.read(`(() => { const s = (window.__spikeBrief || []).filter((x) => x.roomId === Number(${JSON.stringify(room)})).at(-1); return s ? s.order.map((id) => s.parts[id]).filter((p) => p.kind === 'text' && !p.parent).map((p) => String(p.text || '')) : []; })()`).catch(() => []);
+    if (brief) brief.answer = scrub((answerParts || []).join('\n\n')).slice(0, 4000);
     mark('brief-finished', { brief });
     await ui.shot(join(out, 'after-brief.png')).catch(() => {});
     const screen = await ui.read(`document.body.innerText.slice(0, 4000)`).catch(() => '');

@@ -3332,7 +3332,9 @@ export class Orchestrator extends EventEmitter {
         // 지침을 보낸 세션 번호(방 상태의 acpSystem:<id>): 이어 쓰거나 홈에서 옮겨 온 세션이 지침 없이 이어지지 않게 그 세션에 처음 보낼 때 붙입니다.
         const sysSlot = slot ? `acpSystem:${me.ai}` : '';
         // 지침 판(지침 글의 지문)까지 함께 적어요: 지침이 바뀌면(낱말 규칙 등) 이미 열린 세션에도 다음 차례에 한 번 다시 붙여요(R4). 옛 칸(세션 번호만)도 다르게 보여 한 번 다시 붙어요.
-        const sysText = mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules();
+        // 읽기만·거절 실행은 명령·수정 도구를 늘 거절하므로(acpAutoAnswer) 그 실행의 지침에만 한 줄 알려요(AI 에게 가는 글이라 한국어, prompts.mjs 와 같게).
+        const toolsNote = policy === 'readOnly' || policy === 'deny' ? `\n- ${koT('agents.acp.readOnlyToolsNote')}` : '';
+        const sysText = (mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules()) + toolsNote;
         const sysMark = (sid) => `${sid}#${systemVersion(sysText)}`;
         const sid0 = slot ? normSessionId(String(local[slot] || '')) : '';
         // 모드 종류 설정은 내 대화·맡긴 일에만 넘기고, 남의 글을 다루는 실행은 모델만 넘긴 뒤 읽기 전용·계획 모드로 맞춥니다(safe).

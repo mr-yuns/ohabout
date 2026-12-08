@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   advanceCheck, advanceQuestion, answerLines, answerOf, currentStage, doneBody, failureOf, flowOf, guideHash, nextTask, parsePlan, parseWork, planCheck, planPrompt,
   planText, questionTargets, repliedQuestion, resolveMember, resolveQuestions, selfAnswerLines, sensitiveReason, visitKey, workPrompt, PLAN_WHY, TITLE_NOTE,
-  briefPrompt, parseBrief, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems, briefWaits,
+  briefPrompt, parseBrief, parseBriefAnswer, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems, briefWaits,
 } from '../electron/flow.mjs';
 
 const STAGES = [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's2', label: '디자인', roles: ['디자인'] }, { id: 's3', label: '기획 확정', roles: [] }, { id: 's4', label: '검증', roles: ['QA'] }, { id: 's5', label: '완료', roles: [] }];
@@ -588,6 +588,35 @@ test('제안 차례·겹치는 질문·이미 한 답·첫 단계의 물음·다
   // 확인 창: 닫을 수 있는 물음(넘기기·참여)은 다른 대화상자가 열려 있으면 미루고, 꼭 답해야 하는 확인은 바로
   const queue = [{ id: 'flow', dismissable: true }, { id: 'folder', dismissable: false }];
   assert.deepEqual([nextConfirm(queue, false).id, nextConfirm(queue, true).id, nextConfirm([queue[0]], true), nextConfirm([], false)], ['flow', 'folder', null, null]);
+});
+
+// ACP 는 마지막 최상위 글 조각만 답으로 줘요(acp.mjs). 형식 답을 앞 조각에 쓰고 거절된 도구 뒤에 맺음말만 쓴 경우(platform-parity-findings §3 ③):
+// 답이 형식에 맞지 않으면 최상위 글 조각을 차례대로 이어 한 번 더 읽어요. 보조 AI 안의 글(parent)은 넣지 않고, 형식 표지가 어디에도 없으면 그대로 실패예요.
+test('기준 문서 답 읽기: 형식에 맞지 않으면 최상위 글 조각을 이어 한 번 더 읽는다', () => {
+  const FORMAT = '[요구사항]\n- 알레르기 표시(지침)\n[정한 것]\n없음\n[현재 상태]\n- 브랜치: 작업 때 확인\n[빈칸]\n- 표시 위치\n[외부 대기]\n없음\n[못 읽은 것]\n없음';
+  const tail = '명령 도구가 거절돼 브랜치는 확인하지 못했어요.';
+  // 앱이 받는 조각: 답 글(맺음말)은 finalParts 가 조각에서 빼고 text 로 줘요
+  const parts = [{ id: 't1', kind: 'text', text: FORMAT }, { id: 'c1', kind: 'tool', tool: 'run_command', status: 'error' }];
+  const got = parseBriefAnswer(tail, parts);
+  assert.equal(got.brief.ok, true);
+  assert.match(got.brief.text, /^\[요구사항\]\n- 알레르기 표시\(지침\)/);
+  assert.equal(got.text, `${FORMAT}\n\n${tail}`, '이은 글(JSON 블록도 이 글에서 읽음)');
+  // 답 글이 조각에 그대로 남아 있어도(끝에 다른 조각이 붙음) 두 번 잇지 않음
+  const kept = parseBriefAnswer(tail, [...parts, { id: 't2', kind: 'text', text: tail }]);
+  assert.equal(kept.text, `${FORMAT}\n\n${tail}`);
+  // 형식에 맞는 답은 그대로(조각을 보지 않음)
+  const direct = parseBriefAnswer(FORMAT, [{ id: 't0', kind: 'text', text: '먼저 살펴볼게요.' }]);
+  assert.deepEqual([direct.brief.ok, direct.text], [true, FORMAT]);
+  // 보조 AI 안의 글은 넣지 않음, 형식 표지가 없으면 그대로 실패
+  const sub = parseBriefAnswer(tail, [{ id: 's1', kind: 'text', text: FORMAT, parent: 'agent-1' }]);
+  assert.deepEqual([sub.brief.ok, sub.text], [false, tail]);
+  const none = parseBriefAnswer(tail, [{ id: 't1', kind: 'text', text: '### Gaps Found\n- Requirements: unknown' }]);
+  assert.deepEqual([none.brief.ok, none.text], [false, tail], '영어 제목은 표지로 읽지 않음');
+  assert.equal(parseBriefAnswer('', []).brief.ok, false);
+  // 읽기 선택(documentOnly·noLinks)도 넘겨요
+  const unread = parseBriefAnswer(tail, [{ id: 't1', kind: 'text', text: FORMAT.replace('[못 읽은 것]\n없음', '[못 읽은 것]\n- 참고 링크: 없음') }], { noLinks: true });
+  assert.equal(unread.brief.ok, true);
+  assert.doesNotMatch(unread.brief.unread, /참고 링크/);
 });
 
 test('기준 문서(현황 조사): 링크·지침(이어받을 자료)·폴더·끝난 일을 읽으라는 지시와 형식. 요구사항·빈칸이 있어야 씀', () => {

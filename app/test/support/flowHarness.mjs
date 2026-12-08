@@ -541,9 +541,10 @@ export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-'))
 
 /**
  * 한 사람의 앱(조정부)을 켭니다. ai(call): 가짜 AI 실행 함수. 받은 요청({ mode, prompt, … })을 calls 에 적고 답 글을 돌려줍니다.
+ * acp: 참이면 ACP 실행부(runners.acp)도 같은 가짜 AI 로 둬요(기본은 없음: ACP 내 AI 는 실행부가 없다고 봄).
  * confirm(req): 단계를 넘길지 묻는 확인 창의 답({ ok, dismissed } 또는 null). 물은 것은 confirms 에 적힙니다.
  */
-export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(1).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(1).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150 } = {}) {
+export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(1).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(1).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150, acp = false } = {}) {
   const calls = [];
   const confirms = [];
   const notices = [];
@@ -554,7 +555,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
   const reminds = []; // 확인 대기가 오래 남아 한 번 더 알린 것
   const approving = new Set(); // 결과를 승인하는 중(approve 가 켜진 앱)
   const runner = async (args) => {
-    const call = { mode: args.mode, prompt: args.prompt, system: args.system, sessionId: args.sessionId, signal: args.signal, readDirs: args.readDirs || [], model: args.model || '', aiOptions: args.aiOptions || null };
+    const call = { mode: args.mode, prompt: args.prompt, system: args.system, sessionId: args.sessionId, signal: args.signal, readDirs: args.readDirs || [], model: args.model || '', aiOptions: args.aiOptions || null, ...(args.agent ? { agent: args.agent, approval: args.approval } : {}) }; // ACP 실행(runners.acp)은 에이전트·승인 방식도 적어요
     calls.push(call);
     const text = await ai(call, calls.length);
     // 답 여러 개(일하는 중에 이어 넣은 말로 result 가 여럿)를 흉내 낼 때는 { text, texts } 를 돌려줍니다.
@@ -574,7 +575,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     },
     // 이 Mac 의 실제 Claude·Codex 설정을 읽지 않게(시험은 사람의 설정에 기대지 않음, Codex 를 띄우지 않음)
     // 세션 이름 짓기도 가짜로(이 Mac 의 실제 Claude·Codex 세션 파일을 건드리거나 Codex 를 띄우지 않게)
-    deps: { store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
+    deps: { store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
   });
   orch.on('error', (roomId, e) => errors.push(e.message));
   orch.on('notice', (roomId, text) => notices.push(text));

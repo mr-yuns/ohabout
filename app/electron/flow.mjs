@@ -349,6 +349,24 @@ export function parseBrief(text, { documentOnly = false, noLinks = false } = {})
 }
 // hangul-ok-end
 
+/**
+ * 기준 문서 답 읽기: 답 글(text)이 형식에 맞지 않으면 최상위 글 조각(보조 AI 안의 글 빼고)을 차례대로 이어 한 번 더 읽어요.
+ * ACP 는 마지막 최상위 글 조각만 답으로 줘서, 형식 답을 앞 조각에 쓰고 거절된 도구 뒤에 맺음말만 쓰면 답이 맺음말뿐이에요(platform-parity-findings §3).
+ * parts 는 앱이 받는 조각이라 답 글이 빠져 있을 수 있어(finalParts) 끝 조각과 다르면 답 글을 끝에 붙여요. 이어 읽어도 맞지 않으면 처음 결과 그대로예요.
+ * → { brief: parseBrief 결과, text: 읽은 글(JSON 블록도 이 글에서 읽음) }
+ */
+export function parseBriefAnswer(text, parts, opts) {
+  const answer = String(text || '');
+  const brief = parseBrief(answer, opts);
+  if (brief.ok) return { brief, text: answer };
+  const texts = (Array.isArray(parts) ? parts : []).filter((p) => p?.kind === 'text' && !p.parent && typeof p.text === 'string' && p.text.trim()).map((p) => p.text);
+  if (answer.trim() && texts.at(-1)?.trim() !== answer.trim()) texts.push(answer);
+  const joined = texts.join('\n\n');
+  if (!joined.trim() || joined === answer) return { brief, text: answer };
+  const again = parseBrief(joined, opts);
+  return again.ok ? { brief: again, text: joined } : { brief, text: answer };
+}
+
 // hangul-ok-start: AI·사람이 쓴 보류 줄을 비교용 열쇠로 줄이는 파서
 // 숫자·부정·주체·코드 이름은 그대로 두고, 같은 결정을 요청하는 종결 표현만 맞춥니다.
 export function dependencyKey(value) {

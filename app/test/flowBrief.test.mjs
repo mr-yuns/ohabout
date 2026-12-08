@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readKoSource as readFileSync } from './koSource.mjs';
 import { BRIEF, FakeServer, isBrief, settle, sleep, startApp, until } from './support/flowHarness.mjs';
-import { setLocale } from '../core/i18n/index.mjs';
+import { koT, setLocale } from '../core/i18n/index.mjs';
 import { briefPrompt, parseBrief, parsePlan, planPrompt } from '../electron/flow.mjs';
 import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, planCards, sourceStatus, takeJson, withCards } from '../electron/flowBrief.mjs';
 import { briefBody, cardDone, cardWhy, sourceLine, summaryGroups, waitRows } from '../src/lib/flowBrief.js';
@@ -118,9 +118,9 @@ test('화면 도움: [못 읽은 것]을 본문에서 빼고, 기다리는 것�
 
 const self = { id: 1, name: '기획자', email: 'plan@example.test' };
 const stages = [{ id: 'design', label: '디자인', roles: ['디자인'] }, { id: 'qa', label: '검증', roles: ['검증'] }];
-function fixture(t, { brief, plan, guide = '배너 시안을 만든다. 모바일 배너도 만든다. 알림 배너도 만든다. 팝업 배너도 만든다.' }) {
-  const server = new FakeServer({ stages, guide, flow: false, members: [{ userId: 1, name: self.name, role: '디자인' }, { userId: 2, name: '개발자', role: '백엔드' }] });
-  const app = startApp(server, self, { ai: async (call) => (isBrief(call) ? brief(call) : plan(call)) });
+function fixture(t, { brief, plan, guide = '배너 시안을 만든다. 모바일 배너도 만든다. 알림 배너도 만든다. 팝업 배너도 만든다.', ai = 'claude' }) {
+  const server = new FakeServer({ stages, guide, flow: false, members: [{ userId: 1, name: self.name, role: '디자인', ai }, { userId: 2, name: '개발자', role: '백엔드' }] });
+  const app = startApp(server, self, { ai: async (call) => (isBrief(call) ? brief(call) : plan(call)), acp: ai !== 'claude' });
   t.after(() => app.orch.stop());
   return { server, app };
 }
@@ -327,6 +327,42 @@ test('흐름: 작업 폴더가 없음(folder_missing)은 영구 실패가 아니
   await app.orch.flowPlan(1); await settle(app);
   assert.match(errorRows(app)[0].text, /‘다시’를 눌러 주세요\./);
   assert.deepEqual([app.state().planFailed, app.state().planFailedWhy], ['design', '']);
+});
+
+// ACP 의 읽기만·거절 실행은 명령·수정 도구를 늘 거절해요(acpOptions.mjs acpAutoAnswer). 기준 문서 프롬프트가 브랜치처럼 명령이 있어야 아는 것을 묻기도 해서
+// (platform-parity-findings §3 ②) 그런 실행의 지침에만 안내 한 줄을 붙여요. 내 대화(고른 승인 방식)·Claude·Codex 실행에는 없어요.
+const TOOLS_NOTE = koT('agents.acp.readOnlyToolsNote');
+test('지침: ACP 의 읽기만·거절 실행에만 명령 도구 안내 줄이 붙는다(기준 문서·요약), 내 대화·Claude 실행에는 없다', async (t) => {
+  assert.ok(TOOLS_NOTE && TOOLS_NOTE !== 'agents.acp.readOnlyToolsNote', '문구가 있음');
+  const { app } = fixture(t, { ai: 'kiro', brief: () => BRIEF, plan: () => ONE });
+  await app.orch.flowPlan(1); await settle(app);
+  const brief = app.calls.find(isBrief);
+  assert.deepEqual([brief.agent, brief.approval], ['kiro', 'readOnly']);
+  assert.ok(brief.system.endsWith(`\n- ${TOOLS_NOTE}`), '기준 문서 지침 끝에 한 줄');
+  assert.equal(brief.system.split(TOOLS_NOTE).length, 2, '한 번만');
+  await app.orch.runAi(1, '요약해 줘', { mode: 'summary' });
+  const summary = app.calls.at(-1);
+  assert.equal(summary.approval, 'deny');
+  assert.ok(summary.system.includes(TOOLS_NOTE), '도구 없는 실행(deny)에도');
+  await app.orch.runAi(1, '안녕', { mode: 'chat' });
+  const chat = app.calls.at(-1);
+  assert.notEqual(chat.approval, 'readOnly');
+  assert.ok(!chat.system.includes(TOOLS_NOTE), '내 대화(고른 승인 방식)에는 없음');
+  const claude = fixture(t, { brief: () => BRIEF, plan: () => ONE }).app;
+  await claude.orch.flowPlan(1); await settle(claude);
+  assert.ok(!claude.calls.find(isBrief).system.includes(TOOLS_NOTE), 'Claude 기준 문서에는 없음');
+});
+
+// ACP 가 형식 답을 앞 조각에 쓰고 맺음말을 마지막 조각에 쓴 기준 문서도 이어 읽어 받아요(flow.mjs parseBriefAnswer). 원문 대조는 그대로예요.
+test('흐름: 형식 답이 앞 글 조각에 있고 답 글이 맺음말뿐이어도 기준 문서를 받는다', async (t) => {
+  const tail = '명령 도구가 거절돼 브랜치는 확인하지 못했어요.';
+  const parts = [{ id: 't1', kind: 'text', text: BRIEF }, { id: 'c1', kind: 'tool', tool: 'run_command', status: 'error' }, { id: 't2', kind: 'text', text: tail }];
+  const { app } = fixture(t, { ai: 'kiro', brief: () => ({ text: tail, parts }), plan: () => ONE });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.deepEqual(errorRows(app).map((e) => e.text), [], '형식 오류 없음');
+  const row = app.disk.logs.readLog(1).find((e) => e.type === 'brief');
+  assert.ok(row, '기준 문서 기록');
+  assert.match(row.text, /^\[요구사항\]\n- 주문 취소 시 환불 안내\(지침\)/);
 });
 
 test('화면: 영구 실패면 진행 현황의 내 줄에 [다시] 대신 안내를 보인다', () => {

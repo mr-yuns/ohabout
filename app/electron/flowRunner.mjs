@@ -15,7 +15,7 @@
 //   flow.wait(할 일 → 올린 질문 번호·질문받은 사람·어디까지 답을 봤는지), flow.live(이어 볼 것이 남았는지)
 // "단계 방문"은 단계 번호와 방의 stageSeq 를 묶은 열쇠입니다(같은 단계에 다시 들어오면 새로 시작).
 import {
-  advanceCheck, advanceQuestion, answerBasis, briefPrompt, briefWaits, dependencyKey, uniqueHeld, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
+  advanceCheck, advanceQuestion, answerBasis, briefPrompt, briefWaits, dependencyKey, uniqueHeld, flowHash, guideHash, currentStage, openSimilarQuestion, doneBody, doneNote, extraFolderPaths, flowOf, givenTask, noEvidence, parseBrief, parseBriefAnswer, planGrounds, groundedPlanItems, needsWorkEnvironment, undecidedPolicy, similarQuestion, verifyStage, joinQuestion, nextTask, parsePlan, parseWork, planCheck, planOwner, planPrompt, planText, splitMates,
   questionTargets, relativePaths, repliedQuestion, resolveQuestions, sensitiveReason, visitKey, workPrompt, SELF_ANSWER_MAX, SELF_ANSWERS_MAX,
   FAILS_MAX, HANDOFF_MAX, PLAN_ITEMS_MAX, PLAN_QUESTIONS_MAX, PLAN_TRIES_MAX, PLAN_WHY, TASK_NOTE_MAX, TASK_TITLE_MAX, WAIT_QUESTIONS_MAX, WORK_QUESTIONS_MAX,
 } from './flow.mjs';
@@ -1113,7 +1113,8 @@ export class FlowRunner {
     }
     if (!current()) throw friendly(t('notes.local.flowRun.accountOrChannel'), 'session_changed');
     if (source !== this.projectKey(roomId)) { finish('stopped'); return ''; }
-    const brief = parseBrief(r.text, {documentOnly:this.documentOnly(roomId, snap.me?.ai), noLinks:!links.length && !snap.room.linkLocked});
+    // 답 글이 형식에 맞지 않으면 최상위 글 조각을 이어 한 번 더 읽어요(ACP 는 마지막 글 조각만 답으로 줌). 원문 대조는 아래 그대로예요.
+    const {brief, text:answerText} = parseBriefAnswer(r.text, r.parts, {documentOnly:this.documentOnly(roomId, snap.me?.ai), noLinks:!links.length && !snap.room.linkLocked});
     // 채널 링크 안에서 AI가 이어 읽은 문서(정책서 등)도 원문으로 대조합니다. 못 읽은 채널 링크는 그 링크 자체를 읽은 것만으로 셉니다.
     const documents = [...sources.documents, ...connectorDocuments(links, r.parts), ...followedDocuments(links, r.parts)];
     const remaining = links.filter(url => !documents.some(doc => !doc.followed && doc.url === url));
@@ -1145,7 +1146,7 @@ export class FlowRunner {
       ...(doc.followed ? {followed:true} : {}),
     })).filter(entry => !entry.followed || entry.text); // 일치한 발췌가 없는 이어 읽은 문서는 남기지 않음(채널 링크는 읽었다는 표시로 남김)
     // 자료 읽기 상태와 채널 이해 요약: 답 끝의 JSON 블록에서 읽고, 링크·폴더는 앱이 확인한 사실로 바로잡습니다. 블록이 없으면 앱이 아는 것만으로 정합니다.
-    const { json } = takeJson(r.text);
+    const { json } = takeJson(answerText);
     const status = sourceStatus(listed, json?.sources, {
       readUrls: new Set(documents.map((doc) => doc.url)), unread: brief.unreadLines.join('\n'),
       missing: new Set(listed.filter((x) => x.kind === 'folder' && !existsSync(x.path)).map((x) => x.path)),
