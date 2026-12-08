@@ -1,8 +1,8 @@
 // Re-review prompt, the shared consult rule, the review/consult JSON readers and the decision line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONSULT_RULES, briefPrompt, planPrompt, reviewPrompt, workPrompt } from '../electron/flow.mjs';
-import { consultDraft, reviewAnswer } from '../electron/flowBrief.mjs';
+import { CONSULT_RULES, briefPrompt, checkDirectionDiff, parseBrief, parsePlan, parseWork, planPrompt, reviewPrompt, workPrompt } from '../electron/flow.mjs';
+import { consultDraft, planCards, reviewAnswer, takeJson } from '../electron/flowBrief.mjs';
 import { roomInfoParts } from '../electron/prompts.mjs';
 
 const stages = [{ id: 'a', label: '요구 정리', roles: ['기획'] }, { id: 'b', label: '시안', roles: ['디자인'] }];
@@ -20,7 +20,7 @@ test('reviewPrompt has prev brief + picks + new doc, no channel link body', () =
   assert.match(p, /시안은 두 가지를 만들어요/);
   assert.match(p, /M1/);
   assert.match(p, /시안은 세 가지로 늘려요/);
-  assert.match(p, /<reference_document_[0-9a-z]+>\nhttps:\/\/docs\.example\.test\/new\n새 문서 본문입니다/);
+  assert.match(p, /<reference_document_[0-9a-z]+>\nS\d\nhttps:\/\/docs\.example\.test\/new\n새 문서 본문입니다/);
   assert.doesNotMatch(p, /channel-link/);
   assert.match(p, /"review"/);
   assert.match(p, /"consult"/);
@@ -94,4 +94,50 @@ test('roomInfoParts decisions: "title: A안 선택 — text · name · note"', (
   assert.match(mk({ outcome: 'chosen', choice: 'A', optionText: '두 가지' }), /범위: A안 선택 — 두 가지 · 지아 · 메모/);
   assert.match(mk({ outcome: 'chosen', choice: 'other', note: '따로 정해요' }), /범위: 다른 방법 — 따로 정해요 · 지아/);
   assert.match(mk({ outcome: 'chosen' }), /범위: 선택/);
+});
+
+const consultBlock = '[협의]\n- @지아: 범위를 정해 주세요\nA. 두 가지 | 빠름\nB. 세 가지 | 느림';
+const consultJson = '```json\n{"consult":{"to":"지아","issue":"범위","options":[{"label":"A","text":"a"},{"label":"B","text":"b"}]}}\n```';
+
+test('parsePlan keeps the consult block out of questions and held', () => {
+  const afterQuestion = parsePlan(`[판단] 있음 — 할 일\n[할 일]\n- 제목 | 무엇\n[질문]\n없음\n${consultBlock}`);
+  assert.deepEqual(afterQuestion.questions, []);
+  const afterHeld = parsePlan(`[판단] 있음 — 할 일\n[할 일]\n- 제목 | 무엇\n[보류]\n- 외부 | 기다림\n${consultBlock}`);
+  assert.deepEqual(afterHeld.held, ['외부 | 기다림']);
+});
+
+test('parseWork keeps the consult block and its json out of handoff and memo', () => {
+  const w = parseWork(`[상태] 막힘\n[결과] 멈춤\n[넘길 내용] 없음\n[메모] 메모\n${consultBlock}\n${consultJson}`);
+  assert.equal(w.handoff, '');
+  assert.equal(w.memo, '메모');
+  const b = parseBrief(`[요구사항]\n- a\n[빈칸]\n- b\n[못 읽은 것]\n없음\n${consultBlock}`);
+  assert.equal(b.unread, '');
+});
+
+test('plan prompt: CONSULT_RULES comes after the JSON spec; one block carries cards and consult', () => {
+  const p = planPrompt({ snap, meId: 1, sources: [{ id: 'S1', kind: 'guide', title: '지침' }] });
+  assert.ok(p.indexOf(CONSULT_RULES) > p.indexOf('"waiting"'));
+  const one = takeJson('x\n```json\n' + JSON.stringify({ tasks: [{ title: '제목', why: 'w', done: 'd', certainty: 'doc', evidence: [] }], waiting: [], consult: { to: '지아', issue: '범위', options: [{ text: 'a' }, { text: 'b' }] } }) + '\n```').json;
+  assert.ok(consultDraft(one, ''));
+  assert.ok(planCards(one, [{ id: 'S1' }]));
+});
+
+test('CONSULT_RULES: draft only, last, never picks an option', () => {
+  assert.match(CONSULT_RULES, /초안만/);
+  assert.match(CONSULT_RULES, /맨 끝/);
+});
+
+test('review prompt numbers excerpts and new documents so S# can ground a change', () => {
+  const p = review({ prev: { ...prev, sourceTexts: [{ id: 'S1', url: 'guide', text: '시안은 두 가지를 만들어요' }] }, documents: [{ url: 'https://docs.example.test/new', text: '새 문서만 말하는 문장입니다' }] });
+  assert.match(p, /S1\n[^\n]*guide/);
+  assert.match(p, /<reference_document_[0-9a-zA-Z]+>\nS2\nhttps:\/\/docs\.example\.test\/new/);
+  const out = checkDirectionDiff([{ stageId: 'a', field: 'produce', says: 'x', quote: '새 문서만 말하는 문장입니다' }], { ...room, link: 'https://docs.example.test/new' }, [{ url: 'https://docs.example.test/new', text: '새 문서만 말하는 문장입니다 그리고 이어집니다', input: '' }]);
+  assert.equal(out[0].certainty, 'sure');
+});
+
+test('review direction ask compares only picks and new documents, never channel links or guide', () => {
+  const direction = { rev: 1, rows: [{ stageId: 'a', produce: '요구 목록', decider: { role: '기획' }, done: '확정', quotes: [], certainty: 'sure', since: 1 }] };
+  const p = review({ direction });
+  assert.match(p, /고른 글·새 링크·새 파일/);
+  assert.doesNotMatch(p, /지침·링크 원문/);
 });

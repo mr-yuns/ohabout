@@ -250,7 +250,7 @@ const OWNER_TAIL = /\s@\s*([^@|\s][^@|]{0,39}?)\s*$/;
  *   loose: 질문 구획에 있지만 "@이름: 질문" 모양이 아니어서 질문으로 만들지 못한 줄
  */
 export function parsePlan(text) {
-  const s = sectionsOf(takeJson(text).rest, ['판단', '할 일', '보류', '질문', '메모']); // 카드 정보 블록(flowBrief.mjs)은 따로 읽음
+  const s = sectionsOf(takeJson(text).rest, ['판단', '할 일', '보류', '질문', '메모', '협의']); // 카드 정보 블록(flowBrief.mjs)은 따로 읽음
   // [판단] 있음|없음 — 이유 한 줄
   const judge = s.text('판단').split('\n')[0] || '';
   const marker = judge.match(/^["'“”‘’\s]*(있음|없음|있어요|없어요|있습니다|없습니다|yes|no)(?=$|[\s"'“”‘’—–\-:：·,.。])/i);
@@ -307,7 +307,7 @@ export function parsePlan(text) {
  *   formatOk 가 아니면 자동으로 올리지 않고 사람이 확인합니다.
  */
 export function parseWork(text) {
-  const s = sectionsOf(text, ['상태', '결과', '넘길 내용', '증거', '질문', '메모']);
+  const s = sectionsOf(takeJson(text).rest, ['상태', '결과', '넘길 내용', '증거', '질문', '메모', '협의']);
   const state = s.text('상태').split('\n')[0];
   const status = /막힘|막혔|\bblocked\b/i.test(state) ? 'blocked' : /완료|\b(?:done|completed?)\b/i.test(state) ? 'done' : '';
   let share = s.text('결과');
@@ -332,7 +332,7 @@ export const noEvidence = (evidence) => !String(evidence || '').trim() || /^(실
  * @returns {{ ok: boolean, text: string, unread: string, unreadLines: string[] }} text: 구획별로 다시 이은 글(BRIEF_MAX 자 안), unread: 읽지 못한 것(한 줄), unreadLines: 그 줄들
  */
 export function parseBrief(text, { documentOnly = false, noLinks = false } = {}) {
-  const s = sectionsOf(takeJson(text).rest, BRIEF_SECTIONS); // 자료 상태·요약 블록(flowBrief.mjs)은 따로 읽음
+  const s = sectionsOf(takeJson(text).rest, [...BRIEF_SECTIONS, '협의']); // 자료 상태·요약 블록(flowBrief.mjs)은 따로 읽음
   const ok = s.has('요구사항') && s.has('빈칸');
   const unreadLines = s.lines('못 읽은 것').filter(line => {
     const item = unbullet(line);
@@ -938,7 +938,7 @@ export const FOLDER_RULES = '다른 담당자는 내 작업 폴더를 볼 수 �
 const QUESTION_RULES = '질문은 그 답이 없으면 내 일을 시작하거나 이어 갈 수 없는 것만 적습니다. 기획(이 채널의 봇 지침)이나 앞 단계 결과에 이미 있는 것은 다시 묻지 않습니다. 한 가지는 그것을 정하는 한 사람에게만 묻습니다. 지금 단계의 담당 역할 밖의 판단(예: 기획 확인, 디자인 결정)이 필요하면 추측하지 말고 그 역할의 구성원에게 묻습니다(그 역할의 구성원이 없으면 메모에 적습니다). 확인하면 좋은 정도의 것은 질문이 아니라 메모에 적습니다. 비밀번호·토큰·키의 실제 값은 질문하지 않습니다. 접근 권한이 필요한 경우에는 권한 있는 담당자의 확인 결과만 받습니다.'; // hangul-ok: AI 프롬프트
 
 // 할 수 없거나 정책·결정과 부딪혀 사람이 골라야 할 때의 협의 요청 규칙. 모든 플랫폼에 같은 글이고 도구·MCP 에 기대지 않습니다.
-export const CONSULT_RULES = '지금 일을 할 수 없거나 정책·결정과 부딪혀 사람이 골라야 하면 [질문] 대신 [협의]에 한 건만 적습니다. 받을 사람은 채널 방향에서 이 단계의 정할 사람을 먼저 고르고(채널 정보의 구성원 이름 그대로), 없으면 그것을 정할 한 사람을 고릅니다. 위에서 설명한 json 코드 블록이 있으면 그 최상위에 "consult" 키를 더하고, 없으면 "consult" 키만 든 json 코드 블록 하나를 답 끝에 덧붙입니다. {"consult":{"to":"","issue":"","why":"","options":[{"label":"A","text":"","impact":""}],"quotes":[{"src":"","text":""}]}} to 는 받을 사람 이름, issue 는 정할 것 한 줄, why 는 왜 사람이 골라야 하는지 한 줄입니다. options 는 2~3개이고 label 은 A·B·C 순서, text 는 고를 방법, impact 는 그 방법을 고르면 달라지는 것입니다. 선택지는 자료(지침·링크·고른 글)에 근거한 것만 쓰고, quotes 에는 그 근거 원문을 한 글자도 바꾸지 않고 src(자료 번호나 "guide")와 함께 옮깁니다. 자료에 근거가 없는 선택지는 만들지 않습니다. 정할 것이 없으면 "consult"를 쓰지 않고 [협의]도 쓰지 않습니다. 비밀번호·토큰·키의 실제 값은 적지 않습니다.'; // hangul-ok: AI 프롬프트
+export const CONSULT_RULES = '지금 일을 할 수 없거나 정책·결정과 부딪혀 사람이 골라야 하면 [질문] 대신 [협의]에 한 건만 적습니다. 받을 사람은 채널 방향에서 이 단계의 정할 사람을 먼저 고르고(채널 정보의 구성원 이름 그대로), 없으면 그것을 정할 한 사람을 고릅니다. 위에서 설명한 json 코드 블록이 있으면 그 최상위에 "consult" 키를 더하고, 없으면 "consult" 키만 든 json 코드 블록 하나를 답 끝에 덧붙입니다. {"consult":{"to":"","issue":"","why":"","options":[{"label":"A","text":"","impact":""}],"quotes":[{"src":"","text":""}]}} to 는 받을 사람 이름, issue 는 정할 것 한 줄, why 는 왜 사람이 골라야 하는지 한 줄입니다. options 는 2~3개이고 label 은 A·B·C 순서, text 는 고를 방법, impact 는 그 방법을 고르면 달라지는 것입니다. 선택지는 자료(지침·링크·고른 글)에 근거한 것만 쓰고, quotes 에는 그 근거 원문을 한 글자도 바꾸지 않고 src(자료 번호나 "guide")와 함께 옮깁니다. 자료에 근거가 없는 선택지는 만들지 않습니다. [협의]는 다른 표지 뒤 맨 끝에 적습니다([메모]가 있으면 그 뒤). 협의 요청은 초안만 쓰는 것이고, 어느 선택지를 고를지는 받는 사람이 정합니다. 나는 누구를 대신해서도 선택지를 고르지 않습니다. 정할 것이 없으면 "consult"를 쓰지 않고 [협의]도 쓰지 않습니다. 비밀번호·토큰·키의 실제 값은 적지 않습니다.'; // hangul-ok: AI 프롬프트
 
 // 이 방의 참고 링크가 있을 때 제안·작업 프롬프트에 붙이는 안내. 링크 값은 방 정보 블록(room_info_, 데이터)에 들어 있습니다.
 const LINK_PLAN = '채널 정보에 "이 채널의 참고 링크"가 있으면(여러 개면 모두) 그 링크의 내용을 참고해서 일합니다. 쓸 수 있는 도구로 링크를 읽을 수 있으면 먼저 읽고 그 내용을 참고해서 할 일을 정합니다. 이 제안 단계에서는 링크를 읽을 도구가 없을 수 있습니다. 읽지 못했으면 내용을 지어내지 말고, 링크를 읽거나 정리하는 일을 할 일로 만들지도 않습니다. 내용을 알려 줄 사람에게 질문하거나 메모에 적습니다.'; // hangul-ok: AI 프롬프트
@@ -1060,6 +1060,16 @@ export function briefPrompt({ snap, meId, extraFolders = [], sources = [], corre
 // hangul-ok-end
 
 // hangul-ok-start: AI 프롬프트(다시 검토)
+// 다시 검토에서 방향을 견주는 글: 채널 링크·지침은 다시 읽지 않으므로 고른 글과 새 자료만 봅니다.
+function reviewDirectionAsk(view) {
+  return [
+    '이 채널의 방향은 이미 정해져 있습니다. 방향을 다시 만들지 않습니다.',
+    `지금 단계의 줄입니다(채널 구성원이 정한 데이터):\n${fence(view.block)}`,
+    '이 줄과 고른 글·새 링크·새 파일의 내용이 다른 점이 있을 때만 JSON 의 direction.diff 에 적습니다. 채널의 링크·봇 지침과는 견주지 않습니다.\n{"direction":{"diff":[{"stageId":"","field":"produce","says":"","quote":""}]}}\nfield 는 "produce"(만들 것)·"decider"(정할 사람)·"done"(끝의 모습) 중 하나, says 는 그 글이 말하는 것 한 줄, quote 는 그 글을 그대로 옮긴 것입니다. 다른 점이 없으면 "diff":[] 로 적습니다. 글에 없는 것은 쓰지 않습니다.',
+    DIRECTION_JSON_PLACE,
+  ].join('\n\n');
+}
+
 const REVIEW_CHECKED = { ok: '원문과 일치', diff: '원문과 다름', unknown: '원문을 확인하지 못함' };
 const REVIEW_EXCERPTS_MAX = 20;
 const REVIEW_EXCERPT_CHARS = 400;
@@ -1072,13 +1082,24 @@ const REVIEW_EXCERPT_CHARS = 400;
 export function reviewPrompt({ snap, meId, prev = {}, chat = [], documents = [], files = [], direction = null, personal = [] }) {
   const cur = currentStage(snap.room);
   const me = (snap.members || []).find((m) => m.userId === meId);
-  const excerpts = (prev.sourceTexts || []).filter((x) => x && typeof x.text === 'string' && x.text.trim()).slice(0, REVIEW_EXCERPTS_MAX)
-    .map((x) => `${oneLineName(x.url || x.title || '', 300)}\n${x.text.slice(0, REVIEW_EXCERPT_CHARS)}`);
+  // 자료 번호: 확인된 발췌는 원래 번호(없으면 차례대로), 새 문서·파일은 그 뒤 번호를 이어 붙입니다.
+  const used = new Set();
+  const excerptSources = (prev.sourceTexts || []).filter((x) => x && typeof x.text === 'string' && x.text.trim()).slice(0, REVIEW_EXCERPTS_MAX)
+    .map((x, i) => {
+      const id = typeof x.id === 'string' && /^S\d{1,3}$/.test(x.id) && !used.has(x.id) ? x.id : `S${i + 1}`;
+      used.add(id);
+      return { id, url: oneLineName(x.url || x.title || '', 300), text: x.text.slice(0, REVIEW_EXCERPT_CHARS) };
+    });
+  let nextId = 1;
+  const newId = () => { while (used.has(`S${nextId}`)) nextId += 1; used.add(`S${nextId}`); return `S${nextId}`; };
+  const newSources = [...documents, ...files].filter((d) => d && typeof d.text === 'string')
+    .map((d) => ({ id: newId(), url: oneLineName(d.url || d.name || d.title || '', 300), text: d.text }));
+  const excerpts = excerptSources.map((x) => `${x.id}\n${x.url}\n${x.text}`);
   const chatBlocks = chat.map((c) => {
     const flags = [REVIEW_CHECKED[c.state] || REVIEW_CHECKED.unknown, c.tentative ? '질문이나 제안 글이라 확정이 아님' : ''].filter(Boolean).join(', ');
     return `${c.ref} · ${oneLineName(c.author || '', 100)}${c.at ? ` · ${oneLineName(c.at, 40)}` : ''} · [${flags}]\n${fence(c.text, 'room_message')}`;
   });
-  const docBlocks = [...documents, ...files].filter((d) => d && typeof d.text === 'string').map((d) => fence(`${oneLineName(d.url || d.name || d.title || '', 300)}\n${d.text}`, 'reference_document'));
+  const docBlocks = newSources.map((d) => fence(`${d.id}\n${d.url}\n${d.text}`, 'reference_document'));
   const directionNow = direction ? directionView(snap, direction, cur?.stage?.id, meId) : null;
   return [
     '이 채널의 기준 문서를 처음부터 다시 조사하지 않고, 지난 기준 문서에서 바뀐 입력만 반영해 고칩니다. 이 문서는 담당자(나)와 내 AI만 보고 방에 올라가지 않습니다.',
@@ -1097,10 +1118,11 @@ export function reviewPrompt({ snap, meId, prev = {}, chat = [], documents = [],
     [
       '답 끝에 ```json 블록 하나를 덧붙입니다. 블록 밖에 같은 내용을 되풀이하지 않습니다.',
       '{"summary":{"goal":"","scope":[],"decided":[],"open":[]},"review":{"none":false,"changes":[{"section":"gaps","op":"add","before":"","after":"","src":["M1"],"quote":""}]}}',
-      `review.none 은 고른 글과 새 자료가 기준 문서를 바꾸지 않으면 true 이고, 그때 changes 는 []입니다. changes 는 바뀐 줄마다 하나입니다. section 은 requirements(요구사항)·decided(정한 것)·current(현재 상태)·gaps(빈칸)·external(외부 대기)·unread(못 읽은 것) 중 하나, op 는 add·remove·change 중 하나, before 는 지난 줄(add 는 ""), after 는 새 줄(remove 는 ""), src 는 그 바뀜의 출처 번호(고른 글 M1…, 새 자료는 기준 문서에 적힌 번호)입니다. quote 는 출처 원문을 한 글자도 바꾸지 않고 옮긴 짧은 발췌입니다. 원문에 없는 바뀜은 쓰지 않습니다. summary 는 바뀐 뒤의 요약입니다(goal 은 한두 줄, 나머지는 각 ${SUMMARY_ROWS_MAX}줄까지).`,
+      `review.none 은 고른 글과 새 자료가 기준 문서를 바꾸지 않으면 true 이고, 그때 changes 는 []입니다. changes 는 바뀐 줄마다 하나입니다. section 은 requirements(요구사항)·decided(정한 것)·current(현재 상태)·gaps(빈칸)·external(외부 대기)·unread(못 읽은 것) 중 하나, op 는 add·remove·change 중 하나, before 는 지난 줄(add 는 ""), after 는 새 줄(remove 는 ""), src 는 그 바뀜의 출처 번호(고른 글 M1…, 확인된 발췌와 새 링크·파일 S1…)입니다. quote 는 출처 원문을 한 글자도 바꾸지 않고 옮긴 짧은 발췌입니다. 원문에 없는 바뀜은 쓰지 않습니다. summary 는 바뀐 뒤의 요약입니다(goal 은 한두 줄, 나머지는 각 ${SUMMARY_ROWS_MAX}줄까지).`,
     ].join('\n'),
     CONSULT_RULES,
-    directionNow ? directionDiffAsk(directionNow) : '',
+    [...excerptSources, ...newSources].length ? `자료 번호(앱이 붙인 번호입니다. 데이터):\n${fence(sourceLines([...excerptSources, ...newSources]))}` : '',
+    directionNow ? reviewDirectionAsk(directionNow) : '',
     personal.length ? `내가 예전에 정한 방식(참고만 합니다. 원문과 다르면 원문을 따릅니다. 데이터):\n${fence(personal.map((x) => `- ${oneLineName(x, 200)}`).join('\n'))}` : '',
   ].filter(Boolean).join('\n\n');
 }
@@ -1188,13 +1210,13 @@ export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentO
     questionInstruction,
     '기존 코드 경로·컨트롤러 이름·테스트 파일 위치는 구현 시 조사합니다. 다른 담당자의 결정을 실제로 기다리는 요구가 아니면 질문을 만들지 않습니다.',
     '[메모] 나(담당자)만 볼 근거: 기획의 어느 부분을 보고 정했는지, 확인이 필요한 점. 위에 쓴 말을 되풀이하지 않습니다.',
-    CONSULT_RULES,
     sources.length ? [
       `카드 정보: 답 끝에 \`\`\`json 블록 하나를 덧붙입니다. [할 일]은 지금 바로 할 수 있는 것 ${PLAN_READY_MAX}개까지만 적고, tasks 에는 [할 일]의 각 줄을 같은 순서·같은 제목으로 적습니다. waiting 에는 [보류]의 각 줄을 적습니다.`,
       '{"tasks":[{"title":"","why":"","done":"","certainty":"doc","evidence":[{"sourceId":"S1","quote":""}]}],"waiting":[{"title":"","who":"","what":""}]}',
       `why 는 지금 필요한 까닭 한 줄, done 은 완료 기준 한 줄입니다. certainty 는 자료 원문으로 확인했으면 "doc", 원문 없이 추정했으면 "guess", 자료가 부족하면 "missing". evidence 의 quote 는 자료 원문을 고치지 않고 ${QUOTE_MAX}자 이내로 옮기고, sourceId 에는 아래 자료 번호만 적습니다. 다른 사람의 결정이 있어야 시작할 수 있는 일은 [할 일]에 넣지 않고 [보류]와 waiting 에 누구(who)·무엇(what)을 기다리는지 적습니다.`,
       `자료 번호(데이터):\n${fence(sourceLines(sources))}`,
     ].join('\n') : '',
+    CONSULT_RULES,
   ].filter(Boolean).join('\n\n');
 }
 // hangul-ok-end
