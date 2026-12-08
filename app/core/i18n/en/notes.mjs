@@ -325,7 +325,7 @@ export default {
       // The second column of a held line ("what | who or what it waits for")
       heldDecision: 'The owner needs to decide.',
       heldEnv: 'Needs the owner to connect a work environment or provide run results.',
-      heldUnread: 'Source needs checking',
+      heldUnread: 'The source needs checking.',
       // Rows in the workspace log (research and planning turns, turns I asked for, result review)
       briefTask: (p) => `Organizing the base document for the '${p.stage}' stage (reading links, guide and folders)`,
       planTask: (p) => `Organizing to-dos for the '${p.stage}' stage`,
