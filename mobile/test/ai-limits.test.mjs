@@ -117,8 +117,8 @@ test('폰도 지난 한도는 버림: 다시 채워질 시각이 지난 줄과 3
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { liveLimits, STALE_MS } = await server.ssrLoadModule('/src/ui/AiLimits.jsx');
-    const d = cleanLimits({ platforms: [{ id: 'c', name: 'C', source: true, limits: [{ label: '5시간', used: 100, resetsAt: at(7, 11) }, { label: '주간', used: 10, resetsAt: at(9, 9) }] }] });
-    assert.deepEqual(liveLimits(d, NOW, NOW + 3600e3).platforms[0].limits.map((l) => l.label), ['주간'], '지난 줄은 뺌');
+    const d = cleanLimits({ platforms: [{ id: 'c', name: 'C', source: true, limits: [{ label: '5시간', used: 100, resetsAt: at(7, 10, 10) }, { label: '주간', used: 10, resetsAt: at(9, 9) }] }] });
+    assert.deepEqual(liveLimits(d, NOW, NOW + 20 * 60e3).platforms[0].limits.map((l) => l.label), ['주간'], '지난 줄은 뺌');
     assert.equal(liveLimits(d, NOW, NOW + STALE_MS + 1), null, '오래된 값은 숨김');
     assert.equal(liveLimits(null, NOW), null);
   } finally { await server.close(); }
