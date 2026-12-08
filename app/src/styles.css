@@ -821,10 +821,16 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 입력칸 위 승인 칸·할 일 줄 */
 .ai-dock { display: flex; flex-direction: column; gap: 6px; }
 .ai-dock > .ai-approval, .ai-dock > .part { width: 100%; }
-.ai-dock-pager { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
+.ai-dock-pager { display: inline-flex; align-items: center; gap: 2px; flex: none; margin: -3px -4px -3px 0; font-size: var(--fs-sm); font-weight: 400; color: var(--sub); font-variant-numeric: tabular-nums; }
 .ai-dock-pager .icon-btn { width: 24px; height: 24px; }
+.ai-approval-head .ai-dock-pager svg { color: currentColor; }
 .ai-dock .ai-approval { max-height: min(46vh, 420px); overflow-y: auto; }
 .ai-dock .ai-approval > * { flex: none; }
+/* 카드가 스크롤돼도 단추는 늘 보여요(아래 붙는 단추 줄) */
+.ai-dock .ai-approval > .ai-approval-foot { position: sticky; bottom: -10px; margin: 0 -12px -10px; padding: 8px 12px 10px; background: var(--accent-bg); }
+/* 채널 작업 공간 칸처럼 좁은 칸: 승인 카드가 기록을 덮지 않게 더 낮게(안에서 스크롤) */
+.side-panel .ai-dock .ai-approval { max-height: min(38vh, 340px); }
+.solo-chat .ai-dock .ai-approval > .ai-approval-foot { bottom: -12px; margin: 0 -12px -12px; padding: 8px 12px 12px; }
 .ai-dock-row .part-head { color: var(--sub); }
 .ai-todo-strip { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 2px 10px; }
 .ai-todo-head { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px; font-size: var(--fs-sm); color: var(--sub); text-align: left; }

@@ -14,7 +14,7 @@ fs.writeFileSync(entry, [
   `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
   `export { ApprovalDock, Docked, PartList, TodoStrip } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
   `export { AiChat } from ${JSON.stringify(src('components/AiChat.jsx'))};`,
-  `export { dockIndex, dockParts, dockStep, todoStrip } from ${JSON.stringify(src('lib/aiParts.js'))};`,
+  `export { dockedGroup, dockIndex, dockParts, dockStep, todoStrip } from ${JSON.stringify(src('lib/aiParts.js'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
 const out = path.join(dir, 'bundle.mjs');
@@ -85,6 +85,34 @@ test('승인 칸에 올라간 승인: 말풍선에는 한 줄만, 칸에는 카�
   const one = draw('ko', React.createElement(m.ApprovalDock, { list: list.slice(0, 1), index: 0, onPick() {}, onToast() {} }));
   assert.ok(!one.includes('1/1') && one.includes('data-request-id="1"'), '한 건이면 넘김 없음');
   assert.equal(draw('ko', React.createElement(m.ApprovalDock, { list: [], index: -1, onPick() {}, onToast() {} })), '');
+});
+
+test('dockedGroup: 올라간 기다리는 요청이 둘 이상일 때만 첫 줄과 건수', () => {
+  const ids = new Set([1, 2, 3]);
+  assert.deepEqual(m.dockedGroup([part(1), part(2), part(3, 'once')], ids), { first: 'ap1', count: 2 });
+  assert.equal(m.dockedGroup([part(1)], ids), null, '하나면 그대로 한 줄');
+  assert.equal(m.dockedGroup([part(1), part(2)], new Set([1])), null);
+  assert.equal(m.dockedGroup([part(1), part(2)], ids, (id) => id === 1), null, '요청이 없는 줄은 세지 않음');
+  assert.equal(m.dockedGroup(undefined, ids), null);
+});
+
+test('승인 여러 건이 칸에 올라가면 말풍선에는 "승인 기다리는 중 · N건" 한 줄만', () => {
+  const approvals = new Map([[1, req(1)], [2, req(2)], [3, req(3)]]);
+  const ctx = { ids: new Set([1, 2, 3]), focus() {} };
+  const inLog = (locale) => draw(locale, React.createElement(m.Docked.Provider, { value: ctx }, React.createElement(m.PartList, { parts: [part(1), part(2), part(3)], sid: 's', approvals, onToast() {} })));
+  const ko = inLog('ko');
+  assert.equal((ko.match(/ai-dock-row/g) || []).length, 1);
+  assert.ok(ko.includes('승인 기다리는 중 · 3건'));
+  assert.ok(inLog('en').includes('Waiting for approval · 3'));
+});
+
+test('승인 칸의 ‹ 1/3 › 는 카드 머리 줄 안에 있음', () => {
+  const approvals = new Map([[1, req(1)], [2, req(2)]]);
+  const list = m.dockParts([req(1), req(2)], [part(1), part(2)]).map((d) => ({ ...d, req: approvals.get(d.id) }));
+  const html = draw('ko', React.createElement(m.ApprovalDock, { list, index: 0, onPick() {}, onToast() {} }));
+  const head = html.slice(html.indexOf('ai-approval-head'));
+  assert.ok(head.indexOf('ai-dock-pager') > 0 && head.indexOf('ai-dock-pager') < head.indexOf('ai-approval-foot'));
+  assert.ok(html.indexOf('ai-dock-pager') > html.indexOf('ai-approval-head'), '카드 위에 따로 뜨지 않음');
 });
 
 test('할 일 줄: "할 일 3/7 · 지금 하는 일", 접힌 채로 시작하고 영어도 같은 모양', () => {

@@ -84,6 +84,7 @@ export default {
     waiting: 'Waiting for approval · {subject}',
     waitingAsk: 'Waiting for an answer · {subject}',
     waitingPlan: 'Waiting for plan approval · {subject}',
+    waitingMany: 'Waiting for approval · {n}',
     label: 'Waiting requests',
     of: '{n}/{total}',
     prev: 'Previous request',
@@ -91,6 +92,11 @@ export default {
     go: 'Go to the approval above the composer',
     todoNow: '{label} · {now}',
     todoTip: 'Expand or collapse the to-do list',
+  },
+  wide: {
+    open: 'Open wide',
+    tip: 'Open this work area as a tab in the Agents desk',
+    none: 'No session to open yet. Send a message first.',
   },
   toolExit: 'Exit {code}',
   approval: {

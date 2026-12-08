@@ -8,7 +8,7 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import {
-  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
+  APPROVAL_STATE, STATUS_LABEL, countsSummary, dockIndex, dockedGroup, dockParts, dockStep, elapsedText, groupLabel, groupParts, groupStatus, nestParts, runParts, runSummary,
   shownTarget, thinkingLabel, todoLabel, todoStrip, toolMeta, turnFold, workLabel,
 } from '@app/lib/aiParts.js';
 import { Icon, Spinner, haptic } from './parts.jsx';
@@ -142,7 +142,8 @@ function TodoRow({ p }) {
   );
 }
 
-function ApprovalRow({ p }) {
+// docked: 같은 목록에서 승인 칸으로 올라간 기다리는 요청이 둘 이상이면 첫 줄만 "승인 기다리는 중 · N건"으로 남기고 나머지는 그리지 않아요.
+function ApprovalRow({ p, docked = null }) {
   const { t } = useT();
   const { ai, scope } = useContext(Steps);
   const approvals = useContext(ApprovalContext); // 기다리는 줄만 승인 목록을 들음(끝난 차례의 접은 줄은 승인이 바뀌어도 다시 그리지 않음)
@@ -153,12 +154,13 @@ function ApprovalRow({ p }) {
     const ask = req?.kind === 'choice' || req?.kind === 'form';
     // Mac 의 승인 칸 한 줄과 같은 글: 질문·계획은 "답 기다리는 중 · Claude Code가", 도구는 "승인 기다리는 중 · 명령 실행 (Bash) · 요약"
     const subject = ask || plan ? approvalSubject({ ai, scope }) : `${toolName(p.tool)}${p.summary ? ` · ${p.summary}` : ''}`;
-    const docked = !!req && dock?.ids.has(req.id);
-    const go = () => { haptic('tap'); if (docked) dock.focus(req.id); else approvals?.open?.(p.approvalId); };
+    const inDock = !!req && dock?.ids.has(req.id);
+    if (inDock && docked && docked.first !== p.id) return null;
+    const go = () => { haptic('tap'); if (inDock) dock.focus(req.id); else approvals?.open?.(p.approvalId); };
     return (
-      <button type="button" className="ai-wait-row" onClick={go} title={docked ? t('ai.dock.go') : undefined}>
+      <button type="button" className="ai-wait-row" onClick={go} title={inDock ? t('ai.dock.go') : undefined}>
         <Icon.Clock size={14} className="ai-tool-wait" />
-        <span className="ai-step-label">{t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject })}</span>
+        <span className="ai-step-label">{inDock && docked ? t('ai.dock.waitingMany', { n: docked.count }) : t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject })}</span>
       </button>
     );
   }
@@ -179,7 +181,7 @@ function NoticeRow({ p }) {
   return <p className={`ai-notice ${p.tone || ''}`}>{p.text}</p>;
 }
 
-function PartRow({ p, kids }) {
+function PartRow({ p, kids, docked = null }) {
   switch (p.kind) {
     case 'run': return <RunRow r={p} />;
     case 'group': return <GroupRow g={p} />;
@@ -188,7 +190,7 @@ function PartRow({ p, kids }) {
     case 'thinking': return <ThinkingRow p={p} />;
     case 'text': return <TextRow p={p} />;
     case 'todo': return <TodoRow p={p} />;
-    case 'approval': return <ApprovalRow p={p} />;
+    case 'approval': return <ApprovalRow p={p} docked={docked} />;
     case 'notice': return p.text ? <NoticeRow p={p} /> : null;
     default: return null; // 질문 카드는 답 줄이 따로 그려요(QuestionCard)
   }
@@ -210,8 +212,10 @@ export function PartList({ parts, grouped = true, skip = null }) {
     const own = top.filter((p) => p.kind !== 'question' && !(skip && skip.includes(p.kind)));
     return grouped ? runParts(groupParts(own)) : own;
   }, [top, grouped, skip]);
+  const dock = useContext(Docked);
+  const docked = dockedGroup(list, dock?.ids);
   if (!list.length) return null;
-  return <div className="ai-steps">{list.map((p) => <PartRow key={p.id} p={p} kids={kids} />)}</div>;
+  return <div className="ai-steps">{list.map((p) => <PartRow key={p.id} p={p} kids={kids} docked={docked} />)}</div>;
 }
 
 // 접은 줄이 열려 있는지는 화면을 다시 그려도 기억합니다(차례마다, 이 앱을 켜 둔 동안)
@@ -360,14 +364,13 @@ export function AiDock({ dock, approvals }) {
   const move = (delta) => { haptic('select'); dock.setId(list[dockStep(index, delta, list.length)].id); };
   return (
     <div className="ai-dock" role="group" aria-label={t('ai.dock.label')} tabIndex={-1} ref={dock.ref}>
-      {list.length > 1 ? (
-        <div className="ai-dock-pager">
+      <ApprovalCard key={current.id} a={current.req} onRespond={approvals.respond} onOpen={approvals.open} pager={list.length > 1 ? (
+        <span className="ai-dock-pager">
           <button type="button" className="ai-dock-step" aria-label={t('ai.dock.prev')} onClick={() => move(-1)}><Icon.Left size={14} /></button>
           <span>{t('ai.dock.of', { n: index + 1, total: list.length })}</span>
           <button type="button" className="ai-dock-step" aria-label={t('ai.dock.next')} onClick={() => move(1)}><Icon.Right size={14} /></button>
-        </div>
-      ) : null}
-      <ApprovalCard key={current.id} a={current.req} onRespond={approvals.respond} onOpen={approvals.open} />
+        </span>
+      ) : null} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ export default {
   stage: 'Stage',
   unstage: 'Unstage',
   revert: 'Revert',
+  moreActions: 'More actions',
   openFile: 'Open',
   stageAll: 'Stage all',
   unstageAll: 'Unstage all',

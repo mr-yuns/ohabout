@@ -84,6 +84,7 @@ export default {
     waiting: '승인 기다리는 중 · {subject}',
     waitingAsk: '답 기다리는 중 · {subject}',
     waitingPlan: '계획 승인 기다리는 중 · {subject}',
+    waitingMany: '승인 기다리는 중 · {n}건',
     label: '기다리는 요청',
     of: '{n}/{total}',
     prev: '이전 요청',
@@ -91,6 +92,11 @@ export default {
     go: '입력칸 위의 승인 칸으로 가요',
     todoNow: '{label} · {now}',
     todoTip: '할 일 목록 펼치기·접기',
+  },
+  wide: {
+    open: '넓게 보기',
+    tip: '에이전트 탭에서 이 작업 공간을 크게 열어요',
+    none: '아직 넓게 열 세션이 없어요. 먼저 한 번 보내 보세요.',
   },
   toolExit: '종료 {code}',
   approval: {

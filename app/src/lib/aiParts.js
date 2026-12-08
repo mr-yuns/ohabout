@@ -421,6 +421,16 @@ export function dockParts(approvals, parts) {
   });
 }
 
+/**
+ * 한 목록에서 승인 칸으로 올라간 기다리는 요청이 둘 이상이면 첫 줄 하나만 "승인 기다리는 중 · N건"으로 남깁니다(하나면 null: 그대로 한 줄).
+ * ids: 승인 칸에 있는 요청 번호 집합 · known(approvalId): 요청이 살아 있는지
+ * @returns {{ first: string, count: number } | null}
+ */
+export function dockedGroup(items, ids, known = () => true) {
+  const list = (items || []).filter((p) => p.kind === 'approval' && p.state === 'pending' && known(p.approvalId) && ids?.has(p.approvalId));
+  return list.length > 1 ? { first: list[0].id, count: list.length } : null;
+}
+
 /** 승인 칸에서 지금 보이는 자리: 고른 번호(id)가 목록에 있으면 그 자리, 없으면 처음. 목록이 비면 -1 */
 export function dockIndex(list, id) {
   if (!list.length) return -1;

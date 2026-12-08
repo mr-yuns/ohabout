@@ -1,4 +1,5 @@
 import React from 'react';
+import { DockPager } from '../components/DockPager.jsx';
 import { BusyButton, Icon, Modal, Select } from '../ui.jsx';
 import { aiLabelOf } from '../lib/format.js';
 import { approvalSubject } from '../lib/aiParts.js';
@@ -44,7 +45,7 @@ export function FormCard({ req, modal = false, more = 0, onDismiss }) {
   };
   const card = (
     <div className="ai-approval ai-form pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={t('chat.form.aria')}>
-      <div className="ai-approval-head"><Icon.Question size={16} /><b>{t('chat.turn.waitingInput')}</b></div>
+      <div className="ai-approval-head"><Icon.Question size={16} /><b>{t('chat.turn.waitingInput')}</b><DockPager /></div>
       <p className="ai-approval-sum">{req.server || 'MCP'}{req.summary ? ` · ${req.summary}` : ''}</p>
       {req.message && <p className="ai-form-msg selectable">{sentenceLines(req.message)}</p>}
       {fields.length > 0 && <div className="ai-form-fields">{fields.map(input)}</div>}

@@ -5,6 +5,7 @@
 import React, { createContext, memo, useContext, useEffect, useState } from 'react';
 import { BusyButton, Modal } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
+import { DockPager, DockPagerCtx } from './DockPager.jsx';
 import { ChoiceCard } from '../dialogs/ChoiceDialog.jsx';
 import { FormCard } from '../dialogs/FormDialog.jsx';
 import { LocalFiles, Markdown, PathLink, localFileRef, looksLikeFile } from '../lib/markdown.jsx';
@@ -16,7 +17,7 @@ import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 
@@ -368,7 +369,7 @@ function ApprovalCard({ p, req, onToast }) {
   if (!req) {
     return (
       <div className="ai-approval">
-        <div className="ai-approval-head"><Icon.Shield size={16} /><b>{APPROVAL_STATE.pending}</b></div>
+        <div className="ai-approval-head"><Icon.Shield size={16} /><b>{APPROVAL_STATE.pending}</b><DockPager /></div>
         <p className="ai-approval-sum">{toolLabel(p)}{p.summary ? ` · ${p.summary}` : ''}</p>
         <p className="hint">{sentenceLines(t('ai.parts.approveInMain'))}</p>
       </div>
@@ -392,7 +393,7 @@ function ApprovalCard({ p, req, onToast }) {
   if (isFlowCard(req)) {
     return (
       <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={title}>
-        <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b></div>
+        <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b><DockPager /></div>
         <p className="ai-approval-sum">{req.flow?.handoff ? handoffText(t).gateLabel : flowStartText(t).foreignTask} · 「{req.flow?.title || req.detail || ''}」</p>
         {foreignNotes(req.flow?.askMode, req.flow?.foreign, t).map((line) => <p key={line} className="approval-reason">{sentenceLines(line)}</p>)}
         {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
@@ -405,7 +406,7 @@ function ApprovalCard({ p, req, onToast }) {
   }
   return (
     <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={title}>
-      <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b></div>
+      <div className="ai-approval-head"><Icon.Shield size={16} /><b>{title}</b><DockPager /></div>
       <p className="ai-approval-sum">{toolLabel(req)}{req.summary ? ` · ${req.summary}` : ''}</p>
       {asked && <p className="approval-reason warn">{sentenceLines(warn)}</p>}
       {/* 묻는 까닭(보호 파일에 닿을 수 있어 앱이 물을 때, Codex 가 알려 준 까닭 등). 승인 창(ApprovalDialog)과 같은 글 */}
@@ -447,7 +448,7 @@ function PlanCard({ p, req, onToast }) {
   if (!req) {
     return (
       <div className="ai-approval ai-plan">
-        <div className="ai-approval-head"><Icon.CheckAll size={16} /><b>{t('ai.parts.planCheck')}</b></div>
+        <div className="ai-approval-head"><Icon.CheckAll size={16} /><b>{t('ai.parts.planCheck')}</b><DockPager /></div>
         <p className="hint">{sentenceLines(t('ai.parts.approveInMain'))}</p>
       </div>
     );
@@ -459,7 +460,7 @@ function PlanCard({ p, req, onToast }) {
   }
   return (
     <div className="ai-approval ai-plan pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={t('ai.parts.planApproval')}>
-      <div className="ai-approval-head"><Icon.CheckAll size={16} /><b>{t('ai.parts.planCheck')}</b></div>
+      <div className="ai-approval-head"><Icon.CheckAll size={16} /><b>{t('ai.parts.planCheck')}</b><DockPager /></div>
       <div className={`ai-plan-body selectable${long && !all ? ' folded' : ''}`}><MemoMarkdown conversation text={req.detail || ''} className="ai-text chat-prose" /></div>
       {long && <button type="button" className="link-btn ai-plan-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? t('session.info.less') : t('ai.parts.expandAll', { n: lines })}</button>}
       {req.truncated && <p className="approval-reason warn">{sentenceLines(t('ai.parts.planTooLong'))}</p>}
@@ -493,12 +494,12 @@ export function PlanDialog({ req, more = 0, onDismiss }) {
 }
 
 // 승인 칸으로 올라간 승인·질문·계획이 말풍선 안에 남기는 한 줄("승인 기다리는 중 · 명령 실행 · npm test"): 누르면 승인 칸의 카드로 갑니다.
-function DockedRow({ req, p, onGo }) {
+function DockedRow({ req, p, onGo, count = 1 }) {
   const { t } = useT();
   const plan = p.plan === true || p.tool === 'ExitPlanMode' || req.kind === 'plan';
   const ask = !!(req.choice || req.form);
   const subject = ask || plan ? approvalSubject(req) : `${toolLabel(req)}${req.summary ? ` · ${req.summary}` : ''}`;
-  const text = t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject });
+  const text = count > 1 ? t('ai.dock.waitingMany', { n: count }) : t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject });
   return (
     <div className="part part-line ai-dock-row">
       <button type="button" className="part-head" title={t('ai.dock.go')} onClick={onGo}>
@@ -521,14 +522,9 @@ export function ApprovalDock({ list, index, onPick, onToast, dockRef }) {
   const go = (delta) => onPick(list[dockStep(index, delta, n)].id);
   return (
     <div className="ai-dock" ref={dockRef} role="region" aria-label={t('ai.dock.label')}>
-      {n > 1 && (
-        <div className="ai-dock-pager">
-          <button type="button" className="icon-btn" aria-label={t('ai.dock.prev')} title={t('ai.dock.prev')} onClick={() => go(-1)}><Icon.Left size={14} /></button>
-          <span aria-live="polite">{t('ai.dock.of', { n: index + 1, total: n })}</span>
-          <button type="button" className="icon-btn" aria-label={t('ai.dock.next')} title={t('ai.dock.next')} onClick={() => go(1)}><Icon.Right size={14} /></button>
-        </div>
-      )}
-      <ApprovalPart key={cur.id} p={cur.part} req={cur.req} onToast={onToast} />
+      <DockPagerCtx.Provider value={n > 1 ? { index, n, go } : null}>
+        <ApprovalPart key={cur.id} p={cur.part} req={cur.req} onToast={onToast} />
+      </DockPagerCtx.Provider>
     </div>
   );
 }
@@ -560,14 +556,18 @@ export function TodoStrip({ strip }) {
   );
 }
 
-function ApprovalPart({ p, req, onToast }) {
+// docked: 같은 목록에서 승인 칸으로 올라간 기다리는 요청 수(둘 이상이면 첫 줄만 "승인 기다리는 중 · N건"으로 남기고 나머지는 그리지 않음)
+function ApprovalPart({ p, req, onToast, docked = null }) {
   const { t } = useT();
   const dock = useContext(Docked);
-  if (p.state === 'pending' && req && dock?.ids.has(req.id)) return <DockedRow req={req} p={p} onGo={() => dock.focus(req.id)} />;
+  if (p.state === 'pending' && req && dock?.ids.has(req.id)) {
+    if (docked && docked.first !== p.id) return null;
+    return <DockedRow req={req} p={p} count={docked?.count || 1} onGo={() => dock.focus(req.id)} />;
+  }
   if (req?.primaryOnly && p.state === 'pending') {
     const label = t(req.choice ? 'chat.turn.aiWaitChoice' : req.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval', { subject: approvalSubject(req) });
     return <div className="ai-approval pending" role="group" aria-label={label} tabIndex={-1} data-request-id={req.id}>
-      <div className="ai-approval-head"><Icon.Question size={16} /><b>{label}</b></div>
+      <div className="ai-approval-head"><Icon.Question size={16} /><b>{label}</b><DockPager /></div>
       <div className="ai-approval-foot"><BusyButton className="btn sm primary" onClick={() => window.room.openPendingApproval(req.id).catch(e => onToast?.(e.message, null, 'error'))}>{t('ai.parts.replyInMain')}</BusyButton></div>
     </div>;
   }
@@ -669,6 +669,8 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
   const items = runs && !verbose ? runParts(grouped) : grouped;
   const awaitingOuter = useContext(Awaiting);
   const awaiting = awaitingOuter || (parts || []).some((p) => p.kind === 'approval' && p.state === 'pending');
+  const dock = useContext(Docked);
+  const docked = dockedGroup(items, dock?.ids, (id) => !!approvals?.get(id));
   if (!items.length) return null;
   const list = (
     <div className="parts">
@@ -679,7 +681,7 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
         if (p.kind === 'thinking') return <ThinkingPart key={p.id} p={p} k={k} />;
         if (p.kind === 'todo') return <TodoPart key={p.id} p={p} k={k} />;
         if (p.kind === 'text') return p.text.trim() ? <MemoMarkdown conversation key={p.id} text={p.text} className="ai-text chat-prose" streaming={streaming && i === items.length - 1} /> : null;
-        if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} />;
+        if (p.kind === 'approval') return <ApprovalPart key={p.id} p={p} req={approvals?.get(p.approvalId)} onToast={onToast} docked={docked} />;
         if (p.kind === 'notice') return <NoticePart key={p.id} p={p} />;
         if (p.kind === 'question') return <QuestionPart key={p.id} p={p} />;
         if (p.kind === 'activity') return <ActivityPart key={p.id} p={p} k={k} />;

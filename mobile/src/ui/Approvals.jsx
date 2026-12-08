@@ -318,7 +318,8 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
  * 에이전트 대화 안 승인 카드: 마지막 답 아래에서 시트를 열지 않고 바로 거절·한 번 허용. 명령은 첫 몇 줄만, 자세한 내용은 [자세히]로 시트.
  * 되묻기·계획·입력 요청이나 Mac에서만 답할 수 있는 요청은 단추 대신 [열기] 하나.
  */
-export function ApprovalCard({ a, onRespond, onOpen }) {
+// pager: 승인 칸이 여러 건일 때 머리 줄 오른쪽에 들어가는 "‹ 1/3 ›"
+export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
   const { t } = useT();
   const [error, setError] = useState('');
   const quick = a.canRespond && a.kind === 'tool';
@@ -332,6 +333,7 @@ export function ApprovalCard({ a, onRespond, onOpen }) {
         <span className="ap-card-icon" aria-hidden="true">{a.canRespond ? <Icon.Shield size={16} /> : <Icon.Lock size={16} />}</span>
         <b>{approvalQuestion(a)}</b>
         <Remain expiresAt={a.expiresAt} />
+        {pager}
       </div>
       {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : null}
       {summary && !(a.kind === 'flowForeign' || isBotCard(a)) ? <p className="ap-card-sum">{summary}</p> : null}

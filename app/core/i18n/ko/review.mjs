@@ -12,6 +12,7 @@ export default {
   stage: '스테이지',
   unstage: '스테이지 취소',
   revert: '되돌리기',
+  moreActions: '더 보기',
   openFile: '열기',
   stageAll: '모두 스테이지',
   unstageAll: '모두 스테이지 취소',
