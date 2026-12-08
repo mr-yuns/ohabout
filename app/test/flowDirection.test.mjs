@@ -206,7 +206,7 @@ test('vacant rows never count as agreed; overall needs a named row', () => {
   const gone = directionStatus(dir(cleanRows(rawRows, stages)), [], members, [stages[0]]);
   assert.equal(gone.rows[1].status, 'vacant');
   // decider userId who left
-  const left = directionStatus(dir([{ ...cleanRows(rawRows, stages)[0], decider: { userId: 9 }, since: 1 }]), [], [members[1]], stages);
+  const left = directionStatus(dir(cleanRows([{ stageId: 'c', produce: 'x', decider: { userId: 9 } }], st)), [], members, st);
   assert.deepEqual(left.rows[0].need, []);
   assert.equal(left.rows[0].status, 'vacant');
 });
