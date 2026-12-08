@@ -131,6 +131,27 @@ test('consult draft shows deciderHint; send disabled on empty seat until picked'
   assert.ok(/disabled/.test(sendOf(empty)) && !/disabled/.test(sendOf(html)));
 });
 
+test('solo and self consult drafts: to me, no empty-seat line or picker, send on; an empty seat still blocks', () => {
+  const sendOf = (h) => /<button([^>]*)>(?:(?!<\/button>).)*?보내기/s.exec(h)[1];
+  const alone = [members[0]];
+  for (const [flags, props] of [[{ solo: true }, { members: alone }], [{ self: true }, {}]]) {
+    for (const [loc, tr] of [['ko', ko], ['en', en]]) {
+      const html = cd({ ...flags, to: null, named: null, namedName: '' }, props, loc);
+      const name = JSON.stringify(flags);
+      assert.ok(!html.includes(tr('flow.consult.emptySeat')), `${name} ${loc}: no empty-seat line`);
+      assert.ok(!html.includes(tr('flow.consult.pickToPlaceholder')) && !/<select/.test(html), `${name} ${loc}: no recipient picker`);
+      assert.ok(!html.includes(tr('flow.consult.changeTo')), `${name} ${loc}: nobody else to change to`);
+      assert.ok(html.includes(tr('flow.consult.to', { name: tr('flow.panel.me') })), `${name} ${loc}: says it goes to me`);
+      const send = /<button([^>]*)>(?:(?!<\/button>).)*?(?:보내기|Send)/s.exec(html)[1];
+      assert.ok(!/disabled/.test(send), `${name} ${loc}: send is on`);
+    }
+  }
+  const empty = cd({ emptySeat: true, to: null, namedName: '' });
+  assert.ok(empty.includes(C('emptySeat')) && /disabled/.test(sendOf(empty)) && empty.includes(C('pickToPlaceholder')), 'an empty seat is unchanged');
+  const joined = cd({ solo: true, to: null, named: null, namedName: '' });
+  assert.ok(joined.includes(C('pickToPlaceholder')) && /disabled/.test(sendOf(joined)), 'someone joined since the solo draft: pick a member as before');
+});
+
 test('noGrounds draft shows the notice and passes noGroundsShown in the send call', () => {
   const html = cd({ noGrounds: true, quotes: [], why: '' });
   assert.ok(html.includes(C('noGrounds')));

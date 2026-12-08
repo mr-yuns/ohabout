@@ -100,6 +100,16 @@ test('send refuses an empty seat until a member is picked; discard drops the dra
   await assert.rejects(kim.orch.flowConsultSend(1, other.id, 2, null, { noGroundsShown: true }), (e) => e.code === 'stale_consult');
 });
 
+test('self: I am the only decider of the stage → the draft goes to me, [보내기] posts nothing (the solo "@나" path)', async (t) => {
+  const { server, kim } = await fixture(t, { posted: [{ ...POSTED()[0], decider: { userId: 1 } }, POSTED()[1]] });
+  const d = draftOf(kim);
+  assert.deepEqual([d.to, d.emptySeat, d.solo, d.self], [null, false, false, true]);
+  const s = await kim.orch.flowConsultSend(1, d.id, null, null, {});
+  assert.equal(s.consults.find((c) => c.id === d.id).status, 'self');
+  assert.deepEqual(consultPosts(server), [], 'nothing is posted');
+  assert.equal(server.messages.filter((m) => m.meta?.consult).length, 0);
+});
+
 test('asker answer IPC → consult_not_target surfaced', async (t) => {
   const { server, kim, park, lee } = await fixture(t);
   await kim.orch.flowConsultSend(1, draftOf(kim).id, 2, null, {});

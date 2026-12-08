@@ -796,7 +796,7 @@ export class FlowRunner {
     const now = Date.now();
     return this.o.logs.readLog(roomId).filter((e) => e.type === 'consult' && e.status !== 'discarded').slice(-CONSULTS_SHOWN).map((e) => ({
       id: e.id, status: e.status, to: e.to ?? null, overdue: e.status === 'sent' && Date.parse(e.dueAt || '') < now, hinted: !!e.hint, hint: e.hint || null,
-      named: e.named ?? null, namedName: e.namedName || '', emptySeat: !!e.emptySeat, solo: !!e.solo, noGrounds: !e.quotes?.length,
+      named: e.named ?? null, namedName: e.namedName || '', emptySeat: !!e.emptySeat, solo: !!e.solo, self: !!e.self, noGrounds: !e.quotes?.length,
       issue: e.issue || '', why: e.why || '', options: e.options || [], quotes: e.quotes || [], stageId: e.stageId || '', messageId: e.messageId ?? null,
       dueAt: e.dueAt || null, origin: e.origin || '', reaskedFrom: e.reaskedFrom ?? null, reaskPending: e.status === 'sent' && !!e.closedAt, at: e.at,
     }));
@@ -1131,7 +1131,8 @@ export class FlowRunner {
   /**
    * [보내기] on a consult draft (a click only). to: the member picked (default: the draft's decider), dueAt: ISO or null, edits:
    * { issue?, why?, options?, noGroundsShown? }. A draft whose quotes were all dropped is sent only once the screen showed flow.consult.noGrounds.
-   * A solo channel never posts it: it goes to this person's own "@나" list. → flow state
+   * A solo channel never posts it: it goes to this person's own "@나" list. A draft whose stage decider is only me (self) takes the same
+   * path unless another member was picked. → flow state
    */
   sendConsult(roomId, draftId, { to = null, dueAt = null, edits = {} } = {}) {
     return this.once(`consult:${draftId}`, async () => {
@@ -1148,8 +1149,8 @@ export class FlowRunner {
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
       if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
       const update = (patch) => o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, patch));
-      if (soloOf(snap.members)) {
-        // Solo: nobody else to ask. A consult from a task joins that task's own question list (the same "@나" path as a solo work question).
+      if (soloOf(snap.members) || (entry.self === true && !entry.emptySeat && !Number.isSafeInteger(to))) {
+        // Solo (or self: I am the stage's only decider): nobody else to ask. A consult from a task joins that task's own question list (the same "@나" path as a solo work question).
         const task = entry.taskId != null ? (snap.tasks || []).find((x) => x.id === entry.taskId && x.ownerId === o.me.id && !x.locked) : null;
         if (task) {
           const saved = o.logs.appendLog(roomId, { type: 'result', taskId: task.id, stageId: task.stageId, stageSeq: task.stageSeq || 0, title: task.title, ...(Number.isSafeInteger(task.revision) ? { revision: task.revision } : {}),

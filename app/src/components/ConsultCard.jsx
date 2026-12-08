@@ -38,7 +38,7 @@ export function consultAnswerErrorKey(e) {
 const nameOf = (members, id) => (members || []).find((m) => m.userId === id)?.name || '';
 const whoName = (members, v) => (Number.isSafeInteger(v) ? nameOf(members, v) : String(v || ''));
 
-/** 협의 요청 초안 카드. 정할 사람이 비어 있으면(emptySeat) 받을 사람을 고르기 전에는 보낼 수 없어요. */
+/** 협의 요청 초안 카드. 정할 사람이 비어 있으면(emptySeat) 받을 사람을 고르기 전에는 보낼 수 없어요. 혼자(solo)·나뿐(self)이면 받는 사람은 나예요. */
 export function ConsultDraft({ roomId, draft, flow, members = [], me, api, onToast, onFlowState, onFlowReload }) {
   const { t } = useT();
   const [busy, setBusy] = useState('');
@@ -50,9 +50,12 @@ export function ConsultDraft({ roomId, draft, flow, members = [], me, api, onToa
   const [changing, setChanging] = useState(false);
   const [due, setDue] = useState('');
   const rpc = api || (typeof window !== 'undefined' ? window.room : null);
-  const to = picked ?? draft.to ?? null;
-  const seatEmpty = (draft.emptySeat || to === null) && picked === null;
   const choosable = (members || []).filter((m) => !m.disabled && m.userId !== me?.id);
+  // 혼자인 채널(solo)이거나 이 단계를 정할 사람이 나뿐이면(self) 물을 다른 사람이 없어요: 받는 사람은 나이고 [보내기]는 내 "@나" 목록으로 가요.
+  // 혼자일 때 만든 초안이라도 그사이 다른 구성원이 들어왔으면 예전처럼 받을 사람을 골라요.
+  const toMe = !draft.emptySeat && (draft.self === true || (draft.solo === true && !choosable.length));
+  const to = picked ?? draft.to ?? null;
+  const seatEmpty = !toMe && (draft.emptySeat || to === null) && picked === null;
   const edited = issue !== (draft.issue || '') || why !== (draft.why || '') || JSON.stringify(options) !== JSON.stringify((draft.options || []).map((o) => ({ text: o.text, impact: o.impact })));
   const optionsOk = options.length >= 2 && options.every((o) => o.text.trim());
 
@@ -71,7 +74,7 @@ export function ConsultDraft({ roomId, draft, flow, members = [], me, api, onToa
   const send = () => call('send', () => rpc?.flowConsultSend?.(roomId, ...consultSendArgs(draft, { to, due, edits: edited ? { issue, why, options } : null })));
   const discard = () => call('discard', () => rpc?.flowConsultDiscard?.(roomId, draft.id));
   const hint = draft.hint ? C_HINT(t, whoName(members, draft.hint.named), whoName(members, draft.hint.decider)) : '';
-  const toName = nameOf(members, to) || draft.namedName || '';
+  const toName = toMe ? t('flow.panel.me') : nameOf(members, to) || draft.namedName || '';
 
   return (
     <div id={`consult-${draft.id}`} className="flow-card consult-card" role="group" aria-label={t('flow.consult.draftTitle')}>
@@ -81,7 +84,7 @@ export function ConsultDraft({ roomId, draft, flow, members = [], me, api, onToa
       {seatEmpty && <p className="hint" role="status">{t('flow.consult.emptySeat')}</p>}
       <div className="consult-to">
         {!seatEmpty && toName && <span>{t('flow.consult.to', { name: toName })}</span>}
-        {(seatEmpty || changing) ? (
+        {toMe ? null : (seatEmpty || changing) ? (
           <label className="mini-label">{t('flow.consult.pickTo')}
             <select className="share-input" value={picked ?? ''} disabled={!!busy} onChange={(e) => { setPicked(e.target.value ? Number(e.target.value) : null); setChanging(false); }}>
               <option value="">{t('flow.consult.pickToPlaceholder')}</option>
