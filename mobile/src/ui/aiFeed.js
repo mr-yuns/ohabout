@@ -33,7 +33,7 @@ export class ScopeFeed extends Store {
     this.running = false;
     this.lastMac = null;
     this.answered = null; // 진행이 끝나기 전에 온 답 줄의 id
-    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [] }, activity: null, queued: 0, notice: '' };
+    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, notice: '' };
     for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop']) this[k] = this[k].bind(this);
     this.on = {
       stream: (e) => {
@@ -77,13 +77,15 @@ export class ScopeFeed extends Store {
     this.answered = null;
     // Mac 이 다 끝난 조각으로 만들어 보낸 요약(entry.note)이 있으면 그것을 씁니다(받은 진행 조각은 마지막 묶음이 빠질 수 있음).
     const entries = this.state.entries.map((x) => (x.id === id ? { ...x, ...(note && !x.note ? { note, ...(toolNoteBad(parts) ? { noteBad: true } : {}) } : {}), ...(notices.length ? { notices } : {}), ...(questions.length && !x.questions ? { questions } : {}) } : x));
-    this.set({ entries, live: { on: this.view.live, parts: [] } });
+    this.set({ entries, live: this.#live([]) });
   }
-  #sync() { this.set({ live: { on: this.view.live, parts: this.view.parts.slice() } }); }
+  // 화면이 그리는 진행 모양: 켜짐·조각·시계의 시작(since)·앞을 뺀 단계 수(dropped)
+  #live(parts = this.view.parts.slice()) { return { on: this.view.live, parts, since: this.view.since, dropped: this.view.dropped }; }
+  #sync() { this.set({ live: this.#live() }); }
   // watch 결과로 진행 칸을 새로 채웁니다. withRecent: 이번 실행에서 주고받은 줄도 바로 합침(처음 불러올 때는 지난 쪽 다음에 합침).
   #snap(snap, withRecent = true) {
     this.view.reset(snap);
-    const patch = { live: { on: this.view.live, parts: this.view.parts.slice() }, activity: snap?.activity || null, queued: Number(snap?.queued) || 0 };
+    const patch = { live: this.#live(), activity: snap?.activity || null, queued: Number(snap?.queued) || 0 };
     if (withRecent && snap?.recent?.length) patch.entries = mergeEntries(this.state.entries, snap.recent);
     this.set(patch);
   }

@@ -103,7 +103,7 @@
 
 /* ---------- 에이전트 대화 ---------- */
 .ap-card { animation: m-rise var(--dur-slow) var(--ease-out) both; }
-.ai-tool-list > li, .ai-todo > li, .ai-notice, .ai-activity { animation: m-drop var(--dur) var(--ease-out) both; }
+.ai-step, .ai-todo > li, .ai-notice, .ai-activity { animation: m-drop var(--dur) var(--ease-out) both; }
 /* 승인 카드·승인 대기 줄의 방패 칸: 나타날 때 두 번만 은은하게 숨 쉬고 멈춰 '내 차례'를 알립니다(계속 숨 쉬지 않음). */
 /* 그림자를 매 프레임 다시 그리지 않도록 겉 고리(::after)의 opacity·transform 만 움직입니다(폰 배터리·발열). */
 @keyframes ap-glow { 0%, 100% { opacity: 0; transform: scale(.92); } 50% { opacity: 1; transform: scale(1); } }

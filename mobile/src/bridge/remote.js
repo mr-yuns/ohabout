@@ -385,12 +385,17 @@ export class StreamView {
     this.streamId = live?.streamId || null;
     this.parts = live ? live.parts.map((p) => ({ ...p })) : [];
     this.live = !!live;
+    this.dropped = Number(live?.partsDropped) || 0; // 60개를 넘어 Mac 이 앞을 뺀 단계 수
+    // 일하는 중 시계의 시작(이 폰의 시계 기준): Mac 이 알려 준 흐른 시간(elapsed)으로 세어 두 기기의 시계가 달라도 같은 시간이 보입니다. 옛 Mac 은 시작 시각(startedAt)만 줘서 그것을 씁니다.
+    const elapsed = Number(live?.elapsed);
+    const started = Number(live?.startedAt);
+    this.since = !live ? 0 : Number.isFinite(elapsed) && elapsed >= 0 ? Date.now() - elapsed : started > 0 && started <= Date.now() ? started : 0;
   }
 
   apply(items = []) {
     let stale = false;
     for (const item of items) {
-      if (item.begin) { this.streamId = item.streamId; this.parts = []; this.live = true; continue; }
+      if (item.begin) { this.streamId = item.streamId; this.parts = []; this.live = true; this.dropped = 0; this.since = Date.now(); continue; }
       if (item.streamId !== this.streamId) { stale = true; continue; }
       if (item.end) { this.live = false; continue; }
       for (const c of item.changes || []) {

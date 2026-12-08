@@ -20,6 +20,8 @@ import './settingsAccount.css';
 import './settingsFinal.css';
 import { botOthersOf, cleanTheme } from '@core/settings.mjs';
 import { TEXT_SIZES, readTextSize, saveTextSize } from './textSize.js';
+import { VIEW_MODES } from '@app/lib/aiKeys.js';
+import { setAiView, useAiView } from '@app/lib/aiView.js';
 import { cleanLanguage } from '@core/i18n/locale.mjs';
 import { useT, languageChoices, languageName } from '@app/lib/i18n.jsx';
 import { ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '@core/accent.mjs';
@@ -227,6 +229,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   const now = cleanTheme(theme);
   const set = (patch) => onTheme({ ...now, ...patch });
   const [textSize, setTextSize] = useState(readTextSize);
+  const aiView = useAiView(); // AI 대화(에이전트 탭·채널 작업 공간)에서 끝난 작업을 보이는 방식, 이 폰 하나에 한 값
   const saved = isHexColor(now.custom) ? now.custom : DEFAULT_CUSTOM_ACCENT;
   // 색 고르개를 끄는 동안과 16진 값을 쓰는 동안은 화면에만 미리 보여 주고, 저장은 확정할 때 한 번만 합니다(서버 설정 저장에 분당 한도가 있음).
   const [live, setLive] = useState('');
@@ -269,6 +272,16 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           <div className="text-size-preview" aria-hidden="true">
             <span className="text-size-preview-name">{t('mobile.me.previewName')}</span>
             <span className="text-size-preview-line">{t('mobile.me.previewLine')}</span>
+          </div>
+        </div>
+      </Section>
+      <Section title={t('mobile.me.aiView')} footer={t('mobile.me.aiViewFooter')}>
+        <div className="text-size-pick">
+          <div className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.aiView')} style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}>
+            {VIEW_MODES.map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={aiView === m} className={aiView === m ? 'on' : ''}
+                onClick={() => { if (aiView !== m) { haptic('select'); setAiView(m); } }}><span>{t(`ai.view.${m}`)}</span></button>
+            ))}
           </div>
         </div>
       </Section>

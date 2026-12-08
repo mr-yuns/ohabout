@@ -3,22 +3,25 @@
 //   useAiScope     한 범위(홈 대화·채널의 내 AI)의 기록·진행·도구 활동(aiFeed.js 의 ScopeFeed: 'stale' 이면 다시 watch,
 //                  앱이 앞에 오거나 Mac이 다시 켜지면 다시 구독, 오래 열어 두면 Mac이 잊기 전에 다시 지켜봄)
 //   MacBanner      "내 Mac이 꺼져 있어요" 띠 · MacPick: Mac이 여러 대면 고르기
-//   AiChat         대화 화면(내 말 말풍선·AI 답 카드·실시간 글·도구 한 줄·멈추기·지난 대화 위로 불러오기·작은 그림 첨부)
+//   AiChat         대화 화면(내 말 말풍선·AI 답 카드·접은 일 한 줄·실시간 단계 줄·입력칸 위 승인·할 일 칸·멈추기·지난 대화 위로 불러오기·작은 그림 첨부)
+//   (단계 줄·접은 일·승인 칸은 AiSteps.jsx)
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { activityLine, clock } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
-import { nestParts, questionAnswer, QUESTION_STATE_LABEL, runSummary, toolMeta } from '@app/lib/aiParts.js';
+import { questionAnswer, QUESTION_STATE_LABEL } from '@app/lib/aiParts.js';
+import { useAiView } from '@app/lib/aiView.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { Choice, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom } from './parts.jsx';
-import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
+import { ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { createI18n, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
-import { aiName, approvalSubject, imageProblem, liveText } from './aiState.js';
+import { aiName, imageProblem } from './aiState.js';
+import { AiDock, DockProvider, LiveParts, LiveStatus, TodoStrip, TurnParts, useDock } from './AiSteps.jsx';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
 import { LimitNote, useLimits } from './AiLimits.jsx';
@@ -232,9 +235,20 @@ export function QuestionCard({ p }) {
   );
 }
 
+
+// 끝난 차례의 일: Mac 이 줄인 조각(e.parts)을 보내 줬으면 Mac 처럼 접은 한 줄·단계 줄로, 옛 Mac·옛 기록(조각 없음)은 지금까지처럼 한 일 요약(note) 한 줄로 그립니다.
+function Work({ e, ai, me, mode, answer }) {
+  const approvals = useContext(ApprovalContext);
+  if (e.parts?.length) return <TurnParts id={e.id} parts={e.parts} took={e.took || 0} answer={answer} mode={mode} dropped={e.partsDropped || 0} note={e.note || ''} ai={ai} approvals={approvals} me={me} />;
+  if (!e.note) return null;
+  return e.type === 'error' ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p>
+    : <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p>;
+}
+
 /** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄 */
 export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null }) {
   const { t } = useT();
+  const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값
   const when = e.at ? clock(e.at) : '';
   if (e.type === 'me') {
     return (
@@ -262,14 +276,14 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
       <div className="ai-row ai">
         <div className="ai-card">
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
-          {e.note ? <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p> : null}
+          <Work e={e} ai={ai} me={me} mode={mode} answer={!!e.text} />
           <Markdown html text={e.text} names={[]} me={me?.name} />
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
           {e.changed ? <p className="ai-tag-line">{t('mobile.aiParts.changedFiles', { n: e.changed })}</p> : null}
           <ToolImages refs={e.images} />
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
-          {(e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
+          {e.parts?.length ? null : (e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
           {extra ? extra(e) : null}
         </div>
       </div>
@@ -281,7 +295,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
       <div className="ai-row ai">
         <div className="ai-card">
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
-          {e.note ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p> : null}
+          <Work e={e} ai={ai} me={me} mode={mode} answer />
           {e.said ? <Markdown html text={e.said} names={[]} me={me?.name} /> : null}
           <p className="ai-stop-line"><Icon.Info size={13} /> {e.text || t('mobile.aiParts.stopDefault')}</p>
         </div>
@@ -298,48 +312,6 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
   if (e.type === 'session' && e.wsSwitch) return <div className="msg-system"><span>{switchLine({ name: e.wsSwitch.name || aiName(e.wsSwitch.to), count: e.wsSwitch.count }, t)}</span></div>;
   return <div className="msg-system"><span>{e.text}</span></div>;
 });
-
-// 실행 중인 도구는 강조색 스피너(Mac 도구 줄과 같은 색 뜻: 'AI가 일하는 중'). 승인을 기다리는 동안은 멈춰 나를 기다리므로
-// Mac 과 같은 멈춘 시계(waiting)로 그려요(원칙 8절 시간 표 "승인 기다림: 정지", 최종 검토 G4).
-const STATUS_ICON = (s, t) => (s === 'waiting' ? <Icon.Clock size={14} className="ai-tool-wait" role="img" aria-hidden={false} aria-label={t('ai.parts.awaiting')} /> : s === 'running' ? <Spinner small accent /> : s === 'error' || s === 'denied' ? <Icon.Info size={14} className="ai-tool-bad" /> : s === 'stopped' ? <Icon.Info size={14} /> : <Icon.Check size={14} className="ai-tool-ok" />);
-const shownStatus = (status, waiting) => (waiting && status === 'running' ? 'waiting' : status);
-
-/**
- * 도구 활동 한 줄: Mac 의 접은 줄과 같은 요약(@app/lib/aiParts.js 의 runSummary). 끝났으면 "명령 2개 실행함 · 파일 3개 읽음",
- * 하는 중이면 "명령을 실행하는 중 · npm test", 실패·거절·멈춤은 뒤에 따로. 보조 AI 안에서 한 일은 Mac 처럼 세지 않습니다. 누르면 모두 펼침
- */
-export function ToolLine({ parts, waiting = false }) {
-  const { t } = useT();
-  const [open, setOpen] = useState(false);
-  const tools = parts.filter((p) => p.kind === 'tool' || p.kind === 'diff');
-  if (!tools.length) return null;
-  const s = runSummary(nestParts(tools).top);
-  return (
-    <div className="ai-tools">
-      <button type="button" className="ai-tool-line" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>
-        {STATUS_ICON(shownStatus(s.status, waiting), t)}
-        <span className="ai-tool-label">{s.label}</span>
-        {s.target ? <span className="ai-tool-target">{s.target}</span> : null}
-        {s.tail.map((t) => <span key={t.status} className={`ai-tool-count ${t.status}`}>{t.text}</span>)}
-        <Icon.Chevron open={open} size={13} />
-      </button>
-      {open ? (
-        <ul className="ai-tool-list">
-          {tools.map((p) => (
-            <li key={p.id}>
-              {STATUS_ICON(shownStatus(p.status, waiting), t)}
-              <span className="ai-tool-label">{p.kind === 'diff' ? (p.created ? t('mobile.aiState.fileCreate') : t('chat.approval.tools.edit')) : p.label || p.tool}</span>
-              <span className="ai-tool-target">{p.kind === 'diff' ? p.file : p.target}</span>
-              {p.kind === 'diff' ? <span className="ai-diff-n"><span className="add">+{p.added}</span> <span className="del">−{p.removed}</span></span> : null}
-              {toolMeta(p) ? <span className={`ai-tool-count${Number.isInteger(p.exit) && p.exit !== 0 ? ' error' : ''}`}>{toolMeta(p)}</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <ToolImages refs={tools.flatMap((p) => p.images || [])} />
-    </div>
-  );
-}
 
 /**
  * 도구 결과 이미지(Mac 이 보관한 참조): Mac 에서 작은 그림을 받아 보이고, 누르면 이미지 보기(ImageViewer)로 크게.
@@ -390,53 +362,33 @@ function ToolImage({ r }) {
 }
 
 /**
- * 지금 진행 칸: 실시간 글, 생각 중, 도구 한 줄, 할 일, 알림, 승인 대기.
+ * 지금 진행 칸: 단계 줄을 온 차례대로(글·생각·도구·고친 파일·알림·승인 대기 한 줄), 일하는 중 줄("작업 중 · 1분 03초" + [중지]).
  * 움직이는 표시는 한 번에 하나만 둬요(Mac 과 같은 규칙, docs/design/principles.md 8절):
  * ① 실행 중인 도구 줄이 있으면 그 줄의 강조색 스피너만 ② 없고 생각 중이면 반짝 글씨 "생각하는 중"만
  * ③ 둘 다 아니면 맨 아래 진행 줄을 반짝 글씨로. 답 글이 흐르는 동안은 자라는 글이 곧 표시라 따로 두지 않아요.
+ * 기다리는 승인 카드는 입력칸 위 승인 칸(AiDock)에 있고, 여기에는 그 자리의 한 줄만 남아요. 할 일은 입력칸 위 줄(TodoStrip)이 맡아요.
  */
-export function LiveCard({ ai, scope = null, live, activity, me }) {
+export function LiveCard({ ai, scope = null, live, activity, me, onStop = null }) {
   const { t } = useT();
-  const seenApprovals = useRef(new Set()); // 이 진행 칸에서 승인 목록에 한 번이라도 있었던 요청
   const approvals = useContext(ApprovalContext);
   const parts = live.parts;
-  const text = liveText(parts);
-  const waiting = parts.filter((p) => p.kind === 'approval' && p.state === 'pending');
+  const hasText = parts.some((p) => p.kind === 'text' && !p.sub && p.text);
+  const waiting = parts.some((p) => p.kind === 'approval' && p.state === 'pending');
   const runningTool = parts.some((p) => (p.kind === 'tool' || p.kind === 'diff') && p.status === 'running');
-  const thinking = !runningTool && !text && !waiting.length && parts.some((p) => p.kind === 'thinking' && !p.done);
-  const todo = [...parts].reverse().find((p) => p.kind === 'todo');
-  const notices = parts.filter((p) => p.kind === 'notice');
+  const thinking = !runningTool && !hasText && !waiting && parts.some((p) => p.kind === 'thinking' && !p.done); // 생각 줄 자체가 반짝이므로 진행 줄은 두지 않음
   if (!live.on && !parts.length && !activity) return null;
   return (
     <div className="ai-row ai live" aria-live="polite">
       <div className="ai-card">
         <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b></div>
-        {text ? <Markdown html text={text} names={[]} me={me?.name} streaming={live.on} /> : thinking ? <p className="ai-thinking"><span className="ai-shimmer">{t('ai.thinking.now')}</span></p> : null}
-        <ToolLine parts={parts} waiting={waiting.length > 0} />
-        {todo?.items?.length ? (
-          <ul className="ai-todo" aria-label={t('mobile.aiParts.todoAria', { done: todo.items.filter((i) => i.status === 'done').length, total: todo.items.length })}>
-            {todo.items.map((i, n) => <li key={n} className={i.status}>{i.status === 'done' ? <Icon.Check size={13} /> : i.status === 'in_progress' ? <span className="ai-todo-dot now" /> : <span className="ai-todo-dot" />}<span>{i.text}</span></li>)}
-          </ul>
-        ) : null}
+        {live.dropped > 0 ? <p className="ai-step-text dropped">{t('mobile.aiParts.dropped', { n: live.dropped })}</p> : null}
+        <LiveParts parts={parts} on={live.on} ai={ai} scope={scope} approvals={approvals} me={me} awaiting={waiting} />
+        <ToolImages refs={parts.flatMap((p) => (Array.isArray(p.images) ? p.images : []))} />
         {parts.filter((p) => p.kind === 'question').map((q) => <QuestionCard key={q.id} p={q} />)}
-        {notices.map((n) => <p key={n.id} className={`ai-notice ${n.tone || ''}`}>{n.text}</p>)}
-        {waiting.map((w) => {
-          const full = approvals.list?.find((x) => x.id === w.approvalId);
-          if (full) seenApprovals.current.add(w.approvalId);
-          // 목록에 있다가 빠진 요청은 방금 답한 것: Mac 이 진행 칸을 고칠 때까지 잠깐 남는 '기다림'을 다시 그리지 않아요
-          // (시트를 닫는 순간 대체 카드가 번쩍 비치던 것). 목록이 아직 모르는 요청만 대체 줄로 보여요.
-          if (!full && seenApprovals.current.has(w.approvalId)) return null;
-          return full ? <React.Fragment key={w.id}><ApprovalCard a={full} onRespond={approvals.respond} onOpen={approvals.open} /><p className="ai-wait-line"><Icon.Clock size={14} />{t('ai.parts.awaiting')}</p></React.Fragment> : (
-          <div key={w.id} className="ai-wait">
-            <Icon.Shield size={16} />
-            <span className="ai-wait-text"><b>{t('chat.turn.aiWaitApproval', { subject: approvalSubject({ ai, scope }) })}</b><span>{w.summary || w.tool}</span></span>
-            <button type="button" className="btn small primary" onClick={() => approvals.open(w.approvalId)}>{t('common.ok')}</button>
-          </div>
-          );
-        })}
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
-            승인을 기다리는 동안은 승인 카드가 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
-        {activity && !runningTool && !thinking && !waiting.length ? <p className="ai-activity"><span className="ai-shimmer">{activityLine(activity)}</span></p> : null}
+            승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
+        {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><span className="ai-shimmer">{activityLine(activity)}</span></p> : null}
+        {live.on ? <LiveStatus since={live.since} waiting={waiting} onStop={onStop} /> : null}
       </div>
     </div>
   );
@@ -556,6 +508,8 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const limits = useLimits(room, mac?.sid || '', !!mac && !off); // 이 에이전트의 사용 한도(한도를 모르는 에이전트는 정보 시트에만 "볼 수 없어요")
   const limit = platformOf(limits, ai);
   const s = useAiScope({ room, remote, scope });
+  const approvals = useContext(ApprovalContext);
+  const dock = useDock(approvals, scope, s.live.parts); // 기다리는 승인·질문·계획은 입력칸 위 칸에 모음
   const scroller = useRef(null);
   const nearBottom = useRef(true);
   const keepFrom = useRef(null);
@@ -601,6 +555,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const offline = !mac || off;
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
   return (
+    <DockProvider value={dock.ctx}>
     <div className="screen ai-screen">
       <Header title={title} sub={sub} onBack={onBack} right={info ? <IconButton icon="More" label={t('session.info.title')} onClick={() => setInfoOpen(true)} /> : null} />
       {info ? (
@@ -624,11 +579,14 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
           {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={retry} onDrop={s.drop} extra={entryExtra} />)}
-          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
+          <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} onStop={offline ? null : s.stop} />
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
         </div>
       </div>
+      <AiDock dock={dock} approvals={approvals} />
+      {s.live.on ? <TodoStrip parts={s.live.parts} /> : null}
       {composer || <AiComposer disabled={offline} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} />}
     </div>
+    </DockProvider>
   );
 }
