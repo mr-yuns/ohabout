@@ -2,13 +2,14 @@
 // 폴더·범위 판정과 git 읽기는 Mac 화면(ai:review*·solo:review*)과 같은 함수(gitReview.mjs reviewListIn·reviewDiffIn)를 그대로 쓰고,
 // 여기서는 폰에 보낼 모양으로 줄이는 일만 해요: 폴더는 이름만, 묶음 지문(hash)은 뺌(바꾸는 요청이 없으므로 쓸 곳이 없음),
 // 파일 하나의 diff 는 UTF-8 바이트로 상한(넘으면 너무 커요 표시). 스테이지·되돌리기(바꾸는 함수)는 원격으로 열지 않습니다.
-import { REMOTE_BODY_MAX } from '../core/remote.mjs';
-import { reviewInput } from './gitReview.mjs';
+import { basename } from 'node:path';
+import { REMOTE_PAGE_BYTES as PAGE_BYTES } from '../core/remote.mjs';
+import { reviewDiffIn, reviewInput, reviewListIn } from './gitReview.mjs';
 import { changedFiles } from '../src/lib/aiParts.js';
+import { localError } from './localError.mjs';
+import { t } from '../core/i18n/index.mjs';
 
 export const REVIEW_REMOTE_DIFF_BYTES = 120 * 1024; // 파일 하나의 diff 글(묶음 줄) 상한. Mac 화면의 400KB 보다 작게(원격 body 256KB, 한글 3바이트·base64 4/3배)
-// 잠근 body 는 JSON 바이트를 base64 로 늘린 글(4/3배): remoteAi.mjs 의 PAGE_BYTES 와 같은 계산(봉투·서명 몫 8KB 여유)
-const PAGE_BYTES = Math.floor(REMOTE_BODY_MAX * 3 / 4) - 8192;
 const jsonBytes = (v) => Buffer.byteLength(JSON.stringify(v));
 const utf8 = (s) => Buffer.byteLength(String(s));
 
@@ -21,7 +22,7 @@ export function reviewRemoteInput(a) {
   for (const k of ['folder', 'scope', 'base', 'path']) if (a?.[k] !== undefined) raw[k] = a[k];
   const out = reviewInput(raw);
   if (a?.turn !== undefined) {
-    if (typeof a.turn !== 'string' || !a.turn || a.turn.length > 200) throw reviewInput(null);
+    if (typeof a.turn !== 'string' || !a.turn || a.turn.length > 200) throw localError(t('review.error.input'), { code: 'review_input', key: 'review.error.input' });
     out.turn = a.turn;
   }
   return out;
@@ -38,7 +39,10 @@ export function reviewRemoteList(res) {
   const out = { ...res, folders: (res.folders || []).map((f) => ({ name: String(f.name || '') })) };
   if (!Array.isArray(out.files)) return out;
   out.files = [...out.files];
-  while (out.files.length && jsonBytes(out) > PAGE_BYTES) { out.files.pop(); out.more = (out.more || 0) + 1; }
+  // 파일마다 바이트를 한 번만 재고(쉼표 1바이트 포함) 예산을 넘는 만큼 뒤에서부터 덜어 냄
+  const sizes = out.files.map((f) => jsonBytes(f) + 1);
+  let total = jsonBytes({ ...out, files: [] }) + sizes.reduce((n, x) => n + x, 0);
+  while (out.files.length && total > PAGE_BYTES) { total -= sizes.pop(); out.files.pop(); out.more = (out.more || 0) + 1; }
   return out;
 }
 
@@ -50,4 +54,41 @@ export function reviewRemoteDiff(res, max = REVIEW_REMOTE_DIFF_BYTES) {
   if (res.tooLarge || bytes > max) return { ...head, tooLarge: true, parts: [] };
   const out = { ...head, parts };
   return jsonBytes(out) > PAGE_BYTES ? { ...head, tooLarge: true, parts: [] } : out;
+}
+
+const gone = () => localError(t('review.error.gone'), { code: 'review_gone', key: 'review.error.gone' });
+const protectedHome = () => localError(t('review.error.protected'), { code: 'review_protected', key: 'review.error.protected' });
+const unknownTurn = () => localError(t('review.error.notFound'), { code: 'review_changed', key: 'review.error.notFound' });
+const itemPath = (d) => (typeof d === 'string' ? d : d?.path || '');
+
+/**
+ * 폰의 변경 사항 읽기 한 번(main.mjs 의 원격 review 칸). 폴더·권한 판정은 Mac 화면과 같은 쪽(host)이 하고, 여기서는 그 위에 원격만의 거절을 더해요.
+ * host: { roomUnavailable(roomId), roomDirs(roomId), soloContext(key)(fileContext: { cwd, protect? }, 못 열면 던짐), entry(scope, id)(그 범위 기록의 줄 | null), known }
+ *  - 나가거나 없어진·접근을 거둔 방은 거절(review_gone), 홈 폴더 전체 세션(protect)은 거절(review_protected: 보호 폴더의 파일을 폰에 싣지 않음)
+ *  - 이번 차례는 turn(기록 줄 번호)을 그 범위의 기록에서 찾아 실제 경로(paths)로 바꿈: 목록은 모르는 차례면 git 을 부르지 않고 빈 목록 + reason, diff 는 review_changed
+ */
+export async function runRemoteReview(kind, scope, req, host, opts = {}) {
+  let dirs;
+  let why = '';
+  if (scope.key !== undefined) {
+    let c = null;
+    try { c = await host.soloContext(scope.key); } catch (e) { why = e?.code === 'unconfirmed' ? 'unconfirmed' : ''; }
+    if (c?.protect) throw protectedHome();
+    dirs = c?.cwd ? [c.cwd] : [];
+  } else {
+    if (host.roomUnavailable(scope.roomId)) throw gone();
+    dirs = host.roomDirs(scope.roomId);
+  }
+  const { turn, ...rest } = req;
+  if (req.scope === 'turn') {
+    const paths = turnPathsFor(await host.entry(scope, turn));
+    if (!paths) {
+      if (kind === 'diff') throw unknownTurn();
+      return dirs.length ? { folders: dirs.map((d) => ({ name: basename(itemPath(d)) })), git: true, scope: 'turn', files: [], added: 0, removed: 0, more: 0, reason: 'turn_unknown' }
+        : { folders: [], git: false, none: true, ...(why ? { why } : {}) };
+    }
+    rest.paths = paths;
+  }
+  const res = await (kind === 'list' ? reviewListIn : reviewDiffIn)(dirs, rest, { known: host.known, ...opts });
+  return why && res.none ? { ...res, why } : res;
 }

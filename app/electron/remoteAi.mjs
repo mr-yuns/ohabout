@@ -16,7 +16,7 @@
 import { isChatPlatform, shortAiName } from './agentPlatforms.mjs';
 import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { changedFiles, entryParts, entryTook, nestParts, runCounts, runSummary, thinkingTitle, turnFold } from '../src/lib/aiParts.js';
-import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
+import { REMOTE_BODY_MAX, REMOTE_DIR, REMOTE_PAGE_BYTES, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { roomKind, thisRoom } from '../core/roomTerms.mjs';
@@ -163,7 +163,7 @@ const PARTS_TEXT = 160; // 일하는 중간에 나온 글은 첫머리만(답이
 const PARTS_ANSWER_TEXT = 2000;
 const PAGE_PARTS_BUDGET = 60000; // 기록 한 쪽에 싣는 조각의 바이트 수 상한(넘으면 새 줄부터 채우고 안 들어가는 줄은 조각을 빼고 한 줄 요약(note)만 남김)
 // 잠긴 body 는 JSON 바이트를 base64 로 늘린 글(4/3배)이라, 글자 수가 아니라 UTF-8 바이트로 셉니다(한글은 글자당 3바이트). 봉투·서명 몫으로 여유를 둡니다.
-export const PAGE_BYTES = Math.floor(REMOTE_BODY_MAX * 3 / 4) - 8192;
+export const PAGE_BYTES = REMOTE_PAGE_BYTES;
 const jsonBytes = (v) => Buffer.byteLength(JSON.stringify(v));
 
 function turnPart(p, { answerText }) {
@@ -584,7 +584,7 @@ export class RemoteAi {
           if (req.scope === 'turn' && !req.turn) throw refuse('bad_request', t('review.error.input'));
           return reviewRemoteList(await d.review('list', scope, req));
         }
-        if (!req.path) throw refuse('bad_request', t('review.error.input'));
+        if (!req.path || (req.scope === 'turn' && !req.turn)) throw refuse('bad_request', t('review.error.input'));
         return reviewRemoteDiff(await d.review('diff', scope, req, { max: REVIEW_REMOTE_DIFF_BYTES }));
       }
       case 'room.stop': return { stopped: !!(await d.roomStop(roomArg(a.roomId))) };

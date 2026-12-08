@@ -33,7 +33,7 @@ import { cleanRoutine, dueSlot, routineView, routineWake } from './soloRoutine.m
 import { MANAGE_ACTIONS, SOLO_MANAGE_MAX, homeFolderFile, homeMentionSkip, channelOf, chatKey } from './soloRunner.mjs';
 import { cleanScope } from './soloRange.mjs';
 import { gitInfo, gitRefs } from './gitInfo.mjs';
-import { turnPathsFor } from './remoteReview.mjs';
+import { runRemoteReview } from './remoteReview.mjs';
 import { REVIEW_FOLDERS_MAX, rememberGitDir, reviewActIn, reviewConfirmNative, reviewDiffIn, reviewInput, reviewListIn } from './gitReview.mjs';
 import { chatMarkdown, exportEntries, exportFileName } from './exportChat.mjs';
 import { localTranscript, workTurnRefs } from './exportScope.mjs';
@@ -1419,21 +1419,7 @@ const remoteAi = new RemoteAi({
     askFind: (query, spaceId) => remoteAsk.find(query, spaceId),
     roomLog: (roomId) => { needUser(); return orchestrator.shellAttachmentLog(roomNo(roomId)); },
     // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
-    review: async (kind, scope, req, opts) => {
-      needUser();
-      const dirs = scope.key !== undefined ? await reviewSoloDirs(scope.key) : reviewRoomDirs(roomNo(scope.roomId));
-      if (kind === 'list' && req.scope === 'turn') {
-        // 이번 차례 파일은 폰이 이름을 대지 않고 기록 번호만 보내요: 이 Mac 의 그 범위 기록에서 그 줄을 찾아 실제 경로로(없으면 빈 목록과 까닭)
-        const { turn, ...rest } = req;
-        const key = scope.key !== undefined ? soloNo(scope.key) : roomNo(scope.roomId);
-        const entry = (await orchestrator.shellAttachmentLog(key)).find((e) => e?.id === turn) || await soloHistoryEntry(scope, turn);
-        const paths = turnPathsFor(entry);
-        const res = await reviewListIn(dirs, { ...rest, paths: paths || [] }, { known: reviewGitDirs, ...opts });
-        return paths ? res : { ...res, reason: 'turn_unknown' };
-      }
-      const { turn: _turn, ...rest } = req;
-      return (kind === 'list' ? reviewListIn : reviewDiffIn)(dirs, rest, { known: reviewGitDirs, ...opts });
-    },
+    review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 작업 공간(ws.*): 보기·[작업 공간 열기]. 닫기는 지울 것을 Mac 에서 확인해야 해서 폰에서 하지 않아요.
     wsInfo: (roomId) => { needUser(); return publicWorkspace(orchestrator.workspaceInfo(roomNo(roomId))); },
@@ -3252,18 +3238,28 @@ handle('ai:gitRefs', async (rawRoom) => {
 });
 // 변경 사항 창(검토, gitReview.mjs): 폴더는 ai:gitInfo 와 같은 판정(참고 폴더가 있음)으로 메인이 정하고(작업 폴더 + 추가 폴더), 화면은 폴더 번호·범위·경로·묶음 번호·지문만 보내요.
 // 바꾸는 요청은 로그인한 사람만, 되돌리기는 늘 메인의 확인 창을 거치고, 새 파일은 휴지통으로 옮겨요.
-// 폰이 가리킨 차례가 이 Mac 의 기록에 없으면 홈 대화는 플랫폼 기록 앞쪽 몇 쪽까지 찾아봐요(채널은 기록만).
-const soloHistoryEntry = async (scope, id) => {
-  if (scope.key === undefined) return null;
-  let cursor = null;
-  for (let i = 0; i < 5; i++) {
-    const page = await orchestrator.solo.history(soloNo(scope.key), cursor).catch(() => null);
-    const hit = (page?.entries || []).find((e) => e?.id === id);
-    if (hit) return hit;
-    cursor = page?.cursor || null;
-    if (!cursor) return null;
-  }
-  return null;
+// 폰의 변경 사항 읽기(remoteReview.mjs runRemoteReview)가 기대는 Mac 쪽: 폴더는 Mac 화면과 같은 판정(reviewRoomDirs·solo.fileContext), 차례는 그 범위의 기록에서만 찾아요.
+// 폰이 가리킨 차례가 지난 대화에 있을 수 있어 홈 대화는 플랫폼 기록의 앞 2쪽까지 찾아봐요(채널은 기록만).
+const remoteReviewHost = {
+  roomUnavailable: (roomId) => orchestrator.roomUnavailable(roomNo(roomId)),
+  roomDirs: (roomId) => reviewRoomDirs(roomNo(roomId)),
+  soloContext: (key) => orchestrator.solo.fileContext(soloNo(key)),
+  entry: async (scope, id) => {
+    const isSoloScope = scope.key !== undefined;
+    const no = isSoloScope ? soloNo(scope.key) : roomNo(scope.roomId);
+    const hit = (await orchestrator.shellAttachmentLog(no)).find((e) => e?.id === id);
+    if (hit || !isSoloScope) return hit || null;
+    let cursor = null;
+    for (let i = 0; i < 2; i++) {
+      const page = await orchestrator.solo.history(no, cursor).catch(() => null);
+      const found = (page?.entries || []).find((e) => e?.id === id);
+      if (found) return found;
+      cursor = page?.cursor || null;
+      if (!cursor) return null;
+    }
+    return null;
+  },
+  get known() { return reviewGitDirs; },
 };
 const reviewRoomDirs = (roomId) => {
   const folder = store.room(roomId).folder;
