@@ -149,3 +149,8 @@ test('옛 Mac 에 붙은 새 폰: ws.info 가 bad_op 이면 업데이트 안내�
     assert.equal(renderToStaticMarkup(React.createElement(WorkspaceChips, { ws: null })), '', '정보를 못 받으면 칩 없음');
   } finally { await server.close(); }
 });
+
+test('작업 공간 대화의 답 얼굴은 작업 공간 플랫폼의 에이전트 아이콘("작" 글자 하나가 아님, 최종 검토 S18)', () => {
+  const src = readFileSync(fileURLToPath(new URL('../src/ui/WorkspaceScreen.jsx', import.meta.url)), 'utf8');
+  assert.match(src, /<AiChat[\s\S]*?scope=\{roomScope\(roomId\)\} ai=\{ws\?\.platform \|\| ''\}/);
+});
