@@ -6,8 +6,8 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateScenario, coverage, KNOWN_PLATFORMS } from '../scripts/sim/scenario.mjs';
-import { callModel } from '../scripts/sim/model.mjs';
-import { generateScenarios, FIXED_SPECS } from '../scripts/sim/generate.mjs';
+import { callModel, childEnv } from '../scripts/sim/model.mjs';
+import { generateScenarios, FIXED_SPECS, specAt, parseArgs } from '../scripts/sim/generate.mjs';
 
 const person = (o = {}) => ({ name: 'Mina Park', role: 'marketing', country: 'KR', lang: 'ko', appLang: 'ko', platform: 'claude', temperament: 'busy', goal: 'get the notice translated', goodOutcome: ['a clean English notice'], ...o });
 const good = (o = {}) => ({
@@ -115,13 +115,20 @@ test('callModel rejects on other failures', async () => {
   await assert.rejects(callModel('p', { model: 'opus', spawnImpl: fakeSpawn([{ code: 2, stderr: 'boom' }]) }), /boom/);
 });
 
+const forSpec = (spec, o = {}) => good({
+  size: spec.size, mode: spec.mode,
+  people: spec.mode === 'solo' ? [person({ platform: spec.platform, appLang: spec.lang })] : [person({ platform: spec.platform, appLang: spec.lang }), person({ name: 'B', platform: 'codex', role: 'legal' })],
+  twists: [{ at: 'after-stage:1', who: 'Mina Park', kind: spec.twist, content: 'c' }], ...o,
+});
+
 test('generateScenarios asks again once with errors, then skips', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'simgen-'));
   const prompts = [];
+  const [s0, s1] = [specAt(7, 0), specAt(7, 1)];
   const answers = [
-    JSON.stringify({ ...good(), people: [] }),            // scenario 1 first try: invalid
-    '```json\n' + JSON.stringify(good()) + '\n```',        // scenario 1 retry: valid (fenced)
-    'not json', 'still not json',                          // scenario 2: skipped
+    JSON.stringify({ ...forSpec(s0), people: [] }),
+    '```json\n' + JSON.stringify(forSpec(s0)) + '\n```',
+    'not json', 'still not json',
   ];
   const logs = [];
   const res = await generateScenarios({ seed: 7, count: 2, out: dir, callModel: async (p) => { prompts.push(p); return answers.shift(); }, log: (m) => logs.push(m) });
@@ -129,9 +136,49 @@ test('generateScenarios asks again once with errors, then skips', async () => {
   assert.equal(res.skipped.length, 1);
   assert.match(prompts[1], /people/);
   assert.equal(readdirSync(dir).length, 1);
-  const saved = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'));
-  assert.equal(saved.title, 'Notice translation');
+  assert.equal(JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8')).title, 'Notice translation');
   assert.ok(logs.some((l) => /skip/i.test(l)));
+  assert.ok(s1);
+});
+
+test('generated scenario that ignores the request (wrong platform) is re-asked, then skipped', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'simgen-'));
+  const spec = { ...specAt(3, 0), platform: 'kiro' };
+  let n = 0;
+  const wrong = JSON.stringify(forSpec({ ...spec, platform: 'claude' }));
+  const prompts = [];
+  const res = await generateScenarios({ seed: 3, count: 1, out: dir, callModel: async (p) => { prompts.push(p); n++; return wrong; }, log: () => {}, specs: [spec] });
+  assert.equal(n, 2);
+  assert.match(prompts[1], /platform must be "kiro"/);
+  assert.equal(res.written.length, 0);
+  assert.equal(res.skipped.length, 1);
+});
+
+test('parseArgs rejects non-integer seed/count', () => {
+  assert.throws(() => parseArgs(['--seed', 'abc', '--out', 'x']), /seed/);
+  assert.throws(() => parseArgs(['--count', '1.5', '--out', 'x']), /count/);
+  assert.equal(parseArgs(['--seed', '5', '--count', '2', '--out', 'x']).seed, 5);
+});
+
+test('scenario rules: complex needs a twist, who names a person, stage index in range, minutes positive', () => {
+  assert.match(validateScenario(good({ size: 'complex', twists: [] })).errors.join('|'), /complex/);
+  assert.equal(validateScenario(good({ size: 'simple', twists: [] })).ok, true);
+  assert.match(validateScenario(good({ twists: [{ at: 'after-stage:1', who: 'Nobody', kind: 'change', content: 'c' }] })).errors.join('|'), /who/);
+  assert.match(validateScenario(good({ twists: [{ at: 'after-stage:9', who: 'Mina Park', kind: 'change', content: 'c' }] })).errors.join('|'), /stage 9/);
+  assert.match(validateScenario(good({ limits: { minutes: 0 } })).errors.join('|'), /minutes/);
+});
+
+test('callModel args include --safe-mode and the env drops parent session variables', async () => {
+  const calls = [];
+  await callModel('x', { spawnImpl: fakeSpawn([{ stdout: 'a' }], calls) });
+  assert.ok(calls[0].args.includes('--safe-mode'));
+  const env = childEnv({ CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'x', CLAUDE_CODE_SSE_PORT: '1', CLAUDE_CODE_SESSION_ID: 's', CLAUDE_AGENT_SDK_VERSION: '1', CLAUDE_PID: '2', CLAUDE_CODE_OAUTH_TOKEN: 't', CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_API_KEY: 'k', PATH: '/bin' });
+  assert.deepEqual(Object.keys(env).sort(), ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'PATH']);
+  assert.equal(calls[0].opts.env.CLAUDECODE, undefined);
+});
+
+test('callModel keeps the original error when spawn throws synchronously', async () => {
+  await assert.rejects(callModel('x', { spawnImpl: () => { throw new Error('ENOENT claude'); } }), /ENOENT claude/);
 });
 
 test('fixed set is seed-driven, reproducible, and covers every platform', () => {

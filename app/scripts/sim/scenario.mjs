@@ -49,7 +49,11 @@ export function validateScenario(s) {
     const at = `twists[${i}]`;
     if (!isObj(t)) return err(`${at} must be an object`);
     if (typeof t.at !== 'string' || !/^(after-stage:\d+|after-minutes:\d+)$/.test(t.at)) err(`${at}.at must be 'after-stage:N' or 'after-minutes:M'`);
+    const names = Array.isArray(s.people) ? s.people.map((p) => p && p.name) : [];
     if (!isStr(t.who)) err(`${at}.who must be a non-empty string`);
+    else if (!names.includes(t.who)) err(`${at}.who '${t.who}' must name a person in people`);
+    const m = typeof t.at === 'string' && t.at.match(/^after-stage:(\d+)$/);
+    if (m && Array.isArray(s.channel?.stages) && (Number(m[1]) < 1 || Number(m[1]) > s.channel.stages.length)) err(`${at}.at stage ${m[1]} is outside 1-${s.channel.stages.length}`);
     if (!TWIST_KINDS.includes(t.kind)) err(`${at}.kind must be one of ${TWIST_KINDS.join('|')}`);
     if (!isStr(t.content)) err(`${at}.content must be a non-empty string`);
   });
@@ -60,6 +64,7 @@ export function validateScenario(s) {
     if (s.mode === 'solo' && s.people.length !== 1) err(`mode 'solo' needs exactly 1 person`);
     if (s.mode === 'together' && s.people.length < 2) err(`mode 'together' needs at least 2 people`);
   }
+  if (s.size === 'complex' && Array.isArray(s.twists) && s.twists.length < 1) err('twists must have at least 1 entry when size is complex');
   if (!isObj(s.limits) || !(s.limits.minutes > 0)) err('limits.minutes must be a positive number');
 
   return { ok: errors.length === 0, errors };

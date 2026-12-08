@@ -58,16 +58,30 @@ export function extractJson(text) {
   return JSON.parse(body.slice(a, b + 1));
 }
 
-function check(text, id, seed) {
+// The answer must follow the request: lead platform, appLang, mode, size, requested twist kind.
+export function specErrors(obj, spec) {
+  const e = [];
+  if (!spec || !obj || typeof obj !== 'object') return e;
+  const people = Array.isArray(obj.people) ? obj.people : [];
+  if (people[0] && people[0].platform !== spec.platform) e.push(`first person's platform must be "${spec.platform}" (got "${people[0].platform}")`);
+  if (people[0] && people[0].appLang !== spec.lang) e.push(`first person's appLang must be "${spec.lang}" (got "${people[0].appLang}")`);
+  if (obj.mode !== spec.mode) e.push(`mode must be "${spec.mode}" (got "${obj.mode}")`);
+  if (obj.size !== spec.size) e.push(`size must be "${spec.size}" (got "${obj.size}")`);
+  if (!Array.isArray(obj.twists) || !obj.twists.some((t) => t && t.kind === spec.twist)) e.push(`twists must include at least one of kind "${spec.twist}"`);
+  return e;
+}
+
+function check(text, id, seed, spec) {
   let obj;
   try { obj = extractJson(text); } catch (e) { return { errors: [`output is not valid JSON: ${e.message}`] }; }
   if (obj && typeof obj === 'object') { obj.id = id; obj.seed = seed; }
   const v = validateScenario(obj);
-  return v.ok ? { scenario: obj } : { errors: v.errors };
+  const errors = [...v.errors, ...specErrors(obj, spec)];
+  return errors.length ? { errors } : { scenario: obj };
 }
 
-export async function generateScenarios({ seed = 1, count = 3, out, fixed = false, model = 'fable', callModel = (p) => realCallModel(p, { model }), log = console.log } = {}) {
-  const specs = fixed ? FIXED_SPECS(seed) : Array.from({ length: count }, (_, i) => specAt(seed, i));
+export async function generateScenarios({ seed = 1, count = 3, out, fixed = false, model = 'fable', callModel = (p) => realCallModel(p, { model }), log = console.log, specs: givenSpecs } = {}) {
+  const specs = givenSpecs ? givenSpecs : fixed ? FIXED_SPECS(seed) : Array.from({ length: count }, (_, i) => specAt(seed, i));
   mkdirSync(out, { recursive: true });
   const written = [], skipped = [];
   for (const spec of specs) {
@@ -75,9 +89,9 @@ export async function generateScenarios({ seed = 1, count = 3, out, fixed = fals
     const prompt = buildPrompt(spec);
     let r;
     try {
-      r = check(await callModel(prompt), id, seed);
+      r = check(await callModel(prompt), id, seed, spec);
       if (!r.scenario) {
-        r = check(await callModel(`${prompt}\n\nYour previous answer was rejected for these reasons:\n${r.errors.map((e) => `- ${e}`).join('\n')}\n\nReply again with ONE corrected JSON object only.`), id, seed);
+        r = check(await callModel(`${prompt}\n\nYour previous answer was rejected for these reasons:\n${r.errors.map((e) => `- ${e}`).join('\n')}\n\nReply again with ONE corrected JSON object only.`), id, seed, spec);
       }
     } catch (e) { r = { errors: [`model call failed: ${e.message}`] }; }
     if (r.scenario) {
@@ -93,7 +107,7 @@ export async function generateScenarios({ seed = 1, count = 3, out, fixed = fals
   return { written, skipped };
 }
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const o = { seed: 1, count: 3, out: null, fixed: false, model: 'fable' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -104,6 +118,8 @@ function parseArgs(argv) {
     else if (a === '--fixed') o.fixed = true;
     else throw new Error(`unknown argument ${a}`);
   }
+  if (!Number.isInteger(o.seed)) throw new Error('usage: --seed must be an integer');
+  if (!Number.isInteger(o.count) || o.count < 1) throw new Error('usage: --count must be a positive integer');
   if (!o.out) throw new Error('--out <dir> is required');
   return o;
 }

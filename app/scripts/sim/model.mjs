@@ -5,19 +5,30 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+// Auth-related variables stay; every other CLAUDE_* variable (session ids, entrypoint, SDK/host links, sockets, tokens of the parent session) is dropped.
+const KEEP_CLAUDE_ENV = /^(CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_[A-Z0-9_]+|CLAUDE_CODE_API_KEY_HELPER_TTL_MS)$/;
+export function childEnv(env = process.env) {
+  const out = {};
+  for (const [k, v] of Object.entries(env)) {
+    if ((k === 'CLAUDECODE' || k.startsWith('CLAUDE_')) && !KEEP_CLAUDE_ENV.test(k)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 const MODEL_PROBLEM = /model|not exist|unavailable|unknown|access/i;
 
 function once(prompt, { model, timeoutMs, spawnImpl }) {
   const cwd = mkdtempSync(join(tmpdir(), 'sim-model-'));
-  const args = ['-p', '--model', model, '--output-format', 'text',
+  const args = ['-p', '--safe-mode', '--model', model, '--output-format', 'text',
     '--tools', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
     '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence'];
   return new Promise((resolve, reject) => {
-    let out = '', err = '', done = false;
+    let out = '', err = '', done = false, timer;
     const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); try { rmSync(cwd, { recursive: true, force: true }); } catch {} fn(v); };
     let child;
-    try { child = spawnImpl('claude', args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (e) { return finish(reject, e); }
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} finish(reject, new Error(`claude timed out after ${timeoutMs}ms`)); }, timeoutMs);
+    try { child = spawnImpl('claude', args, { cwd, env: childEnv(), stdio: ['pipe', 'pipe', 'pipe'] }); } catch (e) { return finish(reject, e); }
+    timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} finish(reject, new Error(`claude timed out after ${timeoutMs}ms`)); }, timeoutMs);
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => finish(reject, e));
