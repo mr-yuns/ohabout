@@ -6,6 +6,7 @@ import {
   planText, questionTargets, repliedQuestion, resolveMember, resolveQuestions, selfAnswerLines, sensitiveReason, visitKey, workPrompt, PLAN_WHY, TITLE_NOTE,
   briefPrompt, parseBrief, parseBriefAnswer, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems, briefWaits,
 } from '../electron/flow.mjs';
+import { takeJson } from '../electron/flowBrief.mjs';
 
 const STAGES = [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's2', label: '디자인', roles: ['디자인'] }, { id: 's3', label: '기획 확정', roles: [] }, { id: 's4', label: '검증', roles: ['QA'] }, { id: 's5', label: '완료', roles: [] }];
 const MEMBERS = [
@@ -613,6 +614,17 @@ test('기준 문서 답 읽기: 형식에 맞지 않으면 최상위 글 조각�
   const narration = parseBriefAnswer('### Requirements\n- allergens', [{ id: 'n', kind: 'text', text: '형식 표지:\n[요구사항]\n[빈칸]' }]);
   assert.equal(narration.brief.ok, false);
   assert.equal(parseBriefAnswer('Done.', [{ id: 'n', kind: 'text', text: '[요구사항]\n없음\n[빈칸]\n- C' }]).brief.ok, false, '없음뿐인 요구사항도');
+  // 도구 알림 뒤 마지막 조각에 자료 상태·요약 JSON 블록만 쓴 경우: 표지가 없어도 JSON 조각은 이어요(takeJson 이 sources·summary 를 읽게). 그 뒤 맺음말은 여전히 빼요.
+  const JSON_PART = '```json\n' + JSON.stringify({ sources: [{ id: 'S1', status: 'read' }], summary: { goal: '알레르기 표시' } }) + '\n```';
+  const tool = { id: 'c1', kind: 'tool', tool: 'read_file', status: 'done' };
+  const withJson = parseBriefAnswer(JSON_PART, [{ id: 't1', kind: 'text', text: FORMAT }, tool]);
+  assert.equal(withJson.brief.ok, true);
+  assert.equal(withJson.text, `${FORMAT}\n\n${JSON_PART}`, 'JSON 조각을 이어 읽음');
+  assert.deepEqual(takeJson(withJson.text).json?.sources, [{ id: 'S1', status: 'read' }]);
+  const afterJson = parseBriefAnswer('Done.', [{ id: 't1', kind: 'text', text: FORMAT }, tool, { id: 't2', kind: 'text', text: JSON_PART }]);
+  assert.equal(afterJson.text, `${FORMAT}\n\n${JSON_PART}`, 'JSON 뒤 맺음말은 빼요');
+  assert.deepEqual(afterJson.brief.unreadLines, [], '맺음말이 못 읽은 것 줄이 되지 않음');
+  assert.equal(takeJson(afterJson.text).json?.summary?.goal, '알레르기 표시');
   // 형식에 맞는 답은 그대로(조각을 보지 않음)
   const direct = parseBriefAnswer(FORMAT, [{ id: 't0', kind: 'text', text: '먼저 살펴볼게요.' }]);
   assert.deepEqual([direct.brief.ok, direct.text], [true, FORMAT]);
