@@ -5,7 +5,7 @@
 //   물려받은 GIT_* 뺌), diff 는 --no-ext-diff·--no-textconv, 작업 폴더를 읽는 명령은 그 폴더의 git 이 읽는 설정의 필터를 모두 끔.
 // - 시간 제한 3초, 출력 1MB, 파일 200개까지. 저장소가 아니거나 git 이 없으면 null.
 // 해석은 순수 함수입니다(시험: test/sessionInfo.test.mjs).
-import { FILTER_LIST, filterNames, guardEnv } from './workspaceGit.mjs';
+import { FILTER_LIST, guardEnv, guardNames } from './workspaceGit.mjs';
 import { execFile } from 'node:child_process';
 
 export const GIT_FILES_MAX = 200;
@@ -54,9 +54,9 @@ export async function gitInfo(dir, { run = git } = {}) {
   const branch = ((await run(dir, ['rev-parse', '--abbrev-ref', 'HEAD'])) || '').trim();
   // 작업 폴더를 읽는 명령은 필터를 모두 꺼요: 에이전트가 손댄 폴더의 .gitattributes·.git 이 고른 필터를 이 앱 권한으로 돌리지 않게(docs/ACP.md).
   // 필터 목록을 얻지 못하면(확인하지 못함) 작업 폴더를 읽지 않아요.
-  const names = filterNames(await run(dir, FILTER_LIST));
+  const names = guardNames(await run(dir, FILTER_LIST));
   if (!names) return null;
-  const off = { env: guardEnv(process.env, names) };
+  const off = { env: guardEnv(process.env, names.filters, names.hooks) };
   let numstat = await run(dir, ['diff', '--numstat', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', '-M', 'HEAD'], off);
   if (numstat === null) numstat = [await run(dir, ['diff', '--numstat', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', '--cached'], off), await run(dir, ['diff', '--numstat', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all'], off)].filter(Boolean).join('\n'); // 아직 커밋이 없음
   const status = await run(dir, ['status', '--porcelain=v1', '--untracked-files=all', '--ignore-submodules=all'], off);

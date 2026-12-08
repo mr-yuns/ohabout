@@ -6,7 +6,7 @@
 // - 커밋하지 않은 변경은 파일마다 "스테이징됨"(인덱스 vs HEAD)과 "스테이징 안 됨"(작업 트리 vs 인덱스) 두 묶음으로 나눠 읽습니다.
 //   그래야 묶음 하나를 스테이지(git apply --cached)·스테이지 취소(git apply -R --cached)·되돌리기(git apply -R)할 때 패치가 정확히 맞습니다.
 // - 보호: gitInfo.mjs 와 같은 보호 환경(workspaceGit.mjs guardEnv: fsmonitor·훅·하위 모듈·개체 받아 오기 끔, 물려받은 GIT_* 뺌)에
-//   작업 폴더의 git 설정이 고른 필터를 모두 끕니다. diff 는 --no-ext-diff·--no-textconv, 접두어(a/ b/)와 빈 줄 모양은 설정과 상관없이 고정합니다.
+//   작업 폴더의 git 설정이 고른 필터와 설정으로 정한 훅(hook.<이름>.command·event, core.hooksPath 로 막히지 않음)을 모두 끕니다. diff 는 --no-ext-diff·--no-textconv, 접두어(a/ b/)와 빈 줄 모양은 설정과 상관없이 고정합니다.
 //   명령은 셸 없이 인자 배열로만 부르고, 경로는 --literal-pathspecs 처럼(GIT_LITERAL_PATHSPECS) 글자 그대로 씁니다.
 // - 바꾸는 파일은 그 범위의 바뀐 파일 목록에 있어야 하고, .git 이 아니어야 하며, 실제 경로(realpath)가 작업 폴더 안이어야 합니다(밖을 가리키는 링크는 거절).
 // - 되돌리기는 늘 부른 쪽의 확인(confirm, 메인의 확인 창)을 거칩니다. 새 파일(HEAD 에 없는 것)은 지우지 않고 휴지통으로 옮깁니다(trash).
@@ -16,7 +16,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, open as openFile, realpath } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative } from 'node:path';
-import { FILTER_LIST, filterNames, guardEnv } from './workspaceGit.mjs';
+import { FILTER_LIST, guardEnv, guardNames } from './workspaceGit.mjs';
 import { GIT_FILES_MAX, baseCandidates, parseRefs } from './gitInfo.mjs';
 import { localError } from './localError.mjs';
 import { t } from '../core/i18n/index.mjs';
@@ -238,9 +238,9 @@ async function openRepo(dir, run) {
   const [inside, top, prefix = ''] = r.out.split('\n');
   if (inside !== 'true' || !top) return null;
   const listing = await run(top, FILTER_LIST, { env: base });
-  const names = filterNames(listing.code ? null : listing.out);
+  const names = guardNames(listing.code ? null : listing.out); // 필터와 설정으로 정한 훅(hook.<이름>.*)을 모두 꺼요(workspaceGit.mjs)
   if (!names) return { unchecked: true };
-  const env = { ...withConfig(guardEnv(process.env, names), DIFF_CONFIG), GIT_LITERAL_PATHSPECS: '1' };
+  const env = { ...withConfig(guardEnv(process.env, names.filters, names.hooks), DIFF_CONFIG), GIT_LITERAL_PATHSPECS: '1' };
   const head = (await run(top, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { env })).code === 0;
   const sym = await run(top, ['symbolic-ref', '-q', '--short', 'HEAD'], { env });
   let tree = 'HEAD';
