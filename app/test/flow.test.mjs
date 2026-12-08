@@ -763,3 +763,23 @@ test('말줄임 인용의 조각이 완료·제외 조건 절에서 왔으면 �
   const open = '로그인 화면 구현을 시작한다. 다음 작업은 결제 연동 화면을 만드는 것이다.';
   assert.equal(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현을 시작한다 ... 결제 연동 화면을 만드는 것이다"', { link: '', aiGuide: open }).length, 1);
 });
+
+test('말줄임 조각 사이가 원문에서 300자를 넘게 떨어져 있으면 이어 붙여 인정하지 않는다', () => {
+  const quote = '결제 모듈을 ... 화면은 삭제한다';
+  const textWithGap = gap => {
+    const fixed = ' 유지한다. '.length + ' 이전 '.length;
+    const text = '결제 모듈을 유지한다. ' + 'a'.repeat(gap - fixed) + ' 이전 화면은 삭제한다.';
+    assert.equal(text.indexOf('화면은 삭제한다') - '결제 모듈을'.length, gap);
+    return text;
+  };
+  const room = { link: '', aiGuide: '' };
+  const brief = `[빈칸]\n- 화면 정리 | 원문: "${quote}"`;
+  const doc = gap => [{ url: 'https://a.example.test', text: textWithGap(gap), fromTool: true, followed: true }];
+  assert.equal(planGrounds(brief, room, doc(300)).length, 1);
+  assert.deepEqual(planGrounds(brief, room, doc(301)), []);
+  assert.deepEqual(planGrounds(brief, room, doc(5000)), []);
+  // 앞 조각이 멀리 한 번, 뒤 조각 가까이 또 한 번 나오면 가까운 쪽으로 인정한다
+  const twice = [{ url: 'https://a.example.test', text: '결제 모듈을 먼저 본다. ' + 'a'.repeat(1000) + ' ' + textWithGap(40), fromTool: true, followed: true }];
+  assert.equal(planGrounds(brief, room, twice).length, 1);
+  assert.equal(planGrounds(brief, { link: '', aiGuide: textWithGap(301) }).length, 0);
+});

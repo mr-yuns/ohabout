@@ -390,6 +390,9 @@ export function briefWaits(brief) {
 }
 // hangul-ok-end
 
+// 말줄임 인용의 조각 사이(앞 조각 끝 ~ 다음 조각 시작)로 허용하는 원문 글자 수(정규화한 원문 기준)
+const ELIDED_GAP_MAX = 300;
+
 // hangul-ok-start: 기준 문서와 원문을 읽는 파서
 // 구형 기준 문서는 번호가 없습니다. 새 형식에서는 원문에서 확인한 산출물 하나가 제안 한 건의 근거입니다.
 export function planGrounds(brief, room, sourceTexts = []) {
@@ -431,9 +434,19 @@ export function planGrounds(brief, room, sourceTexts = []) {
       const inOrder = haystack => {
         if (haystack.includes(quote)) return true;
         if (!elided || !parts.length || parts.some(part => part.length < 6)) return false;
-        let at = 0;
-        for (const part of parts) { const found = haystack.indexOf(part, at); if (found < 0) return false; at = found + part.length; }
-        return true;
+        // 멀리 떨어진 조각을 이어 붙여 뜻을 바꾸지 않게, 앞 조각 끝과 다음 조각 시작 사이는 원문에서 ELIDED_GAP_MAX 자 이내여야 합니다.
+        // 첫 조각이 여러 번 나오면 각 위치에서 시도하고, 뒤 조각은 가장 가까운 다음 위치를 씁니다.
+        for (let start = haystack.indexOf(parts[0]); start >= 0; start = haystack.indexOf(parts[0], start + 1)) {
+          let at = start + parts[0].length;
+          const fits = parts.slice(1).every(part => {
+            const found = haystack.indexOf(part, at);
+            if (found < 0 || found - at > ELIDED_GAP_MAX) return false;
+            at = found + part.length;
+            return true;
+          });
+          if (fits) return true;
+        }
+        return false;
       };
       const document = sources.find(source => inOrder(source.text));
       const fromGuide = inOrder(guide);
