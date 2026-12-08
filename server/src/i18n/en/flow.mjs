@@ -172,7 +172,7 @@ export default {
     object: 'Object',
     objectReason: 'Write one line on why you object.',
     post: 'Post to channel',
-    propose: 'Change direction',
+    propose: 'Edit direction',
     waitingFor: 'Waiting for {name}',
     mine: 'Your row',
     mineNeeded: 'Needs your OK',

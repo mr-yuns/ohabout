@@ -175,6 +175,6 @@ test('direction 줄: 보는 사람의 언어로(ko 한글 문장, en 에는 한�
   assert.equal(systemLine(m('agreed'), tEn, { name: 'Kim' }), "This channel's direction is agreed.");
   for (const s of ['proposed', 'changed', 'agreed']) assert.doesNotMatch(systemLine(m(s), tEn), HANGUL);
   assert.equal(tEn('errors.direction_stale'), 'Someone changed the direction first. Check the new one, then post again.');
-  assert.match(tKo('flow.direction.keyWaiting'), /열쇠를 받는 중이에요/);
+  assert.match(tKo('flow.direction.keyWaiting'), /채널 정보를 받는 중이에요/);
   assert.equal(tEn('flow.direction.version', { rev: 3 }), 'v3');
 });

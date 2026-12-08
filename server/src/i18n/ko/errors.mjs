@@ -14,7 +14,7 @@ const KO_CRON_FIELD = { minute: '분', hour: '시', dom: '일', month: '월', do
 const HOOK_WHAT = { groups: '이벤트 묶음', repo: '저장소', project: '프로젝트', branches: '브랜치', labels: '라벨', workflows: '작업 흐름 이름', environments: '환경', securityKinds: '보안 알림 종류', channels: '채널', words: '낱말', people: 'Slack 사람', jiraProjects: 'Jira 프로젝트 키', statuses: '상태 이름', issueTypes: '이슈 유형', calendars: '캘린더' };
 const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : String(p.what));
 export default {
-  direction_stale: '다른 사람이 먼저 방향을 바꿨어요. 새 방향을 확인한 뒤 다시 올려 주세요.',
+  direction_stale: '그사이 방향이 바뀌었어요. 바뀐 방향을 보고 다시 올려 주세요.',
   bad_consult: '협의 요청의 모양이 맞지 않아요.',
   consult_not_target: '이 요청은 받은 사람만 답할 수 있어요.',
   consult_not_asker: '요청을 보낸 사람만 닫을 수 있어요.',
