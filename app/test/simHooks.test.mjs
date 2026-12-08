@@ -110,7 +110,10 @@ test('(c) Codex: question-own, chat and work runs turn the person\'s MCP/plugins
   assert.equal(work.config.permissions.ohabout.filesystem[':project_roots']['.'], 'write');
   assert.equal(codexThreadOptions({ ...base, mode: 'chat', aiOptions: { approval: 'read-only' } }).sandbox, 'read-only');
   // Summary is already isolated (and tool-less): the hook adds nothing.
-  assert.deepEqual(codexThreadOptions({ ...base, mode: 'summary' }), codexThreadOptions({ ...base, mode: 'summary', testIsolate: null }));
+  // Summary: unchanged apart from notify being turned off under the hook.
+  const sumOff = codexThreadOptions({ ...base, mode: 'summary' }), sumPlain = codexThreadOptions({ ...base, mode: 'summary', testIsolate: null });
+  assert.deepEqual(sumOff.config.notify, []);
+  assert.deepEqual({ ...sumOff, config: { ...sumOff.config, notify: undefined } }, { ...sumPlain, config: { ...sumPlain.config, notify: undefined } });
   // The codex branch never runs without the "turn off" config built from the installed extras.
   assert.throws(() => isolatedAiOptions('codex', { config: {} }, ISO), /installed/);
 });
@@ -309,7 +312,9 @@ test('fix 3: under the hook Claude never follows the person\'s own permission mo
 test('fix 4: Codex question runs under the hook get no file servers (like Claude) and the live check allows none', () => {
   const extras = { mcpServers: ['jira'], plugins: [] };
   const q = codexThreadOptions({ mode: 'question', cwd: '/w', system: 'S', extras, testIsolate: ISO });
-  assert.deepEqual(q, codexThreadOptions({ mode: 'question', cwd: '/w', system: 'S', extras, testIsolate: null }));
+  const qPlain = codexThreadOptions({ mode: 'question', cwd: '/w', system: 'S', extras, testIsolate: null });
+  assert.deepEqual(q.config.notify, []);
+  assert.deepEqual({ ...q, config: { ...q.config, notify: undefined } }, { ...qPlain, config: { ...qPlain.config, notify: undefined } });
   assert.deepEqual(q.config.mcp_servers, { jira: { enabled: false } });
   assert.ok(codexThreadOptions({ mode: 'question-own', cwd: '/w', system: 'S', extras, testIsolate: ISO }).config.mcp_servers.intranet);
   const src = readFileSync(new URL('../electron/ai/codex.mjs', import.meta.url), 'utf8');
