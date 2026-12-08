@@ -2,6 +2,8 @@
 import { isGone, lockedText } from './locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
+import { renderL10n } from '../../core/l10n.mjs';
 
 /** 공지로 보일 글 목록: 이 Mac 에 없는 글은 건너뛰고, 가장 최근에 고정한 글이 맨 앞. */
 export function noticeList(pins) {
@@ -33,15 +35,17 @@ export function noticeLine(p) {
   if (!p) return '';
   const locked = lockedText(p);
   if (locked) return locked;
-  const first = String(p.body || p.title || '').split('\n').find((l) => plainPreview(l).trim());
+  // 번역 칸이 있는 글은 보는 사람 언어로(core/l10n.mjs). 글이 바뀌지 않으면 지금처럼 한 줄 미리보기(body)에서 찾아요.
+  const shown = renderL10n({ text: p.full, l10n: p.l10n }, tNow);
+  const first = String((shown !== (p.full ?? '') ? shown : p.body) || p.title || '').split('\n').find((l) => plainPreview(l).trim());
   return plainPreview(first || '').trim();
 }
 
 /** 고정한 사람·글쓴이 표시. 같은 사람이면 한 번만. */
 export function noticeWho(p) {
   if (!p) return '';
-  const author = authorLabelOf(p); // 서비스 봇 글은 봇 이름(svcName), 사람의 봇 글은 "○○님의 봇"
-  return p.pinnedByName && p.pinnedByName !== p.authorName ? `${author} · ${p.pinnedByName} 님이 올림` : author;
+  const author = authorLabelOf(p, null, tNow); // 서비스 봇 글은 봇 이름(svcName), 사람의 봇 글은 "○○님의 봇"
+  return p.pinnedByName && p.pinnedByName !== p.authorName ? tNow('misc.notice.pinnedBy', { author, name: p.pinnedByName }) : author;
 }
 
 // 이번 실행에서 접은 기록: 공지 번호 → 기준 시각. 접은 뒤 그 공지를 내려도 기준을 잃지 않게 기억합니다.

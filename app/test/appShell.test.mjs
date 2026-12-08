@@ -2,8 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
+import { createI18n } from '../core/i18n/index.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const css = read('src/shell.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const styles = read('src/styles.css');
 
@@ -72,7 +74,9 @@ test('대화 색 타일: 이름 첫 글자, 색은 아바타와 같은 tone(대�
   assert.doesNotMatch(read('src/components/ChatDesk.jsx'), /aria-hidden="true">#<\/span>/);
   const room = read('src/components/Room.jsx');
   assert.match(room, /<RoomTile id=\{room\.id\} title=\{room\.title\} size=\{30\} \/>/);
-  assert.match(room, /return `구성원 \$\{active\.length\}명\$\{bots \? ` · 봇 \$\{bots\}` : ''\}\$\{room\.description \? ` · \$\{room\.description\}` : ''\}`;/);
+  assert.match(readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8'), /tNow\('chat\.room\.headSub', \{ n: active\.length, bots, desc: room\.description \|\| '' \}\)/);
+  assert.equal(createI18n('ko').t('chat.room.headSub', { n: 3, bots: 2, desc: '소개' }), '구성원 3명 · 봇 2 · 소개');
+  assert.equal(createI18n('ko').t('chat.room.headSub', { n: 3, bots: 0, desc: '' }), '구성원 3명');
   assert.match(read('src/dialogs/SearchPalette.jsx'), /<RoomTile id=\{r\.id\} title=\{r\.title\} size=\{26\} \/>/);
 });
 
@@ -83,7 +87,7 @@ test('가입 승인 창: 기다리는 사람을 그 자리에서 승인·거절(
   assert.match(fn, /window\.room\.api\('GET', '\/api\/org\/pending'\)/);
   assert.match(fn, /window\.room\.orgReview\(u\.id, status === 'active' \? 'active' : 'rejected'\)/);
   assert.match(fn, /window\.room\.api\('POST', `\/api\/admin\/users\/\$\{u\.id\}`, \{ status: status === 'active' \? 'active' : 'disabled' \}\)/);
-  assert.match(fn, /setAsk\(\{ u, status: 'reject', title: `\$\{u\.name\} 님의 가입 신청을 거절할까요\?` \}\)/);
+  assert.match(fn, /setAsk\(\{ u, status: 'reject', title: '\{name\} 님의 가입 신청을 거절할까요\?' \}\)/);
   assert.match(fn, /u\.orgAdminCandidate\n\s+\? <button[^\n]+setAsk\(\{ u, status: 'active'/);
   assert.match(fn, /<Confirm title=\{ask\.title\}/);
   assert.match(fn, /onChanged\?\.\(\);/); // 막대 배지 수를 다시 읽음
@@ -96,7 +100,7 @@ test('가입 승인 창: 기다리는 사람을 그 자리에서 승인·거절(
 test('접속 중인 사람 창: 한 번 누르면 프로필·두 번 누르면 메시지(그대로)에 [메시지] 단추를 더함', () => {
   const rail = read('src/components/Rail.jsx');
   assert.match(rail, /onClick=\{\(\) => gate\.current\.click\(u\.id\)\}/);
-  assert.match(rail, /className="btn sm online-dm" aria-label=\{`\$\{u\.name\} 님에게 메시지`\} onClick=\{\(\) => \{ setAnchor\(null\); onDm\(u\.id\); \}\}>메시지<\/button>/);
+  assert.match(rail, /className="btn sm online-dm" aria-label="\{name\} 님에게 메시지" onClick=\{\(\) => \{ setAnchor\(null\); onDm\(u\.id\); \}\}>메시지<\/button>/);
 });
 
 test('떠 있는 면(메뉴·말풍선·알림 줄·도구 막대·검색)은 유리 면 한 규칙', () => {
@@ -106,8 +110,8 @@ test('떠 있는 면(메뉴·말풍선·알림 줄·도구 막대·검색)은 �
 test('검색(⌘K): 고른 줄 표시가 미끄러지고, 아래 동작 줄은 ↵ 로 일어나는 일만(없는 "다른 동작"은 두지 않음)', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
   assert.match(pal, /useSlideThumb\(listRef, \{ item: '\.palette-item\.on', variant: 'pal' \}\);/);
-  assert.match(pal, /const actionOf = \(it\) => \(it\.type === 'ask' \? 'AI에게 묻기' : it\.type === 'act' \? '실행' : it\.type === 'room' \? \(it\.r\.dm \? '다이렉트 메시지 열기' : '채널 열기'\) : it\.m\.threadId \? '스레드에서 보기' : '메시지로 이동'\);/);
-  assert.match(pal, /<span className="palette-act"><b>\{actionOf\(items\[pick\]\)\}<\/b><Kbd keys="↵" \/><\/span>/);
+  assert.match(pal, /const actionOf = \(it, t\) => \(it\.type === 'ask' \? 'AI에게 묻기' : it\.type === 'act' \? '실행' : it\.type === 'room' \? \(it\.r\.dm \? '다이렉트 메시지 열기' : '채널 열기'\) : it\.m\.threadId \? '스레드에서 보기' : '메시지로 이동'\);/);
+  assert.match(pal, /<span className="palette-act"><b>\{actionOf\(items\[pick\], t\)\}<\/b><Kbd keys="↵" \/><\/span>/);
   assert.doesNotMatch(pal, /다른 동작/);
   assert.match(css, /\.palette-list:has\(> \.slide-thumb\.on\) > \.palette-item\.on \{ background: transparent; \}/);
 });
@@ -126,7 +130,7 @@ test('탭은 알약(높이 30): 고른 탭 바탕이 미끄러지고, 분할에�
 });
 
 test('목록 너비 손잡이는 평소 선을 그리지 않고 가리킬 때만 보여요', () => {
-  const css = readFileSync(new URL('../src/shell.css', import.meta.url), 'utf8');
+  const css = readKoSource(new URL('../src/shell.css', import.meta.url), 'utf8');
   assert.match(css, /:is\(\.sidebar, \.solo-list\) > \.split-handle::after \{ background: transparent; \}/);
   assert.match(css, /:is\(\.sidebar, \.solo-list\) > \.split-handle:is\(:hover, :focus-visible, \.dragging\)::after \{ background: var\(--accent\); \}/);
 });

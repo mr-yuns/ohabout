@@ -8,9 +8,10 @@
 //                    excludeDrafts(기본 켬), skipOwn("내 행동 빼기", 기본 켬), anyone(공개 저장소에서도 누구 글이든, 기본 끔), reviewMine, mine }
 //   ghRuleSkip       규칙 하나에 이벤트가 맞는지(맞으면 '', 아니면 까닭). 내 행동·공개 저장소 거르기는 사람 판단이 필요해 서버가 넘겨 줌
 // 외부 글은 events.mjs 의 clean/link 로 정리해요(멘션·링크·서식이 새지 않게).
-import { clean, link } from './events.mjs';
+import { clean, hookError, link, rawCard } from './events.mjs';
 
 export const GH_GROUPS = [
+  // hangul-ok-start: 한국어 원본 이름표(데이터): 화면은 src/lib/svcText.js 가 bots.* 사전으로 그리고 ko 값이 같은지 시험이 봐요
   { id: 'new', label: '새 이슈·PR', events: ['issue.opened', 'pr.opened', 'pr.ready'] },
   { id: 'state', label: '상태·담당', events: ['issue.closed', 'pr.closed', 'issue.assigned'] },
   { id: 'push', label: 'push·태그·릴리스', events: ['push', 'tag', 'release'] },
@@ -24,6 +25,7 @@ export const GH_GROUPS = [
   { id: 'merged', label: '병합', events: ['pr.merged'] },
   { id: 'deploy', label: '배포', events: ['deploy.started', 'deploy.succeeded', 'deploy.failed'] },
   { id: 'security', label: '보안 알림', events: ['security.alert'] },
+  // hangul-ok-end
 ];
 export const GH_GROUP_IDS = GH_GROUPS.map((g) => g.id);
 const GROUP_OF = Object.fromEntries(GH_GROUPS.flatMap((g) => g.events.map((e) => [e, g.id])));
@@ -46,13 +48,15 @@ export const GH_PERMISSIONS = {
 export const GH_SUBSCRIBE = ['issues', 'issue_comment', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'create', 'release',
   'check_suite', 'workflow_run', 'status', 'deployment', 'deployment_status', 'dependabot_alert', 'code_scanning_alert', 'secret_scanning_alert'];
 /** 화면에 보일 권한 칩(목업 41) */
-export const GH_PERMISSION_CHIPS = ['Metadata 읽기', 'Issues 읽기·쓰기', 'Pull requests 읽기·쓰기', 'Checks·Actions 읽기', 'Deployments 읽기', '보안 알림 읽기'];
+export const GH_PERMISSION_CHIPS = ['Metadata 읽기', 'Issues 읽기·쓰기', 'Pull requests 읽기·쓰기', 'Checks·Actions 읽기', 'Deployments 읽기', '보안 알림 읽기']; // hangul-ok: 한국어 원본 이름표(데이터): 화면은 src/lib/svcText.js 가 bots.* 사전으로 그리고 ko 값이 같은지 시험이 봐요
 
 export const GH_EVENT_LABEL = {
+  // hangul-ok-start: 한국어 원본 이벤트 이름(데이터): 카드는 hooks.* 사전으로 그리고(hookCards 시험이 견줌) 에이전트 자료에도 써요
   'issue.opened': '새 이슈', 'pr.opened': '새 PR', 'pr.ready': 'PR 리뷰 준비', 'issue.closed': '이슈 닫힘', 'pr.closed': 'PR 닫힘', 'issue.assigned': '담당 지정',
   push: 'push', tag: '태그', release: '릴리스', comment: '답글', 'review.approved': '리뷰 승인', 'review.changes_requested': '변경 요청', 'review.commented': '리뷰 의견',
   'pr.review_requested': '리뷰 요청', 'label.added': '라벨', 'ci.failed': 'CI 실패', 'ci.passed': 'CI 성공', 'workflow.completed': '작업 흐름 끝',
   'pr.conflict': '병합 충돌', 'pr.merged': '병합', 'deploy.started': '배포 시작', 'deploy.succeeded': '배포 성공', 'deploy.failed': '배포 실패', 'security.alert': '보안 알림',
+  // hangul-ok-end
 };
 
 const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
@@ -123,7 +127,7 @@ export function ghClassify(name, b) {
     case 'push': {
       const ref = str(b.ref);
       if (b.deleted) return null;
-      if (ref.startsWith('refs/tags/')) return of('tag', { tag: clean(ref.slice(10), 100), thread: `github:${repo}@tag`, label: `${repo} 태그 ${clean(ref.slice(10), 60)}`, url: link(b.compare) });
+      if (ref.startsWith('refs/tags/')) return of('tag', { tag: clean(ref.slice(10), 100), thread: `github:${repo}@tag`, label: `${repo} 태그 ${clean(ref.slice(10), 60)}`, lk: 'tag', tail: clean(ref.slice(10), 60), url: link(b.compare) }); // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
       if (!ref.startsWith('refs/heads/')) return null;
       const branch = ref.slice(11);
       const commits = Array.isArray(b.commits) ? b.commits.slice(-20) : [];
@@ -133,7 +137,7 @@ export function ghClassify(name, b) {
       });
     }
     case 'release':
-      return b.action === 'published' ? of('release', { tag: clean(b.release?.tag_name, 100), title: clean(b.release?.name || b.release?.tag_name, 200), url: link(b.release?.html_url), thread: `github:${repo}@release`, label: `${repo} 릴리스 ${clean(b.release?.tag_name, 60)}`, text: body(b.release?.body) }) : null;
+      return b.action === 'published' ? of('release', { tag: clean(b.release?.tag_name, 100), title: clean(b.release?.name || b.release?.tag_name, 200), url: link(b.release?.html_url), thread: `github:${repo}@release`, label: `${repo} 릴리스 ${clean(b.release?.tag_name, 60)}`, lk: 'release', tail: clean(b.release?.tag_name, 60), text: body(b.release?.body) }) : null; // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
     case 'check_suite': {
       if (b.action !== 'completed') return null;
       const s = b.check_suite || {};
@@ -159,13 +163,13 @@ export function ghClassify(name, b) {
       });
     }
     case 'deployment':
-      return b.action === 'created' ? of('deploy.started', { environment: clean(b.deployment?.environment, 60), branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${clean(b.deployment?.environment, 60)}`, label: `${repo} 배포 ${clean(b.deployment?.environment, 60)}`, url: link(b.deployment?.url ? '' : '') }) : null;
+      return b.action === 'created' ? of('deploy.started', { environment: clean(b.deployment?.environment, 60), branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${clean(b.deployment?.environment, 60)}`, label: `${repo} 배포 ${clean(b.deployment?.environment, 60)}`, lk: 'deploy', tail: clean(b.deployment?.environment, 60), url: link(b.deployment?.url ? '' : '') }) : null; // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
     case 'deployment_status': {
       const st = str(b.deployment_status?.state);
       const event = st === 'success' ? 'deploy.succeeded' : ['failure', 'error'].includes(st) ? 'deploy.failed' : '';
       if (!event) return null;
       const env = clean(b.deployment_status?.environment || b.deployment?.environment, 60);
-      return of(event, { environment: env, branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, url: link(b.deployment_status?.target_url) });
+      return of(event, { environment: env, branch: str(b.deployment?.ref), thread: `github:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployment_status?.target_url) }); // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
     }
     case 'dependabot_alert':
     case 'code_scanning_alert':
@@ -174,7 +178,7 @@ export function ghClassify(name, b) {
       const kind = name === 'dependabot_alert' ? 'dependency' : name === 'code_scanning_alert' ? 'code' : 'secret';
       const a = b.alert || {};
       const title = kind === 'dependency' ? clean(a.security_advisory?.summary || a.dependency?.package?.name, 200) : kind === 'code' ? clean(a.rule?.description || a.rule?.id, 200) : clean(a.secret_type_display_name || a.secret_type, 200);
-      return of('security.alert', { securityKind: kind, title, number: num(a.number), thread: `github:${repo}@security:${kind}:${num(a.number)}`, label: `${repo} 보안 알림 #${num(a.number)}`, url: link(a.html_url) });
+      return of('security.alert', { securityKind: kind, title, number: num(a.number), thread: `github:${repo}@security:${kind}:${num(a.number)}`, label: `${repo} 보안 알림 #${num(a.number)}`, lk: 'security', tail: `${num(a.number)}`, url: link(a.html_url) }); // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
     }
     default:
       return null;
@@ -192,16 +196,20 @@ export function ghConflictEvent({ repo, number, title, url, installation, isPriv
 /** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명 */
 export function ghEventText(ev) {
   const what = GH_EVENT_LABEL[ev.event] || ev.event;
-  const who = ev.sender?.login ? ` · ${clean(ev.sender.login, 40)}` : '';
-  const head = `[GitHub] ${ev.label} ${what}${ev.title ? ` · ${ev.title}` : ''}${ev.workflow ? ` · ${ev.workflow}` : ''}${ev.environment ? ` · ${ev.environment}` : ''}${who}`;
-  const raw = [head, ev.url ? link(ev.url) : ''].filter(Boolean).join('\n');
+  // 그대로 올리기 글: 쓴 쪽 언어(rawText, 서버는 'ko' 로 만들고 svcConnect.receive 가 봇 주인 언어로 다시 그림)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
+  const { rawText: raw, rawL10n } = rawCard('hooks.event.github', {
+    label: ev.lk ? '' : (ev.label ?? ''), lk: ev.lk || '', repo: ev.repo ?? '', tail: ev.tail ?? '', event: ev.event ?? '', title: ev.title || '', workflow: ev.workflow || '', environment: ev.environment || '',
+    labelName: '', who: ev.sender?.login ? clean(ev.sender.login, 40) : '', url: ev.url ? link(ev.url) : '',
+  });
   const facts = [
+    // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
     `이벤트: ${what}(${ev.event})`, `저장소: ${ev.repo}`, ev.number ? `번호: #${ev.number}${ev.isPr ? ' (PR)' : ''}` : '', ev.title ? `제목: ${ev.title}` : '',
     ev.branch ? `브랜치: ${clean(ev.branch, 100)}` : '', ev.baseBranch ? `대상 브랜치: ${clean(ev.baseBranch, 100)}` : '', ev.conclusion ? `결론: ${clean(ev.conclusion, 40)}` : '',
     ev.ci ? `CI: ${ev.ci}` : '', ev.workflow ? `작업 흐름: ${ev.workflow}` : '', ev.environment ? `환경: ${ev.environment}` : '', ev.labelName ? `라벨: ${ev.labelName}` : '',
     ev.securityKind ? `보안 알림 종류: ${ev.securityKind}` : '', ev.sender?.login ? `누가: ${clean(ev.sender.login, 60)}` : '', ev.url ? `주소: ${link(ev.url)}` : '',
+    // hangul-ok-end
   ].filter(Boolean).join('\n');
-  return { rawText: raw, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
+  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts }; // hangul-ok: 에이전트(AI)에게 넘기는 자료 글
 }
 
 // ---------- 부르기(4.2 "부르기", 결정 16)
@@ -266,10 +274,10 @@ export function ghCalls(name, b, slug) {
 const LIST_MAX = 50;
 const cleanList = (v, test, what) => {
   if (v === undefined || v === null) return [];
-  if (!Array.isArray(v) || v.length > LIST_MAX) throw new Error(`${what}은(는) ${LIST_MAX}개까지 고를 수 있어요.`);
+  if (!Array.isArray(v) || v.length > LIST_MAX) throw hookError('errors.hookListMax', { what, max: LIST_MAX });
   const out = [...new Set(v.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))];
   const bad = out.find((x) => !test(x));
-  if (bad) throw new Error(`${what} 값이 맞지 않아요: ${bad.slice(0, 40)}`);
+  if (bad) throw hookError('errors.hookBad', { what, value: bad.slice(0, 40) });
   return out;
 };
 const GLOB_RE = /^[A-Za-z0-9_.\-/*]{1,100}$/;
@@ -280,22 +288,22 @@ const bool = (v, d) => (v === undefined ? d : v === true);
  * 저장소·프로젝트 규칙의 events 모양 확인(던지면 400). 묶음을 하나도 고르지 않으면 안 돼요.
  * GitHub(cleanGhRule)·GitLab(gitlab.mjs cleanGlRule)이 같은 칸을 써요(repos 는 GitLab 이면 프로젝트 경로). groupIds·isRepo 로 공급자마다 맞춰요.
  */
-export function cleanRepoRule(raw, { groupIds = GH_GROUP_IDS, isRepo = isGhRepo, repoWhat = '저장소' } = {}) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('고른 이벤트가 맞지 않아요.');
+export function cleanRepoRule(raw, { groupIds = GH_GROUP_IDS, isRepo = isGhRepo, repoWhat = 'repo' } = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw hookError('errors.bad_events');
   const known = ['groups', 'repos', 'branches', 'labels', 'workflows', 'environments', 'securityKinds', 'excludeDrafts', 'skipOwn', 'anyone', 'reviewMine', 'mine'];
   const extra = Object.keys(raw).find((k) => !known.includes(k));
-  if (extra) throw new Error(`모르는 칸이에요: ${extra.slice(0, 30)}`);
-  const groups = cleanList(raw.groups, (x) => groupIds.includes(x), '이벤트 묶음');
-  if (!groups.length) throw new Error('이벤트 묶음을 하나 이상 골라 주세요.');
-  for (const k of ['excludeDrafts', 'skipOwn', 'anyone', 'reviewMine', 'mine']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw new Error('켬·끔 값이 맞지 않아요.');
+  if (extra) throw hookError('errors.hookUnknownField', { field: extra.slice(0, 30) });
+  const groups = cleanList(raw.groups, (x) => groupIds.includes(x), 'groups');
+  if (!groups.length) throw hookError('errors.hookPickGroup');
+  for (const k of ['excludeDrafts', 'skipOwn', 'anyone', 'reviewMine', 'mine']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw hookError('errors.hookBadToggle');
   return {
     groups,
     repos: cleanList(raw.repos, isRepo, repoWhat),
-    branches: cleanList(raw.branches, (x) => GLOB_RE.test(x), '브랜치'),
-    labels: cleanList(raw.labels, (x) => NAME_RE.test(x), '라벨'),
-    workflows: cleanList(raw.workflows, (x) => NAME_RE.test(x), '작업 흐름 이름'),
-    environments: cleanList(raw.environments, (x) => NAME_RE.test(x), '환경'),
-    securityKinds: cleanList(raw.securityKinds, (x) => ['dependency', 'code', 'secret'].includes(x), '보안 알림 종류'),
+    branches: cleanList(raw.branches, (x) => GLOB_RE.test(x), 'branches'),
+    labels: cleanList(raw.labels, (x) => NAME_RE.test(x), 'labels'),
+    workflows: cleanList(raw.workflows, (x) => NAME_RE.test(x), 'workflows'),
+    environments: cleanList(raw.environments, (x) => NAME_RE.test(x), 'environments'),
+    securityKinds: cleanList(raw.securityKinds, (x) => ['dependency', 'code', 'secret'].includes(x), 'securityKinds'),
     excludeDrafts: bool(raw.excludeDrafts, true), skipOwn: bool(raw.skipOwn, true), anyone: bool(raw.anyone, false),
     reviewMine: bool(raw.reviewMine, false), mine: bool(raw.mine, false),
   };
@@ -337,6 +345,7 @@ export function ghRuleSkip(rule, ev, who = {}) {
 }
 
 /** 규칙 미리 보기 문장(목업 10 아래 줄) */
+// hangul-ok-start: 한국어 원본 규칙 문장: 화면은 src/lib/svcText.js 가 bots.rule.* 로 그리고 ko 가 같은지 시험이 봐요
 export function ghRuleSentence(rule, { room = '', action = 'ai', replySource = false, labelOf = ghGroupLabel, scopeWord = '고른 저장소', backText = '그 이슈·PR에도 답글을 달아요.' } = {}) {
   const r = rule || {};
   const where = r.repos?.length ? r.repos.join(', ') : scopeWord;
@@ -348,4 +357,5 @@ export function ghRuleSentence(rule, { room = '', action = 'ai', replySource = f
   const own = r.skipOwn === false ? ' 내 글로도 깨어나요 · 고리 한도만 막아요.'
     : (r.groups || []).some((g) => ['ci_failed', 'ci_passed', 'workflow', 'merged', 'deploy', 'security', 'conflict'].includes(g)) ? ' 내가 일으킨 결과에도 깨어나요.' : '';
   return `${where}${branch}에서 ${what} 이벤트가 오면 → ${did}.${back}${own}`;
+// hangul-ok-end
 }

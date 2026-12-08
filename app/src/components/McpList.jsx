@@ -5,9 +5,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon, IconButton, LoadingText, Toggle } from '../ui.jsx';
 import { aiLabelOf } from '../lib/format.js';
 import { connectorsOf, LIST_FIRST } from '../lib/sessionInfo.js';
+import { useT } from '../lib/i18n.jsx';
 
 /** 그 범위의 MCP 서버 줄을 읽고 바꿉니다. api.mcp 가 없으면 "/" 목록의 서버(보기만)를 씁니다. */
 export function useMcpRows(api, ai, { onToast, onChanged, enabled = true } = {}) {
+  const { t } = useT();
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState('');
   const seq = useRef(0);
@@ -24,7 +26,7 @@ export function useMcpRows(api, ai, { onToast, onChanged, enabled = true } = {})
       const next = await api.mcp(ai, action, row.id || row.name, enabled);
       if (Array.isArray(next)) setRows(next);
       onChanged?.();
-      onToast?.(action === 'reconnect' ? `${row.name} 서버를 다시 연결했어요.` : enabled ? `${row.name} 서버를 켰어요.` : `${row.name} 서버를 껐어요.`);
+      onToast?.(t(action === 'reconnect' ? 'agent.mcp.reconnected' : enabled ? 'agent.mcp.turnedOn' : 'agent.mcp.turnedOff', { name: row.name }));
     } catch (e) {
       onToast?.(e.message, null, 'error');
     } finally {
@@ -42,11 +44,12 @@ export function useMcpRows(api, ai, { onToast, onChanged, enabled = true } = {})
 }
 
 /** 서버 줄들. more: 처음 몇 개만 보이고 [N개 더 보기](세션 정보 칸) */
-export default function McpList({ ai, mcp, more = false, empty = '연결된 MCP 서버가 없어요.' }) {
+export default function McpList({ ai, mcp, more = false, empty }) {
+  const { t, locale } = useT();
   const [all, setAll] = useState(false);
   const { rows, busy, act, login, canAct } = mcp;
-  if (rows === null) return <p className="hint"><LoadingText text="확인하는 중" /></p>;
-  if (!rows.length) return <p className="hint">{empty}</p>;
+  if (rows === null) return <p className="hint"><LoadingText text={t('agent.mcp.checking')} /></p>;
+  if (!rows.length) return <p className="hint">{empty ?? t('agent.mcp.none')}</p>;
   const shown = more && !all ? rows.slice(0, LIST_FIRST) : rows;
   return (
     <>
@@ -55,19 +58,19 @@ export default function McpList({ ai, mcp, more = false, empty = '연결된 MCP 
           <div className={`sinfo-row mcp-row${m.enabled ? '' : ' off'}`}>
             <Icon.Layers size={14} />
             <span className="sinfo-name sinfo-grow">{m.name}</span>
-            <span className={`sinfo-state${m.bad || m.login ? ' warn' : ''}`}>{busy === (m.id || m.name) ? '확인 중' : m.desc}</span>
-            {canAct && m.enabled && <IconButton label={`${m.name} 다시 연결`} busy={busy === (m.id || m.name)} busyLabel="다시 연결하는 중" disabled={!!busy && busy !== (m.id || m.name)} onClick={() => act('reconnect', m)}><Icon.Refresh size={14} /></IconButton>}
-            {canAct && m.canToggle && <Toggle checked={m.enabled} label={`${m.name} 켜기`} disabled={!!busy} onChange={(v) => act('toggle', m, v)} />}
+            <span className={`sinfo-state${m.bad || m.login ? ' warn' : ''}`}>{busy === (m.id || m.name) ? t('agent.mcp.checkingShort') : m.desc}</span>
+            {canAct && m.enabled && <IconButton label={t('agent.mcp.reconnect', { name: m.name })} busy={busy === (m.id || m.name)} busyLabel={t('agent.mcp.reconnecting')} disabled={!!busy && busy !== (m.id || m.name)} onClick={() => act('reconnect', m)}><Icon.Refresh size={14} /></IconButton>}
+            {canAct && m.canToggle && <Toggle checked={m.enabled} label={t('agent.mcp.turnOn', { name: m.name })} disabled={!!busy} onChange={(v) => act('toggle', m, v)} />}
           </div>
           {m.login && (
             <div className="mcp-login">
-              <span>{aiLabelOf(ai)} 앱이나 터미널에서 로그인해 주세요.</span>
-              {canAct && <button type="button" className="link-btn" onClick={() => login(m)}><Icon.Out size={13} />터미널에서 열기</button>}
+              <span>{t('agent.mcp.signIn', { name: aiLabelOf(ai) })}</span>
+              {canAct && <button type="button" className="link-btn" onClick={() => login(m)}><Icon.Out size={13} />{t('agent.mcp.openTerminal')}</button>}
             </div>
           )}
         </div>
       ))}
-      {more && rows.length > LIST_FIRST && <button type="button" className="link-btn sinfo-more" onClick={() => setAll(!all)}>{all ? '접기' : `${(rows.length - LIST_FIRST).toLocaleString('ko-KR')}개 더 보기`}</button>}
+      {more && rows.length > LIST_FIRST && <button type="button" className="link-btn sinfo-more" onClick={() => setAll(!all)}>{all ? t('agent.mcp.less') : t('agent.mcp.more', { n: (rows.length - LIST_FIRST).toLocaleString(locale) })}</button>}
     </>
   );
 }

@@ -1,5 +1,6 @@
 // 즐겨찾는 대화 그룹(왼쪽 대화 칸의 칩)의 순수 함수. 저장 모양은 electron/chatGroups.mjs. 시험: test/chatGroups.test.mjs
 import { ALL_GROUP, GROUP_MAX, GROUP_NAME_MAX, cleanChatGroups } from '../../electron/chatGroups.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 export { ALL_GROUP, GROUP_MAX, GROUP_NAME_MAX, cleanChatGroups };
 
@@ -47,11 +48,11 @@ export function mergeGroupRooms(group, list, picked, kindOf = () => null) {
  */
 export function groupNameProblem(groups, name, exceptId = null, { list = null, kindOf = () => null } = {}) {
   const n = collapse(name);
-  if (!n) return '그룹 이름을 입력해 주세요.';
-  if (n.length > GROUP_NAME_MAX) return `그룹 이름은 ${GROUP_NAME_MAX}자까지예요.`;
+  if (!n) return t('chat.group.nameEmpty');
+  if (n.length > GROUP_NAME_MAX) return t('chat.group.nameMax', { max: GROUP_NAME_MAX });
   const lists = list == null ? null : [].concat(list);
   const together = (g) => !lists || groupLists(g, kindOf).some((k) => lists.includes(k));
-  if (n === ALL_GROUP || groups.some((g) => g.id !== exceptId && g.name === n && together(g))) return '같은 이름의 그룹이 있어요.';
+  if (n === ALL_GROUP || n === t('nav.allGroups') || groups.some((g) => g.id !== exceptId && g.name === n && together(g))) return t('chat.group.nameDup');
   return '';
 }
 

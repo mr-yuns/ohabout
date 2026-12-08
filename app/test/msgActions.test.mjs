@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { messageActions, selectedTextIn } from '../src/lib/msgActions.js';
+import { readKoSource } from './koSource.mjs';
 
 const ids = (list) => list.map((a) => a.id);
 
@@ -78,7 +79,7 @@ test('IconButton: 브라우저 title 대신 말풍선(Tip)으로 감싸고, 이�
 });
 
 test('글의 동작 줄(구조): 아이콘은 messageActions 의 bar 로만 그리고, ⋯ 는 more 가 있을 때만, 오른쪽 클릭·메뉴 키는 모든 동작 메뉴', () => {
-  const src = fs.readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
+  const src = readKoSource(new URL('../src/components/Message.jsx', import.meta.url), 'utf8'); // 번역 키를 한국어 원문으로 풀어 읽음
   const bar = src.slice(src.indexOf('<div className="msg-actions"'), src.indexOf('</div>', src.indexOf('<div className="msg-actions"')));
   assert.match(bar, /acts\.bar\.map\(/);
   assert.match(bar, /acts\.more\.length > 0 && \(\s*<IconButton data-act="more" label="더 보기" aria-haspopup="menu"/);

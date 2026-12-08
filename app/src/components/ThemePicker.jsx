@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Seg, radioKeys, radioTabs } from '../ui.jsx';
-import { ACCENT_ADJUSTED_NOTE, ACCENT_CUSTOM_LABEL, ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '../../core/accent.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
+import { useT } from '../lib/i18n.jsx';
+import { ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHexColor } from '../../core/accent.mjs';
 
 // 테마(docs/design/principles.md 2장): 밝기와 강조색(정해 둔 9종 + 직접 고르기). 계정에 저장해 폰과 함께 씁니다(core/settings.mjs 의 theme).
 // 설정 › 화면과 왼쪽 막대의 테마 단추(Rail.jsx ThemeButton)가 같은 부품을 씁니다. 색 계산은 core/accent.mjs(폰과 같은 함수).
-export const THEME_MODE_OPTIONS = [{ value: 'system', label: '시스템' }, { value: 'light', label: '밝게' }, { value: 'dark', label: '어둡게' }];
+// 이름표는 읽을 때마다 현재 언어로 만듭니다(getter).
+export const THEME_MODE_OPTIONS = ['system', 'light', 'dark'].map((value) => ({ value, get label() { return tNow(`settings.mode.${value}`); } }));
 // 막대의 테마 창은 밝게·어둡게 둘만 고르고 시스템은 "Mac 설정을 따르기" 체크로 둬요.
 export const THEME_SHOWN_OPTIONS = THEME_MODE_OPTIONS.filter((o) => o.value !== 'system');
-export const ACCENT_OPTIONS = [...ACCENT_PRESETS, { value: 'custom', label: ACCENT_CUSTOM_LABEL }];
+export const ACCENT_OPTIONS = [...ACCENT_PRESETS.map((p) => p.value), 'custom'].map((value) => ({ value, get label() { return tNow(`settings.accent.${value}`); } }));
 
 const hexOf = (text) => { const t = String(text || '').trim().replace(/^#/, ''); return /^[0-9a-f]{6}$/i.test(t) ? `#${t.toLowerCase()}` : ''; };
 
@@ -16,6 +19,7 @@ const hexOf = (text) => { const t = String(text || '').trim().replace(/^#/, '');
  * 직접 고르기를 고르면 아래에 색 고르개·16진 값·밝게/어둡게 미리보기가 나오고, 읽기 어려운 색은 조금 옮겨 그리며 그 사실을 알려요.
  */
 export function AccentPicker({ value, custom, onChange }) {
+  const { t } = useT();
   const tabAt = radioTabs(ACCENT_OPTIONS.map((o) => o.value === value));
   const saved = isHexColor(custom) ? custom : DEFAULT_CUSTOM_ACCENT;
   const on = value === 'custom';
@@ -39,7 +43,7 @@ export function AccentPicker({ value, custom, onChange }) {
   });
   return (
     <div className="accent-wrap">
-      <div className="accent-picker" role="radiogroup" aria-label="강조색" onKeyDown={radioKeys}>
+      <div className="accent-picker" role="radiogroup" aria-label={t('settings.accent.label')} onKeyDown={radioKeys}>
         {ACCENT_OPTIONS.map((o, i) => (
           <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={tabAt(i)} className={`accent-swatch accent-${o.value}`} style={o.value === 'custom' ? { '--c': color } : undefined} title={o.label} aria-label={o.label}
             onClick={() => (o.value === 'custom' ? pick(color) : onChange({ accent: o.value }))} />
@@ -47,12 +51,12 @@ export function AccentPicker({ value, custom, onChange }) {
       </div>
       {on ? (
         <div className="accent-edit">
-          <label className="accent-pick" title="색 선택"><input ref={pickerRef} type="color" value={color} aria-label="색 선택" onChange={(e) => preview(e.target.value.toLowerCase())} /></label>
+          <label className="accent-pick" title={t('settings.accent.pick')}><input ref={pickerRef} type="color" value={color} aria-label={t('settings.accent.pick')} onChange={(e) => preview(e.target.value.toLowerCase())} /></label>
           <span className="accent-hash" aria-hidden="true">#</span>
-          <input className={`input accent-hex${text && !hexOf(text) ? ' bad' : ''}`} type="text" value={text} maxLength={7} spellCheck={false} aria-label="16진 색 값" aria-invalid={!!text && !hexOf(text)} placeholder="e0527a"
+          <input className={`input accent-hex${text && !hexOf(text) ? ' bad' : ''}`} type="text" value={text} maxLength={7} spellCheck={false} aria-label={t('settings.accent.hex')} aria-invalid={!!text && !hexOf(text)} placeholder="e0527a"
             onChange={(e) => { setText(e.target.value); const h = hexOf(e.target.value); if (h) preview(h); }} onBlur={commitText} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitText(); } }} />
           <span className="accent-preview" aria-hidden="true"><i style={{ background: result.light }} /><i style={{ background: result.dark }} /></span>
-          {result.adjusted ? <span className="accent-note" role="status">{ACCENT_ADJUSTED_NOTE}</span> : null}
+          {result.adjusted ? <span className="accent-note" role="status">{t('settings.accent.adjusted')}</span> : null}
         </div>
       ) : null}
     </div>

@@ -4,6 +4,8 @@
 //   node scripts/ui-shot.mjs --scenes scenes.json --out ./shots [--only home,room] [--keep-open] [--auth 1] [--safe-area device]
 //   --env FAKE_MAC=1: 켜진 Mac 이 있는 것처럼 폰 다리(room.remote)의 AI에게 묻기·메시지 찾기 요청(ask.*)을 가짜로 받아요(디버그 묶음 전용). 장면 칸의 eval 로 window.__fake({ mac, agent, ask: 'answer'|'loading'|'error' }) 를 바꾸면 그 상태를 그려요.
 //   장면 칸 "safeArea": "device"(59/34) | "compare"(47/21): 그 장면만 안전 영역을 다르게(--safe-area 보다 우선).
+//   --lang ko|en: 앱 언어("나" 탭의 언어 고르기와 같은 값). 첫 그리기부터 그 언어(기기에 남기는 마지막 언어 ohabout.locale.last)이고, 로그인 뒤에는 계정 설정(language)도 같은 값. 단추 글자는 { "click": { "ko": "…", "en": "…" } } · { "click": { "key": "사전.키" } } 로 쓰고, 한국어 문자열은 en 에서 같은 키의 영어 글로 자동 변환(app/scripts/shotLang.mjs).
+//   --audit: 장면마다 찍은 뒤 화면을 검사해 <out>/audit.json 에 씀(영어인데 남은 한글·잘린 글·화면 밖 요소). 장면 칸 "audit": false 면 건너뜀. 장면 칸 "auth": true 인 장면만 --auth 1 일 때, 아닌 것만 평소에 찍어요(통합 장면 파일용).
 //   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
 //   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
@@ -35,6 +37,8 @@ import { build } from 'vite';
 import { createRoomServer } from '../../server/src/server.js';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
 import { seedSettingsExtras } from '../../app/scripts/shotExtras.mjs';
+import { auditExpr, labeler, localize } from '../../app/scripts/shotLang.mjs';
+import { createI18n } from '../../app/core/i18n/index.mjs';
 
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SETTLE = 450;
@@ -43,9 +47,10 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
 const args = process.argv.slice(2);
-const opt = { scenes: '', out: '', only: '', keepOpen: false, auth: '', world: '', 'safe-area': '' }; // world: empty = 채널·다이렉트 메시지가 없는 계정(메모는 그대로)
+const opt = { scenes: '', out: '', only: '', keepOpen: false, audit: false, lang: '', auth: '', world: '', 'safe-area': '' }; // world: empty = 채널·다이렉트 메시지가 없는 계정(메모는 그대로)
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--keep-open') opt.keepOpen = true;
+  else if (args[i] === '--audit') opt.audit = true;
   else if (args[i].startsWith('--')) opt[args[i].slice(2)] = args[++i];
 }
 if (!opt.scenes || !opt.out) {
@@ -59,7 +64,7 @@ const SAFE_DEFAULT = opt['safe-area'] === 'device' ? 'device' : 'compare';
 let SAFE = SAFE_BY[SAFE_DEFAULT];
 const scenes = JSON.parse(readFileSync(resolve(opt.scenes), 'utf8'));
 const only = opt.only ? new Set(opt.only.split(',')) : null;
-const picked = scenes.filter((scene) => !only || only.has(scene.name));
+const picked = scenes.filter((scene) => (!!scene.auth === !!opt.auth) && (!only || only.has(scene.name)));
 if (!picked.length) { console.error('찍을 장면이 없어요.'); process.exit(2); }
 mkdirSync(resolve(opt.out), { recursive: true });
 
@@ -84,6 +89,7 @@ const FAKE_MAC = `(async () => {
   const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
   const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
   const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true };
+  const LIMIT = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(opt.lang || 'ko').t(`agents.limit.${k}`)])))};
   const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
   // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
   const SOLO_ROWS = [['claude', '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', 'real-shop', sessAt(17, 11), {}], ['claude', 'UI/UX 디자인 및 기능 개선', 'workspace', sessAt(16, 35), { busy: true }], ['codex', 'cart.js 줄 수만 숫자로 알려 줘', 'real-shop', sessAt(15, 54), { unread: true }], ['kiro', 'src/cart.js 의 total 에 수량(qty)을 곱하게 고치고 테스트 추가해 줘', 'real-shop', sessAt(15, 30), { unread: true }],
@@ -140,6 +146,11 @@ const FAKE_MAC = `(async () => {
         { id: 'ap1', kind: 'approval', approvalId: 'ap1', tool: 'Bash', summary: '테스트를 다시 돌려 고친 곳을 확인해요', state: 'pending' }] } };
     }
     if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
+    // 사용 한도(remoteLimits.mjs 의 모양): 연결한 플랫폼 모두, 한도를 읽을 곳이 없는 Kiro·Gemini CLI 는 빈 목록("한도를 볼 수 없어요"). 이름표는 Mac 언어의 사전 글
+    if (op === 'limits') return { warnAt: 80, platforms: [
+      { id: 'claude', name: 'Claude Code', source: true, limits: [{ label: LIMIT.fiveHour, used: 42, resetsAt: at(15, 20) }, { label: LIMIT.weekly, used: 18, resetsAt: at(9, 0, -2) }] },
+      { id: 'codex', name: 'Codex', source: true, limits: [{ label: LIMIT.fiveHour, used: 85, resetsAt: at(13, 0) }, { label: LIMIT.weekly, used: 31, resetsAt: at(9, 0, -4) }] },
+      { id: 'kiro', name: 'Kiro', source: false, limits: [] }, { id: 'gemini', name: 'Gemini CLI', source: false, limits: [] }] };
     if (op === 'ws.info') return { workspace: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, ready: 'ok' };
     if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
@@ -155,7 +166,7 @@ const FAKE_MAC = `(async () => {
   return 'fake mac';
 })()`;
 
-async function until(check, description, ms = 25000) {
+async function until(check, description, ms = Number(process.env.SHOT_WAIT_MS) || 25000) { // SHOT_WAIT_MS: 못 찾는 단추를 기다리는 시간(장면 고칠 때 짧게)
   const end = Date.now() + ms;
   let last;
   while (Date.now() < end) {
@@ -278,7 +289,8 @@ try {
   await emulate([390, 844], 'light');
 
   const css = (selector) => JSON.stringify(selector);
-  const label = (text, scope, includes) => `[...document.querySelectorAll(${css(scope)})].find((el) => el.getBoundingClientRect().width && [el.innerText?.trim(), el.innerText?.trim().split('\\n')[0].trim(), el.ariaLabel, el.title].some((s) => ${includes ? `s?.includes(${css(text)})` : `s === ${css(text)}`}))`;
+  const L = labeler(opt.lang || 'ko'); // 글자 지정 → 후보 글들(언어마다)
+  const label = (text, scope, includes) => `[...document.querySelectorAll(${css(scope)})].find((el) => el.getBoundingClientRect().width && [el.innerText?.trim(), el.innerText?.trim().split('\\n')[0].trim(), el.ariaLabel, el.title].some((s) => ${includes ? `${css(L(text))}.some((c) => s?.includes(c))` : `${css(L(text))}.includes(s)`}))`;
   async function tap(find, description) {
     const point = await until(async () => {
       const hit = await read(`(() => {
@@ -345,7 +357,7 @@ const steps = async (list) => {
     for (const step of list) {
       if (step.click) await tap(label(step.click, step.scope || 'button', step.includes), step.click);
       else if (step.clickIf) { // 있을 때만 탭(앞 장면이 남긴 모양을 닫는 용도)
-        const there = await read(`[...document.querySelectorAll(${css(step.scope || 'button')})].some((el) => el.getBoundingClientRect().width && [el.innerText?.trim(), el.ariaLabel, el.title].some((s) => typeof s === 'string' && s.includes(${css(step.clickIf)})))`);
+        const there = await read(`[...document.querySelectorAll(${css(step.scope || 'button')})].some((el) => el.getBoundingClientRect().width && [el.innerText?.trim(), el.ariaLabel, el.title].some((s) => typeof s === 'string' && ${css(L(step.clickIf))}.some((c) => s.includes(c))))`);
         if (there) await tap(label(step.clickIf, step.scope || 'button', true), step.clickIf);
       }
       else if (step.clickCss) await tap(`document.querySelectorAll(${css(step.clickCss)})[${step.nth || 0}]`, step.clickCss);
@@ -355,7 +367,7 @@ const steps = async (list) => {
       else if (step.eval) { const value = await read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), '=>', JSON.stringify(value)); }
       else if (step.has) await has(step.has);
       else if (step.wait) await delay(step.wait);
-      else if (step.fiber) { const r = await read(SET_FIBER(step.fiber)); if (r !== 'ok') throw new Error('상태 지정 실패: ' + r); }
+      else if (step.fiber) { const r = await read(SET_FIBER(localize(step.fiber, opt.lang || 'ko'))); if (r !== 'ok') throw new Error('상태 지정 실패: ' + r); }
       else if (step.stop) { await room.close().catch(() => {}); }
       else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
       await delay(SETTLE);
@@ -372,7 +384,18 @@ const steps = async (list) => {
     fixSvcRuns(room.db);
     // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
     room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
+    // 안전 실행 상태 표(설정 › 봇): Mac 이 계정 설정 botIsolation 에 올린 값(플랫폼 아이콘·긴 이름 줄 확인용)
+    if (process.env.FAKE_MAC === '1') {
+      const at = new Date().toISOString();
+      const platforms = [['claude', 'ok', '2.1.0'], ['codex', 'ok', '0.9.1'], ['kiro', 'stale', '1.2.0'], ['gemini', 'failed', ''], ['cursor', 'missing', ''], ['copilot', 'missing', '']].map(([id, state, version]) => ({ id, state, version, at, why: state === 'failed' ? 'x' : '' }));
+      room.db.prepare('INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value').run(room.db.prepare('SELECT id FROM users WHERE email = ?').get(world.me.email).id, 'botIsolation', JSON.stringify({ at, platforms }), at);
+    }
     console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
+  }
+  // 언어: 첫 그리기부터 그 언어로(기기에 남는 마지막 언어 = ui/locale.js 의 LAST_LOCALE_KEY). 로그인 뒤에는 계정 설정(language)이 같은 값이라 그대로 유지돼요.
+  if (opt.lang) {
+    await call('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('ohabout.locale.last', ${JSON.stringify(opt.lang)}); } catch {}` });
+    if (world) room.db.prepare('INSERT INTO user_settings (user_id, key, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value').run(room.db.prepare('SELECT id FROM users WHERE email = ?').get(world.me.email).id, 'language', JSON.stringify(opt.lang), new Date().toISOString());
   }
   await call('Page.navigate', { url: origin + '/' });
   await has('main');
@@ -392,6 +415,7 @@ const steps = async (list) => {
   // 장면 시작 전(실패한 뒤에도): 열려 있는 찾기 화면([취소])과 시트를 닫아, 앞 장면이 남긴 모양이 다음 장면을 막지 않게 합니다.
   const RESET_STEPS = [{ clickIf: '취소', scope: '.ms-cancel' }, { eval: "document.querySelectorAll('.sheet-cancel').forEach((b) => b.click())" }, { wait: 300 }];
   let failed = 0;
+  const audit = {};
   for (const scene of picked) {
     SAFE = SAFE_BY[scene.safeArea] || SAFE_BY[SAFE_DEFAULT];
     await emulate(scene.size || [390, 844], scene.theme);
@@ -403,7 +427,9 @@ const steps = async (list) => {
     const shot = await call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(file, Buffer.from(shot.data, 'base64'));
     console.log('저장:', file);
+    if (opt.audit && scene.audit !== false) audit[`${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}`] = await read(auditExpr({ lang: opt.lang || 'ko' })).catch((e) => ({ error: String(e.message || e) }));
   }
+  if (opt.audit) { let before = {}; try { before = JSON.parse(readFileSync(join(resolve(opt.out), 'audit.json'), 'utf8')); } catch {} writeFileSync(join(resolve(opt.out), 'audit.json'), JSON.stringify({ ...before, ...audit }, null, 1)); } // --only 로 일부만 다시 찍으면 앞서 남긴 결과에 합침
   if (failed) process.exitCode = 1;
   if (opt.keepOpen) { console.log(`서버 ${origin} 를 열어 둡니다. Ctrl+C 로 끝내세요.`); await new Promise(() => {}); }
 } finally {

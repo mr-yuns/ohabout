@@ -22,11 +22,13 @@
 //   PATCH  /api/svc-connect/jira/:연결 { prefix }                부르는 접두어 바꾸기
 //   GET    /api/svc-connect/jira/:연결/deliveries                최근 받은 호출 20개(이벤트·결과 코드만)
 //   GET    /api/svc-bots/:id/jira                                { connections, connectionId, hook, manual(손으로 만들 때: 주소·비밀값·관리자 안내 글), deliveries }
+import { keyedError } from '../keyedError.mjs';
 import crypto from 'node:crypto';
 import { verify } from '../hookPresets/verify.mjs';
 import { JIRA_HOOK_EVENTS, JIRA_PREFIX, adfText, cleanJiraRule, isJiraKey, isJiraPrefix, jiraCalls, jiraClassify, jiraEventText, jiraRuleSkip } from '../hookPresets/jira.mjs';
 import { HOOK_SECRET_SHOW_MS, apiFetch, clip, createDeliveries, createWaitNotes, iso, json, readBody, refuse, revealHookSecret, send, shownOf } from './extShared.js';
 import { createSafeFetch } from './safeFetch.js';
+import { noteText, noteValue, tOf } from './connText.mjs';
 
 export const JIRA_BODY_MAX = 5 * 1024 * 1024;
 export const JIRA_SEEN_MS = 24 * 3600e3;
@@ -35,8 +37,8 @@ const INFLIGHT_MAX = 16;
 export const JIRA_EMAIL_RETRY_MS = 3600e3; // 메일 잇기를 같은 계정에 다시 물어보는 간격
 const CLOUD_HOST_RE = /(^|\.)atlassian\.net$/i;
 const hostOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
-export const jiraHeader = (botName) => `🤖 ‘${clip(botName, 60)}’ · ohabout 서비스 봇`;
-const HEADER_RE = /^\s*🤖 ‘[^’\n]{0,60}’ · ohabout 서비스 봇/;
+export const jiraHeader = (botName) => `🤖 ‘${clip(botName, 60)}’ · ohabout 서비스 봇`; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+const HEADER_RE = /^\s*🤖 ‘[^’\n]{0,60}’ · ohabout 서비스 봇/; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
 
 /**
  * 사이트 주소 → { site, host, cloud }. https 만(http·이 컴퓨터 주소는 allowLocal: 시험·개발용 가짜 Jira). Data Center 는 앞 경로(/jira)를 받고,
@@ -44,13 +46,13 @@ const HEADER_RE = /^\s*🤖 ‘[^’\n]{0,60}’ · ohabout 서비스 봇/;
  */
 export function jiraBase(raw, flavor = '', { allowLocal = false } = {}) {
   let u;
-  try { u = new URL(String(raw || '').trim()); } catch { throw new Error('Jira 주소가 맞지 않아요.'); }
+  try { u = new URL(String(raw || '').trim()); } catch { throw keyedError('errors.jira_url_invalid'); }
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
-  if (u.protocol !== 'https:' && !(allowLocal && u.protocol === 'http:' && local)) throw new Error('Jira 주소는 https 로 시작해야 해요.');
-  if (u.username || u.password || u.search || u.hash) throw new Error('Jira 주소에는 사용자·물음표·# 을 넣지 않아요.');
+  if (u.protocol !== 'https:' && !(allowLocal && u.protocol === 'http:' && local)) throw keyedError('errors.jira_url_https');
+  if (u.username || u.password || u.search || u.hash) throw keyedError('errors.jira_url_parts');
   const cloud = flavor ? flavor === 'cloud' : /\.atlassian\.net$/i.test(u.hostname);
   const path = u.pathname.replace(/\/+$/, '');
-  if (cloud && path) throw new Error('Jira Cloud 주소는 경로 없이 https://<사이트>.atlassian.net 으로 넣어 주세요.');
+  if (cloud && path) throw keyedError('errors.jira_cloud_path');
   // key: 외부 계정 번호의 앞(<key>/<계정>). Data Center 는 한 호스트 아래 앞 경로가 다른 Jira 가 따로 있을 수 있어(/jira-a·/jira-b)
   // 앞 경로까지 묶어요. 그러지 않으면 다른 Jira 의 같은 사용자 이름(kim)이 이 Jira 의 kim 으로 이어진 사람이 돼요(fix-review 12).
   return { site: `${u.origin}${path}`, host: u.host.toLowerCase(), key: `${u.host.toLowerCase()}${cloud ? '' : path}`, cloud };
@@ -166,7 +168,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
   const connOf = (id) => { const c = id ? x.connect.connection(id) : null; return c && c.provider === 'jira' ? c : null; };
   const secretOf = (conn) => (conn ? x.connect.openConnectionSecret(conn.id) : null);
   const commentBody = (s, botName, text) => {
-    const full = `${jiraHeader(botName || '서비스 봇')}\n\n${text}`;
+    const full = `${jiraHeader(botName || '서비스 봇')}\n\n${text}`; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     return s.cloud ? toAdf(full) : toWiki(full);
   };
   const wait = createWaitNotes({
@@ -196,12 +198,12 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
 
   /** Jira REST(연결 토큰). path 는 /rest/api/<판> 뒤. 401 이면 연결을 "다시 로그인 필요"로 */
   async function asConn(conn, method, path, body, s = secretOf(conn), root = '') {
-    if (!s?.token) throw Object.assign(new Error('Jira 토큰이 없어요.'), { status: 409 });
+    if (!s?.token) throw keyedError('errors.jira_no_token', undefined, { status: 409 });
     const url = `${s.site}${root || `/rest/api/${s.cloud ? 3 : 2}`}${path}`;
     try {
       return await apiFetch(netFetch, url, { method, headers: { Authorization: authOf(s) }, body, label: 'Jira', clock: x.clock });
     } catch (e) {
-      if (e?.status === 401) x.connect.setConnectionState(conn.id, 'needs_action', 'Jira 가 토큰을 거절했어요. 토큰을 바꿔 주세요.');
+      if (e?.status === 401) x.connect.setConnectionState(conn.id, 'needs_action', noteValue('server.note.jira_token_rejected'));
       throw e;
     }
   }
@@ -215,31 +217,31 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
     const s = { site: base.site, cloud: base.cloud, email, token };
     let me;
     try { me = await apiFetch(netFetch, `${base.site}/rest/api/${base.cloud ? 3 : 2}/myself`, { headers: { Authorization: authOf(s) }, label: 'Jira', clock: x.clock }); } catch (e) {
-      throw new x.HttpError(400, 'jira_token_check_failed', e?.status === 401 || e?.status === 403 ? 'Jira 가 이 토큰을 받지 않았어요. 메일·토큰을 다시 확인해 주세요.' : 'Jira 에 닿지 못했어요. 주소를 확인해 주세요.');
+      throw new x.HttpError(400, 'jira_token_check_failed', e?.status === 401 || e?.status === 403 ? 'errors.jira_token_check_failed' : 'errors.jira_token_check_failed_2');
     }
     const id = String(me?.accountId || me?.key || me?.name || '');
-    if (!id) throw new x.HttpError(400, 'jira_token_check_failed', 'Jira 사용자 정보를 받지 못했어요.');
+    if (!id) throw new x.HttpError(400, 'jira_token_check_failed', 'errors.jira_token_check_failed_3');
     return { id: id.slice(0, 128), name: clip(me.displayName || me.name, 100), email: clip(me.emailAddress, 200) };
   }
   /** 사람이 넣은 사이트 주소: 모양(jiraBase) + 내부 주소가 아닌지(DNS 를 풀어 봄) */
   async function baseOf(site, flavor) {
     let base;
-    try { base = jiraBase(site, flavor === 'cloud' || flavor === 'dc' ? flavor : '', { allowLocal }); } catch (e) { throw new x.HttpError(400, 'bad_jira_url', e.message); }
-    try { await netFetch.check(base.site); } catch (e) { throw new x.HttpError(400, e?.blocked ? 'svc_url_blocked' : 'bad_jira_url', e?.blocked ? e.message : 'Jira 주소의 이름을 찾지 못했어요.'); }
+    try { base = jiraBase(site, flavor === 'cloud' || flavor === 'dc' ? flavor : '', { allowLocal }); } catch (e) { throw new x.HttpError(400, 'bad_jira_url', e.key || e.message, undefined, e.params); }
+    try { await netFetch.check(base.site); } catch (e) { throw new x.HttpError(400, e?.blocked ? 'svc_url_blocked' : 'bad_jira_url', e?.blocked ? e.key || e.message : 'errors.bad_jira_url', undefined, e?.blocked ? e.params : undefined); }
     return base;
   }
   async function saveConn(user, b) {
     const base = await baseOf(b.site, b.flavor);
     const token = String(b.token ?? '').trim();
-    if (!/^[A-Za-z0-9_\-.=+/:]{16,400}$/.test(token)) throw new x.HttpError(400, 'bad_token', 'Jira 토큰을 그대로 붙여 넣어 주세요.');
+    if (!/^[A-Za-z0-9_\-.=+/:]{16,400}$/.test(token)) throw new x.HttpError(400, 'bad_token', 'errors.bad_token_3');
     const email = String(b.email ?? '').trim();
-    if (base.cloud && !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(email)) throw new x.HttpError(400, 'bad_email', 'Jira Cloud 는 Atlassian 계정 메일과 API 토큰이 함께 필요해요.');
+    if (base.cloud && !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(email)) throw new x.HttpError(400, 'bad_email', 'errors.bad_email_3');
     const prefix = b.prefix === undefined || b.prefix === '' ? undefined : String(b.prefix).trim();
-    if (prefix !== undefined && !isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', '접두어는 / 같은 기호나 영문으로 시작하는 20자 안의 낱말이에요(예: /ohabout).');
+    if (prefix !== undefined && !isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', 'errors.bad_prefix');
     const cur = b.id != null ? x.connect.connection(Number(b.id)) : null;
-    if (b.id != null && (!cur || cur.provider !== 'jira' || cur.owner_id !== user.id)) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    if (b.id != null && (!cur || cur.provider !== 'jira' || cur.owner_id !== user.id)) throw new x.HttpError(404, 'no_connection', 'errors.no_connection_2');
     const prev = cur ? secretOf(cur) : null;
-    if (cur && prev && jiraKey(prev) && jiraKey(prev) !== base.key) throw new x.HttpError(400, 'jira_host_changed', '토큰 바꾸기는 같은 Jira 사이트에서만 해요. 다른 사이트면 연결을 새로 더해 주세요.');
+    if (cur && prev && jiraKey(prev) && jiraKey(prev) !== base.key) throw new x.HttpError(400, 'jira_host_changed', 'errors.jira_host_changed');
     const me = await checkToken(base, { email, token });
     const id = x.connect.saveConnection({
       id: cur?.id ?? null, scope: 'user', ownerId: user.id, provider: 'jira', baseUrl: base.site, extAccount: me.name, label: base.host, state: 'ok', expiresAt: null,
@@ -260,16 +262,16 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
   const inUse = (connId) => [...new Set(q.scopesInUse.all(connId).flatMap((r) => json(r.scopes, [])))].filter(isJiraKey).sort();
   const jql = (connId) => { const keys = inUse(connId); return keys.length ? `project in (${keys.join(', ')})` : ''; };
   const hookBody = (conn, s) => ({
-    name: `ohabout 서비스 봇 · ${clip(x.connect.serverInfo().publicUrl.replace(/^https?:\/\//, ''), 60)} · ${conn.id}`, url: hookUrl(conn.id), events: JIRA_HOOK_EVENTS,
+    name: `ohabout 서비스 봇 · ${clip(x.connect.serverInfo().publicUrl.replace(/^https?:\/\//, ''), 60)} · ${conn.id}`, url: hookUrl(conn.id), events: JIRA_HOOK_EVENTS, // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     filters: { 'issue-related-events-section': jql(conn.id) }, excludeBody: false, secret: s.hookSecret,
   });
   /** 사이트에 웹훅을 만들거나(거르기 JQL 을) 고쳐요. 관리자가 아니면 manual */
-  async function ensureHook(conn) {
+  async function ensureHook(conn, locale) {
     const s = secretOf(conn);
     const t = x.clock();
     const cur = q.hook.get(conn.id);
     // 손으로 만들 차례이거나, 손으로 만든 웹훅이 이미 받고 있으면(번호 없이 ok) 그대로 둬요(겹쳐 만들지 않게)
-    if (cur?.state === 'manual' || (cur?.state === 'ok' && !cur.hook_id)) return hookOut(cur);
+    if (cur?.state === 'manual' || (cur?.state === 'ok' && !cur.hook_id)) return hookOut(cur, locale);
     try {
       if (cur?.hook_id) {
         await asConn(conn, 'PUT', `/webhook/${encodeURIComponent(cur.hook_id)}`, hookBody(conn, s), s, '/rest/webhooks/1.0');
@@ -281,34 +283,35 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
       }
     } catch (e) {
       const manual = [401, 403, 404].includes(e?.status);
-      q.putHook.run(conn.id, '', manual ? 'manual' : 'failed', manual ? '이 토큰은 Jira 관리자가 아니라 웹훅을 만들 수 없어요.' : `웹훅을 만들지 못했어요(${e?.status || '연결'}).`, t, t);
+      q.putHook.run(conn.id, '', manual ? 'manual' : 'failed', noteValue(manual ? 'server.note.jira_hook_manual' : e?.status ? 'server.note.hook_failed' : 'server.note.hook_failed_conn', manual || !e?.status ? undefined : { status: e.status }), t, t);
     }
-    return hookOut(q.hook.get(conn.id));
+    return hookOut(q.hook.get(conn.id), locale);
   }
-  const hookOut = (h) => (h ? { state: h.state, error: h.error, lastEventAt: iso(h.last_event_at), createdAt: iso(h.created_at) } : null);
+  const hookOut = (h, locale) => (h ? { state: h.state, error: noteText(h.error, locale), lastEventAt: iso(h.last_event_at), createdAt: iso(h.created_at) } : null);
   /**
    * 손으로 만들 때 안내(주인에게만): 주소·비밀값·Jira 관리자에게 보낼 글·자동화 헤더.
    * 비밀값은 처음 보여 줄 때부터 10분만 보여요(그 뒤로는 secretHidden, 다시 보려면 POST …/secret 로 새로 만듦. 보안 검토 14번).
    */
-  function manualOf(conn) {
+  function manualOf(conn, locale) {
+    const t = tOf(locale);
     const s = secretOf(conn);
     const show = revealHookSecret(x, conn, s);
     const secret = show ? s.hookSecret : '';
     const keys = inUse(conn.id);
     const url = hookUrl(conn.id);
     const adminText = [
-      'Jira 설정 › 시스템 › 웹훅에서 웹훅을 하나 만들어 주세요.',
-      `· URL: ${url}`, `· 비밀값(Secret): ${secret || '(처음 한 번만 보여 줘요. ohabout 에서 비밀값을 새로 만든 뒤 그 값을 넣어 주세요)'}`, '· 이벤트: 이슈 생성됨 · 이슈 업데이트됨 · 댓글 생성됨',
-      keys.length ? `· JQL: project in (${keys.join(', ')})` : '', 'ohabout 서비스 봇이 이 주소로 이슈·댓글 알림을 받아요.',
+      t('server.jiraHook.head'),
+      `· URL: ${url}`, secret ? t('server.jiraHook.secret', { secret }) : t('server.jiraHook.secretHidden'), t('server.jiraHook.events'),
+      keys.length ? `· JQL: project in (${keys.join(', ')})` : '', t('server.jiraHook.note'),
     ].filter(Boolean).join('\n');
     return { url, secret, secretHidden: !show, connectionId: conn.id, header: 'X-Ohabout-Secret', events: JIRA_HOOK_EVENTS, jql: keys.length ? `project in (${keys.join(', ')})` : '', adminText };
   }
 
   // ---------- 공급자 모양
 
-  const how = (bot, conn) => {
+  const how = (bot, conn, t) => {
     const s = conn ? secretOf(conn) : null;
-    return [`${prefixOf(s)} ${bot.handle} 할 말`, `@${bot.handle} 할 말`, `라벨 ohabout:${bot.handle}`];
+    return [t('server.how.prefixed', { prefix: prefixOf(s), handle: bot.handle }), t('server.how.mention', { handle: bot.handle }), t('server.how.label', { handle: bot.handle })];
   };
   function status(bot, k, conn) {
     if (!conn) return '';
@@ -316,29 +319,29 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
   }
   function checkScopes({ scopes }) {
     const bad = scopes.find((p) => !isJiraKey(p));
-    if (bad) throw new x.HttpError(400, 'bad_project', `Jira 프로젝트 키가 맞지 않아요: ${clip(bad, 40)}`);
+    if (bad) throw new x.HttpError(400, 'bad_project', 'errors.bad_project_3', undefined, { clip: clip(bad, 40) });
   }
   async function verifyScopes({ scopes, connection }) {
     checkScopes({ scopes });
     for (const key of scopes.slice(0, 50)) {
       try { await asConn(connection, 'GET', `/project/${encodeURIComponent(key)}`); } catch (e) {
-        throw new x.HttpError(400, 'jira_project_unreachable', e?.status === 404 || e?.status === 403 ? `이 토큰으로 닿지 않는 Jira 프로젝트예요: ${clip(key, 40)}` : 'Jira 에서 프로젝트를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.');
+        throw new x.HttpError(400, 'jira_project_unreachable', e?.status === 404 || e?.status === 403 ? 'errors.jira_project_unreachable' : 'errors.jira_project_unreachable_2', undefined, { clip: clip(key, 40) });
       }
     }
     return true;
   }
-  async function afterScopes({ connection, prevConnectionId }) {
-    const hook = connection?.provider === 'jira' ? await ensureHook(connection) : null;
+  async function afterScopes({ connection, prevConnectionId, locale }) {
+    const hook = connection?.provider === 'jira' ? await ensureHook(connection, locale) : null;
     const old = prevConnectionId && prevConnectionId !== connection?.id ? connOf(prevConnectionId) : null;
     if (old && q.hook.get(old.id)?.hook_id) await ensureHook(old).catch(() => {});
-    return { hook, ...(hook?.state === 'manual' ? { manual: manualOf(connection) } : {}) };
+    return { hook, ...(hook?.state === 'manual' ? { manual: manualOf(connection, locale) } : {}) };
   }
   const outKey = (ref) => `conn:${ref?.connectionId || ''}`;
 
   async function reply({ connection, ref, body, botName, runId }) {
     const conn = connOf(connection?.id);
     const t = ref?.target || {};
-    if (!conn || !t.key) throw Object.assign(new Error('답할 Jira 이슈가 없어요.'), { status: 409 });
+    if (!conn || !t.key) throw keyedError('errors.jira_no_issue', undefined, { status: 409 });
     const s = secretOf(conn);
     const waitPost = wait.waitPostOf(runId);
     let postId;
@@ -387,13 +390,13 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
   async function hook(req, res, [connIdText]) {
     const conn = connOf(Number(connIdText));
     // 없는 연결은 본문을 읽지 않고 서명이 틀린 것과 같은 401(보안 검토 7번)
-    if (!conn) { res.setHeader('Connection', 'close'); return refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.'); }
-    if (Number(req.headers['content-length']) > JIRA_BODY_MAX) { res.setHeader('Connection', 'close'); return refuse(res, 413, 'too_large', '본문이 너무 커요.'); }
-    if (inflight >= INFLIGHT_MAX) return refuse(res, 503, 'busy', '잠시 뒤에 다시 보내 주세요.');
+    if (!conn) { res.setHeader('Connection', 'close'); return refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.'); } // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    if (Number(req.headers['content-length']) > JIRA_BODY_MAX) { res.setHeader('Connection', 'close'); return refuse(res, 413, 'too_large', '본문이 너무 커요.'); } // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    if (inflight >= INFLIGHT_MAX) return refuse(res, 503, 'busy', '잠시 뒤에 다시 보내 주세요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     inflight += 1;
     let body;
     try { body = await readBody(req, JIRA_BODY_MAX); } finally { inflight -= 1; }
-    if (body === null) { res.setHeader('Connection', 'close'); return refuse(res, 413, 'too_large', '본문이 너무 커요.'); }
+    if (body === null) { res.setHeader('Connection', 'close'); return refuse(res, 413, 'too_large', '본문이 너무 커요.'); } // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     try {
       const s = secretOf(conn);
       const t = x.clock();
@@ -403,14 +406,14 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
       for (const secret of secrets) {
         if (await verify({ source: 'jira', secret }, req.headers, body, t) || await verify({ source: 'generic-secret', secret }, req.headers, body, t)) { ok = true; break; }
       }
-      if (!ok) return refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.');
+      if (!ok) return refuse(res, 401, 'bad_signature', '서명이 맞지 않아요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
       const delivery = clip(req.headers['x-atlassian-webhook-identifier'] || req.headers['x-request-id'], 100) || crypto.randomUUID();
       const hash = crypto.createHash('sha256').update(body).digest('base64url');
       if (deliveries.seen(conn.id, delivery, hash, t - JIRA_SEEN_MS)) return send(res, 200, { duplicate: true });
       let value;
       try { value = JSON.parse(body.toString('utf8')); } catch {
         deliveries.add(delivery, conn.id, hash, '', 400, 'bad_json', t);
-        return refuse(res, 400, 'bad_json', 'JSON 형식이 아니에요.');
+        return refuse(res, 400, 'bad_json', 'JSON 형식이 아니에요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
       }
       deliveries.add(delivery, conn.id, hash, clip(value?.webhookEvent, 60), 202, '', t);
       send(res, 202, { accepted: true });
@@ -493,12 +496,12 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
       return { result: 'project', bot: bot.id };
     }
     const context = [
-      { author: '?', text: `이슈 ${ev.key}${ev.issueType ? ` [${ev.issueType}]` : ''} 제목: ${ev.title}${ev.status ? `\n상태: ${ev.status}` : ''}` },
+      { author: '?', text: `이슈 ${ev.key}${ev.issueType ? ` [${ev.issueType}]` : ''} 제목: ${ev.title}${ev.status ? `\n상태: ${ev.status}` : ''}` }, // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       ...(ev.event === 'comment' ? await contextOf(conn, ev) : []),
     ];
     const extUser = extUserOf(ev.sender);
     const ref = refOf(ev, conn);
-    const text = c.how === 'label' ? `라벨 ohabout:${c.handle} 을 붙여 불렀어요.` : c.ask || ev.text || '';
+    const text = c.how === 'label' ? `라벨 ohabout:${c.handle} 을 붙여 불렀어요.` : c.ask || ev.text || ''; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     const r = x.connect.receive({
       provider: 'jira', connection: conn, bot, kind: 'call', extUser, ref, depth: ev.sender?.bot ? 1 : 0, fromBot: !!ev.sender?.bot,
       payload: { source: 'jira', kind: 'call', event: c.how === 'label' ? 'label.bot' : 'mention', text, context, extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url } },
@@ -532,12 +535,12 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         out.push(last);
         continue;
       }
-      const { text, rawText } = jiraEventText(hit);
+      const { text, rawText, rawL10n } = jiraEventText(hit);
       const extUser = extUserOf(hit.sender);
       const ref = refOf(hit, conn);
       const r = x.connect.receive({
         provider: 'jira', connection: conn, bot, triggerId: t.id, kind: 'event', extUser, ref, fromBot: !!hit.sender?.bot && hit.event === 'comment',
-        payload: { source: 'jira', kind: 'event', event: hit.event, text, context: [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText },
+        payload: { source: 'jira', kind: 'event', event: hit.event, text, context: [], extUser, ref: { thread: ref.thread, label: ref.label, url: ref.url }, rawText, rawL10n },
       });
       out.push(r.result);
     }
@@ -552,17 +555,17 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
 
   // ---------- 경로
 
-  function connRowOut(c) {
+  function connRowOut(c, locale) {
     const s = secretOf(c);
     const last = deliveries.last(c.id);
     return {
       id: c.id, host: c.label, site: c.base_url, account: c.ext_account, state: c.state, status: x.connect.connStatus(c, null, x.clock()), flavor: s?.cloud ? 'cloud' : 'dc',
-      email: s?.email || '', prefix: prefixOf(s), hook: hookOut(q.hook.get(c.id)), projects: inUse(c.id), lastDeliveryAt: iso(last?.at ?? null), lastDeliveryStatus: last?.status ?? null, lastError: c.last_error || '',
+      email: s?.email || '', prefix: prefixOf(s), hook: hookOut(q.hook.get(c.id), locale), projects: inUse(c.id), lastDeliveryAt: iso(last?.at ?? null), lastDeliveryStatus: last?.status ?? null, lastError: noteText(c.last_error, locale),
     };
   }
   const mineConn = (user, id) => {
     const c = connOf(Number(id));
-    if (!c || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', '연결을 찾을 수 없어요.');
+    if (!c || c.owner_id !== user.id) throw new x.HttpError(404, 'no_connection', 'errors.no_connection_2');
     return c;
   };
 
@@ -570,23 +573,23 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
     return [
       R('GET', '/api/svc-connect/jira', (req) => {
         const user = x.person(req);
-        return { usable: x.connect.serverInfo().usable, connections: q.connsOf.all(user.id).map(connRowOut), linked: q.jiraIds.all(user.id).map((i) => ({ extId: i.ext_id, label: i.label })) };
+        return { usable: x.connect.serverInfo().usable, connections: q.connsOf.all(user.id).map((c) => connRowOut(c, req.locale)), linked: q.jiraIds.all(user.id).map((i) => ({ extId: i.ext_id, label: i.label })) };
       }),
       R('POST', '/api/svc-connect/jira', async (req, b) => {
         const user = x.writer(req);
         const info = x.connect.serverInfo();
-        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', `서버 공개 주소를 먼저 고쳐 주세요. ${info.problem || ''}`.trim());
+        if (!info.usable) throw new x.HttpError(409, 'public_url_unusable', 'errors.public_url_unusable', undefined, { problemCode: info.problemCode, status: info.problemStatus });
         const id = await saveConn(user, b);
         if (b.id != null && q.hook.get(id)?.hook_id) await ensureHook(connOf(id));
-        return { connection: connRowOut(connOf(id)) };
+        return { connection: connRowOut(connOf(id), req.locale) };
       }),
       R('POST', '/api/svc-connect/jira/link', async (req, b) => {
         const user = x.writer(req);
         const base = await baseOf(b.site, b.flavor);
         let token = String(b.token ?? '').trim();
-        if (!/^[A-Za-z0-9_\-.=+/:]{16,400}$/.test(token)) throw new x.HttpError(400, 'bad_token', 'Jira 토큰을 그대로 붙여 넣어 주세요.');
+        if (!/^[A-Za-z0-9_\-.=+/:]{16,400}$/.test(token)) throw new x.HttpError(400, 'bad_token', 'errors.bad_token_3');
         const email = String(b.email ?? '').trim();
-        if (base.cloud && !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(email)) throw new x.HttpError(400, 'bad_email', 'Jira Cloud 는 Atlassian 계정 메일과 API 토큰이 함께 필요해요.');
+        if (base.cloud && !/^[^@\s]{1,100}@[^@\s]{1,150}$/.test(email)) throw new x.HttpError(400, 'bad_email', 'errors.bad_email_3');
         try {
           const me = await checkToken(base, { email, token });
           return { identity: x.connect.linkIdentity({ provider: 'jira', extId: `${base.key}/${me.id}`, userId: user.id, how: 'oauth', label: `${me.name} (${base.key})` }) };
@@ -596,10 +599,10 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const user = x.writer(req);
         const conn = mineConn(user, id);
         const prefix = String(b.prefix ?? '').trim();
-        if (!isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', '접두어는 / 같은 기호나 영문으로 시작하는 20자 안의 낱말이에요(예: /ohabout).');
+        if (!isJiraPrefix(prefix)) throw new x.HttpError(400, 'bad_prefix', 'errors.bad_prefix');
         const s = secretOf(conn);
         x.connect.saveConnection({ id: conn.id, scope: 'user', ownerId: user.id, provider: 'jira', baseUrl: conn.base_url, extAccount: conn.ext_account, label: conn.label, state: conn.state, expiresAt: conn.expires_at, secret: { ...s, prefix } });
-        return { connection: connRowOut(connOf(conn.id)) };
+        return { connection: connRowOut(connOf(conn.id), req.locale) };
       }),
       R('GET', '/api/svc-connect/jira/(\\d+)/projects', async (req, b, [id]) => {
         const user = x.person(req);
@@ -609,7 +612,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         try {
           const r = await asConn(conn, 'GET', s.cloud ? '/project/search?maxResults=100&orderBy=key' : '/project', undefined, s);
           list = Array.isArray(r) ? r : Array.isArray(r?.values) ? r.values : [];
-        } catch (e) { throw new x.HttpError(502, 'jira_projects_failed', e?.status === 401 ? 'Jira 가 토큰을 거절했어요. 설정 › 연결에서 토큰을 바꿔 주세요.' : 'Jira 에서 프로젝트 목록을 받지 못했어요.'); }
+        } catch (e) { throw new x.HttpError(502, 'jira_projects_failed', e?.status === 401 ? 'errors.jira_projects_failed' : 'errors.jira_projects_failed_2'); }
         return { projects: list.filter((p) => isJiraKey(p?.key)).slice(0, 200).map((p) => ({ key: p.key, name: clip(p.name, 100) })) };
       }),
       R('POST', '/api/svc-connect/jira/(\\d+)/hook', async (req, b, [id]) => {
@@ -618,9 +621,9 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const t = x.clock();
         const cur = q.hook.get(conn.id);
         if (cur?.state === 'manual') q.putHook.run(conn.id, '', 'failed', '', t, t); // 다시 만들어 봐요
-        const hook = await ensureHook(conn);
+        const hook = await ensureHook(conn, req.locale);
         x.sendTo(user.id, { type: 'svc.connections' });
-        return { hook, ...(hook?.state === 'manual' ? { manual: manualOf(conn) } : {}) };
+        return { hook, ...(hook?.state === 'manual' ? { manual: manualOf(conn, req.locale) } : {}) };
       }),
       R('POST', '/api/svc-connect/jira/(\\d+)/secret', async (req, b, [id]) => {
         const user = x.writer(req);
@@ -632,7 +635,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const h = q.hook.get(conn.id);
         let updated = false;
         if (h?.hook_id) { try { await ensureHook(connOf(conn.id)); updated = q.hook.get(conn.id)?.state === 'ok'; } catch {} }
-        return { rotated: true, updated, ...(updated ? {} : { manual: manualOf(connOf(conn.id)) }) };
+        return { rotated: true, updated, ...(updated ? {} : { manual: manualOf(connOf(conn.id), req.locale) }) };
       }),
       R('GET', '/api/svc-connect/jira/(\\d+)/deliveries', (req, b, [id]) => {
         const user = x.person(req);
@@ -644,10 +647,10 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
         const bot = x.svc.ownBot(user, id);
         const k = x.connect.connectorOf(bot.id, 'jira');
         const conn = k ? connOf(k.connection_id) : null;
-        const hook = conn ? hookOut(q.hook.get(conn.id)) : null;
+        const hook = conn ? hookOut(q.hook.get(conn.id), req.locale) : null;
         return {
-          connections: q.connsOf.all(user.id).map(connRowOut), connectionId: conn?.id ?? null, hook, linked: q.jiraIds.all(user.id).length > 0, account: q.jiraIds.get(user.id)?.label || '',
-          ...(conn && hook?.state !== 'ok' ? { manual: manualOf(conn) } : {}), deliveries: conn ? deliveries.list(conn.id, 10) : [],
+          connections: q.connsOf.all(user.id).map((c) => connRowOut(c, req.locale)), connectionId: conn?.id ?? null, hook, linked: q.jiraIds.all(user.id).length > 0, account: q.jiraIds.get(user.id)?.label || '',
+          ...(conn && hook?.state !== 'ok' ? { manual: manualOf(conn, req.locale) } : {}), deliveries: conn ? deliveries.list(conn.id, 10) : [],
         };
       }),
     ];

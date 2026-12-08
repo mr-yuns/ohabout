@@ -11,6 +11,7 @@
 import { lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { rm, unlink } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
+import { t } from '../core/i18n/index.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAME_MAX = 200;
@@ -34,12 +35,12 @@ const lstat = (p) => { try { return lstatSync(p); } catch { return null; } };
  * 맞지 않으면(번호 모양, 폴더 경로, 자리 밖, 링크, 없음) 까닭과 함께 던집니다.
  */
 export function claudeSessionFile({ configDir, cwd, id }) {
-  if (typeof id !== 'string' || !UUID.test(id)) throw fail('작업 번호가 맞지 않아요.');
+  if (typeof id !== 'string' || !UUID.test(id)) throw fail(t('main.app.taskNumberIsntValid'));
   const sid = id.toLowerCase();
-  if (typeof cwd !== 'string' || !cwd.startsWith('/') || /[\u0000-\u001f]/.test(cwd) || resolve(cwd) !== (cwd.replace(/\/+$/, '') || '/')) throw fail('이 작업의 폴더를 알 수 없어 삭제하지 않았어요.');
-  if (typeof configDir !== 'string' || !configDir.startsWith('/')) throw fail('Claude 설정 폴더를 찾지 못했어요.');
+  if (typeof cwd !== 'string' || !cwd.startsWith('/') || /[\u0000-\u001f]/.test(cwd) || resolve(cwd) !== (cwd.replace(/\/+$/, '') || '/')) throw fail(t('main.sessionFiles.couldntTellTasksFolder'));
+  if (typeof configDir !== 'string' || !configDir.startsWith('/')) throw fail(t('main.sessionFiles.couldntFindClaudeSettings'));
   let root;
-  try { root = realpathSync.native(join(configDir, 'projects')); } catch { throw fail('Claude 작업 저장소를 찾지 못했어요.', 'not_found'); }
+  try { root = realpathSync.native(join(configDir, 'projects')); } catch { throw fail(t('main.sessionFiles.couldntFindClaudeTask'), 'not_found'); }
   const want = projectDirName(cwd);
   let names = [want];
   if (want.length > NAME_MAX) {
@@ -51,21 +52,21 @@ export function claudeSessionFile({ configDir, cwd, id }) {
     const dir = join(root, name);
     const d = lstat(dir);
     if (!d) continue;
-    if (d.isSymbolicLink() || !d.isDirectory()) throw fail('작업 저장소의 폴더가 바로 가기라서 삭제하지 않았어요.');
+    if (d.isSymbolicLink() || !d.isDirectory()) throw fail(t('main.sessionFiles.taskStorageFolderShortcut'));
     const file = join(dir, `${sid}.jsonl`);
     const f = lstat(file);
     if (!f) continue;
-    if (f.isSymbolicLink() || !f.isFile()) throw fail('작업 파일이 보통 파일이 아니라서 삭제하지 않았어요.');
+    if (f.isSymbolicLink() || !f.isFile()) throw fail(t('main.sessionFiles.taskFileIsntRegular'));
     // 실제 경로로 한 번 더: 정해진 projects 폴더 바로 아래의 그 폴더 안이어야 합니다.
     let real;
     try { real = realpathSync.native(file); } catch { continue; }
-    if (real !== file || dirname(real) !== dir || !real.startsWith(root + sep)) throw fail('작업 파일이 작업 저장소 밖을 가리켜서 삭제하지 않았어요.');
+    if (real !== file || dirname(real) !== dir || !real.startsWith(root + sep)) throw fail(t('main.sessionFiles.taskFilePointsOutside'));
     const subPath = join(dir, sid);
     const s = lstat(subPath);
-    if (s && (s.isSymbolicLink() || !s.isDirectory())) throw fail('작업의 보조 기록이 보통 폴더가 아니라서 삭제하지 않았어요.');
+    if (s && (s.isSymbolicLink() || !s.isDirectory())) throw fail(t('main.sessionFiles.tasksExtraRecordIsnt'));
     return { id: sid, file, sub: s ? subPath : '', dir };
   }
-  throw fail('Claude 작업 저장소에서 이 작업을 찾지 못했어요. 이미 삭제됐을 수 있어요.', 'not_found');
+  throw fail(t('main.sessionFiles.couldntFindTaskClaude'), 'not_found');
 }
 
 /**
@@ -75,7 +76,7 @@ export function claudeSessionFile({ configDir, cwd, id }) {
 export async function removeSessionFile(spot) {
   const f = lstat(spot.file);
   if (f) {
-    if (f.isSymbolicLink() || !f.isFile()) throw fail('작업 파일이 보통 파일이 아니라서 삭제하지 않았어요.');
+    if (f.isSymbolicLink() || !f.isFile()) throw fail(t('main.sessionFiles.taskFileIsntRegular'));
     await unlink(spot.file);
   }
   if (spot.sub) {
@@ -120,7 +121,7 @@ export function sideIndex(configDir) {
  * index: sideIndex() 로 미리 읽어 둔 todos·debug 의 이름(일괄 삭제). 없으면 그 폴더를 읽습니다.
  */
 export async function removeSessionLeftovers({ configDir, id, index = null }) {
-  if (typeof id !== 'string' || !UUID.test(id)) throw fail('작업 번호가 맞지 않아요.');
+  if (typeof id !== 'string' || !UUID.test(id)) throw fail(t('main.app.taskNumberIsntValid'));
   const sid = id.toLowerCase();
   let root;
   try { root = realpathSync.native(configDir); } catch { return []; }

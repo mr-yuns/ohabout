@@ -3,6 +3,7 @@
 // 보일 줄과 단추는 lib/members.js 가 정합니다.
 import React, { useEffect, useState } from 'react';
 import { Avatar, Icon, IconButton, Modal } from '../ui.jsx';
+import { useT } from '../lib/i18n.jsx';
 import { copyLabel, useCopy } from '../lib/copy.js';
 import { useProfile } from '../lib/profiles.js';
 import { closeProfile, useProfileTarget } from '../lib/profileCard.js';
@@ -11,20 +12,21 @@ import ReportDialog from './ReportDialog.jsx';
 import { ProfileBlockAction } from '../components/UserBlocks.jsx';
 
 export default function ProfileDialog({ person, lines, presence, online, action, favorite = null, onToggleFavorite, onDm, onEdit, onClose, onReport, canBlock }) {
+  const { t } = useT();
   const [copied, runCopy] = useCopy();
   return (
-    <Modal title="프로필" size="profile-dialog" onClose={onClose} foot={(
+    <Modal title={t('account.profileCard.title')} size="profile-dialog" onClose={onClose} foot={(
       <>
-        <button type="button" className="btn text" data-autofocus={action ? undefined : true} onClick={onClose}>닫기</button>
-        {favorite !== null && onToggleFavorite && <button type="button" className="btn text" aria-pressed={favorite} onClick={onToggleFavorite}><Icon.Star size={14} filled={favorite} />{favorite ? '즐겨찾기 해제' : '즐겨찾기'}</button>}
-        {action === 'dm' && <button type="button" className="btn primary" data-autofocus onClick={onDm}><Icon.Chat size={14} />메시지 보내기</button>}
-        {action === 'edit' && <button type="button" className="btn primary" data-autofocus onClick={onEdit}><Icon.Edit size={14} />프로필 수정</button>}
+        <button type="button" className="btn text" data-autofocus={action ? undefined : true} onClick={onClose}>{t('common.close')}</button>
+        {favorite !== null && onToggleFavorite && <button type="button" className="btn text" aria-pressed={favorite} onClick={onToggleFavorite}><Icon.Star size={14} filled={favorite} />{favorite ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}</button>}
+        {action === 'dm' && <button type="button" className="btn primary" data-autofocus onClick={onDm}><Icon.Chat size={14} />{t('account.profileCard.dm')}</button>}
+        {action === 'edit' && <button type="button" className="btn primary" data-autofocus onClick={onEdit}><Icon.Edit size={14} />{t('account.profileCard.edit')}</button>}
       </>
     )}>
       <div className="profile-card">
         <span className="avatar-wrap"><Avatar id={person.userId} name={person.name} size="xl" />{online && <i className="presence" />}</span>
         <div className="profile-card-who">
-          <div className="profile-card-name selectable">{person.name || '이름을 알 수 없어요.'}{person.me && <span className="me-tag">나</span>}{person.disabled && <span className="me-tag">사용 중지</span>}</div>
+          <div className="profile-card-name selectable">{person.name || t('account.profileCard.unknownName')}{person.me && <span className="me-tag">{t('account.profileCard.me')}</span>}{person.disabled && <span className="me-tag">{t('account.profileCard.disabled')}</span>}</div>
           {presence && <div className={`profile-card-presence${online ? ' on' : ''}`}>{presence}</div>}
         </div>
       </div>
@@ -35,13 +37,13 @@ export default function ProfileDialog({ person, lines, presence, online, action,
               <dt>{l.label}</dt>
               <dd className="selectable">
                 <span className="profile-line-value">{l.value}</span>
-                {l.copy && <IconButton label={copyLabel(copied, `${l.label} 복사`)} onClick={() => runCopy(l.value)}>{copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}</IconButton>}
+                {l.copy && <IconButton label={copyLabel(copied, t('account.profileCard.copy', { label: l.label }))} onClick={() => runCopy(l.value)}>{copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}</IconButton>}
               </dd>
             </div>
           ))}
         </dl>
       )}
-      {onReport && <button type="button" className="btn text danger" onClick={onReport}><Icon.Megaphone size={14} />사용자 신고</button>}
+      {onReport && <button type="button" className="btn text danger" onClick={onReport}><Icon.Megaphone size={14} />{t('account.profileCard.report')}</button>}
       {canBlock && <ProfileBlockAction key={person.userId} person={person} api={window.room.api} />}
     </Modal>
   );

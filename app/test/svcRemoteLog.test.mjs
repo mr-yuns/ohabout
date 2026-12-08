@@ -98,3 +98,10 @@ test('svcBots.revertUpkeep(PR 13): 실행 Mac 이 되돌리고, 아니면 not_ho
     assert.equal((await setup().ask('svcBots.revertUpkeep', args)).error.code, 'bad_request');
   }
 });
+
+test('svcBots.runLog: 코드로 남은 걸음은 stepCodes 로 싣고, steps 는 같은 걸음을 이 Mac 의 언어로 그린 글이에요', async () => {
+  const t = setup({ logs: { '7:14': { steps: ['@work', '@more:1:3', 'Bash 실행'], text: '' } } });
+  const log = (await t.ask('svcBots.runLog', { botId: 7, runId: 14, part: 0 })).value.log;
+  assert.deepEqual(log.stepCodes, ['@work', '@more:1:3', 'Bash 실행']);
+  assert.deepEqual(log.steps, ['일하는 중', '앞 메시지를 더 읽는 중 (1/3)', 'Bash 실행']);
+});

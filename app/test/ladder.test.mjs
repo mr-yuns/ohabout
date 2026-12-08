@@ -1,7 +1,7 @@
 // 사다리 게임(#12): 모양 확인, 무작위 사다리, 길 따라가기, 잠그기·풀기(평문이 나가지 않음), 만들기 창 기본값, 화면 연결
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs'; // 번역 키를 한국어 원문으로 풀어 읽음
 import * as e2ee from '../electron/e2ee.mjs';
 import { KeyVault } from '../electron/keys.mjs';
 import { Content } from '../electron/content.mjs';
@@ -136,5 +136,5 @@ test('화면 연결: 입력칸의 사다리 단추, 글은 사다리 카드로 �
   assert.match(message, /&& !poll && !ladder;/);
   const dialog = readFileSync(new URL('../src/components/Ladder.jsx', import.meta.url), 'utf8');
   assert.match(dialog, /results: shuffled\(results, secureRandom\), \.\.\.makeRungs\(rows\.length, secureRandom\)/);
-  assert.match(dialog, /ladderProblem\(\{ title, players, results \}, \{ needRungs: false, fresh: true \}\)/);
+  assert.match(dialog, /ladderProblem\(\{ title, players, results \}, \{ needRungs: false, fresh: true \}, t\)/);
 });

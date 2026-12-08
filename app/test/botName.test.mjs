@@ -90,7 +90,7 @@ test('대화 목록 미리보기·답장 머리: 봇 글은 서버가 실은 별
   assert.equal(lastPreview({ authorName: '박밥', authorBotAlias: '도우미', body: '사람 글' }), '박밥: 사람 글');
   const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
   // 답장·[봇에게 묻기]의 "○○에게 답장"도 봇 글이면 봇 이름(실제 확인에서 "김나래에게 답장"으로 보였음)
-  assert.equal((room.match(/authorName: authorLabelOf\(m, members\.find\(\(x\) => x\.userId === m\.authorId\)\)/g) || []).length, 2);
+  assert.equal((room.match(/authorName: authorLabelOf\(m, members\.find\(\(x\) => x\.userId === m\.authorId\), tNow\)/g) || []).length, 2);
   // 대화 정보의 대화별 설정은 내 구성원 줄의 botOthers 를 봐요(대화 응답의 me 만 보면 바꾼 뒤 바로 보이지 않았음)
   assert.match(readFileSync(new URL('../src/components/InfoPanel.jsx', import.meta.url), 'utf8'), /me=\{members\.find\(\(m\) => m\.userId === user\.id\)\}/);
 });
@@ -125,4 +125,11 @@ test('[봇에게 묻기] 넣기: 이미 고른 봇 자리는 넣은 길이만큼
   assert.deepEqual(ins.picks.map((p) => ins.text.slice(p.start, p.end)), ['@비서', '@도우미'], '고른 자리가 그 표기를 그대로 가리킴');
   assert.equal(ins.caret, ins.text.indexOf('@비서'));
   assert.deepEqual(resolveAiMentions(ins.text, members, ins.picks, { meId: 1 }).ids.sort(), [1, 2]);
+});
+
+import { readFileSync as readSrc } from 'node:fs';
+test('Mac 설정 › 봇: 안전 실행 상태 줄 앞에 플랫폼 아이콘, 플랫폼 고르기는 공용 규칙', () => {
+  const src = readSrc(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  assert.match(src, /isolation-icon[^\n]*<AgentIcon icon=\{agentIconOf\(r\.id\)\}/);
+  assert.match(src, /pickablePlatformIds\(chatAgents\(\)\.map/);
 });

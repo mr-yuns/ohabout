@@ -2,14 +2,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { UP_EDIT_OLD_RANGE } from '../src/lib/upEdit.js';
+import { readKoSource } from './koSource.mjs';
+import { upEditOldRange } from '../src/lib/upEdit.js';
 
-const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
 test('예전 메시지 범위를 보는 중에 ↑ 를 누르면 옛 글을 고치기로 열지 않고 알려 줌(채널·스레드)', () => {
-  assert.match(UP_EDIT_OLD_RANGE, /최신 메시지로 이동한 뒤/);
-  assert.match(src('components/Room.jsx'), /if \(snap\.hasNewer\) \{ onToast\?\.\(UP_EDIT_OLD_RANGE\); return true; \}\s*const t = upEditTarget\(messages/);
-  assert.match(src('components/ThreadPanel.jsx'), /if \(thread\.hasNewer\) \{ onToast\?\.\(UP_EDIT_OLD_RANGE\); return true; \}\s*const t = upEditTarget\(replies/);
+  assert.match(upEditOldRange(), /최신 메시지로 이동한 뒤/);
+  assert.match(src('components/Room.jsx'), /if \(snap\.hasNewer\) \{ onToast\?\.\(upEditOldRange\(\)\); return true; \}\s*const t = upEditTarget\(messages/);
+  assert.match(src('components/ThreadPanel.jsx'), /if \(thread\.hasNewer\) \{ onToast\?\.\(upEditOldRange\(\)\); return true; \}\s*const t = upEditTarget\(replies/);
 });
 
 test('글 고치기: 한글 조합 중 Enter·Esc 는 조합에 맡기고, 커서는 처음 열 때만 끝으로, 메뉴로 연 고치기를 끝내면 ⋯ 단추로 포커스', () => {
@@ -24,12 +25,12 @@ test('첨부 그림을 못 받으면 누를 수 있는 칩으로 다시 받기',
   const s = src('components/Attach.jsx');
   assert.match(s, /const \[tries, setTries\] = useState\(0\);/);
   assert.match(s, /\}, \[f\.id, source, tries\]\);/);
-  assert.match(s, /aria-label=\{`\$\{f\.name\} 불러오지 못했어요\. 다시 불러오기`\}/);
+  assert.match(s, /aria-label="\{name\} 불러오지 못했어요\. 다시 불러오기"/);
 });
 
 test('올리는 중인 첨부는 이름과 취소 단추를 보이고, 취소하면 메모에서 빼고 메인에도 알림', () => {
   const s = src('components/Attach.jsx');
-  assert.match(s, /aria-label=\{`\$\{u\.name\} 올리기 취소`\} onClick=\{\(\) => attach\.cancelUpload\(u\.uploadId\)\}/);
+  assert.match(s, /aria-label="\{name\} 올리기 취소" onClick=\{\(\) => attach\.cancelUpload\(u\.uploadId\)\}/);
   assert.match(s, /cancelUpload: \(id\) => \{ if \(draft\?\.cancel\(draftKey, id\)\) source\.cancelDraft\?\.\(id\); \}/);
   const c = src('components/Composer.jsx');
   assert.match(c, /uploads: setUploads \}\);/);
@@ -38,7 +39,7 @@ test('올리는 중인 첨부는 이름과 취소 단추를 보이고, 취소하
 
 test('담당자 목록: 고른 상태를 화면 읽기 프로그램에 알리고, 한도로 꺼진 사람에게 까닭을 보임', () => {
   assert.match(src('ui.jsx'), /role=\{checked === undefined \? 'menuitem' : 'menuitemcheckbox'\} aria-checked=\{checked === undefined \? undefined : !!checked\}/);
-  assert.match(src('components/TargetMenu.jsx'), /full\(m\) \? `최대 \$\{MAX_QUESTION_TARGETS\}명`/);
+  assert.match(src('components/TargetMenu.jsx'), /full\(m\) \? '최대 \{n\}명'/);
 });
 
 test('고치기·지우기는 응답으로 받은 글을 바로 반영하고, 고친 글의 전체 멘션 여부를 함께 보냄', () => {

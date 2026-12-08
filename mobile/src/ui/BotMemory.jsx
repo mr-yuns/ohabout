@@ -4,7 +4,8 @@
 // 저장은 다리(bridge/session.js)가 app/core/botMemoryStore.mjs 규칙으로 서버의 잠긴 값과 이 폰의 사본에 해요. 다른 기기가 바꾸면 알림으로 다시 그려요.
 import React, { useEffect, useState } from 'react';
 import { shortWhen } from '@app/lib/format.js';
-import { BOT_MEMORY_ALL, BOT_MEMORY_EMPTY, BOT_MEMORY_HELP, botMemoryName } from '@core/botName.mjs';
+import { useT } from '@app/lib/i18n.jsx';
+import { botMemoryName } from '@core/botName.mjs';
 import { MEMORY_TEXT_MAX } from '@core/botMemoryMerge.mjs';
 import { Busy, Empty, Field, Header, Icon, NavRow, Section, errorText, haptic } from './parts.jsx';
 
@@ -17,17 +18,18 @@ function Page({ title, onBack, children }) {
   );
 }
 
-export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack }) {
-  const [list, setList] = useState(null); // null 불러오는 중 · { error } · [{ roomId, rev, updatedAt }]
+export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack, initial = null }) {
+  const { t } = useT();
+  const [list, setList] = useState(initial); // null 불러오는 중 · { error } · [{ roomId, rev, updatedAt }]
   const load = () => room.botMemoryRooms().then(setList).catch((e) => setList({ error: errorText(e) }));
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const titleOf = (id) => rooms.find((r) => r.id === id)?.title || '나간 곳'; // 목록에 없는 방(나갔거나 보관함)
+  const titleOf = (id) => rooms.find((r) => r.id === id)?.title || t('mobile.botMemory.left'); // 목록에 없는 방(나갔거나 보관함)
   return (
-    <Page title={BOT_MEMORY_ALL} onBack={onBack}>
-      <Section footer={BOT_MEMORY_HELP}>
-        {!list ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">기억을 불러오는 중…</span></span></div>
-          : list.error ? <NavRow title={list.error} value="다시 시도" onClick={() => { setList(null); void load(); }} />
-            : !list.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">아직 기억이 없어요. 채널이나 다이렉트 메시지에서 내 봇을 부르면 봇이 정한 것을 기억해요.</span></span></div>
+    <Page title={t('settings.bot.cMemory')} onBack={onBack}>
+      <Section footer={t('settings.bot.cMemoryHelp')}>
+        {!list ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.loading')}</span></span></div>
+          : list.error ? <NavRow title={list.error} value={t('common.retry')} onClick={() => { setList(null); void load(); }} />
+            : !list.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.empty')}</span></span></div>
               : list.map((r) => <NavRow key={r.roomId} icon="Chat" tone="t4" title={titleOf(r.roomId)} value={shortWhen(r.updatedAt)} onClick={() => onOpen(r.roomId)} />)}
       </Section>
     </Page>
@@ -35,8 +37,9 @@ export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack }) {
 }
 
 // place: 그 방(방 목록 줄, kind·dm 으로 종류를 앎). 목록에 없으면(나갔거나 보관) 종류 없는 이름 "봇 기억".
-export function BotMemoryPage({ room, roomId, title = '', place = null, toast, onBack }) {
-  const [state, setState] = useState(null); // null 불러오는 중 · { error } · { lines, offline, pending }
+export function BotMemoryPage({ room, roomId, title = '', place = null, toast, onBack, initial = null }) {
+  const { t } = useT();
+  const [state, setState] = useState(initial); // null 불러오는 중 · { error } · { lines, offline, pending }
   const [editing, setEditing] = useState(''); // 고치는 줄 번호('new' = 새 줄)
   const [text, setText] = useState('');
   useEffect(() => {
@@ -52,44 +55,44 @@ export function BotMemoryPage({ room, roomId, title = '', place = null, toast, o
     setEditing('');
     setText('');
     haptic('ok');
-    if (r.pending) toast?.('서버에 닿지 못해 이 폰에 남겨 두었어요. 연결되면 올려요.');
+    if (r.pending) toast?.(t('mobile.botMemory.savedOnPhone'));
   };
   const fail = (e) => toast?.(errorText(e), 'error');
   const lines = state?.lines || [];
   const editor = (id) => (
     <div className="form-card bot-memory-edit">
-      <Field label={id === 'new' ? '기억할 내용' : '내용 수정'}>
-        <input value={text} maxLength={MEMORY_TEXT_MAX} placeholder="한 줄로 입력해 주세요" autoFocus onChange={(e) => setText(e.target.value)} />
+      <Field label={id === 'new' ? t('ai.memory.label') : t('mobile.botMemory.editLabel')}>
+        <input value={text} maxLength={MEMORY_TEXT_MAX} placeholder={t('mobile.botMemory.placeholder')} autoFocus onChange={(e) => setText(e.target.value)} />
       </Field>
       <div className="page-actions">
-        <Busy className="btn primary wide" disabled={!text.trim()} onError={fail} onClick={() => save(id === 'new' ? 'add' : 'edit', id === 'new' ? '' : id, text.trim())}>저장</Busy>
-        <button type="button" className="btn wide" onClick={() => setEditing('')}>취소</button>
+        <Busy className="btn primary wide" disabled={!text.trim()} onError={fail} onClick={() => save(id === 'new' ? 'add' : 'edit', id === 'new' ? '' : id, text.trim())}>{t('common.save')}</Busy>
+        <button type="button" className="btn wide" onClick={() => setEditing('')}>{t('common.cancel')}</button>
       </div>
     </div>
   );
   return (
-    <Page title={title ? `${title} ${botMemoryName(place)}` : botMemoryName(place)} onBack={onBack}>
-      {!state ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">기억을 불러오는 중…</span></span></div>
-        : state.error ? <Empty icon="Info" title="기억을 불러오지 못했어요">{state.error}</Empty>
+    <Page title={title ? `${title} ${botMemoryName(place, t)}` : botMemoryName(place, t)} onBack={onBack}>
+      {!state ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.loading')}</span></span></div>
+        : state.error ? <Empty icon="Info" title={t('mobile.botMemory.loadFailed')}>{state.error}</Empty>
           : (
             <>
-              {state.offline ? <p className="inline-note" role="status"><Icon.Info size={16} /> 서버에 닿지 못해 이 폰에 저장된 것을 보여요.{state.pending ? ' 고친 것은 연결되면 올려요.' : ''}</p> : null}
-              <Section footer={BOT_MEMORY_HELP}>
-                {!lines.length && editing !== 'new' ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{BOT_MEMORY_EMPTY}</span></span></div> : null}
+              {state.offline ? <p className="inline-note" role="status"><Icon.Info size={16} /> {t('mobile.botMemory.offline')}{state.pending ? ` ${t('mobile.botMemory.pending')}` : ''}</p> : null}
+              <Section footer={t('settings.bot.cMemoryHelp')}>
+                {!lines.length && editing !== 'new' ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('ai.memory.empty')}</span></span></div> : null}
                 {lines.map((l) => (editing === l.id ? <div key={l.id}>{editor(l.id)}</div> : (
                   <div key={l.id} className="nav-row static bot-memory-row">
                     <span className="nav-text">
                       <span className="nav-title selectable">{l.text}</span>
-                      <span className="nav-sub">{l.by === 'bot' ? '봇이 기억함' : '직접 적음'} · {shortWhen(l.at)}</span>
+                      <span className="nav-sub">{l.by === 'bot' ? t('ai.memory.byBotTitle') : t('ai.memory.byMeTitle')} · {shortWhen(l.at)}</span>
                     </span>
-                    <button type="button" className="icon-btn" aria-label="수정" onClick={() => { haptic('tap'); setText(l.text); setEditing(l.id); }}><Icon.Edit size={18} /></button>
-                    <Busy className="icon-btn" aria-label="지우기" onError={fail} onClick={() => save('remove', l.id)}><Icon.Trash size={18} /></Busy>
+                    <button type="button" className="icon-btn" aria-label={t('common.edit')} onClick={() => { haptic('tap'); setText(l.text); setEditing(l.id); }}><Icon.Edit size={18} /></button>
+                    <Busy className="icon-btn" aria-label={t('ai.memory.erase')} onError={fail} onClick={() => save('remove', l.id)}><Icon.Trash size={18} /></Busy>
                   </div>
                 )))}
               </Section>
               {editing === 'new' ? editor('new') : (
                 <div className="page-actions">
-                  <button type="button" className="btn wide" onClick={() => { haptic('tap'); setText(''); setEditing('new'); }}><Icon.Plus size={18} />직접 적기</button>
+                  <button type="button" className="btn wide" onClick={() => { haptic('tap'); setText(''); setEditing('new'); }}><Icon.Plus size={18} />{t('ai.memory.add')}</button>
                 </div>
               )}
             </>

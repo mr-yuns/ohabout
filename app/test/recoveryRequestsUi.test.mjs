@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
 const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
 

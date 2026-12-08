@@ -2,11 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+const read = (f) => readKoSource(new URL(`../${f}`, import.meta.url), 'utf8');
 
 test('승인 카드: Bash 부제는 도구가 준 설명, 다시 묻지 않기 규칙은 코드로, 같은 요청 계속 승인 칸은 규칙이 있어도 함께', () => {
-  assert.match(read('electron/main.mjs'), /에이전트 설명: \$\{said\}/);
+  assert.match(read('electron/main.mjs'), /에이전트 설명: \{said\}/);
   const dialog = read('src/dialogs/ApprovalDialog.jsx');
   assert.match(dialog, /const box = !req\.outside && !req\.noRemember;/);
   assert.match(dialog, /rule\.code \? <code>\{rule\.raw\}<\/code>/);
@@ -18,7 +19,7 @@ test('진행 표시: 할 일은 막대가 있는 카드, 바뀐 파일은 펼침
   assert.match(parts, /className="part part-files"|className="part-files" caretFirst/);
   assert.match(parts, /<Icon\.Bulb size=\{14\}/);
   const chat = read('src/components/AiChat.jsx');
-  assert.match(chat, /<Icon\.Undo size=\{13\} \/>고친 파일/);
+  assert.match(chat, /<Icon\.Undo size=\{13\} \/>\{e\.undo\.skipped\?\.length \? '고친 파일 \{n\}개 \(보관하지 못해[^']*' : '고친 파일 \{n\}개'\}/);
   assert.match(chat, /const text = v \? cfgName\(s, v\) : '기본값';/);
 });
 
@@ -41,8 +42,8 @@ test('에이전트 칩 띠: 좌우 넘기기·칩의 + 단추·오른쪽 클릭 
   const home = read('src/components/Home.jsx');
   assert.match(home, /aria-label="왼쪽으로"/);
   assert.match(home, /aria-label="오른쪽으로"/);
-  assert.match(home, /className="solo-cp" role="button" aria-label=\{`\$\{agentName\(id\)\}로 새 작업`\}/);
+  assert.match(home, /className="solo-cp" role="button" aria-label="\{name\}로 새 작업"/);
   assert.match(home, /onContextMenu=\{\(e\) => \{ e\.preventDefault\(\); setChipMenu\(\{ id, at:/);
   for (const t of ['이 에이전트로 새 작업', '띠에서 빼기', '에이전트 연결 열기']) assert.ok(home.includes(t), t);
-  assert.match(home, /\{nm\}\{josa\(nm, '와', '과'\)\} 나눈 작업이 없어요/);
+  assert.match(home, /\{name\}\{josa\} 나눈 작업이 없어요/);
 });

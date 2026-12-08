@@ -1,6 +1,7 @@
 // 사용자 프로필(아바타 색, 사진, 상태 메시지)을 화면 전체에서 사용자 번호로 찾습니다.
 // 서버는 사람 정보에 사진의 판 번호(photoV)만 싣고, 사진 자체는 처음 보일 때 한 번 받아 둡니다.
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 const profiles = new Map(); // 사용자 번호 -> { tone, photoV, statusText }
 const photos = new Map(); // `${번호}:${판}` -> data URL, 또는 받는 중인 Promise
@@ -83,11 +84,11 @@ export function clearProfiles() {
 export const PHOTO_PIXELS_MAX = 50_000_000;
 /** 고른 사진 파일을 확인하고 그림으로 엽니다(자르기 창에 넘깁니다). */
 export async function loadPhoto(file) {
-  if (!/^image\/(png|jpeg|webp)$/.test(file?.type || '')) throw new Error('PNG·JPEG·WebP 사진만 사용할 수 있어요.');
-  if (file.size > 10 * 1024 * 1024) throw new Error('사진이 너무 커요. 10MB 이하로 선택해 주세요.');
-  const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('사진을 읽지 못했어요.')); r.readAsDataURL(file); });
-  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('사진을 열지 못했어요.')); i.src = url; });
-  if (img.naturalWidth * img.naturalHeight > PHOTO_PIXELS_MAX) throw new Error('사진이 너무 커요. 5천만 화소 이하로 선택해 주세요.');
+  if (!/^image\/(png|jpeg|webp)$/.test(file?.type || '')) throw new Error(tNow('misc.profile.type'));
+  if (file.size > 10 * 1024 * 1024) throw new Error(tNow('misc.profile.big'));
+  const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error(tNow('misc.profile.read'))); r.readAsDataURL(file); });
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(tNow('misc.profile.open'))); i.src = url; });
+  if (img.naturalWidth * img.naturalHeight > PHOTO_PIXELS_MAX) throw new Error(tNow('misc.profile.pixels'));
   return img;
 }
 

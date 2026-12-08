@@ -13,6 +13,7 @@ import {
 } from '../src/ui/serviceBots.js';
 import { mentionChoices, messageRequest, pickMentionEdit, svcBotsIn } from '../src/ui/roomDraft.js';
 import { approvalQuestion, approvalSubject } from '../src/ui/aiState.js';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const noop = () => {};
@@ -39,7 +40,7 @@ test('확인 카드 글(목업 31·34): 종류 · 질문 한 줄 · 시트 제�
   assert.equal(askKind(pcWork), 'PC 작업 확인');
   assert.equal(askKind(bash), '명령 실행 승인');
   assert.equal(askKind({ act: 'file' }), '파일 수정 승인');
-  assert.deepEqual(askQuestion(bash), { code: 'npm test -- payment', text: '을 실행할까요?' });
+  assert.deepEqual(askQuestion(bash), { code: 'npm test -- payment', before: '', text: '을 실행할까요?' });
   assert.equal(askQuestion(pcWork).text, 'CI 지킴이가 이 Mac에서 일해도 될까요?');
   assert.equal(askQuestion({ ...pcWork, svcBot: { ...pcWork.svcBot, botName: '릴리스 봇' } }).text, '릴리스 봇이 이 Mac에서 일해도 될까요?');
   assert.ok(askQuestion({ ...bash, detail: 'x'.repeat(100) }).code.endsWith('…'), '긴 명령은 줄여요(전문은 시트)');
@@ -260,7 +261,7 @@ test('두기 시트·방 정보: 지금 둔 곳은 체크된 채 흐리게, 바�
 test('폰에서 하지 않는 일: 만들기·대화·트리거 고치기·지시문·[지금 실행]이 화면에 없고 "Mac에서 해요"로 알림(결정 7)', () => {
   const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
   for (const gone of ['/ask', 'runNow', 'saveTriggerText', 'writeMemory', "'POST', '/api/svc-bots'"]) assert.ok(!src.includes(gone), gone);
-  assert.ok(src.includes('만들기·트리거 고치기·연결·기억·권한 방식은 Mac에서 해요.'));
+  assert.ok(src.includes("t('mobile.svc.macOnlyMake')") && ko('mobile.svc.macOnlyMake') === '만들기·트리거 고치기·연결·기억·권한 방식은 Mac에서 해요.');
   // 봇 이름 뒤 겹친 조사를 쓰지 않아요(josa)
   for (const f of ['../src/ui/ServiceBots.jsx', '../src/ui/serviceBots.js']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /이\(가\)|을\(를\)|은\(는\)|\(으\)로/, f);
 });

@@ -6,10 +6,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
-const preview = readFileSync(new URL('../src/components/ChatPreview.jsx', import.meta.url), 'utf8');
+const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
+const room = readKoSource(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+const preview = readKoSource(new URL('../src/components/ChatPreview.jsx', import.meta.url), 'utf8');
 
 test('한 칸의 두 탭: 같은 너비(내 AI 너비)를 함께 쓰고, 칸(Leave)은 하나에 본문만 바뀜', () => {
   assert.match(app, /<Leave key="side" kind="float" className=\{`pane pane-\$\{showInfo \? 'info' : 'ai right'\}\$\{layout\.aiMode === 'overlay' \? ' float' : ''\}`\} style=\{\{ width: layout\.aiWidth, '--float-w': `\$\{layout\.aiWidth\}px` \}\}/);
@@ -25,7 +26,7 @@ test('머리 줄 단추 하나: 열리면 눌린 모양, 열려 있으면 닫고
   // 예전 [🔒 내 AI] 글 단추와 대화 정보 아이콘 단추 둘이 아이콘 단추 하나로(대화 정보 아이콘 자리)
   assert.doesNotMatch(room, /<Icon\.Lock size=\{14\} \/>내 AI\{aiDot/);
   assert.doesNotMatch(room, /label="채팅 정보"|채팅/);
-  assert.match(room, /<IconButton data-pane-keep=\{preview \|\| undefined\} className="side-pane-btn" label=\{`작업 공간·\$\{infoTitle\(snap\.room\)\}`\} shortcut=\{me \? '⌘J' : ''\} active=\{aiOn \|\| infoOn\} aria-pressed=\{aiOn \|\| infoOn\} onClick=\{\(\) => onPanel\('side'\)\}>/);
+  assert.match(room, /<IconButton data-pane-keep=\{preview \|\| undefined\} className="side-pane-btn" label="작업 공간·\{info\}" shortcut=\{me \? '⌘J' : ''\} active=\{aiOn \|\| infoOn\} aria-pressed=\{aiOn \|\| infoOn\} onClick=\{\(\) => onPanel\('side'\)\}>/);
   // 확인할 답 알림 점(예전 [내 AI] 단추의 점)은 내 AI 탭이 보이지 않는 동안 합친 단추에
   assert.match(room, /\{me && aiDot && !aiOn && <i className="head-dot" aria-hidden="true" \/>\}/);
   assert.doesNotMatch(preview, /<Icon\.Lock size=\{14\} \/>내 AI\n/);

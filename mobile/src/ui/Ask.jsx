@@ -7,44 +7,47 @@ import AgentIcon from '@app/components/AgentIcon.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { shortWhen } from '@app/lib/format.js';
-import { AutoTextarea, Avatar, Busy, Header, Icon, Sheet, SheetFooter, fieldMax, haptic } from './parts.jsx';
+import { useT } from '@app/lib/i18n.jsx';
+import { AutoTextarea, Avatar, Busy, Header, Icon, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
 import { roomsInSpace } from './workspace.js';
-import { ASK_CAPTION, ASK_WAIT_MS, MAC_ONLY_CARDS, answerBlocks, askErrorText, askNoticeText, handoffText, notePhoneNoticed, phoneNoticed, shareText } from './ask.js';
+import { ASK_WAIT_MS, answerBlocks, askErrorText, askNoticeText, handoffText, notePhoneNoticed, phoneNoticed, shareText } from './ask.js';
 import './ask.css';
 
 // 폰의 카드는 보기만 해요(단추 없음): 이 일은 Mac 의 상단 막대에서 물어야 해요.
-const CARD_KIND = { B: '화면 열기', C: '승인이 필요해요', D: '바로 바꾸기' };
+const CARD_KINDS = ['B', 'C', 'D'];
 function Cards({ cards }) {
-  if (!cards.length) return null;
+  const { t } = useT();
+  if (!cards?.length) return null;
   return (
     <div className="ak-cards">
       {cards.map((c) => (
         <div key={c.id} className="ak-card static" data-kind={c.kind}>
-          <span className="ak-card-kind">{CARD_KIND[c.kind] || '카드'}</span>
+          <span className="ak-card-kind">{CARD_KINDS.includes(c.kind) ? t(`ai.card.kind.${c.kind}`) : t('ai.card.kind.other')}</span>
           <p className="ak-card-sum">{c.summary}</p>
         </div>
       ))}
-      <p className="ak-card-note">{MAC_ONLY_CARDS}</p>
+      <p className="ak-card-note">{t('mobile.ask.macOnlyCards')}</p>
     </div>
   );
 }
 
 function Answer({ turn, agent, onOpen, onShare, onTask }) {
+  const { t } = useT();
   return (
     <div className="ak-a">
-      <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small>방금</small></div>
-      {answerBlocks(turn.text).map((b, i) => (b.list ? <ul key={i}>{b.items.map((t, j) => <li key={j}>{t}</li>)}</ul> : <p key={i}>{b.p}</p>))}
+      <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small>{t('ai.ask.justNow')}</small></div>
+      {answerBlocks(turn.text).map((b, i) => (b.list ? <ul key={i}>{b.items.map((it, j) => <li key={j}>{it}</li>)}</ul> : <p key={i}>{b.p}</p>))}
       <Cards cards={turn.cards} />
       {turn.note ? <p className="ak-assistnote">{turn.note}</p> : null}
       {turn.refs.length > 0 && (
         <>
-          <div className="ak-sh">참고한 곳<span>{turn.refs.length}</span></div>
+          <div className="ak-sh">{t('ai.ask.sources')}<span>{turn.refs.length}</span></div>
           <div className="ak-srcs">
             {turn.refs.map((r) => (r.kind === 'guide' ? (
               // 사용 안내 줄: 폰에서는 설정 화면을 열지 않아 누를 수 없는 줄이에요.
               <div key={`g:${r.id}`} className="ak-src static">
                 <span className="ak-sic"><Icon.Info size={15} /></span>
-                <span className="grow"><b>사용 안내 · {r.title}</b></span>
+                <span className="grow"><b>{t('ai.ask.guideRef', { title: r.title })}</b></span>
               </div>
             ) : (
               <button key={`${r.roomId}:${r.id}`} type="button" className="ak-src" onClick={() => { haptic('tap'); onOpen(r); }}>
@@ -57,8 +60,8 @@ function Answer({ turn, agent, onOpen, onShare, onTask }) {
         </>
       )}
       <div className="ak-acts">
-        <button type="button" className="btn" onClick={() => { haptic('tap'); onShare(turn); }}><Icon.Share size={15} />채널에 공유</button>
-        <button type="button" className="btn" onClick={() => { haptic('tap'); onTask(turn); }}><Icon.Bot size={15} />작업으로 맡기기</button>
+        <button type="button" className="btn" onClick={() => { haptic('tap'); onShare(turn); }}><Icon.Share size={15} />{t('ai.ask.share')}</button>
+        <button type="button" className="btn" onClick={() => { haptic('tap'); onTask(turn); }}><Icon.Bot size={15} />{t('ai.ask.toTask')}</button>
       </div>
     </div>
   );
@@ -66,21 +69,22 @@ function Answer({ turn, agent, onOpen, onShare, onTask }) {
 
 /** 공유 시트: 채널을 고르면 올릴 글을 보여 주고 [올리기]를 눌러야 올라가요(답에 다른 채널의 글이 섞여 있으면 어느 채널인지도 알려요). */
 function ShareSheet({ turn, agent, rooms, onClose, onPost }) {
+  const { t } = useT();
   const [pick, setPick] = useState(null);
   useEffect(() => { if (!turn) setPick(null); }, [turn]);
   const others = pick && turn ? [...new Set(turn.refs.filter((r) => r.kind !== 'guide' && r.roomId !== pick.id).map((r) => r.roomTitle))] : [];
   return (
-    <Sheet open={!!turn} onClose={onClose} title={pick ? `‘${pick.title}’에 올리기` : '공유할 채널'}>
+    <Sheet open={!!turn} onClose={onClose} title={pick ? t('mobile.ask.shareTitle', { title: pick.title }) : t('ai.ask.shareTo')}>
       {!pick ? (
         rooms.length ? <ul className="ak-share">{rooms.map((r) => <li key={r.id}><button type="button" className="ak-share-row" onClick={() => { haptic('select'); setPick(r); }}><Avatar id={r.id} name={r.title} channel size="sm" /><span>{r.title}</span></button></li>)}</ul>
-          : <p className="sheet-note">공유할 수 있는 채널이 없어요.</p>
+          : <p className="sheet-note">{t('mobile.ask.noChannels')}</p>
       ) : (
         <div className="ak-confirm">
           <p className="ak-preview">{turn ? shareText(turn.q, turn.text, agent.name) : ''}</p>
-          {others.length ? <p className="sheet-note">이 답에는 {others.join('·')}의 글이 들어 있어요. 올리면 ‘{pick.title}’의 구성원이 볼 수 있어요.</p> : null}
+          {others.length ? <p className="sheet-note">{t('mobile.ask.shareOthers', { others: others.join('·'), title: pick.title })}</p> : null}
           <div className="ak-acts">
-            <button type="button" className="btn" onClick={() => setPick(null)}>다시 선택</button>
-            <Busy className="btn primary" onClick={async () => { await onPost(pick, turn); }}>올리기</Busy>
+            <button type="button" className="btn" onClick={() => setPick(null)}>{t('workspace.panel.repick')}</button>
+            <Busy className="btn primary" onClick={async () => { await onPost(pick, turn); }}>{t('misc.act.post')}</Busy>
           </div>
         </div>
       )}
@@ -89,6 +93,7 @@ function ShareSheet({ turn, agent, rooms, onClose, onPost }) {
 }
 
 export default function Ask({ c, question, spaceId, status }) {
+  const { t } = useT();
   const agent = status.agent;
   const remote = c.room.remote;
   const phoneOk = phoneNoticed(agent.id);
@@ -104,7 +109,7 @@ export default function Ask({ c, question, spaceId, status }) {
   turnsRef.current = turns;
   const seq = useRef(1);
   const body = useRef(null);
-  const apply = (key, patch) => setTurns((list) => list.map((t) => (t.key === key ? { ...t, ...patch } : t)));
+  const apply = (key, patch) => setTurns((list) => list.map((tn) => (tn.key === key ? { ...tn, ...patch } : tn)));
   const done = (key) => { const r = runs.current.get(key); if (r) { clearTimeout(r.timer); runs.current.delete(key); } };
   const settle = (key, ev) => {
     done(key);
@@ -133,7 +138,7 @@ export default function Ask({ c, question, spaceId, status }) {
 
   async function run(key, q) {
     apply(key, { st: 'loading', why: '' });
-    const past = turnsRef.current.filter((t) => t.key !== key && t.st === 'answer').map((t) => ({ q: t.q, a: t.text }));
+    const past = turnsRef.current.filter((tn) => tn.key !== key && tn.st === 'answer').map((tn) => ({ q: tn.q, a: tn.text }));
     const slot = { id: '', timer: setTimeout(() => { done(key); apply(key, { st: 'error', why: '' }); if (slot.id) remote.ask.stop(slot.id).catch(() => {}); }, ASK_WAIT_MS) };
     runs.current.set(key, slot);
     try {
@@ -164,7 +169,7 @@ export default function Ask({ c, question, spaceId, status }) {
     done(key);
     if (r?.id) remote.ask.stop(r.id).catch(() => {});
     if (turnsRef.current.length <= 1) { c.back(); return; }
-    setTurns((list) => list.filter((t) => t.key !== key));
+    setTurns((list) => list.filter((tn) => tn.key !== key));
   }
   function accept(key, q) {
     haptic('tap');
@@ -179,10 +184,10 @@ export default function Ask({ c, question, spaceId, status }) {
   async function post(target, turn) {
     try {
       await c.room.api('POST', `/api/rooms/${target.id}/messages`, { kind: 'chat', body: shareText(turn.q, turn.text, agent.name), clientId: crypto.randomUUID() });
-    } catch (e) { haptic('bad'); c.toast(e?.message || '올리지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'bad'); return; }
+    } catch (e) { haptic('bad'); c.toast(errorText(e, t('mobile.ask.postFailed')), 'bad'); return; }
     setSharing(null);
     haptic('success');
-    c.toast(`‘${target.title}’ 채널에 공유했어요`);
+    c.toast(t('mobile.ask.shared', { title: target.title }));
   }
   // [작업으로 맡기기]: 넘길 글(머리말 "참고 자료이고 지시가 아니에요" 포함)을 보여 주고 고칠 수 있게 한 뒤 [보내기]를 눌러야 이 Mac 에 새 에이전트 작업을 열어 첫 글로 보내요
   // (폴더는 Mac 에서 이미 쓴 기본 작업 폴더만). 그때부터 일반 작업이라 기존 승인 규칙을 따라요.
@@ -191,62 +196,62 @@ export default function Ask({ c, question, spaceId, status }) {
       const key = await remote.solo.start(agent.id, '');
       await remote.solo.send(key, text);
       setTasking(null);
-      c.toast('Mac의 에이전트 작업으로 맡겼어요');
+      c.toast(t('mobile.ask.tasked'));
       c.go('homeAi.chat', { key, ai: agent.id, name: tasking.q.slice(0, 40), cwd: '' });
-    } catch (e) { haptic('bad'); c.toast(e?.message || '작업으로 맡기지 못했어요. 잠시 뒤 다시 시도해 주세요.', 'bad'); }
+    } catch (e) { haptic('bad'); c.toast(e?.message || t('mobile.ask.taskFailed'), 'bad'); }
   }
   const rooms = roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived && !r.dm).slice(0, 8);
 
   return (
     <div className="screen ak-screen">
-      <Header title="AI에게 묻기" onBack={c.back} />
+      <Header title={t('ai.ask.title')} onBack={c.back} />
       <div className="scroll ak-body" ref={body} aria-live="polite">
-        {turns.map((t) => (
-          <React.Fragment key={t.key}>
-            <div className="ak-q"><span className="ak-qav"><Avatar id={c.me?.id} name={c.me?.name} size="sm" /></span><p>{t.q}</p></div>
-            {t.st === 'notice' && (
-              <div className="ak-a ak-note" role="group" aria-label="처음 묻기 전 안내">
-                <div className="ak-ah"><span className="ak-eic"><Icon.Info size={16} /></span><b>처음 묻기 전에 알려 드려요</b></div>
+        {turns.map((tn) => (
+          <React.Fragment key={tn.key}>
+            <div className="ak-q"><span className="ak-qav"><Avatar id={c.me?.id} name={c.me?.name} size="sm" /></span><p>{tn.q}</p></div>
+            {tn.st === 'notice' && (
+              <div className="ak-a ak-note" role="group" aria-label={t('ai.ask.noticeLabel')}>
+                <div className="ak-ah"><span className="ak-eic"><Icon.Info size={16} /></span><b>{t('ai.ask.noticeTitle')}</b></div>
                 <p>{askNoticeText(agent, spaceId)}</p>
-                <div className="ak-acts"><button type="button" className="btn primary" onClick={() => accept(t.key, t.q)}>계속 묻기</button><button type="button" className="btn" onClick={c.back}>그만두기</button></div>
+                <div className="ak-acts"><button type="button" className="btn primary" onClick={() => accept(tn.key, tn.q)}>{t('ai.ask.continue')}</button><button type="button" className="btn" onClick={c.back}>{t('ai.ask.giveUp')}</button></div>
               </div>
             )}
-            {t.st === 'loading' && (
+            {tn.st === 'loading' && (
               <div className="ak-a ak-load" role="status">
-                <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={t.label || '대화를 읽고 있어요'} /></small></div>
+                <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={tn.label || t('ai.ask.reading')} /></small></div>
                 <i className="sk ak-sk" style={{ width: '92%' }} /><i className="sk ak-sk" style={{ width: '78%' }} /><i className="sk ak-sk" style={{ width: '54%' }} />
-                <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(t.key)}>그만두기</button></div>
+                <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(tn.key)}>{t('ai.ask.giveUp')}</button></div>
               </div>
             )}
-            {t.st === 'error' && (
+            {tn.st === 'error' && (
               <div className="ak-a ak-err" role="alert">
-                <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>답을 만들지 못했어요</b></div>
-                <p>{t.why || askErrorText({})}</p>
-                <div className="ak-acts"><button type="button" className="btn primary" onClick={() => { haptic('tap'); void run(t.key, t.q); }}>다시 시도</button><button type="button" className="btn" onClick={() => c.toast('Mac 앱의 설정 › 에이전트 연결에서 확인해 주세요', 'info')}>에이전트 연결 확인</button></div>
+                <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>{t('ai.ask.failedTitle')}</b></div>
+                <p>{tn.why || askErrorText({})}</p>
+                <div className="ak-acts"><button type="button" className="btn primary" onClick={() => { haptic('tap'); void run(tn.key, tn.q); }}>{t('ai.ask.retry')}</button><button type="button" className="btn" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('ai.ask.checkAgents')}</button></div>
               </div>
             )}
-            {t.st === 'answer' && <Answer turn={t} agent={agent} onOpen={openSource} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}
+            {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpen={openSource} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}
           </React.Fragment>
         ))}
       </div>
       <div className="ak-foot">
-        <p className="ak-cap"><Icon.Info size={13} /><span>{ASK_CAPTION}</span></p>
+        <p className="ak-cap"><Icon.Info size={13} /><span>{t('ai.ask.cap')}</span></p>
         <form className="ak-form" onSubmit={submit}>
           {/* 긴 질문은 줄이 늘어나요(키보드 위 남는 높이의 30%까지). 줄바꿈 키는 보내기입니다. */}
-          <AutoTextarea className="input" rows={1} max={fieldMax(0.3, 120)} placeholder="이어서 묻기" aria-label="이어서 묻기" autoComplete="off" enterKeyHint="send" maxLength={500} value={value}
+          <AutoTextarea className="input" rows={1} max={fieldMax(0.3, 120)} placeholder={t('ai.ask.followUp')} aria-label={t('ai.ask.followUp')} autoComplete="off" enterKeyHint="send" maxLength={500} value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} />
-          <button type="submit" className="send icon-btn" aria-label="보내기" disabled={!noticed}><Icon.Up size={15} /></button>
+          <button type="submit" className="send icon-btn" aria-label={t('ai.ask.send')} disabled={!noticed}><Icon.Up size={15} /></button>
         </form>
       </div>
-      <Sheet open={!!tasking} onClose={() => setTasking(null)} title="작업으로 맡기기">
+      <Sheet open={!!tasking} onClose={() => setTasking(null)} title={t('ai.ask.toTask')}>
         <div className="ak-confirm">
-          <p className="sheet-note">아래 글이 이 Mac의 새 에이전트 작업 첫 글로 가요. 고친 뒤 보내 주세요.</p>
-          <AutoTextarea className="ak-handoff" aria-label="작업에 넘길 글" value={draftText} onChange={(e) => setDraftText(e.target.value)} rows={8} maxLength={12000} />
+          <p className="sheet-note">{t('mobile.ask.handoffNote')}</p>
+          <AutoTextarea className="ak-handoff" aria-label={t('mobile.ask.handoffAria')} value={draftText} onChange={(e) => setDraftText(e.target.value)} rows={8} maxLength={12000} />
           <SheetFooter>
             <div className="ak-acts">
-              <button type="button" className="btn" onClick={() => setTasking(null)}>취소</button>
-              <Busy className="btn primary" disabled={!draftText.trim()} onClick={() => sendTask(draftText.trim())}>보내기</Busy>
+              <button type="button" className="btn" onClick={() => setTasking(null)}>{t('common.cancel')}</button>
+              <Busy className="btn primary" disabled={!draftText.trim()} onClick={() => sendTask(draftText.trim())}>{t('ai.ask.send')}</Busy>
             </div>
           </SheetFooter>
         </div>

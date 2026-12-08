@@ -15,6 +15,7 @@ import { cleanGlRule, glCalls, glClassify, slashMentions } from '../src/hookPres
 import { inboxContext } from '../src/svcSeal.js';
 import { createFakeGitlab, glPayload as P } from './support/fakeGitlab.js';
 import { appClient } from './support/client.js';
+import { noteValue } from '../src/connectors/connText.mjs';
 import { decryptText, openKey } from './support/e2ee.mjs';
 
 const DEVICE = 'mac-a';
@@ -203,6 +204,19 @@ test('웹훅을 만들 권한이 없는 토큰이면 손으로 만들기 안내(
   assert.equal(r.setup.manual.url, `${PUBLIC}/hooks/gitlab/${c.connection.id}`);
   assert.ok(r.setup.manual.secret);
   assert.ok(r.setup.manual.events.includes('Comments'));
+  // 웹훅 줄의 까닭·연결 상태 글은 코드+자리 값으로 저장하고 요청의 언어로 그려요(ko 는 예전 글 그대로, 예전 줄의 한국어 글은 저장된 그대로)
+  const asLang = async (path, lang, token = T.peer) => (await fetch(`${base}${path}`, { headers: { 'X-Room-Proto': '3', 'Content-Language': lang, Authorization: `Bearer ${token}` } })).json();
+  assert.equal(r.setup.hooks[0].error, '이 토큰으로 웹훅을 만들 권한이 없어요(Maintainer 필요).');
+  assert.equal((await asLang(`/api/svc-bots/${bot}/gitlab`, 'en')).hooks[0].error, "This token doesn't have permission to create the webhook (Maintainer role needed).");
+  assert.equal((await call('GET', `/api/svc-bots/${bot}/gitlab`, null, T.peer)).hooks[0].error, '이 토큰으로 웹훅을 만들 권한이 없어요(Maintainer 필요).');
+  srv.db.prepare("UPDATE svc_ext_hooks SET error = ? WHERE provider = 'gitlab' AND connection_id = ?").run('웹훅을 만들지 못했어요(500).', c.connection.id);
+  assert.equal((await asLang(`/api/svc-bots/${bot}/gitlab`, 'en')).hooks[0].error, '웹훅을 만들지 못했어요(500).', '예전 줄은 저장된 그대로');
+  srv.svcConnect.setConnectionState(c.connection.id, 'needs_action', noteValue('server.note.gitlab_token_rejected'));
+  assert.equal((await asLang('/api/svc-connect/gitlab', 'en')).connections.find((x) => x.id === c.connection.id).lastError, 'GitLab rejected the token. Please replace the token.');
+  assert.equal((await call('GET', '/api/svc-connect/gitlab', null, T.peer)).connections.find((x) => x.id === c.connection.id).lastError, 'GitLab 이 토큰을 거절했어요. 토큰을 바꿔 주세요.');
+  assert.equal((await asLang('/api/svc-connect', 'en')).mine.find((x) => x.id === c.connection.id).lastError, 'GitLab rejected the token. Please replace the token.', '연결 목록(connOut)도 같은 글');
+  srv.svcConnect.setConnectionState(c.connection.id, 'ok', '');
+  srv.db.prepare("UPDATE svc_ext_hooks SET error = '', state = 'manual' WHERE provider = 'gitlab' AND connection_id = ?").run(c.connection.id);
   // 비밀 토큰은 처음 보여 줄 때부터 10분만(보안 검토 14번): 그 뒤 다시 읽으면 가려지고, 새로 만들면 다시 보여요
   assert.equal((await call('GET', `/api/svc-bots/${bot}/gitlab`, null, T.peer)).manual.secret, r.setup.manual.secret, '10분 안');
   now += 11 * 60e3;
@@ -369,6 +383,16 @@ test('이벤트 규칙: 파이프라인 실패는 내가 일으켜도 한 번만
   const [mr] = await drain();
   assert.equal(openPayload(mr).event, 'pr.opened');
   assert.equal(mr.ext.thread, 'gitlab:acme/api!22');
+});
+
+test('태그 이벤트: 답할 곳 이름표에 보는 사람 언어로 다시 그릴 재료(ref.l10n)를 실어요', async () => {
+  const t = await call('POST', `/api/svc-bots/${ID.bot}/triggers`, { kind: 'gitlab', events: { groups: ['push'], repos: ['acme/api'] }, targetRoom: room }, T.me);
+  assert.equal(t.status, 200, JSON.stringify(t.error));
+  await deliver({ ...P.push({ sender: lee, proj: proj(), ref: 'refs/tags/v3' }), object_kind: 'tag_push' });
+  const [item] = await drain();
+  assert.equal(item.ext.label, 'acme/api 태그 v3');
+  assert.deepEqual(item.ext.l10n, { key: 'hooks.extLabel.gitlab', params: { lk: 'tag', repo: 'acme/api', tail: 'v3' } });
+  await call('DELETE', `/api/svc-bots/${ID.bot}/triggers/${t.trigger.id}`, null, T.me);
 });
 
 test('공개 프로젝트: 기본은 부를 수 있는 사람 글만, 원본에도 답하는 이벤트 실행은 그 MR 에 답해요', async () => {

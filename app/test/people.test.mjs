@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CLICK_GAP, createClickGate, filterPeople, groupDefaultName, moveActive, peopleSub, sortPeople, splitFavorites, toggleFavorite } from '../src/lib/people.js';
 import { cleanPrefs, favoritePeopleOf } from '../electron/ipcGuard.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 // 시계를 직접 돌리는 가짜 타이머
 function clock() {
@@ -149,8 +150,8 @@ test('다이렉트 메시지 보내기 창: 한 번 누르면 고르기만, 두 
 test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명이어도 만들기(이름이 있으면), 이름 비우면 이름 이어 쓰기, 진행 방식·단계·역할은 펼쳐 두고 워크스페이스·설명·AI 지침만 설정 더 보기', () => {
   const d = read('src/dialogs/RoomDialogs.jsx');
   assert.match(d, /title="채널 만들기"/);
-  assert.match(d, /\{invite\.length\}명 선택/);
-  assert.match(d, /aria-label=\{`\$\{u\.name\} 빼기`\}/);
+  assert.match(d, /\{n\}명 선택/);
+  assert.match(d, /aria-label="\{name\} 빼기"/);
   assert.ok(!/invite\.length < 1/.test(d), '사람 0명이어도 만들 수 있음(나중에 초대)');
   assert.match(d, /나중에 초대해도 돼요/);
   assert.match(d, /const finalTitle = title\.trim\(\) \|\| autoTitle;/);
@@ -180,7 +181,8 @@ test('채널·다이렉트 메시지 목록: 새로 만들기 + 는 목록 머�
 test('이름 규칙: 화면 글에 1:1 대화 대신 다이렉트 메시지를 씀', () => {
   for (const f of ['src/components/Sidebar.jsx', 'src/dialogs/RoomDialogs.jsx', 'src/dialogs/ChatGroupDialog.jsx', 'src/lib/soloShare.js']) assert.ok(!/1:1 대화/.test(read(f).replace(/\/\/[^\n]*/g, '')), f);
   assert.match(read('src/components/Sidebar.jsx'), /label="다이렉트 메시지" n=\{plain\.length\}/);
-  assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /dm: \{ name: '다이렉트 메시지'/);
+  assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /nav\.group\.\$\{k\}\.addTitle/);
+  assert.match(read('core/i18n/ko/nav.mjs'), /addTitle: '‘\{name\}’에 넣을 다이렉트 메시지'/);
 });
 
 test('화면 연결: 글쓴이 이름·아바타 누르기는 220ms 규칙을 쓰고 프로필 창에 즐겨찾기 단추가 있음', () => {
@@ -210,7 +212,7 @@ test('두 창 모두 가운데 뜨는 팝업(Modal)이고, 사람은 모두 받�
 
 test('아바타는 따로 누르는 단추("<이름> 프로필 보기"): 프로필 창만 열고 줄을 고르거나 켜거나 열지 않음', () => {
   const picker = read('src/components/PeoplePicker.jsx');
-  assert.match(picker, /aria-label=\{`\$\{u\.name\} 프로필 보기`\}/);
+  assert.match(picker, /aria-label="\{name\} 프로필 보기"/);
   assert.match(picker, /onClick=\{\(e\) => \{ e\.stopPropagation\(\); showProfile\(u\); \}\} onDoubleClick=\{\(e\) => e\.stopPropagation\(\)\}/);
   assert.match(picker, /const showProfile = \(u\) => openProfile\(\{ userId: u\.id, person: \{ name: u\.name, email: u\.email, title: u\.title, statusText: u\.statusText \} \}\)/);
   assert.match(picker, /if \(e\.shiftKey\) \{ showProfile\(u\); return; \}/); // 키보드: Shift+Enter

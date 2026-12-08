@@ -3,11 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 import * as account from '../electron/account.mjs';
 import { KDF_MIN_N } from '../electron/e2ee.mjs';
 import { domainOf, hasOrg, isPublicDomain, signupCodeError, waitingText } from '../src/lib/org.js';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('회사 도메인: @ 뒤 전체(소문자), 공개 메일 도메인에는 회사가 없음', () => {
   assert.equal(domainOf(' Me@Sub.Example.COM '), 'sub.example.com');
@@ -45,7 +46,7 @@ test('가입 요청: 인증번호가 있으면 code 를 함께 싣고, 없으면
   assert.equal('code' in sent[1].body, false);
   assert.ok(!JSON.stringify(sent).includes('pass-word-1'), '비밀번호는 보내지 않음');
   const main = read('electron/main.mjs');
-  assert.match(main, /handle\('auth:signupCode', async \(email\) => conn\.api\('POST', '\/api\/signup\/code', \{ email: cleanText\(email, 320, '이메일'\) \}\)\);/);
+  assert.match(main, /handle\('auth:signupCode', async \(email\) => conn\.api\('POST', '\/api\/signup\/code', \{ email: cleanText\(email, 320, 'email'\) \}\)\);/);
   assert.match(main, /if \(!\/\^\\d\{6\}\$\/\.test\(code\)\) throw/);
 });
 
@@ -53,7 +54,7 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
   const auth = read('src/components/Auth.jsx');
   assert.match(auth, /setNeedCode\(info\.signupCode === true\)/);
   assert.match(auth, /if \(signup && needCode && !codeSent\) \{ await sendCode\(\); return; \}/);
-  assert.match(auth, /wait > 0 \? `다시 받기 \$\{wait\}초` : '다시 받기'/);
+  assert.match(auth, /wait > 0 \? '다시 받기 \{n\}초' : '다시 받기'/);
   assert.match(auth, /window\.room\.signup\(form\.email, form\.name, form\.password, form\.title, needCode \? code\.trim\(\) : undefined\)/);
   assert.match(auth, /setWaitInfo\(\{ approvalBy: r\.user\.approvalBy \?\? r\.approvalBy, orgAdminCandidate:/);
   // 로그인 전 화면의 머리(제목·설명)는 Head 하나로 그리고, 설명은 그 안에서 sentenceLines 로 줄을 나눕니다.
@@ -64,11 +65,11 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
 
 test('설정 › 회사: 회사가 있을 때만 탭을 두고, 회사 관리자면 가입 대기자 승인·거절(PATCH /api/org/users/:id), 배지는 대기 수', () => {
   const s = read('src/dialogs/Settings.jsx');
-  assert.match(s, /\.\.\.\(showOrg \? \[\{ id: 'org', group: '회사와 관리', label: '회사', icon: <Icon\.Building size=\{16\} \/>, keys: '[^']*' \}\] : \[\]\)/);
+  assert.match(s, /\.\.\.\(showOrg \? \[\{ id: 'org', group: 'admin', label: '회사', icon: <Icon\.Building size=\{16\} \/>, keys: '[^']*' \}\] : \[\]\)/);
   assert.match(s, /window\.room\.api\('GET', '\/api\/org\/pending'\)/);
   assert.match(s, /await window\.room\.orgReview\(u\.id, status\);/);
   assert.match(s, /review\(ask\.u, 'rejected'\)/);
-  assert.match(s, /\{t\.id === 'org' && orgPending > 0 && <span className="badge accent">\{orgPending\}<\/span>\}/);
+  assert.match(s, /\{tb\.id === 'org' && orgPending > 0 && <span className="badge accent">\{orgPending\}<\/span>\}/);
   const main = read('electron/main.mjs');
   assert.match(main, /return conn\.api\('PATCH', `\/api\/org\/users\/\$\{id\}`, \{ status \}\);/);
   assert.match(main, /if \(status !== 'active' && status !== 'rejected'\) throw/);
@@ -98,13 +99,13 @@ test('앱 관리자 화면: 최초 회사 관리자 승인, 회사 관리자 회
   assert.match(s, /window\.room\.orgSubAdmin\(u\.id, sub\)/);
   assert.match(s, /function OrgSpaces\(/, '설정 › 회사의 워크스페이스(삭제·되살리기)');
   assert.match(s, /u\.orgAdminCandidate && <span className="me-tag org"[^>]*>회사 관리자 후보<\/span>/);
-  assert.match(s, /orgOf\(u\) \? `회사 \$\{u\.domain\}` : `공개 이메일 \$\{u\.domain\}`/);
+  assert.match(s, /orgOf\(u\) \? '회사 \{domain\}' : '공개 이메일 \{domain\}'/);
   // 회수는 확인 창을 거치고(바로 update 하지 않음), 지정은 그 회사에 대표가 없을 때만 메뉴에 보입니다.
   assert.doesNotMatch(s, /update\(u, \{ orgAdmin: false \}, /);
   assert.match(s, /\{rowMenu\.u\.orgAdmin && \(\s*<MenuItem danger [^\n]*setAsk\(u\.orgRole === 'sub'/);
   assert.match(s, /!rowMenu\.u\.orgAdmin && orgOf\(rowMenu\.u\) && rowMenu\.u\.orgHasMain === false/);
   assert.match(s, /u, body: \{ orgAdmin: true \}, confirmLabel: '지정'/);
-  assert.match(s, /title: `\$\{u\.name\} 님의 가입을 승인할까요\?\\n이 사람이 \$\{u\.domain\}의 회사 관리자가 돼요\.`/);
+  assert.match(s, /title: '\{name\} 님의 가입을 승인할까요\?\\n이 사람이 \{domain\}의 회사 관리자가 돼요\.'/);
   // 앱 관리자의 사용자 수정은 지금 경로(POST /api/admin/users/:id)를 그대로 씀
   assert.match(s, /await window\.room\.api\('POST', `\/api\/admin\/users\/\$\{u\.id\}`, body\);/);
 });
@@ -152,5 +153,5 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 설정 › 회�
   const appSrc = read('src/App.jsx');
   assert.match(appSrc, /api\('GET', '\/api\/online\?presence=1'\)/);
   assert.match(appSrc, /space\.memberIds\.filter\(\(id\) => online\.has\(id\) && !\(space\.hiddenIds \|\| \[\]\)\.includes\(id\)\)/);
-  assert.match(read('src/dialogs/SpaceDialogs.jsx'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
+  assert.match(readKoSource(new URL('../src/dialogs/SpaceDialogs.jsx', import.meta.url), 'utf8'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
 });

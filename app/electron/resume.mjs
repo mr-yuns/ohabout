@@ -2,6 +2,8 @@
 // 세션 번호와 폴더 경로는 셸에 그대로 넘어가므로, 형식을 확인하고 작은따옴표로 감쌉니다.
 
 import { isAcpPlatform, platformCommands, platformOf } from './agentPlatforms.mjs';
+import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 // 프로토타입이 없는 표: 'constructor' 같은 id 로 찾아도 Object 의 함수가 나오지 않게
 const AI_CLI = Object.assign(Object.create(null), { claude: { name: 'Claude Code', bin: 'claude' }, codex: { name: 'Codex', bin: 'codex' } });
@@ -29,9 +31,9 @@ export function validFolder(cwd) {
  */
 export function resumeCommand({ ai, sessionId, cwd, bin = '' }) {
   const cli = AI_CLI[ai];
-  if (!cli) throw new Error('이어 갈 수 있는 에이전트가 아니에요.');
-  if (!validSessionId(sessionId)) throw new Error('작업 번호가 맞지 않아요.');
-  if (!validFolder(cwd)) throw new Error('작업 폴더 경로가 맞지 않아요.');
+  if (!cli) throw localError(t('main.resume.isntAgentContinued'));
+  if (!validSessionId(sessionId)) throw localError(t('main.app.taskNumberIsntValid'));
+  if (!validFolder(cwd)) throw localError(t('main.resume.workFolderPathIsnt'));
   const prog = bin ? shQuote(bin) : cli.bin;
   const tail = ai === 'codex' ? `resume ${shQuote(sessionId)}` : `--resume ${shQuote(sessionId)}`;
   return `cd ${shQuote(cwd)} && ${prog} ${tail}`;
@@ -43,7 +45,7 @@ export function resumeCommand({ ai, sessionId, cwd, bin = '' }) {
  * Claude 앱의 세션 목록은 앱이 따로 두는 것이라, ohabout 이 SDK 로 만든 세션은 이렇게 열어야 보입니다.
  */
 export function desktopArgs(sessionId) {
-  if (!validSessionId(sessionId)) throw new Error('작업 번호가 맞지 않아요.');
+  if (!validSessionId(sessionId)) throw localError(t('main.app.taskNumberIsntValid'));
   return ['--desktop', '--resume', sessionId];
 }
 
@@ -51,7 +53,7 @@ export function desktopArgs(sessionId) {
 // 그래서 macOS 의 script 로 가상 터미널을 붙여 실행합니다(입력은 /dev/null, 출력은 버림 파일). 셸을 거치지 않고 인자로만 넘깁니다.
 export const PTY_BIN = '/usr/bin/script';
 export function desktopPtyArgs(bin, sessionId) {
-  if (typeof bin !== 'string' || !bin.startsWith('/')) throw new Error('Claude Code 실행 파일을 찾지 못했어요.');
+  if (typeof bin !== 'string' || !bin.startsWith('/')) throw localError(t('main.resume.couldntFindClaudeCode'));
   return ['-q', '/dev/null', bin, ...desktopArgs(sessionId)];
 }
 
@@ -74,11 +76,11 @@ export function desktopResult(output) {
  */
 export function mcpLoginCommand({ ai, cwd, name = '', bin = '' }) {
   const cli = AI_CLI[ai];
-  if (!cli) throw new Error('이어 갈 수 있는 에이전트가 아니에요.');
-  if (!validFolder(cwd)) throw new Error('작업 폴더 경로가 맞지 않아요.');
+  if (!cli) throw localError(t('main.resume.isntAgentContinued'));
+  if (!validFolder(cwd)) throw localError(t('main.resume.workFolderPathIsnt'));
   const prog = bin ? shQuote(bin) : cli.bin;
   if (ai === 'claude') return `cd ${shQuote(cwd)} && ${prog} ${shQuote('/mcp')}`;
-  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(name) || name.startsWith('-')) throw new Error('MCP 서버 이름이 맞지 않아요.');
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(name) || name.startsWith('-')) throw localError(t('main.resume.mcpServerNameIsnt'));
   return `cd ${shQuote(cwd)} && ${prog} mcp login ${shQuote(name)}`;
 }
 
@@ -91,14 +93,14 @@ export function aiLoginCommand({ ai, bin = '' }) {
   }
   // ACP 에이전트: 플랫폼 목록의 로그인 명령(agentPlatforms.mjs 의 login, 예: 'kiro-cli login'). 찾은 실행 파일이 있으면 그 경로로 실행해요.
   const p = isAcpPlatform(ai) ? platformOf(ai) : null;
-  if (!p?.login) throw new Error('로그인할 수 있는 에이전트가 아니에요.');
+  if (!p?.login) throw localError(t('main.resume.isntAgentSign'));
   const [head, ...rest] = p.login.split(' ');
   const prog = bin && platformCommands(ai).includes(head) ? shQuote(bin) : head;
   return [prog, ...rest].join(' ');
 }
 
 // 터미널 앱이 실행할 파일(.command)의 내용
-export function resumeScript(command, note = '에이전트 작업을 터미널에서 이어 열어요.') {
-  return ['#!/bin/zsh', `# ohabout이 만든 파일이에요. ${note}`, command, ''].join('\n');
+export function resumeScript(command, note = '에이전트 작업을 터미널에서 이어 열어요.') { // hangul-ok: comment written into a script file
+  return ['#!/bin/zsh', `# ohabout이 만든 파일이에요. ${note}`, command, ''].join('\n'); // hangul-ok: comment written into a script file
 }
 

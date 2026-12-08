@@ -1,7 +1,7 @@
 // 코드 검토·실제 앱 확인에서 나온 지적을 고친 것의 시험(묶음 1~4 뒤). 화면 로직은 순수 함수로 빼서 시험하고, 화면 배선은 원본 글에서 확인합니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs'; // 번역 키를 한국어 원문으로 풀어 읽음
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const between = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));

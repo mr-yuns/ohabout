@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { isAccountDeletionSend, isServiceBotControlApi } from '../electron/ipcGuard.mjs';
+import { isAccountDeletionSend, isServiceBotControlApi, withoutEditL10n } from '../electron/ipcGuard.mjs';
 import { clearProfiles, fetchProfilePhoto, putPhoto } from '../src/lib/profiles.js';
 
 test('같은 사용자 번호와 사진 판 번호를 쓰는 두 서버의 사진 요청이 섞이지 않는다', async (t) => {
@@ -47,6 +47,7 @@ test('프로필 저장 응답은 현재 Mac 계정을 갱신하고 이전 세션
     handle: (_name, fn) => { api = fn; },
     checkApi: (method, path) => ({ method, path }),
     isServiceBotControlApi,
+    withoutEditL10n,
     isAccountDeletionSend,
     account: { passwordRequestKind: (_method, _path, body) => !!body?.newPassword, sendPasswordRequest: (...args) => passwordRequest(...args) },
     authApi: () => {},
@@ -55,6 +56,8 @@ test('프로필 저장 응답은 현재 Mac 계정을 갱신하고 이전 세션
     content: { request: (...args) => contentRequest(...args) },
     vault,
     orchestrator,
+    t: (key) => key,
+    localError: (message) => new Error(message),
   });
 
   assert.equal(await api('PATCH', '/api/me', { name: after.name }), profile);

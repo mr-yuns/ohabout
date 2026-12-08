@@ -16,7 +16,7 @@ export const PRESETS = ['github', 'gitlab', 'jira', 'generic'];
 const enc = new TextEncoder();
 const subtle = () => {
   const s = globalThis.crypto?.subtle;
-  if (!s) throw new Error('웹 crypto 가 없어 서명을 확인할 수 없어요.');
+  if (!s) throw new Error('웹 crypto 가 없어 서명을 확인할 수 없어요.'); // hangul-ok: 실행 환경 불변식(WebCrypto 가 없는 환경), 화면 안내가 아님
   return s;
 };
 const bytes = (v) => (v instanceof Uint8Array ? v : enc.encode(String(v ?? '')));

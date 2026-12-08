@@ -84,12 +84,13 @@ test('폰 대화 목록·복사·고른 글은 블록을 짧은 표시로 바꾸
   const read = (rel) => readFileSync(new URL(`../src/ui/${rel}`, import.meta.url), 'utf8');
   // 대화 목록은 알림·Mac 과 같은 한 줄 정리(plainPreview, 안에서 activityPlainText 를 부름)를 씁니다.
   // 2026-11 점검: 따로 만든 정리는 줄바꿈이 합쳐진 마지막 글에서 `-activity {"kind":…}` 원문을 남겼습니다.
-  assert.match(read('Rooms.jsx'), /const body = plainPreview\(String\(last\.body \|\| ''\)\)/);
+  // 본문은 보는 사람 언어로 고른 뒤(core/l10n.mjs messageText, Task 3.2) 같은 정리를 지나요.
+  assert.match(read('Rooms.jsx'), /const body = plainPreview\(messageText\(last, t, LAST_PREVIEW_MAX\)\)/);
   const { plainPreview } = await import('../../app/core/notificationPreview.mjs');
   const flat = '점심 후보를 정해 주세요. ```ohabout-activity {"kind":"poll","question":"점심","options":[]} ``` 끝';
   assert.doesNotMatch(plainPreview(flat), /kind|activity|\{/);
-  assert.match(read('RoomScreen.jsx'), /copyText\(activityPlainText\(menu\.body \|\| ''\)\)/);
-  assert.match(read('Message.jsx'), /\{activityPlainText\(q\.text\)\}/);
+  assert.match(read('RoomScreen.jsx'), /copyText\(activityPlainText\(messageText\(menu, t\), t\)\)/);
+  assert.match(read('Message.jsx'), /\{activityPlainText\(q\.text, t\)\}/);
   // 제안을 읽지 못한 블록은 본문 그대로 그려 마크다운이 짧은 표시로 바꿉니다.
   assert.match(read('Message.jsx'), /const activityPreview = parsedActivity\?\.kind \? parsedActivity : null;/);
 });

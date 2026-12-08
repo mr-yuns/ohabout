@@ -2,7 +2,7 @@
 // 맡기기 진입이 없다는 화면 연결, 옛 항목 → 넘긴 항목(handoff) 옮기기. 맡기기·다시 쓰기·보내기 실행 시험은 그 길을 없애며(3b 검토 F8) 함께 지웠어요.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs'; // 번역 키를 한국어 원문으로 풀어 읽음
 import { taskTitle, originLabel, rangeText, taskLegacyKey } from '../electron/taskDest.mjs';
 import { decisionDrafts, taskFiles } from '../src/lib/aiTask.js';
 import { messageActions } from '../src/lib/msgActions.js';
@@ -85,7 +85,7 @@ test('3b 입력칸·옛 기록 카드: 입력칸에는 [작업 맡기기]가 없
   // 옛 기록 카드: 고쳐 보내기·다시 쓰기·버리기 없이 읽기만, 이어 하기는 넘기기와 같은 길(작업 공간 열기·확인 카드)
   assert.doesNotMatch(card, /window\.room\.(?:aiTaskSend|aiTaskRewrite|aiTaskClose|aiTaskEdit)\(/);
   assert.match(card, /window\.room\.wsTaskCarry\(roomId, e\.id, carryChoice\)/);
-  assert.match(card, /\{HANDOFF_TEXT\.carryButton\}<\/BusyButton>/);
+  assert.match(card, /\{handoffText\(t\)\.carryButton\}<\/BusyButton>/);
   assert.match(card, /if \(err\?\.code === 'ws_choose'\) \{ setChoose\(true\); return; \}/);
 });
 

@@ -1,7 +1,7 @@
 // 판정 대기 목록·다른 공간 점·진행 단계 응답 반영·쓰던 할 일: 확인용 앱에서 재현한 결함을 다시 들이지 않게 지킵니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { elsewhereBadge } from '../src/lib/spaces.js';
 import { applyRoomEvent } from '../src/lib/roomCache.js';
 
@@ -46,5 +46,5 @@ test('할 일을 쓰는 중에 단계가 넘어가도 새 지금 단계에서 �
   assert.match(flow, /const taskDrafts = new Map\(\);/);
   assert.match(flow, /const \[adding, setAdding\] = useState\(\(\) => !!now && hasTaskDraft\(roomId\)\);/);
   assert.match(flow, /const \[moved\] = useState\(\(\) => \(draft && draft\.stageId !== stageId \? draft\.stageLabel : ''\)\);/);
-  assert.match(flow, /‘\{moved\}’ 단계가 넘어가서 지금 단계에 추가해요\./);
+  assert.match(flow, /‘\{stage\}’ 단계가 넘어가서 지금 단계에 추가해요\./);
 });

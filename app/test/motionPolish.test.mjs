@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { flipMoves } from '../src/lib/listMotion.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const cssFiles = () => readdirSync(new URL('../src/', import.meta.url)).filter((f) => f.endsWith('.css'));
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const allCss = () => cssFiles().map((f) => stripComments(read(`src/${f}`))).join('\n');

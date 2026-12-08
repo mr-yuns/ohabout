@@ -1,7 +1,7 @@
 // 내 AI 답의 활동 접기(Orca 처럼): 글 사이에 이어진 일을 한 줄로 접는 runParts, 그 줄의 요약 runSummary, 답 끝 "파일 N개 바뀜" 카드의 changedFiles
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { changedFiles, groupParts, runParts, runSummary } from '../src/lib/aiParts.js';
 
 const tool = (id, group, status = 'done', extra = {}) => ({ id, kind: 'tool', group, status, label: 'x', target: id, ...extra });
@@ -85,7 +85,7 @@ test('화면: 답 맨 위만 접고(보조 AI 칸 안은 접지 않음), 접은 
   assert.match(src, /const items = runs \? runParts\(grouped\) : grouped;/);
   assert.match(src, /<PartList parts=\{kids\} sid=\{`\$\{k\}\/sub`\} runs=\{false\} \/>/);
   assert.match(src, /<Fold k=\{k\} match=\{useFound\(r\)\} className="part-run"/);
-  assert.match(src, /\{`파일 \$\{c\.files\.length\}개 바뀜`\}/);
+  assert.match(src, /파일 \{n\}개 바뀜/);
   assert.ok(!/export function CreatedFiles/.test(src), '새 파일 칩은 바뀐 파일 카드의 "새 파일" 표시와 겹쳐 없앰');
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   // 펼침 표시는 줄 끝이 아니라 글 바로 뒤

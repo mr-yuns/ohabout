@@ -1,5 +1,6 @@
 // ↑ 로 마지막 글 고치기(Slack 과 같게, 순수 함수. 시험: test/upEdit.test.mjs)
 import { canEditMessage } from './msgEdit.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
 // - 입력칸이 비어 있고(글자·첨부 없음, 질문 모드 아님) 꾸밈 키 없이 ↑ 를 누르면 그 방(또는 그 스레드)의 내 마지막 글을 고치기로 엽니다.
 // - ⌥↑ 는 방 이동(묶음 2)이라 여기서는 받지 않습니다. 한글 조합 중이거나 목록(@·/)이 열려 있으면 받지 않습니다.
 
@@ -17,7 +18,7 @@ export function canUpEdit(m, meId, now = Date.now()) {
 }
 
 /** 예전 메시지 범위를 보는 중에 ↑ 를 눌렀을 때의 안내(옛 글이 고치기로 열리지 않게) */
-export const UP_EDIT_OLD_RANGE = '예전 메시지를 보고 있어요. 최신 메시지로 이동한 뒤 ↑로 고칠 수 있어요.';
+export const upEditOldRange = () => tNow('misc.msg.upOld');
 
 /** 고칠 글: 목록 끝에서부터 처음 만나는 내 글(그 방의 본문이면 스레드 댓글은 이미 빠져 있음). 없으면 null */
 export function upEditTarget(messages, meId, now = Date.now()) {

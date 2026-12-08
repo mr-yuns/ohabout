@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('#21 폴더 미선택 안내: 토스트·AI 기록 빨간 줄·패널 안 줄을 두지 않고 질문 글 안 줄과 방 아래 배너만 남김', () => {
   const orch = read('electron/orchestrator.mjs');
@@ -92,13 +93,13 @@ test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고,
   // 방에 들어가기 창·방 둘러보기 창은 없음: 초대받은 사람은 바로 구성원이고(기본 AI로 시작), 역할은 내 AI 선택 창에서 정함
   assert.ok(!dlg.includes('export function JoinDialog') && !dlg.includes('export function BrowseDialog') && dlg.includes('export function InviteDialog'));
   assert.ok(!app.includes('JoinDialog') && !app.includes("type: 'browse'") && !read('src/components/Room.jsx').includes("b.kind === 'join'"));
-  assert.ok(read('src/components/AiSetup.jsx').includes('<Head label="내 역할" help={HELP.role} />'));
+  assert.ok(read('src/components/AiSetup.jsx').includes('<Head label="내 역할" help={helpOf(\'role\')} />'));
   // 폴더를 골라야 AI가 일한다는 안내는 내 AI 선택 창과 내 AI 창에 접지 않고 보여 줍니다.
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.ok(read('src/components/AiSetup.jsx').includes('폴더를 선택해야 작업 공간에서 일해요.'));
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.ok(read('src/components/WorkspacePanel.jsx').includes('폴더를 선택하면 작업 공간에서 일해요.'));
-  assert.equal((dlg.match(/서버 관리자도 볼 수 있어요/g) || []).length, 1);
+  assert.equal((readFileSync(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8').match(/서버 관리자도 볼 수 있어요/g) || []).length, 1); // 문구는 사전에 한 곳만
 });
 
 test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을 수 있고, 입력칸과 대화 글자를 가리지 않는 머리글 아래 오른쪽에 뜸', async () => {
@@ -135,7 +136,7 @@ test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을
   assert.match(css, /\.fb-attach \.attach-row \{ margin: 0; flex: 1 0 100%; min-width: 0; \}/);
   const tiles = read('src/components/Attach.jsx');
   assert.match(tiles, /<div key=\{f\.id\} className=\{`attach-tile\$\{f\.image \? ' is-image' : ' is-file'\}`\}>/);
-  assert.match(tiles, /className="attach-open" title=\{label\} aria-label=\{`\$\{label\} 미리보기`\} onClick=\{\(\) => setViewing\(f\)\}/);
+  assert.match(tiles, /className="attach-open" title=\{label\} aria-label="\{name\} 미리보기" onClick=\{\(\) => setViewing\(f\)\}/);
   assert.match(tiles, /const label = f\.size != null \? `\$\{f\.name\} · \$\{fileSize\(f\.size\)\}` : f\.name;/);
   assert.match(tiles, /<div key=\{u\.uploadId\} className="attach-tile loading" role="group"/);
   assert.ok(!tiles.includes('attach-chip'));
@@ -177,7 +178,7 @@ test('#37 설정: "협업" 탭을 "알림" 탭과 AI 탭의 "내 AI가 하는 �
   const src = read('src/dialogs/Settings.jsx');
   assert.ok(!src.includes("id: 'collab'") && !src.includes('label: \'협업\''));
   // 탭은 묶음(group)별로 나뉩니다: 알림은 '개인', 내 AI 작업(AiRules)은 'AI' 묶음의 따로 된 탭
-  assert.ok(src.includes("id: 'notify', group: '개인', label: '알림'"));
+  assert.ok(src.includes("id: 'notify', group: 'personal', label: '알림'"));
   const notify = src.slice(src.indexOf('function Notify('), src.indexOf('function Appearance('));
   for (const t of ['<SetTitle title="알림"', '<SetTitle title="방해 금지"', 'Dock 숫자', 'Dock 아이콘 흔들기']) assert.ok(notify.includes(t), t);
   assert.ok(!notify.includes('LimitRow') && !notify.includes('질문 조사 때'));

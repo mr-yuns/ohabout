@@ -60,6 +60,8 @@
       "electron/**",
       "core/**",
       "src/lib/aiParts.js",
+      "src/lib/gameNames.js",
+      "src/lib/tTable.js",
       "src/lib/format.js",
       "src/lib/externalLink.js",
       "licenses/third-party.json",

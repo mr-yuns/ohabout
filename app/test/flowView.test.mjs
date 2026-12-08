@@ -215,7 +215,7 @@ test('방 본문: 내 AI가 끝낸 할 일의 글은 제목과 요약으로 나�
 });
 
 test('응답할 사람: 담당자들, 담당자가 없는 단계는 구성원 모두. 누가 보고 있는지·할 일 없음인지·누구 응답을 기다리는지', async () => {
-  const { judgeInfos, judgeLine, judgeWaiting, stageKind, rolesText, ROLES_HINT, canAdvanceNow } = await import('../src/lib/flow.js');
+  const { judgeInfos, judgeLine, judgeWaiting, stageKind, rolesText, rolesHint, canAdvanceNow } = await import('../src/lib/flow.js');
   const free = [{ id: 'f1', label: '기획 검토', roles: [] }, { id: 'f2', label: '기획 확정', roles: [] }, { id: 'f3', label: '완료', roles: [] }];
   const who = [
     { userId: 1, name: '김기획', role: '기획', ai: 'claude', aiStatus: 'online' },
@@ -260,7 +260,7 @@ test('응답할 사람: 담당자들, 담당자가 없는 단계는 구성원 �
   assert.equal(canAdvanceNow({ room: rm('f2', { flow: false }), members: quiet, tasks: [], passes: allPass, meId: 1 }), false);
   // 문구
   assert.deepEqual([rolesText({ label: '기술 검토' }), rolesText({ label: '완료' }, true), rolesText({ label: '완료' }, false), rolesText({ label: '디자인', roles: ['디자인', '퍼블리싱'] })], ['봇이 판단', '정하지 않음', '봇이 판단', '디자인, 퍼블리싱']);
-  assert.equal(ROLES_HINT, '정하지 않으면 각자의 봇이 이 단계에서 할 일이 있는지 판단해요.');
+  assert.equal(rolesHint({ label: '디자인' }), '정하지 않으면 각자의 봇이 이 단계에서 할 일이 있는지 판단해요.');
   assert.deepEqual(turnStageRow({ type: 'stage', stageLabel: '기획 확정', judged: true, tasks: 0, openTasks: 0, myOpenTasks: 0 }), { title: '‘기획 확정’ 단계 · 내 차례예요', sub: '할 일이 있는지 정할 차례예요' });
   assert.equal(turnStageRow({ type: 'stage', stageLabel: '기획 검토', judged: true, tasks: 3, openTasks: 2, myOpenTasks: 1 }).sub, '끝나지 않은 할 일 1개');
   assert.deepEqual(turnStageRow({ type: 'advance', stageLabel: '기획 확정', nextLabel: '디자인 작업' }), { title: '‘기획 확정’ 단계 · 넘길 차례예요', sub: '‘디자인 작업’ 단계로 넘길 수 있어요' });

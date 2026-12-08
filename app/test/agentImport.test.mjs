@@ -1,7 +1,7 @@
 // 화면: 다른 곳에서 시작한 ACP 대화 가져오기(새 대화 창의 보조 동작 → 가져오기 창)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { importRows } from '../src/lib/agentImport.js';
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');

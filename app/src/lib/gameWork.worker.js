@@ -15,7 +15,7 @@ self.onmessage = ({ data }) => {
       const check = verifyFairness(arg);
       // 뽑기 목록(draws)은 화면에 보이지 않아 보내지 않아요.
       self.postMessage({ id, out: { status: check.status, reason: check.reason } });
-    } else self.postMessage({ id, error: `알 수 없는 일: ${kind}` });
+    } else self.postMessage({ id, error: `알 수 없는 일: ${kind}` }); // hangul-ok: developer error, never shown
   } catch (e) {
     self.postMessage({ id, error: String(e?.message || e) });
   }

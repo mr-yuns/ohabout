@@ -6,6 +6,7 @@ import { LINK_MAX, LINKS_MAX, cleanLink, cleanLinks, linkList, linkView } from '
 import { SYSTEM_RULES, roomInfo } from '../electron/prompts.mjs';
 import { guideHash, planCheck, planPrompt, workPrompt, PLAN_WHY } from '../electron/flow.mjs';
 import { flowBasis } from '../src/lib/stages.js';
+import { readKoSource } from './koSource.mjs';
 
 test('주소 검사: http·https 주소만 받고, 다른 스킴·아이디가 든 주소·공백·너무 긴 값은 막음. 빈 값은 지우기', () => {
   assert.deepEqual(cleanLink(''), { value: '', problem: '' });
@@ -97,7 +98,7 @@ test('역할 밖 판단은 그 역할의 구성원에게 묻는다(기획 확인
 });
 
 test('화면: 방 정보 맨 위(구역보다 위) 한 줄, 새 방은 자유 논의를 뺀 모든 진행 방식에서 링크 칸, 방 설정은 기능 개발 방 모두(예전 서버면 숨김), 방 머리에는 없음, 종류를 단정하는 말 없음', () => {
-  const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const panel = read('components/InfoPanel.jsx');
   const dialogs = read('dialogs/RoomDialogs.jsx');
   const line = read('components/RoomLink.jsx');
@@ -106,9 +107,9 @@ test('화면: 방 정보 맨 위(구역보다 위) 한 줄, 새 방은 자유 �
   assert.match(line, /linkList\(room\.link\)\.?|const links = linkList\(room\.link\);/);
   assert.match(line, /if \(room\.link === undefined\) return null;/);
   assert.match(dialogs, /const linkOn = linkFieldShown\(preset\);/);
-  assert.match(line, /export const LINK_HINT = '공개 링크는 봇이 본문을 읽어요\.';/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /hint: '공개 링크는 봇이 본문을 읽어요\.',/);
   assert.doesNotMatch(line + dialogs, /Jira·Confluence|사내 이슈 관리/);
-  assert.match(dialogs, /\{linkOn && \(\n\s*<Field label="링크" htmlFor="room-link" optional help=\{LINK_HINT\}>/);
+  assert.match(dialogs, /\{linkOn && \(\n\s*<Field label="링크" htmlFor="room-link" optional help=\{linkHint\(\)\}>/);
   assert.match(dialogs, /\{kind === 'feature' && linkKnown && \(\n\s*<Field label="링크" htmlFor="rs-link"/);
   assert.doesNotMatch(read('components/Room.jsx'), /LinkLine|room\.link\b/);
   assert.doesNotMatch(line + dialogs, /티켓/); // 이 칸은 "링크"라고 부름(Jira 티켓만이 아님)

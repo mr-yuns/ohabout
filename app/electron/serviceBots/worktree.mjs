@@ -14,6 +14,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { git as gitDefault } from '../taskWorktree.mjs';
+import { t as tr } from '../../core/i18n/index.mjs';
+import { localError } from '../localError.mjs';
 
 /** 실행기 git 에 늘 얹는 설정(-c, 그리고 gh·glab 이 부르는 git 에는 GIT_CONFIG_COUNT 로) */
 export const GIT_HARDEN = [['core.hooksPath', '/dev/null'], ['core.fsmonitor', 'false'], ['protocol.ext.allow', 'never'], ['core.pager', 'cat'], ['gc.auto', '0'], ['maintenance.auto', 'false']];
@@ -84,7 +86,7 @@ export function forgeOf(host) {
   if (h === 'gitlab.com' || /(?:^|[.-])gitlab(?:[.-]|$)/.test(h)) return 'gitlab';
   return '';
 }
-const FALLBACK_NAME = 'ohabout 서비스 봇';
+const FALLBACK_NAME = 'ohabout 서비스 봇'; // hangul-ok: git commit author/subject/body (leaves the device)
 const FALLBACK_EMAIL = 'svc-bot@ohabout.invalid';
 const TITLE_MAX = 72;
 const BODY_MAX = 60000;
@@ -93,7 +95,7 @@ const BODY_MAX = 60000;
 export function branchOf(botId, runId, hint = '') {
   const slug = String(hint || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '');
   const name = `ohabout/sb${Number(botId)}-${slug ? `${slug}-` : ''}r${Number(runId)}`;
-  if (!SVC_BRANCH_RE.test(name)) throw new Error('브랜치 이름이 맞지 않아요.');
+  if (!SVC_BRANCH_RE.test(name)) throw localError(tr('main.worktree.branchNameIsntValid'));
   return name;
 }
 
@@ -111,12 +113,12 @@ export function runTool(cmd, args, { cwd, env = process.env, timeout = 120e3 } =
  * @param {{ repo:string, dir:string, branch:string, gitRun?:Function, env?:object }} o
  */
 export async function openWorktree({ repo, dir, branch, gitRun = gitDefault, env }) {
-  if (!SVC_BRANCH_RE.test(branch)) throw new Error('브랜치 이름이 맞지 않아요.');
-  if (!repo || !existsSync(repo)) throw Object.assign(new Error('봇 저장소 폴더를 찾지 못했어요.'), { code: 'repo_missing' });
+  if (!SVC_BRANCH_RE.test(branch)) throw localError(tr('main.worktree.branchNameIsntValid'));
+  if (!repo || !existsSync(repo)) throw Object.assign(localError(tr('main.worktree.couldntFindBotsRepository')), { code: 'repo_missing' });
   const run = svcGit(gitRun);
   const opts = (cwd) => ({ cwd, ...(env ? { env } : {}) });
   const top = await run(['rev-parse', '--show-toplevel'], opts(repo)).catch(() => '');
-  if (!top) throw Object.assign(new Error('봇 저장소가 git 저장소가 아니에요.'), { code: 'repo_not_git' });
+  if (!top) throw Object.assign(localError(tr('main.worktree.botsRepositoryIsntGit')), { code: 'repo_not_git' });
   const base = await run(['rev-parse', '--verify', 'HEAD^{commit}'], opts(top));
   if (existsSync(dir)) rmSync(dir, { recursive: true, force: true });
   mkdirSync(dirname(dir), { recursive: true, mode: 0o700 });
@@ -127,7 +129,7 @@ export async function openWorktree({ repo, dir, branch, gitRun = gitDefault, env
   let name = branch;
   for (let t = 1; ; t++) {
     name = t === 1 ? branch : `${branch}-t${t}`;
-    if (!SVC_BRANCH_RE.test(name) || t > TRIES) throw Object.assign(new Error('이 실행의 브랜치를 더 만들 수 없어요.'), { code: 'branch_exists' });
+    if (!SVC_BRANCH_RE.test(name) || t > TRIES) throw Object.assign(localError(tr('main.worktree.noMoreBranchesMade')), { code: 'branch_exists' });
     const exists = await run(['rev-parse', '--verify', '--quiet', `refs/heads/${name}`], opts(top)).then(Boolean, () => false);
     if (!exists) break;
     const extra = Number(await run(['rev-list', '--count', `${base}..refs/heads/${name}`], opts(top)).catch(() => '1')) || 0;
@@ -147,18 +149,31 @@ export async function openWorktree({ repo, dir, branch, gitRun = gitDefault, env
  * gitdir 이 바뀌었거나, 지켜보는 설정(원격·url·filter·자격 증명·ssh 등)이 처음과 다르면 커밋·push 하지 않아요.
  */
 export async function worktreeProblem(wt, { gitRun = gitDefault, env } = {}) {
-  if (!wt?.gitdir || gitdirOf(wt.dir) !== wt.gitdir) return 'worktree 의 .git 이 처음 만든 곳을 가리키지 않아요';
-  if (typeof wt.config !== 'string') return '실행 전 git 설정을 확인하지 못했어요';
+  return (await worktreeProblemCode(wt, { gitRun, env })).text;
+}
+
+// 문제 한 줄과 그 코드(main.worktree.note.<code> 문장과 짝). 문제가 없으면 { code: '', text: '' }
+const BLOCK_TEXT = {
+  blockedGitdir: 'worktree 의 .git 이 처음 만든 곳을 가리키지 않아요', // hangul-ok: run card note / reason posted to the room (Part A notes)
+  blockedNoConfig: '실행 전 git 설정을 확인하지 못했어요', // hangul-ok: run card note / reason posted to the room (Part A notes)
+  blockedConfigUnreadable: 'git 설정을 읽지 못했어요', // hangul-ok: run card note / reason posted to the room (Part A notes)
+  blockedConfigChanged: 'git 설정(원격·자격 증명·필터 등)이 실행 중에 바뀌었어요', // hangul-ok: run card note / reason posted to the room (Part A notes)
+  blockedOrigin: '원격 저장소(origin) 주소가 실행 중에 바뀌었어요', // hangul-ok: run card note / reason posted to the room (Part A notes)
+};
+const problemOf = (code) => ({ code, text: BLOCK_TEXT[code] });
+async function worktreeProblemCode(wt, { gitRun = gitDefault, env } = {}) {
+  if (!wt?.gitdir || gitdirOf(wt.dir) !== wt.gitdir) return problemOf('blockedGitdir');
+  if (typeof wt.config !== 'string') return problemOf('blockedNoConfig');
   const now = await configSnapshot(svcGit(gitRun), wt.dir).catch(() => null);
-  if (now === null) return 'git 설정을 읽지 못했어요';
-  if (now !== wt.config) return 'git 설정(원격·자격 증명·필터 등)이 실행 중에 바뀌었어요';
+  if (now === null) return problemOf('blockedConfigUnreadable');
+  if (now !== wt.config) return problemOf('blockedConfigChanged');
   if (typeof wt.origin === 'string') {
     const run = svcGit(gitRun);
     const origin = await run(['remote', 'get-url', 'origin'], { cwd: wt.dir }).catch(() => '');
     const pushUrl = origin ? await run(['remote', 'get-url', '--push', 'origin'], { cwd: wt.dir }).catch(() => '') : '';
-    if (origin !== wt.origin || pushUrl !== (wt.pushUrl || '') || remoteHost(origin) !== (wt.host || '')) return '원격 저장소(origin) 주소가 실행 중에 바뀌었어요';
+    if (origin !== wt.origin || pushUrl !== (wt.pushUrl || '') || remoteHost(origin) !== (wt.host || '')) return problemOf('blockedOrigin');
   }
-  return '';
+  return { code: '', text: '' };
 }
 
 /** PR/MR 주소에서 번호 */
@@ -184,31 +199,31 @@ export const ciPaths = (files = []) => files.filter((f) => CI_PATH_RE.test(f));
  */
 export async function finishWorktree(wt, { title, body, gitRun = gitDefault, tool = runTool, env, approve = null }) {
   const opts = { cwd: wt.dir, ...(env ? { env } : {}) };
-  const subject = String(title || '').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX) || `서비스 봇 작업 (${wt.branch})`;
+  const subject = String(title || '').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX) || `서비스 봇 작업 (${wt.branch})`; // hangul-ok: git commit author/subject/body (leaves the device)
   // 실행기의 git 을 부르기 전에(status·add 가 filter 를 돌 수 있음) worktree·설정이 그대로인지 봐요
-  const problem = await worktreeProblem(wt, { gitRun, env });
-  if (problem) return { commits: 0, files: 0, branch: wt.branch, pushed: false, pr: null, note: `${problem}. 커밋·push 하지 않았어요.`, blocked: true };
+  const problem = await worktreeProblemCode(wt, { gitRun, env });
+  if (problem.code) return { commits: 0, files: 0, branch: wt.branch, pushed: false, pr: null, note: `${problem.text}. 커밋·push 하지 않았어요.`, code: problem.code, params: {}, blocked: true }; // hangul-ok: run card note / reason posted to the room (Part A notes)
   gitRun = svcGit(gitRun, { helpers: await systemHelpers(gitRun, opts.env || process.env) });
   const dirty = await gitRun(['status', '--porcelain'], opts);
   if (dirty) {
     await gitRun(['add', '-A'], opts);
     // 주인의 git 에 이름·메일이 없으면 커밋할 수 없어 ohabout 이름으로(주인 설정이 있으면 그대로)
     const named = await gitRun(['config', 'user.email'], opts).then(Boolean, () => false);
-    await gitRun([...(named ? [] : ['-c', `user.name=${FALLBACK_NAME}`, '-c', `user.email=${FALLBACK_EMAIL}`]), 'commit', '-m', subject, '-m', 'ohabout 서비스 봇이 만든 커밋이에요.'], opts);
+    await gitRun([...(named ? [] : ['-c', `user.name=${FALLBACK_NAME}`, '-c', `user.email=${FALLBACK_EMAIL}`]), 'commit', '-m', subject, '-m', 'ohabout 서비스 봇이 만든 커밋이에요.'], opts); // hangul-ok: git commit author/subject/body (leaves the device)
   }
   const commits = Number(await gitRun(['rev-list', '--count', `${wt.base}..HEAD`], opts)) || 0;
   if (!commits) return { commits: 0, files: 0, branch: wt.branch, pushed: false, pr: null, note: '' };
   const changed = (await gitRun(['diff', '--name-only', '--no-renames', `${wt.base}..HEAD`], opts)).split('\n').filter(Boolean);
   const files = changed.length;
   const remote = await gitRun(['remote', 'get-url', 'origin'], opts).catch(() => '');
-  if (!remote) return { commits, files, changed, branch: wt.branch, pushed: false, pr: null, note: `원격 저장소(origin)가 없어 브랜치 ${wt.branch}에만 커밋했어요.` };
+  if (!remote) return { commits, files, changed, branch: wt.branch, pushed: false, pr: null, note: `원격 저장소(origin)가 없어 브랜치 ${wt.branch}에만 커밋했어요.`, code: 'noOrigin', params: { branch: wt.branch } }; // hangul-ok: run card note / reason posted to the room (Part A notes)
   if (approve && !(await approve(changed))) {
-    return { commits, files, changed, branch: wt.branch, pushed: false, pr: null, held: true, note: `주인이 push·PR 을 허용하지 않아 브랜치 ${wt.branch}에만 커밋해 뒀어요.` };
+    return { commits, files, changed, branch: wt.branch, pushed: false, pr: null, held: true, note: `주인이 push·PR 을 허용하지 않아 브랜치 ${wt.branch}에만 커밋해 뒀어요.`, code: 'heldByOwner', params: { branch: wt.branch } }; // hangul-ok: run card note / reason posted to the room (Part A notes)
   }
   try {
     await gitRun(['push', '-u', 'origin', `${wt.branch}:${wt.branch}`], opts);
   } catch {
-    return { commits, files, changed, branch: wt.branch, pushed: false, pr: null, note: `브랜치 ${wt.branch}를 올리지 못했어요(주인 git 로그인을 확인해 주세요).` };
+    return { commits, files, changed, branch: wt.branch, pushed: false, pr: null, note: `브랜치 ${wt.branch}를 올리지 못했어요(주인 git 로그인을 확인해 주세요).`, code: 'pushFailed', params: { branch: wt.branch } }; // hangul-ok: run card note / reason posted to the room (Part A notes)
   }
   const text = String(body || '').slice(0, BODY_MAX) || subject;
   // PR 을 만들 곳은 실행 전에 잡아 둔 origin 의 호스트로(L3). fork(upstream) 구성에서 엉뚱한 저장소를 고르지 않게 -R 로 origin 저장소를 정해요.
@@ -216,16 +231,16 @@ export async function finishWorktree(wt, { title, body, gitRun = gitDefault, too
   const path = remotePath(typeof wt.origin === 'string' ? wt.origin : remote);
   const forge = forgeOf(host);
   const gitlab = forge === 'gitlab';
-  if (!forge || !path) return { commits, files, changed, branch: wt.branch, pushed: true, pr: null, note: `브랜치 ${wt.branch}를 올렸어요. GitHub·GitLab 저장소가 아니라 PR은 만들지 않았어요.` };
+  if (!forge || !path) return { commits, files, changed, branch: wt.branch, pushed: true, pr: null, note: `브랜치 ${wt.branch}를 올렸어요. GitHub·GitLab 저장소가 아니라 PR은 만들지 않았어요.`, code: 'noForge', params: { branch: wt.branch } }; // hangul-ok: run card note / reason posted to the room (Part A notes)
   try {
     const out = gitlab
       ? await tool('glab', ['mr', 'create', '-R', `https://${host}/${path}`, '--source-branch', wt.branch, '--title', subject, '--description', text, '--yes'], opts)
       : await tool('gh', ['pr', 'create', '-R', host === 'github.com' ? path : `${host}/${path}`, '--head', wt.branch, '--title', subject, '--body', text], opts);
     const pr = prOf(out);
-    return { commits, files, changed, branch: wt.branch, pushed: true, pr, note: pr ? '' : `브랜치 ${wt.branch}를 올렸어요. ${gitlab ? 'MR' : 'PR'} 주소를 받지 못했어요.` };
+    return { commits, files, changed, branch: wt.branch, pushed: true, pr, note: pr ? '' : `브랜치 ${wt.branch}를 올렸어요. ${gitlab ? 'MR' : 'PR'} 주소를 받지 못했어요.`, ...(pr ? {} : { code: 'noPrUrl', params: { branch: wt.branch, kind: gitlab ? 'MR' : 'PR' } }) }; // hangul-ok: run card note / reason posted to the room (Part A notes)
   } catch (e) {
     const missing = e?.code === 'ENOENT';
-    return { commits, files, changed, branch: wt.branch, pushed: true, pr: null, note: `브랜치 ${wt.branch}를 올렸어요. ${gitlab ? 'MR' : 'PR'}은 만들지 못했어요(${missing ? `${gitlab ? 'glab' : 'gh'}을 찾지 못함` : '주인 로그인을 확인해 주세요'}).` };
+    return { commits, files, changed, branch: wt.branch, pushed: true, pr: null, note: `브랜치 ${wt.branch}를 올렸어요. ${gitlab ? 'MR' : 'PR'}은 만들지 못했어요(${missing ? `${gitlab ? 'glab' : 'gh'}을 찾지 못함` : '주인 로그인을 확인해 주세요'}).`, code: missing ? 'prToolMissing' : 'prFailed', params: { branch: wt.branch, kind: gitlab ? 'MR' : 'PR', ...(missing ? { tool: gitlab ? 'glab' : 'gh' } : {}) } }; // hangul-ok: run card note / reason posted to the room (Part A notes)
   }
 }
 

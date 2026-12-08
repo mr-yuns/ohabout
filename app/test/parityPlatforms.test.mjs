@@ -3,13 +3,13 @@
 // 숨기지 않고 "이 에이전트는 지원하지 않아요"로 보이는지 봐요(docs/ACP.md "플랫폼 동등성").
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform } from '../electron/agentPlatforms.mjs';
 import { aiChoices, AI_LABEL, aiCheckLabel } from '../src/lib/format.js';
 import { DEFAULT_AI_VALUES, cleanPrefs, defaultAiOf, homeAiNo } from '../electron/ipcGuard.mjs';
 import { migrateLegacyPrefsData } from '../electron/personalPrefs.mjs';
 import { newSessionAi } from '../src/lib/homeAi.js';
-import { UNSUPPORTED, sessionMenuItems } from '../src/lib/soloList.js';
+import { unsupportedText, sessionMenuItems } from '../src/lib/soloList.js';
 import { sectionSupport } from '../src/lib/sessionInfo.js';
 import { aiLoginCommand } from '../electron/resume.mjs';
 
@@ -73,7 +73,7 @@ test('세션 메뉴: 모든 플랫폼이 같은 항목, ACP 가 못 하는 것�
     assert.deepEqual(ids, base, id);
     if (isAcpPlatform(id)) {
       for (const k of ['fork', 'open', 'copy']) assert.equal(m.items.find((x) => x.id === k).disabled, true, `${id} ${k}`);
-      assert.ok(m.notes.includes(UNSUPPORTED), id);
+      assert.ok(m.notes.includes(unsupportedText()), id);
     }
   }
 });
@@ -88,7 +88,7 @@ test('대화 정보 칸: 모든 플랫폼이 같은 구획을 가짐', () => {
   // 터미널로 보기 단추도 모든 플랫폼이 같은 자리(ACP 는 흐리게 까닭과 함께)
   const home = src('src/components/Home.jsx');
   assert.match(home, /const termShown = !!ai && !target\.channel;/);
-  assert.match(home, /const termBlock = acp \? UNSUPPORTED :/);
+  assert.match(home, /const termBlock = acp \? unsupportedText\(\) :/);
 });
 
 test('폰에 알리는 Mac 의 AI 목록: 모든 플랫폼을 한 규칙(연결한 것만, 같은 모양)으로', () => {

@@ -3,6 +3,7 @@
 import { aiMentionCandidates, aiMentionPicks, bodyWithoutAiMentions, botMentionLabels, resolveAiMentions } from '../../electron/aiMentionText.mjs';
 import { botMentionNames } from '../../core/botName.mjs';
 import { MENTION_ALL, hasMentionAll, matchesMentionAll } from './mentions.js';
+import { t } from '../../core/i18n/index.mjs';
 
 /** 커서 앞의 "@검색어"를 찾습니다. 빈칸이 든 검색어는 봇 이름("○○님의 봇"·빈칸이 든 별칭)을 치는 중일 때만 이어 봅니다. */
 export function mentionAt(text, caret, members) {
@@ -73,7 +74,7 @@ export function editMentions({ text, message, members, userId, dm = false, onlin
     return { mentions: resolveMentions(text, picked, others), mentionAll: everyone && hasMentionAll(text) };
   }
   const ai = resolveAiMentions(text, members, pickedAi, { meId: userId, dm });
-  if (!online && ai.ids.length) return { error: '다시 연결된 뒤 봇을 불러 주세요.' };
+  if (!online && ai.ids.length) return { error: t('chat.mention.offline') };
   if (ai.error) return { error: ai.error };
   return {
     mentions: resolveMentions(ai.question, picked, others),

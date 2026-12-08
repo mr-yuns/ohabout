@@ -829,7 +829,7 @@ test('CI: Mach-O 읽기는 기대는 라이브러리(약한 것 포함)와 rpath
 });
 
 test('CI: 안전 실행 확인에서 라이브러리를 읽지 못해 끝나면 그 까닭을 알아볼 수 있게 남겨요', async () => {
-  const { DYLD_WHY } = await import('../electron/isolationStatus.mjs');
+  const { dyldWhy } = await import('../electron/isolationStatus.mjs');
   const dir = mkdtempSync(join(root, 'dyld-'));
   const bin = join(dir, 'kiro-cli');
   writeFileSync(bin, '#!/bin/sh\n'); chmodSync(bin, 0o755);
@@ -838,7 +838,7 @@ test('CI: 안전 실행 확인에서 라이브러리를 읽지 못해 끝나면 
     runTurn: async () => { throw Object.assign(new Error('Kiro 를 실행하지 못했어요.'), { detail: "dyld[123]: Library not loaded: /opt/homebrew/opt/libuv/lib/libuv.1.dylib\n  Reason: tried: '/opt/homebrew/opt/libuv/lib/libuv.1.dylib' (file system sandbox blocked open())" }); } });
   const r = await st.check('kiro');
   assert.equal(r.state, 'failed');
-  assert.equal(r.why, DYLD_WHY);
+  assert.equal(r.why, dyldWhy());
 });
 
 // 실제 sandbox-exec: 동적 라이브러리에 기대는 실행 파일이 격리 안에서 돌아요. 이 Mac 의 node 는 라이브러리에 기대지 않아 따로 준비해요.

@@ -6,6 +6,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from '../src/ui/messageEdit.js';
 import { readFileSync } from 'node:fs';
+import { ko } from './support/dict.mjs';
 
 const BASE = { id: 11, roomId: 6, authorId: 7, kind: 'chat', body: '이전 메시지', bodyRev: 0, meta: {} };
 const scope = { roomId: 6, userId: 7, canWrite: true };
@@ -158,11 +159,11 @@ test('시트를 연 채 5분이 지나 저장하면 서버 거절(edit_window_pa
 });
 
 test('답이 달린 메시지 수정: 첫 [저장]은 확인 문구를 보이고 한 번 더 눌러야 저장(Mac 의 확인 창과 같은 뜻)', async () => {
-  const { ANSWERED_ASK } = await import('../src/ui/MobileMessageEdit.jsx').catch(() => ({}));
   const src = readFileSync(new URL('../src/ui/MobileMessageEdit.jsx', import.meta.url), 'utf8');
   assert.match(src, /if \(!deleting && answered && !asking\) \{ setAsking\(true\); return; \}/);
-  assert.match(src, /asking \? '그래도 저장' : '저장'/);
-  const ask = ANSWERED_ASK ?? /ANSWERED_ASK = '([^']+)'/.exec(src)[1];
+  assert.match(src, /asking \? t\('mobile\.edit\.saveAnyway'\) : t\('common\.save'\)/);
+  assert.match(src, /t\('mobile\.edit\.answered'\)/);
+  const ask = ko('mobile.edit.answered');
   assert.match(ask, /원문이 수정됨/);
   assert.ok([...ask].length <= 50 && (ask.match(/[.?!]/g) || []).length <= 2, ask);
   const screen = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');

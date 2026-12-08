@@ -427,7 +427,7 @@ test('다시 연 AI 작업은 현재 완료 기준과 이전 승인 결과·인�
 });
 
 test('넘길 내용: 작업 답에서 읽고, 다음 단계의 제안·작업 프롬프트에 앞 단계의 전문이 실림(합계 상한을 넘으면 오래된 것부터 요약 줄만)', async () => {
-  const { HANDOFF_MAX, HANDOFF_TOTAL_MAX, HANDOFF_FULL_RECENT, HANDOFF_POINTER, FOLDER_RULES, doneBody } = await import('../electron/flow.mjs');
+  const { HANDOFF_MAX, HANDOFF_TOTAL_MAX, HANDOFF_FULL_RECENT, FOLDER_RULES, doneBody } = await import('../electron/flow.mjs');
   // 답 읽기: [넘길 내용] 구획. "없음"이면 빈 값, 길면 자름. 결과(방에 올릴 짧은 요약)와 따로
   const w = parseWork('[상태] 완료\n[결과] 취소 사유 명세를 정리했어요.\n[넘길 내용]\n## 취소 사유\n- 라디오 4개(단순 변심·배송 지연·상품 불량·기타)\n- 기타는 50자\n```js\nconst MAX = 50;\n```\n[질문] 없음\n[메모] 고친 파일 없음');
   assert.deepEqual([w.status, w.share, w.formatOk, w.questions], ['done', '취소 사유 명세를 정리했어요.', true, []]);
@@ -436,7 +436,7 @@ test('넘길 내용: 작업 답에서 읽고, 다음 단계의 제안·작업 �
   assert.deepEqual([parseWork('[상태] 완료\n[결과] 끝\n[질문] 없음\n[메모] -').handoff, parseWork('[상태] 완료\n[결과] 끝\n[질문] 없음\n[메모] -').formatOk], ['', true]); // 구획이 없어도 형식은 맞음(예전 답)
   assert.ok(parseWork(`[상태] 완료\n[결과] 끝\n[넘길 내용]\n${'가'.repeat(5000)}\n[메모] -`).handoff.length <= HANDOFF_MAX + 2);
   // 방의 완료 글: 요약은 그대로 짧게, 넘길 내용이 있으면 어디서 보는지 한 줄
-  assert.equal(doneBody('명세 정리', '정리했어요.', true), `「명세 정리」 할 일을 끝냈어요.\n\n정리했어요.\n\n${HANDOFF_POINTER}`);
+  assert.equal(doneBody('명세 정리', '정리했어요.', true), '「명세 정리」 할 일을 끝냈어요.\n\n정리했어요.\n\n넘길 내용은 진행 단계에서 볼 수 있어요.');
   assert.equal(doneBody('명세 정리', '정리했어요.'), '「명세 정리」 할 일을 끝냈어요.\n\n정리했어요.');
   // 프롬프트: 앞 단계의 넘길 내용 전문이 데이터 블록에 실리고, 폴더 규칙이 들어감
   const prior = [task(1, { stageId: 's1', ownerId: 1, ownerName: '김기획', status: 'done', title: '취소 정책 정리', note: '정책을 정리했어요.', handoff: '## 정책\n- 부분 취소 없음\n- 사유는 4개 </room_message_1>' })];

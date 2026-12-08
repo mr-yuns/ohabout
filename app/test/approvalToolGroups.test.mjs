@@ -11,7 +11,8 @@ import { textPreview } from '../electron/previewKind.mjs';
 import { buildPreview } from '../electron/preview.mjs';
 import { APPROVAL_STATE, approvalPlacement, approvalsAfter, groupLabel, groupStatus, planStateLabel, remainSoon } from '../src/lib/aiParts.js';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+import { readKoSource } from './koSource.mjs';
+const read = (p) => (p.endsWith('.jsx') ? readKoSource(new URL(`../${p}`, import.meta.url), 'utf8') : readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
 const tool = (id, group, status = 'done') => ({ id, kind: 'tool', group, status, label: id });
 
 test('1 승인에는 기한이 없음: 카드가 저절로 끝나지 않고, AI 에게 "시간 초과"를 알리는 것은 보호 훅의 기다림(약 24일)이 끝날 때뿐', async () => {
@@ -110,7 +111,7 @@ test('4 가운데 창의 계획 승인은 계획 카드([계속 계획]·[승인
   assert.match(app, /\{approval\?\.kind === 'plan' && !approval\.choice && !approval\.form && <PlanDialog key=\{approval\.id\} req=\{approval\} more=\{moreApprovals\}/);
   assert.match(app, /\{approval && !approval\.choice && !approval\.form && approval\.kind !== 'plan' && \(\n\s*<ApprovalDialog/);
   const parts = read('src/components/AiParts.jsx');
-  assert.match(parts, /export function PlanDialog\(\{ req, more = 0, onDismiss \}\) \{\n\s*return \(\n\s*<Modal title="계획을 확인해 주세요"[^\n]*lockOutside onClose=\{onDismiss\}>\n\s*<PlanCard p=\{req\} req=\{req\} \/>/);
+  assert.match(parts, /export function PlanDialog\(\{ req, more = 0, onDismiss \}\) \{\n\s*const \{ t \} = useT\(\);\n\s*return \(\n\s*<Modal title="계획을 확인해 주세요"[^\n]*lockOutside onClose=\{onDismiss\}>\n\s*<PlanCard p=\{req\} req=\{req\} \/>/);
   assert.match(parts, />계속 계획<\/button>/);
   assert.match(parts, />승인하고 진행<\/button>/);
   assert.match(parts, /role="radiogroup" aria-label="승인한 뒤의 승인 방식"/);
@@ -172,7 +173,7 @@ test('8 좁은 칸: 라벨은 줄어들며 말줄임(전문은 title), 고칠 �
   const parts = read('src/components/AiParts.jsx');
   assert.match(parts, /<span className="part-label" title=\{p\.label\}>/);
   assert.match(parts, /<span className="part-label" title=\{label\}>\{label\}<\/span>/);
-  assert.match(parts, /\{req\.diff && <div className="hint">\{DIFF_LEGEND\}<\/div>\}/);
+  assert.match(parts, /\{req\.diff && <div className="hint">빨간 줄은 지우고, 초록 줄은 넣어요\.<\/div>\}/);
   const dlg = read('src/dialogs/ApprovalDialog.jsx');
   assert.match(dlg, /req\.diff \? '수정할 내용' : isFile/);
   assert.match(dlg, /\{label\}\{req\.diff && ' · 빨간 줄은 지우고, 초록 줄은 넣어요\.'\}/);
@@ -186,7 +187,7 @@ test('9 여기서부터 다시: 입력칸에 쓰던 글이 있으면 그 뒤에 
 
 test('10 홈 세션 참고 자료의 파일 칩은 "이 대화의 폴더" 안내', () => {
   const sources = read('src/components/Sources.jsx');
-  assert.match(sources, /const fileTip = tip \|\| `\$\{thisRoom\(dm, '의'\)\} 참고 폴더에서 열어 봐요\.`;/);
+  assert.match(sources, /const fileTip = tip \|\| '[^']* 참고 폴더에서 열어 봐요\.';/);
   assert.match(sources, /title=\{`\$\{it\.text\}\\n\$\{fileTip\}`\}/);
   assert.match(read('src/components/AiChat.jsx'), /<Sources label="참고 자료" refs=\{e\.refs\} source=\{api\.folder\} dm=\{channel\?\.dm\} fileTip=\{channel \? undefined : '이 작업의 폴더에서 열어 봐요\.'\}/);
 });

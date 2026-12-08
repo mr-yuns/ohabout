@@ -13,7 +13,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { PushFlow, pushTarget } from '../src/bridge/push.js';
 import { RemoteAi } from '../src/bridge/remote.js';
 import { pushRoute, svcAskFor, SVC_PUSH_KINDS } from '../src/ui/pushRoute.js';
-import { RUN_LOG_NONE, RUN_LOG_OFFLINE, RUN_LOG_PARTS_MAX, loadRunLog } from '../src/ui/serviceBots.js';
+import { RUN_LOG_PARTS_MAX, loadRunLog } from '../src/ui/serviceBots.js';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -41,9 +42,13 @@ test('갈 곳: 확인 대기 → 서비스 봇 칸 + 승인 시트, 뺌·만료 
   assert.deepEqual(pushRoute({ roomId: 5, messageId: 9, threadId: 8 }), { to: 'room', roomId: 5, threadId: 8, focusId: 9 });
   assert.equal(pushRoute(null), null);
   assert.equal(pushRoute({ roomId: null }), null);
-  // 서버가 보내는 서비스 봇 알림 종류와 짝(서버 PUSH_TEXT)
+  // 서버가 보내는 서비스 봇 알림 종류와 짝(서버 PUSH_KINDS, 문구는 사전 push.*)
   const server = read('../../server/src/server.js');
-  for (const k of SVC_PUSH_KINDS) assert.match(server, new RegExp(`  ${k}: \\(d\\) =>`), k);
+  const dict = read('../../server/src/i18n/ko/push.mjs');
+  for (const k of SVC_PUSH_KINDS) {
+    assert.match(server, /const PUSH_KINDS = Object\.keys\(koPush\)/); // 종류는 한국어 push 사전의 키에서 와요
+    assert.match(dict, new RegExp(`  ${k}: `), k);
+  }
 });
 
 test('알림이 가리킨 확인 찾기: 실행 번호가 있으면 그 실행, 예전 알림은 같은 봇만 확인', () => {
@@ -90,7 +95,7 @@ const notHost = () => { throw Object.assign(new Error('아님'), { code: 'not_ho
 test('실행 기록 받기: 켜진 Mac 이 없으면 "실행한 Mac이 꺼져 있어요"', async () => {
   assert.deepEqual(await loadRunLog(fakeRemote([{ sid: 'm1', online: false }], notHost), 7, 12), { offline: true });
   assert.deepEqual(await loadRunLog({ macs: [] }, 7, 12), { offline: true });
-  assert.match(RUN_LOG_OFFLINE, /^실행한 Mac이 꺼져 있어요/);
+  assert.match(ko('mobile.svc.logOffline'), /^실행한 Mac이 꺼져 있어요/);
 });
 
 test('실행 기록 받기: 실행 Mac 이 아니면 다음 켜진 Mac, 거기서 쪽을 차례로 받아 이어 붙여요', async () => {
@@ -107,7 +112,7 @@ test('실행 기록 받기: 실행 Mac 이 아니면 다음 켜진 Mac, 거기�
 
 test('실행 기록 받기: 실행 Mac 에 기록이 없으면 none, 모든 켜진 Mac 이 실행 Mac 이 아니면 offline, 다른 오류는 그대로', async () => {
   assert.deepEqual(await loadRunLog(fakeRemote([{ sid: 'm1', online: true }], () => ({ log: null, parts: 0 })), 7, 12), { none: true });
-  assert.match(RUN_LOG_NONE, /단계 기록이 남아 있지 않아요/);
+  assert.match(ko('mobile.svc.logNone'), /단계 기록이 남아 있지 않아요/);
   assert.deepEqual(await loadRunLog(fakeRemote([{ sid: 'm1', online: true }], notHost), 7, 12), { offline: true });
   await assert.rejects(loadRunLog(fakeRemote([{ sid: 'm1', online: true }], () => { throw Object.assign(new Error('끊김'), { code: 'locked' }); }), 7, 12), /끊김/);
 });

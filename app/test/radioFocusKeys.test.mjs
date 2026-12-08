@@ -6,13 +6,14 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { readKoSource } from './koSource.mjs';
 
 const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-radio-'));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const out = path.join(dir, 'ui.mjs');
 await build({ entryPoints: [new URL('../src/ui.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent' });
 const { radioKeys, radioFocusKeys } = await import(pathToFileURL(out).href);
-const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 function group(n) {
   const log = [];

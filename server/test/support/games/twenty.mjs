@@ -10,6 +10,7 @@
 // 서버만 아는 내용(hidden): { answer, aliases: [] }
 // 결과: { winner: 'team'|'ai', by?, answer, used }
 // 이 파일의 사본이 server/src/games/·server/test/support/games/ 에 있어요. 고치면 함께 맞춰요.
+import { t } from '../i18n/index.mjs';
 import {
   HIDDEN_MAX, JUDGE_MS, VOTE_MS, castVote, newJob, nextOf, oneLine, openVote, pauseFor, sameAnswer, verdictProblem as jobProblem, voteDone, voteProblem,
   voteTally, voteWaiting,
@@ -35,7 +36,7 @@ const matches = (hidden, text) => !!hidden && [hidden.answer, ...(hidden.aliases
 
 export default {
   type: 'twenty',
-  name: '스무고개',
+  get name() { return t('games.names.twenty'); },
   emoji: '🎯',
   minPlayers: 2,
   maxPlayers: 10,
@@ -46,11 +47,11 @@ export default {
   simultaneous: false,
   turnMs: TWENTY_TURN_MS,
   turnMsOf: (game) => (game?.phase === 'prepare' || game?.phase === 'judging' ? JUDGE_MS : game?.phase === 'vote' ? VOTE_MS : TWENTY_TURN_MS),
-  phaseLabel: (game) => (game?.phase === 'prepare' ? '문제 준비 중' : game?.phase === 'vote' ? '사람끼리 판정' : `남은 질문 ${game?.state?.left ?? TWENTY_QUESTIONS}`),
+  phaseLabel: (game) => (game?.phase === 'prepare' ? t('games.pill.prepare') : game?.phase === 'vote' ? t('games.pill.peopleJudge') : t('games.wordUi.questionsLeft', { n: game?.state?.left ?? TWENTY_QUESTIONS })),
 
-  configProblem: (config) => (config == null || (typeof config === 'object' && !Array.isArray(config)) ? null : '스무고개 설정을 확인해 주세요.'),
+  configProblem: (config, tr = t) => (config == null || (typeof config === 'object' && !Array.isArray(config)) ? null : tr('games.problem.common.settings', { name: tr('games.names.twenty') })),
   cleanConfig: () => ({}),
-  contentProblem: (content) => (typeof content?.topic === 'string' && content.topic.trim().length > TOPIC_MAX ? `주제는 ${TOPIC_MAX}자까지예요.` : null),
+  contentProblem: (content, tr = t) => (typeof content?.topic === 'string' && content.topic.trim().length > TOPIC_MAX ? tr('games.problem.common.topicMax', { max: TOPIC_MAX }) : null),
   cleanContent: (content) => ({ title: String(content?.title ?? '').trim(), topic: oneLine(content?.topic, TOPIC_MAX) }),
 
   initial({ players, rand }) {
@@ -63,14 +64,14 @@ export default {
     if (g.phase === 'vote') return voteWaiting(g.state.vote).filter((id) => g.players.includes(id));
     return [];
   },
-  moveProblem(g, move, userId) {
+  moveProblem(g, move, userId, tr = t) {
     const st = g.state;
-    if (!g.players.includes(userId)) return '참가 중인 사람만 할 수 있어요.';
-    if (move?.kind === 'vote') return g.phase === 'vote' ? voteProblem(st.vote, userId, move.data) : '지금은 판정할 것이 없어요.';
-    if (move?.kind !== 'ask' && move?.kind !== 'guess') return '할 수 없는 행동이에요.';
-    if (g.phase !== 'ask') return g.phase === 'prepare' ? '문제를 준비하는 중이에요.' : '답을 기다리는 중이에요.';
-    if (st.turn !== userId) return '내 차례가 아니에요.';
-    if (!oneLine(move.data?.text, 80)) return move.kind === 'ask' ? '질문을 입력해 주세요.' : '정답을 입력해 주세요.';
+    if (!g.players.includes(userId)) return tr('games.problem.common.playersOnly');
+    if (move?.kind === 'vote') return g.phase === 'vote' ? voteProblem(st.vote, userId, move.data, tr) : tr('games.problem.common.noJudgeNow');
+    if (move?.kind !== 'ask' && move?.kind !== 'guess') return tr('games.problem.common.badAction');
+    if (g.phase !== 'ask') return g.phase === 'prepare' ? tr('games.problem.twenty.preparing') : tr('games.problem.twenty.waitingAnswer');
+    if (st.turn !== userId) return tr('games.problem.common.notYourTurn');
+    if (!oneLine(move.data?.text, 80)) return move.kind === 'ask' ? tr('games.problem.twenty.enterQuestion') : tr('games.problem.twenty.enterAnswer');
     return null;
   },
   apply(g, move, userId) {
@@ -84,11 +85,11 @@ export default {
     const job = newJob(st, move.kind === 'ask' ? 'answer_question' : 'judge_guess', { userId, text });
     return { phase: 'judging', state: { ...st, ...job, pause: null }, deadlineMs: JUDGE_MS };
   },
-  hiddenProblem(g, data) {
-    if (g.phase !== 'prepare' || !g.state.job) return '지금은 문제를 받을 때가 아니에요.';
-    if (JSON.stringify(data ?? null).length > HIDDEN_MAX) return '문제가 너무 커요.';
-    if (!oneLine(data?.answer, 30)) return '정답이 비어 있어요.';
-    if (data.aliases !== undefined && (!Array.isArray(data.aliases) || data.aliases.length > 8)) return '다른 이름은 8개까지예요.';
+  hiddenProblem(g, data, tr = t) {
+    if (g.phase !== 'prepare' || !g.state.job) return tr('games.problem.common.notTimeQuestion');
+    if (JSON.stringify(data ?? null).length > HIDDEN_MAX) return tr('games.problem.common.tooBig');
+    if (!oneLine(data?.answer, 30)) return tr('games.problem.common.ansEmpty');
+    if (data.aliases !== undefined && (!Array.isArray(data.aliases) || data.aliases.length > 8)) return tr('games.problem.twenty.aliases');
     return null;
   },
   onHidden(g, data) {
@@ -116,10 +117,10 @@ export default {
     return { task: 'judge_guess', secret, aliases: g.hidden?.aliases || [], guess: st.job.text };
   },
   /** 질문 답(answer_question)은 data.answer 가 예/아니요/애매해요 가운데 하나여야 해요 */
-  verdictProblem(g, ev) {
-    const p = jobProblem(g.state, ev);
+  verdictProblem(g, ev, tr = t) {
+    const p = jobProblem(g.state, ev, tr);
     if (p) return p;
-    if (g.state.job.task === 'answer_question' && ev.data?.answer !== undefined && !TWENTY_ANSWERS.includes(ev.data.answer)) return '답은 yes·no·unclear 가운데 하나예요.';
+    if (g.state.job.task === 'answer_question' && ev.data?.answer !== undefined && !TWENTY_ANSWERS.includes(ev.data.answer)) return tr('games.problem.twenty.answerEnum');
     return null;
   },
   onDeadline(g, rand, data) {
@@ -129,9 +130,9 @@ export default {
     if (g.phase === 'vote') return byVote(g, st);
     return {};
   },
-  humanProblem(g) {
+  humanProblem(g, tr = t) {
     if (g.phase === 'judging' && g.state.job?.task === 'judge_guess') return null;
-    return '정답을 심판 봇만 알아 사람끼리 판정할 수 없어요.';
+    return tr('games.problem.twenty.refereeOnly');
   },
   onHuman: (g) => toVote(g),
   onReferee: (g) => (g.state.job ? { state: { ...g.state, pause: null }, deadlineMs: JUDGE_MS } : {}),
@@ -144,7 +145,7 @@ export default {
   },
   publicView: (state) => state,
   privateView: () => null,
-  plainText: (content) => `🎯 스무고개${content.title ? `: ${content.title}` : content.topic ? `: ${content.topic}` : ''}`,
+  plainText: (content, tr = t) => `🎯 ${tr('games.names.twenty')}${content.title ? `: ${content.title}` : content.topic ? `: ${content.topic}` : ''}`,
 };
 
 /** 정답 말하기가 애매하면: 정답을 공개하고 나머지 사람이 같은 것인지 정해요(이 판에서 끝) */

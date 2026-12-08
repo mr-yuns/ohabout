@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { useT } from '../lib/i18n.jsx';
 
 export default function ChatFontIndicator() {
+  const { t } = useT();
   const [percent, setPercent] = useState(null);
   useEffect(() => {
     let timeout;
@@ -17,7 +19,7 @@ export default function ChatFontIndicator() {
 
   return (
     <div className="chat-font-status" role="status" aria-atomic="true">
-      {percent !== null && <span className="chat-font-badge">메시지 글자 크기 <strong>{percent}%</strong></span>}
+      {percent !== null && <span className="chat-font-badge">{t('chat.fontSize')} <strong>{percent}%</strong></span>}
     </div>
   );
 }

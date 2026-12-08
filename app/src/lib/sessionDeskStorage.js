@@ -2,6 +2,7 @@
 import { parseSolo } from '../../electron/soloScope.mjs';
 import { isChatPlatform, isTerminalPlatform, platformName } from '../../electron/agentPlatforms.mjs';
 import { initialDesk } from './sessionDesk.js';
+import { t } from '../../core/i18n/index.mjs';
 import { branch, isBranch, splitRatio } from './sessionTree.js';
 
 const PREFIX = 'sessionDesk:v1:';
@@ -62,7 +63,7 @@ export function savedTab(tab) {
       if (!isTerminalPlatform(tab.agent)) return null;
       return { id: tab.id, kind: 'ended', mode: 'agent', agent: tab.agent, label: platformName(tab.agent), scope };
     }
-    const label = { shell: '셸', claude: 'Claude Code', codex: 'Codex' }[tab.mode];
+    const label = { shell: t('session.shell'), claude: 'Claude Code', codex: 'Codex' }[tab.mode];
     return { id: tab.id, kind: 'ended', mode: tab.mode, label, scope };
   }
   return null;

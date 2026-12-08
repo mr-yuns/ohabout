@@ -10,19 +10,22 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from '@app/ErrorBoundary.jsx';
 import { applyServerCsp, BROWSER_SHOT, DEFAULT_SERVER } from './bridge/csp.js';
-import { createRoom } from './bridge/platform.js';
+import { createRoom, deviceLocaleInput } from './bridge/platform.js';
 import MobileApp from './ui/MobileApp.jsx';
 import { followMotionPreference } from './ui/motion.js';
 import { applyTheme, lastTheme } from './ui/theme.js';
 import { applyTextSize, readTextSize } from './ui/textSize.js';
 import { guardFocusZoom } from './ui/focusZoom.js';
 import { Capacitor } from '@capacitor/core';
+import { applyLocale, lastLocale } from './ui/locale.js';
 
 // ohabout은 운영 서버 하나(DEFAULT_SERVER)만 씁니다. 통신은 그 서버로만 묶습니다.
 applyServerCsp(document, DEFAULT_SERVER);
 // 첫 화면부터 이 기기에서 마지막으로 그린 테마로 그립니다(로그인 뒤 계정의 테마를 받으면 MobileApp 이 다시 맞춤).
 applyTheme(lastTheme());
 applyTextSize(readTextSize()); // 이 기기에 저장한 글씨 크기(처음은 작게)도 첫 그림 전에
+// 언어도 같아요: 마지막으로 쓴 언어(없으면 기기 언어)로 번역기를 맞춘 뒤 그립니다(계정 설정을 받으면 MobileApp 이 다시 맞춤).
+applyLocale(lastLocale(deviceLocaleInput));
 await followMotionPreference();
 // 화면 확대(두 손가락)는 막지 않아요: PDF·표·코드를 키워 볼 수 있게. 이미지 보기(ui/ImageViewer.jsx)가 열린 동안만
 // 화면 확대를 막고(viewport·iOS 확대 몸짓) 그림만 손가락 움직임(pointer)으로 키워요.
@@ -46,6 +49,6 @@ if (BROWSER_SHOT) window.ohaboutShotSeed = { api: (method, path, body) => room.a
 
 createRoot(document.getElementById('root')).render(
   <ErrorBoundary where="mobile" fallback="app">
-    <MobileApp room={room} push={push} prefs={prefs} App={App} opener={opener} />
+    <MobileApp room={room} push={push} prefs={prefs} App={App} opener={opener} deviceLocale={deviceLocaleInput} />
   </ErrorBoundary>,
 );

@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyRoomEvent } from '../src/lib/roomCache.js';
 import { shelfLists, shelfSummary } from '../src/lib/roomShelf.js';
+import { readKoSource } from './koSource.mjs';
 
-const src = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const src = (path) => readKoSource(new URL(`../${path}`, import.meta.url), 'utf8');
 const css = src('src/styles.css');
 const sidebar = src('src/components/Sidebar.jsx');
 const info = src('src/components/InfoPanel.jsx');
@@ -56,7 +57,7 @@ test('7. 좁은 대화 정보에서 AI 상태 글이 줄어들고 줄임표가 �
   assert.doesNotMatch(css, /\.member-ai \{[^}]*flex: none/);
   assert.match(css, /\.member-ai \{[^}]*flex: 0 1 auto; min-width: 0; max-width: 45%;/);
   assert.match(css, /\.member-ai-text \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  assert.match(info, /<span className="member-ai-text">\{botNameOf\(m\)\} · \{aiLabelOf\(m\.ai\) \|\| m\.ai\} · \{aiMentionStatusLabel\(m, user\.id\)\}<\/span>/);
+  assert.match(info, /<span className="member-ai-text">\{botNameOf\(m, t\)\} · \{aiLabelOf\(m\.ai\) \|\| m\.ai\} · \{aiMentionStatusLabel\(m, user\.id\)\}<\/span>/);
 });
 
 test('8. 대화 링크를 저장하거나 취소하면 연필 단추로 포커스를 돌려줌', () => {

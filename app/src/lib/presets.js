@@ -4,6 +4,7 @@
 // 화면에서 쓰는 판단만 모은 순수 함수입니다(시험: test/presets.test.mjs).
 import { FEATURE_STAGES, ISSUE_STAGES, copyStages, spaceStages, stageLabel, stageRoles, stagesProblem } from './stages.js';
 import { GUIDE_MAX } from './guideFile.js';
+import { t } from '../../core/i18n/index.mjs';
 
 export const PRESET_NAME_MAX = 30; // 서버(server/src/server.js 의 PRESET)와 같은 한도
 export const PRESETS_MAX = 20;
@@ -14,10 +15,10 @@ export const PRESETS_MAX = 20;
 
 // 내장 진행 방식 카드. 카드 설명은 단계 수로 짧게 보입니다(presetCardDesc).
 export const BUILTIN_PRESETS = [
-  { key: 'feature', name: '기능 개발' },
-  { key: 'issue', name: '이슈 처리' },
-  { key: 'collaboration', name: '공동 업무' },
-  { key: 'discussion', name: '자유 논의' },
+  { key: 'feature', get name() { return t('presets.builtin.feature'); } },
+  { key: 'issue', get name() { return t('presets.builtin.issue'); } },
+  { key: 'collaboration', get name() { return t('presets.builtin.collaboration'); } },
+  { key: 'discussion', get name() { return t('presets.builtin.discussion'); } },
 ];
 
 export const mineKey = (id) => `mine:${id}`;
@@ -30,10 +31,10 @@ export const minePreset = (key, mine) => (mine || []).find((p) => p.id === mineI
 
 /** 진행 방식 카드의 짧은 설명 한 줄: "5단계", "3단계", "단계 없이 이야기해요", 내 방식은 "N단계" 또는 "N단계 · 흐름 꺼짐". */
 export function presetCardDesc(key, { space, mine } = {}) {
-  if (key === 'discussion') return '단계 없이 이야기해요';
+  if (key === 'discussion') return t('presets.card.noStages');
   const fill = presetFill(key, { space, mine });
   if (!fill) return '';
-  return `${fill.stages.length}단계${fill.flow ? '' : ' · 흐름 꺼짐'}`;
+  return t('presets.card.stages', { n: fill.stages.length, flowOff: !fill.flow });
 }
 
 /** 기능 개발의 단계: 공간에 따로 정해 둔 기본값이 있으면 그것, 없으면 내장 5단계. 예전 서버(stagesCustom 을 모름)는 공간 값을 그대로 씁니다. */
@@ -50,7 +51,7 @@ export function presetFill(key, { space, mine } = {}) {
   if (key === 'feature') return { kind: 'feature', stages: featureStages(space), flow: true, guide: '' };
   if (key === 'issue') return { kind: 'feature', stages: copyStages(ISSUE_STAGES), flow: true, guide: '' };
   if (key === 'collaboration') {
-    const stages = ['요청 정리', '업무 진행', '결과 검토', '완료'].map(label => ({ label, roles: [] }));
+    const stages = ['요청 정리', '업무 진행', '결과 검토', '완료'].map(label => ({ label, roles: [] })); // hangul-ok: built-in stage names stored as data; shown through stageLabelOf
     return { kind: 'feature', stages, flow: true, guide: '' };
   }
   if (key === 'discussion') return { kind: 'discussion', stages: featureStages(space), flow: false, guide: null };
@@ -120,18 +121,18 @@ export const presetName = (v) => stageLabel(v);
 /** 내 방식 이름의 문제(없으면 ''). exceptId: 이름을 바꾸는 그 방식(자기 이름과는 겹쳐도 됨). */
 export function presetNameProblem(name, mine, exceptId = null) {
   const n = presetName(name);
-  if (!n) return '이름을 입력해 주세요.';
-  if ([...n].length > PRESET_NAME_MAX) return `이름은 ${PRESET_NAME_MAX}자까지 입력할 수 있어요.`;
-  if ((mine || []).some((p) => p.id !== exceptId && presetName(p.name).toLowerCase() === n.toLowerCase())) return '같은 이름의 내 방식이 있어요.';
+  if (!n) return t('presets.problem.nameEmpty');
+  if ([...n].length > PRESET_NAME_MAX) return t('presets.problem.nameMax', { max: PRESET_NAME_MAX });
+  if ((mine || []).some((p) => p.id !== exceptId && presetName(p.name).toLowerCase() === n.toLowerCase())) return t('presets.problem.nameDup');
   return '';
 }
 
 /** 지금 내용을 새 내 방식으로 저장할 수 없는 까닭(없으면 ''). */
 export function presetSaveProblem({ name, stages, guide, mine, exceptId = null }) {
-  if (exceptId === null && (mine || []).length >= PRESETS_MAX) return `내 방식은 ${PRESETS_MAX}개까지예요. 사용하지 않는 방식을 삭제해 주세요.`;
+  if (exceptId === null && (mine || []).length >= PRESETS_MAX) return t('presets.save.full', { max: PRESETS_MAX });
   const stagesError = stagesProblem(stages || []);
   if (stagesError) return stagesError;
-  if (String(guide || '').trim().length > GUIDE_MAX) return `봇 지침 서식은 ${GUIDE_MAX.toLocaleString('ko-KR')}자까지 저장할 수 있어요.`;
+  if (String(guide || '').trim().length > GUIDE_MAX) return t('presets.problem.guideMax', { max: GUIDE_MAX });
   return name === undefined ? '' : presetNameProblem(name, mine, exceptId);
 }
 
@@ -149,5 +150,5 @@ export function presetPayload({ name, stages, flow, guide }) {
 /** 내 방식 한 줄 요약: "단계 3개 · 작업 흐름 켜짐 · 지침 서식 있음" */
 export function presetSummary(p) {
   const n = Array.isArray(p?.stages) ? p.stages.length : 0;
-  return [`단계 ${n}개`, p?.flow === false ? '작업 흐름 꺼짐' : '작업 흐름 켜짐', String(p?.guide || '').trim() ? '지침 서식 있음' : ''].filter(Boolean).join(' · ');
+  return t('presets.card.summary', { n, flowOff: p?.flow === false, guide: !!String(p?.guide || '').trim() });
 }

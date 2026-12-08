@@ -1,3 +1,4 @@
+import { t as tNow } from '../../core/i18n/index.mjs';
 // 터미널로 연 에이전트의 상태(OSC 7501): 메인(electron/programStatus.mjs, main.mjs 의 setTerminalStatus)이 터미널 출력에서 읽어 보낸 것을
 // 터미널 탭·홈 목록 줄·레일 배지에 대화와 같은 네 가지(내 차례 · 일하는 중 · 실패 · 끝남)로 그리기 위한 순수 함수(시험: test/terminalStatus.test.mjs).
 // 상태를 보내지 않는 CLI(셸·Aider 등)는 항목이 없어 아무 표시도 없습니다.
@@ -5,7 +6,7 @@
 //   seen: 끝남(done)을 본 뒤인지. 대화의 '새 답변'처럼 그 탭(또는 그 세션의 대화 탭)을 보면 끝남 표시를 지웁니다.
 
 const PHASES = ['working', 'waiting', 'done', 'failed'];
-const WAIT = { permission: '승인을 기다려요', question: '내 답을 기다려요', auth: '로그인이 필요해요' };
+const WAIT = { permission: 'misc.term.permission', question: 'misc.term.question', auth: 'misc.term.auth' };
 
 /** 메인이 보낸 상태 하나를 반영합니다. status·phase 가 없으면(셸 프롬프트로 돌아옴·종료) 지웁니다. 바뀐 것이 없으면 같은 객체. */
 export function applyTerminalStatus(map, payload) {
@@ -47,10 +48,10 @@ export function terminalTabStatus(entry) {
   if (!entry) return { state: '', tip: '' };
   const line = String(entry.status?.msg || entry.status?.title || '').split('\n')[0].trim();
   const tip = (head) => [head, line].filter(Boolean).join(' · ');
-  if (entry.phase === 'waiting') return { state: 'turn', tip: tip(WAIT[entry.status?.kind] || '내 차례예요') };
-  if (entry.phase === 'working') return { state: 'busy', tip: tip('일하는 중') };
-  if (entry.phase === 'failed') return { state: 'failed', tip: tip('멈췄어요') };
-  if (entry.phase === 'done' && !entry.seen) return { state: 'done', tip: tip('새 답변') };
+  if (entry.phase === 'waiting') return { state: 'turn', tip: tip(tNow(WAIT[entry.status?.kind] || 'misc.term.turn')) };
+  if (entry.phase === 'working') return { state: 'busy', tip: tip(tNow('misc.term.busy')) };
+  if (entry.phase === 'failed') return { state: 'failed', tip: tip(tNow('misc.term.failed')) };
+  if (entry.phase === 'done' && !entry.seen) return { state: 'done', tip: tip(tNow('misc.term.done')) };
   return { state: '', tip: '' };
 }
 

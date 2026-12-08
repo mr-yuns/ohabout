@@ -29,40 +29,35 @@
 // 명령이 늘 승인으로 오게 해요(execute.mjs). 승인으로 온 호출은 실행기가 이 함수로 다시 보고 까닭을 붙여 주인에게 물어요(runner.mjs).
 
 import { argvWords, parseShell } from './shellWords.mjs';
+import { t as tr } from '../../core/i18n/index.mjs';
 
-export const FORCED_TOOLS = {
-  gmail_send: '메일 보내기',
-  calendar_delete: '일정 지우기',
-  calendar_invite: '참석자에게 초대 보내기',
-  slack_post: '다른 Slack 채널·다이렉트 메시지에 글 쓰기',
-  jira_transition: 'Jira 이슈 상태 바꾸기',
-  issue_close: '이슈 닫기',
-  gmail_delete: '메일 지우기',
-  gmail_trash: '메일 휴지통으로 옮기기',
-  gmail_send_draft: '메일 초안 보내기',
-  calendar_decline: '일정 거절하기',
-};
+// 라벨은 쓸 때 말(t)로 바뀌어야 해서 값이 아니라 읽을 때 찾는 접근자로 둬요(모듈이 열릴 때 t 를 부르지 않음).
+const FORCED_TOOL_IDS = ['gmail_send', 'calendar_delete', 'calendar_invite', 'slack_post', 'jira_transition', 'issue_close', 'gmail_delete', 'gmail_trash', 'gmail_send_draft', 'calendar_decline'];
+export const FORCED_TOOLS = Object.defineProperties({}, Object.fromEntries(FORCED_TOOL_IDS.map((id) => [id, { enumerable: true, get: () => tr(`main.extGuard.tool.${id}`) }])));
 // 이름에 이 꼴이 든 MCP 도구는 Jira 이슈 전환·지우기, GitLab MR 병합이에요(Atlassian·GitLab MCP 서버마다 이름이 달라 꼴로 봐요)
 const FORCED_TOOL_RE = [
-  [/(?:transition|delete|remove)[_-]?jira[_-]?(?:issue|workitem)|jira[_-]?(?:issue[_-]?)?(?:delete|transition|remove)/i, 'Jira 이슈 상태 바꾸기·지우기'],
-  [/(?:merge|accept)[_-]?merge[_-]?request|merge[_-]?mr\b|gitlab[_-]?merge/i, 'GitLab MR 병합'],
-  [/merge[_-]?pull[_-]?request|pull[_-]?request[_-]?merge|(?:^|[_-])merge[_-]?pr(?:$|[_-])|enable[_-]?auto[_-]?merge/i, 'GitHub PR 병합'],
+  [/(?:transition|delete|remove)[_-]?jira[_-]?(?:issue|workitem)|jira[_-]?(?:issue[_-]?)?(?:delete|transition|remove)/i, 'jiraTransition'],
+  [/(?:merge|accept)[_-]?merge[_-]?request|merge[_-]?mr\b|gitlab[_-]?merge/i, 'gitlabMerge'],
+  [/merge[_-]?pull[_-]?request|pull[_-]?request[_-]?merge|(?:^|[_-])merge[_-]?pr(?:$|[_-])|enable[_-]?auto[_-]?merge/i, 'githubMerge'],
   // PR 리뷰 쓰기(승인·변경 요청·제출): 읽기(get·list·search)는 빼요
-  [/^(?!get|list|search|read)(?:.*pull[_-]?request[_-]?review|.*submit[_-]?pending|approve[_-]?(?:pull[_-]?request|pr|merge[_-]?request|mr)\b)/i, 'PR·MR 리뷰(승인·변경 요청)'],
-  [/slack[_-]?(?:send|post|delete|update|schedule|reply)[_-]?(?:message|reply|thread|to[_-]?thread)?|(?:send|post|delete|update|schedule)[_-]?slack[_-]?message|conversations[_-]?add[_-]?message|chat[_-]?(?:post|delete|update)[_-]?message/i, 'Slack 글 쓰기·지우기'],
-  [/(?:send|forward|reply)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|draft))?|gmail[_-]?(?:send|forward|delete|trash|batch[_-]?delete|batch[_-]?modify)|(?:delete|trash)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|thread))?s?\b|send[_-]?draft/i, '메일 보내기·지우기'],
-  [/(?:delete|remove|cancel|decline)[_-]?(?:calendar[_-]?)?event|calendar[_-]?(?:delete|decline|cancel)|respond[_-]?to[_-]?(?:calendar[_-]?)?event|rsvp/i, '일정 지우기·거절'],
+  [/^(?!get|list|search|read)(?:.*pull[_-]?request[_-]?review|.*submit[_-]?pending|approve[_-]?(?:pull[_-]?request|pr|merge[_-]?request|mr)\b)/i, 'review'],
+  [/slack[_-]?(?:send|post|delete|update|schedule|reply)[_-]?(?:message|reply|thread|to[_-]?thread)?|(?:send|post|delete|update|schedule)[_-]?slack[_-]?message|conversations[_-]?add[_-]?message|chat[_-]?(?:post|delete|update)[_-]?message/i, 'slack'],
+  [/(?:send|forward|reply)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|draft))?|gmail[_-]?(?:send|forward|delete|trash|batch[_-]?delete|batch[_-]?modify)|(?:delete|trash)[_-]?(?:gmail|e?mail)(?:[_-]?(?:message|thread))?s?\b|send[_-]?draft/i, 'mail'],
+  [/(?:delete|remove|cancel|decline)[_-]?(?:calendar[_-]?)?event|calendar[_-]?(?:delete|decline|cancel)|respond[_-]?to[_-]?(?:calendar[_-]?)?event|rsvp/i, 'calendar'],
 ];
-export const FORCED_REASON = '병합·force push·메일 보내기 같은 바깥 쓰기는 권한 방식과 상관없이 늘 주인 확인을 받아요.';
+const forcedReason = () => tr('main.extGuard.forcedReason');
+// 실행기(runner.mjs)가 문자열처럼 이어 붙여 써서 toString 으로 읽을 때 찾는 값으로 둬요.
+export const FORCED_REASON = { toString: forcedReason };
 
 // ---------- 명령 판정(H2): 셸 문법으로 나눈 뒤(shellWords.parseShell) 단순 명령마다 봐요.
 // 다 알 수 없는 모양은 강제 승인으로 돌려요(기본 거부): 명령 치환·eval·source·하위 셸·묶음·함수, 인터프리터 -c/-e·스크립트 실행,
 // 셸에 표준 입력으로 넣기(| sh), 변수·글롭으로 정해지는 명령 이름, 명령을 바꾸는 환경 변수(PATH·GIT_SSH_COMMAND 등), git 별칭이 될 수 있는 하위 명령.
 // 셸 -c 의 글(Codex·ACP 의 ['/bin/zsh','-lc','…'] 포함)은 다시 나눠서 봐요(모든 명령이 셸을 거치므로 셸 자체는 막지 않음).
 const MAX_DEPTH = 6;
-export const UNSURE_PREFIX = '판정할 수 없는 명령';
-export const UNSURE_REASON = '셸이 실행할 때에야 정해지는 명령이라 바깥 쓰기인지 알 수 없어, 권한 방식과 상관없이 주인 확인을 받아요.';
-const unsure = (why) => ({ unsure: `${UNSURE_PREFIX}(${why})` });
+const unsurePrefix = () => tr('main.extGuard.unsurePrefix');
+const unsureReason = () => tr('main.extGuard.unsureReason');
+export { unsurePrefix, unsureReason, forcedReason };
+const unsure = (why) => ({ unsure: tr('main.extGuard.unsureLabel', { prefix: unsurePrefix(), why }) });
 const SYSTEM_DIRS = new Set(['/bin', '/usr/bin', '/usr/local/bin', '/opt/homebrew/bin', '/sbin', '/usr/sbin', '/opt/local/bin']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'mksh', 'pdksh', 'fish', 'csh', 'tcsh', 'ash', 'yash', 'busybox']);
 const INTERPRETERS = /^(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|ruby|irb|perl[0-9.]*|php[0-9.]*|lua(?:jit|[0-9.]*)?|osascript|pwsh|powershell|tclsh[0-9.]*|wish|rscript|julia|groovy|swift|jshell|scala|kotlin|elixir|erl|escript|guile|racket|sbcl|runghc|runhaskell|ts-node|tsx|jxa)$/i;
@@ -141,7 +136,7 @@ const isFlag = (t) => t.startsWith('-') && t !== '-';
 
 /** 셸 글 하나 → { what } | { unsure } | {} */
 function judgeText(text, depth) {
-  if (depth > MAX_DEPTH) return unsure('너무 깊게 감싼 셸');
+  if (depth > MAX_DEPTH) return unsure(tr('main.extGuard.shellNestedTooDeeply'));
   const p = parseShell(text);
   let doubt = p.problems.length ? unsure(p.problems[0]) : null;
   for (const c of p.commands) {
@@ -176,7 +171,7 @@ const fixedWord = (w) => !!w && !w.dynamic && (!w.glob || /^(?:\[\[?|\]\]?)$/.te
 function judgeCommand(c, depth) {
   // 치환 안의 명령: 글만 내는 읽기가 아니면 판정 불가
   const subs = [...c.words.flatMap((w) => w.subs), ...c.redirects.flatMap((r) => r.target.subs), ...c.heredocs.flatMap((h) => h.subs || [])];
-  let doubt = subs.some((s) => !pureSub(s, depth + 1)) ? unsure('명령 치환') : null;
+  let doubt = subs.some((s) => !pureSub(s, depth + 1)) ? unsure(tr('main.extGuard.commandSubstitution')) : null;
   const r = judgeWords(c.words, { piped: c.piped, stdin: c.heredocs.length > 0 || c.redirects.some((x) => ['<', '<<<', '<>', '<&'].includes(x.op)) }, depth);
   if (r.what) return r;
   return doubt || r;
@@ -188,13 +183,13 @@ function judgeWords(words, ctx, depth) {
   // 앞의 VAR=값
   while (w.length && ASSIGN.test(w[0].text) && !w[0].text.startsWith('=')) {
     const name = ASSIGN.exec(w[0].text)[1];
-    if (RISKY_ENV.test(name)) return unsure(`명령을 바꾸는 환경 변수 ${name}`);
+    if (RISKY_ENV.test(name)) return unsure(tr('main.extGuard.environmentVariableChangesCommands', { name }));
     w = w.slice(1);
   }
   if (!w.length) return {};
   // 감싸는 명령·예약어·zsh 앞 명령 벗기기
   for (let loop = 0; loop < 16 && w.length; loop++) {
-    if (!fixedWord(w[0])) return unsure('변수·글롭으로 정해지는 명령');
+    if (!fixedWord(w[0])) return unsure(tr('main.extGuard.commandSetVariablesGlobs'));
     const head = w[0].text;
     if (KEYWORDS.has(head) || PRECOMMANDS.has(head)) { w = w.slice(1); continue; }
     if (KEYWORD_ENDS.has(head) && w.length === 1) return {};
@@ -206,17 +201,17 @@ function judgeWords(words, ctx, depth) {
     let k = 1;
     while (k < w.length) {
       const t = w[k].text;
-      if (!fixedWord(w[k])) return unsure('변수로 정해지는 옵션');
+      if (!fixedWord(w[k])) return unsure(tr('main.extGuard.optionSetVariable'));
       if (t === '--') { k++; break; }
       if (spec.assign && ASSIGN.test(t)) {
         const name = ASSIGN.exec(t)[1];
-        if (RISKY_ENV.test(name)) return unsure(`명령을 바꾸는 환경 변수 ${name}`);
+        if (RISKY_ENV.test(name)) return unsure(tr('main.extGuard.environmentVariableChangesCommands', { name }));
         k++;
         continue;
       }
       if (!isFlag(t)) break;
       if (spec.noexec?.includes(t)) return {};
-      if (spec.stop?.includes(t)) return unsure(`${head} ${t}(셸 열기)`);
+      if (spec.stop?.includes(t)) return unsure(tr('main.extGuard.opensShell', { head, flag: t }));
       const split = spec.split?.find((o) => t === o || t.startsWith(`${o}=`) || (o.length === 2 && t.startsWith(o)));
       if (split) {
         const str = t === split ? w[k + 1]?.text : t.slice(split.length).replace(/^=/, '');
@@ -232,51 +227,51 @@ function judgeWords(words, ctx, depth) {
     if (head === 'xargs') ctx = { ...ctx, xargs: true };
   }
   if (!w.length) return {};
-  if (!fixedWord(w[0])) return unsure('변수·글롭으로 정해지는 명령');
+  if (!fixedWord(w[0])) return unsure(tr('main.extGuard.commandSetVariablesGlobs'));
   let prog = w[0].text;
-  if (prog === '{' || prog === '}') return unsure('하위 셸·묶음');
+  if (prog === '{' || prog === '}') return unsure(tr('main.extGuard.subshellGrouping'));
   if (prog.includes('/')) {
     const dir = prog.slice(0, prog.lastIndexOf('/')) || '/';
-    if (!prog.startsWith('/') || !SYSTEM_DIRS.has(dir)) return unsure('스크립트 실행');
+    if (!prog.startsWith('/') || !SYSTEM_DIRS.has(dir)) return unsure(tr('main.extGuard.runningScript'));
     prog = prog.slice(prog.lastIndexOf('/') + 1);
   }
   const rest = w.slice(1);
   const texts = rest.map((x) => x.text);
   if (EVALS.has(prog)) return unsure(prog);
   // xargs 는 표준 입력의 글을 인자로 붙여요: 바깥 쓰기를 할 수 있는 도구·셸·인터프리터면 무엇을 할지 알 수 없어요
-  if (ctx.xargs && (SHELLS.has(prog) || INTERPRETERS.test(prog) || ['git', 'gh', 'glab', 'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack', 'env', 'sudo'].includes(prog))) return unsure(`xargs 로 ${prog} 실행`);
+  if (ctx.xargs && (SHELLS.has(prog) || INTERPRETERS.test(prog) || ['git', 'gh', 'glab', 'curl', 'wget', 'http', 'https', 'xh', 'xhs', 'jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack', 'env', 'sudo'].includes(prog))) return unsure(tr('main.extGuard.runningViaXargs', { prog }));
   if (['export', 'readonly', 'declare', 'typeset', 'local'].includes(prog)) {
     const bad = texts.map((t) => ASSIGN.exec(t)?.[1]).find((n) => n && RISKY_ENV.test(n));
-    return bad ? unsure(`명령을 바꾸는 환경 변수 ${bad}`) : {};
+    return bad ? unsure(tr('main.extGuard.environmentVariableChangesCommands', { name: bad })) : {};
   }
   if (SHELLS.has(prog)) return judgeShell(prog, rest, ctx, depth);
   if (INTERPRETERS.test(prog)) {
     if (texts.length && texts.every((t) => ['--version', '-v', '-V', '--help', '-h'].includes(t))) return {};
-    return unsure(`인터프리터 실행 ${prog}`);
+    return unsure(tr('main.extGuard.runningInterpreter', { prog }));
   }
-  if (AWKS.has(prog)) return texts.some((t) => /\bsystem\s*\(|\|\s*(?:["'$]|getline)|\|&|>\s*["']\/dev/.test(t)) || rest.some((x) => !fixedWord(x) && !isFlag(x.text)) ? unsure(`${prog} 안의 명령 실행`) : {};
-  if (RUNNERS.has(prog)) return unsure(`${prog} 로 다른 명령 실행`);
+  if (AWKS.has(prog)) return texts.some((t) => /\bsystem\s*\(|\|\s*(?:["'$]|getline)|\|&|>\s*["']\/dev/.test(t)) || rest.some((x) => !fixedWord(x) && !isFlag(x.text)) ? unsure(tr('main.extGuard.runningCommandInside', { prog })) : {};
+  if (RUNNERS.has(prog)) return unsure(tr('main.extGuard.runningAnotherCommand', { prog }));
   if (prog === 'find' || prog === 'gfind' || prog === 'fd') return judgeFind(rest, ctx, depth);
   if (prog === 'git') return gitWhat(rest);
   if (prog === 'gh' || prog === 'glab') return cliWhat(prog, rest);
   if (['curl', 'wget', 'http', 'https', 'xh', 'xhs'].includes(prog)) return httpWhat(prog, rest);
-  if (rest.some((x) => !fixedWord(x)) && ['jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack'].includes(prog)) return unsure(`${prog} 의 인자를 셸이 정함`);
+  if (rest.some((x) => !fixedWord(x)) && ['jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack'].includes(prog)) return unsure(tr('main.extGuard.argumentsSetShell', { prog }));
   if (['jira', 'acli', 'gcalcli', 'gam', 'gog', 'gws', 'slack'].includes(prog)) {
     const what = toolWhat(prog, texts);
     return what ? { what } : {};
   }
-  if (SCRIPT_TOOLS.has(prog)) return unsure(`${prog} 로 스크립트 실행`);
+  if (SCRIPT_TOOLS.has(prog)) return unsure(tr('main.extGuard.runningScript2', { prog }));
   if (Object.hasOwn(SCRIPT_SUBS, prog)) {
     const sub = texts.find((t) => !isFlag(t));
     const list = SCRIPT_SUBS[prog];
-    if (sub && (list ? list.includes(sub) : !PM_BUILTINS.has(sub))) return unsure(`${prog} ${sub}(스크립트 실행)`);
+    if (sub && (list ? list.includes(sub) : !PM_BUILTINS.has(sub))) return unsure(tr('main.extGuard.runsScript', { prog, sub }));
   }
   if (PASSIVE.has(prog)) return {};
   // 모르는 프로그램 뒤에 바깥 쓰기 도구·셸·인터프리터 이름이 있으면 그 프로그램이 대신 실행할 수 있어요(arch -arm64 gh …, rlwrap gh …, sed '1e gh …')
   for (const x of rest) {
     if (x.dynamic) continue;
     const tok = x.text.split(/[^\w./+~=-]+/).find((t) => t && riskyToken(t.split('=').pop()));
-    if (tok) return unsure(`${prog} 뒤의 ${tok.split('=').pop()}`);
+    if (tok) return unsure(tr('main.extGuard.after', { prog, pop: tok.split('=').pop() }));
   }
   return {};
 }
@@ -287,7 +282,7 @@ function judgeShell(prog, rest, ctx, depth) {
   let k = 0;
   let info = rest.length > 0;
   for (; k < rest.length; k++) {
-    if (!fixedWord(rest[k])) return unsure('변수로 정해지는 셸 옵션');
+    if (!fixedWord(rest[k])) return unsure(tr('main.extGuard.shellOptionSetVariable'));
     const t = rest[k].text;
     if (t === '--' || t === '-') { k++; break; }
     if (t.startsWith('--')) { if (!['--version', '--help'].includes(t)) info = false; if (['--rcfile', '--init-file', '--command'].includes(t)) { if (t === '--command') { c = true; k++; break; } k++; } continue; }
@@ -303,11 +298,11 @@ function judgeShell(prog, rest, ctx, depth) {
   if (info && k >= rest.length) return {};
   const args = rest.slice(k);
   if (c) {
-    if (!args.length || !fixedWord(args[0])) return unsure(`${prog} -c 의 글을 셸이 정함`);
+    if (!args.length || !fixedWord(args[0])) return unsure(tr('main.extGuard.textCSetShell', { prog }));
     return judgeText(args[0].text, depth + 1);
   }
-  if (args.length && !s) return unsure(`${prog} 로 스크립트 실행`);
-  return unsure(`${prog} 에 표준 입력으로 명령 넣기`);
+  if (args.length && !s) return unsure(tr('main.extGuard.runningScript2', { prog }));
+  return unsure(tr('main.extGuard.feedingCommandViaStandard', { prog }));
 }
 
 function judgeFind(rest, ctx, depth) {
@@ -324,26 +319,26 @@ function judgeFind(rest, ctx, depth) {
 function gitWhat(rest) {
   let k = 0;
   for (; k < rest.length && isFlag(rest[k].text); k++) {
-    if (!fixedWord(rest[k])) return unsure('변수로 정해지는 git 옵션');
+    if (!fixedWord(rest[k])) return unsure(tr('main.extGuard.gitOptionSetVariable'));
     const t = rest[k].text;
     if (t === '-c' || /^-c./.test(t)) {
       const kv = t === '-c' ? rest[++k] : { text: t.slice(2), dynamic: false, glob: false };
-      if (!fixedWord(kv) || !SAFE_GIT_KEY.test(kv.text.split('=')[0]) && !SAFE_GIT_KEY.test(kv.text)) return { what: 'git -c 설정(별칭·명령 실행 설정)' };
+      if (!fixedWord(kv) || !SAFE_GIT_KEY.test(kv.text.split('=')[0]) && !SAFE_GIT_KEY.test(kv.text)) return { what: tr('main.extGuard.gitCSettingAlias') };
       continue;
     }
     if (['-C', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--attr-source', '--list-cmds'].includes(t)) { k++; continue; }
-    if (/^--(?:exec-path=|config-env)/.test(t)) return unsure('git 실행 경로·설정');
+    if (/^--(?:exec-path=|config-env)/.test(t)) return unsure(tr('main.extGuard.gitExecPathConfig'));
   }
   const subW = rest[k];
   if (!subW) return {};
-  if (!fixedWord(subW)) return unsure('변수로 정해지는 git 하위 명령');
+  if (!fixedWord(subW)) return unsure(tr('main.extGuard.gitSubcommandSetVariable'));
   const sub = subW.text;
-  if (!GIT_SUBS.has(sub)) return unsure(`git ${sub}(별칭일 수 있는 하위 명령)`);
+  if (!GIT_SUBS.has(sub)) return unsure(tr('main.extGuard.gitSubcommandMayAlias', { sub }));
   const argW = rest.slice(k + 1);
   const args = argW.map((x) => x.text);
-  if (sub === 'merge') return has(args, '--abort', '--quit') ? {} : { what: 'git merge(병합)' };
+  if (sub === 'merge') return has(args, '--abort', '--quit') ? {} : { what: tr('main.extGuard.gitMerge') };
   if (sub === 'push') {
-    if (argW.some((x) => !fixedWord(x))) return unsure('git push 대상을 셸이 정함');
+    if (argW.some((x) => !fixedWord(x))) return unsure(tr('main.extGuard.gitPushTargetSet'));
     // git 은 긴 옵션을 겹치지 않는 앞부분만 써도 받아요(--delet = --delete, --force-w = --force-with-lease, --push-opt= = --push-option).
     // 앞부분이 맞는 옵션을 모두 모아, 그중 하나라도 위험하면 위험한 것으로 봐요. 붙여 쓴 짧은 옵션(-uf·-do x)도 낱자로 나눠요.
     const flags = new Set();
@@ -368,32 +363,32 @@ function gitWhat(rest) {
       pos.push(a);
     }
     const on = (...f) => f.some((x) => flags.has(x));
-    if (on('--force', '-f', '--force-with-lease', '--force-if-includes', '--mirror')) return { what: 'git push --force(강제 push)' };
-    if (pos.some((a) => /^\+/.test(a))) return { what: 'git push +브랜치(강제 push)' };
-    if (on('--delete', '-d') || pos.some((a) => /^:[^/]/.test(a))) return { what: 'git push --delete(브랜치 지우기)' };
-    if (on('--prune')) return { what: 'git push --prune(원격 브랜치 지우기)' };
-    if (on('-o', '--push-option')) return { what: 'git push -o(원격 서버 옵션·자동 병합)' };
-    if (on('--all', '--branches', '--tags', '--follow-tags')) return { what: 'git push --all/--tags(여러 브랜치·태그)' };
-    if (on('--receive-pack', '--exec', '--repo')) return unsure('git push 받는 쪽 명령');
-    if (pos.length < 2) return unsure('git push 대상 브랜치를 알 수 없음');
+    if (on('--force', '-f', '--force-with-lease', '--force-if-includes', '--mirror')) return { what: tr('main.extGuard.gitPushForceForced') };
+    if (pos.some((a) => /^\+/.test(a))) return { what: tr('main.extGuard.gitPushBranchForced') };
+    if (on('--delete', '-d') || pos.some((a) => /^:[^/]/.test(a))) return { what: tr('main.extGuard.gitPushDeleteDeleting') };
+    if (on('--prune')) return { what: tr('main.extGuard.gitPushPruneDeleting') };
+    if (on('-o', '--push-option')) return { what: tr('main.extGuard.gitPushORemote') };
+    if (on('--all', '--branches', '--tags', '--follow-tags')) return { what: tr('main.extGuard.gitPushAllTags') };
+    if (on('--receive-pack', '--exec', '--repo')) return unsure(tr('main.extGuard.commandReceivingSideGit'));
+    if (pos.length < 2) return unsure(tr('main.extGuard.gitPushTargetBranch'));
     for (const spec of pos.slice(1)) {
       // 받는 쪽 이름은 refs/heads/main·heads/main·main 이 모두 같은 브랜치예요
       const dst = (spec.includes(':') ? spec.slice(spec.indexOf(':') + 1) : spec).replace(/^refs\/heads\//, '').replace(/^heads\//, '');
-      if (dst === 'HEAD' || dst === '@' || dst === '') return unsure('git push 현재 브랜치');
-      if (dst.startsWith('refs/') || dst.startsWith('tags/')) return { what: 'git push 태그·ref' };
-      if (PROTECTED_BRANCH.test(dst)) return { what: `git push → ${dst}(기본·보호 브랜치에 바로 올리기)` };
-      if (/[~^]|@\{/.test(dst)) return unsure('git push 대상 이름을 알 수 없음');
+      if (dst === 'HEAD' || dst === '@' || dst === '') return unsure(tr('main.extGuard.gitPushCurrentBranch'));
+      if (dst.startsWith('refs/') || dst.startsWith('tags/')) return { what: tr('main.extGuard.gitPushTagRef') };
+      if (PROTECTED_BRANCH.test(dst)) return { what: tr('main.extGuard.gitPushPushingDirectly', { dst }) };
+      if (/[~^]|@\{/.test(dst)) return unsure(tr('main.extGuard.gitPushTargetName'));
     }
     return {};
   }
-  if (sub === 'config' && (args.some((a) => RISKY_GIT_KEY.test(a)) || has(args, '--edit', '-e'))) return { what: 'git config(별칭·명령 실행·원격 설정 바꾸기)' };
-  if (sub === 'remote' && ['add', 'set-url', 'rename', 'set-head', 'set-branches'].includes(args.find((a) => !isFlag(a)))) return { what: 'git remote 바꾸기(push 대상)' };
+  if (sub === 'config' && (args.some((a) => RISKY_GIT_KEY.test(a)) || has(args, '--edit', '-e'))) return { what: tr('main.extGuard.gitConfigChangingAliases') };
+  if (sub === 'remote' && ['add', 'set-url', 'rename', 'set-head', 'set-branches'].includes(args.find((a) => !isFlag(a)))) return { what: tr('main.extGuard.changingGitRemotePush') };
   if (sub === 'submodule' && args.includes('foreach')) return unsure('git submodule foreach');
   if (sub === 'bisect' && args.includes('run')) return unsure('git bisect run');
   if (sub === 'rebase' && (has(args, '--exec', '-x') || args.some((a) => /^-x./.test(a)))) return unsure('git rebase --exec');
   if (['filter-branch', 'instaweb', 'credential'].includes(sub)) return unsure(`git ${sub}`);
   if (sub === 'difftool' && (has(args, '--extcmd', '-x') || args.some((a) => /^-x./.test(a)))) return unsure('git difftool --extcmd');
-  if (sub === 'send-email') return { what: 'git send-email(메일 보내기)' };
+  if (sub === 'send-email') return { what: tr('main.extGuard.gitSendEmailSending') };
   return {};
 }
 
@@ -403,11 +398,11 @@ function cliWhat(prog, rest) {
   for (let k = 0; k < rest.length && pos.length < 2; k++) {
     const t = rest[k].text;
     if (isFlag(t)) {
-      if (!fixedWord(rest[k])) return unsure(`변수로 정해지는 ${prog} 옵션`);
+      if (!fixedWord(rest[k])) return unsure(tr('main.extGuard.optionSetVariable2', { prog }));
       if (['-R', '--repo', '--hostname'].includes(t)) k++;
       continue;
     }
-    if (!fixedWord(rest[k])) return unsure(`변수로 정해지는 ${prog} 명령`);
+    if (!fixedWord(rest[k])) return unsure(tr('main.extGuard.commandSetVariable', { prog }));
     pos.push(t);
   }
   const [noun = '', rawVerb = ''] = pos;
@@ -415,25 +410,25 @@ function cliWhat(prog, rest) {
   const args = rest.map((x) => x.text);
   if (!noun) return {};
   const known = prog === 'gh' ? GH_NOUNS : GLAB_NOUNS;
-  if (!known.has(noun)) return unsure(`${prog} ${noun}(별칭·확장일 수 있는 명령)`);
+  if (!known.has(noun)) return unsure(tr('main.extGuard.commandMayAliasExtension', { prog, noun }));
   const pr = prog === 'gh' ? 'pr' : 'mr';
   if (noun === pr) {
-    if (verb === 'merge') return { what: `${prog} ${pr} merge(병합)` };
-    if (verb === 'review' && has(args, '--approve', '-a', '--request-changes', '-r')) return { what: `${prog} ${pr} review(승인·변경 요청)` };
+    if (verb === 'merge') return { what: tr('main.extGuard.merge', { prog, pr }) };
+    if (verb === 'review' && has(args, '--approve', '-a', '--request-changes', '-r')) return { what: tr('main.extGuard.reviewApproveRequestChanges', { prog, pr }) };
     if (['approve', 'close', 'delete', 'revoke'].includes(verb)) return { what: `${prog} ${pr} ${verb}` };
-    if (verb === 'update' && has(args, '--auto-merge', '--merge-when-pipeline-succeeds')) return { what: `${prog} ${pr} update(자동 병합)` };
+    if (verb === 'update' && has(args, '--auto-merge', '--merge-when-pipeline-succeeds')) return { what: tr('main.extGuard.updateAutoMerge', { prog, pr }) };
   }
-  if (noun === 'issue' && ['close', 'delete', 'transfer'].includes(verb)) return { what: `${prog} issue ${verb}(이슈 ${verb === 'close' ? '닫기' : verb === 'delete' ? '지우기' : '옮기기'})` };
-  if (noun === 'release' && ['create', 'delete', 'edit', 'upload', 'delete-asset'].includes(verb)) return { what: `${prog} release ${verb}(릴리스 바꾸기)` };
-  if (noun === 'repo' && ['delete', 'archive', 'rename', 'edit', 'sync', 'transfer', 'unarchive'].includes(verb)) return { what: `${prog} repo ${verb}(저장소 바꾸기)` };
-  if (['workflow', 'ci', 'schedule'].includes(noun) && ['run', 'enable', 'disable', 'trigger', 'retry', 'create'].includes(verb)) return { what: `${prog} ${noun} ${verb}(CI 실행)` };
-  if (['secret', 'variable', 'securefile', 'deploy-key', 'ssh-key', 'gpg-key', 'token'].includes(noun) && ['set', 'delete', 'remove', 'update', 'add', 'create', 'revoke', 'rotate'].includes(verb)) return { what: `${prog} ${noun} ${verb}(비밀값·로그인 정보 바꾸기)` };
+  if (noun === 'issue' && ['close', 'delete', 'transfer'].includes(verb)) return { what: tr(`main.extGuard.issue.${verb}`, { prog }) };
+  if (noun === 'release' && ['create', 'delete', 'edit', 'upload', 'delete-asset'].includes(verb)) return { what: tr('main.extGuard.releaseChangingRelease', { prog, verb }) };
+  if (noun === 'repo' && ['delete', 'archive', 'rename', 'edit', 'sync', 'transfer', 'unarchive'].includes(verb)) return { what: tr('main.extGuard.repoChangingRepository', { prog, verb }) };
+  if (['workflow', 'ci', 'schedule'].includes(noun) && ['run', 'enable', 'disable', 'trigger', 'retry', 'create'].includes(verb)) return { what: tr('main.extGuard.runningCi', { prog, noun, verb }) };
+  if (['secret', 'variable', 'securefile', 'deploy-key', 'ssh-key', 'gpg-key', 'token'].includes(noun) && ['set', 'delete', 'remove', 'update', 'add', 'create', 'revoke', 'rotate'].includes(verb)) return { what: tr('main.extGuard.changingSecretsSignInfo', { prog, noun, verb }) };
   if (noun === 'alias' && verb !== 'list') return unsure(`${prog} alias`);
   if (noun === 'extension' && !['list', 'search', 'browse'].includes(verb)) return unsure(`${prog} extension`);
-  if (noun === 'config' && verb === 'set') return { what: `${prog} config set(명령·편집기 설정)` };
-  if (noun === 'auth' && (verb === 'token' || has(args, '--show-token', '-t'))) return { what: `${prog} auth ${verb}(로그인 토큰 꺼내기)` };
+  if (noun === 'config' && verb === 'set') return { what: tr('main.extGuard.configSetCommandEditor', { prog }) };
+  if (noun === 'auth' && (verb === 'token' || has(args, '--show-token', '-t'))) return { what: tr('main.extGuard.authRevealingSignToken', { prog, verb }) };
   if (noun === 'api') {
-    if (rest.some((x) => !fixedWord(x))) return unsure(`${prog} api 의 인자를 셸이 정함`);
+    if (rest.some((x) => !fixedWord(x))) return unsure(tr('main.extGuard.argumentsApiSetShell', { prog }));
     const m = method(args);
     const fields = has(args, '-f', '-F', '--field', '--raw-field', '--input') || args.some((a) => /^-[fF]./.test(a));
     if (args.includes('graphql')) return { what: `${prog} api graphql` };
@@ -463,14 +458,14 @@ function readHttp(prog, rest) {
   const r = { method: '', data: false, get: false, upload: false, head: false, urls: [], headers: [], reroute: false, unsure: '' };
   const take = (opt, valW) => {
     const v = valW?.text ?? '';
-    if (['-X', '--request', '--method'].includes(opt)) { if (!fixedWord(valW)) r.unsure = `${prog} 메서드를 셸이 정함`; r.method = v.toUpperCase(); }
+    if (['-X', '--request', '--method'].includes(opt)) { if (!fixedWord(valW)) r.unsure = tr('main.extGuard.methodSetShell', { prog }); r.method = v.toUpperCase(); }
     else if (['-d', '--data', '--data-raw', '--data-binary', '--data-urlencode', '--data-ascii', '--json', '-F', '--form', '--form-string', '--post-data', '--post-file', '--body-data', '--body-file'].includes(opt)) r.data = true;
     else if (opt === '-T' || opt === '--upload-file') r.upload = true;
     else if (opt === '-H' || opt === '--header') r.headers.push(v);
     else if (['--connect-to', '--resolve', '--unix-socket', '--abstract-unix-socket', '--request-target', '--proxy', '-x', '--preproxy', '--doh-url', '--dns-servers'].includes(opt) && !(prog === 'wget' && opt === '-x')) r.reroute = true;
     else if (opt === '--url') r.urls.push(valW);
-    else if (prog === 'curl' && ['-K', '--config'].includes(opt)) r.unsure = `${prog} 설정 파일`;
-    else if (prog === 'wget' && ['-i', '--input-file', '-e', '--execute'].includes(opt)) r.unsure = `${prog} 설정 파일`;
+    else if (prog === 'curl' && ['-K', '--config'].includes(opt)) r.unsure = tr('main.extGuard.configFile', { prog });
+    else if (prog === 'wget' && ['-i', '--input-file', '-e', '--execute'].includes(opt)) r.unsure = tr('main.extGuard.configFile', { prog });
   };
   let rawUrls = false;
   for (let k = 0; k < rest.length; k++) {
@@ -490,7 +485,7 @@ function readHttp(prog, rest) {
       continue;
     }
     if (t === '--') { rawUrls = true; continue; }
-    if (/^--expand-|^--variable$/.test(t.split('=')[0]) && prog === 'curl') r.unsure ||= `${prog} 변수 펼침`;
+    if (/^--expand-|^--variable$/.test(t.split('=')[0]) && prog === 'curl') r.unsure ||= tr('main.extGuard.variableExpansion', { prog });
     if (t.startsWith('--')) {
       const eq = t.indexOf('=');
       const name = eq > 0 ? t.slice(0, eq) : t;
@@ -537,17 +532,17 @@ function httpWhat(prog, rest) {
   const r = readHttp(prog, rest);
   if (r.unsure) return unsure(r.unsure);
   const looks = (x) => /^(?:https?:\/\/|\/rest\/|\/api\/v4\/|\/api\/v3\/|[\w.-]+\.(?:com|net|io|org|dev)\b|localhost|\$|`)/.test(x?.text || '') || x?.dynamic;
-  if (r.urls.some((x) => x && x.dynamic && looks(x))) return unsure(`${prog} 주소를 셸이 정함`);
+  if (r.urls.some((x) => x && x.dynamic && looks(x))) return unsure(tr('main.extGuard.addressSetShell', { prog }));
   const urls = r.urls.map((x) => normUrl(x?.text)).filter(Boolean);
   const write = r.method !== 'GET' && r.method !== 'HEAD';
   const hostHeader = r.headers.some((h) => /^\s*host\s*:/i.test(h));
   // 접속할 곳을 바꾸는 옵션(--connect-to·--resolve·프록시)·Host 헤더·IP 주소로 쓰기를 보내면 실제 대상을 알 수 없어요
-  if (write && (r.reroute || hostHeader || urls.some((u) => u.ip))) return unsure(`${prog} 이 실제로 접속할 곳을 바꿈`);
+  if (write && (r.reroute || hostHeader || urls.some((u) => u.ip))) return unsure(tr('main.extGuard.changesWhereActuallyConnects', { prog }));
   const what = httpToolWhat(r.method, urls.map((u) => u.url), rest.map((x) => x.text));
   if (what) return { what };
   if (write) {
-    if (urls.some((u) => /^(?:api|uploads)\.github\.com$/.test(u.host) || /^\/api\/(?:v3\/|graphql\b)/.test(u.path) || (/(?:^|\.)github(?:usercontent)?\.com$|github/.test(u.host) && /^\/graphql\b/.test(u.path)))) return { what: 'GitHub REST·GraphQL 쓰기' };
-    if (urls.some((u) => /\/api\/v4\//.test(u.path))) return { what: 'GitLab REST 쓰기' };
+    if (urls.some((u) => /^(?:api|uploads)\.github\.com$/.test(u.host) || /^\/api\/(?:v3\/|graphql\b)/.test(u.path) || (/(?:^|\.)github(?:usercontent)?\.com$|github/.test(u.host) && /^\/graphql\b/.test(u.path)))) return { what: tr('main.extGuard.githubRestGraphqlWrite') };
+    if (urls.some((u) => /\/api\/v4\//.test(u.path))) return { what: tr('main.extGuard.gitlabRestWrite') };
   }
   return {};
 }
@@ -555,18 +550,18 @@ function httpWhat(prog, rest) {
 /** curl 등 HTTP 쓰기 판정(Jira·GitLab MR·Slack·Gmail·Calendar REST). m: 메서드, urls: 정규 꼴 주소, w: 모든 낱말 글 */
 function httpToolWhat(m, urls, w) {
   const post = m === 'POST';
-  if (urls.some((u) => /\/rest\/api\/(?:2|3|latest)\/issue\/[^/?\s]+\/?(?:\?|$)/.test(u)) && m === 'DELETE') return 'Jira REST 이슈 지우기';
-  if (urls.some((u) => /\/rest\/api\/(?:2|3|latest)\/issue\/[^/?\s]+\/transitions\b/.test(u)) && (post || m === 'PUT')) return 'Jira REST 이슈 상태 바꾸기';
-  if (urls.some((u) => /\/api\/v4\/projects\/[^?\s]+\/merge_requests\/\d+\/(?:merge|approve)\b/.test(u)) && ['PUT', 'POST'].includes(m)) return 'GitLab REST MR 병합·승인';
+  if (urls.some((u) => /\/rest\/api\/(?:2|3|latest)\/issue\/[^/?\s]+\/?(?:\?|$)/.test(u)) && m === 'DELETE') return tr('main.extGuard.jiraRestIssueDelete');
+  if (urls.some((u) => /\/rest\/api\/(?:2|3|latest)\/issue\/[^/?\s]+\/transitions\b/.test(u)) && (post || m === 'PUT')) return tr('main.extGuard.jiraRestIssueStatus');
+  if (urls.some((u) => /\/api\/v4\/projects\/[^?\s]+\/merge_requests\/\d+\/(?:merge|approve)\b/.test(u)) && ['PUT', 'POST'].includes(m)) return tr('main.extGuard.gitlabRestMrMerge');
   const slackWrite = urls.find((u) => /^https?:\/\/(?:[\w-]+\.)?slack\.com\/api\/(?:chat\.(?:postMessage|update|delete|scheduleMessage|deleteScheduledMessage|postEphemeral|meMessage)|files\.(?:upload|delete|uploadV2|completeUploadExternal)|reactions\.add)\b/.test(u));
-  if (slackWrite) return /chat\.delete|files\.delete|deleteScheduled/.test(slackWrite) ? 'Slack API 글 지우기' : 'Slack API 글 쓰기';
+  if (slackWrite) return /chat\.delete|files\.delete|deleteScheduled/.test(slackWrite) ? tr('main.extGuard.slackApiMessageDelete') : tr('main.extGuard.slackApiMessagePost');
   const gUrl = urls.find((u) => /^https?:\/\/(?:gmail|www)\.googleapis\.com\/(?:gmail\/v1|calendar\/v3)\//.test(u) || /^https?:\/\/(?:www\.)?googleapis\.com\/(?:gmail|calendar)\//.test(u));
   if (gUrl) {
-    if (/\/messages\/send\b|\/drafts\/send\b/.test(gUrl)) return 'Gmail API 메일 보내기';
-    if (/\/messages\/[^/?\s]+\/trash\b|\/threads\/[^/?\s]+\/trash\b|\/messages\/batchDelete\b/.test(gUrl) || (m === 'DELETE' && /\/(?:messages|threads)\/[^/?\s]+/.test(gUrl))) return 'Gmail API 메일 지우기';
-    if (m === 'DELETE' && /\/calendars\/[^/?\s]+\/events\/[^/?\s]+/.test(gUrl)) return 'Calendar API 일정 지우기';
-    if (['PATCH', 'PUT', 'POST'].includes(m) && /\/events\/[^/?\s]+/.test(gUrl) && w.some((x) => /declined|sendUpdates=all|sendNotifications=true/.test(x))) return 'Calendar API 일정 거절·초대 보내기';
-    if (/\/events\/[^/?\s]+\/move\b/.test(gUrl) && m === 'POST') return 'Calendar API 일정 옮기기';
+    if (/\/messages\/send\b|\/drafts\/send\b/.test(gUrl)) return tr('main.extGuard.gmailApiSendMail');
+    if (/\/messages\/[^/?\s]+\/trash\b|\/threads\/[^/?\s]+\/trash\b|\/messages\/batchDelete\b/.test(gUrl) || (m === 'DELETE' && /\/(?:messages|threads)\/[^/?\s]+/.test(gUrl))) return tr('main.extGuard.gmailApiDeleteMail');
+    if (m === 'DELETE' && /\/calendars\/[^/?\s]+\/events\/[^/?\s]+/.test(gUrl)) return tr('main.extGuard.calendarApiDeleteEvent');
+    if (['PATCH', 'PUT', 'POST'].includes(m) && /\/events\/[^/?\s]+/.test(gUrl) && w.some((x) => /declined|sendUpdates=all|sendNotifications=true/.test(x))) return tr('main.extGuard.calendarApiDeclineEvent');
+    if (/\/events\/[^/?\s]+\/move\b/.test(gUrl) && m === 'POST') return tr('main.extGuard.calendarApiMoveEvent');
   }
   return '';
 }
@@ -576,8 +571,8 @@ function toolWhat(prog, args) {
   const w = [prog, ...args];
   if (prog === 'jira') {
     const a = args.filter((x) => !x.startsWith('-'));
-    if (['issue', 'issues'].includes(a[0]) && ['delete', 'remove', 'rm'].includes(a[1])) return 'jira issue delete(이슈 지우기)';
-    if (['issue', 'issues'].includes(a[0]) && ['move', 'transition', 'mv'].includes(a[1])) return 'jira issue move(상태 바꾸기)';
+    if (['issue', 'issues'].includes(a[0]) && ['delete', 'remove', 'rm'].includes(a[1])) return tr('main.extGuard.jiraIssueDeleteDeleting');
+    if (['issue', 'issues'].includes(a[0]) && ['move', 'transition', 'mv'].includes(a[1])) return tr('main.extGuard.jiraIssueMoveChanging');
     return '';
   }
   if (prog === 'acli') {
@@ -587,21 +582,21 @@ function toolWhat(prog, args) {
   }
   if (prog === 'gcalcli') {
     const a = args.filter((x) => !x.startsWith('-'));
-    return ['delete', 'remove'].includes(a[0]) ? 'gcalcli delete(일정 지우기)' : '';
+    return ['delete', 'remove'].includes(a[0]) ? tr('main.extGuard.gcalcliDeleteDeletingEvent') : '';
   }
   if (prog === 'gam') {
     const t = args.join(' ').toLowerCase();
-    return /\bsendemail\b|\bdelete\s+(?:messages|events?|calendar)\b|\btrash\s+messages\b|\bupdate\s+events?\b.*\bdeclined\b/.test(t) ? 'gam(메일 보내기·지우기·일정 지우기)' : '';
+    return /\bsendemail\b|\bdelete\s+(?:messages|events?|calendar)\b|\btrash\s+messages\b|\bupdate\s+events?\b.*\bdeclined\b/.test(t) ? tr('main.extGuard.gamSendingDeletingMail') : '';
   }
   if (prog === 'gog' || prog === 'gws') {
     const a = args.filter((x) => !x.startsWith('-')).map((x) => x.replace(/^\+/, ''));
-    if (['gmail', 'mail'].includes(a[0]) && ['send', 'reply', 'forward', 'delete', 'trash'].some((v) => a.slice(1, 4).includes(v))) return `${prog} gmail ${a.slice(1).find((v) => ['send', 'reply', 'forward', 'delete', 'trash'].includes(v))}(메일 보내기·지우기)`;
-    if (['calendar', 'cal'].includes(a[0]) && ['delete', 'decline', 'respond', 'rsvp'].some((v) => a.slice(1, 4).includes(v))) return `${prog} calendar(일정 지우기·거절)`;
+    if (['gmail', 'mail'].includes(a[0]) && ['send', 'reply', 'forward', 'delete', 'trash'].some((v) => a.slice(1, 4).includes(v))) return tr('main.extGuard.gmailSendingDeletingMail', { prog, a: a.slice(1).find((v) => ['send', 'reply', 'forward', 'delete', 'trash'].includes(v)) });
+    if (['calendar', 'cal'].includes(a[0]) && ['delete', 'decline', 'respond', 'rsvp'].some((v) => a.slice(1, 4).includes(v))) return tr('main.extGuard.calendarDeletingDecliningEvents', { prog });
     return '';
   }
   if (prog === 'slack') {
     const a = args.filter((x) => !x.startsWith('-'));
-    return ['chat', 'message', 'msg'].includes(a[0]) && ['send', 'post', 'delete', 'update'].includes(a[1]) ? `slack ${a[0]} ${a[1]}(Slack 글 ${a[1] === 'delete' ? '지우기' : '쓰기'})` : '';
+    return ['chat', 'message', 'msg'].includes(a[0]) && ['send', 'post', 'delete', 'update'].includes(a[1]) ? tr(a[1] === 'delete' ? 'main.extGuard.slackDelete' : 'main.extGuard.slackWrite', { a0: a[0], a1: a[1] }) : '';
   }
   return '';
 }
@@ -614,7 +609,7 @@ export function forcedCommand(command, { unsureToo = true } = {}) {
   let r;
   if (Array.isArray(command)) {
     if (!command.length) return '';
-    if (command.some((a) => typeof a !== 'string')) return `${UNSURE_PREFIX}(글이 아닌 인자)`;
+    if (command.some((a) => typeof a !== 'string')) return unsure(tr('main.extGuard.nonTextArg')).unsure;
     r = judgeWords(argvWords(command), {}, 0);
   } else {
     const text = String(command || '');
@@ -632,16 +627,17 @@ export function forcedApproval(toolName, input) {
   const name = String(toolName || '');
   const bare = name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '').toLowerCase();
   const toolWhat = FORCED_TOOLS[bare] || Object.entries(FORCED_TOOLS).find(([k]) => bare.endsWith(`__${k}`) || bare.endsWith(`.${k}`))?.[1];
-  if (toolWhat) return { what: toolWhat, reason: FORCED_REASON };
+  if (toolWhat) return { what: toolWhat, reason: forcedReason() };
   const byShape = /^mcp__/.test(name) ? FORCED_TOOL_RE.find(([re]) => re.test(bare))?.[1] : '';
-  if (byShape) return { what: byShape, reason: FORCED_REASON };
+  const byShapeWhat = byShape ? tr(`main.extGuard.shape.${byShape}`) : '';
+  if (byShape) return { what: byShapeWhat, reason: forcedReason() };
   const server = /^mcp__(.+?)__/.exec(name)?.[1] || '';
   if (/gmail|google|calendar|workspace/i.test(server) && /(?:^|[_-])(?:send|forward|delete|trash|remove|decline|cancel|respond)(?:[_-]|$)/i.test(bare)) {
-    return { what: /calendar|event/i.test(`${server} ${bare}`) ? '일정 지우기·거절' : '메일 보내기·지우기', reason: FORCED_REASON };
+    return { what: /calendar|event/i.test(`${server} ${bare}`) ? tr('main.extGuard.deletingDecliningEvents') : tr('main.extGuard.sendingDeletingMail'), reason: forcedReason() };
   }
   // GitHub·GitLab MCP 의 저장소 바로 쓰기(파일 만들기·고치기·지우기, 브랜치 지우기): 기본 브랜치에 바로 push 하는 것과 같아요
   if (/github|gitlab/i.test(server) && /create[_-]?or[_-]?update[_-]?file|push[_-]?files|delete[_-]?file|delete[_-]?branch|update[_-]?ref|create[_-]?or[_-]?update[_-]?ref/i.test(bare)) {
-    return { what: 'GitHub·GitLab 저장소에 바로 쓰기', reason: FORCED_REASON };
+    return { what: tr('main.extGuard.writingDirectlyGithubGitlab'), reason: forcedReason() };
   }
   const i = input && typeof input === 'object' ? input : {};
   const command = i.command ?? i.cmd ?? i.argv ?? (typeof input === 'string' ? input : '') ?? '';
@@ -649,7 +645,7 @@ export function forcedApproval(toolName, input) {
   const candidates = [[command, true], [i.rawInput?.command, true], [i.title, false]].filter(([x]) => x !== undefined && x !== null && x !== '');
   for (const [c, unsureToo] of candidates) {
     const what = forcedCommand(c, { unsureToo });
-    if (what) return { what, reason: what.startsWith(UNSURE_PREFIX) ? UNSURE_REASON : FORCED_REASON };
+    if (what) return { what, reason: what.startsWith(unsurePrefix()) ? unsureReason() : forcedReason() };
   }
   return null;
 }
@@ -680,14 +676,23 @@ function numericPrivate(t) {
   return false;
 }
 
-export function outboundProblem(text, { paths = [], macName = '', userName = '', allowEmails = [] } = {}) {
+// 걸린 것의 코드 → 사전 글(main.extGuard.problem.*). 화면·로그에는 코드를 지금 언어의 글로 바꿔 보여요.
+const PROBLEM_CODES = ['botPath', 'macPath', 'internalHost', 'macName', 'email'];
+/** 걸린 것의 이름표(코드 → 지금 언어의 글). 모르는 코드는 그대로. */
+export const outboundLabel = (code, trans = tr) => (PROBLEM_CODES.includes(code) ? trans(`main.extGuard.problem.${code}`) : String(code));
+
+/** 걸린 것들의 코드(botPath·macPath·internalHost·macName·email). 비면 통과. */
+export function outboundCodes(text, { paths = [], macName = '', userName = '', allowEmails = [] } = {}) {
   const t = String(text || '');
   const out = [];
-  if (paths.filter((p) => typeof p === 'string' && p.length > 3).some((p) => t.includes(p))) out.push('봇 폴더·저장소 경로');
-  if (MAC_PATH_RE.test(t) || (userName && new RegExp(`(^|[^A-Za-z0-9_.-])${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9_.-]|$)`).test(t) && userName.length >= 3)) out.push('이 Mac의 사용자 이름·경로');
-  if (PRIVATE_IP_RE.test(t) || INTERNAL_HOST_RE.test(t) || numericPrivate(t)) out.push('내부 호스트·IP');
-  if (macName && macName.length >= 3 && t.toLowerCase().includes(macName.toLowerCase())) out.push('Mac 이름');
+  if (paths.filter((p) => typeof p === 'string' && p.length > 3).some((p) => t.includes(p))) out.push('botPath');
+  if (MAC_PATH_RE.test(t) || (userName && new RegExp(`(^|[^A-Za-z0-9_.-])${userName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9_.-]|$)`).test(t) && userName.length >= 3)) out.push('macPath');
+  if (PRIVATE_IP_RE.test(t) || INTERNAL_HOST_RE.test(t) || numericPrivate(t)) out.push('internalHost');
+  if (macName && macName.length >= 3 && t.toLowerCase().includes(macName.toLowerCase())) out.push('macName');
   const allow = new Set(allowEmails.map((e) => String(e).toLowerCase()));
-  if ((t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || []).some((e) => !allow.has(e.toLowerCase()) && !/@users\.noreply\.github\.com$/i.test(e))) out.push('메일 주소');
+  if ((t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || []).some((e) => !allow.has(e.toLowerCase()) && !/@users\.noreply\.github\.com$/i.test(e))) out.push('email');
   return out;
 }
+
+/** outboundCodes 를 지금 언어의 이름표 목록으로(비면 통과). */
+export const outboundProblem = (text, opts = {}, trans = tr) => outboundCodes(text, opts).map((c) => outboundLabel(c, trans));

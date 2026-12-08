@@ -447,7 +447,7 @@ test('가입 승인 켜기/끄기: 관리자만 전역 설정을 바꾸고 회�
   t.after(() => sPlan.close());
   // 기본: 승인 필요. 로그인 전에도 /api/health 로 알 수 있음
   assert.equal((await call('GET', '/api/health')).signupApproval, true);
-  assert.deepEqual((await call('GET', '/api/admin/settings', null, T.plan)).settings, { signupApproval: true, questionContextAllowed: true, allowedDomain: 'example.com,gmail.com', publicMode: false, pendingUsers: 0 });
+  assert.deepEqual((await call('GET', '/api/admin/settings', null, T.plan)).settings, { signupApproval: true, questionContextAllowed: true, allowedDomain: 'example.com,gmail.com', publicMode: false, pendingUsers: 0, publicMailAuto: false, publicMailAutoAvailable: false });
   const waitUser = await call('POST', '/api/signup', { email: 'wait@gmail.com', name: '기다림', password: 'password-test-5' });
   assert.equal(waitUser.user.status, 'pending');
   // 관리자만 보고 바꿀 수 있음, 값은 참·거짓만
@@ -458,7 +458,7 @@ test('가입 승인 켜기/끄기: 관리자만 전역 설정을 바꾸고 회�
 
   // 끄기: DB 의 meta 표에 남고, 기다리던 신청은 그대로 승인 대기
   const off = await call('PATCH', '/api/admin/settings', { signupApproval: false }, T.plan);
-  assert.deepEqual(off.settings, { signupApproval: false, questionContextAllowed: true, allowedDomain: 'example.com,gmail.com', publicMode: false, pendingUsers: 1 });
+  assert.deepEqual(off.settings, { signupApproval: false, questionContextAllowed: true, allowedDomain: 'example.com,gmail.com', publicMode: false, pendingUsers: 1, publicMailAuto: false, publicMailAutoAvailable: false });
   assert.equal(srv.db.prepare("SELECT value FROM meta WHERE key = 'signup_approval'").get().value, '0');
   assert.equal((await call('GET', '/api/health')).signupApproval, false);
   assert.equal((await call('POST', '/api/login', { email: 'wait@gmail.com', password: 'password-test-5' })).error.code, 'pending');
@@ -494,6 +494,7 @@ test('가입 승인 끄기: 메일 도메인 제한은 그대로 적용, 설정�
   const { writeFileSync } = await import('node:fs');
   writeFileSync(join(dir, 'app.zip'), 'zip');
   writeFileSync(join(dir, 'version.json'), JSON.stringify({ version: '9.9.9', file: 'app.zip', arch: 'arm64', sha256: 'x' }));
+  const KO = { headers: { 'accept-language': 'ko' } }; // 설치 안내는 브라우저 언어를 따라요(없으면 영어)
   const start = async () => {
     const s = createRoomServer({ dbPath, allowedDomain: 'corp.example', rateLimit: false, downloadDir: dir });
     await new Promise((r) => s.server.listen(0, '127.0.0.1', r));
@@ -504,7 +505,7 @@ test('가입 승인 끄기: 메일 도메인 제한은 그대로 적용, 설정�
     return { status: res.status, ...(await res.json()) };
   }, { at: 1 });
   let s = await start();
-  assert.ok((await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`)).text()).includes('이 서버에서는 관리자가 승인한 뒤에 로그인할 수 있어요.'));
+  assert.ok((await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`, KO)).text()).includes('이 서버에서는 관리자가 승인한 뒤에 로그인할 수 있어요.'));
   await req(s, 'POST', '/api/signup', { email: 'admin@corp.example', name: '관리자', password: 'password-test-1' });
   const admin = (await req(s, 'POST', '/api/login', { email: 'admin@corp.example', password: 'password-test-1' })).token;
   assert.equal((await req(s, 'PATCH', '/api/admin/settings', { signupApproval: false }, admin)).settings.allowedDomain, 'corp.example');
@@ -514,7 +515,7 @@ test('가입 승인 끄기: 메일 도메인 제한은 그대로 적용, 설정�
   assert.equal((await req(s, 'POST', '/api/signup', { email: 'someone@other.example', name: '바깥', password: 'password-test-2' })).error.code, 'bad_domain');
   assert.equal((await req(s, 'POST', '/api/signup', { email: 'mate@corp.example', name: '동료', password: 'password-test-2' })).user.status, 'pending');
   // 설치 안내 쪽의 문구도 상태를 따름
-  const html = await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`)).text();
+  const html = await (await fetch(`http://127.0.0.1:${s.server.address().port}/install`, KO)).text();
   assert.ok(html.includes('회사 계정은 관리자 승인이 필요해요.'));
   assert.ok(html.includes('개인 계정은 가입한 뒤 바로 로그인할 수 있어요.'));
   await s.close();

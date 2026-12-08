@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { cleanPrefs } from '../electron/ipcGuard.mjs';
 import { SETTING_KEYS } from '../core/settings.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(p, import.meta.url), 'utf8');
 const main = read('../electron/main.mjs');
 
 test('windowVibrancy 는 참·거짓만 받고, 계정 설정(서버로 맞추는 키)에는 없음(이 Mac 에만 저장)', () => {
@@ -14,7 +15,7 @@ test('windowVibrancy 는 참·거짓만 받고, 계정 설정(서버로 맞추�
   assert.deepEqual(cleanPrefs({ windowVibrancy: 'on' }), {});
   assert.deepEqual(cleanPrefs({ windowVibrancyBlocked: true }), {}, '투명도 줄이기 상태는 읽기 전용');
   assert.ok(!SETTING_KEYS.includes('windowVibrancy'));
-  assert.match(main, /for \(const key of \['defaultAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'homeSvcKind', 'theme', 'gameReferee', 'bot', 'onboarding'\]\)/, '개인 설정 목록에 windowVibrancy 가 없어야 이 Mac 공용 설정으로 저장됨');
+  assert.match(main, /for \(const key of \['defaultAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'homeSvcKind', 'theme', 'gameReferee', 'bot', 'onboarding', 'language'\]\)/, '개인 설정 목록에 windowVibrancy 가 없어야 이 Mac 공용 설정으로 저장됨');
 });
 
 test('메인: 실행 중 setVibrancy 로 켜고(sidebar)·끄고(null), 투명도 줄이기(nativeTheme.prefersReducedTransparency)가 켜져 있으면 쓰지 않으며, 바뀌면 화면에 알림', () => {

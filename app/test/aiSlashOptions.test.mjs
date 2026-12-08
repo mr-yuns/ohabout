@@ -1,7 +1,7 @@
 // 내 AI 입력칸의 "/" 목록(명령·스킬·MCP)과 세부 설정(추론 강도·속도 등)의 순수 함수 시험
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { SLASH_COMMANDS } from '../src/lib/slash.js';
 import {
   claudeSlashItems, codexSlashItems, mergeSlashItems, filterSlashItems, parseSlashInput, findRunnable,
@@ -288,7 +288,7 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   // Claude·Codex 줄은 홈과 함께 쓰는 AiRows 부품(보관된 채널은 blocked 로 막음)
   assert.match(setup, /disabled=\{saving \|\| !!blocked \|\| \(k !== ai && \(!!busyReason \|\| !s\.ok \|\| !!s\.pending\)\)\}/);
   // 연결한 모델의 방별 확인 결과(roomCheck)를 없애 AI 확인 결과를 그대로 넘깁니다.
-  assert.match(setup, /<AiRows ai=\{ai\} check=\{check\} checking=\{checking\} saving=\{saving\} busyReason=\{busyReason\} blocked=\{archived \? ARCHIVED_NOTE : ''\}/);
+  assert.match(setup, /<AiRows ai=\{ai\} check=\{check\} checking=\{checking\} saving=\{saving\} busyReason=\{busyReason\} blocked=\{archived \? archivedNote\(\) : ''\}/);
   // 말씨 기준(docs/glossary.md): '안 씀' → '사용 안 함'
   assert.match(setup, /disabled=\{saving \|\| archived \|\| \(usesAi && !!busyReason\)\} onClick=\{\(\) => pickAi\('none'\)\}>사용 안 함<\/MenuItem>/);
   assert.match(panel, /\{me && <AiSwitch snap=\{snap\} local=\{local\} busyReason=\{switchBlock\} openNonce=\{setupOpen\}/);

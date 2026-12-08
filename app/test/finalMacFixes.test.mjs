@@ -12,9 +12,10 @@ import { extActNotice } from '../src/lib/serviceBots.js';
 import { groupsForList, kindIndex } from '../src/lib/navLists.js';
 import { groupUnread } from '../src/lib/chatGroups.js';
 import { addConfirm } from '../src/lib/confirmQueue.js';
+import { readKoSource } from './koSource.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const read = (f) => readKoSource(path.join(root, f), 'utf8');
 
 const key = (over = {}, target = null, current = null) => ({ metaKey: true, altKey: false, ctrlKey: false, shiftKey: false, key: 'Enter', nativeEvent: {}, preventDefault() { this.stopped = true; }, target, currentTarget: current, ...over });
 
@@ -98,7 +99,7 @@ test('7 [늘 허용]: title 과 되돌리기(허용 목록에서 방금 더한 �
   assert.equal(extActNotice({ ask: { botId: 7 }, action: 'once', result: {}, texts, undo }).action, null);
   assert.equal(extActNotice({ ask: { botId: 7 }, action: 'always', result: {}, texts, undo }).action, null);
   assert.equal(extActNotice({ ask: { botId: 7, reason: 'loop' }, action: 'once', result: {}, texts, undo }).text, '이어서');
-  assert.match(read('src/components/ServiceBotParts.jsx'), /ALWAYS_TITLE = '외부 허용 목록에 더해요 · 다음부터 묻지 않고 실행해요'/);
+  assert.match(read('src/components/ServiceBotParts.jsx'), /title="외부 허용 목록에 더해요 · 다음부터 묻지 않고 실행해요"/);
   assert.match(read('electron/preload.cjs'), /svcBotExtUnallow: \(botId, entry\) => call\('svcBots:extUnallow', botId, entry\)/);
 });
 

@@ -6,10 +6,12 @@
 import { entryParts } from './aiParts.js';
 import { isAcpPlatform } from '../../electron/agentPlatforms.mjs';
 import { usageLine, usagePercent, usageTone } from './aiUsage.js';
+import { t } from '../../core/i18n/index.mjs';
+import { tTable } from './tTable.js';
 
 // routine: 예약 작업(홈의 내 대화에만 보임)
 export const INFO_SECTIONS = ['env', 'context', 'connectors', 'outputs', 'changes', 'tasks', 'routine'];
-export const SECTION_TITLE = { env: '환경', context: '기록 길이', connectors: '커넥터', outputs: '결과물', changes: '변경 사항', tasks: '백그라운드 실행', routine: '예약 실행' };
+export const SECTION_TITLE = tTable('session.info.section', ['env', 'context', 'connectors', 'outputs', 'changes', 'tasks', 'routine']);
 export const LIST_FIRST = 5; // 구획 목록에 처음 보이는 수(나머지는 더 보기)
 
 /** 플랫폼별로 알려 주는 구획(알려 주지 않는 구획은 "이 AI는 알려 주지 않아요." 한 줄). */
@@ -94,10 +96,10 @@ export function envOf(folders) {
 /** 경과 시간 글: "12초" · "3분 4초" · "1시간 2분" */
 export function elapsed(ms) {
   const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
-  if (s < 60) return `${s}초`;
+  if (s < 60) return t('ai.duration.sec', { s });
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}분 ${s % 60}초`;
-  return `${Math.floor(m / 60)}시간 ${m % 60}분`;
+  if (m < 60) return t('ai.duration.min', { m, s: s % 60 });
+  return t('ai.duration.hour', { h: Math.floor(m / 60), m: m % 60 });
 }
 
 /** 칸 열림·구획 접힘을 이 Mac 에 기억하는 키와 읽기·쓰기 */

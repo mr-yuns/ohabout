@@ -1,0 +1,3 @@
+/* Permission prompts and app name shown by iOS (the system follows the device language, not the language chosen inside the app). */
+"NSCameraUsageDescription" = "The camera is used when you take a photo to send in a channel or direct message.";
+"NSPhotoLibraryUsageDescription" = "Your photo library opens when you choose a photo to send in a channel or direct message.";

@@ -6,25 +6,27 @@ import { Avatar, Icon, Menu, MenuItem } from '../ui.jsx';
 import { dupNameSet } from '../lib/format.js';
 import { activeCount, memberRows, onlineCount } from '../lib/members.js';
 import { openProfile } from '../lib/profileCard.js';
+import { useT } from '../lib/i18n.jsx';
 
 export function MembersMenu({ anchor, members, online = null, meId, roomId, align = 'right', onClose, onInvite }) {
+  const { t } = useT();
   const rows = memberRows(members, { online, meId, dups: dupNameSet(members) });
   const on = onlineCount(members, online);
   return (
     <Menu anchor={anchor} align={align} width={280} onClose={onClose}>
-      <div className="menu-label">구성원 {activeCount(members)}명{on !== null && ` · 접속 중 ${on}명`}</div>
+      <div className="menu-label">{t('room.members.head', { n: activeCount(members) })}{on !== null && t('room.members.headOnline', { n: on })}</div>
       {rows.map((r) => (
-        <button key={r.userId} type="button" role="menuitem" className="menu-item member-item" aria-label={`${r.name}${r.me ? ' (나)' : ''}${r.disabled ? ', 사용 중지' : ''}${r.online ? ', 접속 중' : ''}${r.sub ? `, ${r.sub}` : ''}. 프로필 보기`}
+        <button key={r.userId} type="button" role="menuitem" className="menu-item member-item" aria-label={`${r.name}${r.me ? t('room.members.meAria') : ''}${r.disabled ? t('room.members.disabledAria') : ''}${r.online ? t('room.members.onlineAria') : ''}${r.sub ? `, ${r.sub}` : ''}${t('room.members.profileAria')}`}
           onClick={() => { onClose(); openProfile({ userId: r.userId, roomId }); }}>
           <span className="avatar-wrap"><Avatar id={r.userId} name={r.name} size="sm" />{r.online && <i className="presence" />}</span>
           <span className="member-text">
-            <span className="member-name">{r.name}{r.me && <span className="me-tag">나</span>}{r.disabled && <span className="me-tag">사용 중지</span>}</span>
+            <span className="member-name">{r.name}{r.me && <span className="me-tag">{t('nav.rail.me')}</span>}{r.disabled && <span className="me-tag">{t('room.people.disabled')}</span>}</span>
             {r.sub && <span className="member-sub">{r.sub}</span>}
           </span>
         </button>
       ))}
       {onInvite && <hr />}
-      {onInvite && <MenuItem icon={<Icon.PersonAdd size={16} />} onClick={() => { onClose(); onInvite(); }}>사람 초대</MenuItem>}
+      {onInvite && <MenuItem icon={<Icon.PersonAdd size={16} />} onClick={() => { onClose(); onInvite(); }}>{t('room.members.invite')}</MenuItem>}
     </Menu>
   );
 }

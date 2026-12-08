@@ -17,6 +17,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { addNamedWorktree, BRANCH_RE, git as gitDefault } from './taskWorktree.mjs';
 import { folderGit, linkedAdmin, repoGit, worktreeGit } from './workspaceGit.mjs';
+import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export const WORKSPACE_STATES = ['idle', 'working', 'waiting'];
 const FILE = 'workspace.json';
@@ -64,7 +66,7 @@ export function branchSlug(title) {
 /** 브랜치 이름 ohabout/r<방>-<슬러그>(n>1 이면 -n 을 붙여 겹치지 않게). */
 export function branchName(roomId, title, n = 1) {
   const room = posInt(roomId);
-  if (!room) throw new Error('채널·다이렉트 메시지 번호가 맞지 않아요.');
+  if (!room) throw localError(t('main.ipcGuard.channelDirectMessageNumber'));
   const base = `ohabout/r${room}-${branchSlug(title)}`;
   return n > 1 ? `${base.slice(0, 50)}-${n}` : base;
 }
@@ -72,7 +74,7 @@ export function branchName(roomId, title, n = 1) {
 /** 작업 공간 폴더(순수). 서버 주소는 해시로만, 사용자·방 번호는 숫자만 받아요. */
 export function workspaceDir(root, server, userId, roomId) {
   const user = posInt(userId), room = posInt(roomId);
-  if (!root || !server || !user || !room) throw new Error('작업 공간 위치를 정하지 못했어요.');
+  if (!root || !server || !user || !room) throw localError(t('main.workspace.couldntDecideWherePut'));
   return join(root, createHash('sha1').update(String(server)).digest('hex').slice(0, 10), String(user), `room-${room}`);
 }
 
@@ -172,7 +174,7 @@ export class Workspaces {
   /** 확인 창을 띄우는 동안 그 방을 잠가요(닫기와 같은 잠금). → 푸는 함수(여러 번 불러도 한 번) */
   hold(roomId) {
     const room = posInt(roomId);
-    if (this.busy.has(room)) throw friendly('작업 공간을 준비하거나 닫는 중이에요. 잠시 뒤 다시 해 주세요.', 'ws_busy');
+    if (this.busy.has(room)) throw friendly(t('main.workspace.workAreaBeingPrepared'), 'ws_busy');
     this.busy.add(room);
     let done = false;
     return () => { if (!done) { done = true; this.busy.delete(room); } };
@@ -210,20 +212,20 @@ export class Workspaces {
    */
   async open(roomId, { folder, platform, title = '', migrate = null } = {}) {
     const room = posInt(roomId);
-    if (!room) throw new Error('채널·다이렉트 메시지 번호가 맞지 않아요.');
-    if (this.busy.has(room)) throw friendly('작업 공간을 준비하거나 닫는 중이에요. 잠시 뒤 다시 해 주세요.', 'ws_busy');
+    if (!room) throw localError(t('main.ipcGuard.channelDirectMessageNumber'));
+    if (this.busy.has(room)) throw friendly(t('main.workspace.workAreaBeingPrepared'), 'ws_busy');
     const cur = this.read(room);
     if (cur.state === 'ok') return cur.rec;
-    if (cur.state === 'bad') throw friendly('작업 공간 정보를 읽지 못했어요. 설정 › 작업 공간에서 정리해 주세요.', 'ws_leftover');
+    if (cur.state === 'bad') throw friendly(t('main.workspace.couldntReadWorkArea'), 'ws_leftover');
     const home = cur.home;
-    if (!home) throw new Error('로그인한 뒤 작업 공간을 열 수 있어요.');
-    if (typeof folder !== 'string' || !isAbsolute(folder)) throw new Error('작업 공간 폴더를 먼저 선택해 주세요.');
+    if (!home) throw localError(t('main.workspace.signOpenWorkArea'));
+    if (typeof folder !== 'string' || !isAbsolute(folder)) throw localError(t('main.workspace.chooseWorkAreaFolder'));
     let real;
-    try { real = realpathSync.native(folder); } catch { throw new Error('작업 공간 폴더를 찾지 못했어요. 폴더를 다시 선택해 주세요.'); }
-    if (!statSync(real).isDirectory()) throw new Error('작업 공간 폴더가 폴더가 아니에요.');
+    try { real = realpathSync.native(folder); } catch { throw localError(t('main.workspace.couldntFindWorkArea')); }
+    if (!statSync(real).isDirectory()) throw localError(t('main.workspace.workAreaFolderIsnt'));
     // 앱의 작업 공간 폴더 안을 고르면(다른 방의 worktree 등) 받지 않아요(작업 공간 안에 작업 공간이 생기지 않게).
     const appRoot = realOr(this.rootFn());
-    if (inside(appRoot, real)) throw new Error('ohabout 작업 공간 폴더 안은 선택할 수 없어요.');
+    if (inside(appRoot, real)) throw localError(t('main.workspace.cantChooseFolderInside'));
     const sessions = {};
     if (migrate && typeof migrate === 'object') for (const [ai, s] of Object.entries(migrate)) if (/^[a-z][a-z0-9-]{0,39}$/.test(ai) && s?.id) sessions[ai] = { ...s, migrated: true };
     const carry = Object.keys(sessions).length > 0;
@@ -241,7 +243,7 @@ export class Workspaces {
       if (top) {
         const realTop = realOr(top);
         const common = realOr(resolve(realTop, await folderGit(this.git, realTop, ['rev-parse', '--git-common-dir'], this.gitOpts())));
-        if (!plainDir(common)) throw new Error('원래 저장소의 git 폴더를 찾지 못했어요.');
+        if (!plainDir(common)) throw localError(t('main.workspace.couldntFindGitFolder'));
         const dir = join(home, 'repo');
         const repo = { top: realTop, common };
         let branch = '';
@@ -250,7 +252,7 @@ export class Workspaces {
           const taken = await repoGit(this.git, repo, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`], this.gitOpts()).then(() => true, () => false);
           if (!taken) branch = name;
         }
-        if (!branch) throw new Error('작업 공간 브랜치 이름을 정하지 못했어요.');
+        if (!branch) throw localError(t('main.workspace.couldntDecideWorkArea'));
         made.worktree = { ...repo, dir };
         made.branch = branch;
         // 시작 커밋은 고른 체크아웃의 HEAD(그 체크아웃이 다른 worktree 여도), 만들기는 공통 git 폴더로.
@@ -259,7 +261,7 @@ export class Workspaces {
         const cwd = sub && inside(realTop, real) ? join(dir, sub) : dir;
         rec = { ...base, mode: 'worktree', top: realTop, common, dir, branch, base: baseRev, cwd };
         const gitdir = linkedAdmin(rec);
-        if (!gitdir) throw new Error('작업 폴더의 git 연결을 확인하지 못했어요.');
+        if (!gitdir) throw localError(t('main.workspace.couldntCheckGitLink'));
         rec.gitdir = gitdir;
       } else {
         rec = { ...base, mode: 'direct', cwd: real };
@@ -267,7 +269,7 @@ export class Workspaces {
       }
       writeAtomic(join(home, FILE), JSON.stringify(rec, null, 2));
       const out = { ...rec, home };
-      this.journal(room, { kind: 'note', platform: rec.platform, summary: carry ? '옛 기록에서 작업 공간으로 이어 왔어요.' : rec.mode === 'worktree' ? `작업 공간을 열었어요(브랜치 ${rec.branch}).` : '작업 공간을 열었어요(폴더 그대로).' });
+      this.journal(room, { kind: 'note', platform: rec.platform, summary: carry ? t('main.workspace.continuedWorkAreaEarlier') : rec.mode === 'worktree' ? t('main.workspace.openedWorkAreaBranch', { branch: rec.branch }) : t('main.workspace.openedWorkAreaFolder') });
       try { this.onChange(room, out, 'open'); } catch {}
       return out;
     } catch (e) {
@@ -335,7 +337,7 @@ export class Workspaces {
    */
   async close(roomId, { force = false, confirm = null, beforeRemove = async () => {} } = {}) {
     const room = posInt(roomId);
-    if (this.busy.has(room)) throw friendly('작업 공간을 준비하거나 닫는 중이에요.', 'ws_busy');
+    if (this.busy.has(room)) throw friendly(t('main.workspace.workAreaBeingPrepared2'), 'ws_busy');
     const rec = this.get(room);
     if (!rec) return { closed: false };
     this.busy.add(room);
@@ -433,7 +435,7 @@ export class Workspaces {
     const hit = this.leftovers().find((x) => x.roomId === room);
     if (!hit) return { closed: false };
     if (hit.kind === 'orphan') return this.close(room, { force: true, beforeRemove });
-    if (this.busy.has(room)) throw friendly('작업 공간을 준비하거나 닫는 중이에요.', 'ws_busy');
+    if (this.busy.has(room)) throw friendly(t('main.workspace.workAreaBeingPrepared2'), 'ws_busy');
     const home = this.dirOf(room);
     if (home && inside(realOr(this.rootFn()), realOr(home))) rmSync(home, { recursive: true, force: true });
     try { this.onChange(room, null, 'close'); } catch {}
@@ -455,7 +457,7 @@ export class Workspaces {
         else failed.push({ roomId: x.roomId, name, why: String(r?.reason || '') });
       } catch (e) {
         warn(e);
-        failed.push({ roomId: x.roomId, name, why: String(e?.friendly ? e.message : e?.code === 'EACCES' || e?.code === 'EPERM' ? '권한이 없어 지우지 못했어요.' : e?.message || '').slice(0, 200) });
+        failed.push({ roomId: x.roomId, name, why: String(e?.friendly ? e.message : e?.code === 'EACCES' || e?.code === 'EPERM' ? t('main.workspace.dontHavePermissionSo') : e?.message || '').slice(0, 200) });
       }
     }
     return { closed, failed };
@@ -566,7 +568,7 @@ export class Workspaces {
       .map((e) => {
         const held = e.foreign !== '' && !e.shared;
         return held
-          ? { at: String(e.at || ''), kind: e.kind, request: clip(e.title, 200) || '(제목 없음)', summary: '', held: true }
+          ? { at: String(e.at || ''), kind: e.kind, request: clip(e.title, 200) || t('main.workspace.noTitle'), summary: '', held: true }
           : { at: String(e.at || ''), kind: e.kind, request: clip(e.title || e.request, 200), summary: clip(e.summary, 300) };
       });
   }

@@ -8,17 +8,18 @@ import { fileURLToPath } from 'node:url';
 import { AcpPool } from '../electron/ai/acp.mjs';
 import { koSetting } from '../electron/ai/acpKo.mjs';
 import { riskyChoice } from '../electron/ai/acpOptions.mjs';
-import { finalParts, TIMED_OUT } from '../electron/ai/feed.mjs';
+import { finalParts, timedOutNote } from '../electron/ai/feed.mjs';
 import { followLabel, shortAiName } from '../electron/agentPlatforms.mjs';
 import { aiLabelOf, AI_LABEL, providerDisplayName, agentLabel } from '../src/lib/format.js';
 import { friendlyAiError } from '../electron/aiError.mjs';
 import { optionChoices, cleanAiOptions } from '../electron/aiOptions.mjs';
 import { aiLoginCommand } from '../electron/resume.mjs';
 import { appSlashItems } from '../electron/aiCommands.mjs';
+import { readKoSource } from './koSource.mjs';
 
 const FAKE = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
 const fakeSpawn = (env = {}) => (_agent, cwd) => spawn(process.execPath, [FAKE], { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
-const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('ACP 로그인: 세션을 열다 로그인이 필요하다고 답하면 onAuth(false), 열리면 onAuth(true). 메인은 그 에이전트를 "로그인 필요"로 둠', async () => {
   const seen = [];
@@ -81,7 +82,7 @@ test('시간 초과는 멈춤이 아니라 실패("시간이 지나 끝났어요
   const running = [{ id: 't', kind: 'tool', status: 'running' }, { id: 'd', kind: 'diff', status: 'running' }];
   assert.deepEqual(finalParts(running).map((p) => p.status), ['stopped', 'stopped']);
   const timed = finalParts(running, '', { ended: 'timeout' });
-  assert.deepEqual(timed.map((p) => [p.status, p.note]), [['error', TIMED_OUT], ['error', TIMED_OUT]]);
+  assert.deepEqual(timed.map((p) => [p.status, p.note]), [['error', timedOutNote()], ['error', timedOutNote()]]);
   const orch = src('electron/orchestrator.mjs');
   // 3b 에서 맡긴 일의 실행 길(runTask)을 없애 한 곳(작업 공간·흐름 차례)만 남았어요
   assert.equal((orch.match(/ended: (abort\.signal|signal)\.reason === 'timeout' \? 'timeout' : 'stopped'/g) || []).length, 1);

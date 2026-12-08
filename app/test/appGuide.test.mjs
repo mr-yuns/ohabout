@@ -48,3 +48,15 @@ test('guideById', () => {
   assert.equal(guideById('overview')?.id, 'overview');
   assert.equal(guideById('없는 항목'), undefined);
 });
+
+test('언어별 표: 영어 안내도 같은 항목·차례·여는 화면이고 한글이 없어요', async () => {
+  const { appGuide } = await import('../core/appGuide.mjs');
+  const en = appGuide('en');
+  assert.deepEqual(en.map((g) => [g.id, g.open]), APP_GUIDE.map((g) => [g.id, g.open]));
+  for (const g of en) {
+    for (const text of [g.title, g.keys, g.body, ...g.examples]) assert.doesNotMatch(text, /[가-힣]/, `${g.id}: ${text}`);
+    assert.ok(g.examples.length === APP_GUIDE.find((x) => x.id === g.id).examples.length, g.id);
+  }
+  assert.equal(guideById('dm', 'en').title, 'Direct messages');
+  assert.equal(appGuide('xx'), en, '모르는 언어는 영어');
+});

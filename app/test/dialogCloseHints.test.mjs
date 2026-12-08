@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { notReadyText } from '../src/lib/flow.js';
 import { updateAskText } from '../src/lib/confirmText.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('질문·입력 요청 창: Esc·×는 창만 닫고(요청은 내 AI 칸에 남음) 바깥 누르기로는 닫히지 않음', () => {
   // 고른 보기·쓴 값이 있으면 Esc 로도 닫히지 않음(dialogFixes11.test.mjs)
@@ -19,7 +20,7 @@ test('질문·입력 요청 창: Esc·×는 창만 닫고(요청은 내 AI 칸�
 
 test('임시 비밀번호 창은 바깥 누르기·Esc 로 닫히며, 본인 확인 번호 UI는 노출하지 않는다', () => {
   const s = read('src/dialogs/Settings.jsx');
-  assert.match(s, /님의 임시 비밀번호`\} size="sm" lockOutside="strict" lockEscape onClose=/);
+  assert.match(s, /title="\{name\} 님의 임시 비밀번호" size="sm" lockOutside="strict" lockEscape onClose=/);
   assert.doesNotMatch(s, /내 본인 확인 번호|printFailed|keyFingerprint/);
 });
 
@@ -47,6 +48,7 @@ test('대화에서 찾기(⌘F·머리 줄 돋보기): 그 대화 범위(room: t
 });
 
 test('기술 원문(CLI·터미널 영문 오류)은 화면에 그대로 보이지 않음', () => {
-  assert.match(read('electron/main.mjs'), /throw new Error\('Claude 앱에서 열지 못했어요\. 앱과 Claude Code를 업데이트해 주세요\.'\);/);
-  assert.match(read('src/components/TerminalView.jsx'), /\/\[가-힣\]\/\.test\(err\?\.message \|\| ''\) \? err\.message : '터미널을 열지 못했어요\. 탭을 닫고 다시 열어 주세요\.'/);
+  assert.match(read('electron/main.mjs'), /throw localError\('Claude 앱에서 열지 못했어요\. 앱과 Claude Code를 업데이트해 주세요\.'\);/);
+  assert.match(read('src/components/TerminalView.jsx'), /\/\[가-힣\]\/\.test\(err\?\.message \|\| ''\) \? \{ raw: err\.message \} : \{ key: 'session\.term\.openFailed' \}/);
+  assert.match(read('core/i18n/ko/session.mjs'), /openFailed: '터미널을 열지 못했어요\. 탭을 닫고 다시 열어 주세요\.'/);
 });

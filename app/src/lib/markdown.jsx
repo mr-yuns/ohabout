@@ -5,6 +5,8 @@ import { draftMentionRanges, mentionSource, hasMentionAll } from './mentions.js'
 import { shownMentionLabel } from '../../core/botName.mjs';
 import { externalLinkProps, splitUrlTail } from './externalLink.js';
 import { activityBlocks, activityKindOf, activityLabel, activityProposalOf } from '../../core/activityRequest.mjs';
+import { useT } from './i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 답 글 속 이 Mac 파일을 여는 곳. 내 AI 창(에이전트 대화)만 줍니다(AiParts 의 FileOpener 와 같은 것, components/AgentFiles.jsx).
 // { folder, open(절대 경로, 줄, 끝 줄), allowed(경로): 폴더 밖이지만 이 작업이 다룬 파일인지, check(경로) → Promise<있는지>(맨 경로 링크용),
@@ -152,7 +154,7 @@ function inline(text, key, ctx) {
       // 파일 경로로 보이는 코드 글자는 이 범위 폴더 안(또는 이 작업이 다룬 파일)이면 눌러서 엽니다(Claude·Codex 앱처럼). 줄 번호가 있으면 그 줄로.
       const code = t.slice(1, -1);
       const ref = ctx.files && looksLikeFile(code) ? localFileRef(code, ctx.files.folder, ctx.files.allowed) : null;
-      parts.push(ref ? <button key={k} type="button" className="code-file" title={`${ref.abs}${ref.line ? `:${ref.line}` : ''}\n눌러서 열어 봐요.`} onClick={() => ctx.files.open(ref.abs, ref.line, ref.end)}><code>{code}</code></button> : <code key={k}>{code}</code>);
+      parts.push(ref ? <button key={k} type="button" className="code-file" title={`${ref.abs}${ref.line ? `:${ref.line}` : ''}\n${tNow('chat.markdown.openHint')}`} onClick={() => ctx.files.open(ref.abs, ref.line, ref.end)}><code>{code}</code></button> : <code key={k}>{code}</code>);
     } else if (t.startsWith('![')) {
       const [, alt, target] = t.match(/^!\[([^\]]*)\]\((.+)\)$/);
       parts.push(<MdImage key={k} alt={alt} target={target} files={ctx.files} openImage={ctx.openImage} />);
@@ -165,7 +167,7 @@ function inline(text, key, ctx) {
       const [, label, rawTarget] = t.match(/^\[([^\]]+)\]\((.+)\)$/);
       const target = linkTarget(rawTarget);
       const ref = ctx.files ? localFileRef(target, ctx.files.folder, ctx.files.allowed) : null;
-      parts.push(ref ? <button key={k} type="button" className="file-ref open" title={`${ref.abs}${ref.line ? `:${ref.line}` : ''}\n눌러서 열어 봐요.`} onClick={() => ctx.files.open(ref.abs, ref.line, ref.end)}>{label}</button>
+      parts.push(ref ? <button key={k} type="button" className="file-ref open" title={`${ref.abs}${ref.line ? `:${ref.line}` : ''}\n${tNow('chat.markdown.openHint')}`} onClick={() => ctx.files.open(ref.abs, ref.line, ref.end)}>{label}</button>
         : <span key={k} className="file-ref" title={target}>{label}</span>);
     } else if (t.startsWith('[')) {
       const [, label, rawTarget] = t.match(/^\[([^\]]+)\]\((.+)\)$/);
@@ -205,6 +207,7 @@ const linkTarget = (raw) => String(raw || '').trim().replace(/\s+"[^"]*"$/, '').
 
 /** 맨 경로 링크: 메인에 있는 파일인지 물어 본 뒤(한 번에 모아 물음, files.check) 있으면 눌러서 엽니다. 묻는 동안·없으면 글자 그대로. */
 export function PathLink({ r, text, files }) {
+  const { t } = useT();
   const [ok, setOk] = useState(() => (files.check ? files.known?.(r.abs) : true));
   useEffect(() => {
     if (ok !== undefined || !files.check) return undefined;
@@ -213,7 +216,7 @@ export function PathLink({ r, text, files }) {
     return () => { alive = false; };
   }, [r.abs, files]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ok) return text;
-  return <button type="button" className="file-ref open bare" title={`${r.abs}${r.line ? `:${r.line}` : ''}\n눌러서 열어 봐요.`} onClick={() => files.open(r.abs, r.line, r.end)}>{text}</button>;
+  return <button type="button" className="file-ref open bare" title={`${r.abs}${r.line ? `:${r.line}` : ''}\n${t('chat.markdown.openHint')}`} onClick={() => files.open(r.abs, r.line, r.end)}>{text}</button>;
 }
 
 // 그림 data URL: 흔한 그림 종류의 base64 만(화면의 CSP 도 data: 만 허용). 10MB 를 넘으면 그리지 않습니다.
@@ -224,15 +227,16 @@ export const safeDataImage = (src) => typeof src === 'string' && src.length < 14
  * 웹 주소는 절대 저절로 받지 않고 "외부 이미지 · 열기" 칩으로만(누르면 브라우저로). 누르면 크게 봅니다.
  */
 function MdImage({ alt, target, files, openImage }) {
+  const { t } = useT();
   const src = linkTarget(target);
-  const name = alt || src.split(/[/?#]/).filter(Boolean).pop() || '이미지';
+  const name = alt || src.split(/[/?#]/).filter(Boolean).pop() || t('chat.markdown.image');
   if (/^https?:\/\//i.test(src)) {
     let host = '';
     try { host = new URL(src).host; } catch {}
-    return <a className="md-image-ext link" title={src} {...externalLinkProps(src, (u) => window.room.openExternal(u))}>{`외부 이미지 · ${alt || host || '열기'} · 열기`}</a>;
+    return <a className="md-image-ext link" title={src} {...externalLinkProps(src, (u) => window.room.openExternal(u))}>{t('chat.markdown.external', { name: alt || host || t('chat.markdown.open') })}</a>;
   }
   if (/^data:/i.test(src)) {
-    if (!safeDataImage(src)) return <span className="md-image-alt">{alt || '이미지'}</span>;
+    if (!safeDataImage(src)) return <span className="md-image-alt">{alt || t('chat.markdown.image')}</span>;
     const open = files?.dataImage || openImage;
     return <ShownImage src={src} alt={name} onOpen={open ? () => open(src, name) : null} />;
   }
@@ -241,6 +245,7 @@ function MdImage({ alt, target, files, openImage }) {
   return <LocalImage r={ref} alt={name} files={files} />;
 }
 function LocalImage({ r, alt, files }) {
+  const { t } = useT();
   const [src, setSrc] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -249,12 +254,13 @@ function LocalImage({ r, alt, files }) {
     return () => { alive = false; };
   }, [r.abs, files]);
   if (failed) return <span className="md-image-alt" title={r.abs}>{alt}</span>;
-  if (!src) return <span className="md-image md-image-wait" aria-label={`${alt} 불러오는 중`} />;
+  if (!src) return <span className="md-image md-image-wait" aria-label={t('chat.attachUi.loadingOf', { name: alt })} />;
   return <ShownImage src={src} alt={alt} onOpen={() => files.open(r.abs)} />;
 }
 function ShownImage({ src, alt, onOpen }) {
+  const { t } = useT();
   const img = <img className="md-image" src={src} alt={alt} draggable={false} />;
-  return onOpen ? <button type="button" className="md-image-btn" title={`${alt}\n눌러서 크게 봐요.`} onClick={onOpen}>{img}</button> : img;
+  return onOpen ? <button type="button" className="md-image-btn" title={`${alt}\n${t('chat.markdown.enlargeHint')}`} onClick={onOpen}>{img}</button> : img;
 }
 
 // 코드 블록: 언어를 적었으면(```js) 키워드·문자열·주석·숫자를 색으로 구분하고, 오른쪽 위에 "복사"를 둡니다.
@@ -262,6 +268,7 @@ function ShownImage({ src, alt, onOpen }) {
 export const CODE_FOLD_LINES = 40;
 export const CODE_FOLD_SHOW = 24;
 function CodeBlock({ code, lang }) {
+  const { t } = useT();
   const [copied, runCopy] = useCopy(1200);
   const [all, setAll] = useState(false);
   const lines = useMemo(() => code.split('\n').length, [code]);
@@ -273,10 +280,10 @@ function CodeBlock({ code, lang }) {
     <div className={`code-wrap${lang ? ' has-lang' : ''}${long && !all ? ' folded' : ''}`}>
       <div className="code-tools">
         {lang && <span className="code-lang">{langLabel(lang)}</span>}
-        <button type="button" className="code-copy" onClick={copy} aria-label="코드 복사">{copyLabel(copied)}</button>
+        <button type="button" className="code-copy" onClick={copy} aria-label={t('chat.markdown.copyCode')}>{copyLabel(copied)}</button>
       </div>
       <pre><code>{tokens ? tokens.map((t, i) => (t.type ? <span key={i} className={`tok-${t.type}`}>{t.text}</span> : t.text)) : shown}</code></pre>
-      {long && <button type="button" className="code-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? '접기' : `전체 보기 · ${lines}줄`}</button>}
+      {long && <button type="button" className="code-more" aria-expanded={all} onClick={() => setAll((v) => !v)}>{all ? t('chat.markdown.collapse') : t('chat.markdown.showAll', { n: lines })}</button>}
     </div>
   );
 }
@@ -361,7 +368,7 @@ function listItemOf(hit, line, key, ctx) {
   const depth = Math.min(3, Math.floor(hit[1].replace(/\t/g, '  ').length / 2));
   const task = TASK.exec(hit[4]);
   const kids = task
-    ? [<span key="box" className={`md-task${task[1] === ' ' ? '' : ' done'}`} role="img" aria-label={task[1] === ' ' ? '할 일' : '한 일'} />, <React.Fragment key="t">{inline(task[2], key, ctx)}</React.Fragment>]
+    ? [<span key="box" className={`md-task${task[1] === ' ' ? '' : ' done'}`} role="img" aria-label={task[1] === ' ' ? tNow('chat.markdown.todo') : tNow('chat.markdown.done')} />, <React.Fragment key="t">{inline(task[2], key, ctx)}</React.Fragment>]
     : [<React.Fragment key="t">{inline(hit[4], key, ctx)}</React.Fragment>];
   return { key, depth, ordered, indent: indentOf(line), number: ordered ? Number(hit[3]) : 0, task: !!task, kids };
 }
@@ -409,7 +416,7 @@ const ACTIVITY_LINE = /^\u0000activity:(\d+)\u0000$/;
  */
 export function activityChipText(block) {
   const proposal = activityProposalOf(block);
-  const label = activityLabel(proposal?.kind || activityKindOf(block));
+  const label = activityLabel(proposal?.kind || activityKindOf(block), tNow);
   const title = proposal ? (proposal.kind === 'poll' ? proposal.draft.question : proposal.draft.title) : '';
   return title ? `${label} · ${title}` : label;
 }
@@ -429,6 +436,7 @@ function markActivities(src) {
 
 // html: 짧은 꾸밈 태그(<kbd>·<sub> 등)를 요소로 그릴지. 내 에이전트의 답(AiParts 의 MemoMarkdown)에서만 켜요. 받은 채널 글의 태그는 글자 그대로.
 export function Markdown({ text, names, me, className = 'msg-body', streaming = false, onMention, conversation = false, includeAll = true, html = false }) {
+  useT(); // 언어가 바뀌면 다시 그려요(안쪽 함수는 core 의 t 를 써요)
   const files = useContext(LocalFiles);
   const openImage = useContext(ImageOpener);
   const source = useMemo(() => mentionSource(names, includeAll), [names, includeAll]);
@@ -507,7 +515,7 @@ export function Markdown({ text, names, me, className = 'msg-body', streaming = 
       if (sm) inner = inner.replace(sm[0], '');
       out.push(
         <details key={out.length} className="md-details">
-          <summary>{inline(sm ? sm[1].replace(/\s+/g, ' ').trim() : '자세히', `sum${idx}`, ctx)}</summary>
+          <summary>{inline(sm ? sm[1].replace(/\s+/g, ' ').trim() : tNow('chat.markdown.details'), `sum${idx}`, ctx)}</summary>
           <Markdown text={inner.replace(/^\n+/, '')} names={names} me={me} onMention={onMention} conversation={conversation} includeAll={includeAll} html={html} className="md-details-body" />
         </details>,
       );

@@ -9,10 +9,13 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionTaskD
 
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
         handler = contentHandler
-        let hidden = anonymousContent(request.content)
+        let stored = PreviewStore.read()
+        // 앱이 저장해 둔 언어로 글을 고릅니다(없으면 기기 언어).
+        let strings = PreviewText(locale: stored?["locale"] as? String)
+        let hidden = anonymousContent(request.content, strings)
         fallback = hidden
         let info = request.content.userInfo
-        guard let saved = PreviewStore.read(), let token = saved["token"] as? String,
+        guard let saved = stored, let token = saved["token"] as? String,
               PreviewMessage.matchesNotificationSession(saved, delivery: info) else { finish(hidden); return }
         let authorized = authorizedContent(request.content)
         guard String(describing: info["previewVersion"] ?? "") == "1",
@@ -40,7 +43,7 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionTaskD
                   let data = data, data.count <= 131072,
                   let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let raw = result["message"] as? [String: Any],
-                  let preview = try? PreviewMessage.open(raw, keys: keys, roomId: room, messageId: message),
+                  let preview = try? PreviewMessage.open(raw, keys: keys, roomId: room, messageId: message, strings: strings),
                   let content = authorized.mutableCopy() as? UNMutableNotificationContent else { deliver(authorized); return }
             content.subtitle = preview.sender
             content.body = preview.body
@@ -55,10 +58,10 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionTaskD
         content.body = body
         return content
     }
-    private func anonymousContent(_ original: UNNotificationContent) -> UNNotificationContent {
+    private func anonymousContent(_ original: UNNotificationContent, _ strings: PreviewText) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "ohabout"
-        content.body = "새 알림이 있어요."
+        content.body = strings.string("notify.fallback")
         content.userInfo = original.userInfo
         return content
     }

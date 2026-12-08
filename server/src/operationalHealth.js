@@ -14,7 +14,7 @@ function webhookDelivery(value) {
   if (!value) return null;
   const url = new URL(value);
   if (!allowsTransport(url) || url.username || url.password || url.hash) {
-    throw new Error('경보 수신기의 HTTPS 주소를 확인해 주세요.');
+    throw new Error('경보 수신기의 HTTPS 주소를 확인해 주세요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   return async (alert) => {
     try {
@@ -26,9 +26,9 @@ function webhookDelivery(value) {
         signal: AbortSignal.timeout(4000),
       });
       await response.body?.cancel().catch(() => {});
-      if (!response.ok) throw new Error('경보 수신기가 전달을 확인하지 않았어요.');
+      if (!response.ok) throw new Error('경보 수신기가 전달을 확인하지 않았어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     } catch {
-      throw new AlertDeliveryError('경보를 전달하지 못했어요.');
+      throw new AlertDeliveryError('경보를 전달하지 못했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     }
   };
 }
@@ -91,7 +91,7 @@ async function healthFailure(url, fetchHealth) {
 export async function checkOperationalHealth({ url, state, fetchHealth = fetch, deliver = null, emit = (event) => console.log(JSON.stringify(event)) }) {
   const origin = new URL(url);
   if (!allowsTransport(origin) || origin.username || origin.password || origin.search || origin.hash || origin.pathname !== '/') {
-    throw new Error('감시할 HTTPS 서비스 출처를 적어 주세요. 로컬 시험은 HTTP 루프백을 쓸 수 있어요.');
+    throw new Error('감시할 HTTPS 서비스 출처를 적어 주세요. 로컬 시험은 HTTP 루프백을 쓸 수 있어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
   }
   const lock = lockState(state);
   if (!lock) return 'busy';
@@ -107,8 +107,8 @@ async function probe({ origin, state, fetchHealth, deliver, emit }) {
     .catch((error) => { if (error.code === 'ENOENT') return { consecutiveFailures: 0 }; throw error; });
   const previous = Number(wrapped.consecutiveFailures);
   const pendingAlerts = wrapped.pendingAlerts ?? [];
-  if (!Number.isInteger(previous) || previous < 0 || previous > 3) throw new Error('상태 파일의 장애 횟수가 맞지 않아요.');
-  if (!Array.isArray(pendingAlerts)) throw new Error('상태 파일의 대기 경보를 읽지 못했어요.');
+  if (!Number.isInteger(previous) || previous < 0 || previous > 3) throw new Error('상태 파일의 장애 횟수가 맞지 않아요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
+  if (!Array.isArray(pendingAlerts)) throw new Error('상태 파일의 대기 경보를 읽지 못했어요.'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
 
   const cause = await healthFailure(new URL('/api/health', origin), fetchHealth);
   const failures = cause ? Math.min(previous + 1, 3) : 0;
@@ -131,7 +131,7 @@ async function probe({ origin, state, fetchHealth, deliver, emit }) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [url, state] = process.argv.slice(2);
   try {
-    if (!url || !state) throw new Error('사용법: node src/operationalHealth.js <서비스 출처> <상태 파일 경로>');
+    if (!url || !state) throw new Error('사용법: node src/operationalHealth.js <서비스 출처> <상태 파일 경로>'); // hangul-ok: 운영자용 설정 오류·로그·내부 오류(요청한 사람에게 보이지 않음)
     const deliver = webhookDelivery(process.env.OHABOUT_HEALTH_WEBHOOK_URL);
     await checkOperationalHealth({ url, state, deliver });
   } catch (error) {

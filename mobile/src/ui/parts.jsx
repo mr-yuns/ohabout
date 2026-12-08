@@ -4,6 +4,8 @@ import React, { createContext, forwardRef, useCallback, useContext, useEffect, u
 import { createPortal } from 'react-dom';
 import { Icon as AppIcon } from '@app/lib/icons.jsx';
 import { initial } from '@app/lib/format.js';
+import { useT } from '@app/lib/i18n.jsx';
+import { t as tCore } from '@core/i18n/index.mjs';
 import { haptic } from './haptics.js';
 import { prefersInstantSheet } from './motion.js';
 import { KEYBOARD_EVENT, keyboardPx } from './keyboard.js';
@@ -23,7 +25,8 @@ export const Icon = {
 };
 
 export { haptic };
-export const errorText = (e) => (e && typeof e.message === 'string' && e.message) || '잠시 뒤에 다시 시도해 주세요.';
+// 코어가 열쇠(key·params)를 실어 던진 오류는 보는 사람의 언어로 풀어요(message 는 한국어 원문).
+export const errorText = (e, fallback) => (e?.key && tCore.has(e.key) ? tCore(e.key, e.params) : e && typeof e.message === 'string' && e.message) || fallback || tCore('mobile.message.tryLater');
 
 /** 화면 어디서나 폰 다리(room)를 꺼내 씁니다(아바타 사진 받기 등). */
 export const RoomContext = createContext(null);
@@ -43,6 +46,7 @@ export function HeaderStatus() {
  */
 // wide: 제목을 뒤로 단추 바로 옆까지 넓힘(대화방처럼 긴 이름). 실기기 WebKit 에서 '.room-screen .bar' 규칙이 새로 그린 머리줄에 걸리지 않아 요소에 직접 클래스를 둠
 export function Header({ title, sub, onBack, right, lead, wide = false, titleRef, backBadge = 0 }) {
+  const { t } = useT();
   // 머리줄은 맨 위에서는 화면 바탕(번지는 빛)과 하나로 보이고, 목록이 밀려 올라와 겹치면 반투명 재질과 가는 선이 생겨요.
   // 같은 화면의 .scroll 을 찾지 못하면(스크롤 영역이 다른 모양) 늘 재질을 둬서 글자가 겹쳐 읽기 어렵지 않게 해요.
   const ref = useRef(null);
@@ -66,7 +70,7 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
     <>
       <header ref={ref} className={`bar${wide ? ' bar-wide' : ''}${solid ? ' solid' : ''}`}>
         <div className="bar-side">
-          {onBack ? <><IconButton icon="Left" label="뒤로" onClick={onBack} className="bar-back" size={24} />{backBadge > 0 ? <span className="bar-back-n" aria-label={`다른 곳의 안 읽은 글 ${backBadge}개`}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
+          {onBack ? <><IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} />{backBadge > 0 ? <span className="bar-back-n" aria-label={t('mobile.parts.backUnread', { n: backBadge })}>{backBadge > 99 ? '99+' : backBadge}</span> : null}</> : lead}
         </div>
         <div className="bar-title">
           <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</h1>
@@ -81,9 +85,10 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
 
 /** 아이콘만 있는 단추(44pt). label 은 VoiceOver 이름이 됩니다. */
 export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false }) {
+  const { t } = useT();
   const Glyph = Icon[icon] || Icon.More;
   return (
-    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? `${label}, ${badge}개` : label} disabled={disabled}>
+    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled}>
       <Glyph size={size} />
       {badge > 0 ? <span className="icon-badge" aria-hidden="true">{badge > 99 ? '99+' : badge}</span> : dot ? <span className="icon-dot" aria-hidden="true" /> : null}
     </button>
@@ -176,13 +181,14 @@ function usePhoto(id, v) {
  */
 // letter: 얼굴 글자를 따로 줄 때(같은 첫 글자를 쓰는 구성원을 구분, @app/lib/format.js 의 distinctInitials). 없으면 이름의 첫 글자.
 export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, channel = false, label, letter }) {
+  const { t } = useT();
   const src = usePhoto(ai || channel ? 0 : id, photoV);
   // AI 는 Mac(ui.jsx Avatar)처럼 프로필 색을 쓰지 않고 글쓴이 번호로 정한 색 + 'AI' 글자(로봇 그림 대신, 최종 검토 취향 5).
-  const t = !ai && Number.isInteger(tone) ? tone : (Number(id) || 0) % 6;
-  const cls = `avatar ${size} tone-${t}${ai ? ' ai' : ''}${channel ? ' channel' : ''}${src ? ' photo' : ''}`;
+  const toneNo = !ai && Number.isInteger(tone) ? tone : (Number(id) || 0) % 6;
+  const cls = `avatar ${size} tone-${toneNo}${ai ? ' ai' : ''}${channel ? ' channel' : ''}${src ? ' photo' : ''}`;
   return (
     <span className={cls} role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'}>
-      {src ? <img src={src} alt="" /> : ai ? '봇' : letter || initial(name)}
+      {src ? <img src={src} alt="" /> : ai ? t('chat.msg.bot') : letter || initial(name)}
     </span>
   );
 }
@@ -194,10 +200,11 @@ export function useTick(value) {
 }
 
 export function Badge({ n, tone = '', label }) {
+  const { t } = useT();
   const tick = useTick(n);
   if (!n) return null;
   // 그린 뒤 숫자가 바뀔 때만 새로 그려져 톡 나타납니다(ui/motion.css 의 .tick, Mac 과 같음). 처음 그릴 때·탭을 다시 볼 때는 그대로.
-  return <span key={tick ? n : 'n'} className={`badge ${tone}${tick ? ' tick' : ''}`} aria-label={label || `${n}개`}>{n > 99 ? '99+' : n}</span>;
+  return <span key={tick ? n : 'n'} className={`badge ${tone}${tick ? ' tick' : ''}`} aria-label={label || t('mobile.parts.count', { n })}>{n > 99 ? '99+' : n}</span>;
 }
 
 // ---------- 묶음 목록(설정 화면 같은)
@@ -213,11 +220,11 @@ export function Section({ title, footer, children, className = '' }) {
 }
 
 /** 눌러서 다른 화면으로 가는 줄(오른쪽 꺾쇠). icon 은 색 네모 안의 아이콘. */
-export function NavRow({ icon, tone = 'accent', title, sub, value, onClick, badge = 0, danger = false, chevron = true, disabled = false }) {
+export function NavRow({ icon, lead = null, tone = 'accent', title, sub, value, onClick, badge = 0, danger = false, chevron = true, disabled = false }) {
   const Glyph = icon ? Icon[icon] : null;
   return (
     <button type="button" className={`nav-row${danger ? ' danger' : ''}`} onClick={() => { haptic('tap'); onClick?.(); }} disabled={disabled}>
-      {Glyph ? <span className={`nav-icon ${tone}`} aria-hidden="true"><Glyph size={18} sw={1.8} /></span> : null}
+      {Glyph ? <span className={`nav-icon ${tone}`} aria-hidden="true"><Glyph size={18} sw={1.8} /></span> : lead ? <span className="nav-lead" aria-hidden="true">{lead}</span> : null}
       <span className="nav-text">
         <span className="nav-title">{title}</span>
         {sub ? <span className="nav-sub">{sub}</span> : null}
@@ -243,9 +250,10 @@ export function Switch({ checked, onChange, label, hint, disabled = false }) {
 }
 
 /** 여럿 가운데 하나 고르기(묶음 목록 줄 + 오른쪽 체크). */
-export function Choice({ checked, onChange, label, hint, disabled = false, name }) {
+export function Choice({ checked, onChange, label, hint, disabled = false, name, lead = null }) {
   return (
     <label className={`switch-row${disabled ? ' disabled' : ''}`}>
+      {lead ? <span className="nav-lead" aria-hidden="true">{lead}</span> : null}
       <span className="nav-text">
         <span className="nav-title">{label}</span>
         {hint ? <span className="nav-sub">{hint}</span> : null}
@@ -292,12 +300,13 @@ export function Empty({ icon = 'Chat', title, children, desc, action, primary, s
 }
 
 export function ErrorState({ text, onRetry }) {
+  const { t } = useT();
   return (
     <div className="empty error-state" role="alert">
       <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={32} /></span>
-      <h2 className="empty-title">불러오지 못했어요</h2>
+      <h2 className="empty-title">{t('mobile.parts.loadFailed')}</h2>
       <p className="empty-text">{text}</p>
-      {onRetry ? <button type="button" className="btn small" onClick={onRetry}><Icon.Refresh size={16} /> 다시 시도</button> : null}
+      {onRetry ? <button type="button" className="btn small" onClick={onRetry}><Icon.Refresh size={16} /> {t('common.retry')}</button> : null}
     </div>
   );
 }
@@ -309,9 +318,10 @@ export function ErrorState({ text, onRetry }) {
 //  - messages: 대화방·에이전트 대화(Mac 대화방 뼈대와 같은 글 모양: 아바타 + 이름 줄 + 글 줄, 아래에 붙음)
 //  - rows: 설정 줄(아이콘 없이 제목 + 오른쪽 값)
 // still: 실패·기다림 안내가 함께 보이면 물결을 멈춰요(.sk-still).
-const SK_LABEL = { rooms: '목록을 불러오고 있어요.', agents: '에이전트 작업을 불러오고 있어요.', messages: '메시지를 불러오고 있어요.', rows: '불러오고 있어요.', devices: '기기 목록을 불러오고 있어요.' };
+const SK_LABEL = { rooms: 'mobile.parts.skRooms', agents: 'mobile.parts.skAgents', messages: 'mobile.room.loadingMsgs', rows: 'mobile.parts.skRows', devices: 'mobile.parts.skDevices' }; // 사전 키(그릴 때 풀어요)
 const SK_MSG_WIDTH = [72, 46, 88, 58, 36, 64, 50];
 export function Skeleton({ rows = 6, kind = 'rooms', label, still = false }) {
+  const { t } = useT();
   const sk = `sk${still ? ' sk-still' : ''}`;
   const row = (i) => {
     const style = { '--sk-i': i };
@@ -343,13 +353,13 @@ export function Skeleton({ rows = 6, kind = 'rooms', label, still = false }) {
     );
   };
   if (kind === 'devices') return (
-    <div className="skeleton devices" role="status" aria-label={label || SK_LABEL.devices}>
+    <div className="skeleton devices" role="status" aria-label={label || t(SK_LABEL.devices)}>
       <span className={`sk-title ${sk}`} aria-hidden="true" />
       <div className="sk-box">{Array.from({ length: rows }, (_, i) => row(i))}</div>
     </div>
   );
   return (
-    <div className={`skeleton ${kind}`} role="status" aria-label={label || SK_LABEL[kind] || SK_LABEL.rows}>
+    <div className={`skeleton ${kind}`} role="status" aria-label={label || t(SK_LABEL[kind] || SK_LABEL.rows)}>
       {Array.from({ length: rows }, (_, i) => row(i))}
     </div>
   );
@@ -421,6 +431,7 @@ export function SheetFooter({ children }) {
  * 머리의 × 는 묻지 않고 닫습니다.
  */
 export function Sheet({ open, onClose, title, children, head }) {
+  const { t } = useT();
   const [shown, setShown] = useState(open);
   const [foot, setFoot] = useState(null);
   const panel = useRef(null);
@@ -450,8 +461,8 @@ export function Sheet({ open, onClose, title, children, head }) {
     if (open) { setShown(true); return undefined; }
     if (!shown) return undefined;
     if (instant) { setShown(false); return undefined; }
-    const t = setTimeout(() => setShown(false), 180);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setShown(false), 180);
+    return () => clearTimeout(timer);
   }, [open, instant, shown]);
   useEffect(() => {
     if (!open || !shown) return undefined;
@@ -504,20 +515,20 @@ export function Sheet({ open, onClose, title, children, head }) {
         backPress.current = false;
         if (fromBack) tryClose();
       }}>
-      <div ref={panel} tabIndex={-1} inert={!open} className="sheet" role="dialog" aria-modal="true" aria-label={title || '메뉴'} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
+      <div ref={panel} tabIndex={-1} inert={!open} className="sheet" role="dialog" aria-modal="true" aria-label={title || t('mobile.parts.menu')} onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
         onPointerDownCapture={noteAll} onKeyDownCapture={noteAll} onFocus={(e) => { watch.current?.note(e.target); if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) askFrom.current = e.target; }}>
         <div className="sheet-grip" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { drag.current = null; panel.current.style.transform = ''; }} aria-hidden="true"><span /></div>
         <div className="sheet-heading">
-          {head || <h2 ref={heading} tabIndex={-1} className="sheet-title">{title || '메뉴'}</h2>}
-          <button type="button" className="sheet-cancel" aria-label="닫기" onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
+          {head || <h2 ref={heading} tabIndex={-1} className="sheet-title">{title || t('mobile.parts.menu')}</h2>}
+          <button type="button" className="sheet-cancel" data-close aria-label={t('common.close')} onClick={onClose}><Icon.Close size={15} sw={2.2} /></button>
         </div>
         {asking ? (
-          <div className="sheet-ask" role="alertdialog" aria-label="작성 중인 내용이 있어요. 닫을까요?">
-            <p className="sheet-ask-q">작성 중인 내용이 있어요. 닫을까요?</p>
-            <p className="sheet-ask-sub">닫으면 입력한 내용은 사라져요.</p>
+          <div className="sheet-ask" role="alertdialog" aria-label={t('mobile.parts.discardQ')}>
+            <p className="sheet-ask-q">{t('mobile.parts.discardQ')}</p>
+            <p className="sheet-ask-sub">{t('mobile.parts.discardSub')}</p>
             <div className="sheet-ask-actions">
-              <button type="button" className="btn big" autoFocus onClick={keepWriting}>계속 쓰기</button>
-              <button type="button" className="btn danger big" onClick={() => { setAsking(false); onClose(); }}>닫기</button>
+              <button type="button" className="btn big" autoFocus onClick={keepWriting}>{t('mobile.parts.keepWriting')}</button>
+              <button type="button" className="btn danger big" onClick={() => { setAsking(false); onClose(); }}>{t('common.close')}</button>
             </div>
           </div>
         ) : null}
@@ -607,6 +618,7 @@ export function pullDirection(dx, dy, slop = 6) {
 }
 export const H_SCROLL = '.chat-chips, .marble-maps, pre, .md-table, [data-hscroll]';
 export function usePull(onRefresh) {
+  const { t } = useT();
   const [pull, setPull] = useState(0);
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -664,7 +676,7 @@ export function usePull(onRefresh) {
   const h = busy ? 52 : closing ? 0 : pull;
   const indicator = (
     <div className={`pull${busy ? ' busy' : ''}${start.current !== null ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
-      {busy || closing ? <Spinner label={busy ? '새로 고침하는 중' : ''} /> : h > 8 ? <PullRing progress={pull / PULL_AT} /> : null}
+      {busy || closing ? <Spinner label={busy ? t('mobile.parts.refreshing') : ''} /> : h > 8 ? <PullRing progress={pull / PULL_AT} /> : null}
     </div>
   );
   return { bind, indicator, busy };

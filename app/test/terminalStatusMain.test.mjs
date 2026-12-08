@@ -24,9 +24,9 @@ test('터미널 알림: 내 차례이거나 일하던 것이 끝·멈춤일 때�
 });
 
 test('홈 대화 알림: 에이전트 이름을 앞에 두고(채널은 그대로), 답 알림에 대화 이름', () => {
-  assert.match(main, /return isSolo\(scope\) \? `\$\{platformName\(parseSolo\(scope\)\?\.ai \|\| ai\) \|\| '에이전트'\} · \$\{what\}` : channelTitle;/);
-  assert.match(main, /notifyWho\(item\.roomId, req\.ai, '확인을 기다려요', '작업 공간이 확인을 기다리고 있어요'\)/);
-  assert.match(main, /title: notifyWho\(roomId, '', '답했어요', ''\)/);
+  assert.match(main, /return isSolo\(scope\) \? t\('desktop\.notify\.withWho', \{ who: platformName\(parseSolo\(scope\)\?\.ai \|\| ai\) \|\| t\('desktop\.notify\.agent'\), what \}\) : channelTitle;/);
+  assert.match(main, /notifyWho\(item\.roomId, req\.ai, t\('desktop\.notify\.approvalWait'\), t\('desktop\.notify\.approvalWaitArea'\)\)/);
+  assert.match(main, /title: notifyWho\(roomId, '', t\('desktop\.notify\.aiDoneSolo'\), ''\)/);
 });
 
 test('ACP 대화 가져오기: 화면은 에이전트와 세션 번호만 보내고, 폴더·이름은 목록에서 다시 찾음', () => {

@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { closeIntent, controlValue, fieldWatch, scratchField } from '../src/lib/modal.js';
 import { listenForMenuDismissal, menuDismissedBy } from '../src/lib/menuNav.js';
 import { stripNested } from '../src/lib/motion.js';
+import { readKoSource } from './koSource.mjs';
 
 // 창 바깥 누르기 전수 점검(2026-11-29)에서 찾은 결함이 다시 생기지 않게 합니다.
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 // 시험용 가짜 요소: getAttribute·closest·isConnected 만 흉내 냅니다.
 function el(tagName, { type = '', value = '', checked = false, attrs = {}, inside = [] } = {}) {

@@ -435,7 +435,7 @@ test('멈추기: 도는 작업을 멈추면 할 일은 "할 일"로 돌아가고
   await settle(kim);
   // 할 일 하나가 아니라 이 방의 흐름 작업을 멈춤: 다음 할 일로도 넘어가지 않음([이어 하기]·[AI로 시작]으로 풀림)
   assert.deepEqual(server.tasks.map((t) => t.status), ['todo', 'todo'], '멈추면 다음 일로 넘어가지 않음');
-  assert.deepEqual([kim.state().held, kim.state().stopped], [{ [server.tasks[0].id]: '멈췄어요.' }, true]);
+  assert.deepEqual([kim.state().held, kim.state().stopped], [{ [server.tasks[0].id]: '@stopped' }, true]);
   assert.equal(works(kim).length, 1);
   // [AI로 시작]으로 다른 할 일을 시키면 멈춤이 풀리고 그 일을 함(멈춘 일은 그대로 멈춰 둠)
   await kim.orch.flowStart(1, server.tasks[1].id);
@@ -551,7 +551,7 @@ test('방에 올라가는 글의 규칙: 비밀값처럼 보이거나 형식이 
   await kim.orch.resolveResult(1, pending[0].id, 'discard'); // 버림 → 할 일로 돌아가고 스스로 다시 하지 않음
   await settle(kim);
   assert.equal(server.tasks[0].status, 'todo');
-  assert.equal(kim.state().held[server.tasks[0].id], '결과를 버렸어요.');
+  assert.equal(kim.state().held[server.tasks[0].id], '@discarded');
   pending = kim.state().results; // 다음 일: 형식이 어긋난 답
   assert.deepEqual([pending.length, pending[0].title, pending[0].reason], [1, '형식이 다른 일', '답 형식이 달라 채널에 올릴 결과를 확인해 주세요.']);
   await kim.orch.resolveResult(1, pending[0].id, 'share', { share: '사람이 고쳐 쓴 요약' });
@@ -577,7 +577,7 @@ test('막힘인데 질문을 올리지 못하거나 물어볼 담당자를 찾�
   assert.equal(server.tasks[1].returnReason, undefined);
   const held = kim.state().results.find((r) => r.taskId === server.tasks[1].id);
   assert.deepEqual([held.outcome, held.reason, held.questions], ['blocked', FOREIGN, []]);
-  assert.deepEqual(Object.values(kim.state().held), ['막혔는데 질문을 올리지 못했어요.']);
+  assert.deepEqual(Object.values(kim.state().held), ['@askPostFailed']);
   assert.equal(kim.notices.length, 1);
   assert.equal(works(kim).length, 2, '스스로 다시 하지 않음');
   assert.ok(works(kim).every((c) => !/이번에는 묻지 말고/.test(c.prompt)), '"묻지 말고 완료" 지시가 없음');
@@ -627,7 +627,7 @@ test('나에게 하는 질문(@나·내 이름): 방에 올리지 않고 내 AI 
   await until(() => lee.state().results.length === 1, '내 답이 필요한 할 일(버리기)');
   await lee.orch.resolveResult(1, lee.state().results[0].id, 'discard');
   await settle(lee);
-  assert.deepEqual([server2.tasks[0].status, lee.state().held[server2.tasks[0].id], works(lee).length], ['todo', '결과를 버렸어요.', 1]);
+  assert.deepEqual([server2.tasks[0].status, lee.state().held[server2.tasks[0].id], works(lee).length], ['todo', '@discarded', 1]);
   assert.ok(!server.messages.some((m) => m.body.includes('읽기만 허용해요')));
 });
 
@@ -820,6 +820,32 @@ test('검증 단계의 완료는 실행 증거가 없으면 확인 대기, 있�
   await kim.orch.resolveResult(1, pending.id, 'discard');
   await until(() => taskOf(server, '잡 업로드 확인').status === 'done', '증거 있는 검증은 승인됨');
   assert.equal(taskOf(server, '잡 업로드 확인').handoff, '키 목록\n\n실행 증거:\nnode check.mjs → .exit.json 생성');
+});
+
+test('구성원이 보는 칸은 쓴 사람(이 Mac)의 언어: 영어 Mac 이면 넘길 내용의 "실행 증거" 머리말과 질문을 올리지 못한 반환 사유가 통째로 영어', async () => {
+  const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
+  const before = getLocale();
+  setLocale('en');
+  try {
+    const stages = [{ id: 's1', label: '검증·확정', roles: ['기획'] }, { id: 's2', label: '완료', roles: ['기획'] }];
+    const server = new FakeServer({ stages, members: MEMBERS(), guide: GUIDE });
+    const kim = startApp(server, KIM, { ai: script({ plan: () => PLAN('잡 업로드 확인'), work: () => '[상태] 완료\n[결과] 업로드를 확인했어요.\n[넘길 내용]\n키 목록\n[증거]\nnode check.mjs → .exit.json 생성\n[질문] 없음\n[메모] -' }) });
+    await kim.orch.sync();
+    await settle(kim);
+    await kim.orch.resolvePlan(1, kim.state().plans[0].id, 'approve');
+    await until(() => taskOf(server, '잡 업로드 확인')?.status === 'done', '증거 있는 검증은 승인됨');
+    assert.equal(taskOf(server, '잡 업로드 확인').handoff, '키 목록\n\nRun evidence:\nnode check.mjs → .exit.json 생성');
+
+    const other = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE });
+    // 서버는 요청 언어(Accept-Language: 이 Mac 의 언어)로 오류 글을 줘요
+    other.failQuestions = Object.assign(new Error('Too many AI-to-AI questions in a row. A person needs to continue.'), { status: 429, code: 'hop_limit' });
+    const lee = startApp(other, KIM, { ai: script({ plan: () => PLAN('취소 정책 정리'), work: () => '[상태] 막힘\n[결과] 범위가 정해지지 않았어요.\n[질문]\n- @박디자인: 화면이 따로 있나요?\n[메모] -' }) });
+    await lee.orch.sync();
+    await settle(lee);
+    await lee.orch.resolvePlan(1, lee.state().plans[0].id, 'approve');
+    await settle(lee);
+    assert.equal(other.tasks[0].returnReason, '범위가 정해지지 않았어요.\nCouldn\'t post the question to 박디자인. Too many AI-to-AI questions in a row. A person needs to continue.');
+  } finally { setLocale(before); }
 });
 
 test('일하는 중에 이어 넣어 답이 여럿이면, 형식이 맞는 답(뒤에서부터)으로 결과를 읽음(덧붙인 말에 대한 짧은 답이 결과를 가리지 않게)', async () => {
@@ -1152,6 +1178,39 @@ test('완료 응답을 잃고 앱을 다시 켜도 승인한 공개본과 인계
   reopened.quit();
 });
 
+test('영어 Mac 이 올린 완료 글은 언어를 한국어로 바꾼 뒤 확인해도 같은 글로 알아봐요(다시 올리지도, 최신 글 안내도 없음)', async () => {
+  const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
+  const before = getLocale();
+  setLocale('en');
+  try {
+    const server = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE });
+    const ai = script({ plan: () => PLAN('진행 기록 정리'), work: () => DONE('검토 전 초안') });
+    const kim = startApp(server, KIM, { ai, approve: false });
+    await kim.orch.sync();
+    await settle(kim);
+    await kim.orch.resolvePlan(1, kim.state().plans[0].id, 'approve');
+    await settle(kim);
+    const result = kim.state().results[0];
+    const send = kim.conn.api.bind(kim.conn);
+    let applied = false;
+    kim.conn.api = async (method, path, body) => {
+      if (path.endsWith('/complete')) { await send(method, path, body); applied = true; }
+      if (applied) throw Object.assign(new Error('offline'), { code: 'offline' });
+      return send(method, path, body);
+    };
+    await assert.rejects(kim.orch.resolveResult(1, result.id, 'share'), { code: 'offline' });
+    assert.equal(kim.state().results[0].publishPending, true);
+    kim.quit();
+    setLocale('ko');
+    const reopened = startApp(server, KIM, { ai, approve: false, disk: kim.disk });
+    try {
+      await reopened.orch.resolveResult(1, result.id, 'check');
+      const log = reopened.disk.logs.readLog(1).find(e => e.id === result.id);
+      assert.deepEqual([log.status, log.reason, log.postedBody, log.publishPending, server.messages.length], ['shared', '', undefined, false, 1]);
+    } finally { reopened.quit(); }
+  } finally { setLocale(before); }
+});
+
 test('자동으로 올린 질문의 응답을 잃어도 재시작한 확인 카드에서 새 질문 없이 복구한다', async () => {
   const server = new FakeServer({ stages:STAGES(), members:MEMBERS(), guide:GUIDE });
   const ai = script({plan:() => PLAN('일정 확인'), work:() => BLOCKED('박디자인', '어느 날 배포할까요?')});
@@ -1222,7 +1281,7 @@ test('수신자의 AI가 실패하면 직접 답을 기다렸다가 [시작]으�
   assert.deepEqual(kim.state().held, {});
   server.post(2, { kind: 'ai_note', asAi: true, body: '질문을 조사하지 못했어요. 박디자인 님이 직접 답하거나 다시 조사할 거예요.', meta: { error: true, replyTo: q.id } });
   await settle(kim);
-  assert.deepEqual([kim.state().held[server.tasks[0].id], server.tasks[0].status, works(kim).length], ['질문받은 사람의 봇이 조사하지 못했어요.', 'waiting', 1]);
+  assert.deepEqual([kim.state().held[server.tasks[0].id], server.tasks[0].status, works(kim).length], ['@askFailed', 'waiting', 1]);
   assert.match(kim.notices.at(-1), /기다리던 질문에 답이 오지 않았어요/);
   server.tasksChanged();
   await settle(kim);

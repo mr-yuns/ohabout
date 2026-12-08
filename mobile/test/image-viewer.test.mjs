@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { e2ee, openSigned as openFromSelf, sealSigned as sealToSelf } from '@core/index.mjs';
 import { RemoteAi, imageData } from '../src/bridge/remote.js';
 import { ZOOM_MAX, ZOOM_TAP, clampPan, clampZoom, doubleTap, fitSize, isDoubleTap, pinch, shouldDismiss, zoomAt } from '../src/ui/zoomMath.js';
+import { ko } from './support/dict.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -154,7 +155,7 @@ test('모든 이미지 미리보기가 같은 이미지 보기를 써요: 채널
   assert.match(fileViewer, /if \(kind === 'image'\) return <ImageViewer /);
   assert.doesNotMatch(fileViewer, /onDoubleClick|setZoom/);
   const ai = read('src/ui/AiParts.jsx');
-  assert.match(ai, /<ImageViewer src=\{src\} alt="도구 결과 이미지"[^>]*loadFull=/);
+  assert.match(ai, /<ImageViewer src=\{src\} alt=\{t\('mobile\.aiParts\.imgAlt'\)\}[^>]*loadFull=/);
   assert.doesNotMatch(ai, /ai-image-big/);
   const app = read('src/ui/MobileApp.jsx');
   assert.match(app, /<ImageOpener\.Provider value=\{openImage\}>/);

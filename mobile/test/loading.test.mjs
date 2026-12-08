@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
@@ -70,7 +71,8 @@ test('스피너는 .spin 하나: 글줄·단추는 md, 넓은 빈 자리는 lg, 
   assert.match(read('mobile.css'), /\.btn\[aria-busy="true"\] > svg \{ display: none; \}/);
   assert.match(read('mobile.css'), /\.btn\[aria-busy="true"\]:disabled \{ opacity: 1; \}/);
   assert.match(read('ui/parts.jsx'), /busyState\(\{ onChange: setBusy \}\)/, 'Mac 단추와 같은 최소 표시 400ms(@app/lib/busy.js)');
-  assert.match(read('ui/MobileApp.jsx'), /<Busy className="m-btn" onClick=\{boot\}>지금 다시 시도<\/Busy>/);
+  assert.match(read('ui/MobileApp.jsx'), /<Busy className="m-btn" onClick=\{boot\}>\{t\('auth\.connect\.retryNow'\)\}<\/Busy>/);
+  assert.equal(ko('auth.connect.retryNow'), '지금 다시 시도');
   assert.match(read('ui/MobileApp.jsx'), /useShownWhile\(phase === 'boot', \{ delay: 1000 \}\)/, '시작 화면은 정지 로고, 1초 뒤에야 스피너');
 });
 
@@ -112,9 +114,12 @@ test('더 불러오기·검색: 300ms 뒤에야 스피너 + 짧은 글, 문구�
   const all = ['ui/RoomScreen.jsx', 'ui/AiParts.jsx', 'ui/RoomDetails.jsx', 'ui/RoomMessageSearch.jsx', 'ui/PeoplePick.jsx', 'ui/Auth.jsx', 'ui/MobileApp.jsx', 'ui/Message.jsx', 'ui/FileViewer.jsx', 'ui/Activity.jsx'].map(read).join('\n');
   assert.doesNotMatch(all, /지난 (메시지|작업|항목)을 불러오/, '"지난" 대신 "이전"');
   assert.doesNotMatch(all, /하는 중…|불러오는 중…|찾는 중이에요|불러오는 중이에요/, '짧은 글은 "~하는 중", 마침표·말줄임표 없음');
-  assert.match(all, /text="이전 메시지를 불러오는 중"/);
-  assert.match(all, /text="이전 기록을 불러오는 중"/);
-  assert.match(all, /text="검색하는 중"/);
+  assert.match(all, /text=\{t\('chat\.room\.loadingOlder'\)\}/);
+  assert.equal(ko('chat.room.loadingOlder'), '이전 메시지를 불러오는 중');
+  assert.match(all, /text=\{t\('mobile\.aiParts\.older'\)\}/);
+  assert.equal(ko('mobile.aiParts.older'), '이전 기록을 불러오는 중');
+  assert.match(all, /text=\{t\('nav\.search\.searching'\)\}/);
+  assert.equal(ko('nav.search.searching'), '검색하는 중');
 });
 
 test('대화방 보내기는 낙관적: 보내는 중인 내 글은 흐림 + 시계, 메뉴·반응이 없고, 실패하면 그 자리에서 다시 보내기·삭제', async () => {

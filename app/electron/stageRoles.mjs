@@ -5,6 +5,7 @@
 export const STAGE_ROLES_MAX = 5; // 단계 하나의 담당 역할 수
 export const STAGE_ROLE_MAX = 20; // 담당 역할 이름의 글자 수
 
+// hangul-ok-start: 기본 단계·역할 이름은 저장하는 데이터(예전 앱이 읽는 글자). 화면은 stageLabel·roleLabel 로 보는 사람의 언어로 그림
 // 저장된 담당 역할이 없는 단계는 이름으로 기본값을 정합니다(이 표에 없는 이름은 담당 없음).
 // 이 표에 이름을 더하지 않습니다. 담당 역할이 저장되지 않은 방(예전 방)의 같은 이름 단계의 담당이 바뀝니다.
 // 새 진행 방식의 단계(FEATURE_STAGES·ISSUE_STAGES)는 담당 역할을 목록에 직접 적습니다.
@@ -25,6 +26,7 @@ export const ISSUE_STAGES = [
   { label: '수정', roles: ['프론트', '백엔드'] },
   { label: '검증·완료', roles: ['QA'] },
 ];
+// hangul-ok-end
 /** 작업 흐름을 시작할 바탕이 있는지: 이 방의 AI 지침(기획)이나 참고 링크. 둘 다 없으면 누구의 AI도 시작하지 않습니다. */
 export const flowBasis = (room) => !!(String(room?.aiGuide || '').trim() || String(room?.link || '').trim());
 
@@ -33,14 +35,82 @@ export const copyStages = (list) => list.map((s) => ({ label: s.label, roles: [.
 
 // 역할 이름 다듬기: 단계 이름과 같은 규칙입니다(보이지 않는 글자를 빼고 빈칸을 하나로 줄임).
 export const roleText = (v) => String(v ?? '').normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim();
-// 화면에는 구성원이 입력한 직무명을 보존하고, 단계·분담·질문 대상을 찾을 때만 같은 표기로 봅니다.
-const DEV_ROLES = new Map([
-  ['fe', '프론트'], ['frontend', '프론트'], ['프론트엔드', '프론트'],
-  ['be', '백엔드'], ['backend', '백엔드'],
-]);
-export function roleKey(value) {
+// ---------- 기본 역할·단계의 이름표(id) (docs/i18n 설계 5.3.1)
+// 기본으로 주는 역할·단계 이름은 저장할 때 지금처럼 한국어 이름(아래 표의 글자)으로 둡니다. 예전 앱·예전 방이 그 글자를 읽고 맞추기 때문입니다.
+// 화면은 이 표로 이름표를 찾아 보는 사람의 언어(사전 stages.role.<id>·stages.stage.<id>)로 그리고, 표에 없는 이름(직접 쓴 이름)은 쓴 글자 그대로 둡니다.
+// 사전의 한국어 값은 이 표의 글자와 같아야 합니다(시험이 확인). 표의 글자를 바꾸지 않습니다(저장된 방의 이름과 맞지 않게 됨).
+// hangul-ok-start: 저장하는 기본 이름(데이터)과 맞출 때만 쓰는 별명
+const ROLE_NAMES = { planning: '기획', design: '디자인', publishing: '퍼블리싱', frontend: '프론트', backend: '백엔드', qa: 'QA', other: '기타' };
+/** 기본 역할의 이름표. */
+export const ROLE_IDS = Object.keys(ROLE_NAMES);
+// 역할을 맞출 때 같은 역할로 보는 다른 표기(소문자). 한국어 이름·이름표·영어 이름은 따로 적지 않아도 같은 역할로 봅니다.
+const ROLE_ALIASES = { publishing: ['markup'], frontend: ['fe', '프론트엔드', 'front-end'], backend: ['be', 'back-end'] };
+const ROLE_BY_ALIAS = new Map(ROLE_IDS.flatMap((id) => [[id, id], [ROLE_NAMES[id].toLowerCase(), id], ...(ROLE_ALIASES[id] || []).map((a) => [a, id])]));
+const ROLE_BY_NAME = new Map(ROLE_IDS.map((id) => [ROLE_NAMES[id], id]));
+
+// 기본 단계 이름: 진행 방식(FEATURE_STAGES·ISSUE_STAGES·공동 업무)의 단계, 예전 방의 단계(server/src/stages.js LEGACY_STAGES), 이름으로 담당을 정하던 예전 단계(DEFAULT_ROLES).
+const STAGE_NAMES = {
+  planningReview: '기획(기술검토 포함)', designDecision: '디자인 결정', frontendHandoff: '프론트 전달', build: '구현', verify: '검증·확정',
+  investigate: '원인 파악', fix: '수정', verifyClose: '검증·완료',
+  request: '요청 정리', work: '업무 진행', review: '결과 검토', done: '완료',
+  planning: '기획', design: '디자인', publishing: '퍼블리싱', backendWork: 'BE 작업', frontendWork: 'FE 작업', verification: '검증',
+};
+// hangul-ok-end
+/** 기본 단계 이름의 이름표. */
+export const STAGE_IDS = Object.keys(STAGE_NAMES);
+const STAGE_BY_NAME = new Map(STAGE_IDS.map((id) => [STAGE_NAMES[id], id]));
+
+/** 역할 이름의 이름표: 한국어·영어 이름, 이름표, 줄여 부르는 말(대소문자 무시)이면 그 이름표, 직접 쓴 다른 이름이면 null. */
+export function roleIdOf(label) {
+  return ROLE_BY_ALIAS.get(roleText(label).toLowerCase()) ?? null;
+}
+/** 저장된 단계 이름이 기본 단계 이름이면 그 이름표, 직접 쓴 이름이면 null. */
+export const stageIdOf = (label) => STAGE_BY_NAME.get(roleText(label)) ?? null;
+
+/**
+ * 화면에 보일 역할 이름: 저장된 글자가 기본 역할 이름(한국어 이름과 글자 그대로 같음)이면 보는 사람의 언어로, 직접 쓴 이름이면 쓴 글자 그대로.
+ * 직접 쓴 'Design'·'design' 은 맞출 때만 기본 역할로 보고(roleKey), 보일 때는 쓴 그대로입니다.
+ * @param {string} role 저장된 역할 이름
+ * @param {(key: string) => string} t 보는 사람의 번역기
+ */
+export function roleLabel(role, t) {
+  // 글자 그대로 찾습니다(다듬지 않음): 입력칸이 이 값을 보여 주므로, '기획 ' 처럼 적는 중인 빈칸이 사라지지 않게.
+  const id = ROLE_BY_NAME.get(String(role ?? ''));
+  return id ? t(`stages.role.${id}`) : String(role ?? '');
+}
+/**
+ * 화면에 보일 단계 이름: 저장된 이름이 기본 단계 이름이면 보는 사람의 언어로, 직접 쓴 이름이면 쓴 글자 그대로.
+ * @param {{ label?: string }} stage 단계(이름만 있어도 됨)
+ * @param {(key: string) => string} t 보는 사람의 번역기
+ */
+export function stageLabel(stage, t) {
+  const label = String(stage?.label ?? '');
+  const id = STAGE_BY_NAME.get(label); // 글자 그대로(입력칸이 적는 중인 빈칸을 잃지 않게). 저장된 이름은 서버가 이미 다듬어 둠
+  return id ? t(`stages.stage.${id}`) : label;
+}
+
+// 이름표 이전의 맞추기 열쇠(예전 앱의 roleKey). 예전 앱이 같은 역할로 보는지 가릴 때만 씁니다.
+// hangul-ok-start: 예전 앱의 별명표(데이터)
+const LEGACY_DEV_ROLES = new Map([['fe', '프론트'], ['frontend', '프론트'], ['프론트엔드', '프론트'], ['be', '백엔드'], ['backend', '백엔드']]);
+// hangul-ok-end
+const legacyKey = (value) => {
   const key = roleText(value).toLowerCase();
-  return DEV_ROLES.get(key) ?? key;
+  return LEGACY_DEV_ROLES.get(key) ?? key;
+};
+/**
+ * 저장할 역할 이름: 기본 역할을 다른 표기('Design', 'markup', 'Other' 등)로 적었는데 예전 앱이 그 표기를 기본 역할로 맞추지 못하면
+ * 기본 역할의 저장 이름(한국어 이름)으로 바꿉니다. 예전 앱도 같은 역할로 맞추는 표기(fe, backend, QA 등)와 직접 쓴 이름은 쓴 그대로 둡니다.
+ * 그래야 예전 앱·새 앱·서버가 단계 담당자를 같게 셉니다. 보일 때는 기본 역할이면 보는 사람의 언어로 보입니다(roleLabel).
+ */
+export function storedRole(text) {
+  const id = roleIdOf(text);
+  return id && legacyKey(text) !== legacyKey(ROLE_NAMES[id]) ? ROLE_NAMES[id] : text;
+}
+
+// 화면에는 구성원이 입력한 직무명을 보존하고, 단계·분담·질문 대상을 찾을 때만 같은 표기로 봅니다.
+// 기본 역할은 이름표로 맞춥니다(디자인 = Design = design, 프론트 = frontend = fe). 직접 쓴 다른 이름은 소문자로 맞춥니다.
+export function roleKey(value) {
+  return roleIdOf(value) ?? roleText(value).toLowerCase();
 }
 
 /** 단계 이름으로 정하는 기본 담당 역할(없으면 빈 목록). */
@@ -51,19 +121,19 @@ export const defaultStageRoles = (label) => [...(DEFAULT_ROLES[roleText(label).t
  * @returns {{ roles: string[], problem: string }} problem 이 비어 있지 않으면 받을 수 없는 값입니다.
  */
 export function cleanStageRoles(input) {
-  if (!Array.isArray(input) || input.some((r) => typeof r !== 'string')) return { roles: [], problem: '담당 역할이 올바르지 않아요.' };
+  if (!Array.isArray(input) || input.some((r) => typeof r !== 'string')) return { roles: [], problem: '담당 역할이 올바르지 않아요.', problemKey: 'presets.stages.roleBad' }; // hangul-ok: 저장·서버 오류로 가는 한국어 글(Task 4.5 한국어 이름표), 화면은 problemKey 로 보는 사람 언어로 그림
   const seen = new Set();
   const roles = [];
   for (const raw of input) {
-    const role = roleText(raw);
-    if (!role) return { roles: [], problem: '담당 역할 이름을 입력해 주세요.' };
-    if ([...role].length > STAGE_ROLE_MAX) return { roles: [], problem: `담당 역할 이름은 ${STAGE_ROLE_MAX}자까지 입력할 수 있어요.` };
+    const role = storedRole(roleText(raw)); // 예전 앱이 맞추지 못하는 기본 역할 표기는 저장 이름으로
+    if (!role) return { roles: [], problem: '담당 역할 이름을 입력해 주세요.', problemKey: 'presets.stages.roleEmpty' }; // hangul-ok: 저장·서버 오류로 가는 한국어 글(Task 4.5 한국어 이름표), 화면은 problemKey 로 보는 사람 언어로 그림
+    if ([...role].length > STAGE_ROLE_MAX) return { roles: [], problem: `담당 역할 이름은 ${STAGE_ROLE_MAX}자까지 입력할 수 있어요.`, problemKey: 'presets.stages.roleMax', problemParams: { max: STAGE_ROLE_MAX } }; // hangul-ok: 저장·서버 오류로 가는 한국어 글(Task 4.5 한국어 이름표), 화면은 problemKey 로 보는 사람 언어로 그림
     const key = roleKey(role);
     if (seen.has(key)) continue;
     seen.add(key);
     roles.push(role);
   }
-  if (roles.length > STAGE_ROLES_MAX) return { roles: [], problem: `담당 역할은 단계마다 ${STAGE_ROLES_MAX}개까지 정할 수 있어요.` };
+  if (roles.length > STAGE_ROLES_MAX) return { roles: [], problem: `담당 역할은 단계마다 ${STAGE_ROLES_MAX}개까지 정할 수 있어요.`, problemKey: 'presets.stages.roleCount', problemParams: { max: STAGE_ROLES_MAX } }; // hangul-ok: 저장·서버 오류로 가는 한국어 글(Task 4.5 한국어 이름표), 화면은 problemKey 로 보는 사람 언어로 그림
   return { roles, problem: '' };
 }
 
@@ -91,7 +161,7 @@ export const stageUnassigned = (stage, members) => stageAssignees(stage, members
 export const stageOpen = (stage) => stageRoles(stage).length === 0;
 
 // 흐름을 닫는 이름의 마지막 단계("완료" 등)는 누구도 응답할 필요가 없습니다(방마다 구성원 수만큼 조사가 도는 것을 막음).
-const CLOSING = new Set(['완료', '종료', '끝', 'done', 'closed']);
+const CLOSING = new Set(['완료', '종료', '끝', 'done', 'closed']); // hangul-ok: 저장된 기본 단계 이름(데이터, Task 4.5 한국어 이름표)
 /** 흐름을 닫는 단계인지: 담당 역할을 정하지 않은, 닫는 이름의 마지막 단계. */
 export const stageClosing = (stage, last = false) => !!last && stageOpen(stage) && CLOSING.has(roleText(stage?.label).toLowerCase());
 
@@ -337,9 +407,9 @@ export function canActOnStage(stage, members, userId) {
 // "(으)로": 받침이 없거나 ㄹ 받침이면 '로', 그 밖의 받침이면 '으로'. 한글로 끝나지 않으면 '(으)로'.
 function toward(word) {
   const code = String(word || '').trim().slice(-1).charCodeAt(0);
-  if (!(code >= 0xac00 && code <= 0xd7a3)) return '(으)로';
+  if (!(code >= 0xac00 && code <= 0xd7a3)) return '(으)로'; // hangul-ok: 서버 안내 글의 한국어 조사(한국어 전용)
   const jong = (code - 0xac00) % 28;
-  return jong === 0 || jong === 8 ? '로' : '으로';
+  return jong === 0 || jong === 8 ? '로' : '으로'; // hangul-ok: 서버 안내 글의 한국어 조사(한국어 전용)
 }
 /** 진행 단계가 바뀌었다는 안내 한 줄(방 서버가 남기는 안내 글의 본문이고, 화면도 같은 문구를 그립니다). */
-export const stageMovedText = (label) => `진행 단계를 ‘${label}’${toward(label)} 넘겼어요.`;
+export const stageMovedText = (label) => `진행 단계를 ‘${label}’${toward(label)} 넘겼어요.`; // hangul-ok: 방 서버가 남기는 안내 글 본문(기기를 떠나는 한국어, 화면은 사전 system.* 으로 그림)

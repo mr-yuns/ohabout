@@ -124,5 +124,5 @@ test('흐름 작업: 앱을 끄면서 멈춘 할 일은 멈춤 표시·실패 �
   assert.equal(orch.flow.local(1).held?.[7], undefined);
   assert.equal(orch.flow.local(1).fails?.[7], undefined);
   await orch.flow.workFailed(1, { id: 8, title: '취소 화면' }, { flowWhy: 'user' });
-  assert.equal(orch.flow.local(1).held?.[8], '멈췄어요.');
+  assert.equal(orch.flow.local(1).held?.[8], '@stopped'); // 까닭은 코드로 두고 화면이 보는 사람 언어로 그림(src/lib/flow.js heldText)
 });

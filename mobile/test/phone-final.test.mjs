@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
+import { ko } from './support/dict.mjs';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -19,14 +20,14 @@ async function withServer(fn) {
 
 test('가입 인증번호: 5자리로 [다음]을 눌러도 계정 완성으로 가지 않고(가입 요청도 없음) 6자리 안내가 나옴', async () => {
   await withServer(async (server) => {
-    const { signupCodeProblem, CODE_PROBLEM } = await server.ssrLoadModule('/src/ui/Auth.jsx');
-    assert.equal(signupCodeProblem('48291'), CODE_PROBLEM);
-    assert.equal(signupCodeProblem(''), CODE_PROBLEM);
+    const { signupCodeProblem } = await server.ssrLoadModule('/src/ui/Auth.jsx');
+    assert.equal(signupCodeProblem('48291'), ko('auth.login.need6'));
+    assert.equal(signupCodeProblem(''), ko('auth.login.need6'));
     assert.equal(signupCodeProblem('482915'), '');
-    assert.equal(CODE_PROBLEM, '이메일로 받은 인증번호 6자리를 입력해 주세요.');
+    assert.equal(ko('auth.login.need6'), '이메일로 받은 인증번호 6자리를 입력해 주세요.');
   });
   const src = read('src/ui/Auth.jsx');
-  assert.match(src, /<button type="button" className="m-btn" style=\{problem \? \{ marginTop: 14 \} : undefined\} onClick=\{codeNext\}>다음<\/button>/, '6자리 미만에서도 [다음]은 켜져 있음');
+  assert.match(src, /<button type="button" className="m-btn" style=\{problem \? \{ marginTop: 14 \} : undefined\} onClick=\{codeNext\}>\{t\('bots\.svcGg\.next'\)\}<\/button>/, '6자리 미만에서도 [다음]은 켜져 있음');
   assert.match(src, /const bad = signupCodeProblem\(code\);\s*if \(bad\) \{ setProblem\(bad\); return; \}\s*setProblem\(''\);\s*setStep\(3\);/, '오류면 단계를 넘기지 않음(room.signup 은 3단계 제출에서만)');
 });
 
@@ -118,9 +119,10 @@ test('서브 관리자 지정: 사람을 고르는 것만으로는 지정하지 
 
 test('비밀번호 재설정 첫 화면: 새 기기 로그인 안내 문구, 메일 재설정을 안 쓰는 서버는 따로 선 안내 화면', () => {
   const src = read('src/ui/Auth.jsx');
-  assert.match(src, /이메일에 접근할 수 있어야 재설정할 수 있어요\. 기기를 바꿨다면 새 기기 로그인을 이용해 주세요\./);
+  assert.match(src, /mobile\.auth\.reachDevice/);
+  assert.equal(ko('mobile.auth.reachDevice'), '이메일에 접근할 수 있어야 재설정할 수 있어요. 기기를 바꿨다면 새 기기 로그인을 이용해 주세요.');
   assert.match(src, /onForgot=\{\(\) => go\(health\?\.accountRecovery \? 'recovery' : 'admin'\)\}/);
-  assert.match(src, /if \(mode === 'admin'\) \{[^]*?<h1>비밀번호 재설정<\/h1>[^]*?로그인으로 돌아가기/);
+  assert.match(src, /if \(mode === 'admin'\) \{[^]*?<h1>\{t\('auth\.recovery\.title'\)\}<\/h1>[^]*?mobile\.auth\.backToLogin/);
 });
 
 test('앱 정보: 카드 없는 앱 아이콘 머리, 이 앱이 지키는 것은 폰에 두는 것 → 링크 → 채널 내용', async () => {

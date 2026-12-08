@@ -18,54 +18,56 @@
 import { execFile } from 'node:child_process';
 import { appendFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { t as tr, createI18n } from '../../core/i18n/index.mjs';
 
 export const GUARD_FILE = join('.codex', 'rules', 'ohabout-guard.rules');
-const MARK = '# ohabout 서비스 봇 강제 승인 규칙(앱이 만들고 고쳐요. 지우면 다음 실행에서 다시 만들어요)';
-// [낱말 앞부분, 까닭]
+const MARK = '# ohabout 서비스 봇 강제 승인 규칙(앱이 만들고 고쳐요. 지우면 다음 실행에서 다시 만들어요)'; // hangul-ok: 규칙 파일의 표지 주석(파일이 우리 것인지 알아보는 값이라 언어와 상관없이 같아야 해요)
+// [낱말 앞부분, 까닭 id(main.codexGuard.why.*: 승인 창에 보일 때 말로 바꿔요)]
 export const GUARD_PREFIXES = [
-  [['git', 'push'], 'push(force push·브랜치 지우기 포함)'],
-  [['git', 'merge'], '병합'],
-  [['gh', 'pr', 'merge'], 'PR 병합'],
-  [['gh', 'pr', 'review'], 'PR 승인·변경 요청'],
-  [['gh', 'pr', 'close'], 'PR 닫기'],
-  [['gh', 'issue', 'close'], '이슈 닫기'],
-  [['gh', 'api'], 'GitHub API 직접 부르기'],
-  [['gh', 'release', 'delete'], '릴리스 지우기'],
-  [['gh', 'repo', 'delete'], '저장소 지우기'],
-  [['glab', 'mr', 'merge'], 'MR 병합'],
-  [['glab', 'mr', 'approve'], 'MR 승인'],
-  [['glab', 'mr', 'close'], 'MR 닫기'],
-  [['glab', 'issue', 'close'], '이슈 닫기'],
-  [['glab', 'api'], 'GitLab API 직접 부르기'],
+  [['git', 'push'], 'push'],
+  [['git', 'merge'], 'merge'],
+  [['gh', 'pr', 'merge'], 'prMerge'],
+  [['gh', 'pr', 'review'], 'prReview'],
+  [['gh', 'pr', 'close'], 'prClose'],
+  [['gh', 'issue', 'close'], 'issueClose'],
+  [['gh', 'api'], 'githubApi'],
+  [['gh', 'release', 'delete'], 'releaseDelete'],
+  [['gh', 'repo', 'delete'], 'repoDelete'],
+  [['glab', 'mr', 'merge'], 'mrMerge'],
+  [['glab', 'mr', 'approve'], 'mrApprove'],
+  [['glab', 'mr', 'close'], 'mrClose'],
+  [['glab', 'issue', 'close'], 'issueClose'],
+  [['glab', 'api'], 'gitlabApi'],
   // Jira 이슈 지우기·상태 바꾸기(PR 10): jira-cli·Atlassian CLI. curl 은 아래에서 통째로 물어요
-  [['jira', 'issue', 'delete'], 'Jira 이슈 지우기'],
-  [['jira', 'issue', 'move'], 'Jira 이슈 상태 바꾸기'],
-  [['jira', 'issue', 'transition'], 'Jira 이슈 상태 바꾸기'],
-  [['acli', 'jira', 'workitem', 'delete'], 'Jira 이슈 지우기'],
-  [['acli', 'jira', 'workitem', 'transition'], 'Jira 이슈 상태 바꾸기'],
-  [['slack', 'chat', 'send'], 'Slack 글 쓰기'],
-  [['slack', 'chat', 'delete'], 'Slack 글 지우기'],
+  [['jira', 'issue', 'delete'], 'jiraDelete'],
+  [['jira', 'issue', 'move'], 'jiraTransition'],
+  [['jira', 'issue', 'transition'], 'jiraTransition'],
+  [['acli', 'jira', 'workitem', 'delete'], 'jiraDelete'],
+  [['acli', 'jira', 'workitem', 'transition'], 'jiraTransition'],
+  [['slack', 'chat', 'send'], 'slackPost'],
+  [['slack', 'chat', 'delete'], 'slackDelete'],
   // Gmail·Calendar(PR 12): CLI 로 메일 보내기·일정 지우기. curl 은 아래에서 통째로 물어요
-  [['gcalcli', 'delete'], '일정 지우기'],
-  [['gam', 'sendemail'], '메일 보내기'],
-  [['gog', 'gmail', 'send'], '메일 보내기'],
-  [['gog', 'calendar', 'delete'], '일정 지우기'],
+  [['gcalcli', 'delete'], 'calendarDelete'],
+  [['gam', 'sendemail'], 'mailSend'],
+  [['gog', 'gmail', 'send'], 'mailSend'],
+  [['gog', 'calendar', 'delete'], 'calendarDelete'],
   // 네트워크·파일 옮기기·지우기(보안 리뷰 H3): 프로젝트(저장소)의 .codex/rules 에 allow 가 있어도 샌드박스 밖에서 묻지 않고 돌지 않게 통째로 물어요.
   // (봇 홈에는 내 규칙을 싣지 않지만, 실행 폴더 저장소의 규칙은 Codex 가 자동 신뢰로 읽어요.)
-  [['curl'], '네트워크 요청(curl)'],
-  [['wget'], '네트워크 요청(wget)'],
-  [['http'], '네트워크 요청(httpie)'],
-  [['https'], '네트워크 요청(httpie)'],
-  [['xh'], '네트워크 요청(xh)'],
-  [['cp'], '파일 복사(cp)'],
-  [['mv'], '파일 옮기기(mv)'],
-  [['rm'], '파일 지우기(rm)'],
+  [['curl'], 'curl'],
+  [['wget'], 'wget'],
+  [['http'], 'httpie'],
+  [['https'], 'httpie'],
+  [['xh'], 'xh'],
+  [['cp'], 'cp'],
+  [['mv'], 'mv'],
+  [['rm'], 'rm'],
 ];
 
 /** 규칙 파일 글(Starlark prefix_rule) */
-export function guardRules() {
+export function guardRules(locale) {
+  const tr2 = locale ? createI18n(locale).t : tr;
   const q = (s) => JSON.stringify(s);
-  return [MARK, ...GUARD_PREFIXES.map(([p, why]) => `prefix_rule(pattern=[${p.map(q).join(', ')}], decision="prompt", justification=${q(`ohabout 서비스 봇: ${why}은(는) 주인 승인이 필요해요`)})`), ''].join('\n');
+  return [MARK, ...GUARD_PREFIXES.map(([p, why]) => `prefix_rule(pattern=[${p.map(q).join(', ')}], decision="prompt", justification=${q(tr2('main.codexGuard.justification', { why: tr2(`main.codexGuard.why.${why}`) }))})`), ''].join('\n');
 }
 
 const run = (cmd, args, cwd) => new Promise((res) => execFile(cmd, args, { cwd, timeout: 5000 }, (err, out) => res(err ? '' : String(out).trim())));
@@ -124,7 +126,7 @@ export async function projectCodexFiles(cwd, { maxUp = 30 } = {}) {
       if (f === guard) {
         let text = '';
         try { text = await readFile(f, 'utf8'); } catch {}
-        if (text === guardRules()) continue; // 우리가 둔 그대로인 가드
+        if (text === guardRules() || text === guardRules('ko') || text === guardRules('en')) continue; // 우리가 둔 그대로인 가드(언어를 바꾼 뒤에 쓴 것이어도)
       }
       out.push(f);
     }

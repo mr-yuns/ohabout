@@ -6,6 +6,7 @@ import { attachNotice } from '../src/lib/attachNotice.js';
 import { deletedLine } from '../src/lib/format.js';
 import { emptyRoomText } from '../src/lib/roomItems.js';
 import { nextMenuIndex } from '../src/lib/menuNav.js';
+import { readKoSource } from './koSource.mjs';
 
 const MB = 1024 * 1024;
 
@@ -28,7 +29,7 @@ test('빈 방 안내: 제목 한 줄만(들어가지 않은 방은 들어가면 
   assert.equal(emptyRoomText({ me: {} }).title, '아직 메시지가 없어요');
   for (const me of [null, {}]) assert.equal(emptyRoomText({ me }).body, undefined);
   // 혼자 있는 채널은 설명 대신 [사람 초대] 단추 하나
-  const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+  const room = readKoSource(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
   assert.match(room, /members\.filter\(\(x\) => !x\.disabled\)\.length <= 1 && <button type="button" className="btn" onClick=\{\(\) => onRoomAction\(room\.id, 'invite'\)\}>사람 초대<\/button>/);
 });
 

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { computeLayout, listFoldNeeded, clampAiWidth, clampInfoWidth, readInfoWidth, INFO_MIN, INFO_MAX, dragAiWidth, keyAiDelta, readAiWidth, readOpen, readSide, sideBySide, paneArea, clampSideWidth, readSideWidth, SIDE_MIN, SIDE_MAX, SIDE_W_KEY, SIDEBAR_W, CHAT_MIN, CHAT_COMPACT_MIN, AI_MIN, INFO_DEFAULT, AI_DEFAULT } from '../src/lib/layout.js';
+import { readKoSource } from './koSource.mjs';
 
 const L = (o) => computeLayout({ sidebar: SIDEBAR_W, aiWidth: AI_DEFAULT, ...o });
 
@@ -294,16 +295,16 @@ test('배치는 두 번째 칸의 지금 너비로 계산: 넓히면 채팅·옆
   assert.equal(sideBySide(68 + 420 + 600, 68 + 420), false);
   assert.equal(paneArea(0, 1200, 68 + 320), 1200 - 388);
   // App 은 고정값 대신 상태(sideColW)를 막대 너비에 더해 chromeW 로 씀
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /const \[sideColW, setSideColW\] = useState\(\(\) => readSideWidth\(recall\(SIDE_W_KEY\)\)\);/);
   assert.match(app, /RAIL_W \+ \(sideHidden \|\| homeShown \? 0 : sideColW\)/);
   assert.doesNotMatch(app, /: SIDEBAR_W\)/);
 });
 
 test('두 번째 칸 손잡이: 대화 목록·에이전트 목록이 같은 손잡이(SplitHandle)·같은 너비를 쓰고, 놓을 때 기억, 두 번 누르면 264px', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  const side = readFileSync(new URL('../src/components/Sidebar.jsx', import.meta.url), 'utf8');
-  const ui = readFileSync(new URL('../src/ui.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const side = readKoSource(new URL('../src/components/Sidebar.jsx', import.meta.url), 'utf8');
+  const ui = readKoSource(new URL('../src/ui.jsx', import.meta.url), 'utf8');
   assert.match(app, /const resizeSide = \(w\) => \{ const n = clampSideWidth\(w\); setSideColW\(n\); return n; \};/);
   assert.match(app, /const commitSide = \(w\) => remember\(SIDE_W_KEY, String\(clampSideWidth\(w\)\)\);/);
   assert.match(app, /<SplitHandle width=\{sideColW\} min=\{SIDE_MIN\} max=\{SIDE_MAX\} side="left" label="목록 크기 조절" onResize=\{resizeSide\} onCommit=\{commitSide\} onReset=\{\(\) => commitSide\(resizeSide\(SIDEBAR_W\)\)\} \/>/);
@@ -323,13 +324,13 @@ test('두 번째 칸 손잡이: 대화 목록·에이전트 목록이 같은 손
 // 2026-11 사용자 결정: 좁은 창에서만 탭으로 합치던 것을 늘 칸 하나·탭 둘로 바꿨어요. 따로 두던 탭 상태(compactPane)와
 // 따로 그리던 두 칸(panelAi·panelInfo)은 없애고, aiOpen·infoOpen 을 '칸이 열려 있고 그 탭을 고름'(둘 중 하나만 참)으로 읽어요.
 test('내 AI와 대화 정보는 창 폭과 상관없이 칸 하나의 두 탭(같은 칸을 열고 탭만 고름)', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(app, /compactPane|panelAi|panelInfo/);
   // 나란히 놓인 좁은 채팅 칸이면 그 방에서 잠깐 열고(sidePeek) 기억값도 함께 바꿔요(2026-12: 칸 최소 너비가 늘어 칸이 넓어지면 나란히 놓임)
   const openSide = app.match(/const openSide = \(tab\) => \{[\s\S]*?\n  \};/)?.[0] ?? '';
   assert.match(openSide, /if \(sideNarrowRef\.current\) \{\n\s+const roomId = openingRoomRef\.current \?\? currentRef\.current;\n\s+if \(tab\) dropOverlayThread\(roomId, sideWRef\.current\);\n\s+setSidePeek\(tab \? \{ roomId, tab \} : null\);\n\s+\}/);
   assert.match(openSide, /setAiOpen\(tab === 'ai'\); setInfoOpen\(tab === 'info'\);/);
-  assert.match(app, /role="tablist" aria-label=\{`작업 공간·\$\{infoTitle\(room\)\}`\}/);
+  assert.match(app, /role="tablist" aria-label="작업 공간·\{title\}"/);
   assert.match(app, /const sideShown = !homeShown && !!snap && \(!openThreadNow \|\| wide\) && \(aiOn \|\| infoOn\);/);
   // 두 책상이 나란히 놓이면 본문과 옆 칸을 함께 줄이지 않음(squeeze false: 겹쳐 띄우거나 그리지 않음)
   assert.match(app, /const layout = computeLayout\(\{ width: sideW, sidebar: 0, ai: sideShown, thread: !!openThreadNow, aiWidth, squeeze: !paneRule, overWidth: paneRule \? chatDeskW : 0 \}\);/);

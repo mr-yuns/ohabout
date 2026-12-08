@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BusyButton, Icon, Menu, MenuItem } from '../ui.jsx';
+import { useT } from '../lib/i18n.jsx';
 import { ACP_MODES, CLAUDE_MODES, CODEX_MODES, claudeMode, modeLabel, sortModels } from '../../electron/aiOptions.mjs';
 import { followLabel, isAcpPlatform, platformName, shortAiName } from '../../electron/agentPlatforms.mjs';
 
@@ -33,6 +34,7 @@ function Pick({ label, text, danger = false, disabled = false, onOpen }) {
  * Claude·Codex 카드의 기본값 줄. tick 이 바뀌면(설정 › AI 의 다시 확인) 모델 목록을 새로 읽습니다.
  */
 export function AiDefaultRows({ ai, tick = 0 }) {
+  const { t } = useT();
   const acp = isAcpPlatform(ai);
   const [data, setData] = useState(null); // { models, state, options, userMode }
   const [loading, setLoading] = useState(false);
@@ -55,7 +57,7 @@ export function AiDefaultRows({ ai, tick = 0 }) {
   const probe = async () => {
     setProbing(true);
     setError('');
-    try { setData(await window.room.aiAcpProbe(ai)); } catch (e) { setError(e.message || '목록을 받지 못했어요.'); load(false); } finally { setProbing(false); }
+    try { setData(await window.room.aiAcpProbe(ai)); } catch (e) { setError(e.message || t('settings.aiDefaults.listFailed')); load(false); } finally { setProbing(false); }
   };
   const opts = data?.options || {};
   const all = data?.models || [];
@@ -63,7 +65,7 @@ export function AiDefaultRows({ ai, tick = 0 }) {
   const extra = acp ? data?.settings || [] : [];
   const current = opts.model ? all.find((m) => m.id === opts.model) : null;
   const receiving = acp && (probing || data?.probe?.state === 'loading') && data?.state !== 'saved';
-  const modelText = !data ? '모델 확인하는 중' : receiving ? '목록 받는 중' : opts.model ? current?.name || opts.model : followLabel(nameOf(ai));
+  const modelText = !data ? t('settings.aiDefaults.checkingModel') : receiving ? t('settings.aiDefaults.receiving') : opts.model ? current?.name || opts.model : followLabel(nameOf(ai));
   const modes = acp ? ACP_MODES : ai === 'claude' ? CLAUDE_MODES : CODEX_MODES.filter((m) => !m.collab); // 계획 모드는 대화마다 고릅니다
   const modeNow = ai === 'claude' ? claudeMode(opts, data?.userMode) : opts.approval || '';
   const wide = (ai === 'claude' && opts.permission === 'bypassPermissions') || (ai === 'codex' && opts.approval === 'full-access') || (acp && opts.approval === 'bypassPermissions');
@@ -82,39 +84,39 @@ export function AiDefaultRows({ ai, tick = 0 }) {
       const saved = await window.room.aiSetOptions(ai, next, null);
       setData((cur) => cur && { ...cur, options: saved });
     } catch (e) {
-      if (e.code !== 'cancelled') setError(e.message || '기본값을 저장하지 못했어요.'); // 확인 창에서 거절했으면 되돌리기만
+      if (e.code !== 'cancelled') setError(e.message || t('settings.aiDefaults.saveFailed')); // 확인 창에서 거절했으면 되돌리기만
       load(false);
     }
   };
   const failed = data && !models.length && !loading && !acp;
   // ACP 목록 상태: none 아직 받지 못함(대화를 한 번 열면 생김) · saved 인데 비어 있음(에이전트가 주지 않음)
   // 받는 중이면 그 안내, 못 받았으면 까닭과 [다시 받기], 아직 없으면 [지금 받기](대화 없이 버릴 세션으로 받음).
-  const acpNote = acp && data ? (receiving ? `${nameOf(ai)}의 모델·설정 목록을 받는 중이에요.`
-    : data.state === 'none' ? (data.probe?.state === 'failed' ? `${nameOf(ai)}의 모델·설정 목록을 받지 못했어요. ${data.probe.error || ''} 그동안은 ${nameOf(ai)} 기본값을 써요.` : `${nameOf(ai)}의 모델·설정 목록을 아직 받지 못했어요. 그동안은 ${nameOf(ai)} 기본값을 써요.`)
-      : !models.length && !extra.length ? `${nameOf(ai)}가 선택할 수 있는 모델·설정을 알려 주지 않았어요.` : '') : '';
+  const acpNote = acp && data ? (receiving ? t('settings.aiDefaults.acpReceiving', { name: nameOf(ai) })
+    : data.state === 'none' ? (data.probe?.state === 'failed' ? t('settings.aiDefaults.acpFailed', { name: nameOf(ai), error: data.probe.error || '' }) : t('settings.aiDefaults.acpNone', { name: nameOf(ai) }))
+      : !models.length && !extra.length ? t('settings.aiDefaults.acpEmpty', { name: nameOf(ai) }) : '') : '';
   const canProbe = acp && data && !receiving && data.state === 'none';
   return (
     <div className="set-rows ai-defaults">
-      <Row title="기본 모델">
-        <Pick label="기본 모델" text={modelText} disabled={!data || (acp && !models.length)} onOpen={(anchor) => setMenu({ kind: 'model', anchor })} />
+      <Row title={t('settings.aiDefaults.model')}>
+        <Pick label={t('settings.aiDefaults.model')} text={modelText} disabled={!data || (acp && !models.length)} onOpen={(anchor) => setMenu({ kind: 'model', anchor })} />
       </Row>
-      {failed && <p className="hint">{data.state === 'missing' ? `${nameOf(ai)}를 찾지 못해 앱 기본값만 선택할 수 있어요.` : '모델 목록을 불러오지 못했어요. 위의 다시 확인을 눌러 주세요.'}</p>}
-      {acpNote && <div className="ai-acp-note"><p className="hint" role={receiving ? 'status' : undefined}>{acpNote}</p>{canProbe && <BusyButton className="btn sm" busy={probing} busyText="받는 중" onClick={probe}>{data.probe?.state === 'failed' ? '다시 받기' : '지금 받기'}</BusyButton>}</div>}
-      <Row title="기본 승인 방식">
-        <Pick label="기본 승인 방식" text={data ? modeLabel(ai, { ...opts, collab: '' }, data.userMode) : '승인 방식 확인하는 중'} danger={wide} disabled={!data} onOpen={(anchor) => setMenu({ kind: 'mode', anchor })} />
+      {failed && <p className="hint">{data.state === 'missing' ? t('settings.aiDefaults.missing', { name: nameOf(ai) }) : t('settings.aiDefaults.listLoadFailed')}</p>}
+      {acpNote && <div className="ai-acp-note"><p className="hint" role={receiving ? 'status' : undefined}>{acpNote}</p>{canProbe && <BusyButton className="btn sm" busy={probing} busyText={t('settings.aiDefaults.getting')} onClick={probe}>{data.probe?.state === 'failed' ? t('settings.aiDefaults.getAgain') : t('settings.aiDefaults.getNow')}</BusyButton>}</div>}
+      <Row title={t('settings.aiDefaults.mode')}>
+        <Pick label={t('settings.aiDefaults.mode')} text={data ? modeLabel(ai, { ...opts, collab: '' }, data.userMode) : t('settings.aiDefaults.checkingMode')} danger={wide} disabled={!data} onOpen={(anchor) => setMenu({ kind: 'mode', anchor })} />
       </Row>
       {extra.map((s) => (
-        <Row key={s.id} title={`기본 ${s.name}`}>
-          <Pick label={`기본 ${s.name}`} text={cfgText(s)} onOpen={(anchor) => setMenu({ kind: 'config', id: s.id, anchor })} />
+        <Row key={s.id} title={t('settings.aiDefaults.setting', { name: s.name })}>
+          <Pick label={t('settings.aiDefaults.setting', { name: s.name })} text={cfgText(s)} onOpen={(anchor) => setMenu({ kind: 'config', id: s.id, anchor })} />
         </Row>
       ))}
       {error && <p className="error-text" role="alert">{error}</p>}
       {menu?.kind === 'model' && (
-        <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)} width={320} label="기본 모델" reflow={`${models.length}|${opts.model}`}>
-          <div className="mode-head"><span className="menu-label">기본 모델 · {models.length}개</span></div>
+        <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)} width={320} label={t('settings.aiDefaults.model')} reflow={`${models.length}|${opts.model}`}>
+          <div className="mode-head"><span className="menu-label">{t('settings.aiDefaults.modelCount', { n: models.length })}</span></div>
           {/* 한 줄에 모델 하나: 모델이 많아도(Claude 는 열 개 넘게) 한눈에 보이게. 설명은 말풍선(title)으로 */}
           <div className="menu-scroll ai-default-models">
-            <MenuItem checked={!opts.model} onClick={() => save({ model: '' })}>{followLabel(nameOf(ai))}<span className="mi-sub">기본 모델</span></MenuItem>
+            <MenuItem checked={!opts.model} onClick={() => save({ model: '' })}>{followLabel(nameOf(ai))}<span className="mi-sub">{t('settings.aiDefaults.model')}</span></MenuItem>
             {models.map((m) => (
               <MenuItem key={m.id} checked={opts.model === m.id} title={m.description ? `${m.description} (${m.id})` : m.id} onClick={() => save({ model: m.id })}>{m.name}</MenuItem>
             ))}
@@ -125,12 +127,12 @@ export function AiDefaultRows({ ai, tick = 0 }) {
         const s = extra.find((x) => x.id === menu.id);
         if (!s) return null;
         return (
-          <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)} width={300} label={`기본 ${s.name}`}>
-            <div className="mode-head"><span className="menu-label">기본 {s.name}</span></div>
+          <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)} width={300} label={t('settings.aiDefaults.setting', { name: s.name })}>
+            <div className="mode-head"><span className="menu-label">{t('settings.aiDefaults.setting', { name: s.name })}</span></div>
             <div className="ai-mode-menu menu-scroll ai-default-models">
               <MenuItem checked={!opts.config?.[s.id]} onClick={() => setConfig(s.id, '')}><span className="mode-name">{followLabel(nameOf(ai))}</span></MenuItem>
               {s.options.map((o) => (
-                <MenuItem key={o.value} checked={opts.config?.[s.id] === o.value} danger={o.risky} hint={o.risky ? '위험' : undefined} onClick={() => setConfig(s.id, o.value)}>
+                <MenuItem key={o.value} checked={opts.config?.[s.id] === o.value} danger={o.risky} hint={o.risky ? t('settings.aiDefaults.risky') : undefined} onClick={() => setConfig(s.id, o.value)}>
                   <span className="mode-name">{o.name}</span>{o.description && <span className="mode-desc">{o.description}</span>}
                 </MenuItem>
               ))}
@@ -139,18 +141,18 @@ export function AiDefaultRows({ ai, tick = 0 }) {
         );
       })()}
       {menu?.kind === 'mode' && (
-        <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)} width={300} label="기본 승인 방식">
-          <div className="mode-head"><span className="menu-label">기본 승인 방식</span></div>
+        <Menu anchor={menu.anchor} align="right" onClose={() => setMenu(null)} width={300} label={t('settings.aiDefaults.mode')}>
+          <div className="mode-head"><span className="menu-label">{t('settings.aiDefaults.mode')}</span></div>
           <div className="ai-mode-menu">
             {modes.map((m) => (
               <MenuItem key={m.value || 'own'} checked={modeNow === m.value} danger={m.danger}
-                hint={m.danger ? '위험' : ai === 'claude' && !opts.permission && data?.userMode === m.value ? '내 설정' : undefined}
+                hint={m.danger ? t('settings.aiDefaults.risky') : ai === 'claude' && !opts.permission && data?.userMode === m.value ? t('settings.aiDefaults.mine') : undefined}
                 onClick={() => save(ai === 'claude' ? { permission: m.value } : { approval: m.value })}>
                 <span className="mode-name">{m.label}</span><span className="mode-desc">{m.desc}</span>
               </MenuItem>
             ))}
           </div>
-          {acp && <p className="hint ai-acp-note">{nameOf(ai)}의 모드에 따라 묻지 않고 실행할 수 있어요.</p>}
+          {acp && <p className="hint ai-acp-note">{t('settings.aiDefaults.acpModeNote', { name: nameOf(ai) })}</p>}
         </Menu>
       )}
     </div>

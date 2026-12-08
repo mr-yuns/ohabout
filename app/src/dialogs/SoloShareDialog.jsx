@@ -1,10 +1,13 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon, LoadingText, Modal, Seg } from '../ui.jsx';
 import ShareBox from '../components/ShareBox.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
 import { loadShareMembers, replyFingerprint, sendReviewedQuestion, sendReviewedReply, shareDestinations, shareReceiptKey } from '../lib/soloShare.js';
 
 // initialRoom: 작업 공간에 나란히 보이는 채팅(한 작업 공간). 보낼 곳으로 미리 골라 둬요(목록으로 돌아가 바꿀 수 있음).
 export default function SoloShareDialog({ initialRoom = null, source, rooms, spaces, server, userId, onClose, onSent, onViewSent }) {
+  const { t, locale } = useT();
   const [query, setQuery] = useState('');
   const [pointed, setPointed] = useState(initialRoom);
   const [destination, setDestination] = useState(() => (initialRoom == null ? null : shareDestinations(rooms, spaces).find((room) => room.id === initialRoom) || null)); // 보낼 수 없는 대화(나감·보관)면 고르지 않음
@@ -25,11 +28,11 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
     let active = true;
     replyFingerprint(source.scope, source.original, source.turnRef).then(key => {
       if (active) setFingerprint(key);
-    }).catch(() => { if (active) setError('이 답변의 전송 기록을 열 수 없어요. 창을 다시 열어 주세요.'); });
+    }).catch(() => { if (active) setError(failure(null, 'chat.soloShare.noReceipt')); });
     return () => { active = false; };
   }, [source]);
 
-  const options = useMemo(() => shareDestinations(rooms, spaces, query), [rooms, spaces, query]);
+  const options = useMemo(() => shareDestinations(rooms, spaces, query), [rooms, spaces, query, locale]); // 이름·글이 현재 언어로 만들어져서 언어가 바뀌면 다시
   const target = destination && options.find(room => room.id === destination.id);
   const keyFor = roomId => shareReceiptKey(server, userId, roomId, fingerprint);
   const index = Math.max(0, options.findIndex(room => room.id === pointed));
@@ -46,7 +49,7 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
     loadShareMembers(destination.id, userId).then(list => {
       if (active) setMembers(Array.isArray(list) ? list : []);
     }).catch(error => {
-      if (active) setMembersError(error?.message || '담당자 목록을 불러오지 못했어요.');
+      if (active) setMembersError(failure(error, 'chat.soloShare.membersFail'));
     });
     return () => { active = false; };
   }, [destination, mode, userId, memberRevision]);
@@ -84,46 +87,46 @@ export default function SoloShareDialog({ initialRoom = null, source, rooms, spa
   }
   // 고친 글이 있으면 바깥 클릭·Esc 로 닫지 않습니다(×·[취소]로 닫음).
   const edited = draft !== source.initial;
-  return <Modal title="에이전트 답변 공유" size="md" containFocus onClose={busy ? undefined : onClose} lockEscape={busy || edited} lockOutside={busy || edited}>
+  return <Modal title={t('chat.soloShare.title')} size="md" containFocus onClose={busy ? undefined : onClose} lockEscape={busy || edited} lockOutside={busy || edited}>
     {!destination ? <>
-      <label className="field-label" htmlFor={id}>보낼 곳</label>
+      <label className="field-label" htmlFor={id}>{t('chat.soloShare.to')}</label>
       <input ref={input} className="input" id={id} data-autofocus role="combobox" aria-expanded="true" aria-autocomplete="list"
         aria-controls={id + '-rooms'} aria-activedescendant={selected ? id + '-' + selected.id : undefined}
-        placeholder="채널이나 사람 검색" value={query}
+        placeholder={t('chat.soloShare.search')} value={query}
         onChange={e => { setQuery(e.target.value); setPointed(null); setVisibleCount(40); }} onKeyDown={keys} />
-      <div className="solo-share-rooms" ref={list} role="listbox" id={id + '-rooms'} aria-label="보낼 곳 목록">
+      <div className="solo-share-rooms" ref={list} role="listbox" id={id + '-rooms'} aria-label={t('chat.soloShare.toList')}>
         {options.slice(0, visibleCount).map(room => <button type="button" role="option" key={room.id} id={id + '-' + room.id}
           aria-label={room.label} aria-selected={selected?.id === room.id} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => choose(room)}
           className={`palette-item${selected?.id === room.id ? ' on' : ''}`}>
           {room.dm ? <Icon.Person size={16} /> : <Icon.Chat size={16} />}
           <span className="palette-main"><b>{room.name}</b><span className="hint">{room.audience}</span></span>
-          {pending(room.id) && <span className="palette-meta">전송 확인 필요</span>}
+          {pending(room.id) && <span className="palette-meta">{t('chat.soloShare.needsCheck')}</span>}
         </button>)}
       </div>
-      {!options.length && <p className="hint" role="status">{query ? `‘${query}’에 맞는 채널이나 사람이 없어요.` : '공유할 수 있는 채널이나 다이렉트 메시지가 없어요.'}</p>}
-      {options.length > visibleCount && <button className="link-btn" onClick={() => setVisibleCount(n => n + 40)}>더 보기</button>}
+      {!options.length && <p className="hint" role="status">{query ? t('chat.soloShare.noMatch', { query }) : t('chat.soloShare.noDest')}</p>}
+      {options.length > visibleCount && <button className="link-btn" onClick={() => setVisibleCount(n => n + 40)}>{t('chat.soloShare.more')}</button>}
     </> : <>
-      <button className="link-btn" disabled={busy || locked} onClick={back}>보낼 곳 변경</button>
+      <button className="link-btn" disabled={busy || locked} onClick={back}>{t('chat.soloShare.change')}</button>
       {target && source.refs?.length > 0 && (() => {
         const names = [...new Set(source.refs.map((r) => r.roomTitle))];
         const outside = [...new Set(source.refs.filter((r) => r.roomId !== target.id).map((r) => r.roomTitle))];
-        return <p className="hint" role="note">{`이 답은 ${names.join(', ')}의 메시지를 읽고 만들었어요.${outside.length ? ` ‘${target.name}’ 밖의 메시지(${outside.join(', ')})에서 가져온 내용이 들어 있을 수 있어요. 비공개 채널이나 다이렉트 메시지일 수도 있으니 보내기 전에 확인해 주세요.` : ''}`}</p>;
+        return <p className="hint" role="note">{t('chat.soloShare.basedOn', { names: names.join(', ') })}{outside.length ? t('chat.soloShare.outside', { target: target.name, outside: outside.join(', ') }) : ''}</p>;
       })()}
-      {!target ? <p className="hint" role="status">여기에는 보낼 수 없어요. 다른 곳을 선택해 주세요.</p> :
+      {!target ? <p className="hint" role="status">{t('chat.soloShare.cantSend')}</p> :
         fingerprint ? <>
-          <Seg value={mode} onChange={setMode} cols={2} aria-label="보낼 방식" options={[
-            { value: 'message', label: '메시지', disabled: busy || locked },
-            { value: 'question', label: '담당자에게 질문', disabled: busy || locked },
+          <Seg value={mode} onChange={setMode} cols={2} aria-label={t('chat.soloShare.how')} options={[
+            { value: 'message', label: t('chat.soloShare.message'), disabled: busy || locked },
+            { value: 'question', label: t('chat.soloShare.askOwner'), disabled: busy || locked },
           ]} />
-          {mode === 'question' && membersError && <div className="error-text" role="alert">{membersError} <button type="button" className="link-btn" onClick={() => { setMembersError(''); setMemberRevision(revision => revision + 1); }}>다시 시도</button></div>}
-          {mode === 'question' && !members && !membersError && <p role="status" className="hint"><LoadingText text="담당자를 불러오는 중" /></p>}
-          {mode === 'question' && members && !members.length && <p role="status" className="hint">질문을 받을 수 있는 다른 구성원이 없어요. 메시지로 보낼 수 있어요.</p>}
+          {mode === 'question' && membersError && <div className="error-text" role="alert">{failureText(t, membersError)} <button type="button" className="link-btn" onClick={() => { setMembersError(''); setMemberRevision(revision => revision + 1); }}>{t('common.retry')}</button></div>}
+          {mode === 'question' && !members && !membersError && <p role="status" className="hint"><LoadingText text={t('chat.soloShare.membersLoading')} /></p>}
+          {mode === 'question' && members && !members.length && <p role="status" className="hint">{t('chat.soloShare.noMembers')}</p>}
           <ShareBox key={target.id} initial={draft} mode={mode === 'question' ? 'question' : 'share'} members={mode === 'question' ? (members || []) : []} roomId={target.id} room={target} intentKey={keyFor(target.id)}
             recipientLabel={target.label} keepEdits={edited} onEdit={setDraft} onReviewLock={setLocked} onBusyChange={setBusy}
             onSubmit={(text, opts) => mode === 'question' ? sendReviewedQuestion(target.id, text, opts) : sendReviewedReply(target.id, text, opts)} onCancel={onClose} onViewSent={message => onViewSent(target.id, message.id)} onComplete={(_, message) => onSent(target, message)} />
         </>
-        : !error && <p role="status"><LoadingText text="전송 기록을 확인하는 중" /></p>}
+        : !error && <p role="status"><LoadingText text={t('chat.soloShare.checking')} /></p>}
     </>}
-    {error && <p role="alert" className="error-text">{error}</p>}
+    {error && <p role="alert" className="error-text">{failureText(t, error)}</p>}
   </Modal>;
 }

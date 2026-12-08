@@ -50,9 +50,9 @@ test('통로: preload 가 여는 이름마다 메인 프로세스의 처리기�
     if (ch !== 'flow:states') assert.match(main.slice(main.indexOf(line), main.indexOf(line) + 400), /roomNo\(roomId\)/, ch); // 방 번호는 늘 확인
   }
   assert.match(main, /handle\('tasks:add', \(roomId, items\) => content\.addTasks\(roomNo\(roomId\), taskItems\(items\)\)\);/);
-  assert.match(main, /handle\('tasks:update', \(roomId, taskId, patch\) => content\.updateTask\(roomNo\(roomId\), idNo\(taskId, '할 일 번호'\), taskPatch\(patch\)\)\);/);
-  assert.match(main, /orchestrator\.resolvePlan\(roomNo\(roomId\), uuid\(entryId, '기록 번호'\), action, planEdit\(edited\)\)/);
-  assert.match(main, /orchestrator\.resolveResult\(roomNo\(roomId\), uuid\(entryId, '기록 번호'\), action, resultEdit\(edited\)\)/);
+  assert.match(main, /handle\('tasks:update', \(roomId, taskId, patch\) => content\.updateTask\(roomNo\(roomId\), idNo\(taskId, 'taskNo'\), taskPatch\(patch\)\)\);/);
+  assert.match(main, /orchestrator\.resolvePlan\(roomNo\(roomId\), uuid\(entryId, 'entryNo'\), action, planEdit\(edited\)\)/);
+  assert.match(main, /orchestrator\.resolveResult\(roomNo\(roomId\), uuid\(entryId, 'entryNo'\), action, resultEdit\(edited\)\)/);
   // 메인 → 화면: 흐름 상태가 바뀌면 flow:changed
   assert.match(main, /orchestrator\.on\('flow', \(roomId, state\) => \{ send\('flow:changed', \{ roomId, state \}\); remoteAi\.workspace\(roomId\); \}\);/);
   assert.match(preload, /onFlow: \(fn\) => on\('flow:changed', fn\)/);

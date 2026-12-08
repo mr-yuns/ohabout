@@ -46,6 +46,10 @@ const fake = {
 };
 const manual = { id: 'mailbox', label: '메일함', scope: 'user', identity: 'manual' };
 const serverApp = { id: 'appx', label: '앱 연결', scope: 'server', identity: 'oauth' };
+// 가짜 폰 알림 발송부: 보낸 것을 모아요(기기 언어별 문구 확인)
+const pushF = { sent: [] };
+const pushSender = (platform) => ({ platform, send: async (m) => { pushF.sent.push({ platform, ...m }); return { status: 'ok' }; }, sendBadge: async () => ({ status: 'ok' }), close() {} });
+pushF.senders = { ios: pushSender('ios'), android: pushSender('android') };
 
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'svc-connect-'));
@@ -55,7 +59,7 @@ before(async () => {
   const svcFetch = async (url) => ({ ok: true, status: 200, json: async () => ({ app: 'ohabout', serverId: srv.db.prepare("SELECT value FROM meta WHERE key = 'server_id'").get().value, url }) });
   srv = createRoomServer({
     dbPath: join(dir, 'rooms.db'), rateLimit: false, allowedDomain: 'example.com,gone.test', serviceBots: true, svcConnectors: true, requestLog: 'all',
-    publicUrl: 'https://ohabout.example.com', svcProviders: [fake, manual, serverApp], svcFetch, clock: () => now,
+    publicUrl: 'https://ohabout.example.com', svcProviders: [fake, manual, serverApp], svcFetch, clock: () => now, push: pushF.senders,
   });
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${srv.server.address().port}`;
@@ -233,6 +237,96 @@ test('외부 요청: 주인(이은 계정)이 부르면 대기열로, 답할 곳
   assert.ok(audits().some((a) => a.action === 'ext_event' && a.source === 'fake' && a.detail === 'queued:call'), '출처마다 감사 기록');
 });
 
+test('답할 곳의 이름표 재료(ref.l10n): hooks.extLabel.* 열쇠와 짧은 단순 값만 남기고, 모양이 다르면 버려요', async () => {
+  const one = async (l10n) => {
+    const r = srv.svcConnect.receive({ provider: 'fake', connection: conn(), bot: ID.bot, kind: 'call', extUser: { id: 'u-me', login: 'kim' },
+      ref: { thread: `l10n#${++seq}`, label: `가짜 l10n#${seq}`, l10n }, payload: { source: 'fake', text: 'x' } });
+    assert.equal(r.result, 'queued');
+    const [item] = await drain();
+    return item.ext.l10n;
+  };
+  assert.deepEqual(await one({ key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'a/b', tail: 'x'.repeat(300), n: 3, ok: true, bad: { deep: 1 }, 'b-ad': 'y' } }),
+    { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'a/b', tail: 'x'.repeat(200), n: 3, ok: true } });
+  assert.equal(await one({ key: 'hooks.event.github', params: {} }), undefined);
+  assert.equal(await one({ key: 'hooks.extLabel.github.x' }), undefined);
+  assert.equal(await one('hooks.extLabel.github'), undefined);
+  assert.deepEqual(await one({ key: 'hooks.extLabel.mailThread', params: [1, 2] }), { key: 'hooks.extLabel.mailThread', params: {} });
+});
+
+test('봇 주인 언어(설정 language, auto 면 최근 폰 알림 기기의 언어): 서버가 만든 그대로 올리기 글을 그 언어로, 둘 다 없으면 한국어(예전 글 그대로). 확인 알림의 곳 이름은 재료와 함께 보내 폰마다 그 기기 언어로', async () => {
+  const { default: WebSocket } = await import('ws');
+  const { PROTO } = await import('./support/client.js');
+  const { i18nFor, sharedTextIn } = await import('../src/i18n/index.mjs');
+  const got = [];
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+  await new Promise((resolve, reject) => {
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'auth', token: T.me, proto: PROTO })));
+    ws.on('message', (m) => { const v = JSON.parse(m); if (v.type === 'hello') resolve(); if (v.type === 'notify' && v.kind === 'svc_ext_ask') got.push(v); });
+    ws.on('error', reject);
+  });
+  const setLang = async (value) => assert.equal((await raw('PUT', '/api/me/settings/language', { value }, T.me)).status, 200);
+  const rawParams = { where: '#general', who: 'Kim', text: 'build broke', url: '' };
+  const serverMade = sharedTextIn('ko', 'hooks.event.slack', rawParams); // 공급자 모듈(*EventText)이 서버에서 만든 글('ko')
+  const labelL10n = { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'a/b', tail: 'v1' } };
+  const label = i18nFor('ko').t(labelL10n.key, labelL10n.params);
+  let phone = '';
+  let tablet = '';
+  const run = async (lang) => {
+    // 이은 계정(주인)이 부름 → 대기열의 봉한 본문
+    assert.equal(ask({ id: 'u-me', login: 'kim' }, { text: 'x', thread: `lang-${lang}#${++seq}`, more: { payload: { source: 'fake', text: 'x', rawText: serverMade.text, rawL10n: serverMade.l10n } } }).result, 'queued');
+    const [item] = await drain();
+    const p = openPayload(item);
+    // 목록 밖 사람이 부름 → 주인 확인 알림(10분 묶음 창을 지나서)
+    now += 11 * 60e3;
+    got.length = 0;
+    srv.svcConnect.receive({ provider: 'fake', connection: conn(), bot: ID.bot, kind: 'call', extUser: { id: `u-lang-${lang}`, login: 'stranger' }, ref: { thread: `lang-ask-${lang}#${++seq}`, label, l10n: labelL10n }, payload: { source: 'fake', text: 'y' } });
+    const t0 = Date.now();
+    while (!got.length && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 10));
+    for (const x of (await call('GET', '/api/svc-bots/ext-asks', null, T.me)).asks) await call('POST', `/api/svc-bots/ext-asks/${x.id}`, { action: 'ignore' }, T.me);
+    return { p, where: got[0]?.where, whereL10n: got[0]?.whereL10n };
+  };
+  try {
+    await setLang('en');
+    const en = await run('en');
+    assert.deepEqual(en.p.rawL10n, { key: 'hooks.event.slack', params: rawParams, lang: 'en' });
+    assert.equal(en.p.rawText, i18nFor('en').t('hooks.event.slack', rawParams));
+    assert.doesNotMatch(en.p.rawText, /[가-힣]/);
+    assert.equal(en.where, label, '알림의 where 는 저장된 이름표(재료로 못 그릴 때의 대비)');
+    assert.deepEqual(en.whereL10n, labelL10n);
+    await setLang('auto');
+    const ko = await run('auto');
+    assert.equal(ko.p.rawText, serverMade.text, 'ko 주인은 예전 글 그대로');
+    assert.deepEqual(ko.p.rawL10n, serverMade.l10n);
+    assert.equal(ko.where, label);
+    assert.deepEqual(ko.whereL10n, labelL10n);
+    // auto 주인 + 영어 폰(가장 최근에 쓴 알림 기기의 언어) → 영어
+    phone = (await call('POST', '/api/login', { email: 'me@example.com', password: 'password-me-1', client: 'mobile', device: 'phone' })).token;
+    // 한국어 태블릿(먼저 등록, 덜 최근)과 영어 폰(나중 등록)
+    tablet = (await call('POST', '/api/login', { email: 'me@example.com', password: 'password-me-1', client: 'mobile', device: 'tablet' })).token;
+    assert.equal((await raw('POST', '/api/me/push', { platform: 'android', token: 'fcm_' + 'k'.repeat(40) + ':APA91b', lang: 'ko' }, tablet)).status, 200);
+    now += 1000;
+    assert.equal((await raw('POST', '/api/me/push', { platform: 'ios', token: 'e'.repeat(64), lang: 'en' }, phone)).status, 200);
+    srv.db.prepare('UPDATE push_devices SET last_seen = ? WHERE session_key = ?').run('2999-01-01T00:00:00.000Z', phone);
+    pushF.sent.length = 0;
+    const dev = await run('auto-device');
+    assert.equal(dev.p.rawText, i18nFor('en').t('hooks.event.slack', rawParams));
+    assert.equal(dev.p.rawL10n.lang, 'en');
+    // 같은 확인 알림이 폰마다 그 기기의 언어로: 곳 이름도 그 언어(영어 폰에 한국어 이름표가 섞이지 않음)
+    const t1 = Date.now();
+    const asks = () => pushF.sent.filter((m) => m.data?.kind === 'svc_ext_ask');
+    while (asks().length < 2 && Date.now() - t1 < 3000) await new Promise((r) => setTimeout(r, 10));
+    const byToken = new Map(asks().map((m) => [m.token, m.body]));
+    const enBody = byToken.get('e'.repeat(64)) || '';
+    assert.ok(enBody.includes('a/b tag v1') && !enBody.includes(label), enBody);
+    assert.ok((byToken.get('fcm_' + 'k'.repeat(40) + ':APA91b') || '').includes(label), byToken.get('fcm_' + 'k'.repeat(40) + ':APA91b'));
+  } finally {
+    ws.close();
+    if (phone) await raw('DELETE', '/api/me/push', null, phone);
+    if (tablet) await raw('DELETE', '/api/me/push', null, tablet);
+    await setLang('auto');
+  }
+});
+
 test('목록 밖 사람(결정 21): 대기열에 넣지 않고 안내 답 + 주인 확인 [이번만 실행](안전 모드)·[늘 허용]·[무시]', async () => {
   const r = ask({ id: 'u-octo', login: 'octocat' }, { text: '이 테스트가 왜 깨지는지 봐 줄래요?' });
   assert.equal(r.result, 'asked');
@@ -401,6 +495,18 @@ test('ohabout에서 열기: /o/svc-run/:id 는 내용 없이 앱 열기 쪽, whe
   const html = await res.text();
   assert.match(res.headers.get('content-security-policy'), /script-src 'sha256-/);
   assert.match(html, /ohabout:\/\/svc-run\//);
+  // 언어: 헤더가 없으면 예전 한국어 쪽(글자 그대로), Accept-Language 가 en 이면 영어, 등록되지 않은 언어만 있으면 한국어
+  assert.equal(crypto.createHash('sha256').update(html).digest('hex'), 'e2f6aa82e359a67ec445fa8456110041c68008c2ba9e11688310b3c3986eaee0', '이 작업 전의 한국어 쪽과 한 글자도 다르지 않아요');
+  const enOpen = await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'en-US,en;q=0.9' } });
+  assert.equal(enOpen.headers.get('vary'), 'Accept-Language');
+  const enHtml = await enOpen.text();
+  assert.match(enHtml, /<html lang="en">/);
+  assert.match(enHtml, /<h1>Open in ohabout<\/h1>/);
+  assert.match(enHtml, /If you don&#39;t have the app, check the <a href="\/install">install guide<\/a> and then open this link again\./);
+  assert.match(enHtml, /ohabout:\/\/svc-run\//, '앱 열기 스크립트는 그대로');
+  assert.doesNotMatch(enHtml.replace(/<style[\s\S]*?<\/style>/g, ''), /[가-힣]/);
+  assert.equal(await (await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'fr-FR,fr;q=0.9' } })).text(), html);
+  assert.equal(await (await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.8' } })).text(), html);
   assert.doesNotMatch(await (await fetch(`${base}/o/svc-run/abc`)).text(), /ohabout:\/\/svc-run/, '번호가 아닌 주소는 열기 쪽이 아님');
   const run = (await call('GET', `/api/svc-bots/${ID.bot}/runs?limit=1`, null, T.me)).runs[0];
   const owner = await call('GET', `/api/svc-runs/${run.id}/where`, null, T.me);

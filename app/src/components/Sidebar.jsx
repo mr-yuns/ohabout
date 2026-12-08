@@ -17,35 +17,36 @@ import { mentionCount, roomMarks } from '../lib/aiRooms.js';
 import { onListAnimEnd, useFlip } from '../lib/listMotion.js';
 import { useArrivals } from '../lib/arrivals.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
+import { useT } from '../lib/i18n.jsx';
 
 // 즐겨찾는 그룹: 목록 맨 위 칩 줄(전체 · ☆ 이름 · 안 읽은 수 · +). 누르면 그 그룹의 방만 보이고, 고른 칩을 다시 누르거나 '전체'를 누르면 전체로 돌아갑니다.
 // 채널 목록과 다이렉트 메시지 목록에 따로 보이고(lib/navLists.js groupsForList), 각 목록에서는 그 종류의 방만 세고 보여요(kind: 'channel' | 'dm').
 // 칩을 오른쪽 클릭하면 이름 바꾸기·방 고르기·그룹 지우기 메뉴가 열려요. 맨 끝 [+] 칩으로 새 그룹을 만듭니다.
-const KIND_NAME = { channel: '채널', dm: '다이렉트 메시지' };
 function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind = 'channel' }) {
+  const { t } = useT();
   const [menu, setMenu] = useState(null); // { id, anchor }
   const all = selected === ALL_GROUP || !groups.some((g) => g.id === selected);
   return (
-    <div className="side-groups c-groups" role="group" aria-label="즐겨찾는 그룹">
-      <button type="button" className={`c-gchip${all ? ' on' : ''}`} aria-pressed={all} onClick={() => onSelect(ALL_GROUP)}>전체</button>
+    <div className="side-groups c-groups" role="group" aria-label={t('nav.group.label')}>
+      <button type="button" className={`c-gchip${all ? ' on' : ''}`} aria-pressed={all} onClick={() => onSelect(ALL_GROUP)}>{t('nav.allGroups')}</button>
       {groups.map((g) => {
         const n = groupUnread(rooms, g);
         const on = selected === g.id;
         return (
-          <button key={g.id} type="button" className={`c-gchip side-group${on ? ' on' : ''}`} aria-pressed={on} title={on ? `${g.name} · 다시 누르면 전체` : g.name} onClick={() => onSelect(on ? ALL_GROUP : g.id)}
+          <button key={g.id} type="button" className={`c-gchip side-group${on ? ' on' : ''}`} aria-pressed={on} title={on ? t('nav.group.again', { name: g.name }) : g.name} onClick={() => onSelect(on ? ALL_GROUP : g.id)}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: g.id, anchor: e.currentTarget }); }}>
             <Icon.Star size={12} filled={on} /><span>{g.name}</span>
-            {n > 0 && <b aria-label={`안 읽은 ${n}개`}>{n > 99 ? '99+' : n}</b>}
+            {n > 0 && <b aria-label={t('nav.group.unread', { n })}>{n > 99 ? '99+' : n}</b>}
           </button>
         );
       })}
-      <button type="button" className="c-gchip add side-group-add" aria-label="즐겨찾는 그룹 만들기" title="즐겨찾는 그룹 만들기" onClick={onCreate}><Icon.Plus size={12} /></button>
+      <button type="button" className="c-gchip add side-group-add" aria-label={t('nav.group.create')} title={t('nav.group.create')} onClick={onCreate}><Icon.Plus size={12} /></button>
       {menu && (
         <Menu anchor={menu.anchor} onClose={() => setMenu(null)} width={210}>
-          <MenuItem icon={<Icon.Edit size={16} />} onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'rename'); }}>이름 바꾸기</MenuItem>
-          <MenuItem icon={<Icon.CheckAll size={16} />} onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'pick'); }}>{KIND_NAME[kind]} 선택</MenuItem>
+          <MenuItem icon={<Icon.Edit size={16} />} onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'rename'); }}>{t('solo.menu.rename')}</MenuItem>
+          <MenuItem icon={<Icon.CheckAll size={16} />} onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'pick'); }}>{t(`nav.group.${kind}.pick`)}</MenuItem>
           <hr />
-          <MenuItem icon={<Icon.Trash size={16} />} danger onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'delete'); }}>그룹 지우기</MenuItem>
+          <MenuItem icon={<Icon.Trash size={16} />} danger onClick={() => { const id = menu.id; setMenu(null); onAction(id, 'delete'); }}>{t('nav.group.delete')}</MenuItem>
         </Menu>
       )}
     </div>
@@ -54,11 +55,12 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
 
 // 목록 맨 위 빠른 줄: 스레드(새 답글 점) 하나. 시안에 스레드를 모아 보는 입구가 없어 이 줄만 남겨요(내 차례는 알림 판·홈 숫자 카드, 북마크는 알림 판·방 머리에서).
 function QuickRows({ quick }) {
+  const { t } = useT();
   return (
-    <div className="c-quick" role="group" aria-label="바로 가기">
+    <div className="c-quick" role="group" aria-label={t('nav.quick.label')}>
       <button type="button" className="row c-qr room-row" onClick={quick.onThreads}>
-        <span className="room-icon c-qi" aria-hidden="true"><Icon.Reply size={15} /></span><span className="room-title grow">스레드</span>
-        {quick.threadN > 0 && <i className="c-qdot" title="새 답글이 있어요" />}
+        <span className="room-icon c-qi" aria-hidden="true"><Icon.Reply size={15} /></span><span className="room-title grow">{t('nav.quick.threads')}</span>
+        {quick.threadN > 0 && <i className="c-qdot" title={t('nav.quick.newReplies')} />}
       </button>
     </div>
   );
@@ -79,6 +81,7 @@ function SecLabel({ star = false, label, n, open, onToggle, onAdd = null, addLab
 
 // 방 한 줄. 마우스를 올리면 오른쪽에 ⋯ 가 나오고, 오른쪽 클릭으로도 같은 메뉴가 열립니다.
 function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect, onRoomAction, beside = false, enter = null }) {
+  const { t } = useT();
   const [menu, setMenu] = useState(null);
   const unread = r.joined ? r.unread : 0;
   // 한 줄에 붙는 표시는 둘까지: 확인 대기 > 나를 부름 > 내 AI 작업 중 > 쓰던 글(lib/aiRooms.js roomMarks)
@@ -98,7 +101,7 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
           <span className="avatar-wrap room-dm" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name} size="xs" />{online && <i className={`presence${online.has(r.dm.userId) ? '' : ' off'}`} />}</span>
         ) : <span className="room-icon" aria-hidden="true"><RoomTile id={r.id} title={r.title} size={18} /></span>}
         <span className="room-title">{r.title}</span>
-        {r.muted && <span className="room-muted" title={r.dm ? '알림을 끈 다이렉트 메시지예요.' : '알림을 끈 채널이에요.'}><Icon.BellOff size={12} /></span>}
+        {r.muted && <span className="room-muted" title={r.dm ? t('nav.row.mutedDm') : t('nav.row.mutedChannel')}><Icon.BellOff size={12} /></span>}
         <span className="room-badges">
           {/* 내 AI·나를 부른 글·쓰던 글 표시(이 Mac 에서만 보임). 마우스를 올리면 무슨 표시인지 알려 줍니다. */}
           {marks.map((k) => (
@@ -106,11 +109,11 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
               {k.kind === 'wait' ? <Icon.Shield size={12} /> : k.kind === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : k.kind === 'draft' ? <Icon.Edit size={12} /> : <><Icon.At size={12} />{k.n > 1 ? (k.n > 99 ? '99+' : k.n) : ''}</>}
             </span>
           ))}
-          {r.openRequests > 0 && <span className="badge accent">판정 {r.openRequests}</span>}
+          {r.openRequests > 0 && <span className="badge accent">{t('space.menu.decisions', { n: r.openRequests })}</span>}
           {unread > 0 && <span className={`badge${firstUnread.current ? '' : ' pop'}`}><span key={tick ? (unread > 99 ? '99+' : unread) : 'n'} className={`num${tick ? ' tick' : ''}`}>{unread > 99 ? '99+' : unread}</span></span>}
         </span>
       </button>
-      <button className="room-more" aria-label={`${r.title} 메뉴`} title="더 보기" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></button>
+      <button className="room-more" aria-label={t('nav.row.menu', { title: r.title })} title={t('nav.row.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></button>
       {menu && <RoomMenu anchor={menu} info={r} user={user} groups={chatGroups} beside={beside && r.joined && !r.archived} onClose={() => setMenu(null)} onAction={onRoomAction} />}
     </div>
   );
@@ -119,7 +122,7 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
 const readFold = (id) => { try { return !!localStorage.getItem(foldKey(id)); } catch { return false; } };
 
 // 목록 머리 제목·찾기 칸 글(목록마다). 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스')이에요.
-const LIST_TITLE = { channel: '채널', dm: '다이렉트 메시지', alerts: '알림' };
+const listTitle = (t, list) => t(`nav.lists.${list}`);
 
 // 홈의 '에이전트가 기다려요' 한 줄: 에이전트 아이콘 · 작업 이름 · 기다리는 까닭(주황). 끌어서 작업 공간에 놓으면 그 작업을 열어요(Home 의 끌기).
 function AgentWaitRow({ item, onOpen }) {
@@ -143,6 +146,7 @@ function AgentWaitRow({ item, onOpen }) {
 export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onSettings, onLoadArchived, onNewInSpace,
   chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null, quick = null }) {
+  const { t } = useT();
   const [showArchived, setShowArchived] = useState(false);
   const [secFold, setSecFold] = useState({}); // 즐겨찾기·채널·다이렉트 메시지 묶음의 접힘(이 화면에서만, 목록마다 따로)
   // 접힘은 목록마다 따로예요(채널 목록의 '다이렉트 메시지'를 접어도 다이렉트 메시지 목록은 그대로): 키는 '목록:묶음'
@@ -217,20 +221,20 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const failedRows = roomsLoad === 'failed' && joined.length === 0;
 
   // 막대로 다른 목록에서 바꿔 왔으면 머리 글자·찾기 칸 글자만 겹쳐 흐리고 아래 내용이 올라와요(lib/listSwap.js, 머리 줄·단추·찾기 칸 테두리는 그대로).
-  const spaceTitle = space ? (space.isDefault ? '전체 워크스페이스' : space.name) : '홈';
-  const headTitle = list === 'home' ? spaceTitle : LIST_TITLE[list];
-  const swapFrom = useListSwap(list, headTitle, '검색');
+  const spaceTitle = space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : t('nav.lists.home');
+  const headTitle = list === 'home' ? spaceTitle : listTitle(t, list);
+  const swapFrom = useListSwap(list, headTitle, t('nav.topBar.search'));
   const [newMenu, setNewMenu] = useState(null);
   const sortButton = (
-    <Select value={sort} options={ROOM_SORTS} aria-label="정렬과 보기" menuWidth={280} onChange={(v) => { writeRoomSort(v); setSort(v); }}
-      trigger={({ expanded, toggle }) => <IconButton label="정렬과 보기" aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Sort2 size={15} /></IconButton>}
-      footer={(close) => onReadAll && <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!unreadIds.length} hint={unreadIds.length ? undefined : '안 읽은 것이 없어요'} onClick={() => { close(); onReadAll(unreadIds); }}>모두 읽음으로 표시</MenuItem>} />
+    <Select value={sort} options={ROOM_SORTS} aria-label={t('nav.sort.label')} menuWidth={280} onChange={(v) => { writeRoomSort(v); setSort(v); }}
+      trigger={({ expanded, toggle }) => <IconButton label={t('nav.sort.label')} aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Sort2 size={15} /></IconButton>}
+      footer={(close) => onReadAll && <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!unreadIds.length} hint={unreadIds.length ? undefined : t('nav.sort.noUnread')} onClick={() => { close(); onReadAll(unreadIds); }}>{t('nav.sort.readAll')}</MenuItem>} />
   );
-  const skeleton = <div className="side-skeleton" role="status" aria-label="목록을 불러오고 있어요">{[0, 1, 2, 3].map((i) => <span key={i} className="side-skeleton-row" style={{ '--sk-i': i }}><i className="sk" /><b className="sk" /></span>)}</div>;
+  const skeleton = <div className="side-skeleton" role="status" aria-label={t('nav.list.loading')}>{[0, 1, 2, 3].map((i) => <span key={i} className="side-skeleton-row" style={{ '--sk-i': i }}><i className="sk" /><b className="sk" /></span>)}</div>;
   const failed = (
     <div className="side-empty side-first" role="alert">
-      목록을 불러오지 못했어요.
-      <button type="button" className="btn sm" onClick={onRetryRooms}>다시 시도</button>
+      {t('nav.list.failed')}
+      <button type="button" className="btn sm" onClick={onRetryRooms}>{t('common.retry')}</button>
     </div>
   );
   const groupRows = shownGroups.length > 0 || list === 'channel' || list === 'dm'
@@ -241,15 +245,15 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       {inGroupRooms.map(row)}
       {inGroupRooms.length === 0 && (
         <div className="side-empty side-first">
-          {`이 그룹에 넣은 ${KIND_NAME[groupKind]}${groupKind === 'dm' ? '가' : '이'} 없어요.`}
-          <button type="button" className="btn sm" onClick={() => onChatGroupAction(groupSel, 'pick', groupKind)}>{KIND_NAME[groupKind]} 선택</button>
+          {t(`nav.group.${groupKind}.empty`)}
+          <button type="button" className="btn sm" onClick={() => onChatGroupAction(groupSel, 'pick', groupKind)}>{t(`nav.group.${groupKind}.pick`)}</button>
         </div>
       )}
     </>
   ) : null;
   const favoriteRows = favorites.length > 0 && (
     <>
-      <SecLabel star label="즐겨찾기" n={favorites.length} open={secOpen('fav')} onToggle={() => toggleSec('fav')} />
+      <SecLabel star label={t('nav.people.favorites')} n={favorites.length} open={secOpen('fav')} onToggle={() => toggleSec('fav')} />
       {secOpen('fav') && favorites.map(row)}
     </>
   );
@@ -258,17 +262,17 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   if (list === 'home') {
     body = loadingRows ? skeleton : failedRows ? failed : (
       <>
-        <div className="side-label">안 읽은 것{home.unread.length > 0 && <span className="side-label-n">{home.unread.length}</span>}</div>
-        {home.unread.length ? home.unread.map(row) : <div className="side-empty">안 읽은 것이 없어요.</div>}
+        <div className="side-label">{t('nav.home.unread')}{home.unread.length > 0 && <span className="side-label-n">{home.unread.length}</span>}</div>
+        {home.unread.length ? home.unread.map(row) : <div className="side-empty">{t('nav.home.noUnread')}</div>}
         {agentWaiting.length > 0 && (
           <>
-            <div className="side-label">에이전트가 기다려요<span className="side-label-n">{agentWaiting.length}</span></div>
+            <div className="side-label">{t('nav.home.agentsWaiting')}<span className="side-label-n">{agentWaiting.length}</span></div>
             {agentWaiting.map((item) => <AgentWaitRow key={item.key} item={item} onOpen={onAgentOpen} />)}
           </>
         )}
         {home.recent.length > 0 && (
           <>
-            <div className="side-label">최근에 본 것<span className="side-label-n">{home.recent.length}</span></div>
+            <div className="side-label">{t('nav.home.recent')}<span className="side-label-n">{home.recent.length}</span></div>
             {home.recent.map(row)}
           </>
         )}
@@ -282,20 +286,20 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            <SecLabel label="채널" n={plain.length} open={secOpen('ch')} onToggle={() => toggleSec('ch')} />
+            <SecLabel label={t('nav.lists.channel')} n={plain.length} open={secOpen('ch')} onToggle={() => toggleSec('ch')} />
             {!secOpen('ch') ? null : grouped ? groups.filter((g) => g.rooms.length > 0).map((g) => {
               const folded = isFolded(g.space.id);
-              const name = g.space.isDefault ? '전체 워크스페이스' : g.space.name;
+              const name = g.space.isDefault ? t('nav.allWorkspaces') : g.space.name;
               const badge = foldedBadge(g, folded);
               return (
                 <React.Fragment key={g.space.id}>
                   <div className="side-label space-group">
-                    <button className="space-group-fold" onClick={() => toggleFold(g.space.id)} aria-expanded={!folded} title={`${name} 채널 ${folded ? '펼치기' : '접기'}`}>
+                    <button className="space-group-fold" onClick={() => toggleFold(g.space.id)} aria-expanded={!folded} title={t(folded ? 'nav.space.expand' : 'nav.space.collapse', { name })}>
                       {folded ? <Icon.Right size={12} /> : <Icon.Down size={12} />}<SpaceTile space={g.space} size="sm" />
                       <span className="space-group-name">{name}</span><span className="side-label-n">{g.rooms.length}</span>
                       {badge > 0 && <span className="badge space-group-badge">{badge > 99 ? '99+' : badge}</span>}
                     </button>
-                    <button className="side-label-add" aria-label={`${name}에 새 채널`} title="새 채널" onClick={() => onNewInSpace?.(g.space.id)}><Icon.Plus size={14} /></button>
+                    <button className="side-label-add" aria-label={t('nav.space.newIn', { name })} title={t('nav.newChannel')} onClick={() => onNewInSpace?.(g.space.id)}><Icon.Plus size={14} /></button>
                   </div>
                   {!folded && g.rooms.map(row)}
                 </React.Fragment>
@@ -307,15 +311,15 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
             {failedRows && failed}
             {roomsLoad === 'ready' && ofKind.length === 0 && (
               <div className="side-empty side-first">
-                참여한 채널이 없어요.
-                <button type="button" className="btn sm primary" onClick={onNew}><Icon.Plus size={14} />새 채널</button>
+                {t('nav.group.channel.none')}
+                <button type="button" className="btn sm primary" onClick={onNew}><Icon.Plus size={14} />{t('nav.newChannel')}</button>
               </div>
             )}
             <button className={`side-label fold c-lab c-archb${showArchived ? '' : ' folded'}`} onClick={toggleArchived} aria-expanded={showArchived}>
-              <span className="c-labb"><Icon.Chevron open={showArchived} size={11} /><span>보관한 채널</span>{archived && <span className="c-labn">{archived.filter((r) => !r.dm).length}</span>}</span>
+              <span className="c-labb"><Icon.Chevron open={showArchived} size={11} /><span>{t('nav.archived.channels')}</span>{archived && <span className="c-labn">{archived.filter((r) => !r.dm).length}</span>}</span>
             </button>
             {showArchived && (archived || []).filter((r) => !r.dm).map(row)}
-            {showArchived && archived && !archived.some((r) => !r.dm) && <div className="side-empty">보관한 채널이 없어요.</div>}
+            {showArchived && archived && !archived.some((r) => !r.dm) && <div className="side-empty">{t('nav.archived.none')}</div>}
           </>
         )}
       </>
@@ -327,14 +331,14 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {inGroup || (
           <>
             {favoriteRows}
-            <SecLabel label="다이렉트 메시지" n={plain.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} />
+            <SecLabel label={t('nav.lists.dm')} n={plain.length} open={secOpen('dm')} onToggle={() => toggleSec('dm')} />
             {secOpen('dm') && plain.map(row)}
             {loadingRows && skeleton}
             {failedRows && failed}
             {roomsLoad === 'ready' && ofKind.length === 0 && (
               <div className="side-empty side-first">
-                다이렉트 메시지가 없어요.
-                <button type="button" className="btn sm primary" onClick={onNewDm}><Icon.Plus size={14} />새 다이렉트 메시지</button>
+                {t('nav.group.dm.none')}
+                <button type="button" className="btn sm primary" onClick={onNewDm}><Icon.Plus size={14} />{t('nav.newDm')}</button>
               </div>
             )}
           </>
@@ -348,20 +352,20 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   return (
     // motion: 여닫기 움직임 단계(lib/listMotion.js). 닫는 동안(data-list="closed")에는 누를 수 없고 읽기 프로그램·Tab 에서 빠집니다.
     <aside data-nav={list} className={`sidebar${motion ? ` list-${motion}` : ''}${swapFrom ? ' list-swap-in' : ''}`} data-list={motion === 'closing' ? 'closed' : 'open'} inert={motion === 'closing' || undefined} aria-hidden={motion === 'closing' || undefined}
-      hidden={hidden} aria-label={list === 'home' ? '홈' : LIST_TITLE[list]} onAnimationEnd={onListAnimEnd(onMotionEnd)}>
+      hidden={hidden} aria-label={list === 'home' ? t('nav.lists.home') : listTitle(t, list)} onAnimationEnd={onListAnimEnd(onMotionEnd)}>
       {/* 목록 머리: 홈은 지금 워크스페이스 이름(전체면 '전체 워크스페이스'), 채널·다이렉트 메시지·알림은 그 목록 이름. 오른쪽에 새로 만들기와 정렬과 보기(알림은 없음).
           정렬과 보기는 에이전트 목록의 '최근순' 고르기와 같은 부품(Select)·같은 메뉴에 '모두 읽음으로 표시'를 더한 것이고, 자리가 좁아 아이콘 단추로 엽니다.
           새로 만들기는 홈이 메뉴(새 채널·새 다이렉트 메시지), 채널·다이렉트 메시지 목록은 바로 그 종류를 만드는 +예요. 정렬 왼쪽이라 목록을 바꿔도 정렬 단추는 제자리예요. 접기·펼치기 단추는 App 에 하나(.list-toggle). 워크스페이스 바꾸기는 위 막대(TopBar), 계정은 왼쪽 막대(Rail)에 있습니다. */}
-      <ListHead title={headTitle} label={list === 'home' ? '홈' : LIST_TITLE[list]} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
-        {list === 'home' && <IconButton label="새로 만들기" aria-haspopup="menu" aria-expanded={!!newMenu} active={!!newMenu} onClick={(e) => setNewMenu(newMenu ? null : e.currentTarget)}><Icon.Compose size={15} /></IconButton>}
-        {list === 'channel' && <IconButton label="새 채널" shortcut="⌘N" aria-keyshortcuts="Meta+N" onClick={onNew}><Icon.Plus size={15} /></IconButton>}
-        {list === 'dm' && <IconButton label="새 다이렉트 메시지" onClick={onNewDm}><Icon.Plus size={15} /></IconButton>}
+      <ListHead title={headTitle} label={list === 'home' ? t('nav.lists.home') : listTitle(t, list)} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
+        {list === 'home' && <IconButton label={t('nav.create')} aria-haspopup="menu" aria-expanded={!!newMenu} active={!!newMenu} onClick={(e) => setNewMenu(newMenu ? null : e.currentTarget)}><Icon.Compose size={15} /></IconButton>}
+        {list === 'channel' && <IconButton label={t('nav.newChannel')} shortcut="⌘N" aria-keyshortcuts="Meta+N" onClick={onNew}><Icon.Plus size={15} /></IconButton>}
+        {list === 'dm' && <IconButton label={t('nav.newDm')} onClick={onNewDm}><Icon.Plus size={15} /></IconButton>}
         {list !== 'alerts' && sortButton}
       </ListHead>
       {newMenu && (
-        <Menu anchor={newMenu} keyNav onClose={() => setNewMenu(null)} width={220} label="새로 만들기">
-          <MenuItem icon={<Icon.Channels size={16} />} hint="⌘N" onClick={() => { setNewMenu(null); onNew(); }}>새 채널</MenuItem>
-          <MenuItem icon={<Icon.Dm size={16} />} onClick={() => { setNewMenu(null); onNewDm(); }}>새 다이렉트 메시지</MenuItem>
+        <Menu anchor={newMenu} keyNav onClose={() => setNewMenu(null)} width={220} label={t('nav.create')}>
+          <MenuItem icon={<Icon.Channels size={16} />} hint="⌘N" onClick={() => { setNewMenu(null); onNew(); }}>{t('nav.newChannel')}</MenuItem>
+          <MenuItem icon={<Icon.Dm size={16} />} onClick={() => { setNewMenu(null); onNewDm(); }}>{t('nav.newDm')}</MenuItem>
         </Menu>
       )}
 
@@ -372,7 +376,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       {/* 열쇠 확인 요청: 다른 구성원이 열쇠를 요청했는데 자동으로 건넬 수 없어 내 확인을 기다리는 것. 설정 › 계정에서 하나씩 엽니다. */}
       {keyAsks > 0 && (
         <button className="pending-row" onClick={onSettings}>
-          <Icon.PersonAdd size={16} /><span>메시지 보기 요청</span><span className="badge accent">{keyAsks}</span>
+          <Icon.PersonAdd size={16} /><span>{t('nav.viewRequests')}</span><span className="badge accent">{keyAsks}</span>
         </button>
       )}
       <AgentFoot onOpen={onAgentSettings} />

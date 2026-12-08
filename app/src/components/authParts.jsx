@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useT } from '../lib/i18n.jsx';
 
 // 로그인 전 화면 전용 조각: 아이콘 경로, 앱 마크, 인증번호 칸, 비밀번호 강도, 진행 단계.
 const PATH = {
@@ -53,18 +54,21 @@ export function strengthOf(pw, min) {
   return Math.min(4, Math.max(2, v));
 }
 export function Meter({ pw, min }) {
+  const { t } = useT();
   const s = strengthOf(pw, min);
-  const text = s === 0 ? `${min}자 이상으로 정해 주세요` : s === 1 ? `${min - pw.length}자 더 필요해요` : ['', '', '보통이에요', '좋아요', '아주 좋아요'][s];
+  const text = s === 0 ? t('auth.parts.minChars', { min }) : s === 1 ? t('auth.parts.moreChars', { n: min - pw.length }) : ['', '', t('auth.parts.fair'), t('auth.parts.good'), t('auth.parts.strong')][s];
   return <div className="au-meter" data-s={s} aria-live="polite"><i /><i /><i /><i /><small>{text}</small></div>;
 }
 export function Match({ a, b }) {
+  const { t } = useT();
   if (!b) return null;
-  if (a === b) return <small className="au-match ok"><Ico n="check" s={12} />두 칸이 같아요</small>;
-  return b.length >= a.length ? <small className="au-match no"><Ico n="x" s={12} />두 칸이 서로 달라요</small> : null;
+  if (a === b) return <small className="au-match ok"><Ico n="check" s={12} />{t('auth.parts.same')}</small>;
+  return b.length >= a.length ? <small className="au-match no"><Ico n="x" s={12} />{t('auth.parts.differ')}</small> : null;
 }
 
 // 인증번호 칸(6자리·8자리): 한 칸에 한 글자, 자동으로 다음 칸, 붙여 넣기 지원
 export function Otp({ len, value, onChange, bad, disabled, autoFocus, label, describedBy }) {
+  const { t } = useT();
   const refs = useRef([]);
   useEffect(() => { if (autoFocus) refs.current[0]?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const put = (digits, from) => {
@@ -77,13 +81,13 @@ export function Otp({ len, value, onChange, bad, disabled, autoFocus, label, des
     if (len === 8 && i === 4) cells.push(<i key="dash" className="au-dash" aria-hidden="true" />);
     cells.push(
       <input key={i} ref={(el) => { refs.current[i] = el; }} className={`au-cell${value[i] ? ' filled' : ''}`} inputMode="numeric"
-        autoComplete={i ? 'off' : 'one-time-code'} maxLength={1} value={value[i] || ''} aria-label={`${i + 1}번째 자리`} aria-describedby={describedBy} disabled={disabled}
+        autoComplete={i ? 'off' : 'one-time-code'} maxLength={1} value={value[i] || ''} aria-label={t('auth.parts.digit', { n: i + 1 })} aria-describedby={describedBy} disabled={disabled}
         onChange={(e) => { const d = e.target.value.replace(/\D/g, ''); if (d) put(d, i); }}
         onKeyDown={(e) => { if (/^\d$/.test(e.key) && !e.metaKey && !e.ctrlKey) { e.preventDefault(); put(e.key, i); return; } if (e.key === 'ArrowLeft' && i) { e.preventDefault(); refs.current[i - 1]?.focus(); return; } if (e.key === 'ArrowRight' && i < len - 1) { e.preventDefault(); refs.current[i + 1]?.focus(); return; } if (e.key === 'Backspace' && !value[i] && i) { onChange(value.slice(0, i - 1)); refs.current[i - 1]?.focus(); } else if (e.key === 'Backspace') onChange(value.slice(0, i)); }}
         onPaste={(e) => { const d = e.clipboardData.getData('text').replace(/\D/g, ''); if (d) { e.preventDefault(); put(d, 0); } }} />,
     );
   }
-  return <div className={`au-otp${len > 6 ? ' long' : ''}${bad ? ' bad' : ''}`} role="group" aria-label={label || `인증번호 ${len}자리`}>{cells}</div>;
+  return <div className={`au-otp${len > 6 ? ' long' : ''}${bad ? ' bad' : ''}`} role="group" aria-label={label || t('auth.parts.code', { n: len })}>{cells}</div>;
 }
 
 export function Steps({ items }) {

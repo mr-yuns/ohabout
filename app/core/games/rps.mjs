@@ -8,6 +8,8 @@
 // - 모집 카드는 2명 이상 모인 때부터 15초 뒤 서버가 저절로 시작해요(openAutoStartMs). 그 전에 [시작]을 눌러도 돼요.
 // 이 파일의 사본이 server/src/games/rps.mjs·server/test/support/games/rps.mjs 에 있어요. 고치면 함께 맞춰요.
 
+import { t } from '../i18n/index.mjs';
+
 export const RPS_TURN_MS = 20000;
 export const RPS_AUTO_START_MS = 15000;
 export const RPS_HANDS = ['scissors', 'rock', 'paper']; // 화면 순서·키보드 1·2·3
@@ -52,7 +54,7 @@ function reveal(g, hands) {
 
 export default {
   type: 'rps',
-  name: '가위바위보',
+  get name() { return t('games.names.rps'); },
   emoji: '✊',
   minPlayers: 2,
   maxPlayers: 10,
@@ -63,10 +65,10 @@ export default {
   // 모집: 2명 이상 모인 때부터 15초가 지나면 서버가 저절로 시작해요(design.md 2.4 "15초 자동 시작 또는 [시작]").
   openAutoStartMs: RPS_AUTO_START_MS,
 
-  configProblem(config) {
+  configProblem(config, tr = t) {
     if (config == null) return null;
-    if (typeof config !== 'object' || Array.isArray(config)) return '가위바위보 설정을 확인해 주세요.';
-    if (config.target !== undefined && !TARGETS.includes(config.target)) return '이긴 한 사람·진 한 사람 가운데 선택해 주세요.';
+    if (typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.common.settings', { name: tr('games.names.rps') });
+    if (config.target !== undefined && !TARGETS.includes(config.target)) return tr('games.problem.rps.target');
     return null;
   },
   cleanConfig: (config) => ({ target: config?.target === 'lose' ? 'lose' : 'win' }),
@@ -75,12 +77,12 @@ export default {
     return { phase: phaseOf(1), state: { round: 1, alive: [...players], thrown: [], rounds: [] }, hidden: { hands: {} }, deadlineMs: RPS_TURN_MS };
   },
   waiting: (g) => (isThrow(g.phase) ? g.state.alive.filter((id) => g.players.includes(id) && !g.state.thrown.includes(id)) : []),
-  moveProblem(g, move, userId) {
-    if (!isThrow(g.phase)) return '지금은 낼 수 없어요.';
-    if (move?.kind !== 'throw') return '할 수 없는 행동이에요.';
-    if (!RPS_HANDS.includes(move.data?.hand)) return '가위·바위·보 가운데 하나를 선택해 주세요.';
-    if (!g.state.alive.includes(userId)) return g.players.includes(userId) ? '이번 라운드에서 빠졌어요.' : '참가한 사람만 낼 수 있어요.';
-    if (g.state.thrown.includes(userId)) return '이미 냈어요.';
+  moveProblem(g, move, userId, tr = t) {
+    if (!isThrow(g.phase)) return tr('games.problem.rps.notNow');
+    if (move?.kind !== 'throw') return tr('games.problem.common.badAction');
+    if (!RPS_HANDS.includes(move.data?.hand)) return tr('games.problem.rps.hand');
+    if (!g.state.alive.includes(userId)) return g.players.includes(userId) ? tr('games.problem.rps.out') : tr('games.problem.rps.notPlayer');
+    if (g.state.thrown.includes(userId)) return tr('games.problem.rps.already');
     return null;
   },
   apply(g, move, userId) {
@@ -105,13 +107,13 @@ export default {
   publicView: (state) => state,
   // 본인이 이번 라운드에 낸 손(공개 전에는 나만 봐요)
   privateView: (state, userId, secrets) => (secrets?.hand && secrets.hand.round === state.round && state.thrown?.includes(userId) ? { hand: secrets.hand.hand } : null),
-  phaseLabel: (game) => (game.status === 'running' && game.state?.round > 1 ? `${game.state.round}라운드` : ''),
+  phaseLabel: (game) => (game.status === 'running' && game.state?.round > 1 ? t('games.rounds.round', { n: game.state.round }) : ''),
 
-  contentProblem(content) {
+  contentProblem(content, tr = t) {
     const title = String(content?.title ?? '').trim();
-    if (title.length > 60) return '제목은 60자까지 쓸 수 있어요.';
+    if (title.length > 60) return tr('games.problem.common.titleMax', { max: 60 });
     return null;
   },
   cleanContent: (content) => ({ title: String(content?.title ?? '').trim() }),
-  plainText: (content) => `✊ 가위바위보${content.title ? `: ${content.title}` : ''}`,
+  plainText: (content, tr = t) => `✊ ${tr('games.names.rps')}${content.title ? `: ${content.title}` : ''}`,
 };

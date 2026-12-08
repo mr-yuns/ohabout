@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { ko } from './support/dict.mjs';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const phone = read('../src/ui/motion.css');
@@ -50,10 +51,12 @@ test('에이전트 탭: 다시 받을 때는 막대 하나(300ms 뒤), 목록은
   assert.doesNotMatch(home, /REFRESH_MIN_MS|\bhold\b/, '받은 목록은 오는 즉시 그림');
   // 당겨서 새로 고침·[다시 확인]·[다시 시도]에서는 막대(refreshing)를 켜지 않아요(누른 자리의 스피너만, 최종 검토 G1).
   assert.match(home, /setRefreshing\(!opts\?\.pull && !opts\?\.manual\)/);
-  assert.match(home, /<Busy className="btn" onClick=\{\(\) => load\(\{ manual: true \}\)\}><Icon\.Refresh size=\{16\} \/> 다시 확인<\/Busy>/);
+  assert.match(home, /<Busy className="btn" onClick=\{\(\) => load\(\{ manual: true \}\)\}><Icon\.Refresh size=\{16\} \/> \{t\('settings\.agents\.recheck'\)\}<\/Busy>/);
+  assert.equal(ko('settings.agents.recheck'), '다시 확인');
   // 일하는 중 줄은 시각 아래 강조색 스피너 하나, 화면 읽기 이름은 '진행 중' 그대로.
   assert.match(home, /r\.busy \? <Spinner small accent \/>/);
-  assert.match(home, /r\.busy && '진행 중'/);
+  assert.match(home, /r\.busy && t\('mobile\.aiHome\.busy'\)/);
+  assert.equal(ko('mobile.aiHome.busy'), '진행 중');
   assert.match(home, /lastSeen\.get\(seenKey\(sid\)\)/, '다시 들어오면 보던 목록을 바로 보임');
   assert.match(home, /const seenKey = \(s\) => `\$\{room\.epoch \?\? 0\}:\$\{s\}`/, '로그인마다 따로 기억(다른 계정 목록이 보이지 않음)');
 });

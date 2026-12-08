@@ -43,7 +43,8 @@ test('공용 이름 규칙: 온전한 글(meta.svcBot)과 줄인 사본(svcName)
 test('대화 목록 마지막 글: 서버가 실은 별칭이 있어도 서비스 봇 이름, 실시간 새 글도 svcName 을 실음', () => {
   assert.equal(lastPreview({ kind: 'chat', authorName: '나주인', authorIsAi: true, svcName: 'CI 지킴이', body: '빌드 고침' }), 'CI 지킴이: 빌드 고침');
   assert.equal(lastPreview({ kind: 'chat', authorName: '나주인', authorIsAi: true, authorBotAlias: '도우미', body: '안녕' }), '도우미: 안녕');
-  assert.match(read('src/App.jsx'), /authorIsAi: data\.authorIsAi, \.\.\.svcNameField\(data\),/);
+  assert.match(read('src/App.jsx'), /\? liveLast\(data\)/);
+  assert.match(read('src/lib/roomItems.js'), /authorIsAi: data\.authorIsAi, \.\.\.svcNameField\(data\),/);
 });
 
 test('고정 글 줄·파일 선반·책갈피·다시 알림: 서비스 봇 글은 봇 이름', () => {
@@ -59,7 +60,7 @@ test('고정 글 줄·파일 선반·책갈피·다시 알림: 서비스 봇 글
   // 다시 알림(내 차례): "CI 지킴이의 메시지"
   const [item] = localTurn({ reminders: [{ roomId: 1, messageId: 30, fired: true, at: 1, body: '원인', roomTitle: '개발', authorName: '나주인', svcName: 'CI 지킴이' }] }).reminders;
   assert.equal(item.svcName, 'CI 지킴이');
-  assert.match(read('src/dialogs/MyTurnDialog.jsx'), /item\.svcName \? `\$\{item\.svcName\}의 메시지`/);
+  assert.match(read('src/dialogs/MyTurnDialog.jsx'), /item\.svcName \? t\('chat\.turn\.svcMsg', \{ name: item\.svcName \}\)/);
   assert.match(read('src/dialogs/BookmarksDialog.jsx'), /\[item\.svcName \|\| item\.authorName, shortWhen/);
   assert.match(read('electron/bookmarks.mjs'), /authorName: message\.authorName, \.\.\.svcNameField\(message\)/);
   assert.match(read('electron/main.mjs'), /\.\.\.\(indexed\?\.svcName \? \{ svcName: indexed\.svcName \} : \{\}\)/);
@@ -78,7 +79,7 @@ test('새 글 알림(macOS 알림·앱 안 토스트·최근 알림 목록): 봇
   const personal = shouldTellMain({ ...botMsg(), authorBotAlias: '도우미' }, room, user);
   assert.equal(personal.from, '도우미');
   assert.equal(personal.fromSvc, undefined);
-  assert.match(read('electron/main.mjs'), /chat: \(m\) => \(m\.keyword \? `\$\{senderOwner\(m\.from, m\.fromBot, m\.fromSvc\)\}/);
+  assert.match(read('electron/notifyTitle.mjs'), /chat: \(m\) => \(m\.keyword \? t\('alerts\.newMessage\.keywordFrom', \{ \.\.\.sender\(m\), keyword: m\.keyword \}\)/);
 });
 
 test('고른 글(인용): 서비스 봇 글은 svcName 을 싣고 지키며, 꾸민 봇 이름은 원문과 다름으로 잡힘', () => {
@@ -114,7 +115,7 @@ test('찾기 색인: 서비스 봇 이름을 적고 다시 열어도 남으며, 
   // 이름이 바뀐 같은 글은 다시 적어요
   index.put([svcMsg({ body: '빌드 원인을 찾았어요', meta: { svcBot: { id: 4, name: '빌드 지킴이' } } })]);
   assert.equal(index.byRoom.get(1).get(30).svcName, '빌드 지킴이');
-  assert.match(read('src/dialogs/SearchPalette.jsx'), /\{authorLabelOf\(m\)\}/);
+  assert.match(read('src/dialogs/SearchPalette.jsx'), /\{authorLabelOf\(m, null, t\)\}/);
 });
 
 test('AI 맥락·작업 공간 일지·첨부: 서비스 봇 글은 "봇 이름(서비스 봇)"', () => {
@@ -131,9 +132,9 @@ test('AI 맥락·작업 공간 일지·첨부: 서비스 봇 글은 "봇 이름(
   // 서비스 봇 실행기가 읽는 답장 원문·인용도 봇 이름
   const runner = read('electron/serviceBots/runner.mjs');
   assert.match(runner, /author: authorLabelOf\(q\)/);
-  assert.match(runner, /author: quoteWho\(q\)/);
+  assert.match(runner, /author: quoteWho\(q, koT\)/);
 });
 
 test('답장 머리(입력칸 초안을 되살릴 때)도 봇 이름', () => {
-  assert.match(read('src/components/Composer.jsx'), /authorName:authorLabelOf\(message, members\.find\(\(x\) => x\.userId === message\.authorId\)\)/);
+  assert.match(read('src/components/Composer.jsx'), /authorName:authorLabelOf\(message, members\.find\(\(x\) => x\.userId === message\.authorId\), tNow\)/);
 });

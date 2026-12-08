@@ -1,3 +1,4 @@
+import { t as tNow } from '../../core/i18n/index.mjs';
 // 같은 것을 다시 읽는 요청이 겹칠 때, 어느 응답을 화면에 반영할지 정하는 번호표(순수 로직).
 // - 마지막에 보낸 요청의 응답만 반영합니다(느린 옛 응답이 더 새로운 내용을 덮지 않게).
 // - 마지막 요청이 실패하면, 그보다 앞서 성공한 가장 최근 응답을 반영합니다(화면이 낡은 채로 남지 않게).
@@ -59,7 +60,7 @@ export function latestListRead() {
   let latest;
   const read = (fetchList, apply, sameAccount) => {
     const settle = fn => {
-      if (!sameAccount()) throw Object.assign(new Error('계정이 바뀌어 목록 조회를 중단했어요.'), { code: 'cancelled' });
+      if (!sameAccount()) throw Object.assign(new Error(tNow('misc.latest.cancelled')), { code: 'cancelled' });
       return latest === request ? fn() : latest;
     };
     const request = Promise.resolve().then(fetchList).then(

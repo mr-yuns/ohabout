@@ -3,6 +3,7 @@
 // ④ 에이전트(승인 요청을 맨 위에, 그다음 손이 가야 할 작업 → 최근 작업으로 5개까지) ⑤ 서비스 봇(내 확인 필요 → 진행 중·기다리는 중 → 다가오는 예정 → 최근 결과, 보일 것이 없으면 숨김, ServiceBots.jsx HomeSvcSection). 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
 // 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useT } from '@app/lib/i18n.jsx';
 import { Busy, Header, Icon, Skeleton, haptic, usePull } from './parts.jsx';
 import { RoomRow } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell } from './tabParts.jsx';
@@ -11,7 +12,6 @@ import { useMacs } from './AiParts.jsx';
 import { TaskRow, keepTasks, seenTasks } from './HomeAi.jsx';
 import { BOARD_MAX, HOME_ORDER, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
 import { aiName, approvalQuestion, approvalRoomName, approvalSummary } from './aiState.js';
-import { SERVICE_BOT } from '@core/botName.mjs';
 import { HomeSvcSection } from './ServiceBots.jsx';
 import HomeMemo from './HomeMemo.jsx';
 import Search from './Search.jsx';
@@ -55,6 +55,7 @@ function Group({ title, n, link = '', onLink = null, children, groupRef = null }
 }
 
 export function HomeUnread({ c, active }) {
+  const { t } = useT();
   const unread = boardUnread(roomsInSpace(c.rooms, c.space));
   const title = useRef(null);
   const list = useRef(null);
@@ -74,16 +75,17 @@ export function HomeUnread({ c, active }) {
   }, [active]);
   return (
     <div className="screen">
-      <Header title="안 읽은 것" titleRef={title} onBack={c.back} />
+      <Header title={t('nav.home.unread')} titleRef={title} onBack={c.back} />
       <div className="scroll list-scroll">
         {unread.length ? <ul ref={list} className="rows">{unread.map((r) => <RoomRow key={r.id} r={r} onOpen={open} />)}</ul>
-          : c.listState.loading ? <Skeleton rows={3} /> : <p className="sec-empty">안 읽은 것이 없어요.</p>}
+          : c.listState.loading ? <Skeleton rows={3} /> : <p className="sec-empty">{t('nav.home.noUnread')}</p>}
       </div>
     </div>
   );
 }
 
 export default function Home({ c, active = true, onOpenTask, onTab = () => {} }) {
+  const { t } = useT();
   const [searching, setSearching] = useState(false); // 맨 위 찾기창을 누르면 홈 위에 찾기 화면이 덮여요(아래 탭 막대는 그대로)
   useEffect(() => { if (!active) setSearching(false); }, [active]); // 다른 탭으로 가거나 다른 화면이 덮이면 찾기 덮개를 닫아요
   const approvals = useContext(ApprovalContext);
@@ -113,8 +115,8 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
   const workspaceApi = (method, path, body) => c.room.api(method, path, body);
   const workspaceCreated = async (_space, failures) => {
     await c.refreshAll();
-    if (failures.length) c.toast(`워크스페이스를 만들었어요. ${failures.length}명은 추가하지 못했어요.`, 'bad');
-    else c.toast('워크스페이스를 만들었어요.');
+    if (failures.length) c.toast(t('mobile.home.spaceCreatedPartial', { n: failures.length }), 'bad');
+    else c.toast(t('nav.app.spaceCreated'));
   };
   const switcher = (showSwitcher(c.spaces) || !!c.org?.me?.orgAdmin) && c.space ? <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={!!c.org?.me?.orgAdmin} userId={c.user?.id} api={workspaceApi} onCreated={workspaceCreated} /> : null;
   const open = (id) => c.openRoom(id);
@@ -124,37 +126,37 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
   const sections = {
     memo: c.user?.features?.memos === true ? <HomeMemo key={c.room.epoch} room={c.room} toast={c.toast} Group={Group} /> : null,
     agent: (
-      <Group title="에이전트" n={agentN} link="더 보기" onLink={() => onTab('ai')}>
-        {tasks.length ? <ul>{tasks.map(({ row }) => <TaskRow key={`t:${row.key}`} row={row} onOpen={onOpenTask} />)}</ul> : <p className="sec-empty">최근 작업이 없어요.</p>}
+      <Group title={t('nav.lists.agent')} n={agentN} link={t('nav.row.more')} onLink={() => onTab('ai')}>
+        {tasks.length ? <ul>{tasks.map(({ row }) => <TaskRow key={`t:${row.key}`} row={row} onOpen={onOpenTask} />)}</ul> : <p className="sec-empty">{t('home.board.noRecent')}</p>}
       </Group>
     ),
-    unread: <Group title="안 읽은 것" n={unread.length} link={unread.length > BOARD_MAX ? '더 보기' : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), '안 읽은 것이 없어요.')}</Group>,
-    channel: <Group title="채널" link="더 보기" onLink={() => onTab('channels')}>{rooms(channels, '참여한 채널이 없어요.')}</Group>,
-    dm: <Group title="다이렉트 메시지" link="더 보기" onLink={() => onTab('dms')}>{rooms(dms, '다이렉트 메시지가 없어요.')}</Group>,
+    unread: <Group title={t('nav.home.unread')} n={unread.length} link={unread.length > BOARD_MAX ? t('nav.row.more') : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), t('nav.home.noUnread'))}</Group>,
+    channel: <Group title={t('nav.lists.channel')} link={t('nav.row.more')} onLink={() => onTab('channels')}>{rooms(channels, t('home.board.noChannels'))}</Group>,
+    dm: <Group title={t('nav.lists.dm')} link={t('nav.row.more')} onLink={() => onTab('dms')}>{rooms(dms, t('home.board.noDms'))}</Group>,
     svcbot: svcOn ? <HomeSvcSection room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} Group={Group} onMore={(kind) => c.go('svcQueue', { kind })} onBot={(botId) => c.go('svcBot', { botId })} /> : null,
   };
   return (
     <div className="screen tab-screen home-screen">
-      {searching && <Search c={c} onClose={() => setSearching(false)} onTab={(t) => { setSearching(false); onTab(t); }} />}
-      <BigHead title="홈" right={<NoticeBell c={c} />} />
+      {searching && <Search c={c} onClose={() => setSearching(false)} onTab={(tab) => { setSearching(false); onTab(tab); }} />}
+      <BigHead title={t('nav.lists.home')} right={<NoticeBell c={c} />} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
-        <BigTitle title="홈" />
+        <BigTitle title={t('nav.lists.home')} />
         {switcher && <div className="home-wsrow">{switcher}</div>}
-        <button type="button" className="m-find" onClick={() => { haptic('tap'); setSearching(true); }}><Icon.Search size={18} /><span>무엇이든 묻거나 검색</span></button>
+        <button type="button" className="m-find" onClick={() => { haptic('tap'); setSearching(true); }}><Icon.Search size={18} /><span>{t('mobile.search.placeholder')}</span></button>
         {/* 숫자 카드는 누르면 그 대상으로 가요: 허용만 있으면 승인 목록, 질문만 있으면 질문 목록, 둘 다면 아래 묶음으로 내려가고, 없으면 에이전트 탭.
             안 읽은 메시지는 안 읽은 것 전체 목록으로. */}
         <div className="home-stat">
-          <button type="button" className="home-stat-c" aria-label={`기다리는 작업 ${waitN}개, 허용 ${asks.length}개, 질문 ${questions.length}개`} onClick={() => { haptic('tap'); openWaiting(); }}>
-            <small>기다리는 작업<Icon.Right size={13} /></small><b className="acc">{waitN}</b><span>{[asks.length ? `허용 ${asks.length}개` : '', questions.length ? `질문 ${questions.length}개` : ''].filter(Boolean).join(', ') || '없어요'}</span>
+          <button type="button" className="home-stat-c" aria-label={t('mobile.home.waitAria', { n: waitN, asks: asks.length, questions: questions.length })} onClick={() => { haptic('tap'); openWaiting(); }}>
+            <small>{t('mobile.home.waiting')}<Icon.Right size={13} /></small><b className="acc">{waitN}</b><span>{[asks.length ? t('mobile.home.allowN', { n: asks.length }) : '', questions.length ? t('home.board.wait.question', { n: questions.length }) : ''].filter(Boolean).join(', ') || t('mobile.home.none')}</span>
           </button>
           {/* 이 카드만 "DM": 숫자 카드 글은 두 줄을 넘지 않게 짧은 말(screenTerms 시험의 예외) */}
-          <button type="button" className="home-stat-c" aria-label={`안 읽은 메시지 ${stats.msgs}개, 채널 ${stats.channels}개, 다이렉트 메시지 ${stats.dms}개`} onClick={() => { haptic('tap'); c.go('homeUnread'); }}>
-            <small>안 읽은 메시지<Icon.Right size={13} /></small><b>{stats.msgs}</b><span>{`채널 ${stats.channels}개, DM ${stats.dms}개`}</span>
+          <button type="button" className="home-stat-c" aria-label={t('mobile.home.unreadAria', { msgs: stats.msgs, channels: stats.channels, dms: stats.dms })} onClick={() => { haptic('tap'); c.go('homeUnread'); }}>
+            <small>{t('home.board.cardUnread')}<Icon.Right size={13} /></small><b>{stats.msgs}</b><span>{t('mobile.home.unreadSplit', { channels: stats.channels, dms: stats.dms })}</span>
           </button>
         </div>
         {waitN > 0 && (
-          <Group title="답을 기다리는 작업" n={waitN} groupRef={waitRef} link={asks.length > 2 || questions.length > 3 ? '모두 보기' : ''} onLink={() => c.go(asks.length ? 'approvals' : 'questions')}>
+          <Group title={t('home.board.cardWait')} n={waitN} groupRef={waitRef} link={asks.length > 2 || questions.length > 3 ? t('home.board.viewAll') : ''} onLink={() => c.go(asks.length ? 'approvals' : 'questions')}>
             <ul>
               {asks.slice(0, 2).map((a) => {
                 const plain = !a.kind || a.kind === 'tool';
@@ -163,9 +165,9 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
                   <li key={`a:${a.id}`} className="home-ask">
                     <button type="button" className="home-ask-main" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
                       <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={20} /></span>
-                      <span className="task-text"><strong>{`${approvalRoomName(a) || '에이전트'} 작업 공간`}</strong><small>{[approvalQuestion(a), detail].filter(Boolean).join(' · ')}</small></span>
+                      <span className="task-text"><strong>{t('mobile.home.workArea', { name: approvalRoomName(a) || t('home.board.agentFallback') })}</strong><small>{[approvalQuestion(a), detail].filter(Boolean).join(' · ')}</small></span>
                     </button>
-                    {plain && <Busy className="btn primary small home-ask-allow" onClick={() => approvals.respond(a, 'once')}>허용</Busy>}
+                    {plain && <Busy className="btn primary small home-ask-allow" onClick={() => approvals.respond(a, 'once')}>{t('chat.approval.allow')}</Busy>}
                   </li>
                 );
               })}
@@ -173,7 +175,7 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
                 <li key={`q:${q.messageId}`}>
                   <button type="button" className="home-ask-main home-ask-q" onClick={() => { haptic('tap'); c.openRoom(q.roomId); }}>
                     <span className="task-approval-icon q" aria-hidden="true"><b className="home-q-mark">?</b></span>
-                    <span className="task-text"><strong>{q.title || q.body || q.preview || '질문'}</strong><small>질문 · {q.roomTitle || '채널'}</small></span>
+                    <span className="task-text"><strong>{q.title || q.body || q.preview || t('mobile.home.question')}</strong><small>{t('mobile.home.questionIn', { room: q.roomTitle || t('nav.lists.channel') })}</small></span>
                     <Icon.Right size={14} />
                   </button>
                 </li>

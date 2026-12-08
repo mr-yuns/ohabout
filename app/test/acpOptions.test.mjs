@@ -398,9 +398,9 @@ test('IPC 지킴: 대화의 에이전트와 다른 AI 의 설정은 받지 않�
   assert.doesNotMatch(main, /riskyAsk\[ai\] \|\|=/);
   assert.match(main, /allowRisky: \(agent, id, value\) => \(store\.get\('acpRiskyOk'\)\?\.\[agent\] \|\| \[\]\)\.includes\(`\$\{id\}=\$\{value\}`\)/);
   // 채널 범위(room:번호 = 작업 공간 세션)는 작업 공간 플랫폼과 대조(4단계, 봇 플랫폼과 따로)
-  assert.match(main, /const wsAi = orchestrator\.workspaceAi\(scope\.roomId\);[^\n]*\n  if \(wsAi && wsAi !== ai\) throw new Error\(`\$\{thisRoom\(roomStates\.get\(scope\.roomId\), '의'\)\} 작업 공간과 맞지 않는 설정이에요\.`\);/);
+  assert.match(main, /const wsAi = orchestrator\.workspaceAi\(scope\.roomId\);[^\n]*\n  if \(wsAi && wsAi !== ai\) throw localError\(t\('main\.app\.settingNotForWorkArea', \{ where: thisRoom\(roomStates\.get\(scope\.roomId\), '의', t\), kind: roomKind\(roomStates\.get\(scope\.roomId\)\) \}\)\);/);
   assert.equal((main.match(/acpScopeOk\(ai, scope\);/g) || []).length, 2);
-  assert.match(main, /if \(!answer\.ok\) throw Object\.assign\(new Error\('그 설정으로 바꾸지 않았어요\.'\), \{ code: 'cancelled' \}\);/);
+  assert.match(main, /if \(!answer\.ok\) throw Object\.assign\(localError\(t\('main\.app\.settingWasntChanged'\)\), \{ code: 'cancelled' \}\);/);
 });
 
 test('남의 글을 다루는 실행의 안전 계획: 모든 설정의 지금 값을 다시 보고, 확정하지 못하면 거절', async () => {

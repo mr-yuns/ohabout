@@ -1,3 +1,4 @@
+import { t as tNow } from '../../core/i18n/index.mjs';
 // 다시 알림: 고르는 시각과 보여 주는 말(화면이 씁니다). 저장과 알림은 메인(electron/reminders.mjs)이 합니다.
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -9,11 +10,11 @@ export function remindChoices(now = new Date()) {
   const toMonday = ((8 - now.getDay()) % 7) || 7; // 오늘이 월요일이어도 다음 주 월요일
   const monday = at9(new Date(now.getFullYear(), now.getMonth(), now.getDate() + toMonday));
   return [
-    { value: '20m', label: '20분 뒤', at: new Date(now.getTime() + 20 * 60e3) },
-    { value: '1h', label: '1시간 뒤', at: new Date(now.getTime() + 3600e3) },
-    { value: '3h', label: '3시간 뒤', at: new Date(now.getTime() + 3 * 3600e3) },
-    { value: 'tomorrow', label: '내일 오전 9시', at: tomorrow },
-    { value: 'monday', label: '다음 주 월요일 오전 9시', at: monday },
+    { value: '20m', get label() { return tNow('misc.remind.in20m'); }, at: new Date(now.getTime() + 20 * 60e3) },
+    { value: '1h', get label() { return tNow('misc.remind.in1h'); }, at: new Date(now.getTime() + 3600e3) },
+    { value: '3h', get label() { return tNow('misc.remind.in3h'); }, at: new Date(now.getTime() + 3 * 3600e3) },
+    { value: 'tomorrow', get label() { return tNow('misc.remind.tomorrow'); }, at: tomorrow },
+    { value: 'monday', get label() { return tNow('misc.remind.monday'); }, at: monday },
   ];
 }
 
@@ -35,9 +36,10 @@ export function remindWhen(at, now = new Date()) {
   if (Number.isNaN(d.getTime())) return '';
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(d) - day(now)) / 864e5);
-  const time = `${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}:${pad(d.getMinutes())}`;
-  const date = diff === 0 ? '오늘' : diff === 1 ? '내일' : `${d.getFullYear() === now.getFullYear() ? '' : `${d.getFullYear()}년 `}${d.getMonth() + 1}월 ${d.getDate()}일`;
-  return `${date} ${time}`;
+  return tNow('misc.remind.when', {
+    day: diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : 'date', year: d.getFullYear() === now.getFullYear() ? 0 : d.getFullYear(),
+    month: d.getMonth() + 1, date: d.getDate(), hour: d.getHours(), minute: pad(d.getMinutes()), at: d.getTime(),
+  });
 }
 
 /** 이 글에 건 다시 알림(없으면 null). 글 하나에는 하나만 걸리므로 방·글 번호로 찾습니다. */

@@ -2,6 +2,7 @@
 // 순수 모듈이에요(Electron·Node 내장 없음). 설정 읽기·쓰기는 ctx 로 받아요.
 // 아무 일도 사용자가 [적용]을 누르기 전에는 실행되지 않아요(실행은 호출하는 쪽 몫).
 import { cleanTheme, THEME_ACCENTS, THEME_MODES, keywordList, KEYWORD_MAX, KEYWORD_LEN } from './settings.mjs';
+import { t } from './i18n/index.mjs';
 
 // AI가 절대 건드리면 안 되는 보안·공유 설정 키(X 방식). 어떤 일도 이 키를 쓰지 않아요.
 export const X_PREF_KEYS = ['reviewBeforeShare', 'investigateWithMySettings', 'aiAutoAnswer', 'flowAutoJoin', 'remoteAi', 'remoteApprovals', 'limits', 'usageWarnAt', 'askAiNoticed'];
@@ -11,7 +12,9 @@ export const X_PREF_KEYS = ['reviewBeforeShare', 'investigateWithMySettings', 'a
 export const ASK_NOTICE_VERSION = 2;
 export const askNoticeKey = (agentId) => `${agentId}@${ASK_NOTICE_VERSION}`;
 
-export const ACCENT_LABEL = { blue: '파랑', indigo: '남색', violet: '보라', pink: '분홍', red: '빨강', orange: '주황', green: '초록', teal: '청록', mono: '무채색' };
+// 카드 글은 읽을 때 옮겨요(모듈을 불러올 때 t 를 부르지 않음).
+const ACCENT_IDS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono'];
+export const ACCENT_LABEL = Object.defineProperties({}, Object.fromEntries(ACCENT_IDS.map((id) => [id, { enumerable: true, get: () => t(`ai.card.accent.${id}`) }])));
 
 const KEYWORDS_PER_PROPOSAL = 5;
 const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -46,15 +49,15 @@ function keywordsProblem(prefs, words) {
   const fresh = words.filter((w) => !before.some((b) => b.toLowerCase() === w.toLowerCase()));
   if (before.length + fresh.length <= KEYWORD_MAX) return '';
   const room = Math.max(0, KEYWORD_MAX - before.length);
-  return `낱말 알림은 ${KEYWORD_MAX}개까지예요(지금 ${before.length}개라 ${room ? `${room}개만 더할 수 있어요` : '더 넣을 수 없어요'}). 설정 › 알림에서 지운 뒤 다시 해 주세요.`;
+  return t('ai.card.keywordsFull', { max: KEYWORD_MAX, now: before.length, room });
 }
 
 const onOff = (args) => (isObject(args) && typeof args.on === 'boolean' ? { on: args.on } : null);
 
 export const APP_ACTIONS = [
   {
-    id: 'notify.keywords.add', mode: 'D', area: 'notify', feature: { area: '5', name: '낱말 알림' },
-    about: '낱말 알림에 낱말을 더해요',
+    id: 'notify.keywords.add', mode: 'D', area: 'notify', feature: { area: '5', name: '낱말 알림' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+    about: '낱말 알림에 낱말을 더해요', // hangul-ok: AI-facing(list_actions 결과), 화면에 보이지 않음
     clean(args) {
       if (!isObject(args) || !Array.isArray(args.words)) return null;
       const words = [];
@@ -67,7 +70,7 @@ export const APP_ACTIONS = [
       }
       return words.length >= 1 && words.length <= KEYWORDS_PER_PROPOSAL ? { words } : null;
     },
-    summary: (args) => `${args.words.map((w) => `‘${w}’`).join('·')}가 들어간 메시지가 오면 알려요`,
+    summary: (args) => t('ai.card.keywordsAdd', { words: args.words }),
     problem: (args, prefs) => keywordsProblem(prefs, args.words),
     run: (args, ctx) => applyPatch((prefs) => {
       const problem = keywordsProblem(prefs, args.words);
@@ -77,34 +80,34 @@ export const APP_ACTIONS = [
     undo: undoPatch,
   },
   {
-    id: 'notify.dnd', mode: 'D', area: 'notify', feature: { area: '5', name: '방해 금지' },
-    about: '방해 금지를 켜거나 꺼요',
+    id: 'notify.dnd', mode: 'D', area: 'notify', feature: { area: '5', name: '방해 금지' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+    about: '방해 금지를 켜거나 꺼요', // hangul-ok: AI-facing(list_actions 결과), 화면에 보이지 않음
     clean: onOff,
-    summary: (args) => (args.on ? '방해 금지를 켜요. 알림 대신 Dock 숫자만 보여요' : '방해 금지를 꺼요'),
+    summary: (args) => t(args.on ? 'ai.card.dndOn' : 'ai.card.dndOff'),
     run: (args, ctx) => applyPatch((_, a) => ({ dnd: a.on }), args, ctx),
     undo: undoPatch,
   },
   {
-    id: 'notify.enabled', mode: 'D', area: 'notify', feature: { area: '5', name: '알림 켜기·끄기' },
-    about: '이 Mac의 알림을 켜거나 꺼요',
+    id: 'notify.enabled', mode: 'D', area: 'notify', feature: { area: '5', name: '알림 켜기·끄기' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+    about: '이 Mac의 알림을 켜거나 꺼요', // hangul-ok: AI-facing(list_actions 결과), 화면에 보이지 않음
     clean: onOff,
-    summary: (args) => (args.on ? '이 Mac의 알림을 켜요' : '이 Mac의 알림을 모두 꺼요'),
+    summary: (args) => t(args.on ? 'ai.card.notifyOn' : 'ai.card.notifyOff'),
     run: (args, ctx) => applyPatch((_, a) => ({ notifications: a.on }), args, ctx),
     undo: undoPatch,
   },
   {
-    id: 'appearance.mode', mode: 'D', area: 'appearance', feature: { area: '7', name: '밝게·어둡게 바꾸기' },
-    about: '화면 밝기를 바꿔요',
+    id: 'appearance.mode', mode: 'D', area: 'appearance', feature: { area: '7', name: '밝게·어둡게 바꾸기' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+    about: '화면 밝기를 바꿔요', // hangul-ok: AI-facing(list_actions 결과), 화면에 보이지 않음
     clean: (args) => (isObject(args) && THEME_MODES.includes(args.mode) ? { mode: args.mode } : null),
-    summary: (args) => (args.mode === 'dark' ? '화면을 어둡게 바꿔요' : args.mode === 'light' ? '화면을 밝게 바꿔요' : '화면 밝기를 Mac 설정에 맞춰요'),
+    summary: (args) => t(args.mode === 'dark' ? 'ai.card.modeDark' : args.mode === 'light' ? 'ai.card.modeLight' : 'ai.card.modeSystem'),
     run: (args, ctx) => applyPatch((prefs, a) => ({ theme: { ...cleanTheme(prefs.theme), mode: a.mode } }), args, ctx),
     undo: undoPatch,
   },
   {
-    id: 'appearance.accent', mode: 'D', area: 'appearance', feature: { area: '7', name: '강조색 바꾸기' },
-    about: '강조색을 바꿔요',
+    id: 'appearance.accent', mode: 'D', area: 'appearance', feature: { area: '7', name: '강조색 바꾸기' }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+    about: '강조색을 바꿔요', // hangul-ok: AI-facing(list_actions 결과), 화면에 보이지 않음
     clean: (args) => (isObject(args) && THEME_ACCENTS.includes(args.accent) && args.accent !== 'custom' ? { accent: args.accent } : null),
-    summary: (args) => `강조색을 ‘${ACCENT_LABEL[args.accent]}’ 색으로 바꿔요`,
+    summary: (args) => t('ai.card.accentTo', { color: ACCENT_LABEL[args.accent] }),
     run: (args, ctx) => applyPatch((prefs, a) => ({ theme: { ...cleanTheme(prefs.theme), accent: a.accent } }), args, ctx),
     undo: undoPatch,
   },
@@ -134,31 +137,31 @@ export const actionList = (area = null) => APP_ACTIONS.filter((a) => !area || a.
 // ── 화면 열기(B 방식): 사용자가 누르면 앱이 그 화면을 열기만 해요. 설정은 바꾸지 않아요. ──
 // 차례와 이름은 Settings.jsx 의 왼쪽 메뉴 그대로예요. need 는 그 탭이 보이는 조건이에요.
 export const SETTINGS_TABS = [
-  { id: 'account', label: '계정', need: null, feature: { area: '17', name: '설정 › 계정 탭 열기' } },
-  { id: 'connections', label: '연결', need: 'connectors', feature: { area: '17', name: '설정 › 연결 탭 열기' } },
-  { id: 'notify', label: '알림', need: null, feature: { area: '17', name: '설정 › 알림 탭 열기' } },
-  { id: 'appearance', label: '화면', need: null, feature: { area: '17', name: '설정 › 화면 탭 열기' } },
-  { id: 'bot', label: '봇', need: null, feature: { area: '17', name: '설정 › 봇 탭 열기' } },
-  { id: 'rules', label: '작업 공간', need: null, feature: { area: '17', name: '설정 › 작업 공간 탭 열기' } },
-  { id: 'ai', label: '에이전트 연결', need: null, feature: { area: '17', name: '설정 › 에이전트 연결 탭 열기' } },
-  { id: 'org', label: '회사', need: 'org', feature: { area: '17', name: '설정 › 회사 탭 열기' } },
-  { id: 'users', label: '사용자 관리', need: 'admin', feature: { area: '17', name: '설정 › 사용자 관리 탭 열기(관리자)' } },
-  { id: 'feedback', label: '개선 요청', need: 'admin', feature: { area: '17', name: '설정 › 개선 요청 탭(관리자)' } },
-  { id: 'moderation', label: '신고 관리', need: 'adminReports', feature: { area: '17', name: '설정 › 신고 관리(관리자)' } },
-  { id: 'blocked', label: '차단한 사용자', need: 'blocks', feature: { area: '17', name: '설정 › 차단한 사용자' } },
-  { id: 'reports', label: '내 신고', need: 'reports', feature: { area: '17', name: '설정 › 내 신고' } },
-  { id: 'about', label: '앱 정보', need: null, feature: { area: '17', name: '설정 › 앱 정보 탭 열기' } },
+  { id: 'account', get label() { return t('settings.nav.account'); }, need: null, feature: { area: '17', name: '설정 › 계정 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'connections', get label() { return t('settings.nav.connections'); }, need: 'connectors', feature: { area: '17', name: '설정 › 연결 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'notify', get label() { return t('settings.nav.notify'); }, need: null, feature: { area: '17', name: '설정 › 알림 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'appearance', get label() { return t('settings.nav.appearance'); }, need: null, feature: { area: '17', name: '설정 › 화면 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'bot', get label() { return t('settings.nav.bot'); }, need: null, feature: { area: '17', name: '설정 › 봇 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'rules', get label() { return t('settings.nav.rules'); }, need: null, feature: { area: '17', name: '설정 › 작업 공간 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'ai', get label() { return t('settings.nav.ai'); }, need: null, feature: { area: '17', name: '설정 › 에이전트 연결 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'org', get label() { return t('settings.nav.org'); }, need: 'org', feature: { area: '17', name: '설정 › 회사 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'users', get label() { return t('settings.nav.users'); }, need: 'admin', feature: { area: '17', name: '설정 › 사용자 관리 탭 열기(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'feedback', get label() { return t('settings.nav.feedback'); }, need: 'admin', feature: { area: '17', name: '설정 › 개선 요청 탭(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'moderation', get label() { return t('settings.nav.moderation'); }, need: 'adminReports', feature: { area: '17', name: '설정 › 신고 관리(관리자)' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'blocked', get label() { return t('settings.nav.blocked'); }, need: 'blocks', feature: { area: '17', name: '설정 › 차단한 사용자' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'reports', get label() { return t('settings.nav.reports'); }, need: 'reports', feature: { area: '17', name: '설정 › 내 신고' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'about', get label() { return t('settings.nav.about'); }, need: null, feature: { area: '17', name: '설정 › 앱 정보 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
 ];
 
 export const SCREENS = [
-  { id: 'home', menu: 'home', need: null, summary: '홈을 열어요', feature: { area: '7', name: '홈 열기' } },
-  { id: 'svcBots', menu: 'svcBots', need: null, summary: '서비스 봇 화면을 열어요', feature: { area: '7', name: '서비스 봇 화면 열기' } },
-  { id: 'help', menu: 'help', need: null, summary: '바로 가기와 사용법 창을 열어요', feature: { area: '7', name: '바로 가기와 사용법' } },
-  { id: 'replaySetup', menu: 'replaySetup', need: null, summary: '처음 설정을 다시 보여 줘요', feature: { area: '18', name: '처음 설정 다시 보기' } },
-  { id: 'newRoom', menu: 'newRoom', need: null, summary: '새 채널 만들기 창을 열어요', feature: { area: '1', name: '새 채널 만들기' } },
-  { id: 'newDm', menu: 'newDm', need: null, summary: '새 다이렉트 메시지 창을 열어요', feature: { area: '2', name: '새 다이렉트 메시지 열기' } },
-  { id: 'newTask', menu: 'newTask', need: null, summary: '새 작업 입력칸을 열어요', feature: { area: '9', name: '새 작업 시작' } },
-  ...SETTINGS_TABS.map((t) => ({ id: `settings.${t.id}`, tab: t.id, need: t.need, summary: `설정 › ${t.label} 화면을 열어요`, feature: t.feature })),
+  { id: 'home', menu: 'home', need: null, get summary() { return t('ai.card.screen.home'); }, feature: { area: '7', name: '홈 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'svcBots', menu: 'svcBots', need: null, get summary() { return t('ai.card.screen.svcBots'); }, feature: { area: '7', name: '서비스 봇 화면 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'help', menu: 'help', need: null, get summary() { return t('ai.card.screen.help'); }, feature: { area: '7', name: '바로 가기와 사용법' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'replaySetup', menu: 'replaySetup', need: null, get summary() { return t('ai.card.screen.replaySetup'); }, feature: { area: '18', name: '처음 설정 다시 보기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'newRoom', menu: 'newRoom', need: null, get summary() { return t('ai.card.screen.newRoom'); }, feature: { area: '1', name: '새 채널 만들기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'newDm', menu: 'newDm', need: null, get summary() { return t('ai.card.screen.newDm'); }, feature: { area: '2', name: '새 다이렉트 메시지 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'newTask', menu: 'newTask', need: null, get summary() { return t('ai.card.screen.newTask'); }, feature: { area: '9', name: '새 작업 시작' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  ...SETTINGS_TABS.map((tab) => ({ id: `settings.${tab.id}`, tab: tab.id, need: tab.need, get summary() { return t('ai.card.screenSettings', { label: tab.label }); }, feature: tab.feature })),
 ];
 
 /** 그 탭·화면을 이 사용자가 열 수 있는지. */

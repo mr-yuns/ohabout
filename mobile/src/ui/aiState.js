@@ -4,6 +4,7 @@
 //   · 폰에서 보내는 작은 그림(128KB) 확인
 import { approvalBannerText, approvalQuestion as sharedQuestion, approvalRoomName as sharedRoomName, approvalSubject as sharedSubject, botCardText, isBotCard, nestParts, runSummary } from '@app/lib/aiParts.js';
 export { botCardText, isBotCard };
+import { t as tNow } from '@core/i18n/index.mjs';
 import { agentLabel } from '@app/lib/format.js';
 import { roomPlace } from '@core/roomTerms.mjs';
 import { foreignRoomLabel } from '@core/flowStart.mjs';
@@ -21,16 +22,15 @@ export function rememberAgents(ais) {
   for (const a of ais || []) if (isAgentId(a?.id) && typeof a.name === 'string' && a.name.trim()) known[a.id] = a.name.trim();
 }
 // Mac 이 준 이름 → 앱의 플랫폼 목록(agentPlatforms.mjs, Mac 과 같은 이름) → '내 AI'
-export const aiName = (id, names = known) => (isAgentId(id) && agentLabel(id)) || names?.[id] || '작업 공간';
+export const aiName = (id, names = known) => (isAgentId(id) && agentLabel(id)) || names?.[id] || tNow('workspace.name');
 /** info.ais 에서 고르기·묶음 목록 만들기: [{ id, label }] */
 export const agentKinds = (ais) => (ais || []).filter((a) => isAgentId(a?.id))
-  .map((a) => ({ id: a.id, label: agentLabel(a.id) || (typeof a.name === 'string' && a.name.trim()) || '작업 공간' }));
+  .map((a) => ({ id: a.id, label: agentLabel(a.id) || (typeof a.name === 'string' && a.name.trim()) || tNow('workspace.name') }));
 // 아바타 색(tone-0…5): 모든 플랫폼이 같은 규칙. Claude 는 0, Codex 는 1(예전과 같음)이고, 나머지 플랫폼은 그 두 색과 겹치지 않게
 // 2…5 를 플랫폼 목록(agentPlatforms.mjs)의 차례로 돌려 써요. 목록에 없는 id 도 글자로 셈해 2…5 가운데 고정 색이에요.
 const TONE_AT = new Map([['claude', 0], ['codex', 1], ...AGENT_PLATFORMS.filter((p) => p.id !== 'claude' && p.id !== 'codex').map((p, i) => [p.id, 2 + (i % 4)])]);
 export const aiTone = (id) => TONE_AT.get(id) ?? 2 + ([...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % 4);
 export const IMAGE_MAX = 128 * 1024;
-export const IMAGE_TOO_BIG = '폰에서는 128KB 이하의 그림만 보낼 수 있어요.';
 // 지켜보기는 Mac이 30분 동안 기억합니다. 화면을 오래 열어 두면 그 전에 다시 지켜봅니다.
 export const REWATCH_MS = 20 * 60e3;
 
@@ -107,8 +107,8 @@ export function toolSummary(parts) {
   const running = tools.filter((p) => p.status === 'running');
   const pick = running.at(-1) || tools.at(-1) || null;
   const last = !pick ? null : pick.kind === 'diff'
-    ? { label: pick.created ? '파일 만들기' : '파일 수정', target: pick.file, status: pick.status, added: pick.added, removed: pick.removed }
-    : { label: pick.label || pick.tool || '도구', target: pick.target || '', status: pick.status };
+    ? { label: pick.created ? tNow('mobile.aiState.fileCreate') : tNow('chat.approval.tools.edit'), target: pick.file, status: pick.status, added: pick.added, removed: pick.removed }
+    : { label: pick.label || pick.tool || tNow('ai.parts.tool'), target: pick.target || '', status: pick.status };
   return { count: tools.length, last, running: running.length > 0, files: (parts || []).filter((p) => p.kind === 'diff').length };
 }
 
@@ -124,6 +124,12 @@ export function toolNote(parts) {
   return [s.label, ...s.tail.map((t) => t.text)].filter(Boolean).join(' · ');
 }
 
+/** toolNote 가 실패·거절·멈춤 꼬리를 달았는지(아이콘을 글자로 짐작하지 않게 구조로 알려 줌) */
+export function toolNoteBad(parts) {
+  const tools = (parts || []).filter((p) => p.kind === 'tool' || p.kind === 'diff').map((p) => (p.status === 'running' ? { ...p, status: 'done' } : p));
+  return tools.length > 0 && runSummary(nestParts(tools).top).tail.length > 0;
+}
+
 /**
  * Mac 이 알려 준 고를 수 있는 작업 폴더(remote.info 의 defaultFolder·folders, Mac 에서 이미 확인한 것만) → [{ value, label }].
  * 기본 작업 폴더는 ''(Mac 이 그때의 기본 폴더로 풀어요). 새 대화 시트와 작업 공간의 폴더 고르기가 같이 써요.
@@ -132,7 +138,7 @@ export function folderOptions(info) {
   const opts = [];
   // level: Mac 이 알려 준 위험 수준(folderLevels, ok 가 아닌 것만 옴, 3b 검토 G1). 작업 공간 폴더 고르기는 warn 폴더를 고를 수 없게 보여요.
   const level = (f) => (info?.folderLevels && typeof info.folderLevels[f] === 'string' ? info.folderLevels[f] : 'ok');
-  if (info?.defaultFolder) opts.push({ value: '', label: `${folderName(info.defaultFolder)} (기본)`, level: level(info.defaultFolder) });
+  if (info?.defaultFolder) opts.push({ value: '', label: tNow('mobile.aiState.defaultSuffix', { name: folderName(info.defaultFolder) }), level: level(info.defaultFolder) });
   for (const f of info?.folders || []) if (f !== info.defaultFolder) opts.push({ value: f, label: folderName(f), level: level(f) });
   return opts;
 }
@@ -161,23 +167,19 @@ export function folderShown(cwd) {
 
 /** 폰에서 보낼 그림인지 확인: 그림 종류이고 128KB 이하. 아니면 화면에 보일 까닭 */
 export function imageProblem(file) {
-  if (!file) return '그림을 선택하지 못했어요.';
-  if (!/^image\//.test(file.type || '')) return '폰에서는 그림만 보낼 수 있어요.';
-  if (file.size > IMAGE_MAX) return IMAGE_TOO_BIG;
+  if (!file) return tNow('mobile.aiState.noImage');
+  if (!/^image\//.test(file.type || '')) return tNow('mobile.aiState.imageOnly');
+  if (file.size > IMAGE_MAX) return tNow('mobile.aiState.imageTooBig');
   return '';
 }
 
 // ---------- 승인
 
-const MAC_ONLY = {
-  off: 'Mac 설정에서 "폰에서도 승인 받기"가 꺼져 있어요. 무엇을 하려는지는 Mac에서 확인해 주세요.',
-  form: '입력 칸을 채워야 하는 요청이라 Mac에서만 답할 수 있어요.',
-  long: '내용이 너무 길어 폰에서 다 보여 드릴 수 없어요. Mac에서 끝까지 확인하고 답해 주세요.',
-};
-export const macOnlyText = (why) => MAC_ONLY[why] || 'Mac에서 답해야 하는 요청이에요.';
+const MAC_ONLY = { off: 'mobile.aiState.macOnlyOff', form: 'mobile.aiState.macOnlyForm', long: 'mobile.aiState.macOnlyLong' };
+export const macOnlyText = (why) => tNow(MAC_ONLY[why] || 'mobile.aiState.macOnlyDefault');
 
-const TOOL_KO = { Bash: '명령 실행', Edit: '파일 수정', MultiEdit: '파일 수정', Write: '파일 쓰기', NotebookEdit: '노트북 수정', Read: '파일 읽기', Grep: '내용 검색', Glob: '파일 검색', WebFetch: '웹 페이지 읽기', WebSearch: '웹 검색', ExitPlanMode: '계획 승인' };
-export const toolName = (tool) => (TOOL_KO[tool] ? `${TOOL_KO[tool]} (${tool})` : tool || '도구');
+const TOOL_KEY = { Bash: 'bash', Edit: 'edit', MultiEdit: 'edit', Write: 'write', NotebookEdit: 'notebook', Read: 'read', Grep: 'grep', Glob: 'glob', WebFetch: 'webFetch', WebSearch: 'webSearch', ExitPlanMode: 'exitPlan' };
+export const toolName = (tool) => (TOOL_KEY[tool] ? `${tNow(`chat.approval.tools.${TOOL_KEY[tool]}`)} (${tool})` : tool || tNow('ai.parts.tool'));
 const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
 // ---------- 승인 제목·주어·알림 줄: Mac 과 같은 공용 함수(@app/lib/aiParts.js)를 씁니다(두 앱 공통 승인 표, 최종 검토 B4).
@@ -200,14 +202,14 @@ export const approvalQuestion = (a) => sharedQuestion(asMac(a));
 export function approvalTitle(a) {
   const title = approvalQuestion(a);
   if (isBotCard(a)) return { title, label: botCardText(a).label };
-  if (a?.kind === 'flowForeign') return { title, label: a.flow?.handoff ? '넘긴 요청' : '할 일' }; // 넘기기 차례(3b)는 같은 카드에 이름 줄만 다름
-  if (a?.kind === 'plan') return { title, label: '계획' };
+  if (a?.kind === 'flowForeign') return { title, label: tNow(a.flow?.handoff ? 'mobile.aiState.handoffReq' : 'chat.markdown.todo') }; // 넘기기 차례(3b)는 같은 카드에 이름 줄만 다름
+  if (a?.kind === 'plan') return { title, label: tNow('mobile.aiState.plan') };
   if (a?.kind === 'choice' || a?.kind === 'form') return { title, label: '' };
   // Claude 는 도구 이름(Bash·Edit…)으로, Codex·ACP 에이전트는 Mac 이 알려 준 종류(act: command·file)로 알아봅니다.
-  if (a?.tool === 'Bash' || a?.act === 'command') return { title, label: '실행할 명령' };
-  if (a?.tool === 'Write') return { title, label: a.diff ? '바뀌는 내용' : '쓸 내용' };
-  if (a?.act === 'file' || FILE_TOOLS.has(a?.tool)) return { title, label: a.diff ? '바뀌는 내용' : '수정할 내용' };
-  return { title, label: '보낼 내용' };
+  if (a?.tool === 'Bash' || a?.act === 'command') return { title, label: tNow('chat.approval.runCmd') };
+  if (a?.tool === 'Write') return { title, label: a.diff ? tNow('mobile.aiState.diffLabel') : tNow('chat.approval.writeContent') };
+  if (a?.act === 'file' || FILE_TOOLS.has(a?.tool)) return { title, label: a.diff ? tNow('mobile.aiState.diffLabel') : tNow('chat.approval.changes') };
+  return { title, label: tNow('chat.approval.sendContent') };
 }
 
 /** 요청이 온 대화의 이름("에이전트 · " 머리와 이름에 섞인 경로는 뗌, Mac 과 같은 규칙) */
@@ -222,7 +224,7 @@ export function approvalPlace(a, rooms = []) {
 }
 
 /** 승인 시트의 줄 이름(채널 · 다이렉트 메시지 · 작업) */
-export const approvalPlaceLabel = (a, rooms = []) => ({ channel: '채널', dm: '다이렉트 메시지', task: '작업', room: foreignRoomLabel(null) })[approvalPlace(a, rooms)];
+export const approvalPlaceLabel = (a, rooms = []) => ({ channel: tNow('mobile.aiState.placeChannel'), dm: tNow('mobile.aiState.placeDm'), task: tNow('solo.ui.task'), room: foreignRoomLabel(null, tNow) })[approvalPlace(a, rooms)];
 
 /** 어디서 온 요청인지: 에이전트 작업은 "‘…’", 채널은 "‘…’ 채널", 다이렉트 메시지는 "○○ 님과의 다이렉트 메시지"(앞에 에이전트 이름을 붙여 한 줄로 씀) */
 export function approvalWhere(a, rooms = []) {
@@ -231,18 +233,18 @@ export function approvalWhere(a, rooms = []) {
   if (place === 'dm') {
     const r = rooms.find((x) => x.id === Number(a.scope.roomId));
     const who = r?.title || name;
-    return who ? `${who} 님과의 다이렉트 메시지` : '다이렉트 메시지';
+    return who ? tNow('mobile.rooms.dmLabel', { title: who }) : tNow('mobile.aiState.placeDm');
   }
-  if (place === 'channel') return name ? `‘${name}’ 채널` : '채널';
-  if (place === 'room') return roomPlace(null, name);
-  return name ? `‘${name}’` : '에이전트 작업';
+  if (place === 'channel') return name ? tNow('mobile.aiState.channelOf', { name }) : tNow('mobile.aiState.placeChannel');
+  if (place === 'room') return roomPlace(null, name, '', tNow);
+  return name ? `‘${name}’` : tNow('solo.agentTask');
 }
 
 /** 위쪽 알림 줄의 글: "Claude Code가 승인을 기다려요 (2건) · ‘대화 제목’"(Mac 띠와 같은 글. 길면 화면이 한 줄로 줄임) */
 export const approvalStripText = (list) => approvalBannerText((list || []).map(asMac), null);
 
 // Mac 이 요약 끝에 붙이는 줄 수("… 바꿔요 (2줄).")는 빼요. 줄 수는 내용 칸 머리("쓸 내용 · 2줄")에 한 번만 보여요(G16).
-export const approvalSummary = (a) => String(a?.summary || '').replace(/\s*\(\d+줄\)(?=\.?\s*$)/, '').trim();
+export const approvalSummary = (a) => String(a?.summary || '').replace(/\s*\(\d+줄\)(?=\.?\s*$)/, '').trim(); // hangul-ok: strips the ko line count the Mac appends (Mac text is translated in Phase 4)
 
 /**
  * 내용 칸 머리의 줄 수: 실제로 쓸 본문 기준. Mac 은 Write 의 내용 앞에 "파일: 경로" 줄과 빈 줄을 붙여 보내고 lines 도 그것까지 세어,
@@ -250,7 +252,7 @@ export const approvalSummary = (a) => String(a?.summary || '').replace(/\s*\(\d+
  */
 export function approvalLines(a) {
   const text = String(a?.detail || '');
-  const head = /^파일: [^\n]*\n\n/.test(text) ? 2 : 0;
+  const head = a?.headLines === 2 || /^파일: [^\n]*\n\n/.test(text) ? 2 : 0; // hangul-ok: legacy fallback (older Mac sends no headLines; the field is checked first)
   const all = Number(a?.lines) > 0 ? Number(a.lines) : text.split('\n').length;
   return Math.max(1, all - head);
 }
@@ -289,4 +291,4 @@ export const stripApprovals = (list, topKey = '') => (list || []).filter((a) => 
 
 /** 카드 요약: 줄이 12줄을 넘는 요청은 Mac 이 준 요약 대신 고정 글(카드에 보이지 않는 부분이 있어 내용 시트에서 확인) */
 export const CARD_LINES = 12;
-export const approvalCardSummary = (a) => (approvalLines(a) > CARD_LINES ? `내용이 ${approvalLines(a)}줄로 길어요. 자세히 보기에서 끝까지 확인한 뒤 허용해요.` : approvalSummary(a));
+export const approvalCardSummary = (a) => (approvalLines(a) > CARD_LINES ? tNow('mobile.aiState.longCard', { n: approvalLines(a) }) : approvalSummary(a));

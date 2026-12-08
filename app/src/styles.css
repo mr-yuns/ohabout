@@ -270,7 +270,7 @@ input[type="checkbox"], input[type="radio"] {
 .input.area { height: 104px; padding: 10px 11px; resize: none; line-height: 1.55; }
 .readonly { height: var(--h-input); display: flex; align-items: center; padding: 0 11px; border-radius: var(--r-md); background: var(--hover-soft); border: 1px solid var(--line-soft); color: var(--sub); user-select: text; }
 
-.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 8px; min-width: 0; }
 .seg-item {
   display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; min-height: var(--h-input); padding: 7px 12px;
   border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line-strong);
@@ -280,7 +280,7 @@ input[type="checkbox"], input[type="radio"] {
 .seg-item:enabled:hover { border-color: var(--muted); }
 .seg-item.on { border-color: var(--accent); background: var(--accent-bg); }
 .seg-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.seg-label { min-width: 0; font-size: var(--fs-md); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 긴 이름은 칸 안에서 말줄임 */
+.seg-label { min-width: min-content; font-size: var(--fs-md); font-weight: 500; overflow-wrap: break-word; line-height: 1.25; } /* 긴 이름은 칸 안에서 두 줄까지 줄바꿈 */
 .seg-item.on .seg-label { color: var(--accent-ink); }
 .seg-desc { font-size: var(--fs-sm); color: var(--sub); line-height: 1.4; }
 .seg-status { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-sm); color: var(--sub); }
@@ -996,6 +996,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .menu-item.two-line { min-height: 44px; padding-block: 4px; }
 .menu-item.two-line .mi-label { display: flex; flex-direction: column; gap: 1px; line-height: 1.3; }
 .mi-name, .mi-sub-line { overflow: hidden; text-overflow: ellipsis; }
+.mi-sub-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 .mi-sub-line { font-size: var(--fs-xs); color: var(--sub); }
 .menu-empty { padding: 6px 8px 8px; font-size: var(--fs-sm); color: var(--sub); }
 
@@ -1831,6 +1832,8 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .bot-usage-n { flex: none; font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태): 플랫폼 · 상태 · [안전 실행 확인] */
 .isolation-row .set-title-wrap, .isolation-row > .set-title { flex: 1; min-width: 0; }
+.isolation-row > .isolation-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; }
+.isolation-row:has(.set-row-desc) > .isolation-icon { align-self: flex-start; margin-top: 1px; }
 .isolation-state { flex: none; font-size: var(--fs-sm); color: var(--sub); white-space: nowrap; }
 .isolation-state.ok { color: var(--ok-ink, var(--sub)); font-weight: 600; }
 .isolation-state.failed, .isolation-state.stale { color: var(--warn-ink); font-weight: 600; }
@@ -2146,6 +2149,7 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .ctx-ring[aria-busy="true"] svg { opacity: .5; } /* 사용량을 읽는 동안: 깜빡이지 않고 흐리게만 */
 .ctx-menu-line { display: flex; align-items: center; gap: 6px; margin: 0; padding: 2px 10px 6px; font-size: var(--fs-sm); color: var(--ink-2); }
 .ctx-menu-line.limit.danger { color: var(--danger-ink); }
+.ctx-menu-line.hint { color: var(--sub); }
 /* ⌃R 지난 요청 검색: "/" 목록 자리에 검색 칸 한 줄과 지난 요청(두 줄까지) */
 .ai-history { width: min(420px, calc(100% - 16px)); }
 .hist-search { display: flex; align-items: center; gap: 6px; height: var(--h-sm); padding: 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--muted); }
@@ -2174,7 +2178,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 /* 제목: 두 줄이 되면 비슷한 길이로 */
 .empty h2, .auth-head h1, .notice-text b, .modal-head h1 { text-wrap: balance; }
 /* 단추·탭·칩 글자는 줄바꿈하지 않습니다. */
-.set-tab, .seg-label, .side-action > span, .head-btn, .tool-btn, .menu-done, .pw-toggle, .strip-btn, .stage-chip, .new-pill, .link-btn, .quiet-row, .pending-row > span { white-space: nowrap; }
+.set-tab, .side-action > span, .head-btn, .tool-btn, .menu-done, .pw-toggle, .strip-btn, .stage-chip, .new-pill, .link-btn, .quiet-row, .pending-row > span { white-space: nowrap; }
 
 .modal.confirm .modal-foot { padding: 14px 20px 16px; }
 .modal.confirm .modal-foot .btn { height: var(--h-md); font-size: var(--fs-md); }

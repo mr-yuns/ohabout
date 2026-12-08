@@ -1,10 +1,12 @@
 // ! 셸 모드(#3): 셸 명령 판정·출력 상한·다음 요청에 붙이는 맥락, 실제 셸 실행(임시 폴더에서 무해한 명령), 조정부의 줄·기록·맥락 넘기기, 화면 연결
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
+import { setLocale } from '../core/i18n/index.mjs';
 import { shellCommandOf, clipShell, outputCollector, shellStatus, shellContext, withShellContext, runShell, SHELL_NOTES } from '../electron/ai/shell.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
@@ -132,7 +134,8 @@ test('조정부: 명령이 비면 막고, 실행 중 멈추면 멈춤으로 남�
 test('화면·IPC 연결: 입력칸 셸 모드(테두리·자리 글·나가기 키), 셸 줄, 채널·홈 통로', () => {
   const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   assert.match(chat, /composer\$\{[^}]*\}\$\{[^}]*\}\$\{shellMode \? ' shell' : ''\}/);
-  assert.match(chat, /SHELL_PLACEHOLDER = '실행할 명령 · 이 작업의 폴더에서 바로 실행해요'/);
+  assert.match(chat, /shellPlaceholder = \(\) => coreT\('ai\.chat\.shellPlaceholder'\)/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/ai.mjs', import.meta.url), 'utf8'), /shellPlaceholder: '실행할 명령 · 이 작업의 폴더에서 바로 실행해요'/);
   assert.match(chat, /e\.key === 'Escape' \|\| e\.key === 'Backspace' \|\| \(e\.ctrlKey && e\.code === 'KeyU'\)/);
   assert.match(chat, /e\.type === 'shell'/);
   const backend = readFileSync(new URL('../src/lib/aiBackend.js', import.meta.url), 'utf8');
@@ -200,4 +203,19 @@ test('재시작한 채널에 실제로 전송할 출력이 없으면 예전 대�
   const { orch, disk } = startOrch({});
   for (const attach of ['sending','retry','next','thread','sent']) disk.logs.appendLog(1,{type:'shell',attach,output:'결과'});
   assert.deepEqual(orch.shellAttachmentLog(1).map(e=>e.attach),['unknown','omitted','omitted','thread','sent']);
+});
+
+// 3.3d 항목 6: 앱이 영어여도 다음 요청에 붙는 셸 맥락(모델이 읽음)의 줄임 표시는 한국어, 화면의 셸 줄은 영어
+test('조정부: 영어 앱에서도 모델이 읽는 셸 맥락의 줄임 표시는 한국어이고 화면 줄은 영어', async () => {
+  setLocale('en');
+  try {
+    const { orch, logs, prompts, disk } = startOrch({ runners: { shell: async () => ({ output: 'x'.repeat(20000), exitCode: 0 }) } });
+    await orch.shell(1, 'cat big', async () => ({ ai: 'claude', cwd: disk.store.room(1).folder, threadId: '' }));
+    const done = logs.filter((e) => e.type === 'shell').at(-1);
+    assert.match(done.output, /\n… \(12,000 characters omitted\) …\n/);
+    assert.doesNotMatch(done.output, /[가-힣]/);
+    orch.chat(1, 'check it');
+    await until(() => prompts.length === 1);
+    assert.match(prompts[0], /… \(12,000자 생략\) …/); // hangul-ok: the model-facing marker stays Korean
+  } finally { setLocale('ko'); }
 });

@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const home = read('src/components/Home.jsx');
 const desk = read('src/components/SessionDesk.jsx');
 const term = read('src/components/TerminalView.jsx');
@@ -23,7 +24,7 @@ test('머리 줄의 선택 요청은 한 번만, 좁은 창의 자동 닫힘은 
   assert.match(home, /useEffect\(\(\) => \{ if \(!narrowRef\.current\) setListOpenState\(listOpenPref\); \}, \[listOpenPref\]\);/);
   assert.match(home, /useListMotion\(listOpen, !narrow && \(active \|\| \(!!listSlot && listShown\)\)\)/);
   assert.doesNotMatch(home, /home:listOpen|readListOpen|writeListOpen/);
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /listOpenPref=\{!sideHidden\} onListOpenPref=\{setListShown\} active=\{!!homeShown\}/);
   // 막대 단추는 둘째 칸 목록만 바꾸고, 접혀 있으면 펼침(한 작업 공간: 오른쪽 작업 공간·포커스는 그대로)
   assert.match(app, /actWork\(\{ type: 'list', list: next \}\);\n\s+if \(sideHidden && expand && next !== 'home'\) toggleSidebar\(\);/);
@@ -69,7 +70,7 @@ test('분할한 칸에서는 그 칸의 폭으로 대화 정보 칸을 붙일지
 test('터미널: 쓰는 중에 끝나면 탭에 종료됨·같은 자리에서 새로 열기, 바탕의 자투리도 터미널 색, 탭을 닫으면 입력으로 포커스', () => {
   assert.match(term, /setEnded\(true\);\n      exitedRef\.current\?\.\(id\);/);
   assert.match(term, /\{ended && onReopen && <button type="button" className="btn sm terminal-reopen" data-terminal-reopen onClick=\{onReopen\}>/);
-  assert.match(desk, /tab\.kind === 'terminal' && exited\.has\(tab\.id\) \? `\$\{deskTabName\(tab, tabs, null\)\} · 종료됨`/);
+  assert.match(desk, /tab\.kind === 'terminal' && exited\.has\(tab\.id\) \? '\{label\} · 종료됨'/);
   assert.match(desk, /onExited=\{markExited\} onReopen=\{\(\) => desk\.reopen\(tab\)\}/);
   // × 단추와 탭의 Delete 가 같은 닫기(닫은 뒤 입력으로 포커스)를 씀
   assert.match(desk, /const closeTab = id => Promise\.resolve\(desk\.close\(id\)\)\.then\(focusDeskInput\);/);

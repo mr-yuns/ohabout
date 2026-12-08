@@ -1,6 +1,7 @@
 // 대화 안 찾기(#5a, ⌘F): 내 AI 창·홈 대화의 지금 보이는 기록에서 찾을 말을 찾습니다(Codex 앱의 ⌘F, 브라우저의 페이지 찾기처럼).
 // 접힌 칸(생각·도구·고친 파일)도 찾고, 찾는 말이 든 칸은 찾는 동안 펼쳐 보입니다(partMatches). 강조와 이동은 화면이 글자 노드에서 합니다(findRanges).
 // 순수 함수는 test/chatFind.test.mjs 가 봅니다.
+import { t } from '../../core/i18n/index.mjs';
 
 const fold = (s) => String(s ?? '').toLowerCase();
 
@@ -71,4 +72,4 @@ export function findRanges(root, query, { skip = () => false, doc = typeof docum
 }
 
 /** 찾기 줄의 개수 글: "3/12", 없으면 "0개" */
-export const findCount = (cur, n) => (n ? `${cur + 1}/${n}` : '0개');
+export const findCount = (cur, n) => (n ? `${cur + 1}/${n}` : t('chat.find.none'));

@@ -3,12 +3,14 @@
 // 채움 위 글자는 4.5:1, 채움은 바탕과 3:1 이 되도록 색의 밝기만 조금 옮기고, 옮겼으면 adjusted 로 알립니다.
 // 기준 바탕 값은 tokens.css 의 --bg · --surface · --ink · --on-ink 와 같아야 합니다(test/accent.test.mjs 가 봄).
 export const ACCENT_PRESETS = Object.freeze([
+  // hangul-ok-start: 옛 한국어 이름표(데이터): 화면은 settings.accent.* 사전으로 그려요(test/accent.test.mjs 가 이 값을 지켜요)
   { value: 'blue', label: '파랑' }, { value: 'indigo', label: '남색' }, { value: 'violet', label: '보라' },
   { value: 'pink', label: '핑크' }, { value: 'red', label: '빨강' }, { value: 'orange', label: '주황' },
   { value: 'green', label: '초록' }, { value: 'teal', label: '청록' }, { value: 'mono', label: '흑연' },
+  // hangul-ok-end
 ]);
-export const ACCENT_CUSTOM_LABEL = '직접 고르기';
-export const ACCENT_ADJUSTED_NOTE = '읽기 쉽게 조금 조정했어요';
+export const ACCENT_CUSTOM_LABEL = '직접 고르기'; // hangul-ok: 옛 한국어 이름표(데이터): 화면은 settings.accent.* 사전으로 그려요(test/accent.test.mjs 가 이 값을 지켜요)
+export const ACCENT_ADJUSTED_NOTE = '읽기 쉽게 조금 조정했어요'; // hangul-ok: 옛 한국어 이름표(데이터): 화면은 settings.accent.* 사전으로 그려요(test/accent.test.mjs 가 이 값을 지켜요)
 export const DEFAULT_CUSTOM_ACCENT = '#8a5a2b';
 export const ACCENT_BASE = Object.freeze({
   light: Object.freeze({ bg: '#fdfbf7', card: '#fdfbf7', ink: '#1f1b16', on: '#fffdf9' }),

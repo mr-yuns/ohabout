@@ -1,3 +1,4 @@
+import { t } from '../../core/i18n/index.mjs';
 // 방 메뉴(⋯) 맨 아래의 "나가기" 자리에 무엇을 보일지와 방 삭제 확인 창의 글(시험: test/roomExit.test.mjs).
 //   · 1:1 대화: "대화 나가기"(대화는 남고 내 화면의 이전 대화만 지움)
 //   · 방의 구성원이 나 혼자: "방 삭제하기"(마지막 구성원은 나갈 수 없어, 나가기 대신 삭제를 보임). 보관된 방도 같습니다.
@@ -23,10 +24,10 @@ export function roomExitAction(info) {
  * 방 삭제 확인 창의 글: 질문 한 줄 + 설명 한 줄.
  * last: "방 나가기"를 눌렀는데 그사이 혼자 남아 방 서버가 거절한 경우(last_member). 나가기가 경고 없이 삭제가 되지 않게 까닭과 삭제 경고를 함께 보이며 다시 묻습니다.
  */
-export const deleteRoomAsk = (title, { last = false } = {}) => `‘${title || '이'}’ 채널을 삭제할까요?\n${last ? '마지막 구성원이라 나갈 수 없어요.\n' : ''}채널과 파일이 모두 삭제되고 되돌릴 수 없어요.`;
+export const deleteRoomAsk = (title, { last = false } = {}) => t('room.delete.ask', { title: title || '', last });
 
 /** 삭제하려는 사이 다른 구성원이 들어와 방 서버가 거절했을 때(has_members)의 알림 */
-export const DELETE_HAS_MEMBERS = '다른 구성원이 있어 삭제할 수 없어요.';
+export const deleteHasMembers = () => t('room.delete.hasMembers');
 
 /**
  * 구성원이 들어오거나 나갔다는 알림(member.changed)을 받은 방의, 목록 줄에 둘 구성원 수.

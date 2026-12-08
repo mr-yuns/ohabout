@@ -76,7 +76,7 @@ export function botCodexConfig(text) {
     } else if (keep) tables.push(line.trim());
   }
   return [
-    '# ohabout 서비스 봇 전용 Codex 설정(앱이 실행마다 다시 써요). 내 ~/.codex/config.toml 에서 모델·공급자 칸만 옮겼어요.',
+    '# ohabout 서비스 봇 전용 Codex 설정(앱이 실행마다 다시 써요). 내 ~/.codex/config.toml 에서 모델·공급자 칸만 옮겼어요.', // hangul-ok: comment in a config file written to disk
     ...head,
     'notify = []',
     'mcp_servers = {}',

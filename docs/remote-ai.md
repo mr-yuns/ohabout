@@ -63,7 +63,7 @@
 
 | op | args | value | Mac 에서 타는 경로 |
 |---|---|---|---|
-| `info` | — | `{ device, ais:[{ id:'claude'|'codex', connected, ok, choices? }], folders, defaultFolder, approvals, agentSessionModels }` choices: 그 에이전트의 모델 `[{ id, name }]`(50개까지). ACP 에이전트(연결한 것만, `name` 포함)는 Mac 이 마지막으로 받은 목록이고, 아직 없으면 빈 목록입니다([ACP 에이전트 연결](ACP.md)) | `checkAi`, 최근 폴더 중 이 Mac 에서 확인받은 것 |
+| `info` | — | `{ device, ais:[{ id:'claude'|'codex', connected, ok, available?, login?, choices? }], folders, defaultFolder, approvals, agentSessionModels }` available·login: 설정 › 에이전트 연결의 상태 알약과 같은 상태(설치됨 여부·로그인 'needed'|'unknown', 옛 Mac 은 없음, 폰의 설정 › 연결이 읽기 전용으로 보임). choices: 그 에이전트의 모델 `[{ id, name }]`(50개까지). ACP 에이전트(연결한 것만, `name` 포함)는 Mac 이 마지막으로 받은 목록이고, 아직 없으면 빈 목록입니다([ACP 에이전트 연결](ACP.md)) | `checkAi`, 최근 폴더 중 이 Mac 에서 확인받은 것 |
 | `solo.list` | — | `{ rows:[{ key, ai, name, cwd, at, busy?, pinned?, unread?, fresh?, locked?, home? }] }` (채널에 묶인 대화·보관한 대화는 뺌, 세션 번호 없음) | `solo.list({cached:true})` |
 | `solo.history` | `{ key, cursor? }` | `{ entries, cursor }` 플랫폼에 남은 지난 대화(한 쪽) | `solo.history` |
 | `solo.start` | `{ ai, folder, model? }` ai: `claude`·`codex`, folder: 경로·`''`(기본 작업 폴더) | `{ key }` | `remoteFolder` 확인 → `solo.create` |

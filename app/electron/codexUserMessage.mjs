@@ -37,7 +37,7 @@ export function codexUserMessage(item, { id, turnId, cwd, onImage }) {
     // 로컬 경로는 정확히 일치시킵니다. 경로가 없는 인라인 이미지는 첨부 목록 순서를 따릅니다.
     let file = descriptors.find(f => !f.block && (path ? f.path === path : f.image && !localPaths.has(f.path)));
     if (!file) {
-      file = { name: path ? path.split(/[\\/]/).pop() || '이미지' : `이미지 ${index + 1}`, path };
+      file = { name: path ? path.split(/[\\/]/).pop() || '이미지' : `이미지 ${index + 1}`, path }; // hangul-ok: AI-facing attachment label
       descriptors.push(file);
     }
     file.block = image;

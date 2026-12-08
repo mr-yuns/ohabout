@@ -45,7 +45,7 @@ export function trustedWorkerUrl(url, tt = globalThis.trustedTypes) {
       const here = globalThis.location;
       // 같은 곳(스킴·호스트)만 비교해요. capacitor:// 같은 자체 스킴은 URL 의 origin 이 'null' 일 수 있어서 origin 으로 비교하지 않아요.
       if (here && u.protocol === here.protocol && u.host === here.host && WORKER_PATH_RE.test(u.pathname)) return s;
-      throw new TypeError('허용하지 않은 일꾼 주소예요.');
+      throw new TypeError('허용하지 않은 일꾼 주소예요.'); // hangul-ok: developer error, never shown
     },
   });
   return ttPolicy.createScriptURL(href);
@@ -80,7 +80,7 @@ function getWorker() {
  * @returns {Promise<any>}
  */
 export function runGameWork(kind, arg) {
-  if (!LOCAL[kind]) return Promise.reject(new Error(`알 수 없는 일: ${kind}`));
+  if (!LOCAL[kind]) return Promise.reject(new Error(`알 수 없는 일: ${kind}`)); // hangul-ok: developer error, never shown
   const w = getWorker();
   if (!w) return runHere(kind, arg);
   return new Promise((resolve, reject) => {

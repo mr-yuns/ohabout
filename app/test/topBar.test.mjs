@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { topBarCols, paletteBox, PALETTE_TOP, TB_CMD_MIN, TB_BELL } from '../src/lib/topBar.js';
 import { SIDEBAR_W, RAIL_W, TOP_H } from '../src/lib/layout.js';
 import { canPair } from '../src/lib/workspace.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('칸 자리(1176 창): 워크스페이스 칸 96~304, 입력창 칸 312~1114, 종 칸 1122~1168', () => {
   const c = topBarCols(SIDEBAR_W, 1176);
@@ -98,7 +99,7 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   const bell = read('src/components/AlertsBell.jsx');
   assert.match(bell, /export const ALERTS_W = 400;/);
   assert.match(bell, /className=\{`tb-bell glass chrome\$\{anchor \? ' open' : ''\}`\} aria-label=\{named\} aria-describedby=\{id\} aria-haspopup="dialog" aria-expanded=\{!!anchor\}/);
-  assert.match(bell, /const named = count > 0 \? `알림 · 처리할 알림 \$\{shown\}` : '알림';/);
+  assert.match(bell, /const named = count > 0 \? '알림 · 처리할 알림 \{n\}' : '알림';/);
   assert.match(bell, /right: Math\.round\(window\.innerWidth - fresh\.right\)/); // 오른쪽 끝 = 종 오른쪽 끝
   assert.match(bell, /top: Math\.round\(fresh\.bottom \+ ALERTS_GAP\)/);
   assert.match(bell, /<AlertsList \{\.\.\.list\} \/>/);
@@ -128,16 +129,16 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
 
 test('찾기 창 할 수 있는 일: ACTIONS 의 키와 App 의 searchActions 가 짝이고, 키캡은 실제 메뉴 단축키와 같음(⌘N·⌘⇧N·⌘,·⌘⇧L)', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
-  const ids = [...pal.matchAll(/\{ id: '(\w+)', label: '[^']+', kw: '[^']+', Ic: Icon\.\w+(?:, keys: '([^']+)')? \}/g)];
+  const ids = [...pal.matchAll(/action\('(\w+)', Icon\.\w+(?:, '([^']+)')?\)/g)];
   assert.deepEqual(ids.map((m) => m[1]), ['newRoom', 'newTask', 'dm', 'theme', 'settings']);
   const app = read('src/App.jsx');
   const block = app.slice(app.indexOf('const searchActions = {'), app.indexOf('function openSearchResult'));
   for (const [, id] of ids) assert.match(block, new RegExp(`\\b${id}:`), `searchActions.${id}`);
-  const menu = read('electron/main.mjs');
+  const menu = read('electron/menuTemplate.mjs');
   const accel = { '⌘N': 'CmdOrCtrl+N', '⌘⇧N': 'CmdOrCtrl+Shift+N', '⌘,': 'CmdOrCtrl+,', '⌘⇧L': 'CmdOrCtrl+Shift+L' };
   for (const [, , keys] of ids) if (keys) assert.ok(menu.includes(`accelerator: '${accel[keys]}'`), keys);
-  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+N', click: \(\) => send\('menu:command', 'newTask'\)/);
-  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+L', click: \(\) => send\('menu:command', 'theme'\)/);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+N', click: command\('newTask'\)/);
+  assert.match(menu, /accelerator: 'CmdOrCtrl\+Shift\+L', click: command\('theme'\)/);
   assert.equal(menu.match(/accelerator: 'CmdOrCtrl\+Shift\+[NL]'/g).length, 2); // 다른 단축키와 겹치지 않음
   assert.match(app, /if \(cmd === 'newTask'\) newTaskRef\.current\?\.\(\);/);
   assert.match(app, /if \(cmd === 'theme'\) toggleLookRef\.current\?\.\(\);/);

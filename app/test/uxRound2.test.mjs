@@ -7,23 +7,26 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { profileLines, profilePerson } from '../src/lib/members.js';
+import { readKoSource } from './koSource.mjs';
+import { readFileSync } from 'node:fs';
+import { createI18n } from '../core/i18n/index.mjs';
 
-const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).map(String).filter((n) => /\.(jsx?|mjs|cjs)$/.test(n)).map((n) => `${dir}/${n}`);
 
 test('보관된 방의 내 AI 선택 창: AI·역할 칸을 막고 까닭을 한 줄로 알림(방 서버가 받지 않는 변경을 보내지 않음)', () => {
   const setup = read('src/components/AiSetup.jsx');
-  assert.match(setup, /export const ARCHIVED_NOTE = '보관한 채널이라 봇 플랫폼과 역할을 바꿀 수 없어요\.';/);
+  assert.match(setup, /export const archivedNote = \(\) => '보관한 채널이라 봇 플랫폼과 역할을 바꿀 수 없어요\.';/);
   assert.match(setup, /const archived = !!room\.archived;/);
   assert.match(setup, /if \(next === ai \|\| saving \|\| archived\) return;/); // AI 저장을 보내지 않음
   assert.match(setup, /if \(next === savedRole\.current \|\| archived\) return;/); // 역할 저장을 보내지 않음
   assert.equal((setup.match(/disabled=\{saving \|\| archived \|\|/g) || []).length, 1); // '안 씀' 줄
   assert.match(setup, /disabled=\{saving \|\| !!blocked \|\|/); // Claude·Codex 줄(AiRows: 보관된 채널은 blocked 로)
-  assert.match(setup, /blocked=\{archived \? ARCHIVED_NOTE : ''\}/);
-  assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} disabled=\{archived\}/);
+  assert.match(setup, /blocked=\{archived \? archivedNote\(\) : ''\}/);
+  assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{archived\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
   assert.match(setup, /\{blocked && <div className="menu-label ai-switch-note">\{blocked\}<\/div>\}/);
   const chips = read('src/dialogs/RoomDialogs.jsx');
-  assert.match(chips, /export function ChipChoice\(\{ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false \}\)/);
+  assert.match(chips, /export function ChipChoice\(\{ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false, labelOf = \(p\) => p \}\)/);
   assert.equal((chips.slice(chips.indexOf('export function ChipChoice'), chips.indexOf('// 이름·메일·직무로 사람을 찾습니다')).match(/disabled=\{disabled\}/g) || []).length, 3);
   assert.match(read('src/styles.css'), /\.choice:disabled, \.choice-input:disabled \{ opacity: \.45; cursor: not-allowed; \}/);
 });
@@ -34,7 +37,8 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   assert.deepEqual(files.filter((f) => /‘내 역할과 AI’에서|‘내 AI’ 창에서|‘내 AI’에서/.test(read(f))), []);
   assert.ok(read('src/components/Message.jsx').includes('직접 답하거나 작업 공간 창에서 확인해 주세요.'));
   // 말씨 기준(docs/glossary.md): '쓰다' → '사용'. 봇이 쉬는 대화(ai none)는 "봇이 쉬고 있어요"
-  assert.ok(read('src/components/Room.jsx').includes("`${thisRoom(room, '에서는')} 봇이 쉬고 있어요.`"));
+  assert.ok(read('src/components/Room.jsx').includes("'{where} 봇이 쉬고 있어요.'"));
+  assert.equal(createI18n('ko').t('chat.room.aiRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요.');
   assert.ok(read('electron/flow.mjs').includes('봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.'));
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.equal(read('electron/flowRunner.mjs').split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 2);
@@ -45,7 +49,7 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
 
 test('진행 단계 줄: 이름을 아직 적지 않은 단계는 줄임표가 아니라 "이름 없음"', () => {
   const editor = read('src/components/StageEditor.jsx');
-  assert.match(editor, /const stepName = \(s\) => String\(s\.label \?\? ''\)\.trim\(\) \|\| '이름 없음';/);
+  assert.match(editor, /const stepName = \(s, t\) => stageLabelOf\(s, t\)\.trim\(\) \|\| '이름 없음';/); // 기본 단계 이름은 보는 사람의 언어로(Task 4.5)
   assert.ok(!editor.includes("'…'"));
 });
 
@@ -59,7 +63,7 @@ test('확인 창은 열려 있는 메뉴(내 AI 선택 창)보다 위에 떠서 
 });
 
 test('링크 칸 자리 글, 방 둘러보기는 없고 방은 찾기(⌘K)에서 찾음', () => {
-  assert.match(read('src/components/RoomLink.jsx'), /export const LINK_PLACEHOLDER = 'https:\/\/ 주소를 넣고 띄어쓰기';/);
+  assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /placeholder: 'https:\/\/ 주소를 넣고 띄어쓰기',/);
   const rooms = read('src/dialogs/RoomDialogs.jsx');
   // 방 둘러보기 창과 그 문구·모양은 없음. 같은 이름의 방 안내는 찾기(⌘K)만 가리킴
   assert.ok(!rooms.includes('BROWSE_NO_DESC') && !rooms.includes('BrowseDialog') && !rooms.includes('둘러보기'));
@@ -69,7 +73,7 @@ test('링크 칸 자리 글, 방 둘러보기는 없고 방은 찾기(⌘K)에�
   const palette = read('src/dialogs/SearchPalette.jsx');
   assert.ok(palette.includes(": '검색'}") && !palette.includes('참여 전') && !palette.includes('Icon.Lock'));
   // 방 서버: 방 목록은 내가 구성원인 방만 줌
-  const server = fs.readFileSync(new URL('../../server/src/server.js', import.meta.url), 'utf8');
+  const server = readKoSource(new URL('../../server/src/server.js', import.meta.url), 'utf8');
   assert.match(server, /WHERE m\.user_id IS NOT NULL\n\s*AND r\.space_id IN/);
 });
 

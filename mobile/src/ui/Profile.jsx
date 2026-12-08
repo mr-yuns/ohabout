@@ -3,11 +3,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Avatar, Busy, Header, Icon, Sheet, errorText, haptic } from './parts.jsx';
 import { toggleFavorite } from '@app/lib/people.js';
+import { useT } from '@app/lib/i18n.jsx';
 import ReportForm from '@app/components/ReportForm.jsx';
 import { ProfileBlockAction } from '@app/components/UserBlocks.jsx';
 import './entry.css';
 
 export default function Profile({ c, person, fromPicker = false }) {
+  const { t } = useT();
   const { room, me, toast } = c;
   const api = useCallback((...args) => room.api(...args), [room]);
   const [u, setU] = useState(person);
@@ -43,27 +45,27 @@ export default function Profile({ c, person, fromPicker = false }) {
           <h2 className="pf-name">{u.name}</h2>
           {u.title ? <p className="pf-line">{u.title}</p> : null}
           {u.email ? <p className="pf-line selectable">{u.email}</p> : null}
-          <span className={`pf-state${u.online ? ' on' : ''}`}><span className="dot" aria-hidden="true" />{u.online ? '접속 중' : '접속 안 함'}</span>
+          <span className={`pf-state${u.online ? ' on' : ''}`}><span className="dot" aria-hidden="true" />{u.online ? t('room.presence.online') : t('mobile.profile.offline')}</span>
           {u.statusText ? <p className="pf-status">{u.statusText}</p> : null}
         </div>
         {u.id !== me.id ? (
           <>
-            <Busy className="btn primary big wide pf-go" onClick={startDm}><Icon.Chat size={19} /> 메시지 보내기</Busy>
+            <Busy className="btn primary big wide pf-go" onClick={startDm}><Icon.Chat size={19} /> {t('account.profileCard.dm')}</Busy>
             <button type="button" className="btn big wide pf-fav" aria-pressed={fav} onClick={() => { haptic('select'); c.setShared('favoritePeople', toggleFavorite(c.shared.favoritePeople, u.id)); }}>
-              <Icon.Star size={19} filled={fav} /> {fav ? '즐겨찾기 해제' : '즐겨찾기'}
+              <Icon.Star size={19} filled={fav} /> {fav ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}
             </button>
             {me.moderationReports === true && !u.disabled && <button type="button" className="btn danger big wide pf-fav"
-              onClick={() => setReport({ kind: 'user', targetUserId: u.id, name: u.name })}><Icon.Megaphone size={19} /> 사용자 신고</button>}
+              onClick={() => setReport({ kind: 'user', targetUserId: u.id, name: u.name })}><Icon.Megaphone size={19} /> {t('account.profileCard.report')}</button>}
             {c.user?.userBlocks === true && !u.disabled && (
               <div className="pf-block"><ProfileBlockAction key={u.id} person={{ userId: u.id, name: u.name }} api={api} /></div>
             )}
           </>
         ) : null}
       </div>
-      <Sheet open={!!report} title="사용자 신고" onClose={() => setReport(null)}>
+      <Sheet open={!!report} title={t('account.profileCard.report')} onClose={() => setReport(null)}>
         {report && <ReportForm target={report} api={api} onSent={(saved) => {
           setReport((current) => current === report ? null : current);
-          toast(`신고 #${saved.id}을 접수했어요. 설정에서 상태를 확인할 수 있어요.`);
+          toast(t('mobile.profile.reported', { id: saved.id }));
         }} />}
       </Sheet>
     </div>

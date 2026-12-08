@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { GROUP_ROWS, agentAnsweredText, agentSubject, countText, filterSessions, folderName, groupSessions, listItems, listSummary, manageAsk, manageBlock, manageResult, navTarget, pickRange, pickToggle, sessionItems, sessionMenuItems, sessionName, sessionNote } from '../src/lib/soloList.js';
 import { subjectJosa } from '../src/lib/format.js';
+import { readKoSource } from './koSource.mjs';
 
 const row = (key, ai, name, cwd, at, extra = {}) => ({ key, ai, id: key, name, cwd, at, ...extra });
 const rows = [
@@ -85,7 +86,7 @@ test('줄의 이름·도움말·요약 글', () => {
 
 test('홈 화면: 대화는 공통 부품(AiChat)과 홈 세션 통로(soloAi)로 그리고, 대화 전용 기능(대화에 공유·질문·작업 흐름)은 넘기지 않음', async () => {
   const { readFileSync } = await import('node:fs');
-  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
   assert.ok(home.includes("from './AiChat.jsx'") && home.includes('soloAi(skey)'));
   const chat = home.slice(home.indexOf('<AiChat'), home.indexOf('/>', home.indexOf('top={((blocked')));
   assert.ok(chat.length > 0 && !/\bchannel=|\bprefill=|ShareBox|onShare/.test(chat));
@@ -95,8 +96,8 @@ test('홈 화면: 대화는 공통 부품(AiChat)과 홈 세션 통로(soloAi)�
 
 test('화면 글: 세션 이름·폴더 이름은 "…"로 줄여 쓰지 않고 줄을 바꿔 보이며, 폴더 묶음 머리와 대화 머리 줄의 전체 경로는 말풍선으로', async () => {
   const { readFileSync } = await import('node:fs');
-  const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
-  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const css = readKoSource(new URL('../src/home.css', import.meta.url), 'utf8');
+  const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
   // 세션·폴더 이름에는 말줄임을 쓰지 않습니다(연결한 모델 배지 .solo-ai.llm 은 그 모델을 없애며 뺐어요).
   assert.ok(!/\.solo-ai\.llm/.test(css));
   // 대화 머리 줄은 늘 한 줄이라 그 제목·폴더 이름만 말줄임(최종 디자인 검토 B2: 긴 제목에서 머리 줄이 여러 줄로 깨졌음). 목록 줄은 그대로 말줄임 없음.
@@ -104,9 +105,9 @@ test('화면 글: 세션 이름·폴더 이름은 "…"로 줄여 쓰지 않고 
   assert.ok(!home.includes('…'));
   assert.match(home, /<Tip text=\{f\.path\}/);
   // 빈 새 대화는 폴더를 바꾸는 단추, 시작한 대화는 바꿀 수 없다는 말을 덧붙인 말풍선(둘 다 전체 경로)
-  assert.match(home, /<Tip text=\{`\$\{folder\.path\} · 첫 요청을 보내기 전까지 바꿀 수 있어요`\} className="solo-folder">/);
-  assert.match(home, /<Tip text=\{started \? `\$\{folder\.path\} · 작업을 시작한 뒤에는 폴더를 바꿀 수 없어요` : folderFree && folderBlock \? `\$\{folder\.path\} · \$\{folderBlock\}` : folder\.path\} className="solo-folder">/);
-  assert.ok(!readFileSync(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8').includes("}…`"));
+  assert.match(home, /<Tip text="\{path\} · 첫 요청을 보내기 전까지 바꿀 수 있어요" className="solo-folder">/);
+  assert.match(home, /<Tip text=\{started \? '\{path\} · 작업을 시작한 뒤에는 폴더를 바꿀 수 없어요' : folderFree && folderBlock \? `\$\{folder\.path\} · \$\{folderBlock\}` : folder\.path\} className="solo-folder">/);
+  assert.ok(!readKoSource(new URL('../electron/soloRunner.mjs', import.meta.url), 'utf8').includes("}…`"));
 });
 
 test('탭: Claude·Codex 탭은 그 플랫폼의 폴더 묶음만, 전체 탭은 Claude 묶음과 Codex 묶음(각각 폴더별·최근순), 보관된 세션은 맨 아래 플랫폼별 묶음', () => {
@@ -157,7 +158,7 @@ test('고정한 세션은 목록 맨 위에 한 번만 보이고, 플랫폼 검�
 
 test('고정 그룹 머리는 키보드 이동과 폴더 일괄 처리에서 일반 세션으로 섞이지 않는다', async () => {
   const { readFileSync } = await import('node:fs');
-  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
   assert.match(home, /it\.type === 'day' \|\| it\.type === 'pinned'/);
   assert.match(home, /skipPinned: !archived/);
 });
@@ -285,8 +286,8 @@ test('에이전트 고르기 항목: 연결된(쓸 수 있는) 에이전트 먼�
 
 test('에이전트 고르기 메뉴: 항목마다 플랫폼 아이콘, 끊긴 것은 흐리게 + "연결 안 됨"(공용 Select 의 선택 기능)', async () => {
   const { readFileSync } = await import('node:fs');
-  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
-  const ui = readFileSync(new URL('../src/ui.jsx', import.meta.url), 'utf8');
+  const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const ui = readKoSource(new URL('../src/ui.jsx', import.meta.url), 'utf8');
   assert.match(home, /chips\.map\(\(\{ id, off \}\) => \(\{ value: id, label: agentName\(id\), icon: <AgentIcon icon=\{agentIconOf\(id\)\} label=\{agentName\(id\)\} size=\{14\} \/>, muted: off, hint: off \? '연결 안 됨' : undefined \}\)\)/);
   assert.match(home, /const chips = useMemo\(\(\) => agentChoices\(check, rows, agent\), \[check, rows, agent\]\);/);
   // icon·muted 는 선택: 주지 않은 다른 Select 는 예전 그대로

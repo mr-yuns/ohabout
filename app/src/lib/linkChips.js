@@ -1,10 +1,13 @@
 // 참고 링크 입력칸의 카드(칩) 로직(순수 함수, 시험: test/linkChips.test.mjs). 화면(components/RoomLink.jsx 의 LinkInput)은 여기서 만든 값을 그리기만 합니다.
 // 위로 주고받는 값은 지금처럼 "한 줄에 주소 하나"인 글자입니다(cleanLinks 가 받는 모양). 카드는 입력칸 안에서만 씁니다.
 // 주소 하나의 검사 규칙은 cleanLink 를 그대로 씁니다(http·https 만, 아이디·비밀번호 든 주소 거절, 길이 상한).
+import { t } from '../../core/i18n/index.mjs';
+import { num } from './format.js';
 import { LINKS_MAX, LINKS_TEXT_MAX, cleanLink } from '../../electron/roomLink.mjs';
 
-export const LINKS_FULL = `링크는 ${LINKS_MAX}개까지 넣을 수 있어요.`;
-const TEXT_FULL = `링크는 모두 합쳐 ${LINKS_TEXT_MAX.toLocaleString('ko-KR')}자까지 넣을 수 있어요.`;
+// 언어를 바꾸면 바로 따라가도록 읽을 때 번역해요.
+export const linksFull = () => t('chat.link.full', { max: LINKS_MAX });
+const textFull = () => t('chat.link.textFull', { max: num(LINKS_TEXT_MAX) });
 
 /** 입력 중에 이 키를 누르면 쓰던 주소를 카드로 만듭니다(띄어쓰기·Enter·쉼표). */
 export const isChipKey = (key) => key === ' ' || key === 'Enter' || key === ',';
@@ -26,11 +29,11 @@ export function addLinks(chips, text, max = LINKS_MAX) {
   const bad = [];
   let problem = '';
   for (const token of splitLinks(text)) {
-    const { value, problem: why } = cleanLink(token);
+    const { value, problem: why } = cleanLink(token, t);
     if (why) { bad.push(token); problem = problem || why; continue; }
     if (!value || next.includes(value)) continue;
-    if (next.length >= max) { problem = problem || LINKS_FULL; continue; } // 상한을 넘는 주소는 넣지 않고 알림
-    if ([...next, value].join('\n').length > LINKS_TEXT_MAX) { bad.push(token); problem = problem || TEXT_FULL; continue; }
+    if (next.length >= max) { problem = problem || linksFull(); continue; } // 상한을 넘는 주소는 넣지 않고 알림
+    if ([...next, value].join('\n').length > LINKS_TEXT_MAX) { bad.push(token); problem = problem || textFull(); continue; }
     next.push(value);
   }
   return { chips: next, rest: bad.join(' '), problem };
@@ -70,6 +73,6 @@ export function editChip(chips, index, draft = '') {
 /** 입력칸 아래에 보일 글: 쓰던 글자가 틀렸으면 그 까닭(주소 기준), 카드가 다 찼으면 안내. */
 export function draftProblem(draft) {
   const tokens = splitLinks(draft);
-  for (const t of tokens) { const { problem } = cleanLink(t); if (problem) return problem; }
+  for (const token of tokens) { const { problem } = cleanLink(token, t); if (problem) return problem; }
   return '';
 }

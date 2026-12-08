@@ -3,14 +3,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { roomPreview } from '../src/lib/homeBoard.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('홈 서비스 봇 줄의 단추는 그 줄 제목을 이름에 붙여요(화면 읽기)', () => {
   const src = read('src/components/HomeSvc.jsx');
   assert.match(src, /aria-label=\{title \? `\$\{label\}: \$\{title\}` : undefined\}/);
   for (const b of ["btn('확인하기', () => open(it), true, line.title)", "btn('다시 보내기', () => retry(it), true, line.title)", "btn('넘기기', () => suggest(it, 'dismissed'), false, line.title)", "btn('시키기', () => suggest(it, 'asked'), true, line.title)", "btn('무시', () => ext(it, 'ignore'), false, line.title)"]) assert.ok(src.includes(b), b);
-  assert.match(src, /aria-label=\{`더 보기: \$\{line\.title\}`\}/);
+  assert.match(src, /aria-label="더 보기: \{title\}"/);
   assert.match(src, /aria-label=\{`\$\{l\.title\}, \$\{l\.sub\}`\}/, '진행·예정·결과 줄');
 });
 

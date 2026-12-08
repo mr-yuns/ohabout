@@ -11,6 +11,14 @@ export function visibleInSpace(room, space) {
   return room.spaceId === space.id;
 }
 
+// 1:1 대화를 열 때 맞출 공간: 보통은 전체 공간이고, 회사 전용 계정처럼 전체 공간이 없으면 상대가 구성원인 공간이나 대화가 저장된 공간이에요.
+export function dmSpaceOf(room, spaces) {
+  const list = spaces || [];
+  return list.find((x) => x.isDefault)
+    || (room?.dm ? list.find((x) => (x.memberIds || []).includes(room.dm.userId)) : null)
+    || list.find((x) => x.id === room?.spaceId) || null;
+}
+
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko');
 
 export function orderSpaces(spaces) {

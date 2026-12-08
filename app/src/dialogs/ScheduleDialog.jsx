@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { BusyButton, Confirm, Field, Modal, Seg } from '../ui.jsx';
 import { inputValue, remindFromInput, remindWhen } from '../lib/reminders.js';
 import { scheduleChoices } from '../lib/scheduled.js';
+import { useT } from '../lib/i18n.jsx';
 
 // 예약 전송 시각 고르기: 다시 알림의 시각 고르기(RemindDialog)와 같은 모양입니다. 고른 시각에 이 Mac 의 앱이 대신 보냅니다.
 export default function ScheduleDialog({ onClose, onSave }) {
+  const { t } = useT();
   const [now] = useState(() => new Date());
   const choices = scheduleChoices(now);
   const [pick, setPick] = useState('tomorrow');
@@ -20,21 +22,21 @@ export default function ScheduleDialog({ onClose, onSave }) {
     try {
       await onSave(atFrom(new Date()));
     } catch (e) {
-      setError(e?.message || '예약하지 못했어요. 다시 시도해 주세요.');
+      setError(e?.message || t('chat.schedule.fail'));
       setBusy(false);
     }
   };
   return (
-    <Modal size="sm" title="예약 전송" desc="선택한 시각에 이 Mac의 앱이 보내요. 앱이 닫혀 있으면 다음에 열 때 보내요." onClose={onClose} foot={(
+    <Modal size="sm" title={t('chat.schedule.title')} desc={t('chat.schedule.desc')} onClose={onClose} foot={(
       <>
-        <button type="button" className="btn text" disabled={busy} onClick={onClose}>취소</button>
-        <BusyButton className="btn primary" busy={busy} busyText="예약하는 중" disabled={!at} onClick={save}>예약하기</BusyButton>
+        <button type="button" className="btn text" disabled={busy} onClick={onClose}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} busyText={t('chat.schedule.saving')} disabled={!at} onClick={save}>{t('chat.schedule.save')}</BusyButton>
       </>
     )}>
-      <Seg cols={2} aria-label="보낼 시각" value={pick} onChange={setPick}
-        options={[...choices.map(({ value, label }) => ({ value, label })), { value: 'custom', label: '직접 선택' }]} />
+      <Seg cols={2} aria-label={t('chat.schedule.when')} value={pick} onChange={setPick}
+        options={[...choices.map(({ value, label }) => ({ value, label })), { value: 'custom', label: t('chat.schedule.custom') }]} />
       {pick === 'custom' && (
-        <Field label="날짜와 시각" htmlFor="schedule-at" hint={custom && !at ? '지금보다 뒤의 시각을 선택해 주세요.' : undefined}>
+        <Field label={t('chat.schedule.dateTime')} htmlFor="schedule-at" hint={custom && !at ? t('chat.schedule.future') : undefined}>
           <input id="schedule-at" type="datetime-local" className="input" min={inputValue(now)} value={custom} onChange={(e) => setCustom(e.target.value)} />
         </Field>
       )}
@@ -46,11 +48,12 @@ export default function ScheduleDialog({ onClose, onSave }) {
 // 이 채널에 예약한 메시지 목록: 시각·내용을 보고 지금 보내기(보내지 못한 것은 다시 보내기)·입력칸으로 되돌리기·삭제를 합니다.
 // 수정은 입력칸으로 되돌려 고쳐 쓴 뒤 다시 예약합니다.
 export function ScheduledListDialog({ items, onClose, onSendNow, onBack, onDelete }) {
+  const { t } = useT();
   const [dropAsk, setDropAsk] = useState(null);
   const now = new Date();
   return (
-    <Modal title="예약한 메시지" desc="보내기 전까지 이 Mac에만 있어요." size="lg" onClose={onClose}>
-      {!items.length && <p className="hint">예약한 메시지가 없어요.</p>}
+    <Modal title={t('chat.schedule.listTitle')} desc={t('chat.schedule.listDesc')} size="lg" onClose={onClose}>
+      {!items.length && <p className="hint">{t('chat.schedule.none')}</p>}
       {items.length > 0 && (
         <ul className="bookmark-list">
           {items.map((item) => {
@@ -60,21 +63,21 @@ export function ScheduledListDialog({ items, onClose, onSendNow, onBack, onDelet
                 <div className="grow">
                   <span className="bookmark-head">
                     <b>{remindWhen(item.at, now)}</b>
-                    <span>{sending ? '보내는 중' : item.state === 'failed' ? '보내지 못함' : '보낼 예정'}</span>
+                    <span>{sending ? t('chat.schedule.sending') : item.state === 'failed' ? t('chat.schedule.failed') : t('chat.schedule.pending')}</span>
                   </span>
                   <span className="bookmark-body">{item.text}</span>
                   {item.state === 'failed' && item.error && <span className="error-text">{item.error}</span>}
                 </div>
-                <BusyButton className="btn sm" disabled={sending} onClick={() => onSendNow(item)}>{item.state === 'failed' ? '다시 보내기' : '지금 보내기'}</BusyButton>
-                <BusyButton className="btn sm text" disabled={sending} onClick={() => onBack(item)}>입력칸으로 되돌리기</BusyButton>
-                <button type="button" className="btn sm text" disabled={sending} onClick={() => setDropAsk(item)}>삭제</button>
+                <BusyButton className="btn sm" disabled={sending} onClick={() => onSendNow(item)}>{item.state === 'failed' ? t('chat.schedule.resend') : t('chat.schedule.sendNow')}</BusyButton>
+                <BusyButton className="btn sm text" disabled={sending} onClick={() => onBack(item)}>{t('chat.schedule.back')}</BusyButton>
+                <button type="button" className="btn sm text" disabled={sending} onClick={() => setDropAsk(item)}>{t('common.delete')}</button>
               </li>
             );
           })}
         </ul>
       )}
       {dropAsk && (
-        <Confirm title={'이 예약 메시지를 삭제할까요?\n되돌릴 수 없어요.'} onClose={() => setDropAsk(null)} onConfirm={async () => { await onDelete(dropAsk); setDropAsk(null); }} />
+        <Confirm title={t('chat.schedule.dropAsk')} onClose={() => setDropAsk(null)} onConfirm={async () => { await onDelete(dropAsk); setDropAsk(null); }} />
       )}
     </Modal>
   );

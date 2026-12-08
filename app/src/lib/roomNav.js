@@ -2,6 +2,7 @@
 import { spaceGroups } from './spaceGroups.js';
 import { groupsForList, homeSections, kindIndex } from './navLists.js';
 import { groupLists } from './chatGroups.js';
+import { t } from '../../core/i18n/index.mjs';
 
 /**
  * 사이드바에 보이는 순서의 방 번호. list 는 지금 둘째 칸 목록(lib/workspace.js LISTS)이고, components/Sidebar.jsx 의 묶음 순서와 같아요.
@@ -103,7 +104,7 @@ export function roomKey(e) {
   return null;
 }
 
-export const ROOM_KEYS = [['⌥↑ · ⌥↓', '사이드바 위·아래 채널·다이렉트 메시지'], ['⌥⇧↑ · ⌥⇧↓', '안 읽은 채널·다이렉트 메시지만 위·아래'], ['⌘[ · ⌘]', '방문 기록 뒤로·앞으로']];
+export const roomKeys = () => [['⌥↑ · ⌥↓', t('nav.keys.step')], ['⌥⇧↑ · ⌥⇧↓', t('nav.keys.unreadStep')], ['⌘[ · ⌘]', t('nav.keys.history')]];
 
 /**
  * 작업(홈)에서 대화 단추를 눌렀을 때 열 대화: 마지막에 본 대화(ids 순서대로) → 참여 중인 첫 대화. 없으면 null.

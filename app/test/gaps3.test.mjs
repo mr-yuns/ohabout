@@ -1,7 +1,7 @@
 // 3차 묶음의 화면 쪽 순수 계산과 연결: 범위 상태(extra: 백그라운드 작업·다음 요청 제안·목표), 제안 칩, 세션 정보 칸의 작업 목록
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { AiLive } from '../electron/aiLive.mjs';
 import { applyLive, emptyLive, fromSnapshot } from '../src/lib/aiParts.js';
 import { tasksOf } from '../src/lib/sessionInfo.js';
@@ -50,6 +50,6 @@ test('다음 요청 제안(#18): 열어 둔 세션이 promptSuggestions 로 받�
   assert.match(chat, /const suggestion = ready && !working && !text && !shellMode && !composer \? String\(live\.extra\?\.suggestion \|\| ''\) : '';/);
   // 제안은 입력칸 위의 제안 줄(✧ 제안 … Tab)로 보이고, Tab·→ 나 줄을 눌러 채움(입력칸 안내 글은 그대로)
   assert.match(chat, /if \(suggestion && \(e\.key === 'Tab' \|\| e\.key === 'ArrowRight'\) && !e\.shiftKey && !e\.altKey && !e\.metaKey && !e\.ctrlKey && !text && !e\.nativeEvent\.isComposing\)/);
-  assert.match(chat, /placeholder=\{ready \? \(shellMode \? SHELL_PLACEHOLDER : working \? queueHint : idleText\) : offText\}/);
+  assert.match(chat, /placeholder=\{ready \? \(shellMode \? shellPlaceholder\(\) : working \? queueHint : \(idleText \?\? '[^']*'\)\) : \(offText \?\? '[^']*'\)\}/);
   assert.match(chat, /\{suggestion && <button type="button" className="ai-sugg" onClick=\{\(\) => \{ setText\(suggestion\); focusEnd\(suggestion\); \}\}/);
 });

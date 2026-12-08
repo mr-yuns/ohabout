@@ -61,13 +61,20 @@ const withoutLogCalls = (line) => line.replace(LOG_CALL, '').replace(LOGGED_E2EE
 // 예외(그룹 C): 연동·관리자 화면은 연결하는 쪽 서비스의 이름을 따라야 연결 작업을 할 수 있어서 남깁니다. 서버 운영자용 메시지(DB·백업·키 교체)도 사용자에게 가지 않습니다.
 // 파일 → 그 파일에서 허용하는 줄(이 모양의 줄은 건너뜀). 아래 "허용 목록이 낡지 않았음"이 모든 항목이 실제로 쓰이는지 봅니다.
 const SIGN = /서명|개인 키|비밀값/;
+// 오류 문구 사전에서 허용하는 키: GitLab 웹훅 서명 토큰, GitHub 앱 개인 키(.pem), Jira 프로젝트 키
+const ERRORS_KO = /^\s*(bad_secret|gh_app_check_failed|bad_private_key(_2)?|bad_project_3):/;
 const ALLOW = {
   // 서비스 봇 연결 화면: GitHub 앱 개인 키(.pem), 웹훅 서명 비밀값·HMAC·X-Ohabout-Signature
-  'src/components/ServiceBotGithub.jsx': /개인 키/,
-  'src/components/ServiceBotTriggers.jsx': SIGN,
-  'src/components/ServiceBotTabs.jsx': SIGN,
-  'src/components/ServiceBotChat.jsx': SIGN,
-  'src/lib/serviceBots.js': /서명/,
+  'src/components/ServiceBotGithub.jsx': /개인 키|PRIVATE KEY|svcGh\.(pemLabel|newKeyAria)/,
+  // 사전으로 옮긴 서비스 봇 연결 글(GitHub 앱 개인 키(.pem)·웹훅 서명 비밀값)
+  'core/i18n/ko/bots.mjs': /서명|개인 키|비밀값|Private keys/,
+  '../server/src/i18n/ko/bots.mjs': /서명|개인 키|비밀값|Private keys/,
+  // 서버 오류 문구 사전(GitHub 앱 개인 키(.pem)·GitLab 웹훅 서명 토큰·비밀값 안내)
+  'core/i18n/ko/errors.mjs': ERRORS_KO,
+  '../server/src/i18n/ko/errors.mjs': ERRORS_KO,
+  // GitHub 앱 설정 화면의 낱말 Private key(.pem)는 GitHub 가 쓰는 이름 그대로
+  'core/i18n/en/bots.mjs': /[Pp]rivate keys?/,
+  '../server/src/i18n/en/bots.mjs': /[Pp]rivate keys?/,
   // 웹훅 서명 확인과 그 오류(받는 쪽이 보내는 서비스에 돌려주는 말)
   'core/hookPresets/verify.mjs': /서명/,
   '../server/src/hookPresets/verify.mjs': /서명/,
@@ -79,6 +86,9 @@ const ALLOW = {
   // 비밀 값 가림 표시: 사용자의 글에서 찾은 SSH·RSA 개인 키를 가렸다고 알림
   'electron/secrets.mjs': /개인 키|지문/,
   'electron/secretText.mjs': /개인 키/,
+  // 같은 알림의 한국어 사전(main 영역): 가린 SSH·RSA 개인 키 이름(영어는 "private credential"로 씀)
+  'core/i18n/ko/main.mjs': /개인 키/,
+  '../server/src/i18n/ko/main.mjs': /개인 키/,
   // 서버 운영자용 메시지: 서버를 켜거나 DB·백업·키 교체를 할 때 운영자에게만 보임
   '../server/src/db.js': /방 열쇠|열쇠 요청|서버 키|서명 열쇠|열쇠가 남아|종단간 암호화/,
   '../server/src/svcSeal.js': /공개 열쇠|비밀값 열쇠|열쇠 교체|열쇠 바꾸기|현재 열쇠|열쇠 파일|같은 시점의 열쇠|복구할 수 없/,

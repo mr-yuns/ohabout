@@ -5,13 +5,15 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { DUE_PASSED_NOTE, SEND_BLOCK_NOTE, duePassed, sendBlockReason } from '../src/lib/sendBlock.js';
+import { duePassedNote, SEND_BLOCK_NOTE, duePassed, sendBlockReason } from '../src/lib/sendBlock.js';
 import { rewriteDropReason } from '../src/lib/rewrite.js';
 import { dropRecovered, swapRecovered, withSeq, withoutSeq } from '../src/lib/unsent.js';
 
-const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+import { readKoSource } from './koSource.mjs';
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8'); // 번역 키를 한국어 원문으로 풀어 읽음
 const composer = read('src/components/Composer.jsx');
 const room = read('src/components/Room.jsx');
 const message = read('src/components/Message.jsx');
@@ -36,7 +38,8 @@ test('1. 질문을 끄면(×·Esc·질문 단추·답장 시작) 담당자·판�
 
 test('1. 취소로 뺀 인용: "되돌리기"로 질문과 함께 다시 붙이고, 보내거나 새로 고르면 사라짐', () => {
   assert.match(composer, /\{!asking && droppedQuotes\.length > 0 && \(/);
-  assert.match(composer, /`질문을 취소해서 인용 \$\{droppedQuotes\.length\}개를 뺐어요\.`/);
+  assert.match(composer, /질문을 취소해서 인용 \{n\}개를 뺐어요\./);
+  assert.match(readFileSync(new URL('../src/components/Composer.jsx', import.meta.url), 'utf8'), /t\('composer\.quotesDropped', \{ n: droppedQuotes\.length \}\)/);
   assert.match(composer, /onClick=\{restoreQuotes\}>되돌리기</);
   const restore = fnBody(composer, 'function restoreQuotes() {');
   assert.match(restore, /setDroppedQuotes\(\[\]\);\n\s+startAsking\(text\);\n\s+setQuotes\(back\);/);
@@ -119,7 +122,7 @@ test('7. 고르기 모드: 시작하면 고른 메시지로, 끝나면(취소·E
 test('8. 메뉴를 여는 단추: aria-haspopup="menu"·aria-expanded, 반응 이모지는 menuitem', () => {
   assert.match(room, /<IconButton label="더 보기" aria-haspopup="menu" aria-expanded=\{!!menu\}/);
   assert.match(room, /className="stage-chip"[^\n]*aria-haspopup="menu" aria-expanded=\{!!stageMenu\}/);
-  assert.match(composer, /className="picker"[^>]*aria-label=\{`담당자 \$\{targetChoice\}`\}[^>]*aria-haspopup="menu" aria-expanded=\{!!anchor\}/);
+  assert.match(composer, /className="picker"[^>]*aria-label="담당자 \{choice\}"[^>]*aria-haspopup="menu" aria-expanded=\{!!anchor\}/);
   assert.match(composer, /aria-haspopup="menu" aria-expanded=\{rewriteOpen\}\s*onClick=\{\(\) => \{ if \(rewriteEnabled\) setRewriteOpen\(!rewriteOpen\);/);
   assert.match(message, /className="reaction add"[^\n]*aria-haspopup="menu" aria-expanded=\{open\}/);
   assert.match(message, /a\.id === 'react' \? \{ 'aria-haspopup': 'menu', 'aria-expanded': !!picker \}/);
@@ -159,8 +162,9 @@ test('11. 보내지 못한 글: 열면 쓰던 글은 시간 순서 자리로(새
   assert.deepEqual(dropRecovered(list, 1).map((r) => r.text), ['A', 'C']);
   assert.equal(swapRecovered(list, 9, { text: 'x' }).draft, null);
   // 화면: 항목마다 빼기 단추(확인 창), 열 때는 swapRecovered
-  assert.match(composer, /aria-label=\{`목록에서 빼기: \$\{draft\.text\.slice\(0, 30\)\}`\} title="목록에서 빼기" onClick=\{\(\) => setDropAsk\(i\)\}/);
-  assert.match(composer, /<Confirm title=\{'이 보내지 못한 글을 목록에서 뺄까요\?\\n되돌릴 수 없어요\.'\} onClose=\{\(\) => setDropAsk\(null\)\} onConfirm=\{\(\) => removeRecovered\(dropAsk\)\} \/>/);
+  assert.match(composer, /aria-label="목록에서 빼기: \{text\}" title="목록에서 빼기" onClick=\{\(\) => setDropAsk\(i\)\}/);
+  assert.match(readFileSync(new URL('../src/components/Composer.jsx', import.meta.url), 'utf8'), /t\('composer\.dropFromListAria', \{ text: draft\.text\.slice\(0, 30\) \}\)/);
+  assert.match(composer, /<Confirm title="이 보내지 못한 글을 목록에서 뺄까요\?\n되돌릴 수 없어요\." onClose=\{\(\) => setDropAsk\(null\)\} onConfirm=\{\(\) => removeRecovered\(dropAsk\)\} \/>/);
   assert.doesNotMatch(composer, /rest\.unshift\(/);
 });
 
@@ -172,8 +176,8 @@ test('12. 기한: 보내는 순간의 날짜로 다시 계산해 이미 지난 �
   assert.equal(duePassed('2026-11-21', at(0, 1)), true); // 자정 전에 고른 '오늘 날짜'를 자정 뒤에 보냄
   assert.equal(duePassed('2026-11-22', at(0, 1)), false);
   assert.equal(duePassed('', at(23, 59, 30)), false);
-  assert.ok(DUE_PASSED_NOTE.endsWith('.'));
-  assert.match(composer, /if \(asking && needsDecision && duePassed\(due\)\) \{ setDueError\(DUE_PASSED_NOTE\); return; \}/);
+  assert.ok(duePassedNote().endsWith('.'));
+  assert.match(composer, /if \(asking && needsDecision && duePassed\(due\)\) \{ setDueError\(duePassedNote\(\)\); return; \}/);
   assert.match(composer, /min=\{minDay\}\n\s+onFocus=\{\(\) => setMinDay\(dateInputValue\(new Date\(\)\)\)\}/);
   assert.match(composer, /setMinDay\(dateInputValue\(new Date\(\)\)\);\n\s+if \(asking && needsDecision && duePassed/);
   assert.match(composer, /useEffect\(\(\) => \{ setDueError\(''\); \}, \[due, needsDecision\]\);/);

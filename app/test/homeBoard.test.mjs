@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardRecent, boardStats, boardUnread, HOME_ORDER, memoWhen, roomPreview, roomWhen } from '../src/lib/homeBoard.js';
+import { readKoSource } from './koSource.mjs';
 
 const at = (d) => `2026-12-0${d}T01:00:00Z`;
 const ROOMS = [
@@ -56,7 +57,7 @@ test('에이전트: 손이 가야 할 것(답을 기다림·실패·새 답)을 
 });
 
 test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드를 그리고, 책상은 숨긴 채 남겨요(탭 유지). 홈에서 연 것은 그 목록으로 옮겨 보여요', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  const app = readKoSource(new URL('../src/App.jsx', import.meta.url), 'utf8');
   assert.match(app, /const boardOn = list === 'home' && !config\.windowRoomId;/);
   assert.match(app, /list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar"/);
   assert.match(app, /\{boardOn && <ErrorBoundary where="home-board"[^]*<HomeBoard /);
@@ -64,7 +65,7 @@ test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드�
   // 방을 열면 채널·다이렉트 메시지 목록으로, 에이전트 작업을 열면 에이전트 목록으로(검색·알림·단축키로 연 때도)
   assert.match(app, /boardLeave\.current\?\.\(row\?\.dm \? 'dm' : 'channel'\);\n\s+setCurrentId\(id\);/);
   assert.match(app, /const goHome = useCallback\(\(\) => \{\n\s+if \(config\.windowRoomId\) return;\n\s+boardLeave\.current\?\.\('agent'\);/);
-  const css = readFileSync(new URL('../src/homeBoard.css', import.meta.url), 'utf8');
+  const css = readKoSource(new URL('../src/homeBoard.css', import.meta.url), 'utf8');
   assert.match(css, /\.app\.home-view > :is\(\.chat-desk, \.home-workarea, \.work-divider, \.list-slot\) \{ display: none !important; \}/, '책상은 숨기기만(그려 둔 채), 접기 단추는 남김');
   assert.doesNotMatch(css, /home-view > \.rail/, '막대는 목록을 접은 모습 그대로(shell.css 의 규칙을 따름)');
   assert.match(css, /\.board-list \{ max-height: calc\(60px \* 5\.5\); overflow-y: auto;/, '줄은 카드 안에서 스크롤');
@@ -77,12 +78,12 @@ test('App: 홈이면 둘째 칸 목록 대신 오른쪽 전체에 대시보드�
 });
 
 test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에서 안 읽은 방을 모두 펼치고(폰 홈의 안 읽은 것 화면과 같은 boardUnread), 보이는 것보다 많을 때만', () => {
-  const board = readFileSync(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
+  const board = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
   const sec = board.slice(board.indexOf('<BoardSection id="unread"'), board.indexOf('<BoardSection id="channel"'));
   assert.doesNotMatch(sec, /onList\('alerts'\)/);
   assert.match(sec, /link=\{unread\.length > BOARD_SHOWN \? \(allUnread \? '접기' : '모두 보기'\) : ''\} onLink=\{\(\) => setAllUnread\(\(v\) => !v\)\}/);
   assert.match(sec, /roomBody\(allUnread \? unread : unread\.slice\(0, BOARD_SHOWN\), '안 읽은 것이 없어요\.'\)/);
-  const phone = readFileSync(new URL('../../mobile/src/ui/Home.jsx', import.meta.url), 'utf8');
+  const phone = readKoSource(new URL('../../mobile/src/ui/Home.jsx', import.meta.url), 'utf8');
   assert.match(phone, /const unread = boardUnread\(roomsInSpace\(c\.rooms, c\.space\)\);/);
   assert.match(phone, /link=\{unread\.length > BOARD_MAX \? '더 보기' : ''\}/);
 });
@@ -125,7 +126,7 @@ test('내 메모 시각 문구: 3시간 전 · 어제 · 2일 전', () => {
 
 test('홈 섹션 차례: 메모 > 에이전트 > 안 읽은 것 > 채널 > 다이렉트 메시지 > 서비스 봇(Mac 은 2열로 묶어 같은 차례, 폰은 같은 배열)', () => {
   assert.deepEqual(HOME_ORDER, ['memo', 'agent', 'unread', 'channel', 'dm', 'svcbot']);
-  const mac = readFileSync(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
+  const mac = readKoSource(new URL('../src/components/HomeBoard.jsx', import.meta.url), 'utf8');
   const at = (id) => mac.indexOf(id === 'memo' ? '{memo}' : id === 'svcbot' ? '{svc}' : `<BoardSection id="${id}"`);
   const order = HOME_ORDER.map(at);
   assert.ok(order.every((n) => n >= 0) && order.every((n, i) => !i || n > order[i - 1]), 'Mac 순서');

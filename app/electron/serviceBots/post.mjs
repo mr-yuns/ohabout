@@ -9,45 +9,82 @@ export const STEPS_SHOWN = 3;
 
 // 실패 까닭 문구는 화면(진행 카드·홈 탭)과 함께 써서 core 에 둬요.
 import { FAIL_TEXT, failText } from '../../core/serviceBotText.mjs';
+import { getLocale } from '../../core/i18n/index.mjs';
+import { sharedText } from '../../core/l10n.mjs';
+
+// 방에 잠그는 글은 쓴 사람(이 Mac)의 언어로 그려요(sharedText). 보는 사람은 번역 칸(l10n)으로 자기 언어로 다시 그려요.
+const wT = (key, params) => sharedText(key, params).text;
 
 export { FAIL_TEXT, failText };
 
 /** 걸린 시간 "6분"·"40초"·"1시간 5분" */
-export function took(ms) {
-  const s = Math.max(0, Math.round(Number(ms) / 1000) || 0);
-  if (s < 60) return `${s}초`;
-  const m = Math.round(s / 60);
-  return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`;
-}
+export const took = (ms) => wT('notes.svc.took', { ms: Number(ms) || 0 });
+
+// 칩 재료 { pr: { number, url }?, files, ms, branch } → 번역 칸에 실을 날것의 값
+const chipParams = ({ pr = null, files = 0, ms = 0, branch = '' } = {}) => ({ pr: pr?.number || 0, url: pr?.url || '', branch: branch || '', files: files || 0, ms: ms || 0 });
 
 /** 끝 카드의 칩 줄: PR #128 · 파일 4개 바뀜 · 6분 */
-export function chips({ pr = null, files = 0, ms = 0, branch = '' } = {}) {
-  return [pr?.number ? `PR #${pr.number} ${pr.url}` : branch ? `브랜치 ${branch}` : '', files ? `파일 ${files}개 바뀜` : '', ms ? took(ms) : ''].filter(Boolean).join(' · ');
+export function chips(c = {}) {
+  return wT('notes.svc.chips', chipParams(c));
 }
 
+// 걸음·기다리는 일: '@이름'(앱이 정한 것)은 사전이 보는 사람 언어로 그리고, 그 밖(에이전트가 알린 글)은 그대로 실어요.
+const one = (v) => (v == null ? '' : String(v));
+// 원본 곳 이름표의 재료(i18n notes 영역의 place 가 같은 이름으로 읽어요)
+const WHERE_PARAMS = ['lk', 'repo', 'tail', 'subject', 'title', 'none', 'ms', 'tz', 'day'];
+const whereParams = (l) => {
+  const kind = /^hooks\.extLabel\.([A-Za-z]{1,20})$/.exec(typeof l?.key === 'string' ? l.key : '')?.[1];
+  if (!kind) return {};
+  const p = l.params && typeof l.params === 'object' ? l.params : {};
+  return { rWk: kind, ...Object.fromEntries(WHERE_PARAMS.filter((n) => ['string', 'number', 'boolean'].includes(typeof p[n])).map((n) => [`rW${n}`, p[n]])) };
+};
+const compact = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== false && v !== 0));
+// 원본 답 한 줄의 재료 { reply: 종류, rWhere, rSrc, rReason, rCode, rProblems, rError, rDetail, rSendOff } → 번역 칸 params(빈 칸은 싣지 않음).
+// rCode·rError 는 코드('@scope' 등), rReason 은 코드를 모를 때만 쓰는 옛 까닭 글, rProblems 는 나가는 글 검사에 걸린 것들.
+// rWl10n 은 원본 곳 이름표(rWhere, 쓴 사람 언어)를 다시 그릴 재료(ref.l10n). 번역 칸은 납작한 값만 받아 rWk(hooks.extLabel 의 종류)·rW<이름>으로 펴요.
+const replyParams = (r) => (r?.reply ? { ...compact({ reply: one(r.reply), rWhere: one(r.rWhere), rSrc: one(r.rSrc), rReason: one(r.rReason), rCode: one(r.rCode), rProblems: one(r.rProblems), rError: one(r.rError), rDetail: typeof r.rDetail === 'number' ? r.rDetail : one(r.rDetail), rSendOff: !!r.rSendOff }), ...whereParams(r.rWl10n) } : {});
+// 작업 폴더 메모의 재료 { note: 글, noteCode, nBranch, nMr, nMissing, nProblem }(코드가 있으면 화면이 사전 글로 그려요)
+const noteParams = (o) => ({ note: one(o.note), ...compact({ noteCode: one(o.noteCode), nBranch: one(o.nBranch), nMr: !!o.nMr, nMissing: !!o.nMissing, nProblem: one(o.nProblem) }) });
+// 결과 글의 재료 { result: 봇의 답 또는 '@이름', rN, tail }
+export const resultParams = (o) => ({ result: one(o.result), ...compact({ rN: Number(o.rN) || 0, tail: one(o.tail) }) });
+
+/** 끝 카드·실행 기록의 덧붙임 글(쓴 사람 언어): 워크트리 메모 + 원본 답 한 줄 */
+export const noteText = (o = {}) => wT('notes.svc.note', { ...noteParams(o), ...replyParams(o.reply) });
+
 /**
- * 진행 카드의 본문.
- * @param {{ state:'running'|'needs_owner'|'done'|'failed'|'cancelled'|'requeued', step?:string, steps?:string[], waitFor?:string, result?:string, error?:string, note?:string, chipLine?:string }} c
+ * 실행 요약에 함께 잠글 번역 재료(코드와 날것의 값만): 결과 글·덧붙임 글을 보는 사람 언어로 다시 그려요(core/serviceBotText.mjs runSummaryView).
+ * lang 은 요약 글(text)의 언어(쓴 사람 언어): 보는 쪽이 그 언어의 덧붙임 줄을 떼어 내요.
  */
-export function cardText(c) {
-  const clip = (t) => (t.length > CARD_TEXT_MAX ? `${t.slice(0, CARD_TEXT_MAX)}\n…(나머지는 봇 실행 기록에서 볼 수 있어요)` : t);
+export const summaryL10n = (o = {}) => ({ ...compact({ result: o.code || '', rN: Number(o.rN) || 0, tail: one(o.tail) }), ...noteParams(o), ...replyParams(o.reply), lang: o.lang || getLocale() });
+
+/**
+ * 진행 카드의 본문과 번역 칸 → { text, l10n }. text 는 쓴 사람(이 Mac) 언어(찾기가 읽음), l10n 은 보는 사람 언어로 그릴 재료(core/l10n.mjs, lang 포함).
+ * @param {{ state:'running'|'needs_owner'|'done'|'failed'|'cancelled'|'requeued', step?:string, steps?:string[], waitFor?:string, result?:string, rN?:number, tail?:string, error?:string, note?:string, noteCode?:string, chips?:object }} c
+ *   step·steps·waitFor 는 '@이름'(notes.mjs 의 걸음·기다리는 일) 또는 에이전트가 알린 글. chips 는 { pr, files, ms, branch }(끝 카드).
+ *   reply 는 원본 답 한 줄의 재료 { reply: 'sent'|'held'|…, rWhere, rSrc, rReason, rError, rSendOff }(끝 카드).
+ */
+export function cardNote(c) {
+  const of = (key, params = {}) => sharedText(key, params);
   switch (c.state) {
     case 'running': {
-      const steps = (c.steps || []).filter(Boolean).slice(-STEPS_SHOWN);
-      return [`⏳ 일하는 중 · ${c.step || '준비하는 중'}`, ...steps.map((s) => `· ${s}`)].join('\n');
+      const [s1 = '', s2 = '', s3 = ''] = (c.steps || []).filter(Boolean).slice(-STEPS_SHOWN).map(one);
+      return of('notes.svc.card.running', { step: one(c.step), s1, s2, s3 });
     }
     case 'needs_owner':
-      return `🟠 주인의 확인을 기다려요${c.waitFor ? ` · ${c.waitFor}` : ''}`;
+      return of('notes.svc.card.needsOwner', { wait: one(c.waitFor) });
     case 'done':
-      return clip([c.result || '끝났어요.', c.note ? `(${c.note})` : '', c.chipLine ? `— ${c.chipLine}` : ''].filter(Boolean).join('\n\n'));
+      return of('notes.svc.card.done', { ...resultParams(c), ...noteParams(c), ...replyParams(c.reply), ...chipParams(c.chips) });
     case 'cancelled':
-      return '⏹ 실행을 멈췄어요.';
+      return of('notes.svc.card.cancelled');
     case 'requeued':
-      return '⏸ 주인 Mac이 실행을 멈춰 다시 기다려요.';
+      return of('notes.svc.card.requeued');
     default:
-      return `❌ 실행하지 못했어요: ${c.error ? failText(c.error) : failText('run_error')}`;
+      return of('notes.svc.card.failed', { code: c.error && Object.hasOwn(FAIL_TEXT, c.error) ? c.error : 'run_error' });
   }
 }
+
+/** 진행 카드의 본문(쓴 사람 언어의 글만). */
+export const cardText = (c) => cardNote(c).text;
 
 /**
  * 올리기 전 비밀값 검사(secretText.mjs, 설계안 6.3): 가린 글을 돌려주고, 가린 뒤에도 남으면 withheld(올리지 않음).
@@ -59,11 +96,11 @@ export function screen(text, known = []) {
 
 /** PR 본문: 결과 요약 + 출처 한 줄(경로·비밀값은 이미 검사한 글만 넣어요) */
 export function prBody({ result, botName, runId }) {
-  return `${String(result || '').trim()}\n\n---\nohabout 서비스 봇 ‘${String(botName || '').slice(0, 60)}’ 실행 #${runId}`;
+  return `${String(result || '').trim()}\n\n---\nohabout 서비스 봇 ‘${String(botName || '').slice(0, 60)}’ 실행 #${runId}`; // hangul-ok: PR body sent to GitHub/GitLab
 }
 
 /** PR 제목: 결과의 첫 줄(꾸밈 표시 뺌) */
 export function prTitle(result, botName) {
   const first = String(result || '').split('\n').map((l) => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) || '';
-  return (first || `${botName} 작업`).slice(0, 72);
+  return (first || `${botName} 작업`).slice(0, 72); // hangul-ok: PR title sent to GitHub/GitLab
 }

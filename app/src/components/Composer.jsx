@@ -1,4 +1,7 @@
 import EmojiPicker from './EmojiPicker.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
+import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AutoTextarea, Avatar, Confirm, Icon, Kbd, Menu, MenuItem, Tip, Toggle, escTaken } from '../ui.jsx';
 import { PollDialog } from './Poll.jsx';
@@ -20,7 +23,7 @@ import { aiOffHint, aiManualHint, answerMode, answersDirectly, decisionHelp, gro
 import { draftAfterSend, dropRecovered, restoreUnsent, swapRecovered, withSeq, withoutSeq } from '../lib/unsent.js';
 import { sentenceLines } from '../lib/lines.js';
 import { toWire } from '../lib/listInput.js';
-import { DUE_PASSED_NOTE, SEND_BLOCK_NOTE, composerWarnings, duePassed, sendBlockReason } from '../lib/sendBlock.js';
+import { duePassedNote, SEND_BLOCK_NOTE, composerWarnings, duePassed, sendBlockReason } from '../lib/sendBlock.js';
 import { nextMenuIndex } from '../lib/menuNav.js';
 import { createDraftMemo } from '../lib/roomCache.js';
 import { upEditKey } from '../lib/upEdit.js';
@@ -31,6 +34,7 @@ import { quoteRequestStep, quotesWhileAsking } from '../lib/quoteFlow.js';
 import { useTimers } from '../lib/timers.js';
 import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, resolveAiMentions } from '../../electron/aiMentionText.mjs';
 import { askBotInsert, askableMembers, authorLabelOf, botMentionToken } from '../../core/botName.mjs';
+import { messageText, previewFields } from '../../core/l10n.mjs';
 import { mentionRole } from './MentionList.jsx';
 import { svcMentionCandidates, svcMentionRole, svcMentionsOf } from '../lib/serviceBots.js';
 
@@ -39,7 +43,7 @@ import ScheduleDialog, { ScheduledListDialog } from '../dialogs/ScheduleDialog.j
 import { roomScheduled, scheduleBlock, scheduledLine } from '../lib/scheduled.js';
 import { remindWhen } from '../lib/reminders.js';
 import { activityPlainText } from '../../core/activityRequest.mjs';
-import { josa, thisRoom } from '../../core/roomTerms.mjs';
+import { thisRoom } from '../../core/roomTerms.mjs';
 
 // 쓰던 글은 방마다(서버·계정별로) 이 Mac 에 남겨 둡니다. 보내기에 성공했을 때만 지웁니다.
 const loadDraft = (key) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
@@ -74,9 +78,9 @@ function sendTyping(roomId, stop = false) {
 }
 
 function aiState(member) {
-  if (answersDirectly(member)) return '직접 답해요';
-  const status = member.aiStatus === 'offline' && !member.aiWhy ? '꺼져 있음'
-    : member.aiStatus === 'busy' && member.aiWhy !== 'manual' ? '조사 중' : answerMode(member);
+  if (answersDirectly(member)) return tNow('composer.aiDirect');
+  const status = member.aiStatus === 'offline' && !member.aiWhy ? tNow('chat.fmt.aiOffline')
+    : member.aiStatus === 'busy' && member.aiWhy !== 'manual' ? tNow('chat.fmt.aiBusy') : answerMode(member);
   return [aiLabelOf(member.ai), status].filter(Boolean).join(' · ');
 }
 
@@ -99,6 +103,7 @@ function flySend(btn) {
 }
 
 export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [] }) {
+  const { t } = useT();
   // 기억해 둔 질문 모드·첨부는 처음 그릴 때부터 넣습니다(입력칸 높이가 그린 뒤에 바뀌어 방 화면의 스크롤 자리가 밀리지 않게).
   const first = useRef(undefined);
   if (first.current === undefined) first.current = composerMemo.take(draftKey);
@@ -188,7 +193,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const targetMembers = useMemo(() => targets.map((id) => askable.find((m) => m.userId === id)).filter(Boolean), [targets, askable]);
   const targetMember = targetMembers[0] || null;
   const many = targetMembers.length > 1;
-  const targetChoice = targetMember ? targetMember.name + (many ? ` 외 ${targetMembers.length - 1}명` : '') : '선택';
+  const targetChoice = targetMember ? (many ? t('composer.targetMore', { name: targetMember.name, n: targetMembers.length - 1 }) : targetMember.name) : t('composer.targetSelect');
   const dupNames = useMemo(() => {
     const seen = new Map();
     for (const m of members) seen.set(m.name, (seen.get(m.name) || 0) + 1);
@@ -282,13 +287,13 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     window.room.api('GET', `/api/rooms/${roomId}/messages/${id}`).then(({message}) => {
       if (!current) return;
       if (!message || message.id !== id || message.deleted || message.locked || message.roomId !== roomId) {
-        setReply({id, error:'답장할 원문을 볼 수 없어요.'});
+        setReply({id, error: t('composer.replyGone')});
       } else {
-        setReply({id, basis:directReplyBasis(message,user.id), authorName:authorLabelOf(message, members.find((x) => x.userId === message.authorId)), body:activityPlainText(String(message.body || '')).replace(/\s+/g, ' ').slice(0,120)});
+        setReply({id, basis:directReplyBasis(message,user.id), authorName:authorLabelOf(message, members.find((x) => x.userId === message.authorId), tNow), body:activityPlainText(String(message.body || ''), t).replace(/\s+/g, ' ').slice(0,120), kind: message.kind, ...previewFields(message)});
       }
-    }, () => { if (current) setReply({id, error:'답장할 원문을 확인하지 못했어요.'}); });
+    }, () => { if (current) setReply({id, error: t('composer.replyCheckFailed')}); });
     return () => { current = false; };
-  }, [roomId, reply?.id, reply?.loading]);
+  }, [roomId, reply?.id, reply?.loading, t]);
 
   // 항목을 열면 쓰던 글은 목록의 시간 순서 자리로 돌아갑니다(꺼낸 글이면 원래 자리, 새로 쓴 글이면 맨 끝).
   function openRecovered(index) {
@@ -496,7 +501,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   function applyMention(m) {
     const el = input.current;
-    if (m.svcBot && !m.canAsk) { setMentionError(svcMentionRole(m).replace(/^서비스 봇 · /, `‘${m.name}’${josa(m.name, '은/는')} `)); return; }
+    if (m.svcBot && !m.canAsk) { setMentionError(m.ownerName ? t('composer.svcOwnerOnly', { name: m.name, owner: m.ownerName }) : t('composer.svcNoCall', { name: m.name })); return; }
     const mentionText = m.aiMention ? m.mentionName : m.name;
     const next = `${text.slice(0, mention.start)}@${mentionText} ${text.slice(el.selectionStart)}`;
     updateDraftText(next, { start: mention.start, end: el.selectionStart });
@@ -571,7 +576,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       if (drop) { setRewriteError(drop); return; }
       setRewritePreview({ source: body, text: result.trim() });
     } catch (e) {
-      if (request === rewriteRequest.current) setRewriteError(e?.message || '문장을 다듬지 못했어요.');
+      if (request === rewriteRequest.current) setRewriteError(e?.message || t('composer.rewriteFailed'));
     } finally {
       if (request === rewriteRequest.current) setRewriteBusy(false);
     }
@@ -599,7 +604,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     // 예약 창에서 눌렀으면(scheduleAt) 보내지 못한 까닭을 그 창에 보이고 창을 닫지 않습니다(saveSchedule·ScheduleDialog).
     const stop = (why) => { if (scheduleAt) throw new Error(why); setMentionError(why); };
     // 보내는 중인지는 화면 상태(busy)와 함께 ref 로도 봅니다(다시 그려지기 전에 Enter·단추가 겹쳐 눌려도 같은 글을 두 번 보내지 않게).
-    if (scheduleAt && (!canSend || sending.current)) stop(SEND_BLOCK_NOTE[blocked] || '지금은 예약할 수 없어요. 입력칸 아래 안내를 확인해 주세요.');
+    if (scheduleAt && (!canSend || sending.current)) stop(SEND_BLOCK_NOTE[blocked] || t('composer.cantSchedule'));
     if (!canSend || sending.current) return;
     // 게임 이름 명령(/돌림판 김밥, 라멘 · /주사위): 글로 보내지 않고 게임을 올려요(채널 본문의 새 글만).
     const gameCmd = !threadMode && !asking && !scheduleAt && !reply ? gameSlash(text) : null;
@@ -611,16 +616,16 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     }
     if (early.length && !confirmed) { setAskEarly({ names: early }); return; }
     const aiResolved = resolveAiMentions(text, members, pickedAi.current, { meId: user.id, dm });
-    if (!connected && aiResolved.ids.length) { stop('다시 연결된 뒤 봇을 불러 주세요.'); return; }
+    if (!connected && aiResolved.ids.length) { stop(t('chat.mention.offline')); return; }
     if (aiResolved.error) { stop(aiResolved.error); return; }
-    if (asking && aiResolved.ids.length) { setMentionError('봇은 일반 메시지에서만 부를 수 있어요. 질문 모드를 끄고 보내 주세요.'); return; }
+    if (asking && aiResolved.ids.length) { setMentionError(t('composer.botNormalOnly')); return; }
     // 서비스 봇 부르기(meta.svcMentions, 서버가 누가 부를 수 있나를 다시 확인): 부를 수 없는 봇이면 보내기 전에 알려요.
     const svc = asking ? { ids: [], error: '' } : svcMentionsOf(text, svcBots, members);
     if (svc.error) { stop(svc.error); return; }
-    if (svc.ids.length && !connected) { stop('다시 연결된 뒤 서비스 봇을 불러 주세요.'); return; }
+    if (svc.ids.length && !connected) { stop(t('composer.svcOffline')); return; }
     // 기한은 보내는 이 순간의 날짜로 다시 계산합니다. 그사이 자정을 넘겨 이미 지난 기한이면 보내지 않고 다시 고르게 합니다.
     setMinDay(dateInputValue(new Date()));
-    if (asking && needsDecision && duePassed(due)) { setDueError(DUE_PASSED_NOTE); return; }
+    if (asking && needsDecision && duePassed(due)) { setDueError(duePassedNote()); return; }
     setMentionError('');
     setDueError('');
     setRewriteError('');
@@ -722,22 +727,22 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     if (canSend) setScheduleOpen(true);
   }
   async function saveSchedule(at) {
-    if (!(await send(false, at))) throw new Error('예약하지 못했어요. 다시 시도해 주세요.');
-    onToast?.(`${remindWhen(at)}에 보내요.`);
+    if (!(await send(false, at))) throw new Error(t('composer.scheduleFailed'));
+    onToast?.(t('composer.scheduledAt', { when: remindWhen(at) }));
     setScheduleOpen(false);
   }
   const scheduledAct = (fn, fail) => async (item) => {
     try { await fn(item); } catch (e) { onToast?.(e?.message || fail, null, 'error'); }
   };
-  const sendScheduledNow = scheduledAct((item) => window.room.scheduledSendNow(item.id), '보내지 못했어요.');
-  const deleteScheduled = scheduledAct((item) => window.room.scheduledCancel(item.id), '삭제하지 못했어요.');
+  const sendScheduledNow = scheduledAct((item) => window.room.scheduledSendNow(item.id), t('composer.sendFailed'));
+  const deleteScheduled = scheduledAct((item) => window.room.scheduledCancel(item.id), t('composer.deleteFailed'));
   // 입력칸으로 되돌리기: 예약을 빼고 그 글을 입력칸에 넣습니다(쓰던 글이 있으면 그 위에). 고쳐 쓴 뒤 다시 예약하면 수정과 같습니다.
   const backScheduled = scheduledAct(async (item) => {
     const out = await window.room.scheduledCancel(item.id);
     setScheduledOpen(false);
     setText((cur) => restoreUnsent(out?.text || item.text, cur));
     requestAnimationFrame(() => input.current?.focus());
-  }, '입력칸으로 되돌리지 못했어요.');
+  }, t('composer.backFailed'));
 
   // 판정 종류: 라디오 묶음이라 ←→(↑↓)·Home·End 로 옮기며 고릅니다. 고른 것만 Tab 으로 들어갑니다.
   const kindKeys = Object.keys(DECISION_KIND);
@@ -800,18 +805,19 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   }
 
   const who = targetMember?.name;
-  const placeholder = threadMode ? '답글 입력' : !asking ? '메시지 입력'
-    : !targetMember ? '먼저 담당자를 선택해 주세요'
-    : '질문 입력';
+  const polishWhere = thisRoom(dm, '에서는', t); // hangul-ok: josa arg of the core helper
+  const placeholder = threadMode ? t('composer.ph.reply') : !asking ? t('composer.ph.message')
+    : !targetMember ? t('composer.ph.pickOwner')
+    : t('composer.ph.question');
   // 질문을 보내면 무슨 일이 일어나는지(상대 AI 상태에 맞게): 담당자 고르기 단추의 말풍선으로 둡니다.
   const askHint = !asking || !targetMember ? ''
     : many ? groupAnswerHint(targetMembers)
-    : targetMember.ai === 'none' ? `${who} 님은 봇을 쉬게 해 두어 직접 답해요.`
-    : answersDirectly(targetMember) ? `${who} 님이 직접 답해요.`
+    : targetMember.ai === 'none' ? t('composer.hint.rests', { who })
+    : answersDirectly(targetMember) ? t('composer.hint.direct', { who })
     : targetMember.aiStatus === 'offline' ? aiOffHint(who, targetMember.aiWhy)
-    : !['online', 'busy'].includes(targetMember.aiStatus) ? `${who}님의 봇 상태를 아직 알 수 없어요.`
+    : !['online', 'busy'].includes(targetMember.aiStatus) ? t('composer.hint.unknown', { who })
     : targetMember.aiWhy === 'manual' ? aiManualHint(who)
-    : `${who}님의 봇이 먼저 조사해서 짧은 답을 올려요.`;
+    : t('composer.hint.bot', { who });
   // 상대 앱이 꺼졌거나 폴더·AI 가 준비되지 않은 경고는 입력칸 아래에 늘 보이게 둡니다.
   const askWarn = !asking || !targetMember || many || targetMember.ai === 'none' || answersDirectly(targetMember) || targetMember.aiStatus !== 'offline' ? '' : askHint;
 
@@ -823,7 +829,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   return (
     <div className="composer-wrap" {...attach.dragProps}>
-      {emojiAnchor && <Menu anchor={emojiAnchor} onClose={() => setEmojiAnchor(null)} label="이모지" width={298}>
+      {emojiAnchor && <Menu anchor={emojiAnchor} onClose={() => setEmojiAnchor(null)} label={t('composer.emoji')} width={298}>
         <EmojiPicker menu onPick={insertEmoji} />
       </Menu>}
       {ladderOpen && <LadderDialog roomId={roomId} dm={dm} members={members} me={user} onToast={onToast} onClose={() => { setLadderOpen(false); input.current?.focus(); }} />}
@@ -835,7 +841,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       <div className={`composer${asking ? ' asking' : ''}${attach.dragging ? ' dragging' : ''}`}>
         <DropHint attach={attach} />
         {slashOpen && (
-          <div className="mention-list slash-list" id={listId} role="listbox" aria-label="명령">
+          <div className="mention-list slash-list" id={listId} role="listbox" aria-label={t('composer.commands')}>
             {commands.map((c, i) => (
               <button key={c.id} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} className={`mention-item slash-item${i === pick ? ' on' : ''}`} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); runSlash(c); }}>
                 <span className="slash-name">/{c.names[0]}</span>
@@ -843,11 +849,11 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
                 <span className="slash-alias">{c.names.slice(1).map((n) => `/${n}`).join(' ')}</span>
               </button>
             ))}
-            <div className="mention-foot">Enter 선택 · Esc 닫기</div>
+            <div className="mention-foot">{t('composer.footSelect')}</div>
           </div>
         )}
         {mentionOpen && !slashOpen && (
-          <div className="mention-list" id={listId} role="listbox" aria-label="멘션할 사람">
+          <div className="mention-list" id={listId} role="listbox" aria-label={t('composer.pickPeople')}>
             {candidates.map((m, i) => (
               <button key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'ai' : 'member'}-${m.userId}`} id={optionId(i)} tabIndex={-1} role="option" aria-selected={i === pick} aria-disabled={m.svcBot && !m.canAsk ? true : undefined} className={`mention-item${i === pick ? ' on' : ''}${m.svcBot && !m.canAsk ? ' off' : ''}`} ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined} onMouseEnter={() => setPick(i)} onMouseDown={(e) => { e.preventDefault(); applyMention(m); }}>
                 {m.svcBot ? <span className="mention-svc-icon" aria-hidden="true"><Icon.ServiceBot size={14} /></span> : m.all ? <span className="mention-all-icon" aria-hidden="true">@</span> : <Avatar id={m.userId} name={m.name} size="sm" />}
@@ -855,89 +861,89 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
                 <span className="mention-role">{m.svcBot ? svcMentionRole(m) : mentionRole(m, dupNames, { meId: user.id, dm })}</span>
               </button>
             ))}
-            <div className="mention-foot">{threadMode ? 'Enter 멘션' : 'Enter 멘션 · Shift+Enter 질문하기'}</div>
+            <div className="mention-foot">{threadMode ? t('composer.footMention') : t('composer.footMentionAsk')}</div>
           </div>
         )}
         {asking && (
           <div className="composer-bar ask" onKeyDown={onAskBarKey}>
             {/* 고르는 것들은 왼쪽 묶음에서 줄을 바꾸고, 질문 취소(×)는 오른쪽 위에 그대로 둡니다(좁은 폭에서 × 만 다음 줄로 떨어지지 않게). */}
             <div className="bar-body">
-              <span className="bar-label">담당자</span>
-              <button className="picker" ref={picker} title={askHint || undefined} aria-label={`담당자 ${targetChoice}`}
+              <span className="bar-label">{t('composer.owner')}</span>
+              <button className="picker" ref={picker} title={askHint || undefined} aria-label={t('composer.ownerAria', { choice: targetChoice })}
                 aria-haspopup="menu" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)}>
                 {targetMember && <Avatar id={targetMember.userId} name={targetMember.name} size="xs" />}{targetChoice}
                 <Icon.Down size={12} />
               </button>
               <span className="bar-sep" />
               <label className="bar-check" title={decisionHelp(decisionKind)}>
-                <Toggle checked={needsDecision} onChange={setNeedsDecision} label="판정 필요" />
-                <span>판정 필요</span>
+                <Toggle checked={needsDecision} onChange={setNeedsDecision} label={t('composer.needsDecision')} />
+                <span>{t('composer.needsDecision')}</span>
               </label>
               {/* 판정 필요를 켜면 나오는 묶음(종류·기한): 자리가 모자라면 둘이 함께 다음 줄로 갑니다. */}
               {needsDecision && (
                 <div className="bar-group">
-                  <div className="mini-seg kind-pick" role="radiogroup" aria-label="판정 종류" onKeyDown={onKindKey}>
-                    <span className="due-label" aria-hidden="true">종류</span>
+                  <div className="mini-seg kind-pick" role="radiogroup" aria-label={t('composer.decisionKind')} onKeyDown={onKindKey}>
+                    <span className="due-label" aria-hidden="true">{t('composer.kindLabel')}</span>
                     {Object.entries(DECISION_KIND).map(([k, label]) => (
-                      <button key={k} data-kind={k} role="radio" aria-checked={decisionKind === k} tabIndex={decisionKind === k ? 0 : -1} className={decisionKind === k ? 'on' : ''} title={k === 'tech' ? '가능 · 조건부 가능 · 불가 가운데 정해요.' : '동의 · 조건부 동의 · 반대 가운데 정해요.'} onClick={() => setDecisionKind(k)}>{label}</button>
+                      <button key={k} data-kind={k} role="radio" aria-checked={decisionKind === k} tabIndex={decisionKind === k ? 0 : -1} className={decisionKind === k ? 'on' : ''} title={t(k === 'tech' ? 'composer.kindTechTip' : 'composer.kindReviewTip')} onClick={() => setDecisionKind(k)}>{label}</button>
                     ))}
                   </div>
                   {/* 판정 기한: 그날 끝까지입니다. 하루 전과 지난 직후에 판정할 사람에게 알림이 갑니다. */}
-                  <div className="mini-seg due-pick" role="group" aria-label="판정 기한">
-                    <span className="due-label">기한</span>
-                    {[['', '없음'], ['today', '오늘'], ['tomorrow', '내일']].map(([k, label]) => (
+                  <div className="mini-seg due-pick" role="group" aria-label={t('composer.decisionDue')}>
+                    <span className="due-label">{t('composer.due')}</span>
+                    {[['', t('composer.dueNone')], ['today', t('common.today')], ['tomorrow', t('common.tomorrow')]].map(([k, label]) => (
                       <button key={k} aria-pressed={due === k} className={due === k ? 'on' : ''} onClick={() => setDue(k)}>{label}</button>
                     ))}
-                    <input type="date" className={`due-date${/^\d{4}-/.test(due) ? ' on' : ''}`} aria-label="기한 날짜 선택" min={minDay}
+                    <input type="date" className={`due-date${/^\d{4}-/.test(due) ? ' on' : ''}`} aria-label={t('composer.dueDate')} min={minDay}
                       onFocus={() => setMinDay(dateInputValue(new Date()))}
                       value={/^\d{4}-/.test(due) ? due : ''} onChange={(e) => setDue(e.target.value)} />
                   </div>
                 </div>
               )}
             </div>
-            <button className="bar-close" aria-label="질문 취소" title="질문 취소 (Esc)" onClick={cancelAsking}><Icon.Close size={14} /></button>
+            <button className="bar-close" aria-label={t('composer.cancelAsk')} title={t('composer.cancelAskTip')} onClick={cancelAsking}><Icon.Close size={14} /></button>
           </div>
         )}
         {asking && quotes.length > 0 && (
           <div className="composer-quotes">
-            <QuoteFold quotes={quotes} label={`인용 ${quotes.length}개`} onRemove={(id) => setQuotes((cur) => cur.filter((q) => q.id !== id))} onClear={() => setQuotes([])} />
-            {early.length > 0 && <div className="composer-warn" role="status">{sentenceLines(`${early.join(', ')} 님이 들어오기 전 메시지도 함께 보여요.`)}</div>}
+            <QuoteFold quotes={quotes} label={t('composer.quotes', { n: quotes.length })} onRemove={(id) => setQuotes((cur) => cur.filter((q) => q.id !== id))} onClear={() => setQuotes([])} />
+            {early.length > 0 && <div className="composer-warn" role="status">{sentenceLines(t('composer.early', { names: early.join(', ') }))}</div>}
           </div>
         )}
         {!asking && droppedQuotes.length > 0 && (
           <div className="composer-warn maybe-sent" role="status">
-            <span>{`질문을 취소해서 인용 ${droppedQuotes.length}개를 뺐어요.`}</span>
-            <button type="button" className="btn sm text" onClick={restoreQuotes}>되돌리기</button>
-            <button type="button" className="btn sm text" onClick={() => setDroppedQuotes([])}>닫기</button>
+            <span>{t('composer.quotesDropped', { n: droppedQuotes.length })}</span>
+            <button type="button" className="btn sm text" onClick={restoreQuotes}>{t('composer.undo')}</button>
+            <button type="button" className="btn sm text" onClick={() => setDroppedQuotes([])}>{t('common.close')}</button>
           </div>
         )}
-        {recovered.length > 0 && <details className="composer-recovered"><summary>보내지 못한 글 {recovered.length}개</summary>
+        {recovered.length > 0 && <details className="composer-recovered"><summary>{t('composer.unsent', { n: recovered.length })}</summary>
           {recovered.map((draft, i) => (
             <div key={draft.seq ?? i} className="unsent-row">
-              <button type="button" className="link-btn unsent-open" disabled={busy || asking || files.length > 0 || uploading > 0 || failures.length > 0} onClick={() => openRecovered(i)}>{draft.replyTo ? '답장' : '메시지'} · {draft.text.slice(0, 60)}</button>
-              <button type="button" className="icon-btn unsent-drop" aria-label={`목록에서 빼기: ${draft.text.slice(0, 30)}`} title="목록에서 빼기" onClick={() => setDropAsk(i)}><Icon.Close size={12} /></button>
+              <button type="button" className="link-btn unsent-open" disabled={busy || asking || files.length > 0 || uploading > 0 || failures.length > 0} onClick={() => openRecovered(i)}>{draft.replyTo ? t('composer.unsentReply') : t('composer.unsentMessage')} · {draft.text.slice(0, 60)}</button>
+              <button type="button" className="icon-btn unsent-drop" aria-label={t('composer.dropFromListAria', { text: draft.text.slice(0, 30) })} title={t('composer.dropFromList')} onClick={() => setDropAsk(i)}><Icon.Close size={12} /></button>
             </div>
           ))}
         </details>}
         {reply && !asking && (
           <div className="composer-reply" role="status">
-            <Icon.Reply size={14} /><span>{reply.loading ? '답장할 원문을 확인하고 있어요.' : reply.error ? reply.error : <><b>{reply.authorName || '구성원'}</b>에게 답장 · {reply.body}</>}</span>
-            {reply.error && <button type="button" className="link-btn" onClick={() => setReply({id:reply.id, loading:true})}>다시 시도</button>}
-            <button type="button" className="icon-btn" aria-label="답장 취소" title="답장 취소 (Esc)" onClick={() => { setReply(null); onReplyCancel?.(); input.current?.focus(); }}><Icon.Close size={12} /></button>
+            <Icon.Reply size={14} /><span>{reply.loading ? t('composer.replyChecking') : reply.error ? reply.error : <>{tSlots(t, 'composer.replyTo', { name: <b>{reply.authorName || t('composer.member')}</b> })} · {messageText(reply, t, 120)}</>}</span>
+            {reply.error && <button type="button" className="link-btn" onClick={() => setReply({id:reply.id, loading:true})}>{t('common.retry')}</button>}
+            <button type="button" className="icon-btn" aria-label={t('composer.cancelReply')} title={t('composer.cancelReplyTip')} onClick={() => { setReply(null); onReplyCancel?.(); input.current?.focus(); }}><Icon.Close size={12} /></button>
           </div>
         )}
         <AttachChips attach={attach} onToast={onToast} />
         {/* 앱이 보내는 중에 꺼져 되살린 초안: 입력칸 위에 한 줄 */}
         {maybeSent && (
           <div className="composer-warn maybe-sent" role="status">
-            <span>이미 보냈을 수 있어요. 메시지가 올라갔는지 보고 보내 주세요.</span>
-            <button className="btn sm text" onClick={dropMaybeSent}>닫기</button>
+            <span>{t('composer.maybeSent')}</span>
+            <button className="btn sm text" onClick={dropMaybeSent}>{t('common.close')}</button>
           </div>
         )}
         {scheduledHere.length > 0 && (
           <button type="button" className="link-btn" onClick={() => setScheduledOpen(true)}><Icon.Clock size={12} />{scheduledLine(scheduledHere)}</button>
         )}
-        <AutoTextarea ref={input} className="composer-input" aria-label="메시지" role="combobox" aria-autocomplete="list" aria-expanded={listOpen} aria-controls={listOpen ? listId : undefined} aria-activedescendant={activeOption} list value={text} min={36} max={200} placeholder={placeholder}
+        <AutoTextarea ref={input} className="composer-input" aria-label={t('composer.message')} role="combobox" aria-autocomplete="list" aria-expanded={listOpen} aria-controls={listOpen ? listId : undefined} aria-activedescendant={activeOption} list value={text} min={36} max={200} placeholder={placeholder}
           onPaste={attach.onPaste}
           onBeforeInput={e => { beforeEdit.current = { start: e.target.selectionStart, end: e.target.selectionEnd }; }}
           onChange={(e) => {
@@ -955,8 +961,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           <div className="ai-guide rewrite-preview" role="status">
             <div>{rewritePreview.text}</div>
             <div className="decision-actions">
-              <button className="btn sm primary" onClick={applyRewrite}>적용</button>
-              <button className="btn text sm" onClick={() => setRewritePreview(null)}>취소</button>
+              <button className="btn sm primary" onClick={applyRewrite}>{t('composer.apply')}</button>
+              <button className="btn text sm" onClick={() => setRewritePreview(null)}>{t('common.cancel')}</button>
             </div>
           </div>
         )}
@@ -967,31 +973,31 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         {/* 도구 줄: [+ 넣기 메뉴] 이모지 · 멘션 | 질문 · 문장 다듬기 ……… 예약 · 보내기
             아이콘 단추는 앱 말풍선(Tip)으로 이름을 보이고, 첨부·투표·사다리처럼 가끔 쓰는 것은 + 메뉴에 이름·설명과 함께 모읍니다. */}
         <div className="composer-row">
-          <ToolIcon label="넣기" className={`composer-plus${plusAnchor ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={!!plusAnchor}
+          <ToolIcon label={t('composer.add')} className={`composer-plus${plusAnchor ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={!!plusAnchor}
             disabled={!connected} onClick={(event) => setPlusAnchor(plusAnchor ? null : event.currentTarget)}><Icon.Plus size={16} /></ToolIcon>
-          <ToolIcon label="이모지" aria-haspopup="menu" aria-expanded={!!emojiAnchor}
+          <ToolIcon label={t('composer.emoji')} aria-haspopup="menu" aria-expanded={!!emojiAnchor}
             onClick={event => setEmojiAnchor(emojiAnchor ? null : event.currentTarget)}><Icon.Smile size={16} /></ToolIcon>
-          <ToolIcon label="멘션" kbd="@" onClick={insertAt}><Icon.At size={16} /></ToolIcon>
+          <ToolIcon label={t('composer.mention')} kbd="@" onClick={insertAt}><Icon.At size={16} /></ToolIcon>
           {!threadMode && <span className="tool-sep" aria-hidden="true" />}
           {!threadMode && (
             <button type="button" className={`tool-btn${asking ? ' on' : ''}`} onClick={toggleAsking} aria-pressed={asking}
-              title="담당자를 선택해요. 담당자나 담당자의 봇이 답해요. (/질문)"><Icon.Question size={16} /><span className="tool-label">사람에게 질문</span></button>
+              title={t('composer.askPersonTip')}><Icon.Question size={16} /><span className="tool-label">{t('composer.askPerson')}</span></button>
           )}
           {/* 문장 다듬기는 지팡이 모양(시안 c-wand). 스레드 답글 입력칸에는 두지 않아요(시안: + · 이모지 · @ · 채널에도 보내기). */}
           {/* 봇이 쉬고 있을 때도 보이고(onNeedAi), 누르면 봇 플랫폼 선택 창부터 연 뒤 고르면 다듬는 방식 메뉴가 이어서 열립니다. */}
           {!threadMode && (rewriteEnabled || onNeedAi) && <>
             <button ref={rewriteAnchor} className="tool-btn" disabled={!canRewrite(body, true, rewriteBusy)} aria-haspopup="menu" aria-expanded={rewriteOpen}
               onClick={() => { if (rewriteEnabled) setRewriteOpen(!rewriteOpen); else onNeedAi?.('ai', () => setRewriteOpen(true)); }}
-              title={!body.trim() ? '메시지를 작성하면 다듬을 수 있어요.' : rewriteEnabled ? '작성한 메시지를 자연스럽게 다듬어요.' : `${thisRoom(dm, '에서는')} 봇이 쉬고 있어요.\n누르면 봇 플랫폼부터 선택해요. 쓰던 글은 그대로예요.`}><Icon.Wand size={15} /><span className="tool-label">{rewriteBusy ? '다듬는 중' : '문장 다듬기'}</span></button>
+              title={!body.trim() ? t('composer.polishNoBody') : rewriteEnabled ? t('composer.polishOn') : t('composer.polishNeedBot', { where: polishWhere, dm: !!dm })}><Icon.Wand size={15} /><span className="tool-label">{rewriteBusy ? t('composer.polishing') : t('composer.polish')}</span></button>
           </>}
           <span className="grow" />
           {/* 글쇠 안내: 입력칸이 넉넉할 때만 보여요(shell.css 의 @container composer) */}
-          {threadMode && <label className="c-also"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />채널에도 보내기</label>}
-          <span className="composer-keys" aria-hidden="true"><Kbd keys="↵" />보내기<Kbd keys="⇧↵" />줄바꿈</span>
-          {!threadMode && <ToolIcon label="예약 전송" disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
-          {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{num(body.length)} / {num(MSG_LIMIT)}자</span>}
+          {threadMode && <label className="c-also"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label>}
+          <span className="composer-keys" aria-hidden="true"><Kbd keys="↵" />{t('composer.keySend')}<Kbd keys="⇧↵" />{t('composer.keyNewline')}</span>
+          {!threadMode && <ToolIcon label={t('composer.schedule')} disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
+          {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{t('composer.count', { a: num(body.length), b: num(MSG_LIMIT) })}</span>}
           {/* 첨부를 올리는 동안 보낼 글이 있으면 화살표 자리에 작은 스피너(비활성 글자색)가 돌아요. 다 오르면 화살표로 돌아와요. */}
-          <button ref={sendBtn} className={`send${canSend ? ' ready' : ''}${canSend && sendMoved.current ? ' pop' : ''}`} aria-label="보내기" aria-busy={blocked === 'uploading' || undefined} title={blocked === 'uploading' ? '파일을 올리고 있어요.' : '보내기 (Enter)'} disabled={!canSend} onClick={() => send()}>{blocked === 'uploading' && hasContent ? <i className="spin sm" aria-hidden="true" /> : <Icon.Up size={16} />}</button>
+          <button ref={sendBtn} className={`send${canSend ? ' ready' : ''}${canSend && sendMoved.current ? ' pop' : ''}`} aria-label={t('composer.send')} aria-busy={blocked === 'uploading' || undefined} title={blocked === 'uploading' ? t('composer.uploading') : t('composer.sendTip')} disabled={!canSend} onClick={() => send()}>{blocked === 'uploading' && hasContent ? <i className="spin sm" aria-hidden="true" /> : <Icon.Up size={16} />}</button>
         </div>
       </div>
       {anchor && (
@@ -999,10 +1005,10 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           onPick={(m) => setTargets((cur) => (cur.includes(m.userId) ? cur.filter((id) => id !== m.userId) : [...cur, m.userId].slice(0, MAX_QUESTION_TARGETS)))} />
       )}
       {dropAsk != null && recovered[dropAsk] && (
-        <Confirm title={'이 보내지 못한 글을 목록에서 뺄까요?\n되돌릴 수 없어요.'} onClose={() => setDropAsk(null)} onConfirm={() => removeRecovered(dropAsk)} />
+        <Confirm title={t('composer.dropAsk')} onClose={() => setDropAsk(null)} onConfirm={() => removeRecovered(dropAsk)} />
       )}
       {askEarly && (
-        <Confirm title={`그래도 질문을 보낼까요?\n${askEarly.names.join(', ')} 님이 들어오기 전 메시지도 보여요.`}
+        <Confirm title={t('composer.askEarly', { names: askEarly.names.join(', ') })}
           onClose={() => setAskEarly(null)} onConfirm={() => { setAskEarly(null); send(true); }} />
       )}
       {scheduleOpen && <ScheduleDialog onClose={() => setScheduleOpen(false)} onSave={saveSchedule} />}
@@ -1010,24 +1016,24 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         <ScheduledListDialog items={scheduledHere} onClose={() => setScheduledOpen(false)} onSendNow={sendScheduledNow} onBack={backScheduled} onDelete={deleteScheduled} />
       )}
       {plusAnchor && (
-        <Menu anchor={plusAnchor} up onClose={() => setPlusAnchor(null)} width={264} label="넣기">
+        <Menu anchor={plusAnchor} up onClose={() => setPlusAnchor(null)} width={264} label={t('composer.add')}>
           <MenuItem className="menu-item rich" icon={<Icon.Clip size={16} />} disabled={attach.uploading > 0} onClick={() => { setPlusAnchor(null); attach.pick().finally(() => input.current?.focus()); }}>
-            <span className="mi-name">파일 첨부</span><span className="mi-sub-line">이미지·문서를 함께 보내요</span>
+            <span className="mi-name">{t('composer.menuAttach')}</span><span className="mi-sub-line">{t('composer.menuAttachSub')}</span>
           </MenuItem>
           {!threadMode && <>
-            <MenuItem className="menu-item rich" icon={<Icon.Poll size={16} />} onClick={() => { setPlusAnchor(null); setPollOpen(true); }} aria-label="투표 만들기">
-              <span className="mi-name">투표 만들기</span><span className="mi-sub-line">선택지를 올려 의견을 모아요</span>
+            <MenuItem className="menu-item rich" icon={<Icon.Poll size={16} />} onClick={() => { setPlusAnchor(null); setPollOpen(true); }} aria-label={t('composer.menuPoll')}>
+              <span className="mi-name">{t('composer.menuPoll')}</span><span className="mi-sub-line">{t('composer.menuPollSub')}</span>
             </MenuItem>
             {/* 사다리는 게임 고르기 창의 '바로 결정' 묶음으로 옮겼어요(사다리 자체 동작은 그대로). 메뉴는 첨부·투표·게임 세 줄(사용자 확정). */}
-            <MenuItem className="menu-item rich" icon={<Icon.Game size={16} />} onClick={() => { setPlusAnchor(null); setGameOpen('pick'); }} aria-label="게임">
-              <span className="mi-name">게임<span className="mi-new">새로 생김</span></span><span className="mi-sub-line">돌림판·끝말잇기·오목 등 13가지</span>
+            <MenuItem className="menu-item rich" icon={<Icon.Game size={16} />} onClick={() => { setPlusAnchor(null); setGameOpen('pick'); }} aria-label={t('composer.menuGame')}>
+              <span className="mi-name">{t('composer.menuGame')}<span className="mi-new">{t('composer.menuGameNew')}</span></span><span className="mi-sub-line">{t('composer.menuGameSub')}</span>
             </MenuItem>
           </>}
         </Menu>
       )}
       {rewriteOpen && (
         <Menu anchor={rewriteAnchor.current} onClose={() => setRewriteOpen(false)} width={150}>
-          <div className="menu-label">다듬는 방식</div>
+          <div className="menu-label">{t('composer.styleTitle')}</div>
           {REWRITE_STYLES.map((style) => <MenuItem key={style.value} onClick={() => requestRewrite(style.value)}>{style.label}</MenuItem>)}
         </Menu>
       )}

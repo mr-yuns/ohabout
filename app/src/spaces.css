@@ -11,4 +11,4 @@
 .space-tag { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: 400; color: var(--sub); }
 /* 워크스페이스 메뉴의 줄: 이름(말줄임) 아래 둘째 줄에 사람 수·판정·안 읽은 메시지. 하위는 들여써요. */
 .space-menu-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.space-menu-item .mi-sub-line { white-space: nowrap; }
+.space-menu-item .mi-sub-line { white-space: normal; }

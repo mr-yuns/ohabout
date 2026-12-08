@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'vite';
 import { mentionsOf, roomDraft } from '../src/ui/roomDraft.js';
+import { ko } from './support/dict.mjs';
 
 const source = (p) => readFileSync(new URL(`../src/ui/${p}`, import.meta.url), 'utf8');
 
@@ -12,7 +13,9 @@ test('모든 대화 입력칸(채널·1:1·스레드·질문에 답하기)의 �
   const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { COMPOSER_PLACEHOLDER } = await server.ssrLoadModule('/src/ui/Composer.jsx');
-    assert.equal(COMPOSER_PLACEHOLDER, '메시지 입력');
+    assert.equal(COMPOSER_PLACEHOLDER, undefined, '안내 글은 사전의 키 하나(composer.ph.message)');
+    assert.equal(ko('composer.ph.message'), '메시지 입력');
+    assert.match(source('Composer.jsx'), /placeholder=\{t\('composer\.ph\.message'\)\}/);
   } finally {
     await server.close();
   }

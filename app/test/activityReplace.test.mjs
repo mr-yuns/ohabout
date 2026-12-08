@@ -75,7 +75,7 @@ function harness({ revision, sent }) {
     return { messages: [{ id: 40 }] };
   } };
   o.roomGuard = () => () => true;
-  o.notReadyReason = () => '';
+  o.notReadyReason = () => ''; o.notReadyWhy = () => null;
   o.reviewFirst = () => false;
   o.runAi = async () => ({ text: '쓰지 않음' });
   o.askApproval = async () => 'once';

@@ -8,17 +8,17 @@
 //   cleanSlackRule    트리거 events 모양: { channels(채널 번호), words(낱말), people(Slack 사람 번호), threads(스레드 답도), skipOwn(기본 켬) }
 //   slackRuleSkip     규칙 하나에 채널 새 글이 맞는지(맞으면 '', 아니면 까닭)
 // 사람 번호는 `<팀 번호>:<사용자 번호>`(외부 계정 잇기와 같음), 채널은 Slack 채널 번호(C…·G…·D…)예요.
-import { clean } from './events.mjs';
+import { clean, hookError, rawCard } from './events.mjs';
 
 /** 봇 앱의 범위(봇 토큰). 사용자 범위는 [Slack 계정 잇기](사람 번호 확인)에만 써요. */
 export const SLACK_BOT_SCOPES = ['app_mentions:read', 'chat:write', 'channels:history', 'groups:history', 'im:history', 'channels:read', 'groups:read', 'reactions:write', 'users:read'];
 export const SLACK_USER_SCOPES = ['users:read'];
 export const SLACK_BOT_EVENTS = ['app_mention', 'message.im', 'message.channels', 'message.groups', 'app_uninstalled', 'tokens_revoked'];
 /** 화면에 보일 범위 칩(설정 › 연결·봇 연결 흐름) */
-export const SLACK_SCOPE_CHIPS = ['멘션 읽기', '다이렉트 메시지 읽기', '들어간 채널 글 읽기', '글 쓰기', '반응 달기', '채널·사람 이름'];
+export const SLACK_SCOPE_CHIPS = ['멘션 읽기', '다이렉트 메시지 읽기', '들어간 채널 글 읽기', '글 쓰기', '반응 달기', '채널·사람 이름']; // hangul-ok: Slack 권한 이름(서버가 돌려주는 한국어 원본, 화면은 쓰지 않아요)
 
 /** 실행 이벤트 이름표(PC 작업 확인 "Slack 이벤트(채널 새 글)") */
-export const SLACK_EVENT_LABEL = { mention: '멘션', dm: '다이렉트 메시지', thread: '스레드 이어 말하기', message: '채널 새 메시지' };
+export const SLACK_EVENT_LABEL = { mention: '멘션', dm: '다이렉트 메시지', thread: '스레드 이어 말하기', message: '채널 새 메시지' }; // hangul-ok: 한국어 원본 이벤트 이름(데이터): 카드는 hooks.* 사전으로 그리고(hookCards 시험이 견줌) 에이전트 자료에도 써요
 
 export const isSlackTeam = (v) => typeof v === 'string' && /^[TE][A-Z0-9]{2,20}$/.test(v);
 export const isSlackChannel = (v) => typeof v === 'string' && /^[CGD][A-Z0-9]{2,20}$/.test(v);
@@ -38,7 +38,7 @@ export function slackManifest({ name, handle, base, path, events = true }) {
   const b = str(base).replace(/\/+$/, '');
   const display = cut(str(handle).toLowerCase().replace(/[^a-z0-9._-]/g, '-'), 80) || 'ohabout-bot';
   return {
-    display_information: { name: cut(str(name).trim() || display, 35), description: cut(`ohabout 서비스 봇 ‘${str(name).trim()}’`, 140), background_color: '#264cb4' },
+    display_information: { name: cut(str(name).trim() || display, 35), description: cut(`ohabout 서비스 봇 ‘${str(name).trim()}’`, 140), background_color: '#264cb4' }, // hangul-ok: Slack 앱 매니페스트 설명(Slack 에 붙여 넣는 바깥 글)
     features: {
       app_home: { home_tab_enabled: false, messages_tab_enabled: true, messages_tab_read_only_enabled: false },
       bot_user: { display_name: display, always_online: true },
@@ -66,7 +66,7 @@ export function slackPlain(text, { names = {}, botUser = '' } = {}) {
     .replace(/<@([UW][A-Z0-9]+)(?:\|([^>]*))?>/g, (m, id, label) => `@${names.users?.[id] || label || id}`)
     .replace(/<#([CG][A-Z0-9]+)(?:\|([^>]*))?>/g, (m, id, label) => `#${names.channels?.[id] || label || id}`)
     .replace(/<!(here|channel|everyone)(?:\|[^>]*)?>/g, '@$1')
-    .replace(/<!subteam\^[A-Z0-9]+(?:\|([^>]*))?>/g, (m, label) => label || '@그룹')
+    .replace(/<!subteam\^[A-Z0-9]+(?:\|([^>]*))?>/g, (m, label) => label || '@그룹') // hangul-ok: Slack 글을 평문으로 바꿀 때 이름 없는 그룹 멘션의 자리 글(본문 데이터)
     .replace(/<((?:https?|mailto):[^|>\s]+)\|([^>]*)>/g, '$2 ($1)')
     .replace(/<((?:https?|mailto):[^>\s]+)>/g, '$1')
     .replace(/&(amp|lt|gt);/g, (m) => ENT[m]);
@@ -99,11 +99,10 @@ export function toMrkdwn(md) {
 /** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명(채널 새 글) */
 export function slackEventText(ev) {
   const where = ev.channelName ? `#${ev.channelName}` : ev.channel;
-  const who = ev.sender?.name ? ` · ${clean(ev.sender.name, 40)}` : '';
-  const head = `[Slack] ${where} 새 메시지${who}`;
-  const raw = [head, clean(ev.text, 300), ev.url || ''].filter(Boolean).join('\n');
-  const facts = [`이벤트: 채널 새 메시지(${ev.event})`, `채널: ${where}`, ev.sender?.name ? `누가: ${clean(ev.sender.name, 60)}` : '', ev.url ? `주소: ${ev.url}` : ''].filter(Boolean).join('\n');
-  return { rawText: raw, text: ev.text ? `${facts}\n\n글:\n${ev.text}` : facts };
+  // 그대로 올리기 글: 쓴 쪽 언어(rawText, 서버는 'ko' 로 만들고 svcConnect.receive 가 봇 주인 언어로 다시 그림)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
+  const { rawText: raw, rawL10n } = rawCard('hooks.event.slack', { where: where ?? '', who: ev.sender?.name ? clean(ev.sender.name, 40) : '', text: clean(ev.text, 300), url: ev.url || '' });
+  const facts = [`이벤트: 채널 새 메시지(${ev.event})`, `채널: ${where}`, ev.sender?.name ? `누가: ${clean(ev.sender.name, 60)}` : '', ev.url ? `주소: ${ev.url}` : ''].filter(Boolean).join('\n'); // hangul-ok: 에이전트(AI)에게 넘기는 자료 글
+  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n글:\n${ev.text}` : facts }; // hangul-ok: 에이전트(AI)에게 넘기는 자료 글
 }
 
 // ---------- 규칙(트리거 events): 봇이 들어간 채널의 새 글(설계안 4절 Slack 줄)
@@ -111,25 +110,25 @@ export function slackEventText(ev) {
 const LIST_MAX = 50;
 const cleanList = (v, test, what) => {
   if (v === undefined || v === null) return [];
-  if (!Array.isArray(v) || v.length > LIST_MAX) throw new Error(`${what}은(는) ${LIST_MAX}개까지 고를 수 있어요.`);
+  if (!Array.isArray(v) || v.length > LIST_MAX) throw hookError('errors.hookListMax', { what, max: LIST_MAX });
   const out = [...new Set(v.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean))];
   const bad = out.find((x) => !test(x));
-  if (bad) throw new Error(`${what} 값이 맞지 않아요: ${bad.slice(0, 40)}`);
+  if (bad) throw hookError('errors.hookBad', { what, value: bad.slice(0, 40) });
   return out;
 };
 const WORD_RE = /^[^\u0000-\u001f]{1,60}$/;
 
 /** 트리거 events 모양 확인(던지면 400). 채널은 하나 이상 골라야 해요(모든 채널의 모든 글로 깨우지 않게). */
 export function cleanSlackRule(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('고른 이벤트가 맞지 않아요.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw hookError('errors.bad_events');
   const known = ['channels', 'words', 'people', 'threads', 'skipOwn'];
   const extra = Object.keys(raw).find((k) => !known.includes(k));
-  if (extra) throw new Error(`모르는 칸이에요: ${extra.slice(0, 30)}`);
-  const channels = cleanList(raw.channels, (x) => isSlackChannel(x) && !x.startsWith('D'), '채널');
-  if (!channels.length) throw new Error('채널을 하나 이상 선택해 주세요.');
-  for (const k of ['threads', 'skipOwn']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw new Error('켬·끔 값이 맞지 않아요.');
+  if (extra) throw hookError('errors.hookUnknownField', { field: extra.slice(0, 30) });
+  const channels = cleanList(raw.channels, (x) => isSlackChannel(x) && !x.startsWith('D'), 'channels');
+  if (!channels.length) throw hookError('errors.hookPickChannel');
+  for (const k of ['threads', 'skipOwn']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') throw hookError('errors.hookBadToggle');
   return {
-    channels, words: cleanList(raw.words, (x) => WORD_RE.test(x), '낱말'), people: cleanList(raw.people, isSlackPerson, 'Slack 사람'),
+    channels, words: cleanList(raw.words, (x) => WORD_RE.test(x), 'words'), people: cleanList(raw.people, isSlackPerson, 'people'),
     threads: raw.threads === true, skipOwn: raw.skipOwn !== false,
   };
 }
@@ -149,9 +148,11 @@ export function slackRuleSkip(rule, ev, who = {}) {
 /** 규칙 미리 보기 문장. channelName(번호 → 이름) */
 export function slackRuleSentence(rule, { room = '', action = 'ai', replySource = false, channelName = (c) => c } = {}) {
   const r = rule || {};
+  // hangul-ok-start: 한국어 원본 규칙 문장: 화면은 src/lib/svcText.js 가 bots.rule.* 로 그리고 ko 가 같은지 시험이 봐요
   const where = (r.channels || []).map((c) => `#${channelName(c)}`).join(', ') || '고른 채널';
   const words = r.words?.length ? `‘${r.words.join('’·‘')}’ 낱말이 든 ` : '';
   const to = room || '봇 화면';
   const did = action === 'raw' ? `그대로 ${to}에 올려요` : `에이전트가 살펴 ${to}에 올려요`;
   return `Slack ${where}에 ${words}새 메시지${r.threads ? '(스레드 답 포함)' : ''}가 오면 → ${did}.${replySource ? ' 그 메시지의 스레드에도 답해요.' : ''}${r.skipOwn === false ? ' 내 글로도 깨어나요 · 고리 한도만 막아요.' : ''}`;
+  // hangul-ok-end
 }

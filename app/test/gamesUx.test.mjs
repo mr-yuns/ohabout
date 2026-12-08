@@ -10,6 +10,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { makeRand, seedHashOf } from '../core/games/random.mjs';
 import { advance, gameModule, verifyFairness } from '../core/games/index.mjs';
+import ko from '../core/i18n/ko/index.mjs';
 import { HOLD_SPEED, SPEEDS, createPlayClock, loadRace, onRaces, peekRace, raceOf } from '../src/lib/marble.js';
 import { fairness, fairnessText, gamePostError, putGame, useGame } from '../src/lib/games.js';
 import { WORKER_PATH_RE, runGameWork, trustedWorkerUrl } from '../src/lib/gameWork.js';
@@ -63,7 +64,7 @@ test('공정성 창·시트·경주 창 코드에 기술 값(씨앗 해시·공�
     assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''), /['"`>][^'"`<]*(씨앗|보탠 값|뽑기 목록)[^'"`<]*['"`<]/, p);
   }
   // 설정 창 설명에도 씨앗이 없어요
-  assert.doesNotMatch(read('src/lib/games.js').match(/marble: '[^']*'/)[0], /씨앗/);
+  assert.doesNotMatch(ko.games.setup.desc.marble, /씨앗/);
 });
 
 test('끝난 구슬 경주 카드: 공정성 확인은 화면 밖에서 하고(처음엔 "공정성 확인"), 끝나면 "공정성 확인됨 ✓". 카드에 기술 값 없음', async () => {
@@ -120,7 +121,7 @@ test('경주 화면은 메인 스레드에서 경주를 굴리지 않음(useRace
     const src = read(p);
     assert.doesNotMatch(src, /raceOf\(/, `${p}: 그리는 중에 raceOf 로 굴리지 않음`);
     assert.match(src, /useRace\(/, p);
-    assert.match(src, /LoadingText text="경주를 준비하는 중"/, p);
+    assert.match(src, /LoadingText text=\{t\('games\.raceUi\.preparing'\)\}/, p);
   }
   const worker = read('src/lib/gameWork.js');
   assert.match(worker, /new Worker\(new URL\('\.\/gameWork\.worker\.js', import\.meta\.url\), \{ type: 'module' \}\)/);
@@ -131,10 +132,11 @@ test('게임 고르기 창(Mac·폰): 진행 중인 게임 수를 받기 전에�
   const mac = read('src/components/Game.jsx');
   assert.doesNotMatch(mac, /live != null \|\| entry\.legacy/);
   assert.match(mac, /const enabled = st\.enabled && !\(old && !entry\.legacy\);/);
-  assert.match(mac, /진행 중인 게임 확인하는 중/);
+  assert.match(mac, /LoadingText className="game-pick-wait" text=\{t\('games\.gameUi\.pickWait'\)\}/);
+  assert.equal(ko.games.gameUi.pickWait, '진행 중인 게임 확인하는 중');
   const phone = read('../mobile/src/ui/Game.jsx');
   assert.doesNotMatch(phone, /!entry\.legacy && live != null/);
-  assert.match(phone, /진행 중인 게임 확인하는 중/);
+  assert.match(phone, /LoadingText className="game-pick-wait" text=\{t\('games\.gameUi\.pickWait'\)\}/);
 });
 
 // ── 3. 빨리 보기
@@ -244,7 +246,8 @@ test('오목 수 다시 보기: 같은 빠르기 부품, 자동 재생 간격이
 
 test('돌림판: 도는 동안 [바로 보기]가 있고, 누르면 움직임 없이 멈출 칸으로(이 화면만)', async () => {
   const src = read('src/components/GameBodies.jsx');
-  assert.match(src, /className="btn text sm wheel-skip" onClick=\{skip\}>바로 보기</);
+  assert.match(src, /className="btn text sm wheel-skip" onClick=\{skip\}>\{t\('games\.bodyUi\.wheel\.skip'\)\}</);
+  assert.equal(ko.games.bodyUi.wheel.skip, '바로 보기');
   assert.match(src, /wheel-spin\$\{spinning \? ' moving' : ''\}\$\{skipped \? ' skip' : ''\}/);
   for (const p of ['src/styles.css', '../mobile/src/ui/games.css']) assert.match(read(p), /\.wheel-spin\.skip \{ transition: none; \}/, p);
   const server = await createServer({ root, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });

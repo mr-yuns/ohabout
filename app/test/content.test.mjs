@@ -21,7 +21,8 @@ const read = (rel) => readFileSync(join(here, rel), 'utf8');
 test('사본: 방 서버 시험이 쓰는 keys.mjs·content.mjs·roomLink.mjs·quotes.mjs·poll.mjs·ladder.mjs·events.mjs 가 앱의 방 핵심(app/core)과 같음', () => {
   // activityRequest.mjs: content.mjs·notificationPreview.mjs 가 AI 글의 투표·사다리 블록을 정리하려고 부르므로 함께 복사합니다.
   // games/*.mjs: content.mjs·activityRequest.mjs 가 대화방 게임 규칙(메시지 모양·제안 읽기)을 부르므로 함께 복사합니다.
-  for (const name of ['keys.mjs', 'content.mjs', 'roomLink.mjs', 'quotes.mjs', 'poll.mjs', 'ladder.mjs', 'notificationPreview.mjs', 'events.mjs', 'activityRequest.mjs', 'games/index.mjs', 'games/random.mjs', 'games/dice.mjs']) {
+  // l10n.mjs: content.mjs·notificationPreview.mjs 가 메시지 번역 칸을 정리·그리려고 부르므로 함께 복사합니다.
+  for (const name of ['keys.mjs', 'content.mjs', 'roomLink.mjs', 'quotes.mjs', 'poll.mjs', 'ladder.mjs', 'notificationPreview.mjs', 'events.mjs', 'activityRequest.mjs', 'l10n.mjs', 'games/index.mjs', 'games/random.mjs', 'games/dice.mjs']) {
     assert.equal(read(`../../server/test/support/${name}`), read(`../core/${name}`), `다르면 app/core/${name} 을 server/test/support/${name} 으로 복사해 주세요.`);
   }
 });

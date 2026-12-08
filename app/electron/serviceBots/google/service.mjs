@@ -12,6 +12,7 @@ import { CLIENT_ID_RE, REAL_GOOGLE, clientHint, loopbackLogin, refreshAccess, re
 import { gmailApi, parseMessage, replyRaw } from './gmail.mjs';
 import { calendarApi } from './calendar.mjs';
 import { googleScopes, GOOGLE_SCOPE } from '../../../core/hookPresets/google.mjs';
+import { t } from '../../../core/i18n/index.mjs';
 
 const fail = (code, message, extra = {}) => Object.assign(new Error(message), { code, friendly: true, ...extra });
 export const hashId = (s) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 32);
@@ -35,7 +36,7 @@ export class GoogleService extends EventEmitter {
 
   #key() {
     const k = this.key();
-    if (!k) throw fail('logged_out', '로그인한 뒤에 Google 을 이을 수 있어요.');
+    if (!k) throw fail('logged_out', t('main.service.signFirstThenConnect'));
     return k;
   }
   #changed() { this.emit('changed'); }
@@ -58,13 +59,13 @@ export class GoogleService extends EventEmitter {
   /** 마법사 4걸음: 데스크톱 앱 클라이언트 ID·보안 비밀(+ 동의 화면이 테스트 모드인지) */
   async saveClient({ clientId, clientSecret = '', testing = false }) {
     const id = String(clientId || '').trim();
-    if (!CLIENT_ID_RE.test(id)) throw fail('bad_client', '클라이언트 ID 는 …apps.googleusercontent.com 으로 끝나요.');
+    if (!CLIENT_ID_RE.test(id)) throw fail('bad_client', t('main.service.clientIdEndsApps'));
     const secret = String(clientSecret || '').trim();
-    if (secret.length > 200 || /\s/.test(secret)) throw fail('bad_client', '클라이언트 보안 비밀이 맞지 않아요.');
+    if (secret.length > 200 || /\s/.test(secret)) throw fail('bad_client', t('main.service.clientSecretIsntValid'));
     await this.store.update(this.#key(), (a) => {
       const changed = a?.client?.clientId && a.client.clientId !== id;
       // 클라이언트를 바꾸면 그 클라이언트로 받은 토큰은 쓸 수 없어요(다시 로그인)
-      return { ...(a || {}), client: { clientId: id, clientSecret: secret, testing: testing === true }, ...(changed ? { relogin: !!a?.token, error: changed && a?.token ? 'OAuth 클라이언트를 바꿨어요. Google로 다시 로그인해 주세요.' : '' } : {}) };
+      return { ...(a || {}), client: { clientId: id, clientSecret: secret, testing: testing === true }, ...(changed ? { relogin: !!a?.token, error: changed && a?.token ? t('main.service.oauthClientChangedSign') : '' } : {}) };
     });
     this.#changed();
     return this.status();
@@ -74,7 +75,7 @@ export class GoogleService extends EventEmitter {
   async setTesting(testing) {
     await this.store.update(this.#key(), (a) => (a ? { ...a, client: { ...(a.client || {}), testing: testing === true } } : a));
     const a = await this.account();
-    if (a?.token?.refreshToken) await this.#announce(a).catch((e) => this.log.warn('google', 'Google 연결 상태를 서버에 알리지 못했어요', e));
+    if (a?.token?.refreshToken) await this.#announce(a).catch((e) => this.log.warn('google', 'Google 연결 상태를 서버에 알리지 못했어요', e)); // hangul-ok: log
     this.#changed();
     return this.status();
   }
@@ -93,8 +94,8 @@ export class GoogleService extends EventEmitter {
   async login({ send, calendarWrite } = {}) {
     const key = this.#key();
     const a = await this.store.get(key);
-    if (!a?.client?.clientId) throw fail('no_client', '먼저 OAuth 클라이언트(데스크톱 앱)를 넣어 주세요.');
-    if (!(await this.store.available())) throw fail('keychain', '이 Mac 키체인을 쓸 수 없어 Google 을 이을 수 없어요.');
+    if (!a?.client?.clientId) throw fail('no_client', t('main.service.enterOauthClientDesktop'));
+    if (!(await this.store.available())) throw fail('keychain', t('main.service.googleCantConnectedBecause'));
     const had = new Set(a.token?.scopes || []);
     const scopes = googleScopes({ send: send ?? had.has(GOOGLE_SCOPE.gmailSend), calendarWrite: calendarWrite ?? had.has(GOOGLE_SCOPE.calEvents) });
     this.loginAc?.abort();
@@ -112,7 +113,7 @@ export class GoogleService extends EventEmitter {
       // 옛 refresh 토큰은 폐기해요(새로 받은 것만 남게)
       if (oldRefresh) void revokeToken({ endpoints: this.endpoints, token: oldRefresh, fetchImpl: this.fetchImpl });
       await this.#announce(next);
-      this.log.info('google', 'Google 에 로그인했어요');
+      this.log.info('google', 'Google 에 로그인했어요'); // hangul-ok: log
       return this.status();
     } finally {
       if (this.loginAc === ac) this.loginAc = null;
@@ -138,23 +139,23 @@ export class GoogleService extends EventEmitter {
     if (!a?.token) return;
     await revokeToken({ endpoints: this.endpoints, token: a.token.refreshToken, fetchImpl: this.fetchImpl });
     await this.store.update(this.#key(), (cur) => (cur?.client ? { client: cur.client } : null));
-    this.log.info('google', '다른 기기에서 끊은 Google 연결을 이 Mac 에서도 지웠어요');
+    this.log.info('google', '다른 기기에서 끊은 Google 연결을 이 Mac 에서도 지웠어요'); // hangul-ok: log
     this.#changed();
   }
 
   /** 다시 로그인 필요로 표시하고 서버에 알려요(외부 이벤트는 다시 로그인할 때까지 멈춤) */
   async markRelogin(message) {
     const a = await this.store.update(this.#key(), (cur) => (cur ? { ...cur, relogin: true, error: message, token: cur.token ? { ...cur.token, accessToken: '', accessExp: 0 } : cur.token } : cur));
-    if (a?.connId) await this.api('POST', `/api/svc-connect/google/${a.connId}/state`, { state: 'relogin', error: message }).catch((e) => this.log.warn('google', '다시 로그인 필요를 서버에 알리지 못했어요', e));
-    this.log.warn('google', `Google 다시 로그인 필요: ${message}`);
+    if (a?.connId) await this.api('POST', `/api/svc-connect/google/${a.connId}/state`, { state: 'relogin', error: message }).catch((e) => this.log.warn('google', '다시 로그인 필요를 서버에 알리지 못했어요', e)); // hangul-ok: log
+    this.log.warn('google', `Google 다시 로그인 필요: ${message}`); // hangul-ok: log
     this.#changed();
   }
 
   /** 접근 토큰(필요하면 갱신, 겹치지 않게 한 번에 하나) */
   async token({ force = false } = {}) {
     const a = await this.account();
-    if (!a?.token?.refreshToken) throw fail('not_connected', 'Google 에 로그인하지 않았어요.');
-    if (a.relogin) throw fail('relogin', a.error || 'Google 로그인이 끝났어요. 다시 로그인해 주세요.');
+    if (!a?.token?.refreshToken) throw fail('not_connected', t('main.service.youreNotSignedGoogle'));
+    if (a.relogin) throw fail('relogin', a.error || t('main.service.googleSignHasEnded'));
     if (!force && a.token.accessToken && a.token.accessExp - REFRESH_EARLY_MS > this.now()) return a.token.accessToken;
     if (!this.refreshing) {
       this.refreshing = (async () => {
@@ -178,14 +179,14 @@ export class GoogleService extends EventEmitter {
       let res;
       try {
         res = await this.fetchImpl(url, { method, headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20e3) });
-      } catch (e) { throw fail('network', `Google 에 닿지 못했어요(${e?.name === 'TimeoutError' ? '20초' : e?.code || 'network'}).`); }
+      } catch (e) { throw fail('network', t('main.google.cantReach', { why: e?.name === 'TimeoutError' ? t('main.google.twentySeconds') : e?.code || 'network' }), { detail: e?.name === 'TimeoutError' ? 20 : e?.code || 'network' }); } // detail: 카드가 언어별로 다시 그릴 날것
       if (res.status === 401 && attempt === 0) continue;
       const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
       if (res.ok) return data;
-      if (res.status === 401) { await this.markRelogin('Google 이 토큰을 받지 않아요. 다시 로그인해 주세요.'); throw fail('relogin', 'Google 로그인이 끝났어요.', { status: 401 }); }
-      throw fail(res.status === 403 && /insufficient|scope/i.test(JSON.stringify(data)) ? 'scope' : 'google', `Google 이 ${res.status}로 답했어요.`, { status: res.status, retryAfter: Number(res.headers.get('retry-after')) || undefined });
+      if (res.status === 401) { await this.markRelogin(t('main.service.googleDidntAcceptToken')); throw fail('relogin', t('main.service.googleSignHasEnded2'), { status: 401 }); }
+      throw fail(res.status === 403 && /insufficient|scope/i.test(JSON.stringify(data)) ? 'scope' : 'google', t('main.service.googleAnswered', { status: res.status }), { status: res.status, retryAfter: Number(res.headers.get('retry-after')) || undefined });
     }
-    throw fail('google', 'Google 에 닿지 못했어요.');
+    throw fail('google', t('main.service.couldntReachGoogle'));
   };
   get gmail() { return gmailApi(this.req, this.endpoints.gmail); }
   get calendar() { return calendarApi(this.req, this.endpoints.calendar); }
@@ -198,7 +199,7 @@ export class GoogleService extends EventEmitter {
 
   /** 메일 스레드에 답장 초안(보내지 않음). target: 봉한 본문의 ref.target({ messageId: Gmail 번호, threadId }) → { draftId, extId } */
   async draftReply(target, text) {
-    if (!target?.id || !target?.threadId) throw fail('no_target', '답할 메일을 찾지 못했어요.');
+    if (!target?.id || !target?.threadId) throw fail('no_target', t('main.service.couldntFindEmailReply'));
     const a = await this.account();
     const m = parseMessage(await this.gmail.get(target.id, 'metadata'));
     const raw = replyRaw({ ...m, threadId: target.threadId }, text, { from: a?.token?.email || '' });
@@ -208,14 +209,14 @@ export class GoogleService extends EventEmitter {
   /** 초안 보내기: runner 가 주인 승인(강제)을 받은 뒤에만 불러요 */
   async sendDraft(draftId) {
     const a = await this.account();
-    if (!(a?.token?.scopes || []).includes(GOOGLE_SCOPE.gmailSend)) throw fail('scope', 'Google 로그인에 메일 보내기 동의가 없어요.');
+    if (!(a?.token?.scopes || []).includes(GOOGLE_SCOPE.gmailSend)) throw fail('scope', t('main.service.googleSignDoesntAllow'));
     return this.gmail.sendDraft(draftId);
   }
   /** 일정 설명 끝에 메모(일정 고치기 허용 + 동의가 있을 때만) */
   async calendarNote(target, note) {
     const a = await this.account();
-    if (!(a?.token?.scopes || []).includes(GOOGLE_SCOPE.calEvents)) throw fail('scope', 'Google 로그인에 일정 고치기 동의가 없어요.');
-    if (!target?.calendarId || !target?.eventId) throw fail('no_target', '메모를 달 일정을 찾지 못했어요.');
+    if (!(a?.token?.scopes || []).includes(GOOGLE_SCOPE.calEvents)) throw fail('scope', t('main.service.googleSignDoesntAllow2'));
+    if (!target?.calendarId || !target?.eventId) throw fail('no_target', t('main.service.couldntFindEventAdd'));
     await this.calendar.appendNote(target.calendarId, target.eventId, note);
     return { extId: hashId(`note:${target.calendarId}:${target.eventId}`) };
   }
@@ -231,14 +232,14 @@ export class GoogleService extends EventEmitter {
     if (mail) {
       for (const m of await this.gmail.list('is:unread newer_than:1d -in:drafts', { max: 10 })) {
         const p = parseMessage(await this.gmail.get(m.id, 'metadata'));
-        out.mail.push({ from: p.from, subject: p.subject || '(제목 없음)', date: p.date || '' });
+        out.mail.push({ from: p.from, subject: p.subject || '(제목 없음)', date: p.date || '' }); // hangul-ok: fallback title in summary data
       }
     }
     if (calendar) {
       const items = await this.calendar.upcoming('primary', { timeMin: new Date(now).toISOString(), timeMax: new Date(now + 12 * 3600e3).toISOString() });
       for (const e of items) {
         if (e.status === 'cancelled') continue;
-        out.events.push({ title: e.summary || '(제목 없음)', start: e.start?.dateTime || e.start?.date || '', attendees: (e.attendees || []).length });
+        out.events.push({ title: e.summary || '(제목 없음)', start: e.start?.dateTime || e.start?.date || '', attendees: (e.attendees || []).length }); // hangul-ok: fallback title in summary data
       }
     }
     return out;
@@ -255,7 +256,7 @@ export class GoogleService extends EventEmitter {
     const top = [];
     for (const m of ids.slice(0, 5)) {
       const p = parseMessage(await this.gmail.get(m.id, 'metadata'));
-      top.push({ subject: p.subject || '(제목 없음)', from: p.from });
+      top.push({ subject: p.subject || '(제목 없음)', from: p.from }); // hangul-ok: fallback title in summary data
     }
     return { count: ids.length, top };
   }

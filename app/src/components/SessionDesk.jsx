@@ -17,6 +17,7 @@ import { useArrivals } from '../lib/arrivals.js';
 import { useFlip } from '../lib/listMotion.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { watchEdgeFade } from '../lib/edgeFade.js';
+import { useT } from '../lib/i18n.jsx';
 
 const TerminalView = lazy(() => import('./TerminalView.jsx'));
 
@@ -24,8 +25,9 @@ const TerminalView = lazy(() => import('./TerminalView.jsx'));
 // 점은 말풍선(title)과 화면 밖 글로 무엇을 기다리는지·왜 멈췄는지 알립니다. status: lib/soloList.js 의 sessionStatus 값.
 // 새 답변은 폰과 같게 '제목 굵게 + 줄 끝 강조색 점 하나'예요(굵기는 home.css 가 이 점이 있는 줄의 제목에 줘요). 글 "새 답변"은 화면 읽기에만 남겨요.
 export function SessionStatus({ status }) {
-  if (status.state === 'done') return <span className="solo-unread" title="새 답변"><span className="sr-only">새 답변</span></span>;
-  if (status.state === 'busy') return <><i className="spin sm accent" aria-hidden="true" /><span className="sr-only">일하는 중</span></>;
+  const { t } = useT();
+  if (status.state === 'done') return <span className="solo-unread" title={t('session.desk.newReply')}><span className="sr-only">{t('session.desk.newReply')}</span></span>;
+  if (status.state === 'busy') return <><i className="spin sm accent" aria-hidden="true" /><span className="sr-only">{t('session.desk.working')}</span></>;
   if (status.state === 'turn' || status.state === 'failed') return <span className={`solo-status ${status.state}`} title={status.tip}><span className="sr-only">{status.tip}</span></span>;
   return null;
 }
@@ -36,6 +38,7 @@ export function SessionStatus({ status }) {
 // strip: 창 전체 알림 띠(연결 끊김). 책상에 한 번만, 카드 안 탭 줄 바로 아래·칸들(캔버스) 위의 흐름 속에 둬요:
 // 포커스 칸을 바꿔도 아무 칸도 움직이지 않고(터미널 줄 수 그대로), 띠가 뜨고 사라질 때만 캔버스 전체가 띠 높이만큼 움직여요.
 export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], listOpen, onShowList, onNewChat, renderChat, strip = null }) {
+  const { t } = useT();
   const desk = useContext(TerminalContext);
   const { tabs, panes, activePane } = desk;
   const selected = panes[activePane];
@@ -79,10 +82,10 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
         </span>
       </div>
       <div className="room-tools no-drag">
-        <Tip text="나만 볼 수 있어요" className="solo-private">{(id) => <span className="private-note" tabIndex={0} aria-label="나만 볼 수 있어요" aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
+        <Tip text={t('session.desk.private')} className="solo-private">{(id) => <span className="private-note" tabIndex={0} aria-label={t('session.desk.private')} aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
         <div className="room-tool-group">
-          {chatKey && <IconButton label="대화형으로 보기" shortcut="⌘⇧J" data-view-toggle="chat" onClick={() => showChat(chatKey)}><Icon.Chat size={16} /></IconButton>}
-          <IconButton label="터미널에서 찾기" shortcut="⌘F" onClick={() => setFindRequest({ id: tab.id })}><Icon.Search size={16} /></IconButton>
+          {chatKey && <IconButton label={t('session.desk.chatView')} shortcut="⌘⇧J" data-view-toggle="chat" onClick={() => showChat(chatKey)}><Icon.Chat size={16} /></IconButton>}
+          <IconButton label={t('session.desk.termFind')} shortcut="⌘F" onClick={() => setFindRequest({ id: tab.id })}><Icon.Search size={16} /></IconButton>
         </div>
       </div>
     </header>;
@@ -173,7 +176,7 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
   const tabAgent = tab => rows.find(row => row.key === tab.id)?.ai || parseSolo(tab.id)?.ai || '';
   // 아직 이름도 보낸 말도 없는 새 작업 탭은 시작 화면과 같이 [+ 에이전트 이름]으로 보입니다(시안 ag.new).
   const startTab = tab => tab.kind === 'chat' && !String(tab.name || '').trim() && !!parseSolo(tab.id)?.fresh && !rows.find(row => row.key === tab.id)?.name && !rows.find(row => row.key === tab.id)?.id;
-  const name = tab => (startTab(tab) && localAgentOf(tabAgent(tab)) ? localAgentOf(tabAgent(tab)).label : tab.kind === 'terminal' && exited.has(tab.id) ? `${deskTabName(tab, tabs, null)} · 종료됨` : deskTabName(tab, tabs, tab.kind === 'chat' ? rows.find(row => row.key === tab.id) : null));
+  const name = tab => (startTab(tab) && localAgentOf(tabAgent(tab)) ? localAgentOf(tabAgent(tab)).label : tab.kind === 'terminal' && exited.has(tab.id) ? t('session.tab.ended', { label: deskTabName(tab, tabs, null) }) : deskTabName(tab, tabs, tab.kind === 'chat' ? rows.find(row => row.key === tab.id) : null));
 
   // 탭에서 ←→·Home·End 는 탭 사이를 옮기고, Delete(Mac 의 delete 키는 Backspace)는 그 탭을 닫습니다.
   // ⌘W 는 메인 프로세스가 먼저 받아 현재 탭을 닫습니다(electron/main.mjs before-input-event → closeSessionTab). 포커스가 있는 탭이 현재 탭이라 같은 탭이 닫힙니다.
@@ -208,23 +211,23 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
     return <>
       <span className="desk-empty-marks" aria-hidden="true">{marks.map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={localAgentOf(id)?.label || id} tile size={18} />)}</span>
       <h2>{heading}</h2>
-      <p className="desk-empty-sub">이 Mac에 연결한 에이전트와 단둘이 일해요. 작업 목록에서 이전 작업을 이어 갈 수도 있어요.</p>
+      <p className="desk-empty-sub">{t('session.desk.emptySub')}</p>
       <div className="desk-choices">
-        <button type="button" className="btn" onClick={onShowList}>기존 작업 열기</button>
-        <button type="button" className="btn primary" onClick={onNewChat}><Icon.Plus size={14} />새 작업</button>
+        <button type="button" className="btn" onClick={onShowList}>{t('session.desk.openOld')}</button>
+        <button type="button" className="btn primary" onClick={onNewChat}><Icon.Plus size={14} />{t('session.desk.newTask')}</button>
       </div>
     </>;
   }
   // 에이전트 책상을 누르거나 그 안에 포커스가 오면 포커스 축을 이쪽으로(채팅 책상과 나란히 놓였을 때).
   const activate = () => { if (desk.active === false) desk.activate?.(); };
-  return <section className={`session-desk${desk.active !== false && work?.both ? ' focused' : ''}`} aria-label="에이전트 작업 탭" onPointerDownCapture={activate} onFocusCapture={activate} onKeyDownCapture={e => {
+  return <section className={`session-desk${desk.active !== false && work?.both ? ' focused' : ''}`} aria-label={t('session.desk.tabsLabel')} onPointerDownCapture={activate} onFocusCapture={activate} onKeyDownCapture={e => {
     if (toggleView(e)) return;
     if (selectedTab?.kind !== 'terminal' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.code !== 'KeyF' || e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (document.querySelector('[aria-modal="true"], [role="menu"]')) return;
     e.preventDefault(); e.stopPropagation(); findTerminal();
   }}>
     <div className="session-desk-toolbar">
-      <div ref={tabBarRef} className="desk-tabs" role="tablist" aria-label="열린 탭" data-tab-drop-zone>
+      <div ref={tabBarRef} className="desk-tabs" role="tablist" aria-label={t('session.desk.openTabs')} data-tab-drop-zone>
         {tabs.map((tab, i) => <div key={tab.id} role="presentation" className={`desk-tab-group${selected === tab.id ? ' current' : panes.includes(tab.id) ? ' displayed' : ''}${tabArrival(tab.id) ? ' tab-enter' : ''}`} data-flip={tab.id}>
           <button type="button" role="tab" data-drag-source="tab" data-drag-kind="agent" data-drag-id={tab.id} data-drag-label={name(tab)} aria-selected={selected === tab.id} id={`desk-tab-${tab.id}`} aria-controls={`desk-view-${tab.id}`}
             title={[name(tab), statusOf(tab).state === 'turn' && tab.kind === 'chat' ? `${statusOf(tab).tip} (⌘⌥Y)` : (statusOf(tab).state === 'failed' || tab.kind === 'terminal') && statusOf(tab).tip, tab.cwd, i < 9 ? `⌘${i + 1}` : ''].filter(Boolean).join(' · ')} tabIndex={selected === tab.id || (!selected && i === 0) ? 0 : -1}
@@ -235,29 +238,29 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
           </button>
           {/* 닫은 뒤 포커스를 지금 보이는 칸의 입력으로 옮깁니다(⌘W 와 같게, 키보드로 닫아도 포커스가 사라지지 않게).
               탭 목록 안의 Tab 순서에는 넣지 않습니다(탭에서 Delete·⌘W 로 닫음). 마우스로는 그대로 누릅니다. */}
-          <IconButton label={`${name(tab)} ${tab.kind === 'terminal' && !exited.has(tab.id) ? '터미널 종료' : '탭 닫기'}`} tabIndex={-1} onClick={() => closeTab(tab.id)}><Icon.Close size={12} /></IconButton>
+          <IconButton label={t(tab.kind === 'terminal' && !exited.has(tab.id) ? 'session.desk.endTerminal' : 'session.desk.closeTab', { name: name(tab) })} tabIndex={-1} onClick={() => closeTab(tab.id)}><Icon.Close size={12} /></IconButton>
         </div>)}
       </div>
       <HiddenDesk work={work} own="agent" />
-      <IconButton ref={plus} label="새로 열기" shortcut="⌘T" aria-haspopup="menu" aria-expanded={menu === 'add'} onClick={() => setMenu('add')}><Icon.Plus size={16} /></IconButton>
+      <IconButton ref={plus} label={t('session.desk.openNew')} shortcut="⌘T" aria-haspopup="menu" aria-expanded={menu === 'add'} onClick={() => setMenu('add')}><Icon.Plus size={16} /></IconButton>
       {/* '새 답변 N' 단추는 없앴습니다: 왼쪽 목록 줄의 '새 답변' 표시와 겹치고 뜻이 드러나지 않았음. 다음 새 답변은 ⌘⌥U 로 엽니다(sessionKeys.js). */}
       {/* [대화형으로 보기]·[터미널에서 찾기]는 터미널 탭의 머리 줄(termHead)에 있어요: 대화 탭의 [터미널로 보기]와 같은 자리, 탭 줄의 단추는 탭마다 같게 */}
-      <IconButton label="작업으로 이동" shortcut="⌘P" onClick={desk.showSwitcher}><Icon.Compass size={16} /></IconButton>
-      <IconButton label="작업 단축키" onClick={desk.showKeys}><Icon.Info size={16} /></IconButton>
-      <IconButton label={split ? '분할 방식 변경' : '화면 분할'} aria-haspopup="menu" aria-expanded={!!menu && menu !== 'add'} onClick={e => setMenu(e.currentTarget)}><Icon.Split size={16} /></IconButton>
+      <IconButton label={t('session.goTo')} shortcut="⌘P" onClick={desk.showSwitcher}><Icon.Compass size={16} /></IconButton>
+      <IconButton label={t('session.shortcutsTitle')} onClick={desk.showKeys}><Icon.Info size={16} /></IconButton>
+      <IconButton label={split ? t('session.desk.changeSplit') : t('session.desk.splitScreen')} aria-haspopup="menu" aria-expanded={!!menu && menu !== 'add'} onClick={e => setMenu(e.currentTarget)}><Icon.Split size={16} /></IconButton>
     </div>
     {menu && desk.visible && <Menu anchor={menu === 'add' ? plus.current : menu} align="right" width={190} onClose={() => setMenu(null)}>
       {menu === 'add' ? <>
-        {desk.canReopen && <MenuItem hint="⌘⇧T" onClick={() => { setMenu(null); desk.reopenClosed(); }}>닫은 탭 다시 열기</MenuItem>}
-        <MenuItem onClick={() => { setMenu(null); onNewChat(); }}>새 작업</MenuItem>
+        {desk.canReopen && <MenuItem hint="⌘⇧T" onClick={() => { setMenu(null); desk.reopenClosed(); }}>{t('session.desk.reopenTab')}</MenuItem>}
+        <MenuItem onClick={() => { setMenu(null); onNewChat(); }}>{t('session.desk.newTask')}</MenuItem>
       </> : <>
-        <MenuItem hint="⌘D" disabled={compact} onClick={() => { setMenu(null); desk.split('columns'); }}>현재 칸 좌우 분할</MenuItem>
-        <MenuItem hint="⌘⇧D" onClick={() => { setMenu(null); desk.split('rows'); }}>현재 칸 상하 분할</MenuItem>
+        <MenuItem hint="⌘D" disabled={compact} onClick={() => { setMenu(null); desk.split('columns'); }}>{t('session.desk.splitCols')}</MenuItem>
+        <MenuItem hint="⌘⇧D" onClick={() => { setMenu(null); desk.split('rows'); }}>{t('session.desk.splitRows')}</MenuItem>
         {parent && !compact && <MenuItem onClick={() => { setMenu(null); desk.orient(parent.direction === 'rows' ? 'columns' : 'rows'); }}>
-          {parent.direction === 'rows' ? '이 분할을 좌우로 전환' : '이 분할을 상하로 전환'}
+          {parent.direction === 'rows' ? t('session.desk.toCols') : t('session.desk.toRows')}
         </MenuItem>}
-        {split && selected && <MenuItem hint="⌘⇧Enter" onClick={() => { setMenu(null); desk.toggleZoom(); }}>{desk.zoomedId ? '원래 분할로 돌아가기' : '현재 칸 확대'}</MenuItem>}
-        {split && <MenuItem hint="⌘⌥Enter" onClick={() => { setMenu(null); desk.unsplit(); }}>분할 해제</MenuItem>}
+        {split && selected && <MenuItem hint="⌘⇧Enter" onClick={() => { setMenu(null); desk.toggleZoom(); }}>{desk.zoomedId ? t('session.desk.unzoom') : t('session.desk.zoom')}</MenuItem>}
+        {split && <MenuItem hint="⌘⌥Enter" onClick={() => { setMenu(null); desk.unsplit(); }}>{t('session.desk.unsplit')}</MenuItem>}
         <WorkMenuItems work={work} kind="agent" close={() => setMenu(null)} />
       </>}
     </Menu>}
@@ -276,12 +279,12 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
           onPointerDownCapture={() => desk.focusPane(paneIndex)} onFocusCapture={() => desk.focusPane(paneIndex)}>
           <ErrorBoundary where="session-view" resetKey={tab.id}>
             {tab.kind === 'ended' ? <div className="desk-empty desk-picker">
-              <h2>종료된 터미널</h2>
-              <p className="hint">{tab.note || `이 탭의 ${tab.label} 프로세스가 끝났어요.`}</p>
+              <h2>{t('session.desk.endedTerm')}</h2>
+              <p className="hint">{tab.note || t('session.desk.processEnded', { label: tab.label })}</p>
               <BusyButton className="btn primary" data-terminal-reopen onClick={() => desk.reopen(tab)}>
-                {tab.mode === 'resume' ? `${tab.label}에서 이어 열기` : `새 ${tab.label} 열기`}
+                {tab.mode === 'resume' ? t('session.term.resume', { label: tab.label }) : t('session.term.reopen', { label: tab.label })}
               </BusyButton>
-            </div> : tab.kind === 'new' ? <div className="desk-empty desk-picker">{chooser('새 탭')}</div> : tab.kind === 'terminal' ? <>{termHead(tab)}<Suspense fallback={<p className="section-empty">터미널을 여는 중이에요.</p>}>
+            </div> : tab.kind === 'new' ? <div className="desk-empty desk-picker">{chooser(t('session.tab.newTab'))}</div> : tab.kind === 'terminal' ? <>{termHead(tab)}<Suspense fallback={<p className="section-empty">{t('session.desk.openingTerm')}</p>}>
               <TerminalView tab={tab} shown={shown} focused={focused} findRequest={findRequest?.id === tab.id ? findRequest : null} onExited={markExited} onReopen={() => desk.reopen(tab)} />
             </Suspense></> : renderChat(tab, focused, paneInfo?.width || 0, shown)}
           </ErrorBoundary>
@@ -290,12 +293,12 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
       {geometry.panes.map((paneInfo, paneIndex) => panes[paneIndex] || desk.zoomedId ? null : <div key={`blank-${paneInfo.path}`} data-desk-pane={paneIndex} data-current={desk.visible && desk.active !== false && paneIndex === activePane} tabIndex={-1}
         className={`desk-empty${paneIndex === activePane && desk.active !== false && (split || work?.both) ? ' focused' : ''}`} style={{ left: paneInfo.x, top: paneInfo.y, width: paneInfo.width, height: paneInfo.height }}
         onFocusCapture={() => desk.focusPane(paneIndex)} onPointerDownCapture={() => desk.focusPane(paneIndex)}>
-        {chooser(split ? '이 칸에서 열 작업' : '혼자 사용하는 에이전트')}
+        {chooser(split ? t('session.desk.paneChoose') : t('session.desk.soloAgent'))}
       </div>)}
       {!desk.zoomedId && geometry.dividers.map(divider => <div key={`divider-${divider.path}`} data-desk-branch={divider.path}
         className={`desk-divider ${divider.direction === 'columns' ? 'cols' : 'rows'}`} role="separator" tabIndex={0}
         style={{ left: divider.x, top: divider.y, width: divider.width, height: divider.height }}
-        aria-label="분할 크기 조절" aria-orientation={divider.direction === 'columns' ? 'vertical' : 'horizontal'}
+        aria-label={t('session.desk.resize')} aria-orientation={divider.direction === 'columns' ? 'vertical' : 'horizontal'}
         aria-valuemin={Math.round(divider.minRatio * 100)} aria-valuemax={Math.round(divider.maxRatio * 100)} aria-valuenow={Math.round(divider.ratio * 100)}
         onDoubleClick={() => desk.resize(0.5, divider.path)} onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); }}
         onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDragResize({ path: divider.path, ratio: pointerRatio(e, divider) }); }}

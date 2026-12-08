@@ -2,7 +2,7 @@
 export function guideForQuestion(text, question) {
   const guide = String(text || '');
   const query = String(question || '').normalize('NFKC').toLowerCase();
-  if (guide.length <= 3000 || !query.trim() || /전체|전반|전문|빠짐없이|요약|모두|모든|비교|summari[sz]e|entire|compare|overview/u.test(query)) return guide;
+  if (guide.length <= 3000 || !query.trim() || /전체|전반|전문|빠짐없이|요약|모두|모든|비교|summari[sz]e|entire|compare|overview/u.test(query)) return guide; // hangul-ok: Korean query keywords of the guide search
 
   const sections = [];
   let current = { heading:'', depth:0, lines:[] };
@@ -39,7 +39,7 @@ export function guideForQuestion(text, question) {
 
   // 해당 절의 하위 절, 상위 절 본문(상속되는 조건), 공통 조건·예외·정정은 함께 읽힙니다.
   for (const [i, section] of sections.entries()) {
-    if (/공통|전제|예외|정정|유의|주의|제약|미확인의 경계|exception|errata|constraint/iu.test(section.heading)) matched.add(i);
+    if (/공통|전제|예외|정정|유의|주의|제약|미확인의 경계|exception|errata|constraint/iu.test(section.heading)) matched.add(i); // hangul-ok: Korean query keywords of the guide search
   }
   const selected = new Set([0]);
   for (const i of matched) {
@@ -50,7 +50,7 @@ export function guideForQuestion(text, question) {
     }
     for (let j = i + 1; j < sections.length && sections[j].depth > sections[i].depth; j++) selected.add(j);
   }
-  const qualifier = /(?:^|[.。]\s*|\n)\s*(?:[-*]\s*)?(?:단[,， ]|다만|예외|정정|모든 (?:경우|버전|항목)|공통으로|however\b|unless\b|except\b)|(?:위|이|해당) (?:조항|조건|제한|규칙|정책).{0,80}(?:제외|적용하지 않|승인|폐기|대체)|(?:에|와|과) (?:관계없이|무관하게)/iu;
+  const qualifier = /(?:^|[.。]\s*|\n)\s*(?:[-*]\s*)?(?:단[,， ]|다만|예외|정정|모든 (?:경우|버전|항목)|공통으로|however\b|unless\b|except\b)|(?:위|이|해당) (?:조항|조건|제한|규칙|정책).{0,80}(?:제외|적용하지 않|승인|폐기|대체)|(?:에|와|과) (?:관계없이|무관하게)/iu; // hangul-ok: Korean query keywords of the guide search
   const excerpt = sections.map((section, i) => {
     const block = section.lines.join('\n').trimEnd();
     if (selected.has(i)) return block;

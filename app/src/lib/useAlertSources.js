@@ -3,8 +3,8 @@
 // - 새 답변이 있는 에이전트 작업: 이 Mac 의 기록(electron/soloStore.mjs).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadUnreadThreads, threadsEvent, throttle } from './unreadThreads.js';
-
-const HIDE_DONE = '이 Mac의 목록에서 숨겼어요. 답글을 달거나 멘션되면 다시 보여요.';
+import { t } from '../../core/i18n/index.mjs';
+import { failure } from './failure.js';
 
 /**
  * 새 답글이 있는 스레드. active 일 때만 받고(로그인 뒤), 읽음·새 답글·지움 사건(내가 볼 수 있는 방, canSee)이 오면 1.5초에 한 번까지 다시 받아요.
@@ -31,7 +31,7 @@ export function useThreads({ active = true, key = null, canSee = () => true, onT
     } catch (e) {
       if (mine !== seq.current) return;
       setItems((cur) => cur || []);
-      setError(e.message || '스레드를 불러오지 못했어요.');
+      setError(failure(e, 'alerts.sources.loadFailed'));
     }
   }, []);
 
@@ -50,9 +50,9 @@ export function useThreads({ active = true, key = null, canSee = () => true, onT
     try {
       await window.room.threadUnfollow(item.roomId, item.threadId);
       setItems((cur) => (cur || []).filter((x) => x.roomId !== item.roomId || x.threadId !== item.threadId));
-      toastRef.current?.(HIDE_DONE);
+      toastRef.current?.(t('alerts.sources.hideDone'));
     } catch (e) {
-      toastRef.current?.(e.message || '스레드를 목록에서 숨기지 못했어요.', null, 'error');
+      toastRef.current?.(e.message || t('alerts.sources.hideFailed'), null, 'error');
     }
   }
   return { items, error, retry: () => { setItems(null); load(); }, hide };

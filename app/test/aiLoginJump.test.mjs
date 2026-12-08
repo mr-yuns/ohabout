@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { aiCheckLabel } from '../src/lib/format.js';
 import { aiLoginCommand, resumeScript } from '../electron/resume.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('로그인이 필요하거나 알 수 없으면 주황 + [로그인] 표시(login), 쓸 수 있으면 표시 없음', () => {
   const need = aiCheckLabel({ available: true, login: 'needed' }, 'Claude');
@@ -31,7 +32,7 @@ test('주황 상태는 연결된 것처럼 보이지 않음: 설정 카드·내 
   // 설정 카드의 관리 칸(manage, 연결한 모델의 MCP)을 없애 도구 줄은 초록일 때만 보입니다.
   assert.match(read('src/dialogs/Settings.jsx'), /\{s\.ok && s\.tone === 'ok' && !s\.pending &&/);
   const setup = read('src/components/AiSetup.jsx');
-  assert.match(setup, /hint=\{k === ai \? \(s\.tone === 'ok' \? '지금' : `지금 · \$\{s\.text\}`\) : s\.text\}/);
+  assert.match(setup, /hint=\{k === ai \? \(s\.tone === 'ok' \? '지금' : '지금 · \{text\}'\) : s\.text\}/);
   // [로그인]은 터미널 로그인 흐름이 있는 Claude·Codex 만(ACP 에이전트는 쓸 때 그 CLI 가 로그인 명령을 알려 줌)
   assert.match(setup, /rows\.filter\(\(\{ s \}\) => s\.login\)\.map\(\(\{ k \}\) => <AiLoginButton/);
   const panel = read('src/components/WorkspacePanel.jsx');

@@ -100,8 +100,9 @@ test('짧은 안내 글: 생각한 시간, 승인 남은 시간, 할 일 수, �
   assert.equal(remainLabel(1000 + 9000, 1000), '9초 남음');
   assert.equal(remainLabel(0), '');
   assert.equal(todoLabel([{ status: 'done' }, { status: 'running' }, { status: 'pending' }]), '할 일 1/3');
-  assert.equal(queueNote({}, '질문을 조사하고 있어요'), '앞의 작업이 끝나면 보내요(질문 조사 중).');
-  assert.equal(queueNote({}, '내 요청을 처리하고 있어요'), '앞의 작업이 끝나면 보내요.');
+  assert.equal(queueNote({}, 'question'), '앞의 작업이 끝나면 보내요(질문 조사 중).');
+  assert.equal(queueNote({}, ''), '앞의 작업이 끝나면 보내요.');
+  assert.equal(queueNote({}, 'toString'), '앞의 작업이 끝나면 보내요.');
   assert.equal(queueNote({ held: true }, ''), '멈춘 뒤라 바로 보내지 않았어요.');
 });
 

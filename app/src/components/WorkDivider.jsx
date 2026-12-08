@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { DESK_MIN, DESK_MIN_H, RATIO_MAX, RATIO_MIN, workRatio } from '../lib/workspace.js';
+import { useT } from '../lib/i18n.jsx';
 import '../workspace-layout.css';
 
 // 두 책상(채팅·에이전트 대화) 사이 경계(한 작업 공간). 끌어 비율을 바꾸고(놓을 때 저장), 두 번 누르면 반반, 화살표 키로 조금씩.
@@ -13,6 +14,7 @@ const deskBox = () => {
 
 // mins: 좌우일 때 [앞 책상, 뒤 책상]의 최소 너비(App 의 pairMins). 끄는 동안에도 책상이 그보다 좁아지지 않아요.
 export default function WorkDivider({ ratio, dir = 'columns', mins = [DESK_MIN, DESK_MIN], onResize, onPreview }) {
+  const { t } = useT();
   const [dragging, setDragging] = useState(false);
   const box = useRef(null);
   const rows = dir === 'rows';
@@ -25,7 +27,7 @@ export default function WorkDivider({ ratio, dir = 'columns', mins = [DESK_MIN, 
   };
   const end = () => { setDragging(false); box.current = null; onPreview(null); };
   return (
-    <div className={`work-divider${rows ? ' rows' : ''}${dragging ? ' dragging' : ''}`} role="separator" tabIndex={0} aria-label="채널·다이렉트 메시지와 에이전트 작업 크기 조절" aria-orientation={rows ? 'horizontal' : 'vertical'}
+    <div className={`work-divider${rows ? ' rows' : ''}${dragging ? ' dragging' : ''}`} role="separator" tabIndex={0} aria-label={t('misc.work.divider')} aria-orientation={rows ? 'horizontal' : 'vertical'}
       aria-valuemin={Math.round(RATIO_MIN * 100)} aria-valuemax={Math.round(RATIO_MAX * 100)} aria-valuenow={Math.round(ratio * 100)}
       onDoubleClick={() => onResize(0.5)}
       onPointerDown={(e) => { if (e.button !== 0) return; const line = e.currentTarget.getBoundingClientRect(); box.current = deskBox(); if (box.current) box.current.grab = rows ? e.clientY - line.top : e.clientX - line.left; e.currentTarget.setPointerCapture(e.pointerId); setDragging(true); e.preventDefault(); }}

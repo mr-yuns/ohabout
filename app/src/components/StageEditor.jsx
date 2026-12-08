@@ -1,14 +1,16 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Icon, Menu, MenuItem } from '../ui.jsx';
-import { STAGES_MAX, STAGES_MIN, STAGE_LABEL_MAX, STAGE_ROLES_MAX, STAGE_ROLE_MAX, followStageSnap, moveStage, sameStages, newStageKeys, slotToIndex, snapshotStages, stageKeysStale, stageLabel, stageRoles, stagesProblem } from '../lib/stages.js';
+import { STAGES_MAX, STAGES_MIN, STAGE_LABEL_MAX, STAGE_ROLES_MAX, STAGE_ROLE_MAX, followStageSnap, moveStage, sameStages, newStageKeys, slotToIndex, snapshotStages, stageKeysStale, stageLabel, stageLabelOf, stageRoles, stagesProblem, roleLabel } from '../lib/stages.js';
+import { useT } from '../lib/i18n.jsx';
 import { STAGE_ROLE_CHOICES, addRole, roleCells, rolesHint, rolesText, sameRole, stageRowErrors, stepRoles, stepperFit, toggleRole } from '../lib/flow.js';
 
 // 보기 줄: ① 기획 — ② 디자인 — ③ 퍼블리싱 … 번호가 선으로 이어지고 이름 아래에 담당 역할이 작게 보입니다.
 // 폭이 모자라면 앞쪽 단계만 보이고 나머지는 "+N" 한 칸으로 줄입니다(가로로 넘기거나 줄바꿈하지 않음).
-// 이름을 아직 적지 않은 단계의 자리 글(줄임표로 두지 않습니다)
-const stepName = (s) => String(s.label ?? '').trim() || '이름 없음';
+// 이름을 아직 적지 않은 단계의 자리 글(줄임표로 두지 않습니다). 기본 단계 이름은 보는 사람의 언어로 보입니다.
+const stepName = (s, t) => stageLabelOf(s, t).trim() || t('presets.editor.noName');
 
 function Stepper({ list, current }) {
+  const { t } = useT();
   const box = useRef(null);
   const [width, setWidth] = useState(null);
   useLayoutEffect(() => {
@@ -23,12 +25,12 @@ function Stepper({ list, current }) {
   const { shown, more } = stepperFit(width, list.length);
   const hidden = list.slice(shown);
   return (
-    <ol ref={box} className="stepper" aria-label="진행 단계">
+    <ol ref={box} className="stepper" aria-label={t('room.dlg.stages')}>
       {list.slice(0, shown).map((s, i) => {
         const roles = stepRoles(s, i === list.length - 1);
-        const name = stepName(s);
+        const name = stepName(s, t);
         return (
-          <li key={s.id || `n-${i}`} className={`step${current && s.id === current ? ' now' : ''}`} title={`${name}${roles ? ` · 담당 역할 ${roles}` : ''}`}>
+          <li key={s.id || `n-${i}`} className={`step${current && s.id === current ? ' now' : ''}`} title={roles ? t('presets.editor.stepTitle', { name, roles }) : name}>
             <span className="step-n">{i + 1}</span>
             <span className="step-name">{name}</span>
             <span className="step-roles">{roles}</span>
@@ -36,9 +38,9 @@ function Stepper({ list, current }) {
         );
       })}
       {more > 0 && (
-        <li className="step more" title={hidden.map((s, k) => `${shown + k + 1}. ${stepName(s)}`).join('\n')}>
+        <li className="step more" title={hidden.map((s, k) => `${shown + k + 1}. ${stepName(s, t)}`).join('\n')}>
           <span className="step-n">+{more}</span>
-          <span className="step-name">더 있어요</span>
+          <span className="step-name">{t('presets.editor.more')}</span>
           <span className="step-roles" />
         </li>
       )}
@@ -48,6 +50,7 @@ function Stepper({ list, current }) {
 
 // 담당 역할 고르기: 그 줄의 역할 칸에서 열리는 작은 창. 정해 둔 역할은 체크로 켜고 끄고, 그 밖의 이름은 맨 아래에 직접 입력합니다(0~5개).
 function RolesMenu({ anchor, stage, last, onChange, onClose }) {
+  const { t } = useT();
   const roles = stageRoles(stage);
   const [text, setText] = useState('');
   const full = roles.length >= STAGE_ROLES_MAX;
@@ -56,13 +59,13 @@ function RolesMenu({ anchor, stage, last, onChange, onClose }) {
   const add = () => { onChange(addRole(roles, text)); setText(''); };
   return (
     <Menu anchor={anchor} align="right" beside width={272} onClose={onClose} reflow={roles.join('|')}>
-      <div className="menu-label">담당 역할 · 0개에서 {STAGE_ROLES_MAX}개까지</div>
+      <div className="menu-label">{t('presets.editor.rolesLabel', { max: STAGE_ROLES_MAX })}</div>
       {STAGE_ROLE_CHOICES.map((p) => (
-        <MenuItem key={p} checked={has(p)} disabled={!has(p) && full} onClick={() => onChange(toggleRole(roles, p))}>{p}</MenuItem>
+        <MenuItem key={p} checked={has(p)} disabled={!has(p) && full} onClick={() => onChange(toggleRole(roles, p))}>{roleLabel(p, t)}</MenuItem>
       ))}
-      {custom.map((r) => <MenuItem key={r} checked title="눌러서 빼기" onClick={() => onChange(toggleRole(roles, r))}>{r}</MenuItem>)}
+      {custom.map((r) => <MenuItem key={r} checked title={t('presets.editor.removeRole')} onClick={() => onChange(toggleRole(roles, r))}>{r}</MenuItem>)}
       <div className="roles-input">
-        <input className="input" value={text} maxLength={STAGE_ROLE_MAX} placeholder="직접 입력 후 Enter" disabled={full} aria-label="직접 입력한 담당 역할"
+        <input className="input" value={text} maxLength={STAGE_ROLE_MAX} placeholder={t('presets.editor.customPh')} disabled={full} aria-label={t('presets.editor.customLabel')}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
       </div>
@@ -84,6 +87,7 @@ const GripDots = () => (
 // value: [{ id?, label, roles? }] 순서대로. 이름 고치기·추가·삭제·끌어서(또는 ↑↓) 옮기기·담당 역할·기본값으로. 고칠 때마다 onChange 로 새 목록을 돌려줍니다.
 // defaults: [기본값으로] 가 되돌아갈 목록. 이름이 같은 단계는 지금 단계의 id 를 이어받습니다(현재 단계가 유지되게).
 export default function StageEditor({ value, onChange: onChangeProp, defaults, current }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const snap = useRef(null); // 편집을 시작한 시점의 목록([취소]가 되돌아갈 곳). 편집 중 밖에서 목록이 통째로 바뀌면 그 목록으로 옮깁니다.
   const [drag, setDrag] = useState(null); // { from, slot } 끄는 줄 번호와 놓일 틈 번호
@@ -111,7 +115,7 @@ export default function StageEditor({ value, onChange: onChangeProp, defaults, c
     return (
       <div className="stage-fold">
         <Stepper list={value} current={current} />
-        <button type="button" ref={foldButton} className="btn sm" onClick={begin}>바꾸기</button>
+        <button type="button" ref={foldButton} className="btn sm" onClick={begin}>{t('presets.editor.change')}</button>
       </div>
     );
   }
@@ -182,7 +186,7 @@ export default function StageEditor({ value, onChange: onChangeProp, defaults, c
           return (
             <li key={keys.current[i]} className={`stage-row${drag?.from === i ? ' dragging' : ''}${showLine(i) ? ' line-before' : ''}${showLine(i + 1) && last ? ' line-after' : ''}`} onDragOver={(e) => over(e, i)}>
               <div className="stage-row-main">
-                <button type="button" ref={(el) => { handles.current[i] = el; }} className="stage-grip" draggable aria-label={`${i + 1}번째 단계, 끌거나 위·아래 화살표로 순서 바꾸기`} title="끌어서 순서를 바꿔요"
+                <button type="button" ref={(el) => { handles.current[i] = el; }} className="stage-grip" draggable aria-label={t('presets.editor.gripLabel', { n: i + 1 })} title={t('presets.editor.gripTip')}
                   onKeyDown={(e) => onGripKey(e, i)}
                   onDragStart={(e) => {
                     e.dataTransfer.effectAllowed = 'move';
@@ -192,32 +196,33 @@ export default function StageEditor({ value, onChange: onChangeProp, defaults, c
                   }}
                   onDragEnd={() => setDrag(null)}><GripDots /></button>
                 <span className={`stage-num${current && s.id === current ? ' now' : ''}`} aria-hidden="true">{i + 1}</span>
+                {/* 기본 단계 이름은 보는 사람의 언어로 보이고, 고치지 않으면 저장된 이름(한국어)이 그대로 올라갑니다. 고치면 쓴 글자가 이름이 됩니다. */}
                 <span className="stage-name-cell">
-                  <input ref={(el) => { inputs.current[i] = el; }} className={`stage-name-input${errors[i] ? ' invalid' : ''}`} value={s.label ?? ''} maxLength={STAGE_LABEL_MAX} placeholder="단계 이름" aria-label={`${i + 1}번째 단계 이름`} aria-invalid={!!errors[i]}
+                  <input ref={(el) => { inputs.current[i] = el; }} className={`stage-name-input${errors[i] ? ' invalid' : ''}`} value={stageLabelOf(s, t)} maxLength={STAGE_LABEL_MAX} placeholder={t('presets.editor.namePh')} aria-label={t('presets.editor.nameLabel', { n: i + 1 })} aria-invalid={!!errors[i]}
                     onChange={(e) => set(i, { label: e.target.value })} onKeyDown={(e) => onNameKey(e, i)}
-                    onBlur={() => setTouched((t) => (t.has(key) ? t : new Set(t).add(key)))} />
-                  {current && s.id === current && <span className="stage-now">지금</span>}
+                    onBlur={() => setTouched((seen) => (seen.has(key) ? seen : new Set(seen).add(key)))} />
+                  {current && s.id === current && <span className="stage-now">{t('presets.editor.now')}</span>}
                 </span>
-                <button type="button" className="stage-roles-btn" aria-haspopup="menu" aria-expanded={menu?.key === key} aria-label={`${i + 1}번째 단계의 담당 역할: ${rolesText(s, last)}. 눌러서 선택`} title={`담당 역할 · ${rolesText(s, last)}`}
+                <button type="button" className="stage-roles-btn" aria-haspopup="menu" aria-expanded={menu?.key === key} aria-label={t('presets.editor.rolesBtnLabel', { n: i + 1, roles: rolesText(s, last) })} title={t('presets.editor.rolesBtnTip', { roles: rolesText(s, last) })}
                   onClick={(e) => { const anchor = e.currentTarget; setMenu((m) => (m?.key === key ? null : { key, anchor })); }}>
                   {cells.chips.map((r) => <span key={r} className="role-chip">{r}</span>)}
                   {cells.more > 0 && <span className="role-more">+{cells.more}</span>}
                   {cells.text && <span className="role-none">{cells.text}</span>}
                   <Icon.Down size={12} />
                 </button>
-                <button type="button" className="stage-x" disabled={value.length <= STAGES_MIN} aria-label={`${i + 1}번째 단계 삭제`} title={value.length <= STAGES_MIN ? `진행 단계는 ${STAGES_MIN}개 이상이어야 해요.` : '삭제'} onClick={() => remove(i)}><Icon.Close size={14} /></button>
+                <button type="button" className="stage-x" disabled={value.length <= STAGES_MIN} aria-label={t('presets.editor.removeLabel', { n: i + 1 })} title={value.length <= STAGES_MIN ? t('presets.stages.minTip', { min: STAGES_MIN }) : t('common.delete')} onClick={() => remove(i)}><Icon.Close size={14} /></button>
               </div>
               {errors[i] && <p className="stage-row-err" role="alert">{errors[i]}</p>}
             </li>
           );
         })}
       </ol>
-      {value.length < STAGES_MAX && <button type="button" className="stage-add" onClick={add}><Icon.Plus size={14} />단계 추가</button>}
+      {value.length < STAGES_MAX && <button type="button" className="stage-add" onClick={add}><Icon.Plus size={14} />{t('presets.editor.add')}</button>}
       {problem && !errors.some(Boolean) && value.every((s) => stageLabel(s.label)) && <p className="stage-row-err" role="alert">{problem}</p>}
       <div className="stage-foot">
-        <button type="button" className="btn text sm" onClick={reset}>기본값으로</button>
-        <button type="button" className="btn text sm" onClick={cancel}>취소</button>
-        <button type="button" className="btn primary sm" disabled={!!problem} title={problem || undefined} onClick={close}>완료</button>
+        <button type="button" className="btn text sm" onClick={reset}>{t('presets.editor.reset')}</button>
+        <button type="button" className="btn text sm" onClick={cancel}>{t('common.cancel')}</button>
+        <button type="button" className="btn primary sm" disabled={!!problem} title={problem || undefined} onClick={close}>{t('presets.editor.done')}</button>
       </div>
       {menu && menuIdx >= 0 && (
         <RolesMenu anchor={menu.anchor} stage={value[menuIdx]} last={menuIdx === value.length - 1} onChange={(roles) => set(menuIdx, { roles })} onClose={() => setMenu(null)} />

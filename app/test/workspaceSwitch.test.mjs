@@ -17,6 +17,7 @@ import { ACP_PLATFORM_IDS, CHAT_PLATFORM_IDS, platformName, shortAiName } from '
 import { WIDE_MODE } from '../electron/aiOptions.mjs';
 import { SWITCH_TEXT, switchLine } from '../core/workspaceSwitch.mjs';
 import * as appLog from '../electron/appLog.mjs';
+import { readKoSource } from './koSource.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const ME = { id: 1, name: '윤시험', email: 'me@test.local' };
@@ -531,9 +532,9 @@ test('K7: 되돌리기에서 앞 플랫폼 진입 파일 다시 만들기도 실
 test('K4: 작업 공간 세션을 쓰는 메인 길(터미널에서 이어 열기·셸 명령·곁 질문)은 작업 공간 플랫폼으로, 봇이 쉬면 그대로 거절', () => {
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /if \(mode === 'resume'\) \{\n\s+ai = orchestrator\.workspaceAi\(rid, snap\.me\.ai\);/);
-  assert.match(main, /const reason = orchestrator\.notReadyReason\(roomId, orchestrator\.workspaceAi\(roomId\)\);\n\s+if \(reason\) throw new Error\(`\$\{reason\} 지금은 명령을 실행할 수 없어요\.`\);/);
+  assert.match(main, /const why = orchestrator\.notReadyWhy\(roomId, orchestrator\.workspaceAi\(roomId\)\);\n\s+if \(why\) throw localError\(t\('main\.app\.workAreaCantUsed', why\)\);/);
   assert.equal((main.match(/const ai = orchestrator\.workspaceAi\(roomId, bot\);/g) || []).length, 2, '셸 명령·곁 질문');
-  assert.equal((main.match(/if \(!bot \|\| bot === 'none'\) throw new Error\(`\$\{thisRoom\(snap\?\.room, '에서는'\)\} 봇을 쉬게 했어요\.`\);/g) || []).length, 2);
+  assert.equal((main.match(/if \(!bot \|\| bot === 'none'\) throw localError\(t\('main\.app\.botRestingHere', \{ where: thisRoom\(snap\?\.room, '에서는', t\), kind: roomKind\(snap\?\.room\) \}\)\);/g) || []).length, 2);
 });
 
 test('K9: 칩·구분 줄·고르기 줄·확인 카드에 보이는 이름은 고르기 줄(봇 플랫폼 고르기)의 이름 하나', async () => {
@@ -556,8 +557,8 @@ test('K9: 칩·구분 줄·고르기 줄·확인 카드에 보이는 이름은 �
 });
 
 test('K8: 작업 공간 패널 머리의 봇 플랫폼 단추는 늘 "봇 · 이름"과 "봇 플랫폼·역할·폴더 바꾸기" 말풍선(작업 공간 플랫폼 칩과 헷갈리지 않게)', () => {
-  const panel = readFileSync(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8');
-  assert.match(panel, /<span className="ai-switch-text">봇 · \{botName\}<\/span>/);
+  const panel = readKoSource(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8');
+  assert.match(panel, /<span className="ai-switch-text">봇 · \{name\}<\/span>/);
   assert.match(panel, /title=\{onMine \? '봇 플랫폼·역할·폴더 바꾸기' : '보관한 채널이라 바꿀 수 없어요\.'\}/);
   assert.match(panel, /const botName = ai === 'none' \? '쉬기' : aiLabelOf\(ai\) \|\| ai;/);
   assert.match(readFileSync(new URL('../src/components/workspace.css', import.meta.url), 'utf8'), /\.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;/, '좁은 패널에서는 말줄임표');

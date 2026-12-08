@@ -15,6 +15,9 @@ import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { Choice, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Section, Sheet, Skeleton, Spinner, composerMax, errorText, haptic, pasteWillCut, useAutoGrow, useRoom } from './parts.jsx';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import ImageViewer from './ImageViewer.jsx';
+import { useT } from '@app/lib/i18n.jsx';
+import { createI18n, t as tNow } from '@core/i18n/index.mjs';
+import { switchLine } from '@core/workspaceSwitch.mjs';
 import { aiName, approvalSubject, imageProblem, liveText } from './aiState.js';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
@@ -22,6 +25,11 @@ import { LimitNote, useLimits } from './AiLimits.jsx';
 import { platformOf, summaryLine } from './aiLimits.js';
 
 const TEXT_MAX = 20000;
+// 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
+let badWords = null; // 모듈이 뜰 때가 아니라 처음 쓸 때 한 번 만들어요(언어와 상관없이 ko·en 둘)
+const NOTE_BAD_WORDS = () => (badWords ||= ['ko', 'en'].flatMap((l) => ['error', 'denied', 'stopped'].map((k) => createI18n(l).t(`ai.tail.${k}`, { n: '\u0001' }).replace('\u0001', '').trim())));
+const NOTE_BAD_OLD = /실패|거절|멈춤/; // hangul-ok: Mac 이 보낸 한국어 요약의 꼬리를 알아보는 옛 패턴
+const noteBad = (e) => e.noteBad === true || NOTE_BAD_WORDS().some((w) => e.note.includes(w)) || NOTE_BAD_OLD.test(e.note);
 
 // ---------- 내 Mac
 
@@ -54,6 +62,7 @@ export function useMacs(remote) {
 
 /** Mac이 없거나 꺼져 있을 때 화면 위의 띠. 고른 Mac만 꺼져 있고 다른 Mac이 켜져 있으면 고르기를 권합니다. */
 export function MacBanner({ remote, macs, mac, off = false }) {
+  const { t } = useT();
   const [pick, setPick] = useState(false);
   if (mac && !off) return null;
   const pickedOff = !mac && remote.picked && macs.some((m) => m.online);
@@ -62,23 +71,24 @@ export function MacBanner({ remote, macs, mac, off = false }) {
     <div className="mac-banner" role="status">
       <span className="mac-banner-icon" aria-hidden="true"><Icon.Laptop size={18} /></span>
       <span className="mac-banner-text">
-        <b>{off ? 'Mac에서 폰의 작업 공간 사용이 꺼져 있어요' : pickedOff ? `선택한 Mac(${name})이 꺼져 있어요` : '내 Mac 꺼짐'}</b>
-        <span>{off ? 'Mac 설정 › 에이전트 연결에서 "폰에서 작업 공간 사용"을 켜 주세요.' : pickedOff ? '켜져 있는 다른 Mac으로 보낼 수 있어요.' : !macs.length ? 'Mac 앱에 로그인해 두면 폰에서 작업 공간을 사용할 수 있어요.' : 'Mac 앱을 열어 두면 이어서 사용할 수 있어요.'}</span>
+        <b>{off ? t('mobile.aiParts.macOffPhone') : pickedOff ? t('mobile.aiParts.pickedOff', { name }) : t('mobile.aiParts.macOff')}</b>
+        <span>{off ? t('mobile.aiParts.macSetting') : pickedOff ? t('mobile.aiParts.otherOn') : !macs.length ? t('mobile.aiParts.noMacSub') : t('mobile.aiParts.macClosedSub')}</span>
       </span>
-      {pickedOff ? <button type="button" className="btn small" onClick={() => setPick(true)}>다른 Mac</button> : null}
+      {pickedOff ? <button type="button" className="btn small" onClick={() => setPick(true)}>{t('bots.st.otherMac')}</button> : null}
       <MacSheet open={pick} remote={remote} macs={macs} onClose={() => setPick(false)} />
     </div>
   );
 }
 
 function MacSheet({ open, remote, macs, onClose }) {
+  const { t } = useT();
   const choose = (sid) => { remote.pickMac(sid); onClose(); };
   return (
-    <Sheet open={open} onClose={onClose} title="보낼 Mac 선택">
+    <Sheet open={open} onClose={onClose} title={t('mobile.aiParts.sendMac')}>
       <Section>
-        <Choice name="mac" checked={!remote.picked} onChange={() => choose(null)} label="자동" hint="켜져 있는 Mac 가운데 가장 최근에 사용한 Mac" />
+        <Choice name="mac" checked={!remote.picked} onChange={() => choose(null)} label={t('account.profile.auto')} hint={t('mobile.aiParts.autoHint')} />
         {macs.map((m) => (
-          <Choice key={m.sid} name="mac" checked={remote.picked === m.sid} onChange={() => choose(m.sid)} label={m.device || 'Mac'} hint={m.online ? '켜져 있음' : '꺼져 있음'} />
+          <Choice key={m.sid} name="mac" checked={remote.picked === m.sid} onChange={() => choose(m.sid)} label={m.device || 'Mac'} hint={t(m.online ? 'chat.fmt.aiOnline' : 'chat.fmt.aiOffline')} />
         ))}
       </Section>
     </Sheet>
@@ -87,14 +97,15 @@ function MacSheet({ open, remote, macs, onClose }) {
 
 /** 머리줄 바로 아래 한 줄: Mac이 두 대 이상이면 지금 보낼 Mac 이름을 누르고 고릅니다. */
 export function MacPick({ remote, macs, mac }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   if (macs.length < 2) return null;
   return (
     <>
-      <button type="button" className="mac-row" onClick={() => { haptic('tap'); setOpen(true); }} aria-label={`보낼 Mac: ${mac?.device || '없음'}. 바꾸기`}>
+      <button type="button" className="mac-row" onClick={() => { haptic('tap'); setOpen(true); }} aria-label={t('mobile.aiParts.sendMacAria', { name: mac?.device || t('mobile.aiParts.none') })}>
         <span className={`mac-dot${mac ? ' on' : ''}`} aria-hidden="true" />
-        <span className="mac-row-label">실행할 Mac</span>
-        <span className="mac-row-name">{mac?.device || '켜진 Mac 없음'}{!remote.picked && mac ? ' · 자동' : ''}</span>
+        <span className="mac-row-label">{t('mobile.aiParts.runMac')}</span>
+        <span className="mac-row-name">{mac?.device || t('mobile.aiParts.noMacOn')}{!remote.picked && mac ? ` · ${t('account.profile.auto')}` : ''}</span>
         <Icon.Down size={14} />
       </button>
       <MacSheet open={open} remote={remote} macs={macs} onClose={() => setOpen(false)} />
@@ -107,14 +118,15 @@ export function MacPick({ remote, macs, mac }) {
  * (대화 화면은 입력칸 위에 띠(MacBanner)로 알립니다. 탭은 본문 전체가 비므로 띠 대신 빈 화면으로 씁니다.)
  */
 function MacEmpty({ remote, macs, mac, off }) {
+  const { t } = useT();
   const [pick, setPick] = useState(false);
   const pickedOff = !off && !mac && remote.picked && macs.some((m) => m.online);
   const name = macs.find((m) => m.sid === remote.picked)?.device || 'Mac';
-  const [title, text] = off ? ['폰에서 작업 공간 사용이 꺼져 있어요', 'Mac 설정 › 에이전트 연결에서 "폰에서 작업 공간 사용"을 켜 주세요.']
-    : pickedOff ? [`선택한 Mac(${name})이 꺼져 있어요`, '켜져 있는 다른 Mac으로 보낼 수 있어요.']
-      : !macs.length ? ['아직 연결된 Mac이 없어요', 'Mac 앱에 로그인해 두면 폰에서 작업 공간을 사용할 수 있어요.']
-        : ['내 Mac이 꺼져 있어요', 'Mac 앱을 열어 두면 이어서 사용할 수 있어요.'];
-  const action = pickedOff ? <button type="button" className="btn" onClick={() => { haptic('tap'); setPick(true); }}>다른 Mac 선택</button> : null;
+  const [title, text] = off ? [t('mobile.aiParts.offTitle'), t('mobile.aiParts.macSetting')]
+    : pickedOff ? [t('mobile.aiParts.pickedOff', { name }), t('mobile.aiParts.otherOn')]
+      : !macs.length ? [t('mobile.aiParts.noMacTitle'), t('mobile.aiParts.noMacSub')]
+        : [t('mobile.aiParts.macClosedTitle'), t('mobile.aiParts.macClosedSub')];
+  const action = pickedOff ? <button type="button" className="btn" onClick={() => { haptic('tap'); setPick(true); }}>{t('mobile.aiParts.pickOther')}</button> : null;
   return (
     <>
       <Empty icon="Laptop" title={title} action={action}>{text}</Empty>
@@ -134,15 +146,16 @@ export function MacConnection({ remote, macs, mac, off = false }) {
  * Mac이 두 대 이상이면 눌러서 보낼 Mac을 고르고(꺾쇠 표시), 한 대뿐이면 상태만 보여요.
  */
 export function MacChip({ remote, macs, mac, off = false }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const on = !!mac && !off;
-  const name = off ? '폰 사용 꺼짐' : mac ? (mac.device || '내 Mac') : macs.length ? 'Mac 꺼짐' : 'Mac 없음';
-  const status = on ? '연결됨' : '연결 안 됨';
+  const name = off ? t('mobile.aiParts.phoneOff') : mac ? (mac.device || t('mobile.aiParts.myMac')) : macs.length ? t('mobile.aiParts.macOffShort') : t('mobile.aiParts.noMacShort');
+  const status = t(on ? 'bots.connStatus.ok' : 'chat.fmt.notConnected');
   const inner = <><span className={`mac-dot${on ? ' on' : ''}`} aria-hidden="true" /><span className="mac-chip-name">{name}</span></>;
-  if (macs.length < 2) return <span className="mac-chip" role="status" aria-label={`실행할 Mac: ${name}, ${status}`}>{inner}<Icon.Down size={14} /></span>;
+  if (macs.length < 2) return <span className="mac-chip" role="status" aria-label={t('mobile.aiParts.chipAria', { name, status })}>{inner}<Icon.Down size={14} /></span>;
   return (
     <>
-      <button type="button" className="mac-chip" onClick={() => { haptic('tap'); setOpen(true); }} aria-label={`실행할 Mac: ${name}, ${status}. 바꾸기`}>
+      <button type="button" className="mac-chip" onClick={() => { haptic('tap'); setOpen(true); }} aria-label={t('mobile.aiParts.chipAriaChange', { name, status })}>
         {inner}<Icon.Down size={14} />
       </button>
       <MacSheet open={open} remote={remote} macs={macs} onClose={() => setOpen(false)} />
@@ -187,15 +200,16 @@ function Files({ files }) {
 
 /** AI 가 물은 질문의 읽기 전용 카드(Mac 의 QuestionPart 와 같은 내용): 질문·보기(설명·미리보기)·여러 개 고르기·고른 답·직접 입력 */
 export function QuestionCard({ p }) {
+  const { t } = useT();
   if (!p?.questions?.length || p.state === 'asking') return null;
   return (
-    <div className="ai-q" role="group" aria-label="작업 공간의 질문">
-      <p className="ai-q-head"><Icon.Info size={13} /> <b>작업 공간의 질문</b> <span>{QUESTION_STATE_LABEL[p.state] || ''}</span></p>
+    <div className="ai-q" role="group" aria-label={t('ai.parts.question')}>
+      <p className="ai-q-head"><Icon.Info size={13} /> <b>{t('ai.parts.question')}</b> <span>{QUESTION_STATE_LABEL[p.state] || ''}</span></p>
       {p.questions.map((q) => {
         const a = questionAnswer(q, p.answers?.[q.id]);
         return (
           <div key={q.id} className="ai-q-one">
-            {q.header || q.multi ? <p className="ai-q-label">{[q.header, q.multi ? '여러 개 선택' : ''].filter(Boolean).join(' · ')}</p> : null}
+            {q.header || q.multi ? <p className="ai-q-label">{[q.header, q.multi ? t('ai.parts.multi') : ''].filter(Boolean).join(' · ')}</p> : null}
             <p className="ai-q-text selectable">{q.question}</p>
             {q.options?.length ? (
               <ul className="ai-q-options">
@@ -210,7 +224,7 @@ export function QuestionCard({ p }) {
                 })}
               </ul>
             ) : null}
-            {a.typed ? <p className="ai-q-typed selectable"><small>{q.options?.length ? '직접 입력' : '답'}</small>{a.typed}</p> : null}
+            {a.typed ? <p className="ai-q-typed selectable"><small>{q.options?.length ? t('ai.parts.typed') : t('ai.parts.answer')}</small>{a.typed}</p> : null}
           </div>
         );
       })}
@@ -220,6 +234,7 @@ export function QuestionCard({ p }) {
 
 /** 기록 한 줄: 내 말은 오른쪽 말풍선, AI 답은 카드, 오류는 빨간 카드, 세션·셸 알림은 가운데 작은 줄 */
 export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null }) {
+  const { t } = useT();
   const when = e.at ? clock(e.at) : '';
   if (e.type === 'me') {
     return (
@@ -227,16 +242,16 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
         <div className="ai-bubble selectable">
           <Files files={e.files} />
           <span className="ai-bubble-text">{e.text}</span>
-          {e.cut ? <span className="ai-cut">…앞부분만 보여요</span> : null}
+          {e.cut ? <span className="ai-cut">{t('mobile.aiParts.cut')}</span> : null}
         </div>
         <span className="ai-meta">
-          {e.failed ? <><Icon.Info size={13} /> 보내지 못했어요 · {e.failed}</> : e.local && !e.sent ? <><Spinner small /> 보내는 중</> : when}
+          {e.failed ? <><Icon.Info size={13} /> {t('mobile.aiParts.failedSend', { reason: e.failed })}</> : e.local && !e.sent ? <><Spinner small /> {t('chat.msg.pending.sending')}</> : when}
         </span>
         {extra ? extra(e) : null}
         {e.failed ? (
           <span className="ai-retry">
-            <button type="button" className="link-btn" onClick={() => onRetry(e)}>다시 보내기</button>
-            <button type="button" className="link-btn quiet" onClick={() => onDrop(e.id)}>지우기</button>
+            <button type="button" className="link-btn" onClick={() => onRetry(e)}>{t('home.svc.resend')}</button>
+            <button type="button" className="link-btn quiet" onClick={() => onDrop(e.id)}>{t('home.memo.remove')}</button>
           </span>
         ) : null}
       </div>
@@ -247,11 +262,11 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
       <div className="ai-row ai">
         <div className="ai-card">
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
-          {e.note ? <p className="ai-note">{/실패|거절|멈춤/.test(e.note) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p> : null}
+          {e.note ? <p className="ai-note">{noteBad(e) ? <Icon.Info size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-tool-ok" />} {e.note}</p> : null}
           <Markdown html text={e.text} names={[]} me={me?.name} />
-          {e.cut ? <p className="ai-cut">글이 길어 일부만 보여요. 전체는 Mac에서 볼 수 있어요.</p> : null}
-          {e.stopped ? <p className="ai-tag-line">멈춤</p> : e.partial ? <p className="ai-tag-line">끝나기 전에 멈춘 답</p> : null}
-          {e.changed ? <p className="ai-tag-line">파일 {e.changed}개를 바꿨어요</p> : null}
+          {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
+          {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
+          {e.changed ? <p className="ai-tag-line">{t('mobile.aiParts.changedFiles', { n: e.changed })}</p> : null}
           <ToolImages refs={e.images} />
           {(e.questions || []).map((q) => <QuestionCard key={q.id} p={q} />)}
           {(e.notices || []).map((n, i) => <p key={i} className={`ai-notice ${n.tone}`}>{n.text}</p>)}
@@ -268,7 +283,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
           {e.note ? <p className="ai-note"><Icon.Tool size={13} /> {e.note}</p> : null}
           {e.said ? <Markdown html text={e.said} names={[]} me={me?.name} /> : null}
-          <p className="ai-stop-line"><Icon.Info size={13} /> {e.text || '작업을 멈췄어요.'}</p>
+          <p className="ai-stop-line"><Icon.Info size={13} /> {e.text || t('mobile.aiParts.stopDefault')}</p>
         </div>
       </div>
     );
@@ -276,16 +291,17 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
   if (e.type === 'error') {
     return (
       <div className="ai-row ai">
-        <div className="ai-card danger" role="alert"><p className="ai-err"><Icon.Info size={15} />{e.text || '작업 공간에서 일을 끝내지 못했어요.'}</p></div>
+        <div className="ai-card danger" role="alert"><p className="ai-err"><Icon.Info size={15} />{e.text || t('mobile.aiState.runFailed')}</p></div>
       </div>
     );
   }
+  if (e.type === 'session' && e.wsSwitch) return <div className="msg-system"><span>{switchLine({ name: e.wsSwitch.name || aiName(e.wsSwitch.to), count: e.wsSwitch.count }, t)}</span></div>;
   return <div className="msg-system"><span>{e.text}</span></div>;
 });
 
 // 실행 중인 도구는 강조색 스피너(Mac 도구 줄과 같은 색 뜻: 'AI가 일하는 중'). 승인을 기다리는 동안은 멈춰 나를 기다리므로
 // Mac 과 같은 멈춘 시계(waiting)로 그려요(원칙 8절 시간 표 "승인 기다림: 정지", 최종 검토 G4).
-const STATUS_ICON = (s) => (s === 'waiting' ? <Icon.Clock size={14} className="ai-tool-wait" role="img" aria-hidden={false} aria-label="승인 기다리는 중" /> : s === 'running' ? <Spinner small accent /> : s === 'error' || s === 'denied' ? <Icon.Info size={14} className="ai-tool-bad" /> : s === 'stopped' ? <Icon.Info size={14} /> : <Icon.Check size={14} className="ai-tool-ok" />);
+const STATUS_ICON = (s, t) => (s === 'waiting' ? <Icon.Clock size={14} className="ai-tool-wait" role="img" aria-hidden={false} aria-label={t('ai.parts.awaiting')} /> : s === 'running' ? <Spinner small accent /> : s === 'error' || s === 'denied' ? <Icon.Info size={14} className="ai-tool-bad" /> : s === 'stopped' ? <Icon.Info size={14} /> : <Icon.Check size={14} className="ai-tool-ok" />);
 const shownStatus = (status, waiting) => (waiting && status === 'running' ? 'waiting' : status);
 
 /**
@@ -293,6 +309,7 @@ const shownStatus = (status, waiting) => (waiting && status === 'running' ? 'wai
  * 하는 중이면 "명령을 실행하는 중 · npm test", 실패·거절·멈춤은 뒤에 따로. 보조 AI 안에서 한 일은 Mac 처럼 세지 않습니다. 누르면 모두 펼침
  */
 export function ToolLine({ parts, waiting = false }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const tools = parts.filter((p) => p.kind === 'tool' || p.kind === 'diff');
   if (!tools.length) return null;
@@ -300,7 +317,7 @@ export function ToolLine({ parts, waiting = false }) {
   return (
     <div className="ai-tools">
       <button type="button" className="ai-tool-line" aria-expanded={open} onClick={() => { haptic('select'); setOpen(!open); }}>
-        {STATUS_ICON(shownStatus(s.status, waiting))}
+        {STATUS_ICON(shownStatus(s.status, waiting), t)}
         <span className="ai-tool-label">{s.label}</span>
         {s.target ? <span className="ai-tool-target">{s.target}</span> : null}
         {s.tail.map((t) => <span key={t.status} className={`ai-tool-count ${t.status}`}>{t.text}</span>)}
@@ -310,8 +327,8 @@ export function ToolLine({ parts, waiting = false }) {
         <ul className="ai-tool-list">
           {tools.map((p) => (
             <li key={p.id}>
-              {STATUS_ICON(shownStatus(p.status, waiting))}
-              <span className="ai-tool-label">{p.kind === 'diff' ? (p.created ? '파일 만들기' : '파일 수정') : p.label || p.tool}</span>
+              {STATUS_ICON(shownStatus(p.status, waiting), t)}
+              <span className="ai-tool-label">{p.kind === 'diff' ? (p.created ? t('mobile.aiState.fileCreate') : t('chat.approval.tools.edit')) : p.label || p.tool}</span>
               <span className="ai-tool-target">{p.kind === 'diff' ? p.file : p.target}</span>
               {p.kind === 'diff' ? <span className="ai-diff-n"><span className="add">+{p.added}</span> <span className="del">−{p.removed}</span></span> : null}
               {toolMeta(p) ? <span className={`ai-tool-count${Number.isInteger(p.exit) && p.exit !== 0 ? ' error' : ''}`}>{toolMeta(p)}</span> : null}
@@ -343,6 +360,7 @@ function fullImage(remote, r) {
   return fullCache.get(r);
 }
 function ToolImage({ r }) {
+  const { t } = useT();
   const room = useRoom();
   const [src, setSrc] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -361,12 +379,12 @@ function ToolImage({ r }) {
   const remote = room?.remote;
   const loadFull = useCallback(() => fullImage(remote, r), [remote, r]);
   const close = useCallback(() => setBig(false), []);
-  if (failed) return <span className="ai-image missing">Mac에서 볼 수 있어요</span>;
-  if (!src) return <span className="ai-image wait" aria-label="이미지 불러오는 중" />;
+  if (failed) return <span className="ai-image missing">{t('mobile.aiParts.imgOnMac')}</span>;
+  if (!src) return <span className="ai-image wait" aria-label={t('mobile.aiParts.imgLoading')} />;
   return (
     <>
-      <button type="button" className="ai-image" onClick={() => { haptic('select'); setBig(true); }}><img src={src} alt="도구 결과 이미지" /></button>
-      {big ? <ImageViewer src={src} alt="도구 결과 이미지" title="결과 이미지" loadFull={remote?.ai?.full ? loadFull : null} onClose={close} /> : null}
+      <button type="button" className="ai-image" onClick={() => { haptic('select'); setBig(true); }}><img src={src} alt={t('mobile.aiParts.imgAlt')} /></button>
+      {big ? <ImageViewer src={src} alt={t('mobile.aiParts.imgAlt')} title={t('ai.parts.resultImage')} loadFull={remote?.ai?.full ? loadFull : null} onClose={close} /> : null}
     </>
   );
 }
@@ -378,6 +396,7 @@ function ToolImage({ r }) {
  * ③ 둘 다 아니면 맨 아래 진행 줄을 반짝 글씨로. 답 글이 흐르는 동안은 자라는 글이 곧 표시라 따로 두지 않아요.
  */
 export function LiveCard({ ai, scope = null, live, activity, me }) {
+  const { t } = useT();
   const seenApprovals = useRef(new Set()); // 이 진행 칸에서 승인 목록에 한 번이라도 있었던 요청
   const approvals = useContext(ApprovalContext);
   const parts = live.parts;
@@ -392,10 +411,10 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
     <div className="ai-row ai live" aria-live="polite">
       <div className="ai-card">
         <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b></div>
-        {text ? <Markdown html text={text} names={[]} me={me?.name} streaming={live.on} /> : thinking ? <p className="ai-thinking"><span className="ai-shimmer">생각하는 중</span></p> : null}
+        {text ? <Markdown html text={text} names={[]} me={me?.name} streaming={live.on} /> : thinking ? <p className="ai-thinking"><span className="ai-shimmer">{t('ai.thinking.now')}</span></p> : null}
         <ToolLine parts={parts} waiting={waiting.length > 0} />
         {todo?.items?.length ? (
-          <ul className="ai-todo" aria-label={`할 일 ${todo.items.filter((i) => i.status === 'done').length}/${todo.items.length}`}>
+          <ul className="ai-todo" aria-label={t('mobile.aiParts.todoAria', { done: todo.items.filter((i) => i.status === 'done').length, total: todo.items.length })}>
             {todo.items.map((i, n) => <li key={n} className={i.status}>{i.status === 'done' ? <Icon.Check size={13} /> : i.status === 'in_progress' ? <span className="ai-todo-dot now" /> : <span className="ai-todo-dot" />}<span>{i.text}</span></li>)}
           </ul>
         ) : null}
@@ -407,11 +426,11 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
           // 목록에 있다가 빠진 요청은 방금 답한 것: Mac 이 진행 칸을 고칠 때까지 잠깐 남는 '기다림'을 다시 그리지 않아요
           // (시트를 닫는 순간 대체 카드가 번쩍 비치던 것). 목록이 아직 모르는 요청만 대체 줄로 보여요.
           if (!full && seenApprovals.current.has(w.approvalId)) return null;
-          return full ? <React.Fragment key={w.id}><ApprovalCard a={full} onRespond={approvals.respond} onOpen={approvals.open} /><p className="ai-wait-line"><Icon.Clock size={14} />승인 기다리는 중</p></React.Fragment> : (
+          return full ? <React.Fragment key={w.id}><ApprovalCard a={full} onRespond={approvals.respond} onOpen={approvals.open} /><p className="ai-wait-line"><Icon.Clock size={14} />{t('ai.parts.awaiting')}</p></React.Fragment> : (
           <div key={w.id} className="ai-wait">
             <Icon.Shield size={16} />
-            <span className="ai-wait-text"><b>{approvalSubject({ ai, scope })} 승인을 기다려요</b><span>{w.summary || w.tool}</span></span>
-            <button type="button" className="btn small primary" onClick={() => approvals.open(w.approvalId)}>확인</button>
+            <span className="ai-wait-text"><b>{t('chat.turn.aiWaitApproval', { subject: approvalSubject({ ai, scope }) })}</b><span>{w.summary || w.tool}</span></span>
+            <button type="button" className="btn small primary" onClick={() => approvals.open(w.approvalId)}>{t('common.ok')}</button>
           </div>
           );
         })}
@@ -427,6 +446,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
 
 /** 내 AI 입력칸: 글과 128KB 이하의 그림 하나. 일하는 중에 글이 비어 있으면 보내기 자리가 멈추기 단추가 됩니다. */
 export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast }) {
+  const { t } = useT();
   const [text, setText] = useState('');
   const [image, setImage] = useState(null); // { name, bytes, url }
   const [sending, setSending] = useState(false);
@@ -444,7 +464,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
     const bytes = new Uint8Array(await file.arrayBuffer());
     let url = '';
     try { url = URL.createObjectURL(file); } catch { /* 미리보기 없이 */ }
-    setImage({ name: file.name || '그림', bytes, url });
+    setImage({ name: file.name || t('mobile.aiParts.imgDefault'), bytes, url });
   };
   const over = text.length > TEXT_MAX;
   const canSend = !disabled && !sending && !!text.trim() && !over;
@@ -483,36 +503,36 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
   const showStop = busy && !text.trim();
   return (
     <div className={`composer ai-composer${disabled ? ' off' : ''}`}>
-      {queued > 0 ? <p className="ai-queued">보낸 요청 {queued}개가 차례를 기다려요</p> : null}
+      {queued > 0 ? <p className="ai-queued">{t('mobile.aiParts.queued', { n: queued })}</p> : null}
       {image ? (
         <div className="ai-pick">
           {image.url ? <img src={image.url} alt="" /> : <Icon.Clip size={16} />}
           <span className="up-name">{image.name}</span>
-          <button type="button" className="up-x" onClick={() => setImage(null)} aria-label={`${image.name} 빼기`}><Icon.Close size={12} sw={2} /></button>
+          <button type="button" className="up-x" onClick={() => setImage(null)} aria-label={t('mobile.aiParts.removeImage', { name: image.name })}><Icon.Close size={12} sw={2} /></button>
         </div>
       ) : null}
       <div className="composer-row">
-        <button type="button" className="composer-attach" disabled={disabled} onClick={() => { haptic('tap'); picker.current?.click(); }} aria-label="그림 붙이기(128KB 이하)"><Icon.Plus size={22} sw={1.9} /></button>
+        <button type="button" className="composer-attach" disabled={disabled} onClick={() => { haptic('tap'); picker.current?.click(); }} aria-label={t('mobile.aiParts.attach')}><Icon.Plus size={22} sw={1.9} /></button>
         <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
         <div className="composer-field">
           <textarea
-            ref={setInput} rows={1} value={text} disabled={disabled} placeholder={disabled ? '내 Mac이 켜져 있어야 보낼 수 있어요' : placeholder}
+            ref={setInput} rows={1} value={text} disabled={disabled} placeholder={disabled ? t('mobile.aiParts.macOffPlaceholder') : placeholder}
             aria-label={placeholder} enterKeyHint="enter" maxLength={TEXT_MAX + 1} onChange={(e) => setText(e.target.value)}
-            onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(`붙여 넣은 글이 길어 뒤쪽이 잘렸어요. 한 번에 ${TEXT_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요.`, 'bad'); } }}
+            onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(t('mobile.composer.pasteCut', { max: TEXT_MAX }), 'bad'); } }}
           />
           {/* 보내기·멈추기는 입력칸 안 오른쪽(대화방 입력창과 같은 자리) */}
           {showStop ? (
-            <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label="멈추기">
+            <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('flow.panel.task.stop')}>
               {stopping ? <Spinner small /> : <span className="stop-square" aria-hidden="true" />}
             </button>
           ) : (
-            <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label="보내기">
+            <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={t('composer.send')}>
               {sending ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
             </button>
           )}
         </div>
       </div>
-      {over ? <p className="inline-error">한 번에 {TEXT_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요.</p> : null}
+      {over ? <p className="inline-error">{t('mobile.aiParts.tooLong', { n: TEXT_MAX })}</p> : null}
     </div>
   );
 }
@@ -529,10 +549,11 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
 // head: 머리 아래 줄(작업 공간 칩) · composer: 입력칸 대신 둘 것(작업 공간이 없을 때 [작업 공간 열기])
 // entryExtra(e): 기록 줄 아래에 덧붙일 것(작업 공간의 넘겨받은 요청 줄·[방에 올리기], 3b). 홈 대화는 주지 않아요.
 export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, entryExtra = null, info = null }) {
+  const { t } = useT();
   const [infoOpen, setInfoOpen] = useState(false);
   const remote = room.remote;
   const { macs, mac, off } = useMacs(remote);
-  const limits = useLimits(room, mac?.sid || '', !!mac && !off); // 이 에이전트의 사용 한도(Claude·Codex 만, 없으면 숨김)
+  const limits = useLimits(room, mac?.sid || '', !!mac && !off); // 이 에이전트의 사용 한도(한도를 모르는 에이전트는 정보 시트에만 "볼 수 없어요")
   const limit = platformOf(limits, ai);
   const s = useAiScope({ room, remote, scope });
   const scroller = useRef(null);
@@ -581,13 +602,13 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
   return (
     <div className="screen ai-screen">
-      <Header title={title} sub={sub} onBack={onBack} right={info ? <IconButton icon="More" label="작업 정보" onClick={() => setInfoOpen(true)} /> : null} />
+      <Header title={title} sub={sub} onBack={onBack} right={info ? <IconButton icon="More" label={t('session.info.title')} onClick={() => setInfoOpen(true)} /> : null} />
       {info ? (
-        <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title="작업 정보">
+        <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title={t('session.info.title')}>
           <dl className="ai-facts">
             {info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-            <div><dt>실행할 Mac</dt><dd>{mac?.device || 'Mac'}</dd></div>
-            {limit ? <div><dt>사용 한도</dt><dd>{summaryLine(limit).replace(`${limit.name} · `, '')}</dd></div> : null}
+            <div><dt>{t('mobile.aiParts.runMac')}</dt><dd>{mac?.device || 'Mac'}</dd></div>
+            {limit ? <div><dt>{t('ai.chat.limits')}</dt><dd>{summaryLine(limit).replace(`${limit.name} · `, '')}</dd></div> : null}
           </dl>
         </Sheet>
       ) : null}
@@ -598,9 +619,9 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       <div className="msg-area">
         <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll}>
           {s.problem && !s.entries.length ? <ErrorState text={s.problem} onRetry={s.load} /> : null}
-          {s.problem && s.entries.length ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.problem} <button type="button" className="link-btn" onClick={s.load}>다시 시도</button></p> : null}
+          {s.problem && s.entries.length ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.problem} <button type="button" className="link-btn" onClick={s.load}>{t('common.retry')}</button></p> : null}
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
-          {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text="이전 기록을 불러오는 중" idle={<button type="button" className="link-btn" onClick={loadOlder}>위로 올리면 이전 기록을 불러와요</button>} /></div> : null}
+          {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
           {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={retry} onDrop={s.drop} extra={entryExtra} />)}
           <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />

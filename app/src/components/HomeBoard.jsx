@@ -7,9 +7,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Avatar, Icon, LoadingText, RoomTile } from '../ui.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
 import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardStats, needsAgentConnect, boardRecent, boardUnread, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
-import { WAIT_TIP, folderName, sessionName, waitingSessions } from '../lib/soloList.js';
+import { waitTip, folderName, sessionName, waitingSessions } from '../lib/soloList.js';
 import { agentIconOf, localAgentOf } from '../lib/agentCatalog.js';
 import AgentIcon from './AgentIcon.jsx';
+import { useT } from '../lib/i18n.jsx';
 import '../homeBoard.css';
 
 /** 섹션 머리: 제목 · (센 수) · 오른쪽 [목록 ›] */
@@ -27,8 +28,8 @@ export function BoardSection({ id, title, count = 0, tone = '', link = '', onLin
   );
 }
 
-const agentName = (ai) => localAgentOf(ai)?.label || aiLabelOf(ai) || '에이전트';
-const NEED_TEXT = { failed: '마지막 차례가 끝나지 못했어요', unread: '새 답이 왔어요' };
+const agentName = (ai, t) => localAgentOf(ai)?.label || aiLabelOf(ai) || t('home.board.agentFallback');
+const needText = (need, t) => (need === 'failed' ? t('home.board.needFailed') : need === 'unread' ? t('home.board.needUnread') : '');
 
 /** 이 Mac 의 작업 목록(에이전트 목록과 같은 기록): 처음·창에 돌아올 때·메인이 바뀌었다고 알릴 때(기억해 둔 것으로) 읽어요(주기적으로 읽지 않음). */
 function useAgentRows() {
@@ -60,19 +61,20 @@ function useAgentCheck() {
 }
 
 function RoomLine({ room: r, online, onOpen }) {
+  const { t } = useT();
   const unread = r.unread || 0;
   const it = { unread: roomNeedsLook(r) };
   const when = roomWhen(r);
   return (
     <button type="button" className={`board-row${it.unread ? ' unread' : ''}${r.muted ? ' muted' : ''}`} onClick={() => onOpen(r.id)} title={r.title}
-      aria-label={[r.dm ? `${r.title} 님과의 다이렉트 메시지` : `채널 ${r.title}`, unread ? `안 읽은 메시지 ${unread}개` : '', r.openRequests ? `내 판정 ${r.openRequests}건` : '', roomPreview(r), shortWhen(when)].filter(Boolean).join(', ')}>
+      aria-label={[r.dm ? t('home.board.ariaDm', { title: r.title }) : t('home.board.ariaChannel', { title: r.title }), unread ? t('home.board.ariaUnread', { n: unread }) : '', r.openRequests ? t('home.board.ariaJudge', { n: r.openRequests }) : '', roomPreview(r), shortWhen(when)].filter(Boolean).join(', ')}>
       {r.dm
         ? <span className="avatar-wrap board-face" aria-hidden="true"><Avatar id={r.dm.userId} name={r.dm.name} size="sm" />{online?.has(r.dm.userId) && <i className="presence" />}</span>
         : <span className="board-face" aria-hidden="true"><RoomTile id={r.id} title={r.title} size={28} /></span>}
       <span className="board-row-text" aria-hidden="true">
         <span className="board-row-top"><b>{r.title}</b>{r.muted && <Icon.BellOff size={12} />}<span className="board-when">{shortWhen(when)}</span></span>
         <span className="board-row-sub"><small>{roomPreview(r)}</small>
-          {r.openRequests > 0 && <span className="board-judge">판정 {r.openRequests}</span>}
+          {r.openRequests > 0 && <span className="board-judge">{t('space.menu.decisions', { n: r.openRequests })}</span>}
           {unread > 0 && <span className={`board-count${r.muted ? ' quiet' : ''}`}>{unread > 99 ? '99+' : unread}</span>}
         </span>
       </span>
@@ -81,19 +83,20 @@ function RoomLine({ room: r, online, onOpen }) {
 }
 
 function AgentLine({ it, why, busy, home, onOpen }) {
+  const { t } = useT();
   const r = it.row;
   const name = sessionName(r);
   const folder = folderName(r.cwd, home).name;
-  const note = it.need === 'wait' ? WAIT_TIP[why] || WAIT_TIP.approval : NEED_TEXT[it.need] || (busy ? '일하는 중' : '');
+  const note = it.need === 'wait' ? waitTip(why) || waitTip('approval') : needText(it.need, t) || (busy ? t('home.board.working') : '');
   const at = r.at ? new Date(r.at).toISOString() : '';
   return (
     <button type="button" className={`board-row agent${it.need ? ` need ${it.need}` : ''}`} onClick={() => onOpen(r)} title={name}
-      aria-label={[name, agentName(r.ai), note, folder, shortWhen(at)].filter(Boolean).join(', ')}>
-      <span className="board-face agent" aria-hidden="true"><AgentIcon icon={agentIconOf(r.ai)} label={agentName(r.ai)} size={16} /></span>
+      aria-label={[name, agentName(r.ai, t), note, folder, shortWhen(at)].filter(Boolean).join(', ')}>
+      <span className="board-face agent" aria-hidden="true"><AgentIcon icon={agentIconOf(r.ai)} label={agentName(r.ai, t)} size={16} /></span>
       <span className="board-row-text" aria-hidden="true">
         <span className="board-row-top"><b>{name}</b><span className="board-when">{shortWhen(at)}</span></span>
         <span className="board-row-sub">
-          <small className={it.need ? `board-need ${it.need}` : ''} title={[agentName(r.ai), folder].filter(Boolean).join(' · ')}>{busy && !it.need && <i className="spin sm accent" />}<span>{note || [agentName(r.ai), folder].filter(Boolean).join(' · ')}</span></small>
+          <small className={it.need ? `board-need ${it.need}` : ''} title={[agentName(r.ai, t), folder].filter(Boolean).join(' · ')}>{busy && !it.need && <i className="spin sm accent" />}<span>{note || [agentName(r.ai, t), folder].filter(Boolean).join(' · ')}</span></small>
           {it.need === 'unread' && <i className="board-dot" />}
         </span>
       </span>
@@ -120,6 +123,7 @@ function TermLine({ item, onOpen }) {
  */
 export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready', onRetryRooms, online = null, approvals = [], activity = {}, failed = {}, terms = [],
   memo = null, svc = null, asks = [], onOpenRoom, onOpenAgent, onOpenTerm, onNewAgent, onList, onNew, onNewDm, onConnectAgents, onStat }) {
+  const { t } = useT();
   const agents = useAgentRows();
   const check = useAgentCheck();
   const unread = useMemo(() => boardUnread(rooms), [rooms]);
@@ -134,7 +138,7 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   const failedRooms = roomsLoad === 'failed' && !rooms.length;
   const roomBody = (list, empty, extra = null) => {
     if (loadingRooms) return <div className="board-empty" role="status"><LoadingText /></div>;
-    if (failedRooms) return <div className="board-empty" role="alert">목록을 불러오지 못했어요. <button type="button" className="link-btn" onClick={onRetryRooms}>다시 시도</button></div>;
+    if (failedRooms) return <div className="board-empty" role="alert">{t('nav.list.failed')} <button type="button" className="link-btn" onClick={onRetryRooms}>{t('common.retry')}</button></div>;
     if (!list.length) return <div className="board-empty">{empty}{extra}</div>;
     return <div className="board-card board-list">{list.map((r) => <RoomLine key={r.id} room={r} online={online} onOpen={onOpenRoom} />)}</div>;
   };
@@ -147,49 +151,49 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
     </button>
   );
   return (
-    <main className="home-board" aria-label="홈">
+    <main className="home-board" aria-label={t('home.board.aria')}>
       <div className="board-top drag" />
       <header className="board-hd">
         <h1>{boardDate()}</h1>
-        <span className="board-hd-sub">{`답할 질문 ${stats.askN}개, 확인할 작업 ${stats.waitN}개`}</span>
+        <span className="board-hd-sub">{t('home.board.sub', { ask: stats.askN, wait: stats.waitN })}</span>
       </header>
       <div className="board-scroll">
         <div className="board-grid">
           {onConnectAgents && needsAgentConnect(check) && (
             <div className="board-empty board-connect" role="status">
-              <b>에이전트를 연결해 봇을 쓰세요</b><span>이 Mac에 로그인된 에이전트를 연결하면 새 채널에서 봇이 바로 답해요.</span>
-              <button type="button" className="btn sm primary" onClick={onConnectAgents}>에이전트 연결</button>
+              <b>{t('home.board.connectTitle')}</b><span>{t('home.board.connectBody')}</span>
+              <button type="button" className="btn sm primary" onClick={onConnectAgents}>{t('home.board.connect')}</button>
             </div>
           )}
           <div className="board-stats">
-            {card('wait', '답을 기다리는 작업', stats.waitN, stats.waitSub, true)}
-            {card('ask', '나에게 온 질문', stats.askN, stats.askSub)}
-            {card('unread', '안 읽은 메시지', stats.msgs, stats.unreadSub)}
-            {card('done', '오늘 끝난 작업', stats.doneN, stats.doneSub)}
+            {card('wait', t('home.board.cardWait'), stats.waitN, stats.waitSub, true)}
+            {card('ask', t('home.board.cardAsk'), stats.askN, stats.askSub)}
+            {card('unread', t('home.board.cardUnread'), stats.msgs, stats.unreadSub)}
+            {card('done', t('home.board.cardDone'), stats.doneN, stats.doneSub)}
           </div>
           {memo}
           <div className="board-two">
-            <BoardSection id="agent" title="에이전트" count={agentNeed} link="모두 보기" onLink={() => onList('agent')}>
+            <BoardSection id="agent" title={t('nav.lists.agent')} count={agentNeed} link={t('home.board.viewAll')} onLink={() => onList('agent')}>
               {!agents ? <div className="board-empty" role="status"><LoadingText /></div>
-                : !agentItems.length && !terms.length ? <div className="board-empty">최근 작업이 없어요. <button type="button" className="link-btn" onClick={onNewAgent}>새 작업</button></div>
+                : !agentItems.length && !terms.length ? <div className="board-empty">{t('home.board.noRecent')} <button type="button" className="link-btn" onClick={onNewAgent}>{t('home.board.newTask')}</button></div>
                   : (
                     <div className="board-card board-list">
-                      {terms.slice(0, BOARD_MAX).map((t) => <TermLine key={t.key} item={t} onOpen={onOpenTerm} />)}
+                      {terms.slice(0, BOARD_MAX).map((tm) => <TermLine key={tm.key} item={tm} onOpen={onOpenTerm} />)}
                       {agentItems.map((it) => <AgentLine key={it.row.key} it={it} why={waiting.get(it.row.key)} busy={!!activity[it.row.key] || !!it.row.busy} home={agents?.home || ''} onOpen={onOpenAgent} />)}
                     </div>
                   )}
             </BoardSection>
             {/* 안 읽은 것은 알림 목록이 아니라 안 읽은 방 목록이라, [모두 보기]는 이 카드 안에서 모두 펼쳐요(폰 홈의 안 읽은 것 화면과 같은 목록). 보이는 것보다 많을 때만. */}
-            <BoardSection id="unread" title="안 읽은 것" count={unread.length} link={unread.length > BOARD_SHOWN ? (allUnread ? '접기' : '모두 보기') : ''} onLink={() => setAllUnread((v) => !v)}>
-              {roomBody(allUnread ? unread : unread.slice(0, BOARD_SHOWN), '안 읽은 것이 없어요.')}
+            <BoardSection id="unread" title={t('nav.home.unread')} count={unread.length} link={unread.length > BOARD_SHOWN ? (allUnread ? t('home.board.collapse') : t('home.board.viewAll')) : ''} onLink={() => setAllUnread((v) => !v)}>
+              {roomBody(allUnread ? unread : unread.slice(0, BOARD_SHOWN), t('nav.home.noUnread'))}
             </BoardSection>
           </div>
           <div className="board-two">
-            <BoardSection id="channel" title="채널" count={channelCount} link="모두 보기" onLink={() => onList('channel')}>
-              {roomBody(channels, '참여한 채널이 없어요.', <button type="button" className="link-btn" onClick={onNew}>새 채널</button>)}
+            <BoardSection id="channel" title={t('nav.lists.channel')} count={channelCount} link={t('home.board.viewAll')} onLink={() => onList('channel')}>
+              {roomBody(channels, t('home.board.noChannels'), <button type="button" className="link-btn" onClick={onNew}>{t('nav.newChannel')}</button>)}
             </BoardSection>
-            <BoardSection id="dm" title="다이렉트 메시지" count={dmCount} link="모두 보기" onLink={() => onList('dm')}>
-              {roomBody(dms, '다이렉트 메시지가 없어요.', <button type="button" className="link-btn" onClick={onNewDm}>새 다이렉트 메시지</button>)}
+            <BoardSection id="dm" title={t('nav.lists.dm')} count={dmCount} link={t('home.board.viewAll')} onLink={() => onList('dm')}>
+              {roomBody(dms, t('home.board.noDms'), <button type="button" className="link-btn" onClick={onNewDm}>{t('nav.newDm')}</button>)}
             </BoardSection>
           </div>
           {svc}

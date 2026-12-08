@@ -168,12 +168,12 @@ test('일반 채널 대화와 흐름 작업은 같은 세션 지침(협업 작�
   await orch.runAi(1, '자유롭게 설명해 줘', { mode: 'chat' });
   await orch.runAi(1, '승인한 할 일을 진행해 줘', { mode: 'chat', work: true, gated: true });
   assert.match(systems[0].system, /채널 메시지·인용·첨부/);
-  assert.doesNotMatch(systems[0].system, /한국어로, 쉽고 짧게/);
+  assert.doesNotMatch(systems[0].system, /한국어로, 쉽고 짧게|사람이 쓴 언어로 답하세요/);
   // 같은 세션·같은 세션 지침. 흐름 작업 표시(work)는 넘겨요: 보호 목록 훅·계획/묻지 않고 거절만 매번 묻기로·영구 규칙 없음(모든 권한 건너뛰기는 그대로, 3a-2 검토)
   assert.deepEqual([systems[1].system === systems[0].system, systems[1].sessionId, systems[1].work], [true, 'S-system', true]);
   const { workPrompt } = await import('../electron/flow.mjs');
   const p = workPrompt({ snap: { room: { stages: [{ id: 's', label: '개발' }] }, members: [{ userId: 1, name: 'me' }], tasks: [], messages: [] }, meId: 1, task: { id: 1, stageId: 's', title: '할 일', ownerId: 1 } });
-  assert.match(p, /한국어로, 쉽고 짧게/);
+  assert.match(p, /사람이 쓴 언어로 답하세요\. 언어를 알 수 없으면 \w+ 언어로 답하세요\. 쉽고 짧게/);
 });
 
 test('터미널에서 이어 간 채널 세션은 기준 시점 이후의 transcript만 비공개 기록으로 가져옴', async () => {
@@ -469,7 +469,7 @@ test('Claude 앱에서 열기: claude --desktop --resume <세션>(셸 없이 인
   assert.deepEqual(desktopArgs('0f1e2d3c-aaaa-bbbb-cccc-1234567890ab'), ['--desktop', '--resume', '0f1e2d3c-aaaa-bbbb-cccc-1234567890ab']);
   assert.throws(() => desktopArgs('-rf'), /작업 번호/);
   assert.throws(() => desktopArgs('a b'), /작업 번호/);
-  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const main = readKoSource(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.match(main, /if \(shown\.busy\) throw new Error/); // ohabout 이 그 세션을 쓰는 동안은 열지 않음
   // Claude Code 2.1.308 실측: --desktop 은 터미널이 아니면 거절해서 가상 터미널(script)로 실행, 열어 둔 ohabout 의 세션은 먼저 닫고 기다림
   assert.match(main, /spawn\(PTY_BIN, desktopPtyArgs\(bin, info\.sessionId\), \{ cwd: info\.cwd, env, stdio: \['ignore', 'pipe', 'pipe'\] \}\)/);
@@ -502,7 +502,7 @@ test('자식 환경: 상위 Claude 세션의 변수(진입점·세션 번호·�
 
 test('화면: 세션 이름 줄(✎ 바꾸기, 도움말 없음), 새 세션으로 시작(확인 창), Claude 앱에서 열기, 기록의 세션 구분 줄', () => {
   // 세션 줄·메뉴는 채널의 작업 공간 패널(WorkspacePanel.jsx)에, 기록의 세션 구분 줄은 채널과 홈이 함께 쓰는 공통 부품(AiChat.jsx)에 있음
-  const src = readFileSync(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8') + readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  const src = readKoSource(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8') + readKoSource(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   // 늘 보이던 "새 대화"·세션 이름 줄은 없애고, ⋯ 메뉴의 "대화 이름 바꾸기"로 열 때만 이름 입력 줄을 보입니다.
   // 세션 줄·메뉴는 작업 공간 플랫폼의 세션(4단계, 봇 플랫폼과 따로)
   assert.match(src, /renaming && session\?\.has && <SessionBar roomId=\{room\.id\} ai=\{wsAi\}/);
@@ -866,21 +866,21 @@ test('채널 내보내기용 원문은 실행 중·보충·실패에서도 같�
 });
 
 test('대화 이름은 대화 칸 머리 줄의 이름 옆 ✎ 로 바꿈(다이렉트 메시지·보관한 대화 제외), 연결된 도구 줄은 머리 줄과 같은 높이', () => {
-  const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+  const room = readKoSource(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
   assert.match(room, /const canRename = !room\.dm && !room\.archived && !!me;/);
   assert.match(room, /<IconButton className="room-title-edit" label="채널 이름 바꾸기" onClick=\{\(\) => setTitleEdit\(room\.title\)\}>/);
   assert.match(room, /window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, \{ title: next \}\)/);
-  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const css = readKoSource(new URL('../src/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.ai-tools-head \{ height: var\(--head-h\);[^}]*border-bottom: 1px solid var\(--line-soft\); \}/);
   assert.match(css, /\.room-header \{\n\s+position: absolute; top: 0; left: 0; right: 0; z-index: 5; height: var\(--head-h\);/);
   assert.match(css, /--head-h: 56px;/);
 });
 
 test('탭 줄의 화면 분할 단추는 오른쪽 패널 아이콘이 아닌 분할 아이콘(대화·에이전트 같음)', () => {
-  const icons = readFileSync(new URL('../src/lib/icons.jsx', import.meta.url), 'utf8');
+  const icons = readKoSource(new URL('../src/lib/icons.jsx', import.meta.url), 'utf8');
   assert.match(icons, /\n  Split: \(p\) => <I \{\.\.\.p\}>/);
   for (const f of ['ChatDesk', 'SessionDesk']) {
-    const src = readFileSync(new URL(`../src/components/${f}.jsx`, import.meta.url), 'utf8');
+    const src = readKoSource(new URL(`../src/components/${f}.jsx`, import.meta.url), 'utf8');
     assert.match(src, /label=\{split \? '분할 방식 변경' : '화면 분할'\}[^\n]*<Icon\.Split size=\{16\} \/>/, f);
   }
 });
@@ -891,6 +891,7 @@ import { Workspaces } from '../electron/workspace.mjs';
 import { mkdtempSync as mkTmp, realpathSync as realOf, rmSync as rmTmp, existsSync as has } from 'node:fs';
 import { tmpdir as tmpOf } from 'node:os';
 import { join as joinOf } from 'node:path';
+import { readKoSource } from './koSource.mjs';
 
 test('세션 칸 위치: 작업 공간 세션을 방 상태 칸 이름으로 보이고, 쓰기는 작업 공간·방 상태로 나눔(흐름 작업 Codex 칸은 방 상태)', () => {
   const local = { claudeSessionId: 'c1', 'acpSession:kiro': 'k1', 'acpSystem:kiro': 'k1', codexThreadId: 't1', codexWorkThreadId: 'w1', folder: '/ref', aiOptions: { kiro: {} }, sessionNames: { claude: { id: 'c1', name: '방' } } };

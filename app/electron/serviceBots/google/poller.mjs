@@ -60,7 +60,7 @@ export class GooglePoller {
     if (this.running) return this.running;
     this.running = this.#tick().catch((e) => {
       this.last = { at: new Date(this.now()).toISOString(), error: e?.message || String(e), queued: 0 };
-      if (e?.code !== 'relogin') this.log.warn('google', 'Gmail·Calendar 를 확인하지 못했어요', e);
+      if (e?.code !== 'relogin') this.log.warn('google', 'Gmail·Calendar 를 확인하지 못했어요', e); // hangul-ok: log
       return { queued: 0, skipped: e?.code || 'error' };
     }).finally(() => { this.running = null; });
     return this.running;
@@ -89,7 +89,7 @@ export class GooglePoller {
       this.orphanChecked = true;
       const mine = await this.api('GET', '/api/svc-connect').then((r) => r.mine || [], () => []);
       for (const c of mine.filter((x) => x.provider === 'google' && x.baseUrl === this.device() && x.state === 'ok')) {
-        await this.api('POST', `/api/svc-connect/google/${c.id}/state`, { state: 'relogin', error: '이 Mac 에서 Google 토큰을 찾지 못했어요. 다시 로그인해 주세요.' }).catch(() => {});
+        await this.api('POST', `/api/svc-connect/google/${c.id}/state`, { state: 'relogin', error: '이 Mac 에서 Google 토큰을 찾지 못했어요. 다시 로그인해 주세요.' }).catch(() => {}); // hangul-ok: error text sent to the server and shown on the owner's other devices
       }
     }
     if (st.connected) this.orphanChecked = false;
@@ -135,7 +135,7 @@ export class GooglePoller {
       historyId = String((await gm.profile()).historyId);
       const after = Math.floor(Math.max(prevPoll || now - CATCHUP_MS, now - CATCHUP_MS) / 1000);
       ids = (await gm.list(`after:${after} -in:drafts`, { max: 200 })).map((m) => ({ ...m, labelIds: [] }));
-      this.log.info('google', 'Gmail 기록 번호가 오래돼 다시 맞췄어요');
+      this.log.info('google', 'Gmail 기록 번호가 오래돼 다시 맞췄어요'); // hangul-ok: log
     }
     const fresh = ids.filter((m) => !seen[m.id] && !(m.labelIds || []).includes('DRAFT')).slice(0, NEW_PER_TICK);
     if (!fresh.length || !targets.length) {
@@ -161,8 +161,8 @@ export class GooglePoller {
         if (gmailRuleSkip(rule, { labelIds: m.labelIds, own }, { matchedQuery })) continue;
         const t = gmailEventText(m);
         const payload = {
-          source: 'gmail', kind: 'event', event: 'mail', text: t.text, rawText: t.rawText, action: trig.action, extUser: { name: nameOf(m.from) },
-          ref: { label: t.label, thread: m.threadId, target: { id: m.id, threadId: m.threadId } },
+          source: 'gmail', kind: 'event', event: 'mail', text: t.text, rawText: t.rawText, rawL10n: t.rawL10n, action: trig.action, extUser: { name: nameOf(m.from) },
+          ref: { label: t.label, l10n: t.labelL10n, thread: m.threadId, target: { id: m.id, threadId: m.threadId } },
         };
         if (await this.#send(bot, trig, payload, { thread: `gmail:${m.threadId}`, extId: `gmail:${m.id}`, event: 'mail' })) count(1);
       }
@@ -189,7 +189,7 @@ export class GooglePoller {
         r = await cal.sync(id, cur.syncToken ? { syncToken: cur.syncToken } : { timeMin: new Date(now - 24 * 3600e3).toISOString() });
       } catch (e) {
         if (e?.code !== 'sync_gone') throw e;
-        this.log.info('google', 'Calendar 맞추기 표가 끝나 처음부터 다시 맞춰요');
+        this.log.info('google', 'Calendar 맞추기 표가 끝나 처음부터 다시 맞춰요'); // hangul-ok: log
         baseline = false; // 다시 맞출 때 지난 확인 뒤 만들어진 초대는 알려요(만든 시각으로 봄)
         for (const k of Object.keys(events)) delete events[k];
         r = await cal.sync(id, { timeMin: new Date(now - 24 * 3600e3).toISOString() });
@@ -236,7 +236,7 @@ export class GooglePoller {
             reminded[key] = now;
             if (calendarSkip(r, ev, { kind: 'soon', calendarId: calId })) continue;
             await this.api('POST', `/api/svc-bots/${bot.id}/google/event`, { provider: 'calendar', device: this.device(), triggerId: trig.id, thread: hashId(`calendar:${calId}:${ev.id}`), extId: hashId(`soon:${calId}:${ev.id}:${s}`), event: 'soon', missed: true })
-              .catch((e) => this.log.warn('google', '놓친 일정을 알리지 못했어요', e));
+              .catch((e) => this.log.warn('google', '놓친 일정을 알리지 못했어요', e)); // hangul-ok: log
           }
         }
       }
@@ -247,8 +247,8 @@ export class GooglePoller {
   #calPayload(ev, calendarId, kind, trig, minutes = 0) {
     const t = calendarEventText(ev, { kind, tz: this.tz(), minutes });
     return {
-      source: 'calendar', kind: 'event', event: kind, text: t.text, rawText: t.rawText, action: trig.action, extUser: { name: ev.organizer?.displayName || ev.organizer?.email || '' },
-      ref: { label: t.label, thread: `${calendarId}:${ev.id}`, target: { calendarId, eventId: ev.id } }, eventLabel: CALENDAR_EVENT_LABEL[kind],
+      source: 'calendar', kind: 'event', event: kind, text: t.text, rawText: t.rawText, rawL10n: t.rawL10n, action: trig.action, extUser: { name: ev.organizer?.displayName || ev.organizer?.email || '' },
+      ref: { label: t.label, l10n: t.labelL10n, thread: `${calendarId}:${ev.id}`, target: { calendarId, eventId: ev.id } }, eventLabel: CALENDAR_EVENT_LABEL[kind],
     };
   }
 
@@ -264,7 +264,7 @@ export class GooglePoller {
       });
       return r?.result === 'queued';
     } catch (e) {
-      this.log.warn('google', `${trig.kind === 'gmail' ? 'Gmail' : 'Calendar'} 이벤트를 대기열에 넣지 못했어요`, e);
+      this.log.warn('google', `${trig.kind === 'gmail' ? 'Gmail' : 'Calendar'} 이벤트를 대기열에 넣지 못했어요`, e); // hangul-ok: log
       return false;
     }
   }

@@ -6,12 +6,13 @@ import { FLOW_START_TEXT } from '../core/flowStart.mjs';
 import { readFileSync } from 'node:fs';
 import { PASSWORD_MAX, PASSWORD_MIN } from '../electron/e2ee.mjs';
 import { PASSWORD_MAX as RULE_MAX, PASSWORD_MIN as RULE_MIN, passwordMinOf } from '../electron/passwordRule.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
 test('공용: Field 의 help 는 HelpTip(= Tip + HelpIcon)으로 제목 옆에 붙고, 작업 흐름 스위치도 같은 HelpIcon 을 씀', () => {
   const ui = read('ui.jsx');
-  assert.match(ui, /export function HelpIcon\(\{ label, describedBy \}\) \{\n\s*return <button type="button" className="help-icon" aria-label=\{`\$\{label\} 도움말`\} aria-describedby=\{describedBy\}><Icon\.Question size=\{14\} \/><\/button>;/);
+  assert.match(ui, /export function HelpIcon\(\{ label, describedBy \}\) \{\n\s*const \{ t \} = useT\(\);\n\s*return <button type="button" className="help-icon" aria-label="\{label\} 도움말" aria-describedby=\{describedBy\}><Icon\.Question size=\{14\} \/><\/button>;/);
   assert.match(ui, /export function HelpTip\(\{ text, label, className = '' \}\) \{\n\s*return <Tip text=\{text\} className=\{`help-tip \$\{className\}`\.trim\(\)\}>\{\(id\) => <HelpIcon label=\{label\} describedBy=\{id\} \/>\}<\/Tip>;/);
   assert.match(ui, /export function Field\(\{ label, hint, help, htmlFor, children, optional, aside \}\)/);
   assert.match(ui, /const head = help && label \? <span className="field-title">\{title\}<HelpTip text=\{help\} label=\{label\} \/><\/span> : title;/);
@@ -28,20 +29,20 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   const room = read('dialogs/RoomDialogs.jsx');
   // 남는 도움말: 설명(관리자 열람)·링크(AI 전송)
   for (const pattern of [
-    /<Field label="설명" htmlFor="room-desc" optional help=\{DESC_HELP\}>/,
-    /<Field label="링크" htmlFor="room-link" optional help=\{LINK_HINT\}>/,
-    /<Field label="설명" htmlFor="rs-desc" optional help=\{DESC_HELP\}>/,
-    /<Field label="링크" htmlFor="rs-link" optional help=\{LINK_HINT\} hint=\{!canGuide \? '링크는 이 채널의 구성원만 고칠 수 있어요\.' : linkField\.base === null \? '링크를 기다리는 중이에요\.' : room\.linkLocked \? '지금 링크를 열 수 없어요\. 새로 넣으면 바뀌어요\.' : undefined\}>/,
+    /<Field label="설명" htmlFor="room-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
+    /<Field label="링크" htmlFor="room-link" optional help=\{linkHint\(\)\}>/,
+    /<Field label="설명" htmlFor="rs-desc" optional help="서버 관리자도 볼 수 있어요\.">/,
+    /<Field label="링크" htmlFor="rs-link" optional help=\{linkHint\(\)\} hint=\{!canGuide \? '링크는 이 채널의 구성원만 고칠 수 있어요\.' : linkField\.base === null \? '링크를 기다리는 중이에요\.' : room\.linkLocked \? '지금 링크를 열 수 없어요\. 새로 넣으면 바뀌어요\.' : undefined\}>/,
   ]) assert.match(room, pattern);
-  assert.match(room, /const DESC_HELP = '서버 관리자도 볼 수 있어요\.';/);
+  assert.match(room, /help="서버 관리자도 볼 수 있어요\."/);
   // 이름이 설명하는 칸(AI 지침·이전 대화 보이기)은 도움말이 없음
   assert.doesNotMatch(room, /HelpTip|HISTORY_HELP|guideHelp|HELP\.guide/);
   // 내 AI 선택 창: 내 역할·참고 폴더만 도움말, 나머지는 제목만
   const setup = read('components/AiSetup.jsx');
   for (const pattern of [
-    /<Head label=\{`\$\{thisRoom\(room, '의'\)\} 봇 플랫폼`\}>\n\s*\{\/\* AI 상태 새로고침/,
-    /<Head label="내 역할" help=\{HELP\.role\} \/>/,
-    /<Head label="참고 폴더" help=\{HELP\.folder\} \/>/,
+    /<Head label="\{where\} 봇 플랫폼">\n\s*\{\/\* AI 상태 새로고침/,
+    /<Head label="내 역할" help=\{helpOf\('role'\)\} \/>/,
+    /<Head label="참고 폴더" help=\{helpOf\('folder'\)\} \/>/,
     /<Head label="추가 폴더" \/>/,
     /<span className="ai-setup-title">받은 질문 자동 조사<\/span>/,
     /<span className="ai-setup-title">공유하기 전에 내가 확인<\/span>/,
@@ -88,8 +89,8 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 도움말은 이름만으로
   for (const t of ['기본 플랫폼', '기본 작업 폴더']) assert.match(src, new RegExp(`<SetTitle title="${t}" desc="[^"]+" />`), t);
   for (const t of ['알림', 'Dock 숫자', 'Dock 아이콘 흔들기', '받은 질문 자동 조사', '링크 미리보기']) assert.match(src, new RegExp(`<SetTitle title="${t}" desc="[^"]+" />`), t);
   // "공유하기 전에 내가 확인" 도움말은 흐름 결과가 늘 확인을 거치는 사실과 맞게, core/flowStart.mjs 의 글과 같음(3a-2 2차). 폰과 같은 상수를 그대로 써요.
-  assert.ok(src.includes('<SetTitle title="공유하기 전에 내가 확인" desc={FLOW_START_TEXT.reviewShareHelp} />'));
-  assert.match(src, /import \{ FLOW_START_TEXT \} from '\.\.\/\.\.\/core\/flowStart\.mjs';/);
+  assert.ok(src.includes('<SetTitle title="공유하기 전에 내가 확인" desc={flowStartText(t).reviewShareHelp} />'));
+  assert.match(src, /import \{ flowStartText \} from '\.\.\/\.\.\/core\/flowStart\.mjs';/);
   assert.match(FLOW_START_TEXT.reviewShareHelp, /^켜면 봇과 작업 공간의 답이 채널이나 다이렉트 메시지에 올라가기 전에/);
   // 알림 받는 시간은 승인 요청만 그대로 알리는 것, 키워드 알림은 알림을 끈 채널에도 알리는 것이 이름만으로 드러나지 않습니다.
   assert.match(src, /<SetTitle title="알림 받는 시간" desc="[^"]+" help="[^"]*승인 요청은 [^"]*그대로 알려요\." \/>/);
@@ -114,7 +115,7 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   assert.match(settings, /<SetTitle title="메시지 간격 줄이기" desc="[^"]+" \/>/); // 설정 다듬기: 무엇이 바뀌는지 설명을 둠
   // 사용자 관리: 제목만, 가입 승인을 끈 동안의 위험은 그 줄 아래에 한 줄로 늘 보임
   assert.match(settings, /<h2 className="set-head">사용자 관리<\/h2>/);
-  assert.match(settings, /\{!settings\.signupApproval && <p className="hint warn">\{`@\$\{settings\.allowedDomain\} 이메일이면 승인 없이 가입돼요\.`\}<\/p>\}/);
+  assert.match(settings, /\{!settings\.signupApproval && <p className="hint warn">@\{domain\} 이메일이면 승인 없이 가입돼요\.<\/p>\}/);
   assert.doesNotMatch(settings, /가입 신청을 여기서 승인해야 들어와요|지금은 가입하면 승인 없이 바로 들어와요/);
   // 방 설정의 내 방식 저장 칸: 지침을 담기로 켠 동안만 서버가 볼 수 있다는 경고를 늘 보임
   assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('서버 관리자가 이 지침을 볼 수 있어요\./);
@@ -128,8 +129,8 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   // 비밀번호 규칙은 칸 아래 글 대신 자리 글(서버가 알려 준 최소 길이, 기본 6자 이상)
   const auth = read('components/Auth.jsx');
   assert.match(auth, /<Fld label="새 비밀번호" htmlFor="new-pw"/);
-  assert.match(auth, /id="new-pw"[^>]*placeholder=\{`\$\{pwMin\}자 이상`\}/);
-  assert.match(auth, /placeholder=\{signup \? `\$\{pwMin\}자 이상` : undefined\}/);
+  assert.match(auth, /id="new-pw"[^>]*placeholder="[^"]*자 이상"/);
+  assert.match(auth, /placeholder=\{signup \? '[^']*자 이상' : undefined\}/);
   assert.doesNotMatch(auth, /잊으면 관리자에게 알려 주세요/);
   // 내 AI 패널: 연결된 도구 줄은 펼치는 단추만(도움말·설명 줄 없음)
   const ai = read('components/WorkspacePanel.jsx');

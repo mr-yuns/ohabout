@@ -1,6 +1,38 @@
 import Foundation
 import CryptoKit
 
+/// 알림에 쓰는 글(Localizable.strings·stringsdict, NotificationService/<언어>.lproj).
+/// 앱이 저장해 둔 언어(미리 보기 정보의 locale)가 ko 면 한국어, 다른 언어 코드는 영어, 저장한 언어가 없으면 기기 언어를 따릅니다.
+/// 언어를 더하려면 lproj 폴더를 만들고 `supported`에 코드를 더합니다(docs/i18n/README.md).
+struct PreviewText {
+    static let supported = ["en", "ko"]
+    static let system = PreviewText(locale: nil)
+    let bundle: Bundle
+    /// 복수형을 고르는 언어(bundle 이 고른 언어). nil 이면 기기 언어.
+    let code: String?
+
+    init(bundle: Bundle, code: String?) {
+        self.bundle = bundle
+        self.code = code
+    }
+
+    init(locale: String?, resources: Bundle = .main) {
+        guard let locale = locale, !locale.isEmpty else { self.init(bundle: resources, code: resources.preferredLocalizations.first); return }
+        let code = Self.supported.contains(locale) ? locale : "en"
+        if let path = resources.path(forResource: code, ofType: "lproj"), let picked = Bundle(path: path) {
+            self.init(bundle: picked, code: code)
+        } else {
+            self.init(bundle: resources, code: nil)
+        }
+    }
+
+    func string(_ key: String) -> String { bundle.localizedString(forKey: key, value: nil, table: nil) }
+
+    func count(_ key: String, _ n: Int) -> String {
+        String(format: string(key), locale: code.map { Locale(identifier: $0) } ?? Locale.current, n)
+    }
+}
+
 // app/core/e2ee.mjs의 v1 AES-256-GCM 형식. 개인·서명 열쇠는 필요 없습니다.
 enum PreviewMessage {
     static let serverOrigin = "https://www.ohabout.com"
@@ -38,10 +70,10 @@ enum PreviewMessage {
         }
     }
 
-    static func activityLabel(_ payload: String) -> String {
-        guard let found = payload.range(of: #""kind"\s*:\s*"(poll|ladder|game)""#, options: .regularExpression) else { return "\n[투표·사다리 제안]\n" }
-        if payload[found].hasSuffix("\"game\"") { return "\n[게임 제안]\n" }
-        return payload[found].hasSuffix("\"poll\"") ? "\n[투표 제안]\n" : "\n[사다리 제안]\n"
+    static func activityLabel(_ payload: String, _ strings: PreviewText) -> String {
+        guard let found = payload.range(of: #""kind"\s*:\s*"(poll|ladder|game)""#, options: .regularExpression) else { return "\n" + strings.string("preview.activity.unknown") + "\n" }
+        if payload[found].hasSuffix("\"game\"") { return "\n" + strings.string("preview.activity.game") + "\n" }
+        return "\n" + strings.string(payload[found].hasSuffix("\"poll\"") ? "preview.activity.poll" : "preview.activity.ladder") + "\n"
     }
 
     // app/core/notificationPreview.mjs 의 splitActivityFences 와 같음: 줄 중간에서 시작한 블록과 닫는 울타리 뒤에 바로 이어 쓴 글(줄 맨 앞의 "``` 뒤 글" 포함)을 제 줄로 뗍니다.
@@ -51,7 +83,7 @@ enum PreviewMessage {
             .replacingOccurrences(of: #"(?im)^([ \t]*(?:`{3,}|~{3,}))[ \t]*(?=[^ \t\r\n`~])(?=[^\n]*(?:[^ \t\r\n][ \t]+[^ \t\r\n]|[^\x00-\x7f]))(?![^\n]*ohabout[-_ ]?activity)"#, with: "$1\n", options: .regularExpression)
     }
 
-    static func activityPlain(_ value: String) -> String {
+    static func activityPlain(_ value: String, _ strings: PreviewText) -> String {
         guard value.range(of: "ohabout[-_ ]?activity", options: [.regularExpression, .caseInsensitive]) != nil else { return value }
         let text = splitActivityFences(value)
         var out = ""
@@ -63,7 +95,7 @@ enum PreviewMessage {
             if let body = payload {
                 if let close = wholeMatch("^(.*?)(" + mark + "{\(size),})[ \\t]*$", line),
                    close[1].trimmingCharacters(in: .whitespaces).isEmpty || close[1].range(of: #"[}\]]\s*$"#, options: .regularExpression) != nil {
-                    out += activityLabel(body + "\n" + close[1])
+                    out += activityLabel(body + "\n" + close[1], strings)
                     payload = nil
                 } else {
                     payload = body + "\n" + line
@@ -76,19 +108,19 @@ enum PreviewMessage {
             }
             let fence = hit[1]
             if let inline = wholeMatch("^(.*?)" + String(fence.prefix(1)) + "{3,}[ \\t]*$", hit[2]) {
-                out += activityLabel(inline[1])
+                out += activityLabel(inline[1], strings)
                 continue
             }
             mark = String(fence.prefix(1))
             size = fence.count
             payload = hit[2]
         }
-        if let body = payload { out += activityLabel(body) }
+        if let body = payload { out += activityLabel(body, strings) }
         return out
     }
 
-    static func line(_ text: String) -> String {
-        var out = activityPlain(text)
+    static func line(_ text: String, _ strings: PreviewText = .system) -> String {
+        var out = activityPlain(text, strings)
         let replacements = [
             (#"```[^\n`]*\n?"#, ""), (#"`([^`\n]+)`"#, "$1"),
             (#"\[([^\]\n]+)\]\((https?://[^\s)]+)\)"#, "$1"),
@@ -105,7 +137,7 @@ enum PreviewMessage {
         return chars.count > 120 ? String(String.UnicodeScalarView(chars.prefix(119))) + "…" : out
     }
 
-    static func open(_ message: [String: Any], keys: [String: String], roomId: Int, messageId: Int) throws -> (sender: String, body: String)? {
+    static func open(_ message: [String: Any], keys: [String: String], roomId: Int, messageId: Int, strings: PreviewText = .system) throws -> (sender: String, body: String)? {
         guard message["deleted"] as? Bool != true,
               message["id"] as? Int == messageId, message["roomId"] as? Int == roomId,
               let version = message["keyVersion"] as? Int, version > 0,
@@ -123,26 +155,26 @@ enum PreviewMessage {
         guard let content = try JSONSerialization.jsonObject(with: plain) as? [String: Any],
               content["by"] as? Int == author, let mid = content["mid"] as? String, !mid.isEmpty else { return nil }
         let title = ["ai_draft", "decision_request"].contains(kind) ? content["title"] as? String : nil
-        var body = line((title?.isEmpty == false ? title : content["text"] as? String) ?? "")
+        var body = line((title?.isEmpty == false ? title : content["text"] as? String) ?? "", strings)
         if body.isEmpty, let files = content["files"] as? [[String: Any]], !files.isEmpty {
-            body = files.allSatisfy { ($0["mime"] as? String ?? "").hasPrefix("image/") } ? "사진 \(files.count)장" : "첨부 파일 \(files.count)개"
+            body = strings.count(files.allSatisfy { ($0["mime"] as? String ?? "").hasPrefix("image/") } ? "preview.photos" : "preview.attachments", files.count)
         }
         guard !body.isEmpty else { return nil }
-        return (senderName(message), body)
+        return (senderName(message, strings), body)
     }
 
     /// 알림의 보낸 사람: 서비스 봇 글이면 봇 이름(meta.svcBot.name), 사람의 봇 글이면 봇 이름(서버가 실은 별칭 authorBotAlias, 없으면 "○○님의 봇", 앱의 core/botName.mjs 와 같은 규칙), 사람 글이면 이름.
-    static func senderName(_ message: [String: Any]) -> String {
+    static func senderName(_ message: [String: Any], _ strings: PreviewText = .system) -> String {
         let name = message["authorName"] as? String ?? ""
-        guard message["authorIsAi"] as? Bool == true else { return line(name) }
+        guard message["authorIsAi"] as? Bool == true else { return line(name, strings) }
         // 서비스 봇 글(서버가 확인한 meta.svcBot)은 봇 이름 그대로("CI 지킴이", 주인 이름·별칭을 쓰지 않음)
         if let svc = (message["meta"] as? [String: Any])?["svcBot"] as? [String: Any], let svcName = svc["name"] as? String {
-            let n = line(svcName)
+            let n = line(svcName, strings)
             if !n.isEmpty { return n }
         }
-        let alias = line(message["authorBotAlias"] as? String ?? "")
+        let alias = line(message["authorBotAlias"] as? String ?? "", strings)
         if !alias.isEmpty { return alias }
         let person = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return line((person.isEmpty ? "알 수 없음" : person) + "님의 봇")
+        return line(person.isEmpty ? strings.string("preview.botNameless") : String(format: strings.string("preview.botOf"), person), strings)
     }
 }

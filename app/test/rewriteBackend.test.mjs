@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { rewritePrompt, validateRewriteInput, validateRewriteResult } from '../electron/rewrite.mjs';
 import { screenBotAnswer } from '../electron/secretText.mjs';
+import { t } from '../core/i18n/index.mjs';
+import { jobLabel } from '../core/jobLabel.mjs';
 // 다듬기 결과의 내보내기 검사(Orchestrator.screenOut 과 같은 검사)
 const screenOut = (t) => screenBotAnswer(t);
 
@@ -10,7 +12,7 @@ const orchestratorSource = readFileSync(new URL('../electron/orchestrator.mjs', 
 const rewriteMethodStart = orchestratorSource.indexOf('  async rewrite(roomId, text, style)');
 const rewriteMethodEnd = orchestratorSource.indexOf('\n  // 사람이 확인하고 고친 글만 방에 올립니다.', rewriteMethodStart);
 const friendly = (message) => Object.assign(new Error(message), { friendly: true });
-const rewriteMethod = new Function('rewritePrompt', 'validateRewriteResult', 'friendly', `return {${orchestratorSource.slice(rewriteMethodStart + 2, rewriteMethodEnd)}}.rewrite;`)(rewritePrompt, validateRewriteResult, friendly);
+const rewriteMethod = new Function('rewritePrompt', 'validateRewriteResult', 'friendly', 't', 'jobLabel', `return {${orchestratorSource.slice(rewriteMethodStart + 2, rewriteMethodEnd)}}.rewrite;`)(rewritePrompt, validateRewriteResult, friendly, t, jobLabel);
 
 test('문장 다듬기 입력은 세 가지 방식만 받고 공백을 정리한다', () => {
   assert.equal(validateRewriteInput('  안녕하세요  ', 'short'), '안녕하세요');
@@ -39,13 +41,13 @@ test('조정부 문장 다듬기 계약은 요약 모드·비기록 큐·실패 
   assert.match(orchestratorSource, /async rewrite\(roomId, text, style\)/);
   assert.match(orchestratorSource, /runAi\(roomId, prompt, \{ mode: 'summary', signal \}\)/);
   // 다듬기는 설정 스위치 없이 늘 쓸 수 있음(로그인만 확인)
-  assert.match(readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8'), /handle\('ai:rewrite', \(roomId, text, style\) => \{\n  if \(!orchestrator\.me\) throw new Error\('로그인한 뒤 사용해 주세요\.'\);/);
-  assert.match(orchestratorSource, /\{ private: true, propagate: true, silent: true \}/);
+  assert.match(readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8'), /handle\('ai:rewrite', \(roomId, text, style\) => \{\n  if \(!orchestrator\.me\) throw localError\(t\('main\.app\.signUse'\)\);/);
+  assert.match(orchestratorSource, /\{ private: true, propagate: true, silent: true, why: 'polish' \}/);
   assert.match(orchestratorSource, /if \(propagate\) throw e;/);
 });
 
 test('summary 모드만 폴더 없이 실행하고 일반 질문·채팅은 폴더를 요구한다', () => {
-  assert.match(orchestratorSource, /notReadyReason\(roomId, ai = this\.roomAi\.get\(roomId\), \{ requireFolder = true \} = \{\}\)/);
+  assert.match(orchestratorSource, /notReadyWhy\(roomId, ai = this\.roomAi\.get\(roomId\), \{ requireFolder = true \} = \{\}\)/);
   assert.match(orchestratorSource, /requireFolder: mode !== 'summary'/);
 });
 
@@ -64,7 +66,7 @@ test('실제 Orchestrator.rewrite 메서드는 AI 결과만 돌려주고 기록 
   };
   const result = await rewriteMethod.call(orchestrator, 7, '@나래 확인 부탁해요.', 'polite');
   assert.equal(result, '@나래 확인 부탁드립니다.');
-  assert.deepEqual(calls[0].options, { private: true, propagate: true, silent: true });
+  assert.deepEqual(calls[0].options, { private: true, propagate: true, silent: true, why: 'polish' });
   assert.equal(calls[1].options.mode, 'summary');
   assert.match(calls[1].prompt, /<room_message_[0-9a-f]+>/);
 });

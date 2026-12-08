@@ -107,7 +107,7 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .ap-lcard-pre { margin: 0; padding: 5px 10px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink); font-size: var(--fs-md); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .ap-lcard-pre.mono { font-family: var(--mono, ui-monospace, monospace); -webkit-line-clamp: 1; }
 
-/* 에이전트 사용 한도(Claude·Codex 5시간·주간): 탭의 짧은 줄 + 막대, 시트의 줄, 새 작업·작업 화면의 한 줄. 색은 있는 변수만 씁니다(경고 기준 이상은 --warn, 다 쓰면 --danger). */
+/* 에이전트 사용 한도(Mac 에서 연결한 플랫폼 모두, 한도를 모르면 "볼 수 없어요"): 탭의 짧은 줄 + 막대, 시트의 줄, 새 작업·작업 화면의 한 줄. 색은 있는 변수만 씁니다(경고 기준 이상은 --warn, 다 쓰면 --danger). */
 .limit-strip { display: flex; align-items: center; gap: 10px; width: calc(100% - 32px); margin: 0 16px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); text-align: left; }
 .limit-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .limit-line { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-md); }
@@ -125,6 +125,7 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .limit-row.warn .limit-row-head b { color: var(--warn-ink); }
 .limit-row.full .limit-row-head b { color: var(--danger-ink); }
 .limit-row small { color: var(--sub); font-size: var(--fs-md); }
+.limit-none { margin: 0; padding: 10px 16px; color: var(--sub); font-size: var(--fs-md); }
 .limit-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 2px; border: 0; background: none; color: var(--sub); font-size: var(--fs-md); text-align: left; }
 .limit-note.warn { color: var(--warn-ink); }
 .limit-note.full { color: var(--danger-ink); }

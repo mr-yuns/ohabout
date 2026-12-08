@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EDIT_WINDOW_MS, EDIT_WINDOW_TEXT, AI_EDIT_TEXT, editWindowOpen, editWindowLeft } from '../core/editRule.mjs';
-import { SOURCE_EDITED, canEditMessage, editAnswers, editConfirmText, editableKind, sourceEditedAfter } from '../src/lib/msgEdit.js';
+import koErrors from '../core/i18n/ko/errors.mjs';
+import enErrors from '../core/i18n/en/errors.mjs';
+import { sourceEdited, canEditMessage, editAnswers, editConfirmText, editableKind, sourceEditedAfter } from '../src/lib/msgEdit.js';
 import { messageActions } from '../src/lib/msgActions.js';
 import { splitConfirmTitle, confirmAction } from '../src/lib/confirmText.js';
 
@@ -16,11 +18,15 @@ const mine = (extra = {}) => ({ id: 10, kind: 'chat', authorId: 7, body: '원문
 test('정책 상수는 한 곳: 앱(core/editRule.mjs)과 서버(server/src/editRule.mjs)가 같은 사본', () => {
   assert.equal(read('../server/src/editRule.mjs'), read('core/editRule.mjs'));
   assert.equal(EDIT_WINDOW_MS, 5 * 60 * 1000);
-  // 서버가 이 상수로 거절합니다(문구를 따로 두지 않음).
+  // 서버가 사전 키로 거절합니다(ko 문구는 이 상수와 같음).
   const server = read('../server/src/server.js');
-  assert.match(server, /import \{ AI_EDIT_TEXT, EDIT_WINDOW_TEXT, editWindowOpen \} from '\.\/editRule\.mjs';/);
-  assert.match(server, /'ai_not_editable', AI_EDIT_TEXT/);
-  assert.match(server, /'edit_window_passed', EDIT_WINDOW_TEXT/);
+  assert.match(server, /import \{ editWindowOpen \} from '\.\/editRule\.mjs';/);
+  assert.match(server, /'ai_not_editable', 'errors\.ai_not_editable'/);
+  assert.match(server, /'edit_window_passed', 'errors\.edit_window_passed'/);
+  // 문구는 사전의 같은 문장(ko)이고, 영어도 있음
+  assert.equal(koErrors.ai_not_editable, AI_EDIT_TEXT);
+  assert.equal(koErrors.edit_window_passed, EDIT_WINDOW_TEXT);
+  assert.ok(enErrors.ai_not_editable && enErrors.edit_window_passed);
   // 안내 문구는 알림 기준(50자·두 문장) 안
   for (const t of [EDIT_WINDOW_TEXT, AI_EDIT_TEXT]) assert.ok([...t].length <= 50, t);
 });
@@ -72,10 +78,10 @@ test('원문이 수정됨: 답을 쓴 뒤에 원문이 고쳐졌을 때만', () 
   assert.equal(sourceEditedAfter(mine(), reply), false); // 고친 적 없음
   assert.equal(sourceEditedAfter({ ...mine(), editedAt: ago(10e3), deleted: true }, reply), false); // 지운 원문은 "삭제된 메시지"로 보임
   assert.equal(sourceEditedAfter(null, reply), false);
-  assert.equal(SOURCE_EDITED, '원문이 수정됨');
+  assert.equal(sourceEdited(), '원문이 수정됨');
   // Mac 의 인용 머리(Quote·ReplySource)가 답 글(by)을 받아 표시를 붙입니다.
   const src = read('src/components/Message.jsx');
-  assert.match(src, /function SourceEdited\(\{ source, reply \}\) \{\n  return sourceEditedAfter\(source, reply\) \? <span className="quote-edited">\{SOURCE_EDITED\}<\/span> : null;/);
+  assert.match(src, /function SourceEdited\(\{ source, reply \}\) \{\n  return sourceEditedAfter\(source, reply\) \? <span className="quote-edited">\{sourceEdited\(\)\}<\/span> : null;/);
   // 2026-11 대화 화면 개편: 원문이 바로 위에 있으면 답장 머리를 한 줄로 줄이고(compact), 그때도 '원문이 수정됨'은 그대로 붙입니다.
   assert.match(src, /<Quote target=\{quoted\} onJump=\{ctx\.onJump\} reply by=\{m\} compact=\{followsTarget\} members=\{members\} \/>/);
   assert.match(src, /if \(compact\) return <button type="button" className="quote compact"[^\n]*<SourceEdited source=\{target\} reply=\{by\} \/>/);

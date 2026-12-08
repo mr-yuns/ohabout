@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BusyButton, Icon, IconButton } from '../ui.jsx';
 import { addDraftFiles, retryDraftFile } from '../lib/draftUploads.js';
-import { FILE_MAX, FILES_PER_MESSAGE, fileSize } from '../lib/format.js';
+import { FILE_MAX, FILES_PER_MESSAGE, fileSize, intlLocale } from '../lib/format.js';
 import { mergeDraftFiles } from '../lib/roomCache.js';
 import { attachNotice } from '../lib/attachNotice.js';
 import { thumbOf, thumbReady } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 // 입력칸의 첨부 부분. 대화창 입력칸과 "내 AI" 입력칸이 같은 부품을 씁니다.
 // source(lib/fileSource.js)만 다릅니다: 방에 올리는 것(roomFiles) / 이 Mac 에만 두는 것(aiFiles).
@@ -79,7 +81,7 @@ export function useAttach(source, keep = null) {
       if (problem) { problems.push(problem); continue; }
       if (free <= 0) { over.push(f.name); continue; }
       try {
-        const name = f.name && f.name !== 'image.png' ? f.name : `붙여넣은 그림 ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.png`;
+        const name = f.name && f.name !== 'image.png' ? f.name : tNow('chat.attachUi.pasted', { time: new Date().toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) });
         // keepFile: 보낼 때까지 큰 파일을 메모리에 읽어 두지 않고 File 만 들고 있습니다(개선 요청의 동영상).
         await upload(async (src) => [await src.upload({ name, mime: f.type || 'application/octet-stream', ...(src.keepFile ? { file: f } : { bytes: await f.arrayBuffer() }) })]);
         free -= 1;
@@ -192,6 +194,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
  * 오른쪽 위 × 는 올리거나 포커스할 때 보이며 그것으로 뺍니다. 올리는 중인 것도 같은 타일에 진행 표시와 취소 × 를 둡니다.
  */
 export function AttachChips({ attach, onToast }) {
+  const { t } = useT();
   const [viewing, setViewing] = useState(null);
   if (!attach.files.length && !attach.uploading && !attach.failures.length) return null;
   // 많이 붙이면(내 AI 는 100개까지) 타일이 입력칸 위를 다 덮지 않게, 높이를 두 줄 남짓으로 묶어 그 안에서 스크롤하고 위에 개수와 "모두 빼기"를 둡니다.
@@ -200,9 +203,9 @@ export function AttachChips({ attach, onToast }) {
     <div className={`attach-row${many ? ' many' : ''}`}>
       {many && (
         <div className="attach-head">
-          <span>첨부 {attach.files.length.toLocaleString('ko-KR')}개</span>
+          <span>{t('chat.attachUi.count', { n: attach.files.length })}</span>
           {/* 올리는 중에는 끕니다(끝난 파일이 뒤늦게 다시 붙지 않게) */}
-          <button type="button" className="link-btn" disabled={attach.uploading > 0} title={attach.uploading > 0 ? '첨부하는 중에는 뺄 수 없어요.' : undefined} onClick={() => [...attach.files].forEach((f) => attach.remove(f))}>모두 빼기</button>
+          <button type="button" className="link-btn" disabled={attach.uploading > 0} title={attach.uploading > 0 ? t('chat.attachUi.noRemoveWhileUploading') : undefined} onClick={() => [...attach.files].forEach((f) => attach.remove(f))}>{t('chat.attachUi.removeAll')}</button>
         </div>
       )}
       {attach.files.map((f) => {
@@ -210,7 +213,7 @@ export function AttachChips({ attach, onToast }) {
         const ext = extOf(f.name);
         return (
           <div key={f.id} className={`attach-tile${f.image ? ' is-image' : ' is-file'}`}>
-            <button type="button" className="attach-open" title={label} aria-label={`${label} 미리보기`} onClick={() => setViewing(f)}>
+            <button type="button" className="attach-open" title={label} aria-label={t('chat.attachUi.previewOf', { name: label })} onClick={() => setViewing(f)}>
               {f.image ? <Thumb className="attach-thumb" source={attach.source} f={f} /> : (
                 <>
                   <Icon.Doc size={18} />
@@ -219,23 +222,23 @@ export function AttachChips({ attach, onToast }) {
                 </>
               )}
             </button>
-            <button type="button" className="attach-x" title="빼기" aria-label={`${f.name} 빼기`} onClick={() => attach.remove(f)}><Icon.Close size={12} /></button>
+            <button type="button" className="attach-x" title={t('chat.poll.remove')} aria-label={t('chat.attachUi.removeOf', { name: f.name })} onClick={() => attach.remove(f)}><Icon.Close size={12} /></button>
           </div>
         );
       })}
       {attach.failures.map(f => (
-        <div key={f.uploadId} className="attach-failed" role="group" aria-label={`${f.name} 업로드 실패`}>
+        <div key={f.uploadId} className="attach-failed" role="group" aria-label={t('chat.attachUi.uploadFailed', { name: f.name })}>
           <Icon.Info size={14} />
           <div className="attach-failed-text"><strong>{f.name}</strong><span>{f.error}</span></div>
-          <BusyButton type="button" className="btn sm" aria-label={`${f.name} 다시 시도`} onClick={() => attach.retry(f.uploadId)}>다시 시도</BusyButton>
-          <IconButton label={`${f.name} 빼기`} onClick={() => attach.removeFailure(f.uploadId)}><Icon.Close size={12} /></IconButton>
+          <BusyButton type="button" className="btn sm" aria-label={t('chat.attachUi.retryOf', { name: f.name })} onClick={() => attach.retry(f.uploadId)}>{t('common.retry')}</BusyButton>
+          <IconButton label={t('chat.attachUi.removeOf', { name: f.name })} onClick={() => attach.removeFailure(f.uploadId)}><Icon.Close size={12} /></IconButton>
         </div>
       ))}
       {attach.uploads.map((u) => (
-        <div key={u.uploadId} className="attach-tile loading" role="group" aria-label={`${u.name} 올리는 중`} title={u.name}>
-          <span className="attach-busy"><i className="spin sm" aria-hidden="true" />올리는 중</span>
+        <div key={u.uploadId} className="attach-tile loading" role="group" aria-label={t('chat.attachUi.uploadingOf', { name: u.name })} title={u.name}>
+          <span className="attach-busy"><i className="spin sm" aria-hidden="true" />{t('chat.poll.uploadingTile')}</span>
           <span className="attach-name">{u.name}</span>
-          <button type="button" className="attach-x" title="올리기 취소" aria-label={`${u.name} 올리기 취소`} onClick={() => attach.cancelUpload(u.uploadId)}><Icon.Close size={12} /></button>
+          <button type="button" className="attach-x" title={t('chat.attachUi.cancelUpload')} aria-label={t('chat.attachUi.cancelUploadOf', { name: u.name })} onClick={() => attach.cancelUpload(u.uploadId)}><Icon.Close size={12} /></button>
         </div>
       ))}
       {attach.uploading > attach.uploads.length && (
@@ -248,8 +251,9 @@ export function AttachChips({ attach, onToast }) {
 
 /** 클립 버튼 */
 export function AttachButton({ attach, disabled, onDone }) {
+  const { t } = useT();
   return (
-    <button className="tool-btn icon" onClick={() => attach.pick().finally(() => onDone?.())} disabled={disabled || attach.uploading > 0} aria-label="파일 첨부" title={attach.source.pickTitle}>
+    <button className="tool-btn icon" onClick={() => attach.pick().finally(() => onDone?.())} disabled={disabled || attach.uploading > 0} aria-label={t('composer.menuAttach')} title={attach.source.pickTitle}>
       <Icon.Clip size={16} />
     </button>
   );
@@ -261,6 +265,7 @@ export function DropHint({ attach }) {
 }
 
 function FileImage({ f, source, onOpen }) {
+  const { t } = useT();
   const [src, setSrc] = useState(() => thumbReady(source, f));
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0); // 실패 칩을 누르면 다시 받습니다(잠깐 끊겼거나 열쇠를 맞추던 중이었을 수 있음).
@@ -270,12 +275,12 @@ function FileImage({ f, source, onOpen }) {
     return () => { alive = false; };
   }, [f.id, source, tries]);
   if (failed) return (
-    <button type="button" className="file-chip muted" title={`${f.name} 다시 불러오기`} aria-label={`${f.name} 불러오지 못했어요. 다시 불러오기`} onClick={() => { setFailed(false); setSrc(null); setTries((n) => n + 1); }}>
-      <Icon.Refresh size={14} /><span className="file-name">{f.name}</span><span className="file-size">불러오지 못했어요 · 다시 시도</span>
+    <button type="button" className="file-chip muted" title={t('chat.attachUi.reloadOf', { name: f.name })} aria-label={t('chat.attachUi.reloadFailedOf', { name: f.name })} onClick={() => { setFailed(false); setSrc(null); setTries((n) => n + 1); }}>
+      <Icon.Refresh size={14} /><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attachUi.loadFailRetry')}</span>
     </button>
   );
   return (
-    <button className="att-image" disabled={!src} aria-busy={!src || undefined} title={src ? f.name : `${f.name} 불러오는 중`} onClick={onOpen}>
+    <button className="att-image" disabled={!src} aria-busy={!src || undefined} title={src ? f.name : t('chat.attachUi.loadingOf', { name: f.name })} onClick={onOpen}>
       {src ? <img src={src} alt={f.name} draggable={false} onError={() => setFailed(true)} /> : <span className="att-loading">{f.name}</span>}
     </button>
   );
@@ -283,11 +288,12 @@ function FileImage({ f, source, onOpen }) {
 
 /** 글에 붙은 이미지와 파일(방 글·스레드·내 AI 기록). 이미지는 작게 보여 주고, 누르면 미리보기 창이 열립니다. */
 export function MessageFiles({ files, source, onToast }) {
+  const { t } = useT();
   const [viewing, setViewing] = useState(null);
   return (
     <div className="attachments">
       {files.map((f) => (source.canOpen && !source.canOpen(f) ? (
-        <span key={f.id} className="file-chip muted"><Icon.Doc size={16} /><span className="file-name">{f.name}</span><span className="file-size">미리보기 없음</span></span>
+        <span key={f.id} className="file-chip muted"><Icon.Doc size={16} /><span className="file-name">{f.name}</span><span className="file-size">{t('chat.attachUi.noPreview')}</span></span>
       ) : f.image ? <FileImage key={f.id} f={f} source={source} onOpen={() => setViewing(f)} /> : (
         <button key={f.id} className="file-chip" title={f.name} onClick={() => setViewing(f)}>
           <Icon.Doc size={16} /><span className="file-name">{f.name}</span>{f.size != null && <span className="file-size">{fileSize(f.size)}</span>}

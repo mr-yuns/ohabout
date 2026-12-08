@@ -1,14 +1,18 @@
 import { aiLabelOf } from './format.js';
 import { queryMatcher } from '../../electron/choseong.mjs';
 import { sessionName } from './soloList.js';
+import { t } from '../../core/i18n/index.mjs';
+
+const SHELL_LABEL = '셸'; // hangul-ok: label the main process stores on shell tabs (electron/terminal.mjs); shown through the dictionary
+const shownLabel = (label) => (label === SHELL_LABEL ? t('session.tab.shell') : label);
 
 export function deskTabName(tab, tabs, row) {
-  if (tab.kind === 'new') return tab.ai ? `${aiLabelOf(tab.ai)} 새 작업` : '새 탭';
-  if (tab.kind === 'ended') return `${tab.label} · 종료됨`;
+  if (tab.kind === 'new') return tab.ai ? t('session.tab.newTask', { name: aiLabelOf(tab.ai) }) : t('session.tab.newTab');
+  if (tab.kind === 'ended') return t('session.tab.ended', { label: shownLabel(tab.label) });
   // 목록 줄이 아직 없는 새 대화는 대화 머리와 같은 이름 "새 대화"(예전에는 탭만 "Codex 대화"였음)
-  if (tab.kind === 'chat') return row ? sessionName(row) : String(tab.name || '').trim() || '새 작업';
-  const n = tabs.filter(t => t.kind === 'terminal' && t.label === tab.label).findIndex(t => t.id === tab.id) + 1;
-  return n > 1 ? `${tab.label} (${n})` : tab.label;
+  if (tab.kind === 'chat') return row ? sessionName(row) : String(tab.name || '').trim() || t('solo.newTask');
+  const n = tabs.filter(x => x.kind === 'terminal' && x.label === tab.label).findIndex(x => x.id === tab.id) + 1;
+  return n > 1 ? `${shownLabel(tab.label)} (${n})` : shownLabel(tab.label);
 }
 
 export function sessionChoices(tabs, rows) {
@@ -20,7 +24,7 @@ export function sessionChoices(tabs, rows) {
     const title = tab ? deskTabName(tab, tabs, row) : sessionName(row);
     const terminal = tab?.kind === 'terminal' || tab?.kind === 'ended';
     const engine = terminal ? tab.label : tab?.kind === 'new' ? (aiLabelOf(tab.ai) || '') : aiLabelOf(row?.ai || id.split(':')[1]); // 모르는 플랫폼을 Claude 로 대신하지 않음
-    const type = terminal ? '터미널' : engine ? '작업' : '';
+    const type = terminal ? t('session.tab.terminal') : engine ? t('session.tab.task') : '';
     const cwd = tab?.cwd || row?.cwd || '';
     const search = [title, cwd, engine, type, tab?.mode].join(' ').normalize('NFC').toLowerCase();
     choices.push({ id, title, cwd, engine, type, terminal, tab, row, index, search });

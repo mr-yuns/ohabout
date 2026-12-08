@@ -15,6 +15,7 @@ import { createSlackProvider, slackSign, slackVerify, RETRY_ACTION } from '../sr
 import { cleanSlackRule, slackManifest, slackPlain, slackRuleSkip, toMrkdwn } from '../src/hookPresets/slack.mjs';
 import { inboxContext } from '../src/svcSeal.js';
 import { createFakeSlack } from './support/fakeSlack.js';
+import { noteValue } from '../src/connectors/connText.mjs';
 import { appClient } from './support/client.js';
 import { createBrowser } from './support/browser.js';
 import { decryptText, openKey } from './support/e2ee.mjs';
@@ -397,6 +398,9 @@ test('[토큰 잊기]: 구성 토큰만 지우고 봇 앱은 계속 답해요. �
   ID.bot2 = bot2;
   const k = await call('PUT', `/api/svc-bots/${bot2}/connectors/slack`, { connectionId: ID.conn }, T.me);
   assert.match(k.setup.error, /구성 토큰/);
+  // 같은 실패를 영어 앱이 부르면 영어 문구(afterScopes 의 오류도 요청의 언어를 따름)
+  const en = await (await fetch(`${base}/api/svc-bots/${bot2}/connectors/slack`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', 'Content-Language': 'en', Authorization: `Bearer ${T.me}` }, body: JSON.stringify({ connectionId: ID.conn }) })).json();
+  assert.ok(en.setup.error && !/[가-힣]/.test(en.setup.error), en.setup.error);
   const back = await call('POST', '/api/svc-connect/slack', { token: sl.configToken('U0KIM') }, T.me);
   assert.equal(back.connection.id, ID.conn);
   const app = await call('POST', `/api/svc-bots/${bot2}/slack/app`, {}, T.me);
@@ -451,6 +455,62 @@ test('Slack: 쿠키 없는 콜백 뒤에도 시작한 브라우저에서 연결�
   try {
     assert.match((await browser.browse(url)).text, /Slack 계정을 이었어요/);
   } finally { sl.st.oauthUser = ''; }
+});
+
+// 앱의 언어(Content-Language)는 시작할 때 왕복 줄(svc_slack_states.data 의 lang)에 적혀, 브라우저에서 끝나는 화면이 그 언어로 나와요. 줄에 언어가 없으면 한국어.
+test('언어: 시작할 때 적은 앱의 언어로 시작 쪽·끝 쪽 화면이 나오고(en), 줄에 언어가 없으면 한국어, how 목록도 요청의 언어', async () => {
+  const withLang = async (method, path, body, token, lang) => (await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', 'Content-Language': lang, Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined })).json();
+  const stateRow = (url) => srv.db.prepare('SELECT * FROM svc_slack_states WHERE state = ?').get(new URL(url).pathname.split('/').at(-1));
+  // en: 계정 잇기 시작 → 끝(성공)
+  const en = await withLang('POST', '/api/svc-connect/slack/link', { teamId: 'T0ACME' }, T.me, 'en');
+  assert.equal(JSON.parse(stateRow(en.url).data).lang, 'en', '시작할 때 줄에 앱의 언어를 적어요(새 표 없이 data JSON)');
+  const b1 = createBrowser([[() => PUBLIC, () => base]]);
+  const shown = await b1.browse(en.url, {}, { confirm: false });
+  assert.match(shown.text, /<html lang="en">/);
+  assert.match(shown.text, /Connect your Slack account/);
+  assert.match(shown.text, /ohabout account:/);
+  assert.match(shown.text, />Continue</);
+  assert.doesNotMatch(shown.text.replace('나주인', '').replace(/<style[\s\S]*?<\/style>/g, ''), /[가-힣]/, '영어 화면에는 한글이 없어요(계정 이름 제외)');
+  sl.st.oauthUser = 'U0KIM';
+  let done;
+  try { done = await b1.browse(en.url); } finally { sl.st.oauthUser = ''; }
+  assert.equal(done.status, 200, done.text);
+  assert.match(done.text, /Slack account connected/);
+  assert.match(done.text, /You can close this window/);
+  assert.doesNotMatch(done.text.replace(/<style[\s\S]*?<\/style>/g, ''), /[가-힣]/);
+  // en: 끝 쪽 오류 화면(쿠키 없는 브라우저 → 링크가 맞지 않아요)도 영어
+  const en2 = await withLang('POST', '/api/svc-connect/slack/link', { teamId: 'T0ACME' }, T.me, 'en');
+  await createBrowser([[() => PUBLIC, () => base]]).browse(en2.url, {}, { confirm: false });
+  const foreign = await fetch(`${base}/o/slack/callback?code=x&state=${new URL(en2.url).pathname.split('/').at(-1)}`);
+  assert.equal(foreign.status, 400);
+  assert.match(await foreign.text(), /This link doesn&#39;t match/);
+  // 줄에 언어가 없으면(옛 줄) 한국어, 헤더 없이 시작해도 한국어
+  const old = await call('POST', '/api/svc-connect/slack/link', { teamId: 'T0ACME' }, T.me);
+  assert.equal(JSON.parse(stateRow(old.url).data).lang, 'ko');
+  const oldState = new URL(old.url).pathname.split('/').at(-1);
+  const data = JSON.parse(stateRow(old.url).data);
+  delete data.lang;
+  srv.db.prepare('UPDATE svc_slack_states SET data = ? WHERE state = ?').run(JSON.stringify(data), oldState);
+  const b3 = createBrowser([[() => PUBLIC, () => base]]);
+  const koShown = await b3.browse(old.url, {}, { confirm: false });
+  assert.match(koShown.text, /<html lang="ko">/);
+  assert.match(koShown.text, /Slack 계정 잇기/);
+  assert.match(koShown.text, /ohabout 계정: <b>/);
+  const koBack = await fetch(`${base}/o/slack/callback?code=x&state=${oldState}`);
+  assert.match(await koBack.text(), /링크가 맞지 않아요/);
+  // 시작 주소가 지난 뒤(줄 없음)는 한국어
+  assert.match(await (await fetch(`${base}/o/slack/start/${'A'.repeat(43)}`)).text(), /링크가 지났어요/);
+  // how 목록
+  const how = async (lang) => (await withLang('GET', `/api/svc-bots/${ID.bot}/connectors`, null, T.me, lang)).connectors[0].how;
+  assert.deepEqual(await how('en'), ['@ci-guard your message', 'Send the bot a direct message']);
+  assert.deepEqual(await how('ko'), ['@ci-guard 할 말', '봇에게 다이렉트 메시지']);
+  assert.deepEqual((await call('GET', `/api/svc-bots/${ID.bot}/connectors`, null, T.me)).connectors[0].how, ['@ci-guard 할 말', '봇에게 다이렉트 메시지']);
+  // 구성 토큰 갱신 실패 글(연결 상태): 코드로 저장하고 요청의 언어로
+  srv.svcConnect.setConnectionState(ID.conn, 'ok', noteValue('server.note.slack_token_expired'));
+  const errOf = async (lang) => (await withLang('GET', '/api/svc-connect/slack', null, T.me, lang)).connections.find((c) => c.id === ID.conn).lastError;
+  assert.equal(await errOf('en'), 'The configuration token has expired or been revoked. Please paste the configuration token again.');
+  assert.equal(await errOf('ko'), '구성 토큰이 만료됐거나 취소됐어요. 구성 토큰을 다시 붙여 넣어 주세요.');
+  srv.svcConnect.setConnectionState(ID.conn, 'ok', '');
 });
 
 test('14: 계정을 이을 수 있는 워크스페이스는 내 봇이거나 내가 구성원인 방에 놓인 봇이 있는 곳만 보여요(남의 봇이 들어간 워크스페이스 이름이 새지 않게)', async () => {

@@ -3,7 +3,6 @@
 // 상태는 서버가 정하고(무작위·점수·차례), 화면은 lib/games.js 의 보관소에서 판 번호가 큰 것을 그려요. 본인 몫의 비밀은 메모리에만 둬요.
 // 폰은 같은 규칙(lib/games.js)으로 mobile/src/ui/Game.jsx 를 따로 그려요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { botNameOf } from '../../core/botName.mjs';
 import { AutoTextarea, Avatar, BusyButton, Confirm, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Seg, Toggle } from '../ui.jsx';
 import { GAME_CATALOG, GAME_GROUPS, GAMES_PER_ROOM, GAME_TITLE_MAX, LIVE_STATUSES, catalogState, gameModule } from '../../core/games/index.mjs';
 import {
@@ -24,7 +23,12 @@ import { MAPS, MARBLE_LEVELS, MARBLE_RULE_NAMES, MARBLE_SECONDS, syncClock } fro
 import { RPS_HANDS } from '../../core/games/rps.mjs';
 import { aiLabelOf, distinctInitials } from '../lib/format.js';
 import { newCid } from '../lib/outbox.js';
-import { roomWord } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
+import { useT } from '../lib/i18n.jsx';
+import { catalogPeople, catalogReason, catalogTime, groupLabel } from '../lib/gameNames.js';
+
+// 입력칸의 게임 고르기 명령(Composer 가 아직 한국어 명령만 받아요)
+const GAME_COMMAND = '/게임'; // hangul-ok: phase 4 (slash command, Composer)
 
 // 고르기 창·카드 머리의 종류 아이콘(core/games/index.mjs 의 icon 이름 → 선 아이콘)
 const GAME_ICON = {
@@ -56,6 +60,7 @@ function useNow(active) {
 
 /** 남은 시간 막대(결정형 E): 숫자를 늘 함께 보이고, 5초 남으면 주황 */
 export function GameTimer({ game, now }) {
+  const { t } = useT();
   const left = remainingMs(game, now);
   if (left == null) return null;
   const mod = gameModule(game.type);
@@ -64,9 +69,9 @@ export function GameTimer({ game, now }) {
   // 이 기기 시계가 서버보다 늦으면 "61초"처럼 차례 길이를 넘어 보여 잘라요(오목 시험에서 봄).
   const sec = Math.ceil(Math.min(left, total) / 1000);
   return (
-    <div className={`game-timer${left <= 5000 ? ' warn' : ''}`} role="timer" aria-label={`${sec}초 남음`}>
+    <div className={`game-timer${left <= 5000 ? ' warn' : ''}`} role="timer" aria-label={t('games.gameUi.timerAria', { sec })}>
       <span className="game-timer-bar"><i style={{ width: `${ratio * 100}%` }} /></span>
-      <span className="game-timer-num">{sec}초</span>
+      <span className="game-timer-num">{t('games.gameUi.timerNum', { sec })}</span>
     </div>
   );
 }
@@ -109,6 +114,7 @@ function Faces({ ids, nameOf, letters }) {
  * preview: AI 제안 미리보기(아직 올리지 않음, 누를 수 없음).
  */
 export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
+  const { t } = useT();
   const game = useGame(m.id, m.game || null);
   const mine = useGamePrivate(m.id)?.view || null;
   const meId = ctx.user?.id;
@@ -129,15 +135,18 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
   // 남은 시간 막대(진행 중) · 저절로 시작하는 모집(가위바위보 15초)의 남은 초
   const now = useNow(live && ((game.status === 'running' && !!game.deadline && !mod?.hideTimer) || (game.status === 'open' && game.auto?.kind === 'start')));
   const members = ctx.members || [];
-  const nameOf = (id) => members.find((x) => x.userId === id)?.name || (id === meId ? ctx.user?.name : '') || '알 수 없음';
+  const nameOf = (id) => members.find((x) => x.userId === id)?.name || (id === meId ? ctx.user?.name : '') || t('games.gameUi.unknown');
   const foot = gameFoot(game, meId, nameOf);
+  // 심판 봇 이름: 별칭이 있으면 별칭, 없으면 "○○님의 봇"(core botNameOf 와 같은 규칙, 기본 이름만 사전에서)
+  const refereeAlias = String(members.find((x) => x.userId === game?.referee?.userId)?.botAlias || '').trim();
+  const refereeBotName = refereeAlias || t('games.wordUi.botOf', { name: String(nameOf(game?.referee?.userId) || '').trim() || t('games.gameUi.unknown') });
   const ids = foot.ids;
   // 구분 글자는 방 구성원 전체로 정해요(대화의 얼굴과 같은 글자, 원칙의 distinctInitials).
   const letters = useMemo(() => distinctInitials(members.map((x) => x.name)), [members]);
   const name = gameName(meta.type);
   // 오목은 제목이 없으면 "지영 vs 나"(흑·백이 정해진 뒤)
   const title = meta.title || (meta.type === 'omok' && game ? omokTitle(game, nameOf, meId) : '') || name;
-  const pill = preview ? { key: 'open', label: '미리보기' } : pillOver && game?.status === 'running' ? pillOver : spinning && game?.status !== 'cancelled' ? { key: 'running', label: '돌리는 중' } : gamePill(game, meId);
+  const pill = preview ? { key: 'open', label: t('games.gameUi.previewPill') } : pillOver && game?.status === 'running' ? pillOver : spinning && game?.status !== 'cancelled' ? { key: 'running', label: t('games.gameUi.spinPill') } : gamePill(game, meId);
   const acts = live && ctx.canPost ? gameActions(game, meId, now) : { primary: null, secondary: null, note: '', extras: [] };
   // 가위바위보: 고른 손을 [내기]에 붙여요(고르기 전에는 누를 수 없음). 라운드가 바뀌면 고른 손을 비워요.
   const round = game?.type === 'rps' ? game.state?.round : null;
@@ -194,11 +203,11 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
   // 오목 한 판 더: 같은 상대에게 새 도전 카드(상대가 [수락]하면 시작, 흑은 다시 뽑아요)
   async function rematch() {
     const other = (game.startPlayers || []).find((id) => id !== meId);
-    busyLabel.current = '한 판 더';
+    busyLabel.current = t('games.act.rematch');
     setBusy('rematch');
     try {
       await window.room.api('POST', `/api/rooms/${game.roomId}/messages`, { kind: 'chat', body: '', game: { type: 'omok', title: meta.title || '', config: { opponent: other ?? null } }, clientId: newCid() });
-      ctx.onToast?.(`${nameOf(other)}님에게 한 판 더 도전했어요.`);
+      ctx.onToast?.(t('games.gameUi.rematchToast', { name: nameOf(other) }));
       return true;
     } catch (e) {
       ctx.onToast?.(e.message, null, 'error');
@@ -217,7 +226,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
     try {
       await window.room.api('POST', `/api/rooms/${game.roomId}/games/${game.id}/cancel`, {});
       await refreshGame(window.room.api, game.roomId, game.id).catch(() => {});
-      ctx.onToast?.('게임을 취소했어요.');
+      ctx.onToast?.(t('games.gameUi.cancelToast'));
     } catch (e) {
       ctx.onToast?.(e.message, null, 'error');
     }
@@ -231,14 +240,14 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
           {title !== name ? <span className="game-title selectable" title={title}>{title}</span> : <span className="grow" />}
           <GamePill pill={pill} />
           {(canCancel || record || (live && (game.status === 'ended' || game.status === 'cancelled'))) && (
-            <IconButton label="게임 메뉴" className="game-more" onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={14} /></IconButton>
+            <IconButton label={t('games.gameUi.menu')} className="game-more" onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={14} /></IconButton>
           )}
         </div>
         {game?.referee && (
           <div className="game-ref">
-            <span>{isSecretGame(meta.type) ? '진행' : '심판'}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" />
-            <b>{botNameOf({ name: nameOf(game.referee.userId), botAlias: members.find((x) => x.userId === game.referee.userId)?.botAlias })}</b>{game.referee.ai && <span>{aiLabelOf(game.referee.ai) || game.referee.ai}</span>}
-            {game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') && <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? '문제 준비 중' : '판정하는 중'}</span>}
+            <span>{isSecretGame(meta.type) ? t('games.gameUi.host') : t('games.gameUi.referee')}</span><Avatar id={game.referee.userId} name={nameOf(game.referee.userId)} ai size="xs" />
+            <b>{refereeBotName}</b>{game.referee.ai && <span>{aiLabelOf(game.referee.ai) || game.referee.ai}</span>}
+            {game.status === 'running' && ((game.state?.job && !game.state.job.soft) || game.phase === 'judging') && <span className="game-ref-busy"><i className="spin sm accent" aria-hidden="true" />{String(game.state?.job?.task || '').startsWith('make_') ? t('games.gameUi.preparing') : t('games.gameUi.judging')}</span>}
           </div>
         )}
       </div>
@@ -247,7 +256,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
           : preview ? <p className="game-line">{gamePreviewLine(meta)}</p>
             : <GameBody game={game} meta={meta} mine={mine} nameOf={nameOf} letters={letters} meId={meId} live={live} dm={typeof ctx.dm === 'boolean' ? ctx.dm : null} onSpin={setSpinning}
               pick={pick} onPick={setPick} canThrow={canThrow} busy={!!busy} onPill={setPillOver} onWatch={setWatch}
-              now={now} onPlace={(x, y) => act({ label: '두기', path: 'move', body: { kind: 'place', data: { x, y } } })} replay={replay}
+              now={now} onPlace={(x, y) => act({ label: t('games.gameUi.place'), path: 'move', body: { kind: 'place', data: { x, y } } })} replay={replay}
               members={members} onToast={ctx.onToast} canPost={!!ctx.canPost} onThread={ctx.onThread ? () => ctx.onThread(m) : null} />}
         {live && game.status === 'running' && !mod?.hideTimer && <GameTimer game={game} now={now} />}
         {/* 진행하다 저절로 취소된 판(멈춘 채 30분): 까닭 한 줄(말놀이·숨은 역할은 몸 안에서 보여요) */}
@@ -268,7 +277,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
         {extras.map((x) => (
           <BusyButton key={x.label} className="btn text sm" busy={!!busy && busyLabel.current === x.label} busyText="" disabled={!!busy} onClick={() => act(x)}
             aria-pressed={x.local === 'replay' ? replay : undefined}>
-            {x.icon === 'undo' && <Icon.Undo size={14} />}{x.icon === 'flag' && <Icon.Flag size={14} />}{x.local === 'replay' && replay ? '다시 보기 닫기' : x.label}
+            {x.icon === 'undo' && <Icon.Undo size={14} />}{x.icon === 'flag' && <Icon.Flag size={14} />}{x.local === 'replay' && replay ? t('games.gameUi.closeReplay') : x.label}
           </BusyButton>
         ))}
         {acts.secondary && <BusyButton className="btn sm" busy={busy === acts.secondary.path && (!busyLabel.current || busyLabel.current === acts.secondary.label)} busyText="" disabled={!!busy || spinning} onClick={() => act(acts.secondary)}>{acts.secondary.label}</BusyButton>}
@@ -278,18 +287,18 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
       </div>}
       <span className="sr-only" aria-live="polite">{liveLine}</span>
       {menu && (
-        <Menu anchor={menu} onClose={() => setMenu(null)} width={180} label="게임 메뉴">
-          {record && <MenuItem onClick={() => { setMenu(null); setRecordOpen(true); }}>기록 보기</MenuItem>}
-          <MenuItem onClick={() => { setMenu(null); setFairOpen(true); }}>공정성 확인</MenuItem>
-          {canCancel && <MenuItem danger onClick={() => { setMenu(null); setAsking(true); }}>게임 취소</MenuItem>}
+        <Menu anchor={menu} onClose={() => setMenu(null)} width={180} label={t('games.gameUi.menu')}>
+          {record && <MenuItem onClick={() => { setMenu(null); setRecordOpen(true); }}>{t('games.gameUi.viewRecord')}</MenuItem>}
+          <MenuItem onClick={() => { setMenu(null); setFairOpen(true); }}>{t('games.fair.check')}</MenuItem>
+          {canCancel && <MenuItem danger onClick={() => { setMenu(null); setAsking(true); }}>{t('games.gameUi.cancelGame')}</MenuItem>}
         </Menu>
       )}
-      {resigning && <Confirm title={'기권할까요?\n상대가 이기고 게임이 끝나요.'} confirmLabel="기권" danger onClose={() => setResigning(null)}
+      {resigning && <Confirm title={t('games.gameUi.resignTitle')} confirmLabel={t('games.act.resign')} danger onClose={() => setResigning(null)}
         onConfirm={async () => { const a = resigning; setResigning(null); await act({ ...a, confirm: false }); }} />}
-      {asking && <Confirm title={'이 게임을 취소할까요?\n취소하면 다시 이어 할 수 없어요.'} confirmLabel="게임 취소" danger onClose={() => setAsking(false)} onConfirm={async () => { await cancel(); setAsking(false); }} />}
+      {asking && <Confirm title={t('games.gameUi.cancelTitle')} confirmLabel={t('games.gameUi.cancelGame')} danger onClose={() => setAsking(false)} onConfirm={async () => { await cancel(); setAsking(false); }} />}
       {fairOpen && game && <FairnessDialog game={game} onClose={() => setFairOpen(false)} />}
-      {recordOpen && game && <Modal title={`${name} 기록`} size="lg" desc={title !== name ? title : undefined} onClose={() => setRecordOpen(false)}
-        foot={<button type="button" className="btn" onClick={() => setRecordOpen(false)}>닫기</button>}>
+      {recordOpen && game && <Modal title={t('games.gameUi.recordTitle', { name })} size="lg" desc={title !== name ? title : undefined} onClose={() => setRecordOpen(false)}
+        foot={<button type="button" className="btn" onClick={() => setRecordOpen(false)}>{t('games.gameUi.close')}</button>}>
         <GameRecordBody game={game} nameOf={nameOf} />
       </Modal>}
       {watch && game && <MarbleWindow game={game} meta={meta} meId={meId} start={watch} onClose={() => setWatch(null)} onFair={() => setFairOpen(true)} />}
@@ -303,6 +312,7 @@ export function GameCard({ m = {}, meta, ctx = {}, aside, preview = false }) {
  * 씨앗·해시·보탠 값·뽑기 목록 같은 기술 값은 보이지 않아요(사용자에게 필요 없음). 다시 계산해 맞춰 보는 일은 그대로 해요.
  */
 export function FairnessDialog({ game: initial, onClose }) {
+  const { t } = useT();
   const game = useGame(initial.id, initial);
   const [loading, setLoading] = useState(false);
   // 끝난 게임은 수 기록이 있어야 다시 계산할 수 있어 받아 와요.
@@ -313,7 +323,7 @@ export function FairnessDialog({ game: initial, onClose }) {
   }, [game.id, game.status, !!game.moves]); // eslint-disable-line react-hooks/exhaustive-deps
   const text = fairnessText(fairness(game), { loading });
   return (
-    <Modal title="공정성 확인" size="sm" onClose={onClose} foot={<button type="button" className="btn" onClick={onClose}>닫기</button>}>
+    <Modal title={t('games.fair.check')} size="sm" onClose={onClose} foot={<button type="button" className="btn" onClick={onClose}>{t('games.gameUi.close')}</button>}>
       <div className={`game-fair-box ${text.tone}`} role={text.tone === 'bad' ? 'alert' : 'status'}>
         <b>{text.tone === 'wait' ? <LoadingText text={text.head} /> : <>{text.tone === 'ok' ? <Icon.Check size={16} /> : text.tone === 'bad' ? <Icon.Info size={16} /> : <Icon.Lock size={14} />}{text.head}</>}</b>
         <p>{text.line}</p>
@@ -327,6 +337,7 @@ export function FairnessDialog({ game: initial, onClose }) {
  * onPick(type): 고른 종류(사다리는 옛 만들기 창).
  */
 export function GamePicker({ roomId, dm = false, onPick, onClose }) {
+  const { t } = useT();
   const [live, setLive] = useState(null); // 이 방에서 모집·진행 중인 게임 수(서버 목록으로 셈)
   const [old, setOld] = useState(false); // 게임을 모르는 옛 방 서버
   useEffect(() => {
@@ -337,16 +348,16 @@ export function GamePicker({ roomId, dm = false, onPick, onClose }) {
     return () => { alive = false; };
   }, [roomId]);
   return (
-    <Modal title="게임" size="lg" desc={`${roomWord(dm, '에서')} 함께 할 게임을 선택해요. 말놀이는 선택한 봇이 심판을 봐요.`} onClose={onClose}
+    <Modal title={t('games.gameUi.pickTitle')} size="lg" desc={t('games.gameUi.pickDesc', { kind: roomKind(dm) })} onClose={onClose}
       foot={<>
-        <span className="game-pick-foot">입력칸에 <b>/게임</b>을 쳐도 열려요{live != null && !old ? ` · 진행 중인 게임 ${live}/${GAMES_PER_ROOM}` : ''}{live == null && <LoadingText className="game-pick-wait" text="진행 중인 게임 확인하는 중" />}</span>
-        <button type="button" className="btn" onClick={onClose}>닫기</button>
+        <span className="game-pick-foot">{t('games.gameUi.pickFoot', { cmd: '\u0001' }).split('\u0001').flatMap((part, i) => (i ? [<b key="cmd">{GAME_COMMAND}</b>, part] : [part]))}{live != null && !old ? t('games.gameUi.pickLive', { n: live, max: GAMES_PER_ROOM }) : ''}{live == null && <LoadingText className="game-pick-wait" text={t('games.gameUi.pickWait')} />}</span>
+        <button type="button" className="btn" onClick={onClose}>{t('games.gameUi.close')}</button>
       </>}>
-      {old && <p className="hint warn" role="status">서버를 업데이트하면 게임을 열 수 있어요. 사다리는 지금도 열 수 있어요.</p>}
+      {old && <p className="hint warn" role="status">{t('games.gameUi.pickOld')}</p>}
       <div className="game-pick">
         {GAME_GROUPS.map((group) => (
           <section key={group.id} className="game-pick-group" aria-labelledby={`game-group-${group.id}`}>
-            <h3 id={`game-group-${group.id}`}>{group.label}</h3>
+            <h3 id={`game-group-${group.id}`}>{groupLabel(group)}</h3>
             <div className="game-pick-grid">
               {GAME_CATALOG.filter((e) => e.group === group.id).map((entry, i) => {
                 const st = catalogState(entry, { dm, live: live ?? 0 });
@@ -354,12 +365,12 @@ export function GamePicker({ roomId, dm = false, onPick, onClose }) {
                 // 수가 가득 찬 것은 받은 뒤 흐리게 바뀌고, 그 사이에 올려도 서버가 막고 까닭을 알려요.
                 const enabled = st.enabled && !(old && !entry.legacy);
                 return (
-                  <button key={entry.type} type="button" className={`game-tile${enabled ? '' : ' dim'}`} disabled={!enabled} title={enabled ? undefined : st.reason || undefined}
+                  <button key={entry.type} type="button" className={`game-tile${enabled ? '' : ' dim'}`} disabled={!enabled} title={enabled ? undefined : catalogReason(entry, { dm, live: live ?? 0 }) || undefined}
                     aria-describedby={`game-tile-${entry.type}`} onClick={() => onPick(entry.type)}>
                     <span className={`game-tile-icon tone-${(i + GAME_GROUPS.findIndex((g) => g.id === group.id) * 2) % 6}`}><GameIcon type={entry.type} size={18} /></span>
                     <span className="game-tile-text">
-                      <b>{entry.name}</b>
-                      <span id={`game-tile-${entry.type}`}>{enabled ? `${entry.people} · ${entry.time}` : st.reason || `${entry.people} · ${entry.time}`}</span>
+                      <b>{gameName(entry.type)}</b>
+                      <span id={`game-tile-${entry.type}`}>{enabled ? `${catalogPeople(entry)} · ${catalogTime(entry)}` : catalogReason(entry, { dm, live: live ?? 0 }) || `${catalogPeople(entry)} · ${catalogTime(entry)}`}</span>
                     </span>
                   </button>
                 );
@@ -378,6 +389,7 @@ export function GamePicker({ roomId, dm = false, onPick, onClose }) {
  * 주사위·제비뽑기·가위바위보는 참가 방식(모집해서 시작 / 방 사람 모두 바로)을 골라요. 규칙은 폰 설정 시트와 같은 lib/games.js 의 gameRequest.
  */
 export function GameSetupDialog({ roomId, type, members = [], me, dm = false, onClose, onBack, onToast, initial = null, submit = null, clientId = null, onPosted = null }) {
+  const { t } = useT();
   const mod = gameModule(type);
   // initial: AI 제안 미리보기의 [수정]이 채워 여는 값(lib/games.js setupFromDraft). submit·clientId: 미리보기와 같은 전송 번호로 올려 한 번만 올라가게
   const [f, setF] = useState(() => ({ ...setupDefaults(type), ...(initial || {}) }));
@@ -418,7 +430,7 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
       if (submit) await submit(body);
       else await window.room.api('POST', `/api/rooms/${roomId}/messages`, body);
       onPosted?.();
-      onToast?.(marble ? '핀볼 경주를 올렸어요. [출발]을 누르면 굴러가요.' : omok ? (opponent ? `${nameOf(opponent)}님에게 오목을 도전했어요.` : '오목 도전을 올렸어요.') : now ? `${mod.name}${wheel ? '을' : '를'} 올렸어요.` : `${mod.name} 모집을 올렸어요.`);
+      onToast?.(marble ? t('games.gameUi.setup.toastMarble') : omok ? (opponent ? t('games.gameUi.setup.toastOmokTo', { name: nameOf(opponent) }) : t('games.gameUi.setup.toastOmok')) : now ? t('games.gameUi.setup.toastNow', { name: gameName(type), wheel }) : t('games.gameUi.setup.toastRecruit', { name: gameName(type) }));
       onClose();
     } catch (e) {
       setError(gamePostError(e));
@@ -428,107 +440,107 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
   }
   if (!mod) return null;
   return (
-    <Modal title={mod.name} desc={setupDesc(type)} lockEscape={busy} size={marble ? 'lg' : undefined}
+    <Modal title={gameName(type)} desc={setupDesc(type)} lockEscape={busy} size={marble ? 'lg' : undefined}
       onClose={() => { if (!busy) onClose(); }} foot={<>
-        {onBack && <button type="button" className="btn text" disabled={busy} onClick={onBack}>다른 게임</button>}
+        {onBack && <button type="button" className="btn text" disabled={busy} onClick={onBack}>{t('games.gameUi.setup.back')}</button>}
         <span className="grow" />
-        <button type="button" className="btn text" disabled={busy} onClick={onClose}>취소</button>
-        <BusyButton className="btn primary" busy={busy} busyText="올리는 중" onClick={save}>{omok ? '도전 올리기' : marble ? '올리기' : now ? (wheel ? '돌리기' : '올리기') : '모집 올리기'}</BusyButton>
+        <button type="button" className="btn text" disabled={busy} onClick={onClose}>{t('games.gameUi.setup.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} busyText={t('games.gameUi.setup.posting')} onClick={save}>{omok ? t('games.gameUi.setup.postOmok') : marble ? t('games.gameUi.setup.post') : now ? (wheel ? t('games.gameUi.setup.spin') : t('games.gameUi.setup.post')) : t('games.gameUi.setup.recruit')}</BusyButton>
       </>}>
-      <Field label="제목" optional htmlFor="game-title">
+      <Field label={t('games.gameUi.setup.title')} optional htmlFor="game-title">
         <input autoFocus id="game-title" className="input" value={f.title} maxLength={GAME_TITLE_MAX} disabled={busy}
-          placeholder={wheel || marble ? '예: 오늘 점심' : type === 'lots' ? '예: 발표 순서' : type === 'rps' ? '예: 설거지 당번' : word ? '예: 금요일 말놀이' : secret ? (type === 'mafia' ? '예: 점심 마피아' : '예: 점심 라이어') : '예: 커피 내기'} onChange={(e) => set({ title: e.target.value })} />
+          placeholder={t(wheel || marble ? 'games.gameUi.setup.phLunch' : type === 'lots' ? 'games.gameUi.setup.phLots' : type === 'rps' ? 'games.gameUi.setup.phRps' : word ? 'games.gameUi.setup.phWord' : secret ? (type === 'mafia' ? 'games.gameUi.setup.phMafia' : 'games.gameUi.setup.phLiar') : 'games.gameUi.setup.phOther')} onChange={(e) => set({ title: e.target.value })} />
       </Field>
       {wheel && <>
-        <Field label="항목" hint={f.source === 'people' ? `${chosen.length}명 · 2~12개` : `쉼표나 줄바꿈으로 나눠요 · ${items}개 · 2~12개`}>
-          <Seg value={f.source} onChange={(v) => set({ source: v })} options={[{ value: 'text', label: '직접 쓰기' }, { value: 'people', label: '사람' }]} />
+        <Field label={t('games.gameUi.setup.items')} hint={f.source === 'people' ? t('games.gameUi.setup.itemsPeople', { n: chosen.length }) : t('games.gameUi.setup.itemsText', { n: items })}>
+          <Seg value={f.source} onChange={(v) => set({ source: v })} options={[{ value: 'text', label: t('games.gameUi.setup.srcText') }, { value: 'people', label: t('games.gameUi.setup.srcPeople') }]} />
           {f.source === 'text'
-            ? <AutoTextarea className="input game-items" aria-label="항목" min={64} max={160} value={f.text} disabled={busy} placeholder={'김밥, 라멘, 샐러드'} onChange={(e) => set({ text: e.target.value })} />
-            : <div className="game-people" role="group" aria-label="항목에 넣을 사람">
+            ? <AutoTextarea className="input game-items" aria-label={t('games.gameUi.setup.items')} min={64} max={160} value={f.text} disabled={busy} placeholder={t('games.gameUi.setup.itemsPh')} onChange={(e) => set({ text: e.target.value })} />
+            : <div className="game-people" role="group" aria-label={t('games.gameUi.setup.peopleAria')}>
               {people.map((p) => {
                 const on = chosen.includes(p.id);
                 return <button key={p.id} type="button" className={`game-person${on ? ' on' : ''}`} aria-pressed={on} disabled={busy}
-                  onClick={() => set({ people: on ? chosen.filter((id) => id !== p.id) : [...chosen, p.id] })}>{on && <Icon.Check size={12} />}{p.name}{p.id === me?.id ? ' (나)' : ''}</button>;
+                  onClick={() => set({ people: on ? chosen.filter((id) => id !== p.id) : [...chosen, p.id] })}>{on && <Icon.Check size={12} />}{p.id === me?.id ? t('games.gameUi.setup.meName', { name: p.name }) : p.name}</button>;
               })}
             </div>}
         </Field>
         <div className="game-switch-row">
-          <span><b>누구나 다시 돌리기</b><small>끄면 나만 다시 돌릴 수 있어요</small></span>
-          <Toggle checked={f.anyone} label="누구나 다시 돌리기" onChange={(v) => set({ anyone: v })} />
+          <span><b>{t('games.gameUi.setup.anyone')}</b><small>{t('games.gameUi.setup.anyoneHint')}</small></span>
+          <Toggle checked={f.anyone} label={t('games.gameUi.setup.anyone')} onChange={(v) => set({ anyone: v })} />
         </div>
         <div className="game-switch-row">
-          <span><b>칸 비중</b><small>켜면 칸마다 1~5로 넓이와 뽑힐 몫을 정해요</small></span>
-          <Toggle checked={!!f.weighted} label="칸 비중" onChange={(v) => set({ weighted: v })} />
+          <span><b>{t('games.gameUi.setup.weight')}</b><small>{t('games.gameUi.setup.weightHint')}</small></span>
+          <Toggle checked={!!f.weighted} label={t('games.gameUi.setup.weight')} onChange={(v) => set({ weighted: v })} />
         </div>
         {f.weighted && (wheelLabels.length
-          ? <ul className="game-weights" aria-label="칸 비중">
+          ? <ul className="game-weights" aria-label={t('games.gameUi.setup.weight')}>
             {wheelLabels.map((l, i) => (
               <li key={`${i}-${l}`}><span className="game-weight-name" title={l}>{l}</span>
-                <Seg aria-label={`${l} 비중`} value={String(weightOf(i))} onChange={(v) => setWeight(i, Number(v))} options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n) }))} />
+                <Seg aria-label={t('games.gameUi.setup.weightOf', { label: l })} value={String(weightOf(i))} onChange={(v) => setWeight(i, Number(v))} options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n) }))} />
               </li>
             ))}
           </ul>
-          : <p className="hint">항목을 쓰면 칸마다 비중을 정할 수 있어요.</p>)}
+          : <p className="hint">{t('games.gameUi.setup.weightEmpty')}</p>)}
       </>}
       {marble && <>
-        <Field label="달리는 구슬" hint={f.source === 'room' ? `${chosen.length}개 · 2~30개 · 같은 이름은 번호를 붙여요` : `쉼표나 줄바꿈으로 나눠요 · ${items}개 · 2~30개`}>
-          <Seg value={f.source} onChange={(v) => set({ source: v })} options={[{ value: 'room', label: `채널 사람 모두 ${everyone.length}` }, { value: 'custom', label: '직접 입력' }]} />
+        <Field label={t('games.gameUi.setup.marbles')} hint={f.source === 'room' ? t('games.gameUi.setup.marblesRoom', { n: chosen.length }) : t('games.gameUi.setup.marblesText', { n: items })}>
+          <Seg value={f.source} onChange={(v) => set({ source: v })} options={[{ value: 'room', label: t('games.gameUi.setup.srcRoom', { n: everyone.length }) }, { value: 'custom', label: t('games.gameUi.setup.srcCustom') }]} />
           {f.source === 'custom'
-            ? <AutoTextarea className="input game-items" aria-label="항목" min={64} max={160} value={f.text} disabled={busy} placeholder={'김밥, 라멘, 샐러드, 쌀국수'} onChange={(e) => set({ text: e.target.value })} />
-            : <div className="game-people" role="group" aria-label="구슬로 달릴 사람">
+            ? <AutoTextarea className="input game-items" aria-label={t('games.gameUi.setup.items')} min={64} max={160} value={f.text} disabled={busy} placeholder={t('games.gameUi.setup.marblesPh')} onChange={(e) => set({ text: e.target.value })} />
+            : <div className="game-people" role="group" aria-label={t('games.gameUi.setup.marblesPeopleAria')}>
               {people.map((p) => {
                 const on = chosen.includes(p.id);
                 return <button key={p.id} type="button" className={`game-person${on ? ' on' : ''}`} aria-pressed={on} disabled={busy}
-                  onClick={() => set({ people: on ? chosen.filter((id) => id !== p.id) : [...chosen, p.id] })}>{on && <Icon.Check size={12} />}{p.name}{p.id === me?.id ? ' (나)' : ''}</button>;
+                  onClick={() => set({ people: on ? chosen.filter((id) => id !== p.id) : [...chosen, p.id] })}>{on && <Icon.Check size={12} />}{p.id === me?.id ? t('games.gameUi.setup.meName', { name: p.name }) : p.name}</button>;
               })}
             </div>}
         </Field>
-        <Field label="맵">
-          <div className="marble-maps" role="radiogroup" aria-label="맵">
+        <Field label={t('games.gameUi.setup.map')}>
+          <div className="marble-maps" role="radiogroup" aria-label={t('games.gameUi.setup.map')}>
             {MAPS.map((m) => (
               <button key={m.id} type="button" role="radio" aria-checked={f.map === m.id} className={`marble-map${f.map === m.id ? ' on' : ''}`} disabled={busy} onClick={() => set({ map: m.id })} title={m.tagline}>
                 <MapThumb mapId={m.id} className="marble-map-pic" />
                 <b>{m.name}</b>
-                <span className="marble-level" aria-label={`난이도 ${MARBLE_LEVELS[m.level]}`}>{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= m.level ? 'on' : ''} />)}</span>
-                <small>약 {MARBLE_SECONDS[m.id]}초</small>
+                <span className="marble-level" aria-label={t('games.gameUi.setup.levelAria', { level: MARBLE_LEVELS[m.level] })}>{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= m.level ? 'on' : ''} />)}</span>
+                <small>{t('games.gameUi.setup.seconds', { n: MARBLE_SECONDS[m.id] })}</small>
               </button>
             ))}
           </div>
         </Field>
-        <Field label="순위 규칙" hint={f.rule === 'last' ? '마지막에 들어온 구슬이 정해져요. 끝까지 따라가요.' : f.rule === 'all' ? '들어온 순서 전체가 결과예요(발표 순서 등).' : '가장 먼저 들어온 구슬이 정해져요.'}>
+        <Field label={t('games.gameUi.setup.rule')} hint={t(f.rule === 'last' ? 'games.gameUi.setup.ruleLast' : f.rule === 'all' ? 'games.gameUi.setup.ruleAll' : 'games.gameUi.setup.ruleFirst')}>
           <Seg value={f.rule} onChange={(v) => set({ rule: v })} options={['first', 'last', 'all'].map((v) => ({ value: v, label: MARBLE_RULE_NAMES[v] }))} />
         </Field>
       </>}
       {type === 'dice' && <>
-        <Field label="정할 사람">
-          <Seg value={f.target} onChange={(v) => set({ target: v })} options={[{ value: 'high', label: '가장 높은 사람' }, { value: 'low', label: '가장 낮은 사람' }]} />
+        <Field label={t('games.gameUi.setup.target')}>
+          <Seg value={f.target} onChange={(v) => set({ target: v })} options={[{ value: 'high', label: t('games.target.high') }, { value: 'low', label: t('games.target.low') }]} />
         </Field>
-        <Field label="주사위">
-          <Seg value={String(f.count)} onChange={(v) => set({ count: Number(v) })} options={[1, 2, 3].map((n) => ({ value: String(n), label: `${n}개` }))} />
+        <Field label={t('games.gameUi.setup.dice')}>
+          <Seg value={String(f.count)} onChange={(v) => set({ count: Number(v) })} options={[1, 2, 3].map((n) => ({ value: String(n), label: t('games.gameUi.setup.unitCount', { n }) }))} />
         </Field>
       </>}
       {type === 'rps' && (
-        <Field label="정할 사람">
-          <Seg value={f.target} onChange={(v) => set({ target: v })} options={[{ value: 'lose', label: '진 한 사람' }, { value: 'win', label: '이긴 한 사람' }]} />
+        <Field label={t('games.gameUi.setup.target')}>
+          <Seg value={f.target} onChange={(v) => set({ target: v })} options={[{ value: 'lose', label: t('games.rpsTarget.lose') }, { value: 'win', label: t('games.rpsTarget.win') }]} />
         </Field>
       )}
       {type === 'lots' && <>
-        <Field label="당첨" htmlFor="game-wins" hint="나머지는 꽝이에요. 제비는 참가자 수만큼 만들어요.">
-          <span className="game-wins"><input id="game-wins" className="input" type="number" min={1} max={19} value={f.wins} disabled={busy} onChange={(e) => set({ wins: Math.max(1, Math.min(19, Number(e.target.value) || 1)) })} /><span>장</span></span>
+        <Field label={t('games.gameUi.setup.wins')} htmlFor="game-wins" hint={t('games.gameUi.setup.winsHint')}>
+          <span className="game-wins"><input id="game-wins" className="input" type="number" min={1} max={19} value={f.wins} disabled={busy} onChange={(e) => set({ wins: Math.max(1, Math.min(19, Number(e.target.value) || 1)) })} /><span>{t('games.gameUi.setup.winsUnit', { n: f.wins })}</span></span>
         </Field>
-        <Field label="당첨 이름" optional htmlFor="game-prizes" hint="쉼표로 나눠요. 비우면 '당첨'으로 보여요.">
-          <input id="game-prizes" className="input" value={f.prizes} disabled={busy} placeholder="예: 발표, 간식" onChange={(e) => set({ prizes: e.target.value })} />
+        <Field label={t('games.gameUi.setup.prizes')} optional htmlFor="game-prizes" hint={t('games.gameUi.setup.prizesHint')}>
+          <input id="game-prizes" className="input" value={f.prizes} disabled={busy} placeholder={t('games.gameUi.setup.prizesPh')} onChange={(e) => set({ prizes: e.target.value })} />
         </Field>
-        <Field label="공개">
-          <Seg value={f.reveal} onChange={(v) => set({ reveal: v })} options={[{ value: 'each', label: '뽑는 즉시' }, { value: 'end', label: '모두 뽑은 뒤 한꺼번에' }]} />
+        <Field label={t('games.gameUi.setup.reveal')}>
+          <Seg value={f.reveal} onChange={(v) => set({ reveal: v })} options={[{ value: 'each', label: t('games.gameUi.setup.revealEach') }, { value: 'end', label: t('games.gameUi.setup.revealEnd') }]} />
         </Field>
       </>}
       {omok && (
-        <Field label="상대" hint={dm ? '다이렉트 메시지라 상대가 정해져 있어요. 상대가 [수락]하면 바로 시작해요.' : opponent ? `${nameOf(opponent)}님만 [수락]할 수 있어요. 수락하면 바로 시작해요.` : '먼저 [도전]을 누른 사람과 바로 시작해요.'}>
-          {dm ? <p className="game-line">{nameOf(opponent) || '상대'}님</p> : <>
+        <Field label={t('games.gameUi.setup.opponent')} hint={dm ? t('games.gameUi.setup.oppDm') : opponent ? t('games.gameUi.setup.oppPicked', { name: nameOf(opponent) }) : t('games.gameUi.setup.oppAny')}>
+          {dm ? <p className="game-line">{nameOf(opponent) ? t('games.gameUi.setup.oppNamed', { name: nameOf(opponent) }) : t('games.gameUi.setup.oppNone')}</p> : <>
             <Seg value={f.opponent ? 'pick' : 'any'} onChange={(v) => set({ opponent: v === 'pick' ? rivals.find((p) => p.id === f.opponent)?.id ?? rivals[0]?.id ?? null : null })}
-              options={[{ value: 'any', label: '누구나 도전' }, { value: 'pick', label: '상대 지정' }]} />
-            {f.opponent != null && <div className="game-people" role="radiogroup" aria-label="상대">
+              options={[{ value: 'any', label: t('games.gameUi.setup.oppAnyone') }, { value: 'pick', label: t('games.gameUi.setup.oppPick') }]} />
+            {f.opponent != null && <div className="game-people" role="radiogroup" aria-label={t('games.gameUi.setup.opponent')}>
               {rivals.map((p) => {
                 const on = f.opponent === p.id;
                 return <button key={p.id} type="button" role="radio" aria-checked={on} className={`game-person${on ? ' on' : ''}`} disabled={busy}
@@ -539,46 +551,46 @@ export function GameSetupDialog({ roomId, type, members = [], me, dm = false, on
         </Field>
       )}
       {word && <>
-        <Field label="심판" hint="심판 봇이 판정하고 문제를 내요. 판정마다 그 사람의 봇 사용량이 들어요.">
+        <Field label={t('games.gameUi.setup.referee')} hint={t('games.gameUi.setup.refereeHint')}>
           <RefereePicker members={members} meId={me?.id} dm={dm} value={referee} onChange={(id) => set({ referee: id })} disabled={busy} />
         </Field>
-        {type !== 'wordchain' && <Field label={type === 'twenty' ? '범주' : '주제'} optional htmlFor="game-topic" hint={type === 'twenty' ? '심판 봇이 이 범주 안에서 정답을 정해요.' : '심판 봇이 이 주제로 문제를 내요.'}>
-          <input id="game-topic" className="input" value={f.topic} maxLength={40} disabled={busy} placeholder={type === 'twenty' ? '예: 동물' : type === 'quiz' ? '예: 우주' : '예: 과일'} onChange={(e) => set({ topic: e.target.value })} />
+        {type !== 'wordchain' && <Field label={type === 'twenty' ? t('games.wordUi.category') : t('games.wordUi.topic')} optional htmlFor="game-topic" hint={type === 'twenty' ? t('games.gameUi.setup.topicHintTwenty') : t('games.gameUi.setup.topicHint')}>
+          <input id="game-topic" className="input" value={f.topic} maxLength={40} disabled={busy} placeholder={type === 'twenty' ? t('games.gameUi.setup.topicPhTwenty') : type === 'quiz' ? t('games.gameUi.setup.topicPhQuiz') : t('games.gameUi.setup.topicPhOther')} onChange={(e) => set({ topic: e.target.value })} />
         </Field>}
-        {type === 'wordchain' && <Field label="목숨" hint="불인정·시간 초과마다 하나씩 줄어요. 다 쓰면 탈락이에요.">
-          <Seg value={String(f.lives)} onChange={(v) => set({ lives: Number(v) })} options={[1, 2, 3].map((n) => ({ value: String(n), label: `${n}개` }))} />
+        {type === 'wordchain' && <Field label={t('games.wordUi.lives')} hint={t('games.gameUi.setup.livesHint')}>
+          <Seg value={String(f.lives)} onChange={(v) => set({ lives: Number(v) })} options={[1, 2, 3].map((n) => ({ value: String(n), label: t('games.gameUi.setup.unitCount', { n }) }))} />
         </Field>}
-        {type === 'choseong' && <Field label="문제">
-          <Seg value={String(f.rounds)} onChange={(v) => set({ rounds: Number(v) })} options={[5, 10].map((n) => ({ value: String(n), label: `${n}개` }))} />
+        {type === 'choseong' && <Field label={t('games.gameUi.setup.problems')}>
+          <Seg value={String(f.rounds)} onChange={(v) => set({ rounds: Number(v) })} options={[5, 10].map((n) => ({ value: String(n), label: t('games.gameUi.setup.unitCount', { n }) }))} />
         </Field>}
         {type === 'quiz' && <>
-          <Field label="문제">
-            <Seg value={String(f.quizCount)} onChange={(v) => set({ quizCount: Number(v) })} options={[5, 10].map((n) => ({ value: String(n), label: `${n}개` }))} />
+          <Field label={t('games.gameUi.setup.problems')}>
+            <Seg value={String(f.quizCount)} onChange={(v) => set({ quizCount: Number(v) })} options={[5, 10].map((n) => ({ value: String(n), label: t('games.gameUi.setup.unitCount', { n }) }))} />
           </Field>
-          <Field label="형식" hint={f.format === 'short' ? '서버가 정답과 같은 답을 바로 인정하고, 다른 답은 심판 봇이 같은 뜻인지 판정해요.' : '서버가 바로 채점해요.'}>
-            <Seg value={f.format} onChange={(v) => set({ format: v })} options={[{ value: 'choice', label: '보기 4개' }, { value: 'short', label: '주관식' }]} />
+          <Field label={t('games.gameUi.setup.format')} hint={f.format === 'short' ? t('games.gameUi.setup.formatShort') : t('games.gameUi.setup.formatChoice')}>
+            <Seg value={f.format} onChange={(v) => set({ format: v })} options={[{ value: 'choice', label: t('games.gameUi.setup.choice') }, { value: 'short', label: t('games.gameUi.setup.short') }]} />
           </Field>
         </>}
       </>}
       {secret && <>
-        <Field label={type === 'mafia' ? '진행자' : '심판'} hint={type === 'mafia' ? '진행자 봇은 누가 쓰러졌는지·투표 결과 같은 공개 정보만 받아 진행 멘트를 해요. 역할·밤 행동은 받지 않아요.' : '라이어가 말한 제시어가 글자는 다르지만 같은 뜻인지 심판 봇이 판정해요. 없으면 같은 말만 인정해요.'}>
-          <HostPicker members={members} meId={me?.id} value={referee} onChange={(id) => set({ referee: id })} disabled={busy} label={type === 'mafia' ? '진행자' : '심판'} />
+        <Field label={type === 'mafia' ? t('games.gameUi.setup.host') : t('games.gameUi.setup.referee')} hint={type === 'mafia' ? t('games.gameUi.setup.hostMafia') : t('games.gameUi.setup.hostLiar')}>
+          <HostPicker members={members} meId={me?.id} value={referee} onChange={(id) => set({ referee: id })} disabled={busy} kind={type === 'mafia' ? 'host' : 'referee'} />
         </Field>
         {type === 'liar' && <>
-          <Field label="주제" hint="제시어는 서버 단어장의 이 주제에서 서버가 뽑아요.">
-            <div className="game-people" role="radiogroup" aria-label="주제">
+          <Field label={t('games.wordUi.topic')} hint={t('games.gameUi.setup.liarTopicHint')}>
+            <div className="game-people" role="radiogroup" aria-label={t('games.wordUi.topic')}>
               {LIAR_CATEGORY_CHOICES.map((c) => <button key={c.id} type="button" role="radio" aria-checked={f.category === c.id} className={`game-person${f.category === c.id ? ' on' : ''}`} disabled={busy}
                 onClick={() => set({ category: c.id })}>{f.category === c.id && <Icon.Check size={12} />}{c.name}</button>)}
             </div>
           </Field>
-          <Field label="설명" hint="차례대로 한 줄씩, 한 사람에 30초예요.">
-            <Seg value={String(f.liarRounds)} onChange={(v) => set({ liarRounds: Number(v) })} options={[1, 2].map((n) => ({ value: String(n), label: `${n}바퀴` }))} />
+          <Field label={t('games.gameUi.setup.describe')} hint={t('games.gameUi.setup.describeHint')}>
+            <Seg value={String(f.liarRounds)} onChange={(v) => set({ liarRounds: Number(v) })} options={[1, 2].map((n) => ({ value: String(n), label: t('games.gameUi.setup.laps', { n }) }))} />
           </Field>
         </>}
       </>}
       {mod?.directStart && !wheel && (
-        <Field label="참가" hint={setupModeHint(type, f.mode, everyone.length)}>
-          <Seg value={f.mode} onChange={(v) => set({ mode: v })} options={[{ value: 'open', label: '모집해서 시작' }, { value: 'all', label: '채널 사람 모두 바로' }]} />
+        <Field label={t('games.gameUi.setup.join')} hint={setupModeHint(type, f.mode, everyone.length)}>
+          <Seg value={f.mode} onChange={(v) => set({ mode: v })} options={[{ value: 'open', label: t('games.gameUi.setup.modeOpen') }, { value: 'all', label: t('games.gameUi.setup.modeAll') }]} />
         </Field>
       )}
       {error && <p className="error-text" role="alert">{error}</p>}

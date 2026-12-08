@@ -1,3 +1,4 @@
+import { t } from '../core/i18n/index.mjs';
 // 대화 되감기("여기서부터 다시"): 내 말 하나를 골라 그 말과 그 뒤의 대화를 내 AI 가 잊게 하고, 고르면 그 뒤에 고친 파일도 되돌립니다.
 // - Claude: 그 말 바로 앞까지만 담은 갈래 세션을 만들어(forkSession, upToMessageId) 그 세션으로 이어 갑니다. 원래 세션은 그대로 남습니다.
 //   그 말이 세션의 첫 말이면 다음 요청을 새 세션으로 시작합니다.
@@ -8,6 +9,7 @@
 function bad(message) {
   const e = new Error(message);
   e.friendly = true;
+  e.local = true;
   return e;
 }
 
@@ -19,10 +21,10 @@ function bad(message) {
 export function rewindPlan(entries, entryId) {
   const list = Array.isArray(entries) ? entries : [];
   const i = list.findIndex((e) => e?.id === entryId);
-  if (i < 0) throw bad('그 말을 찾지 못했어요.');
+  if (i < 0) throw bad(t('main.rewind.couldntFindMessage'));
   const target = list[i];
   const rewind = list.slice(i + 1).find((e) => e?.rewind?.me === entryId)?.rewind;
-  if (target.type !== 'me' || target.rewound || !rewind?.ref || !rewind?.sid) throw bad('이 말부터는 다시 할 수 없어요.');
+  if (target.type !== 'me' || target.rewound || !rewind?.ref || !rewind?.sid) throw bad(t('main.rewind.cantGoBackMessage'));
   const after = list.slice(i);
   const undos = after.filter((e) => e.undo?.id && !e.undo.done).map((e) => ({ entryId: e.id, id: e.undo.id, files: (e.undo.files || []).length, legacy: e.undo.version !== 2 })).reverse();
   return { target, rewind, ids: after.map((e) => e.id), undos };
@@ -58,4 +60,4 @@ export function claudeForkPoint(messages, ref) {
   return prev ? { upTo: prev } : null;
 }
 
-export const REWOUND_LINE = (text) => `‘${String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40) || '선택한 말'}’부터 다시 시작해요. 그 아래 기록은 에이전트가 기억하지 않아요.`;
+export const REWOUND_LINE = (text) => t('main.rewind.restartFrom', { text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40) || t('main.rewind.selectedMessage') });

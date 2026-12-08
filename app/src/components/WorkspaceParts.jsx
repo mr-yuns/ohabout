@@ -5,8 +5,9 @@ import { BusyButton, Icon, Tip } from '../ui.jsx';
 import { fileSize } from '../lib/format.js';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { pathParts } from '../lib/pathParts.js';
-import { WS_TEXT, headNotes, openButtons, openHint, openedText } from '../../core/workspaceText.mjs';
-import { FLOW_START_TEXT, memoryNoticeOf, sharedNoticeOf } from '../../core/flowStart.mjs';
+import { useT } from '../lib/i18n.jsx';
+import { headNotes, openButtons, openHint, openedText, wsText } from '../../core/workspaceText.mjs';
+import { flowStartText, memoryNoticeOf, sharedNoticeOf } from '../../core/flowStart.mjs';
 import './workspace.css';
 
 /** 이 방 작업 공간 정보(메인 ws:info). 방·일이 바뀌거나 메인이 알리면 다시 읽어요. null = 아직 읽는 중. */
@@ -30,16 +31,17 @@ export function useWorkspace(roomId, working) {
  */
 // dm: 작업 공간이 있는 방의 종류(room.dm): 안내 줄의 "이 채널의"/"이 다이렉트 메시지의"(core/roomTerms.mjs)
 export function WorkspaceHead({ ws, pick = null, dm = null }) {
+  const { t } = useT();
   if (!ws?.has) return null;
   const folder = pathParts(ws.folder || '');
   const chips = [
-    { key: 'folder', icon: <Icon.Folder size={12} />, text: folder.base || ws.folder, full: ws.folder, label: WS_TEXT.folderChip },
-    ...(ws.mode === 'worktree' ? [{ key: 'branch', icon: <Icon.Split size={12} />, text: ws.branch, full: `${ws.branch}\n${WS_TEXT.branchHelp}`, label: WS_TEXT.branchChip }] : [{ key: 'direct', text: WS_TEXT.directChip, full: WS_TEXT.directHelp, label: WS_TEXT.directChip }]),
-    ...(ws.platform ? [{ key: 'platform', text: shortAiName(ws.platform) || ws.platform, full: shortAiName(ws.platform) || ws.platform, label: WS_TEXT.platformChip }] : []),
-    { key: 'size', text: ws.sizing ? WS_TEXT.sizing : `${fileSize(ws.bytes || 0)}${ws.more ? '+' : ''}`, full: ws.sizing ? WS_TEXT.sizingHelp : WS_TEXT.sizeHelp, label: WS_TEXT.sizeChip },
+    { key: 'folder', icon: <Icon.Folder size={12} />, text: folder.base || ws.folder, full: ws.folder, label: wsText(t).folderChip },
+    ...(ws.mode === 'worktree' ? [{ key: 'branch', icon: <Icon.Split size={12} />, text: ws.branch, full: `${ws.branch}\n${wsText(t).branchHelp}`, label: wsText(t).branchChip }] : [{ key: 'direct', text: wsText(t).directChip, full: wsText(t).directHelp, label: wsText(t).directChip }]),
+    ...(ws.platform ? [{ key: 'platform', text: shortAiName(ws.platform) || ws.platform, full: shortAiName(ws.platform) || ws.platform, label: wsText(t).platformChip }] : []),
+    { key: 'size', text: ws.sizing ? wsText(t).sizing : `${fileSize(ws.bytes || 0)}${ws.more ? '+' : ''}`, full: ws.sizing ? wsText(t).sizingHelp : wsText(t).sizeHelp, label: wsText(t).sizeChip },
   ];
   return (
-    <div className="ws-head" role="group" aria-label={WS_TEXT.headLabel}>
+    <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
       {chips.map((c) => (c.key === 'platform' && pick && Array.isArray(ws.platforms)
         ? <React.Fragment key={c.key}>{pick}</React.Fragment>
         : (
@@ -47,7 +49,7 @@ export function WorkspaceHead({ ws, pick = null, dm = null }) {
             <span className={`ws-chip ws-chip-${c.key}`} tabIndex={0} aria-label={`${c.label} ${c.text}`} aria-describedby={id}>{c.icon}<span className="ws-chip-text">{c.text}</span></span>
           )}</Tip>
         )))}
-      {headNotes(ws, dm).map((n) => <p key={n.text} className={`ws-note${n.warn ? ' warn' : ''}`} role={n.warn ? 'status' : 'note'}>{n.text}</p>)}
+      {headNotes(ws, dm, t).map((n) => <p key={n.text} className={`ws-note${n.warn ? ' warn' : ''}`} role={n.warn ? 'status' : 'note'}>{n.text}</p>)}
     </div>
   );
 }
@@ -57,6 +59,7 @@ export function WorkspaceHead({ ws, pick = null, dm = null }) {
  * 폰(WorkspaceScreen.jsx SharedNotice)과 같은 글(core/flowStart.mjs).
  */
 export function SharedNotice({ ws, roomId, onClosed }) {
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   if (!ws?.sharedNotice) return null;
   const close = async () => {
@@ -67,9 +70,9 @@ export function SharedNotice({ ws, roomId, onClosed }) {
   return (
     <div className="ws-alert" role="note">
       <Icon.Info size={14} />
-      <p>{sharedNoticeOf(ws.sharedNotice)}</p>
+      <p>{sharedNoticeOf(ws.sharedNotice, t)}</p>
       <div className="ws-alert-actions">
-        <button type="button" className="btn sm text" disabled={busy} onClick={close}>{FLOW_START_TEXT.sharedNoticeClose}</button>
+        <button type="button" className="btn sm text" disabled={busy} onClick={close}>{flowStartText(t).sharedNoticeClose}</button>
       </div>
     </div>
   );
@@ -80,6 +83,7 @@ export function SharedNotice({ ws, roomId, onClosed }) {
  * 표시가 있는 동안 흐름 차례는 남의 글 차례로 봐요(확인 카드·좁은 범위·결과 확인). 폰(WorkspaceScreen.jsx MemoryNotice)과 같은 글.
  */
 export function MemoryNotice({ ws, roomId, onChanged }) {
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   if (!ws?.memoryTaint) return null;
   const ok = async () => {
@@ -90,10 +94,10 @@ export function MemoryNotice({ ws, roomId, onChanged }) {
   return (
     <div className="ws-alert" role="note">
       <Icon.Info size={14} />
-      <p>{memoryNoticeOf(ws.memoryTaint)}</p>
+      <p>{memoryNoticeOf(ws.memoryTaint, t)}</p>
       <div className="ws-alert-actions">
-        <BusyButton className="btn sm text" onClick={() => window.room.wsMemoryReveal(roomId).catch(() => {})}>{FLOW_START_TEXT.memoryOpen}</BusyButton>
-        <BusyButton className="btn sm text" busy={busy} onClick={ok}>{FLOW_START_TEXT.memoryOk}</BusyButton>
+        <BusyButton className="btn sm text" onClick={() => window.room.wsMemoryReveal(roomId).catch(() => {})}>{flowStartText(t).memoryOpen}</BusyButton>
+        <BusyButton className="btn sm text" busy={busy} onClick={ok}>{flowStartText(t).memoryOk}</BusyButton>
       </div>
     </div>
   );
@@ -104,9 +108,10 @@ export function MemoryNotice({ ws, roomId, onChanged }) {
  * 차례는 같은 세션 알림 → 작업 기억 알림(폰 WorkspaceScreen.jsx WorkspaceNotes 와 같음). 둘 다 없으면 그리지 않아요.
  */
 export function WorkspaceNotes({ ws, roomId, onChanged }) {
+  const { t } = useT();
   if (!ws?.sharedNotice && !ws?.memoryTaint) return null;
   return (
-    <div className="ws-alerts" role="group" aria-label="작업 공간 알림">
+    <div className="ws-alerts" role="group" aria-label={t('workspace.alerts')}>
       <SharedNotice ws={ws} roomId={roomId} onClosed={onChanged} />
       <MemoryNotice ws={ws} roomId={roomId} onChanged={onChanged} />
     </div>
@@ -118,29 +123,30 @@ export function WorkspaceNotes({ ws, roomId, onChanged }) {
  * 폴더가 없으면 먼저 폴더를 골라요(onPick). 작업 공간은 이 단추로만 생겨요(봇 호출·패널 열기로는 생기지 않음).
  */
 export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onToast }) {
+  const { t } = useT();
   const [busy, setBusy] = useState('');
   if (!ws || ws.has) return null;
-  if (!ws.available) return <div className="ws-open"><p className="hint">{WS_TEXT.unavailable}</p></div>;
+  if (!ws.available) return <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div>;
   const open = async (carry, key) => {
     if (busy) return;
     setBusy(key);
     try {
       if (needFolder) { const picked = await onPick?.(); if (!picked) return; }
       const next = await window.room.wsOpen(roomId, carry);
-      if (!next?.cancelled) onToast?.(openedText(next)); // 넘겨받기 확인 창에서 [취소]
+      if (!next?.cancelled) onToast?.(openedText(next, t)); // 넘겨받기 확인 창에서 [취소]
     } catch (e) {
-      onToast?.(e?.message || WS_TEXT.openFailed, null, 'error');
+      onToast?.(e?.message || wsText(t).openFailed, null, 'error');
     } finally {
       setBusy('');
     }
   };
   return (
     <div className="ws-open">
-      {ws.carry && <p className="ws-open-text">{WS_TEXT.carryText}</p>}
-      <p className="hint">{openHint(ws, { needFolder })}</p>
+      {ws.carry && <p className="ws-open-text">{wsText(t).carryText}</p>}
+      <p className="hint">{openHint(ws, { needFolder }, t)}</p>
       {!archived && (
         <div className="ws-open-actions">
-          {openButtons(ws).map((b) => (
+          {openButtons(ws, t).map((b) => (
             <BusyButton key={b.label} className={`btn sm${b.primary ? ' primary' : ''}`} busy={busy === b.label} disabled={!!busy && busy !== b.label} onClick={() => open(b.carry, b.label)}>{b.label}</BusyButton>
           ))}
         </div>

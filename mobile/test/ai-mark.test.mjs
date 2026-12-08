@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
@@ -81,7 +82,8 @@ test('봇 아바타 모양: 둥근 네모(25%)에 보라 덮어쓰기 없음, �
   const room = read('ui/room.css');
   assert.match(room, /\.room-screen \.msg \.avatar\.md\.ai \{ font-size: 12px; \}/);
   assert.match(room, /\.room-screen \.msg-role::after \{ content: '·';/);
-  assert.match(read('ui/parts.jsx'), /: ai \? '봇' :/);
+  assert.match(read('ui/parts.jsx'), /ai \? t\('chat\.msg\.bot'\) :/);
+  assert.equal(ko('chat.msg.bot'), '봇');
 });
 
 test('판정 요청 카드: 바로 앞 글이 그 요청의 봇 답(afterDraft)일 때만 머리(아바타·이름)를 빼고, 아니면 머리를 보여요', async () => {

@@ -1,16 +1,11 @@
-export const REPORT_REASONS = {
-  harassment: '괴롭힘·위협',
-  spam: '스팸·사기',
-  privacy: '개인정보 노출',
-  other: '기타',
-};
+import { tTable } from './tTable.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
+import { messageText } from '../../core/l10n.mjs';
 
-export const REPORT_STATES = {
-  new: '접수',
-  reviewing: '검토 중',
-  resolved: '처리 완료',
-  dismissed: '조치 없이 종료',
-};
+// 이름표는 읽을 때 번역해요(언어를 바꾸면 바로 따라감).
+export const REPORT_REASONS = tTable('report.reason', ['harassment', 'spam', 'privacy', 'other']);
+
+export const REPORT_STATES = tTable('report.state', ['new', 'reviewing', 'resolved', 'dismissed']);
 
 export const REPORT_EXCERPT_MAX = 1000;
 export const REPORT_NOTE_MAX = 2000;
@@ -22,9 +17,11 @@ export function mayReportMessage(message, me) {
     !message.deleted && !message.authorDeleted && !message.locked && !message.pending && message.kind !== 'system';
 }
 
-export function messageReport(message, roomId) {
+// text: [메시지 글 가져오기]가 발췌에 넣는 글. 신고하는 사람이 본 글 그대로예요(번역 칸·게임 줄은 그 사람 언어, core/l10n.mjs).
+// 번역 칸은 풀 때 잠긴 text 와 맞는 것만 남으므로(l10nMatches) 본 글과 잠긴 글은 같은 말이에요. 신고 양식에 잠긴 글을 따로 실을 칸은 없어요.
+export function messageReport(message, roomId, tr = tNow) {
   return {
     kind: 'message', targetUserId: message.authorId, roomId, messageId: message.id, bodyRev: message.bodyRev,
-    name: message.authorName, text: message.body || '',
+    name: message.authorName, text: messageText(message, tr) || '',
   };
 }

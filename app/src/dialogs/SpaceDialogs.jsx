@@ -3,13 +3,16 @@ import { Avatar, BusyButton, Confirm, Field, Icon, LoadingText, Modal } from '..
 import { UserSearch } from './RoomDialogs.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { canSaveSpace, changeSpaceField, receiveSpaceEdits, resolveSpaceField, saveSpaceSettings, spaceEdit, spaceFieldLabels } from '../lib/spaceSave.js';
-import { defaultStageList, spaceStages, stagesProblem } from '../lib/stages.js';
+import { defaultStageList, roleLabel, spaceStages, stageLabelOf, stagesProblem } from '../lib/stages.js';
 import StageEditor from '../components/StageEditor.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { shownName } from '../../core/displayNames.mjs';
 
 const api = (...args) => window.room.api(...args);
 
 // 공간 만들기(서버 관리자). 만든 사람이 첫 공간 관리자가 됩니다.
 export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = null, user = null }) {
+  const { t } = useT();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [project, setProject] = useState(false);
@@ -21,7 +24,7 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = nul
   const memberIds = selectedMembers.map(({ id }) => id);
   async function submit() {
     if (running.current || !name.trim()) return;
-    if (parentId && !parent?.canManage) { setError('상위 워크스페이스를 관리할 권한이 없어요.'); return; }
+    if (parentId && !parent?.canManage) { setError(t('space.dlg.noParentRight')); return; }
     running.current = true;
     setBusy(true);
     setError('');
@@ -41,25 +44,25 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = nul
     }
   }
   return (
-    <Modal lockOutside lockEscape={!!(name.trim() || description.trim())} title={parent ? `‘${parent.name}’ 하위 워크스페이스` : '새 워크스페이스'} size="sm" onClose={onClose} foot={(
+    <Modal lockOutside lockEscape={!!(name.trim() || description.trim())} title={parent ? t('space.dlg.subOf', { name: parent.name }) : t('space.dlg.new')} size="sm" onClose={onClose} foot={(
       <>
-        <button className="btn text" onClick={onClose}>취소</button>
-        <BusyButton className="btn primary" busy={busy} busyText="만드는 중" disabled={!name.trim()} onClick={submit}>만들기</BusyButton>
+        <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} busyText={t('space.dlg.creating')} disabled={!name.trim()} onClick={submit}>{t('space.dlg.create')}</BusyButton>
       </>
     )}>
-      <Field label="워크스페이스 이름" htmlFor="space-name">
-        <input id="space-name" className="input" autoFocus value={name} maxLength={30} placeholder="예: 플랫폼팀" onChange={(e) => setName(e.target.value)}
+      <Field label={t('space.dlg.nameLabel')} htmlFor="space-name">
+        <input id="space-name" className="input" autoFocus value={name} maxLength={30} placeholder={t('space.dlg.namePh')} onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && submit()} />
       </Field>
-      <Field label="설명" htmlFor="space-desc" optional>
+      <Field label={t('space.dlg.descLabel')} htmlFor="space-desc" optional>
         <input id="space-desc" className="input" value={description} maxLength={200} onChange={(e) => setDescription(e.target.value)} />
       </Field>
-      {parent && <p className="hint">상위 워크스페이스 · {parent.name}</p>}
-      {parent && <label className="check-line"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} /> 여러 회사가 참여하는 프로젝트 워크스페이스</label>}
+      {parent && <p className="hint">{t('space.dlg.parent', { name: parent.name })}</p>}
+      {parent && <label className="check-line"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} />{t('space.dlg.projectCheck')}</label>}
       {/* 선택 칸 표기는 모든 창에서 Field optional(라벨 옆 "(선택)") 하나로 */}
-      <Field label="초기 구성원" optional>
-        <UserSearch exclude={[user?.id, ...memberIds].filter(Boolean)} spaceId={parent && project ? spaces.find((s) => s.isDefault)?.id : undefined} autoFocus={false} placeholder="이름이나 이메일로 검색해서 추가" renderAction={(person) => <button type="button" className="btn sm" onClick={() => setSelectedMembers((rows) => rows.some((row) => row.id === person.id) ? rows : [...rows, person])}>추가</button>} />
-        {selectedMembers.map((person) => <button key={person.id} type="button" className="btn sm" aria-label={`${person.name} 구성원 빼기`} onClick={() => setSelectedMembers((rows) => rows.filter((row) => row.id !== person.id))}>{person.name} <Icon.Close size={12} /></button>)}
+      <Field label={t('space.dlg.initialMembers')} optional>
+        <UserSearch exclude={[user?.id, ...memberIds].filter(Boolean)} spaceId={parent && project ? spaces.find((s) => s.isDefault)?.id : undefined} autoFocus={false} placeholder={t('space.dlg.searchAdd')} renderAction={(person) => <button type="button" className="btn sm" onClick={() => setSelectedMembers((rows) => rows.some((row) => row.id === person.id) ? rows : [...rows, person])}>{t('space.dlg.add')}</button>} />
+        {selectedMembers.map((person) => <button key={person.id} type="button" className="btn sm" aria-label={t('space.dlg.removeMember', { name: person.name })} onClick={() => setSelectedMembers((rows) => rows.filter((row) => row.id !== person.id))}>{person.name} <Icon.Close size={12} /></button>)}
       </Field>
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
     </Modal>
@@ -69,6 +72,7 @@ export function NewSpaceDialog({ onClose, onCreated, spaces = [], parentId = nul
 // 공간 설정·구성원 관리. 공간 관리자(와 서버 관리자)는 이름·설명을 고치고 구성원을 넣고 빼고 공간 관리자를 지정합니다.
 // 그 밖의 구성원에게는 구성원 목록과 "공간 나가기"만 보입니다. 전체 공간은 보기만 합니다.
 export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToast, onChanged, onLeaving, onLeaveFailed, onLeft }) {
+  const { t } = useT();
   const [members, setMembers] = useState(null);
   const [memberError, setMemberError] = useState('');
   const memberRead = useRef(0);
@@ -99,7 +103,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
     setError('');
     try {
       await api('POST', `/api/rooms/${r.id}/reopen`, {});
-      onToast?.(`‘${r.title}’ 채널을 다시 열었어요. 채널 목록에서 볼 수 있어요.`);
+      onToast?.(t('space.dlg.reopened', { title: r.title }));
       await loadOrphans();
       onChanged?.();
     } catch (e) {
@@ -156,7 +160,7 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
       await saveSpaceSettings(space, patch, api, () => saveLock.current);
       if (!saveLock.current) return;
       onChanged?.();
-      onToast?.('워크스페이스 정보를 수정했어요.');
+      onToast?.(t('space.dlg.updated'));
       onClose();
     } catch (e) {
       if (!saveLock.current) return;
@@ -184,14 +188,14 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
         onLeaving?.();
         await api('DELETE', `/api/spaces/${space.id}/members/${user.id}`);
         setAsk(null);
-        onToast?.(`‘${space.name}’ 워크스페이스에서 나갔어요.`);
+        onToast?.(t('space.dlg.left', { name: space.name }));
         await onLeft?.();
       } else {
         // 방이 남아 있으면 서버가 한 번 더 확인을 받습니다.
         onLeaving?.();
         await api('POST', `/api/spaces/${space.id}/delete`, { confirm: a.type === 'deleteRooms' });
         setAsk(null);
-        onToast?.(`‘${space.name}’ 워크스페이스를 삭제했어요. 설정 › 사용자 관리에서 되살릴 수 있어요.`);
+        onToast?.(t('space.dlg.deleted', { name: space.name }));
         await onLeft?.();
       }
     } catch (e) {
@@ -204,32 +208,34 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
   }
 
   const desc = space.isDefault || manage ? undefined : space.description || undefined;
+  // 회사 기본 워크스페이스는 그 회사 사람이 나갈 수 없어요(서버도 막음). 다른 회사에서 초대받은 사람은 나갈 수 있어요.
+  const homeLocked = !!space.orgHome && !!space.org && String(user.email || '').toLowerCase().endsWith(`@${space.org}`);
   return (
     <>
       {/* 저장하는 동안에는 ×·[취소]로 닫지 않습니다(저장이 끝났는지 모른 채 창이 사라지지 않게). */}
-      <Modal lockOutside lockEscape={dirty || stagesDirty || saving} title={settings ? '워크스페이스 설정·구성원 관리' : `${space.name} 구성원`} desc={desc} onClose={saving ? undefined : onClose} foot={(
+      <Modal lockOutside lockEscape={dirty || stagesDirty || saving} title={settings ? t('space.dlg.settingsTitle') : t('space.dlg.membersTitle', { name: space.name })} desc={desc} onClose={saving ? undefined : onClose} foot={(
         <>
-          {!space.isDefault && (space.canDelete ?? user.isAdmin) && <button className="btn text danger-text" onClick={() => setAsk({ type: 'delete' })}>워크스페이스 삭제</button>}
-          {!space.isDefault && members?.some((m) => m.id === user.id) && <button className="btn text" disabled={lastAdmin} aria-describedby={lastAdmin ? 'space-last-admin' : undefined} onClick={() => setAsk({ type: 'leave' })}>워크스페이스 나가기</button>}
+          {!space.isDefault && (space.canDelete ?? user.isAdmin) && <button className="btn text danger-text" onClick={() => setAsk({ type: 'delete' })}>{t('space.dlg.delete')}</button>}
+          {!space.isDefault && !homeLocked && members?.some((m) => m.id === user.id) && <button className="btn text" disabled={lastAdmin} aria-describedby={lastAdmin ? 'space-last-admin' : undefined} onClick={() => setAsk({ type: 'leave' })}>{t('space.dlg.leave')}</button>}
           <span className="foot-gap" />
           {settings
-            ? (<><button className="btn text" disabled={saving} onClick={onClose}>취소</button><BusyButton className="btn primary" busyText="저장하는 중" disabled={!canSave} onClick={saveAll}>저장</BusyButton></>)
-            : <button className="btn" data-autofocus onClick={onClose}>닫기</button>}
+            ? (<><button className="btn text" disabled={saving} onClick={onClose}>{t('common.cancel')}</button><BusyButton className="btn primary" busyText={t('space.dlg.saving')} disabled={!canSave} onClick={saveAll}>{t('common.save')}</BusyButton></>)
+            : <button className="btn" data-autofocus onClick={onClose}>{t('common.close')}</button>}
         </>
       )}>
         <fieldset disabled={saving} style={{ display: 'contents' }}>
         {mayEditInfo && (
           <>
-            <Field label="워크스페이스 이름" htmlFor="space-edit-name">
+            <Field label={t('space.dlg.nameLabel')} htmlFor="space-edit-name">
               <input id="space-edit-name" className="input" value={name} maxLength={30} onChange={(e) => changeField('name', e.target.value)} />
             </Field>
-            <Field label="설명" htmlFor="space-edit-desc" optional>
+            <Field label={t('space.dlg.descLabel')} htmlFor="space-edit-desc" optional>
               <input id="space-edit-desc" className="input" value={description} maxLength={200} onChange={(e) => changeField('description', e.target.value)} />
             </Field>
           </>
         )}
         {mayEditStages && (
-          <Field label="새 채널의 기본 진행 단계">
+          <Field label={t('space.dlg.defaultStages')}>
             <StageEditor value={stages} onChange={(value) => changeField('defaultStages', value)} defaults={defaultStageList()} />
           </Field>
         )}
@@ -237,44 +243,44 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
         {conflicts.map(field => {
           const label = spaceFieldLabels[field];
           const display = value => field === 'defaultStages'
-            ? value.map(s => `${s.label}${s.roles?.length ? ` (${s.roles.join('·')})` : ''}`).join(' → ') : value || '(비어 있음)';
-          return <div className="flow-task-conflict" key={field} role="group" aria-label={label + ' 충돌 해결'}>
-            <b>다른 관리자가 {label} 항목을 수정했어요.</b>
-            <span className="flow-task-conflict-value">내 수정 · {display(values[field])}</span>
-            <button type="button" className="btn sm" onClick={() => setEdits(prev => resolveSpaceField(prev, latest, field, true))}>내 수정 사용</button>
-            <span className="flow-task-conflict-value">최신 저장본 · {display(field === 'defaultStages' ? spaceStages(latest) : latest[field])}</span>
-            <button type="button" className="btn sm" onClick={() => setEdits(prev => resolveSpaceField(prev, latest, field, false))}>최신 저장본 사용</button>
+            ? value.map(s => `${stageLabelOf(s, t)}${s.roles?.length ? ` (${s.roles.map(r => roleLabel(r, t)).join('·')})` : ''}`).join(' → ') : value || t('space.dlg.empty');
+          return <div className="flow-task-conflict" key={field} role="group" aria-label={t('space.dlg.conflictAria', { label })}>
+            <b>{t('space.dlg.conflictBy', { label })}</b>
+            <span className="flow-task-conflict-value">{t('space.dlg.mine', { value: display(values[field]) })}</span>
+            <button type="button" className="btn sm" onClick={() => setEdits(prev => resolveSpaceField(prev, latest, field, true))}>{t('space.dlg.useMine')}</button>
+            <span className="flow-task-conflict-value">{t('space.dlg.latest', { value: display(field === 'defaultStages' ? spaceStages(latest) : latest[field]) })}</span>
+            <button type="button" className="btn sm" onClick={() => setEdits(prev => resolveSpaceField(prev, latest, field, false))}>{t('space.dlg.useLatest')}</button>
           </div>;
         })}
-        <div className="mini-label space-members-head">구성원 <span>{members ? `${members.filter((m) => !m.disabled).length}명` : ''}</span></div>
+        <div className="mini-label space-members-head">{t('space.dlg.members')} <span>{members ? t('space.menu.members', { n: members.filter((m) => !m.disabled).length }) : ''}</span></div>
         {/* 구성원을 넣는 일은 이 공간의 공간 관리자만 합니다. 서버 관리자여도 공간 관리자가 아니면 넣을 수 없습니다(공간의 대화는 구성원만 읽음). */}
-        {manage && !space.isAdmin && <p className="hint">{sentenceLines('구성원은 워크스페이스 관리자만 추가할 수 있어요.')}</p>}
+        {manage && !space.isAdmin && <p className="hint">{sentenceLines(t('space.dlg.adminOnly'))}</p>}
         {manage && space.isAdmin && (adding
           ? (
             <div className="space-add">
-              <UserSearch refreshKey={members} exclude={space.memberIds} autoFocus placeholder="이름이나 이메일" source={(q) => `/api/spaces/${space.id}/candidates?q=${encodeURIComponent(q)}`}
-                emptyText="가입한 사람이 모두 이 워크스페이스에 있어요." renderAction={(u) => <BusyButton className="btn sm" onClick={() => add(u)}>추가</BusyButton>} />
-              <button className="btn text sm" onClick={() => setAdding(false)}>검색 닫기</button>
+              <UserSearch refreshKey={members} exclude={space.memberIds} autoFocus placeholder={t('space.dlg.nameOrEmail')} source={(q) => `/api/spaces/${space.id}/candidates?q=${encodeURIComponent(q)}`}
+                emptyText={t('space.dlg.allInside')} renderAction={(u) => <BusyButton className="btn sm" onClick={() => add(u)}>{t('space.dlg.add')}</BusyButton>} />
+              <button className="btn text sm" onClick={() => setAdding(false)}>{t('space.dlg.closeSearch')}</button>
             </div>
           )
-          : <button type="button" className="quiet-row boxed" onClick={() => setAdding(true)}><Icon.PersonAdd size={16} />가입한 사람 검색해서 추가</button>)}
-        {!space.isDefault && lastAdmin && <p className="hint" id="space-last-admin">나가려면 다른 구성원을 먼저 관리자로 지정해 주세요.</p>}
-        {memberError && <div className="error-text" role="alert">{memberError} <BusyButton className="link-btn" onClick={load}>다시 시도</BusyButton></div>}
+          : <button type="button" className="quiet-row boxed" onClick={() => setAdding(true)}><Icon.PersonAdd size={16} />{t('space.dlg.searchSignedUp')}</button>)}
+        {!space.isDefault && lastAdmin && <p className="hint" id="space-last-admin">{t('space.dlg.lastAdmin')}</p>}
+        {memberError && <div className="error-text" role="alert">{memberError} <BusyButton className="link-btn" onClick={load}>{t('common.retry')}</BusyButton></div>}
         {!members && !memberError && <p className="hint"><LoadingText /></p>}
         <ul className="user-list space-members">
           {(members || []).map((m) => (
             <li key={m.id}>
               <span className="avatar-wrap"><Avatar id={m.id} name={m.name} />{online?.has(m.id) && <i className="presence" />}</span>
               <span className="member-text">
-                <span className="member-name">{m.name}{m.id === user.id && <span className="me-tag">나</span>}{m.spaceAdmin && <span className="me-tag">워크스페이스 관리자</span>}{m.disabled && <span className="me-tag" title="사용이 중지된 계정이에요.">사용 중지</span>}{m.hidden && <span className="me-tag" title="구성원 목록과 사람 검색에서 숨긴 계정이에요. 관리하는 사람에게만 보여요.">숨김</span>}{m.selfHidden && <span className="me-tag" title="본인이 구성원 목록과 사람 검색에서 숨었어요. 관리하는 사람에게만 보여요.">본인이 숨김</span>}</span>
+                <span className="member-name">{m.name}{m.id === user.id && <span className="me-tag">{t('room.info.me')}</span>}{m.spaceAdmin && <span className="me-tag">{t('space.dlg.spaceAdmin')}</span>}{m.disabled && <span className="me-tag" title={t('space.dlg.disabledTip')}>{t('room.people.disabled')}</span>}{m.hidden && <span className="me-tag" title={t('space.dlg.hiddenTip')}>{t('space.dlg.hidden')}</span>}{m.selfHidden && <span className="me-tag" title={t('space.dlg.selfHiddenTip')}>{t('space.dlg.selfHidden')}</span>}</span>
                 <span className="member-sub">{[m.title, m.email].filter(Boolean).join(' · ')}</span>
               </span>
               {manage && (
                 <span className="space-row-actions">
                   {m.spaceAdmin
-                    ? <BusyButton key="revoke-admin" className="btn text sm" disabled={!m.disabled && admins <= 1} title={!m.disabled && admins <= 1 ? '워크스페이스 관리자가 한 명은 있어야 해요.' : '워크스페이스 관리자에서 내려요.'} onClick={() => setAdmin(m, false)}>관리자 해제</BusyButton>
-                    : !m.disabled && <BusyButton key="grant-admin" className="btn text sm" title="구성원을 추가하고 내보내고 워크스페이스 정보를 수정할 수 있게 해요." onClick={() => setAdmin(m, true)}>관리자로 지정</BusyButton>}
-                  {m.id !== user.id && <button className="btn text sm" disabled={m.spaceAdmin && !m.disabled && admins <= 1} onClick={() => setAsk({ type: 'remove', m })}>내보내기</button>}
+                    ? <BusyButton key="revoke-admin" className="btn text sm" disabled={!m.disabled && admins <= 1} title={!m.disabled && admins <= 1 ? t('space.dlg.needOneAdmin') : t('space.dlg.demoteTip')} onClick={() => setAdmin(m, false)}>{t('space.dlg.revokeAdmin')}</BusyButton>
+                    : !m.disabled && <BusyButton key="grant-admin" className="btn text sm" title={t('space.dlg.grantTip')} onClick={() => setAdmin(m, true)}>{t('space.dlg.grantAdmin')}</BusyButton>}
+                  {m.id !== user.id && <button className="btn text sm" disabled={m.spaceAdmin && !m.disabled && admins <= 1} onClick={() => setAsk({ type: 'remove', m })}>{t('space.dlg.kick')}</button>}
                 </span>
               )}
             </li>
@@ -282,34 +288,34 @@ export function SpaceSettingsDialog({ space, user, online, fresh, onClose, onToa
         </ul>
         {orphans.length > 0 && (
           <>
-            <div className="mini-label space-orphans-head">구성원이 없는 채널 <span>{orphans.length}개</span></div>
+            <div className="mini-label space-orphans-head">{t('space.dlg.orphans')} <span>{t('space.dlg.orphanCount', { n: orphans.length })}</span></div>
             <ul className="user-list space-members">
               {orphans.map((r) => (
                 <li key={r.id}>
                   <span className="member-text">
                     <span className="member-name">{r.title}</span>
-                    <span className="member-sub">{`${r.createdByName} 님이 만든 채널${r.archived ? ' · 보관됨' : ''}`}</span>
+                    <span className="member-sub">{`${t('space.dlg.createdBy', { name: shownName(r.createdByName, t) })}${r.archived ? t('space.dlg.archivedSuffix') : ''}`}</span>
                   </span>
-                  <BusyButton className="btn sm" onClick={() => reopen(r)}>다시 열기</BusyButton>
+                  <BusyButton className="btn sm" onClick={() => reopen(r)}>{t('space.dlg.reopen')}</BusyButton>
                 </li>
               ))}
             </ul>
-            <p className="hint">{sentenceLines(`구성원이 모두 나간 채널이에요. 다시 열면 내가 구성원이 돼요.${orphans.some((r) => r.createdBy !== user.id) ? ' 감사 기록에 남아요.' : ''}`)}</p>
+            <p className="hint">{sentenceLines(`${t('space.dlg.orphanHint')}${orphans.some((r) => r.createdBy !== user.id) ? t('space.dlg.audited') : ''}`)}</p>
           </>
         )}
         {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
       </Modal>
       {ask?.type === 'remove' && canRemoveTarget && (
-        <Confirm title={`${removeTarget.name} 님을 이 워크스페이스에서 내보낼까요? 채널과 다이렉트 메시지에서도 함께 나가요.`} onClose={() => setAsk(null)} onConfirm={confirmAsk} />
+        <Confirm title={t('space.dlg.askKick', { name: removeTarget.name })} onClose={() => setAsk(null)} onConfirm={confirmAsk} />
       )}
       {ask?.type === 'leave' && (
-        <Confirm title={`‘${space.name}’ 워크스페이스에서 나갈까요? 관리자가 추가해야 다시 들어와요.`} onClose={() => setAsk(null)} onConfirm={confirmAsk} />
+        <Confirm title={t('space.dlg.askLeave', { name: space.name })} onClose={() => setAsk(null)} onConfirm={confirmAsk} />
       )}
       {ask?.type === 'delete' && (
-        <Confirm title={`‘${space.name}’ 워크스페이스를 삭제할까요? 구성원 모두 볼 수 없게 돼요. 설정 › 사용자 관리에서 되살릴 수 있어요.`} onClose={() => setAsk(null)} onConfirm={confirmAsk} />
+        <Confirm title={t('space.dlg.askDelete', { name: space.name })} onClose={() => setAsk(null)} onConfirm={confirmAsk} />
       )}
       {ask?.type === 'deleteRooms' && (
-        <Confirm title={`그래도 삭제할까요? ${ask.message}`} onClose={() => setAsk(null)} onConfirm={confirmAsk} />
+        <Confirm title={t('space.dlg.askAgain', { message: ask.message })} onClose={() => setAsk(null)} onConfirm={confirmAsk} />
       )}
     </>
   );

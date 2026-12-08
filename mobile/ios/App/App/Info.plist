@@ -7,7 +7,12 @@
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>ko</string>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ko</string>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>ohabout</string>
 	<key>CFBundleExecutable</key>
@@ -36,9 +41,9 @@
 		</dict>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>채팅에 올릴 사진을 찍을 때 카메라를 써요.</string>
+	<string>The camera is used when you take a photo to send in a channel or direct message.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>채팅에 올릴 사진을 고를 때 사진 보관함을 열어요.</string>
+	<string>Your photo library opens when you choose a photo to send in a channel or direct message.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

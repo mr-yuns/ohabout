@@ -312,6 +312,7 @@ test('부르기: 주인이 이은 계정으로 @슬러그 핸들 → 대기열(�
   assert.equal(item.askerId, ID.me);
   assert.equal(item.ext.thread, 'github:owner/api#42');
   assert.equal(item.ext.label, 'owner/api#42');
+  assert.equal(item.ext.l10n, undefined, '낱말 없는 이름표(#번호)는 다시 그릴 재료가 없어요');
   const p = openPayload(item);
   assert.match(p.text, /MARK-CALL-1/);
   assert.equal(p.kind, 'call');
@@ -444,6 +445,41 @@ test('이벤트 규칙: 묶음·저장소, 내 행동은 깨우지 않되 CI 결
   await deliver('pull_request', P.pr({ sender: lee, installation: INST(), number: 63, head: 'ohabout/sb7-fix' }));
   await deliver('pull_request', P.pr({ sender: lee, installation: INST(), repo: 'owner/web', priv: false, number: 64 }));
   assert.equal((await drain()).length, 0, '초안·봇 브랜치·고르지 않은 저장소');
+});
+
+test('태그 이벤트: 답할 곳 이름표에 보는 사람 언어로 다시 그릴 재료(ref.l10n)를 실어요', async () => {
+  const t = await call('POST', `/api/svc-bots/${ID.bot}/triggers`, { kind: 'github', events: { groups: ['push'], repos: ['owner/api'] }, targetRoom: room }, T.me);
+  assert.equal(t.status, 200, JSON.stringify(t.error));
+  await deliver('push', { ref: 'refs/tags/v1.2', after: 'a'.repeat(40), installation: { id: INST() }, repository: P.repo(), sender: lee, compare: 'https://github.com/owner/api/compare/v1.2' });
+  const [item] = await drain();
+  assert.equal(item.ext.label, 'owner/api 태그 v1.2');
+  assert.deepEqual(item.ext.l10n, { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'owner/api', tail: 'v1.2' } });
+  await call('DELETE', `/api/svc-bots/${ID.bot}/triggers/${t.trigger.id}`, null, T.me);
+});
+
+test('이벤트 규칙 오류: 한국어 글에 사전 키를 달아 와서 요청의 언어(Content-Language)로 보여요', async () => {
+  const post = async (events, locale) => {
+    const res = await fetch(`${base}/api/svc-bots/${ID.bot}/triggers`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', Authorization: `Bearer ${T.me}`, ...(locale ? { 'Content-Language': locale } : {}) }, body: JSON.stringify({ kind: 'github', events }),
+    });
+    return { status: res.status, ...(await res.json()) };
+  };
+  const cases = [
+    [{ groups: [] }, '이벤트 묶음을 하나 이상 골라 주세요.', 'Select at least one event group.'],
+    [{ groups: ['new'], zzz: 1 }, '모르는 칸이에요: zzz', 'Unknown field: zzz'],
+    [{ groups: ['new'], repos: ['nope'] }, '저장소 값이 맞지 않아요: nope', 'One of the repositories isn\'t valid: nope'],
+    [{ groups: ['new'], branches: Array.from({ length: 51 }, (_, i) => `b${i}`) }, '브랜치은(는) 50개까지 고를 수 있어요.', 'You can pick up to 50 branches.'],
+    [null, null, null],
+  ].slice(0, -1);
+  for (const [events, ko, en] of cases) {
+    const asKo = await post(events);
+    const asEn = await post(events, 'en');
+    assert.equal(asKo.status, 400);
+    assert.equal(asKo.error.message, ko);
+    assert.equal(asEn.status, 400);
+    assert.equal(asEn.error.message, en);
+    assert.ok(!/[가-힣]/.test(asEn.error.message.replace(/nope|zzz/g, '')), en);
+  }
 });
 
 test('공개 저장소: 기본은 부를 수 있는 사람 글만, [누구 글이든]으로 넓히면 받아요. 내 행동 빼기를 끄면 내 글로도 깨요', async () => {
@@ -598,6 +634,62 @@ test('GitHub: 쿠키 없는 콜백 뒤에도 시작한 브라우저에서 연결
   assert.equal(declined.status, 400);
   gh.st.installAs = 101;
   assert.match((await browser.browse(url)).text, /GitHub 를 이었어요/);
+});
+
+test('언어: 시작할 때 적은 앱의 언어(en)로 시작·끝 화면과 매니페스트 쪽이 나오고, 줄에 언어가 없으면 한국어, how 목록도 요청의 언어', async () => {
+  const withLang = async (method, path, body, token, lang) => (await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', 'Content-Language': lang, Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined })).json();
+  const rowOf = (url) => srv.db.prepare('SELECT * FROM svc_gh_states WHERE state = ?').get(new URL(url).pathname.split('/').at(-1));
+  const noStyle = (html) => html.replace(/<style[\s\S]*?<\/style>/g, '');
+  // 계정 잇기: 시작 쪽 → 끝 쪽(성공)
+  const en = await withLang('POST', '/api/svc-connect/github/link', {}, T.me, 'en');
+  assert.equal(JSON.parse(rowOf(en.url).data).lang, 'en', '시작할 때 줄의 data JSON 에 앱의 언어를 적어요');
+  const b = createBrowser([[() => PUBLIC, () => base]]);
+  const shown = await b.browse(en.url, {}, { confirm: false });
+  assert.match(shown.text, /<html lang="en">/);
+  assert.match(shown.text, /Connect your GitHub account/);
+  assert.match(shown.text, /ohabout account:/);
+  assert.doesNotMatch(noStyle(shown.text).replace('나주인', ''), /[가-힣]/);
+  gh.st.installAs = 101;
+  const done = await b.browse(en.url);
+  assert.match(done.text, /GitHub connected/);
+  assert.match(done.text, /Your account @kim is connected and \d+ installations? (was|were) imported/);
+  assert.doesNotMatch(noStyle(done.text), /[가-힣]/);
+  // 끝 쪽 오류(쿠키가 다른 브라우저)도 영어
+  const en2 = await withLang('POST', '/api/svc-connect/github/link', {}, T.me, 'en');
+  await createBrowser([[() => PUBLIC, () => base]]).browse(en2.url, {}, { confirm: false });
+  assert.match(await (await fetch(`${base}/o/github/callback?code=x&state=${new URL(en2.url).pathname.split('/').at(-1)}`)).text(), /This link doesn&#39;t match/);
+  // 로그인이 끝나지 않은 채 돌아옴(코드 없음) → 영어 안내
+  const en3 = await withLang('POST', '/api/svc-connect/github/link', {}, T.me, 'en');
+  const b3 = createBrowser([[() => PUBLIC, () => base]]);
+  await b3.browse(en3.url, {}, { confirm: false });
+  const back = await b3.browse(`${base}/o/github/callback?state=${new URL(en3.url).pathname.split('/').at(-1)}`);
+  assert.equal(back.status, 400);
+  assert.match(back.text, /GitHub sign-in wasn&#39;t finished/);
+  // 매니페스트(앱 만들기) 쪽: 폼 쪽 문장과 문서 언어, 돌아오는 쪽 오류
+  const man = await withLang('POST', '/api/svc-connect/github/manifest', { name: 'ohabout · lang', baseUrl: ghUrl }, T.me, 'en');
+  assert.equal(JSON.parse(rowOf(man.url).data).lang, 'en');
+  const form = await browse(man.url);
+  assert.match(form.text, /<html lang="en">/);
+  assert.match(form.text, /<title>Create a GitHub app<\/title>/);
+  assert.match(form.text, /Taking you to GitHub\.\.\. If nothing happens, <button type="submit">go to GitHub<\/button>/);
+  const bad = await browse(`${base}/o/github/created?code=%21%21&state=${new URL(man.url).pathname.split('/').at(-1)}`);
+  assert.equal(bad.status, 400);
+  assert.match(bad.text, /Couldn&#39;t create the app/);
+  // 줄에 언어가 없으면(옛 줄)·헤더 없이 시작하면 한국어
+  const old = await call('POST', '/api/svc-connect/github/link', {}, T.me);
+  assert.equal(JSON.parse(rowOf(old.url).data).lang, 'ko');
+  const data = JSON.parse(rowOf(old.url).data);
+  delete data.lang;
+  srv.db.prepare('UPDATE svc_gh_states SET data = ? WHERE state = ?').run(JSON.stringify(data), new URL(old.url).pathname.split('/').at(-1));
+  const ko = await createBrowser([[() => PUBLIC, () => base]]).browse(old.url, {}, { confirm: false });
+  assert.match(ko.text, /<html lang="ko">/);
+  assert.match(ko.text, /GitHub 계정 잇기/);
+  // how 목록
+  const howOf = async (lang) => (await withLang('GET', `/api/svc-bots/${ID.bot}/connectors`, null, T.me, lang)).connectors.find((c) => c.provider === 'github')?.how;
+  const ko1 = await howOf('ko');
+  assert.ok(ko1?.length === 2 && ko1[0].endsWith(' 할 말') && ko1[1].startsWith('라벨 ohabout:'), JSON.stringify(ko1));
+  const en1 = await howOf('en');
+  assert.ok(en1[0].endsWith(' your message') && en1[1].startsWith('Label ohabout:'), JSON.stringify(en1));
 });
 
 test('평문이 디스크·기록에 없고, 앱을 끊으면 설치 기록·트리거가 정리돼요', async () => {

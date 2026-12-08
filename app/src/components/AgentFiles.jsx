@@ -9,6 +9,7 @@ import FilePreview from './FilePreview.jsx';
 import { FileOpener } from './AiParts.jsx';
 import { aiImageSource, thumbOf } from '../lib/fileSource.js';
 import { entriesTouched, touchedPaths } from '../../core/touchedPaths.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 const outputSource = { key: 'ai-output', preview: (f) => window.room.aiOutput(f.id).then((text) => ({ kind: 'text', text })) };
 const inlineSource = { inline: true };
@@ -17,6 +18,7 @@ const inlineSource = { inline: true };
 export const fileId = (abs, line = 0, end = 0) => (line > 0 ? `${abs}:${line}${end > line ? `-${end}` : ''}` : abs);
 
 export function AgentFiles({ files, folder, entries, live, onToast, children }) {
+  const { t } = useT();
   const [viewing, setViewing] = useState(null); // { file, source }
   // 다룬 파일: 기록·진행이 바뀔 때마다 더하기만 합니다(링크 판정이 이 값을 바로 읽게 ref 로 둠, 화면 전체를 다시 그리지 않게).
   const touched = useRef(new Set());
@@ -51,12 +53,12 @@ export function AgentFiles({ files, folder, entries, live, onToast, children }) 
       allowed: (abs) => touched.current.has(abs),
       check,
       known: (abs) => known.current.get(abs),
-      localImage: (abs) => thumbOf({ key: `${files.key || 'folder'}:img`, thumb: (f) => files.preview(f).then((p) => { if (p?.kind !== 'image') throw new Error('이미지가 아니에요.'); return p.src; }) }, { id: abs }),
-      image: (ref, title) => setViewing({ file: { id: ref, name: title || '이미지', image: true }, source: aiImageSource }),
-      dataImage: (src, title) => setViewing({ file: { id: `data:${src.length}:${src.slice(-24)}`, name: title || '이미지', image: true, src }, source: inlineSource }),
-      output: (ref, title) => setViewing({ file: { id: ref, name: title || '출력 전체' }, source: outputSource }),
+      localImage: (abs) => thumbOf({ key: `${files.key || 'folder'}:img`, thumb: (f) => files.preview(f).then((p) => { if (p?.kind !== 'image') throw new Error(t('agent.files.notImage')); return p.src; }) }, { id: abs }),
+      image: (ref, title) => setViewing({ file: { id: ref, name: title || t('agent.files.image'), image: true }, source: aiImageSource }),
+      dataImage: (src, title) => setViewing({ file: { id: `data:${src.length}:${src.slice(-24)}`, name: title || t('agent.files.image'), image: true, src }, source: inlineSource }),
+      output: (ref, title) => setViewing({ file: { id: ref, name: title || t('agent.files.fullOutput') }, source: outputSource }),
     };
-  }, [files, folder]);
+  }, [files, folder, t]);
   return (
     <FileOpener.Provider value={opener}>
       {children}

@@ -1,13 +1,15 @@
 import React from 'react';
 import { Modal } from '../ui.jsx';
 import ReportForm from '../components/ReportForm.jsx';
+import { useT } from '../lib/i18n.jsx';
 
 export default function ReportDialog({ target, onClose, onToast }) {
+  const { t } = useT();
   return (
-    <Modal title={target.kind === 'message' ? '메시지 신고' : '사용자 신고'} size="sm" onClose={onClose} lockOutside containFocus>
+    <Modal title={target.kind === 'message' ? t('chat.report.message') : t('chat.report.user')} size="sm" onClose={onClose} lockOutside containFocus>
       <ReportForm target={target} api={window.room.api} onSent={(report) => {
         onClose();
-        onToast?.(`신고 #${report.id}을 접수했어요. 설정에서 상태를 확인할 수 있어요.`);
+        onToast?.(t('chat.report.received', { id: report.id }));
       }} />
     </Modal>
   );

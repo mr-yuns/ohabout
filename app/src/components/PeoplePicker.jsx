@@ -2,11 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Icon, Kbd, LoadingText } from '../ui.jsx';
 import { openProfile } from '../lib/profileCard.js';
 import { filterPeople, moveActive, peopleSub, splitFavorites } from '../lib/people.js';
+import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
 
 // 사람 고르는 목록(다이렉트 메시지 보내기·그룹 대화 만들기): 검색칸 + 모든 사람(즐겨찾기 먼저, 가나다). 나는 뺍니다.
 // mode 'single': 한 번 누르면 고르기만, 두 번 누르거나 Enter 면 onOpen. mode 'multi': 누르면 체크가 켜지고 꺼집니다(onToggle).
 // ↑↓ 로 줄을 옮기고, 검색칸에 포커스가 있는 채로 씁니다. 사람은 한 번에 모두(limit=2000) 받아 거릅니다.
 export default function PeoplePicker({ user, spaceId, online, favorites = [], mode = 'single', selected = [], placeholder, autoFocus = false, onSelect, onToggle, onOpen, onLoaded }) {
+  const { t } = useT();
   const [q, setQ] = useState('');
   const [users, setUsers] = useState(null);
   const [error, setError] = useState('');
@@ -18,7 +21,7 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
     setUsers(null);
     window.room.api('GET', `/api/users?q=&limit=2000${spaceId ? `&spaceId=${spaceId}` : ''}`)
       .then((r) => { if (alive) { setUsers(r.users || []); setError(''); onLoaded?.(r.users || []); } })
-      .catch((e) => { if (alive) setError(e.message || '사람 목록을 불러오지 못했어요.'); });
+      .catch((e) => { if (alive) setError(failure(e, 'nav.people.loadFailed')); });
     return () => { alive = false; };
   }, [spaceId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   const { favorites: favRows, others } = useMemo(() => splitFavorites(filterPeople(users, q), favorites, user.id), [users, q, favorites, user.id]);
@@ -54,7 +57,7 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
     return (
       <li key={u.id} id={`pick-${u.id}`} data-id={u.id} role="option" aria-selected={mode === 'single' ? picked === u.id : on} className={`pick-row${(mode === 'single' ? picked === u.id : on) ? ' on' : ''}${mode === 'multi' && active === u.id ? ' cursor' : ''}`}
         onClick={() => pick(u)} onDoubleClick={mode === 'single' ? () => onOpen?.(u) : undefined}>
-        <button type="button" className="avatar-wrap pick-avatar" tabIndex={-1} aria-label={`${u.name} 프로필 보기`} title="프로필 보기"
+        <button type="button" className="avatar-wrap pick-avatar" tabIndex={-1} aria-label={t('nav.people.viewProfileOf', { name: u.name })} title={t('nav.people.viewProfile')}
           onClick={(e) => { e.stopPropagation(); showProfile(u); }} onDoubleClick={(e) => e.stopPropagation()}><Avatar id={u.id} name={u.name} />{isOnline && <i className="presence" />}</button>
         <span className="pp-text">
           <span className="pp-name"><b>{u.name}</b></span>
@@ -67,17 +70,17 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
   };
   return (
     <div className="pick" onKeyDown={onKeyDown}>
-      <div className="search-field"><Icon.Search size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label="사람 검색" role="combobox" aria-expanded="true" aria-controls="pick-list" aria-activedescendant={picked != null ? `pick-${picked}` : undefined} onChange={(e) => setQ(e.target.value)} />
+      <div className="search-field"><Icon.Search size={16} /><input autoFocus={autoFocus} value={q} placeholder={placeholder} aria-label={t('nav.people.search')} role="combobox" aria-expanded="true" aria-controls="pick-list" aria-activedescendant={picked != null ? `pick-${picked}` : undefined} onChange={(e) => setQ(e.target.value)} />
         {/* 키 안내: ↑↓ 로 줄을 옮기고 ↵ 로 고름(다이렉트 메시지는 열기) */}
-        <span className="pick-keys" aria-hidden="true"><Kbd keys="↑" /><Kbd keys="↓" />옮기기<Kbd keys="↵" />선택</span></div>
-      {error && !users && <div className="error-text error-line" role="alert">{error}<button type="button" className="btn text sm" onClick={() => setAttempt((n) => n + 1)}>다시 시도</button></div>}
-      <ul id="pick-list" ref={listRef} className="pick-list" role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label="사람" aria-busy={!users && !error}>
-        {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />즐겨찾기</li>}
+        <span className="pick-keys" aria-hidden="true"><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.people.keyMove')}<Kbd keys="↵" />{t('ui.select')}</span></div>
+      {error && !users && <div className="error-text error-line" role="alert">{failureText(t, error)}<button type="button" className="btn text sm" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div>}
+      <ul id="pick-list" ref={listRef} className="pick-list" role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
+        {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />{t('nav.people.favorites')}</li>}
         {favRows.map(row)}
-        {favRows.length > 0 && others.length > 0 && <li className="pick-label" role="presentation">모든 사람</li>}
+        {favRows.length > 0 && others.length > 0 && <li className="pick-label" role="presentation">{t('nav.people.everyone')}</li>}
         {others.map(row)}
-        {!users && !error && <li className="user-empty" role="presentation"><LoadingText text="사람 목록을 불러오는 중" /></li>}
-        {users && rows.length === 0 && <li className="user-empty" role="presentation">{q.trim() ? `‘${q.trim()}’에 맞는 사람이 없어요.` : '함께할 수 있는 사람이 없어요.'}</li>}
+        {!users && !error && <li className="user-empty" role="presentation"><LoadingText text={t('nav.people.loading')} /></li>}
+        {users && rows.length === 0 && <li className="user-empty" role="presentation">{q.trim() ? t('nav.people.noMatch', { q: q.trim() }) : t('nav.people.none')}</li>}
       </ul>
     </div>
   );

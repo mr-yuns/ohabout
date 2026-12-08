@@ -4,17 +4,18 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import TerminalFind from './TerminalFind.jsx';
 import { Icon } from '../ui.jsx';
-
-Terminal.strings.promptLabel = '터미널 입력';
-Terminal.strings.tooMuchOutput = '출력이 많아요. 줄 단위로 이동해 읽어 주세요.';
+import { t as tCore } from '../../core/i18n/index.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 // onExited: 쓰는 중에 프로세스가 끝나면 알림(탭 이름에 '종료됨') · onReopen: 끝난 뒤 같은 자리에서 같은 폴더로 새 터미널을 엽니다(이 탭을 새 터미널로 바꾸므로 앞 출력은 남지 않음)
 export default function TerminalView({ tab, shown, focused, findRequest, onExited, onReopen }) {
+  const { t } = useT();
   const host = useRef(null);
   const controls = useRef(null);
   const shouldFocus = useRef(false);
   shouldFocus.current = shown && focused;
-  const [status, setStatus] = useState('터미널을 열고 있어요.');
+  // 상태 글은 열쇠로 들고 있다가 그릴 때 번역해요(언어를 바꾸면 바로 따라감). raw: 메인이 준 글 그대로.
+  const [status, setStatus] = useState({ key: 'session.term.opening' });
   const [ended, setEnded] = useState(false);
   const exitedRef = useRef(onExited);
   exitedRef.current = onExited;
@@ -40,6 +41,8 @@ export default function TerminalView({ tab, shown, focused, findRequest, onExite
   useEffect(() => {
     const id = tab.id;
     const api = window.room;
+    Terminal.strings.promptLabel = tCore('session.term.prompt');
+    Terminal.strings.tooMuchOutput = tCore('session.term.tooMuch');
     const term = new Terminal({
       cursorBlink: true, disableStdin: true, screenReaderMode: true, scrollback: 10000,
       fontFamily: 'SFMono-Regular, Menlo, monospace', fontSize: 13,
@@ -56,7 +59,7 @@ export default function TerminalView({ tab, shown, focused, findRequest, onExite
       if (!alive) return;
       term.options.disableStdin = true;
       // 터미널 프로그램이 낸 영문 원문(posix_spawnp failed 등)은 그대로 보이지 않습니다.
-      setStatus(/[가-힣]/.test(err?.message || '') ? err.message : '터미널을 열지 못했어요. 탭을 닫고 다시 열어 주세요.');
+      setStatus(err?.local === true || /[가-힣]/.test(err?.message || '') ? { raw: err.message } : { key: 'session.term.openFailed' }); // hangul-ok: legacy fallback (older Korean message; the local flag is checked first)
     };
     const resize = () => {
       if (!host.current?.clientWidth || !host.current?.clientHeight) return;
@@ -78,7 +81,7 @@ export default function TerminalView({ tab, shown, focused, findRequest, onExite
       if (event.id !== id) return;
       exited = true;
       term.options.disableStdin = true;
-      setStatus(event.signal ? `신호 ${event.signal}로 종료됐어요.` : `종료됐어요 (종료 코드 ${event.code}).`);
+      setStatus(event.signal ? { key: 'session.term.signalExit', params: { signal: event.signal } } : { key: 'session.term.exited', params: { code: event.code } });
       setEnded(true);
       exitedRef.current?.(id);
     });
@@ -108,7 +111,7 @@ export default function TerminalView({ tab, shown, focused, findRequest, onExite
         if (!alive || exited) return;
         ready = true;
         term.options.disableStdin = false;
-        setStatus('');
+        setStatus(null);
         resize();
         if (host.current?.clientWidth && shouldFocus.current && !document.querySelector('[role="dialog"], [role="menu"]') && !host.current.parentElement.querySelector('.terminal-find')) term.focus();
       } catch (e) { failed(e); }
@@ -139,12 +142,12 @@ export default function TerminalView({ tab, shown, focused, findRequest, onExite
   return <div className="terminal-view" id={`native-session-${tab.id}`} hidden={!shown} onKeyDownCapture={scrollKey}>
     {openFind && controls.current && <TerminalFind term={controls.current.term} active={shown && focused} request={openFind} query={query} onQuery={setQuery}
       caseSensitive={caseSensitive} onCase={setCaseSensitive} onClose={closeFind} />}
-    <div ref={host} className="terminal-surface" aria-label={`${tab.label} 입력 및 출력`} />
-    {aboveBottom && <button type="button" className="terminal-bottom" title="최신 출력으로 이동 (⌘↓)" onClick={() => {
+    <div ref={host} className="terminal-surface" aria-label={t('session.term.surface', { label: tab.label })} />
+    {aboveBottom && <button type="button" className="terminal-bottom" title={t('session.term.toLatestTitle')} onClick={() => {
       controls.current?.term.scrollToBottom(); controls.current?.focus();
-    }}><Icon.Down size={13} />최신 출력</button>}
-    {status && <div className="terminal-state" role="status">{status}
-      {ended && onReopen && <button type="button" className="btn sm terminal-reopen" data-terminal-reopen onClick={onReopen}>{tab.mode === 'resume' ? `${tab.label}에서 이어 열기` : `새 ${tab.label} 열기`}</button>}
+    }}><Icon.Down size={13} />{t('session.term.latest')}</button>}
+    {status && <div className="terminal-state" role="status">{status.raw ?? t(status.key, status.params)}
+      {ended && onReopen && <button type="button" className="btn sm terminal-reopen" data-terminal-reopen onClick={onReopen}>{tab.mode === 'resume' ? t('session.term.resume', { label: tab.label }) : t('session.term.reopen', { label: tab.label })}</button>}
     </div>}
   </div>;
 }

@@ -3,7 +3,8 @@
 // 이름·메일·방 이름은 방 서버가 알려 준 값이라 안내용입니다(글자 방향을 뒤집는 문자는 지우고 길이를 자릅니다).
 import { stripBidi } from './ipcGuard.mjs';
 import { isSolo } from './soloScope.mjs';
-import { WS_ROOM_TEXT, WS_TEXT } from '../core/workspaceText.mjs';
+import { roomKind, roomWord, thisRoom } from '../core/roomTerms.mjs';
+import { t } from '../core/i18n/index.mjs';
 import { whenText } from '../src/lib/format.js';
 
 export const shown = (value, max = 80) => stripBidi(String(value || '')).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -14,13 +15,15 @@ export const shown = (value, max = 80) => stripBidi(String(value || '')).replace
  * @param {object} ask 열쇠 보관소의 확인 요청(keys.mjs 의 'ask')
  */
 export function keyAskText(ask) {
-  const name = shown(ask.name) || '이름을 알 수 없는 사람';
+  const anon = !shown(ask.name);
+  const name = shown(ask.name) || t('desktop.dialog.keyAsk.unknownName');
   if (ask.reason === 'seen' || ask.reason === 'changed') {
-    return { title: `${name} 님이 새 기기에서 다시 로그인했어요.`, message: `${name} 님이 계정 확인을 마치면 자동으로 처리돼요.` };
+    return { title: t('desktop.dialog.keyAsk.reloginTitle', { name }), message: t('desktop.dialog.keyAsk.reloginMessage', { name, anon }) };
   }
-  const target = shown(ask.targetName) || (ask.kind === 'space' ? '이 워크스페이스' : '이 채널');
-  const title = `${name} 님이 ‘${target}’의 메시지를 볼 수 있게 할까요?`;
-  return { title, message: ask.kind === 'room' ? `${title} 이전 메시지도 모두 보여요.` : title };
+  const fallback = !shown(ask.targetName);
+  const target = shown(ask.targetName) || t(ask.kind === 'space' ? 'desktop.dialog.keyAsk.defaultSpace' : 'desktop.dialog.keyAsk.defaultChannel');
+  const title = t('desktop.dialog.keyAsk.title', { name, target, anon, fallback });
+  return { title, message: ask.kind === 'room' ? t('desktop.dialog.keyAsk.roomMessage', { title }) : title };
 }
 
 /** 확인 요청 목록에서 보여 주는 안내용 메일입니다. 암호화 키 자료는 승인 창 내부에서만 처리합니다. */
@@ -30,7 +33,7 @@ export function keyAskDetail(ask) {
 }
 
 /** 기억과 다른 열쇠를 방 서버가 준 사람이 있을 때 화면에 띄우는 알림: 첫 줄에 무슨 일인지, 다음 줄에 어떻게 되는지(앱에서 승인하는 길은 없고, 그 사람의 확인된 기기에서 복구를 마쳐야 함). */
-export const keyChangedNotice = (name) => { const who = shown(name) || '어느 구성원'; return `${who} 님이 새 기기에서 다시 로그인했어요.\n지난 메시지는 ${who} 님이 원래 쓰던 기기에서 확인을 마치면 다시 볼 수 있어요.`; };
+export const keyChangedNotice = (name) => t('desktop.dialog.keyChanged.notice', { who: shown(name) || t('desktop.dialog.keyChanged.unknownName'), anon: !shown(name) });
 
 /**
  * 서버가 가진 "대화 구성원 정보"가 없거나 되돌려졌거나 읽을 수 없을 때 묻는 창의 글(info.local: 이 Mac 에 사본이 있음).
@@ -39,8 +42,8 @@ export const keyChangedNotice = (name) => { const who = shown(name) || '어느 �
  */
 export function trustBrokenText(info = {}) {
   return info.local
-    ? { message: '보안 확인이 필요해요\n서버에 있는 채널·다이렉트 메시지 구성원 정보가 이 Mac에 남아 있는 것과 달라요. 이 Mac의 기록으로 이어 갈까요? 취소하면 멈춘 채로 두고, 다음 로그인 때 다시 물어요.', approve: '이 Mac 기록으로 이어 가기' }
-    : { message: '보안 확인이 필요해요\n서버에서 내 채널·다이렉트 메시지 구성원 정보를 불러오지 못했어요. 새로 시작하면 다른 구성원의 기기를 처음 보는 기기처럼 다시 믿게 돼요. 취소하면 멈춘 채로 두고, 다음 로그인 때 다시 물어요.', approve: '새로 시작', danger: true };
+    ? { message: t('desktop.dialog.trustBroken.local'), approve: t('desktop.dialog.trustBroken.localApprove') }
+    : { message: t('desktop.dialog.trustBroken.fresh'), approve: t('desktop.dialog.trustBroken.freshApprove'), danger: true };
 }
 
 /**
@@ -53,10 +56,26 @@ export function trustBrokenText(info = {}) {
 export function folderConfirmText(folder, risk = {}, room = null) {
   const name = String(folder || '').replace(/\/+$/, '').split('/').pop() || String(folder || '');
   const shortName = name.length > 40 ? `${name.slice(0, 38)}…` : name;
-  return { message: `${WS_ROOM_TEXT.folderAsk(shortName, room)} ${risk.level === 'warn' ? risk.reason : WS_ROOM_TEXT.folderOut(room)}` };
+  const kind = roomKind(room);
+  const ask = t('desktop.dialog.folder.ask', { name: shortName, where: thisRoom(room, '의', t), kind }); // hangul-ok: Korean-only josa argument of a dictionary sentence
+  return { message: `${ask} ${risk.level === 'warn' ? folderWarnText(risk) : t('desktop.dialog.folder.out', { where: roomWord(room, '에', t), kind })}` }; // hangul-ok: Korean-only josa argument of a dictionary sentence
 }
 
-const MANAGE_NAME = { archive: '보관', unarchive: '보관 해제', delete: '삭제' };
+/**
+ * 폴더를 고를 때 ipcGuard 의 folderRisk 가 돌려준 경고(코드 volume·homeBroad)를 지금 언어의 글로. 코드가 없으면 일반 안내.
+ * 코드 없이 까닭 글만 오는 옛 입력은 한국어 글로 알아봐요.
+ */
+export function folderWarnText(risk) {
+  const r = typeof risk === 'string' ? { reason: risk } : risk || {};
+  const text = String(r.reason || '');
+  if (r.code === 'volume' || /^디스크 전체예요/.test(text)) return t('desktop.dialog.folder.warnVolume'); // hangul-ok: legacy input pattern (older Korean reason text; the code is checked first)
+  const home = r.code === 'homeBroad' ? [null, r.dir] : /^~\/(.+) 전체예요/.exec(text); // hangul-ok: legacy input pattern (older Korean reason text; the code is checked first)
+  if (home) return t('desktop.dialog.folder.warnHome', { dir: home[1] });
+  return t('desktop.dialog.folder.warnOther');
+}
+
+// 홈의 세션 일괄 관리 동작 → 사전의 job 이름(archive·unarchive·delete, 그 밖은 other)
+const manageJob = (action) => (['archive', 'unarchive', 'delete'].includes(action) ? action : 'other');
 
 // ---------- 끄기·업데이트·창 닫기로 사라지는 화면의 남은 것
 // 화면이 알려 준 수(ui:dirty: 보내지 않은 첨부 files, 올리는 중인 파일 uploads, 쓰다 만 대화상자 글 dialogs)와 메인이 센 실행 중인 터미널(terminals).
@@ -73,25 +92,28 @@ export const hasLeftovers = (left = {}) => ['files', 'uploads', 'dialogs', 'term
 /** 확인 창에 보일 줄(• 로 시작). */
 export function leftoverLines(left = {}) {
   return [
-    left.files ? `• 보내지 않은 첨부 ${left.files}개` : '',
-    left.uploads ? `• 올리는 중인 파일 ${left.uploads}개` : '',
-    left.dialogs ? `• 쓰다 만 대화상자 글${left.dialogs > 1 ? ` ${left.dialogs}개` : ''}` : '',
-    left.terminals ? `• 실행 중인 터미널 ${left.terminals}개` : '',
+    left.files ? t('desktop.dialog.leftover.files', { n: left.files }) : '',
+    left.uploads ? t('desktop.dialog.leftover.uploads', { n: left.uploads }) : '',
+    left.dialogs ? (left.dialogs > 1 ? t('desktop.dialog.leftover.dialogsMany', { n: left.dialogs }) : t('desktop.dialog.leftover.dialogsOne')) : '',
+    left.terminals ? t('desktop.dialog.leftover.terminals', { n: left.terminals }) : '',
   ].filter(Boolean);
 }
 /** 내 AI 는 쉬는데 사라질 것만 있을 때 끄기·업데이트 전 확인 창의 글(단추: 끄기·업데이트, 취소). */
 export function leftoverQuitText(left, action) {
   const update = action === 'update';
   return {
-    message: update ? '업데이트하면 앱이 다시 시작되고 아래 내용이 사라져요. 업데이트할까요?' : '앱을 끄면 아래 내용이 사라져요. 앱을 끌까요?',
+    message: t(update ? 'desktop.dialog.leftover.quitUpdate' : 'desktop.dialog.leftover.quitQuit'),
     detail: leftoverLines(left).join('\n'),
-    buttons: [update ? '업데이트' : '종료', '취소'],
+    buttons: [t(update ? 'desktop.dialog.leftover.updateButton' : 'desktop.dialog.leftover.quitButton'), t('common.cancel')],
   };
 }
 /** 창을 닫기 전 확인 창의 글(⌘⇧W·빨간 닫기 단추·⌘W). 그 창의 터미널이 끝나고 입력칸의 첨부·대화상자 글이 사라집니다. */
 export function closeWindowText(left) {
-  return { message: '창을 닫으면 아래 내용이 사라져요. 창을 닫을까요?', detail: leftoverLines(left).join('\n'), buttons: ['창 닫기', '취소'] };
+  return { message: t('desktop.dialog.leftover.closeWindow'), detail: leftoverLines(left).join('\n'), buttons: [t('desktop.dialog.leftover.closeWindowButton'), t('common.cancel')] };
 }
+
+// 내 AI 가 일하는 줄 하나의 "무엇을 하는 중" 구절: 하는 일 · 고친 파일 · 대기 중인 요청 · 백그라운드 실행
+const busyWhat = (b) => [b.running, b.edits ? t('desktop.dialog.busy.fileCount', { n: b.edits }) : '', b.queued ? t('desktop.dialog.busy.queuedCount', { n: b.queued }) : '', b.tasks ? t('desktop.dialog.busy.taskCount', { n: b.tasks }) : ''].filter(Boolean).join(' · ');
 
 /**
  * 앱을 끄거나 업데이트하려는데 내 AI 가 일하는 중(또는 홈의 세션 일괄 보관·삭제 중)일 때의 확인 창 글.
@@ -100,34 +122,32 @@ export function closeWindowText(left) {
  * @param {object} left 함께 사라지는 화면의 남은 것(leftoverLines). 있으면 내 AI 의 일 아래에 덧붙입니다.
  */
 export function busyQuitText(busy, action, left = {}) {
-  const verb = action === 'update' ? '업데이트' : '종료';
+  const update = action === 'update';
+  const sfx = update ? 'Update' : 'Quit';
   const MAX = 6;
   // 홈의 세션 일괄 보관·삭제(manage)는 내 AI 의 일과 따로 한 줄로 보입니다.
   const job = busy.find((b) => b.manage)?.manage;
   const ai = busy.filter((b) => !b.manage);
-  const jobName = job ? MANAGE_NAME[job.action] || '정리' : '';
-  const lines = ai.slice(0, MAX).map((b) => {
-    const what = [b.running, b.edits ? `고친 파일 ${b.edits}개` : '', b.queued ? `대기 중인 요청 ${b.queued}개` : '', b.tasks ? `백그라운드 실행 ${b.tasks}개` : ''].filter(Boolean).join(' · ');
-    return `• ${b.title.length > 30 ? `${b.title.slice(0, 29)}…` : b.title}: ${what}`;
-  });
+  const jobName = job ? manageJob(job.action) : '';
+  const lines = ai.slice(0, MAX).map((b) => `• ${b.title.length > 30 ? `${b.title.slice(0, 29)}…` : b.title}: ${busyWhat(b)}`);
   // 홈의 세션이 섞여 있으면 '채널' 대신 '곳'으로 셉니다.
   const solo = ai.some((b) => isSolo(b.roomId));
-  if (ai.length > MAX) lines.push(solo ? `• 그 밖에 ${ai.length - MAX}곳` : `• 그 밖에 ${ai.length - MAX}곳`);
-  if (job) lines.push(`• 작업 ${jobName}: ${job.done.toLocaleString('ko-KR')}/${job.total.toLocaleString('ko-KR')}개`);
+  if (ai.length > MAX) lines.push(t('desktop.dialog.busy.more', { n: ai.length - MAX }));
+  if (job) lines.push(t('desktop.dialog.busy.job', { job: jobName, done: job.done, total: job.total }));
   const gone = leftoverLines(left);
-  if (gone.length) lines.push('', `${action === 'update' ? '업데이트하면' : '끄면'} 함께 사라져요:`, ...gone);
-  const ask = action === 'update' ? '업데이트할까요?' : '앱을 끌까요?';
+  if (gone.length) lines.push('', t(`desktop.dialog.busy.gone${sfx}`), ...gone);
+  const ask = t(`desktop.dialog.busy.ask${sfx}`);
   return {
-    message: ai.length ? `${solo ? `에이전트가 ${ai.length}곳` : `봇·작업 공간이 ${ai.length}곳`}에서 일하는 중이에요. ${ask}` : `작업을 ${jobName}하는 중이에요. ${ask}`,
+    message: ai.length ? t(solo ? 'desktop.dialog.busy.messageSolo' : 'desktop.dialog.busy.messageBot', { n: ai.length, ask }) : t('desktop.dialog.busy.messageJob', { job: jobName, ask }),
     detail: [
       ...lines,
       '',
-      `끝나면 ${verb}: 하던 일이 끝나면 ${action === 'update' ? '업데이트해요' : '꺼요'}.`,
-      `멈추고 ${verb}: 지금 멈추고 ${job ? '남은 작업은 그대로 둬요' : '대기 중인 요청은 보내지 않아요'}.`,
-      ...(ai.some((b) => b.tasks) ? [`백그라운드 실행은 기다리지 않고 ${action === 'update' ? '업데이트하면' : '끄면'} 함께 멈춰요.`] : []),
+      t(`desktop.dialog.busy.wait${sfx}`),
+      t(`desktop.dialog.busy.stop${sfx}${job ? 'Job' : 'Queue'}`),
+      ...(ai.some((b) => b.tasks) ? [t(`desktop.dialog.busy.tasks${sfx}`)] : []),
     ].join('\n'),
-    buttons: [`끝나면 ${verb}`, `멈추고 ${verb}`, '취소'],
-    waiting: ai.length ? (action === 'update' ? '하던 일이 끝나면 업데이트해요.' : '하던 일이 끝나면 앱을 꺼요.') : `작업 정리가 끝나면 ${action === 'update' ? '업데이트해요' : '앱을 꺼요'}.`,
+    buttons: [t(`desktop.dialog.busy.waitButton${sfx}`), t(`desktop.dialog.busy.stopButton${sfx}`), t('common.cancel')],
+    waiting: t(`desktop.dialog.busy.waiting${ai.length ? 'Ai' : 'Job'}${sfx}`),
   };
 }
 
@@ -139,60 +159,66 @@ export function busyQuitText(busy, action, left = {}) {
 export function quitAskText(busy = [], left = {}) {
   const MAX = 6;
   const lines = busy.slice(0, MAX).map((b) => {
-    const what = [b.running, b.edits ? `고친 파일 ${b.edits}개` : '', b.queued ? `대기 중인 요청 ${b.queued}개` : '', b.tasks ? `백그라운드 실행 ${b.tasks}개` : ''].filter(Boolean).join(' · ');
-    const title = shown(b.title, 200) || '작업 공간';
+    const what = busyWhat(b);
+    const title = shown(b.title, 200) || t('desktop.dialog.quitAsk.defaultTitle');
     return `• ${title.length > 30 ? `${title.slice(0, 29)}…` : title}${what ? `: ${what}` : ''}`;
   });
-  if (busy.length > MAX) lines.push(`• 그 밖에 ${busy.length - MAX}곳`);
+  if (busy.length > MAX) lines.push(t('desktop.dialog.busy.more', { n: busy.length - MAX }));
   const gone = leftoverLines(left);
-  if (gone.length) lines.push('', '끄면 함께 사라져요:', ...gone);
+  if (gone.length) lines.push('', t('desktop.dialog.quitAsk.gone'), ...gone);
   return {
-    message: '봇·작업 공간이 일하는 중이에요. 그래도 끝낼까요?',
-    detail: [...lines, '', '끝내면 하던 일은 멈추고 기록에 남겨요.'].join('\n'),
-    buttons: ['끝내기', '취소'],
+    message: t('desktop.dialog.quitAsk.message'),
+    detail: [...lines, '', t('desktop.dialog.quitAsk.tail')].join('\n'),
+    buttons: [t('desktop.dialog.quitAsk.end'), t('common.cancel')],
   };
 }
 
 /**
- * 받은 파일을 저장하지 못한 까닭을 짧은 우리말로(영어 시스템 오류와 전체 경로를 화면에 보이지 않게). update.mjs friendlyUpdateError 와 같은 방식입니다.
+ * 받은 파일을 저장하지 못한 까닭을 짧은 안내로(영어 시스템 오류와 전체 경로를 화면에 보이지 않게). update.mjs friendlyUpdateError 와 같은 방식입니다.
  * 이미 우리말인 안내는 그대로 둡니다.
  */
 export function saveErrorText(e) {
   const raw = `${e?.code || ''} ${e?.message || ''}`;
-  if (/ENOSPC|No space left/i.test(raw)) return '디스크 공간이 부족해 파일을 저장하지 못했어요. 공간을 비운 뒤 다시 시도해 주세요.';
-  if (/EROFS|read-only file system/i.test(raw)) return '읽기 전용 위치라 파일을 저장하지 못했어요. 다른 폴더를 선택해 주세요.';
-  if (/EACCES|EPERM|Permission denied|Operation not permitted/i.test(raw)) return '이 폴더에 저장할 권한이 없어요. 다른 폴더를 선택해 주세요.';
-  if (/[가-힣]/.test(String(e?.message || ''))) return String(e.message);
-  return '파일을 저장하지 못했어요. 다른 폴더를 선택해 다시 시도해 주세요.';
+  if (/ENOSPC|No space left/i.test(raw)) return t('desktop.dialog.saveError.noSpace');
+  if (/EROFS|read-only file system/i.test(raw)) return t('desktop.dialog.saveError.readOnly');
+  if (/EACCES|EPERM|Permission denied|Operation not permitted/i.test(raw)) return t('desktop.dialog.saveError.denied');
+  if (e?.local === true || /[가-힣]/.test(String(e?.message || ''))) return String(e.message); // hangul-ok: legacy fallback (older Korean message; the local flag is checked first)
+  return t('desktop.dialog.saveError.other');
 }
 
 /**
  * [작업 공간 닫기] 확인 창(docs/features.md "작업 공간"): 무엇이 지워지고 무엇이 남는지. 단추는 [작업 공간 닫기]·[취소].
  * check: workspace.mjs closeCheck 결과 { mode, folder, dirty, files, ignored, ignoredNames, ahead, branch, unknown, linkChanged, missing }.
  * 이름(파일·브랜치·폴더) 뒤에는 조사를 붙이지 않아요(받침을 알 수 없어서).
+ * leftover: 남은 작업 폴더를 지우는 창이면 true(제목과 단추만 다름).
  */
-export function workspaceCloseText(check = {}) {
-  const cut = (x, max) => { const t = shown(x, 400); return t.length > max ? `${t.slice(0, max - 1)}…` : t; }; // 잘린 이름은 줄임표로
-  const list = (names, n) => `${names.slice(0, 5).map((x) => cut(x, 60)).join(', ')}${n > 5 ? ' 외' : ''}`;
+export function workspaceCloseText(check = {}, { leftover = false } = {}) {
+  const cut = (x, max) => { const s = shown(x, 400); return s.length > max ? `${s.slice(0, max - 1)}…` : s; }; // 잘린 이름은 줄임표로
+  const list = (names, n) => ({ list: names.slice(0, 5).map((x) => cut(x, 60)).join(', '), more: n > 5 });
+  const w = (key, params) => t(`desktop.dialog.wsClose.${key}`, params);
   const lines = [];
   if (check.mode === 'worktree') {
-    lines.push('• 지워져요: 작업 폴더, 작업 기억(WORK.md), 작업 공간 일지와 이어 가던 작업 정보');
-    if (check.missing) lines.push('• 작업 폴더는 이미 없어요.');
-    if (check.dirty > 0) lines.push(`• 커밋하지 않은 변경 ${check.dirty}개도 지워져요: ${list(check.files || [], check.dirty)}`);
-    if (check.ignored > 0) lines.push(`• git이 무시하는 파일도 함께 지워져요: ${list(check.ignoredNames || [], check.ignored)}`);
-    if (check.submodules?.length) lines.push(`• 하위 모듈 안의 변경은 확인하지 않았어요. 작업 폴더와 함께 지워져요: ${list(check.submodules, check.submodules.length)}`);
-    if (check.linkChanged) lines.push('• 작업 폴더의 git 연결이 바뀌어 변경을 확인하지 못했어요. 남길 것이 있으면 먼저 옮겨 주세요.');
-    else if (check.unknown) lines.push('• 저장소 상태를 확인하지 못했어요. 남길 것이 있으면 먼저 옮겨 주세요.');
-    lines.push(check.ahead > 0
-      ? `• 남아요: 원래 저장소, 커밋 ${check.ahead}개가 있는 브랜치(${cut(check.branch, 80)}), 패널의 지난 기록`
-      : '• 남아요: 원래 저장소, 패널의 지난 기록(새 커밋이 없는 작업 브랜치는 지워져요)');
+    lines.push(w('worktreeGone'));
+    if (check.missing) lines.push(w('missing'));
+    if (check.dirty > 0) lines.push(w('dirty', { n: check.dirty, ...list(check.files || [], check.dirty) }));
+    if (check.ignored > 0) lines.push(w('ignored', list(check.ignoredNames || [], check.ignored)));
+    if (check.submodules?.length) lines.push(w('submodules', list(check.submodules, check.submodules.length)));
+    if (check.linkChanged) lines.push(w('linkChanged'));
+    else if (check.unknown) lines.push(w('unknown'));
+    lines.push(check.ahead > 0 ? w('keepAhead', { n: check.ahead, branch: cut(check.branch, 80) }) : w('keepPlain'));
   } else {
-    lines.push('• 지워져요: 작업 기억(WORK.md), 작업 공간 일지와 이어 가던 작업 정보');
+    lines.push(w('directGone'));
     const name = String(check.folder || '').replace(/\/+$/, '').split('/').pop();
-    lines.push(`• 남아요: 선택한 폴더와 그 안의 파일${name ? `(${cut(name, 60)})` : ''}, 패널의 지난 기록`);
+    lines.push(name ? w('keepFolderNamed', { name: cut(name, 60) }) : w('keepFolder'));
   }
-  lines.push('지운 것은 되돌릴 수 없어요.');
-  return { message: `작업 공간을 닫을까요?\n${lines.join('\n')}`, approve: '작업 공간 닫기', danger: true, buttons: ['작업 공간 닫기', '취소'] };
+  lines.push(w('irreversible'));
+  const approve = leftover ? w('discard') : w('approve');
+  return { message: `${w(leftover ? 'leftTitle' : 'title')}\n${lines.join('\n')}`, approve, danger: true, buttons: [approve, t('common.cancel')] };
+}
+
+/** 남은 작업 폴더 하나 지우기 확인 창: 정보를 읽은 폴더(check 있음)는 닫기 창과 같은 목록, 정보를 읽지 못한 폴더(check 없음)는 한 줄 안내. */
+export function workspaceDiscardText(check) {
+  return check ? workspaceCloseText(check, { leftover: true }) : { message: t('desktop.dialog.wsClose.orphan'), approve: t('desktop.dialog.wsClose.discard'), danger: true };
 }
 
 /**
@@ -201,14 +227,16 @@ export function workspaceCloseText(check = {}) {
  */
 export function workspaceTakeoverText(other = {}) {
   const lines = [];
-  if (other.name) lines.push(`• ${WS_TEXT.takeoverWhere(shown(other.name, 60))}`);
+  if (other.name) lines.push(`• ${t('desktop.dialog.takeover.where', { name: shown(other.name, 60) })}`);
   const when = other.at && !Number.isNaN(Date.parse(other.at)) ? whenText(other.at) : '';
-  if (when) lines.push(`• ${WS_TEXT.takeoverWhen(when)}`);
-  lines.push(`• ${WS_TEXT.takeoverNote}`);
-  return { message: `${WS_TEXT.takeoverAsk}\n${lines.join('\n')}`, approve: WS_TEXT.takeoverButton, danger: false, buttons: [WS_TEXT.takeoverButton, '취소'] };
+  if (when) lines.push(`• ${t('desktop.dialog.takeover.when', { when })}`);
+  lines.push(`• ${t('desktop.dialog.takeover.note')}`);
+  const button = t('desktop.dialog.takeover.button');
+  return { message: `${t('desktop.dialog.takeover.ask')}\n${lines.join('\n')}`, approve: button, danger: false, buttons: [button, t('common.cancel')] };
 }
 
 /** 남은 작업 폴더 모두 지우기 확인 창(재검토 N2). */
 export function leftoversDiscardAllText(n) {
-  return { message: `남은 작업 폴더 ${n}개를 모두 지울까요?\n• 작업 폴더와 그 안의 커밋하지 않은 변경, git이 무시하는 파일이 모두 지워져요.\n• 커밋이 있는 브랜치와 원래 저장소는 남아요.\n지운 것은 되돌릴 수 없어요.`, approve: WS_TEXT.leftDiscardAll, danger: true, buttons: [WS_TEXT.leftDiscardAll, '취소'] };
+  const button = t('desktop.dialog.leftoversDiscardAll.button');
+  return { message: t('desktop.dialog.leftoversDiscardAll.message', { n }), approve: button, danger: true, buttons: [button, t('common.cancel')] };
 }

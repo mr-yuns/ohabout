@@ -13,7 +13,8 @@ import { useArrivals } from '../lib/arrivals.js';
 import { useFlip } from '../lib/listMotion.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
 import { watchEdgeFade } from '../lib/edgeFade.js';
-import { roomPlace, unnamed } from '../../core/roomTerms.mjs';
+import { roomKind } from '../../core/roomTerms.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 // 대화 화면의 탭·분할(작업 화면의 SessionDesk 와 같은 모양·끌어 놓기·나눔선).
 // 포커스 칸의 보이는 대화만 실제 대화(live: App 이 그리는 Room)이고, 다른 칸은 그 대화의 마지막 모습을 읽기 전용으로 보입니다(ChatPreview).
@@ -41,6 +42,7 @@ const keepsFocus = (e) => !e.currentTarget.contains(e.target) || !!e.target.clos
 // work: App 의 작업 공간 조작(숨은 에이전트 대화 표시·분할 메뉴의 옆에 놓기·자리 바꾸기·숨기기).
 // strips: 채팅만 보는데 실제 칸이 없을 때의 알림 띠(App chatStrips). 포커스 칸이 비어 있으면 그 칸의 머리 줄 자리 아래에 그려요.
 export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = null, online = null, active = true, hidden = false, onActivate = null, work = null, desk, act, visible, appRef, rows, currentId, live, livePanels = null, liveOverlay = 0, previewPanels, sidesOf, onSide, onFocusWidth, mins = null, user, views, entryOf, linkPreview, zoomed, onZoom, canReopen, onReopen, onNew, onNewDm, onListDrop, previewFailed, onRetryPreview  = null }) {
+  const { t } = useT();
   const leaves = chatLeaves(desk);
   const split = leaves.length > 1;
   const content = useRef(null);
@@ -99,7 +101,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
   useFlip(content, '.desk-tab-group[data-flip]', 'data-flip', undefined, visible);
   // 포커스 칸의 고른 탭 알약 바탕은 칸마다 탭 줄 안에서 미끄러져 옮겨 가요(lib/slideThumb.js). 포커스가 없는 칸의 고른 탭은 제 바탕(.displayed)을 그대로 써요.
   useSlideThumb(content, { box: '.chat-tabs', item: '.desk-tab-group.current', variant: 'pill' }); // 고른 탭의 알약 바탕(shell.css)
-  const nameOf = (room) => byId.get(room)?.title || entryOf(room)?.snap?.room?.title || unnamed(byId.get(room) || entryOf(room)?.snap?.room);
+  const nameOf = (room) => byId.get(room)?.title || entryOf(room)?.snap?.room?.title || t('chat.desk.unnamed', { kind: roomKind(byId.get(room) || entryOf(room)?.snap?.room) || '' });
   const kindOf = (room) => byId.get(room) || entryOf(room)?.snap?.room || null; // 글의 "채널"/"다이렉트 메시지"(core/roomTerms.mjs)
   const focusPane = (pid) => { if (pid !== desk.focus) act({ type: 'focus', pane: pid }); if (!active) onActivate?.(); };
   const closeTab = (room) => { act({ type: 'close', room, remember: true }); focusChatInput(); };
@@ -154,11 +156,11 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
       return (
         <div className="desk-empty chat-blank">
           {pid === desk.focus && strips}
-          <h2>{split ? '이 칸에서 열 채널이나 다이렉트 메시지' : '선택한 채널이나 다이렉트 메시지가 없어요'}</h2>
-          <p className="hint">왼쪽 목록에서 채널이나 다이렉트 메시지를 누르거나 이 칸으로 끌어다 놓아 주세요.</p>
+          <h2>{split ? t('chat.desk.blankSplit') : t('chat.desk.blank')}</h2>
+          <p className="hint">{t('chat.desk.blankHint')}</p>
           <div className="desk-choices">
-            <button type="button" className="btn primary" onClick={onNew}><Icon.Plus size={14} />채널 만들기</button>
-            <button type="button" className="btn" onClick={onNewDm}><Icon.Chat size={14} />다이렉트 메시지 보내기</button>
+            <button type="button" className="btn primary" onClick={onNew}><Icon.Plus size={14} />{t('chat.desk.newChannel')}</button>
+            <button type="button" className="btn" onClick={onNewDm}><Icon.Chat size={14} />{t('chat.desk.newDm')}</button>
           </div>
         </div>
       );
@@ -170,12 +172,12 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
       if (previewFailed(pane.active)) {
         return (
           <div className="chat-preview-wait" role="status">
-            <span>{roomPlace(kindOf(pane.active), nameOf(pane.active), '을/를')} 불러오지 못했어요.</span>
-            <button type="button" className="link-btn" onClick={() => onRetryPreview(pane.active)}>다시 불러오기</button>
+            <span>{t('chat.desk.loadFail', { kind: roomKind(kindOf(pane.active)) || '', name: nameOf(pane.active) })}</span>
+            <button type="button" className="link-btn" onClick={() => onRetryPreview(pane.active)}>{t('chat.desk.reload')}</button>
           </div>
         );
       }
-      return <div className="chat-preview-wait" role="status"><LoadingText text={`${roomPlace(kindOf(pane.active), nameOf(pane.active), '을/를')} 불러오는 중`} /></div>;
+      return <div className="chat-preview-wait" role="status"><LoadingText text={t('chat.desk.loading', { kind: roomKind(kindOf(pane.active)) || '', name: nameOf(pane.active) })} /></div>;
     }
     const sides = sidesOf(pane.active, width); // 옆 칸을 그리지 않는 좁은 칸이면 단추도 안 눌린 모양(App)
     return <ChatPreview key={pane.active} snap={entry.snap} user={user} views={views} linkPreview={linkPreview} title={nameOf(pane.active)} info={byId.get(pane.active) || null} online={online} spaceName={spaceNameOf?.(entry.snap.room) || ''} prefScope={scopeOf?.(pane.active) || ''}
@@ -200,7 +202,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
   });
 
   return (
-    <section className="chat-desk" aria-label="채널과 다이렉트 메시지" hidden={hidden || undefined}>
+    <section className="chat-desk" aria-label={t('chat.desk.aria')} hidden={hidden || undefined}>
       <div className="desk-content chat-desk-content" ref={content} data-chat-drop-zone onScroll={(e) => { if (e.target === e.currentTarget) setScrollX(e.currentTarget.scrollLeft); }}>
         <div className="desk-canvas" data-desk-canvas style={canvas}>
           {leaves.map((pid, index) => {
@@ -219,31 +221,32 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
                   {/* 빈 책상(열린 채팅 없음)에도 숨은 에이전트 대화 표시를 둬요(탭 줄이 없으니 칸 오른쪽 위에) */}
                   {blank && pid === leaves[leaves.length - 1] && work?.hidden && <div className="hidden-desk-float"><HiddenDesk work={work} own="chat" /></div>}
                   {!blank && <div className="chat-tabbar">
-                    <div ref={watchEdgeFade} className="chat-tabs" role="tablist" aria-label={split ? `${index + 1}번째 칸의 열린 탭` : '열린 탭'} data-tab-drop-zone data-pane={index}>
+                    <div ref={watchEdgeFade} className="chat-tabs" role="tablist" aria-label={split ? t('chat.desk.tabsOf', { n: index + 1 }) : t('chat.desk.tabs')} data-tab-drop-zone data-pane={index}>
                       {pane.tabs.map((room, i) => {
                         const row = byId.get(room);
                         const name = nameOf(room);
                         const shown = pane.active === room;
                         const isLive = shown && focused && currentId === room;
                         const unread = !isLive && row?.joined ? row.unread || 0 : 0;
+                        const unreadText = t('chat.desk.unread', { n: unread });
                         return (
                           <div key={room} role="presentation" className={`desk-tab-group chat-tab${shown && focused ? ' current' : shown ? ' displayed' : ''}${tabArrival(`${pid}:${room}`) ? ' tab-enter' : ''}`} data-flip={`${pid}:${room}`}>
                             <button type="button" role="tab" id={`chat-tab-${room}`} aria-selected={shown} data-drag-source="tab" data-drag-kind="chat" data-drag-id={room} data-drag-label={name}
-                              title={[unread ? `${name} · 안 읽은 메시지 ${unread}개` : name, focused && i < 9 ? `⌘${i + 1}` : ''].filter(Boolean).join(' · ')} tabIndex={shown || (pane.active == null && i === 0) ? 0 : -1}
+                              title={[unread ? `${name} · ${unreadText}` : name, focused && i < 9 ? `⌘${i + 1}` : ''].filter(Boolean).join(' · ')} tabIndex={shown || (pane.active == null && i === 0) ? 0 : -1}
                               onClick={() => { act({ type: 'select', pane: pid, room }); focusChatInput(); }} onKeyDown={(e) => tabKey(e, pid, i)}>
                               {row?.dm || entryOf(room)?.snap?.room?.dm
                                 ? <Avatar id={(row?.dm || entryOf(room).snap.room.dm).userId} name={name} size="xs" />
                                 : <RoomTile id={room} title={name} size={16} />}
                               <span className="desk-tab-name">{name}</span>
-                              {unread > 0 && <small className="chat-tab-badge" aria-label={`안 읽은 메시지 ${unread}개`}>{unread > 99 ? '99+' : unread}</small>}
+                              {unread > 0 && <small className="chat-tab-badge" aria-label={unreadText}>{unread > 99 ? '99+' : unread}</small>}
                             </button>
-                            <IconButton label={`${name} 탭 닫기`} tabIndex={-1} onClick={() => closeTab(room)}><Icon.Close size={12} /></IconButton>
+                            <IconButton label={t('chat.desk.closeTab', { name })} tabIndex={-1} onClick={() => closeTab(room)}><Icon.Close size={12} /></IconButton>
                           </div>
                         );
                       })}
                     </div>
                     {pid === leaves[leaves.length - 1] && <HiddenDesk work={work} own="chat" />}
-                    <IconButton label={split ? '분할 방식 변경' : '화면 분할'} aria-haspopup="menu" aria-expanded={menu?.pid === pid} onClick={(e) => setMenu({ anchor: e.currentTarget, pid })}><Icon.Split size={16} /></IconButton>
+                    <IconButton label={split ? t('chat.desk.changeSplit') : t('chat.desk.split')} aria-haspopup="menu" aria-expanded={menu?.pid === pid} onClick={(e) => setMenu({ anchor: e.currentTarget, pid })}><Icon.Split size={16} /></IconButton>
                   </div>}
                   <div className="chat-pane-body">
                     <ErrorBoundary where="chat-pane" resetKey={`${pid}:${pane.active}:${focused}`}>{paneBody(pid, focused, blank, inner)}</ErrorBoundary>
@@ -256,7 +259,7 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
           {!zoomedPid && geometry.dividers.map((divider) => (
             <div key={`divider-${divider.path}`} data-desk-branch={divider.path} className={`desk-divider ${divider.direction === 'columns' ? 'cols' : 'rows'}`} role="separator" tabIndex={0}
               style={{ left: divider.x, top: divider.y, width: divider.width, height: divider.height }}
-              aria-label="분할 크기 조절" aria-orientation={divider.direction === 'columns' ? 'vertical' : 'horizontal'}
+              aria-label={t('chat.desk.resize')} aria-orientation={divider.direction === 'columns' ? 'vertical' : 'horizontal'}
               aria-valuemin={Math.round(divider.minRatio * 100)} aria-valuemax={Math.round(divider.maxRatio * 100)} aria-valuenow={Math.round(divider.ratio * 100)}
               onDoubleClick={() => act({ type: 'resize', ratio: 0.5, path: divider.path })} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); }}
               onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setDragResize({ path: divider.path, ratio: pointerRatio(e, divider) }); }}
@@ -273,17 +276,17 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
       </div>
       {menu && visible && (
         <Menu anchor={menu.anchor} align="right" width={210} onClose={() => setMenu(null)}>
-          <MenuItem hint="⌘D" disabled={compact} onClick={() => { setMenu(null); act({ type: 'split', direction: 'columns', pane: menu.pid }); focusChatInput(); }}>현재 칸 좌우 분할</MenuItem>
-          <MenuItem hint="⌘⇧D" onClick={() => { setMenu(null); act({ type: 'split', direction: 'rows', pane: menu.pid }); focusChatInput(); }}>현재 칸 상하 분할</MenuItem>
+          <MenuItem hint="⌘D" disabled={compact} onClick={() => { setMenu(null); act({ type: 'split', direction: 'columns', pane: menu.pid }); focusChatInput(); }}>{t('chat.desk.splitCols')}</MenuItem>
+          <MenuItem hint="⌘⇧D" onClick={() => { setMenu(null); act({ type: 'split', direction: 'rows', pane: menu.pid }); focusChatInput(); }}>{t('chat.desk.splitRows')}</MenuItem>
           {parent && !compact && menu.pid === desk.focus && (
             <MenuItem onClick={() => { setMenu(null); act({ type: 'orient', direction: parent.direction === 'rows' ? 'columns' : 'rows' }); }}>
-              {parent.direction === 'rows' ? '이 분할을 좌우로 전환' : '이 분할을 상하로 전환'}
+              {parent.direction === 'rows' ? t('chat.desk.toCols') : t('chat.desk.toRows')}
             </MenuItem>
           )}
-          {split && <MenuItem hint="⌘⌥0" onClick={() => { setMenu(null); if (parent) act({ type: 'resize', ratio: 0.5, path: parent.path }); }}>현재 분할을 같은 크기로</MenuItem>}
-          {split && <MenuItem hint="⌘⇧Enter" onClick={() => { setMenu(null); onZoom(!zoomed); focusChatInput(); }}>{zoomedPid ? '원래 분할로 돌아가기' : '현재 칸 확대'}</MenuItem>}
-          {split && <MenuItem hint="⌘⌥Enter" onClick={() => { setMenu(null); act({ type: 'unsplit', pane: menu.pid }); focusChatInput(); }}>분할 해제</MenuItem>}
-          {canReopen && <MenuItem hint="⌘⇧T" onClick={() => { setMenu(null); onReopen(); }}>닫은 탭 다시 열기</MenuItem>}
+          {split && <MenuItem hint="⌘⌥0" onClick={() => { setMenu(null); if (parent) act({ type: 'resize', ratio: 0.5, path: parent.path }); }}>{t('chat.desk.equal')}</MenuItem>}
+          {split && <MenuItem hint="⌘⇧Enter" onClick={() => { setMenu(null); onZoom(!zoomed); focusChatInput(); }}>{zoomedPid ? t('chat.desk.unzoom') : t('chat.desk.zoom')}</MenuItem>}
+          {split && <MenuItem hint="⌘⌥Enter" onClick={() => { setMenu(null); act({ type: 'unsplit', pane: menu.pid }); focusChatInput(); }}>{t('chat.desk.unsplit')}</MenuItem>}
+          {canReopen && <MenuItem hint="⌘⇧T" onClick={() => { setMenu(null); onReopen(); }}>{t('chat.desk.reopen')}</MenuItem>}
           <WorkMenuItems work={work} kind="chat" close={() => setMenu(null)} />
         </Menu>
       )}

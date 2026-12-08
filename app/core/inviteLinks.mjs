@@ -1,4 +1,5 @@
 import { PUBLIC_SITE_ORIGIN } from './brand.mjs';
+import { koT } from './i18n/index.mjs';
 
 export const INVITE_URL_SCHEME = 'ohabout';
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -9,7 +10,7 @@ function inviteToken(value) {
 }
 
 export function makeInviteLink(token) {
-  if (!inviteToken(token)) throw new Error('초대 링크를 만들지 못했어요.');
+  if (!inviteToken(token)) throw Object.assign(new Error(koT('core.invite.makeFailed')), { key: 'core.invite.makeFailed' });
   return `${PUBLIC_SITE_ORIGIN}/invite#${token}`;
 }
 

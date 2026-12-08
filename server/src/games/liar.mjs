@@ -14,8 +14,9 @@
 // 서버만 아는 내용(hidden): { liar, word, aliases }   본인 몫(secrets.card): { liar: true, category } | { liar: false, category, word }
 // 결과: { winner: 'liar'|'citizens'|null, reason, liar, word, category, accused?, guess?, by?('server'|'ai') }
 // 이 파일의 사본이 server/src/games/·server/test/support/games/ 에 있어요. 고치면 함께 맞춰요.
+import { t } from '../i18n/index.mjs';
 import { JUDGE_MS, newJob, oneLine, sameAnswer, verdictProblem as jobProblem } from './judge.mjs';
-import { LIAR_CATEGORIES, liarCategory, liarWordAt } from './liarWords.mjs';
+import { LIAR_CATEGORIES, liarCategory, liarCategoryKo, liarWordAt } from './liarWords.mjs';
 
 export const LIAR_DESCRIBE_MS = 30000;
 export const LIAR_VOTE_MS = 60000;
@@ -71,7 +72,7 @@ const matches = (h, text) => !!h && [h.word, ...(h.aliases || [])].some((w) => s
 
 export default {
   type: 'liar',
-  name: '라이어',
+  get name() { return t('games.names.liar'); },
   emoji: '🕵️',
   minPlayers: LIAR_MIN,
   maxPlayers: 8,
@@ -86,19 +87,19 @@ export default {
   phaseLabel: (game) => {
     const p = String(game?.phase || '');
     const st = game?.state || {};
-    if (p.startsWith('describe-')) return `설명 ${(st.lines?.length || 0) + 1}/${(st.order?.length || 0) * (st.rounds || 1)}`;
-    if (p === 'vote-1') return '지목 투표';
-    if (p === 'vote-2') return '다시 투표';
-    if (p === 'guess') return '제시어 맞히기';
-    if (p === 'judging') return '판정 중';
-    return '진행 중';
+    if (p.startsWith('describe-')) return t('games.pill.describe', { a: (st.lines?.length || 0) + 1, b: (st.order?.length || 0) * (st.rounds || 1) });
+    if (p === 'vote-1') return t('games.pill.voteOne');
+    if (p === 'vote-2') return t('games.pill.voteTwo');
+    if (p === 'guess') return t('games.pill.guess');
+    if (p === 'judging') return t('games.pill.judging');
+    return t('games.pill.running');
   },
 
-  configProblem(config) {
+  configProblem(config, tr = t) {
     if (config == null) return null;
-    if (typeof config !== 'object' || Array.isArray(config)) return '라이어 설정을 확인해 주세요.';
-    if (config.rounds !== undefined && ![1, 2].includes(config.rounds)) return '설명은 1바퀴나 2바퀴예요.';
-    if (config.category !== undefined && config.category !== 'any' && !liarCategory(config.category)) return '주제를 확인해 주세요.';
+    if (typeof config !== 'object' || Array.isArray(config)) return tr('games.problem.common.settings', { name: tr('games.names.liar') });
+    if (config.rounds !== undefined && ![1, 2].includes(config.rounds)) return tr('games.problem.liar.rounds');
+    if (config.category !== undefined && config.category !== 'any' && !liarCategory(config.category)) return tr('games.problem.liar.topic');
     return null;
   },
   // ai: 심판 AI 가 있는지, referee: 심판 AI 주인의 번호(둘 다 서버가 심판을 보고 정해요, games.js checkCreate. 라이어 판은 멈추지 않아 심판이 바뀌지 않아요)
@@ -124,31 +125,31 @@ export default {
     if (p === 'guess') return [st.liar].filter((id) => g.players.includes(id));
     return [];
   },
-  moveProblem(g, move, userId) {
+  moveProblem(g, move, userId, tr = t) {
     const st = g.state;
     const p = String(g.phase || '');
-    if (!g.players.includes(userId)) return '참가 중인 사람만 할 수 있어요.';
+    if (!g.players.includes(userId)) return tr('games.problem.common.playersOnly');
     if (move?.kind === 'describe') {
-      if (!p.startsWith('describe-')) return '지금은 설명할 때가 아니에요.';
-      if (st.turn !== userId) return '내 차례가 아니에요.';
-      if (!oneLine(move.data?.text, LIAR_LINE_MAX)) return '설명을 입력해 주세요.';
+      if (!p.startsWith('describe-')) return tr('games.problem.liar.notTimeDescribe');
+      if (st.turn !== userId) return tr('games.problem.common.notYourTurn');
+      if (!oneLine(move.data?.text, LIAR_LINE_MAX)) return tr('games.problem.liar.enterLine');
       return null;
     }
     if (move?.kind === 'vote') {
-      if (!p.startsWith('vote-')) return '지금은 투표할 때가 아니에요.';
+      if (!p.startsWith('vote-')) return tr('games.problem.common.notTimeVote');
       const target = move.data?.target;
-      if (!Number.isSafeInteger(target) || !g.players.includes(target)) return '지목할 사람을 선택해 주세요.';
-      if (target === userId) return '나는 지목할 수 없어요.';
-      if (st.vote.candidates && !st.vote.candidates.includes(target)) return '동점인 사람 가운데에서 선택해 주세요.';
+      if (!Number.isSafeInteger(target) || !g.players.includes(target)) return tr('games.problem.liar.pickPerson');
+      if (target === userId) return tr('games.problem.common.dontPickSelf');
+      if (st.vote.candidates && !st.vote.candidates.includes(target)) return tr('games.problem.liar.tiedOnly');
       return null;
     }
     if (move?.kind === 'guess') {
-      if (p !== 'guess') return '지금은 제시어를 맞힐 때가 아니에요.';
-      if (st.liar !== userId) return '지목된 라이어만 맞힐 수 있어요.';
-      if (!oneLine(move.data?.text, 30)) return '제시어를 입력해 주세요.';
+      if (p !== 'guess') return tr('games.problem.liar.notTimeGuess');
+      if (st.liar !== userId) return tr('games.problem.liar.onlyLiar');
+      if (!oneLine(move.data?.text, 30)) return tr('games.problem.liar.enterWord');
       return null;
     }
-    return '할 수 없는 행동이에요.';
+    return tr('games.problem.common.badAction');
   },
   apply(g, move, userId) {
     const st = g.state;
@@ -203,17 +204,17 @@ export default {
   jobInput(g) {
     const st = g.state;
     if (st.job?.task !== 'judge_liar') return null;
-    return { task: 'judge_liar', category: liarCategory(st.category)?.name || '', word: g.hidden?.word || '', aliases: g.hidden?.aliases || [], guess: st.job.text };
+    return { task: 'judge_liar', category: liarCategoryKo(st.category), word: g.hidden?.word || '', aliases: g.hidden?.aliases || [], guess: st.job.text };
   },
-  verdictProblem: (g, ev) => jobProblem(g.state, ev),
+  verdictProblem: (g, ev, tr = t) => jobProblem(g.state, ev, tr),
   onVerdict(g, ev) {
     const st = { ...g.state, job: null };
     if (ev.verdict === 'accept') return finish(g, st, 'liar', 'guessed', { accused: st.liar, guess: st.guess, by: 'ai' });
     return finish(g, st, 'citizens', 'missed', { accused: st.liar, guess: st.guess, by: ev.verdict === 'unsure' ? 'unsure' : 'ai' });
   },
-  humanProblem: () => '라이어 게임은 사람끼리 판정하지 않아요.',
+  humanProblem: (g, tr = t) => tr('games.problem.liar.noHuman'),
   onHuman: () => ({}),
   publicView: (state) => state,
   privateView: () => null,
-  plainText: (content) => `🕵️ 라이어${content.title ? `: ${content.title}` : ''}`,
+  plainText: (content, tr = t) => `🕵️ ${tr('games.names.liar')}${content.title ? `: ${content.title}` : ''}`,
 };

@@ -11,8 +11,9 @@ import { secureRandom } from '../lib/ladder.js';
 import { PollCard, PollDialog } from './Poll.jsx';
 import { LadderCard, LadderDialog } from './Ladder.jsx';
 import { GameCard, GameIcon, GameSetupDialog } from './Game.jsx';
-import { gameName } from '../../core/games/index.mjs';
+import { gameName } from '../lib/gameNames.js';
 import { setupFromDraft } from '../lib/games.js';
+import { useT } from '../lib/i18n.jsx';
 import './activity.css';
 
 /** 미리보기 카드에 그릴 사다리: 결과 순서를 한 번 섞어 둡니다(적은 순서대로면 첫 참가자에게 첫 결과가 걸린 것처럼 보임). 가로줄은 가려져 있어 그리지 않습니다. */
@@ -26,6 +27,7 @@ export const activityClientId = (sourceId, revision = 0) => `activity-draft-${so
 // referee: 심판이 있어야 하는 게임(말놀이)의 심판 = 제안을 쓴 AI 의 주인(내 AI 창의 제안이면 나). 서버가 AI 연결·심판 스위치를 다시 확인해요.
 // me: 게임 [수정] 설정 창의 '나'({ id, name }). 없으면 구성원 줄에서 찾아요.
 export default function ActivityPreview({ proposal, post, sourceId, revision = 0, roomId, inThread = false, members = null, meId = null, referee = null, me = null }) {
+  const { t } = useT();
   const [posted, setPosted] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
@@ -54,7 +56,7 @@ export default function ActivityPreview({ proposal, post, sourceId, revision = 0
   async function publish() {
     if (sending.current || posted) return;
     const activity = activityMessage(kind, draft, { members, me: meId, referee: referee ?? meId });
-    if (!activity) { setError('제안이 만료됐거나 내용을 다시 확인해야 해요. [수정]에서 내용을 바꿔 올려 주세요.'); return; }
+    if (!activity) { setError(t('misc.act.expired')); return; }
     sending.current = true;
     setError('');
     try {
@@ -75,29 +77,29 @@ export default function ActivityPreview({ proposal, post, sourceId, revision = 0
     <div className={`activity-proposal${posted ? ' posted' : ''}`} data-kind={kind}>
       {/* 카드 머리 한 줄: 종류와 상태('투표 · 초안', '사다리 게임 · 미리보기', '✓ 올렸어요'). 예전에는 위 알약·카드 안 표시·카드 밖 단추로 흩어져 있었습니다. */}
       <div className="activity-proposal-label">
-        {poll ? <Icon.Poll size={13} /> : game ? <GameIcon type={draft.type} size={13} /> : <Icon.Ladder size={13} />}<b>{poll ? '투표' : game ? gameName(draft.type) : '사다리 게임'}</b>
-        <span className="activity-proposal-state">{posted ? <><Icon.Check size={12} />올렸어요</> : incomplete ? '초안' : '미리보기'}</span>
+        {poll ? <Icon.Poll size={13} /> : game ? <GameIcon type={draft.type} size={13} /> : <Icon.Ladder size={13} />}<b>{poll ? t('misc.act.poll') : game ? gameName(draft.type) : t('misc.act.ladder')}</b>
+        <span className="activity-proposal-state">{posted ? <><Icon.Check size={12} />{t('misc.act.posted')}</> : incomplete ? t('misc.act.draft') : t('misc.act.preview')}</span>
       </div>
       {incomplete && !posted ? (
         <div className={`activity-draft-card ${poll ? 'poll-card' : 'ladder-card'} preview`}>
-          <div className="poll-question">{poll ? draft.question : draft.title || '사다리 게임'}</div>
+          <div className="poll-question">{poll ? draft.question : draft.title || t('misc.act.ladder')}</div>
           {poll && draft.options.length > 0 && <ul className="activity-draft-list">{draft.options.map((o) => <li key={o}>{o}</li>)}</ul>}
           {!poll && <ul className="activity-draft-list">{draft.players.map((p, i) => <li key={`${p}-${i}`}>{p}</li>)}</ul>}
-          <p className="activity-draft-hint">{poll ? '선택지를 정하면 바로 올릴 수 있어요.' : '결과를 정하면 바로 올릴 수 있어요.'}</p>
+          <p className="activity-draft-hint">{poll ? t('misc.act.pollHint') : t('misc.act.ladderHint')}</p>
         </div>
       ) : poll ? <PollCard poll={draft} preview /> : game ? <GameCard meta={draft} preview /> : <LadderCard ladder={ladder} preview />}
       {canPost && !posted && incomplete && (
         <div className="activity-proposal-actions">
-          <button type="button" className="btn primary sm" onClick={() => { setError(''); setEditing(true); }}>{poll ? '선택지 정하기' : '결과 정하기'}</button>
-          {inThread && <span className="activity-proposal-note">채널 본문에 올라가요</span>}
+          <button type="button" className="btn primary sm" onClick={() => { setError(''); setEditing(true); }}>{poll ? t('misc.act.pickOptions') : t('misc.act.pickResults')}</button>
+          {inThread && <span className="activity-proposal-note">{t('misc.act.inChannel')}</span>}
         </div>
       )}
       {/* 올린 뒤에는 단추 줄을 없애고 위의 "✓ 올렸어요" 표시만 남깁니다(같은 말이 두 번 보이지 않게). */}
       {canPost && !posted && !incomplete && (
         <div className="activity-proposal-actions">
-          <BusyButton className="btn primary sm" busyText="올리는 중" onClick={publish}>올리기</BusyButton>
-          <button type="button" className="btn sm" onClick={() => { setError(''); setEditing(true); }}>수정</button>
-          {inThread && <span className="activity-proposal-note">채널 본문에 올라가요</span>}
+          <BusyButton className="btn primary sm" busyText={t('misc.act.posting')} onClick={publish}>{t('misc.act.post')}</BusyButton>
+          <button type="button" className="btn sm" onClick={() => { setError(''); setEditing(true); }}>{t('common.edit')}</button>
+          {inThread && <span className="activity-proposal-note">{t('misc.act.inChannel')}</span>}
         </div>
       )}
       {error && <p className="error-text" role="alert">{error}</p>}

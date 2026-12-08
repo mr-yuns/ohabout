@@ -15,6 +15,8 @@ import { NOW, SESSIONS, claudeTranscript, codexTurns } from './shotWorld.mjs';
 import { kiroRows } from './shotParts.mjs';
 import { normSessionId } from '../electron/soloScope.mjs';
 import { pathToFileURL } from 'node:url';
+import { labeler } from './shotLang.mjs';
+import { createI18n } from '../core/i18n/index.mjs';
 
 // 창이 다른 창에 가려지면 Chromium 이 화면 그리기를 멈춰 CDP 마우스 입력이 응답하지 않습니다(시험이 멈춤). 시험 창은 가려져도 계속 그립니다.
 const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
@@ -22,7 +24,7 @@ const KEEP_DRAWING = ['--disable-backgrounding-occluded-windows', '--disable-ren
 export const appDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const run = promisify(execFile);
 
-export async function until(check, description, ms = 25000) {
+export async function until(check, description, ms = Number(process.env.SHOT_WAIT_MS) || 25000) { // SHOT_WAIT_MS: 못 찾는 단추를 기다리는 시간(장면 고칠 때 짧게)
   const end = Date.now() + ms;
   let last;
   while (Date.now() < end) {
@@ -44,10 +46,14 @@ export async function stopClient(child) {
 }
 
 // prefix: 임시 폴더 이름. allowedDomain: 서버가 받는 메일 도메인. serverOptions: 임시 서버에 더 넘길 설정(예: publicEmailDomains 로 그 도메인을 회사가 없는 공개 메일로 다룸).
-export async function createHarness({ prefix, allowedDomain = 'example.invalid', serverOptions = {} }) {
+export async function createHarness({ prefix, allowedDomain = 'example.invalid', serverOptions = {}, lang = 'ko' }) {
   const electron = createRequire(import.meta.url)('electron');
   const root = await mkdtemp(join(tmpdir(), prefix));
-  const h = { root, server: null, serverUrl: '', children: [] };
+  const h = { root, server: null, serverUrl: '', children: [], lang };
+  const L = labeler(lang); // 단추 글자 지정(한국어 글자는 en 에서 같은 키의 영어 글로)
+  h.L = L;
+  // 속성 값이 그 글(들)과 같은 [role=dialog] 선택자(언어와 무관하게 창을 가리킴)
+  h.dialog = (label) => L(label).map((x) => `[role=dialog][aria-label=${JSON.stringify(x)}]`).join(', ');
 
   h.writeFakes = async ({ sessions = true } = {}) => {
     // 촬영용 지어낸 세션(shotWorld.mjs SESSIONS): Claude·Codex 목록에 나눠 넣어 에이전트 목록이 비지 않게 함(시각은 기준 날짜 NOW 에서 거꾸로)
@@ -95,7 +101,14 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     return { text: '이번 주 배포는 금요일 오후 4시로 잡혀 있어요. 아직 정해야 할 것은 두 가지예요. [1]\\n- 롤백 담당은 박서준 님으로 확인됐어요. [2]\\n- 배포 체크리스트 5개 중 3개를 마쳤고, 시험 서버 확인과 알림 문구가 남았어요. [1]\\n- 디자인 고도화에서 버튼 눌림 크기 확인이 배포 전에 남아 있어요. [3]', sessionId: '', threadId: '' };
   }
   throw new Error('이 검사는 AI를 실행하지 않습니다.');
-}`);
+}
+// 사용 한도 견본(에이전트 탭의 사용 한도 줄·메뉴 촬영용): Claude·Codex 만 값이 있고, 다른 연결 플랫폼은 읽을 곳이 없어 "볼 수 없어요"로 보여요. 이름표는 앱 언어의 사전 글.
+const L = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(lang || 'ko').t(`agents.limit.${k}`)])))};
+const later = (h) => new Date(Date.now() + h * 36e5).toISOString();
+export const limits = {
+  claude: async () => ({ limits: [{ label: L.fiveHour, used: 42, resetsAt: later(3) }, { label: L.weekly, used: 18, resetsAt: later(50) }] }),
+  codex: async () => ({ limits: [{ label: L.fiveHour, used: 85, resetsAt: later(2) }, { label: L.weekly, used: 31, resetsAt: later(96) }] }),
+};`);
   };
 
   // 계정으로 로그인한 뒤(userId 를 안 뒤) 이 Mac 의 solo 저장 파일(soloStore.mjs)에 ACP 에이전트 작업과 고정·보관 표시를 미리 씁니다.
@@ -146,6 +159,8 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
   h.openClient = async (name, { fillMode = 'append', firstLine = false, extraEnv = {}, extraArgs = [], cdpTimeout = 4000 } = {}) => {
     const profile = join(root, name);
     await mkdir(profile, { recursive: true });
+    // 창이 처음 그릴 때부터 그 언어로: 로그인 전에 쓰는 "마지막 언어"(store.mjs 의 lastLanguage)를 미리 적어 둠. 로그인 뒤에는 계정 설정(language)을 setPrefs 로 맞춤
+    if (lang !== 'ko') await writeFile(join(profile, 'config.json'), JSON.stringify({ lastLanguage: lang }));
     // --use-mock-keychain: 임시 홈(CFFIXED_USER_HOME)에는 키체인이 없어서, 그대로 두면 safeStorage 가 macOS 의
     // "키체인 발견할 수 없음(기본값으로 재설정)" 창을 사용자 화면에 띄웁니다. 시험 창은 실제 키체인을 건드리지 않고 가짜 키체인을 써요.
     const child = spawn(electron, ['.', '--remote-debugging-port=0', '--use-mock-keychain', ...KEEP_DRAWING, ...extraArgs], {
@@ -179,7 +194,7 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     const css = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
     const labels = firstLine ? '[el.innerText.trim(), el.innerText.trim().split(\'\\n\')[0].trim(), el.ariaLabel, el.title]' : '[el.innerText.trim(), el.ariaLabel, el.title]';
     // includes: 글자가 들어 있기만 해도 찾음("홈 9"처럼 뒤에 숫자가 붙는 이름용)
-    const button = (text, scope = 'button', includes = false) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find(el => el.getBoundingClientRect().width && ${labels}.some(s => ${includes ? `typeof s === 'string' && s.includes(${JSON.stringify(text)})` : `s === ${JSON.stringify(text)}`}))`;
+    const button = (text, scope = 'button', includes = false) => `[...document.querySelectorAll(${JSON.stringify(scope)})].find(el => el.getBoundingClientRect().width && ${labels}.some(s => ${includes ? `typeof s === 'string' && ${JSON.stringify(L(text))}.some(c => s.includes(c))` : `${JSON.stringify(L(text))}.includes(s)`}))`;
     // 모달·메뉴가 겹칠 때는 가려진 뒷단추를 누르지 않는다.
     async function click(find, description) {
       await call('Page.bringToFront');
@@ -243,7 +258,7 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     const release = (point) => mouse('mouseReleased', point, { button: 'left', buttons: 0, clickCount: 1 });
     return {
       port, stop: () => stopClient(child), read, call, fill, key, drag, release,
-      click: (text, scope, includes) => click(button(text, scope, includes), text), clickCss: (selector) => click(css(selector), selector),
+      click: (text, scope, includes) => click(button(text, scope, includes), text), clickCss: (selector, nth = 0) => click(nth ? `document.querySelectorAll(${JSON.stringify(selector)})[${nth}]` : css(selector), selector),
       clickInRow: (selector, value) => click(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.innerText.includes(${JSON.stringify(value)}))?.querySelector('button:not(:disabled)')`, '번호가 일치한 메시지 보기 요청'),
       has: (selector, ms) => until(async () => (await read(`!!${css(selector)}?.getBoundingClientRect().width`)) === true, selector, ms),
       gone: (selector) => until(async () => (await read(`!${css(selector)}`)) === true, selector + ' 닫힘'),
@@ -277,9 +292,9 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
       await ui.gone('.ob-sheet');
     }
     if (await ui.read(`!!document.querySelector('.ob-check')`)) await ui.click('시작 목록 닫기', '.ob-check button');
-    await ui.gone('[role=dialog][aria-label="기본 AI 선택"]');
-    const notes = '[role=dialog][aria-label="릴리스 노트"]';
-    if (await ui.read(`!!document.querySelector(${JSON.stringify(notes)})`)) await ui.click('닫기', notes + ' .btn.primary');
+    await ui.gone(h.dialog('기본 AI 선택'));
+    const notes = h.dialog('릴리스 노트');
+    if (await ui.read(`!!document.querySelector(${JSON.stringify(notes)})`)) await ui.click('닫기', notes.split(', ').map((x) => x + ' .btn.primary').join(', '));
   };
 
   h.cleanup = async () => {

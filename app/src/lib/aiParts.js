@@ -1,9 +1,11 @@
 // 내 AI 창의 진행 조각을 화면에 그리기 전의 순수 계산(시험: test/aiPanel.test.mjs, test/aiLive.test.mjs)
 // 조각 모양은 electron/ai/feed.mjs 의 맨 위 설명을 봅니다.
-import { agentLabel, subjectJosa } from './format.js';
-import { FLOW_START_TEXT, FOREIGN_CHOICES, foreignTitleOf } from '../../core/flowStart.mjs';
+import { agentLabel } from './format.js';
+import { FOREIGN_CHOICES, foreignChoices, foreignTitleOf } from '../../core/flowStart.mjs';
 import { roomPlace } from '../../core/roomTerms.mjs';
-export { FOREIGN_CHOICES };
+import { t } from '../../core/i18n/index.mjs';
+import { tTable } from './tTable.js';
+export { FOREIGN_CHOICES, foreignChoices };
 
 export const emptyLive = () => ({ streamId: null, seq: 0, kind: '', startedAt: 0, parts: [], queue: [], extra: {} });
 
@@ -89,15 +91,19 @@ export function groupParts(parts) {
   return out;
 }
 
-const GROUP_DONE = { approval: (n) => `승인 ${n}번`, read: (n) => `파일 ${n}개 읽음`, search: (n) => `코드 ${n}번 찾아봄`, command: (n) => `명령 ${n}개 실행함`, edit: (n) => `파일 ${n}개 고침`, web: (n) => `웹 ${n}번 찾아봄`, mcp: (n) => `도구 ${n}번 씀`, agent: (n) => `보조 에이전트에게 ${n}번 맡김`, hook: (n) => `훅 ${n}개 실행함`, imageView: (n) => `이미지 ${n}개 봄`, imageGen: (n) => `이미지 ${n}개 만듦` };
-const GROUP_NOW = { read: '파일을 읽는 중', search: '코드를 찾는 중', command: '명령을 실행하는 중', edit: '파일을 고치는 중', web: '웹을 찾는 중', mcp: '도구를 사용하는 중', agent: '보조 에이전트가 일하는 중', hook: '훅을 실행하는 중', imageView: '이미지를 보는 중', imageGen: '이미지를 만드는 중' };
+// 묶음 이름표는 부를 때 번역해요(언어를 바꾸면 바로 따라가도록).
+const DONE_KINDS = ['approval', 'read', 'search', 'command', 'edit', 'web', 'mcp', 'agent', 'hook', 'imageView', 'imageGen'];
+const NOW_KINDS = ['read', 'search', 'command', 'edit', 'web', 'mcp', 'agent', 'hook', 'imageView', 'imageGen'];
+const hasDone = (kind) => DONE_KINDS.includes(kind);
+const doneText = (kind, n) => t(`ai.group.done.${hasDone(kind) ? kind : 'fallback'}`, { n });
+const nowText = (kind) => (NOW_KINDS.includes(kind) ? t(`ai.group.now.${kind}`) : undefined);
 /** 묶음 한 줄의 글: 하는 중이면 "파일을 읽는 중 · 3개", 끝났으면 "파일 3개 읽음"(실패·거절·멈춤이 있으면 따로 덧붙임) */
 export function groupLabel(g) {
   const n = g.items.length;
   const count = (st) => g.items.filter((x) => x.status === st).length;
   const running = count('running') > 0;
-  const base = running ? `${GROUP_NOW[g.group] || '도구를 사용하는 중'} · ${n}개` : (GROUP_DONE[g.group] || ((k) => `도구 ${k}번 사용`))(n);
-  const tail = [[count('error'), '실패'], [count('denied'), '거절함'], [count('stopped'), '멈춤']].filter(([k]) => k).map(([k, w]) => `${k}개 ${w}`);
+  const base = running ? t('ai.group.nowCount', { label: nowText(g.group) || nowText('mcp'), n }) : doneText(g.group, n);
+  const tail = [[count('error'), 'error'], [count('denied'), 'denied'], [count('stopped'), 'stopped']].filter(([k]) => k).map(([k, w]) => t(`ai.tail.${w}`, { n: k }));
   return [base, ...tail].join(' · ');
 }
 /** 묶음 머리의 표시(StatusMark): 하는 중 > 멈춤 > 실패 > 거절함 > 끝남 */
@@ -125,8 +131,8 @@ export function runParts(items) {
 }
 
 // 요약에서 셀 종류: 고친 파일과 파일 수정 도구는 edit, 이름 없는 도구(other 등)는 "도구 N번 씀"(mcp)에 함께 셉니다.
-const bucketOf = (p) => (p.kind === 'approval' ? 'approval' : p.kind === 'diff' || p.group === 'edit' ? 'edit' : GROUP_DONE[p.group] ? p.group : 'mcp');
-const TAIL = [['error', '실패'], ['denied', '거절함'], ['stopped', '멈춤']];
+const bucketOf = (p) => (p.kind === 'approval' ? 'approval' : p.kind === 'diff' || p.group === 'edit' ? 'edit' : hasDone(p.group) ? p.group : 'mcp');
+const TAIL = ['error', 'denied', 'stopped'];
 /**
  * 이어진 일 한 줄의 요약(Mac 의 접힌 줄과 폰의 도구 한 줄이 함께 씀). parts: 도구·묶음·고친 파일(다른 조각은 건너뜀)
  * 끝났으면 처음 나온 순서대로 "명령 4개 실행함 · 파일 3개 읽음 · 파일 2개 고침", 하는 중이면 label "명령을 실행하는 중"과 target(그 도구의 대상).
@@ -151,11 +157,11 @@ export function runSummary(parts) {
     ? Math.max(items.filter((x) => x.kind !== 'approval' && x.status === st).length, items.filter((x) => x.kind === 'approval' && x.status === st).length)
     : items.filter((x) => x.status === st).length);
   const now = items.findLast((x) => x.status === 'running');
-  const known = now && (now.kind === 'diff' || GROUP_DONE[now.group]);
-  const label = now ? GROUP_NOW[bucketOf(now)] : [...seen].map(([b, set]) => GROUP_DONE[b](set.size)).join(' · ');
+  const known = now && (now.kind === 'diff' || hasDone(now.group));
+  const label = now ? nowText(bucketOf(now)) : [...seen].map(([b, set]) => doneText(b, set.size)).join(' · ');
   // 이름 없는 도구는 무엇을 하는지 알 수 있게 도구 이름을 대상 자리에 둡니다.
   const target = !now ? '' : now.kind === 'diff' ? now.file || '' : now.target || (known ? '' : now.label || now.tool || '');
-  const tail = TAIL.map(([status, w]) => ({ status, n: count(status), w })).filter((t) => t.n).map(({ status, n, w }) => ({ status, text: `${n}개 ${w}` }));
+  const tail = TAIL.map((status) => ({ status, n: count(status) })).filter((x) => x.n).map(({ status, n }) => ({ status, text: t(`ai.tail.${status}`, { n }) }));
   const status = now ? 'running' : ['stopped', 'error', 'denied'].find((st) => count(st)) || 'done';
   return { count: items.length, status, label, target, tail, text: [label, target, ...tail.map((t) => t.text)].filter(Boolean).join(' · ') };
 }
@@ -194,14 +200,14 @@ export function shownTarget(target) {
   return m ? m[2] : t;
 }
 
-export const STATUS_LABEL = { running: '하는 중', done: '', error: '실패', denied: '거절함', stopped: '멈춤' };
+export const STATUS_LABEL = tTable('ai.status', ['running', 'error', 'denied', 'stopped'], { done: '' });
 
 /** 생각 칸의 머리글: 하는 중이면 "생각하는 중", 끝났으면 "생각함 · N초" */
 export function thinkingLabel(p, now = Date.now()) {
-  if (!p.done) return '생각하는 중';
-  if (p.past) return '생각함'; // 지난 대화에서 읽어 온 생각(걸린 시간을 모름)
+  if (!p.done) return t('ai.thinking.now');
+  if (p.past) return t('ai.thinking.past'); // 지난 대화에서 읽어 온 생각(걸린 시간을 모름)
   const s = Math.max(1, Math.round((p.ms || 0) / 1000));
-  return s >= 60 ? `생각함 · ${Math.floor(s / 60)}분 ${s % 60}초` : `생각함 · ${s}초`;
+  return s >= 60 ? t('ai.thinking.mins', { m: Math.floor(s / 60), s: s % 60 }) : t('ai.thinking.secs', { s });
 }
 
 /**
@@ -247,21 +253,21 @@ export function diffRows(text) {
 export function durationLabel(ms) {
   const v = Number(ms) || 0;
   if (v <= 0) return '';
-  if (v < 60e3) return `${(v / 1000).toFixed(v < 10e3 ? 1 : 0)}초`;
-  return `${Math.floor(v / 60e3)}분 ${Math.round((v % 60e3) / 1000)}초`;
+  if (v < 60e3) return t('ai.duration.sec', { s: (v / 1000).toFixed(v < 10e3 ? 1 : 0) });
+  return t('ai.duration.min', { m: Math.floor(v / 60e3), s: Math.round((v % 60e3) / 1000) });
 }
 /** 명령 칸 꼬리(순수 함수): 0이 아닌 종료 코드와 걸린 시간 "종료 1 · 3.2초". 성공(0)은 걸린 시간만(Codex 앱처럼). */
 export function toolMeta(p) {
   if (p?.kind !== 'tool' || p.status === 'running') return '';
-  return [Number.isInteger(p.exit) && p.exit !== 0 ? `종료 ${p.exit}` : '', p.group === 'command' || p.tool === 'command' || p.tool === 'Bash' ? durationLabel(p.ms) : ''].filter(Boolean).join(' · ');
+  return [Number.isInteger(p.exit) && p.exit !== 0 ? t('ai.toolExit', { code: p.exit }) : '', p.group === 'command' || p.tool === 'command' || p.tool === 'Bash' ? durationLabel(p.ms) : ''].filter(Boolean).join(' · ');
 }
 
 /** 승인 칸 결과 한 줄. timeout 은 예전 판(승인 카드가 10분 뒤 끝나던 때)의 기록을 읽을 때만 써요(지금은 기한이 없어 만들지 않음). */
-export const APPROVAL_STATE = { pending: '내 확인을 기다려요', once: '승인함', room: '승인함 · 같은 요청 계속 승인', rule: '승인함 · 다시 묻지 않기', deny: '거절함', timeout: '10분 동안 답이 없어 거절했어요', stopped: '멈춰서 답하지 않음', 'plan-default': '계획 승인함 · 매번 묻기', 'plan-acceptEdits': '계획 승인함 · 편집 자동 수락' };
+export const APPROVAL_STATE = tTable('ai.approval', { pending: 'pending', once: 'once', room: 'room', rule: 'rule', deny: 'deny', timeout: 'timeout', stopped: 'stopped', 'plan-default': 'planDefault', 'plan-acceptEdits': 'planAcceptEdits' });
 /** 계획 승인 칸의 결과 글: 거절은 "계속 계획" */
 // codex: Codex 계획 모드의 카드(승인한 뒤 고른 것의 이름이 다름: 지금 승인 방식·자동)
-const CODEX_PLAN_STATE = { 'plan-default': '계획 승인함 · 지금 승인 방식', 'plan-acceptEdits': '계획 승인함 · 자동' };
-export const planStateLabel = (state, { codex = false } = {}) => (state === 'deny' ? '계속 계획하기로 했어요' : state === 'timeout' ? '10분 동안 답이 없어 계속 계획해요' : (codex && CODEX_PLAN_STATE[state]) || APPROVAL_STATE[state] || state);
+const CODEX_PLAN_STATE = tTable('ai.approval', { 'plan-default': 'codexPlanDefault', 'plan-acceptEdits': 'codexPlanAuto' });
+export const planStateLabel = (state, { codex = false } = {}) => (state === 'deny' ? t('ai.approval.planDeny') : state === 'timeout' ? t('ai.approval.planTimeout') : (codex && CODEX_PLAN_STATE[state]) || APPROVAL_STATE[state] || state);
 
 /**
  * 보조 AI 안에서 한 일(parent 가 있는 조각)을 떼어 냅니다(순수 함수). → { top: 맨 위 조각, kids: Map(보조 AI 칸 id → 그 안의 조각) }
@@ -281,15 +287,15 @@ export function nestParts(parts) {
 export function agentStats(kids = [], stats = null) {
   const tools = stats?.tools || kids.filter((k) => k.kind === 'tool' || k.kind === 'diff').length;
   const ms = stats?.ms || 0;
-  const time = ms >= 60e3 ? `${Math.floor(ms / 60e3)}분 ${Math.round((ms % 60e3) / 1000)}초` : ms > 0 ? `${Math.round(ms / 1000)}초` : '';
-  return [tools ? `도구 ${tools}번` : '', time].filter(Boolean).join(' · ');
+  const time = ms >= 60e3 ? t('ai.duration.min', { m: Math.floor(ms / 60e3), s: Math.round((ms % 60e3) / 1000) }) : ms > 0 ? t('ai.duration.sec', { s: Math.round(ms / 1000) }) : '';
+  return [tools ? t('ai.agentTools', { n: tools }) : '', time].filter(Boolean).join(' · ');
 }
 
 /** 승인 대기 남은 시간: "9분 12초 남음". 지금 Mac 은 기한을 싣지 않아 폰이 옛 Mac 의 요청을 보일 때만 써요(mobile Approvals.jsx). */
 export function remainLabel(expiresAt, now = Date.now()) {
   if (!expiresAt) return '';
   const s = Math.max(0, Math.round((expiresAt - now) / 1000));
-  return s >= 60 ? `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초 남음` : `${s}초 남음`;
+  return s >= 60 ? t('ai.remain.min', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') }) : t('ai.remain.sec', { s });
 }
 /** 남은 시간이 1분 이하인지(경고 색으로 보임) */
 export const remainSoon = (expiresAt, now = Date.now()) => !!expiresAt && expiresAt - now <= 60e3;
@@ -297,14 +303,14 @@ export const remainSoon = (expiresAt, now = Date.now()) => !!expiresAt && expire
 /** 할 일 목록 머리글: "할 일 2/5" */
 export function todoLabel(items) {
   const list = items || [];
-  return `할 일 ${list.filter((i) => i.status === 'done').length}/${list.length}`;
+  return t('ai.todoLabel', { done: list.filter((i) => i.status === 'done').length, total: list.length });
 }
 
-/** 줄 서 있는 내 요청의 안내 한 줄. running: 지금 도는 일의 이름(activity.label) */
-export function queueNote(item, running) {
-  if (item.held) return '멈춘 뒤라 바로 보내지 않았어요.';
-  const why = running ? (/질문/.test(running) ? '질문 조사 중' : /할 일/.test(running) ? '작업 흐름 진행 중' : /요약/.test(running) ? '요약 중' : /다듬/.test(running) ? '문장 다듬는 중' : '') : '';
-  return `앞의 작업이 끝나면 보내요${why ? `(${why})` : ''}.`;
+const QUEUE_WHY = new Set(['question', 'flow', 'summary', 'polish']);
+/** 줄 서 있는 내 요청의 안내 한 줄. why: 지금 도는 일의 종류(activity.why: question·flow·summary·polish, 그 밖이면 까닭 없이) */
+export function queueNote(item, why) {
+  if (item.held) return t('ai.queue.held');
+  return QUEUE_WHY.has(why) ? t('ai.queue.afterWhy', { why: t(`ai.queue.why.${why}`) }) : t('ai.queue.after');
 }
 
 // 후속 입력은 Enter로 대기시킵니다. 빈 입력칸에서만 Shift+Enter를 대기 요청에 사용합니다.
@@ -313,8 +319,8 @@ export function aiSendKey({ key, shiftKey, metaKey, ctrlKey, altKey, isComposing
   if (shiftKey) return working && hasQueued && emptyDraft && !metaKey && !ctrlKey && !altKey ? 'steerQueued' : null;
   return working || metaKey || ctrlKey ? 'later' : 'now';
 }
-export const STEER_FALLBACK = '지금 하는 일에는 끼워 넣을 수 없어 끝난 뒤 보낼게요.';
-export const BUSY_PLACEHOLDER = '다음 요청 입력 · Enter로 대기열에 추가 · Shift+Enter로 줄바꿈';
+export const steerFallback = () => t('ai.steerFallback');
+export const busyPlaceholder = () => t('ai.busyPlaceholder');
 
 /**
  * 기록 줄마다 한 번만 계산해 둘 값: last(그 질문의 마지막 줄인지), unanswered(답을 받지 못한 내 말), lastMe·lastAi(다시 하기·고쳐 보내기를 붙일 줄)
@@ -372,16 +378,17 @@ const soloAi = (req) => (typeof req?.roomId === 'string' ? /^solo:([a-z0-9-]+):/
 
 /**
  * 요청한 쪽의 주어: 에이전트 대화면 실제 에이전트 이름("Claude Code가"), 대화방이면 "작업 공간이".
+ * 한국어는 조사까지, 영어는 조사 없이 문장 맨 앞에 오는 명사구("Your bot", "Claude Code").
  * 두 앱(Mac·폰)이 같은 말을 써요(2026-11 최종 디자인 정리).
  */
 export function approvalSubject(req) {
-  if (req?.svcBot) return '서비스 봇이'; // 서비스 봇 실행의 확인(electron/serviceBots/runner.mjs, 설계안 7.7)
-  if (isBotCard(req)) return '내 봇이';
-  if (isFlowCard(req)) return '작업 공간이';
+  if (req?.svcBot) return t('ai.subject.serviceBot'); // 서비스 봇 실행의 확인(electron/serviceBots/runner.mjs, 설계안 7.7)
+  if (isBotCard(req)) return t('ai.subject.bot');
+  if (isFlowCard(req)) return t('ai.subject.workArea');
   const ai = soloAi(req);
-  if (!ai && typeof req?.roomId !== 'string') return '작업 공간이';
+  if (!ai && typeof req?.roomId !== 'string') return t('ai.subject.workArea');
   const name = agentLabel(ai || req?.ai);
-  return name ? `${name}${subjectJosa(name)}` : '에이전트가';
+  return name ? t('ai.subject.agent', { name }) : t('ai.subject.agentFallback');
 }
 
 /** 승인 카드·창·시트의 제목: 사람이 답할 질문(두 앱 같은 글). 계획·되묻기·입력 요청은 주어를 붙인 알림 글. */
@@ -390,32 +397,32 @@ export const BOT_CARD_KINDS = ['botRead', 'botRun'];
 export function isBotCard(req) { return req?.kind === 'botRead' || req?.kind === 'botRun'; }
 /** 봇 카드의 제목·내용 이름·단추 글·안내(카드에 보일 것: 누가, 어느 방에서, 어떤 파일·명령을, 왜) */
 export function botCardText(req) {
-  const who = String(req?.bot?.caller || '구성원');
+  const who = String(req?.bot?.caller || t('ai.botCard.caller'));
   if (req?.kind === 'botRead') {
     const files = req?.bot?.files || [];
     // 파일 이름 뒤에는 조사를 붙이지 않아요(영문 이름의 받침을 알 수 없음). 파일 목록은 내용 칸에 그대로 보여요.
-    return { title: `${who}님의 요청으로 ${files.length > 1 ? `파일 ${files.length}개를` : '이 파일을'} 읽으려고 해요`, label: '읽을 파일', allow: files.length > 1 ? '이 파일들만 허용' : '이 파일만 허용', deny: '거절',
-      note: '허용하면 이 파일만 읽기 전용으로 읽어 답해요. 참고 폴더 밖·비밀 파일은 처음부터 읽지 않아요.' };
+    return { title: files.length > 1 ? t('ai.botCard.readMany', { who, n: files.length }) : t('ai.botCard.readOne', { who }), label: t('ai.botCard.filesLabel'), allow: files.length > 1 ? t('ai.botCard.allowFiles') : t('ai.botCard.allowFile'), deny: t('ai.botCard.deny'),
+      note: t('ai.botCard.readNote') };
   }
-  return { title: `${who}님이 봇을 불렀어요`, label: '요청', allow: '실행', deny: '거절',
-    note: '이 플랫폼은 이 Mac에서 안전 실행을 확인하지 못했어요. 실행해도 안전 실행으로 돌지만, 설정 › 봇 › 안전 실행 상태에서 확인해 두면 다음부터 묻지 않아요.' };
+  return { title: t('ai.botCard.runTitle', { who }), label: t('ai.botCard.runLabel'), allow: t('ai.botCard.run'), deny: t('ai.botCard.deny'),
+    note: t('ai.botCard.runNote') };
 }
 /** 남의 글이 섞인 흐름 작업 차례의 확인 카드(3a-2, core/flowStart.mjs): Mac 승인 창·폰 승인 시트가 같은 글·단추 차례. */
 export const isFlowCard = (req) => req?.kind === 'flowForeign';
 export function approvalQuestion(req) {
-  if (isFlowCard(req)) return foreignTitleOf(req.flow?.foreign); // 다른 사람의 글 · 바깥 글(링크·문서)만, 사실에 맞는 제목
+  if (isFlowCard(req)) return foreignTitleOf(req.flow?.foreign, t); // 다른 사람의 글 · 바깥 글(링크·문서)만, 사실에 맞는 제목
   if (isBotCard(req)) return botCardText(req).title;
-  if (req?.kind === 'svcRun') return '서비스 봇이 이 Mac에서 일해도 될까요?';
-  if (req?.kind === 'svcPush') return '서비스 봇이 바꾼 파일을 저장소에 올려도 될까요?';
-  if (req?.kind === 'plan') return '계획을 확인해 주세요';
-  if (req?.choice || req?.kind === 'choice') return `${approvalSubject(req)} 묻고 있어요`;
-  if (req?.form || req?.kind === 'form') return `${approvalSubject(req)} 입력을 기다려요`;
-  if (req?.tool === 'Bash' || req?.kind === 'command' || req?.act === 'command') return '명령을 실행해도 될까요?';
-  if (req?.tool === 'Write') return '파일을 써도 될까요?';
-  if (req?.kind === 'file' || req?.act === 'file' || FILE_TOOLS.includes(req?.tool)) return '파일을 수정해도 될까요?';
-  if (req?.outside) return '폴더 밖을 봐도 될까요?';
-  if (req?.server) return 'MCP 도구를 써도 될까요?';
-  return '도구를 써도 될까요?';
+  if (req?.kind === 'svcRun') return t('ai.question.svcRun');
+  if (req?.kind === 'svcPush') return t('ai.question.svcPush');
+  if (req?.kind === 'plan') return t('ai.question.plan');
+  if (req?.choice || req?.kind === 'choice') return t('chat.turn.aiWaitChoice', { subject: approvalSubject(req) });
+  if (req?.form || req?.kind === 'form') return t('chat.turn.aiWaitForm', { subject: approvalSubject(req) });
+  if (req?.tool === 'Bash' || req?.kind === 'command' || req?.act === 'command') return t('ai.question.command');
+  if (req?.tool === 'Write') return t('ai.question.write');
+  if (req?.kind === 'file' || req?.act === 'file' || FILE_TOOLS.includes(req?.tool)) return t('ai.question.edit');
+  if (req?.outside) return t('ai.question.outside');
+  if (req?.server) return t('ai.question.mcp');
+  return t('ai.question.tool');
 }
 
 /**
@@ -423,19 +430,23 @@ export function approvalQuestion(req) {
  * 첫 요청 글로 지은 이름에 섞인 경로("… /private/tmp/…")는 경로 앞에서 끊어요. 경로뿐이면 그대로 둬요.
  */
 export function approvalRoomName(req) {
-  const t = String(req?.roomTitle || '').replace(/\s+/g, ' ').trim().replace(/^(에이전트|홈)\s*·\s*/, '');
-  const cut = t.replace(/\s+(?:~|\.{1,2})?\/\S.*$/, '').replace(/[\s,.:·]+$/, '');
-  return cut || t;
+  // 저장된 대화 제목의 앞머리("에이전트 · ")를 읽는 것이라 한국어를 그대로 둬요.
+  const title = String(req?.roomTitle || '').replace(/\s+/g, ' ').trim().replace(/^(에이전트|홈)\s*·\s*/, ''); // hangul-ok: phase 3 (reads a stored room title)
+  const cut = title.replace(/\s+(?:~|\.{1,2})?\/\S.*$/, '').replace(/[\s,.:·]+$/, '');
+  return cut || title;
 }
 
 /** 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요. */
 export function approvalBannerText(list, currentId) {
   const first = list[0];
   if (!first) return '';
-  const what = first.choice ? '묻고 있어요' : first.form ? '입력을 기다려요' : '승인을 기다려요';
+  const waiting = first.choice ? 'chat.turn.aiWaitChoice' : first.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval';
   const here = first.roomId === currentId || !first.roomId;
-  const name = here ? '' : approvalRoomName(first) || (typeof first.roomId === 'string' ? '에이전트 작업' : '다른 채널이나 다이렉트 메시지');
-  return `${approvalSubject(first)} ${what}${list.length > 1 ? ` (${list.length}건)` : ''}${name ? ` · ‘${name}’` : ''}`;
+  const name = here ? '' : approvalRoomName(first) || t(typeof first.roomId === 'string' ? 'ai.banner.agentTask' : 'ai.banner.otherPlace');
+  const base = t(waiting, { subject: approvalSubject(first) });
+  const more = list.length > 1;
+  if (!more && !name) return base;
+  return t(`ai.banner.${more ? (name ? 'moreIn' : 'more') : 'in'}`, { base, n: list.length, name });
 }
 
 /**
@@ -455,4 +466,4 @@ export function questionAnswer(q, raw) {
   }
   return { picked: [], typed: whole.join(', '), none: false };
 }
-export const QUESTION_STATE_LABEL = { asking: '답을 기다리는 중', answered: '답함', skipped: '답하지 않음', stopped: '멈춤' };
+export const QUESTION_STATE_LABEL = tTable('ai.questionState', ['asking', 'answered', 'skipped', 'stopped']);

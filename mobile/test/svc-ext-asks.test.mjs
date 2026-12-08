@@ -12,6 +12,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { pushTarget } from '../src/bridge/push.js';
 import { pushRoute } from '../src/ui/pushRoute.js';
 import { SvcStore } from '../src/ui/serviceBots.js';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const noop = () => {};
@@ -87,7 +88,7 @@ test('화면: 외부 요청 카드·시트(목업 36), 고리 한도, 기다림�
 
 test('설정 › 연결(폰): 보기와 [끊기]만, 외부 연결을 켠 서버에서만 설정 목록에', async () => {
   const me = readFileSync(new URL('../src/ui/Me.jsx', import.meta.url), 'utf8');
-  assert.match(me, /user\?\.features\?\.svcBotConnectors === true \? <NavRow icon="Link" tone="t2" title="연결" onClick=\{\(\) => onGo\('settings\.connections'\)\} \/> : null/);
+  assert.match(me, /user\?\.features\?\.svcBotConnectors === true \|\| room\?\.remote \? <NavRow icon="Link" tone="t2" title=\{t\('settings\.nav\.connections'\)\} onClick=\{\(\) => onGo\('settings\.connections'\)\} \/> : null/);
   assert.match(readFileSync(new URL('../src/ui/routes.jsx', import.meta.url), 'utf8'), /'settings\.connections': \(p, c\) => <SvcConnectionsPage room=\{c\.room\}/);
   const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
@@ -97,7 +98,8 @@ test('설정 › 연결(폰): 보기와 [끊기]만, 외부 연결을 켠 서버
     assert.match(html, /불러오는 중/);
     const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
     assert.match(src, /room\.api\('DELETE', `\/api\/svc-connect\/connections\/\$\{c\.id\}`\)/);
-    assert.match(src, /연결 만들기·외부 계정 잇기는 Mac에서 해요/);
+    assert.match(src, /mobile\.svc\.connMacNote/);
+    assert.equal(ko('mobile.svc.connMacNote'), '연결 만들기·외부 계정 잇기는 Mac에서 해요.');
   } finally { await server.close(); }
 });
 

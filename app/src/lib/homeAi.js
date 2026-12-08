@@ -1,6 +1,7 @@
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { sortModels } from '../../electron/aiOptions.mjs';
 import { aiCheckLabel } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 
 // 홈의 세션 목록에서 고른 탭(전체·대화로 쓰는 플랫폼 하나)과 새 세션의 처음 플랫폼. 이 Mac 의 이 창에만 둡니다(기본 AI 설정과 따로).
 // 홈에서 마지막으로 고른 플랫폼(새 세션의 기본값). 기본 AI 설정과 따로, 이 Mac 의 이 창에만 둡니다.
@@ -106,7 +107,7 @@ export function quickStartPlan(check, filter = '', last = '') {
   if (!check) return { dialog: true, note: '' }; // 연결을 확인하는 중: 창이 "확인하고 있어요"를 보이고, 오면 고른 것을 정함
   const { chat, terminal } = newSessionChoices(check);
   const row = [...chat, ...terminal].find((r) => r.id === filter);
-  if (!row) return { dialog: true, note: `${label}: 연결되어 있지 않아요. 다른 에이전트를 선택하거나 설정 › 에이전트 연결에서 연결해 주세요.` };
+  if (!row) return { dialog: true, note: t('home.ai.notConnected', { label }) };
   if (!row.ok) return { dialog: true, note: `${label}: ${row.note}` };
   return { start: row.connect === 'terminal' ? 'terminal' : 'chat', ai: filter, native: row.connect === 'native' };
 }

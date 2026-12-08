@@ -229,7 +229,9 @@ test('#45 첨부 업로드가 잠깐 실패하면 이슈를 만들지 않고 다
   await call('POST', `/api/feedback/${r.id}/submit`, {}, T.a);
   assert.ok(await waitFor(() => row(r.id).issue_state === 'failed'));
   assert.equal(gl.issues.length, 0, '첨부가 빠진 이슈를 만들지 않음');
-  assert.match(row(r.id).issue_error, /^GitLab에 첨부를 올리지 못했어요/);
+  // 실패 까닭은 사전 키로 저장하고 보여 줄 때 요청의 언어로 그려요(한국어 글은 예전과 같음)
+  assert.deepEqual(JSON.parse(row(r.id).issue_error), { key: 'errors.issue_attach', params: { name: 'GitLab' } });
+  assert.match((await call('GET', '/api/feedback', null, T.admin)).items.find((i) => i.id === r.id).issueError, /^GitLab에 첨부를 올리지 못했어요/);
   offsetMs += 61e3;
   await srv.gitlabTick();
   assert.equal(row(r.id).issue_state, 'created');

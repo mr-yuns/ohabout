@@ -1,11 +1,11 @@
 // 일하는 중에 보내기: 흘려 넣는 입력(Claude)·turn/steer 인자(Codex)·조정부의 통로와 끝난 뒤 보내기로 돌리기·IPC·입력칸 키
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 import { FakeServer, fakeDisk, until } from './support/flowHarness.mjs';
 import { steerInput } from '../electron/ai/claude.mjs';
 import { codexSteerParams } from '../electron/ai/codex.mjs';
-import { aiSendKey, entryFlags, BUSY_PLACEHOLDER, STEER_FALLBACK } from '../src/lib/aiParts.js';
+import { aiSendKey, entryFlags, busyPlaceholder, steerFallback } from '../src/lib/aiParts.js';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const me = { id: 1, name: '윤시험', email: 'me@test.local' };
@@ -166,7 +166,7 @@ test('IPC: preload 의 aiSteer 는 ai:steer 로, 메인은 방 번호·글 상�
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
   assert.match(preload, /aiSteer: \(roomId, text\) => call\('ai:steer', roomId, text\)/);
-  assert.match(main, /handle\('ai:steer', \(rawRoom, text\) => orchestrator\.steer\(roomNo\(rawRoom\), cleanText\(text, 100000, '보낼 메시지'\)\)\)/);
+  assert.match(main, /handle\('ai:steer', \(rawRoom, text\) => orchestrator\.steer\(roomNo\(rawRoom\), cleanText\(text, 100000, 'sendBody'\)\)\)/);
 });
 
 test('내 AI 입력칸은 작업 중 Enter로 대기시키고 빈 입력칸의 Shift+Enter로 대기 요청을 이어 보낸다', () => {
@@ -185,8 +185,8 @@ test('내 AI 입력칸은 작업 중 Enter로 대기시키고 빈 입력칸의 S
   }
   assert.equal(aiSendKey({ key: 'Enter', isComposing: true }, queued), null);
   assert.equal(aiSendKey({ key: 'a' }, queued), null);
-  assert.match(BUSY_PLACEHOLDER, /Enter.*대기/);
-  assert.match(STEER_FALLBACK, /끝난 뒤 보낼게요/);
+  assert.match(busyPlaceholder(), /Enter.*대기/);
+  assert.match(steerFallback(), /끝난 뒤 보낼게요/);
   const entries = [{ type: 'me', text: '처음' }, { type: 'me', text: '덧붙임', steered: true }, { type: 'ai', text: '답' }];
   const f = entryFlags(entries);
   assert.equal(f.lastMe, 0);
@@ -224,7 +224,7 @@ test('조정부: 흐름 작업에 이어 넣으면 끝낼 때 처음 답 형식�
   const { Orchestrator } = await import('../electron/orchestrator.mjs');
   const sent = [];
   const orch = Object.create(Orchestrator.prototype);
-  orch.notReadyReason = () => '';
+  orch.notReadyReason = () => ''; orch.notReadyWhy = () => null;
   orch.running = new Map([[1, {}], [2, {}]]);
   orch.steers = new Map([[1, { key: {}, send: async (t) => { sent.push(t); return true; }, work: true }], [2, { key: {}, send: async (t) => { sent.push(t); return true; }, work: false }]]);
   orch.logs = { appendLog: (r, e) => e };

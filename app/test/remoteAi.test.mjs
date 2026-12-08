@@ -5,6 +5,7 @@ import * as e2ee from '../core/e2ee.mjs';
 import { openSigned as openFromSelf, sealSigned as sealToSelf, openSigned, sealToSelf as sealUnsigned } from '../core/remote.mjs';
 import { readFileSync } from 'node:fs';
 import { RemoteAi, REMOTE_OPS, remoteFolder, roomFolderFor, slimEntry, slimPart, slimRow, publicWorkspace, slimAsk, slimCard } from '../electron/remoteAi.mjs';
+import { readKoSource } from './koSource.mjs';
 
 const pair = e2ee.generateKeyPair();
 const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
@@ -314,7 +315,7 @@ test('조각 줄이기: 모르는 종류는 버리고, 긴 글은 뒤쪽만', ()
 test('Mac 설정 › AI: 두 스위치(기본 켜짐), 꺼 두었다가 다시 켤 때만 확인 창, 불리언만 받음', async () => {
 
   const { cleanPrefs, loweredSecurity } = await import('../electron/ipcGuard.mjs');
-  const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
   // 두 줄 모두 제목 아래에 무엇을 하는지 설명(desc)을 둡니다(설정 다듬기).
   // 말씨 기준(docs/glossary.md): '폰에서 내 AI 쓰기' → '폰에서 내 AI 사용'
   assert.match(settings, /<SetTitle title="폰에서 작업 공간 사용" desc="[^"]+" \/>\s*<Toggle checked=\{prefs\.remoteAi !== false\} onChange=\{\(v\) => onPrefs\(\{ remoteAi: v \}\)\}/);
@@ -571,7 +572,7 @@ test('추가 폴더(3b 검토 J1): 이미 연결해 둔 폴더가 지금 없어�
     assert.equal(lv(join(home, 'keys')), 'block', '링크 → 막는 폴더');
     // main.mjs 가 이 함수를 쓰고, 어느 폴더 때문인지 알림에 적어요
     const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-    assert.match(main, /const risk = extraFolderRisk\(f, \{ had, exists: \(p\) => existsQuietly\(p, existsSync\) \}\);\n\s*if \(risk\.level === 'block'\) throw new Error\(`\$\{f\.replace\(app\.getPath\('home'\), '~'\)\}: \$\{risk\.reason\}`\);/);
+    assert.match(main, /const risk = extraFolderRisk\(f, \{ had, exists: \(p\) => existsQuietly\(p, existsSync\) \}\);\n\s*if \(risk\.level === 'block'\) throw localError\(`\$\{f\.replace\(app\.getPath\('home'\), '~'\)\}: \$\{risk\.reason\}`\);/);
     // 실행 쪽: 다시 생긴 폴더가 막는 곳을 가리키는 링크면 읽지 않아요(orchestrator.extraFolders)
     const { Orchestrator } = await import('./support/flowHarness.mjs').then(() => import('../electron/orchestrator.mjs')); // 시험 실행용 electron 대역을 먼저 둠
     const o = Object.create(Orchestrator.prototype);
@@ -803,7 +804,7 @@ test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안
   assert.match(block, /return startAsk\(req, \{ owner: `remote:\$\{sid\}`, emit \}\)/);
   assert.match(block, /if \(!sid \|\| run\?\.owner !== `remote:\$\{sid\}`\) return false;/);
   assert.match(main, /if \(clean\.askAi === false\) abortAsks\(\);/);
-  assert.match(block, /search\.find\(cleanText\(query, 200, '찾을 말'\), spaceId == null \? null : idNo\(spaceId, '워크스페이스 번호'\), 20\)/);
+  assert.match(block, /search\.find\(cleanText\(query, 200, 'searchText'\), spaceId == null \? null : idNo\(spaceId, 'workspaceNo'\), 20\)/);
   assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//);
   assert.match(main, /askStart: \(req, emit, sid\) => remoteAsk\.start\(req, emit, sid\)/);
 });
@@ -894,4 +895,15 @@ test('limits: 본인 기기 요청에 한도를 돌려주고(Mac 의 limits 그�
   assert.deepEqual(t.calls, [['limits']]);
   const old = setup();
   assert.deepEqual(old.resultOf(await old.ask('limits', {})).value, { platforms: [] });
+});
+
+test('폰으로 보내는 한 일 요약(note)은 Mac 언어를 따르고(영어면 영어, 한국어면 한국어), 보낸 뒤 Mac 언어는 그대로', async () => {
+  const { setLocale, getLocale } = await import('../core/i18n/index.mjs');
+  const parts = [{ id: '1', kind: 'tool', group: 'read', status: 'done' }, { id: '2', kind: 'tool', group: 'command', status: 'done' }];
+  setLocale('en');
+  try {
+    assert.equal(slimEntry({ id: 'a', type: 'ai', text: 'x', parts }).note, 'Read 1 file · Ran 1 command');
+    assert.equal(getLocale(), 'en');
+  } finally { setLocale('ko'); }
+  assert.equal(slimEntry({ id: 'a', type: 'ai', text: 'x', parts }).note, '파일 1개 읽음 · 명령 1개 실행함');
 });

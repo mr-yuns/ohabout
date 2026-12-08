@@ -171,6 +171,16 @@ ROOM_HOST=deploy@chat.example.com ROOM_URL=https://chat.example.com ROOM_MOVE_FR
 | `ROOM_OFFICIAL_SITE` | `auto` | 공식 사이트(www.ohabout.com 의 소개·문서·정책 페이지)를 낼지. `auto`(또는 비움)는 요청 주소(`Host`)가 `www.ohabout.com`·`ohabout.com` 일 때만, `1` 은 늘(개발 중 미리 보기), `0` 은 내지 않아요. 내지 않을 때 `/` 는 이 서버용 설치 안내(`/install`)로 보내고, 그 밖의 사이트 주소는 404 예요. 설치 스크립트·초대·앱 내려받기·API 는 값과 상관없이 그대로예요 |
 | `ROOM_LOG_REQUESTS` | `changes` | 요청 로그 범위. `changes`: 5xx·느린 요청·바꾸는 요청·4xx, `errors`: 5xx·느린 요청만, `all`: 모두 |
 
+### 공식 사이트의 한국 IP 판단
+
+공식 사이트(영어 `/…`, 한국어 `/ko…`)는 언어 쿠키가 없는 첫 방문이 한국 IP 이면 `/ko…` 로 보내요. 한국 범위 파일 `src/ohabout-site/kr-ranges.json` 은 릴리스 때 한 번 만들어요(이 스크립트는 인터넷을 쓰지 않으니 APNIC 자료는 사람이 내려받아 넘겨요).
+
+```
+node server/scripts/build-kr-ranges.mjs <delegated-apnic-latest 파일 경로>
+```
+
+만든 파일을 서버와 함께 배포하고 **서버를 다시 켜요**(파일이 없으면 이 판단만 건너뛰고 브라우저 언어만 따라요. 서버가 켜져 있는 동안 파일이 생기면 1분 안에 읽어요). 접속 IP 는 앞단 Caddy 가 `X-Forwarded-For` 맨 끝에 붙인 값이라, Caddy 앞에 CDN 같은 다른 프록시를 두면 이 판단이 틀려요.
+
 ### 가입과 공개 모드
 
 | 환경 변수 | 기본값 | 설명 |

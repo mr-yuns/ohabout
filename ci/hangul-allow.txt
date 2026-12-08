@@ -1,0 +1,17 @@
+# check-hangul.mjs 가 세지 않을 파일(글로). 한 줄에 하나, # 로 시작하면 주석.
+# 항목마다 바로 위(빈 줄 없이)에 까닭 주석(#)을 적어요. 이어진 항목은 그 위의 같은 까닭을 나눠 써요(--strict 는 까닭 없는 항목에 실패).
+# 줄 하나만 건너뛰려면 그 줄에 `// hangul-ok`, 여러 줄은 `// hangul-ok-start` ~ `// hangul-ok-end` 로 감싸요.
+# (app/core/systemText.mjs 의 LEGACY_SYSTEM_TEXT 는 마커 주석으로 허용)
+
+# 내 AI 에게 넘기는 프롬프트를 만드는 곳: AI-facing only(지시문·자료 머리말). 사람에게 보일 글을 더하면 사전 열쇠로 쓰세요.
+app/electron/prompts.mjs
+# 게임 심판: AI-facing only(심판 AI 의 프롬프트와 다시 묻기 안내, 결과는 서버가 사전으로 그림). any UI text must go through t() — 화면에 보일 글을 이 파일에 더하면 사전 열쇠로 쓰세요.
+app/electron/gameReferee.mjs
+# 공개 웹사이트(소개·문서 페이지): 언어별 원문 표(content.mjs 의 ko·en 등)를 파일 안에 갖고 있어요(앱 사전과 따로 관리).
+server/src/ohabout-site/**
+# 공개 안내 페이지(지원·정책·설치·초대)는 방문자의 언어별 표를 따로 갖고, 한국어 표가 이 파일들 안에 있어요(영어 표와 쌍. 영어 쪽에 한글이 없는지는 server/test/serverRestLocale.test.js 가 봐요).
+server/src/publicInfo.mjs
+server/src/installPage.mjs
+server/src/invitePage.mjs
+# 앱 안 사용 안내(AI에게 묻기가 읽는 긴 글): 언어별 원문 표(ko·en)를 파일 안에 갖고 있어요(공개 웹사이트 content.mjs 와 같은 방식). 영어 표에 한글이 없는지와 두 표의 항목 짝은 app/test/appGuide.test.mjs 가 봐요.
+app/core/appGuideText.mjs

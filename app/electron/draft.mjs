@@ -10,15 +10,15 @@
 import { looksSensitive, findSensitive, explainSensitive } from './secrets.mjs';
 import { activityForPost, withoutActivity } from '../core/activityRequest.mjs';
 
-const NAMES = ['제목', '공유', '조사한 곳', '메모'];
+const NAMES = ['제목', '공유', '조사한 곳', '메모']; // hangul-ok: AI output field labels parsed from the model answer
 const SHARE_LIMIT = 900;
 
 // 구획 표지 줄인지 봅니다. "[공유]", "## 공유", "**공유:**", "[상세 메모]", "공유: 내용" 을 모두 받습니다.
 function sectionOf(line) {
   const bare = line.replace(/^[\s#>*\-]+/, '').replace(/\*\*/g, '');
-  const m = bare.match(/^\[?\s*(?:상세\s*|비공개\s*|나만\s*보는\s*)?(제목|공유|조사한 곳|조사한곳|메모)\s*\]?\s*[:：]?\s*(.*)$/);
+  const m = bare.match(/^\[?\s*(?:상세\s*|비공개\s*|나만\s*보는\s*)?(제목|공유|조사한 곳|조사한곳|메모)\s*\]?\s*[:：]?\s*(.*)$/); // hangul-ok: AI output field labels parsed from the model answer
   if (!m) return null;
-  const name = m[1] === '조사한곳' ? '조사한 곳' : m[1];
+  const name = m[1] === '조사한곳' ? '조사한 곳' : m[1]; // hangul-ok: AI output field labels parsed from the model answer
   const rest = m[2].trim();
   // 표지 없이 문장 중간에 낱말이 나온 경우("공유 폴더는 …")를 구획으로 보지 않습니다.
   const marked = /^[\s#>*\-]*(\*\*)?\[/.test(line) || /^[\s]*#{1,6}\s/.test(line) || /[:：]/.test(bare.slice(0, m[0].length - rest.length)) || rest === '';
@@ -61,13 +61,13 @@ export function parseAnswer(text, { root = '', refs = [] } = {}) {
   const get = (k) => (sections[k] || []).join('\n').trim();
   // 질문 조사 답은 투표·사다리를 올릴 수 없는 곳입니다(질문에 답으로 붙음). AI가 블록(```ohabout-activity)을 붙였으면 빼고,
   // 공유 부분에 있었으면 "대화 본문에서 만들 수 있어요" 안내를 남깁니다(core/activityRequest.mjs 의 activityForPost).
-  let share = activityForPost(get('공유')).text;
+  let share = activityForPost(get('공유')).text; // hangul-ok: AI output field labels parsed from the model answer
   // 공유와 메모 구획이 둘 다 있어야 "어디까지가 공유인지" 확실합니다.
-  const formatOk = !!share && sections['메모'] !== undefined;
+  const formatOk = !!share && sections['메모'] !== undefined; // hangul-ok: AI output field labels parsed from the model answer
   if (!share) share = activityForPost(raw.split('\n').slice(0, 8).join('\n').trim()).text; // 사람이 고칠 수 있게 앞부분만 제안
   if (share.length > SHARE_LIMIT) share = share.slice(0, SHARE_LIMIT).replace(/\n[^\n]*$/, '').trim() + '\n…';
-  const title = get('제목').split('\n')[0].slice(0, 60);
-  const sources = tidySources(get('조사한 곳').replace(/\n/g, ', ') || sourcesFromRefs(refs), root).slice(0, 400);
+  const title = get('제목').split('\n')[0].slice(0, 60); // hangul-ok: AI output field labels parsed from the model answer
+  const sources = tidySources(get('조사한 곳').replace(/\n/g, ', ') || sourcesFromRefs(refs), root).slice(0, 400); // hangul-ok: AI output field labels parsed from the model answer
   // 제목·공유·조사한 곳은 따로도, 이어 붙여서도 봅니다(값을 구획에 나눠 적어 비켜 가지 못하게).
   // 걸리면 무엇으로 보였는지(sensitiveKind)와 어느 부분인지(sensitiveHint: 값은 앞뒤 몇 글자만)를 함께 돌려줍니다.
   const found = explainSensitive(title) || explainSensitive(share) || explainSensitive(sources) || explainSensitive(`${title}\n${share}\n${sources}`);
@@ -77,7 +77,7 @@ export function parseAnswer(text, { root = '', refs = [] } = {}) {
     title,
     share,
     sources,
-    memo: withoutActivity(get('메모') || raw),
+    memo: withoutActivity(get('메모') || raw), // hangul-ok: AI output field labels parsed from the model answer
     formatOk,
     sensitive,
     sensitiveKind,

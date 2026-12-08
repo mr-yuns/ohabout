@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs';
 import { memberRows, memberSub, mentionTarget, onlineCount, presenceText, profileAction, profileLines, profilePerson, sortMembers } from '../src/lib/members.js';
 import { closeProfile, openProfile, profileTarget } from '../src/lib/profileCard.js';
 import { dupNameSet } from '../src/lib/format.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const M = (userId, name, extra = {}) => ({ userId, name, email: `${name}@example.com`, title: '', statusText: '', role: '', ai: 'none', aiStatus: 'offline', disabled: false, ...extra });
 const members = [M(1, '하윤'), M(2, '가람', { role: '백엔드', title: '개발자' }), M(3, '다온', { disabled: true }), M(4, '나래', { ai: 'claude', aiStatus: 'online', aiMentionStatus:'busy' })];
 

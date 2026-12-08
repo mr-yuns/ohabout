@@ -5,7 +5,8 @@ import { sessionKey, SESSION_SHORTCUTS } from '../lib/sessionKeys.js';
 import { closeKeyAction } from '../lib/closeKey.js';
 import { adjacentPane, deskCompact, deskGeometry } from '../lib/sessionGeometry.js';
 import { applyTerminalStatus, pruneTerminals, seeTerminals } from '../lib/terminalStatus.js';
-import { roomPlace } from '../../core/roomTerms.mjs';
+import { roomKind, roomPlace } from '../../core/roomTerms.mjs';
+import { useT } from '../lib/i18n.jsx';
 
 const SessionSwitcher = lazy(() => import('../dialogs/SessionSwitcher.jsx'));
 
@@ -41,6 +42,7 @@ export function useTerminalStatus() {
 // (채팅 책상과 나란히 놓이면 포커스 없이도 보임, 기본값 visible). onActivate: 에이전트 책상의 칸을 누르면 포커스를 이쪽으로.
 // 책상(Context)의 visible 은 보임(shown), active 는 포커스(visible)예요.
 export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, visible, shown = visible, onActivate = null, onCollapse = null, onHome, onNextRequest, onNextUnread, onOpenAi, onToast, onChatCommand, closeBlocked = false, termStatus = {}, onTermStatus = null, children }) {
+  const { t } = useT();
   const [switching, setSwitching] = useState(false);
   const lastSwitchRefresh = useRef(0);
   const [help, setHelp] = useState(false);
@@ -105,27 +107,27 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
     // 채널이 삭제됐거나 나갔거나 접근을 잃어 메인이 닫은 터미널: 탭을 지우지 않고 끝난 탭으로 남기고 까닭을 알립니다.
     // (내가 닫던 탭이면 그대로 닫습니다.)
     if (reason === 'room_access' && !closing.current.has(id)) {
-      const text = `${roomPlace(dm, roomName, '에')} 접근할 수 없어 터미널을 닫았어요.`;
+      const text = t('session.term.roomGone', { where: roomPlace(dm, roomName, '에'), title: roomName, kind: roomKind(dm) }); // hangul-ok: josa arg of the core helper
       dispatch({ type: 'end', id, note: text });
       onToast(text);
       return;
     }
     dispatch({ type: 'close', id, remember: closing.current.delete(id) });
-  }), [dispatch, onToast]);
+  }), [dispatch, onToast, t]);
   const latestClosed = useRef(lastClosed);
   latestClosed.current = lastClosed;
   const restoring = useRef(false);
   const reopenClosed = async () => {
     if (restoring.current) return;
     const record = latestClosed.current;
-    if (!record) { onToast('다시 열 탭이 없어요.'); return; }
+    if (!record) { onToast(t('session.term.noReopen')); return; }
     restoring.current = true;
     try {
       if (record.tab.kind === 'chat') {
         const info = await window.room.soloInfo(record.tab.id);
         if (latestClosed.current !== record || !available.current) return;
         // 보관한 대화만 막습니다. 폴더 문제(info.blocked)는 목록에서 누를 때처럼 그대로 열고, 대화 화면이 잠금 안내를 보입니다.
-        if (info.archived) { onToast('보관함에서 복원한 뒤 열어 주세요.'); dispatch({ type: 'close', id: record.tab.id, forget: true }); return; }
+        if (info.archived) { onToast(t('session.term.restoreFirst')); dispatch({ type: 'close', id: record.tab.id, forget: true }); return; }
         // 채널 내 AI가 쓰는 대화: 목록에서 누를 때와 같이 그 채널의 내 AI 창으로 갑니다.
         if (info.channel && !info.channel.workspace) { dispatch({ type: 'close', id: record.tab.id, forget: true }); onOpenAi?.(info.channel.roomId); return; }
         if (info.home && !info.homeOk) await window.room.soloAllowHome(record.tab.id);
@@ -275,7 +277,7 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
       if (!available.current) return;
       const state = current.current;
       const open = state.tabs.some(tab => tab.id === choice.id);
-      if (!open && choice.tab) { onToast('닫힌 탭이에요.'); return; }
+      if (!open && choice.tab) { onToast(t('session.term.tabClosed')); return; }
       const pane = target ? state.panes.indexOf(target) : -1;
       if (destination !== 'current' && pane >= 0 && target !== choice.id) {
         dispatch({ type: 'drop', id: choice.id, source: open ? 'tab' : 'list', target: { pane, zone: destination } });
@@ -317,8 +319,8 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
     reorder: (id, to) => dispatch({ type: 'reorder', id, to }),
     replaceChat: (id, key) => dispatch({ type: 'replace', id, tab: { id: key, kind: 'chat' } }),
   }}>{children}
-    {switching && <Suspense fallback={<Modal bare containFocus title="작업으로 이동" onClose={() => setSwitching(false)}><div className="palette-empty" role="status"><LoadingText text="작업을 불러오는 중" /></div></Modal>}><SessionSwitcher tabs={state.tabs} active={visible ? active : null} anchor={active} lastRefresh={lastSwitchRefresh} onChoose={chooseSession} onClose={() => setSwitching(false)} /></Suspense>}
-    {help && visible && <Modal title="작업 단축키" onClose={() => setHelp(false)}>
+    {switching && <Suspense fallback={<Modal bare containFocus title={t('session.goTo')} onClose={() => setSwitching(false)}><div className="palette-empty" role="status"><LoadingText text={t('session.loadingTasks')} /></div></Modal>}><SessionSwitcher tabs={state.tabs} active={visible ? active : null} anchor={active} lastRefresh={lastSwitchRefresh} onChoose={chooseSession} onClose={() => setSwitching(false)} /></Suspense>}
+    {help && visible && <Modal title={t('session.shortcutsTitle')} onClose={() => setHelp(false)}>
       <dl className="desk-key-list">{SESSION_SHORTCUTS.map(([keys,label]) => <div key={keys}><dt>{label}</dt><dd><kbd>{keys}</kbd></dd></div>)}</dl>
     </Modal>}
   </TerminalContext.Provider>;

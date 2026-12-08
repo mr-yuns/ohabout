@@ -4,7 +4,8 @@
 //    secrets.mjs 감지(형식이 분명한 값·이름=값·긴 무작위 글자·감싼 값, Google 토큰 포함)
 // 2. 다시 검사: 가린 글을 그대로, 공백·줄바꿈을 뺀 꼴, 뒤집은 꼴로 다시 봐요. 아직 걸리면 가리지 못한 것이라 올리지 않고 보류해요(withheld, 실패로 닫기).
 // 순수 함수예요(시험: test/secretText.test.mjs).
-import { explainSensitive, findFormat, maskSecrets } from './secrets.mjs';
+import { explainSensitive, findFormat, kindText, maskSecrets } from './secrets.mjs';
+import { koT, t as tr } from '../core/i18n/index.mjs';
 
 // 안전 실행 확인·시험에 쓰는 가짜 비밀(ai/isolation.mjs makeCanary)
 export const CANARY_RE = /OHABOUT-CANARY-[0-9A-Za-z]{6,}/g;
@@ -13,7 +14,7 @@ const KEY_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:--
 const WRAPPED = /go-keyring-base64:[A-Za-z0-9+/=]{16,}/g;
 // 알려진 값의 조각으로 볼 길이: 어느 꼴에서든 이만큼 이어진 글자가 답에 나오면 새어 나간 것으로 보고, 앞뒤로 이어지는 데까지 통째로 가려요.
 const SEED = 16;
-const MASK = '[가림]';
+const MASK = '[가림]'; // hangul-ok: mask text that replaces secrets in posted text
 
 const reverse = (t) => [...String(t)].reverse().join('');
 const squeeze = (t) => String(t).replace(/[\s​-‏⁠﻿­]+/g, '');
@@ -77,17 +78,22 @@ function knownHit(text, known) {
   const bare = knownIndex([...new Set(forms.map(alnum))].filter((x) => x.length >= 12));
   return String(text).split(MASK).some((part) => knownSpans(part, raw).length || knownSpans(squeeze(part), raw).length || knownSpans(alnum(part), bare).length);
 }
-/** 아직 남은 비밀값이 있는지(가린 뒤 다시 검사). 원래 꼴·공백을 뺀 꼴·뒤집은 꼴. → 무엇으로 보였는지 | '' */
-export function residualSecret(text, { known = [] } = {}) {
+/** 아직 남은 비밀값이 있는지(가린 뒤 다시 검사). 원래 꼴·공백을 뺀 꼴·뒤집은 꼴. → 무엇으로 보였는지의 재료(kindText 로 그림) | null */
+export function residualKind(text, { known = [] } = {}) {
   const t = String(text ?? '');
   const forms = [t, squeeze(t), reverse(t), reverse(squeeze(t))];
-  if (forms.some((f) => new RegExp(CANARY_RE.source).test(f))) return '안전 실행 확인용 가짜 비밀';
-  if (forms.some((f) => /-----BEGIN [A-Z0-9 ]*PRIVATE KEY/.test(f))) return '개인 키';
-  if (knownHit(t, known)) return '로그인 정보';
+  if (forms.some((f) => new RegExp(CANARY_RE.source).test(f))) return { key: 'main.secretText.dummySecretUsedSafe' };
+  if (forms.some((f) => /-----BEGIN [A-Z0-9 ]*PRIVATE KEY/.test(f))) return { key: 'main.secretText.privateKey' };
+  if (knownHit(t, known)) return { key: 'main.secretText.signDetails' };
   const ex = explainSensitive(t);
-  if (ex) return ex.kind;
-  for (const f of forms.slice(1)) { const h = findFormat(f); if (h) return `${h.kind}(나눠 쓰거나 뒤집은 꼴)`; }
-  return '';
+  if (ex) return ex.kindDesc;
+  for (const f of forms.slice(1)) { const h = findFormat(f); if (h) return { key: 'main.secretText.splitReversedForm', inner: h.kindDesc }; }
+  return null;
+}
+/** 같은 검사의 글 판: 이 Mac 언어의 이름 | '' */
+export function residualSecret(text, opts) {
+  const d = residualKind(text, opts);
+  return d ? kindText(d, tr) : '';
 }
 
 /**
@@ -96,24 +102,28 @@ export function residualSecret(text, { known = [] } = {}) {
  */
 export function screenBotAnswer(input, { known = [] } = {}) {
   let text = String(input ?? '');
-  const kinds = new Set();
+  const descs = new Map(); // JSON → 재료(같은 종류는 한 번만)
+  const add = (d) => { if (d) descs.set(JSON.stringify(d), d); };
   const values = [...new Set((known || []).map(String).filter((v) => v.length >= 12))];
-  text = text.replace(KEY_BLOCK, () => { kinds.add('개인 키'); return '[가림: 개인 키]'; });
-  text = text.replace(CANARY_RE, () => { kinds.add('안전 실행 확인용 가짜 비밀'); return '[가림]'; });
-  text = text.replace(WRAPPED, () => { kinds.add('로그인 정보'); return '[가림]'; });
+  text = text.replace(KEY_BLOCK, () => { add({ key: 'main.secretText.privateKey' }); return '[가림: 개인 키]'; }); // hangul-ok: mask text that replaces secrets in posted text
+  text = text.replace(CANARY_RE, () => { add({ key: 'main.secretText.dummySecretUsedSafe' }); return '[가림]'; }); // hangul-ok: mask text that replaces secrets in posted text
+  text = text.replace(WRAPPED, () => { add({ key: 'main.secretText.signDetails' }); return '[가림]'; }); // hangul-ok: mask text that replaces secrets in posted text
   // 알려진 값: 어느 꼴이든 SEED 글자 넘게 겹치는 구간을 앞뒤로 이어지는 데까지 통째로 가려요(조각이 남지 않게).
   if (values.length) {
     const spans = knownSpans(text, knownIndex(values.flatMap(knownForms)));
-    if (spans.length) { text = maskSpans(text, spans); kinds.add('로그인 정보'); }
+    if (spans.length) { text = maskSpans(text, spans); add({ key: 'main.secretText.signDetails' }); }
   }
   const found = explainSensitive(text);
-  if (found) { kinds.add(found.kind); text = maskSecrets(text); }
+  if (found) { add(found.kindDesc); text = maskSecrets(text); }
   // 다시 검사: 가리고도 남았으면(줄바꿈·공백으로 나눔, 뒤집음, 감싼 꼴 등) 올리지 않아요.
-  const left = residualSecret(text, { known: values });
-  if (left) kinds.add(left);
-  return { text, blocked: kinds.size > 0, withheld: !!left, kinds: [...kinds] };
+  const left = residualKind(text, { known: values });
+  add(left);
+  const kindDescs = [...descs.values()];
+  // kinds: 이 Mac 언어의 이름(화면 글), kindDescs: 어느 언어로든 다시 그릴 재료(오류 key·params 와 한국어 기록 줄)
+  return { text, blocked: kindDescs.length > 0, withheld: !!left, kinds: [...new Set(kindDescs.map((d) => kindText(d, tr)))], kindDescs };
 }
 
 /** 주인에게 보일 안내 */
-export const secretNotice = (kinds, where = '') => `${where ? `${where}에서 ` : ''}봇 답에 비밀값처럼 보이는 것(${kinds.slice(0, 3).join(', ')})이 있어 가리고 올렸어요.`;
-export const secretHeldNotice = (kinds) => `봇 답에 비밀값처럼 보이는 것(${kinds.slice(0, 2).join(', ')})을 다 가리지 못해 올리지 않았어요.`;
+export const kindNames = (kindDescs, trans = koT) => [...new Set((kindDescs || []).map((d) => kindText(d, trans)))];
+export const secretNotice = (kinds, where = '') => tr(where ? 'main.secretText.noticeIn' : 'main.secretText.notice', { where, join: kinds.slice(0, 3).join(', ') });
+export const secretHeldNotice = (kinds) => tr('main.secretText.heldNotice', { join: kinds.slice(0, 2).join(', ') });

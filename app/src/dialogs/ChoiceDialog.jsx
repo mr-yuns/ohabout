@@ -2,12 +2,13 @@ import React from 'react';
 import { BusyButton, Icon, Modal } from '../ui.jsx';
 import { aiLabelOf } from '../lib/format.js';
 import { approvalSubject } from '../lib/aiParts.js';
-import { withJosa } from '../../core/botName.mjs';
 import { usePromptAnswer } from '../lib/usePromptAnswer.js';
 import { usePromptDraft } from '../lib/promptDraft.js';
+import { useT } from '../lib/i18n.jsx';
 
 // onDismiss: 창만 닫기(Esc·×). 요청은 내 AI 칸의 같은 카드에 남습니다(권한 확인 창과 같음). 바깥 누르기로는 닫히지 않습니다.
 export function ChoiceCard({ req, modal = false, more = 0, onDismiss }) {
+  const { t } = useT();
   const { busy, error, respond } = usePromptAnswer(req.id);
   // 창과 내 AI 칸의 카드가 같은 답을 씁니다(창을 닫아도 카드에 남음, lib/promptDraft.js).
   const [picked, setPicked] = usePromptDraft(req.id, 'picked', {}); // 질문 id -> 고른 보기들
@@ -20,7 +21,7 @@ export function ChoiceCard({ req, modal = false, more = 0, onDismiss }) {
     const had = cur[q.id] || [];
     return { ...cur, [q.id]: q.multi ? (had.includes(label) ? had.filter((x) => x !== label) : [...had, label]) : [label] };
   });
-  const title = `${approvalSubject(req)} 물어보고 있어요`;
+  const title = t('chat.choice.title', { subject: approvalSubject(req) });
   const questions = <div>
     {req.questions.map((q) => (
       <div key={q.id} className="choice-q">
@@ -37,23 +38,23 @@ export function ChoiceCard({ req, modal = false, more = 0, onDismiss }) {
             );
           })}
         </div>
-        <input className="input" disabled={busy} maxLength={2000} value={typed[q.id] || ''} placeholder={q.options.length ? '보기에 없으면 직접 입력해 주세요.' : '답을 입력해 주세요.'} aria-label={`${q.question} 직접 입력`} onChange={(e) => setTyped((t) => ({ ...t, [q.id]: e.target.value }))} />
+        <input className="input" disabled={busy} maxLength={2000} value={typed[q.id] || ''} placeholder={q.options.length ? t('chat.choice.typeOther') : t('chat.choice.typeAnswer')} aria-label={t('chat.choice.typeAria', { q: q.question })} onChange={(e) => setTyped((cur) => ({ ...cur, [q.id]: e.target.value }))} />
       </div>
     ))}
     {error && <p className="error-text" role="alert">{error}</p>}
   </div>;
   const buttons = <>
     <span className="grow" />
-    <BusyButton className="btn text" disabled={busy} onClick={() => respond(null)}>선택 안 함</BusyButton>
-    <BusyButton className="btn primary" disabled={!ready || busy} onClick={() => respond(Object.fromEntries(req.questions.map(q => [q.id, answerOf(q)])))}>답 보내기</BusyButton>
+    <BusyButton className="btn text" disabled={busy} onClick={() => respond(null)}>{t('chat.choice.skip')}</BusyButton>
+    <BusyButton className="btn primary" disabled={!ready || busy} onClick={() => respond(Object.fromEntries(req.questions.map(q => [q.id, answerOf(q)])))}>{t('chat.choice.send')}</BusyButton>
   </>;
   if (modal) return (
-    <Modal title={title} desc={`‘${req.roomTitle}’에서 ${aiLabelOf(req.ai) ? withJosa(aiLabelOf(req.ai), '이가') : '작업 공간이'} 내 요청을 처리하는 중이에요.${more > 0 ? ` 뒤에 ${more}건이 더 있어요.` : ''}`} size="md" lockOutside={onDismiss ? true : 'strict'} lockEscape={answered} onClose={onDismiss || (() => respond(null))} foot={buttons}>
+    <Modal title={title} desc={t('chat.choice.desc', { room: req.roomTitle, ai: aiLabelOf(req.ai) || '' }) + (more > 0 ? t('chat.choice.more', { n: more }) : '')} size="md" lockOutside={onDismiss ? true : 'strict'} lockEscape={answered} onClose={onDismiss || (() => respond(null))} foot={buttons}>
       {questions}
     </Modal>
   );
   return (
-    <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label="선택 질문">
+    <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={t('chat.choice.aria')}>
       <div className="ai-approval-head"><Icon.Question size={16} /><b>{title}</b></div>
       {questions}
       <div className="ai-approval-foot">{buttons}</div>

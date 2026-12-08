@@ -4,6 +4,7 @@
 // - 맵을 만드는 계산은 사칙연산·Math.round 만 써요(기기마다 같은 값). Math.hypot·Math.sin 은 쓰지 않아요.
 // - 맵 규칙(3.6): 모든 틈은 공 지름 14보다 넓게(되도록 22 이상), 범퍼 사이는 70 이상. 바꾸면 그 맵의 version 을 올려요(예전 경주 다시 보기).
 // 이 파일의 사본이 server/src/games/marble/·server/test/support/games/marble/ 에 있어요. 고치면 함께 맞춰요.
+import { t } from '../../i18n/index.mjs';
 import { isin, icos } from './trig.mjs';
 
 export const W = 400;
@@ -49,69 +50,64 @@ class Builder {
   bumper(x, y, r, kick, kind = 'bumper') { this.circles.push({ x, y, r, e: 900, kind, kick }); }
   /** 회전체: 가운데(cx, cy), 날 길이 len, 회전 rad/s(양수 = 시계 방향), arms: 가운데를 지나는 날 수(1 = 외날 막대, 2 = 십자, 3 = 여섯 갈래), phase: 처음 각(rad) */
   spinner(cx, cy, len, omega, arms = 1, phase = 0) { this.spinners.push({ cx, cy, len, omega, arms, phase, t: 4, e: 400 }); }
-  label(y, text) { this.labels.push({ y, text }); }
+  /** 판에 그려 넣는 짧은 이름표. 글자는 그리는 순간의 언어로 풀어요(만들어 둔 판은 그대로 다시 써서 미리 풀면 언어를 바꿔도 안 바뀌어요). */
+  label(y, key) { const id = this.def.id; this.labels.push({ y, get text() { return t(`games.maps.${id}.labels.${key}`); } }); }
   walls() { this.seg(8, 0, 8, this.def.H); this.seg(392, 0, 392, this.def.H); }
 }
 
 /* 다섯 맵. 이름·성격·구성은 marble.md 3장과 같아요(시안 엔진의 판을 맵 규칙에 맞게 조금 고쳤어요). */
 export const MAPS = [
   {
-    id: 'grove', version: 1, name: '산들 핀숲', short: '핀숲', level: 1, hue: 'blue', tone: 0,
-    tagline: '촘촘한 핀 사이로 고르게 흩어져요. 인원이 많을 때 가장 공정해요.',
-    parts: ['핀 숲 26줄', '갈림 핀', '마지막 깔때기'],
+    id: 'grove', version: 1, level: 1, hue: 'blue', tone: 0,
     H: 1680, gateY: 150, finishY: 1470,
     build(b) {
       b.walls();
       b.seg(8, 175, 150, 262); b.seg(392, 175, 250, 262);
-      b.label(300, '핀 숲');
+      b.label(300, 'pins');
       for (let row = 0, y = 300; y <= 1180; row++, y += 34) {
         if (row % 2 === 0) for (let k = 0; k < 8; k++) b.pin(46 + k * 44, y, 4);
         else for (let k = 0; k < 7; k++) b.pin(68 + k * 44, y, 4);
       }
-      b.label(1220, '깔때기');
+      b.label(1220, 'funnel');
       b.seg(8, 1230, 160, 1380); b.seg(392, 1230, 240, 1380);
       b.pin(200, 1300, 7);
       b.seg(8, 1658, 392, 1658);
     },
   },
   {
-    id: 'doors', version: 1, name: '회전문', short: '회전문', level: 2, hue: 'green', tone: 1,
-    tagline: '돌아가는 문이 구슬을 붙잡았다 놓아요. 문 앞에서 순서가 자주 뒤집혀요.',
-    parts: ['비탈 2단', '십자 회전문 3개', '외날 문 2곳', '큰 십자 2개'],
+    id: 'doors', version: 1, level: 2, hue: 'green', tone: 1,
     H: 2290, gateY: 150, finishY: 2080,
     build(b) {
       b.walls();
       b.seg(8, 190, 300, 250); b.seg(392, 318, 100, 378);
-      b.label(480, '회전문 줄');
+      b.label(480, 'row');
       b.spinner(95, 540, 88, 2.0, 2, 0.3); b.spinner(200, 540, 88, -2.0, 2, 0.9); b.spinner(305, 540, 88, 2.0, 2, 0.1);
       for (let x = 40; x <= 360; x += 40) b.pin(x, 650, 4);
       for (let x = 60; x <= 340; x += 40) b.pin(x, 690, 4);
-      b.label(740, '첫째 문');
+      b.label(740, 'first');
       b.seg(8, 760, 165, 850); b.seg(392, 760, 235, 850);
       b.spinner(200, 878, 62, 3.2, 1);
-      b.label(960, '큰 십자');
+      b.label(960, 'bigCross');
       b.spinner(130, 1060, 150, 1.4, 2); b.spinner(270, 1270, 150, -1.4, 2, 0.4);
       b.seg(392, 990, 330, 1030); b.seg(8, 1180, 70, 1220); b.seg(392, 1350, 320, 1390);
       for (let row = 0, y = 1450; y <= 1720; row++, y += 36) {
         const off = row % 2 ? 23 : 0;
         for (let x = 34 + off; x <= 370; x += 46) b.pin(x, y, 4);
       }
-      b.label(1770, '둘째 문');
+      b.label(1770, 'second');
       b.seg(8, 1780, 162, 1900); b.seg(392, 1780, 238, 1900);
       b.spinner(200, 1934, 70, -2.6, 3);
       b.seg(8, 2268, 392, 2268);
     },
   },
   {
-    id: 'stairs', version: 1, name: '지그재그 계단', short: '계단', level: 3, hue: 'amber', tone: 2,
-    tagline: '비탈을 오가며 길게 달려요. 선반 구멍으로 빠지면 한 번에 앞서요.',
-    parts: ['비탈 선반 7단', '지름길 구멍 7개', '걸이 핀 7개', '마지막 깔때기'],
+    id: 'stairs', version: 1, level: 3, hue: 'amber', tone: 2,
     H: 2590, gateY: 150, finishY: 2380,
     build(b) {
       b.walls();
       for (let k = 0; k < 7; k++) {
         const y0 = 230 + k * 285;
-        if (k === 0) b.label(y0 - 40, '계단 7단');
+        if (k === 0) b.label(y0 - 40, 'steps');
         if (k % 2 === 0) {
           b.shelf(8, y0, 322, y0 + 64, [[0.46, 0.535]]);
           b.pin(8 + 314 * 0.74, y0 + 64 * 0.74 - 26, 5);
@@ -120,20 +116,18 @@ export const MAPS = [
           b.pin(392 - 314 * 0.74, y0 + 64 * 0.74 - 26, 5);
         }
       }
-      b.label(2100, '깔때기');
+      b.label(2100, 'funnel');
       b.seg(8, 2140, 165, 2280); b.seg(392, 2140, 235, 2280);
       b.seg(8, 2568, 392, 2568);
     },
   },
   {
-    id: 'bubbles', version: 1, name: '말풍선 놀이터', short: '말풍선', level: 3, hue: 'purple', tone: 3,
-    tagline: '통통 튀는 말풍선과 알림 점이 구슬을 멀리 날려요. 역전이 가장 많아요.',
-    parts: ['말풍선 범퍼 8개', '튕김판 2개', '알림 점 범퍼', '가운데 말풍선 갈림'],
+    id: 'bubbles', version: 1, level: 3, hue: 'purple', tone: 3,
     H: 2070, gateY: 150, finishY: 1860,
     build(b) {
       b.walls();
       b.seg(8, 175, 120, 240); b.seg(392, 175, 280, 240);
-      b.label(290, '말풍선');
+      b.label(290, 'bubbles');
       const bub = [[120, 340], [280, 340], [200, 480], [80, 610], [320, 610], [200, 745], [130, 885], [270, 885]];
       for (const [x, y] of bub) b.bumper(x, y, 24, 300, 'bubble');
       for (let row = 0, y = 410; y <= 960; row++, y += 70) {
@@ -141,10 +135,10 @@ export const MAPS = [
           if (bub.every(([bx, by]) => (bx - x) * (bx - x) + (by - y) * (by - y) > 44 * 44)) b.pin(x, y, 4);
         }
       }
-      b.label(990, '튕김판');
+      b.label(990, 'springs');
       b.seg(8, 990, 92, 1080, { kind: 'kicker', kick: 280, e: 800, t: 4 });
       b.seg(392, 990, 308, 1080, { kind: 'kicker', kick: 280, e: 800, t: 4 });
-      b.label(1150, '알림 점');
+      b.label(1150, 'dots');
       for (let row = 0, y = 1170; y <= 1530; row++, y += 72) {
         const off = row % 2 ? 35 : 0;
         for (let x = 60 + off; x <= 345; x += 70) b.bumper(x, y, 10, 220, 'badge');
@@ -155,9 +149,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'hourglass', version: 1, name: '모래시계', short: '모래시계', level: 5, hue: 'coral', tone: 4,
-    tagline: '좁은 목, 되튕김 범퍼, 세 갈래 길. 끝까지 순위를 알 수 없어요.',
-    parts: ['핀 숲', '모래시계 목 + 휘젓개', '되튕김 범퍼', '세 갈래 길(턱·핀·회전문)'],
+    id: 'hourglass', version: 1, level: 5, hue: 'coral', tone: 4,
     H: 2850, gateY: 150, finishY: 2640,
     build(b) {
       b.walls();
@@ -166,14 +158,14 @@ export const MAPS = [
         const off = row % 2 ? 24 : 0;
         for (let x = 34 + off; x <= 370; x += 48) b.pin(x, y, 4);
       }
-      b.label(730, '모래시계');
+      b.label(730, 'hourglass');
       b.seg(8, 760, 186, 1010); b.seg(392, 760, 214, 1010);
       b.seg(186, 1010, 186, 1040); b.seg(214, 1010, 214, 1040);
       b.spinner(200, 952, 46, 4.2, 1);
-      b.label(1240, '되튕김');
+      b.label(1240, 'rebound');
       b.seg(8, 1300, 170, 1440); b.seg(392, 1300, 230, 1440);
       b.bumper(200, 1360, 16, 520, 'boost');
-      b.label(1490, '세 갈래');
+      b.label(1490, 'threeWay');
       b.spinner(200, 1528, 96, 2.4, 1);
       b.seg(140, 1590, 140, 2270); b.seg(260, 1590, 260, 2270);
       for (let y = 1650, i = 0; y < 2200; y += 90, i++) {
@@ -189,6 +181,12 @@ export const MAPS = [
     },
   },
 ];
+// 이름·짧은 이름·소개·구성은 사전에서 읽을 때 풀어요(모듈을 읽을 때 풀면 언어를 바꿔도 안 바뀌어요).
+const PART_KEYS = { grove: ['pins', 'fork', 'funnel'], doors: ['slopes', 'cross', 'single', 'bigCross'], stairs: ['shelves', 'shortcuts', 'hooks', 'funnel'], bubbles: ['bumpers', 'springs', 'dot', 'fork'], hourglass: ['pins', 'neck', 'rebound', 'threeWay'] };
+for (const def of MAPS) {
+  for (const k of ['name', 'short', 'tagline']) Object.defineProperty(def, k, { enumerable: true, get: () => t(`games.maps.${def.id}.${k}`) });
+  Object.defineProperty(def, 'parts', { enumerable: true, get: () => PART_KEYS[def.id].map((k) => t(`games.maps.${def.id}.parts.${k}`)) });
+}
 export const MAP_IDS = MAPS.map((m) => m.id);
 export const mapInfo = (id) => MAPS.find((m) => m.id === id) || null;
 
@@ -201,7 +199,7 @@ const cache = new Map();
 export function getMap(id) {
   if (cache.has(id)) return cache.get(id);
   const def = mapInfo(id);
-  if (!def) throw new Error('알 수 없는 맵이에요.');
+  if (!def) throw new Error('알 수 없는 맵이에요.'); // hangul-ok: internal error text, never shown to users
   const b = new Builder(def);
   def.build(b);
   if (!b.gates.length) b.seg(8, def.gateY, 392, def.gateY, { gate: true });

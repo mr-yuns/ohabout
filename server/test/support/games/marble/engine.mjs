@@ -55,8 +55,8 @@ const HIT_MIN = perStep(40); // 범퍼 번쩍임으로 남길 충돌 세기
  *   order: 항목 번호를 순위대로. finishMs: 항목별 출발(문 열림)부터 결승까지 걸린 시간(물리 시간 ms, 못 들어오면 null)
  */
 export function simulate({ map: mapId, n, rule = 'first', rand, record = false }) {
-  if (!Number.isSafeInteger(n) || n < 1 || n > MAX_BALLS) throw new Error('구슬 수가 올바르지 않아요.');
-  if (!RULES.includes(rule)) throw new Error('순위 규칙이 올바르지 않아요.');
+  if (!Number.isSafeInteger(n) || n < 1 || n > MAX_BALLS) throw new Error('구슬 수가 올바르지 않아요.'); // hangul-ok: internal error text, never shown to users
+  if (!RULES.includes(rule)) throw new Error('순위 규칙이 올바르지 않아요.'); // hangul-ok: internal error text, never shown to users
   const m = getMap(mapId);
   const x = new Float64Array(n); const y = new Float64Array(n); const vx = new Float64Array(n); const vy = new Float64Array(n);
   const ang = new Float64Array(n);

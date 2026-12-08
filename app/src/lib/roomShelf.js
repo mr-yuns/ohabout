@@ -3,6 +3,7 @@
 import { splitUrlTail } from './externalLink.js';
 import { linkKind } from './linkKind.js';
 import { authorLabelOf } from '../../core/botName.mjs';
+import { t } from '../../core/i18n/index.mjs';
 
 /** 링크 한 줄에 보일 이름: Jira·Confluence·GitLab 주소면 그 종류와 값, 아니면 호스트와 경로. */
 export function linkLabel(url) {
@@ -32,7 +33,7 @@ export function shelfLists(rows, query = '') {
   for (const r of rows || []) {
     // 보낸 사람: 봇이 공유한 메시지는 대화 줄처럼 "○○님의 봇"으로 보이고, 그 사람 이름으로도 찾아요.
     // 서비스 봇 글은 봇 이름(색인의 svcName)으로 보여요.
-    const msg = { id: r.id, threadId: r.threadId || null, authorName: authorLabelOf(r), createdAt: r.createdAt };
+    const msg = { id: r.id, threadId: r.threadId || null, authorName: authorLabelOf(r, null, t), createdAt: r.createdAt };
     for (const f of r.files || []) if (hit(f.name, msg.authorName, r.authorName)) files.push({ ...f, msg });
     for (const raw of r.links || []) {
       // 본문의 `코드`·**굵게** 안에 쓴 주소는 끝에 표시 글자가 붙어 옵니다. 떼고 나서 문장부호·조사를 뗍니다.
@@ -47,4 +48,4 @@ export function shelfLists(rows, query = '') {
 }
 
 /** 접힌 제목 옆의 요약: "파일 3 · 링크 5". 지난 메시지를 아직 받는 중이면(more) 다 세지 못했으니 "파일 3+ · 링크 5+". */
-export const shelfSummary = ({ files, links }, more = false) => `파일 ${files.length}${more ? '+' : ''} · 링크 ${links.length}${more ? '+' : ''}`;
+export const shelfSummary = ({ files, links }, more = false) => t('room.shelf.summary', { files: files.length, links: links.length, more: more ? '+' : '' });

@@ -5,6 +5,7 @@
 //  - 답이 달린 메시지를 고칠 때는 저장 전에 확인하고, 답 쪽 인용에는 "원문이 수정됨"을 붙입니다.
 import { EDIT_WINDOW_MS, editWindowOpen } from '../../core/editRule.mjs';
 import { pollIsClosed } from '../../core/poll.mjs';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
 export { EDIT_WINDOW_MS };
 
@@ -34,7 +35,7 @@ export function sourceEditedAfter(source, reply) {
 }
 
 /** "원문이 수정됨" 표시 글 */
-export const SOURCE_EDITED = '원문이 수정됨';
+export const sourceEdited = () => tNow('misc.msg.edited');
 
 // 질문 카드 아래 상태 가운데 "누군가 답한 것"(lib/questionStates.js)
 const ANSWERED_STATES = ['answered', 'decision', 'decided', 'decisionClosed', 'outdatedDecision'];
@@ -80,7 +81,7 @@ export function editAnswers(m, list = [], { qstate = null, now = Date.now() } = 
 export function editConfirmText({ answered = false, openPolls = [] } = {}, recall = []) {
   const replaced = openPolls.some((p) => (recall || []).includes(p.ownerId));
   if (!answered && !replaced) return null;
-  const lines = ['수정한 내용을 저장할까요?', '답이 달린 메시지예요.', `답에 ‘${SOURCE_EDITED}’이 보여요.`];
-  if (replaced) lines.push('이 메시지로 만든 투표가 진행 중이에요.', '진행 중인 투표는 마감돼요.', '봇이 다시 답하고 새 투표를 만들어요.');
+  const lines = [tNow('misc.msg.saveAsk'), tNow('misc.msg.hasReplies'), tNow('misc.msg.editedMark', { mark: sourceEdited() })];
+  if (replaced) lines.push(tNow('misc.msg.pollOpen'), tNow('misc.msg.pollClose'), tNow('misc.msg.botRedo'));
   return lines.join('\n');
 }

@@ -4,6 +4,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
+import { readKoSource } from './koSource.mjs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import {
@@ -290,18 +291,19 @@ test('적용: 목록 새로 고침 단추를 없애고 위로 당겨서 새로 �
   assert.match(info, /<div className="sinfo-scroll">\n\s*<PullRefresh pull=\{pull\} \/>/);
   const invite = src('dialogs/InviteLinkForm.jsx');
   assert.doesNotMatch(invite, /초대 링크 목록 새로고침|Icon\.Refresh/);
-  assert.match(invite, /<Field label="링크 상태">\n\s*<PullRefresh pull=\{pull\} \/>/);
+  assert.match(invite, /<Field label=\{t\('chat\.invite\.state'\)\}>\n\s*<PullRefresh pull=\{pull\} \/>/);
   assert.match(invite, /onRetry=\{refresh\}/, '처음 읽기 실패의 [다시 시도]는 그대로');
   const blocks = src('components/UserBlocks.jsx');
   assert.match(blocks, /<PullRefresh pull=\{pull\} \/>/);
-  assert.match(blocks, /차단 상태 다시 확인/, '한 사람의 차단 상태 재확인(목록 아님)은 단추로 둠');
+  assert.match(koSrc('components/UserBlocks.jsx'), /차단 상태 다시 확인/, '한 사람의 차단 상태 재확인(목록 아님)은 단추로 둠');
   const feedback = src('dialogs/FeedbackAdmin.jsx');
-  assert.match(feedback, /<h2 ref=\{headRef\} tabIndex=\{-1\}>개선 요청<\/h2>\n\s*<PullRefresh pull=\{pull\} \/>/);
+  assert.match(feedback, /<h2 ref=\{headRef\} tabIndex=\{-1\}>\{t\('chat\.feedback\.title'\)\}<\/h2>\n\s*<PullRefresh pull=\{pull\} \/>/);
 });
 
+const koSrc = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 test('남기는 단추: 목록이 아닌 상태 재확인·동작은 그대로', () => {
-  assert.match(src('components/AiChat.jsx'), /<IconButton label="사용량 다시 확인"/);
-  assert.match(src('components/McpList.jsx'), /다시 연결`\}/);
-  assert.match(src('components/FlowBrief.jsx'), /다시 읽기<\/BusyButton>/);
-  assert.match(src('components/AiSetup.jsx'), /AI 상태 새로고침/);
+  assert.match(koSrc('components/AiChat.jsx'), /<IconButton label="사용량 다시 확인"/);
+  assert.match(koSrc('components/McpList.jsx'), /다시 연결"/);
+  assert.match(koSrc('components/FlowBrief.jsx'), /다시 읽기<\/BusyButton>/);
+  assert.match(koSrc('components/AiSetup.jsx'), /AI 상태 새로고침/);
 });

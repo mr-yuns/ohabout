@@ -1,18 +1,19 @@
+import { t as tNow } from '../../core/i18n/index.mjs';
 // 입력칸 단축어: 맨 앞의 "/명령" 과, @ 목록에서 Shift+Enter 로 질문하기(순수 함수).
 
 // names 의 첫 값이 목록에 보이는 이름입니다. 나머지는 같은 뜻으로 받는 다른 이름입니다.
 export const SLASH_COMMANDS = [
-  { id: 'ask', names: ['질문', 'q', 'ask'], desc: '사람에게 질문해요. 받을 사람을 선택하는 목록이 이어서 열려요.' },
-  { id: 'decide', names: ['판정', 'decide'], desc: '판정이 필요한 질문을 해요. 받은 사람이 가능·불가를 정해요.' },
+  { id: 'ask', names: ['질문', 'q', 'ask'], get desc() { return tNow('misc.slash.ask'); } }, // hangul-ok: phase 3 (typed command name)
+  { id: 'decide', names: ['판정', 'decide'], get desc() { return tNow('misc.slash.decide'); } }, // hangul-ok: phase 3 (typed command name)
   // 대화방 게임: 게임 고르기 창을 열어요(채널 본문에서만, 스레드에서는 명령 목록이 뜨지 않음).
-  { id: 'game', names: ['게임', 'game'], desc: '함께 할 게임을 선택해요.' },
+  { id: 'game', names: ['게임', 'game'], get desc() { return tNow('misc.slash.game'); } }, // hangul-ok: phase 3 (typed command name)
 ];
 // 채널 입력칸에만 있는 게임 이름 명령(design.md 1.1·2.1·2.2). args: 뒤에 쓴 글을 받으므로 띄어 써도 바로 실행하지 않고 보낼 때(Enter) 실행해요.
 //   /돌림판 김밥, 라멘, 샐러드 → 설정 창 없이 바로 돌림판(항목이 2개 미만이면 채운 설정 창) · /돌림판 → 설정 창
 //   /주사위 [제목] → 혼자 주사위를 굴려 바로 결과
 export const GAME_SLASH_COMMANDS = [
-  { id: 'game-wheel', game: 'wheel', args: true, names: ['돌림판', 'wheel'], desc: '돌림판을 올려요. 뒤에 항목을 쉼표로 쓰면 바로 돌려요(예: /돌림판 김밥, 라멘).' },
-  { id: 'game-dice', game: 'dice', args: true, names: ['주사위', 'dice'], desc: '혼자 주사위를 굴려 바로 결과를 올려요.' },
+  { id: 'game-wheel', game: 'wheel', args: true, names: ['돌림판', 'wheel'], get desc() { return tNow('misc.slash.wheel'); } }, // hangul-ok: phase 3 (typed command name)
+  { id: 'game-dice', game: 'dice', args: true, names: ['주사위', 'dice'], get desc() { return tNow('misc.slash.dice'); } }, // hangul-ok: phase 3 (typed command name)
 ];
 export const CHANNEL_COMMANDS = [...SLASH_COMMANDS, ...GAME_SLASH_COMMANDS];
 

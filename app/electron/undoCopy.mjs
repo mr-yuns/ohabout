@@ -9,7 +9,7 @@ export function copyUndoFiles(destination, record) {
   for (const file of originals) {
     while (relative(root, file.path).startsWith('..' + sep) || relative(root, file.path) === '..') root = dirname(root);
   }
-  const folder = mkdtempSync(join(destination, 'ohabout 이전 파일-'));
+  const folder = mkdtempSync(join(destination, 'ohabout 이전 파일-')); // hangul-ok: on-disk file name prefix
   const files = [];
   try {
     for (const original of originals) {

@@ -5,11 +5,13 @@ import { BusyButton, Icon } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { LINKS_MAX, cleanLinks, linkList, linkView } from '../lib/roomLink.js';
-import { LINKS_FULL, addLinks, chipsOf, chipsValue, draftProblem, editChip, isChipKey, popChip } from '../lib/linkChips.js';
+import { linksFull, addLinks, chipsOf, chipsValue, draftProblem, editChip, isChipKey, popChip } from '../lib/linkChips.js';
+import { useT } from '../lib/i18n.jsx';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
-export const LINK_HINT = '공개 링크는 봇이 본문을 읽어요.';
+export const linkHint = () => tNow('chat.roomLink.hint');
 // 띄어쓰기로도 카드가 된다는 것이 칸에서 바로 보이게 합니다(Enter·쉼표도 되지만 자리 글은 한 줄로).
-export const LINK_PLACEHOLDER = 'https:// 주소를 넣고 띄어쓰기';
+export const linkPlaceholder = () => tNow('chat.roomLink.placeholder');
 
 /**
  * 링크 입력칸(새 방·방 설정·방 정보). 주소를 넣고 띄어쓰기·Enter·쉼표를 누르면 카드가 되고 이어서 다음 주소를 넣습니다.
@@ -17,6 +19,7 @@ export const LINK_PLACEHOLDER = 'https:// 주소를 넣고 띄어쓰기';
  * 틀린 주소는 카드로 만들지 않고 칸 아래에 까닭을 보입니다. 카드를 누르면 다시 글자로 풀어 고칩니다.
  */
 export function LinkInput({ id, value, onChange, disabled = false, autoFocus = false, onKeyDown }) {
+  const { t } = useT();
   const [state, setState] = useState(() => ({ ...chipsOf(value), note: '' }));
   const sent = useRef(value); // 이 칸이 마지막으로 올린(또는 받은) 값
   const input = useRef(null);
@@ -73,7 +76,7 @@ export function LinkInput({ id, value, onChange, disabled = false, autoFocus = f
     <>
       <div className={`link-chips${disabled ? ' disabled' : ''}${problem ? ' invalid' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget && !disabled) { e.preventDefault(); focus(); } }}>
         {chips.length > 0 && (
-          <span className="link-chip-list" role="list" aria-label="넣은 링크">
+          <span className="link-chip-list" role="list" aria-label={t('chat.roomLink.added')}>
             {chips.map((url, i) => {
               const view = linkView(url);
               const name = [view.label, view.title].filter(Boolean).join(' ');
@@ -81,14 +84,14 @@ export function LinkInput({ id, value, onChange, disabled = false, autoFocus = f
                 <span key={url} className="link-chip" role="listitem" title={url}>
                   {disabled
                     ? <span className="link-chip-main">{view.label && <span className="link-chip-kind">{view.label}</span>}<span className="link-chip-title">{view.title}</span></span>
-                    : <button type="button" className="link-chip-main" aria-label={`${name} 수정`} onClick={() => edit(i)}>{view.label && <span className="link-chip-kind">{view.label}</span>}<span className="link-chip-title">{view.title}</span></button>}
-                  {!disabled && <button type="button" className="link-chip-x" aria-label={`${name} 빼기`} onClick={() => remove(i)}><Icon.Close size={12} /></button>}
+                    : <button type="button" className="link-chip-main" aria-label={t('chat.roomLink.editOf', { name })} onClick={() => edit(i)}>{view.label && <span className="link-chip-kind">{view.label}</span>}<span className="link-chip-title">{view.title}</span></button>}
+                  {!disabled && <button type="button" className="link-chip-x" aria-label={t('chat.attachUi.removeOf', { name })} onClick={() => remove(i)}><Icon.Close size={12} /></button>}
                 </span>
               );
             })}
           </span>
         )}
-        <input ref={input} id={id} className="link-chip-input mono" value={draft} placeholder={chips.length ? '' : LINK_PLACEHOLDER} disabled={disabled} readOnly={full} autoFocus={autoFocus} spellCheck={false} autoComplete="off"
+        <input ref={input} id={id} className="link-chip-input mono" value={draft} placeholder={chips.length ? '' : linkPlaceholder()} disabled={disabled} readOnly={full} autoFocus={autoFocus} spellCheck={false} autoComplete="off"
           aria-invalid={!!problem} aria-describedby={problem || full ? noteId : undefined}
           onChange={onText} onKeyDown={onKey} onPaste={onPaste}
           onBlur={(event) => {
@@ -98,7 +101,7 @@ export function LinkInput({ id, value, onChange, disabled = false, autoFocus = f
       </div>
       {problem
         ? <span id={noteId} className="hint warn" role="alert">{sentenceLines(problem)}</span>
-        : full && !disabled && <span id={noteId} className="hint" role="status">{LINKS_FULL}</span>}
+        : full && !disabled && <span id={noteId} className="hint" role="status">{linksFull()}</span>}
     </>
   );
 }
@@ -117,6 +120,7 @@ export function RoomReferenceLink({ url }) {
 
 // 방 정보 맨 위의 줄: 링크마다 한 줄씩, 고칠 수 있으면 연필 단추로 그 자리에서 고칩니다(카드 입력칸, ⌘Enter 로 저장).
 export function LinkLine({ room, canEdit, onToast }) {
+  const { t } = useT();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -152,15 +156,15 @@ export function LinkLine({ room, canEdit, onToast }) {
   // 열쇠 없음·손상('failed')이면 빈 칸에서 새로 넣거나 지웁니다(AI 지침과 같음). 열쇠를 기다리는 중('waiting')이면 고치지 않습니다.
   const begin = () => { setText(room.linkLocked ? '' : room.link || ''); setError(''); setEditing(true); };
   async function save() {
-    const { value, problem } = cleanLinks(text);
+    const { value, problem } = cleanLinks(text, t);
     if (problem || busy) { setError(problem); return; }
     setBusy(true);
     setError('');
     try {
       await window.room.api('PATCH', `/api/rooms/${room.id}`, { link: value });
       finish(!value);
-      if (!value) onToast?.('링크를 삭제했어요.');
-    } catch (e) { setError(e.message || '링크를 저장하지 못했어요.'); } finally { setBusy(false); }
+      if (!value) onToast?.(t('chat.roomLink.deleted'));
+    } catch (e) { setError(e.message || t('chat.roomLink.saveFail')); } finally { setBusy(false); }
   }
   if (editing) {
     return (
@@ -172,9 +176,9 @@ export function LinkLine({ room, canEdit, onToast }) {
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); }
           }} />
         <div className="room-link-foot">
-          <span className="hint">{text.trim() ? '⌘Enter 로 저장해요.' : '비워 두고 저장하면 링크를 삭제해요.'}</span>
-          <button type="button" className="btn text sm" onClick={finish}>취소</button>
-          <BusyButton className="btn primary sm" busy={busy} busyText="저장하는 중" disabled={!!cleanLinks(text).problem} onClick={save}>저장</BusyButton>
+          <span className="hint">{text.trim() ? t('chat.roomLink.saveHint') : t('chat.roomLink.emptyHint')}</span>
+          <button type="button" className="btn text sm" onClick={finish}>{t('common.cancel')}</button>
+          <BusyButton className="btn primary sm" busy={busy} busyText={t('chat.roomLink.saving')} disabled={!!cleanLinks(text, t).problem} onClick={save}>{t('chat.roomLink.save')}</BusyButton>
         </div>
         {error && <span className="hint warn" role="alert">{sentenceLines(error)}</span>}
       </div>
@@ -184,8 +188,8 @@ export function LinkLine({ room, canEdit, onToast }) {
     return (
       <div className="room-link">
         <Icon.Link size={14} />
-        <span className="room-link-locked">{room.linkLocked === 'waiting' ? '링크를 기다리는 중이에요.' : '링크를 열 수 없어요.'}</span>
-        {room.linkLocked !== 'waiting' && canEdit && !room.archived && <button ref={editBtn} type="button" className="room-link-edit" aria-label="링크 새로 넣기" title="링크 새로 넣기" onClick={begin}><Icon.Edit size={14} /></button>}
+        <span className="room-link-locked">{room.linkLocked === 'waiting' ? t('chat.roomLink.waiting') : t('chat.roomLink.locked')}</span>
+        {room.linkLocked !== 'waiting' && canEdit && !room.archived && <button ref={editBtn} type="button" className="room-link-edit" aria-label={t('chat.roomLink.addNew')} title={t('chat.roomLink.addNew')} onClick={begin}><Icon.Edit size={14} /></button>}
       </div>
     );
   }
@@ -194,7 +198,7 @@ export function LinkLine({ room, canEdit, onToast }) {
     <div className="room-link">
       <Icon.Link size={14} />
       <div className="room-link-list">{links.map((url) => <RoomReferenceLink key={url} url={url} />)}</div>
-      {canEdit && !room.archived && <button ref={editBtn} type="button" className="room-link-edit" aria-label="링크 수정" title="링크 수정" onClick={begin}><Icon.Edit size={14} /></button>}
+      {canEdit && !room.archived && <button ref={editBtn} type="button" className="room-link-edit" aria-label={t('chat.roomLink.edit')} title={t('chat.roomLink.edit')} onClick={begin}><Icon.Edit size={14} /></button>}
     </div>
   );
 }

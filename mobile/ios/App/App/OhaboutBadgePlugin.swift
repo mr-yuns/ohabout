@@ -19,7 +19,7 @@ public class OhaboutBadgePlugin: CAPPlugin, CAPBridgedPlugin {
         if #available(iOS 16.0, *) {
             UNUserNotificationCenter.current().setBadgeCount(count) { error in
                 if let error = error {
-                    call.reject("배지를 바꾸지 못했어요: \(error.localizedDescription)")
+                    call.reject("Could not set the badge: \(error.localizedDescription)", "badge_failed")
                 } else {
                     call.resolve()
                 }
@@ -35,7 +35,7 @@ public class OhaboutBadgePlugin: CAPPlugin, CAPBridgedPlugin {
     // 알림 센터에 남은 알림 가운데 thread-id 가 같은 것(같은 채널, room-<번호>)을 지웁니다.
     @objc func clearThread(_ call: CAPPluginCall) {
         guard let threadId = call.getString("threadId"), !threadId.isEmpty else {
-            call.reject("threadId 가 필요해요.")
+            call.reject("threadId is required.", "thread_id_required")
             return
         }
         let center = UNUserNotificationCenter.current()

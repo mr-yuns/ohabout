@@ -10,6 +10,7 @@
 //   3. 로그인으로 확인한 잇기(oauth)가 남이 이어 둔 외부 계정을 가져가면 원래 사람에게 알려요(svcConnect linkIdentity).
 import crypto from 'node:crypto';
 import { standalonePage } from '../ohabout-site/standalone.mjs';
+import { tOf } from './connText.mjs';
 
 export const START_COOKIE_MS = 3600e3;
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest();
@@ -54,19 +55,20 @@ const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors
 /**
  * 시작 쪽 화면: 누구의 ohabout 계정에 무엇을 하는지 보여 주고 [계속]으로 공급자에게 가요(쿠키는 이 응답에서 심어요).
  * @param {import('node:http').ServerResponse} res
- * @param {{ title: string, text: string, account: { name: string, email: string }, go: string, cookie: string }} o
+ * @param {{ title: string, text: string, account: { name: string, email: string }, go: string, cookie: string, locale?: string }} o  locale: 시작할 때 줄에 적어 둔 앱의 언어(없으면 한국어)
  */
-export function startPage(res, { title, text, account, go, cookie }) {
+export function startPage(res, { title, text, account, go, cookie, locale = 'ko' }) {
+  const t = tOf(locale);
   res.writeHead(200, {
     'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': PAGE_CSP, 'Set-Cookie': cookie,
   });
-  const who = `${account.name || '이름 없음'}${account.email ? ` (${maskEmail(account.email)})` : ''}`;
+  const who = `${account.name || t('server.conn.start.noName')}${account.email ? ` (${maskEmail(account.email)})` : ''}`;
   res.end(standalonePage({
-    title, glyph: 'link',
+    title, glyph: 'link', lang: locale,
     body: `<h1>${html(title)}</h1><p>${html(text)}</p>
-<p class="who">ohabout 계정: <b>${html(who)}</b></p>
-<p class="warn">내 ohabout 계정이 아니거나 내가 시작하지 않았다면 이 창을 닫아 주세요. 누군가 보낸 링크일 수 있어요.</p>
-<div class="acts"><a id="go" class="btn" href="${html(go)}">계속</a></div>`,
+<p class="who">${html(t('server.conn.start.account'))} <b>${html(who)}</b></p>
+<p class="warn">${html(t('server.conn.start.warn'))}</p>
+<div class="acts"><a id="go" class="btn" href="${html(go)}">${html(t('server.conn.start.go'))}</a></div>`,
   }));
 }

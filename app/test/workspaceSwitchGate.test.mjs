@@ -248,11 +248,11 @@ test('L1·L2: 봇 플랫폼만 준비 안 됨이면 작업 공간 채팅·이어
   } finally { b.done(); }
   // 메인의 입구 둘(Mac 화면 ai:chat, 폰 room.ask)도 같은 플랫폼을 드러내 넘김
   const main = fs.readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
-  assert.match(main, /handle\('ai:chat', async \(rawRoom, text, fileIds, opts\) => \{\n[^\n]*\n[^\n]*\n\s+const reason = orchestrator\.notReadyReason\(roomId, orchestrator\.workspaceAi\(roomId\)\);/);
-  assert.match(main, /async function remoteRoomAsk[\s\S]{0,400}const reason = orchestrator\.notReadyReason\(roomId, orchestrator\.workspaceAi\(roomId\)\);/);
+  assert.match(main, /handle\('ai:chat', async \(rawRoom, text, fileIds, opts\) => \{\n[^\n]*\n[^\n]*\n\s+const why = orchestrator\.notReadyWhy\(roomId, orchestrator\.workspaceAi\(roomId\)\);/);
+  assert.match(main, /async function remoteRoomAsk[\s\S]{0,400}const why = orchestrator\.notReadyWhy\(roomId, orchestrator\.workspaceAi\(roomId\)\);/);
   // 기본 인자(봇 플랫폼)에 기대는 부르기가 없음: 작업 공간 일·봇 일 모두 플랫폼을 드러내 넘김
   for (const f of ['electron/main.mjs', 'electron/orchestrator.mjs', 'electron/flowRunner.mjs']) {
     const src = fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(src, /(?:notReadyReason|isReady)\((?:roomId|r\.id|id|key)\)/, f);
+    assert.doesNotMatch(src, /(?:notReadyReason|notReadyWhy|isReady)\((?:roomId|r\.id|id|key)\)/, f);
   }
 });

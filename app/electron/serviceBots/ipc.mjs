@@ -10,16 +10,19 @@ import { newRemoteId } from '../../core/remote.mjs';
 import { uncertainPost } from '../postReceipt.mjs';
 import { MAX_RUNS, MAX_RUNS_RANGE } from './runner.mjs';
 import { parseClientJson } from './google/oauth.mjs';
+import { runSummaryView } from '../../core/serviceBotText.mjs';
+import { t } from '../../core/i18n/index.mjs';
+import { localError } from '../localError.mjs';
 
 const TEXT_MAX = 20000;
-const bad = (message) => Object.assign(new Error(message), { code: 'bad_request' });
+const bad = (message) => Object.assign(new Error(message), { code: 'bad_request', local: true });
 export const botNo = (v) => {
   const n = Number(v);
-  if (!Number.isSafeInteger(n) || n <= 0) throw bad('봇 번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(n) || n <= 0) throw bad(t('main.ipc.botNumberIsntValid'));
   return n;
 };
 const revNo = (v) => {
-  if (!Number.isSafeInteger(v) || v < 0) throw bad('판 번호가 맞지 않아요.');
+  if (!Number.isSafeInteger(v) || v < 0) throw bad(t('main.app.versionNumberIsntValid'));
   return v;
 };
 const pageOf = ({ before, limit } = {}) => {
@@ -44,11 +47,11 @@ const pageOf = ({ before, limit } = {}) => {
 export function createSvcIpc(d) {
   const me = () => {
     const k = d.me();
-    if (!k) throw Object.assign(new Error('아직 준비 중이에요. 잠시 뒤 다시 시도해 주세요.'), { code: 'keys_waiting' });
+    if (!k) throw Object.assign(localError(t('main.ipc.stillGettingReadyTry')), { code: 'keys_waiting' });
     return k;
   };
   const google = () => {
-    if (!d.google) throw Object.assign(new Error('이 앱에서 Google 연결을 쓸 수 없어요.'), { code: 'no_google' });
+    if (!d.google) throw Object.assign(localError(t('main.ipc.googleConnectionsCantUsed')), { code: 'no_google' });
     return d.google;
   };
   const openSettings = (bot, keys) => {
@@ -63,11 +66,12 @@ export function createSvcIpc(d) {
   };
   const openSummary = (run, keys) => {
     if (!run.summary) return null;
-    try { return openAtRest(run.summary, keys, { key: `svcrun:${run.id}`, rev: 1 }); } catch { return null; }
+    // 결과 글·덧붙임 글은 이 Mac 화면의 언어로(잠근 번역 재료가 있는 요약만, core/serviceBotText.mjs)
+    try { return runSummaryView(openAtRest(run.summary, keys, { key: `svcrun:${run.id}`, rev: 1 }), t); } catch { return null; }
   };
   const requireSameUser = (keys) => {
     const current = me();
-    if (current.userId !== keys.userId || current.publicKey !== keys.publicKey) throw bad('계정이 바뀌어 이전 요청을 취소했어요.');
+    if (current.userId !== keys.userId || current.publicKey !== keys.publicKey) throw bad(t('main.app.accountChangedSoPrevious'));
   };
   const patchSettings = async (botId, settings, baseRev, { name, handle } = {}, keys = me()) => {
     const id = botNo(botId);
@@ -80,7 +84,7 @@ export function createSvcIpc(d) {
   };
   const triggerText = (text, replyConfirm) => {
     const instructions = typeof text === 'string' ? text.replace(/\r\n?/g, '\n').trim() : '';
-    if (instructions.length > TEXT_MAX) throw bad('지시문이 너무 길어요.');
+    if (instructions.length > TEXT_MAX) throw bad(t('main.ipc.instructionsTooLong'));
     return { instructions, ...(replyConfirm === false ? { replyConfirm: false } : {}) };
   };
   const patchTrigger = (path, triggerId, body, value, baseRev, keys) => {
@@ -108,11 +112,11 @@ export function createSvcIpc(d) {
       const keys = me();
       const session = d.session?.();
       const checkSession = () => {
-        if (session !== expectedSession || session !== d.session?.()) throw Object.assign(new Error('로그인 상태가 바뀌어 요청을 취소했어요.'), { code: 'session_changed' });
+        if (session !== expectedSession || session !== d.session?.()) throw Object.assign(localError(t('main.ipc.signStatusChangedSo')), { code: 'session_changed' });
         requireSameUser(keys);
       };
       checkSession();
-      if (triggers !== undefined && (!Array.isArray(triggers) || triggers.length > 16)) throw bad('초기 트리거 목록이 맞지 않아요.');
+      if (triggers !== undefined && (!Array.isArray(triggers) || triggers.length > 16)) throw bad(t('main.ipc.startingTriggerListIsnt'));
       const { bot } = await d.api('POST', '/api/svc-bots', { name, handle, hostDevice: d.device() });
       checkSession();
       let saved = botView(bot, keys);
@@ -140,7 +144,7 @@ export function createSvcIpc(d) {
         return { bot: saved };
       } catch (e) {
         checkSession();
-        return { bot: saved, setupError: e?.message || '초기 설정을 저장하지 못했어요.' };
+        return { bot: saved, setupError: e?.message || t('main.ipc.couldntSaveStartingSettings') };
       }
     },
     /** 봇 설정과 바뀐 이름·핸들을 한 PATCH로 저장해요(판이 다르면 409 stale). */
@@ -184,7 +188,7 @@ export function createSvcIpc(d) {
         return { ...created, trigger };
       } catch (e) {
         requireSameUser(keys);
-        return { ...created, setupError: e?.message || '트리거 지시문을 저장하지 못했어요.' };
+        return { ...created, setupError: e?.message || t('main.ipc.couldntSaveTriggerInstructions') };
       }
     },
     /** 실행 기록(서버) + 잠근 요약을 푼 값 */
@@ -201,7 +205,7 @@ export function createSvcIpc(d) {
     },
     /** 만료·실패한 요청 다시 보내기(봉한 채 7일) */
     async retry(inboxId) {
-      if (typeof inboxId !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(inboxId)) throw bad('요청 번호가 맞지 않아요.');
+      if (typeof inboxId !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(inboxId)) throw bad(t('main.remoteAi.requestNumberIsntValid'));
       return (await d.api('POST', `/api/svc-bots/inbox/${inboxId}/retry`)).item;
     },
     /** 이 Mac 에서 도는 실행 */
@@ -213,7 +217,7 @@ export function createSvcIpc(d) {
       const id = Number(askId);
       const ask = d.runner.asks().find((a) => a.id === id);
       if (!ask || !Number.isSafeInteger(ask.approvalId)) return false;
-      if (!['once', 'deny'].includes(answer)) throw bad('답이 맞지 않아요.');
+      if (!['once', 'deny'].includes(answer)) throw bad(t('main.ipc.answerIsntValid'));
       return d.respond(ask.approvalId, answer) === true;
     },
     /** [실행 멈추기] */
@@ -240,7 +244,7 @@ export function createSvcIpc(d) {
       return Number.isInteger(n) && n >= MAX_RUNS_RANGE[0] && n <= MAX_RUNS_RANGE[1] ? n : MAX_RUNS;
     },
     setMaxRuns(n) {
-      if (!Number.isInteger(n) || n < MAX_RUNS_RANGE[0] || n > MAX_RUNS_RANGE[1]) throw bad(`동시 실행 수는 ${MAX_RUNS_RANGE[0]}~${MAX_RUNS_RANGE[1]} 사이로 정해 주세요.`);
+      if (!Number.isInteger(n) || n < MAX_RUNS_RANGE[0] || n > MAX_RUNS_RANGE[1]) throw bad(t('main.ipc.setNumberSimultaneousRuns', { min: MAX_RUNS_RANGE[0], max: MAX_RUNS_RANGE[1] }));
       d.maxRuns?.set(n);
       d.runner.wake?.();
       return n;
@@ -248,7 +252,7 @@ export function createSvcIpc(d) {
     /** 봇 폴더 준비(만든 직후·기억 탭): 이 Mac 이 실행 Mac 이면 SOUL.md(목적에서)·MEMORY.md 를 만들어 둬요. → 기억 탭 값 */
     async prepare(botId) {
       const { bot } = await d.api('GET', `/api/svc-bots/${botNo(botId)}`);
-      if (bot.hostDevice !== d.device()) throw Object.assign(new Error('봇 폴더는 실행 Mac에만 있어요.'), { code: 'not_host' });
+      if (bot.hostDevice !== d.device()) throw Object.assign(localError(t('main.ipc.botFolderOnlyExists')), { code: 'not_host' });
       const { settings } = openSettings(bot, me());
       d.home.ensure(bot, settings || cleanSettings({}));
       return d.home.files(bot.id);
@@ -271,20 +275,20 @@ export function createSvcIpc(d) {
     },
     /** 외부 요청에 답하기: once([이번만 실행], 안전 모드)·always([늘 허용])·ignore([무시]) */
     async extAct(askId, action) {
-      if (typeof askId !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(askId)) throw bad('요청 번호가 맞지 않아요.');
-      if (!['once', 'always', 'ignore'].includes(action)) throw bad('답이 맞지 않아요.');
+      if (typeof askId !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(askId)) throw bad(t('main.remoteAi.requestNumberIsntValid'));
+      if (!['once', 'always', 'ignore'].includes(action)) throw bad(t('main.ipc.answerIsntValid'));
       return d.api('POST', `/api/svc-bots/ext-asks/${askId}`, { action });
     },
     /** [늘 허용] 되돌리기: 방금 더한 허용 항목({ provider, id | email })만 허용 목록에서 빼요 */
     async extUnallow(botId, entry) {
       const provider = typeof entry?.provider === 'string' ? entry.provider : '';
-      if (!provider || !(entry?.id !== undefined || typeof entry?.email === 'string')) throw bad('뺄 항목이 맞지 않아요.');
+      if (!provider || !(entry?.id !== undefined || typeof entry?.email === 'string')) throw bad(t('main.ipc.itemRemoveIsntValid'));
       return d.api('POST', `/api/svc-bots/${botNo(botId)}/ext-allow/remove`, { provider, ...(provider === 'email' ? { email: String(entry.email) } : { id: String(entry.id) }) });
     },
     /** 원본에 [다시 보내기]: 이 Mac 의 실행 기록(결과 글)으로 다시 보내요. 실행 Mac 이 아니면 not_host */
     async resendReply(botId, runId) {
       const log = d.home.readRunLog(botNo(botId), botNo(runId));
-      if (!log?.text) throw Object.assign(new Error('이 Mac에 그 실행의 결과가 없어요. 실행한 Mac에서 다시 보내 주세요.'), { code: 'not_host' });
+      if (!log?.text) throw Object.assign(localError(t('main.ipc.macDoesntHaveResult')), { code: 'not_host' });
       return d.api('POST', `/api/svc-bots/runs/${botNo(runId)}/reply`, { body: String(log.text) });
     },
     /** 기억 탭: SOUL.md·MEMORY.md·되돌릴 판·확인 필요 */
@@ -310,7 +314,7 @@ export function createSvcIpc(d) {
     googleSaveClient: (o = {}) => google().saveClient({ clientId: o.clientId, clientSecret: o.clientSecret, testing: o.testing === true }),
     /** 끌어 놓은 client_secret_….json → 저장(값은 화면에 돌려주지 않음) */
     async googleClientJson(text) {
-      if (typeof text !== 'string' || text.length > 20000) throw bad('JSON 파일이 너무 커요.');
+      if (typeof text !== 'string' || text.length > 20000) throw bad(t('main.ipc.jsonFileTooLarge'));
       const c = parseClientJson(text);
       const st = await google().status();
       return google().saveClient({ ...c, testing: st.testing });
@@ -330,11 +334,11 @@ export function createSvcIpc(d) {
     googleCheckNow: async () => (d.googlePoller ? d.googlePoller.tick() : { queued: 0 }),
     /** 마법사 "대신 해 주기": gcloud 확인·1걸음(프로젝트)·2걸음(API) */
     async googleGcloud(step, o = {}) {
-      if (!d.gcloud) throw bad('gcloud 를 쓸 수 없어요.');
+      if (!d.gcloud) throw bad(t('main.ipc.gcloudCantUsed'));
       if (step === 'check') return d.gcloud.check();
       if (step === 'project') return d.gcloud.project(String(o.projectId || ''));
       if (step === 'apis') return d.gcloud.apis(String(o.projectId || ''));
-      throw bad('걸음이 맞지 않아요.');
+      throw bad(t('main.ipc.stepIsntValid'));
     },
   };
 }

@@ -1,4 +1,4 @@
-import { ROOM_KEYS } from '../lib/roomNav.js';
+import { roomKeys } from '../lib/roomNav.js';
 import { CHAT_TAB_SHORTCUTS } from '../lib/sessionKeys.js';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { modEnterHandler } from '../lib/submitKey.js';
@@ -7,12 +7,12 @@ import { sentenceLines } from '../lib/lines.js';
 import { ROLE_PRESETS } from '../lib/format.js';
 import { GUIDE_MAX } from '../lib/guideFile.js';
 import { GuideEditor } from '../components/Guide.jsx';
-import { roleText, roomStages, sameStages, spaceStages, stageRoles, STAGE_ROLE_MAX, stagesPayload, stagesProblem } from '../lib/stages.js';
+import { roleLabel, roleText, roomStages, sameStages, spaceStages, stageRoles, STAGE_ROLE_MAX, stagesPayload, stagesProblem } from '../lib/stages.js';
 import { createBlockReason } from '../lib/createBlock.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { FlowSwitch } from '../components/FlowPanel.jsx';
-import { PRESETS_LOAD_FAILED, PresetCards, PresetSaveButton, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
-import { LINK_HINT, LinkInput } from '../components/RoomLink.jsx';
+import { PresetCards, PresetSaveButton, PresetSaveCard, PresetSaveForm, useMyPresets } from '../components/Presets.jsx';
+import { linkHint, LinkInput } from '../components/RoomLink.jsx';
 import { cleanLinks } from '../lib/roomLink.js';
 import { openProfile } from '../lib/profileCard.js';
 import { baseChanged, baseField, fieldChanged, followField, openField, syncField } from '../lib/lockedField.js';
@@ -23,8 +23,11 @@ import { visibleInSpace } from '../lib/spaceGroups.js';
 import PeoplePicker from '../components/PeoplePicker.jsx';
 import InviteLinkForm from './InviteLinkForm.jsx';
 import { groupDefaultName } from '../lib/people.js';
+import { useT } from '../lib/i18n.jsx';
+import { failure, failureText } from '../lib/failure.js';
+import { t as tNow } from '../../core/i18n/index.mjs';
 
-const ARTIFACT_KINDS = ['기획 문서', '디자인 시안', 'API 문서', '전달 문서', '기타'];
+const artifactKinds = (t) => ['plan', 'design', 'api', 'handoff', 'other'].map((k) => t(`room.dlg.kind.${k}`));
 
 // 칸 제목 옆 도움말(? 말풍선) 글. 늘 보이던 설명 글을 여기로 옮겼습니다(칸 아래 hint 는 입력 검사·상태처럼 바뀌는 글에만 씀).
 // 고를 역할: 이 채널 단계에 적힌 역할을 먼저, 그다음 자주 쓰는 역할(내 AI 메뉴의 역할 칩과 같은 목록)
@@ -32,59 +35,59 @@ const roleOptions = (stages) => [...new Set([...stages.flatMap(stageRoles), ...R
 
 /**
  * 역할 입력칸: 적으면서 앱 모양의 추천 목록에서 고릅니다(브라우저 기본 목록 대신). 방향키·Enter 로 고르고 Esc 로 목록만 닫습니다.
+ * 기본 역할은 보는 사람의 언어로 보이고, 고르면 저장하는 이름(한국어)이 값이 됩니다. 직접 적은 글자는 그대로 값입니다.
  */
-function RoleField({ label, value, onChange, options, disabled = false }) {
+export function RoleField({ label, value, onChange, options, disabled = false }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
   const listId = useId();
-  const q = value.trim();
-  const list = options.filter((o) => o !== value && (!q || o.includes(q))).slice(0, 8);
-  const shown = open && !disabled && list.length > 0;
+  const shown = roleLabel(value, t);
+  const q = shown.trim();
+  const list = options.filter((o) => o !== value && (!q || o.includes(q) || roleLabel(o, t).includes(q))).slice(0, 8);
+  const listShown = open && !disabled && list.length > 0;
   const pick = (o) => { onChange(o); setOpen(false); setHi(-1); };
   const onKeyDown = (e) => {
-    if (e.key === 'Escape' && shown) { e.stopPropagation(); setOpen(false); return; }
+    if (e.key === 'Escape' && listShown) { e.stopPropagation(); setOpen(false); return; }
     if (!list.length) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(list.length - 1, h + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
-    else if (e.key === 'Enter' && shown && hi >= 0) { e.preventDefault(); pick(list[hi]); }
+    else if (e.key === 'Enter' && listShown && hi >= 0) { e.preventDefault(); pick(list[hi]); }
   };
   return (
     <div className="role-combo">
-      <input type="text" className="input room-role-input" aria-label={label} role="combobox" aria-autocomplete="list" aria-expanded={shown} aria-controls={listId} disabled={disabled}
-        value={value} maxLength={STAGE_ROLE_MAX} placeholder="역할 (선택)"
+      <input type="text" className="input room-role-input" aria-label={label} role="combobox" aria-autocomplete="list" aria-expanded={listShown} aria-controls={listId} disabled={disabled}
+        value={shown} maxLength={STAGE_ROLE_MAX} placeholder={t('room.dlg.rolePh')}
         onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={onKeyDown}
         onChange={(e) => { onChange(e.target.value); setOpen(true); setHi(-1); }} />
-      {shown && (
+      {listShown && (
         <ul className="role-combo-list" id={listId} role="listbox" aria-label={label}>
-          {list.map((o, i) => <li key={o} role="option" aria-selected={i === hi} className={i === hi ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>{o}</li>)}
+          {list.map((o, i) => <li key={o} role="option" aria-selected={i === hi} className={i === hi ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>{roleLabel(o, t)}</li>)}
         </ul>
       )}
     </div>
   );
 }
 
-// 채널 설명 칸의 도움말(관리자 열람 고지)
-const DESC_HELP = '서버 관리자도 볼 수 있어요.';
+// 채널 설명 칸의 도움말(관리자 열람 고지): t('room.dlg.descHelp')
 
 // 진행 방식마다 AI 지침 칸의 예시
-const GUIDE_PLACEHOLDER = {
-  feature: '예: 주문 취소 사유를 다섯 가지로 줄여요.',
-  issue: '예: 로그인 버튼이 눌리지 않아요.',
-  collaboration: '예: 정책 담당자가 적용일을 확인하고 고객지원 담당자가 안내문을 작성해요.',
-};
+const guideExample = (t, preset) => t(`room.dlg.guideEx.${['feature', 'issue', 'collaboration'].includes(preset) ? preset : 'feature'}`);
 
 // 채널 설정 스위치를 바꿀 수 없을 때의 말풍선
-const CONTEXT_LOCKED = '채널을 만든 사람이나 관리자만 바꿀 수 있어요.';
+// (t('room.dlg.contextLocked'))
 
 // 미리 정해 둔 것 가운데 고르거나 직접 적는 칩 묶음
 // disabled: 고칠 수 없는 자리(보관된 방의 내 역할 등). 지금 값은 그대로 보이고 누르거나 적을 수 없습니다.
-export function ChipChoice({ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false }) {
+// labelOf: 칩에 보일 글(값은 그대로 저장). 역할 칩은 기본 역할을 보는 사람의 언어로 보입니다(roleLabel).
+export function ChipChoice({ value, onChange, presets, placeholder = tNow('room.dlg.typeOwn'), maxLength = 20, disabled = false, labelOf = (p) => p }) {
+  useT();
   const custom = !!value && !presets.includes(value);
   const [typing, setTyping] = useState(custom);
   return (
     <div className="chip-choice">
       {presets.map((p) => (
-        <button key={p} type="button" className={`choice${value === p ? ' on' : ''}`} aria-pressed={value === p} disabled={disabled} onClick={() => { setTyping(false); onChange(value === p ? '' : p); }}>{p}</button>
+        <button key={p} type="button" className={`choice${value === p ? ' on' : ''}`} aria-pressed={value === p} disabled={disabled} onClick={() => { setTyping(false); onChange(value === p ? '' : p); }}>{labelOf(p)}</button>
       ))}
       {typing
         ? <input className="choice-input on" autoFocus={!custom && !disabled} disabled={disabled} value={custom ? value : ''} maxLength={maxLength} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={() => !custom && !value && setTyping(false)} />
@@ -95,7 +98,8 @@ export function ChipChoice({ value, onChange, presets, placeholder = '직접 입
 
 // 이름·메일·직무로 사람을 찾습니다. spaceId 를 주면 그 공간 구성원 안에서만 찾습니다.
 // source 를 주면 그 주소에서 찾습니다(공간에 넣을 사람 찾기처럼 대상이 다를 때).
-export function UserSearch({ exclude = [], renderAction, placeholder = '이름이나 이메일로 검색', autoFocus, spaceId, source, refreshKey, emptyText = '초대할 수 있는 사람이 없어요.', online }) {
+export function UserSearch({ exclude = [], renderAction, placeholder = tNow('room.dlg.searchPh'), autoFocus, spaceId, source, refreshKey, emptyText = tNow('room.dlg.noInvitable'), online }) {
+  const { t } = useT();
   const [q, setQ] = useState('');
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -103,23 +107,23 @@ export function UserSearch({ exclude = [], renderAction, placeholder = '이름�
   const path = source ? source(q.trim()) : `/api/users?q=${encodeURIComponent(q.trim())}${spaceId ? `&spaceId=${spaceId}` : ''}`;
   useEffect(() => {
     let alive = true;
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const r = await window.room.api('GET', path);
         if (alive) setResult({ path, refreshKey, attempt, users: r.users });
       } catch (e) {
-        if (alive) setResult({ path, refreshKey, attempt, error: e.message || '사람 목록을 불러오지 못했어요.' });
+        if (alive) setResult({ path, refreshKey, attempt, error: failure(e, 'room.dlg.loadPeopleFailed') });
       }
     }, 180);
-    return () => { alive = false; clearTimeout(t); };
+    return () => { alive = false; clearTimeout(timer); };
   }, [path, refreshKey, attempt]);
   const current = result?.path === path && result.refreshKey === refreshKey && result.attempt === attempt ? result : null;
   const users = current?.users;
   const list = (users || []).filter((u) => !exclude.includes(u.id));
   return (
     <div className="user-search">
-      <div className="search-field"><Icon.Search size={16} /><input ref={input} autoFocus={autoFocus} value={q} placeholder={placeholder} onChange={(e) => setQ(e.target.value)} aria-label="사람 검색" /></div>
-      {current?.error && <ErrorLine text={current.error} onRetry={() => { setAttempt(n => n + 1); input.current?.focus(); }} />}
+      <div className="search-field"><Icon.Search size={16} /><input ref={input} autoFocus={autoFocus} value={q} placeholder={placeholder} onChange={(e) => setQ(e.target.value)} aria-label={t('room.dlg.searchPeople')} /></div>
+      {current?.error && <ErrorLine text={failureText(t, current.error)} onRetry={() => { setAttempt(n => n + 1); input.current?.focus(); }} />}
       <ul className="user-list" aria-busy={!current}>
         {list.map((u) => (
           <li key={u.id}>
@@ -129,9 +133,9 @@ export function UserSearch({ exclude = [], renderAction, placeholder = '이름�
             {renderAction(u)}
           </li>
         ))}
-        {users && list.length === 0 && <li className="user-empty">{sentenceLines(q.trim() ? (spaceId ? '검색 결과가 없어요. 이 워크스페이스의 구성원만 검색할 수 있어요.' : '검색 결과가 없어요. 아직 가입하지 않았을 수 있어요.') : emptyText)}</li>}
+        {users && list.length === 0 && <li className="user-empty">{sentenceLines(q.trim() ? (spaceId ? t('room.dlg.noResultSpace') : t('room.dlg.noResultAll')) : emptyText)}</li>}
       </ul>
-      {users && users.length >= 50 && <p className="hint">{sentenceLines('사람이 많아 50명까지만 보여요. 이름이나 이메일로 검색해 주세요.')}</p>}
+      {users && users.length >= 50 && <p className="hint">{sentenceLines(t('room.dlg.tooMany'))}</p>}
     </div>
   );
 }
@@ -159,6 +163,7 @@ function useSubmit(fn) {
 }
 
 export function NewRoomDialog({ defaultAi = '', user, online = null, favorites = [], rooms = [], space: viewing, spaces = [], onClose, onCreated }) {
+  const { t } = useT();
   // 만들 공간: 처음에는 지금 보는 공간(묶음의 +로 열면 그 공간)이고, 내가 속한 공간 가운데서 바꿀 수 있습니다.
   const [spaceId, setSpaceId] = useState(viewing?.id);
   const space = spaces.find((x) => x.id === spaceId) || viewing;
@@ -217,7 +222,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   const guideText = guideToUpload(aiGuide);
   const guideEdited = !guideUntouched(aiGuide, filled); // 사람이 고친 지침(Esc 로 닫히지 않게)
   const linkOn = linkFieldShown(preset);
-  const linkCheck = linkOn ? cleanLinks(link) : { value: '', problem: '' };
+  const linkCheck = linkOn ? cleanLinks(link, t) : { value: '', problem: '' };
   // 그룹 대화 이름은 비워 두면 고른 사람 이름을 이어 씁니다.
   const autoTitle = groupDefaultName(invite.map((u) => u.name));
   const finalTitle = title.trim() || autoTitle;
@@ -252,46 +257,46 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   // 같은 이름 경고: 지금 고른 워크스페이스에 보이는 채널과 견줍니다(rooms 는 내 모든 채널, 워크스페이스를 바꾸면 그 워크스페이스 기준).
   const same = rooms.find((r) => !r.dm && visibleInSpace(r, space) && String(r.title || '').trim().toLowerCase() === finalTitle.toLowerCase());
   const guideOver = kind === 'feature' && guideText.length > GUIDE_MAX;
-  const blockReason = (guideLoading && '문서를 읽고 있어요.') || createBlockReason({ title: finalTitle, stagesError, guideOver, guideMax: GUIDE_MAX }) || linkCheck.problem;
+  const blockReason = (guideLoading && t('room.dlg.readingDoc')) || createBlockReason({ title: finalTitle, stagesError, guideOver, guideMax: GUIDE_MAX }) || linkCheck.problem;
   // [만들기]의 ⌘↵: 이 창 안(내용 칸·아래 단추)에서 누를 때만, 만들 수 있을 때 만들어요. 위에 뜬 다른 창(내 방식 확인 등)의 ⌘↵ 는 받지 않아요(lib/submitKey.js).
   const onModEnter = modEnterHandler(() => { if (!blockReason && !busy) submit(); });
   // 내 방식의 지침 서식에 내용을 채우지 않은 제목이 있으면 그 제목은 빼고 올린다고 알립니다.
   // 칸 아래에는 그때그때 바뀌는 상태만(쓴 지침을 둠·빼는 제목). 늘 같은 설명은 제목 옆 도움말(이슈 처리면 이슈용).
-  const guideHint = guideKept ? '입력한 지침은 그대로 두었어요.'
-    : aiGuide.trim() && guideText !== aiGuide.trim() ? '내용을 채우지 않은 제목은 빼고 올려요.'
+  const guideHint = guideKept ? t('room.dlg.guideKept')
+    : aiGuide.trim() && guideText !== aiGuide.trim() ? t('room.dlg.guideTrim')
     : undefined;
-  const guidePlaceholder = GUIDE_PLACEHOLDER[preset] || GUIDE_PLACEHOLDER.feature;
+  const guidePlaceholder = guideExample(t, preset);
   // 처음 모습에서 바꾼 것이 있으면 Esc 로 닫지 않습니다. 만들 때 보내는 값(워크스페이스·내 역할·진행 방식·작업 흐름 포함)을 모두 봅니다.
   const edited = !!(title.trim() || description.trim() || guideEdited || invite.length || stagesEdited || link.trim()
     || myRole.trim() || flow !== first.flow || spaceId !== viewing?.id || preset !== 'discussion');
 
   return (
-    <Modal lockOutside lockEscape={edited} size="pick-dialog" title="채널 만들기" onClose={onClose} foot={(
+    <Modal lockOutside lockEscape={edited} size="pick-dialog" title={t('room.dlg.newTitle')} onClose={onClose} foot={(
       <div className="modal-keys" onKeyDown={onModEnter}>
-        <button className="btn text" onClick={onClose}>취소</button>
-        <BusyButton className="btn primary" busy={busy} busyText="만드는 중" disabled={!!blockReason} title={blockReason || undefined} onClick={submit}>만들기<Kbd keys="⌘↵" /></BusyButton>
+        <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.creating')} disabled={!!blockReason} title={blockReason || undefined} onClick={submit}>{t('room.dlg.create')}<Kbd keys="⌘↵" /></BusyButton>
       </div>
     )}>
       <div className="modal-keys" onKeyDown={onModEnter}>
-      <Field label="함께할 사람" aside={<span className="hint" aria-live="polite">{invite.length}명 선택{invite.length === 0 ? ' · 나중에 초대해도 돼요' : ''}</span>}>
+      <Field label={t('room.dlg.withWho')} aside={<span className="hint" aria-live="polite">{t('room.dlg.pickedCount', { n: invite.length })}{invite.length === 0 ? t('room.dlg.inviteLater') : ''}</span>}>
         {/* 고른 사람 칩 줄은 목록 아래: 고를 때마다 찾기 칸·목록이 밀려 내려가지 않게(다이렉트 메시지 창과 찾기 칸 자리가 같음) */}
-        <PeoplePicker autoFocus mode="multi" user={user} spaceId={space?.id} online={online} favorites={favorites} selected={invite.map((u) => u.id)} placeholder="이름 · 직함 · 이메일 검색"
+        <PeoplePicker autoFocus mode="multi" user={user} spaceId={space?.id} online={online} favorites={favorites} selected={invite.map((u) => u.id)} placeholder={t('room.dlg.peoplePh')}
           onToggle={(u) => setInvite((rows) => (rows.some((row) => row.id === u.id) ? rows.filter((row) => row.id !== u.id) : [...rows, { id: u.id, name: u.name, role: '' }]))} />
         {invite.length > 0 && (
-          <ul className="pick-chips" aria-label="선택한 사람">
+          <ul className="pick-chips" aria-label={t('room.dlg.pickedPeople')}>
             {invite.map((u) => (
               <li key={u.id} className="person-chip"><Avatar id={u.id} name={u.name} size="xs" /><span>{u.name}</span>
-                <button type="button" aria-label={`${u.name} 빼기`} onClick={() => setInvite((rows) => rows.filter((row) => row.id !== u.id))}><Icon.Close size={12} /></button></li>
+                <button type="button" aria-label={t('room.dlg.removeName', { name: u.name })} onClick={() => setInvite((rows) => rows.filter((row) => row.id !== u.id))}><Icon.Close size={12} /></button></li>
             ))}
           </ul>
         )}
       </Field>
-      <Field label="채널 이름" htmlFor="room-title" optional hint={title.trim() || !titleTouched ? undefined : '비워 두면 선택한 사람 이름으로 정해요.'}>
-        <input id="room-title" className="input" value={title} maxLength={80} placeholder={autoTitle || '예: 주문 취소 기능 개선'} onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !blockReason && !busy && submit()} />
-        {same && finalTitle && <span className="hint warn">같은 이름의 채널이 있어요.</span>}
+      <Field label={t('room.dlg.channelName')} htmlFor="room-title" optional hint={title.trim() || !titleTouched ? undefined : t('room.dlg.nameAuto')}>
+        <input id="room-title" className="input" value={title} maxLength={80} placeholder={autoTitle || t('room.dlg.nameEx')} onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !blockReason && !busy && submit()} />
+        {same && finalTitle && <span className="hint warn">{t('room.dlg.sameName')}</span>}
       </Field>
       {/* 그룹 대화의 진행 방식·진행 단계·담당 역할은 늘 펼쳐 보여요(그룹 대화를 열 때 고르는 것). 워크스페이스·설명·AI 지침만 더 보기에 둡니다. */}
-      <Field label="진행 방식">
+      <Field label={t('room.dlg.how')}>
         <PresetCards value={preset} onPick={(key) => applyPreset(key)} mine={mine} onMine={setMine} load={presetsLoad} space={space} current={{ stages, flow, guide: aiGuide }} canOverwrite={kind === 'feature'}
           aside={kind === 'feature' && <PresetSaveCard open={saving} mine={mine} onClick={() => setSaving((v) => !v)} />} />
         {kind === 'feature' && saving && (
@@ -299,41 +304,41 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
         )}
       </Field>
       {linkOn && (
-        <Field label="링크" htmlFor="room-link" optional help={LINK_HINT}>
+        <Field label={t('room.dlg.link')} htmlFor="room-link" optional help={linkHint()}>
           <LinkInput id="room-link" value={link} onChange={setLink} />
         </Field>
       )}
       {kind === 'feature' && (
-        <Field label="진행 단계" aside={<FlowSwitch checked={flow} onChange={setFlow} />} hint={flow ? '채널을 만든 뒤 봇 플랫폼과 폴더를 선택하고 시작해요.' : undefined}>
+        <Field label={t('room.dlg.stages')} aside={<FlowSwitch checked={flow} onChange={setFlow} />} hint={flow ? t('room.dlg.stagesHint') : undefined}>
           <StageEditor key={preset} value={stages} onChange={setStages} defaults={base} />
         </Field>
       )}
-      <Field label="내 담당 역할" optional>
-        <ChipChoice value={myRole} onChange={setMyRole} presets={roleOptions(stages)} maxLength={STAGE_ROLE_MAX} />
+      <Field label={t('room.dlg.myRole')} optional>
+        <ChipChoice value={myRole} onChange={setMyRole} presets={roleOptions(stages)} maxLength={STAGE_ROLE_MAX} labelOf={(r) => roleLabel(r, t)} />
       </Field>
       {invite.length > 0 && (
-        <Field label="함께할 사람의 담당 역할" optional>
+        <Field label={t('room.dlg.othersRole')} optional>
           <ul className="room-invitees">
             {invite.map((u) => <li key={u.id}>
               <Avatar id={u.id} name={u.name} size="sm" /><span className="member-name">{u.name}</span>
-              <RoleField options={roleOptions(stages)} label={u.name + ' 담당 역할'} value={u.role || ''} onChange={(role) => setInvite((rows) => rows.map((row) => row.id === u.id ? { ...row, role } : row))} />
+              <RoleField options={roleOptions(stages)} label={t('room.dlg.roleOf', { name: u.name })} value={u.role || ''} onChange={(role) => setInvite((rows) => rows.map((row) => row.id === u.id ? { ...row, role } : row))} />
             </li>)}
           </ul>
         </Field>
       )}
       <details className="more-settings">
-        <summary>설정 더 보기</summary>
+        <summary>{t('room.dlg.moreSettings')}</summary>
         <div className="more-settings-body">
           {spaces.length > 1 && (
-            <Field label="워크스페이스" htmlFor="room-space">
-              <Select id="room-space" value={space?.id} onChange={pickSpace} icon={<Icon.Layers size={14} />} options={spaces.map((x) => ({ value: x.id, label: x.isDefault ? '전체 워크스페이스' : x.name }))} />
+            <Field label={t('room.dlg.workspace')} htmlFor="room-space">
+              <Select id="room-space" value={space?.id} onChange={pickSpace} icon={<Icon.Layers size={14} />} options={spaces.map((x) => ({ value: x.id, label: x.isDefault ? t('nav.allWorkspaces') : x.name }))} />
             </Field>
           )}
-          <Field label="설명" htmlFor="room-desc" optional help={DESC_HELP}>
+          <Field label={t('room.dlg.description')} htmlFor="room-desc" optional help={t('room.dlg.descHelp')}>
             <input id="room-desc" className="input" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />
           </Field>
           {kind === 'feature' && (
-            <Field label="이 채널의 봇 지침" htmlFor="room-guide" optional hint={guideHint}>
+            <Field label={t('room.dlg.botGuide')} htmlFor="room-guide" optional hint={guideHint}>
               <GuideEditor id="room-guide" onLoadingChange={setGuideLoading} value={aiGuide} onChange={(v) => { setAiGuide(v); setGuideKept(false); }} placeholder={guidePlaceholder} />
             </Field>
           )}
@@ -346,6 +351,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
 }
 
 export function InviteDialog({ snap, space, onClose }) {
+  const { t } = useT();
   const [mode, setMode] = useState('people');
   const [done, setDone] = useState([]);
   const [error, setError] = useState('');
@@ -365,19 +371,19 @@ export function InviteDialog({ snap, space, onClose }) {
     }
   }
   return (
-    <Modal title="사람 초대" desc={inviteHistoryNote(snap.room) || undefined} onClose={onClose}>
+    <Modal title={t('room.dlg.invite')} desc={inviteHistoryNote(snap.room) || undefined} onClose={onClose}>
       {/* 초대 방식은 보기만 바꿉니다(바꿔도 닫을 때 묻지 않음). 사람 검색어도 쓴 내용이 아닙니다(lib/modal.js 의 scratchField). */}
-      <Seg scratch aria-label="초대 방식" value={mode} onChange={setMode} options={[
-        { value: 'people', label: '사람 검색' },
-        { value: 'link', label: '초대 링크' },
+      <Seg scratch aria-label={t('room.dlg.inviteMode')} value={mode} onChange={setMode} options={[
+        { value: 'people', label: t('room.dlg.modePeople') },
+        { value: 'link', label: t('room.dlg.modeLink') },
       ]} />
       <div hidden={mode !== 'people'}>
         <UserSearch autoFocus spaceId={snap.room.spaceId} renderAction={(u) => (
-          done.includes(u.id) ? <span className="row-note ok"><Icon.Check size={14} />초대했어요</span>
-            : memberIds.includes(u.id) ? <span className="row-note">참여 중</span>
+          done.includes(u.id) ? <span className="row-note ok"><Icon.Check size={14} />{t('room.dlg.invited')}</span>
+            : memberIds.includes(u.id) ? <span className="row-note">{t('room.dlg.inChannel')}</span>
             : <div className="invite-person-action">
-                <RoleField disabled={inviting.includes(u.id)} options={roleOptions(roomStages(snap.room))} label={u.name + ' 담당 역할'} value={roles[u.id] || ''} onChange={role => setRoles(cur => ({ ...cur, [u.id]: role }))} />
-                <BusyButton className="btn sm" onClick={() => invite(u)}>초대</BusyButton>
+                <RoleField disabled={inviting.includes(u.id)} options={roleOptions(roomStages(snap.room))} label={t('room.dlg.roleOf', { name: u.name })} value={roles[u.id] || ''} onChange={role => setRoles(cur => ({ ...cur, [u.id]: role }))} />
+                <BusyButton className="btn sm" onClick={() => invite(u)}>{t('room.dlg.inviteBtn')}</BusyButton>
               </div>
         )} />
         {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
@@ -399,6 +405,7 @@ function useBaseField(now, same = Object.is) {
 const sameText = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 
 export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose }) {
+  const { t } = useT();
   const room = snap.room;
   // 이름·설명·종류·단계·작업 흐름·질문 조사·이전 대화 보이기: 내가 고친 칸만 보내고, 고치지 않은 칸은 다른 사람이 바꾼 값을 따라갑니다.
   const [title, setTitle, titleChanged] = useBaseField(room.title, sameText);
@@ -434,7 +441,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
   const link = linkField.value;
   const setLink = (value) => setLinkField((f) => ({ ...f, value }));
   const linkEditable = kind === 'feature' && linkKnown && canGuide && linkField.base !== null; // 열쇠를 기다리는 중이면 막음('failed' 는 빈 칸에서 새로 넣기·지우기)
-  const linkCheck = linkEditable ? cleanLinks(link) : { value: '', problem: '' };
+  const linkCheck = linkEditable ? cleanLinks(link, t) : { value: '', problem: '' };
   const linkChanged = linkEditable && fieldChanged(linkField, (v) => cleanLinks(v).value);
   // 내가 창을 연 때의 값에서 바꾼 항목만 보냅니다(창을 열어 둔 사이 다른 사람이 바꾼 값을 되돌리지 않게).
   // Esc 로 닫히지 않게 하는 판정도 이 목록을 씁니다(보낼 것이 있으면 막음).
@@ -454,53 +461,53 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
     onClose();
   });
   return (
-    <Modal lockOutside lockEscape={edited} title="채널 설정" onClose={onClose} foot={(
+    <Modal lockOutside lockEscape={edited} title={t('room.dlg.settingsTitle')} onClose={onClose} foot={(
       <>
-        <button className="btn text" onClick={onClose}>취소</button>
-        <BusyButton className="btn primary" busy={busy} busyText="저장하는 중" disabled={!title.trim() || guideLoading || !!stagesError || guideOver || !!linkCheck.problem} onClick={submit}>저장</BusyButton>
+        <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.saving')} disabled={!title.trim() || guideLoading || !!stagesError || guideOver || !!linkCheck.problem} onClick={submit}>{t('common.save')}</BusyButton>
       </>
     )}>
-      <Field label="채널 이름" htmlFor="rs-title"><input id="rs-title" className="input" autoFocus value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></Field>
-      <Field label="설명" htmlFor="rs-desc" optional help={DESC_HELP}><input id="rs-desc" className="input" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} /></Field>
-      <Field label="종류">
+      <Field label={t('room.dlg.channelName')} htmlFor="rs-title"><input id="rs-title" className="input" autoFocus value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></Field>
+      <Field label={t('room.dlg.description')} htmlFor="rs-desc" optional help={t('room.dlg.descHelp')}><input id="rs-desc" className="input" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} /></Field>
+      <Field label={t('room.dlg.type')}>
         <Seg cols={2} value={kind} onChange={setKind} options={[
-          { value: 'feature', label: '기능 개발', desc: '진행 단계와 담당 역할을 정해요.' },
-          { value: 'discussion', label: '자유 논의', desc: '단계 없이 이야기해요.' },
+          { value: 'feature', label: t('room.dlg.typeFeature'), desc: t('room.dlg.typeFeatureDesc') },
+          { value: 'discussion', label: t('room.dlg.typeDiscussion'), desc: t('room.dlg.typeDiscussionDesc') },
         ]} />
       </Field>
       {kind === 'feature' && linkKnown && (
-        <Field label="링크" htmlFor="rs-link" optional help={LINK_HINT} hint={!canGuide ? '링크는 이 채널의 구성원만 고칠 수 있어요.' : linkField.base === null ? '링크를 기다리는 중이에요.' : room.linkLocked ? '지금 링크를 열 수 없어요. 새로 넣으면 바뀌어요.' : undefined}>
+        <Field label={t('room.dlg.link')} htmlFor="rs-link" optional help={linkHint()} hint={!canGuide ? t('room.dlg.linkMembersOnly') : linkField.base === null ? t('room.dlg.linkWaiting') : room.linkLocked ? t('room.dlg.linkLocked') : undefined}>
           <LinkInput id="rs-link" value={link} onChange={setLink} disabled={!linkEditable} />
         </Field>
       )}
       {kind === 'feature' && (
-        <Field label="진행 단계" aside={<FlowSwitch checked={flow} onChange={setFlow} />}>
+        <Field label={t('room.dlg.stages')} aside={<FlowSwitch checked={flow} onChange={setFlow} />}>
           <StageEditor value={stages} onChange={setStages} defaults={spaceStages(space)} current={room.stage} />
           <div className="preset-save-bar"><PresetSaveButton open={saving} onClick={() => setSaving((v) => !v)} /></div>
           {saving && <PresetSaveForm mine={mine} stages={stages} flow={flow} guide={aiGuide} withGuideChoice onClose={() => setSaving(false)} onSaved={(p) => setMine([...(mine || []), p])} />}
-          {saving && presetsLoad.failed && <ErrorLine text={PRESETS_LOAD_FAILED} onRetry={presetsLoad.retry} />}
+          {saving && presetsLoad.failed && <ErrorLine text={t('presets.card.loadFailed')} onRetry={presetsLoad.retry} />}
         </Field>
       )}
       {/* 이 방의 AI 지침: 이 방에서 만들 기능의 기획입니다. 각자의 AI에게 작업 기준 데이터로 넘어갑니다. 앱의 시스템 규칙(비밀값·작업 폴더 밖 금지 등)보다 우선하지 않습니다. */}
-      <Field label="이 채널의 봇 지침" htmlFor="rs-guide" optional
-        hint={canGuide ? undefined : '봇 지침은 이 채널의 구성원만 고칠 수 있어요.'}>
-        <GuideEditor id="rs-guide" onLoadingChange={setGuideLoading} value={aiGuide} onChange={setAiGuide} disabled={!canGuide || guideField.base === null} placeholder={GUIDE_PLACEHOLDER.feature} />
+      <Field label={t('room.dlg.botGuide')} htmlFor="rs-guide" optional
+        hint={canGuide ? undefined : t('room.dlg.guideMembersOnly')}>
+        <GuideEditor id="rs-guide" onLoadingChange={setGuideLoading} value={aiGuide} onChange={setAiGuide} disabled={!canGuide || guideField.base === null} placeholder={guideExample(t, 'feature')} />
       </Field>
       {hasContext && (
         <div className="set-row">
           <div>
-            <b>질문 조사 때 채널의 최근 메시지 참고</b>
+            <b>{t('room.dlg.ctxTitle')}</b>
             <p>{sentenceLines(!room.questionContextAllowed
-              ? '서버 관리자가 이 기능을 막아 두었어요.'
-              : '켜면 최근 메시지가 질문받은 사람의 봇 플랫폼으로 보내져요.')}</p>
+              ? t('room.dlg.ctxBlocked')
+              : t('room.dlg.ctxOn'))}</p>
           </div>
-          <span title={room.questionContextAllowed && !canContext ? CONTEXT_LOCKED : undefined}><Toggle checked={questionContext} disabled={!canContext || (!room.questionContextAllowed && !questionContext)} onChange={setQuestionContext} label="질문 조사 때 채널의 최근 메시지 참고" /></span>
+          <span title={room.questionContextAllowed && !canContext ? t('room.dlg.contextLocked') : undefined}><Toggle checked={questionContext} disabled={!canContext || (!room.questionContextAllowed && !questionContext)} onChange={setQuestionContext} label={t('room.dlg.ctxTitle')} /></span>
         </div>
       )}
       {hasHistory && (
         <div className="set-row">
-          <div className="set-title"><b>새 구성원에게 이전 메시지 보이기</b></div>
-          <span title={!canContext ? CONTEXT_LOCKED : undefined}><Toggle checked={historyVisible} disabled={!canContext} onChange={setHistoryVisible} label="새 구성원에게 이전 메시지 보이기" /></span>
+          <div className="set-title"><b>{t('room.dlg.historyTitle')}</b></div>
+          <span title={!canContext ? t('room.dlg.contextLocked') : undefined}><Toggle checked={historyVisible} disabled={!canContext} onChange={setHistoryVisible} label={t('room.dlg.historyTitle')} /></span>
         </div>
       )}
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
@@ -509,30 +516,32 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
 }
 
 export function ArtifactDialog({ roomId, current, onClose }) {
-  const [kind, setKind] = useState(current?.kind || ARTIFACT_KINDS[0]);
+  const { t } = useT();
+  const kinds = artifactKinds(t);
+  const [kind, setKind] = useState(current?.kind || kinds[0]);
   const [title, setTitle] = useState(current?.title || '');
   const [url, setUrl] = useState(current?.url || '');
   const [ref, setRef] = useState(current?.ref || '');
   const [status, setStatus] = useState(current?.status || 'draft');
   const { busy, error, submit } = useSubmit(async () => {
-    await window.room.api('POST', `/api/rooms/${roomId}/artifacts`, { id: current?.id, kind: kind.trim() || '기타', title: title.trim(), url: url.trim(), ref: ref.trim(), status });
+    await window.room.api('POST', `/api/rooms/${roomId}/artifacts`, { id: current?.id, kind: kind.trim() || t('room.dlg.kind.other'), title: title.trim(), url: url.trim(), ref: ref.trim(), status });
     onClose();
   });
   return (
-    <Modal lockOutside lockEscape={!!(title.trim() !== (current?.title || '') || url.trim() !== (current?.url || '') || ref.trim() !== (current?.ref || ''))} title={current ? '자료 수정' : '자료 추가'} onClose={onClose} foot={(
+    <Modal lockOutside lockEscape={!!(title.trim() !== (current?.title || '') || url.trim() !== (current?.url || '') || ref.trim() !== (current?.ref || ''))} title={current ? t('room.dlg.artEdit') : t('room.dlg.artAdd')} onClose={onClose} foot={(
       <>
-        <button className="btn text" onClick={onClose}>취소</button>
-        <BusyButton className="btn primary" busy={busy} busyText="저장하는 중" disabled={!title.trim()} onClick={submit}>저장</BusyButton>
+        <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.saving')} disabled={!title.trim()} onClick={submit}>{t('common.save')}</BusyButton>
       </>
     )}>
-      <Field label="종류"><ChipChoice value={kind} onChange={setKind} presets={ARTIFACT_KINDS} maxLength={30} /></Field>
-      <Field label="이름" htmlFor="a-title"><input id="a-title" className="input" autoFocus value={title} maxLength={120} placeholder="예: 주문 취소 기획서" onChange={(e) => setTitle(e.target.value)} /></Field>
+      <Field label={t('room.dlg.type')}><ChipChoice value={kind} onChange={setKind} presets={kinds} maxLength={30} /></Field>
+      <Field label={t('room.dlg.artName')} htmlFor="a-title"><input id="a-title" className="input" autoFocus value={title} maxLength={120} placeholder={t('room.dlg.artNameEx')} onChange={(e) => setTitle(e.target.value)} /></Field>
       <div className="field-row wide-first">
-        <Field label="링크" htmlFor="a-url" optional><input id="a-url" className="input mono" value={url} placeholder="https://" onChange={(e) => setUrl(e.target.value)} /></Field>
-        <Field label="버전" htmlFor="a-ref" optional><input id="a-ref" className="input" value={ref} maxLength={60} placeholder="예: v2, 11월 3일 판" onChange={(e) => setRef(e.target.value)} /></Field>
+        <Field label={t('room.dlg.link')} htmlFor="a-url" optional><input id="a-url" className="input mono" value={url} placeholder="https://" onChange={(e) => setUrl(e.target.value)} /></Field>
+        <Field label={t('room.dlg.artVersion')} htmlFor="a-ref" optional><input id="a-ref" className="input" value={ref} maxLength={60} placeholder={t('room.dlg.artVersionEx')} onChange={(e) => setRef(e.target.value)} /></Field>
       </div>
-      <Field label="상태">
-        <Seg cols={2} value={status} onChange={setStatus} options={[{ value: 'draft', label: '초안' }, { value: 'confirmed', label: '확정' }]} />
+      <Field label={t('room.dlg.artStatus')}>
+        <Seg cols={2} value={status} onChange={setStatus} options={[{ value: 'draft', label: t('room.info.draft') }, { value: 'confirmed', label: t('room.info.confirmed') }]} />
       </Field>
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
     </Modal>
@@ -540,36 +549,51 @@ export function ArtifactDialog({ roomId, current, onClose }) {
 }
 
 export function RedraftDialog({ onClose, onSend, updatedQuestion }) {
-  const [note, setNote] = useState(updatedQuestion ? '수정된 질문의 현재 조건으로 다시 확인해 주세요.' : '');
+  const { t } = useT();
+  const [note, setNote] = useState(updatedQuestion ? t('room.dlg.redraftNote') : '');
   const ref = useRef(null);
   const { busy, error, submit } = useSubmit(() => onSend(note.trim()));
   return (
-    <Modal lockOutside lockEscape={!!note.trim() && !updatedQuestion} title="다시 조사 요청" desc="이 메모는 내 봇만 봐요." size="sm" onClose={onClose} foot={(
+    <Modal lockOutside lockEscape={!!note.trim() && !updatedQuestion} title={t('room.dlg.redraftTitle')} desc={t('room.dlg.redraftDesc')} size="sm" onClose={onClose} foot={(
       <>
-        <button className="btn text" onClick={onClose}>취소</button>
-        <BusyButton className="btn primary" busy={busy} busyText="요청하는 중" disabled={!note.trim()} onClick={submit}>요청</BusyButton>
+        <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.requesting')} disabled={!note.trim()} onClick={submit}>{t('room.dlg.request')}</BusyButton>
       </>
     )}>
-      <textarea ref={ref} className="input area" autoFocus value={note} placeholder="예: 발송 실패 사유가 어디에 남는지도 확인해 줘" onChange={(e) => setNote(e.target.value)} />
+      <textarea ref={ref} className="input area" autoFocus value={note} placeholder={t('room.dlg.redraftEx')} onChange={(e) => setNote(e.target.value)} />
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
     </Modal>
   );
 }
 
+// 문구 안의 <br/>·<code>…</code> 만 그려요(그 밖의 글은 그대로 글자로).
+const markup = (text) => text.split(/(<br\/>|<code>.*?<\/code>)/).map((part, i) => (part === '<br/>' ? <br key={i} /> : part.startsWith('<code>') ? <code key={i}>{part.slice(6, -7)}</code> : part));
+
 // 단축키와 쓰는 법(도움말 메뉴, ⌘/)
 export function HelpDialog({ onClose }) {
-  const keys = [...ROOM_KEYS, ...CHAT_TAB_SHORTCUTS, ['⌘⇧H', '에이전트로 가기'], ['⌘N', '새 채널 만들기'], ['⌘K', '채널·다이렉트 메시지와 메시지 검색'], ['⌘J', '작업 공간 열기·닫기'], ['⌘\\', '사이드바 숨기기·보이기'], ['⌘I', '정보 칸 열기·닫기'], ['⌘− / ⌘+', '메시지 글자 작게·크게'], ['⌘0', '메시지 글자 기본 크기'], ['⌘,', '설정'], ['Enter', '보내기'], ['Shift + Enter', '줄바꿈 · 작업 공간의 빈 입력칸에서는 첫 대기 요청 바로 보내기'], ['@', '멘션'], ['@ → Shift + Enter', '그 사람에게 질문하기'], ['/질문 · /q · /ask', '질문 시작'], ['/판정 · /decide', '판정이 필요한 질문'], ['⌘V', '그림·파일 붙여넣기'], ['Esc', '창 닫기 · 답장·질문 취소']];
+  const { t } = useT();
+  const k = (key) => t(`room.dlg.help.key.${key}`);
+  const keys = [
+    ...roomKeys(), ...CHAT_TAB_SHORTCUTS,
+    ['⌘⇧H', k('agents')], ['⌘N', k('newChannel')], ['⌘K', k('search')], ['⌘J', k('workspace')], ['⌘\\', k('sidebar')], ['⌘I', k('info')],
+    ['⌘− / ⌘+', k('fontSize')], ['⌘0', k('fontReset')], ['⌘,', k('settings')], ['Enter', k('send')], ['Shift + Enter', k('newline')],
+    ['@', k('mention')], ['@ → Shift + Enter', k('askThem')],
+    ['/질문 · /q · /ask', k('ask')], // hangul-ok: the typed command itself
+    ['/판정 · /decide', k('decide')], // hangul-ok: the typed command itself
+    ['⌘V', k('paste')], ['Esc', k('esc')],
+  ];
+  const note = (key) => sentenceLines(t(`room.dlg.help.${key}`));
   return (
-    <Modal title="단축키와 사용법" size="lg" onClose={onClose}>
-      <ul className="help-keys">{keys.map(([k, d]) => <li key={k}><kbd>{k}</kbd><span>{d}</span></li>)}</ul>
+    <Modal title={t('room.dlg.help.title')} size="lg" onClose={onClose}>
+      <ul className="help-keys">{keys.map(([key, d]) => <li key={key}><kbd>{key}</kbd><span>{d}</span></li>)}</ul>
       <div className="help-notes">
-        <p><b>질문</b> {sentenceLines('‘사람에게 질문’을 누르고 사람을 선택하면 그 사람이나 그 사람의 봇이 답해요. ‘판정 필요’를 켜면 가능·조건부 가능·불가로 답해요.')}</p>
-        <p><b>질문 단축어</b> ‘사람에게 질문’을 누르지 않아도 돼요.<br />입력칸 맨 앞에 <code>/</code>를 치면 명령 목록이 뜨고, <code>/질문</code>은 담당자 선택으로, <code>/판정</code>은 판정이 필요한 질문으로 이어져요.<br /><code>@</code>로 사람 목록이 떴을 때 Shift+Enter를 누르면 그 사람에게 질문해요(다시 하면 받는 사람이 더해져요).<br />목록을 Esc로 닫으면 그냥 글자로 남아요.</p>
-        <p><b>@ 멘션</b> {sentenceLines('@이름은 그 사람에게 알림만 가요. 목록에서 ‘@별칭 · 이름님의 봇’을 선택하면 그 사람의 봇이 답해요. 메시지 메뉴의 ‘봇에게 묻기’로 그 메시지를 인용해 내 봇을 부를 수 있어요.')}</p>
-        <p><b>첨부와 미리보기</b> {sentenceLines('클립 버튼, ⌘V, 끌어다 놓기로 첨부해요. 하나에 20MB, 한 번에 5개까지예요.')}</p>
-        <p><b>작업 공간</b> {sentenceLines('나만 보는 곳이에요. ‘채널에 공유’·‘다이렉트 메시지에 공유’한 것과, 받은 질문의 답·할 일 결과처럼 내가 확인한 것만 채널이나 다이렉트 메시지에 공유돼요.')}</p>
-        <p><b>권한 확인</b> {sentenceLines('작업 공간에서 파일을 고치거나 명령을 실행하기 전에 선택한 승인 방식대로 물어봐요. 내가 승인한 할 일은 참고 폴더 안의 파일을 묻지 않고 고쳐요.')}</p>
-        <p><b>채널·다이렉트 메시지 오가기</b> {sentenceLines('⌥↑·⌥↓로 채널·다이렉트 메시지를 옮겨 다녀요. 입력칸에 입력하는 중에도 돼요.')}</p>
+        <p><b>{t('room.dlg.help.h.ask')}</b> {note('ask')}</p>
+        <p><b>{t('room.dlg.help.h.short')}</b> {markup(t('room.dlg.help.short'))}</p>
+        <p><b>{t('room.dlg.help.h.mention')}</b> {note('mention')}</p>
+        <p><b>{t('room.dlg.help.h.attach')}</b> {note('attach')}</p>
+        <p><b>{t('room.dlg.help.h.work')}</b> {note('work')}</p>
+        <p><b>{t('room.dlg.help.h.perm')}</b> {note('perm')}</p>
+        <p><b>{t('room.dlg.help.h.hop')}</b> {note('hop')}</p>
       </div>
     </Modal>
   );
@@ -578,19 +602,20 @@ export function HelpDialog({ onClose }) {
 // 다이렉트 메시지 보내기: 사람을 골라 둘만의 대화를 엽니다. 이미 있는 대화면 그 대화로 갑니다.
 // 한 번 누르면 고르기만 하고, 두 번 누르거나 Enter(또는 [대화하기])로 열어요. 즐겨찾기한 사람이 맨 위에 보입니다.
 export function DmDialog({ user, online, space, favorites = [], onClose, onPick }) {
+  const { t } = useT();
   const [chosen, setChosen] = useState(null);
   const open = (u) => u && onPick(u.id);
   return (
     // 그룹 채팅 만들기와 같은 창 너비(pick-dialog 560)·같은 사람 고르기 칸(같은 Field 라벨 아래 PeoplePicker): 두 창의 머리·찾기 칸·사람 줄 자리가 같아요.
-    <Modal size="pick-dialog" title="다이렉트 메시지 보내기" onClose={onClose} foot={(
+    <Modal size="pick-dialog" title={t('room.dlg.dmTitle')} onClose={onClose} foot={(
       <>
-        <button type="button" className="btn text" onClick={onClose}>취소</button>
-        <button type="button" className="btn primary" disabled={!chosen} onClick={() => open(chosen)}><Icon.Chat size={14} />대화하기</button>
+        <button type="button" className="btn text" onClick={onClose}>{t('common.cancel')}</button>
+        <button type="button" className="btn primary" disabled={!chosen} onClick={() => open(chosen)}><Icon.Chat size={14} />{t('room.dlg.dmChat')}</button>
       </>
     )}>
-      <Field label="함께할 사람">
+      <Field label={t('room.dlg.withWho')}>
         <PeoplePicker autoFocus mode="single" user={user} spaceId={space?.id} online={online} favorites={favorites} selected={chosen ? [chosen.id] : []}
-          placeholder="이름 · 직함 · 이메일 검색" onSelect={setChosen} onOpen={open} />
+          placeholder={t('room.dlg.peoplePh')} onSelect={setChosen} onOpen={open} />
       </Field>
     </Modal>
   );

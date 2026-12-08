@@ -2,10 +2,12 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 const FILE_MAX = 2 * 1024 * 1024;
 const KEEP = 30;
-const unavailable = Symbol('일반 파일 상태를 읽을 수 없음');
+const unavailable = Symbol('일반 파일 상태를 읽을 수 없음'); // hangul-ok: internal symbol description
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // null은 없는 파일입니다. 큰 출력은 추가 사본을 읽지 않고 파일 시스템의 변경 정보를 비교합니다.
@@ -24,17 +26,17 @@ function fileState(path) {
 }
 
 export function readUndoRecord(dir, id) {
-  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('되돌릴 기록을 찾지 못했어요.');
+  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw localError(t('main.undo.couldntFindRecordUndo'));
   const file = join(dir, `${id}.json`);
-  if (!existsSync(file)) throw Object.assign(new Error('되돌릴 기록이 남아 있지 않아요.'), { code: 'undo_missing' });
+  if (!existsSync(file)) throw Object.assign(localError(t('main.undo.recordUndoNoLonger')), { code: 'undo_missing' });
   let records;
-  try { records = JSON.parse(readFileSync(file, 'utf8')); } catch { throw new Error('되돌릴 기록을 읽지 못했어요.'); }
-  if (!Array.isArray(records)) throw new Error('되돌릴 기록 형식이 맞지 않아요.');
+  try { records = JSON.parse(readFileSync(file, 'utf8')); } catch { throw localError(t('main.undo.couldntReadRecordUndo')); }
+  if (!Array.isArray(records)) throw localError(t('main.undo.formatRecordUndoIsnt'));
   const paths = new Set();
   for (const r of records) {
     if (!r || typeof r.path !== 'string' || !isAbsolute(r.path) || paths.has(r.path) || typeof r.existed !== 'boolean'
       || (r.existed && typeof r.content !== 'string') || (r.after != null && typeof r.after !== 'string')) {
-      throw new Error('되돌릴 기록이 손상됐어요.');
+      throw localError(t('main.undo.recordUndoDamaged'));
     }
     paths.add(r.path);
   }
@@ -53,8 +55,7 @@ function requireMatch(record, current, before) {
   // 이미 원상 복구한 파일은 다시 쓰지 않습니다. 도중에 중단된 복원도 같은 기록으로 이어갈 수 있습니다.
   if ((!record.parent || record.parent === parentOf(record.path)) && current !== unavailable
       && (current === before || !Object.hasOwn(record, 'after') || current === record.after)) return;
-  const reason = record.after === 'unconfirmed' ? '파일에서 에이전트가 한 편집만 구분할 수 없어요.' : '파일이 에이전트 작업 뒤에 바뀌었어요.';
-  throw Object.assign(new Error(`‘${basename(record.path)}’ ${reason} 현재 파일을 보존했어요.`), { code: 'undo_conflict' });
+  throw Object.assign(localError(t(record.after === 'unconfirmed' ? 'main.undo.conflictUnconfirmed' : 'main.undo.conflictChanged', { basename: basename(record.path) })), { code: 'undo_conflict' });
 }
 
 // 최신 작업부터 되감을 때 앞 작업의 복원 결과가 바로 이전 작업의 입력이 됩니다.

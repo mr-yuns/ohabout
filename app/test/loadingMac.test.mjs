@@ -8,8 +8,9 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { connNotice, GRACE_MS, LONG_MS, MIN_SHOW_MS } from '../src/lib/connNotice.js';
 import { rowTags } from '../src/lib/soloList.js';
+import { readKoSource } from './koSource.mjs';
 
-const src = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+const src = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../src/${dir}`, import.meta.url), { withFileTypes: true })
   .flatMap((d) => (d.isDirectory() ? walk(`${dir}${d.name}/`) : [`${dir}${d.name}`]));
 const files = walk('').filter((f) => /\.(jsx?|css)$/.test(f));
@@ -102,7 +103,7 @@ test('기다림 글(LoadingText): 작은 스피너 + "~하는 중", 처음 그�
   assert.match(fs.readFileSync(new URL('../src/loading.css', import.meta.url), 'utf8'), /\.loading-text\.waiting \{ visibility: hidden; \}/);
   // 폰도 함께 쓰는 부품(ReportHistory·UserBlocks)이 가져다 써서 React 와 loadPhase 만 씀
   const own = src('components/LoadingText.jsx').match(/^import .+$/gm);
-  assert.deepEqual(own, ["import React from 'react';", "import { useShownWhile } from '../lib/loadPhase.js';"]);
+  assert.deepEqual(own, ["import React from 'react';", "import { useShownWhile } from '../lib/loadPhase.js';", "import { useT } from '../lib/i18n.jsx';"]);
 });
 
 test('문구 통일: 표시 옆 짧은 글은 "~하는 중"(마침표·말줄임표 없음), 예전 글은 "이전"', () => {
@@ -112,7 +113,7 @@ test('문구 통일: 표시 옆 짧은 글은 "~하는 중"(마침표·말줄임
     for (const m of text.matchAll(/불러오는 중(?:이에요\.|…)|검색하고 있어요\.|지난 (?:메시지|항목|답글)를/g)) bad.push(`${f}: ${m[0]}`);
   }
   assert.deepEqual(bad, []);
-  assert.match(src('components/Room.jsx'), /<LoadingText text="이전 메시지를 불러오는 중" \/>/);
+  assert.match(readKoSource(new URL('../src/components/Room.jsx', import.meta.url), 'utf8'), /<LoadingText text="이전 메시지를 불러오는 중" \/>/); // 번역 키를 한국어 원문으로 풀어 읽음
   assert.match(src('components/AiChat.jsx'), /busyText="불러오는 중" onClick=\{loadOlder\}>이전 기록 더 보기/);
 });
 

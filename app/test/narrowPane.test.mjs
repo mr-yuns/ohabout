@@ -14,7 +14,7 @@ test('좁은 창: 본문 카드 700px 이하면 옆 칸이 카드 전체를 덮�
     assert.match(src, /<PaneBack title=\{room\.title\} onClick=\{onClose\} \/>/, f); // 뒤로 단추는 옆 칸 닫기(esc 와 같은 동작)
   }
   const back = read('../src/components/PaneBack.jsx');
-  assert.match(back, /aria-label=\{`\$\{title\}\(으\)로 돌아가기`\}/);
+  assert.match(back, /aria-label=\{t\('misc\.pane\.back', \{ title \}\)\}/);
   const css = read('../src/chatFidelity.css');
   assert.match(css, /\.c-pback \{ display: none;/); // 넓을 때는 숨김
   assert.match(css, /\.chat-pane\[data-narrow\] \.c-pback \{ display: inline-flex; \}/);

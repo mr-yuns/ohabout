@@ -4,6 +4,8 @@
 import { parseActivityDraft } from '../lib/activityDraft.js';
 import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activityRequest.mjs';
 import './activity.css';
+import { switchLine } from '../../core/workspaceSwitch.mjs';
+import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { createPortal } from 'react-dom';
 import React, { memo, useCallback, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from '../ErrorBoundary.jsx';
@@ -11,8 +13,8 @@ import { AutoTextarea, BusyButton, ConfirmModal, Icon, IconButton, LiveNote, Men
 import { useShownWhile } from '../lib/loadPhase.js';
 import { MiniSeg } from './MiniSeg.jsx';
 import { aiLabelOf, activityLine, clock, josa, liveLine, whenText } from '../lib/format.js';
-import { roomWord, shareLabel } from '../../core/roomTerms.mjs';
-import { gameName } from '../../core/games/index.mjs';
+import { roomKind, roomWord, shareLabel } from '../../core/roomTerms.mjs';
+import { gameName } from '../lib/gameNames.js';
 import { sessionHistoryFiles, logFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
 import { AgentFiles } from './AgentFiles.jsx';
@@ -32,10 +34,11 @@ import { REVIEW_KINDS, reviewRequest } from '../lib/reviewTarget.js';
 import { caretAtEdge, historyDir, historyMove, myPrompts, searchPrompts } from '../lib/inputHistory.js';
 import { useScrollFollow } from '../lib/scrollFollow.js';
 import { usageNotice, usageWarned } from '../../electron/usage.mjs';
+import { limitStateKey } from '../../core/aiLimits.mjs';
 import { effortAt, effortIndex, effortName, effortUnknown } from '../lib/effort.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
-import { BUSY_PLACEHOLDER, STEER_FALLBACK, aiSendKey, applyLive, emptyLive, entryFlags, entryParts, fromSnapshot, queueNote } from '../lib/aiParts.js';
+import { busyPlaceholder, steerFallback, aiSendKey, applyLive, emptyLive, entryFlags, entryParts, fromSnapshot, queueNote } from '../lib/aiParts.js';
 import { ChangedFiles, FileOpener, FindQuery, MemoMarkdown, PartList, fileParts } from './AiParts.jsx';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
 import Sources from './Sources.jsx';
@@ -43,6 +46,9 @@ import { QuoteFold } from './Quotes.jsx';
 import { takePrefill } from '../lib/quoteFlow.js';
 import { shellStatus } from '../../electron/ai/shellText.mjs';
 import { TasksPanel, focusInfoSection } from './SessionInfo.jsx';
+import { useT } from '../lib/i18n.jsx';
+import { tTable } from '../lib/tTable.js';
+import { t as coreT } from '../../core/i18n/index.mjs';
 
 // 내 AI 와 나눈 기록을 읽고, 새로 생기는 줄을 이어 붙입니다. api: 그 범위의 통로(없으면 빈 기록).
 // live: 그 범위에서 지금 쓰는 중인 진행(조각)과 줄 서 있는 내 요청. 메인 프로세스가 범위마다 들고 있어서, 열 때 받아 오고 묶음으로 이어 받습니다.
@@ -123,32 +129,36 @@ export const hasAiDraft = key => !!readDraft(key) || draftFiles.has(key) || draf
 const writeDraft = (key, text) => { try { if (key) { if (text) localStorage.setItem(key, text); else localStorage.removeItem(key); } } catch {} };
 
 // 셸 모드 입력칸의 자리 글
-const SHELL_PLACEHOLDER = '실행할 명령 · 이 작업의 폴더에서 바로 실행해요';
+const WAITING = /기다리는 중/; // hangul-ok: phase 3 (matches the main process's Korean progress text)
+const shellPlaceholder = () => coreT('ai.chat.shellPlaceholder');
 // Codex 목표의 상태(ThreadGoalStatus)
-const GOAL_STATE = { active: '진행 중', paused: '멈춤', blocked: '막힘', usageLimited: '한도에 걸림', budgetLimited: '예산 다 씀', complete: '이룸' };
+const GOAL_STATE = tTable('ai.chat.goalState', ['active', 'paused', 'blocked', 'usageLimited', 'budgetLimited', 'complete']);
 
 // 기록 한 줄. 줄마다 계산할 값(last·unanswered·마지막 말·마지막 답)은 목록에서 한 번만 계산해 넘기고,
 // 같은 줄은 다시 그리지 않습니다(memo). 답 글이 쓰이는 동안 지난 기록 400줄을 다시 그리지 않게 하려는 것입니다.
 // api: 그 범위의 통로(lib/aiBackend.js). channel: 채널에서만 주는 것({ roomId, members, ShareBox, onShare, entry }). 홈 공유는 보낼 대화를 따로 선택합니다.
 // room 항목 이름(채널·내 역할 / 다이렉트 메시지·내 역할)은 방 종류로 갈려 ChannelContext 가 지어요
-const CONTEXT_FIELDS = { artifacts: '자료', stage: '진행 단계', members: '구성원', links: '참고 링크', decisions: '확정 판정', tasks: '할 일', guide: '봇 지침' };
+const CONTEXT_FIELDS = tTable('ai.chat.contextField', ['artifacts', 'stage', 'members', 'links', 'decisions', 'tasks', 'guide']);
 
 // dm: 방 종류(channel.dm): "채널 정보"/"다이렉트 메시지 정보"(core/roomTerms.mjs)
 function ChannelContext({ info, dm = null }) {
-  const word = roomWord(dm);
-  const fields = (info.fields || []).map(key => (key === 'room' ? `${word}·내 역할` : CONTEXT_FIELDS[key])).filter(Boolean);
+  const { t } = useT();
+  const word = roomWord(dm, '', t);
+  const kind = roomKind(dm);
+  const fields = (info.fields || []).map(key => (key === 'room' ? t('ai.chat.contextRoom', { word, kind }) : CONTEXT_FIELDS[key])).filter(Boolean);
   return <details className="ai-context-details">
-    <summary>전달한 {word} 정보</summary>
-    <p>{info.mode === 'reuse' ? `이전 차례의 ${word} 정보를 이어 사용했어요.` :
-      `${info.mode === 'delta' ? '변경된 항목을 보냈어요.' : `현재 ${word} 정보를 보냈어요.`} ${fields.join(' · ')}`}</p>
-    {info.notices > 0 && <p>새 판정 알림 {info.notices}건을 함께 보냈어요.</p>}
+    <summary>{t('ai.chat.contextSent', { word, kind })}</summary>
+    <p>{info.mode === 'reuse' ? t('ai.chat.contextReuse', { word, kind }) :
+      `${info.mode === 'delta' ? t('ai.chat.contextDelta') : t('ai.chat.contextNow', { word, kind })} ${fields.join(' · ')}`}</p>
+    {info.notices > 0 && <p>{t('ai.chat.contextNotices', { n: info.notices })}</p>}
   </details>;
 }
 
 // 에이전트 탭에서 이어 간 작업 공간이 보낸 요청의 표시(서비스 봇 v2 PR 7). 채널의 작업 공간 패널에서도 같은 기록에 보여요.
-export const DESK_SENT = '에이전트 탭에서 보냄';
+export const deskSent = () => coreT('ai.chat.deskSent');
 export const PersonalReplyShare = createContext(null);
 const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswered, lastMe, lastAi, source, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
+  const { t } = useT();
   const folder = useContext(FileOpener)?.folder;
   const imported = useMemo(() => sessionHistoryFiles(api.home ? api.folder : null), [api.home, api.folder]);
   const historyFiles = e.files?.[0]?.imported || e.files?.[0]?.codex;
@@ -166,14 +176,14 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
           <div className={`ai-me-wrap${e.rewound ? ' rewound' : ''}`}>
             <div className="ai-me selectable">{e.text}</div>
             {/* 일하는 중에 도는 작업에 이어 넣은 말 */}
-            {e.steered && <div className="ai-me-note">진행 중에 보냄</div>}
+            {e.steered && <div className="ai-me-note">{t('ai.chat.steered')}</div>}
             {/* 에이전트 탭에서 이어 간 작업 공간이 보낸 요청(서비스 봇 v2 PR 7): 채널 패널·에이전트 탭이 같은 기록을 봐요 */}
-            {e.via === 'desk' && <div className="ai-me-note">{DESK_SENT}</div>}
+            {e.via === 'desk' && <div className="ai-me-note">{deskSent()}</div>}
             {/* 봇 카드에서 넘겨받은 요청(3b): 요청한 사람·[다시 하기](채널 쪽 부품) */}
             {e.handoff && channel?.HandoffMe && <channel.HandoffMe e={e} working={working} onToast={onToast} />}
             <div className="ai-me-actions">
-              {lastMe && onEditMine && !e.handoff && <button type="button" className="link-btn" onClick={() => onEditMine(e)}><Icon.Edit size={14} />수정해서 보내기</button>}
-              {canRewind && onRewind && <button type="button" className="link-btn" title="이 말과 그 아래 기록을 잊고, 이 말을 입력칸으로 가져와요." onClick={() => onRewind(e)}><Icon.Refresh size={14} />여기서부터 다시</button>}
+              {lastMe && onEditMine && !e.handoff && <button type="button" className="link-btn" onClick={() => onEditMine(e)}><Icon.Edit size={14} />{t('ai.chat.editSend')}</button>}
+              {canRewind && onRewind && <button type="button" className="link-btn" title={t('ai.chat.rewindTip')} onClick={() => onRewind(e)}><Icon.Refresh size={14} />{t('ai.chat.rewindHere')}</button>}
               <button type="button" className="link-btn" onClick={() => runCopy(e.text)}>{copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}{copyLabel(copied)}</button>
             </div>
           </div>
@@ -182,7 +192,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
         {e.quotes?.length > 0 && <div className="ai-me-quotes"><QuoteFold quotes={e.quotes} /></div>}
         {/* 내가 붙인 파일: 이 Mac 에만 있고, 누르면 미리보기가 열립니다. */}
         {e.files?.length > 0 && !historyFiles && <div className="ai-me-files"><MessageFiles files={logFiles(e)} source={source} onToast={onToast} /></div>}
-        {unanswered && <div className="ai-event"><Icon.Info size={14} /><span>답을 받지 못했어요. 필요하면 다시 물어봐 주세요.</span></div>}
+        {unanswered && <div className="ai-event"><Icon.Info size={14} /><span>{t('ai.chat.unanswered')}</span></div>}
       </>
     );
   }
@@ -204,29 +214,29 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   // ! 셸 모드로 내가 실행한 명령과 출력(다음 요청에 함께 보내는지, Codex 세션에 남았는지)
   if (e.type === 'shell') return <ShellEntry e={e} api={api} onToast={onToast} working={working} />;
   // 세션 구분 줄: 새 세션으로 시작했거나(직접·폴더 바꿈·이어 가던 세션 없음) 그 위의 대화는 이어지지 않아요.
-  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.text}</span><time>{clock(e.at)}</time></div>;
+  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.wsSwitch ? switchLine({ name: shortAiName(e.wsSwitch.to), count: e.wsSwitch.count }, t) : e.text}</span><time>{clock(e.at)}</time></div>;
   if (e.type === 'error') {
     // 멈추거나 실패해도 그때까지의 진행(생각·도구·고친 파일)은 같은 말풍선에 그대로 남습니다.
     const parts = entryParts(e);
     const line = (
       <div className={`ai-event${e.stopped ? '' : ' error'}`}><Icon.Info size={14} /><span>{sentenceLines(e.text)}</span>
         {e.undo && <UndoButton e={e} api={api} working={working} onToast={onToast} />}
-        {e.retry && e.questionId && last && !working && api.retry && <BusyButton className="btn sm" onClick={() => api.retry(e.questionId).catch((err) => onToast(err.message, null, 'error'))}>다시 조사</BusyButton>}
-        {!e.questionId && lastAi && onRetry && <BusyButton className="btn sm" onClick={onRetry}>다시 하기</BusyButton>}
+        {e.retry && e.questionId && last && !working && api.retry && <BusyButton className="btn sm" onClick={() => api.retry(e.questionId).catch((err) => onToast(err.message, null, 'error'))}>{t('ai.chat.reresearch')}</BusyButton>}
+        {!e.questionId && lastAi && onRetry && <BusyButton className="btn sm" onClick={onRetry}>{t('ai.chat.retry')}</BusyButton>}
       </div>
     );
     // 실행부가 알려 준 까닭(stderr 끝, 비밀값은 가림)은 접어 두고 펼쳐 볼 수 있게 합니다.
-    const more = e.detail ? <details className="ai-err-detail"><summary>자세히</summary><pre>{e.detail}</pre></details> : null;
+    const more = e.detail ? <details className="ai-err-detail"><summary>{t('ai.chat.details')}</summary><pre>{e.detail}</pre></details> : null;
     return parts.length || e.changed?.length || more ? <div className="ai-reply"><PartList parts={parts} sid={sid} onToast={onToast} /><ChangedFiles parts={parts} changed={e.changed} sid={sid} />{line}{more}</div> : line;
   }
   function shared(opts) {
     setBox(null);
-    onToast(opts.questionTo ? '질문을 보냈어요.' : `${shareLabel(channel?.dm)}했어요.`);
+    onToast(opts.questionTo ? t('ai.chat.questionSent') : t('ai.chat.shared', { label: shareLabel(channel?.dm, t) }));
   }
   const ShareBox = channel?.ShareBox;
 
   // 복사·공유·할 일로 추가에 쓰는 답 글: 투표·사다리 블록은 JSON 대신 "[투표 제안]" 같은 짧은 표시로(core/activityRequest.mjs).
-  const plainAnswer = activityPlainText(e.text || '');
+  const plainAnswer = activityPlainText(e.text || ''); // 채널에 올리거나 복사해 나가는 글이라 한국어 그대로
   function sharePersonal() {
     const content = reply.current?.querySelector(':scope > .ai-text');
     const selection = window.getSelection();
@@ -239,25 +249,25 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   // 모두 정해진(ready) 제안은 메인 프로세스가 채널에 바로 올리고 결과를 기록에 남깁니다(orchestrator.postReadyActivity).
   const activityPost = activityDraft?.kind && e.activityPost?.kind === activityDraft.kind ? e.activityPost : null;
   // 올린 것 이름 + 목적격 조사: 투표·사다리·게임(돌림판 등은 종류 이름). 예전에는 게임도 모두 '사다리 게임을'로 보였어요.
-  const activityName = activityDraft?.kind === 'poll' ? '투표를'
-    : activityDraft?.kind === 'game' ? (() => { const n = gameName(activityDraft.draft?.type) || '게임'; return n + josa(n, '을', '를'); })()
-      : '사다리 게임을';
+  const activityKind = activityDraft?.kind === 'poll' ? 'poll' : activityDraft?.kind === 'game' ? 'game' : 'ladder';
+  const gameLabel = activityKind === 'game' ? gameName(activityDraft.draft?.type) || t('ai.chat.gameFallback') : '';
+  const activityName = t(`ai.chat.activity.${activityKind}`, { game: gameLabel, ko: gameLabel + josa(gameLabel, '을', '를') }); // hangul-ok: josa args of the helper
   // 이 창에서 초안을 열어 올릴 수 없는 곳(홈의 혼자 쓰는 대화·다이렉트 메시지·보관한 채널)이거나 제안을 읽지 못했으면 짧게 알립니다.
   const canOpenDraft = !!activityDraft?.kind && !!channel?.onActivityDraft;
   const activityNote = activityDraft && !activityPost && !canOpenDraft
-    ? (activityDraft.kind ? `${ACTIVITY_ELSEWHERE_NOTE} 올릴 채널의 작업 공간에서 부탁해 주세요.` : ACTIVITY_UNREADABLE_NOTE) : '';
+    ? (activityDraft.kind ? t('ai.chat.activityElsewhere', { note: ACTIVITY_ELSEWHERE_NOTE }) : t('ai.chat.activityUnreadable', { note: ACTIVITY_UNREADABLE_NOTE })) : '';
   return (
     <div ref={reply} className={`ai-reply${e.rewound ? ' rewound' : ''}`}>
       {/* 요청 없이 이어 온 답(#4): 백그라운드 작업이 끝났다는 알림에 Claude 가 스스로 답함 */}
-      {e.partial && <div className="ai-auto-note"><Icon.Info size={13} />프로젝트 조사 부분 결과</div>}
-      {e.auto === true && <div className="ai-auto-note"><Icon.Info size={13} />백그라운드 실행이 끝나 이어서 답했어요.</div>}
+      {e.partial && <div className="ai-auto-note"><Icon.Info size={13} />{t('ai.chat.partial')}</div>}
+      {e.auto === true && <div className="ai-auto-note"><Icon.Info size={13} />{t('ai.chat.autoReply')}</div>}
       <PartList parts={entryParts(e)} sid={sid} onToast={onToast} />
-      {(!activityDraft || activityDraft.text || canOpenDraft || activityPost) && <MemoMarkdown conversation text={activityDraft?.text || (activityDraft ? (activityPost?.posted ? `${activityName} 올렸어요.` : '초안을 준비했어요.') : e.text)} className="ai-text chat-prose ai-answer-prose" />}
+      {(!activityDraft || activityDraft.text || canOpenDraft || activityPost) && <MemoMarkdown conversation text={activityDraft?.text || (activityDraft ? (activityPost?.posted ? t('ai.chat.postedLine', { name: activityName }) : t('ai.chat.draftReady')) : e.text)} className="ai-text chat-prose ai-answer-prose" />}
       {activityNote && <div className="ai-auto-note"><Icon.Info size={13} />{activityNote}</div>}
       {activityPost && <div className={`ai-auto-note${activityPost.error ? ' error' : ''}`} role={activityPost.error ? 'alert' : undefined}>
-        {activityPost.posted ? <><Icon.Check size={13} />이 채널에 {activityName} 바로 올렸어요.</> : <><Icon.Info size={13} />이 채널에 바로 올리지 못했어요. {activityPost.error} 초안을 열어 다시 올려 주세요.</>}
+        {activityPost.posted ? <><Icon.Check size={13} />{t('ai.chat.postedNow', { name: activityName })}</> : <><Icon.Info size={13} />{t('ai.chat.postFailed', { error: activityPost.error || '' })}</>}
       </div>}
-      <Sources label="참고 자료" refs={e.refs} source={api.folder} dm={channel?.dm} fileTip={channel ? undefined : '이 작업의 폴더에서 열어 봐요.'} onToast={onToast} />
+      <Sources label={t('ai.chat.sources')} refs={e.refs} source={api.folder} dm={channel?.dm} fileTip={channel ? undefined : t('ai.chat.sourceTip')} onToast={onToast} />
       {/* 이 답에서 바뀐 파일을 카드 하나로(고친 파일 조각 + 폴더를 견줘 찾은 변경, 새 파일 표시·열기 포함) */}
       <ChangedFiles parts={entryParts(e)} changed={e.changed} sid={sid} />
       {/* 대화 길이·비용은 답마다 두지 않고 입력칸의 컨텍스트 링 하나로 봅니다(Orca 처럼). */}
@@ -270,22 +280,22 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       {box && ShareBox ? <ShareBox initial={plainAnswer} mode={box} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className="ai-reply-actions">
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
-            title={shareLabel(false)}
-            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false)}</button>}
+            title={shareLabel(false, t)}
+            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false, t)}</button>}
           {/* 넘겨받은 요청의 답(3b)은 [방에 올리기](비밀값 검사·넘기기 카드의 답글)로만 나가요. 다른 공유·질문 길은 숨겨요. */}
           {e.handoff && channel?.HandoffPost && <channel.HandoffPost e={e} onToast={onToast} />}
-          {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm)}</button>}
+          {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm, t)}</button>}
           {activityDraft?.kind && !activityPost?.posted && channel?.onActivityDraft && <button type="button" className="link-btn" onClick={() => channel.onActivityDraft(activityDraft)}>
-            <Icon.Edit size={14} />{activityDraft.kind === 'poll' ? '투표 초안 열기' : '사다리 초안 열기'}
+            <Icon.Edit size={14} />{activityDraft.kind === 'poll' ? t('ai.chat.openPollDraft') : t('ai.chat.openLadderDraft')}
           </button>}
-          {channel?.onAddTask && plainAnswer.trim() && <button type="button" className="link-btn" onClick={() => channel.onAddTask(plainAnswer)}><Icon.Plus size={14} />내 할 일로 추가</button>}
-          {ShareBox && !e.handoff && channel.members.length > 0 && <button className="link-btn" onClick={() => setBox('question')}><Icon.Question size={14} />질문으로 보내기</button>}
-          <button className="link-btn" onClick={() => runCopy(plainAnswer)}>
+          {channel?.onAddTask && plainAnswer.trim() && <button type="button" className="link-btn" onClick={() => channel.onAddTask(plainAnswer)}><Icon.Plus size={14} />{t('ai.chat.addTodo')}</button>}
+          {ShareBox && !e.handoff && channel.members.length > 0 && <button className="link-btn" onClick={() => setBox('question')}><Icon.Question size={14} />{t('ai.chat.sendQuestion')}</button>}
+          <button className="link-btn" onClick={() => runCopy(activityPlainText(e.text || '', t))}>
             {copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}{copyLabel(copied)}
           </button>
           {/* 주간 정리 초안은 이 Mac 에 Markdown 파일로 쌓아 둘 수 있습니다. */}
-          {e.weekly && <BusyButton className="link-btn" onClick={() => window.room.saveText(e.weeklyFileName || `주간정리-${new Date(e.at || Date.now()).toLocaleDateString('sv-SE')}.md`, e.text).catch((err) => onToast(err.message))}><Icon.Download size={14} />파일로 저장</BusyButton>}
-          {lastAi && onRetry && !working && <BusyButton className="link-btn" onClick={onRetry}><Icon.Refresh size={14} />다시 하기</BusyButton>}
+          {e.weekly && <BusyButton className="link-btn" onClick={() => window.room.saveText(e.weeklyFileName || t('ai.chat.weeklyFile', { date: new Date(e.at || Date.now()).toLocaleDateString('sv-SE') }), e.text).catch((err) => onToast(err.message))}><Icon.Download size={14} />{t('ai.chat.saveFile')}</BusyButton>}
+          {lastAi && onRetry && !working && <BusyButton className="link-btn" onClick={onRetry}><Icon.Refresh size={14} />{t('ai.chat.retry')}</BusyButton>}
         </div>
       )}
     </div>
@@ -294,14 +304,12 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
 
 
 // ! 셸 모드의 줄: 명령(내 말 자리), 출력, 종료 코드와 맥락 안내
-const SHELL_ATTACH = {
-  next: '다음 요청에 함께 보내요', sending: '현재 요청에 함께 보내는 중', sent: '요청과 함께 보냈어요', thread: 'Codex 작업에 남았어요',
-  retry: '요청이 끝나지 않아 다음 요청에 다시 붙여요', omitted: '다음 요청에 붙이지 않아요', unknown: '이전 전송 여부를 확인할 수 없어요',
-};
+const SHELL_ATTACH = tTable('ai.chat.shellAttach', ['next', 'sending', 'sent', 'thread', 'retry', 'omitted', 'unknown']);
 let highlightOwner = null;
 function ShellEntry({ e, api, working, onToast }) {
+  const { t } = useT();
   const running = e.state === 'running' && working;
-  const status = running ? '실행하고 있어요' : shellStatus(e.state === 'running' ? { stopped: true } : e) || '끝났어요';
+  const status = running ? t('ai.chat.shellRunning') : shellStatus(e.state === 'running' ? { stopped: true } : e) || t('ai.chat.shellDone');
   const bad = !running && (e.stopped || e.timedOut || (typeof e.exitCode === 'number' && e.exitCode !== 0));
   return (
     <div className="ai-shell">
@@ -311,7 +319,7 @@ function ShellEntry({ e, api, working, onToast }) {
         {running ? <i className="spin sm accent" aria-hidden="true" /> : bad ? <Icon.Info size={13} className="part-bad" /> : <Icon.Check size={13} className="part-ok" />}
         <span>{status}</span>
         {!running && SHELL_ATTACH[e.attach] && <span className="hint">· {SHELL_ATTACH[e.attach]}</span>}
-        {api?.omitShell && (e.attach === 'next' || e.attach === 'retry') && <BusyButton className="link-btn" onClick={() => api.omitShell(e.id).catch(err => onToast?.(err.message, null, 'error'))}>다음 요청에서 빼기</BusyButton>}
+        {api?.omitShell && (e.attach === 'next' || e.attach === 'retry') && <BusyButton className="link-btn" onClick={() => api.omitShell(e.id).catch(err => onToast?.(err.message, null, 'error'))}>{t('ai.chat.shellOmit')}</BusyButton>}
       </div>
     </div>
   );
@@ -319,20 +327,21 @@ function ShellEntry({ e, api, working, onToast }) {
 
 // 이 답을 만들면서 내 AI 가 고친 파일을 고치기 전으로 되돌립니다. 한 번 더 눌러야 실행됩니다.
 export function UndoButton({ e, api, working, onToast }) {
+  const { t } = useT();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(null);
   const legacy = e.undo.version !== 2;
   const names = e.undo.files.join(', ');
-  if (e.undo.done) return <span>고친 파일 {e.undo.files.length}개를 되돌렸어요.</span>;
+  if (e.undo.done) return <span>{t('ai.chat.undoDone', { n: e.undo.files.length })}</span>;
   async function run() {
     setBusy(true);
     try {
       const r = await api.undo(e.id);
-      onToast(`파일 ${r.count}개를 수정하기 전으로 되돌렸어요.`);
+      onToast(t('ai.chat.undoToast', { n: r.count }));
     } catch (err) {
       if (err.code === 'undo_conflict') {
-        setConflict(err.message || '그 뒤에 다른 수정이 있어 파일을 되돌리지 않았어요.');
+        setConflict(err.message || t('ai.chat.undoConflict'));
         setArmed(false);
         return;
       }
@@ -344,42 +353,44 @@ export function UndoButton({ e, api, working, onToast }) {
   }
   return (
     <span className="ai-undo">
-      <Icon.Undo size={13} />고친 파일 {e.undo.files.length}개{e.undo.skipped?.length ? ` (보관하지 못해 되돌릴 수 없는 파일 ${e.undo.skipped.length}개 제외)` : ''}
+      <Icon.Undo size={13} />{e.undo.skipped?.length ? t('ai.chat.undoFilesSkipped', { n: e.undo.files.length, skipped: e.undo.skipped.length }) : t('ai.chat.undoFiles', { n: e.undo.files.length })}
       {' '}
-      <BusyButton className="link-btn ai-undo-btn" disabled={busy || working} title={`${names}\n명령으로 바꾼 파일은 되돌리지 못해요.`} onClick={armed ? run : () => setArmed(true)} onBlur={() => setArmed(false)}>
-        {armed ? '한 번 더 누르면 되돌려요' : '되돌리기'}
+      <BusyButton className="link-btn ai-undo-btn" disabled={busy || working} title={t('ai.chat.undoTip', { names })} onClick={armed ? run : () => setArmed(true)} onBlur={() => setArmed(false)}>
+        {armed ? t('ai.chat.undoArmed') : t('ai.chat.undo')}
       </BusyButton>
       {conflict && <span className="hint" role="alert"> {conflict}</span>}
-      {legacy && armed && <span className="hint" role="status"> 이전 기록이라 나중에 수정한 내용도 함께 되돌려요.</span>}
+      {legacy && armed && <span className="hint" role="status"> {t('ai.chat.undoLegacy')}</span>}
       {(conflict || legacy) && <>
         <BusyButton className="link-btn" disabled={busy || working} onClick={async () => {
           setBusy(true);
           try {
             const saved = await api.undoCopy(e.id);
-            if (saved?.files?.length) onToast(`되돌리기 전 파일 ${saved.files.length}개를 별도 폴더에 저장했어요.`);
-            else if (saved) onToast('이 작업에서 새로 만든 파일만 있어 편집 전 사본이 없어요.');
+            if (saved?.files?.length) onToast(t('ai.chat.undoSaved', { n: saved.files.length }));
+            else if (saved) onToast(t('ai.chat.undoNoCopy'));
           } catch (err) { onToast(err.message, null, 'error'); }
           finally { setBusy(false); }
-        }}>이전 파일 따로 저장</BusyButton>
+        }}>{t('ai.chat.undoSave')}</BusyButton>
       </>}
     </span>
   );
 }
 
 // 세부 설정 항목 이름(고를 값이 기본값뿐인 항목은 보이지 않습니다)
-const OPTION_LABEL = { effort: '추론 강도', speed: '속도', thinking: '생각하기', summary: '추론 요약', verbosity: '답 길이' };
+const OPTION_LABEL = tTable('ai.chat.optionLabel', ['effort', 'speed', 'thinking', 'summary', 'verbosity']);
 
 // 내 AI 가 쓸 모델과 세부 설정(추론 강도·속도 등)을 고르고, 남은 사용 한도를 봅니다. 고르지 않으면 Claude·Codex 에 정해 둔 기본값을 씁니다.
 // 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 메뉴(대화 길이·사용 한도·다시 확인).
 // ctx: lib/aiUsage.js 의 contextRing 값. onRefresh 가 없으면 다시 확인 항목을 두지 않습니다.
-function ContextRing({ ctx, limits = [], warnAt, loading = false, onRefresh = null }) {
+// empty: 읽어 봤는데 한도 값이 없을 때 보일 글의 사전 키(읽을 곳 없음 "이 플랫폼은 남은 한도를 볼 수 없어요."·못 읽음 "한도를 읽지 못했어요", app/core/aiLimits.mjs). 폰의 에이전트 탭과 같은 규칙.
+function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = false, onRefresh = null }) {
+  const { t } = useT();
   const [menu, setMenu] = useState(null);
   const R = 6;
   const C = 2 * Math.PI * R;
   return (
     <>
       <Tip text={ctx.tip} className="ctx-ring-tip">{(id) => (
-        <button type="button" className={`ctx-ring${ctx.tone ? ` ${ctx.tone}` : ''}`} aria-label={`기록 길이 ${ctx.pct}%, 사용량 메뉴`} aria-describedby={id}
+        <button type="button" className={`ctx-ring${ctx.tone ? ` ${ctx.tone}` : ''}`} aria-label={t('ai.chat.ringLabel', { pct: ctx.pct })} aria-describedby={id}
           aria-haspopup="menu" aria-expanded={!!menu} aria-busy={loading || undefined} onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <circle className="ctx-ring-track" cx="8" cy="8" r={R} />
@@ -390,16 +401,17 @@ function ContextRing({ ctx, limits = [], warnAt, loading = false, onRefresh = nu
         </button>
       )}</Tip>
       {menu && (
-        <Menu anchor={menu} up align="right" width={260} onClose={() => setMenu(null)} label="사용량">
-          <div className="menu-label">기록 길이</div>
+        <Menu anchor={menu} up align="right" width={260} onClose={() => setMenu(null)} label={t('ai.chat.usage')}>
+          <div className="menu-label">{t('session.info.section.context')}</div>
           <p className="ctx-menu-line">{ctx.tip}</p>
-          {limits.length > 0 && <div className="menu-label">사용 한도</div>}
-          {limits.map((l) => (
-            <p key={l.label} className={`ctx-menu-line limit${usageWarned(l, warnAt) ? ' danger' : ''}`}>
+          {(limits.length > 0 || empty) && <div className="menu-label">{t('ai.chat.limits')}</div>}
+          {empty && <p className="ctx-menu-line hint">{t(empty)}</p>}
+          {limits.map((l, i) => (
+            <p key={`${l.label}:${i}`} className={`ctx-menu-line limit${usageWarned(l, warnAt) ? ' danger' : ''}`}>
               <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{l.label} {l.used}%
             </p>
           ))}
-          {onRefresh && <><div className="menu-sep" role="separator" /><MenuItem icon={<Icon.Refresh size={16} />} onClick={() => { setMenu(null); onRefresh(); }}>사용량 다시 확인</MenuItem></>}
+          {onRefresh && <><div className="menu-sep" role="separator" /><MenuItem icon={<Icon.Refresh size={16} />} onClick={() => { setMenu(null); onRefresh(); }}>{t('ai.chat.usageRefresh')}</MenuItem></>}
         </Menu>
       )}
     </>
@@ -409,6 +421,7 @@ function ContextRing({ ctx, limits = [], warnAt, loading = false, onRefresh = nu
 // inline: 입력칸 도구 줄 안에 모델·승인 방식 칩만 둡니다(첨부 · 모델 · 승인 방식 … middle … 컨텍스트 링). 사용 한도와 다시 확인은 링의 메뉴로,
 // 경고 구간 안내는 onNotice 로 넘겨 입력칸 위에 한 줄로 보입니다. inline 이 아니면(채널 만들기 창 등) 예전처럼 한 줄에 모두 둡니다.
 export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline = false, context = null, middle = null, onNotice, onToast, onSaving }) {
+  const { t } = useT();
   // ACP 에이전트(Kiro·Gemini 등): 모델·에이전트 설정(모드·생각 수준 등)은 에이전트가 세션을 열 때 알려 준 목록에서 고르고(info.state: live 열린 세션 · saved 마지막에 받은 목록 · none 아직 없음),
   // 승인 방식은 ohabout 정책(ACP_MODES)입니다. 모드 종류(category 'mode') 설정은 칩을 따로 두고, 그 밖의 설정은 모델 메뉴 아래에 둡니다.
   const acp = isAcpPlatform(ai);
@@ -417,6 +430,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const [modeMenu, setModeMenu] = useState(null); // 승인 방식 메뉴를 연 단추
   const [cfgMenu, setCfgMenu] = useState(null); // ACP 모드 설정 메뉴 { id, anchor }
   const [preparing, setPreparing] = useState(false); // ACP "목록 받기" 중
+  const [acpLimits, setAcpLimits] = useState(null); // ACP 에이전트의 사용 한도 { ai, limits, source }: ai:info 와 따로 읽어요(느린 CLI 가 모델 고르기를 막지 않게)
   const [loading, setLoading] = useState(false);
   const modelBtn = useRef(null);
   const modeBtn = useRef(null);
@@ -426,9 +440,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     const { what, value } = openReq;
     if (what === 'model' && modelBtn.current) { setModeMenu(null); setMenu(modelBtn.current); return; }
     if (what === 'mode' && modeBtn.current) { setMenu(null); setModeMenu(modeBtn.current); return; }
-    if (!info) { onToast('모델을 확인하고 있어요. 잠시 뒤 다시 눌러 주세요.'); return; }
+    if (!info) { onToast(t('ai.chat.modelChecking')); return; }
     if (what === 'cycleMode') return void pickMode(nextMode(ai, modeNow, { userMode: info.userMode, codexPlan: !!info.planMode, acp }));
-    if (what === 'setMode' && ai === 'codex' && value === 'plan' && !info.planMode) { onToast('이 Codex에서는 계획 모드를 사용할 수 없어요.'); return; }
+    if (what === 'setMode' && ai === 'codex' && value === 'plan' && !info.planMode) { onToast(t('ai.chat.noPlanMode')); return; }
     if (what === 'setMode') return void pickMode(value);
     if (what === 'effort') {
       if (value && (choices.effort || []).some((c) => c.value === value)) return void change('effort', value);
@@ -436,10 +450,10 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       return;
     }
     if (what === 'thinking' || what === 'fast') {
-      const t = toggleValue(ai, what, choices, opts);
-      if (!t) { onToast(what === 'fast' ? '이 모델은 빠르게 답하기를 지원하지 않아요.' : '이 모델은 생각하기를 끌 수 없어요.'); return; }
-      const v = value === 'on' ? (what === 'fast' ? (choices.speed || []).find((c) => c.label === '빠르게')?.value : '') : value === 'off' ? (what === 'fast' ? '' : 'off') : t.value;
-      change(t.key, v ?? t.value);
+      const tog = toggleValue(ai, what, choices, opts);
+      if (!tog) { onToast(t(what === 'fast' ? 'ai.chat.noFast' : 'ai.chat.noThinkingOff')); return; }
+      const v = value === 'on' ? (what === 'fast' ? (choices.speed || []).find((c) => c.fast)?.value : '') : value === 'off' ? (what === 'fast' ? '' : 'off') : tog.value;
+      change(tog.key, v ?? tog.value);
     }
   }, [openReq?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const seq = useRef(0); // 저장 요청 번호: 가장 마지막 요청의 응답만 화면에 반영합니다.
@@ -448,6 +462,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const dirty = useRef(false); // 저장하지 않은/저장 중인 바뀐 값이 있으면 다시 읽은 값으로 덮지 않습니다.
   const load = (force) => {
     setLoading(true);
+    if (acp) Promise.resolve(window.room.aiLimits?.(ai, force)).then((r) => setAcpLimits({ ai, limits: Array.isArray(r?.limits) ? r.limits : [], source: r?.source === true })).catch(() => setAcpLimits({ ai, limits: [], source: false }));
     return window.room.aiInfo(ai, force, scope)
       .then((next) => setInfo((cur) => (dirty.current && cur ? { ...next, model: cur.model, options: cur.options } : next)))
       .catch(() => setInfo((cur) => cur || { models: [], limits: [], model: '', options: null }))
@@ -532,8 +547,8 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       }
     }, delay);
   }
-  const when = (iso) => (iso ? `${whenText(iso)}에 다시 채워져요.` : '');
-  const summary = info ? optionsSummary(ai, opts, allModels) : '모델 확인하는 중';
+  const when = (iso) => (iso ? t('ai.chat.refills', { when: whenText(iso) }) : '');
+  const summary = info ? optionsSummary(ai, opts, allModels) : t('ai.chat.modelCheckingShort');
   // 승인 방식: Claude 는 고른 것, 없으면 내 Claude 설정(defaultMode), 없으면 매번 묻기. Codex 는 고른 것, 없으면 내 Codex 설정 따르기.
   const modeKey = ai === 'claude' ? 'permission' : 'approval';
   // Codex 계획 모드(#9)는 이 Codex 가 알려 줄 때만(info.planMode, 실험 API) 메뉴·⇧Tab 에 넣습니다.
@@ -546,7 +561,13 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     if (ai === 'codex') change(codexModePatch(value));
     else change(modeKey, value);
   };
-  const notice = usageNotice(info?.limits, warnAt); // 경고 구간(설정 › AI › 사용량 경고, 기본 80%)에 들면 짧은 안내 한 줄
+  // 사용 한도: Claude·Codex 는 ai:info 가 함께 주고, ACP 에이전트는 ai:limits 로 따로 받아요. null 이면 아직 읽는 중.
+  // Claude·Codex 는 한도를 알려 주는 플랫폼이라 비어 있으면 "한도를 읽지 못했어요"(API 키 로그인·시간 초과), 읽을 곳이 없는 ACP 는 "볼 수 없어요".
+  const limitsNow = acp ? (acpLimits?.ai === ai ? acpLimits : null) : info ? { limits: info.limits || [], source: true } : null;
+  const limits = limitsNow?.limits || [];
+  const emptyKey = limitsNow ? limitStateKey(limitsNow, true) : '';
+  const emptyShort = limitsNow ? limitStateKey(limitsNow) : '';
+  const notice = usageNotice(limits, warnAt); // 경고 구간(설정 › AI › 사용량 경고, 기본 80%)에 들면 짧은 안내 한 줄
   useEffect(() => { if (inline) onNotice?.(notice || ''); }, [inline, notice]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (inline) onNotice?.(''); }, [inline]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickers = (
@@ -557,18 +578,18 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
           <span className="picker-text">{summary}</span><Icon.Down size={12} />
         </button>
       )}</Tip>
-      <Tip text={info ? `승인 방식: ${modeName}` : '승인 방식 확인하는 중'} kbd={AI_SHORTCUT.mode} className="picker-tip mode-tip">{(id) => (
+      <Tip text={info ? t('ai.chat.modeTip', { name: modeName }) : t('ai.chat.modeChecking')} kbd={AI_SHORTCUT.mode} className="picker-tip mode-tip">{(id) => (
         <button ref={modeBtn} className={`picker mode-picker${(ai === 'codex' && opts.approval === 'full-access') || (ai === 'claude' && opts.permission === 'bypassPermissions') || (acp && opts.approval === 'bypassPermissions') ? ' danger' : ''}`} onClick={(e) => setModeMenu(e.currentTarget)} disabled={!info} aria-haspopup="menu" aria-expanded={!!modeMenu} aria-describedby={id}>
-          <Icon.Shield size={13} /><span className="picker-text">{info ? modeName : '승인 방식'}</span><Icon.Down size={12} />
+          <Icon.Shield size={13} /><span className="picker-text">{info ? modeName : t('ai.chat.mode')}</span><Icon.Down size={12} />
         </button>
       )}</Tip>
       {/* ACP 의 모드 종류 설정(Kiro 의 vibe·spec, Gemini 의 default·autoEdit 등): 에이전트가 준 이름 그대로 칩 하나씩 */}
       {modeSettings.map((s) => {
         const v = cfgValue(s);
-        const text = v ? cfgName(s, v) : '기본값';
+        const text = v ? cfgName(s, v) : t('ai.chat.default');
         return (
-          <Tip key={s.id} text={`${s.name}: ${v ? cfgName(s, v) : followLabel(agentName)}`} className="picker-tip cfg-tip">{(id) => (
-            <button type="button" className="picker cfg-picker" aria-label={`${s.name}: ${text}`} aria-haspopup="menu" aria-expanded={cfgMenu?.id === s.id} aria-describedby={id} disabled={!info} onClick={(e) => setCfgMenu({ id: s.id, anchor: e.currentTarget })}>
+          <Tip key={s.id} text={t('ai.chat.cfgLabel', { name: s.name, value: v ? cfgName(s, v) : followLabel(agentName) })} className="picker-tip cfg-tip">{(id) => (
+            <button type="button" className="picker cfg-picker" aria-label={t('ai.chat.cfgLabel', { name: s.name, value: text })} aria-haspopup="menu" aria-expanded={cfgMenu?.id === s.id} aria-describedby={id} disabled={!info} onClick={(e) => setCfgMenu({ id: s.id, anchor: e.currentTarget })}>
               <Icon.Layers size={13} /><span className="picker-text">{text}</span><Icon.Down size={12} />
             </button>
           )}</Tip>
@@ -595,14 +616,14 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       {info?.state === 'none' ? (
         <div className="ai-acp-note">
           {info.probe?.state === 'loading' || preparing
-            ? <p className="hint" role="status"><span className="ai-shimmer">{agentName}의 모델·설정 목록을 받는 중이에요.</span></p>
-            : <p className="hint">{info.probe?.state === 'failed' ? `${agentName}의 모델·설정 목록을 받지 못했어요. ${info.probe.error || ''}` : `${agentName}의 모델·설정 목록을 아직 받지 못했어요.`} 그동안은 {agentName} 기본값으로 보내요.</p>}
-          {info.probe?.state !== 'loading' && <BusyButton className="btn sm" busy={preparing} busyText="받는 중" onClick={prepare}>{info.probe?.state === 'failed' ? '다시 받기' : '지금 받기'}</BusyButton>}
+            ? <p className="hint" role="status"><span className="ai-shimmer">{t('ai.chat.acpLoading', { name: agentName })}</span></p>
+            : <p className="hint">{info.probe?.state === 'failed' ? t('ai.chat.acpFailed', { name: agentName, error: info.probe.error || '' }) : t('ai.chat.acpNone', { name: agentName })} {t('ai.chat.acpMeanwhile', { name: agentName })}</p>}
+          {info.probe?.state !== 'loading' && <BusyButton className="btn sm" busy={preparing} busyText={t('ai.chat.receiving')} onClick={prepare}>{info.probe?.state === 'failed' ? t('ai.chat.receiveAgain') : t('ai.chat.receiveNow')}</BusyButton>}
         </div>
       ) : !allModels.length && !extra.length ? (
-        <p className="hint ai-acp-note">{agentName}가 선택할 수 있는 모델·설정을 알려 주지 않았어요.</p>
+        <p className="hint ai-acp-note">{t('ai.chat.acpNoChoices', { name: agentName })}</p>
       ) : info?.state === 'saved' ? (
-        <p className="hint ai-acp-note">마지막으로 받은 목록이에요. 보내면 {agentName}에서 새로 받아요.</p>
+        <p className="hint ai-acp-note">{t('ai.chat.acpSaved', { name: agentName })}</p>
       ) : null}
     </>
   );
@@ -611,9 +632,9 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     <>
       {menu && (
         <Menu anchor={menu} up onClose={() => setMenu(null)} width={280} reflow={`${opts.model}|${Object.keys(choices).join()}`}>
-          <div className="mode-head"><span className="menu-label">모델</span></div>
+          <div className="mode-head"><span className="menu-label">{t('ai.chat.model')}</span></div>
           <div className="menu-scroll ai-opt-models">
-            <MenuItem checked={!opts.model} onClick={() => { change('model', ''); setMenu(null); }}>{followLabel(agentName)}<span className="mi-sub">기본 모델</span></MenuItem>
+            <MenuItem checked={!opts.model} onClick={() => { change('model', ''); setMenu(null); }}>{followLabel(agentName)}<span className="mi-sub">{t('ai.chat.defaultModel')}</span></MenuItem>
             {models.map((m) => <MenuItem key={m.id} checked={opts.model === m.id} title={acp && m.description ? m.description : undefined} onClick={() => { change('model', m.id); setMenu(null); }}>{m.name}</MenuItem>)}
           </div>
           {acpMore}
@@ -645,10 +666,10 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
           <div className="mode-head"><span className="menu-label">{cfgOpen.name}</span></div>
           <div className="ai-mode-menu menu-scroll">
             <MenuItem checked={!opts.config?.[cfgOpen.id]} onClick={() => { setCfgMenu(null); setConfig(cfgOpen.id, ''); }}>
-              <span className="mode-name">{followLabel(agentName)}</span>{info?.state === 'live' && cfgOpen.current ? <span className="mode-desc">지금 {cfgName(cfgOpen, cfgOpen.current)}</span> : null}
+              <span className="mode-name">{followLabel(agentName)}</span>{info?.state === 'live' && cfgOpen.current ? <span className="mode-desc">{t('ai.chat.cfgNow', { value: cfgName(cfgOpen, cfgOpen.current) })}</span> : null}
             </MenuItem>
             {cfgOpen.options.map((o) => (
-              <MenuItem key={o.value} checked={opts.config?.[cfgOpen.id] === o.value} danger={o.risky} hint={o.risky ? '위험' : undefined} onClick={() => { setCfgMenu(null); setConfig(cfgOpen.id, o.value); }}>
+              <MenuItem key={o.value} checked={opts.config?.[cfgOpen.id] === o.value} danger={o.risky} hint={o.risky ? t('ai.chat.risky') : undefined} onClick={() => { setCfgMenu(null); setConfig(cfgOpen.id, o.value); }}>
                 <span className="mode-name">{o.name}</span>{o.description && <span className="mode-desc">{o.description}</span>}
               </MenuItem>
             ))}
@@ -657,18 +678,18 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       )}
       {modeMenu && (
         <Menu anchor={modeMenu} up onClose={() => setModeMenu(null)} width={300}>
-          <div className="mode-head"><span className="menu-label">승인 방식</span></div>
+          <div className="mode-head"><span className="menu-label">{t('ai.chat.mode')}</span></div>
           <div className="ai-mode-menu">
             {modes.map((m) => (
               <MenuItem key={m.value || 'own'} checked={modeNow === m.value} danger={m.danger}
-                hint={m.danger ? '위험' : ai === 'claude' && !opts.permission && info?.userMode === m.value ? '내 설정' : undefined}
+                hint={m.danger ? t('ai.chat.risky') : ai === 'claude' && !opts.permission && info?.userMode === m.value ? t('ai.chat.mySetting') : undefined}
                 onClick={() => pickMode(m.value)}>
                 <span className="mode-name">{m.label}</span><span className="mode-desc">{m.desc}</span>
               </MenuItem>
             ))}
           </div>
           {/* ACP: ohabout 은 에이전트가 물을 때만 답할 수 있어요. 모드에 따라(예: 묻지 않는 기본 권한의 모드) 매번 묻기여도 묻지 않고 실행할 수 있어요. */}
-          {acp && <p className="hint ai-acp-note">{agentName}의 모드에 따라 묻지 않고 실행할 수 있어요.</p>}
+          {acp && <p className="hint ai-acp-note">{t('ai.chat.acpModeNote', { name: agentName })}</p>}
         </Menu>
       )}
     </>
@@ -678,7 +699,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     <>
       <div className="ai-meter inline">{pickers}</div>
       {middle}
-      {context && <ContextRing ctx={context} limits={info?.limits || []} warnAt={warnAt} loading={loading} onRefresh={() => load(true)} />}
+      {context && <ContextRing ctx={context} limits={limits} empty={emptyKey} warnAt={warnAt} loading={loading} onRefresh={() => load(true)} />}
       {menus}
     </>
   );
@@ -686,13 +707,14 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     <div className="ai-meter">
       {pickers}
       <div className="ai-limits">
-        {(info?.limits || []).map((l) => (
-          <span key={l.label} className={`limit${usageWarned(l, warnAt) ? ' danger' : ''}`} title={`${l.label} 한도의 ${l.used}%를 썼어요. ${when(l.resetsAt)}`}>
+        {emptyShort && <span className="limit none">{t(emptyShort)}</span>}
+        {limits.map((l, i) => (
+          <span key={`${l.label}:${i}`} className={`limit${usageWarned(l, warnAt) ? ' danger' : ''}`} title={t('ai.chat.limitUsed', { label: l.label, used: l.used, refill: when(l.resetsAt) })}>
             <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{l.label} {l.used}%
           </span>
         ))}
       </div>
-      <IconButton label="사용량 다시 확인" busy={loading} busyLabel="새로 읽는 중" onClick={() => load(true)}><Icon.Refresh size={14} /></IconButton>
+      <IconButton label={t('ai.chat.usageRefresh')} busy={loading} busyLabel={t('ai.chat.rereading')} onClick={() => load(true)}><Icon.Refresh size={14} /></IconButton>
       {notice && <p className="limit-notice" role="status">{notice}</p>}
       {menus}
     </div>
@@ -700,9 +722,11 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
 }
 
 // "/status"·"/memory"·"/mcp" 로 여는 칸: 입력칸 위에 잠깐 띄웁니다(Claude Code·Codex 의 같은 명령처럼 보기만, 닫기로 접음).
-const PANEL_TITLE = { status: '상태', memory: '지침 파일', mcp: 'MCP 서버', review: '검토할 변경' };
+const PANEL_TITLE = tTable('ai.chat.panelTitle', ['status', 'memory', 'mcp', 'review']);
 function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, onToast }) {
+  const { t, number } = useT();
   const [info, setInfo] = useState(null);
+  const [acpLimits, setAcpLimits] = useState(null); // ACP 에이전트의 사용 한도 { limits, source }(ai:limits, 모르면 null)
   const [step, setStep] = useState(null); // /review: 고른 대상 종류(base·commit)
   const [refs, setRefs] = useState(undefined); // /review: 그 폴더의 브랜치·최근 커밋(undefined 읽는 중, null 저장소 아님)
   const [files, setFiles] = useState(null);
@@ -710,35 +734,38 @@ function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, 
   const mcp = useMcpRows(api, ai, { onToast, onChanged: onMcpChanged, enabled: kind === 'mcp' });
   useEffect(() => {
     if (kind === 'status') window.room.aiInfo(ai, false, api.scope || null).then(setInfo).catch(() => setInfo({ models: [], limits: [], options: null }));
+    if (kind === 'status' && isAcpPlatform(ai)) Promise.resolve(window.room.aiLimits?.(ai, false)).then((r) => setAcpLimits({ limits: Array.isArray(r?.limits) ? r.limits : [], source: r?.source === true })).catch(() => setAcpLimits({ limits: [], source: false }));
     if (kind === 'memory') Promise.resolve(api.memory?.(ai)).then((l) => setFiles(Array.isArray(l) ? l : [])).catch(() => setFiles([]));
     if (kind === 'review') Promise.resolve(api.gitRefs?.()).then((r) => setRefs(r && typeof r === 'object' ? r : null)).catch(() => setRefs(null));
   }, [kind, ai]); // eslint-disable-line react-hooks/exhaustive-deps
   const last = [...entries].reverse().find((e) => e.type === 'ai' && e.usage);
+  const statusLimits = isAcpPlatform(ai) ? acpLimits : info ? { limits: info.limits || [], source: true } : null; // 한도 값이 없으면 상태 글(폰의 에이전트 탭과 같은 규칙)
   const u = last?.usage;
   return (
     <div className="ai-info-panel" role="region" aria-label={PANEL_TITLE[kind]}>
-      <div className="ai-info-head"><b>{PANEL_TITLE[kind]}</b><span className="grow" /><IconButton label="닫기" onClick={onClose}><Icon.Close size={16} /></IconButton></div>
+      <div className="ai-info-head"><b>{PANEL_TITLE[kind]}</b><span className="grow" /><IconButton label={t('common.close')} onClick={onClose}><Icon.Close size={16} /></IconButton></div>
       {kind === 'status' && (
         <dl className="ai-info-list">
-          <dt>플랫폼</dt><dd>{aiLabelOf(ai)}</dd>
-          <dt>모델</dt><dd>{info ? optionsSummary(ai, info.options || {}, info.models || []) : '확인 중'}</dd>
-          <dt>승인 방식</dt><dd>{info ? modeLabel(ai, info.options || {}, info.userMode) : '확인 중'}</dd>
-          <dt>기록 길이</dt><dd>{u?.window ? `${usagePercent(u)}% · ${u.used.toLocaleString('ko-KR')} / ${u.window.toLocaleString('ko-KR')} 토큰` : usageLabel(u) || '아직 몰라요'}</dd>
-          {u && <><dt>마지막 답</dt><dd>{usageLine(u) || '토큰 정보가 없어요'}</dd></>}
-          {(info?.limits || []).map((l) => <React.Fragment key={l.label}><dt>{l.label} 한도</dt><dd>{l.used}% 사용</dd></React.Fragment>)}
+          <dt>{t('ai.chat.platform')}</dt><dd>{aiLabelOf(ai)}</dd>
+          <dt>{t('ai.chat.model')}</dt><dd>{info ? optionsSummary(ai, info.options || {}, info.models || []) : t('ai.chat.checking')}</dd>
+          <dt>{t('ai.chat.mode')}</dt><dd>{info ? modeLabel(ai, info.options || {}, info.userMode) : t('ai.chat.checking')}</dd>
+          <dt>{t('session.info.section.context')}</dt><dd>{u?.window ? `${usagePercent(u)}% · ${t('session.info.tokens', { used: number(u.used), window: number(u.window) })}` : usageLabel(u) || t('ai.chat.unknown')}</dd>
+          {u && <><dt>{t('ai.chat.lastReply')}</dt><dd>{usageLine(u) || t('ai.chat.noTokens')}</dd></>}
+          {(statusLimits?.limits || []).map((l, i) => <React.Fragment key={`${l.label}:${i}`}><dt>{t('ai.chat.limitOf', { label: l.label })}</dt><dd>{t('ai.chat.usedPct', { used: l.used })}</dd></React.Fragment>)}
+          {statusLimits && !statusLimits.limits.length && <><dt>{t('ai.chat.limits')}</dt><dd>{t(limitStateKey(statusLimits))}</dd></>}
         </dl>
       )}
       {kind === 'memory' && (
         <ul className="ai-info-files">
-          {files === null && <li className="hint">찾고 있어요.</li>}
+          {files === null && <li className="hint">{t('ai.chat.searching')}</li>}
           {(files || []).map((f) => (
             <li key={f.id}>
-              <Icon.Doc size={14} /><span className="grow"><span className="mono">{f.label}</span> <span className="hint">{f.scope === 'project' ? '이 폴더' : '내 설정'}{f.exists ? '' : ' · 없음'}</span></span>
-              {f.exists && f.rel && <button type="button" className="link-btn" onClick={() => setViewing({ id: f.rel, name: f.label.split('/').pop() })}>미리보기</button>}
-              {f.exists && <BusyButton type="button" className="link-btn" onClick={() => Promise.resolve(api.memoryOpen?.(ai, f.id)).catch((e) => onToast(e.message, null, 'error'))}>편집기에서 열기</BusyButton>}
+              <Icon.Doc size={14} /><span className="grow"><span className="mono">{f.label}</span> <span className="hint">{f.scope === 'project' ? t('ai.chat.thisFolder') : t('ai.chat.mySettings')}{f.exists ? '' : ` · ${t('ai.chat.missing')}`}</span></span>
+              {f.exists && f.rel && <button type="button" className="link-btn" onClick={() => setViewing({ id: f.rel, name: f.label.split('/').pop() })}>{t('ai.chat.preview')}</button>}
+              {f.exists && <BusyButton type="button" className="link-btn" onClick={() => Promise.resolve(api.memoryOpen?.(ai, f.id)).catch((e) => onToast(e.message, null, 'error'))}>{t('ai.chat.openEditor')}</BusyButton>}
             </li>
           ))}
-          {files && !files.some((f) => f.exists) && <li className="hint">{sentenceLines(ai === 'codex' ? '아직 AGENTS.md 가 없어요. /init 으로 만들 수 있어요.' : '아직 CLAUDE.md 가 없어요. /init 으로 만들 수 있어요.')}</li>}
+          {files && !files.some((f) => f.exists) && <li className="hint">{sentenceLines(t(ai === 'codex' ? 'ai.chat.noAgentsMd' : 'ai.chat.noClaudeMd'))}</li>}
         </ul>
       )}
       {kind === 'mcp' && <div className="ai-mcp"><McpList ai={ai} mcp={mcp} /></div>}
@@ -750,13 +777,13 @@ function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, 
               <span className="grow"><span className="review-name">{k.label}</span><span className="hint">{k.desc}</span></span>{k.id !== 'uncommitted' && <Icon.Right size={13} />}
             </button></li>
           ))}
-          {!step && refs === undefined && <li className="hint">브랜치를 확인하고 있어요.</li>}
-          {!step && refs === null && <li className="hint">git 저장소가 아니라 커밋하지 않은 변경만 검토할 수 있어요.</li>}
-          {step && <li><button type="button" className="link-btn" onClick={() => setStep(null)}><Icon.Left size={13} />대상 다시 선택</button></li>}
+          {!step && refs === undefined && <li className="hint">{t('ai.chat.branchChecking')}</li>}
+          {!step && refs === null && <li className="hint">{t('ai.chat.notGit')}</li>}
+          {step && <li><button type="button" className="link-btn" onClick={() => setStep(null)}><Icon.Left size={13} />{t('ai.chat.pickAgain')}</button></li>}
           {step === 'base' && (refs?.branches || []).map((b) => <li key={b}><button type="button" className="review-opt" onClick={() => onReview(reviewRequest('base', { branch: b }))}><Icon.Layers size={14} /><span className="grow mono">{b}</span></button></li>)}
-          {step === 'base' && !refs?.branches?.length && <li className="hint">견줄 다른 브랜치가 없어요.</li>}
+          {step === 'base' && !refs?.branches?.length && <li className="hint">{t('ai.chat.noBranches')}</li>}
           {step === 'commit' && (refs?.commits || []).map((c) => <li key={c.sha}><button type="button" className="review-opt" title={c.sha} onClick={() => onReview(reviewRequest('commit', c))}><span className="mono review-sha">{c.sha.slice(0, 7)}</span><span className="grow review-title">{c.title}</span></button></li>)}
-          {step === 'commit' && !refs?.commits?.length && <li className="hint">커밋이 없어요.</li>}
+          {step === 'commit' && !refs?.commits?.length && <li className="hint">{t('ai.chat.noCommits')}</li>}
         </ul>
       )}
       {viewing && <FilePreview file={viewing} source={api.folder} onClose={() => setViewing(null)} onToast={onToast} />}
@@ -767,6 +794,7 @@ function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, 
 // 곁 질문 칸(#10, Claude /btw·Codex /side): 지금 대화의 맥락을 보지만 대화 기록에 남지 않는 질문. 일하는 중에도 묻고, 닫으면 질문과 답이 사라집니다.
 // 답은 대화에 이미 있는 것으로만(도구 없음). 입력칸 위에 접히는 칸으로 둡니다(/status 같은 칸과 같은 자리).
 function SidePanel({ api, ai, first = '', onClose, onToast }) {
+  const { t } = useT();
   const [items, setItems] = useState([]); // [{ id, q, a, state: busy·done·error }]
   const [text, setText] = useState('');
   const [open, setOpen] = useState(true);
@@ -781,7 +809,7 @@ function SidePanel({ api, ai, first = '', onClose, onToast }) {
     setOpen(true);
     try {
       const r = await api.side(q);
-      setItems((list) => list.map((x) => (x.id === id ? { ...x, a: r?.text || '답이 비어 있어요.', state: 'done', context: r?.context } : x)));
+      setItems((list) => list.map((x) => (x.id === id ? { ...x, a: r?.text || t('ai.chat.emptyAnswer'), state: 'done', context: r?.context } : x)));
     } catch (e) {
       if (e.code === 'cancelled') return;
       setItems((list) => list.map((x) => (x.id === id ? { ...x, a: e.message, state: 'error' } : x)));
@@ -790,24 +818,24 @@ function SidePanel({ api, ai, first = '', onClose, onToast }) {
   useEffect(() => { if (first.trim()) ask(first); else box.current?.focus(); return () => { api.sideStop?.().catch?.(() => {}); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest' }); }, [items.length]);
   return (
-    <div className="ai-info-panel ai-side" role="region" aria-label="곁 질문">
+    <div className="ai-info-panel ai-side" role="region" aria-label={t('ai.chat.side')}>
       <div className="ai-info-head">
         <button type="button" className="part-head side-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          <b>곁 질문</b><span className="hint">작업 기록에 남지 않아요</span><span className="part-caret">{<Icon.Chevron open={open} size={12} />}</span>
+          <b>{t('ai.chat.side')}</b><span className="hint">{t('ai.chat.sideHint')}</span><span className="part-caret">{<Icon.Chevron open={open} size={12} />}</span>
         </button>
-        <span className="grow" /><IconButton label="닫기" onClick={onClose}><Icon.Close size={16} /></IconButton>
+        <span className="grow" /><IconButton label={t('common.close')} onClick={onClose}><Icon.Close size={16} /></IconButton>
       </div>
       {open && (
         <div className="ai-side-body">
           {items.map((x) => (
             <div key={x.id} className="ai-side-item">
               <div className="ai-side-q selectable">{x.q}</div>
-              {x.state === 'busy' ? <div className="part-head static"><span className="part-label ai-shimmer">답을 쓰고 있어요</span></div>
+              {x.state === 'busy' ? <div className="part-head static"><span className="part-label ai-shimmer">{t('ai.chat.writing')}</span></div>
                 : x.state === 'error' ? <div className="ai-event error"><Icon.Info size={14} /><span>{sentenceLines(x.a)}</span></div>
                   : <MemoMarkdown conversation text={x.a} className="ai-text chat-prose" />}
             </div>
           ))}
-          <input ref={box} className="ai-side-input" value={text} placeholder={aiLabelOf(ai) ? `${aiLabelOf(ai)}에게 곁 질문` : '곁 질문'} aria-label="곁 질문"
+          <input ref={box} className="ai-side-input" value={text} placeholder={aiLabelOf(ai) ? t('ai.chat.sideTo', { name: aiLabelOf(ai) }) : t('ai.chat.side')} aria-label={t('ai.chat.side')}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
@@ -823,6 +851,7 @@ function SidePanel({ api, ai, first = '', onClose, onToast }) {
 // 추론 강도: 단계 눈금이 있는 막대. 기본값이면 흐리게 보이고 손잡이는 모델 기본 단계에 둡니다.
 // 그 단계를 모르면(Claude) 손잡이를 그리지 않습니다. 맨 앞에 놓이면 "낮음"을 고른 것처럼 보이기 때문입니다.
 function EffortBar({ steps, value, modelDefault, onChange }) {
+  const { t } = useT();
   const isDefault = !value;
   const name = effortName(steps, value, modelDefault);
   const idx = effortIndex(steps, value, modelDefault);
@@ -830,12 +859,12 @@ function EffortBar({ steps, value, modelDefault, onChange }) {
   return (
     <div className="ai-opt-row">
       <div className="effort-head">
-        <span className="menu-label">추론 강도</span>
-        <span className="effort-now">{isDefault ? `기본값${name ? ` · ${name}` : ''}` : name}</span>
-        <button type="button" className="effort-reset" disabled={isDefault} onClick={() => onChange('')}>기본값으로</button>
+        <span className="menu-label">{OPTION_LABEL.effort}</span>
+        <span className="effort-now">{isDefault ? `${t('ai.chat.default')}${name ? ` · ${name}` : ''}` : name}</span>
+        <button type="button" className="effort-reset" disabled={isDefault} onClick={() => onChange('')}>{t('ai.chat.toDefault')}</button>
       </div>
       <div className={`effort-slider${isDefault ? ' is-default' : ''}${unknown ? ' no-thumb' : ''}`} style={{ '--fill': !unknown && steps.length > 1 ? idx / (steps.length - 1) : 0 }}>
-        <input type="range" min={0} max={steps.length - 1} step={1} value={idx} aria-label="추론 강도" aria-valuetext={name || '기본값'} onChange={(e) => onChange(effortAt(steps, e.target.value), true)}
+        <input type="range" min={0} max={steps.length - 1} step={1} value={idx} aria-label={OPTION_LABEL.effort} aria-valuetext={name || t('ai.chat.default')} onChange={(e) => onChange(effortAt(steps, e.target.value), true)}
           // 기본값일 때 손잡이가 놓인 자리(보이지 않는 맨 앞 포함)를 누르면 값이 바뀌지 않아 change 가 오지 않습니다. 누른 단계를 그대로 고릅니다.
           onPointerUp={(e) => isDefault && onChange(effortAt(steps, e.currentTarget.value))} />
         <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>
@@ -869,13 +898,14 @@ const History = memo(function History({ entries, flags, api, channel, folder, wo
 });
 
 // 줄 서 있는 내 요청 한 건: 내 말처럼 보이고, 앞의 작업이 끝나면 보낸다는 안내와 [취소](멈춘 뒤에는 [보내기]도)
-function QueuedRequest({ q, running, onAction }) {
+function QueuedRequest({ q, why, onAction }) {
+  const { t } = useT();
   return (
     <div className="ai-queued">
-      <div className="ai-me queued selectable">{q.text || (q.files.length ? `파일 ${q.files.length}개` : q.quotes ? `선택한 메시지 ${q.quotes}개` : '')}{q.text && q.quotes ? ` · 선택한 메시지 ${q.quotes}개` : ''}</div>
-      <div className="ai-queue-note"><Icon.Clock size={14} /><span>{queueNote(q, running)}{q.via === 'desk' ? ` · ${DESK_SENT}` : ''}</span>
-        {q.held && <BusyButton className="btn sm" onClick={() => onAction(q, 'send')}>보내기</BusyButton>}
-        <BusyButton className="btn sm text" onClick={() => onAction(q, 'cancel')}>취소</BusyButton>
+      <div className="ai-me queued selectable">{q.text || (q.files.length ? t('ai.chat.queuedFiles', { n: q.files.length }) : q.quotes ? t('ai.chat.queuedQuotes', { n: q.quotes }) : '')}{q.text && q.quotes ? ` · ${t('ai.chat.queuedQuotes', { n: q.quotes })}` : ''}</div>
+      <div className="ai-queue-note"><Icon.Clock size={14} /><span>{queueNote(q, why)}{q.via === 'desk' ? ` · ${deskSent()}` : ''}</span>
+        {q.held && <BusyButton className="btn sm" onClick={() => onAction(q, 'send')}>{t('ai.ask.send')}</BusyButton>}
+        <BusyButton className="btn sm text" onClick={() => onAction(q, 'cancel')}>{t('common.cancel')}</BusyButton>
       </div>
     </div>
   );
@@ -890,7 +920,8 @@ function QueuedRequest({ q, running, onAction }) {
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true,
-  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = '작업 공간에 요청하기', offText = '지금은 사용할 수 없어요', actions = null, composer = null, onToast }) {
+  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onToast }) {
+  const { t, locale } = useT();
   const [optionsSaving, setOptionsSavingState] = useState(false);
   const optionsSavingRef = useRef(false);
   const setOptionsSaving = useCallback((saving) => {
@@ -916,7 +947,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 승인은 고른 승인 방식대로 저절로 답하거나 기존 승인 카드로 오고, 진행 조각·컨텍스트 링은 Claude·Codex 와 같은 모양이라 그대로 그립니다.
   const acp = isAcpPlatform(ai);
   const [limitNote, setLimitNote] = useState(''); // 사용 한도가 경고 구간에 들었을 때 입력칸 위에 보일 한 줄(AiMeter 가 알려 줌)
-  const ring = useMemo(() => contextRing(entries), [entries]); // 입력칸 도구 줄의 컨텍스트 링(모르면 null)
+  const ring = useMemo(() => contextRing(entries), [entries, locale]); // 입력칸 도구 줄의 컨텍스트 링(모르면 null)
   const [panel, setPanel] = useState(null); // "/status"·"/memory"·"/mcp"·"/btw" 로 연 칸
   const [sideAsk, setSideAsk] = useState(null);
   // 대화 안 찾기(⌘F): { query, cur(지금 자리) } · found: 강조한 자리 수. 포커스가 이 대화(기록·입력칸) 안에 있을 때만 ⌘F 를 받습니다.
@@ -1017,9 +1048,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     const was = streamWas.current;
     streamWas.current = { scopeKey, streaming };
     if (was.scopeKey !== scopeKey) setStreamNote('');
-    else if (streaming && !was.streaming) setStreamNote('답을 쓰고 있어요.');
-    else if (!streaming && was.streaming) setStreamNote('답을 다 썼어요.');
-  }, [scopeKey, streaming]);
+    else if (streaming && !was.streaming) setStreamNote(t('ai.chat.streamStart'));
+    else if (!streaming && was.streaming) setStreamNote(t('ai.chat.streamEnd'));
+  }, [scopeKey, streaming, t]);
   // 입력칸의 /명령·@파일 자동완성 목록(combobox): 목록과 후보의 id
   const slashListId = useId();
   const mentionListId = useId();
@@ -1041,7 +1072,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   }, [working, nextRequest, scopeKey]);
   const approvalMap = useMemo(() => new Map(approvals.map((a) => [a.id, a])), [approvals]);
   const orphanApprovals = approvals.filter((a) => !live.parts.some((p) => p.kind === 'approval' && p.approvalId === a.id))
-    .map((a) => ({ id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null }));
+    .map((a) => ({ id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, ...(a.form ? { form: true, server: a.server || '' } : {}), summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null }));
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
@@ -1274,8 +1305,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     // /goal(Codex): 글이 없으면 지금 목표를 알리고, clear 면 지우고, 그 밖은 목표를 정하는 요청으로 보냄(Codex 가 바로 일을 시작)
     if (item.op === 'goal') {
       const arg = rest.trim();
-      if (!arg) { onToast(live.extra?.goal?.objective ? `지금 목표: ${live.extra.goal.objective}` : '정한 목표가 없어요. /goal 뒤에 목표를 입력해 주세요.'); return; }
-      if (/^(clear|지우기)$/i.test(arg)) return void clearGoal();
+      if (!arg) { onToast(live.extra?.goal?.objective ? t('ai.chat.goalNow', { goal: live.extra.goal.objective }) : t('ai.chat.goalNone')); return; }
+      if (/^(clear|지우기)$/i.test(arg)) return void clearGoal(); // hangul-ok: Korean alias of the /goal clear argument
     }
     if (item.op) {
       try {
@@ -1293,7 +1324,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (item.act === 'plan') return meter('setMode', 'plan');
     if (item.act === 'export') {
       try {
-        if (await api.exportChat?.(ai)) onToast('작업을 파일로 저장했어요.');
+        if (await api.exportChat?.(ai)) onToast(t('ai.chat.exported'));
       } catch (e) {
         onToast(e.message, null, 'error');
       }
@@ -1306,7 +1337,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (item.act === 'stopTasks') {
       try {
         const r = await api.stopTerminals?.();
-        onToast(r?.ok ? '백그라운드 터미널을 모두 멈췄어요.' : '멈출 백그라운드 터미널이 없어요.');
+        onToast(t(r?.ok ? 'ai.chat.termsStopped' : 'ai.chat.noTerms'));
       } catch (e) {
         onToast(e.message, null, 'error');
       }
@@ -1338,10 +1369,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     setText(value);
     focusEnd(value);
   }
-  function pickFound(t) {
+  function pickFound(hit) {
     setHistSearch(null);
     histNav.current = { at: -1, draft: '' };
-    recall(t);
+    recall(hit);
   }
   /**
    * 대화 창·입력칸의 단축키(Claude Code 와 같은 키, lib/aiKeys.js). Esc 는 열린 메뉴·팝업이 있으면 그것이 먼저 닫히고(Esc 층),
@@ -1363,7 +1394,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (k === 'background') {
       if (!working || ai !== 'claude' || !api.background) return false;
       e.preventDefault();
-      api.background().then((r) => onToast(r?.ok ? channel ? '도는 일을 뒤로 보냈어요. /tasks 로 보고 멈출 수 있어요.' : '도는 일을 뒤로 보냈어요. 작업 정보 칸에서 멈출 수 있어요.' : '뒤로 보낼 일이 없어요.')).catch((err) => onToast(err.message, null, 'error'));
+      api.background().then((r) => onToast(r?.ok ? t(channel ? 'ai.chat.backgroundedChannel' : 'ai.chat.backgrounded') : t('ai.chat.noBackground'))).catch((err) => onToast(err.message, null, 'error'));
       return true;
     }
     e.preventDefault();
@@ -1390,7 +1421,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // ACP 에이전트의 명령은 "/이름 인자" 글 그대로 보내요(ACP 표준: 명령은 프롬프트 글로 보내고 에이전트가 실행).
   const isCommand = (body) => { if (acp) return false; const typed = parseSlashInput(body); return !!(typed && findRunnable(allItems, typed.name)); };
   async function chatWithSavedOptions(...args) {
-    if (optionsSavingRef.current) throw new Error('모델·승인 방식 설정을 저장하고 있어요. 잠시 뒤 다시 보내 주세요.');
+    if (optionsSavingRef.current) throw new Error(t('ai.chat.optionsSavingRetry'));
     return api.chat(...args);
   }
 
@@ -1447,7 +1478,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       if (how === 'now' && working) {
         const r = !files.length && !picked.length && body && !isCommand(body) ? await api.steer(body) : { ok: false, reason: 'busy' };
         if (r?.ok) { stick.current = true; return; }
-        if (r?.reason !== 'idle') onToast(STEER_FALLBACK);
+        if (r?.reason !== 'idle') onToast(steerFallback());
       }
       request = submit(body, files.map((f) => f.id), picked);
       if (working && how === 'later') enqueuePending.current = {scopeKey, request};
@@ -1471,7 +1502,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const flags = useMemo(() => entryFlags(entries, { working: working || streaming }), [entries, working, streaming]);
   const lastMeEntry = flags.lastMe >= 0 ? entries[flags.lastMe] : null;
   // 첨부한 파일은 다시 붙이지 않습니다(이 Mac 의 원본이 바뀌었을 수 있음). 빠진다는 것을 알려, 파일 없이 보낸 줄 모르고 넘어가지 않게 합니다.
-  const filesNote = (e) => (e?.files?.length ? `처음 보낸 첨부 ${e.files.length}개는 함께 가지 않아요. 필요하면 다시 첨부해 주세요.` : '');
+  const filesNote = (e) => (e?.files?.length ? t('ai.chat.filesNote', { n: e.files.length }) : '');
   const editMine = useCallback((e) => {
     setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n\n${e.text}` : e.text));
     if (e.quotes?.length) setQuotes(e.quotes); // 고른 글도 칩으로 되살립니다.
@@ -1493,7 +1524,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       setText((cur) => (cur.trim() && back ? `${cur.trimEnd()}\n\n${back}` : cur.trim() ? cur : back));
       if (r.quotes?.length) setQuotes(r.quotes);
       focusEnd(text.trim() ? `${text}\n\n${back}` : back); // 이어 붙인 끝에 커서(길이가 넘치면 끝에 놓임)
-      onToast(r.failed ? `고친 파일 ${r.files}개를 되돌렸어요. ${r.failed}개는 되돌리지 못했어요.` : r.files ? `고친 파일 ${r.files}개를 되돌렸어요.` : '고쳐서 다시 보내 주세요.', null, r.failed ? 'error' : undefined);
+      onToast(r.failed ? t('ai.chat.rewoundSome', { n: r.files, failed: r.failed }) : r.files ? t('ai.chat.undoDone', { n: r.files }) : t('ai.chat.editResend'), null, r.failed ? 'error' : undefined);
     } catch (err) {
       if (files && ['undo_conflict', 'undo_missing'].includes(err.code)) {
         setRewindAsk({ e, files: 0, conflict: err.message });
@@ -1529,12 +1560,12 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       }
       if (!item) return;
       if (!item.canSteer) {
-        onToast('이 요청은 앞의 작업이 끝나면 보낼 수 있어요.');
+        onToast(t('ai.chat.sendAfter'));
         return;
       }
       const result = await api.queue(item.id, 'steer');
       if (result?.ok) stick.current = true;
-      else if (result?.reason === 'busy') onToast('아직 추가 입력을 받을 수 없어 요청을 대기열에 두었어요.');
+      else if (result?.reason === 'busy') onToast(t('ai.chat.queuedBusy'));
     } catch (err) {
       onToast(err.message, null, 'error');
     } finally {
@@ -1548,36 +1579,36 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       if (action === 'cancel' && r?.text && q.kind === 'shell' && !text.trim()) { setShell(true); setText(r.text.replace(/^!/, '')); }
       else if (action === 'cancel' && r?.text) setText((cur) => (cur.trim() ? cur : r.text));
       if (action === 'cancel' && r?.quotes?.length && !quotes.length) setQuotes(r.quotes); // 고른 글도 칩으로 되살림
-      if (action === 'cancel' && (r?.files?.length || q.files?.length)) onToast(`취소한 요청의 첨부 ${(r?.files || q.files).length}개는 다시 첨부해 주세요.`);
+      if (action === 'cancel' && (r?.files?.length || q.files?.length)) onToast(t('ai.chat.cancelFiles', { n: (r?.files || q.files).length }));
     } catch (e) {
       onToast(e.message, null, 'error');
     }
   }
   const queueHint = nextRequest?.canSteer && !shellMode && !attach.files.length && !attach.uploading && !attach.failures.length && !quotes.length
-    ? 'Shift+Enter로 첫 대기 요청 지금 보내기' : BUSY_PLACEHOLDER;
+    ? t('ai.chat.sendFirstQueued') : busyPlaceholder();
   const AskBox = channel?.ShareBox;
 
   // 목표 줄(#11, Codex /goal): 대화 위에 한 줄. [바꾸기]는 "/goal 목표"를 입력칸에 채우고, [지우기]는 thread/goal/clear.
   const goal = ai === 'codex' ? live.extra?.goal || null : null;
   async function clearGoal() {
-    try { await api.goal?.('clear'); onToast('목표를 삭제했어요.'); } catch (e) { onToast(e.message, null, 'error'); }
+    try { await api.goal?.('clear'); onToast(t('ai.chat.goalCleared')); } catch (e) { onToast(e.message, null, 'error'); }
   }
   return (
     <>
       {goal?.objective && (
         <div className="ai-goal" role="status">
-          <Icon.Pin size={13} /><span className="ai-goal-label">목표</span>
+          <Icon.Pin size={13} /><span className="ai-goal-label">{t('ai.chat.goal')}</span>
           <span className="ai-goal-text" title={goal.objective}>{goal.objective}</span>
           {GOAL_STATE[goal.status] && <span className="ai-goal-state">{GOAL_STATE[goal.status]}</span>}
-          <button type="button" className="link-btn" disabled={!ready} onClick={() => { const v = `/goal ${goal.objective}`; setText(v); focusEnd(v); }}>바꾸기</button>
-          <BusyButton className="link-btn" disabled={!ready || working} onClick={clearGoal}>지우기</BusyButton>
+          <button type="button" className="link-btn" disabled={!ready} onClick={() => { const v = `/goal ${goal.objective}`; setText(v); focusEnd(v); }}>{t('flow.startDialog.change')}</button>
+          <BusyButton className="link-btn" disabled={!ready || working} onClick={clearGoal}>{t('ai.chat.clear')}</BusyButton>
         </div>
       )}
       <div className="ai-log-wrap">
         {find && (
           <div className="ai-find-bar" role="search">
             <Icon.Search size={14} />
-            <input ref={findBox} className="ai-find-input" value={find.query} placeholder="작업에서 찾기" aria-label="작업에서 찾기"
+            <input ref={findBox} className="ai-find-input" value={find.query} placeholder={t('ai.chat.find')} aria-label={t('ai.chat.find')}
               onChange={(e) => setFind({ query: e.target.value, cur: -1, fresh: true })}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
@@ -1586,9 +1617,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 if (e.metaKey && e.code === 'KeyF') { e.preventDefault(); e.currentTarget.select(); }
               }} />
             <span className="ai-find-count" aria-live="polite">{find.query.trim() ? findCount(find.cur, findTotal) : ''}</span>
-            <IconButton label="이전 찾기" disabled={!findTotal} onClick={() => moveFind(-1)}><Icon.ChevronUp size={14} /></IconButton>
-            <IconButton label="다음 찾기" disabled={!findTotal} onClick={() => moveFind(1)}><Icon.Down size={14} /></IconButton>
-            <IconButton label="찾기 닫기" onClick={closeFind}><Icon.Close size={14} /></IconButton>
+            <IconButton label={t('ai.chat.findPrev')} disabled={!findTotal} onClick={() => moveFind(-1)}><Icon.ChevronUp size={14} /></IconButton>
+            <IconButton label={t('ai.chat.findNext')} disabled={!findTotal} onClick={() => moveFind(1)}><Icon.Down size={14} /></IconButton>
+            <IconButton label={t('ai.chat.findClose')} onClick={closeFind}><Icon.Close size={14} /></IconButton>
           </div>
         )}
         <LiveNote text={streamNote} />
@@ -1597,7 +1628,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
           <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} onToast={onToast}>
           <div className="ai-log-inner" ref={inner}>
             {/* 홈: 지난 대화가 더 있으면 맨 위에서 더 읽습니다(위로 올리면 저절로, 단추로도). */}
-            {older?.more && <div className="ai-older"><BusyButton className="btn sm text" busy={older.loading} busyText="불러오는 중" onClick={loadOlder}>이전 기록 더 보기</BusyButton></div>}
+            {older?.more && <div className="ai-older"><BusyButton className="btn sm text" busy={older.loading} busyText={t('report.history.loading')} onClick={loadOlder}>{t('ai.chat.older')}</BusyButton></div>}
             {blank && (loaded ? empty : skelShown && <MessageSkeleton className="ai-skel" widths={[64, 40, 82]} />)}
             <History entries={entries} flags={flags} api={api} channel={channel} folder={folder} working={working} source={source} onToast={onToast} onFlowOpen={channel?.flow ? flowOpen : undefined}
               onEditMine={ready ? editMine : undefined} onRetry={ready && lastMeEntry?.text && !lastMeEntry.handoff ? retry : undefined} rewinds={ready && api.rewind && !acp && !streaming ? rewinds : null} onRewind={askRewind} />
@@ -1606,7 +1637,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               <div className="ai-reply live">
                 <PartList parts={live.parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming />
                 {/* 아직 칸이 없고 조종 줄도 없을 때만: '지금 하는 일' 한 줄을 반짝 글씨로. 조종 줄이 있으면 그 줄이 이 글을 대신 보입니다(한 영역에 표시 하나). */}
-                {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><span className="part-label ai-shimmer">준비하는 중</span></div></div>}
+                {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><span className="part-label ai-shimmer">{t('ai.chat.preparing')}</span></div></div>}
               </div>
             )}
             {/* 진행 말풍선에 칸이 없는 승인 요청(진행 없이 묻는 일)도 여기서 승인할 수 있게 따로 보입니다(가운데 창을 띄우지 않으므로). */}
@@ -1617,20 +1648,20 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 진행 칸이 생기면 정지 글로 둬요(움직이는 표시는 위 진행 칸의 도는 도구 줄 하나). 예전에는 빈 진행 칸의 "준비하는 중"과
                 이 줄의 "처리하는 중"이 함께 보였어요(liveLine, 원칙 8절 '한 영역에는 표시 하나'). */}
             {activity && (
-              <div className="live-line"><span className="grow">{(() => { const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length); return <>{!l.shimmer && /기다리는 중/.test(l.text) && <Icon.Clock size={13} className="live-wait" />}{l.shimmer ? <span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span> : l.text}</>; })()}</span>
-                <Tip text="지금 하는 일을 멈춰요." kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />중지</BusyButton>}</Tip>
+              <div className="live-line"><span className="grow">{(() => { const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length); return <>{!l.shimmer && WAITING.test(l.text) && <Icon.Clock size={13} className="live-wait" />}{l.shimmer ? <span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span> : l.text}</>; })()}</span>
+                <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip>
               </div>
             )}
-            {queued.map((q) => <QueuedRequest key={q.id} q={q} running={activity?.label} onAction={queueAction} />)}
+            {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
           </div>
           </AgentFiles>
           </FindQuery.Provider>
         </div>
-        {newBelow && <button type="button" className="new-below" onClick={toBottom}><Icon.Down size={14} />새 내용</button>}
+        {newBelow && <button type="button" className="new-below" onClick={toBottom}><Icon.Down size={14} />{t('ai.chat.newBelow')}</button>}
         {rewindAsk && (
-          <ConfirmModal qkey={rewindAsk.e.id + (rewindAsk.conflict ? '-chat' : '')} busy={rewinding} title={rewindAsk.conflict ? `파일을 유지하고 기록만 되감을까요?\n${rewindAsk.conflict}` : '이 말부터 다시 할까요?\n그 아래 기록은 잊어요.'}
-            checkbox={rewindAsk.files ? `그 뒤에 고친 파일 ${rewindAsk.files}개도 되돌리기(명령으로 바꾼 파일은 빼고)${rewindAsk.legacy ? '. 이전 기록의 파일은 나중에 수정한 내용도 함께 되돌려요.' : ''}` : undefined}
-            rejectLabel="취소" approveLabel={rewindAsk.conflict ? '기록만 되감기' : '여기부터 다시'} onApprove={(checked) => doRewind(checked)} onReject={() => setRewindAsk(null)} />
+          <ConfirmModal qkey={rewindAsk.e.id + (rewindAsk.conflict ? '-chat' : '')} busy={rewinding} title={rewindAsk.conflict ? t('ai.chat.rewindKeep', { conflict: rewindAsk.conflict }) : t('ai.chat.rewindAsk')}
+            checkbox={rewindAsk.files ? t(rewindAsk.legacy ? 'ai.chat.rewindFilesLegacy' : 'ai.chat.rewindFiles', { n: rewindAsk.files }) : undefined}
+            rejectLabel={t('common.cancel')} approveLabel={rewindAsk.conflict ? t('ai.chat.rewindOnly') : t('ai.chat.rewindHereConfirm')} onApprove={(checked) => doRewind(checked)} onReject={() => setRewindAsk(null)} />
         )}
       </div>
       <div className="ai-composer-wrap" onKeyDown={(e) => { if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyF') { e.preventDefault(); e.stopPropagation(); openFind(); } }}>
@@ -1645,14 +1676,14 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         {askBox && AskBox && (
           <AskBox key={`${askBox.decision}:${askBox.text}`} initial={askBox.text} mode="question" roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:composer`} initialDecision={askBox.decision} members={channel.members}
             onCancel={() => { setAskBox(null); input.current?.focus(); }}
-            onSubmit={channel.onShare} onComplete={() => { setAskBox(null); onToast('질문을 보냈어요.'); }} />
+            onSubmit={channel.onShare} onComplete={() => { setAskBox(null); onToast(t('ai.chat.questionSent')); }} />
         )}
-        {suggestion && <button type="button" className="ai-sugg" onClick={() => { setText(suggestion); focusEnd(suggestion); }} title="Tab 이나 오른쪽 방향키로도 넣을 수 있어요"><span className="ai-sugg-l"><Icon.Sparkle size={12} />제안</span><span className="grow">{suggestion}</span><kbd>Tab</kbd></button>}
+        {suggestion && <button type="button" className="ai-sugg" onClick={() => { setText(suggestion); focusEnd(suggestion); }} title={t('ai.chat.suggTip')}><span className="ai-sugg-l"><Icon.Sparkle size={12} />{t('ai.chat.sugg')}</span><span className="grow">{suggestion}</span><kbd>Tab</kbd></button>}
         <div className="composer-wrap" {...(ready ? attach.dragProps : {})}>
           <div className={`composer${ready ? '' : ' disabled'}${attach.dragging ? ' dragging' : ''}${shellMode ? ' shell' : ''}`}>
             <DropHint attach={attach} />
             {slashOpen && (
-              <div className="mention-list slash-list ai-slash" id={slashListId} role="listbox" aria-label="명령">
+              <div className="mention-list slash-list ai-slash" id={slashListId} role="listbox" aria-label={t('ai.chat.commands')}>
                 {shown.map((c, i) => (
                   <React.Fragment key={`${c.group}:${c.kind}:${c.name}`}>
                     {(i === 0 || shown[i - 1].group !== c.group) && <div className="menu-label">{GROUP_LABEL[c.group]}</div>}
@@ -1664,15 +1695,15 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                     </button>
                   </React.Fragment>
                 ))}
-                {aiItems === null && <div className="menu-label">{aiLabelOf(ai)}에서 사용할 수 있는 명령을 확인하고 있어요.</div>}
-                <div className="mention-foot">Enter 선택 · Esc 닫기(입력한 내용은 그대로)</div>
+                {aiItems === null && <div className="menu-label">{t('ai.chat.commandsChecking', { name: aiLabelOf(ai) })}</div>}
+                <div className="mention-foot">{t('ai.chat.commandsFoot')}</div>
               </div>
             )}
             {histSearch && (
-              <div className="mention-list slash-list ai-history" role="dialog" aria-label="이전 요청 검색">
+              <div className="mention-list slash-list ai-history" role="dialog" aria-label={t('ai.chat.histSearch')}>
                 <div className="hist-search">
                   <Icon.Search size={14} />
-                  <input autoFocus value={histSearch.query} placeholder="이전 요청 검색" aria-label="이전 요청 검색"
+                  <input autoFocus value={histSearch.query} placeholder={t('ai.chat.histSearch')} aria-label={t('ai.chat.histSearch')}
                     onChange={(e) => setHistSearch({ query: e.target.value, pick: 0 })}
                     onBlur={() => setTimeout(() => setHistSearch(null), 120)}
                     onKeyDown={(e) => {
@@ -1685,21 +1716,21 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setHistSearch(null); input.current?.focus(); }
                     }} />
                 </div>
-                <div role="listbox" aria-label="이전 요청">
-                  {found.map((t, i) => (
-                    <button key={t} role="option" aria-selected={i === histSearch.pick % found.length} className={`mention-item slash-item${i === histSearch.pick % found.length ? ' on' : ''}`} title={t}
+                <div role="listbox" aria-label={t('ai.chat.hist')}>
+                  {found.map((hit, i) => (
+                    <button key={hit} role="option" aria-selected={i === histSearch.pick % found.length} className={`mention-item slash-item${i === histSearch.pick % found.length ? ' on' : ''}`} title={hit}
                       ref={i === histSearch.pick % found.length ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-                      onMouseEnter={() => setHistSearch({ ...histSearch, pick: i })} onMouseDown={(e) => { e.preventDefault(); pickFound(t); }}>
-                      <Icon.Clock size={14} /><span className="slash-name hist-text">{t}</span>
+                      onMouseEnter={() => setHistSearch({ ...histSearch, pick: i })} onMouseDown={(e) => { e.preventDefault(); pickFound(hit); }}>
+                      <Icon.Clock size={14} /><span className="slash-name hist-text">{hit}</span>
                     </button>
                   ))}
                 </div>
-                {!found.length && <div className="menu-label">{histSearch.query ? '맞는 요청이 없어요.' : '아직 보낸 요청이 없어요.'}</div>}
-                <div className="mention-foot">Enter 넣기 · ⌃R 다음 · Esc 닫기</div>
+                {!found.length && <div className="menu-label">{t(histSearch.query ? 'ai.chat.histNoMatch' : 'ai.chat.histNone')}</div>}
+                <div className="mention-foot">{t('ai.chat.histFoot')}</div>
               </div>
             )}
             {mentionOpen && (
-              <div className="mention-list slash-list ai-mention" id={mentionListId} role="listbox" aria-label="파일과 폴더">
+              <div className="mention-list slash-list ai-mention" id={mentionListId} role="listbox" aria-label={t('ai.chat.files')}>
                 {mentionShown.map((m, i) => (
                   <button key={m.path} role="option" id={`${mentionListId}-${i}`} tabIndex={-1} aria-selected={i === pick} className={`mention-item slash-item${i === pick ? ' on' : ''}`} title={m.path}
                     ref={i === pick ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
@@ -1709,25 +1740,25 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                     {m.root && m.path !== m.show && <span className="slash-desc">{m.root}</span>}
                   </button>
                 ))}
-                {mentionItems === null && <div className="menu-label">파일을 찾고 있어요.</div>}
-                {mentionItems !== null && !mentionShown.length && <div className="menu-label">{mention.query ? '맞는 파일이나 폴더가 없어요.' : '이 작업의 폴더에서 찾을 파일이 없어요.'}</div>}
-                <div className="mention-foot">Enter 선택 · Esc 닫기 · 선택한 경로가 요청에 들어가요</div>
+                {mentionItems === null && <div className="menu-label">{t('ai.chat.filesSearching')}</div>}
+                {mentionItems !== null && !mentionShown.length && <div className="menu-label">{t(mention.query ? 'ai.chat.filesNoMatch' : 'ai.chat.filesNone')}</div>}
+                <div className="mention-foot">{t('ai.chat.filesFoot')}</div>
               </div>
             )}
             {quotes.length > 0 && (
               <div className="composer-quotes">
-                <QuoteFold quotes={quotes} label={`선택한 메시지 ${quotes.length}개를 함께 보내요`} onRemove={(id) => setQuotes(quotes.filter((q) => q.id !== id))} onClear={() => setQuotes([])} />
+                <QuoteFold quotes={quotes} label={t('ai.chat.quotesWith', { n: quotes.length })} onRemove={(id) => setQuotes(quotes.filter((q) => q.id !== id))} onClear={() => setQuotes([])} />
               </div>
             )}
             <AttachChips attach={attach} onToast={onToast} />
             {/* 다음 요청 제안(#18, Claude prompt_suggestion): 빈 입력칸의 안내 글로 보이고, Tab 이나 → 를 누르면 그 글이 입력칸에 채워져요(보내지는 않음, Claude 처럼) */}
-            <AutoTextarea ref={input} list={!shellMode} className="composer-input" aria-label={shellMode ? '실행할 명령' : '보낼 요청'}
+            <AutoTextarea ref={input} list={!shellMode} className="composer-input" aria-label={shellMode ? t('ai.chat.shellInput') : t('ai.chat.requestInput')}
               role="combobox" aria-autocomplete="list" aria-expanded={slashOpen || mentionOpen}
               aria-controls={slashOpen ? slashListId : mentionOpen ? mentionListId : undefined}
               aria-activedescendant={slashOpen && shown.length ? `${slashListId}-${Math.min(pick, shown.length - 1)}` : mentionOpen && mentionShown.length ? `${mentionListId}-${Math.min(pick, mentionShown.length - 1)}` : undefined}
               value={text} disabled={!ready} min={24} max={200}
-              placeholder={ready ? (shellMode ? SHELL_PLACEHOLDER : working ? queueHint : idleText) : offText}
-              aria-description={suggestion ? `제안: ${suggestion}. Tab 이나 오른쪽 방향키를 누르면 입력돼요.` : undefined}
+              placeholder={ready ? (shellMode ? shellPlaceholder() : working ? queueHint : (idleText ?? t('ai.chat.idle'))) : (offText ?? t('ai.chat.off'))}
+              aria-description={suggestion ? t('ai.chat.suggDesc', { text: suggestion }) : undefined}
               onPaste={attach.onPaste}
               onChange={(e) => {
                 // "/질문 " 처럼 ohabout 단축어를 다 치고 띄어 쓰면 바로 질문 상자를 엽니다(Esc 로 닫은 뒤에는 글자로 둠). 채널에서만 있는 단축어입니다.
@@ -1773,15 +1804,15 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 else void send(how);
               }} />
             <div className="composer-row">
-              {shellMode ? <span className="composer-note shell-note">! 셸 모드</span> : <AttachButton attach={attach} disabled={!ready} onDone={() => input.current?.focus()} />}
+              {shellMode ? <span className="composer-note shell-note">{t('ai.chat.shellMode')}</span> : <AttachButton attach={attach} disabled={!ready} onDone={() => input.current?.focus()} />}
               {/* ACP 대화도 같은 줄: 첨부 · 모델 · 승인 방식 · (에이전트 모드) … 컨텍스트 링 · 보내기 */}
               {(() => {
                 const meter = <AiMeter key={`${scopeKey}:${ai}`} inline ai={ai} busy={working} warnAt={usageWarnAt} openReq={meterReq} scope={api.scope || null} context={ring} onNotice={setLimitNote} onSaving={setOptionsSaving}
-                  middle={attach.error ? <span className="composer-note warn grow">{attach.error}</span> : optionsSaving ? <span className="composer-note grow" role="status">모델·승인 방식 설정을 저장하고 있어요.</span> : <span className="grow" />}
+                  middle={attach.error ? <span className="composer-note warn grow">{attach.error}</span> : optionsSaving ? <span className="composer-note grow" role="status">{t('ai.chat.optionsSaving')}</span> : <span className="grow" />}
                 onToast={onToast} />;
-                return optsEl ? <>{createPortal(React.cloneElement(meter, { middle: null }), optsEl)}<span className="composer-hint grow"><kbd>↵</kbd> 보내기 · <kbd>⇧</kbd><kbd>↵</kbd> 줄바꿈</span></> : meter;
+                return optsEl ? <>{createPortal(React.cloneElement(meter, { middle: null }), optsEl)}<span className="composer-hint grow"><kbd>↵</kbd> {t('ai.chat.hintSend')} · <kbd>⇧</kbd><kbd>↵</kbd> {t('ai.chat.hintNewline')}</span></> : meter;
               })()}
-              <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? '명령 실행' : working ? '지금 이어서 보내기' : '보내기'} title={shellMode ? (working ? '지금 하는 일이 끝난 뒤 실행해요.' : undefined) : working ? '지금 하는 일에 이어서 보내요. Enter로 보내면 대기열에 들어가요.' : undefined} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
+              <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t('ai.chat.sendNow') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t('ai.chat.sendNowTip') : undefined} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
             </div>
           </div>
         </div>

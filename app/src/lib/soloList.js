@@ -3,13 +3,17 @@
 // 한 줄의 모양은 메인 프로세스(electron/soloSessions.mjs 의 sessionRows)가 준 것: { key, ai, id, name, cwd, at, channel?, busy?, elsewhere?, fresh?, archived?, home?, homeOk?, locked? }
 // 거르기와 범위 계산은 메인 프로세스와 같은 함수(electron/soloRange.mjs)를 씁니다.
 import { filterSessions, historyAgent, scopeRows, SCOPE_EXCEPT_MAX } from '../../electron/soloRange.mjs';
-import { aiLabelOf, agentLabel, aiCheckLabel, subjectJosa } from './format.js';
+import { aiLabelOf, agentLabel, aiCheckLabel, num } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 import { CHAT_PLATFORM_IDS, isAcpPlatform } from '../../electron/agentPlatforms.mjs';
 
 import { sessionRoomOf as channelName } from '../../core/workspaceText.mjs';
-import { thatRoom } from '../../core/roomTerms.mjs';
+import { roomKind, thatRoom } from '../../core/roomTerms.mjs';
 
 export { filterSessions, historyAgent, scopeRows };
+
+// 채널·다이렉트 메시지에 묶인 작업의 자리 글 자료: 한국어는 이름 구절(name)을, 영어는 제목·종류로 문장을 꾸며요.
+const whereOf = (ch) => ({ name: channelName(ch), title: String(ch?.title || '').trim(), kind: roomKind(ch?.dm) || '' });
 
 export function agentHistoryItems(rows, { group = 'recent', closed = new Set(), archOpen = new Set(), all = false, now = 0 } = {}) {
   const ordered = [...rows].sort((a, b) => (b.at || 0) - (a.at || 0) || a.key.localeCompare(b.key));
@@ -114,21 +118,21 @@ export function listItems(groups, { closed = new Set(), more = new Set(), select
 
 /** 날짜 구분(이 Mac 의 시각 기준): 오늘·어제·이번 주(월요일부터)·그 전. 시각을 모르면 그 전. */
 export function dayBucket(at, now = Date.now()) {
-  if (!at) return '그 전';
+  if (!at) return t('solo.day.earlier');
   const d0 = new Date(now);
   d0.setHours(0, 0, 0, 0);
   const today = d0.getTime();
-  if (at >= today) return '오늘';
-  if (at >= today - 864e5) return '어제';
+  if (at >= today) return t('common.today');
+  if (at >= today - 864e5) return t('common.yesterday');
   const monday = today - ((d0.getDay() + 6) % 7) * 864e5;
-  if (at >= monday) return '이번 주';
-  return '그 전';
+  if (at >= monday) return t('solo.day.thisWeek');
+  return t('solo.day.earlier');
 }
 
 // 목록에 줄이 생기는 플랫폼(정해 둔 순서): Claude·Codex 와 ACP 로 붙는 플랫폼. 터미널로만 여는 플랫폼은 세션 줄이 없습니다.
 export const AIS = CHAT_PLATFORM_IDS;
 /** 플랫폼 기능 차이로 할 수 없는 항목의 까닭(모든 화면이 같은 말) */
-export const UNSUPPORTED = '이 에이전트는 지원하지 않아요.';
+export const unsupportedText = () => t('solo.unsupported');
 
 /**
  * 탭에 맞춘 줄 목록. 개별 탭은 해당 플랫폼의 폴더 묶음을, 전체 탭은 플랫폼별로 나눠
@@ -191,10 +195,10 @@ export function navTarget({ key, index, count, kind, open = false, groupIndex = 
 }
 
 /** 세션 줄의 이름: 없으면 새 세션은 '새 세션', 그 밖은 '이름 없는 세션'. */
-export const sessionName = (row) => String(row?.name || '').trim() || (row?.fresh ? '새 작업' : '이름 없는 작업');
+export const sessionName = (row) => String(row?.name || '').trim() || (row?.fresh ? t('solo.newTask') : t('solo.unnamedTask'));
 
 /** "다른 앱에서 열림" 꼬리표의 말풍선(늘 같은 설명). */
-export const ELSEWHERE_TIP = 'Claude Code에서 쓰고 있는 작업이에요.';
+export const elsewhereTip = () => t('solo.elsewhereTip');
 
 /**
  * 세션 줄의 꼬리표(이름 아래 한 줄, 넘치면 다음 줄로). 세션마다 다른 사실만 둡니다: 채널(채널 이름만, 앞에 아이콘)·다른 앱에서 열림·쓸 수 없는 폴더.
@@ -206,31 +210,31 @@ export function rowTags(row, { compact = false, folder = { name: '', path: '' } 
   const r = row || {};
   const out = [];
   if (compact) {
-    if (r.home) out.push({ kind: 'home', text: '홈 폴더', tip: folder.path, warn: true });
-    else out.push({ kind: 'folder', text: folder.name || '폴더를 알 수 없음', tip: folder.path });
+    if (r.home) out.push({ kind: 'home', text: t('solo.homeFolder'), tip: folder.path, warn: true });
+    else out.push({ kind: 'folder', text: folder.name || t('solo.unknownFolder'), tip: folder.path });
   }
   if (r.channel) {
-    const title = String(r.channel.title || '').trim() || '이름 없는 작업';
-    out.push({ kind: 'channel', text: title, label: `‘${title}’ 작업` });
+    const title = String(r.channel.title || '').trim() || t('solo.unnamedTask');
+    out.push({ kind: 'channel', text: title, label: t('solo.tag.taskLabel', { title }) });
   }
   // 다른 앱에서 열림은 경고가 아니라 상태 알림이라 중립 회색 칩이에요(주황은 내 차례·쓸 수 없는 폴더처럼 할 일이 있을 때만).
-  if (r.elsewhere) out.push({ kind: 'elsewhere', text: '다른 앱에서 열림', tip: ELSEWHERE_TIP });
-  if (r.locked) out.push({ kind: 'locked', text: '사용할 수 없는 폴더', warn: true });
+  if (r.elsewhere) out.push({ kind: 'elsewhere', text: t('solo.tag.elsewhere'), tip: elsewhereTip() });
+  if (r.locked) out.push({ kind: 'locked', text: t('solo.tag.locked'), warn: true });
   return out;
 }
 
 /** 폴더 묶음 머리의 꼬리표: 그 폴더가 홈 폴더 전체면 '홈 폴더' 한 번(묶음 안 줄에는 되풀이하지 않음). */
 export function groupTags(group) {
-  return (group?.rows || []).some((r) => r.home) ? [{ kind: 'home', text: '홈 폴더', warn: true }] : [];
+  return (group?.rows || []).some((r) => r.home) ? [{ kind: 'home', text: t('solo.homeFolder'), warn: true }] : [];
 }
 
-/** 세션 줄의 도움말(마우스를 올렸을 때): 채널에 묶인 세션, 일하는 중. 다른 앱에서 열림은 꼬리표의 말풍선(ELSEWHERE_TIP)이 알려 줍니다. */
+/** 세션 줄의 도움말(마우스를 올렸을 때): 채널에 묶인 세션, 일하는 중. 다른 앱에서 열림은 꼬리표의 말풍선(elsewhereTip)이 알려 줍니다. */
 export function sessionNote(row) {
   // 작업 공간 세션(channel.workspace)은 여기서 이어 가요(서비스 봇 v2 PR 7). 옮기지 않은 옛 방 세션만 채널로 보내요.
-  if (row?.channel?.workspace) return `${channelName(row.channel)} 작업 공간이에요. 누르면 여기서 이어 가요. ${thatRoom(row.channel.dm, '의')} 작업 공간 패널과 같은 기록이에요.`;
-  if (row?.channel) return `${channelName(row.channel)} 작업 공간에서 사용 중이에요. 누르면 ${thatRoom(row.channel.dm, '의')} 작업 공간으로 가요.`;
-  if (row?.busy) return '에이전트가 일하고 있어요.';
-  if (row?.elsewhere) return 'Claude Code에서도 열려 있어 작업이 엉킬 수 있어요.';
+  if (row?.channel?.workspace) return t('solo.note.workspace', { ...whereOf(row.channel), room: thatRoom(row.channel.dm, '의', t) }); // hangul-ok: phase 4.4 (core josa argument)
+  if (row?.channel) return t('solo.note.channel', { ...whereOf(row.channel), room: thatRoom(row.channel.dm, '의', t) }); // hangul-ok: phase 4.4 (core josa argument)
+  if (row?.busy) return t('solo.note.busy');
+  if (row?.elsewhere) return t('solo.note.elsewhere');
   return '';
 }
 
@@ -250,16 +254,14 @@ export function agentChoices(check, rows = [], selected = '') {
 }
 
 export function listSummary(total, shown, partial) {
-  if (!total) return partial ? '작업을 불러오는 중' : '';
-  const n = shown === total ? `작업 ${total.toLocaleString('ko-KR')}개` : `작업 ${total.toLocaleString('ko-KR')}개 가운데 ${shown.toLocaleString('ko-KR')}개`;
-  return partial ? `${n} · 나머지를 불러오는 중` : n;
+  if (!total) return partial ? t('solo.summary.loading') : '';
+  const text = shown === total ? t('solo.summary.all', { n: total }) : t('solo.summary.some', { total, shown });
+  return partial ? t('solo.summary.partial', { text }) : text;
 }
 
 // ---------- 보관·삭제와 선택 모드
 
-const n = (x) => Number(x || 0).toLocaleString('ko-KR');
-const VERB = { archive: '보관', unarchive: '보관 해제', delete: '삭제' };
-const DONE = { archive: '보관했어요', unarchive: '보관 해제했어요', delete: '삭제했어요' };
+const verbOf = (action) => t(`solo.verb.${action}`);
 
 /**
  * 이 세션을 그 동작으로 정리할 수 없는 까닭(할 수 있으면 ''). 채널에 묶인 세션은 모든 동작을 막고,
@@ -267,12 +269,12 @@ const DONE = { archive: '보관했어요', unarchive: '보관 해제했어요', 
  * 일하는 중은 막지 않습니다: Claude·Codex 앱처럼 확인 창에서 알리고 하던 일을 멈춘 뒤 정리합니다(manageAsk·deleteAsk).
  */
 export function manageBlock(row, { action = 'delete' } = {}) {
-  if (!row) return '작업을 찾지 못했어요.';
-  if (row.channel) return `${channelName(row.channel)} 작업 공간에서 사용 중이에요.`;
-  if (row.elsewhere && action === 'delete') return ELSEWHERE_BLOCK;
+  if (!row) return t('solo.block.missing');
+  if (row.channel) return t('solo.block.channel', whereOf(row.channel));
+  if (row.elsewhere && action === 'delete') return elsewhereBlock();
   return '';
 }
-export const ELSEWHERE_BLOCK = '다른 앱(Claude 앱·Claude Code)에서 열려 있어요. 그 앱에서 닫은 뒤 삭제해 주세요.';
+export const elsewhereBlock = () => t('solo.block.elsewhere');
 
 /** 선택 모드에서 고를 수 있는 세션인지: 채널에 묶인 세션은 고르지 않습니다(다른 앱에서 열린 세션은 골라서 보관할 수 있고, 삭제할 때 건너뜀). */
 export const pickBlock = (row) => manageBlock(row, { action: 'archive' });
@@ -352,35 +354,35 @@ export function pickRequest(state, scope, rows, max) {
  */
 // beside: 목록 줄 메뉴에서 '옆에 나란히 열기'(한 작업 공간)를 보일지. 방에 묶인 대화·보관한 대화는 빼요.
 export function sessionMenuItems(target, { resume = null, working = false, job = false, picking = false, beside = false } = {}) {
-  const t = target || {};
-  const channel = t.channel ? `${channelName(t.channel)} 작업 공간에서 사용 중이에요.` : '';
-  const unsent = !t.has ? '아직 보내지 않은 새 작업이에요.' : '';
-  const busy = working || t.busy ? '에이전트가 일하는 중이에요.' : '';
-  const jobWhy = job ? '다른 작업을 정리하는 중이에요.' : '';
+  const tg = target || {};
+  const channel = tg.channel ? t('solo.block.channel', whereOf(tg.channel)) : '';
+  const unsent = !tg.has ? t('solo.menu.unsent') : '';
+  const busy = working || tg.busy ? t('solo.menu.busy') : '';
+  const jobWhy = job ? t('solo.menu.job') : '';
   // 다른 곳에서 열기 판정의 까닭은 첫 문장만(짧게)
   const far = !resume ? '' : !resume.ok ? String(resume.reason || '').split(/(?<=[.?!])\s/)[0] : '';
   const resumeWhy = channel || unsent || far;
   // ACP 대화(Kiro·Cursor 등): 갈래·다른 곳에서 열기(터미널·이어 가는 명령)는 ACP 표준에 그 요청이 없어 할 수 없어요.
   // 항목을 숨기지 않고 흐리게 두고 까닭("이 에이전트는 지원하지 않아요")을 보여요(모든 플랫폼이 같은 메뉴, docs/ACP.md 플랫폼 동등성).
-  const acp = isAcpPlatform(t.ai);
-  const noAcp = acp ? UNSUPPORTED : '';
+  const acp = isAcpPlatform(tg.ai);
+  const noAcp = acp ? unsupportedText() : '';
   const items = [
-    ...(beside && !t.channel && !t.archived ? [{ id: 'beside', label: '옆에 나란히 열기', why: '' }, { sep: true }] : []),
-    ...(!t.channel && !t.archived ? [{ id: 'pin', label: t.pinned ? '작업 고정 해제' : '작업 고정', why: '' }] : []),
-    ...(t.unreadReply && !t.channel ? [{ id: 'read', label: '읽음으로 표시', why: '' }] : []),
-    { id: 'rename', label: '이름 바꾸기', why: channel },
-    { id: 'fork', label: '작업 분기', why: noAcp || channel || unsent || busy },
-    { id: 'export', label: '작업 내보내기', why: channel || (t.hasLocalTranscript ? '' : unsent) },
-    ...(t.ai === 'claude' ? [{ id: 'desktop', label: 'Claude 앱에서 열기', why: resumeWhy || (resume?.busy ? busy || (typeof resume.busy === 'string' ? resume.busy : '에이전트가 일하는 중이에요.') : ''), wait: !resume }] : []),
-    { id: 'open', label: '터미널에서 열기', why: noAcp || resumeWhy, wait: !acp && !resume },
-    { id: 'copy', label: '이어 가는 명령 복사', why: noAcp || resumeWhy, wait: !acp && !resume },
+    ...(beside && !tg.channel && !tg.archived ? [{ id: 'beside', label: t('solo.menu.beside'), why: '' }, { sep: true }] : []),
+    ...(!tg.channel && !tg.archived ? [{ id: 'pin', label: tg.pinned ? t('solo.menu.unpin') : t('solo.menu.pin'), why: '' }] : []),
+    ...(tg.unreadReply && !tg.channel ? [{ id: 'read', label: t('solo.menu.markRead'), why: '' }] : []),
+    { id: 'rename', label: t('solo.menu.rename'), why: channel },
+    { id: 'fork', label: t('solo.menu.fork'), why: noAcp || channel || unsent || busy },
+    { id: 'export', label: t('solo.menu.export'), why: channel || (tg.hasLocalTranscript ? '' : unsent) },
+    ...(tg.ai === 'claude' ? [{ id: 'desktop', label: t('solo.menu.desktop'), why: resumeWhy || (resume?.busy ? busy || (typeof resume.busy === 'string' ? resume.busy : t('solo.menu.busy')) : ''), wait: !resume }] : []),
+    { id: 'open', label: t('solo.menu.terminal'), why: noAcp || resumeWhy, wait: !acp && !resume },
+    { id: 'copy', label: t('solo.menu.copyCommand'), why: noAcp || resumeWhy, wait: !acp && !resume },
     { sep: true },
-    ...(picking ? [] : [{ id: 'pick', label: '선택', why: '' }]),
-    t.archived
-      ? { id: 'unarchive', label: '보관 해제', why: channel || jobWhy }
-      : { id: 'archive', label: '보관', why: channel || unsent || jobWhy },
+    ...(picking ? [] : [{ id: 'pick', label: t('ui.select'), why: '' }]),
+    tg.archived
+      ? { id: 'unarchive', label: t('solo.verb.unarchiveLabel'), why: channel || jobWhy }
+      : { id: 'archive', label: t('solo.verb.archiveLabel'), why: channel || unsent || jobWhy },
     { sep: true },
-    { id: 'delete', label: '삭제', danger: true, why: channel || (t.elsewhere ? '다른 앱에서 열려 있어 삭제할 수 없어요.' : '') || jobWhy },
+    { id: 'delete', label: t('common.delete'), danger: true, why: channel || (tg.elsewhere ? t('solo.menu.noDeleteElsewhere') : '') || jobWhy },
   ].map((x) => (x.sep ? x : { ...x, disabled: !!x.why || !!x.wait }));
   // 막힌 까닭: 같은 까닭은 한 번만, 한 문장씩(어느 항목이 막혔는지는 흐린 항목이 보여 줌)
   const notes = [...new Set(items.filter((x) => !x.sep && x.why).map((x) => (/[.?!]$/.test(x.why) ? x.why : `${x.why}.`)))];
@@ -390,7 +392,7 @@ export function sessionMenuItems(target, { resume = null, working = false, job =
 /** 플랫폼별 개수 글: "Claude 세션 3개" · "Claude 세션 3개·Codex 세션 2개" */
 export function countText(rows) {
   const by = AIS.map((ai) => [ai, (rows || []).filter((r) => r.ai === ai).length]).filter(([, c]) => c > 0);
-  return by.map(([ai, c]) => `${aiLabelOf(ai) || ai} 작업 ${n(c)}개`).join('·') || '작업 0개';
+  return by.map(([ai, c]) => t('solo.count.item', { label: aiLabelOf(ai) || ai, n: c })).join(t('solo.count.join')) || t('solo.count.none');
 }
 
 /**
@@ -399,11 +401,12 @@ export function countText(rows) {
  */
 export function manageAsk(action, rows, { name = '', busy = 0 } = {}) {
   const list = rows || [];
-  const q = name && list.length === 1 ? `‘${name}’ 작업을 ${VERB[action]}할까요?` : `작업 ${n(list.length)}개를 ${VERB[action]}할까요?`;
+  const verb = verbOf(action);
+  const q = name && list.length === 1 ? t('solo.ask.one', { name, verb }) : t('solo.ask.many', { n: list.length, verb });
   // Claude 는 플랫폼에 보관 기능이 없어 ohabout 목록에서만 숨깁니다(Claude 앱·Claude Code 목록에는 그대로 남음).
-  const sub = action === 'delete' ? '되돌릴 수 없어요.' : action === 'archive' ? (list.some((r) => r?.ai === 'claude') ? 'Claude 작업은 이 목록에서만 숨겨요.' : '보관된 작업에서 꺼낼 수 있어요.') : '';
+  const sub = action === 'delete' ? t('solo.ask.subDelete') : action === 'archive' ? (list.some((r) => r?.ai === 'claude') ? t('solo.ask.subClaude') : t('solo.ask.subArchive')) : '';
   // 일하는 중인 세션은 Claude·Codex 앱처럼 하던 일을 멈추고 정리합니다(건너뛰지 않음).
-  const working = busy <= 0 ? '' : list.length === 1 ? `지금 일하는 중이라 하던 일을 멈추고 ${VERB[action]}해요.` : `${n(busy)}개는 일하는 중이라 하던 일을 멈추고 ${VERB[action]}해요.`;
+  const working = busy <= 0 ? '' : list.length === 1 ? t('solo.ask.workingOne', { verb }) : t('solo.ask.workingMany', { n: busy, verb });
   return [q, sub, working].filter(Boolean).join(' ');
 }
 
@@ -413,17 +416,17 @@ export function manageResult(res, { claude = false } = {}) {
   const { channel = 0, busy = 0, elsewhere = 0, fresh = 0, unavailable = 0 } = res.skipped || {};
   // 하나만 정리했는데 건너뛰었으면 "0개를 삭제했어요." 대신 까닭만 알립니다.
   const one = res.total === 1 && !res.ok && !res.failed;
-  const parts = one ? [] : [`${n(res.ok)}개를 ${DONE[res.action]}.`];
-  if (res.stopped) parts.push(`중지해서 ${n(res.total - res.done)}개는 남았어요.`);
-  const skip = (count, why) => { if (Number(count) > 0) parts.push(one ? `${why}이라 ${VERB[res.action]}하지 못했어요.` : `${n(count)}개는 ${why}이라 건너뛰었어요.`); };
-  skip(channel, '채널이나 다이렉트 메시지에서 사용하는 작업');
-  skip(elsewhere, '다른 앱(Claude 앱·Claude Code)에서 열려 있는 작업');
-  skip(busy, '하던 일이 멈추지 않는 작업');
-  skip(fresh, '아직 보내지 않은 새 작업');
-  skip(unavailable, '이 Mac에서 그 에이전트를 사용할 수 없는 상태');
-  if (claude && res.action === 'archive' && res.ok > 0) parts.push('Claude 작업은 Claude 앱 목록에 그대로 있어요.');
+  const parts = one ? [] : [t(`solo.result.done.${res.action}`, { n: res.ok })];
+  if (res.stopped) parts.push(t('solo.result.stopped', { n: res.total - res.done }));
+  const skip = (count, why) => { if (Number(count) > 0) parts.push(one ? t(`solo.result.skipOne.${why}`, { verb: verbOf(res.action) }) : t(`solo.result.skipMany.${why}`, { n: count })); };
+  skip(channel, 'channel');
+  skip(elsewhere, 'elsewhere');
+  skip(busy, 'busy');
+  skip(fresh, 'fresh');
+  skip(unavailable, 'unavailable');
+  if (claude && res.action === 'archive' && res.ok > 0) parts.push(t('solo.result.claudeKept'));
   const reason = String(res.reason || '').trim().split(/(?<=[.?!])\s/)[0];
-  if (res.failed) parts.push(`${n(res.failed)}개는 하지 못했어요.${reason ? ` ${/[.?!]$/.test(reason) ? reason : `${reason}.`}` : ''}`);
+  if (res.failed) parts.push(`${t('solo.result.failed', { n: res.failed })}${reason ? ` ${/[.?!]$/.test(reason) ? reason : `${reason}.`}` : ''}`);
   return { text: parts.join(' '), kind: res.failed ? 'error' : '' };
 }
 
@@ -445,7 +448,8 @@ export function waitKind(req) {
   if (req?.form) return 'form';
   return 'approval';
 }
-export const WAIT_TIP = { approval: '승인을 기다려요', question: '질문에 답을 기다려요', plan: '계획 확인을 기다려요', form: '입력을 기다려요' };
+/** 기다리는 요청 종류의 말풍선(모르는 종류는 승인). */
+export const waitTip = (kind) => t(`solo.wait.${['question', 'plan', 'form'].includes(kind) ? kind : 'approval'}`);
 
 /** 홈 세션의 기다리는 요청 → Map(세션 키 → 먼저 온 요청의 종류). 채널(숫자 roomId)의 요청은 뺍니다. */
 export function waitingSessions(approvals = []) {
@@ -460,19 +464,19 @@ export function waitingSessions(approvals = []) {
 // 이름은 설정 › 에이전트 연결과 같은 이름(agentLabel)이에요. 두 앱의 승인·알림 주어를 같게 맞췄어요.
 export function agentSubject(ai) {
   const agent = agentLabel(ai);
-  return agent ? `${agent}${subjectJosa(agent)}` : '에이전트가';
+  return t('solo.agentSubject', { agent });
 }
 
 // 에이전트 대화의 답 알림: "Cursor가 ‘로그인 버그 고치기’에 답했어요." 대화 이름을 모르면 "Cursor가 답했어요."
 export function agentAnsweredText(ai, name) {
   const title = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-  return `${agentSubject(ai)} ${title ? `‘${title}’에 ` : ''}답했어요.`;
+  return t(title ? 'solo.agentAnswered' : 'solo.agentAnsweredNoTitle', { subject: agentSubject(ai), title });
 }
 
 /** 오류 글을 말풍선에 넣을 한 줄로: 첫 줄만, 앞의 "작업을 끝내지 못했어요."는 빼고, 길면 80자에서 자름. */
 export function failNote(message) {
   const line = String(message || '').split('\n').map((s) => s.trim()).find(Boolean) || '';
-  const body = line.replace(/^작업을 끝내지 못했어요\.\s*/, '') || line;
+  const body = line.replace(/^작업을 끝내지 못했어요\.\s*/, '') || line; // hangul-ok: phase 4 (main process error text is still Korean)
   return body.length > 80 ? `${body.slice(0, 79)}…` : body;
 }
 
@@ -481,10 +485,10 @@ export function failNote(message) {
  * wait: waitKind 값(기다리는 요청이 있으면), busy: 일하는 중, failed: 마지막 차례가 오류로 끝난 까닭(한 줄), unread: 새 답변
  */
 export function sessionStatus({ wait = '', busy = false, failed = '', unread = false } = {}) {
-  if (wait) return { state: 'turn', tip: WAIT_TIP[wait] || WAIT_TIP.approval };
-  if (busy) return { state: 'busy', tip: '일하는 중' };
-  if (failed) return { state: 'failed', tip: `멈췄어요: ${failNote(failed)}` };
-  if (unread) return { state: 'done', tip: '새 답변' };
+  if (wait) return { state: 'turn', tip: waitTip(wait) };
+  if (busy) return { state: 'busy', tip: t('solo.status.busy') };
+  if (failed) return { state: 'failed', tip: t('solo.status.failed', { note: failNote(failed) }) };
+  if (unread) return { state: 'done', tip: t('solo.status.unread') };
   return { state: '', tip: '' };
 }
 

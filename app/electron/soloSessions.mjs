@@ -13,6 +13,7 @@ import { sessionImageData, PAGE_IMAGE_CHARS } from './sessionImages.mjs';
 import { showTool, finishTool, claudeResultStatus, claudeAnswers } from './ai/claude.mjs';
 import { showCodexEvent } from './ai/codex.mjs';
 import { clipName, normSessionId, parseSolo, soloKey } from './soloScope.mjs';
+import { t as tr } from '../core/i18n/index.mjs';
 
 // 한 줄로 펴고 max 글자 안으로(넘치면 띄어쓰기에서 끊고 "…")
 const one = (text, max = 80) => clipName(String(text ?? '').replace(/\s+/g, ' ').trim(), max);
@@ -253,7 +254,7 @@ export function claudeHistory(messages, { cutAt = 0 } = {}) {
       const raw = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
       if (STOPPED.test(raw.trim())) {
         reply.close(out, turnRef ? { turnRef } : {});
-        out.push({ id: `h-${m.uuid}`, type: 'error', stopped: true, text: '작업을 멈췄어요.', ...(when ? { at: when } : {}), history: true, turnRef });
+        out.push({ id: `h-${m.uuid}`, type: 'error', stopped: true, text: tr('main.soloSessions.taskStopped'), ...(when ? { at: when } : {}), history: true, turnRef });
         continue;
       }
       const text = claudeUserText(raw);
@@ -320,8 +321,8 @@ export function codexHistory(turns, { cutAt = 0, cwd = '', onImage } = {}) {
       showCodexEvent(feed, 'item/completed', { item: it }, { cwd, fileChanges, stopping: () => t.status === 'interrupted' });
     }
     close();
-    if (t.status === 'interrupted') out.push({ id: `h-${t.id}-stop`, type: 'error', stopped: true, text: '작업을 멈췄어요.', ...(when ? { at: when } : {}), history: true, turnRef: t.id });
-    else if (t.status === 'failed') out.push({ id: `h-${t.id}-fail`, type: 'error', text: `작업을 끝내지 못했어요.${t.error?.message ? ` ${one(t.error.message, 300)}` : ''}`, ...(when ? { at: when } : {}), history: true, turnRef: t.id });
+    if (t.status === 'interrupted') out.push({ id: `h-${t.id}-stop`, type: 'error', stopped: true, text: tr('main.soloSessions.taskStopped'), ...(when ? { at: when } : {}), history: true, turnRef: t.id });
+    else if (t.status === 'failed') out.push({ id: `h-${t.id}-fail`, type: 'error', text: tr('main.soloSessions.taskDidntFinish', { detail: t.error?.message ? ` ${one(t.error.message, 300)}` : '' }), ...(when ? { at: when } : {}), history: true, turnRef: t.id });
   }
   return out;
 }
@@ -436,7 +437,7 @@ export class SessionSource {
     await Promise.all(['claude', 'codex'].map((ai) => {
       if (!this.connected(ai) || !this.available(ai)) { this.rows[ai] = []; if (ai === 'codex') this.rows.codexArchived = []; this.errors[ai] = ''; return null; }
       this.loading[ai] ||= (ai === 'claude' ? this.loadClaude(force) : this.loadCodex())
-        .then(() => { this.errors[ai] = ''; }, (e) => { this.errors[ai] = String(e?.message || e || '목록을 읽지 못했어요.').slice(0, 300); })
+        .then(() => { this.errors[ai] = ''; }, (e) => { this.errors[ai] = String(e?.message || e || tr('main.soloSessions.couldntReadList')).slice(0, 300); })
         .finally(() => { this.loading[ai] = null; });
       return this.loading[ai];
     }));

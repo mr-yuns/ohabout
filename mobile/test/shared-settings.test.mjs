@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -26,7 +27,7 @@ test('기기 사본: 읽을 때 값을 정리하고 올리지 못한 키(dirty)�
     // gameReferee 는 옛 앱이 읽는 게임 심판 허용(기본 켜짐). 사본에 없으면 기본값.
     // bot 은 "다른 사람이 내 봇 부르기" 기본값(봇·작업 공간 개편 1단계). 정한 적 없으면 null 이고 옛 gameReferee 를 따라요.
     // 마무리 단계: 게임 심판 설정에 시간당 판정 한도(hourly, 기본 120)가 더해졌어요.
-    assert.deepEqual(readCache(prefs, 7), { values: { favoritePeople: [3], chatGroups: [], theme: { mode: 'system', accent: 'blue' }, gameReferee: { allow: true, hourly: 120 }, bot: null, onboarding: null }, dirty: { chatGroups: '2026-01-01T00:00:00.000Z' } }); // 올리지 못한 키와 그 바탕 서버 시각
+    assert.deepEqual(readCache(prefs, 7), { values: { favoritePeople: [3], chatGroups: [], theme: { mode: 'system', accent: 'blue' }, gameReferee: { allow: true, hourly: 120 }, bot: null, onboarding: null, language: 'auto' }, dirty: { chatGroups: '2026-01-01T00:00:00.000Z' } }); // 올리지 못한 키와 그 바탕 서버 시각
     prefs.set('shared.6', JSON.stringify({ values: { bot: { others: 'off', extra: 1 } }, dirty: {} }));
     assert.deepEqual(readCache(prefs, 6).values.bot, { others: 'off', platform: '', chain: true }, '정한 봇 설정은 정리해서 읽음(기본 플랫폼·봇끼리 부르기 칸 함께)');
     prefs.set('shared.5', JSON.stringify({ values: {}, dirty: ['favoritePeople'] })); // 옛 사본(키 목록)
@@ -50,7 +51,7 @@ test('서버 연결: 시작에 GET /api/me/settings, 바꾸면 PUT, settings.cha
   assert.match(src, /room\.on\('foreground', load\)/);
   const app = read('src/ui/MobileApp.jsx');
   assert.match(app, /useSharedSettings\(\{ room, enabled: phase === 'main' && !!user, userId: user\?\.id, onNotice: botMovedNotice \}\)/);
-  assert.match(app, /toast\(BOT_OTHERS_MOVED, 'info'\)/); // 옛 게임 심판 허용을 꺼 둔 사람에게 한 번 알림(Mac 과 같은 글)
+  assert.match(app, /toast\(t\('bots\.core\.othersMoved'\), 'info'\)/); // 옛 게임 심판 허용을 꺼 둔 사람에게 한 번 알림(Mac 과 같은 글)
   assert.match(src, /pairedSettings\(key, checked\.value, valuesRef\.current\)/); // 봇 설정과 옛 게임 심판 설정을 함께 맞춤
   assert.match(app, /shared: shared\.values, setShared: shared\.set, replaySetup, groupSel, setGroupSel/);
   // 어느 칩을 보는지는 이 폰에만, 채널 탭(예전 대화 탭 값을 이어 씀)·DM 탭 따로
@@ -69,10 +70,12 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     assert.match(html, /aria-label="즐겨찾는 그룹 만들기"/);
     assert.match(html, /chat-chip-n[^>]*>4</);
     const src = read('src/ui/ChatGroups.jsx');
-    for (const label of ['이름 바꾸기', '{KIND_NAME[kind]} 선택', '그룹 지우기', '새 그룹 만들기…']) assert.ok(src.includes(label), label);
-    assert.match(src, /‘\$\{confirm\.name\}’ 그룹을 지울까요\?/);
-    assert.match(src, /channel: '채널은', dm: '다이렉트 메시지는'/);
-    assert.match(src, /\$\{KIND_TOPIC\[kind\]\} 그대로 남아요\./);
+    for (const key of ['mobile.groups.rename', 'nav.group.dm.pick', 'nav.group.channel.pick', 'nav.group.delete', 'chat.roomMenu.newGroup']) assert.ok(src.includes(key), key);
+    assert.equal(ko('mobile.groups.rename'), '이름 바꾸기');
+    assert.equal(ko('nav.group.delete'), '그룹 지우기');
+    assert.equal(ko('chat.roomMenu.newGroup'), '새 그룹 만들기…');
+    assert.match(src, /mobile\.groups\.deleteTitle/);
+    assert.equal(ko('mobile.groups.deleteTitle', { name: '우리 팀' }), '‘우리 팀’ 그룹을 지울까요?');
     assert.match(html, /aria-label="채널 거르기"/, '탭 종류를 주지 않으면 채널 탭');
     const dmChips = renderToStaticMarkup(React.createElement(GroupChips, { c: { go: noop, setShared: noop }, kind: 'dm', groups, rooms, selected: 'a', onSelect: noop }));
     assert.match(dmChips, /aria-label="다이렉트 메시지 거르기"/);
@@ -95,7 +98,8 @@ test('프로필: 메시지 보내기와 ☆ 즐겨찾기(공유 설정 favoriteP
     const mine = renderToStaticMarkup(React.createElement(Profile, { c, person: { id: 1, name: '나' } }));
     assert.doesNotMatch(mine, /메시지 보내기|즐겨찾기/, '내 프로필에는 보내기·즐겨찾기가 없음');
     const msg = read('src/ui/Message.jsx');
-    assert.match(msg, /aria-label=\{`\$\{m\.authorName\} 프로필 보기`\}/);
+    assert.match(msg, /aria-label=\{t\('nav\.people\.viewProfileOf', \{ name: m\.authorName \}\)\}/);
+    assert.equal(ko('nav.people.viewProfileOf', { name: '다은' }), '다은 프로필 보기');
     assert.match(read('src/ui/routes.jsx'), /onProfile=\{\(person\) => c\.go\('profile', \{ userId: person\.id, person \}\)\}/);
   });
 });

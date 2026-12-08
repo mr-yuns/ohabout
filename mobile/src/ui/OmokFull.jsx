@@ -6,6 +6,7 @@
 // 판·두 사람 줄·다시 보기 막대는 Mac 과 같은 부품(@app/components/Omok.jsx)이에요. 규칙 판정은 서버가 해요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '@app/lib/i18n.jsx';
 import { Icon, Sheet, SheetAction, haptic } from './parts.jsx';
 import { OmokBoard, OmokReplayBar, OmokSeats, omokClock, useFreshStone, useOmokReplay } from '@app/components/Omok.jsx';
 import {
@@ -94,6 +95,7 @@ function useNow(active) {
  * game: 공개 상태 · meta: { title } · act(action) → Promise<boolean>(카드의 행동 보내기, 성공하면 true) · busy: 보내는 중인 단추 이름
  */
 export function OmokFull({ game, meta, meId, nameOf, act, busy = '', onRematch, onClose }) {
+  const { t } = useT();
   const st = game.state || {};
   const stones = st.stones || [];
   const ended = game.status === 'ended';
@@ -119,7 +121,7 @@ export function OmokFull({ game, meta, meId, nameOf, act, busy = '', onRematch, 
   // 남은 시간은 차례 길이로 잘라요(기기 시계가 서버보다 늦으면 1:01 처럼 보임)
   const left = game.status === 'running' && game.deadline ? Math.min(gameModule('omok').turnMsOf(game), Date.parse(game.deadline) - now) : null;
   const pill = gamePill(game, meId);
-  const title = `오목 · ${meta?.title || omokTitle(game, nameOf, meId) || '도전 대기'}`;
+  const title = t('mobile.omokFull.title', { title: meta?.title || omokTitle(game, nameOf, meId) || t('games.pill.omokOpen') });
   const sub = ended ? omokResultText(game, nameOf, meId) : `${pill.label}${left != null ? ` · ${omokClock(left)}` : ''}`;
   function onCell(x, y, kind) {
     if (kind !== 'down' || !canPlace || busy) return;
@@ -129,21 +131,21 @@ export function OmokFull({ game, meta, meId, nameOf, act, busy = '', onRematch, 
   }
   async function place() {
     if (!pick || busy) return;
-    const ok = await act({ label: '두기', path: 'move', body: { kind: 'place', data: { x: pick.x, y: pick.y } } });
+    const ok = await act({ label: t('games.gameUi.place'), path: 'move', body: { kind: 'place', data: { x: pick.x, y: pick.y } } });
     if (ok) { setPick(null); haptic('tap'); }
   }
   const shown = ended ? omokStonesAt(stones, rp.n) : stones;
   const line = game.result?.line && (!ended || rp.n >= stones.length) ? game.result.line : null;
-  const hint = ended ? omokMoveText(stones[rp.n - 1], rp.n) || '처음 판이에요'
-    : pick ? `‘${omokCellName(pick.x, pick.y)}’에 둘까요? 두 손가락으로 확대할 수 있어요`
-      : omokNote(game, nameOf, meId) || (canPlace ? '칸을 눌러 놓을 자리를 고르세요. 두 손가락으로 확대할 수 있어요' : myColor ? '상대 차례예요' : '구경 중이에요');
+  const hint = ended ? omokMoveText(stones[rp.n - 1], rp.n) || t('mobile.omokFull.startPos')
+    : pick ? t('mobile.omokFull.askPick', { cell: omokCellName(pick.x, pick.y) })
+      : omokNote(game, nameOf, meId) || (canPlace ? t('mobile.omokFull.pickHint') : myColor ? t('mobile.omokFull.theirTurn') : t('mobile.omokFull.watching'));
   const node = (
     <div className="omok-full" role="dialog" aria-modal="true" aria-label={title}>
       <div className="omok-full-top">
-        <button type="button" className="omok-full-icon" aria-label="닫기" onClick={() => { haptic('tap'); onClose(); }}><Icon.Close size={22} /></button>
+        <button type="button" className="omok-full-icon" data-close aria-label={t('common.close')} onClick={() => { haptic('tap'); onClose(); }}><Icon.Close size={22} /></button>
         <div className="omok-full-title"><b>{title}</b><small>{sub}</small></div>
         {myColor && game.status === 'running'
-          ? <button type="button" className="omok-full-icon" aria-label="기권" onClick={() => { haptic('tap'); setResign(true); }}><Icon.Flag size={22} /></button>
+          ? <button type="button" className="omok-full-icon" aria-label={t('games.act.resign')} onClick={() => { haptic('tap'); setResign(true); }}><Icon.Flag size={22} /></button>
           : <span className="omok-full-icon" aria-hidden="true" />}
       </div>
       <div className="omok-full-body">
@@ -151,28 +153,28 @@ export function OmokFull({ game, meta, meId, nameOf, act, busy = '', onRematch, 
         <div className="omok-zoom" ref={zoom.box} {...zoom.handlers} onDoubleClick={zoom.reset}>
           <div className="omok-zoom-in" style={{ transform: `translate(${zoom.view.x}px, ${zoom.view.y}px) scale(${zoom.view.s})` }}>
             <OmokBoard stones={shown} cell={22} line={line} fresh={fresh && !pick} ghost={pick ? { ...pick, c: myColor } : null} onCell={canPlace ? onCell : null}
-              label={`오목 판 15줄, ${stones.length}수${canPlace ? '. 칸을 눌러 놓을 자리를 고르세요' : ''}`} />
+              label={t('mobile.omokFull.boardLabel', { n: stones.length, canPlace })} />
           </div>
         </div>
         {ended && <OmokReplayBar n={rp.n} total={stones.length} onSet={rp.set} playing={rp.playing} onPlay={rp.toggle} speed={rp.speed} onSpeed={rp.setSpeed} />}
         <p className="omok-full-hint" aria-live="polite">{hint}</p>
         <div className="omok-full-actions">
           {pick ? <>
-            <button type="button" className="btn big" disabled={!!busy} onClick={() => { haptic('tap'); setPick(null); }}>취소</button>
-            <button type="button" className="btn big primary grow2" disabled={!!busy} onClick={place}>{busy === 'move' ? <i className="spin sm" aria-hidden="true" /> : null}두기</button>
+            <button type="button" className="btn big" disabled={!!busy} onClick={() => { haptic('tap'); setPick(null); }}>{t('common.cancel')}</button>
+            <button type="button" className="btn big primary grow2" disabled={!!busy} onClick={place}>{busy === 'move' ? <i className="spin sm" aria-hidden="true" /> : null}{t('games.gameUi.place')}</button>
           </> : game.phase === 'undo' && acts.primary ? <>
-            <button type="button" className="btn big" disabled={!!busy} onClick={() => act(acts.secondary)}>거절</button>
-            <button type="button" className="btn big primary grow2" disabled={!!busy} onClick={() => act(acts.primary)}>받기</button>
+            <button type="button" className="btn big" disabled={!!busy} onClick={() => act(acts.secondary)}>{t('games.act.decline')}</button>
+            <button type="button" className="btn big primary grow2" disabled={!!busy} onClick={() => act(acts.primary)}>{t('games.act.receive')}</button>
           </> : undo ? (
-            <button type="button" className="btn big wide" disabled={!!busy} onClick={() => act(undo)}><Icon.Undo size={18} />무르기 요청</button>
+            <button type="button" className="btn big wide" disabled={!!busy} onClick={() => act(undo)}><Icon.Undo size={18} />{t('games.act.undoAsk')}</button>
           ) : ended && acts.secondary ? (
-            <button type="button" className="btn big primary wide" onClick={() => { haptic('tap'); onRematch?.(); onClose(); }}>한 판 더</button>
+            <button type="button" className="btn big primary wide" onClick={() => { haptic('tap'); onRematch?.(); onClose(); }}>{t('games.act.rematch')}</button>
           ) : null}
         </div>
       </div>
-      <Sheet open={resign} onClose={() => setResign(false)} title="기권할까요?">
-        <p className="sheet-note">상대가 이기고 게임이 끝나요.</p>
-        <SheetAction icon="Flag" danger onClick={async () => { setResign(false); await act({ label: '기권', path: 'move', body: { kind: 'resign' } }); }}>기권</SheetAction>
+      <Sheet open={resign} onClose={() => setResign(false)} title={t('mobile.game.resignAsk')}>
+        <p className="sheet-note">{t('mobile.game.resignNote')}</p>
+        <SheetAction icon="Flag" danger onClick={async () => { setResign(false); await act({ label: t('games.act.resign'), path: 'move', body: { kind: 'resign' } }); }}>{t('games.act.resign')}</SheetAction>
       </Sheet>
     </div>
   );

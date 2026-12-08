@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { platformOf } from '../agentPlatforms.mjs';
 import { SENSITIVE_GLOBS } from './sensitive.mjs';
 import { dylibClosure } from './macho.mjs';
+import { t as tr } from '../../core/i18n/index.mjs';
 
 export const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 
@@ -28,14 +29,14 @@ export const isolationSupported = ({ platform = process.platform, exists = exist
 /** SBPL 글자 값: 따옴표·역슬래시를 막아요. 줄바꿈·NUL 이 든 경로는 받지 않아요. */
 export function sbString(value) {
   const s = String(value ?? '');
-  if (/[\0\n\r]/.test(s)) throw friendly('안전 실행에 쓸 수 없는 경로예요.');
+  if (/[\0\n\r]/.test(s)) throw friendly(tr('agents.iso.badPath'));
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 const sbRegexBody = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** SBPL 정규식 글자(#"…"): 안의 역슬래시는 그대로 정규식에 가요(겹치지 않음). 따옴표·줄바꿈이 든 것은 받지 않아요. */
 export function sbRegex(re) {
   const s = String(re ?? '');
-  if (/["\0\n\r]/.test(s)) throw friendly('안전 실행에 쓸 수 없는 경로예요.');
+  if (/["\0\n\r]/.test(s)) throw friendly(tr('agents.iso.badPath'));
   return `#"${s}"`;
 }
 
@@ -428,7 +429,7 @@ const keychainJson = (text, format) => parseJson(format === 'go-keyring' ? Buffe
 
 /** sqlite 파일에서 정한 표·줄만 남긴 사본을 만들어요(지난 대화 같은 다른 표는 옮기지 않음). node:sqlite 가 없으면 실패로 닫아요. */
 async function sqliteModule() {
-  try { return await import('node:sqlite'); } catch { throw friendly('이 앱에서 로그인 정보를 옮길 수 없어 안전 실행을 하지 못했어요.'); }
+  try { return await import('node:sqlite'); } catch { throw friendly(tr('agents.iso.noMove')); }
 }
 async function copySqlite(from, to, tables, keyCol) {
   const sqlite = await sqliteModule();
@@ -481,7 +482,7 @@ async function sqliteSnap(path, tables, keyCol, readOnly = true) {
 export async function copyAuth(list, label = '') {
   const out = [];
   for (const a of list) {
-    const missing = () => { if (!a.optional) throw friendly('로그인 정보를 찾지 못해 안전 실행을 하지 못했어요. 그 플랫폼에 먼저 로그인해 주세요.', 'isolation'); };
+    const missing = () => { if (!a.optional) throw friendly(tr('agents.iso.noLogin'), 'isolation'); };
     mkdirSync(dirname(a.to), { recursive: true, mode: 0o700 });
     if (a.kind === 'sqlite') {
       if (!existsSync(a.from)) { missing(); continue; }
@@ -496,17 +497,17 @@ export async function copyAuth(list, label = '') {
       // 키체인 항목을 임시 키체인으로(격리 안의 플랫폼이 security 로 그 항목만 찾게)
       const json = keychainJson(raw, a.format);
       rememberSecrets(raw); if (json) rememberSecrets(json);
-      if (!(await makeTempKeychain(a.to, keychainRef(a.keychain), raw))) throw friendly('로그인 정보를 옮기지 못해 실행하지 않았어요.', 'isolation');
+      if (!(await makeTempKeychain(a.to, keychainRef(a.keychain), raw))) throw friendly(tr('agents.iso.moveFailed'), 'isolation');
       out.push({ ...a, copied: sha(Buffer.from(raw)), json });
       continue;
     }
     const json = parseJson(raw);
-    if (a.pick && !json) throw friendly('로그인 정보를 읽지 못해 안전 실행을 하지 못했어요.', 'isolation');
+    if (a.pick && !json) throw friendly(tr('agents.iso.readFailed'), 'isolation');
     // expires: 접근 토큰이 끝나는 시각의 칸. 갱신 토큰을 옮기지 않는 플랫폼은 끝난 토큰으로 격리 안에서 갱신하지 못하니 미리 알려요.
     if (a.expires && json) {
       let t = Number(dig(json, a.expires));
       if (t > 0 && t < 1e12) t *= 1000;
-      if (t > 0 && t < Date.now() + 60e3) throw friendly(`${label || '플랫폼'} 로그인이 끝났어요. 한 번 실행하면 갱신돼요.`, 'isolation');
+      if (t > 0 && t < Date.now() + 60e3) throw friendly(tr('agents.iso.loginExpired', { label: label || tr('agents.iso.platformFallback') }), 'isolation');
     }
     const kept = json ? (a.pick ? pickJson(json, a.pick) : json) : null;
     const body = kept && a.pick ? Buffer.from(JSON.stringify(kept)) : Buffer.from(raw);
@@ -529,7 +530,7 @@ export async function syncAuthBack(copied, { warn = () => {}, label = '', base =
   // base: 얼린 run 폴더(격리 안에서 더 바꿀 수 없음). 없으면 격리 안의 파일을 믿고 읽을 수 없어 아무것도 하지 않아요.
   if (!base) return { synced, notices };
   const inRun = (p) => readInRun(base, p);
-  const relogin = () => notices.push(`${label || '플랫폼'}의 로그인 토큰이 안전 실행 중에 바뀌었지만 같은 계정인지 확인할 수 없어 원래 로그인에 돌려놓지 않았어요. 다시 로그인이 필요할 수 있어요.`);
+  const relogin = () => notices.push(tr('agents.iso.reloginChanged', { label: label || tr('agents.iso.platformFallback') }));
   for (const a of copied) {
     try {
       if (a.kind === 'sqlite') {
@@ -552,15 +553,15 @@ export async function syncAuthBack(copied, { warn = () => {}, label = '', base =
       if (!a.sync) { if (rotated) relogin(); continue; }
       // 원본이 링크면 이름 바꾸기로 링크가 일반 파일로 바뀌어 버려요. 돌려놓지 않고 알려요.
       if (lstatSync(a.from).isSymbolicLink()) {
-        warn('원래 로그인 파일이 링크라 돌려놓지 않았어요');
-        if (rotated) notices.push(`${label || '플랫폼'}의 로그인 파일이 링크라 안전 실행 중에 바뀐 토큰을 돌려놓지 않았어요. 다시 로그인이 필요할 수 있어요.`);
+        warn('원래 로그인 파일이 링크라 돌려놓지 않았어요'); // hangul-ok: log line, not shown
+        if (rotated) notices.push(tr('agents.iso.reloginLink', { label: label || tr('agents.iso.platformFallback') }));
         continue;
       }
       const nowRaw = readOr(a.from);
       if (nowRaw === null || sha(nowRaw) !== a.before) continue; // 그사이 원본이 바뀜(다른 곳에서 갱신) — 원본의 새 토큰을 그대로 둠
       const orig = parseJson(nowRaw);
       if (!orig || !afterJson || !sameIdentity(orig, afterJson, a.sync.identity)) {
-        warn('안전 실행의 로그인 정보가 원래 계정과 같은지 확인하지 못해 돌려놓지 않았어요');
+        warn('안전 실행의 로그인 정보가 원래 계정과 같은지 확인하지 못해 돌려놓지 않았어요'); // hangul-ok: log line, not shown
         if (rotated) relogin();
         continue;
       }
@@ -573,7 +574,7 @@ export async function syncAuthBack(copied, { warn = () => {}, label = '', base =
       if (again === null || sha(again) !== a.before || lstatSync(a.from).isSymbolicLink()) continue;
       atomicWrite(a.from, body, statSync(a.from).mode & 0o777);
       synced++;
-    } catch (e) { warn('안전 실행의 로그인 정보를 확인하지 못했어요', e); }
+    } catch (e) { warn('안전 실행의 로그인 정보를 확인하지 못했어요', e); } // hangul-ok: log line, not shown
   }
   return { synced, notices };
 }
@@ -719,7 +720,7 @@ export function sweepIsolation({ warn = () => {} } = {}) {
     }
     try { rmSync(target, { recursive: true, force: true }); if (!m[2]) n++; } catch { /* 넘김 */ }
   }
-  if (blind) warn('남은 안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음). 임시 홈은 지웠어요.');
+  if (blind) warn('남은 안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음). 임시 홈은 지웠어요.'); // hangul-ok: log line, not shown
   return n;
 }
 
@@ -730,13 +731,13 @@ export function sweepIsolation({ warn = () => {} } = {}) {
  * 준비하지 못하면(macOS 가 아님·sandbox-exec 없음·칸 없음·로그인 정보 없음·셸 스크립트 런처) 실패로 닫아요(실행하지 않음).
  */
 export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv = {}, findNode = () => '', home = homedir(), extraExec = [], extraRead = [], sockets = [] } = {}) {
-  if (!isolationSupported()) throw friendly('이 Mac에서 안전 실행을 할 수 없어요.');
-  for (const sock of sockets) if (typeof sock !== 'string' || !ASK_SOCKET_PATH.test(sock)) throw friendly('안전 실행에 쓸 수 없는 연결이에요.');
+  if (!isolationSupported()) throw friendly(tr('agents.iso.unsupported'));
+  for (const sock of sockets) if (typeof sock !== 'string' || !ASK_SOCKET_PATH.test(sock)) throw friendly(tr('agents.iso.badSocket'));
   const spec0 = platformOf(platformId)?.isolation;
-  if (!spec0 || spec0.none) throw friendly('이 플랫폼은 안전 실행 정보가 없어 실행하지 않았어요.');
-  if (!bin) throw friendly('플랫폼 실행 파일을 찾지 못했어요.', 'missing');
+  if (!spec0 || spec0.none) throw friendly(tr('agents.iso.noSpec'));
+  if (!bin) throw friendly(tr('agents.iso.noBin'), 'missing');
   const launcher = resolveLauncher(bin, { findNode });
-  if (!launcher) throw friendly('이 플랫폼은 셸 스크립트로 실행돼 안전 실행을 할 수 없어요.');
+  if (!launcher) throw friendly(tr('agents.iso.shellScript'));
   // 프로파일·주인 표시는 쓰기를 허용한 폴더(runReal) 밖, 같은 줄의 형제 파일에 둬요(격리 안에서 프로파일을 바꾸지 못하게).
   // 주인 표시를 먼저 쓰고(wx) 폴더를 만들어요. 만드는 사이에 다른 ohabout 이 켜며 정리해도 지우지 않게(2b 재검토 E).
   const runId = randomBytes(8).toString('hex');
@@ -773,10 +774,10 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     try {
       // 살아남은 격리 프로세스를 먼저 끝내요(끝나지 않으면 알리고, 그래도 아래에서 얼려 run 폴더는 더 바꾸지 못해요).
       const left = await endRunProcesses(runId, { groups: [...groups].map(([pgid, start]) => ({ pgid, start })) });
-      if (left < 0) warn('안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음)');
-      else if (left) warn(`안전 실행의 프로세스 ${left}개를 끝내지 못했어요`);
+      if (left < 0) warn('안전 실행의 프로세스가 끝났는지 확인하지 못했어요(ps 를 쓸 수 없음)'); // hangul-ok: log line, not shown
+      else if (left) warn(`안전 실행의 프로세스 ${left}개를 끝내지 못했어요`); // hangul-ok: log line, not shown
       const base = freeze();
-      if (!base) warn('안전 실행 폴더를 옮기지 못해 로그인 정보를 확인하지 않았어요');
+      if (!base) warn('안전 실행 폴더를 옮기지 못해 로그인 정보를 확인하지 않았어요'); // hangul-ok: log line, not shown
       const moved = copied.map((a) => (a.to && base ? { ...a, to: join(base, relative(runReal, a.to)) } : a));
       const r = await syncAuthBack(moved, { warn, label, base, scratch });
       for (const t of r.notices) { try { (notice || noticeSink)?.(t); } catch { /* 알림 실패는 넘김 */ } }
@@ -797,7 +798,7 @@ export async function prepareIsolation(platformId, { bin, readDirs = [], baseEnv
     const extra = extraRead.map((p) => realOf(p)).filter(Boolean); // 안전 실행 확인용 검사 도구(앱 묶음) — 홈 검사 밖
     // 홈 자체나 홈의 넓은 곳을 통째로 열지 않아요(플랫폼 칸이 잘못돼도 홈 읽기가 열리지 않게).
     const realHome = realOf(home) || home;
-    for (const p of reads) if (p === '/' || p === realHome || p === dirname(realHome) || realHome.startsWith(`${p}${sep}`)) throw friendly('안전 실행 정보가 홈 폴더 전체를 열려고 해 실행하지 않았어요.');
+    for (const p of reads) if (p === '/' || p === realHome || p === dirname(realHome) || realHome.startsWith(`${p}${sep}`)) throw friendly(tr('agents.iso.wholeHome'));
     const ro = readDirs.map((p) => realOf(p)).filter(Boolean);
     const exec = [...new Set([...launcher.exec, ...spec.exec.map((p) => realOf(p)).filter(Boolean), ...extraExec])];
     // 실행 파일들이 기대는 동적 라이브러리(Homebrew node 등)만 읽기 전용으로 열어요. 폴더째 열지 않아요(2b CI 에서 찾음).

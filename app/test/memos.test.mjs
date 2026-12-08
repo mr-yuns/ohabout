@@ -8,11 +8,12 @@ import { MEMO_MAX, memoAddBody, memoEditBody, memoKey, memoRevGuard, memoText, n
 import { memoRows } from '../src/lib/memoRows.js';
 import { linkParts } from '../src/lib/externalLink.js';
 import { sealedHead } from '../core/sealed.mjs';
+import { readKoSource } from './koSource.mjs';
 
 const pair = () => { const k = generateKeyPair(); return k; };
 const ME = (() => { const k = pair(); return { userId: 7, publicKey: k.publicKey, privateKey: k.privateKey }; })();
 const OTHER = (() => { const k = pair(); return { userId: 8, publicKey: k.publicKey, privateKey: k.privateKey }; })();
-const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(p, import.meta.url), 'utf8');
 
 test('잠그기·풀기: 서버에는 s1.memo.<판> 잠긴 값만, 내 열쇠로만 풀리고 다른 번호·판·사람이면 locked', () => {
   const body = memoAddBody(ME, '  배포 체크리스트\n1) 태그 만들기\n\n');

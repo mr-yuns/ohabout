@@ -1,7 +1,7 @@
 // 새 채널을 만들어도 AI가 바로 일을 시작하지 않음: 채널은 작업 흐름을 끈 채로 만들고, 시작 창에서 AI·모델·승인 방식·폴더를 고른 뒤 [시작]을 눌러야 켜집니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readKoSource as readFileSync } from './koSource.mjs';
 
 const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 

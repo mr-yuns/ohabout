@@ -11,15 +11,20 @@
 //                   이 값을 따라요(3.5절). 옛 앱은 platform 을 모르고 보내지 않아요: 서버는 빠진 platform 을 지금 값으로 채워요.
 //                   chain 은 "봇끼리 서로 부르기"의 기본값(기본 켜짐): 내가 새 채널을 만들 때 그 채널의 처음 값(rooms.bot_chain)이 돼요. 채널마다 채널 정보에서 바꾸고, 이미 있는 채널은 이 값과 상관없어요.
 //                   빠진 chain 은 서버가 지금 값으로 채워요.
+//   language        앱 언어 'auto'(기기 따름, 처음 값) 또는 등록된 언어 팩 코드('ko'·'en' …, core/i18n/packs.mjs). 모르는 값은 'auto'(core/i18n/locale.mjs). Mac·폰이 각자 이 값으로 실제 언어를 정해요
 //   onboarding      처음 설정 진행 { v, profile, look, done, at }(docs/features.md "처음 설정"). 계정 단위라 Mac·폰이 함께 봐요:
 //                   profile·look 은 그 단계를 마쳤는지, done 은 처음 설정을 끝냈거나 건너뛰었는지, at 은 마지막으로 바꾼 시각(ISO).
 //                   이 기기에서 할 것(에이전트·알림)은 서버가 아니라 기기마다 따로 적어요(core/onboarding.mjs).
+import { cleanLanguage } from './i18n/locale.mjs';
+import { koT } from './i18n/index.mjs';
+
 export const GROUP_NAME_MAX = 20;
 export const GROUP_MAX = 50;
 export const GROUP_ROOMS_MAX = 500;
 export const FAVORITE_PEOPLE_MAX = 500;
-export const ALL_GROUP = '전체';
-export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding'];
+// 저장되는 그룹 거르기 값(설정에 그대로 저장되고 폰·Mac 이 서로 맞춰 봐요)이라 바꾸지 않아요. 화면에는 사전 키(nav.allGroups)로 보는 사람의 언어로 보여요.
+export const ALL_GROUP = '전체'; // hangul-ok: 저장된 값(id), 화면 글이 아님
+export const SETTING_KEYS = ['favoritePeople', 'chatGroups', 'theme', 'gameReferee', 'bot', 'onboarding', 'language'];
 // 상태 키(사람이 고르는 설정이 아니라 Mac 이 알려 주는 상태, 폰이 읽기만 함). Mac 의 설정 맞추기(settingsSync)에는 넣지 않아요.
 //   botIsolation  이 Mac 의 안전 실행 상태 표 { at, platforms: [{ id, state, version, at, why }] }(docs/ACP.md "안전 실행")
 export const STATUS_KEYS = ['botIsolation'];
@@ -38,6 +43,7 @@ export const botPlatformOk = (v) => v === '' || (typeof v === 'string' && PLATFO
 export const THEME_MODES = ['system', 'light', 'dark'];
 export const THEME_ACCENTS = ['blue', 'indigo', 'violet', 'pink', 'red', 'orange', 'green', 'teal', 'mono', 'custom'];
 export const DEFAULT_THEME = Object.freeze({ mode: 'system', accent: 'blue' });
+export const DEFAULT_LANGUAGE = 'auto';
 export const SETTING_BYTES_MAX = 64 * 1024;
 export const ONBOARDING_VERSION = 1;
 
@@ -107,43 +113,58 @@ export function botOthersOf(room, bot, referee) {
 
 /**
  * 서버·화면이 같이 쓰는 한 키의 값 검사.
- * @returns {{ ok: true, value: any } | { ok: false, message: string }} 맞는 값(정리해서)이거나 거절 까닭
+ * @returns {{ ok: true, value: any } | { ok: false, message: string, key: string }} 맞는 값(정리해서)이거나 거절 까닭(message 는 한국어, key 로 화면이 그림)
  */
+// 실패 까닭 조각(Mac 이 올림): 실패한 검사 id, 고정 문장 kind, 오류 상세 글. 폰이 자기 언어로 풀어 써요(app/core/isolationReason.mjs 와 같은 목록).
+const REASON_KINDS = ['prepareFailed', 'noAnswerDot', 'dyld', 'toolsNotFollowed', 'toolsUnfinished'];
+const REASON_FAIL_IDS = ['canary', 'exec', 'write', 'network', 'allowed', 'leak', 'shell', 'noAnswer'];
+function isolationReason(raw, text) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const fail = (Array.isArray(raw.fail) ? raw.fail : []).filter((id) => REASON_FAIL_IDS.includes(id)).slice(0, 8);
+  const kind = REASON_KINDS.includes(raw.kind) ? raw.kind : '';
+  const detail = text(raw.detail, 300);
+  return fail.length || kind || detail ? { fail, kind, detail } : null;
+}
+
 /** 안전 실행 상태 표 정리: 플랫폼 id·정해 둔 상태만, 글은 길이를 자름(64줄까지) */
 export function cleanIsolation(value) {
   const v = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const text = (x, n) => (typeof x === 'string' ? x.replace(/[\u0000-\u001f]/g, ' ').slice(0, n) : '');
   const seen = new Set();
   const platforms = (Array.isArray(v.platforms) ? v.platforms : []).filter((r) => r && typeof r === 'object' && PLATFORM_ID.test(r.id) && !RESERVED.has(r.id) && !seen.has(r.id) && seen.add(r.id))
-    .slice(0, 64).map((r) => ({ id: r.id, state: ISOLATION_STATES.includes(r.state) ? r.state : 'unknown', version: text(r.version, 60), at: text(r.at, 40), why: text(r.why, 300) }));
+    .slice(0, 64).map((r) => {
+      const reason = isolationReason(r.reason, text);
+      return { id: r.id, state: ISOLATION_STATES.includes(r.state) ? r.state : 'unknown', version: text(r.version, 60), at: text(r.at, 40), why: text(r.why, 300), ...(reason ? { reason } : {}) };
+    });
   return { at: text(v.at, 40), platforms };
 }
 
 export function cleanSetting(key, value) {
   if (key === 'botIsolation') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanIsolation(value) };
   }
-  if (!SETTING_KEYS.includes(key)) return { ok: false, message: '알 수 없는 설정이에요.' };
+  if (!SETTING_KEYS.includes(key)) return { ok: false, message: koT('errors.unknown_setting'), key: 'errors.unknown_setting' };
   if (key === 'theme') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanTheme(value) };
   }
+  if (key === 'language') return { ok: true, value: cleanLanguage(value) };
   if (key === 'gameReferee') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: { allow: value.allow !== false, hourly: GAME_REFEREE_HOURLY.includes(value.hourly) ? value.hourly : DEFAULT_GAME_REFEREE.hourly } };
   }
   if (key === 'bot') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanBot(value) };
   }
   if (key === 'onboarding') {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
     return { ok: true, value: cleanOnboarding(value) };
   }
-  if (!Array.isArray(value)) return { ok: false, message: '설정 값이 맞지 않아요.' };
+  if (!Array.isArray(value)) return { ok: false, message: koT('errors.bad_setting'), key: 'errors.bad_setting' };
   const cleaned = key === 'favoritePeople' ? cleanFavoritePeople(value) : cleanChatGroups(value);
-  if (JSON.stringify(cleaned).length > SETTING_BYTES_MAX) return { ok: false, message: '설정이 너무 커요.' };
+  if (JSON.stringify(cleaned).length > SETTING_BYTES_MAX) return { ok: false, message: koT('errors.setting_too_big'), key: 'errors.setting_too_big' };
   return { ok: true, value: cleaned };
 }
 

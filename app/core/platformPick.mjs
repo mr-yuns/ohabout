@@ -1,0 +1,12 @@
+// 봇 기본 플랫폼 고르기 목록(Mac 설정 › 봇, 폰 설정 › 봇이 함께 써요): 연결한 플랫폼만 보이고,
+// 지금 고른 플랫폼은 연결이 끊겼어도 남겨 둬요(고른 값이 조용히 사라지지 않게).
+/**
+ * @param {string[]} ids  고를 수 있는 플랫폼 id 들(표시 순서)
+ * @param {(id: string) => boolean} isConnected  그 플랫폼이 이 Mac 에 연결돼 있는지
+ * @param {string} current  지금 고른 플랫폼('' · 'none' · id)
+ * @returns {string[]}
+ */
+export const pickablePlatformIds = (ids, isConnected, current) => ids.filter((id) => isConnected(id) || id === current);
+
+/** 폰: Mac 정보(remote.info().ais)로 연결 여부를 가려요. connected 를 모르는 옛 Mac 은 ok 로 봐요. */
+export const connectedInInfo = (ais) => (id) => (Array.isArray(ais) ? ais : []).some((a) => a?.id === id && (a.connected ?? a.ok) === true);

@@ -5,10 +5,14 @@
 //     읽지 않은 첫 글이 없는 글이면 "여기부터 새 메시지" 줄은 그 뒤의 처음 보이는 글 앞에 둡니다(보이는 글이 없으면 넣지 않음).
 //   · 같은 사람이 이어 쓴 글 묶기는 보이는 글끼리 봅니다. 풀지 못해 한 줄로 그리는 글(열쇠를 기다리는 중, 열 수 없는 글)과는 묶지 않습니다.
 import { sameDay } from './format.js';
-import { systemText } from '../../core/systemText.mjs';
+import { t } from '../../core/i18n/index.mjs';
+import { stageLabelOf } from './stages.js';
+import { systemLine } from '../../core/systemText.mjs';
 import { isGone } from './locked.js';
 import { plainPreview } from '../../electron/plainText.mjs';
-import { authorLabelOf } from '../../core/botName.mjs';
+import { authorLabelOf, svcNameField } from '../../core/botName.mjs';
+import { messageText, previewFields, LAST_PREVIEW_MAX } from '../../core/l10n.mjs';
+import { activityPlainText } from '../../core/activityRequest.mjs';
 
 const PLAIN = ['chat', 'ai_note'];
 export const replyTargetId = (m) => Number.isSafeInteger(m?.meta?.aiMentionReplyTo)
@@ -110,11 +114,24 @@ export function buildReplyItems(root, replies) {
 /** 답장 인용·질문에 대한 답의 인용 대상: 이 Mac 에 없는 글이면 인용을 생략합니다(undefined). */
 export const quotable = (target) => (target && !isGone(target) ? target : undefined);
 
-/** 방 목록의 마지막 글 미리보기에 쓸 글(Markdown 기호는 걷어 냄). 이 Mac 에 없는 글이면 비워 둡니다(빈 글자). 마지막 글이 아예 없으면 null. */
+/**
+ * 실시간으로 온 새 글(내용 계층이 푼 글)로 방 목록의 마지막 글(r.last)을 만들어요(App.jsx 의 server:event 처리).
+ * 받아 온 목록의 모양(content.mjs #preview)과 같이 body 는 한국어로 LAST_PREVIEW_MAX 자까지, 보는 사람 언어로 다시 그릴 재료(previewFields)를 함께 실어요.
+ */
+export function liveLast(data) {
+  return { authorId: data.authorId, authorName: data.authorName, authorIsAi: data.authorIsAi, ...svcNameField(data), ...(data.authorBotAlias ? { authorBotAlias: data.authorBotAlias } : {}), kind: data.kind,
+    body: activityPlainText(String(data.body), t).replace(/\s+/g, ' ').slice(0, LAST_PREVIEW_MAX), createdAt: data.createdAt, ...(data.locked ? { locked: data.locked } : {}), ...previewFields(data) };
+}
+
+/**
+ * (화면에서는 부르지 않음: Mac 목록 줄은 homeBoard.roomPreview 를 써요. 시험들이 이 규칙을 보려고 남겨 둠)
+ * 방 목록의 마지막 글 미리보기에 쓸 글(Markdown 기호는 걷어 냄). 이 Mac 에 없는 글이면 비워 둡니다(빈 글자). 마지막 글이 아예 없으면 null.
+ * 본문은 보는 사람 언어로(번역 칸·게임 줄, core/l10n.mjs messageText).
+ */
 export function lastPreview(last) {
   if (!last) return null;
-  if (last.kind === 'system' && !isGone(last)) { const line = systemText(last); return line.who && last.authorName ? `${last.authorName} 님이 ${line.text}` : line.text; } // 안내 줄은 채팅 안과 같은 글
-  return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias })}: ${last.locked ? '' : plainPreview(last.body)}`;
+  if (last.kind === 'system' && !isGone(last)) return systemLine(last, t, { name: last.authorName, stageLabel: (label) => stageLabelOf({ label }, t) }); // 안내 줄은 채팅 안과 같은 글
+  return isGone(last) ? '' : `${authorLabelOf(last, { botAlias: last.authorBotAlias }, t)}: ${last.locked ? '' : plainPreview(messageText(last, t, LAST_PREVIEW_MAX))}`;
 }
 
 /**
@@ -148,8 +165,8 @@ export function hiddenHistory(snap, roomRow = null) {
 
 /** 보이는 글이 하나도 없는 방의 안내 문구(제목 한 줄): 들어가지 않은 방은 "들어가면 보인다", 그 밖에는 빈 대화. */
 export function emptyRoomText({ me }) {
-  if (!me) return { title: '채널에 들어가면 메시지를 볼 수 있어요' };
-  return { title: '아직 메시지가 없어요' };
+  if (!me) return { title: t('room.empty.join') };
+  return { title: t('room.empty.none') };
 }
 
 // 새 글이 왔을 때 그 방을 목록 위로 올릴지: 서버가 남기는 안내 줄(system: 들어옴·나감, AI 지침 바뀜)로는 올리지 않습니다.

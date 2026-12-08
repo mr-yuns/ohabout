@@ -20,17 +20,18 @@ import { agentIconOf } from '../lib/agentCatalog.js';
 import { focusDeskInput, TerminalContext } from './TerminalWorkspace.jsx';
 import { askableMembers } from '../../core/botName.mjs';
 import { roomWord } from '../../core/roomTerms.mjs';
-import { WS_DESK_TEXT } from '../../core/workspaceText.mjs';
+import { wsDeskText } from '../../core/workspaceText.mjs';
 import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
-import { UNSUPPORTED } from '../lib/soloList.js';
+import { unsupportedText } from '../lib/soloList.js';
+import { useT } from '../lib/i18n.jsx';
 
 const TERMINAL_AIS = new Set(['claude', 'codex']); // 공식 CLI 로 세션을 이어 여는 플랫폼(main.mjs terminalLaunch 'resume')
 
 // 터미널을 열 수 없는 까닭(없으면 ''): 지원하지 않는 플랫폼 · 아직 세션 없음 · 일하는 중
-export function deskTermBlock({ ai, has, working }) {
-  if (!TERMINAL_AIS.has(ai)) return UNSUPPORTED;
-  if (!has) return WS_DESK_TEXT.termNeedFirst;
-  if (working) return WS_DESK_TEXT.termBusy;
+export function deskTermBlock({ ai, has, working }, t) {
+  if (!TERMINAL_AIS.has(ai)) return unsupportedText();
+  if (!has) return wsDeskText(t).termNeedFirst;
+  if (working) return wsDeskText(t).termBusy;
   return '';
 }
 
@@ -39,6 +40,7 @@ export function deskTermBlock({ ai, has, working }) {
  * activity·approvals: 그 채널 범위의 진행·승인(App 의 방 진행·승인 요청) · draftKey: 이 탭 입력칸의 초안 자리(채널 패널과 따로)
  */
 export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = '', activity = null, approvals = [], approvalFocus = 0, usageWarnAt, draftKey, focused, onOpenAi, onToast }) {
+  const { t } = useT();
   const roomId = channel.roomId;
   const desk = useContext(TerminalContext);
   const api = useMemo(() => workspaceDeskAi(roomId), [roomId]);
@@ -97,21 +99,21 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
     try {
       await window.room.wsSetPlatform(roomId, sessionAi);
       readWs();
-      onToast(WS_DESK_TEXT.switched(aiLabelOf(sessionAi) || sessionAi));
+      onToast(wsDeskText(t).switched(aiLabelOf(sessionAi) || sessionAi));
     } catch (e) { onToast(e.message, null, 'error'); }
   }
 
-  const termBlock = deskTermBlock({ ai: wsAi, has: !!session?.has, working });
+  const termBlock = deskTermBlock({ ai: wsAi, has: !!session?.has, working }, t);
   const openTerminal = () => {
     if (termBlock) { onToast(termBlock); return undefined; }
     return desk.open(roomId, 'resume').then(focusDeskInput).catch((e) => onToast(e.message, null, 'error'));
   };
   // 이름: 작업 공간 플랫폼 세션의 이름 → 누른 줄의 이름 → 채널 이름(플랫폼 이름은 얼굴 타일·칩이 보여요). 폴더·브랜치는 아래 칩 줄에 있어 머리 줄에 다시 쓰지 않아요.
-  const title = session?.name || rowName || place.title || '작업 공간';
+  const title = session?.name || rowName || place.title || t('workspace.name');
 
   return (
     <div className="solo-main ws-desk">
-      <section className="solo-chat ai-panel" aria-label="작업 공간">
+      <section className="solo-chat ai-panel" aria-label={t('workspace.name')}>
         {/* 머리 줄: 에이전트 탭(SoloView)과 같은 틀 — 얼굴 타일 · 이름 / 어느 채널의 작업 공간 · 폴더, 오른쪽 도구 묶음 */}
         <header className="solo-head drag">
           <div className="room-heading solo-heading">
@@ -119,37 +121,37 @@ export default function WorkspaceTab({ skey, channel, sessionAi = '', rowName = 
             <span className="room-ttl solo-ttl">
               <h2 className="solo-title"><span className="solo-title-btn" title={title}><span className="solo-title-text">{title}</span></span></h2>
               <span className="room-sub solo-sub">
-                <span className="solo-folder ws-desk-place"><span className="solo-folder-in"><Icon.Chat size={12} /><span>{WS_DESK_TEXT.place(place)}</span></span></span>
+                <span className="solo-folder ws-desk-place"><span className="solo-folder-in"><Icon.Chat size={12} /><span>{wsDeskText(t).place(place)}</span></span></span>
               </span>
             </span>
           </div>
           <span className="grow" />
           <div className="room-tools no-drag">
-            <Tip text="나만 볼 수 있어요" className="solo-private">{(id) => <span className="private-note" tabIndex={0} aria-label="나만 볼 수 있어요" aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
+            <Tip text={t('workspace.private')} className="solo-private">{(id) => <span className="private-note" tabIndex={0} aria-label={t('workspace.private')} aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
             <div className="room-tool-group">
-              <IconButton label={WS_DESK_TEXT.open(place)} onClick={() => onOpenAi(roomId)}><Icon.Chat size={16} /></IconButton>
-              <IconButton label="터미널로 보기" shortcut="⌘⇧J" title={termBlock || undefined} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={16} /></IconButton>
+              <IconButton label={wsDeskText(t).open(place)} onClick={() => onOpenAi(roomId)}><Icon.Chat size={16} /></IconButton>
+              <IconButton label={t('workspace.viewTerminal')} shortcut="⌘⇧J" title={termBlock || undefined} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={16} /></IconButton>
             </div>
           </div>
         </header>
         {ws && !ws.has ? (
-          <EmptyState title={WS_DESK_TEXT.closed(place)} action={<button type="button" className="btn sm" onClick={() => onOpenAi(roomId)}>{WS_DESK_TEXT.open(place)}</button>}>{WS_DESK_TEXT.closedText(place)}</EmptyState>
+          <EmptyState title={wsDeskText(t).closed(place)} action={<button type="button" className="btn sm" onClick={() => onOpenAi(roomId)}>{wsDeskText(t).open(place)}</button>}>{wsDeskText(t).closedText(place)}</EmptyState>
         ) : (
           <>
             <WorkspaceHead ws={ws} dm={dm} pick={!archived && ws?.has ? <PlatformChip ws={ws} roomId={roomId} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null} />
             <WorkspaceNotes ws={ws} roomId={roomId} onChanged={() => readWs()} />
             <AiChat api={api} scopeKey={`desk:${roomId}`} ai={wsAi} ready={ready} working={working} activity={activity} entries={log.entries} live={log.live} loaded={log.logLoaded}
               approvals={approvals} approvalFocus={approvalFocus} draftKey={draftKey} usageWarnAt={usageWarnAt} folder={ws?.folder || local?.folder} channel={chan} focused={focused} onToast={onToast}
-              idleText={WS_DESK_TEXT.idle(name)} offText={archived ? `보관한 ${roomWord(place)}에서는 사용할 수 없어요` : WS_DESK_TEXT.off(place)}
-              empty={<EmptyState title={WS_DESK_TEXT.emptyTitle}>{`${WS_DESK_TEXT.emptyText(place)} ${WS_DESK_TEXT.readRule(place)}`}</EmptyState>}
+              idleText={wsDeskText(t).idle(name)} offText={archived ? t('workspace.archivedOff', { room: roomWord(place, '', t) }) : wsDeskText(t).off(place)}
+              empty={<EmptyState title={wsDeskText(t).emptyTitle}>{`${wsDeskText(t).emptyText(place)} ${wsDeskText(t).readRule(place)}`}</EmptyState>}
               top={other ? (
                 <div className="ai-need" role="status">
-                  <Icon.Info size={14} /><span className="grow">{WS_DESK_TEXT.otherPlatform(name, aiLabelOf(sessionAi) || sessionAi)}</span>
-                  <BusyButton className="btn sm" disabled={!!switchBlock} title={switchBlock || undefined} onClick={switchBack}>{WS_DESK_TEXT.switchTo(aiLabelOf(sessionAi) || sessionAi)}</BusyButton>
+                  <Icon.Info size={14} /><span className="grow">{wsDeskText(t).otherPlatform(name, aiLabelOf(sessionAi) || sessionAi)}</span>
+                  <BusyButton className="btn sm" disabled={!!switchBlock} title={switchBlock || undefined} onClick={switchBack}>{wsDeskText(t).switchTo(aiLabelOf(sessionAi) || sessionAi)}</BusyButton>
                 </div>
               ) : !ready && local && ws?.has && !archived && local.wsNotReady ? (
                 <div className="ai-need" role="status"><Icon.Info size={14} /><span className="grow">{local.wsNotReady}</span>
-                  <button type="button" className="btn sm" onClick={() => onOpenAi(roomId)}>{WS_DESK_TEXT.open(place)}</button></div>
+                  <button type="button" className="btn sm" onClick={() => onOpenAi(roomId)}>{wsDeskText(t).open(place)}</button></div>
               ) : null} />
           </>
         )}

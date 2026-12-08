@@ -16,7 +16,7 @@ import { generateKeyPair } from '../core/e2ee.mjs';
 import { sealAtRest } from '../core/sealed.mjs';
 import { sealInbox } from '../core/serviceBotInbox.mjs';
 import { CONN_STATUS, extAskTitle, extReplyText, svcRunFromUrl } from '../core/serviceBotText.mjs';
-import { FORCED_REASON, forcedApproval, forcedCommand, outboundProblem } from '../electron/serviceBots/extGuard.mjs';
+import { forcedReason, forcedApproval, forcedCommand, outboundProblem } from '../electron/serviceBots/extGuard.mjs';
 import { createExecute, forcedAccess } from '../electron/serviceBots/execute.mjs';
 import { extSection, rawText, runPlan } from '../electron/serviceBots/policy.mjs';
 import { replyBack, replyText, shouldReply } from '../electron/serviceBots/connectTools.mjs';
@@ -24,8 +24,9 @@ import { chatPreToolUse } from '../electron/ai/claude.mjs';
 import { SvcRunner } from '../electron/serviceBots/runner.mjs';
 import { SvcHome } from '../electron/serviceBots/home.mjs';
 import { connBand, connSub } from '../src/lib/serviceBots.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('강제 승인 거르기: 병합·force push·브랜치 지우기·PR 승인·이슈 닫기는 권한 방식과 상관없이 주인에게', () => {
   const yes = [
@@ -38,7 +39,7 @@ test('강제 승인 거르기: 병합·force push·브랜치 지우기·PR 승�
   for (const c of yes) assert.ok(forcedCommand(c), c);
   const no = ['git status', 'git push origin feature', 'git push -u origin feature', 'git merge --abort', 'gh pr list', 'gh pr create --fill', 'glab mr list', 'gh api repos/o/r/pulls', 'go test ./...', 'echo "git merge 는 하지 않아요"'.replace('git merge', 'git-merge')];
   for (const c of no) assert.equal(forcedCommand(c), '', c);
-  assert.equal(forcedApproval('Bash', { command: 'git push --force' }).reason, FORCED_REASON);
+  assert.equal(forcedApproval('Bash', { command: 'git push --force' }).reason, forcedReason());
   assert.equal(forcedApproval('commandExecution', { command: ['git', 'merge', 'x'] }).what, 'git merge(병합)', 'Codex 의 배열 명령');
   assert.ok(forcedApproval('execute', { title: 'gh pr merge 3' }), 'ACP 의 제목');
   assert.equal(forcedApproval('mcp__ohabout__gmail_send', {}).what, '메일 보내기');
@@ -256,5 +257,5 @@ test('외부 요청 줄(Mac 홈 탭·알림 목록): 누가·어디서·첫 줄(
   assert.match(app, /svcExtAsks: svc\.enabled \? svc\.extAsks : \[\], onSvcExtAct: svcExtAct/);
   assert.match(app, /window\.room\.api\('GET', `\/api\/svc-runs\/\$\{runId\}\/where`\)/);
   assert.match(read('electron/main.mjs'), /const openForApp = \(url\) => inviteForApp\(url\) \|\| svcRunForApp\(url\);/);
-  assert.match(read('src/dialogs/Settings.jsx'), /\.\.\.\(connOn \? \[\{ id: 'connections', group: '개인', label: '연결'/);
+  assert.match(read('src/dialogs/Settings.jsx'), /\.\.\.\(connOn \? \[\{ id: 'connections', group: 'personal', label: '연결'/);
 });

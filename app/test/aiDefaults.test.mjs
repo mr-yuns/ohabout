@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { binStamp, cleanModel, createModelCatalog } from '../electron/ai/modelCatalog.mjs';
 import { scopedAiOptions, prefsWithAiOptions } from '../electron/aiOptions.mjs';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const claudeList = [
   { id: 'default', name: 'Default (recommended)', isDefault: true, description: 'Opus 5.5 · Best for everyday, complex tasks', efforts: ['low', 'max'], fast: true },
   { id: 'opus', name: 'Opus 5.5', efforts: ['low'] },

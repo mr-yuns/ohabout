@@ -19,6 +19,7 @@ import { AgentSeg, SvcPane } from './ServiceBots.jsx';
 import { svcStore } from './serviceBots.js';
 import { needCount } from './serviceBots.js';
 import './tasks.css';
+import { useT } from '@app/lib/i18n.jsx';
 import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
 
 // 찾기 화면의 [작업 맡기기]: 에이전트 탭으로 옮긴 뒤 새 작업 시트를 바로 엽니다(Mac 정보가 오면 한 번만, 15초 안에 오지 않으면 열지 않음).
@@ -94,11 +95,12 @@ export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter
 }
 
 export function TaskRow({ row: r, onOpen, enter = null }) {
+  const { t } = useT();
   const folder = folderName(r.cwd);
-  const name = r.name || '이름 없는 작업';
+  const name = r.name || t('solo.unnamedTask');
   const when = shortWhen(r.at);
   const platformLabel = String(r.model || aiName(r.ai)).replace(/^GitHub /, '').replace(/ (Code|CLI)$/, ''); // 줄에는 짧은 이름(Claude · Codex · Kiro …)
-  const label = [name, platformLabel, folder, when, r.busy && '진행 중', r.unread && '새 답변', r.pinned && '고정됨', r.locked && '잠김'].filter(Boolean).join(', ');
+  const label = [name, platformLabel, folder, when, r.busy && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked')].filter(Boolean).join(', ');
   return <li className={enter?.className} style={enter?.style}>
     <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} onClick={() => { haptic('tap'); onOpen(r); }}>
       <span className={`task-symbol ${r.ai}`} aria-hidden="true"><AgentMark ai={r.ai} /></span>
@@ -116,6 +118,7 @@ const SEG_PREF = 'agentSeg';
 const noSub = () => () => {};
 const noSnap = () => null;
 export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, onApprovals = null, segReq = null }) {
+  const { t } = useT();
   const [seg, setSegState] = useState(() => (segReq?.seg === 'svc' || room.prefs?.get(SEG_PREF) === 'svc' ? 'svc' : 'tasks'));
   const setSeg = (v) => { setSegState(v); room.prefs?.set(SEG_PREF, v); };
   useEffect(() => { if (segReq?.seg) { setSegState(segReq.seg); room.prefs?.set(SEG_PREF, segReq.seg); } }, [segReq, room]);
@@ -157,7 +160,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     if (!currentSid) {
       // 보낼 Mac 에 아직 다시 붙지 않았어요(Mac 앱이 다시 시작되는 중 등). 아무 표시 없이 끝내지 않고, 사람이 누른 것이면 까닭을 알려요.
       // Mac 이 다시 켜지면 세대(gen)가 올라 저절로 다시 받아요.
-      if (opts?.pull || opts?.manual) setProblem('Mac과 다시 연결하고 있어요. 잠시 뒤 다시 시도해 주세요.');
+      if (opts?.pull || opts?.manual) setProblem(t('mobile.aiHome.reconnecting'));
       return;
     }
     const id = ++request.current;
@@ -181,7 +184,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const { bind, indicator, busy: pullBusy } = usePull(() => load({ pull: true }));
   const sid = mac?.sid || '';
   const offline = !mac || off;
-  const limits = useLimits(room, sid, active && !offline); // Claude·Codex 사용 한도(Mac 이 받아 둔 값, 없으면 줄을 숨김)
+  const limits = useLimits(room, sid, active && !offline); // 연결한 플랫폼 모두의 사용 한도(Mac 이 받아 둔 값, Mac 이 꺼져 있거나 옛 Mac 이면 줄을 숨김)
   // 보낼 Mac이 바뀌거나 (다시) 켜질 때, 앱이 앞에 올 때, 이 탭으로 돌아올 때(실행 중 표시가 바뀜) 다시 받습니다.
   // gen: 같은 Mac 이 다시 시작돼 꺼졌다 켜진 것도 셉니다. 짧게 꺼졌다 켜지면 sid·offline 이 그대로라 예전에는 다시 받지 않았어요.
   useEffect(() => {
@@ -234,7 +237,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   // 외부 요청(목록 밖·고리 한도, PR 8)·실행하지 못한 요청도 서비스 봇 칸의 확인 필요 수에 더해요
   const svcSnap = useSyncExternalStore(svcOn ? svcStore(room).subscribe : noSub, svcOn ? svcStore(room).snapshot : noSnap, svcOn ? svcStore(room).snapshot : noSnap);
   const svcCount = svcOn ? needCount(approvals.list, svcSnap) : 0; // 서비스 봇 칸 머리와 같은 규칙(실행하지 못한 요청 포함)
-  const platformName = platform === 'all' ? '에이전트' : kinds.find(k => k.id === platform)?.label || aiName(platform);
+  const platformName = platform === 'all' ? t('home.board.agentFallback') : kinds.find(k => k.id === platform)?.label || aiName(platform);
   // Mac은 켜져 있는데 연결한 에이전트가 하나도 없음(지난 대화·승인 요청도 없음): 고르기 칸 대신 연결 안내 빈 화면을 둡니다.
   const noAgents = !offline && fresh && !!info && !problem && !connectedKinds.length && !rows?.length && !taskApprovals.length;
   // 이번에 받기 전에는 기억해 둔 빈 목록으로 빈 화면을 단정하지 않고 뼈대를 둬요.
@@ -246,19 +249,19 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const bar = useShownWhile(loadIndicator({ hasData: !!rows && !waitingFirst, pullBusy, refreshing, offline }) === 'bar');
   return (
     <div className="screen tab-screen task-screen">
-      <BigHead title="에이전트" lead={null}
+      <BigHead title={t('nav.lists.agent')} lead={null}
         right={<>{offline ? null : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
-      <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': '에이전트 목록을 다시 받는 중' } : { 'aria-hidden': 'true' })} />
+      <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': t('mobile.aiHome.reloadAria') } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
-        <BigTitle title="에이전트" />
+        <BigTitle title={t('nav.lists.agent')} />
         <div className="task-mac"><MacChip remote={remote} macs={macs} mac={mac} off={off} /></div>
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
         {svcView ? <SvcPane room={room} rooms={rooms} toast={toast} onBots={onSvcBots} onBot={onSvcBot} /> : <>
         <MacConnection remote={remote} macs={macs} mac={mac} off={off} />
         {!offline ? <LimitStrip data={limits} /> : null}
         {visibleApprovals.length ? (
-          <section className="task-approvals" aria-label={`승인 대기 ${visibleApprovals.length}개`}>
+          <section className="task-approvals" aria-label={t('mobile.aiHome.approvalsAria', { n: visibleApprovals.length })}>
             {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
             <ul>{visibleApprovals.slice(0, 1).map((a) => (
               <li key={a.id}>
@@ -275,20 +278,20 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {showFilters ? (
           <div className="task-filters">
             {/* 고르기 칸 두 개 대신 칩 한 줄(연결한 에이전트가 둘 이상일 때) + 오른쪽 끝 정렬 글자 단추 */}
-            <div className="chat-chips task-chips" role="group" aria-label="에이전트 보기">
-              {connectedKinds.length > 1 ? [{ id: 'all', label: '전체' }, ...connectedKinds].map((k) => (
+            <div className="chat-chips task-chips" role="group" aria-label={t('mobile.svc.segLabel')}>
+              {connectedKinds.length > 1 ? [{ id: 'all', label: t('bots.homeKind.all') }, ...connectedKinds].map((k) => (
                 <button key={k.id} type="button" className={`chat-chip${platform === k.id ? ' on' : ''}${k.off ? ' off' : ''}`} aria-pressed={platform === k.id} onClick={() => { haptic('select'); choosePlatform(k.id); }}>
-                  {k.id === 'all' ? null : <AgentIcon icon={agentIconOf(k.id)} label={k.label} size={15} />}<span className="chat-chip-name">{k.label}</span>{k.off ? <small className="chat-chip-off">연결 안 됨</small> : null}
+                  {k.id === 'all' ? null : <AgentIcon icon={agentIconOf(k.id)} label={k.label} size={15} />}<span className="chat-chip-name">{k.label}</span>{k.off ? <small className="chat-chip-off">{t('chat.fmt.notConnected')}</small> : null}
                 </button>
               )) : null}
             </div>
-            <button type="button" className="task-sort" aria-label={`작업 정렬: ${groupByAgent ? '에이전트별' : '최근순'}`} onClick={() => { haptic('tap'); setSortOpen(true); }}>
-              {groupByAgent ? '에이전트별' : '최근순'}<Icon.Down size={14} />
+            <button type="button" className="task-sort" aria-label={t('mobile.aiHome.sortAria', { mode: t(groupByAgent ? 'solo.ui.byAgent' : 'solo.ui.byRecent') })} onClick={() => { haptic('tap'); setSortOpen(true); }}>
+              {t(groupByAgent ? 'solo.ui.byAgent' : 'solo.ui.byRecent')}<Icon.Down size={14} />
             </button>
-            <Sheet open={sortOpen} onClose={() => setSortOpen(false)} title="작업 정렬">
+            <Sheet open={sortOpen} onClose={() => setSortOpen(false)} title={t('mobile.aiHome.sortTitle')}>
               <Section>
-                <Choice name="task-sort" checked={!groupByAgent} onChange={() => { chooseGrouping('recent'); setSortOpen(false); }} label="최근순" hint="오늘·어제·이번 주로 나눠 보여요" />
-                <Choice name="task-sort" checked={groupByAgent} onChange={() => { chooseGrouping('agent'); setSortOpen(false); }} label="에이전트별" hint="에이전트마다 묶어 보여요" />
+                <Choice name="task-sort" checked={!groupByAgent} onChange={() => { chooseGrouping('recent'); setSortOpen(false); }} label={t('solo.ui.byRecent')} hint={t('mobile.aiHome.recentHint')} />
+                <Choice name="task-sort" checked={groupByAgent} onChange={() => { chooseGrouping('agent'); setSortOpen(false); }} label={t('solo.ui.byAgent')} hint={t('mobile.aiHome.agentHint')} />
               </Section>
             </Sheet>
           </div>
@@ -296,14 +299,14 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} /> : null}
         {waitingFirst ? <Skeleton rows={4} kind="agents" /> : null}
         {noAgents ? (
-          <Empty icon="Bot" title="아직 연결한 에이전트가 없어요" action={<Busy className="btn" onClick={() => load({ manual: true })}><Icon.Refresh size={16} /> 다시 확인</Busy>}>
-            Mac의 설정 › 에이전트 연결에서 에이전트(Claude Code·Codex·Kiro·Gemini CLI 등)를 연결하면 여기에서 일을 맡길 수 있어요.
+          <Empty icon="Bot" title={t('mobile.aiHome.noAgentsTitle')} action={<Busy className="btn" onClick={() => load({ manual: true })}><Icon.Refresh size={16} /> {t('settings.agents.recheck')}</Busy>}>
+            {t('mobile.aiHome.noAgentsBody')}
           </Empty>
         ) : null}
         {!offline && !noAgents && !waitingFirst && visibleRows?.length === 0 && !problem ? (
-          <Empty icon="Layers" title={platform === 'all' ? '아직 에이전트 작업이 없어요' : `${platformName || '이 에이전트'} 작업이 없어요`}
-            action={<button type="button" className="btn" onClick={() => { haptic('tap'); starter.current?.(); }}><Icon.Plus size={16} /> 새 작업</button>}>
-            Mac에 맡길 일을 입력하면 여기에 작업이 쌓여요.
+          <Empty icon="Layers" title={platform === 'all' ? t('mobile.aiHome.noTasksAll') : t('mobile.aiHome.noTasksOf', { name: platformName || t('mobile.aiHome.thisAgent') })}
+            action={<button type="button" className="btn" onClick={() => { haptic('tap'); starter.current?.(); }}><Icon.Plus size={16} /> {t('home.board.newTask')}</button>}>
+            {t('mobile.aiHome.noTasksBody')}
           </Empty>
         ) : null}
         {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} /></div> : null}
@@ -315,6 +318,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
 
 /** 새 대화 시트: AI·모델·폴더를 고르고 첫 부탁을 보낸 뒤 그 대화로 넘어갑니다. */
 function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [connection, setConnection] = useState('');
   const [text, setText] = useState('');
@@ -327,14 +331,14 @@ function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
   const ai = info?.ais?.find(x => x.id === kind);
   const available = agentKinds(info?.ais).filter(row => info.ais.some(entry => entry.id === row.id && entry.ok));
   const choices = ai?.choices || [];
-  const label = available.find(entry => entry.id === connection)?.label || '에이전트';
+  const label = available.find(entry => entry.id === connection)?.label || t('home.board.agentFallback');
   const opts = folderOptions(info);
   const value = folder !== undefined && opts.some((o) => o.value === folder) ? folder : opts[0]?.value;
   const selectedModel = model ?? '';
   const changeAgent = id => { setConnection(id); setModel(null); setFolder(undefined); setError(''); };
   const ready = !busy && !!text.trim() && value !== undefined && ai?.ok && remote.mac?.sid === sid;
   const assertTarget = () => {
-    if (remote.mac?.sid !== sid) throw new Error('연결할 Mac이 바뀌었어요. 새 작업을 다시 열어 주세요.');
+    if (remote.mac?.sid !== sid) throw new Error(t('mobile.aiHome.macChanged'));
   };
   const listRef = useListInput(); // 맡길 일 칸의 목록 자동 서식(@app/lib/useListInput.js)
   const send = async () => {
@@ -348,7 +352,7 @@ function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
       const settings = JSON.stringify([kind, f, selectedModel]);
       if (task.current?.settings !== settings) {
         if (selectedModel && !info?.agentSessionModels) {
-          throw new Error('Mac을 최신 버전으로 업데이트해야 이 작업의 모델을 선택할 수 있어요.');
+          throw new Error(t('mobile.aiHome.macOld'));
         }
         const key = await remote.solo.start(kind, f, info?.agentSessionModels ? selectedModel : undefined);
         task.current = { key, settings };
@@ -380,25 +384,25 @@ function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
   useEffect(() => { if (!newTaskAsk.pending || !info) return; newTaskAsk.pending = false; if (Date.now() - newTaskAsk.at < 15e3) begin(); }); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <IconButton icon="Compose" label="새 작업" onClick={begin} />
-      <Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title="새 작업">
-        <label className="task-field task-request"><span>맡길 일</span><AutoTextarea ref={listRef} rows={3} readOnly={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder={`${label}에게 맡길 일을 입력해 주세요`} aria-label="맡길 일" /></label>
+      <IconButton icon="Compose" label={t('home.board.newTask')} onClick={begin} />
+      <Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('home.board.newTask')}>
+        <label className="task-field task-request"><span>{t('mobile.aiHome.request')}</span><AutoTextarea ref={listRef} rows={3} readOnly={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('mobile.aiHome.requestPh', { label })} aria-label={t('mobile.aiHome.request')} /></label>
         <div className="task-options">
-          <label className="task-field"><span>에이전트</span><select disabled={busy} value={connection} onChange={e => changeAgent(e.target.value)} aria-label="실행할 에이전트">
-            <option value="">에이전트 선택</option>{available.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
+          <label className="task-field"><span>{t('nav.lists.agent')}</span><select disabled={busy} value={connection} onChange={e => changeAgent(e.target.value)} aria-label={t('mobile.aiHome.runAgentAria')}>
+            <option value="">{t('solo.ui.pickAgent')}</option>{available.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
           </select></label>
-          {connection && choices.length > 0 && <label className="task-field"><span>모델</span><select disabled={busy} value={selectedModel} onChange={e => setModel(e.target.value)} aria-label="모델">
-            <option value="">{followLabel(available.find((row) => row.id === connection)?.label || '에이전트')}</option>
+          {connection && choices.length > 0 && <label className="task-field"><span>{t('solo.ui.model')}</span><select disabled={busy} value={selectedModel} onChange={e => setModel(e.target.value)} aria-label={t('solo.ui.model')}>
+            <option value="">{followLabel(available.find((row) => row.id === connection)?.label || t('home.board.agentFallback'))}</option>
             {choices.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
           </select></label>}
-          {opts.length ? <label className="task-field"><span>작업 폴더</span><select disabled={busy} value={value} onChange={(e) => setFolder(e.target.value)} aria-label="작업 폴더">{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label> : null}
+          {opts.length ? <label className="task-field"><span>{t('solo.ui.workFolder')}</span><select disabled={busy} value={value} onChange={(e) => setFolder(e.target.value)} aria-label={t('solo.ui.workFolder')}>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label> : null}
         </div>
         {connection ? <LimitNote data={limits} ai={connection} className="task-limit" /> : null}
-        {info && !available.length ? <p className="sheet-note">Mac의 에이전트 연결에서 쓸 에이전트를 먼저 연결해 주세요.</p> : info && connection && !ai?.ok ? <p className="sheet-note">Mac의 에이전트 연결에서 {aiName(kind)} 연결을 확인해 주세요.</p> : info && !opts.length ? <p className="sheet-note">Mac에서 사용할 작업 폴더를 먼저 열어 주세요.</p> : null}
+        {info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}
         <SheetFooter>
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
           <Busy className="btn primary wide big" disabled={!ready} onClick={async () => { if (await send()) setOpen(false); }}>
-            {!busy && <Icon.Up size={18} />} 작업 시작
+            {!busy && <Icon.Up size={18} />} {t('solo.ui.start')}
           </Busy>
         </SheetFooter>
       </Sheet>
@@ -433,17 +437,18 @@ function useReadWhileShown(room, key, active) {
 }
 
 export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, onBack }) {
+  const { t } = useT();
   const folder = folderName(cwd);
   useReadWhileShown(room, sKey, active);
   return (
     <AiChat
       room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
-      title={name || '새 작업'} sub={[aiName(ai), folder].filter(Boolean).join(' · ')}
-      placeholder={`${aiName(ai)}에게 물어보기`}
-      info={[['에이전트', aiName(ai)], ['작업 폴더', cwd || '이 Mac의 기본 폴더'], ['승인 방식', '매번 묻기 · 바꾸기는 Mac에서']]}
+      title={name || t('home.board.newTask')} sub={[aiName(ai), folder].filter(Boolean).join(' · ')}
+      placeholder={t('mobile.aiHome.askPh', { name: aiName(ai) })}
+      info={[[t('nav.lists.agent'), aiName(ai)], [t('solo.ui.workFolder'), cwd || t('mobile.aiHome.defaultFolder')], [t('ai.chat.mode'), t('mobile.aiHome.askEach')]]}
       intro={(
-        <Empty icon="Home" title={`${aiName(ai)}와 새 작업`}>
-          {folder ? `내 Mac의 ‘${folder}’ 폴더에서 일해요. ` : ''}파일을 고치거나 명령을 실행하려 하면 폰으로 승인 요청이 와요.
+        <Empty icon="Home" title={t('mobile.aiHome.newWithName', { name: aiName(ai) })}>
+          {t('mobile.aiHome.soloIntro', { folder })}
         </Empty>
       )}
     />

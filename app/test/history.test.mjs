@@ -1,7 +1,7 @@
 // 이전 대화 보이기·지난 대화 받기의 화면 글(src/lib/historyText.js)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HISTORY_FILLING, inviteHistoryNote, leaveRoomAsk } from '../src/lib/historyText.js';
+import { historyFilling, inviteHistoryNote, leaveRoomAsk } from '../src/lib/historyText.js';
 import { splitConfirmTitle } from '../src/lib/confirmText.js';
 import { keyAskDetail } from '../electron/dialogText.mjs';
 
@@ -14,7 +14,7 @@ test('초대 창의 한 줄 안내: 켜진 방은 "이전 대화도 보여요", 
 });
 
 test('화면 글 규칙: 완결 문장은 부호로 끝나고, 줄임표와 "열쇠"라는 낱말을 쓰지 않음', () => {
-  for (const text of [HISTORY_FILLING, inviteHistoryNote({ historyVisible: true }), inviteHistoryNote({ historyVisible: false }), leaveRoomAsk('방'), leaveRoomAsk('방', true), keyAskDetail({ email: 'a@example.com', fingerprint: '12345 67890' })]) {
+  for (const text of [historyFilling(), inviteHistoryNote({ historyVisible: true }), inviteHistoryNote({ historyVisible: false }), leaveRoomAsk('방'), leaveRoomAsk('방', true), keyAskDetail({ email: 'a@example.com', fingerprint: '12345 67890' })]) {
     assert.match(text.trim(), /[.?!]$/, text);
     assert.ok(!/…|\.\.\.|열쇠|지문/.test(text), text);
   }

@@ -16,6 +16,8 @@ import { MORE_MAX, SEARCH_MAX, blockRange } from './botContext.mjs';
 import { cleanMemoryText, MEMORY_SRC_MAX } from '../core/botMemoryMerge.mjs';
 import { READ_ROUNDS_MAX, splitPaths } from './botFiles.mjs';
 import { cleanHandoffSummary, cleanHandoffTitle } from '../core/content.mjs';
+import { t } from '../core/i18n/index.mjs';
+import { localError } from './localError.mjs';
 
 export const ROUNDS_MAX = 1 + MORE_MAX + SEARCH_MAX + READ_ROUNDS_MAX + 1; // 처음 + 더 읽기 + 검색 + 파일 읽기 + 마지막 답 재촉
 
@@ -93,10 +95,10 @@ export function parseBotReply(raw) {
 
 /** 남은 횟수 안내(매 차례 끝에 붙임) */
 export function statusNote({ more, search, final = false }) {
-  if (final) return '더 읽기와 검색을 더 쓸 수 없어요. 블록을 내지 말고 지금 있는 자료로 답하세요. 찾지 못한 것은 어느 범위를 봤는데 없었는지 밝히세요.';
+  if (final) return '더 읽기와 검색을 더 쓸 수 없어요. 블록을 내지 말고 지금 있는 자료로 답하세요. 찾지 못한 것은 어느 범위를 봤는데 없었는지 밝히세요.'; // hangul-ok: AI-facing context
   const m = Math.max(0, MORE_MAX - more);
   const s = Math.max(0, SEARCH_MAX - search);
-  return `남은 횟수: 더 읽기 ${m}번 · 채널 검색 ${s}번.${m ? '' : ' 더 읽기는 다 썼어요.'}${!m && s ? ' 더 필요하면 검색 블록을 쓰세요.' : ''}`;
+  return `남은 횟수: 더 읽기 ${m}번 · 채널 검색 ${s}번.${m ? '' : ' 더 읽기는 다 썼어요.'}${!m && s ? ' 더 필요하면 검색 블록을 쓰세요.' : ''}`; // hangul-ok: AI-facing context
 }
 
 /**
@@ -114,7 +116,7 @@ export function statusNote({ more, search, final = false }) {
  * @param {(req:{paths:string[], why:string}) => Promise<{text:string, note?:string}>} [o.readFiles] 파일 읽기(주인 승인 카드 포함). 없으면 "읽을 수 없어요"
  * @param {AbortSignal} [o.signal]
  */
-export async function botTurn({ run, continues = false, ctx, head, question, questionHead = '부른 사람의 요청(답할 것):', mode = 'owner', past = null, log = () => {}, readFiles = null, signal }) {
+export async function botTurn({ run, continues = false, ctx, head, question, questionHead = '부른 사람의 요청(답할 것):', mode = 'owner', past = null, log = () => {}, readFiles = null, signal }) { // hangul-ok: AI-facing context
   const sections = [];
   const first = await ctx.first();
   if (first) sections.push(first);
@@ -133,12 +135,12 @@ export async function botTurn({ run, continues = false, ctx, head, question, que
   let session = null;
   let sent = 0; // 이어 쓰는 세션에 이미 보낸 자료 수
   while (rounds < ROUNDS_MAX) {
-    if (signal?.aborted) throw Object.assign(new Error('봇 호출을 멈췄어요.'), { code: 'aborted' });
+    if (signal?.aborted) throw Object.assign(localError(t('main.botTurn.botCallStopped')), { code: 'aborted' });
     rounds++;
     let prompt;
     if (continues && session) {
       const added = sections.slice(sent);
-      prompt = [added.length ? `더한 자료:\n\n${added.join('\n\n')}` : '', statusNote({ more, search, final }), '같은 요청에 이어서 답하세요.'].filter(Boolean).join('\n\n');
+      prompt = [added.length ? `더한 자료:\n\n${added.join('\n\n')}` : '', statusNote({ more, search, final }), '같은 요청에 이어서 답하세요.'].filter(Boolean).join('\n\n'); // hangul-ok: AI-facing context
     } else prompt = compose();
     sent = sections.length;
     const r = await run({ prompt, resume: continues ? session : null });
@@ -149,7 +151,7 @@ export async function botTurn({ run, continues = false, ctx, head, question, que
         more++;
         const sec = await ctx.more();
         log('more', { n: more, found: !!sec });
-        sections.push(sec || '더 앞의 대화가 없어요(이 채널의 처음까지 읽었어요).');
+        sections.push(sec || '더 앞의 대화가 없어요(이 채널의 처음까지 읽었어요).'); // hangul-ok: AI-facing context
         continue;
       }
       moreIgnored++; // 4번째부터는 무시(답 글이 있으면 그대로 답으로)
@@ -159,11 +161,11 @@ export async function botTurn({ run, continues = false, ctx, head, question, que
     if (!final && p.reads.length && reads < READ_ROUNDS_MAX) {
       reads++;
       const want = p.reads[0];
-      const res = readFiles ? await readFiles(want) : { text: '이 호출에서는 파일을 읽을 수 없어요.' };
-      if (signal?.aborted) throw Object.assign(new Error('봇 호출을 멈췄어요.'), { code: 'aborted' });
+      const res = readFiles ? await readFiles(want) : { text: '이 호출에서는 파일을 읽을 수 없어요.' }; // hangul-ok: AI-facing context
+      if (signal?.aborted) throw Object.assign(localError(t('main.botTurn.botCallStopped')), { code: 'aborted' });
       log('readFiles', { n: reads, files: want.paths.length });
       if (res?.note && !notes.includes(res.note)) notes.push(res.note);
-      sections.push(res?.text || '파일을 읽지 못했어요.');
+      sections.push(res?.text || '파일을 읽지 못했어요.'); // hangul-ok: AI-facing context
       continue;
     }
     if (!final && p.searches.length && !p.text) {
@@ -181,7 +183,7 @@ export async function botTurn({ run, continues = false, ctx, head, question, que
       // 상한을 넘은 더 읽기(4번째)만 냈고 검색이 남았으면 한 번 더 기회를 줘요("더 읽기는 다 썼어요 · 검색을 쓰세요").
       if (!final && search < SEARCH_MAX && idle < 1) { idle++; continue; }
       if (!final) { final = true; continue; }
-      throw Object.assign(new Error('봇이 빈 답변을 보냈어요.'), { friendly: true, code: 'empty' });
+      throw Object.assign(localError(t('main.botTurn.botSentEmptyAnswer')), { friendly: true, code: 'empty' });
     }
     // 기억: 주인 모드에서만, 근거가 이번 호출에 넣은 방 글인 줄만(근거가 없거나 넣지 않은 번호가 섞이면 그 줄을 버림).
     // 넣은 글·요청에 든 기억 블록을 그대로 옮겨 온 줄도 버려요(남의 글이 기억을 심지 못하게, 주인 모드도 같음).
@@ -198,5 +200,5 @@ export async function botTurn({ run, continues = false, ctx, head, question, que
     const text = notes.length ? `${p.text}\n\n${notes.map((n) => `(${n})`).join('\n')}` : p.text;
     return { text, remembers, handoff, more, search, reads, rounds, moreIgnored, notes };
   }
-  throw Object.assign(new Error('봇이 답을 끝내지 못했어요.'), { friendly: true, code: 'rounds' });
+  throw Object.assign(localError(t('main.botTurn.botDidntFinishIts')), { friendly: true, code: 'rounds' });
 }

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { ko } from './support/dict.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -60,7 +61,8 @@ test('다이렉트 메시지 보내기: 사람을 누르면 바로 /api/dm 으�
     const src = read('src/ui/PeoplePick.jsx');
     assert.match(src, /onPick=\{open\} onProfile=\{\(u\) => openProfile\(c, u\)\}/); // 줄은 열기, 아바타는 프로필
     assert.match(src, /c\.go\('profile', \{ userId: u\.id, person: u, fromPicker \}\)/);
-    assert.match(src, /<Header title="다이렉트 메시지 보내기"/);
+    assert.match(src, /<Header title=\{t\('nav\.search\.act\.dm'\)\}/);
+    assert.equal(ko('nav.search.act.dm'), '다이렉트 메시지 보내기');
     assert.match(src, /limit=2000/);
   });
 });
@@ -78,15 +80,20 @@ test('그룹 대화 만들기: 고른 사람 전원을 invite 로 담아 그룹�
     assert.deepEqual(posts[1][2].invite, [{ userId: 4, role: '' }]);
     assert.equal(posts.some(([, p]) => p === '/api/dm'), false);
     const src = read('src/ui/PeoplePick.jsx');
-    assert.match(src, /<Busy className="btn primary big wide" disabled=\{\(!picked\.length && !title\.trim\(\)\) \|\| !!blockReason\} onClick=\{create\}>만들기<\/Busy>/); // 사람 0명이어도 이름이 있으면 만들 수 있음
-    assert.match(src, /나중에 초대해도 돼요/);
+    assert.match(src, /<Busy className="btn primary big wide" disabled=\{\(!picked\.length && !title\.trim\(\)\) \|\| !!blockReason\} onClick=\{create\}>\{t\('room\.dlg\.create'\)\}<\/Busy>/);
+    assert.equal(ko('room.dlg.create'), '만들기'); // 사람 0명이어도 이름이 있으면 만들 수 있음
+    assert.match(src, /mobile\.people\.dockSolo/);
+    assert.match(ko('mobile.people.dockSolo'), /나중에 초대해도 돼요/);
     // 사람 없이 이름만: 나 혼자 있는 그룹 대화(invite 가 빈 목록), 다이렉트 메시지로 바꾸지 않음
     const solo = [];
     await createGroup({ room: { api: async (m, p, b) => { solo.push([p, b]); return { room: { id: 9 } }; } }, refreshAll: async () => {}, openRoom: noop }, { picked: [], title: '혼자 시작', spaceId: 1 });
     assert.deepEqual(solo[0], ['/api/rooms', { title: '혼자 시작', description: '', kind: 'discussion', visibility: 'private', spaceId: 1, role: '', chosen: false, invite: [] }]);
-    assert.match(src, /\{picked\.length\}명 선택/);
-    assert.match(src, /aria-label=\{`\$\{p\.name\} 빼기`\}/);
-    assert.match(src, /<summary>설정 더 보기<\/summary>/);
+    assert.match(src, /mobile\.people\.picked', \{ n: picked\.length \}/);
+    assert.equal(ko('mobile.people.picked', { n: 2 }), '2명 선택');
+    assert.match(src, /aria-label=\{t\('room\.dlg\.removeName', \{ name: p\.name \}\)\}/);
+    assert.equal(ko('room.dlg.removeName', { name: '다은' }), '다은 빼기');
+    assert.match(src, /<summary>\{t\('room\.dlg\.moreSettings'\)\}<\/summary>/);
+    assert.equal(ko('room.dlg.moreSettings'), '설정 더 보기');
     assert.match(src, /placeholder=\{autoTitle \|\| /);
   });
 });
@@ -149,12 +156,14 @@ test('설정은 아래 탭(실험실·작업 켜기 없음): 탭 화면이 설�
 test('화면 글에 채팅·1:1 을 쓰지 않고 DM 은 탭 이름에만(주석 제외)', () => {
   const walk = (dir) => readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(`${dir}/${d.name}`) : /\.(jsx?|mjs)$/.test(d.name) && !/ 2\./.test(d.name) ? [`${dir}/${d.name}`] : []));
   const noComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:])\/\/.*$/gm, '$1');
+  assert.equal(ko('mobile.tabs.dm'), 'DM');
+  assert.equal(ko('mobile.home.unreadSplit', { channels: 2, dms: 3 }), '채널 2개, DM 3개');
   for (const f of walk('src')) {
     const lines = noComments(read(f)).split('\n');
     assert.deepEqual(lines.filter((line) => /채팅|1:1/.test(line)), [], f);
     const dm = lines.filter((line) => /(^|[^A-Za-z])DM([^A-Za-z]|$)/.test(line) && /[가-힣]/.test(line));
-    if (f === 'src/ui/Tabs.jsx') assert.deepEqual(dm.map((l) => l.trim()), ["{ id: 'dms', label: 'DM', name: '다이렉트 메시지', icon: 'Dm', count: 'dms' },"], f);
-    else if (f === 'src/ui/Home.jsx') assert.deepEqual(dm.map((l) => l.match(/채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개/)?.[0]), ['채널 ${stats.channels}개, DM ${stats.dms}개'], f); // 홈 숫자 카드 한 자리(사용자 결정)
+    if (f === 'src/ui/Tabs.jsx') assert.deepEqual(dm, [], f); // 탭 글자는 사전의 mobile.tabs.dm('DM')
+    else if (f === 'src/ui/Home.jsx') assert.deepEqual(dm, [], f); // 홈 숫자 카드 한 자리(사용자 결정)
     else assert.deepEqual(dm, [], f);
   }
 });
@@ -179,13 +188,17 @@ test('그룹 만들기 기본 진행 방식은 자유 논의이고 카드 4장(�
   const src = read('src/ui/PeoplePick.jsx');
   assert.match(src, /useState\('discussion'\)/);
   assert.match(src, /BUILTIN_PRESETS/);
-  assert.match(src, /role="radiogroup" aria-label="진행 방식"/);
+  assert.match(src, /role="radiogroup" aria-label=\{t\('room\.dlg\.how'\)\}/);
+  assert.equal(ko('room.dlg.how'), '진행 방식');
   assert.match(src, /linkFieldShown\(preset\)/);
   assert.doesNotMatch(src, /aria-label="작업 흐름 켜기"/); // 폰에는 켜도 효과가 없는 스위치를 두지 않음(Mac 시작 창에서 켬)
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(src, /채널을 만든 뒤 Mac에서 플랫폼과 폴더를 선택해 시작해요/);
-  assert.match(src, /내 담당 역할/);
-  assert.match(src, /함께할 사람의 담당 역할/);
+  assert.match(src, /mobile\.people\.flowNote/);
+  assert.match(ko('mobile.people.flowNote'), /채널을 만든 뒤 Mac에서 플랫폼과 폴더를 선택해 시작해요/);
+  assert.match(src, /room\.dlg\.myRole/);
+  assert.equal(ko('room.dlg.myRole'), '내 담당 역할');
+  assert.match(src, /room\.dlg\.othersRole/);
+  assert.equal(ko('room.dlg.othersRole'), '함께할 사람의 담당 역할');
   assert.match(src, /\/api\/me\/stage-presets/); // 내 방식은 Mac 과 같은 GET
   const { BUILTIN_PRESETS } = await import('../../app/src/lib/presets.js');
   assert.deepEqual(BUILTIN_PRESETS.map((p) => p.name), ['기능 개발', '이슈 처리', '공동 업무', '자유 논의']);

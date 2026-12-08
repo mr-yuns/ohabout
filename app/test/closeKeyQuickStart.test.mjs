@@ -9,8 +9,9 @@ import { sessionKeys } from '../src/lib/draftKey.js';
 import { closeKeyAction } from '../src/lib/closeKey.js';
 import { chatDesk, initialChatDesk } from '../src/lib/chatDesk.js';
 import { initialDesk, sessionDesk } from '../src/lib/sessionDesk.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const home = read('src/components/Home.jsx');
 const term = read('src/components/TerminalWorkspace.jsx');
 const side = read('src/components/Sidebar.jsx');
@@ -55,7 +56,7 @@ test('⌘W: 대화 화면에서 닫을 대화 탭이 없으면 에이전트 화�
   // 메인은 창을 직접 닫지 않고 화면에 묻습니다(창 닫기는 window 'close' 의 남은 것 확인을 거침)
   const main = read('electron/main.mjs');
   assert.match(main, /contents\.send\('menu:command', 'closeSessionTab'\);/);
-  assert.match(main, /\{ label: '탭 또는 창 닫기', accelerator: 'Command\+W'/);
+  assert.match(read('electron/menuTemplate.mjs'), /\{ label: '탭 또는 창 닫기', accelerator: 'Command\+W'/);
   assert.match(main, /app\.on\('activate', \(\) => showPrimaryWindow\(\)\);/);
 });
 
@@ -85,8 +86,8 @@ test('바로 시작 판단: 전체 에이전트가 고른 거르기면 마지막
 
 test('새 작업 시작 화면: 보내기 전 새 탭만, 최근 폴더·바로 하기 카드, 보낸 뒤에는 보통 작업 화면', async () => {
   const { readFileSync } = await import('node:fs');
-  const home = readFileSync(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
-  const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  const home = readKoSource(new URL('../src/components/Home.jsx', import.meta.url), 'utf8');
+  const chat = readKoSource(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   assert.match(home, /const startPage = folderFree && !hist\?\.error && entries\.length === 0 && chatBlank;/);
   assert.match(home, /solo-chat ai-panel\$\{startPage \? ' is-start' : ''\}/);
   assert.match(home, /<h2>무엇을 맡길까요\?<\/h2>/);
@@ -157,7 +158,7 @@ test('Home: 모든 새 대화 입구가 newChat 으로, 플랫폼을 쓸 수 없
 test('빈 새 대화: 첫 요청 전에는 머리 줄의 폴더를 눌러 바꾸고, 보낸 뒤에는 바꿀 수 없다고 알림', () => {
   assert.match(home, /const folderFree = !!info && !started && !working && !info\.channel && !info\.locked;/);
   assert.match(home, /\{folder\.path && \(folderFree && !folderBlock/);
-  assert.match(home, /aria-label=\{`작업 폴더 \$\{folder\.name\} 바꾸기`\} aria-haspopup="menu"/);
+  assert.match(home, /aria-label="작업 폴더 \{name\} 바꾸기" aria-haspopup="menu"/);
   assert.match(home, /작업을 시작한 뒤에는 폴더를 바꿀 수 없어요/);
   // 같은 탭 자리에서 그 폴더의 새 대화로, 입력칸에서 고른 모델은 이어 받음
   assert.match(home, /const model = acp \? '' : \(\(await window\.room\.aiInfo\(ai, false, api\.scope\)/);

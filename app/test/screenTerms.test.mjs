@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { readKoSource } from './koSource.mjs';
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
-const read = (p) => readFileSync(at(p), 'utf8');
+const read = (p) => readKoSource(at(p), 'utf8');
 const noComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:])\/\/.*$/gm, '$1');
 const walk = (dir) => readdirSync(at(dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : /\.(jsx?|mjs)$/.test(d.name) ? [join(dir, d.name)] : []));
 
@@ -30,7 +31,8 @@ const BANNED = [
   [/직무/, '직함'],
   [/(^|[^이가-힣])메일/, '이메일'],
   [/사람 부르기|Enter 부르기|나를 부른|나를 불렀/, '멘션'],
-  [/(>|'|"|`)찾기(<|'|"|`)|사람 찾기|담당자 찾기|사용자 찾기|로 찾기|찾는 사람이 없어요|이름으로 추리기/, '검색'],
+  // 가위바위보의 "진 한 사람 찾기·이긴 한 사람 찾기"(games.bodyUi.rps.finding)는 게임 규칙 이름이라 '한 사람 찾기'만 허용해요.
+  [/(>|'|"|`)찾기(<|'|"|`)|(?<!한 )사람 찾기|담당자 찾기|사용자 찾기|로 찾기|찾는 사람이 없어요|이름으로 추리기/, '검색'],
   [/바로 쓰기|질문·판정에 내 AI/, '받은 질문 자동 조사'],
   [/결정 요청|요청받은 사람/, '판정 요청·담당자'],
   [/흐름 작업/, '작업 흐름'],
@@ -92,9 +94,9 @@ const ACTIVITY_TAB = /(label|title|aria-label)[=:]\s*['"`{]*활동['"`}]|>활동
 const ACTIVITY_OTHER = /className="part-label">활동</;
 // "1:1 대화"·한글 글 속 "DM" 대신 "다이렉트 메시지". 폰 아래 탭 이름만 "DM"(탭 칸이 좁음)
 const DM_WORD = /1:1 대화|(^|[^A-Za-z])DM([^A-Za-z]|$)/;
-const DM_ALLOWED = /label: 'DM', name: '다이렉트 메시지'/;
+const DM_ALLOWED = /label: 'mobile\.tabs\.dm', name: 'nav\.lists\.dm'/;
 // 폰 홈 숫자 카드 "채널 N개, DM N개"만 예외(카드 글을 두 줄 안에 두려는 짧은 말, 사용자 결정)
-const DM_STAT = /채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개/;
+const DM_STAT = /채널 \$\{stats\.channels\}개, DM \$\{stats\.dms\}개|채널 \{channels\}개, DM \{dms\}개/;
 // 공유 단추·칩은 방 종류로 갈려 core/roomTerms.mjs 의 shareLabel·sharedChip 으로 지어요(코드에 '채널에 공유' 같은 글을 직접 쓰지 않음)
 const SHARE_LITERAL = /['"`](채널|다이렉트 메시지)에 공유['"`]/;
 const screenLines = (f) => noComments(read(f)).split('\n').map((line) => line.replace(/(^|\s)--\s.*$/, '')).filter((line) => !/appLog\.|logLine\(|console\./.test(line) && !AGENT_LINE.test(line));
@@ -106,9 +108,12 @@ test('화면 글: Mac·메인·core·폰·서버의 글에 "채팅"·탭 이름 
     assert.deepEqual(lines.filter((l) => CHAT_WORD.test(l)), [], `${f}: 채팅`);
     assert.deepEqual(lines.filter((l) => ACTIVITY_TAB.test(l) && !ACTIVITY_OTHER.test(l)), [], `${f}: 탭 이름 활동`);
     assert.deepEqual(lines.filter((l) => DM_WORD.test(l) && /[가-힣]/.test(l) && !DM_ALLOWED.test(l) && !DM_STAT.test(l)), [], `${f}: 1:1 대화·DM`);
-    assert.deepEqual(lines.filter((l) => SHARE_LITERAL.test(l)), [], `${f}: 공유 단추 글을 직접 씀(core/roomTerms.mjs shareLabel)`);
+    // ShareBox·ApprovalDialog(공유 답장 단추)는 사전의 chat.shareBox.share 로 그려요(ko 는 shareLabel 로 지어서, 소스를 사전 글로 풀면 같은 글이 보임)
+    // core/i18n/ko/ai.mjs: 질문 창(AskPanel)의 [채널에 공유]는 늘 채널 목록으로 보내는 단추라 사전에 그대로 둠(ai.ask.share)
+    if (!['src/components/ShareBox.jsx', 'src/dialogs/ApprovalDialog.jsx'].includes(f) && !/(^|\/)i18n\/ko\/ai\.mjs$/.test(f)) assert.deepEqual(lines.filter((l) => SHARE_LITERAL.test(l)), [], `${f}: 공유 단추 글을 직접 씀(core/roomTerms.mjs shareLabel)`);
   }
   // 옛 문구 표는 그 파일의 LEGACY_SYSTEM_TEXT 안에만 "채팅"이 있어요(표 밖 글에는 없음)
+  assert.match(read('core/i18n/ko/chat.mjs'), /share: \(p\) => shareLabel\(p\.kind\)/); // ShareBox 의 공유 단추 글은 roomTerms 의 shareLabel 로
   const legacy = noComments(read(LEGACY_TEXT_FILE));
   const table = legacy.slice(legacy.indexOf('export const LEGACY_SYSTEM_TEXT'), legacy.indexOf(']);', legacy.indexOf('export const LEGACY_SYSTEM_TEXT')));
   assert.ok(!CHAT_WORD.test(legacy.replace(table, '')));
@@ -134,11 +139,11 @@ const TALK_ALLOWED = [
   /봇끼리 대화/, // 봇들이 서로 말을 주고받는 일(행위)
   /'대화만'|대화만 해요/, // ACP 에이전트의 모드 이름(도구 없이 말만 주고받음)
   /대화를 시작해 보세요/, // 폰 다이렉트 메시지의 빈 줄: 상대와 말을 시작하는 행위
-  />대화하기</, // 메시지 보내기 창의 단추: 그 사람과 말하기
+  />대화하기<|dmChat: '대화하기'/, // 사전 room.screen 의 dmChat 도 같은 단추 글 // 메시지 보내기 창의 단추: 그 사람과 말하기
   /대화형으로 (보기|쓰기|사용하는)/, // 화면 형식(말풍선으로 주고받기, 터미널의 반대말). 물건 이름은 "작업"
   /'💬': '대화'|"💬":"[^"]*대화/, // 이모지 이름·검색어
   // 서비스 봇의 [대화] 탭(서비스 봇 설계안 7.3·결정 32·34): 주인이 봇과 말을 주고받으며 일을 시키고 설정을 정하는 행위. 물건(채널·작업) 이름이 아니에요.
-  /label: '대화'|'봇 대화'|봇 대화 ·|>대화 열기<|대화로 (물어보기|만들기|열어요)|대화에서 (봇이 물어요|‘)|봇과 대화하며|대화 대신 직접 정하기|내가 연 대화에서만|폼·대화 카드/,
+  /label: '대화'|'봇 대화'|봇 대화 ·|>대화 열기<|대화로 (물어보기|만들기|열어요)|대화에서 (봇이 물어요|‘)|봇과 대화하며|대화 대신 직접 정하기|내가 연 대화에서만|폼·대화 카드|^\s*(chat|openChat): '대화( 열기)?',/,
 ];
 // 공식 사이트에서 실제로 이야기를 나누는 행위와 제품의 모드·봇 종류만 허용합니다.
 // 한 문장에 예전 화면 이름이 섞여도 잡도록 허용하는 구절만 걷습니다.
@@ -203,14 +208,17 @@ const PROMPT_FILES = new Set(['src/lib/ticket.js', 'src/lib/reflectCheck.js']);
 test('말씨: app/src 의 화면 글과 확인 창 글에 일상어 동사(쓸 수 있어요·골라 주세요·적어 주세요·갈래·띄우다·홈 대화)가 없음', () => {
   const files = [...walk('src'), 'electron/dialogText.mjs'].filter((f) => !PROMPT_FILES.has(f));
   // 새 작업 시작 화면의 입력칸 자리 글은 사용자가 시안에서 정한 문구라 이 한 곳만 그대로 둬요.
-  const approved = (f, text) => (f === 'src/components/Home.jsx' ? text.replaceAll('에게 맡길 일을 적어 주세요', '에게 맡길 일을 입력해 주세요') : text);
+  // 설정 › 봇 기억 안내는 core/botName.mjs 의 BOT_MEMORY_HELP 와 같은 글이라(옛 화면 글 그대로) 그 한 문장만 그대로 둬요.
+  const approved = (f, text) => (f === 'src/components/Home.jsx' ? text.replaceAll('에게 맡길 일을 적어 주세요', '에게 맡길 일을 입력해 주세요') : f === 'src/dialogs/Settings.jsx' || f === 'src/components/WorkspacePanel.jsx' ? text.replaceAll('다른 사람이 부른 봇은 기억에 쓰지 않아요', '다른 사람이 부른 봇은 기억에 남기지 않아요') : f === 'src/lib/svcText.js' ? text.replaceAll("|| '고른 채널'", "|| '선택한 채널'") : text);
+  // 위 svcText.js 한 줄: Slack 규칙 미리 보기의 '고른 채널'은 core/hookPresets/slack.mjs 의 원문과 같아야 해서 그대로 둬요(core 는 이 시험의 대상이 아니에요).
   for (const f of files) assert.deepEqual(hits(approved(f, read(f)), undefined, SPEECH), [], f);
 });
 
 test('말씨: 폰(mobile/src)의 화면 글에도 일상어 동사가 없음', () => {
   const files = walk('../mobile/src');
   assert.ok(files.length > 20);
-  for (const f of files) assert.deepEqual(hits(read(f), undefined, SPEECH), [], f);
+  // 봇 기억 안내(settings.bot.cMemoryHelp)는 설정 화면과 같은 옛 화면 글이라 그 한 문장만 그대로 둬요(위 app/src 와 같음).
+  for (const f of files) assert.deepEqual(hits(read(f).replaceAll('다른 사람이 부른 봇은 기억에 쓰지 않아요', '다른 사람이 부른 봇은 기억에 남기지 않아요'), undefined, SPEECH), [], f);
 });
 
 test('말씨: 메인 프로세스·서버의 화면에 닿는 오류·확인 창·알림 문구에도 일상어 동사가 없음', () => {

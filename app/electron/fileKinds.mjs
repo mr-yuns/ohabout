@@ -1,3 +1,4 @@
+import { t } from '../core/i18n/index.mjs';
 // 파일 이름으로 보는 종류 판단(순수 로직). 메인 프로세스와 화면이 함께 씁니다.
 
 // 첨부 목록과 확대 미리보기에서 쓰는 이미지의 최대 긴 변(px).
@@ -27,18 +28,18 @@ export function blockedAttachKind(name) {
 /** 막는 파일이면 보여 줄 안내 문장, 아니면 빈 글자. */
 export function blockedAttachNotice(name) {
   const ext = blockedAttachKind(name);
-  return ext ? `${String(name)} 파일은 실행될 수 있는 종류(.${ext})라 첨부할 수 없어요.` : '';
+  return ext ? t('main.fileKinds.cantAttachedBecauseIts', { name: String(name), ext }) : '';
 }
 
 export function pickProblem(entries, { maxBytes, maxFiles, free = maxFiles }) {
   const mb = `${Math.round(maxBytes / 1024 / 1024)}MB`;
   const names = (list) => list.map((e) => e.name).join(', ');
   const unreadable = entries.filter((e) => !e.readable);
-  if (unreadable.length) return `${names(unreadable)} 파일을 읽을 수 없어요. 아무것도 올리지 않았어요.`;
+  if (unreadable.length) return t('main.fileKinds.cantReadNothingUploaded', { names: names(unreadable) });
   const blocked = entries.filter((e) => blockedAttachKind(e.name));
-  if (blocked.length) return `${names(blocked)} 파일은 실행 파일이라 첨부할 수 없어요.`;
+  if (blocked.length) return t('main.fileKinds.cantAttachedBecauseIts2', { names: names(blocked) });
   const big = entries.filter((e) => e.size > maxBytes);
-  if (big.length) return `${names(big)} 파일이 ${mb}를 넘어 올리지 않았어요.`;
-  if (entries.length > free) return `파일은 한 번에 ${maxFiles}개까지 보낼 수 있어요. ${free < maxFiles ? `${Math.max(0, free)}개만 더 첨부할 수 있어요.` : `${maxFiles}개까지만 선택해 주세요.`}`;
+  if (big.length) return t('main.fileKinds.overSoWasntUploaded', { names: names(big), mb });
+  if (entries.length > free) return t(free < maxFiles ? 'main.fileKinds.tooManyRemaining' : 'main.fileKinds.tooManyChoose', { maxFiles, free: Math.max(0, free) });
   return '';
 }

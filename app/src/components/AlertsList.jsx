@@ -6,18 +6,20 @@ import { turnKey } from '../lib/myTurn.js';
 import { turnRowParts } from '../dialogs/MyTurnDialog.jsx';
 import { askRow } from '../lib/serviceBots.js';
 import { ExtAskRow } from './ServiceBotParts.jsx';
-
-const HIDE_LABEL = '이 목록에서 숨기기';
+import { useT } from '../lib/i18n.jsx';
+import { failureText } from '../lib/failure.js';
+import { threadPreview } from '../lib/unreadThreads.js';
 
 // 알림 목록의 한 줄: 아이콘 타일 · 굵은 제목 · 작은 둘째 줄(어디 · 언제), 새것이면 오른쪽 점(시안 nav.noti.b).
 function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false, onOpen, extra = null }) {
+  const { t } = useT();
   const Glyph = Icon[icon] || Icon.Bell;
   return (
     <div className="room-row-wrap alert-row-wrap">
       <button type="button" className={`alert-row${fresh ? ' fresh' : ''}`} disabled={disabled} onClick={onOpen} title={title}>
         <span className={`alert-icon${tone ? ` ${tone}` : ''}`} aria-hidden="true"><Glyph size={14} /></span>
         <span className="alert-text"><b>{title}</b>{sub && <small>{sub}</small>}</span>
-        {fresh && <i className="alert-dot" aria-label="새 알림" />}
+        {fresh && <i className="alert-dot" aria-label={t('alerts.list.newDot')} />}
       </button>
       {extra}
     </div>
@@ -33,6 +35,7 @@ function AlertRow({ icon, tone = '', title, sub, fresh = false, disabled = false
 // svcAsks: 이 Mac 의 서비스 봇 실행기가 기다리는 "내 확인 필요"(설계안 7.7). 내 차례 묶음 맨 위에 두고, 누르면 그 봇의 홈 탭(onSvcAsk).
 // svcExtAsks: 목록 밖 외부 요청·고리 한도 멈춤(PR 8, 목업 27). 그 자리에서 [무시]·[이번만 실행]·⋯[늘 허용](onSvcExtAct).
 export default function AlertsList({ turn, turnLoading = false, turnError = '', onTurnRetry, onTurn, threads = { items: null, error: '', retry() {}, hide() {} }, agents = [], onAgent, svcAsks = [], svcExtAsks = [], onSvcExtAct, svcRoomTitle = () => '', onSvcAsk, bookmarkCount = 0, onBookmarks, onThread, unreadOnly = false }) {
+  const { t } = useT();
   // unreadOnly: 안 읽은 것만 보기(알림 판의 거르기). 내 차례 줄은 읽음 표시가 없는 처리할 일이라 빠지고, 새 점이 있는 줄(서비스 봇 확인·스레드·에이전트)만 남아요.
   const turnRows = unreadOnly ? [] : (turn?.mine || []);
   const svcRows = svcAsks.map((a) => ({ a, row: askRow(a, a.roomId ? svcRoomTitle(a.roomId) : '') }));
@@ -45,7 +48,7 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
     <>
       {onBookmarks && (
         <button type="button" className="room-row side-jump" onClick={onBookmarks}>
-          <span className="room-icon" aria-hidden="true"><Icon.Bookmark size={16} /></span><span className="room-title">북마크</span>
+          <span className="room-icon" aria-hidden="true"><Icon.Bookmark size={16} /></span><span className="room-title">{t('chat.bookmarks.title')}</span>
           {bookmarkCount > 0 && <span className="room-badges"><span className="side-count">{bookmarkCount > 99 ? '99+' : bookmarkCount}</span><Icon.Right size={12} /></span>}
         </button>
       )}
@@ -53,33 +56,33 @@ export default function AlertsList({ turn, turnLoading = false, turnError = '', 
       {empty && (
         <div className="side-empty side-first alert-empty">
           <Icon.CheckAll size={18} />
-          <b>처리할 일이 없어요</b>
-          <small>내 차례와 새 답글, 에이전트의 새 답변이 오면 여기에 모여요.</small>
+          <b>{t('alerts.list.emptyTitle')}</b>
+          <small>{t('alerts.list.emptyHint')}</small>
         </div>
       )}
       {!loading && !empty && (
         <>
-          {(turnRows.length + svcRows.length + extRows.length > 0 || turnError) && <div className="side-label">내 차례{turnRows.length + svcRows.length + extRows.length > 0 && <span className="side-label-n">{turnRows.length + svcRows.length + extRows.length}</span>}</div>}
+          {(turnRows.length + svcRows.length + extRows.length > 0 || turnError) && <div className="side-label">{t('chat.turn.title')}{turnRows.length + svcRows.length + extRows.length > 0 && <span className="side-label-n">{turnRows.length + svcRows.length + extRows.length}</span>}</div>}
           {svcRows.map(({ a, row }) => <AlertRow key={row.key} icon="ServiceBot" tone="warn" title={row.title} sub={row.sub} fresh onOpen={() => onSvcAsk?.(a)} />)}
           {extRows.map((a) => <div key={`ext-${a.id}`} className="alert-ext"><ExtAskRow a={a} compact onAct={(x, action) => onSvcExtAct?.(x, action)} /></div>)}
-          {turnError && <div className="side-empty" role="alert">{turnError} <button type="button" className="link-btn" onClick={onTurnRetry}>다시 시도</button></div>}
+          {turnError && <div className="side-empty" role="alert">{turnError} <button type="button" className="link-btn" onClick={onTurnRetry}>{t('common.retry')}</button></div>}
           {turnRows.map((item) => {
             const p = turnRowParts(item);
             return <AlertRow key={turnKey(item)} icon={p.icon} tone={p.tone} title={p.title} sub={[p.kind, p.where].filter(Boolean).join(' · ')} onOpen={() => onTurn(item)} />;
           })}
-          {(threadRows.length > 0 || threads.error) && <div className="side-label">스레드{threadRows.length > 0 && <span className="side-label-n">{threadRows.length}</span>}</div>}
-          {threads.error && <div className="side-empty" role="alert">{threads.error} <button type="button" className="link-btn" onClick={threads.retry}>다시 시도</button></div>}
+          {(threadRows.length > 0 || threads.error) && <div className="side-label">{t('nav.quick.threads')}{threadRows.length > 0 && <span className="side-label-n">{threadRows.length}</span>}</div>}
+          {threads.error && <div className="side-empty" role="alert">{failureText(t, threads.error)} <button type="button" className="link-btn" onClick={threads.retry}>{t('common.retry')}</button></div>}
           {threadRows.map((item) => (
             <AlertRow key={`${item.roomId}:${item.threadId}`} icon="Reply" fresh
-              title={item.body || '(내용 없음)'}
-              sub={[svcRoomTitle(item.roomId), `새 답글 ${item.unread > 99 ? '99+' : item.unread}`, shortWhen(item.lastAt)].filter(Boolean).join(' · ')}
+              title={threadPreview(item, t) || t('alerts.list.noBody')}
+              sub={[svcRoomTitle(item.roomId), t('alerts.list.newReplies', { n: item.unread, shown: item.unread > 99 ? '99+' : item.unread }), shortWhen(item.lastAt)].filter(Boolean).join(' · ')}
               onOpen={() => onThread(item)}
-              extra={<IconButton className="room-more" label={HIDE_LABEL} title="이 Mac의 목록에서 숨겨요. 알림은 채널 설정을 따라요." busyLabel="숨기는 중" onClick={() => threads.hide(item)}><Icon.Close size={14} /></IconButton>} />
+              extra={<IconButton className="room-more" label={t('chat.threads.hide')} title={t('alerts.list.hideTip')} busyLabel={t('chat.threads.hiding')} onClick={() => threads.hide(item)}><Icon.Close size={14} /></IconButton>} />
           ))}
-          {agents.length > 0 && <div className="side-label">에이전트<span className="side-label-n">{agents.length}</span></div>}
+          {agents.length > 0 && <div className="side-label">{t('alerts.list.agents')}<span className="side-label-n">{agents.length}</span></div>}
           {agents.map((row) => (
             <AlertRow key={`agent:${row.key}`} icon="Bot" fresh title={sessionName(row)}
-              sub={[`${agentSubject(row.ai)} 새 답변을 남겼어요`, row.at ? shortWhen(new Date(row.at).toISOString()) : ''].filter(Boolean).join(' · ')}
+              sub={[t('alerts.list.agentNewReply', { subject: agentSubject(row.ai) }), row.at ? shortWhen(new Date(row.at).toISOString()) : ''].filter(Boolean).join(' · ')}
               onOpen={() => onAgent?.(row)} />
           ))}
         </>

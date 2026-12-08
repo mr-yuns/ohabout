@@ -38,7 +38,7 @@
 // 정리: 주인이 방을 나가면 그 방의 주인 봇만 빠지고(안내 줄 left), 방이 비면 모두 빠져요. 방을 지우면 배치·그 방 요청을 지우고,
 //       계정을 지우면 봇을 모두 지워요(놓였던 방에는 svc.placed 만 알림).
 import crypto from 'node:crypto';
-import { josa, serviceBotNote } from './roomTerms.mjs';
+import { serviceBotNote } from './roomTerms.mjs';
 import { sealInbox } from './svcSeal.js';
 
 export const SVC_NAME_MAX = 30;
@@ -138,8 +138,8 @@ export function createSvcBots(d) {
 
   let trig = null; // svcTriggers.js(attach): 봇을 지우거나 방에서 뺄 때 트리거도 맞춰요
   let ext = null; // svcConnect.js(attachConnect): 외부 허용 목록 모양·봇을 지울 때 봇 연결·정리
-  const off = () => new HttpError(404, 'not_found', '없는 경로예요.');
-  const noBot = () => new HttpError(404, 'no_svc_bot', '서비스 봇을 찾을 수 없어요.');
+  const off = () => new HttpError(404, 'not_found', 'errors.not_found');
+  const noBot = () => new HttpError(404, 'no_svc_bot', 'errors.no_svc_bot');
   // 기능 표지가 꺼져 있으면 경로가 없는 것과 같아요.
   function person(req) {
     if (!enabled) throw off();
@@ -147,7 +147,7 @@ export function createSvcBots(d) {
   }
   function writer(req) {
     const user = person(req);
-    hit(`svc:${user.id}`, 240, '서비스 봇 설정을 너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.');
+    hit(`svc:${user.id}`, 240, 'errors.too_fast_20');
     return user;
   }
   // 주인만: 남의 봇은 없는 봇과 같은 답(번호로 남의 봇이 있는지 알 수 없게)
@@ -157,7 +157,7 @@ export function createSvcBots(d) {
     return bot;
   }
   function deviceOf(v) {
-    if (typeof v !== 'string' || !v.trim() || v.length > DEVICE_MAX) throw new HttpError(400, 'bad_device', '실행 Mac 표시가 맞지 않아요.');
+    if (typeof v !== 'string' || !v.trim() || v.length > DEVICE_MAX) throw new HttpError(400, 'bad_device', 'errors.bad_device_2');
     return v;
   }
 
@@ -211,8 +211,8 @@ export function createSvcBots(d) {
       ...(payload ? { sealedPayload: i.sealed_payload, leaseToken: i.lease_token } : {}),
     };
   }
-  // 답할 곳(평문 ext_ref)에서 화면에 보일 것만: 짧은 곳·원본 주소·스레드(연결 번호·글 번호는 빼요)
-  const extRefOut = (text) => { const r = json(text, {}); return { label: r.label || '', ...(r.url ? { url: r.url } : {}), thread: r.thread || '' }; };
+  // 답할 곳(평문 ext_ref)에서 화면에 보일 것만: 짧은 곳·그 이름표를 다시 그릴 재료(l10n, refOut 이 거른 것)·원본 주소·스레드(연결 번호·글 번호는 빼요)
+  const extRefOut = (text) => { const r = json(text, {}); return { label: r.label || '', ...(r.l10n ? { l10n: r.l10n } : {}), ...(r.url ? { url: r.url } : {}), thread: r.thread || '' }; };
   const changed = (bot) => sendTo(bot.owner_id, { type: 'svc.changed', botId: bot.id });
   const runChanged = (r) => { if (r.room_id && q.room.get(r.room_id)) broadcastRoom(r.room_id, 'svc.run', runOut(s$.run.get(r.id))); sendTo(r.owner_id, { type: 'svc.run', run: runOut(s$.run.get(r.id)) }); };
 
@@ -221,38 +221,38 @@ export function createSvcBots(d) {
   function cleanName(v) {
     const name = typeof v === 'string' ? v.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
     if (!name || [...name].length > SVC_NAME_MAX || /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁤﻿@]/.test(name)) {
-      throw new HttpError(400, 'bad_svc_bot_name', `이름은 ${SVC_NAME_MAX}자까지, @ 없이 입력해 주세요.`);
+      throw new HttpError(400, 'bad_svc_bot_name', 'errors.bad_svc_bot_name', undefined, { svcNameMax: SVC_NAME_MAX });
     }
     return name;
   }
   function cleanHandle(v) {
     if (typeof v !== 'string' || !SVC_HANDLE_RE.test(v) || v.includes('--') || HANDLE_RESERVED.has(v)) {
-      throw new HttpError(400, 'bad_svc_bot_handle', '핸들은 영문 소문자·숫자·-로 3~30자예요(예: ci-guard).');
+      throw new HttpError(400, 'bad_svc_bot_handle', 'errors.bad_svc_bot_handle');
     }
     return v;
   }
   function cleanAskList(user, v) {
     if (!Array.isArray(v) || v.length > SVC_ASK_LIST_MAX || v.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
-      throw new HttpError(400, 'bad_ask_list', `부를 수 있는 사람은 ${SVC_ASK_LIST_MAX}명까지 선택할 수 있어요.`);
+      throw new HttpError(400, 'bad_ask_list', 'errors.bad_ask_list', undefined, { svcAskListMax: SVC_ASK_LIST_MAX });
     }
     const ids = [...new Set(v)].filter((id) => id !== user.id);
-    if (ids.some((id) => q.userById.get(id)?.status !== 'active' || !canSee(user, id))) throw new HttpError(400, 'bad_ask_list', '선택할 수 없는 사람이 있어요.');
+    if (ids.some((id) => q.userById.get(id)?.status !== 'active' || !canSee(user, id))) throw new HttpError(400, 'bad_ask_list', 'errors.bad_ask_list_2');
     return ids;
   }
   // 이 방에서 봇 이름이 사람·사람의 봇(별칭·"○○님의 봇")·다른 서비스 봇 이름과 겹치는지(@이름 멘션이 둘을 함께 부르지 않게)
   function nameFree(roomId, nameKey, botId) {
     const clash = q.members.all(roomId).some((m) => m.user_status !== 'deleted' && (nameKeyOf(m.name) === nameKey
-      || (m.bot_alias && nameKeyOf(m.bot_alias) === nameKey) || nameKeyOf(`${m.name}님의 봇`) === nameKey))
+      || (m.bot_alias && nameKeyOf(m.bot_alias) === nameKey) || nameKeyOf(`${m.name}님의 봇`) === nameKey)) // hangul-ok: 저장하는 기본 봇 이름 검사(데이터)
       || s$.placesOfRoom.all(roomId).some((p) => p.bot_id !== botId && p.name_key === nameKey);
-    if (clash) throw new HttpError(409, 'svc_bot_name_taken', '이 채널이나 다이렉트 메시지에 같은 이름의 구성원이나 봇이 있어요. 다른 이름을 입력해 주세요.');
+    if (clash) throw new HttpError(409, 'svc_bot_name_taken', 'errors.svc_bot_name_taken');
   }
   function ownNameFree(ownerId, nameKey, botId = 0) {
     const row = s$.byName.get(ownerId, nameKey);
-    if (row && row.id !== botId) throw new HttpError(409, 'svc_bot_name_taken', '같은 이름의 내 서비스 봇이 있어요. 다른 이름을 입력해 주세요.');
+    if (row && row.id !== botId) throw new HttpError(409, 'svc_bot_name_taken', 'errors.svc_bot_name_taken_2');
   }
   function handleFree(handle, botId = 0) {
     const row = s$.byHandle.get(handle);
-    if (row && row.id !== botId) throw new HttpError(409, 'svc_bot_handle_taken', '이 서버에 같은 핸들의 서비스 봇이 있어요. 다른 핸들을 입력해 주세요.');
+    if (row && row.id !== botId) throw new HttpError(409, 'svc_bot_handle_taken', 'errors.svc_bot_handle_taken');
   }
 
   // ---------- 방 안내 줄·배치
@@ -341,17 +341,17 @@ export function createSvcBots(d) {
 
   /** 사람이 쓴 글의 meta.svcMentions 확인: 그 방에 놓인 봇이고 부를 수 있는 사람이어야 해요. 확인한 봇 번호들을 돌려줘요. */
   function checkMentions(roomId, user, raw) {
-    if (!enabled) throw new HttpError(400, 'svc_bots_off', '서비스 봇을 사용할 수 없는 서버예요.');
+    if (!enabled) throw new HttpError(400, 'svc_bots_off', 'errors.svc_bots_off');
     if (!Array.isArray(raw) || !raw.length || raw.length > MENTIONS_MAX || raw.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
-      throw new HttpError(400, 'bad_svc_mentions', `서비스 봇은 한 번에 ${MENTIONS_MAX}개까지 부를 수 있어요.`);
+      throw new HttpError(400, 'bad_svc_mentions', 'errors.bad_svc_mentions_2', undefined, { mentionsMax: MENTIONS_MAX });
     }
     const ids = [...new Set(raw)];
     for (const id of ids) {
       const bot = s$.bot.get(id);
-      if (!bot || !s$.place.get(id, roomId)) throw new HttpError(400, 'svc_bot_not_placed', '이 채널이나 다이렉트 메시지에 없는 서비스 봇이에요.');
+      if (!bot || !s$.place.get(id, roomId)) throw new HttpError(400, 'svc_bot_not_placed', 'errors.svc_bot_not_placed');
       if (!canAsk(bot, user.id, roomId)) {
-        const owner = q.userById.get(bot.owner_id)?.name || '주인';
-        throw new HttpError(403, 'svc_bot_not_allowed', `‘${bot.name}’${josa(bot.name, '은/는')} ${owner}님만 부를 수 있어요.`, { botId: bot.id });
+        const owner = q.userById.get(bot.owner_id)?.name || '';
+        throw new HttpError(403, 'svc_bot_not_allowed', 'errors.svc_bot_not_allowed', { botId: bot.id }, { name: bot.name, owner });
       }
     }
     return ids;
@@ -388,8 +388,8 @@ export function createSvcBots(d) {
   }
 
   function checkPost(roomId, user, raw, askedBy) {
-    if (!enabled) throw new HttpError(400, 'svc_bots_off', '서비스 봇을 사용할 수 없는 서버예요.');
-    const bad = () => new HttpError(400, 'bad_svc_bot', '이 서비스 봇의 글로 올릴 수 없어요.');
+    if (!enabled) throw new HttpError(400, 'svc_bots_off', 'errors.svc_bots_off');
+    const bad = () => new HttpError(400, 'bad_svc_bot', 'errors.bad_svc_bot_2');
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Number.isSafeInteger(raw.id)) throw bad();
     const bot = s$.bot.get(raw.id);
     if (!bot || bot.owner_id !== user.id || !s$.place.get(bot.id, roomId)) throw bad();
@@ -400,7 +400,7 @@ export function createSvcBots(d) {
       out.svcBot.run = run.id;
       if (run.asker_id && run.asker_id !== user.id) out.svcAskedBy = run.asker_id;
     }
-    if (askedBy !== undefined && askedBy !== (out.svcAskedBy ?? null)) throw new HttpError(400, 'bad_svc_asked_by', '요청 표시가 맞지 않아요.');
+    if (askedBy !== undefined && askedBy !== (out.svcAskedBy ?? null)) throw new HttpError(400, 'bad_svc_asked_by', 'errors.bad_svc_asked_by');
     return out;
   }
 
@@ -484,7 +484,7 @@ export function createSvcBots(d) {
         const handle = cleanHandle(b.handle);
         const hostDevice = deviceOf(b.hostDevice);
         const who = b.whoCanAsk ?? 'me';
-        if (!SVC_WHO.includes(who)) throw new HttpError(400, 'bad_who_can_ask', '부를 수 있는 사람을 선택해 주세요.');
+        if (!SVC_WHO.includes(who)) throw new HttpError(400, 'bad_who_can_ask', 'errors.bad_who_can_ask');
         const askList = b.askList === undefined ? [] : cleanAskList(user, b.askList);
         ownNameFree(user.id, nameKeyOf(name));
         handleFree(handle);
@@ -504,32 +504,32 @@ export function createSvcBots(d) {
         if (b.handle !== undefined) next.handle = cleanHandle(b.handle);
         if (b.hostDevice !== undefined) next.host_device = deviceOf(b.hostDevice);
         if (b.state !== undefined) {
-          if (!['on', 'paused'].includes(b.state)) throw new HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+          if (!['on', 'paused'].includes(b.state)) throw new HttpError(400, 'bad_state', 'errors.bad_state_2');
           next.state = b.state;
         }
         if (b.whoCanAsk !== undefined) {
-          if (!SVC_WHO.includes(b.whoCanAsk)) throw new HttpError(400, 'bad_who_can_ask', '부를 수 있는 사람을 선택해 주세요.');
+          if (!SVC_WHO.includes(b.whoCanAsk)) throw new HttpError(400, 'bad_who_can_ask', 'errors.bad_who_can_ask');
           next.who_can_ask = b.whoCanAsk;
         }
         if (b.askList !== undefined) next.ask_list = JSON.stringify(cleanAskList(user, b.askList));
         // 외부 허용 목록(GitHub·GitLab 로그인, Slack 사용자, 메일 주소·도메인)과 목록 밖 요청 처리(note: 안내 답 + 내 확인 / ignore: 조용히 버림, 결정 21)
         if (b.extAskList !== undefined) {
-          if (!ext) throw new HttpError(400, 'svc_connect_off', '외부 연결을 쓸 수 없는 서버예요.');
+          if (!ext) throw new HttpError(400, 'svc_connect_off', 'errors.svc_connect_off');
           next.ext_ask_list = JSON.stringify(ext.cleanExtList(b.extAskList));
         }
         if (b.extUnknown !== undefined) {
-          if (!['note', 'ignore'].includes(b.extUnknown)) throw new HttpError(400, 'bad_ext_unknown', '목록 밖 요청 처리를 선택해 주세요.');
+          if (!['note', 'ignore'].includes(b.extUnknown)) throw new HttpError(400, 'bad_ext_unknown', 'errors.bad_ext_unknown');
           next.ext_unknown = b.extUnknown;
         }
         if (b.sealed !== undefined) {
           const baseRev = b.baseRev;
-          if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', '판 번호가 맞지 않아요.');
+          if (!Number.isSafeInteger(baseRev) || baseRev < 0) throw new HttpError(400, 'bad_rev', 'errors.bad_rev');
           const sealed = b.sealed;
-          if (typeof sealed !== 'string' || !sealed || sealed.length > SVC_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '저장할 값이 없거나 너무 커요.');
+          if (typeof sealed !== 'string' || !sealed || sealed.length > SVC_SEALED_MAX) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_5');
           const head = sealed.split('.', 3);
-          if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
-          if (head[1] !== 'svcbot' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-          if (bot.rev !== baseRev) throw new HttpError(409, 'stale', '다른 기기에서 먼저 바꿨어요.', { rev: bot.rev, sealed: bot.sealed });
+          if (head[0] !== 's1' || sealed.split('.').length !== 10) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_2');
+          if (head[1] !== 'svcbot' || head[2] !== String(baseRev + 1)) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_3');
+          if (bot.rev !== baseRev) throw new HttpError(409, 'stale', 'errors.stale_3', { rev: bot.rev, sealed: bot.sealed });
           next.sealed = sealed;
           next.rev = baseRev + 1;
         }
@@ -566,7 +566,7 @@ export function createSvcBots(d) {
         const user = writer(req);
         const bot = ownBot(user, id);
         const photo = b.photo ?? '';
-        if (typeof photo !== 'string' || (photo && (photo.length > PHOTO_MAX || !PHOTO_RE.test(photo)))) throw new HttpError(400, 'bad_photo', '사용할 수 없는 사진이에요. 작은 PNG·JPEG·WebP로 올려 주세요.');
+        if (typeof photo !== 'string' || (photo && (photo.length > PHOTO_MAX || !PHOTO_RE.test(photo)))) throw new HttpError(400, 'bad_photo', 'errors.bad_photo');
         s$.setPhoto.run(photo, clock(), bot.id);
         changed(bot);
         for (const p of s$.placesOfBot.all(bot.id)) placedChanged(p.room_id);
@@ -577,7 +577,7 @@ export function createSvcBots(d) {
         const user = person(req);
         const bot = s$.bot.get(Number(id));
         const sees = bot && (bot.owner_id === user.id || s$.placesOfBot.all(bot.id).some((p) => memberIds(p.room_id).has(user.id)));
-        if (!sees) throw new HttpError(404, 'not_found', '사진을 찾지 못했어요.');
+        if (!sees) throw new HttpError(404, 'not_found', 'errors.not_found_2');
         return { photo: bot.photo };
       }),
 
@@ -637,7 +637,7 @@ export function createSvcBots(d) {
         const user = person(req);
         const device = deviceOf(b.device);
         const max = b.max === undefined ? 1 : b.max;
-        if (!Number.isSafeInteger(max) || max < 1 || max > 4) throw new HttpError(400, 'bad_max', '한 번에 받을 수는 1~4개예요.');
+        if (!Number.isSafeInteger(max) || max < 1 || max > 4) throw new HttpError(400, 'bad_max', 'errors.bad_max');
         const t = clock();
         sweep(t);
         const busy = new Set(s$.claimedBots.all(user.id).map((r) => r.bot_id));
@@ -667,16 +667,16 @@ export function createSvcBots(d) {
         // 늦은 끝: 임대가 끝나 다시 줄 섰어도 아직 아무도 다시 받지 않았으면 같은 토큰의 끝을 받아요(두 번 돌지 않게)
         const i = leased(user, id, b.device, b.leaseToken, { late: true });
         const state = ACK_RESULTS[b.result];
-        if (!state) throw new HttpError(400, 'bad_result', '결과가 맞지 않아요.');
+        if (!state) throw new HttpError(400, 'bad_result', 'errors.bad_result');
         const error = b.error ?? '';
-        if (error !== '' && (typeof error !== 'string' || !ERROR_RE.test(error))) throw new HttpError(400, 'bad_error', '실패 까닭이 맞지 않아요.');
+        if (error !== '' && (typeof error !== 'string' || !ERROR_RE.test(error))) throw new HttpError(400, 'bad_error', 'errors.bad_error');
         const platform = b.platform ?? '';
-        if (platform !== '' && (typeof platform !== 'string' || !PLATFORM_RE.test(platform))) throw new HttpError(400, 'bad_platform', '플랫폼 이름이 맞지 않아요.');
+        if (platform !== '' && (typeof platform !== 'string' || !PLATFORM_RE.test(platform))) throw new HttpError(400, 'bad_platform', 'errors.bad_platform_2');
         const usage = usageOf(b.usage);
         const summary = b.summary ?? '';
         // 요약은 실행 Mac 이 주인 열쇠로 잠근 값(app/core/sealed.mjs sealAtRest, 키 svcrun:<실행>, 판 1)만 받아요.
-        if (typeof summary !== 'string' || summary.length > SVC_SEALED_MAX) throw new HttpError(400, 'bad_sealed', '저장할 값이 너무 커요.');
-        if (summary && (!summary.startsWith('s1.svcrun.1.') || summary.split('.').length !== 10)) throw new HttpError(400, 'bad_sealed', '앱이 오래돼 저장할 수 없어요. 앱을 업데이트해 주세요.');
+        if (typeof summary !== 'string' || summary.length > SVC_SEALED_MAX) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_6');
+        if (summary && (!summary.startsWith('s1.svcrun.1.') || summary.split('.').length !== 10)) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_2');
         const t = clock();
         const run = s$.runOfInbox.get(i.id);
         s$.dropInbox.run(i.id); // 봉한 본문은 받은 뒤 남기지 않아요
@@ -696,9 +696,9 @@ export function createSvcBots(d) {
       R('POST', '/api/svc-bots/inbox/([A-Za-z0-9_-]{22})/retry', T((req, b, [id]) => {
         const user = writer(req);
         const i = INBOX_ID_RE.test(id) ? s$.inbox.get(id) : null;
-        if (!i || i.owner_id !== user.id || !s$.bot.get(i.bot_id)) throw new HttpError(404, 'no_svc_request', '요청을 찾을 수 없어요.');
-        if (!['expired', 'failed'].includes(i.state)) throw new HttpError(409, 'svc_request_live', '아직 기다리거나 실행 중인 요청이에요.');
-        if (i.room_id && !s$.place.get(i.bot_id, i.room_id)) throw new HttpError(409, 'svc_bot_not_placed', '이 채널이나 다이렉트 메시지에서 빠진 봇이에요.');
+        if (!i || i.owner_id !== user.id || !s$.bot.get(i.bot_id)) throw new HttpError(404, 'no_svc_request', 'errors.no_svc_request');
+        if (!['expired', 'failed'].includes(i.state)) throw new HttpError(409, 'svc_request_live', 'errors.svc_request_live');
+        if (i.room_id && !s$.place.get(i.bot_id, i.room_id)) throw new HttpError(409, 'svc_bot_not_placed', 'errors.svc_bot_not_placed_2');
         const t = clock();
         s$.retry.run(t + SVC_INBOX_TTL_MS, i.id);
         const run = s$.addRun.run(i.bot_id, i.owner_id, i.id, i.trigger_id, i.kind, i.room_id, i.asker_id, t, i.source, i.ext_ref || '', i.depth || 0);
@@ -715,21 +715,21 @@ export function createSvcBots(d) {
       R('POST', '/api/svc-bots/(\\d+)/ask', T((req, b, [id]) => {
         const user = writer(req);
         const bot = ownBot(user, id);
-        if (!['chat', 'manual'].includes(b.kind)) throw new HttpError(400, 'bad_kind', '시킬 일의 종류가 맞지 않아요.');
+        if (!['chat', 'manual'].includes(b.kind)) throw new HttpError(400, 'bad_kind', 'errors.bad_kind_3');
         const roomId = b.roomId ?? null;
-        if (roomId !== null && (!Number.isSafeInteger(roomId) || !s$.place.get(bot.id, roomId))) throw new HttpError(400, 'svc_bot_not_placed', '결과를 올릴 곳은 이 봇을 둔 채널이나 다이렉트 메시지만 선택할 수 있어요.');
+        if (roomId !== null && (!Number.isSafeInteger(roomId) || !s$.place.get(bot.id, roomId))) throw new HttpError(400, 'svc_bot_not_placed', 'errors.svc_bot_not_placed_3');
         let sealed = '';
         let inboxId = '';
         if (b.kind === 'chat') {
           inboxId = b.inboxId;
           sealed = b.sealed;
-          if (typeof inboxId !== 'string' || !INBOX_ID_RE.test(inboxId) || s$.inbox.get(inboxId)) throw new HttpError(400, 'bad_request_id', '요청 번호가 맞지 않아요.');
+          if (typeof inboxId !== 'string' || !INBOX_ID_RE.test(inboxId) || s$.inbox.get(inboxId)) throw new HttpError(400, 'bad_request_id', 'errors.bad_request_id_2');
           const p = typeof sealed === 'string' ? sealed.split('.') : [];
           const at = Number(p[1]);
           if (sealed.length > SVC_ASK_MAX || p.length !== 9 || p[0] !== 'i1' || !/^\d{1,16}$/.test(p[1]) || Math.abs(clock() - at) > SVC_ASK_SKEW_MS) {
-            throw new HttpError(400, 'bad_sealed', '봉한 요청의 모양이 맞지 않아요.');
+            throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_7');
           }
-        } else if (b.sealed !== undefined || b.inboxId !== undefined) throw new HttpError(400, 'bad_sealed', '지금 실행에는 내용을 붙이지 않아요.');
+        } else if (b.sealed !== undefined || b.inboxId !== undefined) throw new HttpError(400, 'bad_sealed', 'errors.bad_sealed_8');
         const r = enqueue(bot, { kind: b.kind, source: 'ohabout', roomId, askerId: user.id, sealed, id: inboxId });
         audit(bot, b.kind === 'chat' ? 'chat' : 'run_now', { actor: user.id, room: roomId, source: 'ohabout' });
         return { request: r.id, run: runOut(s$.run.get(r.runId)) };
@@ -747,24 +747,24 @@ export function createSvcBots(d) {
       R('PATCH', '/api/svc-bots/runs/(\\d+)', T((req, b, [id]) => {
         const user = writer(req);
         const run = s$.run.get(Number(id));
-        if (!run || run.owner_id !== user.id || !s$.bot.get(run.bot_id)) throw new HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
-        if (['done', 'failed', 'cancelled'].includes(run.state)) throw new HttpError(409, 'svc_run_ended', '이미 끝난 실행이에요.');
+        if (!run || run.owner_id !== user.id || !s$.bot.get(run.bot_id)) throw new HttpError(404, 'no_svc_run', 'errors.no_svc_run');
+        if (['done', 'failed', 'cancelled'].includes(run.state)) throw new HttpError(409, 'svc_run_ended', 'errors.svc_run_ended');
         // 지금 그 실행의 요청을 쥔 임대(토큰)여야 해요: 임대가 끝나 다시 줄 섰거나 다시 받아 갔으면 409 lease_lost
         const held = run.inbox_id ? s$.inbox.get(run.inbox_id) : null;
         if (!['running', 'needs_owner'].includes(run.state) || !held || held.state !== 'claimed' || !tokenOk(held, b.leaseToken)) throw leaseLost();
         const state = b.state ?? run.state;
-        if (!RUN_STATES_FROM_MAC.includes(state)) throw new HttpError(400, 'bad_state', '상태가 맞지 않아요.');
+        if (!RUN_STATES_FROM_MAC.includes(state)) throw new HttpError(400, 'bad_state', 'errors.bad_state_2');
         let card = run.card_message_id;
         if (b.cardMessageId !== undefined) {
           const m = Number.isSafeInteger(b.cardMessageId) ? q.message.get(b.cardMessageId) : null;
           const meta = m ? json(m.meta || '{}', {}) : {};
           if (!m || m.deleted || m.room_id !== run.room_id || m.author_id !== user.id || !m.author_is_ai || meta.svcBot?.id !== run.bot_id) {
-            throw new HttpError(400, 'bad_card', '이 실행의 진행 카드로 쓸 수 없는 글이에요.');
+            throw new HttpError(400, 'bad_card', 'errors.bad_card');
           }
           card = m.id;
         }
         const platform = b.platform ?? run.platform;
-        if (platform !== '' && (typeof platform !== 'string' || !PLATFORM_RE.test(platform))) throw new HttpError(400, 'bad_platform', '플랫폼 이름이 맞지 않아요.');
+        if (platform !== '' && (typeof platform !== 'string' || !PLATFORM_RE.test(platform))) throw new HttpError(400, 'bad_platform', 'errors.bad_platform_2');
         s$.markRun.run(state, card, platform, run.id);
         runChanged(run);
         // 확인을 기다리기 시작하면 주인의 폰에 알려요(폰 알림만: Mac 은 자기 승인 알림이 있음). 누르면 폰이 그 승인 시트를 열어요.
@@ -778,11 +778,11 @@ export function createSvcBots(d) {
       R('POST', '/api/svc-bots/runs/(\\d+)/marks', T((req, b, [id]) => {
         const user = writer(req);
         const run = s$.run.get(Number(id));
-        if (!run || run.owner_id !== user.id || !s$.bot.get(run.bot_id)) throw new HttpError(404, 'no_svc_run', '실행을 찾을 수 없어요.');
-        if (run.state !== 'done') throw new HttpError(409, 'svc_run_not_done', '끝난 실행에만 표시할 수 있어요.');
+        if (!run || run.owner_id !== user.id || !s$.bot.get(run.bot_id)) throw new HttpError(404, 'no_svc_run', 'errors.no_svc_run');
+        if (run.state !== 'done') throw new HttpError(409, 'svc_run_not_done', 'errors.svc_run_not_done');
         const ok = (run.kind === 'lookaround' && /^s[0-9]$/.test(String(b.key)) && ['asked', 'dismissed'].includes(b.value))
           || (run.kind === 'upkeep' && b.key === 'reverted' && b.value === true);
-        if (!ok) throw new HttpError(400, 'bad_mark', '표시가 맞지 않아요.');
+        if (!ok) throw new HttpError(400, 'bad_mark', 'errors.bad_mark');
         const marks = { ...json(run.marks || '{}', {}), [b.key]: b.value };
         s$.setMarks.run(JSON.stringify(marks), run.id);
         const bot = s$.bot.get(run.bot_id);
@@ -804,13 +804,13 @@ export function createSvcBots(d) {
   // 임대 토큰(보안 검토 4번): 받을 때(claim) 돌려준 leaseToken 이어야 해요. 길이가 달라도 같은 방식으로 견줘요.
   const tokenOk = (i, token) => typeof token === 'string' && token.length > 0 && token.length <= 64 && !!i.lease_token
     && crypto.timingSafeEqual(crypto.createHash('sha256').update(token).digest(), crypto.createHash('sha256').update(i.lease_token).digest());
-  const leaseLost = () => new HttpError(409, 'lease_lost', '이 Mac 이 맡은 요청이 아니에요. 다시 받아 주세요.');
+  const leaseLost = () => new HttpError(409, 'lease_lost', 'errors.lease_lost');
   // 받아 간 요청: 그 Mac(device)이 그 임대 토큰으로 쥐고 있어야 해요. 임대가 끝나 다시 받아 갔거나(같은 Mac 이어도 새 토큰) 다시 줄 섰으면 409 lease_lost.
   // late: 끝(ack)만. 다시 줄 섰지만 아직 아무도 받지 않았으면(토큰이 그대로) 받아요.
   function leased(user, id, rawDevice, token, { late = false } = {}) {
     const device = deviceOf(rawDevice);
     const i = s$.inbox.get(id);
-    if (!i || i.owner_id !== user.id) throw new HttpError(404, 'no_svc_request', '요청을 찾을 수 없어요.');
+    if (!i || i.owner_id !== user.id) throw new HttpError(404, 'no_svc_request', 'errors.no_svc_request');
     if (!(i.state === 'claimed' || (late && i.state === 'queued')) || i.lease_device !== device || !tokenOk(i, token)) throw leaseLost();
     return i;
   }
@@ -823,11 +823,11 @@ export function createSvcBots(d) {
   }
   function usageOf(v) {
     if (v === undefined || v === null) return {};
-    if (typeof v !== 'object' || Array.isArray(v)) throw new HttpError(400, 'bad_usage', '사용량이 맞지 않아요.');
+    if (typeof v !== 'object' || Array.isArray(v)) throw new HttpError(400, 'bad_usage', 'errors.bad_usage');
     const out = {};
     for (const k of ['ms', 'inputTokens', 'outputTokens', 'cacheTokens']) {
       if (v[k] === undefined) continue;
-      if (!Number.isSafeInteger(v[k]) || v[k] < 0) throw new HttpError(400, 'bad_usage', '사용량이 맞지 않아요.');
+      if (!Number.isSafeInteger(v[k]) || v[k] < 0) throw new HttpError(400, 'bad_usage', 'errors.bad_usage');
       out[k] = v[k];
     }
     return out;

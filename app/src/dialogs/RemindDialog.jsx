@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { BusyButton, Field, Modal, Seg } from '../ui.jsx';
 import { inputValue, remindChoices, remindFromInput } from '../lib/reminders.js';
+import { useT } from '../lib/i18n.jsx';
 
 // 다시 알림 시각 고르기: 고른 시각에 이 Mac 이 알리고, 그 글은 "내 차례"의 다시 볼 것에 남습니다(나만 봄, 서버에 올리지 않음).
 export default function RemindDialog({ onClose, onSave }) {
+  const { t } = useT();
   const [now] = useState(() => new Date());
   const choices = remindChoices(now);
   const [pick, setPick] = useState('1h');
@@ -19,21 +21,21 @@ export default function RemindDialog({ onClose, onSave }) {
     try {
       await onSave(atFrom(new Date()));
     } catch (e) {
-      setError(e?.message || '다시 알림을 걸지 못했어요. 다시 시도해 주세요.');
+      setError(e?.message || t('chat.remind.fail'));
       setBusy(false);
     }
   };
   return (
-    <Modal size="sm" title="다시 알림" desc="선택한 시각에 이 Mac에서 알려 드려요. 나만 볼 수 있어요." onClose={onClose} foot={(
+    <Modal size="sm" title={t('chat.remind.title')} desc={t('chat.remind.desc')} onClose={onClose} foot={(
       <>
-        <button type="button" className="btn text" disabled={busy} onClick={onClose}>취소</button>
-        <BusyButton className="btn primary" busy={busy} busyText="거는 중" disabled={!at} onClick={save}>알림 걸기</BusyButton>
+        <button type="button" className="btn text" disabled={busy} onClick={onClose}>{t('common.cancel')}</button>
+        <BusyButton className="btn primary" busy={busy} busyText={t('chat.remind.saving')} disabled={!at} onClick={save}>{t('chat.remind.save')}</BusyButton>
       </>
     )}>
-      <Seg cols={2} aria-label="알릴 시각" value={pick} onChange={setPick}
-        options={[...choices.map(({ value, label }) => ({ value, label })), { value: 'custom', label: '직접 선택' }]} />
+      <Seg cols={2} aria-label={t('chat.remind.when')} value={pick} onChange={setPick}
+        options={[...choices.map(({ value, label }) => ({ value, label })), { value: 'custom', label: t('chat.schedule.custom') }]} />
       {pick === 'custom' && (
-        <Field label="날짜와 시각" htmlFor="remind-at" hint={custom && !at ? '지금보다 뒤의 시각을 선택해 주세요.' : undefined}>
+        <Field label={t('chat.schedule.dateTime')} htmlFor="remind-at" hint={custom && !at ? t('chat.schedule.future') : undefined}>
           <input id="remind-at" type="datetime-local" className="input" min={inputValue(now)} value={custom} onChange={(e) => setCustom(e.target.value)} />
         </Field>
       )}

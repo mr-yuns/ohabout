@@ -5,6 +5,8 @@ import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
 import { useSlideThumb } from '../lib/slideThumb.js';
+import { useT } from '../lib/i18n.jsx';
+import { t } from '../../core/i18n/index.mjs';
 
 // 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) 와 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
 // 위 막대 아래에서 시작해요(워크스페이스 단추와 검색 단추는 위 막대 TopBar 로). 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail).
@@ -33,6 +35,7 @@ function RailButton({ label, shortcut = '', active = false, badge = 0, tone = ''
 // 내 프로필 단추: 누르면 계정 메뉴(프로필·설정…·의견 보내기·릴리스 노트·계정 전환·로그아웃)가 뜹니다.
 // 계정 전환: 이 Mac 에 로그인해 둔 다른 계정을 누르면 비밀번호 없이 바뀌고, '다른 계정 추가'는 지금 계정을 세워 두고 로그인 화면으로 갑니다.
 function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot, onLogout, onSwitchAccount, onAccounts }) {
+  const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const [accounts, setAccounts] = useState([]);
   useEffect(() => {
@@ -43,20 +46,20 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
   const go = (fn) => () => { close(); fn(); };
   return (
     <>
-      <RailButton label={`${user.name} 계정`} className="rail-me" active={!!anchor} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
+      <RailButton label={t('nav.rail.account', { name: user.name })} className="rail-me" active={!!anchor} dot={!!(whatsNewDot && onWhatsNew)} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
         <span className="avatar-wrap"><Avatar id={user.id} name={user.name} size="sm" /><i className="presence" /></span>{/* 내 계정은 늘 접속 중(시안 rb-me) */}
       </RailButton>
       {/* 사용법(한 번·두 번 누르기)은 목록 위 글 대신 줄 말풍선으로 둬요(Slack 처럼 목록만, 최종 디자인 검토 취향 2) */}
       {anchor && (
-        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} label="계정 메뉴" className="rpop">
+        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} label={t('nav.rail.accountMenu')} className="rpop">
           <div className="prow"><span className="avatar-wrap"><Avatar id={user.id} name={user.name} />{/* 내 계정은 늘 접속 중 */}<i className="presence" /></span><span className="prow-text"><b>{user.name}</b><small>{user.statusText || user.title || user.email}</small></span></div>
           <hr />
-          <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>설정…{whatsNewDot && onWhatsNew ? <Dot tone="accent" /> : null}</MenuItem>
-          <MenuItem icon={<Icon.Chat size={16} />} onClick={go(onFeedback)}>의견 보내기</MenuItem>
+          <MenuItem icon={<Icon.Gear size={16} />} hint="⌘," onClick={go(onSettings)}>{t('nav.rail.settings')}{whatsNewDot && onWhatsNew ? <Dot tone="accent" /> : null}</MenuItem>
+          <MenuItem icon={<Icon.Chat size={16} />} onClick={go(onFeedback)}>{t('nav.rail.feedback')}</MenuItem>
           {onSwitchAccount && (
             <>
               <hr />
-              <div className="menu-label">계정 전환</div>
+              <div className="menu-label">{t('nav.rail.switchAccount')}</div>
               {accounts.map((a) => (
                 // 이름과 메일을 두 줄로 둡니다(한 줄에 나란히 두면 긴 메일이 이름을 가립니다).
                 <MenuItem key={a.id} className="menu-item two-line" icon={<Avatar id={a.userId} name={a.name || a.email} size="sm" />} title={a.email} onClick={go(() => onSwitchAccount(a.id))}>
@@ -64,12 +67,12 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
                   {a.name && <span className="mi-sub-line">{a.email}</span>}
                 </MenuItem>
               ))}
-              {onAccounts && accounts.length > 0 && <MenuItem icon={<Icon.Swap size={16} />} onClick={go(onAccounts)}>계정 바꾸기…</MenuItem>}
-              <MenuItem icon={<Icon.PersonAdd size={16} />} onClick={go(() => onSwitchAccount(null))}>다른 계정 추가</MenuItem>
+              {onAccounts && accounts.length > 0 && <MenuItem icon={<Icon.Swap size={16} />} onClick={go(onAccounts)}>{t('nav.rail.manageAccounts')}</MenuItem>}
+              <MenuItem icon={<Icon.PersonAdd size={16} />} onClick={go(() => onSwitchAccount(null))}>{t('nav.rail.addAccount')}</MenuItem>
             </>
           )}
           <hr />
-          <MenuItem icon={<Icon.Exit size={16} />} onClick={go(onLogout)}>로그아웃</MenuItem>
+          <MenuItem icon={<Icon.Exit size={16} />} onClick={go(onLogout)}>{t('nav.rail.logout')}</MenuItem>
         </Menu>
       )}
     </>
@@ -81,20 +84,21 @@ function AccountButton({ user, onSettings, onProfile, onFeedback, onWhatsNew, wh
 // (확인·설치처럼 양을 모르는 단계는 고리 자리에 강조색 스피너 .spin.md.accent), 끝나면 앱이 알아서 다시 시작합니다. 실패하면 빨간 표시를 눌러 다시 시도합니다.
 // 화면 읽기 프로그램에는 단계 이름만 알립니다(받는 중 1%마다 다시 읽히지 않게).
 const RING = 2 * Math.PI * 8.5;
-function updateStageText(stage, line) {
-  if (stage === 'download') return '업데이트를 받고 있어요';
+function updateStageText(stage, line, t) {
+  if (stage === 'download') return t('nav.rail.updateDownloading');
   return line.failed ? [line.title, line.detail].filter(Boolean).join(' ') : line.title;
 }
 function UpdateButton({ update, progress, onUpdate, onRetry }) {
+  const { t } = useT();
   const line = updateLine(progress);
   if (!line && !update?.version) return null;
   const pct = line ? (line.pct ?? (progress?.stage === 'restart' ? 100 : null)) : null;
   const spinning = !!line && pct === null && !line.failed;
-  const label = !line ? `새 버전 ${update.version} 업데이트` : line.failed ? `${line.title} 눌러서 다시 시도` : line.pct !== null ? `업데이트 ${line.pct}%` : line.title;
+  const label = !line ? t('nav.rail.updateTo', { version: update.version }) : line.failed ? t('nav.rail.updateRetry', { title: line.title }) : line.pct !== null ? t('nav.rail.updatePct', { pct: line.pct }) : line.title;
   const state = !line ? 'ready' : line.failed ? 'failed' : 'busy';
   return (
     <>
-      {line && <span className="sr-only" role="status" aria-live="polite">{updateStageText(progress.stage, line)}</span>}
+      {line && <span className="sr-only" role="status" aria-live="polite">{updateStageText(progress.stage, line, t)}</span>}
       <RailButton label={label} className={`rail-update ${state}`} disabled={state === 'busy'} onClick={state === 'ready' ? onUpdate : state === 'failed' ? onRetry : undefined}>
         {spinning ? <i className="spin md accent" aria-hidden="true" /> : (
           <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
@@ -113,9 +117,10 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
 // 누르면 떠 있는 작은 창에 기다리는 사람을 한 줄씩 보이고, 그 자리에서 [거절]·[승인]합니다(설정 › 사용자 관리·회사와 같은 요청).
 // 거절과 회사 관리자 후보의 승인은 설정 화면처럼 한 번 묻습니다. 맨 아래 줄로 설정 › 사용자 관리(앱 관리자)·회사(회사 관리자)를 엽니다.
 function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onOrg, onChanged }) {
+  const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const [list, setList] = useState(null); // [{ id, name, email, title, via: 'app'|'org', orgAdminCandidate, domain, byOrg }]
-  const [done, setDone] = useState({}); // id → '승인했어요' | '거절했어요'
+  const [done, setDone] = useState({}); // id → 'approved' | 'rejected'
   const [error, setError] = useState('');
   const [ask, setAsk] = useState(null); // { u, status, title }
   const app = !!user?.isAdmin;
@@ -139,14 +144,14 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
     return () => { alive = false; };
   }, [anchor, app, company]);
   if (!app && !company) return null;
-  const label = app ? '가입 승인 대기' : '회사 가입 승인 대기';
+  const label = app ? t('nav.rail.approvalsLabel') : t('nav.rail.approvalsOrgLabel');
   function open(action) { setAnchor(null); action?.(); }
   async function review(u, status) {
     setError('');
     try {
       if (u.via === 'org') await window.room.orgReview(u.id, status === 'active' ? 'active' : 'rejected');
       else await window.room.api('POST', `/api/admin/users/${u.id}`, { status: status === 'active' ? 'active' : 'disabled' });
-      setDone((d) => ({ ...d, [u.id]: status === 'active' ? '승인했어요' : '거절했어요' }));
+      setDone((d) => ({ ...d, [u.id]: status === 'active' ? 'approved' : 'rejected' }));
       onChanged?.();
     } catch (e) {
       setError(e.message);
@@ -156,30 +161,30 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
   return <>
     <RailButton label={label} badge={count} tone="accent" active={!!anchor} aria-haspopup="menu" aria-expanded={!!anchor}
       onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}><Icon.PersonAdd size={18} /></RailButton>
-    {anchor && <Menu anchor={anchor} side="right" up keyNav onClose={() => setAnchor(null)} width={300} reflow={`${list === null}:${(list || []).length}`} label="가입 승인 목록" className="rpop">
-      <div className="menu-label rpop-head">가입 승인{waiting > 0 && <span>{waiting}명 대기</span>}</div>
+    {anchor && <Menu anchor={anchor} side="right" up keyNav onClose={() => setAnchor(null)} width={300} reflow={`${list === null}:${(list || []).length}`} label={t('nav.rail.approvalsList')} className="rpop">
+      <div className="menu-label rpop-head">{t('nav.rail.approvals')}{waiting > 0 && <span>{t('nav.rail.approvalsWaiting', { n: waiting })}</span>}</div>
       {!list && <div className="menu-empty" role="status"><LoadingText /></div>}
-      {list && list.length === 0 && !error && <div className="menu-empty">기다리는 가입 요청이 없어요.</div>}
+      {list && list.length === 0 && !error && <div className="menu-empty">{t('nav.rail.approvalsNone')}</div>}
       {error && <div className="menu-empty rpop-error" role="alert">{error}</div>}
       {(list || []).map((u) => (
         <div key={u.id} className="prow">
           <Avatar id={u.id} name={u.name} />
           <span className="prow-text"><b>{u.name}</b><small title={u.email}>{u.email || u.title}</small></span>
-          {done[u.id] ? <span className={`prow-done${done[u.id] === '승인했어요' ? ' ok' : ''}`} role="status">{done[u.id] === '승인했어요' && <Icon.Check size={12} />}{done[u.id]}</span>
-            : u.byOrg ? <span className="prow-note">회사 관리자가 승인해요</span>
+          {done[u.id] ? <span className={`prow-done${done[u.id] === 'approved' ? ' ok' : ''}`} role="status">{done[u.id] === 'approved' && <Icon.Check size={12} />}{t(done[u.id] === 'approved' ? 'nav.rail.approved' : 'nav.rail.rejected')}</span>
+            : u.byOrg ? <span className="prow-note">{t('nav.rail.byOrg')}</span>
               : <>
-                <button type="button" className="btn sm" onClick={() => { setAnchor(null); setAsk({ u, status: 'reject', title: `${u.name} 님의 가입 신청을 거절할까요?` }); }}>거절</button>
+                <button type="button" className="btn sm" onClick={() => { setAnchor(null); setAsk({ u, status: 'reject', title: t('nav.rail.rejectAsk', { name: u.name }) }); }}>{t('ui.reject')}</button>
                 {u.orgAdminCandidate
-                  ? <button type="button" className="btn sm primary" onClick={() => { setAnchor(null); setAsk({ u, status: 'active', title: `${u.name} 님의 가입을 승인할까요?\n이 사람이 ${u.domain}의 회사 관리자가 돼요.` }); }}>승인</button>
-                  : <BusyButton className="btn sm primary" onClick={() => review(u, 'active')}>승인</BusyButton>}
+                  ? <button type="button" className="btn sm primary" onClick={() => { setAnchor(null); setAsk({ u, status: 'active', title: t('nav.rail.approveAdminAsk', { name: u.name, domain: u.domain }) }); }}>{t('ui.approve')}</button>
+                  : <BusyButton className="btn sm primary" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>}
               </>}
         </div>
       ))}
       <hr />
-      {app && <MenuItem icon={<Icon.People size={16} />} hint={pendingUsers || undefined} onClick={() => open(onPending)}>사용자 관리 열기</MenuItem>}
-      {company && <MenuItem icon={<Icon.Building size={16} />} hint={orgPending || undefined} onClick={() => open(onOrg)}>회사 설정 열기</MenuItem>}
+      {app && <MenuItem icon={<Icon.People size={16} />} hint={pendingUsers || undefined} onClick={() => open(onPending)}>{t('nav.rail.openUsers')}</MenuItem>}
+      {company && <MenuItem icon={<Icon.Building size={16} />} hint={orgPending || undefined} onClick={() => open(onOrg)}>{t('nav.rail.openOrg')}</MenuItem>}
     </Menu>}
-    {ask && <Confirm title={ask.title} confirmLabel={ask.status === 'active' ? '승인' : '거절'} danger={ask.status !== 'active'} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, ask.status); setAsk(null); }} />}
+    {ask && <Confirm title={ask.title} confirmLabel={ask.status === 'active' ? t('ui.approve') : t('ui.reject')} danger={ask.status !== 'active'} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, ask.status); setAsk(null); }} />}
   </>;
 }
 
@@ -201,6 +206,7 @@ function useSystemDark() {
   return dark;
 }
 function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
+  const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const [theme, setTheme] = useTheme(saved, onTheme);
   const mode = THEME_MODE_OPTIONS.find((o) => o.value === theme.mode)?.label || '';
@@ -211,25 +217,25 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
   const accent = ACCENT_OPTIONS.find((o) => o.value === theme.accent)?.label || '';
   return (
     <>
-      <RailButton label={`테마 · ${mode} · ${accent}`} className="rail-theme" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
+      <RailButton label={t('nav.rail.theme', { mode, accent })} className="rail-theme" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
         {shown === 'dark' ? <Icon.Moon size={18} /> : <Icon.Sun size={18} />}
       </RailButton>
       {anchor && (
-        <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label="테마" className="rpop theme-pop">
-          <div className="menu-label rpop-head">밝기</div>
+        <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label={t('nav.rail.themeMenu')} className="rpop theme-pop">
+          <div className="menu-label rpop-head">{t('nav.rail.brightness')}</div>
           <div className="theme-pop-row">
-            <Seg value={following ? shown : theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_SHOWN_OPTIONS} aria-label="밝기" />
+            <Seg value={following ? shown : theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_SHOWN_OPTIONS} aria-label={t('nav.rail.brightness')} />
           </div>
           <label className="theme-pop-follow">
             <input type="checkbox" checked={following} onChange={(e) => setTheme({ mode: e.target.checked ? 'system' : shown })} />
-            <span>Mac 설정을 따르기</span>
+            <span>{t('nav.rail.followMac')}</span>
           </label>
           <div className="theme-pop-row">
-            <span className="theme-pop-title">강조색</span>
+            <span className="theme-pop-title">{t('nav.rail.accent')}</span>
             <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
           </div>
           <hr />
-          <MenuItem icon={<Icon.Gear size={16} />} onClick={() => { setAnchor(null); onOpenLook?.(); }}>설정 › 화면 열기</MenuItem>
+          <MenuItem icon={<Icon.Gear size={16} />} onClick={() => { setAnchor(null); onOpenLook?.(); }}>{t('nav.rail.openLook')}</MenuItem>
         </Menu>
       )}
     </>
@@ -237,6 +243,7 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
 }
 
 function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
+  const { t } = useT();
   const [anchor, setAnchor] = useState(null);
   const [users, setUsers] = useState(null);
   const close = () => setAnchor(null);
@@ -255,22 +262,22 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
   const list = (users || []).slice().sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : 0));
   return (
     <>
-      <RailButton label={`현재 접속자 ${count}명`} badge={count} tone="ok" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
+      <RailButton label={t('nav.rail.online', { n: count })} badge={count} tone="ok" aria-haspopup="menu" aria-expanded={!!anchor} active={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
         <Icon.People size={18} />
       </RailButton>
       {anchor && (
-        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${users === null}:${list.length}`} label="현재 접속자" className="rpop">
-          <div className="menu-label rpop-head">접속 중 {users ? users.length : count}명{spaceName && <span>{spaceName}</span>}</div>
+        <Menu anchor={anchor} up side="right" keyNav onClose={close} width={276} reflow={`${spaceName}:${users === null}:${list.length}`} label={t('nav.rail.onlineMenu')} className="rpop">
+          <div className="menu-label rpop-head">{t('nav.rail.onlineHead', { n: users ? users.length : count })}{spaceName && <span>{spaceName}</span>}</div>
           {!users && <div className="menu-empty" role="status"><LoadingText /></div>}
-          {users && users.length === 0 && <div className="menu-empty">지금 접속 중인 사람이 없어요.</div>}
+          {users && users.length === 0 && <div className="menu-empty">{t('nav.rail.onlineNone')}</div>}
           <div className="online-list">
             {list.map((u) => (
               <div key={u.id} className="menu-row online-row">
-                <MenuItem className="menu-item two-line" icon={<span className="avatar-wrap"><Avatar id={u.id} name={u.name} /><i className="presence" /></span>} title={u.id === meId ? '한 번 누르면 프로필' : '한 번 누르면 프로필, 두 번 누르면 다이렉트 메시지'} onClick={() => gate.current.click(u.id)}>
+                <MenuItem className="menu-item two-line" icon={<span className="avatar-wrap"><Avatar id={u.id} name={u.name} /><i className="presence" /></span>} title={u.id === meId ? t('nav.rail.clickProfile') : t('nav.rail.clickProfileDm')} onClick={() => gate.current.click(u.id)}>
                   <span className="mi-name">{u.name}</span>
-                  <span className="mi-sub-line">{u.id === meId ? [u.title, '나'].filter(Boolean).join(' · ') : u.title || '접속 중'}</span>
+                  <span className="mi-sub-line">{u.id === meId ? [u.title, t('nav.rail.me')].filter(Boolean).join(' · ') : u.title || t('room.presence.online')}</span>
                 </MenuItem>
-                {u.id !== meId && onDm && <button type="button" className="btn sm online-dm" aria-label={`${u.name} 님에게 메시지`} onClick={() => { setAnchor(null); onDm(u.id); }}>메시지</button>}
+                {u.id !== meId && onDm && <button type="button" className="btn sm online-dm" aria-label={t('nav.rail.messageTo', { name: u.name })} onClick={() => { setAnchor(null); onDm(u.id); }}>{t('nav.rail.message')}</button>}
               </div>
             ))}
           </div>
@@ -289,25 +296,26 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
  */
 export const RAIL_ITEMS = ['home', 'channel', 'dm', 'agent', 'svcbot', 'update', 'approval', 'online', 'theme', 'me'];
 export const RAIL_LISTS = [
-  { list: 'home', label: '홈', Glyph: Icon.Home },
-  { list: 'channel', label: '채널', Glyph: Icon.Channels },
-  { list: 'dm', label: '다이렉트 메시지', Glyph: Icon.Dm },
-  { list: 'agent', label: '에이전트', Glyph: Icon.Bot, shortcut: '⌘⇧H' },
+  { list: 'home', get label() { return t('nav.lists.home'); }, Glyph: Icon.Home },
+  { list: 'channel', get label() { return t('nav.lists.channel'); }, Glyph: Icon.Channels },
+  { list: 'dm', get label() { return t('nav.lists.dm'); }, Glyph: Icon.Dm },
+  { list: 'agent', get label() { return t('nav.lists.agent'); }, Glyph: Icon.Bot, shortcut: '⌘⇧H' },
   // 서비스 봇(서비스 봇 설계안 7.1): 서버가 서비스 봇을 켠 계정에서만 보여요(svcBots). 배지 = 내 확인 필요 수(주황), 없고 실행 중이면 강조색 점
-  { list: 'svcbot', label: '서비스 봇', Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
+  { list: 'svcbot', get label() { return t('nav.lists.svcbot'); }, Glyph: Icon.ServiceBot, shortcut: '⌘⇧B' },
 ];
 export default function Rail({ user, space, list = 'home', counts = {}, agentTurns = 0, svcBots = null, onList, onSettings, onProfile, onFeedback, onWhatsNew, whatsNewDot = false, onLogout, onSwitchAccount = null, onAccounts = null, update = null, updateProgress = null, onUpdate, onUpdateRetry, pendingUsers = 0, orgPending = 0, onPending, onOrg, onlineCount = 0, onDm, onPendingChanged, theme = null, onTheme = null, onOpenLook = null }) {
   // 지금 목록 타일은 단추마다 그리지 않고 표시 하나가 위아래로 미끄러져요(lib/slideThumb.js). 메뉴를 연 단추의 타일은 그 단추에 그대로.
   const views = useRef(null);
   useSlideThumb(views, { item: '.rail-btn[aria-current="page"]', variant: 'tile' });
+  const { t } = useT();
   const badgeOf = (k) => (k === 'agent' ? agentTurns : k === 'svcbot' ? svcBots?.asks || 0 : counts[k] || 0);
   return (
-    <nav className="rail drag" aria-label="주 메뉴">
+    <nav className="rail drag" aria-label={t('nav.rail.main')}>
       <div ref={views} className="rail-group" data-rail={RAIL_ITEMS.join(' ')}>
         {/* 배지: 에이전트 = 내 차례(승인·질문·계획 확인을 기다리는) 에이전트 작업 수(주황) */}
         {RAIL_LISTS.filter(({ list: k }) => k !== 'svcbot' || svcBots).map(({ list: k, label, Glyph, shortcut = '' }) => (
-          <RailButton key={k} label={k === 'svcbot' && !badgeOf(k) && svcBots?.running ? `${label}, 일하는 중` : label} shortcut={shortcut} active={list === k} badge={badgeOf(k)} tone={k === 'agent' || k === 'svcbot' ? 'warn' : ''}
-            countName={k === 'svcbot' ? '확인 필요' : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={() => onList?.(k)}>
+          <RailButton key={k} label={k === 'svcbot' && !badgeOf(k) && svcBots?.running ? t('nav.rail.working', { label }) : label} shortcut={shortcut} active={list === k} badge={badgeOf(k)} tone={k === 'agent' || k === 'svcbot' ? 'warn' : ''}
+            countName={k === 'svcbot' ? t('nav.rail.needsReview') : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={() => onList?.(k)}>
             <Glyph size={18} />
           </RailButton>
         ))}
@@ -316,7 +324,7 @@ export default function Rail({ user, space, list = 'home', counts = {}, agentTur
       <div className="rail-group">
         <UpdateButton update={update} progress={updateProgress} onUpdate={onUpdate} onRetry={onUpdateRetry} />
         <ApprovalButton user={user} pendingUsers={pendingUsers} orgPending={orgPending} onPending={onPending} onOrg={onOrg} onChanged={onPendingChanged} />
-        <OnlineButton count={onlineCount} spaceId={space?.id} spaceName={space ? (space.isDefault ? '전체 워크스페이스' : space.name) : ''} meId={user.id} onDm={onDm} />
+        <OnlineButton count={onlineCount} spaceId={space?.id} spaceName={space ? (space.isDefault ? t('nav.allWorkspaces') : space.name) : ''} meId={user.id} onDm={onDm} />
         {onTheme && <ThemeButton theme={theme} onTheme={onTheme} onOpenLook={onOpenLook} />}
         <AccountButton user={user} onSettings={onSettings} onProfile={onProfile} onFeedback={onFeedback} onWhatsNew={onWhatsNew} whatsNewDot={whatsNewDot} onLogout={onLogout} onSwitchAccount={onSwitchAccount} onAccounts={onAccounts} />
       </div>

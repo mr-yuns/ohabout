@@ -1,5 +1,6 @@
 // 대화 사본을 두는 비동기 저장소: IndexedDB 의 object store 하나(app/core/store.mjs 의 StoreBackend 모양).
 // 값은 Uint8Array 입니다(글 내용은 보관소 열쇠로 잠근 바이트, 첨부는 서버에 올라갔던 잠긴 바이트 그대로). 평문은 두지 않습니다.
+import { t as tNow } from '@core/i18n/index.mjs';
 
 const STORE = 'kv';
 
@@ -60,6 +61,6 @@ export function dropBackend(name, idb = globalThis.indexedDB) {
     const request = idb.deleteDatabase(name);
     request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('이 기기의 메시지 저장소가 아직 열려 있어요.'));
+    request.onblocked = () => reject(new Error(tNow('mobile.bridge.storeOpen')));
   });
 }

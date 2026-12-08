@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { restoreUnsent } from '../src/lib/unsent.js';
+import { readKoSource } from './koSource.mjs';
 
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const app = read('src/App.jsx');
 
 test('질문을 보내는 사이 다른 대화로 옮기면 그 사이 친 글을 초안으로 남기고, 실패하면 보내려던 글과 함께 남김', () => {

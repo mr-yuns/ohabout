@@ -7,6 +7,8 @@ import { Capacitor } from '@capacitor/core';
 import { TEXT_MAX, FILE_MAX } from '@core/content.mjs';
 import EmojiPicker from '@app/components/EmojiPicker.jsx';
 import { fileSize } from '@app/lib/format.js';
+import { useT } from '@app/lib/i18n.jsx';
+import { tSlots } from '@app/lib/tSlots.jsx';
 import { Avatar, Icon, Sheet, SheetAction, Spinner, errorText, composerMax, haptic, pasteWillCut, useAutoGrow } from './parts.jsx';
 import { nativeImagePaste, onImagePaste, readClipboardImage, setPasteTarget } from '../bridge/imageClipboard.js';
 import { useListInput } from '@app/lib/useListInput.js';
@@ -14,15 +16,13 @@ import { viewKind } from './FileViewer.jsx';
 import { replyHead } from './replyHead.js'; // 입력창 답장 머리도 글 줄과 같은 말: 봇 글은 '○○님의 봇에게 답장', 원문은 투표 원문(JSON) 없이 한 줄
 import './conversations.css';
 import { GamePickerSheet, GameSetupSheet } from './Game.jsx';
-import { askableMembers, mentionLabelOf } from '@core/botName.mjs';
+import { askableMembers, botNameOf, mentionLabelOf } from '@core/botName.mjs';
 import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { mentionChoices, pickMentionEdit } from './roomDraft.js';
 import { SvcPick } from './ServiceBots.jsx';
-import { josa } from '@core/roomTerms.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
 
 /** 모든 대화 입력칸(채널·1:1·스레드·질문에 답하기)의 안내 글 */
-export const COMPOSER_PLACEHOLDER = '메시지 입력'; // Mac 입력칸과 같은 말(G10)
 
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/heic', 'image/heif']);
 
@@ -61,6 +61,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = false, svcBots = [], top = null }) {
+  const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
   const [emojiMenu, setEmojiMenu] = useState(false);
@@ -82,8 +83,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
 
   useEffect(() => {
     if (!autoFocus) return undefined;
-    const t = setTimeout(() => input.current?.focus(), 320); // 화면이 다 들어온 뒤 키보드를 올립니다.
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => input.current?.focus(), 320); // 화면이 다 들어온 뒤 키보드를 올립니다.
+    return () => clearTimeout(timer);
   }, [autoFocus]);
   useEffect(() => { if (replyTo) input.current?.focus(); }, [replyTo]);
   // 줄 수에 맞춰 칸 높이를 늘립니다(여섯 줄 남짓까지, 키보드가 떠 있으면 키보드 뺀 화면의 30%까지). 화면을 돌리거나 키보드가 오르내려도 다시 맞춥니다.
@@ -95,7 +96,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const picks = at ? mentionChoices(members, me.id, at[2], svcBots) : [];
   const pickMention = (m) => {
     // 부를 수 없는 서비스 봇은 넣지 않고 까닭만(Mac 과 같은 글: "‘CI 지킴이’는 김주인님만 부를 수 있어요.")
-    if (m.svcBot && !m.canAsk) { haptic('bad'); toast?.(`‘${m.name}’${josa(m.name, '은/는')} ${m.ownerName ? `${m.ownerName}님만` : '주인만'} 부를 수 있어요.`, 'bad'); return; }
+    if (m.svcBot && !m.canAsk) { haptic('bad'); toast?.(m.ownerName ? t('bots.mentionError.ownerOnly', { name: m.name, owner: m.ownerName }) : t('bots.mentionError.ownerOnlyFallback', { name: m.name }), 'bad'); return; }
     haptic('select');
     // 봇을 고른 자리는 따로 기억해요(같은 이름의 사람이 있는 별칭도 봇 호출로 보게, 보낼 때 resolveAiMentions 가 씀). roomDraft.js pickMentionEdit
     const { text: next, caret: pos, addAiPicks } = pickMentionEdit(text, caret, at[2], m);
@@ -108,10 +109,10 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     const slots = Math.max(0, 5 - draft.snapshot().files.length);
     const candidates = list.filter((f) => {
       if (f.size <= FILE_MAX) return true;
-      toast(`파일 하나는 20MB까지 올릴 수 있어요. ${f.name} 파일이 더 커요.`, 'bad');
+      toast(t('mobile.composer.fileTooBig', { name: f.name }), 'bad');
       return false;
     });
-    if (candidates.length > slots) toast('한 메시지에 파일은 5개까지 붙일 수 있어요.', 'bad');
+    if (candidates.length > slots) toast(t('mobile.composer.tooManyFiles'), 'bad');
     const uploads = candidates.slice(0, slots).map((blob) => ({
       key: crypto.randomUUID(), name: blob.name, blob,
       preview: IMAGE_TYPES.has(blob.type) ? blob : null, pending: true,
@@ -159,7 +160,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   };
   const onPaste = (event) => {
     const longText = event.clipboardData?.getData('text/plain') || '';
-    if (longText && pasteWillCut(event.currentTarget, longText, TEXT_MAX)) { haptic('bad'); toast?.(`붙여 넣은 글이 길어 뒤쪽이 잘렸어요. 한 번에 ${TEXT_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요.`, 'bad'); }
+    if (longText && pasteWillCut(event.currentTarget, longText, TEXT_MAX)) { haptic('bad'); toast?.(t('mobile.composer.pasteCut', { max: TEXT_MAX }), 'bad'); }
     if (nativeImagePaste()) return; // iOS 앱은 앱이 이미지를 읽어 넘기고, 글자는 웹 화면이 평소처럼 붙입니다.
     const images = clipboardImageFiles(event);
     const pasted = event.clipboardData?.getData('text/plain') || '';
@@ -235,15 +236,15 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     <div className="composer">
       {top}
       {picks.length > 0 ? (
-        <ul className="mention-picks" role="listbox" aria-label="부를 사람">
+        <ul className="mention-picks" role="listbox" aria-label={t('mobile.composer.mentionList')}>
           {picks.map((m) => (
             <li key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'bot' : 'member'}-${m.userId}`}>
               <button type="button" role="option" aria-selected="false" className={m.svcBot && !m.canAsk ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(m)}>
                 {m.svcBot ? <SvcPick c={m} /> : <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} ai={!!m.aiMention} size="sm" />}
                 {m.svcBot ? null : m.aiMention ? (
                   // 사람의 봇: "@별칭" 뒤에 "○○님의 봇 · 플랫폼 · 호출 가능"(Mac 의 MentionList 와 같은 말)
-                  <><span className="pick-name">@{mentionLabelOf(m, { bot: true }).name}</span>
-                    <small>{[mentionLabelOf(m, { bot: true }).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, me.id)].filter(Boolean).join(' · ')}</small></>
+                  <><span className="pick-name">@{botNameOf(m)}</span>
+                    <small>{[mentionLabelOf(m, { bot: true }, t).tail, aiLabelOf(m.ai) || m.ai, aiMentionStatusLabel(m, me.id)].filter(Boolean).join(' · ')}</small></>
                 ) : (
                   <><span className="pick-name">{m.name}</span>
                     {m.title ? <small>{m.title}</small> : null}</>
@@ -256,24 +257,24 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
       {askTo ? (
         <div className="composer-reply composer-ask">
           <Icon.Question size={16} />
-          <button type="button" className="composer-reply-text composer-ask-who" onClick={() => (askable.length > 1 ? setAskMenu(true) : null)} aria-label={`${askTo.name} 님에게 질문${askable.length > 1 ? ', 받는 사람 바꾸기' : ''}`}>
-            <b>{askTo.name}</b> 님에게 질문
+          <button type="button" className="composer-reply-text composer-ask-who" onClick={() => (askable.length > 1 ? setAskMenu(true) : null)} aria-label={askable.length > 1 ? t('mobile.composer.askToAriaChange', { name: askTo.name }) : t('mobile.composer.askTo', { name: askTo.name })}>
+            {tSlots(t, 'mobile.composer.askTo', { name: <b>{askTo.name}</b> })}
           </button>
-          <button type="button" className="icon-btn small" onClick={() => draft.edit({ askTo: null })} aria-label="질문 취소"><Icon.Close size={16} /></button>
+          <button type="button" className="icon-btn small" onClick={() => draft.edit({ askTo: null })} aria-label={t('composer.cancelAsk')}><Icon.Close size={16} /></button>
         </div>
       ) : null}
       {replyTo ? (
         <div className="composer-reply">
           <Icon.Reply size={16} />
-          <span className="composer-reply-text"><b>{replyHead(replyTo).who}</b> · {replyHead(replyTo).text}</span>
-          <button type="button" className="icon-btn small" onClick={() => draft.edit({ replyTo: null })} aria-label="답장 취소"><Icon.Close size={16} /></button>
+          <span className="composer-reply-text"><b>{replyHead(replyTo, '', null, null, t).who}</b> · {replyHead(replyTo, '', null, null, t).text}</span>
+          <button type="button" className="icon-btn small" onClick={() => draft.edit({ replyTo: null })} aria-label={t('composer.cancelReply')}><Icon.Close size={16} /></button>
         </div>
       ) : null}
       {sendError ? (
         <div className="composer-error" role="alert">
           <Icon.Info size={16} />
           <span>{sendError}</span>
-          <button type="button" className="link-btn" onClick={submit} disabled={!canSend}>다시 보내기</button>
+          <button type="button" className="link-btn" onClick={submit} disabled={!canSend}>{t('chat.msg.sendAgain')}</button>
         </div>
       ) : null}
       {/* 붙여 둔 파일: Mac·Claude 입력칸과 같은 정사각형 타일. 그림은 잘리지 않게 통째로, 그 밖은 아이콘·이름·확장자와 크기.
@@ -300,24 +301,24 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
             return (
               <li key={f.key} className={`up-tile${f.preview ? ' is-image' : ' is-file'}${f.pending ? ' pending' : ''}`}>
                 {open ? (
-                  <button type="button" className="up-open" onClick={open} aria-label={`${label}${f.pending ? ' · 올리는 중' : ''} 미리보기`}>{face}</button>
+                  <button type="button" className="up-open" onClick={open} aria-label={t(f.pending ? 'mobile.composer.previewAriaPending' : 'mobile.composer.previewAria', { label })}>{face}</button>
                 ) : (
-                  <span className="up-open" role="img" aria-label={f.pending ? `${f.name} 올리는 중` : label}>{face}</span>
+                  <span className="up-open" role="img" aria-label={f.pending ? t('chat.attachUi.uploadingOf', { name: f.name }) : label}>{face}</span>
                 )}
                 {f.pending ? <span className="up-busy" aria-hidden="true"><Spinner small /></span> : null}
-                <button type="button" className="up-x" onClick={() => { setFiles((cur) => cur.filter((x) => x.key !== f.key)); if (f.id) room.content?.forgetUpload?.(roomId, f.id); }} aria-label={`${f.name} 빼기`}><Icon.Close size={12} sw={2} /></button>
+                <button type="button" className="up-x" onClick={() => { setFiles((cur) => cur.filter((x) => x.key !== f.key)); if (f.id) room.content?.forgetUpload?.(roomId, f.id); }} aria-label={t('chat.attachUi.removeOf', { name: f.name })}><Icon.Close size={12} sw={2} /></button>
               </li>
             );
           })}
         </ul>
       ) : null}
       <div className="composer-row">
-        <button type="button" className="composer-attach" onClick={() => { haptic('tap'); setToolMenu(true); }} aria-label="사진·파일 붙이기와 질문하기" aria-haspopup="dialog"><Icon.Plus size={22} sw={1.9} /></button>
+        <button type="button" className="composer-attach" onClick={() => { haptic('tap'); setToolMenu(true); }} aria-label={t('mobile.composer.attachAria')} aria-haspopup="dialog"><Icon.Plus size={22} sw={1.9} /></button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />
         <div className="composer-field">
           <textarea
-            ref={setInput} rows={1} value={text} placeholder={COMPOSER_PLACEHOLDER} aria-label={asking ? `${askTo.name} 님에게 질문 입력` : COMPOSER_PLACEHOLDER} enterKeyHint="enter"
+            ref={setInput} rows={1} value={text} placeholder={t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : t('composer.ph.message')} enterKeyHint="enter"
             onPaste={onPaste}
             onFocus={() => setPasteTarget(true)}
             onBlur={() => setPasteTarget(false)}
@@ -330,26 +331,26 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
             maxLength={TEXT_MAX + 1}
           />
           {/* 보내기는 입력칸 안 오른쪽(메시지 앱과 같음). 눌러도 입력칸의 포커스(키보드)를 지킵니다(슬랙처럼 이어서 쓰게). */}
-          <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? '질문 보내기' : '보내기'}>
+          <button type="button" className={`composer-send${canSend ? ' ready' : ''}`} disabled={!canSend} onMouseDown={(e) => e.preventDefault()} onClick={submit} aria-label={asking ? t('mobile.composer.sendAsk') : t('composer.send')}>
             {/* 처리 중 스피너는 질문 보내기에만(일반 글은 목록의 글 자체가 '보내는 중'을 보여요). */}
             {busy ? <Spinner small /> : <Icon.Up size={17} sw={2.4} />}
           </button>
         </div>
       </div>
-      <Sheet open={toolMenu} onClose={closeTools} title="메시지에 추가">
-        {tools.includes('camera') ? <SheetAction icon="Camera" sub="카메라로 찍어 바로 붙여요" onClick={() => pickFiles(camera)}>사진 찍기</SheetAction> : null}
-        {tools.includes('files') ? <SheetAction icon="Photo" sub="사진 보관함이나 파일에서 선택해요" onClick={() => pickFiles(picker)}>사진·파일</SheetAction> : null}
-        {tools.includes('ask') ? <SheetAction icon="Question" sub={askable.length === 1 ? '상대에게 질문으로 보내요' : '선택한 사람에게 질문으로 보내요'} onClick={startAsk}>질문하기</SheetAction> : null}
-        {tools.includes('game') ? <SheetAction icon="Game" sub="돌림판·끝말잇기·오목 등 13가지" onClick={() => { closeTools(); setGameMenu('pick'); }}>게임</SheetAction> : null}
-        <SheetAction icon="Smile" onClick={() => { closeTools(); setEmojiMenu(true); }}>이모지 추가</SheetAction>
-        {tools.includes('mention') ? <SheetAction icon="At" sub="이름을 선택해 알림을 보내요" onClick={insertAt}>사람 부르기</SheetAction> : null}
+      <Sheet open={toolMenu} onClose={closeTools} title={t('mobile.composer.addTitle')}>
+        {tools.includes('camera') ? <SheetAction icon="Camera" sub={t('mobile.composer.cameraSub')} onClick={() => pickFiles(camera)}>{t('mobile.composer.camera')}</SheetAction> : null}
+        {tools.includes('files') ? <SheetAction icon="Photo" sub={t('mobile.composer.filesSub')} onClick={() => pickFiles(picker)}>{t('mobile.composer.files')}</SheetAction> : null}
+        {tools.includes('ask') ? <SheetAction icon="Question" sub={t(askable.length === 1 ? 'mobile.composer.askSubOne' : 'mobile.composer.askSubMany')} onClick={startAsk}>{t('mobile.composer.ask')}</SheetAction> : null}
+        {tools.includes('game') ? <SheetAction icon="Game" sub={t('composer.menuGameSub')} onClick={() => { closeTools(); setGameMenu('pick'); }}>{t('composer.menuGame')}</SheetAction> : null}
+        <SheetAction icon="Smile" onClick={() => { closeTools(); setEmojiMenu(true); }}>{t('mobile.room.addEmoji')}</SheetAction>
+        {tools.includes('mention') ? <SheetAction icon="At" sub={t('mobile.composer.mentionSub')} onClick={insertAt}>{t('mobile.composer.mention')}</SheetAction> : null}
       </Sheet>
       <GamePickerSheet open={gameMenu === 'pick'} room={room} roomId={roomId} dm={dm} onClose={() => setGameMenu(null)} onPick={(type) => setGameMenu(type)} />
       <GameSetupSheet open={!!gameMenu && gameMenu !== 'pick'} room={room} roomId={roomId} type={gameMenu && gameMenu !== 'pick' ? gameMenu : null} members={members} me={me} dm={dm} toast={toast} onClose={() => setGameMenu(null)} />
-      <Sheet open={emojiMenu} onClose={() => setEmojiMenu(false)} title="이모지 추가">
+      <Sheet open={emojiMenu} onClose={() => setEmojiMenu(false)} title={t('mobile.room.addEmoji')}>
         {emojiMenu && <EmojiPicker onPick={insertEmoji} />}
       </Sheet>
-      <Sheet open={askMenu} onClose={() => setAskMenu(false)} title="누구에게 질문할까요?">
+      <Sheet open={askMenu} onClose={() => setAskMenu(false)} title={t('mobile.composer.askWho')}>
         <ul className="rows sheet-people">
           {askable.map((m) => (
             <li key={m.userId}>
@@ -362,7 +363,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           ))}
         </ul>
       </Sheet>
-      {over ? <p className="inline-error">한 번에 {TEXT_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요.</p> : null}
+      {over ? <p className="inline-error">{t('mobile.composer.overLimit', { max: TEXT_MAX })}</p> : null}
     </div>
   );
 }
