@@ -135,6 +135,9 @@ const needsReviewSource = entry => entry.type === 'answer' && (entry.status === 
 
 // AI 실행부가 낸 오류를 우리말 안내로 바꾸는 friendlyAiError 는 aiError.mjs 에 있습니다.
 
+// 질문한 사람 이름표(notes.local.orch.asker)의 재료: 승인 카드(t)와 AI 프롬프트(koT)가 같이 써요
+const askerParams = (q) => ({ name: q.authorName, bot: !!q.authorIsAi, role: q.authorRole || '' });
+
 function friendly(message) {
   const e = new Error(message);
   e.friendly = true;
@@ -3349,7 +3352,7 @@ export class Orchestrator extends EventEmitter {
     if (!question || question.kind !== 'question' || question.deleted) return;
     // 풀지 못한 질문에는 답을 만들지 않습니다(내용 없이 AI 를 돌리지 않게).
     if (question.locked) throw friendly(t(question.locked === 'waiting' ? 'notes.local.orch.messageWaiting' : 'notes.local.orch.questionLocked'));
-    const asker = t('notes.local.orch.asker', { name: question.authorName, bot: !!question.authorIsAi, role: question.authorRole || '' });
+    const asker = t('notes.local.orch.asker', askerParams(question));
     const needsDecision = !!question.meta?.needsDecision;
     // 질문과 그 스레드에 붙은 첨부를 이 Mac 의 앱 전용 임시 폴더로 내려받습니다. 조사가 끝나면(성공·실패·중지 모두) 지웁니다.
     const snap = await this.conn.api('GET', `/api/rooms/${roomId}`);
@@ -3443,7 +3446,7 @@ export class Orchestrator extends EventEmitter {
       excerpt ? '채널 지침에서 질문이 가리키는 절과 관련 조건을 원문으로 발췌했습니다. 보내진 자료로 판단할 수 없는 사항은 확인이 필요하다고 적습니다.' : '',
       '채널의 다른 담당자가 나(담당자)에게 질문했습니다. 질문한 사람과 질문 내용은 아래 데이터 블록에 있습니다.',
       // AI 프롬프트의 질문한 사람은 한국어(koT), 승인 카드에 보이는 asker 는 이 Mac 의 언어예요
-      fence(`질문한 사람: ${oneLineName(koT('notes.local.orch.asker', { name: question.authorName, bot: !!question.authorIsAi, role: question.authorRole || '' }), 120)}\n\n${question.body}`),
+      fence(`질문한 사람: ${oneLineName(koT('notes.local.orch.asker', askerParams(question)), 120)}\n\n${question.body}`),
       // 질문한 사람이 질문에 붙인 고른 글(질문 글과 함께 잠겨 온 것). 옛 앱은 이 칸을 몰라 고른 글 없이 조사합니다.
       // 글마다 이 Mac 의 원래 글과 견준 결과(확인됨·다름·확인 못 함)를 붙입니다.
       quotesNote(question.meta?.quotes, 'asker', quoted),

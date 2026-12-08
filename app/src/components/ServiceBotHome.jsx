@@ -74,8 +74,9 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
   };
   const runTitle = (r) => {
     const s = r.summary;
+    const where = r.kind === 'ext' ? extLabelText(r.ext, t) : '';
     if (r.kind === 'chat' && s?.ask) return `${RUN_KIND.chat} · ${firstLine(s.ask, 30)}`;
-    if (r.kind === 'ext' && extLabelText(r.ext, t)) return [extLabelText(r.ext, t), s?.text ? firstLine(s.text, 30) : ''].filter(Boolean).join(' · ');
+    if (where) return [where, s?.text ? firstLine(s.text, 30) : ''].filter(Boolean).join(' · ');
     if (r.kind === 'upkeep') return [RUN_KIND.upkeep, upkeepLine(r)].filter(Boolean).join(' · ');
     if (r.kind === 'lookaround') return [RUN_KIND.lookaround, s?.look?.suggestions?.length ? t('bots.look.suggestions', { n: s.look.suggestions.length }) : s?.text ? firstLine(s.text, 34) : ''].filter(Boolean).join(' · ');
     return [trigName(r.triggerId) || RUN_KIND[r.kind] || r.kind, s?.text ? firstLine(s.text, 34) : ''].filter(Boolean).join(' · ');
