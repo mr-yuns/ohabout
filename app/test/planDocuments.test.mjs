@@ -264,3 +264,70 @@ test('ACP 의 other·모르는 종류 도구는 위치가 있거나 이 Mac·자
     ['tool:Get page title { "pageId": "2" }', '알 수 없는 종류의 읽기'],
   ]);
 });
+
+test('M-R2-2: 합친 입력에도 찾을 말만 있으면 웹 페이지 읽기가 아니다', async () => {
+  const { followedDocuments, connectorDocuments } = await import('../electron/referenceDocuments.mjs');
+  // 합쳐진 입력({..}\n{..})에도 찾을 말만 있으면 웹 페이지 읽기가 아닙니다.
+  const merged = await acpParts([
+    { sessionUpdate:'tool_call', toolCallId:'c', kind:'fetch', title:'Fetch', status:'in_progress', rawInput:{ limit:3 } },
+    { sessionUpdate:'tool_call_update', toolCallId:'c', rawInput:{ query:'site:https://docs.example/x release' } },
+    { sessionUpdate:'tool_call_update', toolCallId:'c', status:'completed', content: said('results') },
+  ]);
+  assert.deepEqual(followedDocuments([], merged), [], '합친 입력의 query');
+});
+
+test('M-R2-3: 찾기 결과 페이지는 하위 도메인·끝 점·다른 엔진·감싼 주소도 뺀다', async () => {
+  const { followedDocuments, connectorDocuments } = await import('../electron/referenceDocuments.mjs');
+  // 찾기 결과 페이지: 하위 도메인·끝 점·다른 엔진·감싼 주소
+  for (const url of ['https://cn.bing.com/search?q=a', 'https://google.com./search?q=a', 'https://www.google.com/webhp?q=a', 'https://news.google.com/search?q=a',
+    'https://m.baidu.com/s?wd=a', 'https://r.jina.ai/https://html.duckduckgo.com/html/?q=a', 'https://you.com/search?q=a', 'https://html.duckduckgo.com/html/?q=a']) {
+    const parts = await acpParts([
+      { sessionUpdate:'tool_call', toolCallId:'s', kind:'fetch', title:'Fetch', status:'in_progress', rawInput:{ url } },
+      { sessionUpdate:'tool_call_update', toolCallId:'s', status:'completed', content: said('results list') },
+    ]);
+    assert.deepEqual(followedDocuments([], parts), [], url);
+  }
+});
+
+test('M-R2-4: ACP 도구 이름이 있으면 제목의 낱말로 빼지 않는다', async () => {
+  const { followedDocuments, connectorDocuments } = await import('../electron/referenceDocuments.mjs');
+  // 도구 이름이 있으면 제목의 낱말로 빼지 않습니다(이름에 이 Mac 낱말이 있으면 뺌).
+  const named = async (name, title) => followedDocuments([], await acpParts([
+    { sessionUpdate:'tool_call', toolCallId:'m', kind:'other', title, name, status:'in_progress', rawInput:{ id:'1' } },
+    { sessionUpdate:'tool_call_update', toolCallId:'m', status:'completed', content: said('doc body') },
+  ])).length;
+  assert.equal(await named('get_page', 'Get page: Release notes'), 1);
+  assert.equal(await named('getConfluencePage', 'Get page "Session timeout task"'), 1);
+  assert.equal(await named('get_file_contents', 'get_file_contents'), 0);
+  assert.equal(await named('', 'Read file'), 0);
+});
+
+test('M-R2-5: WebFetch 는 가져온 주소로 찾기 결과 페이지를 가린다', async () => {
+  const { followedDocuments, connectorDocuments } = await import('../electron/referenceDocuments.mjs');
+  // WebFetch 는 가져온 주소(url)로 봅니다: 질문에 먼저 적힌 다른 주소로 찾기 결과 페이지 검사를 비켜 가지 않습니다.
+  const google = 'https://www.google.com/search?q=restore';
+  const claude = { kind:'tool', tool:'WebFetch', group:'web', target:google, url:google, status:'done', output:'첫 결과 요약',
+    input:JSON.stringify({ prompt:'https://docs.example.test/a 와 비교', url:google }, null, 2) };
+  assert.deepEqual(followedDocuments([], [claude]), []);
+});
+
+test('U-R2-1: 질문·입력 글에 적기만 한 채널 링크는 읽은 것으로 세지 않는다', async () => {
+  const { followedDocuments, connectorDocuments } = await import('../electron/referenceDocuments.mjs');
+  // 질문·입력 글에 적기만 한 채널 링크는 읽은 것으로 세지 않습니다(가져온 주소·주소 값만).
+  const link = 'https://team.example.test/browse/OPS-1';
+  const fetched = { kind:'tool', tool:'WebFetch', group:'web', target:'https://other.example.test/p', url:'https://other.example.test/p', status:'done', output:'다른 문서',
+    input:JSON.stringify({ url:'https://other.example.test/p', prompt:link + ' 와 같은지' }, null, 2) };
+  assert.deepEqual(connectorDocuments([link], [fetched]), []);
+  assert.deepEqual(followedDocuments([link], [fetched]).map(d => d.url), ['https://other.example.test/p']);
+  const mcp = { kind:'tool', group:'mcp', tool:'mcp__wiki__getPage', status:'done', output:'위키 본문', input:JSON.stringify({ pageId:'42', note:'see ' + link }) };
+  assert.deepEqual(connectorDocuments([link], [mcp]), []);
+  assert.deepEqual(connectorDocuments([link], [{ ...mcp, input:JSON.stringify({ url:link }) }]).map(d => d.url), [link]);
+});
+
+test('M-R2-3: 종류가 끝내 오지 않은 웹 읽기(이름 규칙으로 센 것)도 찾기 결과 페이지면 뺀다', async () => {
+  const { followedDocuments } = await import('../electron/referenceDocuments.mjs');
+  const grok = acpRead('grok-search').toolUpdates[3]; // kind 없는 첫 tool_call(title web_fetch, DuckDuckGo 주소)
+  const parts = await acpParts([grok, { sessionUpdate:'tool_call_update', toolCallId:grok.toolCallId, status:'completed', content: said('1. Example Domain') }]);
+  assert.equal(parts[0].toolKind, 'other');
+  assert.deepEqual(followedDocuments([], parts), []);
+});

@@ -249,11 +249,14 @@ export const commandList = (u) => (Array.isArray(u?.availableCommands) ? u.avail
  */
 export function updateTranslator(feed, { cwd = '', state = {}, stopping = null } = {}) {
   const calls = new Map(); // toolCallId → { kind, title, shown: 'tool'|'diff'|null, diffs: n, status }
+  const deniedIds = new Set(); // 거절한 권한 요청의 id(도구 알림이 그 뒤에 와도 거절함으로)
   const showTool = (id, c) => {
     if (c.shown) return;
     c.shown = 'tool';
     feed.tool(id, toolLook(c, cwd));
-    feed.ref?.(c.kind === 'fetch' ? 'url' : 'file', c.kind === 'read' || c.kind === 'fetch' ? toolLook(c, cwd).target : '');
+    // 웹 읽기는 읽은 주소만 참고 자료로 남깁니다(주소가 늦게 오면 그때 남김: Cursor 는 첫 알림의 제목이 "Web Fetch").
+    if (c.kind === 'fetch') feed.ref?.('url', toolLook(c, cwd).url || '');
+    else feed.ref?.('file', c.kind === 'read' ? toolLook(c, cwd).target : '');
   };
   // 생각 도구(kind 'think', 예: 생각을 도구로 알리는 에이전트): 도구 줄이 아니라 생각 칸으로 보입니다(Claude·Codex 의 생각과 같게).
   const think = (c, text) => {
@@ -326,6 +329,7 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
         if (!id || calls.has(id)) break;
         const c = { kind: u.kind || 'other', title: u.title || '', name: u.name || '', rawInput: u.rawInput, rawOutput: u.rawOutput, locations: u.locations, status: u.status || 'pending', shown: null, diffs: 0, diffIds: [], out: '', images: [], thought: '' };
         if (u._meta?.toolNotRun) c.notRun = String(u._meta.toolNotRun);
+        if (deniedIds.has(id)) c.denied = true;
         calls.set(id, c);
         if (c.kind === 'think') feed.part();
         // 파일 수정은 diff 가 오면 고친 파일 칸으로만 보입니다(Claude 의 Edit 처럼). diff 없이 끝나면 도구 칸으로 보입니다.
@@ -337,11 +341,15 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
       case 'tool_call_update': {
         const id = String(u.toolCallId || '');
         let c = calls.get(id);
-        if (!c) { c = { kind: u.kind || 'other', title: u.title || '', status: 'pending', shown: null, diffs: 0, diffIds: [], out: '', images: [], thought: '' }; calls.set(id, c); }
+        if (!c) { c = { kind: u.kind || 'other', title: u.title || '', status: 'pending', shown: null, diffs: 0, diffIds: [], out: '', images: [], thought: '', ...(deniedIds.has(id) ? { denied: true } : {}) }; calls.set(id, c); }
         for (const f of ['kind', 'title', 'name', 'rawInput', 'rawOutput', 'locations']) if (u[f] !== undefined && u[f] !== null) c[f] = u[f];
         if (u._meta?.toolNotRun) c.notRun = String(u._meta.toolNotRun);
         // 이미 보인 도구 칸에 뒤 알림의 종류·제목·이름·입력·위치를 반영합니다(Grok 은 kind 를, Cursor 는 주소를 뒤 알림에서야 줌).
-        if (c.shown === 'tool' && ['kind', 'title', 'name', 'rawInput', 'locations'].some((f) => u[f] !== undefined && u[f] !== null)) feed.toolInfo?.(id, toolLook(c, cwd));
+        if (c.shown === 'tool' && ['kind', 'title', 'name', 'rawInput', 'locations'].some((f) => u[f] !== undefined && u[f] !== null)) {
+          const look = toolLook(c, cwd);
+          feed.toolInfo?.(id, look);
+          if (c.kind === 'fetch' && look.url) feed.ref?.('url', look.url);
+        }
         if (Array.isArray(u.content)) {
           // 갱신의 content 는 그 도구의 내용 전체입니다. 이미 보인 diff 는 다시 넣지 않습니다.
           applyContent(id, c, c.diffs ? u.content.filter((x) => x?.type !== 'diff') : u.content);
@@ -364,21 +372,22 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
   route.known = (toolCallId) => { const c = calls.get(String(toolCallId || '')); return c ? { kind: c.kind, title: c.title, rawInput: c.rawInput, locations: c.locations } : null; };
   /**
    * 사용자가 이 도구의 권한 요청을 거절했음(뒤따르는 failed·cancelled 를 "거절함"으로). toolCall: 권한 요청의 toolCall.
-   * 권한 요청 id 가 도구 알림 id 와 다르면(Cursor: web_fetch_0 ↔ call-…\nfc_…) 아직 끝나지 않고 거절되지 않은 도구 가운데
-   * 종류가 같고, 권한 요청 제목·입력에 주소가 있으면 그 주소를 가진 첫 도구에 짝지어요. 짝이 없으면 그 id 로 기억해요.
+   * 그 id 는 늘 기억해서, 도구 알림이 권한 요청보다 늦게 와도 그 도구를 거절함으로 둡니다.
+   * 권한 요청 id 가 도구 알림 id 와 다르면(Cursor: web_fetch_0 ↔ call-…\nfc_…) 권한 요청에 종류와 주소가 모두 있을 때만,
+   * 아직 끝나지 않고 거절되지 않은 생각 아닌 도구 가운데 종류가 같고 그 주소를 가진 첫 도구에도 짝지어요(확실하지 않으면 짝짓지 않음).
    */
   route.deny = (toolCallId, toolCall = null) => {
     const id = String(toolCallId || '');
     if (!id) return;
-    let c = calls.get(id);
-    if (!c && toolCall) {
-      const urlOf = (x) => [x?.title, x?.rawInput && JSON.stringify(x.rawInput)].map((v) => String(v || '').match(/https?:\/\/[^\s"'<>()]+/)?.[0]).find(Boolean) || '';
-      const want = urlOf(toolCall);
-      c = [...calls.values()].find((x) => !x.denied && !x.done && !(STATUS[x.status] && STATUS[x.status] !== 'running') &&
-        (!toolCall.kind || x.kind === toolCall.kind) && (!want || urlOf(x) === want));
-    }
-    if (!c) { c = { kind: 'other', title: '', status: 'pending', shown: null, diffs: 0, diffIds: [], out: '', images: [], thought: '' }; calls.set(id, c); }
-    c.denied = true;
+    deniedIds.add(id);
+    const own = calls.get(id);
+    if (own) { own.denied = true; return; }
+    const urlOf = (x) => [x?.title, x?.rawInput && JSON.stringify(x.rawInput)].map((v) => String(v || '').match(/https?:\/\/[^\s"'<>()]+/)?.[0]).find(Boolean) || '';
+    const want = urlOf(toolCall);
+    if (!want || !toolCall?.kind || toolCall.kind === 'think') return;
+    const pair = [...calls.values()].find((x) => !x.denied && x.kind !== 'think' && !(STATUS[x.status] && STATUS[x.status] !== 'running') &&
+      x.kind === toolCall.kind && urlOf(x) === want);
+    if (pair) pair.denied = true;
   };
   return route;
 }

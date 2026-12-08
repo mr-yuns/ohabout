@@ -431,3 +431,51 @@ test('ACP 녹화: 권한 요청 id 가 도구 알림 id 와 달라도(Cursor) �
   const parts = replay(updates, { deny: { 1: [rec.permissionRequests[0].toolCall], 5: [rec.permissionRequests[1].toolCall] } });
   assert.deepEqual(parts.map((p) => p.status), ['denied', 'denied']);
 });
+
+test('I-R2-1 ACP 거절 짝짓기: 종류·주소로 확실할 때만 다른 id 에 짝짓고, 권한 요청 id 는 늘 기억합니다', () => {
+  const out = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
+  const run = (steps) => {
+    const feed = liveFeed();
+    const route = updateTranslator(feed, { cwd: '/w' });
+    for (const s of steps) (s.deny ? route.deny(s.deny, s.toolCall) : route(s));
+    return Object.fromEntries(feed.parts().filter((p) => p.kind === 'tool').map((p) => [p.id, p.status]));
+  };
+  // 종류·주소가 없는 권한 요청은 대기 중인 다른 도구에 짝짓지 않습니다.
+  assert.deepEqual(run([
+    { sessionUpdate: 'tool_call', toolCallId: 'r1', kind: 'other', title: 'get_page', name: 'get_page', rawInput: { id: '1' } },
+    { deny: 'perm_x', toolCall: { toolCallId: 'perm_x', title: 'Run command' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'r1', status: 'completed', content: out('real page text') },
+  ]), { r1: 'done' });
+  // 권한 요청이 같은 id 의 도구 알림보다 먼저 와도 그 도구가 거절함이 되고, 대기 중인 다른 같은 종류 도구는 그대로입니다.
+  assert.deepEqual(run([
+    { sessionUpdate: 'tool_call', toolCallId: 'y', kind: 'fetch', title: 'Fetch', rawInput: {} },
+    { deny: 'x', toolCall: { toolCallId: 'x', kind: 'fetch', title: 'Fetch' } },
+    { sessionUpdate: 'tool_call', toolCallId: 'x', kind: 'fetch', title: 'Fetch https://a.example/doc', rawInput: { url: 'https://a.example/doc' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'x', status: 'completed', content: out('Denied by user but here is text') },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'y', rawInput: { url: 'https://b.example/doc' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'y', status: 'completed', content: out('real') },
+  ]), { y: 'done', x: 'denied' });
+});
+
+test('M-R2-6 ACP 거절 짝짓기: 생각(think) 도구에는 짝짓지 않습니다', () => {
+  const out = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
+  const run = (steps) => {
+    const feed = liveFeed();
+    const route = updateTranslator(feed, { cwd: '/w' });
+    for (const s of steps) (s.deny ? route.deny(s.deny, s.toolCall) : route(s));
+    return Object.fromEntries(feed.parts().filter((p) => p.kind === 'tool').map((p) => [p.id, p.status]));
+  };
+  // 나중에 종류가 바뀌어 웹 읽기가 되어도 그 거절이 붙지 않음
+  assert.deepEqual(run([
+    { sessionUpdate: 'tool_call', toolCallId: 't', kind: 'think', title: 'https://a.example/doc' },
+    { deny: 'p', toolCall: { toolCallId: 'p', kind: 'think', title: 'https://a.example/doc' } },
+    { sessionUpdate: 'tool_call_update', toolCallId: 't', kind: 'fetch', rawInput: { url: 'https://a.example/doc' }, status: 'completed', content: out('page') },
+  ]), { t: 'done' });
+});
+
+test('U-R2-2 ACP 녹화: 주소가 늦게 온 웹 읽기(Cursor)는 참고 자료에 제목이 아니라 주소를 남깁니다', () => {
+  const feed = liveFeed();
+  const route = updateTranslator(feed, { cwd: '/w' });
+  for (const u of acpRead('cursor-fetch').toolUpdates) route(u);
+  assert.deepEqual(feed.refs(), [{ kind: 'url', text: 'https://example.com' }]);
+});

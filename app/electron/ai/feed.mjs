@@ -35,6 +35,18 @@ const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 /** 이미지 참조 목록을 한 모양으로(순수 함수): aiStore 참조 모양만, 8개까지 */
 export const cleanImages = (list) => (Array.isArray(list) ? list : []).filter((x) => x && IMAGE_REF.test(String(x.ref || ''))).slice(0, IMAGES_MAX).map((x) => ({ ref: x.ref, ...(typeof x.mime === 'string' ? { mime: x.mime.slice(0, 40) } : {}) }));
 // 도구가 다룬 파일: 이 Mac 의 전체 경로만(상대 경로·제어 글자는 버림)
+// 도구 입력에 늦게 온 입력을 합칩니다. 같은 입력이 자라난 것(앞 입력의 칸을 모두 같은 값으로 가진 JSON)이면 바꾸고,
+// 다르면 덧붙이되 길이가 넘치면 앞 입력을 줄여 새 입력은 늘 남깁니다(출력이 늦은 입력을 되풀이한 문장을 근거로 쓰지 않게).
+const jsonObject = (text) => { try { const v = JSON.parse(text); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+function mergeInput(old, add) {
+  if (!add || old.includes(add)) return old;
+  if (!old || add.includes(old)) return add.slice(0, INPUT_MAX);
+  const before = jsonObject(old);
+  const after = jsonObject(add);
+  if (before && after && Object.entries(before).every(([k, v]) => k in after && JSON.stringify(after[k]) === JSON.stringify(v))) return add.slice(0, INPUT_MAX);
+  if (add.length >= INPUT_MAX) return add.slice(0, INPUT_MAX);
+  return `${old.slice(0, INPUT_MAX - add.length - 1)}\n${add}`;
+}
 const fileOf = (path, line) => {
   const p = String(path || '');
   if (!p.startsWith('/') || p.length > 2000 || /[\u0000-\u001f]/.test(p)) return {};
@@ -240,11 +252,10 @@ export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
       const i = byId(id);
       if (i < 0) return;
       const old = String(parts[i].input || '');
-      const add = String(input || '');
-      const merged = !add || old.includes(add) ? old : !old || add.includes(old) ? add : `${old}\n${add}`;
+      const merged = mergeInput(old, String(input || ''));
       const patch = { ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}),
         ...(tool ? { tool } : {}), ...(label ? { label: one(label, 60) } : {}), ...(target ? { target: one(target) } : {}), ...(group ? { group } : {}),
-        ...(merged !== old ? { input: merged.slice(0, INPUT_MAX) } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}),
+        ...(merged !== old ? { input: merged } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}),
         ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}) };
       if (Object.keys(patch).length) set(i, patch);
     },

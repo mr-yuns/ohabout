@@ -236,3 +236,17 @@ test('diffBlock: 끝의 줄바꿈은 빈 줄로 세지 않고, 중간의 빈 줄
   const s = diffStats(diffBlock('// a\n', '// b\n'));
   assert.deepEqual([s.added, s.removed], [1, 1]);
 });
+
+test('M-R2-1 도구 칸의 늦은 입력: 길어도 새 입력을 남기고, 자라나는 같은 입력은 덧붙이지 않고 바꿈', () => {
+  const f = liveFeed(null);
+  const old = JSON.stringify({ url: 'https://d.example/p', note: 'x'.repeat(3990) }, null, 2);
+  const late = JSON.stringify({ url: 'https://d.example/p', prompt: 'ECHO 결제 모듈' }, null, 2);
+  f.tool('a', { tool: 'fetch', input: old });
+  f.toolInfo('a', { input: late });
+  const a = f.parts().find((p) => p.id === 'a');
+  assert.ok(a.input.includes('ECHO 결제 모듈'), '새 입력이 잘려 나가지 않음');
+  assert.ok(a.input.length <= 4000);
+  f.tool('b', { tool: 'fetch', input: JSON.stringify({ url: 'https://d.example/p' }, null, 2) });
+  f.toolInfo('b', { input: JSON.stringify({ url: 'https://d.example/p', prompt: 'ECHO a' }, null, 2) });
+  assert.equal(f.parts().find((p) => p.id === 'b').input, JSON.stringify({ url: 'https://d.example/p', prompt: 'ECHO a' }, null, 2));
+});
