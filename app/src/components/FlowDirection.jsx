@@ -142,8 +142,8 @@ export default function FlowDirection({ roomId, room, answers, members = [], sta
     }
   }
 
-  // 초안: 단추는 [채널에 올리기] 하나(혼자인 채널은 요약 확인 카드가 맡음)
-  if (draft && !draft.solo) {
+  // 초안: 단추는 [채널에 올리기] 하나(혼자인 채널의 기준 문서 초안은 요약 확인 카드가 맡음. 내가 [이 줄 고치기]로 만든 초안(own)은 혼자여도 여기)
+  if (draft && (!draft.solo || draft.own)) {
     const post = () => call('post', direction ? 'propose' : 'post', direction ? { baseRev: room.directionRev ?? direction.rev ?? 0, rows: draft.rows } : { entryId: draft.id });
     return (
       <div className="flow-card direction-card" role="group" aria-label={t('flow.direction.title')}>
@@ -152,7 +152,7 @@ export default function FlowDirection({ roomId, room, answers, members = [], sta
         </div>
         <ul className="direction-rows">
           {draft.rows.map((row) => (
-            <li key={row.stageId} className="direction-row"><RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dd" mineHabit /></li>
+            <li key={row.stageId} className="direction-row"><RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dd" mineHabit solo={!!draft.solo} /></li>
           ))}
         </ul>
         <p className="hint">{t('flow.direction.postAgrees')}</p>

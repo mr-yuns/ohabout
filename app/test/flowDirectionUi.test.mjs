@@ -153,6 +153,15 @@ test('saved solo direction: a vacant decider shows me, not an empty seat; a shar
   assert.ok(shared.includes(D('emptySeat')), 'a shared channel still shows the empty seat');
 });
 
+test('M5: my own [이 줄 고치기] draft in a solo channel is still shown, with me as the decider of a vacant row', () => {
+  const vacantRows = [{ ...rows[0], decider: { role: '' } }];
+  const solo = [{ userId: 1, name: '가나', role: '' }];
+  const html = render({ room: { id: 1, direction: null, directionRev: 0 }, members: solo, me: { id: 1 }, flow: { direction: { draft: { id: 'o1', rows: vacantRows, own: true, solo: true } } } });
+  assert.ok(html.includes(`>${D('post')}<`), 'the own draft card is shown');
+  assert.ok(!html.includes(D('emptySeat')) && html.includes('>가나<'));
+  assert.equal(render({ room: { id: 1, direction: null, directionRev: 0 }, members: solo, me: { id: 1 }, flow: { direction: { draft: { id: 'e1', rows: vacantRows, solo: true } } } }), '', 'the brief draft in a solo channel stays on the summary card');
+});
+
 test('diff shown at top of BriefCheck', () => {
   const brief = { id: 'e1', confirm: 'wait', diff: [{ stageId: 's1', field: 'done', says: '2안 선택', quote: '2안' }], summary: { goal: '목표', scope: [], decided: [], open: [] }, sources: [] };
   const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(BriefCheck, { roomId: 1, brief, stages, onToast() {} })));
