@@ -149,7 +149,7 @@ test('electron/ai 의 t 호출: 키가 있고 자리표시자를 다 채움', ()
   assert.deepEqual(bad, []);
 });
 
-test('I1: friendlyAiError 는 어댑터가 쓴 오류를 언어와 상관없이 그대로 보여 주고, 설치 안내는 코드로 골라요', () => {
+test('I1: friendlyAiError 는 어댑터가 쓴 오류를 언어와 상관없이 그대로 보여 주고, 설치 안내는 코드로 골라 이 Mac 의 언어로 써요', () => {
   const own = [ownError(t('agents.codex.exited')), ownError(t('agents.live.busy'), { code: 'live_busy' }), ownError(t('agents.claude.forkFailed'))];
   const missing = ownError(t('agents.claude.notInstalled'), { code: 'missing' });
   setLocale('ko');
@@ -160,9 +160,11 @@ test('I1: friendlyAiError 는 어댑터가 쓴 오류를 언어와 상관없이 
   setLocale('en');
   const enOwn = [ownError(t('agents.codex.exited')), ownError(t('agents.live.busy')), ownError(t('agents.claude.forkFailed'))].map((e) => friendlyAiError(e, 'codex'));
   assert.deepEqual(enOwn, ['Codex quit unexpectedly. Try again.', 'The Claude task is busy with something else.', "Claude couldn't branch the task."]);
-  assert.equal(friendlyAiError(ownError(t('agents.claude.notInstalled'), { code: 'missing' }), 'claude'), koMissing);
+  assert.equal(friendlyAiError(ownError(t('agents.claude.notInstalled'), { code: 'missing' }), 'claude'), "Couldn't start Claude. Check that it's installed.");
   assert.ok(!koOwn.some((x) => x.includes('알려 준 오류를 그대로')));
   // 공급자의 영어 원문은 그대로 "옮겨요" 문구가 붙어요
+  assert.equal(friendlyAiError(new Error('weird provider failure'), 'claude'), 'Claude reported this error: weird provider failure');
+  setLocale('ko');
   assert.match(friendlyAiError(new Error('weird provider failure'), 'claude'), /알려 준 오류를 그대로 옮겨요/);
 });
 
@@ -234,7 +236,7 @@ test('m1: 앱이 쓴 영어 Codex 오류는 "network" 낱말이 있어도 연결
   setLocale('en');
   const e = ownError(`Couldn't start Codex. ${t('agents.codex.sbNetwork')}`);
   assert.match(friendlyAiError(e, 'codex'), /safe run has network access/i);
-  assert.match(friendlyAiError(ownError('x', { code: 'missing' }), 'codex'), /설치/);
+  assert.match(friendlyAiError(ownError('x', { code: 'missing' }), 'codex'), /installed/);
 });
 
 test('m2: 한도 오류를 두 번 분류해도 같은 답이고 원래 code 는 kind 에 남아요', () => {
@@ -250,16 +252,16 @@ test('m2: 한도 오류를 두 번 분류해도 같은 답이고 원래 code 는
 test('I3: Claude 가 끝내지 못함(공급자 원문 포함)도 한도·로그인·연결·모델 안내로 분류되고 ai_limit 이 붙어요', () => {
   const mk = (detail) => ownError(t('agents.claude.unfinished', { subtype: 'error_during_execution', detail: ` ${detail}` }), { providerMessage: detail });
   const cases = [
-    ['API Error: 429 {"type":"rate_limit_error","message":"You hit your session limit, resets 3pm"}', /사용 한도에 걸렸어요\. 오후 3:00 이후/],
-    ['API Error: 401 authentication_error', /로그인이 필요해요/],
-    ['API Error: 529 overloaded_error', /연결하지 못했어요/],
-    ['model_not_found: claude-x', /이 모델을 사용할 수 없어요/],
+    ['API Error: 429 {"type":"rate_limit_error","message":"You hit your session limit, resets 3pm"}', /사용 한도에 걸렸어요\. 오후 3:00 이후/, /usage limit\. You can try again after 3:00 PM/],
+    ['API Error: 401 authentication_error', /로그인이 필요해요/, /need to sign in/],
+    ['API Error: 529 overloaded_error', /연결하지 못했어요/, /Couldn't connect/],
+    ['model_not_found: claude-x', /이 모델을 사용할 수 없어요/, /This model isn't available/],
   ];
   for (const l of ['ko', 'en']) {
     setLocale(l);
-    for (const [detail, re] of cases) {
+    for (const [detail, ko, en] of cases) {
       const e = mk(detail);
-      assert.match(friendlyAiError(e, 'claude'), re, `${l}: ${detail}`);
+      assert.match(friendlyAiError(e, 'claude'), l === 'ko' ? ko : en, `${l}: ${detail}`);
     }
     const e = mk(cases[0][0]);
     friendlyAiError(e, 'claude');

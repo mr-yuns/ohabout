@@ -30,18 +30,22 @@ export function scopeChips(granted = []) {
   const g = new Set(granted);
   const s = GOOGLE_SCOPE;
   return [
+    // hangul-ok-start: 한국어 원본 이름표(데이터): 화면은 src/lib/svcText.js 가 bots.* 사전으로 그리고 ko 값이 같은지 시험이 봐요
     { label: '이메일 읽기', on: g.has(s.gmailRead) },
     { label: '답장 초안', on: g.has(s.gmailCompose) },
     { label: g.has(s.gmailSend) ? '보내기(늘 내 승인)' : '보내기 없음', on: g.has(s.gmailSend), off: !g.has(s.gmailSend) },
     { label: '캘린더 읽기', on: g.has(s.calRead) || g.has(s.calEvents) },
     ...(g.has(s.calEvents) ? [{ label: '일정 수정', on: true }] : []),
+    // hangul-ok-end
   ];
 }
 export const hasScope = (granted, key) => (granted || []).includes(GOOGLE_SCOPE[key]);
 
 /** 실행 이벤트 이름표(PC 작업 확인 "Gmail 이벤트(새 메일)") */
+// hangul-ok-start: 한국어 원본 이벤트 이름(데이터): 카드는 hooks.* 사전으로 그리고(hookCards 시험이 견줌) 에이전트 자료에도 써요
 export const GMAIL_EVENT_LABEL = { mail: '새 이메일' };
 export const CALENDAR_EVENT_LABEL = { soon: '곧 시작할 일정', invite: '새 초대' };
+// hangul-ok-end
 /** 봇 연결 플래그(svc_bot_connectors.scopes): Gmail [보내기 허용]·Calendar [일정 고치기 허용] */
 export const GMAIL_FLAGS = ['send'];
 export const CALENDAR_FLAGS = ['write'];
@@ -98,11 +102,13 @@ export function gmailRuleSkip(rule, m, { matchedQuery = true } = {}) {
 /** 규칙 미리 보기 문장. labelName(번호 → 이름) */
 export function gmailRuleSentence(rule, { room = '', action = 'ai', replySource = false, labelName = (l) => l } = {}) {
   const r = rule || {};
+  // hangul-ok-start: 한국어 원본 규칙 문장: 화면은 src/lib/svcText.js 가 bots.rule.* 로 그리고 ko 가 같은지 시험이 봐요
   const labels = (r.labels?.length ? r.labels : ['INBOX']).map((l) => (l === 'INBOX' ? '받은편지함' : labelName(l)));
   const q = r.query ? ` ‘${r.query}’에 맞는` : '';
   const to = room || '봇 화면';
   const did = action === 'raw' ? `보낸 사람·제목을 ${to}에 올려요` : `에이전트가 살펴 ${to}에 올려요`;
   return `Gmail ${labels.join('·')}에${q} 새 이메일이 오면 → ${did}.${replySource ? ' 그 이메일 스레드에 답장 초안을 만들어요(보내지 않아요).' : ''}${r.skipOwn === false ? ' 내가 보낸 이메일로도 깨어나요 · 고리 한도만 막아요.' : ''}`;
+  // hangul-ok-end
 }
 
 // ---------- Calendar 규칙(곧 시작할 일정·새 초대)
@@ -152,12 +158,14 @@ export function calendarSkip(rule, ev, { kind, calendarId = 'primary' } = {}) {
 }
 export function calendarRuleSentence(rule, { room = '', action = 'ai', replySource = false, calendarName = (c) => c } = {}) {
   const r = rule || {};
+  // hangul-ok-start: 한국어 원본 규칙 문장: 화면은 src/lib/svcText.js 가 bots.rule.* 로 그리고 ko 가 같은지 시험이 봐요
   const cals = (r.calendars?.length ? r.calendars : ['primary']).map((c) => (c === 'primary' ? '내 캘린더' : calendarName(c))).join('·');
   const what = [r.soon !== false ? `일정 시작 ${r.minutes || 10}분 전` : '', r.invites ? '새 초대가 오면' : ''].filter(Boolean).join(' · ');
   const only = [r.attendeesOnly ? '참석자 있는' : '', r.acceptedOnly ? '수락한' : '', r.onlineOnly ? '온라인 회의' : ''].filter(Boolean);
   const to = room || '봇 화면';
   const did = action === 'raw' ? `제목·시각을 ${to}에 올려요` : `에이전트가 준비해 ${to}에 올려요`;
   return `Google Calendar ${cals}${only.length ? `의 ${only.join('·')} 일정` : ''}: ${what || '일정'} → ${did}.${replySource ? ' 일정 설명 끝에 메모를 더해요(일정 수정 허용 필요).' : ''}`;
+  // hangul-ok-end
 }
 
 // ---------- 글 바꾸기
@@ -193,6 +201,9 @@ export const gmailLink = (threadId) => (threadId && /^[A-Za-z0-9_-]{1,64}$/.test
  * m: { from, to, cc, subject, date, body(평문), attachments:[{ name, size }], threadId }
  */
 export function gmailEventText(m) {
+  // 곳 이름표: 저장하는 한국어 label(옛 앱·AI 자료)과 보는 사람 언어로 다시 그릴 재료(labelL10n → ref.l10n, core/serviceBotText.mjs extLabelText)
+  const labelL10n = { key: 'hooks.extLabel.gmail', params: { subject: m.subject ? clean(m.subject, 60) : '', none: !m.subject } };
+  // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
   const subject = clean(m.subject || '(제목 없음)', 200);
   const from = clean(m.from || '', 200);
   const url = gmailLink(m.threadId);
@@ -204,7 +215,8 @@ export function gmailEventText(m) {
     '이벤트: 새 메일', `보낸 사람: ${from}`, m.to ? `받는 사람: ${clean(m.to, 300)}` : '', m.cc ? `참조: ${clean(m.cc, 300)}` : '', `제목: ${subject}`, m.date ? `보낸 때: ${clean(m.date, 60)}` : '',
     att ? `첨부(이름·크기만, 내용은 넣지 않았어요):\n${att}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, rawL10n, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: `이메일 ‘${clean(m.subject || '제목 없음', 60)}’` };
+  return { rawText, rawL10n, text: `${facts}\n\n본문:\n${body || '(본문 없음)'}${str(m.body).length > MAIL_TEXT_MAX ? '\n…(뒤는 잘랐어요)' : ''}`, label: koT(labelL10n.key, labelL10n.params), labelL10n };
+  // hangul-ok-end
 }
 
 /** 일정 시각 글의 재료: 시작 시각(밀리초, 하루 종일이면 0)·시간대·하루 종일 일정의 날짜(i18n hooks 영역의 when 이 그려요) */
@@ -217,6 +229,9 @@ export function whenText(ev, tz = 'Asia/Seoul') {
  * 일정 → 자료·그대로 올리기 문장. kind: soon·invite. 설명은 평문으로(HTML 이면 지움), 참석자는 이름·답만.
  */
 export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minutes = 0 } = {}) {
+  // 곳 이름표: 저장하는 한국어 label 과 다시 그릴 재료 labelL10n(gmailEventText 와 같아요)
+  const labelL10n = { key: 'hooks.extLabel.calendar', params: { title: ev?.summary ? clean(ev.summary, 60) : '', none: !ev?.summary, ...whenParams(ev, tz) } };
+  // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
   const title = clean(ev?.summary || '(제목 없음)', 200);
   const when = whenText(ev, tz);
   const url = typeof ev?.htmlLink === 'string' && /^https:\/\//.test(ev.htmlLink) ? ev.htmlLink : '';
@@ -229,5 +244,6 @@ export function calendarEventText(ev, { kind = 'soon', tz = 'Asia/Seoul', minute
     ev?.organizer ? `주최: ${clean(ev.organizer.displayName || ev.organizer.email || '', 120)}${ev.organizer.self ? '(나)' : ''}` : '',
     ev?.location ? `장소: ${clean(ev.location, 200)}` : '', isOnline(ev) ? '온라인 회의: 예' : '', people ? `참석자:\n${people}` : '',
   ].filter(Boolean).join('\n');
-  return { rawText, rawL10n, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: `일정 ‘${clean(ev?.summary || '제목 없음', 60)}’ ${when}`.trim() };
+  return { rawText, rawL10n, text: `${facts}${desc ? `\n\n설명:\n${desc}` : ''}`, label: koT(labelL10n.key, labelL10n.params), labelL10n };
+  // hangul-ok-end
 }

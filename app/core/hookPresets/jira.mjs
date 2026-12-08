@@ -12,17 +12,19 @@ import { clean, hookError, link, rawCard } from './events.mjs';
 import { slashMentions } from './gitlab.mjs';
 
 export const JIRA_GROUPS = [
+  // hangul-ok-start: 한국어 원본 이름표(데이터): 화면은 src/lib/svcText.js 가 bots.* 사전으로 그리고 ko 값이 같은지 시험이 봐요
   { id: 'new', label: '새 이슈', events: ['issue.opened'] },
   { id: 'updated', label: '이슈 바뀜', events: ['issue.updated'] },
   { id: 'status', label: '상태 바뀜(전환)', events: ['issue.transitioned'] },
   { id: 'assigned', label: '담당 바뀜', events: ['issue.assigned'] },
   { id: 'comment', label: '답글', events: ['comment'] },
   { id: 'label', label: '라벨', events: ['label.added'] },
+  // hangul-ok-end
 ];
 export const JIRA_GROUP_IDS = JIRA_GROUPS.map((g) => g.id);
 const GROUP_OF = Object.fromEntries(JIRA_GROUPS.flatMap((g) => g.events.map((e) => [e, g.id])));
 export const jiraGroupLabel = (id) => JIRA_GROUPS.find((g) => g.id === id)?.label || id;
-export const JIRA_EVENT_LABEL = { 'issue.opened': '새 이슈', 'issue.updated': '이슈 바뀜', 'issue.transitioned': '상태 바뀜', 'issue.assigned': '담당 바뀜', comment: '답글', 'label.added': '라벨' };
+export const JIRA_EVENT_LABEL = { 'issue.opened': '새 이슈', 'issue.updated': '이슈 바뀜', 'issue.transitioned': '상태 바뀜', 'issue.assigned': '담당 바뀜', comment: '답글', 'label.added': '라벨' }; // hangul-ok: 한국어 원본 이벤트 이름(데이터): 카드는 hooks.* 사전으로 그리고(hookCards 시험이 견줌) 에이전트 자료에도 써요
 /** Jira 에 웹훅을 만들 때 고르는 이벤트(관리자 화면·REST 같음) */
 export const JIRA_HOOK_EVENTS = ['jira:issue_created', 'jira:issue_updated', 'comment_created'];
 /** 부르는 접두어 기본값(연결마다 바꿀 수 있어요) */
@@ -123,11 +125,13 @@ export function jiraEventText(ev) {
     who: ev.sender?.name ? clean(ev.sender.name, 40) : '', url: ev.url ? link(ev.url) : '',
   });
   const facts = [
+    // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
     `이벤트: ${what}(${ev.event})`, `이슈: ${ev.key}`, ev.issueType ? `유형: ${ev.issueType}` : '', ev.title ? `제목: ${ev.title}` : '', ev.status ? `상태: ${ev.status}` : '',
     ev.event === 'issue.transitioned' ? `전환: ${ev.fromStatus || '-'} → ${ev.toStatus || '-'}` : '', ev.assigneeName ? `새 담당: ${ev.assigneeName}` : '',
     ev.labelName ? `라벨: ${ev.labelName}` : '', ev.fields?.length ? `바뀐 칸: ${ev.fields.join(', ')}` : '', ev.sender?.name ? `누가: ${clean(ev.sender.name, 60)}` : '', ev.url ? `주소: ${link(ev.url)}` : '',
+    // hangul-ok-end
   ].filter(Boolean).join('\n');
-  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
+  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts }; // hangul-ok: 에이전트(AI)에게 넘기는 자료 글
 }
 
 // ---------- 부르기
@@ -197,10 +201,12 @@ export function jiraRuleSkip(rule, ev, who = {}) {
 /** 규칙 미리 보기 문장 */
 export function jiraRuleSentence(rule, { room = '', action = 'ai', replySource = false } = {}) {
   const r = rule || {};
+  // hangul-ok-start: 한국어 원본 규칙 문장: 화면은 src/lib/svcText.js 가 bots.rule.* 로 그리고 ko 가 같은지 시험이 봐요
   const where = r.projects?.length ? r.projects.join(', ') : '선택한 프로젝트';
   const what = (r.groups || []).map((g) => jiraGroupLabel(g).replace(/\(.*\)$/, '')).join('·') || '이벤트';
   const st = r.statuses?.length ? `(→ ${r.statuses.join(', ')})` : '';
   const to = room || '봇 화면';
   const did = action === 'raw' ? `그대로 ${to}에 올려요` : `에이전트가 살펴 ${to}에 올려요`;
   return `Jira ${where}에서 ${what}${st} 이벤트가 오면 → ${did}.${replySource ? ' 그 이슈에도 답글을 달아요.' : ''}${r.skipOwn === false ? ' 내 글로도 깨어나요 · 고리 한도만 막아요.' : ''}`;
+  // hangul-ok-end
 }

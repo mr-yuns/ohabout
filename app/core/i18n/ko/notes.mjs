@@ -5,6 +5,7 @@
 import { josa as roomJosa, roomKind, roomKindName, roomPlace, roomWord, thatRoom, thisRoom } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
 import main from './main.mjs';
+import hooks from './hooks.mjs';
 
 // 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -107,7 +108,15 @@ const googleWhy = (p) => {
   const [id, status = ''] = p.error.slice(1).split(':');
   return Object.hasOwn(GOOGLE, id) ? GOOGLE[id](p, /^\d{3}$/.test(status) ? status : '') : '';
 };
-const at = (p) => p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : '원본');
+const at = (p) => p.place || p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : '원본');
+// 원본 곳 이름: rWhere 는 저장한 한국어 이름표, rWk·rW<이름> 은 그 재료(hooks.extLabel, electron/serviceBots/post.mjs).
+// 재료가 있으면 어느 언어든 재료로 그려요(ko 는 이름표와 같은 글이라 옛 글 그대로, 재료와 글이 맞는지 l10nMatches 가 봐요). 없거나 빠지면 rWhere.
+const WHERE_PARAMS = ['lk', 'repo', 'tail', 'subject', 'title', 'none', 'ms', 'tz', 'day'];
+const place = (p, h) => {
+  const f = typeof p.rWk === 'string' && Object.hasOwn(hooks.extLabel, p.rWk) ? hooks.extLabel[p.rWk] : null;
+  const s = typeof f === 'function' ? f(Object.fromEntries(WHERE_PARAMS.map((n) => [n, p[`rW${n}`]])), h) : f;
+  return typeof s === 'string' ? s : '';
+};
 const REPLY = {
   sent: (p) => `${at(p)}에 답했어요.`,
   held: (p) => `${at(p)}에 답하지 않았어요(${heldWhy(p)}).`,
@@ -128,7 +137,7 @@ const REPLY = {
   googleError: (p) => `${at(p)}에 답하지 못했어요(${googleWhy(p) || p.reason || 'Google 오류'}).`, // reason: 모르는 코드일 때 Google 쪽 오류 글 그대로(ko 만)
 };
 // 카드 params 의 원본 답(reply: 종류, rWhere·rSrc·rReason·rError·rSendOff) → 한 줄
-const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
+const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 // 작업 폴더(worktree) 메모(serviceBots/worktree.mjs): noteCode 가 아는 코드면 아래 글(nBranch·nMr·nMissing·nProblem 은 날것의 값), 아니면 note 글 그대로.
 const WT = {
   blocked: (p) => `${p.nProblem}. 커밋·push 하지 않았어요.`,
@@ -315,6 +324,30 @@ export default {
       todoNotFound: '할 일을 찾을 수 없어요.',
       todoGone: '할 일이 없어졌거나 내 것이 아니에요.',
       pendingResult: '확인할 결과가 있어요. 먼저 승인하거나 버려 주세요.',
+      // 할 일 제안 검토 기록의 안내(flowRunner.mjs). 제목은 짧게 자른 것, titles 는 남긴 것 밖의 제목들
+      recipientUnknown: (p) => `「${p.question}」을 다른 단계의 누구에게 물을지 자료에서 확인할 수 없어요. 수신자를 선택해 주세요.`,
+      ownerUnknown: (p) => `「${p.title}」의 담당자 ‘${p.owner}’를 확인할 수 없어 제안에서 뺐어요.`,
+      alreadyListed: (p) => `「${p.title}」은 같은 담당자에게 같은 완료 기준으로 이미 등록되어 있어요.`,
+      trimmed: (p) => `지금 할 일이 많아 앞의 ${p.max}개만 남겼어요: ${[].concat(p.titles ?? []).map((x) => `「${x}」`).join(', ')}.`,
+      // 보류 줄("무엇 | 누구·무엇을 기다림")의 뒤 칸
+      heldDecision: '담당자의 결정이 필요해요.',
+      heldEnv: '담당자의 작업 환경 연결 또는 실행 결과가 필요해요.',
+      // 작업 공간 기록의 줄(조사·정리 차례, 내가 시킨 차례, 결과 검토)
+      briefTask: (p) => `‘${p.stage}’ 단계의 기준 문서 정리(링크·지침·폴더 조사)`,
+      planTask: (p) => `‘${p.stage}’ 단계의 할 일 정리`,
+      rowExtra: (p) => `「${p.title}」 할 일에 지시를 더했어요. 이어서 진행해 주세요.`,
+      rowAnswered: (p) => `「${p.title}」 할 일에 답이 왔어요. 이어서 진행해 주세요.`,
+      rowStart: (p) => `「${p.title}」 할 일을 진행해 주세요.`,
+      askSelf: (p) => `「${p.title}」 할 일이 막혀 내 답이 필요해요.`,
+      blockedNoAsker: (p) => `「${p.title}」 할 일이 막혔는데 물어볼 담당자를 찾지 못했어요.`,
+      selfLater: (p) => `나에게 하는 질문은 다른 사람의 답을 받은 뒤 다시 물어요: ${p.text}`,
+      blockedAsk: (p) => `「${p.title}」 할 일이 막혀 ${[].concat(p.names ?? []).map((n) => `${n} 님`).join(', ')}에게 물어보려고 해요.`,
+      done: (p) => `「${p.title}」 할 일을 끝냈어요.`,
+      answerKept: (p) => `「${p.title}」 답은 남겨 뒀어요. [시작]을 누르면 이어서 해요.`,
+      busyHere: '작업 공간이 이 채널에서 다른 일을 하고 있어요.',
+      askPostFailedTo: (p) => `${p.name} 님에게 질문을 올리지 못했어요. ${p.error}`,
+      // 넘길 내용 끝에 붙이는 실행 증거의 머리(다음 담당자와 그 AI가 봄)
+      proofHead: '실행 증거:',
     },
     solo: {
       // 작업 공간에서 쓰는 에이전트 작업(place: 방 이름 title·종류 room 'dm'|'channel'|'')
@@ -415,6 +448,8 @@ export default {
       botCallStopped: '봇 호출을 멈췄어요.',
       botReadReason: (p) => `${p.caller}님의 요청${p.why ? ` · ${p.why}` : ''}`,
       botReadAs: (p) => `${p.path} (요청한 이름: ${p.name})`,
+      // 질문 조사의 질문한 사람(조사 프롬프트와 승인 창). bot 이면 그 사람의 봇이 물은 것
+      asker: (p) => `${p.name}${p.bot ? '님의 봇' : ' 님'}${p.role ? ` (${p.role})` : ''}`,
       mentionReason: (p) => `${p.name || '구성원'}님의 질문 · ${p.question}`,
       secretWithheld: (p) => `${WHAT[p.what] || p.what}에 비밀값처럼 보이는 것(${p.kinds})을 다 가리지 못해 보여 드리지 않아요. 다시 만들어 주세요.`,
       secretHidden: (p) => `${WHAT[p.what] || p.what}에 비밀값처럼 보이는 것(${p.kinds})이 있어 가렸어요.`,
@@ -585,6 +620,16 @@ export default {
         other: '지금은 할 일을 제안받을 수 없어요.',
       },
       notReadyPlan: (p) => `${whyText(p)} 봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.`,
+      // 할 일 제안을 원문 근거와 맞춰 본 안내, 질문을 올리지 않은 까닭(flow.mjs). 질문·줄은 한 줄로 줄인 것
+      ungrounded: (p) => `「${p.title}」의 문서 근거를 확인할 수 없어 제외했어요.`,
+      docSwap: (p) => `「${p.title}」은 원문이 요구한 결과를 문서 작성으로 바꿔 제안에서 제외했어요.`,
+      ownerConflict: (p) => `「${p.title}」에 서로 다른 담당자가 제안되어 제외했어요.`,
+      credential: '인증 정보의 원문을 요청하는 질문을 제외했어요. 접근이 필요한 업무는 담당자가 권한을 확인한 뒤 진행해 주세요.',
+      askNone: (p) => `‘${p.name}’ 님을 이 채널에서 찾지 못해 질문을 올리지 않았어요. 질문: ${p.text}`,
+      askAmbiguous: (p) => `‘${p.name}’ 님이 이 채널에 여러 명이라 질문을 올리지 않았어요. 질문: ${p.text}`,
+      askMe: (p) => `나에게 하는 질문이라 올리지 않았어요. 질문: ${p.text}`,
+      askUnknown: (p) => `누구에게 묻는지 알 수 없어 올리지 않았어요: ${p.text}`,
+      heldCredential: '접근 권한 확인 | 인증 정보를 관리하는 담당자의 확인이 필요해요.',
     },
     svc: {
       // 봇 폴더(electron/serviceBots/home.mjs)의 오류: 화면이 토스트로 보여요

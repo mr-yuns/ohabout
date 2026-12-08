@@ -2,7 +2,7 @@
 // core 는 Electron·서버도 함께 쓰므로 그대로 한국어로 두고, Mac 화면은 여기서 사전(bots.*)으로 바꿔 읽어요.
 // ko 값은 core 의 글과 같아야 해요(test/i18nBots.test.mjs 가 맞춰 봐요).
 import { t } from '../../core/i18n/index.mjs';
-import { CONN_STATUS, EXT_ACT_DONE as CORE_ACT_DONE, FAIL_TEXT, extWho as coreExtWho } from '../../core/serviceBotText.mjs';
+import { CONN_STATUS, EXT_ACT_DONE as CORE_ACT_DONE, FAIL_TEXT, extLabelText, extWho as coreExtWho } from '../../core/serviceBotText.mjs';
 import { AUTO_LABEL as CORE_AUTO_LABEL, autoScheduleText as coreAutoScheduleText, hourText as coreHourText, upkeepLine as coreUpkeepLine } from '../../core/serviceBotAuto.mjs';
 import { GH_GROUPS as CORE_GH_GROUPS, GH_PERMISSION_CHIPS } from '../../core/hookPresets/github.mjs';
 import { GL_GROUPS as CORE_GL_GROUPS } from '../../core/hookPresets/gitlab.mjs';
@@ -29,7 +29,7 @@ export const extWho = (u) => (u?.login || u?.name || u?.id ? coreExtWho(u) : t('
 /** 내 확인 필요의 외부 요청 한 줄 */
 export function extAskTitle(a) {
   const bot = a?.botName || t('bots.serviceBot');
-  const where = [a?.providerLabel || a?.provider || '', a?.ref?.label || ''].filter(Boolean).join(' ');
+  const where = [a?.providerLabel || a?.provider || '', extLabelText(a?.ref, t)].filter(Boolean).join(' ');
   if (a?.reason === 'loop') return t('bots.ext.askTitle.loop', { bot, where: where || t('bots.ext.sameWhere') });
   return t('bots.ext.askTitle.call', { who: extWho(a?.extUser), where, bot });
 }
@@ -41,7 +41,7 @@ export const extActLoop = () => t('bots.extAct.loop');
 
 /** 원본 답 상태(실행의 extReply) → 칩 글 */
 export function extReplyText(run) {
-  const where = run?.ext?.label || t('bots.ext.original');
+  const where = extLabelText(run?.ext, t) || t('bots.ext.original');
   const kind = { sent: 'sent', failed: 'failed', sending: 'sending' }[run?.extReply];
   return kind ? t(`bots.ext.reply.${kind}`, { where }) : '';
 }

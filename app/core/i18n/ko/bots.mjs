@@ -1318,6 +1318,7 @@ export default {
     skip: '넘기기',
     assign: '시키기',
     checked: '살펴본 곳: {list}',
+    checkedRepo: '코드 저장소', // 살펴본 곳의 하나(electron/serviceBots/lookAround.mjs)
     markAsked: '시킴',
     markSkipped: '넘김',
     onlyThisMac: '봇 폴더는 실행 Mac에만 있어요',

@@ -385,6 +385,16 @@ test('이벤트 규칙: 파이프라인 실패는 내가 일으켜도 한 번만
   assert.equal(mr.ext.thread, 'gitlab:acme/api!22');
 });
 
+test('태그 이벤트: 답할 곳 이름표에 보는 사람 언어로 다시 그릴 재료(ref.l10n)를 실어요', async () => {
+  const t = await call('POST', `/api/svc-bots/${ID.bot}/triggers`, { kind: 'gitlab', events: { groups: ['push'], repos: ['acme/api'] }, targetRoom: room }, T.me);
+  assert.equal(t.status, 200, JSON.stringify(t.error));
+  await deliver({ ...P.push({ sender: lee, proj: proj(), ref: 'refs/tags/v3' }), object_kind: 'tag_push' });
+  const [item] = await drain();
+  assert.equal(item.ext.label, 'acme/api 태그 v3');
+  assert.deepEqual(item.ext.l10n, { key: 'hooks.extLabel.gitlab', params: { lk: 'tag', repo: 'acme/api', tail: 'v3' } });
+  await call('DELETE', `/api/svc-bots/${ID.bot}/triggers/${t.trigger.id}`, null, T.me);
+});
+
 test('공개 프로젝트: 기본은 부를 수 있는 사람 글만, 원본에도 답하는 이벤트 실행은 그 MR 에 답해요', async () => {
   const t = await call('POST', `/api/svc-bots/${ID.bot}/triggers`, { kind: 'gitlab', events: { groups: ['comment'], repos: ['acme/sub/web'] }, replySource: true }, T.me);
   assert.equal(t.status, 200);

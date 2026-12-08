@@ -143,4 +143,45 @@ export default {
     fileMissing: '이 파일은 서버에 없고, 이 Mac에 받아 둔 것도 없어요.',
     noLocalCopy: '이 Mac에 받아 둔 내용이 없어요.',
   },
+  // 방 서버 요청 통로(core/apiPath.mjs·connection.mjs)의 안내: 서버가 글을 주지 않았거나 요청을 보내기 전에 막은 경우
+  api: {
+    badMethod: '사용할 수 없는 요청 방식이에요.',
+    badPath: '요청 주소가 맞지 않아요.',
+  },
+  conn: {
+    notRoomServer: '이 주소에서 서버를 찾지 못했어요. 서버 주소를 확인해 주세요.',
+    disconnected: '서버와 연결이 끊겨 있어요. 다시 연결되면 다시 시도해 주세요.',
+    unreachable: '서버에 연결할 수 없어요. 서버 주소와 네트워크를 확인해 주세요.',
+    busy: '서버가 잠시 응답하지 않아요. 조금 뒤에 다시 시도해 주세요.',
+    uploadOffline: '파일을 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
+    uploadFailed: '파일을 올리지 못했어요.',
+    downloadOffline: '파일을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.',
+    downloadFailed: '파일을 받지 못했어요.',
+    probeOffline: '이 주소에 연결할 수 없어요. 주소와 네트워크를 확인해 주세요.',
+    // 서버가 쉬운 말로 알려 주지 않은 오류 코드(code 이름 그대로)
+    code: {
+      upload_limited: '파일을 짧은 시간에 너무 많이 올렸어요. 잠시 뒤에 다시 올려 주세요.',
+      too_many_pending: '보내지 않은 파일이 너무 많아요. 먼저 보내거나 빼 주세요.',
+      storage_full: '서버의 저장 공간이 가득 찼어요. 관리자에게 알려 주세요.',
+      file_too_large: '파일이 너무 커요. 하나에 20MB까지 올릴 수 있어요.',
+      too_fast: '요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.',
+      bad_content_type: '서버가 요청 형식을 받지 않았어요. 앱을 최신 버전으로 올려 주세요.',
+      cross_site: '서버가 요청을 거절했어요. 앱을 업데이트해 주세요.',
+      bad_host: '서버가 이 주소로 온 요청을 받지 않아요. 서버 주소를 확인해 주세요.',
+    },
+  },
+  // 나만 읽는 값(core/sealed.mjs: 방 기억·메모·서비스 봇 설정)을 저장하지 못한 까닭
+  sealed: {
+    tooLarge: '저장할 값이 너무 커요.',
+    rollback: '서버의 값이 이 기기가 본 것보다 오래됐어요.',
+    stale: '저장하지 못했어요. 다시 시도해 주세요.',
+  },
+  // 서비스 봇 대화로 시키기(core/serviceBotInbox.mjs chatAskBody)
+  svcAsk: {
+    empty: '보낼 글을 적어 주세요.',
+    tooLong: (p, h) => `한 번에 ${h.number(p.max)}자까지 보낼 수 있어요.`,
+  },
+  botMemory: {
+    badRoom: '채널·다이렉트 메시지 번호가 맞지 않아요.',
+  },
 };

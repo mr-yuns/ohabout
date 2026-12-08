@@ -3,6 +3,7 @@ import { splitUrlTail } from './externalLink.js';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isChatPlatform, platformName } from '../../electron/agentPlatforms.mjs';
 import { josa as roomJosa, latinFinal } from '../../core/roomTerms.mjs';
 import { getLocale, t } from '../../core/i18n/index.mjs';
+import { shownJobLabel } from '../../core/jobLabel.mjs';
 
 export const ROLE_PRESETS = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'QA', '기타']; // hangul-ok: built-in role names stored as data; shown through roleLabel
 
@@ -234,7 +235,7 @@ export const toneOf = (id) => `tone-${(Number(id) || 0) % 6}`;
 
 // "질문을 조사하는 중" → "질문을 조사하고 있어요"
 export function progressText(label) {
-  const text = String(label || '').trim();
+  const text = shownJobLabel(String(label || '').trim()); // 다른 구성원의 앱이 알린 한국어 원본 이름표는 보는 사람의 언어로
   if (!text) return t('chat.fmt.working');
   if (/는 중$/.test(text)) return text.replace(/는 중$/, '고 있어요'); // hangul-ok: phase 3.3 (rewrites Korean engine progress text)
   if (/ 중$/.test(text)) return text.replace(/ 중$/, '하고 있어요'); // hangul-ok: phase 3.3 (rewrites Korean engine progress text)

@@ -211,8 +211,8 @@ export function createSvcBots(d) {
       ...(payload ? { sealedPayload: i.sealed_payload, leaseToken: i.lease_token } : {}),
     };
   }
-  // 답할 곳(평문 ext_ref)에서 화면에 보일 것만: 짧은 곳·원본 주소·스레드(연결 번호·글 번호는 빼요)
-  const extRefOut = (text) => { const r = json(text, {}); return { label: r.label || '', ...(r.url ? { url: r.url } : {}), thread: r.thread || '' }; };
+  // 답할 곳(평문 ext_ref)에서 화면에 보일 것만: 짧은 곳·그 이름표를 다시 그릴 재료(l10n, refOut 이 거른 것)·원본 주소·스레드(연결 번호·글 번호는 빼요)
+  const extRefOut = (text) => { const r = json(text, {}); return { label: r.label || '', ...(r.l10n ? { l10n: r.l10n } : {}), ...(r.url ? { url: r.url } : {}), thread: r.thread || '' }; };
   const changed = (bot) => sendTo(bot.owner_id, { type: 'svc.changed', botId: bot.id });
   const runChanged = (r) => { if (r.room_id && q.room.get(r.room_id)) broadcastRoom(r.room_id, 'svc.run', runOut(s$.run.get(r.id))); sendTo(r.owner_id, { type: 'svc.run', run: runOut(s$.run.get(r.id)) }); };
 

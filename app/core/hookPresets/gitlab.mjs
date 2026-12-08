@@ -10,14 +10,16 @@
 import { clean, link, rawCard } from './events.mjs';
 import { GH_GROUPS, GH_GROUP_IDS, cleanRepoRule, escapeRe, ghRuleSentence, readable } from './github.mjs';
 
-const GL_NAMES = { new: '새 이슈·MR', state: '상태·담당', comment: '답글·승인', review_requested: '리뷰어 지정', ci_failed: '파이프라인 실패', ci_passed: '파이프라인 성공', workflow: '파이프라인 끝', conflict: '병합 충돌', merged: '병합', security: '보안 작업 실패' };
+const GL_NAMES = { new: '새 이슈·MR', state: '상태·담당', comment: '답글·승인', review_requested: '리뷰어 지정', ci_failed: '파이프라인 실패', ci_passed: '파이프라인 성공', workflow: '파이프라인 끝', conflict: '병합 충돌', merged: '병합', security: '보안 작업 실패' }; // hangul-ok: 한국어 원본 이름표(데이터): 화면은 src/lib/svcText.js 가 bots.* 사전으로 그리고 ko 값이 같은지 시험이 봐요
 export const GL_GROUPS = GH_GROUPS.map((g) => ({ ...g, label: GL_NAMES[g.id] || g.label }));
 export const glGroupLabel = (id) => GL_GROUPS.find((g) => g.id === id)?.label || id;
 export const GL_EVENT_LABEL = {
+  // hangul-ok-start: 한국어 원본 이벤트 이름(데이터): 카드는 hooks.* 사전으로 그리고(hookCards 시험이 견줌) 에이전트 자료에도 써요
   'issue.opened': '새 이슈', 'pr.opened': '새 MR', 'pr.ready': 'MR 리뷰 준비', 'issue.closed': '이슈 닫힘', 'pr.closed': 'MR 닫힘', 'issue.assigned': '담당 지정',
   push: 'push', tag: '태그', release: '릴리스', comment: '답글', 'review.approved': 'MR 승인', 'review.changes_requested': '승인 취소', 'review.commented': '리뷰 의견',
   'pr.review_requested': '리뷰어 지정', 'label.added': '라벨', 'ci.failed': '파이프라인 실패', 'ci.passed': '파이프라인 성공', 'workflow.completed': '파이프라인 끝',
   'pr.conflict': '병합 충돌', 'pr.merged': '병합', 'deploy.started': '배포 시작', 'deploy.succeeded': '배포 성공', 'deploy.failed': '배포 실패', 'security.alert': '보안 작업 실패',
+  // hangul-ok-end
 };
 /** 프로젝트가 웹훅에서 켤 것(ohabout 이 API 로 만들 때·손으로 만들 때 안내) */
 export const GL_HOOK_EVENTS = ['merge_requests_events', 'issues_events', 'note_events', 'pipeline_events', 'job_events', 'push_events', 'tag_push_events', 'releases_events', 'deployment_events'];
@@ -114,7 +116,7 @@ export function glClassify(b, { host = '' } = {}) {
       if (/^0+$/.test(str(b.after)) || b.checkout_sha === null) return []; // 지운 브랜치·태그
       if (b.object_kind === 'tag_push' || ref.startsWith('refs/tags/')) {
         const tag = clean(ref.replace(/^refs\/tags\//, ''), 100);
-        return [of('tag', { tag, thread: `gitlab:${repo}@tag`, label: `${repo} 태그 ${clean(tag, 60)}`, lk: 'tag', tail: clean(tag, 60), url: base.webUrl ? `${base.webUrl.replace(/\/$/, '')}/-/tags/${encodeURIComponent(tag)}` : '' })];
+        return [of('tag', { tag, thread: `gitlab:${repo}@tag`, label: `${repo} 태그 ${clean(tag, 60)}`, lk: 'tag', tail: clean(tag, 60), url: base.webUrl ? `${base.webUrl.replace(/\/$/, '')}/-/tags/${encodeURIComponent(tag)}` : '' })]; // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
       }
       if (!ref.startsWith('refs/heads/')) return [];
       const branch = ref.slice(11);
@@ -125,13 +127,13 @@ export function glClassify(b, { host = '' } = {}) {
       })];
     }
     case 'release':
-      return b.action === 'create' ? [of('release', { tag: clean(b.tag, 100), title: clean(b.name || b.tag, 200), url: link(b.url), thread: `gitlab:${repo}@release`, label: `${repo} 릴리스 ${clean(b.tag, 60)}`, lk: 'release', tail: clean(b.tag, 60), text: body(b.description) })] : [];
+      return b.action === 'create' ? [of('release', { tag: clean(b.tag, 100), title: clean(b.name || b.tag, 200), url: link(b.url), thread: `gitlab:${repo}@release`, label: `${repo} 릴리스 ${clean(b.tag, 60)}`, lk: 'release', tail: clean(b.tag, 60), text: body(b.description) })] : []; // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
     case 'pipeline': {
       const st = str(a.status);
       if (!['failed', 'success', 'canceled', 'skipped'].includes(st) || !num(a.id)) return [];
       const mr = num(b.merge_request?.iid);
       const common = {
-        branch: str(a.ref), conclusion: st, ci: clean(a.name || '파이프라인', 60), workflow: clean(a.name || '파이프라인', 100), number: mr, isPr: !!mr, sha: str(a.sha), pipelineId: num(a.id),
+        branch: str(a.ref), conclusion: st, ci: clean(a.name || '파이프라인', 60), workflow: clean(a.name || '파이프라인', 100), number: mr, isPr: !!mr, sha: str(a.sha), pipelineId: num(a.id), // hangul-ok: 이름 없는 파이프라인의 기본 이름(카드 params 로 저장되는 데이터)
         thread: mr ? `gitlab:${repo}!${mr}` : `gitlab:${repo}@${str(a.ref)}`, label: mr ? `${repo}!${mr}` : `${repo} ${clean(a.ref, 60)}`,
         url: base.webUrl ? `${base.webUrl.replace(/\/$/, '')}/-/pipelines/${num(a.id)}` : '', title: clean(b.merge_request?.title || str(b.commit?.message).split('\n')[0], 200), noteable: mr ? 'mr' : '',
       };
@@ -146,7 +148,7 @@ export function glClassify(b, { host = '' } = {}) {
       if (str(b.build_status) !== 'failed' || !SECURITY_JOB_RE.test(`${str(b.build_name)} ${str(b.build_stage)}`)) return [];
       const kind = /secret/i.test(b.build_name) ? 'secret' : /dependency|container/i.test(b.build_name) ? 'dependency' : 'code';
       return [of('security.alert', {
-        securityKind: kind, title: clean(b.build_name, 200), branch: str(b.ref), thread: `gitlab:${repo}@security:${kind}`, label: `${repo} 보안 작업 ${clean(b.build_name, 60)}`, lk: 'security', tail: clean(b.build_name, 60),
+        securityKind: kind, title: clean(b.build_name, 200), branch: str(b.ref), thread: `gitlab:${repo}@security:${kind}`, label: `${repo} 보안 작업 ${clean(b.build_name, 60)}`, lk: 'security', tail: clean(b.build_name, 60), // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
         url: base.webUrl && num(b.build_id) ? `${base.webUrl.replace(/\/$/, '')}/-/jobs/${num(b.build_id)}` : '',
       })];
     }
@@ -155,7 +157,7 @@ export function glClassify(b, { host = '' } = {}) {
       const event = st === 'running' ? 'deploy.started' : st === 'success' ? 'deploy.succeeded' : ['failed', 'canceled'].includes(st) ? 'deploy.failed' : '';
       if (!event) return [];
       const env = clean(b.environment, 60);
-      return [of(event, { environment: env, branch: str(b.ref), thread: `gitlab:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployable_url) })];
+      return [of(event, { environment: env, branch: str(b.ref), thread: `gitlab:${repo}@deploy:${env}`, label: `${repo} 배포 ${env}`, lk: 'deploy', tail: env, url: link(b.deployable_url) })]; // hangul-ok: 저장되는 한국어 원본 이름(옛 앱·AI 자료). 카드는 hooks.event.*, 화면의 곳 이름은 서버 refOf 가 실은 ref.l10n(lk·repo·tail)으로 hooks.extLabel.* 에서 다시 그려요
     }
     default:
       return [];
@@ -182,12 +184,14 @@ export function glEventText(ev) {
     labelName: ev.labelName || '', who: ev.sender?.login ? clean(ev.sender.login, 40) : '', url: ev.url ? link(ev.url) : '',
   });
   const facts = [
+    // hangul-ok-start: 에이전트(AI)에게 넘기는 자료 글
     `이벤트: ${what}(${ev.event})`, `프로젝트: ${ev.repo}`, ev.number ? `번호: ${ev.isPr ? '!' : '#'}${ev.number}${ev.isPr ? ' (MR)' : ''}` : '', ev.title ? `제목: ${ev.title}` : '',
     ev.branch ? `브랜치: ${clean(ev.branch, 100)}` : '', ev.baseBranch ? `대상 브랜치: ${clean(ev.baseBranch, 100)}` : '', ev.conclusion ? `결과: ${clean(ev.conclusion, 40)}` : '',
     ev.pipelineId ? `파이프라인: #${ev.pipelineId}` : '', ev.environment ? `환경: ${ev.environment}` : '', ev.labelName ? `라벨: ${ev.labelName}` : '',
     ev.securityKind ? `보안 작업 종류: ${ev.securityKind}` : '', ev.sender?.login ? `누가: ${clean(ev.sender.login, 60)}` : '', ev.url ? `주소: ${link(ev.url)}` : '',
+    // hangul-ok-end
   ].filter(Boolean).join('\n');
-  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts };
+  return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n본문:\n${ev.text}` : facts }; // hangul-ok: 에이전트(AI)에게 넘기는 자료 글
 }
 
 // ---------- 부르기(4.2 "부르기", 결정 16)
@@ -241,4 +245,4 @@ export function glCalls(b) {
 /** 트리거 events 모양 확인(던지면 400). GitHub 와 같은 칸, repos 는 프로젝트 경로 */
 export const cleanGlRule = (raw) => cleanRepoRule(raw, { groupIds: GH_GROUP_IDS, isRepo: isGlProject, repoWhat: 'project' });
 /** 규칙 미리 보기 문장 */
-export const glRuleSentence = (rule, opts = {}) => ghRuleSentence(rule, { ...opts, labelOf: glGroupLabel, scopeWord: '선택한 프로젝트', backText: '그 이슈·MR에도 답글을 달아요.' });
+export const glRuleSentence = (rule, opts = {}) => ghRuleSentence(rule, { ...opts, labelOf: glGroupLabel, scopeWord: '선택한 프로젝트', backText: '그 이슈·MR에도 답글을 달아요.' }); // hangul-ok: 한국어 원본 규칙 문장: 화면은 src/lib/svcText.js 가 bots.rule.* 로 그리고 ko 가 같은지 시험이 봐요

@@ -3,6 +3,7 @@ import { Icon, Menu, MenuItem, RoomTile } from '../ui.jsx';
 import { aiChoices, initial } from '../lib/format.js';
 import { agoText, providerIcon } from '../lib/serviceBots.js';
 import { extAskTitle } from '../lib/svcText.js';
+import { extLabelText } from '../../core/serviceBotText.mjs';
 import { useT } from '../lib/i18n.jsx';
 
 // 서비스 봇 화면 여러 곳이 함께 쓰는 작은 부품: 봇 얼굴(사진 또는 첫 글자 + 오른쪽 아래 번개), 아이콘, 방 칩.
@@ -98,7 +99,7 @@ export function ExtAskRow({ a, onAct, compact = false, now = Date.now() }) {
   const loop = a.reason === 'loop';
   const expired = a.state === 'expired';
   const act = (action) => run(action, () => onAct(a, action));
-  const sub = [a.providerLabel && a.ref?.label ? `${a.providerLabel} ${a.ref.label}` : a.ref?.label || a.providerLabel, loop ? t('home.svc.loopReason') : t('home.svc.outsideList'), agoText(a.createdAt, now)].filter(Boolean).join(' · ');
+  const sub = [[a.providerLabel, extLabelText(a.ref, t)].filter(Boolean).join(' '), loop ? t('home.svc.loopReason') : t('home.svc.outsideList'), agoText(a.createdAt, now)].filter(Boolean).join(' · ');
   return (
     <div className={`svc-ask svc-ext-ask${compact ? ' compact' : ''}`} data-ext-ask={a.id}>
       <span className={`svc-ask-icon${expired ? ' gray' : ''}`}><G size={15} /></span>

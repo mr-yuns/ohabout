@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BusyButton, Confirm, Icon, Seg, Select, Toggle } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
 import { autoScheduleText, hourText, upkeepLine } from '../lib/svcText.js';
-import { t as tNow } from '../../core/i18n/index.mjs';
+import { koT, t as tNow } from '../../core/i18n/index.mjs';
 import { ORIGIN_TAG, agoText, localZone, nextText } from '../lib/serviceBots.js';
 import {
   LOOK_DEFAULT, LOOK_EVERY, UPKEEP_TIMES, autoTrigger, lookAroundForm, lookAroundSchedule, openSuggestions,
@@ -209,7 +209,7 @@ export function AutoRunDetail({ bot, svc, r, onToast }) {
     const look = r.summary?.look;
     return (
       <>
-        {look?.checked?.length > 0 && <small className="svc-mut">{t('bots.svcAuto.checked', { list: look.checked.join(', ') })}</small>}
+        {look?.checked?.length > 0 && <small className="svc-mut">{t('bots.svcAuto.checked', { list: look.checked.map((x) => (x === koT('bots.svcAuto.checkedRepo') ? t('bots.svcAuto.checkedRepo') : x)).join(', ') })}</small>}
         {(look?.suggestions || []).length > 0 && (
           <ol className="svc-suggest">
             {look.suggestions.map((s, i) => <li key={i}><b>{s.title}</b>{r.marks?.[`s${i}`] && <span className="svc-chip">{r.marks[`s${i}`] === 'asked' ? t('bots.svcAuto.markAsked') : t('bots.svcAuto.markSkipped')}</span>}{s.body && <p>{s.body}</p>}</li>)}

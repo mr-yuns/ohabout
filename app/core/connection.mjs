@@ -4,7 +4,7 @@
 // (넘기지 않으면 그때그때 전역의 fetch·WebSocket 을 씁니다). 소켓 인증은 첫 메시지라서 브라우저 WebSocket 으로도 됩니다.
 import { Emitter } from './events.mjs';
 import { sameOrigin } from './apiPath.mjs';
-import { getLocale } from './i18n/index.mjs';
+import { getLocale, koT } from './i18n/index.mjs';
 
 export class ApiError extends Error {
   // detail: 서버가 안내에 쓰라고 덧붙인 정보(예: 누가 언제 비밀번호를 재설정했는지)
@@ -20,7 +20,8 @@ export class ApiError extends Error {
 // 3: 종단간 암호화를 아는 앱(비밀번호 대신 로그인용 값으로 로그인, 공간·방 열쇠). 방 서버는 이보다 낮은 번호의 앱을 받지 않고 업데이트를 알립니다.
 export const ROOM_PROTO = '3';
 
-const NOT_ROOM_SERVER = '이 주소에서 서버를 찾지 못했어요. 서버 주소를 확인해 주세요.';
+// 앱이 직접 쓰는 안내 오류: message 는 한국어 그대로(옛 호출자·기록), key 로 화면(Mac 창·폰)이 보는 사람의 언어로 그려요(core.api.*·core.conn.*).
+const keyed = (status, code, key, detail) => Object.assign(new ApiError(status, code, koT(key), detail), { key });
 
 // /api/health 응답이 ohabout 방 서버의 것인지 봅니다(서버는 product: 'ohabout' 을 줍니다).
 export function isRoomServer(health) {
@@ -42,18 +43,12 @@ const TOO_MANY_WAIT_MS = 60e3;
 const TOO_MANY_MAX_MS = 5 * 60e3;
 const BUSY_WAIT_MS = 5e3;
 const BUSY_MAX_MS = 60e3;
-// 서버가 쉬운 말로 알려 주지 않은 오류 코드의 안내 문구
-const CODE_MESSAGE = {
-  upload_limited: '파일을 짧은 시간에 너무 많이 올렸어요. 잠시 뒤에 다시 올려 주세요.',
-  too_many_pending: '보내지 않은 파일이 너무 많아요. 먼저 보내거나 빼 주세요.',
-  storage_full: '서버의 저장 공간이 가득 찼어요. 관리자에게 알려 주세요.',
-  file_too_large: '파일이 너무 커요. 하나에 20MB까지 올릴 수 있어요.',
-  too_fast: '요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.',
-  bad_content_type: '서버가 요청 형식을 받지 않았어요. 앱을 최신 버전으로 올려 주세요.',
-  cross_site: '서버가 요청을 거절했어요. 앱을 업데이트해 주세요.',
-  bad_host: '서버가 이 주소로 온 요청을 받지 않아요. 서버 주소를 확인해 주세요.',
-};
-const messageOf = (code, message, fallback) => (message && message !== code ? message : CODE_MESSAGE[code] || fallback);
+// 서버가 쉬운 말로 알려 주지 않은 오류 코드: 안내 문구는 사전 core.conn.code.<코드>
+const CODE_MESSAGE = new Set(['upload_limited', 'too_many_pending', 'storage_full', 'file_too_large', 'too_fast', 'bad_content_type', 'cross_site', 'bad_host']);
+// 서버가 준 글이 있으면 그대로(서버가 요청 언어로 씀), 없으면 코드의 안내나 fallbackKey 의 안내
+const failure = (status, code, message, fallbackKey, detail) => (message && message !== code
+  ? new ApiError(status, code, message, detail)
+  : keyed(status, code, CODE_MESSAGE.has(code) ? `core.conn.code.${code}` : fallbackKey, detail));
 
 export class Connection extends Emitter {
   constructor({ quietMs = QUIET_MS, beatMs = BEAT_MS, handshakeMs = HANDSHAKE_MS, random = Math.random, fetch: fetchImpl = null, WebSocket: socketImpl = null } = {}) {
@@ -114,7 +109,7 @@ export class Connection extends Emitter {
 
   async request(base, method, path, body, timeout, signal, token = this.token, retried = false) {
     // 경로를 이어 붙인 주소가 방 서버가 아닌 다른 호스트를 가리키면(로그인 토큰이 엉뚱한 곳으로 가면) 보내지 않습니다.
-    if (typeof path !== 'string' || !path.startsWith('/') || !sameOrigin(base, base + path)) throw new ApiError(0, 'bad_input', '요청 주소가 맞지 않아요.');
+    if (typeof path !== 'string' || !path.startsWith('/') || !sameOrigin(base, base + path)) throw keyed(0, 'bad_input', 'core.api.badPath');
     let res;
     const startedAt = Date.now();
     try {
@@ -131,9 +126,7 @@ export class Connection extends Emitter {
       // 다시 보내는 요청은 처음 정한 시간 안에서 남은 만큼만 기다려요(늦게 실패해도 모두 합쳐 timeout 을 넘지 않게). 남은 시간이 너무 짧으면 다시 보내지 않아요.
       const left = timeout - (Date.now() - startedAt);
       if (!retried && left >= 500 && e?.name !== 'TimeoutError' && !signal?.aborted && (method === 'GET' || method === 'HEAD')) return this.request(base, method, path, body, left, signal, token, true);
-      throw new ApiError(0, 'offline', this.everConnected
-        ? '서버와 연결이 끊겨 있어요. 다시 연결되면 다시 시도해 주세요.'
-        : '서버에 연결할 수 없어요. 서버 주소와 네트워크를 확인해 주세요.');
+      throw keyed(0, 'offline', this.everConnected ? 'core.conn.disconnected' : 'core.conn.unreachable');
     }
     let json = null;
     let cut = false;
@@ -143,10 +136,10 @@ export class Connection extends Emitter {
       cut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
     }
     // 응답을 받다가 시간이 넘었거나, 앞단(프록시)이 5xx 를 돌려준 경우: 주소 문제가 아니라 서버가 잠시 답하지 못하는 것입니다.
-    if (cut || ((json === null || typeof json !== 'object') && res.status >= 500)) throw new ApiError(res.status, 'server_busy', '서버가 잠시 응답하지 않아요. 조금 뒤에 다시 시도해 주세요.');
+    if (cut || ((json === null || typeof json !== 'object') && res.status >= 500)) throw keyed(res.status, 'server_busy', 'core.conn.busy');
     // 방 서버가 아닌 곳(다른 웹 서버 등)이 답한 경우
-    if (json === null || typeof json !== 'object') throw new ApiError(res.status, 'not_room_server', NOT_ROOM_SERVER);
-    if (!res.ok) throw new ApiError(res.status, json.error?.code || 'not_room_server', messageOf(json.error?.code, json.error?.message, NOT_ROOM_SERVER), json.error?.detail);
+    if (json === null || typeof json !== 'object') throw keyed(res.status, 'not_room_server', 'core.conn.notRoomServer');
+    if (!res.ok) throw failure(res.status, json.error?.code || 'not_room_server', json.error?.message, 'core.conn.notRoomServer', json.error?.detail);
     return json;
   }
 
@@ -167,10 +160,10 @@ export class Connection extends Emitter {
         signal: AbortSignal.timeout(5 * 60e3),
       });
     } catch {
-      throw new ApiError(0, 'offline', '파일을 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
+      throw keyed(0, 'offline', 'core.conn.uploadOffline');
     }
     const json = await res.json().catch(() => null);
-    if (!res.ok || !json) throw new ApiError(res.status, json?.error?.code || 'upload_failed', messageOf(json?.error?.code, json?.error?.message, '파일을 올리지 못했어요.'));
+    if (!res.ok || !json) throw failure(res.status, json?.error?.code || 'upload_failed', json?.error?.message, 'core.conn.uploadFailed');
     return json;
   }
 
@@ -188,11 +181,11 @@ export class Connection extends Emitter {
     try {
       res = await this.#fetch(this.serverUrl + path, { headers: { 'Accept-Language': getLocale(), 'Content-Language': getLocale(), Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(5 * 60e3) });
     } catch {
-      throw new ApiError(0, 'offline', '파일을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
+      throw keyed(0, 'offline', 'core.conn.downloadOffline');
     }
     if (!res.ok) {
       const json = await res.json().catch(() => null);
-      throw new ApiError(res.status, json?.error?.code || 'download_failed', json?.error?.message || '파일을 받지 못했어요.');
+      throw json?.error?.message ? new ApiError(res.status, json.error.code || 'download_failed', json.error.message) : keyed(res.status, json?.error?.code || 'download_failed', 'core.conn.downloadFailed');
     }
     // 받은 것은 잠긴 바이트입니다. messageId: 이 파일이 붙은 글(그 글을 풀어야 파일의 열쇠·이름·종류를 압니다).
     return { bytes: new Uint8Array(await res.arrayBuffer()), messageId: Number(res.headers.get('x-message-id')) || null };
@@ -205,10 +198,10 @@ export class Connection extends Emitter {
       r = await this.request(url.replace(/\/+$/, ''), 'GET', '/api/health', undefined, 6000);
     } catch (e) {
       // 지금 서버에 붙어 본 적이 있어도, 새 주소를 확인하는 것이므로 "연결이 끊겨 있어요"가 아니라 이 주소에 닿지 않는다고 알립니다.
-      if (e.code === 'offline') throw new ApiError(0, 'offline', '이 주소에 연결할 수 없어요. 주소와 네트워크를 확인해 주세요.');
+      if (e.code === 'offline') throw keyed(0, 'offline', 'core.conn.probeOffline');
       throw e;
     }
-    if (!isRoomServer(r)) throw new ApiError(0, 'not_room_server', NOT_ROOM_SERVER);
+    if (!isRoomServer(r)) throw keyed(0, 'not_room_server', 'core.conn.notRoomServer');
     return true;
   }
 

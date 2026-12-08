@@ -47,6 +47,21 @@ jobs:
           # 폰 앱 시험: 모바일 번들·공유 코드와 연동 시험이 사용하는 서버 또는 워크플로가 바뀔 때
           if echo "$FILES" | grep -Eq '^(mobile/|server/|app/core/|app/src/|app/electron/|app/scripts/dependencyNotices\.mjs$|\.github/workflows/)'; then echo "mobile=true" >> "$GITHUB_OUTPUT"; else echo "mobile=false" >> "$GITHUB_OUTPUT"; fi
 
+  # ---------- 번역하지 않은 한글(의존성 설치 없이 몇 초)
+
+  # 앱·폰·서버 코드에 번역하지 않은 한글이 한 줄이라도 들어오면 실패합니다(사람에게 보이는 글은 t() 로, 보내는 글은 // hangul-ok: <까닭>).
+  hangul:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node ci/check-hangul.mjs --strict
+
   # ---------- 방 서버
 
   server-test:

@@ -17,7 +17,7 @@ import { entryParts } from '../lib/aiParts.js';
 import { PartsFold } from './AiParts.jsx';
 import Sources from './Sources.jsx';
 import { roomAi } from '../lib/aiBackend.js';
-import { cleanTaskTitle, planReceiptLabel, replyTaskTitles, TASK_TITLE_LIMIT } from '../lib/flow.js';
+import { cleanTaskTitle, heldLineText, planReceiptLabel, replyTaskTitles, TASK_TITLE_LIMIT } from '../lib/flow.js';
 import { briefBody, sourceLine } from '../lib/flowBrief.js';
 import { BriefCheck } from './FlowBrief.jsx';
 import { canActOnStage, flowBasis, roomStages, stageClosing, stageLabelOf } from '../lib/stages.js';
@@ -176,7 +176,7 @@ function FlowEntry({ e, onFlowOpen, currentDeferredId }) {
         <ul>
           {items.map((it, i) => <li key={`i${i}`} className="selectable">{it.title}{it.ownerName && <span className="mi-sub"> · {it.ownerName}</span>}</li>)}
           {questions.map((q, i) => <li key={`q${i}`} className="selectable">{t('workspace.flow.askTo', { name: q.toName || t('workspace.flow.member'), text: q.text })}</li>)}
-          {e.held?.map((text, i) => <li key={`h${i}`} className="selectable">{t('workspace.flow.held', { text })}</li>)}
+          {e.held?.map((text, i) => <li key={`h${i}`} className="selectable">{t('workspace.flow.held', { text: heldLineText(text) })}</li>)}
         </ul>
       ) : plan ? <p className="ai-flow-share">{sentenceLines(planNoteText(e, t))}</p> : (
         <>

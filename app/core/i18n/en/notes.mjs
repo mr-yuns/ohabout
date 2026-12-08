@@ -4,6 +4,7 @@
 import { roomKind } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
 import main from './main.mjs';
+import hooks from './hooks.mjs';
 
 // The sentence for why this Mac can't work yet (empty when the code is missing or unknown)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -79,7 +80,15 @@ const filesChanged = (n, h) => h.plural(n, { one: '# file changed', other: '# fi
 const chipLine = (p, h) => [p.pr ? `PR #${p.pr} ${p.url}` : p.branch ? `Branch ${p.branch}` : '', p.files ? filesChanged(p.files, h) : '', p.ms ? took(p.ms) : ''].filter(Boolean).join(' · ');
 const HANDOFF_POINTER = 'Handoff notes are in the progress stages.';
 const SRC = { mail: 'that email', event: 'that event' };
-const at = (p) => p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : 'the source');
+const at = (p) => p.place || p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : 'the source');
+// The source's name: rWhere is the stored Korean label, rWk + rW<name> are its redraw material (hooks.extLabel, electron/serviceBots/post.mjs).
+// With material every language draws from it (ko gives the same text as the label). Without it (older cards) or with missing material the stored label shows.
+const WHERE_PARAMS = ['lk', 'repo', 'tail', 'subject', 'title', 'none', 'ms', 'tz', 'day'];
+const place = (p, h) => {
+  const f = typeof p.rWk === 'string' && Object.hasOwn(hooks.extLabel, p.rWk) ? hooks.extLabel[p.rWk] : null;
+  const s = typeof f === 'function' ? f(Object.fromEntries(WHERE_PARAMS.map((n) => [n, p[`rW${n}`]])), h) : f;
+  return typeof s === 'string' ? s : '';
+};
 // What the outbound check found (codes joined by commas, names in main.extGuard.problem). Older cards hold Korean names: those are not shown here.
 const problemNames = (codes) => {
   const list = String(codes || '').split(',').map((c) => c.trim()).filter(Boolean);
@@ -127,7 +136,7 @@ const REPLY = {
   relogin: (p) => `Couldn't reply on ${at(p)}. Sign in to Google again.`,
   googleError: (p) => `Couldn't reply on ${at(p)} (${googleWhy(p) || 'Google error'}).`, // reason (the provider's own message) is shown in ko only
 };
-const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
+const replyLine = (p, h) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p, h), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 const WT = {
   blocked: () => 'Found a problem in the changes, so didn\'t commit or push.', // nProblem is a Korean label from the worktree check: ko only
   noRemote: (p) => `There's no remote (origin), so it was committed only to branch ${p.nBranch}.`,
@@ -138,7 +147,7 @@ const WT = {
   prFailed: (p) => `Pushed branch ${p.nBranch}. Couldn't make the ${p.nMr ? 'MR' : 'PR'} (${p.nMissing ? `couldn't find ${p.nMr ? 'glab' : 'gh'}` : 'check the owner\'s sign-in'}).`,
 };
 const wtNote = (p) => (typeof p.noteCode === 'string' && Object.hasOwn(WT, p.noteCode) ? WT[p.noteCode](p) : p.note);
-const noteLine = (p) => [wtNote(p), replyLine(p)].filter(Boolean).join('\n');
+const noteLine = (p, h) => [wtNote(p), replyLine(p, h)].filter(Boolean).join('\n');
 const RESULT = {
   noLook: () => 'Nothing connected to look around, so the agent wasn\'t called.',
   suggested: (p, h) => h.plural(p.rN, { one: 'Left # suggestion.', other: 'Left # suggestions.' }),
@@ -176,7 +185,7 @@ export default {
     card: {
       running: (p) => [`⏳ Working · ${stepText(p.step) || STEP.prepare}`, ...[p.s1, p.s2, p.s3].map(stepText).filter(Boolean).map((s) => `· ${s}`)].join('\n'),
       needsOwner: (p) => `🟠 Waiting for the owner's approval${p.wait ? ` · ${waitText(p.wait)}` : ''}`,
-      done: (p, h) => clip([runText(p, h) || 'Done.', noteLine(p) ? `(${noteLine(p)})` : '', chipLine(p, h) ? `— ${chipLine(p, h)}` : ''].filter(Boolean).join('\n\n')),
+      done: (p, h) => clip([runText(p, h) || 'Done.', noteLine(p, h) ? `(${noteLine(p, h)})` : '', chipLine(p, h) ? `— ${chipLine(p, h)}` : ''].filter(Boolean).join('\n\n')),
       cancelled: '⏹ Run stopped.',
       requeued: '⏸ The owner\'s Mac stopped the run. Waiting again.',
       failed: (p) => `❌ Couldn't run: ${failText(p.code)}`,
@@ -191,7 +200,7 @@ export default {
     runText: (p, h) => runText(p, h),
     tail: TAIL,
     reply: REPLY,
-    note: (p) => noteLine(p),
+    note: (p, h) => noteLine(p, h),
   },
   files: {
     count: (p, h) => h.plural(p.n, { one: '# file', other: '# files' }),
@@ -301,6 +310,30 @@ export default {
       todoNotFound: 'Can\'t find the to-do.',
       todoGone: 'The to-do is gone or isn\'t yours.',
       pendingResult: 'There\'s a result to check. Approve or discard it first.',
+      // Notes in the to-do suggestion review (flowRunner.mjs). Titles are shortened; titles lists the ones left out
+      recipientUnknown: (p) => `Couldn't tell from the sources who in another stage should get "${p.question}". Choose a recipient.`,
+      ownerUnknown: (p) => `Couldn't find the owner '${p.owner}' for "${p.title}", so it was left out of the suggestion.`,
+      alreadyListed: (p) => `"${p.title}" is already listed for the same owner with the same done criteria.`,
+      trimmed: (p, h) => `There were too many to-dos, so only ${h.plural(p.max, { one: 'the first one was', other: 'the first # were' })} kept: ${[].concat(p.titles ?? []).map((x) => `"${x}"`).join(', ')}.`,
+      // The second column of a held line ("what | who or what it waits for")
+      heldDecision: 'The owner needs to decide.',
+      heldEnv: 'Needs the owner to connect a work environment or provide run results.',
+      // Rows in the workspace log (research and planning turns, turns I asked for, result review)
+      briefTask: (p) => `Organizing the base document for the '${p.stage}' stage (reading links, guide and folders)`,
+      planTask: (p) => `Organizing to-dos for the '${p.stage}' stage`,
+      rowExtra: (p) => `Added instructions to the to-do "${p.title}". Please continue.`,
+      rowAnswered: (p) => `An answer came in for the to-do "${p.title}". Please continue.`,
+      rowStart: (p) => `Please work on the to-do "${p.title}".`,
+      askSelf: (p) => `The to-do "${p.title}" is blocked and needs my answer.`,
+      blockedNoAsker: (p) => `The to-do "${p.title}" is blocked, but no one could be found to ask.`,
+      selfLater: (p) => `Questions for me will be asked again after the others answer: ${p.text}`,
+      blockedAsk: (p) => `The to-do "${p.title}" is blocked, so I'll ask ${[].concat(p.names ?? []).join(', ')}.`,
+      done: (p) => `Finished the to-do "${p.title}".`,
+      answerKept: (p) => `The answer for "${p.title}" is saved. Tap [Start] to continue.`,
+      busyHere: 'The workspace is busy with something else in this channel.',
+      askPostFailedTo: (p) => `Couldn't post the question to ${p.name}. ${p.error}`,
+      // Heading for run evidence added to the end of the handoff (the next owner and their AI see it)
+      proofHead: 'Run evidence:',
     },
     solo: {
       inUse: (p) => `It's in use in the work area of ${placeOf(p)}.`,
@@ -400,6 +433,8 @@ export default {
       botCallStopped: 'Stopped the bot call.',
       botReadReason: (p) => `Request from ${p.caller}${p.why ? ` · ${p.why}` : ''}`,
       botReadAs: (p) => `${p.path} (requested as: ${p.name})`,
+      // Who asked, for question research (the research prompt and the approval window). bot means their bot asked
+      asker: (p) => `${p.name}${p.bot ? "'s bot" : ''}${p.role ? ` (${p.role})` : ''}`,
       mentionReason: (p) => `Question from ${p.name || 'a member'} · ${p.question}`,
       secretWithheld: (p) => `The ${WHAT[p.what] || p.what} has something that looks like a secret that couldn't all be hidden, so it isn't shown. Make it again.`,
       secretHidden: (p) => `Hid something that looks like a secret in the ${WHAT[p.what] || p.what}.`,
@@ -569,6 +604,16 @@ export default {
         other: "To-do suggestions can't be requested right now.",
       },
       notReadyPlan: (p) => `${whyText(p)} The bot can't work. Check your role and bot platform.`,
+      // Notes from checking suggested to-dos against the source, and why questions weren't posted (flow.mjs). Questions and lines are cut to one line
+      ungrounded: (p) => `Left out "${p.title}" because its basis couldn't be found in the documents.`,
+      docSwap: (p) => `Left out "${p.title}" because it turned the result the source asked for into writing a document.`,
+      ownerConflict: (p) => `Left out "${p.title}" because different owners were suggested for it.`,
+      credential: 'Left out a question asking for credentials in plain text. For work that needs access, the owner should check permissions first.',
+      askNone: (p) => `Couldn't find '${p.name}' in this channel, so the question wasn't posted. Question: ${p.text}`,
+      askAmbiguous: (p) => `There's more than one '${p.name}' in this channel, so the question wasn't posted. Question: ${p.text}`,
+      askMe: (p) => `The question was for me, so it wasn't posted. Question: ${p.text}`,
+      askUnknown: (p) => `Couldn't tell who the question was for, so it wasn't posted: ${p.text}`,
+      heldCredential: 'Check access | The person who manages credentials needs to confirm.',
     },
     svc: {
       home: {

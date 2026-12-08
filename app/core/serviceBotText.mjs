@@ -27,10 +27,24 @@ export const connStatusOf = (status) => (Object.hasOwn(CONN_STATUS, status) ? CO
 /** 외부 사람 표시: @로그인 → 이름 → 번호 */
 export const extWho = (u) => (u?.login ? `@${u.login}` : u?.name || u?.id || koT('bots.ext.who.other'));
 
+/**
+ * 외부 출처의 이름표(ref.label, 예: "owner/repo 태그 v1")를 보는 사람 언어로. tr: 그릴 함수(t·koT).
+ * ref.l10n = { key: 'hooks.extLabel.<종류>', params } 이 있으면 사전으로 다시 그리고, 없으면(옛 자료·모르는 열쇠) 저장된 한국어 label 그대로예요.
+ */
+export function extLabelText(ref, tr = koT) {
+  const k = ref?.l10n?.key;
+  if (typeof k === 'string' && /^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(k) && has(k)) {
+    const p = ref.l10n.params;
+    const s = tr(k, p && typeof p === 'object' && !Array.isArray(p) ? p : {});
+    if (typeof s === 'string' && s) return s;
+  }
+  return typeof ref?.label === 'string' ? ref.label : '';
+}
+
 /** 내 확인 필요의 외부 요청 한 줄(목업 27·36): 목록 밖 부르기·고리 한도 멈춤 */
 export function extAskTitle(a) {
   const bot = a?.botName || koT('bots.serviceBot');
-  const where = [a?.providerLabel || a?.provider || '', a?.ref?.label || ''].filter(Boolean).join(' ');
+  const where = [a?.providerLabel || a?.provider || '', extLabelText(a?.ref, koT)].filter(Boolean).join(' ');
   if (a?.reason === 'loop') return koT('bots.ext.askTitle.loop', { bot, where: where || koT('bots.ext.sameWhere') });
   return koT('bots.ext.askTitle.call', { who: extWho(a?.extUser), where, bot });
 }
@@ -40,7 +54,7 @@ export const extActLoop = () => koT('bots.extAct.loop');
 
 /** 원본 답 상태(실행의 extReply) → 칩 글 */
 export function extReplyText(run) {
-  const where = run?.ext?.label || koT('bots.ext.original');
+  const where = extLabelText(run?.ext, koT) || koT('bots.ext.original');
   const kind = { sent: 'sent', failed: 'failed', sending: 'sending' }[run?.extReply];
   return kind ? koT(`bots.ext.reply.${kind}`, { where }) : '';
 }

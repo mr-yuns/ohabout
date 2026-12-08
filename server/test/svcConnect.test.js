@@ -233,6 +233,22 @@ test('외부 요청: 주인(이은 계정)이 부르면 대기열로, 답할 곳
   assert.ok(audits().some((a) => a.action === 'ext_event' && a.source === 'fake' && a.detail === 'queued:call'), '출처마다 감사 기록');
 });
 
+test('답할 곳의 이름표 재료(ref.l10n): hooks.extLabel.* 열쇠와 짧은 단순 값만 남기고, 모양이 다르면 버려요', async () => {
+  const one = async (l10n) => {
+    const r = srv.svcConnect.receive({ provider: 'fake', connection: conn(), bot: ID.bot, kind: 'call', extUser: { id: 'u-me', login: 'kim' },
+      ref: { thread: `l10n#${++seq}`, label: `가짜 l10n#${seq}`, l10n }, payload: { source: 'fake', text: 'x' } });
+    assert.equal(r.result, 'queued');
+    const [item] = await drain();
+    return item.ext.l10n;
+  };
+  assert.deepEqual(await one({ key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'a/b', tail: 'x'.repeat(300), n: 3, ok: true, bad: { deep: 1 }, 'b-ad': 'y' } }),
+    { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'a/b', tail: 'x'.repeat(200), n: 3, ok: true } });
+  assert.equal(await one({ key: 'hooks.event.github', params: {} }), undefined);
+  assert.equal(await one({ key: 'hooks.extLabel.github.x' }), undefined);
+  assert.equal(await one('hooks.extLabel.github'), undefined);
+  assert.deepEqual(await one({ key: 'hooks.extLabel.mailThread', params: [1, 2] }), { key: 'hooks.extLabel.mailThread', params: {} });
+});
+
 test('목록 밖 사람(결정 21): 대기열에 넣지 않고 안내 답 + 주인 확인 [이번만 실행](안전 모드)·[늘 허용]·[무시]', async () => {
   const r = ask({ id: 'u-octo', login: 'octocat' }, { text: '이 테스트가 왜 깨지는지 봐 줄래요?' });
   assert.equal(r.result, 'asked');

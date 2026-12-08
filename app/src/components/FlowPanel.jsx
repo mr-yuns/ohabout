@@ -21,7 +21,7 @@ import {
   questionLine, stageKind,
   stageState, stageTasks, statusMoves, taskCounts, TASK_TITLE_LIMIT,
   approvableResults, bulkApproveText, planReceiptLabel, advanceFailure, checkLists, assignedLine, canDeclineTask, canRecallTask, objectJosa, claimLines, claimView, flowHelp,
-  notReadyText, heldStopped, heldText,
+  notReadyText, heldLineText, heldStopped, heldText,
 } from '../lib/flow.js';
 
 // ---------- 확인할 것: AI가 제안한 할 일, AI가 끝낸 일의 결과
@@ -82,7 +82,7 @@ function ConditionAnswer({ roomId, entry, onToast, onDone, disabled }) {
   return <div className="flow-condition-answer" role="group" aria-label={t('flow.panel.cond.group')}>
     <p className="hint">{t('flow.panel.cond.mineOnly')}</p>
     {conditions.length > 1 ? <><label className="flow-condition-label" htmlFor={`condition-${entry.id}`}>{t('flow.panel.cond.pick')}</label>
-    <Select id={`condition-${entry.id}`} className="flow-condition-select" value={selected} disabled={busy} onChange={setSelected} options={conditions.map((condition, index) => ({ value: index, label: condition }))} /></> : <p className="selectable">{current}</p>}
+    <Select id={`condition-${entry.id}`} className="flow-condition-select" value={selected} disabled={busy} onChange={setSelected} options={conditions.map((condition, index) => ({ value: index, label: heldLineText(condition) }))} /></> : <p className="selectable">{heldLineText(current)}</p>}
     <AutoTextarea className="share-input flow-condition-input" value={answer} disabled={busy} min={48} max={160} maxLength={4000}
       aria-label={t('flow.panel.cond.answerLabel')} placeholder={t('flow.panel.cond.placeholder')} onChange={event => setAnswer(event.target.value)} />
     <BusyButton className="btn sm primary" busy={busy} busyText={t('flow.panel.cond.busy')} disabled={disabled || !current || !answer.trim()} onClick={submit}>{t('flow.panel.cond.submit')}</BusyButton>
@@ -334,7 +334,7 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
         <ul>{entry.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
       </details>}
     </> : <>
-      {!!entry.held?.length && <div className="flow-notes"><div className="mini-label">{t('flow.panel.held')}</div><ul>{entry.held.map((n,i)=><li key={i}>{n}</li>)}</ul></div>}
+      {!!entry.held?.length && <div className="flow-notes"><div className="mini-label">{t('flow.panel.held')}</div><ul>{entry.held.map((n,i)=><li key={i}>{heldLineText(n)}</li>)}</ul></div>}
       {!!entry.notes?.length && <div className="flow-notes"><div className="mini-label">{t('flow.panel.excluded')}</div><ul>{entry.notes.map((n,i)=><li key={i}>{n}</li>)}</ul></div>}
     </>}
     <Memo text={entry.memo}/>
@@ -1042,7 +1042,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
               <div className="mini-label">{t('flow.panel.stage.myConditions')}</div>
               {canAct && canAi && !archived
                 ? <ConditionAnswer key={flow.deferredPlan.id} roomId={roomId} entry={flow.deferredPlan} onToast={onToast} onDone={onFlowState} disabled={!!planBlock || planBusy || planning} />
-                : <ul>{flow.deferredPlan.held.map((line, i) => <li key={i}>{line}</li>)}</ul>}
+                : <ul>{flow.deferredPlan.held.map((line, i) => <li key={i}>{heldLineText(line)}</li>)}</ul>}
               {canAct && canAi && !archived && <button type="button" className="link-btn" disabled={planBusy || planning || !!planBlock} onClick={() => plan(true)}>{t('flow.panel.stage.recheck')}</button>}
             </div>}
           {list.length === 0 ? <p className="section-empty">{t('flow.panel.stage.noTasks')}</p> : (

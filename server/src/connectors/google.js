@@ -19,6 +19,7 @@
 //   POST   /api/svc-bots/runs/:run/local-reply { state: 'sent'|'failed'|'held', error?, extId?, leaseToken }   Mac 이 직접 쓴 원본 답의 결과(실행의 extReply)
 import { CALENDAR_FLAGS, GMAIL_FLAGS, cleanCalendarRule, cleanGmailRule } from '../hookPresets/google.mjs';
 import { noteText, noteValue } from './connText.mjs';
+import { koT } from '../i18n/index.mjs';
 
 export const GOOGLE_TESTING_MS = 7 * 24 * 3600e3; // 동의 화면이 테스트 모드면 Google 이 refresh 토큰을 7일 뒤 끊어요
 const DEVICE_RE = /^[A-Za-z0-9_.:-]{1,100}$/;
@@ -116,9 +117,11 @@ export function createGoogleProviders() {
     if (typeof b.sealed !== 'string' || b.sealed.length > SEALED_MAX || p.length !== 9 || p[0] !== 'i1' || !/^\d{1,16}$/.test(p[1]) || Math.abs(x.clock() - Number(p[1])) > SEALED_SKEW_MS) {
       throw new x.HttpError(400, 'bad_sealed', 'errors.bad_sealed_7');
     }
-    const label = provider === 'gmail' ? '메일 스레드' : '일정'; // hangul-ok: 실행 기록에 저장하는 대화 라벨(AI·밖으로 나가는 글에 쓰임): 내용 없는 낱말("Gmail 메일 스레드에 답함")
+    // 실행 기록에 저장하는 대화 라벨(내용 없는 낱말, 한국어 원본: AI·밖으로 나가는 글과 옛 앱). 화면은 l10n 으로 보는 사람 언어로 다시 그려요
+    const l10n = { key: provider === 'gmail' ? 'hooks.extLabel.mailThread' : 'hooks.extLabel.calendarItem', params: {} };
+    const label = koT(l10n.key);
     const r = x.connect.receive({
-      provider, connection: conn, bot, triggerId: trig.id, kind: 'event', extUser: { id: '' }, ref: { thread: `${provider}:${thread}`, label, postId: `${provider}:${extId}` },
+      provider, connection: conn, bot, triggerId: trig.id, kind: 'event', extUser: { id: '' }, ref: { thread: `${provider}:${thread}`, label, l10n, postId: `${provider}:${extId}` },
       sealed: b.sealed, inboxId: b.inboxId,
     });
     return { result: r.result, ...(r.runId ? { runId: r.runId } : {}) };

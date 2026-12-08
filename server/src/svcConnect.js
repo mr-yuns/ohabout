@@ -465,7 +465,14 @@ export function createSvcConnect(d) {
     return n <= EXT_IN_PER_MINUTE;
   }
   const userOut = (u) => ({ id: clip(u?.id, EXT_ID_MAX), ...(u?.login ? { login: clip(u.login, 100) } : {}), ...(u?.name ? { name: clip(u.name, 100) } : {}), ...(u?.bot ? { bot: true } : {}) });
-  const refOut = (r, connId) => ({ thread: clip(r?.thread, 300), label: clip(r?.label, 200), ...(r?.url ? { url: clip(r.url, 500) } : {}), ...(r?.postId ? { postId: clip(r.postId, 200) } : {}), ...(r?.target ? { target: r.target } : {}), ...(connId ? { connectionId: connId } : {}) });
+  // 이름표를 다시 그릴 재료(hooks.extLabel.* 열쇠와 짧은 값 몇 개)만 남겨요. 모양이 다르면 버리고 label 그대로 보여요
+  const l10nOut = (l) => {
+    if (!l || typeof l.key !== 'string' || !/^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(l.key)) return null;
+    const p = l.params && typeof l.params === 'object' && !Array.isArray(l.params) ? Object.entries(l.params).slice(0, 8) : [];
+    const params = Object.fromEntries(p.filter(([k, v]) => /^[A-Za-z]{1,20}$/.test(k) && ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => [k, typeof v === 'string' ? clip(v, 200) : v]));
+    return { key: l.key, params };
+  };
+  const refOut = (r, connId) => ({ thread: clip(r?.thread, 300), label: clip(r?.label, 200), ...(l10nOut(r?.l10n) ? { l10n: l10nOut(r.l10n) } : {}), ...(r?.url ? { url: clip(r.url, 500) } : {}), ...(r?.postId ? { postId: clip(r.postId, 200) } : {}), ...(r?.target ? { target: r.target } : {}), ...(connId ? { connectionId: connId } : {}) });
 
   /**
    * 목록 밖 요청·고리 한도 멈춤: 대기열에 넣지 않고 봉해 두고 주인에게 알려요. → { id, merged } 또는 null(봇마다 상한을 넘어 받지 않음)

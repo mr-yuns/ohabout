@@ -142,4 +142,45 @@ export default {
     fileMissing: "This file isn't on the server, and there's no copy on this Mac.",
     noLocalCopy: "There's no copy of this on this Mac.",
   },
+  // Room server request path (core/apiPath.mjs, connection.mjs): when the server sent no message or the request was stopped before sending
+  api: {
+    badMethod: "This request method isn't allowed.",
+    badPath: "The request address isn't valid.",
+  },
+  conn: {
+    notRoomServer: "Couldn't find a server at this address. Check the server address.",
+    disconnected: "You're disconnected from the server. Try again once you're reconnected.",
+    unreachable: "Can't connect to the server. Check the server address and your network.",
+    busy: "The server isn't responding right now. Try again in a moment.",
+    uploadOffline: "Couldn't upload the file. Check your connection and try again.",
+    uploadFailed: "Couldn't upload the file.",
+    downloadOffline: "Couldn't download the file. Check your connection and try again.",
+    downloadFailed: "Couldn't download the file.",
+    probeOffline: "Can't connect to this address. Check the address and your network.",
+    // Error codes the server didn't explain in plain words (named after the code)
+    code: {
+      upload_limited: 'You uploaded too many files in a short time. Wait a moment, then upload again.',
+      too_many_pending: "Too many files haven't been sent yet. Send or remove some first.",
+      storage_full: "The server's storage is full. Let your admin know.",
+      file_too_large: 'The file is too large. Each file can be up to 20 MB.',
+      too_fast: 'Too many requests. Try again in a moment.',
+      bad_content_type: "The server didn't accept the request format. Update the app to the latest version.",
+      cross_site: 'The server rejected the request. Update the app.',
+      bad_host: "The server doesn't accept requests sent to this address. Check the server address.",
+    },
+  },
+  // Why something only you can read (core/sealed.mjs: channel memory, notes, service bot settings) couldn't be saved
+  sealed: {
+    tooLarge: 'This is too large to save.',
+    rollback: "The server's copy is older than what this device has already seen.",
+    stale: "Couldn't save. Please try again.",
+  },
+  // Asking a service bot in its chat (core/serviceBotInbox.mjs chatAskBody)
+  svcAsk: {
+    empty: 'Write a message to send.',
+    tooLong: (p, h) => `You can send up to ${h.number(p.max)} characters at a time.`,
+  },
+  botMemory: {
+    badRoom: "The channel or direct message number isn't valid.",
+  },
 };
