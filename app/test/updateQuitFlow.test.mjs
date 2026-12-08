@@ -209,7 +209,9 @@ test('사이드바 숨김 신호: 업데이트·가입 승인 대기·메시지 
 
 test('사이드바를 숨기면 업데이트 진행·실패·다시 시작 카운트다운을 위쪽 알림 줄에 보임', () => {
   assert.match(app, /const hiddenUpdateLine = !config\.windowRoomId && sideHidden \? updateLine\(updateProg\) : null;/);
-  assert.match(app, /<UpdateStrip line=\{hiddenUpdateLine\} onRetry=\{\(\) => startUpdate\(\)\} \/>/);
+  assert.match(app, /<UpdateStrip line=\{hiddenUpdateLine\} onRetry=\{retryUpdate\} \/>/);
+  // 폴더를 바꿀 수 없어 멈춘 실패(no_write)는 [다시 시도]가 같은 실패를 되풀이하지 않고 설치 명령 복사 창을 엶
+  assert.match(app, /function retryUpdate\(\) \{\s*if \(updateProgRef\.current\?\.code === 'no_write' && update\?\.version\) return setOverlay\(\{ type: 'update' \}\);\s*startUpdate\(\);/);
   assert.match(app, /const topStrip = quitStrip \|\| storeStrip \|\| approvalStrip \|\| manageStrip \|\| updateStrip \|\| lateStrip \?/); // 예약 메시지를 늦게 보낸 알림 줄이 뒤에 붙음
   const strips = src('src/components/AppStrips.jsx');
   assert.match(strips, /\[line\.title, line\.detail\]\.filter\(Boolean\)\.join\(' · '\)/);

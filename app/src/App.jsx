@@ -2734,11 +2734,21 @@ export default function App() {
     const revision = ++updateRevision.current;
     setUpdateProg({ stage: 'prepare' });
     window.room.installUpdate(confirmFirst === true).then(progress => {
-      if (updateRevision.current === revision && progress) setUpdateProg(progress);
+      // 옮기기를 묻고 [나중에]를 고르면 진행이 없어(null) 진행 줄을 걷습니다.
+      if (updateRevision.current === revision) setUpdateProg(progress || null);
     }).catch(e => {
       if (updateRevision.current === revision) setUpdateProg(null);
       notify(e.message, null, 'error');
     });
+  }
+  // 진행 줄의 [다시 시도]: 앱이 이 폴더를 바꿀 수 없어 멈췄으면(no_write) 같은 실패를 되풀이하지 않고 설치 명령 복사 창을 엽니다.
+  function retryUpdate() {
+    if (updateProgRef.current?.code === 'no_write' && update?.version) return setOverlay({ type: 'update' });
+    startUpdate();
+  }
+  // 응용 프로그램 폴더 밖(다운로드·macOS 임시 위치)에서 열린 앱: 메인이 옮길지 묻고 옮깁니다(앱이 다시 열림). 실패하면 메인이 알리고 진행 줄에 남깁니다.
+  function moveApp() {
+    window.room.moveApp().catch((e) => notify(e.message, null, 'error'));
   }
   // 보조 패널을 열어 대화 정보 탭을 고릅니다(toggle 이면 대화 정보 탭을 보고 있을 때 칸 전체를 닫음). section 을 주면 그 구역(확인할 것·진행 단계·AI 지침)을 펼쳐 보입니다.
   // 좁은 창에서 스레드가 열려 있으면 스레드를 닫고 보입니다.
@@ -3366,7 +3376,7 @@ export default function App() {
   // 끄기·업데이트 대기 줄(지금 하기·취소)과, 사이드바를 숨겼을 때의 업데이트 진행 줄(진행·실패·다시 시작 카운트다운).
   const quitStrip = quitWait ? <QuitWaitStrip wait={quitWait} onAct={(act) => window.room.quitWaitAct(act).catch((e) => notify(e.message, null, 'error'))} /> : null;
   const hiddenUpdateLine = !config.windowRoomId && sideHidden ? updateLine(updateProg) : null;
-  const updateStrip = hiddenUpdateLine ? <UpdateStrip line={hiddenUpdateLine} onRetry={() => startUpdate()} /> : null;
+  const updateStrip = hiddenUpdateLine ? <UpdateStrip line={hiddenUpdateLine} onRetry={retryUpdate} /> : null;
   const topStrip = quitStrip || storeStrip || approvalStrip || manageStrip || updateStrip || lateStrip ? <>{quitStrip}{storeStrip}{approvalStrip}{manageStrip}{updateStrip}{lateStrip}</> : null;
   // 창 전체 알림 띠(topStrip·연결 띠)는 한 곳에만: 실제 채팅(Room)이 보이면 그 카드 안, 아니면(에이전트만 보이거나, 두 책상에서 에이전트 쪽 포커스라 채팅 칸이 모두 미리보기,
   // 채팅 책상이 비어 있음) 에이전트 쪽 카드 안. 두 책상이 함께 보일 때 두 번 뜨지 않게.
@@ -3806,7 +3816,7 @@ export default function App() {
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={waitingSessions(soloRequests).size + waitingTerminals(desk.tabs, termStatus, waitingSessions(soloRequests))}
         onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onProfile={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
-        update={update} updateProgress={updateProg} onUpdate={() => (update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={startUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} onPendingChanged={() => { loadRooms().catch(() => {}); loadOrg(); }} /></ErrorBoundary>}
+        update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} onPendingChanged={() => { loadRooms().catch(() => {}); loadOrg(); }} /></ErrorBoundary>}
       {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
         online={online}

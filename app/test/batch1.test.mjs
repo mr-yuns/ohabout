@@ -31,7 +31,7 @@ test('#10 업데이트 확인 창: 질문 한 줄. 내 AI 가 일하는 중이�
   assert.deepEqual(splitConfirmTitle(ask), { q: ask, sub: '' }); // 부가 설명 없이 질문만
   assert.match(updateAskText({ version: '0.6.1', canInstall: false, command: 'curl …' }), /^0\.6\.1 버전 설치 명령을 복사할까요\?\n터미널에 붙여 넣어 실행해 주세요\.\ncurl …$/);
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /onUpdate=\{\(\) => \(update\?\.canInstall && \[\.\.\.Object\.values\(activity\), \.\.\.Object\.values\(soloActivity\)\]\.some\(Boolean\) \? startUpdate\(true\) : setOverlay/); // 홈 세션이 일하는 중이어도 같음
+  assert.match(app, /onUpdate=\{\(\) => \(update\?\.moveNeeded \? moveApp\(\) : update\?\.canInstall && \[\.\.\.Object\.values\(activity\), \.\.\.Object\.values\(soloActivity\)\]\.some\(Boolean\) \? startUpdate\(true\) : setOverlay/); // 홈 세션이 일하는 중이어도 같음
 });
 
 test('#11 방 다시 읽기가 겹치면 마지막 요청의 응답만 반영하고, 마지막 요청이 실패하면 앞서 성공한 가장 최근 응답을 반영(방마다 따로)', () => {
