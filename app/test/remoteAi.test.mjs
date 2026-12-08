@@ -296,9 +296,12 @@ test('받는 규칙: 재전송·방향이 다른 것·변조·다른 사람 것�
   assert.ok(!t.lines.some((l) => l.includes('MARKER')), '앱 기록에 내용이 없음');
 });
 
-test('답 줄: 다 끝난 조각으로 만든 한 일 요약(Mac 의 접은 줄과 같은 글)을 붙이고, 조각 자체는 보내지 않음', () => {
+test('답 줄: 다 끝난 조각으로 만든 한 일 요약(Mac 의 접은 줄과 같은 글)과 줄인 조각을 붙임(출력·diff 본문은 없음)', () => {
   const e = slimEntry({ id: 'a', type: 'ai', text: '끝', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done', output: '비밀' }, { id: '2', kind: 'tool', group: 'command', status: 'done' }, { id: '3', kind: 'approval', state: 'once' }, { id: '4', kind: 'diff', file: 'a', status: 'done', diff: '+x' }, { id: '5', kind: 'diff', file: 'b', status: 'done' }] });
-  assert.deepEqual(e, { id: 'a', type: 'ai', text: '끝', changed: 2, note: '파일 1개 읽음 · 명령 1개 실행함 · 승인 1번 · 파일 2개 고침' }); // changed: Mac 의 "파일 N개 바뀜"과 같은 셈
+  const { parts, ...rest } = e;
+  assert.deepEqual(rest, { id: 'a', type: 'ai', text: '끝', changed: 2, note: '파일 1개 읽음 · 명령 1개 실행함 · 승인 1번 · 파일 2개 고침' }); // changed: Mac 의 "파일 N개 바뀜"과 같은 셈
+  assert.deepEqual(parts.map((p) => p.id), ['1', '2', '3', '4', '5']);
+  assert.ok(!JSON.stringify(e).includes('비밀') && !JSON.stringify(e).includes('+x'), '출력·diff 본문은 보내지 않음');
   assert.equal(slimEntry({ id: 'b', type: 'ai', text: '답', parts: [{ id: 't', kind: 'text', text: '답' }] }).note, undefined, '한 일이 없으면 요약 없음');
   assert.equal(slimEntry({ id: 'c', type: 'me', text: '말', parts: [{ id: '1', kind: 'tool', group: 'read', status: 'done' }] }).note, undefined);
 });

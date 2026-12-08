@@ -91,7 +91,7 @@
 | `svcBots.runLog` | `{ botId, runId, part? }` 폰이 켜진 Mac 마다 `toSid` 로 차례로 보냄 | part 0: `{ log:{ steps(100개까지), result·시각·플랫폼·error·note·pr·branch, textLength, cut? }, parts }`, part n: `{ text, part, parts }`(결과 글 4만 자씩, 40만 자까지). 기록이 없고 실행 Mac 도 아니면 `not_host`, 실행 Mac 인데 기록이 없으면 `{ log:null }` | 서비스 봇 `runs/<실행>.bin`(`svcHome.readRunLog`), 실행 Mac 판단은 봇의 `hostDevice` |
 | `approval.respond` | `{ id, answer }` | `{ answered:true }` | Mac 의 승인 창 [승인]·[거절]과 같은 `finish` |
 
-- 기록 줄 모양: `{ id, type:'me'|'ai'|'error'|'session'|'shell', text, cut?, at?, stopped?, partial?, questionId?, files?, changed?, handoff? }`. `handoff` 는 넘겨받은 요청 줄의 `{ title, requester?, state?, stalled?, closed?, card?, fromTask?, posted? }` 이에요(넘긴 항목 전체·요청 글은 Mac 에만). 플랫폼 전환 구분 줄은 `session` 줄의 글 그대로예요. 폰이 그리지 않는 줄(답 초안 등)은 Mac 이 보내지 않아요. 한 쪽의 글은 모두 합쳐 약 12만 자 안으로 줄입니다(줄마다 `cut`).
+- 기록 줄 모양: `{ id, type:'me'|'ai'|'error'|'session'|'shell', text, cut?, at?, stopped?, partial?, questionId?, files?, changed?, note?, took?, parts?, partsDropped?, handoff? }`. `took`: 그 차례에 걸린 시간(ms). `parts`: 끝난 차례의 줄인 조각(아래, 답·멈춘 줄만, 60개까지는 뒤쪽을 남기고 앞의 개수는 `partsDropped`) — 폰이 Mac 처럼 일을 "작업함 · 3분 12초"로 접는 데 써요. `parts` 가 없는 줄(옛 Mac·옛 기록)은 폰이 `note` 한 줄을 그대로 그려요. 한 쪽에 싣는 조각은 JSON 6만 자 안이고 넘으면 오래된 줄부터 조각을 빼요(`note` 는 남음). `handoff` 는 넘겨받은 요청 줄의 `{ title, requester?, state?, stalled?, closed?, card?, fromTask?, posted? }` 이에요(넘긴 항목 전체·요청 글은 Mac 에만). 플랫폼 전환 구분 줄은 `session` 줄의 글 그대로예요. 폰이 그리지 않는 줄(답 초안 등)은 Mac 이 보내지 않아요. 한 쪽의 글은 모두 합쳐 약 12만 자 안으로 줄입니다(줄마다 `cut`).
 - 홈 대화를 열 때 화면은 `solo.watch` 의 `recent`(이 Mac 이 이번 실행에서 주고받은 줄)를 아래에, `solo.history` 의 쪽을 그 위에 둡니다. 둘이 겹치는 줄은 Mac 화면처럼 id 로 합칩니다.
 - 채널·다이렉트 메시지에 글을 올리는 일은 지금처럼 폰이 방 서버로 직접 합니다(종단간 암호화 그대로). 원격 요청에는 없습니다.
 - 새 작업 시트에서 고른 모델은 그 대화에만 저장됩니다(`solo.start` 의 `model`, Mac 의 기본 모델은 바꾸지 않음).
@@ -117,6 +117,7 @@
 
 조각(Mac 의 `solo:stream`·`ai:stream` 을 폰용으로 줄인 것. 생각 글·도구 입력/출력·diff 본문은 싣지 않음):
 `{ id, kind:'text', text | from+add, sub? }` · `{ id, kind:'thinking', done }` · `{ id, kind:'tool', tool, label, target, status, sub? }` · `{ id, kind:'diff', file, added, removed, status, created? }` · `{ id, kind:'todo', items }` · `{ id, kind:'notice', tone, text }` · `{ id, kind:'approval', approvalId, tool, summary, state, expiresAt }`.
+끝난 차례의 줄인 조각(`parts`)은 단계마다 `id, kind, group, label, target, status, sub, parent, ms, exit, done` 과 고친 파일의 `file, added, removed, created`, 생각의 첫 제목 `title`(글 전체는 없음), 할 일 `items`, 질문 `title·state`, 알림 `tone·text`, 승인 `state·summary`, 그림 개수 `images` 만 싣고 출력·입력·diff 본문·그림 참조는 보내지 않아요(중간 글은 첫머리 160자, 답이 따로 없는 줄의 끝 글은 2000자). 지금 도는 진행(`solo.watch`·`room.watch` 의 `live`)에는 시작 뒤 흐른 시간 `elapsed`(ms, 폰이 자기 시계로 "작업 중 · 1분 03초"를 셈)와 60개를 넘을 때의 `partsDropped` 가 더해지고, 새 조각에는 `parent`(보조 AI 안의 일)와 생각의 `title` 이 있어요.
 글 조각의 `from+add` 는 앞의 `from` 글자 뒤에 `add` 를 붙이라는 뜻입니다. 길이가 맞지 않으면 놓친 것이 있으므로 다시 watch 합니다(`StreamView.apply` 가 `'stale'`).
 
 승인 모양:
