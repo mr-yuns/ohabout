@@ -17,12 +17,12 @@ globalThis.window = globalThis.window || { room: {}, addEventListener() {}, remo
 const out = path.join(dir, 'bundle.mjs');
 await build({
   stdin: {
-    contents: "export { ReviewCard, ReviewSection } from './src/components/FlowReview.jsx'; export { ConsultDraft, ConsultAnswer, consultAnswerArgs, consultAnswerErrorKey } from './src/components/ConsultCard.jsx'; export { PickBar } from './src/components/Room.jsx'; export { outcomeLabel, OUTCOME_TONE } from './src/lib/format.js'; export { I18nProvider } from './src/lib/i18n.jsx';",
+    contents: "export { ReviewCard, ReviewSection } from './src/components/FlowReview.jsx'; export { ConsultDraft, ConsultAnswer, consultAnswerArgs, consultAnswerErrorKey, consultErrorKey } from './src/components/ConsultCard.jsx'; export { PickBar } from './src/components/Room.jsx'; export { outcomeLabel, OUTCOME_TONE } from './src/lib/format.js'; export { I18nProvider } from './src/lib/i18n.jsx';",
     resolveDir: path.join(here, '..'), loader: 'js',
   },
   outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty' },
 });
-const { ReviewCard, ReviewSection, ConsultDraft, ConsultAnswer, consultAnswerArgs, consultAnswerErrorKey, PickBar, outcomeLabel, OUTCOME_TONE, I18nProvider } = await import(pathToFileURL(out).href);
+const { ReviewCard, ReviewSection, ConsultDraft, ConsultAnswer, consultAnswerArgs, consultAnswerErrorKey, consultErrorKey, PickBar, outcomeLabel, OUTCOME_TONE, I18nProvider } = await import(pathToFileURL(out).href);
 const ko = createI18n('ko').t;
 const en = createI18n('en').t;
 const R = (k, p) => ko(`flow.review.${k}`, p);
@@ -275,4 +275,17 @@ test('reaskPending keeps the reask button; the offer survives a failed review', 
 test('plan items with reviewStale show the stale mark and are kept', () => {
   const src = fs.readFileSync(path.join(here, '../src/components/FlowPanel.jsx'), 'utf8');
   assert.match(src, /it\.reviewStale && <Chip tone="warn">\{t\('flow\.review\.staleTask'\)\}<\/Chip>/);
+});
+
+test('M2: a re-ask refused as busy (already handling) shows the "already handling" copy, not a generic failure', () => {
+  assert.equal(consultErrorKey({ code: 'busy' }), 'notes.local.flowRun.alreadyHandling');
+  for (const [loc, tr] of [['ko', ko], ['en', en]]) {
+    const s = tr(consultErrorKey({ code: 'busy' }));
+    assert.ok(s && s !== 'notes.local.flowRun.alreadyHandling' && s !== tr('room.info.failedChange'), loc);
+  }
+  assert.equal(consultErrorKey({ code: 'stale_consult' }), 'flow.consult.closed');
+  assert.equal(consultErrorKey({ code: 'something_else' }), 'room.info.failedChange');
+  const src = fs.readFileSync(path.join(here, '../src/components/ConsultCard.jsx'), 'utf8');
+  assert.match(src, /async function reask\(\) \{[\s\S]*?onToast\?\.\(errorText\(e, t\), null, 'error'\);/);
+  assert.match(src, /const errorText = \(e, t\) => t\(consultErrorKey\(e\)\);/);
 });

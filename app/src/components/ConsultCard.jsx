@@ -8,8 +8,11 @@ import { EvidenceChips } from './FlowBrief.jsx';
 import { useT } from '../lib/i18n.jsx';
 
 const itemsOf = (quotes) => (quotes || []).map((q) => ({ sourceId: q.src, quote: q.text }));
-const CODE_KEY = { stale_consult: 'flow.consult.closed', no_grounds: 'flow.consult.noGrounds', empty_seat: 'flow.consult.emptySeat', consult_not_target: 'flow.consult.closed', decided: 'flow.consult.closed' };
-const errorText = (e, t, fallback = 'room.info.failedChange') => t(CODE_KEY[e?.code] || fallback);
+// busy: 같은 요청을 이미 처리하는 중(flowRunner once)이라 거절했어요. 실패가 아니라 "이미 처리하고 있어요" 를 보여요.
+const CODE_KEY = { stale_consult: 'flow.consult.closed', no_grounds: 'flow.consult.noGrounds', empty_seat: 'flow.consult.emptySeat', consult_not_target: 'flow.consult.closed', decided: 'flow.consult.closed', busy: 'notes.local.flowRun.alreadyHandling' };
+/** 협의 요청 보내기·다시 묻기가 거절당했을 때의 안내 글 키. */
+export const consultErrorKey = (e) => (Object.hasOwn(CODE_KEY, e?.code || '') ? CODE_KEY[e.code] : 'room.info.failedChange');
+const errorText = (e, t) => t(consultErrorKey(e));
 const dayEnd = (v) => {
   if (!v) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
