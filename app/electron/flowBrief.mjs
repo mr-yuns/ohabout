@@ -166,7 +166,7 @@ export function directionDraft(json, { stages = [], members = [] } = {}) {
   if (!Array.isArray(raw)) return null;
   const active = members.filter((m) => m && !m.disabled && Number.isSafeInteger(m.userId));
   const decider = (d) => {
-    if (d && typeof d === 'object') return d;
+    if (d && typeof d === 'object') return Number.isSafeInteger(d.userId) && !active.some((m) => m.userId === d.userId) ? { role: '' } : d;
     const key = nameKey(d);
     if (!key) return { role: '' };
     const hits = active.filter((m) => nameKey(m.name) === key);

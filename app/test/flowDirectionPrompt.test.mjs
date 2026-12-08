@@ -1,7 +1,8 @@
 // Channel direction in the brief, plan and work prompts, the quote check and the JSON readers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { briefPrompt, checkDirectionQuotes, planGrounds, planPrompt, quoteGrounds, workPrompt } from '../electron/flow.mjs';
+import { hasFlowInput } from '../electron/flowGate.mjs';
+import { briefPrompt, checkDirectionDiff, checkDirectionQuotes, planGrounds, planPrompt, quoteGrounds, workPrompt } from '../electron/flow.mjs';
 import { directionDiff, directionDraft } from '../electron/flowBrief.mjs';
 
 const stages = [
@@ -124,4 +125,54 @@ test('workPrompt puts done inside flow_input', () => {
 test('prompt text has no platform names', () => {
   const all = [briefPrompt({ snap: snap(), meId: 1, draft: true }), briefPrompt({ snap: snap(), meId: 1, direction }), planPrompt({ snap: snap(), meId: 1, direction }), workPrompt({ snap: snap(), meId: 1, task, direction })].join('\n');
   assert.ok(!/claude|codex|gemini|openai|anthropic|\bacp\b/i.test(all));
+});
+
+test('workPrompt: the direction fence is flow_input only when the channel is shared', () => {
+  const plain = workPrompt({ snap: snap(), meId: 1, task, shared: false });
+  assert.ok(!hasFlowInput(plain), 'baseline has no foreign fence');
+  assert.ok(!hasFlowInput(workPrompt({ snap: snap(), meId: 1, task, direction, shared: false })));
+  assert.ok(hasFlowInput(workPrompt({ snap: snap(), meId: 1, task, direction, shared: true })));
+});
+
+test('vacant deciders: unheld role, non-member userId, and the solo rule', () => {
+  const at = (decider, over = {}, meId = 1) => planPrompt({ snap: { ...snap({ stage: 'a' }), ...over }, meId, direction: { rev: 1, rows: [{ ...rows[0], decider }, rows[1]] } });
+  assert.match(at({ role: '법무' }), /정할 사람이 비어 있습니다/);
+  assert.match(at({ userId: 99 }), /정할 사람이 비어 있습니다/);
+  assert.ok(!/\[질문\] @그 사람/.test(at({ role: '법무' })));
+  const solo = { members: [members[0]] };
+  assert.ok(!/정할 사람이 비어 있습니다|\[질문\] @그 사람/.test(at({ role: '법무' }, solo)));
+  assert.ok(!/정할 사람이 비어 있습니다|\[질문\] @그 사람/.test(at({ userId: 99 }, solo)));
+  const out = directionDraft({ direction: { rows: [{ stageId: 'a', produce: 'x', decider: { userId: 99 } }] } }, { stages, members });
+  assert.deepEqual(out[0].decider, { role: '' });
+  assert.deepEqual(directionDraft({ direction: { rows: [{ stageId: 'a', produce: 'x', decider: { userId: 2 } }] } }, { stages, members })[0].decider, { userId: 2 });
+});
+
+test('checkDirectionDiff: real quote verified, invented quote dropped and marked guess', () => {
+  const diff = [
+    { stageId: 'a', field: 'done', says: '시안 두 가지', quote: '시안은 두 가지를 만들어요' },
+    { stageId: 'a', field: 'done', says: '지어낸 것', quote: '지어낸 문장입니다 정말로' },
+  ];
+  const [real, fake] = checkDirectionDiff(diff, room(), []);
+  assert.deepEqual([real.quote, real.src, real.certainty], ['시안은 두 가지를 만들어요', 'guide', 'sure']);
+  assert.deepEqual([fake.quote, fake.certainty, fake.says], ['', 'guess', '지어낸 것']);
+  assert.equal(checkDirectionDiff(null, room(), []), null);
+  assert.deepEqual(checkDirectionDiff([], room(), []), []);
+  const link = 'https://docs.example.test/unread';
+  assert.equal(checkDirectionDiff([{ ...diff[1], quote: '읽지 못한 문서의 문장입니다' }], room({ link }), [])[0].certainty, 'guess');
+});
+
+test('a done row can quote a completion-criteria clause and stays firm; planGrounds still filters it', () => {
+  const doneGuide = { aiGuide: '시안을 만든다. 완료 기준은: 1안을 고르면 끝난다.' };
+  const row = { ...rows[0], certainty: 'sure', quotes: [{ src: 'x', text: '완료 기준은: 1안을 고르면 끝난다.' }] };
+  const [out] = checkDirectionQuotes([row], room(doneGuide), []);
+  assert.equal(out.certainty, 'sure');
+  assert.equal(out.quotes.length, 1);
+  assert.equal(quoteGrounds('완료 기준은: 1안을 고르면 끝난다.', room(doneGuide), []), null);
+  const excl = checkDirectionQuotes([row], room({ aiGuide: '완료 기준은: 1안을 고르면 끝난다. 환불은 제외한다.' }), []);
+  assert.equal(excl[0].certainty, 'sure');
+});
+
+test('briefPrompt with a direction but no row for the stage omits the already-set sentence', () => {
+  const text = briefPrompt({ snap: snap({ stage: 'zz', stages: [...stages, { id: 'zz', label: '끝' }] }), meId: 1, direction });
+  assert.ok(!/이미 정해져 있습니다/.test(text));
 });
