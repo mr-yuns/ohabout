@@ -1417,6 +1417,12 @@ const remoteAi = new RemoteAi({
     askAbort: () => remoteAsk.abortAll(),
     askFind: (query, spaceId) => remoteAsk.find(query, spaceId),
     roomLog: (roomId) => { needUser(); return orchestrator.shellAttachmentLog(roomNo(roomId)); },
+    // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
+    review: async (kind, scope, req, opts) => {
+      needUser();
+      const dirs = scope.key !== undefined ? await reviewSoloDirs(scope.key) : reviewRoomDirs(roomNo(scope.roomId));
+      return (kind === 'list' ? reviewListIn : reviewDiffIn)(dirs, req, { known: reviewGitDirs, ...opts });
+    },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 작업 공간(ws.*): 보기·[작업 공간 열기]. 닫기는 지울 것을 Mac 에서 확인해야 해서 폰에서 하지 않아요.
     wsInfo: (roomId) => { needUser(); return publicWorkspace(orchestrator.workspaceInfo(roomNo(roomId))); },

@@ -1,0 +1,172 @@
+// 폰의 변경 사항 보기(원격 review.list·review.diff): 읽기만, 폴더·범위 판정은 Mac 화면과 같은 길, 폰용 크기 상한(UTF-8 바이트), 설정 스위치.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as e2ee from '../core/e2ee.mjs';
+import { REMOTE_BODY_MAX, openSigned, sealSigned } from '../core/remote.mjs';
+import { RemoteAi, REMOTE_OPS } from '../electron/remoteAi.mjs';
+import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from '../electron/remoteReview.mjs';
+import { reviewDiffIn, reviewListIn } from '../electron/gitReview.mjs';
+
+// 이 파일의 git 은 사용자의 실제 git 설정을 읽거나 바꾸지 않게 임시 HOME 으로 격리해요.
+const HOME = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-rreview-home-')));
+Object.assign(process.env, { HOME, XDG_CONFIG_HOME: join(HOME, '.config'), GIT_CONFIG_GLOBAL: join(HOME, '.gitconfig') });
+writeFileSync(join(HOME, '.gitconfig'), '');
+const made = [];
+after(() => { for (const d of [...made, HOME]) rmSync(d, { recursive: true, force: true }); });
+const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8', timeout: 20000 }).trim();
+
+const pair = e2ee.generateKeyPair();
+const ME = { userId: 3, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
+const PHONE = 'a'.repeat(24);
+const bytes = (v) => Buffer.byteLength(JSON.stringify(v));
+
+// 폰 흉내: 요청을 잠가 보내고 받은 결과를 풂. d.review 는 기록만 하는 가짜(실제는 main.mjs 의 reviewListIn·reviewDiffIn).
+function setup({ remoteAi = true, review } = {}) {
+  const sent = [];
+  const calls = [];
+  const prefs = { remoteAi, remoteApprovals: true };
+  const deps = { review: review || (async (kind, scope, req, opts) => { calls.push([kind, scope, req, opts]); return kind === 'list' ? { folders: [{ name: 'shop', path: '/Users/me/shop' }], git: true, files: [], added: 0, removed: 0, more: 0, scope: req.scope } : { path: req.path, status: 'modified', parts: [] }; }) };
+  const r = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, prefs: () => prefs, deps, timers: { set: () => 0, clear: () => {} }, log: { info() {}, warn() {}, error() {} } });
+  const ask = async (op, args) => {
+    const { id, body } = sealSigned({ op, args }, ME, { dir: 'p2m' });
+    await r.onMessage({ type: 'remote', id, fromSid: PHONE, body });
+    const m = sent.find((x) => openSigned(x.body, ME, { id: x.id, dir: 'm2p' }).value.re === id);
+    return { ...openSigned(m.body, ME, { id: m.id, dir: 'm2p' }).value, wire: m.body.length };
+  };
+  return { ask, calls, prefs };
+}
+
+test('원격 요청 종류: 변경 사항은 읽기(list·diff)만 있고 스테이지·되돌리기·바꾸기 요청은 없어요', async () => {
+  assert.ok(REMOTE_OPS.includes('review.list') && REMOTE_OPS.includes('review.diff'));
+  assert.deepEqual(REMOTE_OPS.filter((o) => o.startsWith('review')), ['review.list', 'review.diff']);
+  const t = setup();
+  for (const op of ['review.act', 'review.stage', 'review.revert', 'review.apply', 'ai:reviewAct', 'solo:reviewAct']) {
+    const res = await t.ask(op, { key: 'claude:k1', scope: 'uncommitted', action: 'revertAll', path: 'a.txt' });
+    assert.deepEqual([res.ok, res.error.code], [false, 'bad_op'], op);
+  }
+  assert.deepEqual(t.calls, [], '실행부에 닿지 않음');
+  // 소스에도 쓰는 길을 잇지 않았는지: 원격 쪽 파일은 reviewAct 를 부르지 않고, main.mjs 의 원격 review 칸도 읽는 함수 둘만 씀
+  for (const f of ['remoteAi.mjs', 'remoteReview.mjs']) assert.ok(!/reviewAct/.test(readFileSync(new URL(`../electron/${f}`, import.meta.url), 'utf8')), f);
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const block = main.slice(main.indexOf('const remoteAi = new RemoteAi('), main.indexOf('liveSnapshot: (scope)'));
+  assert.ok(/review: async \(kind, scope, req, opts\)/.test(block));
+  assert.ok(!/reviewActIn|reviewWrite|reviewAct/.test(block), '원격 칸은 쓰는 함수를 쓰지 않음');
+  assert.ok(/reviewSoloDirs\(scope\.key\)/.test(block) && /reviewRoomDirs\(roomNo\(scope\.roomId\)\)/.test(block), 'Mac 화면과 같은 폴더 판정');
+});
+
+test('폴더 판정은 Mac 화면과 같은 함수: 홈 대화(key)와 채널 작업 공간(roomId) 중 하나만, 모양 확인은 gitReview 의 reviewInput 그대로', async () => {
+  const t = setup();
+  const solo = await t.ask('review.list', { key: 'claude:k1', scope: 'turn', paths: ['a.txt', 'sub/b.txt'], folder: 1, action: 'revertAll', hunk: 3 });
+  assert.equal(solo.ok, true);
+  assert.deepEqual(t.calls[0].slice(0, 3), ['list', { key: 'claude:k1' }, { folder: 1, scope: 'turn', paths: ['a.txt', 'sub/b.txt'] }], 'action·hunk 같은 쓰기 값은 버림');
+  assert.deepEqual(solo.value.folders, [{ name: 'shop' }], '폴더 경로는 폰에 보내지 않음');
+  await t.ask('review.diff', { roomId: 12, scope: 'branch', base: 'main', path: 'src/a.js' });
+  assert.deepEqual(t.calls[1].slice(0, 3), ['diff', { roomId: 12 }, { folder: 0, scope: 'branch', base: 'main', path: 'src/a.js' }]);
+  assert.deepEqual(t.calls[1][3], { max: REVIEW_REMOTE_DIFF_BYTES }, '폰용 diff 상한을 실어 부름');
+  const before = t.calls.length;
+  for (const [op, args] of [
+    ['review.list', { scope: 'uncommitted' }], ['review.list', { key: 'claude:k1', roomId: 1, scope: 'uncommitted' }], ['review.list', { key: '../../etc', scope: 'uncommitted' }],
+    ['review.list', { roomId: '12', scope: 'uncommitted' }], ['review.list', { roomId: 1, scope: 'everything' }], ['review.list', { roomId: 1, scope: 'uncommitted', folder: 6 }],
+    ['review.list', { roomId: 1, scope: 'branch', base: '--output=x' }], ['review.diff', { roomId: 1, scope: 'staged' }], ['review.diff', { roomId: 1, scope: 'staged', path: '../../etc/passwd' }],
+    ['review.diff', { roomId: 1, scope: 'staged', path: '/etc/passwd' }], ['review.diff', { roomId: 1, scope: 'staged', path: '.git/config' }],
+  ]) {
+    const res = await t.ask(op, args);
+    assert.equal(res.ok, false, `${op} ${JSON.stringify(args)}`);
+  }
+  assert.equal(t.calls.length, before, '틀린 요청은 실행부에 닿지 않음');
+});
+
+test('Mac 설정에서 폰의 내 AI 를 끄면 변경 사항 요청도 거절하고, 실행부에 닿지 않음', async () => {
+  const t = setup({ remoteAi: false });
+  for (const op of ['review.list', 'review.diff']) {
+    const res = await t.ask(op, { key: 'claude:k1', scope: 'uncommitted', path: 'a.txt' });
+    assert.deepEqual([res.ok, res.error.code], [false, 'remote_off'], op);
+  }
+  assert.deepEqual(t.calls, []);
+});
+
+test('실행부의 오류(저장소 아님·폴더 없음 등)는 코드와 번역 열쇠로 폰에 가요', async () => {
+  const t = setup({ review: async () => { throw Object.assign(new Error('git 저장소가 아니에요.'), { code: 'review_not_git', key: 'review.error.notGit' }); } });
+  const res = await t.ask('review.diff', { key: 'claude:k1', scope: 'uncommitted', path: 'a.txt' });
+  assert.equal(res.ok, false);
+  assert.equal(res.error.code, 'review_not_git');
+  assert.equal(res.error.key, 'review.error.notGit');
+});
+
+test('reviewRemoteInput: 폴더·범위·기준·차례 파일·경로만 받고 쓰는 값은 모양 확인에서도 남지 않음', () => {
+  assert.deepEqual(reviewRemoteInput({ scope: 'uncommitted', action: 'stageAll', hunk: 1, hash: 'x'.repeat(16), key: 'k' }), { folder: 0, scope: 'uncommitted' });
+  assert.throws(() => reviewRemoteInput({ scope: 'uncommitted', paths: 'a' }));
+});
+
+test('파일 하나의 diff 상한은 글자 수가 아니라 UTF-8 바이트: 한글 줄 4만 자(≈120KB 넘음)는 너무 커요, 그 아래는 그대로 오고 봉투도 256KB 안', () => {
+  const hunk = (n) => ({ header: '@@ -1,1 +1,1 @@', lines: ['-옛 줄', ...Array.from({ length: n }, (_, i) => `+${String(i).padStart(4, '0')} ${'가'.repeat(30)}`)], hash: 'abcdabcdabcdabcd' });
+  const small = { path: 'a.md', status: 'modified', parts: [{ part: 'unstaged', hunks: [hunk(600)] }] }; // 줄 600개 × (3+1+4+1+90 바이트) ≈ 59KB
+  const ok = reviewRemoteDiff(small);
+  assert.equal(ok.tooLarge, undefined);
+  assert.equal(ok.parts[0].hunks[0].hash, undefined, '지문은 보내지 않음');
+  assert.ok(bytes(ok) <= REVIEW_REMOTE_DIFF_BYTES + 4096);
+  // 글자 수로는 12만 자 이하지만 바이트로는 상한을 넘는 한글
+  const big = { path: 'b.md', status: 'modified', parts: [{ part: 'unstaged', hunks: [hunk(1400)] }] };
+  const chars = big.parts[0].hunks[0].lines.join('\n').length;
+  assert.ok(chars < REVIEW_REMOTE_DIFF_BYTES, `글자 수 ${chars} 는 상한 아래`);
+  assert.ok(Buffer.byteLength(big.parts[0].hunks[0].lines.join('\n')) > REVIEW_REMOTE_DIFF_BYTES, '바이트는 상한 위');
+  const cut = reviewRemoteDiff(big);
+  assert.deepEqual([cut.tooLarge, cut.parts, cut.path, cut.status], [true, [], 'b.md', 'modified']);
+});
+
+test('상한 안의 한글 diff 는 실제 원격 응답(잠금·서명·base64)으로 보내도 256KB 안에 들어와요', async () => {
+  const lines = Array.from({ length: 1000 }, (_, i) => `+${String(i).padStart(4, '0')} ${'한글 줄'.repeat(9)}`); // ≈ 1000 × 90 바이트
+  const hunks = [{ header: '@@ -1,0 +1,1000 @@', lines, hash: 'abcdabcdabcdabcd' }];
+  assert.ok(Buffer.byteLength(lines.join('\n')) > 80 * 1024 && Buffer.byteLength(lines.join('\n')) <= REVIEW_REMOTE_DIFF_BYTES);
+  const t = setup({ review: async () => ({ path: 'a.md', status: 'modified', parts: [{ part: 'unstaged', hunks }] }) });
+  const res = await t.ask('review.diff', { key: 'claude:k1', scope: 'uncommitted', path: 'a.md' });
+  assert.equal(res.ok, true);
+  assert.equal(res.value.tooLarge, undefined);
+  assert.ok(res.wire <= REMOTE_BODY_MAX, `봉투 ${res.wire} ≤ ${REMOTE_BODY_MAX}`);
+  assert.equal(res.value.parts[0].hunks[0].lines.length, 1000);
+});
+
+test('목록은 파일 수가 많거나 이름이 길어도 원격 한 번에 들게 뒤에서부터 덜고 more 에 더해요', async () => {
+  const files = Array.from({ length: 200 }, (_, i) => ({ path: `${'깊은폴더/'.repeat(120)}파일${i}.md`.slice(0, 1400), status: 'modified', added: i, removed: 1, staged: false, unstaged: true }));
+  assert.ok(bytes({ files }) > 190 * 1024, '시험 자료가 상한을 넘음');
+  const out = reviewRemoteList({ folders: [{ name: 'shop', path: '/x' }], git: true, branch: 'main', head: 'abc', scope: 'uncommitted', files, added: 5, removed: 5, more: 0 });
+  assert.ok(out.files.length < 200 && out.files.length > 0);
+  assert.equal(out.more, 200 - out.files.length);
+  assert.deepEqual(out.folders, [{ name: 'shop' }]);
+  const t = setup({ review: async () => ({ folders: [{ name: 'shop', path: '/x' }], git: true, scope: 'uncommitted', files, added: 5, removed: 5, more: 0 }) });
+  const res = await t.ask('review.list', { key: 'claude:k1', scope: 'uncommitted' });
+  assert.equal(res.ok, true);
+  assert.ok(res.wire <= REMOTE_BODY_MAX);
+  // 저장소가 아니거나 폴더가 없는 결과는 그대로
+  assert.deepEqual(reviewRemoteList({ folders: [{ name: 'x', path: '/x' }], git: false }), { folders: [{ name: 'x' }], git: false });
+});
+
+test('실제 git: 한글 파일의 목록·diff 가 폰 모양으로 오고, 크기 상한을 넘는 파일은 내용 없이 너무 커요', { timeout: 120_000 }, async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-rreview-')));
+  made.push(base);
+  const dir = join(base, 'repo');
+  mkdirSync(dir);
+  g(dir, 'init', '-q', '-b', 'main');
+  writeFileSync(join(dir, '메모.md'), '첫째 줄\n둘째 줄\n');
+  writeFileSync(join(dir, 'big.md'), '처음\n');
+  g(dir, 'add', '.');
+  g(dir, 'commit', '-qm', 'init');
+  writeFileSync(join(dir, '메모.md'), '첫째 줄\n바뀐 둘째 줄\n셋째 줄\n');
+  writeFileSync(join(dir, 'big.md'), `처음\n${Array.from({ length: 2000 }, (_, i) => `${i} ${'가나다라마바사'.repeat(8)}`).join('\n')}\n`); // 한글이 상한(120KB)을 넘음
+  const req = (o) => reviewRemoteInput({ scope: 'uncommitted', ...o });
+  const list = reviewRemoteList(await reviewListIn([dir], req({}), {}));
+  assert.deepEqual(list.folders, [{ name: 'repo' }]);
+  assert.deepEqual(list.files.map((f) => f.path), ['big.md', '메모.md']);
+  const memo = reviewRemoteDiff(await reviewDiffIn([dir], req({ path: '메모.md' }), { max: REVIEW_REMOTE_DIFF_BYTES }));
+  assert.equal(memo.status, 'modified');
+  assert.deepEqual(memo.parts[0].hunks[0].lines, [' 첫째 줄', '-둘째 줄', '+바뀐 둘째 줄', '+셋째 줄']);
+  const big = reviewRemoteDiff(await reviewDiffIn([dir], req({ path: 'big.md' }), { max: REVIEW_REMOTE_DIFF_BYTES }));
+  assert.deepEqual([big.tooLarge, big.parts], [true, []]);
+  // 폴더 밖·없는 폴더 번호는 실행부가 거절/빈 목록으로
+  assert.deepEqual(await reviewListIn([dir], req({ folder: 2 }), {}), { folders: [{ name: 'repo', path: dir }], git: false, none: true });
+  await assert.rejects(reviewDiffIn([dir], req({ folder: 2, path: '메모.md' }), {}));
+});
