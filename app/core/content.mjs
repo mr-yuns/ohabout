@@ -706,7 +706,7 @@ export class Content {
     // 협의 요청: 질문에만. 선택지·영향·인용은 본문과 한 덩어리로 잠그고 서버에는 선택지 수만 보냅니다.
     let consult = null;
     if (b.consult !== undefined) {
-      consult = kind === 'question' ? consultShape(b.consult) : null;
+      consult = kind === 'question' && !b.asAi && b.meta?.needsDecision === true ? consultShape(b.consult) : null;
       if (!consult) throw refuse('bad_consult', 'errors.bad_consult');
       content.consult = consult;
     }
@@ -877,11 +877,11 @@ export class Content {
     };
   }
 
-  // 협의 요청 닫기(다른 사람에게 다시 묻기 전): 판정 요청의 제목만 잠가 보냅니다(열쇠 번호와 함께).
+  // 협의 요청 닫기(다른 사람에게 다시 묻기 전): 판정 요청의 제목만 잠가 열쇠 번호·질문 판 번호(expectedRev)와 함께 보냅니다.
   async #sealConsultClose(roomId, questionId) {
-    const { consult } = await this.#consultQuestion(roomId, questionId);
+    const { message, consult } = await this.#consultQuestion(roomId, questionId);
     const current = await this.vault.currentRoomKey(roomId);
-    return { requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by: this.#me(), mid: newMid(), rev: 0, title: oneLine(consult.issue, 60) }), keyVersion: current.keyVersion };
+    return { requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by: this.#me(), mid: newMid(), rev: 0, title: oneLine(consult.issue, 60) }), keyVersion: current.keyVersion, expectedRev: Number.isSafeInteger(message.bodyRev) ? message.bodyRev : 0 };
   }
 
   async #sealArtifact(roomId, b) {
@@ -1204,6 +1204,11 @@ export class Content {
       }
       delete out.deleteSig;
       return { ...out, body: '' };
+    }
+    // 받는 사람이 나가 서버가 닫은 협의 요청 카드(본문 없음·열쇠 번호 0·meta.consult true): 지운 글이 아니라 닫힘 표지로 돌려줍니다.
+    if (m.kind === 'decision_request' && m.purged === true && m.body === '' && m.keyVersion === 0 && m.meta?.consult === true) {
+      delete out.purged;
+      return { ...out, body: '', meta: { ...out.meta, consult: true, closedByServer: true } };
     }
     delete out.purged;
     // 서버가 만든 안내 글(누가 AI 지침을 바꿨다 등)만 평문입니다. 그 밖의 글이 잠기지 않은 채 오면 열 수 없는 글로 봅니다.
@@ -1550,6 +1555,7 @@ export class Content {
     if (Array.isArray(o.answers) && /^\/api\/rooms\/\d+\/direction(\/|$)/.test(p)) o.answers = o.answers.map((x) => this.openDirectionAnswer(x, o.room?.id));
     if (Array.isArray(o.decisions)) o.decisions = o.decisions.map((d) => this.openDecision(d));
     if (o.decision && typeof o.decision === 'object') o.decision = this.openDecision(o.decision);
+    if (o.request && typeof o.request === 'object') o.request = this.openMessage(o.request);
     if (Array.isArray(o.openRequests)) o.openRequests = o.openRequests.map((r) => this.#titled(r));
     // 방을 통째로 읽은 응답에는 이 방의 열쇠 상태를 붙입니다(화면이 "열쇠를 기다리는 중"을 보여 주는 데 씀).
     if (o.room?.id && Array.isArray(o.members)) o.keyState = this.vault.roomState(o.room.id);
@@ -1590,7 +1596,7 @@ export class Content {
           ...(answer.locked ? { locked: answer.locked } : {}),
         } : null;
         const { approvedAnswer: snapshot, answerChanged: knownChange, ...fields } = d;
-        const decision = this.openDecision(fields);
+        const decision = this.openDecision(fields, Array.isArray(question?.meta?.consult?.options) ? question.meta.consult.options.map((o) => o.label) : null);
         const answerChanged = knownChange ?? !!(answer?.kind === 'chat' && answer.editedAt && decision.createdAt &&
           answer.editedAt >= decision.createdAt);
         return {

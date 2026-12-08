@@ -58,13 +58,15 @@ export function consultTarget({ direction, stages, members, stageId, named = nul
 }
 
 /**
- * 'sent' | 'answered' | 'closed' for a consult question, plus overdue.
- * question: the opened question (meta.dueAt); request: its decision request ({status, closedAt}); decision: the chosen decision, if any.
+ * 'sent' | 'answered' | 'closed' for a consult question, plus overdue. Shapes are the server's:
+ * question: the opened question (meta.closed once the server closed it, meta.dueAt); request: the decision_request message
+ * (meta.dueAt, and request.decision when decided); decision: the decision row (outcome 'chosen' | 'closed'), if any.
  * A due date never decides anything: past due stays 'sent' with overdue true.
  */
 export function consultStatus(question, request, decision, now = Date.now()) {
-  if (decision?.outcome === 'chosen') return { status: 'answered', overdue: false };
-  if (request?.status === 'closed' || request?.closedAt) return { status: 'closed', overdue: false };
-  const due = Date.parse(question?.meta?.dueAt || request?.dueAt || '') || 0;
+  const done = decision || request?.decision || null;
+  if (done?.outcome === 'chosen') return { status: 'answered', overdue: false };
+  if (done?.outcome === 'closed' || question?.meta?.closed === true) return { status: 'closed', overdue: false };
+  const due = Date.parse(request?.meta?.dueAt || question?.meta?.dueAt || '') || 0;
   return { status: 'sent', overdue: due > 0 && due < now };
 }

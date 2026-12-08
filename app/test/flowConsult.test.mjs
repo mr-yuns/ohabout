@@ -35,12 +35,14 @@ test('seal: consult question sends {v,n} only', async () => {
   assert.deepEqual(sent.meta.consult, { v: 1, n: 2 });
   for (const s of ['Email link', 'Passkey', 'Two days', 'design pass', 'let us start']) assert.ok(!json.includes(s), s);
   // a caller-supplied meta.consult never goes through as is
-  const again = await content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'q', consult: consult(), meta: { consult: { v: 1, n: 9, options: ['leak'] } } });
+  const again = await content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'q', consult: consult(), meta: { needsDecision: true, consult: { v: 1, n: 9, options: ['leak'] } } });
   assert.deepEqual(again.meta.consult, { v: 1, n: 2 });
   const plain = await content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'q', meta: { consult: { v: 1, n: 2 } } });
   assert.equal(plain.meta?.consult, undefined);
+  await assert.rejects(content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'q', consult: consult() }), { code: 'bad_consult' }); // needsDecision missing
+  await assert.rejects(content.seal('POST', '/api/rooms/7/messages', { kind: 'question', asAi: true, body: 'q', consult: consult(), meta: { needsDecision: true } }), { code: 'bad_consult' });
   await assert.rejects(content.seal('POST', '/api/rooms/7/messages', { kind: 'chat', body: 'q', consult: consult() }), { code: 'bad_consult' });
-  await assert.rejects(content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'q', consult: { ...consult(), options: consult().options.slice(0, 1) } }), { code: 'bad_consult' });
+  await assert.rejects(content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'q', meta: { needsDecision: true }, consult: { ...consult(), options: consult().options.slice(0, 1) } }), { code: 'bad_consult' });
 });
 
 function openedQuestion(content, sent, serverMeta) {
@@ -49,7 +51,7 @@ function openedQuestion(content, sent, serverMeta) {
 
 test('open: consult comes back only when the server n matches; otherwise a plain question', async () => {
   const content = new Content({ vault: vaultWith(7), api: async () => ({ members: [] }) });
-  const sent = await content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'Which login flow ships first?', consult: consult() });
+  const sent = await content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'Which login flow ships first?', consult: consult(), meta: { needsDecision: true } });
   const ok = openedQuestion(content, sent);
   assert.equal(ok.locked, undefined);
   assert.equal(ok.meta.consult.options.length, 2);
@@ -71,7 +73,7 @@ function questionApi(content0) {
 
 async function withQuestion(userId = 2) {
   const asker = new Content({ vault: vaultWith(7), api: async () => ({ members: [] }) });
-  const sent = await asker.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'Which login flow ships first?', consult: consult() });
+  const sent = await asker.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'Which login flow ships first?', consult: consult(), meta: { needsDecision: true } });
   // the decider shares the room key
   const vault = vaultWith(7, 1, userId);
   vault.roomKeys.set(7, new Map([[1, asker.vault.roomKey(7, 1)]]));
@@ -111,7 +113,8 @@ test('seal answer: sent keys exactly {requestBody, body, keyVersion, expectedRev
 test('seal close: requestBody only', async () => {
   const { decider } = await withQuestion();
   const sent = await decider.seal('POST', '/api/rooms/7/consults/20/close', {});
-  assert.deepEqual(Object.keys(sent).sort(), ['keyVersion', 'requestBody']);
+  assert.deepEqual(Object.keys(sent).sort(), ['expectedRev', 'keyVersion', 'requestBody']);
+  assert.equal(sent.expectedRev, 3);
   assert.ok(!JSON.stringify(sent).includes('login'));
 });
 
@@ -190,12 +193,40 @@ test('cleanConsult: 1 or 4 options -> null; long text clipped', () => {
   assert.equal(c.stageId, 'st');
 });
 
-test('consultStatus: past due stays sent with overdue true', () => {
-  const q = { meta: { dueAt: '2026-12-08T00:00:00Z' } };
+test('consultStatus: server-shaped data; past due stays sent with overdue true', () => {
+  const q = { meta: {} };
+  const req = { meta: { dueAt: '2026-12-08T00:00:00Z' } };
   const now = Date.parse('2026-12-09T00:00:00Z');
-  assert.deepEqual(consultStatus(q, { status: 'open' }, null, now), { status: 'sent', overdue: true });
-  assert.deepEqual(consultStatus(q, { status: 'open' }, null, Date.parse('2026-12-07T00:00:00Z')), { status: 'sent', overdue: false });
-  assert.deepEqual(consultStatus({ meta: {} }, { status: 'open' }, null, now), { status: 'sent', overdue: false });
-  assert.deepEqual(consultStatus(q, { status: 'closed' }, null, now), { status: 'closed', overdue: false });
-  assert.deepEqual(consultStatus(q, { status: 'closed' }, { outcome: 'chosen', choice: 'A' }, now), { status: 'answered', overdue: false });
+  assert.deepEqual(consultStatus(q, req, null, now), { status: 'sent', overdue: true });
+  assert.deepEqual(consultStatus(q, req, null, Date.parse('2026-12-07T00:00:00Z')), { status: 'sent', overdue: false });
+  assert.deepEqual(consultStatus({ meta: { dueAt: '2026-12-08T00:00:00Z' } }, null, null, now), { status: 'sent', overdue: true });
+  assert.deepEqual(consultStatus(q, { meta: {} }, null, now), { status: 'sent', overdue: false });
+  assert.deepEqual(consultStatus(q, req, { outcome: 'closed' }, now), { status: 'closed', overdue: false });
+  assert.deepEqual(consultStatus(q, { ...req, decision: { outcome: 'closed' } }, null, now), { status: 'closed', overdue: false });
+  assert.deepEqual(consultStatus({ meta: { closed: true } }, req, null, now), { status: 'closed', overdue: false });
+  assert.deepEqual(consultStatus(q, req, { outcome: 'chosen' }, now), { status: 'answered', overdue: false });
+  assert.deepEqual(consultStatus({ meta: { closed: true } }, req, { outcome: 'chosen' }, now), { status: 'answered', overdue: false });
+});
+
+test('open: a request card the server closed (addressee left) is a closed marker, not gone', async () => {
+  const { decider } = await withQuestion();
+  const marker = { id: 21, roomId: 7, kind: 'decision_request', authorId: 2, keyVersion: 0, body: '', purged: true, meta: { consult: true } };
+  const opened = decider.openMessage(marker);
+  assert.equal(opened.locked, undefined);
+  assert.deepEqual([opened.body, opened.meta.consult, opened.meta.closedByServer], ['', true, true]);
+  // other purged cards stay as they were
+  assert.equal(decider.openMessage({ ...marker, meta: {} }).meta.closedByServer, undefined);
+  assert.equal(decider.openMessage({ ...marker, kind: 'chat' }).meta.closedByServer, undefined);
+});
+
+test('open: the answer response opens message, decision and request', async () => {
+  const { decider } = await withQuestion();
+  const sent = await decider.seal('POST', '/api/rooms/7/consults/20/answer', { choice: 'A' });
+  const res = decider.open('POST', '/api/rooms/7/consults/20/answer', {
+    decision: { id: 5, roomId: 7, decidedBy: 2, outcome: 'chosen', keyVersion: 1, body: sent.body },
+    request: { id: 21, roomId: 7, kind: 'decision_request', authorId: 2, keyVersion: 1, body: sent.requestBody, meta: { consult: true } },
+  });
+  assert.equal(res.decision.choice, 'A');
+  assert.equal(res.request.meta.title, 'Which login flow ships first?');
+  assert.equal(res.request.meta.consult, true);
 });
