@@ -107,7 +107,24 @@ test('근거를 하나도 확인하지 못하면 오류 대신 누구에게 무�
   assert.equal(deferred.length, 1);
   assert.ok(deferred[0].held.some(l => l.includes('정다인(기획)에게 공유 요청')));
   assert.equal(server.passes.length, 0);
-  assert.equal(app.notices.some(n => /참고 자료를 읽지 못했어요/.test(n)), false);
+  // 판단 실패로 멈추지 않음: 오류 기록도, 진행 현황의 [다시](planFailed)도 없음
+  assert.equal(app.disk.logs.readLog(1).some(x => x.type === 'error'), false);
+  assert.equal(app.state().planFailed, null);
+});
+
+test('판단 답이 비었거나 형식이 어긋나면 기준 문서에 대기 줄이 있어도 보류가 아니라 판단 실패로 멈춘다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const brief = '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “지어낸 문장”\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
+  for (const answer of ['', '모델이 형식 없이 답한 아무 말']) {
+    const { app, server } = fixture(t, { guide: '', link: jira, brief, answer });
+    app.orch.readDocument = async () => null;
+    await app.orch.flowPlan(1).catch(() => {}); await settle(app);
+    const logs = app.disk.logs.readLog(1);
+    assert.equal(logs.some(x => x.type === 'plan' && x.status === 'deferred'), false, JSON.stringify(answer));
+    assert.ok(logs.some(x => x.type === 'error'), JSON.stringify(answer));
+    assert.equal(app.state().planFailed, 'design', JSON.stringify(answer));
+    assert.equal(server.passes.length, 0);
+  }
 });
 
 test('같은 원문의 실행 단계를 나눈 제안은 한 카드, 서로 독립된 산출물은 각각 검토한다', async t => {

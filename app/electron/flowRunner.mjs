@@ -1387,11 +1387,12 @@ export class FlowRunner {
       defer(base.held);
       return;
     }
-    // 자료를 다 읽지 못해 근거를 확인한 제안이 하나도 없으면(제안 없음, 또는 모두 근거 확인에서 빠짐) 오류로 멈추지 않고
-    // 기준 문서가 적은 누구에게 무엇을 요청할지를 보류로 남깁니다. 무엇을 기다리는지도 모르면 아래에서 예전처럼 다시 조사합니다.
+    // 자료를 다 읽지 못해 근거를 확인한 제안이 하나도 없으면("없음"으로 판단, 또는 제안이 모두 근거 확인에서 빠짐) 오류로 멈추지 않고
+    // 기준 문서가 적은 누구에게 무엇을 요청할지를 보류로 남깁니다. 판단 답이 형식에 맞고 끝까지 온 경우만이에요(빈 답·형식 어긋난 답·끊긴 답은
+    // 판단 실패로 보고 아래에서 예전처럼 다시 조사). 무엇을 기다리는지도 모르면 역시 예전처럼 멈춥니다.
     const unverifiedOnly = removedItems && ungrounded > 0 && ungrounded >= parsed.items.length;
     if (!proposed.length && !questions.length && !base.held.length && missingSource && !r.blocked?.length && waitsFromBrief.length &&
-        (!removedItems || unverifiedOnly)) {
+        parsed.formatOk && !r.partial && (removedItems ? unverifiedOnly : parsed.verdict === 'no')) {
       defer(waitsFromBrief);
       return;
     }
