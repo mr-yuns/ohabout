@@ -87,8 +87,10 @@ export async function judge(outDir, scenario, { model = 'fable', callModel = def
       const by = new Map(second.people.map((p) => [p.name, p]));
       for (const p of first.people) {
         const q = by.get(p.name);
-        if (q && q.satisfaction < p.satisfaction) { p.satisfaction = q.satisfaction; p.why = q.why || p.why; }
-        if (q && (p.satisfaction === 3 || p.satisfaction === 4 || q.satisfaction <= p.satisfaction)) { p.outcomeMet = p.outcomeMet && q.outcomeMet; p.nextStepClear = p.nextStepClear && q.nextStepClear; }
+        if (!q) continue;
+        if (q.satisfaction < p.satisfaction) { p.satisfaction = q.satisfaction; p.why = q.why || p.why; }
+        p.outcomeMet = p.outcomeMet && q.outcomeMet;
+        p.nextStepClear = p.nextStepClear && q.nextStepClear;
       }
     }
   }

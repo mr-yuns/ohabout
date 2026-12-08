@@ -11,11 +11,21 @@ export function findRuns(runDir) {
 }
 
 // Pass rule: no dead ends, no repeated research, no wrong person, no errors, everyone satisfied >= 4, every outcome met.
-export function verdictOf(met, j, result) {
+export function verdictOf(met, j, result, scenario) {
   const reasons = [];
   if (!j || j.error) reasons.push('판정 AI 답을 읽지 못했어요');
-  if (result && result.status && result.status !== 'finished') reasons.push(`실행이 ${result.status} 로 끝났어요`);
   if (!result) reasons.push('result.json 이 없어요');
+  else if (result.status !== 'finished') reasons.push(`실행이 ${result.status || '상태 없음'} 로 끝났어요`);
+  const unv = result?.unverified || [];
+  if (unv.length) reasons.push('일부 사람 검증 못 함');
+  const skip = new Set(unv.map((u) => u.person));
+  const expected = (result?.people?.length ? result.people : scenario?.people || []).map((p) => p.name).filter((n) => !skip.has(n));
+  if (j && !j.error) {
+    const got = new Set((j.people || []).map((p) => p.name));
+    const gone = expected.filter((n) => !got.has(n));
+    if (gone.length) reasons.push(`판정에 빠진 사람: ${gone.join(', ')}`);
+    if (!expected.length) reasons.push('판정할 사람이 없어요');
+  }
   if (met.deadEnds > 0) reasons.push(`막다른 길 ${met.deadEnds}`);
   if (met.repeatedResearch > 0) reasons.push(`반복 조사 ${met.repeatedResearch}`);
   if (met.wrongPerson > 0) reasons.push(`엉뚱한 사람에게 간 요청 ${met.wrongPerson}`);
@@ -24,7 +34,6 @@ export function verdictOf(met, j, result) {
     if (p.satisfaction < 4) reasons.push(`${p.name} 만족 ${p.satisfaction}`);
     if (!p.outcomeMet) reasons.push(`${p.name} 목표 못 이룸`);
   }
-  if (j && !j.error && !(j.people || []).length) reasons.push('판정에 사람이 없어요');
   return { pass: reasons.length === 0, reasons };
 }
 
@@ -41,25 +50,26 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
     const met = computeMetrics(dir);
     const jp = join(dir, 'judge.json');
     let j = null;
-    if (!force && existsSync(jp)) { try { j = JSON.parse(readFileSync(jp, 'utf8')); } catch { j = null; } }
+    if (!force && existsSync(jp)) { try { j = JSON.parse(readFileSync(jp, 'utf8')); } catch { j = null; } if (j?.error) j = null; }
     const unverifiedRun = run.result?.status === 'unverified';
     if (!j && !unverifiedRun && run.scenario) {
       j = await judge(dir, run.scenario, { model, ...(callModel ? { callModel } : {}) });
       writeFileSync(jp, JSON.stringify(j, null, 1));
     }
     met.wrongPerson = j?.error ? 0 : (j?.wrongPerson || []).length;
-    const v = unverifiedRun ? { pass: false, reasons: ['검증 못 함'] } : verdictOf(met, j, run.result);
-    runs.push({ name: basename(dir), id: run.scenario?.id || basename(dir), title: run.scenario?.title || '', run, met, j, v, unverifiedRun });
+    const v = unverifiedRun ? { pass: false, reasons: ['검증 못 함'] } : verdictOf(met, j, run.result, run.scenario);
+    const partial = (run.result?.unverified || []).length > 0;
+    runs.push({ name: basename(dir), id: run.scenario?.id || basename(dir), title: run.scenario?.title || '', run, met, j, v, unverifiedRun, anyUnverified: unverifiedRun || partial });
   }
 
   const byScene = new Map();
   for (const r of runs) { if (!byScene.has(r.id)) byScene.set(r.id, []); byScene.get(r.id).push(r); }
+  const hardFail = (r) => r.v.reasons.some((x) => x !== '검증 못 함' && x !== '일부 사람 검증 못 함');
   const sceneVerdict = (rs) => {
-    const ok = rs.filter((r) => !r.unverifiedRun);
-    if (!ok.length) return '검증 못 함';
-    const passes = new Set(ok.map((r) => r.v.pass));
+    if (rs.some((r) => r.anyUnverified)) return rs.some(hardFail) ? '실패' : '검증 못 함';
+    const passes = new Set(rs.map((r) => r.v.pass));
     if (passes.size > 1) return '흔들림';
-    return ok[0].v.pass ? '통과' : '실패';
+    return rs[0].v.pass ? '통과' : '실패';
   };
   const counts = { 통과: 0, 실패: 0, 흔들림: 0, '검증 못 함': 0 };
   for (const rs of byScene.values()) counts[sceneVerdict(rs)]++;
@@ -75,7 +85,7 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
     const sv = sceneVerdict(rs);
     for (const r of rs) {
       const m = r.met;
-      sceneRows.push([`${r.title || id} (${id})`, r.name, r.unverifiedRun ? '검증 못 함' : (r.v.pass ? '통과' : '실패'), sv === '흔들림' ? '흔들림' : '', m.interventions, m.repeatedResearch, m.deadEnds, m.wrongPerson, m.errors, m.firstProposalSec ?? '-', m.stagesDone == null ? '-' : `${m.stagesDone}/${m.stagesTotal ?? '?'}`, r.v.pass ? '' : r.v.reasons.join(', ')]);
+      sceneRows.push([`${r.title || id} (${id})`, r.name, r.anyUnverified ? '검증 못 함' : (r.v.pass ? '통과' : '실패'), sv === '흔들림' ? '흔들림' : '', m.interventions, m.repeatedResearch, m.deadEnds, m.wrongPerson, m.errors, m.firstProposalSec ?? '-', m.stagesDone == null ? '-' : `${m.stagesDone}/${m.stagesTotal ?? '?'}`, (r.v.pass ? '' : r.v.reasons.join(', ')) + (sv === '검증 못 함' && rs.some((x) => x.v.pass) ? ' (통과한 실행도 있지만 검증 못 한 부분이 있어요)' : '')]);
     }
   }
   L.push(table(['장면', '실행', '판정', '흔들림', '끼어듦', '반복 조사', '막다른 길', '엉뚱한 사람', '오류', '첫 제안(초)', '단계', '이유'], sceneRows), '');

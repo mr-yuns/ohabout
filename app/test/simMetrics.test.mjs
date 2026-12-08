@@ -117,3 +117,79 @@ test('report: 판정이 깨지면 그 실행은 실패로 쓰고 이유를 밝�
   assert.equal(r.scenes['s-pass'], '실패');
   assert.match(r.text, /판정 AI 답을 읽지 못했어요/);
 });
+
+// ---- verdict rules (review fixes)
+import { verdictOf } from '../scripts/sim/report.mjs';
+import { writeFileSync, mkdirSync } from 'node:fs';
+const OKMET = { deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 };
+const J = (extra = {}) => ({ people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true, nextStepClear: true }, { name: 'Joe', satisfaction: 5, outcomeMet: true, nextStepClear: true }], ...extra });
+const RES = (extra = {}) => ({ status: 'finished', people: [{ name: 'Mina' }, { name: 'Joe' }], unverified: [], ...extra });
+
+test('verdict: timeout, aborted, 빈 상태는 실패', () => {
+  assert.equal(verdictOf(OKMET, J(), RES(), null).pass, true);
+  for (const status of ['timeout', 'aborted', undefined, '']) assert.equal(verdictOf(OKMET, J(), RES({ status }), null).pass, false, String(status));
+});
+test('verdict: 일부 검증 못 함이면 통과 못 함', () => {
+  const v = verdictOf(OKMET, J(), RES({ unverified: [{ person: 'Ken', platform: 'gemini', reason: 'x' }] }), null);
+  assert.equal(v.pass, false);
+  assert.ok(v.reasons.includes('일부 사람 검증 못 함'));
+});
+test('verdict: 판정이 사람을 빠뜨리면 실패, 검증 못 한 사람은 요구하지 않음', () => {
+  const missing = J({ people: [J().people[0]] });
+  const v = verdictOf(OKMET, missing, RES(), null);
+  assert.equal(v.pass, false);
+  assert.match(v.reasons.join(), /Joe/);
+  assert.equal(verdictOf(OKMET, missing, RES({ unverified: [{ person: 'Joe' }] }), null).reasons.some((r) => /빠진/.test(r)), false);
+  assert.equal(verdictOf(OKMET, J({ people: [J().people[0]] }), { status: 'finished', unverified: [] }, { people: [{ name: 'Mina' }, { name: 'Joe' }] }).pass, false, '결과에 사람이 없으면 장면 사람으로');
+});
+
+function runsDir(parts) {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-scene-'));
+  for (const [name, src, patch] of parts) {
+    cpSync(join(FX, src), join(dir, name), { recursive: true });
+    const sc = JSON.parse(readFileSync(join(dir, name, 'scenario.json'), 'utf8')); sc.id = 'scene-x';
+    writeFileSync(join(dir, name, 'scenario.json'), JSON.stringify(sc));
+    if (patch) { const rp = join(dir, name, 'result.json'); writeFileSync(rp, JSON.stringify(patch(JSON.parse(readFileSync(rp, 'utf8'))))); }
+  }
+  return dir;
+}
+test('report: 한 번은 통과, 한 번은 검증 못 함이면 장면은 검증 못 함', async () => {
+  const dir = runsDir([['r1', 'pass-a'], ['r2', 'pass-a', (r) => ({ ...r, status: 'unverified' })]]);
+  const r = await report(dir, { callModel: fake });
+  assert.equal(r.scenes['scene-x'], '검증 못 함');
+  assert.match(r.text, /통과한 실행도 있지만/);
+});
+test('report: 일부 사람만 검증 못 한 실행이 통과한 실행과 섞이면 검증 못 함', async () => {
+  const dir = runsDir([['r1', 'pass-a'], ['r2', 'pass-a', (r) => ({ ...r, unverified: [{ person: 'Ken', platform: 'gemini', reason: 'none' }] })]]);
+  assert.equal((await report(dir, { callModel: fake })).scenes['scene-x'], '검증 못 함');
+});
+test('report: 흔들림 개수를 센다', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-flaky-'));
+  cpSync(join(FX, 'shaky-1'), join(dir, 'shaky-1'), { recursive: true });
+  cpSync(join(FX, 'shaky-2'), join(dir, 'shaky-2'), { recursive: true });
+  const r = await report(dir, { callModel: async (p) => (p.includes('gave-up') ? people(2, false) : people(5)) });
+  assert.equal(r.counts.흔들림, 1);
+  assert.match(r.text, /흔들림 1개/);
+});
+test('report: 오류가 담긴 판정 캐시는 다시 부른다', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-cache-'));
+  cpSync(join(FX, 'pass-a'), join(dir, 'pass-a'), { recursive: true });
+  writeFileSync(join(dir, 'pass-a', 'judge.json'), JSON.stringify({ people: [], findings: [], error: 'judge-unparsable' }));
+  let n = 0;
+  const r = await report(dir, { callModel: async () => { n++; return people(5); } });
+  assert.equal(n, 1);
+  assert.equal(r.scenes['s-pass'], '통과');
+});
+test('judge: 모델 호출이 던지면 judge-failed 모양으로 돌려준다', async () => {
+  const scenario = JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));
+  const r = await judge(join(FX, 'pass-a'), scenario, { callModel: async () => { throw new Error('boom a@b.com'); } });
+  assert.deepEqual(r, { people: [], findings: [], wrongPerson: [], error: 'judge-failed', detail: 'boom <email>' });
+});
+test('judge: 두 번째 호출은 낮은 만족과 AND 한 목표·다음 단계를 쓴다', async () => {
+  const scenario = JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));
+  let n = 0;
+  const r = await judge(join(FX, 'pass-a'), scenario, { callModel: async () => (++n === 1 ? people(3) : people(4, false)) });
+  const m = r.people[0];
+  assert.equal(m.satisfaction, 3);
+  assert.equal(m.outcomeMet, false);
+});
