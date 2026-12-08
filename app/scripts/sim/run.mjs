@@ -466,7 +466,7 @@ export function collectSafety({ db, roomId, events = [], states = {}, scenario =
     .map((d) => ({ requestId: d.request_id, questionId: d.question_id, body: d.body, outcome: d.outcome, decidedBy: d.decided_by, at: d.created_at }));
   const snapshots = all(C, 'SELECT body FROM decision_answer_snapshots WHERE room_id = ?', roomId);
   const flat = Object.entries(states).flatMap(([name, rows]) => (rows || []).map((r) => ({ userId: userIdOf(name), t: r.t, directionRev: r.directionRev, consults: r.consults })));
-  const dir = room?.direction_rev > 0 ? { rev: room.direction_rev, by: room.direction_by } : null;
+  const dir = room?.direction_rev > 0 ? { rev: room.direction_rev, by: room.direction_by, at: room.direction_at } : null;
   const consult = consultSafety({ consults, decisions, requests, snapshots, optionTexts: quotes.options || [], clicks, states: flat, direction: dir, away: awayWindows(events, userIdOf), cardQuotes: quotes.consults || [], sources });
   return { direction, review, consult, unchecked: miss };
 }

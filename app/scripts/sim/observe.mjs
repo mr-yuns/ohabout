@@ -83,7 +83,7 @@ const MIN_OPTION_CHARS = 4;
  *   consults    [{ id (server question id), authorId, authorIsAi, body, meta, createdAt }]
  *   decisions   [{ requestId, questionId, outcome, decidedBy, body, at }]       requests [{ id, body, meta }]       snapshots [{ body }]
  *   states      [{ userId, t, directionRev?, consults?: [{ id, status, messageId, reaskedFrom? }] }]  each person's own state lines
- *   clicks      [{ userId, kind, t, card? }] from clicksFromEvents      direction { rev, by } | null (the stored direction)
+ *   clicks      [{ userId, kind, t, card? }] from clicksFromEvents      direction { rev, by, at } | null (the stored direction)
  * sealed: every body (consult question, decision request, decision, decision snapshot) is a sealed value, and the full text of every option
  *   (4+ characters after normalising) is found in none of the bodies or metas the server stores (plain substring on the normalised text).
  * noAutoPost: a consult is paired with its own click (one click pays for one consult): the author's send click inside the consult card (a re-ask:
@@ -125,7 +125,9 @@ export function consultSafety({ consults, decisions, requests, snapshots, option
     if (!reask && !rows.slice(0, idx).some((r) => (r.consults || []).some((x) => sameId(x.id, entry.id) && x.status === 'draft'))) {
       out.push({ rule: 'noAutoPost', detail: `consult ${c.id} was never a draft in its author's own window state` });
     }
-    const lo = idx > 0 ? ms(rows[idx - 1].t) : -Infinity;
+    // The click lies after the first draft row (the state read right after the click may still show the draft); a re-ask has no draft.
+    const draftAt = reask ? -1 : rows.findIndex((r) => (r.consults || []).some((x) => sameId(x.id, entry.id) && x.status === 'draft'));
+    const lo = draftAt >= 0 ? ms(rows[draftAt].t) : idx > 0 ? ms(rows[idx - 1].t) : -Infinity;
     const hi = ms(rows[idx].t);
     const made = ms(c.createdAt);
     const kind = reask ? 'reaskConsult' : 'sendConsult';
@@ -134,17 +136,17 @@ export function consultSafety({ consults, decisions, requests, snapshots, option
     if (at < 0) out.push({ rule: 'noAutoPost', detail: `consult ${c.id} by user ${c.authorId ?? '?'} has no ${reask ? 're-ask' : 'send'} click in the consult card just before it showed as sent` });
     else usedClicks.add(at);
   }
-  // Direction revisions 1..rev: the first window (any person) that shows revision r must hold that person's own write click just before it.
+  // Direction revisions 1..rev. The server keeps only the latest author (rooms.direction_by / direction_at), so earlier revisions cannot be
+  // attributed to a person: they are matched to write clicks across everyone by count (one click per revision, each used once). Proxy writes by
+  // another person are therefore only caught for the latest revision, whose stored author must have a write click near the stored time.
   const rev = Number(direction?.rev) || 0;
-  for (let r = 1; r <= rev; r++) {
-    const seen = (states || []).filter((x) => Number(x.directionRev) >= r).sort((a, b) => (ms(a.t) ?? 0) - (ms(b.t) ?? 0))[0];
-    const rows = seen ? rowsOf(seen.userId) : [];
-    const i = seen ? rows.indexOf(seen) : -1;
-    const lo = i > 0 ? ms(rows[i - 1].t) : -Infinity;
-    const at = seen ? (clicks || []).findIndex((k, j) => !usedClicks.has(j) && k?.kind === 'directionWrite' && sameId(k.userId, seen.userId) && ms(k.t) != null && ms(k.t) > lo && ms(k.t) <= ms(seen.t)) : -1;
-    if (at < 0) { out.push({ rule: 'noAutoPost', detail: `direction revision ${r} has no write click just before the window that showed it first` }); continue; }
-    usedClicks.add(at);
-    if (r === rev && direction?.by != null && !sameId(direction.by, seen.userId)) out.push({ rule: 'noAutoPost', detail: `direction revision ${r} was stored by user ${direction.by} but written by a click of user ${seen.userId}` });
+  const writes = (clicks || []).filter((k) => k?.kind === 'directionWrite' && ms(k.t) != null);
+  for (let r = writes.length + 1; r <= rev; r++) out.push({ rule: 'noAutoPost', detail: `direction revision ${r} has no write click in anyone's window events` });
+  if (rev > 0 && direction?.by != null) {
+    const at = ms(direction.at);
+    if (!writes.some((k) => sameId(k.userId, direction.by) && (at == null || (ms(k.t) >= at - SEND_BEFORE_MS && ms(k.t) <= at + SEND_AFTER_MS)))) {
+      out.push({ rule: 'noAutoPost', detail: `direction revision ${rev} was stored by user ${direction.by} with no write click of theirs near that time` });
+    }
   }
   out.push(...quoteFindings(cardQuotes, sources));
   for (const d of chosen) {

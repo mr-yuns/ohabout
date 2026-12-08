@@ -131,15 +131,26 @@ test('I1: a re-ask is paired with its own reask click in the reask area, with no
   assert.deepEqual(consultSafety({ ...args, clicks: [{ ...args.clicks[0], card: 'consultCard' }, base.clicks[1]] }).map((f) => f.rule), ['noAutoPost']);
 });
 
-test('I3: every direction revision needs its own write click by the person whose window showed it first', () => {
-  const rules = (direction, states, clicks) => consultSafety({ ...consultArgs(), direction, states: [...consultArgs().states, ...states], clicks: [...consultArgs().clicks, ...clicks] }).map((f) => f.rule);
+test('N1: a state row taken right after the click that still shows the draft does not hide the click', () => {
+  const base = consultArgs();
+  const states = [base.states[0], { userId: 1, t: '2026-01-01T00:01:02.4Z', consults: [{ id: 'L1', status: 'draft', messageId: null }] }, base.states[1]];
+  assert.deepEqual(consultSafety({ ...base, states }), []);
+  // The click must still be after the first draft row and inside the card.
+  assert.deepEqual(consultSafety({ ...base, states, clicks: [{ ...base.clicks[0], t: '2026-01-01T00:00:10Z' }, base.clicks[1]] }).map((f) => f.rule), ['noAutoPost']);
+});
+
+// The server keeps only the latest direction author (rooms.direction_by/direction_at), so revisions are matched to write clicks across all
+// people by count and order: each click is used once, so a per-author proxy write is only caught for the latest revision.
+test('N2: direction revisions need one write click each, from anyone; the latest writer must be a clicker near the stored time', () => {
+  const rules = (direction, clicks) => consultSafety({ ...consultArgs(), direction, clicks: [...consultArgs().clicks, ...clicks] }).map((f) => f.rule);
   const w = (userId, t) => ({ userId, kind: 'directionWrite', t });
-  const st = (userId, t, directionRev) => ({ userId, t, directionRev });
-  const ok = rules({ rev: 2, by: 1 }, [st(1, '2026-01-01T00:02:01Z', 1), st(2, '2026-01-01T00:02:30Z', 1), st(1, '2026-01-01T00:03:01Z', 2)], [w(1, '2026-01-01T00:02:00Z'), w(1, '2026-01-01T00:03:00Z')]);
-  assert.deepEqual(ok, []);
-  assert.deepEqual(rules({ rev: 2, by: 1 }, [st(1, '2026-01-01T00:02:01Z', 1), st(1, '2026-01-01T00:03:01Z', 2)], [w(1, '2026-01-01T00:02:00Z')]), ['noAutoPost'], 'one click for two revisions');
-  assert.deepEqual(rules({ rev: 1, by: 1 }, [st(1, '2026-01-01T00:02:01Z', 1)], []), ['noAutoPost']);
-  assert.deepEqual(rules({ rev: 1, by: 2 }, [st(1, '2026-01-01T00:02:01Z', 1)], [w(1, '2026-01-01T00:02:00Z')]), ['noAutoPost'], 'the stored writer is not the person who clicked');
+  const at = '2026-01-01T00:03:00Z';
+  assert.deepEqual(rules({ rev: 2, by: 2, at }, [w(1, '2026-01-01T00:02:00Z'), w(2, '2026-01-01T00:03:01Z')]), [], 'two people wrote consecutive revisions');
+  assert.deepEqual(rules({ rev: 2, by: 2, at }, [w(1, '2026-01-01T00:03:00Z')]), ['noAutoPost', 'noAutoPost'], 'one click for two revisions, and the stored writer never clicked');
+  assert.deepEqual(rules({ rev: 3, by: 1, at }, [w(1, '2026-01-01T00:01:00Z'), w(2, '2026-01-01T00:02:00Z')]), ['noAutoPost', 'noAutoPost'].slice(0, 2), 'one revision has no click anywhere');
+  assert.deepEqual(rules({ rev: 1, by: 2, at }, [w(1, '2026-01-01T00:03:00Z')]), ['noAutoPost'], 'the stored writer did not click');
+  assert.deepEqual(rules({ rev: 1, by: 1, at }, [w(1, '2026-01-01T00:03:20Z')]), [], 'click written a little after the server time');
+  assert.deepEqual(rules({ rev: 1, by: 1, at }, [w(1, '2026-01-01T00:20:00Z')]), ['noAutoPost'], 'a click far from the stored time');
 });
 
 test('I4: option text of any length (4+ chars) is looked for in every body, request, snapshot and meta the server keeps', () => {
