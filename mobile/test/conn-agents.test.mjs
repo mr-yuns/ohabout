@@ -16,7 +16,7 @@ test('에이전트 연결 줄: 이름·만든 곳·Mac과 같은 상태', async 
     const rows = agentConnRows([
       { id: 'claude', name: 'Claude Code', connected: true, ok: true, available: true },
       { id: 'codex', name: 'Codex', connected: true, ok: false, available: true, login: 'needed' },
-      { id: 'cursor', name: 'Cursor', connected: true, ok: false },
+      { id: 'cursor', name: 'Cursor', connected: true, available: false },
       { id: 'llm', connected: true, ok: true },
     ]);
     assert.deepEqual(rows.map((r) => r.id), ['claude', 'codex', 'cursor'], 'llm 같은 내부 항목은 뺌');
@@ -24,7 +24,7 @@ test('에이전트 연결 줄: 이름·만든 곳·Mac과 같은 상태', async 
     assert.equal(rows[0].tone, 'ok');
     assert.match(rows[0].sub, /claude · Anthropic/);
     assert.equal(rows[1].label, '로그인 필요');
-    assert.equal(rows[2].label, '설치 필요', '옛 Mac(available 없음)은 ok 로 판단');
+    assert.equal(rows[2].label, '설치 필요', '설치 안 됨');
     assert.deepEqual(agentConnRows(null), []);
   } finally { await server.close(); }
 });

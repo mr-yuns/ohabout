@@ -382,7 +382,7 @@ const OPTION_LABEL = tTable('ai.chat.optionLabel', ['effort', 'speed', 'thinking
 // 입력칸 도구 줄의 컨텍스트 링(16px, 보내기 단추 바로 왼쪽): 마지막으로 알려진 대화 길이. 누르면 사용량 메뉴(대화 길이·사용 한도·다시 확인).
 // ctx: lib/aiUsage.js 의 contextRing 값. onRefresh 가 없으면 다시 확인 항목을 두지 않습니다.
 // empty: 읽어 봤는데 한도 값이 없을 때 보일 글의 사전 키(읽을 곳 없음 "이 플랫폼은 남은 한도를 볼 수 없어요."·못 읽음 "한도를 읽지 못했어요", app/core/aiLimits.mjs). 폰의 에이전트 탭과 같은 규칙.
-function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = false, onRefresh = null }) {
+export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = false, onRefresh = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const R = 6;
@@ -460,13 +460,20 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const saveTimer = useRef(0);
   const saveInFlight = useRef(null);
   const dirty = useRef(false); // 저장하지 않은/저장 중인 바뀐 값이 있으면 다시 읽은 값으로 덮지 않습니다.
+  const limitsReq = useRef(0); // ACP 한도 요청 번호: 가장 마지막 요청의 응답만 반영합니다(느린 옛 응답이 새 값을 덮지 않게).
   const load = (force) => {
     setLoading(true);
-    if (acp) Promise.resolve(window.room.aiLimits?.(ai, force)).then((r) => setAcpLimits({ ai, limits: Array.isArray(r?.limits) ? r.limits : [], source: r?.source === true })).catch(() => setAcpLimits({ ai, limits: [], source: false }));
-    return window.room.aiInfo(ai, force, scope)
+    let limitsDone = Promise.resolve();
+    if (acp) {
+      const n = ++limitsReq.current;
+      limitsDone = Promise.resolve(window.room.aiLimits?.(ai, force))
+        .then((r) => ({ ai, limits: Array.isArray(r?.limits) ? r.limits : [], source: r?.source === true }), () => ({ ai, limits: [], source: false }))
+        .then((v) => { if (n === limitsReq.current) setAcpLimits(v); });
+    }
+    const infoDone = window.room.aiInfo(ai, force, scope)
       .then((next) => setInfo((cur) => (dirty.current && cur ? { ...next, model: cur.model, options: cur.options } : next)))
-      .catch(() => setInfo((cur) => cur || { models: [], limits: [], model: '', options: null }))
-      .finally(() => setLoading(false));
+      .catch(() => setInfo((cur) => cur || { models: [], limits: [], model: '', options: null }));
+    return Promise.all([infoDone, limitsDone]).finally(() => setLoading(false));
   };
   useEffect(() => () => {
     clearTimeout(saveTimer.current);

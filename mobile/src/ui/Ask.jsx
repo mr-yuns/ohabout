@@ -120,7 +120,7 @@ export default function Ask({ c, question, spaceId, status }) {
   useEffect(() => {
     const onAsk = (ev) => {
       const hit = [...runs.current].find(([, r]) => r.id === ev.id);
-      if (ev.state === 'progress') { if (hit) apply(hit[0], { label: ev.label || '' }); return; } // 진행 줄은 글만 바꾸고 끝내지 않아요(먼저 와도 버림)
+      if (ev.state === 'progress') { if (hit) apply(hit[0], { tool: ev.tool || '' }); return; } // 진행 줄은 글만 바꾸고 끝내지 않아요(먼저 와도 버림)
       if (hit) settle(hit[0], ev); else early.current.set(ev.id, ev);
     };
     remote.ask.on(onAsk);
@@ -218,7 +218,7 @@ export default function Ask({ c, question, spaceId, status }) {
             )}
             {tn.st === 'loading' && (
               <div className="ak-a ak-load" role="status">
-                <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={tn.label || t('ai.ask.reading')} /></small></div>
+                <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={tn.tool ? t(`ai.ask.progress.${tn.tool}`) : t('ai.ask.reading')} /></small></div>
                 <i className="sk ak-sk" style={{ width: '92%' }} /><i className="sk ak-sk" style={{ width: '78%' }} /><i className="sk ak-sk" style={{ width: '54%' }} />
                 <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(tn.key)}>{t('ai.ask.giveUp')}</button></div>
               </div>

@@ -989,8 +989,7 @@ export function BotConnList({ list }) {
 export function agentConnRows(ais) {
   return (Array.isArray(ais) ? ais : []).filter((a) => isAgentId(a?.id) && a.connected !== false).map((a) => {
     const p = AGENT_PLATFORMS.find((x) => x.id === a.id);
-    // 옛 Mac은 available·login 없이 ok만 보내요: 안 되면 로그인 필요로 봐요
-    const st = aiCheckLabel({ connected: true, available: a.available ?? a.ok, login: a.login ?? (a.ok ? undefined : 'needed') }, aiName(a.id));
+    const st = aiCheckLabel({ connected: true, available: a.available, login: a.login }, aiName(a.id));
     return { id: a.id, name: aiName(a.id), sub: p ? [p.cmd, p.maker].filter(Boolean).join(' · ') : '', tone: st.tone, label: st.text };
   });
 }

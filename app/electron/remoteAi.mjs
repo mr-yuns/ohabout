@@ -22,7 +22,7 @@ import * as appLog from './appLog.mjs';
 import { roomKind, thisRoom } from '../core/roomTerms.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { askRequest } from './ipcGuard.mjs';
-import { ASK_TOOL_LABEL } from './askTools.mjs';
+import { ASK_TOOL_NAMES } from './askTools.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
 export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find'];
@@ -228,21 +228,21 @@ const askRef = (r) => (r?.kind === 'guide'
     roomTitle: str(r?.roomTitle, 120), authorName: str(r?.authorName, 80), createdAt: str(r?.createdAt, 40), preview: str(r?.preview, 120) });
 const askRefs = (refs) => (Array.isArray(refs) ? refs : []).map(askRef).filter((r) => r && (r.kind === 'guide' || (r.id > 0 && r.roomId > 0))).slice(0, 5);
 const ASK_CARD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// 진행 줄 글은 지금 언어로 옮긴 것이라 보낼 때마다 비교해요(모듈을 불러올 때 t 를 부르지 않음).
-const isAskProgress = (label) => Object.values(ASK_TOOL_LABEL).includes(label);
+// 진행 줄은 글 대신 도구 코드만 보내요(폰이 자기 언어로 옮김).
+const isAskTool = (tool) => typeof tool === 'string' && ASK_TOOL_NAMES.includes(tool);
 /** 대신 해 주기 카드는 요약만 폰에 가요(실행 이름·값은 Mac 에만 있고, 누르는 건 Mac 에서만 해요). */
 export function slimCard(c) {
   if (!c || typeof c.id !== 'string' || !ASK_CARD_ID.test(c.id) || !['B', 'C', 'D'].includes(c.kind) || typeof c.summary !== 'string') return null;
   return { id: c.id, kind: c.kind, summary: str(c.summary, 200) };
 }
-/** 폰에 보낼 모양으로 줄여요. 진행 줄은 Mac 이 정해 둔 글일 때만 보내고, 아니면 null(보내지 않음). */
+/** 폰에 보낼 모양으로 줄여요. 진행 줄은 Mac 이 정해 둔 도구 코드일 때만 보내고, 아니면 null(보내지 않음). */
 export function slimAsk(payload) {
   const id = str(payload?.id, 64);
   if (payload?.state === 'answer') {
     return { id, state: 'answer', text: str(payload.text, 6000), refs: askRefs(payload.refs), sent: Number(payload.sent) || 0, scope: payload.scope === 'all' ? 'all' : 'space',
       cards: (Array.isArray(payload.cards) ? payload.cards : []).map(slimCard).filter(Boolean).slice(0, 8), note: str(payload.note, 200) };
   }
-  if (payload?.state === 'progress') return isAskProgress(payload.label) ? { id, state: 'progress', label: payload.label } : null;
+  if (payload?.state === 'progress') return isAskTool(payload.tool) ? { id, state: 'progress', tool: payload.tool } : null;
   return { id, state: 'error', code: str(payload?.code, 40) || 'error', message: str(payload?.message, 300) };
 }
 // 메시지 찾기 결과 한 줄(미리보기·방·시각만). 글 전문은 보내지 않아요.
