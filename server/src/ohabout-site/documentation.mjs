@@ -16,7 +16,7 @@ const articleFor = (copy, route) => route === 'docs' ? copy.overview : Object.ha
 const searchCopy = {
   ko: {
     label: '문서 찾기', placeholder: '예: 가입, 투표, 에이전트', clear: '지우기',
-    empty: '일치하는 문서가 없습니다. 다른 검색어로 찾아보세요.',
+    empty: '일치하는 문서가 없어요. 다른 검색어로 찾아보세요.',
     one: '문서 {count}개', many: '문서 {count}개',
   },
   en: {

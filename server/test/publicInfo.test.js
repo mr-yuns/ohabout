@@ -37,8 +37,8 @@ test('로그인 없이 설치 안내에서 지원, 개인정보, 이용약관을
   // 개인정보 안내의 AI 제공자: Claude Code·Codex 와 Mac 에서 연결한 에이전트 CLI(ACP) 모두를 적습니다. API 키로 연결한 공급자는 없앴습니다.
   assert.match(privacy, /Claude Code와 Codex, 그리고 Mac에서 연결한 에이전트 CLI/);
   assert.doesNotMatch(privacy, /사용자가 연결한 공급자|API 키/);
-  assert.match(privacy, /메일 발송 서비스가 받는 사람의 이메일 주소와 발송 내용을 처리합니다/);
-  assert.match(privacy, /개선 요청에는 앱과 macOS 버전이 함께 전송될 수 있습니다/);
+  assert.match(privacy, /메일 발송 서비스가 받는 사람의 이메일 주소와 발송 내용을 처리해요/);
+  assert.match(privacy, /개선 요청에는 앱과 macOS 버전이 함께 전송될 수 있어요/);
   assert.match(privacy, /공개 서비스에 GitHub 또는 GitLab이 연결되어 있으면 개선 요청의 종류와 번호/);
   assert.match(privacy, /help\+trial@example\.com/);
 });

@@ -102,6 +102,7 @@ function product(c) {
         <button type="button" class="btn ghost" data-say="${esc(t.githubPending)}">${esc(t.github)}</button>
       </div>
       <div class="req">${t.requirements}</div>
+      <p class="req">${t.heroHint}</p>
       <div class="show">${picture('mac-hero', t.heroAlt, true, lang)}</div>
     </section>
     ${homeTour(c)}
@@ -215,7 +216,7 @@ function releaseDetails(c) {
   const terminal = `<div class="term"><code data-command>${esc(command)}</code>
     <button type="button" class="btn sm ghost copy" data-copy data-success="${t.copied}" data-failure="${t.copyFailed}" hidden>${icon('copy')}<span>${t.copy}</span></button></div>`;
   const zipHref = releaseZip(info);
-  const zip = zipHref ? `<div class="install-download"><div class="acts">${buttonLink(zipHref, t.download, 'download')}</div><p>${t.directZip}</p></div>` : '';
+  const zip = zipHref ? `<div class="install-download"><div class="acts">${buttonLink(zipHref, t.download, 'download')}</div><p>${t.directZip}</p><p class="caption">${t.firstOpen}</p></div>` : '';
   const script = `<a class="textlink" href="${t.scriptHref}" download="install.sh">${t.scriptFile}${icon('download')}</a>`;
   return metadata + zip + `<details class="fold install-terminal"><summary>${t.terminalInstall}</summary><div class="in">
     <p>${t.instructions}</p>${terminal}<p>${script}</p>
