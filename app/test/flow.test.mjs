@@ -607,9 +607,9 @@ test('기준 문서 답 읽기: 형식에 맞지 않으면 최상위 글 조각�
   // 답 글이 조각에 그대로 남아 있어도(끝에 다른 조각이 붙음) 두 번 잇지 않음
   const kept = parseBriefAnswer(tail, [...parts, { id: 't2', kind: 'text', text: tail }]);
   assert.equal(kept.text, FORMAT);
-  // 표지가 있는 첫 조각부터 마지막 조각까지만 이어요(앞 설명은 빼고, 그 사이의 글은 그대로)
+  // 표지가 있는 조각(과 JSON 블록 조각)만 이어요: 앞 설명도, 사이에 낀 표지 없는 글도 빼요
   const split = parseBriefAnswer('Done.', [{ id: 'a', kind: 'text', text: '먼저 살펴볼게요.' }, { id: 'b', kind: 'text', text: '[요구사항]\n- A' }, { id: 'c', kind: 'text', text: '- B(이어서)' }, { id: 'd', kind: 'text', text: '[빈칸]\n- C' }]);
-  assert.deepEqual([split.brief.ok, split.text], [true, '[요구사항]\n- A\n\n- B(이어서)\n\n[빈칸]\n- C']);
+  assert.deepEqual([split.brief.ok, split.text], [true, '[요구사항]\n- A\n\n[빈칸]\n- C']);
   // 이어 읽을 때는 [요구사항]이 비어 있으면 받지 않음: 표지 이름만 늘어놓은 설명 + 영어 제목 답
   const narration = parseBriefAnswer('### Requirements\n- allergens', [{ id: 'n', kind: 'text', text: '형식 표지:\n[요구사항]\n[빈칸]' }]);
   assert.equal(narration.brief.ok, false);
@@ -625,6 +625,10 @@ test('기준 문서 답 읽기: 형식에 맞지 않으면 최상위 글 조각�
   assert.equal(afterJson.text, `${FORMAT}\n\n${JSON_PART}`, 'JSON 뒤 맺음말은 빼요');
   assert.deepEqual(afterJson.brief.unreadLines, [], '맺음말이 못 읽은 것 줄이 되지 않음');
   assert.equal(takeJson(afterJson.text).json?.summary?.goal, '알레르기 표시');
+  // 표지 조각과 JSON 조각 사이의 맺음말도 빼요(표지·JSON 조각만 이음)
+  const between = parseBriefAnswer('Done.', [{ id: 't1', kind: 'text', text: FORMAT }, { id: 't2', kind: 'text', text: 'Done, that is all.' }, { id: 't3', kind: 'text', text: JSON_PART }]);
+  assert.equal(between.text, `${FORMAT}\n\n${JSON_PART}`);
+  assert.deepEqual(between.brief.unreadLines, [], '사이의 맺음말이 못 읽은 것 줄이 되지 않음');
   // 형식에 맞는 답은 그대로(조각을 보지 않음)
   const direct = parseBriefAnswer(FORMAT, [{ id: 't0', kind: 'text', text: '먼저 살펴볼게요.' }]);
   assert.deepEqual([direct.brief.ok, direct.text], [true, FORMAT]);
