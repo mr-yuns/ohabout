@@ -25,9 +25,12 @@ const DECISION_RES = [...DECISION_LABELS.ko, ...DECISION_LABELS.en]
   .map((l) => new RegExp(`^${esc(l.trim()).replace(/\\\{\w+\\\}/g, '\\d+')}(\\s.*)?$`, 'i'));
 export const isDecisionName = (name) => typeof name === 'string' && DECISION_RES.some((re) => re.test(name.trim()));
 
-// Scrub anything that looks like an email address or a token before text leaves this module.
-export function scrub(text) {
-  return String(text ?? '')
+// Scrub anything that looks like an email address or a token before text leaves this module. secrets: the run's known secret values
+// (the passwords a persona typed; the runner keeps them in memory only) are replaced too, longest first.
+export function scrub(text, secrets = []) {
+  let s = String(text ?? '');
+  for (const v of [...new Set(secrets)].filter((x) => typeof x === 'string' && x).sort((a, b) => b.length - a.length)) s = s.split(v).join('<secret>');
+  return s
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/g, '<email>')
     .replace(/\b(sk|pk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,}/g, '<secret>')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{12,}/g, 'Bearer <secret>');
@@ -156,6 +159,7 @@ export function metrics(outDir) {
     firstProposalSec,
     stagesDone: result?.stagesDone ?? null,
     stagesTotal: result?.stagesTotal ?? null,
+    flowComplete: result ? result.flowComplete === true : null, // every stage of the channel done (result.json); a finished run can stop short
     perPlatform,
     perPerson,
     missing: run.missing,

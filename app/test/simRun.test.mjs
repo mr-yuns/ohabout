@@ -2,14 +2,16 @@
 // The real-window run lives in test/sim/run.test.mjs (outside npm test).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   parseArgs, twistDue, updateTwists, dueTwistsFor, carryTwists, shouldStep, applyStep, stateLine, cardsOf,
   checkPlatform, buildResult, isolateConfig, writeMaterials, approvedCards, personaView, emailsFor, hooksConfirmed,
   stageOf, newPeople, fileName, parentSessionEnv, DEAD_END_STREAK, ISOLATE_SERVER,
+  noteKey, stepBudgetHit, limitsOf, modelTimeout, LIMIT_DEFAULTS, LOGIN_CHECKS, appSaysSignedOut, hideSecrets, redactStep, SECRET, trimEvents, isApproveName,
 } from '../scripts/sim/run.mjs';
+import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 import { saveCheckpoint, loadCheckpoint, CHECKPOINT_FILE } from '../scripts/sim/checkpoint.mjs';
 import { SIM_ISOLATION_LOG } from '../electron/simHooks.mjs';
 
@@ -78,6 +80,57 @@ test('shouldStep: a changed screen, a pending twist, or a long wait gets a step;
   assert.equal(shouldStep({ ...p, done: 'satisfied' }, { key: 'k2', now: 1001, waitMs: 1, twists: [{}] }), false);
   assert.equal(shouldStep({ ...p, deadEnd: true }, { key: 'k2', now: 1001, waitMs: 1, twists: [{}] }), false);
   assert.equal(shouldStep({ lastKey: null, lastStepAt: 0 }, { key: 'k1', now: 5, waitMs: 60e3, twists: [] }), true, 'first look');
+  assert.equal(shouldStep({ ...p, stopped: 'budget' }, { key: 'k2', now: 1001, waitMs: 1, twists: [{}] }), false, 'out of steps');
+});
+
+test('shouldStep waits for a settled screen (limits.settleMs) unless the person has waited waitMs since their last step', () => {
+  const p = { lastKey: 'k1', lastStepAt: 1000, seenKey: null, keySince: null };
+  noteKey(p, 'k2', 2000);
+  assert.deepEqual([p.seenKey, p.keySince], ['k2', 2000]);
+  noteKey(p, 'k2', 2500);
+  assert.equal(p.keySince, 2000, 'the same key keeps its start');
+  assert.equal(shouldStep(p, { key: 'k2', now: 2500, waitMs: 60e3, settleMs: 3000 }), false, 'still changing (an answer streaming)');
+  assert.equal(shouldStep(p, { key: 'k2', now: 5000, waitMs: 60e3, settleMs: 3000 }), true, 'settled for 3 s');
+  noteKey(p, 'k3', 5100);
+  assert.equal(shouldStep(p, { key: 'k3', now: 5200, waitMs: 60e3, twists: [{}], settleMs: 3000 }), false, 'a twist also waits for a settled screen');
+  assert.equal(shouldStep(p, { key: 'k3', now: 61001, waitMs: 60e3, settleMs: 3000 }), true, 'waited long enough: a moving screen gets a step anyway');
+  const fresh = { lastKey: null, lastStepAt: 0 };
+  noteKey(fresh, 'k1', 100);
+  assert.equal(shouldStep(fresh, { key: 'k1', now: 200, waitMs: 60, settleMs: 3000 }), false, 'the first step waits to settle too');
+});
+
+test('limits: settleMs, maxSteps and maxModelCalls default (3000, 80, 600); a person stops at maxSteps; a model call never outlives the run', () => {
+  assert.deepEqual(LIMIT_DEFAULTS, { settleMs: 3000, maxSteps: 80, maxModelCalls: 600 });
+  assert.deepEqual(limitsOf({ limits: { minutes: 30 } }), { minutes: 30, settleMs: 3000, maxSteps: 80, maxModelCalls: 600 });
+  assert.deepEqual(limitsOf({ limits: { minutes: 5, settleMs: 200, maxSteps: 3, maxModelCalls: 9 } }), { minutes: 5, settleMs: 200, maxSteps: 3, maxModelCalls: 9 });
+  assert.equal(limitsOf({ limits: { minutes: 5, maxSteps: -1 } }).maxSteps, 80, 'a bad value falls back to the default');
+  assert.equal(stepBudgetHit({ step: 79 }, { maxSteps: 80 }), false);
+  assert.equal(stepBudgetHit({ step: 80 }, { maxSteps: 80 }), true);
+  assert.equal(stepBudgetHit({ step: 999 }, { maxSteps: 0 }), false, '0 = no cap');
+  assert.equal(modelTimeout(90e3), 90e3);
+  assert.equal(modelTimeout(10 * 60e3), 300e3, 'never more than the model default');
+  assert.equal(modelTimeout(-5), 5e3, 'a floor so a last call can still answer');
+});
+
+test('secrets: a fill into a secret field is written as (secret) and its value hidden everywhere; the real value stays in memory', () => {
+  const screen = { controls: [{ ref: 1, role: 'textbox', name: 'Email' }, { ref: 2, role: 'textbox', name: 'Password', secret: true }] };
+  const secrets = new Set();
+  const pw = 'Hunter-2-pass';
+  const res = { action: { type: 'fill', ref: 2, text: pw }, why: `I typed ${pw} as my password`, mood: 4, note: `remember ${pw}` };
+  const safe = redactStep(res, screen, secrets);
+  assert.deepEqual(safe.action, { type: 'fill', ref: 2, text: SECRET });
+  assert.equal(safe.why, `I typed ${SECRET} as my password`);
+  assert.equal(safe.note, `remember ${SECRET}`);
+  assert.deepEqual([...secrets], [pw]);
+  assert.equal(res.action.text, pw, 'the original (memory) is untouched');
+  const plain = redactStep({ action: { type: 'fill', ref: 1, text: 'mina@example.com' }, why: '', mood: 4 }, screen, secrets);
+  assert.equal(plain.action.text, 'mina@example.com', 'other fields are kept');
+  const sent = redactStep({ action: { type: 'send', text: `my password is ${pw}` }, why: '', mood: 2 }, screen, secrets);
+  assert.equal(sent.action.text, `my password is ${SECRET}`, 'a secret sent in chat is hidden too');
+  const missed = redactStep({ action: { type: 'wait' }, invalidRef: true, chosen: { type: 'fill', ref: 9, text: 'other-pass' }, why: '', mood: 3 }, screen, new Set());
+  assert.equal(missed.chosen.text, SECRET, 'a missed fill on a screen with a secret field is hidden');
+  assert.deepEqual(hideSecrets({ a: [`x${pw}y`, 3], b: { c: pw } }, secrets), { a: [`x${SECRET}y`, 3], b: { c: SECRET } });
+  assert.deepEqual(hideSecrets({ a: 'abc' }, new Set(['ab'])), { a: 'abc' }, 'too short to hide everywhere');
 });
 
 test('applyStep keeps history as {action, chosen?, result, invalidRef?, badRefs?}; three invalid refs in a row end that person as a dead end', () => {
@@ -142,7 +195,10 @@ test('checkPlatform: a missing platform stays unverified with a reason and is ne
   const deps = (over = {}) => ({ locate: async () => '/bin/x', login: async () => 'logged-in', mcpProblems: () => [], ...over });
   assert.deepEqual(await checkPlatform('goose', deps({ locate: async () => null })), { ok: false, platform: 'goose', reason: 'not installed on this Mac' });
   assert.deepEqual(await checkPlatform('claude', deps({ login: async () => 'needed' })), { ok: false, platform: 'claude', reason: 'not logged in' });
-  assert.deepEqual(await checkPlatform('claude', deps({ login: async () => 'unknown' })), { ok: false, platform: 'claude', reason: 'login status unknown' });
+  assert.deepEqual(await checkPlatform('claude', deps({ login: async () => 'unknown' })), { ok: false, platform: 'claude', reason: 'login check gave no answer (unknown)' });
+  assert.deepEqual(await checkPlatform('gemini', deps({ login: async () => 'at-run' })), { ok: true, platform: 'gemini', login: 'at-run' }, 'the app reports sign-in during the run');
+  assert.deepEqual(await checkPlatform('amp', deps()), { ok: false, platform: 'amp', reason: 'not a chat platform' }, 'terminal platforms have no chat');
+  assert.deepEqual(await checkPlatform('nope', deps()), { ok: false, platform: 'nope', reason: 'not a chat platform' });
   assert.deepEqual(await checkPlatform('cursor', deps({ mcpProblems: () => ['~/.cursor/mcp.json (2 MCP servers)'] })), { ok: false, platform: 'cursor', reason: 'isolation preflight failed: ~/.cursor/mcp.json (2 MCP servers)' });
   let seen = null;
   assert.deepEqual(await checkPlatform('grok', deps({ mcpProblems: (id, o) => { seen = o; return ['~/.grok/AGENTS.md (personal instructions)']; } }), { cwd: '/w/p1' }),
@@ -150,9 +206,9 @@ test('checkPlatform: a missing platform stays unverified with a reason and is ne
   assert.deepEqual(seen, { cwd: '/w/p1' }, 'the person\'s work folder is checked too');
   // claude and codex are isolated by the app hooks, not by a file check
   let asked = false;
-  assert.deepEqual(await checkPlatform('codex', deps({ mcpProblems: () => { asked = true; return ['x']; } })), { ok: true, platform: 'codex' });
+  assert.deepEqual(await checkPlatform('codex', deps({ mcpProblems: () => { asked = true; return ['x']; } })), { ok: true, platform: 'codex', login: 'checked' });
   assert.equal(asked, false);
-  assert.deepEqual(await checkPlatform('kiro', deps()), { ok: true, platform: 'kiro' });
+  assert.deepEqual(await checkPlatform('kiro', deps()), { ok: true, platform: 'kiro', login: 'checked' });
   // a check that throws fails closed
   assert.deepEqual(await checkPlatform('claude', deps({ login: async () => { throw new Error('boom'); } })), { ok: false, platform: 'claude', reason: 'check failed: boom' });
 });
@@ -162,6 +218,30 @@ test('hooksConfirmed: a window counts as isolated only when its main.log has the
   assert.equal(hooksConfirmed('a\nb\n'), false);
   assert.equal(hooksConfirmed(''), false);
   assert.equal(hooksConfirmed(`quoted: "[sim] ${SIM_ISOLATION_LOG}" later`), false, 'only the app\'s own line');
+});
+
+test('hooksConfirmed: a marker an earlier window wrote to the same profile log (before this window opened) does not count', () => {
+  const old = Buffer.from(`2026-12-08T00:00:00Z INFO  [sim] ${SIM_ISOLATION_LOG}\napp quit\n`);
+  assert.equal(hooksConfirmed(old, 0), true);
+  assert.equal(hooksConfirmed(old, old.length), false, 'resumed profile: only the old marker');
+  const now = Buffer.concat([old, Buffer.from('starting\n')]);
+  assert.equal(hooksConfirmed(now, old.length), false, 'new lines without the marker');
+  const marked = Buffer.concat([now, Buffer.from(`2026-12-08T01:00:00Z INFO  [sim] ${SIM_ISOLATION_LOG}\n`)]);
+  assert.equal(hooksConfirmed(marked, old.length), true, 'the new window wrote it');
+  assert.equal(hooksConfirmed(Buffer.from(`x INFO  [sim] ${SIM_ISOLATION_LOG}\n`), 10_000), true, 'a rotated (shorter) log is read whole');
+});
+
+test('login checks: one entry per chat platform (data, no name branches); the app\'s signed-out report ends a person', () => {
+  assert.deepEqual(Object.keys(LOGIN_CHECKS).sort(), [...CHAT_PLATFORM_IDS].sort());
+  for (const [id, c] of Object.entries(LOGIN_CHECKS)) {
+    assert.ok(['app', 'cli', 'at-run'].includes(c.by), id);
+    if (c.by === 'cli') assert.ok(Array.isArray(c.args) && c.yes instanceof RegExp && c.no instanceof RegExp, id);
+  }
+  assert.equal(LOGIN_CHECKS.claude.by, 'app');
+  assert.equal(LOGIN_CHECKS.codex.by, 'app');
+  assert.equal(appSaysSignedOut({ grok: { available: true, login: 'needed' } }, 'grok'), true);
+  assert.equal(appSaysSignedOut({ grok: { available: true, login: 'local' } }, 'grok'), false);
+  assert.equal(appSaysSignedOut(null, 'grok'), false);
 });
 
 test('isolate config: one fake intranet server under a prefixed name, run with this node on the materials folder', () => {
@@ -192,19 +272,48 @@ test('writeMaterials: pages in the intranet format, readable links under docs/<h
     assert.ok(existsSync(join(dir, 'files', 'evil.txt')), 'path parts are dropped');
     assert.ok(existsSync(join(dir, 'files', 'b.txt')));
     assert.ok(!existsSync(join(dir, '..', 'evil.txt')));
-    assert.deepEqual(m, { pages: join(dir, 'pages'), docs: join(dir, 'docs'), files: join(dir, 'files') });
+    assert.deepEqual(m, { pages: join(dir, 'pages'), docs: join(dir, 'docs'), files: join(dir, 'files'), skipped: [] });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('approvedCards: approvals the persona answered with anything but decline/close are recorded with the tool name', () => {
+test('writeMaterials: a link with bad %-encoding or an unsafe host is skipped with a reason; nothing is written outside docs/', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-run-mat2-'));
+  try {
+    const s = scenario({ materials: { pages: [
+      { id: 'bad', title: 'Bad', url: 'https://wiki.example.test/%E0%A4%A', body: 'x' },
+      { id: 'up', title: 'Up', url: 'https://wiki.example.test/a/%2E%2E/%2E%2E/%2E%2E/escape', body: 'y' },
+      { id: 'sl', title: 'Slash', url: 'https://wiki.example.test/a%2F..%2F..%2Fb', body: 'z' },
+      { id: 'dots', title: 'Dots', url: 'https://../x', body: 'd' },
+      { id: 'dots2', title: 'Dots2', url: 'https://a..b/x', body: 'd' },
+      { id: 'ok', title: 'Ok', url: 'https://wiki.example.test/fine', body: 'w' },
+    ], files: [] } });
+    const m = writeMaterials(join(dir, 'm'), s);
+    assert.deepEqual(m.skipped, [
+      { page: 'Bad', url: 'https://wiki.example.test/%E0%A4%A', reason: 'bad %-encoding in the link path' },
+      { page: 'Dots', url: 'https://../x', reason: 'unsafe host name' },
+      { page: 'Dots2', url: 'https://a..b/x', reason: 'unsafe host name' },
+    ]);
+    assert.ok(existsSync(join(dir, 'm', 'pages', 'bad.md')), 'the page itself is still in the intranet');
+    assert.ok(existsSync(join(dir, 'm', 'docs', 'wiki.example.test', 'fine')));
+    assert.ok(existsSync(join(dir, 'm', 'docs', 'wiki.example.test', 'escape')), 'the URL parser resolves encoded dot parts inside the host folder');
+    assert.ok(existsSync(join(dir, 'm', 'docs', 'wiki.example.test', 'a', 'b')), 'encoded separators are split, then dot parts dropped');
+    assert.deepEqual(readdirSync(dir), ['m']);
+    assert.deepEqual(readdirSync(join(dir, 'm', 'docs')), ['wiki.example.test']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('approvedCards: only the person\'s own working click on an approve control (dialog or inline card) records the cards it answered', () => {
   const before = [{ id: 1, tool: 'mcp__sim_intranet__get_page', server: 'sim_intranet' }, { id: 2, tool: 'Bash' }];
   const after = [{ id: 2, tool: 'Bash' }];
-  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '허용' }), [{ id: 1, tool: 'mcp__sim_intranet__get_page', server: 'sim_intranet' }]);
-  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '거절' }), [], 'decline');
-  assert.deepEqual(approvedCards(before, after, { type: 'click', name: 'Decline' }), []);
-  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '닫기' }), [], 'close');
-  assert.deepEqual(approvedCards(before, after, { type: 'wait' }), [], 'gone without a click (timed out) is not an approval');
-  assert.deepEqual(approvedCards(before, before, { type: 'click', name: '허용' }), []);
+  const ok = { ok: true };
+  for (const name of ['허용', '한 번 허용', 'Allow', 'Allow once']) assert.ok(isApproveName(name), name);
+  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '한 번 허용' }, ok), [{ id: 1, tool: 'mcp__sim_intranet__get_page', server: 'sim_intranet' }]);
+  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '거절' }, ok), [], 'decline');
+  assert.deepEqual(approvedCards(before, after, { type: 'click', name: 'Decline' }, ok), []);
+  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '채널 목록' }, ok), [], 'a card gone after some other click is not an approval');
+  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '허용' }, { ok: false, error: 'disabled' }), [], 'the click did not work');
+  assert.deepEqual(approvedCards(before, after, { type: 'wait' }, ok), [], 'gone without a click (timed out) is not an approval');
+  assert.deepEqual(approvedCards(before, before, { type: 'click', name: '허용' }, ok), []);
 });
 
 test('people: made-up work emails (unique), the first verified person sets the app up; the persona learns only facts a person would know', () => {
@@ -222,8 +331,9 @@ test('people: made-up work emails (unique), the first verified person sets the a
   assert.deepEqual(Object.keys(ppl), ['Mina Park', 'Mina Park2', '김민수']);
   assert.deepEqual({ ...ppl['Mina Park'], history: undefined }, {
     index: 0, platform: 'claude', appLang: 'ko', email: 'mina.park@example.com', profile: join('/r', 'p1'), work: join('/r', 'work', 'p1'),
-    verified: null, reason: '', step: 0, history: undefined, done: null, deadEnd: false, lastMood: null, lastKey: null, lastStepAt: 0,
-    invalidStreak: 0, shots: 0, humanRetryBrief: 0, briefRuns: [], lastSig: null, lastCards: null, lastLogKey: '', finalText: '',
+    verified: null, reason: '', login: null, step: 0, history: undefined, done: null, deadEnd: false, stopped: null, lastMood: null, lastKey: null, lastStepAt: 0,
+    seenKey: null, keySince: null, invalidStreak: 0, shots: 0, humanRetryBrief: 0, briefRuns: [], lastSig: null, lastCards: null, lastLogKey: '', finalText: '',
+    viewLogged: false,
   });
   assert.equal(fileName('a/b\0c'), 'a_b_c');
   assert.equal(fileName('Mina Park'), 'Mina Park');
@@ -244,11 +354,28 @@ test('buildResult follows the output contract', () => {
       { name: 'Leo Kim', platform: 'goose', appLang: 'en', steps: 0, done: null, lastMood: null },
     ],
     unverified: [{ person: 'Leo Kim', platform: 'goose', reason: 'not installed on this Mac' }],
-    stagesTotal: 2, stagesDone: 1,
+    stagesTotal: 2, stagesDone: 1, flowComplete: false, modelCalls: 0,
   });
+  cp.stagesDone = 2; cp.modelCalls = 7;
+  cp.people['Mina Park'].stopped = 'budget'; cp.people['Mina Park'].login = 'at-run';
+  const r = buildResult(cp, { status: 'finished', endedAt: 'x' });
+  assert.equal(r.flowComplete, true, 'every stage done');
+  assert.equal(r.modelCalls, 7);
+  assert.deepEqual(r.people[0], { name: 'Mina Park', platform: 'claude', appLang: 'ko', steps: 4, done: 'satisfied', lastMood: 4, stopped: 'budget', login: 'at-run' });
+  assert.equal(buildResult({ ...cp, stagesTotal: 0, stagesDone: 0 }, { status: 'finished', endedAt: 'x' }).flowComplete, false, 'no stages known is not complete');
 });
 
-test('checkpoint: saved atomically after every round and loaded back with the same history; nothing saved → null', () => {
+test('resume: events written after the last checkpoint (steps it does not have) are dropped; runner events stay', () => {
+  const lines = [
+    { t: '1', person: null, kind: 'start' }, { t: '2', person: 'A', step: 1 }, { t: '3', person: 'B', step: 1 }, { t: '4', person: 'A', step: 2 },
+    { t: '5', person: null, kind: 'approval', detail: {} }, { t: '6', person: 'A', step: 3 },
+  ].map((e) => JSON.stringify(e)).join('\n') + '\n{torn';
+  const kept = trimEvents(lines, { A: { step: 2 }, B: { step: 1 } }).trim().split('\n').map((l) => JSON.parse(l).t);
+  assert.deepEqual(kept, ['1', '2', '3', '4', '5']);
+  assert.equal(trimEvents('', {}), '');
+});
+
+test('checkpoint: saved atomically after every step and loaded back with the same history; nothing saved → null', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sim-run-cp-'));
   try {
     assert.equal(loadCheckpoint(dir), null);

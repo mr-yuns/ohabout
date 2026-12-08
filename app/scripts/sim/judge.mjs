@@ -19,22 +19,30 @@ function finalScreens(outDir, people) {
 
 function eventLines(events) {
   return events.map((e) => {
-    if (e.kind) return `[${e.kind}] ${e.detail ?? ''}`.slice(0, EVENT_NOTE_MAX);
+    if (e.kind === 'persona_view') return null; // given whole in the scenario below
+    if (e.kind) return `[${e.kind}] ${typeof e.detail === 'string' ? e.detail : JSON.stringify(e.detail ?? '')}`.slice(0, EVENT_NOTE_MAX);
     const a = e.action?.type ? `${e.action.type}${e.action.name ? ` "${e.action.name}"` : ''}` : '-';
     const bits = [`${e.person}#${e.step}`, a, e.result?.ok === false ? `FAILED:${e.result.error ?? ''}` : '', `mood=${e.mood}`, e.done ? `done=${e.done}` : '', e.invalidRef ? 'invalid-ref' : '', e.twist ? `twist=${e.twist.kind ?? ''}` : '', `why: ${e.why ?? ''}`, e.note ? `note: ${e.note}` : ''];
     return bits.filter(Boolean).join(' | ').slice(0, EVENT_NOTE_MAX * 2);
-  }).join('\n');
+  }).filter((x) => x != null).join('\n');
 }
 
-export function buildPrompt(outDir, scenario, met) {
+// The goal text each persona was shown (runner 'persona_view' events): the judge reads the same words, not the scenario's shorter goal.
+export function shownScenario(scenario, events) {
+  const views = new Map((events || []).filter((e) => e.kind === 'persona_view' && e.detail?.person).map((e) => [e.detail.person, e.detail.goal]));
+  if (!scenario || !views.size) return scenario;
+  return { ...scenario, people: (scenario.people || []).map((p) => (views.has(p.name) ? { ...p, goal: views.get(p.name) } : p)) };
+}
+
+export function buildPrompt(outDir, scenario, met, { secrets = [] } = {}) {
   const run = loadRun(outDir);
   const people = (scenario?.people || run.result?.people || []).map((p) => p.name);
   const view = { ...met }; delete view.perPerson;
   return scrub(readFileSync(PROMPT, 'utf8')
-    .replace('{{scenario}}', () => JSON.stringify(scenario ?? run.scenario ?? {}, null, 1))
+    .replace('{{scenario}}', () => JSON.stringify(shownScenario(scenario ?? run.scenario ?? {}, run.events), null, 1))
     .replace('{{events}}', () => eventLines(run.events))
     .replace('{{metrics}}', () => JSON.stringify({ ...view, perPerson: met.perPerson }, null, 1))
-    .replace('{{finalScreens}}', () => finalScreens(outDir, people)));
+    .replace('{{finalScreens}}', () => finalScreens(outDir, people)), secrets);
 }
 
 export function parseJudge(text) {
@@ -74,8 +82,8 @@ async function ask(call, prompt, model) {
   return parseJudge(text);
 }
 
-export async function judge(outDir, scenario, { model = 'fable', callModel = defaultCallModel } = {}) {
-  const prompt = buildPrompt(outDir, scenario, computeMetrics(outDir));
+export async function judge(outDir, scenario, { model = 'fable', callModel = defaultCallModel, secrets = [] } = {}) {
+  const prompt = buildPrompt(outDir, scenario, computeMetrics(outDir), { secrets });
   let first;
   try { first = await ask(callModel, prompt, model); } catch (e) { return { people: [], findings: [], wrongPerson: [], error: 'judge-failed', detail: scrub(e.message) }; }
   if (!first) return { people: [], findings: [], error: 'judge-unparsable' };

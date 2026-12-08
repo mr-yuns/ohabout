@@ -5,7 +5,7 @@
 // case uses the real check with a platform that has no CLI on this Mac.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -25,7 +25,7 @@ const scenario = (over = {}) => ({
   channel: { title: CHANNEL, purpose: 'Show allergens next to each dish.', guide: '# Lunch\n- Build: add allergens.\n- Review: check every dish.', links: [], stages: [{ label: 'Build', roles: ['dev'] }, { label: 'Review', roles: ['QA'] }] },
   materials: { pages: [{ id: 'menu', title: 'Menu policy', url: 'https://wiki.example.test/menu', body: 'Allergens must be listed.' }], files: [{ name: 'menu.json', description: 'five days of dishes' }] },
   twists: [{ at: 'after-minutes:0', who: 'Mina Park', kind: 'away', content: 'You have a meeting soon.' }],
-  size: 'simple', mode: 'together', limits: { minutes: 4 }, ...over,
+  size: 'simple', mode: 'together', limits: { minutes: 4, settleMs: 300 }, ...over, // a short settle wait keeps this check quick
 });
 
 // A scripted person, chosen only by what is on screen (so a resumed window on another screen still goes on): a field that still needs its text
@@ -91,6 +91,10 @@ const okCheck = async (platform) => ({ ok: true, platform });
 const FAKE_AI = join(dir, 'fake-ai.mjs');
 writeFileSync(FAKE_AI, "export async function run() { throw new Error('fake AI: no answer in this check'); }\n");
 const events = (out) => readFileSync(join(out, 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+// Every file under the run folder (records, checkpoint, server db, app profiles, logs, shots), searched for the password bytes.
+const filesUnder = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(join(d, e.name)) : e.isFile() ? [join(d, e.name)] : []));
+const holding = (out, secret) => filesUnder(out).filter((f) => statSync(f).size < 256 * 1024 * 1024 && readFileSync(f).includes(Buffer.from(secret)));
+const aliveOf = (pids) => pids.filter((pid) => { try { process.kill(pid, 0); return true; } catch { return false; } });
 const noElectronLeft = (out) => {
   let ps = '';
   // -E adds each process's environment: the app windows carry ROOM_USER_DATA=<out>/run/p<n>
@@ -103,18 +107,26 @@ test('two people, two stages: the scripted personas sign up and make the channel
   writeFileSync(file, JSON.stringify(scenario()));
   const out = join(dir, 'out');
   const { fake, seen } = scripted(scripts);
-  const opts = { scenario: file, out, personaStep: fake, platformCheck: okCheck, fakeAi: FAKE_AI, waitMs: 4000, idleMs: 500, onLog: () => {} };
+  const stoppedPids = [];
+  const opts = { scenario: file, out, personaStep: fake, platformCheck: okCheck, fakeAi: FAKE_AI, waitMs: 4000, idleMs: 500, onLog: () => {}, onStopped: (pids) => stoppedPids.push(...pids) };
 
   // First leg: stop after 6 rounds (like an interruption). Interrupted runs never count as finished.
   const first = await runScenario({ ...opts, stopAfterRounds: 6 });
   assert.equal(first.status, 'aborted');
   assert.ok(noElectronLeft(out), 'windows closed after the first leg');
+  assert.ok(stoppedPids.length > 2, 'the window process trees were collected');
+  assert.deepEqual(aliveOf(stoppedPids), [], 'no window, helper or child process left after the first leg');
   const cp = loadCheckpoint(out);
   assert.equal(cp.status, 'aborted');
+  assert.equal(cp.setupBy, 'Mina Park', 'who sets the app up is pinned for the resume');
   const stepsBefore = cp.people['Mina Park'].step;
   assert.ok(stepsBefore >= 1, 'steps were taken before the interruption');
   assert.equal(cp.people['Mina Park'].history.length, stepsBefore);
   assert.ok(existsSync(cp.dbPath), 'the server db stays for the resume');
+  const historyBefore = structuredClone(cp.people['Mina Park'].history);
+  const eventsBefore = events(out).filter((e) => e.person === 'Mina Park');
+  // A step written to events.jsonl just before the interruption but not in the checkpoint: the resume drops it and takes the step again.
+  appendFileSync(join(out, 'events.jsonl'), `${JSON.stringify({ t: new Date().toISOString(), person: 'Mina Park', step: stepsBefore + 1, action: { type: 'wait' }, result: { ok: true }, mood: 3, why: 'torn step' })}\n`);
 
   // Resume: same people, same history, same profiles; runs until both are done.
   const r = await runScenario({ ...opts, resume: true });
@@ -123,7 +135,22 @@ test('two people, two stages: the scripted personas sign up and make the channel
   assert.ok(resumed.includes(stepsBefore), 'the first resumed step got the saved history');
   const ev = events(out);
   const mina = ev.filter((e) => e.person === 'Mina Park');
-  assert.deepEqual(mina.map((e) => e.step), mina.map((_, i) => i + 1), 'step counters continue across the resume');
+  assert.deepEqual(mina.map((e) => e.step), mina.map((_, i) => i + 1), 'step counters continue across the resume, each step once');
+  assert.ok(!mina.some((e) => e.why === 'torn step'), 'the step past the checkpoint was dropped');
+  assert.deepEqual(mina.slice(0, stepsBefore), eventsBefore, 'the steps before the interruption are kept as they were');
+  const cpAfter = loadCheckpoint(out);
+  assert.deepEqual(cpAfter.people['Mina Park'].history.slice(0, stepsBefore), historyBefore, 'the resumed history starts with the same entries');
+  assert.equal(cpAfter.people['Mina Park'].history.length, cpAfter.people['Mina Park'].step);
+  // Secrets: the password the personas typed is in no file under the run folder; its fills read (secret).
+  assert.deepEqual(holding(out, PASSWORD), [], 'the password is on disk nowhere');
+  const pwFills = ev.filter((e) => e.action?.type === 'fill' && e.action.tag === 'password');
+  assert.ok(pwFills.length >= 2 && pwFills.every((e) => e.action.text === '(secret)'), JSON.stringify(pwFills.map((e) => e.action)));
+  assert.ok(ev.some((e) => e.action?.type === 'fill' && e.action.tag === 'email' && e.action.text === 'mina.park@example.com'), 'other fills are kept');
+  // The goal each persona was shown is recorded once (for the judge), even across the resume.
+  const views = ev.filter((e) => e.kind === 'persona_view');
+  assert.deepEqual(views.map((e) => e.detail.person), ['Mina Park', 'Leo Kim']);
+  assert.match(views[0].detail.goal, /^Show allergens on the lunch page\.\n.*you set it up/s);
+  assert.equal(r.flowComplete, false, 'everyone stopped, but the channel\'s stages were not done');
   assert.equal(ev.filter((e) => e.kind === 'start').length, 2);
   assert.deepEqual(ev.filter((e) => e.kind === 'end').map((e) => e.detail.status), ['aborted', 'finished']);
   assert.ok(ev.some((e) => e.kind === 'twist-due' && e.detail.who === 'Mina Park'));
@@ -151,6 +178,7 @@ test('two people, two stages: the scripted personas sign up and make the channel
   assert.ok(existsSync(join(out, 'materials', 'pages', 'menu.md')));
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'materials', 'isolate.json'), 'utf8')).mcpServers.sim_intranet.args.slice(-1), [join(out, 'materials')]);
   assert.ok(noElectronLeft(out), 'no window left running');
+  assert.deepEqual(aliveOf(stoppedPids), [], 'no window, helper or child process left');
   await assert.rejects(runScenario({ ...opts, resume: true }), /already ended/, 'a finished run is not resumed');
 }, { timeout: 280000 });
 

@@ -10,12 +10,15 @@ export function findRuns(runDir) {
   return readdirSync(runDir).sort().map((n) => join(runDir, n)).filter((d) => statSync(d).isDirectory() && isRun(d));
 }
 
-// Pass rule: no dead ends, no repeated research, no wrong person, no errors, everyone satisfied >= 4, every outcome met.
+// Pass rule: the flow went to its end (every stage done), no dead ends, no repeated research, no wrong person, no errors, everyone satisfied >= 4,
+// every outcome met. A run that ended 'finished' because everyone stopped is not a pass unless result.flowComplete is true.
+export const NOT_COMPLETE = '흐름을 끝까지 가지 않았어요';
 export function verdictOf(met, j, result, scenario) {
   const reasons = [];
   if (!j || j.error) reasons.push('판정 AI 답을 읽지 못했어요');
   if (!result) reasons.push('result.json 이 없어요');
   else if (result.status !== 'finished') reasons.push(`실행이 ${result.status || '상태 없음'} 로 끝났어요`);
+  if (result && result.flowComplete !== true) reasons.push(NOT_COMPLETE);
   const unv = result?.unverified || [];
   if (unv.length) reasons.push('일부 사람 검증 못 함');
   const skip = new Set(unv.map((u) => u.person));
@@ -42,7 +45,8 @@ const norm = (s) => String(s).toLowerCase().replace(/[\s.,·・'"‘’“”()\
 const cell = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\n+/g, ' ');
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
 
-export async function report(runDir, { judge = defaultJudge, model = 'fable', callModel, force = false } = {}) {
+// secrets: the run's known secret values (when the caller has them in memory), scrubbed from the judge prompt and the report.
+export async function report(runDir, { judge = defaultJudge, model = 'fable', callModel, force = false, secrets = [] } = {}) {
   const dirs = findRuns(runDir);
   const runs = [];
   for (const dir of dirs) {
@@ -53,7 +57,7 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
     if (!force && existsSync(jp)) { try { j = JSON.parse(readFileSync(jp, 'utf8')); } catch { j = null; } if (j?.error) j = null; }
     const unverifiedRun = run.result?.status === 'unverified';
     if (!j && !unverifiedRun && run.scenario) {
-      j = await judge(dir, run.scenario, { model, ...(callModel ? { callModel } : {}) });
+      j = await judge(dir, run.scenario, { model, secrets, ...(callModel ? { callModel } : {}) });
       writeFileSync(jp, JSON.stringify(j, null, 1));
     }
     met.wrongPerson = j?.error ? 0 : (j?.wrongPerson || []).length;
@@ -77,7 +81,7 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
   const L = [];
   L.push('# 흐름 시뮬레이터 보고서', '');
   L.push(`장면 ${byScene.size}개, 실행 ${runs.length}번을 봤어요. 통과 ${counts.통과}개, 실패 ${counts.실패}개, 흔들림 ${counts.흔들림}개, 검증 못 함 ${counts['검증 못 함']}개예요.`, '');
-  L.push('통과 기준은 막다른 길 0, 반복 조사 0, 엉뚱한 사람에게 간 요청 0, 오류 0, 모두 만족 4점 이상, 모두 목표를 이룬 것이에요. 실패한 장면은 한 번 더 돌린 결과와 함께 보고, 두 번의 결과가 다르면 "흔들림"으로 표시해요.', '');
+  L.push('통과 기준은 채널의 모든 단계를 끝낸 것, 막다른 길 0, 반복 조사 0, 엉뚱한 사람에게 간 요청 0, 오류 0, 모두 만족 4점 이상, 모두 목표를 이룬 것이에요. 실패한 장면은 한 번 더 돌린 결과와 함께 보고, 두 번의 결과가 다르면 "흔들림"으로 표시해요.', '');
 
   L.push('## 장면별 결과', '');
   const sceneRows = [];
@@ -137,7 +141,7 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
   const missing = runs.filter((r) => r.met.missing.length);
   if (missing.length) { L.push('## 빠진 기록', '', ...missing.map((r) => `- ${r.name}: ${r.met.missing.join(', ')}`), ''); }
 
-  const out = scrub(L.join('\n'));
+  const out = scrub(L.join('\n'), secrets);
   writeFileSync(join(runDir, 'report.md'), out);
   return { path: join(runDir, 'report.md'), text: out, scenes: Object.fromEntries([...byScene].map(([id, rs]) => [id, sceneVerdict(rs)])), counts };
 }

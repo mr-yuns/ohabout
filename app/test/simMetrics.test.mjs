@@ -26,6 +26,7 @@ test('metrics: 통과 장면은 모든 지표가 0이고 첫 제안 시간이 �
   assert.equal(m.wrongPerson, null, 'judge decides wrongPerson');
   assert.equal(m.firstProposalSec, 12);
   assert.equal(m.stagesDone, 2);
+  assert.equal(m.flowComplete, true);
   assert.deepEqual(m.missing, []);
   assert.deepEqual(Object.keys(m.perPlatform).sort(), ['claude', 'codex']);
 });
@@ -38,6 +39,7 @@ test('metrics: 끼어듦·반복 조사·막다른 길·오류를 정의대로 �
   assert.equal(m.errors, 1);
   assert.equal(m.firstProposalSec, null);
   assert.equal(m.stagesDone, 1);
+  assert.equal(m.flowComplete, false, 'result.json 에 flowComplete 가 없으면 끝까지 가지 않은 것');
   assert.equal(m.perPlatform.claude.interventions, 4);
   assert.equal(m.perPlatform.codex.interventions, 0);
 });
@@ -52,6 +54,7 @@ test('metrics: 기록이 빠진 중단 실행에서도 던지지 않고 빠진 �
   const m = metrics(join(FX, 'aborted-a'));
   assert.equal(m.errors, 0);
   assert.equal(m.stagesDone, null);
+  assert.equal(m.flowComplete, null);
   assert.ok(m.missing.includes('result.json') && m.missing.includes('scenario.json'));
   assert.doesNotThrow(() => metrics(join(FX, 'does-not-exist')));
 });
@@ -119,15 +122,23 @@ test('report: 판정이 깨지면 그 실행은 실패로 쓰고 이유를 밝�
 });
 
 // ---- verdict rules (review fixes)
-import { verdictOf } from '../scripts/sim/report.mjs';
+import { verdictOf, NOT_COMPLETE } from '../scripts/sim/report.mjs';
 import { writeFileSync, mkdirSync } from 'node:fs';
 const OKMET = { deadEnds: 0, repeatedResearch: 0, wrongPerson: 0, errors: 0 };
 const J = (extra = {}) => ({ people: [{ name: 'Mina', satisfaction: 5, outcomeMet: true, nextStepClear: true }, { name: 'Joe', satisfaction: 5, outcomeMet: true, nextStepClear: true }], ...extra });
-const RES = (extra = {}) => ({ status: 'finished', people: [{ name: 'Mina' }, { name: 'Joe' }], unverified: [], ...extra });
+const RES = (extra = {}) => ({ status: 'finished', people: [{ name: 'Mina' }, { name: 'Joe' }], unverified: [], flowComplete: true, ...extra });
 
 test('verdict: timeout, aborted, 빈 상태는 실패', () => {
   assert.equal(verdictOf(OKMET, J(), RES(), null).pass, true);
   for (const status of ['timeout', 'aborted', undefined, '']) assert.equal(verdictOf(OKMET, J(), RES({ status }), null).pass, false, String(status));
+});
+test('verdict: 모두 멈춰 finished 여도 흐름을 끝까지 가지 않았으면 통과가 아니다', () => {
+  for (const flowComplete of [false, undefined]) {
+    const v = verdictOf(OKMET, J(), RES({ flowComplete }), null);
+    assert.equal(v.pass, false, String(flowComplete));
+    assert.deepEqual(v.reasons, [NOT_COMPLETE]);
+  }
+  assert.equal(NOT_COMPLETE, '흐름을 끝까지 가지 않았어요');
 });
 test('verdict: 일부 검증 못 함이면 통과 못 함', () => {
   const v = verdictOf(OKMET, J(), RES({ unverified: [{ person: 'Ken', platform: 'gemini', reason: 'x' }] }), null);
@@ -192,4 +203,29 @@ test('judge: 두 번째 호출은 낮은 만족과 AND 한 목표·다음 단계
   const m = r.people[0];
   assert.equal(m.satisfaction, 3);
   assert.equal(m.outcomeMet, false);
+});
+
+// ---- fix round 1: secrets and the goal the persona saw
+import { scrub } from '../scripts/sim/metrics.mjs';
+import { buildPrompt, shownScenario } from '../scripts/sim/judge.mjs';
+test('scrub: 실행이 아는 비밀값(사람이 친 비밀번호)도 가린다', () => {
+  assert.equal(scrub('pw Sim-abc123 and mina@example.com', ['Sim-abc123']), 'pw <secret> and <email>');
+  assert.equal(scrub('nothing to hide', []), 'nothing to hide');
+  assert.equal(scrub('ab abc', ['abc', 'ab']), '<secret> <secret>', '긴 값부터');
+});
+test('judge: 페르소나가 본 목표(persona_view)를 그대로 판정에 준다; report 는 비밀값을 판정 프롬프트와 보고서에서 가린다', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-view-'));
+  cpSync(join(FX, 'pass-a'), dir, { recursive: true });
+  const ev = readFileSync(join(dir, 'events.jsonl'), 'utf8');
+  writeFileSync(join(dir, 'events.jsonl'), `${JSON.stringify({ t: '2026-01-01T00:00:00Z', person: null, kind: 'persona_view', detail: { person: 'Mina', goal: 'Shown goal for Mina with pw Sim-zz9911' } })}\n${ev}`);
+  const sc = JSON.parse(readFileSync(join(dir, 'scenario.json'), 'utf8'));
+  assert.equal(shownScenario(sc, [{ kind: 'persona_view', detail: { person: 'Mina', goal: 'G' } }]).people.find((p) => p.name === 'Mina').goal, 'G');
+  const prompt = buildPrompt(dir, sc, metrics(dir), { secrets: ['Sim-zz9911'] });
+  assert.match(prompt, /Shown goal for Mina with pw <secret>/);
+  assert.doesNotMatch(prompt, /Sim-zz9911/);
+  assert.doesNotMatch(prompt, /\[persona_view\]/, '목표는 장면 안에 한 번만');
+  let seen = '';
+  const r = await report(dir, { callModel: async (pr) => { seen = pr; return people(5); }, secrets: ['Sim-zz9911'] });
+  assert.doesNotMatch(seen, /Sim-zz9911/);
+  assert.doesNotMatch(r.text, /Sim-zz9911/);
 });

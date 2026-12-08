@@ -10,22 +10,24 @@
 // (flowState/aiLog through the window bridge, the server db) and written for metrics, never shown to the personas.
 // Output (see .superpowers run-output-contract.md): scenario.json, events.jsonl, state/<person>.jsonl, shots/<person>-<n>.png,
 // final/<person>.txt, result.json, plus checkpoint.json (resume), materials/ (the fake intranet, link docs, files) and run/ (server db, profiles).
-// Before the first step each person's platform must be installed, logged in (the app's own status checks; token values are never read) and
-// pass the isolation preflight; otherwise the person is recorded as unverified with the reason, and the platform is never swapped.
+// Before the first step each person's platform must be installed, logged in (LOGIN_CHECKS; token values are never read) and pass the
+// isolation preflight; otherwise the person is recorded as unverified with the reason, and the platform is never swapped. A platform whose
+// sign-in only the app learns (when it opens a session) runs, and the person becomes unverified as soon as the app reports it is signed out.
+// Secrets: what a persona types into a password field is kept in memory only; every file the runner writes has '(secret)' instead.
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { homedir } from 'node:os';
 import { validateScenario } from './scenario.mjs';
 import { readScreen, act, screenKey } from './screen.mjs';
 import { personaStep as realPersonaStep } from './persona.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
-import { childEnv } from './model.mjs';
+import { callModel as realCallModel, childEnv } from './model.mjs';
 import { acpMcpProblems, readSimHooks, simIsolationLogged, FLOW_FAST_SERVER } from '../../electron/simHooks.mjs';
+import { platformOf } from '../../electron/agentPlatforms.mjs';
 import { PACKS } from '../../core/i18n/packs.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -37,16 +39,58 @@ export const EMAIL_DOMAIN = 'example.com';
 export const DEAD_END_STREAK = 3; // invalid refs in a row that end a person
 export const TWIST_STEP_CAP = 12; // steps a due twist stays listed before it counts as missed
 export const WAIT_MS = 45e3; // a person with an unchanged screen gets a step after this long anyway
-const NATIVE = new Set(['claude', 'codex']); // isolated by the app hooks; every other chat platform is ACP
+// Scenario limits beyond minutes (all optional): settleMs = how long a screen must stay the same before its person gets a step (an AI answer
+// that is still streaming is not a new screen yet); maxSteps = steps per person; maxModelCalls = persona model calls in the whole run.
+export const LIMIT_DEFAULTS = { settleMs: 3000, maxSteps: 80, maxModelCalls: 600 };
+export const limitsOf = (scenario) => {
+  const l = scenario?.limits || {};
+  const n = (k) => (Number.isFinite(l[k]) && l[k] >= 0 ? l[k] : LIMIT_DEFAULTS[k]);
+  return { minutes: l.minutes, settleMs: n('settleMs'), maxSteps: n('maxSteps'), maxModelCalls: n('maxModelCalls') };
+};
+const MODEL_TIMEOUT = { min: 5e3, max: 300e3 }; // a persona call never runs past the run's time limit
+export const modelTimeout = (remainingMs) => Math.max(MODEL_TIMEOUT.min, Math.min(MODEL_TIMEOUT.max, Math.floor(remainingMs)));
 
 const iso = () => new Date().toISOString();
 const msg = (e) => String(e?.message || e);
 
 // Labels from the app's own dictionaries (ko and en), so the runner recognizes controls by the names a person sees.
+// A label that takes parameters (a function) is read with each of `args`.
 const label = (lang, key) => key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), PACKS[lang]?.dict);
-const labels = (...keys) => new Set(['ko', 'en'].flatMap((l) => keys.map((k) => label(l, k))).filter((x) => typeof x === 'string'));
-const RECHECK = labels('flow.panel.stage.recheck');
-const NOT_APPROVE = labels('chat.approval.decline', 'chat.approval.dontShare', 'common.close', 'common.cancel');
+const labels = (keys, args = [{}]) => new Set(['ko', 'en'].flatMap((l) => keys.flatMap((k) => { const v = label(l, k); return typeof v === 'function' ? args.map((a) => v(a)) : [v]; }))
+  .filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()));
+const RECHECK = labels(['flow.panel.stage.recheck']);
+// The approve controls of an approval card (dialog or inline in the chat): allow, allow once, approve plan, share an answer.
+const APPROVE = labels(['chat.approval.allow', 'chat.approval.allowOnce', 'ai.parts.approveGo', 'chat.shareBox.share'], [{ kind: 'dm' }, { kind: 'channel' }, {}]);
+export const isApproveName = (name) => APPROVE.has(String(name ?? '').trim());
+
+// ── secrets: values typed into password fields (screen.mjs marks them secret). Kept in memory for the persona; hidden in all written records.
+export const SECRET = '(secret)';
+export const SECRET_MIN = 4; // shorter values are hidden at their own fill only (replacing them everywhere would garble the record)
+/** A deep copy of v with every known secret value inside its strings replaced by '(secret)'. */
+export function hideSecrets(v, secrets) {
+  const list = [...(secrets || [])].filter((x) => typeof x === 'string' && x.length >= SECRET_MIN).sort((a, b) => b.length - a.length);
+  if (!list.length) return v === undefined ? v : JSON.parse(JSON.stringify(v));
+  const walk = (x) => {
+    if (typeof x === 'string') { let o = x; for (const sv of list) o = o.split(sv).join(SECRET); return o; }
+    if (Array.isArray(x)) return x.map(walk);
+    if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y)]));
+    return x;
+  };
+  return walk(v);
+}
+/**
+ * One persona step as it may be written: a fill into a secret field records '(secret)' as its text (and its value joins `secrets`); a chosen
+ * fill that missed (ref not on screen) is hidden too when the screen had a secret field; every known secret is hidden in why/note/text.
+ */
+export function redactStep(res, screen, secrets) {
+  const ctlOf = (ref) => (ref != null ? (screen?.controls || []).find((c) => String(c.ref) === String(ref)) : null);
+  const a = res?.action;
+  if (a?.type === 'fill' && ctlOf(a.ref)?.secret && typeof a.text === 'string' && a.text) secrets.add(a.text);
+  const out = { ...res };
+  if (a?.type === 'fill' && ctlOf(a.ref)?.secret) out.action = { ...a, text: SECRET };
+  if (res?.chosen?.type === 'fill' && (screen?.controls || []).some((c) => c.secret)) out.chosen = { ...res.chosen, text: SECRET };
+  return hideSecrets(out, secrets);
+}
 
 // ── pure parts
 
@@ -99,18 +143,35 @@ export function carryTwists(twists, who, action, result) {
   return done;
 }
 
-/** Whether a person gets a step this round: the screen changed, a twist is waiting, or they have been waiting long enough. */
-export function shouldStep(p, { key, now, waitMs = WAIT_MS, twists = [] }) {
-  if (p.done || p.deadEnd) return false;
+/** Notes the screen key a person sees now; keySince = when it last changed (for the settle wait). */
+export function noteKey(p, key, now) {
+  if (key !== p.seenKey) { p.seenKey = key; p.keySince = now; }
+}
+
+/**
+ * Whether a person gets a step this round. Only on a settled screen (unchanged for settleMs): then when it differs from the one of their
+ * last step, or a twist is waiting. A person who has waited waitMs since their last step gets one anyway (even on a screen that keeps moving).
+ */
+export function shouldStep(p, { key, now, waitMs = WAIT_MS, twists = [], settleMs = 0 }) {
+  if (p.done || p.deadEnd || p.stopped) return false;
+  const waited = !!p.lastStepAt && now - p.lastStepAt >= waitMs;
+  const settled = p.keySince == null || now - p.keySince >= settleMs;
+  if (!settled) return waited;
   if (key !== p.lastKey) return true;
   if (twists.length) return true;
   return now - (p.lastStepAt || 0) >= waitMs;
 }
 
-/** Records one persona step on the person (history entry {action, chosen?, result, invalidRef?, badRefs?}); three invalid refs in a row = dead end. */
+/** True when the person has used their steps (limits.maxSteps): they stop with reason 'budget'. */
+export const stepBudgetHit = (p, { maxSteps }) => maxSteps > 0 && p.step >= maxSteps;
+
+/** A history entry {action, chosen?, result, invalidRef?, badRefs?}. */
+export const stepEntry = (res, result) => ({ action: res.action, ...(res.chosen ? { chosen: res.chosen } : {}), result, ...(res.invalidRef ? { invalidRef: true, badRefs: res.badRefs || [] } : {}) });
+
+/** Records one persona step on the person; three invalid refs in a row = dead end. */
 export function applyStep(p, res, result) {
   p.step += 1;
-  const entry = { action: res.action, ...(res.chosen ? { chosen: res.chosen } : {}), result, ...(res.invalidRef ? { invalidRef: true, badRefs: res.badRefs || [] } : {}) };
+  const entry = stepEntry(res, result);
   p.history.push(entry);
   p.invalidStreak = res.invalidRef ? (p.invalidStreak || 0) + 1 : 0;
   if (p.invalidStreak >= DEAD_END_STREAK) p.deadEnd = true;
@@ -160,29 +221,58 @@ export function stageOf(row, { lastStageDone = false } = {}) {
 }
 
 /**
- * Pre-scenario check of one person's platform: installed, logged in, isolation preflight (ACP: the agent's own MCP config files in the real
- * home must declare no servers; agents without known paths fail closed). Never offers another platform.
+ * How each chat platform's sign-in is known before the run (data, one entry per CHAT_PLATFORM_IDS id; a unit test keeps it complete).
+ *   app    the app's own check (main.mjs localAgentProbes: claudeAvailable / codexAvailable)
+ *   cli    the CLI's own status command: args, `yes` = signed in, `no` = signed out; any other answer is left to the run
+ *   at-run nothing to ask before the run: the app learns it when it opens a session (main.mjs platformProbe/acpLoginNeeded); the runner reads
+ *          the app's report (checkAi login 'needed') during the run and marks the person unverified then
+ */
+const AT_RUN = { by: 'at-run' };
+export const LOGIN_CHECKS = {
+  claude: { by: 'app' }, codex: { by: 'app' },
+  cursor: { by: 'cli', args: ['status'], yes: /Logged in/i, no: /not logged in|please log in|login required/i },
+  kiro: { by: 'cli', args: ['whoami'], yes: /Logged in/i, no: /not logged in|please log in|login required/i },
+  copilot: AT_RUN, gemini: AT_RUN, antigravity: AT_RUN, grok: AT_RUN, opencode: AT_RUN, opencode2: AT_RUN, 'qwen-code': AT_RUN, kimi: AT_RUN,
+  droid: AT_RUN, goose: AT_RUN, aug: AT_RUN, cline: AT_RUN, kilo: AT_RUN, hermes: AT_RUN, devin: AT_RUN, codebuddy: AT_RUN, 'mimo-code': AT_RUN, omp: AT_RUN,
+};
+
+/**
+ * Pre-scenario check of one person's platform: a chat platform (agentPlatforms `connect`), installed, signed in (login: 'logged-in' |
+ * 'needed' | 'at-run'), isolation preflight for ACP (the agent's own MCP config and instruction files must load nothing; agents without
+ * known paths fail closed). Never offers another platform. ok results carry login: 'checked' | 'at-run'.
  */
 export async function checkPlatform(platform, { locate, login, mcpProblems = acpMcpProblems }, { cwd = '' } = {}) {
   const fail = (reason) => ({ ok: false, platform, reason });
   try {
+    const connect = platformOf(platform)?.connect;
+    if (connect !== 'native' && connect !== 'acp') return fail('not a chat platform');
     const bin = await locate(platform);
     if (!bin) return fail('not installed on this Mac');
     const l = await login(platform, bin);
     if (l === 'needed') return fail('not logged in');
-    if (l !== 'logged-in') return fail('login status unknown');
-    if (!NATIVE.has(platform)) {
+    if (l !== 'logged-in' && l !== 'at-run') return fail(`login check gave no answer (${l})`);
+    if (connect === 'acp') {
       const bad = mcpProblems(platform, { cwd });
       if (bad.length) return fail(`isolation preflight failed: ${bad.join(', ')}`);
     }
-    return { ok: true, platform };
+    return { ok: true, platform, login: l === 'at-run' ? 'at-run' : 'checked' };
   } catch (e) {
     return fail(`check failed: ${msg(e)}`);
   }
 }
 
-/** True when a window's app log (main.log) has the line the app writes when the sim isolation hooks are on (simHooks.mjs). */
-export const hooksConfirmed = (logText) => simIsolationLogged(logText);
+/**
+ * True when a window's app log (main.log) has the line the app writes when the sim isolation hooks are on (simHooks.mjs), written after
+ * byte `from` (the log's size before this window opened: a marker from an earlier window of the same profile does not count). A log that
+ * got shorter (rotated) is read whole.
+ */
+export function hooksConfirmed(log, from = 0) {
+  const b = Buffer.isBuffer(log) ? log : Buffer.from(String(log ?? ''), 'utf8');
+  return simIsolationLogged(b.subarray(b.length < from ? 0 : from).toString('utf8'));
+}
+
+/** The app's own sign-in report for a platform (window.room.checkAi result): 'needed' means the app says it is signed out. */
+export const appSaysSignedOut = (check, platform) => check?.[platform]?.login === 'needed';
 
 /** The isolate file for ROOM_TEST_AI_ISOLATE: only the fake intranet, run with this node on the materials folder. */
 export const isolateConfig = (materials, { node = process.execPath, script = INTRANET } = {}) => ({ mcpServers: { [ISOLATE_SERVER]: { command: node, args: [script, materials] } } });
@@ -191,10 +281,15 @@ const slug = (s) => String(s || '').normalize('NFKD').toLowerCase().replace(/[^a
 const base = (s) => String(s || '').split(/[\\/]/).filter((x) => x && x !== '.' && x !== '..').pop() || '';
 const pageText = (title, body) => `# ${title}\n\n${String(body || '').trim()}\n`;
 
-/** Writes the scenario's made-up materials: pages/<id>.md (intranet MCP format), docs/<host>/<path> (channel links, unlocked pages), files/. */
+// A link host becomes a folder name under docs/: never '.', '..' (or any '..'), a path separator or a NUL.
+const unsafeHost = (h) => !h || h === '.' || h.includes('..') || /[\\/\0]/.test(h);
+/**
+ * Writes the scenario's made-up materials: pages/<id>.md (intranet MCP format), docs/<host>/<path> (channel links, unlocked pages), files/.
+ * A page link that cannot be placed safely (bad %-encoding, a host or path that would leave docs/) is skipped: m.skipped lists it with the reason.
+ */
 export function writeMaterials(dir, scenario) {
-  const m = { pages: join(dir, 'pages'), docs: join(dir, 'docs'), files: join(dir, 'files') };
-  for (const d of Object.values(m)) mkdirSync(d, { recursive: true });
+  const m = { pages: join(dir, 'pages'), docs: join(dir, 'docs'), files: join(dir, 'files'), skipped: [] };
+  for (const d of [m.pages, m.docs, m.files]) mkdirSync(d, { recursive: true });
   mkdirSync(join(dir, 'issues'), { recursive: true });
   const used = new Set();
   (scenario?.materials?.pages || []).forEach((raw, i) => {
@@ -214,9 +309,14 @@ export function writeMaterials(dir, scenario) {
     if (!url || p?.locked) return;
     let u;
     try { u = new URL(url); } catch { return; }
-    const parts = decodeURIComponent(u.pathname).split('/').filter((x) => x && x !== '.' && x !== '..');
+    const skip = (reason) => { m.skipped.push({ page: title, url, reason }); };
+    let path;
+    try { path = decodeURIComponent(u.pathname); } catch { skip('bad %-encoding in the link path'); return; }
+    const parts = path.split(/[\\/]/).filter((x) => x && x !== '.' && x !== '..' && !x.includes('\0'));
     if (!/^https?:$/.test(u.protocol) || !u.hostname || !parts.length) return;
+    if (unsafeHost(u.hostname)) { skip('unsafe host name'); return; }
     const file = join(m.docs, u.hostname, ...parts);
+    if (!resolve(file).startsWith(resolve(m.docs) + sep)) { skip('path leaves the docs folder'); return; }
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, pageText(title, body));
   });
@@ -234,9 +334,12 @@ export function writeMaterials(dir, scenario) {
   return m;
 }
 
-/** Approval cards that went away after the persona clicked something other than decline/close: those the persona approved. */
-export function approvedCards(before, after, action) {
-  if (action?.type !== 'click' || !action.name || NOT_APPROVE.has(String(action.name).trim())) return [];
+/**
+ * Approval cards (dialog or inline) the persona approved: only after their own recorded click on an approve control that worked, the cards
+ * that were waiting before it and are gone after it.
+ */
+export function approvedCards(before, after, action, result) {
+  if (action?.type !== 'click' || !result?.ok || !isApproveName(action.name)) return [];
   const left = new Set((after || []).map((x) => x.id));
   return (before || []).filter((x) => !left.has(x.id));
 }
@@ -269,8 +372,9 @@ export function newPeople(scenario, { root }) {
   const emails = emailsFor(scenario.people);
   return Object.fromEntries(scenario.people.map((p, i) => [p.name, {
     index: i, platform: p.platform, appLang: p.appLang, email: emails[i], profile: join(root, `p${i + 1}`), work: join(root, 'work', `p${i + 1}`),
-    verified: null, reason: '', step: 0, history: [], done: null, deadEnd: false, lastMood: null, lastKey: null, lastStepAt: 0,
-    invalidStreak: 0, shots: 0, humanRetryBrief: 0, briefRuns: [], lastSig: null, lastCards: null, lastLogKey: '', finalText: '',
+    verified: null, reason: '', login: null, step: 0, history: [], done: null, deadEnd: false, stopped: null, lastMood: null, lastKey: null, lastStepAt: 0,
+    seenKey: null, keySince: null, invalidStreak: 0, shots: 0, humanRetryBrief: 0, briefRuns: [], lastSig: null, lastCards: null, lastLogKey: '', finalText: '',
+    viewLogged: false,
   }]));
 }
 
@@ -279,10 +383,23 @@ export function buildResult(cp, { status, endedAt }) {
   const people = Object.entries(cp.people);
   return {
     status, startedAt: cp.startedAt, endedAt, minutes: Math.round((cp.elapsedMs || 0) / 600) / 100,
-    people: people.map(([name, p]) => ({ name, platform: p.platform, appLang: p.appLang, steps: p.step, done: p.done || null, lastMood: p.lastMood ?? null })),
+    people: people.map(([name, p]) => ({ name, platform: p.platform, appLang: p.appLang, steps: p.step, done: p.done || null, lastMood: p.lastMood ?? null,
+      ...(p.stopped ? { stopped: p.stopped } : {}), ...(p.login ? { login: p.login } : {}) })),
     unverified: people.filter(([, p]) => p.verified === false).map(([name, p]) => ({ person: name, platform: p.platform, reason: p.reason })),
     stagesTotal: cp.stagesTotal, stagesDone: cp.stagesDone,
+    flowComplete: cp.stagesTotal > 0 && cp.stagesDone >= cp.stagesTotal, // 'finished' only says everyone stopped; this says the flow reached its end
+    modelCalls: cp.modelCalls || 0,
   };
+}
+
+/** events.jsonl text without the person steps the checkpoint does not have (written just before an interruption): resume rewrites them. */
+export function trimEvents(text, people) {
+  return String(text || '').split('\n').filter((l) => {
+    if (!l.trim()) return false;
+    let e;
+    try { e = JSON.parse(l); } catch { return false; }
+    return !(e.person && Number.isInteger(e.step) && e.step > (people?.[e.person]?.step ?? 0));
+  }).map((l) => `${l}\n`).join('');
 }
 
 // ── real checks (the app's own code where it has one)
@@ -294,24 +411,24 @@ async function realLocate(id) {
   return [...found.values()].find(Boolean) || null;
 }
 
-// claude/codex: the app's availability checks (CLI auth status / app-server account read). ACP: the app only learns about login when a session
-// opens, so each CLI's own status command or the presence of its login item (never its value).
+// The app's own availability checks for the platforms that have one (the same functions main.mjs localAgentProbes calls).
+const APP_LOGIN = {
+  claude: async () => (await import('../../electron/ai/claude.mjs')).claudeAvailable(),
+  codex: async () => { const m = await import('../../electron/ai/codex.mjs'); try { return await m.codexAvailable(); } finally { m.stopCodex(); } },
+};
 async function realLogin(id, bin) {
-  if (id === 'claude') {
-    const { claudeAvailable } = await import('../../electron/ai/claude.mjs');
-    const r = await claudeAvailable();
-    return r.login === 'local' ? 'logged-in' : r.login === 'needed' ? 'needed' : 'unknown';
+  const how = LOGIN_CHECKS[id];
+  if (!how) return 'no login check for this platform';
+  if (how.by === 'app') {
+    const r = await APP_LOGIN[id]();
+    return r?.login === 'local' ? 'logged-in' : r?.login === 'needed' ? 'needed' : 'at-run'; // anything else: the app reports it during the run
   }
-  if (id === 'codex') {
-    const m = await import('../../electron/ai/codex.mjs');
-    try { const r = await m.codexAvailable(); return r.login === 'local' ? 'logged-in' : r.login === 'needed' ? 'needed' : 'unknown'; } finally { m.stopCodex(); }
+  if (how.by === 'cli') {
+    let o = '';
+    try { const { stdout, stderr } = await run(bin, how.args, { timeout: 15000 }); o = `${stdout}${stderr}`; } catch (e) { o = `${e.stdout || ''}${e.stderr || ''}`; }
+    return how.yes.test(o) ? 'logged-in' : how.no.test(o) ? 'needed' : 'at-run';
   }
-  const out = async (args) => { try { const { stdout, stderr } = await run(bin, args, { timeout: 15000 }); return `${stdout}${stderr}`; } catch (e) { return `${e.stdout || ''}${e.stderr || ''}`; } };
-  if (id === 'cursor') { const o = await out(['status']); return /Logged in/i.test(o) ? 'logged-in' : /not logged|login/i.test(o) ? 'needed' : 'unknown'; }
-  if (id === 'kiro') return /Logged in/i.test(await out(['whoami'])) ? 'logged-in' : 'needed';
-  if (id === 'grok') return existsSync(join(homedir(), '.grok', 'auth.json')) ? 'logged-in' : 'needed';
-  if (id === 'antigravity') { try { await run('/usr/bin/security', ['find-generic-password', '-s', 'gemini', '-a', 'antigravity'], { timeout: 5000 }); return 'logged-in'; } catch { return 'needed'; } }
-  return 'unknown';
+  return 'at-run';
 }
 
 const realPlatformCheck = (platform, { cwd = '' } = {}) => checkPlatform(platform, { locate: realLocate, login: realLogin }, { cwd });
@@ -345,19 +462,20 @@ export const parentSessionEnv = (env = process.env) => {
 
 /**
  * Runs (or resumes) one scenario. Options beyond the CLI are for tests: personaStep (fake persona), platformCheck, fakeAi (ROOM_FAKE_AI module:
- * no real AI runs), stopAfterRounds (simulate an interruption), waitMs, idleMs, onLog.
+ * no real AI runs), stopAfterRounds (simulate an interruption), waitMs, idleMs, onLog, onStopped (pids of every window process tree stopped).
  * Returns the result.json object.
  */
 export async function runScenario(opts) {
   const {
-    scenario: scenarioPath, out: outArg, resume = false, personaModel = 'opus', callModel,
+    scenario: scenarioPath, out: outArg, resume = false, personaModel = 'opus', callModel = realCallModel,
     personaStep = realPersonaStep, platformCheck = realPlatformCheck, fakeAi = '', stopAfterRounds = 0,
-    waitMs = WAIT_MS, idleMs = 2000, onLog = (s) => process.stderr.write(`${s}\n`),
+    waitMs = WAIT_MS, idleMs = 2000, onLog = (s) => process.stderr.write(`${s}\n`), onStopped = () => {},
   } = opts;
   const out = resolve(outArg);
   const scenario = JSON.parse(readFileSync(scenarioPath, 'utf8'));
   const valid = validateScenario(scenario);
   if (!valid.ok) throw Object.assign(new Error(`invalid scenario: ${valid.errors.join('; ')}`), { code: 'invalid_scenario' });
+  const limits = limitsOf(scenario);
   mkdirSync(out, { recursive: true });
   let cp = loadCheckpoint(out);
   if (resume && !cp) throw new Error(`nothing to resume in ${out}`);
@@ -365,6 +483,9 @@ export async function runScenario(opts) {
   if (resume && cp.status && cp.status !== 'aborted') throw new Error(`this run already ended (${cp.status}); start a new folder`);
   if (!resume && (cp || existsSync(join(out, 'events.jsonl')))) throw new Error(`${out} already has a run: use --resume or a new folder`);
   for (const d of ['state', 'shots', 'final']) mkdirSync(join(out, d), { recursive: true });
+  const eventsFile = join(out, 'events.jsonl');
+  // Resume: drop the steps written after the last checkpoint (they are taken again), so the record has each step once.
+  if (resume && existsSync(eventsFile)) { writeFileSync(`${eventsFile}.tmp`, trimEvents(readFileSync(eventsFile, 'utf8'), cp.people)); renameSync(`${eventsFile}.tmp`, eventsFile); }
 
   const root = join(out, 'run');
   const matDir = join(out, 'materials');
@@ -377,22 +498,28 @@ export async function runScenario(opts) {
   if (!cp) {
     cp = {
       version: 1, scenarioId: scenario.id, startedAt: iso(), elapsedMs: 0, rounds: 0, status: null, root, dbPath: join(root, 'test.sqlite'), port: 0,
-      roomId: null, stage: null, stagesDone: 0, stagesTotal: scenario.channel.stages.length, fake: !!fakeAi,
+      roomId: null, stage: null, stagesDone: 0, stagesTotal: scenario.channel.stages.length, fake: !!fakeAi, setupBy: null, modelCalls: 0,
       people: newPeople(scenario, { root }),
       twists: (scenario.twists || []).map((tw, idx) => ({ idx, ...tw, status: 'pending', steps: 0, dueAt: null })),
     };
   }
+  cp.modelCalls ||= 0;
   const names = scenario.people.map((p) => p.name);
-  const ev = (o) => appendFileSync(join(out, 'events.jsonl'), `${JSON.stringify({ t: iso(), ...o })}\n`);
+  // Secrets typed this session (memory only) and each person's history with them (what the persona reads); cp.people[].history is the
+  // written copy with '(secret)'. A resumed run starts from the written copy: a persona that has to sign in again picks a way on screen.
+  const secrets = new Set();
+  const memory = Object.fromEntries(names.map((n) => [n, [...cp.people[n].history]]));
+  const ev = (o) => appendFileSync(eventsFile, `${JSON.stringify(hideSecrets({ t: iso(), ...o }, secrets))}\n`);
   const runner = (kind, detail) => ev({ person: null, kind, detail });
-  const save = () => saveCheckpoint(out, cp);
+  const save = () => saveCheckpoint(out, hideSecrets(cp, secrets));
   const writeResult = (status) => {
     cp.status = status;
     const r = buildResult(cp, { status, endedAt: iso() });
-    writeFileSync(join(out, 'result.json'), JSON.stringify(r, null, 1));
+    writeFileSync(join(out, 'result.json'), JSON.stringify(hideSecrets(r, secrets), null, 1));
     save();
     return r;
   };
+  for (const sk of mat.skipped) runner('material-skipped', sk);
 
   // Preflight: platform installed, logged in, isolation. Unverified people stay unverified (never re-checked into a run, never swapped).
   const intranetOk = await intranetStarts(matDir);
@@ -402,7 +529,12 @@ export async function runScenario(opts) {
     // The work folder exists before the check, so the ACP preflight also sees what the agent would load from it.
     if (!existsSync(p.work)) { mkdirSync(p.work, { recursive: true }); cpSync(mat.files, p.work, { recursive: true }); }
     const r = intranetOk ? await platformCheck(p.platform, { cwd: p.work }) : { ok: false, reason: 'the fake intranet MCP did not start' };
-    if (r.ok) { p.verified = true; continue; }
+    if (r.ok) {
+      p.verified = true;
+      p.login = r.login || 'checked';
+      if (p.login === 'at-run') runner('login-at-run', { person: name, platform: p.platform, reason: 'no sign-in check before the run: the app reports it when it opens a session' });
+      continue;
+    }
     p.verified = false; p.reason = r.reason;
     runner('unverified', { person: name, platform: p.platform, reason: r.reason });
     onLog(`unverified: ${name} (${p.platform}): ${r.reason}`);
@@ -421,9 +553,12 @@ export async function runScenario(opts) {
     interrupted = true;
     onLog('interrupted: finishing this step, saving the checkpoint (Ctrl-C again to stop now)');
   };
+  const stopped = [];
+  const stopWin = async (child) => { stopped.push(...await stopClient(child).catch(() => [])); };
   const stopAll = async () => {
-    await Promise.all(h.children.map((c) => stopClient(c).catch(() => {})));
+    await Promise.all(h.children.map(stopWin));
     await h.stopServer().catch(() => {});
+    onStopped([...new Set(stopped)]);
   };
   hard = () => { stopAll().finally(() => process.exit(130)); };
   process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
@@ -434,6 +569,8 @@ export async function runScenario(opts) {
   const limitMs = scenario.limits.minutes * 60e3;
   let status = null;
   let endDetail = {};
+  // Persona model calls: counted against limits.maxModelCalls, each bounded by the run's remaining time.
+  const countedModel = (prompt, o = {}) => { cp.modelCalls += 1; return callModel(prompt, { ...o, timeoutMs: modelTimeout(limitMs - elapsed()) }); };
 
   const shot = async (name, why) => {
     const w = wins[name];
@@ -443,15 +580,23 @@ export async function runScenario(opts) {
     await w.win.shot(join(out, 'shots', `${fileName(name)}-${p.shots}.png`)).catch((e) => onLog(`shot failed (${name}, ${why}): ${msg(e)}`));
   };
 
-  // The channel this scenario works in (server db, runner-only): the one with the scenario's title, else the latest flow/feature channel.
+  // The channel this scenario works in (server db, runner-only). Pinned once found: the pinned one stays unless a channel with the scenario's
+  // title appears or the pinned one is gone (then the switch is logged and the per-channel records start over).
   let fingerprint = '';
   const refreshRoom = () => {
     const db = h.server?.db;
     if (!db) return;
     let rows = [];
     try { rows = db.prepare("SELECT * FROM rooms WHERE kind = 'feature' AND archived = 0 ORDER BY id").all(); } catch { return; }
-    const row = rows.find((r) => r.title === scenario.channel.title) || rows.filter((r) => r.flow).at(-1) || rows.at(-1);
+    const title = scenario.channel.title;
+    const pinned = cp.roomId != null ? rows.find((r) => r.id === cp.roomId) : null;
+    const row = (pinned?.title === title ? pinned : rows.find((r) => r.title === title)) || pinned || rows.filter((r) => r.flow).at(-1) || rows.at(-1);
     if (!row) return;
+    if (cp.roomId != null && row.id !== cp.roomId) {
+      runner('room-switch', { from: cp.roomId, to: row.id, reason: pinned ? 'a channel with the scenario title appeared' : 'the pinned channel is gone' });
+      for (const n of names) Object.assign(cp.people[n], { briefRuns: [], lastSig: null, lastCards: null, lastLogKey: '' });
+      cp.stage = null; cp.stagesDone = 0;
+    }
     cp.roomId = row.id;
     let lastStageDone = false;
     try {
@@ -493,7 +638,7 @@ export async function runScenario(opts) {
     const { line, runs } = stateLine({ t: iso(), person: name, roomId: cp.roomId, stage: cp.stage, flowState, aiLog, prevRuns: p.briefRuns, fingerprint, humanRetryBrief: p.humanRetryBrief });
     p.briefRuns = runs;
     const sig = JSON.stringify({ ...line, t: undefined });
-    if (force || sig !== p.lastSig) appendFileSync(join(out, 'state', `${fileName(name)}.jsonl`), `${JSON.stringify(line)}\n`);
+    if (force || sig !== p.lastSig) appendFileSync(join(out, 'state', `${fileName(name)}.jsonl`), `${JSON.stringify(hideSecrets(line, secrets))}\n`);
     p.lastSig = sig;
     const prev = p.lastCards;
     const c = line.cards;
@@ -508,6 +653,15 @@ export async function runScenario(opts) {
   };
 
   const pendingApprovals = (name) => wins[name].win.read(`window.room.pendingApprovals().then((l) => (l || []).map((x) => ({ id: x.id, tool: String(x.tool || ''), server: x.server || '', kind: x.kind || '' }))).catch(() => [])`).catch(() => []);
+  // The app's own sign-in report (real platforms): checkAi is cached by the app, so reading it each round costs nothing.
+  const appSignIn = (name) => wins[name].win.read('window.room.checkAi(false).catch(() => null)').catch(() => null);
+  const unverify = async (name, reason) => {
+    const p = cp.people[name];
+    p.verified = false; p.reason = reason;
+    runner('unverified', { person: name, platform: p.platform, reason });
+    onLog(`unverified: ${name} (${p.platform}): ${reason}`);
+    if (wins[name]) { await stopWin(wins[name].child); delete wins[name]; }
+  };
 
   try {
     try { await h.startServer(cp.port || 0); } catch { await h.stopServer().catch(() => {}); await h.startServer(0); }
@@ -515,16 +669,20 @@ export async function runScenario(opts) {
     mkdirSync(root, { recursive: true });
     const sessions = join(root, 'sessions.mjs');
     writeFileSync(sessions, EMPTY_SESSIONS);
-    runner('start', { resume: !!resume, scenario: scenario.id, people: live(), fake: !!fakeAi, personaModel: fakeAi ? null : personaModel });
+    runner('start', { resume: !!resume, scenario: scenario.id, people: live(), fake: !!fakeAi, personaModel: fakeAi ? null : personaModel, limits });
     const views = {};
-    const setupBy = live()[0];
+    cp.setupBy ||= live()[0]; // pinned: a resumed run tells the same person they set the app up
+    const logFrom = {};
     for (const name of live()) {
       const p = cp.people[name];
-      views[name] = personaView(scenario.people[p.index], { email: p.email, first: name === setupBy });
+      views[name] = personaView(scenario.people[p.index], { email: p.email, first: name === cp.setupBy });
+      if (!p.viewLogged) { runner('persona_view', { person: name, goal: views[name].goal }); p.viewLogged = true; }
       mkdirSync(p.profile, { recursive: true });
       if (!existsSync(join(p.profile, 'config.json'))) writeFileSync(join(p.profile, 'config.json'), JSON.stringify({ lastLanguage: p.appLang }));
+      const logFile = join(p.profile, 'logs', 'main.log');
+      logFrom[name] = existsSync(logFile) ? statSync(logFile).size : 0; // only a marker this window writes counts (a resumed profile has old ones)
       const win = await h.openClient(`p${p.index + 1}`, {
-        fillMode: 'replace', firstLine: true, cdpTimeout: 60000,
+        fillMode: 'replace', firstLine: true, cdpTimeout: 60000, ownGroup: true,
         extraEnv: {
           ...parentSessionEnv(),
           ROOM_FAKE_AI: fakeAi || '', ROOM_FAKE_SESSIONS: sessions, ROOM_TEST_PICK_FOLDER: p.work,
@@ -538,22 +696,20 @@ export async function runScenario(opts) {
       for (const name of live()) {
         const logFile = join(cp.people[name].profile, 'logs', 'main.log');
         let ok = false;
-        for (let i = 0; i < 50 && !ok; i++) { ok = existsSync(logFile) && hooksConfirmed(readFileSync(logFile, 'utf8')); if (!ok) await delay(200); }
-        if (ok) continue;
-        const p = cp.people[name];
-        p.verified = false; p.reason = 'isolation not confirmed';
-        runner('unverified', { person: name, platform: p.platform, reason: p.reason });
-        await stopClient(wins[name].child).catch(() => {});
-        delete wins[name];
+        for (let i = 0; i < 50 && !ok; i++) { ok = existsSync(logFile) && hooksConfirmed(readFileSync(logFile), logFrom[name]); if (!ok) await delay(200); }
+        if (!ok) await unverify(name, 'isolation not confirmed');
       }
       if (!live().length) { status = 'unverified'; endDetail = { reason: 'no person could be verified' }; }
     }
     save();
 
+    const active = (n) => { const p = cp.people[n]; return !p.done && !p.deadEnd && !p.stopped; };
     while (!status) {
       if (interrupted) { status = 'aborted'; endDetail = { reason: 'interrupted' }; break; }
-      if (!live().some((n) => !cp.people[n].done && !cp.people[n].deadEnd)) { status = 'finished'; break; }
+      if (!live().length) { status = 'unverified'; endDetail = { reason: 'no person could be verified' }; break; }
+      if (!live().some(active)) { status = live().some((n) => cp.people[n].stopped === 'budget') ? 'budget' : 'finished'; break; }
       if (elapsed() >= limitMs) { status = 'timeout'; runner('timeout', { minutes: scenario.limits.minutes }); break; }
+      if (limits.maxModelCalls > 0 && cp.modelCalls >= limits.maxModelCalls) { status = 'budget'; endDetail = { reason: 'budget', modelCalls: cp.modelCalls }; runner('budget', { modelCalls: cp.modelCalls, maxModelCalls: limits.maxModelCalls }); break; }
       cp.rounds += 1;
       refreshRoom();
       for (const tw of updateTwists(cp.twists, { stagesDone: cp.stagesDone, minutes: elapsed() / 60e3, t: iso() })) {
@@ -563,10 +719,12 @@ export async function runScenario(opts) {
       let stepped = 0;
       for (const name of live()) {
         if (interrupted || elapsed() >= limitMs) break;
+        if (limits.maxModelCalls > 0 && cp.modelCalls >= limits.maxModelCalls) break;
         const p = cp.people[name];
-        if (p.done || p.deadEnd) continue;
+        if (!active(name)) continue;
         const w = wins[name];
         if (w.child.exitCode !== null || w.child.signalCode) throw new Error(`the window of ${name} closed`);
+        if (!fakeAi && appSaysSignedOut(await appSignIn(name), p.platform)) { await unverify(name, `the app reports ${p.platform} is not signed in`); continue; }
         let screen;
         try { screen = await readScreen(w.win); w.readFails = 0; } catch (e) {
           w.readFails += 1;
@@ -576,37 +734,51 @@ export async function runScenario(opts) {
         }
         p.finalText = screen.text;
         const key = screenKey(screen);
+        const now = Date.now();
+        noteKey(p, key, now);
         const twists = dueTwistsFor(cp.twists, name);
-        if (!shouldStep(p, { key, now: Date.now(), waitMs, twists })) { await recordState(name); continue; }
-        const before = (screen.dialogs || []).length ? await pendingApprovals(name) : [];
-        const res = await personaStep({ person: views[name], scenario, screen, history: p.history, twistsDue: twists }, { ...(callModel ? { callModel } : {}), model: personaModel });
+        if (!shouldStep(p, { key, now, waitMs, twists, settleMs: limits.settleMs })) { await recordState(name); continue; }
+        const res = await personaStep({ person: views[name], scenario, screen, history: memory[name], twistsDue: twists }, { callModel: countedModel, model: personaModel });
         const action = res.action || { type: 'wait' };
+        const ctl = action.ref != null ? (screen.controls || []).find((c) => c.ref === Number(action.ref)) : null;
+        // An approval is the persona's own click on an approve control: the cards waiting before it (dialog or inline) that are gone after it.
+        const approving = action.type === 'click' && !res.invalidRef && !res.done && ctl && isApproveName(ctl.name);
+        const before = approving ? await pendingApprovals(name) : [];
         let result;
         if (res.invalidRef) result = { ok: false, error: 'no-such-control' };
         else if (action.type === 'wait' || res.done) result = { ok: true };
         else {
           try { result = await act(w.win, action, screen, { filesRoot: mat.files }); } catch (e) { result = { ok: false, error: `act-failed: ${msg(e)}` }; }
         }
-        const ctl = action.ref != null ? (screen.controls || []).find((c) => c.ref === Number(action.ref)) : null;
-        const recorded = ctl ? { ...action, name: ctl.name } : { ...action };
+        const safe = redactStep({ ...res, action }, screen, secrets); // what may be written: secret fills read '(secret)'
+        const recorded = ctl ? { ...safe.action, name: ctl.name } : { ...safe.action };
+        const safeResult = hideSecrets(result, secrets);
         if (ctl && action.type === 'click' && result.ok && RECHECK.has(String(ctl.name).trim())) p.humanRetryBrief += 1;
-        applyStep(p, res, result);
+        applyStep(p, safe, safeResult);
+        memory[name].push(stepEntry({ ...res, action }, result));
         const carried = carryTwists(cp.twists, name, action, result);
         p.lastKey = key;
         p.lastStepAt = Date.now();
         ev({
-          person: name, step: p.step, screenKey: key, action: recorded, ...(res.chosen ? { chosen: res.chosen } : {}), result, mood: res.mood, why: res.why || '',
-          ...(res.done ? { done: res.done } : {}), ...(res.note ? { note: res.note } : {}), ...(res.invalidRef ? { invalidRef: true } : {}),
+          person: name, step: p.step, screenKey: key, action: recorded, ...(safe.chosen ? { chosen: safe.chosen } : {}), result: safeResult, mood: res.mood, why: safe.why || '',
+          ...(res.done ? { done: res.done } : {}), ...(safe.note ? { note: safe.note } : {}), ...(res.invalidRef ? { invalidRef: true } : {}),
           ...(carried.length ? { twist: { at: carried[0].at, who: carried[0].who, kind: carried[0].kind, content: carried[0].content } } : {}),
         });
         if (p.deadEnd) onLog(`dead end: ${name} chose ${DEAD_END_STREAK} controls in a row that are not on screen`);
-        if (before.length) {
+        if (approving) {
           await delay(300);
-          for (const a of approvedCards(before, await pendingApprovals(name), recorded)) runner('approval', { person: name, tool: a.tool, server: a.server || null, card: a.kind || null, control: recorded.name });
+          for (const a of approvedCards(before, await pendingApprovals(name), recorded, result)) runner('approval', { person: name, step: p.step, tool: a.tool, server: a.server || null, card: a.kind || null, control: recorded.name });
+        }
+        if (!p.done && !p.deadEnd && stepBudgetHit(p, limits)) {
+          p.stopped = 'budget';
+          runner('budget', { person: name, steps: p.step, maxSteps: limits.maxSteps });
+          onLog(`budget: ${name} used ${p.step} steps`);
         }
         await delay(400);
         await recordState(name, { force: true, blocked: !result.ok });
         stepped += 1;
+        cp.elapsedMs = elapsed();
+        save(); // after every step: an interruption loses at most the step being taken
       }
       cp.elapsedMs = elapsed();
       save();
@@ -622,7 +794,7 @@ export async function runScenario(opts) {
     for (const name of Object.keys(wins)) {
       const p = cp.people[name];
       try { const s = await readScreen(wins[name].win); p.finalText = s.text; } catch { /* keep the last read */ }
-      writeFileSync(join(out, 'final', `${fileName(name)}.txt`), String(p.finalText || ''));
+      writeFileSync(join(out, 'final', `${fileName(name)}.txt`), hideSecrets(String(p.finalText || ''), secrets));
       await shot(name, 'end');
     }
     cp.elapsedMs = elapsed();

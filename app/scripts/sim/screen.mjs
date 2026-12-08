@@ -1,7 +1,7 @@
 // Flow simulator: read a real app window as text plus the controls a person could use right now, and act on those controls.
 // A persona AI sees only what readScreen returns (never app internals) and picks one action for act.
 //
-//   readScreen(win) -> { readId, text, controls: [{ ref, role, name, enabled, value?, offscreen? }], dialogs: [{ kind, name, modal, text }], focusRoom }
+//   readScreen(win) -> { readId, text, controls: [{ ref, role, name, enabled, value?, secret?, offscreen? }], dialogs: [{ kind, name, modal, text }], focusRoom }
 //   act(win, action, screen, { filesRoot }) -> { ok: true } | { ok: false, error }
 //   screenKey(screen) -> string   short hash to tell whether the screen changed (clock and relative times ignored)
 //
@@ -238,6 +238,7 @@ function pageRead(readId, lib, times, offMax) {
     const c = { ref, role: L.roleOf(el), name: name ?? L.nameOf(el), enabled: !L.disabled(el) };
     const v = L.valueOf(el);
     if (v !== undefined) c.value = v;
+    if (el.tagName === 'INPUT' && el.type === 'password') c.secret = true; // what is typed here is a secret: the runner keeps it off disk
     if (off) c.offscreen = true;
     controls.push(c);
   }
