@@ -18,7 +18,7 @@ const hook = { source: 'github' };
 const headers = { 'x-github-event': 'pull_request' };
 const body = { action: 'opened', repository: { full_name: 'acme/api' }, sender: { login: 'kim' }, pull_request: { number: 7, title: 'Fix login', html_url: 'https://github.com/acme/api/pull/7', base: { ref: 'main' } } };
 
-test('웹훅 카드: en 으로 쓰면 영어 글 + lang en, ko 로 쓰면 예전 글(koT)과 같아요', () => {
+test('웹훅 카드: en 으로 쓰면 영어 글 + lang en, ko 로 쓰면 예전 글(koT)과 같아요', async () => {
   const en = as('en', () => toMessage(hook, headers, body));
   assert.equal(en.l10n.lang, 'en');
   assert.doesNotMatch(en.text, HANGUL);
@@ -33,6 +33,12 @@ test('웹훅 카드: en 으로 쓰면 영어 글 + lang en, ko 로 쓰면 예전
   const posted = as('en', () => rawCard({ source: 'github', headers, body }));
   assert.equal(posted.text, en.text);
   assert.equal(posted.l10n?.lang, 'en');
+  // 서버가 봇 주인 언어(en)로 다시 그려 봉한 이벤트 본문(kind 'event'): 맞는 en 재료는 받아 함께 올려요
+  const { sharedTextIn } = await import('../core/l10n.mjs');
+  const ev = sharedTextIn('en', 'hooks.event.slack', { where: '#general', who: 'Kim', text: 'build broke', url: '' });
+  const evCard = rawCard({ kind: 'event', rawText: ev.text, rawL10n: ev.l10n });
+  assert.equal(evCard.text, ev.text);
+  assert.deepEqual(evCard.l10n, ev.l10n);
   // 글과 재료가 다르면(꾸민 글) 재료를 버려요
   assert.equal(rawCard({ kind: 'event', rawText: 'forged', rawL10n: en.l10n }).l10n, undefined);
 });

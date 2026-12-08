@@ -119,7 +119,7 @@ export function jiraClassify(b, { host = '', site = '' } = {}) {
 /** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명 */
 export function jiraEventText(ev) {
   const what = JIRA_EVENT_LABEL[ev.event] || ev.event;
-  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
+  // 그대로 올리기 글: 쓴 쪽 언어(rawText, 서버는 'ko' 로 만들고 svcConnect.receive 가 봇 주인 언어로 다시 그림)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
   const { rawText: raw, rawL10n } = rawCard('hooks.event.jira', {
     key: ev.key ?? '', type: ev.issueType || '', event: ev.event ?? '', title: ev.title || '', from: ev.fromStatus || '', to: ev.toStatus || '', labelName: ev.labelName || '',
     who: ev.sender?.name ? clean(ev.sender.name, 40) : '', url: ev.url ? link(ev.url) : '',

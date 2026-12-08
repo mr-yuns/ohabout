@@ -99,7 +99,7 @@ export function toMrkdwn(md) {
 /** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명(채널 새 글) */
 export function slackEventText(ev) {
   const where = ev.channelName ? `#${ev.channelName}` : ev.channel;
-  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
+  // 그대로 올리기 글: 쓴 쪽 언어(rawText, 서버는 'ko' 로 만들고 svcConnect.receive 가 봇 주인 언어로 다시 그림)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
   const { rawText: raw, rawL10n } = rawCard('hooks.event.slack', { where: where ?? '', who: ev.sender?.name ? clean(ev.sender.name, 40) : '', text: clean(ev.text, 300), url: ev.url || '' });
   const facts = [`이벤트: 채널 새 메시지(${ev.event})`, `채널: ${where}`, ev.sender?.name ? `누가: ${clean(ev.sender.name, 60)}` : '', ev.url ? `주소: ${ev.url}` : ''].filter(Boolean).join('\n'); // hangul-ok: 에이전트(AI)에게 넘기는 자료 글
   return { rawText: raw, rawL10n, text: ev.text ? `${facts}\n\n글:\n${ev.text}` : facts }; // hangul-ok: 에이전트(AI)에게 넘기는 자료 글

@@ -178,7 +178,7 @@ export const glIsConflict = (status) => ['conflict', 'cannot_be_merged', 'broken
 /** 그대로 올리기(4.1) 문장과 에이전트에게 줄 이벤트 설명 */
 export function glEventText(ev) {
   const what = GL_EVENT_LABEL[ev.event] || ev.event;
-  // 그대로 올리기 글: 한국어(rawText)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
+  // 그대로 올리기 글: 쓴 쪽 언어(rawText, 서버는 'ko' 로 만들고 svcConnect.receive 가 봇 주인 언어로 다시 그림)와 보는 사람 언어로 그릴 재료(rawL10n, i18n hooks 영역)
   const { rawText: raw, rawL10n } = rawCard('hooks.event.gitlab', {
     label: ev.lk ? '' : (ev.label ?? ''), lk: ev.lk || '', repo: ev.repo ?? '', tail: ev.tail ?? '', event: ev.event ?? '', title: ev.title || '', workflow: '', environment: ev.environment || '',
     labelName: ev.labelName || '', who: ev.sender?.login ? clean(ev.sender.login, 40) : '', url: ev.url ? link(ev.url) : '',
