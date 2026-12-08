@@ -97,8 +97,9 @@ function BotPlatformRow({ room, me, prefs, onToast }) {
     if (next === value) return;
     setBusy(true);
     try {
-      if (next === 'follow') await window.room.api('POST', '/api/me/bot/unpin', { roomIds: [room.id] });
-      else await saveMine(window.room, room.id, { role: me.role, ai: next });
+      // 쉬던 대화의 기본 따르기는 기본 플랫폼으로 켜면서 고정을 풀어요(서버 unpin 은 봇 쉬기를 그대로 둠). 직접 고른 플랫폼은 늘 고정(내 봇 칩·폰과 같은 규칙).
+      if (next === 'follow') await (me.ai === 'none' ? saveMine(window.room, room.id, { role: me.role, ai: def, pinned: false }) : window.room.api('POST', '/api/me/bot/unpin', { roomIds: [room.id] }));
+      else await saveMine(window.room, room.id, { role: me.role, ai: next, pinned: true });
     } catch (e) {
       onToast?.(e.message || t('room.info.failedChange'), null, 'error');
     } finally {

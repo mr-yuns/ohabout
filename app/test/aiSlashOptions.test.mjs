@@ -311,7 +311,7 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   assert.equal((app + dialogs + panel + setup).match(/\/join`/g), null, 'join 요청은 saveMine 한 곳에서만');
   // 구성원의 설정 변경 경로(방 메뉴의 ‘내 역할과 AI’·진행 줄의 바로 가기·폴더 안내)는 창을 띄우지 않고 내 AI 창의 선택 창을 펼침
   assert.match(app, /if \(type === 'join'\) \{\n\s*if \(!snapRef\.current\?\.me\) return;\n\s*setAiSetup\(Date\.now\(\)\);[^\n]*\n\s*return;/);
-  assert.match(app, /<BotChip snap=\{snap\} local=\{local\} prefs=\{prefs\} features=\{user\.features\} compact=\{compact\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
+  assert.match(app, /<BotChip snap=\{snap\} local=\{local\?\.roomId === snap\.room\.id \? local : null\} prefs=\{prefs\} features=\{user\.features\} compact=\{compact\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
   assert.equal((app.match(/setOverlay\(\{ type: 'join' \}\)|type: kind === 'guide' \? 'roomSettings' : 'join'/g) || []).length, 0);
 });
 

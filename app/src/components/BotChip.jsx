@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui.jsx';
 import { aiLabelOf } from '../lib/format.js';
-import AiSetupMenu from './AiSetup.jsx';
+import AiSetupMenu, { archivedNote } from './AiSetup.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { useT } from '../lib/i18n.jsx';
@@ -37,8 +37,10 @@ export default function BotChip({ snap, local, prefs = null, features = null, bu
   useEffect(() => () => { if (opened.current) closed.current?.(); }, []);
   return (
     <>
-      <button type="button" ref={btn} className={`bot-head-chip ai-switch${compact ? ' compact' : ''}`} aria-haspopup="menu" aria-expanded={!!menu} disabled={!onMine} onClick={(e) => setMenu(e.currentTarget)}
-        aria-label={t('chat.room.botChipAria', { name: botName })} title={onMine ? t('chat.room.botChipChange') : t('chat.room.botChipArchived')}>
+      {/* 이름은 보이는 글자 그대로(좁아 글자가 숨어도 같은 이름). 보관한 대화는 눌러도 열리지 않지만 초점은 받아 까닭(말풍선)을 읽을 수 있게 aria-disabled 로 둬요. */}
+      <button type="button" ref={btn} className={`bot-head-chip ai-switch${compact ? ' compact' : ''}`} aria-haspopup="menu" aria-expanded={!!menu} aria-disabled={!onMine || undefined}
+        onClick={(e) => { if (onMine) setMenu(e.currentTarget); }}
+        aria-label={t('chat.room.botChip', { name: botName })} title={onMine ? t('chat.room.botChipChange') : archivedNote()}>
         {/* 플랫폼 아이콘(설정 › 에이전트 연결과 같은 것, components/AgentIcon.jsx) */}
         <AgentIcon icon={agentIconOf(ai)} label={aiLabelOf(ai)} size={14} />
         {!compact && <span className="ai-switch-text">{t('chat.room.botChip', { name: botName })}</span>}<Icon.Down size={12} />

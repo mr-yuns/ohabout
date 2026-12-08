@@ -385,7 +385,9 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     setBotBusy(true);
     setWriteError('');
     try {
-      if (next === 'follow') await room.api('POST', '/api/me/bot/unpin', { roomIds: [roomId] });
+      // 쉬던 대화의 기본 따르기는 기본 플랫폼으로 켜면서 고정을 풀어요(서버 unpin 은 봇 쉬기를 그대로 둠, Mac 과 같은 규칙).
+      if (next === 'follow' && mine?.ai === 'none' && botPlatform && botPlatform !== 'none') await room.api('POST', `/api/rooms/${roomId}/join`, { role: mine?.role || '', ai: botPlatform, pinned: false });
+      else if (next === 'follow') await room.api('POST', '/api/me/bot/unpin', { roomIds: [roomId] });
       else await room.api('POST', `/api/rooms/${roomId}/join`, { role: mine?.role || '', ai: next, pinned: true });
       haptic('ok');
       await load();
