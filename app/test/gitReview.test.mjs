@@ -335,7 +335,7 @@ test('저장소 설정이 고른 필터·외부 diff 를 돌리지 않음', T, a
 test('reviewRevertText: 질문 한 줄 + "되돌릴 수 없어요", 새 파일이면 휴지통 줄, 빨간 [되돌리기] (ko·en)', () => {
   try {
     const f = reviewRevertText({ kind: 'file', name: 'src/deep/cart.js', fresh: true });
-    assert.equal(f.message, '‘cart.js’의 변경을 되돌릴까요?\n되돌릴 수 없어요.\n새 파일은 휴지통으로 옮겨요.');
+    assert.equal(f.message, '‘deep/cart.js’의 변경을 되돌릴까요?\n되돌릴 수 없어요.\n새 파일은 휴지통으로 옮겨요.', '위 폴더 한 단계까지');
     assert.deepEqual([f.approve, f.danger], ['되돌리기', true]);
     assert.equal(reviewRevertText({ kind: 'hunk', name: 'a.js' }).message, '‘a.js’에서 이 부분을 되돌릴까요?\n되돌릴 수 없어요.');
     assert.equal(reviewRevertText({ kind: 'all', n: 3 }).message.split('\n')[0], '파일 3개의 변경을 모두 되돌릴까요?');
@@ -350,13 +350,16 @@ test('main.mjs·preload: ai:review*·solo:review* 를 gitInfo 옆에 두고, 같
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   const preload = readFileSync(new URL('../electron/preload.cjs', import.meta.url), 'utf8');
   const at = (s) => main.indexOf(s);
-  assert.ok(at("handle('ai:reviewList'") > at("handle('ai:gitInfo'") && at("handle('ai:reviewList'") - at("handle('ai:gitInfo'") < 2000, 'ai:gitInfo 바로 뒤');
+  assert.ok(at("handle('ai:reviewList'") > at("handle('ai:gitInfo'") && at("handle('ai:reviewList'") - at("handle('ai:gitInfo'") < 6000, 'ai:gitInfo 바로 뒤');
   assert.ok(at("handle('solo:reviewList'") > at("handle('solo:gitInfo'") && at("handle('solo:reviewList'") - at("handle('solo:gitInfo'") < 2000, 'solo:gitInfo 바로 뒤');
   assert.match(main, /handle\('ai:reviewAct', async \(rawRoom, raw\) => \{ needUser\(\); const roomId = roomNo\(rawRoom\); return reviewActIn\(reviewRoomDirs\(roomId\), reviewInput\(raw, \{ act: true \}\), reviewWrite\); \}\);/);
   assert.match(main, /const reviewSoloDirs = async \(rawKey\) => \{ needUser\(\); const c = await orchestrator\.solo\.fileContext\(soloNo\(rawKey\)\)/);
-  assert.match(main, /const reviewWrite = \{ confirm: async \(info\) => \(await confirmBox\(reviewRevertText\(info\)\)\)\.ok, trash: \(path\) => shell\.trashItem\(path\) \};/);
+  assert.match(main, /const reviewWrite = \{ confirm: async \(info\) => \(reviewConfirmNative\(info\) \? reviewNative\(reviewRevertText\(info\)\) : \(await confirmBox\(reviewRevertText\(info\)\)\)\.ok\), trash: \(path\) => shell\.trashItem\(path\), known: reviewGitDirs \};/);
+  assert.match(main, /reviewListIn\(reviewRoomDirs\(roomId\), reviewInput\(raw\), \{ known: reviewGitDirs \}\)/, '처음 본 git 폴더를 기억·확인');
+  assert.match(main, /reviewListIn\(await reviewSoloDirs\(rawKey\), req, \{ known: reviewGitDirs \}\)/);
+  assert.match(main, /const reviewNative = async \(text\) => \{[\s\S]{0,400}dialog\.showMessageBox\(win, opts\)[\s\S]{0,80}\.response === 1;\n\};/, '모두 되돌리기·새 파일 되돌리기는 macOS 대화 상자');
   assert.match(main, /reviewRoomDirs = \(roomId\) => \{\n  const folder = store\.room\(roomId\)\.folder;\n  if \(!orchestrator\.me \|\| !folder \|\| orchestrator\.folderState\(roomId\) !== 'ok'\) return \[\];/);
-  assert.match(main, /return \[orchestrator\.chatLocal\(roomId\)\.folder \|\| folder, \.\.\.orchestrator\.extraFolders\(roomId\)\]\.slice\(0, REVIEW_FOLDERS_MAX\);/, '작업 공간이 있으면 그 작업 폴더(worktree)');
+  assert.match(main, /const work = ws\?\.mode === 'worktree' && ws\.cwd \? \{ path: ws\.cwd, rec: ws \} : orchestrator\.chatLocal\(roomId\)\.folder \|\| folder;\n  return \[work, \.\.\.orchestrator\.extraFolders\(roomId\)\]\.slice\(0, REVIEW_FOLDERS_MAX\);/, '작업 공간이 있으면 그 작업 폴더(worktree 는 레코드와 함께)');
   for (const name of ['List', 'Diff', 'Act']) {
     assert.match(preload, new RegExp(`aiReview${name}: \\(roomId, req\\) => call\\('ai:review${name}', roomId, req\\)`));
     assert.match(preload, new RegExp(`soloReview${name}: \\(key, req\\) => call\\('solo:review${name}', key, req\\)`));

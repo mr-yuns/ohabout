@@ -17,7 +17,7 @@ export default {
   stageAll: 'Stage all',
   unstageAll: 'Unstage all',
   revertAll: 'Revert all',
-  state: { added: 'New file', untracked: 'New file', deleted: 'Deleted', renamed: 'Renamed', binary: 'Binary', staged: 'Staged' },
+  state: { added: 'New file', untracked: 'New file', deleted: 'Deleted', renamed: 'Renamed', binary: 'Binary', staged: 'Staged', nested: 'Nested repository', dir: 'Folder', unreadable: 'Name can’t be read' },
   renamedFrom: 'Renamed from {old}',
   part: { staged: 'Staged', unstaged: 'Not staged' },
   loading: 'Loading',
@@ -54,6 +54,7 @@ export default {
   },
   sent: 'Comments sent.',
   error: {
+    inert: 'This item can’t be changed here.',
     input: 'The changes request isn’t valid.',
     notGit: 'This isn’t a git repository.',
     noFolder: 'No work folder is connected.',

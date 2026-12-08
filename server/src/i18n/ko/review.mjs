@@ -17,7 +17,7 @@ export default {
   stageAll: '모두 스테이지',
   unstageAll: '모두 스테이지 취소',
   revertAll: '모두 되돌리기',
-  state: { added: '새 파일', untracked: '새 파일', deleted: '삭제됨', renamed: '이름 바뀜', binary: '바이너리', staged: '스테이징됨' },
+  state: { added: '새 파일', untracked: '새 파일', deleted: '삭제됨', renamed: '이름 바뀜', binary: '바이너리', staged: '스테이징됨', nested: '하위 저장소예요', dir: '폴더', unreadable: '이름을 읽을 수 없어요' },
   renamedFrom: '{old}에서 이름 바뀜',
   part: { staged: '스테이징됨', unstaged: '스테이징 안 됨' },
   loading: '불러오는 중',
@@ -54,6 +54,7 @@ export default {
   },
   sent: '의견을 보냈어요.',
   error: {
+    inert: '이 항목은 여기서 바꿀 수 없어요.',
     input: '변경 사항 요청이 올바르지 않아요.',
     notGit: 'git 저장소가 아니에요.',
     noFolder: '연결된 작업 폴더가 없어요.',

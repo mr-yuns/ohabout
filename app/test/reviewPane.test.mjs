@@ -220,3 +220,14 @@ test('바뀐 파일 카드의 [검토]: 창을 열 수 있을 때만 (ko·en)', 
   assert.match(card('en', () => {}), />Review</);
   assert.doesNotMatch(card('ko', null), /part-review/);
 });
+
+test('보기만 하는 항목(하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일): 표시 하나, 펼치기·동작 없음 (ko·en)', () => {
+  const inert = [{ path: 'nested/', status: 'untracked', added: 0, removed: 0, nested: true, staged: false, unstaged: false }, { path: 'build/', status: 'untracked', added: 0, removed: 0, dir: true, staged: false, unstaged: false }, { path: 'x�.txt', status: 'modified', added: 1, removed: 0, unreadable: true, staged: false, unstaged: true }];
+  const d = { folders, groups: [{ folder: 0, name: 'real-shop', path: '/w/real-shop', res: { git: true, scope: 'uncommitted', files: inert, added: 1, removed: 0, more: 0 } }] };
+  const ko = draw('ko', React.createElement(m.ReviewPane, { api: {}, scopeKey: 'render-i', entries: [], onClose() {}, initial: { scope: 'uncommitted', data: d, open: ['0:nested/'] } }));
+  for (const label of ['하위 저장소예요', '폴더', '이름을 읽을 수 없어요']) assert.ok(ko.includes(`>${label}</span>`), label);
+  assert.equal((ko.match(/class="review-file-btn"[^>]*disabled=""/g) || []).length, 3);
+  assert.doesNotMatch(ko, /review-file-tools|review-file-body/);
+  const en = draw('en', React.createElement(m.ReviewPane, { api: {}, scopeKey: 'render-i', entries: [], onClose() {}, initial: { scope: 'uncommitted', data: d } }));
+  for (const label of ['Nested repository', 'Folder', 'Name can’t be read']) assert.ok(en.includes(`>${label}</span>`), label);
+});

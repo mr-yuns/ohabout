@@ -6,7 +6,7 @@
 // - 커밋하지 않은 변경은 파일마다 "스테이징됨"(인덱스 vs HEAD)과 "스테이징 안 됨"(작업 트리 vs 인덱스) 두 묶음으로 나눠 읽습니다.
 //   그래야 묶음 하나를 스테이지(git apply --cached)·스테이지 취소(git apply -R --cached)·되돌리기(git apply -R)할 때 패치가 정확히 맞습니다.
 // - 보호: gitInfo.mjs 와 같은 보호 환경(workspaceGit.mjs guardEnv: fsmonitor·훅·하위 모듈·개체 받아 오기 끔, 물려받은 GIT_* 뺌)에
-//   작업 폴더의 git 설정이 고른 필터를 모두 끕니다. diff 는 --no-ext-diff·--no-textconv, 접두어(a/ b/)와 빈 줄 모양은 설정과 상관없이 고정합니다.
+//   작업 폴더의 git 설정이 고른 필터와 설정으로 정한 훅(hook.<이름>.command·event, core.hooksPath 로 막히지 않음)을 모두 끕니다. diff 는 --no-ext-diff·--no-textconv, 접두어(a/ b/)와 빈 줄 모양은 설정과 상관없이 고정합니다.
 //   명령은 셸 없이 인자 배열로만 부르고, 경로는 --literal-pathspecs 처럼(GIT_LITERAL_PATHSPECS) 글자 그대로 씁니다.
 // - 바꾸는 파일은 그 범위의 바뀐 파일 목록에 있어야 하고, .git 이 아니어야 하며, 실제 경로(realpath)가 작업 폴더 안이어야 합니다(밖을 가리키는 링크는 거절).
 // - 되돌리기는 늘 부른 쪽의 확인(confirm, 메인의 확인 창)을 거칩니다. 새 파일(HEAD 에 없는 것)은 지우지 않고 휴지통으로 옮깁니다(trash).
@@ -14,9 +14,11 @@
 // 원격(폰)의 읽기도 같은 함수를 부르도록 Electron 을 쓰지 않습니다(시험: test/gitReview.test.mjs).
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, open as openFile, realpath } from 'node:fs/promises';
-import { basename, isAbsolute, join, relative } from 'node:path';
-import { FILTER_LIST, filterNames, guardEnv } from './workspaceGit.mjs';
+import { constants as fsConstants } from 'node:fs';
+import { lstat, open as openFile, readFile, realpath } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { FILTER_LIST, guardEnv, guardNames, linkError, linkedAdmin } from './workspaceGit.mjs';
+import { sandboxedGit } from './gitSandbox.mjs';
 import { GIT_FILES_MAX, baseCandidates, parseRefs } from './gitInfo.mjs';
 import { localError } from './localError.mjs';
 import { t } from '../core/i18n/index.mjs';
@@ -54,9 +56,13 @@ export function withConfig(env, pairs) {
 }
 
 // git 하나 실행: 셸 없이, 시간·출력 상한. → { code, out, over(출력 상한을 넘음), err }
-function runGit(cwd, args, { env = guardEnv(process.env), timeout = READ_MS, max = LIST_BYTES, input = null } = {}) {
+// git 은 Seatbelt 안에서(gitSandbox.mjs: git 과 그 하위 명령만 실행할 수 있음): 부른 뒤에 에이전트가 더한 훅·필터도 돌지 않아요.
+// 감쌀 수 없으면(macOS 인데 sandbox-exec·git 을 못 찾음) 부르지 않고 unchecked 로 돌려줘요.
+export function runGit(cwd, args, { env = guardEnv(process.env), timeout = READ_MS, max = LIST_BYTES, input = null } = {}) {
+  let cmd;
+  try { cmd = sandboxedGit(['-C', cwd, ...args]); } catch { return Promise.resolve({ code: -1, out: '', over: false, err: '', unchecked: true }); }
   return new Promise((resolve) => {
-    const child = execFile('git', ['-C', cwd, ...args], { timeout, maxBuffer: max, env, encoding: 'buffer' }, (err, stdout, stderr) => {
+    const child = execFile(cmd.file, cmd.args, { timeout, maxBuffer: max, env, encoding: 'buffer' }, (err, stdout, stderr) => {
       resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, out: stdout ? stdout.toString('utf8') : '', over: err?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER', err: stderr ? stderr.toString('utf8') : '' });
     });
     child.stdin?.on('error', () => {});
@@ -69,6 +75,8 @@ function runGit(cwd, args, { env = guardEnv(process.env), timeout = READ_MS, max
 /** 폴더 안의 상대 경로: 비거나 절대 경로·'..'·'.'·빈 칸·.git 이 든 경로·NUL 은 받지 않습니다. */
 export function reviewPath(raw) {
   if (typeof raw !== 'string' || !raw || raw.length > REVIEW_PATH_MAX || raw.includes('\0') || isAbsolute(raw)) throw bad('input');
+  // '/' 로 끝나면 하위 저장소·묶인 폴더(목록에서 보기만): 일반 오류 대신 그 까닭으로
+  if (raw.length > 1 && raw.endsWith('/')) { reviewPath(raw.replace(/\/+$/, '')); throw bad('inert', 'review_inert'); }
   const parts = raw.split('/');
   if (parts.some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git')) throw bad('input');
   return raw;
@@ -213,9 +221,23 @@ export function parseDiff(text) {
   return files;
 }
 
-/** 묶음 하나만 담은 패치(파일 머리 줄 + 그 묶음). git apply 가 읽는 모양 그대로입니다. */
+// 파일 전체에 걸리는 머리 줄: 묶음 하나를 적용할 때 함께 넣으면 이름 바꾸기·모드 바꾸기까지 적용돼요(한 묶음 스테이지 취소가 이름 바꾸기를 되돌리는 등)
+const WHOLE_FILE = /^(rename from|rename to|copy from|copy to|old mode|new mode|similarity index|dissimilarity index) /;
+/**
+ * 묶음 하나만 담은 패치(파일 머리 줄 + 그 묶음). git apply 가 읽는 모양 그대로입니다.
+ * 머리에 이름 바꾸기·복사·모드 줄이 있으면 새 경로 하나의 짧은 머리(diff --git·---·+++)로 바꿔 그 묶음의 내용만 적용해요.
+ * 새 파일·지운 파일은 머리 그대로(만들고 지우는 것이 그 묶음 자체).
+ */
 export function buildPatch(file, hunk) {
-  return `${[...file.head, hunk.header, ...hunk.lines].join('\n')}\n`;
+  let head = file.head;
+  const fresh = head.some((l) => /^(new file mode|deleted file mode) /.test(l));
+  const plus = head.find((l) => l.startsWith('+++ '));
+  if (!fresh && plus && head.some((l) => WHOLE_FILE.test(l))) {
+    const to = plus.slice(4);
+    const from = to.replace(/^("?)b\//, '$1a/');
+    head = [`diff --git ${from} ${to}`, `--- ${from}`, `+++ ${to}`];
+  }
+  return `${[...head, hunk.header, ...hunk.lines].join('\n')}\n`;
 }
 
 /** 새 파일(추적하지 않는 파일)의 내용 → 모든 줄을 넣은 묶음 하나(보여 주기만). 마지막 줄바꿈이 없으면 그 표시도. */
@@ -229,28 +251,81 @@ export function addedHunk(content) {
 
 // ---------- 저장소 열기·목록
 
-/** 폴더의 저장소 정보. 저장소가 아니면 null, 설정을 확인하지 못하면 { unchecked: true }. */
-async function openRepo(dir, run) {
+/**
+ * 작업 폴더의 `.git` 이 믿을 만한지(작업 공간 레코드가 없는 폴더): 링크면 안 되고, 일반 파일(gitdir: …)이면 그 git 폴더의 실제 위치가
+ * 작업 트리 밖이어야 해요. 에이전트가 `.git` 을 작업 트리 안의 가짜 git 폴더(`gitdir: .evil`)로 바꾸면 가짜 상태를 보여 주고
+ * 가짜 HEAD 내용으로 진짜 파일을 되돌릴 수 있어서예요(workspaceGit.mjs 의 3)과 같은 생각). 폴더면(보통 저장소) 괜찮아요.
+ */
+export async function gitLinkOk(top) {
+  const link = join(top, '.git');
+  let s;
+  try { s = await lstat(link); } catch { return false; }
+  if (s.isSymbolicLink()) return false;
+  // 보통 저장소의 .git 폴더: 그 안에 commondir 이 있으면(다른 곳의 git 폴더를 함께 쓰게 하는 파일) 믿지 않아요
+  if (s.isDirectory()) { try { await lstat(join(link, 'commondir')); return false; } catch { return true; } }
+  if (!s.isFile() || s.size > 4096) return false;
+  let text = '';
+  try { text = await readFile(link, 'utf8'); } catch { return false; }
+  const m = /^gitdir: (.+?)\s*$/.exec(text.split('\n')[0] || '');
+  if (!m) return false;
+  let target;
+  let realTop;
+  try { target = await realpath(resolve(top, m[1])); realTop = await realpath(top); } catch { return false; }
+  const r = relative(realTop, target);
+  return r.startsWith('..') || isAbsolute(r);
+}
+
+/**
+ * 폴더의 저장소 정보. 저장소가 아니면 null, 설정·연결을 확인하지 못하면 { unchecked: true }.
+ * item: 폴더 경로, 또는 { path, rec }(채널 작업 공간: rec 가 worktree 모드면 레코드로 확인한 관리 폴더를 --git-dir 로 넘겨 작업 폴더 안의 `.git` 을 믿지 않음).
+ */
+async function openRepo(item, run, known = null) {
+  const dir = typeof item === 'string' ? item : item?.path;
+  const rec = item && typeof item === 'object' && item.rec?.mode === 'worktree' ? item.rec : null;
   if (!dir) return null;
+  let pre = [];
+  if (rec) {
+    const admin = linkedAdmin(rec);
+    if (!admin) throw linkError();
+    pre = ['--git-dir', admin, '--work-tree', rec.dir];
+  }
   const base = guardEnv(process.env);
-  const r = await run(dir, ['rev-parse', '--is-inside-work-tree', '--show-toplevel', '--show-prefix'], { env: base });
+  const r = await run(dir, [...pre, 'rev-parse', '--is-inside-work-tree', '--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--show-prefix'], { env: base });
+  if (r.unchecked) return { unchecked: true };
   if (r.code) return null;
-  const [inside, top, prefix = ''] = r.out.split('\n');
+  const [inside, top, gitDirOut, commonOut, prefix = ''] = r.out.split('\n');
   if (inside !== 'true' || !top) return null;
-  const listing = await run(top, FILTER_LIST, { env: base });
-  const names = filterNames(listing.code ? null : listing.out);
+  if (!rec) {
+    if (!(await gitLinkOk(top))) return { unchecked: true };
+    // 이 폴더의 git 폴더를 처음 본 것으로 기억하고(known: 메인이 이 Mac 에 둠), 다음부터 달라지면(.git 을 다른 곳의 가짜로 바꿈) 거절해요.
+    // 그 뒤의 git 은 그 git 폴더를 --git-dir 로 직접 넘겨 작업 폴더 안의 .git 을 다시 읽지 않아요.
+    let gitDir;
+    let common;
+    let realTop;
+    try { gitDir = await realpath(gitDirOut); common = await realpath(resolve(dir, commonOut)); realTop = await realpath(top); } catch { return { unchecked: true }; }
+    if (known) {
+      const was = known.get(realTop);
+      if (was && (was.gitDir !== gitDir || was.common !== common)) throw linkError();
+      if (!was) known.set(realTop, { gitDir, common });
+    }
+    pre = ['--git-dir', gitDir, '--work-tree', top];
+  }
+  const listing = await run(top, [...pre, ...FILTER_LIST], { env: base });
+  const names = guardNames(listing.code ? null : listing.out); // 필터와 설정으로 정한 훅(hook.<이름>.*)을 모두 꺼요(workspaceGit.mjs)
   if (!names) return { unchecked: true };
-  const env = { ...withConfig(guardEnv(process.env, names), DIFF_CONFIG), GIT_LITERAL_PATHSPECS: '1' };
-  const head = (await run(top, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { env })).code === 0;
-  const sym = await run(top, ['symbolic-ref', '-q', '--short', 'HEAD'], { env });
+  const env = { ...withConfig(guardEnv(process.env, names.filters, names.hooks), DIFF_CONFIG), GIT_LITERAL_PATHSPECS: '1' };
+  // 이 저장소의 git: 늘 작업 트리 맨 위에서(경로는 맨 위 기준), 레코드가 있으면 그 관리 폴더로
+  const git = (args, opts = {}) => run(top, [...pre, ...args], { env, ...opts });
+  const head = (await git(['rev-parse', '--verify', '-q', 'HEAD^{commit}'])).code === 0;
+  const sym = await git(['symbolic-ref', '-q', '--short', 'HEAD']);
   let tree = 'HEAD';
   if (!head) { // 아직 커밋이 없음: 빈 트리와 견줍니다(SHA-1·SHA-256 저장소 모두 git 이 알려 주는 값)
-    const empty = await run(top, ['hash-object', '-t', 'tree', '--stdin'], { env, input: '' });
+    const empty = await git(['hash-object', '-t', 'tree', '--stdin'], { input: '' });
     tree = empty.out.trim();
   }
   let real = dir;
   try { real = await realpath(dir); } catch {}
-  return { dir, real, top, prefix, env, head, tree, branch: sym.code ? '' : sym.out.trim(), spec: prefix || '.' };
+  return { dir, real, top, prefix, env, git, head, tree, branch: sym.code ? '' : sym.out.trim(), spec: prefix || '.' };
 }
 
 const inFolder = (repo, topPath) => topPath.startsWith(repo.prefix);
@@ -271,35 +346,47 @@ function turnSet(repo, paths = []) {
 
 // 추적하지 않는 파일의 줄 수(바뀐 줄 수 칸): 링크·너무 큰 파일·바이너리는 세지 않습니다.
 async function untrackedCount(abs) {
-  try {
-    const s = await lstat(abs);
-    if (!s.isFile()) return { added: 0, binary: false, large: false };
-    if (s.size > DIFF_BYTES_MAX) return { added: 0, binary: false, large: true };
-    const buf = await readHead(abs, s.size);
-    if (buf.includes(0)) return { added: 0, binary: true, large: false };
-    const text = buf.toString('utf8');
-    return { added: text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0, binary: false, large: false };
-  } catch { return { added: 0, binary: false, large: false }; }
+  const r = await readSmall(abs, DIFF_BYTES_MAX);
+  if (r.kind === 'large') return { added: 0, binary: false, large: true };
+  if (r.kind !== 'file') return { added: 0, binary: false, large: false };
+  if (r.buf.includes(0)) return { added: 0, binary: true, large: false };
+  const text = r.buf.toString('utf8');
+  return { added: text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0, binary: false, large: false };
 }
-async function readHead(abs, size) {
-  const fh = await openFile(abs, 'r');
+
+/**
+ * 작업 폴더의 파일 하나를 안전하게 읽기: 링크를 따라가지 않고(O_NOFOLLOW), FIFO·장치에서 멈추지 않으며(O_NONBLOCK),
+ * 연 뒤의 정보(fh.stat)로 보통 파일인지·크기를 봐요(확인과 열기 사이에 바뀌어도 연 것을 기준으로).
+ * → { kind: 'file', buf } | { kind: 'large' } | { kind: 'other' }(링크·폴더·FIFO·없음)
+ */
+export async function readSmall(abs, max = DIFF_BYTES_MAX) {
+  let fh;
+  try { fh = await openFile(abs, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK); } catch { return { kind: 'other' }; }
   try {
-    const buf = Buffer.alloc(Math.min(size, DIFF_BYTES_MAX));
-    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-    return buf.subarray(0, bytesRead);
-  } finally { await fh.close(); }
+    const st = await fh.stat();
+    if (!st.isFile()) return { kind: 'other' };
+    if (st.size > max) return { kind: 'large' };
+    const buf = Buffer.alloc(st.size);
+    let at = 0;
+    while (at < buf.length) {
+      const { bytesRead } = await fh.read(buf, at, buf.length - at, at);
+      if (!bytesRead) break;
+      at += bytesRead;
+    }
+    return { kind: 'file', buf: buf.subarray(0, at) };
+  } catch { return { kind: 'other' }; } finally { await fh.close().catch(() => {}); }
 }
 
 const STATUS_NAME = { M: 'modified', T: 'modified', A: 'added', D: 'deleted', R: 'renamed', C: 'added' };
 
 /** 기준 브랜치와 갈라진 곳: 후보 목록(gitInfo.mjs baseCandidates)에서 고른 것. → { mb, base, bases } */
 async function branchBase(repo, run, want) {
-  const refs = parseRefs((await run(repo.top, ['for-each-ref', '--sort=-committerdate', '--count=60', '--format=%(refname:short)', 'refs/heads', 'refs/remotes'], { env: repo.env })).out);
+  const refs = parseRefs((await repo.git(['for-each-ref', '--sort=-committerdate', '--count=60', '--format=%(refname:short)', 'refs/heads', 'refs/remotes'])).out);
   const bases = baseCandidates(refs, repo.branch).slice(0, 50);
   const base = want && bases.includes(want) ? want : bases[0] || '';
   if (!base || !repo.head) return { mb: '', base, bases };
   // 후보 목록(이 저장소의 브랜치 이름, '-' 로 시작하지 않음)에 있는 이름만 오므로 옵션으로 읽히지 않습니다.
-  const mb = await run(repo.top, ['merge-base', 'HEAD', base], { env: repo.env });
+  const mb = await repo.git(['merge-base', 'HEAD', base]);
   return { mb: mb.code ? '' : mb.out.trim(), base, bases };
 }
 
@@ -308,7 +395,10 @@ async function branchBase(repo, run, want) {
  * → { files: [{ path, old?, top, topOld?, status, added, removed, binary?, large?, staged, unstaged }], base?, bases? }
  */
 async function changes(repo, run, req, { countLines = true } = {}) {
-  const st = await run(repo.top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all', '--', repo.spec], { env: repo.env });
+  const statusOf = (mode) => repo.git(['status', '--porcelain=v1', '-z', `--untracked-files=${mode}`, '--ignore-submodules=all', '--', repo.spec]);
+  let st = await statusOf('all');
+  // 새 파일이 아주 많으면(.gitignore 없는 node_modules 등) 출력 상한·시간을 넘어요: 새 폴더를 한 줄로 묶어 다시 읽어요(묶인 폴더는 보기만)
+  if (st.code || st.over) st = await statusOf('normal');
   if (st.code) throw bad('failed', 'review_git');
   const status = parseStatusZ(st.out);
   let against = repo.tree;
@@ -322,7 +412,7 @@ async function changes(repo, run, req, { countLines = true } = {}) {
     against = b.mb;
   }
   const args = (kind) => ['diff', kind, '-z', '-M', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', ...(cached ? ['--cached'] : []), against, '--', repo.spec];
-  const [num, names] = await Promise.all([run(repo.top, args('--numstat'), { env: repo.env }), run(repo.top, args('--name-status'), { env: repo.env })]);
+  const [num, names] = await Promise.all([repo.git(args('--numstat')), repo.git(args('--name-status'))]);
   if (num.code || names.code) throw bad('failed', 'review_git');
   const counts = parseNumstatZ(num.out);
   const kinds = parseNameStatusZ(names.out);
@@ -335,17 +425,26 @@ async function changes(repo, run, req, { countLines = true } = {}) {
     files.push({
       path: shownPath(repo, topPath), top: topPath, ...(oldTop ? { old: shownPath(repo, oldTop), topOld: oldTop } : {}),
       status: STATUS_NAME[k.status] || 'modified', added: c.added, removed: c.removed, ...(c.binary ? { binary: true } : {}),
-      staged: cached || ![' ', '?', '!'].includes(s.x), unstaged: !cached && ![' ', '?', '!'].includes(s.y),
+      staged: cached || ![' ', '?', '!'].includes(s.x), unstaged: !cached && ![' ', '?', '!'].includes(s.y), ...(s.x === 'R' ? { indexRenamed: true } : {}),
     });
   }
   if (!cached) {
     let counted = 0; // 새 파일 줄 수는 목록에 싣는 만큼만 셉니다(빌드 폴더처럼 수천 개여도 느려지지 않게). diff·바꾸기에는 세지 않음.
     for (const [topPath, s] of status) {
       if (s.x !== '?' || !inFolder(repo, topPath)) continue;
+      // 이름이 '/' 로 끝나면 하위 저장소(그 안에 .git)이거나 하나로 묶인 폴더: 보여 주기만 하고 diff·동작은 없어요(git add 가 하위 저장소를 gitlink 로 올리지 않게)
+      if (topPath.endsWith('/')) {
+        let nested = false;
+        try { await lstat(join(repo.top, topPath, '.git')); nested = true; } catch {}
+        files.push({ path: shownPath(repo, topPath), top: topPath, status: 'untracked', added: 0, removed: 0, ...(nested ? { nested: true } : { dir: true }), staged: false, unstaged: false });
+        continue;
+      }
       const n = countLines && counted++ < GIT_FILES_MAX ? await untrackedCount(join(repo.top, topPath)) : { added: 0, binary: false, large: false };
       files.push({ path: shownPath(repo, topPath), top: topPath, status: 'untracked', added: n.added, removed: 0, ...(n.binary ? { binary: true } : {}), ...(n.large ? { large: true } : {}), staged: false, unstaged: true });
     }
   }
+  // UTF-8 이 아닌 이름(git 이 바이트 그대로 줌)은 글자가 깨져 그 이름으로는 같은 파일을 다시 가리킬 수 없어요: 보기만(이름을 읽을 수 없어요)
+  for (const f of files) if (f.path.includes('\uFFFD') || f.old?.includes('\uFFFD')) f.unreadable = true;
   let list = files.sort((a, b) => a.path.localeCompare(b.path));
   if (req.scope === 'turn') {
     const want = turnSet(repo, req.paths || []);
@@ -354,14 +453,14 @@ async function changes(repo, run, req, { countLines = true } = {}) {
   return { files: list, ...extra };
 }
 
-const publicFile = ({ top, topOld, large, ...f }) => ({ ...f, ...(large ? { tooLarge: true } : {}) });
+const publicFile = ({ top, topOld, large, indexRenamed, ...f }) => ({ ...f, ...(large ? { tooLarge: true } : {}) });
 
 /**
  * 폴더 하나의 바뀐 파일 목록. 저장소가 아니면 { git: false }.
  * → { git: true, branch, head, scope, files, added, removed, more, base?, bases? }
  */
-export async function reviewList(dir, req, { run = runGit } = {}) {
-  const repo = await openRepo(dir, run);
+export async function reviewList(dir, req, { run = runGit, known = null } = {}) {
+  const repo = await openRepo(dir, run, known);
   if (!repo) return { git: false };
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
   const { files, base, bases } = await changes(repo, run, req);
@@ -377,7 +476,7 @@ export async function reviewList(dir, req, { run = runGit } = {}) {
 async function partDiff(repo, run, f, part, against, max) {
   const paths = [f.top, ...(f.topOld ? [f.topOld] : [])];
   const args = part === 'staged' ? [...DIFF, '--cached', repo.tree, '--', ...paths] : part === 'unstaged' ? [...DIFF, '--', ...paths] : [...DIFF, against, '--', ...paths];
-  const r = await run(repo.top, args, { env: repo.env, max: max + 1 });
+  const r = await repo.git(args, { max: max + 1 });
   if (r.over || r.out.length > max) return { file: null, tooLarge: true };
   if (r.code) throw bad('failed', 'review_git');
   const files = parseDiff(r.out);
@@ -391,24 +490,22 @@ const shownHunks = (topPath, part, file) => (file?.hunks || []).map((h) => ({ he
  * 파일 하나의 diff: 그 범위의 목록에 있는 파일만. → { path, old?, status, binary?, tooLarge?, parts: [{ part, hunks }] }
  * part: 'staged' | 'unstaged' | 'untracked' | 'branch'. 묶음마다 hash(지문)를 줘서 바꾸는 요청이 같은 묶음인지 확인합니다.
  */
-export async function reviewDiff(dir, req, { run = runGit, max = DIFF_BYTES_MAX } = {}) {
+export async function reviewDiff(dir, req, { run = runGit, max = DIFF_BYTES_MAX, known = null } = {}) {
   if (!req.path) throw bad('input');
-  const repo = await openRepo(dir, run);
+  const repo = await openRepo(dir, run, known);
   if (!repo) throw bad('notGit', 'review_not_git');
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
   const ch = await changes(repo, run, req, { countLines: false });
   const f = ch.files.find((x) => x.path === req.path);
   if (!f) throw bad('notFound', 'review_changed');
   const out = { path: f.path, ...(f.old ? { old: f.old } : {}), status: f.status, ...(f.binary ? { binary: true } : {}), parts: [] };
+  if (!actionable(f)) return { ...out, ...(f.nested ? { nested: true } : {}), ...(f.dir ? { dir: true } : {}), ...(f.unreadable ? { unreadable: true } : {}) };
   if (f.status === 'untracked') {
     // 새 파일은 git 이 아니라 직접 읽어요: 작업 폴더 밖을 가리키는 링크는 읽지 않고(guardPath), 링크·폴더는 내용 없이, 크면 "너무 커요", NUL 이 있으면 바이너리
     const { abs } = await guardPath(repo, f.top);
-    let buf = Buffer.alloc(0);
-    try {
-      const s = await lstat(abs);
-      if (s.isFile() && s.size > max) return { ...out, tooLarge: true };
-      if (s.isFile()) buf = await readHead(abs, s.size);
-    } catch {}
+    const r = await readSmall(abs, max);
+    if (r.kind === 'large') return { ...out, tooLarge: true };
+    const buf = r.kind === 'file' ? r.buf : Buffer.alloc(0);
     if (buf.includes(0)) return { ...out, binary: true };
     const h = addedHunk(buf.toString('utf8'));
     out.parts.push({ part: 'untracked', hunks: h ? [{ ...h, hash: hunkHash(f.top, 'untracked', h) }] : [] });
@@ -458,6 +555,18 @@ export async function guardPath(repo, topPath) {
   return { abs, exists: !!s };
 }
 
+/**
+ * 휴지통으로 옮길 실제 경로: 옮기기 바로 전에 위 폴더의 실제 위치를 다시 보고(그사이 위 폴더가 밖을 가리키는 링크로 바뀌었으면 거절),
+ * 그 실제 위치 + 파일 이름을 넘겨요(링크를 따라 밖의 파일을 옮기지 않게).
+ */
+async function trashTarget(repo, abs) {
+  let parent;
+  try { parent = await realpath(dirname(abs)); } catch { throw bad('outside', 'review_outside'); }
+  const r = relative(repo.real, parent);
+  if (r !== '' && (r.startsWith('..') || isAbsolute(r))) throw bad('outside', 'review_outside');
+  return join(parent, basename(abs));
+}
+
 // 패치 적용: 화면이 고른 묶음을 지금 diff 에서 다시 찾아 지문이 같을 때만. → 패치 글
 async function pickHunk(repo, run, f, part, req) {
   const d = await partDiff(repo, run, f, part, '', DIFF_BYTES_MAX);
@@ -468,12 +577,23 @@ async function pickHunk(repo, run, f, part, req) {
 }
 
 async function must(run, repo, args, input = null) {
-  const r = await run(repo.top, args, { env: repo.env, timeout: WRITE_MS, input });
+  const r = await repo.git(args, { timeout: WRITE_MS, input });
   if (r.code) throw bad('failed', 'review_git');
   return r;
 }
 
 const pathsOf = (files) => files.flatMap((f) => [f.top, ...(f.topOld ? [f.topOld] : [])]);
+// git add 에 넘길 경로: 인덱스에 이미 이름 바꾸기가 있으면(status X 가 R) 옛 이름은 인덱스에도 작업 트리에도 없어 넘기면 실패해요
+const addPaths = (files) => files.flatMap((f) => [f.top, ...(f.topOld && !f.indexRenamed ? [f.topOld] : [])]);
+/** 동작할 수 있는 항목: 하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일은 보여 주기만 */
+export const actionable = (f) => !f.nested && !f.dir && !f.unreadable;
+// 경로는 인자 대신 표준 입력(NUL 로 끊음)으로: 파일이 많아도 인자 길이 상한에 걸리지 않고, 옵션으로 읽히지 않아요
+const byPaths = (args, paths) => [[...args, '--pathspec-from-file=-', '--pathspec-file-nul'], paths.join('\0')];
+async function mustPaths(run, repo, args, paths) {
+  if (!paths.length) return null;
+  const [a, input] = byPaths(args, paths);
+  return must(run, repo, a, input);
+}
 // HEAD 에 없는 파일(새로 만든 것): 되돌리면 휴지통으로
 const isNew = (f) => f.status === 'untracked' || f.status === 'added';
 
@@ -488,35 +608,44 @@ async function revertFiles(repo, run, files, trash) {
   const checked = [];
   for (const p of [...fresh, ...restore]) checked.push([p, await guardPath(repo, p)]);
   const staged = files.filter((f) => f.status !== 'untracked' && (isNew(f) || f.status === 'renamed' || !repo.head)).map((f) => f.top);
-  if (staged.length) await must(run, repo, ['rm', '--cached', '-q', '-r', '--ignore-unmatch', '--', ...staged]);
-  for (const [p, g] of checked) if (fresh.includes(p) && g.exists) await trash(g.abs);
-  if (restore.length) await must(run, repo, ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...restore]);
+  await mustPaths(run, repo, ['rm', '--cached', '-f', '-q', '-r', '--ignore-unmatch'], staged);
+  for (const [p, g] of checked) if (fresh.includes(p) && g.exists) await trash(await trashTarget(repo, g.abs));
+  if (!restore.length) return;
+  const [args, input] = byPaths(['restore', '--source=HEAD', '--staged', '--worktree'], restore);
+  const r = await repo.git(args, { timeout: WRITE_MS, input });
+  if (!r.code) return;
+  // restore 는 post-checkout 훅이 실패하면(Seatbelt 가 막은 훅도) 일을 마치고도 1 로 끝나요: 결과가 HEAD 와 같으면 된 것으로 봐요.
+  const same = async (cached) => (await repo.git(['diff', '--quiet', '--no-ext-diff', '--no-textconv', ...(cached ? ['--cached'] : []), 'HEAD', '--', ...restore])).code === 0;
+  if (!(await same(true)) || !(await same(false))) throw bad('failed', 'review_git');
 }
 
 /**
  * 바꾸는 요청 하나. confirm(info) → Promise<boolean>: 되돌리기 전에 묻기(info: { kind: 'file'|'hunk'|'all', name, n }).
  * trash(절대 경로) → Promise: 새 파일을 휴지통으로. → { ok: true } | { cancelled: true }
  */
-export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {}) {
+export async function reviewAct(dir, req, { run = runGit, confirm, trash, known = null } = {}) {
   if (!ALLOWED[req.scope]?.has(req.action)) throw bad('readOnly', 'review_read_only');
-  const repo = await openRepo(dir, run);
+  const repo = await openRepo(dir, run, known);
   if (!repo) throw bad('notGit', 'review_not_git');
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
   const { files } = await changes(repo, run, req, { countLines: false });
-  const one = () => { const f = files.find((x) => x.path === req.path); if (!f) throw bad('notFound', 'review_changed'); return f; };
+  const one = () => { const f = files.find((x) => x.path === req.path); if (!f) throw bad('notFound', 'review_changed'); if (!actionable(f)) throw bad('inert', 'review_inert'); return f; };
+  // -f: 인덱스 내용이 작업 트리와도 HEAD 와도 다르면(AM·RM) git rm --cached 가 거절해요. 작업 트리 파일은 그대로(되돌리기는 뒤에 휴지통으로)
+  const unstageArgs = () => (repo.head ? ['reset', '-q'] : ['rm', '--cached', '-f', '-q', '-r', '--ignore-unmatch']);
+  const live = files.filter(actionable); // "모두 …" 는 확인한 파일 목록 그대로(폴더 전체 pathspec 이 아니라)
   const ask = async (info) => { if (typeof confirm !== 'function' || !(await confirm(info))) throw Object.assign(new Error('cancelled'), { code: 'cancelled', quiet: true }); };
   try {
     switch (req.action) {
       case 'stage': {
         const f = one();
         for (const p of pathsOf([f])) await guardPath(repo, p);
-        await must(run, repo, ['add', '-A', '--', ...pathsOf([f])]);
+        await mustPaths(run, repo, ['add', '-A'], addPaths([f]));
         break;
       }
       case 'unstage': {
         const f = one();
         for (const p of pathsOf([f])) await guardPath(repo, p);
-        await must(run, repo, repo.head ? ['reset', '-q', '--', ...pathsOf([f])] : ['rm', '--cached', '-q', '-r', '--ignore-unmatch', '--', ...pathsOf([f])]);
+        await mustPaths(run, repo, unstageArgs(), pathsOf([f]));
         break;
       }
       case 'revert': {
@@ -538,23 +667,23 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {})
         break;
       }
       case 'stageAll': {
-        if (!files.length) break;
-        for (const p of pathsOf(files)) await guardPath(repo, p);
-        await must(run, repo, ['add', '-A', '--', ...(req.scope === 'turn' ? pathsOf(files) : [repo.spec])]);
+        if (!live.length) break;
+        for (const p of pathsOf(live)) await guardPath(repo, p);
+        await mustPaths(run, repo, ['add', '-A'], addPaths(live));
         break;
       }
       case 'unstageAll': {
-        const staged = files.filter((f) => f.staged);
+        const staged = live.filter((f) => f.staged);
         if (!staged.length) break;
         for (const p of pathsOf(staged)) await guardPath(repo, p);
-        await must(run, repo, repo.head ? ['reset', '-q', '--', ...pathsOf(staged)] : ['rm', '--cached', '-q', '-r', '--ignore-unmatch', '--', ...pathsOf(staged)]);
+        await mustPaths(run, repo, unstageArgs(), pathsOf(staged));
         break;
       }
       case 'revertAll': {
-        if (!files.length) break;
-        for (const p of pathsOf(files)) await guardPath(repo, p);
-        await ask({ kind: 'all', n: files.length, fresh: files.some(isNew) });
-        await revertFiles(repo, run, files, trash);
+        if (!live.length) break;
+        for (const p of pathsOf(live)) await guardPath(repo, p);
+        await ask({ kind: 'all', n: live.length, fresh: live.some(isNew) });
+        await revertFiles(repo, run, live, trash);
         break;
       }
       default: throw bad('input');
@@ -566,13 +695,33 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash } = {})
   return { ok: true };
 }
 
+/**
+ * 되돌리기 확인을 화면 밖의 macOS 대화 상자로 물을지: 모두 되돌리기와 새 파일을 휴지통으로 옮기는 되돌리기.
+ * 화면 안 확인 모달(confirmGate)은 화면이 답을 보내므로, 화면이 잘못 조작돼도 스스로 승인하지 못하게 이 둘은 메인이 직접 띄워요.
+ */
+export const reviewConfirmNative = (info) => info?.kind === 'all' || !!info?.fresh;
+
+/**
+ * 폴더의 git 폴더를 기억만 해요(세션 정보의 git 정보를 읽을 때처럼 처음 보는 때): reviewList 등과 같은 확인·기억. 실패는 조용히.
+ * known: { get(실제 작업 트리) → { gitDir, common } | null, set(키, 값) }
+ */
+export async function rememberGitDir(item, known, { run = runGit } = {}) {
+  if (!known || !item) return;
+  try { await openRepo(item, run, known); } catch {}
+}
+
 // ---------- 범위의 폴더 여럿(main.mjs·원격이 함께 씀)
 
-/** 폴더 목록(메인이 정한 것)과 확인한 요청 → 목록. 폴더 이름·경로를 함께 줘서 창이 폴더 고르기를 그립니다. */
+const itemPath = (d) => (typeof d === 'string' ? d : d?.path || '');
+/**
+ * 폴더 목록(메인이 정한 것: 경로, 또는 채널 작업 공간이면 { path, rec })과 확인한 요청 → 목록.
+ * 폴더 이름·경로를 함께 줘서 창이 폴더 고르기를 그립니다.
+ */
 export async function reviewListIn(dirs, req, opts) {
-  const folders = dirs.slice(0, REVIEW_FOLDERS_MAX).map((d) => ({ name: basename(d), path: d }));
+  const items = dirs.slice(0, REVIEW_FOLDERS_MAX);
+  const folders = items.map((d) => ({ name: basename(itemPath(d)), path: itemPath(d) }));
   if (!folders[req.folder]) return { folders, git: false, none: true };
-  return { folders, ...(await reviewList(folders[req.folder].path, req, opts)) };
+  return { folders, ...(await reviewList(items[req.folder], req, opts)) };
 }
 export async function reviewDiffIn(dirs, req, opts) {
   const dir = dirs[req.folder];

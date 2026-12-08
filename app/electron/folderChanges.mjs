@@ -6,7 +6,8 @@
 //   작업 전에 깨끗했던 파일의 이전 내용은 HEAD 에서 읽습니다(모든 파일을 미리 읽지 않음).
 // - 아니면: 폴더를 걸으며 수정 시각·크기(작은 글 파일은 내용도)를 적어 두고 견줍니다. 큰 폴더는 상한까지만 봅니다.
 // - 민감한 파일(ai/sensitive.mjs)은 내용을 읽지도 보이지도 않고 이름만 알립니다.
-import { FILTER_LIST, filterNames, guardEnv } from './workspaceGit.mjs';
+import { FILTER_LIST, guardEnv, guardNames } from './workspaceGit.mjs';
+import { sandboxedGit } from './gitSandbox.mjs';
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -45,8 +46,10 @@ const SKIP_DIRS = new Set(['.git', '.omc', '.omx', 'node_modules', '.next', '.nu
 // (docs/ACP.md "작업 공간의 git"). pre: 작업 공간 worktree 처럼 git 폴더를 앱이 알 때 넘기는 --git-dir·--work-tree(작업 폴더 안의 .git 을 믿지 않게).
 // 작업 폴더를 읽을 때는 그 git 이 읽는 설정의 필터를 모두 꺼요(gitInfo 의 env). 필터 목록을 얻지 못하면 git 없이 걸어서 봐요.
 function git(cwd, args, { timeout = 5000, maxBuffer = 32 * 1024 * 1024, pre = [], env = guardEnv(process.env) } = {}) {
+  let cmd;
+  try { cmd = sandboxedGit([...pre, '-C', cwd, '-c', 'core.quotepath=off', ...args]); } catch (e) { return Promise.reject(e); } // Seatbelt 안에서(gitSandbox.mjs)
   return new Promise((resolve, reject) => {
-    execFile('git', [...pre, '-C', cwd, '-c', 'core.quotepath=off', ...args], { timeout, maxBuffer, encoding: 'buffer', env }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+    execFile(cmd.file, cmd.args, { timeout, maxBuffer, encoding: 'buffer', env }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
   });
 }
 
@@ -82,8 +85,8 @@ function parseStatus(buf) {
 
 // 필터를 모두 끈 보호 환경(부를 때마다 목록을 새로 얻어요: 차례 동안 에이전트가 필터를 더했을 수 있음). 확인하지 못하면 null.
 async function offEnv(dir, pre) {
-  const names = filterNames(await git(dir, FILTER_LIST, { pre }).then((b) => b.toString('utf8'), () => null));
-  return names ? guardEnv(process.env, names) : null;
+  const names = guardNames(await git(dir, FILTER_LIST, { pre }).then((b) => b.toString('utf8'), () => null));
+  return names ? guardEnv(process.env, names.filters, names.hooks) : null;
 }
 
 async function gitInfo(dir, pre = []) {

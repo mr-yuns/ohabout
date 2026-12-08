@@ -9,7 +9,7 @@ import FilePreview from './FilePreview.jsx';
 import { DiffCount, DiffText } from './AiParts.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { num } from '../lib/format.js';
-import { REVIEW_CAN, REVIEW_SCOPES, REVIEW_SHORTCUT, REVIEW_W, addReviewComment, clampReviewWidth, fileActions, fileBadges, hunkText, readReviewWidth, removeReviewComment, reviewRequestText, setReviewComments, splitPath, turnFiles, useReviewComments, writeReviewWidth } from '../lib/review.js';
+import { REVIEW_CAN, REVIEW_SCOPES, REVIEW_SHORTCUT, REVIEW_W, addReviewComment, clampReviewWidth, fileActions, fileBadges, hunkText, inertFile, readReviewWidth, removeReviewComment, reviewRequestText, setReviewComments, splitPath, turnFiles, useReviewComments, writeReviewWidth } from '../lib/review.js';
 import './review.css';
 
 const AUTO_OPEN = 6; // 파일이 이만큼 이하면 처음에 모두 펼쳐 diff 를 보여 줘요
@@ -81,7 +81,7 @@ export default function ReviewPane({ api, scopeKey, request = null, entries, liv
     setData(next);
     if (next.error) return;
     // 펼친 파일: 처음 연 범위는 파일이 적으면 모두, 그 뒤로는 사람이 고른 그대로(목록에서 사라진 것은 뺌)
-    const all = next.groups.flatMap((g) => (g.res?.git ? g.res.files.map((f) => fileKey(g.folder, f.path)) : []));
+    const all = next.groups.flatMap((g) => (g.res?.git ? g.res.files.filter((f) => !inertFile(f)).map((f) => fileKey(g.folder, f.path)) : []));
     const id = `${scope}:${folder}:${base}`;
     let want = new Set([...openRef.current].filter((k) => all.includes(k)));
     if (!opened.current.has(id)) { opened.current.add(id); if (all.length <= AUTO_OPEN) want = new Set(all); }
@@ -267,29 +267,30 @@ function FileBlock({ f, g, can, open, diff, onToggle, onAct, onOpenFile, comment
     revert: <BusyButton key="revert" className="link-btn review-danger" onClick={act.revert}>{label.revert}</BusyButton>,
     open: <button key="open" type="button" className="link-btn" onClick={onOpenFile}>{label.open}</button>,
   };
+  const inert = inertFile(f); // 하위 저장소·묶인 폴더·이름을 읽을 수 없는 파일: 보여 주기만(펼치기·동작 없음)
   return (
     <div className={`review-file${open ? ' open' : ''}`}>
       <div className="review-file-head">
-        <button type="button" className="review-file-btn" aria-expanded={open} onClick={onToggle} title={f.old ? t('review.renamedFrom', { old: f.old }) : f.path}>
+        <button type="button" className="review-file-btn" aria-expanded={inert ? undefined : open} disabled={inert} onClick={onToggle} title={f.old ? t('review.renamedFrom', { old: f.old }) : f.path}>
           <Icon.Chevron open={open} size={12} />
           <span className="review-path mono"><span className="review-dir">{dir}</span><b>{name}</b></span>
           {badges.map((b) => <span key={b} className={`review-badge ${b}`}>{t(`review.state.${b}`)}</span>)}
           {f.staged && can.stage && <span className="review-badge staged">{t('review.state.staged')}</span>}
           <DiffCount added={f.added} removed={f.removed} />
         </button>
-        <div className="review-file-tools">
+        {!inert && <div className="review-file-tools">
           {actions.map((a) => run[a])}
           {actions.length > 1 && (
             <IconButton className="review-file-more" label={t('review.moreActions')} aria-haspopup="menu" aria-expanded={!!more} onClick={(e) => setMore(more ? null : e.currentTarget)}><Icon.More size={14} /></IconButton>
           )}
-        </div>
+        </div>}
       </div>
       {more && (
         <Menu anchor={more} align="right" width={180} label={t('review.moreActions')} onClose={() => setMore(null)}>
           {actions.slice(1).map((a) => <MenuItem key={a} danger={a === 'revert'} onClick={() => { setMore(null); act[a](); }}>{label[a]}</MenuItem>)}
         </Menu>
       )}
-      {open && (
+      {open && !inert && (
         <div className="review-file-body">
           {!diff || (diff.loading && !diff.parts) ? <p className="review-hint"><LoadingText text={t('review.loading')} /></p>
             : diff.error ? <p className="review-hint">{diff.error}</p>

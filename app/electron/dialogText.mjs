@@ -243,10 +243,10 @@ export function leftoversDiscardAllText(n) {
 
 /**
  * 변경 사항 창의 되돌리기 확인 창(gitReview.mjs reviewAct 의 confirm). info: { kind: 'file'|'hunk'|'all', name(폴더 안 경로), n, fresh(새 파일이 있음) }.
- * 질문 한 줄 + "되돌릴 수 없어요."(새 파일이 있으면 휴지통으로 옮긴다는 한 줄 더). 파일 이름은 마지막 부분만, 길면 줄여요.
+ * 질문 한 줄 + "되돌릴 수 없어요."(새 파일이 있으면 휴지통으로 옮긴다는 한 줄 더). 파일 이름은 위 폴더 한 단계까지, 길면 줄여요.
  */
 export function reviewRevertText(info = {}) {
-  const file = String(info.name || '').split('/').pop();
+  const file = String(info.name || '').split('/').filter(Boolean).slice(-2).join('/'); // 위 폴더 한 단계까지(test/index.js): 같은 이름 파일을 헷갈리지 않게
   const name = shown(file, 60) || shown(info.name, 60);
   const ask = info.kind === 'all' ? t('desktop.dialog.review.all', { n: Number(info.n) || 0 }) : t(info.kind === 'hunk' ? 'desktop.dialog.review.hunk' : 'desktop.dialog.review.file', { name });
   const lines = [ask, t('desktop.dialog.review.cant'), ...(info.fresh ? [t('desktop.dialog.review.trash')] : [])];

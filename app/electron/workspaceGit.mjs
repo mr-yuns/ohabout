@@ -17,9 +17,14 @@
 //      git 을 부르지 않고 code 'git_unchecked'(확인하지 못함)로 던져요.
 //   6) 다른 곳에서 개체를 받아 오지 않아요(GIT_NO_LAZY_FETCH=1·protocol.allow=never). 에이전트가 설정에 partial clone 원격과
 //      core.sshCommand 를 넣고 없는 개체를 가리키게 하면, status·diff·show 가 개체를 받으려고 그 명령을 실행했어요(재현, 시험에 고정).
+//   7) 세 함수 모두 git 을 Seatbelt 안에서 불러요(sandbox: true → taskWorktree.mjs git → gitSandbox.mjs): 설정 목록을 읽은 뒤 에이전트가 더한
+//      훅·필터도 실행되지 않게(git 과 그 하위 명령만 실행 허용). 목록으로 끄는 것(guardNames)은 그 앞의 두 번째 겹이에요.
 // 지금 부르는 명령(status·ls-files·rev-parse·rev-list·show-ref·branch·worktree add/remove/prune·diff·show·cat-file·config·for-each-ref·log)에서
 // 명령을 실행할 수 있는 설정과 막는 방법(test/workspaceGit.test.mjs 에서 실제 git 으로 확인):
 //   · core.fsmonitor·core.hooksPath(post-checkout·reference-transaction·post-index-change 훅) → 보호 환경으로 끔
+//   · 설정으로 정하는 훅(git 2.5x, hook.<이름>.command + hook.<이름>.event): core.hooksPath 와 상관없이 돌아요. 필터처럼 같은 설정 목록에서
+//     이름을 모아(hookNames, include·includeIf 로 읽는 파일 것도 목록에 나옴) 보호 환경에 hook.<이름>.event= (빈 값: 목록 비움)과
+//     hook.<이름>.enabled=false 를 넣어 꺼요(git add·apply·restore 의 post-index-change, restore·worktree add 의 post-checkout 재현, 시험에 고정).
 //   · filter.<x>.clean/smudge/process → 5) · diff.<x>.textconv·diff.external·diff.<x>.command → diff 는 --no-ext-diff·--no-textconv 로만 불러요.
 //     status·ls-files·show(파일 내용)·cat-file 은 쓰지 않아요 · core.pager → 터미널이 아니라 쓰지 않고, core.pager=cat·GIT_PAGER=cat 으로도 덮어요
 //   · core.sshCommand·credential.helper·core.gitProxy·core.askPass → 원격에 붙을 때만 써요. 6) 으로 붙지 않아요
@@ -43,15 +48,16 @@ export const GUARD_CONFIG = [
   ['core.untrackedCache', 'false'], ['diff.external', ''], ['core.pager', 'cat'], ['color.ui', 'false'], ['protocol.allow', 'never'],
 ];
 const FILTER_OFF = [['clean', ''], ['smudge', ''], ['process', ''], ['required', 'false']]; // 빈 명령은 필터를 돌리지 않아요
+const HOOK_OFF = [['event', ''], ['enabled', 'false']]; // 빈 event 는 그 훅의 사건 목록을 비우고, enabled=false 는 훅을 꺼요(어느 하나만으로도 막힘, 둘 다 넣음)
 
 /**
  * 작업 공간 git 의 환경: base 에서 GIT_* 를 모두 빼고, 보호 설정과 filters(이름) 끄기를 GIT_CONFIG_COUNT·KEY_n·VALUE_n 으로 넣어요.
  * 잠금을 잡지 않고(GIT_OPTIONAL_LOCKS=0), 개체를 받아 오지 않고(GIT_NO_LAZY_FETCH=1), 묻는 창을 띄우지 않아요.
  */
-export function guardEnv(base = process.env, filters = []) {
+export function guardEnv(base = process.env, filters = [], hooks = []) {
   const env = {};
   for (const [k, v] of Object.entries(base || {})) if (!/^GIT_/i.test(k) && typeof v === 'string') env[k] = v;
-  const pairs = [...GUARD_CONFIG, ...filters.flatMap((n) => FILTER_OFF.map(([k, v]) => [`filter.${n}.${k}`, v]))];
+  const pairs = [...GUARD_CONFIG, ...filters.flatMap((n) => FILTER_OFF.map(([k, v]) => [`filter.${n}.${k}`, v])), ...hooks.flatMap((n) => HOOK_OFF.map(([k, v]) => [`hook.${n}.${k}`, v]))];
   pairs.forEach(([k, v], i) => { env[`GIT_CONFIG_KEY_${i}`] = k; env[`GIT_CONFIG_VALUE_${i}`] = v; });
   return { ...env, GIT_CONFIG_COUNT: String(pairs.length), GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat' };
 }
@@ -73,6 +79,29 @@ export function filterNames(listing) {
     names.add(m[1]);
   }
   return [...names];
+}
+
+/**
+ * FILTER_LIST 결과 → 설정으로 정한 훅 이름들(hook.<이름>.<키> 의 <이름>). filterNames 와 같은 규칙:
+ * 목록이 없거나 환경으로 나타낼 수 없는 이름(줄바꿈·NUL)이 있으면 null(확인하지 못함).
+ */
+export function hookNames(listing) {
+  if (listing === null || listing === undefined) return null;
+  const names = new Set();
+  for (const key of String(listing).split('\0')) {
+    const m = /^hook\.([\s\S]*)\.[A-Za-z0-9-]*\s*$/i.exec(key);
+    if (!m) continue;
+    if (/[\n\r\0]/.test(m[1])) return null;
+    names.add(m[1]);
+  }
+  return [...names];
+}
+
+/** 같은 설정 목록에서 필터·훅 이름을 함께. 하나라도 확인하지 못하면 null. */
+export function guardNames(listing) {
+  const filters = filterNames(listing);
+  const hooks = hookNames(listing);
+  return filters && hooks ? { filters, hooks } : null;
 }
 
 export const uncheckedError = () => Object.assign(localError(t('main.workspaceGit.unchecked')), { code: 'git_unchecked' });
@@ -132,20 +161,27 @@ export function linkedAdmin(rec) {
 export async function worktreeGit(gitRun, rec, args, opts = {}) {
   const admin = linkedAdmin(rec);
   if (!admin) throw linkError();
-  const run = (a, names) => gitRun(['--git-dir', admin, '--work-tree', rec.dir, ...a], { ...opts, cwd: rec.dir, env: guardEnv(opts.env || process.env, names) });
-  const names = filterNames(await run(FILTER_LIST, []).catch(() => null));
+  const run = (a, names) => gitRun(['--git-dir', admin, '--work-tree', rec.dir, ...a], { ...opts, cwd: rec.dir, sandbox: true, env: guardEnv(opts.env || process.env, names.filters, names.hooks) });
+  const names = guardNames(await run(FILTER_LIST, { filters: [], hooks: [] }).catch(() => null));
   if (!names) throw uncheckedError();
   return run(args, names);
 }
 
-/** 원래 저장소 쪽 git(브랜치·worktree 목록·커밋 세기). 공통 git 폴더를 넘겨 작업 폴더 안을 보지 않아요. */
-export function repoGit(gitRun, rec, args, opts = {}) {
+/**
+ * 원래 저장소 쪽 git(브랜치·worktree 목록·커밋 세기·worktree add). 공통 git 폴더를 넘겨 작업 폴더 안을 보지 않아요.
+ * 설정으로 정한 훅(hook.<이름>.*)은 꺼요: worktree add 가 꺼내며 post-checkout·post-index-change 를 부르기 때문(core.hooksPath 로는 막히지 않음).
+ * 필터는 끄지 않아요(위 머리글: 꺼낼 때 원래 저장소의 필터가 도는 것은 사용자 저장소 그대로의 동작).
+ */
+export async function repoGit(gitRun, rec, args, opts = {}) {
   const common = commonDir(rec);
-  if (!common) return Promise.reject(Object.assign(localError(t('main.workspaceGit.couldntFindOriginalRepository')), { code: 'no_repo' }));
-  return gitRun(['--git-dir', common, ...args], { ...opts, cwd: rec.top && plainDir(rec.top) ? rec.top : common, env: guardEnv(opts.env || process.env) });
+  if (!common) throw Object.assign(localError(t('main.workspaceGit.couldntFindOriginalRepository')), { code: 'no_repo' });
+  const run = (a, hooks) => gitRun(['--git-dir', common, ...a], { ...opts, cwd: rec.top && plainDir(rec.top) ? rec.top : common, sandbox: true, env: guardEnv(opts.env || process.env, [], hooks) });
+  const hooks = hookNames(await run(FILTER_LIST, []).catch(() => null));
+  if (!hooks) throw uncheckedError();
+  return run(args, hooks);
 }
 
 /** 사용자가 고른 폴더(작업 공간을 열기 전, 에이전트가 아직 손대지 않은 곳)에서 부르는 git. 보호 환경만 더해요. */
 export function folderGit(gitRun, cwd, args, opts = {}) {
-  return gitRun(args, { ...opts, cwd, env: guardEnv(opts.env || process.env) });
+  return gitRun(args, { ...opts, cwd, sandbox: true, env: guardEnv(opts.env || process.env) });
 }
