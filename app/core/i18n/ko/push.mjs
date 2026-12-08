@@ -26,7 +26,7 @@ export default {
   question: (p) => `${subject(p)} 질문했어요`,
   decision_request: '판정 요청이 왔어요',
   answer: (p) => (p.fromBot ? `${subject(p)} 내 질문에 답했어요` : '내 질문에 답이 왔어요'),
-  decision: (p) => (p.outcome === 'reject' ? `${p.from}님이 반려했어요` : p.outcome === 'conditional' ? `${p.from}님이 조건부로 확정했어요` : `${p.from}님이 확정했어요`),
+  decision: (p) => (p.outcome === 'chosen' ? `${p.from}님이 골랐어요` : p.outcome === 'reject' ? `${p.from}님이 반려했어요` : p.outcome === 'conditional' ? `${p.from}님이 조건부로 확정했어요` : `${p.from}님이 확정했어요`),
   due: (p) => (p.phase === 'over' ? '판정 기한이 지났어요' : '판정 기한이 하루 남았어요'),
   turn: '내 차례가 됐어요',
   // gameName: 서버가 종류(gameType)로 찾은 게임 이름

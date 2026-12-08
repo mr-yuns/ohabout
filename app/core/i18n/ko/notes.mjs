@@ -6,6 +6,7 @@ import { josa as roomJosa, roomKind, roomKindName, roomPlace, roomWord, thatRoom
 import bots from './bots.mjs';
 import main from './main.mjs';
 import hooks from './hooks.mjs';
+import agents from './agents.mjs';
 
 // 이 Mac 에서 일할 준비가 안 된 까닭 글(code 가 없거나 모르면 빈 글)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -33,6 +34,8 @@ const resetAt = (p) => {
 const placeOf = (p) => (p.title || roomKind(p.room) ? roomPlace(p.room, p.title, '의') : '다른 곳의');
 
 // 서비스 봇 진행 카드의 걸음: '@이름'(앱이 정한 걸음, 수가 있으면 '@이름:a:b')은 사전 글로, 그 밖(에이전트가 알린 진행)은 그대로.
+// 에이전트가 알린 진행 줄('@pg:이름:값'): 보는 사람 언어로 그려요. 값(도구·서버 이름)은 URI 로 인코딩해 둬요.
+const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return String(v); } };
 const STEP = {
   prepare: '준비하는 중',
   readLinks: '연결·저장소를 읽는 중',
@@ -48,6 +51,11 @@ const STEP = {
   work: '일하는 중',
   push: '바꾼 것을 올리는 중',
   more: (a, b) => `앞 메시지를 더 읽는 중 (${a}/${b})`,
+  pg: (a, b) => {
+    const who = safeDecode(b);
+    const line = Object.hasOwn(agents.progress, a) ? agents.progress[a] : null;
+    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', () => who).replaceAll('{name}', () => who) : STEP.work;
+  },
 };
 // 주인의 확인을 기다리는 일(카드의 "· ○○"): '@이름' 은 사전 글, 그 밖(에이전트 도구 이름)은 그대로.
 const WAIT = {
@@ -272,6 +280,8 @@ export default {
       serverPost: '게시하려면 서버 업데이트가 필요해요.',
       accountOrChannel: '계정이나 채널이 바뀌었어요.',
       baseDocFailed: '기준 문서 조사에 실패해 할 일을 제안하지 않았어요. ‘다시’를 눌러 주세요.',
+      baseDocBlocked: '할 일을 제안하지 못했어요. {reason} 이 흐름에 쓸 다른 봇 플랫폼을 고르거나, 그 플랫폼 설정을 수정한 뒤 다시 시도해 주세요.',
+      baseDocBlockedWhy: '이 봇 플랫폼으로는 지금 이 흐름의 일을 할 수 없어요.',
       doneCantHand: '끝낸 할 일이 있어 담당을 넘길 수 없어요. 남은 할 일을 ‘안 함’으로 바꿔 주세요.',
       onlyMine: '내가 맡은 할 일만 작업 공간에서 진행할 수 있어요.',
       noOwnerToTake: '넘겨받을 담당이 없어요.',
@@ -316,7 +326,6 @@ export default {
       answerTooLong: '조건에 대한 답을 4,000자 이내로 입력해 주세요.',
       noStage: '지금 단계를 찾을 수 없어요.',
       stageChanged: '진행 단계가 바뀌어 이 제안을 닫았어요.',
-      refsFailed: '참고 자료를 읽지 못했어요. 링크 권한이나 지침을 확인해 주세요.',
       folderChanged: '참고 폴더가 바뀌어 이 제안을 닫았어요.',
       membershipChanged: '채널 참여 상태가 바뀌었어요.',
       checkLatest: '최신 답변을 확인하고 승인해 주세요.',
@@ -334,6 +343,7 @@ export default {
       // 보류 줄("무엇 | 누구·무엇을 기다림")의 뒤 칸
       heldDecision: '담당자의 결정이 필요해요.',
       heldEnv: '담당자의 작업 환경 연결 또는 실행 결과가 필요해요.',
+      heldUnread: '원문 확인이 필요해요.',
       // 작업 공간 기록의 줄(조사·정리 차례, 내가 시킨 차례, 결과 검토)
       briefTask: (p) => `‘${p.stage}’ 단계의 기준 문서 정리(링크·지침·폴더 조사)`,
       planTask: (p) => `‘${p.stage}’ 단계의 할 일 정리`,
@@ -341,6 +351,7 @@ export default {
       rowAnswered: (p) => `「${p.title}」 할 일에 답이 왔어요. 이어서 진행해 주세요.`,
       rowStart: (p) => `「${p.title}」 할 일을 진행해 주세요.`,
       askSelf: (p) => `「${p.title}」 할 일이 막혀 내 답이 필요해요.`,
+      askSelfConsult: (p) => `「${p.title}」 정할 것이 있어 내 답이 필요해요.`,
       blockedNoAsker: (p) => `「${p.title}」 할 일이 막혔는데 물어볼 담당자를 찾지 못했어요.`,
       selfLater: (p) => `나에게 하는 질문은 다른 사람의 답을 받은 뒤 다시 물어요: ${p.text}`,
       blockedAsk: (p) => `「${p.title}」 할 일이 막혀 ${[].concat(p.names ?? []).map((n) => `${n} 님`).join(', ')}에게 물어보려고 해요.`,
@@ -457,7 +468,7 @@ export default {
       secretHidden: (p) => `${WHAT[p.what] || p.what}에 비밀값처럼 보이는 것(${p.kinds})이 있어 가렸어요.`,
       askNoIsolation: '이 Mac에서는 안전하게 실행할 수 없어 AI에게 묻기에 사용하지 않아요.',
       askNeedsCheck: (p) => `${p.name}의 안전 실행 확인이 필요해요.`,
-      decided: (p) => `${p.name} 님이 「${p.title}」에 ${OUTCOME[p.kind]?.[p.outcome] || ''} 판정을 했어요.${p.note ? ` 메모: ${p.note}` : ''}`,
+      decided: (p) => `${p.name} 님이 「${p.title}」에 ${p.outcome === 'chosen' ? (p.label ? `${p.label}안으로 정했어요.` : '하나를 골라 정했어요.') : `${OUTCOME[p.kind]?.[p.outcome] || ''} 판정을 했어요.`}${p.note ? ` 메모: ${p.note}` : ''}`,
       stuck: '멈춤 신호를 받고도 끝나지 않아 정리했어요.',
       stopped: '멈췄어요.',
       timedOut: (p) => `${p.ms >= 3600000 && p.ms % 3600000 === 0 ? `${p.ms / 3600000}시간` : `${Math.round(p.ms / 60000)}분`}이 넘게 걸려 멈췄어요.`,

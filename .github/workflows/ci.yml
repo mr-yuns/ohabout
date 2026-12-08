@@ -181,8 +181,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: macos-latest
-    # 시험이 멈춰도 오래 붙잡지 않게(보통 1~2분)
-    timeout-minutes: 20
+    # 시험이 멈춰도 오래 붙잡지 않게(macos-latest 에서 보통 20분 안팎, 시험 5000개 기준)
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

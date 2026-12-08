@@ -30,6 +30,11 @@ export default {
   },
   flowOn: { named: '{name} 님이 작업 흐름을 켰어요.', plain: '작업 흐름을 켰어요.' },
   flowOff: { named: '{name} 님이 작업 흐름을 껐어요.', plain: '작업 흐름을 껐어요.' },
+  direction: {
+    proposed: { named: '{name} 님이 이 채널의 방향을 제안했어요.', plain: '이 채널의 방향을 제안했어요.' },
+    changed: { named: '{name} 님이 이 채널의 방향을 수정했어요.', plain: '이 채널의 방향을 수정했어요.' },
+    agreed: '이 채널의 방향이 합의됐어요.',
+  },
   botChainOn: { named: '{name} 님이 봇끼리 서로 부르기를 켰어요.', plain: '봇끼리 서로 부르기를 켰어요.' },
   botChainOff: { named: '{name} 님이 봇끼리 서로 부르기를 껐어요.', plain: '봇끼리 서로 부르기를 껐어요.' },
   historyOn: { named: '{name} 님이 새 구성원에게 이전 메시지 보이기를 켰어요.', plain: '새 구성원에게 이전 메시지 보이기를 켰어요.' },

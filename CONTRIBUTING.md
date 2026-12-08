@@ -99,7 +99,7 @@ Open an issue first for large changes such as new features or changes to the wir
 
 ohabout can be used in any language that has a language pack. To translate it into your language, or to improve a translation, follow the [translation guide](docs/i18n/README.md). It shows how to start a pack with `node ci/i18n-new.mjs`, check it with `node ci/i18n-status.mjs`, and what to include in the pull request.
 
-When you add or change UI text in code, put it in the dictionaries (`app/core/i18n/ko` and `app/core/i18n/en`, both complete) and never branch on a specific language in screen code.
+When you add or change UI text in code, put it in the dictionaries (`app/core/i18n/ko` and `app/core/i18n/en`, both complete) and never branch on a specific language in screen code. Every change that touches visible text updates Korean and English in the same pull request; the full checklist (server errors, channel messages, native strings, checks to run) is in [AGENTS.md](AGENTS.md#localization-is-part-of-every-change).
 
 ## Official builds and operations
 

@@ -2,10 +2,10 @@
 //   사본  <앱 데이터>/botmem/<서버 주소 해시>/<사용자 번호>/room-N.json(0600): 서버에서 받은 잠긴 값과 올리지 못한 내 고침(내 열쇠로 잠근 채)
 //         쓰기는 임시 파일 → 이름 바꾸기로 해요(쓰는 중에 꺼져도 반쯤 쓰인 파일이 남지 않게).
 // Electron 을 직접 쓰지 않아요(폴더·열쇠·요청 함수는 넘겨받음). 시험: test/botMemory.test.mjs
-import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { BotMemoryStore } from '../core/botMemoryStore.mjs';
+import { accountCopyDir, writeAtomic0600 } from './accountCopy.mjs';
 
 export class BotMemory extends BotMemoryStore {
   /**
@@ -15,26 +15,13 @@ export class BotMemory extends BotMemoryStore {
    * @param {() => string} o.server 지금 서버 주소
    */
   constructor({ api, me, root, server, onChange, onRestored, now }) {
-    const dir = () => {
-      const who = me();
-      const base = root?.();
-      if (!who || !base) return '';
-      return join(base, createHash('sha256').update(String(server?.() || '')).digest('hex').slice(0, 16), String(who.userId));
-    };
+    const dir = accountCopyDir({ me, root, server });
     const file = (roomId) => { const d = dir(); return d ? join(d, `room-${roomId}.json`) : ''; };
     super({
       api, me, onChange, onRestored, now,
       storage: {
         read: (roomId) => { const f = file(roomId); return f ? JSON.parse(readFileSync(f, 'utf8')) : null; },
-        write: (roomId, data) => {
-          const f = file(roomId);
-          if (!f) return;
-          mkdirSync(dir(), { recursive: true, mode: 0o700 });
-          const tmp = `${f}.tmp`;
-          writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
-          chmodSync(tmp, 0o600);
-          renameSync(tmp, f);
-        },
+        write: (roomId, data) => { const f = file(roomId); if (f) writeAtomic0600(f, JSON.stringify(data)); },
       },
     });
     this.dir = dir;

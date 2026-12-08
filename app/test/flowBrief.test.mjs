@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readKoSource as readFileSync } from './koSource.mjs';
-import { BRIEF, FakeServer, isBrief, settle, startApp } from './support/flowHarness.mjs';
+import { BRIEF, FakeServer, isBrief, settle, sleep, startApp, until } from './support/flowHarness.mjs';
+import { koT, setLocale } from '../core/i18n/index.mjs';
 import { briefPrompt, parseBrief, parsePlan, planPrompt } from '../electron/flow.mjs';
 import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, planCards, sourceStatus, takeJson, withCards } from '../electron/flowBrief.mjs';
 import { briefBody, cardDone, cardWhy, sourceLine, summaryGroups, waitRows } from '../src/lib/flowBrief.js';
@@ -117,9 +118,9 @@ test('화면 도움: [못 읽은 것]을 본문에서 빼고, 기다리는 것�
 
 const self = { id: 1, name: '기획자', email: 'plan@example.test' };
 const stages = [{ id: 'design', label: '디자인', roles: ['디자인'] }, { id: 'qa', label: '검증', roles: ['검증'] }];
-function fixture(t, { brief, plan, guide = '배너 시안을 만든다. 모바일 배너도 만든다. 알림 배너도 만든다. 팝업 배너도 만든다.' }) {
-  const server = new FakeServer({ stages, guide, flow: false, members: [{ userId: 1, name: self.name, role: '디자인' }, { userId: 2, name: '개발자', role: '백엔드' }] });
-  const app = startApp(server, self, { ai: async (call) => (isBrief(call) ? brief(call) : plan(call)) });
+function fixture(t, { brief, plan, guide = '배너 시안을 만든다. 모바일 배너도 만든다. 알림 배너도 만든다. 팝업 배너도 만든다.', ai = 'claude' }) {
+  const server = new FakeServer({ stages, guide, flow: false, members: [{ userId: 1, name: self.name, role: '디자인', ai }, { userId: 2, name: '개발자', role: '백엔드' }] });
+  const app = startApp(server, self, { ai: async (call) => (isBrief(call) ? brief(call) : plan(call)), acp: ai !== 'claude' });
   t.after(() => app.orch.stop());
   return { server, app };
 }
@@ -201,6 +202,186 @@ test('할 일 제안은 이 채널에서 고른 모델을 쓰고 승인 방식�
   assert.match(read('electron/flowRunner.mjs'), /runAiOptions\(me\.ai, this\.planOptions\(room\.id, me\.ai\), models\)/);
 });
 
+// 기준 문서 조사가 늘 같은 까닭으로 실패하는 경우(안전 실행을 못 하는 플랫폼·에이전트가 스스로 끝낸 차례): 까닭과 다음 할 일을 보이고 ‘다시’를 권하지 않아요.
+const SHELL = '이 플랫폼은 셸 스크립트로 실행돼 안전 실행을 할 수 없어요.';
+const fail = (code, message) => { throw Object.assign(new Error(message), { friendly: true, ...(code ? { code } : {}) }); };
+const errorRows = (app) => app.disk.logs.readLog(1).filter((e) => e.type === 'error');
+const noRetryHint = (app) => {
+  for (const text of [...errorRows(app).map((e) => e.text), ...app.errors, ...app.notices]) assert.ok(!text.includes('‘다시’'), text);
+};
+const ONE = '[판단] 있음 — x\n[할 일]\n- 배너 시안 | 지침 | 시안 1장\n[질문] 없음';
+
+test('흐름: 안전 실행을 못 하는 플랫폼(isolation)의 기준 문서 실패는 까닭과 다음 할 일을 보이고 ‘다시’를 권하지 않는다', async (t) => {
+  const { app } = fixture(t, { brief: () => fail('isolation', SHELL), plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].text.includes(SHELL), rows[0].text);
+  assert.match(rows[0].text, /다른 봇 플랫폼을 고르거나/);
+  noRetryHint(app);
+  assert.equal(app.calls.length, 1, '같은 실패를 저절로 되풀이하지 않음');
+  const state = app.state();
+  assert.equal(state.planFailed, 'design');
+  assert.ok(state.planFailedWhy.includes(SHELL), '진행 현황에는 [다시] 대신 이 안내');
+});
+
+test('흐름: 영구 실패 뒤 손으로 다시 해도 조용히 되풀이하지 않고 같은 안내를 보이며, 플랫폼을 고치면 이어서 제안한다', async (t) => {
+  let fixed = false;
+  const { app } = fixture(t, { brief: () => (fixed ? BRIEF : fail('isolation', SHELL)), plan: () => ONE });
+  await app.orch.flowPlan(1); await settle(app);
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 2, '다시 할 때마다 안내를 남김');
+  assert.ok(rows.every((e) => e.text.includes(SHELL)), JSON.stringify(rows.map((e) => e.text)));
+  noRetryHint(app);
+  assert.equal(app.calls.filter((c) => !isBrief(c)).length, 0, '기준 문서 없이 제안하지 않음');
+  assert.ok(app.state().planFailedWhy.includes(SHELL));
+  fixed = true;
+  await app.orch.flowPlan(1); await settle(app);
+  const state = app.state();
+  assert.deepEqual([state.planFailed, state.planFailedWhy], [null, '']);
+  assert.deepEqual(state.plans[0].items.map((i) => i.title), ['배너 시안']);
+});
+
+test('흐름: 에이전트가 스스로 끝낸 차례(agent_cancelled)도 까닭을 보이고, 까닭이 비면 일반 안내를 쓴다', async (t) => {
+  const why = 'AI가 거절된 도구 뒤에 답을 끝냈어요.';
+  const { app } = fixture(t, { brief: () => fail('agent_cancelled', why), plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.ok(errorRows(app)[0].text.includes(why), errorRows(app)[0].text);
+  assert.ok(app.state().planFailedWhy.includes(why));
+  noRetryHint(app);
+
+  const empty = fixture(t, { brief: () => fail('isolation', ''), plan: () => PLAN }).app;
+  await empty.orch.flowPlan(1); await settle(empty);
+  assert.match(errorRows(empty)[0].text, /이 봇 플랫폼으로는 지금 이 흐름의 일을 할 수 없어요\./);
+  noRetryHint(empty);
+});
+
+test('흐름: 영구 실패가 아닌 기준 문서 실패는 지금처럼 ‘다시’를 권한다', async (t) => {
+  const { app } = fixture(t, { brief: () => { throw new Error('boom'); }, plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.match(errorRows(app)[0].text, /기준 문서 조사에 실패해 할 일을 제안하지 않았어요\. ‘다시’를 눌러 주세요\./);
+  const state = app.state();
+  assert.deepEqual([state.planFailed, state.planFailedWhy], ['design', '']);
+});
+
+test('흐름: 영구 실패 안내는 지금 언어로 다시 지어 보인다(까닭은 실패한 때의 글 그대로)', async (t) => {
+  const { app } = fixture(t, { brief: () => fail('isolation', SHELL), plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.match(app.state().planFailedWhy, /이 흐름에 쓸 다른 봇 플랫폼을 고르거나/);
+  try {
+    setLocale('en');
+    const why = app.state().planFailedWhy;
+    assert.match(why, /Choose another bot platform for this flow, or edit that platform's setup and try again\./);
+    assert.ok(why.includes(SHELL), why);
+  } finally { setLocale('ko'); }
+});
+
+test('흐름: 제안 단계에서 난 영구 실패(isolation)도 다음 할 일 안내를 붙이고 ‘다시’를 권하지 않는다', async (t) => {
+  const { app } = fixture(t, { brief: () => BRIEF, plan: () => fail('isolation', SHELL) });
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].text.includes(SHELL) && /다른 봇 플랫폼을 고르거나/.test(rows[0].text), rows[0].text);
+  assert.ok(app.state().planFailedWhy.includes(SHELL) && /다른 봇 플랫폼을 고르거나/.test(app.state().planFailedWhy));
+  noRetryHint(app);
+  assert.equal(app.calls.filter((c) => !isBrief(c)).length, 1, '제안 단계를 저절로 되풀이하지 않음');
+});
+
+test('흐름: 저절로 시작한 조사(자동)의 첫 영구 실패도 ‘다시’ 알림·두 번째 오류 줄·자동 재시도가 없다', async (t) => {
+  const server = new FakeServer({ stages, guide: '배너 시안을 만든다.', members: [{ userId: 1, name: self.name, role: '디자인' }, { userId: 2, name: '개발자', role: '백엔드' }] });
+  const app = startApp(server, self, { ai: async (call) => (isBrief(call) ? fail('isolation', SHELL) : PLAN) });
+  t.after(() => app.orch.stop());
+  await app.orch.sync();
+  await until(() => app.state().planFailed === 'design', '자동 조사 실패');
+  await settle(app);
+  await app.orch.flow.checkOnce(1); await settle(app); await sleep(100); await settle(app);
+  assert.equal(app.calls.length, 1, '자동으로 다시 부르지 않음');
+  assert.equal(errorRows(app).length, 1);
+  assert.ok(errorRows(app)[0].text.includes(SHELL), errorRows(app)[0].text);
+  noRetryHint(app);
+});
+
+test('흐름: 실행 파일을 찾지 못함(missing)도 영구 실패로 보고 설치·다른 플랫폼을 안내한다', async (t) => {
+  const { app } = fixture(t, { brief: () => { throw Object.assign(new Error('not installed'), { own: true, code: 'missing' }); }, plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].text, /할 일을 제안하지 못했어요\. .+를 실행하지 못했어요\. 설치를 확인해 주세요\. 이 흐름에 쓸 다른 봇 플랫폼을 고르거나, 그 플랫폼 설정을 수정한 뒤 다시 시도해 주세요\./);
+  assert.match(app.state().planFailedWhy, /설치를 확인해 주세요/);
+  noRetryHint(app);
+  assert.equal(app.calls.length, 1);
+});
+
+test('흐름: 제안 단계의 영구 실패를 안내로 감싸도 오류 줄의 자세한 내용(detail)은 남긴다', async (t) => {
+  const { app } = fixture(t, { brief: () => BRIEF, plan: () => { throw Object.assign(new Error(SHELL), { friendly: true, code: 'isolation', detail: '실행부 마지막 출력' }); } });
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].text, /다른 봇 플랫폼을 고르거나/);
+  assert.equal(rows[0].detail, '실행부 마지막 출력');
+});
+
+test('흐름: 작업 폴더가 없음(folder_missing)은 영구 실패가 아니어서 지금처럼 ‘다시’를 권한다', async (t) => {
+  const { app } = fixture(t, { brief: () => { throw Object.assign(new Error('작업 폴더를 찾을 수 없어요.'), { own: true, code: 'folder_missing' }); }, plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.match(errorRows(app)[0].text, /‘다시’를 눌러 주세요\./);
+  assert.deepEqual([app.state().planFailed, app.state().planFailedWhy], ['design', '']);
+});
+
+// ACP 의 읽기만·거절 실행은 명령·수정 도구를 늘 거절해요(acpOptions.mjs acpAutoAnswer). 기준 문서 프롬프트가 브랜치처럼 명령이 있어야 아는 것을 묻기도 해서
+// (platform-parity-findings §3 ②) 그런 실행의 지침에만 안내 한 줄을 붙여요. 내 대화(고른 승인 방식)·Claude·Codex 실행에는 없어요.
+// 거절(deny) 실행은 읽기·찾기도 거절하므로 읽기 도구를 권하지 않고 "도구 없음" 안내를 붙여요(읽기를 부추기면 거절 뒤 이어 가기·스스로 끝냄으로 번짐).
+const TOOLS_NOTE = koT('agents.acp.readOnlyToolsNote');
+const NO_TOOLS_NOTE = koT('agents.acp.noToolsNote');
+test('지침: ACP 의 읽기만·거절 실행에만 명령 도구 안내 줄이 붙는다(기준 문서·요약), 내 대화·Claude 실행에는 없다', async (t) => {
+  assert.ok(TOOLS_NOTE && TOOLS_NOTE !== 'agents.acp.readOnlyToolsNote', '문구가 있음');
+  assert.ok(NO_TOOLS_NOTE && NO_TOOLS_NOTE !== 'agents.acp.noToolsNote', '거절 실행 문구가 있음');
+  const { app } = fixture(t, { ai: 'kiro', brief: () => BRIEF, plan: () => ONE });
+  await app.orch.flowPlan(1); await settle(app);
+  const brief = app.calls.find(isBrief);
+  assert.deepEqual([brief.agent, brief.approval], ['kiro', 'readOnly']);
+  assert.ok(brief.system.endsWith(`\n- ${TOOLS_NOTE}`), '기준 문서 지침 끝에 한 줄');
+  assert.equal(brief.system.split(TOOLS_NOTE).length, 2, '한 번만');
+  assert.ok(!brief.system.includes(NO_TOOLS_NOTE));
+  assert.equal(brief.answerFirst, true, '기준 문서는 답 형식이 정해진 실행(answerFirst)');
+  await app.orch.runAi(1, '요약해 줘', { mode: 'summary' });
+  const summary = app.calls.at(-1);
+  assert.equal(summary.approval, 'deny');
+  assert.ok(summary.system.endsWith(`\n- ${NO_TOOLS_NOTE}`), '도구 없는 실행(deny)은 도구 없음 안내');
+  assert.ok(!summary.system.includes(TOOLS_NOTE), '읽기 도구를 권하지 않음');
+  assert.equal(summary.answerFirst, true, '요약도 answerFirst');
+  await app.orch.runAi(1, '안녕', { mode: 'chat' });
+  const chat = app.calls.at(-1);
+  assert.notEqual(chat.approval, 'readOnly');
+  assert.ok(!chat.system.includes(TOOLS_NOTE) && !chat.system.includes(NO_TOOLS_NOTE), '내 대화(고른 승인 방식)에는 없음');
+  assert.ok(!chat.answerFirst, '내 대화는 answerFirst 아님');
+  const claude = fixture(t, { brief: () => BRIEF, plan: () => ONE }).app;
+  await claude.orch.flowPlan(1); await settle(claude);
+  assert.ok(!claude.calls.find(isBrief).system.includes(TOOLS_NOTE), 'Claude 기준 문서에는 없음');
+});
+
+// ACP 가 형식 답을 앞 조각에 쓰고 맺음말을 마지막 조각에 쓴 기준 문서도 이어 읽어 받아요(flow.mjs parseBriefAnswer). 원문 대조는 그대로예요.
+test('흐름: 형식 답이 앞 글 조각에 있고 답 글이 맺음말뿐이어도 기준 문서를 받는다', async (t) => {
+  const tail = '명령 도구가 거절돼 브랜치는 확인하지 못했어요.';
+  const parts = [{ id: 't1', kind: 'text', text: BRIEF }, { id: 'c1', kind: 'tool', tool: 'run_command', status: 'error' }, { id: 't2', kind: 'text', text: tail }];
+  const { app } = fixture(t, { ai: 'kiro', brief: () => ({ text: tail, parts }), plan: () => ONE });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.deepEqual(errorRows(app).map((e) => e.text), [], '형식 오류 없음');
+  const row = app.disk.logs.readLog(1).find((e) => e.type === 'brief');
+  assert.ok(row, '기준 문서 기록');
+  assert.match(row.text, /^\[요구사항\]\n- 주문 취소 시 환불 안내\(지침\)/);
+  assert.equal(row.unread, '', '맺음말이 못 읽은 것으로 남지 않음');
+  assert.ok(!row.text.includes(tail), '맺음말은 기준 문서에 넣지 않음');
+});
+
+test('화면: 영구 실패면 진행 현황의 내 줄에 [다시] 대신 안내를 보인다', () => {
+  const panel = read('src/components/FlowPanel.jsx');
+  assert.match(panel, /const planFixWhy = planFailed && flow\?\.planFailedWhy/);
+  assert.match(panel, /\{p\.me && planFailed && !planFixWhy && p\.state !== 'tasks' && p\.state !== 'pass' && canAi && <button/);
+  assert.match(panel, /\{p\.me && planFixWhy && p\.state !== 'tasks' && p\.state !== 'pass' && <span className="flow-person-line selectable">\{planFixWhy\}<\/span>\}/);
+});
+
 test('화면: 채널 정보의 자료 상태 줄, 내가 확인할 것의 요약 확인 카드, 짧은 제안 카드의 카드별 단추와 접힌 기다리는 것', () => {
   const info = read('src/components/InfoPanel.jsx');
   const panel = read('src/components/FlowPanel.jsx');
@@ -221,4 +402,15 @@ test('요약을 확인·고친 뒤에는 이전 판단(보류·할 일 없음) �
   const src = readFileSync(new URL('../electron/flowRunner.mjs', import.meta.url), 'utf8');
   assert.match(src, /return await this\.plan\(roomId, false, null, \{ skipPrev: true \}\);/);
   assert.match(src, /if \(!reply && !fresh && !skipPrev && this\.previousJudgment\(roomId, basis, snap\)\)/);
+});
+
+test('the blocked-platform notice uses the screen terms (봇 플랫폼, 수정, 다시 시도해 주세요) and no "AI" in ko or en', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  for (const loc of ['ko', 'en']) {
+    const t = createI18n(loc).t;
+    for (const k of ['baseDocBlocked', 'baseDocBlockedWhy']) assert.doesNotMatch(t(`notes.local.flowRun.${k}`, { reason: 'R' }), /\bAI\b/, `${loc} ${k}`);
+  }
+  const ko = createI18n('ko').t('notes.local.flowRun.baseDocBlocked', { reason: 'R' });
+  assert.match(ko, /봇 플랫폼/);
+  assert.match(ko, /수정한 뒤 다시 시도해 주세요/);
 });

@@ -185,3 +185,23 @@ test('검토 1: 조사(question) 답은 비밀값 모양을 가려 돌려주고(
   // 요약(summary)은 여기서 가리지 않아요(봇 답·요약·주간 정리·다듬기는 각자 결과를 쓰는 곳에서 검사)
   assert.equal((await orch.runAi(1, '요약해 줘', { mode: 'summary' })).text, `요약 ${OAT}`);
 });
+
+// answerFirst(답만 하는 모드 먼저, acpOptions.mjs safeModeConfig)는 답 형식이 정해진 일회용 실행(기준 문서·할 일 제안·질문 조사·요약)에만 켜요.
+// 안전 실행 확인(isolationProbe)은 격리를 시험하는 일이라, 게임 심판은 답 형식과 상관없는 일이라 예전 모드 고르기를 그대로 써요.
+test('answerFirst 는 질문 조사·요약 실행에만 켜고, 안전 실행 확인·게임 심판·내 대화에는 켜지 않아요', async () => {
+  const { readFileSync } = await import('node:fs');
+  const seen = [];
+  const acp = async (args) => { seen.push(args); return { text: '답', texts: ['답'], sessionId: 'S', parts: [], refs: [], usage: null, restarted: false, systemSent: true }; };
+  const { orch } = startOrch({ acp });
+  await orch.runAi(1, '조사', { mode: 'question', questionId: 3 });
+  await orch.runAi(1, '요약해 줘', { mode: 'summary' });
+  await orch.runAi(1, '안녕', { mode: 'chat' });
+  await orch.isolationProbe('kiro', '확인');
+  assert.deepEqual(seen.map((s) => [s.approval, !!s.answerFirst]), [['readOnly', true], ['deny', true], ['', false], ['bypassPermissions', false]]);
+  // 게임 심판의 ACP 실행(orchestrator.mjs runRefereeJob 의 run)은 answerFirst 를 넘기지 않아요
+  const src = readFileSync(new URL('../electron/orchestrator.mjs', import.meta.url), 'utf8');
+  const referee = src.split('\n').find((l) => l.includes('this.runners.acp({ agent: kind, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true'));
+  assert.ok(referee, '심판 실행 줄');
+  assert.doesNotMatch(referee, /answerFirst/);
+  assert.equal(src.split('\n').filter((l) => /answerFirst:/.test(l)).length, 1, 'orchestrator 에서 answerFirst 를 넘기는 곳은 한 곳(runAi 의 ACP 실행)');
+});

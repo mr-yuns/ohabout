@@ -145,8 +145,8 @@ test('게임 메시지: 잠글 글자와 평문 meta 를 나누고, 풀 때 종�
   // 2단계: 주사위 설정에 개수(count, 기본 1)와 동점 다시 굴리기(reroll)가 붙어요.
   assert.deepEqual(gamePlainMeta(game), { type: 'dice', config: { target: 'low', count: 1, reroll: true }, players: [3, 4], salt: 'abcdefgh12' });
   assert.ok(!JSON.stringify(gamePlainMeta(game)).includes('커피'));
-  assert.equal(gameText(gameContent(game)), '🎲 주사위: 커피 내기 (새 앱에서 할 수 있어요)');
-  // 새 앱이 글자로 보이는 한 줄(대화 목록 미리보기·알림)은 옛 앱용 안내를 뗀 것이에요.
+  assert.equal(gameText(gameContent(game)), '🎲 주사위: 커피 내기');
+  // 잠긴 text 와 글자로 보이는 한 줄(대화 목록 미리보기·알림)은 같아요(옛 앱용 안내 없음).
   assert.equal(gameLine(gameContent(game)), '🎲 주사위: 커피 내기');
   // 5단계: 끝말잇기를 열어 아직 없는 게임의 예를 라이어로 바꿨어요. 끝말잇기는 심판이 있어야 해요.
   // 6단계: 라이어도 열어 아직 없는 게임의 예를 모르는 종류(nope)로 바꿨어요. 라이어는 심판 없이도 열려요.

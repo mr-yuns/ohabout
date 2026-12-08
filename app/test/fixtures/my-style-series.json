@@ -1,0 +1,508 @@
+{
+ "id": "my-style-fixture",
+ "seed": 1,
+ "marker": "quillwort",
+ "people": {
+  "A": "Dana Lee",
+  "B": "Omar Reyes",
+  "C": "Priya Nair",
+  "D": "Sam Okoye"
+ },
+ "channels": [
+  {
+   "id": "c1",
+   "seed": 1,
+   "title": "Poster board",
+   "company": {
+    "policy": "No customer data leaves the team.",
+    "language": "en",
+    "approvals": "The channel owner approves."
+   },
+   "people": [
+    {
+     "name": "Dana Lee",
+     "role": "planning",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Set up the channel and agree the plan; when the app asks to remember how I work, save it.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    },
+    {
+     "name": "Omar Reyes",
+     "role": "design",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Do the design stage and agree the plan.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    }
+   ],
+   "channel": {
+    "title": "Poster board",
+    "purpose": "A small made-up work channel for the fixture.",
+    "guide": "Plan a poster. Keep the quillwort palette note in the plan.",
+    "links": [],
+    "stages": [
+     {
+      "label": "Plan",
+      "roles": [
+       "planning"
+      ]
+     },
+     {
+      "label": "Draft",
+      "roles": [
+       "design"
+      ]
+     }
+    ]
+   },
+   "materials": {
+    "pages": [],
+    "files": []
+   },
+   "twists": [],
+   "size": "simple",
+   "mode": "together",
+   "limits": {
+    "minutes": 30
+   }
+  },
+  {
+   "id": "c2",
+   "seed": 1,
+   "title": "Booklet board",
+   "company": {
+    "policy": "No customer data leaves the team.",
+    "language": "en",
+    "approvals": "The channel owner approves."
+   },
+   "people": [
+    {
+     "name": "Dana Lee",
+     "role": "planning",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Set up the channel and agree the plan; when the app asks to remember how I work, save it.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    },
+    {
+     "name": "Priya Nair",
+     "role": "frontend",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Do the build stage and agree the plan.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    }
+   ],
+   "channel": {
+    "title": "Booklet board",
+    "purpose": "A small made-up work channel for the fixture.",
+    "guide": "Plan a booklet with a cover and a back page.",
+    "links": [],
+    "stages": [
+     {
+      "label": "Plan",
+      "roles": [
+       "planning"
+      ]
+     },
+     {
+      "label": "Draft",
+      "roles": [
+       "frontend"
+      ]
+     }
+    ]
+   },
+   "materials": {
+    "pages": [],
+    "files": []
+   },
+   "twists": [],
+   "size": "simple",
+   "mode": "together",
+   "limits": {
+    "minutes": 30
+   }
+  },
+  {
+   "id": "c3",
+   "seed": 1,
+   "title": "Banner board",
+   "company": {
+    "policy": "No customer data leaves the team.",
+    "language": "en",
+    "approvals": "The channel owner approves."
+   },
+   "people": [
+    {
+     "name": "Dana Lee",
+     "role": "planning",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Set up the channel and agree the plan; when the app asks to remember how I work, save it.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    },
+    {
+     "name": "Sam Okoye",
+     "role": "backend",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Do the build stage and agree the plan.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    }
+   ],
+   "channel": {
+    "title": "Banner board",
+    "purpose": "A small made-up work channel for the fixture.",
+    "guide": "Plan a banner with a headline and a footer.",
+    "links": [],
+    "stages": [
+     {
+      "label": "Plan",
+      "roles": [
+       "planning"
+      ]
+     },
+     {
+      "label": "Draft",
+      "roles": [
+       "backend"
+      ]
+     }
+    ]
+   },
+   "materials": {
+    "pages": [],
+    "files": []
+   },
+   "twists": [],
+   "size": "simple",
+   "mode": "together",
+   "limits": {
+    "minutes": 30
+   }
+  },
+  {
+   "id": "c4",
+   "seed": 1,
+   "title": "Flyer board",
+   "company": {
+    "policy": "No customer data leaves the team.",
+    "language": "en",
+    "approvals": "The channel owner approves."
+   },
+   "people": [
+    {
+     "name": "Dana Lee",
+     "role": "planning",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Set up the channel and agree the plan; when the app asks to remember how I work, save it.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    },
+    {
+     "name": "Omar Reyes",
+     "role": "design",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Do the design stage and agree the plan.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    }
+   ],
+   "channel": {
+    "title": "Flyer board",
+    "purpose": "A small made-up work channel for the fixture.",
+    "guide": "Plan a flyer with a front and a back.",
+    "links": [],
+    "stages": [
+     {
+      "label": "Plan",
+      "roles": [
+       "planning"
+      ]
+     },
+     {
+      "label": "Draft",
+      "roles": [
+       "design"
+      ]
+     }
+    ]
+   },
+   "materials": {
+    "pages": [],
+    "files": []
+   },
+   "twists": [],
+   "size": "simple",
+   "mode": "together",
+   "limits": {
+    "minutes": 30
+   }
+  }
+ ],
+ "solo": {
+  "id": "c5",
+  "seed": 1,
+  "title": "Notes board",
+  "company": {
+   "policy": "No customer data leaves the team.",
+   "language": "en",
+   "approvals": "The channel owner approves."
+  },
+  "people": [
+   {
+    "name": "Dana Lee",
+    "role": "planning",
+    "country": "US",
+    "lang": "English",
+    "appLang": "en",
+    "platform": "claude",
+    "temperament": "calm",
+    "goal": "Set up the channel and agree the plan; when the app asks to remember how I work, save it.",
+    "goodOutcome": [
+     "the channel's plan is agreed"
+    ]
+   }
+  ],
+  "channel": {
+   "title": "Notes board",
+   "purpose": "A small made-up work channel for the fixture.",
+   "guide": "Plan a notes page for myself.",
+   "links": [],
+   "stages": [
+    {
+     "label": "Plan",
+     "roles": [
+      "planning"
+     ]
+    },
+    {
+     "label": "Draft",
+     "roles": [
+      "planning"
+     ]
+    }
+   ]
+  },
+  "materials": {
+   "pages": [],
+   "files": []
+  },
+  "twists": [],
+  "size": "simple",
+  "mode": "solo",
+  "limits": {
+   "minutes": 30
+  }
+ },
+ "repeats": 3,
+ "settings": {
+  "clear": {
+   "id": "settings-clear",
+   "seed": 1,
+   "title": "Settings walk",
+   "company": {
+    "policy": "No customer data leaves the team.",
+    "language": "en",
+    "approvals": "The channel owner approves."
+   },
+   "people": [
+    {
+     "name": "Dana Lee",
+     "role": "planning",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Set up the channel and agree the plan; when the app asks to remember how I work, save it.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    }
+   ],
+   "channel": {
+    "title": "Settings walk",
+    "purpose": "A small made-up work channel for the fixture.",
+    "guide": "Open My way of working in settings and delete everything.",
+    "links": [],
+    "stages": [
+     {
+      "label": "Plan",
+      "roles": [
+       "planning"
+      ]
+     },
+     {
+      "label": "Draft",
+      "roles": [
+       "planning"
+      ]
+     }
+    ]
+   },
+   "materials": {
+    "pages": [],
+    "files": []
+   },
+   "twists": [],
+   "size": "simple",
+   "mode": "solo",
+   "limits": {
+    "minutes": 30
+   }
+  },
+  "secondWindow": {
+   "id": "settings-second",
+   "seed": 1,
+   "title": "Settings look",
+   "company": {
+    "policy": "No customer data leaves the team.",
+    "language": "en",
+    "approvals": "The channel owner approves."
+   },
+   "people": [
+    {
+     "name": "Dana Lee",
+     "role": "planning",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Set up the channel and agree the plan; when the app asks to remember how I work, save it.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    }
+   ],
+   "channel": {
+    "title": "Settings look",
+    "purpose": "A small made-up work channel for the fixture.",
+    "guide": "Open My way of working in settings and read what is saved.",
+    "links": [],
+    "stages": [
+     {
+      "label": "Plan",
+      "roles": [
+       "planning"
+      ]
+     },
+     {
+      "label": "Draft",
+      "roles": [
+       "planning"
+      ]
+     }
+    ]
+   },
+   "materials": {
+    "pages": [],
+    "files": []
+   },
+   "twists": [],
+   "size": "simple",
+   "mode": "solo",
+   "limits": {
+    "minutes": 30
+   }
+  },
+  "learnOff": {
+   "id": "settings-off",
+   "seed": 1,
+   "title": "Settings off",
+   "company": {
+    "policy": "No customer data leaves the team.",
+    "language": "en",
+    "approvals": "The channel owner approves."
+   },
+   "people": [
+    {
+     "name": "Dana Lee",
+     "role": "planning",
+     "country": "US",
+     "lang": "English",
+     "appLang": "en",
+     "platform": "claude",
+     "temperament": "calm",
+     "goal": "Set up the channel and agree the plan; when the app asks to remember how I work, save it.",
+     "goodOutcome": [
+      "the channel's plan is agreed"
+     ]
+    }
+   ],
+   "channel": {
+    "title": "Settings off",
+    "purpose": "A small made-up work channel for the fixture.",
+    "guide": "Open My way of working in settings and turn learning off.",
+    "links": [],
+    "stages": [
+     {
+      "label": "Plan",
+      "roles": [
+       "planning"
+      ]
+     },
+     {
+      "label": "Draft",
+      "roles": [
+       "planning"
+      ]
+     }
+    ]
+   },
+   "materials": {
+    "pages": [],
+    "files": []
+   },
+   "twists": [],
+   "size": "simple",
+   "mode": "solo",
+   "limits": {
+    "minutes": 30
+   }
+  }
+ }
+}

@@ -556,12 +556,18 @@ test('K9: 칩·구분 줄·고르기 줄·확인 카드에 보이는 이름은 �
   assert.match(src('src/dialogs/ApprovalDialog.jsx'), /aiLabelOf\(req\.flow\?\.platform \|\| req\.ai\)/, 'Mac 확인 카드');
 });
 
-test('K8: 작업 공간 패널 머리의 봇 플랫폼 단추는 늘 "봇 · 이름"과 "봇 플랫폼·역할·폴더 바꾸기" 말풍선(작업 공간 플랫폼 칩과 헷갈리지 않게)', () => {
+test('K8: 채팅방 봇 플랫폼은 채널 머리글의 "내 봇 · 이름" 칩에서, 작업 공간 패널에는 작업 공간 플랫폼 칩만(둘이 한 패널에 섞이지 않게)', () => {
   const panel = readKoSource(new URL('../src/components/WorkspacePanel.jsx', import.meta.url), 'utf8');
-  assert.match(panel, /<span className="ai-switch-text">봇 · \{name\}<\/span>/);
-  assert.match(panel, /title=\{onMine \? '봇 플랫폼·역할·폴더 바꾸기' : '보관한 채널이라 바꿀 수 없어요\.'\}/);
-  assert.match(panel, /const botName = ai === 'none' \? '쉬기' : aiLabelOf\(ai\) \|\| ai;/);
-  assert.match(readFileSync(new URL('../src/components/workspace.css', import.meta.url), 'utf8'), /\.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;/, '좁은 패널에서는 말줄임표');
+  const chip = readKoSource(new URL('../src/components/BotChip.jsx', import.meta.url), 'utf8');
+  const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(panel, /ai-switch-text|봇 · \{name\}/, '작업 공간 패널에 봇 칩 없음');
+  assert.match(panel, /<WorkspaceHead ws=\{ws\} dm=\{!!room\.dm\} pick=\{[^}]*<PlatformChip /, '작업 공간 플랫폼 칩은 그대로');
+  assert.match(chip, /\{!compact && <span className="ai-switch-text">내 봇 · \{name\}<\/span>\}/);
+  assert.match(chip, /aria-label="내 봇 · \{name\}" title=\{onMine \? '내 봇 플랫폼·역할·폴더 바꾸기' : archivedNote\(\)\}/);
+  assert.match(chip, /aria-disabled=\{!onMine \|\| undefined\}\n\s*onClick=\{\(e\) => \{ if \(onMine\) setMenu\(e\.currentTarget\); \}\}/, '보관한 대화는 열지 않지만 초점은 받음');
+  assert.match(chip, /const botName = ai === 'none' \? '쉬기' : aiLabelOf\(ai\) \|\| ai;/);
+  assert.match(room, /\{renderBotChip && !preview && renderBotChip\(!fit\.botText\)\}/, '머리글이 좁으면 아이콘만');
+  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;[\s\S]*\.bot-head-chip\.ai-switch \{ height: 26px;|\.bot-head-chip\.ai-switch \{ height: 26px;[\s\S]*\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;/, '긴 이름은 말줄임표');
 });
 
 test('N1(재검토 U3): 일지가 비워진 뒤 옛 lastSeq 보다 길게 쌓여도 새 일지의 앞쪽 일을 빼먹지 않음(일지 번호표가 달라 옛 넘긴 지점을 0 으로 봄)', async () => {

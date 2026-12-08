@@ -18,12 +18,13 @@ test('보관된 방의 내 AI 선택 창: AI·역할 칸을 막고 까닭을 한
   const setup = read('src/components/AiSetup.jsx');
   assert.match(setup, /export const archivedNote = \(\) => '보관한 채널이라 봇 플랫폼과 역할을 바꿀 수 없어요\.';/);
   assert.match(setup, /const archived = !!room\.archived;/);
-  assert.match(setup, /if \(next === ai \|\| saving \|\| archived\) return;/); // AI 저장을 보내지 않음
+  assert.match(setup, /if \(\(next === ai && !\(following && next !== 'none'\)\) \|\| saving \|\| archived\) return;/); // AI 저장을 보내지 않음
+  assert.match(setup, /if \(following \|\| saving \|\| archived \|\| !showFollow \|\| !follow\.canFollow\) return;/); // 기본 따르기도 보내지 않음
   assert.match(setup, /if \(next === savedRole\.current \|\| archived\) return;/); // 역할 저장을 보내지 않음
-  assert.equal((setup.match(/disabled=\{saving \|\| archived \|\|/g) || []).length, 1); // '안 씀' 줄
+  assert.equal((setup.match(/disabled=\{saving \|\| archived \|\|/g) || []).length, 2); // '기본 따르기'·'안 씀' 줄
   assert.match(setup, /disabled=\{saving \|\| !!blocked \|\|/); // Claude·Codex 줄(AiRows: 보관된 채널은 blocked 로)
   assert.match(setup, /blocked=\{archived \? archivedNote\(\) : ''\}/);
-  assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{archived\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
+  assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{archived \|\| saving\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
   assert.match(setup, /\{blocked && <div className="menu-label ai-switch-note">\{blocked\}<\/div>\}/);
   const chips = read('src/dialogs/RoomDialogs.jsx');
   assert.match(chips, /export function ChipChoice\(\{ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false, labelOf = \(p\) => p \}\)/);
@@ -40,8 +41,9 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   assert.ok(read('src/components/Room.jsx').includes("'{where} 봇이 쉬고 있어요.'"));
   assert.equal(createI18n('ko').t('chat.room.aiRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요.');
   assert.ok(read('electron/flow.mjs').includes('봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.'));
-  // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.equal(read('electron/flowRunner.mjs').split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 2);
+  // 말씨 기준(docs/glossary.md): '고르다' → '선택'. 봇이 쉬는 채널의 안내는 도우미(needBot) 한 곳에서만 만들어요(실행마다 따로 적으면 이 수가 늘어요).
+  const runner = read('electron/flowRunner.mjs');
+  assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 1);
   assert.ok(read('electron/orchestrator.mjs').split('작업 공간에서 확인해 주세요').length - 1 >= 3);
   // 방 메뉴의 항목 이름도 같은 말
   assert.match(read('src/components/RoomMenu.jsx'), />내 역할과 봇 플랫폼<\/MenuItem>/);

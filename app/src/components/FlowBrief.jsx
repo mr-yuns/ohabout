@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { AutoTextarea, BusyButton, Chip, Icon } from '../ui.jsx';
 import { RoomReferenceLink } from './RoomLink.jsx';
+import { RowBody } from './FlowDirection.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { stageLabelOf } from '../lib/stages.js';
 import { FIX_LABEL, SOURCE_LABEL, SOURCE_TONE, sourceLine, sourceName, sourceOf, summaryGroups } from '../lib/flowBrief.js';
@@ -116,7 +117,7 @@ export function EvidenceChips({ sources, items, id }) {
  * 채널 이해 요약 확인: 목표·범위·정해진 것·아직 정하지 않은 것(줄마다 출처)과
  * [맞아요, 이대로 제안해 주세요]·[고쳐 주세요](짧은 입력). 확인해야 내 AI가 할 일을 제안합니다.
  */
-export function BriefCheck({ roomId, brief, onToast, onDone }) {
+export function BriefCheck({ roomId, brief, members = [], stages = [], onRevise, onToast, onDone }) {
   const { t } = useT();
   const [fixing, setFixing] = useState(false);
   const [text, setText] = useState('');
@@ -124,6 +125,9 @@ export function BriefCheck({ roomId, brief, onToast, onDone }) {
   const summary = brief?.summary;
   if (!summary) return null;
   const waiting = brief.confirm === 'wait';
+  // 혼자인 채널: 방향 초안 줄을 요약 위에 함께 보이고 단추는 하나(누른 그대로 채널 기록으로 저장, 메인이 처리)
+  const draftRows = brief.solo && brief.draft?.rows?.length ? brief.draft.rows : null;
+  const diff = Array.isArray(brief.diff) ? brief.diff : [];
   async function answer(action) {
     setBusy(action);
     try {
@@ -143,6 +147,24 @@ export function BriefCheck({ roomId, brief, onToast, onDone }) {
         <span className="flow-card-kind">{t('flow.briefUi.summary')}</span>
         <span className="flow-card-sub">{brief.stageLabel ? t('flow.briefUi.stage', { label: stageLabelOf({ label: brief.stageLabel }, t) }) : ''}</span>
       </div>
+      {diff.length > 0 && (
+        <div className="brief-diff">
+          <div className="mini-label">{t('flow.direction.diffTitle')}</div>
+          <ul>
+            {diff.map((d, i) => (
+              <li key={i}>
+                <span className="selectable"><b>{stageLabelOf(stages.find((s) => s.id === d.stageId) || { label: d.stageId }, t)}</b> · {t(`flow.direction.${d.field}`)}: {d.says}</span>
+              </li>
+            ))}
+          </ul>
+          {onRevise && <button type="button" className="link-btn" onClick={() => onRevise(diff[0].stageId)}>{t('flow.direction.diffAsk')}</button>}
+        </div>
+      )}
+      {draftRows && (
+        <ul className="direction-rows">
+          {draftRows.map((row) => <li key={row.stageId} className="direction-row"><RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={brief.sources} idPrefix="bd" solo /></li>)}
+        </ul>
+      )}
       {summary.goal && <p className="brief-goal selectable"><b>{t('flow.briefUi.goal')}</b> {summary.goal}</p>}
       {summaryGroups(summary).map(([label, rows]) => (
         <div key={label} className="brief-group">
@@ -168,7 +190,7 @@ export function BriefCheck({ roomId, brief, onToast, onDone }) {
             <button type="button" className="btn text sm" disabled={!!busy} onClick={() => setFixing(false)}>{t('common.cancel')}</button>
             <BusyButton className="btn sm" busy={busy === 'correct'} busyText={t('flow.briefUi.sending')} disabled={!!busy || !text.trim()} onClick={() => answer('correct')}>{t('flow.briefUi.sendFix')}</BusyButton>
           </> : <button type="button" className="btn sm" disabled={!!busy} onClick={() => setFixing(true)}>{t('flow.briefUi.fix')}</button>}
-          {!fixing && <BusyButton className="btn primary sm" busy={busy === 'confirm'} busyText={t('flow.briefUi.proposing')} disabled={!!busy} onClick={() => answer('confirm')}>{t('flow.briefUi.confirm')}</BusyButton>}
+          {!fixing && <BusyButton className="btn primary sm" busy={busy === 'confirm'} busyText={t('flow.briefUi.proposing')} disabled={!!busy} onClick={() => answer('confirm')}>{draftRows ? t('flow.direction.soloConfirm') : t('flow.briefUi.confirm')}</BusyButton>}
         </div>
       ) : brief.confirm === 'ok' && <p className="hint">{t('flow.briefUi.confirmed')}</p>}
     </div>

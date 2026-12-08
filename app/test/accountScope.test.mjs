@@ -16,6 +16,7 @@ import { SvcHome } from '../electron/serviceBots/home.mjs';
 import { chatKey } from '../electron/soloRunner.mjs';
 import { AgentChats } from '../electron/agentChats.mjs';
 import * as privateLog from '../electron/privateLog.mjs';
+import { MyStyle } from '../electron/myStyle.mjs';
 
 const BASE_A = 'ohabout-server:aaaa';
 const BASE_B = 'ohabout-server:bbbb';
@@ -134,4 +135,22 @@ test('작업 공간은 잠근 일지 파일만 지우고 사용자의 작업 폴
   assert.equal(existsSync(join(room, 'journal.bin')), false);
   assert.equal(existsSync(join(room, 'repo', 'mine.txt')), true);
   assert.equal(existsSync(join(room, 'workspace.json')), true);
+});
+
+test('내 방식: style-mine.json 과 style-candidates.bin 은 계정 삭제 범위 안에 있고 지워진다', async () => {
+  const ud = mkdtempSync(join(tmpdir(), 'ohabout-scope-style-'));
+  const files = accountScopeFiles(ud, BASE_A, 7);
+  const inside = (p) => files.some((f) => p === f || p.startsWith(`${f}/`));
+  const mine = new MyStyle({ api: async () => ({ rev: 0, body: null }), me: () => ({ userId: 7 }), root: () => join(ud, 'botmem'), server: () => BASE_A, candidatesDir: () => privateLog.scopeDir(), seal: privateLog.sealLocal, open: privateLog.openLocal });
+  assert.ok(inside(join(mine.dir(), 'style-mine.json')), '사본 파일');
+  assert.equal(privateLog.scopeDir(), '', '열쇠가 없으면 디스크에 쓰지 않음');
+  privateLog.configure({ dir: join(ud, 'private'), safeStorage: fakeSafe() });
+  await privateLog.setScope(BASE_A, 7);
+  assert.ok(inside(join(privateLog.scopeDir(), 'style-candidates.bin')), '반복 횟수 파일');
+  mine.candidates.note(1, ['aaaaaaaaaaaaaaaa']);
+  const bin = join(privateLog.scopeDir(), 'style-candidates.bin');
+  assert.ok(existsSync(bin));
+  await privateLog.setScope(null, null);
+  wipeAccountFiles(ud, BASE_A, 7);
+  assert.equal(existsSync(bin), false);
 });

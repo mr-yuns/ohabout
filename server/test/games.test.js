@@ -117,7 +117,7 @@ test('주사위: 모집 → 참가·나가기 → 시작 → 굴리기(turnSeq) 
   const m = made.messages[0];
   // 앱이 푼 글: 제목은 잠긴 본문에서, 공개 상태는 서버에서(글자 없음)
   assert.deepEqual(m.meta.game, { type: 'dice', title: '커피 내기' });
-  // 새 앱은 카드로 그리므로 본문(대화 목록 미리보기·알림)에서 옛 앱용 안내 "(새 앱에서 할 수 있어요)"를 떼요. 잠긴 text 에는 남아 있어요(app/test/games.test.mjs).
+  // 새 앱은 카드로 그리므로 본문(대화 목록 미리보기·알림)에서 옛 앱용 안내 문구는 이제 붙지 않아요. 잠긴 text 에도 안내가 없어요(app/test/games.test.mjs).
   assert.equal(m.body, '🎲 주사위: 커피 내기');
   assert.equal(m.game.status, 'open');
   // 연 사람은 첫 참가자(따로 [참가]를 누르지 않아도 [시작]할 수 있게)

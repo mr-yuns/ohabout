@@ -9,6 +9,7 @@
 //
 // 모양: body = "s1.<종류>.<판>.<잠긴 열쇠(v1.4조각)>.<잠긴 본문(v1.3조각)>" (점으로 나눈 10조각). 서버는 앞의 세 조각(종류·판)만 확인해요.
 // 서버와 주고받기(saveSealed): PUT /api/me/sealed/:key { baseRev, body } 가 409 stale 이면 서버 값을 받아 합친 뒤(merge) 다시 보내요.
+//   그 사이 계정이 바뀌었으면(alive() 가 false) 다시 읽거나 보내지 않아요(앞 계정의 값이 다음 계정에 들어가지 않게).
 // Electron·Node 전용 API 를 쓰지 않아요(방 핵심의 규칙, app/test/core.test.mjs).
 import { E2eeError, decryptText, encryptText, newKey, openKey, sealKey } from './e2ee.mjs';
 import { koT } from './i18n/index.mjs';
@@ -17,7 +18,8 @@ export const SEALED_BODY_MAX = 256 * 1024; // 서버가 받는 body 의 상한(�
 // botmem: 방 기억(user_sealed) · ws: 작업 공간의 보이기용 값(room_workspaces.sealed, 키 ws:<방>)
 // svcbot: 서비스 봇의 목적·지시·플랫폼·폴더(svc_bots.sealed, 키 svcbot:<봇>) · svcrun: 서비스 봇 실행 요약(svc_bot_runs.sealed_summary, 키 svcrun:<실행>, 판 1)
 // svctrig: 서비스 봇 트리거의 지시문(svc_bot_triggers.sealed, 키 svctrig:<트리거>) · memo: 내 메모의 글(memos.sealed, 키 memo:<메모 번호>, core/memos.mjs)
-export const SEALED_KINDS = ['botmem', 'ws', 'svcbot', 'svcrun', 'svctrig', 'memo'];
+// style: 내 방식(사람마다 하나, user_sealed, 키 style:mine, core/myStyle.mjs: 일의 모양만 담고 대화 내용은 담지 않음)
+export const SEALED_KINDS = ['botmem', 'ws', 'svcbot', 'svcrun', 'svctrig', 'memo', 'style'];
 // 키 모양: "<종류>:<이름>"(예: botmem:12). 서버와 같은 규칙이에요.
 const KEY_RE = /^([a-z]{1,20}):([A-Za-z0-9_-]{1,64})$/;
 export const isSealedKey = (key) => typeof key === 'string' && KEY_RE.test(key) && SEALED_KINDS.includes(key.split(':')[0]);
@@ -117,9 +119,12 @@ export async function loadSealed(api, me, key, { seenMax = 0 } = {}) {
  * @param {any} o.value 저장할 내 값 @param {number} o.baseRev 내 값이 바탕으로 한 서버 판(처음이면 0)
  * @param {(server:any, mine:any) => any} o.merge 합치기(botMemoryMerge.mjs 의 mergeMemory 등)
  * @param {number} [o.tries] 다시 보내는 횟수
+ * @param {() => boolean} [o.alive] 아직 같은 계정인지. 보내는 사이 로그아웃·계정 전환이 있었으면 false 를 돌려줘요.
+ *   409 뒤에 다시 읽고 다시 보내는 일은 다음 계정의 세션으로 가니, false 면 멈추고 account_changed 로 던져요.
  * @returns {Promise<{ rev:number, value:any, updatedAt:string, merged:boolean }>}
  */
-export async function saveSealed({ api, me, key, value, baseRev = 0, merge, seenMax = 0, tries = 4 }) {
+export async function saveSealed({ api, me, key, value, baseRev = 0, merge, seenMax = 0, tries = 4, alive = () => true }) {
+  const gone = () => new E2eeError('account_changed', 'account changed while saving a sealed value');
   let base = Number.isSafeInteger(baseRev) && baseRev >= 0 ? baseRev : 0;
   let mine = value;
   let merged = false;
@@ -131,8 +136,10 @@ export async function saveSealed({ api, me, key, value, baseRev = 0, merge, seen
       return { rev: Number(r?.rev) || rev, value: mine, updatedAt: r?.updatedAt || '', merged };
     } catch (e) {
       if (e?.code !== 'stale' || i === tries - 1) throw e;
+      if (!alive()) throw gone();
       // 서버가 지금 값을 함께 돌려줘요(없으면 다시 읽음). 이 기기가 본 판보다 낮으면 받지 않아요.
       const cur = e.detail && Number.isSafeInteger(e.detail.rev) ? e.detail : await api('GET', `/api/me/sealed/${key}`);
+      if (!alive()) throw gone();
       const curRev = Number(cur?.rev) || 0;
       if (!revAcceptable(curRev, Math.max(seenMax, base))) throw keyed('rollback', 'core.sealed.rollback');
       const server = curRev && cur.body ? openAtRest(cur.body, me, { key, rev: curRev }) : null;

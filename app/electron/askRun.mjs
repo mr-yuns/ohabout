@@ -248,7 +248,7 @@ export function startAskRun({ runs, req, owner, emit, askAi, noticed, agent, rea
   const timer = (timers.set || setTimeout)(() => ac.abort('timeout'), ASK_RUN_MS);
   runs.set(id, { ac, owner });
   const send = (payload) => { if (!ac.signal.aborted || ac.signal.reason === 'timeout') emit({ id, ...payload }); };
-  session?.onCall((name) => { if (Object.hasOwn(ASK_TOOL_LABEL, name)) send({ state: 'progress', label: ASK_TOOL_LABEL[name] }); });
+  session?.onCall((name) => { if (Object.hasOwn(ASK_TOOL_LABEL, name)) send({ state: 'progress', tool: name, label: ASK_TOOL_LABEL[name] }); });
   log.info?.('ask', `AI에게 묻기 시작 (${req.turns.length ? '이어서' : '처음'})`); // hangul-ok: log
   answerAsk({ index, run, question: req.question, spaceId: req.spaceId, turns: req.turns, signal: ac.signal, screen, session, assist })
     .then((r) => send({ state: 'answer', text: r.text, refs: r.refs, sent: r.sent, scope: req.spaceId === null ? 'all' : 'space', cards: r.cards, known: r.known, assist: r.assist, ...(r.assist ? {} : { note: assistNote(assistNames) }) }))

@@ -4,6 +4,8 @@
 // 화면(src/lib/flowBrief.js)도 일부를 씁니다(노드 전용 모듈은 부르지 않음).
 import { linkKind } from './linkKind.mjs';
 import { linkList } from './roomLink.mjs';
+import { cleanRows } from './direction.mjs';
+import { SECTION_KEYS } from './review.mjs';
 
 export const SOURCE_STATUS = ['read', 'partial', 'unread'];
 export const CERTAINTY = ['doc', 'guess', 'missing'];
@@ -148,6 +150,122 @@ export function briefSummary(json, sources) {
   const ids = new Set(sources.map((x) => x.id));
   const out = { goal: line(s.goal, 200), scope: rows(s.scope, ids), decided: rows(s.decided, ids), open: rows(s.open, ids) };
   return out.goal || out.scope.length || out.decided.length ? out : null;
+}
+
+const nameKey = (text) => String(text ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+export const DIRECTION_DIFF_FIELDS = ['produce', 'decider', 'done'];
+const DIFF_MAX = 6;
+
+/**
+ * 방향 초안: 답 끝 JSON 의 direction.rows 를 앱의 행 모양으로 바꿉니다(알 수 없는 단계는 버리고 길이를 다듬음).
+ * decider 는 구성원 이름이면 그 사람(userId)으로, 아니면 역할 이름으로 둡니다(같은 이름이 둘이면 비워 둠).
+ * 인용은 앱이 원문과 대조하기 전이라(checkDirectionQuotes) 출처 칸은 임시 값이고, 대조 때 실제 출처로 바뀝니다.
+ * @returns {object[] | null} 블록이 없거나 쓸 수 있는 줄이 없으면 null(방향 없이 예전처럼 진행)
+ */
+export function directionDraft(json, { stages = [], members = [] } = {}) {
+  const raw = json?.direction?.rows;
+  if (!Array.isArray(raw)) return null;
+  const active = members.filter((m) => m && !m.disabled && Number.isSafeInteger(m.userId));
+  const decider = (d) => {
+    if (d && typeof d === 'object') return Number.isSafeInteger(d.userId) && !active.some((m) => m.userId === d.userId) ? { role: '' } : d;
+    const key = nameKey(d);
+    if (!key) return { role: '' };
+    const hits = active.filter((m) => nameKey(m.name) === key);
+    return hits.length === 1 ? { userId: hits[0].userId } : hits.length > 1 ? { role: '' } : { role: String(d) };
+  };
+  const styleOf = new Map();
+  const rows = cleanRows(raw.map((r) => (r && typeof r === 'object' ? {
+    ...r,
+    certainty: r.certainty === 'habit' ? 'guess' : r.certainty, // habit 표시는 앱(markHabit)만 달아요. AI 가 habit 이라고 적어도 따르지 않아요
+    decider: decider(r.decider),
+    quotes: (Array.isArray(r.quotes) ? r.quotes : []).map((q) => (typeof q === 'string' ? { src: 'guide', text: q } : { src: q?.src || 'guide', text: q?.text ?? q?.quote })),
+    since: undefined,
+  } : r)), stages);
+  // style: AI 가 그 줄에서 따랐다고 적은 번호. markHabit 이 실제 목록과 대조할 때만 쓰고 지웁니다. cleanRows 가 남기는 줄(단계마다 처음 줄)의 것만 봅니다.
+  for (const r of raw) if (r && typeof r === 'object' && typeof r.stageId === 'string' && !styleOf.has(r.stageId)) styleOf.set(r.stageId, typeof r.style === 'string' ? r.style.trim().slice(0, 40) : '');
+  const out = rows.map((r) => (styleOf.get(r.stageId) ? { ...r, style: styleOf.get(r.stageId) } : r));
+  return out.length ? out : null;
+}
+
+/**
+ * 방향과 원문이 다른 점: 지금 단계의 줄에 대한 것만 남깁니다.
+ * @returns {{ stageId: string, field: string, says: string, quote: string }[] | null} 블록이 없으면 null, 다른 점이 없으면 [].
+ */
+export function directionDiff(json, stageId) {
+  const raw = json?.direction?.diff;
+  if (!Array.isArray(raw)) return null;
+  return raw.filter((d) => d && typeof d === 'object' && d.stageId === stageId && DIRECTION_DIFF_FIELDS.includes(d.field))
+    .map((d) => ({ stageId, field: d.field, says: line(d.says, 160), quote: line(d.quote, 160) }))
+    .filter((d) => d.says)
+    .slice(0, DIFF_MAX);
+}
+
+export const REVIEW_OPS = ['add', 'remove', 'change'];
+const REVIEW_CHANGES_MAX = 30;
+const CONSULT_OPTIONS_MAX = 3;
+const CONSULT_QUOTES_MAX = 4;
+const CONSULT_LABELS = ['A', 'B', 'C'];
+
+/**
+ * 다시 검토 답 끝 JSON 의 review 를 읽습니다. 알 수 없는 구획·op 는 버립니다.
+ * 근거 인용 확인은 부르는 쪽(checkReviewQuotes)이 합니다.
+ * @returns {{ none: boolean, changes: object[], directionDiff: object[]|null } | null} review 칸이 없으면 null
+ */
+export function reviewAnswer(json) {
+  const r = json?.review;
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  const changes = r.none === true ? [] : (Array.isArray(r.changes) ? r.changes : [])
+    .filter((c) => c && typeof c === 'object' && SECTION_KEYS.includes(c.section) && REVIEW_OPS.includes(c.op))
+    .map((c) => ({
+      section: c.section,
+      op: c.op,
+      before: line(c.before, 300),
+      after: line(c.after, 300),
+      src: [...new Set((Array.isArray(c.src) ? c.src : typeof c.src === 'string' ? [c.src] : []).filter((id) => typeof id === 'string' && /^[MS]\d{1,3}$/.test(id)))].slice(0, 3),
+      quote: line(c.quote, QUOTE_MAX),
+    }))
+    .filter((c) => (c.op === 'remove' ? c.before : c.after))
+    .slice(0, REVIEW_CHANGES_MAX);
+  const diff = Array.isArray(json?.direction?.diff)
+    ? json.direction.diff.filter((d) => d && typeof d === 'object' && typeof d.stageId === 'string' && DIRECTION_DIFF_FIELDS.includes(d.field))
+      .map((d) => ({ stageId: d.stageId, field: d.field, says: line(d.says, 160), quote: line(d.quote, 160) }))
+      .filter((d) => d.says).slice(0, DIFF_MAX)
+    : null;
+  return { none: r.none === true || !changes.length, changes, directionDiff: diff?.length ? diff : null };
+}
+
+const consultOptions = (list) => (Array.isArray(list) ? list : [])
+  .map((o) => ({ text: line(typeof o === 'string' ? o : o?.text, 200), impact: line(typeof o === 'string' ? '' : o?.impact, 200) }))
+  .filter((o) => o.text).slice(0, CONSULT_OPTIONS_MAX)
+  .map((o, i) => ({ label: CONSULT_LABELS[i], ...o }));
+
+const consultOf = (c) => {
+  const to = line(c?.to, 80);
+  const issue = line(c?.issue, 200);
+  const options = consultOptions(c?.options);
+  if (!to || !issue || options.length < 2) return null;
+  const quotes = (Array.isArray(c.quotes) ? c.quotes : []).map((q) => ({ src: line(q?.src, 200), text: line(q?.text, QUOTE_MAX) })).filter((q) => q.src && q.text).slice(0, CONSULT_QUOTES_MAX);
+  return { to, issue, why: line(c.why, 200), options, quotes };
+};
+
+/**
+ * 협의 요청 초안: 답 끝 JSON 의 consult 를 먼저 읽고, 없거나 쓸 수 없으면 글의 [협의] 블록을 읽습니다.
+ * 블록 모양: "- @이름: 정할 것" 다음에 "A. 방법 | 달라지는 것" 줄 2~3개.
+ * 인용은 블록에 없어 빈 목록입니다(앱이 원문과 대조하기 전의 초안).
+ * @returns {{ to: string, issue: string, why: string, options: {label,text,impact}[], quotes: {src,text}[] } | null} 둘 다 없으면 null(예전 [질문] 길)
+ */
+export function consultDraft(json, text) {
+  const fromJson = json?.consult && typeof json.consult === 'object' ? consultOf(json.consult) : null;
+  if (fromJson) return fromJson;
+  const m = /^\[협의\][ \t]*(.*)$/m.exec(String(text || '')); // hangul-ok: AI 답 형식의 표지
+  if (!m) return null;
+  const rest = String(text).slice(m.index + m[0].length);
+  const end = /^\[[^\]\n]+\]/m.exec(rest);
+  const lines = [m[1], ...(end ? rest.slice(0, end.index) : rest).split('\n')].map((l) => l.trim()).filter(Boolean);
+  const head = lines.map((l) => /^[-*•]?\s*@(\S+?)\s*[:：]\s*(.+)$/.exec(l)).find(Boolean);
+  const options = lines.map((l) => /^[-*•]?\s*([A-C])\s*[.):：]\s*(.+)$/.exec(l)).filter(Boolean)
+    .map((o) => { const [t, impact = ''] = o[2].split('|'); return { text: t, impact }; });
+  return head ? consultOf({ to: head[1], issue: head[2], options }) : null;
 }
 
 /**

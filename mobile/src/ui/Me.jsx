@@ -14,7 +14,7 @@ import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName,
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import AgentIcon from '@app/components/AgentIcon.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
-import { connectedInInfo, pickablePlatformIds, platformDisconnected } from '@core/platformPick.mjs';
+import { connectedInInfo, platformDisconnected, sheetPlatformIds } from '@core/platformPick.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
 import './settingsAccount.css';
 import './settingsFinal.css';
@@ -167,7 +167,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
         <Sheet open={platformOpen} onClose={() => setPlatformOpen(false)} title={t('settings.bot.cPlatform')}>
           <Section footer={macAis === 'off' ? t('mobile.me.platformNoMac') : undefined}>
             {macAis === null ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub"><Spinner small /> {t('mobile.me.platformLoading')}</span></span></div> : null}
-            {[...pickablePlatformIds(CHAT_PLATFORM_IDS, macAis === 'off' || macAis === null ? (id) => id === platform : isOn, platform), 'none'].map((id) => (
+            {[...sheetPlatformIds(CHAT_PLATFORM_IDS, macAis, platform), 'none'].map((id) => (
               <Choice key={id} name="bot-platform" lead={<AgentIcon icon={id === 'none' ? 'none' : agentIconOf(id)} label={platformName(id)} size={22} />} checked={platform === id} label={platformName(id)} hint={id === platform && gone ? t('settings.bot.platformDisconnected', { name: platformName(id) }) : undefined} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
             ))}
             {macAis === 'off' ? <NavRow title={t('mobile.me.platformNoMacRetry')} value={t('common.retry')} chevron={false} onClick={() => loadAis(true)} /> : null}

@@ -1,0 +1,13 @@
+{"t":"2026-01-01T00:00:00Z","person":null,"kind":"start","detail":"go"}
+{"t":"2026-01-01T00:00:11Z","person":"Mina","step":1,"screenKey":"k1","action":{"type":"fill","ref":"c3","name":"질문","text":"x"},"result":{"ok":true},"mood":2,"why":"step"}
+{"t":"2026-01-01T00:00:12Z","person":"Mina","step":2,"screenKey":"k1","action":{"type":"fill","ref":"c3","name":"질문","text":"x"},"result":{"ok":true},"mood":2,"why":"step"}
+{"t":"2026-01-01T00:00:13Z","person":"Mina","step":3,"screenKey":"k1","action":{"type":"fill","ref":"c3","name":"질문","text":"x"},"result":{"ok":true},"mood":2,"why":"step"}
+{"t":"2026-01-01T00:00:20Z","person":"Mina","step":4,"screenKey":"k2","action":{"type":"click","ref":"c4","name":"수정"},"result":{"ok":true},"mood":2,"why":"step"}
+{"t":"2026-01-01T00:00:21Z","person":"Mina","step":5,"screenKey":"k3","action":{"type":"click","ref":"c4","name":"수정"},"result":{"ok":true},"mood":2,"why":"step"}
+{"t":"2026-01-01T00:00:36Z","person":"Mina","step":6,"screenKey":"k6","action":{"type":"wait"},"result":{"ok":true},"mood":2,"why":"step","invalidRef":true}
+{"t":"2026-01-01T00:00:37Z","person":"Mina","step":7,"screenKey":"k7","action":{"type":"wait"},"result":{"ok":true},"mood":2,"why":"step","invalidRef":true}
+{"t":"2026-01-01T00:00:38Z","person":"Mina","step":8,"screenKey":"k8","action":{"type":"wait"},"result":{"ok":true},"mood":2,"why":"step","invalidRef":true}
+{"t":"2026-01-01T00:00:50Z","person":"Mina","step":9,"screenKey":"k9","action":{"type":"wait"},"result":{"ok":true},"mood":1,"why":"step","done":"gave-up"}
+{"t":"2026-01-01T00:00:06Z","person":"Joe","step":1,"screenKey":"j1","action":{"type":"click","ref":"c1","name":"Start"},"result":{"ok":true},"mood":3,"why":"step"}
+{"t":"2026-01-01T00:00:22Z","person":"Joe","step":2,"screenKey":"j2","action":{"type":"click","ref":"c2","name":"Approve"},"result":{"ok":true},"mood":3,"why":"step"}
+{"t":"2026-01-01T00:00:31Z","person":"Joe","step":3,"screenKey":"j3","action":{"type":"wait"},"result":{"ok":true},"mood":3,"why":"step","done":"satisfied"}

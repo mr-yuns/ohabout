@@ -409,6 +409,13 @@ input[type="checkbox"], input[type="radio"] {
 .svc-head-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; margin-right: 4px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .svc-head-chip svg { color: var(--muted); flex: none; }
 .svc-head-chip:hover { background: var(--active); }
+/* 내 봇 칩(BotChip.jsx): 서비스 봇 칩과 같은 높이·바탕. 긴 플랫폼 이름은 말줄임표, 좁은 머리글에서는 아이콘과 ▾만(.compact) */
+.bot-head-chip.ai-switch { height: 26px; padding: 0 8px; margin-right: 4px; max-width: 200px; min-width: 0; flex: 0 1 auto; background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; }
+.bot-head-chip.ai-switch.compact { padding: 0 6px; }
+.bot-head-chip.ai-switch:not([aria-disabled="true"]):hover { background: var(--active); color: var(--ink-2); }
+.bot-head-chip.ai-switch[aria-disabled="true"] { cursor: default; opacity: .6; }
+.bot-head-chip.ai-switch[aria-disabled="true"]:hover { background: var(--chip); color: var(--ink-2); } /* .ai-switch:not(:disabled):hover 를 덮어 보관한 칩은 바탕이 바뀌지 않게 */
+.bot-head-chip .ai-switch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* 겹친 동그라미 사이 둘레는 뒤 배경과 같은 색이어야 떠 보이지 않습니다(마우스를 올려 배경이 바뀌면 함께 바뀜). */
 .avatar-stack .avatar { margin-left: -5px; box-shadow: 0 0 0 2px var(--stack-ring, var(--bg)); }
 .stack-more { margin-left: 5px; font-size: var(--fs-xs); color: var(--sub); }
@@ -757,7 +764,6 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .panel-title h2 { flex: none; font-size: var(--fs-lg); font-weight: 600; white-space: nowrap; }
 .private-note { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
 .private-note svg { position: relative; top: 1px; }
-.panel-ai { font-size: var(--fs-sm); color: var(--sub); margin-right: 4px; }
 .panel-scroll { flex: 1; overflow-y: auto; padding: 0 18px 20px; }
 .side-panel section { padding-top: 18px; }
 .side-panel h3 { font-size: var(--fs-sm); font-weight: 600; color: var(--sub); margin-bottom: 8px; }
@@ -1990,6 +1996,7 @@ body.resizing * { cursor: col-resize !important; }
 .room-link-a { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--accent-ink); font-size: var(--fs-md); text-decoration: none; }
 .room-link-a:hover .room-link-title { text-decoration: underline; }
 .room-link-a > svg { flex: none; color: var(--sub); }
+.room-link-plain { display: inline-flex; min-width: 0; max-width: 100%; color: var(--sub); font-size: var(--fs-md); }
 .room-link-kind { flex: none; font-size: var(--fs-sm); color: var(--sub); }
 .room-link-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .room-link-edit { flex: none; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--r-sm); color: var(--sub); }

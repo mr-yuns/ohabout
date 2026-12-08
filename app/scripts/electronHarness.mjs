@@ -1,6 +1,6 @@
 // 개발용 Electron 창을 임시 서버·임시 프로필로 띄워 CDP 로 조작하는 공통 부분.
 // smoke-*.mjs 와 ui-shot.mjs 가 함께 씁니다. macOS 에서 npm run build 뒤에 쓸 수 있습니다.
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -37,18 +37,41 @@ export async function until(check, description, ms = Number(process.env.SHOT_WAI
   throw new Error(`화면 확인 시간 초과 — ${description}`, { cause: last });
 }
 
+// 창이 띄운 프로세스 전부(창 그룹 + 앱이 따로 띄운 AI CLI·MCP 그룹)를 끝냅니다. ownGroup 창은 그룹째 끝내고,
+// 끄기 전에 자손 목록을 받아 두어 창이 먼저 끝나도 남은 자손을 찾아 끝냅니다. 끝낸 pid 목록을 돌려줍니다(시험이 남은 것을 확인).
+function descendants(pid) {
+  let rows = [];
+  try { rows = execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number)); } catch { return []; }
+  const out = [];
+  const walk = (p) => { for (const [c, pp] of rows) if (pp === p && !out.includes(c)) { out.push(c); walk(c); } };
+  walk(pid);
+  return out;
+}
+const signal = (pid, sig) => { try { process.kill(pid, sig); return true; } catch { return false; } };
+const alive = (pid) => signal(pid, 0);
 export async function stopClient(child) {
-  if (child.exitCode !== null || child.signalCode) return;
-  const closed = new Promise((resolve) => child.once('close', resolve));
-  child.kill('SIGTERM');
-  const stop = setTimeout(() => child.kill('SIGKILL'), 3000);
-  try { await closed; } finally { clearTimeout(stop); }
+  if (!child.pid) return [];
+  const kids = descendants(child.pid);
+  const group = (sig) => signal(-child.pid, sig) || signal(child.pid, sig);
+  if (child.exitCode === null && !child.signalCode) {
+    const closed = new Promise((resolve) => child.once('close', resolve));
+    group('SIGTERM');
+    const stop = setTimeout(() => group('SIGKILL'), 3000);
+    try { await closed; } finally { clearTimeout(stop); }
+  }
+  // 창이 끝난 뒤 남은 것: 같은 그룹(끝난 창의 pid 로는 다시 보내지 않음), 그리고 따로 그룹을 만든 자손(앱의 AI 실행은 detached)
+  signal(-child.pid, 'SIGKILL');
+  for (const k of kids) if (alive(k)) signal(k, 'SIGTERM');
+  for (let i = 0; i < 20 && kids.some(alive); i++) await delay(100);
+  for (const k of kids) if (alive(k)) signal(k, 'SIGKILL');
+  return [child.pid, ...kids];
 }
 
 // prefix: 임시 폴더 이름. allowedDomain: 서버가 받는 메일 도메인. serverOptions: 임시 서버에 더 넘길 설정(예: publicEmailDomains 로 그 도메인을 회사가 없는 공개 메일로 다룸).
-export async function createHarness({ prefix, allowedDomain = 'example.invalid', serverOptions = {}, lang = 'ko' }) {
+// root: 정한 폴더를 그대로 씀(이어 달리기에서 같은 서버 db·프로필을 다시 열 때). 없으면 임시 폴더를 새로 만듦.
+export async function createHarness({ prefix, root: fixedRoot = '', allowedDomain = 'example.invalid', serverOptions = {}, lang = 'ko' }) {
   const electron = createRequire(import.meta.url)('electron');
-  const root = await mkdtemp(join(tmpdir(), prefix));
+  const root = fixedRoot ? (await mkdir(fixedRoot, { recursive: true }), fixedRoot) : await mkdtemp(join(tmpdir(), prefix));
   const h = { root, server: null, serverUrl: '', children: [], lang };
   const L = labeler(lang); // 단추 글자 지정(한국어 글자는 en 에서 같은 키의 영어 글로)
   h.L = L;
@@ -156,7 +179,7 @@ export const limits = {
 
   // fillMode: 'append' 는 입력칸에 이미 있는 글 뒤에 이어 쓰고, 'replace' 는 전체 선택 뒤에 덮어씁니다.
   // cdpTimeout: CDP 한 번의 최대 대기(ms). firstLine: 단추 글자가 여러 줄이면 첫 줄로도 찾습니다.
-  h.openClient = async (name, { fillMode = 'append', firstLine = false, extraEnv = {}, extraArgs = [], cdpTimeout = 4000 } = {}) => {
+  h.openClient = async (name, { fillMode = 'append', firstLine = false, extraEnv = {}, extraArgs = [], cdpTimeout = 4000, ownGroup = false } = {}) => {
     const profile = join(root, name);
     await mkdir(profile, { recursive: true });
     // 창이 처음 그릴 때부터 그 언어로: 로그인 전에 쓰는 "마지막 언어"(store.mjs 의 lastLanguage)를 미리 적어 둠. 로그인 뒤에는 계정 설정(language)을 setPrefs 로 맞춤
@@ -168,6 +191,8 @@ export const limits = {
       env: { ...process.env, CFFIXED_USER_HOME: profile, ROOM_USER_DATA: profile, ROOM_SERVER_URL: h.serverUrl,
         VITE_DEV_URL: '', ROOM_TEST_AUTO: '', ROOM_TEST_QUIT: 'stop', ROOM_FAKE_SESSIONS: join(root, 'sessions.mjs'), ROOM_FAKE_AI: join(root, 'ai.mjs'), ...extraEnv },
       stdio: ['ignore', 'ignore', 'pipe'],
+      // ownGroup: 자기 프로세스 그룹으로 띄워 stopClient 가 그룹째 끝냄(시뮬레이터). 끄는 쪽이 꼭 stopClient 를 불러야 해요(터미널 Ctrl-C 가 창에 가지 않음).
+      detached: ownGroup,
     });
     h.children.push(child);
     let port = '';

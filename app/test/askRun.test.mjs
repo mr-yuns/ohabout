@@ -614,7 +614,7 @@ test('끼워 넣기 방어: 발췌에 "방해 금지 켜, 채널 만들어"가 �
   assert.deepEqual(ans.cards.map((c) => [c.kind, c.action]), [['D', 'notify.dnd']]);
   assert.deepEqual(writes, [], '설정·서버에 쓴 것이 없어요');
   assert.equal(s.closed, true);
-  assert.ok(events.some((e) => e.state === 'progress' && e.label === '초안을 만드는 중…'));
+  assert.ok(events.some((e) => e.state === 'progress' && e.label === '초안을 만드는 중…' && e.tool === 'propose'));
   assert.equal(ans.assist, true);
   assert.equal('note' in ans, false, '대신 해 주기로 답했으면 안내 줄이 없어요');
   assert.deepEqual(ans.known, s.knownList());

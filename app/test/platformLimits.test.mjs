@@ -8,6 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agyLimits, platformLimitReaders, runJson } from '../electron/ai/platformLimits.mjs';
 import { setLocale } from '../core/i18n/index.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 
 // `agy usage --json` 견본(1.5.x 의 모양, 계정 정보는 없음)
 const AGY = {
@@ -48,12 +52,12 @@ test('Antigravity 출력 읽기: 구간 이름은 늘 사전 글(모르는 구�
 });
 
 // 가짜 spawn: 표준 출력·끝남을 흉내 내고, 받은 인자를 남겨요
-function fakeSpawn(script) {
+function fakeSpawn(script, pid = undefined) {
   const calls = [];
   const spawn = (bin, args, opts) => {
     const child = new EventEmitter();
     child.stdout = new EventEmitter();
-    child.pid = undefined; // track 이 ps 를 부르지 않게
+    child.pid = pid; // undefined 이면 track 이 ps 를 부르지 않음
     child.kill = (sig) => { child.killed = sig; setImmediate(() => child.emit('close', null)); };
     calls.push({ bin, args, opts, child });
     setImmediate(() => script(child));
@@ -105,7 +109,9 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   assert.match(main, /handle\('ai:limits', async \(rawAi, force\) => \{\s*const ai = optionAi\(rawAi\);\s*if \(!localAgentAllowed\(ai\)\) return \{ limits: \[\], source: false \};\s*return \{ limits: await remoteLimitsRead\.of\(ai, force === true\), source: remoteLimitsRead\.has\(ai\) \};/);
   assert.match(src('electron/preload.cjs'), /aiLimits: \(ai, force\) => call\('ai:limits', ai, force\)/);
   const chat = src('src/components/AiChat.jsx');
-  assert.match(chat, /if \(acp\) Promise\.resolve\(window\.room\.aiLimits\?\.\(ai, force\)\)/, 'ACP 한도는 ai:info 를 기다리지 않고 따로');
+  assert.match(chat, /limitsDone = Promise\.resolve\(window\.room\.aiLimits\?\.\(ai, force\)\)/, 'ACP 한도는 ai:info 를 기다리지 않고 따로 요청하되');
+  assert.match(chat, /Promise\.all\(\[infoDone, limitsDone\]\)\.finally\(\(\) => setLoading\(false\)\)/, '둘 다 끝나야 "다시 확인" 표시가 멎음');
+  assert.match(chat, /if \(n === limitsReq\.current\) setAcpLimits\(v\)/, '느린 옛 응답이 새 값을 덮지 않음');
   assert.match(chat, /empty=\{emptyKey\}/);
   assert.match(chat, /\{empty && <p className="ctx-menu-line hint">\{t\(empty\)\}<\/p>\}/);
   assert.match(chat, /info \? \{ limits: info\.limits \|\| \[\], source: true \}/, 'Claude·Codex 가 비면 "읽지 못했어요"(플랫폼 탓 아님)');
@@ -117,6 +123,35 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   const strip = src('src/components/AgentLimits.jsx');
   assert.match(strip, /window\.room\.aiLimitsAll\?\.\(\)/);
   assert.match(strip, /cleanLimits\(v\)/);
-  assert.match(strip, /\{t\(limitStateKey\(p, true\)\)\}/);
+  assert.match(strip, /\{t\(limitStateKey\(p\)\)\}/, '메뉴에서는 짧은 상태 글(긴 문장이 플랫폼마다 반복되지 않게)');
   assert.match(chat, /const notice = usageNotice\(limits, warnAt\)/, 'ACP 한도도 경고 구간 안내');
+});
+
+test('시간 초과: 프로세스 묶음(-pid)에 SIGKILL, 끝난 뒤에는 SIGTERM 으로 남은 손자 프로세스 정리', async () => {
+  const sent = [];
+  const kill = (pid, sig) => { sent.push([pid, sig]); };
+  const hang = fakeSpawn(() => {}, 4321);
+  assert.equal(await runJson('/x', [], { spawn: hang.spawn, timeout: 20, kill }), null);
+  assert.deepEqual(sent[0], [-4321, 'SIGKILL']);
+  assert.equal(hang.calls[0].child.killed, undefined, '묶음에 보냈으면 자식 하나만 따로 끄지 않음');
+  const done = [];
+  const ok = fakeSpawn((c) => { c.stdout.emit('data', '{"a":1}'); c.emit('close', 0); }, 99);
+  assert.deepEqual(await runJson('/x', [], { spawn: ok.spawn, kill: (pid, sig) => { done.push([pid, sig]); } }), { a: 1 });
+  assert.deepEqual(done, [[-99, 'SIGTERM']]);
+});
+
+test('ContextRing 을 실제로 그림: 읽는 동안 aria-busy, 퍼센트·이름표가 보임', async () => {
+  const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-ring-'));
+  try {
+    const out = path.join(dir, 'chat.mjs');
+    await build({ entryPoints: [new URL('../src/components/AiChat.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', loader: { '.css': 'empty' }, logLevel: 'silent' });
+    const { ContextRing } = await import(pathToFileURL(out).href);
+    const React = (await import('react')).default;
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const ring = (props) => renderToStaticMarkup(React.createElement(ContextRing, { ctx: { pct: 42, tip: 'tip', tone: '' }, ...props }));
+    const busy = ring({ loading: true });
+    assert.match(busy, /aria-busy="true"/);
+    assert.match(busy, /42%/);
+    assert.doesNotMatch(ring({ loading: false }), /aria-busy/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

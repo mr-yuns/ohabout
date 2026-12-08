@@ -15,6 +15,11 @@ const EN_CRON_FIELD = { minute: 'minute', hour: 'hour', dom: 'day-of-month', mon
 const HOOK_WHAT = { groups: 'event groups', repo: 'repositories', project: 'projects', branches: 'branches', labels: 'labels', workflows: 'workflow names', environments: 'environments', securityKinds: 'security alert kinds', channels: 'channels', words: 'words', people: 'Slack people', jiraProjects: 'Jira project keys', statuses: 'status names', issueTypes: 'issue types', calendars: 'calendars' };
 const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : String(p.what));
 export default {
+  direction_stale: 'Someone changed the direction first. Check the new one, then post again.',
+  bad_consult: "The consult request isn't in the right shape.",
+  consult_not_target: 'Only the person this was sent to can answer.',
+  consult_not_asker: 'Only the sender can close this request.',
+  bad_direction: "The direction couldn't be read.",
   not_sealed: "Your app is out of date, so this can't be sent. Please update the app.",
   too_long: "That's too long. Shorten it and send it again.",
   bad_sealed: "The note is missing or too long.",
@@ -28,7 +33,7 @@ export default {
   update_required: 'You need to update the app to use it. Click "Update" at the bottom left.',
   bad_account_keys: "The account details aren't valid. Please update the app.",
   weak_account_keys: "These account details can't be used. Please set your password again.",
-  locked: "Too many sign-in attempts, so sign-in is paused for now. Please try again in 10 minutes.",
+  locked: "Too many sign-in attempts, so sign-in is paused for now. Please try again in a little while.",
   bad_email: "The email address isn't in a valid format.",
   bad_domain: (p) => `Only email addresses from the allowed company domains (${p.allowedDomains}) can sign up.`,
   not_found: "Something went wrong with this request. Update the app and try again.",
@@ -427,8 +432,8 @@ export default {
   too_fast_15: "You're sending received confirmations too often. They'll be sent again in a moment.",
   too_fast_16: "You're editing to-dos too often. Please try again in a moment.",
   too_fast_17: "You're making changes too often. Please try again in a moment.",
-  locked_2: "Too many sign-in attempts. Please try again in 10 minutes.",
-  locked_3: "Too many attempts. Please try again in 10 minutes.",
+  locked_2: "Too many sign-in attempts. Please try again in a little while.",
+  locked_3: "Too many attempts. Please try again in a little while.",
   too_many_codes: "You can only get a verification code once a minute. Please try again in a moment.",
   too_many_codes_2: "You can't get any more verification codes for this email today. Please try again tomorrow.",
   too_many_codes_3: "Too many verification code requests. Please try again in 1 hour.",

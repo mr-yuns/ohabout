@@ -8,7 +8,7 @@ import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
 import { revealDecision } from '../lib/decisionView.js';
 import { aiLabelOf, dayLabel, progressText, shortWhen, dupNameSet, distinctInitials, supportsAgentWork, cantUseText } from '../lib/format.js';
-import { roomStages, stageLabelOf, stageNumber, stageOf } from '../lib/stages.js';
+import { flowBasis, roomStages, stageLabelOf, stageNumber, stageOf } from '../lib/stages.js';
 import Message, { cancelAuthorClicks } from './Message.jsx';
 import { roomFiles } from '../lib/fileSource.js';
 import RoomMenu from './RoomMenu.jsx';
@@ -103,7 +103,7 @@ function Banner({ tone, text, action, onAction, dismissible, onDismiss }) {
 // 고르기 모드에서 입력칸 자리에 뜨는 줄: 고른 수와 [내 AI에게 묻기]·[사람에게 질문]·[복사]·[취소].
 // 쓸 수 없는 단추는 막고, 왜 막혔는지는 줄 아래에 한 줄로 보입니다(상태 글).
 // aiFix: 내 AI 가 없거나 아직 일할 수 없지만 내 AI 선택 창에서 고칠 수 있음. 그때 [내 AI에게 묻기]는 누를 수 있고, 선택 창부터 엽니다(고른 메시지는 그대로).
-function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onAskAi, onAskPerson, onCopy, onCancel }) {
+export function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onReview, reviewBlock = '', onAskAi, onAskPerson, onCopy, onCancel }) {
   const { t } = useT();
   const none = count === 0;
   return (
@@ -114,18 +114,19 @@ function PickBar({ count, notice, aiBlock, aiFix = false, askBlock, onAskAi, onA
         <div className="pick-actions">
           <button type="button" className="btn sm primary" aria-disabled={none || (!!aiBlock && !aiFix) || undefined} onClick={() => !none && (!aiBlock || aiFix) && onAskAi()}><Icon.Lock size={14} />{t('chat.room.askWs')}</button>
           <button type="button" className="btn sm" aria-disabled={none || !!askBlock || undefined} onClick={() => !none && !askBlock && onAskPerson()}><Icon.Question size={14} />{t('chat.room.askPerson')}</button>
+          {onReview && <button type="button" className="btn sm" aria-disabled={none || !!reviewBlock || undefined} onClick={() => !none && !reviewBlock && onReview()}><Icon.Refresh size={14} />{t('flow.review.pickAction')}</button>}
           <button type="button" className="btn sm text" aria-disabled={none || undefined} onClick={() => !none && onCopy()}><Icon.Copy size={14} />{t('chat.room.copy')}</button>
           <button type="button" className="btn sm text" onClick={onCancel}>{t('common.cancel')}</button>
         </div>
       </div>
-      {[notice, aiBlock && t(aiFix ? 'chat.room.askWsNoteFix' : 'chat.room.askWsNote', { block: aiBlock }), askBlock && t('chat.room.askPersonNote', { block: askBlock })].filter(Boolean).map((line) => <div key={line} className="pick-note" role="status">{sentenceLines(line)}</div>)}
+      {[notice, aiBlock && t(aiFix ? 'chat.room.askWsNoteFix' : 'chat.room.askWsNote', { block: aiBlock }), askBlock && t('chat.room.askPersonNote', { block: askBlock }), onReview && reviewBlock].filter(Boolean).map((line) => <div key={line} className="pick-note" role="status">{sentenceLines(line)}</div>)}
     </div>
   );
 }
 
 // 대화 머리 줄. 분할·나란히 놓인 칸의 미리보기(ChatPreview, preview)도 같은 부품을 써서, 칸을 눌러 실제 대화가 되어도 얼굴·제목·부제·도구 자리가 같아요.
 // preview: 보조 패널 단추만 칸을 포커스로 바꾸지 않고(data-pane-keep) 그 칸의 옆 칸을 여닫아요. 다른 도구는 누르면 칸이 실제 대화가 돼요.
-export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onShowBookmarks, onPopout, onSearch, noticeFolded, onShowNotice, onToast, svcCount = 0 }) {
+export function RoomHeader({ preview = false, spaceName, snap, user, info, online, scrolled, aiOn, infoOn, aiDot, onPanel, onRoomAction, onStage, onFlowOpen, onGuideOpen, onShowBookmarks, onPopout, onSearch, noticeFolded, onShowNotice, onToast, svcCount = 0, renderBotChip = null }) {
   const { t } = useT();
   const { room, members, me } = snap;
   const thisRoomOf = thisRoom(room, '의', t); // hangul-ok: josa arg of the core helper
@@ -201,6 +202,8 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         {spaceName && fit.spaceTag && <span className="space-tag">{spaceName}</span>}
       </div>
       <div className="room-tools no-drag">
+        {/* 내 봇 칩(BotChip.jsx): 이 대화 봇의 플랫폼·역할·폴더. 작업 공간 플랫폼·모델은 작업 공간 패널에서 따로 골라요. 좁으면 아이콘만 */}
+        {renderBotChip && !preview && renderBotChip(!fit.botText)}
         {fit.people && !room.dm && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={t('chat.room.viewMembers', { n: activeCount(members) })} title={t('chat.room.membersN', { n: activeCount(members) })} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
           {shown.map((m) => <Avatar key={m.userId} id={m.userId} name={m.name} letter={letters.get(String(m.name || '').trim())} size="sm" />)}
           {ordered.length > shown.length && <span className="stack-more">+{members.length - shown.length}</span>}
@@ -303,7 +306,7 @@ function followNewMessage(el, node) {
   if (node?.hasAttribute('data-reply-depth')) node.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
-export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typing, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi }) {
+export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typing, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null }) {
   const { t } = useT();
   const { room, members, messages, me } = snap;
   const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
@@ -698,7 +701,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
 
   // 메시지 줄에 넘기는 값은 바뀔 때만 새로 만듭니다(새 글 하나에 모든 줄을 다시 그리지 않게).
   const latest = useRef({});
-  latest.current = { onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
+  latest.current = { consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
   const hasAi = !!me && me.ai !== 'none';
   const canInvestigate = supportsAgentWork(me?.ai);
   const files = useMemo(() => roomFiles(room.id), [room.id]);
@@ -721,6 +724,10 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     svc: svcRoom,
     user, members, names, dupNames, canPost, roomId: room.id, dm: !!room.dm, linkPreview, hasAi, canInvestigate, bookmarkRefs, reminderRefs, resultTaskIds, openedAt,
     onOpenTask: id => latest.current.onFlowOpen?.(id),
+    // 협의 요청 카드: 받는 사람 Mac 에만 있는 봇 참고 의견(이 Mac 밖으로 나가지 않음)과 다시 묻기 대기, 수정된 질문 다시 읽기
+    consultOpinionOf: (id) => latest.current.consultOpinions?.[id] || null,
+    consultReaskPending: (id) => !!(latest.current.consults || []).find((c) => c.messageId === id && c.reaskPending),
+    onReloadRoom: () => latest.current.onReloadRoom?.(),
     // 판정 카드의 "티켓 초안"·"초안을 복사"(방 참여자에게만 보입니다)
     onTicket: me ? (...a) => latest.current.onTicket?.(...a) : null,
     files, // 첨부를 받아 오고 미리 보는 곳(방 서버)
@@ -799,6 +806,19 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), 'ws')
     : local.folderState !== 'ok' ? t('chat.room.pickFolderFirst')
     : !(local.wsReady ?? local.ready) ? ((typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) ? t('chat.room.notReadyWs', { reason: typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady }) : t('chat.room.notReadyWsDefault')) : '';
+  // [다시 검토]: 흐름이 켜진 채널에서 요약(안내 글·링크)이 있을 때만 켜져요. 결과 카드는 흐름 패널(방향 카드 아래)에 떠요.
+  const reviewBlock = !canPost || room.archived || !flowBasis(room) ? t('flow.review.pickNote') : '';
+  async function reviewPicked() {
+    const ids = quotes.map((q) => q.id);
+    if (!ids.length) return;
+    endPick('composer');
+    try {
+      await window.room.flowReview(room.id, ids);
+      onFlowOpen?.();
+    } catch (e) {
+      onToast?.(e?.message || t('room.info.failedChange'), null, 'error');
+    }
+  }
   const askBlock = !canPost ? t('chat.room.cantPost', { where: thisRoom(room, '에는', t), dm: !!room.dm }) : !members.some((m) => m.userId !== user.id && !m.disabled) ? t('chat.room.noOneToAsk') : ''; // hangul-ok: josa arg of the core helper
   const goneWhere = thisRoom(room, '은/는', t); // hangul-ok: josa arg of the core helper
   async function copyPicked() {
@@ -821,7 +841,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         e.preventDefault(); e.stopPropagation(); onSearch();
       }
     }}>
-      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onShowBookmarks={onShowBookmarks} onPopout={onPopout} onSearch={onSearch} noticeFolded={noticeFolded} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} />
+      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onShowBookmarks={onShowBookmarks} onPopout={onPopout} onSearch={onSearch} noticeFolded={noticeFolded} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} renderBotChip={renderBotChip} />
       {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
       {connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} />}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
@@ -916,6 +936,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         })}
         {pick && (
           <PickBar count={quotes.length} notice={pick.notice} aiBlock={aiBlock} aiFix={!!aiBlock && !!me && !room.archived && !!onNeedAi} askBlock={askBlock}
+            onReview={room.flow && !room.dm ? reviewPicked : undefined} reviewBlock={reviewBlock}
             // 내 AI 가 없으면 고르기 줄을 그대로 둔 채 내 AI 선택 창부터 열고, 고른 뒤 고른 메시지로 이어 묻습니다.
             onAskAi={() => { const ask = () => { onAskAi?.(quotes); endPick('composer'); }; if (aiBlock && onNeedAi) onNeedAi('task', ask); else ask(); }}
             onAskPerson={() => { setQuoteReq({ quotes, nonce: Date.now() }); setPick(null); /* 입력칸이 질문 모드로 바뀌며 포커스를 가져갑니다. */ }}

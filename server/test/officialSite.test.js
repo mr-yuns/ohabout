@@ -89,11 +89,11 @@ test('설치 안내는 올라온 앱의 버전과 내려받기 링크를 보여 
   const { port, dir } = await serve(t, { publicUrl: 'https://chat.example.com' });
   const korean = { 'accept-language': 'ko-KR,ko;q=0.9' };
   const empty = await get(port, '/install', undefined, korean);
-  assert.match(empty.body, /올라온 앱이 아직 없어요/);
+  assert.match(empty.body, /설치할 앱이 아직 없어요/);
   assert.match(empty.body, /<html lang="ko">/);
   assert.doesNotMatch(empty.body, /curl/, '올라온 앱이 없으면 설치 명령을 보이지 않음');
   const english = await get(port, '/install');
-  assert.match(english.body, /There is no app on this server yet/, '브라우저 언어가 없으면 영어');
+  assert.match(english.body, /There is no app to install yet/, '브라우저 언어가 없으면 영어');
   assert.match(english.body, /<html lang="en">/);
   assert.match(english.headers.vary, /Accept-Language/);
   await writeFile(join(dir, 'ohabout-1.2.3-arm64.zip'), 'zip');

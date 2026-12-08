@@ -1,0 +1,127 @@
+# Flow simulator
+
+The flow simulator checks that office workers of any job type can use an app channel with their own AI agent, alone and together.
+Made-up people ("personas", driven by a tester-side model) read the real app window as text and act only through the controls a
+person sees. The app's own AI runs for real on each person's chosen chat platform (Claude, Codex or any installed ACP platform),
+isolated from the machine owner's settings.
+
+Everything here is a development tool. It is not part of the shipped app.
+
+## Before you run
+
+- macOS, with the app's dependencies installed (`app/node_modules`, `server/node_modules`).
+- Build the renderer once: `cd app && npm run build`. The runner opens the built app in Electron windows.
+- The tester model is the local `claude` CLI (`claude -p` in safe mode, no tools, no MCP, no user settings). It must be signed in.
+- The chat platforms the scenarios name must be installed and signed in on this Mac. The runner never installs, signs in or swaps
+  a platform: a person whose platform is missing, signed out or cannot be isolated is recorded as unverified with the reason.
+
+## Safety
+
+- The app runs with dev-only hooks (`ROOM_TEST_AI_ISOLATE`, `ROOM_TEST_READ_DOCS`, `ROOM_TEST_FLOW_FAST`, `ROOM_TEST_SYSTEM_LANG`;
+  see `app/electron/simHooks.mjs`, a packaged app ignores them). With them on, the app AI loads no personal settings, memory,
+  plugins or MCP servers; it sees only a fake intranet MCP server (`intranet-mcp.mjs`) that serves the scenario's made-up pages,
+  channel links are read from the scenario materials, and each window keeps its person's app language (`appLang`) after sign-in.
+- Each window's app log must contain the line `[sim] SIM_ISOLATION on platforms=claude,codex,acp`. If it does not, that person is
+  unverified and gets no steps.
+- ACP platforms also pass a preflight (`acpMcpProblems`): their own MCP config files must define no servers and their personal
+  instruction files must be empty. A platform that fails it is unverified; it is never run without isolation.
+- The runner never clicks for a person and never approves anything. Values typed into password fields stay in memory and are
+  written as `(secret)` everywhere.
+- Keep scenarios, run folders and reports outside the repository (for example under `~/.ohabout-dev/audit/sim/`). They hold
+  made-up data, but also app logs and screenshots from your machine.
+
+## 1. Generate scenarios
+
+```sh
+cd app
+node scripts/sim/generate.mjs --seed 1 --count 3 --out ~/.ohabout-dev/audit/sim/new
+node scripts/sim/generate.mjs --seed 1 --fixed --out ~/.ohabout-dev/audit/sim/fixed
+```
+
+- `--seed N` makes the specs (lead platform, job type, app language, size, solo or together, twist kind) reproducible.
+- `--count K` writes K scenarios. `--fixed` writes one scenario per chat platform the app offers instead.
+- `--model fable|opus` picks the tester model (default `fable`, falls back to `opus` when it is not available).
+- Each scenario is checked with `validateScenario` (`scenario.mjs`); a rejected answer is asked for once more, then skipped.
+
+A scenario is plain JSON: a made-up company and policy, 1 to 5 people (name, role, country, working language, app language `ko` or
+`en`, chat platform, temperament, hidden goal, good-outcome checks), a channel (purpose, AI guide draft, 2 to 12 stages, links),
+materials (pages and files), twists (plan change, new link, infeasible request, locked material, conflict, someone away) and
+`limits` (`minutes`, optional `settleMs`, `maxSteps`, `maxModelCalls`).
+
+Check what a set covers before you run it:
+
+```sh
+node --input-type=module -e "
+import { readdirSync, readFileSync } from 'node:fs';
+import { coverage } from './scripts/sim/scenario.mjs';
+const dir = process.argv[1];
+const list = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(dir + '/' + f, 'utf8')));
+console.log(JSON.stringify(coverage(list, ['claude', 'codex']), null, 1));
+" ~/.ohabout-dev/audit/sim/fixed
+```
+
+Pass the platforms installed on your Mac as the second argument; `missing` lists the ones no scenario uses.
+Freeze a fixed set once it is made: before/after comparisons need the same scenarios.
+
+## 2. Run a scenario
+
+```sh
+node scripts/sim/run.mjs --scenario ~/.ohabout-dev/audit/sim/fixed/sim-1-01.json --out ~/.ohabout-dev/audit/sim/<run>/sim-1-01
+```
+
+- One temporary room server and one real app window per person (temporary profile each). Personas sign up, create the workspace and
+  the channel, and work through the flow on screen.
+- `--persona-model <model>` picks the persona model (default `opus`).
+- Run one scenario at a time. A run ends when everyone is done, when `limits.minutes` pass (`timeout`), when a step or model-call
+  budget is used (`budget`), or when no person can be verified (`unverified`).
+- After a run, check that no Electron or agent process from it is left: the windows and the agents they start carry the run folder
+  in their arguments or environment, so `ps -axeww -o pid,command | grep -F "<out folder>" | grep -v grep` should print nothing.
+
+### Resume
+
+The runner saves `checkpoint.json` after every step. If a run is interrupted (Ctrl-C once finishes the current step and saves; a
+crash keeps the last checkpoint), continue it in the same folder:
+
+```sh
+node scripts/sim/run.mjs --scenario <same file> --out <same folder> --resume
+```
+
+An interrupted run never counts as finished. A checkpoint that cannot be read stops the runner instead of starting over; use a new
+folder in that case.
+
+### What a run folder holds
+
+- `scenario.json`: the scenario that ran.
+- `events.jsonl`: every persona step and runner event in time order.
+- `state/<person>.jsonl`: what the app did (stage, brief runs, cards, errors), read by the runner only.
+- `result.json`: status, minutes, people (platform, steps, done, login, stopped), unverified people with reasons, stages done,
+  `flowComplete`, `modelCalls`.
+- `final/<person>.txt`, `shots/<person>-<n>.png`: last screen text and screenshots.
+- `checkpoint.json`, `materials/`, `run/`: resume data, the fake intranet and the temporary server and profiles.
+
+## 3. Report
+
+`report.mjs` computes metrics (`metrics.mjs`), asks the judge model once per run (`judge.mjs`, cached in `judge.json`) and writes
+`report.md` in the folder you give it (one run folder, or a folder of run folders):
+
+```sh
+node --input-type=module -e "
+import { report } from './scripts/sim/report.mjs';
+const r = await report(process.argv[1]);
+console.log(r.path, JSON.stringify(r.scenes));
+" ~/.ohabout-dev/audit/sim/<run>
+```
+
+- A scenario passes when every stage is done and there are no dead ends, no repeated research, no request sent to the wrong person,
+  no error text, every person is satisfied at 4 or more and every outcome is met.
+- Run a failed scenario once more in a new folder next to the first (for example `<id>-2`). The report groups runs by scenario id:
+  two different verdicts are reported as flaky.
+- Pass `{ force: true }` to ask the judge again; pass `{ model: 'opus' }` to use another judge model.
+
+## Tests
+
+```sh
+cd app
+node --test test/sim*.test.mjs                               # unit tests, no windows, no AI
+node --test test/sim/screen.test.mjs test/sim/run.test.mjs   # real windows with the harness's fake AI, after npm run build
+```

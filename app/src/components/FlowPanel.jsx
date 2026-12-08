@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
 import { RoomReferenceLink } from './RoomLink.jsx';
 import { BriefCheck, EvidenceChips } from './FlowBrief.jsx';
+import { DIRECTION_REVISE_EVENT } from './FlowDirection.jsx';
 import { CERTAINTY_HELP, CERTAINTY_LABEL, CERTAINTY_TONE, cardDone, cardPlan, cardWhy, waitRows } from '../lib/flowBrief.js';
 import { Markdown } from '../lib/markdown.jsx';
 import { clock, supportsAgentWork } from '../lib/format.js';
@@ -267,6 +268,7 @@ function PlanCard({ entry, roomId, tasks, mates = [], recipients, offline, onToa
           <div className="plan-card-head">
             <span className="plan-card-title selectable">{it.title || t('flow.panel.untitled')}</span>
             {it.certainty && <Chip tone={CERTAINTY_TONE[it.certainty]} title={CERTAINTY_HELP[it.certainty]}>{CERTAINTY_LABEL[it.certainty]}</Chip>}
+            {it.reviewStale && <Chip tone="warn">{t('flow.review.staleTask')}</Chip>}
           </div>
           {why && <p className="plan-card-why selectable">{why}</p>}
           {it.evidence?.length ? <EvidenceChips sources={entry.sources} items={it.evidence} id={`ev-${entry.id}-${it.k}`} /> : source(it)}
@@ -447,6 +449,8 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
   const { t } = useT();
   const done = entry.outcome === 'done';
   const ask = entry.outcome === 'ask'; // 내 AI가 나에게 물은 것: 여기서 답하면 그 답으로 이어 함
+  // 할 일 없이 내게 온 협의(혼자·나뿐인 채널의 "@나"): 이어 할 할 일이 없어요. 답은 내 다음 정리·할 일 제안에 들어가요(할 일·이어 하기를 약속하지 않음).
+  const decide = ask && entry.taskId == null && !!entry.consultId;
   const saved = resultDrafts.get(entry.id);
   const [text, setText] = useState(() => saved?.text ?? entry.share ?? '');
   const [answer, setAnswer] = useState(() => saved?.answer ?? '');
@@ -482,7 +486,7 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
 
   return (
     <div className="flow-card" data-flow-result={entry.id} tabIndex={-1}>
-      <CardHead kind={done ? t('flow.panel.result.kindDone') : ask ? t('flow.panel.result.kindAsk') : t('flow.panel.result.kindBlocked')} sub={`「${entry.title}」`} at={entry.at} />
+      <CardHead kind={done ? t('flow.panel.result.kindDone') : decide ? t('flow.panel.result.kindDecide') : ask ? t('flow.panel.result.kindAsk') : t('flow.panel.result.kindBlocked')} sub={`「${entry.title}」`} at={entry.at} />
       {entry.reason && <p className="approval-reason warn">{sentenceLines(entry.reason)}</p>}
       {done ? (
         <>
@@ -503,11 +507,11 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
         </>
       ) : ask ? (
         <>
-          <div className="mini-label">{t('flow.panel.blockedWhy')}</div>
+          <div className="mini-label">{decide ? t('flow.consult.why') : t('flow.panel.blockedWhy')}</div>
           <p className="flow-blocked selectable">{entry.share || t('flow.panel.result.noReason')}</p>
-          <div className="mini-label">{t('flow.panel.result.areaQuestions')}</div>
+          <div className="mini-label">{decide ? t('flow.panel.result.decideQuestions') : t('flow.panel.result.areaQuestions')}</div>
           <ul className="flow-ask-list">{(entry.questions || []).map((q, i) => <li key={i} className="selectable">{q.text}</li>)}</ul>
-          <AutoTextarea className="share-input" value={answer} min={64} max={240} maxLength={4000} disabled={busy} placeholder={t('flow.panel.result.answerPh')} aria-label={t('flow.panel.result.answerLabel')} onChange={(e) => setAnswer(e.target.value)} />
+          <AutoTextarea className="share-input" value={answer} min={64} max={240} maxLength={4000} disabled={busy} placeholder={t('flow.panel.result.answerPh')} aria-label={decide ? t('flow.panel.result.decideAnswerLabel') : t('flow.panel.result.answerLabel')} onChange={(e) => setAnswer(e.target.value)} />
           {entry.notes?.length > 0 && (
             <div className="flow-notes">
               <div className="mini-label">{t('flow.panel.result.notQuestions')}</div>
@@ -530,10 +534,10 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
         </>
       )}
       <Memo text={entry.memo} />
-      <p className="hint flow-card-hint">{sentenceLines(entry.publishPending ? t('flow.panel.result.hintPending') : done ? t('flow.panel.result.hintDone') : ask ? t('flow.panel.result.hintAsk') : t('flow.panel.result.hintBlocked'))}</p>
+      <p className="hint flow-card-hint">{sentenceLines(entry.publishPending ? t('flow.panel.result.hintPending') : done ? t('flow.panel.result.hintDone') : decide ? t('flow.panel.result.hintDecide') : ask ? t('flow.panel.result.hintAsk') : t('flow.panel.result.hintBlocked'))}</p>
       <div className="flow-card-actions">
-        {!entry.publishPending && <button className="btn danger sm" disabled={busy} title={t('flow.panel.result.discardTitle')} onClick={() => resolve('discard')}>{t('flow.panel.discard')}</button>}
-        <BusyButton className="btn primary sm" busy={working} busyText={entry.publishPending ? t('flow.panel.checkingBusy') : ask ? t('flow.panel.result.sending') : t('flow.panel.sharing')} disabled={locked || (!entry.publishPending && (done ? !text.trim() : ask ? !answer.trim() : !readyQuestions))} onClick={() => resolve('share')}>{entry.publishPending ? t('flow.panel.result.checkPosted') : ask ? t('flow.panel.result.answerContinue') : entry.basisChanged ? t('flow.panel.result.approveLatest') : t('flow.panel.approve')}</BusyButton>
+        {!entry.publishPending && <button className="btn danger sm" disabled={busy} title={decide ? t('flow.panel.result.discardDecide') : t('flow.panel.result.discardTitle')} onClick={() => resolve('discard')}>{t('flow.panel.discard')}</button>}
+        <BusyButton className="btn primary sm" busy={working} busyText={entry.publishPending ? t('flow.panel.checkingBusy') : ask ? t('flow.panel.result.sending') : t('flow.panel.sharing')} disabled={locked || (!entry.publishPending && (done ? !text.trim() : ask ? !answer.trim() : !readyQuestions))} onClick={() => resolve('share')}>{entry.publishPending ? t('flow.panel.result.checkPosted') : decide ? t('flow.panel.result.answerSave') : ask ? t('flow.panel.result.answerContinue') : entry.basisChanged ? t('flow.panel.result.approveLatest') : t('flow.panel.approve')}</BusyButton>
       </div>
     </div>
   );
@@ -993,6 +997,7 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   const subNames = judged ? t('flow.panel.judgedStage') : people.length ? people.map((p) => p.name).join(', ') : '';
   const ready = !!view?.ready && (view.mine || view.open);
   const planFailed = now && flow?.planFailed === stage.id; // 내 AI가 할 일이 있는지 판단하지 못함
+  const planFixWhy = planFailed && flow?.planFailedWhy; // 다시 해도 같은 까닭으로 실패함: [다시] 대신 까닭과 다음 할 일을 보여요
 
   return (
     <li className={`flow-stage ${state}`}>
@@ -1022,8 +1027,9 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
                         ? <button type="button" className="flow-person-line flow-why" aria-expanded={whyOpen === p.userId} title={t('flow.panel.stage.seeWhy')} onClick={() => setWhyOpen(whyOpen === p.userId ? null : p.userId)}>{judgeLine(p, tasks)}<Icon.Down size={12} /></button>
                         : <span className="flow-person-line">{judgeLine(p, tasks)}</span>}
                     {p.state === 'pass' && whyOpen === p.userId && <span className="flow-person-line selectable">{lockedText(p.pass) || p.pass.note}</span>}
+                    {p.me && planFixWhy && p.state !== 'tasks' && p.state !== 'pass' && <span className="flow-person-line selectable">{planFixWhy}</span>}
                   </span>
-                  {p.me && planFailed && p.state !== 'tasks' && p.state !== 'pass' && canAi && <button type="button" className="btn sm" disabled={planBusy || planning || !!planBlock} title={planBlock || t('flow.panel.stage.retryTitle')} onClick={() => plan()}>{t('flow.panel.stage.retry')}</button>}
+                  {p.me && planFailed && !planFixWhy && p.state !== 'tasks' && p.state !== 'pass' && canAi && <button type="button" className="btn sm" disabled={planBusy || planning || !!planBlock} title={planBlock || t('flow.panel.stage.retryTitle')} onClick={() => plan()}>{t('flow.panel.stage.retry')}</button>}
                   {p.off && <Chip tone="warn" title={t('flow.panel.stage.offTitle')}>{t('flow.panel.stage.off')}</Chip>}
                 </li>
               ))}
@@ -1171,7 +1177,7 @@ export function FlowChecks({ snap, user, online, flow, onOpenThread, onFlowState
   return (
     <section id="info-checks" className="flow-checks" aria-label={t('flow.panel.checks.title')}>
       <h3>{t('flow.panel.checks.title')} <span>{total}</span></h3>
-      {brief && <BriefCheck roomId={roomId} brief={brief} onToast={onToast} onDone={reload} />}
+      {brief && <BriefCheck roomId={roomId} brief={brief} members={snap.members} stages={stages} onRevise={room.direction?.rows?.length && !room.directionLocked ? (stageId) => window.dispatchEvent(new CustomEvent(DIRECTION_REVISE_EVENT, { detail: { roomId, stageId } })) : undefined} onToast={onToast} onDone={reload} />}
       {assigned.map((a) => <AssignedCard key={`${roomId}:${a.id}`} entry={a} roomId={roomId} userId={user.id} onToast={onToast} onFlowState={onFlowState} />)}
       {plans.map((p) => <PlanCard key={p.id} entry={p} roomId={roomId} tasks={snap.tasks} recipients={recipients} mates={p.stageId === room.stage ? claimView(stages.find((s) => s.id === room.stage), { room, members: snap.members, tasks: snap.tasks, meId: user.id }).mates : []} offline={offlineIds} onToast={onToast} onDone={reload} />)}
       {bulk.length > 1 && (

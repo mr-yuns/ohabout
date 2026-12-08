@@ -105,6 +105,8 @@ export function systemRef(m, { hasName = false, stageLabel = (label) => label } 
     case 'ai_guide': return person(`system.aiGuide.${meta.cleared ? 'cleared' : meta.first ? 'first' : 'changed'}`);
     case 'link': return person(`system.link.${meta.cleared ? 'cleared' : saved === LINK.put ? 'put' : 'changed'}`);
     case 'flow': return person(meta.on ? 'system.flowOn' : 'system.flowOff');
+    // 방향 합의 줄: 제안·고침은 올린 사람이 있고, 합의됨은 사람 없이 채널 전체의 일이에요.
+    case 'direction': return meta.state === 'agreed' ? { key: 'system.direction.agreed', params: {}, needsName: false, who: false } : person(meta.state === 'changed' ? 'system.direction.changed' : 'system.direction.proposed');
     case 'bot_chain': return person(meta.on ? 'system.botChainOn' : 'system.botChainOff');
     case 'history_visible': return person(meta.on ? 'system.historyOn' : 'system.historyOff');
     case 'question_context': return meta.by === 'admin' ? known('system.questionContextAdmin') : person(meta.on ? 'system.questionContextOn' : 'system.questionContextOff');

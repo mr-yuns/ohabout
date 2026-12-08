@@ -20,7 +20,7 @@ export default {
   question: (p) => `${who(p)} asked a question`,
   decision_request: 'You have a decision request',
   answer: (p) => (p.fromBot ? `${who(p)} answered your question` : 'Your question has an answer'),
-  decision: (p) => (p.outcome === 'reject' ? `${p.from} rejected it` : p.outcome === 'conditional' ? `${p.from} confirmed it with conditions` : `${p.from} confirmed it`),
+  decision: (p) => (p.outcome === 'chosen' ? `${p.from} chose an option` : p.outcome === 'reject' ? `${p.from} rejected it` : p.outcome === 'conditional' ? `${p.from} confirmed it with conditions` : `${p.from} confirmed it`),
   due: (p) => (p.phase === 'over' ? 'The decision deadline has passed' : 'One day left to decide'),
   turn: "It's your turn",
   game_turn: (p) => `It's your turn in ${games.names[p.gameType] || 'the game'}`,

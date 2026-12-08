@@ -20,6 +20,11 @@ export default {
   },
   flowOn: { named: '{name} turned on Flow.', plain: 'Turned on Flow.' },
   flowOff: { named: '{name} turned off Flow.', plain: 'Turned off Flow.' },
+  direction: {
+    proposed: { named: '{name} proposed a direction for this channel.', plain: 'Proposed a direction for this channel.' },
+    changed: { named: "{name} changed this channel's direction.", plain: "Changed this channel's direction." },
+    agreed: "This channel's direction is agreed.",
+  },
   botChainOn: { named: '{name} turned on "Bots calling each other".', plain: 'Turned on "Bots calling each other".' },
   botChainOff: { named: '{name} turned off "Bots calling each other".', plain: 'Turned off "Bots calling each other".' },
   historyOn: { named: '{name} turned on showing earlier messages to new members.', plain: 'Turned on showing earlier messages to new members.' },

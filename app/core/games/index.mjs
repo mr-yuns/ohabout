@@ -45,7 +45,7 @@
 //   openTtlMs(선택): 모집(준비) 상태로 이만큼 지나면 서버가 저절로 취소해요(구슬 경주 준비 카드 30분, marble.md 1절). 씨앗을 공개해요
 //   openAutoStartMs(선택): 모집 중 최소 인원이 모인 때부터 이만큼 지나면 서버가 저절로 시작해요(가위바위보 15초, design.md 2.4).
 //     salt 는 마지막으로 [참가]한 사람의 앱이 보탠 값(join 의 salt)을 써요. 그 전에 [시작]을 누르면 누른 사람의 salt 로 바로 시작해요
-//   plainText(content) → 글자로 보일 한 줄("🎲 주사위: 제목"). 옛 앱용 안내 "(새 앱에서 할 수 있어요)"는 틀이 붙여요(gameText)
+//   plainText(content) → 글자로 보일 한 줄("🎲 주사위: 제목"). 잠긴 본문의 text 는 이 한 줄이에요(gameText)
 //   단계 결과 = { phase?, state?, hidden?, deadlineMs?, keepDeadline?, result?(있으면 끝), pause?(true 면 멈춤 paused), secrets?: { [userId]: { [slot]: 값 } } }
 //
 // ── AI 심판(5단계 말놀이, judge.mjs). 심판 = 게임 줄의 referee(사람 번호와 그 사람의 AI). 심판 Mac 만 판정해요(폰은 AI 를 돌리지 않음).
@@ -181,10 +181,8 @@ export const startsAtCreate = (game) => { const mod = gameModule(game?.type); re
 export const COMMIT_RE = /^[0-9a-f]{32}$/;
 /** 새 앱이 카드 대신 글자로 보이는 한 줄(대화 목록 미리보기·알림·찾기): "🎲 주사위: 점심 내기" */
 export const gameLine = (content, tr = t) => gameModule(content.type)?.plainText(content, tr) || `🎮 ${tr(`games.names.${catalogEntry(content.type) ? content.type : 'unknown'}`)}`;
-// 옛 앱은 카드를 그리지 못해 이 안내를 붙인 글을 그대로 보여요. 새 앱은 풀 때 gameLine 으로 바꿔 안내를 떼요(content.mjs).
-export const OLD_APP_NOTE = ' (새 앱에서 할 수 있어요)'; // hangul-ok: text for old apps that sits in the message body (phase 3)
-/** 잠긴 본문의 text(옛 앱용): 한 줄 + 안내 */
-export const gameText = (content) => `${gameLine(content, koT)}${OLD_APP_NOTE}`; // 본문에 들어가 다른 기기로 가는 글이라 늘 한국어
+/** 잠긴 본문의 text: 한 줄(옛 앱용 안내는 더 붙이지 않아요) */
+export const gameText = (content) => gameLine(content, koT); // 본문에 들어가 다른 기기로 가는 글이라 늘 한국어
 /** 풀 때 맞춰 보기: 잠긴 본문과 서버 meta.game 의 종류가 같을 때만 카드로 그려요. */
 export function matchGame(serverMeta, content) {
   if (!serverMeta || !content || typeof content !== 'object' || content.type !== serverMeta.type || !gameModule(content.type)) return null;

@@ -14,6 +14,11 @@ const KO_CRON_FIELD = { minute: '분', hour: '시', dom: '일', month: '월', do
 const HOOK_WHAT = { groups: '이벤트 묶음', repo: '저장소', project: '프로젝트', branches: '브랜치', labels: '라벨', workflows: '작업 흐름 이름', environments: '환경', securityKinds: '보안 알림 종류', channels: '채널', words: '낱말', people: 'Slack 사람', jiraProjects: 'Jira 프로젝트 키', statuses: '상태 이름', issueTypes: '이슈 유형', calendars: '캘린더' };
 const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : String(p.what));
 export default {
+  direction_stale: '그사이 방향이 바뀌었어요. 바뀐 방향을 보고 다시 올려 주세요.',
+  bad_consult: '협의 요청의 모양이 맞지 않아요.',
+  consult_not_target: '이 요청은 받은 사람만 답할 수 있어요.',
+  consult_not_asker: '요청을 보낸 사람만 닫을 수 있어요.',
+  bad_direction: '방향 내용이 올바르지 않아요.',
   not_sealed: '앱이 오래돼 보낼 수 없어요. 앱을 업데이트해 주세요.',
   too_long: '내용이 너무 길어요. 줄여서 다시 보내 주세요.',
   bad_sealed: '메모가 없거나 너무 길어요.',
@@ -27,7 +32,7 @@ export default {
   update_required: '앱을 업데이트해야 사용할 수 있어요. 왼쪽 아래 "업데이트"를 눌러 주세요.',
   bad_account_keys: '계정 정보가 맞지 않아요. 앱을 업데이트해 주세요.',
   weak_account_keys: '사용할 수 없는 계정 정보예요. 비밀번호를 다시 정해 주세요.',
-  locked: '로그인 시도가 많아 잠시 막았어요. 10분 뒤 다시 시도해 주세요.',
+  locked: '로그인 시도가 많아 잠시 막았어요. 잠시 뒤 다시 시도해 주세요.',
   bad_email: '이메일 주소 형식이 맞지 않아요.',
   bad_domain: (p) => `허용된 회사 도메인(${p.allowedDomains}) 이메일만 가입할 수 있어요.`,
   not_found: '없는 경로예요.',
@@ -426,8 +431,8 @@ export default {
   too_fast_15: '받았다는 확인을 너무 자주 보내고 있어요. 잠시 뒤에 다시 보낼게요.',
   too_fast_16: '할 일을 너무 자주 고치고 있어요. 잠시 뒤에 다시 시도해 주세요.',
   too_fast_17: '너무 자주 바꾸고 있어요. 잠시 뒤에 다시 시도해 주세요.',
-  locked_2: '로그인 시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.',
-  locked_3: '시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요.',
+  locked_2: '로그인 시도가 너무 많아요. 잠시 뒤에 다시 시도해 주세요.',
+  locked_3: '시도가 너무 많아요. 잠시 뒤에 다시 시도해 주세요.',
   too_many_codes: '인증번호는 1분에 한 번만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.',
   too_many_codes_2: '오늘은 이 이메일로 인증번호를 더 받을 수 없어요. 내일 다시 시도해 주세요.',
   too_many_codes_3: '인증번호 요청이 너무 많아요. 1시간 뒤 다시 시도해 주세요.',
