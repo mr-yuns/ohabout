@@ -134,3 +134,48 @@ test('JSON.stringify(item) keys are exactly the item shape: no quotes, names, us
   assert.deepEqual(Object.keys(doc).sort(), ['clearedAt', 'items', 'learn', 'muted', 'v']);
   assert.ok(!JSON.stringify(doc).includes('원문') && !JSON.stringify(doc).includes('시안 단계'));
 });
+
+test('F1: only the built-in role names skip the source checks; a channel-defined role goes through them', () => {
+  const g = { ...ctx, guide: 'PRJ-77 오로라 일정', sourceTexts: [], links: [] };
+  assert.equal(styleSafe({ ...base, deciderRole: 'PRJ77 리드' }, { ...g, roles: ['오로라 리드', 'PRJ77 리드'] }), null);
+  assert.equal(styleSafe({ ...base, deciderRole: '오로라 리드' }, { ...g, roles: ['오로라 리드'] }), null);
+  assert.equal(styleSafe({ ...base, when: { stageRole: 'PRJ77 리드' } }, { ...g, roles: ['PRJ77 리드', '디자인'] }).when.stageRole, '');
+  const qa = styleSafe({ ...base, deciderRole: 'QA' }, { ...g, guide: 'QA 담당은 QA 팀', roles: ['QA'] });
+  assert.equal(qa.deciderRole, 'QA', 'built-in role name stays allowed');
+});
+
+test('F2: hidden characters, punctuation and spaces do not defeat the name and overlap checks', () => {
+  for (const k of ['김 기획 확인', '김​기획 확인', '김🙂기획 확인', '김·기획 확인', '‮김기획 확인']) assert.equal(styleSafe({ ...base, produceKind: k }, ctx), null, k);
+  assert.equal(cleanKind('시​안‮'), '시안');
+  const g = { ...ctx, guide: 'launch plan for blue lagoon rollout', sourceTexts: [] };
+  assert.equal(styleSafe({ ...base, produceKind: 'blue​lagoon roll·out' }, g), null);
+  assert.equal(styleSafe({ ...base, produceKind: 'bluelagoon rollout' }, { ...g, guide: 'x' }) !== null, true, 'control: harmless without the source');
+});
+
+test('F3: Hangul code names and product names present in the sources are rejected', () => {
+  const g = { ...ctx, guide: '한빛페이 오로라 프로젝트', sourceTexts: [], links: [] };
+  assert.equal(styleSafe({ ...base, produceKind: '한빛페이 결제 시안' }, g), null);
+  assert.equal(styleSafe({ ...base, produceKind: '오로라 화면 시안' }, g), null);
+  assert.equal(styleSafe({ ...base, produceKind: '오로라의 화면 시안' }, g), null, 'with a particle');
+  assert.equal(styleSafe({ ...base, when: { stageRole: '오로라 리드', position: 'any' } }, { ...g, roles: null }).when.stageRole, '');
+  assert.ok(styleSafe({ ...base, produceKind: '화면 시안' }, g), 'generic short words stay');
+  assert.ok(styleSafe({ ...base, produceKind: '산출물 초안' }, { ...g, guide: '산출물 초안 공유' }), 'allowlisted generic word');
+});
+
+test('F4: digits of any script and Korean number words for amounts or dates are rejected', () => {
+  for (const k of ['삼천만원 예산안', '십이월 시안', '시안 ２', '시안 ①', '일월 계획', '시안 一']) assert.equal(styleSafe({ ...base, produceKind: k }, ctx), null, k);
+  assert.ok(styleSafe({ ...base, produceKind: '공원 시안' }, ctx));
+  assert.ok(styleSafe({ ...base, produceKind: '화면 시안' }, ctx));
+});
+
+test('F5: a deleted pattern stays deleted when another device learned it under a different id', () => {
+  const a = addItems(emptyStyle(), [base], { by: 'learned', now: D(1) });
+  const b = addItems(emptyStyle(), [base], { by: 'learned', now: D(2) });
+  const server = mergeStyle(null, b.doc, { now: D(2) });
+  const del = deleteItem(server, b.added[0].id, { now: D(3) });
+  assert.equal(liveItems(mergeStyle(del, a.doc, { now: D(4) })).length, 0);
+  assert.equal(liveItems(mergeStyle(a.doc, del, { now: D(4) })).length, 0);
+  // learned again after the delete comes back
+  const c = addItems(emptyStyle(), [base], { by: 'learned', now: D(5) });
+  assert.equal(liveItems(mergeStyle(del, c.doc, { now: D(6) })).length, 1);
+});

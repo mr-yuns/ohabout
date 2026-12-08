@@ -36,7 +36,7 @@ const nowIso = (now) => new Date(nowMs(now)).toISOString();
 
 /** Short generic label: NFKC, control characters removed, spaces collapsed, at most 4 words and STYLE_KIND_MAX characters. */
 export function cleanKind(text) {
-  const t = nfkc(text).replace(/\p{Cc}+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const t = nfkc(text).replace(/\p{Cf}+/gu, '').replace(/\p{Cc}+/gu, ' ').replace(/\s+/g, ' ').trim();
   if (!t) return '';
   return [...t.split(' ').slice(0, 4).join(' ')].slice(0, STYLE_KIND_MAX).join('').trim();
 }
@@ -46,15 +46,35 @@ const URL_RE = /(?:https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|kr|dev|a
 const EMAIL_RE = /[^\s@]+@[^\s@]+/;
 // Korean street address ("<name>ro/gil <number>") and a simple English one; \d{3,} below catches long numbers
 const ADDRESS_RE = /[\uAC00-\uD7A3]+(?:\uB85C|\uAE38)\s?\d|\b\d+\s+\w+\s+(?:street|st|ave|avenue|road|rd)\b/i;
-const squash = (s) => nfkc(s).toLowerCase().replace(/\s+/g, '');
+// Compare on letters and digits only (spaces, punctuation, emoji and invisible characters never hide a match).
+const squash = (s) => nfkc(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const latinRuns = (s) => nfkc(s).toLowerCase().match(/[a-z0-9]+/g) || [];
+// Hangul words of 3+ letters, with a trailing particle removed, so a code name still matches inside "<name>of", "<name>to" and similar.
+// hangul-ok-start: particles and generic kind words are data for matching Korean text
+const PARTICLES = ['에서', '에게', '으로', '부터', '까지', '은', '는', '이', '가', '을', '를', '의', '에', '로', '와', '과', '도', '만'];
+// generic kind nouns that are the whole point of a style item (not names), allowed even when the channel text uses them
+const GENERIC = new Set(['기획안', '산출물', '보고서', '명세서', '결과물', '와이어프레임']);
+// the app's own default role names (stageRoles.mjs): QA, planning, design, publishing, frontend, backend, other (+ common aliases). Channel-defined roles are free text and are NOT in this list.
+const BUILTIN_ROLES = new Set(['기획', '디자인', '퍼블리싱', '프론트', '백엔드', 'qa', '기타', '프론트엔드', 'fe', 'be', 'markup']);
+// Korean number words for amounts and dates followed by a unit (e.g. thirty-million won, December)
+const NUMWORD_RE = /[일이삼사오육칠팔구십백천만억]+(?:원|월|일|년|주|시|분|초|퍼센트)/;
+// hangul-ok-end
+const hangulStems = (s) => {
+  const out = new Set();
+  for (const tok of nfkc(s).toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+    if (!/[\uAC00-\uD7A3]/.test(tok)) continue;
+    const cands = [tok, ...PARTICLES.filter((p) => tok.endsWith(p)).map((p) => tok.slice(0, -p.length))];
+    for (const c of cands) if ([...c].filter((ch) => /[\uAC00-\uD7A3]/.test(ch)).length >= 3 && !GENERIC.has(c)) out.add(c);
+  }
+  return out;
+};
 
 const memberTerms = (members) => {
   const out = [];
   for (const m of Array.isArray(members) ? members : []) {
     const list = typeof m === 'string' ? [m] : [m?.name, m?.alias, m?.displayName, ...(Array.isArray(m?.aliases) ? m.aliases : [])];
     for (const x of list) {
-      const t = nfkc(x).toLowerCase().replace(/\s+/g, ' ').trim();
+      const t = squash(x);
       if ([...t].length >= 2) out.push(t);
     }
   }
@@ -63,8 +83,9 @@ const memberTerms = (members) => {
 
 /**
  * Safety filter for one item (fails closed). Returns a cleaned item or null.
- * A field is dropped when it holds a member name/alias, a URL, email or address, 3+ digits, an 8+ character overlap (spaces removed) with the guide, links or sourceTexts,
- * or a Latin/digit token that also appears in those sources. A role must be one of `roles` (null skips that check) and, being a stored name, skips the source checks.
+ * A field is dropped when it holds a member name/alias, a URL, email or address, any digit or Korean number word for an amount or date,
+ * an 8+ character overlap (letters and digits only) with the guide, links or sourceTexts, a Latin/digit token or a Hangul word of 3+ letters that also appears in those sources.
+ * A role must be one of `roles` (null skips that check). Only the app's own default role names skip the source checks; channel-defined roles go through them.
  * A failed when.stageRole becomes ''; a failed produceKind or deciderRole returns null.
  */
 export function styleSafe(item, { members = [], guide = '', links = [], sourceTexts = [], roles = null } = {}) {
@@ -74,11 +95,14 @@ export function styleSafe(item, { members = [], guide = '', links = [], sourceTe
     const sources = [guide, ...(Array.isArray(links) ? links : [links]), ...(Array.isArray(sourceTexts) ? sourceTexts : [sourceTexts])].map((x) => nfkc(x)).filter(Boolean);
     const squashed = sources.map(squash);
     const runs = new Set(sources.flatMap(latinRuns));
+    const stems = new Set(sources.flatMap((x) => [...hangulStems(x)]));
     const roleSet = Array.isArray(roles) ? new Set(roles.map((r) => cleanKind(typeof r === 'string' ? r : r?.name).toLowerCase()).filter(Boolean)) : null;
     const plain = (text) => {
       const t = nfkc(text).toLowerCase();
-      if (names.some((n) => t.includes(n))) return false;
-      if (URL_RE.test(t) || EMAIL_RE.test(t) || ADDRESS_RE.test(t) || /\d{3,}/.test(t)) return false;
+      const sq = squash(t);
+      if (names.some((n) => sq.includes(n))) return false;
+      if (URL_RE.test(t) || EMAIL_RE.test(t) || ADDRESS_RE.test(t)) return false;
+      if (/\p{N}/u.test(t) || /[〇一二三四五六七八九十百千万億]/.test(t) || NUMWORD_RE.test(t)) return false;
       return true;
     };
     const fromSources = (text) => {
@@ -87,7 +111,8 @@ export function styleSafe(item, { members = [], guide = '', links = [], sourceTe
         const w = chars.slice(i, i + MIN_OVERLAP).join('');
         if (squashed.some((s) => s.includes(w))) return true;
       }
-      return latinRuns(text).some((r) => runs.has(r));
+      if (latinRuns(text).some((r) => runs.has(r))) return true;
+      return [...hangulStems(text)].some((c) => stems.has(c));
     };
     const kind = (text) => {
       const t = cleanKind(text);
@@ -96,8 +121,8 @@ export function styleSafe(item, { members = [], guide = '', links = [], sourceTe
     const role = (text) => {
       const t = cleanKind(text);
       if (!t || !plain(t)) return '';
-      if (roleSet) return roleSet.has(t.toLowerCase()) ? t : '';
-      return fromSources(t) ? '' : t;
+      if (roleSet && !roleSet.has(t.toLowerCase())) return '';
+      return BUILTIN_ROLES.has(t.toLowerCase()) || !fromSources(t) ? t : '';
     };
     const produceKind = kind(item.produceKind);
     const deciderRole = role(item.deciderRole);
@@ -134,6 +159,8 @@ export function styleFingerprint({ when, produceKind, deciderRole, doneKind } = 
 }
 
 // ---- shape ----
+// A tombstone remembers the fingerprint of what it removed, so the same pattern learned under another id on another device cannot bring it back.
+const tomb = (x, updatedAt) => ({ id: x.id, v: STYLE_VERSION, createdAt: x.createdAt, updatedAt, deleted: true, ...(x.deleted ? (x.fp ? { fp: x.fp } : {}) : { fp: styleFingerprint(x) }) });
 export const emptyStyle = () => ({ v: STYLE_VERSION, items: [], muted: [], learn: { on: true, at: '' }, clearedAt: '' });
 
 function cleanItem(raw) {
@@ -141,7 +168,7 @@ function cleanItem(raw) {
   const updatedAt = isoOrNull(raw.updatedAt);
   if (!updatedAt) return null;
   const createdAt = isoOrNull(raw.createdAt) || updatedAt;
-  if (raw.deleted === true) return { id: raw.id, v: STYLE_VERSION, createdAt, updatedAt, deleted: true };
+  if (raw.deleted === true) return { id: raw.id, v: STYLE_VERSION, createdAt, updatedAt, deleted: true, ...(typeof raw.fp === 'string' && FP_RE.test(raw.fp) ? { fp: raw.fp } : {}) };
   const produceKind = cleanKind(raw.produceKind);
   const deciderRole = cleanKind(raw.deciderRole);
   if (!produceKind || !deciderRole) return null;
@@ -207,14 +234,16 @@ export const savedFps = (doc) => new Set(liveItems(doc).map(styleFingerprint));
 function dedupeByFp(items) {
   const win = new Map();
   const lost = new Set();
-  for (const x of items.filter((y) => !y.deleted).sort((a, b) => (a.updatedAt === b.updatedAt ? (a.id < b.id ? -1 : 1) : a.updatedAt < b.updatedAt ? -1 : 1))) {
+  const dead = new Map(); // fp -> latest tombstone time
+  for (const x of items) if (x.deleted && x.fp && (dead.get(x.fp) || '') < x.updatedAt) dead.set(x.fp, x.updatedAt);
+  for (const x of items.filter((y) => !y.deleted && !((dead.get(styleFingerprint(y)) || '') >= y.updatedAt)).sort((a, b) => (a.updatedAt === b.updatedAt ? (a.id < b.id ? -1 : 1) : a.updatedAt < b.updatedAt ? -1 : 1))) {
     const fp = styleFingerprint(x);
     const prev = win.get(fp);
     if (prev) lost.add(prev.id);
     win.set(fp, prev ? { ...x, seen: Math.max(x.seen, prev.seen) } : x);
   }
   const keep = new Map([...win.values()].map((x) => [x.id, x]));
-  return items.map((x) => (x.deleted ? x : lost.has(x.id) ? { id: x.id, v: STYLE_VERSION, createdAt: x.createdAt, updatedAt: x.updatedAt, deleted: true } : keep.get(x.id)));
+  return items.map((x) => (x.deleted ? x : keep.has(x.id) && !lost.has(x.id) ? keep.get(x.id) : tomb(x, x.updatedAt)));
 }
 
 // Keep at most STYLE_ITEMS_MAX live items: the oldest updatedAt becomes a tombstone (stamped now).
@@ -222,7 +251,7 @@ function enforceCap(items, iso) {
   const live = items.filter((x) => !x.deleted).sort((a, b) => (a.updatedAt === b.updatedAt ? (a.id < b.id ? -1 : 1) : a.updatedAt < b.updatedAt ? -1 : 1));
   const evicted = live.slice(0, Math.max(0, live.length - STYLE_ITEMS_MAX));
   const gone = new Set(evicted.map((x) => x.id));
-  return { items: items.map((x) => (gone.has(x.id) ? { id: x.id, v: STYLE_VERSION, createdAt: x.createdAt, updatedAt: iso, deleted: true } : x)), evicted };
+  return { items: items.map((x) => (gone.has(x.id) ? tomb(x, iso) : x)), evicted };
 }
 
 /** Merge the server doc with this device's doc (see the header). server may be null. */
@@ -294,7 +323,7 @@ export function editItem(doc, id, fields, { now = Date.now() } = {}) {
 export function deleteItem(doc, id, { now = Date.now() } = {}) {
   const d = cleanStyle(doc);
   const iso = nowIso(now);
-  return cleanStyle({ ...d, items: d.items.map((x) => (x.id === id ? { id: x.id, v: STYLE_VERSION, createdAt: x.createdAt, updatedAt: iso, deleted: true } : x)) });
+  return cleanStyle({ ...d, items: d.items.map((x) => (x.id === id ? tomb(x, iso) : x)) });
 }
 
 /** Clear everything: clearedAt = now and every item and muted entry becomes a tombstone. */
@@ -304,7 +333,7 @@ export function clearAll(doc, { now = Date.now() } = {}) {
   return cleanStyle({
     ...d,
     clearedAt: iso,
-    items: d.items.map((x) => ({ id: x.id, v: STYLE_VERSION, createdAt: x.createdAt, updatedAt: iso, deleted: true })),
+    items: d.items.map((x) => (tomb(x, iso))),
     muted: d.muted.map((m) => ({ fp: m.fp, at: iso, deleted: true })),
   });
 }
