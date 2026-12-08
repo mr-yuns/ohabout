@@ -42,7 +42,7 @@ test('화면에서 온 값 확인(ipcGuard): 단계 번호·할 일·고친 제�
 test('통로: preload 가 여는 이름마다 메인 프로세스의 처리기가 있고, 번호·글은 ipcGuard 로 확인함', () => {
   const main = read('../electron/main.mjs');
   const preload = read('../electron/preload.cjs');
-  const channels = ['tasks:list', 'tasks:add', 'tasks:update', 'flow:advance', 'flow:claim', 'flow:pass', 'flow:state', 'flow:states', 'flow:setAuto', 'flow:plan', 'flow:brief', 'flow:answerPlan', 'flow:start', 'flow:note', 'flow:stop', 'flow:resolvePlan', 'flow:resolveResult', 'flow:resolveAssigned', 'flow:resume'];
+  const channels = ['tasks:list', 'tasks:add', 'tasks:update', 'flow:advance', 'flow:claim', 'flow:pass', 'flow:state', 'flow:states', 'flow:setAuto', 'flow:plan', 'flow:brief', 'flow:direction', 'flow:answerPlan', 'flow:start', 'flow:note', 'flow:stop', 'flow:resolvePlan', 'flow:resolveResult', 'flow:resolveAssigned', 'flow:resume'];
   assert.deepEqual((preload.match(/call\('(tasks|flow):[a-zA-Z]+'/g) || []).map((x) => x.slice(6, -1)).sort(), [...channels].sort());
   for (const ch of channels) {
     const line = main.split('\n').find((l) => l.startsWith(`handle('${ch}'`));
