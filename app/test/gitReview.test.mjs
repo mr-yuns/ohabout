@@ -364,6 +364,6 @@ test('main.mjs·preload: ai:review*·solo:review* 를 gitInfo 옆에 두고, 같
     assert.match(preload, new RegExp(`aiReview${name}: \\(roomId, req\\) => call\\('ai:review${name}', roomId, req\\)`));
     assert.match(preload, new RegExp(`soloReview${name}: \\(key, req\\) => call\\('solo:review${name}', key, req\\)`));
   }
-  assert.doesNotMatch(main, /'(flow|tasks):review/);
+  assert.doesNotMatch(main, /'(flow|tasks):review(List|Diff|Act)'/); // 변경 사항 창 통로는 흐름 세션의 flow:·tasks: 이름공간을 쓰지 않음(그쪽 flow:review* 는 흐름 협의 기능)
   assert.ok(preload.indexOf('aiReviewList') - preload.indexOf('aiGitInfo') < 200);
 });
