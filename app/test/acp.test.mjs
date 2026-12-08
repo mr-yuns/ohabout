@@ -385,6 +385,25 @@ test('도구 시험: 안전 모드로 "대화만"(chat) 모드를 실제로 골�
   } finally { goose.pool.closeAll(); kiro.pool.closeAll(); none.pool.closeAll(); }
 });
 
+// 형식이 정해진 안전 실행(기준 문서·질문 조사, platform-parity-findings §3): Antigravity 의 Plan(설명 없음)은 계획 보고서 형식으로 답해요.
+// 도구 감시가 아닌 안전 실행은 answerFirst 로 묻는 기본 모드(default)를 쓰고, 도구 감시(toolWatch)는 지금처럼 골라요.
+test('안전 실행의 모드: Antigravity 는 기준 문서 같은 형식 있는 실행에서 default, 도구 감시에서는 지금처럼 plan', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'acp-answer-first-'));
+  const log = join(dir, 'log');
+  const env = { FAKE_ACP_PLAIN: '1', FAKE_ACP_SHAPE: 'antigravity', FAKE_ACP_LOG: log };
+  const pool = new AcpPool({ spawnAgent: fakeSpawn(env) });
+  const sets = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => x.method === 'session/set_config_option' || x.method === 'session/set_mode').map((x) => x.params.value || x.params.modeId);
+  const mode = (r) => r.settings.find((s) => s.category === 'mode').current;
+  try {
+    const r = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '기준 문서를 써 줘', once: true, safe: true, isolation: ISO, approval: 'readOnly', askApproval: async () => 'deny' });
+    assert.equal(mode(r), 'default');
+    assert.deepEqual(sets(), [], '이미 default 라 바꾸지 않음(plan 으로 바꾸지 않음)');
+    const w = await pool.run({ agent: 'antigravity', cwd: CWD, prompt: '묻기', once: true, safe: true, isolation: ISO, approval: 'deny', askApproval: async () => 'deny', toolWatch: true });
+    assert.equal(mode(w), 'plan', '도구 감시는 지금처럼');
+    assert.deepEqual(sets(), ['plan']);
+  } finally { pool.closeAll(); rmSync(dir, { recursive: true, force: true }); }
+});
+
 // ── 거절 뒤 에이전트가 스스로 끝낸 차례(Grok: reject-once 를 받으면 stopReason 'cancelled', platform-parity-findings §2)
 // 우리가 멈추지 않았으면 "멈췄어요"가 아니에요. 일회용·안전 실행이면 같은 세션에 이어 가기 말을 한 번만 보내요.
 import { mkdtempSync, rmSync } from 'node:fs';

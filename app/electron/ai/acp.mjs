@@ -873,7 +873,8 @@ export class AcpPool {
           if (guardWide && wide.length) throw Object.assign(friendly(`${wideText(agent, wide.map((s) => koName(s.id)))}`), { code: 'flow_gate', acpWide: true, notSent: true }); // 아무것도 보내지 않음(부른 쪽이 카드로 이어 감)
           return done;
         }
-        const plan = safeRunPlan(a.settings(), { chatFirst: noTools || toolWatch });
+        // 도구 감시가 아닌 안전 실행(기준 문서·할 일 제안·질문 조사·요약)은 답 형식이 정해져 있어 답만 하는 모드를 먼저 골라요(answerFirst).
+        const plan = safeRunPlan(a.settings(), { chatFirst: noTools || toolWatch, answerFirst: !(noTools || toolWatch) });
         if (plan.unsafe.length) throw friendly(unsafeText(agent, plan.unsafe.map(koName)));
         const more = await a.applyOptions({ config: plan.config }, { signal });
         const left = unsafeLeft(a.settings(), plan.config);
