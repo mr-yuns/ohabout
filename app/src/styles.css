@@ -1832,6 +1832,7 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .bot-usage-n { flex: none; font-size: var(--fs-sm); color: var(--sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태): 플랫폼 · 상태 · [안전 실행 확인] */
 .isolation-row .set-title-wrap, .isolation-row > .set-title { flex: 1; min-width: 0; }
+.isolation-row > .isolation-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; align-self: flex-start; margin-top: 1px; }
 .isolation-state { flex: none; font-size: var(--fs-sm); color: var(--sub); white-space: nowrap; }
 .isolation-state.ok { color: var(--ok-ink, var(--sub)); font-weight: 600; }
 .isolation-state.failed, .isolation-state.stale { color: var(--warn-ink); font-weight: 600; }

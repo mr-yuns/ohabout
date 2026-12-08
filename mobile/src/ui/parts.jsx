@@ -220,11 +220,11 @@ export function Section({ title, footer, children, className = '' }) {
 }
 
 /** 눌러서 다른 화면으로 가는 줄(오른쪽 꺾쇠). icon 은 색 네모 안의 아이콘. */
-export function NavRow({ icon, tone = 'accent', title, sub, value, onClick, badge = 0, danger = false, chevron = true, disabled = false }) {
+export function NavRow({ icon, lead = null, tone = 'accent', title, sub, value, onClick, badge = 0, danger = false, chevron = true, disabled = false }) {
   const Glyph = icon ? Icon[icon] : null;
   return (
     <button type="button" className={`nav-row${danger ? ' danger' : ''}`} onClick={() => { haptic('tap'); onClick?.(); }} disabled={disabled}>
-      {Glyph ? <span className={`nav-icon ${tone}`} aria-hidden="true"><Glyph size={18} sw={1.8} /></span> : null}
+      {Glyph ? <span className={`nav-icon ${tone}`} aria-hidden="true"><Glyph size={18} sw={1.8} /></span> : lead ? <span className="nav-lead" aria-hidden="true">{lead}</span> : null}
       <span className="nav-text">
         <span className="nav-title">{title}</span>
         {sub ? <span className="nav-sub">{sub}</span> : null}
@@ -250,9 +250,10 @@ export function Switch({ checked, onChange, label, hint, disabled = false }) {
 }
 
 /** 여럿 가운데 하나 고르기(묶음 목록 줄 + 오른쪽 체크). */
-export function Choice({ checked, onChange, label, hint, disabled = false, name }) {
+export function Choice({ checked, onChange, label, hint, disabled = false, name, lead = null }) {
   return (
     <label className={`switch-row${disabled ? ' disabled' : ''}`}>
+      {lead ? <span className="nav-lead" aria-hidden="true">{lead}</span> : null}
       <span className="nav-text">
         <span className="nav-title">{label}</span>
         {hint ? <span className="nav-sub">{hint}</span> : null}

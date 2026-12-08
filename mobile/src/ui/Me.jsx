@@ -11,6 +11,9 @@ import { MBrand } from './brand.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
 import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
+import AgentIcon from '@app/components/AgentIcon.jsx';
+import { agentIconOf } from '@app/lib/agentCatalog.js';
+import { connectedInInfo, pickablePlatformIds } from '@core/platformPick.mjs';
 import { aiLabelOf } from '@app/lib/format.js';
 import './settingsAccount.css';
 import './settingsFinal.css';
@@ -96,6 +99,15 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
   const chainOn = shared?.bot?.chain !== false; // 봇끼리 서로 부르기의 기본값(새 채널의 처음 값, 기본 켜짐, Mac 과 같은 설정)
   // 봇 기본 플랫폼(Mac 설정 › 봇 › 기본 플랫폼과 같은 값, 3.5): 고정하지 않은 대화도 함께 바뀌어요. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
   const [platformOpen, setPlatformOpen] = useState(false);
+  // Mac 설정과 같은 규칙: 이 Mac 에 연결한 플랫폼만 고르게 해요(Mac 정보를 받기 전·Mac 이 꺼져 있으면 고른 것과 '사용 안 함'만).
+  const [macAis, setMacAis] = useState(null);
+  const platformsOn = user?.features?.botPlatform === true;
+  useEffect(() => {
+    if (!platformsOn || !room.remote?.info) return undefined;
+    let live = true;
+    room.remote.info().then((v) => { if (live) setMacAis(v?.ais || []); }).catch(() => { if (live) setMacAis([]); });
+    return () => { live = false; };
+  }, [room, platformsOn]);
   const platform = bot?.platform ?? shared?.bot?.platform ?? '';
   const platformName = (id) => (id === 'none' ? t('settings.agents.none') : aiLabelOf(id) || id || t('settings.bot.notChosen'));
   const setPlatform = async (next) => {
@@ -139,8 +151,8 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       {user?.features?.botPlatform === true ? (
         <Sheet open={platformOpen} onClose={() => setPlatformOpen(false)} title={t('settings.bot.cPlatform')}>
           <Section>
-            {[...CHAT_PLATFORM_IDS, 'none'].map((id) => (
-              <Choice key={id} name="bot-platform" checked={platform === id} label={platformName(id)} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
+            {[...pickablePlatformIds(CHAT_PLATFORM_IDS, connectedInInfo(macAis), platform), 'none'].map((id) => (
+              <Choice key={id} name="bot-platform" lead={<AgentIcon icon={id === 'none' ? 'none' : agentIconOf(id)} label={platformName(id)} size={22} />} checked={platform === id} label={platformName(id)} onChange={() => { setPlatformOpen(false); if (platform !== id) void setPlatform(id); }} />
             ))}
           </Section>
         </Sheet>
@@ -170,7 +182,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       <Section title={t('settings.isolation.title')} footer={t('settings.isolation.help')}>
         {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoLoading')}</span></span></div>
           : isolationRows(isolation.platforms).map((r) => (
-            <NavRow key={r.id} chevron={false} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
+            <NavRow key={r.id} chevron={false} lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
           ))}
         {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
       </Section>
