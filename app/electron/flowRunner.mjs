@@ -59,8 +59,8 @@ function deferredPlan(logs, roomId, id) {
   return id ? logs.readLog(roomId).find(entry => entry.id === id && entry.type === 'plan' && entry.held?.length && ['deferred','declined','approved'].includes(entry.status)) || null : null;
 }
 
-// 다시 해도 같은 까닭으로 실패하는 기준 문서 조사(안전 실행을 못 하는 플랫폼, 에이전트가 스스로 끝낸 차례). [다시] 대신 까닭과 다음 할 일을 보여요.
-const LASTING_BRIEF = new Set(['isolation', 'agent_cancelled']);
+// 다시 해도 같은 까닭으로 실패하는 조사(안전 실행을 못 하는 플랫폼, 에이전트가 스스로 끝낸 차례, 실행 파일이 없음). [다시] 대신 까닭과 다음 할 일을 보여요.
+const LASTING_BRIEF = new Set(['isolation', 'agent_cancelled', 'missing']);
 
 function friendly(message, code) {
   const e = new Error(message);
@@ -68,6 +68,9 @@ function friendly(message, code) {
   if (code) e.code = code;
   return e;
 }
+// 까닭(reason)은 실패한 때의 글 그대로 두고, 다음 할 일 안내는 지금 언어로 지어요(state 가 언어가 바뀐 뒤에도 다시 지음).
+const blockedText = (reason) => t('notes.local.flowRun.baseDocBlocked', { reason: String(reason || '').trim() || t('notes.local.flowRun.baseDocBlockedWhy') });
+const blocked = (code, reason) => Object.assign(friendly(blockedText(reason), code), { reason: String(reason || '') });
 const short = (title) => oneLineName(title, 60);
 
 function uniqueQuestions(questions) {
@@ -227,7 +230,7 @@ export class FlowRunner {
       assigned: this.assigned(roomId), // 남이 나에게 맡긴, 내가 아직 승인하지 않은 할 일(승인해야 내 AI가 작업)
       paused: this.pausedNow(roomId), // AI 사용 한도에 걸려 잠시 멈춤 { until, when }(없으면 null)
       planFailed: l.failed?.stageId || null, // 할 일이 있는지 판단하지 못한 단계([다시]를 누르면 다시 조사)
-      planFailedWhy: l.failed?.why || '', // 다시 해도 같은 까닭으로 실패함: [다시] 대신 보일 까닭과 다음 할 일
+      planFailedWhy: l.failed?.code ? blockedText(l.failed.reason) : '', // 다시 해도 같은 까닭으로 실패함: [다시] 대신 보일 까닭과 다음 할 일(지금 언어)
       stopped: !!l.stopped, // 사람이 이 방의 흐름 작업을 멈춤([이어 하기]·[AI로 시작]·자동 진행 다시 켜기로 풀림)
       ready: this.o.isReady(roomId, this.o.roomAi?.get(roomId)), notReady: this.o.notReadyReason(roomId, this.o.roomAi?.get(roomId)), // 할 일 제안 쪽은 봇 플랫폼
       // [시작]·[지시 더하기]는 작업 공간 플랫폼의 준비로(4단계, 봇 플랫폼과 따로). 작업 공간이 없으면 위와 같아요.
@@ -946,7 +949,7 @@ export class FlowRunner {
     // 다시 해도 같은 까닭으로 실패하는 것은 저절로 되풀이하지 않고, [다시]를 권하지 않아요(까닭과 다음 할 일은 오류 줄과 진행 현황에 보임).
     const lasting = e?.flowWhy !== 'user' && LASTING_BRIEF.has(e?.code);
     if (e?.flowWhy !== 'user' && e?.code !== 'unread_basis' && !lasting && tries < PLAN_TRIES_MAX) return void this.setLocal(roomId, { tries: lastOf({ ...without(l.tries, key), [key]: tries }), planned: without(l.planned, key) });
-    this.setLocal(roomId, { tries: lastOf({ ...without(l.tries, key), [key]: tries }), failed: { key, stageId: stage.id, ...(lasting ? { why: String(e.message || '') } : {}) } });
+    this.setLocal(roomId, { tries: lastOf({ ...without(l.tries, key), [key]: tries }), failed: { key, stageId: stage.id, ...(lasting ? { code: e.code, reason: String(e.reason || '') } : {}) } });
     if (e?.flowWhy !== 'user' && !lasting) this.o.emit('notice', roomId, t('notes.local.flowRun.planFailed', { stage: oneLineName(stageNameOf(stage, t), 40) }));
   }
 
@@ -1204,9 +1207,7 @@ export class FlowRunner {
       const briefMark = o.store.room(roomId).brief;
       if (!brief && briefMark?.failed) {
         // 다시 해도 같은 실패: 까닭과 다음 할 일을 보이고 [다시]를 권하지 않아요. code 는 그대로 둬서 진행 현황이 [다시] 대신 안내를 보여요(planFailed).
-        if (LASTING_BRIEF.has(briefMark.code)) {
-          throw friendly(t('notes.local.flowRun.baseDocBlocked', { reason: String(briefMark.reason || '').trim() || t('notes.local.flowRun.baseDocBlockedWhy') }), briefMark.code);
-        }
+        if (LASTING_BRIEF.has(briefMark.code)) throw blocked(briefMark.code, briefMark.reason);
         throw friendly(t('notes.local.flowRun.baseDocFailed'), 'unread_basis');
       }
       const logId = briefMark?.logId;
@@ -1272,6 +1273,8 @@ export class FlowRunner {
     } catch (e) {
       if (!current()) return;
       finish(stoppedBy(signal) ? 'stopped' : 'failed');
+      // 제안 단계에서 난 영구 실패에도 다음 할 일 안내를 붙여요(기준 문서 쪽은 이미 blocked 로 던짐).
+      if (!signal?.aborted && LASTING_BRIEF.has(e?.code) && e.reason === undefined) throw blocked(e.code, e.message);
       throw e;
     }
     // 모델 응답을 기다리는 동안 단계나 지침·링크가 바뀌었을 수 있습니다.

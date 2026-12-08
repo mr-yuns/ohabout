@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readKoSource as readFileSync } from './koSource.mjs';
-import { BRIEF, FakeServer, isBrief, settle, startApp } from './support/flowHarness.mjs';
+import { BRIEF, FakeServer, isBrief, settle, sleep, startApp, until } from './support/flowHarness.mjs';
+import { setLocale } from '../core/i18n/index.mjs';
 import { briefPrompt, parseBrief, parsePlan, planPrompt } from '../electron/flow.mjs';
 import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, planCards, sourceStatus, takeJson, withCards } from '../electron/flowBrief.mjs';
 import { briefBody, cardDone, cardWhy, sourceLine, summaryGroups, waitRows } from '../src/lib/flowBrief.js';
@@ -252,7 +253,7 @@ test('흐름: 에이전트가 스스로 끝낸 차례(agent_cancelled)도 까닭
 
   const empty = fixture(t, { brief: () => fail('isolation', ''), plan: () => PLAN }).app;
   await empty.orch.flowPlan(1); await settle(empty);
-  assert.match(errorRows(empty)[0].text, /이 AI 플랫폼으로는 지금 기준 문서를 조사할 수 없어요\./);
+  assert.match(errorRows(empty)[0].text, /이 AI 플랫폼으로는 지금 이 흐름의 일을 할 수 없어요\./);
   noRetryHint(empty);
 });
 
@@ -262,6 +263,54 @@ test('흐름: 영구 실패가 아닌 기준 문서 실패는 지금처럼 ‘�
   assert.match(errorRows(app)[0].text, /기준 문서 조사에 실패해 할 일을 제안하지 않았어요\. ‘다시’를 눌러 주세요\./);
   const state = app.state();
   assert.deepEqual([state.planFailed, state.planFailedWhy], ['design', '']);
+});
+
+test('흐름: 영구 실패 안내는 지금 언어로 다시 지어 보인다(까닭은 실패한 때의 글 그대로)', async (t) => {
+  const { app } = fixture(t, { brief: () => fail('isolation', SHELL), plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.match(app.state().planFailedWhy, /이 흐름에 쓸 다른 AI 플랫폼을 고르거나/);
+  try {
+    setLocale('en');
+    const why = app.state().planFailedWhy;
+    assert.match(why, /Choose another AI platform for this flow, or fix that platform's setup and try again\./);
+    assert.ok(why.includes(SHELL), why);
+  } finally { setLocale('ko'); }
+});
+
+test('흐름: 제안 단계에서 난 영구 실패(isolation)도 다음 할 일 안내를 붙이고 ‘다시’를 권하지 않는다', async (t) => {
+  const { app } = fixture(t, { brief: () => BRIEF, plan: () => fail('isolation', SHELL) });
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].text.includes(SHELL) && /다른 AI 플랫폼을 고르거나/.test(rows[0].text), rows[0].text);
+  assert.ok(app.state().planFailedWhy.includes(SHELL) && /다른 AI 플랫폼을 고르거나/.test(app.state().planFailedWhy));
+  noRetryHint(app);
+  assert.equal(app.calls.filter((c) => !isBrief(c)).length, 1, '제안 단계를 저절로 되풀이하지 않음');
+});
+
+test('흐름: 저절로 시작한 조사(자동)의 첫 영구 실패도 ‘다시’ 알림·두 번째 오류 줄·자동 재시도가 없다', async (t) => {
+  const server = new FakeServer({ stages, guide: '배너 시안을 만든다.', members: [{ userId: 1, name: self.name, role: '디자인' }, { userId: 2, name: '개발자', role: '백엔드' }] });
+  const app = startApp(server, self, { ai: async (call) => (isBrief(call) ? fail('isolation', SHELL) : PLAN) });
+  t.after(() => app.orch.stop());
+  await app.orch.sync();
+  await until(() => app.state().planFailed === 'design', '자동 조사 실패');
+  await settle(app);
+  await app.orch.flow.checkOnce(1); await settle(app); await sleep(100); await settle(app);
+  assert.equal(app.calls.length, 1, '자동으로 다시 부르지 않음');
+  assert.equal(errorRows(app).length, 1);
+  assert.ok(errorRows(app)[0].text.includes(SHELL), errorRows(app)[0].text);
+  noRetryHint(app);
+});
+
+test('흐름: 실행 파일을 찾지 못함(missing)도 영구 실패로 보고 설치·다른 플랫폼을 안내한다', async (t) => {
+  const { app } = fixture(t, { brief: () => { throw Object.assign(new Error('not installed'), { own: true, code: 'missing' }); }, plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].text, /할 일을 제안하지 못했어요\. .+를 실행하지 못했어요\. 설치를 확인해 주세요\. 이 흐름에 쓸 다른 AI 플랫폼을 고르거나, 그 플랫폼 설정을 고친 뒤 다시 해 보세요\./);
+  assert.match(app.state().planFailedWhy, /설치를 확인해 주세요/);
+  noRetryHint(app);
+  assert.equal(app.calls.length, 1);
 });
 
 test('화면: 영구 실패면 진행 현황의 내 줄에 [다시] 대신 안내를 보인다', () => {
