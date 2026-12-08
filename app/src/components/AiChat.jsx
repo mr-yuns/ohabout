@@ -39,8 +39,8 @@ import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
 import { effortAt, effortIndex, effortName, effortUnknown } from '../lib/effort.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
-import { busyPlaceholder, steerFallback, aiSendKey, applyLive, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote } from '../lib/aiParts.js';
-import { ChangedFiles, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, TurnParts, fileParts } from './AiParts.jsx';
+import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
+import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
 import Sources from './Sources.jsx';
 import { QuoteFold } from './Quotes.jsx';
@@ -280,7 +280,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       )}
       {channel && e.roomContext && <ChannelContext info={e.roomContext} dm={channel.dm} />}
       {box && ShareBox ? <ShareBox initial={plainAnswer} mode={box} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
-        <div className="ai-reply-actions">
+        <div className={`ai-reply-actions${lastAi ? ' last' : ''}`}>
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
             title={shareLabel(false, t)}
             onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false, t)}</button>}
@@ -1110,8 +1110,23 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (!working || nextRequest || enqueuePending.current?.scopeKey !== scopeKey) enqueuePending.current = null;
   }, [working, nextRequest, scopeKey]);
   const approvalMap = useMemo(() => new Map(approvals.map((a) => [a.id, a])), [approvals]);
-  const orphanApprovals = approvals.filter((a) => !live.parts.some((p) => p.kind === 'approval' && p.approvalId === a.id))
-    .map((a) => ({ id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, ...(a.form ? { form: true, server: a.server || '' } : {}), summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null }));
+  // 기다리는 승인·질문·계획은 입력칸 위 승인 칸에 모읍니다(말풍선 안에는 그 자리의 한 줄만). 진행 말풍선에 칸이 없는 요청(orphan)도 같은 칸에서 답해요.
+  const dock = useMemo(() => dockParts(approvals, live.parts), [approvals, live.parts]);
+  const orphanApprovals = useMemo(() => dock.filter((d) => d.orphan).map((d) => d.part), [dock]);
+  const [dockId, setDockId] = useState(null);
+  const [dockFocusN, setDockFocusN] = useState(0);
+  const dockAt = dockIndex(dock, dockId);
+  const dockRef = useRef(null);
+  const dockKey = dock.map((d) => d.id).join(',');
+  const dockCtx = useMemo(() => ({ ids: new Set(dock.map((d) => d.id)), focus: (id) => { setDockId(id); setDockFocusN((n) => n + 1); } }), [dockKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!dockFocusN) return;
+    const card = dockRef.current?.querySelector('[data-request-id]');
+    card?.focus({ preventScroll: true });
+  }, [dockFocusN]);
+  // 일하는 중 할 일 목록은 입력칸 위 한 줄로 올리고 진행 안에서는 숨깁니다(끝나면 줄이 사라지고 접힌 일 안에 들어가요).
+  const todo = useMemo(() => (streaming ? todoStrip(live.parts) : null), [streaming, live.parts]);
+  const liveParts = useMemo(() => (todo ? live.parts.filter((p) => p.kind !== 'todo') : live.parts), [todo, live.parts]);
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
@@ -1181,6 +1196,13 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (!focused || !pendingApproval) return undefined;
     const raf = requestAnimationFrame(() => {
       const requested = approvalFocus?.scope === scopeKey && approvalFocus !== lastApprovalFocus.current;
+      // 승인 칸에 올라간 요청이면 그 카드를 승인 칸에서 보여 주고 포커스를 줍니다(말풍선 안에는 한 줄만 있음).
+      const hit = requested && dock.find((d) => !approvalFocus.id || String(d.id) === String(approvalFocus.id));
+      if (hit) {
+        lastApprovalFocus.current = approvalFocus;
+        dockCtx.focus(hit.id);
+        return;
+      }
       const target = requested && approvalFocus.id && list.current?.querySelector(`[data-request-id="${approvalFocus.id}"]`);
       const card = target || list.current?.querySelector('.ai-approval.pending');
       if (!card) return;
@@ -1666,6 +1688,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         <LiveNote text={streamNote} />
         <div className="ai-log" ref={list} onScroll={onScroll} tabIndex={-1} onKeyDown={(e) => chatKeys(e, false)}>
           <FindQuery.Provider value={findQuery.trim() ? findQuery : ''}>
+          <Docked.Provider value={dockCtx}>
           <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} onToast={onToast}>
           <div className="ai-log-inner" ref={inner}>
             {/* 홈: 지난 대화가 더 있으면 맨 위에서 더 읽습니다(위로 올리면 저절로, 단추로도). */}
@@ -1676,7 +1699,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             {/* 지금 쓰는 중인 답: 끝나면 같은 자리에서 기록 줄로 바뀌고, 모양은 그대로입니다. */}
             {streaming && (
               <div className="ai-reply live">
-                <PartList parts={live.parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming />
+                <PartList parts={liveParts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming />
                 {/* 아직 칸이 없고 조종 줄도 없을 때만: '지금 하는 일' 한 줄을 반짝 글씨로. 조종 줄이 있으면 그 줄이 이 글을 대신 보입니다(한 영역에 표시 하나). */}
                 {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><span className="part-label ai-shimmer">{t('ai.chat.preparing')}</span></div></div>}
               </div>
@@ -1706,6 +1729,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
           </div>
           </AgentFiles>
+          </Docked.Provider>
           </FindQuery.Provider>
         </div>
         {newBelow && <button type="button" className="new-below" onClick={toBottom}><Icon.Down size={14} />{t('ai.chat.newBelow')}</button>}
@@ -1716,6 +1740,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         )}
       </div>
       <div className="ai-composer-wrap" onKeyDown={(e) => { if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyF') { e.preventDefault(); e.stopPropagation(); openFind(); } }}>
+        {dock.length > 0 && <ApprovalDock list={dock} index={dockAt} onPick={(id) => setDockId(id)} onToast={onToast} dockRef={dockRef} />}
+        {todo && <TodoStrip strip={todo} />}
         {top}
         {composer}
         {!composer && <>

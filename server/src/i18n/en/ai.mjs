@@ -78,6 +78,18 @@ export default {
   live: {
     working: 'Working · {time}',
   },
+  dock: {
+    waiting: 'Waiting for approval · {subject}',
+    waitingAsk: 'Waiting for an answer · {subject}',
+    waitingPlan: 'Waiting for plan approval · {subject}',
+    label: 'Waiting requests',
+    of: '{n}/{total}',
+    prev: 'Previous request',
+    next: 'Next request',
+    go: 'Go to the approval above the composer',
+    todoNow: '{label} · {now}',
+    todoTip: 'Expand or collapse the to-do list',
+  },
   toolExit: 'Exit {code}',
   approval: {
     pending: 'Waiting for you',

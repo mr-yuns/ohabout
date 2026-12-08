@@ -78,6 +78,18 @@ export default {
   live: {
     working: '작업 중 · {time}',
   },
+  dock: {
+    waiting: '승인 기다리는 중 · {subject}',
+    waitingAsk: '답 기다리는 중 · {subject}',
+    waitingPlan: '계획 승인 기다리는 중 · {subject}',
+    label: '기다리는 요청',
+    of: '{n}/{total}',
+    prev: '이전 요청',
+    next: '다음 요청',
+    go: '입력칸 위의 승인 칸으로 가요',
+    todoNow: '{label} · {now}',
+    todoTip: '할 일 목록 펼치기·접기',
+  },
   toolExit: '종료 {code}',
   approval: {
     pending: '내 확인을 기다려요',

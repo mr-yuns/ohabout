@@ -815,6 +815,21 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .ai-text { font-size: var(--fs-lg); line-height: 1.62; overflow-wrap: anywhere; }
 .ai-text.memo { color: var(--sub); padding: 8px 0 0; }
 .ai-reply-actions { display: flex; gap: 2px; margin: 6px 0 0 -6px; }
+/* 마지막 답의 동작만 늘 보이고, 지난 답은 가리키거나 키보드로 들어갈 때만 보입니다(줄 높이는 그대로라 밀리지 않음). */
+.ai-reply-actions:not(.last) { opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
+.ai-reply:hover > .ai-reply-actions:not(.last), .ai-reply-actions:not(.last):focus-within { opacity: 1; pointer-events: auto; }
+/* 입력칸 위 승인 칸·할 일 줄 */
+.ai-dock { display: flex; flex-direction: column; gap: 6px; }
+.ai-dock > .ai-approval, .ai-dock > .part { width: 100%; }
+.ai-dock-pager { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: var(--fs-sm); color: var(--sub); }
+.ai-dock-pager .icon-btn { width: 24px; height: 24px; }
+.ai-dock .ai-approval { max-height: min(46vh, 420px); overflow-y: auto; }
+.ai-dock .ai-approval > * { flex: none; }
+.ai-dock-row .part-head { color: var(--sub); }
+.ai-todo-strip { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 2px 10px; }
+.ai-todo-head { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px; font-size: var(--fs-sm); color: var(--sub); text-align: left; }
+.ai-todo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.ai-todo-strip .part-todos { padding: 2px 0 8px; max-height: 220px; overflow-y: auto; }
 .ai-event { display: flex; align-items: flex-start; gap: 7px; font-size: var(--fs-sm); color: var(--sub); line-height: 1.5; }
 .ai-event svg { color: var(--muted); flex: none; margin-top: 2px; }
 .ai-event span { flex: 1; min-width: 0; }

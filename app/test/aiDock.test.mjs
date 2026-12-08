@@ -1,0 +1,127 @@
+// 입력칸 위 승인 칸·할 일 줄과 지난 답 동작(PR 2): 순수 계산 + 그린 모양(ko·en)
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+
+const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-ai-dock-'));
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+const src = (p) => new URL(`../src/${p}`, import.meta.url).pathname;
+const entry = path.join(dir, 'entry.jsx');
+fs.writeFileSync(entry, [
+  `export { I18nProvider } from ${JSON.stringify(src('lib/i18n.jsx'))};`,
+  `export { ApprovalDock, Docked, PartList, TodoStrip } from ${JSON.stringify(src('components/AiParts.jsx'))};`,
+  `export { AiChat } from ${JSON.stringify(src('components/AiChat.jsx'))};`,
+  `export { dockIndex, dockParts, dockStep, todoStrip } from ${JSON.stringify(src('lib/aiParts.js'))};`,
+  `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
+].join('\n'));
+const out = path.join(dir, 'bundle.mjs');
+await build({ entryPoints: [entry], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.css': 'empty', '.svg': 'dataurl', '.png': 'dataurl' } });
+globalThis.window = globalThis.window || { room: {}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
+const m = await import(pathToFileURL(out).href);
+const React = (await import('react')).default;
+const { renderToStaticMarkup } = await import('react-dom/server');
+const draw = (locale, node) => {
+  m.setLocale(locale);
+  try { return renderToStaticMarkup(React.createElement(m.I18nProvider, { locale }, node)); } finally { m.setLocale('ko'); }
+};
+
+const req = (id, extra = {}) => ({ id, kind: 'tool', tool: 'Bash', ai: 'claude', roomId: 'solo:claude:k1', roomTitle: 'Session', summary: `cmd ${id}`, detail: `cmd ${id}`, dm: null, ...extra });
+const part = (id, state = 'pending', extra = {}) => ({ id: `ap${id}`, kind: 'approval', approvalId: id, state, tool: 'Bash', summary: `cmd ${id}`, ...extra });
+
+test('dockParts: 승인 요청마다 진행 말풍선의 조각을 쓰고, 없으면 요청으로 조각을 만들어 orphan 으로 표시', () => {
+  const live = [part(1), { id: 't', kind: 'text', text: 'x' }];
+  const list = m.dockParts([req(1), req(2, { form: true, server: 'srv' })], live);
+  assert.deepEqual(list.map((d) => [d.id, d.orphan]), [[1, false], [2, true]]);
+  assert.equal(list[0].part, live[0]);
+  assert.deepEqual(list[1].part, { id: 'a2', kind: 'approval', approvalId: 2, tool: 'Bash', form: true, server: 'srv', summary: 'cmd 2', state: 'pending', expiresAt: null });
+  assert.deepEqual(m.dockParts([], live), []);
+  assert.deepEqual(m.dockParts(undefined, undefined), []);
+});
+
+test('dockIndex·dockStep: 고른 번호가 없으면 처음, ‹ › 는 끝에서 돌아감', () => {
+  const list = [{ id: 5 }, { id: 8 }, { id: 9 }];
+  assert.equal(m.dockIndex(list, 8), 1);
+  assert.equal(m.dockIndex(list, 99), 0, '답해서 사라진 번호는 처음으로');
+  assert.equal(m.dockIndex(list, null), 0);
+  assert.equal(m.dockIndex([], 5), -1);
+  assert.equal(m.dockStep(0, -1, 3), 2);
+  assert.equal(m.dockStep(2, 1, 3), 0);
+  assert.equal(m.dockStep(1, 1, 3), 2);
+  assert.equal(m.dockStep(0, 1, 0), 0);
+});
+
+test('todoStrip: 완료 수·지금 하는 항목, 하는 중이 없으면 아직 안 한 첫 항목, 목록이 없으면 null', () => {
+  const todo = (items) => ({ id: 'todo', kind: 'todo', items });
+  const s = m.todoStrip([{ id: 't', kind: 'text', text: 'x' }, todo([{ text: 'a', status: 'done' }, { text: 'b', status: 'running' }, { text: 'c', status: 'todo' }])]);
+  assert.equal(s.done, 1); assert.equal(s.total, 3); assert.equal(s.current, 'b');
+  assert.equal(m.todoStrip([todo([{ text: 'a', status: 'done' }, { text: 'c', status: 'pending' }])]).current, 'c');
+  assert.equal(m.todoStrip([todo([{ text: 'a', status: 'done' }])]).current, '');
+  assert.equal(m.todoStrip([todo([])]), null);
+  assert.equal(m.todoStrip([{ id: 't', kind: 'text', text: 'x' }]), null);
+  assert.equal(m.todoStrip(undefined), null);
+});
+
+test('승인 칸에 올라간 승인: 말풍선에는 한 줄만, 칸에는 카드와 1/3 넘김', () => {
+  const approvals = new Map([[1, req(1)], [2, req(2)], [3, req(3)]]);
+  const ctx = { ids: new Set([1]), focus() {} };
+  const parts = [part(1), part(2)];
+  const inLog = (locale) => draw(locale, React.createElement(m.Docked.Provider, { value: ctx }, React.createElement(m.PartList, { parts, sid: 's', approvals, onToast() {} })));
+  const ko = inLog('ko');
+  assert.ok(ko.includes('승인 기다리는 중 · '), '한 줄');
+  assert.equal((ko.match(/class="ai-approval pending"/g) || []).length, 1, '올라가지 않은 승인(2)만 카드로 남음');
+  assert.match(ko, /<button type="button" class="part-head"[^>]*title="[^"]+"/);
+  assert.ok(inLog('en').includes('Waiting for approval · '));
+
+  const list = m.dockParts([req(1), req(2), req(3)], [part(1), part(2), part(3)]).map((d) => ({ ...d, req: approvals.get(d.id) }));
+  const dock = (locale, index) => draw(locale, React.createElement(m.ApprovalDock, { list, index, onPick() {}, onToast() {} }));
+  const first = dock('ko', 0);
+  assert.ok(first.includes('1/3') && first.includes('data-request-id="1"') && !first.includes('data-request-id="2"'));
+  assert.ok(first.includes('aria-label="이전 요청"') && first.includes('aria-label="다음 요청"'));
+  assert.ok(dock('ko', 2).includes('3/3'));
+  assert.ok(dock('en', 1).includes('aria-label="Next request"'));
+  const one = draw('ko', React.createElement(m.ApprovalDock, { list: list.slice(0, 1), index: 0, onPick() {}, onToast() {} }));
+  assert.ok(!one.includes('1/1') && one.includes('data-request-id="1"'), '한 건이면 넘김 없음');
+  assert.equal(draw('ko', React.createElement(m.ApprovalDock, { list: [], index: -1, onPick() {}, onToast() {} })), '');
+});
+
+test('할 일 줄: "할 일 3/7 · 지금 하는 일", 접힌 채로 시작하고 영어도 같은 모양', () => {
+  const items = [{ text: 'Read', status: 'done' }, { text: 'Fix', status: 'done' }, { text: 'Run tests', status: 'running' }, { text: 'Ship', status: 'todo' }];
+  const strip = m.todoStrip([{ id: 'todo', kind: 'todo', items }]);
+  const ko = draw('ko', React.createElement(m.TodoStrip, { strip }));
+  assert.ok(ko.includes('할 일 2/4 · Run tests') && ko.includes('aria-expanded="false"') && !ko.includes('part-todos'));
+  assert.ok(draw('en', React.createElement(m.TodoStrip, { strip })).includes('To-do 2/4 · Run tests'));
+});
+
+const api = new Proxy({ folder: '/w', home: false, scope: { kind: 'solo', key: 'k1' } }, { get: (o, k) => (k in o ? o[k] : () => Promise.resolve(null)) });
+const entries = [
+  { id: 'm1', type: 'me', text: 'First', at: '2026-12-07T01:00:00Z' },
+  { id: 'a1', type: 'ai', text: 'Old answer', at: '2026-12-07T01:01:00Z' },
+  { id: 'm2', type: 'me', text: 'Second', at: '2026-12-07T01:02:00Z' },
+  { id: 'a2', type: 'ai', text: 'New answer', at: '2026-12-07T01:03:00Z' },
+];
+const chat = (extra) => ({ api, scopeKey: 'k1', ai: 'claude', ready: true, working: false, activity: null, entries, live: { on: false, parts: [], queue: [] }, approvals: [], draftKey: 'k1', folder: '/w', loaded: true, onToast() {}, ...extra });
+
+test('AiChat: 승인은 입력칸 위 칸에만 카드로, 말풍선에는 한 줄만 / 마지막 답의 동작만 늘 보임', () => {
+  const todo = { id: 'todo', kind: 'todo', items: [{ text: 'a', status: 'done' }, { text: 'Run tests', status: 'running' }] };
+  const live = { on: true, streamId: 's1', startedAt: Date.now() - 5000, parts: [todo, part(7)], queue: [] };
+  const html = draw('ko', React.createElement(m.AiChat, chat({ working: true, activity: { text: 'x' }, live, approvals: [req(7), req(8)] })));
+  const wrapAt = html.indexOf('class="ai-composer-wrap"');
+  assert.ok(wrapAt > 0);
+  const log = html.slice(0, wrapAt);
+  const wrap = html.slice(wrapAt);
+  assert.ok(!log.includes('class="ai-approval pending"'), '말풍선 안에는 카드가 없음');
+  assert.ok(log.includes('승인 기다리는 중 · '), '말풍선 안 한 줄');
+  assert.ok(wrap.includes('class="ai-dock"') && wrap.includes('1/2') && wrap.includes('data-request-id="7"'), '승인 칸');
+  assert.ok(wrap.indexOf('class="ai-dock"') < wrap.indexOf('class="composer-wrap"'), '입력칸 위');
+  assert.ok(wrap.includes('class="ai-todo-strip"') && wrap.includes('할 일 1/2 · Run tests'), '할 일 줄');
+  assert.ok(!log.includes('part-todo'), '진행 안에서는 할 일 카드를 숨김');
+  // 끝난 뒤(진행 없음): 줄과 칸이 사라짐
+  const idle = draw('ko', React.createElement(m.AiChat, chat()));
+  assert.ok(!idle.includes('ai-dock') && !idle.includes('ai-todo-strip'));
+  // 동작 줄: 마지막 AI 답만 .last
+  assert.equal((idle.match(/class="ai-reply-actions last"/g) || []).length, 1);
+  assert.equal((idle.match(/class="ai-reply-actions"/g) || []).length, 1);
+});

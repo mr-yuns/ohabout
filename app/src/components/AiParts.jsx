@@ -16,7 +16,7 @@ import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
-import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
+import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
 
@@ -59,6 +59,9 @@ export const PartsView = createContext('normal');
 
 // 같은 답 안에 승인 카드가 떠 있으면 true: 그동안 도는 도구 줄은 실제로 멈춰 나를 기다리므로 스피너 대신 정지 시계로 그려요(원칙 8절 '승인 기다림: 정지').
 const Awaiting = createContext(false);
+
+// 입력칸 위 승인 칸에 올라가 있는 승인 요청 번호들({ ids: Set, focus(id) }): 말풍선 안에는 그 자리의 한 줄만 남기고, 누르면 승인 칸으로 갑니다.
+export const Docked = createContext(null);
 
 // 끝난 줄의 표시: 초록 체크 대신 흐린 종류 아이콘(Claude·Codex 앱처럼 끝난 일은 조용히). 종류를 모르면 도구 아이콘.
 const KIND_ICON = { read: Icon.Doc, search: Icon.Search, command: Icon.Terminal, web: Icon.Globe, mcp: Icon.Plug, agent: Icon.Bot, hook: Icon.Bolt, imageView: Icon.Image, imageGen: Icon.Image, edit: Icon.Edit, run: Icon.Layers };
@@ -480,8 +483,78 @@ export function PlanDialog({ req, more = 0, onDismiss }) {
   );
 }
 
+// 승인 칸으로 올라간 승인·질문·계획이 말풍선 안에 남기는 한 줄("승인 기다리는 중 · 명령 실행 · npm test"): 누르면 승인 칸의 카드로 갑니다.
+function DockedRow({ req, p, onGo }) {
+  const { t } = useT();
+  const plan = p.plan === true || p.tool === 'ExitPlanMode' || req.kind === 'plan';
+  const ask = !!(req.choice || req.form);
+  const subject = ask || plan ? approvalSubject(req) : `${toolLabel(req)}${req.summary ? ` · ${req.summary}` : ''}`;
+  const text = t(ask ? 'ai.dock.waitingAsk' : plan ? 'ai.dock.waitingPlan' : 'ai.dock.waiting', { subject });
+  return (
+    <div className="part part-line ai-dock-row">
+      <button type="button" className="part-head" title={t('ai.dock.go')} onClick={onGo}>
+        <Icon.Clock size={14} className="part-dim" />
+        <span className="part-label" title={text}>{text}</span>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * 입력칸 바로 위의 승인 칸(Codex·Claude 앱처럼): 기다리는 승인·질문·계획 카드를 칸 너비로 보입니다. 여러 건이면 하나씩 "1/3"과 ‹ › 로 넘깁니다.
+ * list: dockParts() 의 결과 · index: 보고 있는 자리 · onPick(요청 번호): 다른 요청으로 옮기기. 카드는 말풍선 안에서 그리던 것과 같은 부품이라 답하는 방식(사람이 누른 입력만 승인)은 그대로입니다.
+ */
+export function ApprovalDock({ list, index, onPick, onToast, dockRef }) {
+  const { t } = useT();
+  if (index < 0 || !list[index]) return null;
+  const cur = list[index];
+  const n = list.length;
+  const go = (delta) => onPick(list[dockStep(index, delta, n)].id);
+  return (
+    <div className="ai-dock" ref={dockRef} role="region" aria-label={t('ai.dock.label')}>
+      {n > 1 && (
+        <div className="ai-dock-pager">
+          <button type="button" className="icon-btn" aria-label={t('ai.dock.prev')} title={t('ai.dock.prev')} onClick={() => go(-1)}><Icon.Left size={14} /></button>
+          <span aria-live="polite">{t('ai.dock.of', { n: index + 1, total: n })}</span>
+          <button type="button" className="icon-btn" aria-label={t('ai.dock.next')} title={t('ai.dock.next')} onClick={() => go(1)}><Icon.Right size={14} /></button>
+        </div>
+      )}
+      <ApprovalPart key={cur.id} p={cur.part} req={cur.req} onToast={onToast} />
+    </div>
+  );
+}
+
+/** 일하는 중 입력칸 위의 할 일 줄: "할 일 3/7 · 시험 돌리기 ⌄", 누르면 목록이 펼쳐집니다. strip: todoStrip() 의 결과 */
+export function TodoStrip({ strip }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const all = strip.done === strip.total;
+  const label = todoLabel(strip.items);
+  return (
+    <div className={`ai-todo-strip${open ? ' open' : ''}`}>
+      <button type="button" className="ai-todo-head" aria-expanded={open} title={t('ai.dock.todoTip')} onClick={() => setOpen((v) => !v)}>
+        <Icon.List size={14} className="part-dim" />
+        <span className="ai-todo-text">{strip.current && !all ? t('ai.dock.todoNow', { label, now: strip.current }) : label}</span>
+        <span className="part-caret"><Icon.Chevron open={open} size={12} /></span>
+      </button>
+      {open && (
+        <ul className="part-todos">
+          {strip.items.map((it, i) => (
+            <li key={i} className={it.status}>
+              <span className="todo-box" aria-hidden="true">{it.status === 'done' ? <Icon.Check size={12} /> : it.status === 'running' ? <i className="todo-now" /> : null}</span>
+              <span className="selectable">{it.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function ApprovalPart({ p, req, onToast }) {
   const { t } = useT();
+  const dock = useContext(Docked);
+  if (p.state === 'pending' && req && dock?.ids.has(req.id)) return <DockedRow req={req} p={p} onGo={() => dock.focus(req.id)} />;
   if (req?.primaryOnly && p.state === 'pending') {
     const label = t(req.choice ? 'chat.turn.aiWaitChoice' : req.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval', { subject: approvalSubject(req) });
     return <div className="ai-approval pending" role="group" aria-label={label} tabIndex={-1} data-request-id={req.id}>

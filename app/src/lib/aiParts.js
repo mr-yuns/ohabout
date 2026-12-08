@@ -356,6 +356,46 @@ export function todoLabel(items) {
   return t('ai.todoLabel', { done: list.filter((i) => i.status === 'done').length, total: list.length });
 }
 
+/**
+ * 일하는 중 입력칸 위에 두는 할 일 줄(Codex 처럼): 진행 조각의 할 일 목록 하나를 "할 일 3/7 · 지금 하는 일"로 줄입니다. 목록이 없거나 비면 null.
+ * current: 하는 중인 항목, 없으면 아직 안 한 첫 항목(모두 끝났으면 빈 글)
+ */
+export function todoStrip(parts) {
+  const todo = [...(parts || [])].reverse().find((p) => p.kind === 'todo' && p.items?.length);
+  if (!todo) return null;
+  const items = todo.items;
+  const done = items.filter((i) => i.status === 'done').length;
+  const now = items.find((i) => i.status === 'running') || items.find((i) => i.status !== 'done');
+  return { items, done, total: items.length, current: now?.text || '' };
+}
+
+/**
+ * 입력칸 위 승인 칸에 모을 것: 승인 요청마다 진행 말풍선의 승인 조각을 찾고, 없으면(진행 없이 묻는 일) 요청으로 조각을 만들어 orphan 으로 표시합니다.
+ * @returns {{ id: number, req: object, part: object, orphan: boolean }[]}
+ */
+export function dockParts(approvals, parts) {
+  return (approvals || []).map((a) => {
+    const part = (parts || []).find((p) => p.kind === 'approval' && p.approvalId === a.id);
+    if (part) return { id: a.id, req: a, part, orphan: false };
+    return {
+      id: a.id, req: a, orphan: true,
+      part: { id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, ...(a.form ? { form: true, server: a.server || '' } : {}), summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null },
+    };
+  });
+}
+
+/** 승인 칸에서 지금 보이는 자리: 고른 번호(id)가 목록에 있으면 그 자리, 없으면 처음. 목록이 비면 -1 */
+export function dockIndex(list, id) {
+  if (!list.length) return -1;
+  const at = list.findIndex((d) => d.id === id);
+  return at >= 0 ? at : 0;
+}
+
+/** ‹ › 로 옮긴 자리(끝에서 처음으로 돌아감) */
+export function dockStep(index, delta, count) {
+  return count > 0 ? (((index + delta) % count) + count) % count : 0;
+}
+
 const QUEUE_WHY = new Set(['question', 'flow', 'summary', 'polish']);
 /** 줄 서 있는 내 요청의 안내 한 줄. why: 지금 도는 일의 종류(activity.why: question·flow·summary·polish, 그 밖이면 까닭 없이) */
 export function queueNote(item, why) {
