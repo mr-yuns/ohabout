@@ -827,6 +827,10 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 /* 넘기기 단추는 겉모습(2rem)을 그대로 두고 누르는 자리만 44px 로(최종 검토 S14) */
 .ai-dock-step { position: relative; }
 .ai-dock-step::before { content: ''; position: absolute; inset: calc((2rem - var(--tap)) / 2); }
+/* 입력칸 위 카드의 계획 본문: 길면 카드 안에서 스크롤(카드가 대화를 다 덮지 않게) */
+.ai-dock .ap-card .ap-plan:not(.folded) { max-height: 40vh; overflow-y: auto; }
+.ai-dock .ap-card .ap-plan { margin-top: 10px; }
+.ai-dock .ap-card .ap-plan ~ .ap-label { margin-top: 10px; }
 .ai-todo-strip { flex: none; padding: 0 var(--sp-3); border-top: 1px solid var(--line); background: var(--bg); }
 .ai-todo-head { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: 2.25rem; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
 .ai-todo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

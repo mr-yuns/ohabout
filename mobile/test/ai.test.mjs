@@ -861,6 +861,17 @@ test('입력칸 위 승인 칸: 이 대화의 요청만, 여러 건이면 1/3 �
     assert.ok(!/명령 실행 \(Bash\)/.test(many), '둘째 줄은 따로 그리지 않음');
     const none = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [], open: () => {}, respond: async () => {} } }, React.createElement(() => { const d = useDock({ list: [] }, scope, []); return React.createElement(AiDock, { dock: d, approvals }); })));
     assert.equal(none, '');
+    // 계획 승인 카드: Mac 계획 카드처럼 본문(40줄 넘으면 접음)·승인한 뒤 방식·[계속 계획] [승인하고 진행]을 카드에서 바로(최종 검토 S13)
+    const { ApprovalCard } = await load('/src/ui/Approvals.jsx');
+    const planCard = (detail) => renderToStaticMarkup(React.createElement(ApprovalCard, { a: req(9, { kind: 'plan', tool: 'ExitPlanMode', detail, summary: '' }), onRespond: async () => {}, onOpen: () => {} }));
+    const short = planCard('# 계획\n1. 시험 고치기\n2. 배포');
+    assert.match(short, /class="ap-plan selectable"[\s\S]*시험 고치기/);
+    assert.match(short, />계속 계획<\/button>[\s\S]*>승인하고 진행<\/button>/);
+    assert.doesNotMatch(short, /열어서 답하기/);
+    const arrays = renderToStaticMarkup(React.createElement(ApprovalCard, { a: req(10, { kind: 'plan', tool: 'ExitPlanMode', detail: '계획', planChoices: [['plan-default', '매번 묻기', ''], ['plan-acceptEdits', '자동 수정', '']] }), onRespond: async () => {}, onOpen: () => {} }));
+    assert.match(arrays, /<b>매번 묻기<\/b>[\s\S]*<b>자동 수정<\/b>/, '선택지가 [값, 이름, 설명] 모양이어도 이름이 보임');
+    assert.match(planCard(Array.from({ length: 41 }, (_, i) => `줄 ${i}`).join('\n')), /class="ap-plan selectable folded"/, '40줄을 넘으면 접음');
+    assert.doesNotMatch(planCard(Array.from({ length: 30 }, (_, i) => `줄 ${i}`).join('\n')), /ap-plan selectable folded/, '40줄까지는 펼친 채(안에서 스크롤)');
   });
 });
 
