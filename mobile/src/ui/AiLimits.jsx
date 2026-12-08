@@ -5,15 +5,17 @@
 import React, { useEffect, useState } from 'react';
 import { Icon, Section, Sheet, haptic } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { barPercent, cleanLimits, limitLabel, limitLevel, limitStateKey, resetText, summaryLine, warnLine } from './aiLimits.js';
+import { barPercent, cleanLimits, limitLabel, limitLevel, limitName, limitState, limitStateKey, resetText, summaryLine, warnLine } from './aiLimits.js';
 
 const FRESH_MS = 60e3;
+const CHECKING_MS = 15e3; // 아직 "확인 중"인 플랫폼이 있으면 이 시간 뒤에 한 번 더 받아요
 const seen = new Map(); // `${로그인 차례}:${sid}` → { at, data }
 
 /** 이 Mac 의 사용 한도(없으면 null). 켜진 Mac 이 있고 active 일 때 받고, 앱이 앞에 올 때·1분이 지나 다시 열 때 새로 받아요. */
 export function useLimits(room, sid, active) {
   const key = `${room.epoch ?? 0}:${sid || ''}`;
   const [data, setData] = useState(() => seen.get(key)?.data || null);
+  const checking = !!data?.platforms.some((p) => limitState(p) === 'checking');
   useEffect(() => {
     setData(seen.get(key)?.data || null);
     if (!active || !sid) return undefined;
@@ -32,8 +34,10 @@ export function useLimits(room, sid, active) {
     load(false);
     const onFront = () => load(false);
     room.on('foreground', onFront);
-    return () => { alive = false; room.off('foreground', onFront); };
-  }, [room, key, sid, active]);
+    // 보이는 동안 새로 받아요: 평소엔 1분마다, "확인 중"인 플랫폼이 있으면 15초마다(Mac 은 받아 둔 값을 쓰고 CLI 를 더 자주 부르지 않아요)
+    const timer = setInterval(() => { if (typeof document === 'undefined' || !document.hidden) load(checking); }, checking ? CHECKING_MS : FRESH_MS);
+    return () => { alive = false; clearInterval(timer); room.off('foreground', onFront); };
+  }, [room, key, sid, active, checking]);
   return data && data.platforms.length ? data : null;
 }
 
@@ -56,7 +60,7 @@ export function LimitStrip({ data }) {
               {!p.limits.length ? <span className="limit-item none"><span>{t(limitStateKey(p))}</span></span> : null}
               {p.limits.map((l, i) => {
                 const level = limitLevel(l.used, data.warnAt);
-                return <span key={`${l.label}:${i}`} className={`limit-item ${level}`}><span>{l.label} {l.used}%</span><Bar used={l.used} level={level} /></span>;
+                return <span key={`${l.label}:${i}`} className={`limit-item ${level}`}><span>{limitName(l)} {l.used}%</span><Bar used={l.used} level={level} /></span>;
               })}
             </span>
           ))}
@@ -82,7 +86,7 @@ export function LimitSheet({ open, onClose, data, only = '' }) {
             const reset = resetText(l.resetsAt);
             return (
               <div key={`${l.label}:${i}`} className={`limit-row ${level}`} role="group" aria-label={limitLabel(l)}>
-                <span className="limit-row-head"><span>{t('ai.chat.limitOf', { label: l.label })}</span><b>{t('ai.chat.usedPct', { used: l.used })}</b></span>
+                <span className="limit-row-head"><span>{t('ai.chat.limitOf', { label: limitName(l) })}</span><b>{t('ai.chat.usedPct', { used: l.used })}</b></span>
                 <Bar used={l.used} level={level} />
                 {reset ? <small>{reset}</small> : null}
               </div>

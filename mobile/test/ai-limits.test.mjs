@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { barPercent, cleanLimits, limitLevel, platformOf, resetText, summaryLine, warnLine } from '../src/ui/aiLimits.js';
+import { setLocale } from '@core/i18n/index.mjs';
+import { barPercent, cleanLimits, limitLabel, limitLevel, platformOf, resetText, summaryLine, warnLine } from '../src/ui/aiLimits.js';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const NOW = new Date(2026, 11, 7, 10, 0, 0).getTime(); // 2026-12-07 오전 10:00(이 기기 시간대)
@@ -95,4 +96,19 @@ test('연결: 폰은 limits 요청을 보내고, 에이전트 탭·새 작업·�
   assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} \/>/);
   assert.match(src('src/ui/HomeAi.jsx'), /<LimitNote data=\{limits\} ai=\{connection\}/);
   assert.match(src('src/ui/AiParts.jsx'), /<LimitNote data=\{limits\} ai=\{ai\}/);
+});
+
+test('이름표는 폰의 언어로: Mac 이 보낸 구간 코드로 만들고, 모르는 구간도 "한도" 낱말이 겹치지 않음', () => {
+  const p = cleanLimits({ platforms: [{ id: 'agy', name: 'Antigravity', source: true, limits: [
+    { label: '5시간', win: { key: 'fiveHour' }, used: 42 }, { label: 'Claude 기타', win: { key: 'other', head: 'Claude' }, used: 75 },
+  ] }] }).platforms[0];
+  try {
+    setLocale('en');
+    assert.equal(summaryLine(p), 'Antigravity · 5-hour 42% · Claude Other 75%');
+    assert.equal(warnLine({ limits: [p.limits[1]] }, 70), "You've used 75% of the Claude Other limit.");
+    assert.equal(limitLabel(p.limits[1]), 'Claude Other limit, 75% used');
+    assert.doesNotMatch(summaryLine(p), /[가-힣]/, 'Mac 이 한국어여도 영어 폰에는 한글이 없음');
+    setLocale('ko');
+    assert.equal(summaryLine(p), 'Antigravity · 5시간 42% · Claude 기타 75%');
+  } finally { setLocale('ko'); }
 });

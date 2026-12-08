@@ -22,13 +22,13 @@ const AGY = {
 
 test('Antigravity 출력 읽기: 남은 비율을 쓴 % 로, 주간 구간은 사전 글, 다시 채워지는 시각은 그대로', () => {
   setLocale('ko');
-  assert.deepEqual(agyLimits(AGY), [{ label: '주간', used: 13, resetsAt: '2026-12-13T22:07:51Z' }]);
+  assert.deepEqual(agyLimits(AGY), [{ label: '주간', win: { key: 'weekly' }, used: 13, resetsAt: '2026-12-13T22:07:51Z' }]);
   setLocale('en');
   assert.equal(agyLimits(AGY)[0].label, 'Weekly');
   setLocale('ko');
 });
 
-test('Antigravity 출력 읽기: 구간 이름은 늘 사전 글(모르는 구간은 "사용 한도"), 묶음이 여럿이면 묶음 첫 낱말·순번, 이상한 값은 버림', () => {
+test('Antigravity 출력 읽기: 구간 이름은 늘 사전 글(모르는 구간은 "기타", "기타 한도"로 감싸도 낱말이 겹치지 않음), 묶음이 여럿이면 묶음 첫 낱말·순번, 이상한 값은 버림', () => {
   setLocale('ko');
   const out = { command: { data: { groups: [
     { name: 'Gemini Models', buckets: [{ window: 'weekly', remaining_fraction: 0, reset_time: null, name: 'Weekly Limit Remaining' }] },
@@ -37,11 +37,12 @@ test('Antigravity 출력 읽기: 구간 이름은 늘 사전 글(모르는 구�
     { name: 'Averyveryverylongmodelfamilyname', buckets: [{ window: 'weekly', remaining_fraction: 0.5 }] },
   ] } } };
   assert.deepEqual(agyLimits(out).map((l) => [l.label, l.used]), [
-    ['Gemini 주간', 100], ['Claude 1일', 0], ['Claude 월간', 50], ['Claude 사용 한도', 75], ['#3 5시간', 10], ['Averyveryverylong 주간', 50],
+    ['Gemini 주간', 100], ['Claude 1일', 0], ['Claude 월간', 50], ['Claude 기타', 75], ['#3 5시간', 10], ['Averyveryverylong 주간', 50],
   ]);
   for (const l of agyLimits(out)) assert.ok(l.label.length <= 20 && !/Limit Remaining|Remaini/.test(l.label), '영어 이름표를 쓰지 않고, 구간 이름을 자르지 않음');
   setLocale('en');
-  assert.deepEqual(agyLimits(out).map((l) => l.label), ['Gemini Weekly', 'Claude 1 day', 'Claude Monthly', 'Claude Usage limits', '#3 5-hour', 'Averyveryvery Weekly']);
+  assert.deepEqual(agyLimits(out).map((l) => l.label), ['Gemini Weekly', 'Claude 1 day', 'Claude Monthly', 'Claude Other', '#3 5-hour', 'Averyveryvery Weekly']);
+  assert.deepEqual(agyLimits(out).map((l) => l.win), [{ key: 'weekly', head: 'Gemini' }, { key: 'days', n: 1, head: 'Claude' }, { key: 'monthly', head: 'Claude' }, { key: 'other', head: 'Claude' }, { key: 'fiveHour', head: '#3' }, { key: 'weekly', head: 'Averyveryverylongmod' }], '구간 코드(폰이 자기 언어로 이름표를 만듦)');
   setLocale('ko');
   for (const bad of [null, {}, { command: {} }, { command: { data: { groups: 'x' } } }, { command: { data: { groups: [{ buckets: null }] } } }]) assert.deepEqual(agyLimits(bad), []);
 });
