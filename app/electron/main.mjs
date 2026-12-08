@@ -3198,8 +3198,11 @@ handle('ai:gitRefs', async (rawRoom) => {
 const reviewRoomDirs = (roomId) => {
   const folder = store.room(roomId).folder;
   if (!orchestrator.me || !folder || orchestrator.folderState(roomId) !== 'ok') return [];
-  // 첫 폴더는 에이전트가 실제로 고치는 곳: 작업 공간이 있으면 그 작업 폴더(worktree 모드면 작업 공간의 worktree), 없으면 참고 폴더
-  return [orchestrator.chatLocal(roomId).folder || folder, ...orchestrator.extraFolders(roomId)].slice(0, REVIEW_FOLDERS_MAX);
+  // 첫 폴더는 에이전트가 실제로 고치는 곳: 작업 공간이 있으면 그 작업 폴더(worktree 모드면 작업 공간의 worktree), 없으면 참고 폴더.
+  // worktree 모드는 레코드를 함께 넘겨, 작업 폴더 안의 `.git` 대신 레코드로 확인한 관리 폴더로 git 을 불러요(gitReview.mjs openRepo).
+  const ws = workspaces.get(roomId);
+  const work = ws?.mode === 'worktree' && ws.cwd ? { path: ws.cwd, rec: ws } : orchestrator.chatLocal(roomId).folder || folder;
+  return [work, ...orchestrator.extraFolders(roomId)].slice(0, REVIEW_FOLDERS_MAX);
 };
 const reviewWrite = { confirm: async (info) => (await confirmBox(reviewRevertText(info))).ok, trash: (path) => shell.trashItem(path) };
 handle('ai:reviewList', async (rawRoom, raw) => { const roomId = roomNo(rawRoom); return reviewListIn(reviewRoomDirs(roomId), reviewInput(raw)); });

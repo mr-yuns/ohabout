@@ -96,3 +96,45 @@ test('C1 설정으로 정한 훅(직접·include): 변경 사항 창의 아홉 �
   assert.ok(existsSync(join(rec.dir, 'a.txt')));
   assert.deepEqual(marks(), []);
 });
+
+// 에이전트가 하는 일: 작업 폴더의 `.git` 을 작업 트리 안의 가짜 git 폴더(.evil, 가짜 HEAD 내용)로 바꿈
+function fakeLink(wt) {
+  const src = join(wt, '..', `evil-src-${Math.random().toString(36).slice(2)}`);
+  mkdirSync(src);
+  g(src, 'init', '-q', '-b', 'main');
+  writeFileSync(join(src, 'a.txt'), 'FAKE HEAD CONTENT\n');
+  g(src, 'add', '.');
+  g(src, 'commit', '-qm', 'fake');
+  execFileSync('mv', [join(src, '.git'), join(wt, '.evil')]);
+  writeFileSync(join(wt, '.git'), 'gitdir: .evil\n');
+}
+
+test('H1 .git 연결 바꿔치기: 레코드가 없는 폴더는 작업 트리 안을 가리키는 gitdir·링크를 거절, 작업 공간 worktree 는 레코드의 관리 폴더로만', T, async () => {
+  const { base, dir } = repo();
+  // 1) 레코드 없이 보는 worktree(바깥 관리 폴더를 가리키는 보통 연결은 괜찮음)
+  const wt = join(base, 'wt');
+  g(dir, 'worktree', 'add', '-q', '-b', 'side', wt);
+  writeFileSync(join(wt, 'a.txt'), 'real change\n');
+  assert.deepEqual((await reviewList(wt, { scope: 'uncommitted' })).files.map((f) => f.path), ['a.txt']);
+  fakeLink(wt);
+  // 재현: 보통의 git 은 가짜 저장소를 진짜로 봄
+  assert.equal(execFileSync('git', ['-C', wt, 'show', 'HEAD:a.txt'], { encoding: 'utf8' }), 'FAKE HEAD CONTENT\n');
+  await assert.rejects(reviewList(wt, { scope: 'uncommitted' }), (e) => e.code === 'git_unchecked');
+  await assert.rejects(reviewAct(wt, { scope: 'uncommitted', action: 'revert', path: 'a.txt' }, { confirm: yes, trash: noTrash }), (e) => e.code === 'git_unchecked');
+  assert.equal(execFileSync('cat', [join(wt, 'a.txt')], { encoding: 'utf8' }), 'real change\n', '가짜 HEAD 로 되돌리지 않음');
+  // `.git` 이 링크여도 거절
+  const lnk = join(base, 'lnk');
+  mkdirSync(lnk);
+  execFileSync('ln', ['-s', join(dir, '.git'), join(lnk, '.git')]);
+  await assert.rejects(reviewList(lnk, { scope: 'uncommitted' }), (e) => e.code === 'git_unchecked');
+  // 2) 채널 작업 공간(worktree 모드 레코드): 관리 폴더로 부르고, 연결이 바뀌면 git_link_changed
+  const ws = new Workspaces({ root: () => join(base, 'app', 'workspaces'), server: () => 's', userId: () => 1 });
+  const rec = await ws.open(4, { folder: dir, platform: 'kiro', title: 'x' });
+  writeFileSync(join(rec.cwd, 'b.txt'), 'bee changed\n');
+  const item = { path: rec.cwd, rec };
+  assert.deepEqual((await reviewList(item, { scope: 'uncommitted' })).files.map((f) => f.path), ['b.txt']);
+  fakeLink(rec.dir);
+  await assert.rejects(reviewList(item, { scope: 'uncommitted' }), (e) => e.code === 'git_link_changed');
+  await assert.rejects(reviewAct(item, { scope: 'uncommitted', action: 'revert', path: 'b.txt' }, { confirm: yes, trash: noTrash }), (e) => e.code === 'git_link_changed');
+  assert.equal(execFileSync('cat', [join(rec.cwd, 'b.txt')], { encoding: 'utf8' }), 'bee changed\n');
+});

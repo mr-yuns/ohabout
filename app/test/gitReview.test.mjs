@@ -356,7 +356,7 @@ test('main.mjs·preload: ai:review*·solo:review* 를 gitInfo 옆에 두고, 같
   assert.match(main, /const reviewSoloDirs = async \(rawKey\) => \{ needUser\(\); const c = await orchestrator\.solo\.fileContext\(soloNo\(rawKey\)\)/);
   assert.match(main, /const reviewWrite = \{ confirm: async \(info\) => \(await confirmBox\(reviewRevertText\(info\)\)\)\.ok, trash: \(path\) => shell\.trashItem\(path\) \};/);
   assert.match(main, /reviewRoomDirs = \(roomId\) => \{\n  const folder = store\.room\(roomId\)\.folder;\n  if \(!orchestrator\.me \|\| !folder \|\| orchestrator\.folderState\(roomId\) !== 'ok'\) return \[\];/);
-  assert.match(main, /return \[orchestrator\.chatLocal\(roomId\)\.folder \|\| folder, \.\.\.orchestrator\.extraFolders\(roomId\)\]\.slice\(0, REVIEW_FOLDERS_MAX\);/, '작업 공간이 있으면 그 작업 폴더(worktree)');
+  assert.match(main, /const work = ws\?\.mode === 'worktree' && ws\.cwd \? \{ path: ws\.cwd, rec: ws \} : orchestrator\.chatLocal\(roomId\)\.folder \|\| folder;\n  return \[work, \.\.\.orchestrator\.extraFolders\(roomId\)\]\.slice\(0, REVIEW_FOLDERS_MAX\);/, '작업 공간이 있으면 그 작업 폴더(worktree 는 레코드와 함께)');
   for (const name of ['List', 'Diff', 'Act']) {
     assert.match(preload, new RegExp(`aiReview${name}: \\(roomId, req\\) => call\\('ai:review${name}', roomId, req\\)`));
     assert.match(preload, new RegExp(`soloReview${name}: \\(key, req\\) => call\\('solo:review${name}', key, req\\)`));
