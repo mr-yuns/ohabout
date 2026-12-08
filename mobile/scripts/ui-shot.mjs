@@ -180,6 +180,21 @@ const FAKE_MAC = `(async () => {
       { id: 'claude', name: 'Claude Code', source: true, limits: [{ label: LIMIT.fiveHour, used: 42, resetsAt: at(15, 20) }, { label: LIMIT.weekly, used: 18, resetsAt: at(9, 0, -2) }] },
       { id: 'codex', name: 'Codex', source: true, limits: [{ label: LIMIT.fiveHour, used: 85, resetsAt: at(13, 0) }, { label: LIMIT.weekly, used: 31, resetsAt: at(9, 0, -4) }] },
       { id: 'kiro', name: 'Kiro', source: false, limits: [] }, { id: 'gemini', name: 'Gemini CLI', source: false, limits: [] }] };
+    // 변경 사항 보기(remoteAi.mjs run 의 review.list·review.diff 와 같은 모양, 폴더는 이름만): 견본 저장소 하나, 범위마다 목록이 달라요.
+    if (op === 'review.list') {
+      const f = (path, status, added, removed, extra = {}) => ({ path, status, added, removed, staged: false, unstaged: true, ...extra });
+      const all = [f('src/cart.js', 'modified', 8, 2), f('test/cart.test.js', 'modified', 14, 0), f('src/format.js', 'modified', 3, 3, { staged: true, unstaged: false }), f('notes/release-notes.md', 'untracked', 12, 0), f('legacy/old-total.js', 'deleted', 0, 21)];
+      const files = args.scope === 'turn' ? all.filter((x) => (args.paths || []).includes(x.path)) : args.scope === 'staged' ? all.filter((x) => x.staged) : args.scope === 'branch' ? [...all, f('docs/api.md', 'modified', 5, 1)] : all;
+      return { folders: [{ name: 'real-shop' }, { name: 'infra' }], git: true, branch: 'ai/deploy-check', head: 'f80ad00', scope: args.scope, files, added: files.reduce((n, x) => n + x.added, 0), removed: files.reduce((n, x) => n + x.removed, 0), more: 0,
+        ...(args.scope === 'branch' ? { base: args.base || 'main', bases: ['main', 'origin/main'] } : {}) };
+    }
+    if (op === 'review.diff') {
+      const hunks = args.path === 'src/cart.js'
+        ? [{ header: '@@ -10,7 +10,13 @@ export function total(items) {', lines: [' export function total(items) {', '-  let sum = 0;', '-  for (const r of items) sum += r.price;', '+  // price x qty, rounded to whole won', '+  let sum = 0;', '+  for (const r of items) {', '+    sum += Math.round(r.price * r.qty);', '+  }', '   return sum;', ' }', ' ', ' export function count(items) {'] },
+          { header: '@@ -31,3 +37,8 @@ export function count(items) {', lines: ['   return items.length;', ' }', '+', '+export function isEmpty(items) {', '+  return count(items) === 0;', '+}'] }]
+        : [{ header: '@@ -1,3 +1,4 @@', lines: [' import { total } from "../src/cart.js";', '+import { count } from "../src/cart.js";', ' ', ' test("total", () => {'] }];
+      return { path: args.path, status: 'modified', parts: [{ part: 'unstaged', hunks }] };
+    }
     if (op === 'ws.info') return { workspace: F.ws ? { has: true, available: true, carry: false, folderLabel: 'real-shop', busy: '', mode: 'worktree', branch: 'ai/deploy-check', platform: 'claude', state: 'idle', bytes: 2400000 } : null };
     if (F.ws && op === 'room.log') return { entries: [{ id: 'w1', type: 'me', text: '배포 전에 확인할 것을 정리해 줘', at: at(14, 20) }, { ...TURN_ROW, id: 'w2', at: at(14, 25), history: false }], cursor: null };
     if (F.ws && op === 'room.watch') return { scope: { kind: 'room', roomId: args.roomId }, live: null, queued: 0, activity: null };
