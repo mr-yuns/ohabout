@@ -615,7 +615,7 @@ export function heldLineText(line) {
   const s = String(line ?? '');
   const packs = LOCALES.map(i18nFor).filter(Boolean);
   if (packs.some((p) => s === p.t('notes.local.flow.heldCredential'))) return t('notes.local.flow.heldCredential');
-  for (const k of ['heldDecision', 'heldEnv']) {
+  for (const k of ['heldDecision', 'heldEnv', 'heldUnread']) {
     for (const p of packs) {
       const tail = `| ${p.t(`notes.local.flowRun.${k}`)}`;
       if (s.endsWith(tail)) return `${s.slice(0, -tail.length)}| ${t(`notes.local.flowRun.${k}`)}`;

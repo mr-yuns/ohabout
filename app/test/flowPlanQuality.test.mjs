@@ -83,6 +83,33 @@ test('명시된 근거 문서 일부가 잠기거나 읽히지 않으면 빈 응
   assert.equal(server.passes.length, 0);
 });
 
+test('채널 링크 안에서 이어 읽은 정책서의 원문으로 제안한다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const rule = '복원 화면은 옵션 3개를 받는다.';
+  const brief = () => ({ text: '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “' + rule + '”\n[못 읽은 것]\n- 화면 명세(기획 폴더) 열지 못함',
+    parts: [{ kind:'tool', tool:'WebFetch', status:'done', input: JSON.stringify({ url: policy }), output: '# 정책\n' + rule + '\n그 밖의 문단' }] });
+  const { app } = fixture(t, { guide: '', link: jira, brief, answer: plan(['복원 옵션 | 옵션 받기 | 반영 | G1']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  const [entry] = app.state().plans;
+  assert.deepEqual(entry.items.map(x => [x.title, x.sourceUrl]), [['복원 옵션', policy]]);
+  const briefLog = app.disk.logs.readLog(1).find(x => x.type === 'brief');
+  assert.ok(briefLog.sourceTexts.every(s => !s.text.includes('그 밖의 문단')));
+});
+
+test('근거를 하나도 확인하지 못하면 오류 대신 누구에게 무엇을 요청할지 보류로 남긴다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const brief = '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “지어낸 문장”\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
+  const { app, server } = fixture(t, { guide: '', link: jira, brief, answer: none });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  const deferred = app.disk.logs.readLog(1).filter(x => x.type === 'plan' && x.status === 'deferred');
+  assert.equal(deferred.length, 1);
+  assert.ok(deferred[0].held.some(l => l.includes('정다인(기획)에게 공유 요청')));
+  assert.equal(server.passes.length, 0);
+  assert.equal(app.notices.some(n => /참고 자료를 읽지 못했어요/.test(n)), false);
+});
+
 test('같은 원문의 실행 단계를 나눈 제안은 한 카드, 서로 독립된 산출물은 각각 검토한다', async t => {
   const guide='배너 시안을 제작한다.\n아이콘 파일을 제작한다.';
   const brief='[요구사항] 디자인 납품\n[빈칸]\n- 배너 시안 | 원문: 배너 시안을 제작한다.\n- 아이콘 파일 | 원문: 아이콘 파일을 제작한다.\n- 원치 않는 작업 | 원문: 인증서를 신규 발급한다.\n[못 읽은 것] 없음';

@@ -349,6 +349,47 @@ export function parseBrief(text, { documentOnly = false, noLinks = false } = {})
 }
 // hangul-ok-end
 
+// hangul-ok-start: AI·사람이 쓴 보류 줄을 비교용 열쇠로 줄이는 파서
+// 숫자·부정·주체·코드 이름은 그대로 두고, 같은 결정을 요청하는 종결 표현만 맞춥니다.
+export function dependencyKey(value) {
+  return String(value || '').normalize('NFKC').replace(/[`*]/g, '').trim()
+    .replace(/[.?!。]+$/u, '').replace(/\s+/gu, ' ')
+    .replace(/(\d) (?:버전 )?(?:처리 )?정책/gu, '$1 정책')
+    .replace(/(?:확정|결정)해\s*주세요$/u, '결정')
+    .replace(/(?:을|를)?\s*알려\s*주세요$/u, '')
+    .replace(/정책(?:을|를) (?=결정)/gu, '정책 ')
+    .replace(/의 (?=(?:승인|결정))/gu, ' ')
+    .replace(/(결정|승인)(?:이|을)? (?:대기|필요(?:해요|합니다|함)?)$/u, '$1')
+    .trim();
+}
+// hangul-ok-end
+/** 보류 줄("무엇 | 누구·무엇을 기다림")에서 같은 의존성을 한 번만 남깁니다. */
+export function uniqueHeld(lines) {
+  const seen = new Set();
+  return lines.filter(line => {
+    const key = JSON.stringify(line.split('|').map(dependencyKey));
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+// hangul-ok-start: AI 답(기준 문서 형식 표지)을 읽는 파서
+/**
+ * 기준 문서에 적힌 기다리는 것: [외부 대기] 줄(그대로)과 [못 읽은 것] 줄("항목 | 원문 확인 필요", 뒤 칸은 쓴 사람의 언어).
+ * 근거를 확인하지 못해 제안을 못 했을 때 오류 대신 누구에게 무엇을 요청할지 보류로 남기는 데 씁니다. 둘 다 없으면 [].
+ * @returns {string[]}
+ */
+export function briefWaits(brief) {
+  const s = sectionsOf(brief, BRIEF_SECTIONS);
+  const lines = name => s.lines(name).map(unbullet).filter(line => line && !NONE.test(line)).map(line => oneLineName(line, 300));
+  const unread = sharedText('notes.local.flowRun.heldUnread').text; // 앱이 붙이는 보류 줄은 쓴 사람의 언어(화면은 src/lib/flow.js heldLineText)
+  const waits = lines('외부 대기');
+  const missing = lines('못 읽은 것').map(line => `${line.split('|')[0].trim()} | ${unread}`);
+  return uniqueHeld([...waits, ...missing]).slice(0, 10);
+}
+// hangul-ok-end
+
 // hangul-ok-start: 기준 문서와 원문을 읽는 파서
 // 구형 기준 문서는 번호가 없습니다. 새 형식에서는 원문에서 확인한 산출물 하나가 제안 한 건의 근거입니다.
 export function planGrounds(brief, room, sourceTexts = []) {

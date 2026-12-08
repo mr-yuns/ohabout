@@ -177,7 +177,7 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
     for (const [key, p] of [
       ['notes.local.flowRun.recipientUnknown', { question: 'q' }], ['notes.local.flowRun.ownerUnknown', { title: 'x', owner: 'y' }],
       ['notes.local.flowRun.alreadyListed', { title: 'x' }], ['notes.local.flowRun.trimmed', { max: 2, titles: ['a'] }],
-      ['notes.local.flowRun.heldDecision', {}], ['notes.local.flowRun.heldEnv', {}], ['notes.local.flowRun.briefTask', { stage: 's' }],
+      ['notes.local.flowRun.heldDecision', {}], ['notes.local.flowRun.heldEnv', {}], ['notes.local.flowRun.heldUnread', {}], ['notes.local.flowRun.briefTask', { stage: 's' }],
       ['notes.local.flowRun.planTask', { stage: 's' }], ['notes.local.flowRun.rowExtra', { title: 'x' }], ['notes.local.flowRun.rowAnswered', { title: 'x' }],
       ['notes.local.flowRun.rowStart', { title: 'x' }], ['notes.local.flowRun.askSelf', { title: 'x' }], ['notes.local.flowRun.blockedNoAsker', { title: 'x' }],
       ['notes.local.flowRun.selfLater', { text: 'x' }], ['notes.local.flowRun.blockedAsk', { title: 'x', names: ['a', 'b'] }], ['notes.local.flowRun.done', { title: 'x' }],

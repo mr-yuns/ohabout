@@ -316,7 +316,6 @@ export default {
       answerTooLong: '조건에 대한 답을 4,000자 이내로 입력해 주세요.',
       noStage: '지금 단계를 찾을 수 없어요.',
       stageChanged: '진행 단계가 바뀌어 이 제안을 닫았어요.',
-      refsFailed: '참고 자료를 읽지 못했어요. 링크 권한이나 지침을 확인해 주세요.',
       folderChanged: '참고 폴더가 바뀌어 이 제안을 닫았어요.',
       membershipChanged: '채널 참여 상태가 바뀌었어요.',
       checkLatest: '최신 답변을 확인하고 승인해 주세요.',
@@ -334,6 +333,7 @@ export default {
       // 보류 줄("무엇 | 누구·무엇을 기다림")의 뒤 칸
       heldDecision: '담당자의 결정이 필요해요.',
       heldEnv: '담당자의 작업 환경 연결 또는 실행 결과가 필요해요.',
+      heldUnread: '원문 확인 필요',
       // 작업 공간 기록의 줄(조사·정리 차례, 내가 시킨 차례, 결과 검토)
       briefTask: (p) => `‘${p.stage}’ 단계의 기준 문서 정리(링크·지침·폴더 조사)`,
       planTask: (p) => `‘${p.stage}’ 단계의 할 일 정리`,

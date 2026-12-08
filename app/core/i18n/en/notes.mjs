@@ -308,7 +308,6 @@ export default {
       answerTooLong: 'Enter an answer to the condition in 4,000 characters or fewer.',
       noStage: 'Can\'t find the current stage.',
       stageChanged: 'The stage changed, so this suggestion was closed.',
-      refsFailed: 'Couldn\'t read the reference material. Check link access or the instructions.',
       folderChanged: 'The reference folder changed, so this suggestion was closed.',
       membershipChanged: 'Your channel membership changed.',
       checkLatest: 'Check the latest answer, then approve.',
@@ -326,6 +325,7 @@ export default {
       // The second column of a held line ("what | who or what it waits for")
       heldDecision: 'The owner needs to decide.',
       heldEnv: 'Needs the owner to connect a work environment or provide run results.',
+      heldUnread: 'Source needs checking',
       // Rows in the workspace log (research and planning turns, turns I asked for, result review)
       briefTask: (p) => `Organizing the base document for the '${p.stage}' stage (reading links, guide and folders)`,
       planTask: (p) => `Organizing to-dos for the '${p.stage}' stage`,
