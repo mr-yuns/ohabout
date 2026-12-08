@@ -45,7 +45,7 @@
 //   공급자 모듈이 부르는 함수는 createSvcConnect 가 돌려주는 값(saveConnection·receive·recordPost 등)이에요.
 import crypto from 'node:crypto';
 import { lockSecret, openSecret, sealInbox } from './svcSeal.js';
-import { createI18n } from './i18n/index.mjs';
+import { createI18n, i18nFor, sharedTextIn } from './i18n/index.mjs';
 import { standalonePage, escapeHtml as esc } from './ohabout-site/standalone.mjs';
 import { noteText, tOf, withHtml } from './connectors/connText.mjs';
 
@@ -184,6 +184,7 @@ export function createSvcConnect(d) {
     pendingAsksBy: db.prepare("SELECT COUNT(*) AS n FROM svc_ext_asks WHERE bot_id = ? AND state = 'pending' AND provider = ? AND json_extract(ext_user, '$.id') = ?"),
     guided: db.prepare('SELECT at FROM svc_ext_guides WHERE bot_id = ? AND thread = ? AND ext_user = ?'),
     putGuided: db.prepare('INSERT OR REPLACE INTO svc_ext_guides (bot_id, thread, ext_user, at) VALUES (?, ?, ?, ?)'),
+    userLanguage: db.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'language'"),
     purgeGuided: db.prepare('DELETE FROM svc_ext_guides WHERE at < ?'),
     dropBotGuided: db.prepare('DELETE FROM svc_ext_guides WHERE bot_id = ?'),
     addAsk: db.prepare(`INSERT INTO svc_ext_asks (id, bot_id, owner_id, provider, reason, connection_id, trigger_id, ext_user, ext_ref, asker_id, depth, sealed_payload, state, created_at, expires_at)
@@ -472,6 +473,19 @@ export function createSvcConnect(d) {
     const params = Object.fromEntries(p.filter(([k, v]) => /^[A-Za-z]{1,20}$/.test(k) && ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => [k, typeof v === 'string' ? clip(v, 200) : v]));
     return { key: l.key, params };
   };
+  // 서버가 만드는 서비스 봇 글(웹훅 그대로 올리기 글·폰 푸시의 곳 이름)에는 요청한 기기가 없어요: 봇 주인 계정의 언어 설정(user_settings language)으로 그려요.
+  // 'auto'(기기 따름)·없음·모르는 값이면 'ko'.
+  const ownerLang = (userId) => {
+    let v = null;
+    try { v = JSON.parse(c$.userLanguage.get(userId)?.value ?? 'null'); } catch {}
+    return i18nFor(v) ? v : 'ko';
+  };
+  // 곳 이름표(ref.label)를 lang 으로: 다시 그릴 재료(ref.l10n, hooks.extLabel.*)가 있으면 사전으로, 없으면 저장된 label(core/serviceBotText.mjs extLabelText 와 같은 규칙)
+  const labelIn = (ref, lang) => {
+    const l = l10nOut(ref?.l10n);
+    const tr = i18nFor(lang);
+    return (l && tr?.has(l.key) ? tr.t(l.key, l.params) : '') || ref?.label;
+  };
   const refOut = (r, connId) => ({ thread: clip(r?.thread, 300), label: clip(r?.label, 200), ...(l10nOut(r?.l10n) ? { l10n: l10nOut(r.l10n) } : {}), ...(r?.url ? { url: clip(r.url, 500) } : {}), ...(r?.postId ? { postId: clip(r.postId, 200) } : {}), ...(r?.target ? { target: r.target } : {}), ...(connId ? { connectionId: connId } : {}) });
 
   /**
@@ -505,7 +519,7 @@ export function createSvcConnect(d) {
     c$.addAsk.run(id, bot.id, bot.owner_id, provider, reason, connection?.id ?? null, triggerId, user, where, askerId, depth, sealed, t, t + EXT_ASK_TTL_MS);
     sendTo(bot.owner_id, { type: 'svc.extAsk', botId: bot.id });
     const who = extUser?.login ? `@${clip(extUser.login, 60)}` : clip(extUser?.name || extUser?.id, 60);
-    pushAsk(bot, { botId: bot.id, botName: bot.name, reason, who, where: clip(ref?.label, 100), provider: providers.get(provider)?.label || provider }, t);
+    pushAsk(bot, { botId: bot.id, botName: bot.name, reason, who, where: clip(labelIn(ref, ownerLang(bot.owner_id)), 100), provider: providers.get(provider)?.label || provider }, t);
     return { id, merged: false };
   }
   // 확인 필요 알림 묶기: 창이 끝나면 정리하거나 새 요청을 받을 때 그동안 온 요청을 한 번에 알려요.
@@ -550,6 +564,15 @@ export function createSvcConnect(d) {
     const bot = svc.s$.bot.get(given?.id ?? given);
     const ev = (b, result, extra = '') => { if (b) svc.audit(b, 'ext_event', { source: provider, extId: clip(ref.postId || ref.thread, 100), detail: `${result}${extra ? `:${extra}` : ''}`.slice(0, 200) }); return result; };
     if (!bot) return { result: 'paused' };
+    // 공급자가 만든 그대로 올리기 글(*EventText 의 rawText, 서버 언어 'ko')은 봇 주인 언어로 다시 그려요(재료 rawL10n 도 그 언어로)
+    const rl = payload?.rawL10n;
+    if (typeof payload?.rawText === 'string' && typeof rl?.key === 'string' && rl.key.startsWith('hooks.')) {
+      const lang = ownerLang(bot.owner_id);
+      if (lang !== (rl.lang || 'ko')) {
+        const r = sharedTextIn(lang, rl.key, rl.params && typeof rl.params === 'object' ? rl.params : {});
+        payload = { ...payload, rawText: r.text, rawL10n: r.l10n };
+      }
+    }
     if (connection?.id) c$.connEvent.run(clock(), connection.id);
     c$.connectorEvent.run(clock(), bot.id, provider);
     // 고리 막기 2: 우리가 쓴 글의 이벤트(고침 포함)는 버려요

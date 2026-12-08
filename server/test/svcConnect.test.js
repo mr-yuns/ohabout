@@ -249,6 +249,54 @@ test('답할 곳의 이름표 재료(ref.l10n): hooks.extLabel.* 열쇠와 짧�
   assert.deepEqual(await one({ key: 'hooks.extLabel.mailThread', params: [1, 2] }), { key: 'hooks.extLabel.mailThread', params: {} });
 });
 
+test('봇 주인 언어(설정 language): 서버가 만든 그대로 올리기 글·확인 알림의 곳 이름을 그 언어로, 없거나 auto 면 한국어(예전 글 그대로)', async () => {
+  const { default: WebSocket } = await import('ws');
+  const { PROTO } = await import('./support/client.js');
+  const { i18nFor, sharedTextIn } = await import('../src/i18n/index.mjs');
+  const got = [];
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+  await new Promise((resolve, reject) => {
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'auth', token: T.me, proto: PROTO })));
+    ws.on('message', (m) => { const v = JSON.parse(m); if (v.type === 'hello') resolve(); if (v.type === 'notify' && v.kind === 'svc_ext_ask') got.push(v); });
+    ws.on('error', reject);
+  });
+  const setLang = async (value) => assert.equal((await raw('PUT', '/api/me/settings/language', { value }, T.me)).status, 200);
+  const rawParams = { where: '#general', who: 'Kim', text: 'build broke', url: '' };
+  const serverMade = sharedTextIn('ko', 'hooks.event.slack', rawParams); // 공급자 모듈(*EventText)이 서버에서 만든 글('ko')
+  const labelL10n = { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'a/b', tail: 'v1' } };
+  const label = i18nFor('ko').t(labelL10n.key, labelL10n.params);
+  const run = async (lang) => {
+    // 이은 계정(주인)이 부름 → 대기열의 봉한 본문
+    assert.equal(ask({ id: 'u-me', login: 'kim' }, { text: 'x', thread: `lang-${lang}#${++seq}`, more: { payload: { source: 'fake', text: 'x', rawText: serverMade.text, rawL10n: serverMade.l10n } } }).result, 'queued');
+    const [item] = await drain();
+    const p = openPayload(item);
+    // 목록 밖 사람이 부름 → 주인 확인 알림(10분 묶음 창을 지나서)
+    now += 11 * 60e3;
+    got.length = 0;
+    srv.svcConnect.receive({ provider: 'fake', connection: conn(), bot: ID.bot, kind: 'call', extUser: { id: `u-lang-${lang}`, login: 'stranger' }, ref: { thread: `lang-ask-${lang}#${++seq}`, label, l10n: labelL10n }, payload: { source: 'fake', text: 'y' } });
+    const t0 = Date.now();
+    while (!got.length && Date.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 10));
+    for (const x of (await call('GET', '/api/svc-bots/ext-asks', null, T.me)).asks) await call('POST', `/api/svc-bots/ext-asks/${x.id}`, { action: 'ignore' }, T.me);
+    return { p, where: got[0]?.where };
+  };
+  try {
+    await setLang('en');
+    const en = await run('en');
+    assert.deepEqual(en.p.rawL10n, { key: 'hooks.event.slack', params: rawParams, lang: 'en' });
+    assert.equal(en.p.rawText, i18nFor('en').t('hooks.event.slack', rawParams));
+    assert.doesNotMatch(en.p.rawText, /[가-힣]/);
+    assert.equal(en.where, 'a/b tag v1');
+    await setLang('auto');
+    const ko = await run('auto');
+    assert.equal(ko.p.rawText, serverMade.text, 'ko 주인은 예전 글 그대로');
+    assert.deepEqual(ko.p.rawL10n, serverMade.l10n);
+    assert.equal(ko.where, label);
+  } finally {
+    ws.close();
+    await setLang('auto');
+  }
+});
+
 test('목록 밖 사람(결정 21): 대기열에 넣지 않고 안내 답 + 주인 확인 [이번만 실행](안전 모드)·[늘 허용]·[무시]', async () => {
   const r = ask({ id: 'u-octo', login: 'octocat' }, { text: '이 테스트가 왜 깨지는지 봐 줄래요?' });
   assert.equal(r.result, 'asked');
