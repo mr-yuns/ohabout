@@ -855,6 +855,10 @@ export class Content {
 
   async #sealConsultAnswer(roomId, questionId, b) {
     const { message, consult } = await this.#consultQuestion(roomId, questionId);
+    // 받는 사람이 본 질문의 판(expectedRev)을 주면 그 판의 안에만 답합니다. 그사이 질문이 수정됐으면 보내지 않습니다(서버도 같은 판을 확인).
+    const seen = b?.expectedRev;
+    const rev = Number.isSafeInteger(message.bodyRev) ? message.bodyRev : 0;
+    if (seen !== undefined && (!Number.isSafeInteger(seen) || seen !== rev)) throw refuse('question_changed', 'errors.question_changed', {}, 409);
     const choice = b?.choice;
     const note = clean(b?.note, 500);
     const option = consult.options.find((o) => o.label === choice);
@@ -872,7 +876,7 @@ export class Content {
       requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by, mid: newMid(), rev: 0, title }),
       body: this.#sealWith(current, roomId, KIND.message('decision'), { by, mid: newMid(), rev: 0, title, note, choice, optionText: option?.text ?? '', ...(files.length ? { files } : {}) }),
       keyVersion: current.keyVersion,
-      expectedRev: Number.isSafeInteger(message.bodyRev) ? message.bodyRev : 0,
+      expectedRev: rev,
       ...(ids.length ? { files: ids } : {}),
     };
   }

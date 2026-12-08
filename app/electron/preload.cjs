@@ -183,7 +183,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   flowReviewFromAnswer: (roomId) => call('flow:reviewFromAnswer', roomId),
   flowConsultSend: (roomId, draftId, to = null, dueAt = null, edits = {}) => call('flow:consultSend', roomId, draftId, to, dueAt, edits),
   flowConsultDiscard: (roomId, draftId) => call('flow:consultDiscard', roomId, draftId),
-  flowConsultAnswer: (roomId, qid, choice, note = '', files = []) => call('flow:consultAnswer', roomId, qid, choice, String(note || ''), files),
+  flowConsultAnswer: (roomId, qid, choice, note = '', files = [], rev) => call('flow:consultAnswer', roomId, qid, choice, String(note || ''), files, rev), // rev: the question bodyRev the person saw
   flowConsultReask: (roomId, qid, to) => call('flow:consultReask', roomId, qid, to),
   flowStart: (roomId, taskId, carry = null) => call('flow:start', roomId, taskId, carry),
   flowNote: (roomId, taskId, text, carry = null) => call('flow:note', roomId, taskId, text, carry),

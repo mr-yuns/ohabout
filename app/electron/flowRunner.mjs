@@ -123,6 +123,7 @@ const REVIEW_DOCS_CHARS = 60000; // new links and files read for one review, tog
 const CONSULT_PICK_KINDS = [...QUOTE_KINDS, 'decision']; // a consult answer reviews the question and its decision message
 const CONSULT_CHOICES = ['A', 'B', 'C', 'other'];
 const CONSULTS_SHOWN = 10;
+const CATCH_UP_PAGES = 5; // pages of 120 messages read after a sent consult to find its answer on reconnect
 const nameKey = (v) => String(v ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 // Every json block at the end of an answer, last first (a consult may sit in its own block after the summary block).
 function jsonBlocks(text, max = 3) {
@@ -312,6 +313,7 @@ export class FlowRunner {
       direction: this.directionView(roomId), // channel direction: { rev, status, mine, draft, diff, locked } (rev·status·mine are the sim observation fields)
       review: this.reviewView(roomId), // re-review card (pieces 2·3): { status, logId, changes, basis, offer, … } or null
       consults: this.consultsView(roomId), // consult requests this person drafted or sent: [{ id, to, status, overdue, hinted, … }]
+      consultOpinions: this.consultOpinionsView(roomId), // { [questionId]: { share, memo } }: my AI's opinion on consults sent to me (this Mac only)
     };
   }
 
@@ -679,8 +681,15 @@ export class FlowRunner {
       id: e.id, status: e.status, to: e.to ?? null, overdue: e.status === 'sent' && Date.parse(e.dueAt || '') < now, hinted: !!e.hint, hint: e.hint || null,
       named: e.named ?? null, namedName: e.namedName || '', emptySeat: !!e.emptySeat, solo: !!e.solo, noGrounds: !e.quotes?.length,
       issue: e.issue || '', why: e.why || '', options: e.options || [], quotes: e.quotes || [], stageId: e.stageId || '', messageId: e.messageId ?? null,
-      dueAt: e.dueAt || null, origin: e.origin || '', reaskedFrom: e.reaskedFrom ?? null, at: e.at,
+      dueAt: e.dueAt || null, origin: e.origin || '', reaskedFrom: e.reaskedFrom ?? null, reaskPending: e.status === 'sent' && !!e.closedAt, at: e.at,
     }));
+  }
+
+  /** My AI's opinions on consults sent to me (consultOpinion entries, the latest per question). They stay in this Mac's log. */
+  consultOpinionsView(roomId) {
+    const out = {};
+    for (const e of this.o.logs.readLog(roomId)) if (e.type === 'consultOpinion' && Number.isSafeInteger(e.questionId)) out[e.questionId] = { share: String(e.share || ''), memo: String(e.memo || '') };
+    return out;
   }
 
   showReview(roomId, { status, logId = null, staleTasks }) {
@@ -689,12 +698,17 @@ export class FlowRunner {
     return { status, logId };
   }
 
-  // The review entries on the current brief's chain: the ones it was built from, and the ones made on any of them.
+  // The accepted review entries the current brief stands on (itself, if it is one, and the reviews it was built from). A review that was
+  // dismissed or never accepted is not in the brief, so its picks can be reviewed again (the same input still shows its stored card).
   reviewChain(roomId, entry) {
     const log = this.o.logs.readLog(roomId);
-    const ids = new Set();
-    for (let e = entry; e && ids.size < 50; e = e.basis ? log.find((x) => x.id === e.basis && x.type === 'brief') : null) ids.add(e.id);
-    return log.filter((x) => x.type === 'brief' && x.review && (ids.has(x.id) || ids.has(x.basis)));
+    const chain = [];
+    const seen = new Set();
+    for (let e = entry; e && !seen.has(e.id) && seen.size < 50; e = e.basis ? log.find((x) => x.id === e.basis && x.type === 'brief') : null) {
+      seen.add(e.id);
+      if (e.review) chain.push(e);
+    }
+    return chain;
   }
 
   /**
@@ -792,8 +806,12 @@ export class FlowRunner {
       // Quote checks: S# against the stored excerpts and the new documents and files, numbered as reviewSources numbers them; M# only against the
       // re-fetched originals (checkReviewQuotes). The direction diff grounds on both (checkDirectionDiff reads the room and these sources only).
       const all = reviewSources(prev, documents, fileTexts);
-      const excerpts = all.map((x) => ({ url: x.ref || x.id, text: x.text }));
-      const picked = chat.filter((c) => c.state === 'ok').map((c) => ({ url: `message:${c.id}`, text: c.text }));
+      // The quote checker (quoteGrounds) reads a source only when it is a channel link or marked followed: the stored excerpts keep their
+      // own flags, the new documents and files and the plain (not tentative) picks are marked followed. A question or proposal never
+      // grounds a sure row or a stored excerpt; its M# quote stays a guess (checkReviewQuotes).
+      const fresh = all.filter((x) => x.kind !== 'excerpt').map((x) => ({ id: x.id, url: x.ref || x.id, text: x.text, followed: true }));
+      const excerpts = [...(prev.sourceTexts || []).filter((x) => x && typeof x.text === 'string' && x.text.trim()), ...fresh];
+      const picked = chat.filter((c) => c.state === 'ok' && !c.tentative).map((c) => ({ url: `message:${c.id}`, text: c.text, followed: true }));
       const asQuotes = (c) => (c.quote ? (c.src.length ? c.src : ['']).map((src) => ({ src, text: c.quote })) : []);
       const checked = checkReviewQuotes(answer.changes.map(({ src, quote, ...c }) => ({ ...c, certainty: 'firm', quotes: asQuotes({ src, quote }) })), { chat, room: snap.room, sourceTexts: excerpts, quoteGrounds })
         .map((c) => ({ ...c, quotes: c.quotes.filter((q, i, list) => list.findIndex((x) => x.text === q.text) === i) }));
@@ -809,7 +827,7 @@ export class FlowRunner {
       const keep = (list) => list.map((x) => ({ ...x, text: quoteTexts.filter((q) => x.text.includes(q)).join('\n') })).filter((x) => x.text);
       const sourceTexts = [
         ...(prev.sourceTexts || []).map((x) => (ids.has(x) ? { ...x, id: ids.get(x) } : x)),
-        ...keep(all.filter((x) => x.kind !== 'excerpt').map((x) => ({ id: x.id, url: x.ref, text: x.text }))),
+        ...keep(fresh),
         ...keep(picked),
       ];
       const summary = briefSummary(json, prev.sources || []) || prev.summary || null;
@@ -886,10 +904,12 @@ export class FlowRunner {
     const o = this.o;
     const key = `v${decisionMsgId}`;
     if (!Number.isSafeInteger(questionId) || !Number.isSafeInteger(decisionMsgId) || o.handled.has(key)) return Promise.resolve();
+    // Only an answer to a consult this Mac sent (the opened decision carries no consult mark: the local record is what says so).
+    const entry = o.logs.readLog(roomId).find((x) => x.type === 'consult' && x.messageId === questionId);
+    if (!entry) return Promise.resolve();
     o.markHandled(key);
     return this.track((async () => {
       const stillMember = o.roomGuard(roomId);
-      const entry = o.logs.readLog(roomId).find((x) => x.type === 'consult' && x.messageId === questionId);
       if (entry && entry.status !== 'answered') o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'answered', decisionMsgId }));
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`).catch(() => null);
       if (!stillMember()) return;
@@ -902,12 +922,43 @@ export class FlowRunner {
         this.report(roomId);
       };
       if (!this.auto(roomId)) return offer();
+      // A review that did not run through (failed, or an error) keeps the offer, so the person can still click it; the key above keeps
+      // the automatic run to this one try.
       try {
-        await this.reviewBrief(roomId, { picks: [questionId, decisionMsgId], from: 'consult', decisionId: decisionMsgId });
+        const r = await this.reviewBrief(roomId, { picks: [questionId, decisionMsgId], from: 'consult', decisionId: decisionMsgId });
+        if (stillMember() && r?.status === 'failed') offer();
       } catch (e) {
         if (stillMember() && e?.code !== 'session_changed') offer();
       }
     })());
+  }
+
+  /**
+   * After a reconnect (or an app start): answers to this Mac's sent consults that came while it was away. A chosen decision by the
+   * addressee is looked up from the question onward (the snapshot's decisions have no question number) and handled like a live one, once.
+   */
+  async catchUpConsults(roomId) {
+    const o = this.o;
+    const sent = o.logs.readLog(roomId).filter((e) => e.type === 'consult' && e.status === 'sent' && Number.isSafeInteger(e.messageId));
+    if (!sent.length) return;
+    const stillMember = o.roomGuard(roomId);
+    const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
+    if (!stillMember()) return;
+    const chosen = (snap.decisions || []).filter((d) => d?.outcome === 'chosen');
+    for (const e of sent) {
+      if (!chosen.some((d) => d.decidedBy === e.to)) continue; // the addressee has not answered anything here
+      const found = (list) => (list || []).find((m) => m?.kind === 'decision' && m.meta?.outcome === 'chosen' && m.meta?.questionId === e.messageId && m.authorId !== o.me.id);
+      let m = found(snap.messages);
+      for (let after = e.messageId, page = 0; !m && page < CATCH_UP_PAGES; page++) {
+        const out = await o.conn.api('GET', `/api/rooms/${roomId}?after=${after}&limit=120`);
+        if (!stillMember()) return;
+        const list = out?.messages || [];
+        m = found(list);
+        if (!list.length || !out.hasNewer) break;
+        after = list.at(-1).id;
+      }
+      if (m) await this.consultAnswered(roomId, { questionId: e.messageId, decisionMsgId: m.id, deciderId: m.authorId });
+    }
   }
 
   /**
@@ -1011,12 +1062,15 @@ export class FlowRunner {
     return this.state(roomId);
   }
 
-  /** The addressee's own click: choice A|B|C|other ('other' needs a note). The server checks the target (403 consult_not_target) and one answer (409 decided). */
-  async answerConsult(roomId, qid, { choice, note = '', files = [] } = {}) {
+  /**
+   * The addressee's own click: choice A|B|C|other ('other' needs a note) on the question rev they saw (rev, required). The server checks
+   * the target (403 consult_not_target), one answer (409 decided) and the rev (409 question_changed: the screen shows the new options).
+   */
+  async answerConsult(roomId, qid, { choice, note = '', files = [], rev } = {}) {
     const text = String(note || '').trim().slice(0, 500);
-    if (!Number.isSafeInteger(qid) || !CONSULT_CHOICES.includes(choice) || (choice === 'other' && !text)) throw friendly(t('errors.bad_consult'), 'bad_consult');
+    if (!Number.isSafeInteger(qid) || !Number.isSafeInteger(rev) || rev < 0 || !CONSULT_CHOICES.includes(choice) || (choice === 'other' && !text)) throw friendly(t('errors.bad_consult'), 'bad_consult');
     const ids = Array.isArray(files) ? files.map(String) : [];
-    const out = await this.o.conn.api('POST', `/api/rooms/${roomId}/consults/${qid}/answer`, { choice, note: text, ...(ids.length ? { files: ids } : {}) });
+    const out = await this.o.conn.api('POST', `/api/rooms/${roomId}/consults/${qid}/answer`, { choice, note: text, expectedRev: rev, ...(ids.length ? { files: ids } : {}) });
     return { ok: true, decisionId: out?.decision?.id ?? null };
   }
 
@@ -1038,19 +1092,26 @@ export class FlowRunner {
       consult = message?.authorId === o.me.id ? cleanConsult(message.meta?.consult) : null;
     }
     if (!consult) throw friendly(t('errors.bad_consult'), 'bad_consult');
+    const reasked = () => o.logs.readLog(roomId).some((x) => x.type === 'consult' && x.reaskedFrom === qid);
     try {
       await o.conn.api('POST', `/api/rooms/${roomId}/consults/${qid}/close`, {});
     } catch (e) {
       if (e?.code !== 'decided') throw e;
-      const closed = e.detail?.decision?.outcome === 'closed';
-      if (entry && !closed) o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'answered' }));
-      this.report(roomId);
-      return closed ? { answered: false, closed: true } : { answered: true };
+      const won = e.detail?.decision;
+      const closed = won?.outcome === 'closed';
+      // This Mac closed it on an earlier click but the new consult did not go out: post it now (no second close is needed).
+      if (!(closed && won.decidedBy === o.me.id && !reasked())) {
+        if (entry && !closed) o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'answered' }));
+        this.report(roomId);
+        return closed ? { answered: false, closed: true } : { answered: true };
+      }
     }
     if (!stillMember()) throw gone();
-    if (entry) o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'closed' }));
+    // Until the new consult is out the old card stays 'sent' with reaskPending, so the next click can finish the re-ask.
+    if (entry && !entry.closedAt) o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { closedAt: new Date().toISOString() }));
     const m = await this.postConsult(roomId, consult, target, null);
     if (!stillMember()) throw gone();
+    if (entry) o.emit('log', roomId, o.logs.updateLog(roomId, entry.id, { status: 'closed' }));
     o.emit('log', roomId, o.logs.appendLog(roomId, {
       type: 'consult', status: 'sent', origin: 'reask', stageId: consult.stageId || entry?.stageId || '', issue: consult.issue, why: consult.why, options: consult.options, quotes: consult.quotes,
       to: target, messageId: m?.id ?? null, reaskedFrom: qid, ...(entry?.taskId != null ? { taskId: entry.taskId } : {}), sentAt: new Date().toISOString(),
@@ -1117,7 +1178,7 @@ export class FlowRunner {
       s.answers.map((a) => a.id), s.deferredPlan?.id, s.deferredPlan?.conditionAnswers, s.held, s.ready, s.wsReady, s.planFailed, s.planFailedWhy, s.paused?.until || 0,
       s.brief?.id, s.brief?.confirm, s.brief?.corrections?.length, s.brief?.solo, !!s.brief?.draft, s.incoming.map((x) => [x.taskId, x.why, x.title]), s.confirming,
       s.direction.rev, s.direction.status, s.direction.mine, s.direction.draft?.id, s.direction.diff?.length, s.direction.locked,
-      s.review?.status, s.review?.logId, s.review?.offer?.decisionMsgId, s.review?.staleTasks?.length, s.consults.map((c) => [c.id, c.status, c.to, c.overdue])]);
+      s.review?.status, s.review?.logId, s.review?.offer?.decisionMsgId, s.review?.staleTasks?.length, s.consults.map((c) => [c.id, c.status, c.to, c.overdue]), Object.keys(s.consultOpinions)]);
     if (this.shown.get(roomId) !== sig) {
       this.shown.set(roomId, sig);
       this.o.emit('flow', roomId, s);

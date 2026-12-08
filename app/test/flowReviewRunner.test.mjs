@@ -162,3 +162,44 @@ test('review needs a flow room with a brief', async (t) => {
   await assert.rejects(kim.orch.flowReview(1, [m1.id]), (e) => e.code === 'no_brief');
   assert.equal(kim.calls.length, 0);
 });
+
+// ---------- Fix round 1
+
+test('I3: a dismissed review does not block its picks after another review was accepted', async (t) => {
+  const { server, kim } = await fixture(t);
+  const m5 = server.humanPost(2, '환불은 앱에서만 받아요. 첫 번째 글이에요.').messages[0];
+  const m7 = server.humanPost(2, '환불은 앱에서만 받아요. 두 번째 글이에요.').messages[0];
+  const r1 = await kim.orch.flowReview(1, [m5.id]); await settle(kim);
+  assert.equal(r1.status, 'shown');
+  kim.orch.flowReviewDismiss(1);
+  const again = await kim.orch.flowReview(1, [m5.id]); await settle(kim);
+  assert.deepEqual([again.status, again.logId], ['reused', r1.logId], 'same input on the same brief: the stored card, no run');
+  const r2 = await kim.orch.flowReview(1, [m7.id]); await settle(kim);
+  await kim.orch.flowReviewAccept(1, r2.logId); await settle(kim);
+  const n = reviews(kim).length;
+  const r3 = await kim.orch.flowReview(1, [m5.id]); await settle(kim);
+  assert.notEqual(r3.status, 'alreadyIn', 'm5 never made it into the accepted brief');
+  assert.equal(reviews(kim).length, n + 1, 'it is reviewed again');
+  const r4 = await kim.orch.flowReview(1, [m7.id]); await settle(kim);
+  assert.equal(r4.status, 'alreadyIn', 'm7 is in the accepted brief');
+});
+
+test('I4: a proposal pick never makes a sure direction difference or a stored ground; a plain message does', async (t) => {
+  const diff = (quote) => json({ direction: { diff: [{ stageId: 's1', field: 'decider', says: '디자인 팀이 정해요', quote }] } });
+  let quote = '';
+  const { server, kim } = await fixture(t, { review: () => reviewAnswer() + diff(quote) });
+  server.setDirection([{ stageId: 's1', produce: '환불 안내 문구', decider: { userId: 1 }, done: '문구 확정', quotes: [], certainty: 'guess', since: 1 }], { by: 1 });
+  const asked = server.humanPost(2, '결정은 디자인 팀이 할까요?').messages[0]; // a proposal (ends in a question): tentative
+  quote = '결정은 디자인 팀이 할까요';
+  const r1 = await kim.orch.flowReview(1, [asked.id]); await settle(kim);
+  assert.equal(r1.status, 'shown');
+  assert.deepEqual(kim.state().review.directionDiff.map((d) => d.certainty), ['guess'], 'a proposal is tentative');
+  const e1 = kim.disk.logs.readLog(1).find((e) => e.id === r1.logId);
+  assert.ok(!e1.sourceTexts.some((x) => x.url === `message:${asked.id}`), 'no stored ground from a proposal');
+  const said = server.humanPost(2, '결정은 디자인 팀이 해요.').messages[0];
+  quote = '결정은 디자인 팀이 해요';
+  const r2 = await kim.orch.flowReview(1, [said.id]); await settle(kim);
+  assert.deepEqual(kim.state().review.directionDiff.map((d) => d.certainty), ['sure'], 'a plain message grounds it');
+  const e2 = kim.disk.logs.readLog(1).find((e) => e.id === r2.logId);
+  assert.ok(e2.sourceTexts.some((x) => x.url === `message:${said.id}` && x.text.includes('결정은 디자인 팀이 해요')));
+});

@@ -3562,12 +3562,13 @@ handle('flow:reviewDismiss', (roomId) => orchestrator.flowReviewDismiss(roomNo(r
 handle('flow:reviewFromAnswer', (roomId) => orchestrator.flowReviewFromAnswer(roomNo(roomId)));
 handle('flow:consultSend', (roomId, draftId, to, dueAt, edits) => orchestrator.flowConsultSend(roomNo(roomId), uuid(draftId, 'entryNo'), to === null || to === undefined ? null : idNo(to), consultDue(dueAt), consultEdits(edits)));
 handle('flow:consultDiscard', (roomId, draftId) => orchestrator.flowConsultDiscard(roomNo(roomId), uuid(draftId, 'entryNo')));
-handle('flow:consultAnswer', (roomId, qid, choice, note, files) => {
+handle('flow:consultAnswer', (roomId, qid, choice, note, files, rev) => {
   const id = roomNo(roomId);
+  if (rev === undefined || rev === null) throw localError(t('main.app.couldntProcessRequestPlease')); // the question rev the person saw
   const text = cleanText(note, 500, 'decisionNote');
   if (!CONSULT_CHOICES.includes(choice) || (choice === 'other' && !text.trim())) throw localError(t('main.app.couldntProcessRequestPlease'));
   if (files !== undefined && files !== null && (!Array.isArray(files) || files.length > 5)) throw localError(t('main.app.couldntProcessRequestPlease'));
-  return orchestrator.flowConsultAnswer(id, idNo(qid, 'questionNo'), choice, text, (files || []).map(fileNo));
+  return orchestrator.flowConsultAnswer(id, idNo(qid, 'questionNo'), choice, text, (files || []).map(fileNo), countNo(rev));
 });
 handle('flow:consultReask', (roomId, qid, to) => orchestrator.flowConsultReask(roomNo(roomId), idNo(qid, 'questionNo'), idNo(to)));
 // [시작]·[지시 더하기](3a-2): 작업 공간이 없으면 [시작]이 열어요(Mac 은 넘겨받기 확인 창 길이 있음). carry: true·false·null(옛 세션이 있으면 고르게 ws_choose).

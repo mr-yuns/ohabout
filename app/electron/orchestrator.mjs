@@ -1813,6 +1813,11 @@ export class Orchestrator extends EventEmitter {
     // 내 차례가 된 단계의 방과, 내가 넘길 차례인 방(넘기기 물음을 놓치지 않게)
     const mine = new Set([...(turn?.stages || []), ...(turn?.advances || [])].map((x) => x.roomId));
     for (const r of rooms.filter((r) => r.joined && r.kind === 'feature' && (mine.has(r.id) || this.store.room(r.id).flow?.live))) await this.flow.check(r.id);
+    // Answers to the consults this Mac sent that came while it was away (each handled once, like a live one).
+    for (const r of activeRooms.filter((r) => r.kind === 'feature')) {
+      if (epoch !== this.epoch) return;
+      await this.flow.catchUpConsults(r.id).catch(() => {});
+    }
   }
 
   /**
@@ -2662,7 +2667,9 @@ export class Orchestrator extends EventEmitter {
       this.emit('log', roomId, entry);
     }
     // The answer to a consult I asked (the decider's own click): once per decision (handled key v<id>), the flow runner re-reviews or offers to.
-    if (m.kind === 'decision' && m.meta?.outcome === 'chosen' && m.meta?.consult && m.targetUserId === this.me.id && m.authorId !== this.me.id && Number.isSafeInteger(m.meta.questionId)) {
+    // The opened decision carries no consult mark (it is sealed content): 'chosen' comes only from the consult answer route, and the runner
+    // acts only when this Mac has the consult it sent (messageId === questionId).
+    if (m.kind === 'decision' && m.meta?.outcome === 'chosen' && m.targetUserId === this.me.id && m.authorId !== this.me.id && Number.isSafeInteger(m.meta.questionId)) {
       void this.flow.consultAnswered(roomId, { questionId: m.meta.questionId, decisionMsgId: m.id, deciderId: m.authorId });
     }
   }
@@ -3679,6 +3686,7 @@ export class Orchestrator extends EventEmitter {
       // A consult opinion: only in this Mac's own log, for the person to read before choosing. Nothing is posted, claimed or chosen.
       const entry = this.logs.appendLog(roomId, { type: 'consultOpinion', questionId, title: parsed.title || shortTitle(question.body), share: parsed.share || '', memo: parsed.memo || '', streamId });
       this.emit('log', roomId, entry);
+      this.flow.report(roomId); // the answer card reads it from the flow state (consultOpinions)
       return entry;
     }
     // 방의 글을 참고했으면 몇 개였는지 "조사한 곳" 끝에 적어, 방의 모든 사람이 알 수 있게 합니다.
@@ -4711,9 +4719,9 @@ export class Orchestrator extends EventEmitter {
   flowConsultDiscard(roomId, draftId) {
     return this.flow.discardConsult(roomId, draftId);
   }
-  /** The addressee's answer: choice A|B|C|other ('other' needs a note). */
-  flowConsultAnswer(roomId, qid, choice, note = '', files = []) {
-    return this.flow.answerConsult(roomId, qid, { choice, note, files });
+  /** The addressee's answer: choice A|B|C|other ('other' needs a note), on the question rev they saw. */
+  flowConsultAnswer(roomId, qid, choice, note = '', files = [], rev) {
+    return this.flow.answerConsult(roomId, qid, { choice, note, files, rev });
   }
   /** [다른 사람에게 다시 묻기]: close, then the same consult to another person. */
   flowConsultReask(roomId, qid, to) {

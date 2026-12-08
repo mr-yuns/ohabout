@@ -234,7 +234,11 @@ export class FakeServer {
     if (action === 'answer' && (q.meta.targets || q.targetUserId !== user.id)) throw refuse(403, 'consult_not_target', '이 요청은 받은 사람만 답할 수 있어요.');
     if (action === 'close' && q.authorId !== user.id) throw refuse(403, 'consult_not_asker', '요청을 보낸 사람만 닫을 수 있어요.');
     const done = this.decisions.find((d) => d.questionId === qid);
-    if (done || q.meta.closed) throw refuse(409, 'decided', done?.outcome === 'chosen' ? '이미 판정한 요청이에요.' : '닫힌 요청이에요.', { decision: copy(done || { outcome: 'closed' }) });
+    // The answer route's 409 carries no decision; the close route's 409 carries the decision that won (server.js).
+    if (done || q.meta.closed) throw refuse(409, 'decided', done?.outcome === 'chosen' ? '이미 판정한 요청이에요.' : '닫힌 요청이에요.', action === 'close' ? { decision: copy(done || { outcome: 'closed' }) } : undefined);
+    // The rev the addressee saw goes out as expectedRev (content.mjs fills in the current rev when the caller gives none): an edited
+    // question gives 409 question_changed.
+    if (action === 'answer' && b.expectedRev !== undefined && b.expectedRev !== (q.bodyRev || 0)) throw refuse(409, 'question_changed', '질문이 바뀌었어요.');
     const reqMeta = { questionId: qid, questionRev: q.bodyRev || 0, consult: true, askerId: q.authorId, decisionKind: 'tech', ...(q.meta.dueAt ? { dueAt: q.meta.dueAt } : {}) };
     const at = iso();
     const base = { roomId: 1, authorName: me.name, authorIsAi: false, authorRole: me.role, threadId: null, deleted: false, bodyRev: 0, createdAt: at };
@@ -255,7 +259,9 @@ export class FakeServer {
     const optionText = option?.text || '';
     const decision = { id: this.decisions.length + 1, roomId: 1, requestId: request.id, questionId: qid, outcome: 'chosen', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note, choice, optionText, decisionKind: 'tech', createdAt: at };
     this.decisions.push(decision);
-    const message = { ...base, id: ++this.seq, kind: 'decision', authorId: user.id, targetUserId: q.authorId, parentId: request.id, body: note || 'chosen', meta: { ...reqMeta, outcome: 'chosen', requestId: request.id, title: q.meta.consult.issue, choice, optionText, note } };
+    // content.mjs openMessage drops meta.consult from a decision (it is a sealed-content key and is restored only for questions and requests).
+    const { consult: _sealedOnly, ...decisionMeta } = reqMeta;
+    const message = { ...base, id: ++this.seq, kind: 'decision', authorId: user.id, targetUserId: q.authorId, parentId: request.id, body: note || 'chosen', meta: { ...decisionMeta, outcome: 'chosen', requestId: request.id, title: q.meta.consult.issue, choice, optionText, note } };
     this.messages.push(message);
     this.broadcast('message.created', this.messageOut(request));
     this.broadcast('message.created', this.messageOut(message));
@@ -324,7 +330,7 @@ export class FakeServer {
           : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: 1, until: new Date(adv.until).toISOString() }] : [],
       };
     }
-    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: copy(this.decisions), artifacts: [], directionAnswers: this.directionAnswersOut() };
+    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: this.decisions.map(({ questionId: _q, ...d }) => copy(d)), artifacts: [], directionAnswers: this.directionAnswersOut() };
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?after=(\d+)$/.exec(path))) return { messages: this.messages.filter((x) => x.id > Number(m[1]) && !x.threadId).map((x) => this.messageOut(x)), hasNewer: false };
     // 앞·뒤 쪽 읽기(limit 포함): 서버의 messageWindow 처럼 방 본문의 글만, 한 쪽에 limit 개까지
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?(before|after)=(\d+)&limit=(\d+)$/.exec(path))) {
