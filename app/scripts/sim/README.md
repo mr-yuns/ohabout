@@ -25,7 +25,7 @@ Everything here is a development tool. It is not part of the shipped app.
   unverified and gets no steps.
 - ACP platforms also pass a preflight (`acpMcpProblems`): their own MCP config files must define no servers and their personal
   instruction files must be empty. A platform that fails it is unverified; it is never run without isolation.
-- The runner never clicks for a person and never approves anything. Values typed into password fields stay in memory and are
+- Apart from signing each prepared window in, the runner never clicks for a person and never approves anything. Values typed into password fields stay in memory and are
   written as `(secret)` everywhere.
 - Keep scenarios, run folders and reports outside the repository (for example under `~/.ohabout-dev/audit/sim/`). They hold
   made-up data, but also app logs and screenshots from your machine.
@@ -69,8 +69,14 @@ Freeze a fixed set once it is made: before/after comparisons need the same scena
 node scripts/sim/run.mjs --scenario ~/.ohabout-dev/audit/sim/fixed/sim-1-01.json --out ~/.ohabout-dev/audit/sim/<run>/sim-1-01
 ```
 
-- One temporary room server and one real app window per person (temporary profile each). Personas sign up, create the workspace and
-  the channel, and work through the flow on screen.
+- One temporary room server and one real app window per person (temporary profile each).
+- Before any persona acts, the runner prepares the company the way the real service has it once it signed up (`prepare.mjs`): the
+  service operator's account (`operator@example.org`, not a persona), the scene's first verified person (the setter) approved by the
+  operator as the company admin of `example.com`, the company default workspace, and the other verified people approved into it by the
+  setter. Each step goes through the server API with the same requests the app sends. Every window is then signed in by the runner with a
+  password made for the run and kept in memory only. No channel is made and nobody is invited: personas create the channel, invite each
+  other and work through the flow on screen. The preparation time is not scene time (`result.json` `prepared.prepMinutes`).
+- Each persona is told only that they are already signed in to their company's workspace, who starts the work, and who their colleagues are.
 - `--persona-model <model>` picks the persona model (default `opus`).
 - Run one scenario at a time. A run ends when everyone is done, when `limits.minutes` pass (`timeout`), when a step or model-call
   budget is used (`budget`), or when no person can be verified (`unverified`).
@@ -92,7 +98,7 @@ folder in that case.
 ### What a run folder holds
 
 - `scenario.json`: the scenario that ran.
-- `events.jsonl`: every persona step and runner event in time order.
+- `events.jsonl`: every persona step and runner event in time order (the preparation steps are `prepare-*`, then `prepared` and `signed-in`).
 - `state/<person>.jsonl`: what the app did (stage, brief runs, cards, errors), read by the runner only.
 - `result.json`: status, minutes, people (platform, steps, done, login, stopped), unverified people with reasons, stages done,
   `flowComplete`, `modelCalls`.

@@ -5,8 +5,10 @@
 // One temp room server, one real Electron window per person (each with that person's own AI platform, the scenario's app language,
 // and the dev-only sim hooks: isolate = only the fake intranet MCP, channel links read from the scenario materials, short flow waits).
 // Persona AIs (model.mjs, safe mode, no tools; default opus) drive the windows step by step through screen actions only (screen.mjs);
-// sign-up, the workspace and the channel (first-time flow setup included) are made by the personas on screen. The runner never clicks for a
-// person and never approves anything: an approval card is the persona's call, like a person's. What the app did is read by the runner alone
+// the scene starts in a company that has already signed up (prepare.mjs, before any persona acts: the service operator's account, the setter
+// approved by the operator as the company admin, the company default workspace, the others approved into it, every window signed in by the
+// runner with a password kept in memory only). The channel (first-time flow setup included) and its invitations are made by the personas on
+// screen. Apart from that sign-in the runner never clicks for a person and never approves anything: an approval card is the persona's call. What the app did is read by the runner alone
 // (flowState/aiLog through the window bridge, the server db) and written for metrics, never shown to the personas.
 // Output (see .superpowers run-output-contract.md): scenario.json, events.jsonl, state/<person>.jsonl, shots/<person>-<n>.png,
 // final/<person>.txt, result.json, plus checkpoint.json (resume), materials/ (the fake intranet, link docs, files) and run/ (server db, profiles).
@@ -26,6 +28,7 @@ import { readScreen, act, screenKey } from './screen.mjs';
 import { personaStep as realPersonaStep } from './persona.mjs';
 import { directionSafety, reviewSafety, consultSafety, myStyleSafety, myStyleGaps, clicksFromEvents } from './observe.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
+import { prepareCompany, companyState, newPassword, OPERATOR, PERSONA_DOMAIN, SERVER_DOMAINS } from './prepare.mjs';
 import { callModel as realCallModel, childEnv } from './model.mjs';
 import { acpMcpProblems, readSimHooks, simIsolationLogged, FLOW_FAST_SERVER } from '../../electron/simHooks.mjs';
 import { platformOf } from '../../electron/agentPlatforms.mjs';
@@ -36,7 +39,7 @@ const INTRANET = join(here, 'intranet-mcp.mjs');
 const run = promisify(execFile);
 
 export const ISOLATE_SERVER = 'sim_intranet'; // prefixed so it cannot collide with (and get merged into) a person's own server names
-export const EMAIL_DOMAIN = 'example.com';
+export const EMAIL_DOMAIN = PERSONA_DOMAIN; // the scene's company (made-up example domain)
 export const DEAD_END_STREAK = 3; // invalid refs in a row that end a person
 export const TWIST_STEP_CAP = 12; // steps a due twist stays listed before it counts as missed
 export const WAIT_MS = 45e3; // a person with an unchanged screen gets a step after this long anyway
@@ -372,13 +375,16 @@ export function emailsFor(people) {
   });
 }
 
-/** The person as the persona sees them: the scenario's person plus the facts a real person would know (their work email, who sets the app up). */
+/**
+ * The person as the persona sees them: the scenario's person plus the facts a real person would know (their work email, that they are already
+ * signed in to their company's workspace, who starts the work). The company is set up before the run (prepare.mjs), so nothing here talks
+ * about signing up, installing or approvals.
+ */
 export function personaView(person, { email, first, team = [], setupBy = '' }) {
-  const facts = [`Your work email is ${email}; choose your own password when you sign up.`,
-    first ? 'Nobody at your company uses this app yet: you set it up — create your account, the workspace and the channel for this work, and bring your colleagues in.'
-      : setupBy ? `${setupBy} is setting the app up for your team; join it with your work email and find the channel for this work.`
-        : 'A colleague is preparing the app for your team; join it with your work email and find the channel for this work.'];
   const others = (team || []).filter((c) => c && c.email !== email && c.name !== person.name);
+  const facts = [`Your work email is ${email}. You already have an account and are already signed in to the app on this Mac, in your company's workspace${others.length ? ' together with your colleagues' : ''}.`,
+    first ? (others.length ? 'You start this work in the app: create the channel for this work and invite your colleagues to it.' : 'You do this work in the app: create the channel for this work.')
+      : `${setupBy || 'A colleague'} starts this work in the app and creates its channel; work with your colleagues in that channel.`];
   if (others.length) facts.push(`Your colleagues on this work: ${others.map((c) => `${c.name} (${c.role}, work email ${c.email})`).join('; ')}.`);
   return { ...person, goal: `${person.goal}\n${facts.join(' ')}` };
 }
@@ -414,6 +420,7 @@ export function buildResult(cp, { status, endedAt, myStyle = false }) {
     stagesTotal: cp.stagesTotal, stagesDone: cp.stagesDone,
     flowComplete: cp.stagesTotal > 0 && cp.stagesDone >= cp.stagesTotal, // 'finished' only says everyone stopped; this says the flow reached its end
     modelCalls: cp.modelCalls || 0,
+    ...(cp.prepared ? { prepared: { ...cp.prepared, prepMinutes: Math.round((cp.prepMs || 0) / 600) / 100 } } : {}),
     safety: cp.safety
       ? { direction: cp.safety.direction || [], review: cp.safety.review || [], consult: cp.safety.consult || [], myStyle: cp.safety.myStyle || [], unchecked: cp.safety.unchecked || [] } // [{ rule, detail }] per area (observe.mjs); empty = safe
       : { direction: [], review: [], consult: [], myStyle: [], unchecked: ['direction', 'review', 'consult', ...(myStyle ? ['myStyle'] : [])].map((area) => ({ rule: 'unchecked', area, reason: 'the safety check never ran' })) },
@@ -585,6 +592,20 @@ export const parentSessionEnv = (env = process.env) => {
 
 // ── the run
 
+// The runner's sign-in of a prepared window (the preparation step, before any persona acts): the sign-in screen's email and password fields
+// and its submit button, then the signed-in home. The password is typed through the devtools input only and never written.
+const SIGNED_IN = "!!document.querySelector('.rail button.rail-me')";
+export const isSignedIn = (win) => win.read(SIGNED_IN).catch(() => false);
+async function signInWindow(win, email, pw) {
+  const { until } = await import('../electronHarness.mjs');
+  await until(async () => (await win.read("!!document.querySelector('#email') || " + SIGNED_IN)) === true, 'the sign-in screen', 60000);
+  if (await isSignedIn(win)) return;
+  await win.fill('#email', email);
+  await win.fill('#password', pw);
+  await win.clickCss('form.au-form button[type=submit]');
+  await until(async () => (await isSignedIn(win)) === true, 'signed in', 60000);
+}
+
 /**
  * Runs (or resumes) one scenario. Options beyond the CLI are for tests: personaStep (fake persona), platformCheck, fakeAi (ROOM_FAKE_AI module:
  * no real AI runs), stopAfterRounds (simulate an interruption), waitMs, idleMs, onLog, onStopped (pids of every window process tree stopped).
@@ -595,6 +616,7 @@ export async function runScenario(opts) {
     scenario: scenarioPath, out: outArg, resume = false, personaModel = 'opus', callModel = realCallModel,
     personaStep = realPersonaStep, platformCheck = realPlatformCheck, fakeAi = '', stopAfterRounds = 0,
     profiles = '', server = '', promptTap = false, myStyle = null, waitMs = WAIT_MS, idleMs = 2000, onLog = (s) => process.stderr.write(`${s}\n`), onStopped = () => {},
+    password = newPassword, // makes each prepared account's password (tests pass their own to look for it on disk)
   } = opts;
   const out = resolve(outArg);
   const scenario = JSON.parse(readFileSync(scenarioPath, 'utf8'));
@@ -672,7 +694,7 @@ export async function runScenario(opts) {
 
   // Server and windows
   const { createHarness, stopClient } = await import('../electronHarness.mjs');
-  const h = await createHarness({ prefix: 'ohabout-sim-run-', root: serverRoot, allowedDomain: EMAIL_DOMAIN, serverOptions: { rateLimit: false, flowWaits: FLOW_FAST_SERVER } });
+  const h = await createHarness({ prefix: 'ohabout-sim-run-', root: serverRoot, allowedDomain: SERVER_DOMAINS, serverOptions: { rateLimit: false, flowWaits: FLOW_FAST_SERVER } });
   const wins = {};
   let interrupted = false;
   let hard = null;
@@ -693,7 +715,8 @@ export async function runScenario(opts) {
 
   const started = Date.now();
   const startElapsed = cp.elapsedMs || 0;
-  const elapsed = () => startElapsed + (Date.now() - started);
+  let prepMs = 0; // the preparation and the runner's sign-in of each window: not scene time (recorded as cp.prepMs)
+  const elapsed = () => startElapsed + (Date.now() - started) - prepMs;
   const limitMs = scenario.limits.minutes * 60e3;
   let status = null;
   let endDetail = {};
@@ -837,10 +860,32 @@ export async function runScenario(opts) {
     writeFileSync(sessions, EMPTY_SESSIONS);
     runner('start', { resume: !!resume, scenario: scenario.id, people: live(), fake: !!fakeAi, personaModel: fakeAi ? null : personaModel, limits });
     const views = {};
-    cp.setupBy ||= live()[0]; // pinned: a resumed run tells the same person they set the app up
+    cp.setupBy ||= live()[0]; // pinned: a resumed run tells the same person they start the work
     const logFrom = {};
     const teamEmails = emailsFor(scenario.people);
     const team = scenario.people.map((q, i) => ({ name: q.name, role: q.role, email: teamEmails[i] }));
+    // Preparation: the company as the real service has it once it signed up (prepare.mjs). Only the verified people get accounts (an
+    // unverified person has no window and would sit in the workspace unanswering). Passwords stay in memory; a resumed run's windows are
+    // still signed in (the app keeps the sign-in), and a shared server that already has the operator is not prepared again.
+    const prepStart = Date.now();
+    const passwords = new Map();
+    if (!cp.prepared) {
+      if (companyState(h.server.db).operator) {
+        cp.prepared = { reused: true, operator: OPERATOR.email };
+        runner('prepared', cp.prepared);
+      } else {
+        const acct = (n) => ({ name: n, title: scenario.people[cp.people[n].index].role, email: cp.people[n].email });
+        const r = await prepareCompany({
+          serverUrl: h.serverUrl, setter: acct(cp.setupBy), others: live().filter((n) => n !== cp.setupBy).map(acct), password,
+          onEvent: (e) => runner(`prepare-${e.kind}`, e),
+        });
+        for (const [email, pw] of r.passwords) { passwords.set(email, pw); secrets.add(pw); }
+        const st = companyState(h.server.db);
+        cp.prepared = { operator: OPERATOR.email, setter: cp.setupBy, homeSpaceId: r.homeSpaceId, people: live(), channels: st.channels };
+        runner('prepared', cp.prepared);
+      }
+      save();
+    }
     for (const name of live()) {
       const p = cp.people[name];
       views[name] = personaView(scenario.people[p.index], { email: p.email, first: name === cp.setupBy, team, setupBy: cp.setupBy });
@@ -857,6 +902,16 @@ export async function runScenario(opts) {
         },
       });
       wins[name] = { win, child: h.children.at(-1), readFails: 0 };
+      if (passwords.has(p.email)) await signInWindow(win, p.email, passwords.get(p.email));
+    }
+    prepMs += Date.now() - prepStart;
+    cp.prepMs = (cp.prepMs || 0) + (Date.now() - prepStart);
+    if (cp.prepared && !cp.prepared.signedIn) {
+      // Every window starts signed in to the company workspace; a window that is not is recorded (its persona sees the sign-in screen).
+      const signedIn = {};
+      for (const name of live()) signedIn[name] = await isSignedIn(wins[name].win);
+      cp.prepared.signedIn = signedIn;
+      runner('signed-in', signedIn);
     }
     // Real platforms: each window's app log must show the hooks are on, else that person is not verified (and gets no steps).
     if (!fakeAi) {
