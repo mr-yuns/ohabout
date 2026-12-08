@@ -44,6 +44,8 @@ import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
+import { VIRTUAL_MIN, matchIds } from '../lib/virtualHistory.js';
+import VirtualRows from './VirtualRows.jsx';
 import Sources from './Sources.jsx';
 import { QuoteFold } from './Quotes.jsx';
 import { takePrefill } from '../lib/quoteFlow.js';
@@ -886,7 +888,8 @@ function modelDefaultEffort(models, id) {
 
 // 지난 기록 목록: 답 글이 쓰이는 동안(진행 묶음이 올 때마다)에는 이 목록을 통째로 건너뜁니다.
 // view: 끝난 차례를 보이는 방식(lib/aiView.js). 기록 줄에만 줍니다(지금 쓰는 중인 답은 보기 방식과 상관없이 같은 모양).
-const History = memo(function History({ entries, flags, view = 'compact', api, channel, folder, working, source, rewinds = null, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
+const NO_KEEP = new Set();
+const History = memo(function History({ entries, flags, view = 'compact', api, channel, folder, working, source, rewinds = null, onRewind, onToast, onFlowOpen, onEditMine, onRetry, scroll = null, keep = null, scopeKey = '' }) {
   const took = useMemo(() => entryTook(entries), [entries]);
   // "일하는 중"은 그 값을 쓰는 줄(조사 기록·오류·되돌리기·마지막 답)에만 넘깁니다(일을 시작·끝낼 때 400줄을 다시 그리지 않게).
   // 맡긴 일의 검토 카드(aitask)도 "일하는 중"을 봅니다: 받지 못하면 15초 뒤 하는 중인 일을 멈춤으로 보입니다(AiTaskCard 의 stale).
@@ -894,11 +897,13 @@ const History = memo(function History({ entries, flags, view = 'compact', api, c
   // AI 가 고치거나 만든 파일은 그 범위의 폴더(채널의 참고 폴더, 홈 세션의 폴더)에서 열어 봅니다: 여는 곳은 대화 칸 전체를 감싼 AgentFiles 가 줍니다
   // (지금 쓰는 중인 답에서도 열리게, 예전에는 지난 기록 안에서만 열렸음).
   // 말풍선 하나가 그려지지 않아도 그 말풍선만 바꾸고 나머지 기록은 그대로 보입니다.
+  const row = (e, i) => <div key={e.id} className="ai-entry-box" data-kind={e.type} data-eid={e.id}><ErrorBoundary where="ai-entry" resetKey={e.id}><AiEntry e={e} api={api} channel={channel} working={uses(e, i) ? working : false} source={source} took={took[i]} last={flags.flags[i].last}
+        unanswered={flags.flags[i].unanswered} lastMe={i === flags.lastMe} lastAi={i === flags.lastAi} onToast={onToast} onFlowOpen={onFlowOpen}
+        onEditMine={onEditMine} onRetry={onRetry} canRewind={!working && !!rewinds?.has(e.id)} onRewind={onRewind} /></ErrorBoundary></div>;
+  // 줄이 아주 많으면(VIRTUAL_MIN 초과) 보이는 줄만 그립니다(찾는 말이 든 줄·찾기로 가려는 줄은 늘 그림). 그 아래는 예전과 같이 전부.
   return (
     <PartsView.Provider value={view}>
-      {entries.map((e, i) => <div key={e.id} className="ai-entry-box" data-kind={e.type} data-eid={e.id}><ErrorBoundary where="ai-entry" resetKey={e.id}><AiEntry e={e} api={api} channel={channel} working={uses(e, i) ? working : false} source={source} took={took[i]} last={flags.flags[i].last}
-        unanswered={flags.flags[i].unanswered} lastMe={i === flags.lastMe} lastAi={i === flags.lastAi} onToast={onToast} onFlowOpen={onFlowOpen}
-        onEditMine={onEditMine} onRetry={onRetry} canRewind={!working && !!rewinds?.has(e.id)} onRewind={onRewind} /></ErrorBoundary></div>)}
+      {scroll && entries.length > VIRTUAL_MIN ? <VirtualRows entries={entries} row={row} keep={keep || NO_KEEP} scroll={scroll} scopeKey={scopeKey} /> : entries.map(row)}
     </PartsView.Provider>
   );
 });
@@ -1270,6 +1275,15 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   }, [jump?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // 찾는 말·기록·진행이 바뀌면 다시 찾습니다(찾는 말이 든 접힌 칸은 FindQuery 로 펼쳐진 뒤의 글자에서).
   const findQuery = find?.query || '';
+  // 긴 기록은 보이는 줄만 그립니다(components/VirtualRows.jsx): 찾는 말이 든 줄과 찾기로 가려는 줄은 화면 밖이어도 그려서, 찾기가 접힌 칸·먼 줄까지 그대로 맞습니다.
+  const virtualScroll = useMemo(() => ({ list, stick, sync: follow.sync }), [follow.sync]);
+  const findTarget = find?.target || '';
+  const keepRows = useMemo(() => {
+    if (entries.length <= VIRTUAL_MIN) return null;
+    const ids = matchIds(entries, findQuery);
+    if (findTarget) ids.add(findTarget);
+    return ids;
+  }, [entries, findQuery, findTarget]);
   useEffect(() => {
     if (!focused || !find) return undefined;
     const raf = requestAnimationFrame(() => {
@@ -1701,7 +1715,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             {/* 홈: 지난 대화가 더 있으면 맨 위에서 더 읽습니다(위로 올리면 저절로, 단추로도). */}
             {older?.more && <div className="ai-older"><BusyButton className="btn sm text" busy={older.loading} busyText={t('report.history.loading')} onClick={loadOlder}>{t('ai.chat.older')}</BusyButton></div>}
             {blank && (loaded ? empty : skelShown && <MessageSkeleton className="ai-skel" widths={[64, 40, 82]} />)}
-            <History entries={entries} flags={flags} view={view} api={api} channel={channel} folder={folder} working={working} source={source} onToast={onToast} onFlowOpen={channel?.flow ? flowOpen : undefined}
+            <History entries={entries} flags={flags} view={view} api={api} channel={channel} folder={folder} working={working} source={source} onToast={onToast} scroll={virtualScroll} keep={keepRows} scopeKey={scopeKey} onFlowOpen={channel?.flow ? flowOpen : undefined}
               onEditMine={ready ? editMine : undefined} onRetry={ready && lastMeEntry?.text && !lastMeEntry.handoff ? retry : undefined} rewinds={ready && api.rewind && !acp && !streaming ? rewinds : null} onRewind={askRewind} />
             {/* 지금 쓰는 중인 답: 끝나면 같은 자리에서 기록 줄로 바뀌고, 모양은 그대로입니다. */}
             {streaming && (
