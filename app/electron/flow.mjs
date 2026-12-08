@@ -384,6 +384,9 @@ export function planGrounds(brief, room, sourceTexts = []) {
       // 원문에 그대로 있는 인용(진짜 "..." 포함)은 통째로 먼저 대조합니다. 실패했고 말줄임이 있을 때만 조각별 순서 대조(조각마다 6자 이상)로 넘어갑니다.
       const elided = /\.{3,}/u.test(quote);
       const parts = quote.split(/\.{3,}/u).map(part => part.trim()).filter(Boolean);
+      // 조각으로만 맞는 인용은 한 절 안에 통째로 들어 있지 않으므로, 완료·제외 조건 절을 조각마다 따로 걸러냅니다.
+      if (elided && ![guide, ...sources.map(source => source.text), ...(room.conditionAnswers || []).map(item => normalize(item.answer))].some(text => text.includes(quote))
+        && parts.some(part => conditionOnly(part) || (() => { const held = clauses.filter(line => line.includes(part)); return held.length && held.every(conditionOnly); })())) return null;
       const inOrder = haystack => {
         if (haystack.includes(quote)) return true;
         if (!elided || !parts.length || parts.some(part => part.length < 6)) return false;

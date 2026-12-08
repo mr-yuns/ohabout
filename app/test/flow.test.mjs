@@ -754,3 +754,12 @@ test('원문에 그대로 있는 말줄임표 인용은 통째로 대조해 근�
   const doc = { url: 'https://a.example.test', text, fromTool: true, followed: true };
   assert.equal(planGrounds('[빈칸]\n- 로딩 | 원문: "버튼을 누르면 로딩 중... 문구를 보인다."', { link: '', aiGuide: '' }, [doc])[0].sourceUrl, doc.url);
 });
+
+test('말줄임 인용의 조각이 완료·제외 조건 절에서 왔으면 새 작업 근거로 쓰지 않는다', () => {
+  const guide = '- [x] 로그인 화면 구현. 다음 작업은 결제 연동.';
+  assert.deepEqual(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현 ... 결제 연동"', { link: '', aiGuide: guide }), []);
+  const long = '- [x] 로그인 화면 구현을 마쳤다. 다음 작업은 결제 연동 화면을 만드는 것이다.';
+  assert.deepEqual(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현을 마쳤다 ... 결제 연동 화면을 만드는 것이다"', { link: '', aiGuide: long }), []);
+  const open = '로그인 화면 구현을 시작한다. 다음 작업은 결제 연동 화면을 만드는 것이다.';
+  assert.equal(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현을 시작한다 ... 결제 연동 화면을 만드는 것이다"', { link: '', aiGuide: open }).length, 1);
+});
