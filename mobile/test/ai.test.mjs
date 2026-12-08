@@ -928,3 +928,10 @@ test('마지막 답에는 [복사] 줄이 보이고 지난 답은 길게 눌러 
     } finally { core.setLocale('ko'); }
   });
 });
+
+test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추는 겉모습 그대로 누르는 자리만 44px(최종 검토 S14)', () => {
+  const css = readFileSync(fileURLToPath(new URL('../src/mobile.css', import.meta.url)), 'utf8');
+  assert.match(css, /\.ai-step-head \{[^}]*min-height: var\(--tap\);/);
+  assert.match(css, /\.ai-wait-row \{[^}]*min-height: var\(--tap\);/);
+  assert.match(css, /\.ai-dock-step::before \{ content: ''; position: absolute; inset: calc\(\(2rem - var\(--tap\)\) \/ 2\); \}/);
+});
