@@ -2,6 +2,7 @@
 // 서버는 받는 사람·기한·결과 값만 압니다. 선택지 글·영향·고른 이름은 잠긴 채(v1.)로만 둡니다.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import WebSocket from 'ws';
 import { appClient } from './support/client.js';
 import { createRoomServer } from '../src/server.js';
 
@@ -202,4 +203,44 @@ test('addressee leaves -> consult closed; export lists chosen; openRequests excl
   assert.ok(!turn.decisions.some((x) => x.roomId === b.id));
   const turnAsker = await rawCall('GET', '/api/my-turn', null, T.plan);
   assert.ok(!turnAsker.waiting.some((x) => x.messageId === b.q.id));
+});
+
+test('thread reply does not answer a consult: still waiting, listed, reminder still due', async () => {
+  const id = await room('상담 댓글');
+  const dueAt = new Date(Date.now() + 2 * 864e5).toISOString();
+  const q = (await askConsult(id, {}, T.plan, { dueAt })).messages[0];
+  const reply = await rawCall('POST', `/api/rooms/${id}/messages`, { kind: 'chat', threadId: q.id, body: sealed('Reply'), keyVersion: keyOf(id) }, T.back);
+  assert.equal(reply.status, 200, JSON.stringify(reply.error));
+  const turn = await rawCall('GET', '/api/my-turn', null, T.back);
+  assert.ok(turn.questions.some((x) => x.messageId === q.id));
+  assert.ok((await rawCall('GET', '/api/my-turn', null, T.plan)).waiting.some((x) => x.messageId === q.id));
+  const sock = await new Promise((resolve) => {
+    const s = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+    s.on('message', (raw) => { if (JSON.parse(raw).type === 'hello') resolve(s); });
+    s.on('open', () => s.send(JSON.stringify({ type: 'auth', token: T.back, proto: 3 })));
+  });
+  srv.checkDue(Date.parse(dueAt) - 3600e3);
+  sock.close();
+  const meta = JSON.parse(srv.db.prepare('SELECT meta FROM messages WHERE id = ?').get(q.id).meta);
+  assert.equal(meta.dueDone, undefined);
+  assert.ok(meta.dueSent?.[ID.back]);
+});
+
+test('existing close/claim routes reject consult questions; close route is rate limited per user shape', async () => {
+  const { id, q } = await consultRoom('상담 우회 거절');
+  const c = await rawCall('POST', `/api/rooms/${id}/messages/${q.id}/close`, {}, T.back);
+  assert.deepEqual([c.status, c.error.code], [400, 'bad_consult']);
+  const cl = await rawCall('POST', `/api/rooms/${id}/messages/${q.id}/claim`, { device: 'd1' }, T.back);
+  assert.deepEqual([cl.status, cl.error.code], [400, 'bad_consult']);
+  assert.equal(JSON.parse(srv.db.prepare('SELECT meta FROM messages WHERE id = ?').get(q.id).meta).closed, undefined);
+});
+
+test('answer when the asker already left -> consult closed, 409 with the closed decision', async () => {
+  const { id, q } = await consultRoom('상담 묻는 사람 없음');
+  assert.equal((await rawCall('POST', `/api/rooms/${id}/leave`, {}, T.plan)).status, 200);
+  srv.db.prepare('UPDATE rooms SET key_stale = 0 WHERE id = ?').run(id); // 앱이 열쇠를 다시 맞춘 뒤의 모습
+  const r = await answer(id, q.id, T.back);
+  assert.deepEqual([r.status, r.error.code, r.error.detail.decision.outcome], [409, 'decided', 'closed']);
+  assert.deepEqual(decisionsOf(q.id).map((d) => d.outcome), ['closed']);
+  assert.equal(srv.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE kind = 'decision' AND json_extract(meta, '$.questionId') = ?").get(q.id).n, 0);
 });

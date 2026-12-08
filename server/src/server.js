@@ -620,8 +620,8 @@ const PENDING_FOR_ME = `(m.target_user_id = $me OR EXISTS (SELECT 1 FROM json_ea
         AND NOT (json_extract(m.meta, '$.consult') IS NOT NULL AND EXISTS (SELECT 1 FROM messages rq JOIN decisions cd ON cd.request_id = rq.id
           WHERE rq.room_id = m.room_id AND rq.kind = 'decision_request' AND json_extract(rq.meta, '$.questionId') = m.id AND cd.outcome != 'superseded'))
         AND NOT EXISTS (SELECT 1 FROM messages d WHERE d.parent_id = m.id AND d.kind = 'ai_draft' AND d.deleted = 0 AND d.author_id = $me)
-        AND NOT EXISTS (SELECT 1 FROM messages c WHERE c.room_id = m.room_id AND c.author_id = $me AND c.kind = 'chat' AND c.deleted = 0
-                        AND (json_extract(c.meta, '$.replyTo') = m.id OR c.thread_id = m.id))`;
+        AND (json_extract(m.meta, '$.consult') IS NOT NULL OR NOT EXISTS (SELECT 1 FROM messages c WHERE c.room_id = m.room_id AND c.author_id = $me AND c.kind = 'chat' AND c.deleted = 0
+                        AND (json_extract(c.meta, '$.replyTo') = m.id OR c.thread_id = m.id)))`;
 // 내가 지금 볼 수 있고 참여 중인, 보관되지 않은 방의 글만 고르는 이음(글은 m).
 // 방에 들어오기 전의 글(me.from_id 까지)은 고르지 않습니다.
 const MY_ROOMS = `JOIN rooms r ON r.id = m.room_id JOIN spaces s ON s.id = r.space_id
@@ -4609,6 +4609,11 @@ export function createRoomServer({
     const sealedRequest = sealedValue(requestBody, SEALED_SMALL_MAX);
     const sealed = sealedValue(body, files.length ? SEALED_MAX : SEALED_SMALL_MAX);
     const version = currentKey(roomId, keyVersion);
+    // 묻는 사람이 이미 방을 나갔으면 답을 보내지 않고 상담을 닫습니다(나간 사람에게 판정 글이 가지 않게). 닫힘은 남기고 답에는 409 로 알립니다.
+    if (!memberIds(roomId).has(question.author_id)) {
+      const requestId = closeConsult(roomId, question, meta, { actor: user, role: me.role, requestBody: sealedRequest, keyVersion: version });
+      return { failed: new HttpError(409, 'decided', 'errors.decided_3', { decision: decisionOut(q.decisionByRequest.get(requestId), user.id) }) };
+    }
     const reqMeta = { questionId: question.id, questionRev: question.body_rev || 0, consult: true, askerId: question.author_id, askerIsAi: !!question.author_is_ai,
       askerRole: question.author_role, decisionKind: meta.decisionKind || 'tech', ...(meta.dueAt ? { dueAt: meta.dueAt } : {}) };
     const rq = q.insertMessage.run(roomId, 'decision_request', user.id, 0, me.role, user.id, question.id, sealedRequest, version, JSON.stringify(reqMeta), now(), null);
@@ -4628,6 +4633,7 @@ export function createRoomServer({
   }
   function closeConsultRoute(roomId, user, questionId, { requestBody, keyVersion, expectedRev }) {
     const me = requireMember(roomId, user.id);
+    hit(`consult:${user.id}`, 30, 'errors.too_fast_17');
     const { question, meta } = consultOf(roomId, user, questionId);
     if (question.author_id !== user.id) throw new HttpError(403, 'consult_not_asker', 'errors.consult_not_asker');
     const done = q.consultDecision.get(roomId, question.id);
@@ -4666,7 +4672,12 @@ export function createRoomServer({
   function targetState(question, meta, userId) {
     if (!memberIds(question.room_id).has(userId)) return 'gone';
     // 상담 요청은 AI 답 없이 받은 사람이 고르면 끝납니다.
-    if (meta.consult && q.consultDecision.get(question.room_id, question.id)) return 'answered';
+    // 스레드 댓글·답장은 상담 요청의 답이 아닙니다: 상태는 상담 판정(고름·닫힘)과 닫힘 표시에서만 옵니다.
+    if (meta.consult) {
+      const done = q.consultDecision.get(question.room_id, question.id);
+      if (done) return done.outcome === 'closed' ? 'closed' : 'answered';
+      return meta.closed ? 'closed' : 'waiting';
+    }
     if (q.hasAnswerBy.get({ $room: question.room_id, $target: userId, $question: question.id })) {
       const request = meta.needsDecision && q.openRequestsForQuestion.all(question.room_id, question.id, userId)[0];
       if (!request) return 'answered';
@@ -7734,6 +7745,8 @@ export function createRoomServer({
       const m = q.message.get(Number(mid));
       if (!m || m.room_id !== roomId || m.kind !== 'question') throw new HttpError(404, 'no_message', 'errors.no_message_3');
       const meta = JSON.parse(m.meta || '{}');
+      // 상담 요청은 받은 사람의 답(consults/answer)이나 묻는 사람의 닫기(consults/close)로만 끝납니다.
+      if (meta.consult) throw new HttpError(400, 'bad_consult', 'errors.bad_consult');
       if (!targetIdsOf(m, meta).includes(user.id)) throw new HttpError(403, 'not_target', 'errors.not_target');
       checkQuestionRevision(m, b.expectedQuestionRev);
       // 여러 명에게 한 질문은 닫은 사람만 적어 둡니다(다른 사람의 AI 는 계속 답할 수 있게).
@@ -7753,6 +7766,7 @@ export function createRoomServer({
       const m = q.message.get(Number(mid));
       if (!m || m.room_id !== roomId || m.kind !== 'question') throw new HttpError(404, 'no_message', 'errors.no_message_3');
       const meta = JSON.parse(m.meta || '{}');
+      if (meta.consult) throw new HttpError(400, 'bad_consult', 'errors.bad_consult'); // 상담 요청에는 AI 조사를 시작하지 않습니다.
       if (!targetIdsOf(m, meta).includes(user.id)) throw new HttpError(403, 'not_target', 'errors.not_target');
       const device = clean(b.device, 60);
       if (!device) throw new HttpError(400, 'bad_device', 'errors.bad_device');
@@ -8028,7 +8042,12 @@ export function createRoomServer({
     R('PATCH', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), b))),
     R('DELETE', '/api/rooms/(\\d+)/messages/(\\d+)', T((req, b, [id, mid]) => editMessage(Number(id), auth(req), Number(mid), { remove: true }))),
     R('POST', '/api/rooms/(\\d+)/decisions', T((req, b, [id]) => decide(Number(id), auth(req), b))),
-    R('POST', '/api/rooms/(\\d+)/consults/(\\d+)/answer', T((req, b, [id, qid]) => answerConsult(Number(id), auth(req), Number(qid), b || {}))),
+    R('POST', '/api/rooms/(\\d+)/consults/(\\d+)/answer', (req, b, [id, qid]) => {
+      // 묻는 사람이 없어 상담을 닫은 경우는 닫힘을 저장한 뒤에 오류를 돌려줍니다(트랜잭션을 되돌리지 않음).
+      const out = tx(() => answerConsult(Number(id), auth(req), Number(qid), b || {}));
+      if (out.failed) throw out.failed;
+      return out;
+    }),
     R('POST', '/api/rooms/(\\d+)/consults/(\\d+)/close', T((req, b, [id, qid]) => closeConsultRoute(Number(id), auth(req), Number(qid), b || {}))),
     R('POST', '/api/rooms/(\\d+)/artifacts', (req, b, [id]) => {
       const user = auth(req);
