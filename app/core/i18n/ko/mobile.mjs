@@ -689,7 +689,6 @@ export default {
     connEditMac: '바꾸기는 Mac에서',
     forgotInstall: '{account} 설치를 이 목록에서 뺐어요.',
     dropped: '{label} 연결을 끊었어요. 이 연결을 쓰던 트리거는 멈췄어요.',
-    ghApp: (p) => `${p.account} 앱 · 설치 ${p.n}곳`,
     noMine: '아직 이은 연결이 없어요. 연결은 Mac의 설정 › 연결에서 이어요.',
     noIdentities: '이은 외부 계정이 없어요.',
     connMacNote: '연결 만들기·외부 계정 잇기는 Mac에서 해요.',

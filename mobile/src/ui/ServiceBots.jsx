@@ -1018,6 +1018,7 @@ export function AgentConnections({ room }) {
           <span className={`svc-chip ${r.tone === 'ok' ? 'ok' : 'warn'}`}>{r.label}</span>
         </div>
       ))}
+      {sid && !off && !rows && !failed ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
       {rows && !rows.length ? <p className="svc-calm">{t('mobile.svc.agentsNone')}</p> : null}
       {!sid || off ? <p className="svc-calm">{t('mobile.svc.agentsNoMac')}</p> : null}
       {failed ? <p className="svc-calm">{t('mobile.svc.agentsFailed')}</p> : null}
@@ -1025,7 +1026,8 @@ export function AgentConnections({ room }) {
   );
 }
 
-export function ConnectionsPage({ room, toast, onBack }) {
+/** svcOn: 서버가 서비스 봇 외부 연결을 켰는지(features.svcBotConnectors). 꺼져 있으면 서비스 연결 묶음은 없고 에이전트 연결만 보여요. */
+export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
   const { t } = useT();
   const [data, setData] = useState(null);
   const [gh, setGh] = useState(null); // GitHub 앱 연결(PR 9): 내 설치·승인 대기·앱 설치 수
@@ -1045,11 +1047,12 @@ export function ConnectionsPage({ room, toast, onBack }) {
   };
   const forget = async (i) => { await room.api('DELETE', `/api/svc-connect/github/installs/${i.installationId}`); haptic('ok'); toast?.(t('mobile.svc.forgotInstall', { account: i.account })); setInst(null); await load(); };
   useEffect(() => {
+    if (!svcOn) return undefined;
     void load();
     const on = (msg) => { if (msg?.type === 'svc.connections' || msg?.type === 'svc.changed') void load(); };
     room.on?.('event', on);
     return () => room.off?.('event', on);
-  }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [room, svcOn]); // eslint-disable-line react-hooks/exhaustive-deps
   // Slack [토큰 잊기](7.8 보기·[끊기]·[잊기]): 구성 토큰만 지우고 이미 만든 봇 앱은 그대로
   const forgetSlack = async (c) => { await room.api('POST', `/api/svc-connect/slack/${c.id}/forget`, {}); haptic('ok'); toast?.(t('bots.svcSl.forgot')); setOpen(null); await load(); };
   const drop = async (c) => { await room.api('DELETE', `/api/svc-connect/connections/${c.id}`); haptic('ok'); toast?.(t('mobile.svc.dropped', { label: c.providerLabel })); setOpen(null); await load(); };
@@ -1060,9 +1063,9 @@ export function ConnectionsPage({ room, toast, onBack }) {
       <Header title={t('settings.nav.connections')} onBack={onBack} />
       <div className="scroll grouped svc-conn-page">
         {room.remote ? <AgentConnections room={room} /> : null}
-        {error ? <p className="inline-error" role="alert">{error}</p> : null}
-        {!data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
-        {data ? (
+        {svcOn && error ? <p className="inline-error" role="alert">{error}</p> : null}
+        {svcOn && !data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
+        {svcOn && data ? (
           <>
             <section className="svc-sec">
               <h2 className="svc-sec-h">{t('settings.connections.mine')}</h2>

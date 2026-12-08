@@ -689,7 +689,6 @@ export default {
     connEditMac: 'Change on the Mac',
     forgotInstall: 'Removed the {account} installation from this list.',
     dropped: 'Disconnected {label}. Triggers that used it were paused.',
-    ghApp: (p, h) => `${p.account} app · ${h.plural(p.n, { one: '# installation', other: '# installations' })}`,
     noMine: 'No connections yet. Connect from Mac Settings › Connections.',
     noIdentities: 'No linked external accounts.',
     connMacNote: 'Creating connections and linking external accounts is done on the Mac.',
