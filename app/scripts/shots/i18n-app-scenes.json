@@ -1764,6 +1764,106 @@
 ]
 },
 {
+"name": "agents.usage",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 3
+},
+{
+"wait": 700
+},
+{
+"wait": 2000
+},
+{
+"eval": "[...document.querySelectorAll('.solo-row')].find((r)=>/롤백|rollback/i.test(r.textContent))?.click()"
+},
+{
+"wait": 1500
+},
+{
+"clickCss": ".ctx-ring"
+},
+{
+"wait": 600
+}
+]
+},
+{
+"name": "agents.limits",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 3
+},
+{
+"wait": 700
+},
+{
+"wait": 2000
+},
+{
+"clickCss": ".agent-limits"
+},
+{
+"wait": 800
+}
+]
+},
+{
 "name": "svcbots.home",
 "size": [
 960,

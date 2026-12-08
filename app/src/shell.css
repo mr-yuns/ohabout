@@ -138,6 +138,15 @@
 }
 .side-foot:hover { background: var(--surface); border-color: var(--line-strong); }
 .side-foot-icons { display: inline-flex; flex: none; }
+/* 에이전트 탭의 사용 한도 한 줄(연결 카드 바로 위, AgentLimits.jsx): 늘 한 줄, 넘치는 요약은 말줄임. 경고 기준 이상이면 주의 색 */
+.agent-limits { flex: none; display: flex; align-items: center; gap: 6px; margin: 6px 8px 0; padding: 5px 10px; min-width: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--sub); font-size: var(--fs-xs); text-align: left; }
+.agent-limits:hover { background: color-mix(in srgb, var(--surface) 62%, transparent); color: var(--ink); }
+.agent-limits > svg { flex: none; }
+.agent-limits-title { flex: none; font-weight: 600; }
+.agent-limits-worst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.agent-limits.warn .agent-limits-worst { color: var(--warn-ink); }
+.agent-limits.danger .agent-limits-worst { color: var(--danger-ink); }
+.agent-limits-menu .ctx-menu-line.limit.warn { color: var(--warn-ink); }
 .side-foot-icons > * { margin-left: -4px; box-shadow: 0 0 0 1.5px var(--tray); border-radius: var(--r-sm); }
 .side-foot-icons > :first-child { margin-left: 0; }
 /* 실제 로고 넷이 글을 밀어 '에이전트 5개 …'로 잘리지 않게 작은 동그라미 20px 로 겹쳐 둡니다(글 폭 확보). */
