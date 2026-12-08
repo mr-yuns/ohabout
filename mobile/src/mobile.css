@@ -760,6 +760,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-step-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink-2); } /* 요약이 길면 말줄임(대상이 먼저 줄어듦) */
 .ai-step-target { flex: 1; min-width: 0; color: var(--sub); font-family: var(--mono); font-size: .92em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ai-step.open .ai-step-head { align-items: flex-start; }
+.ai-step-target.plain { font-family: inherit; font-size: inherit; } /* 생각 제목은 글이라 고정폭 글꼴이 아님(한글 띄어쓰기가 넓게 벌어졌음) */
 .ai-step.open .ai-step-label { white-space: normal; }
 .ai-step.open .ai-step-target { white-space: normal; overflow-wrap: anywhere; } /* 누르면 길게 잘린 대상이 모두 보임 */
 .ai-step-state { flex: none; color: var(--sub); font-variant-numeric: tabular-nums; }

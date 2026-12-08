@@ -785,7 +785,8 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
     assert.match(steps, /파일 읽기<\/span><span class="ai-step-target">r1\.js/);
     assert.match(steps, /명령 실행<\/span><span class="ai-step-target">npm test<\/span><span class="ai-step-state error">종료 1 · 3\.2초<\/span><span class="ai-step-state error">실패/);
     assert.match(steps, /ai-step-target">src\/cart\.js<\/span><span class="ai-diff-n"><span class="add">\+8<\/span> <span class="del">−2<\/span>/)
-    assert.match(steps, /생각함 · 4초<\/span><span class="ai-step-target">실패 원인 찾기/);
+    assert.match(steps, /생각함 · 4초<\/span><span class="ai-step-target plain">실패 원인 찾기<\/span>/, '생각 제목은 쪼개지 않은 한 덩어리 글(고정폭 글꼴 아님)');
+    assert.match(readFileSync(fileURLToPath(new URL('../src/mobile.css', import.meta.url)), 'utf8'), /\.ai-step-target\.plain \{ font-family: inherit/);
     assert.match(steps, /승인함/);
     assert.equal([...steps.matchAll(/class="spin /g)].length, 0, '끝난 줄에는 도는 표시 없음(종류 아이콘)');
   });

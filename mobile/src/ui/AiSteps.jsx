@@ -113,7 +113,7 @@ function ThinkingRow({ p }) {
       <div className="ai-step-head">
         <Icon.Bulb size={14} className="ai-kind" />
         {p.done ? <span className="ai-step-label">{thinkingLabel(p)}</span> : <span className="ai-shimmer">{thinkingLabel(p)}</span>}
-        {p.title ? <span className="ai-step-target">{p.title}</span> : null}
+        {p.title ? <span className="ai-step-target plain">{p.title}</span> : null}
       </div>
     </div>
   );
