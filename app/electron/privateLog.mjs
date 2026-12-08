@@ -219,6 +219,11 @@ export function openLocal(roomId, kind, blob) {
   return decryptBytes(scope.key, blob, { roomId: roomNo(roomId), kind: `local.${kind}`, keyVersion: 1 });
 }
 
+/** 이 계정의 기록 폴더(기록 열쇠가 준비됐을 때만). 열쇠가 없으면 '' — 부른 쪽은 디스크에 쓰지 않습니다. 이 폴더는 계정 삭제 때 지워지는 범위(accountScope.mjs)예요. */
+export function scopeDir() {
+  return scope?.ready && scope.key ? scope.dir : '';
+}
+
 export function readLog(roomId) {
   if (!scope) return [];
   const id = roomNo(roomId);

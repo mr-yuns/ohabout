@@ -44,7 +44,7 @@ import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
 import { basename, extname } from 'node:path';
-import { configure as configureLogs, setScope, readLog, clearLog, keptOnClear, dropLog, setTrimHandler, wipeLogs, setProblemHandler as setAiLogProblem, flushLogs, sealLocal, openLocal } from './privateLog.mjs';
+import { configure as configureLogs, setScope, readLog, clearLog, keptOnClear, dropLog, setTrimHandler, wipeLogs, setProblemHandler as setAiLogProblem, flushLogs, sealLocal, openLocal, scopeDir } from './privateLog.mjs';
 import { Workspaces } from './workspace.mjs';
 import { WorkspaceMemory } from './workspaceMemory.mjs';
 import { WorkspaceSync } from './workspaceSync.mjs';
@@ -115,6 +115,7 @@ import { assistNote, startAskRun } from './askRun.mjs';
 import { createAskSession, joinedRoomsOf } from './askTools.mjs';
 import { askNoticeKey } from '../core/appActions.mjs';
 import { BotMemory } from './botMemory.mjs';
+import { MyStyle, routeSealed } from './myStyle.mjs';
 import { liveLines } from '../core/botMemoryMerge.mjs';
 import { shelf } from './roomShelf.mjs';
 import { ChatStore } from './chatStore.mjs';
@@ -1081,6 +1082,19 @@ const botMemory = new BotMemory({
   onRestored: (roomId) => send('ai:notice', { roomId, text: botMemoryRestored(roomStates.get(roomId), t) }),
 });
 orchestrator.botMemory = botMemory;
+// 내 방식(piece 4): 나만 읽는 값 style:mine(서버에는 내 열쇠로 잠근 채). 사본은 방 기억과 같은 폴더, 반복 횟수는 기록 열쇠로 잠근 파일이에요(방 번호는 쓰지 않음).
+const myStyle = new MyStyle({
+  api: (method, path, body) => secureConn.api(method, path, body),
+  me: () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey } : null),
+  root: () => join(app.getPath('userData'), 'botmem'),
+  server: () => store.scopeBase(),
+  candidatesDir: () => scopeDir(),
+  seal: sealLocal, open: openLocal,
+  onChange: (doc) => send('myStyle:changed', myStyle.view(doc)),
+  // 물음이 생겼거나 답이 끝났으면 그 방의 흐름 상태를 다시 보내요(방향 카드와 같은 길).
+  onAsk: (roomId) => { try { orchestrator.emit('flow', roomId, orchestrator.flowState(roomId)); } catch {} },
+});
+orchestrator.myStyle = myStyle;
 // 봇의 방 검색(3.1 의 5): 이 Mac 의 찾기 색인에서 그 방의 글 번호만 찾아요(내용은 봇 실행부가 서버에서 다시 받아 읽을 권한을 확인).
 orchestrator.searchRoom = (roomId, query, opts) => search.findInRoom(roomId, query, opts);
 // 안전 실행 확인 결과(isolationStatus.mjs, docs/ACP.md "안전 실행"): 이 Mac 의 isolation.json. 격리를 확인한 플랫폼만 남의 호출을 바로 실행해요.
@@ -1610,6 +1624,7 @@ function forgetKeys() {
 // 로그인이 끝날 때 열쇠와 함께 정리할 나머지: 떠 있던 열쇠 확인 창을 닫고, 풀어 둔 파일이 남은 임시 폴더를 지웁니다.
 // 화면에 쓰던 글(입력칸 초안)은 화면 쪽이 지웁니다(App.jsx 의 resetSession).
 function forgetLocal() {
+  myStyle.reset(); // 내 방식의 메모리 사본·반복 횟수·열린 물음을 비워요(디스크의 사본은 그 계정의 열쇠로만 열림)
   botMemory.reset(); // 방 기억의 메모리 사본을 비워요(디스크의 사본은 그 계정의 열쇠로만 열리는 잠긴 값이라 남겨 둠)
   reviewDrafts.drop();
   for (const controller of keyAskOpen.values()) controller.abort();
@@ -1706,7 +1721,7 @@ conn.on('message', (raw) => {
     reconcileDeletedAuthors().catch((error) => appLog.warn('chats', '작성자의 삭제 확인 기록을 읽지 못했어요', error)); // hangul-ok: log
   }
   // 방 기억이 다른 기기에서 바뀜(내용 없이 키·판만 옴): 다시 읽어 화면에 알려요.
-  if (raw?.type === 'sealed.changed') { botMemory.changed(raw); return; }
+  if (raw?.type === 'sealed.changed') { routeSealed(raw, { myStyle, botMemory }); return; } // style:* 는 내 방식, 나머지는 방 기억
   // 서비스 봇: 새 요청(svc.inbox)이면 실행기가 대기열을 봐요. 화면에는 server:event 로 그대로 가요(봇 목록·실행 상태 다시 읽기).
   if (raw?.type === 'svc.inbox') svcRunner.wake();
   // 원격 내 AI: 같은 사용자의 폰이 보낸 잠긴 요청(서버는 중계만 함). 화면에는 넘기지 않습니다.
@@ -4128,6 +4143,32 @@ handle('botMemory:edit', async (req) => {
 handle('botMemory:rooms', async () => {
   needUser();
   return (await botMemory.rooms()).map((x) => ({ ...x, title: search.rooms.get(x.roomId)?.title || '', dm: roomStates.get(x.roomId)?.dm ?? null })); // dm: 방 종류(모르면 null, 줄 이름·기억 이름)
+});
+// 내 방식(설정 › 내 방식, 방향 카드 아래 "다음에도 이렇게 할까요?"): 서버에 닿지 못하면 이 Mac 의 사본으로 보이고 고친 것은 다음에 올려요.
+const MY_STYLE_OPS = ['edit', 'remove', 'removeAll', 'unmuteAll', 'learn'];
+const MY_STYLE_CHOICES = ['save', 'editSave', 'never', 'later'];
+const MY_STYLE_POSITIONS = ['first', 'middle', 'last', 'any'];
+const styleFp = (v) => { const s = cleanText(v, 16, 'content'); if (!/^[0-9a-f]{16}$/.test(s)) throw localError(t('main.app.unknownRequest')); return s; };
+const styleFields = (f) => {
+  if (f === undefined || f === null) return undefined;
+  if (typeof f !== 'object' || Array.isArray(f)) throw localError(t('main.app.unknownRequest'));
+  const when = f.when && typeof f.when === 'object' ? { stageRole: cleanText(f.when.stageRole, 80, 'content'), position: MY_STYLE_POSITIONS.includes(f.when.position) ? f.when.position : 'any' } : undefined;
+  return { ...(when ? { when } : {}), produceKind: cleanText(f.produceKind, 80, 'content'), deciderRole: cleanText(f.deciderRole, 80, 'content'), doneKind: cleanText(f.doneKind, 80, 'content') };
+};
+handle('myStyle:get', async () => { needUser(); return myStyle.get(); });
+handle('myStyle:edit', async (req) => {
+  needUser();
+  const op = MY_STYLE_OPS.includes(req?.op) ? req.op : null;
+  if (!op) throw localError(t('main.app.unknownRequest'));
+  return myStyle.edit({ op, id: cleanText(req.id || '', 60, 'lineNo'), ...(op === 'edit' ? { fields: styleFields(req.fields) } : {}), ...(op === 'learn' ? { on: req.on === true } : {}) });
+});
+handle('myStyle:answer', async (req) => {
+  needUser();
+  const choice = MY_STYLE_CHOICES.includes(req?.choice) ? req.choice : null;
+  const list = Array.isArray(req?.rows) ? req.rows : null;
+  if (!choice || !list || list.length > 12) throw localError(t('main.app.unknownRequest'));
+  const rows = list.map((r) => ({ fp: styleFp(r?.fp), ...(r?.fields !== undefined ? { fields: styleFields(r.fields) } : {}) }));
+  return myStyle.answer({ roomId: roomNo(req.roomId), askId: cleanText(req.askId || '', 60, 'lineNo'), choice, rows });
 });
 // 서비스 봇(serviceBots/ipc.mjs): 4단계 화면이 쓸 통로. 잠긴 값(봇 설정·트리거 지시문·실행 요약)은 여기서 풀고 잠가요.
 function needSvcBotInput(sender) {

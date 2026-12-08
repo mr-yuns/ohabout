@@ -318,6 +318,10 @@ contextBridge.exposeInMainWorld('roomBridge', {
   botMemoryEdit: (req) => call('botMemory:edit', req),
   botMemoryRooms: () => call('botMemory:rooms'),
   onBotMemory: fn => on('botMemory:changed', fn),
+  myStyle: () => call('myStyle:get'),
+  myStyleEdit: (req) => call('myStyle:edit', req),
+  myStyleAnswer: (req) => call('myStyle:answer', req),
+  onMyStyle: fn => on('myStyle:changed', fn),
   // 서비스 봇(main.mjs svcBots:*, electron/serviceBots/ipc.mjs). 초기 설정과 함께 만드는 경우에도 봉함은 메인 프로세스에서 해요.
   svcBotsDevice: () => call('svcBots:device'),
   svcBots: () => call('svcBots:list'),
