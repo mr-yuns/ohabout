@@ -174,28 +174,61 @@ test('answers: stale rev 409; unknown stage id or value 400; object without note
   await wait();
   assert.equal(sock.events.filter((e) => e.event === 'direction.changed').length, 2); // 소켓을 연 뒤의 성공한 답 둘
   assert.deepEqual((await snap(room.id, T.back)).directionAnswers.map((x) => x.userId), [ID.design]);
-  // 이전 답에 이미 있던 말로 change 를 더해도 됨(말이 있으니)
-  assert.equal((await answer(room, T.design, { rows: { [a.id]: 'change' } })).status, 200);
+  // 이번 요청에 말이 없으면 change 는 안 됨(예전 말은 셈하지 않음)
+  assert.equal((await answer(room, T.design, { rows: { [a.id]: 'change' } })).error.code, 'bad_direction');
+  assert.equal((await answer(room, T.design, { rows: { [a.id]: 'change' }, ...{ note: sealed('u'), noteKey: keyOf(room.id) } })).status, 200);
   // 새 판이 올라오면 이전 판의 답은 보이지 않음
   await put(room, sealed('l'), T.plan, { baseRev: 1 });
   assert.deepEqual((await snap(room.id, T.back)).directionAnswers, []);
   sock.close();
 });
 
-test('answers: agreedNow writes one agreed line per rev', async () => {
+test('answers: agreedNow writes one agreed line per rev, only when the caller agrees on every stage', async () => {
   const room = await freeRoom('방향 동의 줄');
   await put(room, sealed('m'), T.plan);
-  const [a] = room.stages;
+  const [a, b, ...rest] = room.stages;
+  const all = Object.fromEntries(room.stages.map((s) => [s.id, 'agree']));
+  const agreed = () => lines(room).filter((m) => m.state === 'agreed');
+  // 일부 줄만 agree, 또는 object 가 있으면 줄 없음(답은 저장됨)
   assert.equal((await answer(room, T.plan, { rows: { [a.id]: 'agree' }, agreedNow: true })).status, 200);
-  assert.equal((await answer(room, T.design, { rows: { [a.id]: 'agree' }, agreedNow: true })).status, 200);
-  assert.equal((await answer(room, T.plan, { rows: {}, agreedNow: true })).status, 200);
-  assert.deepEqual(lines(room), [{ event: 'direction', state: 'proposed', rev: 1 }, { event: 'direction', state: 'agreed', rev: 1, agreed: 1 }]);
+  const obj = await answer(room, T.design, { rows: { ...all, [b.id]: 'object' }, note: sealed('n'), noteKey: keyOf(room.id), agreedNow: true });
+  assert.equal(obj.status, 200, JSON.stringify(obj.error));
+  assert.deepEqual(agreed(), []);
+  assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM direction_answers WHERE room_id = ?').get(room.id).n, 2);
+  // 모든 줄에 agree: 한 번만
+  assert.equal((await answer(room, T.plan, { rows: all, agreedNow: true })).status, 200);
+  assert.equal((await answer(room, T.back, { rows: all, agreedNow: true })).status, 200);
+  assert.equal((await answer(room, T.plan, { rows: { [a.id]: 'agree' }, agreedNow: true })).status, 200);
+  assert.deepEqual(agreed(), [{ event: 'direction', state: 'agreed', rev: 1, agreed: 1 }]);
+  assert.equal(rest.length > 0, true);
   // 다음 판은 새로 한 줄
   await put(room, sealed('o'), T.plan, { baseRev: 1 });
-  await answer(room, T.plan, { rev: 2, rows: { [a.id]: 'agree' }, agreedNow: true });
-  assert.deepEqual(lines(room).filter((m) => m.state === 'agreed').map((m) => m.rev), [1, 2]);
-  // 줄에는 방향의 내용이 없음
+  await answer(room, T.plan, { rev: 2, rows: all, agreedNow: true });
+  assert.deepEqual(agreed().map((m) => m.rev), [1, 2]);
   assert.equal(JSON.stringify(lines(room)).includes('agree"'), false);
+});
+
+test('answers: notes need this request\'s own note, can be cleared; empty rows, unknown stages and cleared direction', async () => {
+  const room = await freeRoom('방향 말');
+  await put(room, sealed('s'), T.plan);
+  const [a, b] = room.stages;
+  const k = keyOf(room.id);
+  const n = (t) => ({ note: sealed(t), noteKey: k });
+  assert.equal((await answer(room, T.design, { rows: { [a.id]: 'object' }, ...n('t') })).status, 200);
+  // 예전 말이 있어도 이번 요청에 change·object 가 있으면 새 말이 필요함
+  assert.equal((await answer(room, T.design, { rows: { [b.id]: 'change' } })).error.code, 'bad_direction');
+  // 말만 지우기: 남은 줄에 object 가 있으면 안 됨
+  assert.equal((await answer(room, T.design, { rows: { [b.id]: 'agree' }, note: '' })).error.code, 'bad_direction');
+  // 그 줄을 agree 로 바꾸며 말을 지움
+  const cleared = await answer(room, T.design, { rows: { [a.id]: 'agree' }, note: '' });
+  assert.equal(cleared.status, 200, JSON.stringify(cleared.error));
+  assert.deepEqual(cleared.answers.map((x) => [x.rows[a.id], x.note, x.noteKey]), [['agree', '', 0]]);
+  // 빈 rows
+  assert.equal((await answer(room, T.design, { rows: {} })).error.code, 'bad_direction');
+  // 지워진 방향(계정 삭제로 비워짐)에는 답 못 함
+  srv.db.prepare("UPDATE rooms SET direction = '', direction_key = 0, direction_by = NULL WHERE id = ?").run(room.id);
+  const gone = await answer(room, T.plan, { rows: { [a.id]: 'agree' } });
+  assert.deepEqual([gone.status, gone.error.code], [409, 'stale']);
 });
 
 test('leave / room delete / account delete remove answers', async () => {

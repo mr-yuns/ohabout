@@ -2673,6 +2673,7 @@ export function createRoomServer({
     for (const { room_id: roomId } of joined) {
       broadcastRoom(roomId, 'member.changed', { left: userId, memberCount: q.memberCount.get(roomId).n });
       keysChanged(audience(roomId), 'room', roomId);
+      if (q.room.get(roomId)?.direction_rev) directionChanged(roomId); // 지운 사람의 답과 올린 방향이 사라졌을 수 있어 알립니다.
     }
     for (const space of spaces) {
       keysChanged(spaceIds(space.id), 'space', space.id);
@@ -8221,7 +8222,10 @@ export function createRoomServer({
       if (!Number.isSafeInteger(b.baseRev) || b.baseRev < 0) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
       const body = sealedValue(b.body, SEALED_DIRECTION_MAX);
       const key = currentKey(roomId, b.keyVersion);
-      const stale = () => new HttpError(409, 'stale', 'errors.direction_stale', { directionRev: room.direction_rev || 0, direction: room.direction || '', directionKey: room.direction_key || 0, directionBy: room.direction_by || null });
+      const stale = () => {
+        const cur = q.room.get(roomId) || room; // 다른 사람이 먼저 올렸을 수 있어 지금 값을 다시 읽습니다.
+        return new HttpError(409, 'stale', 'errors.direction_stale', { directionRev: cur.direction_rev || 0, direction: cur.direction || '', directionKey: cur.direction_key || 0, directionBy: cur.direction_by || null });
+      };
       if (b.baseRev !== (room.direction_rev || 0)) throw stale();
       const at = now();
       if (q.putDirection.run(body, key, user.id, at, at, roomId, b.baseRev).changes !== 1) throw stale();
@@ -8241,24 +8245,31 @@ export function createRoomServer({
       requireWritable(roomId);
       hit(`direction:${user.id}`, 60, 'errors.too_fast_17');
       const rev = room.direction_rev || 0;
-      if (!rev || b.rev !== rev) throw new HttpError(409, 'stale', 'errors.direction_stale', { directionRev: rev, direction: room.direction || '', directionKey: room.direction_key || 0, directionBy: room.direction_by || null });
+      if (!rev || !room.direction || b.rev !== rev) throw new HttpError(409, 'stale', 'errors.direction_stale', { directionRev: rev, direction: room.direction || '', directionKey: room.direction_key || 0, directionBy: room.direction_by || null });
       const ids = new Set(stagesOf(room).map((s) => s.id));
       const rows = b.rows;
       if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
       const keys = Object.keys(rows);
-      if (keys.length > 12 || keys.some((k) => !ids.has(k) || !DIRECTION_ANSWERS.has(rows[k]))) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
+      if (!keys.length || keys.length > 12 || keys.some((k) => !ids.has(k) || !DIRECTION_ANSWERS.has(rows[k]))) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
       const old = q.directionAnswer.get(roomId, user.id, rev);
-      const merged = { ...(old ? JSON.parse(old.rows) : {}), ...rows };
+      // 합칠 때 지금 방향의 단계에 없는 줄(지난 줄)은 버립니다.
+      const merged = Object.fromEntries(Object.entries({ ...(old ? JSON.parse(old.rows) : {}), ...rows }).filter(([k]) => ids.has(k)));
       let note = old?.note || '';
       let noteKey = old?.note_key || 0;
-      if (b.note !== undefined && b.note !== null && b.note !== '') {
+      const needsNote = (r) => Object.values(r).some((v) => v !== 'agree');
+      if (b.note === '') { note = ''; noteKey = 0; } // 말을 지움(남은 줄에 change·object 가 없을 때만, 아래에서 확인)
+      else if (b.note !== undefined && b.note !== null) {
         note = sealedValue(b.note, SEALED_SMALL_MAX);
         noteKey = currentKey(roomId, b.noteKey);
       }
-      if (Object.values(merged).some((v) => v !== 'agree') && !note) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
+      // 이번 요청의 줄에 change·object 가 있으면 이번 요청에 말이 있어야 하고(예전에 남긴 말은 셈하지 않음), 합친 줄에 있으면 남은 말이 있어야 합니다.
+      if (needsNote(rows) && !(typeof b.note === 'string' && b.note !== '')) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
+      if (needsNote(merged) && !note) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
       const at = now();
       q.putDirectionAnswer.run(roomId, user.id, rev, JSON.stringify(merged), note, noteKey, at);
-      if (b.agreedNow === true && !q.directionAgreedLine.get(roomId, rev)) {
+      // "모두 동의" 줄은 이 사람의 합친 답이 모든 단계에 agree 일 때만 남기고, 아니면 답만 저장합니다.
+      const everyAgree = ids.size > 0 && [...ids].every((k) => merged[k] === 'agree');
+      if (b.agreedNow === true && everyAgree && !q.directionAgreedLine.get(roomId, rev)) {
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, '단계별 방향에 모두 동의했어요.', 0, JSON.stringify({ event: 'direction', state: 'agreed', rev, agreed: rev }), at, null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
