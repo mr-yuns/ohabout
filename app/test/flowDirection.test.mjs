@@ -35,7 +35,7 @@ const ans = (userId, rev, rows) => ({ userId, rev, rows });
 
 test('seal: direction request carries no row text', async () => {
   const content = new Content({ vault: vaultWith(7), api: async () => ({}) });
-  const sent = await content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, basis, rows: cleanRows(rawRows, stages), ai: null, solo: false } });
+  const sent = await content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, basis, rows: withSince([], cleanRows(rawRows, stages), 1), ai: null, solo: false } });
   const json = JSON.stringify(sent);
   assert.deepEqual(Object.keys(sent).sort(), ['baseRev', 'body', 'keyVersion']);
   assert.ok(!json.includes('one-page spec') && !json.includes('produce') && !json.includes('done'));
@@ -55,7 +55,7 @@ test('seal: answers send enums plus a sealed note, nothing else', async () => {
 test('open: wrong by or rev -> directionLocked failed; key not received -> waiting', async () => {
   const vault = vaultWith(7);
   const content = new Content({ vault, api: async () => ({}) });
-  const sent = await content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, basis, rows: cleanRows(rawRows, stages), ai: null, solo: true } });
+  const sent = await content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, basis, rows: withSince([], cleanRows(rawRows, stages), 1), ai: null, solo: true } });
   const room = { id: 7, direction: sent.body, directionKey: sent.keyVersion, directionRev: 1, directionBy: 1 };
   const ok = content.openRoom(room);
   assert.equal(ok.direction.rev, 1);
@@ -182,8 +182,69 @@ test('agreedShape has exactly {stage,produce,deciderRole,done}', () => {
 test('roomCache: direction.changed merges room fields and answers', () => {
   const s = { room: { id: 1, title: 'room', directionRev: 0 }, messages: [], directionAnswers: [ans(1, 1, { a: 'agree' })] };
   const next = applyRoomEvent(s, 'direction.changed', { room: { id: 1, directionRev: 2, direction: { rev: 2, rows: [] } }, answers: [ans(2, 2, { a: 'agree' })] });
-  assert.equal(next.room.title, 'room');
+  assert.equal(next.room.title, undefined); // replaced, not merged: stale lock flags cannot stick
   assert.equal(next.room.directionRev, 2);
   assert.deepEqual(next.directionAnswers, [ans(2, 2, { a: 'agree' })]);
   assert.equal(applyRoomEvent(s, 'direction.changed', null), s);
+});
+
+test('vacant rows never count as agreed; overall needs a named row', () => {
+  const st = [...stages, { id: 'c', label: '검증·확정', roles: [] }, { id: 'd', label: 'Ops', roles: ['QA'] }];
+  const rows = (extra) => cleanRows([...rawRows, ...extra], st);
+  // closing stage with no responders and a decider role nobody holds
+  const d = dir(rows([{ stageId: 'c', produce: 'sign off', decider: { role: '디자인' }, done: 'ok' }]));
+  const s = directionStatus(d, [ans(1, 1, { a: 'agree' }), ans(2, 1, { b: 'agree' })], members, st);
+  assert.equal(s.rows[2].status, 'vacant');
+  assert.deepEqual(s.vacant, ['c']);
+  assert.equal(s.status, 'agreed'); // named rows all agreed
+  // only vacant rows -> never agreed
+  const only = directionStatus(dir(cleanRows([{ stageId: 'c', produce: 'x', decider: { role: '디자인' } }], st)), [], members, st);
+  assert.equal(only.status, 'proposed');
+  // role decider with no member
+  assert.equal(directionStatus(dir(cleanRows([{ stageId: 'c', produce: 'x', decider: { role: 'QA' } }], st)), [], members, st).rows[0].status, 'vacant');
+  // deleted stage: row stays but has no named people
+  const gone = directionStatus(dir(cleanRows(rawRows, stages)), [], members, [stages[0]]);
+  assert.equal(gone.rows[1].status, 'vacant');
+  // decider userId who left
+  const left = directionStatus(dir([{ ...cleanRows(rawRows, stages)[0], decider: { userId: 9 }, since: 1 }]), [], [members[1]], stages);
+  assert.deepEqual(left.rows[0].need, []);
+  assert.equal(left.rows[0].status, 'vacant');
+});
+
+test('since: missing, invalid or above rev fails closed to rev', async () => {
+  const base = cleanRows(rawRows, stages);
+  const old = [ans(1, 1, { a: 'agree', b: 'agree' }), ans(2, 1, { a: 'agree', b: 'agree' })];
+  for (const since of [undefined, 0, -1, 1.5, 'x', 9]) {
+    const d = { rev: 2, basis, rows: base.map((r) => ({ ...r, since })), ai: null, solo: false, by: 1 };
+    assert.equal(directionStatus(d, old, members, stages).status, 'proposed', String(since));
+  }
+  assert.equal(base[0].since, undefined);
+  const content = new Content({ vault: vaultWith(7), api: async () => ({}) });
+  const code = (p) => p.then(() => 'ok', (e) => e.code);
+  assert.equal(await code(content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, basis, rows: base, ai: null, solo: false } })), 'bad_direction');
+  assert.equal(await code(content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, basis, rows: base.map((r) => ({ ...r, since: 2 })), ai: null, solo: false } })), 'bad_direction');
+  assert.equal(await code(content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, basis, rows: withSince([], base, 1), ai: null, solo: false } })), 'ok');
+});
+
+test('seal: by and rev inside cannot be overridden by the direction object', async () => {
+  const vault = vaultWith(7);
+  const content = new Content({ vault, api: async () => ({}) });
+  const sent = await content.seal('PUT', '/api/rooms/7/direction', { baseRev: 0, direction: { v: 1, by: 99, rev: 50, basis, rows: withSince([], cleanRows(rawRows, stages), 1), ai: null, solo: false } });
+  const o = content.openRoom({ id: 7, direction: sent.body, directionKey: sent.keyVersion, directionRev: 1, directionBy: 1 });
+  assert.equal(o.direction.by, 1);
+  assert.equal(o.direction.rev, 1);
+});
+
+test('othersAgreed: late joiner sees the row as proposed but others already agreed', () => {
+  const d = dir(cleanRows([{ ...rawRows[1], decider: { role: '기획' } }], stages));
+  const s = directionStatus(d, [ans(1, 1, { b: 'agree' })], members, stages, 2);
+  assert.equal(s.rows[0].status, 'proposed');
+  assert.equal(s.rows[0].othersAgreed, true);
+  assert.equal(directionStatus(d, [ans(1, 1, { b: 'agree' })], members, stages, 1).rows[0].othersAgreed, undefined);
+  assert.equal(directionStatus(d, [], members, stages, 2).rows[0].othersAgreed, undefined);
+});
+
+test('unknown when no active member is known', () => {
+  const d = dir(cleanRows(rawRows, stages), 1, { solo: true });
+  assert.equal(directionStatus(d, [], [], stages).status, 'unknown');
 });

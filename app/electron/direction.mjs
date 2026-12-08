@@ -32,7 +32,7 @@ export function cleanRows(raw, stages) {
       .map((q) => ({ src: line(q?.src, SRC_MAX), text: line(q?.text, ROW_TEXT_MAX) }))
       .filter((q) => q.src && q.text)
       .slice(0, ROW_QUOTES_MAX);
-    out.push({ stageId: st.id, produce, decider, done: line(r.done, ROW_TEXT_MAX), quotes, certainty: r.certainty === 'sure' ? 'sure' : 'guess', since: int(r.since) });
+    out.push({ stageId: st.id, produce, decider, done: line(r.done, ROW_TEXT_MAX), quotes, certainty: r.certainty === 'sure' ? 'sure' : 'guess', ...(Number.isSafeInteger(r.since) && r.since >= 1 ? { since: r.since } : {}) }); // since 는 withSince 가 붙입니다(없으면 잠그지 못함)
     if (out.length >= DIRECTION_ROWS_MAX) break;
   }
   return out;
@@ -69,34 +69,45 @@ function latestAnswers(answers, rev) {
 }
 
 /**
- * 행마다·전체 동의 상태. 행의 since 판 이후의 답만 셉니다.
+ * 행마다·전체 동의 상태. 부르기 전에 방의 directionLocked 를 먼저 확인하세요(잠겨 있으면 direction 이 null 이라 계산할 것이 없음).
+ * 행의 since 판 이후의 답만 셉니다. since 가 없거나 올바르지 않거나 방향 판(rev)보다 크면 rev 로 봅니다(닫힌 쪽: 예전 답을 잇지 않음).
+ * 주의: since 는 올린 사람이 잠긴 안에 적은 값이라 받는 쪽이 맞는지 확인할 수 없습니다.
  * 행: 이름이 오른 사람이 모두 agree 면 agreed, 한 사람이라도 change·object 면 split, 아니면 proposed.
- * 이름이 오른 사람이 없는 행은 막지 않지만(물어볼 사람이 없음), 이름이 오른 행이 하나도 없으면 전체는 agreed 가 되지 않습니다.
- * 전체: 방향이 혼자용(solo)이고 지금 사람이 한 명 이하면 solo, 행 중 split 이 있으면 split, 모든 행이 agreed 면 agreed, 아니면 proposed.
+ *   이름이 오른 사람이 없는 행은 vacant(정할 사람 없음)이고 동의로 세지 않습니다. 이름이 오른 사람 본인의 답 없이는 동의가 없습니다.
+ *   viewerId 를 주면 행마다 othersAgreed(나를 뺀 이름 오른 사람이 모두 동의, 나는 아직)를 더합니다. 상태는 그대로 proposed 입니다.
+ * 전체: 알려진 활동 구성원이 없으면 unknown, 방향이 solo 이고 구성원이 한 명이면 solo, split 이 있으면 split,
+ *   vacant 가 아닌 행이 하나 이상이고 그 행이 모두 agreed 면 agreed, 아니면 proposed. vacant: 비어 있는 행의 단계 번호.
  */
-export function directionStatus(direction, answers, members, stages) {
+export function directionStatus(direction, answers, members, stages, viewerId = null) {
   const rows = Array.isArray(direction?.rows) ? direction.rows : [];
   const rev = int(direction?.rev);
   const latest = latestAnswers(answers, rev);
-  const out = rows.map((row, i) => {
+  const out = rows.map((row) => {
     const stageIndex = (stages || []).findIndex((s) => s?.id === row.stageId);
     const stage = stages?.[stageIndex];
-    const need = rowNeed(row, stage, members, stageIndex === (stages?.length ?? 0) - 1);
+    const need = stage ? rowNeed(row, stage, members, stageIndex === stages.length - 1) : [];
+    const since = Number.isSafeInteger(row.since) && row.since >= 1 && row.since <= rev ? row.since : rev;
     const agreed = [], objected = [], waiting = [];
     for (const id of need) {
       const a = latest.get(id)?.get(row.stageId);
-      if (a && a.rev >= int(row.since)) (a.value === 'agree' ? agreed : a.value === 'change' || a.value === 'object' ? objected : waiting).push(id);
+      if (a && a.rev >= since) (a.value === 'agree' ? agreed : a.value === 'change' || a.value === 'object' ? objected : waiting).push(id);
       else waiting.push(id);
     }
-    const status = objected.length ? 'split' : waiting.length === 0 ? 'agreed' : 'proposed';
-    return { stageId: row.stageId, status, need, agreed, objected, waiting };
+    const status = !need.length ? 'vacant' : objected.length ? 'split' : waiting.length === 0 ? 'agreed' : 'proposed';
+    const rest = need.filter((id) => id !== viewerId);
+    const othersAgreed = viewerId != null && need.includes(viewerId) && status === 'proposed' && waiting.includes(viewerId) && rest.length > 0 && rest.every((id) => agreed.includes(id));
+    return { stageId: row.stageId, status, need, agreed, objected, waiting, ...(othersAgreed ? { othersAgreed: true } : {}) };
   });
+  const named = out.filter((r) => r.status !== 'vacant');
+  const vacant = out.filter((r) => r.status === 'vacant').map((r) => r.stageId);
+  const count = active(members).length;
   let status;
-  if (direction?.solo && active(members).length <= 1) status = 'solo';
+  if (!count) status = 'unknown';
+  else if (direction?.solo && count <= 1) status = 'solo';
   else if (out.some((r) => r.status === 'split')) status = 'split';
-  else if (out.length && out.every((r) => r.status === 'agreed') && out.some((r) => r.need.length)) status = 'agreed';
+  else if (named.length && named.every((r) => r.status === 'agreed')) status = 'agreed';
   else status = 'proposed';
-  return { status, rows: out };
+  return { status, rows: out, vacant };
 }
 
 /** 이 사람의 몫: 답할 행이 남았거나 반대한 행이 있으면 'wait', 이름이 오른 행을 모두 동의했으면 'agreed', 이름이 없으면 null. */

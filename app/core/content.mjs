@@ -206,7 +206,7 @@ export function findMentions(text, members, picked = null) {
 // 응답 안에 열쇠를 기다리느라 못 푼 것이 있는지(얕게 훑습니다: 응답 → 목록 → 항목 → 그 안의 한 겹).
 function waitsForKey(value, depth = 0) {
   if (!value || typeof value !== 'object' || depth > 3) return false;
-  if (value.locked === 'waiting' || value.aiGuideLocked === 'waiting' || value.linkLocked === 'waiting' || value.directionLocked === 'waiting' || value.keyState === 'waiting') return true;
+  if (value.locked === 'waiting' || value.aiGuideLocked === 'waiting' || value.linkLocked === 'waiting' || value.directionLocked === 'waiting' || value.noteLocked === 'waiting' || value.keyState === 'waiting') return true;
   for (const v of Array.isArray(value) ? value : Object.values(value)) if (v && typeof v === 'object' && waitsForKey(v, depth + 1)) return true;
   return false;
 }
@@ -979,9 +979,11 @@ export class Content {
   async #sealDirection(roomId, b) {
     const d = b.direction;
     if (!Number.isSafeInteger(b.baseRev) || b.baseRev < 0 || !d || typeof d !== 'object' || Array.isArray(d.rows) === false) throw refuse('bad_direction', 'errors.bad_direction');
+    // 행마다 since(withSince 가 붙인 판 번호)가 있어야 합니다. since 는 올리는 사람이 잠긴 안에 적으므로 받는 쪽이 맞는지 확인할 수는 없습니다.
+    if (d.rows.some((r) => !r || !Number.isSafeInteger(r.since) || r.since < 1 || r.since > b.baseRev + 1)) throw refuse('bad_direction', 'errors.bad_direction');
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
-    const body = this.#sealWith(current, roomId, KIND.direction, { by, rev: b.baseRev + 1, ...d });
+    const body = this.#sealWith(current, roomId, KIND.direction, { ...d, by, rev: b.baseRev + 1 });
     if (body.length > SEALED_MAX) throw refuse('too_long', 'errors.bad_direction');
     return { baseRev: b.baseRev, body, keyVersion: current.keyVersion };
   }
