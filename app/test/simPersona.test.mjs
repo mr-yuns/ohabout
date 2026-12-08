@@ -27,7 +27,7 @@ test('valid click action passes through', async () => {
 test('JSON in code fence or with prose is parsed; done passes through', async () => {
   const cm = seq('Sure.\n```json\n' + J({ action: { type: 'send', text: '안녕하세요' }, why: 'w', mood: 5, done: 'satisfied', note: 'ok' }) + '\n```');
   const r = await personaStep(args(), { callModel: cm });
-  assert.equal(r.action.type, 'send');
+  assert.equal(r.action.type, 'wait');
   assert.equal(r.done, 'satisfied');
   assert.equal(r.note, 'ok');
 });
@@ -107,4 +107,57 @@ test('history is bounded to the last 12 steps and shows failures', () => {
   assert.ok(!p.includes('msg-17"') && !p.includes('msg-0"'));
   assert.ok(p.includes('msg-18') && p.includes('msg-29'));
   assert.match(p, /disabled/);
+});
+
+test('disabled control is marked in the prompt; rules mention disabled and dialogs', () => {
+  const sc = { ...screen, controls: [{ ref: 'c9', role: 'button', name: 'Approve', enabled: false }], dialogs: [{ title: 'Confirm leave' }] };
+  const p = buildPersonaPrompt(args({ screen: sc }));
+  assert.match(p, /ref=c9 \[button\] "Approve" \(disabled\)/);
+  assert.match(p, /Do not click or fill controls marked \(disabled\)/);
+  assert.match(p, /Open dialogs:\n.*Confirm leave/);
+  assert.match(p, /If a dialog is open, deal with it first/);
+});
+
+test('done forces wait, even with a bad ref; prompt says so', async () => {
+  const r = await personaStep(args(), { callModel: seq(J({ action: { type: 'click', ref: 'nope' }, why: 'w', mood: 5, done: 'satisfied', note: 'n' })) });
+  assert.deepEqual(r, { action: { type: 'wait' }, why: 'w', mood: 5, done: 'satisfied', note: 'n' });
+  assert.match(buildPersonaPrompt(args()), /When you set "done", the action must be \{"type":"wait"\}/);
+});
+
+test('invalid ref step carries badRefs, chosen, and keeps note; notice names refs; history shows chosen', async () => {
+  const r = await personaStep(args(), { callModel: seq(J({ action: { type: 'pick', messageRefs: ['m1', 'x9'] }, why: 'w', mood: 2, note: 'n' })) });
+  assert.deepEqual(r.badRefs, ['x9']);
+  assert.equal(r.note, 'n');
+  assert.equal(r.chosen.type, 'pick');
+  const p = buildPersonaPrompt(args({ history: [r] }));
+  assert.match(p, /does not exist on the screen now \(x9\)/);
+  assert.match(p, /"messageRefs":\["m1","x9"\]/);
+});
+
+test('retry path: bad done and bad mood are re-asked; fill without text rejected', async () => {
+  const cm = seq(J({ action: { type: 'wait' }, why: 'w', mood: 3, done: 'maybe' }), J({ action: { type: 'wait' }, why: 'w', mood: 3 }));
+  assert.equal((await personaStep(args(), { callModel: cm })).action.type, 'wait');
+  assert.match(cm.calls[1], /done must be/);
+  const cm2 = seq(J({ action: { type: 'wait' }, why: 'w', mood: 0 }), J({ action: { type: 'wait' }, why: 'w', mood: 1 }));
+  assert.equal((await personaStep(args(), { callModel: cm2 })).mood, 1);
+  assert.match(cm2.calls[1], /mood must be/);
+  const cm3 = seq(J({ action: { type: 'fill', ref: 'c2' }, why: 'w', mood: 3 }), J({ action: { type: 'fill', ref: 'c2', text: 'hi' }, why: 'w', mood: 3 }));
+  assert.equal((await personaStep(args(), { callModel: cm3 })).action.text, 'hi');
+  assert.match(cm3.calls[1], /fill needs/);
+});
+
+test('stage roles, wait realism, caps', () => {
+  const p = buildPersonaPrompt(args());
+  assert.match(p, /Draft \(marketing\)/);
+  assert.match(p, /normal way to reply later/);
+  assert.match(p, /terse or slightly unclear/);
+  const long = buildPersonaPrompt(args({ screen: { ...screen, text: 'OLD' + 'x'.repeat(7000) + 'NEWEST' } }));
+  assert.ok(long.includes('NEWEST') && !long.includes('OLD') && long.includes('…(cut)'));
+  const h = buildPersonaPrompt(args({ history: [{ action: { type: 'send', text: 'y'.repeat(1000) }, result: { ok: true } }] }));
+  assert.ok(h.includes('…(cut)') && !h.includes('y'.repeat(400)));
+});
+
+test('placeholders inside values are not re-expanded', () => {
+  const p = buildPersonaPrompt(args({ person: { ...person, goal: 'literal {{SCREEN}} text' } }));
+  assert.ok(p.includes('literal {{SCREEN}} text'));
 });

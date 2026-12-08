@@ -6,9 +6,12 @@ import { callModel as realCallModel } from './model.mjs';
 
 const TEMPLATE = fileURLToPath(new URL('./prompts/persona.md', import.meta.url));
 export const HISTORY_LIMIT = 12;
+export const SCREEN_TEXT_MAX = 6000;
+export const HISTORY_ENTRY_MAX = 300;
+const cap = (t, n) => (t.length > n ? `${t.slice(0, n)}…(cut)` : t);
 const TYPES = new Set(['click', 'fill', 'pick', 'send', 'attach', 'key', 'wait']);
 const DONE = new Set(['satisfied', 'gave-up']);
-const NO_CONTROL = 'The control you chose does not exist on the screen now. Choose again from the list below.';
+const noControl = (refs) => `The control you chose does not exist on the screen now${refs && refs.length ? ` (${refs.join(', ')})` : ''}. Choose again from the list below.`;
 
 const line = (k, v) => (v === undefined || v === null || v === '' ? '' : `${k}: ${Array.isArray(v) ? v.join('; ') : v}\n`);
 
@@ -30,27 +33,27 @@ function historyBlock(history) {
   if (!h.length) return '(nothing yet)';
   return h.map((e, i) => {
     const r = e.result && e.result.ok === false ? ` -> FAILED: ${e.result.error}` : '';
-    return `${i + 1}. ${JSON.stringify(e.action)}${r}`;
+    return cap(`${i + 1}. ${JSON.stringify(e.chosen || e.action)}${r}`, HISTORY_ENTRY_MAX);
   }).join('\n');
 }
 function screenBlock(screen = {}) {
   const ctrls = (screen.controls || []).map((c) => `ref=${c.ref} [${c.role}] "${c.name}"${c.enabled === false ? ' (disabled)' : ''}${c.value ? ` value="${c.value}"` : ''}`);
   const dialogs = (screen.dialogs || []).map((d) => (typeof d === 'string' ? d : JSON.stringify(d)));
-  return `Text on screen:\n${screen.text || ''}\n\n${dialogs.length ? `Open dialogs:\n${dialogs.join('\n')}\n\n` : ''}Visible controls:\n${ctrls.join('\n') || '(none)'}`;
+  const raw = String(screen.text || '');
+  const text = raw.length > SCREEN_TEXT_MAX ? `…(cut)\n${raw.slice(-SCREEN_TEXT_MAX)}` : raw;
+  return `Text on screen:\n${text}\n\n${dialogs.length ? `Open dialogs:\n${dialogs.join('\n')}\n\n` : ''}Visible controls:\n${ctrls.join('\n') || '(none)'}`;
 }
 
 export function buildPersonaPrompt({ person, scenario, screen, history = [], twistsDue = [] }, { template } = {}) {
   const tpl = template ?? readFileSync(TEMPLATE, 'utf8');
   const last = history[history.length - 1];
   const bad = last && (last.invalidRef || (last.result && last.result.error === 'no-such-control'));
-  return tpl
-    .replace('{{PERSON}}', () => personBlock(person))
-    .replace('{{COMPANY}}', () => companyBlock(scenario))
-    .replace('{{LANG}}', () => person?.lang || 'your own language')
-    .replace('{{TWISTS}}', () => twistBlock(twistsDue))
-    .replace('{{HISTORY}}', () => historyBlock(history))
-    .replace('{{NOTICE}}', () => (bad ? `\nNOTE: ${NO_CONTROL}\n` : ''))
-    .replace('{{SCREEN}}', () => screenBlock(screen));
+  const vars = {
+    PERSON: personBlock(person), COMPANY: companyBlock(scenario), LANG: person?.lang || 'your own language',
+    TWISTS: twistBlock(twistsDue), HISTORY: historyBlock(history),
+    NOTICE: bad ? `\nNOTE: ${noControl(last.badRefs)}\n` : '', SCREEN: screenBlock(screen),
+  };
+  return tpl.replace(/\{\{(\w+)\}\}/g, (m, k) => (k in vars ? vars[k] : m));
 }
 
 function extractJson(text) {
@@ -74,14 +77,17 @@ function check(obj, screen) {
   const out = { action: { ...a }, why, mood: obj.mood };
   if (obj.done !== undefined) { if (!DONE.has(obj.done)) return { problem: 'done must be "satisfied" or "gave-up"' }; out.done = obj.done; }
   if (typeof obj.note === 'string' && obj.note) out.note = obj.note;
+  if (out.done) { out.action = { type: 'wait' }; return { value: out }; }
   const refs = new Set((screen?.controls || []).map((c) => c.ref));
+  const invalid = (bad) => ({ invalid: { action: { type: 'wait' }, why, mood: obj.mood, invalidRef: true, badRefs: bad, chosen: out.action, ...(out.note ? { note: out.note } : {}) } });
   if (a.type === 'click' || a.type === 'fill') {
     if (typeof a.ref !== 'string') return { problem: `${a.type} needs a "ref"` };
     if (a.type === 'fill' && typeof a.text !== 'string') return { problem: 'fill needs "text"' };
-    if (!refs.has(a.ref)) return { invalid: { action: { type: 'wait' }, why, mood: obj.mood, invalidRef: true } };
+    if (!refs.has(a.ref)) return invalid([a.ref]);
   } else if (a.type === 'pick') {
     if (!Array.isArray(a.messageRefs) || !a.messageRefs.length) return { problem: 'pick needs a non-empty "messageRefs" array' };
-    if (!a.messageRefs.every((r) => refs.has(r))) return { invalid: { action: { type: 'wait' }, why, mood: obj.mood, invalidRef: true } };
+    const miss = a.messageRefs.filter((r) => !refs.has(r));
+    if (miss.length) return invalid(miss);
   } else if (a.type === 'send' && typeof a.text !== 'string') return { problem: 'send needs "text"' };
   else if (a.type === 'attach' && typeof a.file !== 'string') return { problem: 'attach needs "file"' };
   else if (a.type === 'key' && typeof a.key !== 'string') return { problem: 'key needs "key"' };
