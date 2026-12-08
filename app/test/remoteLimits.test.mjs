@@ -1,4 +1,4 @@
-// 폰에 알리는 사용 한도: 모양 정리·받아 둔 값 재사용(60초)·읽지 못했을 때 전 값 유지·연결한 플랫폼만.
+// 폰·Mac 대화 화면이 보는 사용 한도: 모양 정리·받아 둔 값 재사용(60초)·읽지 못했을 때 전 값 유지·연결한 플랫폼 모두(한도를 모르면 빈 목록)·느린 조회가 다른 플랫폼을 붙잡지 않음.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRemoteLimits, slimLimit, LIMITS_TTL_MS } from '../electron/remoteLimits.mjs';
@@ -12,7 +12,7 @@ const make = (over = {}) => {
     codex: async () => { calls.codex += 1; return { limits: [{ label: '5시간', used: 90, resetsAt: '2026-12-07T05:00:00Z' }] }; },
     ...over.fetchers,
   };
-  const read = createRemoteLimits({ ids: () => over.ids || ['claude', 'codex'], fetchers, nameOf: (id) => ({ claude: 'Claude Code', codex: 'Codex' }[id]), now: () => t });
+  const read = createRemoteLimits({ ids: () => over.ids || ['claude', 'codex'], fetchers, nameOf: (id) => ({ claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor' }[id]), now: () => t, ...(over.wait ? { wait: over.wait } : {}) });
   return { read, calls, tick: (ms) => { t += ms; } };
 };
 
@@ -47,27 +47,28 @@ test('받아 둔 값: 60초 안에는 플랫폼을 다시 부르지 않고, 지�
   assert.deepEqual(t.calls, { claude: 2, codex: 2 });
 });
 
-test('읽지 못하면 전에 읽은 값을 유지하고, 한 번도 못 읽은 플랫폼은 뺌', async () => {
+test('읽지 못하면 전에 읽은 값을 유지하고, 한도가 없는 플랫폼도 빈 목록으로 보냄("볼 수 없어요")', async () => {
   let fail = false;
   const t = make({ fetchers: { claude: async () => { if (fail) throw new Error('timeout'); return { limits: claude }; }, codex: async () => ({ models: [], limits: [] }) } });
-  assert.deepEqual((await t.read()).platforms.map((p) => p.id), ['claude']);
+  assert.deepEqual((await t.read()).platforms.map((p) => [p.id, p.limits.length]), [['claude', 2], ['codex', 0]]);
   fail = true;
   t.tick(LIMITS_TTL_MS + 1);
   const again = await t.read();
-  assert.deepEqual(again.platforms.map((p) => [p.id, p.limits.length]), [['claude', 2]]);
+  assert.deepEqual(again.platforms.map((p) => [p.id, p.limits.length]), [['claude', 2], ['codex', 0]]);
 });
 
-test('연결하지 않은 플랫폼·한도를 모르는 에이전트(ACP)는 부르지도 않음', async () => {
+test('연결한 플랫폼만, 한 번씩: 한도를 읽을 곳이 없는 에이전트(조회 없음)는 부르지 않고 빈 목록으로 보냄', async () => {
   const t = make({ ids: ['codex', 'cursor', 'codex'] });
   const out = await t.read();
-  assert.deepEqual(out.platforms.map((p) => p.id), ['codex']);
+  assert.deepEqual(out.platforms.map((p) => p.id), ['codex', 'cursor']);
+  assert.deepEqual(out.platforms[1], { id: 'cursor', name: 'Cursor', limits: [] });
   assert.deepEqual(t.calls, { claude: 0, codex: 1 });
   assert.deepEqual(await make({ ids: [] }).read(), { platforms: [] });
 });
 
 test('읽었는데 한도가 없으면(Codex 가 한도를 주지 않음) 그 결과도 60초 동안 기억해 다시 부르지 않음', async () => {
   const t = make({ fetchers: { codex: async () => { t.calls.codex += 1; return { models: [{ id: 'm' }], limits: [] }; } } });
-  assert.deepEqual((await t.read()).platforms.map((p) => p.id), ['claude']);
+  assert.deepEqual((await t.read()).platforms.map((p) => [p.id, p.limits.length]), [['claude', 2], ['codex', 0]]);
   await t.read();
   await t.read();
   assert.equal(t.calls.codex, 1);
@@ -93,4 +94,28 @@ test('아예 읽지 못하면(시간 초과 등) 기억하지 않고 다음 요�
   await t.read();
   await t.read();
   assert.equal(t.calls.codex, 2);
+});
+
+test('느린 조회 하나가 다른 플랫폼을 붙잡지 않음: 기다리는 시간을 넘으면 그 플랫폼은 전 값(없으면 빈 목록)으로 보내고, 조회는 끝까지 받아 다음 요청에 씀', async () => {
+  let release;
+  const slow = new Promise((resolve) => { release = resolve; });
+  const t = make({ ids: ['claude', 'antigravity'], wait: 20, fetchers: { antigravity: async () => { t.calls.antigravity = (t.calls.antigravity || 0) + 1; await slow; return { limits: [{ label: '주간', used: 13 }] }; } } });
+  const first = await t.read();
+  assert.deepEqual(first.platforms.map((p) => [p.id, p.limits.length]), [['claude', 2], ['antigravity', 0]]);
+  release();
+  await new Promise((r) => setTimeout(r, 5));
+  const next = await t.read();
+  assert.deepEqual(next.platforms.find((p) => p.id === 'antigravity').limits, [{ label: '주간', used: 13, resetsAt: null }]);
+  assert.equal(t.calls.antigravity, 1, '받아 둔 값을 씀');
+});
+
+test('플랫폼 하나(Mac 대화 화면의 ai:limits): 받아 둔 값을 같이 쓰고, force 면 다시 읽고, 조회가 없으면 빈 목록', async () => {
+  const t = make();
+  assert.deepEqual((await t.read.of('codex')).map((l) => l.used), [90]);
+  await t.read();
+  await t.read.of('codex');
+  assert.equal(t.calls.codex, 1);
+  await t.read.of('codex', true);
+  assert.equal(t.calls.codex, 2);
+  assert.deepEqual(await t.read.of('kiro'), []);
 });

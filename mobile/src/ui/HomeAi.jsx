@@ -184,7 +184,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const { bind, indicator, busy: pullBusy } = usePull(() => load({ pull: true }));
   const sid = mac?.sid || '';
   const offline = !mac || off;
-  const limits = useLimits(room, sid, active && !offline); // Claude·Codex 사용 한도(Mac 이 받아 둔 값, 없으면 줄을 숨김)
+  const limits = useLimits(room, sid, active && !offline); // 연결한 플랫폼 모두의 사용 한도(Mac 이 받아 둔 값, Mac 이 꺼져 있거나 옛 Mac 이면 줄을 숨김)
   // 보낼 Mac이 바뀌거나 (다시) 켜질 때, 앱이 앞에 올 때, 이 탭으로 돌아올 때(실행 중 표시가 바뀜) 다시 받습니다.
   // gen: 같은 Mac 이 다시 시작돼 꺼졌다 켜진 것도 셉니다. 짧게 꺼졌다 켜지면 sid·offline 이 그대로라 예전에는 다시 받지 않았어요.
   useEffect(() => {
