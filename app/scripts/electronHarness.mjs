@@ -90,6 +90,12 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
   // 채널 작업 공간 촬영용: 끝나는 차례 하나(생각·도구·중간 글·고친 파일 뒤 답 글). 끝나면 기록 줄이 되어 보기 방식대로 그려져요.
   if (p.includes('\u2065')) return { text: await (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).deployLive(o.onPart), sessionId: o.sessionId || 'shot-ws-1', threadId: o.threadId || 'shot-ws-1' };
   if (p.includes('\u2063')) return hold(async () => { (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).cartLive(o.onPart); return o.askApproval({ ai: 'claude', tool: 'Bash', input: { command: 'npm test -- cart', description: '시험 실행' }, rule: { label: '‘npm test’로 시작하는 명령', raw: 'Bash(npm test:*)', dests: ['session', 'localSettings', 'userSettings'], dest: 'session' }, onRule() {}, signal: o.signal }); });
+  // 승인 여러 건(입력칸 위 승인 칸의 "1/3" 촬영용): 한 차례에 세 요청이 동시에 기다려요.
+  if (p.includes('[승인 3건]')) return hold(() => Promise.all([
+    o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- csv', description: '시험 실행' }, signal: o.signal }),
+    o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'rm -rf dist && npm run build', description: '빌드 다시 하기' }, signal: o.signal }),
+    o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'git commit -am "export csv"' }, signal: o.signal }),
+  ]));
   if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));
   if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
   // AI에게 묻기(askRun.mjs): 지침에 '발췌'가 있는 도구 없는 한 번 실행이면 정해진 답과 근거 표시([번호])를 돌려줘요. ROOM_FAKE_ASK=hang 은 멈출 때까지 기다리고, fail 은 실패해요.

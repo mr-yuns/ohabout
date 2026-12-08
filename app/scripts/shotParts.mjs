@@ -42,6 +42,9 @@ export function kiroRows(startMs) {
   const { feed, parts, tick } = collector();
   deployTurn(feed, tick);
   return [
+    // 앞선 짧은 차례(지난 답의 동작은 가리킬 때만, 마지막 답의 동작은 늘 보이는 모습 촬영용)
+    { type: 'me', text: '배포 스크립트가 어디에 있는지 알려 줘.', at: new Date(startMs - 240e3).toISOString() },
+    { type: 'ai', text: '`scripts/deploy.sh` 에 있어요. 마지막 줄에서 `helm upgrade` 를 불러요.', at: new Date(startMs - 220e3).toISOString(), took: 20e3, usage: { used: 6000, window: 200000 } },
     { type: 'me', text: '배포 스크립트에 실패하면 이전 버전으로 되돌리는 단계를 넣어 줘.', at: new Date(startMs).toISOString() },
     { type: 'ai', text: DEPLOY_ANSWER, at: new Date(startMs + 192e3).toISOString(), took: 192e3, parts, usage: { used: 24000, window: 200000 } },
   ];
