@@ -249,7 +249,7 @@ test('답할 곳의 이름표 재료(ref.l10n): hooks.extLabel.* 열쇠와 짧�
   assert.deepEqual(await one({ key: 'hooks.extLabel.mailThread', params: [1, 2] }), { key: 'hooks.extLabel.mailThread', params: {} });
 });
 
-test('봇 주인 언어(설정 language): 서버가 만든 그대로 올리기 글·확인 알림의 곳 이름을 그 언어로, 없거나 auto 면 한국어(예전 글 그대로)', async () => {
+test('봇 주인 언어(설정 language, auto 면 최근 폰 알림 기기의 언어): 서버가 만든 그대로 올리기 글·확인 알림의 곳 이름을 그 언어로, 둘 다 없으면 한국어(예전 글 그대로)', async () => {
   const { default: WebSocket } = await import('ws');
   const { PROTO } = await import('./support/client.js');
   const { i18nFor, sharedTextIn } = await import('../src/i18n/index.mjs');
@@ -265,6 +265,7 @@ test('봇 주인 언어(설정 language): 서버가 만든 그대로 올리기 �
   const serverMade = sharedTextIn('ko', 'hooks.event.slack', rawParams); // 공급자 모듈(*EventText)이 서버에서 만든 글('ko')
   const labelL10n = { key: 'hooks.extLabel.github', params: { lk: 'tag', repo: 'a/b', tail: 'v1' } };
   const label = i18nFor('ko').t(labelL10n.key, labelL10n.params);
+  let phone = '';
   const run = async (lang) => {
     // 이은 계정(주인)이 부름 → 대기열의 봉한 본문
     assert.equal(ask({ id: 'u-me', login: 'kim' }, { text: 'x', thread: `lang-${lang}#${++seq}`, more: { payload: { source: 'fake', text: 'x', rawText: serverMade.text, rawL10n: serverMade.l10n } } }).result, 'queued');
@@ -291,8 +292,16 @@ test('봇 주인 언어(설정 language): 서버가 만든 그대로 올리기 �
     assert.equal(ko.p.rawText, serverMade.text, 'ko 주인은 예전 글 그대로');
     assert.deepEqual(ko.p.rawL10n, serverMade.l10n);
     assert.equal(ko.where, label);
+    // auto 주인 + 영어 폰(가장 최근에 쓴 알림 기기의 언어) → 영어
+    phone = (await call('POST', '/api/login', { email: 'me@example.com', password: 'password-me-1', client: 'mobile', device: 'phone' })).token;
+    assert.equal((await raw('POST', '/api/me/push', { platform: 'ios', token: 'e'.repeat(64), lang: 'en' }, phone)).status, 200);
+    const dev = await run('auto-device');
+    assert.equal(dev.p.rawText, i18nFor('en').t('hooks.event.slack', rawParams));
+    assert.equal(dev.p.rawL10n.lang, 'en');
+    assert.equal(dev.where, 'a/b tag v1');
   } finally {
     ws.close();
+    if (phone) await raw('DELETE', '/api/me/push', null, phone);
     await setLang('auto');
   }
 });

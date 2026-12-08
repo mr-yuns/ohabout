@@ -185,6 +185,7 @@ export function createSvcConnect(d) {
     guided: db.prepare('SELECT at FROM svc_ext_guides WHERE bot_id = ? AND thread = ? AND ext_user = ?'),
     putGuided: db.prepare('INSERT OR REPLACE INTO svc_ext_guides (bot_id, thread, ext_user, at) VALUES (?, ?, ?, ?)'),
     userLanguage: db.prepare("SELECT value FROM user_settings WHERE user_id = ? AND key = 'language'"),
+    deviceLanguage: db.prepare('SELECT lang FROM push_devices WHERE user_id = ? AND lang IS NOT NULL ORDER BY last_seen DESC, id DESC LIMIT 1'),
     purgeGuided: db.prepare('DELETE FROM svc_ext_guides WHERE at < ?'),
     dropBotGuided: db.prepare('DELETE FROM svc_ext_guides WHERE bot_id = ?'),
     addAsk: db.prepare(`INSERT INTO svc_ext_asks (id, bot_id, owner_id, provider, reason, connection_id, trigger_id, ext_user, ext_ref, asker_id, depth, sealed_payload, state, created_at, expires_at)
@@ -474,11 +475,13 @@ export function createSvcConnect(d) {
     return { key: l.key, params };
   };
   // 서버가 만드는 서비스 봇 글(웹훅 그대로 올리기 글·폰 푸시의 곳 이름)에는 요청한 기기가 없어요: 봇 주인 계정의 언어 설정(user_settings language)으로 그려요.
-  // 'auto'(기기 따름)·없음·모르는 값이면 'ko'.
+  // 'auto'(기기 따름, 처음 값)·없음·모르는 값이면 가장 최근에 쓴 폰 알림 기기의 언어(push_devices.lang), 그것도 없으면 'ko'.
   const ownerLang = (userId) => {
     let v = null;
     try { v = JSON.parse(c$.userLanguage.get(userId)?.value ?? 'null'); } catch {}
-    return i18nFor(v) ? v : 'ko';
+    if (i18nFor(v)) return v;
+    const d = c$.deviceLanguage.get(userId)?.lang;
+    return i18nFor(d) ? d : 'ko';
   };
   // 곳 이름표(ref.label)를 lang 으로: 다시 그릴 재료(ref.l10n, hooks.extLabel.*)가 있으면 사전으로, 없으면 저장된 label(core/serviceBotText.mjs extLabelText 와 같은 규칙)
   const labelIn = (ref, lang) => {
