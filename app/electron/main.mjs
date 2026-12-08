@@ -1448,7 +1448,7 @@ async function remoteInfo() {
     device: macName(),
     agentSessionModels: true,
     roomFolder: true, // 작업 공간 열기·[시작]·[넘기기]에 폰이 고른 폴더(folder)를 받아요(3b 검토 F9). 옛 Mac 은 없어서 폰이 Mac 에서 고르라고 안내해요.
-    ais: ids.map((id, i) => ({ id, name: platformName(id), connected: true, ok: !!ai[id]?.available && ai[id].login !== 'needed', choices: lists[i] })),
+    ais: ids.map((id, i) => ({ id, name: platformName(id), connected: true, ok: !!ai[id]?.available && ai[id].login !== 'needed', available: !!ai[id]?.available, ...(ai[id]?.login ? { login: ai[id].login } : {}), choices: lists[i] })),
     folders: soloStore.recentFolders().filter(usable).slice(0, 30),
     defaultFolder: defaultFolder && usable(defaultFolder) ? defaultFolder : '',
     // 폴더마다 위험 수준(ok 가 아닌 것만, 3b 검토 G1). 폰의 작업 공간 폴더 고르기는 warn 폴더를 고를 수 없게 보여요(까닭 글은 core/workspaceText.mjs 한곳).
