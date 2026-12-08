@@ -52,8 +52,9 @@ export const TASK_TITLE_MAX = 200; // 할 일 한 줄
 export const COMPLETION_BODY_MAX = TEXT_MAX + TASK_TITLE_MAX + 256;
 export const TASK_NOTE_MAX = 2000; // 할 일의 작업 메모·결과 요약·막힌 이유 각각의 최대 길이
 const TASK_HANDOFF_MAX = 4000; // 끝낸 할 일의 "넘길 내용"(다음 담당자가 이어서 일할 수 있게 적은 전체 내용)
+export const DIRECTION_NOTE_MAX = 200; // 방향에 답할 때 붙이는 고칠 내용·반대 까닭 한 줄
 export const PASS_NOTE_MAX = 200; // "이 단계에서 할 일 없음" 표시의 이유 한 줄
-export const KIND = { message: (kind) => `msg.${kind}`, guide: 'room.guide', link: 'room.link', artifact: 'artifact', task: 'task', pass: 'stage.pass', file: 'file' };
+export const KIND = { message: (kind) => `msg.${kind}`, guide: 'room.guide', link: 'room.link', artifact: 'artifact', task: 'task', pass: 'stage.pass', file: 'file', direction: 'room.direction', directionNote: 'room.direction.note' };
 // 파일은 파일마다 다른 열쇠를 한 번만 쓰므로 열쇠 번호가 따로 없습니다. 묶는 글의 번호 자리에는 늘 1 을 둡니다.
 const FILE_KEY_VERSION = 1;
 const IMAGE_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -205,7 +206,7 @@ export function findMentions(text, members, picked = null) {
 // 응답 안에 열쇠를 기다리느라 못 푼 것이 있는지(얕게 훑습니다: 응답 → 목록 → 항목 → 그 안의 한 겹).
 function waitsForKey(value, depth = 0) {
   if (!value || typeof value !== 'object' || depth > 3) return false;
-  if (value.locked === 'waiting' || value.aiGuideLocked === 'waiting' || value.linkLocked === 'waiting' || value.keyState === 'waiting') return true;
+  if (value.locked === 'waiting' || value.aiGuideLocked === 'waiting' || value.linkLocked === 'waiting' || value.directionLocked === 'waiting' || value.keyState === 'waiting') return true;
   for (const v of Array.isArray(value) ? value : Object.values(value)) if (v && typeof v === 'object' && waitsForKey(v, depth + 1)) return true;
   return false;
 }
@@ -528,6 +529,8 @@ export class Content {
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/tasks\/(\d+)\/complete$/.exec(p))) return this.#sealTaskComplete(Number(m[1]), Number(m[2]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/tasks\/(\d+)\/wait$/.exec(p))) return this.#sealTaskWait(Number(m[1]), Number(m[2]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/stage\/pass$/.exec(p))) return this.#sealPass(Number(m[1]), body);
+    if (method === 'PUT' && (m = /^\/api\/rooms\/(\d+)\/direction$/.exec(p))) return this.#sealDirection(Number(m[1]), body);
+    if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/direction\/answers$/.exec(p))) return this.#sealDirectionAnswer(Number(m[1]), body);
     if (method === 'PATCH' && (m = /^\/api\/rooms\/(\d+)$/.exec(p))) {
       let out = body.aiGuide !== undefined ? await this.#sealGuide(Number(m[1]), body) : body;
       if (out.link !== undefined) out = await this.#sealLink(Number(m[1]), out);
@@ -971,6 +974,32 @@ export class Content {
     return { ...b, aiGuide: this.#sealWith(current, roomId, KIND.guide, { by, text }), aiGuideKey: current.keyVersion };
   }
 
+  // 채널 방향: 방 열쇠로 잠가 올립니다. 보내는 것은 {baseRev, body, keyVersion} 뿐이고, 잠긴 안에 쓴 사람과 새 판 번호를 함께 넣어
+  // 다른 판·다른 사람의 것과 맞바꾼 값을 받는 쪽이 알아봅니다. 행의 내용 검사는 direction.mjs(cleanRows)가 먼저 합니다.
+  async #sealDirection(roomId, b) {
+    const d = b.direction;
+    if (!Number.isSafeInteger(b.baseRev) || b.baseRev < 0 || !d || typeof d !== 'object' || Array.isArray(d.rows) === false) throw refuse('bad_direction', 'errors.bad_direction');
+    const by = this.#me();
+    const current = await this.vault.currentRoomKey(roomId);
+    const body = this.#sealWith(current, roomId, KIND.direction, { by, rev: b.baseRev + 1, ...d });
+    if (body.length > SEALED_MAX) throw refuse('too_long', 'errors.bad_direction');
+    return { baseRev: b.baseRev, body, keyVersion: current.keyVersion };
+  }
+
+  // 방향에 대한 내 답: 행별 값(agree·change·object)은 평문 낱말이고, 고칠 내용·반대 까닭 한 줄만 잠급니다.
+  async #sealDirectionAnswer(roomId, b) {
+    if (!Number.isSafeInteger(b.rev) || b.rev < 1 || !b.rows || typeof b.rows !== 'object' || Array.isArray(b.rows)) throw refuse('bad_direction', 'errors.bad_direction');
+    const out = { rev: b.rev, rows: b.rows };
+    const text = oneLine(b.note, DIRECTION_NOTE_MAX);
+    if (text) {
+      const current = await this.vault.currentRoomKey(roomId);
+      out.note = this.#sealWith(current, roomId, KIND.directionNote, { by: this.#me(), rev: b.rev, text });
+      out.noteKey = current.keyVersion;
+    }
+    if (b.agreedNow) out.agreedNow = true;
+    return out;
+  }
+
   // 이 방의 참고 링크(http·https 주소, 한 줄에 하나씩 여러 개). 지침처럼 방 열쇠로 잠가 올리고, 같은 값이면 보내지 않습니다(방에 "바꿨어요" 줄이 또 남지 않게).
   async #sealLink(roomId, b) {
     const { value, problem, issue } = cleanLinks(b.link);
@@ -1313,7 +1342,35 @@ export class Content {
     let out = room;
     if (room.aiGuide !== undefined) out = this.#openGuide(out);
     if (room.link !== undefined) out = this.#openLink(out);
+    if (room.direction !== undefined) out = this.#openDirection(out);
     return out;
+  }
+
+  // 채널 방향을 풀고, 올린 사람(directionBy)과 판 번호(directionRev)가 잠긴 안의 값과 같은지 봅니다.
+  #openDirection(room) {
+    const { direction, directionKey, directionBy, ...out } = room;
+    if (!direction) return { ...out, direction: null };
+    try {
+      const c = JSON.parse(this.vault.decryptForRoom(room.id, KIND.direction, directionKey, direction));
+      if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || c.by !== directionBy || c.rev !== room.directionRev || !Array.isArray(c.rows)) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+      return { ...out, direction: { rev: c.rev, basis: c.basis ?? null, rows: c.rows, ai: c.ai ?? null, solo: !!c.solo, by: c.by } };
+    } catch (e) {
+      return { ...out, direction: null, directionLocked: lockOf(e) };
+    }
+  }
+
+  /** 방향에 단 내 답 하나를 풉니다(note 를 풀어 채움). 쓴 사람·판이 맞지 않거나 풀지 못하면 note 는 비우고 noteLocked 를 붙입니다. */
+  openDirectionAnswer(a, roomId) {
+    if (!a || typeof a !== 'object') return a;
+    const { note, noteKey, ...out } = a;
+    if (!note) return { ...out, note: '' };
+    try {
+      const c = JSON.parse(this.vault.decryptForRoom(roomId, KIND.directionNote, noteKey, note));
+      if (!c || typeof c !== 'object' || typeof c.text !== 'string' || !Number.isSafeInteger(c.by) || c.by !== a.userId || c.rev !== a.rev) throw new e2ee.E2eeError('decrypt_failed', '쓴 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+      return { ...out, note: c.text };
+    } catch (e) {
+      return { ...out, note: '', noteLocked: lockOf(e) };
+    }
   }
 
   #openGuide(room) {
@@ -1398,6 +1455,7 @@ export class Content {
     if (Array.isArray(o.artifacts)) o.artifacts = o.artifacts.map((a) => this.openArtifact(a));
     if (Array.isArray(o.tasks)) o.tasks = o.tasks.map((t) => this.openTask(t));
     if (Array.isArray(o.passes)) o.passes = o.passes.map((x) => this.openPass(x));
+    if (Array.isArray(o.directionAnswers)) o.directionAnswers = o.directionAnswers.map((x) => this.openDirectionAnswer(x, o.room?.id));
     if (Array.isArray(o.decisions)) o.decisions = o.decisions.map((d) => this.openDecision(d));
     if (o.decision && typeof o.decision === 'object') o.decision = this.openDecision(o.decision);
     if (Array.isArray(o.openRequests)) o.openRequests = o.openRequests.map((r) => this.#titled(r));
@@ -1467,6 +1525,10 @@ export class Content {
     if (msg.event === 'tasks.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((t) => this.openTask(t)) };
     if (msg.event === 'passes.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((x) => this.openPass(x)) };
     if (msg.event === 'room.changed') return { ...msg, data: this.openRoom(msg.data) };
+    if (msg.event === 'direction.changed' && msg.data.room) {
+      const room = this.openRoom(msg.data.room);
+      return { ...msg, data: { ...msg.data, room, answers: Array.isArray(msg.data.answers) ? msg.data.answers.map((x) => this.openDirectionAnswer(x, room.id)) : [] } };
+    }
     return msg;
   }
 
