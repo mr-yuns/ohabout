@@ -63,8 +63,15 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
   const botName = st.alias.trim() || `${name}님의 봇`;
 
   useEffect(() => { const t = setTimeout(() => sheet.current?.focus({ preventScroll: true }), 60); return () => clearTimeout(t); }, []);
-  const refreshCheck = useCallback(async (force) => {
-    try { const c = await window.room.checkAi(force); patch({ check: c || {} }); return c || {}; } catch { patch({ check: {} }); return {}; }
+  // 연결하기 전이라 checkAi(연결한 것만 사용 가능) 대신, 연결하지 않은 것도 설치·로그인을 살피는 detectLocalAgents 를 써요.
+  // [모두 연결]처럼 여러 번 겹쳐 부르면 늦게 끝난 옛 결과가 새 결과를 덮지 않게 마지막 요청의 결과만 화면에 둬요.
+  const checkSeq = useRef(0);
+  const refreshCheck = useCallback(async () => {
+    const seq = ++checkSeq.current;
+    let c = {};
+    try { c = (await window.room.detectLocalAgents()) || {}; } catch { c = {}; }
+    if (seq === checkSeq.current) patch({ check: c });
+    return c;
   }, [patch]);
 
   // ---- 단계 오가기
@@ -116,7 +123,9 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
     if (!info) return 'none';
     if (info.connected) return 'on';
     if (!info.available) return 'none';
-    return info.login === 'needed' && !st.ready[a.id] ? 'login' : 'off';
+    // 연결 전인데 로그인을 확인하지 못했으면('unknown') [연결]이 실패하니 로그인 안내로 보여요.
+    const needLogin = info.login === 'needed' || (!info.connected && info.login === 'unknown');
+    return needLogin && !st.ready[a.id] ? 'login' : 'off';
   };
   const startScan = useCallback(async () => {
     const run = ++scanRun.current;
