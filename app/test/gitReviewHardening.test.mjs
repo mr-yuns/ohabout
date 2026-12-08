@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { reviewAct, reviewDiff, reviewList } from '../electron/gitReview.mjs';
+import { buildPatch, reviewAct, reviewDiff, reviewList } from '../electron/gitReview.mjs';
 import { guardEnv, guardNames, hookNames } from '../electron/workspaceGit.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
 
@@ -162,4 +162,30 @@ test('M1 추적하지 않는 하위 저장소: 보여 주기만(하위 저장소
   assert.deepEqual(trashed, [join(dir, 'new.txt')]);
   assert.ok(existsSync(join(nested, 'n.txt')), '하위 저장소는 그대로');
   assert.deepEqual((await reviewList(dir, { scope: 'uncommitted' })).files.map((f) => f.path), ['nested/']);
+});
+
+test('M2 묶음 패치는 그 묶음 내용만: 이름 바꾼 파일의 한 묶음 스테이지 취소가 이름 바꾸기를 되돌리지 않고, 모드 바꾼 파일의 한 묶음 스테이지가 모드를 올리지 않음', T, async () => {
+  const head = ['diff --git a/old.txt b/new.txt', 'similarity index 90%', 'rename from old.txt', 'rename to new.txt', 'index 1..2 100644', '--- a/old.txt', '+++ b/new.txt'];
+  const h = { header: '@@ -1 +1 @@', lines: ['-a', '+b'] };
+  assert.equal(buildPatch({ head }, h), 'diff --git a/new.txt b/new.txt\n--- a/new.txt\n+++ b/new.txt\n@@ -1 +1 @@\n-a\n+b\n');
+  const fresh = ['diff --git a/n.txt b/n.txt', 'new file mode 100644', 'index 0..1', '--- /dev/null', '+++ b/n.txt'];
+  assert.equal(buildPatch({ head: fresh }, h).split('\n')[1], 'new file mode 100644', '새 파일은 머리 그대로');
+  assert.equal(buildPatch({ head: ['diff --git "a/x y.txt" "b/x y.txt"', 'old mode 100644', 'new mode 100755', '--- "a/x y.txt"', '+++ "b/x y.txt"'] }, h).split('\n')[0], 'diff --git "a/x y.txt" "b/x y.txt"');
+  // 이름 바꾸기 + 내용 고침(스테이징됨) → 한 묶음 스테이지 취소
+  const { dir } = repo();
+  g(dir, 'mv', 'a.txt', 'c.txt');
+  writeFileSync(join(dir, 'c.txt'), lines(20, (i) => (i === 3 ? 'THREE' : `line ${i}`)));
+  g(dir, 'add', 'c.txt');
+  let d = await reviewDiff(dir, { scope: 'staged', path: 'c.txt' });
+  assert.equal(d.status, 'renamed');
+  await reviewAct(dir, { scope: 'staged', action: 'unstageHunk', path: 'c.txt', hunk: 0, hash: d.parts[0].hunks[0].hash });
+  assert.match(g(dir, 'diff', '--cached', '-M', '--name-status'), /^R100\ta\.txt\tc\.txt$/, '이름 바꾸기는 남고 내용만 빠짐');
+  // 실행 권한 + 내용 고침(스테이징 안 됨) → 한 묶음 스테이지
+  const two = repo().dir;
+  execFileSync('chmod', ['+x', join(two, 'b.txt')]);
+  writeFileSync(join(two, 'b.txt'), 'bee 2\n');
+  d = await reviewDiff(two, { scope: 'uncommitted', path: 'b.txt' });
+  await reviewAct(two, { scope: 'uncommitted', action: 'stageHunk', path: 'b.txt', hunk: 0, hash: d.parts[0].hunks[0].hash });
+  assert.match(g(two, 'ls-files', '-s', 'b.txt'), /^100644 /, '모드는 올리지 않음');
+  assert.match(g(two, 'diff', '--cached'), /\+bee 2/);
 });

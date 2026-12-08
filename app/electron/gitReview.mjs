@@ -213,9 +213,23 @@ export function parseDiff(text) {
   return files;
 }
 
-/** 묶음 하나만 담은 패치(파일 머리 줄 + 그 묶음). git apply 가 읽는 모양 그대로입니다. */
+// 파일 전체에 걸리는 머리 줄: 묶음 하나를 적용할 때 함께 넣으면 이름 바꾸기·모드 바꾸기까지 적용돼요(한 묶음 스테이지 취소가 이름 바꾸기를 되돌리는 등)
+const WHOLE_FILE = /^(rename from|rename to|copy from|copy to|old mode|new mode|similarity index|dissimilarity index) /;
+/**
+ * 묶음 하나만 담은 패치(파일 머리 줄 + 그 묶음). git apply 가 읽는 모양 그대로입니다.
+ * 머리에 이름 바꾸기·복사·모드 줄이 있으면 새 경로 하나의 짧은 머리(diff --git·---·+++)로 바꿔 그 묶음의 내용만 적용해요.
+ * 새 파일·지운 파일은 머리 그대로(만들고 지우는 것이 그 묶음 자체).
+ */
 export function buildPatch(file, hunk) {
-  return `${[...file.head, hunk.header, ...hunk.lines].join('\n')}\n`;
+  let head = file.head;
+  const fresh = head.some((l) => /^(new file mode|deleted file mode) /.test(l));
+  const plus = head.find((l) => l.startsWith('+++ '));
+  if (!fresh && plus && head.some((l) => WHOLE_FILE.test(l))) {
+    const to = plus.slice(4);
+    const from = to.replace(/^("?)b\//, '$1a/');
+    head = [`diff --git ${from} ${to}`, `--- ${from}`, `+++ ${to}`];
+  }
+  return `${[...head, hunk.header, ...hunk.lines].join('\n')}\n`;
 }
 
 /** 새 파일(추적하지 않는 파일)의 내용 → 모든 줄을 넣은 묶음 하나(보여 주기만). 마지막 줄바꿈이 없으면 그 표시도. */
