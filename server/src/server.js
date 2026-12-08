@@ -671,6 +671,9 @@ export function createRoomServer({
   // svcProviders: 꽂을 공급자 모듈(GitHub·GitLab·Jira·Slack PR 이 더함). svcKeyRotate: 이 값이 지난번과 다르면 켤 때 서버 보관 열쇠를 한 번 바꿔요(ROOM_SVC_KEY_ROTATE).
   // svcFetch: 공개 주소 확인에 쓰는 fetch(시험용).
   svcConnectors = false, svcProviders = [], svcKeyRotate = '', svcFetch = globalThis.fetch,
+  // flowWaits: the flow advance waits { waitMs, openMs, graceMs, firstMs } passed to advanceState. Only the flow simulator's server (started in
+  // code) sets short values (app/electron/simHooks.mjs FLOW_FAST_SERVER). Empty keeps the defaults.
+  flowWaits = {},
 } = {}) {
   // 본인 정보에 이 서버가 켠 기능을 더해요(서비스 봇은 표지를 켠 서버만 features.serviceBots).
   const selfUser = (u) => {
@@ -4601,7 +4604,7 @@ export function createRoomServer({
       const tasks = flowTasks(r.id);
       const passes = flowPasses(r.id);
       // 넘길 차례: 넘기기 조건이 찼고(끝나지 않은 할 일이 없고, 응답할 사람이 모두 응답했거나 기다리는 시간이 지남) 내가 물음을 받을 사람
-      const adv = advanceState({ room: flowRoom(r), members, tasks, passes });
+      const adv = advanceState({ room: flowRoom(r), members, tasks, passes, ...flowWaits });
       if (adv.ready && (adv.askIds.includes(user.id) || adv.open)) {
         advances.push({ type: 'advance', roomId: r.id, roomTitle: r.title, spaceId: r.space_id, spaceName: r.space_name, stageId: r.stage, stageLabel: list[at].label, stageIndex: at, nextLabel: adv.to.label, empty: adv.empty, ...(adv.unanswered ? { unanswered: true } : {}), updatedAt: r.stage_at || r.updated_at }); // 그 단계가 시작된 시각(링크·지침을 바꿔도 그대로)
       } else if (!adv.ready && adv.until && (adv.opening || stageResponded(user.id, r.stage, r.stage_seq || 0, tasks, passes))) {
@@ -8205,7 +8208,7 @@ export function createRoomServer({
       if (at === stages.length - 1) throw new HttpError(400, 'last_stage', 'errors.last_stage');
       // 담당자만 넘깁니다. 다만 기다리는 시간이 지나도 응답한 사람이 없으면(담당자가 예전 앱을 쓰거나 자리를 비움) 방 구성원 누구나 넘길 수 있습니다.
       if (!canActOnStage(stages[at], flowMembers(roomId), user.id)
-        && !(room.flow && advanceState({ room: flowRoom(room), members: flowMembers(roomId), tasks: flowTasks(roomId), passes: flowPasses(roomId) }).open)) {
+        && !(room.flow && advanceState({ room: flowRoom(room), members: flowMembers(roomId), tasks: flowTasks(roomId), passes: flowPasses(roomId), ...flowWaits }).open)) {
         throw new HttpError(403, 'not_assignee', 'errors.not_assignee_2');
       }
       const open = q.openTasks.get(roomId, room.stage).n;

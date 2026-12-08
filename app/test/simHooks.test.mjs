@@ -1,0 +1,247 @@
+// Dev-only simulator hooks (electron/simHooks.mjs): ROOM_TEST_AI_ISOLATE, ROOM_TEST_READ_DOCS, ROOM_TEST_FLOW_FAST.
+// No Electron, no real agents, no keychain: option builders are pure, ACP runs against the fake agent (test/fixtures/fake-acp-agent.mjs).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readSimHooks, isolatedAiOptions, testDocumentReader, acpMcpProblems, ACP_MCP_PATHS, FLOW_FAST, FLOW_FAST_SERVER, setTestIsolation, testIsolation } from '../electron/simHooks.mjs';
+import { claudeOptions } from '../electron/ai/claude.mjs';
+import { codexThreadOptions } from '../electron/ai/codex.mjs';
+import { AcpPool } from '../electron/ai/acp.mjs';
+import { CHAT_PLATFORM_IDS, isAcpPlatform } from '../electron/agentPlatforms.mjs';
+import { FakeServer, fakeDisk } from './support/flowHarness.mjs';
+
+const ENV = { ROOM_TEST_AI_ISOLATE: '/sim/mcp.json', ROOM_TEST_READ_DOCS: '/sim/docs', ROOM_TEST_FLOW_FAST: '1' };
+const FILE = JSON.stringify({ mcpServers: { intranet: { command: '/usr/local/bin/node', args: ['/sim/intranet.mjs'], env: { SIM_DOCS: '/sim/docs' } } } });
+const ISO = readSimHooks({ packaged: false, env: { ROOM_TEST_AI_ISOLATE: '/sim/mcp.json' }, readFile: () => FILE }).isolate;
+const OFF = { isolate: null, readDocs: '', flowFast: false, quiet: false };
+
+test('(a) packaged builds ignore every ROOM_TEST_* sim hook and never read the isolate file', () => {
+  let reads = 0;
+  const hooks = readSimHooks({ packaged: true, env: ENV, readFile: () => { reads++; return FILE; } });
+  assert.deepEqual(hooks, OFF);
+  assert.equal(reads, 0);
+});
+
+test('(a) dev builds read the three hooks; with none set everything stays off', () => {
+  assert.deepEqual(readSimHooks({ packaged: false, env: {} }), OFF);
+  const hooks = readSimHooks({ packaged: false, env: ENV, readFile: (p) => { assert.equal(p, '/sim/mcp.json'); return FILE; } });
+  assert.deepEqual(hooks.isolate, { file: '/sim/mcp.json', mcpServers: { intranet: { type: 'stdio', command: '/usr/local/bin/node', args: ['/sim/intranet.mjs'], env: { SIM_DOCS: '/sim/docs' } } } });
+  assert.equal(hooks.readDocs, '/sim/docs');
+  assert.equal(hooks.flowFast, true);
+  assert.equal(hooks.quiet, true, 'any sim hook turns macOS notifications off');
+  assert.equal(readSimHooks({ packaged: false, env: { ROOM_TEST_FLOW_FAST: '1' } }).quiet, true);
+  assert.equal(readSimHooks({ packaged: false, env: { ROOM_TEST_READ_DOCS: '/d' } }).quiet, true);
+  // A broken isolate file never falls back to the real settings: it throws.
+  assert.throws(() => readSimHooks({ packaged: false, env: { ROOM_TEST_AI_ISOLATE: '/x' }, readFile: () => '{nope' }), /ROOM_TEST_AI_ISOLATE/);
+  assert.throws(() => readSimHooks({ packaged: false, env: { ROOM_TEST_AI_ISOLATE: '/x' }, readFile: () => '{"mcpServers":{"a":{}}}' }), /ROOM_TEST_AI_ISOLATE/);
+  assert.throws(() => readSimHooks({ packaged: false, env: { ROOM_TEST_AI_ISOLATE: '/x' }, readFile: () => { throw new Error('ENOENT'); } }), /ROOM_TEST_AI_ISOLATE/);
+});
+
+test('no hook: isolatedAiOptions returns the base untouched, and the option builders match the explicit no-hook call', () => {
+  const base = { a: 1 };
+  for (const p of CHAT_PLATFORM_IDS) assert.equal(isolatedAiOptions(p, base, null), base);
+  assert.equal(testIsolation(), null, 'nothing set unless main.mjs sets it');
+  const args = { cwd: '/w', system: 'S', readDirs: ['/x'], bin: '/b', env: { PATH: '/usr/bin' }, userMode: 'default' };
+  for (const mode of ['chat', 'question', 'question-own', 'summary', 'ask']) {
+    assert.deepEqual(claudeOptions({ mode, ...args }), claudeOptions({ mode, ...args, testIsolate: null }), mode);
+    if (mode !== 'ask') assert.deepEqual(codexThreadOptions({ mode, cwd: '/w', system: 'S', extras: { mcpServers: ['jira'] } }), codexThreadOptions({ mode, cwd: '/w', system: 'S', extras: { mcpServers: ['jira'] }, testIsolate: null }), mode);
+  }
+  // Unchanged behaviour: the person's own settings still load in chat / question-own when no hook is set.
+  assert.deepEqual(claudeOptions({ mode: 'chat', ...args }).settingSources, ['user', 'project', 'local']);
+  assert.equal(claudeOptions({ mode: 'chat', ...args }).strictMcpConfig, undefined);
+  assert.equal(codexThreadOptions({ mode: 'chat', cwd: '/w', system: 'S' }).config.mcp_servers, undefined);
+});
+
+test('(b) Claude: every mode drops user/project settings, plugins and memory and loads only the file\'s MCP servers', () => {
+  const env = { PATH: '/usr/bin' };
+  const args = { cwd: '/w', system: 'S', readDirs: ['/x'], bin: '/b', env, userMode: 'default', testIsolate: ISO };
+  const cases = [
+    ['chat', {}], ['chat', { work: true }], ['question', {}], ['question-own', { mine: true }], ['question-own', {}],
+    ['chat', { botRun: true, readOnlyDirs: ['/r'] }],
+  ];
+  for (const [mode, extra] of cases) {
+    const o = claudeOptions({ mode, ...args, ...extra });
+    const k = `${mode} ${JSON.stringify(extra)}`;
+    assert.deepEqual(o.settingSources, [], k);
+    assert.equal(o.strictMcpConfig, true, k);
+    assert.deepEqual(o.mcpServers, ISO.mcpServers, k);
+    assert.deepEqual(o.plugins, [], k);
+    assert.deepEqual(o.skills, [], k);
+    assert.equal(o.settings.autoMemoryEnabled, false, k);
+    assert.equal(o.env.ENABLE_CLAUDEAI_MCP_SERVERS, 'false', k);
+    assert.equal(o.env.PATH, '/usr/bin', k);
+  }
+  // What the run itself decides stays: approval mode, resume, system prompt, deny rules and turn limit, bot read-only rules.
+  const work = claudeOptions({ mode: 'chat', ...args, work: true, sessionId: 'sid' });
+  assert.equal(work.resume, 'sid');
+  assert.deepEqual(work.systemPrompt, { type: 'preset', preset: 'claude_code', append: 'S' });
+  const own = claudeOptions({ mode: 'question-own', ...args, mine: true });
+  assert.deepEqual([own.settings.permissions.deny, own.maxTurns, own.persistSession], [claudeOptions({ mode: 'question-own', ...args, mine: true, testIsolate: null }).settings.permissions.deny, claudeOptions({ mode: 'question-own', ...args, testIsolate: null }).maxTurns, false]);
+  assert.ok(claudeOptions({ mode: 'chat', ...args, botRun: true, readOnlyDirs: ['/r'] }).settings.permissions.deny.includes('Edit(//r/**)'));
+  // Tool-less runs (summary, ask) get no new servers: summary stays with none, ask keeps only the app's own ohabout server.
+  assert.deepEqual(claudeOptions({ mode: 'summary', ...args }).mcpServers, {});
+  const ohabout = { type: 'sdk', name: 'ohabout' };
+  assert.deepEqual(claudeOptions({ mode: 'ask', ...args, mcp: { ohabout } }).mcpServers, { ohabout });
+  assert.deepEqual(claudeOptions({ mode: 'ask', ...args, mcp: { ohabout } }).settingSources, []);
+});
+
+test('(c) Codex: question-own, chat and work runs turn the person\'s MCP/plugins/apps/hooks/memory/AGENTS.md off and add only the file\'s servers', () => {
+  const extras = { mcpServers: ['atlassian-rovo-mcp', 'mysql-toolbox'], plugins: ['github@openai'] };
+  const base = { cwd: '/w', system: 'S', readDirs: ['/x'], extras, own: { approvalPolicy: 'on-request' }, testIsolate: ISO };
+  for (const extra of [{ mode: 'chat' }, { mode: 'chat', work: true }, { mode: 'question-own' }, { mode: 'question-own', mine: true }, { mode: 'question' }, { mode: 'chat', botRun: true }]) {
+    const { config } = codexThreadOptions({ ...base, ...extra });
+    const k = JSON.stringify(extra);
+    assert.deepEqual(config.mcp_servers, {
+      'atlassian-rovo-mcp': { enabled: false }, 'mysql-toolbox': { enabled: false },
+      intranet: { command: '/usr/local/bin/node', args: ['/sim/intranet.mjs'], env: { SIM_DOCS: '/sim/docs' } },
+    }, k);
+    assert.deepEqual(config.plugins, { 'github@openai': { enabled: false } }, k);
+    for (const f of ['apps', 'plugins', 'hooks', 'memories', 'multi_agent', 'tool_suggest', 'remote_plugin']) assert.equal(config.features[f], false, `${k} ${f}`);
+    assert.equal(config.project_doc_max_bytes, 0, `${k}: project AGENTS.md off`);
+    assert.equal(config.web_search, 'disabled', k);
+  }
+  // The work run keeps the app's write profile; the chat run keeps its chosen access.
+  const work = codexThreadOptions({ ...base, mode: 'chat', work: true });
+  assert.equal(work.config.permissions.ohabout.filesystem[':project_roots']['.'], 'write');
+  assert.equal(codexThreadOptions({ ...base, mode: 'chat', aiOptions: { approval: 'read-only' } }).sandbox, 'read-only');
+  // Summary is already isolated (and tool-less): the hook adds nothing.
+  assert.deepEqual(codexThreadOptions({ ...base, mode: 'summary' }), codexThreadOptions({ ...base, mode: 'summary', testIsolate: null }));
+  // The codex branch never runs without the "turn off" config built from the installed extras.
+  assert.throws(() => isolatedAiOptions('codex', { config: {} }, ISO), /installed/);
+});
+
+const FAKE = fileURLToPath(new URL('./fixtures/fake-acp-agent.mjs', import.meta.url));
+const fakeSpawn = (env = {}, seen = null) => (agent, cwd) => { seen?.push(agent); return spawn(process.execPath, [FAKE], { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] }); };
+const opened = (log, method = 'session/new') => readFileSync(log, 'utf8').split('\n').filter(Boolean).map(JSON.parse).find((x) => x.method === method);
+
+test('(c) ACP: with the hook, session/new carries only the file\'s servers (flow work in the real home and safe runs)', async () => {
+  assert.deepEqual(isolatedAiOptions('kiro', { mcpServers: [] }, ISO).mcpServers, [{ name: 'intranet', command: '/usr/local/bin/node', args: ['/sim/intranet.mjs'], env: [{ name: 'SIM_DOCS', value: '/sim/docs' }] }]);
+  const http = readSimHooks({ packaged: false, env: { ROOM_TEST_AI_ISOLATE: '/f' }, readFile: () => '{"mcpServers":{"web":{"type":"http","url":"http://127.0.0.1:9/mcp","headers":{"X":"1"}}}}' }).isolate;
+  assert.deepEqual(isolatedAiOptions('cursor', { mcpServers: [] }, http).mcpServers, [{ type: 'http', name: 'web', url: 'http://127.0.0.1:9/mcp', headers: [{ name: 'X', value: '1' }] }]);
+  assert.deepEqual(isolatedAiOptions('codex', { config: {} }, { ...http, off: {} }).config.mcp_servers, { web: { url: 'http://127.0.0.1:9/mcp', http_headers: { X: '1' } } });
+  assert.deepEqual(isolatedAiOptions('claude', { tools: ['Read'] }, http).mcpServers, { web: { type: 'http', url: 'http://127.0.0.1:9/mcp', headers: { X: '1' } } });
+
+  const dir = mkdtempSync(join(tmpdir(), 'simhooks-acp-'));
+  const log = join(dir, 'flow.log');
+  const flow = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1', FAKE_ACP_LOG: log }), testIsolation: ISO, mcpCheck: () => [] });
+  await flow.run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', scope: 'room:1', approval: 'deny', askApproval: async () => 'deny' });
+  flow.closeAll();
+  assert.deepEqual(opened(log).params.mcpServers, isolatedAiOptions('kiro', { mcpServers: [] }, ISO).mcpServers);
+  // Safe runs (brief, plan, question) keep their sandbox and also get only the file's servers.
+  const safeLog = join(dir, 'safe.log');
+  await new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1', FAKE_ACP_LOG: safeLog }), testIsolation: ISO, mcpCheck: () => [] })
+    .run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', once: true, safe: true, isolation: { readDirs: [] }, approval: 'readOnly', askApproval: async () => 'deny' });
+  assert.deepEqual(opened(safeLog).params.mcpServers.map((x) => x.name), ['intranet']);
+  // Tool-less runs (noTools: summaries, ask) get nothing new.
+  const quietLog = join(dir, 'quiet.log');
+  await new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1', FAKE_ACP_LOG: quietLog }), testIsolation: ISO, mcpCheck: () => [] })
+    .run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true });
+  assert.deepEqual(opened(quietLog).params.mcpServers, []);
+
+  // Without the hook nothing changes: session/new still gets the empty list.
+  const plainLog = join(dir, 'plain.log');
+  const plain = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1', FAKE_ACP_LOG: plainLog }) });
+  await plain.run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', scope: 'room:1', approval: 'deny', askApproval: async () => 'deny' });
+  plain.closeAll();
+  assert.deepEqual(opened(plainLog).params.mcpServers, []);
+});
+
+test('(c) ACP: the preflight fails closed before spawning when the agent\'s own MCP config would load; unknown agents fail closed too', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'simhooks-home-'));
+  assert.deepEqual(acpMcpProblems('kiro', { home }), [], 'absent files are fine');
+  mkdirSync(join(home, '.kiro', 'settings'), { recursive: true });
+  writeFileSync(join(home, '.kiro', 'settings', 'mcp.json'), '');
+  assert.deepEqual(acpMcpProblems('kiro', { home }), [], 'empty file is fine');
+  writeFileSync(join(home, '.kiro', 'settings', 'mcp.json'), JSON.stringify({ mcpServers: { jira: { command: 'x' } } }));
+  assert.deepEqual(acpMcpProblems('kiro', { home }), ['.kiro/settings/mcp.json (1 MCP server)']);
+  mkdirSync(join(home, '.grok'), { recursive: true });
+  writeFileSync(join(home, '.grok', 'config.toml'), 'model = "x"\n[mcp_servers.mail]\ncommand = "m"\n');
+  assert.deepEqual(acpMcpProblems('grok', { home }), ['.grok/config.toml (has MCP tables)']);
+  assert.equal(acpMcpProblems('copilot', { home }).length, 1, 'no known config paths: cannot prove it is clean');
+  for (const id of CHAT_PLATFORM_IDS.filter(isAcpPlatform)) assert.ok(Array.isArray(acpMcpProblems(id, { home })), id);
+  assert.deepEqual(Object.keys(ACP_MCP_PATHS).sort(), ['antigravity', 'cursor', 'grok', 'kiro']);
+
+  const spawned = [];
+  const pool = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }, spawned), testIsolation: ISO, mcpCheck: (agent) => acpMcpProblems(agent, { home }) });
+  await assert.rejects(pool.run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', scope: 'room:2', approval: 'deny', askApproval: async () => 'deny' }), (e) => e.code === 'sim_isolation' && /kiro/.test(e.message));
+  await assert.rejects(pool.run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny' }), (e) => e.code === 'sim_isolation');
+  assert.deepEqual(spawned, [], 'never spawned');
+  // The check only runs with the hook on.
+  const off = new AcpPool({ spawnAgent: fakeSpawn({ FAKE_ACP_PLAIN: '1' }, spawned), mcpCheck: () => { throw new Error('must not run'); } });
+  await off.run({ agent: 'kiro', cwd: process.cwd(), prompt: 'x', scope: 'room:3', approval: 'deny', askApproval: async () => 'deny' });
+  off.closeAll();
+  assert.deepEqual(spawned, ['kiro']);
+});
+
+test('(d) testDocumentReader reads <dir>/<host>/<path> and refuses anything outside the folder', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'simhooks-docs-'));
+  const docs = join(root, 'docs');
+  mkdirSync(join(docs, 'wiki.intra.example', 'team'), { recursive: true });
+  writeFileSync(join(docs, 'wiki.intra.example', 'team', 'plan.md'), '# Plan\n\nShip the lunch board.\n');
+  writeFileSync(join(root, 'secret.md'), 'TOKEN');
+  const read = testDocumentReader(docs);
+  assert.deepEqual(await read('https://wiki.intra.example/team/plan.md'), { url: 'https://wiki.intra.example/team/plan.md', text: '# Plan\n\nShip the lunch board.' });
+  assert.equal(await read('https://wiki.intra.example/team/missing.md'), null);
+  assert.equal(await read('https://wiki.intra.example/team/a%2F..%2F..%2F..%2Fsecret.md'), null, 'encoded .. is refused');
+  assert.equal(await read('https://wiki.intra.example/%2e%2e/%2e%2e/secret.md'), null);
+  assert.equal(await read('https://../secret.md'), null);
+  assert.equal(await read('file:///etc/hosts'), null);
+  assert.equal(await read('not a url'), null);
+  assert.equal(await read('https://wiki.intra.example/team'), null, 'a folder is not a document');
+});
+
+test('ROOM_TEST_FLOW_FAST: short human waits reach the flow runner, the server gets the same waits', async () => {
+  for (const [k, v] of Object.entries(FLOW_FAST)) assert.ok(v > 0 && v <= 3 * 60e3, k);
+  assert.deepEqual(FLOW_FAST_SERVER, { waitMs: FLOW_FAST.flowWaitMs, openMs: FLOW_FAST.flowOpenMs, graceMs: FLOW_FAST.flowGraceMs, firstMs: FLOW_FAST.flowFirstMs });
+  const me = { id: 7, name: 'me' };
+  const server = new FakeServer({ stages: [{ id: 's', label: 'dev' }], members: [{ userId: me.id, name: me.name, ai: 'claude' }], flow: false });
+  const disk = fakeDisk();
+  const { Orchestrator } = await import('../electron/orchestrator.mjs');
+  const orch = new Orchestrator({ connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, ...FLOW_FAST, deps: { store: disk.store, logs: disk.logs, runners: {} } });
+  const f = orch.flow;
+  assert.deepEqual([f.waitMs, f.openMs, f.turnMs, f.graceMs, f.remindMs, f.planTurnMs, f.planBusyMs, f.firstMs],
+    [FLOW_FAST.flowWaitMs, FLOW_FAST.flowOpenMs, FLOW_FAST.flowTurnMs, FLOW_FAST.flowGraceMs, FLOW_FAST.flowRemindMs, FLOW_FAST.flowPlanTurnMs, FLOW_FAST.flowPlanBusyMs, FLOW_FAST.flowFirstMs]);
+  const plain = new Orchestrator({ connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, deps: { store: disk.store, logs: disk.logs, runners: {} } });
+  assert.equal(plain.flow.firstMs, 2 * 60e3, 'default unchanged');
+});
+
+test('main.mjs wires the hooks through devEnv rules only (packaged = off) and turns notifications off', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /const simHooks = readSimHooks\(\{ packaged: app\.isPackaged, env: process\.env \}\);/);
+  assert.match(main, /setTestIsolation\(simHooks\.isolate\);/);
+  assert.match(main, /testIsolation: simHooks\.isolate/, 'ACP pool gets the hook');
+  assert.match(main, /\.\.\.\(simHooks\.flowFast \? FLOW_FAST : \{\}\)/);
+  assert.match(main, /readDocument: simHooks\.readDocs \? testDocumentReader\(simHooks\.readDocs\) : undefined/);
+  assert.equal((main.match(/Notification\.isSupported\(\)/g) || []).length, 1, 'only the gate itself asks Electron');
+  assert.match(main, /const notifySupported = \(\) => !simHooks\.quiet && Notification\.isSupported\(\);/);
+});
+
+test('setTestIsolation keeps one value for the runners (claude default param reads it)', () => {
+  try {
+    setTestIsolation(ISO);
+    assert.equal(testIsolation(), ISO);
+    assert.deepEqual(claudeOptions({ mode: 'chat', cwd: '/w', system: '', env: {} }).settingSources, []);
+  } finally {
+    setTestIsolation(null);
+  }
+  assert.deepEqual(claudeOptions({ mode: 'chat', cwd: '/w', system: '', env: {} }).settingSources, ['user', 'project', 'local']);
+});
+
+test('Codex runner: with the hook it reads the installed extras for every mode, checks only the file\'s servers are live, and adds no config developer_instructions', () => {
+  const src = readFileSync(new URL('../electron/ai/codex.mjs', import.meta.url), 'utf8');
+  assert.match(src, /const testIso = testIsolation\(\);\n  const extras = isolated \|\| testIso \? await installedExtras\(s, signal\) : \{\};/);
+  assert.equal((src.match(/testIsolate: testIso \}\)/g) || []).length, 2, 'start/resume and the narrowed resume');
+  assert.match(src, /if \(isolated \|\| testIso\) \{\n    const live = await assertOnlyMcp\(s, tid, signal, \[\.\.\.\(askMcp && mode === 'summary' \? \['ohabout'\] : \[\]\), \.\.\.\(testIso && mode !== 'summary' \? Object\.keys\(testIso\.mcpServers \|\| \{\}\) : \[\]\)\]\);/);
+  assert.match(src, /channelChat && mode === 'chat' && !work && system && !testIso\) \{\n    threadSystem = await projectInstructions/);
+});
+
+test('spike harness: brief-only stays the default, ROOM_TEST_AI_ISOLATE makes the run isolated (no refusal any more)', () => {
+  const src = readFileSync(new URL('../scripts/sim/spike.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /isolate hook is not implemented yet/);
+  assert.match(src, /const isolated = !!process\.env\.ROOM_TEST_AI_ISOLATE;/);
+  assert.match(src, /import \{ ACP_MCP_PATHS, acpMcpProblems \} from '\.\.\/\.\.\/electron\/simHooks\.mjs';/);
+});

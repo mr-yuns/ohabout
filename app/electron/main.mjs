@@ -83,6 +83,7 @@ import { IsolationStatus, publicRows } from './isolationStatus.mjs';
 import { isolationSupported, onIsolationNotice, sweepIsolation } from './ai/isolation.mjs';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { AcpPool } from './ai/acp.mjs';
+import { readSimHooks, setTestIsolation, testDocumentReader, FLOW_FAST } from './simHooks.mjs';
 import { createScanner as programStatusScanner, nextStatus as nextProgramStatus, statusPhase, QUERY_REPLY as PROGRAM_STATUS_REPLY } from './programStatus.mjs';
 import { AgentChats } from './agentChats.mjs';
 import { TaskWorktrees } from './taskWorktree.mjs';
@@ -178,6 +179,12 @@ process.on('unhandledRejection', (e) => appLog.error('main', '처리하지 못�
 // 확인·개발용 환경 변수(ROOM_USER_DATA, VITE_DEV_URL, ROOM_SNAPSHOT, ROOM_RESUME_DRY, ROOM_TEST_*)는 개발 실행에서만 읽습니다.
 // 설치본에서는 같은 계정의 다른 프로그램이 환경 변수로 데이터 폴더나 화면 주소를 바꿔 끼울 수 없습니다.
 const devEnv = (name) => (app.isPackaged ? '' : process.env[name] || '');
+// Dev-only flow simulator hooks (scripts/sim, simHooks.mjs: ROOM_TEST_AI_ISOLATE, ROOM_TEST_READ_DOCS, ROOM_TEST_FLOW_FAST). Same rule as devEnv:
+// a packaged app ignores them all. The Claude and Codex runners read the isolation set here (setTestIsolation); acpPool gets it as an option.
+// Any sim hook turns macOS notifications off (notifySupported).
+const simHooks = readSimHooks({ packaged: app.isPackaged, env: process.env });
+setTestIsolation(simHooks.isolate);
+const notifySupported = () => !simHooks.quiet && Notification.isSupported();
 // 데이터 폴더는 ~/Library/Application Support/ohabout 입니다(예전 이름의 폴더는 읽지 않음, dataDir.mjs).
 // 설정을 읽거나 창을 열기 전에, 다른 무엇보다 먼저 합니다. 단일 실행 잠금(아래)은 잠금 파일이 이 폴더에 생기므로 옮긴 뒤에 겁니다.
 // 옮기지 못하면 빈 폴더로 시작하지 않고 알린 뒤 끝냅니다(빈 새 폴더가 생기면 다음부터 옛 자료를 찾지 않게 되므로).
@@ -544,7 +551,7 @@ function waitForApproval(item, req, title, body) {
     if (!win || win.isDestroyed()) showPrimaryWindow();
     sendApproval(item, true);
     // 승인 요청은 답할 때까지 그 차례가 멈춰 있으므로 알림 받는 시간 밖이어도 알립니다(알림 끄기·방해 금지만 따름, notifyRules.mjs osNotifyAllowed).
-    if ((!win || !win.isFocused()) && Notification.isSupported() && !osNotifyOff({ approval: true })) {
+    if ((!win || !win.isFocused()) && notifySupported() && !osNotifyOff({ approval: true })) {
       const n = new Notification({ title, body });
       n.on('click', () => openApprovalRequest(item));
       n.show();
@@ -853,7 +860,7 @@ function fireReminders() {
   if (due.length) {
     const view = reminderView();
     send('reminders:changed', view);
-    if (Notification.isSupported() && !osNotifyOff()) {
+    if (notifySupported() && !osNotifyOff()) {
       // 한꺼번에 여럿이면(잠자기에서 깸 등) 알림을 쏟지 않고 하나로 묶습니다.
       const first = view.find((r) => r.roomId === due[0].roomId && r.messageId === due[0].messageId) || due[0];
       const n = new Notification(due.length > 1
@@ -982,6 +989,7 @@ const acpPool = new AcpPool({
   // 다음에 세션을 열면 지워요. 바뀌었을 때만 AI 상태를 다시 알려요.
   onAuth: (agent, ok) => { if (acpLoginNeeded.has(agent) === !ok) return; if (ok) acpLoginNeeded.delete(agent); else acpLoginNeeded.add(agent); aiChanged(); },
   knownIds: (agent) => { const c = acpCatalog.get(agent); return c.state === 'saved' ? new Set(c.settings.flatMap((x) => (isModelSetting(x) ? [x.id, 'model'] : [x.id]))) : null; },
+  testIsolation: simHooks.isolate, // dev-only sim hook: MCP config preflight + only the file's MCP servers
   ...(fakeAcp ? { spawnAgent: (_agent, cwd) => spawn(process.execPath, [fakeAcp], { cwd, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }) } : {}),
 });
 app.on('will-quit', () => acpPool.closeAll());
@@ -1055,8 +1063,9 @@ const workspaces = new Workspaces({
 });
 const workspaceMemory = new WorkspaceMemory({ env: () => childEnv() });
 // askReadyTest(개발 실행에서만, ROOM_TEST_ASK_ACP=assist): ACP 묻기를 안전 실행 확인 없이 대신 해 주기가 되는 것으로 봐요(확인용). 설치본에서는 devEnv 가 늘 빈 값이에요.
-const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: store.get('deviceId'), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await modelCatalog.models(ai) : []),
-  deps: { localAgentAllowed, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
+// Dev-only sim hooks: ROOM_TEST_FLOW_FAST shortens the human waits (FLOW_FAST); ROOM_TEST_READ_DOCS reads channel links from that folder (otherwise readPlanDocument).
+const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: store.get('deviceId'), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await modelCatalog.models(ai) : []), ...(simHooks.flowFast ? FLOW_FAST : {}),
+  deps: { localAgentAllowed, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 // 이 계정의 기본 AI(작업 흐름 채널에 초대받았을 때 채널을 열지 않아도 맞추는 데 씁니다)
 orchestrator.defaultAi = () => prefsNow().defaultAi;
 // 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 서버에 내 열쇠로 잠가 두고(user_sealed), 이 Mac 에는 잠긴 사본을 둬요. 바뀌면 화면(설정·작업 공간 패널·봇 답의 "기억했어요")에 알려요.
@@ -1087,7 +1096,7 @@ try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) 
 // 안전 실행이 끝난 뒤 알릴 것(로그인 토큰이 격리 안에서 바뀌었는데 원래 로그인에 돌려놓지 못함 → 다시 로그인이 필요할 수 있음)은 주인 Mac 알림으로 보여요.
 onIsolationNotice((text) => {
   appLog.warn('isolation', text);
-  if (Notification.isSupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.isolationTitle'), body: String(text).slice(0, 200) }).show();
+  if (notifySupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.isolationTitle'), body: String(text).slice(0, 200) }).show();
 });
 // 서비스 봇 실행기(서비스 봇 설계안 3절, serviceBots/runner.mjs): 이 Mac 이 봇의 실행 Mac 이면 대기열의 요청을 받아 주인의 에이전트로 실행해요.
 // 서버가 서비스 봇을 켜 둔 계정(features.serviceBots)에서만 돌고(orchestrator.setUser 가 켜고 끔), 앱을 끄거나 로그아웃하면 받은 요청을 돌려놓아요.
@@ -1318,7 +1327,7 @@ function notifyAiDone(roomId, entry) {
   if (aiDoneSeen.size > 500) aiDoneSeen.clear();
   aiDoneSeen.add(`${roomId}:${entry.id}`);
   const focused = !!BrowserWindow.getFocusedWindow();
-  if (!Notification.isSupported() || !allowedNow((prefs) => shouldNotifyAiDone(prefs, { appFocused: focused }))) return;
+  if (!notifySupported() || !allowedNow((prefs) => shouldNotifyAiDone(prefs, { appFocused: focused }))) return;
   const title = stripBidi(orchestrator.titles.get(roomId) || '').slice(0, 60);
   // 홈 대화: "Cursor · 답했어요" / 대화 이름. 채널: 지금처럼 채널 이름만(답 내용은 넣지 않음).
   const soloName = isSolo(roomId) ? stripBidi(orchestrator.solo.store?.get(roomId)?.name || '').slice(0, 60) : '';
@@ -1529,12 +1538,12 @@ async function remoteRoomAsk(rawRoom, text, image) {
   return true;
 }
 orchestrator.on('review', (roomId, entry) => {
-  if (win && !win.isFocused() && Notification.isSupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.draftTitle'), body: entry.title }).show();
+  if (win && !win.isFocused() && notifySupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.draftTitle'), body: entry.title }).show();
 });
 // 작업 흐름: 이 방의 흐름 상태가 바뀌면(제안·결과 도착, 작업 시작·끝, 멈춤) 화면에 알립니다. 확인할 것이 생기면 macOS 알림도 띄웁니다.
 orchestrator.on('flow', (roomId, state) => { send('flow:changed', { roomId, state }); remoteAi.workspace(roomId); }); // 폰의 작업 공간 화면도 시작 줄(할 일 도착·도는 작업)을 다시 받음
 orchestrator.on('flowReview', (roomId, { kind, entry, roomTitle }) => {
-  if (!entry || (win && win.isFocused() && currentRoom === roomId) || !Notification.isSupported() || osNotifyOff()) return;
+  if (!entry || (win && win.isFocused() && currentRoom === roomId) || !notifySupported() || osNotifyOff()) return;
   const n = new Notification({
     title: kind === 'brief' ? t('desktop.notify.flowBrief') : kind === 'plan' ? t('desktop.notify.flowPlan') : entry.outcome === 'blocked' ? t('desktop.notify.flowBlocked') : entry.outcome === 'ask' ? t('desktop.notify.flowAsk') : t('desktop.notify.flowDone'),
     subtitle: stripBidi(roomTitle || '').slice(0, 200), body: plainPreview(kind === 'brief' ? entry.summary?.goal || '' : kind === 'plan' ? (entry.items || []).map((i) => i.title).join(', ') : entry.title || ''),
@@ -1546,14 +1555,14 @@ orchestrator.on('flowReview', (roomId, { kind, entry, roomTitle }) => {
 // 폰은 서버 알림(flow_start, 서버가 [시작] 대기 상태를 받으면 보냄)으로 받아요.
 const FLOW_WHY_KEY = { new: 'desktop.notify.flowWhyNew', answers: 'desktop.notify.flowWhyAnswers', resume: 'desktop.notify.flowWhyResume' };
 orchestrator.on('flowIncoming', (roomId, { title, why, roomTitle }) => {
-  if ((win && win.isFocused() && currentRoom === roomId) || !Notification.isSupported() || osNotifyOff()) return;
+  if ((win && win.isFocused() && currentRoom === roomId) || !notifySupported() || osNotifyOff()) return;
   const n = new Notification({ title: t('desktop.notify.flowIncoming'), subtitle: stripBidi(roomTitle || '').slice(0, 200), body: t('desktop.notify.flowIncomingBody', { title: plainPreview(stripBidi(title || '')).slice(0, 60), why: t(FLOW_WHY_KEY[why] || FLOW_WHY_KEY.new) }) });
   n.on('click', () => { showPrimaryWindow(); send('ui:openRoom', { roomId }); });
   n.show();
 });
 // 확인 대기 중인 제안·결과가 15분 넘게 남아 있으면 한 번 더 알립니다(방·기록마다 한 번).
 orchestrator.on('flowRemind', (roomId, { roomTitle }) => {
-  if (!Notification.isSupported() || osNotifyOff()) return;
+  if (!notifySupported() || osNotifyOff()) return;
   const n = new Notification({ title: t('desktop.notify.flowRemindTitle'), body: t('desktop.notify.flowRemindBody', { room: plainPreview(stripBidi(roomTitle || '')).slice(0, 60) }) });
   n.on('click', () => { showPrimaryWindow(); send('ui:openRoom', { roomId }); });
   n.show();
@@ -1833,7 +1842,7 @@ function holdOutside() {
     heldTimer = null;
     const n = heldOutside;
     heldOutside = 0;
-    if (!n || !orchestrator.me || !Notification.isSupported()) return;
+    if (!n || !orchestrator.me || !notifySupported()) return;
     const note = new Notification({ title: t('desktop.notify.heldTitle'), body: t('desktop.notify.heldBody', { n }) });
     note.on('click', () => showPrimaryWindow());
     note.show();
@@ -1860,7 +1869,7 @@ function notify(m) {
   const focusedWin = BrowserWindow.getFocusedWindow();
   const ctx = { focusedRoom: focusedWin ? viewedRooms.get(focusedWin.webContents.id) : null };
   bounceDock(m, ctx);
-  if (!Notification.isSupported()) return;
+  if (!notifySupported()) return;
   // 알림 끄기·방해 금지·알림을 끈 방·보고 있는 방이면 띄우지 않습니다(규칙은 notifyRules.mjs).
   // 띄우지 않은 알림이 같은 키의 20초 간격을 쓰지 않도록, 간격은 띄울 알림만 셉니다.
   // 알림 받는 시간 밖이라서만 띄우지 않은 것은 일정이 다시 시작될 때 묶어 알립니다(allowedNow).
@@ -2170,7 +2179,7 @@ function setTerminalStatus(entry, status) {
   if (!entry.owner.isDestroyed() && terminals.has(entry.id)) entry.owner.send('terminal:status', { id: entry.id, status, phase, agent: terminalAgentName(entry) });
   // 알림: 내 차례가 됐거나(승인·질문·로그인), 일하던 것이 끝나거나 멈췄을 때만. 앱이 앞에 있으면 띄우지 않습니다.
   if (!phase || phase === before || phase === 'working' || (phase !== 'waiting' && before !== 'working')) return;
-  if (BrowserWindow.getFocusedWindow() || !Notification.isSupported() || osNotifyOff({ approval: phase === 'waiting' })) return;
+  if (BrowserWindow.getFocusedWindow() || !notifySupported() || osNotifyOff({ approval: phase === 'waiting' })) return;
   const who = terminalAgentName(entry);
   const what = phase === 'waiting' ? t(`desktop.notify.terminalWait.${['permission', 'question', 'auth'].includes(status.kind) ? status.kind : 'turn'}`) : phase === 'done' ? t('desktop.notify.terminalDone') : t('desktop.notify.terminalStopped');
   const title = t('desktop.notify.withWho', { who, what });
@@ -5117,7 +5126,7 @@ handle('locale:get', () => getLocale());
 // 설정 › 알림 › 시험 알림: 알림이 이 Mac 에서 어떻게 보이는지 바로 띄워 봅니다. 받는 시간·방해 금지와 상관없이 띄우고, 알림 읽기 권한은 macOS 가 정해요(앱이 읽을 수 없음).
 let notifyTestAt = 0; // 시험 알림은 2초에 한 번만(연타해도 알림이 쌓이지 않게)
 handle('notify:test', () => {
-  if (!Notification.isSupported()) return { shown: false };
+  if (!notifySupported()) return { shown: false };
   if (Date.now() - notifyTestAt < 2000) return { shown: false, throttled: true };
   notifyTestAt = Date.now();
   new Notification({ title: t('desktop.notify.testTitle'), body: t('desktop.notify.testBody') }).show();
@@ -5146,7 +5155,7 @@ handle('setup:write', (patch) => {
 // 시험 알림: 이 Mac 에 알림을 띄워 macOS 가 허용을 묻게 합니다(처음이면 시스템 창). 허용 여부를 읽을 수 있는 방법이 없어, 띄우지 못했는지만 알려 줘요.
 handle('setup:testNotify', () => new Promise((resolve) => {
   needUser();
-  if (!Notification.isSupported()) return resolve({ shown: false, reason: 'unsupported' });
+  if (!notifySupported()) return resolve({ shown: false, reason: 'unsupported' });
   const n = new Notification({ title: 'ohabout', body: t('desktop.notify.setupBody') });
   const finish = (value) => { clearTimeout(timer); resolve(value); };
   const timer = setTimeout(() => finish({ shown: true, reason: '' }), 1500);

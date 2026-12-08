@@ -36,7 +36,7 @@ import { linkList } from './roomLink.mjs';
 import { strongerKind } from './workspaceJournal.mjs';
 import { readQuestionActivity } from './questionActivity.mjs';
 import { uncertainPost } from './postReceipt.mjs';
-import { ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageLabel as stageNameOf, stageResponders, taskCreator } from './stageRoles.mjs';
+import { ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS, PLAN_BUSY_MS, PLAN_TURN_MS, canActOnStage, claimOf, flowBasis, planTurn, stageLabel as stageNameOf, stageResponders, taskCreator } from './stageRoles.mjs';
 import { has, t, t as tr } from '../core/i18n/index.mjs'; // tr: 할 일을 t 로 부르는 자리에서 씀
 import { l10nLang, sharedText } from '../core/l10n.mjs';
 import { jobLabel } from '../core/jobLabel.mjs';
@@ -101,7 +101,7 @@ export class FlowRunner {
    *   delay: 이벤트가 잇달아 올 때 한 번으로 모으는 시간(ms). waitMs: 응답 없는 사람을 기다리는 시간.
    *   openMs: 접속해 있는 응답할 사람이 아무도 응답하지 않을 때 넘길 권한을 구성원 모두에게 여는 시간.
    */
-  constructor(orch, { askConfirm = null, delay = 600, waitMs = ADVANCE_WAIT_MS, openMs = ADVANCE_OPEN_MS, turnMs = ADVANCE_TURN_MS, graceMs = ADVANCE_GRACE_MS, remindMs = REMIND_MS, limitRetryMs = LIMIT_RETRY_MS, planTurnMs = PLAN_TURN_MS, planBusyMs = PLAN_BUSY_MS } = {}) {
+  constructor(orch, { askConfirm = null, delay = 600, waitMs = ADVANCE_WAIT_MS, openMs = ADVANCE_OPEN_MS, turnMs = ADVANCE_TURN_MS, graceMs = ADVANCE_GRACE_MS, remindMs = REMIND_MS, limitRetryMs = LIMIT_RETRY_MS, planTurnMs = PLAN_TURN_MS, planBusyMs = PLAN_BUSY_MS, firstMs = ADVANCE_FIRST_MS } = {}) {
     this.o = orch;
     this.askConfirm = askConfirm;
     this.delay = delay;
@@ -118,6 +118,7 @@ export class FlowRunner {
     this.given = new Map(); // 방 → 남이 나에게 맡긴 승인 전 할 일(확인 카드)
     this.turnMs = turnMs; // 넘길지 물음을 받은 사람이 답하지 않으면 다음 사람에게 넘어가는 시간
     this.graceMs = graceMs; // 손으로 "할 일 없음"을 표시한 직후 넘기기 물음을 미루는 시간
+    this.firstMs = firstMs; // first-stage wait right after the channel is made (ADVANCE_FIRST_MS; short in the flow simulator, simHooks.mjs FLOW_FAST)
     this.joining = new Set(); // 내 AI가 참여할지 묻는 창이 떠 있거나, 이번 실행에서 답하지 않고 닫은 것("방:단계 방문". 다른 단계에서 다시 응답할 사람이 되면 다시 물음)
     this.joinOpen = new Set(); // 내 AI가 참여할지 묻는 창이 지금 떠 있는 방(그동안 넘기기 물음은 미룸)
     this.unshown = new Set(); // 확인 창을 띄울 수 없어 묻지 못한 방(창이 준비되면 다시 확인)
@@ -803,7 +804,7 @@ export class FlowRunner {
   askAdvance(roomId, snap) {
     const o = this.o;
     const now = Date.parse(snap.now || '') || Date.now(); // 방 서버의 시각
-    const a = advanceCheck({ snap, meId: o.me.id, now, waitMs: this.waitMs, openMs: this.openMs, turnMs: this.turnMs, graceMs: this.graceMs });
+    const a = advanceCheck({ snap, meId: o.me.id, now, waitMs: this.waitMs, openMs: this.openMs, turnMs: this.turnMs, graceMs: this.graceMs, firstMs: this.firstMs });
     this.scheduleAt(roomId, a.until || 0, now);
     // 내 차례일 때 묻습니다. 한 바퀴가 이미 끝났으면(over) 창을 더 돌리지 않지만, 이번 실행에서 이 구성으로 물은 적이 없는 사람에게는 한 번 묻습니다
     // (물음이 떠 있는 채로 앱을 껐다 켰거나, 한 바퀴가 도는 동안 앱이 꺼져 있던 사람).

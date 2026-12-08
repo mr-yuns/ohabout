@@ -848,3 +848,11 @@ test('기준 문서의 [못 읽은 것] 줄은 AI가 적은 까닭·요청할 �
   ]);
   assert.deepEqual(briefWaits('[요구사항] 복원\n[빈칸]\n없음\n[외부 대기]\n없음\n[못 읽은 것]\n없음'), []);
 });
+
+test('sim ROOM_TEST_FLOW_FAST: advanceCheck passes firstMs through (the first-stage wait right after the channel is made)', () => {
+  const on = MEMBERS.filter((m) => m.userId !== 4).map((m) => ({ ...m, online: !m.disabled, flowApp: true }));
+  const snap = { ...snapOf({ stage: 's1', createdAt: new Date(T0).toISOString() }, [], [pass(1, { stageId: 's1', createdAt: new Date(T0 + 10e3).toISOString() })]), members: on };
+  const now = T0 + 30e3;
+  assert.deepEqual([advanceCheck({ snap, meId: 1, now }).ask, advanceCheck({ snap, meId: 1, now }).until], [false, T0 + 2 * 60e3], 'default: 2 minutes');
+  assert.equal(advanceCheck({ snap, meId: 1, now, firstMs: 15e3 }).ask, true, 'short first-stage wait');
+});

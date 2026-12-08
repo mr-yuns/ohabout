@@ -23,6 +23,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CONTINUATION_LOG } from '../../electron/ai/acp.mjs';
+import { ACP_MCP_PATHS, acpMcpProblems } from '../../electron/simHooks.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -32,36 +33,12 @@ const OUT = process.env.SIM_OUT || join(SIM_ROOT, 'spike');
 const HOME = homedir();
 const say = (o) => console.log(JSON.stringify(o));
 
-// ACP platforms' own MCP config files (home-relative). Preflight: every file must be absent, empty, or declare no servers.
-// Sources: cursor — Cursor CLI docs, ~/.cursor/mcp.json (also imported by grok); grok — grok's bundled docs (~/.grok/docs): [mcp_servers.<name>] tables in
-// ~/.grok/config.toml, plus it imports ~/.cursor/mcp.json and ./.mcp.json (project, not checked: the harness/spike cwd is an empty temp dir);
-// kiro — kiro-cli strings: settings/mcp.json under ~/.kiro (legacy ~/.aws/amazonq/mcp.json); antigravity — ~/.gemini/config/mcp_config.json (found on disk),
-// ~/.gemini/antigravity/ and antigravity-cli/ mcp_config.json variants, and mcpServers in ~/.gemini/settings.json.
-export const ACP_MCP_PATHS = {
-  cursor: ['.cursor/mcp.json'],
-  grok: ['.grok/config.toml', '.grok/mcp.json', '.cursor/mcp.json'],
-  kiro: ['.kiro/settings/mcp.json', '.aws/amazonq/mcp.json'],
-  antigravity: ['.gemini/config/mcp_config.json', '.gemini/antigravity/mcp_config.json', '.gemini/antigravity-cli/mcp_config.json', '.gemini/settings.json'],
-};
+// ACP platforms' own MCP config files (home-relative) and the preflight check now live in app code (electron/simHooks.mjs), shared with the
+// app's ROOM_TEST_AI_ISOLATE hook (AcpPool fails closed with the same check).
+export { ACP_MCP_PATHS };
 const ACP_PLATFORMS = Object.keys(ACP_MCP_PATHS);
 // Returns the home-relative files that hold MCP servers (or cannot be read/parsed, which counts as non-empty). Never prints file contents.
-export function mcpConfigProblems(agent, home = HOME) {
-  const bad = [];
-  for (const rel of ACP_MCP_PATHS[agent] || []) {
-    const p = join(home, rel);
-    if (!existsSync(p)) continue;
-    let txt;
-    try { txt = readFileSync(p, 'utf8'); } catch { bad.push(`${rel} (unreadable)`); continue; }
-    if (!txt.trim()) continue;
-    if (rel.endsWith('.toml')) { if (/^\s*\[\s*mcp(_servers)?\s*[.\]]/m.test(txt)) bad.push(`${rel} (has MCP tables)`); continue; }
-    try {
-      const o = JSON.parse(txt);
-      const n = [o?.mcpServers, o?.servers, o?.mcp_servers].filter((x) => x && typeof x === 'object').reduce((a, x) => a + Object.keys(x).length, 0);
-      if (n > 0) bad.push(`${rel} (${n} MCP server${n > 1 ? 's' : ''})`);
-    } catch { bad.push(`${rel} (not parseable)`); }
-  }
-  return bad;
-}
+export const mcpConfigProblems = (agent, home = HOME) => acpMcpProblems(agent, { home });
 // Throws unless the agent's own MCP config files are all absent/empty; says which preflight passed.
 function acpPreflight(agent, why) {
   const bad = mcpConfigProblems(agent);
@@ -288,12 +265,12 @@ async function limitsOf(ai) {
 
 // ── harness: 실제 앱 창에서 기준 문서 한 번
 async function harness(ai) {
-  // Isolation guard. Until the dev-only ROOM_TEST_AI_ISOLATE hook exists, the run is brief-only: it stops once the brief is finished or waiting for
+  // Isolation guard. Without ROOM_TEST_AI_ISOLATE (the default) the run is brief-only: it stops once the brief is finished or waiting for
   // confirmation and never confirms the brief or starts plan/work (those stages may load user settings and MCP connectors).
-  // Remove this refusal: drop this refusal (and make `isolated` real) once the app reads ROOM_TEST_AI_ISOLATE (sim Task 2). Today nothing reads it, so setting it would only lift the guards.
-  if (process.env.ROOM_TEST_AI_ISOLATE) throw new Error('ROOM_TEST_AI_ISOLATE is set, but the app isolate hook is not implemented yet (it will be added by sim Task 2). Only brief-only runs are allowed: unset it and run again.');
-  const isolated = false;
-  say({ preflight: 'harness-mode', mode: 'brief-only (never confirms the brief, never starts plan/work)' });
+  // With it, the app window (which inherits this env) runs every platform without the person's settings/MCP and with only that file's servers
+  // (electron/simHooks.mjs), so the later stages may run.
+  const isolated = !!process.env.ROOM_TEST_AI_ISOLATE;
+  say({ preflight: 'harness-mode', mode: isolated ? 'isolated (ROOM_TEST_AI_ISOLATE: no user settings or MCP, only the file\'s servers)' : 'brief-only (never confirms the brief, never starts plan/work)' });
   if (ACP_PLATFORMS.includes(ai)) acpPreflight(ai, 'harness runs the agent for the brief');
   const limitsBefore = await limitsOf(ai);
   const { createHarness, until } = await import('../electronHarness.mjs');

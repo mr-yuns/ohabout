@@ -205,7 +205,7 @@ function botHeadOf({ mode, snap, meRow, message, members, owner, canActivity, me
 const CODEX_ASK_ASSIST = false;
 
 export class Orchestrator extends EventEmitter {
-  constructor({ connection, askApproval, askChoice = null, askForm = null, askConfirm = null, undoDir = '', deviceId, attachRoot = '', aiModels = null, liveDelay = 50, flowDelay = 600, flowWaitMs = undefined, flowOpenMs = undefined, flowTurnMs = undefined, flowGraceMs = undefined, flowRemindMs = undefined, flowLimitRetryMs = undefined, flowPlanTurnMs = undefined, flowPlanBusyMs = undefined, jobTimeoutMs = JOB_TIMEOUT_MS, longJobTimeoutMs = LONG_JOB_TIMEOUT_MS, stuckGraceMs = STUCK_GRACE_MS, deps = {} }) {
+  constructor({ connection, askApproval, askChoice = null, askForm = null, askConfirm = null, undoDir = '', deviceId, attachRoot = '', aiModels = null, liveDelay = 50, flowDelay = 600, flowWaitMs = undefined, flowOpenMs = undefined, flowTurnMs = undefined, flowGraceMs = undefined, flowRemindMs = undefined, flowLimitRetryMs = undefined, flowPlanTurnMs = undefined, flowPlanBusyMs = undefined, flowFirstMs = undefined, jobTimeoutMs = JOB_TIMEOUT_MS, longJobTimeoutMs = LONG_JOB_TIMEOUT_MS, stuckGraceMs = STUCK_GRACE_MS, deps = {} }) {
     super();
     this.jobTimeoutMs = jobTimeoutMs;
     this.longJobTimeoutMs = longJobTimeoutMs;
@@ -298,7 +298,7 @@ export class Orchestrator extends EventEmitter {
     // askConfirm: 단계를 넘길지 화면의 확인 창으로 묻는 함수({ roomId, roomTitle, message }) → { ok, dismissed } 또는 null(지금은 띄울 수 없음)
     // 작업 흐름의 조사·작업은 남이 보낸 질문의 한도와 따로 셉니다(내 방의 흐름이 질문 조사 한도를 깎지 않게). 방마다·전체의 시간당 수는 같은 설정을 씁니다.
     this.flowLimiter = new QuestionLimiter(() => this.limits());
-    this.flow = new FlowRunner(this, { askConfirm, delay: flowDelay, ...(flowWaitMs ? { waitMs: flowWaitMs } : {}), ...(flowOpenMs ? { openMs: flowOpenMs } : {}), ...(flowRemindMs !== undefined ? { remindMs: flowRemindMs } : {}), ...(flowLimitRetryMs !== undefined ? { limitRetryMs: flowLimitRetryMs } : {}), ...(flowPlanTurnMs !== undefined ? { planTurnMs: flowPlanTurnMs } : {}), ...(flowPlanBusyMs !== undefined ? { planBusyMs: flowPlanBusyMs } : {}), ...(flowTurnMs ? { turnMs: flowTurnMs } : {}), ...(flowGraceMs !== undefined ? { graceMs: flowGraceMs } : {}) });
+    this.flow = new FlowRunner(this, { askConfirm, delay: flowDelay, ...(flowWaitMs ? { waitMs: flowWaitMs } : {}), ...(flowOpenMs ? { openMs: flowOpenMs } : {}), ...(flowRemindMs !== undefined ? { remindMs: flowRemindMs } : {}), ...(flowLimitRetryMs !== undefined ? { limitRetryMs: flowLimitRetryMs } : {}), ...(flowPlanTurnMs !== undefined ? { planTurnMs: flowPlanTurnMs } : {}), ...(flowPlanBusyMs !== undefined ? { planBusyMs: flowPlanBusyMs } : {}), ...(flowTurnMs ? { turnMs: flowTurnMs } : {}), ...(flowGraceMs !== undefined ? { graceMs: flowGraceMs } : {}), ...(flowFirstMs !== undefined ? { firstMs: flowFirstMs } : {}) });
     this.limitNoted = new Map(); // "방:질문한 사람" -> 한도 안내 글을 마지막으로 올린 시각(1시간에 한 번만 올립니다)
     // 놓친 내용 요약은 작업 폴더가 아닌 빈 폴더에서 돌립니다(도구도 없지만, 파일이 닿을 곳 자체를 두지 않습니다).
     this.emptyDir = join(attachRoot ? dirname(attachRoot) : tmpdir(), 'ai-empty');

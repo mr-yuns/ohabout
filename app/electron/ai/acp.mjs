@@ -24,6 +24,7 @@ import { stoppedBy } from '../aiError.mjs';
 import { acpAutoAnswer, acpSettings, acpWrites, calmRunPlan, isModeSetting, isModelSetting, riskyChoice, safeRunPlan, unsafeLeft } from './acpOptions.mjs';
 import { prepareIsolation, spawnIsolated } from './isolation.mjs';
 import { allowOption, ohaboutCalls } from './acpMcp.mjs';
+import { acpMcpProblems, isolatedAiOptions } from '../simHooks.mjs';
 import * as appLog from '../appLog.mjs';
 
 // 거절 뒤 이어 가기 말을 보냈다는 앱 기록 한 줄의 표지(화면·결과에는 넣지 않음). 실제 AI 확인 도구(scripts/sim/spike.mjs harness)가 이 줄을 세요.
@@ -694,7 +695,12 @@ export class AcpPool {
   /** onSettings(agent, settings, scope): 세션을 열거나 설정이 바뀌면 받은 목록을 알립니다(플랫폼별 마지막 목록을 기억해 두는 데 씀). */
   /** knownIds(agent): 그 에이전트에서 전에 받은 설정 id(Set, 모델 설정은 'model' 도 넣음). 모르면 null. 방금 연 세션에서 기다릴 것을 정합니다. */
   /** allowRisky(agent, id, value): 승인을 건너뛰게 하는 설정 값을 사람이 확인했는지(메인 프로세스의 확인 기록). 없으면 그런 값은 쓰지 않아요. */
-  constructor({ spawnAgent = spawnPlatform, clientInfo = { name: 'ohabout', title: 'ohabout', version: '1.0.0' }, idleMs = ACP_IDLE_MS, onSettings = null, knownIds = null, allowRisky = null, onAuth = null } = {}) {
+  /** testIsolation (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): before spawning, mcpCheck(agent) must find the agent's own
+   *  MCP config files absent or empty (otherwise fail closed, never spawn); sessions get only the file's MCP servers (tool-less runs get none).
+   *  null leaves everything unchanged. */
+  constructor({ spawnAgent = spawnPlatform, clientInfo = { name: 'ohabout', title: 'ohabout', version: '1.0.0' }, idleMs = ACP_IDLE_MS, onSettings = null, knownIds = null, allowRisky = null, onAuth = null, testIsolation = null, mcpCheck = (agent) => acpMcpProblems(agent) } = {}) {
+    this.testIsolation = testIsolation;
+    this.mcpCheck = mcpCheck;
     this.onAuth = onAuth; // onAuth(agent, ok): 세션을 열었으면 ok=true, 로그인이 필요하다고 답했으면 false(화면의 [로그인] 표시)
     this.knownIds = knownIds;
     this.allowRisky = allowRisky;
@@ -736,11 +742,17 @@ export class AcpPool {
     return a.queue(() => a.applyOptions(wanted));
   }
   /** 범위의 에이전트 프로세스·세션을 엽니다(이미 열려 있으면 그대로). → { a, restarted } */
-  async ensure(key, { agent, cwd, sessionId = '', signal = null, ask = null, isolation = null, mcpServers = [] }) {
+  async ensure(key, { agent, cwd, sessionId = '', signal = null, ask = null, isolation = null, mcpServers = [], toolless = false }) {
     let e = this.map.get(key);
     if (e && (e.a.dead || e.a.agent !== agent || (e.a.cwd !== cwd && !e.a.isolation) || !!e.a.isolation !== !!isolation || (sessionId && e.a.sessionId && e.a.sessionId !== sessionId))) { this.close(key); e = null; }
     if (e?.a.busy) throw friendly(t('agents.acp.stillWorking'));
     if (e) return { a: e.a, restarted: false, fresh: false };
+    if (this.testIsolation) {
+      // Dev-only sim hook: fail closed (never spawn) when the agent's own MCP config could load. Not user-visible copy.
+      const bad = this.mcpCheck(agent);
+      if (bad.length) throw Object.assign(new Error(`Sim isolation: ${agent} has MCP config: ${bad.join(', ')}`), { code: 'sim_isolation' });
+      if (!toolless) mcpServers = isolatedAiOptions(agent, { mcpServers }, this.testIsolation).mcpServers;
+    }
     const a = new AcpAgent({ agent, cwd, spawnAgent: this.spawnAgent, clientInfo: this.clientInfo });
     if (isolation) a.isolation = isolation; // 안전 실행(sandbox-exec·임시 홈)으로 띄움
     a.onSettings = (list) => { try { this.onSettings?.(agent, list, key); } catch { /* 기억 실패는 넘김 */ } };
@@ -841,7 +853,7 @@ export class AcpPool {
     // persist: 남의 글이 실리는 실행(safe)·일회용 실행의 도구 결과 이미지는 디스크에 보관하지 않아요(aiStore.mjs).
     const feed = liveFeed(onPart, { persist });
     const state = {};
-    const { a, restarted } = await this.ensure(key, { agent, cwd, sessionId, signal, isolation, mcpServers: mcp?.servers || [] });
+    const { a, restarted } = await this.ensure(key, { agent, cwd, sessionId, signal, isolation, mcpServers: mcp?.servers || [], toolless: noTools || toolWatch });
     cwd = a.cwd; // 안전 실행은 세션 폴더가 격리의 빈 작업 폴더로 바뀔 수 있음(승인 판단도 그 폴더로)
     if (restarted) feed.notice(t('agents.acp.restarted', { agent: platformName(agent) }), 'warn');
     a.busy = true;

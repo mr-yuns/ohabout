@@ -17,6 +17,7 @@ import { stoppedBy } from '../aiError.mjs';
 import { codexSlashItems } from '../aiCommands.mjs';
 import { codexStatus } from './statusLine.mjs';
 import { codexRuleChoice, codexRuleDecision } from './permissionRules.mjs';
+import { isolatedAiOptions, testIsolation } from '../simHooks.mjs';
 import { codexMcpRows, CODEX_MCP_NAME } from '../sessionControl.mjs';
 import { liveFeed, subFeed, lineDiff } from './feed.mjs';
 import { keepImage, keepImageFile } from './aiStore.mjs';
@@ -671,7 +672,10 @@ export function workReadOnly(approval, own = {}) {
   return chatAccess(approval || '', own || {}).sandbox === 'read-only';
 }
 
-export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false, askMcp = null }) {
+// testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): every non-summary run gets isolationConfig(extras) on top
+// (the installed MCP servers, plugins, apps, hooks, memories, web search and project AGENTS.md off) plus only the file's MCP servers.
+// Summaries are isolated already. null leaves the options unchanged.
+export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs = [], extras = {}, aiOptions = {}, work = false, own = {}, noRecord = false, mine = false, botRun = false, askMcp = null, testIsolate = null }) {
   const isolated = mode === 'question' || mode === 'summary';
   const investigating = mode !== 'chat';
   const write = mode === 'chat' && work === true; // 앱의 쓰기 프로필은 작업 흐름(내가 승인한 할 일)에서만
@@ -716,6 +720,7 @@ export function codexThreadOptions({ mode = 'chat', cwd, system, model, readDirs
     const config = { ...tuned.config, ...pinned, ...permissionsWith(readDirs, { denySensitive: investigating, cwd }), ...iso };
     options = { cwd, config, ...approval, developerInstructions: system };
   }
+  if (testIsolate && mode !== 'summary') options = isolatedAiOptions('codex', options, { ...testIsolate, off: isolationConfig(extras) });
   // 질문 조사·할 일 제안·요약은 기록을 남기지 않는 일회용 스레드(Codex 앱 목록에 쌓이지 않게). 방의 세션은 내 대화·흐름 작업의 것 하나입니다.
   // noRecord(다른 사람의 글이 실리는 실행)는 그 밖의 실행에도 일회용을 겹쳐 겁니다.
   if (mode !== 'chat' || noRecord) options.ephemeral = true;
@@ -1335,7 +1340,9 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
   // 내 대화에서는 MCP 도구가 담당자의 Codex 설정(도구별 승인 방식)을 그대로 따릅니다.
   // 질문 조사·요약에서는 설정에 있는 MCP 서버·플러그인을 이 스레드에서 끕니다.
   // readDirs: 이번 작업에서만 읽기를 더 허용하는 폴더(질문의 첨부를 내려받아 둔 앱 전용 임시 폴더 하나)
-  const extras = isolated ? await installedExtras(s, signal) : {};
+  // Dev-only sim isolation (simHooks.mjs): read and turn the extras off in every mode.
+  const testIso = testIsolation();
+  const extras = isolated || testIso ? await installedExtras(s, signal) : {};
   // 내 비공개 대화·흐름 작업: 내 Codex 설정의 샌드박스·승인 방식·자동 검토(고른 승인 방식이 없을 때 그대로 다시 넘기고, 자동 검토는 늘 따름)
   // 기준 문서 조사(mine)도 고른 승인 방식이 없을 때 내 설정의 승인 방식·자동 검토를 따르므로 읽습니다.
   const brief = mode === 'question-own' && mine === true;
@@ -1348,10 +1355,11 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     if (s.turnContext) turnContext = { 'ohabout.attachments': { kind: 'application', value: system } };
     else threadSystem = await projectInstructions(s, cwd, system, signal);
   }
-  if (!personal && channelChat && mode === 'chat' && !work && system) {
+  // Sim isolation (testIso): do not merge the person's config developer_instructions (the explicit instructions replace them).
+  if (!personal && channelChat && mode === 'chat' && !work && system && !testIso) {
     threadSystem = await projectInstructions(s, cwd, system, signal);
   }
-  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, askMcp });
+  const threadOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions, work, own, noRecord, mine: brief, botRun, askMcp, testIsolate: testIso });
   const scope = { work, cwd, approval: aiOptions?.approval || '', own, mine: brief, readWork: work === true && workReadOnly(aiOptions?.approval, own) };
   const fileChanges = new Map(); // itemId -> 바꿀 파일과 diff (승인 창에 보여 주려고 보관)
   const blocked = []; // 거절한 요청(질문 조사). 있으면 답을 올리기 전에 담당자가 확인합니다.
@@ -1473,7 +1481,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       // 내려놓은 뒤 읽기 전용(앱의 읽기 프로필)·매번 묻기로 다시 이어 가고, 그래도 넓으면 일을 시키지 않습니다.
       if (foreign === true && !expressible && access !== 'full-access' && wideScope(opened)) {
         await s.request('thread/unsubscribe', { threadId: tid }, { signal, timeout: CODEX_TIMEOUTS.infoMs }).catch((e) => { if (e?.code === 'aborted') throw e; });
-        narrowOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions: { ...(aiOptions || {}), approval: 'read-only' }, work, own, noRecord });
+        narrowOptions = codexThreadOptions({ mode, cwd, system: threadSystem, model, readDirs, extras, aiOptions: { ...(aiOptions || {}), approval: 'read-only' }, work, own, noRecord, testIsolate: testIso });
         opened = await s.request('thread/resume', { threadId: tid, ...narrowOptions }, { signal, stuck: true });
         if (wideScope(opened) || threadScopeProblem(mode, opened, { ...scope, approval: 'read-only' })) throw ownError(tr('agents.codex.wideResume'));
         narrowed = true;
@@ -1499,8 +1507,8 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
     tid = started.thread.id;
   }
   // 안전 실행인데 MCP 서버가 붙어 있으면(끄지 못했으면) 여기서 멈춥니다.
-  if (isolated) {
-    const live = await assertOnlyMcp(s, tid, signal, askMcp && mode === 'summary' ? ['ohabout'] : []);
+  if (isolated || testIso) {
+    const live = await assertOnlyMcp(s, tid, signal, [...(askMcp && mode === 'summary' ? ['ohabout'] : []), ...(testIso && mode !== 'summary' ? Object.keys(testIso.mcpServers || {}) : [])]);
     if (askMcp && mode === 'summary' && !live.includes('ohabout')) throw new CodexError(tr('agents.codex.noMcp'), 'nomcp');
   }
   // 쓰는 스레드 번호를 일을 시키기 전에 알립니다(부른 쪽이 '사용 중'으로 두게).

@@ -29,6 +29,7 @@ import { prepareIsolation } from './isolation.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { ownError } from './ownError.mjs';
 import { ASK_TOOL_NAMES, ASK_TOOL_LIMITS } from '../askTools.mjs';
+import { isolatedAiOptions, testIsolation } from '../simHooks.mjs';
 
 // Claude Code 자식 프로세스를 띄웁니다(SDK 가 부름). 따로 묶어 띄우고 적어 둡니다(앱이 꺼질 때 함께 끝내고, 강제로 꺼졌으면 다음에 켤 때 정리).
 // stderr 는 버리지 않고 끝의 몇 KB 를 tail 에 남깁니다(실패했을 때 까닭을 기록과 오류 상세에 보임).
@@ -600,7 +601,9 @@ export function chatPostToolUse({ cwd, onEditDone }) {
 // 플러그인·허용 규칙)과 자동 메모리는 싣지 않아요. 봇은 자기 SOUL.md·MEMORY.md(지침에 넣음)로 일해요. 로그인·접속 칸(userLogin)만 옮겨요.
 // readOnlyDirs(botRun 만): 읽기만 여는 폴더(서비스 봇 설정의 "읽을 폴더", 보안 리뷰 H4). additionalDirectories(쓰기까지 자동 수락)로 열지 않고
 //   Read 허용 규칙으로만 열고, Edit·Write 거절 규칙을 둬요(거절 규칙은 어느 권한 방식에서도 이겨요).
-export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], mcp = null, ...args }) {
+// testIsolate (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): every run loads no user/project settings, instructions,
+// memory, plugins or MCP, only the file's MCP servers. null (default when the hook is off) leaves the options unchanged.
+export function claudeOptions({ noRecord = false, botRun = false, userLogin = null, readOnlyDirs = [], mcp = null, testIsolate = testIsolation(), ...args }) {
   const options = claudeOptionsBase(args);
   if (args.mode === 'ask') {
     options.mcpServers = { ohabout: mcp?.ohabout };
@@ -627,7 +630,7 @@ export function claudeOptions({ noRecord = false, botRun = false, userLogin = nu
       };
     }
   }
-  return options;
+  return isolatedAiOptions('claude', options, testIsolate);
 }
 
 function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, sessionId, bin, env, aiOptions = {}, userMode = '', work = false, mine = false, askSummaries = false }) {

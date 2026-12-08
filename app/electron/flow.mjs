@@ -5,7 +5,7 @@
 // - "@이름"을 방 구성원으로 바꿉니다. 동명이인·없는 이름·나 자신은 질문으로 만들지 않고 메모로 남깁니다.
 import { createHash } from 'node:crypto';
 import { CONTEXT_CHARS, fence, oneLineName, escapeData, summaryLine, workTurnRules } from './prompts.mjs';
-import { advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
+import { advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
 import { getLocale, koT, t } from '../core/i18n/index.mjs';
@@ -148,11 +148,11 @@ export function nextTask(tasks, { meId, stageId, held = {} }) {
  * - key: 이번 방문의 할 일·표시 구성. 같은 구성으로는 한 번만 묻는 데 씁니다. until: 조건이나 차례가 시간으로 바뀌는 때(그때 다시 확인).
  * now 는 방 서버의 시각을 넘깁니다(방을 읽은 응답의 now).
  */
-export function advanceCheck({ snap, meId, now = Date.now(), waitMs = ADVANCE_WAIT_MS, openMs = ADVANCE_OPEN_MS, turnMs = ADVANCE_TURN_MS, graceMs = ADVANCE_GRACE_MS }) {
+export function advanceCheck({ snap, meId, now = Date.now(), waitMs = ADVANCE_WAIT_MS, openMs = ADVANCE_OPEN_MS, turnMs = ADVANCE_TURN_MS, graceMs = ADVANCE_GRACE_MS, firstMs = ADVANCE_FIRST_MS }) {
   const room = snap?.room;
   if (!room || room.kind !== 'feature' || !room.flow || room.archived) return { ask: false, until: 0 };
   const members = snap.members || [];
-  const st = advanceState({ room: { ...room, guide: flowBasis(room) }, members, tasks: snap.tasks || [], passes: snap.passes || [], now, waitMs, openMs, graceMs });
+  const st = advanceState({ room: { ...room, guide: flowBasis(room) }, members, tasks: snap.tasks || [], passes: snap.passes || [], now, waitMs, openMs, graceMs, firstMs });
   if (!st.ready) return { ask: false, until: st.until || 0, waiting: st.waiting };
   const turn = advanceTurn(st, { members, now, turnMs });
   if (!st.askIds.includes(meId)) return { ask: false, mine: false, until: turn.until || 0, asker: turn.asker, over: turn.over };
