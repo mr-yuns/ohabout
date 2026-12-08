@@ -16,7 +16,7 @@
     "pack": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64 --dir",
     "dist": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64",
     "release": "node scripts/genLicenses.mjs && vite build && electron-builder --mac --arm64 --dir && node scripts/release.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --import ../ci/test-tmpdir.mjs --test test/*.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.336",

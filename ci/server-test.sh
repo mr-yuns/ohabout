@@ -28,9 +28,9 @@ suite() {
   # 러너 연동 시험은 데스크톱 공유 코드를 읽어요. 암호화 의존성만 앱 잠금 파일에서 가져옵니다.
   run node:22-alpine "node /tmp/ci/server-test-app-lock.mjs /tmp/app &&
     npm ci --prefix /tmp/app --ignore-scripts --no-audit --no-fund >/dev/null &&
-    node --no-warnings --test $CONC_FLAG \$(ls test/*.test.js | grep -v -e '/deploy.test.js' -e '/install.test.js')" || return 1
+    node --no-warnings --import ../ci/test-tmpdir.mjs --test $CONC_FLAG \$(ls test/*.test.js | grep -v -e '/deploy.test.js' -e '/install.test.js')" || return 1
   echo "---- 배포·설치 스크립트 시험 (node:22-bookworm-slim, bash)"
-  run node:22-bookworm-slim "node --no-warnings --test $CONC_FLAG test/deploy.test.js test/install.test.js" || return 1
+  run node:22-bookworm-slim "node --no-warnings --import ../ci/test-tmpdir.mjs --test $CONC_FLAG test/deploy.test.js test/install.test.js" || return 1
 }
 
 if suite; then exit 0; fi
