@@ -251,7 +251,7 @@ test('이미 등록된 일과 같아서 모두 빠진 제안은 판단 실패가
   assert.equal(app.state().planFailed, null);
 });
 
-test('같은 문서 주소에서 다시 제안받으면 이전 본문 대신 수정된 조항을 반영한다',async t=>{
+test('같은 문서 주소의 바뀐 조항은 [다시 조사]에서 이전 본문 대신 반영한다',async t=>{
   const link='https://docs.example.test/notice.md';
   let text='고객에게 이틀 전에 안내한다.';
   const brief=()=>'[요구사항] 사전 안내\n[빈칸]\n- 안내문 | 원문: “'+text+'”\n[못 읽은 것] 없음';
@@ -262,8 +262,23 @@ test('같은 문서 주소에서 다시 제안받으면 이전 본문 대신 수
   assert.equal(first.items[0].sourceQuote,text);
   await app.orch.resolvePlan(1,first.id,'decline');
   text='고객에게 사흘 전에 안내한다.';
-  await app.orch.flowPlan(1);await settle(app);
+  await app.orch.flowPlan(1,true);await settle(app);
   assert.equal(app.state().plans[0].items[0].sourceQuote,text);
+});
+
+test('다시 제안받아도 같은 자료의 기준 문서를 재사용하고 [다시 조사]에서만 새로 읽는다',async t=>{
+  const link='https://docs.example.test/notice.md';
+  const text='고객에게 이틀 전에 안내한다.';
+  const {app}=fixture(t,{guide:'',link,brief:()=>'[요구사항] 사전 안내\n[빈칸]\n- 안내문 | 원문: “'+text+'”\n[못 읽은 것] 없음',answer:plan(['안내문 | 수정 | 고지 | G1'])});
+  app.orch.readDocument=async()=>({url:link,text});
+  await app.orch.flowPlan(1);await settle(app);
+  const [first]=app.state().plans;
+  await app.orch.resolvePlan(1,first.id,'decline');
+  await app.orch.flowPlan(1);await settle(app);
+  assert.equal(app.calls.filter(isBrief).length,1);
+  await app.orch.resolvePlan(1,app.state().plans[0].id,'decline');
+  await app.orch.flowPlan(1,true);await settle(app);
+  assert.equal(app.calls.filter(isBrief).length,2);
 });
 
 test('검토 중 동료 답이 바뀌면 이전 초안을 올리기 전에 변경을 알리고 최신 판으로 승인한다', async t => {

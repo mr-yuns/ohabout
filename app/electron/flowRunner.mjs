@@ -1059,8 +1059,8 @@ export class FlowRunner {
         if (!manual) return ''; // 자동 재시도는 같은 실패를 반복하지 않음
       } else if (!had.redo) {
         const text = this.briefText(roomId, had);
-        // 링크는 수동 재시도 때 최신 본문을 다시 읽음. 방금 요약을 확인하고 제안받는 것(reuse)은 확인한 그 문서를 씀
-        if (text && !(manual && snap.room.link && !had.reuse)) {
+        // 같은 방문·지침·링크·폴더의 성공한 기준 문서는 수동 재시도에도 재사용함. 새로 읽는 것은 [다시 조사](fresh)나 지문이 바뀐 때뿐
+        if (text) {
           if (had.reuse) o.store.setRoom(roomId, { brief: { ...had, reuse: false } });
           return text;
         }

@@ -263,7 +263,7 @@ export default {
       ownerBusy: 'The owner is working, so the stage wasn\'t advanced.',
       serverPost: 'The server needs an update to post this.',
       accountOrChannel: 'The account or channel changed.',
-      baseDocFailed: 'Researching the base document failed, so no to-dos were suggested. Select [Retry].',
+      baseDocFailed: 'Researching the base document failed, so no to-dos were suggested. Select ‘Re-check conditions’.',
       doneCantHand: 'Some to-dos are done, so you can\'t hand them over. Mark the remaining to-dos \'Skipped\'.',
       onlyMine: 'Only to-dos you own can be worked on in the work area.',
       noOwnerToTake: 'There\'s no owner to take over from.',

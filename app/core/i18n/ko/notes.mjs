@@ -271,7 +271,7 @@ export default {
       ownerBusy: '담당자가 일하고 있어 넘기지 않았어요.',
       serverPost: '게시하려면 서버 업데이트가 필요해요.',
       accountOrChannel: '계정이나 채널이 바뀌었어요.',
-      baseDocFailed: '기준 문서 조사에 실패해 할 일을 제안하지 않았어요. ‘다시’를 눌러 주세요.',
+      baseDocFailed: '기준 문서 조사에 실패해 할 일을 제안하지 않았어요. ‘조건 다시 조사’를 눌러 주세요.',
       doneCantHand: '끝낸 할 일이 있어 담당을 넘길 수 없어요. 남은 할 일을 ‘안 함’으로 바꿔 주세요.',
       onlyMine: '내가 맡은 할 일만 작업 공간에서 진행할 수 있어요.',
       noOwnerToTake: '넘겨받을 담당이 없어요.',
