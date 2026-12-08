@@ -225,3 +225,8 @@ test('Google 연결 오류·모르는 오류: 날것(detail·Google 쪽 글)으�
   assert.equal(cardNote({ state: 'done', result: '', reply: { reply: 'googleError', rSrc: 'event' } }).text, '끝났어요.\n\n(그 일정에 답하지 못했어요(Google 오류).)');
   setLocale('ko');
 });
+
+test('요약의 글 언어는 답 글을 그린 때 적어 둔 언어(outcome.lang)를 따르고, 없으면 지금 언어', () => {
+  assert.equal(summaryL10n({ tail: 'pcDenied', lang: 'en' }).lang, 'en');
+  assert.equal(typeof summaryL10n({ tail: 'pcDenied' }).lang, 'string');
+});

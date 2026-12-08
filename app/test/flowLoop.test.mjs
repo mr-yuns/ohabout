@@ -1178,6 +1178,39 @@ test('완료 응답을 잃고 앱을 다시 켜도 승인한 공개본과 인계
   reopened.quit();
 });
 
+test('영어 Mac 이 올린 완료 글은 언어를 한국어로 바꾼 뒤 확인해도 같은 글로 알아봐요(다시 올리지도, 최신 글 안내도 없음)', async () => {
+  const { getLocale, setLocale } = await import('../core/i18n/index.mjs');
+  const before = getLocale();
+  setLocale('en');
+  try {
+    const server = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE });
+    const ai = script({ plan: () => PLAN('진행 기록 정리'), work: () => DONE('검토 전 초안') });
+    const kim = startApp(server, KIM, { ai, approve: false });
+    await kim.orch.sync();
+    await settle(kim);
+    await kim.orch.resolvePlan(1, kim.state().plans[0].id, 'approve');
+    await settle(kim);
+    const result = kim.state().results[0];
+    const send = kim.conn.api.bind(kim.conn);
+    let applied = false;
+    kim.conn.api = async (method, path, body) => {
+      if (path.endsWith('/complete')) { await send(method, path, body); applied = true; }
+      if (applied) throw Object.assign(new Error('offline'), { code: 'offline' });
+      return send(method, path, body);
+    };
+    await assert.rejects(kim.orch.resolveResult(1, result.id, 'share'), { code: 'offline' });
+    assert.equal(kim.state().results[0].publishPending, true);
+    kim.quit();
+    setLocale('ko');
+    const reopened = startApp(server, KIM, { ai, approve: false, disk: kim.disk });
+    try {
+      await reopened.orch.resolveResult(1, result.id, 'check');
+      const log = reopened.disk.logs.readLog(1).find(e => e.id === result.id);
+      assert.deepEqual([log.status, log.reason, log.postedBody, log.publishPending, server.messages.length], ['shared', '', undefined, false, 1]);
+    } finally { reopened.quit(); }
+  } finally { setLocale(before); }
+});
+
 test('자동으로 올린 질문의 응답을 잃어도 재시작한 확인 카드에서 새 질문 없이 복구한다', async () => {
   const server = new FakeServer({ stages:STAGES(), members:MEMBERS(), guide:GUIDE });
   const ai = script({plan:() => PLAN('일정 확인'), work:() => BLOCKED('박디자인', '어느 날 배포할까요?')});

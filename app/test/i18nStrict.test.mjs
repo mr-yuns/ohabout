@@ -158,6 +158,7 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
     // 구성원이 보는 칸(반환 사유)과 저장하는 보류 줄은 쓴 사람(이 Mac)의 언어(기본 tr 은 t)
     const shared = resolveQuestions(QS, members, 1, ['누구에게 물을지 모르는 줄']).notes;
     assert.equal(shared.length, 5);
+    for (const line of shared.map((l) => l.replace(/없는사람|언제 해요\?|민수|어느 쪽\?|내 질문|누구에게 물을지 모르는 줄/g, ''))) assert.doesNotMatch(line, HANGUL, line);
     assert.equal(shared[4], "Couldn't tell who the question was for, so it wasn't posted: 누구에게 물을지 모르는 줄");
     const enHeld = parsePlan('[판단]\n있음\n[할 일]\n없음\n[보류]\n- 운영 DB 비밀번호 제공 | 담당자\n').held;
     assert.deepEqual(enHeld, ['Check access | The person who manages credentials needs to confirm.']);

@@ -9,7 +9,7 @@ import { advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, r
 import { explainSensitive } from './secrets.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
 import { getLocale, koT, t } from '../core/i18n/index.mjs';
-import { sharedTextIn } from '../core/l10n.mjs';
+import { sharedText, sharedTextIn } from '../core/l10n.mjs';
 import { PLAN_READY_MAX, QUOTE_MAX, SUMMARY_ROWS_MAX, sourceLines, takeJson } from './flowBrief.mjs';
 
 export const PLAN_ITEMS_MAX = 5; // 제안 한 번의 할 일 수
@@ -289,7 +289,7 @@ export function parsePlan(text) {
   const { questions, loose } = questionLines(s.lines('질문'), PLAN_QUESTIONS_MAX);
   const held = s.lines('보류').map(unbullet).filter(l => l && !NONE.test(l)).slice(0, 10).map(line =>
     /(?:비밀번호|비밀키|토큰|TOKEN|PASSWORD|PASSPHRASE)(?:[\s`*_)]*(?:의|실제|원문|값|을|를))*\s*(?:제공|전달|공유)(?:\s|[|:：]|$)/iu.test(line)
-      ? sharedTextIn(getLocale(), 'notes.local.flow.heldCredential').text : oneLineName(line, 300)); // 앱이 붙인 보류 줄은 쓴 사람의 언어. 화면은 src/lib/flow.js heldLineText 가 어느 언어로 저장된 줄이든 알아봐요
+      ? sharedText('notes.local.flow.heldCredential').text : oneLineName(line, 300)); // 앱이 붙인 보류 줄은 쓴 사람의 언어. 화면은 src/lib/flow.js heldLineText 가 어느 언어로 저장된 줄이든 알아봐요
   // 외부 대기만 남은 경우에도 지금 실행할 일은 없을 수 있습니다.
   const contradictory = verdict === 'no' && items.length > 0;
   const formatOk = !contradictory && (!judge || !!marker) && (s.has('할 일') || verdict === 'no');

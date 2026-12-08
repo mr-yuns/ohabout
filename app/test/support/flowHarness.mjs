@@ -115,7 +115,7 @@ export class FakeServer {
     const kind = b.kind || 'chat';
     const m = {
       id: ++this.seq, roomId: 1, kind, authorId: userId, authorName: me.name, authorIsAi: !!b.asAi, authorRole: me.role, targetUserId: null, targetName: null,
-      parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), meta: {}, deleted: false, createdAt: new Date().toISOString(),
+      parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), ...(b.l10n ? { l10n: b.l10n } : {}), meta: {}, deleted: false, createdAt: new Date().toISOString(),
     };
     if (kind === 'question') {
       if (this.failQuestions) throw this.failQuestions;
@@ -385,7 +385,7 @@ export class FakeServer {
       task.doneAt = task.doneAt || iso();
       task.updatedAt = iso();
       task.revision += 1;
-      const message = this.post(user.id, { kind: 'ai_note', asAi: true, body, meta: { shared: true, completedTaskId: task.id } }).messages[0];
+      const message = this.post(user.id, { kind: 'ai_note', asAi: true, body, l10n: b.message?.l10n, meta: { shared: true, completedTaskId: task.id } }).messages[0];
       this.taskCompletions.set(receiptKey, { taskId: task.id, messageId: message.id, revision: task.revision });
       return { messages: [message], tasks: this.tasksOut() };
     }

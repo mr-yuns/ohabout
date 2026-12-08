@@ -1,7 +1,7 @@
 // core/flowStart.mjs 의 화면 글을 보는 사람의 언어로(Task 4.4a): 영어는 한글이 섞이지 않고, 한국어 판(FLOW_START_TEXT)은 옛 글 그대로.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createI18n } from '../core/i18n/index.mjs';
+import { createI18n, i18nFor } from '../core/i18n/index.mjs';
 import {
   FLOW_START_TEXT, FOREIGN_CHOICES, flowStartButtons, flowStartRow, flowStartText, foreignChoices, foreignNotes, foreignRoomLabel, foreignTitleOf, isForeignReview,
   memoryNoticeOf, reviewReasonOf, sharedNoticeOf,
@@ -39,5 +39,7 @@ test('한국어: 기본 판은 옛 글 그대로(메인 프로세스와 같은 �
   assert.equal(FLOW_START_TEXT['foreignAsk_read-only'], '[매번 묻기로 실행]은 이 차례만 읽기 전용으로 돌고, 파일을 고치거나 명령을 실행하려면 물어요. 비밀 파일 읽기와 네트워크는 막아요.');
   assert.equal(foreignTitleOf('external'), '바깥 글(링크·문서)이 들어간 차례예요. 모든 권한 건너뛰기로 실행할까요?');
   assert.equal(isForeignReview(reviewReasonOf('members')), true);
+  assert.equal(isForeignReview(reviewReasonOf('external', i18nFor('en').t)), true);
+  assert.equal(isForeignReview('다른 글'), false);
   assert.deepEqual(FOREIGN_CHOICES.map((c) => c.label), ['취소', '실행', '매번 묻기로 실행']);
 });
