@@ -125,7 +125,7 @@ export function ListView({ list, sc, onOpen, onRetry }) {
   const bases = sc === 'branch' && res?.git ? res.bases || [] : [];
   if (list.loading) return <p className="rv-hint" role="status" aria-busy="true"><LoadingLine active text={t('review.loading')} /></p>;
   if (list.error) return <ErrorState text={problemText(list.error, t)} onRetry={onRetry} />;
-  if (res?.none) return <p className="rv-hint">{t('review.noFolder')}</p>;
+  if (res?.none) return <p className="rv-hint">{res.why === 'unconfirmed' ? t('mobile.review.unconfirmed') : t('review.noFolder')}</p>;
   if (!res?.git) return <p className="rv-hint rv-notgit"><Icon.Info size={15} /><span>{t('review.notGit')}</span></p>;
   return (
     <>

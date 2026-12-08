@@ -181,14 +181,20 @@ const FAKE_MAC = `(async () => {
       { id: 'codex', name: 'Codex', source: true, limits: [{ label: LIMIT.fiveHour, used: 85, resetsAt: at(13, 0) }, { label: LIMIT.weekly, used: 31, resetsAt: at(9, 0, -4) }] },
       { id: 'kiro', name: 'Kiro', source: false, limits: [] }, { id: 'gemini', name: 'Gemini CLI', source: false, limits: [] }] };
     // 변경 사항 보기(remoteAi.mjs run 의 review.list·review.diff 와 같은 모양, 폴더는 이름만): 견본 저장소 하나, 범위마다 목록이 달라요.
-    if (op === 'review.list') {
+    // diff 도 같은 범위의 목록에 있는 파일만(진짜 Mac 처럼 아니면 review_changed): 이번 차례는 turn 으로, 범위가 목록을 못 만들면 diff 도 못 받아요.
+    const reviewFiles = (a) => {
       const f = (path, status, added, removed, extra = {}) => ({ path, status, added, removed, staged: false, unstaged: true, ...extra });
       const all = [f('src/cart.js', 'modified', 8, 2), f('test/cart.test.js', 'modified', 14, 0), f('src/format.js', 'modified', 3, 3, { staged: true, unstaged: false }), f('notes/release-notes.md', 'untracked', 12, 0), f('legacy/old-total.js', 'deleted', 0, 21)];
-      const files = args.scope === 'turn' ? (args.turn === TURN_ROW.id ? all.filter((x) => ['src/cart.js', 'test/cart.test.js'].includes(x.path)) : []) : args.scope === 'staged' ? all.filter((x) => x.staged) : args.scope === 'branch' ? [...all, f('docs/api.md', 'modified', 5, 1)] : all;
+      if (a.scope === 'turn') return a.turn === TURN_ROW.id ? all.filter((x) => ['src/cart.js', 'test/cart.test.js'].includes(x.path)) : [];
+      return a.scope === 'staged' ? all.filter((x) => x.staged) : a.scope === 'branch' ? [...all, f('docs/api.md', 'modified', 5, 1)] : all;
+    };
+    if (op === 'review.list') {
+      const files = reviewFiles(args);
       return { ...(args.scope === 'turn' && !files.length ? { reason: 'turn_unknown' } : {}), folders: [{ name: 'real-shop' }, { name: 'infra' }], git: true, branch: 'ai/deploy-check', head: 'f80ad00', scope: args.scope, files, added: files.reduce((n, x) => n + x.added, 0), removed: files.reduce((n, x) => n + x.removed, 0), more: 0,
         ...(args.scope === 'branch' ? { base: args.base || 'main', bases: ['main', 'origin/main'] } : {}) };
     }
     if (op === 'review.diff') {
+      if (!reviewFiles(args).some((x) => x.path === args.path)) throw err('review_changed', '그 파일의 변경을 찾지 못했어요. 다시 불러와 주세요.');
       const hunks = args.path === 'src/cart.js'
         ? [{ header: '@@ -10,7 +10,13 @@ export function total(items) {', lines: [' export function total(items) {', '-  let sum = 0;', '-  for (const r of items) sum += r.price;', '+  // price x qty, rounded to whole won', '+  let sum = 0;', '+  for (const r of items) {', '+    sum += Math.round(r.price * r.qty);', '+  }', '   return sum;', ' }', ' ', ' export function count(items) {'] },
           { header: '@@ -31,3 +37,8 @@ export function count(items) {', lines: ['   return items.length;', ' }', '+', '+export function isEmpty(items) {', '+  return count(items) === 0;', '+}'] }]

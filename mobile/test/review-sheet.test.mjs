@@ -91,6 +91,8 @@ test('파일 목록 상태(ko·en): 저장소 아님·폴더 없음·빈 범위�
     assert.match(draw('ko', view({ res: { ...LIST, more: 7 } })), /파일 7개는 목록에 다 싣지 못했어요/);
     assert.match(draw('ko', view({ res: { ...LIST, files: [], reason: 'turn_unknown' } }, 'turn')), /이 차례의 기록을 Mac에서 찾지 못했어요/);
     assert.match(draw('en', view({ res: { ...LIST, files: [], reason: 'turn_unknown' } }, 'turn')), /Couldn&#x27;t find this turn/);
+    assert.match(draw('ko', view({ res: { folders: [], git: false, none: true, why: 'unconfirmed' } })), /Mac에서 이 작업의 폴더를 한 번 열어 확인하면/);
+    assert.match(draw('en', view({ res: { folders: [], git: false, none: true } })), new RegExp(en('review.noFolder').slice(0, 12)));
     assert.match(draw('ko', view({ loading: true })), /role="status" aria-busy="true"/, '300ms 뒤부터 보이는 불러오는 표시 자리');
   });
 });
@@ -106,6 +108,9 @@ test('오류(ko·en): Mac 꺼짐·폰 다리의 코드 글·옛 Mac(bad_op)은 �
     assert.match(draw('en', view(err('bad_op', 'x'))), new RegExp(en('mobile.review.macOld')));
     // Mac 이 번역 열쇠를 실어 보낸 오류(저장소 아님 등)는 폰 언어로
     assert.match(draw('en', view(err('review_not_git', '한글 원문', { key: 'review.error.notGit' }))), new RegExp(en('review.error.notGit')));
+    // 홈 폴더 전체 세션·나간 방: Mac 이 번역 열쇠를 실어 보내 폰 언어로
+    assert.match(draw('en', view(err('review_protected', '한글 원문', { key: 'review.error.protected' }))), /protected files/);
+    assert.match(draw('ko', view(err('review_gone', 'x', { key: 'review.error.gone' }))), /더 이상 쓸 수 없어요/);
     assert.match(draw('ko', view(err('remote_off', 'Mac 설정에서 폰의 내 AI 사용을 껐어요.'))), /Mac 설정에서/);
   });
 });
