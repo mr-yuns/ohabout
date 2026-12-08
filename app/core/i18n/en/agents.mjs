@@ -325,6 +325,7 @@ export default {
   },
   claude: {
     notInstalled: "Claude Code isn't installed.",
+    noFolder: "Couldn't find the work folder. Reconnect it or choose a work folder.",
     forkFailed: "Claude couldn't branch the task.",
     noPlanText: "(Didn't receive the plan text.)",
     unfinished: "Claude couldn't finish ({subtype}).{detail}",

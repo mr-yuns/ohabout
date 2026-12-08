@@ -1274,7 +1274,10 @@ export class FlowRunner {
       if (!current()) return;
       finish(stoppedBy(signal) ? 'stopped' : 'failed');
       // 제안 단계에서 난 영구 실패에도 다음 할 일 안내를 붙여요(기준 문서 쪽은 이미 blocked 로 던짐).
-      if (!signal?.aborted && LASTING_BRIEF.has(e?.code) && e.reason === undefined) throw blocked(e.code, e.message);
+      // 오류 줄의 자세한 내용(detail)·되돌리기(undo)·고친 파일(changed)은 그대로 옮겨요.
+      if (!signal?.aborted && LASTING_BRIEF.has(e?.code) && e.reason === undefined) {
+        throw Object.assign(blocked(e.code, e.message), ...['detail', 'undo', 'changed'].filter((k) => e[k] !== undefined).map((k) => ({ [k]: e[k] })));
+      }
       throw e;
     }
     // 모델 응답을 기다리는 동안 단계나 지침·링크가 바뀌었을 수 있습니다.

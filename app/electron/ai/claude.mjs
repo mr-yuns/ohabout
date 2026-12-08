@@ -795,7 +795,9 @@ async function withControl(cwd, { sessionId = '', live = null, wait = 20000 } = 
     if (r !== null && r !== undefined) return r;
   }
   const bin = await locate('claude');
-  if (!bin || !cwd) throw ownError(t('agents.claude.notInstalled'), { code: 'missing' });
+  if (!bin) throw ownError(t('agents.claude.notInstalled'), { code: 'missing' });
+  // 작업 폴더가 없음(지워졌거나 아직 고르지 않음): 설치 문제가 아니라 다시 연결하거나 고르면 풀려요(영구 실패로 세지 않음).
+  if (!cwd) throw ownError(t('agents.claude.noFolder'), { code: 'folder_missing' });
   const ac = new AbortController();
   async function* idle() { await new Promise((r) => ac.signal.addEventListener('abort', r)); }
   const options = { ...claudeOptions({ mode: 'chat', cwd, system: '', bin, env: childEnv(), sessionId: sessionId || undefined }), abortController: ac, persistSession: false };

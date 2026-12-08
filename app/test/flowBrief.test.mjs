@@ -313,6 +313,22 @@ test('흐름: 실행 파일을 찾지 못함(missing)도 영구 실패로 보고
   assert.equal(app.calls.length, 1);
 });
 
+test('흐름: 제안 단계의 영구 실패를 안내로 감싸도 오류 줄의 자세한 내용(detail)은 남긴다', async (t) => {
+  const { app } = fixture(t, { brief: () => BRIEF, plan: () => { throw Object.assign(new Error(SHELL), { friendly: true, code: 'isolation', detail: '실행부 마지막 출력' }); } });
+  await app.orch.flowPlan(1); await settle(app);
+  const rows = errorRows(app);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].text, /다른 AI 플랫폼을 고르거나/);
+  assert.equal(rows[0].detail, '실행부 마지막 출력');
+});
+
+test('흐름: 작업 폴더가 없음(folder_missing)은 영구 실패가 아니어서 지금처럼 ‘다시’를 권한다', async (t) => {
+  const { app } = fixture(t, { brief: () => { throw Object.assign(new Error('작업 폴더를 찾을 수 없어요.'), { own: true, code: 'folder_missing' }); }, plan: () => PLAN });
+  await app.orch.flowPlan(1); await settle(app);
+  assert.match(errorRows(app)[0].text, /‘다시’를 눌러 주세요\./);
+  assert.deepEqual([app.state().planFailed, app.state().planFailedWhy], ['design', '']);
+});
+
 test('화면: 영구 실패면 진행 현황의 내 줄에 [다시] 대신 안내를 보인다', () => {
   const panel = read('src/components/FlowPanel.jsx');
   assert.match(panel, /const planFixWhy = planFailed && flow\?\.planFailedWhy/);

@@ -325,6 +325,7 @@ export default {
   },
   claude: {
     notInstalled: 'Claude Code가 설치되어 있지 않아요.',
+    noFolder: '작업 폴더를 찾을 수 없어요. 작업 폴더를 다시 연결하거나 골라 주세요.',
     forkFailed: 'Claude가 작업을 분기하지 못했어요.',
     noPlanText: '(계획 글을 받지 못했어요.)',
     unfinished: 'Claude가 일을 끝내지 못했어요 ({subtype}).{detail}',
