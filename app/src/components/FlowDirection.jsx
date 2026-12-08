@@ -203,9 +203,12 @@ export default function FlowDirection({ roomId, room, answers, members = [], sta
           const needMe = st.waiting.includes(me_) || st.objected.includes(me_);
           return (
             <li key={row.stageId} className={`direction-row${isMine ? ' mine' : ''}`}>
-              <RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dr" mineHabit={room.directionBy === me_} />
+              <RowBody row={row} stage={stages.find((s) => s.id === row.stageId)} members={members} sources={sources} idPrefix="dr" mineHabit={room.directionBy === me_} solo={status.status === 'solo'} />
               <div className="direction-row-state">
-                <Chip tone={ROW_TONE[st.status]}>{t(st.status === 'vacant' ? 'flow.direction.emptySeat' : `flow.direction.${st.status}`)}</Chip>
+                {/* 혼자 정한 방향(piece1 2.3 "혼자 정함")의 빈 줄은 빈 자리가 아니라 내가 정한 줄이에요 */}
+                {st.status === 'vacant' && status.status === 'solo'
+                  ? <Chip tone={STATUS_TONE.solo}>{t('flow.direction.solo')}</Chip>
+                  : <Chip tone={ROW_TONE[st.status]}>{t(st.status === 'vacant' ? 'flow.direction.emptySeat' : `flow.direction.${st.status}`)}</Chip>}
                 {isMine && <Chip>{t('flow.direction.mine')}</Chip>}
                 {st.waiting.includes(me_) && <span className="hint">{t('flow.direction.mineNeeded')}</span>}
                 {st.othersAgreed && <span className="hint">{t('flow.direction.onlyYouLeft')}</span>}

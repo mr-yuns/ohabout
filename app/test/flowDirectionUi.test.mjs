@@ -136,6 +136,23 @@ test('solo draft rows: a vacant decider shows me (the only member), never an emp
   assert.equal((shared.match(new RegExp(`>${D('emptySeat')}<`, 'g')) || []).length, 2, 'a shared channel draft still shows the empty seat');
 });
 
+test('saved solo direction: a vacant decider shows me, not an empty seat; a shared channel keeps the empty seat', () => {
+  const vacantRows = [{ ...rows[0], decider: { role: '' } }, { ...rows[1], decider: { userId: 99 } }];
+  const solo = [{ userId: 1, name: '가나', role: '' }];
+  const soloRoom = { id: 1, direction: { rev: 1, rows: vacantRows, ai: true, solo: true }, directionRev: 1, directionBy: 1 };
+  for (const [loc, tr] of [['ko', ko], ['en', en]]) {
+    const html = render({ room: soloRoom, members: solo, answers: [], me: { id: 1 } }, loc);
+    assert.ok(html.includes(tr('flow.direction.solo')), `${loc}: decided alone`);
+    assert.ok(!html.includes(tr('flow.direction.emptySeat')), `${loc}: no empty seat on a solo direction`);
+    assert.ok((html.match(/>가나</g) || []).length >= 2, `${loc}: both rows name me`);
+    const closing = render({ room: soloRoom, members: solo, answers: [], me: { id: 1 }, stages: [stages[0]] }, loc); // a row nobody needs to answer (vacant row state)
+    assert.ok(!closing.includes(tr('flow.direction.emptySeat')), `${loc}: the vacant row state chip is not an empty seat either`);
+  }
+  const two = [{ userId: 1, name: '가나', role: '' }, { userId: 2, name: '다라', role: '' }];
+  const shared = render({ room: { ...soloRoom, direction: { ...soloRoom.direction, solo: false } }, members: two, answers: [], me: { id: 1 } });
+  assert.ok(shared.includes(D('emptySeat')), 'a shared channel still shows the empty seat');
+});
+
 test('diff shown at top of BriefCheck', () => {
   const brief = { id: 'e1', confirm: 'wait', diff: [{ stageId: 's1', field: 'done', says: '2안 선택', quote: '2안' }], summary: { goal: '목표', scope: [], decided: [], open: [] }, sources: [] };
   const html = renderToStaticMarkup(React.createElement(I18nProvider, { locale: 'ko' }, React.createElement(BriefCheck, { roomId: 1, brief, stages, onToast() {} })));
