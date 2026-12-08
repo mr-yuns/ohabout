@@ -346,3 +346,37 @@ test('M1-R 스테이징한 이름 바꾸기 + 더 고침(RM): 파일 스테이�
   assert.match(g(dir, 'diff', '--cached'), /\+NINE/);
   assert.equal(g(dir, 'diff', '--name-only'), '', '남은 스테이징 안 된 변경 없음');
 });
+
+test('rm --cached -f: 스테이징한 새 파일을 더 고친 것(AM) 되돌리기, RM 이 있는 모두 되돌리기, 커밋 없는 저장소의 AM 스테이지 취소', T, async () => {
+  const { base, dir } = repo();
+  writeFileSync(join(dir, 'n.txt'), 'one\n');
+  g(dir, 'add', 'n.txt');
+  writeFileSync(join(dir, 'n.txt'), 'one\ntwo\n');
+  const moved = [];
+  const trash = async (p) => { moved.push(p); rmSync(p); };
+  await reviewAct(dir, { scope: 'uncommitted', action: 'revert', path: 'n.txt' }, { confirm: yes, trash });
+  assert.deepEqual(moved, [join(dir, 'n.txt')]);
+  assert.equal(g(dir, 'diff', '--cached', '--name-only'), '');
+  // RM(이름 바꾸고 더 고침) + AM 이 함께 있는 모두 되돌리기
+  g(dir, 'mv', 'a.txt', 'c.txt');
+  writeFileSync(join(dir, 'c.txt'), 'renamed and changed\n');
+  writeFileSync(join(dir, 'm.txt'), 'm\n');
+  g(dir, 'add', 'm.txt');
+  writeFileSync(join(dir, 'm.txt'), 'm2\n');
+  await reviewAct(dir, { scope: 'uncommitted', action: 'revertAll' }, { confirm: yes, trash });
+  assert.equal(g(dir, '--no-optional-locks', 'status', '--porcelain'), '');
+  assert.equal(execFileSync('cat', [join(dir, 'a.txt')], { encoding: 'utf8' }), lines(20, (i) => `line ${i}`));
+  // 커밋이 없는 저장소: AM 파일 스테이지 취소·모두 스테이지 취소(작업 트리 파일은 그대로)
+  const fresh = join(base, 'fresh');
+  mkdirSync(fresh);
+  g(fresh, 'init', '-q', '-b', 'main');
+  writeFileSync(join(fresh, 'x.txt'), 'x\n');
+  writeFileSync(join(fresh, 'y.txt'), 'y\n');
+  g(fresh, 'add', '.');
+  writeFileSync(join(fresh, 'x.txt'), 'x2\n');
+  writeFileSync(join(fresh, 'y.txt'), 'y2\n');
+  await reviewAct(fresh, { scope: 'staged', action: 'unstage', path: 'x.txt' });
+  await reviewAct(fresh, { scope: 'staged', action: 'unstageAll' });
+  assert.equal(g(fresh, 'diff', '--cached', '--name-only'), '');
+  assert.equal(execFileSync('cat', [join(fresh, 'x.txt')], { encoding: 'utf8' }), 'x2\n');
+});

@@ -606,7 +606,7 @@ async function revertFiles(repo, run, files, trash) {
   const checked = [];
   for (const p of [...fresh, ...restore]) checked.push([p, await guardPath(repo, p)]);
   const staged = files.filter((f) => f.status !== 'untracked' && (isNew(f) || f.status === 'renamed' || !repo.head)).map((f) => f.top);
-  await mustPaths(run, repo, ['rm', '--cached', '-q', '-r', '--ignore-unmatch'], staged);
+  await mustPaths(run, repo, ['rm', '--cached', '-f', '-q', '-r', '--ignore-unmatch'], staged);
   for (const [p, g] of checked) if (fresh.includes(p) && g.exists) await trash(await trashTarget(repo, g.abs));
   if (!restore.length) return;
   const [args, input] = byPaths(['restore', '--source=HEAD', '--staged', '--worktree'], restore);
@@ -628,7 +628,8 @@ export async function reviewAct(dir, req, { run = runGit, confirm, trash, known 
   if (repo.unchecked) throw bad('unchecked', 'git_unchecked');
   const { files } = await changes(repo, run, req, { countLines: false });
   const one = () => { const f = files.find((x) => x.path === req.path); if (!f) throw bad('notFound', 'review_changed'); if (!actionable(f)) throw bad('inert', 'review_inert'); return f; };
-  const unstageArgs = () => (repo.head ? ['reset', '-q'] : ['rm', '--cached', '-q', '-r', '--ignore-unmatch']);
+  // -f: 인덱스 내용이 작업 트리와도 HEAD 와도 다르면(AM·RM) git rm --cached 가 거절해요. 작업 트리 파일은 그대로(되돌리기는 뒤에 휴지통으로)
+  const unstageArgs = () => (repo.head ? ['reset', '-q'] : ['rm', '--cached', '-f', '-q', '-r', '--ignore-unmatch']);
   const live = files.filter(actionable); // "모두 …" 는 확인한 파일 목록 그대로(폴더 전체 pathspec 이 아니라)
   const ask = async (info) => { if (typeof confirm !== 'function' || !(await confirm(info))) throw Object.assign(new Error('cancelled'), { code: 'cancelled', quiet: true }); };
   try {
