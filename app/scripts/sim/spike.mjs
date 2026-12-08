@@ -273,8 +273,10 @@ async function limitsOf(ai) {
 async function harness(ai) {
   // Isolation guard. Until the dev-only ROOM_TEST_AI_ISOLATE hook exists, the run is brief-only: it stops once the brief is finished or waiting for
   // confirmation and never confirms the brief or starts plan/work (those stages may load user settings and MCP connectors).
-  const isolated = !!process.env.ROOM_TEST_AI_ISOLATE;
-  say({ preflight: 'harness-mode', mode: isolated ? 'isolated (ROOM_TEST_AI_ISOLATE set)' : 'brief-only (never confirms the brief, never starts plan/work)' });
+  // Remove this refusal: drop this refusal (and make `isolated` real) once the app reads ROOM_TEST_AI_ISOLATE (sim Task 2). Today nothing reads it, so setting it would only lift the guards.
+  if (process.env.ROOM_TEST_AI_ISOLATE) throw new Error('ROOM_TEST_AI_ISOLATE is set, but the app isolate hook is not implemented yet (it will be added by sim Task 2). Only brief-only runs are allowed: unset it and run again.');
+  const isolated = false;
+  say({ preflight: 'harness-mode', mode: 'brief-only (never confirms the brief, never starts plan/work)' });
   if (ACP_PLATFORMS.includes(ai)) acpPreflight(ai, 'harness runs the agent for the brief');
   const limitsBefore = await limitsOf(ai);
   const { createHarness, until } = await import('../electronHarness.mjs');
@@ -297,7 +299,7 @@ async function harness(ai) {
     await writeFile(join(work, 'README.md'), '# Lunch menu board\n\nA tiny fictional project: a web page that shows this week\'s lunch menu for a small office.\n\n- menu.json holds five days of dishes.\n- The page must show allergens next to each dish.\n');
     await writeFile(join(work, 'menu.json'), JSON.stringify({ mon: 'bibimbap', tue: 'udon', wed: 'curry', thu: 'pasta', fri: 'tacos' }, null, 1));
     // 가짜 AI·가짜 세션을 끔(빈 값). 폴더 고르기 창 대신 작업 폴더.
-    ui = await h.openClient('p1', { fillMode: 'replace', firstLine: true, cdpTimeout: 90000, extraEnv: { ROOM_FAKE_AI: '', ROOM_FAKE_SESSIONS: '', ROOM_TEST_PICK_FOLDER: work, ...(isolated ? { ROOM_TEST_AI_ISOLATE: process.env.ROOM_TEST_AI_ISOLATE } : {}) } });
+    ui = await h.openClient('p1', { fillMode: 'replace', firstLine: true, cdpTimeout: 90000, extraEnv: { ROOM_FAKE_AI: '', ROOM_FAKE_SESSIONS: '', ROOM_TEST_PICK_FOLDER: work } });
     mark('window');
     const password = 'Spike-' + Math.random().toString(36).slice(2) + '9a';
     await h.signup(ui, 'owner@example.com', 'Kim Owner', password);
@@ -349,6 +351,9 @@ async function harness(ai) {
       if (briefOnlyDone || (fin(briefTask) && planTask && planTask.status !== 'running')) { brief = { status: briefTask.status, planStatus: planTask.status, briefEntry: (snap.log || []).find((e) => e.type === 'brief') || null, state: snap.state }; break; }
       await delay(2000);
     }
+    // Last check before leaving the loop: the pref must still be off (a true value would let the brief run with my settings/MCP).
+    const prefNow = await ui.read(`(async () => (await ${B}.getPrefs()).investigateWithMySettings)()`);
+    if (prefNow) throw new Error('investigateWithMySettings became true during the run. Stopping.');
     mark('brief-finished', { brief });
     await ui.shot(join(out, 'after-brief.png')).catch(() => {});
     const screen = await ui.read(`document.body.innerText.slice(0, 4000)`).catch(() => '');
