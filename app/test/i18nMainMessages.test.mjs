@@ -94,6 +94,27 @@ test('worktree 마무리 글: 코드와 params 가 따라오고, ko 문장은 �
   }
 });
 
+test('결과 카드의 작업 폴더 메모: worktree.mjs 가 실제로 돌려주는 코드로 만든 카드가 ko 는 옛 글 그대로, en 화면에는 한글이 없다', async () => {
+  const { wtNote } = await import('../electron/serviceBots/runner.mjs');
+  const { cardNote, noteText } = await import('../electron/serviceBots/post.mjs');
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const en = createI18n('en').t;
+  for (const [code, make, extra] of WORKTREE_CASES) {
+    const { wt, gitRun } = make();
+    const out = await finishWorktree(wt, { title: 't', body: 'b', gitRun, tool: async () => 'https://github.com/o/r/pull/1', ...extra });
+    const o = { ...wtNote(out), reply: null };
+    const card = withLocale('ko', () => cardNote({ state: 'done', result: '답', ...o }));
+    assert.equal(card.text, `답\n\n(${out.note})`, code);
+    assert.equal(withLocale('ko', () => noteText(o)), out.note, code);
+    const view = en(card.l10n.key, card.l10n.params);
+    assert.ok(!HANGUL.test(view.replace('답', '')), `${code}: ${view}`);
+    // en 으로 쓴 카드도 한글 없이, ko 로 보는 사람은 옛 글 그대로
+    const enCard = withLocale('en', () => cardNote({ state: 'done', result: 'ok', ...o }));
+    assert.ok(!HANGUL.test(enCard.text), `${code}: ${enCard.text}`);
+    assert.equal(createI18n('ko').t(enCard.l10n.key, enCard.l10n.params), `ok\n\n(${out.note})`, code);
+  }
+});
+
 test('원본 답 보류 사유: code 가 따라오고 ko 문장은 옛 글 그대로, en 에는 한글이 없다', async () => {
   const api = async () => ({});
   const owner = await replyBack({ api, runId: 1, text: '고쳤어요', always: true, confirm: async () => false });

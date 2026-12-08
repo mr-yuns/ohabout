@@ -109,7 +109,7 @@ const googleWhy = (p) => {
   return Object.hasOwn(GOOGLE, id) ? GOOGLE[id](p, /^\d{3}$/.test(status) ? status : '') : '';
 };
 const at = (p) => p.place || p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : '원본');
-// 원본 곳 이름: rWhere 는 저장한 한국어 이름표, rWk·rW<이름> 은 그 재료(hooks.extLabel, electron/serviceBots/post.mjs).
+// 원본 곳 이름: rWhere 는 저장한 이름표(쓴 사람 언어), rWk·rW<이름> 은 그 재료(hooks.extLabel, electron/serviceBots/post.mjs).
 // 재료가 있으면 어느 언어든 재료로 그려요(ko 는 이름표와 같은 글이라 옛 글 그대로, 재료와 글이 맞는지 l10nMatches 가 봐요). 없거나 빠지면 rWhere.
 const WHERE_PARAMS = ['lk', 'repo', 'tail', 'subject', 'title', 'none', 'ms', 'tz', 'day'];
 const place = (p, h) => {
@@ -138,9 +138,11 @@ const REPLY = {
 };
 // 카드 params 의 원본 답(reply: 종류, rWhere·rSrc·rReason·rError·rSendOff) → 한 줄
 const replyLine = (p) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
-// 작업 폴더(worktree) 메모(serviceBots/worktree.mjs): noteCode 가 아는 코드면 아래 글(nBranch·nMr·nMissing·nProblem 은 날것의 값), 아니면 note 글 그대로.
+// 작업 폴더(worktree) 메모(serviceBots/worktree.mjs, runner.mjs wtNote 가 코드를 맞춤): noteCode 가 아는 코드면 아래 글(nBranch·nMr·nMissing 은 날것의 값), 아니면 note 글 그대로.
+// blocked 의 nProblem 은 문제 코드(main.worktree.note.blocked*)이고, 옛 카드는 한국어 문제 글이에요.
+const blockedNote = (p) => (typeof p.nProblem === 'string' && /^blocked[A-Z]\w*$/.test(p.nProblem) && Object.hasOwn(main.worktree.note, p.nProblem) ? main.worktree.note[p.nProblem] : '');
 const WT = {
-  blocked: (p) => `${p.nProblem}. 커밋·push 하지 않았어요.`,
+  blocked: (p) => blockedNote(p) || `${p.nProblem}. 커밋·push 하지 않았어요.`,
   noRemote: (p) => `원격 저장소(origin)가 없어 브랜치 ${p.nBranch}에만 커밋했어요.`,
   pushHeld: (p) => `주인이 push·PR 을 허용하지 않아 브랜치 ${p.nBranch}에만 커밋해 뒀어요.`,
   pushFailed: (p) => `브랜치 ${p.nBranch}를 올리지 못했어요(주인 git 로그인을 확인해 주세요).`,

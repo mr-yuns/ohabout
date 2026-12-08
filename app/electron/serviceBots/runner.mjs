@@ -76,11 +76,15 @@ const failure = (code, message = FAIL_TEXT[code] || code) => Object.assign(new E
 const coded = (code, rN = 0) => ({ text: wT('notes.svc.runText', { result: code, rN }), code, rN });
 // 에이전트가 알린 진행: 실행부가 키를 주면(onProgress(label, { key, params, kind })) 카드에 잠그는 글은 쓴 사람 언어(wT)로, 아니면(옛 실행부) 받은 글 그대로.
 const progressStep = (label, info) => String((info?.key && has(info.key) ? wT(info.key, info.params || {}) : label) || '').slice(0, 80);
-// 작업 폴더 메모: worktree.mjs 가 note 글 곁에 코드와 날것의 값({ code, params })을 주면 카드가 사전 글로 그려요. 없으면(옛 값) note 글 그대로.
-const wtNote = (w) => {
-  const code = w?.noteCode || w?.code || '';
+// 작업 폴더 메모: worktree.mjs 가 note 글 곁에 코드와 날것의 값({ code, params })을 주면 카드가 사전 글(notes 영역의 WT)로 그려요. 없으면(옛 값) note 글 그대로.
+// worktree.mjs 의 코드(main.worktree.note.*) → 카드 코드. blocked* 는 blocked 하나로 두고 문제 코드를 nProblem 에 실어요.
+const WT_CODE = { noOrigin: 'noRemote', heldByOwner: 'pushHeld', noForge: 'notForge', prToolMissing: 'prFailed' };
+export const wtNote = (w) => {
+  const raw = String(w?.noteCode || w?.code || '');
   const p = w?.noteParams || w?.params || {};
-  return { note: w?.note || '', ...(code ? { noteCode: String(code), nBranch: String(p.branch ?? w.branch ?? ''), nMr: !!p.mr, nMissing: !!p.missing, nProblem: String(p.problem ?? '') } : {}) };
+  const blocked = /^blocked[A-Z]\w*$/.test(raw);
+  const code = blocked ? 'blocked' : WT_CODE[raw] || raw;
+  return { note: w?.note || '', ...(code ? { noteCode: code, nBranch: String(p.branch ?? w.branch ?? ''), nMr: !!p.mr || p.kind === 'MR', nMissing: !!p.missing || raw === 'prToolMissing', nProblem: blocked ? raw : String(p.problem ?? '') } : {}) };
 };
 // 원본 답 도구(connectTools.replyBack)가 준 까닭: 코드(code)와 날것의 값(params.problems)이 있으면 그것을, 없으면 옛 까닭 글(reason)을 실어요.
 const listOf = (v) => (Array.isArray(v) ? v.map(String).join(', ') : v == null ? '' : String(v));

@@ -87,7 +87,7 @@ const chipLine = (p, h) => [p.pr ? `PR #${p.pr} ${p.url}` : p.branch ? `Branch $
 const HANDOFF_POINTER = 'Handoff notes are in the progress stages.';
 const SRC = { mail: 'that email', event: 'that event' };
 const at = (p) => p.place || p.where || (Object.hasOwn(SRC, p.src) ? SRC[p.src] : 'the source');
-// The source's name: rWhere is the stored Korean label, rWk + rW<name> are its redraw material (hooks.extLabel, electron/serviceBots/post.mjs).
+// The source's name: rWhere is the stored label (in the writer's language), rWk + rW<name> are its redraw material (hooks.extLabel, electron/serviceBots/post.mjs).
 // With material every language draws from it (ko gives the same text as the label). Without it (older cards) or with missing material the stored label shows.
 const WHERE_PARAMS = ['lk', 'repo', 'tail', 'subject', 'title', 'none', 'ms', 'tz', 'day'];
 const place = (p, h) => {
@@ -144,7 +144,8 @@ const REPLY = {
 };
 const replyLine = (p, h) => (typeof p.reply === 'string' && Object.hasOwn(REPLY, p.reply) ? REPLY[p.reply]({ place: place(p, h), where: p.rWhere, src: p.rSrc, reason: p.rReason, code: p.rCode, problems: p.rProblems, error: p.rError, detail: p.rDetail, sendOff: p.rSendOff }) : '');
 const WT = {
-  blocked: () => 'Found a problem in the changes, so didn\'t commit or push.', // nProblem is a Korean label from the worktree check: ko only
+  // nProblem is the problem code (main.worktree.note.blocked*); old cards carry a Korean problem sentence instead, which is shown in ko only
+  blocked: (p) => (typeof p.nProblem === 'string' && /^blocked[A-Z]\w*$/.test(p.nProblem) && Object.hasOwn(main.worktree.note, p.nProblem) ? main.worktree.note[p.nProblem] : 'Found a problem in the changes, so didn\'t commit or push.'),
   noRemote: (p) => `There's no remote (origin), so it was committed only to branch ${p.nBranch}.`,
   pushHeld: (p) => `The owner didn't allow push or PR, so it was committed only to branch ${p.nBranch}.`,
   pushFailed: (p) => `Couldn't push branch ${p.nBranch} (check the owner's git sign-in).`,
