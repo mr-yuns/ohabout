@@ -55,7 +55,7 @@ test('checkReviewQuotes drops M quote from a diff source and S quote without gro
   const chat = [{ ref: 'M1', state: 'ok', text: '목요일까지 해요', tentative: false }, { ref: 'M2', state: 'diff', text: '금요일까지 해요', tentative: false }];
   const quoteGrounds = (text) => (text === '지침 문장' ? { text } : null);
   const changes = [
-    { section: 'requirements', op: 'add', text: 'a', certainty: 'firm', quotes: [{ src: 'M1', text: '목요일까지' }, { src: 'M2', text: '금요일까지' }, { src: 'S1', text: '지침 문장' }, { src: 'S2', text: '없는 문장' }, { src: 'M9', text: 'x' }] },
+    { section: 'requirements', op: 'add', text: 'a', certainty: 'firm', quotes: [{ src: 'M1', text: '목요일까지 해요' }, { src: 'M2', text: '금요일까지' }, { src: 'S1', text: '지침 문장' }, { src: 'S2', text: '없는 문장' }, { src: 'M9', text: 'x' }] },
     { section: 'gaps', op: 'add', text: 'b', certainty: 'firm', quotes: [{ src: 'M2', text: '금요일까지' }] },
     { section: 'gaps', op: 'add', text: 'c', certainty: 'firm', quotes: [{ src: 'S2', text: '없는 문장' }], reportedLink: true },
   ];
