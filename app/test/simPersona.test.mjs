@@ -211,3 +211,21 @@ test('offscreen controls are marked as scrolled out of view; visible ones are no
   assert.doesNotMatch(p, /ref=4 \[button\] "Send" \(scrolled out of view\)/);
   assert.match(p, /scrolled out of view.*scroll/i);
 });
+
+test('persona prompt names the AI assistant the person uses at work', async () => {
+  const { AGENT_PLATFORMS } = await import('../electron/agentPlatforms.mjs');
+  const line = (p) => buildPersonaPrompt(args({ person: { ...person, platform: p } })).split('\n').find((l) => l.startsWith('AI assistant you use at work:'));
+  const codex = line('codex');
+  assert.match(codex, /: Codex\b/);
+  assert.match(codex, /connect that one/);
+  for (const o of AGENT_PLATFORMS.filter((x) => x.id !== 'codex' && !x.label.includes('Codex'))) assert.ok(!codex.includes(o.label), `codex line must not name ${o.label}`);
+  assert.match(line('claude'), /: Claude Code\b/);
+  assert.match(line('cursor'), /: Cursor\b/);
+  assert.match(line('some-unknown-id'), /: some-unknown-id\b/);
+  for (const o of AGENT_PLATFORMS) assert.ok(line(o.id).includes(`work: ${o.label}.`) || line(o.id).includes(`work: ${o.label} `), o.id);
+});
+
+test('person with no platform gets no AI assistant line', () => {
+  const { platform, ...rest } = person;
+  assert.ok(!buildPersonaPrompt(args({ person: rest })).includes('AI assistant you use at work'));
+});

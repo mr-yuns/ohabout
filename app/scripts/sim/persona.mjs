@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { callModel as realCallModel } from './model.mjs';
+import { AGENT_PLATFORMS } from '../../electron/agentPlatforms.mjs';
 
 const TEMPLATE = fileURLToPath(new URL('./prompts/persona.md', import.meta.url));
 export const HISTORY_LIMIT = 12;
@@ -15,8 +16,11 @@ const noControl = (refs) => `The control you chose does not exist on the screen 
 
 const line = (k, v) => (v === undefined || v === null || v === '' ? '' : `${k}: ${Array.isArray(v) ? v.join('; ') : v}\n`);
 
+const PLATFORM_LABEL = new Map(AGENT_PLATFORMS.map((x) => [x.id, x.label]));
+const assistantLine = (id) => (id ? `AI assistant you use at work: ${PLATFORM_LABEL.get(id) ?? id} (you already have it installed and signed in; when the app asks which assistant to connect, connect that one)\n` : '');
+
 function personBlock(p = {}) {
-  return line('Name', p.name) + line('Job', p.role) + line('Country', p.country) + line('Language', p.lang)
+  return line('Name', p.name) + line('Job', p.role) + line('Country', p.country) + line('Language', p.lang) + assistantLine(p.platform)
     + line('Temperament', p.temperament) + line('Your goal', p.goal) + line('A good outcome for you looks like', p.goodOutcome);
 }
 function companyBlock(s = {}) {
