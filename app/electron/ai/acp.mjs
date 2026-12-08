@@ -231,8 +231,11 @@ export function toolLook(call, cwd = '') {
   const input = Object.keys(raw).length ? JSON.stringify(raw, null, 2) : '';
   const abs = first && isAbsolute(String(first.path)) ? String(first.path) : '';
   const url = typeof raw.url === 'string' ? raw.url : '';
-  // toolKind: 알린 종류(모르는 종류는 other). 읽은 문서를 고를 때 웹 페이지 읽기(fetch)와 찾기(search)를 가립니다(referenceDocuments.mjs).
-  return { tool: call?.name || call?.kind || 'tool', label, target: String(target || ''), group: k.group, input, ...(abs ? { path: abs, line } : {}), ...(url ? { url } : {}), toolKind: KIND[call?.kind] ? call.kind : 'other' };
+  // 읽은 문서를 고를 때 쓰는 표지(referenceDocuments.mjs): toolKind 알린 종류(모르는 종류는 other, 웹 페이지 읽기 fetch 와 찾기 search 를 가림),
+  // toolName 에이전트가 준 도구 이름, located 위치(상대 경로 포함)가 있었음(이 Mac 의 파일을 다룬 도구).
+  const located = Array.isArray(call?.locations) && call.locations.some((l) => l?.path);
+  return { tool: call?.name || call?.kind || 'tool', label, target: String(target || ''), group: k.group, input, ...(abs ? { path: abs, line } : {}), ...(url ? { url } : {}),
+    toolKind: KIND[call?.kind] ? call.kind : 'other', ...(typeof call?.name === 'string' && call.name ? { toolName: call.name } : {}), ...(located ? { located: true } : {}) };
 }
 
 /** 에이전트가 알린 / 명령 목록(available_commands_update) → [{ name, description, hint }] */
@@ -299,10 +302,12 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
     // 파일 수정인데 diff 를 받지 못했으면 rawInput 의 바꿀 글로 고친 파일 칸을 만듭니다(끝난 것만).
     if (!c.diffs && EDITS.has(c.kind) && (STATUS[status] || status) === 'done') { const made = callDiffs(c); if (made.length) applyContent(id, c, made); }
     if (!c.shown) showTool(id, c);
-    // 도구 칸을 보인 뒤에야 주소(rawInput.url)를 알린 웹 읽기도 읽은 주소를 칸에 답니다.
-    else if (c.shown === 'tool') { const { url } = toolLook(c, cwd); if (url) feed.toolInfo?.(id, { url }); }
     // 승인을 거절한 도구는 에이전트가 failed·cancelled 로 끝내도 "거절함", 사람이 멈춘 차례면 "멈춤"으로 둡니다(실패로 따로 세지 않게).
-    const st = acpEndStatus(status, { denied: !!c.denied, stopping });
+    // 돌지 않은 도구(rawOutput.rejected: Cursor 는 거절돼도 completed 로 끝냄, _meta.toolNotRun: Grok)와 사람이 거절한 도구는 completed 여도 완료가 아닙니다
+    // (거절 글이 읽은 문서·결과로 쓰이지 않게).
+    const notRun = c.rawOutput?.rejected === true ? 'rejected' : c.notRun;
+    const ended = (notRun || c.denied) && (STATUS[status] || status) === 'done' ? 'failed' : status;
+    const st = acpEndStatus(ended, { denied: !!c.denied || notRun === 'rejected', stopping });
     // 글 결과(content)가 없으면 rawOutput(명령 출력·종료 코드 등)으로 채웁니다. 결과가 잘렸으면 전체를 넘겨 feed 가 보관합니다.
     const raw = c.out ? { text: '' } : rawOutputText(c.rawOutput);
     const out = c.out || raw.text;
@@ -320,6 +325,7 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
         const id = String(u.toolCallId || '');
         if (!id || calls.has(id)) break;
         const c = { kind: u.kind || 'other', title: u.title || '', name: u.name || '', rawInput: u.rawInput, rawOutput: u.rawOutput, locations: u.locations, status: u.status || 'pending', shown: null, diffs: 0, diffIds: [], out: '', images: [], thought: '' };
+        if (u._meta?.toolNotRun) c.notRun = String(u._meta.toolNotRun);
         calls.set(id, c);
         if (c.kind === 'think') feed.part();
         // 파일 수정은 diff 가 오면 고친 파일 칸으로만 보입니다(Claude 의 Edit 처럼). diff 없이 끝나면 도구 칸으로 보입니다.
@@ -333,6 +339,9 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
         let c = calls.get(id);
         if (!c) { c = { kind: u.kind || 'other', title: u.title || '', status: 'pending', shown: null, diffs: 0, diffIds: [], out: '', images: [], thought: '' }; calls.set(id, c); }
         for (const f of ['kind', 'title', 'name', 'rawInput', 'rawOutput', 'locations']) if (u[f] !== undefined && u[f] !== null) c[f] = u[f];
+        if (u._meta?.toolNotRun) c.notRun = String(u._meta.toolNotRun);
+        // 이미 보인 도구 칸에 뒤 알림의 종류·제목·이름·입력·위치를 반영합니다(Grok 은 kind 를, Cursor 는 주소를 뒤 알림에서야 줌).
+        if (c.shown === 'tool' && ['kind', 'title', 'name', 'rawInput', 'locations'].some((f) => u[f] !== undefined && u[f] !== null)) feed.toolInfo?.(id, toolLook(c, cwd));
         if (Array.isArray(u.content)) {
           // 갱신의 content 는 그 도구의 내용 전체입니다. 이미 보인 diff 는 다시 넣지 않습니다.
           applyContent(id, c, c.diffs ? u.content.filter((x) => x?.type !== 'diff') : u.content);
@@ -353,13 +362,23 @@ export function updateTranslator(feed, { cwd = '', state = {}, stopping = null }
   };
   /** 이 도구 호출에 대해 지금까지 받은 정보(권한 요청에 kind·rawInput 이 빠져 올 때 채움) */
   route.known = (toolCallId) => { const c = calls.get(String(toolCallId || '')); return c ? { kind: c.kind, title: c.title, rawInput: c.rawInput, locations: c.locations } : null; };
-  /** 사용자가 이 도구의 권한 요청을 거절했음(뒤따르는 failed·cancelled 를 "거절함"으로) */
-  route.deny = (toolCallId) => {
+  /**
+   * 사용자가 이 도구의 권한 요청을 거절했음(뒤따르는 failed·cancelled 를 "거절함"으로). toolCall: 권한 요청의 toolCall.
+   * 권한 요청 id 가 도구 알림 id 와 다르면(Cursor: web_fetch_0 ↔ call-…\nfc_…) 아직 끝나지 않고 거절되지 않은 도구 가운데
+   * 종류가 같고, 권한 요청 제목·입력에 주소가 있으면 그 주소를 가진 첫 도구에 짝지어요. 짝이 없으면 그 id 로 기억해요.
+   */
+  route.deny = (toolCallId, toolCall = null) => {
     const id = String(toolCallId || '');
     if (!id) return;
-    const c = calls.get(id) || { kind: 'other', title: '', status: 'pending', shown: null, diffs: 0, diffIds: [], out: '', images: [], thought: '' };
+    let c = calls.get(id);
+    if (!c && toolCall) {
+      const urlOf = (x) => [x?.title, x?.rawInput && JSON.stringify(x.rawInput)].map((v) => String(v || '').match(/https?:\/\/[^\s"'<>()]+/)?.[0]).find(Boolean) || '';
+      const want = urlOf(toolCall);
+      c = [...calls.values()].find((x) => !x.denied && !x.done && !(STATUS[x.status] && STATUS[x.status] !== 'running') &&
+        (!toolCall.kind || x.kind === toolCall.kind) && (!want || urlOf(x) === want));
+    }
+    if (!c) { c = { kind: 'other', title: '', status: 'pending', shown: null, diffs: 0, diffIds: [], out: '', images: [], thought: '' }; calls.set(id, c); }
     c.denied = true;
-    calls.set(id, c);
   };
   return route;
 }
@@ -945,7 +964,7 @@ export class AcpPool {
       if (noTools && grace.timer) cutTools(grace.kind, false); // 유예 안에 권한 요청이 옴: 거절하고 끊음(정상적으로 묻는 에이전트)
       if (signal?.aborted) return { outcome: { outcome: 'cancelled' } };
       // 도중 모드 바꾸기로 멈춘 차례(watchWide): 승인 방식과 상관없이 저절로 허용하지 않고 늘 취소로 답해요(멈춤을 따르지 않고 계속 도는 에이전트)
-      if (wideMid.length) { a.route?.deny?.(params?.toolCall?.toolCallId); return { outcome: { outcome: 'cancelled' } }; }
+      if (wideMid.length) { a.route?.deny?.(params?.toolCall?.toolCallId, params?.toolCall); return { outcome: { outcome: 'cancelled' } }; }
       // 권한 요청의 toolCall 에 빠진 칸(kind·rawInput·locations)은 앞서 받은 도구 알림의 것으로 채웁니다(Kiro 는 이름만 보냄).
       const known = a.route?.known?.(params?.toolCall?.toolCallId) || {};
       const given = Object.fromEntries(Object.entries(params?.toolCall || {}).filter(([, v]) => v !== undefined && v !== null));
@@ -954,7 +973,7 @@ export class AcpPool {
       const auto = acpAutoAnswer(approval, full.toolCall, params?.options || [], { cwd, realCwd: realOf(cwd) });
       if (auto) {
         const picked = (params?.options || []).find((o) => o.optionId === auto.optionId);
-        if (!String(picked?.kind || '').startsWith('allow')) a.route?.deny?.(params?.toolCall?.toolCallId);
+        if (!String(picked?.kind || '').startsWith('allow')) a.route?.deny?.(params?.toolCall?.toolCallId, params?.toolCall);
         return auto.cancel ? { outcome: { outcome: 'cancelled' } } : { outcome: { outcome: 'selected', optionId: auto.optionId } };
       }
       const answer = await askApproval?.({ ...describePermission(agent, full, cwd), signal }).catch(() => 'deny');
@@ -962,7 +981,7 @@ export class AcpPool {
       const picked = (params?.options || []).find((o) => o.optionId === res.outcome.optionId);
       // 사람이 멈춰 답하지 못한 것(cancel)은 거절이 아니라 멈춤이에요(뒤따르는 failed·cancelled 를 stopping 이 멈춤으로 셈).
       if (signal?.aborted) return res;
-      if (!String(picked?.kind || '').startsWith('allow')) a.route?.deny?.(params?.toolCall?.toolCallId);
+      if (!String(picked?.kind || '').startsWith('allow')) a.route?.deny?.(params?.toolCall?.toolCallId, params?.toolCall);
       else if (full.toolCall?.kind === 'switch_mode') switched = true; // 사람이 모드 바꾸기(계획 끝내기 등)를 허용함
       return res;
     };

@@ -176,3 +176,91 @@ test('웹 찾기와 이 Mac 파일 읽기는 어느 플랫폼에서도 이어 �
   assert.deepEqual(followedDocuments([], parts), []);
   assert.deepEqual(connectorDocuments([policy], parts), []);
 });
+
+// 실제 ACP 녹화(test/fixtures/acp-reads, 2026-12-08). 권한은 모두 거절됐으므로 "끝났다면" 경우는 마지막 알림만 완료로 바꿉니다.
+import { readFileSync } from 'node:fs';
+const acpRead = name => JSON.parse(readFileSync(new URL(`./fixtures/acp-reads/${name}.json`, import.meta.url), 'utf8'));
+const succeed = (updates, text) => { const last = updates.at(-1); return [...updates.slice(0, -1), { sessionUpdate:'tool_call_update', toolCallId:last.toolCallId, status:'completed', content: said(text) }]; };
+
+test('ACP 녹화: 거절된 웹 읽기는 읽은 문서가 아니고, 끝까지 읽은 것만 센다(Cursor·Kiro·Grok)', async () => {
+  const { followedDocuments, connectorDocuments } = await import('../electron/referenceDocuments.mjs');
+  for (const name of ['cursor-fetch', 'kiro-fetch', 'grok-fetch', 'cursor-search', 'grok-search', 'antigravity-search']) {
+    const parts = await acpParts(acpRead(name).toolUpdates);
+    assert.deepEqual(followedDocuments([], parts), [], name);
+    assert.deepEqual(connectorDocuments(['https://example.com'], parts), [], name);
+  }
+  for (const name of ['kiro-fetch', 'grok-fetch']) {
+    const parts = await acpParts(succeed(acpRead(name).toolUpdates, '# Example Domain'));
+    assert.deepEqual(followedDocuments([], parts).map(d => [d.url, d.text]), [['https://example.com', '# Example Domain']], name);
+  }
+  const cursor = acpRead('cursor-fetch').toolUpdates.slice(0, 3);
+  const done = await acpParts([...cursor, { sessionUpdate:'tool_call_update', toolCallId:cursor[0].toolCallId, status:'completed', content: said('# Example Domain') }]);
+  assert.deepEqual(followedDocuments([], done).map(d => d.url), ['https://example.com']);
+});
+
+test('찾기 결과 페이지를 웹 읽기로 연 것(Grok 의 DuckDuckGo 등)과 찾을 말만 넘긴 웹 읽기는 문서로 세지 않는다', async () => {
+  const { followedDocuments } = await import('../electron/referenceDocuments.mjs');
+  const ddg = await acpParts(succeed(acpRead('grok-search').toolUpdates.slice(3), '1. Example Domain https://example.com'));
+  assert.deepEqual(followedDocuments([], ddg), []);
+  const claude = url => ({ kind:'tool', tool:'WebFetch', group:'web', target:url, url, input:JSON.stringify({ url, prompt:'첫 결과' }), status:'done', output:'첫 결과는 Example Domain' });
+  for (const url of ['https://www.google.com/search?q=example', 'https://www.bing.com/search?q=example', 'https://search.yahoo.com/search?p=example',
+    'https://duckduckgo.com/?q=example', 'https://lite.duckduckgo.com/lite/?q=example', 'https://search.naver.com/search.naver?query=example'])
+    assert.deepEqual(followedDocuments([], [claude(url)]), [], url);
+  assert.equal(followedDocuments([], [claude('https://docs.example.test/search/guide')]).length, 1, '주소에 search 가 든 보통 문서');
+  const parts = await acpParts([
+    { sessionUpdate:'tool_call', toolCallId:'s', kind:'fetch', title:'"site:https://docs.example.test 복원"', status:'in_progress', rawInput:{ query:'site:https://docs.example.test 복원' } },
+    { sessionUpdate:'tool_call_update', toolCallId:'s', status:'completed', content: said('- 검색 결과 스니펫') },
+    { sessionUpdate:'tool_call', toolCallId:'t', kind:'fetch', title:'Search https://docs.example.test 복원', status:'in_progress', rawInput:{} },
+    { sessionUpdate:'tool_call_update', toolCallId:'t', status:'completed', content: said('- 검색 결과 스니펫 2') },
+  ]);
+  assert.deepEqual(followedDocuments([], parts), []);
+});
+
+test('늦게 온 ACP 입력(rawInput.prompt)을 되풀이한 출력 문장은 근거가 아니다', async () => {
+  const { followedDocuments } = await import('../electron/referenceDocuments.mjs');
+  const { planGrounds } = await import('../electron/flow.mjs');
+  const policy = 'https://design.example.test/p';
+  const parts = await acpParts([
+    { sessionUpdate:'tool_call', toolCallId:'f', kind:'fetch', title:'Web Fetch', status:'pending', rawInput:{} },
+    { sessionUpdate:'tool_call_update', toolCallId:'f', title:'Web Fetch: ' + policy, rawInput:{ url: policy, prompt:'결제 모듈을 유지하는지 확인' } },
+    { sessionUpdate:'tool_call_update', toolCallId:'f', status:'completed', content: said('질문: 결제 모듈을 유지하는지 확인. 답: 모름.') },
+  ]);
+  const docs = followedDocuments([], parts);
+  assert.deepEqual(docs.map(d => d.url), [policy]);
+  const room = { link: '', aiGuide: '' }, unread = '\n[못 읽은 것]\n- 화면 명세 열지 못함';
+  assert.deepEqual(planGrounds('[빈칸]\n- 결제 | 원문: "결제 모듈을 유지하는지 확인"' + unread, room, docs), []);
+  assert.equal(planGrounds('[빈칸]\n- 답 | 원문: "답: 모름"' + unread, room, docs)[0]?.sourceUrl, policy);
+});
+
+test('ACP 의 other·모르는 종류 도구는 위치가 있거나 이 Mac·자기 출력 이름이면 문서로 세지 않는다', async () => {
+  const { followedDocuments } = await import('../electron/referenceDocuments.mjs');
+  const call = (id, o, text = '출력 ' + id) => [
+    { sessionUpdate:'tool_call', toolCallId:id, status:'in_progress', rawInput:{}, ...o },
+    { sessionUpdate:'tool_call_update', toolCallId:id, status:'completed', content: said(text) },
+  ];
+  const excluded = await acpParts([
+    ...call('rel', { kind:'other', title:'Read notes.md', rawInput:{ path:'notes.md' }, locations:[{ path:'notes.md' }] }),
+    ...call('file', { kind:'other', title:'Read file' }),
+    ...call('term', { kind:'other', name:'read_terminal_output', title:'Terminal' }),
+    ...call('todo', { kind:'other', name:'get_todos', title:'Todos' }),
+    ...call('mem', { kind:'other', name:'read_memory', title:'Memory' }),
+    ...call('task', { kind:'other', name:'get_task_output', title:'Task' }),
+    ...call('thread', { kind:'other', name:'read_thread', title:'Thread' }),
+    ...call('sess', { kind:'other', name:'get_session', title:'Session' }),
+    ...call('note', { kind:'other', name:'read_note', title:'Note' }),
+    ...call('dir', { kind:'other', name:'get_directory', title:'Dir' }),
+    ...call('cmd', { kind:'other', name:'get_command_result', title:'Cmd' }),
+    { sessionUpdate:'tool_call', toolCallId:'late', kind:'other', title:'Tool', status:'pending', rawInput:{} },
+    { sessionUpdate:'tool_call_update', toolCallId:'late', title:'read_file', rawInput:{ path:'/w/x.md' }, locations:[{ path:'/w/x.md' }] },
+    { sessionUpdate:'tool_call_update', toolCallId:'late', status:'completed', content: said('늦게 온 위치') },
+  ]);
+  assert.deepEqual(followedDocuments([], excluded).map(d => d.url), []);
+  const kept = await acpParts([
+    ...call('page', { kind:'other', name:'get_page', title:'Wiki', rawInput:{ pageId:'1' } }, '위키 본문'),
+    ...call('odd', { kind:'browse', title:'Get page title', rawInput:{ pageId:'2' } }, '알 수 없는 종류의 읽기'),
+  ]);
+  assert.deepEqual(followedDocuments([], kept).map(d => [d.url, d.text]), [
+    ['tool:get_page { "pageId": "1" }', '위키 본문'],
+    ['tool:Get page title { "pageId": "2" }', '알 수 없는 종류의 읽기'],
+  ]);
+});

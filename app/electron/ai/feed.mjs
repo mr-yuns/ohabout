@@ -5,7 +5,7 @@
 //   { kind: 'thinking', text, startedAt, done, ms }                    생각(기본 접힘, 끝나면 "생각함 · N초")
 //   { kind: 'tool', tool, label, target, group, input, output, status, sub }  도구 사용 한 건(status: running·done·error·denied·stopped)
 //       path·line: 도구가 다룬 이 Mac 파일의 전체 경로와 줄(읽은 파일·본 이미지·만든 이미지, 눌러서 열기용) · url: 읽은 웹 주소
-//       toolKind: ACP 에이전트가 알린 도구 종류(read·fetch·search·other 등, ACP 도구에만 있음)
+//       toolKind·toolName·located: ACP 에이전트가 알린 도구 종류(read·fetch·search·other 등)·도구 이름(name)·위치(locations)가 있었는지(ACP 도구에만 있음)
 //       images: [{ ref, mime }] 도구 결과의 이미지(aiStore.mjs 에 보관한 참조, 화면이 ai:image 로 받음) · full: 잘린 출력 전체의 참조(전체 보기)
 //       exit: 명령의 종료 코드 · ms: 걸린 시간
 //   { kind: 'diff', file, added, removed, diff, status, sub, path?, created? }  고친 파일 하나(+/− 줄 수, 펼치면 diff). path: 파일의 전체 경로(열어 보기용, 이 Mac 의 기록에만), created: 새로 만든 파일
@@ -226,19 +226,26 @@ export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
     // 지금 쓰던 글·생각 덩어리를 닫습니다(다음 메시지, 다음 블록).
     part() { close(); },
     // 도구 사용 한 건을 시작합니다. id 는 AI 가 준 호출 번호입니다(결과가 오면 같은 번호로 끝냄).
-    tool(id, { tool = '', label = '', target = '', group = 'other', input = '', sub = false, parent = '', bg = false, path = '', line = 0, url = '', toolKind = '' } = {}) {
+    tool(id, { tool = '', label = '', target = '', group = 'other', input = '', sub = false, parent = '', bg = false, path = '', line = 0, url = '', toolKind = '', toolName = '', located = false } = {}) {
       if (!parent) close();
       const key = id || nid('u');
       if (byId(key) >= 0) return key;
       if (parent) subOpen.delete(parent);
-      push({ id: key, kind: 'tool', tool, label: one(label, 60), target: one(target), group, input: String(input ?? '').slice(0, INPUT_MAX), output: '', status: 'running', sub: !!sub, ...(parent ? { parent: String(parent) } : {}), ...(bg ? { bg: true } : {}), ...(bg || group === 'agent' ? { startedAt: now() } : {}), ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}) });
+      push({ id: key, kind: 'tool', tool, label: one(label, 60), target: one(target), group, input: String(input ?? '').slice(0, INPUT_MAX), output: '', status: 'running', sub: !!sub, ...(parent ? { parent: String(parent) } : {}), ...(bg ? { bg: true } : {}), ...(bg || group === 'agent' ? { startedAt: now() } : {}), ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}), ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}) });
       return key;
     },
-    // 도구 칸에 나중에 안 사실을 붙입니다(Codex 가 끝날 때 알려 준 이미지 경로 등). path·line·url 만.
-    toolInfo(id, { path = '', line = 0, url = '' } = {}) {
+    // 도구 칸에 나중에 안 사실을 붙입니다(Codex 가 끝날 때 알려 준 이미지 경로, ACP 뒤 알림에서 온 종류·제목·입력·위치 등). 빈 값은 그대로 둡니다.
+    // input 은 바꾸지 않고 합칩니다: 처음 입력과 뒤 입력을 모두 남겨, 출력이 입력을 되풀이한 문장을 근거로 쓰지 않게 합니다(referenceDocuments.mjs).
+    toolInfo(id, { path = '', line = 0, url = '', tool = '', label = '', target = '', group = '', input = '', toolKind = '', toolName = '', located = false } = {}) {
       const i = byId(id);
       if (i < 0) return;
-      const patch = { ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}) };
+      const old = String(parts[i].input || '');
+      const add = String(input || '');
+      const merged = !add || old.includes(add) ? old : !old || add.includes(old) ? add : `${old}\n${add}`;
+      const patch = { ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}),
+        ...(tool ? { tool } : {}), ...(label ? { label: one(label, 60) } : {}), ...(target ? { target: one(target) } : {}), ...(group ? { group } : {}),
+        ...(merged !== old ? { input: merged.slice(0, INPUT_MAX) } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}),
+        ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}) };
       if (Object.keys(patch).length) set(i, patch);
     },
     // 실행부가 알려 준 작업(보조 AI·백그라운드 명령)의 상태를 그 도구 칸에 붙입니다. state: running·completed·failed·stopped

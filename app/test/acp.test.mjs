@@ -384,3 +384,50 @@ test('도구 시험: 안전 모드로 "대화만"(chat) 모드를 실제로 골�
     assert.equal((await none.run()).chatMode, false, '모드 설정이 없으면 아님');
   } finally { goose.pool.closeAll(); kiro.pool.closeAll(); none.pool.closeAll(); }
 });
+
+// 실제 ACP 녹화(test/fixtures/acp-reads, 2026-12-08)로 웹 읽기 도구 칸 모양을 확인합니다.
+import { readFileSync } from 'node:fs';
+const acpRead = (name) => JSON.parse(readFileSync(new URL(`./fixtures/acp-reads/${name}.json`, import.meta.url), 'utf8'));
+const replay = (updates, { deny = {} } = {}) => {
+  const feed = liveFeed();
+  const route = updateTranslator(feed, { cwd: '/w' });
+  updates.forEach((u, i) => { route(u); for (const call of deny[i] || []) route.deny(call.toolCallId, call); });
+  return feed.parts();
+};
+
+test('ACP 녹화: 뒤 알림에서 온 종류·제목·입력·위치를 도구 칸에 반영합니다(Grok·Cursor)', () => {
+  // Grok: 첫 tool_call 에 kind 가 없고 다음 update 에서야 fetch 가 옵니다.
+  const grok = acpRead('grok-fetch').toolUpdates.map((u) => ({ ...u }));
+  grok[2] = { sessionUpdate: 'tool_call_update', toolCallId: grok[0].toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: '# Example Domain' } }] };
+  const [g] = replay(grok);
+  assert.deepEqual([g.toolKind, g.group, g.target, g.url, g.status], ['fetch', 'web', 'https://example.com', 'https://example.com', 'done']);
+  assert.match(g.input, /"variant": "WebFetch"/);
+  // Cursor: 첫 tool_call 의 rawInput 이 비어 있고 다음 update 에 주소가 옵니다.
+  const cursor = acpRead('cursor-fetch').toolUpdates.slice(0, 2);
+  const [c] = replay(cursor);
+  assert.deepEqual([c.target, c.url], ['https://example.com', 'https://example.com']);
+  assert.match(c.input, /"url": "https:\/\/example.com"/);
+  // 늦게 온 위치(상대 경로 포함)도 칸에 남깁니다.
+  const [o] = replay([
+    { sessionUpdate: 'tool_call', toolCallId: 'q', kind: 'other', title: 'Tool', status: 'pending', rawInput: {} },
+    { sessionUpdate: 'tool_call_update', toolCallId: 'q', title: 'notes', locations: [{ path: 'notes.md' }] },
+  ]);
+  assert.equal(o.located, true);
+});
+
+test('ACP 녹화: 거절돼 돌지 않은 도구(rawOutput.rejected·_meta.toolNotRun)는 완료가 아니라 거절함입니다', () => {
+  // Cursor 는 거절돼도 status completed + rawOutput {rejected:true} 로 끝냅니다. 권한 요청 id 가 달라 deny 로 짝짓지 못한 경우입니다.
+  const cursor = replay(acpRead('cursor-fetch').toolUpdates);
+  assert.deepEqual(cursor.map((p) => p.status), ['denied', 'denied']);
+  // Grok 은 failed + _meta.toolNotRun 'rejected' 입니다(권한 요청과 짝짓지 못했어도 거절함).
+  const grok = replay(acpRead('grok-fetch').toolUpdates);
+  assert.deepEqual(grok.map((p) => p.status), ['denied']);
+});
+
+test('ACP 녹화: 권한 요청 id 가 도구 알림 id 와 달라도(Cursor) 거절을 그 도구 칸에 짝지어 답니다', () => {
+  const rec = acpRead('cursor-fetch');
+  // 거절 표지(rawOutput.rejected)를 빼도 짝지은 거절로 거절함이 되어야 합니다.
+  const updates = rec.toolUpdates.map((u) => (u.rawOutput ? { ...u, rawOutput: {} } : u));
+  const parts = replay(updates, { deny: { 1: [rec.permissionRequests[0].toolCall], 5: [rec.permissionRequests[1].toolCall] } });
+  assert.deepEqual(parts.map((p) => p.status), ['denied', 'denied']);
+});

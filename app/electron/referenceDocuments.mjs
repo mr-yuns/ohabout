@@ -38,23 +38,57 @@ export function unreadQuestionLinks(question, roomLinks, documents, parts) {
 
 // 문서를 가져오는 도구 이름(get/read/fetch/retrieve/download 가 낱말로 들어 있음). 예: getJiraIssue, get_page, mcp_wiki_get_page, "Get page (wiki)"
 const READ_NAME = /(?:^|[^A-Za-z0-9])(?:[Gg]et|[Rr]ead|[Ff]etch|[Rr]etrieve|[Dd]ownload)(?![a-z0-9])/;
+// ACP 의 other·모르는 종류 도구 가운데 이 Mac 의 파일·명령이나 에이전트 자신의 출력(할 일·기억·작업·대화)을 읽는 것으로 보이는 이름·제목.
+// 녹화에 ACP MCP 호출이 없어 MCP 를 가릴 확실한 표지가 없으므로, 이런 이름은 문서로 세지 않습니다.
+const LOCAL_NAME = /file|dir|folder|bash|shell|terminal|command|output|todo|memor|task|agent|thread|session|note/i;
 const WEB_URL = /https?:\/\/[^\s"'<>()\x60]+/u;
+// 찾을 말을 넘긴 입력(웹 읽기로 찾기를 한 것)
+const QUERY_KEYS = ['query', 'q', 'searchTerm', 'search_term', 'search', 'pattern'];
+
+// 찾기 엔진의 결과 페이지(Grok 은 DuckDuckGo 결과 페이지를 웹 읽기로 열어 찾습니다). 결과 목록이지 문서가 아닙니다.
+function searchPage(url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  const host = u.hostname.toLowerCase().replace(/^www\./, '');
+  const path = u.pathname.toLowerCase();
+  if (/(?:^|\.)duckduckgo\.com$/.test(host)) return /^\/(?:html|lite)(?:\/|$)/.test(path) || u.searchParams.has('q');
+  if (['search.yahoo.com', 'search.naver.com', 'search.daum.net', 'search.brave.com', 'search.aol.com'].includes(host)) return true;
+  if (/^(?:google|bing|yandex|ecosia|kagi|startpage)\.[a-z]{2,3}(?:\.[a-z]{2})?$/.test(host)) return /^\/(?:do\/)?search(?:\/|$)/.test(path);
+  if (host === 'baidu.com') return path === '/s';
+  return false;
+}
+
+function inputObject(text) {
+  try { const value = JSON.parse(text || ''); return value && typeof value === 'object' ? value : null; } catch { return null; }
+}
+
+// 웹 페이지 읽기의 주소. 찾을 말만 넘겼거나(rawInput.query 등, 제목이 Search·따옴표로 시작) 찾기 결과 페이지면 ''.
+function pageUrl(part, locators) {
+  if (part.tool === 'WebFetch') return locators.match(WEB_URL)?.[0] || '';
+  if (part.toolKind !== 'fetch') return '';
+  const raw = inputObject(part.input);
+  if (!part.url && (QUERY_KEYS.some(key => raw && key in raw) || /^\s*(?:search\b|["“'])/i.test(part.target || ''))) return '';
+  return part.url || locators.match(WEB_URL)?.[0] || '';
+}
 
 // 완료되고 출력이 있는 문서 읽기 도구 호출만 고릅니다. 어느 AI 플랫폼이든 같은 기준입니다(도구 칸 모양만 다름).
-// - 웹 페이지 읽기: Claude WebFetch, ACP 에이전트의 fetch 종류(toolKind). 읽은 주소가 있어야 합니다.
-// - 연결 도구(MCP) 읽기: 이름이 READ_NAME 인 것. 이름은 Claude 는 mcp__서버__도구, Codex 는 target, ACP(other 종류)는 name 이나 title 입니다.
+// - 웹 페이지 읽기: Claude WebFetch, ACP 에이전트의 fetch 종류(toolKind, 뒤 알림에서 온 종류 포함). 읽은 주소가 있어야 하고 찾기 결과 페이지는 뺍니다.
+// - 연결 도구(MCP) 읽기: 이름이 READ_NAME 인 것. 이름은 Claude 는 mcp__서버__도구, Codex 는 target, ACP(other·모르는 종류)는 toolName, 없으면 제목입니다.
+//   ACP 는 위치(locations, 상대 경로 포함)가 있었거나 이름·제목이 LOCAL_NAME 이면 뺍니다.
 // 웹 찾기(Codex web·Claude WebSearch·ACP search)는 결과 목록이라, 이 Mac 의 파일 읽기(read 묶음·파일 경로가 있는 칸)는 폴더·첨부에서 따로 다뤄서 세지 않습니다.
+// 거절돼 돌지 않은 도구는 실행부가 거절함(denied)으로 끝내므로 완료(done)만 봅니다.
 function readParts(parts = []) {
   const reads = [];
   for (const part of parts) {
-    if (part?.kind !== 'tool' || !['done','completed'].includes(part.status) || !part.output?.trim() || part.path) continue;
+    if (part?.kind !== 'tool' || !['done','completed'].includes(part.status) || !part.output?.trim() || part.path || part.located) continue;
     const locators = [part.input, part.target, part.url].filter(value => typeof value === 'string' && value).join('\n');
-    const page = (part.tool === 'WebFetch' || part.toolKind === 'fetch') && WEB_URL.test(locators);
-    const acpName = part.toolKind && ![part.toolKind, 'tool'].includes(part.tool) ? part.tool : part.label;
-    const name = String((part.tool === 'mcp' ? part.target : part.toolKind ? acpName : part.tool) || '').split('__').at(-1);
-    const read = part.group === 'mcp' && READ_NAME.test(name);
+    const url = pageUrl(part, locators);
+    const page = !!url && !searchPage(url);
+    const name = String((part.tool === 'mcp' ? part.target : part.toolKind ? part.toolName || part.label : part.tool) || '').split('__').at(-1);
+    const local = !!part.toolKind && [part.toolName, part.label].some(value => LOCAL_NAME.test(value || ''));
+    const read = !url && part.group === 'mcp' && READ_NAME.test(name) && !local;
     if (!page && !read) continue;
-    reads.push({part, name, locators});
+    reads.push({part, name, locators: page ? [url, locators].join('\n') : locators});
   }
   return reads;
 }
