@@ -45,7 +45,7 @@ export function cleanKind(text) {
 const URL_RE = /(?:https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|kr|dev|app|ai)\b)/i;
 const EMAIL_RE = /[^\s@]+@[^\s@]+/;
 // Korean street address ("<name>ro/gil <number>") and a simple English one; \d{3,} below catches long numbers
-const ADDRESS_RE = /[가-힣]+(?:로|길)\s?\d|\b\d+\s+\w+\s+(?:street|st|ave|avenue|road|rd)\b/i;
+const ADDRESS_RE = /[\uAC00-\uD7A3]+(?:\uB85C|\uAE38)\s?\d|\b\d+\s+\w+\s+(?:street|st|ave|avenue|road|rd)\b/i;
 const squash = (s) => nfkc(s).toLowerCase().replace(/\s+/g, '');
 const latinRuns = (s) => nfkc(s).toLowerCase().match(/[a-z0-9]+/g) || [];
 
