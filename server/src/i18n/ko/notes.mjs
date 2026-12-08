@@ -459,7 +459,7 @@ export default {
       secretHidden: (p) => `${WHAT[p.what] || p.what}에 비밀값처럼 보이는 것(${p.kinds})이 있어 가렸어요.`,
       askNoIsolation: '이 Mac에서는 안전하게 실행할 수 없어 AI에게 묻기에 사용하지 않아요.',
       askNeedsCheck: (p) => `${p.name}의 안전 실행 확인이 필요해요.`,
-      decided: (p) => `${p.name} 님이 「${p.title}」에 ${p.outcome === 'chosen' ? `${p.label || ''}안으로 정했어요.` : `${OUTCOME[p.kind]?.[p.outcome] || ''} 판정을 했어요.`}${p.note ? ` 메모: ${p.note}` : ''}`,
+      decided: (p) => `${p.name} 님이 「${p.title}」에 ${p.outcome === 'chosen' ? (p.label ? `${p.label}안으로 정했어요.` : '하나를 골라 정했어요.') : `${OUTCOME[p.kind]?.[p.outcome] || ''} 판정을 했어요.`}${p.note ? ` 메모: ${p.note}` : ''}`,
       stuck: '멈춤 신호를 받고도 끝나지 않아 정리했어요.',
       stopped: '멈췄어요.',
       timedOut: (p) => `${p.ms >= 3600000 && p.ms % 3600000 === 0 ? `${p.ms / 3600000}시간` : `${Math.round(p.ms / 60000)}분`}이 넘게 걸려 멈췄어요.`,

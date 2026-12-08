@@ -90,6 +90,9 @@ test('notes decided renders chosen', () => {
   const p = { name: 'Dana', title: 'Plan', kind: 'tech', outcome: 'chosen', label: 'B' };
   assert.equal(createI18n('en').t('notes.local.orch.decided', p), 'Dana decided on "Plan": chose option B.');
   assert.equal(createI18n('ko').t('notes.local.orch.decided', p), 'Dana 님이 「Plan」에 B안으로 정했어요.');
+  const bare = { ...p, label: '' };
+  assert.equal(createI18n('en').t('notes.local.orch.decided', bare), 'Dana decided on "Plan": chose one option.');
+  assert.equal(createI18n('ko').t('notes.local.orch.decided', bare), 'Dana 님이 「Plan」에 하나를 골라 정했어요.');
 });
 
 test('every new re-review and consult key exists in ko and en', () => {
