@@ -45,7 +45,9 @@ test('알림 줄 글: "{에이전트}가 승인을 기다려요 · ‘제목’"
   assert.equal(approvalRoomName(req), '파일 쓰기 시험이에요');
   assert.equal(approvalBannerText([req], 'solo:claude:other'), 'Claude Code가 승인을 기다려요 · ‘파일 쓰기 시험이에요’');
   assert.equal(approvalBannerText([req], SOLO), 'Claude Code가 승인을 기다려요');
-  assert.equal(approvalBannerText([{ ...req, choice: true }, req], 1), 'Claude Code가 묻고 있어요 (2건) · ‘파일 쓰기 시험이에요’');
+  // 질문과 승인이 섞이면 첫 건의 주어·종류로 묶지 않고 주어 없는 글(최종 검토 M5)
+  assert.equal(approvalBannerText([{ ...req, choice: true }, req], 1), '승인·답을 기다리는 작업 2건 · ‘파일 쓰기 시험이에요’ 외');
+  assert.equal(approvalBannerText([req, { ...req, id: 9 }], 1), 'Claude Code가 승인을 기다려요 (2건) · ‘파일 쓰기 시험이에요’', '한 에이전트·한 종류면 지금 글');
   assert.equal(approvalBannerText([{ ...req, roomTitle: '홈 · /Users/me/work' }], 1), 'Claude Code가 승인을 기다려요 · ‘/Users/me/work’', '경로뿐인 이름은 그대로');
   assert.equal(approvalBannerText([{ id: 2, roomId: 5, roomTitle: '결제', form: true }], 1), '작업 공간이 입력을 기다려요 · ‘결제’');
 });

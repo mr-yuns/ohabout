@@ -173,6 +173,8 @@ export default {
     more: '{base} ({n})',
     in: '{base} · "{name}"',
     moreIn: '{base} ({n}) · "{name}"',
+    mixed: '{n} tasks waiting for approval or an answer',
+    mixedIn: '{n} tasks waiting for approval or an answer · "{name}" and more',
   },
   questionState: {
     asking: 'Waiting for your answer',

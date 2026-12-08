@@ -615,7 +615,9 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     const { ApprovalPill } = await load('/src/ui/Approvals.jsx');
     // 위쪽 알림 줄은 Mac 띠와 같은 글(두 앱 공통 표 3). 예전 "승인 요청 2"는 누가 어디서 기다리는지 알 수 없었어요.
     const pending = [{ id: 1, ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 만들기' }, { id: 2, ai: 'codex', scope: { kind: 'solo', key: 'j' } }];
-    assert.match(renderToStaticMarkup(React.createElement(ApprovalPill, { list: pending, onOpen: () => {} })), /Claude Code가 승인을 기다려요 \(2건\) · ‘파일 만들기’/);
+    // 에이전트가 섞이면(Claude Code·Codex) 첫 건의 이름으로 모두를 부르지 않고 주어 없이(최종 검토 M5), 한 에이전트면 지금 글
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalPill, { list: pending, onOpen: () => {} })), /승인·답을 기다리는 작업 2건 · ‘파일 만들기’ 외/);
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalPill, { list: [pending[0], { ...pending[0], id: 3 }], onOpen: () => {} })), /Claude Code가 승인을 기다려요 \(2건\) · ‘파일 만들기’/);
     assert.equal(renderToStaticMarkup(React.createElement(ApprovalPill, { list: [], onOpen: () => {} })), '');
     // 최종 검토 G2: 닫히는 동안(요청이 비어도) 마지막으로 보인 요청으로 그려 제목이 기본 "도구를 써도 될까요?"로 바뀌지 않아요.
     // 시트를 여는지는 지금 요청으로만 정해요(요청이 없으면 닫힘).

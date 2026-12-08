@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { approvalBannerText, approvalPlacement, entryFlags, entryParts, groupLabel, groupParts, queueNote, remainLabel, thinkingLabel, todoLabel } from '../src/lib/aiParts.js';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from '../src/lib/roomNav.js';
+import { setLocale } from '../core/i18n/index.mjs';
 
 const tool = (id, group, status = 'done', extra = {}) => ({ id, kind: 'tool', group, status, label: 'x', target: id, ...extra });
 
@@ -73,6 +74,18 @@ test('승인 표시 위치: 보는 방은 승인 칸(창이 닫혀 있으면 가
   assert.equal(approvalBannerText([b, a], 10), '작업 공간이 승인을 기다려요 (2건) · ‘주문’');
   assert.equal(approvalBannerText([a], 10), '작업 공간이 승인을 기다려요');
   assert.equal(approvalBannerText([{ ...b, choice: true }], 10), '작업 공간이 묻고 있어요 · ‘주문’');
+  // 에이전트나 종류가 섞이면 주어 없이(첫 건의 에이전트로 모두를 부르지 않음), 영어 제목의 "Agent · "도 뗌(최종 검토 M5)
+  const codex = { id: 5, roomId: 'solo:codex:x', ai: 'codex', roomTitle: 'Agent · 주문 내역 CSV 내보내기 추가' };
+  const claudeAsk = { id: 6, roomId: 'solo:claude:y', ai: 'claude', choice: true, roomTitle: '에이전트 · 질문' };
+  const mixed = [codex, { ...codex, id: 7 }, { ...codex, id: 8 }, claudeAsk];
+  assert.equal(approvalBannerText(mixed, 10), '승인·답을 기다리는 작업 4건 · ‘주문 내역 CSV 내보내기 추가’ 외');
+  assert.equal(approvalBannerText([codex, b], 'solo:codex:x'), '승인·답을 기다리는 작업 2건', '보는 대화의 요청이 먼저면 이름 없이');
+  assert.equal(approvalBannerText([codex], 10), 'Codex가 승인을 기다려요 · ‘주문 내역 CSV 내보내기 추가’');
+  setLocale('en');
+  try {
+    assert.equal(approvalBannerText(mixed, 10), '4 tasks waiting for approval or an answer · "주문 내역 CSV 내보내기 추가" and more');
+    assert.equal(approvalBannerText([{ ...codex, roomTitle: 'Home · Fix cart' }], 10), 'Codex needs approval · "Fix cart"');
+  } finally { setLocale('ko'); }
 });
 
 test('분할된 홈 질문과 입력 폼은 각 대화에 남고, 숨긴 세션의 요청만 알린다', () => {

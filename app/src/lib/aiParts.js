@@ -584,20 +584,27 @@ export function approvalQuestion(req) {
  */
 export function approvalRoomName(req) {
   // 저장된 대화 제목의 앞머리("에이전트 · ")를 읽는 것이라 한국어를 그대로 둬요.
-  const title = String(req?.roomTitle || '').replace(/\s+/g, ' ').trim().replace(/^(에이전트|홈)\s*·\s*/, ''); // hangul-ok: phase 3 (reads a stored room title)
+  // 영어로 지은 제목의 앞머리("Agent · ", 예전 "Home · ")도 같이 떼요(최종 검토 M5).
+  const title = String(req?.roomTitle || '').replace(/\s+/g, ' ').trim().replace(/^(에이전트|홈|Agent|Home)\s*·\s*/, ''); // hangul-ok: phase 3 (reads a stored room title)
   const cut = title.replace(/\s+(?:~|\.{1,2})?\/\S.*$/, '').replace(/[\s,.:·]+$/, '');
   return cut || title;
 }
 
-/** 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요. */
+const waitKey = (x) => (x.choice ? 'chat.turn.aiWaitChoice' : x.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval');
+/**
+ * 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요.
+ * 여러 건에 요청한 쪽(에이전트·작업 공간)이나 종류(승인·질문·입력)가 섞이면 첫 건의 주어로 묶지 않고 주어 없이 "승인·답을 기다리는 작업 4건"(최종 검토 M5).
+ */
 export function approvalBannerText(list, currentId) {
   const first = list[0];
   if (!first) return '';
-  const waiting = first.choice ? 'chat.turn.aiWaitChoice' : first.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval';
+  const waiting = waitKey(first);
   const here = first.roomId === currentId || !first.roomId;
   const name = here ? '' : approvalRoomName(first) || t(typeof first.roomId === 'string' ? 'ai.banner.agentTask' : 'ai.banner.otherPlace');
-  const base = t(waiting, { subject: approvalSubject(first) });
   const more = list.length > 1;
+  const subject = approvalSubject(first);
+  if (more && list.some((x) => waitKey(x) !== waiting || approvalSubject(x) !== subject)) return t(name ? 'ai.banner.mixedIn' : 'ai.banner.mixed', { n: list.length, name });
+  const base = t(waiting, { subject });
   if (!more && !name) return base;
   return t(`ai.banner.${more ? (name ? 'moreIn' : 'more') : 'in'}`, { base, n: list.length, name });
 }

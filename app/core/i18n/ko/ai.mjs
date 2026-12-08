@@ -173,6 +173,8 @@ export default {
     more: '{base} ({n}건)',
     in: '{base} · ‘{name}’',
     moreIn: '{base} ({n}건) · ‘{name}’',
+    mixed: '승인·답을 기다리는 작업 {n}건',
+    mixedIn: '승인·답을 기다리는 작업 {n}건 · ‘{name}’ 외',
   },
   questionState: {
     asking: '답을 기다리는 중',
