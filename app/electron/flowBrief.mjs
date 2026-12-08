@@ -181,8 +181,8 @@ export function directionDraft(json, { stages = [], members = [] } = {}) {
     quotes: (Array.isArray(r.quotes) ? r.quotes : []).map((q) => (typeof q === 'string' ? { src: 'guide', text: q } : { src: q?.src || 'guide', text: q?.text ?? q?.quote })),
     since: undefined,
   } : r)), stages);
-  // style: the id the AI says it followed; kept only so markHabit can check it against the real list, then stripped.
-  for (const r of raw) if (r && typeof r === 'object' && typeof r.stageId === 'string' && typeof r.style === 'string' && !styleOf.has(r.stageId)) styleOf.set(r.stageId, r.style.trim().slice(0, 40));
+  // style: AI 가 그 줄에서 따랐다고 적은 번호. markHabit 이 실제 목록과 대조할 때만 쓰고 지웁니다. cleanRows 가 남기는 줄(단계마다 처음 줄)의 것만 봅니다.
+  for (const r of raw) if (r && typeof r === 'object' && typeof r.stageId === 'string' && !styleOf.has(r.stageId)) styleOf.set(r.stageId, typeof r.style === 'string' ? r.style.trim().slice(0, 40) : '');
   const out = rows.map((r) => (styleOf.get(r.stageId) ? { ...r, style: styleOf.get(r.stageId) } : r));
   return out.length ? out : null;
 }

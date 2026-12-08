@@ -55,7 +55,7 @@ export function rowNeed(row, stage, members, last = false) {
 }
 
 // 사람마다·행마다 가장 새 판의 답(이 방향 판보다 새 답은 없는 것으로 봄).
-function latestAnswers(answers, rev) {
+export function latestAnswers(answers, rev) {
   const out = new Map(); // userId → Map(stageId → {rev, value})
   for (const a of answers || []) {
     if (!a || !Number.isSafeInteger(a.userId) || !Number.isSafeInteger(a.rev) || a.rev > rev || !a.rows || typeof a.rows !== 'object') continue;

@@ -1,7 +1,7 @@
 // Row kinds, the my_style fence and habit marks (piece 4, task 4). Made-up names and texts only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanRows } from '../electron/direction.mjs';
+import { cleanRows, directionStatus } from '../electron/direction.mjs';
 import { briefPrompt, checkDirectionQuotes, planPrompt, workPrompt } from '../electron/flow.mjs';
 import { roomInfoParts, SYSTEM_RULES } from '../electron/prompts.mjs';
 import { directionDraft, takeJson } from '../electron/flowBrief.mjs';
@@ -213,3 +213,33 @@ for (const [name, wrap] of Object.entries(answers)) {
     assert.equal(markHabit(ok, personal).rows[0].certainty, 'habit');
   });
 }
+
+// ---- fix round 1 ----
+test('styleRowsOf and directionStatus agree on who agreed (older-rev agree on a changed row is not counted)', () => {
+  const d = { rev: 3, rows: [row({ stageId: 'a', since: 3 }), row({ stageId: 'b', since: 1, kind: '화면 시안', doneKind: '고른 안', decider: { role: '디자인' } })] };
+  const answers = [ans(1, 2, { a: 'agree', b: 'agree' }), ans(1, 3, { b: 'change' })];
+  const out = styleRowsOf({ ...base, direction: d, answers });
+  assert.deepEqual(out, [], 'a: agree is older than since; b: newest answer is change');
+  const st = directionStatus(d, answers, members, stages, 1);
+  assert.deepEqual(st.rows.map((r) => r.agreed.includes(1)), [false, false]);
+  const ok = [ans(1, 3, { a: 'agree', b: 'agree' })];
+  assert.deepEqual(styleRowsOf({ ...base, direction: d, answers: ok }).map((x) => x.stageId), ['a', 'b']);
+  assert.equal(directionStatus(d, ok, members, stages, 1).rows[0].agreed.includes(1), true, 'row a names me, so the status counts the same agree');
+});
+
+test('directionDraft: a style id counts only when written on the kept row of that stage', () => {
+  const out = directionDraft({ direction: { rows: [
+    { stageId: 'a', produce: 'List', decider: '기획', done: 'Agreed', kind: '요구 목록', doneKind: '확정 메모' },
+    { stageId: 'a', produce: 'Other', decider: '기획', done: 'Agreed', kind: '요구 목록', doneKind: '확정 메모', style: 'sty_aaaaaa' },
+  ] } }, { stages, members });
+  assert.equal(out[0].style, undefined);
+  assert.deepEqual(markHabit(out, personal).applied, []);
+});
+
+test('styleRowsOf skips a decider userId whose member is disabled', () => {
+  const rows = [row({ stageId: 'c', since: 1, kind: '점검 목록', doneKind: '통과 표시', decider: { userId: 2 } })];
+  const off = members.map((m) => (m.userId === 2 ? { ...m, disabled: true } : m));
+  const input = { ...base, direction: { rev: 1, rows }, answers: [ans(1, 1, { c: 'agree' })] };
+  assert.equal(styleRowsOf(input).length, 1);
+  assert.deepEqual(styleRowsOf({ ...input, members: off }), []);
+});

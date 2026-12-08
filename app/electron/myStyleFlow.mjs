@@ -1,5 +1,6 @@
 // "My style" in the channel direction flow (piece 4): which agreed rows become style candidates, which saved item fits which stage,
 // and the habit mark. Pure: no files, no network. The safety filter itself lives in core/myStyle.mjs (styleSafe) and is only called here.
+import { latestAnswers } from './direction.mjs';
 import { roleKey, stageRoles, storedRole } from './stageRoles.mjs';
 import { cleanKind, styleFingerprint, styleSafe } from '../core/myStyle.mjs';
 
@@ -14,19 +15,6 @@ export const positionOf = (index, count) => (count <= 1 ? 'any' : index <= 0 ? '
 
 const int = (v) => (Number.isSafeInteger(v) ? v : 0);
 
-// My newest answer per stage that is not newer than the direction itself (same rule as directionStatus).
-function myLatest(answers, meId, rev) {
-  const out = new Map();
-  for (const a of answers || []) {
-    if (!a || a.userId !== meId || !Number.isSafeInteger(a.rev) || a.rev > rev || !a.rows || typeof a.rows !== 'object') continue;
-    for (const [stageId, value] of Object.entries(a.rows)) {
-      const prev = out.get(stageId);
-      if (!prev || a.rev >= prev.rev) out.set(stageId, { rev: a.rev, value });
-    }
-  }
-  return out;
-}
-
 /**
  * Rows I agreed to (my latest answer for this rev is 'agree' and answer.rev >= the row's since) as style candidates, each through styleSafe.
  * ctx: { guide, links, sourceTexts, members } as styleSafe reads them; `roles` is always this channel's stage roles.
@@ -36,7 +24,7 @@ export function styleRowsOf({ direction, answers, stages, members = [], meId, ct
   const rows = Array.isArray(direction?.rows) ? direction.rows : [];
   const rev = int(direction?.rev);
   const list = Array.isArray(stages) ? stages : [];
-  const mine = myLatest(answers, meId, rev);
+  const mine = latestAnswers(answers, rev).get(meId) || new Map(); // 같은 규칙: directionStatus 와 한 곳(direction.mjs)
   const roles = list.flatMap((s) => stageRoles(s));
   const out = [];
   for (const row of rows) {
@@ -49,7 +37,7 @@ export function styleRowsOf({ direction, answers, stages, members = [], meId, ct
     const doneKind = cleanKind(row.doneKind);
     if (!kind || !doneKind) continue;
     const d = row.decider;
-    const deciderRole = Number.isSafeInteger(d?.userId) ? (members || []).find((m) => m?.userId === d.userId)?.role || '' : d?.role || '';
+    const deciderRole = Number.isSafeInteger(d?.userId) ? (members || []).find((m) => m && !m.disabled && m.userId === d.userId)?.role || '' : d?.role || '';
     if (!String(deciderRole).trim()) continue;
     const item = styleSafe({ when: { stageRole: stageRoleOf(list[index]), position: positionOf(index, list.length) }, produceKind: kind, deciderRole, doneKind }, { members, ...ctx, roles });
     if (item) out.push({ stageId: row.stageId, fp: styleFingerprint(item), item });
