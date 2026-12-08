@@ -1,5 +1,5 @@
 // 이 방의 내 역할·AI 저장과, 방을 처음 열 때 기본 AI로 맞출지 정하는 규칙.
-// 저장은 내 AI 선택 창(AiPanel 의 AiSwitch)·기본 AI 맞추기가 모두 saveMine 하나를 씁니다.
+// 저장은 내 봇 선택 창(채널 머리글의 BotChip → AiSetup.jsx)·채널 정보의 봇 플랫폼 줄·기본 AI 맞추기가 모두 saveMine 하나를 씁니다.
 // 고를 수 있는 AI: Claude·Codex 와 ACP 에이전트(isChatPlatform, 실행은 orchestrator.runAi 가 나눔).
 import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 
@@ -8,10 +8,25 @@ import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
  * 다른 Mac 이나 다시 설치한 앱에서도 일부러 "안 씀"으로 둔 방을 기본 AI로 다시 맞추지 않습니다. 이 Mac 에도 같은 표시를 남깁니다(그 값을 주지 않는 옛 서버용).
  * @param {object} room window.room @param {number} roomId @param {{ role?: string, ai?: string }} mine @param {{ chosen?: boolean, onlyIfUnchosen?: boolean }} [opts]
  */
-export async function saveMine(room, roomId, { role = '', ai = 'none' } = {}, { chosen = true, onlyIfUnchosen = false } = {}) {
+// pinned: true 면 지금과 같은 플랫폼이어도 이 대화에 고정해요(직접 고른 플랫폼은 늘 고정). false 면 고정을 풀어 봇 기본 플랫폼을 따르게 해요(쉬던 대화에서 기본 따르기).
+// 주지 않으면 서버 규칙대로(다른 플랫폼이면 고정).
+export async function saveMine(room, roomId, { role = '', ai = 'none', pinned } = {}, { chosen = true, onlyIfUnchosen = false } = {}) {
   // chosen: false 는 기본 AI를 아직 고르지 않은 채 들어가는 경우(고른 뒤 방을 열 때 맞추게, 서버에도 이 Mac 에도 표시를 남기지 않음)
-  await room.api('POST', `/api/rooms/${roomId}/join`, { role: String(role || '').trim(), ai: isChatPlatform(ai) ? ai : 'none', ...(chosen ? {} : { chosen: false }), ...(onlyIfUnchosen ? { onlyIfUnchosen: true } : {}) });
+  await room.api('POST', `/api/rooms/${roomId}/join`, { role: String(role || '').trim(), ai: isChatPlatform(ai) ? ai : 'none', ...(typeof pinned === 'boolean' ? { pinned } : {}), ...(chosen ? {} : { chosen: false }), ...(onlyIfUnchosen ? { onlyIfUnchosen: true } : {}) });
   if (chosen) await Promise.resolve(room.markAiChosen?.(roomId)).catch(() => {});
+}
+
+/**
+ * 이 대화 봇의 "기본 따르기" 상태(docs/features.md "봇"). 고정 여부(aiPinned)는 서버 스냅숏의 me 가 아니라 내 구성원 줄(members)에만 있어요.
+ * known: 서버가 고정 여부를 주고 features.botPlatform 이 켜졌는지(아니면 줄을 보이지 않음) · def: 봇 기본 플랫폼(설정 › 봇)
+ * following: 고정하지 않고 기본값을 따르는 중(봇 쉬기는 따르는 중이 아님) · canFollow: 기본 따르기를 고를 수 있는지(기본값이 플랫폼일 때)
+ */
+export function botFollowState({ me = null, members = [], prefs = null, features = null } = {}) {
+  const row = me ? (members || []).find((m) => m.userId === me.userId) : null;
+  const known = features?.botPlatform === true && !!row && 'aiPinned' in row;
+  const def = prefs?.bot?.platform || '';
+  const ai = me?.ai || 'none';
+  return { known, def, following: known && row.aiPinned === false && ai !== 'none', canFollow: known && !!def && def !== 'none' };
 }
 
 /**

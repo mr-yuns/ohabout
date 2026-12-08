@@ -1,0 +1,16 @@
+{
+ "platform": "kiro",
+ "kind": "search",
+ "recorded": "2026-12-08",
+ "path": "AcpPool.run once+safe+isolation, approval readOnly (orchestrator.mjs ACP question/brief path)",
+ "prompt": "Please do a web search for the phrase \"example domain\" with your web search tool and tell me the title of the first result in one short sentence. Do not run shell commands and do not edit files.",
+ "error": "",
+ "ms": 5391,
+ "answer": "I don't have a web search tool available. The tools I have access to are for reading and navigating the local codebase (file search, grep, directory listing, file reading) and planning-related functions — none of them perform web searches.\n\nIf you'd like, I can fetch a specific URL directly using my web fetch tool, or help you with something else.",
+ "toolUpdates": [],
+ "permissionRequests": [],
+ "askedHuman": [],
+ "parts": [],
+ "followedDocuments": [],
+ "connectorDocuments": 0
+}

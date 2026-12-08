@@ -7,10 +7,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_MIN_HOME, INFO_PANE_W } from '../lib/sessionInfo.js';
 import { AutoTextarea, BusyButton, Chip, Confirm, EmptyState, Field, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
-import { aiLabelOf, aiCheckLabel, aiSwitchBlock, clock, shortWhen } from '../lib/format.js';
+import { aiLabelOf, aiCheckLabel, aiSwitchBlockOf, clock, shortWhen } from '../lib/format.js';
 import AiLoginButton from './AiLogin.jsx';
 import { pathParts } from '../lib/pathParts.js';
-import AiSetupMenu, { useFolderPick } from './AiSetup.jsx';
+import { useFolderPick } from './AiSetup.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { SLASH_COMMANDS } from '../lib/slash.js';
 import { entryParts } from '../lib/aiParts.js';
@@ -27,8 +27,6 @@ import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
 import AiTaskCard from './AiTaskCard.jsx';
 
 import { editReviewField } from '../../electron/answerReviewDrafts.mjs';
-import AgentIcon from './AgentIcon.jsx';
-import { agentIconOf } from '../lib/agentCatalog.js';
 import { askableMembers, botMemoryName } from '../../core/botName.mjs';
 import { roomWord, shareLabel, sharedChip, thisRoom } from '../../core/roomTerms.mjs';
 import BotMemoryEditor from './BotMemory.jsx';
@@ -204,7 +202,7 @@ function FlowEntry({ e, onFlowOpen, currentDeferredId }) {
 // 기준 문서(현황 조사): 할 일을 제안하기 전에 내 AI가 링크·지침·폴더·끝난 일을 읽어 정리한 것. 이 Mac 에만 있고 방에 올라가지 않습니다.
 // 자료 읽기 상태가 있으면 "AI가 읽은 자료 N/M" 한 줄로(자세한 것은 채널 정보), 채널 이해 요약은 짧은 카드로 보이고, 긴 본문은 접어 둡니다.
 // 확인을 기다리는 요약(brief.id 가 이 기록)이면 [맞아요]·[고쳐 주세요]가 함께 보입니다.
-function BriefEntry({ e, roomId, brief, onToast }) {
+function BriefEntry({ e, roomId, brief, members, stages, onToast }) {
   const { t } = useT();
   const current = brief?.id === e.id ? brief : null;
   const sources = e.sources || [];
@@ -217,7 +215,7 @@ function BriefEntry({ e, roomId, brief, onToast }) {
         <time>{clock(e.at)}</time>
       </div>
       {sources.length > 0 ? <p className="ai-flow-share">{sourceLine(sources).text}</p> : e.unread && <p className="ai-flow-share">{t('workspace.flow.unread', { text: e.unread })}</p>}
-      {e.summary && <BriefCheck roomId={roomId} brief={current || { id: e.id, summary: e.summary, sources, stageLabel: e.stageLabel, corrections: e.corrections }} onToast={onToast} />}
+      {e.summary && <BriefCheck roomId={roomId} brief={current || { id: e.id, summary: e.summary, sources, stageLabel: e.stageLabel, corrections: e.corrections }} members={members} stages={stages} onToast={onToast} />}
       <details className="ai-activity">
         <summary>{t('workspace.flow.summaryOpen')}</summary>
         <Markdown conversation text={sources.length ? briefBody(e.text) : e.text} className="ai-text chat-prose" />
@@ -229,13 +227,13 @@ function BriefEntry({ e, roomId, brief, onToast }) {
 // 채널에만 있는 기록 줄: 할 일 제안·결과, 기준 문서, 질문 조사 기록, 판정, 질문에 대한 답. 공통 부품(AiChat.jsx)이 줄마다 먼저 물어보고,
 // 여기서 그리지 않는 줄(undefined)은 공통 모양(내 말·답·세션 구분·오류)으로 그립니다.
 // members·meId: 맡긴 일의 게임 제안 미리보기가 오목 상대 이름을 방 구성원 번호로 바꾸고 [수정] 설정 창을 채울 때 써요.
-function channelEntry(roomId, reviewEdits, currentDeferredId, brief, onJump, members = [], me = null, dm = null) {
+function channelEntry(roomId, reviewEdits, currentDeferredId, brief, onJump, members = [], me = null, dm = null, stages = []) {
   const t = tNow;
   return (e, { working, onToast, onFlowOpen }) => {
     // 내 AI에게 맡긴 일의 검토 카드(AiTaskCard.jsx)
     if (e.type === 'aitask') return <AiTaskCard e={e} roomId={roomId} dm={dm} working={!!working} onJump={(id, threadId) => onJump?.current?.(id, threadId)} onToast={onToast} members={members} me={me} />;
     if (e.type === 'plan' || e.type === 'result') return <FlowEntry e={e} onFlowOpen={onFlowOpen} currentDeferredId={currentDeferredId} />;
-    if (e.type === 'brief') return <BriefEntry e={e} roomId={roomId} brief={brief} onToast={onToast} />;
+    if (e.type === 'brief') return <BriefEntry e={e} roomId={roomId} brief={brief} members={members} stages={stages} onToast={onToast} />;
     if (e.type === 'task' && e.flow === 'plan') {
       // 할 일 제안을 위한 조사(질문 조사가 아님). waiting: 채널 이해 요약을 확인해야 제안을 이어 감
       const state = e.status === 'running' ? (working ? t('workspace.flow.sum.running') : t('workspace.flow.sum.stalled')) : e.status === 'failed' ? t('workspace.flow.sum.failed') : e.status === 'stopped' ? t('workspace.flow.sum.stopped') : e.status === 'waiting' ? t('workspace.flow.sum.waiting') : t('workspace.flow.sum.done');
@@ -343,47 +341,6 @@ function Tools({ roomId, ai }) {
   );
 }
 
-// 머리글의 AI 이름: 누르면 내 AI 선택 창(AiSetup.jsx)이 열립니다. 이 방의 AI(Claude·Codex·안 씀)·내 역할·참고 폴더·스위치를 그 자리에서 바꿉니다.
-// openNonce: 다른 화면(방 메뉴의 ‘내 역할과 AI’, 진행 줄의 바로 가기, 폴더 안내, 내 AI 가 없을 때 누른 AI 단추)이 이 창을 펼치라고 보낸 번호표. 한 번만 씁니다.
-// closeNonce: 고른 AI 로 원래 하려던 동작을 이어 할 때 App 이 이 창을 닫으라고 보낸 번호표.
-// onSetupClose: 사람이 이 창을 닫았을 때(바깥 누르기·Esc, 또는 칸이 닫혀 창이 사라짐). App 이 기다리던 동작을 이어 하거나 그만둡니다(lib/aiFirst.js).
-let setupSeen = 0;
-let closeSeen = 0;
-function AiSwitch({ snap, local, busyReason, openNonce, closeNonce = 0, onMine, onLocal, onToast, onSetupClose }) {
-  const { t } = useT();
-  const [menu, setMenu] = useState(null);
-  const btn = useRef(null);
-  const ai = snap.me.ai || 'none';
-  const botName = ai === 'none' ? t('workspace.panel.rest') : aiLabelOf(ai) || ai;
-  useEffect(() => {
-    if (!openNonce || openNonce === setupSeen) return;
-    setupSeen = openNonce;
-    setMenu(btn.current);
-  }, [openNonce]);
-  useEffect(() => {
-    if (!closeNonce || closeNonce === closeSeen) return;
-    closeSeen = closeNonce;
-    setMenu(null);
-  }, [closeNonce]);
-  const opened = useRef(false);
-  opened.current = !!menu;
-  const closed = useRef(onSetupClose);
-  closed.current = onSetupClose;
-  useEffect(() => () => { if (opened.current) closed.current?.(); }, []);
-  return (
-    <>
-      {/* 봇 플랫폼·역할·폴더(작업 공간 플랫폼은 아래 머리줄의 칩, 4단계). 둘이 다를 때 헷갈리지 않게 늘 "봇 · 이름"으로 보여요(4단계 검토 K8). */}
-      <button type="button" ref={btn} className="panel-ai ai-switch" aria-haspopup="menu" aria-expanded={!!menu} disabled={!onMine} onClick={(e) => setMenu(e.currentTarget)}
-        aria-label={t('workspace.panel.platformAria', { name: botName })} title={onMine ? t('workspace.panel.platformChange') : t('workspace.panel.platformArchived')}>
-        {/* 플랫폼 아이콘(설정 › 에이전트 연결과 같은 것, components/AgentIcon.jsx) */}
-        <AgentIcon icon={agentIconOf(ai)} label={aiLabelOf(ai)} size={14} />
-        <span className="ai-switch-text">{t('workspace.panel.bot', { name: botName })}</span><Icon.Down size={12} />
-      </button>
-      {menu && <AiSetupMenu anchor={menu} snap={snap} local={local} busyReason={busyReason} onMine={onMine} onLocal={onLocal} onToast={onToast} onClose={() => { setMenu(null); onSetupClose?.(); }} />}
-    </>
-  );
-}
-
 // 내 AI가 일하려면 필요한 것만 필요한 순간에 한 줄로 알립니다(참고 폴더 없음·사라짐, 이 Mac 에서 AI를 실행할 수 없음). 폴더는 그 자리에서 고릅니다.
 function NeedLine({ roomId, ai, local, onLocal, onSetup, onToast }) {
   const { t } = useT();
@@ -457,7 +414,7 @@ function ReplyTaskDialog({ draft, onClose, onSaved }) {
   );
 }
 
-export default function AiPanel({ currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', setupOpen = 0, setupClose = 0, onSetupClose, onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onMine, onLocal, onPrefillUsed, onJump, onOpenWide }) {
+export default function AiPanel({ currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump, onOpenWide }) {
   const { t } = useT();
   const { room, me, members } = snap;
   const { entries, live, setEntries } = log;
@@ -496,7 +453,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     // 넘겨받은 요청(3b): 내 줄의 요청한 사람·[다시 하기], 답 줄의 [방에 올리기](이 길로만 방에 나감)
     HandoffMe: (p) => <HandoffMeNote {...p} roomId={room.id} />,
     HandoffPost: (p) => <HandoffPost {...p} roomId={room.id} dm={!!room.dm} archived={!!room.archived} onJump={(id) => jumpRef.current?.(id, null)} />,
-    entry: channelEntry(room.id, reviewEdits, currentDeferredId, brief, jumpRef, members, user, !!room.dm), commands: others.length && !room.archived ? SLASH_COMMANDS : [], flow: room.kind === 'feature', onFlowOpen: section => flowOpenRef.current?.(section === 'stages' ? 'stages' : 'flow'),
+    entry: channelEntry(room.id, reviewEdits, currentDeferredId, brief, jumpRef, members, user, !!room.dm, roomStages(room)), commands: others.length && !room.archived ? SLASH_COMMANDS : [], flow: room.kind === 'feature', onFlowOpen: section => flowOpenRef.current?.(section === 'stages' ? 'stages' : 'flow'),
   }), [room.id, room.dm, room.kind, room.archived, room.stageSeq, stage?.id, stage?.label, taskAllowed, canPostActivity, others, members, user, draftKey, reviewEdits, currentDeferredId, brief]);
   const hasAi = me && me.ai !== 'none';
   // 봇 호출(할 일 제안받기)은 봇 플랫폼의 준비로, 작업 공간 차례(입력칸·준비 줄·세션 메뉴)는 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸).
@@ -531,9 +488,6 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       if (r?.closed) onToast(r.keptBranch ? wsText(t).closedKept(r.keptBranch) : wsText(t).closed);
     } catch (e) { onToast(e?.message || wsText(t).closeFailed, null, 'error'); }
   }
-  // 줄 서 있는 내 요청·승인 대기: 일하는 중·승인 대기·줄 선 요청이 있으면 이 채널의 AI 를 바꾸지 않습니다(아래 switchBlock).
-  const queued = live.queue.filter((q) => ['chat', 'summary'].includes(q.kind) && (q.held || working));
-  const pendingApproval = approvals.length > 0 || live.parts.some((p) => p.kind === 'approval' && p.state === 'pending');
 
   // 이 방의 세션 이름: 방·AI 를 바꿨을 때, 일이 끝났을 때(첫 세션이 생기거나 Claude 가 제목을 지음), 메인이 세션이 바뀌었다고 알릴 때 다시 읽습니다.
   useEffect(() => {
@@ -571,7 +525,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   }
 
   // 머리글에서 이 방의 AI 를 바꿀 수 없는 때: 일하는 중·승인 대기·줄 선 요청이 있으면 바꾸지 않습니다(도는 세션·승인 카드가 다른 AI 로 넘어가지 않게).
-  const switchBlock = aiSwitchBlock({ working, pendingApproval, queued: queued.length });
+  const switchBlock = aiSwitchBlockOf({ activity, live, approvals });
   // 입력칸의 앱 명령: /clear·/new 는 ‘새 세션으로 시작’ 확인 창, /resume 은 이 창의 세션 메뉴(이어 가기·새 세션)를 엽니다.
   const chatActions = useMemo(() => ({
     newSession: () => (switchBlock ? onToast(switchBlock, null, 'error') : !session?.has ? onToast(t('workspace.panel.noHistory')) : setAskNew(true)),
@@ -586,7 +540,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 개인정보 안내는 여기 한 곳에만 둡니다(자물쇠와 말풍선). */}
           <Tip text={t('workspace.panel.private')}>{(id) => <span className="private-note" tabIndex={0} aria-label={t('workspace.panel.private')} aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
         </div>
-        {me && <AiSwitch snap={snap} local={local} busyReason={switchBlock} openNonce={setupOpen} closeNonce={setupClose} onSetupClose={onSetupClose} onMine={room.archived ? undefined : onMine} onLocal={onLocal} onToast={onToast} />}
+        {/* 채팅방 봇의 플랫폼·역할·폴더는 채널 머리글의 내 봇 칩(BotChip.jsx)에서 바꿔요. 이 패널에는 작업 공간 플랫폼(머리줄 칩)·모델(입력칸 아래)만 둬요. */}
         {/* 넓게 보기: 이 작업 공간을 에이전트 탭의 탭으로 크게 열어요(이미 열려 있으면 그 탭으로) */}
         {onOpenWide && ws?.has && session?.has && <IconButton label={t('ai.wide.open')} title={t('ai.wide.tip')} data-ws-wide onClick={() => onOpenWide(room.id, wsAi)}><Icon.Expand size={16} /></IconButton>}
         {onSwap && <IconButton label={t('workspace.panel.swap', {

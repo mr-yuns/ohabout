@@ -97,7 +97,7 @@ docs/backup-restore-order
 
 ohabout 은 언어 팩이 있는 언어라면 어떤 언어로도 쓸 수 있어요. 내 언어로 옮기거나 번역을 고치려면 [번역 안내](docs/i18n/README.ko.md)를 따라 주세요. `node ci/i18n-new.mjs` 로 팩을 시작하고 `node ci/i18n-status.mjs` 로 확인하는 방법, pull request 에 넣을 것을 적어 두었어요.
 
-코드에서 화면 글을 더하거나 고칠 때는 사전(`app/core/i18n/ko`, `app/core/i18n/en`, 둘 다 빠짐없이)에 넣고, 화면 코드에서 특정 언어를 묻는 분기를 만들지 않아요.
+코드에서 화면 글을 더하거나 고칠 때는 사전(`app/core/i18n/ko`, `app/core/i18n/en`, 둘 다 빠짐없이)에 넣고, 화면 코드에서 특정 언어를 묻는 분기를 만들지 않아요. 보이는 글을 건드리는 변경은 같은 pull request 에서 한국어와 영어를 함께 고쳐요. 서버 오류, 채널 메시지, 폰 기본 문자열, 돌려야 할 검사까지 전체 점검표는 [AGENTS.md](AGENTS.md#localization-is-part-of-every-change)에 있어요.
 
 ## 공식 빌드와 운영
 

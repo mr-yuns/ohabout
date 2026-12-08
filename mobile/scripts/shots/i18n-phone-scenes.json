@@ -482,7 +482,9 @@
 "wait": 1000
 },
 {
-"click": "메시지 찾기",
+"click": {
+"key": "mobile.search.inRoom"
+},
 "scope": ".icon-btn"
 },
 {

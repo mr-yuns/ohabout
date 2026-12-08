@@ -6,8 +6,13 @@
 // "수정 승인"이 있으면 파일 수정(kind edit) 권한을, "비밀 승인"이면 .env 수정 권한을 묻습니다. 받은 요청은 FAKE_ACP_LOG 파일에 한 줄씩 남깁니다.
 // FAKE_ACP_MCP=<JSON [{ tool, args, ask? }]>: session/new 의 첫 MCP 서버를 띄워 이어 두고, 차례에서 단계마다 그 ohabout 도구를 불러요
 // (tool_call → ask 면 권한 요청 → tools/call → completed). FAKE_ACP_NO_MCP=1 이면 MCP 서버가 든 session/new 를 오류로 답해요.
+// FAKE_ACP_CANCEL_ON_REJECT: Grok 처럼(test/fixtures/acp-reads/grok-fetch.json 의 도구 알림·권한 선택지 그대로) 웹 읽기 권한을 묻고, 거절되면 도구를
+// failed(_meta.toolNotRun 'rejected')로 끝내고 stopReason 'cancelled' 로 차례를 끝내요. '1' 이면 그 세션의 다음 session/prompt 에는 글로 답하고, 'always' 면 다음에도 똑같이 끝내요.
+// 'silent' 면 다음 session/prompt 에 글 없이 end_turn 으로 끝내요. FAKE_ACP_REJECT_TEXT: 거절된 도구 뒤, cancelled 로 끝내기 전에 쓰는 글.
+// FAKE_ACP_ONLY_ALLOW=1: 권한 선택지에서 거절(reject_*)을 빼고 보내요(앱이 outcome 'cancelled' 로 답하게).
+// FAKE_ACP_STOP=cancelled: FAKE_ACP_PLAIN 등 짧은 흐름을 권한 요청·거절 없이 글도 없이 stopReason 'cancelled' 로 끝내요(에이전트가 스스로 끝냄).
 import { createInterface } from 'node:readline';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ACP_SHAPES } from './acp-shapes.mjs';
@@ -25,6 +30,8 @@ const sessions = new Set();
 const cancelled = new Set();
 const STEP = Number(process.env.FAKE_ACP_STEP_MS || 40);
 let mcp = null; // FAKE_ACP_MCP: session/new 에서 이은 MCP 클라이언트(Promise)
+const GROK = process.env.FAKE_ACP_CANCEL_ON_REJECT ? JSON.parse(readFileSync(new URL('./acp-reads/grok-fetch.json', import.meta.url), 'utf8')) : null;
+const rejectedOnce = new Set(); // FAKE_ACP_CANCEL_ON_REJECT: 거절 뒤 cancelled 로 끝낸 세션
 
 /** session/new 의 stdio MCP 서버 하나를 띄워 initialize·notifications/initialized 까지 해요(Client.connect). */
 async function connectMcp(server) {
@@ -58,6 +65,30 @@ async function mcpTurn(id, sessionId) {
 async function prompt(id, { sessionId, prompt: blocks }) {
   const text = (blocks || []).map((b) => b.text || '').join('');
   if (mcp) return mcpTurn(id, sessionId);
+  if (GROK) {
+    if (process.env.FAKE_ACP_CANCEL_ON_REJECT === 'silent' && rejectedOnce.has(sessionId)) return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+    if (process.env.FAKE_ACP_CANCEL_ON_REJECT !== 'always' && rejectedOnce.has(sessionId)) {
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '읽은 것만으로 답을 끝냈어요.' } });
+      return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+    }
+    const [call, more, rejected] = GROK.toolUpdates;
+    update(sessionId, call);
+    update(sessionId, more);
+    const req = GROK.permissionRequests[0];
+    const options = process.env.FAKE_ACP_ONLY_ALLOW ? req.options.filter((o) => o.kind.startsWith('allow')) : req.options;
+    const r = await ask('session/request_permission', { sessionId, toolCall: req.toolCall, options });
+    log({ cancelOnRejectAnswer: r?.outcome });
+    const picked = req.options.find((o) => o.optionId === r?.outcome?.optionId);
+    if (String(picked?.kind || '').startsWith('allow')) {
+      update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: '# Example Domain' } }] });
+      update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '읽고 답했어요.' } });
+      return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
+    }
+    update(sessionId, rejected);
+    if (process.env.FAKE_ACP_REJECT_TEXT) update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: process.env.FAKE_ACP_REJECT_TEXT } });
+    rejectedOnce.add(sessionId);
+    return send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } });
+  }
   // FAKE_ACP_PLAIN=1: 도구 없이 글만 답함. FAKE_ACP_AUTO_TOOL=<kind>: 권한 요청 없이 그 종류의 도구를 바로 돌림(in_progress → completed).
   // FAKE_ACP_ASK_TOOL=<kind>: 그 도구를 돌리기 전에 권한을 묻고, 거절되면 failed 로 끝냄. 셋 다 도구 시험(noTools·toolWatch)용 짧은 흐름이에요.
   // FAKE_ACP_STEPS=<JSON 배열>: 도구 알림을 그대로 보냄(__sid 가 있으면 그 세션 번호로, 없으면 이 세션). FAKE_ACP_TEXT: 마지막 답 글.
@@ -90,6 +121,7 @@ async function prompt(id, { sessionId, prompt: blocks }) {
       log({ askCallAnswer: r?.outcome });
       update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't3', status: r?.outcome?.optionId === 'yes' ? 'completed' : 'failed' });
     }
+    if (process.env.FAKE_ACP_STOP === 'cancelled') return send({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled' } }); // 글 없이 스스로 끝냄
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '도구 없이 답했어요.' } });
     return send({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   }

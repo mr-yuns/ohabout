@@ -5,6 +5,7 @@ import { roomKind } from '../../roomTerms.mjs';
 import bots from './bots.mjs';
 import main from './main.mjs';
 import hooks from './hooks.mjs';
+import agents from './agents.mjs';
 
 // The sentence for why this Mac can't work yet (empty when the code is missing or unknown)
 const whyText = (p) => (p && Object.hasOwn(main.notReady, p.code) ? main.notReady[p.code](p) : '');
@@ -39,6 +40,8 @@ const placeOf = (p) => {
 };
 
 // Service bot card steps: '@name' (or '@name:a:b') is an app step, anything else is an agent's own progress text.
+// An agent's own progress line (code '@pg:name:param'): drawn in the viewer's language; the param (tool or server name) is URI-encoded.
+const safeDecode = (v) => { try { return decodeURIComponent(v); } catch { return String(v); } };
 const STEP = {
   prepare: 'Getting ready',
   readLinks: 'Reading connections and repositories',
@@ -54,6 +57,11 @@ const STEP = {
   work: 'Working',
   push: 'Pushing the changes',
   more: (a, b) => `Reading earlier messages (${a}/${b})`,
+  pg: (a, b) => {
+    const who = safeDecode(b);
+    const line = Object.hasOwn(agents.progress, a) ? agents.progress[a] : null;
+    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', () => who).replaceAll('{name}', () => who) : STEP.work;
+  },
 };
 const WAIT = {
   pcWork: 'Service bot work on this Mac',
@@ -264,6 +272,8 @@ export default {
       serverPost: 'The server needs an update to post this.',
       accountOrChannel: 'The account or channel changed.',
       baseDocFailed: 'Researching the base document failed, so no to-dos were suggested. Select [Retry].',
+      baseDocBlocked: "Couldn't suggest to-dos. {reason} Choose another bot platform for this flow, or edit that platform's setup and try again.",
+      baseDocBlockedWhy: "This bot platform can't do this flow's work right now.",
       doneCantHand: 'Some to-dos are done, so you can\'t hand them over. Mark the remaining to-dos \'Skipped\'.',
       onlyMine: 'Only to-dos you own can be worked on in the work area.',
       noOwnerToTake: 'There\'s no owner to take over from.',
@@ -308,7 +318,6 @@ export default {
       answerTooLong: 'Enter an answer to the condition in 4,000 characters or fewer.',
       noStage: 'Can\'t find the current stage.',
       stageChanged: 'The stage changed, so this suggestion was closed.',
-      refsFailed: 'Couldn\'t read the reference material. Check link access or the instructions.',
       folderChanged: 'The reference folder changed, so this suggestion was closed.',
       membershipChanged: 'Your channel membership changed.',
       checkLatest: 'Check the latest answer, then approve.',
@@ -326,6 +335,7 @@ export default {
       // The second column of a held line ("what | who or what it waits for")
       heldDecision: 'The owner needs to decide.',
       heldEnv: 'Needs the owner to connect a work environment or provide run results.',
+      heldUnread: 'The source needs checking.',
       // Rows in the workspace log (research and planning turns, turns I asked for, result review)
       briefTask: (p) => `Organizing the base document for the '${p.stage}' stage (reading links, guide and folders)`,
       planTask: (p) => `Organizing to-dos for the '${p.stage}' stage`,
@@ -333,6 +343,7 @@ export default {
       rowAnswered: (p) => `An answer came in for the to-do "${p.title}". Please continue.`,
       rowStart: (p) => `Please work on the to-do "${p.title}".`,
       askSelf: (p) => `The to-do "${p.title}" is blocked and needs my answer.`,
+      askSelfConsult: (p) => `"${p.title}" needs my decision.`,
       blockedNoAsker: (p) => `The to-do "${p.title}" is blocked, but no one could be found to ask.`,
       selfLater: (p) => `Questions for me will be asked again after the others answer: ${p.text}`,
       blockedAsk: (p) => `The to-do "${p.title}" is blocked, so I'll ask ${[].concat(p.names ?? []).join(', ')}.`,
@@ -448,7 +459,7 @@ export default {
       secretHidden: (p) => `Hid something that looks like a secret (${p.kinds}) in the ${WHAT[p.what] || p.what}.`,
       askNoIsolation: 'This Mac can\'t run it safely, so it isn\'t used for asking AI.',
       askNeedsCheck: (p) => `${p.name} needs a safe run check.`,
-      decided: (p) => `${p.name} decided on "${p.title}": ${OUTCOME[p.kind]?.[p.outcome] || ''}.${p.note ? ` Note: ${p.note}` : ''}`,
+      decided: (p) => `${p.name} decided on "${p.title}": ${p.outcome === 'chosen' ? (p.label ? `chose option ${p.label}` : 'chose one option') : OUTCOME[p.kind]?.[p.outcome] || ''}.${p.note ? ` Note: ${p.note}` : ''}`,
       stuck: 'It didn\'t stop after the stop signal, so it was cleaned up.',
       stopped: 'Stopped.',
       timedOut: (p, h) => `Stopped because it took more than ${p.ms >= 3600000 && p.ms % 3600000 === 0 ? h.plural(p.ms / 3600000, { one: '# hour', other: '# hours' }) : h.plural(Math.round(p.ms / 60000), { one: '# minute', other: '# minutes' })}.`,

@@ -8,8 +8,11 @@
  */
 export const pickablePlatformIds = (ids, isConnected, current) => ids.filter((id) => isConnected(id) || id === current);
 
-/** 폰: Mac 정보(remote.info().ais)로 연결 여부를 가려요. connected 를 모르는 옛 Mac 은 ok 로 봐요. */
-export const connectedInInfo = (ais) => (id) => (Array.isArray(ais) ? ais : []).some((a) => a?.id === id && (a.connected ?? a.ok) === true);
+/** 폰: Mac 정보(remote.info().ais)로 연결 여부를 가려요.  */
+export const connectedInInfo = (ais) => (id) => (Array.isArray(ais) ? ais : []).some((a) => a?.id === id && a.connected === true);
+
+/** 폰 봇 플랫폼 시트에 보일 목록: Mac 정보를 받는 중(null)·Mac 꺼짐('off')이면 고른 것만, 받았으면 연결한 것 + 고른 것. */
+export const sheetPlatformIds = (ids, macAis, current) => pickablePlatformIds(ids, macAis === 'off' || macAis === null ? (id) => id === current : connectedInInfo(macAis), current);
 
 /** 지금 고른 플랫폼이 실제 플랫폼인데 이 Mac 에 연결돼 있지 않은지(둘 다 이 경우 '연결 끊김'으로 보여 줘요). 연결 여부를 아직 모르면(isConnected 가 null) 아니라고 봐요. */
 export const platformDisconnected = (current, isConnected) => !!isConnected && !!current && current !== 'none' && !isConnected(current);

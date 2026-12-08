@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import {
   advanceCheck, advanceQuestion, answerLines, answerOf, currentStage, doneBody, failureOf, flowOf, guideHash, nextTask, parsePlan, parseWork, planCheck, planPrompt,
   planText, questionTargets, repliedQuestion, resolveMember, resolveQuestions, selfAnswerLines, sensitiveReason, visitKey, workPrompt, PLAN_WHY, TITLE_NOTE,
-  briefPrompt, parseBrief, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems,
+  briefPrompt, parseBrief, parseBriefAnswer, verifyStage, noEvidence, extraFolderPaths, planGrounds, groundedPlanItems, briefWaits,
 } from '../electron/flow.mjs';
+import { takeJson } from '../electron/flowBrief.mjs';
 
 const STAGES = [{ id: 's1', label: '기획', roles: ['기획'] }, { id: 's2', label: '디자인', roles: ['디자인'] }, { id: 's3', label: '기획 확정', roles: [] }, { id: 's4', label: '검증', roles: ['QA'] }, { id: 's5', label: '완료', roles: [] }];
 const MEMBERS = [
@@ -590,6 +591,59 @@ test('제안 차례·겹치는 질문·이미 한 답·첫 단계의 물음·다
   assert.deepEqual([nextConfirm(queue, false).id, nextConfirm(queue, true).id, nextConfirm([queue[0]], true), nextConfirm([], false)], ['flow', 'folder', null, null]);
 });
 
+// ACP 는 마지막 최상위 글 조각만 답으로 줘요(acp.mjs). 형식 답을 앞 조각에 쓰고 거절된 도구 뒤에 맺음말만 쓴 경우(platform-parity-findings §3 ③):
+// 답이 형식에 맞지 않으면 최상위 글 조각을 차례대로 이어 한 번 더 읽어요. 보조 AI 안의 글(parent)은 넣지 않고, 형식 표지가 어디에도 없으면 그대로 실패예요.
+test('기준 문서 답 읽기: 형식에 맞지 않으면 최상위 글 조각을 이어 한 번 더 읽는다', () => {
+  const FORMAT = '[요구사항]\n- 알레르기 표시(지침)\n[정한 것]\n없음\n[현재 상태]\n- 브랜치: 작업 때 확인\n[빈칸]\n- 표시 위치\n[외부 대기]\n없음\n[못 읽은 것]\n없음';
+  const tail = '명령 도구가 거절돼 브랜치는 확인하지 못했어요.';
+  // 앱이 받는 조각: 답 글(맺음말)은 finalParts 가 조각에서 빼고 text 로 줘요
+  const parts = [{ id: 't1', kind: 'text', text: FORMAT }, { id: 'c1', kind: 'tool', tool: 'run_command', status: 'error' }];
+  const got = parseBriefAnswer(tail, parts);
+  assert.equal(got.brief.ok, true);
+  assert.match(got.brief.text, /^\[요구사항\]\n- 알레르기 표시\(지침\)/);
+  assert.equal(got.text, FORMAT, '표지가 없는 뒤 조각(맺음말)은 잇지 않음(JSON 블록도 이 글에서 읽음)');
+  assert.deepEqual(got.brief.unreadLines, [], '맺음말이 [못 읽은 것] 줄이 되지 않음');
+  assert.deepEqual(parseBriefAnswer('Done.', [{ id: 't1', kind: 'text', text: FORMAT }]).brief.unreadLines, []);
+  // 답 글이 조각에 그대로 남아 있어도(끝에 다른 조각이 붙음) 두 번 잇지 않음
+  const kept = parseBriefAnswer(tail, [...parts, { id: 't2', kind: 'text', text: tail }]);
+  assert.equal(kept.text, FORMAT);
+  // 첫 표지 조각부터 마지막 표지 조각까지는 모두 이어요(여러 조각에 걸친 구획의 이어 쓴 줄을 잃지 않게). 앞 설명은 빼요
+  const split = parseBriefAnswer('Done.', [{ id: 'a', kind: 'text', text: '먼저 살펴볼게요.' }, { id: 'b', kind: 'text', text: '[요구사항]\n- A' }, { id: 'c', kind: 'text', text: '- B(이어서)' }, { id: 'd', kind: 'text', text: '[빈칸]\n- C' }]);
+  assert.deepEqual([split.brief.ok, split.text], [true, '[요구사항]\n- A\n\n- B(이어서)\n\n[빈칸]\n- C']);
+  // 이어 읽을 때는 [요구사항]이 비어 있으면 받지 않음: 표지 이름만 늘어놓은 설명 + 영어 제목 답
+  const narration = parseBriefAnswer('### Requirements\n- allergens', [{ id: 'n', kind: 'text', text: '형식 표지:\n[요구사항]\n[빈칸]' }]);
+  assert.equal(narration.brief.ok, false);
+  assert.equal(parseBriefAnswer('Done.', [{ id: 'n', kind: 'text', text: '[요구사항]\n없음\n[빈칸]\n- C' }]).brief.ok, false, '없음뿐인 요구사항도');
+  // 도구 알림 뒤 마지막 조각에 자료 상태·요약 JSON 블록만 쓴 경우: 표지가 없어도 JSON 조각은 이어요(takeJson 이 sources·summary 를 읽게). 그 뒤 맺음말은 여전히 빼요.
+  const JSON_PART = '```json\n' + JSON.stringify({ sources: [{ id: 'S1', status: 'read' }], summary: { goal: '알레르기 표시' } }) + '\n```';
+  const tool = { id: 'c1', kind: 'tool', tool: 'read_file', status: 'done' };
+  const withJson = parseBriefAnswer(JSON_PART, [{ id: 't1', kind: 'text', text: FORMAT }, tool]);
+  assert.equal(withJson.brief.ok, true);
+  assert.equal(withJson.text, `${FORMAT}\n\n${JSON_PART}`, 'JSON 조각을 이어 읽음');
+  assert.deepEqual(takeJson(withJson.text).json?.sources, [{ id: 'S1', status: 'read' }]);
+  const afterJson = parseBriefAnswer('Done.', [{ id: 't1', kind: 'text', text: FORMAT }, tool, { id: 't2', kind: 'text', text: JSON_PART }]);
+  assert.equal(afterJson.text, `${FORMAT}\n\n${JSON_PART}`, 'JSON 뒤 맺음말은 빼요');
+  assert.deepEqual(afterJson.brief.unreadLines, [], '맺음말이 못 읽은 것 줄이 되지 않음');
+  assert.equal(takeJson(afterJson.text).json?.summary?.goal, '알레르기 표시');
+  // 마지막 표지 조각과 JSON 조각 사이의 맺음말은 빼요(마지막 표지 조각 뒤에는 JSON 조각만 이음)
+  const between = parseBriefAnswer('Done.', [{ id: 't1', kind: 'text', text: FORMAT }, { id: 't2', kind: 'text', text: 'Done, that is all.' }, { id: 't3', kind: 'text', text: JSON_PART }]);
+  assert.equal(between.text, `${FORMAT}\n\n${JSON_PART}`);
+  assert.deepEqual(between.brief.unreadLines, [], '사이의 맺음말이 못 읽은 것 줄이 되지 않음');
+  // 형식에 맞는 답은 그대로(조각을 보지 않음)
+  const direct = parseBriefAnswer(FORMAT, [{ id: 't0', kind: 'text', text: '먼저 살펴볼게요.' }]);
+  assert.deepEqual([direct.brief.ok, direct.text], [true, FORMAT]);
+  // 보조 AI 안의 글은 넣지 않음, 형식 표지가 없으면 그대로 실패
+  const sub = parseBriefAnswer(tail, [{ id: 's1', kind: 'text', text: FORMAT, parent: 'agent-1' }]);
+  assert.deepEqual([sub.brief.ok, sub.text], [false, tail]);
+  const none = parseBriefAnswer(tail, [{ id: 't1', kind: 'text', text: '### Gaps Found\n- Requirements: unknown' }]);
+  assert.deepEqual([none.brief.ok, none.text], [false, tail], '영어 제목은 표지로 읽지 않음');
+  assert.equal(parseBriefAnswer('', []).brief.ok, false);
+  // 읽기 선택(documentOnly·noLinks)도 넘겨요
+  const unread = parseBriefAnswer(tail, [{ id: 't1', kind: 'text', text: FORMAT.replace('[못 읽은 것]\n없음', '[못 읽은 것]\n- 참고 링크: 없음') }], { noLinks: true });
+  assert.equal(unread.brief.ok, true);
+  assert.doesNotMatch(unread.brief.unread, /참고 링크/);
+});
+
 test('기준 문서(현황 조사): 링크·지침(이어받을 자료)·폴더·끝난 일을 읽으라는 지시와 형식. 요구사항·빈칸이 있어야 씀', () => {
   const p = briefPrompt({ snap: snapOf(), meId: 2, extraFolders: ['/work/repo-a'] });
   assert.match(p, /^이 채널의 할 일을 정하기 전에, 지금 아는 것을 한 문서\(기준 문서\)로 정리합니다\./);
@@ -726,4 +780,79 @@ test('모델이 원문 표지를 생략한 인용도 실문서와 대조하고 �
   const brief = '[빈칸]\n- **승인 기록** | “기존 승인 기록을 보관한다.”\n- 보고서 | “월간 보고서를 작성한다.”';
   assert.deepEqual(planGrounds(brief, room).map(g => g.quote), ['기존 승인 기록을 보관한다.']);
   assert.deepEqual(planGrounds('[빈칸]\n- 보고서 | 근거를 찾지 못함', room), []);
+});
+
+test('이어 읽은 문서의 인용과 말줄임 인용을 원문 근거로 인정한다', () => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const text = '지금 복원 API는 옵션을 하나도 받지 않는다. 화면의 옵션 3개, 옵션 이력 저장, 결과 목록은 모두 신규 구현이다.';
+  const docs = [{ url: policy, text, fromTool: true, followed: true }];
+  const brief = '[빈칸]\n- 복원 옵션 | 원문: "지금 복원 API는 옵션을 하나도 받지 않는다. 화면의 옵션 3개, 옵션 이력 저장 ... 모두 신규 구현이다"';
+  const [g] = planGrounds(brief, { link: jira, aiGuide: '' }, docs);
+  assert.equal(g.sourceUrl, policy);
+  assert.equal(g.sourceTool, true);
+});
+
+test('말줄임 조각이 순서가 다르거나 다른 문서에 흩어지거나 너무 짧으면 인정하지 않는다', () => {
+  const a = { url: 'https://a.example.test', text: '첫째 조건을 지킨다. 둘째 조건을 지킨다.', fromTool: true, followed: true };
+  const b = { url: 'https://b.example.test', text: '셋째 조건을 지킨다.', fromTool: true, followed: true };
+  const room = { link: '', aiGuide: '' };
+  assert.deepEqual(planGrounds('[빈칸]\n- 순서 | 원문: "둘째 조건을 지킨다 ... 첫째 조건을 지킨다"', room, [a, b]), []);
+  assert.deepEqual(planGrounds('[빈칸]\n- 흩어짐 | 원문: "첫째 조건을 지킨다 ... 셋째 조건을 지킨다"', room, [a, b]), []);
+  assert.deepEqual(planGrounds('[빈칸]\n- 짧음 | 원문: "첫째 … 둘째"', room, [a, b]), []);
+});
+
+test('원문에 그대로 있는 말줄임표 인용은 통째로 대조해 근거로 인정한다', () => {
+  const text = '버튼을 누르면 로딩 중... 문구를 보인다.';
+  const grounds = planGrounds('[빈칸]\n- 로딩 | 원문: "버튼을 누르면 로딩 중... 문구를 보인다."', { link: '', aiGuide: text });
+  assert.equal(grounds.length, 1);
+  const doc = { url: 'https://a.example.test', text, fromTool: true, followed: true };
+  assert.equal(planGrounds('[빈칸]\n- 로딩 | 원문: "버튼을 누르면 로딩 중... 문구를 보인다."', { link: '', aiGuide: '' }, [doc])[0].sourceUrl, doc.url);
+});
+
+test('말줄임 인용의 조각이 완료·제외 조건 절에서 왔으면 새 작업 근거로 쓰지 않는다', () => {
+  const guide = '- [x] 로그인 화면 구현. 다음 작업은 결제 연동.';
+  assert.deepEqual(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현 ... 결제 연동"', { link: '', aiGuide: guide }), []);
+  const long = '- [x] 로그인 화면 구현을 마쳤다. 다음 작업은 결제 연동 화면을 만드는 것이다.';
+  assert.deepEqual(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현을 마쳤다 ... 결제 연동 화면을 만드는 것이다"', { link: '', aiGuide: long }), []);
+  const open = '로그인 화면 구현을 시작한다. 다음 작업은 결제 연동 화면을 만드는 것이다.';
+  assert.equal(planGrounds('[빈칸]\n- 로그인 | 원문: "로그인 화면 구현을 시작한다 ... 결제 연동 화면을 만드는 것이다"', { link: '', aiGuide: open }).length, 1);
+});
+
+test('말줄임 조각 사이가 원문에서 300자를 넘게 떨어져 있으면 이어 붙여 인정하지 않는다', () => {
+  const quote = '결제 모듈을 ... 화면은 삭제한다';
+  const textWithGap = gap => {
+    const fixed = ' 유지한다. '.length + ' 이전 '.length;
+    const text = '결제 모듈을 유지한다. ' + 'a'.repeat(gap - fixed) + ' 이전 화면은 삭제한다.';
+    assert.equal(text.indexOf('화면은 삭제한다') - '결제 모듈을'.length, gap);
+    return text;
+  };
+  const room = { link: '', aiGuide: '' };
+  const brief = `[빈칸]\n- 화면 정리 | 원문: "${quote}"`;
+  const doc = gap => [{ url: 'https://a.example.test', text: textWithGap(gap), fromTool: true, followed: true }];
+  assert.equal(planGrounds(brief, room, doc(300)).length, 1);
+  assert.deepEqual(planGrounds(brief, room, doc(301)), []);
+  assert.deepEqual(planGrounds(brief, room, doc(5000)), []);
+  // 앞 조각이 멀리 한 번, 뒤 조각 가까이 또 한 번 나오면 가까운 쪽으로 인정한다
+  const twice = [{ url: 'https://a.example.test', text: '결제 모듈을 먼저 본다. ' + 'a'.repeat(1000) + ' ' + textWithGap(40), fromTool: true, followed: true }];
+  assert.equal(planGrounds(brief, room, twice).length, 1);
+  assert.equal(planGrounds(brief, { link: '', aiGuide: textWithGap(301) }).length, 0);
+});
+
+test('기준 문서의 [못 읽은 것] 줄은 AI가 적은 까닭·요청할 사람을 그대로 두고, 없을 때만 원문 확인 필요를 붙인다', () => {
+  const brief = '[요구사항] 복원\n[빈칸]\n없음\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 정책 위키 | 권한 없음 — 정다인에게 요청\n- 화면 명세(기획 폴더)\n- 운영 공지 |  ';
+  assert.deepEqual(briefWaits(brief), [
+    '화면 명세 원문 | 정다인(기획)에게 공유 요청',
+    '정책 위키 | 권한 없음 — 정다인에게 요청',
+    '화면 명세(기획 폴더) | 원문 확인이 필요해요.',
+    '운영 공지 | 원문 확인이 필요해요.',
+  ]);
+  assert.deepEqual(briefWaits('[요구사항] 복원\n[빈칸]\n없음\n[외부 대기]\n없음\n[못 읽은 것]\n없음'), []);
+});
+
+test('sim ROOM_TEST_FLOW_FAST: advanceCheck passes firstMs through (the first-stage wait right after the channel is made)', () => {
+  const on = MEMBERS.filter((m) => m.userId !== 4).map((m) => ({ ...m, online: !m.disabled, flowApp: true }));
+  const snap = { ...snapOf({ stage: 's1', createdAt: new Date(T0).toISOString() }, [], [pass(1, { stageId: 's1', createdAt: new Date(T0 + 10e3).toISOString() })]), members: on };
+  const now = T0 + 30e3;
+  assert.deepEqual([advanceCheck({ snap, meId: 1, now }).ask, advanceCheck({ snap, meId: 1, now }).until], [false, T0 + 2 * 60e3], 'default: 2 minutes');
+  assert.equal(advanceCheck({ snap, meId: 1, now, firstMs: 15e3 }).ask, true, 'short first-stage wait');
 });

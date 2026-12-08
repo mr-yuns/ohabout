@@ -5,6 +5,7 @@ import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { connectedInCheck, pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotMemoryEditor from '../components/BotMemory.jsx';
+import MyStyleSettings from '../components/MyStyleSettings.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
 import { botOthersOf } from '../../core/settings.mjs';
 import { cleanLanguage, LOCALES } from '../../core/i18n/locale.mjs';
@@ -830,6 +831,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
                 )}
         </>
       )}
+      <MyStyleSettings onToast={onToast} />
     </>
   );
 }

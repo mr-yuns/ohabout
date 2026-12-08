@@ -291,7 +291,10 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   assert.match(setup, /<AiRows ai=\{ai\} check=\{check\} checking=\{checking\} saving=\{saving\} busyReason=\{busyReason\} blocked=\{archived \? archivedNote\(\) : ''\}/);
   // 말씨 기준(docs/glossary.md): '안 씀' → '사용 안 함'
   assert.match(setup, /disabled=\{saving \|\| archived \|\| \(usesAi && !!busyReason\)\} onClick=\{\(\) => pickAi\('none'\)\}>사용 안 함<\/MenuItem>/);
-  assert.match(panel, /\{me && <AiSwitch snap=\{snap\} local=\{local\} busyReason=\{switchBlock\} openNonce=\{setupOpen\}/);
+  // 채팅방 봇의 선택 창은 채널 머리글의 내 봇 칩(BotChip.jsx)이 열고, 작업 공간 패널에는 봇 칩이 없음(작업 공간 플랫폼·모델만)
+  const chip = readFileSync(new URL('../src/components/BotChip.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(panel, /AiSwitch|AiSetupMenu|openNonce/);
+  assert.match(chip, /<AiSetupMenu anchor=\{menu\} snap=\{snap\} local=\{local\} prefs=\{prefs\} features=\{features\} busyReason=\{busyReason\}/);
   // ‘내 역할과 AI’ 창으로 보내는 링크는 없음(역할·폴더·스위치도 이 창 안에서)
   assert.doesNotMatch(panel + setup, /‘내 역할과 AI’에서|onOpenJoin/);
   for (const part of ['<Head label="내 역할"', '<Head label="참고 폴더"', '<Head label="추가 폴더"', '남의 질문·판정에 내 AI 바로 쓰기', '공유하기 전에 내가 확인', '기본값 따르기']) assert.ok(setup.includes(part), part);
@@ -307,7 +310,8 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   assert.doesNotMatch(app + dialogs, /JoinDialog|BrowseDialog|들어가기<\/button>/);
   assert.equal((app + dialogs + panel + setup).match(/\/join`/g), null, 'join 요청은 saveMine 한 곳에서만');
   // 구성원의 설정 변경 경로(방 메뉴의 ‘내 역할과 AI’·진행 줄의 바로 가기·폴더 안내)는 창을 띄우지 않고 내 AI 창의 선택 창을 펼침
-  assert.match(app, /if \(type === 'join'\) \{\n\s*if \(!snapRef\.current\?\.me\) return;\n\s*showAiPane\(\);\n\s*setAiSetup\(Date\.now\(\)\);\n\s*return;/);
+  assert.match(app, /if \(type === 'join'\) \{\n\s*if \(!snapRef\.current\?\.me\) return;\n\s*setAiSetup\(Date\.now\(\)\);[^\n]*\n\s*return;/);
+  assert.match(app, /<BotChip snap=\{snap\} local=\{local\?\.roomId === snap\.room\.id \? local : null\} prefs=\{prefs\} features=\{user\.features\} compact=\{compact\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
   assert.equal((app.match(/setOverlay\(\{ type: 'join' \}\)|type: kind === 'guide' \? 'roomSettings' : 'join'/g) || []).length, 0);
 });
 

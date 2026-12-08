@@ -59,7 +59,7 @@ export default function AgentLimits() {
                   <p key={`${l.label}:${i}`} className={`ctx-menu-line limit${LEVEL_CLASS[limitLevel(l.used, data.warnAt)]}`} title={t('ai.chat.limitUsed', { label: limitName(l), used: l.used, refill: l.resetsAt ? t('ai.chat.refills', { when: whenText(l.resetsAt) }) : '' })}>
                     <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{limitName(l)} {l.used}%
                   </p>
-                )) : <p className="ctx-menu-line hint">{t(limitStateKey(p, true))}</p>}
+                )) : <p className="ctx-menu-line hint">{t(limitStateKey(p))}</p>}
               </div>
             ))}
           </div>

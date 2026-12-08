@@ -357,6 +357,15 @@ try {
     await call('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
   };
   const has = (selector) => until(async () => (await read(`!!document.querySelector(${css(selector)})?.getBoundingClientRect().width`)) === true, selector);
+  // 대표 회사 관리자 견본 계정은 처음에 회사 기본 워크스페이스를 정하라는 안내 화면(data-org-home-gate, 닫는 길 없음)이 탭 막대를 덮어요.
+  // 안내 화면이 뜬 동안만 견본 팀 공간을 고르고 저장해 닫습니다(앱이 직접 목록을 새로 읽어요). 안 떠 있으면 아무것도 안 해요.
+  const orgHome = async () => {
+    const gate = '[data-org-home-gate]';
+    if (!(await read(`!!document.querySelector(${css(gate)})`))) return;
+    if (await read(`!!document.querySelector(${css(gate + ' input[name="org-home-gate"]')})`)) await read(`(() => { const radios = [...document.querySelectorAll(${css(gate + ' input[name="org-home-gate"]')})]; const team = radios.find((r) => (r.closest('label')?.innerText || '').includes('가나다')); if (team) team.click(); })()`);
+    await tap(`document.querySelector(${css(gate + ' button[type=submit]')})`, '회사 기본 워크스페이스 저장');
+    await until(async () => (await read(`!document.querySelector(${css(gate)})`)) === true, '회사 기본 워크스페이스 안내 화면 닫힘');
+  };
   // 쌓인 화면을 뒤로 가기로 모두 닫고 홈 탭으로 돌아옵니다(장면마다 같은 자리에서 시작).
   const home = async () => {
     const visible = (selector) => `[...document.querySelectorAll(${css(selector)})].filter((el) => el.getBoundingClientRect().width)`;
@@ -433,6 +442,8 @@ const steps = async (list) => {
   if (!opt.auth) {
   await steps([{ fill: ['input[type=email]', world.me.email] }, { fill: ['input[type=password]', password] }, { click: '로그인', scope: 'form button' }]);
   await has('.tabbar');
+  // 견본의 첫 계정은 대표 회사 관리자라, 회사 기본 워크스페이스를 정하기 전에는 앱 위에 닫을 수 없는 안내 화면(data-org-home-gate)이 탭 막대를 덮어요. 견본 팀 공간을 기본으로 정해 둡니다(orgHome).
+  if (world) await orgHome();
   const seeded = await read(SEED);
   if (opt.env === 'FAKE_MAC=1') console.log('가짜 Mac:', await read(FAKE_MAC));
   console.log('화면 자료:', JSON.stringify(seeded));

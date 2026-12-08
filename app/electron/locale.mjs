@@ -3,8 +3,9 @@
 import { setLocale, getLocale } from '../core/i18n/index.mjs';
 import { cleanLanguage, resolveLocale } from '../core/i18n/locale.mjs';
 
-/** 자동일 때 보는 기기 정보: 선호 언어 목록과 지역 */
-export function systemLocaleInput(app) {
+/** 자동일 때 보는 기기 정보: 선호 언어 목록과 지역. systemLang(개발 전용 시뮬레이터 훅)이 있으면 그 언어를 기기 언어로 씁니다. */
+export function systemLocaleInput(app, systemLang = '') {
+  if (systemLang) return { languages: [systemLang], region: '' };
   return { languages: app.getPreferredSystemLanguages(), region: app.getLocaleCountryCode() };
 }
 
@@ -13,9 +14,9 @@ export function systemLocaleInput(app) {
  * onChange: 메뉴를 다시 만드는 등 바뀐 뒤에 할 일. windows: 열린 창 목록을 주는 함수(없으면 알릴 창이 없음).
  * @returns {string} 지금 실제 언어(등록된 언어 팩 코드)
  */
-export function applyLocale({ setting, app, onChange = () => {}, windows = () => [] }) {
+export function applyLocale({ setting, app, systemLang = '', onChange = () => {}, windows = () => [] }) {
   const before = getLocale();
-  const next = resolveLocale({ setting: cleanLanguage(setting), ...systemLocaleInput(app) });
+  const next = resolveLocale({ setting: cleanLanguage(setting), ...systemLocaleInput(app, systemLang) });
   setLocale(next);
   if (next !== before) {
     onChange(next);

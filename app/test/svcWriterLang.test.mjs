@@ -2,13 +2,15 @@
 // 웹훅 그대로 올리기 카드(hookPresets toMessage·rawCard), Gmail·Calendar 곳 이름표, 진행 카드의 칩·걸린 시간·덧붙임 글.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createI18n, getLocale, koT, setLocale } from '../core/i18n/index.mjs';
+import { createI18n, getLocale, koT, setLocale, t } from '../core/i18n/index.mjs';
 import { cleanL10n, l10nMatches } from '../core/l10n.mjs';
 import { toMessage } from '../core/hookPresets/events.mjs';
 import { gmailEventText } from '../core/hookPresets/google.mjs';
 import { rawCard } from '../electron/serviceBots/policy.mjs';
 import { chips, noteText, took } from '../electron/serviceBots/post.mjs';
 import { cardOf } from '../src/lib/serviceBots.js';
+import { runLogSteps } from '../core/serviceBotText.mjs';
+import en from '../core/i18n/en/agents.mjs';
 
 const original = getLocale();
 after(() => setLocale(original));
@@ -74,4 +76,51 @@ test('en 으로 잠근 진행 카드: ko 화면은 번역 칸으로 다시 그�
   assert.equal(as('ko', () => cardOf(n.text, {}, n.l10n).text), '제안 2개를 남겼어요.');
   assert.ok(l10nMatches(cleanL10n(n.l10n), n.text));
   assert.equal(l10nMatches(cleanL10n(n.l10n), 'Forged'), false);
+});
+
+test('진행 줄: 진행 키는 코드로 잠가 보는 사람 언어로 그려요(D-16), 키 없는 글은 그대로', async () => {
+  const { progressStep } = await import('../electron/serviceBots/runner.mjs');
+  const { cardNote } = await import('../electron/serviceBots/post.mjs');
+  const code = as('en', () => progressStep('Writing the answer', { key: 'agents.progress.writing', params: {}, kind: 'status' }));
+  assert.equal(code, '@pg:writing:');
+  const mcp = as('ko', () => progressStep('x', { key: 'agents.progress.mcpTool', params: { server: 'my:srv' }, kind: 'tool' }));
+  assert.equal(mcp, '@pg:mcpTool:my%3Asrv');
+  assert.equal(progressStep('옛 글', { key: null, params: {} }), '옛 글');
+  assert.equal(progressStep('plain text'), 'plain text');
+  // 영어로 쓴 카드를 한국어로 보면 한국어, 쓴 쪽은 영어
+  const n = as('en', () => cardNote({ state: 'running', step: mcp, steps: [code] }));
+  assert.match(n.text, /Using the my:srv tool/);
+  assert.doesNotMatch(n.text, HANGUL);
+  assert.ok(l10nMatches(cleanL10n(n.l10n), n.text));
+  const view = as('ko', () => cardOf(n.text, { state: 'running' }, n.l10n));
+  assert.equal(view.state, 'running');
+  assert.match(view.step, /my:srv 도구를 쓰고 있어요/);
+  assert.match(view.steps[0], /답을 쓰고 있어요/);
+  // 알 수 없는 이름은 빈 줄이 아니라 일반 진행 줄('일하는 중'·'Working')
+  assert.equal(as('en', () => t('notes.svc.step', { step: '@pg:nope:' })), 'Working');
+  assert.equal(koT('notes.svc.step', { step: '@pg:nope:' }), '일하는 중');
+  assert.deepEqual(runLogSteps(['@pg:nope:', '@pg:writing:'], koT), ['일하는 중', '답을 쓰고 있어요']);
+  // 모든 agents.progress 키가 두 사전에서 @pg 로 같은 글을 줘요(손복사 없이 사전에서 만듦)
+  for (const lang of ['en', 'ko']) {
+    const tr = createI18n(lang).t;
+    for (const k of Object.keys(en.progress)) assert.equal(tr('notes.svc.step', { step: `@pg:${k}:${encodeURIComponent('x:y')}` }), tr(`agents.progress.${k}`, { server: 'x:y', name: 'x:y' }), `${lang} ${k}`);
+  }
+  // 짝 글자(이모지)가 40자 경계에 걸려도 던지지 않아요
+  const emoji = progressStep('x', { key: 'agents.progress.usingTool', params: { name: `${'a'.repeat(39)}😀tail` } });
+  assert.match(emoji, /^@pg:usingTool:a{39}%F0%9F%98%80$/);
+});
+
+test('번역 칸이 있는 영어 카드는 글자 말풍선이 아니라 카드로 그려요(D-18)', async () => {
+  const { cardNote } = await import('../electron/serviceBots/post.mjs');
+  const n = as('en', () => cardNote({ state: 'running', step: '@work', steps: ['@prepare'] }));
+  assert.doesNotMatch(n.text, HANGUL);
+  for (const lang of ['en', 'ko']) {
+    const v = as(lang, () => cardOf(n.text, { state: 'running' }, n.l10n));
+    assert.equal(v.state, 'running', lang);
+    assert.ok(v.step, lang);
+  }
+  // 번역 칸이 떨어지면(실행 상태도 없을 때) 영어 글은 한국어 표지를 못 읽으므로 안전하게 글자 말풍선
+  const lost = as('en', () => cardOf(n.text, null, null));
+  assert.equal(lost.state, 'plain');
+  assert.equal(lost.text, n.text);
 });

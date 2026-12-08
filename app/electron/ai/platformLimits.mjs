@@ -55,7 +55,7 @@ export function agyLimits(out) {
  * CLI 를 실행해 표준 출력을 JSON 으로 읽어요. 실패·시간 초과·JSON 이 아니면 null(던지지 않음).
  * 빈 임시 폴더에서 띄우고(CLI 가 남기는 파일이 다른 곳에 섞이지 않게, 끝나면 지움), 프로세스 묶음으로 띄워 앱이 꺼질 때·시간 초과 때 손자 프로세스까지 끝내요(procs.mjs track).
  */
-export function runJson(bin, args, { env, timeout = LIMIT_READ_TIMEOUT_MS, spawn = nodeSpawn, name = 'limits' } = {}) {
+export function runJson(bin, args, { env, timeout = LIMIT_READ_TIMEOUT_MS, spawn = nodeSpawn, name = 'limits', kill = process.kill.bind(process) } = {}) {
   return new Promise((resolve) => {
     let cwd = '';
     let child;
@@ -75,11 +75,11 @@ export function runJson(bin, args, { env, timeout = LIMIT_READ_TIMEOUT_MS, spawn
     let out = '';
     child.stdout?.setEncoding?.('utf8');
     child.stdout?.on('data', (d) => { out += d; if (out.length > OUT_MAX) { stop(); finish(null); } });
-    const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} } };
+    const stop = () => { try { kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} } };
     timer = setTimeout(() => { stop(); finish(null); }, timeout);
     child.on('error', () => finish(null));
     child.on('close', (code) => {
-      try { process.kill(-child.pid, 'SIGTERM'); } catch {} // 남은 손자 프로세스 정리
+      try { kill(-child.pid, 'SIGTERM'); } catch {} // 남은 손자 프로세스 정리
       if (code !== 0) return finish(null);
       try { finish(JSON.parse(out)); } catch { finish(null); }
     });

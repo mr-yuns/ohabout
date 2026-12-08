@@ -118,6 +118,9 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const [due, setDue] = useState(() => first.current?.due || ''); // 판정 기한: 없음(빈 값), today, tomorrow, 또는 날짜(YYYY-MM-DD)
   const [needsDecision, setNeedsDecision] = useState(() => !!first.current?.needsDecision);
   const [decisionKind, setDecisionKind] = useState(() => first.current?.decisionKind || 'tech');
+  // 선택지로 묻기(협의 요청): 켜면 판정 필요가 켜지고 받는 사람은 한 명으로 제한돼요. 선택지는 2~3개(안 내용·영향).
+  const [askOptions, setAskOptions] = useState(false);
+  const [optionRows, setOptionRows] = useState(() => [{ text: '', impact: '' }, { text: '', impact: '' }]);
   const [quotes, setQuotes] = useState(() => first.current?.quotes || []); // 질문에 붙일 고른 글(질문 모드에서만)
   const [reply, setReply] = useState(() => loadReplyTarget(draftKey) || first.current?.replyTo || null);
   const [recovered, setRecovered] = useState(() => withSeq(readRecovered(loadDraft(recoveredQueueKey(draftKey)))));
@@ -411,6 +414,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     setNeedsDecision(false);
     setDue('');
     setDecisionKind('tech');
+    setAskOptions(false);
+    setOptionRows([{ text: '', impact: '' }, { text: '', impact: '' }]);
     setDueError('');
     setAnchor(null);
     if (quotes.length) setDroppedQuotes(quotes);
@@ -633,6 +638,10 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     const aiMentions = aiResolved.ids;
     const mentions = resolveMentions(aiResolved.question, picked.current, others);
     const mentionAll = hasMentionAll(aiResolved.question) && !dm && others.some((m) => !m.disabled); // 서버가 전원에게 알립니다(사람 번호를 풀어 보내지 않음).
+    // 선택지로 묻기: 받는 사람은 한 명, 안은 2개 이상(내용이 빈 안은 보내지 않음).
+    const consultOptions = asking && askOptions ? optionRows.map((o) => ({ text: o.text.replace(/\s+/g, ' ').trim(), impact: o.impact.replace(/\s+/g, ' ').trim() })).filter((o) => o.text) : null;
+    if (consultOptions && many) { stop(t('flow.consult.askOptionsOne')); return; }
+    if (consultOptions && consultOptions.length < 2) { stop(t('flow.consult.askOptionsNeed')); return; }
     const retryQuestion = asking && !!questionClientId.current;
     const payload = asking
       ? {
@@ -643,6 +652,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         meta: { needsDecision, decisionKind, ...(needsDecision && dueFromChoice(due) ? { dueAt: dueFromChoice(due) } : {}), ...(mentionAll ? { mentionAll: true } : {}) },
         // 고른 글은 질문 본문과 함께 잠가 보냅니다(content.mjs). 서버로는 평문이 나가지 않습니다.
         ...(quotes.length ? { quotes } : {}),
+        // 선택지로 묻기: 안 내용·영향은 질문 본문과 함께 잠가 보냅니다(core/content.mjs). 무엇이 문제인지는 질문 글을 한 줄로 줄여 써요.
+        ...(consultOptions ? { consult: { issue: wireBody.replace(/\s+/g, ' ').slice(0, 300), why: '', options: consultOptions, quotes: [], stageId: '' } } : {}),
       }
       : { kind: 'chat', body: wireBody, mentions, files: files.map((f) => f.id), ...(threadMode && alsoChannel ? { alsoChannel: true } : {}),
         ...(threadMode ? directReplyBasis(threadRoot, user.id) : reply?.basis),
@@ -683,6 +694,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         setNeedsDecision(false);
         setDue('');
         setDecisionKind('tech');
+        setAskOptions(false);
+        setOptionRows([{ text: '', impact: '' }, { text: '', impact: '' }]);
         setQuotes([]);
         setReply(null);
         saveReplyTarget(draftKey, null);
@@ -879,6 +892,10 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
                 <Toggle checked={needsDecision} onChange={setNeedsDecision} label={t('composer.needsDecision')} />
                 <span>{t('composer.needsDecision')}</span>
               </label>
+              <label className="bar-check" title={t('flow.consult.askOptionsHint')}>
+                <Toggle checked={askOptions} onChange={(on) => { setAskOptions(on); if (on) { setNeedsDecision(true); setTargets((cur) => cur.slice(0, 1)); } }} label={t('flow.consult.askOptions')} />
+                <span>{t('flow.consult.askOptions')}</span>
+              </label>
               {/* 판정 필요를 켜면 나오는 묶음(종류·기한): 자리가 모자라면 둘이 함께 다음 줄로 갑니다. */}
               {needsDecision && (
                 <div className="bar-group">
@@ -902,6 +919,19 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
               )}
             </div>
             <button className="bar-close" aria-label={t('composer.cancelAsk')} title={t('composer.cancelAskTip')} onClick={cancelAsking}><Icon.Close size={14} /></button>
+          </div>
+        )}
+        {asking && askOptions && (
+          <div className="composer-options" role="group" aria-label={t('flow.consult.askOptions')}>
+            <p className="hint">{t('flow.consult.askOptionsHint')}</p>
+            {optionRows.map((o, i) => (
+              <div key={i} className="composer-option-row">
+                <input className="share-input" value={o.text} maxLength={200} placeholder={t('flow.consult.optionText', { label: 'ABC'[i] })} aria-label={t('flow.consult.optionText', { label: 'ABC'[i] })} onChange={(e) => setOptionRows((cur) => cur.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />
+                <input className="share-input" value={o.impact} maxLength={200} placeholder={t('flow.consult.optionImpact', { label: 'ABC'[i] })} aria-label={t('flow.consult.optionImpact', { label: 'ABC'[i] })} onChange={(e) => setOptionRows((cur) => cur.map((x, j) => (j === i ? { ...x, impact: e.target.value } : x)))} />
+                {optionRows.length > 2 && <button type="button" className="icon-btn" aria-label={t('flow.consult.removeOption')} title={t('flow.consult.removeOption')} onClick={() => setOptionRows((cur) => cur.filter((_, j) => j !== i))}><Icon.Close size={14} /></button>}
+              </div>
+            ))}
+            {optionRows.length < 3 && <button type="button" className="btn text sm" onClick={() => setOptionRows((cur) => [...cur, { text: '', impact: '' }])}>{t('flow.consult.addOption')}</button>}
           </div>
         )}
         {asking && quotes.length > 0 && (

@@ -80,6 +80,7 @@ test('held lines and return-reason notes: stored in the writer language; English
     assert.equal(heldLineText(held[0]), ko('notes.local.flow.heldCredential'));
     assert.equal(heldLineText(`Login | ${en('notes.local.flowRun.heldDecision')}`), `Login | ${ko('notes.local.flowRun.heldDecision')}`);
     assert.equal(heldLineText(`Login | ${en('notes.local.flowRun.heldEnv')}`), `Login | ${ko('notes.local.flowRun.heldEnv')}`);
+    assert.equal(heldLineText(`Login | ${en('notes.local.flowRun.heldUnread')}`), `Login | ${ko('notes.local.flowRun.heldUnread')}`);
     // ko writer: byte-identical to before
     assert.deepEqual(parsePlan(PLAN_HELD).held, [koT('notes.local.flow.heldCredential')]);
     // old Korean lines on an English screen

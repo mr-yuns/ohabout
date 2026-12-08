@@ -7,8 +7,9 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import * as e2ee from '../core/e2ee.mjs';
-import { liveLines, memoryKey, MEMORY_LINES_MAX } from '../core/botMemoryMerge.mjs';
-import { sealAtRest } from '../core/sealed.mjs';
+import { addLines, emptyMemory, liveLines, memoryKey, MEMORY_LINES_MAX } from '../core/botMemoryMerge.mjs';
+import { BotMemoryStore } from '../core/botMemoryStore.mjs';
+import { openAtRest, sealAtRest } from '../core/sealed.mjs';
 import { BotMemory } from '../electron/botMemory.mjs';
 
 const pair = e2ee.generateKeyPair();
@@ -161,4 +162,74 @@ test('주인이 고치고 지우기, 200줄 상한(오래된 봇 줄부터 뺌),
   doc = (await m.edit(7, { op: 'remove', id })).doc;
   assert.ok(!liveLines(doc).some((l) => l.id === id));
   assert.deepEqual((await m.rooms()).map((x) => x.roomId), [7]);
+});
+
+// Account switch A→B on the shared core store (core/botMemoryStore.mjs, Mac and phone): the request session decides whose row it touches,
+// and the device copy is per account, like the real app.
+function accountServer() {
+  const s = { who: null, rows: new Map(), calls: [], writes: [], changes: [], hold: null };
+  s.api = async (method, path, body) => {
+    const user = s.who.userId;
+    const key = path.split('/').pop();
+    s.calls.push(`${user} ${method}`);
+    const seen = s.rows.get(`${user}:${key}`) || { rev: 0, body: null };
+    if (s.hold === method) { s.hold = null; await new Promise((r) => { s.release = r; }); }
+    if (method === 'GET') return { key, ...seen };
+    const row = s.rows.get(`${user}:${key}`) || { rev: 0, body: null };
+    if (body.baseRev !== row.rev) throw Object.assign(new Error('stale'), { code: 'stale', detail: { key, ...row } });
+    s.rows.set(`${user}:${key}`, { rev: body.baseRev + 1, body: body.body });
+    return { key, rev: body.baseRev + 1, updatedAt: 't' };
+  };
+  s.store = () => new BotMemoryStore({
+    api: s.api, me: () => s.who,
+    storage: { read: () => null, write: (roomId, data) => s.writes.push(`${s.who.userId}:${roomId}`) },
+    onChange: (roomId, doc) => s.changes.push(liveLines(doc).map((l) => l.text)),
+  });
+  return s;
+}
+const memDoc = (texts) => addLines(emptyMemory(12), texts.map((text) => ({ text })), { by: 'owner', now: 1 }).doc;
+const pairB = e2ee.generateKeyPair();
+const userB = { userId: 9, publicKey: pairB.publicKey, privateKey: pairB.privateKey };
+
+test('account switch: a load that started for A and lands after reset() writes nothing of A into B (memory, device copy, screen)', async () => {
+  const s = accountServer();
+  s.who = me;
+  s.rows.set(`${me.userId}:${memoryKey(12)}`, { rev: 1, body: sealAtRest(memDoc(['A secret']), me, { key: memoryKey(12), rev: 1 }) });
+  const m = s.store();
+  s.hold = 'GET';
+  const p = m.load(12);
+  await new Promise((r) => setTimeout(r, 10));
+  m.reset();
+  s.who = userB;
+  s.release();
+  const r = await p;
+  assert.deepEqual(s.writes, [], 'no device copy written for B');
+  assert.deepEqual(s.changes, [], 'B screen not told about A memory');
+  assert.deepEqual(m.cached(12), [], 'B in-memory copy is empty');
+  assert.equal(r.stale, true);
+});
+
+test('account switch: a save of A that comes back 409 after reset() is not merged and re-sent under B', async () => {
+  const s = accountServer();
+  s.who = me;
+  const keyB = `${userB.userId}:${memoryKey(12)}`;
+  s.rows.set(keyB, { rev: 1, body: sealAtRest(memDoc(['B own']), userB, { key: memoryKey(12), rev: 1 }) });
+  const m = s.store();
+  s.hold = 'PUT';
+  const p = m.edit(12, { op: 'add', text: 'A secret' });
+  await new Promise((r) => setTimeout(r, 20));
+  // another device of A wrote meanwhile, so A's PUT comes back 409
+  s.rows.set(`${me.userId}:${memoryKey(12)}`, { rev: 1, body: sealAtRest(memDoc(['A other']), me, { key: memoryKey(12), rev: 1 }) });
+  const w = s.writes.length;
+  const c = s.changes.length;
+  m.reset();
+  s.who = userB;
+  s.release();
+  const r = await p;
+  assert.deepEqual(s.calls.filter((x) => x.startsWith(`${userB.userId} `)), [], 'nothing fetched or sent under B');
+  assert.equal(s.writes.length, w, 'no device copy written for B');
+  assert.equal(s.changes.length, c, 'B screen not told');
+  assert.deepEqual(liveLines(openAtRest(s.rows.get(keyB).body, userB, { key: memoryKey(12), rev: 1 })).map((l) => l.text), ['B own']);
+  assert.deepEqual(m.cached(12), []);
+  assert.equal(r.stale, true);
 });

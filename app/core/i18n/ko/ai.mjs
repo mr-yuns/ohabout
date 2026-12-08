@@ -322,6 +322,7 @@ export default {
     roleFailed: '내 역할을 저장하지 못했어요. {reason}',
     sameFolder: '참고 폴더와 같은 폴더예요.',
     platformOf: (p) => `${p.where} 봇 플랫폼`,
+    followed: (p) => `${p.where} 봇이 기본 플랫폼(${p.name})을 따라요.`,
     none: '사용 안 함',
     byMe: '내가 직접 답해요',
     myRole: '내 역할',

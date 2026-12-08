@@ -19,9 +19,10 @@ import { plainHttp, serverAddress } from './serverAddress.mjs';
 import { passwordMinOf } from './passwordRule.mjs';
 import { inviteTokenFromUrl, pendingInvite } from '../core/inviteLinks.mjs';
 import { svcRunFromUrl } from '../core/serviceBotText.mjs';
+import { QUOTE_MAX } from '../core/quotes.mjs';
 import { rememberServerId, scopeBaseFor, validServerId } from './serverScope.mjs';
 import { Orchestrator } from './orchestrator.mjs';
-import { claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, claudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
+import { claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, followedClaudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
 import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
 import { DEST_LABEL, parseRuleAnswer } from './ai/permissionRules.mjs';
 import { elicitFields, elicitContent } from './ai/elicit.mjs';
@@ -45,7 +46,7 @@ import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
 import { basename, extname } from 'node:path';
-import { configure as configureLogs, setScope, readLog, clearLog, keptOnClear, dropLog, setTrimHandler, wipeLogs, setProblemHandler as setAiLogProblem, flushLogs, sealLocal, openLocal } from './privateLog.mjs';
+import { configure as configureLogs, setScope, readLog, clearLog, keptOnClear, dropLog, setTrimHandler, wipeLogs, setProblemHandler as setAiLogProblem, flushLogs, sealLocal, openLocal, scopeDir } from './privateLog.mjs';
 import { Workspaces } from './workspace.mjs';
 import { WorkspaceMemory } from './workspaceMemory.mjs';
 import { WorkspaceSync } from './workspaceSync.mjs';
@@ -84,6 +85,7 @@ import { IsolationStatus, publicRows } from './isolationStatus.mjs';
 import { isolationSupported, onIsolationNotice, sweepIsolation } from './ai/isolation.mjs';
 import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { AcpPool } from './ai/acp.mjs';
+import { readSimHooks, setTestIsolation, testDocumentReader, FLOW_FAST, SIM_ISOLATION_LOG } from './simHooks.mjs';
 import { createScanner as programStatusScanner, nextStatus as nextProgramStatus, statusPhase, QUERY_REPLY as PROGRAM_STATUS_REPLY } from './programStatus.mjs';
 import { AgentChats } from './agentChats.mjs';
 import { TaskWorktrees } from './taskWorktree.mjs';
@@ -115,6 +117,7 @@ import { assistNote, startAskRun } from './askRun.mjs';
 import { createAskSession, joinedRoomsOf } from './askTools.mjs';
 import { askNoticeKey } from '../core/appActions.mjs';
 import { BotMemory } from './botMemory.mjs';
+import { MyStyle, routeSealed } from './myStyle.mjs';
 import { liveLines } from '../core/botMemoryMerge.mjs';
 import { shelf } from './roomShelf.mjs';
 import { ChatStore } from './chatStore.mjs';
@@ -179,6 +182,12 @@ process.on('unhandledRejection', (e) => appLog.error('main', '처리하지 못�
 // 확인·개발용 환경 변수(ROOM_USER_DATA, VITE_DEV_URL, ROOM_SNAPSHOT, ROOM_RESUME_DRY, ROOM_TEST_*)는 개발 실행에서만 읽습니다.
 // 설치본에서는 같은 계정의 다른 프로그램이 환경 변수로 데이터 폴더나 화면 주소를 바꿔 끼울 수 없습니다.
 const devEnv = (name) => (app.isPackaged ? '' : process.env[name] || '');
+// Dev-only flow simulator hooks (scripts/sim, simHooks.mjs: ROOM_TEST_AI_ISOLATE, ROOM_TEST_READ_DOCS, ROOM_TEST_FLOW_FAST). Same rule as devEnv:
+// a packaged app ignores them all. The Claude and Codex runners read the isolation set here (setTestIsolation); acpPool gets it as an option.
+// Any sim hook turns macOS notifications off (notifySupported).
+const simHooks = readSimHooks({ packaged: app.isPackaged, env: process.env });
+setTestIsolation(simHooks.isolate);
+const notifySupported = () => !simHooks.quiet && Notification.isSupported();
 // 데이터 폴더는 ~/Library/Application Support/ohabout 입니다(예전 이름의 폴더는 읽지 않음, dataDir.mjs).
 // 설정을 읽거나 창을 열기 전에, 다른 무엇보다 먼저 합니다. 단일 실행 잠금(아래)은 잠금 파일이 이 폴더에 생기므로 옮긴 뒤에 겁니다.
 // 옮기지 못하면 빈 폴더로 시작하지 않고 알린 뒤 끝냅니다(빈 새 폴더가 생기면 다음부터 옛 자료를 찾지 않게 되므로).
@@ -197,7 +206,7 @@ if (devEnv('ROOM_USER_DATA')) {
     app.setPath('userData', prepareDataDir(app.getPath('appData'), { oldAppRunning }).path);
   } catch (e) {
     try { appLog.configure({ dir: join(app.getPath('appData'), DATA_DIR_NAME, 'logs') }); appLog.error('boot', '데이터 폴더를 준비하지 못했어요', e); } catch {} // hangul-ok: log
-    try { setLocale(resolveLocale({ setting: 'auto', ...systemLocaleInput(app) })); } catch {} // 설정을 읽기 전이라 기기 언어로
+    try { setLocale(resolveLocale({ setting: 'auto', ...systemLocaleInput(app, simHooks.systemLang) })); } catch {} // 설정을 읽기 전이라 기기 언어로
     dialog.showErrorBox(t('desktop.dialog.startFailTitle'), sentenceLines(`${e?.message || e}\n${t('desktop.dialog.startFailHint')}`));
     process.exit(1); // 여기서 바로 끝냅니다(아래 코드가 빈 새 폴더를 만들지 않게).
   }
@@ -206,6 +215,7 @@ if (devEnv('ROOM_USER_DATA')) {
 app.setPath('sessionData', app.getPath('userData'));
 // 앱 기록: 데이터 폴더의 logs/main.log (appLog.mjs). 대화 내용·열쇠·토큰은 남기지 않습니다.
 appLog.configure({ dir: join(app.getPath('userData'), 'logs') });
+if (simHooks.isolate) appLog.info('sim', SIM_ISOLATION_LOG); // dev-only marker the sim harness checks before plan/work stages
 // 두 번 실행 막기: 같은 데이터 폴더로 ohabout이 이미 떠 있으면(터미널·open -n·다른 곳의 앱 사본) 이 실행은 그 창을 앞으로 가져오고 바로 끝냅니다.
 // 두 앱이 대화 보관소·내 AI 기록·설정을 함께 쓰면 기록이 깨집니다. 잠금은 데이터 폴더에 생기므로 폴더를 옮긴(정한) 뒤에, 그리고 그 폴더의
 // 무엇(남은 AI 프로세스 정리, 설정 다듬기)도 건드리기 전에 겁니다. 개발 실행에서 ROOM_USER_DATA 를 다르게 주면 폴더가 달라 따로 뜹니다.
@@ -545,7 +555,7 @@ function waitForApproval(item, req, title, body) {
     if (!win || win.isDestroyed()) showPrimaryWindow();
     sendApproval(item, true);
     // 승인 요청은 답할 때까지 그 차례가 멈춰 있으므로 알림 받는 시간 밖이어도 알립니다(알림 끄기·방해 금지만 따름, notifyRules.mjs osNotifyAllowed).
-    if ((!win || !win.isFocused()) && Notification.isSupported() && !osNotifyOff({ approval: true })) {
+    if ((!win || !win.isFocused()) && notifySupported() && !osNotifyOff({ approval: true })) {
       const n = new Notification({ title, body });
       n.on('click', () => openApprovalRequest(item));
       n.show();
@@ -854,7 +864,7 @@ function fireReminders() {
   if (due.length) {
     const view = reminderView();
     send('reminders:changed', view);
-    if (Notification.isSupported() && !osNotifyOff()) {
+    if (notifySupported() && !osNotifyOff()) {
       // 한꺼번에 여럿이면(잠자기에서 깸 등) 알림을 쏟지 않고 하나로 묶습니다.
       const first = view.find((r) => r.roomId === due[0].roomId && r.messageId === due[0].messageId) || due[0];
       const n = new Notification(due.length > 1
@@ -936,6 +946,7 @@ async function sendScheduled(item, scopeId) {
 }
 const secureConn = {
   api: (method, path, body) => content.request(method, path, body),
+  openRoom: (room) => content.openRoom(room), // opens a 409 detail (the shared response opener does not open error bodies)
   send: (payload) => conn.send(payload),
   get connected() { return conn.connected; },
   download: async (path) => {
@@ -983,6 +994,7 @@ const acpPool = new AcpPool({
   // 다음에 세션을 열면 지워요. 바뀌었을 때만 AI 상태를 다시 알려요.
   onAuth: (agent, ok) => { if (acpLoginNeeded.has(agent) === !ok) return; if (ok) acpLoginNeeded.delete(agent); else acpLoginNeeded.add(agent); aiChanged(); },
   knownIds: (agent) => { const c = acpCatalog.get(agent); return c.state === 'saved' ? new Set(c.settings.flatMap((x) => (isModelSetting(x) ? [x.id, 'model'] : [x.id]))) : null; },
+  testIsolation: simHooks.isolate, // dev-only sim hook: MCP config preflight + only the file's MCP servers
   ...(fakeAcp ? { spawnAgent: (_agent, cwd) => spawn(process.execPath, [fakeAcp], { cwd, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'pipe', 'pipe'] }) } : {}),
 });
 app.on('will-quit', () => acpPool.closeAll());
@@ -1056,8 +1068,9 @@ const workspaces = new Workspaces({
 });
 const workspaceMemory = new WorkspaceMemory({ env: () => childEnv() });
 // askReadyTest(개발 실행에서만, ROOM_TEST_ASK_ACP=assist): ACP 묻기를 안전 실행 확인 없이 대신 해 주기가 되는 것으로 봐요(확인용). 설치본에서는 devEnv 가 늘 빈 값이에요.
-const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: store.get('deviceId'), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await modelCatalog.models(ai) : []),
-  deps: { localAgentAllowed, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
+// Dev-only sim hooks: ROOM_TEST_FLOW_FAST shortens the human waits (FLOW_FAST); ROOM_TEST_READ_DOCS reads channel links from that folder (otherwise readPlanDocument).
+const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: store.get('deviceId'), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await modelCatalog.models(ai) : []), ...(simHooks.flowFast ? FLOW_FAST : {}),
+  deps: { localAgentAllowed, promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 // 이 계정의 기본 AI(작업 흐름 채널에 초대받았을 때 채널을 열지 않아도 맞추는 데 씁니다)
 orchestrator.defaultAi = () => prefsNow().defaultAi;
 // 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 서버에 내 열쇠로 잠가 두고(user_sealed), 이 Mac 에는 잠긴 사본을 둬요. 바뀌면 화면(설정·작업 공간 패널·봇 답의 "기억했어요")에 알려요.
@@ -1071,6 +1084,19 @@ const botMemory = new BotMemory({
   onRestored: (roomId) => send('ai:notice', { roomId, text: botMemoryRestored(roomStates.get(roomId), t) }),
 });
 orchestrator.botMemory = botMemory;
+// 내 방식(piece 4): 나만 읽는 값 style:mine(서버에는 내 열쇠로 잠근 채). 사본은 방 기억과 같은 폴더, 반복 횟수는 기록 열쇠로 잠근 파일이에요(방 번호는 쓰지 않음).
+const myStyle = new MyStyle({
+  api: (method, path, body) => secureConn.api(method, path, body),
+  me: () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey } : null),
+  root: () => join(app.getPath('userData'), 'botmem'),
+  server: () => store.scopeBase(),
+  candidatesDir: () => scopeDir(),
+  seal: sealLocal, open: openLocal,
+  onChange: (doc) => send('myStyle:changed', myStyle.view(doc)),
+  // 물음이 생겼거나 답이 끝났으면 그 방의 흐름 상태를 다시 보내요(방향 카드와 같은 길).
+  onAsk: (roomId) => { try { orchestrator.emit('flow', roomId, orchestrator.flowState(roomId)); } catch {} },
+});
+orchestrator.myStyle = myStyle;
 // 봇의 방 검색(3.1 의 5): 이 Mac 의 찾기 색인에서 그 방의 글 번호만 찾아요(내용은 봇 실행부가 서버에서 다시 받아 읽을 권한을 확인).
 orchestrator.searchRoom = (roomId, query, opts) => search.findInRoom(roomId, query, opts);
 // 안전 실행 확인 결과(isolationStatus.mjs, docs/ACP.md "안전 실행"): 이 Mac 의 isolation.json. 격리를 확인한 플랫폼만 남의 호출을 바로 실행해요.
@@ -1088,7 +1114,7 @@ try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) 
 // 안전 실행이 끝난 뒤 알릴 것(로그인 토큰이 격리 안에서 바뀌었는데 원래 로그인에 돌려놓지 못함 → 다시 로그인이 필요할 수 있음)은 주인 Mac 알림으로 보여요.
 onIsolationNotice((text) => {
   appLog.warn('isolation', text);
-  if (Notification.isSupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.isolationTitle'), body: String(text).slice(0, 200) }).show();
+  if (notifySupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.isolationTitle'), body: String(text).slice(0, 200) }).show();
 });
 // 서비스 봇 실행기(서비스 봇 설계안 3절, serviceBots/runner.mjs): 이 Mac 이 봇의 실행 Mac 이면 대기열의 요청을 받아 주인의 에이전트로 실행해요.
 // 서버가 서비스 봇을 켜 둔 계정(features.serviceBots)에서만 돌고(orchestrator.setUser 가 켜고 끔), 앱을 끄거나 로그아웃하면 받은 요청을 돌려놓아요.
@@ -1319,7 +1345,7 @@ function notifyAiDone(roomId, entry) {
   if (aiDoneSeen.size > 500) aiDoneSeen.clear();
   aiDoneSeen.add(`${roomId}:${entry.id}`);
   const focused = !!BrowserWindow.getFocusedWindow();
-  if (!Notification.isSupported() || !allowedNow((prefs) => shouldNotifyAiDone(prefs, { appFocused: focused }))) return;
+  if (!notifySupported() || !allowedNow((prefs) => shouldNotifyAiDone(prefs, { appFocused: focused }))) return;
   const title = stripBidi(orchestrator.titles.get(roomId) || '').slice(0, 60);
   // 홈 대화: "Cursor · 답했어요" / 대화 이름. 채널: 지금처럼 채널 이름만(답 내용은 넣지 않음).
   const soloName = isSolo(roomId) ? stripBidi(orchestrator.solo.store?.get(roomId)?.name || '').slice(0, 60) : '';
@@ -1530,12 +1556,13 @@ async function remoteRoomAsk(rawRoom, text, image) {
   return true;
 }
 orchestrator.on('review', (roomId, entry) => {
-  if (win && !win.isFocused() && Notification.isSupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.draftTitle'), body: entry.title }).show();
+  if (win && !win.isFocused() && notifySupported() && !osNotifyOff()) new Notification({ title: t('desktop.notify.draftTitle'), body: entry.title }).show();
 });
 // 작업 흐름: 이 방의 흐름 상태가 바뀌면(제안·결과 도착, 작업 시작·끝, 멈춤) 화면에 알립니다. 확인할 것이 생기면 macOS 알림도 띄웁니다.
 orchestrator.on('flow', (roomId, state) => { send('flow:changed', { roomId, state }); remoteAi.workspace(roomId); }); // 폰의 작업 공간 화면도 시작 줄(할 일 도착·도는 작업)을 다시 받음
 orchestrator.on('flowReview', (roomId, { kind, entry, roomTitle }) => {
-  if (!entry || (win && win.isFocused() && currentRoom === roomId) || !Notification.isSupported() || osNotifyOff()) return;
+  // A consult draft or a review card stays on the screen only (they are this person's own next click, not an arrival).
+  if (!entry || kind === 'consult' || kind === 'review' || (win && win.isFocused() && currentRoom === roomId) || !notifySupported() || osNotifyOff()) return;
   const n = new Notification({
     title: kind === 'brief' ? t('desktop.notify.flowBrief') : kind === 'plan' ? t('desktop.notify.flowPlan') : entry.outcome === 'blocked' ? t('desktop.notify.flowBlocked') : entry.outcome === 'ask' ? t('desktop.notify.flowAsk') : t('desktop.notify.flowDone'),
     subtitle: stripBidi(roomTitle || '').slice(0, 200), body: plainPreview(kind === 'brief' ? entry.summary?.goal || '' : kind === 'plan' ? (entry.items || []).map((i) => i.title).join(', ') : entry.title || ''),
@@ -1547,14 +1574,14 @@ orchestrator.on('flowReview', (roomId, { kind, entry, roomTitle }) => {
 // 폰은 서버 알림(flow_start, 서버가 [시작] 대기 상태를 받으면 보냄)으로 받아요.
 const FLOW_WHY_KEY = { new: 'desktop.notify.flowWhyNew', answers: 'desktop.notify.flowWhyAnswers', resume: 'desktop.notify.flowWhyResume' };
 orchestrator.on('flowIncoming', (roomId, { title, why, roomTitle }) => {
-  if ((win && win.isFocused() && currentRoom === roomId) || !Notification.isSupported() || osNotifyOff()) return;
+  if ((win && win.isFocused() && currentRoom === roomId) || !notifySupported() || osNotifyOff()) return;
   const n = new Notification({ title: t('desktop.notify.flowIncoming'), subtitle: stripBidi(roomTitle || '').slice(0, 200), body: t('desktop.notify.flowIncomingBody', { title: plainPreview(stripBidi(title || '')).slice(0, 60), why: t(FLOW_WHY_KEY[why] || FLOW_WHY_KEY.new) }) });
   n.on('click', () => { showPrimaryWindow(); send('ui:openRoom', { roomId }); });
   n.show();
 });
 // 확인 대기 중인 제안·결과가 15분 넘게 남아 있으면 한 번 더 알립니다(방·기록마다 한 번).
 orchestrator.on('flowRemind', (roomId, { roomTitle }) => {
-  if (!Notification.isSupported() || osNotifyOff()) return;
+  if (!notifySupported() || osNotifyOff()) return;
   const n = new Notification({ title: t('desktop.notify.flowRemindTitle'), body: t('desktop.notify.flowRemindBody', { room: plainPreview(stripBidi(roomTitle || '')).slice(0, 60) }) });
   n.on('click', () => { showPrimaryWindow(); send('ui:openRoom', { roomId }); });
   n.show();
@@ -1600,6 +1627,7 @@ function forgetKeys() {
 // 로그인이 끝날 때 열쇠와 함께 정리할 나머지: 떠 있던 열쇠 확인 창을 닫고, 풀어 둔 파일이 남은 임시 폴더를 지웁니다.
 // 화면에 쓰던 글(입력칸 초안)은 화면 쪽이 지웁니다(App.jsx 의 resetSession).
 function forgetLocal() {
+  myStyle.reset(); // 내 방식의 메모리 사본·반복 횟수·열린 물음을 비워요(디스크의 사본은 그 계정의 열쇠로만 열림)
   botMemory.reset(); // 방 기억의 메모리 사본을 비워요(디스크의 사본은 그 계정의 열쇠로만 열리는 잠긴 값이라 남겨 둠)
   reviewDrafts.drop();
   for (const controller of keyAskOpen.values()) controller.abort();
@@ -1696,7 +1724,7 @@ conn.on('message', (raw) => {
     reconcileDeletedAuthors().catch((error) => appLog.warn('chats', '작성자의 삭제 확인 기록을 읽지 못했어요', error)); // hangul-ok: log
   }
   // 방 기억이 다른 기기에서 바뀜(내용 없이 키·판만 옴): 다시 읽어 화면에 알려요.
-  if (raw?.type === 'sealed.changed') { botMemory.changed(raw); return; }
+  if (raw?.type === 'sealed.changed') { routeSealed(raw, { myStyle, botMemory }); return; } // style:* 는 내 방식, 나머지는 방 기억
   // 서비스 봇: 새 요청(svc.inbox)이면 실행기가 대기열을 봐요. 화면에는 server:event 로 그대로 가요(봇 목록·실행 상태 다시 읽기).
   if (raw?.type === 'svc.inbox') svcRunner.wake();
   // 원격 내 AI: 같은 사용자의 폰이 보낸 잠긴 요청(서버는 중계만 함). 화면에는 넘기지 않습니다.
@@ -1834,7 +1862,7 @@ function holdOutside() {
     heldTimer = null;
     const n = heldOutside;
     heldOutside = 0;
-    if (!n || !orchestrator.me || !Notification.isSupported()) return;
+    if (!n || !orchestrator.me || !notifySupported()) return;
     const note = new Notification({ title: t('desktop.notify.heldTitle'), body: t('desktop.notify.heldBody', { n }) });
     note.on('click', () => showPrimaryWindow());
     note.show();
@@ -1861,7 +1889,7 @@ function notify(m) {
   const focusedWin = BrowserWindow.getFocusedWindow();
   const ctx = { focusedRoom: focusedWin ? viewedRooms.get(focusedWin.webContents.id) : null };
   bounceDock(m, ctx);
-  if (!Notification.isSupported()) return;
+  if (!notifySupported()) return;
   // 알림 끄기·방해 금지·알림을 끈 방·보고 있는 방이면 띄우지 않습니다(규칙은 notifyRules.mjs).
   // 띄우지 않은 알림이 같은 키의 20초 간격을 쓰지 않도록, 간격은 띄울 알림만 셉니다.
   // 알림 받는 시간 밖이라서만 띄우지 않은 것은 일정이 다시 시작될 때 묶어 알립니다(allowedNow).
@@ -2171,7 +2199,7 @@ function setTerminalStatus(entry, status) {
   if (!entry.owner.isDestroyed() && terminals.has(entry.id)) entry.owner.send('terminal:status', { id: entry.id, status, phase, agent: terminalAgentName(entry) });
   // 알림: 내 차례가 됐거나(승인·질문·로그인), 일하던 것이 끝나거나 멈췄을 때만. 앱이 앞에 있으면 띄우지 않습니다.
   if (!phase || phase === before || phase === 'working' || (phase !== 'waiting' && before !== 'working')) return;
-  if (BrowserWindow.getFocusedWindow() || !Notification.isSupported() || osNotifyOff({ approval: phase === 'waiting' })) return;
+  if (BrowserWindow.getFocusedWindow() || !notifySupported() || osNotifyOff({ approval: phase === 'waiting' })) return;
   const who = terminalAgentName(entry);
   const what = phase === 'waiting' ? t(`desktop.notify.terminalWait.${['permission', 'question', 'auth'].includes(status.kind) ? status.kind : 'turn'}`) : phase === 'done' ? t('desktop.notify.terminalDone') : t('desktop.notify.terminalStopped');
   const title = t('desktop.notify.withWho', { who, what });
@@ -2699,6 +2727,7 @@ async function wipeLiveAccount() {
   soloSlots.clear();
   mentions.clear();
   acpPool.closeAll();
+  wipeMyStyleLocal(myStyle); // 내 방식의 반복 횟수(이 Mac 의 잠긴 파일과 메모리)와 열린 물음(안의 채널 맥락)도 지워요. 다음 셈이 지운 횟수를 다시 쓰지 않게
   orchestrator.solo.wipe(); // 도는 홈 작업을 멈추고 메모리를 비운 뒤 홈 세션의 이름·폴더 정보를 지움(Claude·Codex 의 세션 자체는 그 앱의 것이라 지우지 않음)
   planRoutines(); // 예약 작업도 홈 세션 정보와 함께 지워졌으니 타이머를 멈춤
   if (orchestrator.me) {
@@ -2717,6 +2746,15 @@ async function wipeLiveAccount() {
   if (orchestrator.me) delete handled[orchestrator.handledKey()];
   store.set('handled', handled);
   orchestrator.handled = new Set();
+}
+// 내 방식에서 이 Mac 에만 있는 것: 반복 횟수(잠긴 파일과 메모리), 열린 "다음에도 이렇게 할까요?" 물음과 그 안전 맥락(지침·이름), 본 합의 표시.
+// 물음이 떠 있던 채널에는 흐름 상태를 다시 보내 카드를 거둬요. 서버의 style:mine(저장한 항목)은 그대로예요.
+function wipeMyStyleLocal(ms) {
+  const rooms = [...ms.asks.keys()];
+  ms.candidates.clear();
+  ms.asks.clear();
+  ms.seen.clear();
+  for (const roomId of rooms) try { ms.onAsk(roomId); } catch { /* the next state build drops it */ }
 }
 // 이 Mac 에서 내 자료 지우기: 위를 지운 뒤 이 Mac 의 공용 기록(ACP 대화·이어 가기 정보·임시 파일)도 지우고, 계속 쓰는 계정이면 빈 색인·보관소로 다시 시작합니다.
 async function wipeLocalData() {
@@ -3517,6 +3555,69 @@ handle('flow:brief', (roomId, action, entryId, text) => {
   if (!['confirm', 'correct'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
   return orchestrator.flowAnswerBrief(roomNo(roomId), action, uuid(entryId, 'entryNo'), action === 'correct' ? cleanText(text, 1000, 'fixBody') : '');
 });
+// Channel direction (piece 1): the direction card's clicks. Answers are only ever this person's own click; rows are checked here and again in the runner.
+const DIRECTION_ACTIONS = ['answer', 'post', 'propose', 'revise', 'discard'];
+const directionRows = (rows) => {
+  const entries = rows && typeof rows === 'object' && !Array.isArray(rows) ? Object.entries(rows) : [];
+  if (!entries.length || entries.length > 12 || entries.some(([, v]) => !['agree', 'change', 'object'].includes(v))) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return Object.fromEntries(entries.map(([k, v]) => [stageNo(k), v]));
+};
+const directionFields = (f) => (f && typeof f === 'object' && !Array.isArray(f) ? { produce: cleanText(f.produce, 160, 'fixBody'), done: cleanText(f.done, 160, 'fixBody') } : null);
+handle('flow:direction', (roomId, action, payload) => {
+  if (!DIRECTION_ACTIONS.includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  const id = roomNo(roomId);
+  const p = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  if (action === 'answer') return orchestrator.flowDirectionAnswer(id, idNo(p.rev), directionRows(p.rows), cleanText(p.note, 200, 'reason'));
+  if (action === 'post') return orchestrator.flowDirectionPost(id, uuid(p.entryId, 'entryNo'));
+  if (action === 'propose') return orchestrator.flowDirectionPropose(id, p.draftId == null ? null : uuid(p.draftId, 'entryNo'), countNo(p.baseRev));
+  if (action === 'revise') {
+    const fields = directionFields(p.fields);
+    const instruction = cleanText(p.instruction, 1000, 'fixBody');
+    if (!fields && !instruction.trim()) throw localError(t('main.app.couldntProcessRequestPlease'));
+    return orchestrator.flowDirectionRevise(id, stageNo(p.stageId), fields, fields ? '' : instruction);
+  }
+  return orchestrator.flowDirectionDiscard(id);
+});
+// Re-review and consults (pieces 2·3). Every one is this person's own click: a review stays on this Mac, a consult goes out only from flow:consultSend,
+// and an answer or a re-ask is checked again by the server (target only, asker only, one answer).
+const reviewIds = (ids) => {
+  if (!Array.isArray(ids) || !ids.length || ids.length > QUOTE_MAX) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return [...new Set(ids.map((x) => idNo(x, 'messageNo')))];
+};
+const CONSULT_CHOICES = ['A', 'B', 'C', 'other'];
+const consultDue = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v !== 'string' || v.length > 40 || !Number.isFinite(Date.parse(v))) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return new Date(Date.parse(v)).toISOString();
+};
+const consultEdits = (e) => {
+  if (e === null || e === undefined) return {};
+  if (typeof e !== 'object' || Array.isArray(e)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  const out = {};
+  if (e.issue !== undefined) out.issue = cleanText(e.issue, 300, 'fixBody');
+  if (e.why !== undefined) out.why = cleanText(e.why, 300, 'fixBody');
+  if (e.options !== undefined) {
+    if (!Array.isArray(e.options) || e.options.length < 2 || e.options.length > 3) throw localError(t('main.app.couldntProcessRequestPlease'));
+    out.options = e.options.map((o) => ({ text: cleanText(o?.text, 200, 'fixBody'), impact: cleanText(o?.impact, 200, 'fixBody') }));
+  }
+  if (e.noGroundsShown === true) out.noGroundsShown = true;
+  return out;
+};
+handle('flow:review', (roomId, ids) => orchestrator.flowReview(roomNo(roomId), reviewIds(ids)));
+handle('flow:reviewAccept', (roomId, logId) => orchestrator.flowReviewAccept(roomNo(roomId), uuid(logId, 'entryNo')));
+handle('flow:reviewDismiss', (roomId) => orchestrator.flowReviewDismiss(roomNo(roomId)));
+handle('flow:reviewFromAnswer', (roomId) => orchestrator.flowReviewFromAnswer(roomNo(roomId)));
+handle('flow:consultSend', (roomId, draftId, to, dueAt, edits) => orchestrator.flowConsultSend(roomNo(roomId), uuid(draftId, 'entryNo'), to === null || to === undefined ? null : idNo(to), consultDue(dueAt), consultEdits(edits)));
+handle('flow:consultDiscard', (roomId, draftId) => orchestrator.flowConsultDiscard(roomNo(roomId), uuid(draftId, 'entryNo')));
+handle('flow:consultAnswer', (roomId, qid, choice, note, files, rev) => {
+  const id = roomNo(roomId);
+  if (rev === undefined || rev === null) throw localError(t('main.app.couldntProcessRequestPlease')); // the question rev the person saw
+  const text = cleanText(note, 500, 'decisionNote');
+  if (!CONSULT_CHOICES.includes(choice) || (choice === 'other' && !text.trim())) throw localError(t('main.app.couldntProcessRequestPlease'));
+  if (files !== undefined && files !== null && (!Array.isArray(files) || files.length > 5)) throw localError(t('main.app.couldntProcessRequestPlease'));
+  return orchestrator.flowConsultAnswer(id, idNo(qid, 'questionNo'), choice, text, (files || []).map(fileNo), countNo(rev));
+});
+handle('flow:consultReask', (roomId, qid, to) => orchestrator.flowConsultReask(roomNo(roomId), idNo(qid, 'questionNo'), idNo(to)));
 // [시작]·[지시 더하기](3a-2): 작업 공간이 없으면 [시작]이 열어요(Mac 은 넘겨받기 확인 창 길이 있음). carry: true·false·null(옛 세션이 있으면 고르게 ws_choose).
 const flowCarry = (v) => (v === true || v === false ? v : null);
 const flowTakeover = async (other) => (await confirmBox(workspaceTakeoverText(other))).ok;
@@ -3672,7 +3773,7 @@ handle('ai:info', async (rawAi, force, rawScope) => {
   const options = normalizeAiOptions(ai, currentOptions(ai, scope), info.models);
   // Codex 계획 모드를 이 Codex 가 알려 주지 않으면(실험 API 를 받지 않는 판) 고른 계획 모드는 보이지 않게 끔
   if (ai === 'codex' && !info.planMode) options.collab = '';
-  const userMode = ai === 'claude' && FOLLOW_MODES.has(claudeUserMode()) ? claudeUserMode() : '';
+  const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
   return { ...info, model: options.model, options, userMode };
 });
 // 한 플랫폼의 사용 한도(대화 화면의 사용량 메뉴·/status). ACP 에이전트는 ai:info 와 따로 읽어 느린 CLI 가 모델 고르기를 막지 않게 해요.
@@ -3760,7 +3861,7 @@ handle('ai:models', async (rawAi, force) => {
   }
   const list = await modelCatalog.list(ai, { force: force === true });
   const options = normalizeAiOptions(ai, storedAiOptions(store.get('prefs') || {}, ai), list.models);
-  const userMode = ai === 'claude' && FOLLOW_MODES.has(claudeUserMode()) ? claudeUserMode() : '';
+  const userMode = ai === 'claude' && FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '';
   return { ...list, options, userMode };
 });
 
@@ -4131,6 +4232,34 @@ handle('botMemory:edit', async (req) => {
 handle('botMemory:rooms', async () => {
   needUser();
   return (await botMemory.rooms()).map((x) => ({ ...x, title: search.rooms.get(x.roomId)?.title || '', dm: roomStates.get(x.roomId)?.dm ?? null })); // dm: 방 종류(모르면 null, 줄 이름·기억 이름)
+});
+// 내 방식(설정 › 내 방식, 방향 카드 아래 "다음에도 이렇게 할까요?"): 서버에 닿지 못하면 이 Mac 의 사본으로 보이고 고친 것은 다음에 올려요.
+const MY_STYLE_OPS = ['edit', 'remove', 'removeAll', 'unmuteAll', 'learn'];
+const MY_STYLE_CHOICES = ['save', 'editSave', 'never', 'later'];
+const MY_STYLE_POSITIONS = ['first', 'middle', 'last', 'any'];
+const styleFp = (v) => { const s = cleanText(v, 16, 'content'); if (!/^[0-9a-f]{16}$/.test(s)) throw localError(t('main.app.unknownRequest')); return s; };
+const styleFields = (f) => {
+  if (f === undefined || f === null) return undefined;
+  if (typeof f !== 'object' || Array.isArray(f)) throw localError(t('main.app.unknownRequest'));
+  // 위치는 정해 둔 값만 받아요(모르는 op·choice 와 같은 길로 거절). 보내지 않았으면 항목의 지금 위치를 그대로 둬요.
+  if (f.when && typeof f.when === 'object' && f.when.position !== undefined && !MY_STYLE_POSITIONS.includes(f.when.position)) throw localError(t('main.app.unknownRequest'));
+  const when = f.when && typeof f.when === 'object' ? { stageRole: cleanText(f.when.stageRole, 80, 'content'), ...(f.when.position !== undefined ? { position: f.when.position } : {}) } : undefined;
+  return { ...(when ? { when } : {}), produceKind: cleanText(f.produceKind, 80, 'content'), deciderRole: cleanText(f.deciderRole, 80, 'content'), doneKind: cleanText(f.doneKind, 80, 'content') };
+};
+handle('myStyle:get', async () => { needUser(); return myStyle.get(); });
+handle('myStyle:edit', async (req) => {
+  needUser();
+  const op = MY_STYLE_OPS.includes(req?.op) ? req.op : null;
+  if (!op) throw localError(t('main.app.unknownRequest'));
+  return myStyle.edit({ op, id: cleanText(req.id || '', 60, 'lineNo'), ...(op === 'edit' ? { fields: styleFields(req.fields) } : {}), ...(op === 'learn' ? { on: req.on === true } : {}) });
+});
+handle('myStyle:answer', async (req) => {
+  needUser();
+  const choice = MY_STYLE_CHOICES.includes(req?.choice) ? req.choice : null;
+  const list = Array.isArray(req?.rows) ? req.rows : null;
+  if (!choice || !list || list.length > 12) throw localError(t('main.app.unknownRequest'));
+  const rows = list.map((r) => ({ fp: styleFp(r?.fp), ...(r?.fields !== undefined ? { fields: styleFields(r.fields) } : {}) }));
+  return myStyle.answer({ roomId: roomNo(req.roomId), askId: cleanText(req.askId || '', 60, 'lineNo'), choice, rows });
 });
 // 서비스 봇(serviceBots/ipc.mjs): 4단계 화면이 쓸 통로. 잠긴 값(봇 설정·트리거 지시문·실행 요약)은 여기서 풀고 잠가요.
 function needSvcBotInput(sender) {
@@ -5160,7 +5289,7 @@ handle('locale:get', () => getLocale());
 // 설정 › 알림 › 시험 알림: 알림이 이 Mac 에서 어떻게 보이는지 바로 띄워 봅니다. 받는 시간·방해 금지와 상관없이 띄우고, 알림 읽기 권한은 macOS 가 정해요(앱이 읽을 수 없음).
 let notifyTestAt = 0; // 시험 알림은 2초에 한 번만(연타해도 알림이 쌓이지 않게)
 handle('notify:test', () => {
-  if (!Notification.isSupported()) return { shown: false };
+  if (!notifySupported()) return { shown: false };
   if (Date.now() - notifyTestAt < 2000) return { shown: false, throttled: true };
   notifyTestAt = Date.now();
   new Notification({ title: t('desktop.notify.testTitle'), body: t('desktop.notify.testBody') }).show();
@@ -5189,7 +5318,7 @@ handle('setup:write', (patch) => {
 // 시험 알림: 이 Mac 에 알림을 띄워 macOS 가 허용을 묻게 합니다(처음이면 시스템 창). 허용 여부를 읽을 수 있는 방법이 없어, 띄우지 못했는지만 알려 줘요.
 handle('setup:testNotify', () => new Promise((resolve) => {
   needUser();
-  if (!Notification.isSupported()) return resolve({ shown: false, reason: 'unsupported' });
+  if (!notifySupported()) return resolve({ shown: false, reason: 'unsupported' });
   const n = new Notification({ title: 'ohabout', body: t('desktop.notify.setupBody') });
   const finish = (value) => { clearTimeout(timer); resolve(value); };
   const timer = setTimeout(() => finish({ shown: true, reason: '' }), 1500);
@@ -5674,7 +5803,7 @@ function applyLocaleNow() {
     setting = cleanLanguage(store.scopedPrefs().language);
     if (store.get('lastLanguage') !== setting) store.set('lastLanguage', setting);
   }
-  return applyLocale({ setting, app, windows: appWindows, onChange: () => { buildMenu(); remoteLimitsRead.reset(); } });
+  return applyLocale({ setting, app, systemLang: simHooks.systemLang, windows: appWindows, onChange: () => { buildMenu(); remoteLimitsRead.reset(); } });
 }
 
 const WINDOW_BG_LIGHT = '#efe9e0'; // --tray 밝게

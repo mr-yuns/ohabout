@@ -693,8 +693,9 @@ test('slimAsk: 카드는 요약만(값·실행 정보 없음) 8장까지, 진행
   assert.deepEqual(Object.keys(a.cards[0]).sort(), ['id', 'kind', 'summary']);
   assert.equal(a.note, 'n');
   assert.deepEqual(slimAsk({ id: 'x', state: 'answer', text: 't' }).cards, [], '카드가 없으면 빈 목록');
-  assert.deepEqual(slimAsk({ id: 'x', state: 'progress', label: '채널 목록을 보는 중…' }), { id: 'x', state: 'progress', label: '채널 목록을 보는 중…' });
-  assert.equal(slimAsk({ id: 'x', state: 'progress', label: '<script>' }), null);
+  assert.deepEqual(slimAsk({ id: 'x', state: 'progress', tool: 'list_channels', label: '채널 목록을 보는 중…' }), { id: 'x', state: 'progress', tool: 'list_channels' }, '글은 보내지 않고 도구 코드만(폰이 자기 언어로)');
+  assert.equal(slimAsk({ id: 'x', state: 'progress', tool: '<script>' }), null);
+  assert.equal(slimAsk({ id: 'x', state: 'progress', label: '채널 목록을 보는 중…' }), null, '코드 없는 글은 보내지 않음');
   assert.equal(slimCard({ id: 'bad', kind: 'Q', summary: 's' }), null);
   assert.equal(slimCard({ id: cards[0].id, kind: 'A', summary: 's' }), null, 'kind 는 B·C·D 만');
   assert.equal(slimCard({ id: cards[0].id, kind: 'C', summary: 'x'.repeat(300) }).summary.length, 200);
@@ -708,12 +709,12 @@ test('ask.start: 보는 채널은 Mac 이 askRequest 로 걸러 받고, 폰이 �
   assert.equal(bad.error.code, 'bad_request', '틀린 채널 번호는 거절');
 });
 
-test('ask.start: 진행 줄이 정해 둔 글이 아니면 폰에 보내지 않아요', async () => {
+test('ask.start: 진행 줄이 정해 둔 도구 코드가 아니면 폰에 보내지 않아요', async () => {
   const t = setup();
   await t.ask('ask.start', { question: '배포' });
-  t.asks[0]({ id: 'ask-1', state: 'progress', label: '채널 목록을 보는 중…' });
-  t.asks[0]({ id: 'ask-1', state: 'progress', label: '/Users/me/secret' });
-  assert.deepEqual(t.events('ask').map((e) => e.label), ['채널 목록을 보는 중…']);
+  t.asks[0]({ id: 'ask-1', state: 'progress', tool: 'list_channels', label: '채널 목록을 보는 중…' });
+  t.asks[0]({ id: 'ask-1', state: 'progress', tool: '/Users/me/secret', label: '/Users/me/secret' });
+  assert.deepEqual(t.events('ask').map((e) => e.tool), ['list_channels']);
 });
 
 test('ask.status: ready(ok·check·blocked)를 그대로 알리고, 모르는 값이나 칸이 없는 옛 Mac 은 ok 로, ACP 는 via 로 알려요', async () => {

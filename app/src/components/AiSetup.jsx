@@ -12,6 +12,7 @@ import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { roleLabel } from '../lib/stages.js';
+import { botFollowState } from '../lib/roomAi.js';
 
 // 내 AI 선택 창: 내 AI 창 머리글의 AI 이름을 누르면 뜨는 창에서 이 방의 AI(Claude·Codex·안 씀), 내 역할, 참고 폴더·추가 폴더,
 // 남의 질문에 내 AI 바로 쓰기, 올리기 전 확인을 바로 바꿉니다. 고르는 즉시 저장합니다(저장 단추 없음).
@@ -70,7 +71,8 @@ export const Head = ({ label, help, children }) => (
  * busyReason: 지금 바꿀 수 없는 까닭(일하는 중·승인 대기·대기 중인 요청) · blocked: 아예 바꿀 수 없는 까닭(보관된 채널 등)
  * children: 두 줄 뒤에 붙일 줄(채널의 "안 씀")
  */
-export function AiRows({ ai, check, checking = false, saving = false, busyReason = '', blocked = '', onPick, onRecheck, onLoginError, children = null }) {
+// following: 이 대화의 봇이 기본 플랫폼을 따르는 중이면 true(위의 "기본 따르기" 줄에 표시하고, 지금 플랫폼 줄은 '지금'만 보이며 다시 누르면 그 플랫폼에 고정)
+export function AiRows({ ai, check, checking = false, saving = false, busyReason = '', blocked = '', following = false, onPick, onRecheck, onLoginError, children = null }) {
   const { t } = useT();
   // 이 Mac 에서 연결한 대화용 에이전트 모두(Claude·Codex·ACP, 설정 › 에이전트 연결과 같은 아이콘·상태). 지금 쓰는 것은 연결을 끊었어도 보입니다.
   const ids = aiChoices(check);
@@ -80,7 +82,7 @@ export function AiRows({ ai, check, checking = false, saving = false, busyReason
     <>
       {rows.map(({ k, s }) => (
         // 앞머리는 플랫폼 아이콘(설정 › 에이전트 연결과 같은 것). 상태는 오른쪽 작은 글자(hint)로 알려요.
-        <MenuItem key={k} icon={<AgentIcon icon={agentIconOf(k)} label={aiLabelOf(k)} size={15} />} checked={k === ai} hint={k === ai ? (s.tone === 'ok' ? t('ai.setup.now') : t('ai.setup.nowWith', { text: s.text })) : s.text}
+        <MenuItem key={k} icon={<AgentIcon icon={agentIconOf(k)} label={aiLabelOf(k)} size={15} />} checked={!following && k === ai} hint={k === ai ? (s.tone === 'ok' ? t('ai.setup.now') : t('ai.setup.nowWith', { text: s.text })) : s.text}
           disabled={saving || !!blocked || (k !== ai && (!!busyReason || !s.ok || !!s.pending))} onClick={() => onPick(k)}>{aiLabelOf(k)}</MenuItem>
       ))}
       {children}
@@ -103,13 +105,20 @@ export function AiRows({ ai, check, checking = false, saving = false, busyReason
  * @param {string} p.busyReason AI 를 바꿀 수 없는 까닭(없으면 '') @param {(mine: { role: string, ai: string }) => Promise<void>} p.onMine
  * @param {(local: object) => void} p.onLocal 폴더·스위치를 바꾼 뒤의 새 방 상태 @param {(text: string, roomId?: number|null, tone?: string) => void} p.onToast
  */
-export default function AiSetupMenu({ anchor, snap, local, busyReason, onMine, onLocal, onToast, onClose }) {
+// prefs·features·onFollow: 봇 기본 플랫폼(설정 › 봇)을 따르는 "기본 따르기" 줄. 서버가 내 구성원 줄에 고정 여부(aiPinned)를 주고 features.botPlatform 이 켜진 때만 보여요(채널 정보의 봇 플랫폼 줄과 같은 규칙).
+export default function AiSetupMenu({ anchor, snap, local, prefs = null, features = null, busyReason, onMine, onFollow, onLocal, onToast, onClose }) {
   const { t } = useT();
   const { room, me } = snap;
   const kind = roomKind(room);
   const whereOf = thisRoom(room, '의', t); const whereIn = thisRoom(room, '에서는', t); const whereOnly = thisRoom(room, '만', t); // hangul-ok: josa args of the core helper
   const ai = me.ai || 'none';
   const usesAi = ai !== 'none';
+  // 기본 따르기(docs/features.md "봇"): 고정하지 않은 대화(aiPinned false)는 설정의 봇 기본 플랫폼을 따라요. 기본값이 없거나 봇 쉬기면 고를 수 없어요.
+  // 고정 여부는 스냅숏의 me 가 아니라 내 구성원 줄에 있어요(lib/roomAi.js botFollowState).
+  const follow = botFollowState({ me, members: snap.members, prefs, features });
+  const showFollow = !!onFollow && follow.known;
+  const { def, following } = follow;
+  const defLabel = def === 'none' ? t('room.info.botRest') : aiLabelOf(def) || def || t('room.info.notSet');
   const [check, setCheck] = useState(null);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -139,13 +148,30 @@ export default function AiSetupMenu({ anchor, snap, local, busyReason, onMine, o
 
   // AI 바꾸기와 역할 저장은 차례대로 보냅니다(응답 순서가 뒤바뀌어 옛 값으로 되돌아가지 않게).
   const chain = useRef(Promise.resolve());
-  const sendMine = (patch) => (chain.current = chain.current.catch(() => {}).then(() => onMine(patch)));
+  // patch 가 함수면 차례가 왔을 때 만들어요(앞 요청 뒤 다시 읽은 지금의 봇 플랫폼으로 보내, 기본 따르기 직후 역할 저장이 옛 플랫폼으로 다시 고정하지 않게).
+  const sendMine = (patch) => (chain.current = chain.current.catch(() => {}).then(() => onMine(typeof patch === 'function' ? patch() : patch)));
   const pickAi = async (next) => {
-    if (next === ai || saving || archived) return;
+    // 기본 따르기 중에 지금 플랫폼을 다시 누르면 그 플랫폼을 이 대화에 고정해요(기본값을 바꿔도 따라가지 않게).
+    if ((next === ai && !(following && next !== 'none')) || saving || archived) return;
     setSaving(true);
     try {
-      await sendMine({ role: savedRole.current, ai: next });
+      await sendMine({ role: savedRole.current, ai: next, ...(next === ai ? { pinned: true } : {}) });
       onToast(next === 'none' ? t('ai.setup.rests', { where: whereIn, kind }) : t('ai.setup.switched', { where: whereOf, kind, name: aiLabelOf(next), ko: withJosa(aiLabelOf(next), '으로로') })); // hangul-ok: josa arg of the core helper
+    } catch (e) {
+      onToast(e.message, null, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const pickFollow = async () => {
+    if (following || saving || archived || !showFollow || !follow.canFollow) return;
+    setSaving(true);
+    try {
+      // 역할 저장과 같은 줄에 세워 보내요(순서가 뒤집혀 다시 고정되지 않게). 봇이 쉬던 대화는 고정 풀기만으로는 켜지지 않아
+      // 기본 플랫폼으로 켜면서 고정을 풀어요(서버 unpin 은 봇 쉬기인 대화를 그대로 둠).
+      if (usesAi) await (chain.current = chain.current.catch(() => {}).then(() => onFollow()));
+      else await sendMine({ role: savedRole.current, ai: def, pinned: false });
+      onToast(t('ai.setup.followed', { where: whereOf, kind, name: defLabel }));
     } catch (e) {
       onToast(e.message, null, 'error');
     } finally {
@@ -160,7 +186,7 @@ export default function AiSetupMenu({ anchor, snap, local, busyReason, onMine, o
     savedRole.current = next;
     if (!closing) setRoleError('');
     try {
-      await sendMine({ role: next, ai: aiRef.current });
+      await sendMine(() => ({ role: next, ai: aiRef.current }));
     } catch (e) {
       savedRole.current = before;
       // 창을 닫으며 저장하다 실패하면 칸이 없어 알림으로 보입니다(저장된 줄 알고 넘어가지 않게).
@@ -196,13 +222,18 @@ export default function AiSetupMenu({ anchor, snap, local, busyReason, onMine, o
   });
 
   return (
-    <Menu anchor={anchor} align="right" onClose={close} width={320} reflow={`${check ? 1 : 0}:${ai}:${extras.length}:${folder}:${folders.error}:${autoOwn}:${roleError}`}>
+    <Menu anchor={anchor} align="right" onClose={close} width={320} reflow={`${check ? 1 : 0}:${ai}:${following}:${extras.length}:${folder}:${folders.error}:${autoOwn}:${roleError}`}>
       <div className="ai-setup">
         <Head label={t('ai.setup.platformOf', { where: whereOf, kind })}>
           {/* AI 상태 새로고침: 확인 결과는 잠깐 다시 쓰므로(빨리 열리게), 설치·로그인·네트워크를 바꾼 뒤에는 여기서 새로 확인합니다. */}
           <button type="button" className="mode-refresh" onClick={() => runCheck(true)} disabled={checking} aria-busy={checking || undefined} aria-label={checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')} title={t('flow.startDialog.refresh')}>{checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}</button>
         </Head>
-        <AiRows ai={ai} check={check} checking={checking} saving={saving} busyReason={busyReason} blocked={archived ? archivedNote() : ''} onPick={pickAi} onRecheck={() => runCheck(true)} onLoginError={(m) => onToast(m, null, 'error')}>
+        {showFollow && (
+          <MenuItem icon={<AgentIcon icon={agentIconOf(def && def !== 'none' ? def : 'none')} label={defLabel} size={15} />} checked={following}
+            hint={following ? t('ai.setup.nowWith', { text: defLabel }) : defLabel}
+            disabled={saving || archived || !follow.canFollow || (!following && def !== ai && !!busyReason)} onClick={pickFollow}>{t('bots.core.followDefault')}</MenuItem>
+        )}
+        <AiRows ai={ai} check={check} checking={checking} saving={saving} busyReason={busyReason} blocked={archived ? archivedNote() : ''} following={following} onPick={pickAi} onRecheck={() => runCheck(true)} onLoginError={(m) => onToast(m, null, 'error')}>
           <MenuItem icon={<AgentIcon icon="none" label={t('ai.setup.none')} size={15} />} checked={!usesAi} hint={usesAi ? t('ai.setup.byMe') : t('ai.setup.now')} disabled={saving || archived || (usesAi && !!busyReason)} onClick={() => pickAi('none')}>{t('ai.setup.none')}</MenuItem>
         </AiRows>
 
@@ -210,7 +241,7 @@ export default function AiSetupMenu({ anchor, snap, local, busyReason, onMine, o
         <Head label={t('ai.setup.myRole')} help={helpOf('role')} />
         <div className="ai-setup-block" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) saveRole(role); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.target.matches?.('input')) { e.preventDefault(); saveRole(role); } }}>
-          <ChipChoice value={role} presets={ROLE_PRESETS} labelOf={(r) => roleLabel(r, t)} disabled={archived} onChange={(v) => { setRole(v); if (ROLE_PRESETS.includes(v)) saveRole(v); }} />
+          <ChipChoice value={role} presets={ROLE_PRESETS} labelOf={(r) => roleLabel(r, t)} disabled={archived || saving} onChange={(v) => { setRole(v); if (ROLE_PRESETS.includes(v)) saveRole(v); }} />
           {roleError && <span className="hint warn" role="alert">{sentenceLines(roleError)}</span>}
         </div>
 

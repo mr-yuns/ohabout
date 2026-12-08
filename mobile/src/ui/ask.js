@@ -2,7 +2,10 @@
 // 답은 같은 사람의 Mac 의 에이전트가 만들어요(원격 ask.*, docs/remote-ai.md). 폰이 보내는 값은 질문·워크스페이스·앞선 질문과 답·보고 있는 채널뿐이고, 읽는 범위는 Mac 이 정해요.
 import { askNoticeKey } from '@core/appActions.mjs';
 
-import { t } from '@core/i18n/index.mjs'; // 화면 밖(시험)에서도 부르는 계산이라 부를 때마다 지금 언어로 풀어요
+import { has, t } from '@core/i18n/index.mjs'; // 화면 밖(시험)에서도 부르는 계산이라 부를 때마다 지금 언어로 풀어요
+
+/** 진행 줄 글: Mac 이 보낸 도구 코드를 지금 언어의 사전 글로. 모르는 코드(더 새로운 Mac)이거나 없으면 기본 "읽는 중". */
+export const askProgressKey = (tool) => (typeof tool === 'string' && has(`ai.ask.progress.${tool}`) ? `ai.ask.progress.${tool}` : 'ai.ask.reading');
 
 // 답을 기다리는 가장 긴 시간: Mac 이 3분 안에 답하거나 실패를 알려요(묻기 제한 시간). 그 뒤에도 소식이 없으면 폰이 먼저 끝내요.
 export const ASK_WAIT_MS = 200e3;

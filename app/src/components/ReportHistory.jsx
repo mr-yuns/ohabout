@@ -134,7 +134,7 @@ export default function ReportHistory({ api, admin = false }) {
       <div className="reports-list">
         {admin && (
           <label className="report-field rep-filter"><span className="rep-filter-lbl">{t('report.history.filter')}</span><Icon.Filter size={13} />
-            <select value={status} onChange={(event) => { setStatus(event.target.value); setActiveReport(null); setResult({ items: [], next: null }); }}>
+            <select aria-label={t('report.history.filter')} value={status} onChange={(event) => { setStatus(event.target.value); setActiveReport(null); setResult({ items: [], next: null }); }}>
               <option value="">{t('report.history.allStates')}</option>
               {Object.entries(REPORT_STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>

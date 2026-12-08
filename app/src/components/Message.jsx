@@ -24,6 +24,7 @@ import { aiOffHint, aiManualHint } from '../lib/askHint.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
 import { quiet } from '../lib/quiet.js';
 import { readQuestionDecisions } from '../lib/questionStates.js';
+import { ConsultAnswer } from './ConsultCard.jsx';
 import { openProfile } from '../lib/profileCard.js';
 import { createClickGate } from '../lib/people.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
@@ -481,7 +482,7 @@ function DecisionCard({ m, ctx, flash }) {
           </span>
         )}
       </div>
-      <div className="decision-title selectable">{displayTitle}{folded && !closed && <Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(kind, d.outcome)}</Chip>}</div>
+      <div className="decision-title selectable">{displayTitle}{folded && !closed && <Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(kind, d.outcome, d.choice)}</Chip>}</div>
       {askHide && (
         <Confirm title={t('chat.msg.hideCardAsk')}
           onClose={() => setAskHide(false)} onConfirm={() => { setAskHide(false); setDecisionView(m.roomId, m.id, 'hidden'); }} />
@@ -502,7 +503,7 @@ function DecisionCard({ m, ctx, flash }) {
       )}
       {d && !closed && (
         <div className="decision-result">
-          <Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(kind, d.outcome)}</Chip>
+          <Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(kind, d.outcome, d.choice)}</Chip>
           <span className="decision-by">{shownName(d.decidedByName, t)} · {clock(d.createdAt)}</span>
           {d.note && <p className="decision-note selectable">{d.note}</p>}
           {/* 판정에 붙인 첨부(첨부를 받는 서버에서만): 방에 남은 판정 글에 붙어 있습니다. */}
@@ -1065,7 +1066,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   }
 
   if (m.kind === 'decision') {
-    const label = outcomeLabel(kind, m.meta?.outcome);
+    const label = outcomeLabel(kind, m.meta?.outcome, m.meta?.choice);
     return (
       <>
         <EventLine id={m.id} flash={flash} icon={<Icon.Check size={14} />}>
@@ -1380,6 +1381,12 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {m.editedAt && !svcMeta && <span className="msg-edited">{t('chat.msg.edited')}</span>}
               {/* 질문에 붙은 고른 글: 접혀 있고, 펼치면 글쓴이·시각·본문과 원래 글로 가는 단추 */}
               {m.kind === 'question' && m.meta?.quotes?.length > 0 && <QuoteFold roomId={m.roomId} quotes={m.meta.quotes} getMsg={ctx.getMsg} onJump={picking ? undefined : ctx.onOpenSource} />}
+              {/* 협의 요청(선택지로 묻는 질문): 받는 사람은 안을 고르고, 다른 사람은 기다림만, 보낸 사람은 기한이 지나면 다시 묻기 */}
+              {m.kind === 'question' && m.meta?.consult && !m.deleted && (
+                <ConsultAnswer roomId={ctx.roomId || m.roomId} m={m} user={user} members={members} onToast={ctx.onToast}
+                  state={m.meta.closedByServer || qstate?.some((s) => s.state === 'decisionClosed') ? 'closed' : qstate?.some((s) => s.state === 'decided') ? 'answered' : 'open'}
+                  opinion={ctx.consultOpinionOf?.(m.id) || null} reaskPending={!!ctx.consultReaskPending?.(m.id)} onReload={ctx.onReloadRoom} />
+              )}
               {missingDecisionStatus ? <QuestionDecisionHistory key={`${m.roomId}:${m.id}`} question={m} ctx={ctx} />
                  : m.kind === 'question' && <QuestionStates m={m} states={qstate} ctx={ctx} />}
               {pending === 'queued' && (

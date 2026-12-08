@@ -19,7 +19,7 @@ test('터미널: 질문에는 답을 입력으로 돌려주고, 보고는 상태
 
 test('터미널 알림: 내 차례이거나 일하던 것이 끝·멈춤일 때만, 앱이 앞에 있으면 띄우지 않음', () => {
   assert.match(main, /if \(!phase \|\| phase === before \|\| phase === 'working' \|\| \(phase !== 'waiting' && before !== 'working'\)\) return;/);
-  assert.match(main, /if \(BrowserWindow\.getFocusedWindow\(\) \|\| !Notification\.isSupported\(\) \|\| osNotifyOff\(\{ approval: phase === 'waiting' \}\)\) return;/);
+  assert.match(main, /if \(BrowserWindow\.getFocusedWindow\(\) \|\| !notifySupported\(\) \|\| osNotifyOff\(\{ approval: phase === 'waiting' \}\)\) return;/);
   assert.match(main, /entry\.owner\.send\('ui:openTerminal', \{ id: entry\.id \}\)/);
 });
 

@@ -3,7 +3,7 @@ import { t } from '../../core/i18n/index.mjs';
 // 작업 흐름 시험용: 메모리 안의 가짜 방 서버와, 가짜 연결·가짜 AI 를 꽂은 실제 조정부(Orchestrator)를 만듭니다.
 // 방 서버의 할 일·단계 넘기기·질문·답 규칙은 server/src/server.js 의 것을 필요한 만큼만 흉내 냅니다(잠그기·풀기는 없음: 조정부는 푼 값을 받음).
 import { registerHooks } from 'node:module';
-import { randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,6 +21,8 @@ registerHooks({
   },
 });
 const { Orchestrator } = await import('../../electron/orchestrator.mjs');
+const { MyStyle } = await import('../../electron/myStyle.mjs');
+const { generateKeyPair } = await import('../../core/e2ee.mjs');
 
 const refuse = (status, code, message, detail) => Object.assign(new Error(message), { status, code, ...(detail ? { detail } : {}) });
 const copy = (v) => structuredClone(v);
@@ -34,10 +36,38 @@ export async function until(cond, what = '조건') {
   throw new Error(`기다렸지만 되지 않음: ${what}`);
 }
 
+// The per-person sealed values (server.js user_sealed, /api/me/sealed): one table shared by every FakeServer that stands for the same server,
+// so one person's style:mine is the same in every channel. Bodies stay sealed (the app seals them with the person's key); puts lists every PUT.
+export class FakeSealed {
+  constructor() {
+    this.rows = new Map(); // `${userId}:${key}` → { rev, body, updatedAt }
+    this.puts = []; // { userId, key, baseRev }
+  }
+  handle(user, method, key, b = {}) {
+    if (key !== 'style:mine') throw refuse(404, 'unknown_sealed', 'unknown sealed key');
+    const id = `${user.id}:${key}`;
+    const row = this.rows.get(id) || { rev: 0, body: null, updatedAt: null };
+    if (method === 'GET') return { key, ...row };
+    if (method !== 'PUT') throw refuse(404, 'not_found', `${method} ${key}`);
+    this.puts.push({ userId: user.id, key, baseRev: b?.baseRev });
+    const body = b?.body;
+    if (!Number.isSafeInteger(b?.baseRev) || b.baseRev < 0) throw refuse(400, 'bad_rev', 'bad rev');
+    if (typeof body !== 'string' || !body.startsWith(`s1.style.${b.baseRev + 1}.`)) throw refuse(400, 'bad_sealed', 'bad sealed');
+    if (b.baseRev !== row.rev) throw refuse(409, 'stale', 'stale', { key, ...row });
+    const next = { rev: row.rev + 1, body, updatedAt: iso() };
+    this.rows.set(id, next);
+    return { key, rev: next.rev, updatedAt: next.updatedAt };
+  }
+}
+
 export class FakeServer {
-  constructor({ stages, members, guide = '', link = '', title = '주문 취소 개선', flow = true, createdBy = 0 }) {
+  // roomId: this channel's number (several FakeServers with different numbers stand for different channels of one server).
+  // sealed: the per-person sealed table (share one FakeSealed between channels of the same server).
+  constructor({ stages, members, guide = '', link = '', title = '주문 취소 개선', flow = true, createdBy = 0, roomId = 1, sealed = new FakeSealed() }) {
+    this.sealed = sealed;
     // flow: 이 방에서 작업 흐름을 켰는지. stageSeq·stageAt: 지금 단계에 들어온 번호와 때(단계가 바뀔 때마다 새로)
-    this.room = { id: 1, title, kind: 'feature', stage: stages[0].id, stages, archived: false, aiGuide: guide, link, flow, stageSeq: 1, stageAt: iso(), createdBy, planRevision: 0 };
+    this.room = { id: roomId, title, kind: 'feature', stage: stages[0].id, stages, archived: false, aiGuide: guide, link, flow, stageSeq: 1, stageAt: iso(), createdBy, planRevision: 0,
+      direction: null, directionRev: 0, directionBy: null, directionAt: null }; // channel direction (opened shape, as content.mjs openRoom returns it)
     // aiStatus: 앱이 알린 값(ai_status). 앱을 켜지 않은 구성원은 offline 입니다.
     // online: 앱이 연결돼 있는지. flowApp: 그 앱이 작업 흐름을 지원하는지(flow_capable 을 알린 앱).
     // flowAuto: 그 앱이 알린 "내 AI 참여" 값('on'·'off'·'unset', 알리지 않았으면 '')
@@ -56,6 +86,10 @@ export class FakeServer {
     this.flowSent = []; // 받은 flow_status
     this.failQuestions = null; // 질문 올리기를 이 오류로 거절
     this.requests = [];
+    this.directionAnswers = []; // [{ userId, rev, rows, note, at }] (opened shape)
+    this.directionPuts = []; // accepted PUT /direction bodies { userId, baseRev, direction }
+    this.directionLines = []; // the "everyone agreed" system lines { userId, rev }
+    this.decisions = []; // decision rows (opened shape, as content.mjs openDecision returns them): consult answers and closes
   }
 
   attach(userId, orch) {
@@ -66,7 +100,7 @@ export class FakeServer {
   }
   broadcast(event, data) {
     if (this.planEvents) { this.planEvents.push([event,copy(data)]); return; }
-    for (const orch of this.apps.values()) queueMicrotask(() => orch.onEvent(1, event, copy(data)).catch(() => {}));
+    for (const orch of this.apps.values()) queueMicrotask(() => orch.onEvent(this.room.id, event, copy(data)).catch(() => {}));
   }
   /** 방의 AI 지침(기획)을 올리거나 고칩니다. */
   setGuide(text) {
@@ -106,6 +140,21 @@ export class FakeServer {
     return this.post(userId, { kind: 'chat', body, threadId, ...(replyTo ? { meta: { replyTo } } : {}) });
   }
 
+  /** The author edits a message (bodyRev goes up, like server.js editMessage). */
+  editPost(id, body) {
+    const msg = this.messages.find((x) => x.id === id);
+    Object.assign(msg, { body: String(body), bodyRev: (msg.bodyRev || 0) + 1, editedAt: iso() });
+    this.broadcast('message.updated', this.messageOut(msg));
+    return msg;
+  }
+  /** The author deletes a message (the body goes away). */
+  deletePost(id) {
+    const msg = this.messages.find((x) => x.id === id);
+    Object.assign(msg, { body: '', deleted: true });
+    this.broadcast('message.updated', this.messageOut(msg));
+    return msg;
+  }
+
   post(userId, b) {
     // 같은 clientId 로 다시 보내면 같은 글(서버의 postedMessages 처럼, 한 번만 만듦)
     this.clientIds ||= new Map();
@@ -114,8 +163,8 @@ export class FakeServer {
     const me = this.member(userId);
     const kind = b.kind || 'chat';
     const m = {
-      id: ++this.seq, roomId: 1, kind, authorId: userId, authorName: me.name, authorIsAi: !!b.asAi, authorRole: me.role, targetUserId: null, targetName: null,
-      parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), ...(b.l10n ? { l10n: b.l10n } : {}), meta: {}, deleted: false, createdAt: new Date().toISOString(),
+      id: ++this.seq, roomId: this.room.id, kind, authorId: userId, authorName: me.name, authorIsAi: !!b.asAi, authorRole: me.role, targetUserId: null, targetName: null,
+      parentId: b.parentId || null, threadId: b.threadId || null, body: String(b.body || ''), ...(b.l10n ? { l10n: b.l10n } : {}), meta: {}, deleted: false, bodyRev: 0, createdAt: new Date().toISOString(),
     };
     if (kind === 'question') {
       if (this.failQuestions) throw this.failQuestions;
@@ -124,8 +173,14 @@ export class FakeServer {
       if (target.userId === userId) throw refuse(400, 'self_question', '나에게는 질문할 수 없어요.');
       m.targetUserId = target.userId;
       m.targetName = target.name;
-      m.meta = { needsDecision: !!b.meta?.needsDecision };
+      m.meta = { needsDecision: !!b.meta?.needsDecision, ...(typeof b.meta?.dueAt === 'string' ? { dueAt: b.meta.dueAt } : {}) };
       if (Array.isArray(b.targetUserIds) && b.targetUserIds.length > 1) m.meta.targets = b.targetUserIds.map((id) => ({ userId: id, name: this.member(id).name }));
+      // Consult (content.mjs: top-level b.consult, only on a person's single-target question that needs a decision). The fake keeps the opened shape.
+      if (b.consult !== undefined) {
+        const c = b.consult;
+        if (b.asAi || !b.meta?.needsDecision || m.meta.targets || !c?.issue || !Array.isArray(c.options) || c.options.length < 2 || c.options.length > 3) throw refuse(400, 'bad_consult', '협의 요청의 모양이 맞지 않아요.');
+        m.meta.consult = copy(c);
+      }
     }
     if (kind === 'ai_draft') {
       const q = this.messages.find((x) => x.id === b.parentId && x.kind === 'question');
@@ -175,6 +230,73 @@ export class FakeServer {
     return { passes: this.passes };
   }
 
+  // Channel direction, like server.js directionAnswersOut / directionChanged (plaintext: the app gets opened values).
+  // Each member's answers up to the current rev (the last 20 revs per member, newest first): rows unchanged since an earlier rev keep that agreement.
+  directionAnswersOut() {
+    const rev = this.room.directionRev || 0;
+    const kept = this.directionAnswers.filter((a) => a.rev <= rev).sort((x, y) => y.rev - x.rev);
+    return rev ? copy(kept.filter((a) => kept.filter((b) => b.userId === a.userId && b.rev > a.rev).length < 20)) : [];
+  }
+  directionChanged() {
+    const out = { room: copy(this.room), answers: this.directionAnswersOut() };
+    this.broadcast('direction.changed', out);
+    return copy(out);
+  }
+  directionStale() {
+    return refuse(409, 'stale', '그사이 방향이 바뀌었어요.', { directionRev: this.room.directionRev || 0, direction: copy(this.room.direction), directionKey: 0, directionBy: this.room.directionBy });
+  }
+  /** Puts a direction straight into the room (a direction someone posted earlier). */
+  setDirection(rows, { by = 1, solo = false, ai = true } = {}) {
+    const rev = (this.room.directionRev || 0) + 1;
+    Object.assign(this.room, { direction: { rev, basis: null, rows: copy(rows), ai, solo, by }, directionRev: rev, directionBy: by, directionAt: iso() });
+    return this.directionChanged();
+  }
+
+  // server.js answerConsult / closeConsultRoute, plaintext: the target alone answers (403 consult_not_target), the asker alone closes
+  // (403 consult_not_asker), and one of the two wins (409 decided with the decision that won). The decision row and message carry the
+  // opened choice, as content.mjs openDecision / openMessage give them.
+  consultRoute(user, qid, action, b) {
+    const me = this.member(user.id);
+    if (!me) throw refuse(403, 'not_member', '이 방의 구성원만 쓸 수 있어요.');
+    const q = this.messages.find((x) => x.id === qid && x.kind === 'question' && x.meta?.consult);
+    if (!q) throw refuse(404, 'no_message', '메시지를 찾을 수 없어요.');
+    if (action === 'answer' && (q.meta.targets || q.targetUserId !== user.id)) throw refuse(403, 'consult_not_target', '이 요청은 받은 사람만 답할 수 있어요.');
+    if (action === 'close' && q.authorId !== user.id) throw refuse(403, 'consult_not_asker', '요청을 보낸 사람만 닫을 수 있어요.');
+    const done = this.decisions.find((d) => d.questionId === qid);
+    // The answer route's 409 carries no decision; the close route's 409 carries the decision that won (server.js).
+    if (done || q.meta.closed) throw refuse(409, 'decided', done?.outcome === 'chosen' ? '이미 판정한 요청이에요.' : '닫힌 요청이에요.', action === 'close' ? { decision: copy(done || { outcome: 'closed' }) } : undefined);
+    // The rev the addressee saw goes out as expectedRev (content.mjs fills in the current rev when the caller gives none): an edited
+    // question gives 409 question_changed.
+    if (action === 'answer' && b.expectedRev !== undefined && b.expectedRev !== (q.bodyRev || 0)) throw refuse(409, 'question_changed', '질문이 바뀌었어요.');
+    const reqMeta = { questionId: qid, questionRev: q.bodyRev || 0, consult: true, askerId: q.authorId, decisionKind: 'tech', ...(q.meta.dueAt ? { dueAt: q.meta.dueAt } : {}) };
+    const at = iso();
+    const base = { roomId: this.room.id, authorName: me.name, authorIsAi: false, authorRole: me.role, threadId: null, deleted: false, bodyRev: 0, createdAt: at };
+    const request = { ...base, id: ++this.seq, kind: 'decision_request', authorId: user.id, targetUserId: action === 'answer' ? user.id : q.targetUserId, parentId: qid, body: q.meta.consult.issue, meta: reqMeta };
+    this.messages.push(request);
+    if (action === 'close') {
+      q.meta.closed = true;
+      const decision = { id: this.decisions.length + 1, roomId: this.room.id, requestId: request.id, questionId: qid, outcome: 'closed', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note: '', decisionKind: 'tech', createdAt: at };
+      this.decisions.push(decision);
+      this.broadcast('message.created', this.messageOut(request));
+      this.broadcast('message.updated', this.messageOut(q));
+      return { decision: copy(decision) };
+    }
+    const choice = b.choice;
+    const option = q.meta.consult.options.find((o) => o.label === choice);
+    const note = String(b.note || '').trim();
+    if (!(choice === 'other' ? note : option)) throw refuse(400, 'bad_consult', '협의 요청의 모양이 맞지 않아요.');
+    const optionText = option?.text || '';
+    const decision = { id: this.decisions.length + 1, roomId: this.room.id, requestId: request.id, questionId: qid, outcome: 'chosen', decidedBy: user.id, decidedByName: me.name, title: q.meta.consult.issue, note, choice, optionText, decisionKind: 'tech', createdAt: at };
+    this.decisions.push(decision);
+    // content.mjs openMessage drops meta.consult from a decision (it is a sealed-content key and is restored only for questions and requests).
+    const { consult: _sealedOnly, ...decisionMeta } = reqMeta;
+    const message = { ...base, id: ++this.seq, kind: 'decision', authorId: user.id, targetUserId: q.authorId, parentId: request.id, body: note || 'chosen', meta: { ...decisionMeta, outcome: 'chosen', requestId: request.id, title: q.meta.consult.issue, choice, optionText, note } };
+    this.messages.push(message);
+    this.broadcast('message.created', this.messageOut(request));
+    this.broadcast('message.created', this.messageOut(message));
+    return { request: this.messageOut(request), decision: copy(decision), message: this.messageOut(message) };
+  }
+
   /** 그 사용자의 앱이 쓰는 연결(조정부의 connection 자리). */
   connect(user) {
     const server = this;
@@ -198,6 +320,7 @@ export class FakeServer {
         server.broadcast('member.flow', { userId: user.id, flow: payload.flow || '', flowTaskId: payload.taskId ?? null, flowAuto });
       },
       download: async () => Buffer.alloc(0),
+      openRoom: (room) => room, // content.mjs openRoom: the fake server keeps values in plaintext
       api: async (method, path, body) => {
         await Promise.resolve();
         if (!conn.connected) throw refuse(0, 'offline', '연결되지 않았어요.');
@@ -221,7 +344,10 @@ export class FakeServer {
   handle(user, method, path, b = {}) {
     const me = this.member(user.id);
     let m;
-    if (method === 'GET' && path === '/api/rooms') return { rooms: [{ id: 1, kind: this.room.kind, stage: this.room.stage, archived: false, joined: !!me, myRole: me?.role, myAi: me?.ai, last: this.messages.length ? { id: this.messages[this.messages.length - 1].id } : null }] };
+    if ((m = /^\/api\/me\/sealed\/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})$/.exec(path))) return this.sealed.handle(user, method, m[1], b);
+    // The routes below are written for room 1; another channel number reads the same way.
+    if (this.room.id !== 1) path = path.replace(new RegExp(`^/api/rooms/${this.room.id}(?=[/?]|$)`), '/api/rooms/1');
+    if (method === 'GET' && path === '/api/rooms') return { rooms: [{ id: this.room.id, kind: this.room.kind, stage: this.room.stage, archived: false, joined: !!me, myRole: me?.role, myAi: me?.ai, last: this.messages.length ? { id: this.messages[this.messages.length - 1].id } : null }] };
     if (method === 'GET' && path === '/api/my-turn') {
       if (!this.room.flow || !me) return { decisions: [], questions: [], waiting: [], stages: [], advances: [] };
       const stages = this.room.stages;
@@ -231,12 +357,12 @@ export class FakeServer {
       const adv = this.advance();
       return {
         decisions: [], questions: [], waiting: [],
-        stages: mine ? [{ type: 'stage', roomId: 1, stageId: this.room.stage, judged: stageMode(this.stageNow(), this.members, last) === 'judged', tasks: this.tasks.filter((t) => t.stageId === this.room.stage && t.status !== 'dropped').length, myOpenTasks: open.length }] : [],
-        advances: adv.ready && (adv.askIds.includes(user.id) || adv.open) ? [{ type: 'advance', roomId: 1, stageId: this.room.stage }]
-          : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: 1, until: new Date(adv.until).toISOString() }] : [],
+        stages: mine ? [{ type: 'stage', roomId: this.room.id, stageId: this.room.stage, judged: stageMode(this.stageNow(), this.members, last) === 'judged', tasks: this.tasks.filter((t) => t.stageId === this.room.stage && t.status !== 'dropped').length, myOpenTasks: open.length }] : [],
+        advances: adv.ready && (adv.askIds.includes(user.id) || adv.open) ? [{ type: 'advance', roomId: this.room.id, stageId: this.room.stage }]
+          : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: this.room.id, until: new Date(adv.until).toISOString() }] : [],
       };
     }
-    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: [], artifacts: [] };
+    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: this.decisions.map(({ questionId: _q, ...d }) => copy(d)), artifacts: [], directionAnswers: this.directionAnswersOut() };
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?after=(\d+)$/.exec(path))) return { messages: this.messages.filter((x) => x.id > Number(m[1]) && !x.threadId).map((x) => this.messageOut(x)), hasNewer: false };
     // 앞·뒤 쪽 읽기(limit 포함): 서버의 messageWindow 처럼 방 본문의 글만, 한 쪽에 limit 개까지
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?(before|after)=(\d+)&limit=(\d+)$/.exec(path))) {
@@ -262,6 +388,16 @@ export class FakeServer {
       if (!msg) throw refuse(404, 'no_message', '메시지를 찾을 수 없어요.');
       return { message: this.messageOut(msg) };
     }
+    // Batched originals for picked messages (server.js quote-originals): the messages as stored, for this room only.
+    if (method === 'GET' && (m = /^\/api\/rooms\/1\/quote-originals\?ids=([\d,]+)$/.exec(path))) {
+      const ids = m[1].split(',').map(Number);
+      return { messages: this.messages.filter((x) => ids.includes(x.id)).map((x) => this.messageOut(x)) };
+    }
+    // A consult ends only by the target's answer or the asker's close (server.js consults/:qid/answer|close).
+    if (method === 'POST' && (m = /^\/api\/rooms\/1\/messages\/(\d+)\/(close|claim)$/.exec(path)) && this.messages.find((x) => x.id === Number(m[1]))?.meta?.consult) {
+      throw refuse(400, 'bad_consult', '협의 요청의 모양이 맞지 않아요.');
+    }
+    if (method === 'POST' && (m = /^\/api\/rooms\/1\/consults\/(\d+)\/(answer|close)$/.exec(path))) return this.consultRoute(user, Number(m[1]), m[2], b || {});
     if (method === 'POST' && (m = /^\/api\/rooms\/1\/messages\/(\d+)\/close$/.exec(path))) {
       const msg = this.messages.find((x) => x.id === Number(m[1]));
       if (msg?.kind === 'question') msg.meta.closed = true;
@@ -351,7 +487,7 @@ export class FakeServer {
           this.notified.push({ kind: 'assign', to: owner, from: me.name, title: it.title });
         }
         const top = Math.max(0, ...this.tasks.filter((t) => t.stageId === it.stageId).map((t) => t.order));
-        this.tasks.push({ id: ++this.seq, roomId: 1, stageId: it.stageId, ownerId: owner, ownerName: this.member(owner).name, createdBy: user.id, createdAt: iso(), title: it.title, note: it.note || '', authors: { title: user.id, ...(it.note ? { note: user.id } : {}) }, status: 'todo', byAi: !!it.byAi, questionId: null, order: top + 1, doneAt: null, updatedAt: iso(), stageSeq: it.stageId === this.room.stage ? this.room.stageSeq : 0, revision: 0 });
+        this.tasks.push({ id: ++this.seq, roomId: this.room.id, stageId: it.stageId, ownerId: owner, ownerName: this.member(owner).name, createdBy: user.id, createdAt: iso(), title: it.title, note: it.note || '', authors: { title: user.id, ...(it.note ? { note: user.id } : {}) }, status: 'todo', byAi: !!it.byAi, questionId: null, order: top + 1, doneAt: null, updatedAt: iso(), stageSeq: it.stageId === this.room.stage ? this.room.stageSeq : 0, revision: 0 });
       }
       // 할 일을 올린 단계의 내 "할 일 없음" 표시는 지움
       const kept = this.passes.filter((p) => !(p.userId === user.id && b.items.some((it) => it.stageId === p.stageId)));
@@ -478,7 +614,7 @@ export class FakeServer {
       if (b.stageId !== this.room.stage) throw refuse(409, 'stage_changed', '진행 단계가 이미 바뀌었어요. 다시 확인해 주세요.');
       if (this.failPass) throw this.failPass;
       if (this.tasks.some((t) => t.stageId === b.stageId && t.ownerId === user.id && t.status !== 'dropped' && t.stageSeq === this.room.stageSeq)) throw refuse(409, 'has_tasks', '이 단계에 내 할 일이 있어요.');
-      this.passes = [...this.passes.filter((p) => !(p.stageId === b.stageId && p.userId === user.id)), { roomId: 1, stageId: b.stageId, stageSeq: this.room.stageSeq, userId: user.id, userName: me.name, note: String(b.note || ''), byAi: !!b.byAi, createdAt: iso() }];
+      this.passes = [...this.passes.filter((p) => !(p.stageId === b.stageId && p.userId === user.id)), { roomId: this.room.id, stageId: b.stageId, stageSeq: this.room.stageSeq, userId: user.id, userName: me.name, note: String(b.note || ''), byAi: !!b.byAi, createdAt: iso() }];
       return this.passesChanged();
     }
     if (method === 'POST' && path === '/api/rooms/1/stage/pass/cancel') {
@@ -499,6 +635,41 @@ export class FakeServer {
       this.enter(stages[at + 1].id);
       return { room: this.room };
     }
+    // Channel direction (server.js PUT /direction and POST /direction/answers, plaintext): changes only on the current rev, else 409 stale with the current value.
+    if (method === 'PUT' && path === '/api/rooms/1/direction') {
+      if (!me) throw refuse(403, 'not_member', '이 방의 구성원만 쓸 수 있어요.');
+      if (!Number.isSafeInteger(b.baseRev) || b.baseRev < 0 || !b.direction || !Array.isArray(b.direction.rows)) throw refuse(400, 'bad_direction', '방향 내용이 올바르지 않아요.');
+      if (b.direction.rows.some((r) => !Number.isSafeInteger(r?.since) || r.since < 1 || r.since > b.baseRev + 1)) throw refuse(400, 'bad_direction', '방향 내용이 올바르지 않아요.'); // content.mjs #sealDirection
+      if (b.baseRev !== (this.room.directionRev || 0)) throw this.directionStale();
+      const rev = b.baseRev + 1;
+      const d = b.direction;
+      Object.assign(this.room, { direction: { rev, basis: d.basis ?? null, rows: copy(d.rows), ai: d.ai ?? null, solo: !!d.solo, by: user.id }, directionRev: rev, directionBy: user.id, directionAt: iso() });
+      this.directionPuts.push({ userId: user.id, baseRev: b.baseRev, direction: copy(d) });
+      return this.directionChanged();
+    }
+    if (method === 'POST' && path === '/api/rooms/1/direction/answers') {
+      if (!me) throw refuse(403, 'not_member', '이 방의 구성원만 쓸 수 있어요.');
+      const rev = this.room.directionRev || 0;
+      if (!rev || !this.room.direction || b.rev !== rev) throw this.directionStale();
+      const ids = new Set(this.room.stages.map((s) => s.id));
+      const rows = b.rows;
+      const bad = () => refuse(400, 'bad_direction', '방향 내용이 올바르지 않아요.');
+      if (!rows || typeof rows !== 'object' || Array.isArray(rows)) throw bad();
+      const keys = Object.keys(rows);
+      if (!keys.length || keys.length > 12 || keys.some((k) => !ids.has(k) || !['agree', 'change', 'object'].includes(rows[k]))) throw bad();
+      const old = this.directionAnswers.find((a) => a.userId === user.id && a.rev === rev);
+      const merged = Object.fromEntries(Object.entries({ ...(old?.rows || {}), ...rows }).filter(([k]) => ids.has(k)));
+      let note = old?.note || '';
+      if (b.note === '') note = '';
+      else if (b.note !== undefined && b.note !== null) note = String(b.note);
+      const needsNote = (r) => Object.values(r).some((v) => v !== 'agree');
+      if (needsNote(rows) && !(typeof b.note === 'string' && b.note !== '')) throw bad();
+      if (needsNote(merged) && !note) throw bad();
+      this.directionAnswers = [...this.directionAnswers.filter((a) => a !== old), { userId: user.id, rev, rows: merged, note, at: iso() }];
+      const realAgree = keys.every((k) => rows[k] === 'agree') && !needsNote(merged); // this request's rows only; unanswered rows are never filled
+      if (b.agreedNow === true && realAgree && !this.directionLines.some((l) => l.rev === rev)) this.directionLines.push({ userId: user.id, rev });
+      return this.directionChanged();
+    }
     throw refuse(404, 'not_found', `가짜 서버가 모르는 요청: ${method} ${path}`);
   }
 }
@@ -507,9 +678,9 @@ export class FakeServer {
 // flowAuto: 내 AI가 이 방의 흐름에 참여하는지. 시험에서는 이미 "참여"로 정해 둔 것이 기본이고, 정하지 않은 상태를 보려면 room: { flowAuto: undefined } 를 줍니다.
 // folder: 방의 참고 폴더. 기본은 시험마다 빈 임시 폴더(내 AI 작업 전후로 폴더를 훑으므로 시스템 임시 폴더 전체를 쓰지 않음).
 // prefs: 이 Mac 의 설정. 흐름·세션 시험은 남의 질문에 내 AI를 바로 쓰는 것(aiAutoAnswer)을 켜 둔 상태가 기본입니다(앱의 기본은 막기. autoAnswer.test.mjs 가 봄).
-export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-')), room = {}, prefs = { aiAutoAnswer: true } } = {}) {
+export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-')), room = {}, prefs = { aiAutoAnswer: true }, roomId = 1 } = {}) {
   const data = { serverUrl: 'http://test.local', prefs: { ...prefs }, handled: {} };
-  const rooms = { 1: { folder, flowAuto: true, ...room } };
+  const rooms = { [roomId]: { folder, flowAuto: true, ...room } };
   const logs = [];
   return {
     store: {
@@ -541,9 +712,10 @@ export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-'))
 
 /**
  * 한 사람의 앱(조정부)을 켭니다. ai(call): 가짜 AI 실행 함수. 받은 요청({ mode, prompt, … })을 calls 에 적고 답 글을 돌려줍니다.
+ * acp: 참이면 ACP 실행부(runners.acp)도 같은 가짜 AI 로 둬요(기본은 없음: ACP 내 AI 는 실행부가 없다고 봄).
  * confirm(req): 단계를 넘길지 묻는 확인 창의 답({ ok, dismissed } 또는 null). 물은 것은 confirms 에 적힙니다.
  */
-export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(1).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(1).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150 } = {}) {
+export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.room.id }), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(server.room.id).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(server.room.id).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150, acp = false, readDocument = null, myStyle = null } = {}) {
   const calls = [];
   const confirms = [];
   const notices = [];
@@ -554,7 +726,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
   const reminds = []; // 확인 대기가 오래 남아 한 번 더 알린 것
   const approving = new Set(); // 결과를 승인하는 중(approve 가 켜진 앱)
   const runner = async (args) => {
-    const call = { mode: args.mode, prompt: args.prompt, system: args.system, sessionId: args.sessionId, signal: args.signal, readDirs: args.readDirs || [], model: args.model || '', aiOptions: args.aiOptions || null };
+    const call = { mode: args.mode, prompt: args.prompt, system: args.system, sessionId: args.sessionId, signal: args.signal, readDirs: args.readDirs || [], model: args.model || '', aiOptions: args.aiOptions || null, ...(args.agent ? { agent: args.agent, approval: args.approval, answerFirst: args.answerFirst } : {}) }; // ACP 실행(runners.acp)은 에이전트·승인 방식·answerFirst 도 적어요
     calls.push(call);
     const text = await ai(call, calls.length);
     // 답 여러 개(일하는 중에 이어 넣은 말로 result 가 여럿)를 흉내 낼 때는 { text, texts } 를 돌려줍니다.
@@ -574,9 +746,11 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     },
     // 이 Mac 의 실제 Claude·Codex 설정을 읽지 않게(시험은 사람의 설정에 기대지 않음, Codex 를 띄우지 않음)
     // 세션 이름 짓기도 가짜로(이 Mac 의 실제 Claude·Codex 세션 파일을 건드리거나 Codex 를 띄우지 않게)
-    deps: { store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
+    deps: { ...(readDocument ? { readDocument } : {}), ...(myStyle ? { myStyle } : {}), store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
   });
   orch.on('error', (roomId, e) => errors.push(e.message));
+  // my style: an ask appeared or was answered → this channel's flow state goes out again (main.mjs onAsk does the same)
+  if (myStyle) myStyle.listeners?.add((roomId) => { if (roomId === server.room.id) orch.emit('flow', roomId, orch.flowState(roomId)); });
   orch.on('notice', (roomId, text) => notices.push(text));
   // 작업 공간이 비고 [시작]을 기다리는 할 일이 줄에 남아 있으면(이미 알린 도착은 다시 알리지 않음, 3a-2) 담당자가 그 줄의 [시작]을 누르는 것처럼 굽니다.
   // 같은 줄(할 일·까닭)은 한 번만 누르고, 방금 끝낸(실패한) 그 할 일은 다시 누르지 않아요.
@@ -613,7 +787,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     const foreignOnly = info.entry?.reason === flowStartText(t).foreignReview; // 검토 사유는 이 Mac 의 언어
     if (info.kind !== 'result' || !foreignOnly && info.entry.reason) return;
     if (info.entry.outcome === 'blocked' ? !(foreignOnly && askQuestions) : !(approve && info.entry.outcome === 'done')) return;
-    const p = Promise.resolve().then(() => orch.resolveResult(1, info.entry.id, 'share')).catch(() => {}).finally(() => approving.delete(p));
+    const p = Promise.resolve().then(() => orch.resolveResult(roomId, info.entry.id, 'share')).catch(() => {}).finally(() => approving.delete(p));
     approving.add(p);
   });
   orch.setUser(user);
@@ -625,7 +799,7 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     orch, conn, disk, calls, confirms, notices, errors, flows, reviews, withdrawn, reminds, approving, user, incoming,
     /** 담당자가 [시작]을 누르는지(끄면 할 일이 와도 누르지 않음, 3a-2: 자동 진행 스위치와 따로). */
     pressStart(on) { start = !!on; },
-    state: () => orch.flowState(1),
+    state: () => orch.flowState(server.room.id),
     /** 앱을 끕니다(로그아웃이 아니라 종료: 이 Mac 의 설정과 기록은 남음). */
     quit() {
       server.detach(user.id);
@@ -636,6 +810,45 @@ export function startApp(server, user, { ai, disk = fakeDisk(), confirm = () => 
     },
   };
   return app;
+}
+
+/**
+ * One person's "my style" on their Mac (electron/myStyle.mjs MyStyle) over the FakeServer's /api/me/sealed. Give the same one to that person's
+ * apps in several channels (FakeServers sharing one FakeSealed).
+ * dir: '' keeps everything in memory (no device copy, counts not written). A folder gives the real Mac paths under it: the sealed device copy
+ *   (<dir>/botmem/…/<userId>/style-mine.json) and the sealed count file (<dir>/scope/<userId>/style-candidates.bin, a test device key).
+ * signIn(user): the account on this Mac changes (each user has its own key pair); with reset() this is the real sign-out → sign-in path.
+ * gate: a promise every server call waits for first (holds a load in flight); calls counts the calls that reached it.
+ * observed: every observe() call { roomId, rev, rows }.
+ */
+export function fakeMyStyle(server, user, { now = Date.now, dir = '' } = {}) {
+  const keyring = new Map();
+  const keysOf = (u) => { if (!keyring.has(u.id)) keyring.set(u.id, generateKeyPair()); return keyring.get(u.id); };
+  let current = user;
+  const listeners = new Set();
+  const lock = randomBytes(32); // a stand-in for this Mac's device key (sealLocal / openLocal contract: bytes in, bytes out)
+  const seal = (_room, kind, bytes) => { const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', lock, iv); c.setAAD(Buffer.from(kind)); const ct = Buffer.concat([c.update(Buffer.from(bytes)), c.final()]); return Buffer.concat([iv, c.getAuthTag(), ct]); };
+  const open = (_room, kind, blob) => { const b = Buffer.from(blob); const d = createDecipheriv('aes-256-gcm', lock, b.subarray(0, 12)); d.setAAD(Buffer.from(kind)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]); };
+  const ms = new MyStyle({
+    api: async (method, path, body) => {
+      ms.calls += 1;
+      if (ms.gate) await ms.gate;
+      return server.connect(current).api(method, path, body);
+    },
+    me: () => (current ? { userId: current.id, publicKey: keysOf(current).publicKey, privateKey: keysOf(current).privateKey } : null),
+    root: () => (dir ? join(dir, 'botmem') : ''), server: () => 'ohabout-test',
+    candidatesDir: () => (dir && current ? join(dir, 'scope', String(current.id)) : ''), seal: dir ? seal : () => null, open: dir ? open : () => null, now,
+    onAsk: (roomId) => { for (const fn of listeners) fn(roomId); },
+  });
+  ms.listeners = listeners;
+  ms.keys = keysOf(user);
+  ms.calls = 0;
+  ms.gate = null;
+  ms.signIn = (u) => { current = u; };
+  ms.observed = [];
+  const observe = ms.observe.bind(ms);
+  ms.observe = (roomId, rev, rows, ctx) => { ms.observed.push({ roomId, rev, rows }); return observe(roomId, rev, rows, ctx); };
+  return ms;
 }
 
 /** 모든 앱의 흐름이 조용해질 때까지 기다립니다(예약된 확인과 도는 작업이 없음). */

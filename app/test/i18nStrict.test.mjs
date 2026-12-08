@@ -168,8 +168,10 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
     assert.equal(heldLineText(enHeld[0]), '접근 권한 확인 | 인증 정보를 관리하는 담당자의 확인이 필요해요.');
     assert.equal(heldLineText('로그인 | The owner needs to decide.'), '로그인 | 담당자의 결정이 필요해요.');
     assert.equal(heldLineText('로그인 | Needs the owner to connect a work environment or provide run results.'), '로그인 | 담당자의 작업 환경 연결 또는 실행 결과가 필요해요.');
+    assert.equal(heldLineText('화면 명세 | The source needs checking.'), '화면 명세 | 원문 확인이 필요해요.');
     setLocale('en');
     assert.equal(heldLineText('로그인 | 담당자의 결정이 필요해요.'), `로그인 | ${t('notes.local.flowRun.heldDecision')}`);
+    assert.equal(heldLineText('화면 명세 | 원문 확인이 필요해요.'), '화면 명세 | The source needs checking.');
     assert.doesNotMatch(heldLineText(`x | ${koT('notes.local.flowRun.heldEnv')}`), HANGUL);
     assert.equal(heldLineText('AI 가 쓴 줄 | 그대로'), 'AI 가 쓴 줄 | 그대로');
     const shown = run().map((line) => line.replace(/로그인 화면|없는사람|언제 해요\?|민수|어느 쪽\?|내 질문|누구에게 물을지 모르는 줄/g, ''));
@@ -177,7 +179,7 @@ test('작업 흐름 검토 안내·세션 이름·질문한 사람: 한국어는
     for (const [key, p] of [
       ['notes.local.flowRun.recipientUnknown', { question: 'q' }], ['notes.local.flowRun.ownerUnknown', { title: 'x', owner: 'y' }],
       ['notes.local.flowRun.alreadyListed', { title: 'x' }], ['notes.local.flowRun.trimmed', { max: 2, titles: ['a'] }],
-      ['notes.local.flowRun.heldDecision', {}], ['notes.local.flowRun.heldEnv', {}], ['notes.local.flowRun.briefTask', { stage: 's' }],
+      ['notes.local.flowRun.heldDecision', {}], ['notes.local.flowRun.heldEnv', {}], ['notes.local.flowRun.heldUnread', {}], ['notes.local.flowRun.briefTask', { stage: 's' }],
       ['notes.local.flowRun.planTask', { stage: 's' }], ['notes.local.flowRun.rowExtra', { title: 'x' }], ['notes.local.flowRun.rowAnswered', { title: 'x' }],
       ['notes.local.flowRun.rowStart', { title: 'x' }], ['notes.local.flowRun.askSelf', { title: 'x' }], ['notes.local.flowRun.blockedNoAsker', { title: 'x' }],
       ['notes.local.flowRun.selfLater', { text: 'x' }], ['notes.local.flowRun.blockedAsk', { title: 'x', names: ['a', 'b'] }], ['notes.local.flowRun.done', { title: 'x' }],

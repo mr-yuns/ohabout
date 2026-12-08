@@ -7,7 +7,7 @@ import { generateKeyPair } from '../core/e2ee.mjs';
 import { MEMO_MAX, memoAddBody, memoEditBody, memoKey, memoRevGuard, memoText, newMemoId, openMemo, sealMemo, sortMemos } from '../core/memos.mjs';
 import { memoRows } from '../src/lib/memoRows.js';
 import { linkParts } from '../src/lib/externalLink.js';
-import { sealedHead } from '../core/sealed.mjs';
+import { isSealedKey, SEALED_KINDS, sealedHead } from '../core/sealed.mjs';
 import { readKoSource } from './koSource.mjs';
 
 const pair = () => { const k = generateKeyPair(); return k; };
@@ -70,7 +70,9 @@ test('서버로 가는 요청: 만들기·고치기는 평문 허용 목록(번�
   const phone = read('../../mobile/src/bridge/session.js');
   assert.match(phone, /import \{ memoAddBody, memoEditBody, memoRevGuard, sortMemos \} from '@core\/memos\.mjs';/);
   assert.match(phone, /memoAddBody\(me, text, \{ pinned: pinned === true \}\)/);
-  assert.match(read('../core/sealed.mjs'), /'svctrig', 'memo'\]/);
+  // memo stays a registered sealed kind (the list grows over time, e.g. 'style', so check membership, not the list's last entry)
+  assert.ok(SEALED_KINDS.includes('memo'));
+  assert.ok(isSealedKey(memoKey(newMemoId())));
 });
 
 test('홈 내 메모: 맨 위 카드, Enter 저장·Shift+Enter 줄바꿈(한글 조합 중 Enter 는 저장하지 않음), 고치기 Esc 취소, 지우기는 확인 창, 20개 넘으면 모두 보기', () => {

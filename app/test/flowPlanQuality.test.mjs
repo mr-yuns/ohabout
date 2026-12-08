@@ -83,6 +83,118 @@ test('명시된 근거 문서 일부가 잠기거나 읽히지 않으면 빈 응
   assert.equal(server.passes.length, 0);
 });
 
+test('채널 링크 안에서 이어 읽은 정책서의 원문으로 제안한다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const rule = '복원 화면은 옵션 3개를 받는다.';
+  const brief = () => ({ text: '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “' + rule + '”\n[못 읽은 것]\n- 화면 명세(기획 폴더) 열지 못함',
+    parts: [{ kind:'tool', tool:'WebFetch', status:'done', input: JSON.stringify({ url: policy }), output: '# 정책\n' + rule + '\n그 밖의 문단' }] });
+  const { app } = fixture(t, { guide: '', link: jira, brief, answer: plan(['복원 옵션 | 옵션 받기 | 반영 | G1']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  const [entry] = app.state().plans;
+  assert.deepEqual(entry.items.map(x => [x.title, x.sourceUrl]), [['복원 옵션', policy]]);
+  const briefLog = app.disk.logs.readLog(1).find(x => x.type === 'brief');
+  assert.ok(briefLog.sourceTexts.every(s => !s.text.includes('그 밖의 문단')));
+});
+
+test('ACP 에이전트가 이어 읽은 웹 페이지의 원문으로도 제안하고, 웹 찾기 결과는 근거로 쓰지 않는다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const rule = '복원 화면은 옵션 3개를 받는다.', hint = '검색 결과의 한 줄 요약이다';
+  // updateTranslator 가 만드는 ACP 도구 칸 모양(fetch·search 종류)
+  const acp = (id, toolKind, group, rawInput, output) => ({ id, kind:'tool', tool:toolKind, label:toolKind, target: rawInput.url || rawInput.query, group,
+    input: JSON.stringify(rawInput, null, 2), ...(rawInput.url ? { url: rawInput.url } : {}), toolKind, status:'done', output });
+  const brief = () => ({ text: '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “' + rule + '”\n- 검색 | 원문: “' + hint + '”\n[못 읽은 것]\n- 화면 명세(기획 폴더) 열지 못함',
+    parts: [acp('s', 'search', 'search', { query: '복원 정책' }, '- ' + hint + ' ' + policy), acp('f', 'fetch', 'web', { url: policy }, '# 정책\n' + rule + '\n그 밖의 문단')] });
+  const { app } = fixture(t, { guide: '', link: jira, brief, answer: plan(['복원 옵션 | 옵션 받기 | 반영 | G1']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  const briefLog = app.disk.logs.readLog(1).find(x => x.type === 'brief');
+  assert.deepEqual(briefLog.sourceTexts.filter(s => s.followed).map(s => [s.url, s.text]), [[policy, rule]]);
+});
+
+test('이어 읽은 문서는 일치한 발췌가 있을 때만 기준 문서 기록에 남기고 도구 입력은 남기지 않는다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1', policy = 'https://design.example.test/policy';
+  const rule = '복원 화면은 옵션 3개를 받는다.';
+  const brief = () => ({ text: '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “' + rule + '”\n[못 읽은 것]\n- 화면 명세(기획 폴더) 열지 못함',
+    parts: [{ kind:'tool', tool:'WebFetch', status:'done', input: JSON.stringify({ url: policy, prompt: '옵션 개수' }), output: '# 정책\n' + rule },
+      { kind:'tool', group:'mcp', tool:'mcp__wiki__getPage', status:'done', input:'{"pageId":"42"}', output:'운영 공지 문안' }] });
+  const { app } = fixture(t, { guide: '', link: jira, brief, answer: plan(['복원 옵션 | 옵션 받기 | 반영 | G1']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  const briefLog = app.disk.logs.readLog(1).find(x => x.type === 'brief');
+  assert.deepEqual(briefLog.sourceTexts.filter(s => s.followed).map(s => [s.url, s.text]), [[policy, rule]]);
+  assert.ok(briefLog.sourceTexts.every(s => !('input' in s)), JSON.stringify(briefLog.sourceTexts));
+});
+
+test('근거를 하나도 확인하지 못하면 오류 대신 누구에게 무엇을 요청할지 보류로 남긴다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const brief = '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “지어낸 문장”\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
+  const { app, server } = fixture(t, { guide: '', link: jira, brief, answer: none });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  const deferred = app.disk.logs.readLog(1).filter(x => x.type === 'plan' && x.status === 'deferred');
+  assert.equal(deferred.length, 1);
+  assert.ok(deferred[0].held.some(l => l.includes('정다인(기획)에게 공유 요청')));
+  assert.equal(server.passes.length, 0);
+  // 판단 실패로 멈추지 않음: 오류 기록도, 진행 현황의 [다시](planFailed)도 없음
+  assert.equal(app.disk.logs.readLog(1).some(x => x.type === 'error'), false);
+  assert.equal(app.state().planFailed, null);
+});
+
+test('자료를 못 읽고 지침도 없는데 빈칸에 인용이 없으면 지어낸 제안을 카드로 만들지 않고 보류로 남긴다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const brief = '[요구사항] 복원\n[빈칸]\n- 화면 명세를 읽지 못해 빈칸을 정할 수 없음\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
+  const { app, server } = fixture(t, { guide: '', link: jira, brief, answer: plan(['지어낸 복원 화면 | 구현 | 화면 완성']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1).catch(() => {}); await settle(app);
+  assert.equal(app.state().plans.length, 0);
+  assert.equal(server.tasks.length, 0);
+  assert.equal(server.passes.length, 0);
+  const deferred = app.disk.logs.readLog(1).filter(x => x.type === 'plan' && x.status === 'deferred');
+  assert.equal(deferred.length, 1);
+  assert.ok(deferred[0].held.some(l => l.startsWith('화면 명세(기획 폴더) |')), JSON.stringify(deferred[0].held));
+});
+
+test('제안이 모두 원문 근거 확인에서 빠지면 기준 문서의 기다리는 것을 보류로 남긴다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const brief = '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “지어낸 문장”\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
+  const { app, server } = fixture(t, { guide: '', link: jira, brief, answer: plan(['복원 옵션 | 옵션 받기 | 반영 | G1']) });
+  app.orch.readDocument = async () => null;
+  await app.orch.flowPlan(1); await settle(app);
+  assert.equal(app.state().plans.length, 0);
+  const deferred = app.disk.logs.readLog(1).filter(x => x.type === 'plan' && x.status === 'deferred');
+  assert.equal(deferred.length, 1);
+  assert.ok(deferred[0].held.some(l => l.includes('정다인(기획)에게 공유 요청')));
+  assert.equal(app.state().planFailed, null);
+  assert.equal(server.passes.length, 0);
+});
+
+test('자료가 잠겼는데 기준 문서에 기다리는 것이 없으면 보류 대신 미확인 판단 실패로 멈춘다', async t => {
+  const { app, server } = fixture(t);
+  server.room.linkLocked = true;
+  await app.orch.flowPlan(1).catch(() => {}); await settle(app);
+  const logs = app.disk.logs.readLog(1);
+  assert.equal(logs.some(x => x.type === 'plan' && x.status === 'deferred'), false);
+  assert.ok(logs.some(x => x.type === 'error' && x.text.includes('미확인 자료')), JSON.stringify(logs.filter(x => x.type === 'error')));
+  assert.equal(app.state().planFailed, 'design');
+  assert.equal(server.passes.length, 0);
+});
+
+test('판단 답이 비었거나 형식이 어긋나면 기준 문서에 대기 줄이 있어도 보류가 아니라 판단 실패로 멈춘다', async t => {
+  const jira = 'https://team.example.test/browse/OPS-1';
+  const brief = '[요구사항] 복원\n[빈칸]\n- 복원 옵션 | 원문: “지어낸 문장”\n[외부 대기]\n- 화면 명세 원문 | 정다인(기획)에게 공유 요청\n[못 읽은 것]\n- 화면 명세(기획 폴더)';
+  for (const answer of ['', '모델이 형식 없이 답한 아무 말']) {
+    const { app, server } = fixture(t, { guide: '', link: jira, brief, answer });
+    app.orch.readDocument = async () => null;
+    await app.orch.flowPlan(1).catch(() => {}); await settle(app);
+    const logs = app.disk.logs.readLog(1);
+    assert.equal(logs.some(x => x.type === 'plan' && x.status === 'deferred'), false, JSON.stringify(answer));
+    assert.ok(logs.some(x => x.type === 'error'), JSON.stringify(answer));
+    assert.equal(app.state().planFailed, 'design', JSON.stringify(answer));
+    assert.equal(server.passes.length, 0);
+  }
+});
+
 test('같은 원문의 실행 단계를 나눈 제안은 한 카드, 서로 독립된 산출물은 각각 검토한다', async t => {
   const guide='배너 시안을 제작한다.\n아이콘 파일을 제작한다.';
   const brief='[요구사항] 디자인 납품\n[빈칸]\n- 배너 시안 | 원문: 배너 시안을 제작한다.\n- 아이콘 파일 | 원문: 아이콘 파일을 제작한다.\n- 원치 않는 작업 | 원문: 인증서를 신규 발급한다.\n[못 읽은 것] 없음';
@@ -207,7 +319,7 @@ test('이미 등록된 일과 같아서 모두 빠진 제안은 판단 실패가
   assert.equal(app.state().planFailed, null);
 });
 
-test('같은 문서 주소에서 다시 제안받으면 이전 본문 대신 수정된 조항을 반영한다',async t=>{
+test('같은 문서 주소의 바뀐 조항은 [다시 조사]에서 이전 본문 대신 반영한다',async t=>{
   const link='https://docs.example.test/notice.md';
   let text='고객에게 이틀 전에 안내한다.';
   const brief=()=>'[요구사항] 사전 안내\n[빈칸]\n- 안내문 | 원문: “'+text+'”\n[못 읽은 것] 없음';
@@ -218,8 +330,23 @@ test('같은 문서 주소에서 다시 제안받으면 이전 본문 대신 수
   assert.equal(first.items[0].sourceQuote,text);
   await app.orch.resolvePlan(1,first.id,'decline');
   text='고객에게 사흘 전에 안내한다.';
-  await app.orch.flowPlan(1);await settle(app);
+  await app.orch.flowPlan(1,true);await settle(app);
   assert.equal(app.state().plans[0].items[0].sourceQuote,text);
+});
+
+test('다시 제안받아도 같은 자료의 기준 문서를 재사용하고 [다시 조사]에서만 새로 읽는다',async t=>{
+  const link='https://docs.example.test/notice.md';
+  const text='고객에게 이틀 전에 안내한다.';
+  const {app}=fixture(t,{guide:'',link,brief:()=>'[요구사항] 사전 안내\n[빈칸]\n- 안내문 | 원문: “'+text+'”\n[못 읽은 것] 없음',answer:plan(['안내문 | 수정 | 고지 | G1'])});
+  app.orch.readDocument=async()=>({url:link,text});
+  await app.orch.flowPlan(1);await settle(app);
+  const [first]=app.state().plans;
+  await app.orch.resolvePlan(1,first.id,'decline');
+  await app.orch.flowPlan(1);await settle(app);
+  assert.equal(app.calls.filter(isBrief).length,1);
+  await app.orch.resolvePlan(1,app.state().plans[0].id,'decline');
+  await app.orch.flowPlan(1,true);await settle(app);
+  assert.equal(app.calls.filter(isBrief).length,2);
 });
 
 test('검토 중 동료 답이 바뀌면 이전 초안을 올리기 전에 변경을 알리고 최신 판으로 승인한다', async t => {

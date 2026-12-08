@@ -30,7 +30,7 @@ import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RUL
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
-import { runClaude, claudeSide, claudeSessionTitle, renameClaudeSession, forkClaudeSession, claudeSessionMessages, removeTaskSession, claudeUserMode } from './ai/claude.mjs';
+import { runClaude, claudeSide, claudeSessionTitle, renameClaudeSession, forkClaudeSession, claudeSessionMessages, removeTaskSession, followedClaudeUserMode } from './ai/claude.mjs';
 import { runCodex, setCodexThreadName, forkCodexThread, revertCodexThread, codexShell, codexSide, codexTerminals, codexTerminate, codexCleanTerminals, codexGoal, codexThreadTurns } from './ai/codex.mjs';
 import { runShell, clipShell, withShellContext, SHELL_COMMAND_MAX, SHELL_NOTES } from './ai/shell.mjs';
 import { workspaceView, workspacePatch, roomSessions } from './aiSession.mjs';
@@ -80,6 +80,7 @@ import { has, koT, t } from '../core/i18n/index.mjs';
 import { jobLabel, shownJobLabel } from '../core/jobLabel.mjs';
 import { sharedText } from '../core/l10n.mjs';
 import { localError } from './localError.mjs';
+import { tapRunners } from './simHooks.mjs';
 import { keyedFriendly } from './keyedError.mjs';
 
 // 도구 하나만 취소해도, 그 도구가 속한 차례 전체를 중지해도 대기 중인 요청을 거둡니다.
@@ -205,7 +206,7 @@ function botHeadOf({ mode, snap, meRow, message, members, owner, canActivity, me
 const CODEX_ASK_ASSIST = false;
 
 export class Orchestrator extends EventEmitter {
-  constructor({ connection, askApproval, askChoice = null, askForm = null, askConfirm = null, undoDir = '', deviceId, attachRoot = '', aiModels = null, liveDelay = 50, flowDelay = 600, flowWaitMs = undefined, flowOpenMs = undefined, flowTurnMs = undefined, flowGraceMs = undefined, flowRemindMs = undefined, flowLimitRetryMs = undefined, flowPlanTurnMs = undefined, flowPlanBusyMs = undefined, jobTimeoutMs = JOB_TIMEOUT_MS, longJobTimeoutMs = LONG_JOB_TIMEOUT_MS, stuckGraceMs = STUCK_GRACE_MS, deps = {} }) {
+  constructor({ connection, askApproval, askChoice = null, askForm = null, askConfirm = null, undoDir = '', deviceId, attachRoot = '', aiModels = null, liveDelay = 50, flowDelay = 600, flowWaitMs = undefined, flowOpenMs = undefined, flowTurnMs = undefined, flowGraceMs = undefined, flowRemindMs = undefined, flowLimitRetryMs = undefined, flowPlanTurnMs = undefined, flowPlanBusyMs = undefined, flowFirstMs = undefined, jobTimeoutMs = JOB_TIMEOUT_MS, longJobTimeoutMs = LONG_JOB_TIMEOUT_MS, stuckGraceMs = STUCK_GRACE_MS, deps = {} }) {
     super();
     this.jobTimeoutMs = jobTimeoutMs;
     this.longJobTimeoutMs = longJobTimeoutMs;
@@ -219,6 +220,7 @@ export class Orchestrator extends EventEmitter {
     // shell·codexShell: ! 셸 모드(내가 친 명령을 실행, ai/shell.mjs·ai/codex.mjs 의 codexShell)
     // side·codexSide: 곁 질문(본 세션 기록을 바꾸지 않는 일회용 질문, #10)
     this.runners = { claude: runClaude, codex: runCodex, shell: runShell, codexShell, claudeSide, codexSide, ...(deps.runners || {}) };
+    if (deps.promptTap) this.runners = tapRunners(this.runners, deps.promptTap); // dev sim hook (ROOM_TEST_PROMPT_TAP): each run's prompt goes to a local 0600 file first
     this.sides = new Map(); // 범위 → 도는 곁 질문들의 AbortController(곁 질문 칸을 닫으면 멈춤)
     this.shellNoteRevision = new Map();
     this.shellNotes = new Map(); // 범위 → 다음 요청에 붙일 셸 명령과 출력(ohabout 이 실행한 것만, 메모리)
@@ -231,7 +233,7 @@ export class Orchestrator extends EventEmitter {
     // 작업 공간(workspace.mjs, 3a): 있으면 내 대화는 작업 공간에서만 돌아요. 작업 기억은 workspaceMemory.mjs.
     this.workspaces = deps.workspaces || null;
     this.workspaceMemory = deps.workspaceMemory || (this.workspaces ? new WorkspaceMemory() : null);
-    this.claudeUserMode = deps.claudeUserMode || claudeUserMode;
+    this.claudeUserMode = deps.claudeUserMode || followedClaudeUserMode; // never the person's mode under the sim isolation hook
     // 승인 방식을 고르지 않아 플랫폼 설정을 따를 때 그 설정을 읽는 곳(흐름 작업 확인 카드, flowGate.wideTurn). 플랫폼 id → () => Promise<설정|null>
     this.ownAccess = deps.ownAccess || { codex: () => codexOwnAccess() };
     this.wsBusy = new Set(); // 작업 공간 차례가 도는 방(상태 working)
@@ -286,6 +288,8 @@ export class Orchestrator extends EventEmitter {
     // 봇 차례(botTurn.mjs)가 쓰는 방 기억(botMemory.mjs)과 이 Mac 의 찾기 색인(searchIndex.findInRoom). 없으면 방 기억·검색 없이 돌아요(시험·옛 설정).
     this.botMemory = deps.botMemory || null;
     this.searchRoom = deps.searchRoom || null;
+    // 내 방식(myStyle.mjs, piece 4): 흐름 실행부가 합의 뒤 세고 내 첫 방향 초안에 씁니다. 없으면 배우지도 쓰지도 않아요(시험·옛 설정). main.mjs 가 뒤에 넣어도 돼요.
+    this.myStyle = deps.myStyle || null;
     // 안전 실행 확인 결과(isolationStatus.mjs): 격리를 확인한 플랫폼만 남의 호출을 바로 실행해요. 없으면 확인하지 않은 것으로 봐요(늘 카드).
     this.isolation = deps.isolation || null;
     this.mentionAborts = new Map(); // 봇 호출 키 → 멈추개([멈추기]로 그 호출이 끝나면 하던 차례를 멈춤)
@@ -298,7 +302,7 @@ export class Orchestrator extends EventEmitter {
     // askConfirm: 단계를 넘길지 화면의 확인 창으로 묻는 함수({ roomId, roomTitle, message }) → { ok, dismissed } 또는 null(지금은 띄울 수 없음)
     // 작업 흐름의 조사·작업은 남이 보낸 질문의 한도와 따로 셉니다(내 방의 흐름이 질문 조사 한도를 깎지 않게). 방마다·전체의 시간당 수는 같은 설정을 씁니다.
     this.flowLimiter = new QuestionLimiter(() => this.limits());
-    this.flow = new FlowRunner(this, { askConfirm, delay: flowDelay, ...(flowWaitMs ? { waitMs: flowWaitMs } : {}), ...(flowOpenMs ? { openMs: flowOpenMs } : {}), ...(flowRemindMs !== undefined ? { remindMs: flowRemindMs } : {}), ...(flowLimitRetryMs !== undefined ? { limitRetryMs: flowLimitRetryMs } : {}), ...(flowPlanTurnMs !== undefined ? { planTurnMs: flowPlanTurnMs } : {}), ...(flowPlanBusyMs !== undefined ? { planBusyMs: flowPlanBusyMs } : {}), ...(flowTurnMs ? { turnMs: flowTurnMs } : {}), ...(flowGraceMs !== undefined ? { graceMs: flowGraceMs } : {}) });
+    this.flow = new FlowRunner(this, { askConfirm, delay: flowDelay, ...(flowWaitMs ? { waitMs: flowWaitMs } : {}), ...(flowOpenMs ? { openMs: flowOpenMs } : {}), ...(flowRemindMs !== undefined ? { remindMs: flowRemindMs } : {}), ...(flowLimitRetryMs !== undefined ? { limitRetryMs: flowLimitRetryMs } : {}), ...(flowPlanTurnMs !== undefined ? { planTurnMs: flowPlanTurnMs } : {}), ...(flowPlanBusyMs !== undefined ? { planBusyMs: flowPlanBusyMs } : {}), ...(flowTurnMs ? { turnMs: flowTurnMs } : {}), ...(flowGraceMs !== undefined ? { graceMs: flowGraceMs } : {}), ...(flowFirstMs !== undefined ? { firstMs: flowFirstMs } : {}) });
     this.limitNoted = new Map(); // "방:질문한 사람" -> 한도 안내 글을 마지막으로 올린 시각(1시간에 한 번만 올립니다)
     // 놓친 내용 요약은 작업 폴더가 아닌 빈 폴더에서 돌립니다(도구도 없지만, 파일이 닿을 곳 자체를 두지 않습니다).
     this.emptyDir = join(attachRoot ? dirname(attachRoot) : tmpdir(), 'ai-empty');
@@ -1813,6 +1817,11 @@ export class Orchestrator extends EventEmitter {
     // 내 차례가 된 단계의 방과, 내가 넘길 차례인 방(넘기기 물음을 놓치지 않게)
     const mine = new Set([...(turn?.stages || []), ...(turn?.advances || [])].map((x) => x.roomId));
     for (const r of rooms.filter((r) => r.joined && r.kind === 'feature' && (mine.has(r.id) || this.store.room(r.id).flow?.live))) await this.flow.check(r.id);
+    // Answers to the consults this Mac sent that came while it was away (each handled once, like a live one).
+    for (const r of activeRooms.filter((r) => r.kind === 'feature')) {
+      if (epoch !== this.epoch) return;
+      await this.flow.catchUpConsults(r.id).catch(() => {});
+    }
   }
 
   /**
@@ -2457,7 +2466,8 @@ export class Orchestrator extends EventEmitter {
    * 빈 폴더에서 안전 실행으로, 권한 요청은 모두 거절하고 기록·세션을 남기지 않아요(게임 심판과 같은 방식). 답은 비밀값 검사를 거치고, 가리지 못하면 돌려주지 않아요.
    * Claude·Codex 는 도구를 설정으로 끈 실행이고, ACP 에이전트는 안전 실행 확인을 통과한 것만 쓰며(askReady) 도구 알림이 하나라도 오면 바로 끊고 답을 버려요(noTools).
    */
-  async runAsk(platform, { prompt, system, signal }) {
+  async runAsk(platform, { prompt, system, signal, roomId = null, purpose = '' }) {
+    const tapId = { roomId: Number.isSafeInteger(roomId) ? roomId : null, purpose: String(purpose || '') }; // dev prompt tap only
     const noagent = () => Object.assign(friendly(t('notes.local.orch.noAgent')), { code: 'noagent' });
     let r;
     if (isAcpPlatform(platform)) {
@@ -2466,7 +2476,7 @@ export class Orchestrator extends EventEmitter {
       if (ready !== 'ok') throw Object.assign(friendly(askReadyText(ready, shortAiName(platform) || platformName(platform), reason)), { code: ready === 'blocked' ? 'blocked' : 'needcheck' });
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
       try {
-        r = await this.runners.acp({ agent: platform, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, signal });
+        r = await this.runners.acp({ agent: platform, ...tapId, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, signal });
       } catch (e) {
         // 권한을 묻지 않고 도구를 쓴 것이 드러나면 그 에이전트는 다음부터 묻기에 쓰지 않아요.
         if (e?.code === 'tools' && e.autoRan) { try { await this.isolation?.markTools?.(platform, false); } catch (err) { appLog.warn('ai', '묻기 도구 시험 결과를 적지 못했어요', err); } } // hangul-ok: 이 Mac 의 기록(appLog)
@@ -2475,7 +2485,7 @@ export class Orchestrator extends EventEmitter {
     } else {
       if ((platform !== 'claude' && platform !== 'codex') || !this.localAgentAllowed(platform) || typeof this.runners[platform] !== 'function') throw noagent();
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
-      r = await this.runners[platform]({ mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
+      r = await this.runners[platform]({ ...tapId, mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
     }
     return this.askAnswerText(r?.text);
   }
@@ -2656,10 +2666,16 @@ export class Orchestrator extends EventEmitter {
       const entry = this.logs.appendLog(roomId, {
         type: 'decision',
         ...(Number.isSafeInteger(m.meta.requestId) && m.meta.requestId > 0 ? { requestId: m.meta.requestId } : {}),
-        text: t('notes.local.orch.decided', { name: m.authorName, title: m.meta.title, kind: decisionKind, outcome: String(m.meta.outcome || ''), note: m.meta.note || '' }),
+        text: t('notes.local.orch.decided', { name: m.authorName, title: m.meta.title, kind: decisionKind, outcome: String(m.meta.outcome || ''), note: m.meta.note || '', label: m.meta.outcome === 'chosen' && ['A', 'B', 'C'].includes(m.meta.choice) ? m.meta.choice : '' }),
         pendingContext: true,
       });
       this.emit('log', roomId, entry);
+    }
+    // The answer to a consult I asked (the decider's own click): once per decision (handled key v<id>), the flow runner re-reviews or offers to.
+    // The opened decision carries no consult mark (it is sealed content): 'chosen' comes only from the consult answer route, and the runner
+    // acts only when this Mac has the consult it sent (messageId === questionId).
+    if (m.kind === 'decision' && m.meta?.outcome === 'chosen' && m.targetUserId === this.me.id && m.authorId !== this.me.id && Number.isSafeInteger(m.meta.questionId)) {
+      void this.flow.consultAnswered(roomId, { questionId: m.meta.questionId, decisionMsgId: m.id, deciderId: m.authorId });
     }
   }
 
@@ -2682,6 +2698,8 @@ export class Orchestrator extends EventEmitter {
       return;
     }
     this.handled.add(key);
+    // A consult (needs this person's own choice): never an answer draft, never a claim. At most an opinion in this Mac's own log.
+    if (m.meta?.consult) return void this.consultOpinion(roomId, m);
     if (this.logs.readLog(roomId).some((x) => x.type === 'answer' && x.questionId === m.id)) return;
     const current = this.roomGuard(roomId);
     this.conn.api('GET', `/api/rooms/${roomId}`).then((snap) => {
@@ -2713,6 +2731,23 @@ export class Orchestrator extends EventEmitter {
         return;
       }
       this.enqueueAnswer(roomId, m.id, { label: jobLabel('investigate'), onlyIfUnanswered: true, automatic: true });
+    }).catch(() => { if (current()) this.handled.delete(key); });
+  }
+
+  // A consult sent to me: my AI may write an opinion for me to read (opinionOnly). It never posts, claims or picks an option; the answer is my click.
+  consultOpinion(roomId, m) {
+    const key = `q${m.id}`;
+    if (this.logs.readLog(roomId).some((x) => x.type === 'consultOpinion' && x.questionId === m.id)) return;
+    const current = this.roomGuard(roomId);
+    this.conn.api('GET', `/api/rooms/${roomId}`).then((snap) => {
+      if (!current()) return;
+      if (!snap.me || snap.me.ai === 'none') return void this.handled.delete(key);
+      this.roomAi.set(roomId, snap.me.ai);
+      if (this.notReadyWhy(roomId, snap.me.ai)) return void this.handled.delete(key);
+      if (!this.limiter.take(m.authorId).ok) return;
+      return this.enqueue(roomId, jobLabel('investigate'), (signal) => this.investigate(roomId, m, {
+        asker: t('notes.local.orch.asker', askerParams(m)), needsDecision: true, signal, snap, automatic: true, opinionOnly: true,
+      }));
     }).catch(() => { if (current()) this.handled.delete(key); });
   }
 
@@ -3064,7 +3099,7 @@ export class Orchestrator extends EventEmitter {
   /** snap: 부른 쪽이 이미 받은 방 정보(질문 조사는 맥락을 정할 때 받은 것을 그대로 씁니다). */
   /** noRecord: Claude·Codex 에 세션 기록을 남기지 않고 방의 세션도 잇지 않습니다(다른 사람의 글이 실리는 실행). 질문 조사·할 일 제안·요약은 이미 늘 일회용입니다. */
   /** attachLive: 요청 없이 Claude Code 가 스스로 시작한 차례(#4, 열어 둔 세션의 백그라운드 작업 알림)를 받아 감. 받을 것이 없으면 null. */
-  async runAi(roomId, prompt, { streamId, mode, questionId, signal, readDirs = [], images = [], asker = '', command = null, noSession = false, work = false, handoff = false, askTurn = false, gated = false, nameHint = '', snap: given = null, noRecord = false, own = false, brief = false, planning = false, compactGuide = false, guideDigest = '', op = '', reviewTarget = null, promptUuid = '', attachLive = false, onBackgroundParts, transcript = null }) {
+  async runAi(roomId, prompt, { streamId, mode, questionId, signal, readDirs = [], images = [], asker = '', command = null, noSession = false, work = false, handoff = false, askTurn = false, gated = false, nameHint = '', snap: given = null, noRecord = false, own = false, brief = false, planning = false, compactGuide = false, guideDigest = '', op = '', reviewTarget = null, promptUuid = '', attachLive = false, onBackgroundParts, transcript = null, purpose = '' }) {
     // 진행 조각은 방마다 메모리에 들고 있다가 화면에 묶어 보냅니다(시작부터: 준비 중에 돌아온 화면도 빈 말풍선을 바로 봄).
     // 실행 방식은 셋만(내 대화·흐름 작업 chat, 질문 조사·할 일 제안·기준 문서 question, 요약·봇 summary). 모르는 값은 실행하지 않아요(닫힌 쪽, 3b 검토 G4:
     // 옛 "작업 맡기기"의 task 갈래는 없앴어요).
@@ -3312,6 +3347,9 @@ export class Orchestrator extends EventEmitter {
       // seen: 묶음을 넣었으면 그때의 일지 끝(성공하면 lastSeq 로), 넣지 않은 차례(명령)는 넘긴 지점을 올리지 않아요.
       wsTurn = { workHash: prep.memory.workHash, request: String(nameHint || prompt || ''), title: String(nameHint || ''), foreign: flowKind, ...(handoffDelta ? { seen: handoffDelta.end, seenJid: handoffDelta.jid } : {}) };
     }
+    // the room and the flow purpose of this run, for the dev prompt tap (simHooks.tapRunners); the runners ignore them.
+    // purpose: a caller's own label (the re-review run says 'review'; it is a brief-style run that may not carry my style)
+    const tapId = { roomId: Number.isSafeInteger(roomId) ? roomId : null, purpose: purpose ? String(purpose) : brief && planning ? 'brief' : planning ? 'plan' : work ? 'work' : mode === 'chat' ? 'chat' : String(mode || '') };
     try {
       if (isAcpPlatform(me.ai)) {
         // ACP 에이전트(Kiro·Gemini 등): 내 대화·흐름 작업은 방마다 세션 하나(scope room:번호)를 이어 쓰고, 나머지(질문 조사·할 일 제안·요약·맡긴 일)는 일회용입니다.
@@ -3324,6 +3362,8 @@ export class Orchestrator extends EventEmitter {
         // 흐름 작업(3a-2)은 담당자의 작업 공간 세션에서 고른 승인 방식으로 돌고(남의 글은 flow_input 펜스, 모든 권한 건너뛰기면 실행 전 확인 카드),
         // 기록 없는 대화(noRecord)처럼 남의 글을 다루는 그 밖의 채팅 실행은 모두 거절(deny)이에요.
         const foreign = acpForeignRun;
+        // 격리하는 실행(요약·질문 조사·기준 문서·할 일 제안)은 답 형식이 정해져 있어 답만 하는 모드를 먼저 골라요(acpOptions.mjs safeModeConfig).
+        // 안전 실행 확인(isolationProbe)·게임 심판은 넘기지 않아 예전 모드 고르기를 써요.
         const isolated = mode === 'summary' || mode === 'question';
         // 남의 글을 다루는 일회용 실행은 안전 실행으로만 돌아요(스위치로 풀던 길은 없앰). 격리하지 않는 그 밖의 길은 실행하지 않아요.
         if (foreign && !isolated) throw Object.assign(friendly(t('notes.local.orch.foreignIsolated')), { code: 'isolation' });
@@ -3332,7 +3372,10 @@ export class Orchestrator extends EventEmitter {
         // 지침을 보낸 세션 번호(방 상태의 acpSystem:<id>): 이어 쓰거나 홈에서 옮겨 온 세션이 지침 없이 이어지지 않게 그 세션에 처음 보낼 때 붙입니다.
         const sysSlot = slot ? `acpSystem:${me.ai}` : '';
         // 지침 판(지침 글의 지문)까지 함께 적어요: 지침이 바뀌면(낱말 규칙 등) 이미 열린 세션에도 다음 차례에 한 번 다시 붙여요(R4). 옛 칸(세션 번호만)도 다르게 보여 한 번 다시 붙어요.
-        const sysText = mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules();
+        // 읽기만 실행은 명령·수정 도구를, 거절 실행은 읽기까지 모든 도구를 늘 거절하므로(acpAutoAnswer) 그 실행의 지침에만 한 줄 알려요
+        // (AI 에게 가는 글이라 한국어, prompts.mjs 와 같게). 거절 실행에 읽기 도구를 권하면 거절 뒤 이어 가기·스스로 끝냄으로 번져요.
+        const toolsNote = policy === 'readOnly' ? `\n- ${koT('agents.acp.readOnlyToolsNote')}` : policy === 'deny' ? `\n- ${koT('agents.acp.noToolsNote')}` : '';
+        const sysText = (mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules()) + toolsNote;
         const sysMark = (sid) => `${sid}#${systemVersion(sysText)}`;
         const sid0 = slot ? normSessionId(String(local[slot] || '')) : '';
         // 모드 종류 설정은 내 대화·맡긴 일에만 넘기고, 남의 글을 다루는 실행은 모델만 넘긴 뒤 읽기 전용·계획 모드로 맞춥니다(safe).
@@ -3341,9 +3384,9 @@ export class Orchestrator extends EventEmitter {
         // [실행] 없이 도는 남의 글 차례(카드 없음·[매번 묻기로 실행]): 도는 중에 에이전트가 묻지 않는 모드로 바뀌었다고 알리면 멈추고 flow_gate 로 끝내요(acp.mjs watchWide)
         const watchWide = !!flowKind && !(gatedNow && !askNow);
         const wideKey = `${roomId}:${me.ai}`;
-        const r = await this.runners.acp({ agent: me.ai, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide, watchWide,
+        const r = await this.runners.acp({ agent: me.ai, ...tapId, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide, watchWide,
           ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] } } : {}),
-          model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: sysText,
+          model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(isolated ? { answerFirst: true } : {}), ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: sysText,
           ...(slot ? { systemSent: !!sid0 && local[sysSlot] === sysMark(sid0) } : {}),
           images: mode === 'chat' ? images : [], askApproval: approval, onElicit: mode === 'chat' && !work && !safe ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, onPart, onSession, signal }).catch((e) => { if (e?.acpWide) this.acpWide.set(wideKey, true); throw e; });
         if (slot && typeof r.wide === 'boolean') this.acpWide.set(wideKey, r.wide);
@@ -3374,7 +3417,7 @@ export class Orchestrator extends EventEmitter {
         // 남의 글이 든 흐름 작업 차례를 [실행] 없이 돌리면(카드 없음·[매번 묻기로 실행]) 앱의 흐름 작업 프로필(작업 폴더에만 쓰기·민감한 파일 막기·보호 목록 읽기만·네트워크 없음)과
         // 고른 프리셋 가운데 좁은 쪽으로 이 차례만 돌려요(ai/codex.mjs work·workReadOnly). 같은 세션을 내려놓고 다시 이어 범위를 바꿔요(threadScopeProblem).
         const codexWork = !!flowKind && !(gatedNow && !askNow);
-        const r = await this.runners.codex({ ...(mode === 'summary' ? { isolation: {} } : {}), mode: run, work: codexWork, channelChat: mode === 'chat' && !noRecord, cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, threadId, threadAccess: slot ? local[accessSlot(slot)] : undefined, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, onElicit: mode === 'chat' ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, readDirs, images, skills: cmd?.skills || [], onProgress, onPart, onSteer, onSession, onTurnStarted, onContextCompacted, signal, fresh: !!(slot && local.codexFresh), noRecord, mine, op: mode === 'chat' ? op : '', reviewTarget: mode === 'chat' && op === 'review' ? reviewTarget : null });
+        const r = await this.runners.codex({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId, mode: run, work: codexWork, channelChat: mode === 'chat' && !noRecord, cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, threadId, threadAccess: slot ? local[accessSlot(slot)] : undefined, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, onElicit: mode === 'chat' ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, readDirs, images, skills: cmd?.skills || [], onProgress, onPart, onSteer, onSession, onTurnStarted, onContextCompacted, signal, fresh: !!(slot && local.codexFresh), noRecord, mine, op: mode === 'chat' ? op : '', reviewTarget: mode === 'chat' && op === 'review' ? reviewTarget : null });
         if (r.goal !== undefined && slot) this.live.setExtra(roomId, { goal: r.goal }); // 목표 줄(#11)
         if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
         if (slot && sameRoom()) { // 도는 사이 참고 폴더를 바꿨으면 옛 폴더의 세션을 다시 붙이지 않음
@@ -3405,7 +3448,7 @@ export class Orchestrator extends EventEmitter {
       const liveArgs = slot && !claudeWork ? { live: this.claudeLive, scope: roomId, keepDirs: extraDirs, attachRoot: this.attachDirOf?.(roomId) || '', attach: attachLive === true, onBackgroundParts, onElicit: this.formAsker(roomId, snap.room.title, me.ai, signal) } : {};
       const promptSystem = mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules();
       // 도구 없는 실행(요약·봇)은 안전 실행으로(ai/claude.mjs). 질문 조사는 지금처럼 Claude 의 도구 판단(judgeTool)·거절 규칙으로 돌아요.
-      const r = await this.runners.claude({ ...(mode === 'summary' ? { isolation: {} } : {}), mode: run, ...(claudeWork ? { work: true } : {}), cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, sessionId, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, roomAllowed: this.roomAllowed.get(roomId), readDirs, images: mode === 'chat' ? images : [], promptUuid: slot ? promptUuid : '', onProgress, onPart, onSteer, onSession, onContextCompacted, signal, noRecord, mine, ...liveArgs });
+      const r = await this.runners.claude({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId, mode: run, ...(claudeWork ? { work: true } : {}), cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, sessionId, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, roomAllowed: this.roomAllowed.get(roomId), readDirs, images: mode === 'chat' ? images : [], promptUuid: slot ? promptUuid : '', onProgress, onPart, onSteer, onSession, onContextCompacted, signal, noRecord, mine, ...liveArgs });
       if (!r) return null; // 받아 갈 차례가 없었음(이미 다른 요청이 함께 받아 감)
       if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
       if (slot && sameRoom()) {
@@ -3451,7 +3494,7 @@ export class Orchestrator extends EventEmitter {
       const said = signal?.aborted ? null : aiErrorL10n(e, me.ai);
       const err = signal?.aborted ? e : Object.assign(friendly(said.text), said.key ? { key: said.key, params: said.params } : {});
       if (!signal?.aborted && e?.detail) err.detail = e.detail;
-      if (!signal?.aborted && ['isolation', 'secret_withheld', 'flow_gate'].includes(e?.code)) err.code = e.code;
+      if (!signal?.aborted && ['isolation', 'agent_cancelled', 'missing', 'secret_withheld', 'flow_gate'].includes(e?.code)) err.code = e.code;
       if (!signal?.aborted && e?.code === 'flow_gate' && e.notSent) err.notSent = true; // 아무것도 보내지 않고 멈춤(넘기기·흐름 [시작]이 그 자리에서 카드로 이어 감) // flow_gate: 세션 설정으로 확인 카드 없이 보내지 못한 흐름 작업(실패로 세지 않음) // 봇 호출이 답하지 못한 까닭(answerMention 이 부른 사람·주인에게 알림)·내보내기 검사 보류
       // AI 사용 한도에 걸린 것은 따로 표시합니다(흐름은 실패로 세지 않고, 풀리는 때에 다시 해 봄).
       const limit = aiLimitOf(e, err);
@@ -3551,7 +3594,7 @@ export class Orchestrator extends EventEmitter {
     return { dir:'', saved:[], failed:[...skipped, ...files.map(f => ({name:f.name, reason:t('notes.local.orch.attachFailed')}))] };
   }
 
-  async investigate(roomId, question, { asker, needsDecision, redraftNote, redraft, onlyIfUnanswered, automatic = false, signal, attach, context = null, snap = null }) {
+  async investigate(roomId, question, { asker, needsDecision, redraftNote, redraft, onlyIfUnanswered, automatic = false, signal, attach, context = null, snap = null, opinionOnly = false }) {
     const memberAccess = this.roomGuard(roomId);
     const currentAccess = () => memberAccess() && !signal?.aborted;
     if (!currentAccess()) return;
@@ -3579,6 +3622,7 @@ export class Orchestrator extends EventEmitter {
       previous ? `이 질문을 전에 조사한 결과입니다(참고용 데이터). 담당자가 다시 조사해 달라고 했으니, 다시 확인해 고칠 것을 고치고 맞는 것은 그대로 씁니다:\n${fence(previous)}` : '',
       redraftNote ? `담당자(나)가 다시 조사해 달라고 했습니다. 담당자 메모:\n${fence(redraftNote)}` : '',
       mine.length ? `이 채널에서 내가(내 AI가) 이미 한 답입니다(참고용 데이터). 같은 것을 이미 답했으면 그 답과 같게 답합니다. 바꿔야 하면 바뀐 이유와 이전 답을 함께 적습니다:\n${fence(mine.join('\n'))}` : '',
+      opinionOnly ? '이 질문은 담당자(나)가 선택지 가운데 하나를 직접 고르는 협의 요청입니다. 고르지 말고, 담당자가 고를 때 참고할 의견만 적습니다. 이 답은 채널에 올라가지 않고 담당자만 봅니다.' : '',
       '질문한 사람은 내 작업 폴더를 볼 수 없습니다(각자 자기 Mac 의 자기 폴더에서 일합니다). 파일 경로만 알려 주거나 파일을 보라고 하지 말고, 필요한 내용(규칙·값·코드 조각)을 답에 직접 적습니다.',
       '조사해서 아래 형식으로만 답하세요. 인사말이나 머리말, 꼬리말은 쓰지 않습니다. 각 표지는 줄 맨 앞에 그대로 씁니다.',
       `[제목] ${needsDecision ? '담당자가 판정할 주제' : '답의 주제'}를 20자 안팎 명사구로`,
@@ -3646,6 +3690,13 @@ export class Orchestrator extends EventEmitter {
     finish('done');
     if (!currentAccess()) return;
     const parsed = parseAnswer(raw, { root: this.store.room(roomId).folder, refs });
+    if (opinionOnly) {
+      // A consult opinion: only in this Mac's own log, for the person to read before choosing. Nothing is posted, claimed or chosen.
+      const entry = this.logs.appendLog(roomId, { type: 'consultOpinion', questionId, title: parsed.title || shortTitle(question.body), share: parsed.share || '', memo: parsed.memo || '', streamId });
+      this.emit('log', roomId, entry);
+      this.flow.report(roomId); // the answer card reads it from the flow state (consultOpinions)
+      return entry;
+    }
     // 방의 글을 참고했으면 몇 개였는지 "조사한 곳" 끝에 적어, 방의 모든 사람이 알 수 있게 합니다.
     const note = contextNote(context);
     const sources = withContextNote(parsed.sources, note);
@@ -4650,6 +4701,60 @@ export class Orchestrator extends EventEmitter {
   /** 채널 이해 요약에 답합니다: confirm(맞아요, 이대로 제안) 또는 correct(고칠 내용을 더해 다시 정리). */
   flowAnswerBrief(roomId, action, entryId, text) {
     return this.flow.answerBrief(roomId, action, entryId, text);
+  }
+  // Re-review and consults (pieces 2·3): each one is this person's own click. Reviews stay on this Mac; consults go out only from flowConsultSend.
+  /** [이 내용으로 다시 검토]: ids of the picked messages. → { status, logId } */
+  flowReview(roomId, ids) {
+    return this.flow.reviewBrief(roomId, { picks: ids, from: 'person' });
+  }
+  /** [이대로 쓰기] on the review card. */
+  flowReviewAccept(roomId, logId) {
+    return this.flow.acceptReview(roomId, logId);
+  }
+  /** [닫기] on the review card. */
+  flowReviewDismiss(roomId) {
+    return this.flow.dismissReview(roomId);
+  }
+  /** [받은 답으로 다시 검토]: the offer a consult answer left while auto progress is off. */
+  flowReviewFromAnswer(roomId) {
+    return this.flow.reviewFromAnswer(roomId);
+  }
+  /** [보내기] on a consult draft. */
+  flowConsultSend(roomId, draftId, to = null, dueAt = null, edits = {}) {
+    return this.flow.sendConsult(roomId, draftId, { to, dueAt, edits });
+  }
+  /** [버리기] on a consult draft. */
+  flowConsultDiscard(roomId, draftId) {
+    return this.flow.discardConsult(roomId, draftId);
+  }
+  /** The addressee's answer: choice A|B|C|other ('other' needs a note), on the question rev they saw. */
+  flowConsultAnswer(roomId, qid, choice, note = '', files = [], rev) {
+    return this.flow.answerConsult(roomId, qid, { choice, note, files, rev });
+  }
+  /** [다른 사람에게 다시 묻기]: close, then the same consult to another person. */
+  flowConsultReask(roomId, qid, to) {
+    return this.flow.reaskConsult(roomId, qid, to);
+  }
+  // Channel direction (piece 1): each one is this person's own click on the direction card. → flow state, or { stale: true, current } on 409.
+  /** [채널에 올리기] on the brief's direction draft. */
+  flowDirectionPost(roomId, entryId) {
+    return this.flow.postDirection(roomId, entryId);
+  }
+  /** This person's answer to the current direction: rows { stageId: 'agree'|'change'|'object' }, note = the reason for a change or objection. */
+  flowDirectionAnswer(roomId, rev, rows, note = '') {
+    return this.flow.answerDirection(roomId, { rev, rows, note });
+  }
+  /** [이 줄 고치기]: fields { produce, done } (a person's edit) or an instruction for one AI run. The result is a local draft. */
+  flowDirectionRevise(roomId, stageId, fields, instruction = '') {
+    return this.flow.reviseDirection(roomId, { stageId, fields, instruction });
+  }
+  /** [올리기] on the local draft, on the rev the person sees. */
+  flowDirectionPropose(roomId, draftId = null, baseRev = null) {
+    return this.flow.proposeDraft(roomId, draftId, baseRev);
+  }
+  /** [그만두기] on the local draft. */
+  flowDirectionDiscard(roomId) {
+    return this.flow.discardDirection(roomId);
   }
   /** 제안을 승인(고친 목록)하거나 거절합니다. */
   resolvePlan(roomId, entryId, action, edited) {

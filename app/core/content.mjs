@@ -52,8 +52,9 @@ export const TASK_TITLE_MAX = 200; // 할 일 한 줄
 export const COMPLETION_BODY_MAX = TEXT_MAX + TASK_TITLE_MAX + 256;
 export const TASK_NOTE_MAX = 2000; // 할 일의 작업 메모·결과 요약·막힌 이유 각각의 최대 길이
 const TASK_HANDOFF_MAX = 4000; // 끝낸 할 일의 "넘길 내용"(다음 담당자가 이어서 일할 수 있게 적은 전체 내용)
+export const DIRECTION_NOTE_MAX = 200; // 방향에 답할 때 붙이는 고칠 내용·반대 까닭 한 줄
 export const PASS_NOTE_MAX = 200; // "이 단계에서 할 일 없음" 표시의 이유 한 줄
-export const KIND = { message: (kind) => `msg.${kind}`, guide: 'room.guide', link: 'room.link', artifact: 'artifact', task: 'task', pass: 'stage.pass', file: 'file' };
+export const KIND = { message: (kind) => `msg.${kind}`, guide: 'room.guide', link: 'room.link', artifact: 'artifact', task: 'task', pass: 'stage.pass', file: 'file', direction: 'room.direction', directionNote: 'room.direction.note' };
 // 파일은 파일마다 다른 열쇠를 한 번만 쓰므로 열쇠 번호가 따로 없습니다. 묶는 글의 번호 자리에는 늘 1 을 둡니다.
 const FILE_KEY_VERSION = 1;
 const IMAGE_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -70,7 +71,27 @@ const MESSAGE_FIELDS = ['kind', 'asAi', 'files', 'parentId', 'threadId', 'target
 const MESSAGE_META_FIELDS = ['replyTo', 'decisionMessageId', 'error', 'shared', 'needsDecision', 'dueAt', 'decisionKind', 'redraft', 'mentionAll', 'questionChanged', 'botRequestBy', 'botHop', 'botHandoffOf',
   'svcMentions', 'svcBot', 'svcAskedBy', 'fromThread', 'fromThreadFiles', 'draftId']; // fromThread: 스레드 답글을 채널에도 올린 글의 원글 번호(서버가 확인), fromThreadFiles: 그 답글에 붙은 파일 수(표시만), draftId: 판정 요청이 달린 봇 답 글 번호(서버가 정함)
 // 서버가 준 meta 가운데 내용이 들어갈 수 있는 칸. 풀기 전에 지워, 잠긴 덩어리에서 나온 값만 화면·찾기·AI 로 가게 합니다.
-const CONTENT_META = ['title', 'sources', 'note', 'text', 'body', 'quotes', 'questionBasis', 'ladder', 'l10n'];
+const CONTENT_META = ['title', 'sources', 'note', 'text', 'body', 'quotes', 'questionBasis', 'ladder', 'l10n', 'consult'];
+// 협의 요청(질문의 consult 칸): 선택지·영향·인용은 잠긴 덩어리에만 두고 서버에는 meta.consult {v:1, n:선택지 수}만 보냅니다(평문 meta 로는 통과시키지 않아 MESSAGE_META_FIELDS 에 없음).
+// 모양의 한도는 app/electron/consult.mjs 와 같아야 합니다(이 파일은 서버 시험에 복사되어 다른 모듈을 더 들일 수 없음).
+const CONSULT_LABELS = ['A', 'B', 'C'];
+const CONSULT_CHOICES = [...CONSULT_LABELS, 'other'];
+function consultShape(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const issue = oneLine(raw.issue, 300);
+  if (!issue || !Array.isArray(raw.options) || raw.options.length < 2 || raw.options.length > CONSULT_LABELS.length) return null;
+  const options = raw.options.map((o, i) => ({ label: CONSULT_LABELS[i], text: oneLine(o?.text, 200), impact: oneLine(o?.impact, 200) }));
+  if (options.some((o) => !o.text)) return null;
+  const quotes = (Array.isArray(raw.quotes) ? raw.quotes : []).map((q) => ({ src: oneLine(q?.src, 200), text: oneLine(q?.text, 160) })).filter((q) => q.src && q.text).slice(0, 3);
+  return { issue, why: oneLine(raw.why, 300), options, quotes, stageId: oneLine(raw.stageId, 100) };
+}
+// 고른 답이 맞지 않으면 true: 안 이름은 A~C 나 other 이고, 안을 골랐으면 그 안의 글이, other 면 메모가 있어야 합니다. labels 를 주면(그 질문의 안 이름들) 그 안에서만 고를 수 있어요.
+function badConsultChoice(c, labels = null) {
+  const choice = c?.choice;
+  if (!CONSULT_CHOICES.includes(choice) || (labels && choice !== 'other' && !labels.includes(choice))) return true;
+  if (choice === 'other') return !String(c.note ?? '').trim();
+  return typeof c.optionText !== 'string' || !c.optionText.trim();
+}
 // 서비스 봇 글의 봇 이름 칸(core/botName.mjs svcNameField 와 같은 규칙. 이 파일은 server/test/support 에 사본이 있어 다른 핵심 모듈을 더 들이지 않아요)
 const svcNameField = (m) => {
   if (!m?.authorIsAi) return {};
@@ -205,7 +226,7 @@ export function findMentions(text, members, picked = null) {
 // 응답 안에 열쇠를 기다리느라 못 푼 것이 있는지(얕게 훑습니다: 응답 → 목록 → 항목 → 그 안의 한 겹).
 function waitsForKey(value, depth = 0) {
   if (!value || typeof value !== 'object' || depth > 3) return false;
-  if (value.locked === 'waiting' || value.aiGuideLocked === 'waiting' || value.linkLocked === 'waiting' || value.keyState === 'waiting') return true;
+  if (value.locked === 'waiting' || value.aiGuideLocked === 'waiting' || value.linkLocked === 'waiting' || value.directionLocked === 'waiting' || value.noteLocked === 'waiting' || value.keyState === 'waiting') return true;
   for (const v of Array.isArray(value) ? value : Object.values(value)) if (v && typeof v === 'object' && waitsForKey(v, depth + 1)) return true;
   return false;
 }
@@ -528,6 +549,11 @@ export class Content {
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/tasks\/(\d+)\/complete$/.exec(p))) return this.#sealTaskComplete(Number(m[1]), Number(m[2]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/tasks\/(\d+)\/wait$/.exec(p))) return this.#sealTaskWait(Number(m[1]), Number(m[2]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/stage\/pass$/.exec(p))) return this.#sealPass(Number(m[1]), body);
+    if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/consults\/(\d+)\/(answer|close)$/.exec(p))) {
+      return m[3] === 'answer' ? this.#sealConsultAnswer(Number(m[1]), Number(m[2]), body) : this.#sealConsultClose(Number(m[1]), Number(m[2]));
+    }
+    if (method === 'PUT' && (m = /^\/api\/rooms\/(\d+)\/direction$/.exec(p))) return this.#sealDirection(Number(m[1]), body);
+    if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/direction\/answers$/.exec(p))) return this.#sealDirectionAnswer(Number(m[1]), body);
     if (method === 'PATCH' && (m = /^\/api\/rooms\/(\d+)$/.exec(p))) {
       let out = body.aiGuide !== undefined ? await this.#sealGuide(Number(m[1]), body) : body;
       if (out.link !== undefined) out = await this.#sealLink(Number(m[1]), out);
@@ -677,8 +703,16 @@ export class Content {
       if (content.text.length + tail.length > TEXT_MAX) throw refuse('too_long', 'core.content.tooLongQuoted', { limit: TEXT_MAX - tail.length, size: content.text.length });
       content.text += tail;
     }
+    // 협의 요청: 질문에만. 선택지·영향·인용은 본문과 한 덩어리로 잠그고 서버에는 선택지 수만 보냅니다.
+    let consult = null;
+    if (b.consult !== undefined) {
+      consult = kind === 'question' && !b.asAi && b.meta?.needsDecision === true ? consultShape(b.consult) : null;
+      if (!consult) throw refuse('bad_consult', 'errors.bad_consult');
+      content.consult = consult;
+    }
     // 제목·조사한 곳은 잠긴 덩어리 안에만 둡니다. 평문 meta 로는 서버가 아는 칸만 보냅니다.
     let meta = given ? Object.fromEntries(MESSAGE_META_FIELDS.filter((k) => given[k] !== undefined).map((k) => [k, given[k]])) : undefined;
+    if (consult) meta = { ...(meta || {}), consult: { v: 1, n: consult.options.length } };
     if (game) meta = { ...(meta || {}), game: gamePlainMeta(game) };
     if (poll) meta = { ...(meta || {}), poll: { options: poll.options.length, ...(poll.multi ? { multi: true } : {}), ...(poll.closesAt ? { closesAt: poll.closesAt } : {}) } };
     // 대상 ID는 서버의 전달 경로와 수신자가 복호화하는 원문 양쪽에 기록합니다.
@@ -716,7 +750,7 @@ export class Content {
       ...(kind === 'ai_draft' && b.onlyIfUnanswered === true ? { onlyIfUnanswered: true } : {}),
       body: this.#sealFitting(current, roomId, KIND.message(kind), { by, mid: newMid(), rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
     };
-    if (quoted && out.body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
+    if ((quoted || consult) && out.body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     if (pledge) this.seedPledges.set(out, { seedHash: pledge.seedHash, salt: game.salt });
     // 판정이 필요한 질문이면 서버가 이 암호문으로 요청 카드를 만듭니다. 원문 미리보기는 답글 본문에 넣지 않습니다.
     if (kind === 'ai_draft' || directReply) {
@@ -808,6 +842,50 @@ export class Content {
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
     return { requestId: b.requestId, outcome: b.outcome, ...(expectedAnswerRev !== undefined ? { expectedAnswerRev } : {}), ...(ids.length ? { files: ids } : {}), body: this.#sealWith(current, roomId, KIND.message('decision'), { by, mid: newMid(), rev: 0, title, note: clean(b.note, 500), ...(files.length ? { files } : {}) }), keyVersion: current.keyVersion };
+  }
+
+  // 협의 요청에 답하기: 질문을 다시 읽어 그 질문의 안 가운데에서만 고르게 합니다. 어느 안인지·안의 글·메모는 잠근 판정 안에만 있고,
+  // 서버로는 {requestBody, body, keyVersion, expectedRev, files?} 만 갑니다. 답할 사람이 그 사람인지는 서버가 확인합니다.
+  async #consultQuestion(roomId, questionId) {
+    const { message } = await this.api('GET', `/api/rooms/${roomId}/messages/${questionId}`);
+    const q = this.openMessage(message);
+    if (!q || q.kind !== 'question' || q.deleted || q.locked || !q.meta?.consult) throw refuse('bad_consult', 'errors.bad_consult');
+    return { message, consult: q.meta.consult };
+  }
+
+  async #sealConsultAnswer(roomId, questionId, b) {
+    const { message, consult } = await this.#consultQuestion(roomId, questionId);
+    // 받는 사람이 본 질문의 판(expectedRev)을 주면 그 판의 안에만 답합니다. 그사이 질문이 수정됐으면 보내지 않습니다(서버도 같은 판을 확인).
+    const seen = b?.expectedRev;
+    const rev = Number.isSafeInteger(message.bodyRev) ? message.bodyRev : 0;
+    if (seen !== undefined && (!Number.isSafeInteger(seen) || seen !== rev)) throw refuse('question_changed', 'errors.question_changed', {}, 409);
+    const choice = b?.choice;
+    const note = clean(b?.note, 500);
+    const option = consult.options.find((o) => o.label === choice);
+    if (!CONSULT_CHOICES.includes(choice) || (choice === 'other' ? !note : !option)) throw refuse('bad_consult', 'errors.bad_consult');
+    const ids = Array.isArray(b.files) ? [...new Set(b.files.map(String))] : [];
+    const files = ids.map((id) => {
+      const f = this.files.get(id);
+      if (!f || f.roomId !== roomId) throw refuse('bad_file', 'errors.bad_file');
+      return { id, name: f.name, mime: f.mime, size: f.size, key: e2ee.toBase64url(f.key) };
+    });
+    const title = oneLine(consult.issue, 60);
+    const by = this.#me();
+    const current = await this.vault.currentRoomKey(roomId);
+    return {
+      requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by, mid: newMid(), rev: 0, title }),
+      body: this.#sealWith(current, roomId, KIND.message('decision'), { by, mid: newMid(), rev: 0, title, note, choice, optionText: option?.text ?? '', ...(files.length ? { files } : {}) }),
+      keyVersion: current.keyVersion,
+      expectedRev: rev,
+      ...(ids.length ? { files: ids } : {}),
+    };
+  }
+
+  // 협의 요청 닫기(다른 사람에게 다시 묻기 전): 판정 요청의 제목만 잠가 열쇠 번호·질문 판 번호(expectedRev)와 함께 보냅니다.
+  async #sealConsultClose(roomId, questionId) {
+    const { message, consult } = await this.#consultQuestion(roomId, questionId);
+    const current = await this.vault.currentRoomKey(roomId);
+    return { requestBody: this.#sealWith(current, roomId, KIND.message('decision_request'), { by: this.#me(), mid: newMid(), rev: 0, title: oneLine(consult.issue, 60) }), keyVersion: current.keyVersion, expectedRev: Number.isSafeInteger(message.bodyRev) ? message.bodyRev : 0 };
   }
 
   async #sealArtifact(roomId, b) {
@@ -971,6 +1049,34 @@ export class Content {
     return { ...b, aiGuide: this.#sealWith(current, roomId, KIND.guide, { by, text }), aiGuideKey: current.keyVersion };
   }
 
+  // 채널 방향: 방 열쇠로 잠가 올립니다. 보내는 것은 {baseRev, body, keyVersion} 뿐이고, 잠긴 안에 쓴 사람과 새 판 번호를 함께 넣어
+  // 다른 판·다른 사람의 것과 맞바꾼 값을 받는 쪽이 알아봅니다. 행의 내용 검사는 direction.mjs(cleanRows)가 먼저 합니다.
+  async #sealDirection(roomId, b) {
+    const d = b.direction;
+    if (!Number.isSafeInteger(b.baseRev) || b.baseRev < 0 || !d || typeof d !== 'object' || Array.isArray(d.rows) === false) throw refuse('bad_direction', 'errors.bad_direction');
+    // 행마다 since(withSince 가 붙인 판 번호)가 있어야 합니다. since 는 올리는 사람이 잠긴 안에 적으므로 받는 쪽이 맞는지 확인할 수는 없습니다.
+    if (d.rows.some((r) => !r || !Number.isSafeInteger(r.since) || r.since < 1 || r.since > b.baseRev + 1)) throw refuse('bad_direction', 'errors.bad_direction');
+    const by = this.#me();
+    const current = await this.vault.currentRoomKey(roomId);
+    const body = this.#sealWith(current, roomId, KIND.direction, { ...d, by, rev: b.baseRev + 1 });
+    if (body.length > SEALED_MAX) throw refuse('too_long', 'errors.bad_direction');
+    return { baseRev: b.baseRev, body, keyVersion: current.keyVersion };
+  }
+
+  // 방향에 대한 내 답: 행별 값(agree·change·object)은 평문 낱말이고, 고칠 내용·반대 까닭 한 줄만 잠급니다.
+  async #sealDirectionAnswer(roomId, b) {
+    if (!Number.isSafeInteger(b.rev) || b.rev < 1 || !b.rows || typeof b.rows !== 'object' || Array.isArray(b.rows)) throw refuse('bad_direction', 'errors.bad_direction');
+    const out = { rev: b.rev, rows: b.rows };
+    const text = oneLine(b.note, DIRECTION_NOTE_MAX);
+    if (text) {
+      const current = await this.vault.currentRoomKey(roomId);
+      out.note = this.#sealWith(current, roomId, KIND.directionNote, { by: this.#me(), rev: b.rev, text });
+      out.noteKey = current.keyVersion;
+    } else if (b.note === '') out.note = ''; // 사유 지우기(모든 줄을 동의로 되돌릴 때 앱이 보냄): 서버가 옛 잠긴 사유를 지워요
+    if (b.agreedNow) out.agreedNow = true;
+    return out;
+  }
+
   // 이 방의 참고 링크(http·https 주소, 한 줄에 하나씩 여러 개). 지침처럼 방 열쇠로 잠가 올리고, 같은 값이면 보내지 않습니다(방에 "바꿨어요" 줄이 또 남지 않게).
   async #sealLink(roomId, b) {
     const { value, problem, issue } = cleanLinks(b.link);
@@ -1103,10 +1209,16 @@ export class Content {
       delete out.deleteSig;
       return { ...out, body: '' };
     }
+    // 받는 사람이 나가 서버가 닫은 협의 요청 카드(본문 없음·열쇠 번호 0·meta.consult true): 지운 글이 아니라 닫힘 표지로 돌려줍니다.
+    if (m.kind === 'decision_request' && m.purged === true && m.body === '' && m.keyVersion === 0 && m.meta?.consult === true) {
+      delete out.purged;
+      return { ...out, body: '', meta: { ...out.meta, consult: true, closedByServer: true } };
+    }
     delete out.purged;
     // 서버가 만든 안내 글(누가 AI 지침을 바꿨다 등)만 평문입니다. 그 밖의 글이 잠기지 않은 채 오면 열 수 없는 글로 봅니다.
     if (m.kind === 'system') return out;
     // 서버가 준 meta 에 내용처럼 보이는 칸이 있으면 지웁니다. 제목·조사한 곳·메모는 잠긴 덩어리에서 나온 값만 씁니다.
+    const serverConsult = out.meta.consult;
     for (const k of CONTENT_META) delete out.meta[k];
     // 투표: 서버가 아는 것은 선택지 수뿐입니다. 질문·선택지는 아래에서 잠긴 덩어리와 맞춰 본 뒤에만 다시 붙입니다.
     const serverPoll = out.meta.poll;
@@ -1149,11 +1261,18 @@ export class Content {
     if (typeof content.title === 'string') out.meta.title = content.title;
     if (typeof content.sources === 'string') out.meta.sources = content.sources;
     if (m.kind === 'decision') {
+      // 협의 답(outcome 'chosen')은 고른 안(choice)과 그 안의 글(optionText)이 모양에 맞아야 열립니다.
+      if (m.meta?.outcome === 'chosen') {
+        if (badConsultChoice(content)) return { ...out, body: '', locked: 'failed' };
+        out.meta.choice = content.choice;
+        out.meta.optionText = typeof content.optionText === 'string' ? content.optionText : '';
+      }
       out.meta.note = typeof content.note === 'string' ? content.note : '';
       out.body = out.meta.note || String(m.meta?.outcome || '');
     } else if (m.kind === 'decision_request') {
       out.body = out.meta.title || '';
       if (typeof content.questionBasis === 'string' && content.questionBasis) out.meta.questionBasis = content.questionBasis;
+      if (serverConsult === true) out.meta.consult = true; // 협의 답으로 만든 요청 표지(서버가 정함, 글자 없음)
     }
     else out.body = text;
     // 투표: 서버가 아는 선택지 수와 잠긴 덩어리의 선택지가 맞을 때만 투표로 보입니다(아니면 본문 글자만).
@@ -1163,11 +1282,16 @@ export class Content {
         out.meta.poll = { question: poll.question, options: poll.options, multi: serverPoll.multi === true, ...(poll.closesAt ? { closesAt: poll.closesAt } : {}), ...(serverPoll.closedAt ? { closedAt: serverPoll.closedAt } : {}) };
       }
     }
+    // 협의 요청: 서버가 아는 선택지 수와 잠긴 덩어리의 선택지 수가 같을 때만(아니면 보통 질문으로 보입니다).
+    if (m.kind === 'question' && serverConsult && typeof serverConsult === 'object' && serverConsult.v === 1 && content.consult) {
+      const consult = consultShape(content.consult);
+      if (consult && consult.options.length === serverConsult.n) out.meta.consult = consult;
+    }
     // 사다리 게임: 잠긴 덩어리에서 나온 모양이 맞을 때만(아니면 본문 글자만). 채널에서 부른 AI 가 올린 사다리(AI 글)도 카드로 보입니다.
     if (m.kind === 'chat' && content.ladder && !ladderProblem(content.ladder)) out.meta.ladder = cleanLadder(content.ladder);
     if (m.kind === 'chat' && serverGame && content.game) {
       const game = matchGame(serverGame, content.game);
-      // 카드로 그릴 수 있으면 본문은 옛 앱용 안내를 뗀 한 줄로(대화 목록 미리보기·알림·찾기에 "(새 앱에서 할 수 있어요)"가 보이지 않게)
+      // 카드로 그릴 수 있으면 본문은 한 줄로(대화 목록 미리보기·알림·찾기)
       if (game) { out.meta.game = game; out.body = gameLine(game, koT); } // 본문은 AI 로 가고 기기에 저장·검색되므로 늘 한국어(화면 언어를 따르지 않음)
     }
     // 질문에 붙은 고른 글: 알려진 칸만 남겨 meta.quotes 로 넘기고, 본문 끝의 옛 앱용 꼬리를 뗍니다.
@@ -1206,13 +1330,17 @@ export class Content {
   }
 
   /** 판정 기록 하나: 잠긴 제목·메모를 풀어 title·note 로 돌려줍니다. 서버가 닫은 요청(새 답으로 바뀜·나감)은 내용이 없습니다. */
-  openDecision(d) {
+  openDecision(d, labels = null) {
     if (!d || typeof d !== 'object') return d;
     const { body, keyVersion, ...out } = d;
     if (!body || this.blockedAuthors.has(d.decidedBy)) return { ...out, title: '', note: '' };
     try {
       // 판정 기록에는 방에 남는 판정 글과 같은 값이 들어 있습니다(식별자가 같으므로 여기서는 견주지 않음). 판정한 사람이 올린 것이어야 합니다.
       const content = this.#parse({ roomId: d.roomId, kind: 'decision', keyVersion, body }, d.decidedBy);
+      if (d.outcome === 'chosen') {
+        if (badConsultChoice(content, labels)) return { ...out, title: '', note: '', locked: 'failed' };
+        return { ...out, title: String(content.title || ''), note: String(content.note || ''), choice: content.choice, optionText: typeof content.optionText === 'string' ? content.optionText : '' };
+      }
       return { ...out, title: String(content.title || ''), note: String(content.note || '') };
     } catch (e) {
       return { ...out, title: '', note: '', locked: lockOf(e) };
@@ -1313,7 +1441,35 @@ export class Content {
     let out = room;
     if (room.aiGuide !== undefined) out = this.#openGuide(out);
     if (room.link !== undefined) out = this.#openLink(out);
+    if (room.direction !== undefined) out = this.#openDirection(out);
     return out;
+  }
+
+  // 채널 방향을 풀고, 올린 사람(directionBy)과 판 번호(directionRev)가 잠긴 안의 값과 같은지 봅니다.
+  #openDirection(room) {
+    const { direction, directionKey, directionBy, ...out } = room;
+    if (!direction) return { ...out, direction: null };
+    try {
+      const c = JSON.parse(this.vault.decryptForRoom(room.id, KIND.direction, directionKey, direction));
+      if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || c.by !== directionBy || c.rev !== room.directionRev || !Array.isArray(c.rows)) throw new e2ee.E2eeError('decrypt_failed', '올린 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+      return { ...out, direction: { rev: c.rev, basis: c.basis ?? null, rows: c.rows, ai: c.ai ?? null, solo: !!c.solo, by: c.by } };
+    } catch (e) {
+      return { ...out, direction: null, directionLocked: lockOf(e) };
+    }
+  }
+
+  /** 방향에 단 내 답 하나를 풉니다(note 를 풀어 채움). 쓴 사람·판이 맞지 않거나 풀지 못하면 note 는 비우고 noteLocked 를 붙입니다. */
+  openDirectionAnswer(a, roomId) {
+    if (!a || typeof a !== 'object') return a;
+    const { note, noteKey, ...out } = a;
+    if (!note) return { ...out, note: '' };
+    try {
+      const c = JSON.parse(this.vault.decryptForRoom(roomId, KIND.directionNote, noteKey, note));
+      if (!c || typeof c !== 'object' || typeof c.text !== 'string' || !Number.isSafeInteger(c.by) || c.by !== a.userId || c.rev !== a.rev) throw new e2ee.E2eeError('decrypt_failed', '쓴 사람이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+      return { ...out, note: c.text };
+    } catch (e) {
+      return { ...out, note: '', noteLocked: lockOf(e) };
+    }
   }
 
   #openGuide(room) {
@@ -1398,8 +1554,12 @@ export class Content {
     if (Array.isArray(o.artifacts)) o.artifacts = o.artifacts.map((a) => this.openArtifact(a));
     if (Array.isArray(o.tasks)) o.tasks = o.tasks.map((t) => this.openTask(t));
     if (Array.isArray(o.passes)) o.passes = o.passes.map((x) => this.openPass(x));
+    if (Array.isArray(o.directionAnswers)) o.directionAnswers = o.directionAnswers.map((x) => this.openDirectionAnswer(x, o.room?.id));
+    // PUT /direction and POST /direction/answers answer with { room, answers } (the same shape as the direction.changed event)
+    if (Array.isArray(o.answers) && /^\/api\/rooms\/\d+\/direction(\/|$)/.test(p)) o.answers = o.answers.map((x) => this.openDirectionAnswer(x, o.room?.id));
     if (Array.isArray(o.decisions)) o.decisions = o.decisions.map((d) => this.openDecision(d));
     if (o.decision && typeof o.decision === 'object') o.decision = this.openDecision(o.decision);
+    if (o.request && typeof o.request === 'object') o.request = this.openMessage(o.request);
     if (Array.isArray(o.openRequests)) o.openRequests = o.openRequests.map((r) => this.#titled(r));
     // 방을 통째로 읽은 응답에는 이 방의 열쇠 상태를 붙입니다(화면이 "열쇠를 기다리는 중"을 보여 주는 데 씀).
     if (o.room?.id && Array.isArray(o.members)) o.keyState = this.vault.roomState(o.room.id);
@@ -1440,7 +1600,7 @@ export class Content {
           ...(answer.locked ? { locked: answer.locked } : {}),
         } : null;
         const { approvedAnswer: snapshot, answerChanged: knownChange, ...fields } = d;
-        const decision = this.openDecision(fields);
+        const decision = this.openDecision(fields, Array.isArray(question?.meta?.consult?.options) ? question.meta.consult.options.map((o) => o.label) : null);
         const answerChanged = knownChange ?? !!(answer?.kind === 'chat' && answer.editedAt && decision.createdAt &&
           answer.editedAt >= decision.createdAt);
         return {
@@ -1467,6 +1627,10 @@ export class Content {
     if (msg.event === 'tasks.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((t) => this.openTask(t)) };
     if (msg.event === 'passes.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((x) => this.openPass(x)) };
     if (msg.event === 'room.changed') return { ...msg, data: this.openRoom(msg.data) };
+    if (msg.event === 'direction.changed' && msg.data.room) {
+      const room = this.openRoom(msg.data.room);
+      return { ...msg, data: { ...msg.data, room, answers: Array.isArray(msg.data.answers) ? msg.data.answers.map((x) => this.openDirectionAnswer(x, room.id)) : [] } };
+    }
     return msg;
   }
 

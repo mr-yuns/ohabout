@@ -172,7 +172,7 @@ export default {
     keepOff: '앱을 끄면 로그아웃돼요',
     forgotNote: '비밀번호는 회사 관리자가 다시 정해 줄 수 있어요. 관리자에게 재설정을 부탁해 주세요.',
     lockedTitle: '로그인 시도가 많아 잠시 막았어요',
-    lockedSub: '10분 뒤 다시 시도해 주세요.',
+    lockedSub: '잠시 기다린 뒤 다시 시도해 주세요.',
     loggingIn: '로그인하는 중',
     retryIn: '{time} 뒤에 다시 시도할 수 있어요',
     login: '로그인',

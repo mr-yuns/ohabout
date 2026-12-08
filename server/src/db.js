@@ -41,6 +41,8 @@ END`;
 //   stage_passes.body·key_version   "이 단계에서 할 일 없음" 표시의 이유 한 줄(표시한 사람이 잠금). 누가 어느 단계에 표시했는지는 서버가 아는 값입니다.
 //   rooms.ai_guide·ai_guide_key     방별 AI 지침
 //   rooms.link·link_key             방별 참고 링크(http·https 주소)
+//   rooms.direction·direction_key   방별 단계 방향(단계마다 만들 것·정할 사람·끝의 모습. 방 열쇠로 잠김). direction_rev·direction_by·direction_at 은 서버가 아는 값입니다.
+//   direction_answers.rows·note     구성원이 방향의 줄마다 한 답(agree·change·object)은 평문 값, 덧붙인 말(note)은 방 열쇠로 잠김. 누가 어느 판에 답했는지는 서버가 아는 값입니다.
 //   files                           크기만 둡니다. 내용은 파일마다 다른 열쇠로 잠긴 채 디스크에 있고, 이름·종류·그 열쇠는 글 안에 잠겨 있습니다.
 // 서버는 잠긴 글과 첨부를 방이 삭제될 때까지 보관합니다(docs/e2ee-design.md 0절). 각자의 Mac 에 있는 것은 사본입니다.
 //   members.from_id                 이 번호보다 큰 글만 이 사람에게 줍니다(방을 만들 때부터 있던 사람은 0).
@@ -212,6 +214,16 @@ CREATE TABLE IF NOT EXISTS stage_passes (
   created_at TEXT NOT NULL,
   stage_seq INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (room_id, stage_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS direction_answers (
+  room_id INTEGER NOT NULL REFERENCES rooms(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  rev INTEGER NOT NULL,
+  rows TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  note_key INTEGER NOT NULL DEFAULT 0,
+  at TEXT NOT NULL,
+  PRIMARY KEY (room_id, user_id, rev)
 );
 CREATE TABLE IF NOT EXISTS decisions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -781,6 +793,13 @@ export function openDb(path) {
   if (!rcols.includes('link')) db.exec("ALTER TABLE rooms ADD COLUMN link TEXT NOT NULL DEFAULT ''");
   if (!rcols.includes('link_key')) db.exec('ALTER TABLE rooms ADD COLUMN link_key INTEGER NOT NULL DEFAULT 0');
   if (!rcols.includes('link_by')) db.exec('ALTER TABLE rooms ADD COLUMN link_by INTEGER');
+  // direction: 이 방의 단계별 방향(방 열쇠로 잠긴 값). direction_key 가 잠근 열쇠의 번호, direction_rev 가 판 번호(0 이면 아직 없음),
+  // direction_by·direction_at 이 올린 사람과 때입니다. 구성원별 답은 direction_answers 에 둡니다.
+  if (!rcols.includes('direction')) db.exec("ALTER TABLE rooms ADD COLUMN direction TEXT NOT NULL DEFAULT ''");
+  if (!rcols.includes('direction_key')) db.exec('ALTER TABLE rooms ADD COLUMN direction_key INTEGER NOT NULL DEFAULT 0');
+  if (!rcols.includes('direction_rev')) db.exec('ALTER TABLE rooms ADD COLUMN direction_rev INTEGER NOT NULL DEFAULT 0');
+  if (!rcols.includes('direction_by')) db.exec('ALTER TABLE rooms ADD COLUMN direction_by INTEGER');
+  if (!rcols.includes('direction_at')) db.exec('ALTER TABLE rooms ADD COLUMN direction_at TEXT');
   // 내 진행 방식의 "링크 칸 보이기"(이 판에서 생긴 표에 늦게 더한 열)
   if (!db.prepare('PRAGMA table_info(stage_presets)').all().some((c) => c.name === 'link')) db.exec('ALTER TABLE stage_presets ADD COLUMN link INTEGER NOT NULL DEFAULT 0');
   // question_context: 질문 조사 때 각자의 AI 가 질문 전 방의 최근 글을 참고해도 되는지(방 단위, 기본 꺼짐).
@@ -1442,11 +1461,13 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
       'DELETE FROM thread_reads WHERE user_id = ?1',
       'DELETE FROM artifacts WHERE updated_by = ?1',
       'DELETE FROM stage_passes WHERE user_id = ?1',
+      'DELETE FROM direction_answers WHERE user_id = ?1',
       'DELETE FROM tasks WHERE COALESCE(created_by, owner_id) = ?1',
       `DELETE FROM decision_answer_snapshots WHERE author_id = ?1 OR message_id IN (${authored})`,
       `UPDATE decisions SET body = '', key_version = 0 WHERE decided_by = ?1`,
       "UPDATE rooms SET ai_guide = '', ai_guide_key = 0, ai_guide_by = NULL WHERE ai_guide_by = ?1",
       "UPDATE rooms SET link = '', link_key = 0, link_by = NULL WHERE link_by = ?1",
+      "UPDATE rooms SET direction = '', direction_key = 0, direction_by = NULL, direction_at = NULL WHERE direction_by = ?1",
       `UPDATE rooms SET key_stale = CASE WHEN key_version > 0 THEN 1 ELSE key_stale END, plan_revision = plan_revision + 1
         WHERE id IN (SELECT room_id FROM members WHERE user_id = ?1)`,
       'UPDATE spaces SET key_stale = 1 WHERE key_version > 0 AND id IN (SELECT space_id FROM space_members WHERE user_id = ?1)',
