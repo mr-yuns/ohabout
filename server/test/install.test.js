@@ -146,7 +146,7 @@ test('설치 스크립트: ohabout 배포본이 아닌 앱 파일이나 번들 �
   const m = mac({ bundle: OLD_APP });
   const r = m.run(script, join(s.dir, 'version.json'));
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /ohabout 배포본이 아니에요/);
+  assert.match(r.out, /ohabout 앱이 아니라서 설치하지 않았어요/);
   assert.deepEqual(m.ls(m.apps), []);
   const current = await server();
   t.after(() => current.srv.close());
@@ -257,7 +257,7 @@ test('설치 스크립트: 올라온 앱이 없을 때(404)와 방 서버에 닿
   m.oldApp();
   const none = m.run(script, '/nonexistent', { FAKE_HTTP_CODE: '404' });
   assert.notEqual(none.code, 0);
-  assert.match(none.out, /서버에 올라온 앱이 아직 없어요\. 관리자에게 알려 주세요/);
+  assert.match(none.out, /설치할 앱이 아직 없어요\. 잠시 뒤에 다시 시도하거나 고객 지원에 알려 주세요/);
   assert.ok(!none.out.includes('네트워크'));
   const down = m.run(script, '/nonexistent', { FAKE_CURL_FAIL: '1' });
   assert.notEqual(down.code, 0);
@@ -275,7 +275,7 @@ test('#46 설치 스크립트: 확인 값(체크섬)이 비어 있으면 "온전
   const m = mac();
   const r = m.run(script, join(s.dir, 'version.json'));
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /서버의 앱 정보에 확인 값\(체크섬\)이 없어요\. 관리자에게 알려 주세요/);
+  assert.match(r.out, /앱 정보가 덜 갖춰져 있어서 설치하지 않았어요\. 계속 그러면 고객 지원에 알려 주세요/);
   assert.ok(!r.out.includes('온전하지 않아요') && !r.out.includes('내려받고 있어요'));
   assert.deepEqual(m.ls(m.apps), []);
   await s.srv.close();
