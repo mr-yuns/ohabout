@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildPatch, readSmall, reviewAct, reviewConfirmNative, reviewDiff, reviewList, runGit } from '../electron/gitReview.mjs';
+import { buildPatch, readSmall, reviewAct, reviewConfirmNative, reviewDiff, reviewInput, reviewList, runGit } from '../electron/gitReview.mjs';
 import { guardEnv, guardNames, hookNames } from '../electron/workspaceGit.mjs';
 import { gitSandboxProfile, resolveGit, sandboxedGit } from '../electron/gitSandbox.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
@@ -379,4 +379,11 @@ test('rm --cached -f: 스테이징한 새 파일을 더 고친 것(AM) 되돌리
   await reviewAct(fresh, { scope: 'staged', action: 'unstageAll' });
   assert.equal(g(fresh, 'diff', '--cached', '--name-only'), '');
   assert.equal(execFileSync('cat', [join(fresh, 'x.txt')], { encoding: 'utf8' }), 'x2\n');
+});
+
+test('reviewInput: "/" 로 끝나는 경로(하위 저장소·묶인 폴더)는 보기만이라는 까닭으로 거절', () => {
+  assert.throws(() => reviewInput({ scope: 'uncommitted', action: 'stage', path: 'nested/' }, { act: true }), (e) => e.code === 'review_inert' && /바꿀 수 없어요/.test(e.message));
+  assert.throws(() => reviewInput({ scope: 'uncommitted', path: 'node_modules/' }), (e) => e.code === 'review_inert');
+  assert.throws(() => reviewInput({ scope: 'uncommitted', path: '../x/' }), (e) => e.code === 'review_input');
+  assert.throws(() => reviewInput({ scope: 'uncommitted', path: '/' }), (e) => e.code === 'review_input');
 });

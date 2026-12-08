@@ -75,6 +75,8 @@ export function runGit(cwd, args, { env = guardEnv(process.env), timeout = READ_
 /** 폴더 안의 상대 경로: 비거나 절대 경로·'..'·'.'·빈 칸·.git 이 든 경로·NUL 은 받지 않습니다. */
 export function reviewPath(raw) {
   if (typeof raw !== 'string' || !raw || raw.length > REVIEW_PATH_MAX || raw.includes('\0') || isAbsolute(raw)) throw bad('input');
+  // '/' 로 끝나면 하위 저장소·묶인 폴더(목록에서 보기만): 일반 오류 대신 그 까닭으로
+  if (raw.length > 1 && raw.endsWith('/')) { reviewPath(raw.replace(/\/+$/, '')); throw bad('inert', 'review_inert'); }
   const parts = raw.split('/');
   if (parts.some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git')) throw bad('input');
   return raw;
