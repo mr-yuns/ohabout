@@ -79,6 +79,11 @@ export async function prepareCompany({ serverUrl, setter, others = [], workspace
   return { operator: { id: op.id, email: OPERATOR.email }, operatorPassword: op.pw, setterId: s.id, ids, homeSpaceId, passwords };
 }
 
+/** True when email is the active company admin (org_admin 1) on this server. */
+export function isCompanyAdmin(db, email) {
+  return companyState(db).users.some((u) => u.email === email && u.status === 'active' && u.orgAdmin === 1);
+}
+
 // ---- Reusing a prepared server (a shared --server across runs, a resumed run).
 // Passwords live in this process only: a vault per server db, so the steps of one series (one process) can sign a new profile in and
 // approve a person who joins later. Another process has no vault: a person it cannot prepare stays unprepared (never a silent pass).

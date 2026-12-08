@@ -148,3 +148,13 @@ test('ensurePeople: on a reused server a new person signs up and is approved int
   assert.deepEqual(r2.unprepared.map((x) => x.email), [d.email]);
   assert.match(r2.unprepared[0].why, /company admin/);
 });
+
+test('isCompanyAdmin: the prepared setter is the company admin; an approved colleague is not', async () => {
+  const { isCompanyAdmin } = await import('../scripts/sim/prepare.mjs');
+  const { srv: s3, url: u3 } = await startServer();
+  const [a, b] = people(['Una Hed', 'Vik Sol']);
+  await prepareCompany({ serverUrl: u3, setter: a, others: [b], kdf });
+  assert.equal(isCompanyAdmin(s3.db, a.email), true);
+  assert.equal(isCompanyAdmin(s3.db, b.email), false);
+  assert.equal(isCompanyAdmin(s3.db, 'nobody@example.com'), false);
+});

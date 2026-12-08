@@ -245,3 +245,42 @@ test('I1: windows not signed in and people not prepared make the run unchecked; 
   const unknown = verdictOf(OKMET, J5, RES({ unchecked: [{ reason: 'something_new' }] }), null);
   assert.equal(unknown.pass, false, 'an unknown unchecked reason fails closed');
 });
+
+// ---- re-review fixes (N1, N2, N4)
+import { markNotSignedIn } from '../scripts/sim/run.mjs';
+
+test('N1: a reused server whose scene setter is not the company admin leaves the run unchecked (setter_not_admin)', () => {
+  const cp = { startedAt: 't', elapsedMs: 60e3, stagesDone: 2, stagesTotal: 2, prepared: { reused: true, setter: 'A', setterNotAdmin: true, people: ['A', 'B'], channels: 0 },
+    people: { A: { platform: 'claude', appLang: 'ko', step: 5, verified: true }, B: { platform: 'codex', appLang: 'en', step: 5, verified: true } } };
+  const res = buildResult(cp, { status: 'finished', endedAt: 't2' });
+  assert.deepEqual(res.unchecked, [{ reason: 'setter_not_admin', people: ['A'] }]);
+  const v = verdictOf(OKMET, J5, RES({ unchecked: res.unchecked }), null);
+  assert.equal(v.pass, false);
+  assert.ok(v.reasons.some((x) => /관리자/.test(x) && /A/.test(x)), v.reasons.join(', '));
+});
+
+test('N2: a cached judge with a failed second opinion is asked again; if it fails again the reasons say the score was lowered', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-rejudge-'));
+  cpSync(join(FX, 'pass-a'), join(dir, 'pass-a'), { recursive: true });
+  const jp = join(dir, 'pass-a', 'judge.json');
+  writeFileSync(jp, JSON.stringify({ ...JSON.parse(sat(3)), secondOpinionFailure: { kind: 'other', attempts: [] } }));
+  let n = 0;
+  await report(dir, { callModel: async () => { n++; return sat(5); } });
+  assert.ok(n >= 1, 'the judge was asked again');
+  assert.equal(JSON.parse(readFileSync(jp, 'utf8')).secondOpinionFailure, undefined);
+  const lowered = verdictOf(OKMET, { ...J5, secondOpinionFailure: { kind: 'other' } }, RES(), null);
+  assert.equal(lowered.pass, false);
+  assert.ok(lowered.reasons.includes('판정 두 번째 의견 실패로 점수 내림'), lowered.reasons.join(', '));
+});
+
+test('N4: a person whose window is not signed in stops taking steps (stopped not_signed_in) and the run stays unchecked', () => {
+  const cp = { startedAt: 't', elapsedMs: 0, stagesDone: 0, stagesTotal: 2, notSignedIn: ['A'], prepared: { people: ['A', 'B'] },
+    people: { A: { platform: 'claude', step: 0, verified: true, stopped: null }, B: { platform: 'codex', step: 0, verified: true, stopped: null } } };
+  markNotSignedIn(cp, ['B']);
+  assert.deepEqual(cp.notSignedIn, ['A', 'B']);
+  assert.equal(cp.people.B.stopped, 'not_signed_in');
+  assert.equal(cp.people.A.stopped, null, 'only the names given are stopped');
+  const res = buildResult(cp, { status: 'finished', endedAt: 't2' });
+  assert.deepEqual(res.unchecked, [{ reason: 'not_signed_in', people: ['A', 'B'] }]);
+  assert.equal(res.people.find((p) => p.name === 'B').stopped, 'not_signed_in');
+});

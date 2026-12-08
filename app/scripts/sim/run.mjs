@@ -28,7 +28,7 @@ import { readScreen, act, screenKey } from './screen.mjs';
 import { personaStep as realPersonaStep } from './persona.mjs';
 import { directionSafety, reviewSafety, consultSafety, myStyleSafety, myStyleGaps, clicksFromEvents } from './observe.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
-import { prepareCompany, companyState, newPassword, ensurePeople, serverPlan, markPrepared, credentialsFor, OPERATOR, PERSONA_DOMAIN, SERVER_DOMAINS } from './prepare.mjs';
+import { prepareCompany, companyState, isCompanyAdmin, newPassword, ensurePeople, serverPlan, markPrepared, credentialsFor, OPERATOR, PERSONA_DOMAIN, SERVER_DOMAINS } from './prepare.mjs';
 import { callModel as realCallModel, childEnv, MODEL_FAIL_SHARE } from './model.mjs';
 import { acpMcpProblems, readSimHooks, simIsolationLogged, FLOW_FAST_SERVER } from '../../electron/simHooks.mjs';
 import { platformOf } from '../../electron/agentPlatforms.mjs';
@@ -174,6 +174,13 @@ export function shouldStep(p, { key, now, waitMs = WAIT_MS, twists = [], settleM
 export { MODEL_FAIL_SHARE };
 /** The step event's record of failed persona-model calls ({ failed, attempts }), or null for a clean step. */
 export const modelFailureOf = (res) => (res?.modelFailures?.length ? { failed: !!res.modelFailed, attempts: res.modelFailures } : null);
+
+/** Records windows that did not start signed in: the run stays unchecked and those people take no steps (stopped not_signed_in). */
+export function markNotSignedIn(cp, names) {
+  if (!names.length) return;
+  cp.notSignedIn = [...new Set([...(cp.notSignedIn || []), ...names])];
+  for (const n of names) if (cp.people[n]) cp.people[n].stopped = 'not_signed_in';
+}
 
 /** True when the person has used their steps (limits.maxSteps): they stop with reason 'budget'. */
 export const stepBudgetHit = (p, { maxSteps }) => maxSteps > 0 && p.step >= maxSteps;
@@ -426,6 +433,7 @@ export function buildResult(cp, { status, endedAt, myStyle = false }) {
     ...(modelFailing.length ? [{ reason: 'persona_model_failures', people: modelFailing }] : []),
     ...(notSignedIn.length ? [{ reason: 'not_signed_in', people: notSignedIn }] : []),
     ...(unprepared.length ? [{ reason: 'not_prepared', people: unprepared }] : []),
+    ...(cp.prepared?.setterNotAdmin ? [{ reason: 'setter_not_admin', people: [cp.prepared.setter] }] : []),
   ];
   const prepared = cp.prepared ? { ...cp.prepared, ...(cp.prepared.unprepared ? { unprepared: cp.prepared.unprepared.map(({ person, why }) => ({ person, why })) } : {}) } : null;
   return {
@@ -924,6 +932,9 @@ export async function runScenario(opts) {
       cp.prepared = { ...cp.prepared, homeSpaceId: cp.prepared.homeSpaceId ?? st.homeSpaceId, people: live(), channels: madeNow ? st.channels : cp.prepared.channels, // channels when the run began
         ...(added.length ? { added: [...new Set([...(cp.prepared.added || []), ...added])] } : {}), ...(unprepared.length ? { unprepared } : {}) };
       if (!unprepared.length) delete cp.prepared.unprepared;
+      // The scene's setter must be the company admin (prepareCompany makes them so; a reused server may have another admin).
+      if (isCompanyAdmin(h.server.db, cp.people[cp.setupBy].email)) delete cp.prepared.setterNotAdmin;
+      else { cp.prepared.setterNotAdmin = true; onLog(`the setter ${cp.setupBy} is not the company admin on this server`); }
       if (madeNow) runner('prepared', cp.prepared);
       else runner('prepare-check', { people: cp.prepared.people, ...(added.length ? { added } : {}), ...(unprepared.length ? { unprepared } : {}) });
       for (const u of unprepared) onLog(`not prepared: ${u.person}: ${u.why}`);
@@ -960,7 +971,7 @@ export async function runScenario(opts) {
       for (const name of live()) signedIn[name] = (await isSignedIn(wins[name].win)) === true;
       cp.prepared.signedIn = signedIn;
       const notIn = live().filter((n) => !signedIn[n]);
-      if (notIn.length) { cp.notSignedIn = [...new Set([...(cp.notSignedIn || []), ...notIn])]; onLog(`not signed in: ${notIn.join(', ')}`); }
+      if (notIn.length) { markNotSignedIn(cp, notIn); onLog(`not signed in: ${notIn.join(', ')}`); }
       runner('signed-in', signedIn);
     }
     // Real platforms: each window's app log must show the hooks are on, else that person is not verified (and gets no steps).

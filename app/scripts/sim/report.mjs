@@ -45,6 +45,7 @@ export function personaModelUnchecked(result) {
     .map((x) => ({ person: String(x?.person ?? ''), failures: Number(x?.failures) || 0, steps: Number(x?.steps) || 0 }));
 }
 export const MODEL_FAILED = '페르소나 모델 실패로 확인 못 함';
+export const SECOND_OPINION_LOWERED = '판정 두 번째 의견 실패로 점수 내림';
 /** Run-level reasons a run was not measured (result.unchecked: [{ reason, people }]), each with the words the report shows. */
 export function runUnchecked(result) {
   return (Array.isArray(result?.unchecked) ? result.unchecked : []).map((u) => ({ reason: String(u?.reason ?? ''), people: Array.isArray(u?.people) ? u.people : [] }));
@@ -54,6 +55,7 @@ const who = (list) => list.map((x) => (typeof x === 'string' ? x : x?.person ?? 
 export function uncheckedText(u) {
   if (u.reason === 'persona_model_failures') return `${MODEL_FAILED}(${u.people.map((x) => `${x.person} ${x.failures}/${x.steps}`).join(', ')})`;
   if (u.reason === 'not_signed_in') return `로그인 안 된 창으로 확인 못 함(${who(u.people)})`;
+  if (u.reason === 'setter_not_admin') return `설정자가 회사 관리자가 아니라 확인 못 함(${who(u.people)})`;
   if (u.reason === 'not_prepared') return `준비하지 못한 사람으로 확인 못 함(${who(u.people)})`;
   return `확인 못 함(${u.reason || '이유 없음'})`;
 }
@@ -64,6 +66,7 @@ export const STATE_UNREAD = '창 상태를 읽지 못해 확인 못 함';
 export function verdictOf(met, j, result, scenario) {
   const reasons = [];
   if (!j || j.error) reasons.push('판정 AI 답을 읽지 못했어요');
+  if (j?.secondOpinionFailure) reasons.push(SECOND_OPINION_LOWERED);
   if (!result) reasons.push('result.json 이 없어요');
   else if (result.status !== 'finished') reasons.push(`실행이 ${result.status || '상태 없음'} 로 끝났어요`);
   if (result && result.flowComplete !== true) reasons.push(NOT_COMPLETE);
@@ -112,7 +115,7 @@ export async function report(runDir, { judge = defaultJudge, model = 'fable', ca
     const met = computeMetrics(dir);
     const jp = join(dir, 'judge.json');
     let j = null;
-    if (!force && existsSync(jp)) { try { j = JSON.parse(readFileSync(jp, 'utf8')); } catch { j = null; } if (j?.error) j = null; }
+    if (!force && existsSync(jp)) { try { j = JSON.parse(readFileSync(jp, 'utf8')); } catch { j = null; } if (j?.error || j?.secondOpinionFailure) j = null; } // a failed second opinion is asked again
     const unverifiedRun = run.result?.status === 'unverified';
     // A run left out (result.unchecked: persona model failures, a window not signed in, a person not prepared) is not judged: its verdict
     // cannot pass anyway, and the judge would read a run that did not measure the app.

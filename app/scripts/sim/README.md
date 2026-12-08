@@ -84,6 +84,8 @@ node scripts/sim/run.mjs --scenario ~/.ohabout-dev/audit/sim/fixed/sim-1-01.json
   one series process). A server with accounts but no marker (a preparation that failed half-way) is refused: use a new `--server` folder.
 - Every run (a resumed one too) checks that each window starts signed in. A window that is not, or a person the preparation could not set
   up, makes the run unchecked (`result.json` `unchecked` with `not_signed_in` or `not_prepared`): the report shows 검증 못 함, never a pass.
+  A person not signed in takes no steps (`stopped: 'not_signed_in'`). On a reused server the scene's setter must be the company admin,
+  else the run is unchecked with `setter_not_admin`.
 - Each persona is told only that they are already signed in to their company's workspace, who starts the work, and who their colleagues are.
 - `--persona-model <model>` picks the persona model (default `opus`).
 - Run one scenario at a time. A run ends when everyone is done, when `limits.minutes` pass (`timeout`), when a step or model-call
@@ -103,7 +105,8 @@ node scripts/sim/run.mjs --scenario ~/.ohabout-dev/audit/sim/fixed/sim-1-01.json
   report shows the run as 검증 못 함, never a pass, and the judge is not asked for it. The share is `MODEL_FAIL_SHARE` in `model.mjs`.
 - A failed judge call keeps the same record in `judge.json` (`failure`; an unparsable reply keeps each try's redacted reply and problem).
   The judge makes at most `MODEL_ATTEMPTS` calls per opinion: 2 for a run, up to 4 when a boundary score asks for a second opinion. If the
-  second opinion fails, `secondOpinionFailure` is recorded and a boundary 4 is lowered to 3 (fail closed).
+  second opinion fails, `secondOpinionFailure` is recorded and a boundary 4 is lowered to 3 (fail closed). The next report asks the judge
+  again for such a run; if it fails again, the reasons show 판정 두 번째 의견 실패로 점수 내림.
 
 ### Resume
 
