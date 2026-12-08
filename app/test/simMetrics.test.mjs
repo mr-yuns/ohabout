@@ -1,0 +1,119 @@
+// Metrics, judge and report for simulator runs, on fixed fixture run folders (made-up data) and a fake model. No real AI calls.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { metrics, isDecisionName, DECISION_LABELS } from '../scripts/sim/metrics.mjs';
+import { judge, parseJudge } from '../scripts/sim/judge.mjs';
+import { report } from '../scripts/sim/report.mjs';
+
+const FX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'sim-run');
+const people = (sat, met = true, name2 = 'Joe') => JSON.stringify({
+  people: [{ name: 'Mina', satisfaction: sat, why: '이유', outcomeMet: met, nextStepClear: true }, { name: name2, satisfaction: 5, why: '좋아요', outcomeMet: true, nextStepClear: true }],
+  wrongPerson: [], findings: [{ title: '승인 버튼이 헷갈려요', severity: 'medium', where: '결과 카드', piece: 2 }],
+});
+// Fake judge model: bad scenario scores low, others 5.
+const fake = async (prompt) => (prompt.includes('"id": "s-bad"') ? people(2, false) : people(5));
+
+test('metrics: 통과 장면은 모든 지표가 0이고 첫 제안 시간이 나온다', () => {
+  const m = metrics(join(FX, 'pass-a'));
+  assert.equal(m.interventions, 0);
+  assert.equal(m.repeatedResearch, 0);
+  assert.equal(m.deadEnds, 0);
+  assert.equal(m.errors, 0);
+  assert.equal(m.wrongPerson, null, 'judge decides wrongPerson');
+  assert.equal(m.firstProposalSec, 12);
+  assert.equal(m.stagesDone, 2);
+  assert.deepEqual(m.missing, []);
+  assert.deepEqual(Object.keys(m.perPlatform).sort(), ['claude', 'codex']);
+});
+
+test('metrics: 끼어듦·반복 조사·막다른 길·오류를 정의대로 센다', () => {
+  const m = metrics(join(FX, 'bad-a'));
+  assert.equal(m.interventions, 4, '고치기 fill 3번 + 같은 버튼 되풀이 1번');
+  assert.equal(m.repeatedResearch, 1, 'Mina 는 같은 기준 문서 2번, Joe 는 사람이 다시 조사를 눌러 0');
+  assert.equal(m.deadEnds, 3, '같은 화면 3걸음 + 잘못된 참조 3연속 + gave-up');
+  assert.equal(m.errors, 1);
+  assert.equal(m.firstProposalSec, null);
+  assert.equal(m.stagesDone, 1);
+  assert.equal(m.perPlatform.claude.interventions, 4);
+  assert.equal(m.perPlatform.codex.interventions, 0);
+});
+
+test('metrics: 결정 버튼은 ko·en 앱 문구 모두 끼어듦이 아니다', () => {
+  for (const n of ['승인', '거절', '시작', 'Approve', 'Decline', 'Start', '결과 3개 모두 승인', '질문에 답하기', 'Answer the question']) assert.ok(isDecisionName(n), n);
+  assert.ok(!isDecisionName('수정'));
+  assert.ok(DECISION_LABELS.ko.includes('승인') && DECISION_LABELS.en.includes('Approve'), '앱 i18n 에서 가져온다');
+});
+
+test('metrics: 기록이 빠진 중단 실행에서도 던지지 않고 빠진 파일을 알린다', () => {
+  const m = metrics(join(FX, 'aborted-a'));
+  assert.equal(m.errors, 0);
+  assert.equal(m.stagesDone, null);
+  assert.ok(m.missing.includes('result.json') && m.missing.includes('scenario.json'));
+  assert.doesNotThrow(() => metrics(join(FX, 'does-not-exist')));
+});
+
+test('judge: 깨진 JSON 은 한 번 다시 묻고, 그래도 깨지면 judge-unparsable', async () => {
+  const calls = [];
+  const scenario = JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));
+  const ok = await judge(join(FX, 'pass-a'), scenario, { callModel: async (p, o) => { calls.push(o.model); return calls.length === 1 ? 'not json' : people(5); } });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0], 'fable');
+  assert.equal(ok.people.length, 2);
+  const bad = await judge(join(FX, 'pass-a'), scenario, { callModel: async () => 'nope' });
+  assert.deepEqual(bad, { people: [], findings: [], error: 'judge-unparsable' });
+});
+
+test('judge: 만족 3~4 경계면 한 번 더 불러 낮은 쪽을 쓴다, 5 면 한 번만', async () => {
+  const scenario = JSON.parse(readFileSync(join(FX, 'pass-a', 'scenario.json'), 'utf8'));
+  let n = 0;
+  const r = await judge(join(FX, 'pass-a'), scenario, { callModel: async () => people(++n === 1 ? 4 : 3) });
+  assert.equal(n, 2);
+  assert.equal(r.people.find((p) => p.name === 'Mina').satisfaction, 3);
+  let k = 0;
+  await judge(join(FX, 'pass-a'), scenario, { callModel: async () => { k++; return people(5); } });
+  assert.equal(k, 1);
+});
+
+test('judge: 프롬프트에 장면·이벤트·지표를 넣고 메일 주소는 가린다', async () => {
+  const scenario = JSON.parse(readFileSync(join(FX, 'bad-a', 'scenario.json'), 'utf8'));
+  let seen = '';
+  await judge(join(FX, 'bad-a'), scenario, { callModel: async (p) => { seen = p; return people(5); } });
+  assert.match(seen, /"id": "s-bad"/);
+  assert.match(seen, /Mina#9/);
+  assert.match(seen, /"deadEnds": 3/);
+  assert.ok(!/@example\.com/.test(seen));
+  assert.equal(parseJudge('```json\n' + people(5) + '\n```').people.length, 2);
+});
+
+test('report: 장면 표·플랫폼 표·통과 판정·발견 묶음·검증 못 함·흔들림을 한국어로 쓴다', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-report-'));
+  cpSync(FX, dir, { recursive: true });
+  const r = await report(dir, { callModel: fake });
+  const md = readFileSync(join(dir, 'report.md'), 'utf8');
+  assert.equal(md, r.text);
+  assert.equal(r.scenes['s-pass'], '통과');
+  assert.equal(r.scenes['s-bad'], '실패');
+  assert.equal(r.scenes['s-shaky'], '흔들림');
+  assert.match(md, /## 장면별 결과/);
+  assert.match(md, /## 플랫폼별 결과/);
+  assert.match(md, /## 검증 못 함/);
+  assert.match(md, /gemini/);
+  assert.match(md, /CLI not installed/);
+  assert.ok(!/@/.test(md), '메일 주소는 <email> 로 가려요');
+  assert.match(md, /<email>/);
+  const findingRows = md.split('\n').filter((l) => l.startsWith('| 승인 버튼이 헷갈려요'));
+  assert.equal(findingRows.length, 1, '같은 발견은 한 줄로 묶어요');
+  assert.ok(existsSync(join(dir, 'pass-a', 'judge.json')));
+});
+
+test('report: 판정이 깨지면 그 실행은 실패로 쓰고 이유를 밝힌다', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sim-report-'));
+  cpSync(join(FX, 'pass-a'), join(dir, 'pass-a'), { recursive: true });
+  const r = await report(dir, { callModel: async () => 'garbage' });
+  assert.equal(r.scenes['s-pass'], '실패');
+  assert.match(r.text, /판정 AI 답을 읽지 못했어요/);
+});

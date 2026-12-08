@@ -1,0 +1,133 @@
+// Korean report for a folder of simulator runs (one run folder, or a folder that holds several run folders).
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, basename } from 'node:path';
+import { metrics as computeMetrics, loadRun, scrub } from './metrics.mjs';
+import { judge as defaultJudge } from './judge.mjs';
+
+const isRun = (d) => ['events.jsonl', 'result.json', 'scenario.json'].some((f) => existsSync(join(d, f)));
+export function findRuns(runDir) {
+  if (isRun(runDir)) return [runDir];
+  return readdirSync(runDir).sort().map((n) => join(runDir, n)).filter((d) => statSync(d).isDirectory() && isRun(d));
+}
+
+// Pass rule: no dead ends, no repeated research, no wrong person, no errors, everyone satisfied >= 4, every outcome met.
+export function verdictOf(met, j, result) {
+  const reasons = [];
+  if (!j || j.error) reasons.push('판정 AI 답을 읽지 못했어요');
+  if (result && result.status && result.status !== 'finished') reasons.push(`실행이 ${result.status} 로 끝났어요`);
+  if (!result) reasons.push('result.json 이 없어요');
+  if (met.deadEnds > 0) reasons.push(`막다른 길 ${met.deadEnds}`);
+  if (met.repeatedResearch > 0) reasons.push(`반복 조사 ${met.repeatedResearch}`);
+  if (met.wrongPerson > 0) reasons.push(`엉뚱한 사람에게 간 요청 ${met.wrongPerson}`);
+  if (met.errors > 0) reasons.push(`오류 ${met.errors}`);
+  for (const p of j?.people || []) {
+    if (p.satisfaction < 4) reasons.push(`${p.name} 만족 ${p.satisfaction}`);
+    if (!p.outcomeMet) reasons.push(`${p.name} 목표 못 이룸`);
+  }
+  if (j && !j.error && !(j.people || []).length) reasons.push('판정에 사람이 없어요');
+  return { pass: reasons.length === 0, reasons };
+}
+
+const SEV = { high: 3, medium: 2, low: 1 };
+const norm = (s) => String(s).toLowerCase().replace(/[\s.,·・'"‘’“”()\[\]]+/g, '');
+const cell = (s) => String(s ?? '').replace(/\|/g, '/').replace(/\n+/g, ' ');
+const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
+
+export async function report(runDir, { judge = defaultJudge, model = 'fable', callModel, force = false } = {}) {
+  const dirs = findRuns(runDir);
+  const runs = [];
+  for (const dir of dirs) {
+    const run = loadRun(dir);
+    const met = computeMetrics(dir);
+    const jp = join(dir, 'judge.json');
+    let j = null;
+    if (!force && existsSync(jp)) { try { j = JSON.parse(readFileSync(jp, 'utf8')); } catch { j = null; } }
+    const unverifiedRun = run.result?.status === 'unverified';
+    if (!j && !unverifiedRun && run.scenario) {
+      j = await judge(dir, run.scenario, { model, ...(callModel ? { callModel } : {}) });
+      writeFileSync(jp, JSON.stringify(j, null, 1));
+    }
+    met.wrongPerson = j?.error ? 0 : (j?.wrongPerson || []).length;
+    const v = unverifiedRun ? { pass: false, reasons: ['검증 못 함'] } : verdictOf(met, j, run.result);
+    runs.push({ name: basename(dir), id: run.scenario?.id || basename(dir), title: run.scenario?.title || '', run, met, j, v, unverifiedRun });
+  }
+
+  const byScene = new Map();
+  for (const r of runs) { if (!byScene.has(r.id)) byScene.set(r.id, []); byScene.get(r.id).push(r); }
+  const sceneVerdict = (rs) => {
+    const ok = rs.filter((r) => !r.unverifiedRun);
+    if (!ok.length) return '검증 못 함';
+    const passes = new Set(ok.map((r) => r.v.pass));
+    if (passes.size > 1) return '흔들림';
+    return ok[0].v.pass ? '통과' : '실패';
+  };
+  const counts = { 통과: 0, 실패: 0, 흔들림: 0, '검증 못 함': 0 };
+  for (const rs of byScene.values()) counts[sceneVerdict(rs)]++;
+
+  const L = [];
+  L.push('# 흐름 시뮬레이터 보고서', '');
+  L.push(`장면 ${byScene.size}개, 실행 ${runs.length}번을 봤어요. 통과 ${counts.통과}개, 실패 ${counts.실패}개, 흔들림 ${counts.흔들림}개, 검증 못 함 ${counts['검증 못 함']}개예요.`, '');
+  L.push('통과 기준은 막다른 길 0, 반복 조사 0, 엉뚱한 사람에게 간 요청 0, 오류 0, 모두 만족 4점 이상, 모두 목표를 이룬 것이에요. 실패한 장면은 한 번 더 돌린 결과와 함께 보고, 두 번의 결과가 다르면 "흔들림"으로 표시해요.', '');
+
+  L.push('## 장면별 결과', '');
+  const sceneRows = [];
+  for (const [id, rs] of byScene) {
+    const sv = sceneVerdict(rs);
+    for (const r of rs) {
+      const m = r.met;
+      sceneRows.push([`${r.title || id} (${id})`, r.name, r.unverifiedRun ? '검증 못 함' : (r.v.pass ? '통과' : '실패'), sv === '흔들림' ? '흔들림' : '', m.interventions, m.repeatedResearch, m.deadEnds, m.wrongPerson, m.errors, m.firstProposalSec ?? '-', m.stagesDone == null ? '-' : `${m.stagesDone}/${m.stagesTotal ?? '?'}`, r.v.pass ? '' : r.v.reasons.join(', ')]);
+    }
+  }
+  L.push(table(['장면', '실행', '판정', '흔들림', '끼어듦', '반복 조사', '막다른 길', '엉뚱한 사람', '오류', '첫 제안(초)', '단계', '이유'], sceneRows), '');
+
+  L.push('## 플랫폼별 결과', '');
+  const plat = new Map();
+  for (const r of runs) {
+    for (const [p, s] of Object.entries(r.met.perPlatform)) {
+      const slot = plat.get(p) || { people: 0, interventions: 0, repeatedResearch: 0, deadEnds: 0, errors: 0, sat: [] };
+      slot.people += s.people.length;
+      for (const k of ['interventions', 'repeatedResearch', 'deadEnds', 'errors']) slot[k] += s[k];
+      for (const pr of r.j?.people || []) if (s.people.includes(pr.name)) slot.sat.push(pr.satisfaction);
+      plat.set(p, slot);
+    }
+  }
+  const platRows = [...plat].map(([p, s]) => [p, s.people, s.interventions, s.repeatedResearch, s.deadEnds, s.errors, s.sat.length ? (s.sat.reduce((a, b) => a + b, 0) / s.sat.length).toFixed(1) : '-']);
+  L.push(platRows.length ? table(['플랫폼', '사람 수(실행 합)', '끼어듦', '반복 조사', '막다른 길', '오류', '평균 만족'], platRows) : '기록된 플랫폼이 없어요.', '');
+
+  L.push('## 사람별 만족', '');
+  const pRows = [];
+  for (const r of runs) {
+    const plOf = new Map((r.run.result?.people || r.run.scenario?.people || []).map((p) => [p.name, p.platform]));
+    for (const p of r.j?.people || []) pRows.push([r.id, r.name, p.name, plOf.get(p.name) || '-', p.satisfaction, p.outcomeMet ? '예' : '아니요', p.nextStepClear ? '예' : '아니요', p.why]);
+    if (r.j?.error) pRows.push([r.id, r.name, '-', '-', '-', '-', '-', `판정 실패: ${r.j.error}`]);
+  }
+  L.push(pRows.length ? table(['장면', '실행', '사람', '플랫폼', '만족', '목표 달성', '다음 할 일 분명', '이유'], pRows) : '판정 결과가 없어요.', '');
+
+  L.push('## 발견 목록', '');
+  const merged = new Map();
+  for (const r of runs) for (const f of r.j?.findings || []) {
+    const key = `${norm(f.title)}|${norm(f.where)}`;
+    const m = merged.get(key) || { ...f, count: 0, scenes: new Set() };
+    m.count++; m.scenes.add(r.id);
+    if ((SEV[f.severity] || 0) > (SEV[m.severity] || 0)) m.severity = f.severity;
+    merged.set(key, m);
+  }
+  const fRows = [...merged.values()].sort((a, b) => (SEV[b.severity] || 0) - (SEV[a.severity] || 0) || b.count - a.count)
+    .map((f) => [f.title, f.severity, f.where, f.piece, f.count, [...f.scenes].join(', ')]);
+  L.push(fRows.length ? table(['제목', '심각도', '위치', '조각', '횟수', '장면'], fRows) : '발견한 문제가 없어요.', '');
+
+  L.push('## 검증 못 함', '');
+  const un = [];
+  for (const r of runs) {
+    for (const u of r.run.result?.unverified || []) un.push([r.id, r.name, u.person, u.platform, u.reason]);
+    if (!r.run.result) un.push([r.id, r.name, '-', '-', `기록이 빠졌어요: ${r.run.missing.join(', ')}`]);
+  }
+  L.push(un.length ? table(['장면', '실행', '사람', '플랫폼', '이유'], un) : '검증 못 한 사람이나 플랫폼이 없어요.', '');
+
+  const missing = runs.filter((r) => r.met.missing.length);
+  if (missing.length) { L.push('## 빠진 기록', '', ...missing.map((r) => `- ${r.name}: ${r.met.missing.join(', ')}`), ''); }
+
+  const out = scrub(L.join('\n'));
+  writeFileSync(join(runDir, 'report.md'), out);
+  return { path: join(runDir, 'report.md'), text: out, scenes: Object.fromEntries([...byScene].map(([id, rs]) => [id, sceneVerdict(rs)])), counts };
+}
