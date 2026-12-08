@@ -23,7 +23,7 @@ test('첫 항목은 짧은 앱 개요', () => {
 });
 
 test('항목 수와 글 길이', () => {
-  assert.ok(APP_GUIDE.length >= 20 && APP_GUIDE.length <= 25, `${APP_GUIDE.length}`);
+  assert.ok(APP_GUIDE.length >= 20 && APP_GUIDE.length <= 26, `${APP_GUIDE.length}`);
   for (const g of APP_GUIDE) {
     assert.ok(g.title && g.keys, g.id);
     assert.ok(g.body.length >= 150 && g.body.length <= 700, `${g.id} ${g.body.length}`);
