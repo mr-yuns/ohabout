@@ -7,11 +7,9 @@
 
 .home { overflow: hidden; }
 /* 홈에는 겹쳐 뜨는 머리글이 없습니다. 위쪽 알림 줄은 본문 위에 바로 놓습니다. */
-/* 위쪽 알림 줄(승인 대기·저장 실패 등)은 흐름 밖에 띄워, 나타나거나 사라질 때 목록·탭·대화가 밀리지 않게 합니다(대화 머리 줄 바로 아래 가운데). */
-.home-strips { position: absolute; top: calc(var(--tab-h) + var(--head-h) + 8px); left: 50%; transform: translateX(-50%); z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(520px, calc(100% - 32px)); pointer-events: none; }
-.home-strips > .approval-strip { margin: 0; max-width: 100%; pointer-events: auto; }
-/* 에이전트 목록을 나란히 연 동안은 대화 칸 가운데에 둬요(목록 위로 걸치지 않게). */
-.home.solo:has(> .solo-body:not(.list-closed):not(.narrow)) > .home-strips { left: calc(50% + var(--side-w) / 2); width: min(520px, calc(100% - var(--side-w) - 32px)); }
+/* 위쪽 알림 줄(승인 대기·저장 실패 등)은 본문 맨 위 흐름 속에 둡니다: 겹쳐 띄우면 내 말풍선을 가리므로, 뜨고 사라질 때 아래 내용이 밀려 내려가도록 합니다. */
+.home-strips { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 12px 0; }
+.home-strips > .approval-strip { margin: 0; max-width: 100%; }
 /* 에이전트 목록 자리는 바탕을 비워, 목록이 왼쪽 막대·대화 목록과 같은 창 바탕(반투명 사이드바 색) 위에 놓이게 합니다(세 칸이 한 면으로 보임). 오른쪽은 본문 바탕. */
 .main.home.solo:has(> .solo-body:not(.list-closed):not(.narrow)) { background: linear-gradient(to right, transparent var(--side-w), var(--bg) var(--side-w)); }
 

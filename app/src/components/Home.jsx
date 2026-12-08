@@ -1584,7 +1584,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
 
   return (
     <main className="main home solo" ref={root}>
-      {/* 위쪽 알림 줄은 흐름 밖에 겹쳐 띄워요(home.css .home-strips): 뜨고 사라질 때 목록·탭·대화가 밀리지 않게. */}
+      {/* 위쪽 알림 줄은 본문 맨 위 흐름 속에 둬요(home.css .home-strips): 겹쳐 띄우면 내 말풍선을 가렸어요. */}
       {(topStrip || (job && !listOpen)) && <div className="home-strips">{topStrip}{job && !listOpen && <ManageStrip job={job} onStop={stop} />}</div>}
       {check && CHAT_PLATFORM_IDS.every(ai => !aiCheckLabel(check[ai] || { available: false }, aiLabelOf(ai)).ok) &&
         <div className="ai-need home-ai-need" role="status"><Icon.Info size={14} /><span className="grow">{t('solo.ui.noneAvailable')}</span>

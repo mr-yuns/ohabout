@@ -62,11 +62,12 @@ test('승인 카드·창: 질문형 제목, [거절]은 보통 단추, 주 단�
   assert.match(src('styles.css'), /\.ai-approval-foot > \.grow \+ \.btn \{ margin-left: auto; \}/);
 });
 
-test('승인 띠(B1): 에이전트 화면에서는 흐름 밖에 겹쳐 띄워 목록·탭·대화를 밀지 않음', () => {
+test('승인 띠(B1): 에이전트 화면에서는 본문 맨 위 흐름 속에 두어 내 말풍선을 가리지 않음', () => {
   const css = src('home.css');
   const home = src('components/Home.jsx');
   assert.doesNotMatch(css, /\.home\.solo > \.approval-strip \{ margin-top/);
-  assert.match(css, /\.home-strips \{ position: absolute; top: calc\(var\(--tab-h\) \+ var\(--head-h\) \+ 8px\);[^}]*pointer-events: none; \}/);
+  assert.match(css, /\.home-strips \{ flex: none; display: flex; flex-direction: column;/);
+  assert.doesNotMatch(css, /\.home-strips \{ position: absolute/);
   assert.match(home, /<div className="home-strips">\{topStrip\}/);
 });
 
