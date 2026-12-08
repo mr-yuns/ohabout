@@ -450,7 +450,7 @@ export default {
       secretHidden: (p) => `Hid something that looks like a secret (${p.kinds}) in the ${WHAT[p.what] || p.what}.`,
       askNoIsolation: 'This Mac can\'t run it safely, so it isn\'t used for asking AI.',
       askNeedsCheck: (p) => `${p.name} needs a safe run check.`,
-      decided: (p) => `${p.name} decided on "${p.title}": ${OUTCOME[p.kind]?.[p.outcome] || ''}.${p.note ? ` Note: ${p.note}` : ''}`,
+      decided: (p) => `${p.name} decided on "${p.title}": ${p.outcome === 'chosen' ? `chose option ${p.label || ''}` : OUTCOME[p.kind]?.[p.outcome] || ''}.${p.note ? ` Note: ${p.note}` : ''}`,
       stuck: 'It didn\'t stop after the stop signal, so it was cleaned up.',
       stopped: 'Stopped.',
       timedOut: (p, h) => `Stopped because it took more than ${p.ms >= 3600000 && p.ms % 3600000 === 0 ? h.plural(p.ms / 3600000, { one: '# hour', other: '# hours' }) : h.plural(Math.round(p.ms / 60000), { one: '# minute', other: '# minutes' })}.`,

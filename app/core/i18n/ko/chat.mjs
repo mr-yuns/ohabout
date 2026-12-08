@@ -56,6 +56,7 @@ export default {
     kindReview: '의견 검토',
     tech: { approve: '가능', conditional: '조건부 가능', reject: '불가' },
     review: { approve: '동의', conditional: '조건부 동의', reject: '반대' },
+    chosen: '{label}안으로 정함',
     botPlatform: '봇 플랫폼',
     cantUseWs: (p) => `이 Mac에서 ${p.name}${jo(p.name, '을', '를')} 사용할 수 없어 지금은 작업 공간에 물을 수 없어요.`,
     cantUseBot: (p) => `이 Mac에서 ${p.name}${jo(p.name, '을', '를')} 사용할 수 없어 내 봇이 질문에 답하지 않아요.`,

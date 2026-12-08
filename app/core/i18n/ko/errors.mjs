@@ -15,6 +15,9 @@ const HOOK_WHAT = { groups: '이벤트 묶음', repo: '저장소', project: '프
 const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : String(p.what));
 export default {
   direction_stale: '다른 사람이 먼저 방향을 바꿨어요. 새 방향을 확인한 뒤 다시 올려 주세요.',
+  bad_consult: '협의 요청의 모양이 맞지 않아요.',
+  consult_not_target: '이 요청은 받은 사람만 답할 수 있어요.',
+  consult_not_asker: '요청을 보낸 사람만 닫을 수 있어요.',
   bad_direction: '방향 내용이 올바르지 않아요.',
   not_sealed: '앱이 오래돼 보낼 수 없어요. 앱을 업데이트해 주세요.',
   too_long: '내용이 너무 길어요. 줄여서 다시 보내 주세요.',

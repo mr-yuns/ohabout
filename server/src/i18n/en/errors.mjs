@@ -16,6 +16,9 @@ const HOOK_WHAT = { groups: 'event groups', repo: 'repositories', project: 'proj
 const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : String(p.what));
 export default {
   direction_stale: 'Someone changed the direction first. Check the new one, then post again.',
+  bad_consult: "The consult request isn't in the right shape.",
+  consult_not_target: 'Only the person this was sent to can answer.',
+  consult_not_asker: 'Only the sender can close this request.',
   bad_direction: "The direction couldn't be read.",
   not_sealed: "Your app is out of date, so this can't be sent. Please update the app.",
   too_long: "That's too long. Shorten it and send it again.",

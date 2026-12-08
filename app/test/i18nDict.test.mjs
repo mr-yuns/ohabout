@@ -85,3 +85,20 @@ for (const code of LOCALES.filter((c) => c !== 'ko' && c !== 'en')) {
     assert.deepEqual(r.errors, []);
   });
 }
+
+test('notes decided renders chosen', () => {
+  const p = { name: 'Dana', title: 'Plan', kind: 'tech', outcome: 'chosen', label: 'B' };
+  assert.equal(createI18n('en').t('notes.local.orch.decided', p), 'Dana decided on "Plan": chose option B.');
+  assert.equal(createI18n('ko').t('notes.local.orch.decided', p), 'Dana 님이 「Plan」에 B안으로 정했어요.');
+});
+
+test('every new re-review and consult key exists in ko and en', () => {
+  const keys = ['review.pickAction', 'review.section.open', 'review.newSources', 'consult.send', 'consult.chose', 'consult.noGrounds', 'chat.fmt.chosen', 'errors.bad_consult', 'errors.consult_not_target', 'errors.consult_not_asker']
+    .map((k) => (k.startsWith('review.') || k.startsWith('consult.') ? `flow.${k}` : k));
+  for (const key of keys) {
+    for (const [loc, i] of [['ko', createI18n('ko')], ['en', createI18n('en')]]) {
+      const out = i.t(key, { n: 2, name: 'Dana', label: 'A', time: '1' });
+      assert.ok(out && out !== key, `${loc} ${key}`);
+    }
+  }
+});
