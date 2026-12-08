@@ -190,6 +190,12 @@ export function flowOf({ active = null, results = [], plans = [], given = [], in
 // ---------- AI 의 답 읽기
 
 // 구획 표지 줄: "[할 일]", "## 할 일", "**할 일:**", "할 일: …" 을 받습니다. 목록 줄("- 할 일 화면 정리")은 표지로 보지 않습니다.
+// 끝의 json 블록이 협의 요청(consult 칸)일 때만 떼어 냅니다. 넘길 내용 안의 json 예시는 그대로 둡니다.
+function withoutConsultJson(text) {
+  const { json, rest } = takeJson(text);
+  return json && typeof json === 'object' && 'consult' in json ? rest : String(text || '');
+}
+
 function sectionsOf(text, names) {
   // 작업 흐름의 결과·넘길 내용·할 일 제안에는 투표·사다리를 올릴 수 없습니다. AI가 블록(```ohabout-activity)을 붙였으면 빼고 읽습니다.
   const supplied = withoutActivity(String(text || '').replace(/\r/g, '')).trim();
@@ -206,7 +212,7 @@ function sectionsOf(text, names) {
     const bold = /^\s*\*\*/.test(line);
     const bare = line.replace(/^[\s#>]+/, '').replace(/\*\*/g, '').trim();
     const m = bare.match(bracket) || bare.match(colon) || ((heading || bold) && bare.match(plain));
-    const name = m && names.find((n) => n.replace(/ /g, '') === m[1].replace(/\s/g, ''));
+    const name = m && names.find((n) => n.replace(/ /g, '') === m[1].replace(/\s/g, '') && (n !== '협의' || bare.startsWith('[')));  // hangul-ok: AI 답 형식의 표지
     // 이미 나온 구획의 이름이 "이름: …" 모양으로 또 나오면 표지가 아니라 내용으로 봅니다(메모 안의 "질문: …" 같은 줄).
     if (name && !(out[name] !== undefined && !bare.startsWith('['))) {
       cur = name;
@@ -307,7 +313,7 @@ export function parsePlan(text) {
  *   formatOk 가 아니면 자동으로 올리지 않고 사람이 확인합니다.
  */
 export function parseWork(text) {
-  const s = sectionsOf(takeJson(text).rest, ['상태', '결과', '넘길 내용', '증거', '질문', '메모', '협의']);
+  const s = sectionsOf(withoutConsultJson(text), ['상태', '결과', '넘길 내용', '증거', '질문', '메모', '협의']);
   const state = s.text('상태').split('\n')[0];
   const status = /막힘|막혔|\bblocked\b/i.test(state) ? 'blocked' : /완료|\b(?:done|completed?)\b/i.test(state) ? 'done' : '';
   let share = s.text('결과');
@@ -1075,6 +1081,31 @@ const REVIEW_EXCERPTS_MAX = 20;
 const REVIEW_EXCERPT_CHARS = 400;
 
 /**
+ * 다시 검토의 자료 번호. 저장된 발췌의 S# 은 그대로 두고, 번호가 없거나 겹치는 발췌와 새 문서·파일은 가장 큰 번호 뒤로 이어 붙입니다.
+ * 앱의 인용 확인(T6)도 이 번호를 씁니다.
+ * @returns {{ id: string, kind: 'excerpt'|'document'|'file', ref: string, text: string }[]}
+ */
+export function reviewSources(prev = {}, documents = [], files = []) {
+  const stored = (prev.sourceTexts || []).filter((x) => x && typeof x.text === 'string' && x.text.trim()).slice(0, REVIEW_EXCERPTS_MAX);
+  const used = new Set();
+  let top = 0;
+  for (const x of stored) {
+    const m = typeof x.id === 'string' ? /^S(\d{1,3})$/.exec(x.id) : null;
+    if (m && !used.has(x.id)) { used.add(x.id); top = Math.max(top, Number(m[1])); }
+  }
+  const taken = new Set();
+  const next = () => { top += 1; return `S${top}`; };
+  const out = stored.map((x) => {
+    const id = typeof x.id === 'string' && /^S\d{1,3}$/.test(x.id) && !taken.has(x.id) ? x.id : next();
+    taken.add(id);
+    return { id, kind: 'excerpt', ref: oneLineName(x.url || x.title || '', 300), text: x.text.slice(0, REVIEW_EXCERPT_CHARS) };
+  });
+  const fresh = (list, kind) => list.filter((d) => d && typeof d.text === 'string')
+    .map((d) => ({ id: next(), kind, ref: oneLineName(d.url || d.name || d.title || '', 300), text: d.text }));
+  return [...out, ...fresh(documents, 'document'), ...fresh(files, 'file')];
+}
+
+/**
  * 다시 검토 프롬프트: 지난 기준 문서에서 바뀐 입력(고른 글·새 링크·새 파일)만 보고 기준 문서를 고칩니다.
  * 채널 링크·봇 지침은 다시 읽지 않습니다(바뀌면 기준 문서 조사가 처음부터 다시 돕니다). 고른 글은 모두 room_message 데이터 블록, 새 문서·파일 본문은 reference_document 블록입니다.
  * chat: chatSources 결과(원문에서 다시 받은 글), documents·files: {url|name, text}
@@ -1082,24 +1113,15 @@ const REVIEW_EXCERPT_CHARS = 400;
 export function reviewPrompt({ snap, meId, prev = {}, chat = [], documents = [], files = [], direction = null, personal = [] }) {
   const cur = currentStage(snap.room);
   const me = (snap.members || []).find((m) => m.userId === meId);
-  // 자료 번호: 확인된 발췌는 원래 번호(없으면 차례대로), 새 문서·파일은 그 뒤 번호를 이어 붙입니다.
-  const used = new Set();
-  const excerptSources = (prev.sourceTexts || []).filter((x) => x && typeof x.text === 'string' && x.text.trim()).slice(0, REVIEW_EXCERPTS_MAX)
-    .map((x, i) => {
-      const id = typeof x.id === 'string' && /^S\d{1,3}$/.test(x.id) && !used.has(x.id) ? x.id : `S${i + 1}`;
-      used.add(id);
-      return { id, url: oneLineName(x.url || x.title || '', 300), text: x.text.slice(0, REVIEW_EXCERPT_CHARS) };
-    });
-  let nextId = 1;
-  const newId = () => { while (used.has(`S${nextId}`)) nextId += 1; used.add(`S${nextId}`); return `S${nextId}`; };
-  const newSources = [...documents, ...files].filter((d) => d && typeof d.text === 'string')
-    .map((d) => ({ id: newId(), url: oneLineName(d.url || d.name || d.title || '', 300), text: d.text }));
-  const excerpts = excerptSources.map((x) => `${x.id}\n${x.url}\n${x.text}`);
+  const all = reviewSources(prev, documents, files);
+  const excerptSources = all.filter((x) => x.kind === 'excerpt');
+  const newSources = all.filter((x) => x.kind !== 'excerpt');
+  const excerpts = excerptSources.map((x) => `${x.id}\n${x.ref}\n${x.text}`);
   const chatBlocks = chat.map((c) => {
     const flags = [REVIEW_CHECKED[c.state] || REVIEW_CHECKED.unknown, c.tentative ? '질문이나 제안 글이라 확정이 아님' : ''].filter(Boolean).join(', ');
     return `${c.ref} · ${oneLineName(c.author || '', 100)}${c.at ? ` · ${oneLineName(c.at, 40)}` : ''} · [${flags}]\n${fence(c.text, 'room_message')}`;
   });
-  const docBlocks = newSources.map((d) => fence(`${d.id}\n${d.url}\n${d.text}`, 'reference_document'));
+  const docBlocks = newSources.map((d) => fence(`${d.id}\n${d.ref}\n${d.text}`, 'reference_document'));
   const directionNow = direction ? directionView(snap, direction, cur?.stage?.id, meId) : null;
   return [
     '이 채널의 기준 문서를 처음부터 다시 조사하지 않고, 지난 기준 문서에서 바뀐 입력만 반영해 고칩니다. 이 문서는 담당자(나)와 내 AI만 보고 방에 올라가지 않습니다.',
@@ -1121,7 +1143,7 @@ export function reviewPrompt({ snap, meId, prev = {}, chat = [], documents = [],
       `review.none 은 고른 글과 새 자료가 기준 문서를 바꾸지 않으면 true 이고, 그때 changes 는 []입니다. changes 는 바뀐 줄마다 하나입니다. section 은 requirements(요구사항)·decided(정한 것)·current(현재 상태)·gaps(빈칸)·external(외부 대기)·unread(못 읽은 것) 중 하나, op 는 add·remove·change 중 하나, before 는 지난 줄(add 는 ""), after 는 새 줄(remove 는 ""), src 는 그 바뀜의 출처 번호(고른 글 M1…, 확인된 발췌와 새 링크·파일 S1…)입니다. quote 는 출처 원문을 한 글자도 바꾸지 않고 옮긴 짧은 발췌입니다. 원문에 없는 바뀜은 쓰지 않습니다. summary 는 바뀐 뒤의 요약입니다(goal 은 한두 줄, 나머지는 각 ${SUMMARY_ROWS_MAX}줄까지).`,
     ].join('\n'),
     CONSULT_RULES,
-    [...excerptSources, ...newSources].length ? `자료 번호(앱이 붙인 번호입니다. 데이터):\n${fence(sourceLines([...excerptSources, ...newSources]))}` : '',
+    all.length ? `자료 번호(앱이 붙인 번호입니다. 데이터):\n${fence(sourceLines(all.map((x) => ({ id: x.id, url: x.ref }))))}` : '',
     directionNow ? reviewDirectionAsk(directionNow) : '',
     personal.length ? `내가 예전에 정한 방식(참고만 합니다. 원문과 다르면 원문을 따릅니다. 데이터):\n${fence(personal.map((x) => `- ${oneLineName(x, 200)}`).join('\n'))}` : '',
   ].filter(Boolean).join('\n\n');

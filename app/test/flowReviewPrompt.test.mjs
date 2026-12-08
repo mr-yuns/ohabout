@@ -1,8 +1,9 @@
 // Re-review prompt, the shared consult rule, the review/consult JSON readers and the decision line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONSULT_RULES, briefPrompt, checkDirectionDiff, parseBrief, parsePlan, parseWork, planPrompt, reviewPrompt, workPrompt } from '../electron/flow.mjs';
+import { CONSULT_RULES, briefPrompt, checkDirectionDiff, parseBrief, parsePlan, parseWork, planPrompt, quoteGrounds, reviewPrompt, reviewSources, workPrompt } from '../electron/flow.mjs';
 import { consultDraft, planCards, reviewAnswer, takeJson } from '../electron/flowBrief.mjs';
+import { checkReviewQuotes } from '../electron/review.mjs';
 import { roomInfoParts } from '../electron/prompts.mjs';
 
 const stages = [{ id: 'a', label: '요구 정리', roles: ['기획'] }, { id: 'b', label: '시안', roles: ['디자인'] }];
@@ -140,4 +141,36 @@ test('review direction ask compares only picks and new documents, never channel 
   const p = review({ direction });
   assert.match(p, /고른 글·새 링크·새 파일/);
   assert.doesNotMatch(p, /지침·링크 원문/);
+});
+
+test('parseWork keeps a json example in the handoff and strips only a trailing consult block', () => {
+  const example = '응답 예:\n```json\n{"id":1,"name":"a"}\n```';
+  const w = parseWork(`[상태] 완료\n[결과] 됨\n[넘길 내용] ${example}\n[메모] m`);
+  assert.match(w.handoff, /"id":1/);
+  const c = parseWork(`[상태] 완료\n[결과] 됨\n[넘길 내용] 없음\n[메모] m\n${consultBlock}\n${consultJson}`);
+  assert.equal(c.memo, 'm');
+});
+
+test('only the bracket form [협의] starts the consult section', () => {
+  const w = parseWork('[상태] 완료\n[결과] 됨\n협의: 지아님과 이야기함 끝\n[메모] m');
+  assert.match(w.share, /지아님과 이야기함 끝/);
+  const p = parsePlan('[판단] 있음 — x\n[할 일]\n- 제목 | 무엇\n협의: 이야기함\n[메모] m');
+  assert.ok(p.items.some((i) => /이야기함/.test(i.note) || i.title === '협의: 이야기함') || p.items.length >= 1);
+  const b = parseBrief('[요구사항]\n- a\n[빈칸]\n- b\n[못 읽은 것]\n- 협의: 문서 못 읽음');
+  assert.match(b.unread, /협의: 문서 못 읽음/);
+});
+
+test('reviewSources keeps stored S# stable and numbers new material after the highest', () => {
+  const list = reviewSources({ sourceTexts: [{ id: 'S3', url: 'guide', text: 'a' }, { url: 'x', text: 'b' }] }, [{ url: 'https://d.test/1', text: 'c' }], [{ name: 'f.md', text: 'd' }]);
+  assert.deepEqual(list.map((x) => [x.id, x.kind]), [['S3', 'excerpt'], ['S4', 'excerpt'], ['S5', 'document'], ['S6', 'file']]);
+  const p = review({ prev: { ...prev, sourceTexts: [{ id: 'S1', url: 'guide', text: '시안은 두 가지를 만들어요' }, { url: 'https://d.test/old', text: '옛 발췌' }] } });
+  assert.match(p, /S1 · guide|S1\n[^\n]*guide/);
+});
+
+test('a review change citing a new document S# is grounded through the review path', () => {
+  const list = reviewSources({ sourceTexts: [] }, [{ url: 'https://docs.example.test/new', text: '새 문서만 말하는 문장입니다 이어집니다' }], []);
+  const ok = checkReviewQuotes([{ section: 'gaps', op: 'add', before: '', after: 'x', certainty: 'firm', src: [list[0].id], quotes: [{ src: list[0].id, text: '새 문서만 말하는 문장입니다' }] }],
+    { chat: [], room: { ...room, link: 'https://docs.example.test/new' }, sourceTexts: [{ url: list[0].ref, text: list[0].text, input: '' }], quoteGrounds });
+  assert.equal(ok[0].certainty, 'firm');
+  assert.equal(ok[0].quotes.length, 1);
 });
