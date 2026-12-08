@@ -1,6 +1,7 @@
 // 채널 방향(단계마다 무엇을 만들고 누가 정하고 어떻게 끝나는지)의 순수 규칙. 메인 프로세스(runner)와 화면(src)이 같은 파일을 씁니다.
 // 동의는 저장된 답으로만 셉니다. 시간·침묵·단계가 넘어간 것으로 동의를 짐작하지 않습니다(남을 대신해 동의하지 않음).
 import { roleKey, roleText, stageResponders } from './stageRoles.mjs';
+import { cleanKind } from '../core/myStyle.mjs';
 
 export const DIRECTION_ROWS_MAX = 12;
 export const ROW_TEXT_MAX = 160;
@@ -32,7 +33,7 @@ export function cleanRows(raw, stages) {
       .map((q) => ({ src: line(q?.src, SRC_MAX), text: line(q?.text, ROW_TEXT_MAX) }))
       .filter((q) => q.src && q.text)
       .slice(0, ROW_QUOTES_MAX);
-    out.push({ stageId: st.id, produce, decider, done: line(r.done, ROW_TEXT_MAX), quotes, certainty: r.certainty === 'sure' ? 'sure' : 'guess', ...(Number.isSafeInteger(r.since) && r.since >= 1 ? { since: r.since } : {}) }); // since 는 withSince 가 붙입니다(없으면 잠그지 못함)
+    out.push({ stageId: st.id, produce, decider, done: line(r.done, ROW_TEXT_MAX), ...(cleanKind(r.kind) ? { kind: cleanKind(r.kind) } : {}), ...(cleanKind(r.doneKind) ? { doneKind: cleanKind(r.doneKind) } : {}), quotes, certainty: r.certainty === 'sure' || r.certainty === 'habit' ? r.certainty : 'guess', ...(Number.isSafeInteger(r.since) && r.since >= 1 ? { since: r.since } : {}) }); // kind·doneKind 는 있을 때만 둡니다(예전 행과 withSince 로 견줄 때 모양이 같도록). since 는 withSince 가 붙입니다(없으면 잠그지 못함)
     if (out.length >= DIRECTION_ROWS_MAX) break;
   }
   return out;

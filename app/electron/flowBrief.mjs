@@ -173,13 +173,18 @@ export function directionDraft(json, { stages = [], members = [] } = {}) {
     const hits = active.filter((m) => nameKey(m.name) === key);
     return hits.length === 1 ? { userId: hits[0].userId } : hits.length > 1 ? { role: '' } : { role: String(d) };
   };
+  const styleOf = new Map();
   const rows = cleanRows(raw.map((r) => (r && typeof r === 'object' ? {
     ...r,
+    certainty: r.certainty === 'habit' ? 'guess' : r.certainty, // only the app marks a habit (markHabit), never the AI's say-so
     decider: decider(r.decider),
     quotes: (Array.isArray(r.quotes) ? r.quotes : []).map((q) => (typeof q === 'string' ? { src: 'guide', text: q } : { src: q?.src || 'guide', text: q?.text ?? q?.quote })),
     since: undefined,
   } : r)), stages);
-  return rows.length ? rows : null;
+  // style: the id the AI says it followed; kept only so markHabit can check it against the real list, then stripped.
+  for (const r of raw) if (r && typeof r === 'object' && typeof r.stageId === 'string' && typeof r.style === 'string' && !styleOf.has(r.stageId)) styleOf.set(r.stageId, r.style.trim().slice(0, 40));
+  const out = rows.map((r) => (styleOf.get(r.stageId) ? { ...r, style: styleOf.get(r.stageId) } : r));
+  return out.length ? out : null;
 }
 
 /**
