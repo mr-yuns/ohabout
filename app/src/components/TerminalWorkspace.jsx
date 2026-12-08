@@ -2,6 +2,7 @@ import { createContext, lazy, Suspense, useCallback, useEffect, useRef, useState
 import '../terminal.css';
 import { LoadingText, Modal } from '../ui.jsx';
 import { sessionKey, SESSION_SHORTCUTS } from '../lib/sessionKeys.js';
+import { toggleReviewPane } from '../lib/review.js';
 import { closeKeyAction } from '../lib/closeKey.js';
 import { adjacentPane, deskCompact, deskGeometry } from '../lib/sessionGeometry.js';
 import { applyTerminalStatus, pruneTerminals, seeTerminals } from '../lib/terminalStatus.js';
@@ -168,6 +169,8 @@ export default function TerminalWorkspace({ state, lastClosed, dispatch, scope, 
   };
   const run = command => {
     if (!command || document.querySelector('[aria-modal="true"], [role="menu"]')) return false;
+    // ⌘⌥B: 지금 보이는 작업(에이전트 탭이면 고른 작업 탭, 대화 화면이면 그 채널의 작업 공간)의 변경 사항 창을 열고 닫아요(lib/review.js).
+    if (command === 'review') { if (scope === null || scope === undefined || scope === '') return false; toggleReviewPane(scope); return true; }
     // 대화 보기에서는 대화 탭·분할이 먼저 받습니다(⌘⇧T 도 닫은 대화 탭을 다시 엶).
     if (!visible && onChatCommand?.(command)) return true;
     if (command === 'reopen') { void reopenClosed(); return true; }

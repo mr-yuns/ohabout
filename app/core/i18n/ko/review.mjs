@@ -40,7 +40,7 @@ export default {
   comment: {
     add: '이 줄에 의견 달기',
     label: '{path} {line}번째 줄 의견',
-    placeholder: '고칠 점을 적어 주세요',
+    placeholder: '고칠 점을 입력해 주세요',
     save: '의견 달기',
     cancel: '취소',
     remove: '의견 지우기',

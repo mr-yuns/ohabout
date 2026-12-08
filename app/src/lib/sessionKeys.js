@@ -15,7 +15,7 @@ export function sessionKey(e) {
   }[code] || (code === 'Slash' ? 'help' : null);
   if (alt && !shift) return {
     ArrowLeft:'left', ArrowRight:'right', ArrowUp:'up', ArrowDown:'down',
-    BracketLeft:'shrink', BracketRight:'grow', Digit0:'equalize', Enter:'unsplit', KeyT:'shell', KeyY:'next-request', KeyU:'next-unread',
+    BracketLeft:'shrink', BracketRight:'grow', Digit0:'equalize', Enter:'unsplit', KeyT:'shell', KeyY:'next-request', KeyU:'next-unread', KeyB:'review',
   }[code] || null;
   return null;
 }
@@ -45,5 +45,5 @@ export const SESSION_SHORTCUTS = rows('session.keys.desk', [
   ['⌘⌥⇧← → ↑ ↓', 'swap'],
   ['⌘⌥⇧[ / ]', 'moveOne'],
   ['⌘⌥[ / ⌘⌥]', 'resize'], ['⌘⌥0', 'equalize'],
-  ['⌘⇧Enter', 'zoom'], ['⌘⌥Enter', 'unsplit'], ['⌘⌥T', 'shell'], ['⌘⌥Y', 'nextRequest'], ['⌘⌥U', 'nextReply'], ['⌘⌥⇧/', 'help'],
+  ['⌘⇧Enter', 'zoom'], ['⌘⌥Enter', 'unsplit'], ['⌘⌥T', 'shell'], ['⌘⌥Y', 'nextRequest'], ['⌘⌥U', 'nextReply'], ['⌘⌥B', 'review'], ['⌘⌥⇧/', 'help'],
 ]);
