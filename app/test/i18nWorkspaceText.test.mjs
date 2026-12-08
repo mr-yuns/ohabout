@@ -18,7 +18,7 @@ test('영어: 작업 공간 글에는 한글이 없어요', () => {
   for (const k of Object.keys(WS_TEXT)) noHangul(typeof w[k] === 'function' ? w[k](k === 'hidden' ? ['x'] : 'x') : w[k], k);
   const r = wsRoomText(en);
   assert.equal(r.noneText(false), "There's no work area in this channel.");
-  assert.equal(r.folderAsk('docs', true), 'Connect the "docs" folder as the work folder of this direct message?');
+  assert.equal(r.folderAsk('docs', true), 'Connect the "docs" folder as the working folder of this direct message?');
   for (const k of Object.keys(r)) noHangul(r[k]('x', false), k);
   const d = wsDeskText(en);
   assert.equal(d.place({ title: 'dev', dm: false }), 'Work area of the "dev" channel');
@@ -27,11 +27,11 @@ test('영어: 작업 공간 글에는 한글이 없어요', () => {
 });
 
 test('영어: 열기 단추·안내·남은 폴더·모두 지우기 결과', () => {
-  assert.deepEqual(openButtons({ carry: true }, en).map((b) => b.label), ['Continue by opening work area', 'Open new work area']);
+  assert.deepEqual(openButtons({ carry: true }, en).map((b) => b.label), ['Continue in work area', 'Open new work area']);
   noHangul(openHint({ carry: false }, {}, en), 'openHint');
   assert.equal(openedText({ mode: 'worktree', branch: 'b' }, en), 'Opened the work area. It works on this branch: b');
   assert.deepEqual(headNotes({ elsewhere: 'Studio' }, false, en).map((n) => n.text), ['The work area of this channel is also open on another Mac (Studio). Close it on one of them so only one Mac uses it.']);
-  assert.deepEqual(leftoverReason({ kind: 'orphan', why: { dirty: 2, ignored: 1 } }, en), ['No channel or direct message', '2 uncommitted changes', '1 files ignored by git']);
+  assert.deepEqual(leftoverReason({ kind: 'orphan', why: { dirty: 2, ignored: 1 } }, en), ['No channel or direct message', '2 uncommitted changes', '1 file ignored by git']);
   const failed = [1, 2, 3, 4].map((i) => ({ name: `w${i}`, why: '' }));
   const out = discardAllText({ closed: 1, failed }, en);
   noHangul(out.text, 'discardAll');

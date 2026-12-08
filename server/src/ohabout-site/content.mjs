@@ -130,10 +130,10 @@ export const copy = {
     "watchDemo": "See the app",
     "features": "Explore features",
     "featuresTitle": "From a channel request to shared work",
-    "featuresDesc": "Call a teammate’s agent, continue the request in your own workspace, then share what you’ve reviewed.",
+    "featuresDesc": "Call a teammate's agent, continue the request in your own work area, then share what you've reviewed.",
     "featureStories": "From request to result",
     "featureStoryLink": "Explore the feature",
-    "demoNav": "Choose a product view",
+    "demoNav": "Select a product view",
     "enlarge": "Enlarge screen",
     "zoom": "Expanded screen",
     "pauseVideo": "Pause preview videos",
@@ -142,13 +142,13 @@ export const copy = {
     "seeGuides": "Getting started",
     "seeGuidesDesc": "Follow the path from installation to calling your first agent and sharing reviewed work.",
     "casesTitle": "What you can do together",
-    "casesDesc": "See how everyday chat, shared plans, your Mac’s AI, and simple file sharing fit together.",
-    "scenarios": "Choose a use case",
+    "casesDesc": "See how everyday chat, shared plans, your Mac's AI, and simple file sharing fit together.",
+    "scenarios": "Select a use case",
     "caseResult": "Shared outcome",
     "relatedGuide": "Related feature guide",
     "relatedFeature": "See the product view",
     "guidesTitle": "Guides",
-    "guidesDesc": "Set up your Mac, call a teammate’s agent, or share a finished file.",
+    "guidesDesc": "Set up your Mac, call a teammate's agent, or share a finished file.",
     "contents": "Guide contents",
     "start": "Getting started",
     "guideSteps": "Step by step",
@@ -174,27 +174,27 @@ export const copy = {
     "ready": "The Mac release is being prepared on this server.",
     "request": "Request an account",
     "owner": "Account approval",
-    "conversation": "First conversation",
+    "conversation": "First message",
     "run": "Install the app",
     "instructions": "Open Terminal and run the command below. The installer sets up the app and its connection to this server.",
     "directZip": "Open the ZIP, move the app to Applications, then launch it.",
     "terminalInstall": "Install from Terminal",
-    "apply": "Open the app, choose the sign-up option, and enter your account details.",
+    "apply": "Open the app, select the sign-up option, and enter your account details.",
     "approvalAll": "An administrator must approve accounts on this server before they can sign in.",
     "approvalCompany": "Company accounts require administrator approval. Personal accounts can sign in after signing up.",
-    "firstChat": "Choose a channel in a workspace and send a message to a teammate. You can connect an agent later.",
+    "firstChat": "Select a channel in a workspace and send a message to a teammate. You can connect an agent later.",
     "region": "Supported setup",
     "guideBefore": "Before you start",
     "guideAfter": "Check the result",
     "demo": "Feature walkthrough",
     "captured": "Recorded in the current Korean app using example accounts and data.",
-    "caseCapture": "Recorded in the app with fictional conversations and files.",
+    "caseCapture": "Recorded in the app with fictional messages and files.",
     "screenshot": "Application overview",
     "koName": "Korean",
     "enName": "English",
     "nextStep": "Next step",
     "featureGuide": "Feature guide",
-    "languageSelect": "Choose language",
+    "languageSelect": "Select language",
     "overview": "Overview",
     "previewPosition": "Application screen",
     "tip": "Usage note",
@@ -235,8 +235,8 @@ export const features = {
       "label": "Overview",
       "shortLabel": "Overview",
       "title": "Start in your workspace",
-      "description": "Choose a channel to see its conversation. Ask teammates and agents for help where the discussion is already happening.",
-      "alt": "The workspace channel list and a conversation about weekend plans"
+      "description": "Select a channel to see its messages. Ask teammates and agents for help where the discussion is already happening.",
+      "alt": "The workspace channel list and messages about weekend plans"
     }
   },
   "channel": {
@@ -259,17 +259,17 @@ export const features = {
     "en": {
       "label": "Call in a channel",
       "shortLabel": "Channel",
-      "title": "Ask in the conversation",
-      "description": "Mention an agent in a channel or direct message and ask it to work from the conversation your team already has.",
+      "title": "Ask in a channel",
+      "description": "Mention an agent in a channel or direct message and ask it to work from the messages your team already has.",
       "alt": "Calling the notes agent in a channel about weekend plans",
       "steps": [
-        "Open a channel or DM in your workspace.",
-        "Type @ in the message field and choose an available agent.",
-        "Try asking “Can you pull together the time and what to bring this weekend?” and read the answer in chat."
+        "Open a channel or direct message in your workspace.",
+        "Type @ in the message field and select an available agent.",
+        "Try asking \"Can you pull together the time and what to bring this weekend?\" and read the answer in chat."
       ],
-      "note": "A teammate’s personal bot needs its connected Mac to be awake.",
-      "before": "Join the workspace and identify a bot available in the conversation.",
-      "after": "The request and the agent’s answer appear in the same conversation for teammates to see."
+      "note": "A teammate's personal bot needs its connected Mac to be awake.",
+      "before": "Join the workspace and identify a bot available in the channel.",
+      "after": "The request and the agent's answer appear in the same channel or direct message for teammates to see."
     }
   },
   "workspace": {
@@ -291,17 +291,17 @@ export const features = {
     },
     "en": {
       "label": "Continue privately",
-      "shortLabel": "Workspace",
-      "title": "Continue in your workspace",
-      "description": "Take a request from the channel into a personal task and review it with the agent and materials you need.",
-      "alt": "Deploy preparation channel and an agent workspace on the Mac",
+      "shortLabel": "Work area",
+      "title": "Continue in your work area",
+      "description": "Take a request from the channel into a personal task and review it with the agent and resources you need.",
+      "alt": "Deploy preparation channel and an agent work area on the Mac",
       "steps": [
         "Review the incoming request in its channel.",
         "Open a personal task from the handoff card.",
         "Check the original question and references, then continue with your agent."
       ],
-      "note": "Review the material from your personal workspace before sharing it.",
-      "before": "Have a request to hand off and a personal workspace ready.",
+      "note": "Review the material from your personal work area before sharing it.",
+      "before": "Have a request to hand off and a personal work area ready.",
       "after": "Continue a personal task with the original question and context available."
     }
   },
@@ -325,15 +325,15 @@ export const features = {
     "en": {
       "label": "Share results",
       "shortLabel": "Share",
-      "title": "Share what you choose",
-      "description": "Choose the reply and files you want to share, then return them to the conversation where your teammate asked.",
-      "alt": "Sharing the weekend note and file back in the original conversation",
+      "title": "Share what you select",
+      "description": "Select the reply and files you want to share, then return them to the channel or direct message where your teammate asked.",
+      "alt": "Sharing the weekend note and file back in the original channel or direct message",
       "steps": [
-        "Review the answer in your workspace.",
-        "Open the share action and choose the message and files.",
-        "Confirm the target channel or direct message, then check the result in the original conversation."
+        "Review the answer in your work area.",
+        "Open the share action and select the message and files.",
+        "Confirm the target channel or direct message, then check the result in the original channel or direct message."
       ],
-      "note": "Choose only the answer and files your teammate needs.",
+      "note": "Select only the answer and files your teammate needs.",
       "before": "Open a personal task that has an answer or files ready to share.",
       "after": "The selected answer and files are visible in the target channel or direct message."
     }
@@ -357,11 +357,11 @@ export const useCases = {
     "en": {
       "label": "Everyday chat",
       "title": "A place to stay in touch",
-      "description": "Keep the group conversation in a channel and send a DM when it’s one-on-one.",
+      "description": "Keep the group discussion in a channel and send a direct message when it's one-on-one.",
       "steps": [
         "Post what everyone should see in a channel.",
-        "Move a one-on-one conversation to a DM.",
-        "Reopen the conversation or a shared file when you need it."
+        "Move a one-on-one discussion to a direct message.",
+        "Reopen the messages or a shared file when you need it."
       ],
       "outcome": "Messages, photos, and links in one place"
     }
@@ -382,11 +382,11 @@ export const useCases = {
     "en": {
       "label": "Make plans together",
       "title": "Pull the details together",
-      "description": "If times and things to bring are spread across the conversation, ask an agent for a quick summary.",
+      "description": "If times and things to bring are spread across messages, ask an agent for a quick summary.",
       "steps": [
-        "Talk through times and what to bring in a channel or DM.",
+        "Talk through times and what to bring in a channel or direct message.",
         "Mention an agent with @ and say what to gather.",
-        "Read the answer in the same conversation and confirm it together."
+        "Read the answer in the same channel and confirm it together."
       ],
       "outcome": "A shared list of times, places, and things to bring"
     }
@@ -407,11 +407,11 @@ export const useCases = {
     "en": {
       "label": "Use AI on your Mac",
       "title": "Keep going on your Mac",
-      "description": "Bring the conversation into your workspace and work with your agent on a note or file.",
+      "description": "Bring the messages into your work area and work with your agent on a note or file.",
       "steps": [
         "Open the request you want to continue.",
-        "Bring it and the conversation into your Mac workspace.",
-        "Work with the agent and choose what to send back."
+        "Bring it and its messages into your Mac work area.",
+        "Work with the agent and select what to send back."
       ],
       "outcome": "Notes and files with the original context at hand"
     }
@@ -430,13 +430,13 @@ export const useCases = {
       "outcome": "요청한 사람이 필요한 답과 파일을 받습니다"
     },
     "en": {
-      "label": "Share what’s needed",
-      "title": "Choose what to share back",
-      "description": "Send the words and files you choose from your workspace to the original conversation.",
+      "label": "Share what's needed",
+      "title": "Select what to share back",
+      "description": "Send the words and files you select from your work area to the original channel or direct message.",
       "steps": [
         "Open the note or file you want to share.",
         "Confirm the destination and which items to send.",
-        "Everyone can find the message and attachment in the same conversation."
+        "Everyone can find the message and attachment in the same channel or direct message."
       ],
       "outcome": "The right message and file back in chat"
     }

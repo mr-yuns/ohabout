@@ -465,7 +465,7 @@ test('이벤트 규칙 오류: 한국어 글에 사전 키를 달아 와서 요�
     return { status: res.status, ...(await res.json()) };
   };
   const cases = [
-    [{ groups: [] }, '이벤트 묶음을 하나 이상 골라 주세요.', 'Pick at least one event group.'],
+    [{ groups: [] }, '이벤트 묶음을 하나 이상 골라 주세요.', 'Select at least one event group.'],
     [{ groups: ['new'], zzz: 1 }, '모르는 칸이에요: zzz', 'Unknown field: zzz'],
     [{ groups: ['new'], repos: ['nope'] }, '저장소 값이 맞지 않아요: nope', 'One of the repositories isn\'t valid: nope'],
     [{ groups: ['new'], branches: Array.from({ length: 51 }, (_, i) => `b${i}`) }, '브랜치은(는) 50개까지 고를 수 있어요.', 'You can pick up to 50 branches.'],

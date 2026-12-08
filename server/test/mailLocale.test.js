@@ -46,7 +46,7 @@ test('가입 인증번호 메일: 머리가 없으면 예전 한국어 그대로
   const en = mail('en@example.com');
   const enCode = /(\d{6})$/.exec(en.subject)[1];
   assert.equal(en.subject, `[ohabout] Sign-up verification code ${enCode}`);
-  assert.equal(en.text, `Your ohabout sign-up verification code is ${enCode}.\nEnter this code on the app's sign-up screen. It works for 10 minutes.\n\nIf you didn't request this, ignore this email.`);
+  assert.equal(en.text, `Your ohabout sign-up verification code is ${enCode}.\nEnter this code on the app's sign-up screen. It expires in 10 minutes.\n\nIf you didn't request this, ignore this email.`);
   assert.equal(mail('xx@example.com').subject.startsWith('[ohabout] 가입 인증번호 '), true, '모르는 언어는 한국어');
 });
 
@@ -69,7 +69,7 @@ test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 
   const enMail = sent.at(-1);
   const enCode = /(\d{8})$/.exec(enMail.subject)[1];
   assert.equal(enMail.subject, `[ohabout] Password reset verification code ${enCode}`);
-  assert.equal(enMail.text, `Your password reset verification code is ${enCode}. Enter it on the ohabout password reset screen.\nIt works for 10 minutes. If you didn't request this, ignore this email.`);
+  assert.equal(enMail.text, `Your password reset verification code is ${enCode}. Enter it on the ohabout password reset screen.\nIt expires in 10 minutes. If you didn't request this, ignore this email.`);
   // 재설정 완료(영어 요청)
   const keys = (await e2ee.passwordBundle(newPassword, { N: TEST_KDF_N })).upload;
   const done = await raw('POST', '/api/password/recovery/finish', { email, code: enCode, ...keys, client: 'mobile' }, undefined, 'en');

@@ -54,7 +54,7 @@ test('en: 같은 글자에 한글이 없고(내용 데이터 제외) 비지 않�
   assert.equal(now['marble.plain.many'], '🎱 Pinball race: T / a · b · c · d · e · f and 2 more');
   assert.equal(now['mafia.phase.vote'], 'Day 2 · Vote');
   assert.equal(now['map.hourglass.labels'], 'Hourglass|Rebound|Three-way');
-  assert.equal(now['rule.last'], 'Pick the last');
+  assert.equal(now['rule.last'], 'Last place only');
   assert.equal(now['topic.genre'], 'Movie genres');
 });
 

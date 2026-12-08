@@ -34,7 +34,7 @@ export default {
   attention: {
     approvals: 'There are requests waiting for approval.',
     updateFailed: 'The update failed.',
-    turn: 'It\'s your turn on something.',
+    turn: "It's your turn.",
     keyAsks: 'There are requests to view messages.',
     pendingUsers: 'Someone is waiting for sign-up approval.',
     unread: 'You have unread messages.',
@@ -46,7 +46,7 @@ export default {
     passwordReset: 'An admin reset your password. Sign in with the temporary password you received.',
     passwordChanged: 'You were signed out because your password was changed elsewhere. Sign in with your new password.',
     deviceRemoved: 'Another device ended this Mac\'s sign-in. Please sign in again.',
-    disabled: 'An admin turned off this account. Contact your admin.',
+    disabled: 'An admin deactivated this account. Contact your admin.',
     expired: 'You were signed out because it has been a while. Please sign in again.',
     accountDeleted: 'You were signed out because you requested account deletion.',
     deletionRemoved: 'Your account was deleted from the ohabout server.',
@@ -55,9 +55,9 @@ export default {
     locked: 'You were signed out. Sign in again with your password.',
   },
   newMessage: {
-    keywordFrom: (p) => `A message from ${p.name} has the keyword “${p.keyword}”.`,
-    keyword: 'A new message has the keyword “{keyword}”.',
-    from: (p) => (p.svc ? `Service bot “${p.name}” sent a new message.` : p.bot ? `${/[’']s bot$/i.test(String(p.name)) ? p.name : `${p.name} (bot)`} sent a new message.` : `${p.name} sent a new message.`),
+    keywordFrom: (p) => `A message from ${p.name} has the keyword "${p.keyword}".`,
+    keyword: 'A new message has the keyword "{keyword}".',
+    from: (p) => (p.svc ? `Service bot "${p.name}" sent a new message.` : p.bot ? `${/[’']s bot$/i.test(String(p.name)) ? p.name : `${p.name} (bot)`} sent a new message.` : `${p.name} sent a new message.`),
     plain: 'You have a new message.',
   },
 };

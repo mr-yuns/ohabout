@@ -1,0 +1,7076 @@
+[
+{
+"name": "home",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "home.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "channels.list",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "channels.sort",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".icon-btn[aria-label]",
+"nth": 1
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "channels.new-dialog",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".icon-btn[aria-label]",
+"nth": 0
+},
+{
+"wait": 800
+}
+]
+},
+{
+"name": "channels.room",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 400
+}
+]
+},
+{
+"name": "channels.room.notice",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".notice-toggle"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "channels.room.thread",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".thread-link"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.flow",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".flow-bar-btn"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.stage",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".stage-chip"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.members",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".avatar-stack"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.svcbot-chip",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".svc-head-chip"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.sidepane.work",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".side-pane-btn"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.sidepane.info",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".side-pane-btn"
+},
+{
+"wait": 600
+},
+{
+"click": "채널 정보",
+"scope": "button"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.find",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"click": "메시지 찾기",
+"scope": "button"
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "channels.room.bookmarks",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"click": "북마크",
+"scope": ".icon-btn"
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "channels.room.menu",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"click": "더 보기",
+"scope": ".icon-btn"
+},
+{
+"wait": 600
+}
+]
+},
+{
+"name": "channels.room.settings",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"click": "더 보기",
+"scope": ".icon-btn"
+},
+{
+"wait": 500
+},
+{
+"click": "채널 설정",
+"scope": ".menu-item"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.invite",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"click": "더 보기",
+"scope": ".icon-btn"
+},
+{
+"wait": 500
+},
+{
+"click": "사람 초대",
+"scope": ".menu-item"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.files",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"click": "더 보기",
+"scope": ".icon-btn"
+},
+{
+"wait": 500
+},
+{
+"click": {
+"key": "chat.roomMenu.files"
+},
+"scope": ".menu-item"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.role",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"click": "더 보기",
+"scope": ".icon-btn"
+},
+{
+"wait": 500
+},
+{
+"click": "내 역할과 봇 플랫폼",
+"scope": ".menu-item"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.svcbots",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"click": "더 보기",
+"scope": ".icon-btn"
+},
+{
+"wait": 500
+},
+{
+"click": "서비스 봇",
+"scope": ".menu-item"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.composer-plus",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+},
+{
+"clickCss": ".composer-plus"
+},
+{
+"wait": 600
+}
+]
+},
+{
+"name": "channels.room.lunch",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "점심방",
+"scope": ".room-row"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.design",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "디자인 고도화",
+"scope": ".room-row"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.ops",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "운영 장애 대응",
+"scope": ".room-row"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.infra",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "인프라 점검",
+"scope": ".room-row"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "channels.room.weekly",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "주간 회의",
+"scope": ".room-row"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "dm.list",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 2
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "dm.room",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 2
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".room-row:not(.c-qr)",
+"nth": 0
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "dm.room2",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 2
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".room-row:not(.c-qr)",
+"nth": 1
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "agents.list",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 3
+},
+{
+"wait": 700
+},
+{
+"wait": 2000
+}
+]
+},
+{
+"name": "agents.task",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 3
+},
+{
+"wait": 700
+},
+{
+"wait": 2000
+},
+{
+"clickCss": ".solo-row",
+"nth": 0
+},
+{
+"wait": 1500
+}
+]
+},
+{
+"name": "agents.task2",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 3
+},
+{
+"wait": 700
+},
+{
+"wait": 2000
+},
+{
+"clickCss": ".solo-row",
+"nth": 3
+},
+{
+"wait": 1500
+}
+]
+},
+{
+"name": "agents.new",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 3
+},
+{
+"wait": 700
+},
+{
+"wait": 2000
+},
+{
+"click": "새 작업",
+"scope": ".solo-new2-main",
+"includes": true
+},
+{
+"wait": 2500
+}
+]
+},
+{
+"name": "svcbots.home",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 4
+},
+{
+"wait": 700
+},
+{
+"wait": 1200
+}
+]
+},
+{
+"name": "svcbots.tab1",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 4
+},
+{
+"wait": 700
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".svc-tab",
+"nth": 1
+},
+{
+"wait": 1000
+}
+]
+},
+{
+"name": "svcbots.tab2",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 4
+},
+{
+"wait": 700
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".svc-tab",
+"nth": 2
+},
+{
+"wait": 1000
+}
+]
+},
+{
+"name": "svcbots.tab3",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 4
+},
+{
+"wait": 700
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".svc-tab",
+"nth": 3
+},
+{
+"wait": 1000
+}
+]
+},
+{
+"name": "svcbots.tab4",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 4
+},
+{
+"wait": 700
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".svc-tab",
+"nth": 4
+},
+{
+"wait": 1000
+}
+]
+},
+{
+"name": "svcbots.tab5",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 4
+},
+{
+"wait": 700
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".svc-tab",
+"nth": 5
+},
+{
+"wait": 1000
+}
+]
+},
+{
+"name": "svcbots.bot",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 4
+},
+{
+"wait": 700
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".svc-row",
+"nth": 0
+},
+{
+"wait": 1200
+}
+]
+},
+{
+"name": "pop.notifications",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".tb-bell"
+},
+{
+"wait": 800
+}
+]
+},
+{
+"name": "pop.notifications.all",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".tb-bell"
+},
+{
+"wait": 800
+},
+{
+"click": "모두 보기",
+"scope": ".alerts-all",
+"includes": true
+},
+{
+"wait": 800
+}
+]
+},
+{
+"name": "pop.me",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "pop.theme",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".rail-theme"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "pop.workspace",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".space-switch"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "pop.pending",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".rail-btn",
+"nth": 5
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "pop.online",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".rail-btn",
+"nth": 6
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "search.palette",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".tb-cmd"
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "search.query",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".tb-cmd"
+},
+{
+"wait": 500
+},
+{
+"fill": [
+".palette-input input",
+"배포"
+]
+},
+{
+"wait": 1200
+}
+]
+},
+{
+"name": "search.filter",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".tb-cmd"
+},
+{
+"wait": 500
+},
+{
+"clickCss": ".choice.dashed"
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "search.ask",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+},
+{
+"clickCss": ".tb-cmd"
+},
+{
+"wait": 500
+},
+{
+"fill": [
+".palette-input input",
+"이번 주 배포 일정 알려줘"
+]
+},
+{
+"wait": 1200
+},
+{
+"key": "Enter"
+},
+{
+"wait": 2500
+}
+]
+},
+{
+"name": "settings.account",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 0
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.account.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 0
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.connections",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 1
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.connections.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 1
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.notify",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 2
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.notify.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 2
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.appearance",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 3
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.appearance.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 3
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.bot",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 4
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.bot.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 4
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.rules",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 5
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.rules.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 5
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.ai",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 6
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.ai.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 6
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.org",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 7
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.org.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 7
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.users",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 8
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.users.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 8
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.feedback",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 9
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.moderation",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 10
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.blocked",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 11
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.reports",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 12
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.about",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 13
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "settings.about.end",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 13
+},
+{
+"wait": 900
+},
+{
+"eval": "[...document.querySelectorAll('*')].filter(e=>e.scrollHeight>e.clientHeight+20&&['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.clientWidth>300).forEach(e=>{e.scrollTop=e.scrollHeight})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "settings.language-choose-ko",
+"size": [
+960,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-me"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".menu-item"
+},
+{
+"wait": 800
+},
+{
+"clickCss": ".set-tab",
+"nth": 3
+},
+{
+"wait": 700
+},
+{
+"eval": "document.querySelector('.set-lang')?.scrollIntoView({block:'center'})"
+},
+{
+"wait": 500
+}
+]
+},
+{
+"name": "popout.room",
+"size": [
+720,
+640
+],
+"theme": "light",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+}
+],
+"popout": "배포 준비"
+},
+{
+"name": "popout.room.dark",
+"size": [
+720,
+640
+],
+"theme": "dark",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+}
+],
+"popout": "배포 준비"
+},
+{
+"name": "home.dark",
+"size": [
+960,
+640
+],
+"theme": "dark",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 0
+},
+{
+"wait": 700
+}
+]
+},
+{
+"name": "channels.room.dark",
+"size": [
+960,
+640
+],
+"theme": "dark",
+"steps": [
+{
+"key": "Escape"
+},
+{
+"clickIf": {
+"key": "chat.threadPanel.close"
+},
+"scope": "button"
+},
+{
+"eval": "document.querySelector('.settings .set-back')?.click(); document.querySelectorAll('.ob-sheet').forEach(()=>{})"
+},
+{
+"key": "Escape"
+},
+{
+"eval": "document.querySelector('.side-pane-btn.on')?.click()"
+},
+{
+"wait": 400
+},
+{
+"clickCss": ".rail-btn",
+"nth": 1
+},
+{
+"wait": 700
+},
+{
+"click": "배포 준비",
+"scope": ".room-row"
+},
+{
+"wait": 900
+}
+]
+},
+{
+"name": "auth.login",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.first",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.showpw",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"deploy-thursday"
+]
+},
+{
+"clickCss": ".au-eye"
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.busy",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"deploy-thursday"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"busy": true
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.error",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"deploy-thursday"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "이메일 또는 비밀번호가 맞지 않아요.",
+"field": "password"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.disabled-error",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "사용이 중지된 계정이에요. 관리자에게 문의해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.toomany",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "로그인 시도가 너무 많아요. 10분 뒤에 다시 시도해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.forgot",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"forgot": true
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.offline",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"deploy-thursday"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "서버에 연결할 수 없어요. 서버 주소와 네트워크를 확인해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.cut",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"deploy-thursday"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "서버와 연결이 끊겨 있어요. 다시 연결되면 다시 시도해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.serverbusy",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"deploy-thursday"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "서버가 잠시 응답하지 않아요. 조금 뒤에 다시 시도해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.notserver",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"deploy-thursday"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "이 주소에서 서버를 찾지 못했어요. 서버 주소를 확인해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.empty",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "이메일과 비밀번호를 입력해 주세요.",
+"field": "password"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.loginfail",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "가입은 됐어요. 로그인해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.waiting.declined",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "관리자가 가입 신청을 받지 않았어요. 관리자에게 문의해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.reset.expired",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "임시 비밀번호는 24시간이 지나 만료됐어요. 관리자에게 다시 요청해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.closed",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"error": {
+"message": "재설정 화면이 닫혔어요. 새 비밀번호로 로그인해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.open",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": false,
+"approval": false
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.strength",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.short",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"ohabout"
+]
+},
+{
+"auth": {
+"error": {
+"message": "비밀번호는 10자 이상이어야 해요.",
+"field": "password"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.domain",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@gmail.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"error": {
+"message": "허용된 회사 도메인(example.com) 이메일만 가입할 수 있어요.",
+"field": "email"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.exists",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": false,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"이동료"
+]
+},
+{
+"fill": [
+"#title",
+"기획"
+]
+},
+{
+"fill": [
+"#email",
+"lee@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"error": {
+"message": "이미 가입한 이메일이에요.",
+"field": "email"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.email",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": false,
+"approval": false
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"error": {
+"message": "이메일 주소 형식이 맞지 않아요.",
+"field": "email"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.limited",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"error": {
+"message": "가입은 1시간에 5번까지예요. 조금 뒤 다시 시도해 주세요."
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.sendfail",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"error": {
+"message": "인증번호를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+"field": "email"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.noname",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"error": {
+"message": "이름을 입력해 주세요.",
+"field": "name"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.noemail",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"error": {
+"message": "인증번호를 받을 이메일을 먼저 입력해 주세요.",
+"field": "email"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.code",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"codeSent": {
+"email": "yujin@example.com",
+"minutes": 10
+},
+"resendAt": {
+"__future": 41000
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.code.error",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"codeSent": {
+"email": "yujin@example.com",
+"minutes": 10
+}
+}
+},
+{
+"auth": {
+"code": "482137"
+}
+},
+{
+"auth": {
+"error": {
+"message": "인증번호가 맞지 않아요. 3번 더 확인할 수 있어요.",
+"field": "code"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.code.out",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"codeSent": {
+"email": "yujin@example.com",
+"minutes": 10
+}
+}
+},
+{
+"auth": {
+"error": {
+"message": "인증번호를 너무 많이 틀렸어요. 번호를 다시 받아 주세요.",
+"field": "code"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.code.expired",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"codeSent": {
+"email": "yujin@example.com",
+"minutes": 10
+}
+}
+},
+{
+"auth": {
+"error": {
+"message": "인증번호가 만료됐어요. 번호를 다시 받아 주세요.",
+"field": "code"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.code.toomany",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"codeSent": {
+"email": "yujin@example.com",
+"minutes": 10
+}
+}
+},
+{
+"auth": {
+"error": {
+"message": "인증번호를 너무 자주 받았어요. 1분 뒤에 다시 받아 주세요.",
+"field": "code"
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.signup.code.resend",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"click": "가입 신청",
+"scope": ".au-foot .au-link"
+},
+{
+"auth": {
+"needCode": true,
+"approval": true
+}
+},
+{
+"fill": [
+"#name",
+"정유진"
+]
+},
+{
+"fill": [
+"#title",
+"서비스 기획"
+]
+},
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"fill": [
+"#password",
+"Ohabout2026!"
+]
+},
+{
+"auth": {
+"codeSent": {
+"email": "yujin@example.com",
+"minutes": 10
+}
+}
+},
+{
+"auth": {
+"code": "482"
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.waiting",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"auth": {
+"form": {
+"__merge": {
+"name": "정유진",
+"title": "서비스 기획",
+"email": "yujin@example.com",
+"password": "x"
+}
+},
+"waitInfo": {
+"approvalBy": "org"
+},
+"mode": "waiting",
+"needCode": true,
+"waitSince": 1
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.waiting.admin",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"yujin@example.com"
+]
+},
+{
+"auth": {
+"form": {
+"__merge": {
+"name": "정유진",
+"title": "대표",
+"email": "yujin@newco.kr",
+"password": "x"
+}
+},
+"waitInfo": {
+"approvalBy": "admin",
+"orgAdminCandidate": true
+},
+"mode": "waiting",
+"needCode": false,
+"waitSince": 1
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.reset",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"auth": {
+"mode": "reset",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+},
+"resetInfo": {
+"__tomorrow": [
+14,
+14
+],
+"info": {
+"resetBy": "관리자"
+}
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.reset.mismatch",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"auth": {
+"mode": "reset",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+},
+"newPw": "Thursday-deploy1",
+"newPw2": "Thursday-deploy2",
+"error": {
+"message": "두 비밀번호가 서로 달라요.",
+"field": "new2"
+},
+"resetInfo": {
+"__tomorrow": [
+14,
+14
+],
+"info": {
+"resetBy": "관리자"
+}
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.reset.short",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"auth": {
+"mode": "reset",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+},
+"newPw": "thursday",
+"newPw2": "thursday",
+"error": {
+"message": "비밀번호는 10자 이상이어야 해요.",
+"field": "new"
+},
+"resetInfo": {
+"__tomorrow": [
+14,
+14
+],
+"info": {
+"resetBy": "관리자"
+}
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.reset.badtemp",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"auth": {
+"mode": "reset",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+},
+"newPw": "Thursday-deploy1",
+"newPw2": "Thursday-deploy1",
+"error": {
+"message": "이메일 또는 임시 비밀번호가 맞지 않아요.",
+"field": null
+},
+"resetInfo": {
+"__tomorrow": [
+14,
+14
+],
+"info": {
+"resetBy": "관리자"
+}
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.limited",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"email": "me@example.com",
+"problem": "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요."
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.code",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"email": "me@example.com",
+"sentTo": "me@example.com",
+"resendAfter": {
+"__future": 48000
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.code.bad",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"problem": "인증번호가 맞지 않아요. 다시 확인해 주세요."
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.code.limited",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"code": "30418562",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"problem": "확인 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요."
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.session",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"code": "30418562",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"problem": "로그인 상태나 서버가 바뀌었어요. 복구 화면을 다시 열어 주세요."
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.account",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"code": "30418562",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"accountOnly": true
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.login.expired",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"authNotice": "로그인한 지 오래되어 로그아웃됐어요. 다시 로그인해 주세요. 다시 로그인하면 쓰던 글을 되살려요."
+}
+},
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+}
+]
+},
+{
+"name": "auth.login.reset-notice",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"authNotice": "관리자가 비밀번호를 재설정했어요. 받은 임시 비밀번호로 로그인해 주세요."
+}
+},
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+}
+]
+},
+{
+"name": "auth.login.changed",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"authNotice": "다른 곳에서 비밀번호를 바꿔서 로그아웃됐어요. 새 비밀번호로 로그인해 주세요."
+}
+},
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+}
+]
+},
+{
+"name": "auth.login.device-removed",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"authNotice": "다른 기기에서 이 Mac의 로그인을 끝냈어요. 다시 로그인해 주세요."
+}
+},
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+}
+]
+},
+{
+"name": "auth.login.keychain",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"authNotice": "로그인이 풀렸어요. 비밀번호로 다시 로그인해 주세요."
+}
+},
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+}
+]
+},
+{
+"name": "auth.login.disabled",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"authNotice": "관리자가 이 계정의 사용을 중지했어요. 관리자에게 문의해 주세요."
+}
+},
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+}
+]
+},
+{
+"name": "auth.login.invite",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"authNotice": "초대받은 이메일로 로그인해 주세요."
+}
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+}
+]
+},
+{
+"name": "auth.boot",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"boot": "loading"
+}
+},
+{
+"wait": 1500
+}
+]
+},
+{
+"name": "auth.connect",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"boot": "offline",
+"connectTries": 1
+}
+}
+]
+},
+{
+"name": "auth.offline",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"boot": "offline",
+"connectTries": 12
+}
+}
+]
+},
+{
+"name": "auth.olddata",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"app": {
+"config": {
+"__merge": {
+"oldData": true
+}
+}
+}
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+}
+]
+},
+{
+"name": "auth.login.locked",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"savedAccounts": [
+{
+"id": "a2",
+"name": "나주인",
+"email": "juin@sideproject.kr",
+"tone": 3
+},
+{
+"id": "a3",
+"name": "QA 시험 계정",
+"email": "qa@example.com",
+"tone": 4,
+"expired": true
+}
+]
+},
+{
+"auth": {
+"locked": {
+"__lock": 582000
+}
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.device",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"auth": {
+"pwMin": 10
+}
+},
+{
+"wait": 600
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"code": "30418562",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"device": "waiting"
+},
+"settle": 120
+}
+]
+},
+{
+"name": "auth.recovery.approved",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"code": "30418562",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"device": "approved"
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.rejected",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"code": "30418562",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"device": "rejected"
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.expired",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"code": "30418562",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"device": "expired"
+}
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+},
+{
+"name": "auth.recovery.account.confirm",
+"size": [
+960,
+640
+],
+"theme": "light",
+"runner": "auth",
+"steps": [
+{
+"fill": [
+"#email",
+"me@example.com"
+]
+},
+{
+"auth": {
+"mode": "recovery",
+"form": {
+"__merge": {
+"email": "me@example.com"
+}
+}
+}
+},
+{
+"rec": {
+"sentTo": "me@example.com",
+"code": "30418562",
+"password": "Thursday-deploy1",
+"repeat": "Thursday-deploy1",
+"accountOnly": true
+}
+},
+{
+"click": "새 비밀번호로 로그인",
+"scope": "button.au-go"
+},
+{
+"wait": 800
+},
+{
+"auth": {
+"pwMin": 10
+}
+}
+]
+}
+]

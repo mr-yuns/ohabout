@@ -24,6 +24,6 @@ test('영어: 같은 key·params 로 영어 글이 나오고 한글이 없어요
   const r = fail(() => parseRrule('FREQ=SOMETIMES', 'Asia/Seoul', { y: 2026, mo: 1, d: 1, h: 9, mi: 0 }));
   assert.equal(en(r.key, r.params), 'FREQ in the RRULE must be one of HOURLY, DAILY, WEEKLY, MONTHLY or YEARLY.');
   const never = fail(() => cleanSchedule({ every: 'week', day: 9, time: '09:00', tz: 'Asia/Seoul' }, 0));
-  assert.equal(en(never.key, never.params), 'Pick a day of the week.');
+  assert.equal(en(never.key, never.params), 'Select a day of the week.');
   for (const x of [e, r, never]) assert.ok(!HANGUL.test(en(x.key, x.params)));
 });
