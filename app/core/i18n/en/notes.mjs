@@ -60,7 +60,7 @@ const STEP = {
   pg: (a, b) => {
     const who = safeDecode(b);
     const line = Object.hasOwn(agents.progress, a) ? agents.progress[a] : null;
-    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', who).replaceAll('{name}', who) : STEP.work;
+    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', () => who).replaceAll('{name}', () => who) : STEP.work;
   },
 };
 const WAIT = {

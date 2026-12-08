@@ -54,7 +54,7 @@ const STEP = {
   pg: (a, b) => {
     const who = safeDecode(b);
     const line = Object.hasOwn(agents.progress, a) ? agents.progress[a] : null;
-    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', who).replaceAll('{name}', who) : STEP.work;
+    return typeof line === 'function' ? line({ server: who, name: who }) : typeof line === 'string' ? line.replaceAll('{server}', () => who).replaceAll('{name}', () => who) : STEP.work;
   },
 };
 // 주인의 확인을 기다리는 일(카드의 "· ○○"): '@이름' 은 사전 글, 그 밖(에이전트 도구 이름)은 그대로.
