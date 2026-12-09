@@ -201,9 +201,10 @@ test('agreedShape has exactly {stage,produce,deciderRole,done}', () => {
 });
 
 test('roomCache: direction.changed merges room fields and answers', () => {
-  const s = { room: { id: 1, title: 'room', directionRev: 0 }, messages: [], directionAnswers: [ans(1, 1, { a: 'agree' })] };
+  const s = { room: { id: 1, title: 'room', directionRev: 0, directionLocked: 'wait' }, messages: [], directionAnswers: [ans(1, 1, { a: 'agree' })] };
   const next = applyRoomEvent(s, 'direction.changed', { room: { id: 1, directionRev: 2, direction: { rev: 2, rows: [] } }, answers: [ans(2, 2, { a: 'agree' })] });
-  assert.equal(next.room.title, undefined); // replaced, not merged: stale lock flags cannot stick
+  assert.equal(next.room.title, 'room'); // the event carries only the direction fields: merged into the room already held
+  assert.equal(next.room.directionLocked, undefined); // a stale lock flag cannot stick
   assert.equal(next.room.directionRev, 2);
   assert.deepEqual(next.directionAnswers, [ans(2, 2, { a: 'agree' })]);
   assert.equal(applyRoomEvent(s, 'direction.changed', null), s);
