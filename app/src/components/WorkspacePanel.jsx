@@ -16,6 +16,7 @@ import { SLASH_COMMANDS } from '../lib/slash.js';
 import { entryParts } from '../lib/aiParts.js';
 import { PartsFold } from './AiParts.jsx';
 import Sources from './Sources.jsx';
+import RelayOriginalFold from './RelayOriginalFold.jsx';
 import { roomAi } from '../lib/aiBackend.js';
 import { cleanTaskTitle, heldLineText, planReceiptLabel, replyTaskTitles, TASK_TITLE_LIMIT } from '../lib/flow.js';
 import { briefBody, sourceLine } from '../lib/flowBrief.js';
@@ -114,6 +115,7 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
         <>
           {e.reason && <p className="approval-reason warn">{sentenceLines(e.reason)}</p>}
           <AutoTextarea className="share-input" value={text} disabled={busy} min={64} max={260} aria-label={t('workspace.ans.shareAria', { share: shareLabel(dm, t) })} maxLength={20000} onChange={(ev) => edit('share', ev.target.value)} />
+          <RelayOriginalFold entry={e} />
           <label className="share-sources">
             <span>{t('workspace.ans.sourcesLabel')}</span>
             <input className="input sm" value={sources} maxLength={2000} disabled={busy} onChange={(ev) => edit('sources', ev.target.value)} />

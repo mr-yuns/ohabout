@@ -11,9 +11,9 @@ import { roomOptionsOf, roomOptionsPatch } from '../electron/aiOptions.mjs';
 import { aiOptionScope, cleanPrefs } from '../electron/ipcGuard.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
-const ME = { id: 1, name: 'Test Me', email: 'me@example.com' };
+const ME = { id: 1, name: 'Test Me', email: 'me@example.com', features: { agentFlag: true } };
 
-function harness({ bot = 'claude', fallback = 'kiro', prefs = {}, record = '' } = {}) {
+function harness({ bot = 'claude', fallback = 'kiro', prefs = {}, record = '', me = ME } = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-agentai-')));
   const members = [{ userId: ME.id, name: ME.name, ai: bot }];
   const server = new FakeServer({ stages: [{ id: 's', label: 'Dev' }], members, flow: false, title: 'Login' });
@@ -22,7 +22,7 @@ function harness({ bot = 'claude', fallback = 'kiro', prefs = {}, record = '' } 
   if (record) workspaces.get = (roomId) => (roomId === 1 ? { platform: record, folder: base, cwd: base } : null);
   const orch = new Orchestrator({ connection: server.connect(ME), deviceId: 'dev-1', deps: { store: disk.store, logs: disk.logs, workspaces } });
   orch.on('error', () => {});
-  orch.setUser(ME);
+  orch.setUser(me);
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, { available: true, connected: true, login: 'local' }])));
   if (bot !== 'none') orch.roomAi.set(1, bot);
   return { orch, disk, done: () => { orch.stop(); rmSync(base, { recursive: true, force: true }); }, fallback };
@@ -84,4 +84,14 @@ test('cleanPrefs: defaultWorkspaceAi takes a chat platform or empty', () => {
   assert.equal(cleanPrefs({ defaultWorkspaceAi: 'codex' }).defaultWorkspaceAi, 'codex');
   assert.equal(cleanPrefs({ defaultWorkspaceAi: '' }).defaultWorkspaceAi, '');
   assert.equal('defaultWorkspaceAi' in cleanPrefs({ defaultWorkspaceAi: 'nope' }), false);
+});
+
+test('agentAi: a server without the agent rule (no features.agentFlag) keeps the old rule: bot off → no agent', () => {
+  const old = { ...ME, features: { flowStart: true } };
+  const off = harness({ bot: 'none', prefs: { defaultWorkspaceAi: 'codex' }, me: old });
+  try { assert.equal(off.orch.agentAi(1), null, 'bot off on an old server: not taking part'); } finally { off.done(); }
+  const on = harness({ bot: 'claude', prefs: { defaultWorkspaceAi: 'codex' }, me: old });
+  try { assert.equal(on.orch.agentAi(1), 'codex', 'bot on: the agent platform as before'); } finally { on.done(); }
+  const now = harness({ bot: 'none', prefs: { defaultWorkspaceAi: 'codex' } });
+  try { assert.equal(now.orch.agentAi(1), 'codex', 'a server with the agent rule: bot off still takes part'); } finally { now.done(); }
 });

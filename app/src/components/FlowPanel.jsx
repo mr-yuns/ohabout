@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
+import RelayOriginalFold from './RelayOriginalFold.jsx';
 import { RoomReferenceLink } from './RoomLink.jsx';
 import { BriefCheck, EvidenceChips } from './FlowBrief.jsx';
 import { DIRECTION_REVISE_EVENT } from './FlowDirection.jsx';
@@ -382,6 +383,7 @@ function AnswerCard({ entry, roomId, onToast, onDone }) {
       <CardHead kind={t('flow.panel.reply.kind')} sub={`「${entry.title}」`} at={entry.at} />
       {entry.reason && <p className="approval-reason warn">{sentenceLines(entry.reason)}</p>}
       <AutoTextarea className="share-input" value={text} min={64} max={240} disabled={busy} aria-label={t('flow.panel.reply.label')} onChange={(e) => setText(e.target.value)} />
+      <RelayOriginalFold entry={entry} />
       <Memo text={entry.memo} />
       <p className="hint flow-card-hint">{t('flow.panel.reply.hint')}</p>
       <div className="flow-card-actions">
@@ -497,6 +499,7 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
             {entry.basis.questionIds.map((id, i) => <button type="button" className="link-btn" key={id} onClick={() => onOpenThread?.(id)}>{entry.basis.questionIds.length > 1 ? t('flow.panel.result.viewQuestionN', { n: i + 1 }) : t('flow.panel.result.viewQuestion')}</button>)}
           </details>}
           <AutoTextarea className="share-input" value={entry.publishPending ? entry.share : text} min={64} max={240} disabled={busy || entry.publishPending} aria-label={t('flow.panel.result.label')} onChange={(e) => setText(e.target.value)} />
+          <RelayOriginalFold entry={entry} />
           <div className="mini-label">{t('flow.panel.handoff')}</div>
           <AutoTextarea className="share-input" value={entry.publishPending ? entry.handoff : handoff} min={64} max={320} maxLength={4000} disabled={busy || entry.publishPending} placeholder={t('flow.panel.noHandoff')} aria-label={t('flow.panel.handoffFor')} onChange={(e) => setHandoff(e.target.value)} />
           {entry.evidence && (
@@ -526,6 +529,7 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
           <p className="flow-blocked selectable">{entry.share || t('flow.panel.result.noReason')}</p>
           <QuestionList list={entry.publishPending ? withKeys(entry.questions) : qs} label={t('flow.panel.result.toPost')} recipients={recipients} onRecipient={(key, person) => setQs(list => list.map(q => q.k === key ? { ...q, to:person.userId, toName:person.name } : q))}
             disabled={busy || entry.publishPending} onRemove={(k) => setQs((l) => l.filter((x) => x.k !== k))} />
+          <RelayOriginalFold entry={entry} />
           {entry.notes?.length > 0 && (
             <div className="flow-notes">
               <div className="mini-label">{t('flow.panel.result.notQuestions')}</div>

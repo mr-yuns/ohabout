@@ -61,7 +61,7 @@ function mac(server, { ai = 'kiro', aiOptions = null, folder = true, answer = as
     deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') } },
   });
   orch.on('error', () => {}); // 화면이 받는 오류 알림(main.mjs 가 받음)
-  orch.setUser({ ...ME, features: { botHandoff: true } });
+  orch.setUser({ ...ME, features: { botHandoff: true, agentFlag: true } });
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, { available: true, connected: true }])));
   orch.localAgentAllowed = () => true;
   orch.roomAi.set(1, ai);
@@ -507,4 +507,18 @@ test('R2: 카드로 이어 가지 못하는 끝(앱을 끄는 중·다시 걸기
       assert.equal(m.cards.length, 0, how);
     } finally { m.orch.closing = false; m.done(); }
   }
+});
+
+test('a server without the agent rule (no features.agentFlag): the edited result goes up as the bot reply, never asAi:false', async () => {
+  const { server, card } = room({ by: ME.id });
+  const m = mac(server, { aiOptions: { approval: '' } });
+  try {
+    m.orch.setUser({ ...ME, features: { botHandoff: true } });
+    await m.orch.acceptHandoff(1, card.id);
+    await idle(m);
+    const ai = m.log().find((e) => e.type === 'ai' && e.handoff);
+    const r = await m.orch.postHandoffResult(1, ai.id, '로그인 토큰 만료를 고쳤어요.');
+    const posted = server.messages.find((x) => x.id === r.posted);
+    assert.deepEqual([posted.authorIsAi, posted.meta.botHandoffOf, posted.meta.relay], [true, card.id, undefined]);
+  } finally { m.done(); }
 });

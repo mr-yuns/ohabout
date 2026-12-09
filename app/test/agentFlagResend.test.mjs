@@ -12,7 +12,7 @@ import { Workspaces } from '../electron/workspace.mjs';
 import { CHAT_PLATFORM_IDS } from '../electron/agentPlatforms.mjs';
 
 const { Orchestrator } = await import('../electron/orchestrator.mjs');
-const ME = { id: 1, name: 'Test Me', email: 'me@example.com' };
+const ME = { id: 1, name: 'Test Me', email: 'me@example.com', features: { agentFlag: true } };
 const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8', timeout: 20000 }).trim();
 
 function harness({ bot = 'none', role = 'Backend', agent, prefs = {} } = {}) {
@@ -129,5 +129,42 @@ test("closing the workspace falls back to the default and the bot, and the flag 
     assert.equal(r.closed, true);
     await until(() => h.joins.length === 1, 'join after close');
     assert.deepEqual(h.joins[0], { role: 'Ops', ai: 'none', agent: 'off', chosen: false });
+  } finally { h.done(); }
+});
+
+test("room sync: an old member row (no agent) with the bot off but a default work area platform sends agent 'on' once, role kept", async () => {
+  const h = harness({ bot: 'none', role: 'Backend', prefs: { defaultWorkspaceAi: 'codex' } });
+  try {
+    await h.orch.syncOnce();
+    await until(() => h.joins.length === 1, 'join with the agent flag');
+    assert.deepEqual(h.joins[0], { role: 'Backend', ai: 'none', agent: 'on', chosen: false });
+    await h.orch.syncOnce();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(h.joins.length, 1, 'the server now has the same value: not sent again');
+  } finally { h.done(); }
+});
+
+test('room sync: no join when the server row (or the old rule for a missing one) already matches', async () => {
+  const same = harness({ bot: 'claude', role: 'QA' }); // no agent column: the old rule says on, and the bot is on
+  try {
+    await same.orch.syncOnce();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(same.joins, []);
+  } finally { same.done(); }
+  const off = harness({ bot: 'none', role: 'QA' }); // old rule off, no agent platform: off
+  try {
+    await off.orch.syncOnce();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(off.joins, []);
+  } finally { off.done(); }
+});
+
+test('room sync: a server without the agent rule gets no agent join', async () => {
+  const h = harness({ bot: 'none', role: 'Backend', prefs: { defaultWorkspaceAi: 'codex' } });
+  try {
+    h.orch.setUser({ ...ME, features: {} });
+    await h.orch.syncOnce();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(h.joins, []);
   } finally { h.done(); }
 });

@@ -108,6 +108,8 @@ export const acpForeign = ({ mode, noRecord = false, attachLive = false } = {}) 
 export const RUN_MODES = Object.freeze(['chat', 'question', 'summary']);
 // 방에 올리는 안내 글: 쓴 사람(이 Mac)의 언어 글(text)과 번역 칸(l10n, lang 포함)을 함께 만들어요. 받는 사람은 자기 언어로 봐요(core/l10n.mjs).
 const roomNote = (key, params = {}) => sharedText(key, params);
+// 서버가 보는 구성원 줄의 흐름 참여('on'|'off'): agent 칸, 없으면 옛 규칙(봇이 켜져 있으면 참여, server stageRoles agentOn 과 같음).
+const agentFlagOf = (agent, ai) => (agent === 'on' || agent === 'off' ? agent : ai && ai !== 'none' ? 'on' : 'off');
 // 질문 한도에 걸려 조사하지 않았다는 방 안내. 화면(questionStates.js 의 isLimitNote)이 이 키로 알아보고 연달아 온 것을 묶습니다.
 export const limitNote = (name, asker) => roomNote('notes.question.limit', { name, asker });
 // 시간 제한: 남이 보낸 질문의 조사·할 일 제안·요약처럼 스스로 도는 일에만 겁니다(그 방의 줄을 오래 막지 않게).
@@ -666,8 +668,15 @@ export class Orchestrator extends EventEmitter {
    * 작업 공간을 열 필요 없어요. bot: 봇 플랫폼을 바꾸려는 참이면 그 값으로 셈(구성원 줄의 agent 칸을 같이 보낼 때, saveMine).
    */
   agentAi(roomId, bot = this.roomAi?.get(roomId)) {
+    // 옛 서버(features.agentFlag 없음)는 봇이 꺼진 사람의 흐름 참여·내 이름 결과(asAi:false)를 몰라 거절해요: 그때는 예전처럼 봇이 꺼지면 참여하지 않아요.
+    if (!this.agentRule() && !isChatPlatform(bot)) return null;
     const ai = this.workspaceAi(roomId, isChatPlatform(bot) ? bot : null);
     return isChatPlatform(ai) ? ai : null;
+  }
+
+  /** 서버가 새 에이전트 규칙(구성원 줄의 agent 칸, 봇 없는 결과를 내 이름으로, 봇의 다시 쓰기 원문)을 아는지: /api/me 의 features.agentFlag. */
+  agentRule() {
+    return this.me?.features?.agentFlag === true;
   }
 
   /**
@@ -690,6 +699,7 @@ export class Orchestrator extends EventEmitter {
    * 서버 값이 이미 같으면 보내지 않아요. 실패는 기록만 하고 다음 저장 때 다시 맞춰요.
    */
   async syncAgentFlag(roomIds = this.joinedRooms || []) {
+    if (!this.agentRule()) return; // 옛 서버는 agent 칸을 몰라요
     const epoch = this.epoch;
     for (const roomId of [...roomIds]) {
       if (this.epoch !== epoch || !this.me) return;
@@ -701,7 +711,7 @@ export class Orchestrator extends EventEmitter {
         const ai = isChatPlatform(me.ai) ? me.ai : 'none';
         const agent = this.agentAi(roomId, ai === 'none' ? null : ai) ? 'on' : 'off';
         const row = (snap.members || []).find((m) => m.userId === me.userId);
-        if (row?.agent === agent) continue;
+        if (agentFlagOf(row?.agent, row ? row.ai : me.ai) === agent) continue;
         await this.conn.api('POST', `/api/rooms/${roomId}/join`, { role: String(me.role || ''), ai, agent, chosen: false });
       } catch (e) {
         appLog.warn('flow', `채널 ${roomId}의 작업 공간 에이전트 참여 값을 다시 보내지 못했어요`, e); // hangul-ok: 이 Mac 의 기록(appLog)
@@ -740,10 +750,15 @@ export class Orchestrator extends EventEmitter {
   async relayToChannel(roomId, { body, items = null, kind = 'done', snap = null, signal } = {}) {
     const original = String(body ?? '').trim();
     const mine = { text: original, original, by: 'me', needsReview: true };
-    if (!original || !Array.isArray(items) || !items.length) return mine;
+    const review = kind === 'done' ? true : kind === 'blocked' || kind === 'answer' ? this.reviewFirst(roomId) : false;
+    if (!original) return mine;
+    const legacy = !this.agentRule();
+    if (!legacy && (!Array.isArray(items) || !items.length)) return mine;
     let s = snap;
     try { s = s?.me ? s : await this.conn.api('GET', `/api/rooms/${roomId}`); } catch { return mine; }
     if (!s?.me?.ai || s.me.ai === 'none') return mine;
+    // 옛 서버(features.agentFlag 없음)는 다시 쓰기 원문·내 이름 결과를 몰라요: 봇이 켜져 있으면 예전처럼 에이전트 글을 그대로 봇 글로 올려요.
+    if (legacy) return { text: original, original, by: 'bot', needsReview: review };
     const myId = this.me?.id;
     const members = (s.members || []).filter((m) => m && m.userId !== myId && !m.disabled).map((m) => ({ name: m.name, role: m.role }));
     const prompt = relayPrompt({ body: original, items, members, myName: this.me?.name || '' });
@@ -753,10 +768,7 @@ export class Orchestrator extends EventEmitter {
       try {
         const r = await this.runAi(roomId, prompt, { mode: 'summary', signal: signal ? AbortSignal.any([signal, limit]) : limit, snap: s, noRecord: true, purpose: 'relay' });
         const cov = checkCoverage(items, r?.text);
-        if (cov.ok && cov.text) {
-          const review = kind === 'done' ? true : kind === 'blocked' || kind === 'answer' ? this.reviewFirst(roomId) : false;
-          return { text: cov.text, original, by: 'bot', needsReview: review };
-        }
+        if (cov.ok && cov.text) return { text: cov.text, original, by: 'bot', needsReview: review };
         appLog.info('ai', `relay: missing items ${cov.missing.join(',')} (room ${roomId}, try ${attempt + 1})`);
       } catch (e) {
         appLog.warn('ai', `relay: rewrite failed (room ${roomId}, try ${attempt + 1})`, e);
@@ -1899,6 +1911,12 @@ export class Orchestrator extends EventEmitter {
     await this.adoptDefaultAi(activeRooms, epoch);
     if (this.epoch !== epoch) return;
     this.joinedRooms = new Set(activeRooms.map((r) => r.id)); // 흐름 감시 대상(flowRooms)의 봇이 꺼진 방을 고를 목록
+    // 구성원 줄의 agent 칸(없으면 옛 규칙 값)이 이 Mac 이 계산한 참여와 다르면 그 방만 한 번 맞춰요(role·ai 는 그대로, syncAgentFlag).
+    // 이미 들어와 있던 봇 '사용 안 함' 구성원의 칸이 비어 있어 서버·다른 사람 앱이 "참여 안 함"으로 세는 일을 막아요.
+    if (this.agentRule()) {
+      const differ = activeRooms.filter((r) => !r.archived && agentFlagOf(r.myAgent, r.myAi) !== (this.agentAi(r.id, isChatPlatform(r.myAi) ? r.myAi : null) ? 'on' : 'off')).map((r) => r.id);
+      if (differ.length) void this.syncAgentFlag(differ);
+    }
     const enabled = activeRooms.filter(r => r.myAi && r.myAi !== 'none').map(r => ({ r, current: this.roomGuard(r.id) }));
     const enabledIds = new Set(enabled.map(({ r }) => r.id));
     for (const id of this.roomAi.keys()) if (!enabledIds.has(id) && unchanged(id)) this.roomAi.delete(id);
@@ -4786,8 +4804,15 @@ export class Orchestrator extends EventEmitter {
     if (!body) throw localError(t('notes.local.orch.shareEmpty'));
     const attach = { ...(files.length ? { files } : {}), ...(clientId ? { clientId } : {}) };
     // 에이전트 → 봇 → 채널: 내가 [공유]를 눌러 확인한 글이에요. 글에 전달 항목 목록이 있으면 봇이 받는 사람에게 맞춰 다시 써 봇 글로(원문은 접어 붙임),
-    // 목록이 없거나 봇이 꺼졌거나 다시 쓰지 못했으면 내가 확인한 그 글을 내 이름으로 올려요.
-    const rel = await this.relayToChannel(roomId, { body, items: delivery.items, kind: 'share' });
+    // 봇이 꺼졌거나 다시 쓰지 못했으면 내가 확인한 그 글을 내 이름으로 올려요.
+    // 목록이 없으면(작업 공간 대화의 답은 보통 그래요) 다시 쓸 것이 없어요: 봇이 켜져 있으면 예전처럼 그 글을 봇 글로(사람이 이미 [공유]로 확인함), 꺼져 있으면 내 이름으로.
+    let rel;
+    if (Array.isArray(delivery.items) && delivery.items.length) rel = await this.relayToChannel(roomId, { body, items: delivery.items, kind: 'share' });
+    else {
+      let ai = null;
+      try { ai = (await this.conn.api('GET', `/api/rooms/${roomId}`))?.me?.ai || null; } catch { /* 모르면 내 이름으로 */ }
+      rel = { text: body, original: body, by: ai && ai !== 'none' ? 'bot' : 'me' };
+    }
     const byBot = rel.by === 'bot';
     const relay = relayOriginal(rel) ? { relay: { original: relayOriginal(rel) } } : {};
     if (questionTo) {

@@ -64,11 +64,16 @@ export function relayPrompt({ body, items, members, myName }) {
   return relayPromptText({ body, items: items || [], who, myName: one(myName) });
 }
 
-/** Every must item has its ⟦n⟧ in the rewritten text. text has every ⟦digits⟧ mark removed (also numbers not in the list). */
+/**
+ * Every must item has its ⟦n⟧ in the rewritten text. When no item is must, every item counts as must (an agent that marks nothing must
+ * cannot let the rewrite drop everything). text has every ⟦digits⟧ mark removed (also numbers not in the list).
+ */
 export function checkCoverage(items, rewritten) {
   const src = String(rewritten ?? '');
   const found = new Set([...src.matchAll(MARK_RE)].map((m) => Number(m[1])));
-  const missing = (items || []).filter((it) => it.must && !found.has(it.n)).map((it) => it.n);
+  const list = items || [];
+  const anyMust = list.some((it) => it.must);
+  const missing = list.filter((it) => (anyMust ? it.must : true) && !found.has(it.n)).map((it) => it.n);
   const text = src.replace(MARK_RE, '').replace(/[ \t]+([,.!?。])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim();
   return { ok: missing.length === 0, missing, text };
 }

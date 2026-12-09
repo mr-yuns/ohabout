@@ -50,7 +50,7 @@ function mac(server, { ai = 'kiro', aiOptions = null, answer = async () => 'once
     deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') } },
   });
   orch.on('error', () => {});
-  orch.setUser({ ...ME, features: { botHandoff: true } });
+  orch.setUser({ ...ME, features: { botHandoff: true, agentFlag: true } });
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, ready(id) ? { available: true, connected: true, login: 'local' } : { available: false, connected: true }])));
   orch.localAgentAllowed = () => true;
   server.attach(ME.id, orch);

@@ -15,10 +15,10 @@ const BLOCKED = (deliver = true) => `[상태] 막힘\n[결과] 색을 정하지 
 const REWRITE = '박디자인님, 금요일까지 시안 한 장만 골라 주세요 ⟦1⟧';
 const isRelay = (call) => call.mode === 'summary' && String(call.prompt || '').includes('[전달 항목 목록]');
 
-function setup(t, { bot = 'claude', prefs = {}, room = {}, work = DONE(), rewrite = () => REWRITE, approve = true, answer = null } = {}) {
+function setup(t, { bot = 'claude', prefs = {}, room = {}, work = DONE(), rewrite = () => REWRITE, approve = true, answer = null, me = ME } = {}) {
   const server = new FakeServer({ stages: STAGES(), flow: false, members: [{ userId: ME.id, name: ME.name, role: '기획', ai: bot }, { userId: PARK.id, name: PARK.name, role: '디자인', ai: 'none' }] });
   const disk = fakeDisk({ prefs: { aiAutoAnswer: true, ...prefs }, room });
-  const app = startApp(server, ME, {
+  const app = startApp(server, me, {
     disk, approve, askQuestions: approve, relay: 'real',
     ai: async (call) => (call.mode === 'chat' ? work : isRelay(call) ? rewrite(call) : call.mode === 'question' && answer ? answer : '없음'),
   });
@@ -57,6 +57,7 @@ test('done result: bot rewrites, coverage ok, posted as bot with the original at
   assert.equal(posted.meta.relay?.original, SHARE, 'the agent original is attached folded');
   const entry = results(app).find((e) => e.taskId === task.id);
   assert.deepEqual([entry.status, entry.relayBy, entry.original], ['shared', 'bot', SHARE]);
+  assert.equal(server.tasks.find((x) => x.id === task.id).note, SHARE, 'the task note keeps the agent original, not the chat rewrite');
 });
 
 test('coverage fails twice: falls back to the original for my review, nothing posted yet', async (t) => {
@@ -142,4 +143,41 @@ test('rewrite run is the bot kind: empty folder, tools refused', async (t) => {
   assert.ok(!relay.args.prompt.includes('채널 정보'), 'no channel info block');
   const work = runs.find((r) => r.args.mode === 'chat');
   assert.deepEqual([work.platform, work.args.model], ['codex', 'agent-model']);
+});
+
+test('share without a delivery list: bot on → the bot note as before; bot off → posted as me', async (t) => {
+  const on = setup(t);
+  await on.app.orch.share(1, SHARE);
+  await on.app.orch.share(1, SHARE, { questionTo: PARK.id });
+  assert.equal(relays(on.runs).length, 0, 'no list: nothing to rewrite');
+  const [note, ask] = on.server.messages;
+  assert.deepEqual([note.kind, note.authorIsAi, note.meta?.shared, note.body], ['ai_note', true, true, SHARE], 'the bot note, as before this change');
+  assert.deepEqual([ask.kind, ask.authorIsAi, ask.targetUserId], ['question', true, PARK.id]);
+  const off = setup(t, { bot: 'none', prefs: { defaultWorkspaceAi: 'codex' } });
+  await off.app.orch.share(1, SHARE);
+  await off.app.orch.share(1, SHARE, { questionTo: PARK.id });
+  const [mine, asked] = off.server.messages;
+  assert.deepEqual([mine.kind, mine.authorIsAi, mine.body], ['chat', false, SHARE], 'bot off: my own message');
+  assert.deepEqual([asked.kind, asked.authorIsAi], ['question', false]);
+});
+
+test('share with a delivery list: the bot rewrites and posts the bot note with the original', async (t) => {
+  const { server, app, runs } = setup(t);
+  await app.orch.share(1, `${SHARE}\n${DELIVER}`);
+  assert.equal(relays(runs).length, 1);
+  const [note] = server.messages;
+  assert.deepEqual([note.kind, note.authorIsAi, note.meta?.shared, note.meta?.relay?.original], ['ai_note', true, true, SHARE]);
+  assert.ok(!/⟦\d+⟧/.test(note.body));
+});
+
+test('a server without the agent rule: no rewrite, the agent result goes up the old way (bot note, no asAi:false)', async (t) => {
+  const { server, app, runs } = setup(t, { me: { ...ME, features: { flowStart: true } } });
+  const task = doing(server);
+  await app.orch.flow.runWork(1, task.id, { from: 'doing' });
+  await settle(app);
+  assert.equal(relays(runs).length, 0, 'the old server does not know the relay: no rewrite');
+  const posted = server.messages.find((m) => m.meta?.completedTaskId === task.id);
+  assert.ok(posted);
+  assert.deepEqual([posted.kind, posted.authorIsAi, posted.meta.relay], ['ai_note', true, undefined]);
+  assert.ok(posted.body.includes(SHARE));
 });

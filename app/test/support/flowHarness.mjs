@@ -352,7 +352,7 @@ export class FakeServer {
     if ((m = /^\/api\/me\/sealed\/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})$/.exec(path))) return this.sealed.handle(user, method, m[1], b);
     // The routes below are written for room 1; another channel number reads the same way.
     if (this.room.id !== 1) path = path.replace(new RegExp(`^/api/rooms/${this.room.id}(?=[/?]|$)`), '/api/rooms/1');
-    if (method === 'GET' && path === '/api/rooms') return { rooms: [{ id: this.room.id, kind: this.room.kind, stage: this.room.stage, archived: false, joined: !!me, myRole: me?.role, myAi: me?.ai, last: this.messages.length ? { id: this.messages[this.messages.length - 1].id } : null }] };
+    if (method === 'GET' && path === '/api/rooms') return { rooms: [{ id: this.room.id, kind: this.room.kind, stage: this.room.stage, archived: false, joined: !!me, myRole: me?.role, myAi: me?.ai, ...(me?.agent ? { myAgent: me.agent } : {}), last: this.messages.length ? { id: this.messages[this.messages.length - 1].id } : null }] };
     if (method === 'GET' && path === '/api/my-turn') {
       if (!this.room.flow || !me) return { decisions: [], questions: [], waiting: [], stages: [], advances: [] };
       const stages = this.room.stages;
@@ -815,7 +815,8 @@ export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.ro
     const p = Promise.resolve().then(() => orch.resolveResult(roomId, info.entry.id, 'share')).catch(() => {}).finally(() => approving.delete(p));
     approving.add(p);
   });
-  orch.setUser(user);
+  // 이 서버는 새 에이전트 규칙(features.agentFlag)을 알아요. 옛 서버를 흉내 내려면 user 에 features 를 직접 주세요.
+  orch.setUser(user.features ? user : { ...user, features: { agentFlag: true } });
   server.attach(user.id, orch);
   server.member(user.id).online = true;
   server.waitMs = Math.min(server.waitMs || waitMs, waitMs); // 가짜 서버의 "넘길 차례"·권한도 같은 기다리는 시간으로 봅니다.

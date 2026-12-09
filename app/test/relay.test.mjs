@@ -37,6 +37,15 @@ test('checkCoverage: a must item missing', () => {
   assert.deepEqual(r.missing, [2]);
 });
 
+test('checkCoverage: when no item is must, every item counts as must', () => {
+  const loose = [item(1, { must: false }), item(2, { must: false })];
+  const r = checkCoverage(loose, 'Nothing marked at all.');
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.missing, [1, 2]);
+  assert.equal(checkCoverage(loose, 'a ⟦1⟧ b ⟦2⟧').ok, true);
+  assert.equal(checkCoverage([item(1), item(2, { must: false })], 'a ⟦1⟧').ok, true, 'with a must item, the others stay optional');
+});
+
 test('checkCoverage: invented marks are stripped, not counted', () => {
   const r = checkCoverage([item(1), item(2)], 'a ⟦1⟧ b ⟦2⟧ c ⟦9⟧');
   assert.equal(r.ok, true);

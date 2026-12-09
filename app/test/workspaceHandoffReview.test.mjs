@@ -58,7 +58,7 @@ function mac(server, { ai = 'kiro', aiOptions = null, folder = true, answer = as
     deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') } },
   });
   orch.on('error', () => {}); // 화면이 받는 오류 알림(main.mjs 가 받음)
-  orch.setUser({ ...ME, features: { botHandoff: true } });
+  orch.setUser({ ...ME, features: { botHandoff: true, agentFlag: true } });
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, { available: true, connected: true }])));
   orch.localAgentAllowed = () => true;
   orch.roomAi.set(1, ai);
