@@ -577,11 +577,11 @@ test('K8: 채팅방 봇 플랫폼은 채널 머리글의 "내 봇 · 이름" 칩
   const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(panel, /ai-switch-text|봇 · \{name\}/, '작업 공간 패널에 봇 칩 없음');
   assert.match(panel, /<WorkspaceHead ws=\{ws\} dm=\{!!room\.dm\} pick=\{[^}]*<PlatformChip /, '작업 공간 플랫폼 칩은 그대로');
-  assert.match(chip, /\{!compact && <span className="ai-switch-text">내 봇 · \{name\}<\/span>\}/);
+  assert.match(chip, /\{label !== 'icon' && <span className="ai-switch-text">\{label === 'short' \? botName : '내 봇 · \{name\}'\}<\/span>\}/);
   assert.match(chip, /aria-label="내 봇 · \{name\}" title=\{onMine \? '내 봇 플랫폼·역할·폴더 바꾸기' : archivedNote\(\)\}/);
   assert.match(chip, /aria-disabled=\{!onMine \|\| undefined\}\n\s*onClick=\{\(e\) => \{ if \(onMine\) setMenu\(e\.currentTarget\); \}\}/, '보관한 대화는 열지 않지만 초점은 받음');
-  assert.match(chip, /const botName = ai === 'none' \? '쉬기' : aiLabelOf\(ai\) \|\| ai;/);
-  assert.match(room, /\{renderBotChip && !preview && renderBotChip\(!fit\.botText\)\}/, '머리글이 좁으면 아이콘만');
+  assert.match(chip, /const botName = ai === 'none' \? '쉬는 중' : aiLabelOf\(ai\) \|\| ai;/);
+  assert.match(room, /\{renderBotChip && !preview && renderBotChip\(fit\.botName\)\}/, '머리글이 좁으면 플랫폼 이름만, 가장 좁으면 아이콘만');
   assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;[\s\S]*\.bot-head-chip\.ai-switch \{ height: 26px;|\.bot-head-chip\.ai-switch \{ height: 26px;[\s\S]*\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;/, '긴 이름은 말줄임표');
 });
 

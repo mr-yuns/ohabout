@@ -190,7 +190,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                 {room.questionContext && <span className="head-meta" title={t('chat.room.questionContext')}><Icon.Bot size={14} /></span>}
                 {info.muted && <span className="head-meta" title={t('chat.room.muted')}><Icon.BellOff size={14} /></span>}
                 {room.kind === 'feature' && (
-                  <button className="stage-chip" onClick={(e) => setStageMenu(e.currentTarget)} title={t('chat.room.viewStages')} aria-haspopup="menu" aria-expanded={!!stageMenu}>
+                  <button className={`stage-chip${fit.stageLabel ? '' : ' n-only'}`} onClick={(e) => setStageMenu(e.currentTarget)} title={t('chat.room.viewStages')} aria-haspopup="menu" aria-expanded={!!stageMenu}>
                     <span className="stage-n">{stage.n}</span>{fit.stageLabel && <span className="stage-label">{stageLabelOf(stage, t)}</span>}<Icon.Down size={11} />
                   </button>
                 )}
@@ -203,8 +203,8 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         {spaceName && fit.spaceTag && <span className="space-tag">{spaceName}</span>}
       </div>
       <div className="room-tools no-drag">
-        {/* 내 봇 칩(BotChip.jsx): 이 대화 봇의 플랫폼·역할·폴더. 작업 공간 플랫폼·모델은 작업 공간 패널에서 따로 골라요. 좁으면 아이콘만 */}
-        {renderBotChip && !preview && renderBotChip(!fit.botText)}
+        {/* 내 봇 칩(BotChip.jsx): 이 대화 봇의 플랫폼·역할·폴더. 작업 공간 플랫폼·모델은 작업 공간 패널에서 따로 골라요. 좁으면 플랫폼 이름만, 가장 좁으면 아이콘만 */}
+        {renderBotChip && !preview && renderBotChip(fit.botName)}
         {fit.people && !room.dm && <button className="avatar-stack" aria-haspopup="menu" aria-expanded={!!people} aria-label={t('chat.room.viewMembers', { n: activeCount(members) })} title={t('chat.room.membersN', { n: activeCount(members) })} onClick={(e) => setPeople(people ? null : e.currentTarget)}>
           {shown.map((m) => <Avatar key={m.userId} id={m.userId} name={m.name} letter={letters.get(String(m.name || '').trim())} size="sm" />)}
           {ordered.length > shown.length && <span className="stack-more">+{members.length - shown.length}</span>}

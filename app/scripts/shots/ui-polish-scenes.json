@@ -2116,5 +2116,561 @@
     "wait": 900
    }
   ]
+ },
+ {
+  "name": "chip.1100",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.1100.side",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.1280",
+  "size": [
+   1280,
+   760
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.1280.side",
+  "size": [
+   1280,
+   760
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.split",
+  "size": [
+   900,
+   680
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.1100",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.1100.side",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.1280",
+  "size": [
+   1280,
+   760
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.1280.side",
+  "size": [
+   1280,
+   760
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "chip.split",
+  "size": [
+   900,
+   680
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(() => { const h = document.querySelector('.room-header'); const c = document.querySelector('.bot-head-chip'); return JSON.stringify({ head: h && Math.round(h.getBoundingClientRect().width), chip: c && c.textContent, aria: c && c.getAttribute('aria-label'), title: (() => { const t = document.querySelector('.room-heading h1'); return t && [t.clientWidth, t.scrollWidth]; })() }); })()",
+    "print": true
+   }
+  ]
  }
 ]

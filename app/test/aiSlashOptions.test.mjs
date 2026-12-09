@@ -321,7 +321,7 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   assert.equal((app + dialogs + panel + setup).match(/\/join`/g), null, 'join 요청은 saveMine 한 곳에서만');
   // 봇이 필요한 동작('join')은 창을 띄우지 않고 머리글 내 봇 칩의 선택 창을 펼침(방 메뉴의 내 역할·진행 줄의 정하기는 채널 정보·작업 공간으로)
   assert.match(app, /if \(type === 'join'\) \{\n\s*if \(!snapRef\.current\?\.me\) return;\n\s*setAiSetup\(Date\.now\(\)\);[^\n]*\n\s*return;/);
-  assert.match(app, /<BotChip snap=\{snap\} prefs=\{prefs\} features=\{user\.features\} compact=\{compact\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
+  assert.match(app, /<BotChip snap=\{snap\} prefs=\{prefs\} features=\{user\.features\} label=\{label\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
   assert.equal((app.match(/setOverlay\(\{ type: 'join' \}\)|type: kind === 'guide' \? 'roomSettings' : 'join'/g) || []).length, 0);
 });
 
