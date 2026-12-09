@@ -5847,7 +5847,7 @@ function applyLocaleNow() {
   return applyLocale({ setting, app, systemLang: simHooks.systemLang, windows: appWindows, onChange: () => { buildMenu(); remoteLimitsRead.reset(); } });
 }
 
-const WINDOW_BG_LIGHT = '#efe9e0'; // --tray 밝게
+const WINDOW_BG_LIGHT = '#eceff3'; // --tray 밝게
 const WINDOW_BG_DARK = '#14110f'; // --tray 어둡게
 
 // 창 뒤 비침(설정 › 화면, 이 Mac 에만 저장, 기본 끔): 켜면 창에 vibrancy 를 걸고 창 바탕을 투명하게 둬서 화면(<html data-vibrancy="on">)이 칠한 반투명 바탕 뒤로 바탕화면이 비칩니다.
