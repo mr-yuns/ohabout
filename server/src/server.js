@@ -42,7 +42,7 @@ import { visitorLang, languageSwitch, langCookie, VARY_LANG } from './ohabout-si
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
-import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, storedRole, withStageRoles } from './stages.js';
+import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, agentOn, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, storedRole, withStageRoles } from './stages.js';
 import { isEmoji } from './reactionEmoji.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
@@ -1014,6 +1014,7 @@ export function createRoomServer({
     setAllOffline: db.prepare("UPDATE members SET ai_status = 'offline' WHERE user_id = ?"),
     setRead: db.prepare('UPDATE members SET last_read_id = MAX(last_read_id, ?) WHERE room_id = ? AND user_id = ?'),
     memberRooms: db.prepare('SELECT room_id FROM members WHERE user_id = ?'),
+    setAgent: db.prepare('UPDATE members SET agent = ? WHERE room_id = ? AND user_id = ?'),
     setAiPinned: db.prepare('UPDATE members SET ai_pinned = ? WHERE room_id = ? AND user_id = ?'),
     // 나만 읽는 잠긴 값(user_sealed)
     sealedGet: db.prepare('SELECT rev, body, updated_at FROM user_sealed WHERE user_id = ? AND key = ?'),
@@ -3172,7 +3173,7 @@ export function createRoomServer({
   // fromId(방에 들어오기 전의 글을 받지 않는 시작점)는 앱이 "고른 글 가운데 이 사람이 들어오기 전 글이 있는지" 알려 주는 데 씁니다.
   // 1:1 대화에서는 넣지 않습니다(나가기로 올라간 시작점이 상대에게 보이지 않게).
   const memberOut = (m, viewerId = null, roomId = m.room_id, dm = isDm(q.room.get(roomId))) => ({
-    userId: m.user_id, name: m.name, email: m.email, title: m.title, ...profileOf(m), role: m.role, ai: m.ai, aiStatus: m.ai_status,
+    userId: m.user_id, name: m.name, email: m.email, title: m.title, ...profileOf(m), role: m.role, ai: m.ai, ...(m.agent ? { agent: m.agent } : {}), aiStatus: m.ai_status,
     aiMentionStatus: effectiveAiMentionStatus(m.user_id, roomId, m.ai),
     ...(['offline', 'online', 'busy'].includes(m.ai_status) && roomId && aiWhyOf(m.user_id, roomId) ? { aiWhy: aiWhyOf(m.user_id, roomId) } : {}),
     // aiChosen 도 본인 줄에만: 이 방의 AI(안 씀 포함)를 스스로 정했는지. 앱이 기본 AI로 맞출지 정하는 데 씁니다.
@@ -3577,7 +3578,7 @@ export function createRoomServer({
     if (room.kind !== 'feature' || !room.stage) throw new HttpError(400, 'no_stages', 'errors.no_stages');
   }
   // 단계 담당자를 구할 때 쓰는 구성원 목록(앱이 방을 읽은 응답의 members 로 구하는 것과 같은 값)
-  const flowMembers = (roomId) => q.members.all(roomId).map((m) => ({ userId: m.user_id, role: m.role, disabled: m.user_status !== 'active', ai: m.ai, aiStatus: m.ai_status, flow: flowOf(m.user_id, roomId)?.flow || '', online: macOnline(m.user_id), flowApp: flowAppOf(m.user_id), flowAuto: flowAutoOf(m.user_id, roomId) }));
+  const flowMembers = (roomId) => q.members.all(roomId).map((m) => ({ userId: m.user_id, role: m.role, disabled: m.user_status !== 'active', ai: m.ai, agent: m.agent || null, aiStatus: m.ai_status, flow: flowOf(m.user_id, roomId)?.flow || '', online: macOnline(m.user_id), flowApp: flowAppOf(m.user_id), flowAuto: flowAutoOf(m.user_id, roomId) }));
   // 넘기기 조건을 볼 때 쓰는 방의 모양(앱이 방을 읽은 응답으로 보는 것과 같은 값)
   // guide: 흐름을 시작할 바탕(AI 지침이나 참고 링크)이 있는지
   const flowRoom = (room) => ({ stage: room.stage, stages: stagesOf(room), stageSeq: room.stage_seq || 0, stageAt: room.stage_at, archived: !!room.archived, guide: !!room.ai_guide || !!room.link, createdAt: room.created_at });
@@ -3654,7 +3655,7 @@ export function createRoomServer({
     const members = flowMembers(roomId);
     const last = list.findIndex((s) => s.id === to.id) === list.length - 1;
     const judged = stageMode(to, members, last) === 'judged';
-    const turn = stageResponders(to, members, last).filter((id) => !judged || members.find((m) => m.userId === id)?.ai !== 'none');
+    const turn = stageResponders(to, members, last).filter((id) => !judged || agentOn(members.find((m) => m.userId === id)));
     for (const id of turn) {
       if (id === user.id || q.pref.get(id, roomId)?.muted) continue;
       const key = `${roomId}:${to.id}:${id}`; // 단계마다 따로 셉니다(금방 넘어간 다음 단계의 알림이 빠지지 않게)
@@ -7374,6 +7375,8 @@ export function createRoomServer({
       if (room.archived) throw new HttpError(400, 'archived', 'errors.archived_2');
       b.ai = aiValue(b.ai);
       if (!aiOk(b.ai)) throw new HttpError(400, 'bad_ai', 'errors.bad_ai');
+      // agent: 흐름에 작업 공간 에이전트로 참여하는지('on'·'off'). 없으면 바꾸지 않습니다(role·ai 와 달리 덮어쓰지 않음).
+      if (b.agent !== undefined && b.agent !== 'on' && b.agent !== 'off') throw new HttpError(400, 'bad_agent', 'errors.bad_ai');
       // 시작점(from_id)은 초대받을 때 정해진 그대로입니다(이미 구성원이라 아래 setMember 는 역할·AI 만 바꿉니다).
       const lastId = existing.last_read_id;
       // 방을 처음 열 때의 기본 AI 적용은 다른 창에서 명시 선택이 먼저 끝났을 수 있습니다.
@@ -7382,6 +7385,7 @@ export function createRoomServer({
       const role = b.onlyIfUnchosen === true ? existing.role : cleanRole(b.role);
       // 본인이 역할·AI 를 보냈으므로 "정했음"으로 올립니다(앱이 조용히 기본 AI로 맞추는 요청도 같음). chosen: false 는 기본 AI를 아직 고르지 않은 채 들어가는 앱.
       setMember(roomId, user.id, role, b.ai, lastId, now(), lastId, b.chosen !== false);
+      if (b.agent === 'on' || b.agent === 'off') q.setAgent.run(b.agent, roomId, user.id);
       // 봇 플랫폼 고정(docs/features.md "봇"): 기본 플랫폼으로 조용히 맞추는 요청(onlyIfUnchosen)·pinned: false 는 기본 따르기, 그 밖에 사람이 고른 플랫폼은 이 대화에 고정.
       // 역할만 바꾸고 플랫폼은 그대로인 요청은 고정 여부를 바꾸지 않아요.
       if (b.pinned === false || b.onlyIfUnchosen === true) q.setAiPinned.run(0, roomId, user.id);

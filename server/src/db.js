@@ -609,6 +609,8 @@ export function openDb(path) {
     db.exec('ALTER TABLE members ADD COLUMN ai_pinned INTEGER NOT NULL DEFAULT 0');
     db.exec('UPDATE members SET ai_pinned = 1');
   }
+  // agent: 이 방의 흐름에 작업 공간 에이전트로 참여하는지('on'·'off'). NULL 이면 정하지 않은 옛 구성원이라 봇이 켜져 있으면 참여하는 예전 규칙을 따라요.
+  if (!mcols.includes('agent')) db.exec('ALTER TABLE members ADD COLUMN agent TEXT');
   // 나만 읽는 잠긴 값(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 방 기억(key 'botmem:<방>')처럼 내 모든 기기가 같이 쓰되 서버는 읽지 못하는 값이에요.
   // body 는 앱이 내 공개 열쇠로 잠근 값(app/core/sealed.mjs)이고, 서버는 크기와 판 번호(rev)·바꾼 시각만 봐요.
   db.exec(`CREATE TABLE IF NOT EXISTS user_sealed (
