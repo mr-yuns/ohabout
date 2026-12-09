@@ -11,8 +11,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 test('#20 질문 안내: AI 가 조사하지 못하는 실제 까닭(폴더 미선택 / AI 준비 안 됨 / 앱 꺼짐)에 맞춘 문구', () => {
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.equal(aiOffHint('가온', 'folder'), '가온 님이 아직 참고 폴더를 선택하지 않았어요.');
-  assert.equal(aiOffHint('가온', 'ai'), '가온님의 봇이 지금 준비되지 않았어요. 준비되면 조사해서 답해요.');
-  assert.equal(aiOffHint('가온', ''), '가온 님의 앱이 꺼져 있어요. 앱을 켜면 봇이 조사해서 답해요.');
+  assert.equal(aiOffHint('가온', 'ai'), '가온님의 에이전트가 지금 준비되지 않았어요. 준비되면 조사해서 답해요.');
+  assert.equal(aiOffHint('가온', ''), '가온 님의 앱이 꺼져 있어요. 앱을 켜면 에이전트가 조사해서 답해요.');
   assert.equal(aiOffHint('가온'), aiOffHint('가온', '모르는 값')); // 까닭을 모르면(옛 앱·옛 서버) 앱이 꺼진 것으로 안내
   assert.ok(!aiOffHint('가온', 'folder').includes('앱을 켜면')); // 폴더를 고르지 않은 사람에게 "앱을 켜면"이라고 하지 않음
   // 입력칸이 이 함수를 쓰고, 앱은 꺼짐의 까닭을 방 서버에 알림
