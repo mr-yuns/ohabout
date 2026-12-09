@@ -153,7 +153,9 @@ export default {
     researching: '조사하고 있어요',
     agentWork: '{agent}가 {text}',
     stopping: '멈추는 중',
-    typing: '{names} 님이 입력하고 있어요.',
+    typing: '{names} 님이 입력하고 있어요',
+    // 입력칸 위 상태 줄의 봇 호출 진행(예: 나주인님의 봇 답변 준비 중)
+    botCallLive: '{bot} {state}',
     loadingMessages: '메시지를 불러오는 중',
     toLatestAria: '최신 메시지로 이동',
     toLatest: '최신 메시지로',

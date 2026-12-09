@@ -50,7 +50,7 @@
 .room-header { padding: 0 12px 0 16px; }
 
 /* ---------- 메시지 ---------- */
-.thread-inner { max-width: none; margin: 0; padding: 12px 16px 26px; } /* 아래 여백은 입력칸 위 입력 중 표시(.dock > .typing-line, 22px) 자리를 늘 비워 둬요 */
+.thread-inner { max-width: none; margin: 0; padding: 12px 16px 16px; }
 .msg { padding: 4px 8px; margin: 8px 0 0; column-gap: 10px; }
 .msg.grouped { margin-top: 0; padding-top: 2px; padding-bottom: 2px; }
 .msg-body { font-size: var(--fs-md); line-height: 1.6; }

@@ -148,6 +148,8 @@ export default {
     agentWork: '{agent}: {text}',
     stopping: 'Stopping',
     typing: (p) => `${p.names} ${p.n > 1 ? 'are' : 'is'} typing…`,
+    // Bot call progress in the status line above the composer
+    botCallLive: '{bot}: {state}',
     loadingMessages: 'Loading messages',
     toLatestAria: 'Jump to latest messages',
     toLatest: 'Jump to latest',

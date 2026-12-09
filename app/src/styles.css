@@ -660,14 +660,17 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .decision-note { flex-basis: 100%; font-size: var(--fs-lg); color: var(--ink-2); line-height: 1.55; }
 
 /* ---------- 아래쪽: 알림 줄과 입력 ---------- */
-.dock { --typing-h: 22px; position: relative; width: 100%; max-width: calc(var(--col) + 48px); margin: 0 auto; padding: 0 var(--cmp-gutter) var(--cmp-bottom); display: flex; flex-direction: column; gap: 8px; flex: none; }
+.dock { --status-h: 20px; position: relative; width: 100%; max-width: calc(var(--col) + 48px); margin: 0 auto; padding: 0 var(--cmp-gutter) var(--cmp-bottom); display: flex; flex-direction: column; gap: 8px; flex: none; }
 /* 목록을 건너뛰어 입력칸으로 가는 단추: 평소에는 보이지 않고, Tab 으로 포커스를 받으면 목록 위에 나타납니다. */
 .skip-link { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 4; height: var(--h-sm); padding: 0 12px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-menu); font-size: var(--fs-sm); font-weight: 500; color: var(--accent-ink); white-space: nowrap; }
 .skip-link:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
-/* 입력 중 표시(TypingLine.jsx): 목록 안의 줄이 아니라 입력칸 위에 떠 있는 한 줄. 목록 아래 여백(.thread-inner 의 아래 여백, chatFidelity.css)에 겹쳐 그려
-   생겼다 없어져도 목록 높이·스크롤 자리가 그대로예요. 누를 것이 없어 포인터는 아래 목록으로 지나가요. */
-.dock > .typing-line { position: absolute; left: 0; right: 0; bottom: 100%; height: var(--typing-h); padding-inline: inherit; display: flex; align-items: center; font-size: var(--fs-sm); line-height: 1.3; color: var(--sub); pointer-events: none; z-index: 2; }
-.dock > .typing-line > span { min-width: 0; margin-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 입력칸 안 글자와 같은 세로선 */
+/* 입력칸 위 상태 줄(StatusLine.jsx): 입력 중·에이전트 진행·봇끼리 대화·봇 답변 대기/준비 중을 " · " 로 이은 한 줄.
+   목록 밖, 입력칸 묶음 맨 위에 늘 같은 높이(--status-h)로 자리를 잡아 두고 글만 바꿔요. 그래서 상태가 생기거나 없어져도
+   목록 높이·스크롤 자리가 그대로이고 목록의 글과 겹치지 않아요. 아래 -4px 는 묶음의 8px 간격을 줄여 줄을 입력칸에 붙여요. */
+.dock > .status-line { flex: none; height: var(--status-h); margin-bottom: -4px; padding-left: 10px; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--fs-sm); line-height: 1.3; color: var(--sub); overflow: hidden; }
+.dock > .status-line > .status-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 여럿이면 " · " 로 이은 한 줄, 넘치면 말줄임(전체 글은 title) */
+.dock > .status-line > .spin, .dock > .status-line > .dot { flex: none; }
+.dock > .status-line > .status-act { flex: none; height: var(--status-h); padding: 0 6px; color: var(--accent-ink, var(--accent)); } /* 봇끼리 대화 [멈추기] */
 .new-pill { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 5px; height: var(--h-sm); padding: 0 12px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-menu); font-size: var(--fs-sm); font-weight: 500; color: var(--accent-ink); z-index: 3; }
 .notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px 12px 16px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); }
 .notice-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -1951,8 +1954,6 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .msg-context.bot-remembered .grow, .msg-context.bot-held .grow { min-width: 0; }
 .msg-context.ai-mention-state.warn { color: var(--warn-ink); line-height: 1.5; }
 .msg-context.bot-held { gap: 8px; }
-.live-line.bot-chain { display: flex; gap: 8px; }
-.live-line.bot-chain .grow { flex: 1; min-width: 0; }
 .bot-chain-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 4px; font-size: var(--fs-md); }
 .ai-memory-sec { margin: 0 12px 8px; padding: 8px 10px 6px; border: 1px solid var(--line-soft); border-radius: var(--r-md); background: var(--bg); max-height: 40%; overflow: auto; }
 .ai-memory-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }

@@ -9,9 +9,10 @@ import Composer from './Composer.jsx';
 import { askBotPatch, botsIn, messageRequest, roomDraft, svcBotsIn } from './roomDraft.js';
 import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
 import { authorOf, mentionNames, replyable } from './replyHead.js';
-import { askBotQuote } from '@core/botName.mjs';
+import { askBotQuote, botCallStateText, botNameOf } from '@core/botName.mjs';
 import { roomKind } from '@core/roomTerms.mjs';
 import { activeChains } from '@core/botChain.mjs';
+import { liveBotCalls, statusText } from '@app/lib/statusLine.js';
 import FileViewer from './FileViewer.jsx';
 import MobileMessageEdit from './MobileMessageEdit.jsx';
 import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from './messageEdit.js';
@@ -675,6 +676,15 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const botSub = !threadId && meRow && !meRow.bot && 'aiPinned' in meRow && !snap?.room?.archived ? t('chat.room.botSub', { name: !meRow.ai || meRow.ai === 'none' ? t('chat.room.botChipRest') : aiLabelOf(meRow.ai) || meRow.ai }) : '';
   const sub = threadId ? snap?.room?.title || '' : [dm ? t('nav.lists.dm') : snap ? t('room.members.head', { n: snap.members?.length || 0 }) : '', botSub].filter(Boolean).join(' · ');
   const lead = !threadId && snap?.room;
+  // 입력칸 위 상태 줄(@app/lib/statusLine.js, Mac Room StatusLine 과 같은 규칙): 봇끼리 대화 · 봇 답변 대기/준비 중을 " · " 로 이은 한 줄.
+  // 봇 연결 대기(봇 주인이 꺼져 있음)는 오래 남는 안내라 글 아래 봇 줄(BotLines)에 그대로 둬요.
+  const chains = !hasNewer && !threadId ? activeChains(shown) : [];
+  const liveCalls = !hasNewer && !threadId ? liveBotCalls(shown, (id) => people.get(id), (p) => !p || p.disabled || !['online', 'busy'].includes(p.aiMentionStatus)) : [];
+  const statusLineText = statusText([
+    ...(chains.length ? [{ text: t('bots.core.chainLive') }] : []),
+    ...liveCalls.map((c) => ({ text: t('chat.room.botCallLive', { bot: c.member ? botNameOf(c.member, t) : t('chat.msg.bot'), state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === me?.id }, t) }) })),
+  ]);
+
   return (
     <SvcRoomContext.Provider value={svcRoom}>
     <div className="screen room-screen">
@@ -738,12 +748,6 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
               </React.Fragment>
             );
           })}
-          {/* 봇끼리 주고받는 중(Mac 방 화면의 같은 줄, 3.7): 줄기마다 한 줄, 대화 구성원 누구나 [멈추기]로 그 줄기만 */}
-          {!hasNewer && !threadId && canWrite ? activeChains(shown).map((chain) => (
-            <div key={chain} className="bot-chain-line" role="status"><Spinner small /><span>{t('bots.core.chainLive')}</span>
-              <Busy className="btn sm" onError={(e) => toast?.(errorText(e), 'error')} onClick={() => room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, { chain })}>{t('bots.core.chainStop')}</Busy>
-            </div>
-          )) : null}
           {hasNewer ? <button type="button" className="history-latest link-btn" onClick={() => {
             nearBottom.current = true;
             draft.position = null;
@@ -759,6 +763,18 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       </div>
       {snap?.room?.dmUnavailable ? <p className="dm-unavailable" role="status">{t('chat.room.dmUnavailable')}</p> : snap ? (
         <>
+        {/* 입력칸 위 상태 줄(Mac StatusLine 과 같은 규칙): 봇끼리 대화·봇 답변 대기/준비 중을 목록 안 줄 대신 한 줄에 모아요.
+            늘 같은 높이로 자리를 잡아 두고 글만 바꿔서, 상태가 생기거나 없어져도 목록이 움직이지 않아요. 스레드는 글 아래 그대로. */}
+        {!threadId ? (
+          <div className="status-line" role="status" aria-live="polite" title={statusLineText || undefined}>
+            {statusLineText ? <Spinner small /> : null}
+            {statusLineText ? <span className="status-text">{statusLineText}</span> : null}
+            {/* [멈추기] 하나로 지금 이어지는 봇끼리 대화 줄기를 모두 멈춰요(대화 구성원 누구나) */}
+            {canWrite && chains.length ? (
+              <Busy className="link-btn status-act" onError={(e) => toast?.(errorText(e), 'error')} onClick={async () => { for (const chain of chains) await room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, { chain }); }}>{t('bots.core.chainStop')}</Busy>
+            ) : null}
+          </div>
+        ) : null}
         <Composer
           top={threadId ? <label className="also-row"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label> : null}
           room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={answering}
@@ -766,13 +782,16 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         />
         </>
       ) : !problem ? (
-        // 처음 불러오는 동안에도 입력칸 자리는 같은 모양으로 둬요(글이 오면 아래가 밀려 올라가지 않게). 누를 수 없는 그림이에요.
+        // 처음 불러오는 동안에도 입력칸 자리(위 상태 줄 포함)는 같은 모양으로 둬요(글이 오면 아래가 밀려 올라가지 않게). 누를 수 없는 그림이에요.
+        <>
+        {!threadId ? <div className="status-line" aria-hidden="true" /> : null}
         <div className="composer composer-wait" aria-hidden="true">
           <div className="composer-row">
             <span className="composer-attach"><Icon.Plus size={22} sw={1.9} /></span>
             <div className="composer-field"><span className="composer-wait-text">{t('composer.ph.message')}</span></div>
           </div>
         </div>
+        </>
       ) : null}
       <Sheet
         open={active && !!(menu || messageChange || report)} onClose={() => { setReport(null); closeMessageMenu(); }}
