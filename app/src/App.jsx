@@ -2730,6 +2730,9 @@ export default function App() {
   const settleAiWait = (closed) => aiGate.current.settle(closed);
   // 고르는 동안 대화·준비 상태가 바뀔 때마다 살핍니다(고른 AI 가 일할 수 있게 되면 이어 함, 다른 대화로 옮기면 그만둠).
   useEffect(() => { settleAiWait(false); }, [snap, local]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 작업 공간 쪽 기다림(aiFirst openAgent)은 작업 공간 패널(내 AI 칸)을 닫거나 다른 탭으로 바꾸면 끝내요(F1). 좁은 창은 잠깐 연 칸(sidePeek)으로 봐요.
+  const aiPaneShown = sideNarrowRef.current ? sidePeek?.tab === 'ai' : aiOpen;
+  useEffect(() => { if (!aiPaneShown) aiGate.current.paneClosed(); }, [aiPaneShown]);
   // 업데이트 시작: 누른 즉시 진행 줄을 "준비하고 있어요"로 바꾸고, 그 뒤는 메인 프로세스의 진행 이벤트로 그립니다.
   // 받는 중에 다시 눌러도 메인이 두 번 시작하지 않습니다.
   // confirmFirst: 내 AI 가 일하는 중이라 화면의 확인 창을 건너뛰었으면 true(그 사이 일이 끝났으면 메인이 평범하게 한 번 묻습니다).
@@ -3685,7 +3688,7 @@ export default function App() {
               onLocal={(loc) => roomCache.current.update(id, (e) => ({ ...e, local: loc }))} /></ErrorBoundary>
     );
     const infoEl = open.info && (
-      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : null} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
+      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
               onRoomPatch={(patch) => patchCached((x) => ({ ...x, ...patch }))}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onDm={openDm} onExport={(mode) => inPane(id, 'export', mode)} onToast={notify}
               onFlowState={(st) => putFlow(id, st)} onFlowReload={() => loadFlow(id)} onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}

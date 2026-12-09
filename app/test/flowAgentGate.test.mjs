@@ -97,6 +97,21 @@ test('받은 질문: 사람이 직접 답하는지는 봇이 아니라 작업 �
   assert.match(composer, /: answersDirectly\(targetMember\) \? t\(targetMember\.ai === 'none' \? 'composer\.hint\.rests' : 'composer\.hint\.direct', \{ who \}\)/, '봇이 꺼져도 에이전트가 있으면 "직접 답해요"가 아님');
 });
 
+test('질문 안내: 봇을 끄고 에이전트로 참여하는 사람에게 물으면 작업 공간이 조사한다고, 봇으로 참여하면 봇 안내', async () => {
+  const { researchHint } = await import('../src/lib/askHint.js');
+  const { setLocale } = await import('../core/i18n/index.mjs');
+  assert.equal(researchHint({ name: '박디자인', ai: 'none', agent: 'on' }), '박디자인님의 작업 공간이 먼저 조사하고, 박디자인님이 확인해서 답해요.');
+  assert.equal(researchHint({ name: '박디자인', ai: 'claude', agent: 'on' }), '박디자인님의 봇이 먼저 조사해서 짧은 답을 올려요.');
+  setLocale('en');
+  try {
+    assert.equal(researchHint({ name: 'Park', ai: 'none', agent: 'on' }), "Park's work area will research first, then Park will check it and reply.");
+    assert.equal(researchHint({ name: 'Park', ai: 'claude', agent: 'on' }), "Park's bot will research first and post a short reply.");
+  } finally { setLocale('ko'); }
+  const composer = fs.readFileSync(fileURLToPath(new URL('../src/components/Composer.jsx', import.meta.url)), 'utf8');
+  assert.match(composer, /: researchHint\(targetMember\);/);
+  assert.doesNotMatch(composer, /'composer\.hint\.bot'/);
+});
+
 test('흐름 패널: [AI로 시작]·[다시]·다시 보기·제안받기·자동 진행 스위치는 봇이 아니라 작업 공간 에이전트(agentAiOf)로 보여요', () => {
   const panel = fs.readFileSync(fileURLToPath(new URL('../src/components/FlowPanel.jsx', import.meta.url)), 'utf8');
   assert.doesNotMatch(panel, /supportsAgentWork\(me\?\.ai\)/, '봇 플랫폼으로 판단하지 않음');
@@ -109,7 +124,9 @@ test('흐름 패널: [AI로 시작]·[다시]·다시 보기·제안받기·자�
   const info = fs.readFileSync(fileURLToPath(new URL('../src/components/InfoPanel.jsx', import.meta.url)), 'utf8');
   assert.match(info, /<FlowStages [^\n]*local=\{local\}/);
   const app = fs.readFileSync(fileURLToPath(new URL('../src/App.jsx', import.meta.url)), 'utf8');
-  assert.equal((app.match(/<InfoPanel snap=\{(snap|s)\} [^\n]*local=\{local\?\.roomId === (snap|s)\.room\.id \? local : null\}/g) || []).length, 2);
+  // 포커스 칸은 지금 local, 미리보기 칸은 그 칸 캐시의 local(M3)
+  assert.equal((app.match(/<InfoPanel snap=\{snap\} [^\n]*local=\{local\?\.roomId === snap\.room\.id \? local : null\}/g) || []).length, 1);
+  assert.equal((app.match(/<InfoPanel snap=\{s\} [^\n]*local=\{local\?\.roomId === s\.room\.id \? local : entry\?\.local \|\| null\}/g) || []).length, 1);
 });
 
 test('폴더 안내의 단추: 폴더 칸이 없는 봇 창이 아니라 작업 공간 패널을 열어요', () => {

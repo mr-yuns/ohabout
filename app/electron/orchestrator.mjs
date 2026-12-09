@@ -755,7 +755,8 @@ export class Orchestrator extends EventEmitter {
     const legacy = !this.agentRule();
     if (!legacy && (!Array.isArray(items) || !items.length)) return mine;
     let s = snap;
-    try { s = s?.me ? s : await this.conn.api('GET', `/api/rooms/${roomId}`); } catch { return mine; }
+    // 방을 읽지 못해도 옛 서버면 봇 길로(옛 서버는 봇 글만 알아 내 이름 결과는 bad_bot_handoff 로 거절돼요).
+    try { s = s?.me ? s : await this.conn.api('GET', `/api/rooms/${roomId}`); } catch { return legacy ? { text: original, original, by: 'bot', needsReview: review } : mine; }
     if (!s?.me?.ai || s.me.ai === 'none') return mine;
     // 옛 서버(features.agentFlag 없음)는 다시 쓰기 원문·내 이름 결과를 몰라요: 봇이 켜져 있으면 예전처럼 에이전트 글을 그대로 봇 글로 올려요.
     if (legacy) return { text: original, original, by: 'bot', needsReview: review };

@@ -19,7 +19,7 @@ import { hasMentionAll } from '../lib/mentions.js';
 import { mentionAt, mentionCandidates, mentionNamesOf, resolveMentions } from '../lib/mentionPick.js';
 import { AttachChips, DropHint, useAttach } from './Attach.jsx';
 import { REWRITE_STYLES, canRewrite, rewriteDropReason, rewriteSourceMatches, rewriteStyle } from '../lib/rewrite.js';
-import { aiOffHint, aiManualHint, answerMode, answersDirectly, decisionHelp, groupAnswerHint } from '../lib/askHint.js';
+import { aiOffHint, aiManualHint, answerMode, answersDirectly, decisionHelp, groupAnswerHint, researchHint } from '../lib/askHint.js';
 import { draftAfterSend, dropRecovered, restoreUnsent, swapRecovered, withSeq, withoutSeq } from '../lib/unsent.js';
 import { sentenceLines } from '../lib/lines.js';
 import { toWire } from '../lib/listInput.js';
@@ -830,7 +830,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     : targetMember.aiStatus === 'offline' ? aiOffHint(who, targetMember.aiWhy)
     : !['online', 'busy'].includes(targetMember.aiStatus) ? t('composer.hint.unknown', { who })
     : targetMember.aiWhy === 'manual' ? aiManualHint(who)
-    : t('composer.hint.bot', { who });
+    : researchHint(targetMember);
   // 상대 앱이 꺼졌거나 폴더·AI 가 준비되지 않은 경고는 입력칸 아래에 늘 보이게 둡니다.
   const askWarn = !asking || !targetMember || many || answersDirectly(targetMember) || targetMember.aiStatus !== 'offline' ? '' : askHint;
 

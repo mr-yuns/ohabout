@@ -3381,9 +3381,9 @@ export class FlowRunner {
     const proof = String(d.evidence || '').trim();
     const handoff = [String(d.handoff || '').trim(), proof ? `${sharedText('notes.local.flowRun.proofHead').text}\n${proof}` : ''].filter(Boolean).join('\n\n').slice(0, HANDOFF_MAX);
     // 넘길 내용은 할 일의 잠긴 내용에 함께 둡니다(다음 단계의 제안·작업 프롬프트에 전문이 실리고, 진행 단계에서 펼쳐 봄).
-    // 할 일 기록(note)은 봇이 다시 쓴 채팅 말투가 아니라 에이전트 원문이에요(다음 단계가 "앞 결과"로 읽음).
+    // 할 일 기록(note)은 봇이 다시 쓴 채팅 말투가 아니라 에이전트 원문이에요(다음 단계가 "앞 결과"로 읽음). 사람이 올리기 전에 고쳤으면 고친 글이에요.
     return this.o.conn.api('POST', `/api/rooms/${roomId}/tasks/${d.taskId}/complete`, {
-      clientId, ...(d.answerGuard ? {answerGuard:d.answerGuard} : {}), task: taskPatch(d, { note: (d.relayBy === 'bot' && d.original ? String(d.original) : d.share).slice(0, TASK_NOTE_MAX), handoff }),
+      clientId, ...(d.answerGuard ? {answerGuard:d.answerGuard} : {}), task: taskPatch(d, { note: (d.relayBy === 'bot' && d.original && !d.shareEdited ? String(d.original) : d.share).slice(0, TASK_NOTE_MAX), handoff }),
       // 봇이 다시 쓴 결과는 봇 글에 에이전트 원문을 접어 붙이고, 다시 쓰지 않은 결과(relayBy 'me')는 내가 확인한 글을 내 이름으로 올려요(옛 기록은 예전처럼 봇 글).
       message: { ...(({ text, l10n }) => ({ body: text, l10n }))(doneNote(d.title, d.share, !!handoff)), ...relayFields(d) },
     });
@@ -3555,8 +3555,10 @@ export class FlowRunner {
           const share = String(edited?.share ?? entry.share ?? '').trim().slice(0, 20000);
           if (!share) throw friendly(t('notes.local.flowRun.emptyPost'));
           const handoff = String(edited?.handoff ?? entry.handoff ?? '').trim().slice(0, HANDOFF_MAX);
-          draft = { ...entry, share, handoff, answerGuard };
-          update({ share, handoff, publishPending:true });
+          // 사람이 봇 글을 고쳐 올리면 할 일 기록도 고친 글로(에이전트 원문은 고치기 전 내용이라). 다시 시도해도 고쳤다는 표시는 남아요.
+          const shareEdited = !!entry.shareEdited || share !== String(entry.share ?? '').trim().slice(0, 20000);
+          draft = { ...entry, share, handoff, answerGuard, shareEdited };
+          update({ share, handoff, shareEdited, publishPending:true });
         }
         this.report(roomId);
         let receipt;

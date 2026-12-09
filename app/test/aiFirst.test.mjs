@@ -217,6 +217,28 @@ test('withAi: a blocked work area action opens the work area panel, a blocked bo
   assert.deepEqual([st.setup, st.agent], [1, 1], 'bot work opens the bot picker');
 });
 
+test('withAi: closing the work area panel ends a work area wait, so a later fix does not start the old action', () => {
+  const st = { snap: snap({ ai: 'claude' }), local: { roomId: 7, ai: 'claude', ready: true, agentAi: null }, notes: [], setup: 0, agent: 0 };
+  const gate = createAiGate({ snap: () => st.snap, local: () => st.local, notify: (x) => st.notes.push(x), openSetup: () => { st.setup += 1; }, closeSetup: () => {}, openAgent: () => { st.agent += 1; } });
+  const log = [];
+  assert.equal(gate.withAi('task', () => log.push('start'), () => log.push('cancel')), false);
+  assert.equal(st.agent, 1);
+  // 사람이 고치지 않고 작업 공간 패널을 닫음 → 기다림이 끝남
+  assert.equal(gate.paneClosed(), 'cancel');
+  assert.equal(gate.waiting(), null);
+  // 30분 뒤 다른 까닭으로 작업 공간 플랫폼·폴더가 준비돼도 예전 동작은 돌지 않음
+  st.local = { ...st.local, agentAi: 'codex', wsAi: 'codex', wsReady: true };
+  assert.equal(gate.settle(false), 'wait');
+  assert.deepEqual(log, ['cancel']);
+  // 봇 쪽 기다림은 작업 공간 패널을 닫아도 그대로(봇 선택 창이 닫힐 때 끝남)
+  st.snap = snap({ ai: 'none' });
+  assert.equal(gate.withAi('ai', () => log.push('polish')), false);
+  assert.equal(gate.paneClosed(), 'wait');
+  assert.ok(gate.waiting());
+  // App 은 작업 공간 패널(내 AI 칸)이 닫히면 알려요
+  assert.match(read('App.jsx'), /const aiPaneShown = sideNarrowRef\.current \? sidePeek\?\.tab === 'ai' : aiOpen;\n\s*useEffect\(\(\) => \{ if \(!aiPaneShown\) aiGate\.current\.paneClosed\(\); \}, \[aiPaneShown\]\);/);
+});
+
 test('askWsBlock: the pick bar [Ask work area] is gated by the agent, not by the bot', () => {
   const room = { id: 7 };
   const me = { userId: 1, ai: 'none' };

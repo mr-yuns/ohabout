@@ -123,6 +123,8 @@ test('화면: 기본 AI는 에이전트 화면을 열었을 때만 묻고, 대�
   const roomView = read('src/components/Room.jsx');
   assert.ok(!roomView.includes("'ai-setup'") && !roomView.includes('나를 도울 AI를 정해 주세요'));
   // 폴더를 고르기 전에는 묻지 않음. 다만 AI 자체를 실행할 수 없으면(로그인 필요 등) 폴더와 상관없이 알림
-  assert.match(roomView, /local && !local\.ready && \(local\.folderState !== 'none' \|\| local\.aiDown\);/);
+  // 이 판단은 작업 공간 에이전트의 준비로 lib/agentSettings.js folderBanner 가 해요(봇이 아니라 에이전트, flowAgentGate.test.mjs)
+  assert.match(roomView, /const folderNote = folderBanner\(\{ me, room, local: local\?\.roomId === room\.id \? local : null, agentAi \}\);/);
+  assert.match(read('src/lib/agentSettings.js'), /if \(local\.folderState === 'none' && !down\) return null;/);
 });
 

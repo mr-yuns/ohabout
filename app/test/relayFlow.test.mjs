@@ -60,6 +60,20 @@ test('done result: bot rewrites, coverage ok, posted as bot with the original at
   assert.equal(server.tasks.find((x) => x.id === task.id).note, SHARE, 'the task note keeps the agent original, not the chat rewrite');
 });
 
+test('done result: when I edit the bot rewrite before posting, the task note keeps my edit', async (t) => {
+  const { server, app } = setup(t, { approve: false });
+  const task = doing(server);
+  await app.orch.flow.runWork(1, task.id, { from: 'doing' });
+  await settle(app);
+  const entry = results(app).find((e) => e.taskId === task.id);
+  assert.deepEqual([entry.status, entry.relayBy, entry.original], ['pending', 'bot', SHARE]);
+  const EDITED = '박디자인님, 시안 두 장 중 하나를 목요일까지 골라 주세요.';
+  await app.orch.resolveResult(1, entry.id, 'share', { share: EDITED });
+  const posted = server.messages.find((m) => m.meta?.completedTaskId === task.id);
+  assert.ok(posted.body.includes(EDITED));
+  assert.equal(server.tasks.find((x) => x.id === task.id).note, EDITED, 'the person fixed the result, so the task note is the fixed text');
+});
+
 test('coverage fails twice: falls back to the original for my review, nothing posted yet', async (t) => {
   const { server, app, runs } = setup(t, { rewrite: () => '박디자인님, 시안을 골라 주세요', approve: false });
   const task = doing(server);
@@ -180,4 +194,16 @@ test('a server without the agent rule: no rewrite, the agent result goes up the 
   assert.ok(posted);
   assert.deepEqual([posted.kind, posted.authorIsAi, posted.meta.relay], ['ai_note', true, undefined]);
   assert.ok(posted.body.includes(SHARE));
+});
+
+test('a server without the agent rule: a failed room read still takes the bot path (no bad_bot_handoff)', async (t) => {
+  const { app } = setup(t, { me: { ...ME, features: { flowStart: true } } });
+  const api = app.orch.conn.api.bind(app.orch.conn);
+  app.orch.conn.api = (method, path, ...rest) => (method === 'GET' && path === '/api/rooms/1' ? Promise.reject(Object.assign(new Error('offline'), { code: 'network' })) : api(method, path, ...rest));
+  const out = await app.orch.relayToChannel(1, { body: SHARE, kind: 'handoff' });
+  assert.deepEqual([out.by, out.text, out.original], ['bot', SHARE, SHARE], 'the old server only knows bot notes');
+  // 새 서버(agentRule)는 그대로 내 확인 길
+  app.orch.me = { ...app.orch.me, features: { flowStart: true, agentFlag: true } };
+  const mine = await app.orch.relayToChannel(1, { body: SHARE, kind: 'handoff', items: [{ n: 1, to: '박디자인', text: 'x', must: true }] });
+  assert.equal(mine.by, 'me');
 });

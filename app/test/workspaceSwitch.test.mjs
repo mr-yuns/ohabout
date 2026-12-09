@@ -504,6 +504,8 @@ test('K2(검토 U2): 일지가 비거나 새로 시작돼 넘긴 지점이 일�
 test('K6: 봇이 쉬어도(none) 작업 공간 플랫폼이 있으면 내 채팅은 작업 공간 플랫폼으로 돌아요(G6, 열린 결정을 닫음)', async () => {
   const h = harness({ ai: 'kiro' });
   try {
+    // 새 에이전트 규칙을 아는 서버(/api/me features.agentFlag). 옛 서버는 봇이 꺼지면 예전처럼 에이전트도 쉬어요(아래 시험).
+    h.orch.setUser({ ...ME, features: { agentFlag: true } });
     await h.orch.openWorkspace(1);
     await h.orch.wsSetPlatform(1, 'claude');
     h.server.member(ME.id).ai = 'none';
@@ -514,6 +516,19 @@ test('K6: 봇이 쉬어도(none) 작업 공간 플랫폼이 있으면 내 채팅
     assert.equal(h.calls.at(-1).p, 'claude', '작업 공간 플랫폼');
     assert.equal(h.log().at(-1).type, 'ai');
     assert.equal(h.workspaces.get(1).platform, 'claude', '작업 공간 플랫폼은 그대로');
+  } finally { h.done(); }
+});
+
+test('K6 옛 서버: 봇이 쉬면(none) 작업 공간 플랫폼이 있어도 예전처럼 채팅이 돌지 않아요(옛 서버는 봇 없는 참여를 몰라요)', async () => {
+  const h = harness({ ai: 'kiro' });
+  try {
+    await h.orch.openWorkspace(1);
+    await h.orch.wsSetPlatform(1, 'claude');
+    h.server.member(ME.id).ai = 'none';
+    h.orch.roomAi.delete(1);
+    const calls = h.calls.length;
+    await h.chat('봇이 쉬는데 보냄').catch(() => {});
+    assert.equal(h.calls.length, calls, '실행하지 않음');
   } finally { h.done(); }
 });
 

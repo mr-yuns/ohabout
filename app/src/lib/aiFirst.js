@@ -70,6 +70,7 @@ export function aiWaitStep(wait, snap, local, { closed = false } = {}) {
  * deps: snap()·local() 지금 대화, notify(까닭), openSetup()(봇 칩의 선택 창 열기), closeSetup()(닫기), openAgent()(작업 공간 패널 열기, 작업 공간 쪽 동작)
  * withAi(need, run, cancel): 지금 할 수 있으면 run. 아니면 선택 창을 열고 기다립니다(앞서 기다리던 것은 cancel).
  * settle(closed): 대화·준비 상태가 바뀌었거나(closed false) 사람이 선택 창을 닫았을 때(closed true) 기다리던 것을 이어 하거나 그만둡니다.
+ * paneClosed(): 작업 공간 패널이 닫혔을 때. 작업 공간 쪽 기다림이면 settle(true) 와 같고, 봇 쪽 기다림은 그대로 둡니다.
  * 이어 하던 run 안에서 다시 막히면(입력칸이 사라져 옛 까닭으로 다시 부름 등) 선택 창으로 돌아가지 않고 까닭만 알리고 멈춥니다(끝없이 되부르지 않게).
  */
 export function createAiGate(deps) {
@@ -99,7 +100,12 @@ export function createAiGate(deps) {
     try { done.run(); } finally { running = false; }
     return step;
   }
-  return { withAi, settle, waiting: () => wait, busy: () => running };
+  // 작업 공간 쪽 기다림은 작업 공간 패널을 닫으면(다른 탭으로 바꿔도) 끝내요. 남겨 두면 나중에 다른 까닭으로 준비될 때 잊은 동작이 뒤늦게 돌아요.
+  function paneClosed() {
+    if (!wait || !agentNeed(wait.need)) return 'wait';
+    return settle(true);
+  }
+  return { withAi, settle, paneClosed, waiting: () => wait, busy: () => running };
 }
 
 const staleComposer = () => t('ai.first.staleComposer');

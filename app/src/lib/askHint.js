@@ -23,6 +23,13 @@ export function answersDirectly(member) {
   return member.agent ? member.agent !== 'on' : member.ai === 'none';
 }
 
+// 질문을 받는 사람의 작업 공간 에이전트가 조사할 때의 안내. 봇으로도 참여하면 봇이 짧은 답을 올리고,
+// 봇을 끄고 에이전트로만 참여하면 작업 공간이 조사한 뒤 그 사람이 확인해서 자기 이름으로 답해요.
+export function researchHint(member) {
+  const who = member?.name;
+  return tNow(member?.ai === 'none' ? 'composer.hint.workArea' : 'composer.hint.bot', { who });
+}
+
 export function answerMode(member) {
   if (answersDirectly(member)) return tNow('misc.ask.modeDirect');
   if (!['online', 'busy'].includes(member.aiStatus)) return tNow('misc.ask.modeNotReady');
