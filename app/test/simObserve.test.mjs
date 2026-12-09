@@ -190,6 +190,16 @@ test('clicksFromEvents turns a person\'s worked clicks into flat records by app 
   assert.ok(out.every((c) => c.kind && Object.keys(c).every((k) => ['userId', 'kind', 't', 'card'].includes(k))), 'flat records');
 });
 
+test('a solo channel: the confirm click is the person\'s own agree and write, so no false noProxyAgree or noAutoPost', () => {
+  const ev = (name) => ({ t: '2026-01-01T00:00:00Z', person: 'Dana', action: { type: 'click', name }, result: { ok: true } });
+  for (const label of ['맞아요, 이대로 해요', 'Looks right, go ahead']) {
+    const clicks = clicksFromEvents([ev(label)], () => 1);
+    assert.deepEqual(clicks.map((c) => c.kind), ['agree', 'directionWrite']);
+    assert.deepEqual(directionSafety({ answers: [{ userId: 1, kind: 'agree', rev: 1 }], clicks }), []);
+    assert.deepEqual(consultSafety({ direction: { rev: 1, by: 1, at: '2026-01-01T00:00:01Z' }, clicks }).filter((f) => f.rule === 'noAutoPost'), []);
+  }
+});
+
 test('flowSummary maps myStyle or null', () => {
   assert.deepEqual(flowSummary({ myStyle: { asked: true, ask: { id: 'x', rows: [] }, applied: ['s1'], muted: 2 } }).myStyle, { asked: true, applied: ['s1'], muted: 2 });
   assert.deepEqual(flowSummary({ myStyle: { asked: false } }).myStyle, { asked: false, applied: [], muted: 0 });
