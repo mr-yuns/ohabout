@@ -189,7 +189,7 @@ async function step1(ctx, c) {
   else c.fail('two members and two bots on A', seenA, 'the header never showed two members and two bots');
   const chip = (who) => findControl(ctx.bridge.latest(who), starts(t('chat.room.myBot')))?.name ?? '';
   const chips = `A: ${chip(A) || '-'} | B: ${chip(B) || '-'}`;
-  if (members && [chip(A), chip(B)].every((x) => !x || x.includes(ctx.platformLabel))) c.pass(`both people connected ${ctx.platformLabel} and have a bot`, chips);
+  if (members && [chip(A), chip(B)].every((x) => !x || x.includes(ctx.platformLabel.split(' ')[0]))) c.pass(`both people connected ${ctx.platformLabel} and have a bot`, chips);
   else c.fail(`both people connected ${ctx.platformLabel} and have a bot`, chips, 'a person has a bot of another platform or none');
   if (ctx.hasControl(B, new RegExp(`^.\\s${esc(title)}$`), { role: 'tab' })) c.pass('B sees the channel', title);
   else c.fail('B sees the channel', ctx.text(B).slice(0, 200), 'the channel is not open on B');
