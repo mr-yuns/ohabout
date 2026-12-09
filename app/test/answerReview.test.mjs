@@ -190,6 +190,8 @@ test('자동 조사 게시에는 미응답 조건을 보내고 담당자가 직�
   orch.store = { room: () => ({}) };
   orch.reviewFirst = () => false;
   orch.quoteOriginals = async () => new Map();
+  // the bot rewrote the answer and every delivery item is in it (agent -> bot -> channel): it goes up without my review
+  orch.relayToChannel = async (_room, { body }) => ({ text: body, original: body, by: 'bot', needsReview: false });
   orch.logs.appendLog = (_room, item) => {
     const row = { ...item, id: 'entry-' + rows.length };
     rows.push(row);

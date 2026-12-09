@@ -4,7 +4,7 @@
 // - AI 의 답([할 일]·[질문]·[메모] / [상태]·[결과]·[질문]·[메모])을 읽습니다. 형식이 어긋나면 사람이 확인하게 표시합니다.
 // - "@이름"을 방 구성원으로 바꿉니다. 동명이인·없는 이름·나 자신은 질문으로 만들지 않고 메모로 남깁니다.
 import { createHash } from 'node:crypto';
-import { CONTEXT_CHARS, deciderText, directionRowText, directionStateLabel, fence, oneLineName, escapeData, summaryLine, workTurnRules } from './prompts.mjs';
+import { CONTEXT_CHARS, DELIVER_FOR, deciderText, deliverRule, directionRowText, directionStateLabel, fence, oneLineName, escapeData, summaryLine, workTurnRules } from './prompts.mjs';
 import { ROW_QUOTES_MAX, ROW_TEXT_MAX, directionStatus } from './direction.mjs';
 import { myStyleLines } from './myStyleFlow.mjs';
 import { advanceState, advanceTurn, agentOn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
@@ -1264,6 +1264,7 @@ export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentO
       `자료 번호(데이터):\n${fence(sourceLines(sources))}`,
     ].join('\n') : '',
     CONSULT_RULES,
+    deliverRule(DELIVER_FOR.plan),
   ].filter(Boolean).join('\n\n');
 }
 // hangul-ok-end
@@ -1423,6 +1424,7 @@ export function workPrompt({ snap, meId, task, answers = null, selfReplies = [],
     `[증거] 실행해서 확인한 것: 실행한 명령과 실제 결과(통과한 시험 수, 빌드 결과, 응답 등)를 ${EVIDENCE_MAX.toLocaleString('ko-KR')}자 안으로. 실행하지 못했으면 "실행하지 못함"과 까닭. 문서·정리처럼 실행할 것이 없는 일이면 "없음".`,
     '[메모] 나(담당자)만 볼 상세를 5줄 이내로: 고친 파일, 판단 이유, 남은 확인 사항(꼭 필요한 것만). 결과에 쓴 말을 되풀이하지 않습니다.',
     CONSULT_RULES,
+    deliverRule(DELIVER_FOR.work),
   ].filter(Boolean).join('\n\n');
 }
 // hangul-ok-end

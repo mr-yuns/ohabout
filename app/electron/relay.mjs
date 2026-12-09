@@ -72,3 +72,12 @@ export function checkCoverage(items, rewritten) {
   const text = src.replace(MARK_RE, '').replace(/[ \t]+([,.!?。])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim();
   return { ok: missing.length === 0, missing, text };
 }
+
+/**
+ * 봇 글에 접어 붙일 원문: 봇이 다시 쓴 글이고 원문과 다를 때만(같으면 접어 둘 것이 없어요). 아니면 ''.
+ * @param {{ by?: string, text?: string, original?: string }|null} rel relayToChannel 의 결과
+ */
+export function relayOriginal(rel) {
+  const original = String(rel?.original ?? '').trim();
+  return rel?.by === 'bot' && original && original !== String(rel.text ?? '').trim() ? original : '';
+}

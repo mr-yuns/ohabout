@@ -144,11 +144,11 @@ test('[방에 올리기]: 넘긴 카드의 주인만, 카드와 같은 자리, �
   // 다른 사람(동료의 봇 글)이 그 카드를 done 으로 만들지 못함
   const stranger = await raw('POST', `/api/rooms/${room}/messages`, { kind: 'chat', asAi: true, body: FAKE, keyVersion, meta: { replyTo: card.id, botHandoffOf: card.id } }, T.peer);
   assert.deepEqual([stranger.status, stranger.error?.code], [409, 'handoff_gone']);
-  // 카드와 다른 자리(답장 원문이 다름)·사람 글로는 안 됨
+  // 카드와 다른 자리(답장 원문이 다름)로는 안 됨. 다른 사람이 사람 글로 올려도 안 됨
   const elsewhere = await raw('POST', `/api/rooms/${room}/messages`, { kind: 'chat', asAi: true, body: FAKE, keyVersion, meta: { replyTo: card.meta.replyTo, botHandoffOf: card.id } }, T.me);
   assert.deepEqual([elsewhere.status, elsewhere.error?.code], [400, 'bad_bot_handoff']);
-  const human = await raw('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: FAKE, keyVersion, meta: { replyTo: card.id, botHandoffOf: card.id } }, T.me);
-  assert.deepEqual([human.status, human.error?.code], [400, 'bad_bot_handoff']);
+  const strangerHuman = await raw('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: FAKE, keyVersion, meta: { replyTo: card.id, botHandoffOf: card.id } }, T.peer);
+  assert.deepEqual([strangerHuman.status, strangerHuman.error?.code], [409, 'handoff_gone']);
   assert.equal(rowMeta(card.id).botHandoff.state, 'accepted', '실패한 올리기는 카드를 바꾸지 않음');
   const clientId = `hp-ok-${card.id}`;
   const posted = await call('POST', `/api/rooms/${room}/messages`, { kind: 'chat', asAi: true, body: '로그인 토큰 만료를 고쳤어요. 시험이 통과해요.', clientId, meta: { replyTo: card.id, botHandoffOf: card.id } }, T.me);
@@ -166,6 +166,15 @@ test('[방에 올리기]: 넘긴 카드의 주인만, 카드와 같은 자리, �
   assert.deepEqual([twice.status, twice.error?.code], [409, 'handoff_done']);
   // done 뒤에는 상태를 바꾸지 못함
   assert.deepEqual([(await patch(T.me, card.id, { state: 'declined' })).error?.code], ['handoff_done']);
+});
+
+test('[방에 올리기] 봇이 다시 쓰지 못했거나 내가 고친 결과: 카드 주인이 자기 이름(사람 글)으로 올려도 카드가 done', async () => {
+  const { card } = await cardFrom();
+  assert.equal((await patch(T.me, card.id, { state: 'accepted' })).status, 200);
+  const posted = await call('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: '로그인 토큰 만료를 고쳤어요.', clientId: `hp-me-${card.id}`, meta: { replyTo: card.id, botHandoffOf: card.id } }, T.me);
+  assert.equal(posted.status, 200, JSON.stringify(posted.error));
+  assert.equal(posted.messages[0].authorIsAi, false, '사람 글');
+  assert.deepEqual([rowMeta(card.id).botHandoff.state, rowMeta(card.id).botHandoff.result], ['done', posted.messages[0].id]);
 });
 
 test('넘기기 카드 상태 바꾸기의 빈도 제한(시험 설정과 상관없이 1분에 20번)', async () => {

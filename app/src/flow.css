@@ -414,3 +414,7 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .composer-options { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; }
 .composer-option-row { display: flex; align-items: center; gap: 6px; }
 .composer-option-row .share-input { flex: 1; min-width: 0; }
+/* 봇이 다시 쓴 글의 접힌 원문(에이전트 → 봇 → 채널) */
+.relay-original { margin-top: 6px; }
+.relay-original > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
+.relay-original-text { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--line); }

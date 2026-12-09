@@ -26,7 +26,7 @@ import { liveLines } from '../core/botMemoryMerge.mjs';
 import { nearDuplicate } from '../core/botChain.mjs';
 import { botNameOf, legacyBotAuthor, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
 import { botOthersOf } from '../core/settings.mjs';
-import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, systemRules, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
+import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, DELIVER_FOR, deliverRule, systemRules, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
@@ -62,6 +62,7 @@ import { readQuoteOriginals } from './quoteOriginals.mjs';
 import { QUOTE_MAX } from './quotes.mjs';
 import { checkUndoSequence, undoKeeper, undoRestore } from './undo.mjs';
 import { myAnswerLines } from './flow.mjs';
+import { checkCoverage, relayOriginal, relayPrompt, splitDelivery } from './relay.mjs';
 import { FlowRunner } from './flowRunner.mjs';
 import { taskCreator } from './stageRoles.mjs';
 import { linkList } from './roomLink.mjs';
@@ -114,6 +115,7 @@ export const limitNote = (name, asker) => roomNote('notes.question.limit', { nam
 // 승인 카드를 기다리는 시간은 세지 않아요(카드에 기한이 없음, enqueue 의 clock). 그동안 그 방의 줄은 답하거나 멈출 때까지 기다려요.
 const JOB_TIMEOUT_MS = 20 * 60e3;
 const LONG_JOB_TIMEOUT_MS = 0; // 0: 제한 없음
+const RELAY_MS = 3 * 60e3; // 봇이 에이전트 결과를 다시 쓰는 한 번의 시간 한도(넘으면 한 번 다시, 그래도 안 되면 원문 확인 길)
 // 멈춤·시간 초과 뒤에도 실행부가 이 시간 안에 끝나지 않으면(중단 신호를 듣지 않음) 기다리지 않고 "멈춤"으로 끝냅니다.
 // 그 방의 줄과 동시 실행 자리(Slots)를 돌려주고, 남은 AI 자식 프로세스는 실행부가 정리합니다(Codex: app-server 내림, Claude: 묶음 강제 종료).
 export const STUCK_GRACE_MS = 15e3;
@@ -683,6 +685,43 @@ export class Orchestrator extends EventEmitter {
   /** 채널 봇의 모델·세부 설정(R5): 이 방의 봇 전용 칸(botOptions), 없으면 전역값. */
   botOptions(roomId, ai) {
     return scopedAiOptions(this.prefs(), ai, roomOptionsOf(this.store.room(roomId), ai, 'bot'));
+  }
+
+  /**
+   * 에이전트 → 봇 → 채널(설계 4.3·7절): 에이전트가 채널로 내보내는 결과를 봇이 담당자별 채널 말투로 다시 써요.
+   * 다시 쓰기는 봇 호출과 같은 실행 종류(runAi mode 'summary': 봇 플랫폼·봇 모델 칸·일회용 안전 실행·빈 폴더·도구 모두 거절, 채널 정보 블록 없음)예요.
+   * 앱이 전달 항목 표시(⟦n⟧)를 기계적으로 찾고(checkCoverage), 실패·시간 초과·빠짐이면 한 번만 다시 써요. 그래도 안 되면, 또는 봇이 꺼졌거나 전달 항목 목록이 없으면
+   * 다시 쓰지 않고 원문을 내가 확인해 내 이름으로 올리는 길(by 'me', needsReview true)이에요.
+   * kind: 'done'|'blocked'|'plan'|'answer'|'share'|'handoff'. needsReview(by 'bot'): 지금 확인 규칙(R4) — 완료 결과는 늘, 막힘·받은 질문 답은 "공유하기 전에 내가 확인",
+   * 할 일 제안의 질문·공유·넘긴 일 결과는 사람이 이미 눌러 올리는 글이라 따로 묻지 않음(부르는 곳이 그 밖의 조건을 더해요).
+   * → { text, original, by: 'bot'|'me', needsReview }
+   */
+  async relayToChannel(roomId, { body, items = null, kind = 'done', snap = null, signal } = {}) {
+    const original = String(body ?? '').trim();
+    const mine = { text: original, original, by: 'me', needsReview: true };
+    if (!original || !Array.isArray(items) || !items.length) return mine;
+    let s = snap;
+    try { s = s?.me ? s : await this.conn.api('GET', `/api/rooms/${roomId}`); } catch { return mine; }
+    if (!s?.me?.ai || s.me.ai === 'none') return mine;
+    const myId = this.me?.id;
+    const members = (s.members || []).filter((m) => m && m.userId !== myId && !m.disabled).map((m) => ({ name: m.name, role: m.role }));
+    const prompt = relayPrompt({ body: original, items, members, myName: this.me?.name || '' });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) break;
+      const limit = AbortSignal.timeout(this.relayMs || RELAY_MS);
+      try {
+        const r = await this.runAi(roomId, prompt, { mode: 'summary', signal: signal ? AbortSignal.any([signal, limit]) : limit, snap: s, noRecord: true, purpose: 'relay' });
+        const cov = checkCoverage(items, r?.text);
+        if (cov.ok && cov.text) {
+          const review = kind === 'done' ? true : kind === 'blocked' || kind === 'answer' ? this.reviewFirst(roomId) : false;
+          return { text: cov.text, original, by: 'bot', needsReview: review };
+        }
+        appLog.info('ai', `relay: missing items ${cov.missing.join(',')} (room ${roomId}, try ${attempt + 1})`);
+      } catch (e) {
+        appLog.warn('ai', `relay: rewrite failed (room ${roomId}, try ${attempt + 1})`, e);
+      }
+    }
+    return mine;
   }
 
   /**
@@ -1320,11 +1359,13 @@ export class Orchestrator extends EventEmitter {
         throw e;
       }
       mark('done');
-      const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
+      // 결과 끝의 전달 항목 목록(```deliver)은 떼어 두고(채널에 공유할 때 봇이 다시 쓴 글의 빠짐 검사용, relay.mjs) 나머지를 결과로 보여요.
+      const delivery = splitDelivery((answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text);
+      const text = delivery.body;
       // 이 차례가 일지에 남긴 차례 항목(F3: 공유하면 그때부터 봇에게 요약을 보여요)
       const turnSeq = (this.workspaces.readJournal?.(roomId) || []).filter((x) => x.kind === 'turn' && x.seq > before).at(-1)?.seq;
       const journal = [this.logs.readLog(roomId).find((x) => x.id === meId)?.handoffJournal, turnSeq].filter(Number.isSafeInteger);
-      const row = this.logs.appendLog(roomId, { type: 'ai', text: withoutActivity(text), streamId, ...this.live?.tookOf(roomId, streamId), handoff: { ...(entry.card ? { card: entry.card } : {}), ...(entry.fromTask && Number.isSafeInteger(entry.quotes?.[0]?.id) ? { origin: entry.quotes[0].id } : {}), title: entry.title, foreign: gate.kind || entry.foreign || '', ...(journal.length ? { journal } : {}) },
+      const row = this.logs.appendLog(roomId, { type: 'ai', text: withoutActivity(text), streamId, ...this.live?.tookOf(roomId, streamId), handoff: { ...(delivery.items ? { items: delivery.items } : {}), ...(entry.card ? { card: entry.card } : {}), ...(entry.fromTask && Number.isSafeInteger(entry.quotes?.[0]?.id) ? { origin: entry.quotes[0].id } : {}), title: entry.title, foreign: gate.kind || entry.foreign || '', ...(journal.length ? { journal } : {}) },
         ...(answer.partial ? { partial: true } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
     }, { private: true, long: true, queued: { kind: 'handoff', text: `「${entry.title}」 ${entry.fromTask ? HANDOFF_TEXT.carryEntry : HANDOFF_TEXT.entryLabel}` } }).catch((e) => {
@@ -1409,7 +1450,13 @@ export class Orchestrator extends EventEmitter {
     const screened = this.screenOut(body);
     if (screened.blocked || screened.withheld) throw Object.assign(friendly(HANDOFF_TEXT.secretFound(screened.logKinds.slice(0, 3).join(', '))), { code: 'secret', local: true, key: 'bots.handoff.secretFound', params: { codes: JSON.stringify(screened.kindDescs.slice(0, 3)) } }); // 글은 한국어, 화면은 key 로 이 Mac 언어의 종류 이름과 함께
     const clientId = `hp-${String(logId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`;
-    const send = (meta, threadId = null) => this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', asAi: true, body, ...(threadId ? { threadId } : {}), meta, clientId });
+    // 에이전트 → 봇 → 채널: 담당자가 고치지 않은 결과면 봇이 받는 사람에게 맞춰 다시 써 봇 글로(원문은 접어 붙임), 고쳤거나 봇이 다시 쓰지 못했으면
+    // 담당자가 확인한 그 글을 담당자 이름으로 올려요(고친 사람의 말이 이겨요).
+    const untouched = body === shareText(activityForPost(shareText(row.text || '')).text);
+    let rel = await this.relayToChannel(roomId, { body, items: untouched ? row.handoff.items || null : null, kind: 'handoff' });
+    if (rel.by === 'bot' && (this.screenOut(rel.text).blocked || this.screenOut(rel.text).withheld)) rel = { text: body, original: body, by: 'me', needsReview: true };
+    const byBot = rel.by === 'bot';
+    const send = (meta, threadId = null) => this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', asAi: byBot, body: rel.text, ...(relayOriginal(rel) ? { relay: { original: relayOriginal(rel) } } : {}), ...(threadId ? { threadId } : {}), meta, clientId });
     let sent = null;
     let noCard = false;
     const cardId = row.handoff.card;
@@ -1432,7 +1479,7 @@ export class Orchestrator extends EventEmitter {
     if (e) this.emit('log', roomId, e);
     // 담당자가 확인하고 공유했으니 이 차례의 결과를 봇의 최근 일에 넣어도 돼요(F3)
     // 요약은 실제로 올린 글로 바꿔 적어요(G3: 담당자가 지운 줄이 봇의 최근 일에 남지 않게, 요약은 차례 요약과 같은 함수로 줄임)
-    if (row.handoff.journal?.length) this.workspaces?.markShared(roomId, row.handoff.journal, { summary: lastParagraph(body) });
+    if (row.handoff.journal?.length) this.workspaces?.markShared(roomId, row.handoff.journal, { summary: lastParagraph(rel.text) });
     return { posted, ...(noCard ? { noCard: true } : {}) };
   }
 
@@ -1825,7 +1872,9 @@ export class Orchestrator extends EventEmitter {
     // 봇은 꺼졌지만 작업 공간 에이전트로 흐름에 참여하는 방도 흐름 준비 상태를 알려요(G6, R6).
     for (const id of this.flowRooms()) if (!enabledIds.has(id)) this.reportStatus(id);
     void this.syncMentionAnswers(enabledIds, epoch).catch(() => {});
-    for (const { r, current } of enabled) {
+    // 받은 질문 조사는 작업 공간 에이전트가 해요(R5): 봇이 꺼진 방도 에이전트가 있으면 열린 질문을 맡아요(답은 내가 확인한 뒤 내 이름으로 올라감).
+    const askable = [...enabled, ...activeRooms.filter((r) => !enabledIds.has(r.id) && this.agentAi(r.id)).map((r) => ({ r, current: this.roomGuard(r.id) }))];
+    for (const { r, current } of askable) {
       if (!current()) continue;
       const open = this.isReady(r.id, this.agentAi(r.id)) && await this.conn.api('GET', `/api/rooms/${r.id}/open-questions`).catch(() => null);
       const questions = open?.questions || [];
@@ -2752,9 +2801,9 @@ export class Orchestrator extends EventEmitter {
     const current = this.roomGuard(roomId);
     this.conn.api('GET', `/api/rooms/${roomId}`).then((snap) => {
       if (!current()) return;
-      if (!snap.me || snap.me.ai === 'none') return void this.handled.delete(key);
-      this.roomAi.set(roomId, snap.me.ai);
-      // 조사는 작업 공간 에이전트의 플랫폼으로 돌아요(R5). 답은 봇 글로 올라가므로 봇이 꺼진 방은 위에서 맡지 않아요.
+      if (!snap.me) return void this.handled.delete(key);
+      if (snap.me.ai && snap.me.ai !== 'none') this.roomAi.set(roomId, snap.me.ai);
+      // 조사는 작업 공간 에이전트의 플랫폼으로 돌아요(R5). 봇이 꺼진 방의 답은 봇이 다시 쓰지 않고 내가 확인한 뒤 내 이름으로 올라가요(relayToChannel).
       if (this.notReadyWhy(roomId, this.agentAi(roomId))) {
         this.handled.delete(key); // 폴더를 고르면 다시 맡을 수 있게
         // 조사하지 못한 까닭은 토스트·AI 기록에 또 적지 않습니다. 질문 글 안 줄과 방 아래 배너가 이미 알립니다.
@@ -2790,8 +2839,8 @@ export class Orchestrator extends EventEmitter {
     const current = this.roomGuard(roomId);
     this.conn.api('GET', `/api/rooms/${roomId}`).then((snap) => {
       if (!current()) return;
-      if (!snap.me || snap.me.ai === 'none') return void this.handled.delete(key);
-      this.roomAi.set(roomId, snap.me.ai);
+      if (!snap.me) return void this.handled.delete(key);
+      if (snap.me.ai && snap.me.ai !== 'none') this.roomAi.set(roomId, snap.me.ai);
       if (this.notReadyWhy(roomId, this.agentAi(roomId))) return void this.handled.delete(key); // 의견 조사도 작업 공간 에이전트로
       if (!this.limiter.take(m.authorId).ok) return;
       return this.enqueue(roomId, jobLabel('investigate'), (signal) => this.investigate(roomId, m, {
@@ -3659,9 +3708,8 @@ export class Orchestrator extends EventEmitter {
     const memberAccess = this.roomGuard(roomId);
     const currentAccess = () => memberAccess() && !signal?.aborted;
     if (!currentAccess()) return;
-    // 조사는 작업 공간 에이전트가 하지만 답은 봇 글(ai_draft)로 올라가요. 봇이 꺼진 방은 예전처럼 조사 전에 멈춰요(서버도 봇 없는 답 글을 받지 않음).
-    // 내 의견만 남기는 조사(opinionOnly)는 올리지 않지만 부르는 쪽(consultOpinion)이 이미 봇이 꺼진 방을 거릅니다.
-    if (!opinionOnly && snap?.me && snap.me.ai === 'none') throw friendly(t('notes.local.orch.botOff', { room: roomKind(snap?.room) || '' }));
+    // 조사는 작업 공간 에이전트가 해요. 답은 봇이 받는 사람에게 맞춰 다시 써 봇 글(ai_draft)로 올리고, 봇이 꺼졌거나 다시 쓰지 못하면
+    // 내가 확인한 뒤 내 이름(질문의 답글)으로 올려요(relayToChannel, 서버는 봇 없는 봇 글을 받지 않음).
     const questionId = question.id;
     // 같은 것을 다시 물었을 때 답이 달라지지 않게, 이 방에서 내가 이미 한 답을 함께 넘깁니다.
     const recent = (await this.conn.api('GET', `/api/rooms/${roomId}`).catch(() => null))?.messages || [];
@@ -3695,6 +3743,7 @@ export class Orchestrator extends EventEmitter {
       '[조사한 곳] 본 파일·문서·도구를 쉼표로. 파일은 작업 폴더 기준 상대 경로와 줄 번호(예: src/order/handler.js:21)로 적고, 마크다운 링크와 절대 경로는 쓰지 않습니다.',
       '[메모] 나(담당자)만 볼 상세 내용: 근거가 된 코드 위치, 판단 이유, 남은 확인 사항',
       // hangul-ok-end
+      opinionOnly ? '' : deliverRule(DELIVER_FOR.answer),
     ];
     const unread = [...(attach?.failed || [])];
     if (attach) {
@@ -3753,7 +3802,9 @@ export class Orchestrator extends EventEmitter {
     }
     finish('done');
     if (!currentAccess()) return;
-    const parsed = parseAnswer(raw, { root: this.store.room(roomId).folder, refs });
+    // 답 끝의 전달 항목 목록(```deliver)은 떼어 두고(봇이 다시 쓴 답의 빠짐 검사용, relay.mjs) 나머지로 답을 읽어요.
+    const delivery = splitDelivery(raw);
+    const parsed = parseAnswer(delivery.body, { root: this.store.room(roomId).folder, refs });
     if (opinionOnly) {
       // A consult opinion: only in this Mac's own log, for the person to read before choosing. Nothing is posted, claimed or chosen.
       const entry = this.logs.appendLog(roomId, { type: 'consultOpinion', questionId, title: parsed.title || shortTitle(question.body), share: parsed.share || '', memo: parsed.memo || '', streamId });
@@ -3777,7 +3828,12 @@ export class Orchestrator extends EventEmitter {
 
     const linkReview = missingLinks.length ? t('notes.local.orch.missingLinks', { n: missingLinks.length }) : '';
     const materialReview = [secretReview, attachmentReview, linkReview, partialReview].filter(Boolean).join(' ');
-    if (this.reviewFirst(roomId) || parsed.needsReview || !draft.share || touched || materialReview) {
+    // 에이전트 → 봇 → 채널: 받은 사람에게 맞춰 봇이 다시 써요(빠짐은 앱이 검사). 비밀값처럼 보이거나 막은 시도가 있었으면 봇에게 보내지 않고 원문 확인 길.
+    // 봇이 꺼졌거나 다시 쓰지 못한 답은 내가 확인한 뒤 내 이름으로 올라가요(relayBy 'me').
+    const rel = await this.relayToChannel(roomId, { body: draft.share, items: parsed.sensitive || touched || secretReview ? null : delivery.items, kind: 'answer', snap: snap?.me ? snap : null, signal });
+    if (!currentAccess()) return;
+    Object.assign(draft, { share: rel.text, relayBy: rel.by, ...(relayOriginal(rel) ? { original: relayOriginal(rel) } : {}) });
+    if (this.reviewFirst(roomId) || parsed.needsReview || !draft.share || touched || materialReview || rel.needsReview) {
       let reason = !parsed.formatOk ? t('notes.local.orch.badFormat') : parsed.sensitive ? t('notes.local.orch.sensitive', { kind: parsed.sensitiveKind || '', hint: parsed.sensitiveHint || '' }) : touched;
       reason = [reason, materialReview].filter(Boolean).join(' ');
       try {
@@ -3921,8 +3977,20 @@ export class Orchestrator extends EventEmitter {
     const question = await this.checkAnswerQuestion(roomId, d);
     if (!current() || !stillAllowed()) throw friendly(t('notes.local.orch.answerAccountChanged'));
     try {
+      // 봇이 다시 쓰지 않은 답(relayBy 'me'): 내가 확인한 글을 내 이름으로 질문의 답글로 올려요(조사한 곳은 글 끝에 한 줄로).
+      if (d.relayBy === 'me') {
+        const text = activityForPost(d.share).text;
+        return await this.conn.api('POST', `/api/rooms/${roomId}/messages`, {
+          kind: 'chat', expectedQuestionRev: question.bodyRev, clientId: d.clientId || `answer-${d.questionId}-${d.id}`,
+          ...(question.meta?.needsDecision ? { questionBasis: question.body } : {}),
+          body: d.sources ? `${text}\n\n${t('notes.local.orch.answerSources', { sources: d.sources })}` : text,
+          ...(d.files?.length ? { files: d.files } : {}),
+          meta: { replyTo: d.questionId },
+        });
+      }
       return await this.conn.api('POST', `/api/rooms/${roomId}/messages`, {
         kind: 'ai_draft', asAi: true, parentId: d.questionId, expectedQuestionRev: question.bodyRev,
+        ...(d.relayBy === 'bot' && d.original ? { relay: { original: String(d.original) } } : {}),
         ...(onlyIfUnanswered ? { onlyIfUnanswered: true } : {}),
         ...(question.meta?.needsDecision ? { questionBasis: question.body } : {}),
         // 질문에 붙는 답에는 투표·사다리를 올릴 수 없습니다. 어느 경로(조사·검토 카드에서 고친 글·맡긴 일)로 와도 블록은 빼고 안내합니다.
@@ -3942,8 +4010,11 @@ export class Orchestrator extends EventEmitter {
   }
 
   postedDraft(draft, response) {
-    const message = response?.messages?.find(item => item.kind === 'ai_draft');
+    const mine = draft.relayBy === 'me';
+    const message = response?.messages?.find(item => item.kind === (mine ? 'chat' : 'ai_draft'));
     if (!message || message.deleted || message.locked) throw Object.assign(localError(t('notes.local.orch.shareUnknown')), {code:'post_unavailable'});
+    // 내 이름으로 올린 답은 조사한 곳이 글 끝 한 줄로 들어가 있어요(제목·조사한 곳 칸이 없음): 기록에는 내가 확인한 값을 그대로 둬요.
+    if (mine) return { ...draft, postedId: message.id, publishPending: false };
     return { ...draft, share: message.body, title: message.meta?.title || draft.title, sources: message.meta?.sources || '',
       postedId: message.id, publishPending: false };
   }
@@ -4663,13 +4734,20 @@ export class Orchestrator extends EventEmitter {
   // files: 공유 상자에서 고른 파일(이미 방에 올린 첨부 번호). 글과 함께 붙입니다.
   async share(roomId, text, { questionTo, needsDecision, files = [], clientId } = {}) {
     // 내 AI 답 공유(AI 메모·질문)에는 투표·사다리를 올릴 수 없습니다. 답에 붙은 블록은 빼고 안내합니다(투표는 내 AI 창의 초안 열기로 올림).
-    const body = activityForPost(String(text || '').trim()).text.trim();
+    const delivery = splitDelivery(activityForPost(String(text || '').trim()).text);
+    const body = delivery.body;
     if (!body) throw localError(t('notes.local.orch.shareEmpty'));
     const attach = { ...(files.length ? { files } : {}), ...(clientId ? { clientId } : {}) };
+    // 에이전트 → 봇 → 채널: 내가 [공유]를 눌러 확인한 글이에요. 글에 전달 항목 목록이 있으면 봇이 받는 사람에게 맞춰 다시 써 봇 글로(원문은 접어 붙임),
+    // 목록이 없거나 봇이 꺼졌거나 다시 쓰지 못했으면 내가 확인한 그 글을 내 이름으로 올려요.
+    const rel = await this.relayToChannel(roomId, { body, items: delivery.items, kind: 'share' });
+    const byBot = rel.by === 'bot';
+    const relay = relayOriginal(rel) ? { relay: { original: relayOriginal(rel) } } : {};
     if (questionTo) {
-      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: true, targetUserId: questionTo, body, ...attach, meta: { needsDecision: !!needsDecision } });
+      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: byBot, targetUserId: questionTo, body: rel.text, ...relay, ...attach, meta: { needsDecision: !!needsDecision } });
     }
-    return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body, ...attach, meta: { shared: true } });
+    if (!byBot) return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body: rel.text, ...attach });
+    return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: rel.text, ...relay, ...attach, meta: { shared: true } });
   }
 
   // ---------- 옛 "작업 맡기기" 항목(기록 줄 type 'aitask', aiTask.mjs). 3b 에서 새로 맡기기(aiTask)·[다시 쓰기](aiTaskRewrite)·[보내기](aiTaskSend)와

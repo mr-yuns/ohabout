@@ -5,7 +5,7 @@
 //   그 차례가 남의 글 차례인지는 실제로 보내는 글 전체로 orchestrator.flowForeignKind 가 다시 봐요(흐름 작업과 같은 함수).
 // - 옛 "작업 맡기기" 항목(aitask 기록 줄)도 같은 모양으로 바꿔 같은 길로 넘겨요(taskHandoffEntry).
 import { createHash } from 'node:crypto';
-import { fence, oneLineName } from './prompts.mjs';
+import { DELIVER_FOR, deliverRule, fence, oneLineName } from './prompts.mjs';
 import { svcNameOf } from '../core/botName.mjs';
 import { cleanHandoffPrints, cleanHandoffSummary, cleanHandoffTitle } from '../core/content.mjs';
 
@@ -124,6 +124,7 @@ export function handoffPrompt(entry) {
     ...(entry?.quotes || []).map((q) => `${q.who}의 인용한 글:\n${fence(q.text, q.mine && !entry?.foreign ? 'room_message' : 'flow_input')}`), // hangul-ok: AI-facing handoff prompt for the work area agent
     ...(entry?.summary ? [`${entry?.fromTask ? '이전 결과' : '봇이 정리한 할 일'}:\n${fence(entry.summary, tag)}`] : []), // hangul-ok: AI-facing handoff prompt for the work area agent
     '끝나면 마지막 단락에 한 일을 채널에 알릴 수 있게 짧게 정리해요(담당자가 확인한 뒤 [채널에 공유]로 올려요). 그 단락에는 경로·브랜치·비밀값을 쓰지 않아요.', // hangul-ok: AI-facing handoff prompt for the work area agent
+    deliverRule(DELIVER_FOR.handoff),
   ];
   return lines.join('\n\n');
 }

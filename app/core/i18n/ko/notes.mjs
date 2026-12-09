@@ -552,6 +552,7 @@ export default {
       answerAccountChanged: '계정이나 채널이 바뀌어 답 처리를 멈췄어요.',
       questionDeleted: '원 질문이 삭제되어 답을 올릴 수 없어요.',
       shareUnknown: '공유 결과를 확인할 수 없어요.',
+      answerSources: '조사한 곳: {sources}',
       answerOtherWindow: '다른 창에서 이 답을 처리하고 있어요.',
       researchHandled: '이미 처리한 조사예요.',
       researching: '이 질문을 조사하고 있어요.',

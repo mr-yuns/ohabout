@@ -543,6 +543,7 @@ export default {
       answerAccountChanged: 'The account or channel changed, so handling the answer stopped.',
       questionDeleted: 'The original question was deleted, so the answer can\'t be posted.',
       shareUnknown: 'Can\'t check whether it was shared.',
+      answerSources: 'Sources: {sources}',
       answerOtherWindow: 'Another window is handling this answer.',
       researchHandled: 'This research was already handled.',
       researching: 'Researching this question.',

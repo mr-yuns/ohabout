@@ -4056,6 +4056,12 @@ export function createRoomServer({
       meta.svcMentions = svcMentions;
     }
     if (['ai_draft', 'ai_note'].includes(kind) && !asAi) throw new HttpError(400, 'ai_only', 'errors.ai_only');
+    // 에이전트 결과를 봇이 다시 쓴 글(agent -> bot -> channel): 에이전트 원문을 접어 붙여요. 원문은 방 열쇠로 잠근 값만, 잠긴 글 상한 안에서, 봇 글에만 받아요.
+    if (input.meta?.relay !== undefined) {
+      const rel = input.meta.relay;
+      if (!asAi || !['chat', 'question', 'ai_draft', 'ai_note'].includes(kind) || !rel || typeof rel !== 'object' || Array.isArray(rel)) throw new HttpError(400, 'bad_relay', 'errors.bad_relay');
+      meta.relay = { original: sealedValue(rel.original, SEALED_MAX), keyVersion: currentKey(roomId, rel.keyVersion) };
+    }
     // 투표: 서버는 선택지 수와 여러 개 고르기 여부만 압니다(질문·선택지 글자는 잠긴 본문 안). 방 본문에 올리는 일반 글만
     // (채널에서 부른 AI 가 요청대로 올리는 AI 글도 됩니다. 그래야 부름받은 사람의 이름으로 올라가지 않음).
     if (input.meta?.poll !== undefined) {
@@ -4197,7 +4203,8 @@ export function createRoomServer({
       // [방에 올리기](3b): 작업 공간 결과를 넘기기 카드의 답글로 올려요. 카드의 주인(봇 글을 쓴 사람)이 넘긴(accepted) 카드에만, 같은 묶음 안에서 카드를 done 으로.
       if (input.meta?.botHandoffOf !== undefined) {
         const cardId = input.meta.botHandoffOf;
-        if (!asAi || kind !== 'chat' || !Number.isSafeInteger(cardId) || cardId <= 0 || meta.aiMentionReplyTo !== undefined || input.meta?.botHandoff !== undefined) {
+        // 봇이 다시 쓰지 않은 결과(봇 꺼짐·빠짐)는 카드 주인이 자기 이름으로 올려요(asAi 없이도 받음, 카드 주인 확인은 그대로).
+        if (kind !== 'chat' || !Number.isSafeInteger(cardId) || cardId <= 0 || meta.aiMentionReplyTo !== undefined || input.meta?.botHandoff !== undefined) {
           throw new HttpError(400, 'bad_bot_handoff', 'errors.bad_bot_handoff');
         }
         const card = q.message.get(cardId);
@@ -8157,8 +8164,8 @@ export function createRoomServer({
           requireOpenQuestion(roomId, question.existingId, target, user.id);
           reused++;
         } else {
-          postMessage(roomId, user, {kind:'question', asAi:true, targetUserId:target, body:question.body,
-            keyVersion:question.keyVersion, mentions:question.mentions});
+          postMessage(roomId, user, {kind:'question', asAi:question.asAi !== false, targetUserId:target, body:question.body,
+            keyVersion:question.keyVersion, mentions:question.mentions, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
         }
       }
       const receipt = {tasks:b.items.length, questions:b.questions.length - reused, reused};
@@ -8285,7 +8292,7 @@ export function createRoomServer({
       const messages = postedMessages(roomId, user.id, b.clientId);
       if (messages.length) {
         const message = messages[0];
-        if (messages.length !== 1 || message.kind !== 'ai_note' || message.deleted || message.meta?.completedTaskId !== taskId) {
+        if (messages.length !== 1 || !['ai_note', 'chat'].includes(message.kind) || message.deleted || message.meta?.completedTaskId !== taskId) {
           throw new HttpError(409, 'post_unavailable', 'errors.post_unavailable_3');
         }
         return { messages, repeated: true };
@@ -8308,8 +8315,10 @@ export function createRoomServer({
       const changed = q.updateTask.run(taskBody, taskKeyVersion, 'done', null, task.sort, t, t, task.stage_seq, user.id, user.id, taskId, b.task.expectedRevision);
       if (changed.changes !== 1) throw new HttpError(409, 'task_changed', 'errors.task_changed', { revision: task.revision });
       // 일반 메시지와 같은 용량·빈도·멘션 규칙을 적용하고 두 변경이 커밋된 뒤 알립니다.
+      // 결과 글은 봇 글(ai_note)이에요. 봇이 다시 쓰지 않은 결과(봇 꺼짐·전달 항목 없음·빠짐)는 담당자가 확인한 뒤 자기 이름으로 올려요(asAi:false → chat).
+      const byAi = b.message?.asAi !== false;
       const out = postMessage(roomId, user, {
-        kind: 'ai_note', asAi: true, meta: { shared: true }, clientId: b.clientId,
+        kind: byAi ? 'ai_note' : 'chat', asAi: byAi, meta: { shared: true, ...(b.message?.relay !== undefined ? { relay: b.message.relay } : {}) }, clientId: b.clientId,
         body: b.message?.body, keyVersion: b.message?.keyVersion, mentions: b.message?.mentions,
       }, taskId);
       tasksChanged(roomId);
@@ -8339,8 +8348,8 @@ export function createRoomServer({
         requireOpenQuestion(roomId, question.existingId, targetId, user.id);
         questionId = question.existingId;
       } else {
-        const posted = postMessage(roomId, user, {kind:'question', asAi:true, targetUserId:targetId,
-          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions});
+        const posted = postMessage(roomId, user, {kind:'question', asAi:question.asAi !== false, targetUserId:targetId,
+          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
         questionId = posted.messages[0].id;
       }
       const taskBody = sealedValue(b.task.body, SEALED_TASK_MAX);

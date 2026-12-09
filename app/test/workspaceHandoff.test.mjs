@@ -330,7 +330,8 @@ test('[채팅에 공유]: 비밀값이면 공유하지 않고, 카드의 답글�
     await assert.rejects(m.orch.postHandoffResult(1, ai.id, '   '), /비어 있어요/);
     const r = await m.orch.postHandoffResult(1, ai.id, '로그인 토큰 만료를 고쳤어요.');
     const posted = server.messages.find((x) => x.id === r.posted);
-    assert.deepEqual([posted.authorIsAi, posted.meta.replyTo, posted.meta.botHandoffOf, posted.body], [true, card.id, card.id, '로그인 토큰 만료를 고쳤어요.']);
+    // 담당자가 고친 글이라 봇이 다시 쓰지 않고 담당자 이름으로 올라가요(에이전트 → 봇 → 채널, 고친 사람의 말이 이김)
+    assert.deepEqual([posted.authorIsAi, posted.meta.replyTo, posted.meta.botHandoffOf, posted.body, posted.meta.relay], [false, card.id, card.id, '로그인 토큰 만료를 고쳤어요.', undefined]);
     assert.deepEqual([cardOf(server, card.id).meta.botHandoff.state, cardOf(server, card.id).meta.botHandoff.result], ['done', r.posted]);
     await assert.rejects(m.orch.postHandoffResult(1, ai.id, '또'), (e) => e.code === 'handoff_done', '한 번만');
     assert.equal(m.log().find((e) => e.id === ai.id).handoff.posted, r.posted);
