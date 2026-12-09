@@ -9,6 +9,7 @@
 //   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, available?, login?, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
 //   remote.solo.list()/history(key, cursor)/read(key)/start(ai, folder)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
+//   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
 //   remote.approvals.list()/respond(id, answer, expectedMacSid)
 //   remote.ask.status()/start({ question, spaceId, turns, context })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
@@ -99,6 +100,12 @@ export class RemoteAi extends Emitter {
       stop: (roomId) => this.request('room.stop', { roomId }),
       watch: (roomId) => this.request('room.watch', { roomId }),
       unwatch: (roomId) => this.request('unwatch', { scope: roomScope(roomId) }),
+    };
+    // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
+    const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
+    this.review = {
+      list: (scope, req) => this.request('review.list', { ...reviewArgs(scope), ...req }),
+      diff: (scope, req) => this.request('review.diff', { ...reviewArgs(scope), ...req }),
     };
     // 작업 공간(3a): 보기·[작업 공간 열기](carry: 옛 기록 이어 가기). 닫기는 Mac 에서만(지울 것을 Mac 에서 확인). 바뀌면 'ws' 이벤트.
     this.ws = {

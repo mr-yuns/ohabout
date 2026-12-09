@@ -16,16 +16,17 @@
 import { isChatPlatform, shortAiName } from './agentPlatforms.mjs';
 import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { changedFiles, entryParts, entryTook, nestParts, runCounts, runSummary, thinkingTitle, turnFold } from '../src/lib/aiParts.js';
-import { REMOTE_BODY_MAX, REMOTE_DIR, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
+import { REMOTE_BODY_MAX, REMOTE_DIR, REMOTE_PAGE_BYTES, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { roomKind, thisRoom } from '../core/roomTerms.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { askRequest } from './ipcGuard.mjs';
 import { ASK_TOOL_NAMES } from './askTools.mjs';
+import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find'];
+export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -162,7 +163,7 @@ const PARTS_TEXT = 160; // 일하는 중간에 나온 글은 첫머리만(답이
 const PARTS_ANSWER_TEXT = 2000;
 const PAGE_PARTS_BUDGET = 60000; // 기록 한 쪽에 싣는 조각의 바이트 수 상한(넘으면 새 줄부터 채우고 안 들어가는 줄은 조각을 빼고 한 줄 요약(note)만 남김)
 // 잠긴 body 는 JSON 바이트를 base64 로 늘린 글(4/3배)이라, 글자 수가 아니라 UTF-8 바이트로 셉니다(한글은 글자당 3바이트). 봉투·서명 몫으로 여유를 둡니다.
-export const PAGE_BYTES = Math.floor(REMOTE_BODY_MAX * 3 / 4) - 8192;
+export const PAGE_BYTES = REMOTE_PAGE_BYTES;
 const jsonBytes = (v) => Buffer.byteLength(JSON.stringify(v));
 
 function turnPart(p, { answerText }) {
@@ -572,6 +573,19 @@ export class RemoteAi {
         const end = a.cursor === undefined || a.cursor === null ? all.length : Math.max(0, Math.min(all.length, Number.isSafeInteger(a.cursor) ? a.cursor : Number(a.cursor) || 0));
         const start = Math.max(0, end - LOG_PAGE);
         return { entries: slimPage(all.slice(start, end)), cursor: start > 0 ? start : null };
+      }
+      // 변경 사항 보기(읽기만, remoteReview.mjs): 폴더·범위 판정은 Mac 화면의 ai:review*·solo:review* 와 같은 길(d.review). 스테이지·되돌리기 요청은 없어요.
+      case 'review.list':
+      case 'review.diff': {
+        if ((a.key === undefined) === (a.roomId === undefined)) throw refuse('bad_request', t('review.error.input'));
+        const scope = a.key !== undefined ? { key: soloKeyArg(a.key) } : { roomId: roomArg(a.roomId) };
+        const req = reviewRemoteInput(a);
+        if (op === 'review.list') {
+          if (req.scope === 'turn' && !req.turn) throw refuse('bad_request', t('review.error.input'));
+          return reviewRemoteList(await d.review('list', scope, req));
+        }
+        if (!req.path || (req.scope === 'turn' && !req.turn)) throw refuse('bad_request', t('review.error.input'));
+        return reviewRemoteDiff(await d.review('diff', scope, req, { max: REVIEW_REMOTE_DIFF_BYTES }));
       }
       case 'room.stop': return { stopped: !!(await d.roomStop(roomArg(a.roomId))) };
       case 'room.watch': return this.watchView(from, roomArg(a.roomId));

@@ -14,6 +14,8 @@ import { E2eeError, decryptText, encryptText, newKey, openKey, randomBytes, seal
 
 export const REMOTE_DIR = { toMac: 'p2m', toPhone: 'm2p' }; // 폰 → Mac, Mac → 폰
 export const REMOTE_BODY_MAX = 256 * 1024; // 서버가 받는 body 의 상한(글자 수)
+// 잠근 body 는 JSON 바이트를 base64 로 늘린 글(4/3배)이라 한 번에 실을 JSON 바이트는 3/4, 봉투·서명 몫으로 8KB 를 더 뺌(remoteAi 의 기록 쪽·remoteReview 의 변경 사항이 함께 씀)
+export const REMOTE_PAGE_BYTES = Math.floor(REMOTE_BODY_MAX * 3 / 4) - 8192;
 export const REMOTE_SKEW_MS = 5 * 60e3; // 보낸 시각과 받은 시각의 차이 허용 범위
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 const DIRS = new Set(Object.values(REMOTE_DIR));

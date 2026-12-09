@@ -954,6 +954,15 @@ export default {
     newWithName: 'New task with {name}',
     soloIntro: (p) => `${p.folder ? `Works in the '${p.folder}' folder on your Mac. ` : ''}When it wants to edit a file or run a command, an approval request comes to your phone.`,
   },
+  review: {
+    unconfirmed: 'Open this task\'s folder once on your Mac to confirm it, and you can review it here.',
+    turnGone: "Couldn't find this turn in the Mac's history.",
+    back: 'File list',
+    tapHint: 'Tap a line to leave a comment.',
+    readOnlyPhone: 'On your phone you can only read changes and send comments.',
+    tooLargePhone: 'This file is too large to show on your phone. Open it on your Mac.',
+    macOld: 'Update the Mac app to review changes from your phone.',
+  },
   reports: {
     reason: 'Reason',
     todayAt: 'Today {time}',
