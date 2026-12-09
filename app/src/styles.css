@@ -507,7 +507,8 @@ button.reply-elbow:hover, button.reply-elbow:focus-visible { color: var(--accent
 .msg-context-note { color: var(--sub); }
 .msg-edited { font-size: var(--fs-xs); color: var(--sub); }
 
-/* 내가 보낸 글(채널·DM 본문): 묶음째 오른쪽에 둡니다. 글자 정렬은 왼쪽 그대로이고, 내 아바타·이름 행 대신 보낸 시각을 글 왼쪽 아래에 둡니다.
+/* 내가 보낸 글(채널·DM 본문): 묶음째 오른쪽에 둡니다. 글자 정렬은 왼쪽 그대로이고, 다른 사람 글을 거울에 비춘 모양으로
+   묶음 첫 글에 이름 줄(시각 · 이름, 오른쪽 맞춤)과 내 아바타(오른쪽 칸 .msg-face)를 둡니다. 말풍선 바탕색(강조색 옅게)으로 내 글임이 그대로 보여요.
    본문만 말풍선으로 칠하고, 인용·파일·링크 카드·반응·답글 수는 말풍선 위아래에 오른쪽으로 맞춰 둡니다. */
 .msg.mine { display: flex; justify-content: flex-end; align-items: flex-end; column-gap: 8px; }
 .msg.mine > .msg-gutter { flex: none; padding: 0 0 4px; }
@@ -515,7 +516,8 @@ button.reply-elbow:hover, button.reply-elbow:focus-visible { color: var(--accent
 .msg.mine.stamp .msg-gutter-time { opacity: 1; } /* 같은 분에 이어 보낸 글은 맨 아래 글에만 시각을 늘 보이고(lib/roomItems.js markStamps, 이슈 #7), 나머지는 마우스를 올렸을 때만 */
 .msg.mine .msg-gutter .msg-pending-mark { width: auto; }
 .msg.mine > .msg-gutter:empty { display: none; }
-.msg.mine .mine-head { justify-content: flex-end; } /* 내 글 시각: 말풍선 위 오른쪽 */
+.msg.mine .mine-head { justify-content: flex-end; } /* 내 글 이름 줄: 말풍선 위 오른쪽(시각 · 이름) */
+.msg.mine > .msg-face { flex: none; align-self: flex-start; display: flex; justify-content: center; width: 32px; padding-top: 2px; } /* 이어진 글도 같은 폭을 비워 말풍선 오른쪽 끝이 맞아요 */
 .msg.mine .mine-line { display: flex; align-items: flex-end; justify-content: flex-end; column-gap: 8px; max-width: 100%; } /* 시각을 말풍선 바로 왼쪽에 붙입니다 */
 .msg.mine .mine-line > .msg-gutter-time, .msg.mine .mine-line > .msg-pending-mark { flex: none; padding-bottom: 4px; }
 .msg.mine .mine-line > .msg-clip { min-width: 0; }
@@ -1983,8 +1985,8 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 /* 대화 간격 줄이기(설정 › 알림 › 화면): 글 사이 여백과 아바타를 줄여 한 화면에 더 많은 대화를 보입니다 */
 .app.compact-chat .msg { padding-top: 5px; padding-bottom: 5px; }
 .app.compact-chat .msg.grouped { padding-top: 2px; }
-.app.compact-chat .msg-gutter .avatar { width: 26px; height: 26px; font-size: var(--fs-xs); }
-.app.compact-chat .msg-gutter .avatar.ai { font-size: 9px; }
+.app.compact-chat :is(.msg-gutter, .msg-face) .avatar { width: 26px; height: 26px; font-size: var(--fs-xs); }
+.app.compact-chat :is(.msg-gutter, .msg-face) .avatar.ai { font-size: 9px; }
 .app.compact-chat .msg-body { line-height: 1.5; }
 .bookmark-open:disabled { cursor: not-allowed; }
 

@@ -425,11 +425,21 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
       const inner = gone || replyBox || text || quotes || basis;
       const bubble = inner ? <div className={`mine-bubble${gone ? ' plain' : ''}`}>{gone ? null : replyBox}{gone || text}{gone ? null : basis}{gone ? null : quotes}</div> : null;
       const attached = pending ? pendingFiles : filesList;
+      // 묶음 첫 글: 다른 사람 글처럼 이름 줄(오른쪽 맞춤)과 내 아바타(글 오른쪽 칸)를 둬요(Mac .msg.mine 과 같은 거울 모양). 시각은 지금처럼 말풍선 옆.
+      // 이어진 글은 아바타 자리만 비워 말풍선 오른쪽 끝을 맞춰요.
+      const mineHead = solo ? (
+        <div className="msg-head mine-head">
+          {m.authorId && onProfile ? (
+            <button type="button" className="msg-author who-btn" aria-label={t('nav.people.viewProfileOf', { name: m.authorName })} onClick={() => onProfile(profilePerson)}>{authorOf(m, person, t)}</button>
+          ) : <span className="msg-author">{authorOf(m, person, t)}</span>}
+        </div>
+      ) : null;
       return (
         <article className={`msg mine${solo ? '' : ' cont'}${swipeOk ? ' swipeable' : ''}${fresh ? ' fresh' : ''}${pending ? ` pending ${pending}` : ''}`}
           id={m.id != null ? `m-${m.id}` : undefined} data-cid={m.cid} ref={swipeRef} {...(pending ? {} : press)}
           aria-label={pending === 'sending' ? t('mobile.message.sendingAria', { body: m.body || '' }) : undefined}>
           <div className="msg-main">
+            {mineHead}
             {menuButton}
             {bubble ? <div className="mine-line">{when}{bubble}</div> : null}
             {activityPreview?.kind && !gone ? <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} /> : null}
@@ -441,6 +451,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
             {reactions}
             {threadLink}
           </div>
+          <div className="msg-face" aria-hidden={onProfile ? undefined : 'true'}>{solo ? avatarNode : null}</div>
           {swipeOk ? <span className="swipe-reply" aria-hidden="true"><Icon.Reply size={18} /></span> : null}
         </article>
       );

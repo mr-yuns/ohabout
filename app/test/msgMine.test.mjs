@@ -13,7 +13,7 @@ test('내가 쓴 글(스레드 창 제외)에만 mine 을 붙이고, 내 봇이 
   assert.match(src, /className=\{`msg\$\{right \? ' mine' : ''\}/);
 });
 
-test('오른쪽 글은 아바타·이름 행 대신 시각을 두고, 들여 쓰지 않는 답장은 원문 카드를 글 위에 둡니다', () => {
+test('오른쪽 글의 왼쪽 칸은 보내는 중 시계만 두고, 들여 쓰지 않는 답장은 원문 카드를 글 위에 둡니다', () => {
   assert.match(src, /\{right \? \(bodyShown \? null : sideTime\)/);
   // 본문이 있으면 시각을 말풍선 바로 옆(mine-line)에 붙여, 답장 줄·링크 카드가 넓어도 시각이 말풍선에서 떨어지지 않습니다.
   assert.match(src, /aside=\{right && !editing \? sideTime : null\}/);
@@ -34,4 +34,17 @@ test('묶음은 오른쪽에 두되 글자는 왼쪽 정렬 그대로입니다',
   assert.match(css, /\.msg\.mine \{[^}]*justify-content:\s*flex-end/);
   assert.match(css, /\.msg\.mine > \.msg-main \{[^}]*max-width:[^}]*align-items:\s*flex-end/);
   assert.doesNotMatch(css, /\.msg\.mine[^{]*\{[^}]*text-align:\s*right/);
+});
+
+test('내 글 묶음 첫 글에도 다른 사람 글처럼 이름 줄과 내 아바타를 둡니다(오른쪽 거울 모양, 이어진 글은 아바타 자리만 비움)', () => {
+  // 이름 줄: 시각 · 이름(프로필 단추), 보내는 중이면 시각 없이 이름만
+  assert.match(src, /\{right && !grouped && \(\s*<div className="msg-head mine-head">\s*\{!pending && <span className="msg-time">/);
+  assert.match(src, /className="msg-name who-btn name"[^>]*onClick=\{\(\) => showProfile\(m, ctx\)\}>\{authorLabel\(m, members\)\}/);
+  // 아바타: 다른 사람 글과 같은 Avatar(올린 프로필 사진 포함), 묶음 첫 글에만
+  assert.match(src, /\{right && \(\s*<div className="msg-face">\s*\{!grouped && <button type="button" className="who-btn avatar-btn"[^\n]*<Avatar id=\{m\.authorId\} name=\{m\.authorName\} \/>/);
+  assert.match(css, /\.msg\.mine > \.msg-face \{[^}]*width: 32px/);
+  // 촘촘한 대화 모양에서도 왼쪽 아바타와 같은 크기
+  assert.match(css, /\.app\.compact-chat :is\(\.msg-gutter, \.msg-face\) \.avatar \{ width: 26px; height: 26px;/);
+  // 말풍선 바탕은 그대로(내 글임을 구분)
+  assert.match(css, /\.msg\.mine \.msg-clip \{[^}]*background: var\(--accent-soft\)/);
 });

@@ -1293,7 +1293,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         : <span className="reply-elbow" aria-hidden="true" />)}
       {swipe.current && <span className="swipe-reply" aria-hidden="true"><Icon.Reply size={16} /></span>}
       {picking && <PickBox state={pickMark} />}
-      {/* 오른쪽에 두는 내 글은 아바타 대신 보낸 시각(보내는 중이면 시계)을 글 왼쪽 아래에 둡니다. */}
+      {/* 오른쪽에 두는 내 글: 왼쪽 칸에는 본문 없는 글의 보내는 중 시계만 두고, 내 아바타는 글 오른쪽 칸(.msg-face)에 둡니다. */}
       <div className="msg-gutter">
         {right ? (bodyShown ? null : sideTime) : svcBot && !grouped ? (svcBot.photoV ? <SvcAvatar bot={svcBot} size={32} /> : <Avatar ai name={svcBot.name} />) : grouped ? (pending ? <span className="msg-pending-mark" title={t(PENDING_TITLE[pending])}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{gutterTime}</span>) : m.authorId
           // 아바타·이름을 누르면 그 사람의 프로필(키보드로는 이름 단추 하나로 엽니다)
@@ -1301,7 +1301,13 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
           : <Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} />}
       </div>
       <div className="msg-main">
-        {right && !grouped && !pending && <div className="msg-head mine-head"><span className="msg-time">{clock(m.createdAt)}</span></div>}
+        {/* 내 글 묶음의 첫 글: 다른 사람 글과 같은 묶음 규칙으로 이름 줄을 두되 오른쪽 맞춤(시각 · 이름, 이름이 아바타 쪽). 보내는 중이면 시각 대신 말풍선 옆 시계. */}
+        {right && !grouped && (
+          <div className="msg-head mine-head">
+            {!pending && <span className="msg-time">{clock(m.createdAt)}</span>}
+            <button type="button" className="msg-name who-btn name" title={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}>{authorLabel(m, members)}</button>
+          </div>
+        )}
         {!grouped && svcBot && (
           <div className="msg-head">
             <span className="msg-name">{svcBot.name}</span>
@@ -1411,6 +1417,12 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             </>
           )}
       </div>
+      {/* 내 아바타(다른 사람 글의 왼쪽 아바타와 같은 부품·사진): 묶음 첫 글에만, 이어진 글은 같은 폭을 비워 말풍선 오른쪽 끝을 맞춥니다. */}
+      {right && (
+        <div className="msg-face">
+          {!grouped && <button type="button" className="who-btn avatar-btn" tabIndex={-1} aria-label={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}><Avatar id={m.authorId} name={m.authorName} /></button>}
+        </div>
+      )}
       {!editing && !pending && !pick && (
         <div className="msg-actions" onClick={releaseMouseFocus}>
           {/* 자주 쓰는 동작(반응·댓글·선택·복사)만 아이콘으로, 나머지(공지·북마크·고치기·지우기)는 ⋯ 더보기 메뉴로 */}

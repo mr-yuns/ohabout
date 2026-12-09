@@ -71,12 +71,15 @@
 .room-screen .files { margin: 6px 0 2px; }
 
 /* 내 글: Mac .msg.mine 과 같은 오른쪽 말풍선. 바탕 --accent-soft, 모서리 16·16·6(오른쪽 아래만 작게)·16, 최대 폭 78%.
+   묶음 첫 글은 다른 사람 글을 거울에 비춘 모양: 이름 줄(오른쪽 맞춤) + 글 오른쪽 칸(.msg-face)의 내 아바타 36. 이어진 글은 아바타 자리만 비워요.
    보낸 시각(13 --sub)은 말풍선 바로 왼쪽 아래, 이어 보낸 글은 오른쪽 위 모서리도 작게 해 위 말풍선과 붙어 보이게.
    첨부·반응·답글 줄·보내기 실패 안내는 말풍선 아래 오른쪽 맞춤. 답장 원문은 말풍선 안 맨 위(누가 · 원문 한 줄 + 아래 가는 선).
    에이전트 대화의 내 말(mobile.css .ai-bubble)도 같은 바탕·모서리·폭이에요. */
-.room-screen .msg.mine { display: flex; flex-direction: column; align-items: flex-end; padding: 10px var(--gut) 2px; }
+.room-screen .msg.mine { display: flex; flex-direction: row; justify-content: flex-end; align-items: flex-start; column-gap: 10px; padding: 10px var(--gut) 2px; }
 .room-screen .msg.mine.cont { padding-top: 3px; }
-.room-screen .msg.mine > .msg-main { display: flex; flex-direction: column; align-items: flex-end; max-width: 78%; }
+.room-screen .msg.mine > .msg-main { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 78%; }
+.room-screen .msg.mine > .msg-face { flex: none; display: flex; justify-content: center; width: 36px; padding-top: 2px; }
+.room-screen .msg.mine .mine-head { justify-content: flex-end; }
 .room-screen .msg.mine > .msg-main > * { max-width: 100%; }
 .room-screen .mine-line { display: flex; align-items: flex-end; justify-content: flex-end; gap: 6px; min-width: 0; }
 .room-screen .mine-line > .msg-time, .room-screen .mine-line > .msg-pending-mark { flex: none; align-self: flex-end; padding-bottom: 3px; font-size: var(--fs-xs); }
