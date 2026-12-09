@@ -87,7 +87,7 @@ test('direction: member PUT v1 stores sealed body only', async () => {
   assert.ok(row.direction_at);
   assert.deepEqual(lines(room), [{ event: 'direction', state: 'proposed', rev: 1 }]);
   await wait();
-  const ev = sock.events.filter((e) => e.event === 'direction.changed');
+  const ev = sock.events.filter((e) => e.event === 'direction.updated');
   assert.equal(ev.length, 1);
   assert.equal(ev[0].data.room.directionRev, 1);
   // 이벤트에는 방향 필드와 답만 실립니다(방 전체가 아님). REST 응답은 방 전체를 그대로 돌려줌
@@ -176,7 +176,7 @@ test('answers: stale rev 409; unknown stage id or value 400; object without note
   assert.deepEqual(two.answers.map((x) => [x.userId, x.rev, x.rows, x.note, x.noteKey]), [[ID.design, 1, { [a.id]: 'agree', [b.id]: 'object' }, sealed('n'), keyOf(room.id)]]);
   assert.deepEqual(srv.db.prepare('SELECT user_id FROM direction_answers WHERE room_id = ?').all(room.id).map((r) => r.user_id), [ID.design]);
   await wait();
-  assert.equal(sock.events.filter((e) => e.event === 'direction.changed').length, 2); // 소켓을 연 뒤의 성공한 답 둘
+  assert.equal(sock.events.filter((e) => e.event === 'direction.updated').length, 2); // 소켓을 연 뒤의 성공한 답 둘
   assert.deepEqual((await snap(room.id, T.back)).directionAnswers.map((x) => x.userId), [ID.design]);
   // 이번 요청에 말이 없으면 change 는 안 됨(예전 말은 셈하지 않음)
   assert.equal((await answer(room, T.design, { rows: { [a.id]: 'change' } })).error.code, 'bad_direction');
@@ -228,25 +228,36 @@ test('answers: agreedNow writes one agreed line per rev from the rows the caller
   // 클라이언트가 agreedNow 를 보내도 서버가 직접 셈: back 의 change 가 남아 있어 줄 없음(예전에는 이때 줄이 남았음)
   assert.equal((await answer(room, T.plan, { rows: { [a.id]: 'agree' }, agreedNow: true })).status, 200);
   assert.deepEqual(agreed(), []);
-  // 다음 판: 응답할 사람(기획·디자인·백엔드) 모두가 agree 일 때만, 마지막 사람의 답에서 한 번
+  // 다음 판: 담당 역할이 없는 단계는 정할 사람이 잠긴 본문에만 있어, 반대·바꿈이 없고 동의가 있으면 보내는 앱의 agreedNow 를 따라 한 번
   await put(room, sealed('o'), T.plan, { baseRev: 1 });
   const agree2 = (t) => answer(room, t, { rev: 2, rows: { [a.id]: 'agree' }, agreedNow: true });
   assert.equal((await agree2(T.plan)).status, 200);
-  assert.equal((await agree2(T.design)).status, 200);
-  assert.deepEqual(agreed(), [], 'one member has not answered');
-  assert.equal((await agree2(T.back)).status, 200);
   assert.deepEqual(agreed(), [{ event: 'direction', state: 'agreed', rev: 2, agreed: 2 }]);
+  assert.equal((await agree2(T.design)).status, 200);
+  assert.equal((await agree2(T.back)).status, 200);
   assert.deepEqual(JSON.parse(srv.db.prepare('SELECT rows FROM direction_answers WHERE room_id = ? AND user_id = ? AND rev = 2').get(room.id, ID.plan).rows), { [a.id]: 'agree' });
   assert.equal((await answer(room, T.plan, { rev: 2, rows: all, agreedNow: true })).status, 200);
   assert.deepEqual(agreed().map((m) => m.rev), [2], 'once per rev');
-  // 힌트 없이는 줄 없음, 혼자 agree 해도 줄 없음
+  // 힌트 없이는 줄 없음, 동의 없는 답(빈 rows)도 줄 없음
   await put(room, sealed('p'), T.plan, { baseRev: 2 });
   for (const t of [T.plan, T.design, T.back]) await answer(room, t, { rev: 3, rows: { [b.id]: 'agree' } });
   assert.deepEqual(agreed().map((m) => m.rev), [2]);
   await put(room, sealed('q'), T.plan, { baseRev: 3 });
-  await answer(room, T.plan, { rev: 4, rows: { [b.id]: 'agree' }, agreedNow: true });
+  await answer(room, T.plan, { rev: 4, rows: {}, agreedNow: true });
   assert.deepEqual(agreed().map((m) => m.rev), [2]);
   assert.equal(JSON.stringify(lines(room)).includes('agree"'), false);
+});
+
+test('answers: a stage with assignees needs every assignee before the agreed line', async () => {
+  const room = await freeRoom('담당 단계 동의', [{ label: '디자인', roles: ['디자인'] }, { label: '개발', roles: ['기획', '백엔드'] }]);
+  await put(room, sealed('m'), T.plan);
+  const [, dev] = room.stages;
+  const agreed = () => lines(room).filter((m) => m.state === 'agreed');
+  // 개발 단계의 담당자는 기획·백엔드: 기획 혼자 동의하고 agreedNow 를 보내도 줄 없음
+  assert.equal((await answer(room, T.plan, { rows: { [dev.id]: 'agree' }, agreedNow: true })).status, 200);
+  assert.deepEqual(agreed(), []);
+  assert.equal((await answer(room, T.back, { rows: { [dev.id]: 'agree' }, agreedNow: true })).status, 200);
+  assert.deepEqual(agreed().map((m) => m.rev), [1]);
 });
 
 test('direction: a new PUT prunes answers older than the exported window', async () => {

@@ -200,7 +200,7 @@ test('two drafts race → the loser sees the posted version; the old draft canno
   // The PUT loses (409): the winner posted a moment before, and the event has not arrived yet.
   const send = server.broadcast.bind(server);
   let held = true;
-  server.broadcast = (event, data) => (held && event === 'direction.changed' ? null : send(event, data));
+  server.broadcast = (event, data) => (held && event === 'direction.updated' ? null : send(event, data));
   await kim.orch.flowDirectionPost(1, kd);
   const lost = await park.orch.flowDirectionPost(1, pd);
   assert.equal(lost.stale, true);

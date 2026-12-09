@@ -1555,7 +1555,7 @@ export class Content {
     if (Array.isArray(o.tasks)) o.tasks = o.tasks.map((t) => this.openTask(t));
     if (Array.isArray(o.passes)) o.passes = o.passes.map((x) => this.openPass(x));
     if (Array.isArray(o.directionAnswers)) o.directionAnswers = o.directionAnswers.map((x) => this.openDirectionAnswer(x, o.room?.id));
-    // PUT /direction and POST /direction/answers answer with { room, answers } (the same shape as the direction.changed event)
+    // PUT /direction and POST /direction/answers answer with { room, answers } (the same shape as the direction.updated event)
     if (Array.isArray(o.answers) && /^\/api\/rooms\/\d+\/direction(\/|$)/.test(p)) o.answers = o.answers.map((x) => this.openDirectionAnswer(x, o.room?.id));
     if (Array.isArray(o.decisions)) o.decisions = o.decisions.map((d) => this.openDecision(d));
     if (o.decision && typeof o.decision === 'object') o.decision = this.openDecision(o.decision);
@@ -1627,7 +1627,7 @@ export class Content {
     if (msg.event === 'tasks.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((t) => this.openTask(t)) };
     if (msg.event === 'passes.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((x) => this.openPass(x)) };
     if (msg.event === 'room.changed') return { ...msg, data: this.openRoom(msg.data) };
-    if (msg.event === 'direction.changed' && msg.data.room) {
+    if (msg.event === 'direction.updated' && msg.data.room) {
       const room = this.openRoom(msg.data.room);
       return { ...msg, data: { ...msg.data, room, answers: Array.isArray(msg.data.answers) ? msg.data.answers.map((x) => this.openDirectionAnswer(x, room.id)) : [] } };
     }

@@ -239,7 +239,7 @@ export class FakeServer {
   }
   directionChanged() {
     const out = { room: copy(this.room), answers: this.directionAnswersOut() };
-    this.broadcast('direction.changed', out);
+    this.broadcast('direction.updated', out);
     return copy(out);
   }
   directionStale() {

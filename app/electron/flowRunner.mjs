@@ -524,7 +524,7 @@ export class FlowRunner {
     return { prev, next };
   }
 
-  /** direction.changed (event) or a PUT/answers response: { room, answers }. */
+  /** direction.updated (event) or a PUT/answers response: { room, answers }. */
   directionChanged(roomId, data, { event = false } = {}) {
     if (!data?.room) return;
     const seen = this.rememberDirection(roomId, data.room, null, Array.isArray(data.answers) ? data.answers : []);
@@ -1539,7 +1539,7 @@ export class FlowRunner {
   }
 
   onEvent(roomId, event, m) {
-    if (event === 'direction.changed') return this.directionChanged(roomId, m, { event: true }); // never re-runs the brief or bumps anything
+    if (event === 'direction.updated') return this.directionChanged(roomId, m, { event: true }); // never re-runs the brief or bumps anything
     if (event === 'room.changed' || event === 'member.changed') this.plain.delete(roomId);
     if (event === 'room.changed' || event === 'tasks.changed' || event === 'passes.changed') return this.schedule(roomId);
     if (event === 'member.changed') {

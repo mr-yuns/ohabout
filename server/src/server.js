@@ -3611,8 +3611,10 @@ export function createRoomServer({
     for (const [stageId, by] of answered) {
       const at = stages.findIndex((s) => s.id === stageId);
       if (at < 0) continue;
-      const need = stageResponders(stages[at], members, at === stages.length - 1);
-      if (!need.length) continue;
+      const last = at === stages.length - 1;
+      // 앱의 rowNeed 와 같은 규칙: 담당자가 있는 단계만 담당자 모두의 동의를 봅니다. 담당이 없는 단계의 정할 사람은 잠긴 방향 본문에만 있어,
+      // 서버는 그 단계에 반대·바꿈이 없고 누군가 동의했는지만 봅니다(누가 정하는지는 보내는 앱의 agreedNow 가 압니다).
+      const need = stageMode(stages[at], members, last) === 'assigned' ? stageResponders(stages[at], members, last) : [];
       if (!need.every((id) => by.has(id))) return false;
       named += 1;
     }
@@ -3623,8 +3625,9 @@ export function createRoomServer({
     const answers = directionAnswersOut(roomId);
     const out = roomOut(room);
     // 이벤트에는 방향 필드와 답만 싣습니다(방 전체를 다시 보내지 않음). 앱은 받은 필드만 기존 방 상태에 합칩니다.
+    // 이름이 예전 direction.changed(방 전체를 실음)와 다른 것은, 옛 앱이 일부 필드만 든 방 객체로 방 상태를 통째로 바꾸지 않게 하려는 거예요.
     const { direction, directionKey, directionRev, directionBy, directionAt } = out;
-    broadcastRoom(roomId, 'direction.changed', { room: { id: roomId, direction, directionKey, directionRev, directionBy, directionAt }, answers });
+    broadcastRoom(roomId, 'direction.updated', { room: { id: roomId, direction, directionKey, directionRev, directionBy, directionAt }, answers });
     return { room: out, answers };
   }
   function passesOut(roomId) {
