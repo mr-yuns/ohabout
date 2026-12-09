@@ -15,6 +15,8 @@ import { roomFiles } from '../lib/fileSource.js';
 import RoomMenu from './RoomMenu.jsx';
 import { canArchiveRoom } from '../lib/roomExit.js';
 import Composer from './Composer.jsx';
+import TypingLine from './TypingLine.jsx';
+import { typingNames } from '../lib/typing.js';
 import { lockedText } from '../lib/locked.js';
 import { buildItems, emptyRoomText, firstWindow, hiddenHistory, quotable, replyTargetId } from '../lib/roomItems.js';
 import { keyWaitText } from '../lib/keyWait.js';
@@ -536,7 +538,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   useLayoutEffect(() => {
     const el = thread.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [progress, typing, aiOn, infoOn]);
+  }, [progress, aiOn, infoOn]); // 입력 중 표시는 목록 밖(입력칸 위)이라 목록 높이를 바꾸지 않아 여기서 따라 내리지 않아요.
 
   // 내가 방금 보낸 글이 보내는 중으로 붙으면 맨 아래로 갑니다(위로 올려 읽던 중이어도, 보낸 글이 보이게).
   const pendingCount = shownPending.length;
@@ -792,9 +794,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 진행 중인 AI: 진행 문구를 받은 것과, 문구는 못 받았지만 조사 중으로 표시된 사람을 함께 보여 줍니다.
   const working = Object.entries(progress || {}).map(([id, p]) => ({ id: Number(id), ...p }));
   for (const m of members) if (m.aiStatus === 'busy' && !working.some((w) => w.id === m.userId)) working.push({ id: m.userId, name: m.name, label: '' });
-  // 입력 중 표시의 이름은 이벤트에 실린 글자가 아니라 방 구성원 목록(사용자 번호로 찾음)의 이름을 씁니다.
-  const typers = (typing || []).filter((t) => t.userId !== user.id && members.some((m) => m.userId === t.userId));
-  const typerNames = typers.map((t) => String(members.find((m) => m.userId === t.userId).name || '').normalize('NFC')).join(', ');
+  // 입력 중 표시의 이름은 이벤트에 실린 글자가 아니라 방 구성원 목록(사용자 번호로 찾음)의 이름을 씁니다(lib/typing.js).
+  const typers = typingNames(typing, members, user.id);
   // 작업 폴더는 작업 공간 에이전트의 것이라(R1) 봇이 아니라 에이전트 플랫폼(agentAi)과 그 준비로 알려요(lib/agentSettings.js folderBanner).
   // 폴더를 아직 고르지 않은 방은 묻지 않고, 고른 폴더가 사라졌거나 에이전트 플랫폼을 실행할 수 없을 때만 알립니다. 고치는 곳은 작업 공간 패널이에요.
   const folderNote = folderBanner({ me, room, local: local?.roomId === room.id ? local : null, agentAi });
@@ -899,13 +900,12 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
               {canPost && <BusyButton className="btn sm" busy={stoppingChain === chain} busyText={t('chat.room.stopping')} onClick={() => stopChain(chain)}>{t('bots.core.chainStop')}</BusyButton>}
             </div>
           ))}
-          {typers.length > 0 && (
-            <div className="live-line quiet"><span>{t('chat.room.typing', { names: typerNames, n: typers.length })}</span></div>
-          )}
         </div>
       </div>
 
       <div className="dock">
+        {/* 입력 중 표시: 목록 안이 아니라 입력칸 위에 떠 있는 자리라 생겼다 없어져도 목록이 움직이지 않아요(TypingLine.jsx). */}
+        <TypingLine names={typers} />
         {/* 찾기·알림에서 고른 예전 글을 불러오는 동안: 눌렀는데 아무 일도 없는 것처럼 보이지 않게 */}
         {seeking ? <div className="new-pill seek-pill" role="status"><i className="spin sm" aria-hidden="true" />{t('chat.room.loadingMessages')}</div>
           : (newBelow || snap.hasNewer) && <button className="new-pill" aria-label={t('chat.room.toLatestAria')} onClick={toBottom}>{t('chat.room.toLatest')}<Icon.Down size={12} /></button>}
