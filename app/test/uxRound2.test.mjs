@@ -41,9 +41,11 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   assert.ok(read('src/components/Room.jsx').includes("'{where} 봇이 쉬고 있어요.'"));
   assert.equal(createI18n('ko').t('chat.room.aiRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요.');
   assert.ok(read('electron/flow.mjs').includes('봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.'));
-  // 말씨 기준(docs/glossary.md): '고르다' → '선택'. 봇이 쉬는 채널의 안내는 도우미(needBot) 한 곳에서만 만들어요(실행마다 따로 적으면 이 수가 늘어요).
+  // 말씨 기준(docs/glossary.md): '고르다' → '선택'. 흐름의 생각하는 일은 작업 공간 에이전트가 해서 봇이 쉬어도 멈추지 않고(G6),
+  // 에이전트 플랫폼이 없을 때의 안내는 도우미(needAgent) 한 곳에서만 만들어요(실행마다 따로 적으면 이 수가 늘어요).
   const runner = read('electron/flowRunner.mjs');
-  assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 1);
+  assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 0);
+  assert.equal(runner.split('설정에서 작업 공간 기본 플랫폼을 선택해 주세요.').length - 1, 1);
   assert.ok(read('electron/orchestrator.mjs').split('작업 공간에서 확인해 주세요').length - 1 >= 3);
   // 방 메뉴의 항목 이름도 같은 말
   assert.match(read('src/components/RoomMenu.jsx'), />내 역할과 봇 플랫폼<\/MenuItem>/);

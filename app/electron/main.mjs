@@ -2977,6 +2977,12 @@ handle('room:aiChosen', (rawRoom) => {
   store.setRoom(roomId, { aiChosen: true });
   return roomLocal(roomId);
 });
+// 이 방에서 흐름에 작업 공간 에이전트로 참여하는지('on'|'off'): 봇 플랫폼을 ai 로 바꾼다고 보고 셈(orchestrator.agentAi, R2). saveMine 이 구성원 줄의 agent 칸으로 보내요.
+handle('room:agentOn', (rawRoom, rawAi) => {
+  const roomId = roomNo(rawRoom);
+  const ai = typeof rawAi === 'string' && CHAT_PLATFORM_IDS.includes(rawAi) ? rawAi : null;
+  return orchestrator.agentAi(roomId, ai) ? 'on' : 'off';
+});
 // 이 방에서 남의 질문·판정 요청에 내 AI를 바로 쓸지: true/false 는 이 방만의 값, 그 밖(null)은 설정의 기본값을 따릅니다.
 // 바뀌면 상대에게 보이는 상태를 다시 알립니다. 꺼짐에서 켜짐으로 바뀌었으면 켠 뒤에 온 질문만 맡게 기준을 다시 잡습니다
 // (autoAnswer.mjs: 다시 훑을 때 그 방의 마지막 글 번호를 기준으로 적음. 밀려 있던 질문은 카드의 [내 AI로 조사]로).

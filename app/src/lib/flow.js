@@ -49,7 +49,8 @@ export function stageState(stages, currentId, id) {
 /** 담당자 한 사람의 모양. online: 지금 앱을 켜고 있는 사람 번호의 Set(모르면 구성원의 aiStatus 로 판단). */
 export function assigneeInfo(member, { meId, online } = {}) {
   const me = member.userId === meId;
-  const usesAi = supportsAgentWork(member.ai);
+  // 흐름에 AI 로 참여하는지: 구성원 줄의 agent 칸('on'|'off'). 옛 앱이라 칸이 없으면 옛 규칙(봇 플랫폼)으로 봐요(서버 stageRoles.agentOn 과 같음).
+  const usesAi = member.agent ? member.agent === 'on' : supportsAgentWork(member.ai);
   // 내 앱은 이 화면이 돌고 있으니 꺼져 있을 수 없습니다. AI 를 쓰지 않는 사람은 앱이 꺼져 있어도 손으로 일할 수 있어 "꺼짐"으로 보지 않습니다.
   const off = !me && !!usesAi && (online instanceof Set ? !online.has(member.userId) : member.aiStatus === 'offline');
   const notReady = !me && usesAi && !off && member.aiStatus === 'offline' ? (member.aiWhy || t('flow.judge.botNotReady')) : '';

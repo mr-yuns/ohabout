@@ -473,7 +473,7 @@ test('orchestrator source: runAi and runAsk give every runner the room and the f
     assert.ok(orch.includes(r), r);
   }
   const flow = readFileSync(new URL('../electron/flowRunner.mjs', import.meta.url), 'utf8');
-  assert.match(flow, /o\.runAsk\(snap\.me\.ai, \{ roomId, purpose: 'redo', prompt: reviseRowPrompt/);
+  assert.match(flow, /o\.runAsk\(ai, \{ roomId, purpose: 'redo', aiOptions: this\.planOptions\(roomId, ai\), prompt: reviseRowPrompt/); // the workspace agent redoes the row
   assert.match(flow, /mode: 'question', brief: true, planning: true, noSession: true, snap, signal, purpose: 'review',/, 'the re-review run is tapped as review');
 });
 

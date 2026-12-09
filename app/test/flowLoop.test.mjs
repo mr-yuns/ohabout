@@ -345,8 +345,8 @@ test('AI 준비 안 됨: 폴더가 없으면 돌지 않고, 준비되면(다시 
   none.setGuide(`${GUIDE} 고침`);
   await settle(off);
   assert.equal(off.calls.length, 0);
-  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
-  await assert.rejects(off.orch.flowPlan(1), /봇이 쉬고 있어요/);
+  // 봇도 작업 공간 플랫폼도 없으면 작업 공간 플랫폼이 없다고 알려요(봇이 쉬는 것만으로는 흐름이 멈추지 않음, G6)
+  await assert.rejects(off.orch.flowPlan(1), /작업 공간 플랫폼이 없어요/);
 });
 
 test('앱을 다시 켠 뒤: 확인 대기 중인 제안이 남아 있고, 꺼져 있는 동안 온 답으로 이어 하고, 하다가 끊긴 일은 다시 함', async () => {

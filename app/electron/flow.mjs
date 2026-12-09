@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { CONTEXT_CHARS, deciderText, directionRowText, directionStateLabel, fence, oneLineName, escapeData, summaryLine, workTurnRules } from './prompts.mjs';
 import { ROW_QUOTES_MAX, ROW_TEXT_MAX, directionStatus } from './direction.mjs';
 import { myStyleLines } from './myStyleFlow.mjs';
-import { advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
+import { advanceState, advanceTurn, agentOn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
 import { getLocale, koT, t } from '../core/i18n/index.mjs';
@@ -696,7 +696,8 @@ export function splitMates(snap, meId, { forAi = false } = {}) {
   const members = snap.members || [];
   const g = claimOf({ stage: cur.stage, members, tasks: snap.tasks, stageSeq: snap.room.stageSeq, userId: meId, last: !cur.next });
   if (!g || (g.claimer != null && g.claimer !== meId)) return [];
-  return members.filter((m) => m && !m.disabled && m.userId !== meId && g.ids.includes(m.userId) && !oldApp(m) && (!forAi || (!!m.ai && m.ai !== 'none')));
+  // forAi: 흐름에 AI 로 참여하는 사람만(구성원 줄의 agent 칸, 없으면 옛 규칙 ai !== 'none', stageRoles.agentOn)
+  return members.filter((m) => m && !m.disabled && m.userId !== meId && g.ids.includes(m.userId) && !oldApp(m) && (!forAi || agentOn(m)));
 }
 
 /** 같은 역할 묶음에서 나와 함께 그 역할을 하는 구성원(나 제외, 담당과 상관없이). 판단 단계 담당자의 프롬프트에 씁니다. */

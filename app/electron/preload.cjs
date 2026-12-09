@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   setRoomReview: (roomId, on) => call('room:setReview', roomId, on),
   setExtraFolders: (roomId, folders) => call('room:setExtraFolders', roomId, folders),
   markAiChosen: (roomId) => call('room:aiChosen', roomId),
+  agentOn: (roomId, ai) => call('room:agentOn', roomId, ai),
   setRoomAutoAnswer: (roomId, value) => call('room:setAutoAnswer', roomId, value),
   applyDefaultFolder: (roomId) => call('room:applyDefaultFolder', roomId),
   wipeLocal: () => call('local:wipe'),
