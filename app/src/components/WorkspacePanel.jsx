@@ -570,7 +570,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       {/* ⋯ 메뉴는 이 대화의 내 AI에 꼭 필요한 것만 둡니다(쓸 수 없는 항목은 흐리게 두지 않고 숨김).
           터미널·외부 앱에서 이어 가기·주간 정리 초안처럼 드물게 쓰는 바로 가기는 뺐습니다. */}
       {menu && (
-        <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={248} label={t('workspace.panel.menu')}>
+        <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={296} className="ws-more-menu" label={t('workspace.panel.menu')}>
           {/* 보기 방식(간단히·보통·자세히, ⌃O): 에이전트 탭의 작업과 같은 이 Mac 의 한 값. 메뉴 맨 위(두 곳 같은 자리) */}
           {hasAi && <ViewMenuItems close={() => setMenu(null)} onToast={onToast} />}
           {hasAi && session?.has && (
@@ -584,13 +584,14 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 에이전트 화면에서 혼자 쓰던 대화를 이 대화의 내 AI 로 이어 쓰기(혼자 하던 일을 바로 협업으로) */}
           {hasAi && !room.archived && <MenuItem icon={<Icon.Chat size={16} />} disabled={!!switchBlock} title={switchBlock || undefined} onClick={() => { setMenu(null); setAdopting(true); }}>{t('workspace.panel.adopt')}</MenuItem>}
           {hasAi && canExport && <MenuItem icon={<Icon.Download size={16} />} title={t('workspace.panel.exportTip')} onClick={exportChat}>{t('workspace.panel.export')}</MenuItem>}
-          {/* 작업 공간 설정: 추가 폴더(작업 폴더를 고른 뒤)·받은 질문 자동 조사·공유하기 전에 내가 확인. 고른 값은 메뉴를 닫지 않고 체크로 보여요. */}
+          {/* 작업 공간 설정: 추가 폴더(작업 폴더를 고른 뒤)·받은 질문 자동 조사·공유하기 전에 내가 확인. 고른 값은 메뉴를 닫지 않고 체크로 보여요.
+              줄마다 아이콘을 두어 글자가 위아래 줄과 같은 세로선에 와요. */}
           {hasAi && !room.archived && local?.roomId === room.id && (
             <>
               <hr />
               {local.folder && <MenuItem icon={<Icon.Folder size={16} />} hint={local.extraFolders?.length ? String(local.extraFolders.length) : undefined} onClick={() => { setMenu(null); setExtrasOpen(true); }}>{t('workspace.panel.extraFolders')}</MenuItem>}
-              <MenuItem checked={!!local.autoAnswerOn} hint={autoOwn ? t('workspace.panel.autoOwn', { kind: roomKind(room) }) : undefined} onClick={toggleAuto}>{t('workspace.panel.autoResearch')}</MenuItem>
-              <MenuItem checked={!!local.reviewBeforeShare} onClick={toggleReview}>{t('workspace.panel.reviewFirst', { kind: roomKind(room) })}</MenuItem>
+              <MenuItem icon={<Icon.Search size={16} />} checked={!!local.autoAnswerOn} hint={autoOwn ? t('workspace.panel.autoOwn', { kind: roomKind(room) }) : undefined} onClick={toggleAuto}>{t('workspace.panel.autoResearch')}</MenuItem>
+              <MenuItem icon={<Icon.Eye size={16} />} checked={!!local.reviewBeforeShare} onClick={toggleReview}>{t('workspace.panel.reviewFirst', { kind: roomKind(room) })}</MenuItem>
             </>
           )}
           {/* 내 봇의 이 대화 기억: 봇 호출에 들어가는 결정·진행·사실. 내 모든 Mac·iPhone 에서 같아요. */}

@@ -6,6 +6,8 @@ import { FolderPath, useFolderPick } from './FolderPick.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { fileSize } from '../lib/format.js';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
+import AgentIcon from './AgentIcon.jsx';
+import { agentIconOf } from '../lib/agentCatalog.js';
 import { pathParts } from '../lib/pathParts.js';
 import { useT } from '../lib/i18n.jsx';
 import { headNotes, openButtons, openHint, openedText, wsText } from '../../core/workspaceText.mjs';
@@ -42,7 +44,7 @@ export function WorkspaceHead({ ws, pick = null, dm = null, onFolder = null, fol
   const chips = [
     { key: 'folder', icon: <Icon.Folder size={12} />, text: folder.base || ws.folder, full: ws.folder, label: wsText(t).folderChip },
     ...(ws.mode === 'worktree' ? [{ key: 'branch', icon: <Icon.Split size={12} />, text: ws.branch, full: `${ws.branch}\n${wsText(t).branchHelp}`, label: wsText(t).branchChip }] : [{ key: 'direct', text: wsText(t).directChip, full: wsText(t).directHelp, label: wsText(t).directChip }]),
-    ...(ws.platform ? [{ key: 'platform', text: shortAiName(ws.platform) || ws.platform, full: shortAiName(ws.platform) || ws.platform, label: wsText(t).platformChip }] : []),
+    ...(ws.platform ? [{ key: 'platform', icon: <AgentIcon icon={agentIconOf(ws.platform)} label={shortAiName(ws.platform) || ws.platform} size={13} />, text: shortAiName(ws.platform) || ws.platform, full: shortAiName(ws.platform) || ws.platform, label: wsText(t).platformChip }] : []),
     { key: 'size', text: ws.sizing ? wsText(t).sizing : `${fileSize(ws.bytes || 0)}${ws.more ? '+' : ''}`, full: ws.sizing ? wsText(t).sizingHelp : wsText(t).sizeHelp, label: wsText(t).sizeChip },
   ];
   return (

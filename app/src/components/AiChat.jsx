@@ -18,6 +18,7 @@ import { gameName } from '../lib/gameNames.js';
 import { sessionHistoryFiles, logFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
 import { AgentFiles } from './AgentFiles.jsx';
+import { PlatformIcon } from './AgentIcon.jsx';
 import McpList, { useMcpRows } from './McpList.jsx';
 import { AttachButton, AttachChips, DropHint, MessageFiles, useAttach } from './Attach.jsx';
 import { sentenceLines } from '../lib/lines.js';
@@ -36,8 +37,8 @@ import { caretAtEdge, historyDir, historyMove, myPrompts, searchPrompts } from '
 import { useScrollFollow } from '../lib/scrollFollow.js';
 import { usageNotice, usageWarned } from '../../electron/usage.mjs';
 import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
-import { effortAt, effortIndex, effortName, effortUnknown } from '../lib/effort.js';
-import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
+import { effortAt, effortIndex, effortNowText, effortUnknown } from '../lib/effort.js';
+import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
 import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, ReviewOpen, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
@@ -220,7 +221,8 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   // ! 셸 모드로 내가 실행한 명령과 출력(다음 요청에 함께 보내는지, Codex 세션에 남았는지)
   if (e.type === 'shell') return <ShellEntry e={e} api={api} onToast={onToast} working={working} />;
   // 세션 구분 줄: 새 세션으로 시작했거나(직접·폴더 바꿈·이어 가던 세션 없음) 그 위의 대화는 이어지지 않아요.
-  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.wsSwitch ? switchLine({ name: shortAiName(e.wsSwitch.to), count: e.wsSwitch.count }, t) : e.text}</span><time>{clock(e.at)}</time></div>;
+  // 작업 공간 플랫폼을 바꾼 구분 줄은 바뀐 플랫폼의 아이콘을 글 앞에 둬요(머리줄 플랫폼 칩과 같은 아이콘).
+  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.wsSwitch && <PlatformIcon id={e.wsSwitch.to} label={shortAiName(e.wsSwitch.to)} size={13} />}{e.wsSwitch ? switchLine({ name: shortAiName(e.wsSwitch.to), count: e.wsSwitch.count }, t) : e.text}</span><time>{clock(e.at)}</time></div>;
   if (e.type === 'error') {
     // 멈추거나 실패해도 그때까지의 진행(생각·도구·고친 파일)은 같은 말풍선에 그대로 남습니다.
     const parts = entryParts(e);
@@ -427,7 +429,8 @@ export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = fa
 // inline: 입력칸 도구 줄 안에 모델·승인 방식 칩만 둡니다(첨부 · 모델 · 승인 방식 … middle … 컨텍스트 링). 사용 한도와 다시 확인은 링의 메뉴로,
 // 경고 구간 안내는 onNotice 로 넘겨 입력칸 위에 한 줄로 보입니다. inline 이 아니면(채널 만들기 창 등) 예전처럼 한 줄에 모두 둡니다.
 // modelOnly: 모델(추론 강도 등 모델 메뉴의 값) 칩만 그려요. 승인 방식·에이전트 모드 칩은 없어요(채널 봇 창: 봇은 늘 안전 실행이라 승인 방식을 고르지 않음).
-export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline = false, modelOnly = false, context = null, middle = null, onNotice, onToast, onSaving }) {
+// rows: 칩 대신 메뉴 줄 모양(내 봇 선택 창, AiSetup.jsx): 모델 한 줄, 추론 강도 한 줄. 값은 말줄임 없이 다 보이고, 누르면 같은 모델 메뉴가 줄 옆에 열려요.
+export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline = false, rows = false, modelOnly = false, context = null, middle = null, onNotice, onToast, onSaving }) {
   const { t } = useT();
   // ACP 에이전트(Kiro·Gemini 등): 모델·에이전트 설정(모드·생각 수준 등)은 에이전트가 세션을 열 때 알려 준 목록에서 고르고(info.state: live 열린 세션 · saved 마지막에 받은 목록 · none 아직 없음),
   // 승인 방식은 ohabout 정책(ACP_MODES)입니다. 모드 종류(category 'mode') 설정은 칩을 따로 두고, 그 밖의 설정은 모델 메뉴 아래에 둡니다.
@@ -645,7 +648,8 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
   const menus = (
     <>
       {menu && (
-        <Menu anchor={menu} up onClose={() => setMenu(null)} width={280} reflow={`${opts.model}|${Object.keys(choices).join()}`}>
+        // 줄 모양(rows)은 메뉴 안의 줄이라 위로 열면 그 메뉴를 덮어요: 줄 오른쪽 옆에(자리가 없으면 왼쪽 옆, 그래도 없으면 아래·위로) 열어요.
+        <Menu anchor={menu} {...(rows ? { side: 'right', beside: true } : { up: true })} onClose={() => setMenu(null)} width={280} reflow={`${opts.model}|${Object.keys(choices).join()}`}>
           <div className="mode-head"><span className="menu-label">{t('ai.chat.model')}</span></div>
           <div className="menu-scroll ai-opt-models">
             <MenuItem checked={!opts.model} onClick={() => { change('model', ''); setMenu(null); }}>{followLabel(agentName)}<span className="mi-sub">{t('ai.chat.defaultModel')}</span></MenuItem>
@@ -708,6 +712,26 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
       )}
     </>
   );
+  // 내 봇 선택 창의 줄 모양: 메뉴의 다른 줄(MenuItem)과 같은 높이·아이콘 자리. 이름은 왼쪽, 지금 값은 오른쪽에 다 보여요.
+  if (rows) {
+    const parts = info ? optionsParts(ai, opts, allModels) : null;
+    const effortSteps = (choices.effort || []).filter((c) => c.value !== '');
+    const modelValue = parts ? [parts.model, ...parts.extras].join(' · ') : t('ai.chat.modelCheckingShort');
+    const effortValue = effortNowText(effortSteps, opts.effort, current, t('ai.chat.default'));
+    const row = (key, icon, label, value) => (
+      <button key={key} type="button" role="menuitem" className="menu-item ai-meter-row" ref={key === 'model' ? modelBtn : undefined} aria-haspopup="menu" disabled={!info}
+        aria-label={`${label}: ${value}`} onClick={(e) => setMenu(e.currentTarget)}>
+        <span className="mi-icon">{icon}</span><span className="mi-label">{label}</span><span className="mi-hint ai-meter-value">{value}</span><Icon.Right size={12} className="ai-meter-more" />
+      </button>
+    );
+    return (
+      <div className="ai-meter-rows">
+        {row('model', <Icon.Layers size={15} />, t('ai.chat.model'), modelValue)}
+        {info && effortSteps.length > 0 && row('effort', <Icon.Bulb size={15} />, OPTION_LABEL.effort, effortValue)}
+        {menus}
+      </div>
+    );
+  }
   // 입력칸 도구 줄(Orca와 같은 차례): [첨부] · 모델 · 승인 방식 … (안내) … 컨텍스트 링 · [보내기]. 칩은 줄이 모자라면 줄바꿈 대신 말줄임합니다.
   if (inline) return (
     <>
@@ -760,7 +784,7 @@ function AiInfoPanel({ kind, ai, api, entries, onClose, onReview, onMcpChanged, 
       <div className="ai-info-head"><b>{PANEL_TITLE[kind]}</b><span className="grow" /><IconButton label={t('common.close')} onClick={onClose}><Icon.Close size={16} /></IconButton></div>
       {kind === 'status' && (
         <dl className="ai-info-list">
-          <dt>{t('ai.chat.platform')}</dt><dd>{aiLabelOf(ai)}</dd>
+          <dt>{t('ai.chat.platform')}</dt><dd className="ai-info-platform"><PlatformIcon id={ai} label={aiLabelOf(ai)} size={13} />{aiLabelOf(ai)}</dd>
           <dt>{t('ai.chat.model')}</dt><dd>{info ? optionsSummary(ai, info.options || {}, info.models || []) : t('ai.chat.checking')}</dd>
           <dt>{t('ai.chat.mode')}</dt><dd>{info ? modeLabel(ai, info.options || {}, info.userMode) : t('ai.chat.checking')}</dd>
           <dt>{t('session.info.section.context')}</dt><dd>{u?.window ? `${usagePercent(u)}% · ${t('session.info.tokens', { used: number(u.used), window: number(u.window) })}` : usageLabel(u) || t('ai.chat.unknown')}</dd>
@@ -867,18 +891,17 @@ function SidePanel({ api, ai, first = '', onClose, onToast }) {
 function EffortBar({ steps, value, modelDefault, onChange }) {
   const { t } = useT();
   const isDefault = !value;
-  const name = effortName(steps, value, modelDefault);
   const idx = effortIndex(steps, value, modelDefault);
   const unknown = effortUnknown(steps, value, modelDefault);
   return (
     <div className="ai-opt-row">
       <div className="effort-head">
         <span className="menu-label">{OPTION_LABEL.effort}</span>
-        <span className="effort-now">{isDefault ? `${t('ai.chat.default')}${name ? ` · ${name}` : ''}` : name}</span>
+        <span className="effort-now">{effortNowText(steps, value, modelDefault, t('ai.chat.default'))}</span>
         <button type="button" className="effort-reset" disabled={isDefault} onClick={() => onChange('')}>{t('ai.chat.toDefault')}</button>
       </div>
       <div className={`effort-slider${isDefault ? ' is-default' : ''}${unknown ? ' no-thumb' : ''}`} style={{ '--fill': !unknown && steps.length > 1 ? idx / (steps.length - 1) : 0 }}>
-        <input type="range" min={0} max={steps.length - 1} step={1} value={idx} aria-label={OPTION_LABEL.effort} aria-valuetext={name || t('ai.chat.default')} onChange={(e) => onChange(effortAt(steps, e.target.value), true)}
+        <input type="range" min={0} max={steps.length - 1} step={1} value={idx} aria-label={OPTION_LABEL.effort} aria-valuetext={effortNowText(steps, value, modelDefault, t('ai.chat.default'))} onChange={(e) => onChange(effortAt(steps, e.target.value), true)}
           // 기본값일 때 손잡이가 놓인 자리(보이지 않는 맨 앞 포함)를 누르면 값이 바뀌지 않아 change 가 오지 않습니다. 누른 단계를 그대로 고릅니다.
           onPointerUp={(e) => isDefault && onChange(effortAt(steps, e.currentTarget.value))} />
         <div className="effort-ticks" aria-hidden="true">{steps.map((s) => <i key={s.value} />)}</div>

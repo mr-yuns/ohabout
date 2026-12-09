@@ -144,7 +144,7 @@ test('ContextRing 을 실제로 그림: 읽는 동안 aria-busy, 퍼센트·이�
   const dir = fs.mkdtempSync(path.join(path.dirname(new URL(import.meta.url).pathname), '.tmp-ring-'));
   try {
     const out = path.join(dir, 'chat.mjs');
-    await build({ entryPoints: [new URL('../src/components/AiChat.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', loader: { '.css': 'empty' }, logLevel: 'silent' });
+    await build({ entryPoints: [new URL('../src/components/AiChat.jsx', import.meta.url).pathname], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', loader: { '.css': 'empty', '.png': 'empty' }, logLevel: 'silent' });
     const { ContextRing } = await import(pathToFileURL(out).href);
     const React = (await import('react')).default;
     const { renderToStaticMarkup } = await import('react-dom/server');

@@ -785,9 +785,12 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .member-name { font-size: var(--fs-md); font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .member-sub { font-size: var(--fs-sm); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me-tag { font-size: var(--fs-xs); font-weight: 500; color: var(--sub); background: var(--chip); border-radius: var(--r-sm); padding: 0 5px; line-height: 16px; }
-/* AI 상태 글은 좁으면 줄어들며 줄임표가 붙습니다(이름이 먼저 보이게, 전체 글은 title). */
-.member-ai { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--sub); flex: 0 1 auto; min-width: 0; max-width: 45%; }
-.member-ai-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 봇 줄(봇 이름 · 플랫폼 · 상태)은 이름 아래 제 줄에 둡니다(아바타 32px + 간격 10px 만큼 들여서 이름과 같은 세로선).
+   예전에는 오른쪽 45% 칸에 넣어 좁은 옆 칸에서 플랫폼과 상태가 "· Claud…"로 잘렸어요. 길면 줄바꿈합니다. */
+.member-list li { flex-wrap: wrap; row-gap: 0; }
+.member-ai { order: 3; display: flex; align-items: center; gap: 6px; flex: 1 0 100%; min-width: 0; margin-top: -2px; padding-left: 42px; font-size: var(--fs-sm); color: var(--sub); }
+.member-ai-text { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.member-ai-plat { display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px; }
 
 .artifact-list li { display: flex; align-items: center; gap: 8px; padding: 7px 0; position: relative; }
 .artifact-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
@@ -2167,11 +2170,14 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .ai-setup .menu-label { color: var(--ink-2); font-weight: 500; }
 .ai-setup .ai-switch-note { color: var(--sub); font-weight: 400; }
 .ai-setup-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 6px; } /* [로그인]·[다시 확인]이 붙지 않게 */
-.ai-setup-block { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 2px 8px 6px; }
-.ai-setup-block .hint { font-size: var(--fs-sm); line-height: 1.45; }
-/* 봇 모델 칩(AiMeter inline modelOnly): 메뉴 너비 안에서 칩이 줄바꿈해요 */
-.ai-setup-meter .ai-meter { padding: 0; min-height: 0; flex-wrap: wrap; row-gap: 6px; }
-.ai-setup-meter .ai-meter .picker { max-width: 100%; }
+/* 봇 모델·추론 강도(AiMeter rows): 위 플랫폼 줄과 같은 메뉴 줄. 이름은 그대로, 지금 값은 오른쪽에 다 보이고 길면 줄바꿈해요(말줄임 없음).
+   예전 칩(.picker)은 입력칸용 max-width(%)가 줄어든 부모 폭에 걸려 "기…"로 잘렸어요. */
+.ai-meter-rows { display: flex; flex-direction: column; }
+.menu-item.ai-meter-row { gap: 9px; }
+.ai-meter-row .mi-label { flex: none; }
+.ai-meter-row .mi-hint.ai-meter-value { flex: 1 1 auto; min-width: 0; padding-block: 5px; text-align: right; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; color: var(--ink-2); }
+.ai-meter-row .ai-meter-more { flex: none; color: var(--muted); }
+.ai-meter-row[aria-expanded="true"] { background: var(--hover); }
 /* 작업 공간 ⋯ 메뉴의 추가 폴더 창(WorkspaceParts.jsx ExtraFoldersDialog) */
 .ws-extra { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .ws-extra .folder-extra-list { width: 100%; margin: 0; }
@@ -2193,6 +2199,7 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .ai-session-line { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--sub); }
 .ai-session-line::before, .ai-session-line::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .ai-session-line span { flex: none; max-width: 70%; text-align: center; }
+.ai-session-line span > .agent-icon { display: inline-flex; vertical-align: -2px; margin-right: 5px; }
 .ai-session-line time { flex: none; font-size: var(--fs-xs); }
 .ai-opt-row .mini-seg { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 8px 6px; }
 .ai-slash .slash-name { flex: none; max-width: 52%; overflow: hidden; text-overflow: ellipsis; }
@@ -2458,6 +2465,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .ai-info-list { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
 .ai-info-list dt { color: var(--sub); }
 .ai-info-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ai-info-list dd.ai-info-platform { display: flex; align-items: center; gap: 6px; }
 .ai-info-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ai-info-files li { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .ai-review { max-height: 220px; overflow-y: auto; }

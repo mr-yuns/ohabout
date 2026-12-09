@@ -148,14 +148,13 @@ export default function AiSetupMenu({ anchor, snap, prefs = null, features = nul
           <MenuItem icon={<AgentIcon icon="none" label={t('ai.setup.none')} size={15} />} checked={!usesAi} hint={usesAi ? t('ai.setup.byMe') : t('ai.setup.now')} disabled={saving || archived || (usesAi && !!busyReason)} onClick={() => pickAi('none')}>{t('ai.setup.none')}</MenuItem>
         </AiRows>
 
-        {/* 봇의 모델·추론 강도: 이 대화 봇 전용 칸(store.room.botOptions, Task 1). 작업 공간 모델 칩과 같은 목록(ai:info)이고, 승인 방식 칩은 없어요. */}
+        {/* 봇의 모델·추론 강도: 이 대화 봇 전용 칸(store.room.botOptions, Task 1). 작업 공간 모델 칩과 같은 목록(ai:info)이고, 승인 방식은 없어요.
+            위 플랫폼 줄과 같은 메뉴 줄 모양(AiMeter rows)이라 모델 이름·추론 강도가 줄어들지 않고 다 보여요. */}
         {usesAi && !archived && (
           <>
             <hr />
             <Head label={t('ai.setup.model')} />
-            <div className="ai-setup-block ai-setup-meter">
-              <AiMeter ai={ai} scope={{ roomId: room.id, use: 'bot' }} inline modelOnly key={`${room.id}:${ai}`} onToast={onToast} />
-            </div>
+            <AiMeter ai={ai} scope={{ roomId: room.id, use: 'bot' }} rows modelOnly key={`${room.id}:${ai}`} onToast={onToast} />
           </>
         )}
       </div>

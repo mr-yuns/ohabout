@@ -27,6 +27,7 @@ import { aiMentionStatus, aiMentionStatusLabel } from '../../electron/aiMentionT
 import { botNameOf, botOthersHere, botPlatformHere } from '../../core/botName.mjs';
 import { infoTitle, roomWord, thisRoom } from '../../core/roomTerms.mjs';
 import { chatAgents } from '../lib/agentCatalog.js';
+import { PlatformIcon } from './AgentIcon.jsx';
 import { saveMine } from '../lib/roomAi.js';
 import { rolePatch } from '../lib/agentSettings.js';
 import { ChipChoice } from '../dialogs/RoomDialogs.jsx';
@@ -95,9 +96,10 @@ function BotPlatformRow({ room, me, prefs, onToast }) {
   const defLabel = def === 'none' ? t('room.info.botRest') : chatAgents().find((a) => a.id === def)?.label || (def ? def : t('room.info.notSet'));
   const value = me.aiPinned === false && me.ai !== 'none' ? 'follow' : me.ai;
   const options = [
-    { value: 'follow', label: `${t('bots.core.followDefault')}(${defLabel})`, disabled: !def || def === 'none' },
-    ...chatAgents().filter((a) => check?.[a.id]?.connected || a.id === me.ai).map((a) => ({ value: a.id, label: a.label })),
-    { value: 'none', label: t('room.info.botRestHere', { where: thisRoom(room, '에서', t) }) }, // hangul-ok: phase 4.4 (josa arg of the core helper)
+    // 줄마다 플랫폼 아이콘(내 봇 칩 메뉴와 같은 것): 기본 따르기는 기본 플랫폼의 아이콘, 쉬기는 꺼짐 아이콘
+    { value: 'follow', label: t('room.info.followPlatform', { name: defLabel }), disabled: !def || def === 'none', icon: <PlatformIcon id={def && def !== 'none' ? def : 'none'} label={defLabel} /> },
+    ...chatAgents().filter((a) => check?.[a.id]?.connected || a.id === me.ai).map((a) => ({ value: a.id, label: a.label, icon: <PlatformIcon id={a.id} label={a.label} /> })),
+    { value: 'none', label: t('room.info.botRestHere', { where: thisRoom(room, '에서', t) }), icon: <PlatformIcon id="none" label={t('room.info.botRest')} /> }, // hangul-ok: phase 4.4 (josa arg of the core helper)
   ];
   const change = async (next) => {
     if (next === value) return;
@@ -336,7 +338,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
                     )}
                     {m.ai !== 'none' && !m.disabled && (
                       <span className="member-ai" title={t('room.info.aiTitle', { bot: botNameOf(m, t), call: aiMentionStatusLabel(m, user.id), research: AI_STATUS[m.aiStatus] || AI_STATUS.offline })}>
-                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · {aiLabelOf(m.ai) || m.ai} · {aiMentionStatusLabel(m, user.id)}</span>
+                        {aiMentionStatus(m) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={STATUS_TONE[aiMentionStatus(m)] || 'idle'} />}<span className="member-ai-text">{botNameOf(m, t)} · <span className="member-ai-plat"><PlatformIcon id={m.ai} label={aiLabelOf(m.ai) || m.ai} size={12} />{aiLabelOf(m.ai) || m.ai}</span> · {aiMentionStatusLabel(m, user.id)}</span>
                       </span>
                     )}
                   </li>

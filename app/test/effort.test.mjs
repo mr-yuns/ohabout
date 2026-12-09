@@ -47,3 +47,12 @@ test('#88 모델 목록: 같은 계열끼리 모으고 계열 안에서는 새 �
   assert.deepEqual(names(['Sonnet 5', 'Sonnet 5 (1M)']), ['Sonnet 5', 'Sonnet 5 (1M)']); // 버전이 같으면 받은 순서
   assert.deepEqual(sortModels(), []);
 });
+
+test('지금 추론 강도 글: 고른 이름, 기본값이면 "기본값 · 모델 기본"', async () => {
+  const { effortNowText } = await import('../src/lib/effort.js');
+  const steps = effortSteps(list);
+  assert.equal(effortNowText(steps, 'high', '', '기본값'), '높음');
+  assert.equal(effortNowText(steps, '', 'medium', '기본값'), '기본값 · 보통');
+  assert.equal(effortNowText(steps, '', '', 'Default'), 'Default'); // Claude 는 모델 기본 강도를 알려 주지 않음
+  assert.equal(effortNowText(steps, 'gone', '', '기본값'), 'gone'); // 목록에 없는 값도 빈칸으로 두지 않음
+});

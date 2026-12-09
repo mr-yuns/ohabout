@@ -252,6 +252,13 @@ test('모델 줄 요약은 짧게 한 줄', () => {
   assert.equal(optionsSummary('claude', { model: '', permission: 'plan' }, CLAUDE_MODELS), '기본 모델'); // 승인 방식은 옆 단추에 보임
 });
 
+test('모델 칸 조각: 내 봇 선택 창은 모델(+그 밖의 값)과 추론 강도를 줄마다 보여요', async () => {
+  const { optionsParts } = await import('../electron/aiOptions.mjs');
+  assert.deepEqual(optionsParts('claude', { model: 'opus', effort: 'high', speed: 'fast', thinking: 'off' }, CLAUDE_MODELS), { model: 'Opus 5.5', effort: '높음', extras: ['빠르게', '생각 없이'] });
+  assert.deepEqual(optionsParts('codex', { model: '', effort: '', summary: '', verbosity: 'low' }, CODEX_MODELS), { model: '기본 모델', effort: '', extras: ['답 짧게'] });
+  assert.deepEqual(optionsParts('kiro', { model: 'auto', effort: 'high' }, [{ id: 'auto', name: 'Auto' }]), { model: 'Auto', effort: '', extras: [] }); // ACP 는 모델 이름만
+});
+
 test('승인 방식: 실행부마다 그 도구의 모드와 이름, 기본값은 내 설정', () => {
   // Claude: Claude Code permissionMode 와 1:1, 모든 권한 건너뛰기도 있음(위험 표시, 고를 때 메인 확인 창)
   assert.deepEqual(CLAUDE_MODES.map((m) => [m.value, m.label, !!m.danger]), [['default', '매번 묻기', false], ['acceptEdits', '편집 자동 수락', false], ['auto', '자동', false], ['plan', '계획 모드', false], ['bypassPermissions', '모든 권한 건너뛰기', true]]);

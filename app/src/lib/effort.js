@@ -27,3 +27,11 @@ export function effortName(steps, value, modelDefault = '') {
 export function effortUnknown(steps, value, modelDefault = '') {
   return !value && !steps.some((s) => s.value === modelDefault);
 }
+
+// 지금 추론 강도 글(막대 머리·내 봇 선택 창의 추론 강도 줄): 고른 단계 이름, 기본값이면 "기본값 · 모델 기본 단계"(모르면 "기본값"만).
+// defaultWord: 보는 사람 언어의 "기본값"(t('ai.chat.default'))
+export function effortNowText(steps, value, modelDefault = '', defaultWord = '') {
+  const name = effortName(steps, value, modelDefault);
+  if (value) return name || value;
+  return name ? `${defaultWord} · ${name}` : defaultWord;
+}
