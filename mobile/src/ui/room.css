@@ -198,7 +198,7 @@
 .room-screen .status-line > .spin { flex: none; }
 .room-screen .status-line > .status-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-screen .status-line > .status-act { position: relative; z-index: 4; flex: none; min-height: 22px; padding: 0 .25rem; font-size: var(--fs-sm); }
-.room-screen .status-line > .status-act::after { content: ''; position: absolute; inset: -18px -8px -4px; } /* 줄은 22px 이지만 누르는 칸은 44pt(목록 쪽으로 넓혀요) */
+.room-screen .status-line > .status-act::after { content: ''; position: absolute; inset: 0 -14px -7px; } /* 누르는 칸은 옆과 아래(입력칸 위 여백 7px)로만 넓혀요. 위로 넓히면 목록 마지막 글의 작은 단추를 덮어요 */
 
 /* 판정 요청 카드(시안 m.room): 머리 줄 = 깃발 + 판정 요청 + 오른쪽 기한(바탕 없는 글), 당시 질문은 회색 상자, 기다림 줄은 시계 + 회색, 단추는 중립색 */
 .room-screen .msg-card.warn .kind-chip { padding: 0; margin-bottom: 6px; background: transparent; color: var(--accent-ink); font-size: var(--fs-sm); display: flex; width: auto; }

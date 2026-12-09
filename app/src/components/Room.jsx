@@ -16,7 +16,7 @@ import RoomMenu from './RoomMenu.jsx';
 import { canArchiveRoom } from '../lib/roomExit.js';
 import Composer from './Composer.jsx';
 import StatusLine from './StatusLine.jsx';
-import { liveBotCalls, typingNames } from '../lib/statusLine.js';
+import { chainStopBody, liveBotCalls, statusSummary, typingNames } from '../lib/statusLine.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
 import { botCallStateText } from '../../core/botName.mjs';
 import { lockedText } from '../lib/locked.js';
@@ -312,7 +312,7 @@ function followNewMessage(el, node) {
 }
 
 export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typing, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null }) {
-  const { t } = useT();
+  const { t, list } = useT();
   const { room, members, messages, me } = snap;
   const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
   // 공지(고정된 글): 보일 글 목록과 접어 둔 기록(방마다 localStorage). 접은 뒤에 새로 고정된 글이 있을 때만 다시 보입니다(최근 공지를 내리기만 해서는 펼치지 않음, lib/notice.js).
@@ -789,10 +789,10 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 봇끼리 주고받는 중인 줄기(사람 글에서 시작한 봇끼리 대화): 상태 줄에 "봇끼리 대화 중" 한 번, 대화 구성원 누구나 [멈추기]로 그 봇 호출들을 끝내요.
   const botChains = me ? activeChains(snap.messages) : [];
   const [stoppingChain, setStoppingChain] = useState(false);
-  // 상태 줄의 [멈추기] 하나로 지금 이어지는 봇끼리 대화 줄기를 모두 멈춰요(줄기마다 서버에 따로 알림).
+  // 상태 줄의 [멈추기] 하나로 지금 이어지는 봇끼리 대화 줄기를 모두 멈춰요(lib/statusLine.js chainStopBody: 한 요청·안내 줄 하나).
   const stopChains = async (chains) => {
     setStoppingChain(true);
-    try { for (const chain of chains) await window.room.api('POST', `/api/rooms/${room.id}/bot-chain/stop`, { chain }); } catch (e) { onToast?.(e.message || t('chat.room.chainStopFailed'), null, 'error'); } finally { setStoppingChain(false); }
+    try { await window.room.api('POST', `/api/rooms/${room.id}/bot-chain/stop`, chainStopBody(chains)); } catch (e) { onToast?.(e.message || t('chat.room.chainStopFailed'), null, 'error'); } finally { setStoppingChain(false); }
   };
 
   // 진행 중인 AI: 진행 문구를 받은 것과, 문구는 못 받았지만 조사 중으로 표시된 사람을 함께 보여 줍니다.
@@ -805,14 +805,24 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 봇 호출의 답(멘션)은 방에 진행을 알리지 않아요(private). 그래서 에이전트 진행의 주어는 늘 "내 에이전트"·"○○님의 에이전트"예요.
   // 봇 연결 대기(봇 주인이 꺼져 있음)는 오래 남는 안내라 지금처럼 글 아래 봇 줄(BotWaitRow)로 둬요.
   const liveCalls = liveBotCalls(snap.messages, (id) => members.find((x) => x.userId === id), (m) => !m || m.disabled || aiMentionStatus(m) === 'offline');
+  // say: 화면 읽기 프로그램에 알릴 글(StatusLine summary). 진행 문구·답변 대기/준비처럼 자주 바뀌는 부분은 빼고 어떤 일이 진행 중인지만 적어요.
+  const typingText = typers.length ? t('chat.room.typing', { names: typers }) : '';
   const statusItems = [
-    ...(typers.length ? [{ key: 'typing', text: t('chat.room.typing', { names: typers.join(', '), n: typers.length }) }] : []),
-    ...working.map((p) => ({ key: `ai-${p.id}`, busy: !p.review, review: !!p.review,
-      text: p.review ? (p.id === user.id ? t('chat.room.reviewMine') : t('chat.room.reviewOther', { name: p.name }))
-        : t('chat.room.agentWork', { agent: p.id === user.id ? t('chat.room.myAgent') : t('chat.room.agentOf', { name: p.name }), text: progressText(p.label || t('chat.room.researching')) }) })),
-    ...(botChains.length ? [{ key: 'chain', busy: true, text: t('bots.core.chainLive') }] : []),
-    ...liveCalls.map((c) => ({ key: `call-${c.id}`, busy: true,
-      text: t('chat.room.botCallLive', { bot: c.member ? aiMentionLabel(c.member) : t('chat.msg.bot'), state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === user.id }, t) }) })),
+    ...(typers.length ? [{ key: 'typing', text: typingText, say: typingText }] : []),
+    ...working.map((p) => {
+      const agent = p.id === user.id ? t('chat.room.myAgent') : t('chat.room.agentOf', { name: p.name });
+      const reviewText = p.id === user.id ? t('chat.room.reviewMine') : t('chat.room.reviewOther', { name: p.name });
+      return { key: `ai-${p.id}`, busy: !p.review, review: !!p.review,
+        text: p.review ? reviewText : t('chat.room.agentWork', { agent, text: progressText(p.label || t('chat.room.researching')) }),
+        say: p.review ? reviewText : t('chat.room.agentBusy', { agent }) };
+    }),
+    ...(botChains.length ? [{ key: 'chain', busy: true, text: t('bots.core.chainLive'), say: t('bots.core.chainLive') }] : []),
+    ...liveCalls.map((c) => {
+      const bot = c.member ? aiMentionLabel(c.member) : t('chat.msg.bot');
+      return { key: `call-${c.id}`, busy: true,
+        text: t('chat.room.botCallLive', { bot, state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === user.id }, t) }),
+        say: t('chat.room.botCallLive', { bot, state: t('chat.msg.waitingReply') }) };
+    }),
   ];
   // 작업 폴더는 작업 공간 에이전트의 것이라(R1) 봇이 아니라 에이전트 플랫폼(agentAi)과 그 준비로 알려요(lib/agentSettings.js folderBanner).
   // 폴더를 아직 고르지 않은 방은 묻지 않고, 고른 폴더가 사라졌거나 에이전트 플랫폼을 실행할 수 없을 때만 알립니다. 고치는 곳은 작업 공간 패널이에요.
@@ -909,7 +919,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
 
       <div className="dock">
         {/* 입력칸 위 상태 줄: 늘 같은 높이로 자리를 잡아 두고 글만 바꿔요(StatusLine.jsx). 봇끼리 대화는 줄 끝에 [멈추기]. */}
-        <StatusLine items={statusItems} actions={canPost && botChains.length > 0 && (
+        <StatusLine items={statusItems} summary={statusSummary(statusItems, list)} actions={canPost && botChains.length > 0 && (
           <BusyButton className="btn text sm status-act" busy={stoppingChain} busyText={t('chat.room.stopping')} onClick={() => stopChains(botChains)}>{t('bots.core.chainStop')}</BusyButton>
         )} />
         {/* 찾기·알림에서 고른 예전 글을 불러오는 동안: 눌렀는데 아무 일도 없는 것처럼 보이지 않게 */}

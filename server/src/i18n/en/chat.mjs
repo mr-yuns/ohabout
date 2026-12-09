@@ -146,8 +146,10 @@ export default {
     agentOf: "{name}'s agent",
     researching: 'Researching',
     agentWork: '{agent}: {text}',
+    // Status summary for screen readers (changes only when an activity starts or ends, not on each progress phrase)
+    agentBusy: '{agent} is working',
     stopping: 'Stopping',
-    typing: (p) => `${p.names} ${p.n > 1 ? 'are' : 'is'} typing…`,
+    typing: (p, h) => { const names = [].concat(p.names ?? []); return `${h.list(names)} ${h.plural(names.length, { one: 'is', other: 'are' })} typing…`; },
     // Bot call progress in the status line above the composer
     botCallLive: '{bot}: {state}',
     loadingMessages: 'Loading messages',

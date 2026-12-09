@@ -10,7 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { isLiveCall, liveBotCalls, statusText, typingNames } from '../src/lib/statusLine.js';
+import { chainStopBody, isLiveCall, liveBotCalls, statusSummary, statusText, typingNames } from '../src/lib/statusLine.js';
+import { createI18n } from '../core/i18n/index.mjs';
 
 const src = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const dir = fs.mkdtempSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '.tmp-room-status-line-'));
@@ -50,16 +51,48 @@ test('여럿이면 " · " 로 한 줄에 이어요', () => {
   assert.equal(statusText([]), '');
 });
 
+test('화면 읽기 프로그램 요약: 어떤 일이 진행 중인지만 i18n 목록으로 잇고, 진행 문구가 바뀌어도 그대로예요', () => {
+  const { t, list } = createI18n('ko');
+  const en = createI18n('en');
+  const a = [{ text: '내 에이전트가 파일을 읽고 있어요', say: '내 에이전트가 일하는 중' }, { text: '봇끼리 대화 중', say: '봇끼리 대화 중' }];
+  const b = [{ text: '내 에이전트가 테스트를 돌리고 있어요', say: '내 에이전트가 일하는 중' }, { text: '봇끼리 대화 중', say: '봇끼리 대화 중' }];
+  assert.notEqual(statusText(a), statusText(b));
+  assert.equal(statusSummary(a, list), statusSummary(b, list), '진행 문구만 바뀌면 요약은 그대로');
+  assert.equal(statusSummary(a, list), '내 에이전트가 일하는 중 및 봇끼리 대화 중');
+  assert.equal(statusSummary([{ say: 'x' }, { say: 'x' }, { text: 'y' }], list), 'x', '같은 글은 한 번, say 없는 항목은 빼요');
+  assert.equal(statusSummary([], list), '');
+  assert.equal(t('chat.room.agentBusy', { agent: t('chat.room.myAgent') }), '내 에이전트가 일하는 중');
+  assert.equal(en.t('chat.room.agentBusy', { agent: en.t('chat.room.agentOf', { name: 'Kim' }) }), "Kim's agent is working");
+  // 입력 중인 사람 목록은 i18n 목록 헬퍼로, 영어는 사람 수에 맞춰 is/are
+  assert.equal(t('chat.room.typing', { names: ['이동료'] }), '이동료 님이 입력하고 있어요');
+  assert.equal(t('chat.room.typing', { names: ['이동료', 'Kim', '박'] }), '이동료, Kim 및 박 님이 입력하고 있어요');
+  assert.equal(en.t('chat.room.typing', { names: ['Lee'] }), 'Lee is typing…');
+  assert.equal(en.t('chat.room.typing', { names: ['Lee', 'Kim'] }), 'Lee and Kim are typing…');
+});
+
+test('[멈추기] 한 번은 줄기들을 한 요청으로(옛 서버용 첫 줄기 chain 도 함께, 20줄기까지)', () => {
+  assert.deepEqual(chainStopBody([7, 3]), { chain: 7, chains: [7, 3] });
+  const many = Array.from({ length: 25 }, (_, i) => i + 1);
+  assert.equal(chainStopBody(many).chains.length, 20);
+  const mac = src('src/components/Room.jsx');
+  assert.match(mac, /await window\.room\.api\('POST', `\/api\/rooms\/\$\{room\.id\}\/bot-chain\/stop`, chainStopBody\(chains\)\);/);
+  assert.doesNotMatch(mac, /for \(const chain of chains\)/, '줄기마다 따로 보내지 않음');
+  const phone = fs.readFileSync(new URL('../../mobile/src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
+  assert.match(phone, /room\.api\('POST', `\/api\/rooms\/\$\{roomId\}\/bot-chain\/stop`, chainStopBody\(chains\)\)/);
+  assert.doesNotMatch(phone, /for \(const chain of chains\)/);
+});
+
 test('상태 줄은 비어 있을 때도 같은 상자로 그려 두고, 여럿이면 한 줄로 잇고 전체 글을 title 에 넣어요', async () => {
   const { default: StatusLine } = await load('../src/components/StatusLine.jsx', 'status-line');
   const render = (props) => renderToStaticMarkup(React.createElement(StatusLine, props));
-  assert.equal(render({ items: [] }), '<div class="status-line" role="status" aria-live="polite"></div>');
+  assert.equal(render({ items: [] }), '<div class="status-line" aria-live="off"></div><span class="sr-only" role="status"></span>');
   const joined = '이동료 님이 입력하고 있어요 · 나주인님의 봇 답변 준비 중';
-  const both = render({ items: [{ key: 'typing', text: '이동료 님이 입력하고 있어요' }, { key: 'call-8', busy: true, text: '나주인님의 봇 답변 준비 중' }] });
-  assert.ok(both.startsWith(`<div class="status-line" role="status" aria-live="polite" title="${joined}">`), both);
+  const both = render({ items: [{ key: 'typing', text: '이동료 님이 입력하고 있어요' }, { key: 'call-8', busy: true, text: '나주인님의 봇 답변 준비 중' }], summary: '요약' });
+  assert.ok(both.startsWith(`<div class="status-line" aria-live="off" title="${joined}">`), both);
   assert.ok(both.includes(`<span class="status-text">${joined}</span>`), both);
   assert.match(both, /class="spin sm accent"/, '진행 중이면 작은 스피너');
-  assert.equal((both.match(/role="status"/g) || []).length, 1, '줄은 하나');
+  assert.equal((both.match(/role="status"/g) || []).length, 1, '알림 자리는 숨은 요약 하나');
+  assert.ok(both.endsWith('<span class="sr-only" role="status">요약</span>'), '보이는 줄은 알리지 않고, 숨은 요약만 알려요');
   assert.match(render({ items: [{ key: 'ai-1', review: true, text: '확인을 기다려요' }] }), /class="dot accent"/, '사람이 확인하는 중이면 정지 점');
   const act = render({ items: [{ key: 'chain', busy: true, text: '봇끼리 대화 중' }], actions: React.createElement('button', { className: 'status-act' }, '멈추기') });
   assert.match(act, /<span class="status-text">봇끼리 대화 중<\/span><button class="status-act">멈추기<\/button>/, '줄 끝 [멈추기]');
@@ -73,7 +106,7 @@ test('Mac: 지나가는 상태 줄은 목록 안에 없고 입력칸 묶음(.doc
   assert.ok(listStart > 0 && dockStart > listStart);
   const list = room.slice(listStart, dockStart);
   assert.doesNotMatch(list, /live-line|chat\.room\.typing|typers|working\.map|botChains\.map|chainLive|StatusLine/, '목록 안에는 입력 중·진행 줄이 없음');
-  assert.match(room.slice(dockStart, dockStart + 400), /<StatusLine items=\{statusItems\}/, '입력칸 묶음 맨 앞');
+  assert.match(room.slice(dockStart, dockStart + 400), /<StatusLine items=\{statusItems\} summary=\{statusSummary\(statusItems, list\)\}/, '입력칸 묶음 맨 앞, 숨은 요약과 함께');
   for (const key of ['chat.room.typing', 'chat.room.agentWork', 'chat.room.reviewMine', 'bots.core.chainLive', 'chat.room.botCallLive']) assert.ok(room.includes(`'${key}'`), key);
   // 불러오는 동안의 입력칸 자리에도 같은 높이의 빈 상태 줄을 둬요(다 불러온 뒤 목록이 줄어들지 않게).
   assert.match(room, /<div className="dock"><div className="status-line" aria-hidden="true" \/><div className="skel-composer"/);
@@ -109,7 +142,12 @@ test('폰: 봇끼리 대화·봇 답변 대기/준비 중도 목록 안이 아�
   const slot = screen.indexOf('className="status-line"', listStart);
   assert.ok(listStart > 0 && slot > listStart && screen.indexOf('<Composer', listStart) > slot, '상태 줄은 목록 뒤, 입력칸 앞');
   assert.doesNotMatch(screen.slice(listStart, slot), /bot-chain-line|chainLive|activeChains\(/, '목록 안에는 봇끼리 대화 줄이 없음');
-  assert.match(screen, /<div className="status-line" role="status" aria-live="polite" title=\{statusLineText \|\| undefined\}>/);
+  assert.match(screen, /<div className="status-line" aria-live="off" title=\{statusLineText \|\| undefined\}>/);
+  assert.match(screen, /<span className="sr-only" role="status">\{statusSay\}<\/span>/, '화면 읽기 프로그램에는 숨은 요약만');
+  assert.match(screen, /const statusSay = statusSummary\(statusItems, list\);/);
+  // 지난 기록 창(hasNewer)에서도 모아요(글 아래 봇 줄은 늘 상태 줄에 맡김, Mac 과 같음)
+  assert.match(screen, /const chains = !threadId \? activeChains\(shown\) : \[\];/);
+  assert.match(screen, /const liveCalls = !threadId \? liveBotCalls\(shown,/);
   assert.match(screen, /<span className="status-text">\{statusLineText\}<\/span>/);
   assert.match(screen, /\{!threadId \? <div className="status-line" aria-hidden="true" \/> : null\}/, '불러오는 동안에도 같은 자리');
   const msg = fs.readFileSync(new URL('../../mobile/src/ui/Message.jsx', import.meta.url), 'utf8');
@@ -119,6 +157,9 @@ test('폰: 봇끼리 대화·봇 답변 대기/준비 중도 목록 안이 아�
   const rule = css.match(/\.room-screen \.status-line \{([^}]*)\}/);
   assert.ok(rule);
   assert.match(rule[1], /flex: none; height: 22px;/);
+  // [멈추기] 누르는 칸은 위(목록 쪽)로 넓히지 않아요(마지막 글의 작은 단추를 덮지 않게)
+  const hit = css.match(/\.room-screen \.status-line > \.status-act::after \{[^}]*inset: (-?\d+)(?:px)? /);
+  assert.ok(hit && Number(hit[1]) >= 0, '위로 넓히지 않음');
   assert.doesNotMatch(rule[1], /position: absolute/);
   assert.match(css, /\.room-screen \.status-line > \.status-text \{[^}]*text-overflow: ellipsis;/);
   assert.doesNotMatch(css, /bot-chain-line/);

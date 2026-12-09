@@ -152,8 +152,10 @@ export default {
     agentOf: '{name}님의 에이전트',
     researching: '조사하고 있어요',
     agentWork: '{agent}가 {text}',
+    // 화면 읽기 프로그램에 알리는 상태 요약(진행 문구 없이 일이 시작되고 끝날 때만 바뀌어요)
+    agentBusy: '{agent}가 일하는 중',
     stopping: '멈추는 중',
-    typing: '{names} 님이 입력하고 있어요',
+    typing: (p, h) => `${h.list([].concat(p.names ?? []))} 님이 입력하고 있어요`,
     // 입력칸 위 상태 줄의 봇 호출 진행(예: 나주인님의 봇 답변 준비 중)
     botCallLive: '{bot} {state}',
     loadingMessages: '메시지를 불러오는 중',

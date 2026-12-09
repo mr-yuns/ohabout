@@ -35,5 +35,21 @@ export function liveBotCalls(messages, memberOf, offline) {
   return [...out.values()];
 }
 
-// 상태 줄의 글: 항목을 " · " 로 이어 한 줄로(넘치면 화면에서 말줄임, 전체 글은 title 로).
+// 상태 줄의 글: 항목을 " · " 로 이어 한 줄로(넘치면 화면에서 말줄임, 전체 글은 title 로). " · " 는 글자 사이 구분 점이라 언어와 상관없어요.
 export const statusText = (items) => items.map((x) => x.text).filter(Boolean).join(' · ');
+
+/**
+ * 화면 읽기 프로그램에 알리는 상태 요약: 항목의 say(어떤 일이 진행 중인지)만 모아 list(i18n 목록 헬퍼)로 이어요.
+ * 보이는 줄은 진행 문구·답변 대기/준비가 바뀔 때마다 글이 바뀌어 알림(aria-live)을 끄고, 이 요약은 어떤 일이 시작되거나 끝날 때만 바뀌어요.
+ * @param {{ say?: string }[]} items
+ * @param {(xs: string[]) => string} list
+ */
+export function statusSummary(items, list) {
+  const says = [...new Set(items.map((x) => x.say).filter(Boolean))];
+  return says.length ? list(says) : '';
+}
+
+// 상태 줄의 [멈추기] 요청 본문: 지금 이어지는 줄기를 한 요청으로 모두 멈춰요(서버가 안내 줄을 하나만 남김).
+// chain(첫 줄기)도 함께 보내서 chains 를 모르는 옛 서버에서도 적어도 첫 줄기는 멈춰요. 서버는 한 번에 20줄기까지 받아요.
+export const CHAIN_STOP_MAX = 20;
+export const chainStopBody = (chains) => ({ chain: chains[0], chains: chains.slice(0, CHAIN_STOP_MAX) });

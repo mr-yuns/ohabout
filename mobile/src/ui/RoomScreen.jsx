@@ -12,7 +12,7 @@ import { authorOf, mentionNames, replyable } from './replyHead.js';
 import { askBotQuote, botCallStateText, botNameOf } from '@core/botName.mjs';
 import { roomKind } from '@core/roomTerms.mjs';
 import { activeChains } from '@core/botChain.mjs';
-import { liveBotCalls, statusText } from '@app/lib/statusLine.js';
+import { chainStopBody, liveBotCalls, statusSummary, statusText } from '@app/lib/statusLine.js';
 import FileViewer from './FileViewer.jsx';
 import MobileMessageEdit from './MobileMessageEdit.jsx';
 import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMessageWindow, submitOwnMessageChange } from './messageEdit.js';
@@ -83,7 +83,7 @@ export function stampOf(m, next) {
 // botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 대화 정보에서 "기본값 따르기(켜짐)"처럼 보여요.
 // botPlatform: 봇 기본 플랫폼(설정 › 봇, 대화 정보의 "기본 따르기(…)"), onMemory: 이 대화의 방 기억 화면으로(대화 정보에서)
 export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, svcOn = false }) {
-  const { t } = useT();
+  const { t, list } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(clearAccess)에 그때의 언어로 글을 만들어요(언어가 바뀌어도 다시 불러오지 않게 deps 에는 넣지 않음)
   tRef.current = t;
   // 이 방에 둔 서비스 봇과 진행 중인 실행(설계안 7.5·7.6): 진행 카드·멘션 후보·방 정보가 함께 써요(서버가 서비스 봇을 켠 계정만)
@@ -678,12 +678,20 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const lead = !threadId && snap?.room;
   // 입력칸 위 상태 줄(@app/lib/statusLine.js, Mac Room StatusLine 과 같은 규칙): 봇끼리 대화 · 봇 답변 대기/준비 중을 " · " 로 이은 한 줄.
   // 봇 연결 대기(봇 주인이 꺼져 있음)는 오래 남는 안내라 글 아래 봇 줄(BotLines)에 그대로 둬요.
-  const chains = !hasNewer && !threadId ? activeChains(shown) : [];
-  const liveCalls = !hasNewer && !threadId ? liveBotCalls(shown, (id) => people.get(id), (p) => !p || p.disabled || !['online', 'busy'].includes(p.aiMentionStatus)) : [];
-  const statusLineText = statusText([
-    ...(chains.length ? [{ text: t('bots.core.chainLive') }] : []),
-    ...liveCalls.map((c) => ({ text: t('chat.room.botCallLive', { bot: c.member ? botNameOf(c.member, t) : t('chat.msg.bot'), state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === me?.id }, t) }) })),
-  ]);
+  // 지난 기록 창(hasNewer)에서도 모아요: 글 아래 봇 줄은 늘 진행 중 상태를 상태 줄에 맡기므로(Message liveInStatus), 여기서 빼면 아무 데도 안 보여요(Mac 과 같음).
+  const chains = !threadId ? activeChains(shown) : [];
+  const liveCalls = !threadId ? liveBotCalls(shown, (id) => people.get(id), (p) => !p || p.disabled || !['online', 'busy'].includes(p.aiMentionStatus)) : [];
+  // say: 화면 읽기 프로그램에 알릴 글(숨은 요약). 답변 대기/준비처럼 자주 바뀌는 부분은 빼고 어떤 일이 진행 중인지만 적어요.
+  const statusItems = [
+    ...(chains.length ? [{ text: t('bots.core.chainLive'), say: t('bots.core.chainLive') }] : []),
+    ...liveCalls.map((c) => {
+      const bot = c.member ? botNameOf(c.member, t) : t('chat.msg.bot');
+      return { text: t('chat.room.botCallLive', { bot, state: c.state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(c.state, { owner: c.member, mine: c.id === me?.id }, t) }),
+        say: t('chat.room.botCallLive', { bot, state: t('chat.msg.waitingReply') }) };
+    }),
+  ];
+  const statusLineText = statusText(statusItems);
+  const statusSay = statusSummary(statusItems, list);
 
   return (
     <SvcRoomContext.Provider value={svcRoom}>
@@ -766,14 +774,18 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         {/* 입력칸 위 상태 줄(Mac StatusLine 과 같은 규칙): 봇끼리 대화·봇 답변 대기/준비 중을 목록 안 줄 대신 한 줄에 모아요.
             늘 같은 높이로 자리를 잡아 두고 글만 바꿔서, 상태가 생기거나 없어져도 목록이 움직이지 않아요. 스레드는 글 아래 그대로. */}
         {!threadId ? (
-          <div className="status-line" role="status" aria-live="polite" title={statusLineText || undefined}>
+          <>
+          {/* 보이는 줄은 글이 자주 바뀌어 알림을 끄고(aria-live="off"), 화면 읽기 프로그램에는 옆의 숨은 요약만 알려요(일이 시작되고 끝날 때만 바뀜) */}
+          <div className="status-line" aria-live="off" title={statusLineText || undefined}>
             {statusLineText ? <Spinner small /> : null}
             {statusLineText ? <span className="status-text">{statusLineText}</span> : null}
-            {/* [멈추기] 하나로 지금 이어지는 봇끼리 대화 줄기를 모두 멈춰요(대화 구성원 누구나) */}
+            {/* [멈추기] 하나로 지금 이어지는 봇끼리 대화 줄기를 모두 멈춰요(대화 구성원 누구나, 한 요청·안내 줄 하나) */}
             {canWrite && chains.length ? (
-              <Busy className="link-btn status-act" onError={(e) => toast?.(errorText(e), 'error')} onClick={async () => { for (const chain of chains) await room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, { chain }); }}>{t('bots.core.chainStop')}</Busy>
+              <Busy className="link-btn status-act" onError={(e) => toast?.(errorText(e), 'error')} onClick={() => room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, chainStopBody(chains))}>{t('bots.core.chainStop')}</Busy>
             ) : null}
           </div>
+          <span className="sr-only" role="status">{statusSay}</span>
+          </>
         ) : null}
         <Composer
           top={threadId ? <label className="also-row"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label> : null}
