@@ -1001,7 +1001,7 @@ function directionDraftAsk(snap, personal) {
     `구성원(데이터):\n${fence(memberLines.join('\n'))}`,
     `{"direction":{"rows":[{"stageId":"","produce":"","kind":"","decider":"","done":"","doneKind":"","${block ? 'style":"","' : ''}quotes":[{"src":"guide","text":""}],"certainty":"sure"}]}}`,
     '줄마다 `kind`(만들 것의 종류)·`doneKind`(끝의 모습의 종류)를 채널 고유 이름·사람 이름·숫자·날짜 없이 일반 명사 2~4 단어로, 앞 판과 같은 말로 적어요.',
-    `produce 는 그 단계에서 만들 것 한 가지, decider 는 그 단계를 정할 사람으로 단계의 담당 역할 이름이나 구성원 이름 하나(정할 사람을 알 수 없으면 ""), done 은 끝났다고 볼 기준 한 줄입니다. 각 칸은 ${ROW_TEXT_MAX}자 안으로 씁니다. quotes 는 근거가 되는 원문을 지침·링크에서 한 글자도 바꾸지 않고 ${ROW_QUOTES_MAX}개까지 그대로 옮깁니다(src 는 지침이면 "guide", 링크면 그 주소). 원문에 없으면 quotes 는 []로 두고 certainty 는 "guess"로 씁니다. 근거가 있는 줄만 "sure"입니다. 원문에 정보가 적은 뒤쪽 단계는 지어내지 말고 짧은 줄을 "guess"로 적습니다.`,
+    `produce 는 그 단계에서 만들 것 한 가지, decider 는 그 단계를 정할 사람으로 단계의 담당 역할 이름이나 구성원 이름 하나입니다. 담당 역할이 없는 단계(마무리 단계 포함)도 지침에 근거가 없으면 그 일을 맡을 만한 구성원 이름 하나를 적습니다(구성원이 없을 때만 ""). done 은 끝났다고 볼 기준 한 줄입니다. 각 칸은 ${ROW_TEXT_MAX}자 안으로 씁니다. quotes 는 근거가 되는 원문을 지침·링크에서 한 글자도 바꾸지 않고 ${ROW_QUOTES_MAX}개까지 그대로 옮깁니다(src 는 지침이면 "guide", 링크면 그 주소). 원문에 없으면 quotes 는 []로 두고 certainty 는 "guess"로 씁니다. 근거가 있는 줄만 "sure"입니다. 원문에 정보가 적은 뒤쪽 단계는 지어내지 말고 짧은 줄을 "guess"로 적습니다.`,
     DIRECTION_JSON_PLACE,
     block,
   ].filter(Boolean).join('\n\n');

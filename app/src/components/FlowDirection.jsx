@@ -24,11 +24,23 @@ export function deciderText(decider, members, t, solo = false) {
 }
 
 const sourcesOf = (flow) => flow?.brief?.sources || [];
-const itemsOf = (row) => (row.quotes || []).map((q) => ({ sourceId: q.src, quote: q.text }));
+// 인용의 출처 칸은 앱이 원문과 대조해 정한 값('guide'·링크 주소·'answer')이라, 읽은 자료 번호(S1…)와 같으면 그 자료로, 아니면 이름 있는 자료로 풀어 줍니다.
+function resolveQuotes(row, sources, t) {
+  const extra = [];
+  const items = (row.quotes || []).map((q) => {
+    const hit = sources.find((s) => s.id === q.src || (q.src === 'guide' && s.kind === 'guide') || (s.url && s.url === q.src));
+    if (hit) return { sourceId: hit.id, quote: q.text };
+    const made = q.src === 'guide' ? { id: q.src, kind: 'guide' } : q.src === 'answer' ? { id: q.src, kind: 'answer', title: t('flow.src.answer') } : /^https?:\/\//.test(q.src) ? { id: q.src, kind: 'link', url: q.src, title: q.src } : null;
+    if (made && !extra.some((e) => e.id === made.id)) extra.push(made);
+    return { sourceId: q.src, quote: q.text };
+  });
+  return { items, sources: extra.length ? [...sources, ...extra] : sources };
+}
 
 // 한 줄(읽기용): 단계 · 만들 것 · 정할 사람 · 끝 기준 · 근거 칩 · 추측 표시.
 export function RowBody({ row, stage, members, sources, idPrefix, mineHabit = false, solo = false }) {
   const { t } = useT();
+  const evidence = row.quotes?.length > 0 ? resolveQuotes(row, sources || [], t) : null;
   return (
     <>
       <div className="direction-row-head">
@@ -41,7 +53,7 @@ export function RowBody({ row, stage, members, sources, idPrefix, mineHabit = fa
         <dt>{t('flow.direction.decider')}</dt><dd className="selectable">{deciderText(row.decider, members, t, solo)}</dd>
         {row.done && <><dt>{t('flow.direction.done')}</dt><dd className="selectable">{row.done}</dd></>}
       </dl>
-      {row.quotes?.length > 0 && <EvidenceChips sources={sources} items={itemsOf(row)} id={`${idPrefix}-${row.stageId}`} />}
+      {evidence && <EvidenceChips sources={evidence.sources} items={evidence.items} id={`${idPrefix}-${row.stageId}`} />}
     </>
   );
 }

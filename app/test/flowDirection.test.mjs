@@ -134,6 +134,16 @@ test('rowNeed: responders plus decider role holders or user id', () => {
   assert.deepEqual(rowNeed({ stageId: 'a', decider: { userId: 2 } }, stages[0], members), [1, 2]);
 });
 
+test('rowNeed: a stage nobody is assigned to names only its decider, not every member', () => {
+  const open = { id: 'o', label: 'Open', roles: [] };
+  const three = [...members, { userId: 3, role: '디자인' }];
+  assert.deepEqual(rowNeed({ stageId: 'o', decider: { userId: 1 } }, open, three), [1]);
+  assert.deepEqual(rowNeed({ stageId: 'o', decider: { role: '디자인' } }, open, three), [3]);
+  assert.deepEqual(rowNeed({ stageId: 'o', decider: { role: '' } }, open, three), []);
+  // a role nobody holds also leaves the stage unassigned
+  assert.deepEqual(rowNeed({ stageId: 'o', decider: { userId: 2 } }, { id: 'o', label: 'Open', roles: ['법무'] }, three), [2]);
+});
+
 test('status: agreed only when every named person agreed after since; time never agrees', () => {
   const d = dir(cleanRows(rawRows, stages));
   const none = directionStatus(d, [], members, stages);

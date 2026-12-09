@@ -50,6 +50,15 @@ test('머리 줄: 제목 · 판 · 상태 · 올린 사람, 줄마다 만들 것
   assert.ok(render({ room: { ...room, direction: { ...room.direction, ai: true } } }).includes(D('byAi', { name: '가나' })));
 });
 
+test('근거 칩: 확인된 출처(guide·주소·answer)는 출처 미상이 아니라 그 이름으로', () => {
+  const url = 'https://example.com/spec';
+  const quoted = [{ ...rows[0], quotes: [{ src: 'guide', text: '시안 두 개' }, { src: url, text: '표로 정리' }] }, { ...rows[1], quotes: [{ src: 'answer', text: '답 문장' }] }];
+  const html = render({ room: { ...room, direction: { ...room.direction, rows: quoted } }, flow: { direction: {}, brief: { sources: [{ id: 'S1', kind: 'guide' }, { id: 'S2', kind: 'link', url, title: '명세 문서' }] } } });
+  assert.ok(!html.includes(ko('flow.brief.unknownSource')), html);
+  for (const s of [ko('main.flowBrief.guideTitle'), '명세 문서', ko('flow.src.answer')]) assert.ok(html.includes(s), s);
+  assert.ok(render({ room: { ...room, direction: { ...room.direction, rows: quoted } } }).includes(ko('main.flowBrief.guideTitle')), 'brief 없이도 지침은 지침으로');
+});
+
 test('내 줄은 mine, 내 줄에만 [동의]·[이 줄 고치기]·[반대], 위에 [모두 동의]', () => {
   const html = render({});
   assert.ok(html.includes(`>${D('mine')}<`));
