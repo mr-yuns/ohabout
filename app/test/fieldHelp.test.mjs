@@ -80,7 +80,7 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 도움말은 이름만으로
   // 설정 다듬기(docs/design/screens/settings.md): 무엇을 하는지 알기 어려운 줄은 제목 아래에 늘 보이는 설명(desc)을 둡니다.
   // 물음표 도움말(help)은 설명으로 다 담지 못한 예외(알림 받는 시간의 승인 요청, 키워드 알림의 끈 대화)에만 남깁니다.
   assert.match(src, /function SetTitle\(\{ title, help, desc \}\) \{\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{help && <HelpTip label=\{title\} text=\{help\} \/>\}<\/div>;\n\s*return desc \? <div className="set-title-wrap">\{head\}<p className="set-row-desc">\{desc\}<\/p><\/div> : head;/);
-  assert.match(src, /<SetTitle title="작업 흐름에 봇 자동 참여" desc="[^"]*확정은 내가 승인해요\." \/>/);
+  assert.match(src, /<SetTitle title="작업 흐름에 작업 공간 자동 참여" desc="[^"]*확정은 내가 승인해요\." \/>/);
   assert.match(src, /<SetTitle title="방해 금지" desc="[^"]*작업 공간 승인 요청 알림도 오지 않아요\." \/>/);
   assert.match(src, /<SetTitle title="질문 조사에 내 에이전트 설정 사용" \/>/);
   // 기본값 두 줄은 시안처럼 이름 아래 설명 줄(desc)을 둠

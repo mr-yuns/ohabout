@@ -333,7 +333,7 @@ test('AI 준비 안 됨: 폴더가 없으면 돌지 않고, 준비되면(다시 
   assert.equal(kim.calls.length, 0);
   assert.equal(kim.state().ready, false);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  await assert.rejects(kim.orch.flowPlan(1), /참고 폴더를 아직 선택하지 않아서 봇이 일할 수 없어요/);
+  await assert.rejects(kim.orch.flowPlan(1), /참고 폴더를 아직 선택하지 않아서 작업 공간이 일할 수 없어요/);
   disk.store.setRoom(1, { folder: process.cwd() }); // 폴더를 고름(main.mjs 의 room:setFolder 가 sync 를 부름)
   await kim.orch.sync();
   await settle(kim);
@@ -1485,7 +1485,7 @@ test('내 AI 참여(기본): 설정의 자동 참여가 켜져 있으면 내 차
 test('내 AI 참여: 남이 켠 방에서는 한 번 묻고(승인=켜짐, 거절=꺼짐, 닫으면 다음에 다시), 방을 만든 사람과 흐름을 직접 켠 사람은 묻지 않음', async () => {
   const undecided = () => fakeDisk({ room: { flowAuto: undefined }, prefs: { aiAutoAnswer: true, flowAutoJoin: false } });
   const ai = () => script({ plan: () => PLAN('취소 정책 정리'), work: () => DONE() });
-  const JOIN = '‘주문 취소 개선’ 채널의 작업 흐름에 내 봇도 참여할까요?';
+  const JOIN = '‘주문 취소 개선’ 채널의 작업 흐름에 내 작업 공간도 참여할까요?';
   // 승인: 그때부터 내 AI가 움직임
   let server = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE, createdBy: 2 });
   let kim = startApp(server, KIM, { disk: undecided(), ai: ai(), approve: false });
@@ -1680,7 +1680,7 @@ test('멈춰 있지 않게: 참여를 승인한 뒤 제안 → 승인 → 작업
   await sleep(60);
   await park.orch.resolvePlan(1, park.state().plans[0].id, 'approve');
   await until(() => works(park).length === 1, '승인하자마자 작업 시작');
-  assert.equal(park.confirms[0], '‘주문 취소 개선’ 채널의 작업 흐름에 내 봇도 참여할까요?');
+  assert.equal(park.confirms[0], '‘주문 취소 개선’ 채널의 작업 흐름에 내 작업 공간도 참여할까요?');
   kim.quit();
   park.quit();
 
@@ -1769,7 +1769,7 @@ test('참여 물음이 떠 있는 동안에는 넘기기 물음을 미룸(두 �
   await until(() => kim.withdrawn.length === 1, '차례가 박디자인에게 넘어감');
   await sleep(250);
   await settle(kim, park);
-  assert.deepEqual(park.confirms, ['‘주문 취소 개선’ 채널의 작업 흐름에 내 봇도 참여할까요?'], '참여 물음만 떠 있음');
+  assert.deepEqual(park.confirms, ['‘주문 취소 개선’ 채널의 작업 흐름에 내 작업 공간도 참여할까요?'], '참여 물음만 떠 있음');
   answerJoin({ ok: false, dismissed: false });
   await until(() => server.room.stage === 'b', '참여 물음에 답한 뒤 넘기기 물음');
   assert.deepEqual([park.confirms.length, park.confirms[1], park.state().auto], [2, '‘주문 취소 개선’ 채널을 할 일 없이 ‘구현’ 단계로 넘길까요?', false]);
@@ -1778,7 +1778,7 @@ test('참여 물음이 떠 있는 동안에는 넘기기 물음을 미룸(두 �
 
 // ---------- 배포 전 마지막 검토에서 나온 경우들
 
-const JOIN_Q = '‘주문 취소 개선’ 채널의 작업 흐름에 내 봇도 참여할까요?';
+const JOIN_Q = '‘주문 취소 개선’ 채널의 작업 흐름에 내 작업 공간도 참여할까요?';
 const roomReads = (server) => server.requests.filter((r) => r.method === 'GET' && r.path === '/api/rooms/1').length;
 
 test('먼저 응답한 사람이 있어도, 제안을 확인하는 중인 응답할 사람은 여는 시간까지 기다림. 그 뒤에 물을 때는 누구를 기다렸는지 알림', async (t) => {

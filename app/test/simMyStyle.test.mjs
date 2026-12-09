@@ -64,7 +64,7 @@ test('editCount: A and D clicks on the first proposal (fix row, object, AI redo)
   const click = (person, name, t) => ({ t, person, step: 1, action: { type: 'click', name }, result: { ok: true } });
   const events = [
     click('Dana', '이 줄 수정', '2026-01-01T00:00:01Z'), click('Dana', '반대', '2026-01-01T00:00:02Z'), click('Dana', '동의', '2026-01-01T00:00:03Z'), click('Dana', '이 줄 수정', '2026-01-01T00:00:04Z'),
-    click('Sam', 'Redo with the bot', '2026-01-01T00:00:05Z'), click('Sam', '봇이 다시 정리하기', '2026-01-01T00:00:06Z'),
+    click('Sam', 'Redo with the bot', '2026-01-01T00:00:05Z'), click('Sam', '작업 공간이 다시 정리하기', '2026-01-01T00:00:06Z'),
     click('Omar', '이 줄 수정', '2026-01-01T00:00:07Z'),
   ];
   assert.equal(editCount(events, ['Dana', 'Sam']), 2 + 1, 'Dana: 2 before her agree; Sam never agreed: the one AI redo that has a known label; Omar is not counted');

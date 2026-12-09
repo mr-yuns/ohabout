@@ -38,10 +38,10 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   // 예전 창 이름("내 역할과 AI"·"‘내 AI’ 창")으로 보내는 안내가 남아 있지 않음
   assert.deepEqual(files.filter((f) => /‘내 역할과 AI’에서|‘내 AI’ 창에서|‘내 AI’에서/.test(read(f))), []);
   assert.ok(read('src/components/Message.jsx').includes('직접 답하거나 작업 공간 창에서 확인해 주세요.'));
-  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'. 봇이 쉬는 대화(ai none)는 "봇이 쉬고 있어요"
-  assert.ok(read('src/components/Room.jsx').includes("'{where} 봇이 쉬고 있어요.'"));
-  assert.equal(createI18n('ko').t('chat.room.aiRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요.');
-  assert.ok(read('electron/flow.mjs').includes('봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.'));
+  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'. 봇이 쉬는 대화(ai none)는 "봇이 쉬고 있어요"(봇이 하는 다듬기·요약, lib/aiFirst.js)
+  assert.equal(createI18n('ko').t('ai.first.botRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요. 봇 플랫폼을 선택하면 사용할 수 있어요.');
+  // 흐름의 생각하는 일은 작업 공간이 해서, 할 일을 제안받을 수 없는 까닭도 작업 공간에서 확인하라고 알려요
+  assert.ok(read('electron/flow.mjs').includes('작업 공간이 일할 수 없어요. 작업 공간에서 확인해 주세요.'));
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'. 흐름의 생각하는 일은 작업 공간 에이전트가 해서 봇이 쉬어도 멈추지 않고(G6),
   // 에이전트 플랫폼이 없을 때의 안내는 도우미(needAgent) 한 곳에서만 만들어요(실행마다 따로 적으면 이 수가 늘어요).
   const runner = read('electron/flowRunner.mjs');

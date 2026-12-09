@@ -114,7 +114,7 @@ export default {
     viewStages: '진행 단계와 할 일 보기',
     answerWaiting: '대기 조건에 답하기',
     enterGoal: '업무 목표나 참고 링크 입력',
-    suggestTasks: '봇에게 할 일 제안받기',
+    suggestTasks: '할 일 제안받기',
     exported: '작업을 파일로 저장했어요.',
     noHistory: '아직 작업 공간의 기록이 없어요. 보내면 새 작업으로 시작해요.',
     private: '나만 볼 수 있어요',

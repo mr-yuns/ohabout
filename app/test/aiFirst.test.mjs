@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { aiNeedBlock, aiWaitStep, canSetUpAi, composerAfterAi, createAiGate } from '../src/lib/aiFirst.js';
+import { agentNeed, aiNeedBlock, aiWaitStep, canSetUpAi, composerAfterAi, createAiGate } from '../src/lib/aiFirst.js';
+import { askWsBlock } from '../src/lib/agentSettings.js';
 
 const read = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 const snap = (me = { ai: 'claude' }, room = {}) => ({ room: { id: 7, ...room }, me });
@@ -19,7 +20,8 @@ test('aiNeedBlock: 고른 AI 를 이 Mac 에서 실행할 수 없으면 다듬�
 });
 
 test('aiNeedBlock: AI 가 없으면 막고, 요청은 준비(폴더·로그인)까지, 다듬기는 AI 만 본다', () => {
-  assert.match(aiNeedBlock('task', snap({ ai: 'none' }), ready), /봇이 쉬고 있어요/);
+  // 옛 Mac(room:local 에 agentAi 가 없음)이면 작업 공간 쪽도 봇 플랫폼으로 읽어요: 봇이 쉬면 작업 공간 플랫폼도 없음
+  assert.match(aiNeedBlock('task', snap({ ai: 'none' }), ready), /작업 공간 플랫폼이 정해지지 않았어요/);
   assert.match(aiNeedBlock('ai', snap({}), ready), /봇이 쉬고 있어요/);
   assert.match(aiNeedBlock('task', snap(), noFolder), /참고 폴더가 없어서/);
   assert.equal(aiNeedBlock('ai', snap(), noFolder), '');
@@ -172,7 +174,66 @@ test('4단계 검토 K4: 작업 공간에서 일하는 동작(task)은 작업 �
   assert.match(aiNeedBlock('ai', snap, botDown), /Kiro를 사용할 수 없어/);
   // 옛 Mac(ws* 칸 없음)은 예전처럼 봇 플랫폼의 값
   assert.match(aiNeedBlock('task', snap, { roomId: 7, ai: 'kiro', ready: false, notReady: '폴더가 없어서' }), /폴더가 없어서/);
-  const room = readFileSync(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
-  assert.match(room, /\(local\.wsAiDown \?\? local\.aiDown\)/, '고르기 줄의 [작업 공간에 묻기]도 작업 공간 플랫폼으로');
+  const ask = readFileSync(new URL('../src/lib/agentSettings.js', import.meta.url), 'utf8'); // Room 의 고르기 줄은 askWsBlock 을 씀(아래 시험)
+  assert.match(ask, /\(local\.wsAiDown \?\? local\.aiDown\)/, '고르기 줄의 [작업 공간에 묻기]도 작업 공간 플랫폼으로');
   assert.match(readFileSync(new URL('../src/components/FlowPanel.jsx', import.meta.url), 'utf8'), /const startBlock = !\(flow\?\.wsReady \?\? flow\?\.ready\)/, '[시작] 막힘도 작업 공간 플랫폼');
+});
+
+// ---------- 작업 공간 에이전트와 채널 봇 나누기(agent-bot-split 후속 2): 작업 공간 쪽 동작은 봇(me.ai)이 아니라 작업 공간 플랫폼(local.agentAi)으로 막아요.
+test('aiNeedBlock: work area actions follow the agent (local.agentAi), bot actions stay on the bot', () => {
+  const botOff = snap({ ai: 'none' });
+  const agentReady = { roomId: 7, ai: 'none', ready: false, agentAi: 'codex', wsAi: 'codex', wsReady: true, wsAiDown: false };
+  assert.equal(aiNeedBlock('task', botOff, agentReady), '', 'bot off, work area ready: ask the work area / start a flow');
+  assert.equal(aiNeedBlock('agent', botOff, agentReady), '', 'bot off: fill the work area input');
+  assert.match(aiNeedBlock('ai', botOff, agentReady), /봇이 쉬고 있어요/, 'polish and summary are bot work');
+  // 봇은 켜졌지만 작업 공간 플랫폼이 없음(새 Mac: agentAi null) → 작업 공간 쪽만 막힘
+  const noAgent = { roomId: 7, ai: 'claude', ready: true, agentAi: null };
+  assert.match(aiNeedBlock('task', snap(), noAgent), /작업 공간 플랫폼이 정해지지 않았어요/);
+  assert.match(aiNeedBlock('agent', snap(), noAgent), /작업 공간 플랫폼이 정해지지 않았어요/);
+  assert.equal(aiNeedBlock('ai', snap(), noAgent), '');
+  // 작업 공간 플랫폼을 실행할 수 없으면 그 이름으로, 'agent' 는 폴더를 보지 않음
+  const agentDown = { roomId: 7, ai: 'none', agentAi: 'codex', wsAi: 'codex', wsReady: false, wsAiDown: true };
+  assert.match(aiNeedBlock('task', botOff, agentDown), /Codex/);
+  const agentNoFolder = { roomId: 7, ai: 'none', agentAi: 'codex', wsAi: 'codex', wsReady: false, wsAiDown: false, wsNotReady: '작업 폴더가 없어서' };
+  assert.match(aiNeedBlock('task', botOff, agentNoFolder), /작업 폴더가 없어서/);
+  assert.equal(aiNeedBlock('agent', botOff, agentNoFolder), '');
+  // 봇을 실행할 수 없으면 봇 말로(작업 공간 말이 아님)
+  assert.match(aiNeedBlock('ai', snap(), { roomId: 7, ai: 'claude', aiDown: true }), /지금은 봇을 사용할 수 없어요/);
+  assert.deepEqual(['task', 'agent', 'ai'].map(agentNeed), [true, true, false]);
+});
+
+test('withAi: a blocked work area action opens the work area panel, a blocked bot action opens the bot picker', () => {
+  const st = { snap: snap({ ai: 'claude' }), local: { roomId: 7, ai: 'claude', ready: true, agentAi: null }, notes: [], setup: 0, agent: 0 };
+  const gate = createAiGate({ snap: () => st.snap, local: () => st.local, notify: (x) => st.notes.push(x), openSetup: () => { st.setup += 1; }, closeSetup: () => {}, openAgent: () => { st.agent += 1; } });
+  const log = [];
+  assert.equal(gate.withAi('agent', () => log.push('fill')), false);
+  assert.deepEqual([st.setup, st.agent], [0, 1], 'work area panel, not the bot picker');
+  // 설정에서 작업 공간 기본 플랫폼을 고르면 새 방 상태가 와서 이어 함
+  st.local = { ...st.local, agentAi: 'codex', wsAi: 'codex', wsReady: true };
+  assert.equal(gate.settle(false), 'run');
+  assert.deepEqual(log, ['fill']);
+  st.snap = snap({ ai: 'none' });
+  assert.equal(gate.withAi('ai', () => log.push('polish')), false);
+  assert.deepEqual([st.setup, st.agent], [1, 1], 'bot work opens the bot picker');
+});
+
+test('askWsBlock: the pick bar [Ask work area] is gated by the agent, not by the bot', () => {
+  const room = { id: 7 };
+  const me = { userId: 1, ai: 'none' };
+  assert.equal(askWsBlock({ me, room, local: { roomId: 7, agentAi: 'codex', wsAi: 'codex', wsReady: true, folderState: 'ok' }, agentAi: 'codex' }), '', 'bot off is fine');
+  assert.match(askWsBlock({ me: { ...me, ai: 'claude' }, room, local: { roomId: 7, agentAi: null, ready: true, folderState: 'ok' }, agentAi: null }), /작업 공간 플랫폼이 정해지지 않았어요/);
+  assert.match(askWsBlock({ me, room: { ...room, archived: true }, local: null, agentAi: 'codex' }), /보관한 채널/);
+  assert.match(askWsBlock({ me, room, local: { roomId: 7, wsAi: 'codex', wsAiDown: true, folderState: 'ok' }, agentAi: 'codex' }), /Codex/);
+  assert.match(askWsBlock({ me, room, local: { roomId: 7, wsAi: 'codex', wsReady: true, folderState: 'none' }, agentAi: 'codex' }), /폴더를 먼저 선택/);
+  assert.match(askWsBlock({ me, room, local: { roomId: 7, wsAi: 'codex', wsReady: false, wsNotReady: '로그인이 필요해서', folderState: 'ok' }, agentAi: 'codex' }), /로그인이 필요해서/);
+  assert.equal(askWsBlock({ me: null, room, local: null, agentAi: null }), '');
+  // Room 은 이 함수로 막고 봇(me.ai)으로 막지 않음
+  const roomSrc = read('components/Room.jsx');
+  assert.match(roomSrc, /const aiBlock = askWsBlock\(\{ me, room, local: local\?\.roomId === room\.id \? local : null, agentAi \}\);/);
+  // App 의 작업 공간 입력칸 채우기(티켓 초안·고른 글로 묻기)는 'agent', 놓친 글 요약은 봇('ai')
+  const app = read('App.jsx');
+  assert.match(app, /withAi\('agent', fill\)/);
+  assert.match(app, /withAi\('agent', \(\) => \{ showAiPane\(\); setAiPrefill\(\{ roomId, quotes/);
+  assert.match(app, /if \(!aiNeedBlock\('ai', snapRef\.current, localRef\.current\)\) return go\(\);\n\s*withAi\('ai', go\);/);
+  assert.match(app, /openAgent: \(\) => aiGateDeps\.current\?\.showAiPane\(\)/);
 });

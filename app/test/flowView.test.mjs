@@ -56,8 +56,8 @@ test('진행 줄: 아직 할 일이 없어요 / 모두 마쳤어요 / 남았어�
 
 test('진행 줄: 담당자의 AI 흐름 상태(정리 중 · 제안 확인 · 작업 중 · 결과 확인)', () => {
   const withFlow = (flow, flowTaskId = null, meId = 1, tasks = []) => line({ members: members.map((m) => (m.userId === 2 ? { ...m, flow, flowTaskId } : m)), meId, tasks });
-  assert.equal(withFlow('planning').text, '박디자인님의 봇이 할 일을 정리하는 중');
-  assert.equal(withFlow('plan_review').text, '박디자인님의 봇이 낸 제안 확인을 기다리는 중');
+  assert.equal(withFlow('planning').text, '박디자인님의 작업 공간에서 할 일을 정리하는 중');
+  assert.equal(withFlow('plan_review').text, '박디자인님의 작업 공간이 낸 제안 확인을 기다리는 중');
   assert.equal(withFlow('working', 7, 1, [task(7, 's2', 'doing', { title: '시안 정리' })]).text, '박디자인님의 작업 공간에서 ‘시안 정리’ 작업 중');
   assert.equal(withFlow('working', 7, 2, [task(7, 's2', 'doing', { title: '시안 정리' })]).text, '내 작업 공간에서 ‘시안 정리’ 작업 중');
   assert.equal(withFlow('result_review').text, '박디자인님의 작업 공간에서 끝낸 결과 확인을 기다리는 중');
@@ -97,13 +97,13 @@ test('단계 상태와 할 일 수', () => {
 
 test('담당자 한 줄: AI 상태, 앱 꺼짐, AI 안 씀', () => {
   const info = (extra) => ({ name: '박', usesAi: true, off: false, notReady: '', flow: '', flowTaskId: null, ...extra });
-  assert.equal(assigneeLine(info({ flow: 'planning' }), []), '봇이 할 일을 정리하고 있어요.');
+  assert.equal(assigneeLine(info({ flow: 'planning' }), []), '작업 공간에서 할 일을 정리하고 있어요.');
   assert.equal(assigneeLine(info({ flow: 'working', flowTaskId: 3 }), [task(3, 's2', 'doing', { title: '시안' })]), '작업 공간에서 ‘시안’ 작업 중이에요.');
   assert.equal(assigneeLine(info({ off: true }), []), '앱이 꺼져 있어요.');
   // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
-  assert.equal(assigneeLine(info({ usesAi: false }), []), '봇 없이 참여해요.');
+  assert.equal(assigneeLine(info({ usesAi: false }), []), '작업 공간 없이 참여해요.');
   assert.equal(assigneeLine(info({ notReady: '폴더를 골라 주세요.' }), []), '폴더를 골라 주세요.');
-  assert.equal(assigneeLine(info(), []), '봇이 대기 중이에요.');
+  assert.equal(assigneeLine(info(), []), '작업 공간이 대기 중이에요.');
 });
 
 test('단계 넘기기: 끝나지 않은 할 일이 있으면 수를 알리고, 없으면 단계 이름으로 묻고, 마지막 단계는 없음', () => {
@@ -168,7 +168,7 @@ test('새로 도착한 확인할 것: 앞서 알던 것·오래된 것은 알리
   const flow = { plans: [{ id: 'p1', type: 'plan', at: fresh(5) }], results: [{ id: 'r1', type: 'result', outcome: 'done', at: fresh(500) }, { id: 'r2', type: 'result', outcome: 'blocked', at: fresh(10) }] };
   assert.deepEqual(newArrivals(undefined, flow, now).map((e) => e.id), ['p1', 'r2']); // r1 은 오래됨
   assert.deepEqual(newArrivals(new Set(['p1']), flow, now).map((e) => e.id), ['r2']);
-  assert.equal(arrivalText([flow.plans[0]], '주문 취소'), '봇이 ‘주문 취소’ 채널의 할 일을 제안했어요. 눌러서 확인해 주세요.');
+  assert.equal(arrivalText([flow.plans[0]], '주문 취소'), '작업 공간이 ‘주문 취소’ 채널의 할 일을 제안했어요. 눌러서 확인해 주세요.');
   assert.equal(arrivalText([{ type: 'result', outcome: 'done' }], '주문 취소'), '작업 공간에서 ‘주문 취소’ 채널의 할 일을 끝냈어요. 눌러서 확인해 주세요.');
   assert.equal(arrivalText([{ type: 'result', outcome: 'blocked' }], '주문 취소'), '작업 공간이 ‘주문 취소’ 채널의 할 일에서 막혔어요. 눌러서 확인해 주세요.');
   assert.equal(arrivalText(flow.plans.concat(flow.results), '주문 취소'), '‘주문 취소’ 채널에서 확인할 것이 3건 생겼어요. 눌러서 확인해 주세요.');
@@ -181,7 +181,7 @@ test('권한 승인 창: 할 일 제안 조사는 "○○의 질문"이 아니�
   assert.equal(mine.sub, '내 요청을 처리하는 중이에요.');
   const plan = approvalContext({ context: { kind: 'question', asker: '이 채널의 기획(할 일 제안)' } });
   assert.equal(plan.asked, true);
-  assert.equal(plan.sub, '봇이 기획을 읽고 할 일을 제안하는 중이에요.');
+  assert.equal(plan.sub, '작업 공간에서 기획을 읽고 할 일을 제안하는 중이에요.');
   assert.doesNotMatch(plan.sub + plan.warn, /질문을 조사|님이/);
   assert.equal(plan.note, '이 Mac의 주인만 승인할 수 있어요.');
   const asked = approvalContext({ context: { kind: 'question', asker: '윤백엔드' } });
@@ -233,7 +233,7 @@ test('응답할 사람: 담당자들, 담당자가 없는 단계는 구성원 �
   // 지금 단계는 이번 방문의 할 일·표시만 봄(박디자인의 예전 완료 할 일, 윤백엔드의 예전 표시는 세지 않음)
   assert.deepEqual(infos.map((p) => [p.name, p.state]), [['김기획', 'tasks'], ['박디자인', 'judging'], ['한퍼블', 'manual'], ['윤백엔드', 'off'], ['이프론트', 'pass']]);
   // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
-  assert.deepEqual(infos.map((p) => judgeLine(p, tasks)), ['할 일 1개가 남았어요.', '봇이 할 일이 있는지 보고 있어요.', '봇 없이 참여해요.', '앱이 꺼져 있어요.', '이 단계에서 할 일 없음(봇 판단)']);
+  assert.deepEqual(infos.map((p) => judgeLine(p, tasks)), ['할 일 1개가 남았어요.', '작업 공간에서 할 일이 있는지 보고 있어요.', '작업 공간 없이 참여해요.', '앱이 꺼져 있어요.', '이 단계에서 할 일 없음(작업 공간 판단)']);
   assert.deepEqual(judgeWaiting(infos).map((p) => p.name), ['박디자인']);
   const f2 = judgeInfos(free[1], { room: rm('f2'), members: who, tasks, passes, meId: 2 });
   assert.deepEqual([judgeLine(f2[0], tasks), judgeLine(f2[4], tasks)], ['이 단계에서 할 일 없음(직접 표시)', '아직 응답하지 않았어요.']); // 손으로 한 표시 / AI는 켜져 있는데 응답 없음
@@ -242,10 +242,10 @@ test('응답할 사람: 담당자들, 담당자가 없는 단계는 구성원 �
   assert.deepEqual(judgeInfos(free[2], { room: rm('f3'), members: who, tasks: [], passes: [], meId: 1 }), []); // 흐름을 닫는 단계는 응답할 사람이 없음
   // 진행 줄: 실제로 도는 상태(구성원의 흐름 상태)일 때만 "…보는 중"
   const at = (stage, o = {}) => progressLine({ room: rm(stage), tasks: [], passes: [], members: who, meId: 1, online: new Set([1, 2, 3, 5]), ...o });
-  assert.deepEqual([at('f1').text, at('f1').tone], ['박디자인님의 봇이 할 일이 있는지 보는 중', 'busy']);
+  assert.deepEqual([at('f1').text, at('f1').tone], ['박디자인님의 작업 공간에서 할 일이 있는지 보는 중', 'busy']);
   const quiet = who.map((m) => ({ ...m, flow: '' }));
   assert.deepEqual([at('f1', { members: quiet }).text, at('f1', { members: quiet }).tone], ['3명의 응답을 기다리는 중', 'wait']);
-  assert.equal(at('f1', { tasks, passes }).text, '박디자인님의 봇이 할 일이 있는지 보는 중');
+  assert.equal(at('f1', { tasks, passes }).text, '박디자인님의 작업 공간에서 할 일이 있는지 보는 중');
   assert.equal(at('f1', { tasks, passes, members: quiet }).text, '할 일 1개가 남았어요');
   const done = [task(1, 'f1', 'done', { ownerId: 1, stageSeq: 2 })];
   assert.equal(at('f1', { tasks: done, passes, members: quiet }).text, '박디자인 님의 응답을 기다리는 중');
@@ -259,8 +259,8 @@ test('응답할 사람: 담당자들, 담당자가 없는 단계는 구성원 �
   assert.equal(canAdvanceNow({ room: rm('f2', { stageAt: new Date(Date.now() - 6 * 60e3).toISOString() }), members: quiet, tasks: [], passes: allPass.slice(0, 2), meId: 1 }), true); // 5분이 지나면 기다리지 않음
   assert.equal(canAdvanceNow({ room: rm('f2', { flow: false }), members: quiet, tasks: [], passes: allPass, meId: 1 }), false);
   // 문구
-  assert.deepEqual([rolesText({ label: '기술 검토' }), rolesText({ label: '완료' }, true), rolesText({ label: '완료' }, false), rolesText({ label: '디자인', roles: ['디자인', '퍼블리싱'] })], ['봇이 판단', '정하지 않음', '봇이 판단', '디자인, 퍼블리싱']);
-  assert.equal(rolesHint({ label: '디자인' }), '정하지 않으면 각자의 봇이 이 단계에서 할 일이 있는지 판단해요.');
+  assert.deepEqual([rolesText({ label: '기술 검토' }), rolesText({ label: '완료' }, true), rolesText({ label: '완료' }, false), rolesText({ label: '디자인', roles: ['디자인', '퍼블리싱'] })], ['작업 공간이 판단', '정하지 않음', '작업 공간이 판단', '디자인, 퍼블리싱']);
+  assert.equal(rolesHint({ label: '디자인' }), '정하지 않으면 각자의 작업 공간이 이 단계에서 할 일이 있는지 판단해요.');
   assert.deepEqual(turnStageRow({ type: 'stage', stageLabel: '기획 확정', judged: true, tasks: 0, openTasks: 0, myOpenTasks: 0 }), { title: '‘기획 확정’ 단계 · 내 차례예요', sub: '할 일이 있는지 정할 차례예요' });
   assert.equal(turnStageRow({ type: 'stage', stageLabel: '기획 검토', judged: true, tasks: 3, openTasks: 2, myOpenTasks: 1 }).sub, '끝나지 않은 할 일 1개');
   assert.deepEqual(turnStageRow({ type: 'advance', stageLabel: '기획 확정', nextLabel: '디자인 작업' }), { title: '‘기획 확정’ 단계 · 넘길 차례예요', sub: '‘디자인 작업’ 단계로 넘길 수 있어요' });
@@ -275,7 +275,7 @@ test('진행 줄의 바로 가기: 작업 흐름이 꺼진 방, 기획이 없는
   assert.equal(line({ room: { ...room(), flow: false }, meId: 99 }).cta, null); // 구성원이 아니면 단추가 없음
   // 새 채널은 작업 흐름을 끈 채로 만들어짐: 아무 일도 없는 첫 단계면 [시작](AI·모델·승인 방식·폴더를 고르는 시작 창을 엶)
   const fresh = line({ room: { ...room('s1'), flow: false } });
-  assert.deepEqual([fresh.text, fresh.tone, fresh.cta], ['시작하면 봇이 할 일을 먼저 제안해요', 'idle', { kind: 'flow', label: '시작' }]);
+  assert.deepEqual([fresh.text, fresh.tone, fresh.cta], ['시작하면 작업 공간이 할 일을 먼저 제안해요', 'idle', { kind: 'flow', label: '시작' }]);
   assert.equal(line({ room: { ...room('s1'), flow: false }, tasks: [task(1, 's1', 'todo')] }).cta.label, '켜기'); // 할 일이 생긴 뒤 끈 방은 [켜기]
   assert.equal(line({ room: { ...room('s1'), flow: false, archived: true } }).cta, null); // 보관된 채널은 단추 없음
   // 꺼진 방에서는 누가 "판단하는 중"·"기다리는 중"으로 보이지 않음
@@ -284,7 +284,7 @@ test('진행 줄의 바로 가기: 작업 흐름이 꺼진 방, 기획이 없는
   assert.deepEqual([noGuide.text, noGuide.cta], ['봇 지침을 올리면 시작해요', { kind: 'guide', label: '올리기' }]);
   // 내 차례인데 내 AI가 준비되지 않음: 이유 한 줄과 바로 가는 단추
   const notReady = line({ meId: 2, flow: { ready: false, notReady: '참고할 폴더를 아직 고르지 않아서', plans: [], results: [] } });
-  assert.deepEqual([notReady.text, notReady.tone, notReady.cta], ['참고할 폴더를 아직 고르지 않아서 봇이 쉬고 있어요', 'warn', { kind: 'setup', label: '내 역할과 봇 플랫폼' }]);
+  assert.deepEqual([notReady.text, notReady.tone, notReady.cta], ['참고할 폴더를 아직 고르지 않아서 작업 공간을 사용할 수 없어요', 'warn', { kind: 'setup', label: '작업 공간 보기' }]);
   assert.equal(line({ meId: 2, flow: { ready: true, plans: [], results: [] } }).cta, null);
   assert.equal(line({ meId: 1, flow: { ready: false, notReady: '참고할 폴더를 아직 고르지 않아서' } }).cta, null); // 내 차례가 아니면 내 AI 사정을 보이지 않음
 });
@@ -302,7 +302,7 @@ test('넘기기 물음의 모습: 한 사람에게만 묻고, 나머지에게는
   const args = (o = {}) => ({ room: rm, members: who, tasks: [done(1, 2, 30), done(2, 3, 10)], passes: [], meId: 2, now: t0, ...o });
   // 예전 앱을 쓰는 사람: 줄에 "앱을 업데이트해야 AI가 참여해요", 기다리는 사람으로 세지 않음
   const infos = judgeInfos(stages[1], { room: rm, members: who, tasks: [], passes: [], meId: 1 });
-  assert.deepEqual(infos.map((p) => [p.name, p.state, judgeLine(p, [])]), [['박디자인', 'wait', '아직 응답하지 않았어요.'], ['한퍼블', 'old', '앱을 업데이트해야 봇이 참여해요.']]);
+  assert.deepEqual(infos.map((p) => [p.name, p.state, judgeLine(p, [])]), [['박디자인', 'wait', '아직 응답하지 않았어요.'], ['한퍼블', 'old', '앱을 업데이트해야 작업 흐름에 참여해요.']]);
   // 마지막으로 끝낸 한퍼블은 예전 앱이라 건너뛰고 박디자인에게 물음
   assert.deepEqual([advanceView(args()).asker, advanceView(args()).mine], [2, true]);
   const mine = progressLine({ ...args(), online });
@@ -322,7 +322,7 @@ test('넘기기 물음의 모습: 한 사람에게만 묻고, 나머지에게는
   // 담당자가 제안을 확인하지 않은 채(plan_review)로는 몇 시간이 지나도 다른 구성원에게 열리지 않음
   const reviewing = who.map((m) => (m.userId === 2 ? { ...m, flow: 'plan_review' } : m));
   const held = progressLine({ ...args({ room: ago(600), tasks: [], meId: 1, members: reviewing }), online });
-  assert.deepEqual([held.text, held.cta, advanceView(args({ room: ago(600), tasks: [], meId: 1, members: reviewing })).open], ['박디자인님의 봇이 낸 제안 확인을 기다리는 중', null, false]);
+  assert.deepEqual([held.text, held.cta, advanceView(args({ room: ago(600), tasks: [], meId: 1, members: reviewing })).open], ['박디자인님의 작업 공간이 낸 제안 확인을 기다리는 중', null, false]);
   // 물음이 한 바퀴를 다 돌면(물을 사람이 모두 답하지 않음) 누구에게 묻는다고 하지 않고, 넘길 수 있는 사람에게 [넘기기]만 남김
   const over = { ...args({ now: t0 + 10 * 60e3 }), online };
   assert.deepEqual([advanceView(over).over, advanceView(over).asker, progressLine(over).text, progressLine(over).cta], [true, null, '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
@@ -332,13 +332,13 @@ test('넘기기 물음의 모습: 한 사람에게만 묻고, 나머지에게는
   assert.deepEqual([advanceView(away).open, progressLine(away).text, progressLine(away).cta], [true, '할 일을 모두 마쳤어요. 다음 단계로 넘길 수 있어요', { kind: 'advance', label: '넘기기' }]);
   // "내 AI 참여"를 끄거나 아직 정하지 않은 사람: "AI 없이 참여해요", 기다리는 사람으로 세지 않음
   const solo = judgeInfos(stages[1], { room: rm, members: who.map((m) => (m.userId === 2 ? { ...m, flowAuto: 'off' } : m)), tasks: [], passes: [], meId: 1 });
-  assert.deepEqual([solo[0].state, judgeLine(solo[0], []), judgeWaiting(solo).length], ['self', '봇 없이 참여해요.', 0]);
+  assert.deepEqual([solo[0].state, judgeLine(solo[0], []), judgeWaiting(solo).length], ['self', '작업 공간 없이 참여해요.', 0]);
   // 아직 정하지 않은 사람은 거절한 사람과 다르게 보임. 본인의 진행 줄에는 [정하기](진행 현황의 스위치로)
   const unset = who.map((m) => (m.userId === 2 ? { ...m, flowAuto: 'unset' } : m));
   const undecided = judgeInfos(stages[1], { room: rm, members: unset, tasks: [], passes: [], meId: 1 });
-  assert.deepEqual([undecided[0].state, judgeLine(undecided[0], []), judgeWaiting(undecided).length], ['unset', '봇 참여를 아직 정하지 않았어요.', 0]);
+  assert.deepEqual([undecided[0].state, judgeLine(undecided[0], []), judgeWaiting(undecided).length], ['unset', '작업 공간 참여를 아직 정하지 않았어요.', 0]);
   const decide = progressLine({ ...args({ tasks: [], members: unset }), online, flow: { auto: false, autoSet: false, ready: true, plans: [], results: [] } });
-  assert.deepEqual([decide.text, decide.cta], ['봇 참여를 아직 정하지 않았어요', { kind: 'auto', label: '정하기' }]);
+  assert.deepEqual([decide.text, decide.cta], ['작업 공간 참여를 아직 정하지 않았어요', { kind: 'auto', label: '정하기' }]);
   assert.equal(progressLine({ ...args({ tasks: [], members: who.map((m) => (m.userId === 2 ? { ...m, flowAuto: 'off' } : m)) }), online, flow: { auto: false, autoSet: true, ready: true, plans: [], results: [] } }).cta, null);
   // 누가 접속해 있는지는 화면이 실시간으로 아는 값으로 봄: 방을 읽은 뒤에 담당자의 앱이 꺼졌으면(구성원 줄에는 아직 접속 중) 5분 뒤에 열림
   const stale = { ...args({ room: ago(6), tasks: [], meId: 1 }), online: new Set([1, 3]) };
@@ -354,15 +354,15 @@ test('넘기기 물음의 모습: 한 사람에게만 묻고, 나머지에게는
   // 방에 막 들어와 역할·AI를 정하지 않은 사람(담당자가 없는 단계의 구성원)
   const fresh = [{ userId: 1, name: '김기획', role: '', ai: 'none', aiStatus: 'offline' }];
   const first = progressLine({ room: { ...room('s1'), stages: [{ id: 's1', label: '기획 검토', roles: [] }, stages[3]] }, tasks: [], passes: [], members: fresh, meId: 1, now: t0 });
-  assert.deepEqual([first.text, first.cta], ['내 역할과 봇 플랫폼을 정하면 시작해요', { kind: 'setup', label: '정하기' }]);
+  assert.deepEqual([first.text, first.cta], ['내 역할을 정하면 시작해요', { kind: 'setup', label: '정하기' }]);
   // 담당자가 있는 단계에서도(역할이 없어 응답할 사람이 아니어도) 같은 안내. 기획이 없는 방에서는 기획 안내가 먼저
   const newbie = [...who, { userId: 9, name: '새구성원', role: '', ai: 'none', aiStatus: 'offline' }];
   const setup = progressLine({ ...args({ tasks: [], members: newbie, meId: 9 }), online });
-  assert.deepEqual([setup.text, setup.cta], ['내 역할과 봇 플랫폼을 정하면 시작해요', { kind: 'setup', label: '정하기' }]);
+  assert.deepEqual([setup.text, setup.cta], ['내 역할을 정하면 시작해요', { kind: 'setup', label: '정하기' }]);
   assert.equal(progressLine({ ...args({ tasks: [], members: newbie, meId: 9, room: { ...rm, aiGuide: '' } }), online }).cta.kind, 'guide');
   assert.equal(progressLine({ ...args({ tasks: [], members: newbie, meId: 1 }), online }).text, '박디자인 님의 응답을 기다리는 중'); // 역할을 정한 사람에게는 보이지 않음
   // 단계 고치기의 안내: 마지막 "완료"류 단계
-  assert.deepEqual([rolesHint({ label: '완료' }, true), rolesHint({ label: '완료' }, false), rolesHint({ label: 'E2E 테스트' }, true)], ['마지막 단계예요. 봇이 판단하지 않아요.', '정하지 않으면 각자의 봇이 이 단계에서 할 일이 있는지 판단해요.', '정하지 않으면 각자의 봇이 이 단계에서 할 일이 있는지 판단해요.']);
+  assert.deepEqual([rolesHint({ label: '완료' }, true), rolesHint({ label: '완료' }, false), rolesHint({ label: 'E2E 테스트' }, true)], ['마지막 단계예요. 작업 공간이 판단하지 않아요.', '정하지 않으면 각자의 작업 공간이 이 단계에서 할 일이 있는지 판단해요.', '정하지 않으면 각자의 작업 공간이 이 단계에서 할 일이 있는지 판단해요.']);
   // "내 차례" 다시 읽기: 내가 참여한, 작업 흐름을 켠 기능 개발 방의 이벤트일 때만. 기다리는 중인 줄(pending)은 목록에 넣지 않음
   assert.deepEqual([turnEvent('tasks.changed', { joined: true, kind: 'feature', flow: true }), turnEvent('tasks.changed', { joined: true, kind: 'feature', flow: false }), turnEvent('room.changed', { joined: true, kind: 'feature', flow: false }), turnEvent('passes.changed', { joined: false, kind: 'feature', flow: true }), turnEvent('tasks.changed', undefined), turnEvent('message.created', { joined: true, kind: 'feature', flow: true })], [true, false, true, false, false, false]);
   assert.equal(turnLists({ advances: [{ type: 'advance', pending: true, roomId: 1, until: 'x' }, { type: 'advance', roomId: 2, stageId: 'b' }] }).count, 1);
@@ -375,14 +375,14 @@ test('진행 단계 보기 줄: 폭이 모자라면 앞쪽만 보이고 +N 한 �
   assert.deepEqual(stepperFit(40, 5), { shown: 1, more: 4 });
   const s = (label, roles) => ({ label, roles });
   assert.equal(stepRoles(s('디자인', ['디자인', '프론트'])), '디자인, 프론트');
-  assert.equal(stepRoles(s('디자인', [])), '봇이 판단');
+  assert.equal(stepRoles(s('디자인', [])), '작업 공간이 판단');
   assert.equal(stepRoles(s('완료', []), true), ''); // 마지막 완료류 단계는 비움
 });
 
 test('진행 단계 편집 줄: 담당 역할 칸, 이름 오류(빈 이름은 건드린 줄만, 겹침, 길이)', () => {
   const six = ['기획', '디자인', '퍼블리싱', '프론트', '백엔드'];
   assert.deepEqual(roleCells({ label: 'x', roles: six }), { chips: ['기획', '디자인'], more: 3, text: '' });
-  assert.deepEqual(roleCells({ label: 'x', roles: [] }), { chips: [], more: 0, text: '봇이 판단' });
+  assert.deepEqual(roleCells({ label: 'x', roles: [] }), { chips: [], more: 0, text: '작업 공간이 판단' });
   assert.equal(roleCells({ label: '완료', roles: [] }, true).text, '정하지 않음');
   const list = [{ label: '기획' }, { label: '' }, { label: ' 기획 ' }, { label: '가'.repeat(21) }];
   // 말씨 기준(docs/glossary.md): 글자 수 한도는 '쓸 수 있어요' → '입력할 수 있어요'

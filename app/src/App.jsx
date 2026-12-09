@@ -598,6 +598,7 @@ export default function App() {
     aiGate.current = createAiGate({
       snap: () => snapRef.current, local: () => localRef.current,
       notify: (text) => aiGateDeps.current?.notify(text), openSetup: () => aiGateDeps.current?.openOverlay('join'),
+      openAgent: () => aiGateDeps.current?.showAiPane(), // 작업 공간 쪽 막힘은 작업 공간 패널(준비 줄·폴더·설정 열기)에서 고쳐요
       closeSetup: () => setAiSetupClose(Date.now()),
     });
   }
@@ -2722,7 +2723,7 @@ export default function App() {
   // 고른 뒤 일할 수 있게 되면 선택 창을 닫고 run 을 이어 하고, 고르지 않고 닫거나 다른 대화로 옮기면 cancel 만 부릅니다(쓰던 글·범위는 그 자리에 남음).
   // 보관한 대화처럼 선택 창으로 고칠 수 없는 까닭이면 알리기만 합니다.
   // 이어 하던 동작 안에서 다시 막히면 선택 창으로 돌아가지 않고 까닭만 알립니다(끝없이 되부르지 않게).
-  aiGateDeps.current = { notify, openOverlay };
+  aiGateDeps.current = { notify, openOverlay, showAiPane };
   const withAi = (need, run, cancel) => aiGate.current.withAi(need, run, cancel);
   const settleAiWait = (closed) => aiGate.current.settle(closed);
   // 고르는 동안 대화·준비 상태가 바뀔 때마다 살핍니다(고른 AI 가 일할 수 있게 되면 이어 함, 다른 대화로 옮기면 그만둠).
@@ -3039,9 +3040,9 @@ export default function App() {
         }
         const links = mode === 'reflect' ? reflectLinks([facts.note, facts.question, facts.answer]) : null;
         if (links && !links.length) return notify(tNow('nav.app.noLinks'));
-        // 내 AI 입력칸에 채우므로, 내 AI 가 없으면 선택 창부터 열고 고른 뒤 채웁니다.
+        // 작업 공간 입력칸에 채우므로, 작업 공간 플랫폼이 없거나 실행할 수 없으면 작업 공간 패널부터 열고 고친 뒤 채웁니다.
         const fill = () => { showAiPane(); setAiPrefill({ roomId, text: links ? reflectPrompt(facts, links) : ticketPrompt(facts), nonce: Date.now() }); };
-        withAi('ai', fill);
+        withAi('agent', fill); // 작업 공간 입력칸에 채우므로 작업 공간 플랫폼으로 봐요(봇이 쉬어도 됨)
         return true;
       } catch (e) {
         notify(e.message, null, 'error');
@@ -3050,7 +3051,7 @@ export default function App() {
     // 방에서 고른 글로 작업 공간에 묻기: 작업 공간 패널 입력칸에 고른 글을 붙여요(옛 "작업 맡기기" 대화 상자는 3b단계에 없앰).
     askAi: (quotes) => {
       if (!quotes?.length) return;
-      withAi('ai', () => { showAiPane(); setAiPrefill({ roomId, quotes, nonce: Date.now() }); });
+      withAi('agent', () => { showAiPane(); setAiPrefill({ roomId, quotes, nonce: Date.now() }); });
     },
     // 결정 내보내기: 방 전체 판정을 서버에서 받아 Markdown 으로 만들어 파일로 저장하거나 복사합니다.
     exportDecisions: async (mode) => {

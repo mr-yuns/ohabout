@@ -1074,6 +1074,8 @@ const orchestrator = new Orchestrator({ connection: secureConn, askApproval, ask
   deps: { localAgentAllowed, promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 // 이 계정의 기본 AI(작업 흐름 채널에 초대받았을 때 채널을 열지 않아도 맞추는 데 씁니다)
 orchestrator.defaultAi = () => prefsNow().defaultAi;
+// 작업 공간 기본 플랫폼(설정 › AI, 계정별 개인 설정): orchestrator.workspaceAi·agentAi 가 작업 공간 플랫폼이 없는 방에서 읽어요(R2).
+orchestrator.workspaceDefault = () => prefsNow().defaultWorkspaceAi;
 // 방 기억(docs/e2ee-design.md "나만 읽는 값(방 기억·작업 공간)"): 서버에 내 열쇠로 잠가 두고(user_sealed), 이 Mac 에는 잠긴 사본을 둬요. 바뀌면 화면(설정·작업 공간 패널·봇 답의 "기억했어요")에 알려요.
 const botMemory = new BotMemory({
   api: (method, path, body) => secureConn.api(method, path, body),
@@ -5382,6 +5384,7 @@ handle('prefs:set', async (patch) => {
   }
   if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
   const autoBefore = prefsNow().aiAutoAnswer === true;
+  const wsDefaultBefore = prefsNow().defaultWorkspaceAi;
   const personal = {};
   for (const key of ['defaultAi', 'defaultWorkspaceAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'homeSvcKind', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
   const common = Object.fromEntries(Object.entries(clean).filter(([key]) => !(key in personal)));
@@ -5424,6 +5427,8 @@ handle('prefs:set', async (patch) => {
     orchestrator.refreshStatus();
     if (clean.aiAutoAnswer) orchestrator.sync().catch(() => {});
   }
+  // 작업 공간 기본 플랫폼이 바뀌면: 작업 공간 플랫폼을 따로 정하지 않은 방의 에이전트가 바뀌어요(R2). 화면의 방 상태·흐름 준비 상태를 다시 알리고 서버의 agent 칸을 맞춰요.
+  if ('defaultWorkspaceAi' in personal && next.defaultWorkspaceAi !== wsDefaultBefore) void orchestrator.defaultAgentChanged().catch(() => {});
   send('prefs:changed', next);
   if ('remoteAi' in clean || 'remoteApprovals' in clean) remoteAi.settingsChanged();
   if (clean.askAi === false) abortAsks(); // AI에게 묻기를 끄면 돌고 있던 묻기(화면·폰)를 멈춰요

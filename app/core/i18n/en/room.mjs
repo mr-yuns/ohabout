@@ -111,7 +111,7 @@ export default {
     roleFailed: "Couldn't save your role.",
     messageTo: 'Message {name}',
     openingDm: 'Opening direct message',
-    aiTitle: '{bot} mentions: {call} · Question research: {research}',
+    aiTitle: '{bot} mentions: {call} · Work area (question research and Flow): {research}',
     records: 'Records',
     materials: 'Resources',
     confirmed: 'Confirmed',

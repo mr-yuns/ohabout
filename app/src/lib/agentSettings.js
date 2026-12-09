@@ -2,6 +2,8 @@
 // 봇 창(AiSetup.jsx)은 플랫폼·모델만, 내 역할은 채널 정보(InfoPanel.jsx), 폴더·스위치는 작업 공간 패널(WorkspacePanel.jsx)에서 바꿔요.
 import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { pathParts } from './pathParts.js';
+import { aiLabelOf, cantUseText } from './format.js';
+import { t } from '../../core/i18n/index.mjs';
 
 /**
  * 흐름의 생각하는 일을 하는 작업 공간 에이전트의 플랫폼(메인 room:local 의 agentAi = orchestrator.agentAi, 없으면 null).
@@ -31,4 +33,20 @@ export function nextFolderName(ws, local) {
   const now = local?.folder || '';
   if (!ws?.has || !ws.folder || !now || now === ws.folder) return '';
   return pathParts(now).base || now;
+}
+
+/**
+ * 고르기 줄의 [작업 공간에 묻기]를 막는 까닭(없으면 ''). 작업 공간 에이전트의 일이라 봇이 쉬어도 되고, 작업 공간 플랫폼(agentAi)과 그 준비로 봐요.
+ * local 은 이 방의 room:local(ws* 칸은 작업 공간 플랫폼의 준비, 옛 Mac 이면 봇 플랫폼의 값), agentAi 는 agentAiOf(local, me).
+ */
+export function askWsBlock({ me, room, local, agentAi }) {
+  if (!me) return '';
+  if (room?.archived) return t('chat.room.archivedNoWs');
+  if (!agentAi) return t('workspace.panel.agentNone');
+  if (!local) return '';
+  if (local.wsAiDown ?? local.aiDown) return cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : agentAi), 'ws');
+  if (local.folderState !== 'ok') return t('chat.room.pickFolderFirst');
+  if (local.wsReady ?? local.ready) return '';
+  const reason = typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady;
+  return reason ? t('chat.room.notReadyWs', { reason }) : t('chat.room.notReadyWsDefault');
 }

@@ -656,7 +656,8 @@ export class Orchestrator extends EventEmitter {
   workspaceAi(roomId, bot = this.roomAi?.get(roomId)) {
     const ws = this.workspaces?.get(roomId);
     if (ws && isChatPlatform(ws.platform)) return ws.platform;
-    const def = this.prefs().defaultWorkspaceAi;
+    // 작업 공간 기본 플랫폼은 계정별 개인 설정이라 main 이 workspaceDefault 로 줘요(store 의 공통 prefs 에는 없음). 없으면(시험) 공통 prefs 에서 읽어요.
+    const def = typeof this.workspaceDefault === 'function' ? this.workspaceDefault() : this.prefs().defaultWorkspaceAi;
     return isChatPlatform(def) ? def : bot;
   }
 
@@ -680,6 +681,46 @@ export class Orchestrator extends EventEmitter {
       if (this.agentAi(id)) out.add(id);
     }
     return out;
+  }
+
+  /**
+   * 구성원 줄의 agent 칸('on'|'off', 서버의 흐름 참여 판정)을 지금 에이전트 플랫폼에 맞춰 다시 보내요.
+   * saveMine 은 봇·역할을 저장할 때만 보내니, 작업 공간 플랫폼(wsSetPlatform)·작업 공간 기본 플랫폼(설정)이 바뀌면 여기서 맞춰요.
+   * 같은 join 길로 서버의 지금 역할·봇 플랫폼을 그대로 실어요(join 은 role·ai 를 덮어써서 빼면 역할이 지워짐). chosen:false 라 "정했음" 표시는 올리지 않아요.
+   * 서버 값이 이미 같으면 보내지 않아요. 실패는 기록만 하고 다음 저장 때 다시 맞춰요.
+   */
+  async syncAgentFlag(roomIds = this.joinedRooms || []) {
+    const epoch = this.epoch;
+    for (const roomId of [...roomIds]) {
+      if (this.epoch !== epoch || !this.me) return;
+      if (this.roomUnavailable(roomId)) continue;
+      try {
+        const snap = await this.conn.api('GET', `/api/rooms/${roomId}?limit=1`);
+        const me = snap?.me;
+        if (this.epoch !== epoch || !me || snap.room?.archived) continue;
+        const ai = isChatPlatform(me.ai) ? me.ai : 'none';
+        const agent = this.agentAi(roomId, ai === 'none' ? null : ai) ? 'on' : 'off';
+        const row = (snap.members || []).find((m) => m.userId === me.userId);
+        if (row?.agent === agent) continue;
+        await this.conn.api('POST', `/api/rooms/${roomId}/join`, { role: String(me.role || ''), ai, agent, chosen: false });
+      } catch (e) {
+        appLog.warn('flow', `채널 ${roomId}의 작업 공간 에이전트 참여 값을 다시 보내지 못했어요`, e); // hangul-ok: 이 Mac 의 기록(appLog)
+      }
+    }
+  }
+
+  /**
+   * 설정의 작업 공간 기본 플랫폼이 바뀌었을 때: 작업 공간 레코드에 플랫폼이 없는 방은 에이전트 플랫폼이 바뀔 수 있어요(R2).
+   * 화면의 방 상태(local.agentAi)·흐름 준비 상태(R6)를 다시 알리고 서버의 agent 칸을 맞춰요.
+   */
+  async defaultAgentChanged() {
+    const ids = [...(this.joinedRooms || [])].filter((id) => !isChatPlatform(this.workspaces?.get(id)?.platform));
+    for (const id of ids) this.emit('local', id);
+    for (const id of this.flowRooms()) {
+      this.reportStatus(id);
+      this.flow?.schedule?.(id);
+    }
+    await this.syncAgentFlag(ids);
   }
 
   /** 채널 봇의 모델·세부 설정(R5): 이 방의 봇 전용 칸(botOptions), 없으면 전역값. */
@@ -829,6 +870,9 @@ export class Orchestrator extends EventEmitter {
     this.emit('workspace', roomId);
     this.emit('session', roomId);
     this.emit('local', roomId);
+    // 에이전트 플랫폼이 바뀌었으니 서버의 흐름 참여 값(구성원 줄의 agent 칸)도 맞춰요(실패는 기록만).
+    // 기다려요: 끝나기 전에 봇·역할을 바꾸면 읽어 둔 옛 봇 플랫폼으로 덮어쓸 수 있어서예요(join 은 role·ai 를 늘 덮어씀).
+    await this.syncAgentFlag([roomId]);
     return { changed: true, from, to, count, workspace: this.workspaceInfo(roomId) };
   }
 
@@ -1494,6 +1538,9 @@ export class Orchestrator extends EventEmitter {
     const r = await this.workspaces.close(roomId, { confirm: async (check) => !this.sessionBusyReason(roomId) && typeof confirm === 'function' && (await confirm(check)) === true, beforeRemove: (rec) => this.workspaceMemory.remove(rec) });
     if (!r.closed) return r;
     this.afterWorkspaceGone(roomId, r);
+    // 작업 공간 레코드가 없어지면 에이전트는 기본 플랫폼·봇으로 돌아가요(R2): 화면의 방 상태와 서버의 agent 칸을 맞춰요.
+    this.emit('local', roomId);
+    await this.syncAgentFlag([roomId]);
     return r;
   }
 

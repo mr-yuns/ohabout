@@ -402,7 +402,7 @@ test('넘기기 물음은 한 사람에게만: 차례(asker)가 나일 때만 �
   assert.notEqual(r(31).key, r(6, '').key);
   assert.equal(advanceQuestion('주문 취소 개선', '검증', { reviewer: '박디자인', reviewers: 1 }), '‘주문 취소 개선’ 채널에서 박디자인 님이 제안을 확인하는 중인데 ‘검증’ 단계로 넘길까요?');
   assert.equal(advanceQuestion('주문 취소 개선', '검증', { reviewer: '박디자인', reviewers: 3 }), '‘주문 취소 개선’ 채널에서 박디자인 님 외 2명이 제안을 확인하는 중인데 ‘검증’ 단계로 넘길까요?');
-  assert.equal(joinQuestion('주문 취소 개선'), '‘주문 취소 개선’ 채널의 작업 흐름에 내 봇도 참여할까요?');
+  assert.equal(joinQuestion('주문 취소 개선'), '‘주문 취소 개선’ 채널의 작업 흐름에 내 작업 공간도 참여할까요?');
   // 실제 AI 확인에서 나온 것: 절차뿐인 할 일을 적지 않게, 메모는 5줄 이내
   assert.match(planPrompt({ snap: snapOf(), meId: 2 }), /결과물이 남는 일만 적고, 공유·보고·전달 같은 절차는 할 일로 적지 않습니다/);
   assert.match(workPrompt({ snap: snapOf(), meId: 2, task: task(7) }), /\[메모\] 나\(담당자\)만 볼 상세를 5줄 이내로/);

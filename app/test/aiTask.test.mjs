@@ -70,7 +70,7 @@ test('3b: 맡기기 창과 그 "참고할 메시지" 고르기는 없고, 고르
   assert.doesNotMatch(room, /taskPick|finishTaskPick|참고할 메시지 선택/);
   assert.doesNotMatch(app, /taskPick=|<AiTaskDialog|components\/AiTaskDialog\.jsx'\)|type: 'aiTask'/);
   // 고른 글로 묻기는 작업 공간 패널 입력칸에 고른 글을 붙임(맡기기 창으로 가지 않음)
-  assert.match(app, /askAi: \(quotes\) => \{\n\s*if \(!quotes\?\.length\) return;\n\s*withAi\('ai', \(\) => \{ showAiPane\(\); setAiPrefill\(\{ roomId, quotes, nonce: Date\.now\(\) \}\); \}\);/);
+  assert.match(app, /askAi: \(quotes\) => \{\n\s*if \(!quotes\?\.length\) return;\n\s*withAi\('agent', \(\) => \{ showAiPane\(\); setAiPrefill\(\{ roomId, quotes, nonce: Date\.now\(\) \}\); \}\);/);
 });
 
 test('3b 입력칸·옛 기록 카드: 입력칸에는 [작업 맡기기]가 없고(질문 · 문장 다듬기), 옛 맡긴 일 카드는 읽기 전용 + [작업 공간에서 이어 하기]', () => {

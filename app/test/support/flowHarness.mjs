@@ -367,7 +367,12 @@ export class FakeServer {
           : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: this.room.id, until: new Date(adv.until).toISOString() }] : [],
       };
     }
-    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: this.decisions.map(({ questionId: _q, ...d }) => copy(d)), artifacts: [], directionAnswers: this.directionAnswersOut() };
+    // 구성원 줄 저장(server.js join): 역할·봇 플랫폼은 덮어쓰고 agent 칸은 보냈을 때만 바꿔요(orchestrator.syncAgentFlag·saveMine).
+    if (method === 'POST' && path === '/api/rooms/1/join' && me) {
+      Object.assign(me, { role: String(b.role || ''), ai: b.ai || 'none', ...(b.agent === 'on' || b.agent === 'off' ? { agent: b.agent } : {}) });
+      return { now: iso(), room: { ...this.room }, members: this.members, me };
+    }
+    if (method === 'GET' && (path === '/api/rooms/1' || /^\/api\/rooms\/1\?limit=\d+$/.test(path))) return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: this.decisions.map(({ questionId: _q, ...d }) => copy(d)), artifacts: [], directionAnswers: this.directionAnswersOut() };
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?after=(\d+)$/.exec(path))) return { messages: this.messages.filter((x) => x.id > Number(m[1]) && !x.threadId).map((x) => this.messageOut(x)), hasNewer: false };
     // 앞·뒤 쪽 읽기(limit 포함): 서버의 messageWindow 처럼 방 본문의 글만, 한 쪽에 limit 개까지
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?(before|after)=(\d+)&limit=(\d+)$/.exec(path))) {

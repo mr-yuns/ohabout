@@ -3,7 +3,7 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FOUND_MS } from '../lib/motion.js';
-import { agentAiOf } from '../lib/agentSettings.js';
+import { agentAiOf, askWsBlock } from '../lib/agentSettings.js';
 import ConnStrip from './ConnStrip.jsx';
 import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
@@ -804,12 +804,8 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     folder: needsFolder, 'ai-draft': !!(me && aiDot && !aiOn),
   }, dismissed);
   // 고르기 줄의 단추를 막는 까닭(없으면 빈 글자)
-  const aiBlock = !me ? '' : me.ai === 'none' ? t('chat.room.aiRests', { where: thisRoom(room, '에서는', t), dm: !!room.dm }) // hangul-ok: josa arg of the core helper
-    : room.archived ? t('chat.room.archivedNoWs')
-    // 작업 공간에 묻기는 작업 공간 플랫폼의 준비로(4단계, room:local 의 ws* 칸. 옛 Mac 이면 봇 플랫폼의 값)
-    : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), 'ws')
-    : local.folderState !== 'ok' ? t('chat.room.pickFolderFirst')
-    : !(local.wsReady ?? local.ready) ? ((typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) ? t('chat.room.notReadyWs', { reason: typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady }) : t('chat.room.notReadyWsDefault')) : '';
+  // 고르기 줄의 [작업 공간에 묻기]는 작업 공간 에이전트의 일이라 작업 공간 플랫폼(agentAi)과 그 준비로 막아요(봇이 쉬어도 됨).
+  const aiBlock = askWsBlock({ me, room, local: local?.roomId === room.id ? local : null, agentAi });
   // [다시 검토]: 흐름이 켜진 채널에서 요약(안내 글·링크)이 있을 때만 켜져요. 결과 카드는 흐름 패널(방향 카드 아래)에 떠요.
   const reviewBlock = !canPost || room.archived || !flowBasis(room) ? t('flow.review.pickNote') : '';
   async function reviewPicked() {
