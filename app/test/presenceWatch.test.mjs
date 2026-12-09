@@ -89,6 +89,26 @@ test('watchPresence: 덮개 닫음(잠자기)·잠금·입력 없음·사용자 
   assert.equal(pm.listenerCount('suspend'), 0);
 });
 
+test('watchPresence: 깨어남(resume) 사건을 놓쳐도, 주기적 읽기가 쓰는 중(active)이면 잠자기 표시를 풀어요', async () => {
+  const pm = fakeMonitor();
+  const sent = [];
+  const w = watchPresence({ powerMonitor: pm, setAway: (a) => sent.push(a), pollMs: 20 });
+  try {
+    pm.idle = 'idle';
+    pm.emit('suspend'); // 잠자기, 그 뒤 resume 사건이 오지 않음
+    assert.equal(w.state().away, true);
+    await new Promise((r) => setTimeout(r, 60)); // 주기적 읽기가 돌지만 아직 입력 없음
+    assert.equal(w.state().suspended, true, '입력이 없으면 그대로 자리 비움');
+    pm.idle = 'active'; // 다시 Mac 을 씀
+    await new Promise((r) => setTimeout(r, 60)); // 주기적 읽기(실제 타이머)
+    assert.equal(w.state().suspended, false);
+    assert.equal(w.state().away, false);
+    assert.deepEqual(sent, [false, true, false]);
+  } finally {
+    w.stop();
+  }
+});
+
 test('Connection.setAway: 바뀔 때만 보내고, 다시 붙을 때 인증에 자리 비움을 실음', () => {
   const c = new Connection({ fetch: async () => new Response('{}') });
   const out = [];

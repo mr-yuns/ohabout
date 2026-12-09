@@ -24,10 +24,11 @@ export function watchPresence({ powerMonitor, setAway, idleSec = IDLE_AWAY_SEC, 
   };
   const readIdle = () => {
     try { st.idle = forcedIdle || powerMonitor.getSystemIdleState(idleSec); } catch { st.idle = 'unknown'; }
-    // 시스템이 '쓰는 중(active)'이라고 답하면 화면 잠금 표시도 풀어요(풀림 사건을 놓쳐 자리 비움으로 남지 않게).
+    // 시스템이 '쓰는 중(active)'이라고 답하면 화면 잠금 표시와 잠자기 표시도 풀어요(풀림·깨어남 사건을 놓쳐 앱을 다시 켤 때까지 자리 비움으로 남지 않게).
+    // 이 읽기가 돌고 있으면 Mac 은 깨어 있고, 'active' 면 최근에 입력이 있었다는 뜻이에요.
     // 화면이 잠겨 있으면 macOS 는 'locked' 로 답해서, 잠긴 동안에는 풀리지 않아요.
     // 사용자 전환(switched)은 풀지 않아요: 다른 사용자가 쓰는 동안 이 사용자의 입력 없음 상태는 'active' 로 답할 수 있어서, 돌아온 사건(user-did-become-active)에만 풀어요.
-    if (st.idle === 'active') st.locked = false;
+    if (st.idle === 'active') { st.locked = false; st.suspended = false; }
     apply();
   };
   const on = {
