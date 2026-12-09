@@ -109,7 +109,7 @@ test('오류(ko·en): Mac 꺼짐·폰 다리의 코드 글·옛 Mac(bad_op)은 �
     // Mac 이 번역 열쇠를 실어 보낸 오류(저장소 아님 등)는 폰 언어로
     assert.match(draw('en', view(err('review_not_git', '한글 원문', { key: 'review.error.notGit' }))), new RegExp(en('review.error.notGit')));
     // 홈 폴더 전체 세션·나간 방: Mac 이 번역 열쇠를 실어 보내 폰 언어로
-    assert.match(draw('en', view(err('review_protected', '한글 원문', { key: 'review.error.protected' }))), /protected files/);
+    assert.match(draw('en', view(err('review_protected', '한글 원문', { key: 'review.error.protected' }))), /reviewed on the phone/);
     assert.match(draw('ko', view(err('review_gone', 'x', { key: 'review.error.gone' }))), /더 이상 쓸 수 없어요/);
     assert.match(draw('ko', view(err('remote_off', 'Mac 설정에서 폰의 내 AI 사용을 껐어요.'))), /Mac 설정에서/);
   });

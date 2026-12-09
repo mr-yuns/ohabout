@@ -55,7 +55,7 @@ export default {
   sent: 'Comments sent.',
   error: {
     gone: "This work area isn't available anymore.",
-    protected: "Sessions that use the whole home folder can include protected files, so changes can't be viewed on the phone. Check them on your Mac.",
+    protected: "Whole-home-folder tasks can't be reviewed on the phone.",
     inert: 'This item can’t be changed here.',
     input: 'The changes request isn’t valid.',
     notGit: 'This isn’t a git repository.',
