@@ -420,14 +420,14 @@ test('접속 알림: 같은 공간을 하나도 함께 쓰지 않는 사람에�
   const sBack = await ws(T.back);
   await wait(60);
   assert.ok(sPub.events.some((e) => e.type === 'presence' && e.userId === ID.back && e.online));
-  assert.ok(!sOut.events.some((e) => e.type === 'presence'));
+  assert.ok(!sOut.events.some((e) => e.type === 'presence' && e.userId !== ID.out)); // 본인 것만 받음(본인 기기도 자기 접속 표시를 받음)
   // 프로필의 한 사람 묻기도 같은 규칙: 함께 쓰는 공간이 없으면 알려 주지 않음
   assert.deepEqual((await call('GET', `/api/online?userId=${ID.back}`, null, T.out)).users, []);
   assert.deepEqual((await call('GET', `/api/online?userId=${ID.back}`, null, T.pub)).users.map((u) => u.id), [ID.back]);
   sBack.close();
   await wait(60);
   assert.ok(sPub.events.some((e) => e.type === 'presence' && e.userId === ID.back && !e.online));
-  assert.ok(!sOut.events.some((e) => e.type === 'presence'));
+  assert.ok(!sOut.events.some((e) => e.type === 'presence' && e.userId !== ID.out));
   srv.db.prepare("INSERT INTO space_members (space_id, user_id, is_admin, joined_at) VALUES (?, ?, 0, '2026-01-01')").run(S.all, ID.out);
   sOut.close(); sPub.close();
 });
