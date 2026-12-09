@@ -266,7 +266,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
       <div className="panel-scroll" ref={scroll}>
         {/* 이 방의 참고 링크: 다섯 구역보다 위에 한 줄. 누르면 바로 열리고, 방 구성원은 연필 단추로 그 자리에서 고칩니다. */}
         {!dm && <LinkLine room={room} canEdit={!!snap.canEditGuide} onToast={onToast} />}
-        {/* 작업 공간이 기준 문서를 정리하며 읽은 자료(링크·지침·폴더)의 상태: "작업 공간이 읽은 자료 N/M", 펼치면 자료마다 상태와 고칠 단추 */}
+        {/* 작업 공간이 기준 문서를 정리하며 읽은 자료(링크·지침·폴더)의 상태: "에이전트가 읽은 자료 N/M", 펼치면 자료마다 상태와 고칠 단추 */}
         {feature && <SourceStatus roomId={room.id} brief={flow?.brief} onOpen={onOpen} onToast={onToast} />}
         {room.description && <p className="room-desc selectable">{room.description}</p>}
 

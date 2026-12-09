@@ -138,7 +138,7 @@ export default {
   subject: {
     serviceBot: '서비스 봇이',
     bot: '내 봇이',
-    workArea: '작업 공간이',
+    workArea: '내 에이전트가',
     agent: (p, h) => `${p.name}${h.josa(p.name)}`,
     agentFallback: '에이전트가',
   },
@@ -184,8 +184,8 @@ export default {
   },
   rooms: {
     wait: {
-      approval: '작업 공간이 승인을 기다려요.',
-      choice: '작업 공간이 물어보고 있어요.',
+      approval: '내 에이전트가 승인을 기다려요.',
+      choice: '내 에이전트가 물어보고 있어요.',
       review: '에이전트가 작성한 답을 확인해 주세요.',
       flow: '작업 공간의 제안·결과를 확인해 주세요.',
       incoming: '할 일이 왔어요. [시작]을 눌러야 시작해요.',
@@ -303,7 +303,7 @@ export default {
     basis: '근거:',
     myFiles: '내가 첨부한 파일',
     refs: '참고한 메시지',
-    askedWhy: '작업 공간이 더 읽은 까닭: {list}',
+    askedWhy: '에이전트가 더 읽은 까닭: {list}',
     goMessage: '그 메시지로 가기',
     examined: '조사한 파일:',
     memo: '나만 보는 메모',

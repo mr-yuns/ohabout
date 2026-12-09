@@ -28,7 +28,7 @@ test('승인 제목은 두 앱 같은 질문(명령·쓰기·수정·폴더 밖�
   assert.equal(approvalQuestion({ tool: 'WebFetch' }), '도구를 써도 될까요?');
   assert.equal(approvalQuestion({ kind: 'plan' }), '계획을 확인해 주세요');
   assert.equal(approvalQuestion({ choice: true, roomId: SOLO, ai: 'claude' }), 'Claude Code가 묻고 있어요');
-  assert.equal(approvalQuestion({ form: true, roomId: 7, ai: 'claude' }), '작업 공간이 입력을 기다려요');
+  assert.equal(approvalQuestion({ form: true, roomId: 7, ai: 'claude' }), '내 에이전트가 입력을 기다려요');
 });
 
 test('승인 주어: 에이전트 대화는 실제 에이전트 이름(설정과 같은 이름), 대화방은 "내 AI가"', () => {
@@ -36,7 +36,7 @@ test('승인 주어: 에이전트 대화는 실제 에이전트 이름(설정과
   assert.equal(approvalSubject({ roomId: SOLO, ai: 'claude' }), 'Claude Code가');
   assert.equal(approvalSubject({ roomId: 'solo:codex:abc', ai: 'codex' }), 'Codex가');
   assert.equal(approvalSubject({ roomId: 'solo:copilot:abc' }), 'GitHub Copilot이');
-  assert.equal(approvalSubject({ roomId: 12, ai: 'claude' }), '작업 공간이');
+  assert.equal(approvalSubject({ roomId: 12, ai: 'claude' }), '내 에이전트가');
   assert.equal(agentSubject('claude'), 'Claude Code가');
 });
 
@@ -49,7 +49,7 @@ test('알림 줄 글: "{에이전트}가 승인을 기다려요 · ‘제목’"
   assert.equal(approvalBannerText([{ ...req, choice: true }, req], 1), '승인·답을 기다리는 작업 2건 · ‘파일 쓰기 시험이에요’ 외');
   assert.equal(approvalBannerText([req, { ...req, id: 9 }], 1), 'Claude Code가 승인을 기다려요 (2건) · ‘파일 쓰기 시험이에요’', '한 에이전트·한 종류면 지금 글');
   assert.equal(approvalBannerText([{ ...req, roomTitle: '홈 · /Users/me/work' }], 1), 'Claude Code가 승인을 기다려요 · ‘/Users/me/work’', '경로뿐인 이름은 그대로');
-  assert.equal(approvalBannerText([{ id: 2, roomId: 5, roomTitle: '결제', form: true }], 1), '작업 공간이 입력을 기다려요 · ‘결제’');
+  assert.equal(approvalBannerText([{ id: 2, roomId: 5, roomTitle: '결제', form: true }], 1), '내 에이전트가 입력을 기다려요 · ‘결제’');
 });
 
 test('승인 카드·창: 질문형 제목, [거절]은 보통 단추, 주 단추 [한 번 승인]은 오른쪽 끝(기억 선택을 고르면 "승인")', () => {

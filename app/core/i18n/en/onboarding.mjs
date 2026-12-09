@@ -224,7 +224,7 @@ export default {
   },
   welcome: {
     channel: 'Channels',
-    channelD: "When you ask a question, the recipient's bot researches it first and posts an answer.",
+    channelD: "When you ask a question, the recipient's agent researches it first, then their bot posts an answer.",
     bot: 'Bots',
     botD: 'Call a bot with @ and the agent on your Mac answers. People make the decisions.',
     workArea: 'Work area',

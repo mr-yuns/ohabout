@@ -224,7 +224,7 @@ export default {
   },
   welcome: {
     channel: '채널',
-    channelD: '질문하면 받은 사람의 봇이 먼저 조사해서 답을 올려요.',
+    channelD: '질문하면 받은 사람의 에이전트가 먼저 조사하고, 봇이 답을 올려요.',
     bot: '봇',
     botD: '@로 부르면 내 Mac의 에이전트가 답해요. 결정은 사람이 내려요.',
     workArea: '작업 공간',

@@ -77,7 +77,7 @@ test('멈추고 끄기: 도는 일은 앱을 끄면서 멈췄다고 기록에 �
 
 test('확인 창 글: 방마다 하는 일·고친 파일·줄 선 요청과 세 단추', () => {
   const t = busyQuitText([{ title: '주문 취소 개선', running: '내 요청을 처리하고 있어요', edits: 2, queued: 1 }, { title: '결제', running: '', edits: 0, queued: 3 }], 'update');
-  assert.equal(t.message, '봇·작업 공간이 2곳에서 일하는 중이에요. 업데이트할까요?');
+  assert.equal(t.message, '봇·에이전트가 2곳에서 일하는 중이에요. 업데이트할까요?');
   assert.match(t.detail, /• 주문 취소 개선: 내 요청을 처리하고 있어요 · 고친 파일 2개 · 대기 중인 요청 1개/);
   assert.match(t.detail, /• 결제: 대기 중인 요청 3개/);
   assert.deepEqual(t.buttons, ['끝나면 업데이트', '멈추고 업데이트', '취소']);

@@ -233,7 +233,7 @@ export default {
     waitingDecision: '{name} 님의 판정을 기다리고 있어요.',
     archivedNoDecide: '보관한 채널이라 판정할 수 없어요. 보관을 해제하면 판정할 수 있어요.',
     decisionSent: '판정을 보냈어요.',
-    draftQueued: '작업 공간이 판정 초안을 쓸 차례를 기다리고 있어요.',
+    draftQueued: '내 에이전트가 판정 초안을 쓸 차례를 기다리고 있어요.',
     draftWriting: '작업 공간에서 판정 초안을 쓰고 있어요.',
     stop: '그만두기',
     decideMine: '내가 작성한 답으로 판정해 주세요.',
@@ -445,7 +445,7 @@ export default {
   turn: {
     kind: {
       decision: '판정 요청', question: '나에게 온 질문', waiting: '내가 한 질문', stage: '내 차례가 된 단계',
-      advance: '넘길 차례가 된 단계', flow: '확인할 제안·결과', ai: '작업 공간이 기다려요', remind: '다시 알림', game: '게임',
+      advance: '넘길 차례가 된 단계', flow: '확인할 제안·결과', ai: '내 에이전트가 기다려요', remind: '다시 알림', game: '게임',
     },
     waitingInput: '입력을 기다려요',
     aiReview: '공유하기 전에 확인할 에이전트의 답이 있어요',
@@ -582,7 +582,7 @@ export default {
     typeAria: '{q} 직접 입력',
     skip: '선택 안 함',
     send: '답 보내기',
-    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + wj(p.ai, '이가') : '작업 공간이'} 내 요청을 처리하는 중이에요.`,
+    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + wj(p.ai, '이가') : '내 에이전트가'} 내 요청을 처리하는 중이에요.`,
     more: ' 뒤에 {n}건이 더 있어요.',
     aria: '선택 질문',
   },
@@ -593,7 +593,7 @@ export default {
   },
   form: {
     aria: '입력 요청',
-    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + wj(p.ai, '이가') : '작업 공간이'} 사용하는 도구가 물어요.`,
+    desc: (p) => `‘${p.room}’에서 ${p.ai ? p.ai + wj(p.ai, '이가') : '내 에이전트가'} 사용하는 도구가 물어요.`,
   },
   shareBox: {
     noResult: '전송 결과를 확인하지 못했어요.',

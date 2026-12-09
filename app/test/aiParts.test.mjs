@@ -71,9 +71,9 @@ test('승인 표시 위치: 보는 방은 승인 칸(창이 닫혀 있으면 가
   assert.deepEqual(approvalPlacement([a], { currentId: 10, aiShown: false, dismissed: new Set([1]) }), { modal: null, banner: [a] }); // 닫으면 알림 줄에 남음
   assert.equal(approvalPlacement([c], { currentId: 10, aiShown: true }).modal, c); // 되묻는 선택지는 창으로
   // 알림 줄 글은 "{주어} 승인을 기다려요 · ‘대화 제목’"(최종 디자인 검토 B4: 두 앱 같은 글, 긴 제목은 끝에 두어 CSS 말줄임)
-  assert.equal(approvalBannerText([b, a], 10), '작업 공간이 승인을 기다려요 (2건) · ‘주문’');
-  assert.equal(approvalBannerText([a], 10), '작업 공간이 승인을 기다려요');
-  assert.equal(approvalBannerText([{ ...b, choice: true }], 10), '작업 공간이 묻고 있어요 · ‘주문’');
+  assert.equal(approvalBannerText([b, a], 10), '내 에이전트가 승인을 기다려요 (2건) · ‘주문’');
+  assert.equal(approvalBannerText([a], 10), '내 에이전트가 승인을 기다려요');
+  assert.equal(approvalBannerText([{ ...b, choice: true }], 10), '내 에이전트가 묻고 있어요 · ‘주문’');
   // 에이전트나 종류가 섞이면 주어 없이(첫 건의 에이전트로 모두를 부르지 않음), 영어 제목의 "Agent · "도 뗌(최종 검토 M5)
   const codex = { id: 5, roomId: 'solo:codex:x', ai: 'codex', roomTitle: 'Agent · 주문 내역 CSV 내보내기 추가' };
   const claudeAsk = { id: 6, roomId: 'solo:claude:y', ai: 'claude', choice: true, roomTitle: '에이전트 · 질문' };

@@ -227,7 +227,7 @@ export default {
     waitingDecision: "Waiting for {name}'s decision.",
     archivedNoDecide: "This channel is archived, so you can't decide. Unarchive it to decide.",
     decisionSent: 'Decision sent.',
-    draftQueued: "The work area is waiting for its turn to write a draft decision.",
+    draftQueued: "Your agent is waiting for its turn to write a draft decision.",
     draftWriting: 'The work area is writing a draft decision.',
     stop: 'Stop',
     decideMine: 'Decide based on the reply you wrote.',
@@ -439,7 +439,7 @@ export default {
   turn: {
     kind: {
       decision: 'Decision request', question: 'Question for me', waiting: 'Question I asked', stage: 'Stage waiting on you',
-      advance: 'Stage to advance', flow: 'Suggestion or result to review', ai: 'Work area needs you', remind: 'Reminder', game: 'Game',
+      advance: 'Stage to advance', flow: 'Suggestion or result to review', ai: 'Your agent needs you', remind: 'Reminder', game: 'Game',
     },
     waitingInput: 'Waiting for your input',
     aiReview: "An agent reply is waiting for your review before sharing",
@@ -576,7 +576,7 @@ export default {
     typeAria: 'Enter your own answer to {q}',
     skip: 'Skip',
     send: 'Send answer',
-    desc: (p) => `In "${p.room}", ${p.ai || 'the work area'} is handling your request.`,
+    desc: (p) => `In "${p.room}", ${p.ai || 'your agent'} is handling your request.`,
     more: (p, h) => ` ${h.plural(p.n, { one: '# more is', other: '# more are' })} waiting.`,
     aria: 'Question',
   },
@@ -587,7 +587,7 @@ export default {
   },
   form: {
     aria: 'Input request',
-    desc: (p) => `In "${p.room}", a tool used by ${p.ai || 'the work area'} is asking.`,
+    desc: (p) => `In "${p.room}", a tool used by ${p.ai || 'your agent'} is asking.`,
   },
   shareBox: {
     noResult: "Couldn't confirm the send result.",

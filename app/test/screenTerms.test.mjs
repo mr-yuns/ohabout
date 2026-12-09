@@ -278,6 +278,40 @@ test('봇 1단계: 폰 잠금 화면 미리보기(iOS·Android)와 서버 폰 �
   }
 });
 
+// 작업 공간의 AI가 하는 일(제안·판단·조사·읽기·기다리기·답하기)의 주어는 "작업 공간"이 아니라 "내 에이전트"·"○○님의 에이전트"·"에이전트"예요.
+// "작업 공간"은 곳으로만 써요(열려 있어요·없어요·닫혔어요·작업 공간에서 일하는 중). 아래 키는 주어를 바꾼 글이에요(소유자 결정 2026-12-09).
+const AGENT_SUBJECT_KEYS = ['settings.rules.flowDesc', 'settings.myStyle.intro', 'chat.msg.draftQueued', 'chat.turn.kind.ai', 'chat.choice.desc', 'chat.form.desc',
+  'ai.subject.workArea', 'ai.rooms.wait.approval', 'ai.rooms.wait.choice', 'ai.task.askedWhy', 'flow.judge.botNotReady', 'flow.judge.reviewing', 'flow.judge.passByBot',
+  'flow.assignee.idle', 'flow.line.freshStart', 'flow.line.stuck', 'flow.line.botWaitReview', 'flow.line.limitedOther', 'flow.line.restDefault', 'flow.turn.workAreaWaits',
+  'flow.arrival.plan', 'flow.arrival.ask', 'flow.arrival.blocked', 'flow.roles.botDecides', 'flow.roles.hint', 'flow.roles.hintLast', 'flow.help', 'flow.direction.fixAi',
+  'flow.myStyle.askUse', 'flow.brief.certaintyHelp.guess', 'flow.brief.readLine', 'flow.brief.readLinePartial', 'flow.briefUi.sourcesLabel', 'flow.startDialog.desc',
+  'flow.panel.result.hintDecide', 'flow.panel.judgedStage', 'flow.panel.stage.retryTitle', 'flow.panel.stage.offTitle', 'flow.panel.stage.noRoleMembers', 'flow.panel.stage.eachBot',
+  'flow.core.autoLabel', 'flow.consult.deciderHint', 'mobile.people.flowNote', 'mobile.aiState.closedAbort', 'desktop.dialog.confirm.switchAsk',
+  'desktop.notify.approvalWaitArea', 'desktop.notify.askWaitArea', 'desktop.notify.formWaitArea', 'desktop.notify.aiDoneArea', 'desktop.notify.aiDoneAreaBody',
+  'desktop.notify.flowBrief', 'desktop.notify.flowPlan', 'desktop.notify.flowBlocked', 'desktop.notify.flowAsk', 'desktop.notify.flowDone',
+  'notes.local.flowRun.autoJoined', 'notes.local.flowRun.unverified', 'notes.local.flowRun.busyHere', 'notes.local.flow.notReadyPlan',
+  'main.app.timeWorkAreaWorking', 'main.app.workAreaBusySo', 'main.app.updatePostponedWhatWork', 'main.logoutAsk.logOutWorkArea'];
+// 봇과 함께 쓰는 글(봇은 그대로 두고 일하는 쪽만 에이전트로): 받은 질문은 에이전트가 조사하고 봇이 답을 올려요(composer.hint.bot 과 같은 말).
+const AGENT_AND_BOT_KEYS = ['onboarding.welcome.channelD', 'composer.hint.bot', 'desktop.dialog.busy.messageBot', 'desktop.dialog.quitAsk.message'];
+
+test('작업 공간의 AI가 하는 일의 주어는 에이전트예요: "작업 공간이 제안·판단·조사"로 돌아가지 않고, 받은 질문은 에이전트가 조사하고 봇이 올려요', async () => {
+  const { default: ko } = await import('../core/i18n/ko/index.mjs');
+  const { default: en } = await import('../core/i18n/en/index.mjs');
+  const pick = (d, k) => k.split('.').reduce((o, x) => o?.[x], d);
+  const h = { josa: () => '가', plural: (n, f) => f.other.replace('#', String(n)), number: String, list: (xs) => xs.join(', '), date: String };
+  const show = (v) => (typeof v === 'function' ? v({ who: '가온', name: '가온', me: true, room: '배포', title: '배포', where: '‘배포’ 채널에서', roles: '디자인', n: 2, ask: '', code: 'noFolder', named: '가온', decider: '나래', read: 1, total: 2, partial: 1, list: 'a' }, h) : String(v));
+  for (const k of [...AGENT_SUBJECT_KEYS, ...AGENT_AND_BOT_KEYS]) {
+    const [k1, e1] = [pick(ko, k), pick(en, k)];
+    assert.ok(k1 !== undefined && e1 !== undefined, `${k}: 두 언어에 있음`);
+    assert.match(show(k1), /에이전트/, `${k} (ko): ${show(k1)}`);
+    assert.doesNotMatch(show(k1), /작업 공간[이은가]/, `${k} (ko): ${show(k1)}`);
+    assert.doesNotMatch(show(e1), /work areas?('s)? (suggest|decide|research|read|guess|repl|has|need|is|are|got|stopped|was|named|uses|refers|prepares|joins|can't work)/i, `${k} (en): ${show(e1)}`);
+  }
+  // 받은 질문: 받은 사람의 에이전트가 조사하고 봇이 답을 올려요(봇이 조사하지 않음)
+  assert.equal(pick(ko, 'onboarding.welcome.channelD'), '질문하면 받은 사람의 에이전트가 먼저 조사하고, 봇이 답을 올려요.');
+  assert.match(pick(en, 'onboarding.welcome.channelD'), /recipient's agent researches it first, then their bot posts an answer/);
+});
+
 // 작업 공간에서 일하는 AI는 "내 에이전트"·"○○님의 에이전트", "봇"은 채널 쪽 일만(docs/glossary.md "봇과 작업 공간", 2026-12-09 소유자 결정).
 // 작업 공간의 일(받은 질문 조사·흐름 제안·검토 대기)을 알리는 대표 글이 "봇"으로 돌아가지 않게 봐요. 한국어·영어 같이.
 test('작업 공간의 일을 하는 쪽은 "내 에이전트"(my agent): 진행 줄·질문 상태·조사 안내·흐름 표지에 "봇"이 없음', async () => {
@@ -289,7 +323,8 @@ test('작업 공간의 일을 하는 쪽은 "내 에이전트"(my agent): 진행
     'chat.msg.reAsked', 'composer.hint.unknown', 'composer.askPersonTip', 'misc.ask.aiOff', 'misc.ask.appOff', 'misc.ask.manual', 'misc.ask.modeNotReady', 'misc.ask.modeAuto',
     'main.autoAnswer.notice', 'settings.rules.autoDesc', 'settings.rules.limitTotal', 'ai.rooms.wait.review', 'flow.panel.src.reported', 'flow.panel.waitQ.closed',
     'flow.panel.task.agent', 'flow.panel.task.byAgentTitle', 'flow.consult.aiOpinion', 'notes.question.limit', 'notes.question.changed',
-    ...['earlyMe', 'busyMe', 'busy', 'reviewMe', 'review', 'onlineMe', 'online', 'manualMe', 'before', 'offlineMe', 'questionChangedMe', 'failedMe', 'failed', 'limitedMe', 'limited', 'closedMe', 'closed'].map((k) => `chat.msg.qs.${k}`)];
+    ...['earlyMe', 'busyMe', 'busy', 'reviewMe', 'review', 'onlineMe', 'online', 'manualMe', 'before', 'offlineMe', 'questionChangedMe', 'failedMe', 'failed', 'limitedMe', 'limited', 'closedMe', 'closed'].map((k) => `chat.msg.qs.${k}`),
+    ...AGENT_SUBJECT_KEYS];
   for (const k of KEYS) {
     const [k1, e1] = [pick(ko, k), pick(en, k)];
     assert.ok(k1 !== undefined && e1 !== undefined, `${k}: 두 언어에 있음`);

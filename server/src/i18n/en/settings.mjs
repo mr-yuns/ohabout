@@ -187,7 +187,7 @@ export default {
     auto: 'Auto-research incoming questions',
     autoDesc: 'When on, your agent researches questions sent to you right away and prepares an answer.',
     flow: 'Work area joins Flow automatically',
-    flowDesc: 'When on, your work area prepares a suggestion on your turn in a Flow. You approve before anything is final.',
+    flowDesc: 'When on, your agent prepares a suggestion on your turn in a Flow. You approve before anything is final.',
     askAi: 'Ask AI',
     askAiDesc: "Questions you ask in the search window are answered by this Mac's default agent, reading only conversations you can see. When off, the ask row doesn't appear in the search window.",
     phone: 'Phone',
@@ -680,7 +680,7 @@ export default {
   },
   myStyle: {
     title: 'My way of working',
-    intro: 'The way you like to work, which your work area refers to when it drafts a direction for a new channel. Only you see this.',
+    intro: 'The way you like to work, which your agent refers to when it drafts a direction for a new channel. Only you see this.',
     learnToggle: 'Learn',
     edit: 'Edit',
     delete: 'Delete',
