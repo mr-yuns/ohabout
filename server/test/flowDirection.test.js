@@ -260,6 +260,24 @@ test('answers: a stage with assignees needs every assignee before the agreed lin
   assert.deepEqual(agreed().map((m) => m.rev), [1]);
 });
 
+test('answers: an earlier agree on an unchanged stage still counts after a new rev', async () => {
+  const room = await freeRoom('앞 판 동의 잇기', [{ label: '디자인', roles: ['디자인'] }, { label: '개발', roles: ['기획', '백엔드'] }]);
+  await put(room, sealed('m'), T.plan);
+  const [, dev] = room.stages;
+  const agreed = () => lines(room).filter((m) => m.state === 'agreed');
+  // 1판: 기획이 개발에 동의, 백엔드는 아직. 디자인이 다른 줄만 고쳐 2판.
+  assert.equal((await answer(room, T.plan, { rows: { [dev.id]: 'agree' }, agreedNow: true })).status, 200);
+  assert.equal((await put(room, sealed('n'), T.design, { baseRev: 1 })).status, 200);
+  // 2판: 백엔드가 개발에 동의 → 기획의 1판 동의를 이어 세어 줄이 남음
+  assert.equal((await answer(room, T.back, { rev: 2, rows: { [dev.id]: 'agree' }, agreedNow: true })).status, 200);
+  assert.deepEqual(agreed().map((m) => m.rev), [2]);
+  // 3판: 지금 판에 change 가 있으면 앞 판 동의가 있어도 줄 없음
+  assert.equal((await put(room, sealed('o'), T.design, { baseRev: 2 })).status, 200);
+  assert.equal((await answer(room, T.design, { rev: 3, rows: { [room.stages[0].id]: 'change' }, note: sealed('c'), noteKey: keyOf(room.id) })).status, 200);
+  assert.equal((await answer(room, T.back, { rev: 3, rows: { [dev.id]: 'agree' }, agreedNow: true })).status, 200);
+  assert.deepEqual(agreed().map((m) => m.rev), [2]);
+});
+
 test('direction: a new PUT prunes answers older than the exported window', async () => {
   const room = await freeRoom('방향 오래된 답');
   await put(room, sealed('a'), T.plan);

@@ -517,7 +517,8 @@ function selfUserBase(u) {
     // botChain: 봇끼리 부르기(meta.botHop·[이어 하기]·[멈추기]·대화 설정 botChain)
     // workspaces: 작업 공간 있음·상태(GET/PUT/DELETE /api/rooms/:id/workspace, workspace.changed 알림)
     // selfHide: 나를 구성원 목록에서 숨기기(PUT /api/me/directory-hidden)
-    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, selfHide: true },
+    // agentFlag: 작업 공간 에이전트 규칙(구성원 줄의 agent 칸, 봇이 꺼진 사람의 흐름 참여, 봇 없는 결과·질문을 내 이름으로 asAi:false, 봇 글의 접은 원문 relay)
+    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, selfHide: true, agentFlag: true },
   };
 }
 
@@ -578,7 +579,7 @@ const authorVisible = (a, viewer) => `NOT EXISTS (SELECT 1 FROM user_blocks b WH
 // (뒤의 MAX(...) 조건에 이미 들어 있는 조건이라 결과는 같습니다). 내가 그 스레드에 댓글을 달았는지는 messages_thread_authors 로 찾습니다.
 // (SQL 안 설명) 목록 순서: 방 본문(스레드 답글 제외)의 안내 줄(system)이 아닌, 이 사람이 받을 수 있는 마지막 메시지 시각(들어오기 전 질문에 걸린 판정 글은 뺌). 링크·지침·설정·단계를 바꿔도(updated_at 이 바뀌어도) 순서는 그대로입니다(앱의 bumpsRoom 과 같은 규칙).
 // 보관함은 보관한(바꾼) 시각순(하위 조회가 한 번만 돌게 나눠 씀)
-export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
+export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.agent AS my_agent, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
         (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
         (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND x.kind = 'decision_request' AND x.target_user_id = ?
            AND m.user_id IS NOT NULL AND x.id > m.from_id AND ${authorVisible('x', 'm.user_id')} AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = x.id)) AS open_requests,
@@ -1493,7 +1494,6 @@ export function createRoomServer({
     directionAnswers: db.prepare(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY rev DESC) AS n FROM direction_answers WHERE room_id = ?1 AND rev <= ?2)
       WHERE n <= ?3 ORDER BY rev DESC, at, user_id`),
     directionAnswer: db.prepare('SELECT * FROM direction_answers WHERE room_id = ? AND user_id = ? AND rev = ?'),
-    directionAnswersAt: db.prepare('SELECT user_id, rows FROM direction_answers WHERE room_id = ? AND rev = ?'),
     pruneDirectionAnswers: db.prepare('DELETE FROM direction_answers WHERE room_id = ? AND rev <= ?'),
     putDirectionAnswer: db.prepare(`INSERT INTO direction_answers (room_id, user_id, rev, rows, note, note_key, at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(room_id, user_id, rev) DO UPDATE SET rows = excluded.rows, note = excluded.note, note_key = excluded.note_key, at = excluded.at`),
@@ -3598,25 +3598,37 @@ export function createRoomServer({
     if (!rev) return [];
     return q.directionAnswers.all(roomId, rev, DIRECTION_ANSWER_REVS).map((a) => ({ userId: a.user_id, rev: a.rev, rows: JSON.parse(a.rows), note: a.note, noteKey: a.note_key, at: a.at }));
   }
+  // 앱의 latestAnswers 와 같은 규칙: 단계마다 사람별로 지금 판 이하의 가장 최근 답을 셉니다(바뀌지 않은 줄의 앞 판 동의를 잇기 위해서예요.
+  // 서버는 잠긴 줄의 since 를 몰라, 바뀐 줄의 다시 동의 요구는 보내는 앱의 agreedNow 가 맡습니다).
+  // 지금 판에 change·object 가 하나라도 있으면 아니고, 지금 판에 동의가 하나도 없어도 아닙니다(동의 없는 답으로 줄을 남기지 않게).
   function directionAllAgreed(room, rev) {
-    const answered = new Map(); // 단계 → { 사람 → 값 }
-    for (const a of q.directionAnswersAt.all(room.id, rev)) {
+    const latest = new Map(); // 단계 → { 사람 → { rev, value } }
+    let fresh = false;
+    for (const a of q.directionAnswers.all(room.id, rev, DIRECTION_ANSWER_REVS)) {
       for (const [stageId, v] of Object.entries(JSON.parse(a.rows))) {
-        if (v !== 'agree') return false;
-        (answered.get(stageId) || answered.set(stageId, new Map()).get(stageId)).set(a.user_id, v);
+        if (a.rev === rev) {
+          if (v !== 'agree') return false;
+          fresh = true;
+        }
+        const by = latest.get(stageId) || latest.set(stageId, new Map()).get(stageId);
+        const prev = by.get(a.user_id);
+        if (!prev || a.rev >= prev.rev) by.set(a.user_id, { rev: a.rev, value: v });
       }
     }
+    if (!fresh) return false;
     const stages = stagesOf(room);
     const members = flowMembers(room.id);
     let named = 0;
-    for (const [stageId, by] of answered) {
+    for (const [stageId, by] of latest) {
       const at = stages.findIndex((s) => s.id === stageId);
       if (at < 0) continue;
       const last = at === stages.length - 1;
+      const agreed = new Set([...by].filter(([, x]) => x.value === 'agree').map(([id]) => id));
+      if (!agreed.size) continue; // 지난 판의 반대·바꿈만 남은 단계는 세지 않아요(바뀐 줄인지 서버는 모름)
       // 앱의 rowNeed 와 같은 규칙: 담당자가 있는 단계만 담당자 모두의 동의를 봅니다. 담당이 없는 단계의 정할 사람은 잠긴 방향 본문에만 있어,
-      // 서버는 그 단계에 반대·바꿈이 없고 누군가 동의했는지만 봅니다(누가 정하는지는 보내는 앱의 agreedNow 가 압니다).
+      // 서버는 그 단계에 누군가 동의했는지만 봅니다(누가 정하는지는 보내는 앱의 agreedNow 가 압니다).
       const need = stageMode(stages[at], members, last) === 'assigned' ? stageResponders(stages[at], members, last) : [];
-      if (!need.every((id) => by.has(id))) return false;
+      if (!need.every((id) => agreed.has(id))) return false;
       named += 1;
     }
     return named > 0;
@@ -4706,6 +4718,8 @@ export function createRoomServer({
         canArchive: !dm && !!r.my_ai && canArchive(r, user), // [보관]/[보관 해제]를 보일지(만든 사람이 공간에서 빠진 방의 공간 관리자 포함)
         // 이 방의 AI(안 씀 포함)를 스스로 정했는지: 앱이 고르지 않은 방만 기본 AI로 맞추는 데 씁니다(작업 흐름 채널에 초대받은 경우 등).
         ...(r.my_ai ? { myAiChosen: !!r.my_ai_chosen } : {}),
+        // 내 구성원 줄의 agent 칸('on'·'off', 정한 적이 없으면 없음): 앱이 방을 훑을 때 지금 참여와 다르면 다시 보내요.
+        ...(r.my_ai && (r.my_agent === 'on' || r.my_agent === 'off') ? { myAgent: r.my_agent } : {}),
         unread: r.my_ai ? r.unread + r.thread_unread : 0, openRequests: r.open_requests,
         mentions: r.my_ai ? r.mentions : 0, // 안 읽은 글 가운데 나를 부른 글(방 본문만. 스레드 댓글은 안 읽은 수에만 셈)
         // 마지막 글(잠긴 채로). 목록에 보이는 미리보기는 앱이 풀어서 만듭니다. 봇 글이면 글쓴이의 봇 별칭(authorBotAlias)도 실어 목록에서도 봇 이름이 같게 보여요.

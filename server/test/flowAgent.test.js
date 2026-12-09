@@ -68,6 +68,16 @@ test('join accepts agent on/off and rejects others', async () => {
   assert.equal((await memberOf(r.id, 'agent')).agent, 'off');
 });
 
+test('the server says it knows the agent rule and lists my agent value with my rooms', async () => {
+  assert.equal((await call('GET', '/api/me', null, T.agent)).user.features.agentFlag, true, 'features.agentFlag');
+  const r = await room('List agent', { agent: { ai: 'none' } });
+  const mine = async () => (await call('GET', '/api/rooms', null, T.agent)).rooms.find((x) => x.id === r.id);
+  assert.equal('myAgent' in (await mine()), false, 'an old member row has no agent value');
+  assert.equal((await call('POST', `/api/rooms/${r.id}/join`, { role: 'agent', ai: 'none', agent: 'on' }, T.agent)).status, 200);
+  assert.equal((await mine()).myAgent, 'on');
+  assert.equal((await mine()).myRole, 'agent');
+});
+
 test('turn notices follow agent, with the old bot rule as fallback', async () => {
   const r = await room('Turn agent', {
     agent: { ai: 'none', agent: 'on' }, // 봇 꺼짐, 에이전트 켜짐
