@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDialogOpen } from '../ui.jsx';
 import { useMacAway } from '../lib/macAway.js';
 
@@ -12,12 +12,15 @@ export default function ReadReply({ view, scope, unread, entries, jump, loaded }
   const lastJump = useRef(null);
   const acknowledged = useRef('');
   const jumping = jump?.id === unread;
+  const [retry, setRetry] = useState(0); // 화면 밖이라 아직 없는 줄을 그려 달라고 한 뒤 다시 찾는 횟수
   useEffect(() => {
     if (covered || away !== false) return undefined; // away: null(아직 모름)도 기다림
     // 받기 전에 읽음 처리하면 이 컴포넌트가 사라져 그 답으로 스크롤하지 못해요.
     if (jumping && !entry && !loaded) return undefined;
     if (jumping && entry && lastJump.current !== jump) {
       const box = view.current?.querySelector(`[data-eid="${CSS.escape(String(entry.id))}"]`);
+      // 긴 기록은 보이는 줄만 그려서(VirtualRows) 화면 밖의 답은 아직 없어요: 그려 달라고 알리고 잠시 뒤 다시 와요.
+      if (!box && retry < 8) { window.dispatchEvent(new CustomEvent('ai-reveal', { detail: { id: entry.id } })); setTimeout(() => setRetry((n) => n + 1), 60); }
       if (box) {
         lastJump.current = jump;
         (box.querySelector('.ai-reply > .ai-text') || box).scrollIntoView({ block: 'start', inline: 'nearest' });
@@ -51,6 +54,6 @@ export default function ReadReply({ view, scope, unread, entries, jump, loaded }
       window.removeEventListener('blur', cancel);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [view, scope, unread, entry, jump, jumping, loaded, covered, away]);
+  }, [view, scope, unread, entry, jump, jumping, loaded, covered, away, retry]);
   return null;
 }

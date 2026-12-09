@@ -11,6 +11,7 @@ import { usageLabel, usageLine } from '../lib/aiUsage.js';
 import { aiLabelOf, num as n } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
 import { tTable } from '../lib/tTable.js';
+import { openReviewPane } from '../lib/review.js';
 import { INFO_SECTIONS, LIST_FIRST, SECTION_TITLE, changesOf, contextOf, elapsed, envOf, outputsOf, readFolds, readInfoOpen, sectionSupport, tasksOf, writeFolds, writeInfoOpen } from '../lib/sessionInfo.js';
 
 export const INFO_SHORTCUT = '⌘I';
@@ -19,6 +20,10 @@ export const INFO_SHORTCUT = '⌘I';
 const infoEvents = new EventTarget();
 export function toggleInfoPane(key) {
   if (key) infoEvents.dispatchEvent(new CustomEvent('toggle', { detail: { key } }));
+}
+// 같은 자리에 변경 사항 창(ReviewPane)을 열 때 이 칸을 잠깐 내립니다. 기억한 열림은 바꾸지 않아요(⌘I 로 다시 열면 변경 사항 창이 닫힘).
+export function hideInfoPane(key) {
+  if (key) infoEvents.dispatchEvent(new CustomEvent('hide', { detail: { key } }));
 }
 // 열림을 이 Mac 에 기억해 다음에도 열어요. 칸 최소 너비가 정보 칸만큼 늘어 늘 대화 옆에 나란히(dock) 놓여요.
 // 창이 모자라 칸이 그 너비를 지키지 못하면(overlay) 기억한 열림은 쓰지 않고, 이 칸에서 누른 때만 잠깐 겹쳐 엽니다(peek).
@@ -48,11 +53,14 @@ export function useInfoPane(key, mode = 'dock', active = true, onOpen = null) {
       setPeek(false);
       writeInfoOpen(localStorage, next);
     };
+    const hide = e => { if (e.detail.key === key) { setOpen(false); setPeek(false); } };
     infoEvents.addEventListener('toggle', receive);
     infoEvents.addEventListener('section', receive);
+    infoEvents.addEventListener('hide', hide);
     return () => {
       infoEvents.removeEventListener('toggle', receive);
       infoEvents.removeEventListener('section', receive);
+      infoEvents.removeEventListener('hide', hide);
     };
   }, [key, open, peek, overlay]);
   return [overlay ? peek : open || peek, () => toggleInfoPane(key)];
@@ -245,7 +253,8 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
         </button>
       )} />
     ),
-    changes: folders === null ? <p className="hint"><LoadingText text={t('session.info.checking')} /></p> : !folders.length ? <p className="hint">{t('session.info.unknownFolder')}</p> : !changes.length ? <p className="hint">{t('session.info.notGit')}</p> : changes.map((c) => (
+    // 변경 사항: 폴더마다 +/− 와 바뀐 파일, 아래 [검토]는 이 자리에 변경 사항 창(ReviewPane)을 엶(diff·스테이지·되돌리기·줄 의견)
+    changes: folders === null ? <p className="hint"><LoadingText text={t('session.info.checking')} /></p> : !folders.length ? <p className="hint">{t('session.info.unknownFolder')}</p> : !changes.length ? <p className="hint">{t('session.info.notGit')}</p> : <>{changes.map((c) => (
       <details key={c.name} className="sinfo-repo">
         <summary className="sinfo-row"><Icon.Folder size={14} /><span className="sinfo-name sinfo-grow">{c.name}</span><span className="sinfo-diff"><span className="add">+{n(c.added)}</span><span className="del">−{n(c.removed)}</span></span></summary>
         {!c.files.length ? <p className="hint">{t('session.info.noChanges')}</p> : c.files.map((f) => (
@@ -253,7 +262,7 @@ export default function SessionInfo({ api, ai, providerLabel = aiLabelOf(ai), mo
         ))}
         {c.more > 0 && <p className="hint">{t('session.info.moreFiles', { n: n(c.more) })}</p>}
       </details>
-    )),
+    ))}{api.reviewList && <button type="button" className="link-btn sinfo-more" onClick={() => openReviewPane(api.key, { scope: 'uncommitted' })}>{t('review.open')}</button>}</>,
     tasks: (
       <div ref={tasksRef}>
         <TaskRows tasks={tasks} empty={support.tasks === 'full' || terminals !== null} canStop={canStop} stop={stop} />

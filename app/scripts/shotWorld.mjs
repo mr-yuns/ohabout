@@ -143,7 +143,12 @@ export function fixMemoTimes(db) {
   });
 }
 // 이 Mac 의 에이전트 작업(화면 촬영에서 에이전트 목록에 보이게 하는 지어낸 세션). ago 는 NOW 로부터 분 단위.
+// SHOT_LONG=1: 긴 기록을 보이는 줄만 그리는 모습(PR 5)을 찍으려는 때만 아주 긴 세션 하나를 더합니다.
+export const LONG_TITLE = '긴 기록 살펴보기';
+// SHOT_WIDE=1: 채널 작업 공간의 가짜 세션(shot-ws-1)이 에이전트 목록에도 있게 해서 [넓게 보기]가 열 줄을 찾게 합니다.
 export const SESSIONS = [
+  ...(process.env.SHOT_WIDE ? [{ ai: 'claude', title: '배포 체크리스트 정리', cwd: '/Users/me/real-shop', ago: 5, fixedId: 'shot-ws-1' }] : []),
+  ...(process.env.SHOT_LONG ? [{ ai: 'claude', title: LONG_TITLE, cwd: '/Users/me/real-shop', ago: 20 }] : []),
   // ago: NOW 로부터 분. pin: 고정, arch: 보관, ask: 첫 요청 글. 에이전트 8종(Claude·Codex 는 가짜 목록, 그 밖은 ACP 라 이 Mac 의 solo 저장 파일에 미리 써 둠: harness.writeSoloStore)
   { ai: 'codex', title: 'cart.js 의 total 계산을 수량 기준으로 고치기', cwd: '/Users/me/real-shop', ago: 74 },
   { ai: 'claude', title: '결제 모듈 캐시 비우는 순서 정리', cwd: '/Users/me/real-shop', ago: 153, pin: true },
@@ -496,6 +501,14 @@ export function claudeTranscript(session, sid) {
       claudeResult(sid, 3, 't3', 'Todos have been modified successfully', ago + 6),
       claudeAsk(sid, 3, [{ type: 'text', text: '체크리스트 초안을 정리했어요. 롤백 담당은 박서준 님으로 적고, 결제 회귀 시험은 통과로 표시했어요.' }], ago + 5),
     ];
+  }
+  if (session.title === LONG_TITLE) {
+    const out = [];
+    for (let n = 1; n <= 90; n += 1) {
+      out.push(claudeUser(sid, n, n === 12 ? '결제 재시도 3회가 스테이징에 올라갔는지 확인해 줘.' : `${n}번째 확인: 장바구니 합계가 수량을 곱한 값인지 봐 줘.`, ago + 200 - n * 2));
+      out.push(claudeAsk(sid, n, [{ type: 'text', text: n === 12 ? '결제 재시도 3회는 스테이징에 올라가 있어요. 배포 기록에서 확인했어요.' : `${n}번째 확인을 마쳤어요. 합계는 가격 × 수량으로 맞게 계산돼요.` }], ago + 199 - n * 2));
+    }
+    return out;
   }
   if (session.title === '결제 모듈 캐시 비우는 순서 정리') return []; // 일하는 중 모습은 촬영 중에 보낸 요청으로 그려요(ui-shot SEED)
   return [

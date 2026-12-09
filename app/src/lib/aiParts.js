@@ -133,29 +133,54 @@ export function runParts(items) {
 // 요약에서 셀 종류: 고친 파일과 파일 수정 도구는 edit, 이름 없는 도구(other 등)는 "도구 N번 씀"(mcp)에 함께 셉니다.
 const bucketOf = (p) => (p.kind === 'approval' ? 'approval' : p.kind === 'diff' || p.group === 'edit' ? 'edit' : hasDone(p.group) ? p.group : 'mcp');
 const TAIL = ['error', 'denied', 'stopped'];
-/**
- * 이어진 일 한 줄의 요약(Mac 의 접힌 줄과 폰의 도구 한 줄이 함께 씀). parts: 도구·묶음·고친 파일(다른 조각은 건너뜀)
- * 끝났으면 처음 나온 순서대로 "명령 4개 실행함 · 파일 3개 읽음 · 파일 2개 고침", 하는 중이면 label "명령을 실행하는 중"과 target(그 도구의 대상).
- * tail: 실패·거절·멈춤 수([{ status, text: '1개 실패' }]), status: 머리의 표시(groupStatus 와 같은 차례)
- * @returns {{ count, status, label, target, tail, text }} text: 한 줄 글 전체(title·읽기용)
- */
-export function runSummary(parts) {
-  // 답한 승인은 상태(status)로 바꿔 셉니다: 승인함은 "승인 N번", 거절·시간 초과는 꼬리의 "N개 거절함", 멈춤은 "N개 멈춤".
+// 요약이 세는 조각들(답한 승인은 상태로 바꿔 셈)
+function runItems(parts) {
   const asItem = (x) => (settledApproval(x) ? { ...x, status: APPROVED(x.state) ? 'done' : x.state === 'stopped' ? 'stopped' : 'denied' } : x);
-  const items = (parts || []).flatMap((p) => (p.kind === 'group' || p.kind === 'run' ? p.items.flatMap((x) => (x.kind === 'group' ? x.items : [x])) : p.kind === 'tool' || p.kind === 'diff' || settledApproval(p) ? [p] : [])).map(asItem);
-  const seen = new Map(); // 종류 → 센 것(고친 파일은 같은 파일을 한 번만)
+  return (parts || []).flatMap((p) => (p.kind === 'group' || p.kind === 'run' ? p.items.flatMap((x) => (x.kind === 'group' ? x.items : [x])) : p.kind === 'tool' || p.kind === 'diff' || settledApproval(p) ? [p] : [])).map(asItem);
+}
+// 종류 → 센 것(고친 파일은 같은 파일을 한 번만). 거절한 일은 하지 않은 일이라 세지 않고 꼬리에만 둡니다(실패·멈춤은 실제로 돌았으므로 셈).
+function runSeen(items) {
+  const seen = new Map();
   for (const p of items) {
     if (p.kind === 'approval' && p.status !== 'done') continue;
-    // 거절한 일은 하지 않은 일이라 "파일 1개 고침"처럼 세지 않고 꼬리("1개 거절함")에만 둬요(실패·멈춤은 실제로 돌았으므로 셈).
     if (p.status === 'denied') continue;
     const b = bucketOf(p);
     if (!seen.has(b)) seen.set(b, new Set());
     seen.get(b).add(b === 'edit' ? p.file || p.target || p.id : p.id);
   }
-  // 거절·멈춘 승인과 그 도구(거절함·멈춤)는 같은 일 하나라 두 번 세지 않습니다(승인 줄과 도구 줄 가운데 많은 쪽).
-  const count = (st) => (st === 'denied' || st === 'stopped'
-    ? Math.max(items.filter((x) => x.kind !== 'approval' && x.status === st).length, items.filter((x) => x.kind === 'approval' && x.status === st).length)
-    : items.filter((x) => x.status === st).length);
+  return seen;
+}
+// 거절·멈춘 승인과 그 도구(거절함·멈춤)는 같은 일 하나라 두 번 세지 않습니다(승인 줄과 도구 줄 가운데 많은 쪽).
+const runCount = (items, st) => (st === 'denied' || st === 'stopped'
+  ? Math.max(items.filter((x) => x.kind !== 'approval' && x.status === st).length, items.filter((x) => x.kind === 'approval' && x.status === st).length)
+  : items.filter((x) => x.status === st).length);
+
+/**
+ * 끝난 일의 종류별 개수(순수, Mac 이 60개를 넘는 차례의 앞쪽 단계를 뺄 때 폰에 보내는 값). → { kinds: [[종류, 개수]…](처음 나온 순서), error, denied, stopped }
+ * 폰이 countsSummary 로 자기 언어의 한 줄을 만듭니다.
+ */
+export function runCounts(parts) {
+  const items = runItems(parts);
+  return { kinds: [...runSeen(items)].map(([b, set]) => [b, set.size]), error: runCount(items, 'error'), denied: runCount(items, 'denied'), stopped: runCount(items, 'stopped') };
+}
+/** runCounts 의 값 → { label: "명령 4개 실행함 · 파일 3개 읽음", tail: [{ status, text }] } */
+export function countsSummary(c) {
+  const kinds = Array.isArray(c?.kinds) ? c.kinds : [];
+  return {
+    label: kinds.map(([b, n]) => doneText(b, n)).join(' · '),
+    tail: TAIL.map((status) => ({ status, n: Number(c?.[status]) || 0 })).filter((x) => x.n).map(({ status, n }) => ({ status, text: t(`ai.tail.${status}`, { n }) })),
+  };
+}
+
+/**
+ * 이어진 일 한 줄의 요약(Mac 의 접힌 줄과 폰의 단계 줄이 함께 씀). parts: 도구·묶음·고친 파일(다른 조각은 건너뜀)
+ * 끝났으면 처음 나온 순서대로 "명령 4개 실행함 · 파일 3개 읽음", 하는 중이면 label "명령을 실행하는 중"과 target(그 도구의 대상).
+ * @returns {{ count, status, label, target, tail, text }} tail: 실패·거절·멈춤 수, status: 머리의 표시, text: 한 줄 글 전체
+ */
+export function runSummary(parts) {
+  const items = runItems(parts);
+  const seen = runSeen(items);
+  const count = (st) => runCount(items, st);
   const now = items.findLast((x) => x.status === 'running');
   const known = now && (now.kind === 'diff' || hasDone(now.group));
   const label = now ? nowText(bucketOf(now)) : [...seen].map(([b, set]) => doneText(b, set.size)).join(' · ');
@@ -164,6 +189,68 @@ export function runSummary(parts) {
   const tail = TAIL.map((status) => ({ status, n: count(status) })).filter((x) => x.n).map(({ status, n }) => ({ status, text: t(`ai.tail.${status}`, { n }) }));
   const status = now ? 'running' : ['stopped', 'error', 'denied'].find((st) => count(st)) || 'done';
   return { count: items.length, status, label, target, tail, text: [label, target, ...tail.map((t) => t.text)].filter(Boolean).join(' · ') };
+}
+
+/**
+ * 끝난 차례의 일을 한 줄로 접기(Codex 앱의 "Worked for 3m 12s", 순수 함수). parts: entryParts(e) 의 결과(답 글 조각은 이미 빠짐)
+ * 간단히(compact)일 때만 접습니다. 보통·자세히는 지금처럼 모두 보입니다(work 가 빔).
+ * 접지 않는 것(접은 줄 뒤에 원래 차례대로): 기다리는 승인 카드, 질문 카드, 오류 알림.
+ * answer: 답 글(e.text)이 따로 있는지. 없으면(멈춤·실패·흐름 작업) 끝에 이어진 본 글을 지금까지의 답으로 보고 밖에 둡니다.
+ * 접을 것이 없거나 생각 칸(예전 기록의 활동 칸) 하나뿐이면 접지 않습니다(접은 줄 안에 또 접은 줄 하나만 있지 않게).
+ * @returns {{ work: object[], after: object[] }} work: 접은 줄 안에 그릴 조각, after: 접은 줄 아래에 그대로 둘 조각
+ */
+const staysOut = (p) => (p?.kind === 'approval' && p.state === 'pending') || p?.kind === 'question' || (p?.kind === 'notice' && p.tone === 'error');
+export function turnFold(parts, { mode = 'compact', answer = true } = {}) {
+  const list = parts || [];
+  if (mode !== 'compact') return { work: [], after: list };
+  // 답 글이 따로 없으면 끝에 이어진 본 글이 지금까지의 답: 그 뒤에 붙은 밖에 둘 조각·알림·훅 줄은 건너뛰고 찾습니다(건너뛴 알림·훅은 접은 일 안에 남음).
+  let tail = list.length;
+  let end = list.length;
+  if (!answer) {
+    const skip = (p) => staysOut(p) || p?.kind === 'notice' || (p?.kind === 'tool' && p.group === 'hook');
+    while (end > 0 && skip(list[end - 1])) end -= 1;
+    tail = end;
+    while (tail > 0 && list[tail - 1]?.kind === 'text' && !list[tail - 1].parent) tail -= 1;
+    if (tail === end) tail = end = list.length;
+  }
+  const work = [];
+  const after = [];
+  list.forEach((p, i) => ((i >= tail && i < end) || staysOut(p) ? after : work).push(p));
+  const shown = work.filter((p) => p?.kind !== 'text' || String(p.text || '').trim());
+  if (!shown.length || (shown.length === 1 && ['thinking', 'activity'].includes(shown[0].kind))) return { work: [], after: list };
+  return { work, after };
+}
+
+/** 걸린 시간 "12초"·"1분 03초"·"1시간 2분"(접은 줄과 일하는 중 줄의 시계, 순수 함수). 1초보다 짧으면 "0초" */
+export function elapsedText(ms) {
+  const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+  if (s < 60) return t('ai.duration.sec', { s });
+  if (s < 3600) return t('ai.duration.min', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') });
+  return t('ai.duration.hour', { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
+}
+/** 접은 줄의 머리글: "작업함 · 3분 12초", 걸린 시간을 모르면 "작업 과정" */
+export const workLabel = (took) => (Number(took) > 0 ? t('ai.fold.worked', { time: elapsedText(Math.max(1000, took)) }) : t('ai.fold.steps'));
+
+const SIX_HOURS = 6 * 3600e3;
+/**
+ * 기록 줄마다 그 차례에 걸린 시간(ms, 모르면 0)을 한 번에 셉니다(순수 함수). 줄의 took(일이 끝날 때 남긴 값)을 먼저 쓰고,
+ * 없으면 바로 앞의 내 말 시각부터 이 줄 시각까지(6시간 안일 때만, 예전 기록·이어 받은 기록).
+ */
+export function entryTook(entries) {
+  const out = new Array((entries || []).length).fill(0);
+  let mine = 0;
+  (entries || []).forEach((e, i) => {
+    const at = Date.parse(e?.at || '') || 0;
+    if (e?.type === 'me') { mine = at; return; }
+    if (e?.type !== 'ai' && e?.type !== 'error') return;
+    // 스스로 이어 온 답·요약 줄은 내 말에서 비롯한 차례가 아니라 시각으로 세지 않고, 내 말 뒤 첫 답만 세어 그 뒤 줄에 시간이 번지지 않게 합니다.
+    if (e.auto || e.summary) { if (Number(e.took) > 0) out[i] = Number(e.took); return; }
+    if (Number(e.took) > 0) out[i] = Number(e.took);
+    // 1초도 안 되는 간격은 내 말과 답을 한꺼번에 적은 예전 기록(ACP)이라 걸린 시간이 아님
+    else if (mine && at - mine >= 1000 && at - mine <= SIX_HOURS) out[i] = at - mine;
+    mine = 0;
+  });
+  return out;
 }
 
 /**
@@ -306,6 +393,72 @@ export function todoLabel(items) {
   return t('ai.todoLabel', { done: list.filter((i) => i.status === 'done').length, total: list.length });
 }
 
+/**
+ * 일하는 중 입력칸 위에 두는 할 일 줄(Codex 처럼): 진행 조각의 할 일 목록 하나를 "할 일 3/7 · 지금 하는 일"로 줄입니다. 목록이 없거나 비면 null.
+ * current: 하는 중인 항목, 없으면 아직 안 한 첫 항목(모두 끝났으면 빈 글)
+ */
+export function todoStrip(parts) {
+  const todo = [...(parts || [])].reverse().find((p) => p.kind === 'todo' && p.items?.length);
+  if (!todo) return null;
+  const items = todo.items;
+  const done = items.filter((i) => i.status === 'done').length;
+  const now = items.find((i) => i.status === 'running') || items.find((i) => i.status !== 'done');
+  return { items, done, total: items.length, current: now?.text || '' };
+}
+
+/**
+ * 입력칸 위 승인 칸에 모을 것: 승인 요청마다 진행 말풍선의 승인 조각을 찾고, 없으면(진행 없이 묻는 일) 요청으로 조각을 만들어 orphan 으로 표시합니다.
+ * @returns {{ id: number, req: object, part: object, orphan: boolean }[]}
+ */
+export function dockParts(approvals, parts) {
+  return (approvals || []).map((a) => {
+    const part = (parts || []).find((p) => p.kind === 'approval' && p.approvalId === a.id);
+    if (part) return { id: a.id, req: a, part, orphan: false };
+    return {
+      id: a.id, req: a, orphan: true,
+      part: { id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, ...(a.form ? { form: true, server: a.server || '' } : {}), summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null },
+    };
+  });
+}
+
+/**
+ * 승인 칸으로 올라간 요청이 기록에 남기는 한 줄(Mac DockedRow·폰 ApprovalRow 가 같은 글).
+ * 도구 승인 "승인 기다리는 중 · 명령 실행 (Bash) · 요약", 질문·입력 요청 "답 기다리는 중 · 첫 질문", 계획 "계획 승인 기다리는 중", 여럿 "승인 기다리는 중 · N건".
+ * 조사가 붙은 에이전트 이름("Claude Code가")은 넣지 않아요(문장이 깨짐, 최종 검토 M2). tool: 두 앱이 각자 만든 도구 이름 글
+ */
+export function dockedWaitText(req, { part = null, tool = '', count = 1 } = {}) {
+  if (count > 1) return t('ai.dock.waitingMany', { n: count });
+  if (part?.plan === true || part?.tool === 'ExitPlanMode' || req?.kind === 'plan') return t('ai.dock.waitingPlanBare');
+  if (req?.choice || req?.form || req?.kind === 'choice' || req?.kind === 'form') {
+    const q = String(req.questions?.find((x) => x?.question)?.question || req.message || '').replace(/\s+/g, ' ').trim();
+    return q ? t('ai.dock.waitingAsk', { subject: q }) : t('ai.dock.waitingAskBare');
+  }
+  const summary = req?.summary || part?.summary || '';
+  return t('ai.dock.waiting', { subject: `${tool}${summary ? ` · ${summary}` : ''}` });
+}
+
+/**
+ * 한 목록에서 승인 칸으로 올라간 기다리는 요청이 둘 이상이면 첫 줄 하나만 "승인 기다리는 중 · N건"으로 남깁니다(하나면 null: 그대로 한 줄).
+ * ids: 승인 칸에 있는 요청 번호 집합 · known(approvalId): 요청이 살아 있는지
+ * @returns {{ first: string, count: number } | null}
+ */
+export function dockedGroup(items, ids, known = () => true) {
+  const list = (items || []).filter((p) => p.kind === 'approval' && p.state === 'pending' && known(p.approvalId) && ids?.has(p.approvalId));
+  return list.length > 1 ? { first: list[0].id, count: list.length } : null;
+}
+
+/** 승인 칸에서 지금 보이는 자리: 고른 번호(id)가 목록에 있으면 그 자리, 없으면 처음. 목록이 비면 -1 */
+export function dockIndex(list, id) {
+  if (!list.length) return -1;
+  const at = list.findIndex((d) => d.id === id);
+  return at >= 0 ? at : 0;
+}
+
+/** ‹ › 로 옮긴 자리(끝에서 처음으로 돌아감) */
+export function dockStep(index, delta, count) {
+  return count > 0 ? (((index + delta) % count) + count) % count : 0;
+}
+
 const QUEUE_WHY = new Set(['question', 'flow', 'summary', 'polish']);
 /** 줄 서 있는 내 요청의 안내 한 줄. why: 지금 도는 일의 종류(activity.why: question·flow·summary·polish, 그 밖이면 까닭 없이) */
 export function queueNote(item, why) {
@@ -431,20 +584,27 @@ export function approvalQuestion(req) {
  */
 export function approvalRoomName(req) {
   // 저장된 대화 제목의 앞머리("에이전트 · ")를 읽는 것이라 한국어를 그대로 둬요.
-  const title = String(req?.roomTitle || '').replace(/\s+/g, ' ').trim().replace(/^(에이전트|홈)\s*·\s*/, ''); // hangul-ok: phase 3 (reads a stored room title)
+  // 영어로 지은 제목의 앞머리("Agent · ", 예전 "Home · ")도 같이 떼요(최종 검토 M5).
+  const title = String(req?.roomTitle || '').replace(/\s+/g, ' ').trim().replace(/^(에이전트|홈|Agent|Home)\s*·\s*/, ''); // hangul-ok: phase 3 (reads a stored room title)
   const cut = title.replace(/\s+(?:~|\.{1,2})?\/\S.*$/, '').replace(/[\s,.:·]+$/, '');
   return cut || title;
 }
 
-/** 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요. */
+const waitKey = (x) => (x.choice ? 'chat.turn.aiWaitChoice' : x.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval');
+/**
+ * 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요.
+ * 여러 건에 요청한 쪽(에이전트·작업 공간)이나 종류(승인·질문·입력)가 섞이면 첫 건의 주어로 묶지 않고 주어 없이 "승인·답을 기다리는 작업 4건"(최종 검토 M5).
+ */
 export function approvalBannerText(list, currentId) {
   const first = list[0];
   if (!first) return '';
-  const waiting = first.choice ? 'chat.turn.aiWaitChoice' : first.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval';
+  const waiting = waitKey(first);
   const here = first.roomId === currentId || !first.roomId;
   const name = here ? '' : approvalRoomName(first) || t(typeof first.roomId === 'string' ? 'ai.banner.agentTask' : 'ai.banner.otherPlace');
-  const base = t(waiting, { subject: approvalSubject(first) });
   const more = list.length > 1;
+  const subject = approvalSubject(first);
+  if (more && list.some((x) => waitKey(x) !== waiting || approvalSubject(x) !== subject)) return t(name ? 'ai.banner.mixedIn' : 'ai.banner.mixed', { n: list.length, name });
+  const base = t(waiting, { subject });
   if (!more && !name) return base;
   return t(`ai.banner.${more ? (name ? 'moreIn' : 'more') : 'in'}`, { base, n: list.length, name });
 }

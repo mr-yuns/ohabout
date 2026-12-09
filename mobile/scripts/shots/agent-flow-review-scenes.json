@@ -1,0 +1,514 @@
+[
+ {
+  "name": "ph-review-list",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".ai-changed-go"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "click": {
+     "key": "review.scope.uncommitted"
+    },
+    "scope": ".rv-chip"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "wait": 300
+   }
+  ]
+ },
+ {
+  "name": "ph-review-list",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".ai-changed-go"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "click": {
+     "key": "review.scope.uncommitted"
+    },
+    "scope": ".rv-chip"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "wait": 300
+   }
+  ]
+ },
+ {
+  "name": "ph-review-diff",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".ai-changed-go"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "click": "cart.js",
+    "scope": ".rv-file",
+    "includes": true
+   },
+   {
+    "wait": 1000
+   }
+  ]
+ },
+ {
+  "name": "ph-review-comment",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".ai-changed-go"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "click": "cart.js",
+    "scope": ".rv-file",
+    "includes": true
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "click": "sum += Math.round",
+    "scope": ".rv-line",
+    "includes": true
+   },
+   {
+    "wait": 500
+   },
+   {
+    "fill": [
+     ".rv-edit textarea",
+     "Please keep the rounding rule in one place.",
+     0
+    ]
+   },
+   {
+    "wait": 300
+   },
+   {
+    "click": {
+     "key": "review.comment.save"
+    },
+    "scope": ".rv-edit button"
+   },
+   {
+    "wait": 600
+   }
+  ]
+ },
+ {
+  "name": "ph-review-diff",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".ai-changed-go"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "click": "cart.js",
+    "scope": ".rv-file",
+    "includes": true
+   },
+   {
+    "wait": 1000
+   }
+  ]
+ },
+ {
+  "name": "ph-review-comment",
+  "size": [
+   375,
+   812
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "나중에",
+    "scope": ".m-setup button"
+   },
+   {
+    "clickIf": "건너뛰기",
+    "scope": ".m-setup button"
+   },
+   {
+    "home": true
+   },
+   {
+    "eval": "[...document.querySelectorAll('*')].forEach(e=>{if(e.scrollTop)e.scrollTop=0})"
+   },
+   {
+    "clickCss": ".tabbar .tab",
+    "nth": 3
+   },
+   {
+    "wait": 800
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "click": "cart.js 줄 수만",
+    "scope": ".task-line",
+    "includes": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".ai-changed-go"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickIf": {
+     "key": "review.tray.clear"
+    },
+    "scope": ".rv-tray button"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "click": "cart.js",
+    "scope": ".rv-file",
+    "includes": true
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "click": "sum += Math.round",
+    "scope": ".rv-line",
+    "includes": true
+   },
+   {
+    "wait": 500
+   },
+   {
+    "fill": [
+     ".rv-edit textarea",
+     "Please keep the rounding rule in one place.",
+     0
+    ]
+   },
+   {
+    "wait": 300
+   },
+   {
+    "click": {
+     "key": "review.comment.save"
+    },
+    "scope": ".rv-edit button"
+   },
+   {
+    "wait": 600
+   }
+  ]
+ }
+]

@@ -29,7 +29,8 @@ import { followLabel, isAcpPlatform, platformName } from '../../electron/agentPl
 import { GROUP_LABEL, appSlashItems, filterSlashItems, findAppCommand, findRunnable, mcpFillText, mergeSlashItems, parseSlashInput } from '../../electron/aiCommands.mjs';
 import { mergeAiLog, restoreUnsent } from '../lib/unsent.js';
 import { toWire } from '../lib/listInput.js';
-import { AI_SHORTCUT, aiShortcut, nextMode, toggleValue } from '../lib/aiKeys.js';
+import { AI_SHORTCUT, VIEW_MODES, aiShortcut, nextMode, nextView, toggleValue } from '../lib/aiKeys.js';
+import { setAiView, useAiView } from '../lib/aiView.js';
 import { REVIEW_KINDS, reviewRequest } from '../lib/reviewTarget.js';
 import { caretAtEdge, historyDir, historyMove, myPrompts, searchPrompts } from '../lib/inputHistory.js';
 import { useScrollFollow } from '../lib/scrollFollow.js';
@@ -38,9 +39,13 @@ import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
 import { effortAt, effortIndex, effortName, effortUnknown } from '../lib/effort.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
-import { busyPlaceholder, steerFallback, aiSendKey, applyLive, emptyLive, entryFlags, entryParts, fromSnapshot, queueNote } from '../lib/aiParts.js';
-import { ChangedFiles, FileOpener, FindQuery, MemoMarkdown, PartList, fileParts } from './AiParts.jsx';
+import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
+import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, ReviewOpen, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
+import ReviewPane from './ReviewPane.jsx';
+import { openReviewPane, useReviewPane } from '../lib/review.js';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
+import { VIRTUAL_MIN, matchIds } from '../lib/virtualHistory.js';
+import VirtualRows from './VirtualRows.jsx';
 import Sources from './Sources.jsx';
 import { QuoteFold } from './Quotes.jsx';
 import { takePrefill } from '../lib/quoteFlow.js';
@@ -157,7 +162,8 @@ function ChannelContext({ info, dm = null }) {
 // 에이전트 탭에서 이어 간 작업 공간이 보낸 요청의 표시(서비스 봇 v2 PR 7). 채널의 작업 공간 패널에서도 같은 기록에 보여요.
 export const deskSent = () => coreT('ai.chat.deskSent');
 export const PersonalReplyShare = createContext(null);
-const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswered, lastMe, lastAi, source, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
+// took: 그 차례에 걸린 시간(ms, 모르면 0, lib/aiParts.js 의 entryTook). 보기 방식이 간단히면 일을 접은 줄에 보입니다(TurnParts).
+const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswered, lastMe, lastAi, source, took = 0, canRewind = false, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
   const { t } = useT();
   const folder = useContext(FileOpener)?.folder;
   const imported = useMemo(() => sessionHistoryFiles(api.home ? api.folder : null), [api.home, api.folder]);
@@ -205,7 +211,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
     if (!parts.length && !e.undo && !e.changed?.length) return null;
     return (
       <div className="ai-reply">
-        <PartList parts={parts} sid={sid} onToast={onToast} />
+        <TurnParts parts={parts} sid={sid} took={took} answer={false} onToast={onToast} />
         <ChangedFiles parts={parts} changed={e.changed} sid={sid} />
         {e.undo && <div className="ai-event"><UndoButton e={e} api={api} working={working} onToast={onToast} /></div>}
       </div>
@@ -227,7 +233,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
     );
     // 실행부가 알려 준 까닭(stderr 끝, 비밀값은 가림)은 접어 두고 펼쳐 볼 수 있게 합니다.
     const more = e.detail ? <details className="ai-err-detail"><summary>{t('ai.chat.details')}</summary><pre>{e.detail}</pre></details> : null;
-    return parts.length || e.changed?.length || more ? <div className="ai-reply"><PartList parts={parts} sid={sid} onToast={onToast} /><ChangedFiles parts={parts} changed={e.changed} sid={sid} />{line}{more}</div> : line;
+    return parts.length || e.changed?.length || more ? <div className="ai-reply"><TurnParts parts={parts} sid={sid} took={took} answer={false} failed onToast={onToast} /><ChangedFiles parts={parts} changed={e.changed} sid={sid} />{line}{more}</div> : line;
   }
   function shared(opts) {
     setBox(null);
@@ -261,7 +267,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       {/* 요청 없이 이어 온 답(#4): 백그라운드 작업이 끝났다는 알림에 Claude 가 스스로 답함 */}
       {e.partial && <div className="ai-auto-note"><Icon.Info size={13} />{t('ai.chat.partial')}</div>}
       {e.auto === true && <div className="ai-auto-note"><Icon.Info size={13} />{t('ai.chat.autoReply')}</div>}
-      <PartList parts={entryParts(e)} sid={sid} onToast={onToast} />
+      <TurnParts parts={entryParts(e)} sid={sid} took={took} answer={!!String(e.text || '').trim()} onToast={onToast} />
       {(!activityDraft || activityDraft.text || canOpenDraft || activityPost) && <MemoMarkdown conversation text={activityDraft?.text || (activityDraft ? (activityPost?.posted ? t('ai.chat.postedLine', { name: activityName }) : t('ai.chat.draftReady')) : e.text)} className="ai-text chat-prose ai-answer-prose" />}
       {activityNote && <div className="ai-auto-note"><Icon.Info size={13} />{activityNote}</div>}
       {activityPost && <div className={`ai-auto-note${activityPost.error ? ' error' : ''}`} role={activityPost.error ? 'alert' : undefined}>
@@ -278,7 +284,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       )}
       {channel && e.roomContext && <ChannelContext info={e.roomContext} dm={channel.dm} />}
       {box && ShareBox ? <ShareBox initial={plainAnswer} mode={box} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
-        <div className="ai-reply-actions">
+        <div className={`ai-reply-actions${lastAi ? ' last' : ''}`}>
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
             title={shareLabel(false, t)}
             onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false, t)}</button>}
@@ -888,21 +894,61 @@ function modelDefaultEffort(models, id) {
 }
 
 // 지난 기록 목록: 답 글이 쓰이는 동안(진행 묶음이 올 때마다)에는 이 목록을 통째로 건너뜁니다.
-const History = memo(function History({ entries, flags, api, channel, folder, working, source, rewinds = null, onRewind, onToast, onFlowOpen, onEditMine, onRetry }) {
+// view: 끝난 차례를 보이는 방식(lib/aiView.js). 기록 줄에만 줍니다(지금 쓰는 중인 답은 보기 방식과 상관없이 같은 모양).
+const NO_KEEP = new Set();
+const History = memo(function History({ entries, flags, view = 'compact', api, channel, folder, working, source, rewinds = null, onRewind, onToast, onFlowOpen, onEditMine, onRetry, scroll = null, keep = null, scopeKey = '' }) {
+  const took = useMemo(() => entryTook(entries), [entries]);
   // "일하는 중"은 그 값을 쓰는 줄(조사 기록·오류·되돌리기·마지막 답)에만 넘깁니다(일을 시작·끝낼 때 400줄을 다시 그리지 않게).
   // 맡긴 일의 검토 카드(aitask)도 "일하는 중"을 봅니다: 받지 못하면 15초 뒤 하는 중인 일을 멈춤으로 보입니다(AiTaskCard 의 stale).
   const uses = (e, i) => e.type === 'task' || e.type === 'aitask' || e.type === 'error' || !!e.undo || i === flags.lastAi;
   // AI 가 고치거나 만든 파일은 그 범위의 폴더(채널의 참고 폴더, 홈 세션의 폴더)에서 열어 봅니다: 여는 곳은 대화 칸 전체를 감싼 AgentFiles 가 줍니다
   // (지금 쓰는 중인 답에서도 열리게, 예전에는 지난 기록 안에서만 열렸음).
   // 말풍선 하나가 그려지지 않아도 그 말풍선만 바꾸고 나머지 기록은 그대로 보입니다.
-  return (
-    <>
-      {entries.map((e, i) => <div key={e.id} className="ai-entry-box" data-kind={e.type} data-eid={e.id}><ErrorBoundary where="ai-entry" resetKey={e.id}><AiEntry e={e} api={api} channel={channel} working={uses(e, i) ? working : false} source={source} last={flags.flags[i].last}
+  const row = (e, i) => <div key={e.id} className="ai-entry-box" data-kind={e.type} data-eid={e.id}><ErrorBoundary where="ai-entry" resetKey={e.id}><AiEntry e={e} api={api} channel={channel} working={uses(e, i) ? working : false} source={source} took={took[i]} last={flags.flags[i].last}
         unanswered={flags.flags[i].unanswered} lastMe={i === flags.lastMe} lastAi={i === flags.lastAi} onToast={onToast} onFlowOpen={onFlowOpen}
-        onEditMine={onEditMine} onRetry={onRetry} canRewind={!working && !!rewinds?.has(e.id)} onRewind={onRewind} /></ErrorBoundary></div>)}
-    </>
+        onEditMine={onEditMine} onRetry={onRetry} canRewind={!working && !!rewinds?.has(e.id)} onRewind={onRewind} /></ErrorBoundary></div>;
+  // 줄이 아주 많으면(VIRTUAL_MIN 초과) 보이는 줄만 그립니다(찾는 말이 든 줄·찾기로 가려는 줄은 늘 그림). 그 아래는 예전과 같이 전부.
+  return (
+    <PartsView.Provider value={view}>
+      {scroll && entries.length > VIRTUAL_MIN ? <VirtualRows entries={entries} row={row} keep={keep || NO_KEEP} scroll={scroll} scopeKey={scopeKey} /> : entries.map(row)}
+    </PartsView.Provider>
   );
 });
+
+/** ⌃O·메뉴로 바꾼 보기 방식을 알리는 짧은 글("보기 방식: 자세히") */
+export const viewToast = (mode) => coreT('ai.view.toast', { mode: coreT(`ai.view.${mode}`) });
+/** 보기 방식을 바꾸고 알림을 띄웁니다(⌃O·작업 메뉴·작업 공간 메뉴가 함께 씀). */
+export function changeAiView(mode, onToast) {
+  setAiView(mode);
+  onToast?.(viewToast(mode));
+}
+
+/** 작업 ⋯ 메뉴·작업 공간 ⋯ 메뉴의 보기 방식 구획: 지금 방식에 체크, 고르면 메뉴를 닫고 바꿈(⌃O 와 같은 값). */
+// 보기 방식 구획은 ⋯ 메뉴 맨 위에 둬요(긴 메뉴 아래에 묻혀 744px 높이에서 잘리지 않게, 최종 검토 S3). 아래 항목과는 구분선으로 나눠요.
+export function ViewMenuItems({ close, onToast }) {
+  const { t } = useT();
+  const view = useAiView();
+  return (
+    <>
+      <div className="menu-label view-menu-label">{t('ai.view.title')}<kbd>{AI_SHORTCUT.view}</kbd></div>
+      {VIEW_MODES.map((m) => <MenuItem key={m} radio checked={view === m} onClick={() => { close(); changeAiView(m, onToast); }}>{t(`ai.view.${m}`)}</MenuItem>)}
+      <div className="menu-sep" role="separator" />
+    </>
+  );
+}
+
+// 일하는 중 줄의 시계("작업 중 · 1분 03초"): 1초마다 이 글만 다시 그립니다(기록은 다시 그리지 않음). 일이 끝나면 이 부품이 사라져 시계도 멈춥니다.
+// label: "작업 중" 대신 앞에 둘 글(질문 조사·요약처럼 종류가 있는 일) · bare: 앞 글 없이 " · 12초"만(반짝 글씨 뒤에 붙임)
+function LiveClock({ since, label = '', bare = false }) {
+  const { t } = useT();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const time = elapsedText(now - since);
+  return <span className="live-time">{bare ? t('ai.live.after', { time }) : label ? t('ai.live.doing', { label, time }) : t('ai.live.working', { time })}</span>;
+}
 
 // 줄 서 있는 내 요청 한 건: 내 말처럼 보이고, 앞의 작업이 끝나면 보낸다는 안내와 [취소](멈춘 뒤에는 [보내기]도)
 function QueuedRequest({ q, why, onAction }) {
@@ -926,9 +972,14 @@ function QueuedRequest({ q, why, onAction }) {
  * top: 모델 줄 위에 둘 안내 · empty: 빈 화면 · idleText: 입력칸의 안내 글 · offText: 보낼 수 없을 때의 안내 글
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
-export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true,
+export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
   prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onToast }) {
   const { t, locale } = useT();
+  const view = useAiView(); // 끝난 차례를 보이는 방식(이 Mac 하나에 한 값, ⌃O)
+  // 변경 사항 창: 바뀐 파일 카드의 [검토]가 그 차례의 파일로 엽니다. 채널 작업 공간은 이 대화 위를 넓게 덮는 시트로(옆에 둘 자리가 없음),
+  // 홈의 작업은 부른 쪽(Home 의 SoloView)이 작업 정보 칸 자리에 엽니다. reviewKey: 에이전트 탭의 작업 공간 탭 키(⌘⌥B 가 그 탭 키로 엶).
+  const reviewOpen = useCallback((files) => openReviewPane(scopeKey, { scope: 'turn', files }), [scopeKey]);
+  const [reviewReq, closeReview] = useReviewPane(channel ? scopeKey : null, channel ? reviewKey : null);
   const [optionsSaving, setOptionsSavingState] = useState(false);
   const optionsSavingRef = useRef(false);
   const setOptionsSaving = useCallback((saving) => {
@@ -1078,8 +1129,23 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (!working || nextRequest || enqueuePending.current?.scopeKey !== scopeKey) enqueuePending.current = null;
   }, [working, nextRequest, scopeKey]);
   const approvalMap = useMemo(() => new Map(approvals.map((a) => [a.id, a])), [approvals]);
-  const orphanApprovals = approvals.filter((a) => !live.parts.some((p) => p.kind === 'approval' && p.approvalId === a.id))
-    .map((a) => ({ id: `a${a.id}`, kind: 'approval', approvalId: a.id, tool: a.tool, ...(a.form ? { form: true, server: a.server || '' } : {}), summary: a.summary || '', state: 'pending', expiresAt: a.expiresAt || null }));
+  // 기다리는 승인·질문·계획은 입력칸 위 승인 칸에 모읍니다(말풍선 안에는 그 자리의 한 줄만). 진행 말풍선에 칸이 없는 요청(orphan)도 같은 칸에서 답해요.
+  const dock = useMemo(() => dockParts(approvals, live.parts), [approvals, live.parts]);
+  const orphanApprovals = useMemo(() => dock.filter((d) => d.orphan).map((d) => d.part), [dock]);
+  const [dockId, setDockId] = useState(null);
+  const [dockFocusN, setDockFocusN] = useState(0);
+  const dockAt = dockIndex(dock, dockId);
+  const dockRef = useRef(null);
+  const dockKey = dock.map((d) => d.id).join(',');
+  const dockCtx = useMemo(() => ({ ids: new Set(dock.map((d) => d.id)), focus: (id) => { setDockId(id); setDockFocusN((n) => n + 1); } }), [dockKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!dockFocusN) return;
+    const card = dockRef.current?.querySelector('[data-request-id]');
+    card?.focus({ preventScroll: true });
+  }, [dockFocusN]);
+  // 일하는 중 할 일 목록은 입력칸 위 한 줄로 올리고 진행 안에서는 숨깁니다(끝나면 줄이 사라지고 접힌 일 안에 들어가요).
+  const todo = useMemo(() => (streaming ? todoStrip(live.parts) : null), [streaming, live.parts]);
+  const liveParts = useMemo(() => (todo ? live.parts.filter((p) => p.kind !== 'todo') : live.parts), [todo, live.parts]);
 
   // 스크롤: 맨 아래를 보고 있을 때만 새 내용을 따라 내려갑니다. 위로 올려 읽는 중이면 멈추고 "새 내용 ↓"를 보입니다.
   // 범위마다 자리를 기억해 두었다가 돌아오면 그 자리로(맨 아래에 있었으면 맨 아래로) 갑니다.
@@ -1149,6 +1215,13 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     if (!focused || !pendingApproval) return undefined;
     const raf = requestAnimationFrame(() => {
       const requested = approvalFocus?.scope === scopeKey && approvalFocus !== lastApprovalFocus.current;
+      // 승인 칸에 올라간 요청이면 그 카드를 승인 칸에서 보여 주고 포커스를 줍니다(말풍선 안에는 한 줄만 있음).
+      const hit = requested && dock.find((d) => !approvalFocus.id || String(d.id) === String(approvalFocus.id));
+      if (hit) {
+        lastApprovalFocus.current = approvalFocus;
+        dockCtx.focus(hit.id);
+        return;
+      }
       const target = requested && approvalFocus.id && list.current?.querySelector(`[data-request-id="${approvalFocus.id}"]`);
       const card = target || list.current?.querySelector('.ai-approval.pending');
       if (!card) return;
@@ -1210,6 +1283,15 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   }, [jump?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   // 찾는 말·기록·진행이 바뀌면 다시 찾습니다(찾는 말이 든 접힌 칸은 FindQuery 로 펼쳐진 뒤의 글자에서).
   const findQuery = find?.query || '';
+  // 긴 기록은 보이는 줄만 그립니다(components/VirtualRows.jsx): 찾는 말이 든 줄과 찾기로 가려는 줄은 화면 밖이어도 그려서, 찾기가 접힌 칸·먼 줄까지 그대로 맞습니다.
+  const virtualScroll = useMemo(() => ({ list, stick, sync: follow.sync }), [follow.sync]);
+  const findTarget = find?.target || '';
+  const keepRows = useMemo(() => {
+    if (entries.length <= VIRTUAL_MIN) return null;
+    const ids = matchIds(entries, findQuery);
+    if (findTarget) ids.add(findTarget);
+    return ids;
+  }, [entries, findQuery, findTarget]);
   useEffect(() => {
     if (!focused || !find) return undefined;
     const raf = requestAnimationFrame(() => {
@@ -1394,8 +1476,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       if (working) { e.preventDefault(); e.stopPropagation(); api.stop().catch(() => {}); return true; }
       return false;
     }
-    if (!inInput || !ready || composer) return false;
     const k = aiShortcut({ key: e.key, code: e.code, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
+    // ⌃O: 보기 방식 돌리기. 기록에서도 입력칸에서도, 보낼 수 없는 대화에서도 받습니다(macOS 입력칸에 줄이 들어가지 않게 막음).
+    if (k === 'view') { e.preventDefault(); e.stopPropagation(); changeAiView(nextView(view), onToast); return true; }
+    if (!inInput || !ready || composer) return false;
     if (!k) return false;
     // ⌃B: 지금 앞에서 도는 명령·보조 AI 를 뒤로 보내고 대화를 이어 갑니다(Claude Code 의 Ctrl+B). 일하지 않을 때는 입력칸의 원래 키(커서 한 칸 뒤로)로 둡니다.
     if (k === 'background') {
@@ -1439,6 +1523,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     await chatWithSavedOptions(body, fileIds, picked.length ? { ...(command || {}), quotes: picked } : command);
   }
   const canSend = (!!text.trim() || (!shellMode && (attach.files.length > 0 || quotes.length > 0))) && ready && !attach.uploading && !optionsSaving;
+  // 일하는 중 빈 입력칸: 보내기 자리에 중지(글·첨부·인용이 하나라도 있으면 보내기)
+  const stopNow = working && !text.trim() && !attach.files.length && !attach.uploading && !quotes.length;
+  const [stopping, setStopping] = useState(false);
+  const stopWork = () => { setStopping(true); api.stop().catch(() => {}).finally(() => setStopping(false)); };
   // 다음 요청 제안(#18): 일하지 않고 입력칸이 비어 있을 때만 보입니다(새 요청을 보내면 메인이 지움).
   const suggestion = ready && !working && !text && !shellMode && !composer ? String(live.extra?.suggestion || '') : '';
   // Codex 목표(#11): 대화를 열 때와 일이 끝났을 때 읽어 목표 줄을 맞춥니다(실험 API, 못 읽으면 줄이 없음).
@@ -1632,17 +1720,19 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         <LiveNote text={streamNote} />
         <div className="ai-log" ref={list} onScroll={onScroll} tabIndex={-1} onKeyDown={(e) => chatKeys(e, false)}>
           <FindQuery.Provider value={findQuery.trim() ? findQuery : ''}>
+          <Docked.Provider value={dockCtx}>
+          <ReviewOpen.Provider value={api?.reviewList ? reviewOpen : null}>
           <AgentFiles files={api.folder} folder={folder} entries={entries} live={live} onToast={onToast}>
           <div className="ai-log-inner" ref={inner}>
             {/* 홈: 지난 대화가 더 있으면 맨 위에서 더 읽습니다(위로 올리면 저절로, 단추로도). */}
             {older?.more && <div className="ai-older"><BusyButton className="btn sm text" busy={older.loading} busyText={t('report.history.loading')} onClick={loadOlder}>{t('ai.chat.older')}</BusyButton></div>}
             {blank && (loaded ? empty : skelShown && <MessageSkeleton className="ai-skel" widths={[64, 40, 82]} />)}
-            <History entries={entries} flags={flags} api={api} channel={channel} folder={folder} working={working} source={source} onToast={onToast} onFlowOpen={channel?.flow ? flowOpen : undefined}
+            <History entries={entries} flags={flags} view={view} api={api} channel={channel} folder={folder} working={working} source={source} onToast={onToast} scroll={virtualScroll} keep={keepRows} scopeKey={scopeKey} onFlowOpen={channel?.flow ? flowOpen : undefined}
               onEditMine={ready ? editMine : undefined} onRetry={ready && lastMeEntry?.text && !lastMeEntry.handoff ? retry : undefined} rewinds={ready && api.rewind && !acp && !streaming ? rewinds : null} onRewind={askRewind} />
             {/* 지금 쓰는 중인 답: 끝나면 같은 자리에서 기록 줄로 바뀌고, 모양은 그대로입니다. */}
             {streaming && (
               <div className="ai-reply live">
-                <PartList parts={live.parts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming />
+                <PartList parts={liveParts} sid={live.streamId} approvals={approvalMap} onToast={onToast} streaming />
                 {/* 아직 칸이 없고 조종 줄도 없을 때만: '지금 하는 일' 한 줄을 반짝 글씨로. 조종 줄이 있으면 그 줄이 이 글을 대신 보입니다(한 영역에 표시 하나). */}
                 {!live.parts.length && !activity && <div className="part part-line"><div className="part-head static"><span className="part-label ai-shimmer">{t('ai.chat.preparing')}</span></div></div>}
               </div>
@@ -1654,14 +1744,33 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
             {/* 조종 줄: 지금 하는 일을 적고 [중지]를 둬요. 진행 칸이 아직 비었으면(답의 첫 조각 전) 이 줄의 글이 곧 표시라 반짝 글씨로 두고,
                 진행 칸이 생기면 정지 글로 둬요(움직이는 표시는 위 진행 칸의 도는 도구 줄 하나). 예전에는 빈 진행 칸의 "준비하는 중"과
                 이 줄의 "처리하는 중"이 함께 보였어요(liveLine, 원칙 8절 '한 영역에는 표시 하나'). */}
-            {activity && (
-              <div className="live-line"><span className="grow">{(() => { const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length); return <>{!l.shimmer && WAITING.test(l.text) && <Icon.Clock size={13} className="live-wait" />}{l.shimmer ? <span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span> : l.text}</>; })()}</span>
-                <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip>
-              </div>
-            )}
+            {/* 일하는 중 줄(Codex 처럼): 진행 칸이 생긴 뒤에는 "작업 중 · 1분 03초"(1초마다 이 줄만 다시 그림), 승인을 기다리는 동안은 시계 없이 정지 글.
+                진행의 시작 시각(live.startedAt)을 모르면 지금 하는 일 글만 둡니다. */}
+            {/* 중지는 상용 앱처럼 입력칸의 보내기 단추 자리(일하는 중 빈 입력칸이면 ■)에 하나만 둬요(최종 검토 S4). 입력칸 대신 다른 것을 둔 대화(composer)만 이 줄에 [중지]를 남겨요.
+                승인 칸에 카드가 있어 글이 없으면 줄째 그리지 않아요(M1). */}
+            {activity && (() => {
+              const text = (() => {
+                const l = liveLine(activity, streaming && !live.parts.length && !orphanApprovals.length);
+                const waiting = !l.shimmer && (WAITING.test(l.text) || pendingApproval);
+                // 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 여기에는 기다림 글을 두지 않아요(같은 기다림을 세 번 보이지 않게, 최종 검토 M1).
+                if (waiting) return dock.length ? null : <><Icon.Clock size={13} className="live-wait" />{WAITING.test(l.text) ? l.text : t('ai.parts.awaiting')}</>;
+                const since = streaming && live.startedAt ? live.startedAt : 0;
+                if (l.shimmer) return <><span className="ai-shimmer" title={activity.progress || undefined}>{l.text}</span>{since > 0 && live.parts.length > 0 && <LiveClock key={live.streamId} since={since} bare />}</>; // 첫 칸이 오기 전에는 시계를 붙이지 않음(움직이는 표시는 하나)
+                // 내 요청의 차례는 "작업 중", 질문 조사·요약처럼 종류가 있는 일은 그 일의 글을 앞에 둡니다(activity.why).
+                return since > 0 && live.parts.length ? <LiveClock key={live.streamId} since={since} label={activity.why ? l.text : ''} /> : l.text;
+              })();
+              if (!text && !composer) return null;
+              return (
+                <div className="live-line"><span className="grow">{text}</span>
+                  {composer && <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop}>{(id) => <BusyButton className="btn sm" aria-describedby={id} onClick={() => api.stop().catch(() => {})}><Icon.Stop size={11} />{t('ai.chat.stop')}</BusyButton>}</Tip>}
+                </div>
+              );
+            })()}
             {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
           </div>
           </AgentFiles>
+          </ReviewOpen.Provider>
+          </Docked.Provider>
           </FindQuery.Provider>
         </div>
         {newBelow && <button type="button" className="new-below" onClick={toBottom}><Icon.Down size={14} />{t('ai.chat.newBelow')}</button>}
@@ -1672,6 +1781,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
         )}
       </div>
       <div className="ai-composer-wrap" onKeyDown={(e) => { if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyF') { e.preventDefault(); e.stopPropagation(); openFind(); } }}>
+        {dock.length > 0 && <ApprovalDock list={dock} index={dockAt} onPick={(id) => setDockId(id)} onToast={onToast} dockRef={dockRef} />}
+        {todo && <TodoStrip strip={todo} />}
         {top}
         {composer}
         {!composer && <>
@@ -1819,13 +1930,19 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
                 onToast={onToast} />;
                 return optsEl ? <>{createPortal(React.cloneElement(meter, { middle: null }), optsEl)}<span className="composer-hint grow"><kbd>↵</kbd> {t('ai.chat.hintSend')} · <kbd>⇧</kbd><kbd>↵</kbd> {t('ai.chat.hintNewline')}</span></> : meter;
               })()}
-              <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t('ai.chat.sendNow') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t('ai.chat.sendNowTip') : undefined} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
+              {/* 일하는 중이고 입력칸이 비어 있으면 보내기 단추가 ■ 중지로 바뀌어요(Codex·Claude 앱, 폰 입력칸과 같은 단추·글). Esc 도 그대로 멈춰요. 글이 있으면 지금처럼 ↑ */}
+              {stopNow ? (
+                <Tip text={t('ai.chat.stopTip')} kbd={AI_SHORTCUT.stop} className="send-tip">{(id) => <button type="button" className="send stop" aria-label={t('ai.chat.stop')} aria-describedby={id} disabled={stopping} onClick={stopWork}><span className="stop-square" aria-hidden="true" /></button>}</Tip>
+              ) : (
+                <button className={`send${canSend ? ' ready' : ''}`} aria-label={shellMode ? t('ai.chat.runCommand') : working ? t('ai.chat.sendNow') : t('ai.ask.send')} title={shellMode ? (working ? t('ai.chat.runAfter') : undefined) : working ? t('ai.chat.sendNowTip') : undefined} disabled={!canSend} onClick={() => send('now')}><Icon.Up size={16} /></button>
+              )}
             </div>
           </div>
         </div>
         </>}
         {blank && start && <div ref={startRef} className="ai-start-slot">{start}</div>}
       </div>
+      {channel && reviewReq && api?.reviewList && <ReviewPane api={api} scopeKey={scopeKey} request={reviewReq} entries={entries} live={live} working={working} ready={ready} mode="sheet" escActive={focused} onClose={closeReview} onToast={onToast} />}
     </>
   );
 }

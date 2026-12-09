@@ -92,6 +92,7 @@ export default {
       shell: '셸 탭 열기',
       nextRequest: '답을 기다리는 다음 요청',
       nextReply: '다음 새 답변',
+      review: '변경 사항 창 열기·닫기',
       help: '작업 단축키 보기',
     },
   },

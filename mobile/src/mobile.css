@@ -738,6 +738,8 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .ai-head b { font-size: var(--fs-md); font-weight: 600; }
 .ai-head time { font-size: var(--fs-xs); color: var(--sub); font-variant-numeric: tabular-nums; }
 .ai-note { display: flex; align-items: center; gap: .35rem; margin: 0 0 var(--sp-1); min-height: 1.6rem; font-size: var(--fs-sm); color: var(--sub); }
+.ai-actions { margin: .35rem 0 0; display: flex; gap: .9rem; }
+.ai-actions .link-btn { display: inline-flex; align-items: center; gap: .3rem; color: var(--sub); font-size: var(--fs-sm); }
 .ai-cut, .ai-tag-line { margin: .35rem 0 0; font-size: var(--fs-sm); color: var(--sub); }
 /* 내가 멈춘 답의 끝 줄(오류가 아니라 회색 안내, Mac 의 "작업을 멈췄어요."와 같음) */
 .ai-stop-line { display: flex; align-items: center; gap: .3rem; margin: .4rem 0 0; font-size: var(--fs-sm); color: var(--sub); }
@@ -745,30 +747,55 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .ai-bubble .ai-cut { color: inherit; opacity: .8; margin: 0; }
 .ai-err { display: flex; align-items: flex-start; gap: .4rem; margin: 0; color: var(--danger-ink); font-size: var(--fs-base); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ai-err > svg { flex: none; margin-top: .15em; }
-.ai-thinking { margin: .1rem 0; color: var(--sub); font-size: var(--fs-base); }
 .ai-activity { display: flex; align-items: center; gap: .4rem; margin: .45rem 0 0; color: var(--sub); font-size: var(--fs-sm); }
 
-/* 도구 활동 한 줄(누르면 모두) */
-.ai-tools { margin-top: .4rem; }
-.ai-tool-line { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: var(--tap); padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; } /* 바탕 없는 한 줄(누르면 모두) */
-.ai-tool-line:active { background: var(--press); }
-.ai-tool-line > svg:last-child { color: var(--muted); flex: none; }
-.ai-tool-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--ink-2); } /* 요약이 길면 말줄임(대상이 먼저 줄어듦) */
-.ai-tool-target { flex: 1; min-width: 0; color: var(--sub); font-family: var(--mono); font-size: .92em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ai-tool-count { flex: none; color: var(--sub); font-variant-numeric: tabular-nums; }
-.ai-tool-count.error, .ai-tool-count.denied { color: var(--danger-ink); } /* 실패·거절 수(Mac 의 .part-state 와 같은 색) */
+/* 일하는 과정: 단계 줄(Mac 의 .part-*)과 접은 한 줄(작업함 · 3분 12초). 끝난 줄은 흐린 종류 아이콘, 도는 표시는 한 줄에만. */
+.ai-steps, .ai-step-list { display: flex; flex-direction: column; gap: .05rem; margin: .25rem 0 0; }
+.ai-step-list { margin: 0; }
+.ai-step { min-width: 0; }
+.ai-step-head { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: var(--tap); padding: .15rem 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
+.ai-step.static .ai-step-head { min-height: 1.8rem; }
+button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { background: var(--press); }
+.ai-step-head > svg:last-child, .ai-work-head > svg:last-child { color: var(--muted); flex: none; }
+.ai-kind { color: var(--muted); flex: none; }
+.ai-step-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; color: var(--sub); } /* 단계 줄은 답 글보다 흐리고 가늘게(Mac 과 같게, 최종 검토 S1) */ /* 요약이 길면 말줄임(대상이 먼저 줄어듦) */
+.ai-step-target { flex: 1; min-width: 0; color: var(--sub); font-family: var(--mono); font-size: .92em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-step.open .ai-step-head { align-items: flex-start; }
+.ai-step-target.plain { font-family: inherit; font-size: inherit; } /* 생각 제목은 글이라 고정폭 글꼴이 아님(한글 띄어쓰기가 넓게 벌어졌음) */
+.ai-step.open .ai-step-label { white-space: normal; }
+.ai-step.open .ai-step-target { white-space: normal; overflow-wrap: anywhere; } /* 누르면 길게 잘린 대상이 모두 보임 */
+.ai-step-state { flex: none; color: var(--sub); font-variant-numeric: tabular-nums; }
+.ai-step-state.error, .ai-step-state.denied { color: var(--danger-ink); } /* 실패·거절 수(Mac 의 .part-state 와 같은 색) */
+.ai-work:not(.failed) .ai-work-head .ai-step-state:is(.error, .denied) { color: var(--sub); } /* 성공한 차례의 접은 줄에서는 중간 실패 수를 흐리게, 실패·중지한 차례만 빨갛게(Mac 과 같게, S2) */
+.ai-step.sub { padding-left: .8rem; }
+.ai-step-kids { margin: 0 0 .2rem .55rem; padding-left: .55rem; border-left: 1px solid var(--line); }
+.ai-step-text { margin: .1rem 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-step-text.dropped { display: block; font-style: italic; }
+.ai-step-todo { margin: .2rem 0; }
+.ai-step-todo-head { display: flex; align-items: center; gap: .4rem; margin: 0; color: var(--ink-2); font-size: var(--fs-sm); }
+.ai-step-todo-head small { color: var(--sub); }
+.ai-wait-row { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: var(--tap); margin: .15rem 0; padding: .15rem .1rem; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
+.ai-work { margin: 0 0 .3rem; }
+.ai-work-head { display: flex; align-items: center; gap: .45rem; width: 100%; min-height: var(--tap); padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
+.ai-work-label { flex: none; font-weight: 500; color: var(--ink-2); }
+.ai-work-sum { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-work-head > svg { margin-left: auto; }
+.ai-work-body { padding: 0 0 .35rem .1rem; border-bottom: 1px solid var(--line); }
+.ai-work:not(.open) .ai-work-head { border-bottom: 1px solid var(--line); border-radius: 0; } /* 접은 줄 뒤의 가는 선이 일과 답을 나눔 */
+/* 일하는 중 줄("작업 중 · 1분 03초" · [중지]) */
+.ai-live-status { display: flex; align-items: center; gap: .6rem; margin: .45rem 0 0; color: var(--sub); font-size: var(--fs-sm); }
+.ai-live-text { display: inline-flex; align-items: center; gap: .3rem; font-variant-numeric: tabular-nums; }
+.ai-live-stop { margin-left: auto; font-size: var(--fs-sm); }
 .ai-tool-ok { color: var(--ok); flex: none; }
 .ai-tool-bad { color: var(--danger); flex: none; }
 .ai-tool-wait { color: var(--sub); flex: none; } /* 승인 기다림: 돌지 않는 시계(Mac 의 part-dim 과 같음) */
-.ai-tool-list { list-style: none; margin: .3rem 0 0; padding: 0 .2rem; display: flex; flex-direction: column; gap: .15rem; }
-.ai-tool-list li { display: flex; align-items: center; gap: .4rem; min-height: 1.8rem; font-size: var(--fs-sm); color: var(--ink-2); }
 .ai-diff-n { flex: none; font-variant-numeric: tabular-nums; font-size: var(--fs-xs); }
 .ai-diff-n .add { color: var(--ok-ink); }
 .ai-diff-n .del { color: var(--danger-ink); }
 .ai-todo { list-style: none; margin: .45rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .2rem; }
 .ai-todo li { display: flex; align-items: center; gap: .45rem; font-size: var(--fs-sm); color: var(--ink-2); }
 .ai-todo li.done { color: var(--sub); text-decoration: line-through; }
-.ai-todo li.done svg { color: var(--ok); }
+.ai-todo li.done svg { color: var(--sub); } /* 초록 체크 대신 흐린 체크(Mac 과 같게, S16) */
 .ai-todo-dot { width: .8rem; height: .8rem; border-radius: 50%; border: 1.5px solid var(--line-strong); flex: none; margin: 0 .1rem; }
 /* 진행 중인 할 일: 강조색 정지 점(Mac 의 .todo-now). 도는 표시는 도구 줄 하나만 둬요. */
 .ai-todo-dot.now { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--surface); }
@@ -790,10 +817,25 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .ai-q-dot { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--line-strong); margin-top: .15rem; }
 .ai-q-preview { margin: .25rem 0 0; padding: .35rem .5rem; border-radius: 6px; background: var(--code-bg, rgba(128,128,128,.1)); font-size: var(--fs-xs); white-space: pre-wrap; overflow-x: auto; max-height: 12rem; }
 .ai-q-typed { margin: .2rem 0 0; display: flex; flex-direction: column; white-space: pre-wrap; font-size: var(--fs-sm); }
-.ai-wait { display: flex; align-items: center; gap: .55rem; margin-top: .5rem; padding: .55rem .6rem; border-radius: var(--r-md); background: var(--warn-bg); color: var(--warn-ink); }
-.ai-wait > svg { flex: none; }
-.ai-wait-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-sm); }
-.ai-wait-text span { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 입력칸 위 칸: 기다리는 승인·질문·계획 카드(한 번에 하나, ‹ 1/3 ›)와 일하는 중 할 일 줄 */
+.ai-dock { flex: none; max-height: 46vh; overflow-y: auto; padding: 0 var(--sp-3) var(--sp-2); border-top: 1px solid var(--line); background: var(--bg); outline: none; }
+.ai-dock .ap-card { margin-top: var(--sp-2); }
+.ai-dock-pager { display: inline-flex; align-items: center; flex: none; gap: .1rem; color: var(--sub); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
+.ai-dock-step { display: grid; place-items: center; width: 2rem; height: 2rem; margin: -.3rem 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--sub); }
+.ai-dock-step:active { background: var(--press); }
+/* 넘기기 단추는 겉모습(2rem)을 그대로 두고 누르는 자리만 44px 로(최종 검토 S14) */
+.ai-dock-step { position: relative; }
+.ai-dock-step::before { content: ''; position: absolute; inset: calc((2rem - var(--tap)) / 2); }
+/* 입력칸 위 카드의 계획 본문: 길면 카드 안에서 스크롤(카드가 대화를 다 덮지 않게) */
+.ai-dock .ap-card .ap-plan:not(.folded) { max-height: 40vh; overflow-y: auto; }
+.ai-dock .ap-card .ap-plan { margin-top: 10px; }
+.ai-dock .ap-card .ap-plan ~ .ap-label { margin-top: 10px; }
+.ai-todo-strip { flex: none; padding: 0 var(--sp-3); border-top: 1px solid var(--line); background: var(--bg); }
+.ai-todo-head { display: flex; align-items: center; gap: .4rem; width: 100%; min-height: 2.25rem; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: var(--fs-sm); text-align: left; }
+.ai-todo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-todo-head > svg:last-child { color: var(--muted); flex: none; }
+.ai-todo-strip .ai-todo { margin: 0 0 .5rem; max-height: 30vh; overflow-y: auto; }
 
 /* 내 AI 입력칸: 그림 하나·멈추기 */
 .ai-composer.off .composer-field { background: var(--chip); border-color: transparent; }
@@ -1341,14 +1383,12 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 .ai-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ai-image.wait { background: var(--line); opacity: .5; }
 .ai-image.missing { width: auto; height: auto; padding: .2rem .5rem; font-size: var(--fs-xs); color: var(--sub); }
-.ai-tool-count.error { color: var(--danger-ink, var(--danger)); }
 /* 설정 안쪽 화면(routes.jsx)에도 떠 있는 탭 막대가 있어, 목록이 그 아래까지 스크롤돼요 */
 .layer:has(> .tabbar) .scroll { padding-bottom: calc(96px + var(--bottom)); }
 /* 알림 줄의 단추(북마크한 뒤 [보기]) */
 .toast-action { margin-left: .25rem; padding: 0 .25rem; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; min-height: 32px; }
 
 /* 에이전트 작업 화면: 승인 카드 밑 상태 줄, 작업 정보 시트 */
-.ai-wait-line { display: flex; align-items: center; gap: 6px; margin: 8px 2px 0; color: var(--sub); font-size: var(--fs-md); }
 .ai-facts { margin: 0 0 .5rem; display: flex; flex-direction: column; gap: 10px; }
 .ai-facts > div { display: flex; gap: 12px; font-size: var(--fs-md); }
 .ai-facts dt { flex: none; width: 5.5rem; color: var(--sub); }

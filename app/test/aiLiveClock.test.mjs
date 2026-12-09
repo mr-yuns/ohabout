@@ -1,0 +1,26 @@
+// 일하는 중 시계의 글(사전 키)과 보기 방식 메뉴 항목의 역할
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+test('보기 방식 메뉴 항목은 여럿 중 하나를 고르는 메뉴 항목(menuitemradio)', () => {
+  const ui = readFileSync(new URL('../src/ui.jsx', import.meta.url), 'utf8');
+  const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  assert.match(ui, /radio \? 'menuitemradio' : 'menuitemcheckbox'/);
+  assert.match(chat, /<MenuItem key=\{m\} radio checked=\{view === m\}/);
+});
+
+test('일하는 중 시계의 글은 사전 키로(label · time, 반짝 글씨 뒤의 · time)', () => {
+  const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
+  assert.match(chat, /t\('ai\.live\.after', \{ time \}\)/);
+  assert.match(chat, /t\('ai\.live\.doing', \{ label, time \}\)/);
+  assert.match(chat, /since > 0 && live\.parts\.length > 0 && <LiveClock key=\{live\.streamId\} since=\{since\} bare \/>/);
+});
+
+test('보기 방식 구획은 ⋯ 메뉴 맨 위(긴 메뉴에서 잘리지 않게), 항목 글은 아이콘 항목과 같은 자리(최종 검토 S3)', () => {
+  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  assert.match(read('components/Home.jsx'), /label=\{t\('solo\.ui\.menuOf', \{ name: target\.name \}\)\}>\n\s*\{view && <ViewMenuItems close=\{onClose\} onToast=\{onToast\} \/>\}\n\s*\{items\.map/);
+  assert.match(read('components/WorkspacePanel.jsx'), /label=\{t\('workspace\.panel\.menu'\)\}>\n(\s*\{\/\*.*\*\/\}\n)?\s*\{hasAi && <ViewMenuItems /);
+  assert.match(read('components/AiChat.jsx'), /\{t\(`ai\.view\.\$\{m\}`\)\}<\/MenuItem>\)\}\n\s*<div className="menu-sep" role="separator" \/>/, '구분선은 구획 아래');
+  assert.match(read('styles.css'), /\.view-menu-label ~ \.menu-item\[role="menuitemradio"\] \{ padding-left: 33px; \}/);
+});

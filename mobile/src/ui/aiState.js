@@ -93,11 +93,6 @@ export function settleMine(list, entry) {
   return mergeEntries(list, [entry]);
 }
 
-/** 진행 조각 중 답 글(보조 AI 안의 글은 뺌)을 이어 붙인 것 */
-export function liveText(parts) {
-  return (parts || []).filter((p) => p.kind === 'text' && !p.sub && p.text).map((p) => p.text).join('\n\n');
-}
-
 /**
  * 도구 활동 한 줄: 지금(또는 마지막) 도구의 이름·대상과 모두 몇 번 썼는지, 고친 파일 수.
  * → { count, last: { label, target, status }|null, running, files }

@@ -575,7 +575,7 @@ export function HelpDialog({ onClose }) {
   const k = (key) => t(`room.dlg.help.key.${key}`);
   const keys = [
     ...roomKeys(), ...CHAT_TAB_SHORTCUTS,
-    ['⌘⇧H', k('agents')], ['⌘N', k('newChannel')], ['⌘K', k('search')], ['⌘J', k('workspace')], ['⌘\\', k('sidebar')], ['⌘I', k('info')],
+    ['⌘⇧H', k('agents')], ['⌘N', k('newChannel')], ['⌘K', k('search')], ['⌘J', k('workspace')], ['⌘\\', k('sidebar')], ['⌘I', k('info')], ['⌘⌥B', k('review')],
     ['⌘− / ⌘+', k('fontSize')], ['⌘0', k('fontReset')], ['⌘,', k('settings')], ['Enter', k('send')], ['Shift + Enter', k('newline')],
     ['@', k('mention')], ['@ → Shift + Enter', k('askThem')],
     ['/질문 · /q · /ask', k('ask')], // hangul-ok: the typed command itself

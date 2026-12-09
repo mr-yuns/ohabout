@@ -185,7 +185,7 @@ async function withUi(run) {
   } finally { await server.close(); }
 }
 
-test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 줄 + [거절][허용]), Mac 에서만 답할 수 있으면 단추 대신 안내', async () => {
+test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 줄 + [거절][승인]), Mac 에서만 답할 수 있으면 단추 대신 안내', async () => {
   await withUi(({ AgentSeg, AskCard, ApprovalContext }) => {
     const seg = renderToStaticMarkup(React.createElement(AgentSeg, { value: 'svc', onChange: noop, count: 3 }));
     assert.match(seg, /aria-label="서비스 봇, 확인 필요 3개"/);
@@ -194,13 +194,13 @@ test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 �
     const card = wrap(React.createElement(AskCard, { a: bash, where: '배포 준비' }));
     assert.ok(card.includes('CI 지킴이') && card.includes('· 명령 실행 승인') && card.includes('<code>npm test -- payment</code>을 실행할까요?'));
     assert.match(card, />거절<\/button>/);
-    assert.match(card, />허용<\/button>/);
+    assert.match(card, />승인<\/button>/);
     const mac = wrap(React.createElement(AskCard, { a: { ...bash, canRespond: false } }));
-    assert.ok(mac.includes('Mac에서 답해 주세요') && !mac.includes('>허용<'));
+    assert.ok(mac.includes('Mac에서 답해 주세요') && !mac.includes('>승인<'));
   });
 });
 
-test('채널 진행 카드: 이름 줄은 봇 이름 + "서비스 봇" + 주인 + 요청한 사람, "수정됨" 없음, [허용]·[거절]은 주인에게만', async () => {
+test('채널 진행 카드: 이름 줄은 봇 이름 + "서비스 봇" + 주인 + 요청한 사람, "수정됨" 없음, [승인]·[거절]은 주인에게만', async () => {
   await withUi(({ Message, SvcRoomContext, ApprovalContext }) => {
     const people = new Map([[1, { userId: 1, name: '나주인' }], [2, { userId: 2, name: '이동료' }]]);
     const m = { id: 70, roomId: 50, kind: 'chat', authorId: 1, authorName: '나주인', authorIsAi: true, editedAt: '2026-12-02T00:01:00Z', body: '🟠 주인의 확인을 기다려요 · 서비스 봇 PC 작업', createdAt: '2026-12-02T00:00:00Z', reactions: [],
@@ -213,10 +213,10 @@ test('채널 진행 카드: 이름 줄은 봇 이름 + "서비스 봇" + 주인 
     assert.ok(owner.includes('svc-tag">서비스 봇') && owner.includes('나주인님') && owner.includes('이동료님의 요청'));
     assert.ok(!owner.includes('수정됨'), '실행 Mac 이 고쳐 가는 카드라 수정됨을 보이지 않아요');
     assert.ok(owner.includes('주인의 확인을 기다려요') && owner.includes('기한 없음'));
-    assert.match(owner, />허용<\/button>/);
+    assert.match(owner, />승인<\/button>/);
     assert.ok(owner.includes('단추는 나에게만 보여요'));
     const viewer = draw(2);
-    assert.ok(viewer.includes('주인의 확인을 기다려요') && !viewer.includes('>허용<'), '다른 구성원은 상태만');
+    assert.ok(viewer.includes('주인의 확인을 기다려요') && !viewer.includes('>승인<'), '다른 구성원은 상태만');
     // 끝 카드: 본문 + 칩(PR 은 링크)
     const done = renderToStaticMarkup(React.createElement(SvcRoomContext.Provider, { value: { bots: [], runs: new Map([[9, { id: 9, state: 'done' }]]) } },
       React.createElement(Message, { m: { ...m, body: '고쳤어요\n\n— PR #128 https://github.com/o/r/pull/128 · 파일 4개 바뀜 · 6분' }, room: {}, roomId: 50, me: { id: 2, name: '이동료' }, names: [], byId: new Map(), people, onMenu: noop, onReply: noop, onThread: noop, onReact: noop, onFile: noop })));

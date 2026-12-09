@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AI_SHORTCUT, aiShortcut, nextMode, toggleValue } from '../src/lib/aiKeys.js';
+import { AI_SHORTCUT, VIEW_MODES, aiShortcut, nextMode, nextView, toggleValue } from '../src/lib/aiKeys.js';
 import { historyMove, myPrompts, onFirstLine, onLastLine, searchPrompts } from '../src/lib/inputHistory.js';
 import { optionChoices } from '../electron/aiOptions.mjs';
 
@@ -18,7 +18,19 @@ test('단축키: ⇧Tab·⌥P·⌥T·⌥O·⌃R 은 code 로 보고(⌥ 가 넣�
   assert.equal(aiShortcut({ key: 'π', code: 'KeyP', altKey: true, isComposing: true }), null);
   assert.equal(aiShortcut({ key: 'b', code: 'KeyB', ctrlKey: true }), 'background'); // ⌃B: 도는 작업을 뒤로(Claude Code 의 Ctrl+B)
   assert.equal(aiShortcut({ key: 'b', code: 'KeyB', metaKey: true }), null);
-  assert.deepEqual(AI_SHORTCUT, { stop: 'Esc', mode: '⇧Tab', model: '⌥P', thinking: '⌥T', fast: '⌥O', search: '⌃R', background: '⌃B' });
+  assert.equal(aiShortcut({ key: 'o', code: 'KeyO', ctrlKey: true }), 'view'); // ⌃O: 보기 방식 돌리기(Claude 앱의 Transcript view)
+  assert.equal(aiShortcut({ key: 'o', code: 'KeyO', metaKey: true }), null, '⌘O 는 아님');
+  assert.equal(aiShortcut({ key: 'o', code: 'KeyO', ctrlKey: true, shiftKey: true }), null);
+  assert.equal(aiShortcut({ key: 'ㅐ', code: 'KeyO', ctrlKey: true }), 'view', '한글 자판에서도 자리(code)로');
+  assert.deepEqual(AI_SHORTCUT, { stop: 'Esc', mode: '⇧Tab', model: '⌥P', thinking: '⌥T', fast: '⌥O', search: '⌃R', background: '⌃B', view: '⌃O' });
+});
+
+test('⌃O 보기 방식 순서: 간단히 → 보통 → 자세히 → 간단히, 모르는 값은 보통으로', () => {
+  assert.deepEqual(VIEW_MODES, ['compact', 'normal', 'verbose']);
+  assert.equal(nextView('compact'), 'normal');
+  assert.equal(nextView('normal'), 'verbose');
+  assert.equal(nextView('verbose'), 'compact');
+  assert.equal(nextView('weird'), 'normal');
 });
 
 test('⇧Tab 순서(Claude Code 문서): 매번 묻기 → 편집 자동 수락 → 계획 → (켜 둔) 모든 권한 건너뛰기 → (켜 둔) 자동 → 처음, dontAsk 는 매번 묻기로', () => {

@@ -88,7 +88,7 @@ const FAKE_MAC = `(async () => {
   const remote = window.ohaboutShotSeed.remote;
   const rooms = (await window.ohaboutShotSeed.api('GET', '/api/rooms')).rooms || [];
   const roomId = (t) => (rooms.find((r) => r.title === t) || {}).id || 0;
-  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true };
+  const F = window.__fakeState = { mac: true, agent: true, ask: 'answer', approvals: true, ws: false, run: false };
   const LIMIT = ${JSON.stringify(Object.fromEntries(['fiveHour', 'weekly'].map((k) => [k, createI18n(opt.lang || 'ko').t(`agents.limit.${k}`)])))};
   const sessAt = (h, m, days = 0) => { const d = new Date(Date.now() - days * 864e5); d.setHours(h, m, 0, 0); return d.getTime(); };
   // 에이전트 탭 목록(작업 9개): [에이전트, 제목, 폴더, 시각, 표시]
@@ -116,12 +116,27 @@ const FAKE_MAC = `(async () => {
   const ask = (id, row, extra) => ({ id, scope: { kind: 'solo', key: SOLO_ROWS[row].key }, roomTitle: SOLO_ROWS[row].name, canRespond: true, context: { kind: 'chat' }, lines: 1, diff: false, ...extra });
   const APPROVALS = [
     ask('ap1', 0, { ai: 'claude', tool: 'Bash', kind: 'tool', act: 'command', createdAt: at(17, 8), summary: '테스트를 다시 돌려 고친 곳을 확인해요', detail: 'npm test -- cart' }),
+    ask('ap4', 0, { ai: 'claude', tool: 'Edit', kind: 'tool', createdAt: at(17, 9), summary: 'src/cart.js', detail: '- old\\n+ new', diff: true }),
     ask('ap2', 1, { ai: 'claude', tool: 'Edit', kind: 'tool', createdAt: at(16, 40), summary: 'src/ui/Panel.jsx', detail: '- old\\n+ new', diff: true }),
     ask('ap3', 6, { ai: 'cursor', tool: 'ExitPlanMode', kind: 'plan', createdAt: at(12, 0, 3), summary: '', detail: '결제 모듈 리팩터링 계획', planChoices: [['plan-default', '매번 묻기'], ['plan-acceptEdits', '편집 자동 수락']] }),
-    ask('sv1', 0, { ai: 'codex', tool: 'Bash', kind: 'tool', act: 'command', createdAt: new Date(Date.now() - 3 * 60e3).toISOString(), summary: 'git push origin fix/retry', detail: 'git push origin fix/retry', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 1, where: '인프라 알림' } }),
-    ask('sv2', 0, { ai: 'codex', tool: 'svcRun', kind: 'tool', createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), summary: '', detail: 'CI 지킴이가 이 Mac에서 일해도 될까요?', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 2, pcWork: true } }),
-    ask('sv3', 0, { ai: 'codex', tool: 'Edit', kind: 'tool', createdAt: new Date(Date.now() - 60 * 60e3).toISOString(), summary: 'release.md', detail: '- 1.8.1\\n+ 1.8.2', diff: true, svcBot: { botId: botOf('릴리스 봇').id, botName: '릴리스 봇', runId: 3, where: '배포 준비' } }),
+    ask('sv1', 0, { scope: { kind: 'room', roomId: roomId('배포 준비') }, ai: 'codex', tool: 'Bash', kind: 'tool', act: 'command', createdAt: new Date(Date.now() - 3 * 60e3).toISOString(), summary: 'git push origin fix/retry', detail: 'git push origin fix/retry', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 1, where: '인프라 알림' } }),
+    ask('sv2', 0, { scope: { kind: 'room', roomId: roomId('배포 준비') }, ai: 'codex', tool: 'svcRun', kind: 'tool', createdAt: new Date(Date.now() - 12 * 60e3).toISOString(), summary: '', detail: 'CI 지킴이가 이 Mac에서 일해도 될까요?', svcBot: { botId: botOf('CI 지킴이').id, botName: 'CI 지킴이', runId: 2, pcWork: true } }),
+    ask('sv3', 0, { scope: { kind: 'room', roomId: roomId('배포 준비') }, ai: 'codex', tool: 'Edit', kind: 'tool', createdAt: new Date(Date.now() - 60 * 60e3).toISOString(), summary: 'release.md', detail: '- 1.8.1\\n+ 1.8.2', diff: true, svcBot: { botId: botOf('릴리스 봇').id, botName: '릴리스 봇', runId: 3, where: '배포 준비' } }),
   ];
+  // 끝난 차례의 줄인 조각(Mac 의 slimTurnParts 와 같은 모양, docs/remote-ai.md 4절)과 걸린 시간: 폰이 "작업함 · 3분 12초"로 접는 견본
+  const TURN = [
+    { id: 'th', kind: 'thinking', done: true, title: '실패하는 테스트 원인 찾기', ms: 4200 },
+    { id: 'x1', kind: 'text', text: '먼저 장바구니 계산부터 살펴볼게요.' },
+    { id: 'r1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/cart.js', status: 'done' },
+    { id: 'r2', kind: 'tool', group: 'read', label: '파일 읽기', target: 'test/cart.test.js', status: 'done' },
+    { id: 's1', kind: 'tool', group: 'search', label: '검색', target: 'total(', status: 'done' },
+    { id: 'c1', kind: 'tool', group: 'command', label: '명령 실행', target: 'npm test -- cart', status: 'error', exit: 1, ms: 3200 },
+    { id: 'ap', kind: 'approval', approvalId: 'old1', tool: 'Bash', summary: 'npm test -- cart', state: 'once' },
+    { id: 'd1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, status: 'done' },
+    { id: 'd2', kind: 'diff', file: 'test/cart.test.js', added: 14, removed: 0, status: 'done', created: false },
+    { id: 'c2', kind: 'tool', group: 'command', label: '명령 실행', target: 'npm test', status: 'done', exit: 0, ms: 5100 },
+  ];
+  const TURN_ROW = { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험 2개를 더했어요. 전체 시험이 모두 통과해요.', at: at(14, 25), took: 192000, changed: 2, parts: TURN, note: '파일 2개 읽음 · 검색 1개 · 명령 2개 실행함 · 파일 2개 고침 · 승인 1번 · 1개 실패', history: true };
   const err = (code, message) => Object.assign(new Error(message), { code });
   remote.request = async (op, args) => {
     if (!F.mac) throw err('offline', '켜져 있는 내 Mac이 없어요.');
@@ -133,16 +148,30 @@ const FAKE_MAC = `(async () => {
       if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };
       return { entries: [
         { id: 'h1', type: 'me', text: 'cart.js 의 total 이 수량을 무시하고 가격만 더하고 있어요. 수량 기준으로 고치고 시험도 돌려 줘.', at: at(14, 20), history: true },
-        { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험을 더했어요.', at: at(14, 25), history: true }], cursor: null };
+        TURN_ROW], cursor: null };
     }
     // 실제 Mac 의 solo.watch(remoteAi.mjs watchView)처럼 지금 도는 진행 조각(할 일·바뀐 파일·기다리는 승인)을 응답에 실어요.
     if (op === 'solo.watch') {
+      // 승인 없이 도는 진행(읽는 중인 도구 하나 + 할 일 + 흐르는 시계)
+      if (F.run && args?.key === SOLO_ROWS[2].key) return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: null, live: { streamId: 's5', kind: 'chat', startedAt: Date.now() - 63e3, elapsed: 63e3, parts: [
+        { id: 'th', kind: 'thinking', done: true, title: '읽을 파일 순서 정하기', ms: 2400 },
+        { id: 't1', kind: 'text', text: 'src 폴더에 파일이 열한 개 있어요. 하나씩 읽으면서 정리할게요.' },
+        { id: 'r1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/cart.js', status: 'done' },
+        { id: 'r2', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/checkout.js', status: 'done' },
+        { id: 's1', kind: 'tool', group: 'search', label: '검색', target: 'export function', status: 'done' },
+        { id: 'td', kind: 'todo', items: [{ text: '파일 목록 확인', status: 'done' }, { text: '파일 하나씩 읽기', status: 'running' }, { text: '하는 일 정리하기', status: 'pending' }] },
+        { id: 'r3', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/payment/retry.js', status: 'running' }] } };
       if (args?.key !== SOLO_ROWS[0].key) return { scope: { kind: 'solo', key: args?.key }, live: null, queued: 0, activity: null };
-      return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: { label: '승인을 기다리는 중' }, live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 60e3, parts: [
+      return { scope: { kind: 'solo', key: args.key }, queued: 0, activity: { label: '승인을 기다리는 중' }, live: { streamId: 's1', kind: 'chat', startedAt: Date.now() - 63e3, elapsed: 63e3, parts: [
+        { id: 'th', kind: 'thinking', done: true, title: '실패 원인 찾기', ms: 3000 },
         { id: 't1', kind: 'text', text: '테스트 2개가 실패해요. cart.total() 이 수량(qty)을 곱하지 않아서예요.' },
+        { id: 'r1', kind: 'tool', group: 'read', label: '파일 읽기', target: 'src/cart.js', status: 'done' },
+        { id: 'r2', kind: 'tool', group: 'read', label: '파일 읽기', target: 'test/cart.test.js', status: 'done' },
+        { id: 'c0', kind: 'tool', group: 'command', label: '명령 실행', target: 'npm test -- cart', status: 'error', exit: 1, ms: 2800 },
         { id: 'todo', kind: 'todo', items: [{ text: '실패 원인 찾기', status: 'done' }, { text: 'src/cart.js 고치기', status: 'running' }, { text: '테스트 다시 돌리기', status: 'pending' }] },
-        { id: 'df1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, diff: '', status: 'done' },
-        { id: 'df2', kind: 'diff', file: 'test/cart.test.js', added: 4, removed: 1, diff: '', status: 'done' },
+        { id: 'df1', kind: 'diff', file: 'src/cart.js', added: 8, removed: 2, status: 'done' },
+        { id: 'df2', kind: 'diff', file: 'test/cart.test.js', added: 4, removed: 1, status: 'done' },
+        { id: 't2', kind: 'text', text: '고쳤어요. 시험을 다시 돌려 볼게요.' },
         { id: 'ap1', kind: 'approval', approvalId: 'ap1', tool: 'Bash', summary: '테스트를 다시 돌려 고친 곳을 확인해요', state: 'pending' }] } };
     }
     if (op === 'approval.list') return { items: F.approvals ? [...APPROVALS] : [] };
@@ -151,7 +180,30 @@ const FAKE_MAC = `(async () => {
       { id: 'claude', name: 'Claude Code', source: true, limits: [{ label: LIMIT.fiveHour, used: 42, resetsAt: at(15, 20) }, { label: LIMIT.weekly, used: 18, resetsAt: at(9, 0, -2) }] },
       { id: 'codex', name: 'Codex', source: true, limits: [{ label: LIMIT.fiveHour, used: 85, resetsAt: at(13, 0) }, { label: LIMIT.weekly, used: 31, resetsAt: at(9, 0, -4) }] },
       { id: 'kiro', name: 'Kiro', source: false, limits: [] }, { id: 'gemini', name: 'Gemini CLI', source: false, limits: [] }] };
-    if (op === 'ws.info') return { workspace: null };
+    // 변경 사항 보기(remoteAi.mjs run 의 review.list·review.diff 와 같은 모양, 폴더는 이름만): 견본 저장소 하나, 범위마다 목록이 달라요.
+    // diff 도 같은 범위의 목록에 있는 파일만(진짜 Mac 처럼 아니면 review_changed): 이번 차례는 turn 으로, 범위가 목록을 못 만들면 diff 도 못 받아요.
+    const reviewFiles = (a) => {
+      const f = (path, status, added, removed, extra = {}) => ({ path, status, added, removed, staged: false, unstaged: true, ...extra });
+      const all = [f('src/cart.js', 'modified', 8, 2), f('test/cart.test.js', 'modified', 14, 0), f('src/format.js', 'modified', 3, 3, { staged: true, unstaged: false }), f('notes/release-notes.md', 'untracked', 12, 0), f('legacy/old-total.js', 'deleted', 0, 21)];
+      if (a.scope === 'turn') return a.turn === TURN_ROW.id ? all.filter((x) => ['src/cart.js', 'test/cart.test.js'].includes(x.path)) : [];
+      return a.scope === 'staged' ? all.filter((x) => x.staged) : a.scope === 'branch' ? [...all, f('docs/api.md', 'modified', 5, 1)] : all;
+    };
+    if (op === 'review.list') {
+      const files = reviewFiles(args);
+      return { ...(args.scope === 'turn' && !files.length ? { reason: 'turn_unknown' } : {}), folders: [{ name: 'real-shop' }, { name: 'infra' }], git: true, branch: 'ai/deploy-check', head: 'f80ad00', scope: args.scope, files, added: files.reduce((n, x) => n + x.added, 0), removed: files.reduce((n, x) => n + x.removed, 0), more: 0,
+        ...(args.scope === 'branch' ? { base: args.base || 'main', bases: ['main', 'origin/main'] } : {}) };
+    }
+    if (op === 'review.diff') {
+      if (!reviewFiles(args).some((x) => x.path === args.path)) throw err('review_changed', '그 파일의 변경을 찾지 못했어요. 다시 불러와 주세요.');
+      const hunks = args.path === 'src/cart.js'
+        ? [{ header: '@@ -10,7 +10,13 @@ export function total(items) {', lines: [' export function total(items) {', '-  let sum = 0;', '-  for (const r of items) sum += r.price;', '+  // price x qty, rounded to whole won', '+  let sum = 0;', '+  for (const r of items) {', '+    sum += Math.round(r.price * r.qty);', '+  }', '   return sum;', ' }', ' ', ' export function count(items) {'] },
+          { header: '@@ -31,3 +37,8 @@ export function count(items) {', lines: ['   return items.length;', ' }', '+', '+export function isEmpty(items) {', '+  return count(items) === 0;', '+}'] }]
+        : [{ header: '@@ -1,3 +1,4 @@', lines: [' import { total } from "../src/cart.js";', '+import { count } from "../src/cart.js";', ' ', ' test("total", () => {'] }];
+      return { path: args.path, status: 'modified', parts: [{ part: 'unstaged', hunks }] };
+    }
+    if (op === 'ws.info') return { workspace: F.ws ? { has: true, available: true, carry: false, folderLabel: 'real-shop', busy: '', mode: 'worktree', branch: 'ai/deploy-check', platform: 'claude', state: 'idle', bytes: 2400000 } : null };
+    if (F.ws && op === 'room.log') return { entries: [{ id: 'w1', type: 'me', text: '배포 전에 확인할 것을 정리해 줘', at: at(14, 20) }, { ...TURN_ROW, id: 'w2', at: at(14, 25), history: false }], cursor: null };
+    if (F.ws && op === 'room.watch') return { scope: { kind: 'room', roomId: args.roomId }, live: null, queued: 0, activity: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, ready: 'ok' };
     if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
     if (op === 'ask.stop') return { stopped: true };
@@ -418,7 +470,8 @@ const steps = async (list) => {
   console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   fixMemoTimes(room.db);
-  await steps([{ click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
+  // 대표 회사 관리자의 기본 워크스페이스 정하기 화면(OrgHomeGate)과 처음 설정 화면이 앱을 덮으면 먼저 닫아요.
+  await steps([{ clickIf: '정하기', scope: '.m-setup button' }, { wait: 1500 }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { clickIf: '나중에', scope: '.m-setup button' }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
   await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
   }
 

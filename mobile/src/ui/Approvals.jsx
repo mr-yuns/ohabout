@@ -162,13 +162,16 @@ function Choices({ a, onAnswer, setError }) {
   );
 }
 
-function Plan({ a, onAnswer, setError }) {
+// 계획 본문을 처음에 접어 두는 줄 수: 시트는 짧게(FOLD_LINES·글자 수), 입력칸 위 카드는 Mac 계획 카드와 같은 40줄(app/src/components/AiParts.jsx PLAN_FOLD_LINES)
+const PLAN_FOLD_LINES = 40;
+function Plan({ a, onAnswer, setError, foldAt = 0 }) {
   const { t } = useT();
   // Mac이 이름을 준 선택지(Codex 계획 모드는 이름이 다름)가 먼저, 없는 글은 Claude의 이름으로 채웁니다.
   const modes = PLAN_MODES.map((m) => ({ value: m.value, label: t(m.label), description: t(m.description) }));
-  const choices = a.planChoices?.length ? a.planChoices.map((c) => ({ ...modes.find((m) => m.value === c.value), ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) })) : modes;
+  // Mac 원격은 { value, label, description } 로 보내요. Mac 안 모양([값, 이름, 설명])이 와도 같은 선택지로 읽어요(촬영 견본 등).
+  const choices = a.planChoices?.length ? a.planChoices.map((x) => (Array.isArray(x) ? { value: x[0], label: x[1], description: x[2] } : x)).map((c) => ({ ...modes.find((m) => m.value === c.value), ...Object.fromEntries(Object.entries(c).filter(([, v]) => v)) })) : modes;
   const [next, setNext] = useState(choices[0]?.value || 'plan-default');
-  const long = isLong(a.detail);
+  const long = foldAt ? String(a.detail || '').split('\n').length > foldAt : isLong(a.detail);
   const [all, setAll] = useState(!long);
   return (
     <>
@@ -315,13 +318,16 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
 }
 
 /**
- * 에이전트 대화 안 승인 카드: 마지막 답 아래에서 시트를 열지 않고 바로 거절·한 번 허용. 명령은 첫 몇 줄만, 자세한 내용은 [자세히]로 시트.
+ * 에이전트 대화 안 승인 카드: 마지막 답 아래에서 시트를 열지 않고 바로 거절·한 번 승인. 명령은 첫 몇 줄만, 자세한 내용은 [자세히]로 시트.
  * 되묻기·계획·입력 요청이나 Mac에서만 답할 수 있는 요청은 단추 대신 [열기] 하나.
  */
-export function ApprovalCard({ a, onRespond, onOpen }) {
+// pager: 승인 칸이 여러 건일 때 머리 줄 오른쪽에 들어가는 "‹ 1/3 ›"
+export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
   const { t } = useT();
   const [error, setError] = useState('');
   const quick = a.canRespond && a.kind === 'tool';
+  // 계획 승인: Mac 계획 카드처럼 카드 안에서 계획 본문(길면 40줄 넘게 접고 안에서 스크롤)·승인한 뒤 방식·[계속 계획] [승인하고 진행]을 바로(최종 검토 S13)
+  const plan = a.canRespond && a.kind === 'plan';
   const direct = directAllow(a);
   const preview = String(a.detail || '').split('\n').slice(0, 4).join('\n');
   const summary = approvalCardSummary(a);
@@ -329,15 +335,16 @@ export function ApprovalCard({ a, onRespond, onOpen }) {
   return (
     <div className="ap-card" role="group" aria-label={approvalQuestion(a)}>
       <div className="ap-card-head">
-        <span className="ap-card-icon" aria-hidden="true">{a.canRespond ? <Icon.Shield size={16} /> : <Icon.Lock size={16} />}</span>
+        <span className="ap-card-icon" aria-hidden="true">{!a.canRespond ? <Icon.Lock size={16} /> : a.kind === 'plan' ? <Icon.CheckAll size={16} /> : <Icon.Shield size={16} />}</span>
         <b>{approvalQuestion(a)}</b>
         <Remain expiresAt={a.expiresAt} />
+        {pager}
       </div>
       {quick && preview ? <pre className="ap-pre ap-card-pre selectable">{a.tool === 'Bash' || a.act === 'command' ? '$ ' : null}{preview}</pre> : null}
-      {summary && !(a.kind === 'flowForeign' || isBotCard(a)) ? <p className="ap-card-sum">{summary}</p> : null}
+      {summary && !plan && !(a.kind === 'flowForeign' || isBotCard(a)) ? <p className="ap-card-sum">{summary}</p> : null}
       {a.cwd ? <p className="ap-where"><Icon.Folder size={14} /><span>{short || full}</span></p> : null}
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
-      {quick ? (
+      {plan ? <Plan a={a} foldAt={PLAN_FOLD_LINES} onAnswer={(v) => onRespond(a, v)} setError={setError} /> : quick ? (
         <div className="ap-btns">
           <Busy className="btn" onClick={() => onRespond(a, 'deny')} onError={(e) => setError(e.message)}>{t('chat.approval.decline')}</Busy>
           {direct
@@ -347,7 +354,7 @@ export function ApprovalCard({ a, onRespond, onOpen }) {
       ) : (
         <button type="button" className="btn primary wide ap-card-open" onClick={() => { haptic('tap'); onOpen(a.id); }}>{a.canRespond ? t('mobile.approvals.openAnswer') : t('mobile.approvals.details')}</button>
       )}
-      {quick ? (
+      {quick || plan ? (
         <p className="ap-card-foot"><button type="button" className="link-btn" onClick={() => { haptic('tap'); onOpen(a.id); }}>{t('mobile.approvals.details')}</button></p>
       ) : null}
     </div>
@@ -381,7 +388,7 @@ export function ApprovalPill({ list, onOpen, compact = false }) {
 }
 
 /**
- * 승인 요청 목록 화면: 기다리는 요청을 카드로 쌓고, 한 번에 답할 수 있는 도구 요청은 카드에서 [거절] [한 번 허용],
+ * 승인 요청 목록 화면: 기다리는 요청을 카드로 쌓고, 한 번에 답할 수 있는 도구 요청은 카드에서 [거절] [한 번 승인],
  * 그 밖(계획·질문·폰에서 답할 수 없는 것)은 [열어서 답하기]. 에이전트 탭 위쪽 띠가 요청이 여럿일 때 이 화면을 열어요.
  */
 export function ApprovalsScreen({ rooms = [], onBack }) {

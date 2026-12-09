@@ -33,6 +33,8 @@ import { cleanRoutine, dueSlot, routineView, routineWake } from './soloRoutine.m
 import { MANAGE_ACTIONS, SOLO_MANAGE_MAX, homeFolderFile, homeMentionSkip, channelOf, chatKey } from './soloRunner.mjs';
 import { cleanScope } from './soloRange.mjs';
 import { gitInfo, gitRefs } from './gitInfo.mjs';
+import { runRemoteReview } from './remoteReview.mjs';
+import { REVIEW_FOLDERS_MAX, rememberGitDir, reviewActIn, reviewConfirmNative, reviewDiffIn, reviewInput, reviewListIn } from './gitReview.mjs';
 import { chatMarkdown, exportEntries, exportFileName } from './exportChat.mjs';
 import { localTranscript, workTurnRefs } from './exportScope.mjs';
 import { readUndoRecord } from './undo.mjs';
@@ -127,7 +129,7 @@ import { Scheduled, cleanPayload, afterFailure, sentLate, nextWake, itemView } f
 import { Threads, relatedThreads } from './threads.mjs';
 import { plainPreview } from './plainText.mjs';
 import { SHELL_LABEL, createTerminal, terminalBusy, terminalLaunch, terminalSize } from './terminal.mjs';
-import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceDiscardText, folderWarnText, workspaceTakeoverText, leftoversDiscardAllText } from './dialogText.mjs';
+import { trustBrokenText, keyAskText, keyAskDetail, keyChangedNotice, folderConfirmText, busyQuitText, quitAskText, saveErrorText, cleanLeftovers, addLeftovers, hasLeftovers, leftoverQuitText, closeWindowText, workspaceCloseText, workspaceDiscardText, folderWarnText, workspaceTakeoverText, leftoversDiscardAllText, reviewRevertText } from './dialogText.mjs';
 import { WS_TEXT } from '../core/workspaceText.mjs';
 import { foreignTitleOf } from '../core/flowStart.mjs';
 import { QUIT_EXIT_MS, aiBusy, quitPlan } from './quitPlan.mjs';
@@ -1416,6 +1418,8 @@ const remoteAi = new RemoteAi({
     askAbort: () => remoteAsk.abortAll(),
     askFind: (query, spaceId) => remoteAsk.find(query, spaceId),
     roomLog: (roomId) => { needUser(); return orchestrator.shellAttachmentLog(roomNo(roomId)); },
+    // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
+    review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 작업 공간(ws.*): 보기·[작업 공간 열기]. 닫기는 지울 것을 Mac 에서 확인해야 해서 폰에서 하지 않아요.
     wsInfo: (roomId) => { needUser(); return publicWorkspace(orchestrator.workspaceInfo(roomNo(roomId))); },
@@ -3222,6 +3226,8 @@ handle('ai:gitInfo', async (rawRoom) => {
   const roomId = roomNo(rawRoom);
   const folder = store.room(roomId).folder;
   if (!orchestrator.me || !folder || orchestrator.folderState(roomId) !== 'ok') return [];
+  // 변경 사항 창이 쓸 git 폴더도 처음 보는 때 기억해요(reviewGitDirs). 작업 공간 worktree 는 레코드로 확인하므로 참고·추가 폴더만.
+  for (const dir of [folder, ...orchestrator.extraFolders(roomId)].slice(0, 6)) void rememberGitDir(dir, reviewGitDirs);
   return Promise.all([folder, ...orchestrator.extraFolders(roomId)].slice(0, 6).map(async (dir) => ({ name: basename(dir), path: dir, git: await gitInfo(dir).catch(() => null) })));
 });
 handle('ai:gitRefs', async (rawRoom) => {
@@ -3230,6 +3236,63 @@ handle('ai:gitRefs', async (rawRoom) => {
   if (!orchestrator.me || !folder || orchestrator.folderState(roomId) !== 'ok') return null;
   return gitRefs(folder).catch(() => null);
 });
+// 변경 사항 창(검토, gitReview.mjs): 폴더는 ai:gitInfo 와 같은 판정(참고 폴더가 있음)으로 메인이 정하고(작업 폴더 + 추가 폴더), 화면은 폴더 번호·범위·경로·묶음 번호·지문만 보내요.
+// 바꾸는 요청은 로그인한 사람만, 되돌리기는 늘 메인의 확인 창을 거치고, 새 파일은 휴지통으로 옮겨요.
+// 폰의 변경 사항 읽기(remoteReview.mjs runRemoteReview)가 기대는 Mac 쪽: 폴더는 Mac 화면과 같은 판정(reviewRoomDirs·solo.fileContext), 차례는 그 범위의 기록에서만 찾아요.
+// 폰이 가리킨 차례가 지난 대화에 있을 수 있어 홈 대화는 플랫폼 기록의 앞 2쪽까지 찾아봐요(채널은 기록만).
+const remoteReviewHost = {
+  roomUnavailable: (roomId) => orchestrator.roomUnavailable(roomNo(roomId)),
+  roomDirs: (roomId) => reviewRoomDirs(roomNo(roomId)),
+  soloContext: (key) => orchestrator.solo.fileContext(soloNo(key)),
+  entry: async (scope, id) => {
+    const isSoloScope = scope.key !== undefined;
+    const no = isSoloScope ? soloNo(scope.key) : roomNo(scope.roomId);
+    const hit = (await orchestrator.shellAttachmentLog(no)).find((e) => e?.id === id);
+    if (hit || !isSoloScope) return hit || null;
+    let cursor = null;
+    for (let i = 0; i < 2; i++) {
+      const page = await orchestrator.solo.history(no, cursor).catch(() => null);
+      const found = (page?.entries || []).find((e) => e?.id === id);
+      if (found) return found;
+      cursor = page?.cursor || null;
+      if (!cursor) return null;
+    }
+    return null;
+  },
+  get known() { return reviewGitDirs; },
+};
+const reviewRoomDirs = (roomId) => {
+  const folder = store.room(roomId).folder;
+  if (!orchestrator.me || !folder || orchestrator.folderState(roomId) !== 'ok') return [];
+  // 첫 폴더는 에이전트가 실제로 고치는 곳: 작업 공간이 있으면 그 작업 폴더(worktree 모드면 작업 공간의 worktree), 없으면 참고 폴더.
+  // worktree 모드는 레코드를 함께 넘겨, 작업 폴더 안의 `.git` 대신 레코드로 확인한 관리 폴더로 git 을 불러요(gitReview.mjs openRepo).
+  const ws = workspaces.get(roomId);
+  const work = ws?.mode === 'worktree' && ws.cwd ? { path: ws.cwd, rec: ws } : orchestrator.chatLocal(roomId).folder || folder;
+  return [work, ...orchestrator.extraFolders(roomId)].slice(0, REVIEW_FOLDERS_MAX);
+};
+// 되돌리기 확인: 모두 되돌리기·새 파일을 휴지통으로 옮기는 되돌리기는 macOS 대화 상자(화면이 답할 수 없음), 그 밖(묶음·고친 파일)은 화면 안 확인 모달
+const reviewNative = async (text) => {
+  if (devEnv('ROOM_TEST_AUTO')) return (await confirmBox(text)).ok;
+  const [message, ...rest] = String(text.message || '').split('\n');
+  const opts = { type: 'warning', message, detail: rest.join('\n'), buttons: [t('common.cancel'), text.approve], defaultId: 0, cancelId: 0, noLink: true };
+  return (win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)).response === 1;
+};
+// 폴더마다 처음 본 git 폴더(rev-parse --absolute-git-dir·--git-common-dir 의 실제 경로)를 이 Mac 에 기억해요(gitReview.mjs openRepo):
+// 에이전트가 작업 폴더의 .git 을 다른 곳의 가짜 git 폴더로 바꾸면 git_link_changed. 세션 정보의 git 정보를 처음 읽을 때도 기억해요. 최근 300개.
+const reviewGitDirs = {
+  get: (top) => { const all = store.get('reviewGitDirs'); return all && typeof all === 'object' && Object.hasOwn(all, top) ? all[top] : null; },
+  set: (top, v) => {
+    const all = { ...(store.get('reviewGitDirs') || {}) };
+    all[top] = { gitDir: String(v.gitDir), common: String(v.common) };
+    const keys = Object.keys(all);
+    for (const k of keys.slice(0, Math.max(0, keys.length - 300))) delete all[k];
+    store.set('reviewGitDirs', all);
+  },
+};
+const reviewWrite = { confirm: async (info) => (reviewConfirmNative(info) ? reviewNative(reviewRevertText(info)) : (await confirmBox(reviewRevertText(info))).ok), trash: (path) => shell.trashItem(path), known: reviewGitDirs };
+handle('ai:reviewList', async (rawRoom, raw) => { const roomId = roomNo(rawRoom); return reviewListIn(reviewRoomDirs(roomId), reviewInput(raw), { known: reviewGitDirs }); });
+handle('ai:reviewDiff', async (rawRoom, raw) => { const roomId = roomNo(rawRoom); return reviewDiffIn(reviewRoomDirs(roomId), reviewInput(raw), { known: reviewGitDirs }); });
+handle('ai:reviewAct', async (rawRoom, raw) => { needUser(); const roomId = roomNo(rawRoom); return reviewActIn(reviewRoomDirs(roomId), reviewInput(raw, { act: true }), reviewWrite); });
 // 내 AI 입력칸의 "/" 목록: 그 방의 작업 폴더에서 그 AI 가 쓸 수 있는 명령·스킬·MCP(토큰을 쓰지 않는 조회, 잠깐 캐시)
 // force: 창을 새로 열었거나 AI 를 바꾼 뒤 처음 묻는 것이면 캐시를 건너뜁니다.
 function slashItems(roomId, ai, force = false) {
@@ -5009,6 +5072,7 @@ handle('solo:gitInfo', async (rawKey) => {
   needUser();
   const c = await orchestrator.solo.fileContext(soloNo(rawKey)).catch(() => null);
   if (!c?.cwd) return [];
+  void rememberGitDir(c.cwd, reviewGitDirs); // 변경 사항 창이 쓸 git 폴더를 처음 보는 때 기억
   return [{ name: basename(c.cwd), path: c.cwd, git: await gitInfo(c.cwd).catch(() => null) }];
 });
 // Codex /review 의 대상 고르기: 그 세션의 폴더에서 브랜치와 최근 커밋(읽기 전용 git). 저장소가 아니면 null.
@@ -5017,6 +5081,11 @@ handle('solo:gitRefs', async (rawKey) => {
   const c = await orchestrator.solo.fileContext(soloNo(rawKey)).catch(() => null);
   return c?.cwd ? gitRefs(c.cwd).catch(() => null) : null;
 });
+// 변경 사항 창: 그 세션의 폴더 하나(solo:gitInfo 와 같은 판정, soloRunner.fileContext). 못 쓰면 폴더 없음.
+const reviewSoloDirs = async (rawKey) => { needUser(); const c = await orchestrator.solo.fileContext(soloNo(rawKey)).catch(() => null); return c?.cwd ? [c.cwd] : []; };
+handle('solo:reviewList', async (rawKey, raw) => { const req = reviewInput(raw); return reviewListIn(await reviewSoloDirs(rawKey), req, { known: reviewGitDirs }); });
+handle('solo:reviewDiff', async (rawKey, raw) => { const req = reviewInput(raw); return reviewDiffIn(await reviewSoloDirs(rawKey), req, { known: reviewGitDirs }); });
+handle('solo:reviewAct', async (rawKey, raw) => { const req = reviewInput(raw, { act: true }); return reviewActIn(await reviewSoloDirs(rawKey), req, reviewWrite); });
 handle('solo:stop', (key) => { needUser(); return orchestrator.cancel(soloNo(key)); });
 handle('solo:queue', async (rawKey, id, action) => {
   needUser();

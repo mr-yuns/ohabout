@@ -521,12 +521,12 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
 }
 
 // muted: 고를 수는 있지만 지금 쓸 수 없는 항목(예: 연결이 끊긴 에이전트)을 흐리게 보입니다. 까닭은 hint 로 붙입니다.
-export function MenuItem({ icon, children, checked, danger, hint, muted = false, ...rest }) {
+export function MenuItem({ icon, children, checked, radio = false, danger, hint, muted = false, ...rest }) {
   // 메뉴를 연 뒤에 켠 체크만 톡 튀며 나타나요(열 때 이미 켜진 체크는 그대로, interact.css 의 .mi-check.pop).
   const firstChecked = useRef(checked);
   return (
-    // checked 를 넘긴 항목은 고르는 항목이라 고른 상태를 화면 읽기 프로그램에도 알립니다(체크 표시만으로는 읽히지 않음).
-    <button className={`menu-item${danger ? ' danger' : ''}${muted ? ' muted' : ''}`} role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={checked === undefined ? undefined : !!checked} {...rest}>
+    // checked 를 넘긴 항목은 고르는 항목(radio: 여럿 가운데 하나)이라 고른 상태를 화면 읽기 프로그램에도 알립니다(체크 표시만으로는 읽히지 않음).
+    <button className={`menu-item${danger ? ' danger' : ''}${muted ? ' muted' : ''}`} role={checked === undefined ? 'menuitem' : radio ? 'menuitemradio' : 'menuitemcheckbox'} aria-checked={checked === undefined ? undefined : !!checked} {...rest}>
       {icon && <span className="mi-icon">{icon}</span>}
       <span className="mi-label">{children}</span>
       {hint && <span className="mi-hint">{hint}</span>}

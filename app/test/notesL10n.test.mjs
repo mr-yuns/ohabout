@@ -164,8 +164,8 @@ test('내 차례 제목·흐름 질문 글·MCP 입력 요청: 번역 칸·서�
   assert.match(src('../src/components/FlowPanel.jsx'), /\{lockedText\(m\) \|\| messageText\(m, t\)\}/);
   // MCP 입력 요청: 메인이 한국어로 지은 tool 대신 서버 이름으로 그 자리에서 그려요
   assert.match(src('../src/dialogs/ApprovalDialog.jsx'), /export const toolLabel = \(x\) => \(x\?\.form && x\?\.server \? tNow\('desktop\.notify\.formTool', \{ server: x\.server \}\)/);
-  assert.equal((src('../src/components/AiParts.jsx').match(/toolLabel\((p|req)\)/g) || []).length, 3);
-  assert.match(src('../src/components/AiChat.jsx'), /\.\.\.\(a\.form \? \{ form: true, server: a\.server \|\| '' \} : \{\}\)/);
+  assert.equal((src('../src/components/AiParts.jsx').match(/toolLabel\((p|req)\)/g) || []).length, 4); // 카드 3곳 + 승인 칸으로 올라간 말풍선 한 줄
+  assert.match(src('../src/lib/aiParts.js'), /\.\.\.\(a\.form \? \{ form: true, server: a\.server \|\| '' \} : \{\}\)/);
   assert.match(src('../../mobile/src/ui/Approvals.jsx'), /a\.kind === 'form' && a\.server \? t\('desktop\.notify\.formTool', \{ server: a\.server \}\)/);
   assert.equal(en('desktop.notify.formTool', { server: 'linear' }), 'linear input request');
 });

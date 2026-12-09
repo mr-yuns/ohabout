@@ -9,6 +9,7 @@
 //   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, available?, login?, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
 //   remote.solo.list()/history(key, cursor)/read(key)/start(ai, folder)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
+//   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
 //   remote.approvals.list()/respond(id, answer, expectedMacSid)
 //   remote.ask.status()/start({ question, spaceId, turns, context })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
@@ -99,6 +100,12 @@ export class RemoteAi extends Emitter {
       stop: (roomId) => this.request('room.stop', { roomId }),
       watch: (roomId) => this.request('room.watch', { roomId }),
       unwatch: (roomId) => this.request('unwatch', { scope: roomScope(roomId) }),
+    };
+    // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
+    const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
+    this.review = {
+      list: (scope, req) => this.request('review.list', { ...reviewArgs(scope), ...req }),
+      diff: (scope, req) => this.request('review.diff', { ...reviewArgs(scope), ...req }),
     };
     // 작업 공간(3a): 보기·[작업 공간 열기](carry: 옛 기록 이어 가기). 닫기는 Mac 에서만(지울 것을 Mac 에서 확인). 바뀌면 'ws' 이벤트.
     this.ws = {
@@ -385,15 +392,22 @@ export class StreamView {
     this.streamId = live?.streamId || null;
     this.parts = live ? live.parts.map((p) => ({ ...p })) : [];
     this.live = !!live;
+    this.dropped = Number(live?.partsDropped) || 0; // 60개를 넘어 Mac 이 앞을 뺀 단계 수
+    this.droppedIds = new Set(Array.isArray(live?.droppedIds) ? live.droppedIds : []); // 뺀 조각의 번호: 그 조각의 늦은 바뀜은 맨 뒤에 새로 붙이지 않고 버려요
+    // 일하는 중 시계의 시작(이 폰의 시계 기준): Mac 이 알려 준 흐른 시간(elapsed)으로 세어 두 기기의 시계가 달라도 같은 시간이 보입니다. 옛 Mac 은 시작 시각(startedAt)만 줘서 그것을 씁니다.
+    const elapsed = Number(live?.elapsed);
+    const started = Number(live?.startedAt);
+    this.since = !live ? 0 : Number.isFinite(elapsed) && elapsed >= 0 ? Date.now() - elapsed : started > 0 && started <= Date.now() ? started : 0;
   }
 
   apply(items = []) {
     let stale = false;
     for (const item of items) {
-      if (item.begin) { this.streamId = item.streamId; this.parts = []; this.live = true; continue; }
+      if (item.begin) { this.streamId = item.streamId; this.parts = []; this.live = true; this.dropped = 0; this.droppedIds = new Set(); this.since = Date.now(); continue; }
       if (item.streamId !== this.streamId) { stale = true; continue; }
       if (item.end) { this.live = false; continue; }
       for (const c of item.changes || []) {
+        if (this.droppedIds.has(c.id)) continue;
         const i = this.parts.findIndex((p) => p.id === c.id);
         if ('add' in c) {
           const prev = i >= 0 ? this.parts[i] : null;
@@ -403,7 +417,7 @@ export class StreamView {
           delete next.from;
           delete next.add;
           if (i >= 0) this.parts[i] = next; else this.parts.push(next);
-        } else if (i >= 0) this.parts[i] = { ...c };
+        } else if (i >= 0) this.parts[i] = c.kind === 'thinking' ? { ...this.parts[i], ...c } : { ...c }; // 생각 조각은 제목이 빠진 바뀜(끝남·걸린 시간)이 와도 앞의 제목을 지키려 합쳐요
         else this.parts.push({ ...c });
       }
     }

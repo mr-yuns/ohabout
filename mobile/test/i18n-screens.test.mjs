@@ -131,9 +131,9 @@ test('승인 시트(ApprovalSheet): 단추와 안내가 영어/한국어로(명�
     const a = { id: 'a1', ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: true, detail: 'npm test', scope: { kind: 'room', roomId: 10 }, roomTitle: 'product-dev' };
     const sheet = (locale) => draw(locale, React.createElement(ApprovalSheet, { a, rooms: [], onClose: noop, onRespond: noop }));
     const en = textOf(sheet('en'));
-    for (const s of ['Platform', 'Action', 'Decline', 'Allow once', 'Allow always and Don’t ask again can only be chosen on your Mac.']) assert.ok(en.replaceAll('&#x27;', '’').includes(s), s);
+    for (const s of ['Platform', 'Action', 'Decline', 'Approve once', 'Allow always and Don’t ask again can only be chosen on your Mac.']) assert.ok(en.replaceAll('&#x27;', '’').includes(s), s);
     const ko = textOf(sheet('ko'));
-    for (const s of ['플랫폼', '하려는 일', '거절', '한 번 허용', '계속 허용·다시 묻지 않기는 Mac에서만 선택할 수 있어요.']) assert.ok(ko.includes(s), s);
+    for (const s of ['플랫폼', '하려는 일', '거절', '한 번 승인', '계속 허용·다시 묻지 않기는 Mac에서만 선택할 수 있어요.']) assert.ok(ko.includes(s), s);
   });
 });
 

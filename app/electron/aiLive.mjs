@@ -111,6 +111,17 @@ export class AiLive {
     return this.rooms.get(roomId)?.streamId || null;
   }
 
+  /**
+   * 지금 진행이 시작된 뒤 지난 시간을 기록 줄에 붙일 모양으로: { took: ms }(접은 줄의 "작업함 · 3분 12초"). 그 진행이 아니거나 모르면 {}.
+   * streamId 를 주면 그 진행일 때만 셉니다(다른 진행이 시작된 뒤 늦게 남기는 줄에 엉뚱한 시간이 붙지 않게).
+   */
+  tookOf(roomId, streamId = null) {
+    const st = this.rooms.get(roomId);
+    if (!st || (streamId && st.streamId !== streamId) || !st.startedAt) return {};
+    const took = Math.max(0, this.now() - st.startedAt);
+    return took ? { took } : {};
+  }
+
   /** 화면이 방을 열 때 받아 가는 지금 상태. 진행이 없으면 live 는 null 입니다. */
   snapshot(roomId) {
     const st = this.rooms.get(roomId);

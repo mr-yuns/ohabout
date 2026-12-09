@@ -239,6 +239,7 @@ export default {
         workspace: '작업 공간 열기·닫기',
         sidebar: '사이드바 숨기기·보이기',
         info: '정보 칸 열기·닫기',
+        review: '변경 사항 창 열기·닫기',
         fontSize: '메시지 글자 작게·크게',
         fontReset: '메시지 글자 기본 크기',
         settings: '설정',

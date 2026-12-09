@@ -33,7 +33,7 @@ export class ScopeFeed extends Store {
     this.running = false;
     this.lastMac = null;
     this.answered = null; // 진행이 끝나기 전에 온 답 줄의 id
-    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [] }, activity: null, queued: 0, notice: '' };
+    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, notice: '' };
     for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop']) this[k] = this[k].bind(this);
     this.on = {
       stream: (e) => {
@@ -48,7 +48,9 @@ export class ScopeFeed extends Store {
       },
       entry: (e) => {
         if (!this.#mine(e) || !e.entry) return;
-        const entry = e.entry;
+        let entry = e.entry;
+        // 걸린 시간을 못 받은 답·멈춘 줄(옛 Mac 이나 멈춤)은 지금 진행의 시계로 채워, 다시 불러와도 접은 줄의 시간이 달라지지 않게 합니다.
+        if ((entry.type === 'ai' || entry.type === 'error') && !(Number(entry.took) > 0) && this.view.since && (this.view.live || this.view.parts.length)) entry = { ...entry, took: Math.max(1000, Date.now() - this.view.since) };
         this.set({ entries: settleMine(this.state.entries, entry), notice: '' });
         if (entry.type !== 'ai' && entry.type !== 'error') return;
         // 끝난 진행의 답이 기록에 생기면 진행 칸을 비우고, 쓴 도구 수·알림을 그 답에 짧게 남깁니다. 진행 중이면 끝날 때 합니다.
@@ -77,13 +79,15 @@ export class ScopeFeed extends Store {
     this.answered = null;
     // Mac 이 다 끝난 조각으로 만들어 보낸 요약(entry.note)이 있으면 그것을 씁니다(받은 진행 조각은 마지막 묶음이 빠질 수 있음).
     const entries = this.state.entries.map((x) => (x.id === id ? { ...x, ...(note && !x.note ? { note, ...(toolNoteBad(parts) ? { noteBad: true } : {}) } : {}), ...(notices.length ? { notices } : {}), ...(questions.length && !x.questions ? { questions } : {}) } : x));
-    this.set({ entries, live: { on: this.view.live, parts: [] } });
+    this.set({ entries, live: this.#live([]) });
   }
-  #sync() { this.set({ live: { on: this.view.live, parts: this.view.parts.slice() } }); }
+  // 화면이 그리는 진행 모양: 켜짐·조각·시계의 시작(since)·앞을 뺀 단계 수(dropped)
+  #live(parts = this.view.parts.slice()) { return { on: this.view.live, parts, since: this.view.since, dropped: this.view.dropped }; }
+  #sync() { this.set({ live: this.#live() }); }
   // watch 결과로 진행 칸을 새로 채웁니다. withRecent: 이번 실행에서 주고받은 줄도 바로 합침(처음 불러올 때는 지난 쪽 다음에 합침).
   #snap(snap, withRecent = true) {
     this.view.reset(snap);
-    const patch = { live: { on: this.view.live, parts: this.view.parts.slice() }, activity: snap?.activity || null, queued: Number(snap?.queued) || 0 };
+    const patch = { live: this.#live(), activity: snap?.activity || null, queued: Number(snap?.queued) || 0 };
     if (withRecent && snap?.recent?.length) patch.entries = mergeEntries(this.state.entries, snap.recent);
     this.set(patch);
   }

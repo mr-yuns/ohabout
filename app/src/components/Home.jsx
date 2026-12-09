@@ -15,9 +15,11 @@ import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '.
 import { sentenceLines } from '../lib/lines.js';
 import { soloAi } from '../lib/aiBackend.js';
 import WorkspaceTab from './WorkspaceTab.jsx';
-import { AiChat, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog } from './AiChat.jsx';
+import { AiChat, ViewMenuItems, aiDraftFileCount, hasAiDraft, moveAiDraft, seedAiDraft, useAiLog } from './AiChat.jsx';
 import { takeAskHandoff } from '../lib/askHandoff.js';
-import SessionInfo, { InfoToggle, useInfoPane } from './SessionInfo.jsx';
+import SessionInfo, { InfoToggle, hideInfoPane, useInfoPane } from './SessionInfo.jsx';
+import ReviewPane from './ReviewPane.jsx';
+import { useReviewPane } from '../lib/review.js';
 import { RoutineRows } from '../dialogs/RoutineDialog.jsx';
 import { infoPaneMode, soloPaneMin } from '../lib/sessionInfo.js';
 import { SIDEBAR_W } from '../lib/layout.js';
@@ -75,7 +77,8 @@ const MENU_ICON = { pin: Icon.Pin, read: Icon.CheckAll, rename: Icon.Edit, fork:
 
 // target: { key, ai, name, has, channel?, archived?, elsewhere?, busy? } · anchor(⋯ 단추) 또는 at(오른쪽 클릭한 자리 {x, y})
 // 항목과 막힌 까닭은 lib/soloList.js 의 sessionMenuItems 가 정하고, 고른 항목은 onAct(id) 로 넘깁니다.
-function SessionMenu({ target, anchor, at, align = 'right', working = false, job = false, picking = false, beside = false, onClose, onAct }) {
+// view: 열어 둔 작업의 머리 줄 메뉴에만 보기 방식(간단히·보통·자세히, ⌃O) 구획을 둡니다(목록 줄 메뉴에는 없음).
+function SessionMenu({ target, anchor, at, align = 'right', working = false, job = false, picking = false, beside = false, view = false, onClose, onAct, onToast }) {
   const { t } = useT();
   const [resume, setResume] = useState(null);
   const [atEl, setAtEl] = useState(null);
@@ -94,6 +97,7 @@ function SessionMenu({ target, anchor, at, align = 'right', working = false, job
       {at && createPortal(<span ref={setAtEl} className="ctx-anchor" aria-hidden="true" style={{ position: 'fixed', left: at.x, top: at.y, width: 0, height: 0 }} />, document.body)}
       {where && (
         <Menu anchor={where} align={at ? 'left' : align} onClose={onClose} width={250} reflow={resume} label={t('solo.ui.menuOf', { name: target.name })}>
+          {view && <ViewMenuItems close={onClose} onToast={onToast} />}
           {items.map((x, i) => {
             if (x.sep) return <div key={`s${i}`} className="menu-sep" role="separator" />;
             const I = MENU_ICON[x.id];
@@ -864,6 +868,12 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   const [edit, setEdit] = useState(null); // 고치는 중인 세션 이름
   const [menu, setMenu] = useState(null);
   const [infoOpen, toggleInfo] = useInfoPane(skey, infoMode, focused, onInfoOpen);
+  // 변경 사항 창(ReviewPane): 작업 정보 칸과 같은 자리에 둘 중 하나만. 이 창을 열면 작업 정보 칸을 잠깐 내리고(기억한 열림은 그대로),
+  // 작업 정보 칸을 다시 열면(⌘I·단추) 이 창을 닫아요.
+  const [reviewReq, closeReview] = useReviewPane(skey);
+  useEffect(() => { if (reviewReq) hideInfoPane(skey); }, [reviewReq?.n, skey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const infoWas = useRef(infoOpen);
+  useEffect(() => { if (infoOpen && !infoWas.current && reviewReq) closeReview(); infoWas.current = infoOpen; }, [infoOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // 칸 안에서 닫으면(Esc·칸 머리의 토글) 포커스를 대화 머리의 '대화 정보 열기' 단추로 돌려줍니다.
   const closeInfo = () => { toggleInfo(); requestAnimationFrame(() => viewRef.current?.querySelector('.solo-head button[data-info-toggle]')?.focus()); };
   const working = !!activity;
@@ -1102,14 +1112,14 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         {/* 도구 묶음(시안 ag.session): 테두리 한 덩어리 [터미널로 보기][잠금][나누기][⋯]. 잠금은 "나만 볼 수 있어요" 말풍선, ⋯ 는 이 작업의 메뉴(제목을 눌렀을 때와 같음).
             오른쪽 칸 토글은 칸이 닫혀 있으면 여기, 열려 있으면 칸 머리 줄의 같은 자리 */}
         <div className="room-tool-group">
-        {termShown && <button type="button" className="btn sm text solo-term-btn" title={termBlock || t('solo.ui.viewTermTip')} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={14} />{t('workspace.viewTerminal')}</button>}
+        {termShown && <button type="button" className="btn sm text solo-term-btn" title={termBlock || t('solo.ui.viewTermTip')} aria-label={t('workspace.viewTerminal')} aria-disabled={!!termBlock || undefined} data-view-toggle="terminal" onClick={openTerminal}><Icon.Terminal size={14} /><span className="solo-term-text">{t('workspace.viewTerminal')}</span></button>}
         <Tip text={t('workspace.private')} className="solo-private">{(id) => <span className="private-note icon-btn" tabIndex={0} aria-label={t('workspace.private')} aria-describedby={id}><Icon.Lock size={14} /></span>}</Tip>
         {!infoOpen && <InfoToggle open={false} onToggle={toggleInfo} />}
         <IconButton label={t('workspace.panel.more')} aria-haspopup="menu" aria-expanded={!!menu} active={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
         </div>
         </div>
       </header>
-      {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} job={busyJob} onClose={() => setMenu(null)} onAct={act} />}
+      {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} job={busyJob} view onClose={() => setMenu(null)} onAct={act} onToast={onToast} />}
       {folderMenu && <Menu anchor={folderMenu} align="left" width={260} label={t('solo.ui.workFolder')} onClose={() => setFolderMenu(null)}>
         {defaultFolder && <MenuItem checked={sessionFolder === defaultFolder} onClick={() => moveFolder('')}>{t('solo.ui.defaultFolderIs', { name: folderName(defaultFolder, memo.list?.home).name })}</MenuItem>}
         {(memo.list?.folders || []).filter((p) => p !== defaultFolder).slice(0, 8).map((p) => <MenuItem key={p} checked={p === sessionFolder} title={folderName(p, memo.list?.home).path} onClick={() => moveFolder(p)}>{folderName(p, memo.list?.home).path}</MenuItem>)}
@@ -1149,7 +1159,8 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
           </div>
         ) : null} />
     </section>
-    {infoOpen && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={log.live} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured}
+    {reviewReq && <ReviewPane api={api} scopeKey={skey} request={reviewReq} entries={entries} live={log.live} working={working} ready={ready} mode={infoMode === 'dock' ? 'dock' : 'overlay'} escActive={focused && !obscured} onClose={closeReview} onToast={onToast} />}
+    {infoOpen && !reviewReq && <SessionInfo api={api} ai={ai} providerLabel={providerLabel} model={info?.model} cwd={info?.cwd || row?.cwd} entries={entries} live={log.live} working={working} mode={infoMode} toggle={<InfoToggle open onToggle={closeInfo} />} onClose={closeInfo} escActive={focused && !obscured}
       routine={info && !info.channel ? <RoutineRows routine={info.routine || null} onToast={onToast} onSave={async (next) => { const routine = await window.room.soloRoutine(skey, next); setInfo((cur) => (cur ? { ...cur, routine } : cur)); }} /> : undefined} onToast={onToast} />}
     </div>
   );
@@ -1582,7 +1593,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
 
   return (
     <main className="main home solo" ref={root}>
-      {/* 위쪽 알림 줄은 흐름 밖에 겹쳐 띄워요(home.css .home-strips): 뜨고 사라질 때 목록·탭·대화가 밀리지 않게. */}
+      {/* 위쪽 알림 줄은 본문 맨 위 흐름 속에 둬요(home.css .home-strips): 겹쳐 띄우면 내 말풍선을 가렸어요. */}
       {(topStrip || (job && !listOpen)) && <div className="home-strips">{topStrip}{job && !listOpen && <ManageStrip job={job} onStop={stop} />}</div>}
       {check && CHAT_PLATFORM_IDS.every(ai => !aiCheckLabel(check[ai] || { available: false }, aiLabelOf(ai)).ok) &&
         <div className="ai-need home-ai-need" role="status"><Icon.Info size={14} /><span className="grow">{t('solo.ui.noneAvailable')}</span>

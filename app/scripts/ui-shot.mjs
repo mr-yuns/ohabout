@@ -13,10 +13,13 @@
 //   { "clickIf": "글자", "scope": "선택자" }       그 단추가 있을 때만 누름
 //   { "clickCss": ".rail-me", "nth": 0 }          선택자로 찾은 요소를 누름(nth: 몇 번째, 기본 0)
 //   { "fill": ["#선택자", "글자"] }                입력칸에 씀
+//   { "hover": ".ai-reply", "nth": 0 }          선택자로 찾은 요소 위에 마우스를 올려 둔 채 찍음(가리킬 때만 보이는 동작 줄)
 //   { "key": "Escape" }                            Escape · Enter · Tab 같은 키 하나
 //   { "eval": "document.title", "print": true }  화면 안에서 식을 실행(print 면 결과를 출력)
 //   { "has": ".room-title" }                       그 요소가 보일 때까지 기다림
 //   { "codexConfig": true }                      봇 실행 폴더가 속한 저장소에 .codex/config.toml 을 둠(서비스 봇 Codex 저장소 설정 확인)
+//   { "gitRepo": "real-shop" }                     촬영 홈의 work/<이름> 을 실제 git 저장소로(main·fix/cart-total 커밋 + 커밋하지 않은 변경, shotParts.mjs shotRepo)
+//   { "gitChanges": "식" }                         화면에서 식으로 읽은 폴더(촬영 홈 아래, 예: 작업 공간 worktree)에 같은 커밋하지 않은 변경
 //   { "wait": 500 }                                ms 만큼 기다림
 // 장면 사이에 상태가 이어지므로, 장면은 앞 장면이 남긴 모양에서 시작해도 되도록 쓰거나 첫 칸에 Escape 를 넣습니다.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -28,6 +31,7 @@ import { createHarness } from './electronHarness.mjs';
 import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from './shotWorld.mjs';
 import { seedSettingsExtras } from './shotExtras.mjs';
 import { auditExpr } from './shotLang.mjs';
+import { shotChanges, shotRepo } from './shotParts.mjs';
 
 const args = process.argv.slice(2);
 const opt = { scenes: '', out: '', only: '', keepOpen: false, audit: false, lang: '', 'server-options': '', world: '', env: '' };
@@ -73,7 +77,7 @@ const SEED = `(async () => {
         if (${!opt.world}) {
           send('cart.js 의 total 계산을 수량 기준으로 고치기', 'cart.js 의 total 이 수량을 무시하고 가격만 더하고 있어요. 수량 기준으로 고치고 시험도 돌려 줘.\u2063');
           send('결제 모듈 캐시 비우는 순서 정리', '결제 모듈에서 캐시를 비우는 순서가 꼬여서 가끔 이전 가격이 보여요. 순서를 정리해 줘.\u2064');
-          send('주문 내역 CSV 내보내기 추가', '[승인] 파일 수정');
+          send('주문 내역 CSV 내보내기 추가', '[승인 3건] 파일 수정');
           send('알림 설정 화면 개편 계획', '[질문] 접근성');
         }
       }
@@ -110,11 +114,18 @@ async function openSession(port, wsUrl = '') {
   return { send, close: () => ws.close() };
 }
 
+let hovering = false; // hover 단계 뒤에는 마우스를 그 자리에 둬서 찍음
 let held = null; // 끌기 도중(step.drag.hold)에 멈춘 마우스 자리
 const steps = async (ui, list) => {
   for (const step of list) {
     if (step.click) await ui.click(step.click, step.scope, step.includes);
     else if (step.clickCss) await ui.clickCss(step.clickCss, step.nth || 0);
+    else if (step.hover) {
+      const at = await ui.read(`(() => { const el = document.querySelectorAll(${JSON.stringify(step.hover)})[${step.nth || 0}]; if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + Math.min(r.height / 2, 24) }; })()`);
+      if (!at) throw new Error('hover 대상이 없어요: ' + step.hover);
+      await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+      hovering = true;
+    }
     else if (step.fill) await ui.fill(step.fill[0], step.fill[1]);
     else if (step.clickIf) { // 있을 때만 누름(앞 장면이 남긴 창을 닫는 용도)
       const there = await ui.read(`[...document.querySelectorAll(${JSON.stringify(step.scope || 'button')})].some(el => el.getBoundingClientRect().width && [el.innerText.trim(), el.ariaLabel, el.title].some(s => typeof s === 'string' && ${JSON.stringify(h.L(step.clickIf))}.some(c => s.includes(c))))`);
@@ -129,6 +140,8 @@ const steps = async (ui, list) => {
       await mkdir(join(h.root, 'main', '.git'), { recursive: true }); await writeFile(join(h.root, 'main', '.git', 'HEAD'), 'ref: refs/heads/main\n');
       await mkdir(join(h.root, 'main', '.codex'), { recursive: true }); await writeFile(join(h.root, 'main', '.codex', 'config.toml'), 'sandbox_mode = "danger-full-access"\n');
     }
+    else if (step.gitRepo) shotRepo(join(h.root, 'work', step.gitRepo)); // 변경 사항 창: 그 작업 폴더를 실제 git 저장소로(커밋하지 않은 변경 포함)
+    else if (step.gitChanges) { const dir = await ui.read(step.gitChanges); if (typeof dir !== 'string' || !dir.startsWith(h.root)) throw new Error('gitChanges 폴더가 없어요: ' + dir); shotChanges(dir); } // 화면에서 읽은 폴더(작업 공간 worktree)에 같은 변경
     else if (step.serverDown) h.server.close(); // 연결 띠 촬영: 서버를 끊음(그 뒤 장면은 같은 서버를 못 씀, 맨 마지막 장면에서만)
     else if (step.wait) await delay(step.wait);
     else throw new Error('알 수 없는 단계: ' + JSON.stringify(step));
@@ -206,11 +219,12 @@ try {
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
     await delay(SETTLE);
     try { await steps(ui, scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
-    if (!held) await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 끌기를 쥔 채 찍는 장면(hold)은 마우스를 그 자리에 둬요 // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움
+    if (!held && !hovering) await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 끌기를 쥔 채 찍는 장면(hold)은 마우스를 그 자리에 둬요 // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await session.send('Page.captureScreenshot', { format: 'png' });
     await writeFile(file, Buffer.from(shot.result.data, 'base64'));
+    hovering = false;
     console.log('저장:', file);
     if (opt.audit && scene.audit !== false) audit[`${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}`] = await ui.read(auditExpr({ lang: opt.lang || 'ko' })).catch((e) => ({ error: String(e.message || e) }));
   }

@@ -92,7 +92,7 @@ export async function createHarness({ prefix, root: fixedRoot = '', allowedDomai
     }
     const ids = { claude: 0, codex: 0 };
     const idOf = (x) => (x.ai === 'claude' ? `00000000-0000-4000-8000-0000000001${String(++ids.claude).padStart(2, '0')}` : `00000000-0000-4000-8000-0000000002${String(++ids.codex).padStart(2, '0')}`);
-    for (const x of list) if (x.ai === 'claude' || x.ai === 'codex') x.id = idOf(x);
+    for (const x of list) if (x.ai === 'claude' || x.ai === 'codex') x.id = x.fixedId || idOf(x);
     const live = (x) => !x.arch;
     const claude = list.filter((x) => x.ai === 'claude').map((x) => ({ sessionId: x.id, summary: x.title, cwd: x.cwd, lastModified: NOW - x.ago * 60e3 }));
     const codex = list.filter((x) => x.ai === 'codex' && live(x)).map((x) => ({ id: x.id, name: x.title, cwd: x.cwd, updatedAt: Math.floor((NOW - x.ago * 60e3) / 1000) }));
@@ -110,7 +110,15 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
   const p = String(o.prompt || '');
   const hold = (ask) => new Promise((resolve) => { const done = () => resolve({ text: '', sessionId: o.sessionId, threadId: o.threadId }); ask().then(done, done); o.signal?.addEventListener?.('abort', done); });
   if (p.includes('\u2064')) return hold(async () => { (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).workLive(o.onPart, o.onProgress); await new Promise((r) => o.signal?.addEventListener?.('abort', r)); });
-  if (p.includes('\u2063')) return hold(async () => { (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).cartLive(o.onPart); return o.askApproval({ ai: 'claude', tool: 'Bash', input: { command: 'npm test -- cart', description: '시험 실행' }, rule: { label: '‘npm test’로 시작하는 명령', raw: 'Bash(npm test:*)', dests: ['session', 'localSettings', 'userSettings'], dest: 'session' }, onRule() {}, signal: o.signal }); });
+  // 채널 작업 공간 촬영용: 끝나는 차례 하나(생각·도구·중간 글·고친 파일 뒤 답 글). 끝나면 기록 줄이 되어 보기 방식대로 그려져요.
+  if (p.includes('\u2065')) return { text: await (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).deployLive(o.onPart), sessionId: o.sessionId || 'shot-ws-1', threadId: o.threadId || 'shot-ws-1' };
+  if (p.includes('\u2063')) return hold(async () => { (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).cartLive(o.onPart, o.cwd || ''); return o.askApproval({ ai: 'claude', tool: 'Bash', input: { command: 'npm test -- cart', description: '시험 실행' }, rule: { label: '‘npm test’로 시작하는 명령', raw: 'Bash(npm test:*)', dests: ['session', 'localSettings', 'userSettings'], dest: 'session' }, onRule() {}, signal: o.signal }); });
+  // 승인 여러 건(입력칸 위 승인 칸의 "1/3" 촬영용): 한 차례에 세 요청이 동시에 기다려요.
+  if (p.includes('[승인 3건]')) return hold(() => Promise.all([
+    o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- csv', description: '시험 실행' }, signal: o.signal }),
+    o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'rm -rf dist && npm run build', description: '빌드 다시 하기' }, signal: o.signal }),
+    o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'git commit -am "export csv"' }, signal: o.signal }),
+  ]));
   if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));
   if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
   // AI에게 묻기(askRun.mjs): 지침에 '발췌'가 있는 도구 없는 한 번 실행이면 정해진 답과 근거 표시([번호])를 돌려줘요. ROOM_FAKE_ASK=hang 은 멈출 때까지 기다리고, fail 은 실패해요.
@@ -315,6 +323,19 @@ export const limits = {
     if (await ui.read(`!!document.querySelector('.ob-sheet')`)) {
       await ui.click('전부 나중에 하기', '.ob button');
       await ui.gone('.ob-sheet');
+    }
+    // 대표 회사 관리자가 아직 회사 기본 워크스페이스를 정하지 않았으면 닫을 수 없는 창이 떠 시작 목록 단추를 가려요: 첫 보기(기존 워크스페이스)로 정해요.
+    const orgHome = h.dialog('회사 기본 워크스페이스 정하기');
+    for (let i = 0; i < 6 && !(await ui.read(`!!document.querySelector(${JSON.stringify(orgHome)})`)); i++) await delay(100); // 창이 없는 계정은 0.6초만 기다림
+    if (await ui.read(`!!document.querySelector(${JSON.stringify(orgHome)})`)) {
+      const save = orgHome.split(', ').map((x) => `${x} .btn.primary`).join(', ');
+      // 저장 단추가 꺼져 있으면(고를 곳이 없어 새로 만들기 모드, 또는 고르지 않음) 이름을 쓰거나 첫 항목을 골라 켠 뒤 누름
+      if (!(await ui.read(`document.querySelector(${JSON.stringify(save)})?.disabled === false`))) {
+        if (await ui.read(`!!document.querySelector('#org-home-name')`)) await ui.fill('#org-home-name', '기본 워크스페이스');
+        else await ui.clickCss(orgHome.split(', ').map((x) => `${x} input[name="org-home"]`).join(', '));
+      }
+      await ui.clickCss(save.split(', ').map((x) => `${x}:not([disabled])`).join(', '));
+      await ui.gone(orgHome);
     }
     if (await ui.read(`!!document.querySelector('.ob-check')`)) await ui.click('시작 목록 닫기', '.ob-check button');
     await ui.gone(h.dialog('기본 AI 선택'));

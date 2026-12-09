@@ -21,7 +21,7 @@ import { cleanTaskTitle, heldLineText, planReceiptLabel, replyTaskTitles, TASK_T
 import { briefBody, sourceLine } from '../lib/flowBrief.js';
 import { BriefCheck } from './FlowBrief.jsx';
 import { canActOnStage, flowBasis, roomStages, stageClosing, stageLabelOf } from '../lib/stages.js';
-import { AiChat, clearAiDrafts, useAiLog as useScopeLog } from './AiChat.jsx';
+import { AiChat, ViewMenuItems, clearAiDrafts, useAiLog as useScopeLog } from './AiChat.jsx';
 import ShareBox from './ShareBox.jsx';
 import { HandoffMeNote, HandoffPost } from './HandoffParts.jsx';
 import AiTaskCard from './AiTaskCard.jsx';
@@ -321,6 +321,8 @@ function Tools({ roomId, ai }) {
   }, [roomId, ai]);
   const plugins = tools?.plugins || [];
   const servers = tools?.mcpServers || [];
+  // 연결된 도구가 없으면(읽는 중에도) 줄을 그리지 않아요: 빈 상태가 내용처럼 대화 위 자리를 차지하지 않게(최종 검토 M3·S7).
+  if (!tools || plugins.length + servers.length === 0) return null;
   return (
     <div className="ai-tools">
       <div className="ai-tools-head">
@@ -414,7 +416,7 @@ function ReplyTaskDialog({ draft, onClose, onSaved }) {
   );
 }
 
-export default function AiPanel({ currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump }) {
+export default function AiPanel({ currentDeferredId, brief = null, snap, user, local, activity, log, reviewEdits, prefill, usageWarnAt, approvals = [], approvalFocus = 0, draftKey = '', onClose, onOpen, onToast, onSwap, onFlowOpen, onTasks, onLocal, onPrefillUsed, onJump, onOpenWide }) {
   const { t } = useT();
   const { room, me, members } = snap;
   const { entries, live, setEntries } = log;
@@ -541,6 +543,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           <Tip text={t('workspace.panel.private')}>{(id) => <span className="private-note" tabIndex={0} aria-label={t('workspace.panel.private')} aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
         </div>
         {/* 채팅방 봇의 플랫폼·역할·폴더는 채널 머리글의 내 봇 칩(BotChip.jsx)에서 바꿔요. 이 패널에는 작업 공간 플랫폼(머리줄 칩)·모델(입력칸 아래)만 둬요. */}
+        {/* 넓게 보기: 이 작업 공간을 에이전트 탭의 탭으로 크게 열어요(이미 열려 있으면 그 탭으로) */}
+        {onOpenWide && ws?.has && session?.has && <IconButton label={t('ai.wide.open')} title={t('ai.wide.tip')} data-ws-wide onClick={() => onOpenWide(room.id, wsAi)}><Icon.Expand size={16} /></IconButton>}
         {onSwap && <IconButton label={t('workspace.panel.swap', {
         what: roomWord(room, '과/와', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
       })} onClick={onSwap}><Icon.Swap size={16} /></IconButton>}
@@ -552,6 +556,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           터미널·외부 앱에서 이어 가기·주간 정리 초안처럼 드물게 쓰는 바로 가기는 뺐습니다. */}
       {menu && (
         <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={248} label={t('workspace.panel.menu')}>
+          {/* 보기 방식(간단히·보통·자세히, ⌃O): 에이전트 탭의 작업과 같은 이 Mac 의 한 값. 메뉴 맨 위(두 곳 같은 자리) */}
+          {hasAi && <ViewMenuItems close={() => setMenu(null)} onToast={onToast} />}
           {hasAi && session?.has && (
             <>
               {/* 새 세션으로 시작: 지금 세션은 지우지 않고(각 앱에서 다시 열 수 있음) 다음 요청부터 새 세션 */}
@@ -628,7 +634,10 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         <>
           <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
-          <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
+          {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}
+          <div className="ws-flow-slot" tabIndex={-1}>
+            <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
+          </div>
           {renaming && session?.has && <SessionBar roomId={room.id} ai={wsAi} session={session} onSaved={setSession} onToast={onToast} onDone={() => setRenaming(false)} />}
           {/* AI 자체를 실행할 수 없으면(로그인 필요 등) "연결된 도구"를 보이지 않습니다(연결된 것처럼 보이지 않게). 폴더만 없을 때는 그대로. */}
           {/* 연결된 도구(플러그인·MCP)는 Claude·Codex 설정에서 읽어요. ACP 에이전트는 그 CLI 가 자기 도구를 정해 줄을 두지 않아요. */}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { DockPager } from '../components/DockPager.jsx';
 import { BusyButton, Icon, Modal } from '../ui.jsx';
 import { aiLabelOf } from '../lib/format.js';
 import { approvalSubject } from '../lib/aiParts.js';
@@ -55,7 +56,7 @@ export function ChoiceCard({ req, modal = false, more = 0, onDismiss }) {
   );
   return (
     <div className="ai-approval pending" tabIndex={-1} data-request-id={req.id} role="group" aria-label={t('chat.choice.aria')}>
-      <div className="ai-approval-head"><Icon.Question size={16} /><b>{title}</b></div>
+      <div className="ai-approval-head"><Icon.Question size={16} /><b>{title}</b><DockPager /></div>
       {questions}
       <div className="ai-approval-foot">{buttons}</div>
     </div>

@@ -10,7 +10,6 @@
 
 /* 목록이 둘째 칸 자리에 있으면 에이전트 화면 안에는 목록이 없어요: 바탕은 창 바탕(카드만 떠 보임), 알림 줄은 화면 가운데. */
 .app > .home-workarea > .main.home.solo:has(> .solo-body.slotted) { background: transparent; }
-.app > .home-workarea > .home.solo:has(> .solo-body.slotted) > .home-strips { left: 50%; width: min(520px, calc(100% - 32px)); }
 
 /* ---------- 두 책상(채팅·에이전트 대화)을 나란히 ----------
    .app 은 flex 라 자리는 order 로만 바꿔요(요소를 감싸거나 자리를 옮기면 에이전트 화면과 터미널이 다시 만들어져 도는 터미널이 끝나요).

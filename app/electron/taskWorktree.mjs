@@ -3,6 +3,7 @@
 //   업데이트 전에 남은 폴더만 지워요: 옛 항목을 보내거나 버리거나 기록을 지우면(remove), 앱을 켤 때 오래된 것(기본 3일, sweep).
 // - 내 AI 가 받아 둔 참조(refs/ohabout/<이 일>/…, refs/ohabout/pr-*)도 함께 지워요(원래 저장소의 브랜치 목록에 남지 않게).
 import { execFile } from 'node:child_process';
+import { sandboxedGit } from './gitSandbox.mjs';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { t } from '../core/i18n/index.mjs';
@@ -16,9 +17,13 @@ const GIT_TIMEOUT_MS = 120e3;
  * git 을 부릅니다(훅·fsmonitor 는 끄고, 묻는 창 없이). → stdout(앞뒤 공백 뺌)
  * fsmonitor 끄기: 작업용 worktree 처럼 내 AI 가 손댄 폴더에서 git 이 저장소를 찾으면, 바꿔 넣은 .git 의 config 에 적힌 fsmonitor 명령이 이 앱 권한으로 돌 수 있어요(docs/ACP.md).
  */
-export function git(args, { cwd, env = process.env, timeout = GIT_TIMEOUT_MS } = {}) {
+// sandbox: Seatbelt 안에서(gitSandbox.mjs, git 과 그 하위 명령만 실행) — 작업 공간 git(workspaceGit.mjs)이 켜요. 감쌀 수 없으면 실행하지 않고 git_unchecked.
+export function git(args, { cwd, env = process.env, timeout = GIT_TIMEOUT_MS, sandbox = false } = {}) {
+  const full = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'diff.ignoreSubmodules=all', ...args];
+  let cmd = { file: 'git', args: full };
+  if (sandbox) { try { cmd = sandboxedGit(full); } catch (e) { return Promise.reject(e); } }
   return new Promise((done, fail) => {
-    execFile('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', '-c', 'diff.ignoreSubmodules=all', ...args], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '' }, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(cmd.file, cmd.args, { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '' }, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) { error.stderr = String(stderr || '').slice(-2000); fail(error); } else done(String(stdout || '').trim());
     });
   });
