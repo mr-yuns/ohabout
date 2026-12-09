@@ -14,17 +14,18 @@ import { createI18n } from '../core/i18n/index.mjs';
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).map(String).filter((n) => /\.(jsx?|mjs|cjs)$/.test(n)).map((n) => `${dir}/${n}`);
 
-test('보관된 방의 내 AI 선택 창: AI·역할 칸을 막고 까닭을 한 줄로 알림(방 서버가 받지 않는 변경을 보내지 않음)', () => {
+test('보관된 방의 내 봇 선택 창: 플랫폼 칸을 막고 까닭을 한 줄로 알림(방 서버가 받지 않는 변경을 보내지 않음), 채널 정보의 역할 칩도 막음', () => {
   const setup = read('src/components/AiSetup.jsx');
-  assert.match(setup, /export const archivedNote = \(\) => '보관한 채널이라 봇 플랫폼과 역할을 바꿀 수 없어요\.';/);
+  assert.match(setup, /export const archivedNote = \(\) => '보관한 채널이라 봇 플랫폼을 바꿀 수 없어요\.';/);
   assert.match(setup, /const archived = !!room\.archived;/);
   assert.match(setup, /if \(\(next === ai && !\(following && next !== 'none'\)\) \|\| saving \|\| archived\) return;/); // AI 저장을 보내지 않음
   assert.match(setup, /if \(following \|\| saving \|\| archived \|\| !showFollow \|\| !follow\.canFollow\) return;/); // 기본 따르기도 보내지 않음
-  assert.match(setup, /if \(next === savedRole\.current \|\| archived\) return;/); // 역할 저장을 보내지 않음
+  const info = read('src/components/InfoPanel.jsx');
+  assert.match(info, /if \(next === saved\.current \|\| room\.archived\) return;/); // 역할 저장을 보내지 않음(채널 정보의 내 역할 줄)
   assert.equal((setup.match(/disabled=\{saving \|\| archived \|\|/g) || []).length, 2); // '기본 따르기'·'안 씀' 줄
   assert.match(setup, /disabled=\{saving \|\| !!blocked \|\|/); // Claude·Codex 줄(AiRows: 보관된 채널은 blocked 로)
   assert.match(setup, /blocked=\{archived \? archivedNote\(\) : ''\}/);
-  assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{archived \|\| saving\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
+  assert.match(info, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{busy \|\| !!room\.archived\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
   assert.match(setup, /\{blocked && <div className="menu-label ai-switch-note">\{blocked\}<\/div>\}/);
   const chips = read('src/dialogs/RoomDialogs.jsx');
   assert.match(chips, /export function ChipChoice\(\{ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false, labelOf = \(p\) => p \}\)/);
@@ -37,13 +38,15 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   // 예전 창 이름("내 역할과 AI"·"‘내 AI’ 창")으로 보내는 안내가 남아 있지 않음
   assert.deepEqual(files.filter((f) => /‘내 역할과 AI’에서|‘내 AI’ 창에서|‘내 AI’에서/.test(read(f))), []);
   assert.ok(read('src/components/Message.jsx').includes('직접 답하거나 작업 공간 창에서 확인해 주세요.'));
-  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'. 봇이 쉬는 대화(ai none)는 "봇이 쉬고 있어요"
-  assert.ok(read('src/components/Room.jsx').includes("'{where} 봇이 쉬고 있어요.'"));
-  assert.equal(createI18n('ko').t('chat.room.aiRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요.');
-  assert.ok(read('electron/flow.mjs').includes('봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.'));
-  // 말씨 기준(docs/glossary.md): '고르다' → '선택'. 봇이 쉬는 채널의 안내는 도우미(needBot) 한 곳에서만 만들어요(실행마다 따로 적으면 이 수가 늘어요).
+  // 말씨 기준(docs/glossary.md): '쓰다' → '사용'. 봇이 쉬는 대화(ai none)는 "봇이 쉬고 있어요"(봇이 하는 다듬기·요약, lib/aiFirst.js)
+  assert.equal(createI18n('ko').t('ai.first.botRests', { where: '이 채널에서는' }), '이 채널에서는 봇이 쉬고 있어요. 봇 플랫폼을 선택하면 사용할 수 있어요.');
+  // 흐름의 생각하는 일은 작업 공간이 해서, 할 일을 제안받을 수 없는 까닭도 작업 공간에서 확인하라고 알려요
+  assert.ok(read('electron/flow.mjs').includes('작업 공간이 일할 수 없어요. 작업 공간에서 확인해 주세요.'));
+  // 말씨 기준(docs/glossary.md): '고르다' → '선택'. 흐름의 생각하는 일은 작업 공간 에이전트가 해서 봇이 쉬어도 멈추지 않고(G6),
+  // 에이전트 플랫폼이 없을 때의 안내는 도우미(needAgent) 한 곳에서만 만들어요(실행마다 따로 적으면 이 수가 늘어요).
   const runner = read('electron/flowRunner.mjs');
-  assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 1);
+  assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 0);
+  assert.equal(runner.split('설정에서 작업 공간 기본 플랫폼을 선택해 주세요.').length - 1, 1);
   assert.ok(read('electron/orchestrator.mjs').split('작업 공간에서 확인해 주세요').length - 1 >= 3);
   // 방 메뉴의 항목 이름도 같은 말
   assert.match(read('src/components/RoomMenu.jsx'), />내 역할과 봇 플랫폼<\/MenuItem>/);

@@ -16,6 +16,7 @@ const hookWhat = (p) => (Object.hasOwn(HOOK_WHAT, p.what) ? HOOK_WHAT[p.what] : 
 export default {
   direction_stale: '그사이 방향이 바뀌었어요. 바뀐 방향을 보고 다시 올려 주세요.',
   bad_consult: '협의 요청의 모양이 맞지 않아요.',
+  bad_relay: '봇이 다시 쓴 글에 붙인 원문의 모양이 맞지 않아요.',
   consult_not_target: '이 요청은 받은 사람만 답할 수 있어요.',
   consult_not_asker: '요청을 보낸 사람만 닫을 수 있어요.',
   bad_direction: '방향 내용이 올바르지 않아요.',

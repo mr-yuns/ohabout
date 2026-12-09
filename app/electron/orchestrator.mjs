@@ -26,7 +26,7 @@ import { liveLines } from '../core/botMemoryMerge.mjs';
 import { nearDuplicate } from '../core/botChain.mjs';
 import { botNameOf, legacyBotAuthor, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
 import { botOthersOf } from '../core/settings.mjs';
-import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, systemRules, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
+import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, DELIVER_FOR, deliverRule, systemRules, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
@@ -51,7 +51,7 @@ import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { acknowledgeContext, appendLog, readLog, updateLog } from './privateLog.mjs';
 import { rewritePrompt, validateRewriteResult } from './rewrite.mjs';
 import { aiErrorL10n, friendlyAiError, stoppedBy } from './aiError.mjs';
-import { storedAiOptions, scopedAiOptions, runAiOptions, MODE_KEY } from './aiOptions.mjs';
+import { scopedAiOptions, runAiOptions, roomOptionsOf, MODE_KEY } from './aiOptions.mjs';
 import { askReadyText } from './askRun.mjs';
 import { ASK_TOOL_LIMITS, ASK_TOOL_NAMES, askSessionByToken, createAskSession } from './askTools.mjs';
 import { NC_BRIDGE, listenAskSocket, sdkMcpConfig } from './askMcp.mjs';
@@ -62,6 +62,7 @@ import { readQuoteOriginals } from './quoteOriginals.mjs';
 import { QUOTE_MAX } from './quotes.mjs';
 import { checkUndoSequence, undoKeeper, undoRestore } from './undo.mjs';
 import { myAnswerLines } from './flow.mjs';
+import { checkCoverage, relayOriginal, relayPrompt, splitDelivery } from './relay.mjs';
 import { FlowRunner } from './flowRunner.mjs';
 import { taskCreator } from './stageRoles.mjs';
 import { linkList } from './roomLink.mjs';
@@ -107,6 +108,8 @@ export const acpForeign = ({ mode, noRecord = false, attachLive = false } = {}) 
 export const RUN_MODES = Object.freeze(['chat', 'question', 'summary']);
 // 방에 올리는 안내 글: 쓴 사람(이 Mac)의 언어 글(text)과 번역 칸(l10n, lang 포함)을 함께 만들어요. 받는 사람은 자기 언어로 봐요(core/l10n.mjs).
 const roomNote = (key, params = {}) => sharedText(key, params);
+// 서버가 보는 구성원 줄의 흐름 참여('on'|'off'): agent 칸, 없으면 옛 규칙(봇이 켜져 있으면 참여, server stageRoles agentOn 과 같음).
+const agentFlagOf = (agent, ai) => (agent === 'on' || agent === 'off' ? agent : ai && ai !== 'none' ? 'on' : 'off');
 // 질문 한도에 걸려 조사하지 않았다는 방 안내. 화면(questionStates.js 의 isLimitNote)이 이 키로 알아보고 연달아 온 것을 묶습니다.
 export const limitNote = (name, asker) => roomNote('notes.question.limit', { name, asker });
 // 시간 제한: 남이 보낸 질문의 조사·할 일 제안·요약처럼 스스로 도는 일에만 겁니다(그 방의 줄을 오래 막지 않게).
@@ -114,6 +117,7 @@ export const limitNote = (name, asker) => roomNote('notes.question.limit', { nam
 // 승인 카드를 기다리는 시간은 세지 않아요(카드에 기한이 없음, enqueue 의 clock). 그동안 그 방의 줄은 답하거나 멈출 때까지 기다려요.
 const JOB_TIMEOUT_MS = 20 * 60e3;
 const LONG_JOB_TIMEOUT_MS = 0; // 0: 제한 없음
+const RELAY_MS = 3 * 60e3; // 봇이 에이전트 결과를 다시 쓰는 한 번의 시간 한도(넘으면 한 번 다시, 그래도 안 되면 원문 확인 길)
 // 멈춤·시간 초과 뒤에도 실행부가 이 시간 안에 끝나지 않으면(중단 신호를 듣지 않음) 기다리지 않고 "멈춤"으로 끝냅니다.
 // 그 방의 줄과 동시 실행 자리(Slots)를 돌려주고, 남은 AI 자식 프로세스는 실행부가 정리합니다(Codex: app-server 내림, Claude: 묶음 강제 종료).
 export const STUCK_GRACE_MS = 15e3;
@@ -490,6 +494,7 @@ export class Orchestrator extends EventEmitter {
     this.limitNoted.clear();
     this.roomAllowed.clear();
     this.roomAi.clear();
+    this.joinedRooms?.clear();
     this.mentionReady.clear();
     this.titles.clear();
     this.sentStatus.clear();
@@ -600,8 +605,8 @@ export class Orchestrator extends EventEmitter {
     }
     this.refreshStatus();
     if (becameReady && this.roomAi.size) void this.syncMentionAnswers(new Set(this.roomAi.keys()), this.epoch).catch(() => {});
-    // AI 를 쓸 수 있게 됐으면 내 차례인 방의 흐름을 다시 봅니다.
-    for (const roomId of this.roomAi.keys()) this.flow.schedule(roomId);
+    // AI 를 쓸 수 있게 됐으면 내 차례인 방의 흐름을 다시 봅니다(봇이 꺼져도 작업 공간 에이전트로 참여하는 방 포함).
+    for (const roomId of this.flowRooms()) this.flow.schedule(roomId);
   }
 
   // 처리한 질문은 앱을 다시 켜도 다시 조사하지 않도록 이 Mac 에 기록합니다.
@@ -627,7 +632,7 @@ export class Orchestrator extends EventEmitter {
   }
 
   prefs() {
-    return { reviewBeforeShare: false, investigateWithMySettings: false, ...(this.store.get('prefs') || {}) };
+    return { reviewBeforeShare: false, investigateWithMySettings: false, ...((typeof this.store?.get === 'function' && this.store.get('prefs')) || {}) };
   }
 
   limits() {
@@ -652,7 +657,125 @@ export class Orchestrator extends EventEmitter {
    */
   workspaceAi(roomId, bot = this.roomAi?.get(roomId)) {
     const ws = this.workspaces?.get(roomId);
-    return ws && isChatPlatform(ws.platform) ? ws.platform : bot;
+    if (ws && isChatPlatform(ws.platform)) return ws.platform;
+    // 작업 공간 기본 플랫폼은 계정별 개인 설정이라 main 이 workspaceDefault 로 줘요(store 의 공통 prefs 에는 없음). 없으면(시험) 공통 prefs 에서 읽어요.
+    const def = typeof this.workspaceDefault === 'function' ? this.workspaceDefault() : this.prefs().defaultWorkspaceAi;
+    return isChatPlatform(def) ? def : bot;
+  }
+
+  /**
+   * 생각하는 일을 하는 에이전트의 플랫폼(R2): 작업 공간 레코드 platform → 설정의 작업 공간 기본 플랫폼 → 봇 플랫폼('none' 이 아니면) → 없으면 null(준비 안 됨).
+   * 작업 공간을 열 필요 없어요. bot: 봇 플랫폼을 바꾸려는 참이면 그 값으로 셈(구성원 줄의 agent 칸을 같이 보낼 때, saveMine).
+   */
+  agentAi(roomId, bot = this.roomAi?.get(roomId)) {
+    // 옛 서버(features.agentFlag 없음)는 봇이 꺼진 사람의 흐름 참여·내 이름 결과(asAi:false)를 몰라 거절해요: 그때는 예전처럼 봇이 꺼지면 참여하지 않아요.
+    if (!this.agentRule() && !isChatPlatform(bot)) return null;
+    const ai = this.workspaceAi(roomId, isChatPlatform(bot) ? bot : null);
+    return isChatPlatform(ai) ? ai : null;
+  }
+
+  /** 서버가 새 에이전트 규칙(구성원 줄의 agent 칸, 봇 없는 결과를 내 이름으로, 봇의 다시 쓰기 원문)을 아는지: /api/me 의 features.agentFlag. */
+  agentRule() {
+    return this.me?.features?.agentFlag === true;
+  }
+
+  /**
+   * 흐름을 지켜보는 방: 봇이 켜진 방(roomAi) ∪ 봇이 꺼져도 작업 공간 에이전트로 흐름에 참여하는 방(에이전트 플랫폼이 있고 이 방의 자동 진행을 끄지 않음, G6).
+   * 들어가 있는 방 목록은 마지막으로 훑은 것(syncOnce)이에요.
+   */
+  flowRooms() {
+    const out = new Set(this.roomAi.keys());
+    for (const id of this.joinedRooms || []) {
+      if (out.has(id) || this.roomUnavailable(id) || this.store.room(id).flowAuto === false) continue;
+      if (this.agentAi(id)) out.add(id);
+    }
+    return out;
+  }
+
+  /**
+   * 구성원 줄의 agent 칸('on'|'off', 서버의 흐름 참여 판정)을 지금 에이전트 플랫폼에 맞춰 다시 보내요.
+   * saveMine 은 봇·역할을 저장할 때만 보내니, 작업 공간 플랫폼(wsSetPlatform)·작업 공간 기본 플랫폼(설정)이 바뀌면 여기서 맞춰요.
+   * 같은 join 길로 서버의 지금 역할·봇 플랫폼을 그대로 실어요(join 은 role·ai 를 덮어써서 빼면 역할이 지워짐). chosen:false 라 "정했음" 표시는 올리지 않아요.
+   * 서버 값이 이미 같으면 보내지 않아요. 실패는 기록만 하고 다음 저장 때 다시 맞춰요.
+   */
+  async syncAgentFlag(roomIds = this.joinedRooms || []) {
+    if (!this.agentRule()) return; // 옛 서버는 agent 칸을 몰라요
+    const epoch = this.epoch;
+    for (const roomId of [...roomIds]) {
+      if (this.epoch !== epoch || !this.me) return;
+      if (this.roomUnavailable(roomId)) continue;
+      try {
+        const snap = await this.conn.api('GET', `/api/rooms/${roomId}?limit=1`);
+        const me = snap?.me;
+        if (this.epoch !== epoch || !me || snap.room?.archived) continue;
+        const ai = isChatPlatform(me.ai) ? me.ai : 'none';
+        const agent = this.agentAi(roomId, ai === 'none' ? null : ai) ? 'on' : 'off';
+        const row = (snap.members || []).find((m) => m.userId === me.userId);
+        if (agentFlagOf(row?.agent, row ? row.ai : me.ai) === agent) continue;
+        await this.conn.api('POST', `/api/rooms/${roomId}/join`, { role: String(me.role || ''), ai, agent, chosen: false });
+      } catch (e) {
+        appLog.warn('flow', `채널 ${roomId}의 작업 공간 에이전트 참여 값을 다시 보내지 못했어요`, e); // hangul-ok: 이 Mac 의 기록(appLog)
+      }
+    }
+  }
+
+  /**
+   * 설정의 작업 공간 기본 플랫폼이 바뀌었을 때: 작업 공간 레코드에 플랫폼이 없는 방은 에이전트 플랫폼이 바뀔 수 있어요(R2).
+   * 화면의 방 상태(local.agentAi)·흐름 준비 상태(R6)를 다시 알리고 서버의 agent 칸을 맞춰요.
+   */
+  async defaultAgentChanged() {
+    const ids = [...(this.joinedRooms || [])].filter((id) => !isChatPlatform(this.workspaces?.get(id)?.platform));
+    for (const id of ids) this.emit('local', id);
+    for (const id of this.flowRooms()) {
+      this.reportStatus(id);
+      this.flow?.schedule?.(id);
+    }
+    await this.syncAgentFlag(ids);
+  }
+
+  /** 채널 봇의 모델·세부 설정(R5): 이 방의 봇 전용 칸(botOptions), 없으면 전역값. */
+  botOptions(roomId, ai) {
+    return scopedAiOptions(this.prefs(), ai, roomOptionsOf(this.store.room(roomId), ai, 'bot'));
+  }
+
+  /**
+   * 에이전트 → 봇 → 채널(설계 4.3·7절): 에이전트가 채널로 내보내는 결과를 봇이 담당자별 채널 말투로 다시 써요.
+   * 다시 쓰기는 봇 호출과 같은 실행 종류(runAi mode 'summary': 봇 플랫폼·봇 모델 칸·일회용 안전 실행·빈 폴더·도구 모두 거절, 채널 정보 블록 없음)예요.
+   * 앱이 전달 항목 표시(⟦n⟧)를 기계적으로 찾고(checkCoverage), 실패·시간 초과·빠짐이면 한 번만 다시 써요. 그래도 안 되면, 또는 봇이 꺼졌거나 전달 항목 목록이 없으면
+   * 다시 쓰지 않고 원문을 내가 확인해 내 이름으로 올리는 길(by 'me', needsReview true)이에요.
+   * kind: 'done'|'blocked'|'plan'|'answer'|'share'|'handoff'. needsReview(by 'bot'): 지금 확인 규칙(R4) — 완료 결과는 늘, 막힘·받은 질문 답은 "공유하기 전에 내가 확인",
+   * 할 일 제안의 질문·공유·넘긴 일 결과는 사람이 이미 눌러 올리는 글이라 따로 묻지 않음(부르는 곳이 그 밖의 조건을 더해요).
+   * → { text, original, by: 'bot'|'me', needsReview }
+   */
+  async relayToChannel(roomId, { body, items = null, kind = 'done', snap = null, signal } = {}) {
+    const original = String(body ?? '').trim();
+    const mine = { text: original, original, by: 'me', needsReview: true };
+    const review = kind === 'done' ? true : kind === 'blocked' || kind === 'answer' ? this.reviewFirst(roomId) : false;
+    if (!original) return mine;
+    const legacy = !this.agentRule();
+    if (!legacy && (!Array.isArray(items) || !items.length)) return mine;
+    let s = snap;
+    // 방을 읽지 못해도 옛 서버면 봇 길로(옛 서버는 봇 글만 알아 내 이름 결과는 bad_bot_handoff 로 거절돼요).
+    try { s = s?.me ? s : await this.conn.api('GET', `/api/rooms/${roomId}`); } catch { return legacy ? { text: original, original, by: 'bot', needsReview: review } : mine; }
+    if (!s?.me?.ai || s.me.ai === 'none') return mine;
+    // 옛 서버(features.agentFlag 없음)는 다시 쓰기 원문·내 이름 결과를 몰라요: 봇이 켜져 있으면 예전처럼 에이전트 글을 그대로 봇 글로 올려요.
+    if (legacy) return { text: original, original, by: 'bot', needsReview: review };
+    const myId = this.me?.id;
+    const members = (s.members || []).filter((m) => m && m.userId !== myId && !m.disabled).map((m) => ({ name: m.name, role: m.role }));
+    const prompt = relayPrompt({ body: original, items, members, myName: this.me?.name || '' });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (signal?.aborted) break;
+      const limit = AbortSignal.timeout(this.relayMs || RELAY_MS);
+      try {
+        const r = await this.runAi(roomId, prompt, { mode: 'summary', signal: signal ? AbortSignal.any([signal, limit]) : limit, snap: s, noRecord: true, purpose: 'relay' });
+        const cov = checkCoverage(items, r?.text);
+        if (cov.ok && cov.text) return { text: cov.text, original, by: 'bot', needsReview: review };
+        appLog.info('ai', `relay: missing items ${cov.missing.join(',')} (room ${roomId}, try ${attempt + 1})`);
+      } catch (e) {
+        appLog.warn('ai', `relay: rewrite failed (room ${roomId}, try ${attempt + 1})`, e);
+      }
+    }
+    return mine;
   }
 
   /**
@@ -760,6 +883,9 @@ export class Orchestrator extends EventEmitter {
     this.emit('workspace', roomId);
     this.emit('session', roomId);
     this.emit('local', roomId);
+    // 에이전트 플랫폼이 바뀌었으니 서버의 흐름 참여 값(구성원 줄의 agent 칸)도 맞춰요(실패는 기록만).
+    // 기다려요: 끝나기 전에 봇·역할을 바꾸면 읽어 둔 옛 봇 플랫폼으로 덮어쓸 수 있어서예요(join 은 role·ai 를 늘 덮어씀).
+    await this.syncAgentFlag([roomId]);
     return { changed: true, from, to, count, workspace: this.workspaceInfo(roomId) };
   }
 
@@ -971,7 +1097,7 @@ export class Orchestrator extends EventEmitter {
     if (!local.folder) throw Object.assign(friendly(t('notes.local.orch.pickFolder')), { code: 'no_folder' });
     if (this.folderState(roomId) !== 'ok') throw Object.assign(friendly(t('notes.local.orch.folderMissing')), { code: 'no_folder' });
     const migrate = carry === true ? this.carrySessions(roomId) : null;
-    const rec = await this.workspaces.open(roomId, { folder: local.folder, platform: isChatPlatform(snap.me.ai) ? snap.me.ai : '', title: snap.room?.title || '', migrate });
+    const rec = await this.workspaces.open(roomId, { folder: local.folder, platform: this.agentAi(roomId) || '', title: snap.room?.title || '', migrate });
     if (migrate) this.store.setRoom(roomId, { wsCarried: rec.migrated || new Date().toISOString() });
     if (takeover) this.workspaceTakeover?.(roomId, takeover); // 확인 창을 거친 넘겨받기만 다른 Mac 의 서버 줄을 덮어요
     this.roomPromptState.delete(roomId);
@@ -1290,11 +1416,13 @@ export class Orchestrator extends EventEmitter {
         throw e;
       }
       mark('done');
-      const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
+      // 결과 끝의 전달 항목 목록(```deliver)은 떼어 두고(채널에 공유할 때 봇이 다시 쓴 글의 빠짐 검사용, relay.mjs) 나머지를 결과로 보여요.
+      const delivery = splitDelivery((answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text);
+      const text = delivery.body;
       // 이 차례가 일지에 남긴 차례 항목(F3: 공유하면 그때부터 봇에게 요약을 보여요)
       const turnSeq = (this.workspaces.readJournal?.(roomId) || []).filter((x) => x.kind === 'turn' && x.seq > before).at(-1)?.seq;
       const journal = [this.logs.readLog(roomId).find((x) => x.id === meId)?.handoffJournal, turnSeq].filter(Number.isSafeInteger);
-      const row = this.logs.appendLog(roomId, { type: 'ai', text: withoutActivity(text), streamId, ...this.live?.tookOf(roomId, streamId), handoff: { ...(entry.card ? { card: entry.card } : {}), ...(entry.fromTask && Number.isSafeInteger(entry.quotes?.[0]?.id) ? { origin: entry.quotes[0].id } : {}), title: entry.title, foreign: gate.kind || entry.foreign || '', ...(journal.length ? { journal } : {}) },
+      const row = this.logs.appendLog(roomId, { type: 'ai', text: withoutActivity(text), streamId, ...this.live?.tookOf(roomId, streamId), handoff: { ...(delivery.items ? { items: delivery.items } : {}), ...(entry.card ? { card: entry.card } : {}), ...(entry.fromTask && Number.isSafeInteger(entry.quotes?.[0]?.id) ? { origin: entry.quotes[0].id } : {}), title: entry.title, foreign: gate.kind || entry.foreign || '', ...(journal.length ? { journal } : {}) },
         ...(answer.partial ? { partial: true } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
     }, { private: true, long: true, queued: { kind: 'handoff', text: `「${entry.title}」 ${entry.fromTask ? HANDOFF_TEXT.carryEntry : HANDOFF_TEXT.entryLabel}` } }).catch((e) => {
@@ -1379,7 +1507,13 @@ export class Orchestrator extends EventEmitter {
     const screened = this.screenOut(body);
     if (screened.blocked || screened.withheld) throw Object.assign(friendly(HANDOFF_TEXT.secretFound(screened.logKinds.slice(0, 3).join(', '))), { code: 'secret', local: true, key: 'bots.handoff.secretFound', params: { codes: JSON.stringify(screened.kindDescs.slice(0, 3)) } }); // 글은 한국어, 화면은 key 로 이 Mac 언어의 종류 이름과 함께
     const clientId = `hp-${String(logId).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`;
-    const send = (meta, threadId = null) => this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', asAi: true, body, ...(threadId ? { threadId } : {}), meta, clientId });
+    // 에이전트 → 봇 → 채널: 담당자가 고치지 않은 결과면 봇이 받는 사람에게 맞춰 다시 써 봇 글로(원문은 접어 붙임), 고쳤거나 봇이 다시 쓰지 못했으면
+    // 담당자가 확인한 그 글을 담당자 이름으로 올려요(고친 사람의 말이 이겨요).
+    const untouched = body === shareText(activityForPost(shareText(row.text || '')).text);
+    let rel = await this.relayToChannel(roomId, { body, items: untouched ? row.handoff.items || null : null, kind: 'handoff' });
+    if (rel.by === 'bot' && (this.screenOut(rel.text).blocked || this.screenOut(rel.text).withheld)) rel = { text: body, original: body, by: 'me', needsReview: true };
+    const byBot = rel.by === 'bot';
+    const send = (meta, threadId = null) => this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', asAi: byBot, body: rel.text, ...(relayOriginal(rel) ? { relay: { original: relayOriginal(rel) } } : {}), ...(threadId ? { threadId } : {}), meta, clientId });
     let sent = null;
     let noCard = false;
     const cardId = row.handoff.card;
@@ -1402,7 +1536,7 @@ export class Orchestrator extends EventEmitter {
     if (e) this.emit('log', roomId, e);
     // 담당자가 확인하고 공유했으니 이 차례의 결과를 봇의 최근 일에 넣어도 돼요(F3)
     // 요약은 실제로 올린 글로 바꿔 적어요(G3: 담당자가 지운 줄이 봇의 최근 일에 남지 않게, 요약은 차례 요약과 같은 함수로 줄임)
-    if (row.handoff.journal?.length) this.workspaces?.markShared(roomId, row.handoff.journal, { summary: lastParagraph(body) });
+    if (row.handoff.journal?.length) this.workspaces?.markShared(roomId, row.handoff.journal, { summary: lastParagraph(rel.text) });
     return { posted, ...(noCard ? { noCard: true } : {}) };
   }
 
@@ -1417,6 +1551,9 @@ export class Orchestrator extends EventEmitter {
     const r = await this.workspaces.close(roomId, { confirm: async (check) => !this.sessionBusyReason(roomId) && typeof confirm === 'function' && (await confirm(check)) === true, beforeRemove: (rec) => this.workspaceMemory.remove(rec) });
     if (!r.closed) return r;
     this.afterWorkspaceGone(roomId, r);
+    // 작업 공간 레코드가 없어지면 에이전트는 기본 플랫폼·봇으로 돌아가요(R2): 화면의 방 상태와 서버의 agent 칸을 맞춰요.
+    this.emit('local', roomId);
+    await this.syncAgentFlag([roomId]);
     return r;
   }
 
@@ -1774,6 +1911,13 @@ export class Orchestrator extends EventEmitter {
     for (const room of activeRooms) this.restoreRoomAccess(room.id);
     await this.adoptDefaultAi(activeRooms, epoch);
     if (this.epoch !== epoch) return;
+    this.joinedRooms = new Set(activeRooms.map((r) => r.id)); // 흐름 감시 대상(flowRooms)의 봇이 꺼진 방을 고를 목록
+    // 구성원 줄의 agent 칸(없으면 옛 규칙 값)이 이 Mac 이 계산한 참여와 다르면 그 방만 한 번 맞춰요(role·ai 는 그대로, syncAgentFlag).
+    // 이미 들어와 있던 봇 '사용 안 함' 구성원의 칸이 비어 있어 서버·다른 사람 앱이 "참여 안 함"으로 세는 일을 막아요.
+    if (this.agentRule()) {
+      const differ = activeRooms.filter((r) => !r.archived && agentFlagOf(r.myAgent, r.myAi) !== (this.agentAi(r.id, isChatPlatform(r.myAi) ? r.myAi : null) ? 'on' : 'off')).map((r) => r.id);
+      if (differ.length) void this.syncAgentFlag(differ);
+    }
     const enabled = activeRooms.filter(r => r.myAi && r.myAi !== 'none').map(r => ({ r, current: this.roomGuard(r.id) }));
     const enabledIds = new Set(enabled.map(({ r }) => r.id));
     for (const id of this.roomAi.keys()) if (!enabledIds.has(id) && unchanged(id)) this.roomAi.delete(id);
@@ -1791,10 +1935,14 @@ export class Orchestrator extends EventEmitter {
       this.titles.set(r.id, r.title);
       this.reportStatus(r.id);
     }
+    // 봇은 꺼졌지만 작업 공간 에이전트로 흐름에 참여하는 방도 흐름 준비 상태를 알려요(G6, R6).
+    for (const id of this.flowRooms()) if (!enabledIds.has(id)) this.reportStatus(id);
     void this.syncMentionAnswers(enabledIds, epoch).catch(() => {});
-    for (const { r, current } of enabled) {
+    // 받은 질문 조사는 작업 공간 에이전트가 해요(R5): 봇이 꺼진 방도 에이전트가 있으면 열린 질문을 맡아요(답은 내가 확인한 뒤 내 이름으로 올라감).
+    const askable = [...enabled, ...activeRooms.filter((r) => !enabledIds.has(r.id) && this.agentAi(r.id)).map((r) => ({ r, current: this.roomGuard(r.id) }))];
+    for (const { r, current } of askable) {
       if (!current()) continue;
-      const open = this.isReady(r.id, this.roomAi.get(r.id)) && await this.conn.api('GET', `/api/rooms/${r.id}/open-questions`).catch(() => null);
+      const open = this.isReady(r.id, this.agentAi(r.id)) && await this.conn.api('GET', `/api/rooms/${r.id}/open-questions`).catch(() => null);
       const questions = open?.questions || [];
       if (!current()) continue;
       setBaseline(r, questions);
@@ -2466,9 +2614,20 @@ export class Orchestrator extends EventEmitter {
    * 빈 폴더에서 안전 실행으로, 권한 요청은 모두 거절하고 기록·세션을 남기지 않아요(게임 심판과 같은 방식). 답은 비밀값 검사를 거치고, 가리지 못하면 돌려주지 않아요.
    * Claude·Codex 는 도구를 설정으로 끈 실행이고, ACP 에이전트는 안전 실행 확인을 통과한 것만 쓰며(askReady) 도구 알림이 하나라도 오면 바로 끊고 답을 버려요(noTools).
    */
-  async runAsk(platform, { prompt, system, signal, roomId = null, purpose = '' }) {
+  // aiOptions: 모델·추론 강도 등(방향 줄 고치기는 작업 공간 에이전트의 방별 값, flowRunner.planOptions). 승인 방식은 넘기지 않고(도구 없는 실행이라 쓸 일이 없음),
+  //   ACP 는 안전 실행 규칙(acp.mjs safeRunPlan)대로 모델만 넘겨요. 주지 않으면 예전처럼 그 플랫폼의 기본값이에요.
+  async runAsk(platform, { prompt, system, signal, roomId = null, purpose = '', aiOptions = null }) {
     const tapId = { roomId: Number.isSafeInteger(roomId) ? roomId : null, purpose: String(purpose || '') }; // dev prompt tap only
     const noagent = () => Object.assign(friendly(t('notes.local.orch.noAgent')), { code: 'noagent' });
+    // 고른 값은 지금 모델 목록에 맞춰 정리하고(runAi 와 같은 규칙), 승인 방식·계획 모드와 빈 값은 빼요. 정리하지 못하는 값이면 기본값으로 돌려요.
+    let opts = {};
+    if (aiOptions && typeof aiOptions === 'object') {
+      const models = this.aiModels ? await Promise.resolve().then(() => this.aiModels(platform)).catch(() => null) : null;
+      try {
+        const { permission: _p, approval: _a, collab: _c, config: _cfg, ...rest } = runAiOptions(platform, aiOptions, models);
+        opts = Object.fromEntries(Object.entries(rest).filter(([, v]) => typeof v === 'string' && v !== ''));
+      } catch { opts = {}; }
+    }
     let r;
     if (isAcpPlatform(platform)) {
       if (!this.runners.acp || !this.localAgentAllowed(platform)) throw noagent();
@@ -2476,7 +2635,7 @@ export class Orchestrator extends EventEmitter {
       if (ready !== 'ok') throw Object.assign(friendly(askReadyText(ready, shortAiName(platform) || platformName(platform), reason)), { code: ready === 'blocked' ? 'blocked' : 'needcheck' });
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
       try {
-        r = await this.runners.acp({ agent: platform, ...tapId, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, signal });
+        r = await this.runners.acp({ agent: platform, ...tapId, cwd: this.emptyDir, prompt: guardPrompt(prompt), system, once: true, safe: true, isolation: { readDirs: [] }, approval: 'deny', askApproval: async () => 'deny', noTools: true, ...(opts.model ? { model: opts.model } : {}), signal });
       } catch (e) {
         // 권한을 묻지 않고 도구를 쓴 것이 드러나면 그 에이전트는 다음부터 묻기에 쓰지 않아요.
         if (e?.code === 'tools' && e.autoRan) { try { await this.isolation?.markTools?.(platform, false); } catch (err) { appLog.warn('ai', '묻기 도구 시험 결과를 적지 못했어요', err); } } // hangul-ok: 이 Mac 의 기록(appLog)
@@ -2485,7 +2644,7 @@ export class Orchestrator extends EventEmitter {
     } else {
       if ((platform !== 'claude' && platform !== 'codex') || !this.localAgentAllowed(platform) || typeof this.runners[platform] !== 'function') throw noagent();
       mkdirSync(this.emptyDir, { recursive: true, mode: 0o700 });
-      r = await this.runners[platform]({ ...tapId, mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, aiOptions: {}, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
+      r = await this.runners[platform]({ ...tapId, mode: 'summary', cwd: this.emptyDir, prompt: guardPrompt(prompt), system, ...(opts.model ? { model: opts.model } : {}), aiOptions: opts, askApproval: async () => 'deny', signal, noRecord: true, isolation: {} });
     }
     return this.askAnswerText(r?.text);
   }
@@ -2560,15 +2719,18 @@ export class Orchestrator extends EventEmitter {
   // 폴더가 지워지거나 AI 를 못 쓰게 되면 상대에게 보이는 상태도 곧 바뀌게, 가끔 다시 알립니다.
   refreshStatus() {
     if (!this.me) return;
-    for (const roomId of this.roomAi.keys()) this.reportStatus(roomId);
+    for (const roomId of this.flowRooms()) this.reportStatus(roomId);
   }
 
   reportStatus(roomId) {
     if (isSolo(roomId) || this.roomUnavailable(roomId)) return; // 홈 세션의 상태는 방 서버에 알리지 않습니다.
     const cur = this.running.get(roomId);
+    // ai_status 는 흐름 판정용이라(서버 flowAble) 작업 공간 에이전트로 참여하면 에이전트 플랫폼의 준비, 아니면 봇 플랫폼의 준비예요(R6).
+    // 봇 호출을 받을 준비는 아래 mentionStatus 가 따로 알려요.
+    const statusAi = this.agentAi(roomId) || this.roomAi.get(roomId);
     // 작업 흐름이 AI 사용 한도에 걸려 멈춰 있으면 준비되지 않은 것으로 알립니다(다른 구성원이 이 사람의 AI를 기다리지 않게).
-    const limited = this.isReady(roomId, this.roomAi.get(roomId)) && !!this.store.room(roomId).flow?.paused && this.store.room(roomId).flow.paused.until > Date.now();
-    const status = !this.isReady(roomId, this.roomAi.get(roomId)) || limited ? 'offline' : cur && !cur.private ? 'busy' : 'online';
+    const limited = this.isReady(roomId, statusAi) && !!this.store.room(roomId).flow?.paused && this.store.room(roomId).flow.paused.until > Date.now();
+    const status = !this.isReady(roomId, statusAi) || limited ? 'offline' : cur && !cur.private ? 'busy' : 'online';
     // 준비되지 않았으면 그 까닭도 알립니다(질문을 보내는 사람에게 "앱이 꺼졌다"가 아니라 실제 까닭을 보여 주게).
     // 'folder': 참고할 폴더를 고르지 않았거나 찾을 수 없음, 'ai': 이 Mac 에서 그 AI 를 실행할 수 없음, 'limit': AI 사용 한도. 폴더 경로 같은 내용은 보내지 않습니다.
     // 'manual': 준비는 됐지만 남의 질문에 내 AI를 바로 쓰지 않음(질문한 사람에게 "곧 조사해요"가 아니라 "확인한 뒤 답해요"로 보이게).
@@ -2614,6 +2776,7 @@ export class Orchestrator extends EventEmitter {
       this.sentReview.delete(roomId);
       if (m.member.ai && m.member.ai !== 'none') this.roomAi.set(roomId, m.member.ai);
       else this.roomAi.delete(roomId);
+      if (m.member) (this.joinedRooms ||= new Set()).add(roomId); // 봇을 꺼도 작업 공간 에이전트로 흐름을 이어 볼 수 있게(flowRooms)
       this.reportStatus(roomId);
       this.reportReview(roomId);
       this.emit('local', roomId); // AI 전환 직후 화면의 ready/folder 상태를 즉시 갱신합니다.
@@ -2656,7 +2819,7 @@ export class Orchestrator extends EventEmitter {
       // 다른 기기(또는 다시 켠 뒤)에서 본 다시 조사 요청: 요청한 기기가 메모와 함께 먼저 맡도록 잠시 기다립니다.
       const current = this.roomGuard(roomId);
       setTimeout(() => {
-        if (current() && this.isReady(roomId, this.roomAi.get(roomId))) this.enqueueAnswer(roomId, m.meta.questionId, { label: jobLabel('redraft'), redraft: true, quiet: true, automatic: true, after: m.id });
+        if (current() && this.roomAi.has(roomId) && this.isReady(roomId, this.agentAi(roomId))) this.enqueueAnswer(roomId, m.meta.questionId, { label: jobLabel('redraft'), redraft: true, quiet: true, automatic: true, after: m.id });
       }, 8000);
     }
     if (m.kind === 'decision' && m.targetUserId === this.me.id && m.authorId !== this.me.id && !this.handled.has(`d${m.id}`)) {
@@ -2704,9 +2867,10 @@ export class Orchestrator extends EventEmitter {
     const current = this.roomGuard(roomId);
     this.conn.api('GET', `/api/rooms/${roomId}`).then((snap) => {
       if (!current()) return;
-      if (!snap.me || snap.me.ai === 'none') return void this.handled.delete(key);
-      this.roomAi.set(roomId, snap.me.ai);
-      if (this.notReadyWhy(roomId, snap.me.ai)) {
+      if (!snap.me) return void this.handled.delete(key);
+      if (snap.me.ai && snap.me.ai !== 'none') this.roomAi.set(roomId, snap.me.ai);
+      // 조사는 작업 공간 에이전트의 플랫폼으로 돌아요(R5). 봇이 꺼진 방의 답은 봇이 다시 쓰지 않고 내가 확인한 뒤 내 이름으로 올라가요(relayToChannel).
+      if (this.notReadyWhy(roomId, this.agentAi(roomId))) {
         this.handled.delete(key); // 폴더를 고르면 다시 맡을 수 있게
         // 조사하지 못한 까닭은 토스트·AI 기록에 또 적지 않습니다. 질문 글 안 줄과 방 아래 배너가 이미 알립니다.
         return;
@@ -2741,9 +2905,9 @@ export class Orchestrator extends EventEmitter {
     const current = this.roomGuard(roomId);
     this.conn.api('GET', `/api/rooms/${roomId}`).then((snap) => {
       if (!current()) return;
-      if (!snap.me || snap.me.ai === 'none') return void this.handled.delete(key);
-      this.roomAi.set(roomId, snap.me.ai);
-      if (this.notReadyWhy(roomId, snap.me.ai)) return void this.handled.delete(key);
+      if (!snap.me) return void this.handled.delete(key);
+      if (snap.me.ai && snap.me.ai !== 'none') this.roomAi.set(roomId, snap.me.ai);
+      if (this.notReadyWhy(roomId, this.agentAi(roomId))) return void this.handled.delete(key); // 의견 조사도 작업 공간 에이전트로
       if (!this.limiter.take(m.authorId).ok) return;
       return this.enqueue(roomId, jobLabel('investigate'), (signal) => this.investigate(roomId, m, {
         asker: t('notes.local.orch.asker', askerParams(m)), needsDecision: true, signal, snap, automatic: true, opinionOnly: true,
@@ -3009,7 +3173,7 @@ export class Orchestrator extends EventEmitter {
   // 실패하거나 멈춘 질문을 다시 조사합니다. 자동 사용을 막아 둔 방에서 질문 카드의 [내 AI로 조사]를 눌렀을 때도 이 경로로 그 질문 하나만 조사합니다
   // (내가 누른 것이라 자동 사용 스위치와 질문 한도를 보지 않습니다).
   retry(roomId, questionId, onlyIfUnanswered = false) {
-    const why = this.notReadyWhy(roomId, this.roomAi?.get(roomId)); // 질문 조사는 봇 플랫폼
+    const why = this.notReadyWhy(roomId, this.agentAi(roomId)); // 질문 조사는 작업 공간 에이전트의 플랫폼(R5)
     if (this.questionRuns.has(questionId)) return false;
     // 이 질문을 조사한 적이 있는지(실패·멈춤 표시나 조사 기록): 없으면 처음 조사하는 것으로 알립니다.
     const history = this.logs.readLog(roomId).filter(entry => entry.questionId === questionId);
@@ -3111,8 +3275,18 @@ export class Orchestrator extends EventEmitter {
     if (snap?.room?.title) this.titles.set(roomId, snap.room.title);
     if (snap?.room) this.dms?.set(roomId, roomDmOf(snap.room));
     const bot = snap.me;
-    if (!bot || bot.ai === 'none') throw friendly(t('notes.local.orch.botOff', { room: roomKind(snap?.room) || '' }));
-    this.roomAi.set(roomId, bot.ai);
+    // 봇이 꺼졌을 때 멈추는 것은 봇의 일(summary: 봇 호출·요약·다듬기)만이에요. 생각하는 일(question)·작업 공간 차례(chat)는 작업 공간 에이전트로 돌아요(G6).
+    if (!bot || (mode === 'summary' && bot.ai === 'none')) throw friendly(t('notes.local.orch.botOff', { room: roomKind(snap?.room) || '' }));
+    if (bot.ai && bot.ai !== 'none') this.roomAi.set(roomId, bot.ai);
+    else this.roomAi.delete(roomId);
+    // 에이전트 플랫폼(R2): 작업 공간 레코드 → 작업 공간 기본 플랫폼 → 봇 플랫폼. 셋 다 없으면 새 문구로 멈춰요.
+    const agent = mode === 'summary' ? null : this.agentAi(roomId);
+    if (mode !== 'summary' && !agent) {
+      // 봇 플랫폼이 이 앱이 모르는 값이면(새 서버의 새 플랫폼) 그 까닭을 먼저 알려요(다른 플랫폼으로 자료를 보내지 않음).
+      const odd = bot.ai && bot.ai !== 'none' ? this.notReadyWhy(roomId, bot.ai, { requireFolder: false }) : null;
+      if (odd) throw friendly(t('notes.local.orch.notReadyCheck', odd));
+      throw Object.assign(friendly(t('notes.local.orch.agentOff')), { code: 'no_agent' });
+    }
     // 내 대화(작업 공간, 3a): 작업 공간이 있는 방만 돌고, 세션·작업 폴더는 작업 공간 레코드에서 읽고 써요(chatLocal·chatSet, aiSession.mjs 세션 칸 위치).
     // 작업 공간은 저절로 만들지 않아요([작업 공간 열기]로만). 작업 공간 기능을 넘기지 않은 실행(this.workspaces 없음)은 예전처럼 방 상태예요.
     // 흐름 작업(work, 3a-2)도 담당자의 작업 공간 세션·작업 폴더에서 담당자가 고른 승인 방식으로 돌아요(세션 하나를 함께 씀).
@@ -3122,9 +3296,10 @@ export class Orchestrator extends EventEmitter {
       if (attachLive) return null;
       throw Object.assign(friendly(noWorkspaceText(this.roomDm(roomId))), { code: 'no_workspace' });
     }
-    // 작업 공간 차례(내 대화·흐름 작업·넘긴 요청·다시 하기)는 작업 공간 플랫폼으로 돌아요(4단계, 봇 플랫폼과 따로). 봇 호출·질문 조사·요약은 봇의 방 플랫폼.
+    // 작업 공간 차례(내 대화·흐름 작업·넘긴 요청·다시 하기)와 생각하는 일(기준 문서·할 일 제안·다시 검토·받은 질문 조사)은 작업 공간 에이전트의 플랫폼으로 돌아요
+    // (봇 플랫폼과 따로). 봇 호출·요약·다듬기(summary)만 봇의 방 플랫폼. 실행 방식(일회용 안전 실행·권한)은 모드가 정하고 플랫폼으로 바뀌지 않아요.
     // 아래에서 쓰는 me.ai 는 이 실행의 플랫폼이에요(세션 칸·도구·승인 방식 aiOptions[ai]·준비 확인·승인 카드 모두).
-    const me = wsRec ? { ...bot, ai: this.workspaceAi(roomId, bot.ai) } : bot;
+    const me = mode === 'summary' ? bot : { ...bot, ai: agent };
     const why = this.notReadyWhy(roomId, me.ai, { requireFolder: mode !== 'summary' });
     if (why) throw friendly(t('notes.local.orch.notReadyCheck', why));
     // 열거나 닫는 중(닫기 확인 창이 떠 있는 동안 포함)에는 차례를 시작하지 않고, 작업 폴더가 없어졌으면 실행 전에 알려요.
@@ -3259,8 +3434,9 @@ export class Orchestrator extends EventEmitter {
     const models = this.aiModels ? await Promise.resolve().then(() => this.aiModels(me.ai)).catch(() => null) : null;
     // 기준 문서 조사(mine)도 이 채널에서 고른 값(승인 방식 포함)을 씁니다.
     if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
-    // 할 일 제안(planning)도 이 채널에서 고른 모델·세부 설정을 쓰되, 승인 방식은 질문 조사처럼 전역값을 따릅니다(flowRunner.planOptions).
-    const chosenOptions = runAiOptions(me.ai, mode === 'chat' || mine ? scopedAiOptions(this.prefs(), me.ai, local.aiOptions?.[me.ai]) : planning ? this.flow.planOptions(roomId, me.ai) : storedAiOptions(this.prefs(), me.ai), models);
+    // 생각하는 일(question: 할 일 제안·기준 문서·다시 검토·받은 질문 조사)은 이 채널의 작업 공간 모델 칸(aiOptions)을 쓰되, 승인 방식은 전역값을 따릅니다(flowRunner.planOptions, R5).
+    // 봇의 일(summary)은 봇 전용 칸(botOptions → 전역값).
+    const chosenOptions = runAiOptions(me.ai, mode === 'chat' || mine ? scopedAiOptions(this.prefs(), me.ai, local.aiOptions?.[me.ai]) : mode === 'question' ? this.flow.planOptions(roomId, me.ai) : this.botOptions(roomId, me.ai), models);
     // [매번 묻기로 실행](흐름 작업의 남의 글 확인 카드, 3a-2): 이 차례만 그 플랫폼의 "매번 묻기"로 돌려요(flowGate.askTurnOptions). 저장한 값은 바꾸지 않아요.
     let askNow = mode === 'chat' && askTurn === true;
     let aiOptions = askNow ? askTurnOptions(me.ai, chosenOptions) : chosenOptions;
@@ -3598,6 +3774,8 @@ export class Orchestrator extends EventEmitter {
     const memberAccess = this.roomGuard(roomId);
     const currentAccess = () => memberAccess() && !signal?.aborted;
     if (!currentAccess()) return;
+    // 조사는 작업 공간 에이전트가 해요. 답은 봇이 받는 사람에게 맞춰 다시 써 봇 글(ai_draft)로 올리고, 봇이 꺼졌거나 다시 쓰지 못하면
+    // 내가 확인한 뒤 내 이름(질문의 답글)으로 올려요(relayToChannel, 서버는 봇 없는 봇 글을 받지 않음).
     const questionId = question.id;
     // 같은 것을 다시 물었을 때 답이 달라지지 않게, 이 방에서 내가 이미 한 답을 함께 넘깁니다.
     const recent = (await this.conn.api('GET', `/api/rooms/${roomId}`).catch(() => null))?.messages || [];
@@ -3631,6 +3809,7 @@ export class Orchestrator extends EventEmitter {
       '[조사한 곳] 본 파일·문서·도구를 쉼표로. 파일은 작업 폴더 기준 상대 경로와 줄 번호(예: src/order/handler.js:21)로 적고, 마크다운 링크와 절대 경로는 쓰지 않습니다.',
       '[메모] 나(담당자)만 볼 상세 내용: 근거가 된 코드 위치, 판단 이유, 남은 확인 사항',
       // hangul-ok-end
+      opinionOnly ? '' : deliverRule(DELIVER_FOR.answer),
     ];
     const unread = [...(attach?.failed || [])];
     if (attach) {
@@ -3689,7 +3868,9 @@ export class Orchestrator extends EventEmitter {
     }
     finish('done');
     if (!currentAccess()) return;
-    const parsed = parseAnswer(raw, { root: this.store.room(roomId).folder, refs });
+    // 답 끝의 전달 항목 목록(```deliver)은 떼어 두고(봇이 다시 쓴 답의 빠짐 검사용, relay.mjs) 나머지로 답을 읽어요.
+    const delivery = splitDelivery(raw);
+    const parsed = parseAnswer(delivery.body, { root: this.store.room(roomId).folder, refs });
     if (opinionOnly) {
       // A consult opinion: only in this Mac's own log, for the person to read before choosing. Nothing is posted, claimed or chosen.
       const entry = this.logs.appendLog(roomId, { type: 'consultOpinion', questionId, title: parsed.title || shortTitle(question.body), share: parsed.share || '', memo: parsed.memo || '', streamId });
@@ -3713,7 +3894,12 @@ export class Orchestrator extends EventEmitter {
 
     const linkReview = missingLinks.length ? t('notes.local.orch.missingLinks', { n: missingLinks.length }) : '';
     const materialReview = [secretReview, attachmentReview, linkReview, partialReview].filter(Boolean).join(' ');
-    if (this.reviewFirst(roomId) || parsed.needsReview || !draft.share || touched || materialReview) {
+    // 에이전트 → 봇 → 채널: 받은 사람에게 맞춰 봇이 다시 써요(빠짐은 앱이 검사). 비밀값처럼 보이거나 막은 시도가 있었으면 봇에게 보내지 않고 원문 확인 길.
+    // 봇이 꺼졌거나 다시 쓰지 못한 답은 내가 확인한 뒤 내 이름으로 올라가요(relayBy 'me').
+    const rel = await this.relayToChannel(roomId, { body: draft.share, items: parsed.sensitive || touched || secretReview ? null : delivery.items, kind: 'answer', snap: snap?.me ? snap : null, signal });
+    if (!currentAccess()) return;
+    Object.assign(draft, { share: rel.text, relayBy: rel.by, ...(relayOriginal(rel) ? { original: relayOriginal(rel) } : {}) });
+    if (this.reviewFirst(roomId) || parsed.needsReview || !draft.share || touched || materialReview || rel.needsReview) {
       let reason = !parsed.formatOk ? t('notes.local.orch.badFormat') : parsed.sensitive ? t('notes.local.orch.sensitive', { kind: parsed.sensitiveKind || '', hint: parsed.sensitiveHint || '' }) : touched;
       reason = [reason, materialReview].filter(Boolean).join(' ');
       try {
@@ -3755,7 +3941,7 @@ export class Orchestrator extends EventEmitter {
 
   // 판정 요청을 받은 내가 "다시 조사"를 시킵니다. 메모는 방에 올리지 않고 내 AI 에게만 줍니다.
   async redraft(roomId, requestId, questionId, note) {
-    const why = this.notReadyWhy(roomId, this.roomAi?.get(roomId)); // 다시 조사는 봇 플랫폼
+    const why = this.notReadyWhy(roomId, this.agentAi(roomId)); // 다시 조사도 작업 공간 에이전트의 플랫폼(R5)
     if (why) throw localError(t('notes.local.orch.notReadyCheck', why));
     if (this.redrafting.has(questionId) || this.questionRuns.has(questionId)) throw friendly(t('notes.local.orch.alreadyResearching'));
     if (this.logs.readLog(roomId).some(e => e.type === 'answer' && e.questionId === questionId && e.status === 'pending')) {
@@ -3857,8 +4043,20 @@ export class Orchestrator extends EventEmitter {
     const question = await this.checkAnswerQuestion(roomId, d);
     if (!current() || !stillAllowed()) throw friendly(t('notes.local.orch.answerAccountChanged'));
     try {
+      // 봇이 다시 쓰지 않은 답(relayBy 'me'): 내가 확인한 글을 내 이름으로 질문의 답글로 올려요(조사한 곳은 글 끝에 한 줄로).
+      if (d.relayBy === 'me') {
+        const text = activityForPost(d.share).text;
+        return await this.conn.api('POST', `/api/rooms/${roomId}/messages`, {
+          kind: 'chat', expectedQuestionRev: question.bodyRev, clientId: d.clientId || `answer-${d.questionId}-${d.id}`,
+          ...(question.meta?.needsDecision ? { questionBasis: question.body } : {}),
+          body: d.sources ? `${text}\n\n${t('notes.local.orch.answerSources', { sources: d.sources })}` : text,
+          ...(d.files?.length ? { files: d.files } : {}),
+          meta: { replyTo: d.questionId },
+        });
+      }
       return await this.conn.api('POST', `/api/rooms/${roomId}/messages`, {
         kind: 'ai_draft', asAi: true, parentId: d.questionId, expectedQuestionRev: question.bodyRev,
+        ...(d.relayBy === 'bot' && d.original ? { relay: { original: String(d.original) } } : {}),
         ...(onlyIfUnanswered ? { onlyIfUnanswered: true } : {}),
         ...(question.meta?.needsDecision ? { questionBasis: question.body } : {}),
         // 질문에 붙는 답에는 투표·사다리를 올릴 수 없습니다. 어느 경로(조사·검토 카드에서 고친 글·맡긴 일)로 와도 블록은 빼고 안내합니다.
@@ -3878,8 +4076,11 @@ export class Orchestrator extends EventEmitter {
   }
 
   postedDraft(draft, response) {
-    const message = response?.messages?.find(item => item.kind === 'ai_draft');
+    const mine = draft.relayBy === 'me';
+    const message = response?.messages?.find(item => item.kind === (mine ? 'chat' : 'ai_draft'));
     if (!message || message.deleted || message.locked) throw Object.assign(localError(t('notes.local.orch.shareUnknown')), {code:'post_unavailable'});
+    // 내 이름으로 올린 답은 조사한 곳이 글 끝 한 줄로 들어가 있어요(제목·조사한 곳 칸이 없음): 기록에는 내가 확인한 값을 그대로 둬요.
+    if (mine) return { ...draft, postedId: message.id, publishPending: false };
     return { ...draft, share: message.body, title: message.meta?.title || draft.title, sources: message.meta?.sources || '',
       postedId: message.id, publishPending: false };
   }
@@ -3892,7 +4093,7 @@ export class Orchestrator extends EventEmitter {
     const entry = this.logs.readLog(roomId).find(x => x.id === entryId);
     if (action === 'retry') {
       if (entry?.type !== 'answer' || entry.status !== 'stale') throw friendly(t('notes.local.orch.researchHandled'));
-      const why = this.notReadyWhy(roomId, this.roomAi?.get(roomId)); // 질문 조사는 봇 플랫폼
+      const why = this.notReadyWhy(roomId, this.agentAi(roomId)); // 질문 조사는 작업 공간 에이전트의 플랫폼(R5)
       if (why) throw friendly(t(`main.notReady.${why.code}`, why));
       if (this.questionRuns.has(entry.questionId)) throw friendly(t('notes.local.orch.researching'));
       const other = this.logs.readLog(roomId).some(e => e.type === 'answer' && e.questionId === entry.questionId && e.status === 'pending');
@@ -4599,13 +4800,27 @@ export class Orchestrator extends EventEmitter {
   // files: 공유 상자에서 고른 파일(이미 방에 올린 첨부 번호). 글과 함께 붙입니다.
   async share(roomId, text, { questionTo, needsDecision, files = [], clientId } = {}) {
     // 내 AI 답 공유(AI 메모·질문)에는 투표·사다리를 올릴 수 없습니다. 답에 붙은 블록은 빼고 안내합니다(투표는 내 AI 창의 초안 열기로 올림).
-    const body = activityForPost(String(text || '').trim()).text.trim();
+    const delivery = splitDelivery(activityForPost(String(text || '').trim()).text);
+    const body = delivery.body;
     if (!body) throw localError(t('notes.local.orch.shareEmpty'));
     const attach = { ...(files.length ? { files } : {}), ...(clientId ? { clientId } : {}) };
-    if (questionTo) {
-      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: true, targetUserId: questionTo, body, ...attach, meta: { needsDecision: !!needsDecision } });
+    // 에이전트 → 봇 → 채널: 내가 [공유]를 눌러 확인한 글이에요. 글에 전달 항목 목록이 있으면 봇이 받는 사람에게 맞춰 다시 써 봇 글로(원문은 접어 붙임),
+    // 봇이 꺼졌거나 다시 쓰지 못했으면 내가 확인한 그 글을 내 이름으로 올려요.
+    // 목록이 없으면(작업 공간 대화의 답은 보통 그래요) 다시 쓸 것이 없어요: 봇이 켜져 있으면 예전처럼 그 글을 봇 글로(사람이 이미 [공유]로 확인함), 꺼져 있으면 내 이름으로.
+    let rel;
+    if (Array.isArray(delivery.items) && delivery.items.length) rel = await this.relayToChannel(roomId, { body, items: delivery.items, kind: 'share' });
+    else {
+      let ai = null;
+      try { ai = (await this.conn.api('GET', `/api/rooms/${roomId}`))?.me?.ai || null; } catch { /* 모르면 내 이름으로 */ }
+      rel = { text: body, original: body, by: ai && ai !== 'none' ? 'bot' : 'me' };
     }
-    return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body, ...attach, meta: { shared: true } });
+    const byBot = rel.by === 'bot';
+    const relay = relayOriginal(rel) ? { relay: { original: relayOriginal(rel) } } : {};
+    if (questionTo) {
+      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: byBot, targetUserId: questionTo, body: rel.text, ...relay, ...attach, meta: { needsDecision: !!needsDecision } });
+    }
+    if (!byBot) return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body: rel.text, ...attach });
+    return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: rel.text, ...relay, ...attach, meta: { shared: true } });
   }
 
   // ---------- 옛 "작업 맡기기" 항목(기록 줄 type 'aitask', aiTask.mjs). 3b 에서 새로 맡기기(aiTask)·[다시 쓰기](aiTaskRewrite)·[보내기](aiTaskSend)와

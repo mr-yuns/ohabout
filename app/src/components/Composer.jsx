@@ -19,7 +19,7 @@ import { hasMentionAll } from '../lib/mentions.js';
 import { mentionAt, mentionCandidates, mentionNamesOf, resolveMentions } from '../lib/mentionPick.js';
 import { AttachChips, DropHint, useAttach } from './Attach.jsx';
 import { REWRITE_STYLES, canRewrite, rewriteDropReason, rewriteSourceMatches, rewriteStyle } from '../lib/rewrite.js';
-import { aiOffHint, aiManualHint, answerMode, answersDirectly, decisionHelp, groupAnswerHint } from '../lib/askHint.js';
+import { aiOffHint, aiManualHint, answerMode, answersDirectly, decisionHelp, groupAnswerHint, researchHint } from '../lib/askHint.js';
 import { draftAfterSend, dropRecovered, restoreUnsent, swapRecovered, withSeq, withoutSeq } from '../lib/unsent.js';
 import { sentenceLines } from '../lib/lines.js';
 import { toWire } from '../lib/listInput.js';
@@ -825,14 +825,14 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   // 질문을 보내면 무슨 일이 일어나는지(상대 AI 상태에 맞게): 담당자 고르기 단추의 말풍선으로 둡니다.
   const askHint = !asking || !targetMember ? ''
     : many ? groupAnswerHint(targetMembers)
-    : targetMember.ai === 'none' ? t('composer.hint.rests', { who })
-    : answersDirectly(targetMember) ? t('composer.hint.direct', { who })
+    // 직접 답하는지는 작업 공간 에이전트 참여로(answersDirectly), 봇까지 쉬고 있으면 그 까닭을 덧붙여요.
+    : answersDirectly(targetMember) ? t(targetMember.ai === 'none' ? 'composer.hint.rests' : 'composer.hint.direct', { who })
     : targetMember.aiStatus === 'offline' ? aiOffHint(who, targetMember.aiWhy)
     : !['online', 'busy'].includes(targetMember.aiStatus) ? t('composer.hint.unknown', { who })
     : targetMember.aiWhy === 'manual' ? aiManualHint(who)
-    : t('composer.hint.bot', { who });
+    : researchHint(targetMember);
   // 상대 앱이 꺼졌거나 폴더·AI 가 준비되지 않은 경고는 입력칸 아래에 늘 보이게 둡니다.
-  const askWarn = !asking || !targetMember || many || targetMember.ai === 'none' || answersDirectly(targetMember) || targetMember.aiStatus !== 'offline' ? '' : askHint;
+  const askWarn = !asking || !targetMember || many || answersDirectly(targetMember) || targetMember.aiStatus !== 'offline' ? '' : askHint;
 
   // @멘션·/명령 목록: 입력칸이 목록을 여는 콤보 상자라고 화면 읽기 프로그램에 알리고, 지금 고른 후보를 가리킵니다.
   const listId = useId();

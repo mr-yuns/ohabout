@@ -179,7 +179,7 @@ test('저장 오류 안내: local 표시가 있는 글은 그대로, 시스템 �
 });
 
 test('취소·표시 판별은 코드와 표시를 먼저 보고, 한국어 글은 옛 입력용으로만 남는다', () => {
-  for (const f of ['src/components/FlowBrief.jsx', 'src/components/AiSetup.jsx', 'src/components/ServiceBotGoogle.jsx']) {
+  for (const f of ['src/components/FlowBrief.jsx', 'src/components/FolderPick.jsx', 'src/components/ServiceBotGoogle.jsx']) {
     const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     assert.match(src, /e\?\.code !== 'cancelled' && !\//, f);
   }

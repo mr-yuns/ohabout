@@ -6,13 +6,15 @@ import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 /**
  * 이 방의 내 역할과 AI를 저장합니다(방 서버의 join 과 같은 요청). 방 서버가 이 요청으로 "이 방의 AI를 정했음"을 내 구성원 줄에 올려,
  * 다른 Mac 이나 다시 설치한 앱에서도 일부러 "안 씀"으로 둔 방을 기본 AI로 다시 맞추지 않습니다. 이 Mac 에도 같은 표시를 남깁니다(그 값을 주지 않는 옛 서버용).
- * @param {object} room window.room @param {number} roomId @param {{ role?: string, ai?: string }} mine @param {{ chosen?: boolean, onlyIfUnchosen?: boolean }} [opts]
+ * @param {object} room window.room(agentOn 이 있으면 agent 칸도 보냄) @param {number} roomId @param {{ role?: string, ai?: string }} mine @param {{ chosen?: boolean, onlyIfUnchosen?: boolean }} [opts]
  */
 // pinned: true 면 지금과 같은 플랫폼이어도 이 대화에 고정해요(직접 고른 플랫폼은 늘 고정). false 면 고정을 풀어 봇 기본 플랫폼을 따르게 해요(쉬던 대화에서 기본 따르기).
 // 주지 않으면 서버 규칙대로(다른 플랫폼이면 고정).
 export async function saveMine(room, roomId, { role = '', ai = 'none', pinned } = {}, { chosen = true, onlyIfUnchosen = false } = {}) {
   // chosen: false 는 기본 AI를 아직 고르지 않은 채 들어가는 경우(고른 뒤 방을 열 때 맞추게, 서버에도 이 Mac 에도 표시를 남기지 않음)
-  await room.api('POST', `/api/rooms/${roomId}/join`, { role: String(role || '').trim(), ai: isChatPlatform(ai) ? ai : 'none', ...(typeof pinned === 'boolean' ? { pinned } : {}), ...(chosen ? {} : { chosen: false }), ...(onlyIfUnchosen ? { onlyIfUnchosen: true } : {}) });
+  // agent: 흐름에 작업 공간 에이전트로 참여하는지('on'|'off'). 이 Mac 이 알 때만 같이 보내요(main 의 room:agentOn, 모르면 서버가 옛 규칙으로 읽음).
+  const agent = await Promise.resolve(room.agentOn?.(roomId, isChatPlatform(ai) ? ai : 'none')).catch(() => null);
+  await room.api('POST', `/api/rooms/${roomId}/join`, { role: String(role || '').trim(), ai: isChatPlatform(ai) ? ai : 'none', ...(agent === 'on' || agent === 'off' ? { agent } : {}), ...(typeof pinned === 'boolean' ? { pinned } : {}), ...(chosen ? {} : { chosen: false }), ...(onlyIfUnchosen ? { onlyIfUnchosen: true } : {}) });
   if (chosen) await Promise.resolve(room.markAiChosen?.(roomId)).catch(() => {});
 }
 

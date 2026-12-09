@@ -88,10 +88,20 @@ test('open: answer notes check author and rev; snapshot and event are opened', a
   assert.equal(content.openDirectionAnswer(a, 7).note, 'fix scope');
   assert.equal(content.openDirectionAnswer({ ...a, userId: 2 }, 7).noteLocked, 'failed');
   assert.equal(content.openDirectionAnswer({ ...a, rev: 3 }, 7).noteLocked, 'failed');
-  const ev = content.openEvent({ type: 'event', event: 'direction.changed', data: { room: { id: 7, direction: '', directionRev: 0 }, answers: [a] } });
+  const ev = content.openEvent({ type: 'event', event: 'direction.updated', data: { room: { id: 7, direction: '', directionRev: 0 }, answers: [a] } });
   assert.equal(ev.data.room.direction, null);
   assert.equal(ev.data.answers[0].note, 'fix scope');
   assert.equal(ev.data.answers[0].noteKey, undefined);
+});
+
+test('open: the old direction.changed event (whole room) is still opened', async () => {
+  const vault = vaultWith(7);
+  const content = new Content({ vault, api: async () => ({}) });
+  const sent = await content.seal('POST', '/api/rooms/7/direction/answers', { rev: 2, rows: { a: 'change' }, note: 'fix scope' });
+  const a = { userId: 1, rev: 2, rows: { a: 'change' }, note: sent.note, noteKey: sent.noteKey };
+  const ev = content.openEvent({ type: 'event', event: 'direction.changed', data: { room: { id: 7, title: 'room', direction: '', directionRev: 0 }, answers: [a] } });
+  assert.equal(ev.data.room.direction, null);
+  assert.equal(ev.data.answers[0].note, 'fix scope');
 });
 
 test('open: PUT and answers responses open answers[].note like the event', async () => {
@@ -132,6 +142,16 @@ test('rowNeed: responders plus decider role holders or user id', () => {
   assert.deepEqual(rowNeed({ stageId: 'a', decider: { role: '기획' } }, stages[0], members), [1]);
   assert.deepEqual(rowNeed(row, stages[0], members), [1, 2]);
   assert.deepEqual(rowNeed({ stageId: 'a', decider: { userId: 2 } }, stages[0], members), [1, 2]);
+});
+
+test('rowNeed: a stage nobody is assigned to names only its decider, not every member', () => {
+  const open = { id: 'o', label: 'Open', roles: [] };
+  const three = [...members, { userId: 3, role: '디자인' }];
+  assert.deepEqual(rowNeed({ stageId: 'o', decider: { userId: 1 } }, open, three), [1]);
+  assert.deepEqual(rowNeed({ stageId: 'o', decider: { role: '디자인' } }, open, three), [3]);
+  assert.deepEqual(rowNeed({ stageId: 'o', decider: { role: '' } }, open, three), []);
+  // a role nobody holds also leaves the stage unassigned
+  assert.deepEqual(rowNeed({ stageId: 'o', decider: { userId: 2 } }, { id: 'o', label: 'Open', roles: ['법무'] }, three), [2]);
 });
 
 test('status: agreed only when every named person agreed after since; time never agrees', () => {
@@ -200,11 +220,21 @@ test('agreedShape has exactly {stage,produce,deciderRole,done}', () => {
   assert.ok(!JSON.stringify(shape).includes('quoted'));
 });
 
-test('roomCache: direction.changed merges room fields and answers', () => {
-  const s = { room: { id: 1, title: 'room', directionRev: 0 }, messages: [], directionAnswers: [ans(1, 1, { a: 'agree' })] };
-  const next = applyRoomEvent(s, 'direction.changed', { room: { id: 1, directionRev: 2, direction: { rev: 2, rows: [] } }, answers: [ans(2, 2, { a: 'agree' })] });
-  assert.equal(next.room.title, undefined); // replaced, not merged: stale lock flags cannot stick
+test('roomCache: direction.updated merges room fields and answers', () => {
+  const s = { room: { id: 1, title: 'room', directionRev: 0, directionLocked: 'wait' }, messages: [], directionAnswers: [ans(1, 1, { a: 'agree' })] };
+  const next = applyRoomEvent(s, 'direction.updated', { room: { id: 1, directionRev: 2, direction: { rev: 2, rows: [] } }, answers: [ans(2, 2, { a: 'agree' })] });
+  assert.equal(next.room.title, 'room'); // the event carries only the direction fields: merged into the room already held
+  assert.equal(next.room.directionLocked, undefined); // a stale lock flag cannot stick
   assert.equal(next.room.directionRev, 2);
+  assert.deepEqual(next.directionAnswers, [ans(2, 2, { a: 'agree' })]);
+  assert.equal(applyRoomEvent(s, 'direction.updated', null), s);
+});
+
+test('roomCache: the old direction.changed replaces the room and answers', () => {
+  const s = { room: { id: 1, title: 'room', directionRev: 0, directionLocked: 'wait' }, messages: [], directionAnswers: [ans(1, 1, { a: 'agree' })] };
+  const room = { id: 1, title: 'new title', directionRev: 2, direction: { rev: 2, rows: [] } };
+  const next = applyRoomEvent(s, 'direction.changed', { room, answers: [ans(2, 2, { a: 'agree' })] });
+  assert.deepEqual(next.room, room);
   assert.deepEqual(next.directionAnswers, [ans(2, 2, { a: 'agree' })]);
   assert.equal(applyRoomEvent(s, 'direction.changed', null), s);
 });

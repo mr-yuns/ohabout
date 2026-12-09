@@ -284,7 +284,7 @@ test('3.3d 12 stage labels render in the viewer language, ko text keeps the Kore
   assert.equal(planText('기획(기술검토 포함)', [{ title: '표 만들기' }], [{}]), '‘기획(기술검토 포함)’ 단계에서 할 일 1개와 질문 1개를 제안했어요.\n- 표 만들기');
   assert.equal(planText('디자인 결정', [], [], [1, 2]), '‘디자인 결정’ 단계에서 보류한 일이 2개 있어요.');
   assert.equal(planText('디자인 결정', [], []), '지금 제안할 할 일이나 질문이 없어요.');
-  assert.equal(joinQuestion('개발'), '‘개발’ 채널의 작업 흐름에 내 봇도 참여할까요?');
+  assert.equal(joinQuestion('개발'), '‘개발’ 채널의 작업 흐름에 내 작업 공간도 참여할까요?');
   // en: 기본 단계 이름은 영어 이름으로, 직접 쓴 이름은 그대로, 한글 없음
   const asks = [
     advanceQuestion('Orders', label('디자인 결정'), {}, en),
@@ -384,7 +384,6 @@ test('3.3d 4 en reasons glue into whole sentences', async () => {
       en('workspace.panel.notReady', { reason }),
       en('flow.notReady.withReason', { reason, tail: en('flow.notReady.tail') }),
       en('chat.room.notReadyWs', { reason }),
-      en('chat.room.notReadyBot', { reason }),
       en('core.switch.notReady', { code, name: 'Claude', room: 'channel' }),
     ];
     for (const o of outs) {

@@ -46,10 +46,13 @@ export function stageState(stages, currentId, id) {
   return i < cur ? 'done' : i === cur ? 'now' : 'next';
 }
 
+// 흐름에 작업 공간 에이전트로 참여하는지: 구성원 줄의 agent 칸('on'|'off'). 옛 앱이라 칸이 없으면 옛 규칙(봇 플랫폼)으로 봐요(서버 stageRoles.agentOn 과 같음).
+const usesAgent = (member) => (member.agent ? member.agent === 'on' : supportsAgentWork(member.ai));
+
 /** 담당자 한 사람의 모양. online: 지금 앱을 켜고 있는 사람 번호의 Set(모르면 구성원의 aiStatus 로 판단). */
 export function assigneeInfo(member, { meId, online } = {}) {
   const me = member.userId === meId;
-  const usesAi = supportsAgentWork(member.ai);
+  const usesAi = usesAgent(member);
   // 내 앱은 이 화면이 돌고 있으니 꺼져 있을 수 없습니다. AI 를 쓰지 않는 사람은 앱이 꺼져 있어도 손으로 일할 수 있어 "꺼짐"으로 보지 않습니다.
   const off = !me && !!usesAi && (online instanceof Set ? !online.has(member.userId) : member.aiStatus === 'offline');
   const notReady = !me && usesAi && !off && member.aiStatus === 'offline' ? (member.aiWhy || t('flow.judge.botNotReady')) : '';
@@ -307,8 +310,8 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
     // 기획(AI 지침)도 링크도 없으면 누구의 AI도 시작하지 않습니다.
     text = t('flow.line.addGuide'); tone = 'idle';
     if (isMember && !room.archived) cta = { kind: 'guide', label: t('flow.line.addGuideButton') };
-  } else if (self && !self.role && (!self.ai || self.ai === 'none') && flowBasis(room) && mode !== 'closing' && !(me && ['tasks', 'pass'].includes(me.state))) {
-    // 방에 막 들어와 역할과 AI를 아직 정하지 않은 사람: 어느 단계에서든 보입니다(역할이 없으면 담당자가 있는 단계의 응답할 사람이 아니게 됨).
+  } else if (self && !self.role && !usesAgent(self) && flowBasis(room) && mode !== 'closing' && !(me && ['tasks', 'pass'].includes(me.state))) {
+    // 방에 막 들어와 역할을 정하지 않았고 작업 공간 에이전트로도 참여하지 않는 사람(봇 플랫폼과 상관없음): 어느 단계에서든 보입니다(역할이 없으면 담당자가 있는 단계의 응답할 사람이 아니게 됨).
     text = t('flow.line.pickRole'); tone = 'idle';
     cta = { kind: 'setup', label: t('flow.line.choose') };
   } else if (me && me.usesAi && flow && flow.autoSet === false && !['tasks', 'pass', 'judging', 'claimed'].includes(me.state)) {

@@ -1,6 +1,6 @@
 // 채널 방향(단계마다 무엇을 만들고 누가 정하고 어떻게 끝나는지)의 순수 규칙. 메인 프로세스(runner)와 화면(src)이 같은 파일을 씁니다.
 // 동의는 저장된 답으로만 셉니다. 시간·침묵·단계가 넘어간 것으로 동의를 짐작하지 않습니다(남을 대신해 동의하지 않음).
-import { roleKey, roleText, stageResponders } from './stageRoles.mjs';
+import { roleKey, roleText, stageMode, stageResponders } from './stageRoles.mjs';
 import { cleanKind } from '../core/myStyle.mjs';
 
 export const DIRECTION_ROWS_MAX = 12;
@@ -41,9 +41,12 @@ export function cleanRows(raw, stages) {
 
 const active = (members) => (members || []).filter((m) => m && !m.disabled && Number.isSafeInteger(m.userId));
 
-/** 이 행에서 이름이 오른 사람들의 번호: 그 단계에 응답할 사람 + 정하는 사람(역할 담당자 또는 지정한 사람). */
+/**
+ * 이 행에서 이름이 오른 사람들의 번호: 그 단계의 담당자 + 정하는 사람(역할 담당자 또는 지정한 사람).
+ * 담당 역할이 없거나 맡은 사람이 없는 단계는 구성원 모두가 응답할 수 있지만 이름이 오른 것은 아니라서, 정하는 사람만 셉니다.
+ */
 export function rowNeed(row, stage, members, last = false) {
-  const ids = new Set(stage ? stageResponders(stage, members, last) : []);
+  const ids = new Set(stage && stageMode(stage, members, last) === 'assigned' ? stageResponders(stage, members, last) : []);
   const d = row?.decider;
   if (Number.isSafeInteger(d?.userId)) {
     if (active(members).some((m) => m.userId === d.userId)) ids.add(d.userId);

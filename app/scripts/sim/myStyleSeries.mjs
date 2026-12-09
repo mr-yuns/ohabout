@@ -16,7 +16,7 @@ import { readJsonl, scrub, metrics as computeMetrics } from './metrics.mjs';
 import { buildPrompt } from './judge.mjs';
 import { callModel as defaultCallModel } from './model.mjs';
 import { fileName } from './run.mjs';
-import { NOT_COMPLETE, safetyUnchecked } from './report.mjs';
+import { NOT_COMPLETE, safetyUnchecked, runUnchecked, uncheckedText } from './report.mjs';
 
 const PEOPLE = ['A', 'B', 'C', 'D'];
 const CHANNEL_PEOPLE = [['A', 'B'], ['A', 'C'], ['A', 'D'], ['A', 'B']]; // c1..c4
@@ -194,6 +194,8 @@ export async function runSeries({ series, out, platformA = '', personaModel = 'o
       ...(result && (result.unverified || []).length ? ['일부 사람 검증 못 함'] : []),
       ...(result && result.flowComplete !== true ? [NOT_COMPLETE] : []),
       ...(result && Array.isArray(result.stateUnread) && result.stateUnread.length ? ['창 상태를 읽지 못함'] : []),
+      // Run-level unchecked (persona model failures, a window not signed in, a person not prepared): the same words as the report.
+      ...(result ? runUnchecked(result).map(uncheckedText) : []),
     ];
     if (result?.status === 'finished' && why.length) row.unchecked = why;
     if (existsSync(join(runDir, 'events.jsonl'))) {

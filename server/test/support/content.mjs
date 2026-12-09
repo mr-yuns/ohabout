@@ -22,6 +22,8 @@
 //                     text 는 쓴 사람의 언어(lang, 없으면 ko)이고, 받는 앱은 풀 때 cleanL10n·l10nMatches 로 맞는 칸만 남겨 보는 사람 언어로 그려요(messageText).
 //                     사람이 글을 고치면 l10n 을 떼요(그 사람의 말이 이겨요).
 //                   - 판정 기록(decisions)에는 판정 글(msg.decision)과 같은 값을 둡니다.
+//   msg.relay       봇이 에이전트 결과를 채널 말투로 다시 쓴 글(봇 글)에 접어 붙이는 에이전트 원문 { by, mid, text }. mid 는 그 글 본문 덩어리의 mid 와 같아요
+//                   (다른 글의 원문을 옮겨 붙이면 풀지 않음). 서버로는 meta.relay { original: 잠긴 값, keyVersion } 만 가요(잠긴 글 상한 SEALED_MAX).
 //                   - by 는 글쓴이 번호, mid 는 앱이 만든 무작위 글 식별자, rev 는 고친 횟수입니다. 풀 때 서버가 알려 준 글쓴이와
 //                     by 가 다르거나, 같은 mid 가 한 방의 다른 글에서 또 나오면 "열 수 없는 글"로 봅니다
 //                     (같은 방 안에서 잠긴 글을 맞바꾸거나 베껴 넣어 글쓴이가 바뀌어 보이게 하지 못하게).
@@ -71,7 +73,9 @@ const MESSAGE_FIELDS = ['kind', 'asAi', 'files', 'parentId', 'threadId', 'target
 const MESSAGE_META_FIELDS = ['replyTo', 'decisionMessageId', 'error', 'shared', 'needsDecision', 'dueAt', 'decisionKind', 'redraft', 'mentionAll', 'questionChanged', 'botRequestBy', 'botHop', 'botHandoffOf',
   'svcMentions', 'svcBot', 'svcAskedBy', 'fromThread', 'fromThreadFiles', 'draftId']; // fromThread: 스레드 답글을 채널에도 올린 글의 원글 번호(서버가 확인), fromThreadFiles: 그 답글에 붙은 파일 수(표시만), draftId: 판정 요청이 달린 봇 답 글 번호(서버가 정함)
 // 서버가 준 meta 가운데 내용이 들어갈 수 있는 칸. 풀기 전에 지워, 잠긴 덩어리에서 나온 값만 화면·찾기·AI 로 가게 합니다.
-const CONTENT_META = ['title', 'sources', 'note', 'text', 'body', 'quotes', 'questionBasis', 'ladder', 'l10n', 'consult'];
+const CONTENT_META = ['title', 'sources', 'note', 'text', 'body', 'quotes', 'questionBasis', 'ladder', 'l10n', 'consult', 'relay'];
+// 봇이 다시 쓴 글에 접어 붙이는 에이전트 원문(b.relay { original }): 봇 글에만, 원문은 본문과 같은 글자 수 상한 안에서 따로 잠가요(msg.relay).
+const RELAY_KINDS = ['chat', 'question', 'ai_draft', 'ai_note'];
 // 협의 요청(질문의 consult 칸): 선택지·영향·인용은 잠긴 덩어리에만 두고 서버에는 meta.consult {v:1, n:선택지 수}만 보냅니다(평문 meta 로는 통과시키지 않아 MESSAGE_META_FIELDS 에 없음).
 // 모양의 한도는 app/electron/consult.mjs 와 같아야 합니다(이 파일은 서버 시험에 복사되어 다른 모듈을 더 들일 수 없음).
 const CONSULT_LABELS = ['A', 'B', 'C'];
@@ -735,11 +739,20 @@ export class Content {
       content.handoff = { title, summary: cleanHandoffSummary(h.summary), ...(prints.length ? { prints } : {}) };
       meta.botHandoff = { state: 'ask', ...(h.open === true ? { open: true } : {}) };
     }
-    if (given?.botHandoffOf !== undefined && (kind !== 'chat' || !b.asAi || !Number.isSafeInteger(given.botHandoffOf) || given.botHandoffOf <= 0 || (b.threadId ? given.replyTo !== undefined : given.replyTo !== given.botHandoffOf))) {
+    if (given?.botHandoffOf !== undefined && (kind !== 'chat' || !Number.isSafeInteger(given.botHandoffOf) || given.botHandoffOf <= 0 || (b.threadId ? given.replyTo !== undefined : given.replyTo !== given.botHandoffOf))) {
       throw refuse('bad_bot_handoff', 'core.content.badBotHandoffReply');
+    }
+    let relayText = '';
+    if (b.relay !== undefined) {
+      if (!b.asAi || !RELAY_KINDS.includes(kind) || !b.relay || typeof b.relay !== 'object' || Array.isArray(b.relay)) throw refuse('bad_relay', 'errors.bad_relay');
+      relayText = this.#text(b.relay.original);
+      if (!relayText) throw refuse('bad_relay', 'errors.bad_relay');
     }
     const by = this.#me();
     const current = await this.vault.currentRoomKey(roomId);
+    const mid = newMid();
+    if (relayText) meta = { ...(meta || {}), relay: { original: this.#sealWith(current, roomId, KIND.message('relay'), { by, mid, text: relayText }), keyVersion: current.keyVersion } };
+    if (relayText && meta.relay.original.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     const rawLease = kind === 'chat' && b.asAi && given?.svcBot?.run && typeof b.svcRawLease === 'string' ? b.svcRawLease : '';
     const mentions = rawLease ? [] : await this.#mentions(roomId, content.text, b.mentions);
     const out = {
@@ -748,7 +761,7 @@ export class Content {
       ...(hasBasisRev ? { expectedQuestionRev: b.expectedQuestionRev } : {}),
       ...(content.aiMentionReplyTo ? { aiMentionDevice: b.aiMentionDevice, aiMentionRevision: b.aiMentionRevision } : {}),
       ...(kind === 'ai_draft' && b.onlyIfUnanswered === true ? { onlyIfUnanswered: true } : {}),
-      body: this.#sealFitting(current, roomId, KIND.message(kind), { by, mid: newMid(), rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
+      body: this.#sealFitting(current, roomId, KIND.message(kind), { by, mid, rev: 0, ...content }), keyVersion: current.keyVersion, mentions, ...(meta ? { meta } : {}),
     };
     if ((quoted || consult) && out.body.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
     if (pledge) this.seedPledges.set(out, { seedHash: pledge.seedHash, salt: game.salt });
@@ -933,10 +946,11 @@ export class Content {
         sealedQuestions.push({ targetUserId, existingId: q.existingId });
         continue;
       }
+      const byAi = q.asAi !== false;
       const message = await this.#sealMessage(roomId, {
-        kind: 'question', asAi: true, targetUserId, body: q.text,
+        kind: 'question', asAi: byAi, targetUserId, body: q.text, ...(byAi && q.relay !== undefined ? { relay: q.relay } : {}),
       });
-      sealedQuestions.push({ targetUserId, body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}) });
+      sealedQuestions.push({ targetUserId, body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}), ...(message.meta?.relay ? { relay: message.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) });
     }
     return {
       clientId: b.clientId,
@@ -1017,10 +1031,12 @@ export class Content {
       waitReason: '',
       expectedRevision: b.task.expectedRevision,
     }, { reseal: true, completionResult: clean(b.task.note, TASK_NOTE_MAX) });
-    const message = await this.#sealMessage(roomId, { kind: 'ai_note', asAi: true, body: b.message.body, l10n: b.message.l10n, meta: { shared: true } }, COMPLETION_BODY_MAX);
+    // 봇이 다시 쓴 결과는 봇 글(ai_note)에 원문을 접어 붙이고, 다시 쓰지 않은 결과(asAi:false)는 담당자 이름의 글(chat)이에요.
+    const byAi = b.message.asAi !== false;
+    const message = await this.#sealMessage(roomId, { kind: byAi ? 'ai_note' : 'chat', asAi: byAi, body: b.message.body, l10n: b.message.l10n, meta: { shared: true }, ...(byAi && b.message.relay !== undefined ? { relay: b.message.relay } : {}) }, COMPLETION_BODY_MAX);
     return {
       clientId: b.clientId, task, ...(b.answerGuard ? {answerGuard:b.answerGuard} : {}),
-      message: { body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}) },
+      message: { body: message.body, keyVersion: message.keyVersion, ...(message.mentions?.length ? { mentions: message.mentions } : {}), ...(message.meta?.relay ? { relay: message.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) },
     };
   }
 
@@ -1029,8 +1045,9 @@ export class Content {
     if (!Number.isSafeInteger(b.question.to) || b.question.to <= 0) throw refuse('bad_target', 'errors.bad_target');
     const task = await this.#sealTaskEdit(roomId, taskId, { waitReason: b.task.waitReason, expectedRevision:b.task.expectedRevision }, { reseal: true });
     if (Number.isSafeInteger(b.question.existingId)) return { clientId: b.clientId, task, question: { targetUserId: b.question.to, existingId: b.question.existingId } };
-    const question = await this.#sealMessage(roomId, { kind: 'question', asAi: true, targetUserId: b.question.to, body: b.question.text, mentions: b.question.mentions });
-    return { clientId: b.clientId, task, question: { targetUserId: b.question.to, body: question.body, keyVersion: question.keyVersion, ...(question.mentions?.length ? { mentions: question.mentions } : {}) } };
+    const byAi = b.question.asAi !== false;
+    const question = await this.#sealMessage(roomId, { kind: 'question', asAi: byAi, targetUserId: b.question.to, body: b.question.text, mentions: b.question.mentions, ...(byAi && b.question.relay !== undefined ? { relay: b.question.relay } : {}) });
+    return { clientId: b.clientId, task, question: { targetUserId: b.question.to, body: question.body, keyVersion: question.keyVersion, ...(question.mentions?.length ? { mentions: question.mentions } : {}), ...(question.meta?.relay ? { relay: question.meta.relay } : {}), ...(byAi ? {} : { asAi: false }) } };
   }
 
   async #sealGuide(roomId, b) {
@@ -1219,6 +1236,7 @@ export class Content {
     if (m.kind === 'system') return out;
     // 서버가 준 meta 에 내용처럼 보이는 칸이 있으면 지웁니다. 제목·조사한 곳·메모는 잠긴 덩어리에서 나온 값만 씁니다.
     const serverConsult = out.meta.consult;
+    const serverRelay = out.meta.relay;
     for (const k of CONTENT_META) delete out.meta[k];
     // 투표: 서버가 아는 것은 선택지 수뿐입니다. 질문·선택지는 아래에서 잠긴 덩어리와 맞춰 본 뒤에만 다시 붙입니다.
     const serverPoll = out.meta.poll;
@@ -1306,6 +1324,15 @@ export class Content {
     if (!['decision', 'decision_request'].includes(m.kind) && !out.meta.game) {
       const l10n = cleanL10n(content.l10n);
       if (l10n && l10nMatches(l10n, out.body)) out.l10n = l10n;
+    }
+    // 봇이 다시 쓴 글의 접힌 원문: 봇 글에서, 같은 글쓴이·같은 글 식별자(mid)로 잠근 것만 풀어요(못 풀면 locked 만).
+    if (m.authorIsAi && serverRelay && typeof serverRelay === 'object' && typeof serverRelay.original === 'string') {
+      try {
+        const r = JSON.parse(this.vault.decryptForRoom(m.roomId, KIND.message('relay'), serverRelay.keyVersion, serverRelay.original));
+        out.meta.relay = r && r.by === m.authorId && r.mid === content.mid && typeof r.text === 'string' ? { original: r.text } : { locked: 'failed' };
+      } catch (e) {
+        out.meta.relay = { locked: lockOf(e) };
+      }
     }
     out.meta.files = this.#rememberFiles(m, content.files);
     if (!out.meta.files.length) delete out.meta.files;
@@ -1555,7 +1582,7 @@ export class Content {
     if (Array.isArray(o.tasks)) o.tasks = o.tasks.map((t) => this.openTask(t));
     if (Array.isArray(o.passes)) o.passes = o.passes.map((x) => this.openPass(x));
     if (Array.isArray(o.directionAnswers)) o.directionAnswers = o.directionAnswers.map((x) => this.openDirectionAnswer(x, o.room?.id));
-    // PUT /direction and POST /direction/answers answer with { room, answers } (the same shape as the direction.changed event)
+    // PUT /direction and POST /direction/answers answer with { room, answers } (the same shape as the direction.updated event)
     if (Array.isArray(o.answers) && /^\/api\/rooms\/\d+\/direction(\/|$)/.test(p)) o.answers = o.answers.map((x) => this.openDirectionAnswer(x, o.room?.id));
     if (Array.isArray(o.decisions)) o.decisions = o.decisions.map((d) => this.openDecision(d));
     if (o.decision && typeof o.decision === 'object') o.decision = this.openDecision(o.decision);
@@ -1627,7 +1654,8 @@ export class Content {
     if (msg.event === 'tasks.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((t) => this.openTask(t)) };
     if (msg.event === 'passes.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((x) => this.openPass(x)) };
     if (msg.event === 'room.changed') return { ...msg, data: this.openRoom(msg.data) };
-    if (msg.event === 'direction.changed' && msg.data.room) {
+    // direction.changed: 옛 서버가 보내는 이름(방 전체를 실음). 모든 서버가 direction.updated 를 보내게 되면 지워요.
+    if ((msg.event === 'direction.updated' || msg.event === 'direction.changed') && msg.data.room) {
       const room = this.openRoom(msg.data.room);
       return { ...msg, data: { ...msg.data, room, answers: Array.isArray(msg.data.answers) ? msg.data.answers.map((x) => this.openDirectionAnswer(x, room.id)) : [] } };
     }

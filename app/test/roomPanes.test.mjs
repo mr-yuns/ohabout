@@ -67,6 +67,8 @@ test('App: 칸마다 옆 칸(포커스 칸은 그 칸 안, 미리보기 칸은 �
   // 2026-11 칸 하나·탭 둘: 미리보기 칸도 보조 패널을 내 AI 칸 자리 하나로 계산해요.
   assert.match(app, /const lay = computeLayout\(\{ width, sidebar: 0, ai: true, aiWidth, squeeze: !paneRule \}\);\n(?:[^\n]*\n){1,2}\s*if \(lay\.aiMode !== 'dock'\) return null;/);
   assert.match(app, /<PreviewAiPanel roomId=\{id\} initialLocal=\{entry\.local\}/);
+  // 미리보기 칸의 대화 정보도 그 칸의 준비 상태(캐시의 local)로 작업 공간 플랫폼을 봐요(봇 플랫폼으로 떨어지지 않게)
+  assert.match(app, /<InfoPanel snap=\{s\} user=\{user\} prefs=\{prefs\} local=\{local\?\.roomId === s\.room\.id \? local : entry\?\.local \|\| null\}/);
   // 미리보기 칸에는 스레드가 없어 보조 패널이 겹쳐 뜨지 않아요. 겹친 칸을 닫던 leaveInfo 는 쓸 일이 없어 없앴어요.
   assert.match(app, /onJump=\{\(mid\) => openRoom\(id, mid\)\}/);
   assert.match(app, /onOpenThread=\{\(rootId\) => openRoom\(id, undefined, rootId\)\}/);

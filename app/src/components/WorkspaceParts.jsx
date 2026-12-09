@@ -1,7 +1,9 @@
 // 작업 공간 패널의 작업 공간 부분: 작업 공간 정보 읽기, 머리줄(폴더·브랜치·플랫폼·크기),
-// 작업 공간이 없을 때의 [작업 공간 열기]·[작업 공간 열기로 이어 가기] 줄. 폰(mobile/src/ui/WorkspaceScreen.jsx)과 같은 문구·순서예요.
+// 작업 공간이 없을 때의 [작업 공간 열기]·[작업 공간 열기로 이어 가기] 줄, ⋯ 메뉴의 추가 폴더 창. 폰(mobile/src/ui/WorkspaceScreen.jsx)과 같은 문구·순서예요.
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Icon, Tip } from '../ui.jsx';
+import { BusyButton, Icon, Modal, Tip } from '../ui.jsx';
+import { FolderPath, useFolderPick } from './FolderPick.jsx';
+import { sentenceLines } from '../lib/lines.js';
 import { fileSize } from '../lib/format.js';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { pathParts } from '../lib/pathParts.js';
@@ -28,9 +30,12 @@ export function useWorkspace(roomId, working) {
 /**
  * 머리줄 칩: 폴더 · 브랜치 · 플랫폼 · 크기. 긴 이름은 말줄임표로 줄이고 전체는 말풍선으로 보여요.
  * pick(4단계): 플랫폼 칩 자리에 둘 고르기 단추(WorkspacePlatform.jsx 의 PlatformChip, 같은 자리·같은 칩 모양). Mac 이 고르기 목록(ws.platforms)을 줄 때만 써요.
+ * onFolder: 폴더 칩을 누르면 작업 폴더를 다시 골라요(FolderPick.jsx 의 useFolderPick: 확인 창·위험 폴더 차단을 거쳐 store.room.folder 에 저장). 없으면 보기만 하는 칩.
+ * nextFolder: 이미 연 작업 공간의 폴더와 다른 작업 폴더를 골랐으면 그 폴더 이름(R1: 작업 공간은 다음에 열 때 바뀌어요, 지금 세션의 폴더는 그대로).
+ * folderBusy·folderError: 고르는 중·고르지 못한 까닭(취소는 조용히).
  */
 // dm: 작업 공간이 있는 방의 종류(room.dm): 안내 줄의 "이 채널의"/"이 다이렉트 메시지의"(core/roomTerms.mjs)
-export function WorkspaceHead({ ws, pick = null, dm = null }) {
+export function WorkspaceHead({ ws, pick = null, dm = null, onFolder = null, folderBusy = false, folderError = '', nextFolder = '' }) {
   const { t } = useT();
   if (!ws?.has) return null;
   const folder = pathParts(ws.folder || '');
@@ -44,13 +49,61 @@ export function WorkspaceHead({ ws, pick = null, dm = null }) {
     <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
       {chips.map((c) => (c.key === 'platform' && pick && Array.isArray(ws.platforms)
         ? <React.Fragment key={c.key}>{pick}</React.Fragment>
-        : (
+        : c.key === 'folder' && onFolder ? (
+          <Tip key={c.key} text={`${c.full}\n${t('workspace.panel.folderChange')}`}>{(id) => (
+            <button type="button" className="ws-chip ws-chip-folder" aria-label={`${c.label} ${c.text}`} aria-describedby={id} disabled={folderBusy} onClick={onFolder}>{c.icon}<span className="ws-chip-text">{c.text}</span></button>
+          )}</Tip>
+        ) : (
           <Tip key={c.key} text={c.full}>{(id) => (
             <span className={`ws-chip ws-chip-${c.key}`} tabIndex={0} aria-label={`${c.label} ${c.text}`} aria-describedby={id}>{c.icon}<span className="ws-chip-text">{c.text}</span></span>
           )}</Tip>
         )))}
       {headNotes(ws, dm, t).map((n) => <p key={n.text} className={`ws-note${n.warn ? ' warn' : ''}`} role={n.warn ? 'status' : 'note'}>{n.text}</p>)}
+      {nextFolder && <p className="ws-note" role="note">{t('workspace.panel.folderNext', { name: nextFolder })}</p>}
+      {folderError && <p className="ws-note warn" role="alert">{sentenceLines(folderError)}</p>}
     </div>
+  );
+}
+
+const EXTRA_MAX = 5;
+/**
+ * 작업 공간 ⋯ 메뉴의 추가 폴더 창(예전 내 봇 선택 창의 칸): 작업 폴더 말고 더 읽을 저장소·자료 폴더(5개까지). 저장은 같은 IPC(room:setExtraFolders → store.room.extraFolders),
+ * 더할 때는 메인 프로세스의 확인 창·위험 폴더 차단을 거쳐요. 작업 폴더를 고른 뒤에만 열려요(메뉴가 막음).
+ */
+export function ExtraFoldersDialog({ roomId, local, onLocal, onClose }) {
+  const { t } = useT();
+  const folders = useFolderPick(roomId, onLocal);
+  const folder = local?.folder || '';
+  const extras = Array.isArray(local?.extraFolders) ? local.extraFolders : [];
+  const setExtras = (list) => folders.run(() => window.room.setExtraFolders(roomId, list));
+  const addExtra = () => folders.run(async () => {
+    const p = await window.room.pickFolder();
+    if (!p) return null;
+    if (p === folder) throw new Error(t('workspace.panel.sameFolder'));
+    if (extras.includes(p)) return null;
+    return window.room.setExtraFolders(roomId, [...extras, p]);
+  });
+  return (
+    <Modal title={t('workspace.panel.extraTitle')} desc={t('workspace.panel.extraHelp')} lockOutside={folders.busy} onClose={() => { if (!folders.busy) onClose(); }}
+      foot={<button type="button" className="btn" disabled={folders.busy} onClick={onClose}>{t('common.close')}</button>}>
+      <div className="ws-extra">
+        {extras.length > 0 && (
+          <ul className="folder-extra-list">
+            {extras.map((f) => (
+              <li key={f} className="folder-pick">
+                <Icon.Folder size={16} />
+                <FolderPath path={f} />
+                <button type="button" className="btn sm" disabled={folders.busy} aria-label={t('workspace.panel.extraRemove', { name: pathParts(f).base })} onClick={() => setExtras(extras.filter((x) => x !== f))}>{t('workspace.panel.extraRemoveBtn')}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {extras.length < EXTRA_MAX
+          ? <button type="button" className="btn sm" disabled={folders.busy} onClick={addExtra}>{t('workspace.panel.extraAdd')}</button>
+          : <span className="hint">{t('workspace.panel.extraMax')}</span>}
+        {folders.error && <span className="hint warn" role="alert">{sentenceLines(folders.error)}</span>}
+      </div>
+    </Modal>
   );
 }
 

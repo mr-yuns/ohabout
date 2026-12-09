@@ -3,11 +3,12 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FOUND_MS } from '../lib/motion.js';
+import { agentAiOf, askWsBlock, folderBanner } from '../lib/agentSettings.js';
 import ConnStrip from './ConnStrip.jsx';
 import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
 import { revealDecision } from '../lib/decisionView.js';
-import { aiLabelOf, dayLabel, progressText, shortWhen, dupNameSet, distinctInitials, supportsAgentWork, cantUseText } from '../lib/format.js';
+import { dayLabel, progressText, shortWhen, dupNameSet, distinctInitials, supportsAgentWork } from '../lib/format.js';
 import { flowBasis, roomStages, stageLabelOf, stageNumber, stageOf } from '../lib/stages.js';
 import Message, { cancelAuthorClicks } from './Message.jsx';
 import { roomFiles } from '../lib/fileSource.js';
@@ -702,8 +703,11 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 메시지 줄에 넘기는 값은 바뀔 때만 새로 만듭니다(새 글 하나에 모든 줄을 다시 그리지 않게).
   const latest = useRef({});
   latest.current = { consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
-  const hasAi = !!me && me.ai !== 'none';
-  const canInvestigate = supportsAgentWork(me?.ai);
+  // 봇 쪽(봇에게 묻기·놓친 내용 요약)은 봇 플랫폼(me.ai), 흐름·작업 공간 쪽(티켓 초안·반영 확인·다시 조사)은 작업 공간 에이전트 플랫폼(room:local 의 agentAi)으로 봐요.
+  const botOn = !!me && me.ai !== 'none';
+  const agentAi = agentAiOf(local?.roomId === room.id ? local : null, me);
+  const hasAi = !!me && !!agentAi;
+  const canInvestigate = supportsAgentWork(agentAi);
   const files = useMemo(() => roomFiles(room.id), [room.id]);
   const resultTaskIds = useMemo(() => new Set((snap.tasks || []).filter(t => !t.locked && t.status !== 'dropped').map(t => t.id)), [snap.tasks]);
   const [openedAt] = useState(() => Date.now()); // 채널을 연 때: 처음 그리는 글은 움직이지 않습니다(Message.jsx 의 fresh)
@@ -741,7 +745,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     // body: 답장 막대에 보이는 한 줄(투표·사다리 블록의 짧은 표시는 보는 사람 언어)
     onReply: (m) => setReplyTo({ id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() }),
     // [봇에게 묻기](docs/features.md "봇"): 그 메시지를 인용 답장으로 걸고 입력칸 앞에 "@내 봇"을 넣어요. 내 봇이 이 대화에 있을 때만.
-    ...(hasAi ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() } }) } : {}),
+    ...(botOn ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() } }) } : {}),
     onReact: (...a) => latest.current.onReact(...a),
     onPin: (...a) => latest.current.onPin(...a),
     onJump: (id) => latest.current.jump(id),
@@ -776,7 +780,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       memoryOf: (msgId) => memory.filter((l) => l.msg === msgId),
       onForget: (id) => window.room.botMemoryEdit({ roomId: room.id, op: 'remove', id }).then((r) => setMemory(r.lines || [])).catch((e) => latest.current.onToast?.(e.message, null, 'error')),
     } : {}),
-  }), [user, members, names, dupNames, canPost, room.id, room.dm, linkPreview, hasAi, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom]);
+  }), [user, members, names, dupNames, canPost, room.id, room.dm, linkPreview, hasAi, botOn, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom]);
   // 봇끼리 주고받는 중: 줄기(사람 글에서 시작한 봇끼리 대화)마다 한 줄, 대화 구성원 누구나 [멈추기]로 그 줄기의 봇 호출만 끝내요.
   const botChains = me ? activeChains(snap.messages) : [];
   const [stoppingChain, setStoppingChain] = useState(0);
@@ -791,21 +795,18 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 입력 중 표시의 이름은 이벤트에 실린 글자가 아니라 방 구성원 목록(사용자 번호로 찾음)의 이름을 씁니다.
   const typers = (typing || []).filter((t) => t.userId !== user.id && members.some((m) => m.userId === t.userId));
   const typerNames = typers.map((t) => String(members.find((m) => m.userId === t.userId).name || '').normalize('NFC')).join(', ');
-  // 폴더를 아직 고르지 않은 방은 여기서 묻지 않습니다(내 AI 창이 필요할 때 그 자리에서 고르게 함). 고른 폴더가 사라졌거나 AI를 실행할 수 없을 때만 알립니다.
-  // AI 자체를 실행할 수 없으면(로그인 필요 등) 폴더를 고르기 전이어도 알립니다.
-  const needsFolder = me && !room.archived && me.ai !== 'none' && local && !local.ready && (local.folderState !== 'none' || local.aiDown);
+  // 작업 폴더는 작업 공간 에이전트의 것이라(R1) 봇이 아니라 에이전트 플랫폼(agentAi)과 그 준비로 알려요(lib/agentSettings.js folderBanner).
+  // 폴더를 아직 고르지 않은 방은 묻지 않고, 고른 폴더가 사라졌거나 에이전트 플랫폼을 실행할 수 없을 때만 알립니다. 고치는 곳은 작업 공간 패널이에요.
+  const folderNote = folderBanner({ me, room, local: local?.roomId === room.id ? local : null, agentAi });
+  const needsFolder = !!folderNote;
   const showBar = notices.length > 0 && !noticeFolded;
   const banners = visibleBanners({
     'key-wait': snap.keyState === 'waiting', archived: !!room.archived,
     folder: needsFolder, 'ai-draft': !!(me && aiDot && !aiOn),
   }, dismissed);
   // 고르기 줄의 단추를 막는 까닭(없으면 빈 글자)
-  const aiBlock = !me ? '' : me.ai === 'none' ? t('chat.room.aiRests', { where: thisRoom(room, '에서는', t), dm: !!room.dm }) // hangul-ok: josa arg of the core helper
-    : room.archived ? t('chat.room.archivedNoWs')
-    // 작업 공간에 묻기는 작업 공간 플랫폼의 준비로(4단계, room:local 의 ws* 칸. 옛 Mac 이면 봇 플랫폼의 값)
-    : !local ? '' : (local.wsAiDown ?? local.aiDown) ? cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : me.ai), 'ws')
-    : local.folderState !== 'ok' ? t('chat.room.pickFolderFirst')
-    : !(local.wsReady ?? local.ready) ? ((typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) ? t('chat.room.notReadyWs', { reason: typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady }) : t('chat.room.notReadyWsDefault')) : '';
+  // 고르기 줄의 [작업 공간에 묻기]는 작업 공간 에이전트의 일이라 작업 공간 플랫폼(agentAi)과 그 준비로 막아요(봇이 쉬어도 됨).
+  const aiBlock = askWsBlock({ me, room, local: local?.roomId === room.id ? local : null, agentAi });
   // [다시 검토]: 흐름이 켜진 채널에서 요약(안내 글·링크)이 있을 때만 켜져요. 결과 카드는 흐름 패널(방향 카드 아래)에 떠요.
   const reviewBlock = !canPost || room.archived || !flowBasis(room) ? t('flow.review.pickNote') : '';
   async function reviewPicked() {
@@ -830,9 +831,6 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       onToast?.(t('chat.room.copyFailed'), null, 'error');
     }
   }
-  const folderNote = !local ? '' : local.aiDown ? cantUseText(aiLabelOf(me?.ai), 'bot')
-    : local.folderState === 'missing' ? t('chat.room.folderMissing')
-    : local.notReady ? t('chat.room.notReadyBot', { reason: local.notReady }) : t('chat.room.notReadyBotDefault');
 
   return (
     <main className={`main${showBar || flowLine ? ' has-notice' : ''}`} onKeyDown={(e) => {
@@ -846,11 +844,11 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       {connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} />}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
       {topStrip}
-      {flowLine && <FlowBar line={flowLine} open={!!flowOpen} onToggle={onFlowToggle} onCta={onFlowCta} compact={!!showBar || (!!missed && hasAi && !room.archived)} />}
+      {flowLine && <FlowBar line={flowLine} open={!!flowOpen} onToggle={onFlowToggle} onCta={onFlowCta} compact={!!showBar || (!!missed && botOn && !room.archived)} />}
       {showBar && <NoticeBar list={notices} canPost={canPost} names={names} me={user.name} onJump={onFocusMessage} onUnpin={(p) => quiet(onPin({ id: p.messageId }, false))} onFold={foldNotice} />}
 
       {/* 안 읽은 글이 많을 때: 내 AI에게 요약을 시킵니다. 요약은 "내 AI" 창에만 보이고 방에는 올라가지 않습니다. AI를 쓰지 않으면 보이지 않습니다. */}
-      {missed && hasAi && !room.archived && (
+      {missed && botOn && !room.archived && (
         <div className="missed-strip" role="status">
           <Icon.Lock size={14} /><span className="grow">{t('chat.room.unreadN', { n: missed.count })}</span>
           <BusyButton className="btn sm primary" onClick={() => quiet(onSummarize())}>{t('chat.room.summarize')}</BusyButton>
@@ -930,7 +928,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             </div>
           );
           if (b.kind === 'folder') return (
-            <Banner key={b.kind} text={folderNote} action={local.aiDown || local.folderState === 'ok' ? t('common.ok') : t('chat.room.pickFolder')} onAction={() => onOpen('join')} dismissible={b.dismissible} onDismiss={() => hideBanner(b.kind)} />
+            <Banner key={b.kind} text={folderNote.text} action={folderNote.pick ? t('chat.room.pickFolder') : t('common.ok')} onAction={() => onOpen('workspace')} dismissible={b.dismissible} onDismiss={() => hideBanner(b.kind)} />
           );
           return <Banner key={b.kind} tone="accent" text={t('chat.room.draftReady')} action={t('common.ok')} onAction={() => onPanel('ai')} />;
         })}

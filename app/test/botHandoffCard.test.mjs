@@ -31,7 +31,9 @@ test('잠그기: 제목·요약은 잠긴 본문 안에만, 서버로는 { state
   assert.equal(await code({ kind: 'chat', asAi: true, body: '결과', meta: { replyTo: 9, botHandoffOf: 9 } }), 'ok');
   assert.equal(await code({ kind: 'chat', asAi: true, body: '결과', meta: { replyTo: 8, botHandoffOf: 9 } }), 'bad_bot_handoff');
   assert.equal(await code({ kind: 'chat', asAi: true, body: '결과', threadId: 3, meta: { botHandoffOf: 9 } }), 'ok');
-  assert.equal(await code({ kind: 'chat', body: '결과', meta: { replyTo: 9, botHandoffOf: 9 } }), 'bad_bot_handoff', '사람 글');
+  // 봇이 다시 쓰지 못했거나 담당자가 고친 결과는 담당자 이름(사람 글)으로 올라가요(에이전트 → 봇 → 채널). 자리 검사는 같아요.
+  assert.equal(await code({ kind: 'chat', body: '결과', meta: { replyTo: 9, botHandoffOf: 9 } }), 'ok', '사람 글');
+  assert.equal(await code({ kind: 'chat', body: '결과', meta: { replyTo: 8, botHandoffOf: 9 } }), 'bad_bot_handoff', '사람 글도 카드와 같은 자리');
 });
 
 test('풀기: 서버 상태 + 잠긴 제목·요약이 함께 있는 봇 글만 카드로, 서버가 준 글자는 믿지 않고, 잠긴 값을 열 수 없으면 카드 없음', async () => {

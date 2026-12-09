@@ -783,3 +783,20 @@ test('계정 삭제는 사람마다 하나인 style:mine 잠긴 값도 지운다
   assert.equal((await raw('POST', PREVIEW, await confirmBody(raw, call, user), user.token)).status, 200);
   assert.equal(count(), 0);
 });
+
+test('삭제하는 사람이 받은 열린 상담 요청은 방을 나갈 때처럼 닫는다', async (t) => {
+  const { raw, call, owner, colleague, server } = await setup(t, { accountDeletionEnabled: true });
+  const target = await colleague('consult-target@gmail.com');
+  const { room } = await call('POST', '/api/rooms', { title: '상담 받은 사람 삭제', kind: 'feature', invite: [{ userId: target.user.id }] }, owner.token);
+  const keyVersion = server.db.prepare('SELECT key_version AS k FROM rooms WHERE id = ?').get(room.id).k;
+  const sealed = `v1.${'A'.repeat(15)}Q.${'B'.repeat(40)}`; // 서버는 잠긴 모양만 봅니다.
+  const asked = await raw('POST', `/api/rooms/${room.id}/messages`, { kind: 'question', body: sealed, keyVersion, targetUserId: target.user.id, meta: { needsDecision: true, consult: { v: 1, n: 2 } } }, owner.token);
+  assert.equal(asked.status, 200, JSON.stringify(asked.error));
+  const qid = asked.messages[0].id;
+  const metaOf = () => JSON.parse(server.db.prepare('SELECT meta FROM messages WHERE id = ?').get(qid).meta);
+  assert.equal(metaOf().closed, undefined);
+  assert.equal((await raw('POST', PREVIEW, await confirmBody(raw, call, target), target.token)).state, 'server_removed');
+  assert.equal(metaOf().closed, true);
+  const closed = server.db.prepare("SELECT COUNT(*) AS n FROM decisions d JOIN messages m ON m.id = d.request_id WHERE m.room_id = ? AND m.kind = 'decision_request' AND d.outcome = 'closed'").get(room.id).n;
+  assert.equal(closed, 1);
+});

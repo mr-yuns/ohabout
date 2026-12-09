@@ -47,8 +47,8 @@ test('자료 상태: 앱이 확인한 사실(실제로 읽은 링크·이 Mac �
   assert.deepEqual(fallback.map((s) => [s.status, s.reason || '', s.fix || '']), [
     ['read', '', ''], ['read', '', ''], ['unread', '사내 문서라 열 수 없음', 'open'], ['unread', '브랜치 확인 못 함', 'folder'],
   ]);
-  assert.equal(sourceLine(fallback).text, '봇이 읽은 자료 2/4');
-  assert.equal(sourceLine([{ status: 'read' }, { status: 'partial' }]).text, '봇이 읽은 자료 1/2 · 일부만 1');
+  assert.equal(sourceLine(fallback).text, '작업 공간이 읽은 자료 2/4');
+  assert.equal(sourceLine([{ status: 'read' }, { status: 'partial' }]).text, '작업 공간이 읽은 자료 1/2 · 일부만 1');
 });
 
 test('채널 이해 요약: 줄 수·길이를 자르고 모르는 출처 번호는 버린다', () => {
@@ -198,8 +198,9 @@ test('할 일 제안은 이 채널에서 고른 모델을 쓰고 승인 방식�
   app.disk.store.setRoom(1, { aiOptions: { claude: { model: 'claude-room', permission: 'bypassPermissions' } } });
   const opts = app.orch.flow.planOptions(1, 'claude');
   assert.deepEqual([opts.model, opts.permission], ['claude-room', 'default']);
-  assert.match(read('electron/orchestrator.mjs'), /planning \? this\.flow\.planOptions\(roomId, me\.ai\)/);
-  assert.match(read('electron/flowRunner.mjs'), /runAiOptions\(me\.ai, this\.planOptions\(room\.id, me\.ai\), models\)/);
+  // 생각하는 일(question 모드: 할 일 제안·기준 문서·다시 검토·받은 질문 조사)은 모두 이 값으로 돌아요(작업 공간 에이전트, R5).
+  assert.match(read('electron/orchestrator.mjs'), /mode === 'question' \? this\.flow\.planOptions\(roomId, me\.ai\)/);
+  assert.match(read('electron/flowRunner.mjs'), /runAiOptions\(ai, this\.planOptions\(room\.id, ai\), models\)/);
 });
 
 // 기준 문서 조사가 늘 같은 까닭으로 실패하는 경우(안전 실행을 못 하는 플랫폼·에이전트가 스스로 끝낸 차례): 까닭과 다음 할 일을 보이고 ‘다시’를 권하지 않아요.
@@ -217,7 +218,7 @@ test('흐름: 안전 실행을 못 하는 플랫폼(isolation)의 기준 문서 
   const rows = errorRows(app);
   assert.equal(rows.length, 1);
   assert.ok(rows[0].text.includes(SHELL), rows[0].text);
-  assert.match(rows[0].text, /다른 봇 플랫폼을 고르거나/);
+  assert.match(rows[0].text, /다른 작업 공간 플랫폼을 선택하거나/);
   noRetryHint(app);
   assert.equal(app.calls.length, 1, '같은 실패를 저절로 되풀이하지 않음');
   const state = app.state();
@@ -253,7 +254,7 @@ test('흐름: 에이전트가 스스로 끝낸 차례(agent_cancelled)도 까닭
 
   const empty = fixture(t, { brief: () => fail('isolation', ''), plan: () => PLAN }).app;
   await empty.orch.flowPlan(1); await settle(empty);
-  assert.match(errorRows(empty)[0].text, /이 봇 플랫폼으로는 지금 이 흐름의 일을 할 수 없어요\./);
+  assert.match(errorRows(empty)[0].text, /이 작업 공간 플랫폼으로는 지금 이 흐름의 일을 할 수 없어요\./);
   noRetryHint(empty);
 });
 
@@ -268,11 +269,11 @@ test('흐름: 영구 실패가 아닌 기준 문서 실패는 지금처럼 ‘�
 test('흐름: 영구 실패 안내는 지금 언어로 다시 지어 보인다(까닭은 실패한 때의 글 그대로)', async (t) => {
   const { app } = fixture(t, { brief: () => fail('isolation', SHELL), plan: () => PLAN });
   await app.orch.flowPlan(1); await settle(app);
-  assert.match(app.state().planFailedWhy, /이 흐름에 쓸 다른 봇 플랫폼을 고르거나/);
+  assert.match(app.state().planFailedWhy, /이 흐름에 쓸 다른 작업 공간 플랫폼을 선택하거나/);
   try {
     setLocale('en');
     const why = app.state().planFailedWhy;
-    assert.match(why, /Choose another bot platform for this flow, or edit that platform's setup and try again\./);
+    assert.match(why, /Select another work area platform for this flow, or edit that platform's setup and try again\./);
     assert.ok(why.includes(SHELL), why);
   } finally { setLocale('ko'); }
 });
@@ -282,8 +283,8 @@ test('흐름: 제안 단계에서 난 영구 실패(isolation)도 다음 할 일
   await app.orch.flowPlan(1); await settle(app);
   const rows = errorRows(app);
   assert.equal(rows.length, 1);
-  assert.ok(rows[0].text.includes(SHELL) && /다른 봇 플랫폼을 고르거나/.test(rows[0].text), rows[0].text);
-  assert.ok(app.state().planFailedWhy.includes(SHELL) && /다른 봇 플랫폼을 고르거나/.test(app.state().planFailedWhy));
+  assert.ok(rows[0].text.includes(SHELL) && /다른 작업 공간 플랫폼을 선택하거나/.test(rows[0].text), rows[0].text);
+  assert.ok(app.state().planFailedWhy.includes(SHELL) && /다른 작업 공간 플랫폼을 선택하거나/.test(app.state().planFailedWhy));
   noRetryHint(app);
   assert.equal(app.calls.filter((c) => !isBrief(c)).length, 1, '제안 단계를 저절로 되풀이하지 않음');
 });
@@ -307,7 +308,7 @@ test('흐름: 실행 파일을 찾지 못함(missing)도 영구 실패로 보고
   await app.orch.flowPlan(1); await settle(app);
   const rows = errorRows(app);
   assert.equal(rows.length, 1);
-  assert.match(rows[0].text, /할 일을 제안하지 못했어요\. .+를 실행하지 못했어요\. 설치를 확인해 주세요\. 이 흐름에 쓸 다른 봇 플랫폼을 고르거나, 그 플랫폼 설정을 수정한 뒤 다시 시도해 주세요\./);
+  assert.match(rows[0].text, /할 일을 제안하지 못했어요\. .+를 실행하지 못했어요\. 설치를 확인해 주세요\. 이 흐름에 쓸 다른 작업 공간 플랫폼을 선택하거나, 그 플랫폼 설정을 수정한 뒤 다시 시도해 주세요\./);
   assert.match(app.state().planFailedWhy, /설치를 확인해 주세요/);
   noRetryHint(app);
   assert.equal(app.calls.length, 1);
@@ -318,7 +319,7 @@ test('흐름: 제안 단계의 영구 실패를 안내로 감싸도 오류 줄�
   await app.orch.flowPlan(1); await settle(app);
   const rows = errorRows(app);
   assert.equal(rows.length, 1);
-  assert.match(rows[0].text, /다른 봇 플랫폼을 고르거나/);
+  assert.match(rows[0].text, /다른 작업 공간 플랫폼을 선택하거나/);
   assert.equal(rows[0].detail, '실행부 마지막 출력');
 });
 
@@ -404,13 +405,13 @@ test('요약을 확인·고친 뒤에는 이전 판단(보류·할 일 없음) �
   assert.match(src, /if \(!reply && !fresh && !skipPrev && this\.previousJudgment\(roomId, basis, snap\)\)/);
 });
 
-test('the blocked-platform notice uses the screen terms (봇 플랫폼, 수정, 다시 시도해 주세요) and no "AI" in ko or en', async () => {
+test('the blocked-platform notice uses the screen terms (작업 공간 플랫폼, 수정, 다시 시도해 주세요) and no "AI" in ko or en', async () => {
   const { createI18n } = await import('../core/i18n/index.mjs');
   for (const loc of ['ko', 'en']) {
     const t = createI18n(loc).t;
     for (const k of ['baseDocBlocked', 'baseDocBlockedWhy']) assert.doesNotMatch(t(`notes.local.flowRun.${k}`, { reason: 'R' }), /\bAI\b/, `${loc} ${k}`);
   }
   const ko = createI18n('ko').t('notes.local.flowRun.baseDocBlocked', { reason: 'R' });
-  assert.match(ko, /봇 플랫폼/);
+  assert.match(ko, /작업 공간 플랫폼을 선택하거나/);
   assert.match(ko, /수정한 뒤 다시 시도해 주세요/);
 });

@@ -294,24 +294,27 @@ test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승�
   // 채팅방 봇의 선택 창은 채널 머리글의 내 봇 칩(BotChip.jsx)이 열고, 작업 공간 패널에는 봇 칩이 없음(작업 공간 플랫폼·모델만)
   const chip = readFileSync(new URL('../src/components/BotChip.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(panel, /AiSwitch|AiSetupMenu|openNonce/);
-  assert.match(chip, /<AiSetupMenu anchor=\{menu\} snap=\{snap\} local=\{local\} prefs=\{prefs\} features=\{features\} busyReason=\{busyReason\}/);
-  // ‘내 역할과 AI’ 창으로 보내는 링크는 없음(역할·폴더·스위치도 이 창 안에서)
+  assert.match(chip, /<AiSetupMenu anchor=\{menu\} snap=\{snap\} prefs=\{prefs\} features=\{features\} busyReason=\{busyReason\}/);
+  // ‘내 역할과 AI’ 창으로 보내는 링크는 없음. 봇 창은 플랫폼·모델만(역할은 채널 정보, 폴더·스위치는 작업 공간 패널, agentSettingsUi.test.mjs)
   assert.doesNotMatch(panel + setup, /‘내 역할과 AI’에서|onOpenJoin/);
-  for (const part of ['<Head label="내 역할"', '<Head label="참고 폴더"', '<Head label="추가 폴더"', '남의 질문·판정에 내 AI 바로 쓰기', '공유하기 전에 내가 확인', '기본값 따르기']) assert.ok(setup.includes(part), part);
+  for (const part of ['<Head label="내 역할"', '<Head label="참고 폴더"', '<Head label="추가 폴더"', '공유하기 전에 내가 확인']) assert.ok(!setup.includes(part), part);
   // 폴더는 메인 프로세스의 고르기 창·확인 창을 그대로 거침(화면이 경로를 글자로 넘기지 않음)
-  assert.match(setup, /const p = await window\.room\.pickFolder\(\);\n\s*return p \? window\.room\.setFolder\(roomId, p, false\) : null;/);
+  const folderPick = readFileSync(new URL('../src/components/FolderPick.jsx', import.meta.url), 'utf8');
+  assert.match(folderPick, /const p = await window\.room\.pickFolder\(\);\n\s*return p \? window\.room\.setFolder\(roomId, p, false\) : null;/);
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
   const dialogs = readFileSync(new URL('../src/dialogs/RoomDialogs.jsx', import.meta.url), 'utf8');
   const { saveMine } = await import('../src/lib/roomAi.js');
   const calls = [];
   await saveMine({ api: (...args) => calls.push(args), markAiChosen: id => calls.push(id) }, 2, { ai: 'codex' });
   assert.deepEqual(calls, [['POST', '/api/rooms/2/join', { role: '', ai: 'codex' }], 2]);
-  assert.match(app, /onMine=\{async \(mine\) => \{\n\s*await saveMine\(window\.room, snap\.room\.id, mine\);\n\s*await Promise\.all\(\[reloadHere\(snap\.room\.id\), loadRooms\(\)\]\);/);
+  // 봇 플랫폼은 머리글 봇 칩에서만 저장해요(흐름 시작 창은 작업 공간 플랫폼을 보여 주기만 하고 봇을 바꾸지 않음, flowAgentGate.test.mjs).
+  assert.match(app, /onMine=\{snap\.room\.archived \? undefined : async \(mine\) => \{\n\s*await saveMine\(window\.room, snap\.room\.id, mine\);\n\s*await Promise\.all\(\[reloadHere\(snap\.room\.id\), loadRooms\(\)\]\);/);
+  assert.equal((app.match(/onMine=/g) || []).length, 1, 'only the bot chip saves the bot platform');
   assert.doesNotMatch(app + dialogs, /JoinDialog|BrowseDialog|들어가기<\/button>/);
   assert.equal((app + dialogs + panel + setup).match(/\/join`/g), null, 'join 요청은 saveMine 한 곳에서만');
-  // 구성원의 설정 변경 경로(방 메뉴의 ‘내 역할과 AI’·진행 줄의 바로 가기·폴더 안내)는 창을 띄우지 않고 내 AI 창의 선택 창을 펼침
+  // 봇이 필요한 동작('join')은 창을 띄우지 않고 머리글 내 봇 칩의 선택 창을 펼침(방 메뉴의 내 역할·진행 줄의 정하기는 채널 정보·작업 공간으로)
   assert.match(app, /if \(type === 'join'\) \{\n\s*if \(!snapRef\.current\?\.me\) return;\n\s*setAiSetup\(Date\.now\(\)\);[^\n]*\n\s*return;/);
-  assert.match(app, /<BotChip snap=\{snap\} local=\{local\?\.roomId === snap\.room\.id \? local : null\} prefs=\{prefs\} features=\{user\.features\} compact=\{compact\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
+  assert.match(app, /<BotChip snap=\{snap\} prefs=\{prefs\} features=\{user\.features\} compact=\{compact\}[\s\S]*?openNonce=\{aiSetup\} closeNonce=\{aiSetupClose\} onSetupClose=\{\(\) => settleAiWait\(true\)\}/);
   assert.equal((app.match(/setOverlay\(\{ type: 'join' \}\)|type: kind === 'guide' \? 'roomSettings' : 'join'/g) || []).length, 0);
 });
 

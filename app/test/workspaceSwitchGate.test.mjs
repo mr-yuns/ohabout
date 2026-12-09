@@ -50,7 +50,7 @@ function mac(server, { ai = 'kiro', aiOptions = null, answer = async () => 'once
     deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') } },
   });
   orch.on('error', () => {});
-  orch.setUser({ ...ME, features: { botHandoff: true } });
+  orch.setUser({ ...ME, features: { botHandoff: true, agentFlag: true } });
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, ready(id) ? { available: true, connected: true, login: 'local' } : { available: false, connected: true }])));
   orch.localAgentAllowed = () => true;
   server.attach(ME.id, orch);
@@ -159,7 +159,7 @@ test('K3: [넘기기]·[다시 하기]도 그사이 한 일의 남의 글을 같
   } finally { m.done(); }
 });
 
-// ---------- K5: 할 일 도착 줄은 작업 공간 플랫폼의 준비, 할 일 제안은 봇 플랫폼의 준비
+// ---------- K5: 할 일 도착 줄도 할 일 제안도 작업 공간 플랫폼의 준비(작업 공간 에이전트·채널 봇 나누기 Task 3: 생각하는 일은 에이전트)
 test('K5: 봇 플랫폼만 준비 안 됨이면 할 일 도착 줄은 보이고, 작업 공간 플랫폼만 준비 안 됨이면 도착 줄이 없고 [시작]의 막힘 글이 작업 공간 플랫폼의 까닭', async () => {
   // 봇(kiro)만 준비 안 됨, 작업 공간(claude)은 준비됨
   const a = mac(soloRoom({ ai: 'kiro' }), { ready: (id) => id !== 'kiro' });
@@ -173,7 +173,7 @@ test('K5: 봇 플랫폼만 준비 안 됨이면 할 일 도착 줄은 보이고,
     await settle({ orch: a.orch, approving: new Set() });
     const st = a.orch.flowState(1);
     assert.deepEqual(st.incoming.map((x) => x.taskId), [10], '작업 공간 플랫폼이 준비됐으니 도착 줄');
-    assert.deepEqual([st.ready, st.wsReady], [false, true], '봇은 준비 안 됨, 작업 공간은 준비됨');
+    assert.deepEqual([st.ready, st.wsReady], [true, true], '봇만 준비 안 됨: 할 일 제안도 작업 공간 플랫폼으로 돌아 준비됨');
   } finally { a.done(); }
   // 작업 공간(claude)만 준비 안 됨, 봇(kiro)은 준비됨
   const b = mac(soloRoom({ ai: 'kiro' }));
@@ -186,14 +186,14 @@ test('K5: 봇 플랫폼만 준비 안 됨이면 할 일 도착 줄은 보이고,
     await settle({ orch: b.orch, approving: new Set() });
     const st = b.orch.flowState(1);
     assert.deepEqual(st.incoming, [], '작업 공간 플랫폼이 준비 안 됐으니 도착 줄 없음');
-    assert.deepEqual([st.ready, st.wsReady], [true, false]);
+    assert.deepEqual([st.ready, st.wsReady], [false, false], '할 일 제안도 작업 공간 플랫폼의 준비');
     assert.match(st.wsNotReady, /Claude/, '[시작] 막힘 글은 작업 공간 플랫폼의 까닭');
     await assert.rejects(b.orch.flowStart(1, 10), (e) => e.code === 'not_ready' && /Claude/.test(e.message));
   } finally { b.done(); }
 });
 
-// ---------- K6: 봇이 쉬면(none) 작업 공간도 쉼(이번 단계 동작 고정, 열린 결정)
-test('K6: 봇이 쉬면 작업 공간 플랫폼이 있어도 [시작]·[넘기기]는 지금 문구로 거절', async () => {
+// ---------- K6: 봇이 쉬어도(none) 작업 공간 플랫폼이 있으면 [시작]은 돌아요(G6, 열린 결정을 닫음). [넘기기]는 봇 카드의 일이라 지금처럼 거절.
+test('K6: 봇이 쉬어도 작업 공간 플랫폼이 있으면 [시작]은 작업 공간 플랫폼으로 돌고, [넘기기]는 지금 문구로 거절', async () => {
   const s1 = soloRoom({ ai: 'kiro' });
   const a = mac(s1);
   try {
@@ -201,9 +201,17 @@ test('K6: 봇이 쉬면 작업 공간 플랫폼이 있어도 [시작]·[넘기�
     await a.orch.openWorkspace(1);
     await a.orch.wsSetPlatform(1, 'claude');
     s1.member(ME.id).ai = 'none';
-    await assert.rejects(a.orch.flowStart(1, 10), (e) => e.message === '이 채널에서는 봇이 쉬고 있어요. 내 역할과 봇 플랫폼에서 선택해 주세요.');
-    assert.equal(a.works().length, 0);
+    await a.orch.flowStart(1, 10);
+    await flowIdle(a);
+    assert.deepEqual(a.works().map((w) => w.kind), ['claude'], '작업 공간 플랫폼으로 한 번');
   } finally { a.done(); }
+  // 작업 공간 플랫폼도 기본값도 없으면 새 문구로 거절
+  const s3 = soloRoom({ ai: 'none' });
+  const c = mac(s3);
+  try {
+    await assert.rejects(c.orch.flowStart(1, 10), (e) => e.code === 'no_agent' && e.message === '작업 공간 플랫폼이 없어요. 설정에서 작업 공간 기본 플랫폼을 선택해 주세요.');
+    assert.equal(c.works().length, 0);
+  } finally { c.done(); }
   const { server, card } = handoffRoom();
   const b = mac(server);
   try {

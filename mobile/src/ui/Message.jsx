@@ -194,6 +194,19 @@ function ReplyHead({ room, roomId, id, known, by, onJump, people = null }) {
  * @param {{ question?: boolean, decision?: boolean }} p.mine 이 글이 나를 기다리는지(my-turn 기준)
  */
 // 보내는 중인 글이 이 시간(ms)을 넘으면 "보내는 중"이라고 글로도 알려요(그 전에는 흐림 + 시계만).
+// 봇이 에이전트 결과를 받는 사람에게 맞춰 다시 쓴 글(에이전트 → 봇 → 채널): 원문을 접어 붙여요(Mac 과 같은 글, 펼치면 보기만).
+// meta.relay 는 core/content.mjs 가 푼 { original } 또는 못 풀었으면 { locked }.
+function RelayOriginal({ m, names, me }) {
+  const { t } = useT();
+  if (!m.authorIsAi || !m.meta?.relay) return null;
+  return (
+    <details className="relay-original">
+      <summary>{t('chat.msg.relayOriginal')}</summary>
+      {typeof m.meta.relay.original === 'string' ? <Markdown text={m.meta.relay.original} names={names} me={me.name} /> : <p className="msg-locked">{t('chat.msg.relayLocked')}</p>}
+    </details>
+  );
+}
+
 export const SENDING_NOTE_MS = 1500;
 function useLater(on, ms) {
   const [late, setLate] = useState(false);
@@ -454,6 +467,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
                   {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}
                   {m.meta?.questionBasis ? <div className="basis-box"><b>{t('chat.msg.thenQuestion')}</b> {m.meta.questionBasis}</div> : null}
                   <Quotes quotes={m.meta?.quotes} people={people} />
+                  <RelayOriginal m={m} names={names} me={me} />
                 </>
               )}
           {pending ? pendingFiles : filesList}
@@ -501,6 +515,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
                   {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} />}
                   {m.meta?.questionBasis ? <div className="basis-box"><b>{t('chat.msg.thenQuestion')}</b> {m.meta.questionBasis}</div> : null}
                   <Quotes quotes={m.meta?.quotes} people={people} />
+                  <RelayOriginal m={m} names={names} me={me} />
                   {filesList}
                 </>
               )}

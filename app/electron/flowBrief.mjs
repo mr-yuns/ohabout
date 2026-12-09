@@ -5,6 +5,7 @@
 import { linkKind } from './linkKind.mjs';
 import { linkList } from './roomLink.mjs';
 import { cleanRows } from './direction.mjs';
+import { stageRoles } from './stageRoles.mjs';
 import { SECTION_KEYS } from './review.mjs';
 
 export const SOURCE_STATUS = ['read', 'partial', 'unread'];
@@ -173,11 +174,13 @@ export function directionDraft(json, { stages = [], members = [] } = {}) {
     const hits = active.filter((m) => nameKey(m.name) === key);
     return hits.length === 1 ? { userId: hits[0].userId } : hits.length > 1 ? { role: '' } : { role: String(d) };
   };
+  // AI 가 정할 사람을 비워 두면 그 단계의 담당 역할을 씁니다(역할이 없으면 비워 둠: 사람을 지어내지 않음).
+  const withStageRole = (d, stage) => (!d.userId && !d.role && stageRoles(stage)[0] ? { role: stageRoles(stage)[0] } : d);
   const styleOf = new Map();
   const rows = cleanRows(raw.map((r) => (r && typeof r === 'object' ? {
     ...r,
     certainty: r.certainty === 'habit' ? 'guess' : r.certainty, // habit 표시는 앱(markHabit)만 달아요. AI 가 habit 이라고 적어도 따르지 않아요
-    decider: decider(r.decider),
+    decider: r.decider && typeof r.decider === 'object' ? decider(r.decider) : withStageRole(decider(r.decider), stages.find((st) => st?.id === r.stageId)),
     quotes: (Array.isArray(r.quotes) ? r.quotes : []).map((q) => (typeof q === 'string' ? { src: 'guide', text: q } : { src: q?.src || 'guide', text: q?.text ?? q?.quote })),
     since: undefined,
   } : r)), stages);

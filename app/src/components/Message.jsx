@@ -1245,8 +1245,10 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const pending = m.pending || null;
   // 내 AI가 끝낸 할 일을 알리는 글(「제목」 할 일을 끝냈어요. + 요약): 첫 줄을 도드라지게 그립니다.
   const completedTaskId = m.meta?.completedTaskId;
-  const showResult = m.kind === 'ai_note' && m.authorIsAi && !m.deleted && !m.locked && ctx.resultTaskIds?.has(completedTaskId);
-  const flowDone = m.kind === 'ai_note' && m.authorIsAi && !m.deleted ? flowDoneNote(m.body, m.l10n) : null;
+  // 봇이 다시 쓰지 못해 담당자가 확인하고 자기 이름으로 올린 완료 글(에이전트 → 봇 → 채널)도 같은 모양이에요.
+  const doneNoteKind = (m.kind === 'ai_note' && m.authorIsAi) || (m.kind === 'chat' && !m.authorIsAi && Number.isSafeInteger(completedTaskId));
+  const showResult = doneNoteKind && !m.deleted && !m.locked && ctx.resultTaskIds?.has(completedTaskId);
+  const flowDone = doneNoteKind && !m.deleted ? flowDoneNote(m.body, m.l10n) : null;
 
   const reply = !ctx.inThread && isChannelReply(m);
   // 채널·DM 본문에서 내가 쓴 글은 묶음째 오른쪽에 둡니다. 글자 정렬은 그대로 왼쪽이에요. 내 봇이 쓴 글(asAi, 넘기기 카드 포함)은 내 글이 아니라 봇 글이라 왼쪽에 두고(시안 chat.room), 스레드 창과 AI 답변 초안도 왼쪽이에요.
@@ -1365,6 +1367,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {m.authorIsAi && m.meta?.botHandoff?.title && <HandoffCard m={m} members={members} meId={ctx.canPost ? ctx.user?.id : null} roomId={ctx.roomId || m.roomId} dm={typeof ctx.dm === 'boolean' ? ctx.dm : null} onToast={ctx.onToast} onJump={ctx.onJump} />}
               {m.authorIsAi && m.authorId === ctx.user?.id && ctx.memoryOf && <RememberedLines lines={ctx.memoryOf(m.id)} onForget={ctx.onForget} />}
               {showResult && <button type="button" className="link-btn" onClick={() => ctx.onOpenTask(completedTaskId)}>{t('chat.msg.todoDetail')}<Icon.Right size={14}/></button>}
+              {/* 봇이 에이전트 결과를 받는 사람에게 맞춰 다시 쓴 글: 에이전트 원문을 접어 붙여요(펼치면 보기만) */}
+              {m.authorIsAi && !m.deleted && m.meta?.relay && <RelayOriginal relay={m.meta.relay} names={displayedNames} me={user.name} />}
               {m.meta?.files?.length > 0 && (pending
                 ? <div className="attachments">{m.meta.files.map((f) => <span key={f.id} className="file-chip"><Icon.Doc size={16} /><span className="file-name">{f.name}</span></span>)}</div>
                 : <MessageFiles files={m.meta.files} source={ctx.files} onToast={ctx.onToast} />)}
@@ -1452,3 +1456,16 @@ function SafeMessage(props) {
   return <ErrorBoundary where="message" resetKey={props.m?.id ?? props.m?.cid}><Message {...props} /></ErrorBoundary>;
 }
 export default React.memo(SafeMessage);
+
+// 봇이 다시 쓴 글에 접어 붙인 에이전트 원문(core/content.mjs 가 푼 meta.relay { original } · 못 풀면 { locked }). 펼치면 보기만 해요.
+function RelayOriginal({ relay, names, me }) {
+  const { t } = useT();
+  return (
+    <details className="relay-original">
+      <summary title={t('chat.msg.relayOriginalHint')}>{t('chat.msg.relayOriginal')}</summary>
+      {typeof relay.original === 'string'
+        ? <Markdown text={relay.original} names={names} me={me} className="msg-body selectable relay-original-text" />
+        : <div className="msg-context">{t('chat.msg.relayLocked')}</div>}
+    </details>
+  );
+}

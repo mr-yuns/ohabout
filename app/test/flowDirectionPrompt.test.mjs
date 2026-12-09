@@ -147,6 +147,13 @@ test('vacant deciders: unheld role, non-member userId, and the solo rule', () =>
   assert.deepEqual(directionDraft({ direction: { rows: [{ stageId: 'a', produce: 'x', decider: { userId: 2 } }] } }, { stages, members })[0].decider, { userId: 2 });
 });
 
+test('directionDraft: an unknown decider falls back to the stage role; the prompt asks for a name', () => {
+  const st = [{ id: 'a', label: '기획', roles: ['기획'] }, { id: 'b', label: '완료', roles: [] }];
+  const out = directionDraft({ direction: { rows: [{ stageId: 'a', produce: 'x', decider: '' }, { stageId: 'b', produce: 'y', decider: '' }] } }, { stages: st, members });
+  assert.deepEqual(out.map((r) => r.decider), [{ role: '기획' }, { role: '' }]);
+  assert.match(briefPrompt({ snap: snap(), meId: 1, draft: true }), /구성원 이름 하나를 적습니다/);
+});
+
 test('checkDirectionDiff: real quote verified, invented quote dropped and marked guess', () => {
   const diff = [
     { stageId: 'a', field: 'done', says: '시안 두 가지', quote: '시안은 두 가지를 만들어요' },

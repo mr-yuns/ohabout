@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PaneBack from './PaneBack.jsx';
 import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Select, Toggle } from '../ui.jsx';
-import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials } from '../lib/format.js';
+import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
 import { GuideSection } from './Guide.jsx';
 import { FlowChecks, FlowStages } from './FlowPanel.jsx';
@@ -28,6 +28,9 @@ import { botNameOf, botOthersHere, botPlatformHere } from '../../core/botName.mj
 import { infoTitle, roomWord, thisRoom } from '../../core/roomTerms.mjs';
 import { chatAgents } from '../lib/agentCatalog.js';
 import { saveMine } from '../lib/roomAi.js';
+import { rolePatch } from '../lib/agentSettings.js';
+import { ChipChoice } from '../dialogs/RoomDialogs.jsx';
+import { sentenceLines } from '../lib/lines.js';
 import { botOthersOf } from '../../core/settings.mjs';
 import FlowStartRow from './FlowStartRow.jsx';
 import { useT } from '../lib/i18n.jsx';
@@ -117,6 +120,43 @@ function BotPlatformRow({ room, me, prefs, onToast }) {
   );
 }
 
+// 이 채널에서 내 역할(채널에서 나): 진행 단계 담당 판정(stageRoles)이 써요. 예전에는 내 봇 선택 창에 있던 칸이에요.
+// 칩을 누르면 바로, 직접 적으면 칸을 벗어나거나 Enter 를 누를 때 저장해요. 봇 플랫폼은 지금 값 그대로 보내요(lib/agentSettings.js rolePatch).
+export function MyRoleRow({ room, me, onToast }) {
+  const { t } = useT();
+  const [role, setRole] = useState(me.role || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const saved = useRef(me.role || '');
+  // 다른 기기·창에서 역할이 바뀌면(구성원 변경 알림) 적는 중이 아닐 때 따라가요.
+  useEffect(() => { if (role === saved.current) setRole(me.role || ''); saved.current = me.role || ''; }, [me.role]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async (value) => {
+    const next = String(value || '').trim();
+    if (next === saved.current || room.archived) return;
+    const before = saved.current;
+    saved.current = next;
+    setError('');
+    setBusy(true);
+    try {
+      await saveMine(window.room, room.id, rolePatch(me, next));
+    } catch (e) {
+      saved.current = before;
+      setError(e.message || t('room.info.roleFailed'));
+      onToast?.(t('room.info.roleFailed'), null, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="my-role-row" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) save(role); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.target.matches?.('input')) { e.preventDefault(); save(role); } }}>
+      <span className="bot-others-label">{t('room.info.myRole')}<HelpTip label={t('room.info.myRole')} text={t('room.info.myRoleHelp')} /></span>
+      <ChipChoice value={role} presets={ROLE_PRESETS} labelOf={(r) => roleLabel(r, t)} disabled={busy || !!room.archived} onChange={(v) => { setRole(v); if (ROLE_PRESETS.includes(v)) save(v); }} />
+      {error && <span className="hint warn" role="alert">{sentenceLines(error)}</span>}
+    </div>
+  );
+}
+
 // 봇끼리 서로 부르기(3.7, 대화마다, 기본 켬): 대화 구성원 누구나 켜고 끄며, 끄면 지금 주고받던 봇끼리 대화도 멈춰요(서버).
 function BotChainRow({ room, onToast }) {
   const { t } = useT();
@@ -133,7 +173,7 @@ function BotChainRow({ room, onToast }) {
   );
 }
 
-export default function InfoPanel({ snap, user, prefs = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast }) {
+export default function InfoPanel({ snap, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast }) {
   const { t } = useT();
   // 내가 대화 화면에서 숨긴 판정 카드(이 Mac 에만 기억). 여기서 다시 보이게 할 수 있습니다.
   const hidden = hiddenIds(useDecisionView(snap.room.id));
@@ -224,7 +264,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
       <div className="panel-scroll" ref={scroll}>
         {/* 이 방의 참고 링크: 다섯 구역보다 위에 한 줄. 누르면 바로 열리고, 방 구성원은 연필 단추로 그 자리에서 고칩니다. */}
         {!dm && <LinkLine room={room} canEdit={!!snap.canEditGuide} onToast={onToast} />}
-        {/* 봇이 기준 문서를 정리하며 읽은 자료(링크·지침·폴더)의 상태: "봇이 읽은 자료 N/M", 펼치면 자료마다 상태와 고칠 단추 */}
+        {/* 작업 공간이 기준 문서를 정리하며 읽은 자료(링크·지침·폴더)의 상태: "작업 공간이 읽은 자료 N/M", 펼치면 자료마다 상태와 고칠 단추 */}
         {feature && <SourceStatus roomId={room.id} brief={flow?.brief} onOpen={onOpen} onToast={onToast} />}
         {room.description && <p className="room-desc selectable">{room.description}</p>}
 
@@ -262,7 +302,7 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
-            <FlowStages taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
+            <FlowStages taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
           </>
         )}
 
@@ -303,6 +343,8 @@ export default function InfoPanel({ snap, user, prefs = null, online, connected 
                 ))}
               </ul>
               {canEdit && !dm && <button className="quiet-row" onClick={() => onOpen('invite')}><Icon.PersonAdd size={16} />{t('room.members.invite')}</button>}
+              {/* 채널에서 나: 내 역할(진행 단계 담당 판정). 다이렉트 메시지에는 진행 단계가 없어 두지 않아요 */}
+              {me && !dm && <MyRoleRow room={room} me={me} onToast={onToast} />}
               {/* 내 구성원 줄의 botOthers(구성원 변경 알림으로 바로 바뀜). 서비스 봇이나 옛 서버(값이 없음)에는 줄이 없어요 */}
               {me && user.features?.personalBot === true && members.some((m) => m.userId === user.id && 'botOthers' in m) && <BotOthersRow room={room} me={members.find((m) => m.userId === user.id)} prefs={prefs} onToast={onToast} />}
               {/* 2단계: 이 대화의 봇 플랫폼(기본 따르기·고정)과 봇끼리 서로 부르기. 옛 서버(aiPinned·botChain 이 없음)에는 줄이 없어요 */}

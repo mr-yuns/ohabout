@@ -31,6 +31,7 @@ export default {
     rests: '{who} 님은 봇을 쉬게 해 두어 직접 답해요.',
     direct: '{who} 님이 직접 답해요.',
     unknown: '{who}님의 봇 상태를 아직 알 수 없어요.',
+    workArea: '{who}님의 작업 공간이 먼저 조사하고, {who}님이 확인해서 답해요.',
     bot: '{who}님의 봇이 먼저 조사해서 짧은 답을 올려요.',
   },
   emoji: '이모지',

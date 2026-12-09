@@ -172,7 +172,9 @@ export function applyRoomEvent(s, event, data, ctx = {}) {
     case 'artifacts.changed': return { ...s, artifacts: data };
     case 'tasks.changed': return { ...s, tasks: Array.isArray(data) ? data : s.tasks };
     case 'passes.changed': return { ...s, passes: Array.isArray(data) ? data : s.passes };
-    // 방향 판·답이 바뀜: 열어 온 방 객체로 바꾸고(잠김 표시가 남지 않게) 답 목록을 통째로 바꿉니다(서버가 방 전체의 답을 보냄).
+    // 방향 판·답이 바뀜: 받은 방향 필드만 기존 방 상태에 합치고(예전 잠김 표시는 지움) 답 목록을 통째로 바꿉니다(서버가 방 전체의 답을 보냄).
+    case 'direction.updated': return data?.room ? { ...s, room: (({ directionLocked, ...rest }) => ({ ...rest, ...data.room }))(s.room || {}), directionAnswers: Array.isArray(data.answers) ? data.answers : (s.directionAnswers || []) } : s;
+    // 옛 서버의 direction.changed 는 방 전체를 실어 통째로 바꿉니다. 모든 서버가 direction.updated 를 보내게 되면 지워요.
     case 'direction.changed': return data?.room ? { ...s, room: data.room, directionAnswers: Array.isArray(data.answers) ? data.answers : (s.directionAnswers || []) } : s;
     case 'member.flow': return { ...s, members: applyMemberFlow(s.members, data) };
     case 'room.changed': return { ...s, room: data };

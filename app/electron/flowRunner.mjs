@@ -28,6 +28,7 @@ import { scopedAiOptions, storedAiOptions, runAiOptions } from './aiOptions.mjs'
 import { PLAN_READY_MAX, briefSources, briefSummary, checkEvidence, consultDraft, directionDiff, directionDraft, planCards, reviewAnswer, sourceStatus, takeJson, withCards } from './flowBrief.mjs';
 import { alreadyIn, chatSources, checkReviewQuotes, diffSections, mergeChanges, newLinks, pickKeys, reviewFingerprint } from './review.mjs';
 import { cleanConsult, consultTarget } from './consult.mjs';
+import { relayOriginal, splitDelivery } from './relay.mjs';
 import { collectAttachments, saveAttachments } from './attachments.mjs';
 import { textAttachments } from './textAttachment.mjs';
 import { readPlanDocument } from './linkPreview.mjs';
@@ -85,6 +86,9 @@ function friendly(message, code) {
 const blockedText = (reason) => t('notes.local.flowRun.baseDocBlocked', { reason: String(reason || '').trim() || t('notes.local.flowRun.baseDocBlockedWhy') });
 const blocked = (code, reason) => Object.assign(friendly(blockedText(reason), code), { reason: String(reason || '') });
 const short = (title) => oneLineName(title, 60);
+// 채널로 가는 결과의 이름과 접힌 원문(에이전트 → 봇 → 채널): 봇이 다시 쓴 글이면 원문을 접어 붙이고, 다시 쓰지 않은 글이면 내 이름(asAi:false).
+// 옛 기록(relayBy 없음)은 예전 그대로(봇 글).
+const relayFields = (d) => (d?.relayBy === 'me' ? { asAi: false } : d?.relayBy === 'bot' && d.original ? { relay: { original: String(d.original) } } : {});
 
 function uniqueQuestions(questions) {
   const seen = new Set();
@@ -109,8 +113,6 @@ const taskPatch = (task, patch) => Number.isSafeInteger(task?.revision) && task.
 const DIRECTION_SEALED_MAX = 64000;
 const sealedSize = (value) => 20 + 4 * Math.ceil((Buffer.byteLength(JSON.stringify(value), 'utf8') + 16) / 3);
 const DIRECTION_ANSWERS = ['agree', 'change', 'object'];
-// My bot is off in this channel (no member row or ai 'none'): every run that needs my bot stops here with the one notice.
-const needBot = (snap) => { if (!snap?.me || snap.me.ai === 'none') throw friendly(t('notes.local.flowRun.botOff')); };
 const directionError = (code) => friendly(t(`errors.${code}`), code); // code: 'direction_stale' | 'bad_direction' (the screen maps them to its own toast)
 const MY_DECISIONS_MAX = 6; // my own "@나" consult answers a brief or plan reads (newest)
 const soloOf = (members) => (members || []).filter((m) => m && !m.disabled).length === 1; // same test as briefPrompt's solo
@@ -247,6 +249,24 @@ export class FlowRunner {
   setLocal(roomId, patch) {
     this.o.store.setRoom(roomId, { flow: { ...this.local(roomId), ...patch } });
   }
+  /**
+   * 생각하는 일(기준 문서·방향 줄 고치기·할 일 제안·다시 검토)을 할 작업 공간 에이전트의 플랫폼(R2, orchestrator.agentAi). 없으면 null.
+   * 먼저 이 방 정보의 봇 플랫폼으로 roomAi 를 맞춰요(봇이 꺼졌으면 빼요: 에이전트의 마지막 대체값이 봇 플랫폼이라).
+   */
+  agentOf(snap, roomId) {
+    const o = this.o;
+    if (!snap?.me) return null;
+    const bot = snap.me.ai;
+    if (bot && bot !== 'none') o.roomAi.set(roomId, bot);
+    else o.roomAi.delete(roomId);
+    return o.agentAi ? o.agentAi(roomId) : (bot && bot !== 'none' ? bot : null);
+  }
+  /** 생각하는 일 앞에서: 에이전트 플랫폼이 없으면(작업 공간 플랫폼도 기본값도 봇도 없음) 한 가지 안내로 멈춰요. 봇이 꺼진 것만으로는 멈추지 않아요(G6). → 플랫폼 */
+  needAgent(snap, roomId) {
+    const ai = this.agentOf(snap, roomId);
+    if (!ai) throw friendly(t('notes.local.orch.agentOff'), 'no_agent');
+    return ai;
+  }
   // 이 방에서 내 AI가 알아서 진행하는지. 아직 정하지 않았으면(undefined) 돌지 않습니다(참여할지 한 번 묻고 정함).
   auto(roomId) {
     return this.o.store.room(roomId).flowAuto === true;
@@ -322,7 +342,7 @@ export class FlowRunner {
       planFailed: l.failed?.stageId || null, // 할 일이 있는지 판단하지 못한 단계([다시]를 누르면 다시 조사)
       planFailedWhy: l.failed?.code ? blockedText(l.failed.reason) : '', // 다시 해도 같은 까닭으로 실패함: [다시] 대신 보일 까닭과 다음 할 일(지금 언어)
       stopped: !!l.stopped, // 사람이 이 방의 흐름 작업을 멈춤([이어 하기]·[AI로 시작]·자동 진행 다시 켜기로 풀림)
-      ready: this.o.isReady(roomId, this.o.roomAi?.get(roomId)), notReady: this.o.notReadyReason(roomId, this.o.roomAi?.get(roomId)), // 할 일 제안 쪽은 봇 플랫폼
+      ...(() => { const ai = this.o.agentAi ? this.o.agentAi(roomId) : this.o.roomAi?.get(roomId); return { ready: this.o.isReady(roomId, ai), notReady: this.o.notReadyReason(roomId, ai) }; })(), // 할 일 제안 쪽도 작업 공간 에이전트의 플랫폼(R2)
       // [시작]·[지시 더하기]는 작업 공간 플랫폼의 준비로(4단계, 봇 플랫폼과 따로). 작업 공간이 없으면 위와 같아요.
       ...(this.o.workspaceAi ? { wsReady: this.o.isReady(roomId, this.o.workspaceAi(roomId)), wsNotReady: this.o.notReadyReason(roomId, this.o.workspaceAi(roomId)) } : {}),
       brief: this.briefView(roomId), // 지금 기준 문서의 자료 읽기 상태와 채널 이해 요약(확인 대기면 confirm 'wait')
@@ -524,7 +544,7 @@ export class FlowRunner {
     return { prev, next };
   }
 
-  /** direction.changed (event) or a PUT/answers response: { room, answers }. */
+  /** direction.updated (event) or a PUT/answers response: { room, answers }. */
   directionChanged(roomId, data, { event = false } = {}) {
     if (!data?.room) return;
     const seen = this.rememberDirection(roomId, data.room, null, Array.isArray(data.answers) ? data.answers : []);
@@ -745,10 +765,10 @@ export class FlowRunner {
     else {
       const ask = String(instruction || '').trim();
       if (!ask) throw directionError('bad_direction');
-      needBot(snap);
+      const ai = this.needAgent(snap, roomId); // the workspace agent redoes the row, with this channel's model and effort (no tools, one-off run as before)
       const personal = (await this.personalFor(stages)).filter((p) => p.stageId === stageId); // my own redo: my saved item for this stage only
       if (!stillMember()) throw gone();
-      const answer = await o.runAsk(snap.me.ai, { roomId, purpose: 'redo', prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text, personal }) });
+      const answer = await o.runAsk(ai, { roomId, purpose: 'redo', aiOptions: this.planOptions(roomId, ai), prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text, personal }) });
       if (!stillMember()) throw gone();
       const got = takeJson(answer).json?.row;
       const rows = got && typeof got === 'object' ? directionDraft({ direction: { rows: [{ ...got, stageId }] } }, { stages, members: snap.members || [] }) : null;
@@ -854,7 +874,7 @@ export class FlowRunner {
     const prev = this.currentBrief(roomId);
     const cur = currentStage(snap.room);
     if (!snap.room?.flow || !cur || !prev || !ids.length) throw friendly(t('flow.review.pickNote'), 'no_brief');
-    needBot(snap);
+    this.needAgent(snap, roomId);
     const kinds = from === 'consult' ? CONSULT_PICK_KINDS : QUOTE_KINDS;
     const got = await o.quoteOriginals(roomId, ids.map((id) => ({ id })));
     if (!stillMember()) throw gone();
@@ -1539,7 +1559,8 @@ export class FlowRunner {
   }
 
   onEvent(roomId, event, m) {
-    if (event === 'direction.changed') return this.directionChanged(roomId, m, { event: true }); // never re-runs the brief or bumps anything
+    // direction.changed: the old server's name for the same event (whole room). Remove once every server sends direction.updated.
+    if (event === 'direction.updated' || event === 'direction.changed') return this.directionChanged(roomId, m, { event: true }); // never re-runs the brief or bumps anything
     if (event === 'room.changed' || event === 'member.changed') this.plain.delete(roomId);
     if (event === 'room.changed' || event === 'tasks.changed' || event === 'passes.changed') return this.schedule(roomId);
     if (event === 'member.changed') {
@@ -1643,7 +1664,9 @@ export class FlowRunner {
     this.waiting.set(roomId, new Set(tasks.filter((t) => t.ownerId === meId && t.status === 'waiting').flatMap((t) => [t.questionId, ...((this.local(roomId).wait || {})[t.id]?.qids || [])]).filter(Boolean)));
     // 내 AI가 이 방의 흐름에 참여할지 아직 정하지 않았으면 스스로 돌지 않습니다. 방을 만든 사람은 묻지 않고 참여하고(흐름을 직접 켠 사람도 같음),
     // 그 밖의 사람은 응답할 사람이 됐을 때 한 번 묻습니다. 참여 물음을 먼저 띄워, 넘기기 물음과 겹쳐 뜨지 않게 합니다.
-    const undecided = snap.me.ai !== 'none' && !this.autoSet(roomId);
+    // 흐름에 AI 로 참여하는지는 작업 공간 에이전트로 봐요(봇이 꺼져도 에이전트 플랫폼이 있으면 참여, G6).
+    const agent = this.agentOf(snap, roomId);
+    const undecided = !!agent && !this.autoSet(roomId);
     // 설정 › AI 의 "작업 흐름에 내 AI 자동 참여"(기본 켜짐)면 묻지 않고 참여하고 한 줄 남깁니다. 내 AI 는 제안·작업까지만 하고,
     // 할 일 확정·결과·단계 넘기기는 늘 사람이 승인하므로 참여 자체는 사람의 결정이 아닙니다. 끄면 예전처럼 한 번 묻습니다.
     const responder = undecided && flowBasis(snap.room) && stageResponders(cur.stage, snap.members || [], !cur.next).includes(meId);
@@ -1655,13 +1678,12 @@ export class FlowRunner {
     } else if (responder) this.askJoin(roomId, snap);
     // 단계를 넘길 때가 됐으면 묻습니다(AI를 쓰지 않는 사람도 같음). 답을 기다리지 않고 나머지를 이어 봅니다.
     this.askAdvance(roomId, snap);
-    if (snap.me.ai === 'none') return settle();
-    o.roomAi.set(roomId, snap.me.ai);
-    // 참여를 정하지 않았거나 자동 진행을 꺼도 할 일 도착 줄·알림은 그대로예요(자동 진행 스위치는 봇의 할 일 제안만 정함).
+    if (!agent) return settle();
+    // 참여를 정하지 않았거나 자동 진행을 꺼도 할 일 도착 줄·알림은 그대로예요(자동 진행 스위치는 할 일 제안만 정함).
     const decided = this.autoSet(roomId);
-    const ready = o.isReady(roomId, snap.me.ai); // 할 일 제안(봇 호출)은 봇 플랫폼
-    // 할 일 도착([시작]을 기다리는 줄)은 작업 공간에서 돌 일이라 작업 공간 플랫폼의 준비로 봐요(4단계 검토 K5). 작업 공간이 없으면 봇 플랫폼과 같아요.
-    const wsReady = o.workspaceAi ? o.isReady(roomId, o.workspaceAi(roomId, snap.me.ai)) : ready;
+    // 할 일 제안과 할 일 도착([시작]을 기다리는 줄) 모두 작업 공간 에이전트의 플랫폼 준비로 봐요(R2, 4단계 검토 K5).
+    const ready = o.isReady(roomId, agent);
+    const wsReady = ready;
     // AI 사용 한도에 걸려 멈춰 있으면 풀리는 때까지 스스로 시작하지 않습니다(단추로는 됨).
     const paused = this.pausedNow(roomId);
     if (paused) {
@@ -1873,16 +1895,15 @@ export class FlowRunner {
     const stillMember = o.roomGuard(roomId);
     const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
     if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
-    needBot(snap);
-    o.roomAi.set(roomId, snap.me.ai);
-    const basis = fresh || reply || skipPrev ? '' : await this.planBasis(this.withConditionAnswers(roomId, snap)).catch(() => '');
+    const agent = this.needAgent(snap, roomId);
+    const basis = fresh || reply || skipPrev ? '' : await this.planBasis(this.withConditionAnswers(roomId, snap), agent).catch(() => '');
     if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
     const cur = currentStage(snap.room);
     const check = planCheck({
-      snap, meId: o.me.id, ready: o.isReady(roomId, snap.me.ai), manual: true, busy: this.active.has(roomId),
+      snap, meId: o.me.id, ready: o.isReady(roomId, agent), manual: true, busy: this.active.has(roomId),
       pendingPlan: !!cur && this.plans(roomId).some((p) => p.stageId === cur.stage.id),
     });
-    if (!check.run) throw friendly(check.why === 'not_ready' ? t('notes.local.flow.notReadyPlan', o.notReadyWhy(roomId, snap.me.ai) || { code: 'noFolder' }) : t(`notes.local.flow.planWhy.${Object.hasOwn(PLAN_WHY, check.why) ? check.why : 'other'}`), check.why);
+    if (!check.run) throw friendly(check.why === 'not_ready' ? t('notes.local.flow.notReadyPlan', o.notReadyWhy(roomId, agent) || { code: 'noFolder' }) : t(`notes.local.flow.planWhy.${Object.hasOwn(PLAN_WHY, check.why) ? check.why : 'other'}`), check.why);
     if (reply) {
       const entry = deferredPlan(o.logs, roomId, this.local(roomId).deferredPlanId);
       if (!entry || entry.id !== reply.id || !entry.held?.includes(reply.condition)) {
@@ -1987,17 +2008,18 @@ export class FlowRunner {
 
   // 입력 전체를 볼 수 있는 문서 전용 채널에서만 기존 판단을 다시 보여 줍니다.
   // 외부 자료가 있는 방에서는 이 키를 기존 보류 조건을 보여 줄 때만 사용합니다. 명시적 재조사는 항상 새로 실행합니다.
-  async planBasis(snap) {
+  // ai: 제안을 돌릴 작업 공간 에이전트의 플랫폼(주지 않으면 지금 값).
+  async planBasis(snap, ai = this.o.agentAi?.(snap?.room?.id) || snap?.me?.ai) {
     const {room, me} = snap;
-    if (!me || room.linkLocked || room.aiGuideLocked || snap.hasMore || snap.hasNewer) return '';
+    if (!me || !ai || room.linkLocked || room.aiGuideLocked || snap.hasMore || snap.hasNewer) return '';
     const o = this.o;
-    const models = await o.aiModels?.(me.ai);
+    const models = await o.aiModels?.(ai);
     if (!models?.length) return '';
-    const opts = runAiOptions(me.ai, this.planOptions(room.id, me.ai), models);
+    const opts = runAiOptions(ai, this.planOptions(room.id, ai), models);
     const members = (snap.members || []).map(m => [m.userId,m.name,m.role,m.ai,m.disabled]);
     const passes = (snap.passes || []).filter(p => !(p.userId === o.me.id && p.byAi));
     return guideHash(JSON.stringify([o.me.id, room.id, room.title, room.stage, room.stageSeq, room.stages,
-      room.planRevision, flowHash(room), this.projectKey(room.id), me.ai, opts, members,
+      room.planRevision, flowHash(room), this.projectKey(room.id), ai, opts, members,
       snap.artifacts, snap.decisions, snap.tasks, snap.messages, passes, room.conditionAnswers || []]));
   }
 
@@ -2211,8 +2233,11 @@ export class FlowRunner {
     this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
     const cur = currentStage(snap.room);
     if (!cur || cur.stage.id !== stageId || visitKey(stageId, snap.room.stageSeq) !== key) return; // 줄을 서 있는 사이 단계가 넘어감
-    if (!snap.me || snap.me.ai === 'none' || flowHash(snap.room) !== hash || (revision !== undefined && snap.room.planRevision !== revision) ||
+    // 제안은 작업 공간 에이전트가 해요(봇이 꺼져도, G6). 시작할 때의 에이전트 플랫폼이 끝날 때 다르면 그 결과는 쓰지 않아요(아래 agentNow).
+    const agent = this.agentOf(snap, roomId);
+    if (!snap.me || !agent || flowHash(snap.room) !== hash || (revision !== undefined && snap.room.planRevision !== revision) ||
         !planCheck({ snap, meId, manual }).run) return;
+    const agentNow = (latest) => this.agentOf(latest, roomId) === agent;
     const label = oneLineName(cur.stage.label, 40);
     const streamId = `p${Date.now()}`;
     const task = o.logs.appendLog(roomId, { type: 'task', status: 'running', flow: 'plan', text: t('notes.local.flowRun.planTask', { stage: label }), streamId });
@@ -2228,7 +2253,7 @@ export class FlowRunner {
     let grounds;
     let sourceTexts = [];
     let listed = []; // 기준 문서가 정리한 자료 목록(카드 근거의 번호)
-    const basis = await this.planBasis(snap).catch(() => '');
+    const basis = await this.planBasis(snap, agent).catch(() => '');
     if (!current() || signal?.aborted) { finish('stopped'); return; }
     if (!manual && this.previousJudgment(roomId, basis, snap)) { finish('done'); return; }
     if (fresh) o.store.setRoom(roomId, { brief:null });
@@ -2272,7 +2297,7 @@ export class FlowRunner {
       const options = {streamId, mode:'question', planning:true, compactGuide:!!brief, guideDigest:hash, snap, signal, asker:'이 채널의 기획(할 일 제안)', noSession:true}; // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(AI 실행 맥락, app/src/lib/flow.js PLAN_ASKER 와 같은 글)
       r = await o.runAi(roomId, prompt, options);
       for (const k of r.secretKinds || []) secretKinds.add(k);
-      const first = parsePlan(r.text);
+      const first = parsePlan(splitDelivery(r.text).body);
       // 모델이 결정 대기만 반환했을 때, 함께 조사한 독립 산출물이 빠지지 않았는지 한 번만 확인합니다.
       const stalls = first.held.length || first.items.some(item => item.workScope === '사람 결정' || undecidedPolicy(grounds?.find(g => g.id === item.evidenceId)?.quote || '')); // hangul-ok: AI 답의 수행 조건 값(프롬프트가 정한 한국어 값)
       const hasWork = first.items.some(item => {
@@ -2286,7 +2311,7 @@ export class FlowRunner {
       if (current() && !signal?.aborted && stalls && !hasWork && first.formatOk && !r.partial && !r.blocked?.length && omitted.length) {
         const latestBeforeRetry = await o.conn.api('GET', `/api/rooms/${roomId}`);
         const valid = current() && !signal?.aborted && source === this.projectKey(roomId) &&
-          latestBeforeRetry.me?.ai === snap.me.ai && latestBeforeRetry.room.planRevision === snap.room.planRevision &&
+          agentNow(latestBeforeRetry) && latestBeforeRetry.room.planRevision === snap.room.planRevision &&
           latestBeforeRetry.room.stageSeq === snap.room.stageSeq && latestBeforeRetry.room.stage === stageId &&
           flowHash(latestBeforeRetry.room) === hash && planCheck({snap:latestBeforeRetry, meId, manual}).run;
         if (valid) {
@@ -2325,7 +2350,7 @@ export class FlowRunner {
       ? t('notes.local.flowRun.stageClosed')
       : source !== this.projectKey(roomId) ? t('notes.local.flowRun.folderClosed')
       : flowHash(latest.room) !== hash ? t('notes.local.flowRun.guideClosed')
-      : latest.me?.ai !== snap.me.ai || latest.room.planRevision !== snap.room.planRevision || !planCheck({ snap: latest, meId, manual }).run
+      : !agentNow(latest) || latest.room.planRevision !== snap.room.planRevision || !planCheck({ snap: latest, meId, manual }).run
         ? t('notes.local.flowRun.conditionsClosed') : '';
     if (staleReason) {
       finish('done');
@@ -2337,7 +2362,9 @@ export class FlowRunner {
       this.schedule(roomId);
       return;
     }
-    const parsed = parsePlan(r.text);
+    // 답 끝의 전달 항목 목록(```deliver)은 떼어 두고(승인 때 질문 글을 봇이 다시 쓰면 빠짐 검사에 씀) 나머지로 제안을 읽어요.
+    const delivery = splitDelivery(r.text);
+    const parsed = parsePlan(delivery.body);
     this.consultDraftFrom(roomId, r.text, { kind: 'plan', stageId, snap: latest, sourceTexts }); // a local draft only: sending is a person's click
     // 짧은 제안 카드(까닭·완료 기준·확실한 정도·근거): 답 끝의 JSON 블록에서 읽어 같은 제목의 항목에 붙입니다. 없으면 예전 카드로 보입니다.
     const cards = listed.length ? planCards(takeJson(r.text).json, listed) : null;
@@ -2426,7 +2453,7 @@ export class FlowRunner {
     const similarTitles = (tasks) => parsed.items.filter((i) => tasks.some((t) => t.title === i.title || similarQuestion(t.title, i.title))).map((i) => i.title);
     const dupes = similarTitles(existing.filter((t) => t.status === 'done'));
     const openDupes = similarTitles(existing.filter((t) => t.stageId === stageId && ['todo', 'doing', 'waiting'].includes(t.status)));
-    const base = { type: 'plan', basis:r.blocked?.length ? '' : basis, stageId, stageLabel: cur.stage.label, visit: key, guideHash: hash, source, planRevision:latest.room.planRevision, items: parsed.items, questions, notes, held: parsed.held || [], dupes, memo: parsed.memo,
+    const base = { type: 'plan', basis:r.blocked?.length ? '' : basis, stageId, stageLabel: cur.stage.label, visit: key, guideHash: hash, source, planRevision:latest.room.planRevision, items: parsed.items, questions, notes, ...(delivery.items ? { deliver: delivery.items } : {}), held: parsed.held || [], dupes, memo: parsed.memo,
       ...(cards ? { cards:true, sources:listed.map(({ path, ...x }) => x), ...(waits.length ? { waits:waits.slice(0, 10) } : {}) } : {}) };
     if (parsed.verdict === 'no' && parsed.items.length) {
       finish('failed');
@@ -2627,14 +2654,24 @@ export class FlowRunner {
           expectedOwnerTaskHeads[task.ownerId] = Math.max(expectedOwnerTaskHeads[task.ownerId], task.id);
         }
       }
+      // 새로 올릴 질문 글은 봇이 받는 사람에게 맞춰 다시 써요(에이전트 → 봇 → 채널). 내가 고치지 않은 질문이고 그 사람(또는 모두)에게 가는 전달 항목이
+      // 있을 때만 다시 쓰고, 아니면(고침·목록 없음·봇 꺼짐·빠짐) 내가 승인한 그 글을 내 이름으로 올려요.
+      const asked = [];
+      for (const q of questions) {
+        const same = openSimilarQuestion(snap.messages, q.to, q.text);
+        if (same) { asked.push({to:q.to, existingId:same.id}); continue; }
+        const role = (snap.members || []).find((m) => m.userId === q.to)?.role || '';
+        const untouched = (entry.questions || []).some((x) => x.to === q.to && String(x.text || '').trim() === q.text);
+        const mine = untouched ? (entry.deliver || []).filter((it) => it.to === 'all' || it.to === q.toName || (role && it.to === role)) : [];
+        const rel = await o.relayToChannel(roomId, { body: q.text, items: mine.length ? mine : null, kind: 'plan', snap });
+        ensure();
+        asked.push({to:q.to, text:rel.text, ...relayFields({ relayBy: rel.by, original: relayOriginal(rel) })});
+      }
       const body = {
         clientId, expectedStageId:entry.stageId, expectedStageSeq:snap.room.stageSeq,
         expectedPlanRevision:snap.room.planRevision ?? 0, expectedOwnerTaskHeads,
         items:ordered.map(i => ({stageId:entry.stageId, title:i.title, note:i.note, byAi:true, ...(i.ownerId ? {ownerId:i.ownerId} : {})})),
-        questions:questions.map(q => {
-          const same = openSimilarQuestion(snap.messages, q.to, q.text);
-          return same ? {to:q.to, existingId:same.id} : {to:q.to, text:q.text};
-        }),
+        questions:asked,
       };
       // 저장 후 응답만 유실되거나 앱이 닫혀도 검토한 항목·수신자를 그대로 확인할 수 있습니다.
       update({items, questions, text:planText(entry.stageLabel || cur.stage.label, items, questions), publishPending:true});
@@ -2785,8 +2822,7 @@ export class FlowRunner {
     const read = async () => {
       const snap = await o.conn.api('GET', `/api/rooms/${roomId}`);
       if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
-      needBot(snap);
-      o.roomAi.set(roomId, snap.me.ai);
+      this.needAgent(snap, roomId); // 봇이 꺼져도 작업 공간 에이전트가 있으면 [시작]해요(G6)
       const task = (snap.tasks || []).find((t) => t.id === taskId);
       if (!task) throw friendly(t('notes.local.flowRun.todoNotFound'), 'no_task');
       if (task.ownerId !== o.me.id) throw friendly(t('notes.local.flowRun.onlyMine'), 'not_task_owner');
@@ -3219,10 +3255,13 @@ export class FlowRunner {
       return;
     }
     // 이어 넣은 말로 답이 여럿이면, 뒤에서부터 형식([상태]·[결과])이 맞는 답을 씁니다(덧붙인 말에 대한 짧은 답이 결과를 가리지 않게).
-    const candidates = [...(r.texts || []), r.text].reverse().map(parseWork);
-    const parsed = candidates.find((x) => x.formatOk) || candidates[0];
+    // 결과 끝의 전달 항목 목록(```deliver)은 떼어 두고(채널로 갈 글의 빠짐 검사용, relay.mjs) 나머지로 결과를 읽어요.
+    const splits = [...(r.texts || []), r.text].reverse().map((x) => splitDelivery(x));
+    const candidates = splits.map((x) => parseWork(x.body));
+    const picked = Math.max(0, candidates.findIndex((x) => x.formatOk));
+    const parsed = { ...candidates[picked], items: splits[picked].items || null };
     { // A consult this run asked for stays a local draft (sending is a person's click). Quotes check against the brief's excerpts and the documents read for this run.
-      const raw = [...(r.texts || []), r.text].reverse()[candidates.indexOf(parsed)] || r.text;
+      const raw = [...(r.texts || []), r.text].reverse()[picked] || r.text;
       const excerpts = this.currentBrief(roomId)?.sourceTexts || [];
       this.consultDraftFrom(roomId, raw, { kind: 'work', stageId: task.stageId, snap, taskId: task.id, sourceTexts: [...excerpts, ...(workRequest.documents || []).map((d) => ({ url: d.url, text: d.text }))] });
     }
@@ -3235,7 +3274,7 @@ export class FlowRunner {
     // 결과 기록이 생기지 않는 경우(막혔는데 물어볼 사람이 없음)에만 막힌 이유를 글로 남깁니다.
     const card = parsed.status !== 'blocked' || questions.length > 0 || self.length > 0;
     o.emit('log', roomId, o.logs.appendLog(roomId, {
-      type: 'ai', flowWork: true, flowTaskId: taskId, streamId, text: card ? '' : parsed.share || withoutActivity(r.text),
+      type: 'ai', flowWork: true, flowTaskId: taskId, streamId, text: card ? '' : parsed.share || withoutActivity(splits[0].body),
       ...(r.parts?.length ? { parts: r.parts } : {}), ...(r.usage ? { usage: r.usage } : {}), ...(r.undo ? { undo: r.undo } : {}), ...(r.changed?.length ? { changed: r.changed } : {}),
     }));
     const l = this.local(roomId);
@@ -3294,11 +3333,17 @@ export class FlowRunner {
         return void this.giveUp(roomId, task, '@noAsker', detail);
       }
       if (self.length) notes = [...notes, ...self.map((q) => t('notes.local.flowRun.selfLater', { text: short(q.text) }))];
-      const draft = { ...base, outcome: 'blocked', share: parsed.share, questions, notes, text: t('notes.local.flowRun.blockedAsk', { title: short(task.title), names: questions.map((q) => q.toName) }) };
-      const reason = sensitiveReason(parsed.share, ...questions.map(q => q.text))
+      // 채널에 올라갈 질문 글은 봇이 받는 사람에게 맞춰 다시 써요(에이전트 → 봇 → 채널). 비밀값처럼 보이면 봇에게 보내지 않고 원문 확인 길.
+      const secret = sensitiveReason(parsed.share, ...questions.map(q => q.text));
+      const rel = await o.relayToChannel(roomId, { body: questions[0].text, items: secret ? null : parsed.items, kind: 'blocked', snap });
+      const asked = [{ ...questions[0], text: rel.text }, ...questions.slice(1)];
+      const draft = { ...base, outcome: 'blocked', share: parsed.share, questions: asked, notes, relayBy: rel.by, ...(relayOriginal(rel) ? { original: relayOriginal(rel) } : {}),
+        text: t('notes.local.flowRun.blockedAsk', { title: short(task.title), names: questions.map((q) => q.toName) }) };
+      const reason = secret || sensitiveReason(rel.text)
         || (questions.some(q => q.to == null) ? t('notes.local.flowRun.ambiguousAsk') : '')
         || (foreign ? reviewReasonOf(foreign, t) : '');
-      if (o.reviewFirst(roomId) || reason) return void review({ ...draft, reason });
+      // 봇이 다시 쓰지 못한 질문(봇 꺼짐·전달 항목 없음·빠짐)은 "공유하기 전에 내가 확인"과 상관없이 내가 확인해요.
+      if (o.reviewFirst(roomId) || reason || rel.needsReview) return void review({ ...draft, reason });
       // 자동 전송도 먼저 이 Mac의 검토 기록에 시작점을 남겨, 앱을 다시 열어도 같은 질문으로 확인합니다.
       const saved = o.logs.appendLog(roomId, { ...draft, status:'pending' });
       o.emit('log', roomId, saved);
@@ -3324,7 +3369,10 @@ export class FlowRunner {
       : sensitiveReason(parsed.share, parsed.handoff, parsed.evidence)
         || (unproven ? t('notes.local.flowRun.noEvidence') : '')
         || (foreign ? reviewReasonOf(foreign, t) : '');
-    review({ ...base, outcome: 'done', share: parsed.share, handoff: parsed.handoff || '', evidence: clean(parsed.evidence || ''), text: t('notes.local.flowRun.done', { title: short(task.title) }), reason });
+    // 채널에 올라갈 결과 글은 봇이 담당자별로 다시 써요(빠짐은 앱이 검사). 형식이 깨졌거나 비밀값처럼 보이면 봇에게 보내지 않고 원문 확인 길.
+    const rel = await o.relayToChannel(roomId, { body: parsed.share, items: !parsed.formatOk || sensitiveReason(parsed.share) ? null : parsed.items, kind: 'done', snap });
+    review({ ...base, outcome: 'done', share: rel.text, relayBy: rel.by, ...(relayOriginal(rel) ? { original: relayOriginal(rel) } : {}), handoff: parsed.handoff || '', evidence: clean(parsed.evidence || ''),
+      text: t('notes.local.flowRun.done', { title: short(task.title) }), reason: reason || (rel.by === 'bot' ? sensitiveReason(rel.text) : '') });
   }
 
   // 서버가 할 일과 공개 글을 한 트랜잭션에 기록합니다. 식별자는 이 검토 기록을 다시 열어도 같습니다.
@@ -3333,9 +3381,11 @@ export class FlowRunner {
     const proof = String(d.evidence || '').trim();
     const handoff = [String(d.handoff || '').trim(), proof ? `${sharedText('notes.local.flowRun.proofHead').text}\n${proof}` : ''].filter(Boolean).join('\n\n').slice(0, HANDOFF_MAX);
     // 넘길 내용은 할 일의 잠긴 내용에 함께 둡니다(다음 단계의 제안·작업 프롬프트에 전문이 실리고, 진행 단계에서 펼쳐 봄).
+    // 할 일 기록(note)은 봇이 다시 쓴 채팅 말투가 아니라 에이전트 원문이에요(다음 단계가 "앞 결과"로 읽음). 사람이 올리기 전에 고쳤으면 고친 글이에요.
     return this.o.conn.api('POST', `/api/rooms/${roomId}/tasks/${d.taskId}/complete`, {
-      clientId, ...(d.answerGuard ? {answerGuard:d.answerGuard} : {}), task: taskPatch(d, { note: d.share.slice(0, TASK_NOTE_MAX), handoff }),
-      message: (({ text, l10n }) => ({ body: text, l10n }))(doneNote(d.title, d.share, !!handoff)),
+      clientId, ...(d.answerGuard ? {answerGuard:d.answerGuard} : {}), task: taskPatch(d, { note: (d.relayBy === 'bot' && d.original && !d.shareEdited ? String(d.original) : d.share).slice(0, TASK_NOTE_MAX), handoff }),
+      // 봇이 다시 쓴 결과는 봇 글에 에이전트 원문을 접어 붙이고, 다시 쓰지 않은 결과(relayBy 'me')는 내가 확인한 글을 내 이름으로 올려요(옛 기록은 예전처럼 봇 글).
+      message: { ...(({ text, l10n }) => ({ body: text, l10n }))(doneNote(d.title, d.share, !!handoff)), ...relayFields(d) },
     });
   }
 
@@ -3358,7 +3408,7 @@ export class FlowRunner {
     }
     return o.conn.api('POST', `/api/rooms/${roomId}/tasks/${draft.taskId}/wait`, {
       clientId, task: taskPatch(draft, { waitReason: (draft.share || '').slice(0, TASK_NOTE_MAX) }),
-      question: same ? { to:question.to, existingId:same.id } : { to:question.to, text:question.text },
+      question: same ? { to:question.to, existingId:same.id } : { to:question.to, text:question.text, ...relayFields(draft) },
     });
   }
 
@@ -3401,7 +3451,7 @@ export class FlowRunner {
           update({ status:'shared', questions:[{...draft.questions[0], text:m.body}], publishPending:false, postedId:m.id, reason:'' });
           return;
         }
-        if (waiting || !m || m.deleted || m.locked || m.kind !== 'ai_note' || m.meta?.completedTaskId !== entry.taskId) {
+        if (waiting || !m || m.deleted || m.locked || !['ai_note', 'chat'].includes(m.kind) || m.meta?.completedTaskId !== entry.taskId) {
           throw friendly(t('notes.local.flowRun.handledPublic'), 'post_unavailable');
         }
         const expected = doneBody(entry.title, draft.share, !!(draft.handoff || entry.evidence), l10nLang(m.l10n)); // 올린 글의 언어로 견줘요
@@ -3505,8 +3555,10 @@ export class FlowRunner {
           const share = String(edited?.share ?? entry.share ?? '').trim().slice(0, 20000);
           if (!share) throw friendly(t('notes.local.flowRun.emptyPost'));
           const handoff = String(edited?.handoff ?? entry.handoff ?? '').trim().slice(0, HANDOFF_MAX);
-          draft = { ...entry, share, handoff, answerGuard };
-          update({ share, handoff, publishPending:true });
+          // 사람이 봇 글을 고쳐 올리면 할 일 기록도 고친 글로(에이전트 원문은 고치기 전 내용이라). 다시 시도해도 고쳤다는 표시는 남아요.
+          const shareEdited = !!entry.shareEdited || share !== String(entry.share ?? '').trim().slice(0, 20000);
+          draft = { ...entry, share, handoff, answerGuard, shareEdited };
+          update({ share, handoff, shareEdited, publishPending:true });
         }
         this.report(roomId);
         let receipt;

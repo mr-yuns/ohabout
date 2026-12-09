@@ -4,10 +4,10 @@
 // - AI 의 답([할 일]·[질문]·[메모] / [상태]·[결과]·[질문]·[메모])을 읽습니다. 형식이 어긋나면 사람이 확인하게 표시합니다.
 // - "@이름"을 방 구성원으로 바꿉니다. 동명이인·없는 이름·나 자신은 질문으로 만들지 않고 메모로 남깁니다.
 import { createHash } from 'node:crypto';
-import { CONTEXT_CHARS, deciderText, directionRowText, directionStateLabel, fence, oneLineName, escapeData, summaryLine, workTurnRules } from './prompts.mjs';
+import { CONTEXT_CHARS, DELIVER_FOR, deciderText, deliverRule, directionRowText, directionStateLabel, fence, oneLineName, escapeData, summaryLine, workTurnRules } from './prompts.mjs';
 import { ROW_QUOTES_MAX, ROW_TEXT_MAX, directionStatus } from './direction.mjs';
 import { myStyleLines } from './myStyleFlow.mjs';
-import { advanceState, advanceTurn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
+import { advanceState, advanceTurn, agentOn, canActOnStage, claimOf, flowBasis, oldApp, roleKey, stageMode, stageResponders, taskCreator, ADVANCE_FIRST_MS, ADVANCE_GRACE_MS, ADVANCE_OPEN_MS, ADVANCE_TURN_MS, ADVANCE_WAIT_MS } from './stageRoles.mjs';
 import { explainSensitive } from './secrets.mjs';
 import { withoutActivity } from '../core/activityRequest.mjs';
 import { getLocale, koT, t } from '../core/i18n/index.mjs';
@@ -122,7 +122,7 @@ export const PLAN_WHY = {
   no_guide: '이 채널의 봇 지침(기획)이나 링크가 아직 없어요. 먼저 올려 주세요.',
   not_member: '이 채널의 구성원만 사용할 수 있어요.',
   not_assignee: '지금 단계의 담당자만 할 일을 제안받을 수 있어요.',
-  not_ready: '봇이 일할 수 없어요. 내 역할과 봇 플랫폼에서 확인해 주세요.',
+  not_ready: '작업 공간이 일할 수 없어요. 작업 공간에서 확인해 주세요.',
   busy: '작업 공간에서 일하고 있어요. 끝난 뒤에 다시 눌러 주세요.',
   pending: '확인할 제안이 이미 있어요. 먼저 승인하거나 거절해 주세요.',
 };
@@ -696,7 +696,8 @@ export function splitMates(snap, meId, { forAi = false } = {}) {
   const members = snap.members || [];
   const g = claimOf({ stage: cur.stage, members, tasks: snap.tasks, stageSeq: snap.room.stageSeq, userId: meId, last: !cur.next });
   if (!g || (g.claimer != null && g.claimer !== meId)) return [];
-  return members.filter((m) => m && !m.disabled && m.userId !== meId && g.ids.includes(m.userId) && !oldApp(m) && (!forAi || (!!m.ai && m.ai !== 'none')));
+  // forAi: 흐름에 AI 로 참여하는 사람만(구성원 줄의 agent 칸, 없으면 옛 규칙 ai !== 'none', stageRoles.agentOn)
+  return members.filter((m) => m && !m.disabled && m.userId !== meId && g.ids.includes(m.userId) && !oldApp(m) && (!forAi || agentOn(m)));
 }
 
 /** 같은 역할 묶음에서 나와 함께 그 역할을 하는 구성원(나 제외, 담당과 상관없이). 판단 단계 담당자의 프롬프트에 씁니다. */
@@ -1001,7 +1002,7 @@ function directionDraftAsk(snap, personal) {
     `구성원(데이터):\n${fence(memberLines.join('\n'))}`,
     `{"direction":{"rows":[{"stageId":"","produce":"","kind":"","decider":"","done":"","doneKind":"","${block ? 'style":"","' : ''}quotes":[{"src":"guide","text":""}],"certainty":"sure"}]}}`,
     '줄마다 `kind`(만들 것의 종류)·`doneKind`(끝의 모습의 종류)를 채널 고유 이름·사람 이름·숫자·날짜 없이 일반 명사 2~4 단어로, 앞 판과 같은 말로 적어요.',
-    `produce 는 그 단계에서 만들 것 한 가지, decider 는 그 단계를 정할 사람으로 단계의 담당 역할 이름이나 구성원 이름 하나(정할 사람을 알 수 없으면 ""), done 은 끝났다고 볼 기준 한 줄입니다. 각 칸은 ${ROW_TEXT_MAX}자 안으로 씁니다. quotes 는 근거가 되는 원문을 지침·링크에서 한 글자도 바꾸지 않고 ${ROW_QUOTES_MAX}개까지 그대로 옮깁니다(src 는 지침이면 "guide", 링크면 그 주소). 원문에 없으면 quotes 는 []로 두고 certainty 는 "guess"로 씁니다. 근거가 있는 줄만 "sure"입니다. 원문에 정보가 적은 뒤쪽 단계는 지어내지 말고 짧은 줄을 "guess"로 적습니다.`,
+    `produce 는 그 단계에서 만들 것 한 가지, decider 는 그 단계를 정할 사람으로 단계의 담당 역할 이름이나 구성원 이름 하나입니다. 담당 역할이 없는 단계(마무리 단계 포함)도 지침에 근거가 없으면 그 일을 맡을 만한 구성원 이름 하나를 적습니다(구성원이 없을 때만 ""). done 은 끝났다고 볼 기준 한 줄입니다. 각 칸은 ${ROW_TEXT_MAX}자 안으로 씁니다. quotes 는 근거가 되는 원문을 지침·링크에서 한 글자도 바꾸지 않고 ${ROW_QUOTES_MAX}개까지 그대로 옮깁니다(src 는 지침이면 "guide", 링크면 그 주소). 원문에 없으면 quotes 는 []로 두고 certainty 는 "guess"로 씁니다. 근거가 있는 줄만 "sure"입니다. 원문에 정보가 적은 뒤쪽 단계는 지어내지 말고 짧은 줄을 "guess"로 적습니다.`,
     DIRECTION_JSON_PLACE,
     block,
   ].filter(Boolean).join('\n\n');
@@ -1263,6 +1264,7 @@ export function planPrompt({ snap, meId, brief = '', sourceTexts = [], documentO
       `자료 번호(데이터):\n${fence(sourceLines(sources))}`,
     ].join('\n') : '',
     CONSULT_RULES,
+    deliverRule(DELIVER_FOR.plan),
   ].filter(Boolean).join('\n\n');
 }
 // hangul-ok-end
@@ -1422,6 +1424,7 @@ export function workPrompt({ snap, meId, task, answers = null, selfReplies = [],
     `[증거] 실행해서 확인한 것: 실행한 명령과 실제 결과(통과한 시험 수, 빌드 결과, 응답 등)를 ${EVIDENCE_MAX.toLocaleString('ko-KR')}자 안으로. 실행하지 못했으면 "실행하지 못함"과 까닭. 문서·정리처럼 실행할 것이 없는 일이면 "없음".`,
     '[메모] 나(담당자)만 볼 상세를 5줄 이내로: 고친 파일, 판단 이유, 남은 확인 사항(꼭 필요한 것만). 결과에 쓴 말을 되풀이하지 않습니다.',
     CONSULT_RULES,
+    deliverRule(DELIVER_FOR.work),
   ].filter(Boolean).join('\n\n');
 }
 // hangul-ok-end

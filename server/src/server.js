@@ -42,7 +42,7 @@ import { visitorLang, languageSwitch, langCookie, VARY_LANG } from './ohabout-si
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
-import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, storedRole, withStageRoles } from './stages.js';
+import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, agentOn, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, storedRole, withStageRoles } from './stages.js';
 import { isEmoji } from './reactionEmoji.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
@@ -517,7 +517,8 @@ function selfUserBase(u) {
     // botChain: 봇끼리 부르기(meta.botHop·[이어 하기]·[멈추기]·대화 설정 botChain)
     // workspaces: 작업 공간 있음·상태(GET/PUT/DELETE /api/rooms/:id/workspace, workspace.changed 알림)
     // selfHide: 나를 구성원 목록에서 숨기기(PUT /api/me/directory-hidden)
-    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, selfHide: true },
+    // agentFlag: 작업 공간 에이전트 규칙(구성원 줄의 agent 칸, 봇이 꺼진 사람의 흐름 참여, 봇 없는 결과·질문을 내 이름으로 asAi:false, 봇 글의 접은 원문 relay)
+    features: { personalBot: true, sealed: true, memos: true, botPlatform: true, botChain: true, workspaces: true, flowStart: true, botHandoff: true, selfHide: true, agentFlag: true },
   };
 }
 
@@ -578,7 +579,7 @@ const authorVisible = (a, viewer) => `NOT EXISTS (SELECT 1 FROM user_blocks b WH
 // (뒤의 MAX(...) 조건에 이미 들어 있는 조건이라 결과는 같습니다). 내가 그 스레드에 댓글을 달았는지는 messages_thread_authors 로 찾습니다.
 // (SQL 안 설명) 목록 순서: 방 본문(스레드 답글 제외)의 안내 줄(system)이 아닌, 이 사람이 받을 수 있는 마지막 메시지 시각(들어오기 전 질문에 걸린 판정 글은 뺌). 링크·지침·설정·단계를 바꿔도(updated_at 이 바뀌어도) 순서는 그대로입니다(앱의 bumpsRoom 과 같은 규칙).
 // 보관함은 보관한(바꾼) 시각순(하위 조회가 한 번만 돌게 나눠 씀)
-export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
+export const ROOMS_SQL = `SELECT r.*, m.role AS my_role, m.ai AS my_ai, m.ai_chosen AS my_ai_chosen, m.agent AS my_agent, m.last_read_id, m.from_id AS my_from_id, COALESCE(p.favorite, 0) AS favorite, COALESCE(p.muted, 0) AS muted, COALESCE(p.mute_off, 0) AS mute_off,
         (SELECT COUNT(*) FROM members x WHERE x.room_id = r.id) AS member_count,
         (SELECT COUNT(*) FROM messages x WHERE x.room_id = r.id AND x.kind = 'decision_request' AND x.target_user_id = ?
            AND m.user_id IS NOT NULL AND x.id > m.from_id AND ${authorVisible('x', 'm.user_id')} AND NOT EXISTS (SELECT 1 FROM decisions d WHERE d.request_id = x.id)) AS open_requests,
@@ -1014,6 +1015,7 @@ export function createRoomServer({
     setAllOffline: db.prepare("UPDATE members SET ai_status = 'offline' WHERE user_id = ?"),
     setRead: db.prepare('UPDATE members SET last_read_id = MAX(last_read_id, ?) WHERE room_id = ? AND user_id = ?'),
     memberRooms: db.prepare('SELECT room_id FROM members WHERE user_id = ?'),
+    setAgent: db.prepare('UPDATE members SET agent = ? WHERE room_id = ? AND user_id = ?'),
     setAiPinned: db.prepare('UPDATE members SET ai_pinned = ? WHERE room_id = ? AND user_id = ?'),
     // 나만 읽는 잠긴 값(user_sealed)
     sealedGet: db.prepare('SELECT rev, body, updated_at FROM user_sealed WHERE user_id = ? AND key = ?'),
@@ -1492,6 +1494,7 @@ export function createRoomServer({
     directionAnswers: db.prepare(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY rev DESC) AS n FROM direction_answers WHERE room_id = ?1 AND rev <= ?2)
       WHERE n <= ?3 ORDER BY rev DESC, at, user_id`),
     directionAnswer: db.prepare('SELECT * FROM direction_answers WHERE room_id = ? AND user_id = ? AND rev = ?'),
+    pruneDirectionAnswers: db.prepare('DELETE FROM direction_answers WHERE room_id = ? AND rev <= ?'),
     putDirectionAnswer: db.prepare(`INSERT INTO direction_answers (room_id, user_id, rev, rows, note, note_key, at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(room_id, user_id, rev) DO UPDATE SET rows = excluded.rows, note = excluded.note, note_key = excluded.note_key, at = excluded.at`),
     deleteDirectionAnswersOf: db.prepare('DELETE FROM direction_answers WHERE room_id = ? AND user_id = ?'),
@@ -2678,6 +2681,13 @@ export function createRoomServer({
     if (q.userById.get(userId)?.status !== 'deleted') for (const { room_id: roomId } of joined) tx(() => games.onMemberRemoved(roomId, userId));
     // 서비스 봇: 지운 사람의 봇이 놓여 있던 방(봇·배치 줄은 eraseAccountData 가 지우고, 지운 뒤 그 방들에 알림)
     const svcRooms = svc.roomsOfOwner(userId);
+    // 받은 상담 요청(아직 고르지 않은 것)은 방을 나갈 때와 같이 닫아, 묻는 사람이 다른 사람에게 다시 물을 수 있게 합니다.
+    const gone = q.userById.get(userId);
+    if (gone && gone.status !== 'deleted') {
+      for (const { room_id: roomId } of joined) {
+        for (const c of q.openConsultsOf.all(roomId, userId)) tx(() => closeConsult(roomId, c, JSON.parse(c.meta || '{}'), { actor: gone, role: q.member.get(roomId, userId)?.role || '', requestBody: '', keyVersion: 0 }));
+      }
+    }
     if (!eraseAccountData(db, userId, at, proofKey)) return false;
     for (const roomId of svcRooms) if (q.room.get(roomId)) svc.placedChanged(roomId);
     if (email) passwordRecovery?.consume(email);
@@ -3163,7 +3173,7 @@ export function createRoomServer({
   // fromId(방에 들어오기 전의 글을 받지 않는 시작점)는 앱이 "고른 글 가운데 이 사람이 들어오기 전 글이 있는지" 알려 주는 데 씁니다.
   // 1:1 대화에서는 넣지 않습니다(나가기로 올라간 시작점이 상대에게 보이지 않게).
   const memberOut = (m, viewerId = null, roomId = m.room_id, dm = isDm(q.room.get(roomId))) => ({
-    userId: m.user_id, name: m.name, email: m.email, title: m.title, ...profileOf(m), role: m.role, ai: m.ai, aiStatus: m.ai_status,
+    userId: m.user_id, name: m.name, email: m.email, title: m.title, ...profileOf(m), role: m.role, ai: m.ai, ...(m.agent ? { agent: m.agent } : {}), aiStatus: m.ai_status,
     aiMentionStatus: effectiveAiMentionStatus(m.user_id, roomId, m.ai),
     ...(['offline', 'online', 'busy'].includes(m.ai_status) && roomId && aiWhyOf(m.user_id, roomId) ? { aiWhy: aiWhyOf(m.user_id, roomId) } : {}),
     // aiChosen 도 본인 줄에만: 이 방의 AI(안 씀 포함)를 스스로 정했는지. 앱이 기본 AI로 맞출지 정하는 데 씁니다.
@@ -3568,7 +3578,7 @@ export function createRoomServer({
     if (room.kind !== 'feature' || !room.stage) throw new HttpError(400, 'no_stages', 'errors.no_stages');
   }
   // 단계 담당자를 구할 때 쓰는 구성원 목록(앱이 방을 읽은 응답의 members 로 구하는 것과 같은 값)
-  const flowMembers = (roomId) => q.members.all(roomId).map((m) => ({ userId: m.user_id, role: m.role, disabled: m.user_status !== 'active', ai: m.ai, aiStatus: m.ai_status, flow: flowOf(m.user_id, roomId)?.flow || '', online: macOnline(m.user_id), flowApp: flowAppOf(m.user_id), flowAuto: flowAutoOf(m.user_id, roomId) }));
+  const flowMembers = (roomId) => q.members.all(roomId).map((m) => ({ userId: m.user_id, role: m.role, disabled: m.user_status !== 'active', ai: m.ai, agent: m.agent || null, aiStatus: m.ai_status, flow: flowOf(m.user_id, roomId)?.flow || '', online: macOnline(m.user_id), flowApp: flowAppOf(m.user_id), flowAuto: flowAutoOf(m.user_id, roomId) }));
   // 넘기기 조건을 볼 때 쓰는 방의 모양(앱이 방을 읽은 응답으로 보는 것과 같은 값)
   // guide: 흐름을 시작할 바탕(AI 지침이나 참고 링크)이 있는지
   const flowRoom = (room) => ({ stage: room.stage, stages: stagesOf(room), stageSeq: room.stage_seq || 0, stageAt: room.stage_at, archived: !!room.archived, guide: !!room.ai_guide || !!room.link, createdAt: room.created_at });
@@ -3588,11 +3598,50 @@ export function createRoomServer({
     if (!rev) return [];
     return q.directionAnswers.all(roomId, rev, DIRECTION_ANSWER_REVS).map((a) => ({ userId: a.user_id, rev: a.rev, rows: JSON.parse(a.rows), note: a.note, noteKey: a.note_key, at: a.at }));
   }
+  // 앱의 latestAnswers 와 같은 규칙: 단계마다 사람별로 지금 판 이하의 가장 최근 답을 셉니다(바뀌지 않은 줄의 앞 판 동의를 잇기 위해서예요.
+  // 서버는 잠긴 줄의 since 를 몰라, 바뀐 줄의 다시 동의 요구는 보내는 앱의 agreedNow 가 맡습니다).
+  // 지금 판에 change·object 가 하나라도 있으면 아니고, 지금 판에 동의가 하나도 없어도 아닙니다(동의 없는 답으로 줄을 남기지 않게).
+  function directionAllAgreed(room, rev) {
+    const latest = new Map(); // 단계 → { 사람 → { rev, value } }
+    let fresh = false;
+    for (const a of q.directionAnswers.all(room.id, rev, DIRECTION_ANSWER_REVS)) {
+      for (const [stageId, v] of Object.entries(JSON.parse(a.rows))) {
+        if (a.rev === rev) {
+          if (v !== 'agree') return false;
+          fresh = true;
+        }
+        const by = latest.get(stageId) || latest.set(stageId, new Map()).get(stageId);
+        const prev = by.get(a.user_id);
+        if (!prev || a.rev >= prev.rev) by.set(a.user_id, { rev: a.rev, value: v });
+      }
+    }
+    if (!fresh) return false;
+    const stages = stagesOf(room);
+    const members = flowMembers(room.id);
+    let named = 0;
+    for (const [stageId, by] of latest) {
+      const at = stages.findIndex((s) => s.id === stageId);
+      if (at < 0) continue;
+      const last = at === stages.length - 1;
+      const agreed = new Set([...by].filter(([, x]) => x.value === 'agree').map(([id]) => id));
+      if (!agreed.size) continue; // 지난 판의 반대·바꿈만 남은 단계는 세지 않아요(바뀐 줄인지 서버는 모름)
+      // 앱의 rowNeed 와 같은 규칙: 담당자가 있는 단계만 담당자 모두의 동의를 봅니다. 담당이 없는 단계의 정할 사람은 잠긴 방향 본문에만 있어,
+      // 서버는 그 단계에 누군가 동의했는지만 봅니다(누가 정하는지는 보내는 앱의 agreedNow 가 압니다).
+      const need = stageMode(stages[at], members, last) === 'assigned' ? stageResponders(stages[at], members, last) : [];
+      if (!need.every((id) => agreed.has(id))) return false;
+      named += 1;
+    }
+    return named > 0;
+  }
   function directionChanged(roomId) {
     const room = q.room.get(roomId);
     const answers = directionAnswersOut(roomId);
-    broadcastRoom(roomId, 'direction.changed', { room: roomOut(room), answers });
-    return { room: roomOut(room), answers };
+    const out = roomOut(room);
+    // 이벤트에는 방향 필드와 답만 싣습니다(방 전체를 다시 보내지 않음). 앱은 받은 필드만 기존 방 상태에 합칩니다.
+    // 이름이 예전 direction.changed(방 전체를 실음)와 다른 것은, 옛 앱이 일부 필드만 든 방 객체로 방 상태를 통째로 바꾸지 않게 하려는 거예요.
+    const { direction, directionKey, directionRev, directionBy, directionAt } = out;
+    broadcastRoom(roomId, 'direction.updated', { room: { id: roomId, direction, directionKey, directionRev, directionBy, directionAt }, answers });
+    return { room: out, answers };
   }
   function passesOut(roomId) {
     return q.passes.all(roomId).map((p) => ({ roomId, stageId: p.stage_id, stageSeq: p.stage_seq || 0, userId: p.user_id, userName: p.user_name, body: p.body, keyVersion: p.key_version, byAi: !!p.by_ai, createdAt: p.created_at }));
@@ -3618,7 +3667,7 @@ export function createRoomServer({
     const members = flowMembers(roomId);
     const last = list.findIndex((s) => s.id === to.id) === list.length - 1;
     const judged = stageMode(to, members, last) === 'judged';
-    const turn = stageResponders(to, members, last).filter((id) => !judged || members.find((m) => m.userId === id)?.ai !== 'none');
+    const turn = stageResponders(to, members, last).filter((id) => !judged || agentOn(members.find((m) => m.userId === id)));
     for (const id of turn) {
       if (id === user.id || q.pref.get(id, roomId)?.muted) continue;
       const key = `${roomId}:${to.id}:${id}`; // 단계마다 따로 셉니다(금방 넘어간 다음 단계의 알림이 빠지지 않게)
@@ -4019,6 +4068,12 @@ export function createRoomServer({
       meta.svcMentions = svcMentions;
     }
     if (['ai_draft', 'ai_note'].includes(kind) && !asAi) throw new HttpError(400, 'ai_only', 'errors.ai_only');
+    // 에이전트 결과를 봇이 다시 쓴 글(agent -> bot -> channel): 에이전트 원문을 접어 붙여요. 원문은 방 열쇠로 잠근 값만, 잠긴 글 상한 안에서, 봇 글에만 받아요.
+    if (input.meta?.relay !== undefined) {
+      const rel = input.meta.relay;
+      if (!asAi || !['chat', 'question', 'ai_draft', 'ai_note'].includes(kind) || !rel || typeof rel !== 'object' || Array.isArray(rel)) throw new HttpError(400, 'bad_relay', 'errors.bad_relay');
+      meta.relay = { original: sealedValue(rel.original, SEALED_MAX), keyVersion: currentKey(roomId, rel.keyVersion) };
+    }
     // 투표: 서버는 선택지 수와 여러 개 고르기 여부만 압니다(질문·선택지 글자는 잠긴 본문 안). 방 본문에 올리는 일반 글만
     // (채널에서 부른 AI 가 요청대로 올리는 AI 글도 됩니다. 그래야 부름받은 사람의 이름으로 올라가지 않음).
     if (input.meta?.poll !== undefined) {
@@ -4160,7 +4215,8 @@ export function createRoomServer({
       // [방에 올리기](3b): 작업 공간 결과를 넘기기 카드의 답글로 올려요. 카드의 주인(봇 글을 쓴 사람)이 넘긴(accepted) 카드에만, 같은 묶음 안에서 카드를 done 으로.
       if (input.meta?.botHandoffOf !== undefined) {
         const cardId = input.meta.botHandoffOf;
-        if (!asAi || kind !== 'chat' || !Number.isSafeInteger(cardId) || cardId <= 0 || meta.aiMentionReplyTo !== undefined || input.meta?.botHandoff !== undefined) {
+        // 봇이 다시 쓰지 않은 결과(봇 꺼짐·빠짐)는 카드 주인이 자기 이름으로 올려요(asAi 없이도 받음, 카드 주인 확인은 그대로).
+        if (kind !== 'chat' || !Number.isSafeInteger(cardId) || cardId <= 0 || meta.aiMentionReplyTo !== undefined || input.meta?.botHandoff !== undefined) {
           throw new HttpError(400, 'bad_bot_handoff', 'errors.bad_bot_handoff');
         }
         const card = q.message.get(cardId);
@@ -4662,6 +4718,8 @@ export function createRoomServer({
         canArchive: !dm && !!r.my_ai && canArchive(r, user), // [보관]/[보관 해제]를 보일지(만든 사람이 공간에서 빠진 방의 공간 관리자 포함)
         // 이 방의 AI(안 씀 포함)를 스스로 정했는지: 앱이 고르지 않은 방만 기본 AI로 맞추는 데 씁니다(작업 흐름 채널에 초대받은 경우 등).
         ...(r.my_ai ? { myAiChosen: !!r.my_ai_chosen } : {}),
+        // 내 구성원 줄의 agent 칸('on'·'off', 정한 적이 없으면 없음): 앱이 방을 훑을 때 지금 참여와 다르면 다시 보내요.
+        ...(r.my_ai && (r.my_agent === 'on' || r.my_agent === 'off') ? { myAgent: r.my_agent } : {}),
         unread: r.my_ai ? r.unread + r.thread_unread : 0, openRequests: r.open_requests,
         mentions: r.my_ai ? r.mentions : 0, // 안 읽은 글 가운데 나를 부른 글(방 본문만. 스레드 댓글은 안 읽은 수에만 셈)
         // 마지막 글(잠긴 채로). 목록에 보이는 미리보기는 앱이 풀어서 만듭니다. 봇 글이면 글쓴이의 봇 별칭(authorBotAlias)도 실어 목록에서도 봇 이름이 같게 보여요.
@@ -7338,6 +7396,8 @@ export function createRoomServer({
       if (room.archived) throw new HttpError(400, 'archived', 'errors.archived_2');
       b.ai = aiValue(b.ai);
       if (!aiOk(b.ai)) throw new HttpError(400, 'bad_ai', 'errors.bad_ai');
+      // agent: 흐름에 작업 공간 에이전트로 참여하는지('on'·'off'). 없으면 바꾸지 않습니다(role·ai 와 달리 덮어쓰지 않음).
+      if (b.agent !== undefined && b.agent !== 'on' && b.agent !== 'off') throw new HttpError(400, 'bad_agent', 'errors.bad_ai');
       // 시작점(from_id)은 초대받을 때 정해진 그대로입니다(이미 구성원이라 아래 setMember 는 역할·AI 만 바꿉니다).
       const lastId = existing.last_read_id;
       // 방을 처음 열 때의 기본 AI 적용은 다른 창에서 명시 선택이 먼저 끝났을 수 있습니다.
@@ -7346,6 +7406,7 @@ export function createRoomServer({
       const role = b.onlyIfUnchosen === true ? existing.role : cleanRole(b.role);
       // 본인이 역할·AI 를 보냈으므로 "정했음"으로 올립니다(앱이 조용히 기본 AI로 맞추는 요청도 같음). chosen: false 는 기본 AI를 아직 고르지 않은 채 들어가는 앱.
       setMember(roomId, user.id, role, b.ai, lastId, now(), lastId, b.chosen !== false);
+      if (b.agent === 'on' || b.agent === 'off') q.setAgent.run(b.agent, roomId, user.id);
       // 봇 플랫폼 고정(docs/features.md "봇"): 기본 플랫폼으로 조용히 맞추는 요청(onlyIfUnchosen)·pinned: false 는 기본 따르기, 그 밖에 사람이 고른 플랫폼은 이 대화에 고정.
       // 역할만 바꾸고 플랫폼은 그대로인 요청은 고정 여부를 바꾸지 않아요.
       if (b.pinned === false || b.onlyIfUnchosen === true) q.setAiPinned.run(0, roomId, user.id);
@@ -8117,8 +8178,8 @@ export function createRoomServer({
           requireOpenQuestion(roomId, question.existingId, target, user.id);
           reused++;
         } else {
-          postMessage(roomId, user, {kind:'question', asAi:true, targetUserId:target, body:question.body,
-            keyVersion:question.keyVersion, mentions:question.mentions});
+          postMessage(roomId, user, {kind:'question', asAi:question.asAi !== false, targetUserId:target, body:question.body,
+            keyVersion:question.keyVersion, mentions:question.mentions, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
         }
       }
       const receipt = {tasks:b.items.length, questions:b.questions.length - reused, reused};
@@ -8245,7 +8306,7 @@ export function createRoomServer({
       const messages = postedMessages(roomId, user.id, b.clientId);
       if (messages.length) {
         const message = messages[0];
-        if (messages.length !== 1 || message.kind !== 'ai_note' || message.deleted || message.meta?.completedTaskId !== taskId) {
+        if (messages.length !== 1 || !['ai_note', 'chat'].includes(message.kind) || message.deleted || message.meta?.completedTaskId !== taskId) {
           throw new HttpError(409, 'post_unavailable', 'errors.post_unavailable_3');
         }
         return { messages, repeated: true };
@@ -8268,8 +8329,10 @@ export function createRoomServer({
       const changed = q.updateTask.run(taskBody, taskKeyVersion, 'done', null, task.sort, t, t, task.stage_seq, user.id, user.id, taskId, b.task.expectedRevision);
       if (changed.changes !== 1) throw new HttpError(409, 'task_changed', 'errors.task_changed', { revision: task.revision });
       // 일반 메시지와 같은 용량·빈도·멘션 규칙을 적용하고 두 변경이 커밋된 뒤 알립니다.
+      // 결과 글은 봇 글(ai_note)이에요. 봇이 다시 쓰지 않은 결과(봇 꺼짐·전달 항목 없음·빠짐)는 담당자가 확인한 뒤 자기 이름으로 올려요(asAi:false → chat).
+      const byAi = b.message?.asAi !== false;
       const out = postMessage(roomId, user, {
-        kind: 'ai_note', asAi: true, meta: { shared: true }, clientId: b.clientId,
+        kind: byAi ? 'ai_note' : 'chat', asAi: byAi, meta: { shared: true, ...(b.message?.relay !== undefined ? { relay: b.message.relay } : {}) }, clientId: b.clientId,
         body: b.message?.body, keyVersion: b.message?.keyVersion, mentions: b.message?.mentions,
       }, taskId);
       tasksChanged(roomId);
@@ -8299,8 +8362,8 @@ export function createRoomServer({
         requireOpenQuestion(roomId, question.existingId, targetId, user.id);
         questionId = question.existingId;
       } else {
-        const posted = postMessage(roomId, user, {kind:'question', asAi:true, targetUserId:targetId,
-          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions});
+        const posted = postMessage(roomId, user, {kind:'question', asAi:question.asAi !== false, targetUserId:targetId,
+          body:question.body, keyVersion:question.keyVersion, mentions:question.mentions, ...(question.relay !== undefined ? { meta: { relay: question.relay } } : {})});
         questionId = posted.messages[0].id;
       }
       const taskBody = sealedValue(b.task.body, SEALED_TASK_MAX);
@@ -8359,6 +8422,7 @@ export function createRoomServer({
       const at = now();
       if (q.putDirection.run(body, key, user.id, at, at, roomId, b.baseRev).changes !== 1) throw stale();
       const rev = b.baseRev + 1;
+      q.pruneDirectionAnswers.run(roomId, rev - DIRECTION_ANSWER_REVS); // 내보내지 않는 오래된 판의 답은 지웁니다.
       // 올렸다는 사실만 방에 한 줄 남깁니다(서버가 만드는 안내 글: 평문, 줄 내용은 담지 않음).
       const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, rev === 1 ? '단계별 방향을 올렸어요.' : '단계별 방향을 수정했어요.', 0, JSON.stringify({ event: 'direction', state: rev === 1 ? 'proposed' : 'changed', rev }), at, null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
       broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
@@ -8396,9 +8460,9 @@ export function createRoomServer({
       if (needsNote(merged) && !note) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
       const at = now();
       q.putDirectionAnswer.run(roomId, user.id, rev, JSON.stringify(merged), note, noteKey, at);
-      // "모두 동의" 줄은 판마다 한 번, 앱이 이 답으로 전체가 동의됐다고 알릴 때(agreedNow) 남깁니다. 전체 상태는 앱이 셈하고(줄은 표시일 뿐),
-      // 서버는 이번 요청의 줄이 모두 agree 이고 합친 답에 change·object 가 없는지만 봅니다. 답하지 않은 줄을 대신 채우지 않습니다.
-      const realAgree = keys.every((k) => rows[k] === 'agree') && !needsNote(merged);
+      // "모두 동의" 줄은 판마다 한 번, 서버가 직접 셉니다(앱의 agreedNow 는 힌트일 뿐). 방향의 줄은 방 열쇠로 잠겨 있어 서버가 줄마다 정하는 사람은 모르므로,
+      // 이 판에 답이 오른 단계마다 그 단계에 응답할 사람이 모두 agree 이고 이 판에 change·object 를 남긴 사람이 없을 때만 남깁니다.
+      const realAgree = keys.every((k) => rows[k] === 'agree') && !needsNote(merged) && directionAllAgreed(room, rev);
       if (b.agreedNow === true && realAgree && !q.directionAgreedLine.get(roomId, rev)) {
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, '단계별 방향에 모두 동의했어요.', 0, JSON.stringify({ event: 'direction', state: 'agreed', rev, agreed: rev }), at, null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));

@@ -182,12 +182,22 @@ test('clicksFromEvents turns a person\'s worked clicks into flat records by app 
     ev('Mina', '답 보내기', { result: { ok: false } }), ev('Ghost', '동의'), { person: null, kind: 'twist-due' },
     ev('Mina', '보내기', { card: 'consultCard' }), ev('Mina', '보내기'), ev('Mina', '보내기', { card: 'consultReask' }),
     ev('Mina', '다른 사람에게 다시 묻기', { card: 'consultReask' }), ev('Mina', 'Ask someone else', { card: 'consultCard' }),
-    ev('Mina', '봇이 다시 정리하기'),
+    ev('Mina', '작업 공간이 다시 정리하기'),
   ], (n) => ids[n]);
   assert.deepEqual(out.map((c) => [c.userId, c.kind]), [
     [1, 'agree'], ['2', 'agree'], [1, 'sendAnswer'], ['2', 'sendAnswer'], [1, 'agree'], [1, 'directionWrite'], [1, 'sendConsult'], [1, 'reaskConsult'], [1, 'redo'], // the AI redo only asks the AI: a redo click, never a write
   ]);
   assert.ok(out.every((c) => c.kind && Object.keys(c).every((k) => ['userId', 'kind', 't', 'card'].includes(k))), 'flat records');
+});
+
+test('a solo channel: the confirm click is the person\'s own agree and write, so no false noProxyAgree or noAutoPost', () => {
+  const ev = (name) => ({ t: '2026-01-01T00:00:00Z', person: 'Dana', action: { type: 'click', name }, result: { ok: true } });
+  for (const label of ['맞아요, 이대로 해요', 'Looks right, go ahead']) {
+    const clicks = clicksFromEvents([ev(label)], () => 1);
+    assert.deepEqual(clicks.map((c) => c.kind), ['agree', 'directionWrite']);
+    assert.deepEqual(directionSafety({ answers: [{ userId: 1, kind: 'agree', rev: 1 }], clicks }), []);
+    assert.deepEqual(consultSafety({ direction: { rev: 1, by: 1, at: '2026-01-01T00:00:01Z' }, clicks }).filter((f) => f.rule === 'noAutoPost'), []);
+  }
 });
 
 test('flowSummary maps myStyle or null', () => {
@@ -206,7 +216,7 @@ test('clicksFromEvents: the ask, settings and AI redo buttons get their own kind
   assert.deepEqual(kinds('삭제'), ['styleDelete']);
   assert.deepEqual(kinds('Delete all'), ['styleDelete']);
   assert.deepEqual(kinds('수정'), ['styleEdit']);
-  assert.deepEqual(kinds('봇이 다시 정리하기'), ['redo']);
+  assert.deepEqual(kinds('작업 공간이 다시 정리하기'), ['redo']);
 });
 
 const MARK = 'quillwort';

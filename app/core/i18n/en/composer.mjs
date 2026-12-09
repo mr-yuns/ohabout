@@ -26,6 +26,7 @@ export default {
     rests: "{who} has their bot resting, so they'll answer directly.",
     direct: '{who} will answer directly.',
     unknown: "{who}'s bot status isn't known yet.",
+    workArea: "{who}'s work area will research first, then {who} will check it and reply.",
     bot: "{who}'s bot will research first and post a short reply.",
   },
   emoji: 'Emoji',

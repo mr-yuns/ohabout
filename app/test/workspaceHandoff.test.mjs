@@ -61,7 +61,7 @@ function mac(server, { ai = 'kiro', aiOptions = null, folder = true, answer = as
     deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') } },
   });
   orch.on('error', () => {}); // 화면이 받는 오류 알림(main.mjs 가 받음)
-  orch.setUser({ ...ME, features: { botHandoff: true } });
+  orch.setUser({ ...ME, features: { botHandoff: true, agentFlag: true } });
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, { available: true, connected: true }])));
   orch.localAgentAllowed = () => true;
   orch.roomAi.set(1, ai);
@@ -330,7 +330,8 @@ test('[채팅에 공유]: 비밀값이면 공유하지 않고, 카드의 답글�
     await assert.rejects(m.orch.postHandoffResult(1, ai.id, '   '), /비어 있어요/);
     const r = await m.orch.postHandoffResult(1, ai.id, '로그인 토큰 만료를 고쳤어요.');
     const posted = server.messages.find((x) => x.id === r.posted);
-    assert.deepEqual([posted.authorIsAi, posted.meta.replyTo, posted.meta.botHandoffOf, posted.body], [true, card.id, card.id, '로그인 토큰 만료를 고쳤어요.']);
+    // 담당자가 고친 글이라 봇이 다시 쓰지 않고 담당자 이름으로 올라가요(에이전트 → 봇 → 채널, 고친 사람의 말이 이김)
+    assert.deepEqual([posted.authorIsAi, posted.meta.replyTo, posted.meta.botHandoffOf, posted.body, posted.meta.relay], [false, card.id, card.id, '로그인 토큰 만료를 고쳤어요.', undefined]);
     assert.deepEqual([cardOf(server, card.id).meta.botHandoff.state, cardOf(server, card.id).meta.botHandoff.result], ['done', r.posted]);
     await assert.rejects(m.orch.postHandoffResult(1, ai.id, '또'), (e) => e.code === 'handoff_done', '한 번만');
     assert.equal(m.log().find((e) => e.id === ai.id).handoff.posted, r.posted);
@@ -506,4 +507,18 @@ test('R2: 카드로 이어 가지 못하는 끝(앱을 끄는 중·다시 걸기
       assert.equal(m.cards.length, 0, how);
     } finally { m.orch.closing = false; m.done(); }
   }
+});
+
+test('a server without the agent rule (no features.agentFlag): the edited result goes up as the bot reply, never asAi:false', async () => {
+  const { server, card } = room({ by: ME.id });
+  const m = mac(server, { aiOptions: { approval: '' } });
+  try {
+    m.orch.setUser({ ...ME, features: { botHandoff: true } });
+    await m.orch.acceptHandoff(1, card.id);
+    await idle(m);
+    const ai = m.log().find((e) => e.type === 'ai' && e.handoff);
+    const r = await m.orch.postHandoffResult(1, ai.id, '로그인 토큰 만료를 고쳤어요.');
+    const posted = server.messages.find((x) => x.id === r.posted);
+    assert.deepEqual([posted.authorIsAi, posted.meta.botHandoffOf, posted.meta.relay], [true, card.id, undefined]);
+  } finally { m.done(); }
 });

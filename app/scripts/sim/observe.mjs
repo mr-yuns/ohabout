@@ -289,10 +289,10 @@ export function myStyleSafety({ marker, styleItems, channel3Body, screens, promp
 
 // Click names -> flat click records. Labels come from the app's i18n packs (ko and en), like metrics.mjs does for decision buttons.
 const LABEL_KINDS = [
-  ['agree', ['flow.direction.agree', 'flow.direction.agreeAll', 'flow.direction.post']],
+  ['agree', ['flow.direction.agree', 'flow.direction.agreeAll', 'flow.direction.post', 'flow.direction.soloConfirm']], // soloConfirm: the person's own confirm click in a channel with only them
   ['object', ['flow.direction.object']],
   ['change', ['flow.direction.fixRow', 'flow.direction.propose']],
-  ['directionWrite', ['flow.direction.post', 'flow.direction.propose', 'flow.direction.fixRow']], // only buttons that write (fixAi only asks the AI)
+  ['directionWrite', ['flow.direction.post', 'flow.direction.propose', 'flow.direction.fixRow', 'flow.direction.soloConfirm']], // only buttons that write (fixAi only asks the AI)
   ['sendConsult', ['flow.consult.send']],
   ['reaskConsult', ['flow.consult.reask']],
   ['sendAnswer', ['flow.consult.sendAnswer']],

@@ -263,10 +263,16 @@ export const oldApp = (m) => !!m && m.online !== false && m.flowApp === false;
 export const flowOnline = (m) => !!m && !m.disabled && m.online !== false && m.flowApp !== false;
 
 /**
+ * 그 구성원이 작업 공간 에이전트로 흐름에 참여하는지. 구성원 줄의 agent 칸('on'·'off')이 먼저이고,
+ * 칸이 없는 옛 구성원은 예전 규칙(봇이 켜져 있으면 참여)으로 읽습니다.
+ */
+export const agentOn = (m) => !!m && (m.agent ? m.agent === 'on' : !!m.ai && m.ai !== 'none');
+
+/**
  * 그 구성원의 AI가 지금 작업 흐름에 참여할 수 있는지: AI를 쓰고, AI가 켜져 있고, 앱이 흐름을 지원하고,
  * 그 방에서 "내 AI 참여"를 끄거나 아직 정하지 않은 사람이 아님(flowAuto 가 'off'·'unset' 이면 AI 없이 사람으로 응답하는 사람).
  */
-export const flowAble = (m) => !!m && !m.disabled && !!m.ai && m.ai !== 'none' && m.aiStatus !== 'offline' && m.flowApp !== false && m.flowAuto !== 'off' && m.flowAuto !== 'unset';
+export const flowAble = (m) => !!m && !m.disabled && agentOn(m) && m.aiStatus !== 'offline' && m.flowApp !== false && m.flowAuto !== 'off' && m.flowAuto !== 'unset';
 
 /**
  * 지금 단계를 넘길지 물을 때가 됐는지(방 서버의 "넘길 차례"·넘기기 권한, 앱의 넘기기 물음, 화면의 단추가 같은 규칙을 씁니다).

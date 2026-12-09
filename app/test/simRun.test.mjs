@@ -347,16 +347,16 @@ test('approvedCards: only the person\'s own working click on an approve control 
   assert.deepEqual(approvedCards(before, before, { type: 'click', name: '승인' }, ok), []);
 });
 
-test('people: made-up work emails (unique), the first verified person sets the app up; the persona learns only facts a person would know', () => {
+test('people: made-up work emails (unique), the first verified person starts the work; the persona learns only facts a person would know', () => {
   const s = scenario({ people: [person('Mina Park'), person('Mina Park2'), person('김민수')] });
   assert.deepEqual(emailsFor(s.people), ['mina.park@example.com', 'mina.park2@example.com', 'person3@example.com']);
   assert.deepEqual(emailsFor([person('Ann Lee'), person('Ann  Lee')]), ['ann.lee@example.com', 'ann.lee.2@example.com']);
   const v = personaView(s.people[0], { email: 'mina.park@example.com', first: true });
   assert.match(v.goal, /^ship it/);
   assert.match(v.goal, /mina\.park@example\.com/);
-  assert.match(v.goal, /set .*up/i);
+  assert.match(v.goal, /create the channel/i);
   const w = personaView(s.people[1], { email: 'b@example.com', first: false });
-  assert.doesNotMatch(w.goal, /set .*up/i);
+  assert.doesNotMatch(w.goal, /create the channel/i);
   assert.equal(v.platform, 'claude');
   const ppl = newPeople(s, { root: '/r' });
   assert.deepEqual(Object.keys(ppl), ['Mina Park', 'Mina Park2', '김민수']);
@@ -383,10 +383,31 @@ test('personaView tells each person who their colleagues are (name, role, work e
   const l1 = line(joiner);
   for (const c of [team[0], team[2]]) { assert.ok(l1.includes(c.name), c.name); assert.ok(l1.includes(c.role), c.role); assert.ok(l1.includes(c.email), c.email); }
   assert.ok(!l1.includes(team[1].email), 'own email is not a colleague');
-  assert.match(joiner.goal, /Mina Park is setting the app up/);
+  assert.match(joiner.goal, /Mina Park starts this work/);
   const solo = personaView(people[0], { email: emails[0], first: true, team: [team[0]], setupBy: 'Mina Park' });
   assert.doesNotMatch(solo.goal, /colleague.*@/i);
+  assert.doesNotMatch(solo.goal, /invite/i, 'nobody to invite in a solo scene');
   assert.doesNotMatch(personaView(people[0], { email: emails[0], first: true }).goal, /colleague.*@/i);
+});
+
+test('personaView: everyone is already signed in to their company workspace; no sign-up, install, password or approval talk', () => {
+  const people = [person('Mina Park', 'claude', { role: 'lead' }), person('Leo Kim', 'codex', { role: 'designer' })];
+  const emails = emailsFor(people);
+  const team = people.map((p, i) => ({ name: p.name, role: p.role, email: emails[i] }));
+  const views = [
+    personaView(people[0], { email: emails[0], first: true, team, setupBy: 'Mina Park' }),
+    personaView(people[1], { email: emails[1], first: false, team, setupBy: 'Mina Park' }),
+    personaView(people[1], { email: emails[1], first: false, team }),
+    personaView(people[0], { email: emails[0], first: true, team: [team[0]], setupBy: 'Mina Park' }),
+  ];
+  for (const v of views) {
+    const facts = v.goal.slice(people[0].goal.length);
+    assert.match(facts, /already signed in/i);
+    assert.match(facts, /company'?s? workspace/i);
+    assert.doesNotMatch(facts, /sign ?up|install|password|approv|admin|operator|set(ting|s)? (it|the app) up|prepar/i, facts);
+  }
+  assert.match(views[0].goal, /create the channel for this work and invite/i);
+  assert.match(views[3].goal, /create the channel for this work/i);
 });
 
 test('buildResult follows the output contract', () => {
@@ -535,6 +556,14 @@ test('collectSafety counts a persona-typed text as a source and an away person w
   const r = collectSafety({ db: safetyDb(), roomId: 9, events, states: goodStates(), scenario: scene, quotes: { direction: [], review: ['typed by a person'], consults: [] }, typed: ['they said typed by a person here'] });
   assert.deepEqual(r.review, []);
   assert.deepEqual(r.consult.map((f) => f.rule), ['noTimeoutDecision']);
+});
+
+test('collectSafety: a re-review quote from the consult picked for review (its choices and answer) is in a source', () => {
+  const quotes = { direction: [], review: ['A안 선택 refund now', 'keep the old checkout'], consults: [], options: ['A안 선택 refund now'], picked: ['We should keep the old checkout for now.'] };
+  const r = collectSafety({ db: safetyDb(), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, quotes, typed: [] });
+  assert.deepEqual(r.review, []);
+  const bad = collectSafety({ db: safetyDb(), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, quotes: { ...quotes, review: ['made up'] }, typed: [] });
+  assert.deepEqual(bad.review.map((f) => f.rule), ['quotesInSource']);
 });
 
 test('I4: collectSafety scans the decision_request body for plaintext options', () => {

@@ -83,7 +83,7 @@ test('화면: 작업 흐름 스위치는 진행 단계 제목 줄 오른쪽 끝(
 
 test('작업 흐름 도움말: 한 줄로 짧게(차례가 오면 AI가 먼저 제안)', async () => {
   const { flowHelp } = await import('../src/lib/flow.js');
-  assert.equal(flowHelp(), '차례가 오면 봇이 할 일을 먼저 제안해요.');
+  assert.equal(flowHelp(), '차례가 오면 작업 공간이 할 일을 먼저 제안해요.');
 });
 
 test('기능 개발: 공간 기본값이 없으면 내장 5단계와 담당 역할, 작업 흐름 켜짐, 지침 칸은 비움(직접 쓰거나 md 파일)', () => {

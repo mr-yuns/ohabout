@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AutoTextarea, Avatar, BusyButton, Chip, Confirm, Dot, HelpIcon, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, Select, Tip, Toggle } from '../ui.jsx';
+import RelayOriginalFold from './RelayOriginalFold.jsx';
 import { RoomReferenceLink } from './RoomLink.jsx';
 import { BriefCheck, EvidenceChips } from './FlowBrief.jsx';
 import { DIRECTION_REVISE_EVENT } from './FlowDirection.jsx';
 import { CERTAINTY_HELP, CERTAINTY_LABEL, CERTAINTY_TONE, cardDone, cardPlan, cardWhy, waitRows } from '../lib/flowBrief.js';
 import { Markdown } from '../lib/markdown.jsx';
 import { clock, supportsAgentWork } from '../lib/format.js';
+import { agentAiOf } from '../lib/agentSettings.js';
 import { useT } from '../lib/i18n.jsx';
 import { shownName } from '../../core/displayNames.mjs';
 import { lockedText } from '../lib/locked.js';
@@ -381,6 +383,7 @@ function AnswerCard({ entry, roomId, onToast, onDone }) {
       <CardHead kind={t('flow.panel.reply.kind')} sub={`「${entry.title}」`} at={entry.at} />
       {entry.reason && <p className="approval-reason warn">{sentenceLines(entry.reason)}</p>}
       <AutoTextarea className="share-input" value={text} min={64} max={240} disabled={busy} aria-label={t('flow.panel.reply.label')} onChange={(e) => setText(e.target.value)} />
+      <RelayOriginalFold entry={entry} />
       <Memo text={entry.memo} />
       <p className="hint flow-card-hint">{t('flow.panel.reply.hint')}</p>
       <div className="flow-card-actions">
@@ -496,6 +499,7 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
             {entry.basis.questionIds.map((id, i) => <button type="button" className="link-btn" key={id} onClick={() => onOpenThread?.(id)}>{entry.basis.questionIds.length > 1 ? t('flow.panel.result.viewQuestionN', { n: i + 1 }) : t('flow.panel.result.viewQuestion')}</button>)}
           </details>}
           <AutoTextarea className="share-input" value={entry.publishPending ? entry.share : text} min={64} max={240} disabled={busy || entry.publishPending} aria-label={t('flow.panel.result.label')} onChange={(e) => setText(e.target.value)} />
+          <RelayOriginalFold entry={entry} />
           <div className="mini-label">{t('flow.panel.handoff')}</div>
           <AutoTextarea className="share-input" value={entry.publishPending ? entry.handoff : handoff} min={64} max={320} maxLength={4000} disabled={busy || entry.publishPending} placeholder={t('flow.panel.noHandoff')} aria-label={t('flow.panel.handoffFor')} onChange={(e) => setHandoff(e.target.value)} />
           {entry.evidence && (
@@ -525,6 +529,7 @@ function ResultCard({ entry, roomId, recipients, onOpenThread, onToast, onDone, 
           <p className="flow-blocked selectable">{entry.share || t('flow.panel.result.noReason')}</p>
           <QuestionList list={entry.publishPending ? withKeys(entry.questions) : qs} label={t('flow.panel.result.toPost')} recipients={recipients} onRecipient={(key, person) => setQs(list => list.map(q => q.k === key ? { ...q, to:person.userId, toName:person.name } : q))}
             disabled={busy || entry.publishPending} onRemove={(k) => setQs((l) => l.filter((x) => x.k !== k))} />
+          <RelayOriginalFold entry={entry} />
           {entry.notes?.length > 0 && (
             <div className="flow-notes">
               <div className="mini-label">{t('flow.panel.result.notQuestions')}</div>
@@ -945,7 +950,7 @@ function AddTask({ roomId, stageId, stageLabel = '', mates = [], onTasks, onToas
 
 // ---------- 단계 하나
 
-function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, online, flow, roomId, clock, onTasks, onRoomPatch, onJump, onOpenThread, onToast, onFlowState, onAsk }) {
+function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, online, flow, roomId, agentAi = null, clock, onTasks, onRoomPatch, onJump, onOpenThread, onToast, onFlowState, onAsk }) {
   const { t } = useT();
   const { room, members, tasks, me } = snap;
   const list = useMemo(() => stageTasks(tasks, stage.id), [tasks, stage.id]);
@@ -964,7 +969,8 @@ function StageItem({ stage, reveal, index, state, open, onToggle, snap, user, on
   // 넘길 수 있는 사람: 담당자(담당자가 없으면 구성원 누구나). 응답 없이 기다리는 시간이 지났으면 구성원 누구나.
   const view = state === 'now' ? advanceView({ room, members, tasks, passes: snap.passes, meId: user.id, online, now: clock }) : null;
   const canAct = !!me && !archived && (canActOnStage(stage, members, user.id) || !!view?.open);
-  const canAi = supportsAgentWork(me?.ai);
+  // [AI로 시작]·[다시]·다시 보기·제안받기는 작업 공간 에이전트의 일이라 봇이 아니라 에이전트 플랫폼(FlowStages 의 agentAi)으로 봐요.
+  const canAi = !!me && supportsAgentWork(agentAi);
   // 다른 단계에서 쓰던 할 일이 남아 있으면(그 단계가 넘어감) 지금 단계에서 입력칸을 열어 이어 쓰게 합니다.
   const [adding, setAdding] = useState(() => !!now && hasTaskDraft(roomId));
   useEffect(() => { if (now && hasTaskDraft(roomId)) setAdding(true); }, [now, roomId]);
@@ -1215,7 +1221,7 @@ export function FlowSwitch({ checked, onChange, disabled }) {
 }
 
 // 진행 단계(늘 펼침): 제목 줄의 작업 흐름 스위치, 단계 목록(지금 단계만 펼침), 맨 아래 "내 AI 자동 진행" 스위치.
-export function FlowStages({ snap, taskFocus, user, online, flow, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
+export function FlowStages({ snap, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
   const { t } = useT();
   const { room, me } = snap;
   const roomId = room.id;
@@ -1232,7 +1238,9 @@ export function FlowStages({ snap, taskFocus, user, online, flow, clock = undefi
     setFlowBusy(true);
     try { await window.room.api('PATCH', `/api/rooms/${roomId}`, { flow: on }); } catch (e) { onToast(e.message, null, 'error'); } finally { setFlowBusy(false); }
   }
-  const canAi = supportsAgentWork(me?.ai) && !room.archived;
+  // 흐름의 일은 작업 공간 에이전트가 해요: 봇을 꺼 둬도 에이전트 플랫폼(room:local 의 agentAi, R2)이 있으면 자동 진행 스위치·제안 단추를 보여요.
+  const agentAi = agentAiOf(local?.roomId === roomId ? local : null, me);
+  const canAi = !!me && supportsAgentWork(agentAi) && !room.archived;
 
   async function advance(info, force) {
     try {
@@ -1258,7 +1266,7 @@ export function FlowStages({ snap, taskFocus, user, online, flow, clock = undefi
           const open = openMap[s.id] ?? state === 'now';
           return (
             <StageItem key={s.id} stage={s} reveal={s.id === focusedStage ? taskFocus : null} index={i} state={state} open={open} onToggle={() => setOpenMap((m) => ({ ...m, [s.id]: !open }))}
-              snap={snap} user={user} online={online} flow={flow} roomId={roomId} clock={clock} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} onFlowState={onFlowState} onAsk={setAsk} />
+              snap={snap} user={user} online={online} flow={flow} roomId={roomId} agentAi={agentAi} clock={clock} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} onFlowState={onFlowState} onAsk={setAsk} />
           );
         })}
       </ol>

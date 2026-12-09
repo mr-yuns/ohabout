@@ -10,12 +10,13 @@ import { Markdown } from '../lib/markdown.jsx';
 import { aiLabelOf, aiCheckLabel, aiSwitchBlockOf, clock, shortWhen } from '../lib/format.js';
 import AiLoginButton from './AiLogin.jsx';
 import { pathParts } from '../lib/pathParts.js';
-import { useFolderPick } from './AiSetup.jsx';
+import { useFolderPick } from './FolderPick.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { SLASH_COMMANDS } from '../lib/slash.js';
 import { entryParts } from '../lib/aiParts.js';
 import { PartsFold } from './AiParts.jsx';
 import Sources from './Sources.jsx';
+import RelayOriginalFold from './RelayOriginalFold.jsx';
 import { roomAi } from '../lib/aiBackend.js';
 import { cleanTaskTitle, heldLineText, planReceiptLabel, replyTaskTitles, TASK_TITLE_LIMIT } from '../lib/flow.js';
 import { briefBody, sourceLine } from '../lib/flowBrief.js';
@@ -28,9 +29,10 @@ import AiTaskCard from './AiTaskCard.jsx';
 
 import { editReviewField } from '../../electron/answerReviewDrafts.mjs';
 import { askableMembers, botMemoryName } from '../../core/botName.mjs';
-import { roomWord, shareLabel, sharedChip, thisRoom } from '../../core/roomTerms.mjs';
+import { roomKind, roomWord, shareLabel, sharedChip, thisRoom } from '../../core/roomTerms.mjs';
 import BotMemoryEditor from './BotMemory.jsx';
-import { useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
+import { ExtraFoldersDialog, useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
+import { agentAiOf, autoAnswerNext, nextFolderName } from '../lib/agentSettings.js';
 import { PlatformChip } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
 import { flowStartText } from '../../core/flowStart.mjs';
@@ -113,6 +115,7 @@ function AnswerEntry({ e, roomId, dm = null, reviewEdits, onToast }) {
         <>
           {e.reason && <p className="approval-reason warn">{sentenceLines(e.reason)}</p>}
           <AutoTextarea className="share-input" value={text} disabled={busy} min={64} max={260} aria-label={t('workspace.ans.shareAria', { share: shareLabel(dm, t) })} maxLength={20000} onChange={(ev) => edit('share', ev.target.value)} />
+          <RelayOriginalFold entry={e} />
           <label className="share-sources">
             <span>{t('workspace.ans.sourcesLabel')}</span>
             <input className="input sm" value={sources} maxLength={2000} disabled={busy} onChange={(ev) => edit('sources', ev.target.value)} />
@@ -457,14 +460,15 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
     HandoffPost: (p) => <HandoffPost {...p} roomId={room.id} dm={!!room.dm} archived={!!room.archived} onJump={(id) => jumpRef.current?.(id, null)} />,
     entry: channelEntry(room.id, reviewEdits, currentDeferredId, brief, jumpRef, members, user, !!room.dm, roomStages(room)), commands: others.length && !room.archived ? SLASH_COMMANDS : [], flow: room.kind === 'feature', onFlowOpen: section => flowOpenRef.current?.(section === 'stages' ? 'stages' : 'flow'),
   }), [room.id, room.dm, room.kind, room.archived, room.stageSeq, stage?.id, stage?.label, taskAllowed, canPostActivity, others, members, user, draftKey, reviewEdits, currentDeferredId, brief]);
-  const hasAi = me && me.ai !== 'none';
-  // 봇 호출(할 일 제안받기)은 봇 플랫폼의 준비로, 작업 공간 차례(입력칸·준비 줄·세션 메뉴)는 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸).
-  const botReady = hasAi && local?.ready && !room.archived;
+  // 이 패널은 작업 공간 에이전트의 자리예요: 봇 플랫폼(me.ai)이 아니라 에이전트 플랫폼(room:local 의 agentAi, orchestrator.agentAi R2)이 있으면 일해요.
+  // 봇을 쉬게 둔 사람도 작업 공간 플랫폼(또는 설정의 작업 공간 기본 플랫폼)이 있으면 여기서 일하고 흐름에 참여해요.
+  const hasAi = !!me && !!agentAiOf(local?.roomId === room.id ? local : null, me);
+  // 작업 공간 차례(입력칸·준비 줄·세션 메뉴)와 흐름의 할 일 제안은 작업 공간 플랫폼의 준비로 봐요(4단계, room:local 의 ws* 칸).
   const wsLocal = local && typeof local.wsReady === 'boolean' ? { ...local, ready: local.wsReady, notReady: local.wsNotReady || '', aiDown: !!local.wsAiDown } : local;
   const ready = hasAi && wsLocal?.ready && !room.archived;
   // 기존 할 일이 있으면 담당·진행 상태를 보러 갑니다. 새 단계에서는 첫 제안을 여기서 바로 요청합니다.
   let firstAction = null;
-  if (botReady && room.kind === 'feature' && stage) {
+  if (ready && room.kind === 'feature' && stage) {
     if (!taskAllowed || snap.tasks?.some((t) => t.stageId === stage.id && t.status !== 'dropped')) {
       firstAction = <button className="btn sm" onClick={() => onFlowOpen('stages')}>{t('workspace.panel.viewStages')}</button>;
     } else if (currentDeferredId) {
@@ -482,6 +486,17 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   const wsAi = ws?.has && ws.platform ? ws.platform : local?.wsAi && local.wsAi !== 'none' ? local.wsAi : me?.ai || 'none';
   const wsGate = !!ws && ws.available && !ws.has;
   const folderPick = useFolderPick(room.id, onLocal);
+  // ⋯ 메뉴의 작업 공간 설정(예전 내 봇 선택 창의 칸, 저장 키·IPC 그대로): 추가 폴더 창, 받은 질문 자동 조사, 공유하기 전에 내가 확인
+  const [extrasOpen, setExtrasOpen] = useState(false);
+  useEffect(() => { setExtrasOpen(false); }, [room.id]);
+  const autoOwn = typeof local?.autoAnswer === 'boolean';
+  const toggleAuto = async () => {
+    try { onLocal?.(await window.room.setRoomAutoAnswer(room.id, autoAnswerNext(local, !local?.autoAnswerOn))); } catch (e) { onToast(e.message, null, 'error'); }
+  };
+  // 끌 때는 메인 프로세스가 확인 창으로 한 번 물어요.
+  const toggleReview = async () => {
+    try { onLocal?.(await window.room.setRoomReview(room.id, !local?.reviewBeforeShare)); } catch (e) { onToast(e.message, null, 'error'); }
+  };
   async function closeWorkspace() {
     setMenu(null);
     try {
@@ -542,7 +557,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 개인정보 안내는 여기 한 곳에만 둡니다(자물쇠와 말풍선). */}
           <Tip text={t('workspace.panel.private')}>{(id) => <span className="private-note" tabIndex={0} aria-label={t('workspace.panel.private')} aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
         </div>
-        {/* 채팅방 봇의 플랫폼·역할·폴더는 채널 머리글의 내 봇 칩(BotChip.jsx)에서 바꿔요. 이 패널에는 작업 공간 플랫폼(머리줄 칩)·모델(입력칸 아래)만 둬요. */}
+        {/* 채팅방 봇의 플랫폼·모델은 채널 머리글의 내 봇 칩(BotChip.jsx)에서, 내 역할은 채널 정보에서 바꿔요. 이 패널에는 작업 공간 플랫폼·작업 폴더(머리줄 칩)·모델(입력칸 아래)·작업 공간 설정(⋯ 메뉴)을 둬요. */}
         {/* 넓게 보기: 이 작업 공간을 에이전트 탭의 탭으로 크게 열어요(이미 열려 있으면 그 탭으로) */}
         {onOpenWide && ws?.has && session?.has && <IconButton label={t('ai.wide.open')} title={t('ai.wide.tip')} data-ws-wide onClick={() => onOpenWide(room.id, wsAi)}><Icon.Expand size={16} /></IconButton>}
         {onSwap && <IconButton label={t('workspace.panel.swap', {
@@ -569,6 +584,15 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {/* 에이전트 화면에서 혼자 쓰던 대화를 이 대화의 내 AI 로 이어 쓰기(혼자 하던 일을 바로 협업으로) */}
           {hasAi && !room.archived && <MenuItem icon={<Icon.Chat size={16} />} disabled={!!switchBlock} title={switchBlock || undefined} onClick={() => { setMenu(null); setAdopting(true); }}>{t('workspace.panel.adopt')}</MenuItem>}
           {hasAi && canExport && <MenuItem icon={<Icon.Download size={16} />} title={t('workspace.panel.exportTip')} onClick={exportChat}>{t('workspace.panel.export')}</MenuItem>}
+          {/* 작업 공간 설정: 추가 폴더(작업 폴더를 고른 뒤)·받은 질문 자동 조사·공유하기 전에 내가 확인. 고른 값은 메뉴를 닫지 않고 체크로 보여요. */}
+          {hasAi && !room.archived && local?.roomId === room.id && (
+            <>
+              <hr />
+              {local.folder && <MenuItem icon={<Icon.Folder size={16} />} hint={local.extraFolders?.length ? String(local.extraFolders.length) : undefined} onClick={() => { setMenu(null); setExtrasOpen(true); }}>{t('workspace.panel.extraFolders')}</MenuItem>}
+              <MenuItem checked={!!local.autoAnswerOn} hint={autoOwn ? t('workspace.panel.autoOwn', { kind: roomKind(room) }) : undefined} onClick={toggleAuto}>{t('workspace.panel.autoResearch')}</MenuItem>
+              <MenuItem checked={!!local.reviewBeforeShare} onClick={toggleReview}>{t('workspace.panel.reviewFirst', { kind: roomKind(room) })}</MenuItem>
+            </>
+          )}
           {/* 내 봇의 이 대화 기억: 봇 호출에 들어가는 결정·진행·사실. 내 모든 Mac·iPhone 에서 같아요. */}
           {me && user.features?.sealed === true && <MenuItem icon={<Icon.Bookmark size={16} />} onClick={() => { setMenu(null); setMemoryOpen(true); }}>{t('workspace.panel.viewMemory', { name: botMemoryName(room, t) })}</MenuItem>}
           {ws?.has && <hr />}
@@ -616,6 +640,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           }} />
       )}
 
+      {extrasOpen && hasAi && !room.archived && local?.roomId === room.id && <ExtraFoldersDialog roomId={room.id} local={local} onLocal={onLocal} onClose={() => setExtrasOpen(false)} />}
       {memoryOpen && (
         <section className="ai-memory-sec" aria-label={botMemoryName(room, t)}>
           <header className="ai-memory-head"><b>{botMemoryName(room, t)}</b><span className="hint grow">{t('workspace.panel.memoryHere', {
@@ -627,12 +652,12 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         </section>
       )}
       {!hasAi ? (
-        <EmptyState title={t('workspace.panel.botResting', {
-          where: thisRoom(room, '에서는', t), // hangul-ok: phase 4.4 (josa arg of the core helper)
-        })} action={!room.archived && <button className="btn" onClick={() => onOpen('join')}>{t('workspace.panel.botOn')}</button>} />
+        // 작업 공간 플랫폼이 없음(작업 공간 레코드·설정의 작업 공간 기본 플랫폼·봇 플랫폼 모두 없음): 설정의 AI 탭에서 기본 플랫폼을 골라요.
+        <EmptyState title={t('workspace.panel.agentNone')} action={!room.archived && <button className="btn" onClick={() => onOpen('aiSettings')}>{t('workspace.panel.agentSettings')}</button>} />
       ) : (
         <>
-          <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null} />
+          <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null}
+            onFolder={!room.archived ? folderPick.pick : null} folderBusy={folderPick.busy} folderError={folderPick.error} nextFolder={nextFolderName(ws, local)} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
           {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}
           <div className="ws-flow-slot" tabIndex={-1}>
@@ -649,7 +674,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
             top={!room.archived && !wsGate && <>
-              <NeedLine roomId={room.id} ai={wsAi} local={wsLocal} onLocal={onLocal} onSetup={() => onOpen('join')} onToast={onToast} />
+              <NeedLine roomId={room.id} ai={wsAi} local={wsLocal} onLocal={onLocal} onSetup={() => onOpen('aiSettings')} onToast={onToast} />
             </>} />
           {/* 세션 정보 칸은 두지 않습니다: 좁은 내 AI 창에서 대화를 가리고, 같은 세션은 홈에서 세션 정보와 함께 볼 수 있습니다. 백그라운드 작업은 /tasks 칸으로 봅니다. */}
         </>

@@ -190,6 +190,20 @@ test('direction JSON missing → today\'s confirm wait', async (t) => {
   assert.equal(puts(server).length + puts(other.server).length, 0);
 });
 
+test('an old server sends direction.changed (whole room): the runner still takes it', async (t) => {
+  const { server, make } = fixture(t);
+  const kim = make(KIM);
+  const park = make(PARK);
+  await kim.orch.flowPlan(1); await settle(kim, park);
+  const send = server.broadcast.bind(server);
+  server.broadcast = (event, data) => send(event === 'direction.updated' ? 'direction.changed' : event, data);
+  const seen = [];
+  const on = park.orch.flow.directionChanged.bind(park.orch.flow);
+  park.orch.flow.directionChanged = (roomId, data, opt) => { if (opt?.event) seen.push(data?.room?.directionRev); return on(roomId, data, opt); };
+  await kim.orch.flowDirectionPost(1, kim.state().direction.draft.id); await settle(kim, park);
+  assert.ok(seen.length > 0 && seen.every((rev) => rev === 1), JSON.stringify(seen));
+});
+
 test('two drafts race → the loser sees the posted version; the old draft cannot be posted over it', async (t) => {
   const { server, make } = fixture(t, { members: [{ userId: 1, name: KIM.name, role: '기획' }, { userId: 2, name: PARK.name, role: '기획' }] });
   const kim = make(KIM);
@@ -200,7 +214,7 @@ test('two drafts race → the loser sees the posted version; the old draft canno
   // The PUT loses (409): the winner posted a moment before, and the event has not arrived yet.
   const send = server.broadcast.bind(server);
   let held = true;
-  server.broadcast = (event, data) => (held && event === 'direction.changed' ? null : send(event, data));
+  server.broadcast = (event, data) => (held && event === 'direction.updated' ? null : send(event, data));
   await kim.orch.flowDirectionPost(1, kd);
   const lost = await park.orch.flowDirectionPost(1, pd);
   assert.equal(lost.stale, true);

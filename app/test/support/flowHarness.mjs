@@ -198,7 +198,6 @@ export class FakeServer {
     }
     if (kind === 'chat' && b.meta?.botHandoffOf !== undefined) {
       const card = this.messages.find((x) => x.id === b.meta.botHandoffOf);
-      if (!b.asAi) throw refuse(400, 'bad_bot_handoff', '넘기기 카드의 답글이 올바르지 않아요.');
       if (!card || card.deleted || card.authorId !== userId || !card.authorIsAi) throw refuse(409, 'handoff_gone', '넘기기 카드를 찾을 수 없어요.');
       if (card.meta.botHandoff?.state !== 'accepted') throw refuse(409, `handoff_${card.meta.botHandoff?.state || 'none'}`, '넘기지 않은 카드예요.');
       m.meta.botHandoffOf = card.id;
@@ -206,6 +205,12 @@ export class FakeServer {
     }
 
     if (kind === 'ai_note') m.meta = { ...(b.meta?.shared ? { shared: true } : {}), ...(b.meta?.error ? { error: true } : {}), ...(b.meta?.replyTo ? { replyTo: b.meta.replyTo } : {}), ...(Number.isSafeInteger(b.meta?.completedTaskId) ? { completedTaskId: b.meta.completedTaskId } : {}) };
+    if (kind === 'chat' && Number.isSafeInteger(b.meta?.completedTaskId)) Object.assign(m.meta, { shared: true, completedTaskId: b.meta.completedTaskId });
+    // 봇이 다시 쓴 글에 접어 붙인 에이전트 원문(content.mjs: 맨 위 b.relay, 서버는 봇 글에만 받음). 가짜는 푼 모양 그대로 둬요.
+    if (b.relay !== undefined) {
+      if (!b.asAi || typeof b.relay?.original !== 'string' || !b.relay.original.trim()) throw refuse(400, 'bad_relay', '봇이 다시 쓴 글에 붙인 원문의 모양이 맞지 않아요.');
+      m.meta.relay = { original: b.relay.original.trim() };
+    }
     if (b.clientId) this.clientIds.set(`${userId}:${b.clientId}`, m);
     this.messages.push(m);
     this.broadcast('message.created', this.messageOut(m));
@@ -239,7 +244,7 @@ export class FakeServer {
   }
   directionChanged() {
     const out = { room: copy(this.room), answers: this.directionAnswersOut() };
-    this.broadcast('direction.changed', out);
+    this.broadcast('direction.updated', out);
     return copy(out);
   }
   directionStale() {
@@ -347,7 +352,7 @@ export class FakeServer {
     if ((m = /^\/api\/me\/sealed\/([a-z]{1,20}:[A-Za-z0-9_-]{1,64})$/.exec(path))) return this.sealed.handle(user, method, m[1], b);
     // The routes below are written for room 1; another channel number reads the same way.
     if (this.room.id !== 1) path = path.replace(new RegExp(`^/api/rooms/${this.room.id}(?=[/?]|$)`), '/api/rooms/1');
-    if (method === 'GET' && path === '/api/rooms') return { rooms: [{ id: this.room.id, kind: this.room.kind, stage: this.room.stage, archived: false, joined: !!me, myRole: me?.role, myAi: me?.ai, last: this.messages.length ? { id: this.messages[this.messages.length - 1].id } : null }] };
+    if (method === 'GET' && path === '/api/rooms') return { rooms: [{ id: this.room.id, kind: this.room.kind, stage: this.room.stage, archived: false, joined: !!me, myRole: me?.role, myAi: me?.ai, ...(me?.agent ? { myAgent: me.agent } : {}), last: this.messages.length ? { id: this.messages[this.messages.length - 1].id } : null }] };
     if (method === 'GET' && path === '/api/my-turn') {
       if (!this.room.flow || !me) return { decisions: [], questions: [], waiting: [], stages: [], advances: [] };
       const stages = this.room.stages;
@@ -362,7 +367,12 @@ export class FakeServer {
           : adv.until && (adv.opening || stageResponded(user.id, this.room.stage, this.room.stageSeq, this.tasks, this.passes)) ? [{ type: 'advance', pending: true, roomId: this.room.id, until: new Date(adv.until).toISOString() }] : [],
       };
     }
-    if (method === 'GET' && path === '/api/rooms/1') return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: this.decisions.map(({ questionId: _q, ...d }) => copy(d)), artifacts: [], directionAnswers: this.directionAnswersOut() };
+    // 구성원 줄 저장(server.js join): 역할·봇 플랫폼은 덮어쓰고 agent 칸은 보냈을 때만 바꿔요(orchestrator.syncAgentFlag·saveMine).
+    if (method === 'POST' && path === '/api/rooms/1/join' && me) {
+      Object.assign(me, { role: String(b.role || ''), ai: b.ai || 'none', ...(b.agent === 'on' || b.agent === 'off' ? { agent: b.agent } : {}) });
+      return { now: iso(), room: { ...this.room }, members: this.members, me };
+    }
+    if (method === 'GET' && (path === '/api/rooms/1' || /^\/api\/rooms\/1\?limit=\d+$/.test(path))) return { now: iso(), room: { ...this.room, othersEver: this.othersEver(user.id) }, members: this.members, me, tasks: this.tasksOut(), passes: this.passes, messages: this.messages.filter((x) => !x.threadId).slice(-120).map((x) => this.messageOut(x)), decisions: this.decisions.map(({ questionId: _q, ...d }) => copy(d)), artifacts: [], directionAnswers: this.directionAnswersOut() };
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?after=(\d+)$/.exec(path))) return { messages: this.messages.filter((x) => x.id > Number(m[1]) && !x.threadId).map((x) => this.messageOut(x)), hasNewer: false };
     // 앞·뒤 쪽 읽기(limit 포함): 서버의 messageWindow 처럼 방 본문의 글만, 한 쪽에 limit 개까지
     if (method === 'GET' && (m = /^\/api\/rooms\/1\?(before|after)=(\d+)&limit=(\d+)$/.exec(path))) {
@@ -455,7 +465,7 @@ export class FakeServer {
           const same = question.existingId && this.messages.find(msg => msg.id === question.existingId && msg.kind === 'question' && msg.targetUserId === question.to && !msg.meta.closed);
           if (same) continue;
           if (question.existingId) throw refuse(409, 'question_unavailable', '기존 질문을 볼 수 없어요.');
-          this.post(user.id, { kind: 'question', asAi: true, targetUserId: question.to, body: question.text });
+          this.post(user.id, { kind: 'question', asAi: question.asAi !== false, targetUserId: question.to, body: question.text, ...(question.asAi !== false && question.relay ? { relay: question.relay } : {}) });
           questions += 1;
         }
         const receipt = { tasks: (b.items || []).length, questions, reused: (b.questions || []).length - questions };
@@ -521,7 +531,8 @@ export class FakeServer {
       task.doneAt = task.doneAt || iso();
       task.updatedAt = iso();
       task.revision += 1;
-      const message = this.post(user.id, { kind: 'ai_note', asAi: true, body, l10n: b.message?.l10n, meta: { shared: true, completedTaskId: task.id } }).messages[0];
+      const byAi = b.message?.asAi !== false;
+      const message = this.post(user.id, { kind: byAi ? 'ai_note' : 'chat', asAi: byAi, body, l10n: b.message?.l10n, meta: { shared: true, completedTaskId: task.id }, ...(byAi && b.message?.relay ? { relay: b.message.relay } : {}) }).messages[0];
       this.taskCompletions.set(receiptKey, { taskId: task.id, messageId: message.id, revision: task.revision });
       return { messages: [message], tasks: this.tasksOut() };
     }
@@ -551,7 +562,7 @@ export class FakeServer {
         const existing = this.messages.find(item => item.id === questionId && item.kind === 'question' && item.targetUserId === q.to && !item.meta?.closed);
         if (!existing) throw refuse(409, 'question_unavailable', '기다릴 질문을 찾을 수 없어요.');
       } else {
-        questionId = this.post(user.id, { kind: 'question', asAi: true, targetUserId: q.to, body: q.text }).messages[0].id;
+        questionId = this.post(user.id, { kind: 'question', asAi: q.asAi !== false, targetUserId: q.to, body: q.text, ...(q.asAi !== false && q.relay ? { relay: q.relay } : {}) }).messages[0].id;
       }
       task.status = 'waiting';
       task.questionId = questionId;
@@ -715,7 +726,7 @@ export function fakeDisk({ folder = mkdtempSync(join(tmpdir(), 'ohabout-room-'))
  * acp: 참이면 ACP 실행부(runners.acp)도 같은 가짜 AI 로 둬요(기본은 없음: ACP 내 AI 는 실행부가 없다고 봄).
  * confirm(req): 단계를 넘길지 묻는 확인 창의 답({ ok, dismissed } 또는 null). 물은 것은 confirms 에 적힙니다.
  */
-export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.room.id }), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(server.room.id).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(server.room.id).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150, acp = false, readDocument = null, myStyle = null } = {}) {
+export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.room.id }), confirm = () => ({ ok: true, dismissed: false }), approve = !disk.store.room(server.room.id).reviewBeforeShare, start: startOn = true, askQuestions = !disk.store.room(server.room.id).reviewBeforeShare, askApproval = async () => 'deny', waitMs = 400, openMs = waitMs, turnMs = 60e3, graceMs = 0, remindMs = undefined, limitRetryMs = undefined, planTurnMs = 60, planBusyMs = 150, acp = false, readDocument = null, myStyle = null, relay = 'echo' } = {}) {
   const calls = [];
   const confirms = [];
   const notices = [];
@@ -749,6 +760,20 @@ export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.ro
     deps: { ...(readDocument ? { readDocument } : {}), ...(myStyle ? { myStyle } : {}), store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
   });
   orch.on('error', (roomId, e) => errors.push(e.message));
+  // 에이전트 → 봇 → 채널(relayToChannel). relay 'echo'(기본): 이 시험의 가짜 AI 는 전달 항목 목록(```deliver)을 쓰지 않으니,
+  // 목록이 없는 글은 봇이 켜져 있으면 봇이 빠짐없이 그대로 옮겨 쓴 것으로 봐요(봇 글로, 원문과 같아 접어 붙이지 않음). 목록이 있거나 봇이 꺼졌으면
+  // 실제 길(봇이 다시 쓰고 빠짐 검사). relay 'real': 늘 실제 길(test/relayFlow.test.mjs).
+  if (relay === 'echo') {
+    const real = orch.relayToChannel.bind(orch);
+    orch.relayToChannel = async (roomId, o = {}) => {
+      if (Array.isArray(o.items) && o.items.length) return real(roomId, o);
+      const body = String(o.body ?? '').trim();
+      const ai = o.snap?.me ? o.snap.me.ai : server.member(user.id)?.ai;
+      if (!body || !ai || ai === 'none') return real(roomId, o);
+      const review = o.kind === 'done' ? true : o.kind === 'blocked' || o.kind === 'answer' ? orch.reviewFirst(roomId) : false;
+      return { text: body, original: body, by: 'bot', needsReview: review };
+    };
+  }
   // my style: an ask appeared or was answered → this channel's flow state goes out again (main.mjs onAsk does the same)
   if (myStyle) myStyle.listeners?.add((roomId) => { if (roomId === server.room.id) orch.emit('flow', roomId, orch.flowState(roomId)); });
   orch.on('notice', (roomId, text) => notices.push(text));
@@ -790,7 +815,8 @@ export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.ro
     const p = Promise.resolve().then(() => orch.resolveResult(roomId, info.entry.id, 'share')).catch(() => {}).finally(() => approving.delete(p));
     approving.add(p);
   });
-  orch.setUser(user);
+  // 이 서버는 새 에이전트 규칙(features.agentFlag)을 알아요. 옛 서버를 흉내 내려면 user 에 features 를 직접 주세요.
+  orch.setUser(user.features ? user : { ...user, features: { agentFlag: true } });
   server.attach(user.id, orch);
   server.member(user.id).online = true;
   server.waitMs = Math.min(server.waitMs || waitMs, waitMs); // 가짜 서버의 "넘길 차례"·권한도 같은 기다리는 시간으로 봅니다.

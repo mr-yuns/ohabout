@@ -135,6 +135,7 @@ import { ProfileHost } from './dialogs/ProfileDialog.jsx';
 import { cancelAuthorClicks } from './components/Message.jsx';
 import { decisionsMarkdown, exportFileName, readDecisionBases } from './lib/exportDecisions.js';
 import { ticketDraft, ticketFacts, ticketPrompt } from './lib/ticket.js';
+import { agentAiOf } from './lib/agentSettings.js';
 import { reflectLinks, reflectPrompt } from './lib/reflectCheck.js';
 import { aiDoneText, aiDoneToast, aiRoomStates, draftRooms } from './lib/aiRooms.js';
 import { applyFail, dropRoom, markSent, maybeSentKey, newCid, outItem, pendingFor, queuedInOrder, recoveredQueueKey, replyDraftKey, restoreUnsentDrafts, retryDelay, matchPending, tagCid, unsentKey, unsentRecords } from './lib/outbox.js';
@@ -597,6 +598,7 @@ export default function App() {
     aiGate.current = createAiGate({
       snap: () => snapRef.current, local: () => localRef.current,
       notify: (text) => aiGateDeps.current?.notify(text), openSetup: () => aiGateDeps.current?.openOverlay('join'),
+      openAgent: () => aiGateDeps.current?.showAiPane(), // 작업 공간 쪽 막힘은 작업 공간 패널(준비 줄·폴더·설정 열기)에서 고쳐요
       closeSetup: () => setAiSetupClose(Date.now()),
     });
   }
@@ -2696,7 +2698,7 @@ export default function App() {
   function runRoomAction(type, arg) {
     if (type === 'files') showRight('files');
     else if (type === 'info' || type === 'flow') showRight(type === 'flow' ? 'flow' : null);
-    else if (type === 'stages' || type === 'guide') showRight(type);
+    else if (type === 'stages' || type === 'guide' || type === 'members') showRight(type);
     else if (type === 'export') actions.exportDecisions(arg);
     else if (type === 'artifact' || type === 'deleteArtifact') setOverlay({ type, a: arg });
     else openOverlay(type);
@@ -2706,10 +2708,12 @@ export default function App() {
     pendingAction.current = { roomId: id, type, arg };
     openRoom(id);
   }
-  // 창 열기. 내 역할·AI·폴더('join')는 창을 띄우지 않고 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼칩니다.
+  // 창 열기. 봇 플랫폼('join')은 창을 띄우지 않고 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼칩니다(내 역할은 채널 정보의 구성원 구역 'members').
   function openOverlay(type) {
     // 채널 정보의 자료 읽기 상태에서 [연결 확인]: 설정의 AI 탭
     if (type === 'aiSettings') return setOverlay({ type: 'settings', tab: 'ai' });
+    // 작업 폴더·작업 공간 플랫폼의 준비(채널의 폴더 안내): 작업 공간 패널에서 고쳐요(R1)
+    if (type === 'workspace') return showAiPane();
     if (type === 'join') {
       if (!snapRef.current?.me) return;
       setAiSetup(Date.now()); // 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼쳐요(작업 공간 패널을 열지 않음)
@@ -2721,11 +2725,14 @@ export default function App() {
   // 고른 뒤 일할 수 있게 되면 선택 창을 닫고 run 을 이어 하고, 고르지 않고 닫거나 다른 대화로 옮기면 cancel 만 부릅니다(쓰던 글·범위는 그 자리에 남음).
   // 보관한 대화처럼 선택 창으로 고칠 수 없는 까닭이면 알리기만 합니다.
   // 이어 하던 동작 안에서 다시 막히면 선택 창으로 돌아가지 않고 까닭만 알립니다(끝없이 되부르지 않게).
-  aiGateDeps.current = { notify, openOverlay };
+  aiGateDeps.current = { notify, openOverlay, showAiPane };
   const withAi = (need, run, cancel) => aiGate.current.withAi(need, run, cancel);
   const settleAiWait = (closed) => aiGate.current.settle(closed);
   // 고르는 동안 대화·준비 상태가 바뀔 때마다 살핍니다(고른 AI 가 일할 수 있게 되면 이어 함, 다른 대화로 옮기면 그만둠).
   useEffect(() => { settleAiWait(false); }, [snap, local]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 작업 공간 쪽 기다림(aiFirst openAgent)은 작업 공간 패널(내 AI 칸)을 닫거나 다른 탭으로 바꾸면 끝내요(F1). 좁은 창은 잠깐 연 칸(sidePeek)으로 봐요.
+  const aiPaneShown = sideNarrowRef.current ? sidePeek?.tab === 'ai' : aiOpen;
+  useEffect(() => { if (!aiPaneShown) aiGate.current.paneClosed(); }, [aiPaneShown]);
   // 업데이트 시작: 누른 즉시 진행 줄을 "준비하고 있어요"로 바꾸고, 그 뒤는 메인 프로세스의 진행 이벤트로 그립니다.
   // 받는 중에 다시 눌러도 메인이 두 번 시작하지 않습니다.
   // confirmFirst: 내 AI 가 일하는 중이라 화면의 확인 창을 건너뛰었으면 true(그 사이 일이 끝났으면 메인이 평범하게 한 번 묻습니다).
@@ -3038,9 +3045,9 @@ export default function App() {
         }
         const links = mode === 'reflect' ? reflectLinks([facts.note, facts.question, facts.answer]) : null;
         if (links && !links.length) return notify(tNow('nav.app.noLinks'));
-        // 내 AI 입력칸에 채우므로, 내 AI 가 없으면 선택 창부터 열고 고른 뒤 채웁니다.
+        // 작업 공간 입력칸에 채우므로, 작업 공간 플랫폼이 없거나 실행할 수 없으면 작업 공간 패널부터 열고 고친 뒤 채웁니다.
         const fill = () => { showAiPane(); setAiPrefill({ roomId, text: links ? reflectPrompt(facts, links) : ticketPrompt(facts), nonce: Date.now() }); };
-        withAi('ai', fill);
+        withAi('agent', fill); // 작업 공간 입력칸에 채우므로 작업 공간 플랫폼으로 봐요(봇이 쉬어도 됨)
         return true;
       } catch (e) {
         notify(e.message, null, 'error');
@@ -3049,7 +3056,7 @@ export default function App() {
     // 방에서 고른 글로 작업 공간에 묻기: 작업 공간 패널 입력칸에 고른 글을 붙여요(옛 "작업 맡기기" 대화 상자는 3b단계에 없앰).
     askAi: (quotes) => {
       if (!quotes?.length) return;
-      withAi('ai', () => { showAiPane(); setAiPrefill({ roomId, quotes, nonce: Date.now() }); });
+      withAi('agent', () => { showAiPane(); setAiPrefill({ roomId, quotes, nonce: Date.now() }); });
     },
     // 결정 내보내기: 방 전체 판정을 서버에서 받아 Markdown 으로 만들어 파일로 저장하거나 복사합니다.
     exportDecisions: async (mode) => {
@@ -3618,7 +3625,7 @@ export default function App() {
             onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} /></ErrorBoundary>
   );
   const infoBody = showInfo && snap && (
-    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
+    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} local={local?.roomId === snap.room.id ? local : null} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
             onClose={() => openSide(null)} onOpen={actions.open} onDm={openDm} onExport={actions.exportDecisions} onToast={notify}
             onFlowState={(st) => putFlow(snap.room.id, st)} onFlowReload={() => loadFlow(snap.room.id)} onTasks={updateRoomTasks}
             onJump={(id) => { setFocus({ messageId: id, nonce: Date.now() }); if (layout.aiMode === 'overlay') openSide(null); }}
@@ -3642,7 +3649,7 @@ export default function App() {
       {openThreadNow && (layout.threadMode || !paneRule) && (
         <Leave key="thread" kind="float" className={`pane pane-thread${layout.threadMode === 'overlay' ? ' float' : ''}`} style={{ width: layout.threadWidth, '--float-w': `${layout.threadWidth}px` }}>
           {layout.threadAlone && split('right', layout.threadMode === 'dock', layout.threadWidth)}
-          <ErrorBoundary where="thread" resetKey={openThreadNow.rootId}><ThreadPanel thread={openThreadNow} snap={snap} user={user} connected={connected} onOpenTask={taskId => showRight('stages', false, taskId)} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}
+          <ErrorBoundary where="thread" resetKey={openThreadNow.rootId}><ThreadPanel thread={openThreadNow} snap={snap} user={user} connected={connected} agentAi={agentAiOf(local?.roomId === snap.room.id ? local : null, snap.me)} onOpenTask={taskId => showRight('stages', false, taskId)} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}
             bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
             onBookmark={snap.me ? async (m, on) => { try { setBookmarkRefs(await window.room.bookmarkSet(snap.room.id, m.id, on)); } catch (e) { notify(e.message, null, 'error'); } } : undefined}
             pending={pendingFor(outbox, snap.room.id, openThreadNow.rootId, openThreadNow.replies || [])} onRetry={actions.retrySend} onDiscard={actions.discardSend}
@@ -3681,7 +3688,7 @@ export default function App() {
               onLocal={(loc) => roomCache.current.update(id, (e) => ({ ...e, local: loc }))} /></ErrorBoundary>
     );
     const infoEl = open.info && (
-      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
+      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : entry?.local || null} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
               onRoomPatch={(patch) => patchCached((x) => ({ ...x, ...patch }))}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onDm={openDm} onExport={(mode) => inPane(id, 'export', mode)} onToast={notify}
               onFlowState={(st) => putFlow(id, st)} onFlowReload={() => loadFlow(id)} onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}
@@ -3858,9 +3865,9 @@ export default function App() {
           onOpenSource={openQuoteSource} onFocusMessage={(id) => setFocus({ messageId: id, nonce: Date.now() })}
           progress={progress[roomId]} typing={typing[roomId]} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
           aiOn={showAi} infoOn={showInfo} aiDot={aiDot} pendingQuestions={pendingQuestions} loadingOlder={loadingOlder === snap.room.id}
-          // 머리글의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·역할·폴더. 역할·AI 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
+          // 머리글의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
           renderBotChip={snap.me ? (compact) => (
-            <BotChip snap={snap} local={local?.roomId === snap.room.id ? local : null} prefs={prefs} features={user.features} compact={compact}
+            <BotChip snap={snap} prefs={prefs} features={user.features} compact={compact}
               busyReason={aiSwitchBlockOf({ activity: activity[snap.room.id], live: log.live, approvals: roomApprovals })}
               openNonce={aiSetup} closeNonce={aiSetupClose} onSetupClose={() => settleAiWait(true)}
               onMine={snap.room.archived ? undefined : async (mine) => {
@@ -3871,12 +3878,13 @@ export default function App() {
                 await window.room.api('POST', '/api/me/bot/unpin', { roomIds: [snap.room.id] });
                 await Promise.all([reloadHere(snap.room.id), loadRooms()]);
               }}
-              onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} onToast={notify} />
+              onToast={notify} />
           ) : null}
           guideRetry={guideRetryFor(guideRetry, snap, recall)} onGuideRetry={() => { const retry = guideRetryFor(guideRetry, snap, recall); setOverlay({ type: 'roomSettings', guideDraft: retry?.text, linkDraft: retry?.link }); }} onGuideRetryDismiss={() => { if (snap) { remember(`draft:guide:${snap.room.id}`, ''); remember(`draft:link:${snap.room.id}`, ''); } setGuideRetry(null); }}
           consultOpinions={flowNow?.consultOpinions} consults={flowNow?.consults} onReloadRoom={() => reloadHere(snap.room.id)} flowLine={flowLine} flowOpen={showInfo} onFlowToggle={() => showRight('flow', true)} onFlowOpen={taskId => showRight('stages', false, taskId)} onGuideOpen={() => showRight('guide')}
           onFlowCta={(kind, cta) => {
-            // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 / 내 역할과 AI
+            // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 /
+            // 정하기(역할이 없으면 채널 정보의 구성원 구역에서 내 역할, 있으면 일할 준비가 안 된 까닭을 보이는 작업 공간 패널)
             if (kind === 'flow') setOverlay({ type: 'flowStart', roomId: snap.room.id });
             else if (kind === 'advance') { const info = advanceInfo({ room: snap.room, tasks: snap.tasks || [] }); if (info?.next) setAdvanceCta({ ...info, roomId: snap.room.id }); }
             // 멈춘 흐름 작업을 이어 함 / 멈춘 내 할 일을 내 AI로 다시: 내 AI 가 없거나 일할 수 없으면 선택 창부터 열고 고른 뒤 이어 합니다.
@@ -3889,6 +3897,7 @@ export default function App() {
             }
             else if (kind === 'review') { showRight('flow', true); requestAnimationFrame(() => openFlowResult(cta.resultId, { onMissing: () => notify(flowStartText(tNow).checkInFlow) })); } // 확인할 것의 카드로
             else if (kind === 'auto') showRight('stages'); // 내 AI 참여: 진행 단계 맨 아래의 스위치로 정합니다
+            else if (kind === 'setup') { if (!snap.me?.role) showRight('members'); else showAiPane(); }
             else openOverlay(kind === 'guide' ? 'roomSettings' : 'join');
           }}
           onPanel={actions.togglePanel} onOpen={actions.open} onStage={actions.stage} onPost={actions.post} onEdit={actions.edit} onDelete={actions.remove}
@@ -4047,10 +4056,8 @@ export default function App() {
       )}
       {overlay?.type === 'flowStart' && snap?.room.id === overlay.roomId && snap.me && (
         <FlowStartDialog key={overlay.roomId} snap={snap} local={local?.roomId === snap.room.id ? local : null} usageWarnAt={prefs.usageWarnAt} onClose={close} onToast={notify}
-          onMine={async (mine) => {
-            await saveMine(window.room, snap.room.id, mine);
-            await Promise.all([reloadHere(snap.room.id), loadRooms()]);
-          }}
+          onOpenSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
+          onOpenWorkspace={() => { close(); showAiPane(); }}
           onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }}
           onStarted={(st) => putFlow(overlay.roomId, st)} />
       )}

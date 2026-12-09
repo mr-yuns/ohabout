@@ -2,7 +2,7 @@
 // The model sees only screen text + visible controls. No app internals are ever put in the prompt.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { callModel as realCallModel } from './model.mjs';
+import { callModel as realCallModel, askModel } from './model.mjs';
 import { AGENT_PLATFORMS } from '../../electron/agentPlatforms.mjs';
 
 const TEMPLATE = fileURLToPath(new URL('./prompts/persona.md', import.meta.url));
@@ -114,17 +114,21 @@ function check(obj, screen) {
 
 const FALLBACK = { action: { type: 'wait' }, why: 'could not decide what to do', mood: 3 };
 
-export async function personaStep({ person, scenario, screen, history = [], twistsDue = [] }, { callModel = realCallModel, model } = {}) {
+/**
+ * One persona step, asked with model.mjs askModel (at most MODEL_ATTEMPTS calls): a reply in the wrong form is asked again with the problem
+ * named, a call that failed for a passing reason (timeout, other) is asked again with the same prompt, a usage limit is not. Every failed
+ * call is kept in modelFailures ({ attempt, kind, exitCode, stderr, reply, problem? }, short and redacted, with the run's secrets);
+ * modelFailed is true when the step got no usable answer (it falls back to wait). A clean step carries neither field.
+ */
+export async function personaStep({ person, scenario, screen, history = [], twistsDue = [] }, { callModel = realCallModel, model, secrets = [] } = {}) {
   const base = buildPersonaPrompt({ person, scenario, screen, history, twistsDue });
-  const ask = async (prompt) => (model ? callModel(prompt, { model }) : callModel(prompt));
-  let prompt = base;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let raw;
-    try { raw = await ask(prompt); } catch { raw = null; }
-    const r = raw == null ? { problem: 'the reply was not valid JSON' } : check(extractJson(raw), screen);
-    if (r.value) return r.value;
-    if (r.invalid) return r.invalid;
-    prompt = `${base}\n\nYour previous reply was rejected: ${r.problem}. Reply again with ONLY the one JSON object described in "Output".\n`;
-  }
-  return { ...FALLBACK };
+  const r = await askModel({
+    call: (prompt) => (model ? callModel(prompt, { model }) : callModel(prompt)),
+    prompt: base,
+    parse: (raw) => { const c = check(extractJson(raw), screen); return c.value || c.invalid || { problem: c.problem }; },
+    retryPrompt: (problem) => `${base}\n\nYour previous reply was rejected: ${problem}. Reply again with ONLY the one JSON object described in "Output".\n`,
+    secrets,
+  });
+  if (r.failed) return { ...FALLBACK, modelFailed: true, modelFailures: r.failures };
+  return r.failures.length ? { ...r.answer, modelFailures: r.failures } : r.answer;
 }

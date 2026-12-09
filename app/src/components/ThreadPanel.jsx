@@ -20,7 +20,8 @@ const EMPTY = [];
 
 // 스레드 옆 창: 원글과 그 아래에 달린 댓글을 보여 주고, 여기서 댓글을 이어 갑니다.
 // thread: { rootId, root, replies(불러오는 중이면 null), focusId(바로 보여 줄 댓글) }
-export default function ThreadPanel({ thread, snap, user, connected, draftKey, linkPreview, bookmarkRefs = [], rewriteEnabled = false, pending = EMPTY, onRetry, onDiscard, onBookmark, reminderRefs = [], onRemind, onClose, onSend, onReact, onEdit, onDelete, onDecide, onTicket, onRedraft, onShowRoot, onToast, onOpenTask, onPage, onRetryOpen, onReadPosition, onSearch, onOpenSource, onNeedAi }) {
+// agentAi: 작업 공간 에이전트 플랫폼(App 이 room:local 의 agentAi 로, lib/agentSettings.js). 티켓 초안·반영 확인·다시 조사는 이것으로, 봇에게 묻기는 봇 플랫폼(me.ai)으로 봐요.
+export default function ThreadPanel({ thread, snap, user, connected, agentAi = null, draftKey, linkPreview, bookmarkRefs = [], rewriteEnabled = false, pending = EMPTY, onRetry, onDiscard, onBookmark, reminderRefs = [], onRemind, onClose, onSend, onReact, onEdit, onDelete, onDecide, onTicket, onRedraft, onShowRoot, onToast, onOpenTask, onPage, onRetryOpen, onReadPosition, onSearch, onOpenSource, onNeedAi }) {
   const { t } = useT();
   const { room, members, me } = snap;
   const canPost = !!me && !room.archived && !room.dmUnavailable;
@@ -34,7 +35,7 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
   latest.current = { snap, thread, onOpenSource, onTicket, onDecide, onRedraft, onReact, onEdit, onDelete, onToast, onBookmark, onRemind, onRetry, onDiscard, onOpenTask, connected };
   // 채널 본문과 같은 판단(동명이인 구분·다시 조사 단추·할 일 상세 보기)을 스레드에서도 씁니다.
   const dupNames = useMemo(() => dupNameSet(members), [members]);
-  const canInvestigate = supportsAgentWork(me?.ai);
+  const canInvestigate = supportsAgentWork(agentAi);
   // 할 일 번호가 같으면 같은 묶음을 써서, 할 일 상태만 바뀌었을 때 스레드의 모든 메시지를 다시 그리지 않습니다.
   const taskKey = (snap.tasks || []).filter(t => !t.locked && t.status !== 'dropped').map(t => t.id).join(',');
   const resultTaskIds = useMemo(() => new Set(taskKey ? taskKey.split(',').map(Number) : []), [taskKey]);
@@ -44,7 +45,7 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
   const ctx = useMemo(() => ({
     user, members, names, dupNames, canPost, canInvestigate, resultTaskIds, roomId: room.id, dm: !!room.dm, threadId: thread.rootId, inThread: true, linkPreview, bookmarkRefs, reminderRefs, openedAt,
     ...(onOpenTask ? { onOpenTask: id => latest.current.onOpenTask?.(id) } : {}),
-    hasAi: !!me && me.ai !== 'none',
+    hasAi: !!me && !!agentAi,
     ...(me && me.ai !== 'none' ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), quoteText: askBotQuote(authorLabelOf(m, members.find((x) => x.userId === m.authorId)), activityPlainText(String(m.body || ''))) }) } : {}),
     onTicket: me && onTicket ? (...args) => latest.current.onTicket(...args) : null,
     files, // 첨부를 받아 오고 미리 보는 곳(방 서버)
@@ -70,7 +71,7 @@ export default function ThreadPanel({ thread, snap, user, connected, draftKey, l
     onDiscard: (cid) => latest.current.onDiscard?.(cid),
     ...(onBookmark ? { onBookmark: (...a) => latest.current.onBookmark(...a) } : {}),
     ...(onRemind ? { onRemind: (...a) => latest.current.onRemind(...a) } : {}),
-  }), [user, members, names, dupNames, canPost, canInvestigate, resultTaskIds, room.id, room.dm, thread.rootId, linkPreview, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, me, !!onTicket, !!onOpenTask]);
+  }), [user, members, names, dupNames, canPost, canInvestigate, agentAi, resultTaskIds, room.id, room.dm, thread.rootId, linkPreview, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, me, !!onTicket, !!onOpenTask]);
 
   const replies = thread.replies;
   // ↑ 로 고칠 이 스레드의 내 마지막 댓글

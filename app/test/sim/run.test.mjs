@@ -1,11 +1,12 @@
 // Real-window check of the flow simulator runner (app/scripts/sim/run.mjs).
 // macOS, after `cd app && npm run build`: node --test test/sim/run.test.mjs   (not in the default npm test glob)
 // Two people, two stages, the harness's fake AI (ROOM_FAKE_AI: no real AI runs) and a fake persona that follows a scripted path through
-// the screen (only screen actions on listed controls). Platform checks are faked as passing for the windowed run; the uninstalled-platform
+// the screen (only screen actions on listed controls). The company is prepared before the personas act (prepare.mjs): both windows start
+// signed in to the company workspace, with no channel yet. Platform checks are faked as passing for the windowed run; the uninstalled-platform
 // case uses the real check with a platform that has no CLI on this Mac.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -38,6 +39,7 @@ function scripted(scripts) {
   const seen = []; // every screen the persona got, for the resume check
   const fake = async ({ person: p, screen, history }) => {
     seen.push({ name: p.name, history: history.length });
+    if (authOn(screen)) signInSeen.push(p.name);
     const me = scripts[p.name];
     if (me.done(screen)) return { action: { type: 'wait' }, why: 'my part is done', mood: 5, done: 'satisfied' };
     // One deliberate miss on the second step (what persona.mjs returns for a ref that is not on screen), to check the runner records it.
@@ -56,18 +58,12 @@ function scripted(scripts) {
   };
   return { fake, seen };
 }
-const signupFills = (name, email) => [
-  { tag: 'name', role: 'textbox', name: t('auth.login.name'), fill: name },
-  { tag: 'email', role: 'textbox', name: t('auth.login.companyEmail'), fill: email },
-  { tag: 'password', role: 'textbox', name: t('auth.login.password'), fill: PASSWORD },
-];
-const signupClicks = [
-  { tag: 'submit', role: 'button', name: new RegExp(`^${t('auth.login.applyBtn')}`) },
-  { tag: 'apply', role: 'button', name: t('auth.login.applyTitle') },
-];
+// Any sign-in or sign-up control on a persona's screen means the window did not start signed in: the scripted persona notes it.
+const signInSeen = [];
+const authOn = (screen) => (screen.controls || []).some((c) => c.role === 'textbox' && [t('auth.login.password'), t('auth.login.companyEmail')].includes(c.name));
 const scripts = {
   'Mina Park': {
-    fills: [...signupFills('Mina Park', 'mina.park@example.com'), { tag: 'title', role: 'textbox', name: new RegExp(`^${t('room.dlg.channelName')}`), fill: CHANNEL }],
+    fills: [{ tag: 'title', role: 'textbox', name: new RegExp(`^${t('room.dlg.channelName')}`), fill: CHANNEL }],
     clicks: [
       { tag: 'feature', role: 'radio', name: new RegExp(`^${t('presets.builtin.feature')}`), when: (c) => c.value !== 'checked' },
       { tag: 'create', role: 'button', name: new RegExp(`^${t('room.dlg.create')}`) },
@@ -76,14 +72,16 @@ const scripts = {
       { tag: 'skip-onboarding', role: 'button', name: t('onboarding.skipAll') },
       { tag: 'close-checklist', role: 'button', name: t('onboarding.startList.close') },
       { tag: 'close', role: 'button', name: t('common.close') },
-      ...signupClicks,
     ],
     done: (s) => s.focusRoom === CHANNEL,
   },
   'Leo Kim': {
-    fills: signupFills('Leo Kim', 'leo.kim@example.com'),
-    clicks: signupClicks,
-    done: (s) => s.text.includes(t('auth.login.waitTitle')),
+    fills: [],
+    clicks: [
+      { tag: 'skip-onboarding', role: 'button', name: t('onboarding.skipAll') },
+      { tag: 'close-checklist', role: 'button', name: t('onboarding.startList.close') },
+    ],
+    done: (s) => (s.controls || []).some((c) => c.role === 'button' && c.name.startsWith(t('nav.lists.channel'))),
   },
 };
 
@@ -102,13 +100,15 @@ const noElectronLeft = (out) => {
   return !ps.includes(`ROOM_USER_DATA=${join(out, 'run')}`);
 };
 
-test('two people, two stages: the scripted personas sign up and make the channel on screen; an interrupted run resumes with the same history and finishes', async () => {
+test('two people, two stages: the company is prepared, both start signed in, the channel is made on screen; an interrupted run resumes with the same history and finishes', async () => {
   const file = join(dir, 'scenario.json');
   writeFileSync(file, JSON.stringify(scenario()));
   const out = join(dir, 'out');
   const { fake, seen } = scripted(scripts);
   const stoppedPids = [];
-  const opts = { scenario: file, out, personaStep: fake, platformCheck: okCheck, fakeAi: FAKE_AI, waitMs: 4000, idleMs: 500, onLog: () => {}, onStopped: (pids) => stoppedPids.push(...pids) };
+  const made = [];
+  const password = (email) => { const pw = `${PASSWORD}${made.length}`; made.push(email); return pw; };
+  const opts = { scenario: file, out, personaStep: fake, platformCheck: okCheck, fakeAi: FAKE_AI, waitMs: 4000, idleMs: 500, password, onLog: () => {}, onStopped: (pids) => stoppedPids.push(...pids) };
 
   // First leg: stop after 6 rounds (like an interruption). Interrupted runs never count as finished.
   const first = await runScenario({ ...opts, stopAfterRounds: 6 });
@@ -118,7 +118,18 @@ test('two people, two stages: the scripted personas sign up and make the channel
   assert.deepEqual(aliveOf(stoppedPids), [], 'no window, helper or child process left after the first leg');
   const cp = loadCheckpoint(out);
   assert.equal(cp.status, 'aborted');
-  assert.equal(cp.setupBy, 'Mina Park', 'who sets the app up is pinned for the resume');
+  assert.equal(cp.setupBy, 'Mina Park', 'who starts the work is pinned for the resume');
+  // Preparation: the operator, Mina approved as the company admin, the company workspace, Leo approved into it; no channel; both signed in.
+  const ev0 = events(out);
+  assert.deepEqual(ev0.filter((e) => /^prepare-/.test(e.kind)).map((e) => [e.kind, e.detail.name ?? e.detail.email ?? null]),
+    [['prepare-operator-account', 'operator@example.org'], ['prepare-operator-approve', 'Mina Park'], ['prepare-company-workspace', 'Example Co.'], ['prepare-company-approve', 'Leo Kim']]);
+  const prepared = ev0.find((e) => e.kind === 'prepared');
+  assert.deepEqual([prepared.detail.setter, prepared.detail.people, prepared.detail.channels], ['Mina Park', ['Mina Park', 'Leo Kim'], 0]);
+  assert.deepEqual(ev0.find((e) => e.kind === 'signed-in').detail, { 'Mina Park': true, 'Leo Kim': true }, 'every window starts signed in');
+  assert.deepEqual(made, ['operator@example.org', 'mina.park@example.com', 'leo.kim@example.com'], 'one password per account, made once (memory only)');
+  const firstStep = ev0.findIndex((e) => e.person);
+  assert.ok(firstStep > ev0.indexOf(prepared), 'the preparation ends before any persona step');
+  assert.ok(!ev0.slice(0, firstStep).some((e) => e.kind === 'stage'), 'no channel before the personas act');
   const stepsBefore = cp.people['Mina Park'].step;
   assert.ok(stepsBefore >= 1, 'steps were taken before the interruption');
   assert.equal(cp.people['Mina Park'].history.length, stepsBefore);
@@ -141,15 +152,22 @@ test('two people, two stages: the scripted personas sign up and make the channel
   const cpAfter = loadCheckpoint(out);
   assert.deepEqual(cpAfter.people['Mina Park'].history.slice(0, stepsBefore), historyBefore, 'the resumed history starts with the same entries');
   assert.equal(cpAfter.people['Mina Park'].history.length, cpAfter.people['Mina Park'].step);
-  // Secrets: the password the personas typed is in no file under the run folder; its fills read (secret).
+  // Secrets: the prepared passwords are in no file under the run folder; no persona ever saw a sign-in or sign-up screen.
   assert.deepEqual(holding(out, PASSWORD), [], 'the password is on disk nowhere');
-  const pwFills = ev.filter((e) => e.action?.type === 'fill' && e.action.tag === 'password');
-  assert.ok(pwFills.length >= 2 && pwFills.every((e) => e.action.text === '(secret)'), JSON.stringify(pwFills.map((e) => e.action)));
-  assert.ok(ev.some((e) => e.action?.type === 'fill' && e.action.tag === 'email' && e.action.text === 'mina.park@example.com'), 'other fills are kept');
+  assert.deepEqual(signInSeen, [], 'no persona got a sign-in screen (the resumed windows kept the sign-in)');
+  assert.ok(!ev.some((e) => e.action?.type === 'fill' && /@/.test(String(e.action.text))), 'no persona typed an email');
+  assert.equal(ev.filter((e) => e.kind === 'prepared').length, 1, 'prepared once (not again on resume)');
+  // Review I1: the resumed run checks the people and the sign-in again (not only the first leg); all signed in, so nothing is unchecked.
+  assert.equal(ev.filter((e) => e.kind === 'prepare-check').length, 1, 'the resume checks every person again');
+  assert.deepEqual(ev.filter((e) => e.kind === 'signed-in').map((e) => e.detail), [{ 'Mina Park': true, 'Leo Kim': true }, { 'Mina Park': true, 'Leo Kim': true }]);
+  assert.equal(r.unchecked, undefined);
+  assert.ok(existsSync(join(out, 'run', 'sim-prepared.json')), 'the finished preparation is marked');
+  assert.equal(r.prepared.setter, 'Mina Park');
   // The goal each persona was shown is recorded once (for the judge), even across the resume.
   const views = ev.filter((e) => e.kind === 'persona_view');
   assert.deepEqual(views.map((e) => e.detail.person), ['Mina Park', 'Leo Kim']);
-  assert.match(views[0].detail.goal, /^Show allergens on the lunch page\.\n.*you set it up/s);
+  assert.match(views[0].detail.goal, /^Show allergens on the lunch page\.\n.*already signed in.*create the channel for this work and invite/s);
+  assert.match(views[1].detail.goal, /Mina Park starts this work/);
   assert.equal(r.flowComplete, false, 'everyone stopped, but the channel\'s stages were not done');
   assert.equal(ev.filter((e) => e.kind === 'start').length, 2);
   assert.deepEqual(ev.filter((e) => e.kind === 'end').map((e) => e.detail.status), ['aborted', 'finished']);
@@ -205,3 +223,36 @@ test('an invalid scenario is refused before anything runs', async () => {
   await assert.rejects(runScenario({ scenario: file, out: join(dir, 'out-bad') }), (e) => e.code === 'invalid_scenario');
   assert.ok(!existsSync(join(dir, 'out-bad')));
 });
+
+test('review I1: a shared server is reused: a new person is signed up and approved, new profiles sign in from memory; a half-prepared server is refused', async () => {
+  const server = join(dir, 'shared-server');
+  const done = async () => ({ action: { type: 'wait' }, why: 'nothing to do in this check', mood: 4, done: 'satisfied' });
+  const base = { personaStep: done, platformCheck: okCheck, fakeAi: FAKE_AI, waitMs: 2000, idleMs: 300, server, onLog: () => {} };
+  const solo = join(dir, 'scenario-solo.json');
+  writeFileSync(solo, JSON.stringify(scenario({ id: 'sim-run-solo', twists: [], mode: 'solo', people: [person('Mina Park')], channel: { ...scenario().channel, stages: [{ label: 'Build', roles: ['dev'] }, { label: 'Review', roles: ['dev'] }] } })));
+  const a = await runScenario({ ...base, scenario: solo, out: join(dir, 'out-shared-a'), profiles: join(dir, 'profiles-a') });
+  assert.equal(a.prepared.reused, undefined);
+  assert.equal(a.unchecked, undefined, JSON.stringify(a.unchecked));
+  // The next run of the series: the same server, new app profiles (signed out), and a person who has no account yet.
+  const two = join(dir, 'scenario-two.json');
+  writeFileSync(two, JSON.stringify(scenario({ id: 'sim-run-two', twists: [], people: [person('Mina Park'), person('Ana Ro', { role: 'QA', platform: 'codex' })] })));
+  const outB = join(dir, 'out-shared-b');
+  const b = await runScenario({ ...base, scenario: two, out: outB, profiles: join(dir, 'profiles-b') });
+  const evB = events(outB);
+  assert.deepEqual(evB.filter((e) => /^prepare-/.test(e.kind)).map((e) => [e.kind, e.detail.name]), [['prepare-company-approve', 'Ana Ro']], 'only the new person is signed up and approved');
+  const prepB = evB.find((e) => e.kind === 'prepared').detail;
+  assert.deepEqual([prepB.reused, prepB.people, prepB.added, prepB.channels], [true, ['Mina Park', 'Ana Ro'], ['Ana Ro'], 0]);
+  assert.deepEqual(evB.find((e) => e.kind === 'signed-in').detail, { 'Mina Park': true, 'Ana Ro': true }, 'new profiles signed in with the passwords kept in memory');
+  assert.equal(b.unchecked, undefined, JSON.stringify(b.unchecked));
+  assert.ok(noElectronLeft(outB));
+  // A server whose preparation did not finish (accounts, no marker) is never reused.
+  const half = join(dir, 'half-server');
+  cpSync(server, half, { recursive: true, filter: (f) => !f.endsWith('sim-prepared.json') && !/[\\/]p\d+$/.test(f) });
+  const outHalf = join(dir, 'out-half');
+  const c = await runScenario({ ...base, server: half, scenario: solo, out: outHalf, profiles: join(dir, 'profiles-c') });
+  assert.equal(c.status, 'aborted', 'the run stops (an aborted run never counts)');
+  const evC = events(outHalf);
+  assert.ok(evC.some((e) => e.kind === 'error' && /did not finish/.test(e.detail.message)), JSON.stringify(evC.filter((e) => e.kind === 'error')));
+  assert.ok(!evC.some((e) => e.kind === 'prepared' || e.person), 'nothing is prepared on it and no persona acts');
+  assert.ok(noElectronLeft(outHalf));
+}, { timeout: 240000 });

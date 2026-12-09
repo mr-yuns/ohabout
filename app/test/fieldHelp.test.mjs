@@ -37,17 +37,15 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   assert.match(room, /help="서버 관리자도 볼 수 있어요\."/);
   // 이름이 설명하는 칸(AI 지침·이전 대화 보이기)은 도움말이 없음
   assert.doesNotMatch(room, /HelpTip|HISTORY_HELP|guideHelp|HELP\.guide/);
-  // 내 AI 선택 창: 내 역할·참고 폴더만 도움말, 나머지는 제목만
+  // 내 봇 선택 창: 플랫폼·모델 제목만(도움말 없음). 내 역할은 채널 정보의 구성원 구역에서 도움말과 함께
   const setup = read('components/AiSetup.jsx');
   for (const pattern of [
     /<Head label="\{where\} 봇 플랫폼">\n\s*\{\/\* AI 상태 새로고침/,
-    /<Head label="내 역할" help=\{helpOf\('role'\)\} \/>/,
-    /<Head label="참고 폴더" help=\{helpOf\('folder'\)\} \/>/,
-    /<Head label="추가 폴더" \/>/,
-    /<span className="ai-setup-title">받은 질문 자동 조사<\/span>/,
-    /<span className="ai-setup-title">공유하기 전에 내가 확인<\/span>/,
+    /<Head label="모델과 추론 강도" \/>/,
     /\{help && <HelpTip label=\{label\} text=\{help\} \/>\}/,
   ]) assert.match(setup, pattern);
+  assert.doesNotMatch(setup, /helpOf|ai-setup-title/);
+  assert.match(read('components/InfoPanel.jsx'), /<span className="bot-others-label">내 역할<HelpTip label="내 역할" text="진행 단계 담당자를 정할 때 사용해요\." \/><\/span>/);
   // 칸 아래에 남는 것: 입력 검사·경고·상태. 채널 이름 검사는 칸을 건드린 뒤에만 보임(열자마자 '입력해 주세요'가 뜨지 않게)
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
@@ -82,7 +80,7 @@ test('설정 창: 항목 줄의 제목은 SetTitle, 도움말은 이름만으로
   // 설정 다듬기(docs/design/screens/settings.md): 무엇을 하는지 알기 어려운 줄은 제목 아래에 늘 보이는 설명(desc)을 둡니다.
   // 물음표 도움말(help)은 설명으로 다 담지 못한 예외(알림 받는 시간의 승인 요청, 키워드 알림의 끈 대화)에만 남깁니다.
   assert.match(src, /function SetTitle\(\{ title, help, desc \}\) \{\n\s*const head = <div className="set-title"><b>\{title\}<\/b>\{help && <HelpTip label=\{title\} text=\{help\} \/>\}<\/div>;\n\s*return desc \? <div className="set-title-wrap">\{head\}<p className="set-row-desc">\{desc\}<\/p><\/div> : head;/);
-  assert.match(src, /<SetTitle title="작업 흐름에 봇 자동 참여" desc="[^"]*확정은 내가 승인해요\." \/>/);
+  assert.match(src, /<SetTitle title="작업 흐름에 작업 공간 자동 참여" desc="[^"]*확정은 내가 승인해요\." \/>/);
   assert.match(src, /<SetTitle title="방해 금지" desc="[^"]*작업 공간 승인 요청 알림도 오지 않아요\." \/>/);
   assert.match(src, /<SetTitle title="질문 조사에 내 에이전트 설정 사용" \/>/);
   // 기본값 두 줄은 시안처럼 이름 아래 설명 줄(desc)을 둠

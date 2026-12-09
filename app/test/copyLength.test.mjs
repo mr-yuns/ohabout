@@ -220,9 +220,9 @@ test('도움말(? 말풍선의 HelpTip text·help, *_HELP 상수): 70자·두 �
       for (const v of block[1].matchAll(/^\s*[a-zA-Z]+:\s*/gm)) { const lit = literalAt(block[1], v.index + v[0].length); if (lit) check(lit.text, `${f} HELP.${v[0].trim()}`); }
     }
   }
-  // 사전으로 옮긴 도움말(내 AI 선택 창의 helpOf → ai.setup.help.*)은 한국어 값으로 같은 규칙을 지킵니다.
-  const koAi = (await import('../core/i18n/ko/ai.mjs')).default;
-  for (const [name, text] of Object.entries(koAi.setup.help)) check(text, `ai.setup.help.${name}`);
+  // 사전으로 옮긴 도움말(채널 정보의 내 역할 줄 → room.info.myRoleHelp)은 한국어 값으로 같은 규칙을 지킵니다.
+  const koRoom = (await import('../core/i18n/ko/room.mjs')).default;
+  check(koRoom.info.myRoleHelp, 'room.info.myRoleHelp');
   // 도움말은 이름만으로 드러나지 않는 칸에만 남겨 개수가 적습니다(뽑는 규칙이 동작하는지만 확인).
   assert.ok(count >= 5, `도움말을 ${count}개만 찾았어요.`);
   assert.deepEqual(problems, []);
