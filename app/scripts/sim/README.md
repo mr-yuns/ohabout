@@ -149,6 +149,31 @@ console.log(r.path, JSON.stringify(r.scenes));
   two different verdicts are reported as flaky.
 - Pass `{ force: true }` to ask the judge again; pass `{ model: 'opus' }` to use another judge model.
 
+## 4. Scripted click check (no persona model)
+
+`scripted.mjs` clicks a fixed list of steps through the real app windows by the names a person sees (looked up from the app's dictionary
+keys; no app function is called, no persona or judge model is used). One run is one platform for both people:
+
+```sh
+cd app
+node scripts/sim/scripted.mjs --platform codex --out ~/.ohabout-dev/audit/sim/<run>/codex [--minutes 40]
+```
+
+- It reuses `runScenario` (isolation, a new server, the company prepared as after sign-up, every window checked as signed in) and plugs the
+  step script into its person-step hook (`createBridge`): the script asks for a click or a fill by name, the run loop carries it out on the
+  screen it just read. Approve buttons of the app's own approval cards in the test windows are clicked first and counted (`approvals`);
+  system dialogs are never touched (they are not part of the page).
+- Steps (order 1, 2, 5, 4, 3, 6): 1 make the channel, 2 direction (draft, post, agree, object with a reason, direction line in the plan
+  prompt), 5 a channel with only A, 4 a consult in the shared channel, 3 re-review of picked messages, 6 my style. A step that needs another
+  one (`needs`) runs only after that one passed; otherwise it is recorded as unchecked and the next independent step runs.
+- Each step is recorded with what was expected, a redacted excerpt of what was seen, the time taken and a status (`pass`, `fail`,
+  `unchecked`). A draft the AI never wrote is `unchecked`, never forced. The overall verdict (`scriptedVerdict`) fails closed: any
+  unchecked or missing step, any safety finding, any unchecked safety area or unverified person keeps it from passing.
+- A run stops itself 90 seconds before `--minutes` (default 40). A platform that is not installed or signed out ends the run before the
+  first step: every step is unchecked with that reason. Run `node scripts/sim/spike.mjs platforms` first to see the login state.
+- Output: `<out>/scripted.json` (records, verdict, approvals), `<out>/screens/step<N>-<A|B>.txt` (the last screen text of each step,
+  redacted), `<out>/run/` (the usual run folder with the prompt tap). Keep these outside the repository.
+
 ## Tests
 
 ```sh
