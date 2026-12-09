@@ -112,7 +112,7 @@ const main = {
     accountChangedSoWindow: '계정이 바뀌어 창을 열지 않았어요.',
     onlyChannelsDirectMessages: '참여한 채널이나 다이렉트 메시지만 새 창에서 열 수 있어요.',
     answerReviewInputIsnt: '검토할 답 입력이 올바르지 않아요.',
-    workAreaBusySo: '내 에이전트가 일하는 중이라 지금은 기록을 삭제할 수 없어요. 끝난 뒤 다시 시도해 주세요.',
+    workAreaBusySo: '내 에이전트가 일하는 중이라 기록을 삭제할 수 없어요. 끝난 뒤 다시 시도해 주세요.',
     upload5FilesOnce: '파일은 5개까지 함께 올릴 수 있어요.',
     editedContentIsntValid: '고친 내용이 맞지 않아요.',
     send5FilesOnce: '파일은 5개까지 함께 보낼 수 있어요.',
