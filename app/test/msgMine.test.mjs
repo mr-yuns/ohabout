@@ -48,3 +48,7 @@ test('내 글 묶음 첫 글에도 다른 사람 글처럼 이름 줄과 내 아
   // 말풍선 바탕은 그대로(내 글임을 구분)
   assert.match(css, /\.msg\.mine \.msg-clip \{[^}]*background: var\(--accent-soft\)/);
 });
+
+test('내 글에 마우스를 올리면 도구 막대는 비어 있는 왼쪽에 떠요(오른쪽의 시각 · 이름 줄과 아바타를 가리지 않게)', () => {
+  assert.match(css, /\.msg\.mine \.msg-actions \{ right: auto; left: 10px; \}/);
+});
