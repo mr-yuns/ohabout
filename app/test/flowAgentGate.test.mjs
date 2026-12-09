@@ -100,12 +100,12 @@ test('받은 질문: 사람이 직접 답하는지는 봇이 아니라 작업 �
 test('질문 안내: 봇을 끄고 에이전트로 참여하는 사람에게 물으면 작업 공간이 조사한다고, 봇으로 참여하면 봇 안내', async () => {
   const { researchHint } = await import('../src/lib/askHint.js');
   const { setLocale } = await import('../core/i18n/index.mjs');
-  assert.equal(researchHint({ name: '박디자인', ai: 'none', agent: 'on' }), '박디자인님의 작업 공간이 먼저 조사하고, 박디자인님이 확인해서 답해요.');
-  assert.equal(researchHint({ name: '박디자인', ai: 'claude', agent: 'on' }), '박디자인님의 봇이 먼저 조사해서 짧은 답을 올려요.');
+  assert.equal(researchHint({ name: '박디자인', ai: 'none', agent: 'on' }), '박디자인님의 에이전트가 먼저 조사하고, 박디자인님이 확인해서 답해요.');
+  assert.equal(researchHint({ name: '박디자인', ai: 'claude', agent: 'on' }), '박디자인님의 에이전트가 먼저 조사하고, 봇이 짧은 답을 올려요.');
   setLocale('en');
   try {
-    assert.equal(researchHint({ name: 'Park', ai: 'none', agent: 'on' }), "Park's work area will research first, then Park will check it and reply.");
-    assert.equal(researchHint({ name: 'Park', ai: 'claude', agent: 'on' }), "Park's bot will research first and post a short reply.");
+    assert.equal(researchHint({ name: 'Park', ai: 'none', agent: 'on' }), "Park's agent will research first, then Park will check it and reply.");
+    assert.equal(researchHint({ name: 'Park', ai: 'claude', agent: 'on' }), "Park's agent will research first, then their bot will post a short reply.");
   } finally { setLocale('ko'); }
   const composer = fs.readFileSync(fileURLToPath(new URL('../src/components/Composer.jsx', import.meta.url)), 'utf8');
   assert.match(composer, /: researchHint\(targetMember\);/);

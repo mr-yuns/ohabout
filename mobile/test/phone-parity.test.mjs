@@ -31,7 +31,7 @@ test('판정 목록: 카드마다 [열어서 판정하기], 질문 목록: [직�
     assert.doesNotMatch(decs, /답하지 않기/);
     const qs = renderToStaticMarkup(React.createElement(TurnList, { c: ctx(), kind: 'question' }));
     assert.match(qs, /<h1>나에게 온 질문<\/h1><p>1건<\/p>/);
-    assert.match(qs, /조사는 내 Mac의 작업 공간이 해요/);
+    assert.match(qs, /조사는 Mac의 내 에이전트가 해요/);
     assert.match(qs, /직접 답하기/);
     assert.match(qs, /답하지 않기/);
     const none = ctx({ turn: { list: { decisions: [], questions: [] } } });

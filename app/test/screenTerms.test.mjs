@@ -277,3 +277,28 @@ test('봇 1단계: 폰 잠금 화면 미리보기(iOS·Android)와 서버 폰 �
     }
   }
 });
+
+// 작업 공간에서 일하는 AI는 "내 에이전트"·"○○님의 에이전트", "봇"은 채널 쪽 일만(docs/glossary.md "봇과 작업 공간", 2026-12-09 소유자 결정).
+// 작업 공간의 일(받은 질문 조사·흐름 제안·검토 대기)을 알리는 대표 글이 "봇"으로 돌아가지 않게 봐요. 한국어·영어 같이.
+test('작업 공간의 일을 하는 쪽은 "내 에이전트"(my agent): 진행 줄·질문 상태·조사 안내·흐름 표지에 "봇"이 없음', async () => {
+  const { default: ko } = await import('../core/i18n/ko/index.mjs');
+  const { default: en } = await import('../core/i18n/en/index.mjs');
+  const pick = (d, k) => k.split('.').reduce((o, x) => o?.[x], d);
+  const show = (v) => (typeof v === 'function' ? v({ who: '가온', name: '가온', asker: '나래', agent: '내 에이전트', text: '생각하고 있어요', n: 3 }, { josa: () => '가', plural: (n, f) => f.other, number: String }) : String(v));
+  const KEYS = ['chat.room.myAgent', 'chat.room.agentOf', 'chat.room.reviewMine', 'chat.room.reviewOther', 'chat.room.draftReady', 'chat.turn.aiReview',
+    'chat.msg.reAsked', 'composer.hint.unknown', 'composer.askPersonTip', 'misc.ask.aiOff', 'misc.ask.appOff', 'misc.ask.manual', 'misc.ask.modeNotReady', 'misc.ask.modeAuto',
+    'main.autoAnswer.notice', 'settings.rules.autoDesc', 'settings.rules.limitTotal', 'ai.rooms.wait.review', 'flow.panel.src.reported', 'flow.panel.waitQ.closed',
+    'flow.panel.task.agent', 'flow.panel.task.byAgentTitle', 'flow.consult.aiOpinion', 'notes.question.limit', 'notes.question.changed',
+    ...['earlyMe', 'busyMe', 'busy', 'reviewMe', 'review', 'onlineMe', 'online', 'manualMe', 'before', 'offlineMe', 'questionChangedMe', 'failedMe', 'failed', 'limitedMe', 'limited', 'closedMe', 'closed'].map((k) => `chat.msg.qs.${k}`)];
+  for (const k of KEYS) {
+    const [k1, e1] = [pick(ko, k), pick(en, k)];
+    assert.ok(k1 !== undefined && e1 !== undefined, `${k}: 두 언어에 있음`);
+    assert.doesNotMatch(show(k1), /봇/, `${k} (ko)`);
+    assert.doesNotMatch(show(e1), /\bbot\b/i, `${k} (en)`);
+  }
+  const { koT } = await import('../core/i18n/index.mjs');
+  assert.equal(koT('chat.room.agentWork', { agent: koT('chat.room.myAgent'), text: koT('agents.progress.thinking') }), '내 에이전트가 생각하고 있어요');
+  assert.equal(koT('chat.room.agentWork', { agent: koT('chat.room.agentOf', { name: '가온' }), text: koT('chat.room.researching') }), '가온님의 에이전트가 조사하고 있어요');
+  assert.equal(pick(ko, 'chat.room.myAgent'), '내 에이전트');
+  assert.equal(pick(en, 'chat.room.myAgent'), 'My agent');
+});

@@ -182,10 +182,10 @@ const here = (dm) => ({ dm: 'this direct message', channel: 'this channel' }[roo
 
 export default {
   question: {
-    limit: 'Too many questions, so {name}\'s bot is pausing research on {asker}\'s questions for now.',
+    limit: 'Too many questions, so {name}\'s agent is pausing research on {asker}\'s questions for now.',
     stopped: 'Research stopped. {name} will answer directly or research it again.',
     failed: 'Couldn\'t research the question. {name} will answer directly or research it again.',
-    changed: 'The question was edited, so {name}\'s bot didn\'t post this research. The edited question can be researched again.',
+    changed: 'The question was edited, so {name}\'s agent didn\'t post this research. The edited question can be researched again.',
     redraft: 'Asked to research the answer again.',
   },
   bot: {
@@ -502,8 +502,8 @@ export default {
       noWorkspace: (p) => `There's no work area in ${here(p.room)}. Select [Open work area] in the work area panel.`,
       agentBusy: 'This task is being worked on in Agents. Try again when it finishes.',
       isolationFailed: (p) => `${p.owner ? 'My bot' : `The bot ${p.caller || 'a member'} called`} couldn't start a safe run. Check Settings › Bot › Safe run status.`,
-      limitSkipped: (p, h) => `${p.asker ? `${p.asker} sent` : 'My bot got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so this question wasn't researched. Select 'Research again' if needed.`,
-      limitPaused: (p, h) => `${p.asker ? `${p.asker} sent` : 'My bot got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so research is paused for now. You can change the limit in Settings › Work area.`,
+      limitSkipped: (p, h) => `${p.asker ? `${p.asker} sent` : 'My agent got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so this question wasn't researched. Select 'Research again' if needed.`,
+      limitPaused: (p, h) => `${p.asker ? `${p.asker} sent` : 'My agent got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so research is paused for now. You can change the limit in Settings › Work area.`,
       bgEdited: (p, h) => `A background run changed ${h.plural(p.n, { one: '# file', other: '# files' })}.`,
       unknownPlatform: 'Unknown platform.',
       pickFolder: 'Choose a work area folder first.',
@@ -604,7 +604,7 @@ export default {
         timeout: 'Stopped after taking more than 20 minutes.',
         fails: 'Couldn\'t finish it twice in a row.',
         questionGone: 'The question it was waiting for is gone.',
-        askFailed: 'The bot of the person asked couldn\'t research the question.',
+        askFailed: 'The agent of the person asked couldn\'t research the question.',
         hourLimit: 'Stopped after going over the hourly limit.',
         changed: 'Someone else changed this to-do. Check the latest state.',
         researchLimit: 'Stopped at the research limit. Partial results are in the work area.',

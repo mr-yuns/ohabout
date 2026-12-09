@@ -171,7 +171,7 @@ test('13. 우리가 쓴 오류는 localError 로 던져 화면이 그대로 보�
 test('7. 받은 질문 자동 조사 안내는 autoAnswerNotice() 로 쓰는 때에 만들어요', () => {
   assert.doesNotMatch(src('../electron/orchestrator.mjs'), /AUTO_ANSWER_NOTICE/);
   assert.match(src('../electron/orchestrator.mjs'), /this\.emit\('notice', roomId, autoAnswerNotice\(\)\)/);
-  assert.equal(autoAnswerNotice(), '받은 질문은 내 봇이 바로 조사하지 않아요. 설정에서 바꿀 수 있어요.');
+  assert.equal(autoAnswerNotice(), '받은 질문은 내 에이전트가 바로 조사하지 않아요. 설정에서 바꿀 수 있어요.');
   setLocale('en');
   assert.doesNotMatch(autoAnswerNotice(), HANGUL);
 });

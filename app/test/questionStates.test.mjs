@@ -224,7 +224,7 @@ test('바로 쓰기를 켠 방: 켜기 전에 온 질문은 내 화면에서 [�
 test('화면: 켜기 전 질문 카드에도 안내·[답하기]가 보이고(옛 [작업 맡기기]는 3b에 없앰), 방은 이 Mac 의 기준 번호를 넘김', () => {
   const read = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8'); // 번역 키를 한국어 원문으로 풀어 읽음
   const message = read('components/Message.jsx');
-  assert.match(message, /before: '자동 조사를 켜기 전에 온 질문이에요\. 직접 답하거나 봇에게 물어 주세요\.'/);
+  assert.match(message, /before: '자동 조사를 켜기 전에 온 질문이에요\. 직접 답하거나 내 에이전트에게 물어 주세요\.'/);
   // 3b: 질문 카드의 [작업 맡기기] 단추는 없앴어요. 예전 [내 AI로 조사]·[다시 조사]도 없음
   assert.ok(!message.includes('TaskButton'));
   assert.ok(!message.includes("'내 AI로 조사'"));

@@ -1278,7 +1278,7 @@ const main = {
     addMessage: 'Add what you want to send to the bot.',
   },
   autoAnswer: {
-    notice: "Your bot doesn't research questions you receive right away. You can change this in Settings.",
+    notice: "Your agent doesn't research questions you receive right away. You can change this in Settings.",
   },
   remoteImage: {
     tooBig: 'The image is too large to send to your phone.',

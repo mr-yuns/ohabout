@@ -886,11 +886,12 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             return <Message key={it.key} followsTarget={followsTarget} m={it.m} grouped={it.grouped} stamp={it.stamp} replyDepth={partialIds && !partialIds.has(replyTargetId(it.m)) ? 0 : it.replyDepth} flash={it.m.id != null && flashId === it.m.id} qstate={qstates.get(it.m.id) || null} quoted={quoted} pinned={pinned.has(it.m.id)} pinMark={!showBar} ctx={ctx} editNow={editReq && editReq.id === it.m.id ? editReq.nonce : 0} pick={mark} />;
           })}
           {!snap.hasNewer && working.map((p) => (
-            // 봇이 일하는 중이면 강조색 작은 스피너, 사람이 봇의 답을 확인하는 중(사람을 기다림)이면 정지 점이에요.
+            // 작업 공간 에이전트가 일하는 중(받은 질문 조사·흐름 제안·흐름 작업)이면 강조색 작은 스피너, 사람이 에이전트의 답을 확인하는 중이면 정지 점이에요.
+            // 봇 호출의 답(멘션)은 방에 진행을 알리지 않아요(private). 그래서 이 줄의 주어는 늘 "내 에이전트"·"○○님의 에이전트"예요.
             <div key={p.id} className="live-line">{p.review ? <Dot tone="accent" /> : <i className="spin sm accent" aria-hidden="true" />}
               {p.review
                 ? <span>{sentenceLines(p.id === user.id ? t('chat.room.reviewMine') : t('chat.room.reviewOther', { name: p.name }))}</span>
-                : <span>{t('chat.room.botWork', { bot: p.id === user.id ? t('chat.room.myBot') : t('chat.room.botOf', { name: p.name }), text: progressText(p.label || t('chat.room.researching')) })}</span>}
+                : <span>{t('chat.room.agentWork', { agent: p.id === user.id ? t('chat.room.myAgent') : t('chat.room.agentOf', { name: p.name }), text: progressText(p.label || t('chat.room.researching')) })}</span>}
             </div>
           ))}
           {!snap.hasNewer && botChains.map((chain) => (

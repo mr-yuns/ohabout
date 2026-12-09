@@ -186,7 +186,7 @@ export default {
     wait: {
       approval: 'The work area is waiting for approval.',
       choice: 'The work area is asking you something.',
-      review: 'Check the reply your bot wrote.',
+      review: 'Check the reply your agent wrote.',
       flow: "Check the work area's suggestion or result.",
       incoming: 'A to-do arrived. Press Start to begin.',
     },
