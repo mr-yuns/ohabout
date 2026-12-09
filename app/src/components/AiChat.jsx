@@ -426,7 +426,8 @@ export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = fa
 
 // inline: 입력칸 도구 줄 안에 모델·승인 방식 칩만 둡니다(첨부 · 모델 · 승인 방식 … middle … 컨텍스트 링). 사용 한도와 다시 확인은 링의 메뉴로,
 // 경고 구간 안내는 onNotice 로 넘겨 입력칸 위에 한 줄로 보입니다. inline 이 아니면(채널 만들기 창 등) 예전처럼 한 줄에 모두 둡니다.
-export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline = false, context = null, middle = null, onNotice, onToast, onSaving }) {
+// modelOnly: 모델(추론 강도 등 모델 메뉴의 값) 칩만 그려요. 승인 방식·에이전트 모드 칩은 없어요(채널 봇 창: 봇은 늘 안전 실행이라 승인 방식을 고르지 않음).
+export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline = false, modelOnly = false, context = null, middle = null, onNotice, onToast, onSaving }) {
   const { t } = useT();
   // ACP 에이전트(Kiro·Gemini 등): 모델·에이전트 설정(모드·생각 수준 등)은 에이전트가 세션을 열 때 알려 준 목록에서 고르고(info.state: live 열린 세션 · saved 마지막에 받은 목록 · none 아직 없음),
   // 승인 방식은 ohabout 정책(ACP_MODES)입니다. 모드 종류(category 'mode') 설정은 칩을 따로 두고, 그 밖의 설정은 모델 메뉴 아래에 둡니다.
@@ -591,13 +592,13 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
           <span className="picker-text">{summary}</span><Icon.Down size={12} />
         </button>
       )}</Tip>
-      <Tip text={info ? t('ai.chat.modeTip', { name: modeName }) : t('ai.chat.modeChecking')} kbd={AI_SHORTCUT.mode} className="picker-tip mode-tip">{(id) => (
+      {!modelOnly && <Tip text={info ? t('ai.chat.modeTip', { name: modeName }) : t('ai.chat.modeChecking')} kbd={AI_SHORTCUT.mode} className="picker-tip mode-tip">{(id) => (
         <button ref={modeBtn} className={`picker mode-picker${(ai === 'codex' && opts.approval === 'full-access') || (ai === 'claude' && opts.permission === 'bypassPermissions') || (acp && opts.approval === 'bypassPermissions') ? ' danger' : ''}`} onClick={(e) => setModeMenu(e.currentTarget)} disabled={!info} aria-haspopup="menu" aria-expanded={!!modeMenu} aria-describedby={id}>
           <Icon.Shield size={13} /><span className="picker-text">{info ? modeName : t('ai.chat.mode')}</span><Icon.Down size={12} />
         </button>
-      )}</Tip>
+      )}</Tip>}
       {/* ACP 의 모드 종류 설정(Kiro 의 vibe·spec, Gemini 의 default·autoEdit 등): 에이전트가 준 이름 그대로 칩 하나씩 */}
-      {modeSettings.map((s) => {
+      {!modelOnly && modeSettings.map((s) => {
         const v = cfgValue(s);
         const text = v ? cfgName(s, v) : t('ai.chat.default');
         return (

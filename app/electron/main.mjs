@@ -2865,6 +2865,8 @@ const roomLocal = (roomId) => {
     ai: orchestrator.roomAi.get(roomId) || 'none',
     // 작업 공간 플랫폼(4단계, 봇 플랫폼과 따로): 작업 공간 패널의 준비 줄·세션 메뉴가 이 값으로 봐요. 작업 공간이 없으면 봇 플랫폼과 같아요.
     ...(() => { const w = orchestrator.workspaceAi(roomId); return { wsAi: w || 'none', wsReady: orchestrator.isReady(roomId, w), wsNotReady: orchestrator.notReadyReason(roomId, w), wsAiDown: !!w && w !== 'none' && orchestrator.aiOk[w] === false }; })(),
+    // 흐름의 생각하는 일을 하는 작업 공간 에이전트의 플랫폼(R2: 작업 공간 → 작업 공간 기본 플랫폼 → 봇, 없으면 null). 화면의 흐름·작업 공간 쪽 조건(src/lib/agentSettings.js)이 봐요.
+    agentAi: orchestrator.agentAi(roomId) || null,
   };
 };
 handle('room:local', (roomId) => roomLocal(roomNo(roomId)));
@@ -3744,8 +3746,9 @@ const optionAi = (ai) => {
  * models 는 모델 설정의 고를 것, settings 는 모델 밖의 설정(모드·생각 수준 등, 에이전트가 준 이름·설명 그대로)입니다.
  */
 /** ACP 설정의 범위가 그 대화·채널의 에이전트와 맞는지(홈 대화는 aiOptionScope 가, 채널은 지금 고른 내 AI 와 대조) */
+// 봇 전용 칸({ roomId, use: 'bot' }, 채널 봇 창의 모델 칩)은 작업 공간 세션이 아니라 견주지 않아요(봇 플랫폼과 작업 공간 플랫폼은 따로).
 function acpScopeOk(ai, scope) {
-  if (!isAcpPlatform(ai) || !scope?.roomId) return;
+  if (!isAcpPlatform(ai) || !scope?.roomId || scope.use === 'bot') return;
   const wsAi = orchestrator.workspaceAi(scope.roomId); // 채널의 ACP 세션(room:번호)은 작업 공간 세션이라 작업 공간 플랫폼과 대조(4단계)
   if (wsAi && wsAi !== ai) throw localError(t('main.app.settingNotForWorkArea', { where: thisRoom(roomStates.get(scope.roomId), '의', t), kind: roomKind(roomStates.get(scope.roomId)) })); // hangul-ok: Korean-only josa argument of a dictionary sentence
 }
@@ -3757,7 +3760,8 @@ function acpSettingsFor(ai, roomId) {
   const c = acpCatalog.get(ai);
   return c.state === 'saved' ? { settings: c.settings, live: false } : null;
 }
-const acpScopeKey = (scope) => (scope?.key ? scope.key : scope?.roomId ? `room:${scope.roomId}` : ''); // AcpPool 의 범위(홈 대화 키, 채널은 room:번호)
+// AcpPool 의 범위(홈 대화 키, 채널은 room:번호). 봇 전용 칸은 열린 세션이 없어(봇은 일회용 실행) 마지막에 받은 목록을 쓰고 작업 공간 세션에 적용하지 않아요.
+const acpScopeKey = (scope) => (scope?.key ? scope.key : scope?.roomId && scope.use !== 'bot' ? `room:${scope.roomId}` : '');
 function acpChoices(ai, scope) {
   const live = acpScopeKey(scope) ? acpPool.settings(acpScopeKey(scope)) : null;
   const src = live ? { settings: live, state: 'live' } : acpCatalog.get(ai);

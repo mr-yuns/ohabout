@@ -1890,6 +1890,11 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 /* 대화 정보 › 구성원 아래: 이 대화에서 다른 사람이 내 봇 부르기(기본값 따르기·켜기·끄기) */
 .bot-others-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 4px; margin-top: 4px; border-top: 1px solid var(--line-soft); font-size: var(--fs-md); }
 .bot-others-label { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+/* 대화 정보 › 구성원 아래: 이 채널에서 내 역할(채널에서 나, InfoPanel.jsx MyRoleRow). 이름 위, 역할 칩 아래 */
+.my-role-row { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 0 4px; margin-top: 4px; border-top: 1px solid var(--line-soft); font-size: var(--fs-md); }
+.my-role-row > .bot-others-label { display: block; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.45; }
+.my-role-row > .bot-others-label > .tip-wrap { display: inline-flex; vertical-align: -3px; margin-left: 4px; }
+.my-role-row .hint { font-size: var(--fs-sm); line-height: 1.45; }
 /* 다른 사람이 내 봇 부르기·봇 플랫폼 줄: 줄 이름("이 다이렉트 메시지에서 다른 사람이 내 봇 부르기"처럼 길어요)을 위에, 선택 칸을 그 아래 한 줄 가득.
    채널·다이렉트 메시지 모두 같은 배치라 방을 오가도 자리가 같아요. 이름은 낱말 중간에서 끊지 않고, 고른 값은 말줄임 없이 줄을 바꿔 다 보여요. */
 .bot-platform-row { display: flex; padding: 8px 0 4px; font-size: var(--fs-md); }
@@ -2157,17 +2162,20 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .ai-switch:not(:disabled):hover { background: var(--hover); color: var(--ink-2); }
 .ai-switch svg { color: var(--muted); }
 .ai-switch-note { padding-top: 2px; }
-/* 내 AI 선택 창(AiSetup.jsx): AI·역할·폴더·스위치를 구획으로 나눈 메뉴. 길어지면 메뉴가 스크롤합니다(.menu 의 max-height). */
+/* 내 봇 선택 창(AiSetup.jsx): 봇 플랫폼과 모델·추론 강도를 구획으로 나눈 메뉴. 길어지면 메뉴가 스크롤합니다(.menu 의 max-height). */
 .ai-setup { display: flex; flex-direction: column; }
 .ai-setup .menu-label { color: var(--ink-2); font-weight: 500; }
 .ai-setup .ai-switch-note { color: var(--sub); font-weight: 400; }
 .ai-setup-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 6px; } /* [로그인]·[다시 확인]이 붙지 않게 */
 .ai-setup-block { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 2px 8px 6px; }
-.ai-setup-block .folder-pick, .ai-setup-block .folder-extra-list { width: 100%; margin: 0; }
 .ai-setup-block .hint { font-size: var(--fs-sm); line-height: 1.45; }
-.ai-setup-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; padding: 0 8px; }
-.ai-setup-title { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--fs-md); color: var(--ink); }
-.ai-setup-own { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px 4px; font-size: var(--fs-sm); color: var(--sub); }
+/* 봇 모델 칩(AiMeter inline modelOnly): 메뉴 너비 안에서 칩이 줄바꿈해요 */
+.ai-setup-meter .ai-meter { padding: 0; min-height: 0; flex-wrap: wrap; row-gap: 6px; }
+.ai-setup-meter .ai-meter .picker { max-width: 100%; }
+/* 작업 공간 ⋯ 메뉴의 추가 폴더 창(WorkspaceParts.jsx ExtraFoldersDialog) */
+.ws-extra { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ws-extra .folder-extra-list { width: 100%; margin: 0; }
+.ws-extra .hint { font-size: var(--fs-sm); line-height: 1.45; }
 /* 내 AI 창 입력칸 위의 한 줄 안내: 일하려면 필요한 것(참고 폴더 등)과 그 자리에서 하는 단추 */
 .ai-need { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--r-md); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-sm); line-height: 1.45; }
 .ai-need svg { flex: none; }

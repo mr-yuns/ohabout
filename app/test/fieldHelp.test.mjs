@@ -37,17 +37,15 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   assert.match(room, /help="서버 관리자도 볼 수 있어요\."/);
   // 이름이 설명하는 칸(AI 지침·이전 대화 보이기)은 도움말이 없음
   assert.doesNotMatch(room, /HelpTip|HISTORY_HELP|guideHelp|HELP\.guide/);
-  // 내 AI 선택 창: 내 역할·참고 폴더만 도움말, 나머지는 제목만
+  // 내 봇 선택 창: 플랫폼·모델 제목만(도움말 없음). 내 역할은 채널 정보의 구성원 구역에서 도움말과 함께
   const setup = read('components/AiSetup.jsx');
   for (const pattern of [
     /<Head label="\{where\} 봇 플랫폼">\n\s*\{\/\* AI 상태 새로고침/,
-    /<Head label="내 역할" help=\{helpOf\('role'\)\} \/>/,
-    /<Head label="참고 폴더" help=\{helpOf\('folder'\)\} \/>/,
-    /<Head label="추가 폴더" \/>/,
-    /<span className="ai-setup-title">받은 질문 자동 조사<\/span>/,
-    /<span className="ai-setup-title">공유하기 전에 내가 확인<\/span>/,
+    /<Head label="모델과 추론 강도" \/>/,
     /\{help && <HelpTip label=\{label\} text=\{help\} \/>\}/,
   ]) assert.match(setup, pattern);
+  assert.doesNotMatch(setup, /helpOf|ai-setup-title/);
+  assert.match(read('components/InfoPanel.jsx'), /<span className="bot-others-label">내 역할<HelpTip label="내 역할" text="진행 단계 담당자를 정할 때 사용해요\." \/><\/span>/);
   // 칸 아래에 남는 것: 입력 검사·경고·상태. 채널 이름 검사는 칸을 건드린 뒤에만 보임(열자마자 '입력해 주세요'가 뜨지 않게)
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);

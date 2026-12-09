@@ -7,7 +7,7 @@ import { useT } from '../lib/i18n.jsx';
 // 방 메뉴(⋯): 사이드바의 방 줄과 방 머리글이 같은 항목·같은 동작을 씁니다. 권한이 없는 항목은 보이지 않습니다.
 // info: 방 목록의 한 줄 { id, joined, archived, dm, favorite, muted, unread, createdBy, canArchive, memberCount }
 // folded: 머리글이 좁아 아이콘 대신 메뉴 안으로 접힌 항목 [{ label, icon, run }]
-// header: 방 머리글에서 연 메뉴(방 정보 단추가 따로 있어 "방 정보 보기" 대신 "내 역할과 AI"를 보여 줍니다)
+// header: 방 머리글에서 연 메뉴(방 정보 단추가 따로 있어 "방 정보 보기" 대신 "내 역할과 봇 플랫폼"을 보여 줍니다. 누르면 채널 정보의 구성원 구역: 내 역할·봇 플랫폼 줄)
 // beside: 목록 줄 메뉴의 '옆에 나란히 열기'(한 작업 공간, 다른 쪽 책상 옆에 이 채팅을 나란히 엶)
 export default function RoomMenu({ anchor, info, user, header = false, groups = null, align = 'left', folded = [], beside = false, onClose, onAction }) {
   const owner = canArchiveRoom(info, user); // 보관·보관 해제(방 서버의 canArchive, 예전 서버면 만든 사람·서버 관리자)
@@ -37,7 +37,7 @@ export default function RoomMenu({ anchor, info, user, header = false, groups = 
       {(!header || info.joined) && <hr />}
       {!header && <MenuItem icon={<Icon.Panel size={16} />} onClick={go('info')}>{t('chat.roomMenu.info', { kind: roomKind(info) || '' })}</MenuItem>}
       {info.joined && <MenuItem icon={<Icon.Clip size={16} />} onClick={go('files')}>{t('chat.roomMenu.files')}</MenuItem>}
-      {header && info.joined && <MenuItem icon={<Icon.Person size={16} />} onClick={go('join')}>{t('chat.roomMenu.myRole')}</MenuItem>}
+      {header && info.joined && <MenuItem icon={<Icon.Person size={16} />} onClick={go('members')}>{t('chat.roomMenu.myRole')}</MenuItem>}
       {manage && !info.archived && <MenuItem icon={<Icon.PersonAdd size={16} />} onClick={go('invite')}>{t('chat.room.invite')}</MenuItem>}
       {/* 서비스 봇(설계안 7.5): 서버가 켜 둔 계정만, 채널·다이렉트 메시지 모두 [서비스 봇] 창 */}
       {user?.features?.serviceBots === true && info.joined && !info.archived && <MenuItem icon={<Icon.ServiceBot size={16} />} onClick={go('svcBots')}>{t('chat.roomMenu.svcBots')}</MenuItem>}

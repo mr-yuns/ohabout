@@ -14,17 +14,18 @@ import { createI18n } from '../core/i18n/index.mjs';
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).map(String).filter((n) => /\.(jsx?|mjs|cjs)$/.test(n)).map((n) => `${dir}/${n}`);
 
-test('보관된 방의 내 AI 선택 창: AI·역할 칸을 막고 까닭을 한 줄로 알림(방 서버가 받지 않는 변경을 보내지 않음)', () => {
+test('보관된 방의 내 봇 선택 창: 플랫폼 칸을 막고 까닭을 한 줄로 알림(방 서버가 받지 않는 변경을 보내지 않음), 채널 정보의 역할 칩도 막음', () => {
   const setup = read('src/components/AiSetup.jsx');
-  assert.match(setup, /export const archivedNote = \(\) => '보관한 채널이라 봇 플랫폼과 역할을 바꿀 수 없어요\.';/);
+  assert.match(setup, /export const archivedNote = \(\) => '보관한 채널이라 봇 플랫폼을 바꿀 수 없어요\.';/);
   assert.match(setup, /const archived = !!room\.archived;/);
   assert.match(setup, /if \(\(next === ai && !\(following && next !== 'none'\)\) \|\| saving \|\| archived\) return;/); // AI 저장을 보내지 않음
   assert.match(setup, /if \(following \|\| saving \|\| archived \|\| !showFollow \|\| !follow\.canFollow\) return;/); // 기본 따르기도 보내지 않음
-  assert.match(setup, /if \(next === savedRole\.current \|\| archived\) return;/); // 역할 저장을 보내지 않음
+  const info = read('src/components/InfoPanel.jsx');
+  assert.match(info, /if \(next === saved\.current \|\| room\.archived\) return;/); // 역할 저장을 보내지 않음(채널 정보의 내 역할 줄)
   assert.equal((setup.match(/disabled=\{saving \|\| archived \|\|/g) || []).length, 2); // '기본 따르기'·'안 씀' 줄
   assert.match(setup, /disabled=\{saving \|\| !!blocked \|\|/); // Claude·Codex 줄(AiRows: 보관된 채널은 blocked 로)
   assert.match(setup, /blocked=\{archived \? archivedNote\(\) : ''\}/);
-  assert.match(setup, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{archived \|\| saving\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
+  assert.match(info, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{busy \|\| !!room\.archived\}/); // 역할 칩은 보는 사람의 언어로(Task 4.5)
   assert.match(setup, /\{blocked && <div className="menu-label ai-switch-note">\{blocked\}<\/div>\}/);
   const chips = read('src/dialogs/RoomDialogs.jsx');
   assert.match(chips, /export function ChipChoice\(\{ value, onChange, presets, placeholder = '직접 입력', maxLength = 20, disabled = false, labelOf = \(p\) => p \}\)/);

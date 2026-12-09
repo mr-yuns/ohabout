@@ -3,6 +3,7 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FOUND_MS } from '../lib/motion.js';
+import { agentAiOf } from '../lib/agentSettings.js';
 import ConnStrip from './ConnStrip.jsx';
 import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
@@ -702,8 +703,11 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 메시지 줄에 넘기는 값은 바뀔 때만 새로 만듭니다(새 글 하나에 모든 줄을 다시 그리지 않게).
   const latest = useRef({});
   latest.current = { consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
-  const hasAi = !!me && me.ai !== 'none';
-  const canInvestigate = supportsAgentWork(me?.ai);
+  // 봇 쪽(봇에게 묻기·놓친 내용 요약)은 봇 플랫폼(me.ai), 흐름·작업 공간 쪽(티켓 초안·반영 확인·다시 조사)은 작업 공간 에이전트 플랫폼(room:local 의 agentAi)으로 봐요.
+  const botOn = !!me && me.ai !== 'none';
+  const agentAi = agentAiOf(local?.roomId === room.id ? local : null, me);
+  const hasAi = !!me && !!agentAi;
+  const canInvestigate = supportsAgentWork(agentAi);
   const files = useMemo(() => roomFiles(room.id), [room.id]);
   const resultTaskIds = useMemo(() => new Set((snap.tasks || []).filter(t => !t.locked && t.status !== 'dropped').map(t => t.id)), [snap.tasks]);
   const [openedAt] = useState(() => Date.now()); // 채널을 연 때: 처음 그리는 글은 움직이지 않습니다(Message.jsx 의 fresh)
@@ -741,7 +745,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     // body: 답장 막대에 보이는 한 줄(투표·사다리 블록의 짧은 표시는 보는 사람 언어)
     onReply: (m) => setReplyTo({ id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() }),
     // [봇에게 묻기](docs/features.md "봇"): 그 메시지를 인용 답장으로 걸고 입력칸 앞에 "@내 봇"을 넣어요. 내 봇이 이 대화에 있을 때만.
-    ...(hasAi ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() } }) } : {}),
+    ...(botOn ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() } }) } : {}),
     onReact: (...a) => latest.current.onReact(...a),
     onPin: (...a) => latest.current.onPin(...a),
     onJump: (id) => latest.current.jump(id),
@@ -776,7 +780,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       memoryOf: (msgId) => memory.filter((l) => l.msg === msgId),
       onForget: (id) => window.room.botMemoryEdit({ roomId: room.id, op: 'remove', id }).then((r) => setMemory(r.lines || [])).catch((e) => latest.current.onToast?.(e.message, null, 'error')),
     } : {}),
-  }), [user, members, names, dupNames, canPost, room.id, room.dm, linkPreview, hasAi, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom]);
+  }), [user, members, names, dupNames, canPost, room.id, room.dm, linkPreview, hasAi, botOn, canInvestigate, !!me, files, bookmarkRefs, !!onBookmark, reminderRefs, !!onRemind, resultTaskIds, !!onDm, memory, svcRoom]);
   // 봇끼리 주고받는 중: 줄기(사람 글에서 시작한 봇끼리 대화)마다 한 줄, 대화 구성원 누구나 [멈추기]로 그 줄기의 봇 호출만 끝내요.
   const botChains = me ? activeChains(snap.messages) : [];
   const [stoppingChain, setStoppingChain] = useState(0);
@@ -846,11 +850,11 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       {connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} />}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
       {topStrip}
-      {flowLine && <FlowBar line={flowLine} open={!!flowOpen} onToggle={onFlowToggle} onCta={onFlowCta} compact={!!showBar || (!!missed && hasAi && !room.archived)} />}
+      {flowLine && <FlowBar line={flowLine} open={!!flowOpen} onToggle={onFlowToggle} onCta={onFlowCta} compact={!!showBar || (!!missed && botOn && !room.archived)} />}
       {showBar && <NoticeBar list={notices} canPost={canPost} names={names} me={user.name} onJump={onFocusMessage} onUnpin={(p) => quiet(onPin({ id: p.messageId }, false))} onFold={foldNotice} />}
 
       {/* 안 읽은 글이 많을 때: 내 AI에게 요약을 시킵니다. 요약은 "내 AI" 창에만 보이고 방에는 올라가지 않습니다. AI를 쓰지 않으면 보이지 않습니다. */}
-      {missed && hasAi && !room.archived && (
+      {missed && botOn && !room.archived && (
         <div className="missed-strip" role="status">
           <Icon.Lock size={14} /><span className="grow">{t('chat.room.unreadN', { n: missed.count })}</span>
           <BusyButton className="btn sm primary" onClick={() => quiet(onSummarize())}>{t('chat.room.summarize')}</BusyButton>

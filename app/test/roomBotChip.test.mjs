@@ -56,14 +56,13 @@ test('C1: 고정 여부는 스냅숏의 me 가 아니라 내 구성원 줄(aiPin
 
 test('I1·I2·I3: 쉬던 대화의 기본 따르기는 기본 플랫폼으로 켜며 고정을 풀고, 고정 풀기도 역할 저장 줄에 세우고, 채널 정보·폰도 같은 규칙', () => {
   const setup = src('src/components/AiSetup.jsx');
-  assert.match(setup, /if \(usesAi\) await \(chain\.current = chain\.current\.catch\(\(\) => \{\}\)\.then\(\(\) => onFollow\(\)\)\);\n\s*else await sendMine\(\{ role: savedRole\.current, ai: def, pinned: false \}\);/);
+  assert.match(setup, /if \(usesAi\) await \(chain\.current = chain\.current\.catch\(\(\) => \{\}\)\.then\(\(\) => onFollow\(\)\)\);\n\s*else await sendMine\(botPickPatch\(me, def, \{ pinned: false \}\)\);/);
   const info = src('src/components/InfoPanel.jsx');
   assert.match(info, /if \(next === 'follow'\) await \(me\.ai === 'none' \? saveMine\(window\.room, room\.id, \{ role: me\.role, ai: def, pinned: false \}\) : window\.room\.api\('POST', '\/api\/me\/bot\/unpin', \{ roomIds: \[room\.id\] \}\)\);/);
   assert.match(info, /else await saveMine\(window\.room, room\.id, \{ role: me\.role, ai: next, pinned: true \}\);/);
-  // N1: 역할 저장은 차례가 왔을 때의 플랫폼으로 보내고, 플랫폼·기본 따르기를 저장하는 동안 역할 칸을 막음
-  assert.match(setup, /onMine\(typeof patch === 'function' \? patch\(\) : patch\)/);
-  assert.match(setup, /await sendMine\(\(\) => \(\{ role: next, ai: aiRef\.current \}\)\);/);
-  assert.match(setup, /disabled=\{archived \|\| saving\}/);
+  // N1: 플랫폼·기본 따르기 저장은 한 줄에 세워 차례대로 보내요(역할은 채널 정보로 옮겨 이 창에서 저장하지 않음)
+  assert.match(setup, /const sendMine = \(patch\) => \(chain\.current = chain\.current\.catch\(\(\) => \{\}\)\.then\(\(\) => onMine\(patch\)\)\);/);
+  assert.doesNotMatch(setup, /saveRole|savedRole/);
   // N2: 보관한 칩(aria-disabled)은 마우스를 올려도 바탕이 바뀌지 않음
   assert.match(src('src/styles.css'), /\.bot-head-chip\.ai-switch\[aria-disabled="true"\]:hover \{ background: var\(--chip\);/);
   const phone = src('../mobile/src/ui/RoomDetails.jsx');
@@ -79,7 +78,7 @@ test('선택 창: 기본 따르기 줄(설정의 봇 기본 플랫폼)은 서버
   assert.match(setup, /checked=\{!following && k === ai\}/);
   // 따르는 중에 지금 플랫폼을 다시 고르면 그 플랫폼에 고정
   assert.match(setup, /if \(\(next === ai && !\(following && next !== 'none'\)\) \|\| saving \|\| archived\) return;/);
-  assert.match(setup, /\.\.\.\(next === ai \? \{ pinned: true \} : \{\}\)/);
+  assert.match(setup, /botPickPatch\(me, next, next === ai \? \{ pinned: true \} : \{\}\)/);
   const app = src('src/App.jsx');
   assert.match(app, /onFollow=\{async \(\) => \{\n\s*await window\.room\.api\('POST', '\/api\/me\/bot\/unpin', \{ roomIds: \[snap\.room\.id\] \}\);\n\s*await Promise\.all\(\[reloadHere\(snap\.room\.id\), loadRooms\(\)\]\);/);
   // 보관한 대화는 칩을 막음(onMine 없음)

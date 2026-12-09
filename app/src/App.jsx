@@ -135,6 +135,7 @@ import { ProfileHost } from './dialogs/ProfileDialog.jsx';
 import { cancelAuthorClicks } from './components/Message.jsx';
 import { decisionsMarkdown, exportFileName, readDecisionBases } from './lib/exportDecisions.js';
 import { ticketDraft, ticketFacts, ticketPrompt } from './lib/ticket.js';
+import { agentAiOf } from './lib/agentSettings.js';
 import { reflectLinks, reflectPrompt } from './lib/reflectCheck.js';
 import { aiDoneText, aiDoneToast, aiRoomStates, draftRooms } from './lib/aiRooms.js';
 import { applyFail, dropRoom, markSent, maybeSentKey, newCid, outItem, pendingFor, queuedInOrder, recoveredQueueKey, replyDraftKey, restoreUnsentDrafts, retryDelay, matchPending, tagCid, unsentKey, unsentRecords } from './lib/outbox.js';
@@ -2696,7 +2697,7 @@ export default function App() {
   function runRoomAction(type, arg) {
     if (type === 'files') showRight('files');
     else if (type === 'info' || type === 'flow') showRight(type === 'flow' ? 'flow' : null);
-    else if (type === 'stages' || type === 'guide') showRight(type);
+    else if (type === 'stages' || type === 'guide' || type === 'members') showRight(type);
     else if (type === 'export') actions.exportDecisions(arg);
     else if (type === 'artifact' || type === 'deleteArtifact') setOverlay({ type, a: arg });
     else openOverlay(type);
@@ -2706,7 +2707,7 @@ export default function App() {
     pendingAction.current = { roomId: id, type, arg };
     openRoom(id);
   }
-  // 창 열기. 내 역할·AI·폴더('join')는 창을 띄우지 않고 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼칩니다.
+  // 창 열기. 봇 플랫폼('join')은 창을 띄우지 않고 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼칩니다(내 역할은 채널 정보의 구성원 구역 'members').
   function openOverlay(type) {
     // 채널 정보의 자료 읽기 상태에서 [연결 확인]: 설정의 AI 탭
     if (type === 'aiSettings') return setOverlay({ type: 'settings', tab: 'ai' });
@@ -3642,7 +3643,7 @@ export default function App() {
       {openThreadNow && (layout.threadMode || !paneRule) && (
         <Leave key="thread" kind="float" className={`pane pane-thread${layout.threadMode === 'overlay' ? ' float' : ''}`} style={{ width: layout.threadWidth, '--float-w': `${layout.threadWidth}px` }}>
           {layout.threadAlone && split('right', layout.threadMode === 'dock', layout.threadWidth)}
-          <ErrorBoundary where="thread" resetKey={openThreadNow.rootId}><ThreadPanel thread={openThreadNow} snap={snap} user={user} connected={connected} onOpenTask={taskId => showRight('stages', false, taskId)} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}
+          <ErrorBoundary where="thread" resetKey={openThreadNow.rootId}><ThreadPanel thread={openThreadNow} snap={snap} user={user} connected={connected} agentAi={agentAiOf(local?.roomId === snap.room.id ? local : null, snap.me)} onOpenTask={taskId => showRight('stages', false, taskId)} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)}
             bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
             onBookmark={snap.me ? async (m, on) => { try { setBookmarkRefs(await window.room.bookmarkSet(snap.room.id, m.id, on)); } catch (e) { notify(e.message, null, 'error'); } } : undefined}
             pending={pendingFor(outbox, snap.room.id, openThreadNow.rootId, openThreadNow.replies || [])} onRetry={actions.retrySend} onDiscard={actions.discardSend}
@@ -3858,9 +3859,9 @@ export default function App() {
           onOpenSource={openQuoteSource} onFocusMessage={(id) => setFocus({ messageId: id, nonce: Date.now() })}
           progress={progress[roomId]} typing={typing[roomId]} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
           aiOn={showAi} infoOn={showInfo} aiDot={aiDot} pendingQuestions={pendingQuestions} loadingOlder={loadingOlder === snap.room.id}
-          // 머리글의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·역할·폴더. 역할·AI 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
+          // 머리글의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
           renderBotChip={snap.me ? (compact) => (
-            <BotChip snap={snap} local={local?.roomId === snap.room.id ? local : null} prefs={prefs} features={user.features} compact={compact}
+            <BotChip snap={snap} prefs={prefs} features={user.features} compact={compact}
               busyReason={aiSwitchBlockOf({ activity: activity[snap.room.id], live: log.live, approvals: roomApprovals })}
               openNonce={aiSetup} closeNonce={aiSetupClose} onSetupClose={() => settleAiWait(true)}
               onMine={snap.room.archived ? undefined : async (mine) => {
@@ -3871,12 +3872,13 @@ export default function App() {
                 await window.room.api('POST', '/api/me/bot/unpin', { roomIds: [snap.room.id] });
                 await Promise.all([reloadHere(snap.room.id), loadRooms()]);
               }}
-              onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} onToast={notify} />
+              onToast={notify} />
           ) : null}
           guideRetry={guideRetryFor(guideRetry, snap, recall)} onGuideRetry={() => { const retry = guideRetryFor(guideRetry, snap, recall); setOverlay({ type: 'roomSettings', guideDraft: retry?.text, linkDraft: retry?.link }); }} onGuideRetryDismiss={() => { if (snap) { remember(`draft:guide:${snap.room.id}`, ''); remember(`draft:link:${snap.room.id}`, ''); } setGuideRetry(null); }}
           consultOpinions={flowNow?.consultOpinions} consults={flowNow?.consults} onReloadRoom={() => reloadHere(snap.room.id)} flowLine={flowLine} flowOpen={showInfo} onFlowToggle={() => showRight('flow', true)} onFlowOpen={taskId => showRight('stages', false, taskId)} onGuideOpen={() => showRight('guide')}
           onFlowCta={(kind, cta) => {
-            // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 / 내 역할과 AI
+            // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 /
+            // 정하기(역할이 없으면 채널 정보의 구성원 구역에서 내 역할, 있으면 일할 준비가 안 된 까닭을 보이는 작업 공간 패널)
             if (kind === 'flow') setOverlay({ type: 'flowStart', roomId: snap.room.id });
             else if (kind === 'advance') { const info = advanceInfo({ room: snap.room, tasks: snap.tasks || [] }); if (info?.next) setAdvanceCta({ ...info, roomId: snap.room.id }); }
             // 멈춘 흐름 작업을 이어 함 / 멈춘 내 할 일을 내 AI로 다시: 내 AI 가 없거나 일할 수 없으면 선택 창부터 열고 고른 뒤 이어 합니다.
@@ -3889,6 +3891,7 @@ export default function App() {
             }
             else if (kind === 'review') { showRight('flow', true); requestAnimationFrame(() => openFlowResult(cta.resultId, { onMissing: () => notify(flowStartText(tNow).checkInFlow) })); } // 확인할 것의 카드로
             else if (kind === 'auto') showRight('stages'); // 내 AI 참여: 진행 단계 맨 아래의 스위치로 정합니다
+            else if (kind === 'setup') { if (!snap.me?.role) showRight('members'); else showAiPane(); }
             else openOverlay(kind === 'guide' ? 'roomSettings' : 'join');
           }}
           onPanel={actions.togglePanel} onOpen={actions.open} onStage={actions.stage} onPost={actions.post} onEdit={actions.edit} onDelete={actions.remove}
