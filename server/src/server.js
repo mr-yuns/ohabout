@@ -7976,8 +7976,10 @@ export function createRoomServer({
       broadcastMessage(roomId, messageOut(messageId), 'message.updated');
       return { ok: true, state: b.state };
     })),
-    // [멈추기] { chain: 줄기 번호(meta.botChain.root), auto? }: 그 줄기의 대기·작업 중·걸어 둔 봇 호출을 끝내요. 대화 구성원 누구나(사람) 할 수 있어요.
-    //   auto 는 주인 Mac 이 같은 내용의 되풀이를 알아보고 스스로 멈춘 것: 그 줄기에 봇이 든 사람만 쓸 수 있고, 까닭(repeat)은 서버가 정해요.
+    // [멈추기] { chain: 줄기 번호(meta.botChain.root), auto? } 또는 { chains: [줄기 번호…] }: 그 줄기들의 대기·작업 중·걸어 둔 봇 호출을 끝내요. 대화 구성원 누구나(사람) 할 수 있어요.
+    //   chains 는 상태 줄의 [멈추기] 한 번으로 지금 이어지는 줄기를 모두 멈출 때(한 요청·안내 줄 하나). 옛 앱의 chain 하나도 그대로 받아요.
+    //   새 앱은 chain(첫 줄기)도 함께 보내서, chains 를 모르는 옛 서버에서도 적어도 첫 줄기는 멈춰요.
+    //   auto 는 주인 Mac 이 같은 내용의 되풀이를 알아보고 스스로 멈춘 것: chain 하나와만, 그 줄기에 봇이 든 사람만 쓸 수 있고, 까닭(repeat)은 서버가 정해요.
     //   멈춘 호출이 없으면 대화에 줄을 남기지 않아요. 너무 자주 누르면 잠시 막아요.
     R('POST', '/api/rooms/(\\d+)/bot-chain/stop', T((req, b, [id]) => {
       const user = auth(req);
@@ -7985,17 +7987,23 @@ export function createRoomServer({
       visibleRoom(roomId, user.id);
       const me = requireMember(roomId, user.id);
       hit(`chainstop:${user.id}`, 30, 'errors.too_fast_14');
-      const root = b?.chain;
-      if (!Number.isSafeInteger(root) || root <= 0) throw new HttpError(400, 'bad_chain', 'errors.bad_chain');
+      const okRoot = (x) => Number.isSafeInteger(x) && x > 0;
+      const many = b?.chains !== undefined;
+      // chains 와 함께 온 chain 은 옛 서버가 멈출 첫 줄기(새 앱이 함께 보냄): chains 안의 하나여야 해요.
+      if (many && (b?.auto !== undefined || !Array.isArray(b.chains) || !b.chains.length || b.chains.length > 20 || !b.chains.every(okRoot) || (b.chain !== undefined && !b.chains.includes(b.chain)))) throw new HttpError(400, 'bad_chain', 'errors.bad_chain');
+      const roots = many ? [...new Set(b.chains)] : [b?.chain];
+      if (!many && !okRoot(roots[0])) throw new HttpError(400, 'bad_chain', 'errors.bad_chain');
+      const root = roots[0];
       // auto: 이 줄기에서 내 봇이 불린 사람(되풀이를 알아본 봇 주인의 Mac)만
-      const inChain = b?.auto === true && q.recentBotCalls.all(roomId, 300).some((row) => {
+      const inChain = !many && b?.auto === true && q.recentBotCalls.all(roomId, 300).some((row) => {
         const meta = JSON.parse(row.meta || '{}');
         return (row.id === root || meta.botChain?.root === root) && (meta.aiMentions || []).includes(user.id);
       });
-      const stopped = stopBotChain(roomId, root);
+      let stopped = 0;
+      for (const x of roots) stopped += stopBotChain(roomId, x);
       if (stopped) {
         const text = inChain ? `같은 내용이 되풀이되어 ${user.name}님의 봇이 봇끼리 대화를 멈췄어요.` : `${user.name} 님이 봇끼리 대화를 멈췄어요.`; // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
-        const r = q.insertMessage.run(roomId, 'system', user.id, 0, me.role || '', null, null, text, 0, JSON.stringify({ event: 'bot_chain_stop', chain: root, ...(inChain ? { reason: 'repeat' } : {}) }), now(), null);
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, me.role || '', null, null, text, 0, JSON.stringify({ event: 'bot_chain_stop', chain: root, ...(roots.length > 1 ? { chains: roots } : {}), ...(inChain ? { reason: 'repeat' } : {}) }), now(), null);
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
       return { ok: true, stopped };

@@ -244,6 +244,27 @@ test('봇끼리 부르기: hop 은 서버가 부모 글 + 1 로 계산하고(위
   const n0 = await lines();
   assert.equal((await call('POST', `/api/rooms/${room}/bot-chain/stop`, { chain: h2.id }, T.third)).stopped, 0);
   assert.equal(await lines(), n0, '멈춘 호출이 없으면 대화에 줄 없음');
+  // 상태 줄의 [멈추기] 한 번으로 여러 줄기를: { chains } 한 요청에 안내 줄 하나. chain(옛 서버가 멈출 첫 줄기)은 chains 안의 하나만, auto 와는 함께 못 써요
+  const hA = (await call('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: '가', meta: { aiMentions: [ID.me] } }, T.third)).messages[0];
+  const bA = (await answer(T.me, ID.me, hA.id, '가1', { aiMentions: [ID.peer] })).messages[0];
+  const hB = (await call('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: '나', meta: { aiMentions: [ID.me] } }, T.third)).messages[0];
+  const bB = (await answer(T.me, ID.me, hB.id, '나1', { aiMentions: [ID.peer] })).messages[0];
+  assert.equal(bA.meta.aiMentionStates[ID.peer], 'pending');
+  assert.equal(bB.meta.aiMentionStates[ID.peer], 'pending');
+  for (const bad of [{ chains: [] }, { chains: [hA.id, 'x'] }, { chains: hA.id }, { chains: [hA.id], chain: hB.id }, { chains: [hA.id], auto: true }]) {
+    assert.equal((await call('POST', `/api/rooms/${room}/bot-chain/stop`, bad, T.third)).error?.code, 'bad_chain', JSON.stringify(bad));
+  }
+  const n1 = await lines();
+  const both = await call('POST', `/api/rooms/${room}/bot-chain/stop`, { chain: hA.id, chains: [hA.id, hB.id, hA.id] }, T.third);
+  assert.equal(both.status, 200);
+  assert.equal(both.stopped, 2);
+  assert.equal((await message(T.peer, bA.id)).meta.aiMentionStates[ID.peer], 'stopped');
+  assert.equal((await message(T.peer, bB.id)).meta.aiMentionStates[ID.peer], 'stopped');
+  assert.equal(await lines(), n1 + 1, '줄기가 여럿이어도 안내 줄은 하나');
+  const manyLine = (await call('GET', `/api/rooms/${room}?latest=1`, null, T.me)).messages.filter((m) => m.meta?.event === 'bot_chain_stop').at(-1);
+  assert.deepEqual(manyLine.meta.chains, [hA.id, hB.id]);
+  assert.equal(manyLine.meta.chain, hA.id);
+  assert.match(manyLine.body, /삼구성 님이 봇끼리 대화를 멈췄어요/);
   // 되풀이로 스스로 멈춤(auto): 까닭은 서버가 정하고, 그 줄기에 봇이 든 사람만. 사람이 보낸 reason 은 보지 않아요
   const fakeRepeat = await call('POST', `/api/rooms/${room}/bot-chain/stop`, { chain: h.id, reason: 'repeat', auto: true }, T.third);
   assert.equal(fakeRepeat.stopped, 1);
