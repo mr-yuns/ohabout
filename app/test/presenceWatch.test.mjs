@@ -10,6 +10,8 @@ function fakeMonitor(idle = 'active') {
   m.idle = idle;
   m.asked = [];
   m.getSystemIdleState = (sec) => { m.asked.push(sec); return m.idle; };
+  m.idleTime = 0; // 마지막 입력에서 지난 초(getSystemIdleTime)
+  m.getSystemIdleTime = () => m.idleTime;
   return m;
 }
 
@@ -89,13 +91,16 @@ test('watchPresence: 덮개 닫음(잠자기)·잠금·입력 없음·사용자 
   assert.equal(pm.listenerCount('suspend'), 0);
 });
 
-test('watchPresence: 깨어남(resume) 사건을 놓쳐도, 주기적 읽기가 쓰는 중(active)이면 잠자기 표시를 풀어요', async () => {
+test('watchPresence: 깨어남(resume) 사건을 놓쳐도, 잠자기 뒤에 입력이 있었고 주기적 읽기가 쓰는 중(active)이면 잠자기 표시를 풀어요', async () => {
   const pm = fakeMonitor();
   const sent = [];
-  const w = watchPresence({ powerMonitor: pm, setAway: (a) => sent.push(a), pollMs: 20 });
+  let clock = 1_000_000;
+  const w = watchPresence({ powerMonitor: pm, setAway: (a) => sent.push(a), pollMs: 20, now: () => clock });
   try {
     pm.idle = 'idle';
     pm.emit('suspend'); // 잠자기, 그 뒤 resume 사건이 오지 않음
+    clock += 600e3; // 10분 잠듦
+    pm.idleTime = 2; // 잠자기 뒤(2초 전)에 입력이 있었음
     assert.equal(w.state().away, true);
     await new Promise((r) => setTimeout(r, 60)); // 주기적 읽기가 돌지만 아직 입력 없음
     assert.equal(w.state().suspended, true, '입력이 없으면 그대로 자리 비움');
@@ -104,6 +109,39 @@ test('watchPresence: 깨어남(resume) 사건을 놓쳐도, 주기적 읽기가 
     assert.equal(w.state().suspended, false);
     assert.equal(w.state().away, false);
     assert.deepEqual(sent, [false, true, false]);
+  } finally {
+    w.stop();
+  }
+});
+
+test('watchPresence: 잠자기 바로 뒤의 읽기나 잠깐 깨어난 동안(dark wake) "active" 만으로는 잠자기 표시를 풀지 않아요', () => {
+  const pm = fakeMonitor();
+  const sent = [];
+  let clock = 5_000_000;
+  const w = watchPresence({ powerMonitor: pm, setAway: (a) => sent.push(a), pollMs: 3600e3, now: () => clock });
+  try {
+    pm.idleTime = 30; // 마지막 입력은 30초 전
+    pm.emit('suspend');
+    clock += 1e3;
+    pm.idle = 'active'; // 5분 안에 입력이 있었으니 'active'
+    w.trigger('idle', ''); // 잠자기 바로 뒤의 주기적 읽기
+    assert.equal(w.state().suspended, true, '입력은 잠자기 전이라 그대로 자리 비움');
+    clock += 120e3; // 잠깐 깨어남(dark wake): 입력 없이 2분
+    pm.idleTime = 151;
+    w.trigger('idle', '');
+    assert.equal(w.state().away, true, '깨어나도 입력이 없으면 자리 비움');
+    pm.idleTime = 1; // 잠자기 뒤 실제 입력
+    w.trigger('idle', '');
+    assert.equal(w.state().suspended, false);
+    assert.equal(w.state().away, false);
+    assert.deepEqual(sent, [false, true, false]);
+    // 입력 시간을 읽을 수 없으면 풀지 않아요(깨어남 사건이 풀어요)
+    pm.emit('suspend');
+    pm.getSystemIdleTime = () => { throw new Error('x'); };
+    w.trigger('idle', '');
+    assert.equal(w.state().suspended, true);
+    pm.emit('resume');
+    assert.equal(w.state().away, false);
   } finally {
     w.stop();
   }
@@ -120,4 +158,10 @@ test('Connection.setAway: 바뀔 때만 보내고, 다시 붙을 때 인증에 �
   c.ws = { readyState: 0, send: () => assert.fail('열리기 전에는 보내지 않음') };
   c.setAway(true);
   assert.equal(c.away, true, '다음 인증에 실을 값');
+});
+
+test('main: 서버가 내 기기에도 보내는 내 접속 알림으로는 작업 흐름을 다시 보지 않아요(남의 접속만)', async () => {
+  const fs = await import('node:fs');
+  const main = fs.readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /if \(raw\.type === 'presence' && raw\.online && raw\.userId !== orchestrator\.me\?\.id\) orchestrator\.flowPresence\(raw\.userId\);/);
 });
