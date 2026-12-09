@@ -42,7 +42,7 @@ import { copyUndoFiles } from './undoCopy.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
-import { storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels } from './aiOptions.mjs';
+import { roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
@@ -3773,13 +3773,13 @@ const cliProvider = (ai, action) => {
 const scopeOwn = (scope, ai) => {
   if (!scope) return undefined;
   if (scope.key) return parseSolo(scope.key)?.ai === ai ? soloStore.get(scope.key)?.options : undefined;
-  return store.room(scope.roomId).aiOptions?.[ai];
+  return roomOptionsOf(store.room(scope.roomId), ai, scope.use);
 };
 const saveScopeOptions = async (scope, ai, options) => {
   if (!scope) return;
   // 홈 대화: 기록이 없는 대화(Claude·Codex 앱에서 시작해 아직 보내지 않은 것)도 기록을 만들어 저장합니다.
   if (scope.key) { if (parseSolo(scope.key)?.ai === ai) await orchestrator.solo.keepOptions(scope.key, options); return; }
-  store.setRoom(scope.roomId, { aiOptions: { ...(store.room(scope.roomId).aiOptions || {}), [ai]: options } });
+  store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, options, scope.use));
 };
 const currentOptions = (ai, scope) => scopedAiOptions(store.get('prefs') || {}, ai, scopeOwn(scope, ai));
 handle('ai:info', async (rawAi, force, rawScope) => {
@@ -5307,7 +5307,7 @@ const prefsNow = () => {
   // 예전 실험실 키(labBookmarks·labPopout·labRewrite)는 정식 기능이 되어 더 읽지 않습니다(저장소에 남아 있어도 무시).
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultWorkspaceAi: isChatPlatform(personal.defaultWorkspaceAi) ? personal.defaultWorkspaceAi : '', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
 };
 handle('prefs:get', () => prefsNow());
 // 메인이 정한 실제 언어(auto 는 여기서 풀어 줌). 화면은 첫 그리기 전에 이걸 받고, 바뀌면 locale:changed 로 받아요.
@@ -5373,7 +5373,7 @@ handle('prefs:set', async (patch) => {
   if (orchestrator.epoch !== prefsEpoch || orchestrator.me?.id !== prefsUserId) throw localError(t('main.app.accountChangedSoSaving'));
   const autoBefore = prefsNow().aiAutoAnswer === true;
   const personal = {};
-  for (const key of ['defaultAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'homeSvcKind', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
+  for (const key of ['defaultAi', 'defaultWorkspaceAi', 'defaultFolder', 'favoritePeople', 'chatGroups', 'chatGroupSel', 'dmGroupSel', 'homeSvcKind', 'theme', 'gameReferee', 'bot', 'onboarding', 'language']) if (key in clean) personal[key] = clean[key];
   const common = Object.fromEntries(Object.entries(clean).filter(([key]) => !(key in personal)));
   let folderDeclined = false; // 폴더 확인을 거절함: 폴더만 빼고 나머지(기본 AI 등)는 저장한 뒤 알립니다
   if (Object.keys(personal).length) {

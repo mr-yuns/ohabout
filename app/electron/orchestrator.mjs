@@ -51,7 +51,7 @@ import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { acknowledgeContext, appendLog, readLog, updateLog } from './privateLog.mjs';
 import { rewritePrompt, validateRewriteResult } from './rewrite.mjs';
 import { aiErrorL10n, friendlyAiError, stoppedBy } from './aiError.mjs';
-import { storedAiOptions, scopedAiOptions, runAiOptions, MODE_KEY } from './aiOptions.mjs';
+import { storedAiOptions, scopedAiOptions, runAiOptions, roomOptionsOf, MODE_KEY } from './aiOptions.mjs';
 import { askReadyText } from './askRun.mjs';
 import { ASK_TOOL_LIMITS, ASK_TOOL_NAMES, askSessionByToken, createAskSession } from './askTools.mjs';
 import { NC_BRIDGE, listenAskSocket, sdkMcpConfig } from './askMcp.mjs';
@@ -627,7 +627,7 @@ export class Orchestrator extends EventEmitter {
   }
 
   prefs() {
-    return { reviewBeforeShare: false, investigateWithMySettings: false, ...(this.store.get('prefs') || {}) };
+    return { reviewBeforeShare: false, investigateWithMySettings: false, ...(this.store?.get('prefs') || {}) };
   }
 
   limits() {
@@ -652,7 +652,24 @@ export class Orchestrator extends EventEmitter {
    */
   workspaceAi(roomId, bot = this.roomAi?.get(roomId)) {
     const ws = this.workspaces?.get(roomId);
-    return ws && isChatPlatform(ws.platform) ? ws.platform : bot;
+    if (ws && isChatPlatform(ws.platform)) return ws.platform;
+    const def = this.prefs().defaultWorkspaceAi;
+    return isChatPlatform(def) ? def : bot;
+  }
+
+  /**
+   * 생각하는 일을 하는 에이전트의 플랫폼(R2): 작업 공간 레코드 platform → 설정의 작업 공간 기본 플랫폼 → 봇 플랫폼('none' 이 아니면) → 없으면 null(준비 안 됨).
+   * 작업 공간을 열 필요 없어요.
+   */
+  agentAi(roomId) {
+    const bot = this.roomAi?.get(roomId);
+    const ai = this.workspaceAi(roomId, isChatPlatform(bot) ? bot : null);
+    return isChatPlatform(ai) ? ai : null;
+  }
+
+  /** 채널 봇의 모델·세부 설정(R5): 이 방의 봇 전용 칸(botOptions), 없으면 전역값. */
+  botOptions(roomId, ai) {
+    return scopedAiOptions(this.prefs(), ai, roomOptionsOf(this.store.room(roomId), ai, 'bot'));
   }
 
   /**
@@ -971,7 +988,7 @@ export class Orchestrator extends EventEmitter {
     if (!local.folder) throw Object.assign(friendly(t('notes.local.orch.pickFolder')), { code: 'no_folder' });
     if (this.folderState(roomId) !== 'ok') throw Object.assign(friendly(t('notes.local.orch.folderMissing')), { code: 'no_folder' });
     const migrate = carry === true ? this.carrySessions(roomId) : null;
-    const rec = await this.workspaces.open(roomId, { folder: local.folder, platform: isChatPlatform(snap.me.ai) ? snap.me.ai : '', title: snap.room?.title || '', migrate });
+    const rec = await this.workspaces.open(roomId, { folder: local.folder, platform: this.agentAi(roomId) || '', title: snap.room?.title || '', migrate });
     if (migrate) this.store.setRoom(roomId, { wsCarried: rec.migrated || new Date().toISOString() });
     if (takeover) this.workspaceTakeover?.(roomId, takeover); // 확인 창을 거친 넘겨받기만 다른 Mac 의 서버 줄을 덮어요
     this.roomPromptState.delete(roomId);
@@ -3260,7 +3277,7 @@ export class Orchestrator extends EventEmitter {
     // 기준 문서 조사(mine)도 이 채널에서 고른 값(승인 방식 포함)을 씁니다.
     if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
     // 할 일 제안(planning)도 이 채널에서 고른 모델·세부 설정을 쓰되, 승인 방식은 질문 조사처럼 전역값을 따릅니다(flowRunner.planOptions).
-    const chosenOptions = runAiOptions(me.ai, mode === 'chat' || mine ? scopedAiOptions(this.prefs(), me.ai, local.aiOptions?.[me.ai]) : planning ? this.flow.planOptions(roomId, me.ai) : storedAiOptions(this.prefs(), me.ai), models);
+    const chosenOptions = runAiOptions(me.ai, mode === 'chat' || mine ? scopedAiOptions(this.prefs(), me.ai, local.aiOptions?.[me.ai]) : planning ? this.flow.planOptions(roomId, me.ai) : mode === 'summary' ? this.botOptions(roomId, me.ai) : storedAiOptions(this.prefs(), me.ai), models);
     // [매번 묻기로 실행](흐름 작업의 남의 글 확인 카드, 3a-2): 이 차례만 그 플랫폼의 "매번 묻기"로 돌려요(flowGate.askTurnOptions). 저장한 값은 바꾸지 않아요.
     let askNow = mode === 'chat' && askTurn === true;
     let aiOptions = askNow ? askTurnOptions(me.ai, chosenOptions) : chosenOptions;

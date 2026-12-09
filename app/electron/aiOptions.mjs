@@ -226,6 +226,17 @@ export function scopedAiOptions(prefs, ai, own) {
   return base;
 }
 
+/**
+ * 방에 기억한 모델·세부 설정 칸. use 'bot' 은 채널 봇 전용 칸(botOptions), 아니면 에이전트(내 AI)의 칸(aiOptions).
+ * 둘은 서로 덮지 않아요(봇의 모델을 바꿔도 작업 공간 모델 칩 칸은 그대로).
+ */
+export const roomOptionsKey = (use) => (use === 'bot' ? 'botOptions' : 'aiOptions');
+export const roomOptionsOf = (room, ai, use) => room?.[roomOptionsKey(use)]?.[ai];
+export const roomOptionsPatch = (room, ai, options, use) => {
+  const key = roomOptionsKey(use);
+  return { [key]: { ...(room?.[key] || {}), [ai]: options } };
+};
+
 /** 승인 방식 칸의 이름(Claude permission, Codex approval) */
 export const MODE_KEY = { claude: 'permission', codex: 'approval', ...Object.fromEntries(ACP_PLATFORM_IDS.map((id) => [id, 'approval'])) };
 

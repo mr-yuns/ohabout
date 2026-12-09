@@ -582,6 +582,11 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
     ...chatAgents().filter((a) => (check ? check[a.id]?.connected : a.id === defaultChoice)).map((a) => ({ value: a.id, label: a.label })),
     { value: 'none', label: t('settings.agents.none') },
   ];
+  // 작업 공간 기본 플랫폼: 연결한 대화용 에이전트 가운데서 고르고, ''은 봇 플랫폼을 따라요(사용 안 함은 없음).
+  const workspaceChoices = [
+    { value: '', label: t('settings.agents.workspacePlatformSame') },
+    ...aiChoices.filter((row) => row.value !== 'none').map((row) => ({ value: row.value, label: row.label })),
+  ];
   // 숨겨 둔 탭으로 돌아올 때마다 AI 상태를 다시 읽습니다(다른 탭에 있는 동안 설치·로그인이 바뀌었을 수 있음).
   useEffect(() => { if (shown) load(false); }, [shown]);
   // 기본 플랫폼은 봇의 기본 플랫폼과 같은 값이에요(docs/features.md "봇"): 서버(bot.platform)에도 두어 내 다른 Mac·폰과 같고,
@@ -609,6 +614,10 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
             <SetTitle title={t('settings.agents.platform')} desc={t('settings.agents.platformDesc')} />
             {/* 고를 것이 늘어도 한 줄에 맞게 드롭다운으로 둡니다. */}
             <Select size="sm" className="set-select" aria-label={t('settings.agents.platform')} disabled={!check} value={aiChoices.some((row) => row.value === defaultChoice) ? defaultChoice : 'none'} onChange={setDefault} options={aiChoices.map((row) => ({ value: row.value, label: row.label, disabled: row.disabled }))} />
+          </div>
+          <div className="set-row">
+            <SetTitle title={t('settings.agents.workspacePlatform')} desc={t('settings.agents.workspacePlatformDesc')} />
+            <Select size="sm" className="set-select" aria-label={t('settings.agents.workspacePlatform')} disabled={!check} value={workspaceChoices.some((row) => row.value === (prefs.defaultWorkspaceAi || '')) ? (prefs.defaultWorkspaceAi || '') : ''} onChange={(id) => onPrefs({ defaultWorkspaceAi: id })} options={workspaceChoices} />
           </div>
           <div className="set-row default-folder-row">
             <SetTitle title={t('settings.agents.folder')} desc={t('settings.agents.folderDesc')} />
