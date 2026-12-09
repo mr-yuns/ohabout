@@ -1654,7 +1654,8 @@ export class Content {
     if (msg.event === 'tasks.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((t) => this.openTask(t)) };
     if (msg.event === 'passes.changed' && Array.isArray(msg.data)) return { ...msg, data: msg.data.map((x) => this.openPass(x)) };
     if (msg.event === 'room.changed') return { ...msg, data: this.openRoom(msg.data) };
-    if (msg.event === 'direction.updated' && msg.data.room) {
+    // direction.changed: 옛 서버가 보내는 이름(방 전체를 실음). 모든 서버가 direction.updated 를 보내게 되면 지워요.
+    if ((msg.event === 'direction.updated' || msg.event === 'direction.changed') && msg.data.room) {
       const room = this.openRoom(msg.data.room);
       return { ...msg, data: { ...msg.data, room, answers: Array.isArray(msg.data.answers) ? msg.data.answers.map((x) => this.openDirectionAnswer(x, room.id)) : [] } };
     }

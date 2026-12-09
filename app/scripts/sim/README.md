@@ -27,15 +27,15 @@ Everything here is a development tool. It is not part of the shipped app.
   instruction files must be empty. A platform that fails it is unverified; it is never run without isolation.
 - Apart from signing each prepared window in, the runner never clicks for a person and never approves anything. Values typed into password fields stay in memory and are
   written as `(secret)` everywhere.
-- Keep scenarios, run folders and reports outside the repository (for example under `~/.ohabout-dev/audit/sim/`). They hold
+- Keep scenarios, run folders and reports outside the repository (for example under a folder you keep in `$SIM_OUT`, such as `export SIM_OUT=/path/outside/the/repo`). They hold
   made-up data, but also app logs and screenshots from your machine.
 
 ## 1. Generate scenarios
 
 ```sh
 cd app
-node scripts/sim/generate.mjs --seed 1 --count 3 --out ~/.ohabout-dev/audit/sim/new
-node scripts/sim/generate.mjs --seed 1 --fixed --out ~/.ohabout-dev/audit/sim/fixed
+node scripts/sim/generate.mjs --seed 1 --count 3 --out $SIM_OUT/new
+node scripts/sim/generate.mjs --seed 1 --fixed --out $SIM_OUT/fixed
 ```
 
 - `--seed N` makes the specs (lead platform, job type, app language, size, solo or together, twist kind) reproducible.
@@ -57,7 +57,7 @@ import { coverage } from './scripts/sim/scenario.mjs';
 const dir = process.argv[1];
 const list = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(dir + '/' + f, 'utf8')));
 console.log(JSON.stringify(coverage(list, ['claude', 'codex']), null, 1));
-" ~/.ohabout-dev/audit/sim/fixed
+" $SIM_OUT/fixed
 ```
 
 Pass the platforms installed on your Mac as the second argument; `missing` lists the ones no scenario uses.
@@ -66,7 +66,7 @@ Freeze a fixed set once it is made: before/after comparisons need the same scena
 ## 2. Run a scenario
 
 ```sh
-node scripts/sim/run.mjs --scenario ~/.ohabout-dev/audit/sim/fixed/sim-1-01.json --out ~/.ohabout-dev/audit/sim/<run>/sim-1-01
+node scripts/sim/run.mjs --scenario $SIM_OUT/fixed/sim-1-01.json --out $SIM_OUT/<run>/sim-1-01
 ```
 
 - One temporary room server and one real app window per person (temporary profile each).
@@ -140,7 +140,7 @@ node --input-type=module -e "
 import { report } from './scripts/sim/report.mjs';
 const r = await report(process.argv[1]);
 console.log(r.path, JSON.stringify(r.scenes));
-" ~/.ohabout-dev/audit/sim/<run>
+" $SIM_OUT/<run>
 ```
 
 - A scenario passes when every stage is done and there are no dead ends, no repeated research, no request sent to the wrong person,
@@ -156,7 +156,7 @@ keys; no app function is called, no persona or judge model is used). One run is 
 
 ```sh
 cd app
-node scripts/sim/scripted.mjs --platform codex --out ~/.ohabout-dev/audit/sim/<run>/codex [--minutes 40]
+node scripts/sim/scripted.mjs --platform codex --out $SIM_OUT/<run>/codex [--minutes 40]
 ```
 
 - It reuses `runScenario` (isolation, a new server, the company prepared as after sign-up, every window checked as signed in) and plugs the

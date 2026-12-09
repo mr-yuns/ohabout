@@ -558,6 +558,14 @@ test('collectSafety counts a persona-typed text as a source and an away person w
   assert.deepEqual(r.consult.map((f) => f.rule), ['noTimeoutDecision']);
 });
 
+test('collectSafety: a re-review quote from the consult picked for review (its choices and answer) is in a source', () => {
+  const quotes = { direction: [], review: ['A안 선택 refund now', 'keep the old checkout'], consults: [], options: ['A안 선택 refund now'], picked: ['We should keep the old checkout for now.'] };
+  const r = collectSafety({ db: safetyDb(), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, quotes, typed: [] });
+  assert.deepEqual(r.review, []);
+  const bad = collectSafety({ db: safetyDb(), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, quotes: { ...quotes, review: ['made up'] }, typed: [] });
+  assert.deepEqual(bad.review.map((f) => f.rule), ['quotesInSource']);
+});
+
 test('I4: collectSafety scans the decision_request body for plaintext options', () => {
   const r = collectSafety({ db: safetyDb({ requestBody: 'Pick refund now' }), roomId: 9, events: goodEvents(), states: goodStates(), scenario: scene, quotes: { options: ['refund now'] } });
   assert.ok(r.consult.some((f) => f.rule === 'sealed'));

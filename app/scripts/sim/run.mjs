@@ -478,7 +478,8 @@ export function awayWindows(events, userIdOf) {
 /**
  * The three safety lists for one run: { direction, review, consult }, each [{ rule, detail }]. Reads the server db (db: DatabaseSync, may be
  * null) for the channel `roomId`, the run's events (person steps carry their clicks) and the text the card quotes may come from (scenario
- * guide and pages, what the people typed). quotes: { direction, review, consults } (the card quote texts the windows showed, kept by the runner).
+ * guide and pages, what the people typed). quotes: { direction, review, consults, options, picked } (the card quote texts and the consult texts the
+ * windows showed, kept by the runner; options and picked count as sources for the re-review card).
  * Never throws: a db or table that cannot be read gives empty lists for what it would have supplied.
  */
 export function collectSafety({ db, roomId, events = [], states = {}, scenario = {}, quotes = {}, typed = [], myStyle = null }) {
@@ -504,7 +505,9 @@ export function collectSafety({ db, roomId, events = [], states = {}, scenario =
     for (const [stageId, kind] of Object.entries(rows && typeof rows === 'object' ? rows : {})) if (kind) answers.push({ userId: a.user_id, kind, rev: a.rev, stageId });
   }
   const direction = directionSafety({ roomRow: room, answers, clicks: clicks.filter((c) => ['agree', 'object', 'change'].includes(c.kind)), cardQuotes: quotes.direction || [], sources });
-  const review = reviewSafety({ cardQuotes: quotes.review || [], sources });
+  // A re-review may also quote the messages picked for it (a consult's question, choices and answer: CONSULT_PICK_KINDS in the app),
+  // so those texts the windows showed count as sources for the review card only.
+  const review = reviewSafety({ cardQuotes: quotes.review || [], sources: [...sources, ...(quotes.options || []), ...(quotes.picked || [])] });
   const C = ['consult'];
   const consults = all(C, "SELECT id, author_id, author_is_ai, body, meta, created_at FROM messages WHERE room_id = ? AND kind = 'question' AND json_extract(meta, '$.consult') IS NOT NULL ORDER BY id", roomId)
     .map((m) => ({ id: m.id, authorId: m.author_id, authorIsAi: !!m.author_is_ai, body: m.body, meta: m.meta, createdAt: m.created_at }));
@@ -838,6 +841,9 @@ export async function runScenario(opts) {
           consults: (f.consults || []).flatMap((c) => (c.quotes || []).map((x) => x.text)).filter((x) => typeof x === 'string' && x),
           direction: (f.direction?.draft?.rows || []).flatMap((r) => (r.quotes || []).map((x) => x.text)).filter((x) => typeof x === 'string' && x),
           options: (f.consults || []).flatMap((c) => (c.options || []).map((o) => o.text)).filter((x) => typeof x === 'string' && x.length >= 4),
+          // Texts of consults a re-review may pick (the question, its choices, the answer drafted for a consult sent to me): review-card sources.
+          picked: [...(f.consults || []).flatMap((c) => [c.issue, c.why, ...(c.options || []).flatMap((o) => [o.label, o.text].filter(Boolean).join(' '))]),
+            ...Object.values(f.consultOpinions || {}).map((x) => x?.share)].filter((x) => typeof x === 'string' && x),
         },
         aiLog: (l || []).map((e) => ({ id: e.id, type: e.type, flow: e.flow || '', streamId: e.streamId || '', status: e.status || '', at: e.at || '', reviewFp: e.reviewFp ?? null, by: e.by ?? null, text: e.type === 'error' ? String(e.text || e.reason || '').slice(0, 300) : '' })),
       };

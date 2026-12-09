@@ -94,6 +94,16 @@ test('open: answer notes check author and rev; snapshot and event are opened', a
   assert.equal(ev.data.answers[0].noteKey, undefined);
 });
 
+test('open: the old direction.changed event (whole room) is still opened', async () => {
+  const vault = vaultWith(7);
+  const content = new Content({ vault, api: async () => ({}) });
+  const sent = await content.seal('POST', '/api/rooms/7/direction/answers', { rev: 2, rows: { a: 'change' }, note: 'fix scope' });
+  const a = { userId: 1, rev: 2, rows: { a: 'change' }, note: sent.note, noteKey: sent.noteKey };
+  const ev = content.openEvent({ type: 'event', event: 'direction.changed', data: { room: { id: 7, title: 'room', direction: '', directionRev: 0 }, answers: [a] } });
+  assert.equal(ev.data.room.direction, null);
+  assert.equal(ev.data.answers[0].note, 'fix scope');
+});
+
 test('open: PUT and answers responses open answers[].note like the event', async () => {
   const content = new Content({ vault: vaultWith(7), api: async () => ({}) });
   const sent = await content.seal('POST', '/api/rooms/7/direction/answers', { rev: 2, rows: { a: 'change' }, note: 'fix scope' });
@@ -218,6 +228,15 @@ test('roomCache: direction.updated merges room fields and answers', () => {
   assert.equal(next.room.directionRev, 2);
   assert.deepEqual(next.directionAnswers, [ans(2, 2, { a: 'agree' })]);
   assert.equal(applyRoomEvent(s, 'direction.updated', null), s);
+});
+
+test('roomCache: the old direction.changed replaces the room and answers', () => {
+  const s = { room: { id: 1, title: 'room', directionRev: 0, directionLocked: 'wait' }, messages: [], directionAnswers: [ans(1, 1, { a: 'agree' })] };
+  const room = { id: 1, title: 'new title', directionRev: 2, direction: { rev: 2, rows: [] } };
+  const next = applyRoomEvent(s, 'direction.changed', { room, answers: [ans(2, 2, { a: 'agree' })] });
+  assert.deepEqual(next.room, room);
+  assert.deepEqual(next.directionAnswers, [ans(2, 2, { a: 'agree' })]);
+  assert.equal(applyRoomEvent(s, 'direction.changed', null), s);
 });
 
 test('vacant rows never count as agreed; overall needs a named row', () => {
