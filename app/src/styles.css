@@ -410,10 +410,10 @@ input[type="checkbox"], input[type="radio"] {
 .svc-head-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; margin-right: 4px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .svc-head-chip svg { color: var(--muted); flex: none; }
 .svc-head-chip:hover { background: var(--active); }
-/* 내 봇 칩(BotChip.jsx): 서비스 봇 칩과 같은 높이·바탕. 긴 플랫폼 이름은 말줄임표, 좁은 머리글에서는 플랫폼 이름만(.short, 줄지 않음), 가장 좁으면 아이콘과 ▾만(.compact) */
+/* 내 봇 칩(BotChip.jsx): 서비스 봇 칩과 같은 높이·바탕. 긴 플랫폼 이름은 말줄임표, 좁은 머리글에서는 플랫폼 이름과 작은 ▾(.short, 줄지 않음), 가장 좁으면 아이콘과 ▾만(.compact) */
 .bot-head-chip.ai-switch { height: 26px; padding: 0 8px; margin-right: 4px; max-width: 200px; min-width: 0; flex: 0 1 auto; background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; }
 .bot-head-chip.ai-switch.compact { padding: 0 6px; }
-.bot-head-chip.ai-switch.short { flex-shrink: 0; max-width: 140px; padding: 0 7px; } /* 좁을 때는 ▾ 없이 아이콘과 플랫폼 이름만(누르면 같은 선택 창) */
+.bot-head-chip.ai-switch.short { flex-shrink: 0; max-width: 140px; padding: 0 7px; } /* 좁을 때는 아이콘·플랫폼 이름·작은 ▾(누르면 같은 선택 창, 단추로 읽히게) */
 .bot-head-chip.ai-switch:not([aria-disabled="true"]):hover { background: var(--active); color: var(--ink-2); }
 .bot-head-chip.ai-switch[aria-disabled="true"] { cursor: default; opacity: .6; }
 .bot-head-chip.ai-switch[aria-disabled="true"]:hover { background: var(--chip); color: var(--ink-2); } /* .ai-switch:not(:disabled):hover 를 덮어 보관한 칩은 바탕이 바뀌지 않게 */

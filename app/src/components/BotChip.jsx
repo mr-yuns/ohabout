@@ -44,7 +44,7 @@ export default function BotChip({ snap, prefs = null, features = null, busyReaso
         aria-label={t('chat.room.botChip', { name: botName })} title={onMine ? t('chat.room.botChipChange') : archivedNote()}>
         {/* 플랫폼 아이콘(설정 › 에이전트 연결과 같은 것, components/AgentIcon.jsx) */}
         <AgentIcon icon={agentIconOf(ai)} label={aiLabelOf(ai)} size={14} />
-        {label !== 'icon' && <span className="ai-switch-text">{label === 'short' ? botName : t('chat.room.botChip', { name: botName })}</span>}{label !== 'short' && <Icon.Down size={12} />}
+        {label !== 'icon' && <span className="ai-switch-text">{label === 'short' ? botName : t('chat.room.botChip', { name: botName })}</span>}<Icon.Down size={label === 'short' ? 10 : 12} />{/* 좁을 때(short)도 작은 ▾ 를 둬 누르는 단추로 읽히게 */}
       </button>
       {menu && <AiSetupMenu anchor={menu} snap={snap} prefs={prefs} features={features} busyReason={busyReason} onMine={onMine} onFollow={onFollow} onToast={onToast} onClose={() => { setMenu(null); onSetupClose?.(); }} />}
     </>

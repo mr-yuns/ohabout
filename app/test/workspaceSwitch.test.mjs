@@ -578,6 +578,7 @@ test('K8: 채팅방 봇 플랫폼은 채널 머리글의 "내 봇 · 이름" 칩
   assert.doesNotMatch(panel, /ai-switch-text|봇 · \{name\}/, '작업 공간 패널에 봇 칩 없음');
   assert.match(panel, /<WorkspaceHead ws=\{ws\} dm=\{!!room\.dm\} pick=\{[^}]*<PlatformChip /, '작업 공간 플랫폼 칩은 그대로');
   assert.match(chip, /\{label !== 'icon' && <span className="ai-switch-text">\{label === 'short' \? botName : '내 봇 · \{name\}'\}<\/span>\}/);
+  assert.match(chip, /<\/span>\}<Icon\.Down size=\{label === 'short' \? 10 : 12\} \/>/, '좁을 때(short)도 작은 ▾ 로 단추임을 보여요');
   assert.match(chip, /aria-label="내 봇 · \{name\}" title=\{onMine \? '내 봇 플랫폼·역할·폴더 바꾸기' : archivedNote\(\)\}/);
   assert.match(chip, /aria-disabled=\{!onMine \|\| undefined\}\n\s*onClick=\{\(e\) => \{ if \(onMine\) setMenu\(e\.currentTarget\); \}\}/, '보관한 대화는 열지 않지만 초점은 받음');
   assert.match(chip, /const botName = ai === 'none' \? '쉬는 중' : aiLabelOf\(ai\) \|\| ai;/);
