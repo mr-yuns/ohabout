@@ -90,6 +90,10 @@ test('direction: member PUT v1 stores sealed body only', async () => {
   const ev = sock.events.filter((e) => e.event === 'direction.changed');
   assert.equal(ev.length, 1);
   assert.equal(ev[0].data.room.directionRev, 1);
+  // 이벤트에는 방향 필드와 답만 실립니다(방 전체가 아님). REST 응답은 방 전체를 그대로 돌려줌
+  assert.deepEqual(Object.keys(ev[0].data.room).sort(), ['direction', 'directionAt', 'directionBy', 'directionKey', 'directionRev', 'id']);
+  assert.deepEqual(Object.keys(ev[0].data).sort(), ['answers', 'room']);
+  assert.ok(r.room.title && r.room.stages);
   // 판 1 위에 판 2: 고침으로 남고 잠긴 값만 바뀜
   const two = await put(room, sealed('b'), T.back, { baseRev: 1 });
   assert.equal(two.status, 200);
@@ -221,17 +225,41 @@ test('answers: agreedNow writes one agreed line per rev from the rows the caller
   assert.equal((await answer(room, T.plan, { rows: { [a.id]: 'agree' } })).status, 200);
   assert.deepEqual(agreed(), []);
   assert.equal(count(), 3);
-  // 한 줄만 agree 해도(앱이 이 답으로 전체 동의가 된다고 판단) 줄을 한 번 남김. 답하지 않은 줄은 채우지 않음
+  // 클라이언트가 agreedNow 를 보내도 서버가 직접 셈: back 의 change 가 남아 있어 줄 없음(예전에는 이때 줄이 남았음)
   assert.equal((await answer(room, T.plan, { rows: { [a.id]: 'agree' }, agreedNow: true })).status, 200);
-  assert.deepEqual(agreed(), [{ event: 'direction', state: 'agreed', rev: 1, agreed: 1 }]);
-  assert.deepEqual(JSON.parse(srv.db.prepare('SELECT rows FROM direction_answers WHERE room_id = ? AND user_id = ?').get(room.id, ID.plan).rows), { [a.id]: 'agree' });
-  assert.equal((await answer(room, T.plan, { rows: all, agreedNow: true })).status, 200);
-  assert.deepEqual(agreed().map((m) => m.rev), [1], 'once per rev');
-  // 다음 판은 새로 한 줄
+  assert.deepEqual(agreed(), []);
+  // 다음 판: 응답할 사람(기획·디자인·백엔드) 모두가 agree 일 때만, 마지막 사람의 답에서 한 번
   await put(room, sealed('o'), T.plan, { baseRev: 1 });
-  await answer(room, T.plan, { rev: 2, rows: { [b.id]: 'agree' }, agreedNow: true });
-  assert.deepEqual(agreed().map((m) => m.rev), [1, 2]);
+  const agree2 = (t) => answer(room, t, { rev: 2, rows: { [a.id]: 'agree' }, agreedNow: true });
+  assert.equal((await agree2(T.plan)).status, 200);
+  assert.equal((await agree2(T.design)).status, 200);
+  assert.deepEqual(agreed(), [], 'one member has not answered');
+  assert.equal((await agree2(T.back)).status, 200);
+  assert.deepEqual(agreed(), [{ event: 'direction', state: 'agreed', rev: 2, agreed: 2 }]);
+  assert.deepEqual(JSON.parse(srv.db.prepare('SELECT rows FROM direction_answers WHERE room_id = ? AND user_id = ? AND rev = 2').get(room.id, ID.plan).rows), { [a.id]: 'agree' });
+  assert.equal((await answer(room, T.plan, { rev: 2, rows: all, agreedNow: true })).status, 200);
+  assert.deepEqual(agreed().map((m) => m.rev), [2], 'once per rev');
+  // 힌트 없이는 줄 없음, 혼자 agree 해도 줄 없음
+  await put(room, sealed('p'), T.plan, { baseRev: 2 });
+  for (const t of [T.plan, T.design, T.back]) await answer(room, t, { rev: 3, rows: { [b.id]: 'agree' } });
+  assert.deepEqual(agreed().map((m) => m.rev), [2]);
+  await put(room, sealed('q'), T.plan, { baseRev: 3 });
+  await answer(room, T.plan, { rev: 4, rows: { [b.id]: 'agree' }, agreedNow: true });
+  assert.deepEqual(agreed().map((m) => m.rev), [2]);
   assert.equal(JSON.stringify(lines(room)).includes('agree"'), false);
+});
+
+test('direction: a new PUT prunes answers older than the exported window', async () => {
+  const room = await freeRoom('방향 오래된 답');
+  await put(room, sealed('a'), T.plan);
+  const [a] = room.stages;
+  const revs = () => srv.db.prepare('SELECT DISTINCT rev FROM direction_answers WHERE room_id = ? ORDER BY rev').all(room.id).map((r) => r.rev);
+  for (let rev = 1; rev <= 22; rev++) {
+    if (rev > 1) assert.equal((await put(room, sealed('x'), T.plan, { baseRev: rev - 1 })).status, 200);
+    assert.equal((await answer(room, T.design, { rev, rows: { [a.id]: 'agree' } })).status, 200);
+  }
+  // 지금 판 22: 22 - 20 = 2 이하는 지워지고 3..22 만 남음
+  assert.deepEqual(revs(), Array.from({ length: 20 }, (_, i) => i + 3));
 });
 
 test('answers: notes need this request\'s own note, can be cleared; empty rows, unknown stages and cleared direction', async () => {

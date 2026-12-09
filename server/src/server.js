@@ -1492,6 +1492,8 @@ export function createRoomServer({
     directionAnswers: db.prepare(`SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY rev DESC) AS n FROM direction_answers WHERE room_id = ?1 AND rev <= ?2)
       WHERE n <= ?3 ORDER BY rev DESC, at, user_id`),
     directionAnswer: db.prepare('SELECT * FROM direction_answers WHERE room_id = ? AND user_id = ? AND rev = ?'),
+    directionAnswersAt: db.prepare('SELECT user_id, rows FROM direction_answers WHERE room_id = ? AND rev = ?'),
+    pruneDirectionAnswers: db.prepare('DELETE FROM direction_answers WHERE room_id = ? AND rev <= ?'),
     putDirectionAnswer: db.prepare(`INSERT INTO direction_answers (room_id, user_id, rev, rows, note, note_key, at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(room_id, user_id, rev) DO UPDATE SET rows = excluded.rows, note = excluded.note, note_key = excluded.note_key, at = excluded.at`),
     deleteDirectionAnswersOf: db.prepare('DELETE FROM direction_answers WHERE room_id = ? AND user_id = ?'),
@@ -2678,6 +2680,13 @@ export function createRoomServer({
     if (q.userById.get(userId)?.status !== 'deleted') for (const { room_id: roomId } of joined) tx(() => games.onMemberRemoved(roomId, userId));
     // 서비스 봇: 지운 사람의 봇이 놓여 있던 방(봇·배치 줄은 eraseAccountData 가 지우고, 지운 뒤 그 방들에 알림)
     const svcRooms = svc.roomsOfOwner(userId);
+    // 받은 상담 요청(아직 고르지 않은 것)은 방을 나갈 때와 같이 닫아, 묻는 사람이 다른 사람에게 다시 물을 수 있게 합니다.
+    const gone = q.userById.get(userId);
+    if (gone && gone.status !== 'deleted') {
+      for (const { room_id: roomId } of joined) {
+        for (const c of q.openConsultsOf.all(roomId, userId)) tx(() => closeConsult(roomId, c, JSON.parse(c.meta || '{}'), { actor: gone, role: q.member.get(roomId, userId)?.role || '', requestBody: '', keyVersion: 0 }));
+      }
+    }
     if (!eraseAccountData(db, userId, at, proofKey)) return false;
     for (const roomId of svcRooms) if (q.room.get(roomId)) svc.placedChanged(roomId);
     if (email) passwordRecovery?.consume(email);
@@ -3588,11 +3597,35 @@ export function createRoomServer({
     if (!rev) return [];
     return q.directionAnswers.all(roomId, rev, DIRECTION_ANSWER_REVS).map((a) => ({ userId: a.user_id, rev: a.rev, rows: JSON.parse(a.rows), note: a.note, noteKey: a.note_key, at: a.at }));
   }
+  function directionAllAgreed(room, rev) {
+    const answered = new Map(); // 단계 → { 사람 → 값 }
+    for (const a of q.directionAnswersAt.all(room.id, rev)) {
+      for (const [stageId, v] of Object.entries(JSON.parse(a.rows))) {
+        if (v !== 'agree') return false;
+        (answered.get(stageId) || answered.set(stageId, new Map()).get(stageId)).set(a.user_id, v);
+      }
+    }
+    const stages = stagesOf(room);
+    const members = flowMembers(room.id);
+    let named = 0;
+    for (const [stageId, by] of answered) {
+      const at = stages.findIndex((s) => s.id === stageId);
+      if (at < 0) continue;
+      const need = stageResponders(stages[at], members, at === stages.length - 1);
+      if (!need.length) continue;
+      if (!need.every((id) => by.has(id))) return false;
+      named += 1;
+    }
+    return named > 0;
+  }
   function directionChanged(roomId) {
     const room = q.room.get(roomId);
     const answers = directionAnswersOut(roomId);
-    broadcastRoom(roomId, 'direction.changed', { room: roomOut(room), answers });
-    return { room: roomOut(room), answers };
+    const out = roomOut(room);
+    // 이벤트에는 방향 필드와 답만 싣습니다(방 전체를 다시 보내지 않음). 앱은 받은 필드만 기존 방 상태에 합칩니다.
+    const { direction, directionKey, directionRev, directionBy, directionAt } = out;
+    broadcastRoom(roomId, 'direction.changed', { room: { id: roomId, direction, directionKey, directionRev, directionBy, directionAt }, answers });
+    return { room: out, answers };
   }
   function passesOut(roomId) {
     return q.passes.all(roomId).map((p) => ({ roomId, stageId: p.stage_id, stageSeq: p.stage_seq || 0, userId: p.user_id, userName: p.user_name, body: p.body, keyVersion: p.key_version, byAi: !!p.by_ai, createdAt: p.created_at }));
@@ -8359,6 +8392,7 @@ export function createRoomServer({
       const at = now();
       if (q.putDirection.run(body, key, user.id, at, at, roomId, b.baseRev).changes !== 1) throw stale();
       const rev = b.baseRev + 1;
+      q.pruneDirectionAnswers.run(roomId, rev - DIRECTION_ANSWER_REVS); // 내보내지 않는 오래된 판의 답은 지웁니다.
       // 올렸다는 사실만 방에 한 줄 남깁니다(서버가 만드는 안내 글: 평문, 줄 내용은 담지 않음).
       const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, rev === 1 ? '단계별 방향을 올렸어요.' : '단계별 방향을 수정했어요.', 0, JSON.stringify({ event: 'direction', state: rev === 1 ? 'proposed' : 'changed', rev }), at, null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
       broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
@@ -8396,9 +8430,9 @@ export function createRoomServer({
       if (needsNote(merged) && !note) throw new HttpError(400, 'bad_direction', 'errors.bad_direction');
       const at = now();
       q.putDirectionAnswer.run(roomId, user.id, rev, JSON.stringify(merged), note, noteKey, at);
-      // "모두 동의" 줄은 판마다 한 번, 앱이 이 답으로 전체가 동의됐다고 알릴 때(agreedNow) 남깁니다. 전체 상태는 앱이 셈하고(줄은 표시일 뿐),
-      // 서버는 이번 요청의 줄이 모두 agree 이고 합친 답에 change·object 가 없는지만 봅니다. 답하지 않은 줄을 대신 채우지 않습니다.
-      const realAgree = keys.every((k) => rows[k] === 'agree') && !needsNote(merged);
+      // "모두 동의" 줄은 판마다 한 번, 서버가 직접 셉니다(앱의 agreedNow 는 힌트일 뿐). 방향의 줄은 방 열쇠로 잠겨 있어 서버가 줄마다 정하는 사람은 모르므로,
+      // 이 판에 답이 오른 단계마다 그 단계에 응답할 사람이 모두 agree 이고 이 판에 change·object 를 남긴 사람이 없을 때만 남깁니다.
+      const realAgree = keys.every((k) => rows[k] === 'agree') && !needsNote(merged) && directionAllAgreed(room, rev);
       if (b.agreedNow === true && realAgree && !q.directionAgreedLine.get(roomId, rev)) {
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, '단계별 방향에 모두 동의했어요.', 0, JSON.stringify({ event: 'direction', state: 'agreed', rev, agreed: rev }), at, null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
