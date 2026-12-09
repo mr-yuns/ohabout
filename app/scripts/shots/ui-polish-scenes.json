@@ -1,0 +1,2120 @@
+[
+ {
+  "name": "flow-bar",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "wait": 400
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.narrow",
+  "size": [
+   780,
+   620
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "wait": 400
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.split",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "click": "채널 정보",
+    "scope": "button"
+   },
+   {
+    "wait": 900
+   }
+  ]
+ },
+ {
+  "name": "bot-menu",
+  "size": [
+   1100,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".bot-head-chip"
+   },
+   {
+    "wait": 1200
+   }
+  ]
+ },
+ {
+  "name": "bot-menu.bottom",
+  "size": [
+   1100,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".bot-head-chip"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelectorAll('.menu').forEach((m) => { m.scrollTop = m.scrollHeight; })"
+   },
+   {
+    "wait": 300
+   }
+  ]
+ },
+ {
+  "name": "bot-menu.model",
+  "size": [
+   1100,
+   820
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".bot-head-chip"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelectorAll('.menu').forEach((m) => { m.scrollTop = m.scrollHeight; })"
+   },
+   {
+    "wait": 200
+   },
+   {
+    "clickCss": ".ai-setup .ai-meter-row, .ai-setup-meter button"
+   },
+   {
+    "wait": 900
+   }
+  ]
+ },
+ {
+  "name": "ws-head",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn:not(.on)')?.click()"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w0 = await window.room.wsInfo(id); if (w0?.has) return 'has'; try { await window.room.wsOpen(id); } catch (e) { return 'open error: ' + e.message; } await new Promise((r) => setTimeout(r, 1200)); const w = await window.room.wsInfo(id); return w.cwd || w.folder; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.ws-tab-btn, .pane-tab')?.textContent || ''"
+   }
+  ]
+ },
+ {
+  "name": "ws-platform",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn:not(.on)')?.click()"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w0 = await window.room.wsInfo(id); if (w0?.has) return 'has'; try { await window.room.wsOpen(id); } catch (e) { return 'open error: ' + e.message; } await new Promise((r) => setTimeout(r, 1200)); const w = await window.room.wsInfo(id); return w.cwd || w.folder; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.ws-tab-btn, .pane-tab')?.textContent || ''"
+   },
+   {
+    "clickCss": ".ws-chip-platform"
+   },
+   {
+    "wait": 1200
+   }
+  ]
+ },
+ {
+  "name": "ws-more",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn:not(.on)')?.click()"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w0 = await window.room.wsInfo(id); if (w0?.has) return 'has'; try { await window.room.wsOpen(id); } catch (e) { return 'open error: ' + e.message; } await new Promise((r) => setTimeout(r, 1200)); const w = await window.room.wsInfo(id); return w.cwd || w.folder; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.ws-tab-btn, .pane-tab')?.textContent || ''"
+   },
+   {
+    "clickCss": "[data-ws-more]"
+   },
+   {
+    "wait": 800
+   }
+  ]
+ },
+ {
+  "name": "info-role",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "click": "채널 정보",
+    "scope": "button"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(() => { if (!document.querySelector('.my-role-row')) { const b = [...document.querySelectorAll('.fold-btn[aria-expanded=false]')].find((x) => x.querySelector('.fold-sum .avatar, .fold-sum img, .fold-sum span')); b?.click(); } return !!document.querySelector('.my-role-row'); })()",
+    "print": true
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "document.querySelector('.my-role-row')?.scrollIntoView({ block: 'center' })"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "settings-ai.platform",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-me"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".menu-item"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "clickCss": ".set-tab",
+    "nth": 6
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".set-select",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   }
+  ]
+ },
+ {
+  "name": "flow-start",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); await window.room.api('PATCH', '/api/rooms/' + id, { flow: false }); return id; })()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "(() => { const b = document.querySelector('.flow-bar-cta'); b?.click(); return b?.textContent || 'none'; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   }
+  ]
+ },
+ {
+  "name": "ws-switched",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn:not(.on)')?.click()"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w0 = await window.room.wsInfo(id); if (w0?.has) return 'has'; try { await window.room.wsOpen(id); } catch (e) { return 'open error: ' + e.message; } await new Promise((r) => setTimeout(r, 1200)); const w = await window.room.wsInfo(id); return w.cwd || w.folder; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.ws-tab-btn, .pane-tab')?.textContent || ''"
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w = await window.room.wsInfo(id); const to = w.platform === 'codex' ? 'claude' : 'codex'; try { await window.room.wsSetPlatform(id, to); } catch (e) { return 'switch error: ' + e.message; } return to; })()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "(() => { const l = [...document.querySelectorAll('.side-panel .ai-log')].pop(); if (l) l.scrollTop = l.scrollHeight; })()"
+   },
+   {
+    "wait": 400
+   }
+  ]
+ },
+ {
+  "name": "settings-ai",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-me"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".menu-item"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "clickCss": ".set-tab",
+    "nth": 6
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.cta",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); await window.room.api('PATCH', '/api/rooms/' + id, { flow: false }); return id; })()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "document.querySelector('.flow-bar')?.innerText",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.cta.narrow",
+  "size": [
+   780,
+   620
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); await window.room.api('PATCH', '/api/rooms/' + id, { flow: false }); return id; })()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "document.querySelector('.flow-bar')?.innerText",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.cta.split",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "light",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); await window.room.api('PATCH', '/api/rooms/' + id, { flow: false }); return id; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "click": "채널 정보",
+    "scope": "button"
+   },
+   {
+    "wait": 900
+   }
+  ]
+ },
+ {
+  "name": "flow-bar",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "wait": 400
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.narrow",
+  "size": [
+   780,
+   620
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "wait": 400
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.split",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "click": "채널 정보",
+    "scope": "button"
+   },
+   {
+    "wait": 900
+   }
+  ]
+ },
+ {
+  "name": "bot-menu",
+  "size": [
+   1100,
+   820
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".bot-head-chip"
+   },
+   {
+    "wait": 1200
+   }
+  ]
+ },
+ {
+  "name": "bot-menu.bottom",
+  "size": [
+   1100,
+   820
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".bot-head-chip"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelectorAll('.menu').forEach((m) => { m.scrollTop = m.scrollHeight; })"
+   },
+   {
+    "wait": 300
+   }
+  ]
+ },
+ {
+  "name": "bot-menu.model",
+  "size": [
+   1100,
+   820
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".bot-head-chip"
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelectorAll('.menu').forEach((m) => { m.scrollTop = m.scrollHeight; })"
+   },
+   {
+    "wait": 200
+   },
+   {
+    "clickCss": ".ai-setup .ai-meter-row, .ai-setup-meter button"
+   },
+   {
+    "wait": 900
+   }
+  ]
+ },
+ {
+  "name": "ws-head",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn:not(.on)')?.click()"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w0 = await window.room.wsInfo(id); if (w0?.has) return 'has'; try { await window.room.wsOpen(id); } catch (e) { return 'open error: ' + e.message; } await new Promise((r) => setTimeout(r, 1200)); const w = await window.room.wsInfo(id); return w.cwd || w.folder; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.ws-tab-btn, .pane-tab')?.textContent || ''"
+   }
+  ]
+ },
+ {
+  "name": "ws-platform",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn:not(.on)')?.click()"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w0 = await window.room.wsInfo(id); if (w0?.has) return 'has'; try { await window.room.wsOpen(id); } catch (e) { return 'open error: ' + e.message; } await new Promise((r) => setTimeout(r, 1200)); const w = await window.room.wsInfo(id); return w.cwd || w.folder; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.ws-tab-btn, .pane-tab')?.textContent || ''"
+   },
+   {
+    "clickCss": ".ws-chip-platform"
+   },
+   {
+    "wait": 1200
+   }
+  ]
+ },
+ {
+  "name": "ws-more",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn:not(.on)')?.click()"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w0 = await window.room.wsInfo(id); if (w0?.has) return 'has'; try { await window.room.wsOpen(id); } catch (e) { return 'open error: ' + e.message; } await new Promise((r) => setTimeout(r, 1200)); const w = await window.room.wsInfo(id); return w.cwd || w.folder; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.ws-tab-btn, .pane-tab')?.textContent || ''"
+   },
+   {
+    "clickCss": "[data-ws-more]"
+   },
+   {
+    "wait": 800
+   }
+  ]
+ },
+ {
+  "name": "info-role",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "click": "채널 정보",
+    "scope": "button"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(() => { if (!document.querySelector('.my-role-row')) { const b = [...document.querySelectorAll('.fold-btn[aria-expanded=false]')].find((x) => x.querySelector('.fold-sum .avatar, .fold-sum img, .fold-sum span')); b?.click(); } return !!document.querySelector('.my-role-row'); })()",
+    "print": true
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "document.querySelector('.my-role-row')?.scrollIntoView({ block: 'center' })"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "settings-ai.platform",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-me"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".menu-item"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "clickCss": ".set-tab",
+    "nth": 6
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "clickCss": ".set-select",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   }
+  ]
+ },
+ {
+  "name": "flow-start",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); await window.room.api('PATCH', '/api/rooms/' + id, { flow: false }); return id; })()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "(() => { const b = document.querySelector('.flow-bar-cta'); b?.click(); return b?.textContent || 'none'; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   }
+  ]
+ },
+ {
+  "name": "ws-switched",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn:not(.on)')?.click()"
+   },
+   {
+    "wait": 1000
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w0 = await window.room.wsInfo(id); if (w0?.has) return 'has'; try { await window.room.wsOpen(id); } catch (e) { return 'open error: ' + e.message; } await new Promise((r) => setTimeout(r, 1200)); const w = await window.room.wsInfo(id); return w.cwd || w.folder; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "eval": "document.querySelector('.ws-tab-btn, .pane-tab')?.textContent || ''"
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); const w = await window.room.wsInfo(id); const to = w.platform === 'codex' ? 'claude' : 'codex'; try { await window.room.wsSetPlatform(id, to); } catch (e) { return 'switch error: ' + e.message; } return to; })()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "(() => { const l = [...document.querySelectorAll('.side-panel .ai-log')].pop(); if (l) l.scrollTop = l.scrollHeight; })()"
+   },
+   {
+    "wait": 400
+   }
+  ]
+ },
+ {
+  "name": "settings-ai",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-me"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".menu-item"
+   },
+   {
+    "wait": 800
+   },
+   {
+    "clickCss": ".set-tab",
+    "nth": 6
+   },
+   {
+    "wait": 1500
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.cta",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); await window.room.api('PATCH', '/api/rooms/' + id, { flow: false }); return id; })()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "document.querySelector('.flow-bar')?.innerText",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.cta.narrow",
+  "size": [
+   780,
+   620
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); await window.room.api('PATCH', '/api/rooms/' + id, { flow: false }); return id; })()",
+    "print": true
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "document.querySelector('.flow-bar')?.innerText",
+    "print": true
+   }
+  ]
+ },
+ {
+  "name": "flow-bar.cta.split",
+  "size": [
+   1100,
+   720
+  ],
+  "theme": "dark",
+  "steps": [
+   {
+    "key": "Escape"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "clickIf": {
+     "key": "chat.threadPanel.close"
+    },
+    "scope": "button"
+   },
+   {
+    "eval": "document.querySelector('.settings .set-back')?.click()"
+   },
+   {
+    "key": "Escape"
+   },
+   {
+    "eval": "document.querySelector('.side-pane-btn.on')?.click()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "clickCss": ".rail-btn",
+    "nth": 1
+   },
+   {
+    "wait": 700
+   },
+   {
+    "click": "배포 준비",
+    "scope": ".room-row"
+   },
+   {
+    "wait": 900
+   },
+   {
+    "eval": "(async () => { const id = await (async () => ((await window.room.api('GET', '/api/rooms')).rooms || []).find((r) => r.title === '배포 준비')?.id)(); await window.room.api('PATCH', '/api/rooms/' + id, { flow: false }); return id; })()",
+    "print": true
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "clickCss": ".side-pane-btn"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "click": "채널 정보",
+    "scope": "button"
+   },
+   {
+    "wait": 900
+   }
+  ]
+ }
+]

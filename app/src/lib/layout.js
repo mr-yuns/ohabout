@@ -233,5 +233,6 @@ export function headerFit(width) {
   // 아주 좁으면(두 책상을 나란히 놓고 채팅 쪽을 좁힘·분할 칸) 대화에서 찾기와 이름 바꾸기 ✎ 도 '더 보기' 메뉴로 접어요(제목·도구가 겹치지 않게).
   // botText: 내 봇 칩의 "내 봇 · 이름" 글자(최대 200px). 다른 것이 다 들어가고도 남을 때만 보이고, 좁으면 아이콘과 ▾만 남겨 칩 자체는 늘 보여요.
   if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botText: true };
-  return { spaceTag: width >= 560, stageLabel: width >= 600, people: width >= 520, extraIcons: width >= 480, search: width >= 330, rename: width >= 300, botText: width >= 760 };
+  // people: 얼굴 묶음(약 110px)은 600 아래에서 접어요. 분할 칸(머리글 약 520~560)에서 얼굴이 남아 제목이 한 글자만 보였어요(2026-12-09).
+  return { spaceTag: width >= 560, stageLabel: width >= 600, people: width >= 600, extraIcons: width >= 480, search: width >= 330, rename: width >= 300, botText: width >= 760 };
 }

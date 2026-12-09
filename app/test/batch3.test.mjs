@@ -219,7 +219,7 @@ test('#40 좁은 창: 방 머리글이 좁으면 제목보다 단계 이름·참
   const { headerFit, computeLayout, SIDEBAR_W } = await import('../src/lib/layout.js');
   assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botText: true });
   assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botText: true });
-  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, people: true, extraIcons: true, search: true, rename: true, botText: false });
+  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, people: false, extraIcons: true, search: true, rename: true, botText: false });
   assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: true, rename: true, botText: false });
   // 아주 좁은 칸(두 책상 나란히): 찾기·이름 바꾸기도 더 보기로
   assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: false, rename: false, botText: false });
