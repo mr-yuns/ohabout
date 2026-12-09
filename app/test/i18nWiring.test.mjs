@@ -384,7 +384,6 @@ test('3.3d 4 en reasons glue into whole sentences', async () => {
       en('workspace.panel.notReady', { reason }),
       en('flow.notReady.withReason', { reason, tail: en('flow.notReady.tail') }),
       en('chat.room.notReadyWs', { reason }),
-      en('chat.room.notReadyBot', { reason }),
       en('core.switch.notReady', { code, name: 'Claude', room: 'channel' }),
     ];
     for (const o of outs) {

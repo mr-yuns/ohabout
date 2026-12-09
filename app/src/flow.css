@@ -418,3 +418,7 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .relay-original { margin-top: 6px; }
 .relay-original > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
 .relay-original-text { margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--line); }
+/* 작업 공간 플랫폼은 읽기만(고치는 곳은 설정·작업 공간 패널): 플랫폼 줄 한 칸과 오른쪽의 [설정 열기]·[작업 공간 보기] */
+.flow-start-agent { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; }
+.flow-start-agent-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.flow-start-agent-row .hint { color: var(--sub); font-size: var(--fs-sm); }

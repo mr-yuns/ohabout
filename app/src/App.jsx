@@ -2712,6 +2712,8 @@ export default function App() {
   function openOverlay(type) {
     // 채널 정보의 자료 읽기 상태에서 [연결 확인]: 설정의 AI 탭
     if (type === 'aiSettings') return setOverlay({ type: 'settings', tab: 'ai' });
+    // 작업 폴더·작업 공간 플랫폼의 준비(채널의 폴더 안내): 작업 공간 패널에서 고쳐요(R1)
+    if (type === 'workspace') return showAiPane();
     if (type === 'join') {
       if (!snapRef.current?.me) return;
       setAiSetup(Date.now()); // 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼쳐요(작업 공간 패널을 열지 않음)
@@ -3620,7 +3622,7 @@ export default function App() {
             onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} /></ErrorBoundary>
   );
   const infoBody = showInfo && snap && (
-    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
+    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} local={local?.roomId === snap.room.id ? local : null} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
             onClose={() => openSide(null)} onOpen={actions.open} onDm={openDm} onExport={actions.exportDecisions} onToast={notify}
             onFlowState={(st) => putFlow(snap.room.id, st)} onFlowReload={() => loadFlow(snap.room.id)} onTasks={updateRoomTasks}
             onJump={(id) => { setFocus({ messageId: id, nonce: Date.now() }); if (layout.aiMode === 'overlay') openSide(null); }}
@@ -3683,7 +3685,7 @@ export default function App() {
               onLocal={(loc) => roomCache.current.update(id, (e) => ({ ...e, local: loc }))} /></ErrorBoundary>
     );
     const infoEl = open.info && (
-      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
+      <ErrorBoundary key={id} where="info" resetKey={id}><InfoPanel snap={s} user={user} prefs={prefs} local={local?.roomId === s.room.id ? local : null} online={online} connected={connected} flow={fl} clock={Date.now() + clockSkew.current}
               onRoomPatch={(patch) => patchCached((x) => ({ ...x, ...patch }))}
               onClose={() => setRoomTab(id, null)} onOpen={(type) => inPane(id, type)} onDm={openDm} onExport={(mode) => inPane(id, 'export', mode)} onToast={notify}
               onFlowState={(st) => putFlow(id, st)} onFlowReload={() => loadFlow(id)} onTasks={(list) => { if (Array.isArray(list)) patchCached((x) => ({ ...x, tasks: list })); }}
@@ -4051,10 +4053,8 @@ export default function App() {
       )}
       {overlay?.type === 'flowStart' && snap?.room.id === overlay.roomId && snap.me && (
         <FlowStartDialog key={overlay.roomId} snap={snap} local={local?.roomId === snap.room.id ? local : null} usageWarnAt={prefs.usageWarnAt} onClose={close} onToast={notify}
-          onMine={async (mine) => {
-            await saveMine(window.room, snap.room.id, mine);
-            await Promise.all([reloadHere(snap.room.id), loadRooms()]);
-          }}
+          onOpenSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
+          onOpenWorkspace={() => { close(); showAiPane(); }}
           onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }}
           onStarted={(st) => putFlow(overlay.roomId, st)} />
       )}

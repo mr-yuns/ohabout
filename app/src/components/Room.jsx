@@ -3,12 +3,12 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FOUND_MS } from '../lib/motion.js';
-import { agentAiOf, askWsBlock } from '../lib/agentSettings.js';
+import { agentAiOf, askWsBlock, folderBanner } from '../lib/agentSettings.js';
 import ConnStrip from './ConnStrip.jsx';
 import FlowBar from './FlowBar.jsx';
 import { Avatar, BusyButton, Dot, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem, MessageSkeleton, RoomTile, useEscape } from '../ui.jsx';
 import { revealDecision } from '../lib/decisionView.js';
-import { aiLabelOf, dayLabel, progressText, shortWhen, dupNameSet, distinctInitials, supportsAgentWork, cantUseText } from '../lib/format.js';
+import { dayLabel, progressText, shortWhen, dupNameSet, distinctInitials, supportsAgentWork } from '../lib/format.js';
 import { flowBasis, roomStages, stageLabelOf, stageNumber, stageOf } from '../lib/stages.js';
 import Message, { cancelAuthorClicks } from './Message.jsx';
 import { roomFiles } from '../lib/fileSource.js';
@@ -795,9 +795,10 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 입력 중 표시의 이름은 이벤트에 실린 글자가 아니라 방 구성원 목록(사용자 번호로 찾음)의 이름을 씁니다.
   const typers = (typing || []).filter((t) => t.userId !== user.id && members.some((m) => m.userId === t.userId));
   const typerNames = typers.map((t) => String(members.find((m) => m.userId === t.userId).name || '').normalize('NFC')).join(', ');
-  // 폴더를 아직 고르지 않은 방은 여기서 묻지 않습니다(내 AI 창이 필요할 때 그 자리에서 고르게 함). 고른 폴더가 사라졌거나 AI를 실행할 수 없을 때만 알립니다.
-  // AI 자체를 실행할 수 없으면(로그인 필요 등) 폴더를 고르기 전이어도 알립니다.
-  const needsFolder = me && !room.archived && me.ai !== 'none' && local && !local.ready && (local.folderState !== 'none' || local.aiDown);
+  // 작업 폴더는 작업 공간 에이전트의 것이라(R1) 봇이 아니라 에이전트 플랫폼(agentAi)과 그 준비로 알려요(lib/agentSettings.js folderBanner).
+  // 폴더를 아직 고르지 않은 방은 묻지 않고, 고른 폴더가 사라졌거나 에이전트 플랫폼을 실행할 수 없을 때만 알립니다. 고치는 곳은 작업 공간 패널이에요.
+  const folderNote = folderBanner({ me, room, local: local?.roomId === room.id ? local : null, agentAi });
+  const needsFolder = !!folderNote;
   const showBar = notices.length > 0 && !noticeFolded;
   const banners = visibleBanners({
     'key-wait': snap.keyState === 'waiting', archived: !!room.archived,
@@ -830,9 +831,6 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       onToast?.(t('chat.room.copyFailed'), null, 'error');
     }
   }
-  const folderNote = !local ? '' : local.aiDown ? cantUseText(aiLabelOf(me?.ai), 'bot')
-    : local.folderState === 'missing' ? t('chat.room.folderMissing')
-    : local.notReady ? t('chat.room.notReadyBot', { reason: local.notReady }) : t('chat.room.notReadyBotDefault');
 
   return (
     <main className={`main${showBar || flowLine ? ' has-notice' : ''}`} onKeyDown={(e) => {
@@ -930,7 +928,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
             </div>
           );
           if (b.kind === 'folder') return (
-            <Banner key={b.kind} text={folderNote} action={local.aiDown || local.folderState === 'ok' ? t('common.ok') : t('chat.room.pickFolder')} onAction={() => onOpen('join')} dismissible={b.dismissible} onDismiss={() => hideBanner(b.kind)} />
+            <Banner key={b.kind} text={folderNote.text} action={folderNote.pick ? t('chat.room.pickFolder') : t('common.ok')} onAction={() => onOpen('workspace')} dismissible={b.dismissible} onDismiss={() => hideBanner(b.kind)} />
           );
           return <Banner key={b.kind} tone="accent" text={t('chat.room.draftReady')} action={t('common.ok')} onAction={() => onPanel('ai')} />;
         })}

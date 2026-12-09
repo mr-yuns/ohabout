@@ -2,7 +2,7 @@
 // 봇 창(AiSetup.jsx)은 플랫폼·모델만, 내 역할은 채널 정보(InfoPanel.jsx), 폴더·스위치는 작업 공간 패널(WorkspacePanel.jsx)에서 바꿔요.
 import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { pathParts } from './pathParts.js';
-import { aiLabelOf, cantUseText } from './format.js';
+import { aiCheckLabel, aiLabelOf, cantUseText } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
 
 /**
@@ -49,4 +49,41 @@ export function askWsBlock({ me, room, local, agentAi }) {
   if (local.wsReady ?? local.ready) return '';
   const reason = typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady;
   return reason ? t('chat.room.notReadyWs', { reason }) : t('chat.room.notReadyWsDefault');
+}
+
+// 작업 공간 에이전트의 준비(room:local 의 ws* 칸, 옛 Mac 이면 봇 플랫폼의 값)
+const agentReady = (local) => local.wsReady ?? local.ready;
+const agentDown = (local) => !!(local.wsAiDown ?? local.aiDown);
+const agentWhy = (local) => (typeof local.wsReady === 'boolean' ? local.wsNotReady : local.notReady) || '';
+
+/**
+ * 채널의 폴더 안내 띠(작업 폴더는 작업 공간 에이전트의 것, R1): 봇이 아니라 에이전트 플랫폼(agentAi)과 그 준비로 봐요.
+ * 폴더를 아직 고르지 않은 방은 묻지 않고(작업 공간 패널이 필요할 때 고르게 함), 고른 폴더가 사라졌거나 에이전트를 쓸 수 없을 때만 알려요.
+ * → null(안 보임) 또는 { text, pick }(pick: 폴더를 다시 골라야 함)
+ */
+export function folderBanner({ me, room, local, agentAi }) {
+  if (!me || room?.archived || !agentAi || !local || agentReady(local)) return null;
+  const down = agentDown(local);
+  if (local.folderState === 'none' && !down) return null;
+  if (down) return { text: cantUseText(aiLabelOf(local.wsAi && local.wsAi !== 'none' ? local.wsAi : agentAi), 'ws'), pick: false };
+  if (local.folderState === 'missing') return { text: t('chat.room.folderMissing'), pick: true };
+  const reason = agentWhy(local);
+  return { text: reason ? t('chat.room.notReadyWs', { reason }) : t('chat.room.notReadyWsDefault'), pick: false };
+}
+
+/**
+ * 흐름 시작 창의 [시작]을 막는 까닭(없으면 ''): 일하는 것은 작업 공간 에이전트라 봇 플랫폼이 꺼져도 돼요.
+ * ai: 에이전트 플랫폼(agentAiOf), check: 이 Mac 의 연결 확인(checkAi), local: 이 방의 room:local, folder: 지금 작업 폴더.
+ */
+export function flowStartBlock({ ai, check, local, folder }) {
+  if (!ai) return t('flow.startDialog.pickPlatform');
+  if (!check) return t('flow.startDialog.checking');
+  const state = aiCheckLabel(check[ai] || { available: false }, aiLabelOf(ai));
+  if (!state.ok && !state.pending) return t('flow.startDialog.down');
+  if (!folder) return t('flow.startDialog.pickFolder');
+  if (local && agentReady(local) === false) {
+    const reason = agentWhy(local);
+    return reason ? t('chat.room.notReadyWs', { reason }) : t('chat.room.notReadyWsDefault');
+  }
+  return '';
 }
