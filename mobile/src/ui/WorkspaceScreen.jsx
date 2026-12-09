@@ -9,6 +9,7 @@ import { HandoffEntry } from './HandoffCard.jsx';
 import { pickNoneText, useFolderPick } from './FolderSheet.jsx';
 import { roomScope } from './aiState.js';
 import { shortAiName } from '../../../app/electron/agentPlatforms.mjs';
+import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { aiCheckLabel, aiLabelOf, fileSize } from '@app/lib/format.js';
 import { switchText } from '@core/workspaceSwitch.mjs';
 import { headNotes, openButtons, openHint, openedText, wsRoomText, wsText } from '@core/workspaceText.mjs';
@@ -45,7 +46,7 @@ export function WorkspaceChips({ ws, remote = null, roomId = null, toast = null,
         : <span className="ws-chip">{wsText(t).directChip}</span>}
       {ws.platform && Array.isArray(ws.platforms) && remote?.ws?.platform && roomId
         ? <PlatformChip ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={onWs} />
-        : ws.platform ? <span className="ws-chip" aria-label={`${wsText(t).platformChip} ${platformName(ws.platform)}`}>{platformName(ws.platform)}</span> : null}
+        : ws.platform ? <span className="ws-chip ws-chip-platform" aria-label={`${wsText(t).platformChip} ${platformName(ws.platform)}`}><PlatformIcon id={ws.platform} label={platformName(ws.platform)} size={13} /><span className="ws-chip-text">{platformName(ws.platform)}</span></span> : null}
       <span className="ws-chip" aria-label={`${wsText(t).sizeChip} ${ws.sizing ? wsText(t).sizing : fileSize(ws.bytes || 0)}`}>{ws.sizing ? wsText(t).sizing : `${fileSize(ws.bytes || 0)}${ws.more ? '+' : ''}`}</span>
       {headNotes(ws, place, t).map((n) => <p key={n.text} className={`ws-note${n.warn ? ' warn' : ''}`} role={n.warn ? 'status' : 'note'}>{n.text}</p>)}
     </div>
@@ -79,8 +80,9 @@ function PlatformChip({ ws, remote, roomId, toast, onWs }) {
   };
   return (
     <>
-      <button type="button" className="ws-chip ws-chip-pick" aria-haspopup="dialog" aria-label={`${wsText(t).platformChip} ${name}`} onClick={() => { haptic('select'); setOpen(true); }}>
-        <span className="ws-chip-text">{name}</span><Icon.Down size={10} />
+      {/* 앞머리는 플랫폼 아이콘(Mac 머리줄 플랫폼 칩·고르기 줄과 같은 것) */}
+      <button type="button" className="ws-chip ws-chip-platform ws-chip-pick" aria-haspopup="dialog" aria-label={`${wsText(t).platformChip} ${name}`} onClick={() => { haptic('select'); setOpen(true); }}>
+        <PlatformIcon id={ws.platform} label={name} size={13} /><span className="ws-chip-text">{name}</span><Icon.Down size={10} />
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={SW.pickLabel}>
         <Section footer={blocked || SW.pickHelp}>
@@ -89,7 +91,7 @@ function PlatformChip({ ws, remote, roomId, toast, onWs }) {
             const s = aiCheckLabel(p, label);
             const now = p.id === ws.platform;
             const hint = now ? (s.tone === 'ok' ? t('ai.setup.now') : t('mobile.wsScreen.nowWith', { text: s.text })) : p.ok ? s.text : s.ok ? t('mobile.wsScreen.unavailable') : s.text;
-            return <Choice key={p.id} name="ws-platform" checked={now} label={label} hint={hint} disabled={busy || (!now && (!!blocked || !p.ok))} onChange={() => pick(p.id)} />;
+            return <Choice key={p.id} name="ws-platform" lead={<PlatformIcon id={p.id} label={label} size={20} />} checked={now} label={label} hint={hint} disabled={busy || (!now && (!!blocked || !p.ok))} onChange={() => pick(p.id)} />;
           })}
         </Section>
       </Sheet>

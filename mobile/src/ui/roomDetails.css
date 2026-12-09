@@ -50,8 +50,10 @@
 .room-details-collection .quiet-row:active:not(:disabled) { background: var(--press); }
 .room-details-collection .quiet-row:disabled { color: var(--sub); }
 /* 구성원의 AI: Mac 대화 정보(.member-ai)처럼 점 + "Claude · 호출 가능". 부를 수 있으면 초록, 아니면 회색, 일하는 중이면 도는 표시. */
-.room-details-members .member-ai { display: flex; align-items: center; gap: .4rem; min-width: 0; }
-.room-details-members .member-ai > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.room-details-members .member-ai { display: flex; align-items: center; gap: .4rem; min-width: 0; white-space: normal; }
+/* 글은 줄이지 않고 다음 줄로 넘겨 다 보여요(Mac .member-ai-text 와 같음). 플랫폼 이름 앞에는 플랫폼 아이콘 */
+.room-details-members .member-ai > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+.room-details-members .member-ai-plat { display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px; }
 .member-ai-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .member-ai-dot.online { background: var(--ok); }
 .room-details-bot .sheet-note { margin: 0 .35rem .4rem; text-align: left; }

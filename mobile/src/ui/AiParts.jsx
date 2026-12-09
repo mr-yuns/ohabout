@@ -316,7 +316,8 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
       </div>
     );
   }
-  if (e.type === 'session' && e.wsSwitch) return <div className="msg-system"><span>{switchLine({ name: e.wsSwitch.name || aiName(e.wsSwitch.to), count: e.wsSwitch.count }, t)}</span></div>;
+  // 플랫폼을 바꾼 구분 줄은 바뀐 플랫폼의 아이콘을 글 앞에 둬요(Mac 과 같음, 머리줄 플랫폼 칩과 같은 아이콘).
+  if (e.type === 'session' && e.wsSwitch) return <div className="msg-system ws-switch-line"><span><AgentIcon icon={agentIconOf(e.wsSwitch.to)} label={e.wsSwitch.name || aiName(e.wsSwitch.to)} size={13} />{switchLine({ name: e.wsSwitch.name || aiName(e.wsSwitch.to), count: e.wsSwitch.count }, t)}</span></div>;
   return <div className="msg-system"><span>{e.text}</span></div>;
 });
 
