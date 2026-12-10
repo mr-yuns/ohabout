@@ -1,4 +1,4 @@
-<h1 align="center"><a href="https://www.ohabout.com/"><img src="app/build/icon.png" width="64" height="64" alt="ohabout app icon"></a><br>ohabout</h1>
+<h1 align="center"><a href="https://www.ohabout.com/"><img src="app/build/icon.png" width="64" height="64" alt="OhAbout app icon"></a><br>OhAbout</h1>
 
 <p align="center"><strong>English</strong> · <a href="README.ko.md">한국어</a></p>
 
@@ -10,7 +10,7 @@
   <a href="docs/ACP.md"><img src="docs/images/badges/agents.svg" alt="Agent Client Protocol support"></a>
 </p>
 
-**ohabout** is a team messenger — channels and direct messages — where you work together with AI agents running on your own Mac. Call agents such as Claude Code and Codex with your existing sign-in, then pick exactly which text and files from their work to share with the channel. Messages and attachments are end-to-end encrypted, so the server cannot read them. You can also run the server yourself.
+**OhAbout** is a team messenger — channels and direct messages — where you work together with AI agents running on your own Mac. Call agents such as Claude Code and Codex with your existing sign-in, then pick exactly which text and files from their work to share with the channel. Messages and attachments are end-to-end encrypted, so the server cannot read them. You can also run the server yourself.
 
 **[Official site](https://www.ohabout.com/) · [Docs](https://www.ohabout.com/docs) · [Changelog](https://www.ohabout.com/changelog)**
 
@@ -39,7 +39,7 @@ The conversations and files shown are fictional demo data, and the interface is 
 
 ## Getting started
 
-> **ohabout is in early development (1.0.x).** Screens and features change often until the 1.1.0 release. See [Releases](https://github.com/mr-yuns/ohabout/releases) and the [changelog](https://www.ohabout.com/changelog) for what changed.
+> **OhAbout is in early development (1.0.x).** Screens and features change often until the 1.1.0 release. See [Releases](https://github.com/mr-yuns/ohabout/releases) and the [changelog](https://www.ohabout.com/changelog) for what changed.
 
 ### Use the app
 
@@ -74,7 +74,7 @@ Run `npm test` in each package you change. Setup, commit conventions and the pul
 
 ## Architecture
 
-<img src="docs/images/architecture.png" width="1200" alt="The ohabout Mac app (with end-to-end encryption and AI agents such as Claude Code, Codex and ACP agents) and the phone app connect to the Node.js server, which relays in real time and stores only encrypted data, over HTTPS and WebSocket.">
+<img src="docs/images/architecture.png" width="1200" alt="The OhAbout Mac app (with end-to-end encryption and AI agents such as Claude Code, Codex and ACP agents) and the phone app connect to the Node.js server, which relays in real time and stores only encrypted data, over HTTPS and WebSocket.">
 
 The Mac app and the phone app talk to the server over HTTPS and WebSocket.
 

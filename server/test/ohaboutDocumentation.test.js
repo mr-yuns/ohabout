@@ -14,7 +14,7 @@ async function listen(t) {
 test('공식 문서에서 의미 있는 양국어 경로와 현재 항목을 안내한다', async t => {
   const base = await listen(t);
   const pages = [
-    ['/docs', 'ohabout이란?', 'What is ohabout?'],
+    ['/docs', 'OhAbout이란?', 'What is OhAbout?'],
     ['/docs/getting-started', '설치와 첫 시작', 'Install and get started'],
     ['/docs/home-and-notifications', '홈과 알림', 'Home and notifications'],
     ['/docs/workspaces', '워크스페이스', 'Workspaces'],

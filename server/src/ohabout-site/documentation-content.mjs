@@ -10,7 +10,7 @@ export const documentation = {
     groups: ['처음 시작하기', '대화와 협업', '에이전트와 봇', '도움과 안전'],
     releaseDescription: '최근 Mac 앱 릴리스에서 바뀐 내용을 확인하세요.',
     overview: {
-      title: 'ohabout이란?',
+      title: 'OhAbout이란?',
       description: '채널과 다이렉트 메시지에서 대화하고, 필요할 때 에이전트와 봇을 불러 함께 정리하고 공유하세요.',
       sections: [
         ['team', '무엇을 할 수 있나요?', [
@@ -28,7 +28,7 @@ export const documentation = {
       description: '앱을 설치하고, 가입부터 첫 메시지까지 순서대로 진행해요.',
       sections: [
         ['install', 'Mac 앱 설치하기', [
-          'Apple Silicon Mac과 macOS 13 Ventura 이상이 필요해요. Mac 설치 안내에서 최신 배포 파일을 내려받고, ohabout을 응용 프로그램 폴더로 끌어다 놓은 뒤 그곳에서 열어요.',
+          'Apple Silicon Mac과 macOS 13 Ventura 이상이 필요해요. Mac 설치 안내에서 최신 배포 파일을 내려받고, OhAbout을 응용 프로그램 폴더로 끌어다 놓은 뒤 그곳에서 열어요.',
         ]],
         ['join', '초대 수락과 가입', [
           '계정 승인과 채널 초대는 별개예요. 로그인한 뒤 초대받은 채널이 보이지 않으면 초대를 보낸 사람에게 이용 권한을 확인해 주세요.',
@@ -193,7 +193,7 @@ export const documentation = {
       description: 'Mac에 설치한 Claude Code, Codex, Kiro, Gemini CLI 등을 연결해 홈에서 작업을 시작하고, 필요한 에이전트를 내 봇으로 사용해요.',
       sections: [
         ['connect', 'Mac에 설치하고 앱에 연결하기', [
-          'ohabout은 이 Mac의 명령줄 도구(CLI)와 그 도구에 로그인한 계정을 사용해요. 앱에서 연결을 등록하는 단계와 제공자에 로그인하는 단계를 차례로 확인해 주세요.',
+          'OhAbout은 이 Mac의 명령줄 도구(CLI)와 그 도구에 로그인한 계정을 사용해요. 앱에서 연결을 등록하는 단계와 제공자에 로그인하는 단계를 차례로 확인해 주세요.',
         ], [
           'Mac 앱에서 ⌘와 쉼표를 함께 눌러 설정을 열고 에이전트 연결로 이동해요. 찾는 항목이 접혀 있으면 다른 에이전트 N개 보기를 펼쳐요.',
           '에이전트 오른쪽의 ⋯에서 설치·사용 안내 열기를 선택해요. 제공자 안내에 따라 CLI를 설치하고 Mac의 터미널에서 로그인해요. Codex는 codex login, Kiro는 kiro-cli login을 사용해요.',
@@ -201,7 +201,7 @@ export const documentation = {
           '로그인 필요가 표시되면 로그인 버튼을 눌러요. 이미 연결한 ACP 에이전트는 ⋯에도 로그인이 있어요. 터미널에서 로그인을 마치고 앱으로 돌아와 상태를 다시 확인해요.',
         ]],
         ['acp', 'ACP 에이전트 고르기', [
-          'ACP는 앱과 에이전트가 메시지를 주고받는 규약이에요. Kiro와 Gemini CLI처럼 대화형으로 연결된 ACP 에이전트는 ohabout 작업 화면에서 메시지와 답변을 주고받아요. 앱이 목록의 실행 명령과 ACP 인자를 사용해요. 터미널로 여는 에이전트는 작업 폴더의 터미널 탭에서 CLI로 사용해요.',
+          'ACP는 앱과 에이전트가 메시지를 주고받는 규약이에요. Kiro와 Gemini CLI처럼 대화형으로 연결된 ACP 에이전트는 OhAbout 작업 화면에서 메시지와 답변을 주고받아요. 앱이 목록의 실행 명령과 ACP 인자를 사용해요. 터미널로 여는 에이전트는 작업 폴더의 터미널 탭에서 CLI로 사용해요.',
           'Mac 1.0.45에서 ACP 연결은 ‘대화형으로 사용하는 에이전트’ 목록에 있는 제공자를 지원해요. 목록에 없는 제공자의 실행 파일이나 별도 인자를 사용해야 한다면 Mac의 터미널에서 제공자의 도구를 사용하세요.',
           'ACP는 먼저 실행 파일을 감지해요. 사용 가능이 표시되어도 모델 목록을 받거나 첫 작업을 열 때 제공자가 로그인을 요구할 수 있어요.',
         ]],
@@ -436,7 +436,7 @@ export const documentation = {
     groups: ['Get started', 'Chat and collaborate', 'Agents and bots', 'Help and safety'],
     releaseDescription: 'See what changed in recent Mac releases.',
     overview: {
-      title: 'What is ohabout?',
+      title: 'What is OhAbout?',
       description: 'Talk in channels and direct messages, then bring in an agent or bot to organize and share what matters.',
       sections: [
         ['team', 'What can you do with it?', [
@@ -454,7 +454,7 @@ export const documentation = {
       description: 'Install the Mac app, request access, and send your first message.',
       sections: [
         ['install', 'Install the Mac app', [
-          'You need an Apple Silicon Mac running macOS 13 Ventura or later. Download the current release from the Mac installation guide, drag ohabout into Applications and open it from there.',
+          'You need an Apple Silicon Mac running macOS 13 Ventura or later. Download the current release from the Mac installation guide, drag OhAbout into Applications and open it from there.',
         ]],
         ['join', 'Accept an invitation and sign up', [
           'Your account can be approved before you receive access to a conversation. If you can sign in but cannot see the conversation, ask the person who invited you to check your access.',
@@ -619,7 +619,7 @@ export const documentation = {
       description: 'Connect a local agent such as Claude Code, Codex, Kiro, or Gemini CLI. Use it in a task from Home or make it available as your personal bot.',
       sections: [
         ['connect', 'Install and connect from your Mac', [
-          'ohabout uses the agent’s command-line tool (CLI) and the account you sign in to on this Mac. Set up your provider account first, then connect the agent in the app.',
+          'OhAbout uses the agent’s command-line tool (CLI) and the account you sign in to on this Mac. Set up your provider account first, then connect the agent in the app.',
         ], [
           'In the Mac app, press ⌘ and comma to open Settings, then go to Agent Connections. Expand the rest of the list if your agent is hidden.',
           'Open the ⋯ menu next to the agent and choose its installation and usage guide. Follow the provider’s instructions to install and sign in from Terminal. For example, use codex login for Codex or kiro-cli login for Kiro.',
@@ -627,9 +627,9 @@ export const documentation = {
           'If the row asks you to sign in, choose Sign in. A connected ACP agent also has this action in its ⋯ menu. Complete sign-in in Terminal, then return to the app to check the status again.',
         ]],
         ['acp', 'Choose an ACP agent', [
-          'ACP is the protocol the app uses to chat with supported agents such as Kiro and Gemini CLI. Their replies appear in the ohabout task window, and the app uses the launch command and ACP arguments for the selected agent. Agents in the terminal group open their CLI in a terminal tab for the working folder.',
+          'ACP is the protocol the app uses to chat with supported agents such as Kiro and Gemini CLI. Their replies appear in the OhAbout task window, and the app uses the launch command and ACP arguments for the selected agent. Agents in the terminal group open their CLI in a terminal tab for the working folder.',
           'Version 1.0.45 supports ACP connections for agents in the interactive list. If you need a different executable or custom launch arguments, run the provider’s tool from macOS Terminal.',
-          'ohabout first checks whether it can find the ACP executable. A provider can still ask you to sign in when the app requests the model list or starts the first task.',
+          'OhAbout first checks whether it can find the ACP executable. A provider can still ask you to sign in when the app requests the model list or starts the first task.',
         ]],
         ['defaults', 'Set a default platform and start a task', [
           'The default platform is available for new tasks and sets the personal bot’s default in new channels and direct messages. Use the settings in an individual conversation to manage an agent choice pinned there.',

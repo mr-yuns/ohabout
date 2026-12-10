@@ -4,7 +4,7 @@ These rules apply to every change in this repository, whatever the task is about
 
 ## Localization is part of every change
 
-ohabout ships in Korean and English, and anyone can add more languages as packs ([translation guide](docs/i18n/README.md)). A change that adds, edits or removes text a person can see is not finished until that text is localized. Do this yourself as part of the same change; do not leave it for a follow-up and do not wait to be asked.
+OhAbout ships in Korean and English, and anyone can add more languages as packs ([translation guide](docs/i18n/README.md)). A change that adds, edits or removes text a person can see is not finished until that text is localized. Do this yourself as part of the same change; do not leave it for a follow-up and do not wait to be asked.
 
 "Text a person can see" includes Mac screens (`app/src`, `app/electron`), phone screens (`mobile/src`), API error messages, mail and push text from the server, messages the app or bots post into channels, workflow notes, native phone strings and the public pages the server serves.
 
@@ -29,7 +29,7 @@ ohabout ships in Korean and English, and anyone can add more languages as packs 
 - Korean uses the polite 해요체 style and the terms in [docs/glossary.md](docs/glossary.md) (`app/test/screenTerms.test.mjs` rejects words the UI must not use, such as "대화방" where the glossary says "채널").
 - English follows the English column of the glossary: plain commercial-messenger tone (Slack, Discord), sentence case, straight quotes.
 - Never show security or encryption vocabulary in any language (key, fingerprint, signature, security number, …). Say what the person should do instead.
-- The product name is always lowercase **ohabout**.
+- The product name is written **OhAbout** (capital O and A) wherever people read it. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands.
 
 ### Before you commit
 

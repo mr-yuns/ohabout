@@ -18,7 +18,7 @@ const { join } = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 
-// Electron 45는 ready 이벤트 전에 앱 이름으로 macOS 키체인 서비스명을 정합니다. 앱 이름·표시명·키체인 이름 모두 ohabout입니다.
+// Electron 45는 ready 이벤트 전에 앱 이름으로 macOS 키체인 서비스명을 정합니다. 앱 이름·키체인 이름은 ohabout 그대로 둡니다(바꾸면 저장된 로그인을 못 읽어요). 사람에게 보이는 이름은 OhAbout(APP_DISPLAY_NAME, Info.plist 의 CFBundleDisplayName).
 app.setName('ohabout');
 
 // 불러오기에 실패하면(새 판이 켜지지 않음) 원인을 임시 폴더의 ohabout-boot.log 와 앱 기록(logs/main.log)에 남기고 짧게 알립니다.
@@ -41,7 +41,7 @@ import(pathToFileURL(join(__dirname, 'main.mjs')).href).catch((e) => {
       const r = dialog.showMessageBoxSync({ type: 'warning', message: '새 버전을 열지 못했어요. 이전 버전으로 되돌릴까요?', buttons: ['거절', '승인'], defaultId: 1, cancelId: 0, noLink: true }); // hangul-ok: boot script (CommonJS, runs before the app, no dictionary)
       if (r === 1) spawn('/bin/bash', rollbackArgs({ pid: process.pid, bundle }), { detached: true, stdio: 'ignore' }).unref();
     } else {
-      dialog.showErrorBox('ohabout을 열지 못했어요', `다시 설치해 주세요. 기록: ${logDir ? join(logDir, 'main.log') : join(os.tmpdir(), 'ohabout-boot.log')}`); // hangul-ok: boot script (CommonJS, runs before the app, no dictionary)
+      dialog.showErrorBox('OhAbout을 열지 못했어요', `다시 설치해 주세요. 기록: ${logDir ? join(logDir, 'main.log') : join(os.tmpdir(), 'ohabout-boot.log')}`); // hangul-ok: boot script (CommonJS, runs before the app, no dictionary)
     }
   }).catch(() => {}).finally(() => process.exit(1));
 });

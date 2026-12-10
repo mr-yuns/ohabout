@@ -70,13 +70,13 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
       <>
         <p className="au-bcap"><Ico n="mail" s={13} />{t('auth.brand.mailCap')}</p>
         <div className="au-mc au-mail" style={{ '--k': 0 }}>
-          <div className="au-mailtop"><Mark size={20} /><b>ohabout</b><small>{t('auth.brand.justNow')}</small></div>
+          <div className="au-mailtop"><Mark size={20} /><b>OhAbout</b><small>{t('auth.brand.justNow')}</small></div>
           <b className="au-mailsub">{rec ? t('auth.brand.mailSubRecovery') : t('auth.brand.mailSubSignup')}</b>
           <span className="au-mailtxt">{rec ? t('auth.brand.mailBodyRecovery') : t('auth.brand.mailBodySignup')}</span>
           <span className="au-code">{'•'.repeat(digits / 2)}<i />{'•'.repeat(digits / 2)}</span>
           <small className="au-mailto">{t('auth.brand.mailTo', { email: info.email })}</small>
         </div>
-        <div className="au-mc au-ghost" style={{ '--k': 1 }}><div className="au-mailtop"><Mark size={20} /><b>ohabout</b><small>{rec ? t('auth.brand.lastWeek') : t('auth.brand.oneMinAgo')}</small></div><b className="au-mailsub">{rec ? t('auth.brand.mailSubReset') : t('auth.brand.mailSubSignup')}</b></div>
+        <div className="au-mc au-ghost" style={{ '--k': 1 }}><div className="au-mailtop"><Mark size={20} /><b>OhAbout</b><small>{rec ? t('auth.brand.lastWeek') : t('auth.brand.oneMinAgo')}</small></div><b className="au-mailsub">{rec ? t('auth.brand.mailSubReset') : t('auth.brand.mailSubSignup')}</b></div>
       </>
     );
   } else if (scene === 'admin') {
@@ -134,7 +134,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
   }
   return (
     <aside className="au-brand" aria-label={t('auth.brand.about')}>
-      <div className="au-bhead"><Mark size={28} /><b>ohabout</b></div>
+      <div className="au-bhead"><Mark size={28} /><b>OhAbout</b></div>
       <div className="au-bstage" data-k={scene} aria-hidden="true">{stage}</div>
       <div className="au-btxt"><p className="au-bline">{t('auth.brand.lineA')}<br />{t('auth.brand.lineB')}</p>
         <div className="au-bfeat"><span><Ico n="chat" s={13} />{t('auth.brand.featChannel')}</span><span><Ico n="bot" s={13} />{t('auth.brand.featBot')}</span><span><Ico n="spark" s={13} />{t('auth.brand.workArea')}</span></div></div>
@@ -683,7 +683,7 @@ export function BootScreen() {
   return (
     <div className="auth au-boot drag" aria-busy="true">
       <div className="au-bootc" role="status">
-        <Mark size={64} /><b>ohabout</b>
+        <Mark size={64} /><b>OhAbout</b>
         <div className="au-bootbar"><i /></div>
         {slow ? <small><i className="spin sm" aria-hidden="true" />{t('auth.boot.checking')}</small> : <small aria-hidden="true">&nbsp;</small>}
       </div>

@@ -1854,7 +1854,7 @@ export default function App() {
   const popoutTitle = config.windowRoomId ? snap?.room?.title : null;
   useEffect(() => {
     if (!config.windowRoomId) return;
-    document.title = popoutTitle ? `‘${popoutTitle}’ — ohabout` : 'ohabout';
+    document.title = popoutTitle ? `‘${popoutTitle}’ — OhAbout` : 'OhAbout';
   }, [config.windowRoomId, popoutTitle]);
   // 별도 창의 채널이 닫히면(채널 나가기·1:1 대화 나가기·접근을 잃음 등) "채널을 여는 중"에 멈추지 않게 창을 닫습니다.
   // 열어 둔 세션 탭이 있으면 창을 닫지 않고 홈(세션 탭)을 보여 줍니다.

@@ -1,8 +1,8 @@
-# Translating ohabout
+# Translating OhAbout
 
 [한국어](README.ko.md)
 
-ohabout is written in Korean first and translated into English. Anyone can add another language as a **language pack**. This guide explains how packs work, how to start one, and what to check before you open a pull request.
+OhAbout is written in Korean first and translated into English. Anyone can add another language as a **language pack**. This guide explains how packs work, how to start one, and what to check before you open a pull request.
 
 ## How language packs work
 
@@ -110,9 +110,9 @@ When English is a function, your value can still be a plain string: write the va
 ### Tone and terms
 
 - Write like a friendly commercial messenger (Slack, Discord): short, plain, polite. Use your language's usual capitalization for buttons and titles.
-- Translate the plain meaning. ohabout never shows security or encryption vocabulary to users; if a sentence seems to need it, translate what the person should do instead.
+- Translate the plain meaning. OhAbout never shows security or encryption vocabulary to users; if a sentence seems to need it, translate what the person should do instead.
 - Use one word for one meaning everywhere. Keep your choices in a glossary file: see [glossary/README.md](glossary/README.md). The product terms and their English names are in [docs/glossary.md](../glossary.md).
-- The product name is always lowercase **ohabout**. Names of other products (Claude, Codex, Cursor, GitHub, Slack, …) stay as they are.
+- The product name is written **OhAbout** (capital O and A) wherever people read it. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands. Names of other products (Claude, Codex, Cursor, GitHub, Slack, …) stay as they are.
 
 ### What stays untranslated
 

@@ -370,7 +370,7 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
       <div className="set-group set-card">
         <div className="set-hero">
           <span className="set-appic" aria-hidden="true">o</span>
-          <div className="set-hero-text"><b className="set-app-version">ohabout {appVersion || ''}</b>{status}</div>
+          <div className="set-hero-text"><b className="set-app-version">OhAbout {appVersion || ''}</b>{status}</div>
           <span className="set-ctl">
             {onWhatsNew && <button type="button" className="btn sm" onClick={onWhatsNew}>{whatsNewDot && <Dot tone="accent" />}{t('settings.about.releaseNotes')}</button>}
             {upd.state === 'new'

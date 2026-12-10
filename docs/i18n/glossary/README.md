@@ -78,4 +78,4 @@ Copy this table into your file and fill in the second column. The English names 
 | safe run | | |
 | release notes | | |
 
-Never translate a term with security or encryption vocabulary; docs/glossary.md explains the plain words ohabout uses instead.
+Never translate a term with security or encryption vocabulary; docs/glossary.md explains the plain words OhAbout uses instead.

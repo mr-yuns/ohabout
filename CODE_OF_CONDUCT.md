@@ -1,8 +1,8 @@
 # 행동 강령 · Code of Conduct
 
-ohabout 은 누구나 편하게 질문하고 기여할 수 있는 곳이길 바라요. 이 강령은 [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)을 바탕으로 해요. 이 저장소의 이슈, PR, 리뷰, 댓글 등 프로젝트를 대표하는 모든 자리에 적용돼요.
+OhAbout 은 누구나 편하게 질문하고 기여할 수 있는 곳이길 바라요. 이 강령은 [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)을 바탕으로 해요. 이 저장소의 이슈, PR, 리뷰, 댓글 등 프로젝트를 대표하는 모든 자리에 적용돼요.
 
-We want ohabout to be a welcoming place for everyone. This code is based on the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) and applies to issues, pull requests, reviews, comments and every other space where you represent the project.
+We want OhAbout to be a welcoming place for everyone. This code is based on the [Contributor Covenant 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) and applies to issues, pull requests, reviews, comments and every other space where you represent the project.
 
 ## 약속 · Our pledge
 

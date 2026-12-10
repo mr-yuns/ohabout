@@ -418,7 +418,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
-  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><MBrand /><span className="wm">ohabout</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
+  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><MBrand /><span className="wm">OhAbout</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
   if (phase === 'offline') {
     return (
       <main className="m-center" role="alert">

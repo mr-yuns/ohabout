@@ -1961,7 +1961,7 @@ export function createRoomServer({
     const tr = i18nFor(lang);
     const place = wl && typeof wl.key === 'string' && /^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(wl.key) && tr.has(wl.key) ? tr.t(wl.key, wl.params && typeof wl.params === 'object' && !Array.isArray(wl.params) ? wl.params : {}) : '';
     const shown = { ...(sender === data.from ? data : { ...data, from: sender }), ...(place ? { where: String(place).slice(0, 100) } : {}) };
-    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : (data.spaceName || 'ohabout');
+    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : (data.spaceName || 'OhAbout');
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),

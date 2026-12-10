@@ -204,7 +204,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
       <div className="ob-sheet" ref={sheet} tabIndex={-1} role="dialog" aria-label={t('onboarding.dialogLabel')}>
         <div className="ob-left">
           <div className="ob-top">
-            {key === 'welcome' ? <><Mark size={22} /><b>ohabout</b><span className="grow" /></>
+            {key === 'welcome' ? <><Mark size={22} /><b>OhAbout</b><span className="grow" /></>
               : <div className="ob-prog">{pills.map((p, j) => <button key={p} type="button" className={j === pi ? 'on' : (j < pi || key === 'done') ? 'done' : ''} title={`${j + 1}. ${stepOf(t, p).label}`} aria-label={t('onboarding.stepN', { n: j + 1, label: stepOf(t, p).label })} onClick={() => go(F.indexOf(p))}><i /></button>)}<span>{key === 'done' ? t('onboarding.allDone') : `${pi + 1} / ${pills.length}`}</span></div>}
             <button type="button" className="icon-btn ob-x" title={t('onboarding.closeSetup')} aria-label={t('onboarding.closeSetup')} onClick={askQuit}><Icon.Close size={16} /></button>
           </div>
@@ -482,7 +482,7 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
   if (k === 'notify') { const on = st.notify && st.perm !== 'ask'; return ( // 허용을 묻는 동안·거절했을 때는 흐린 안내 알림
     <div className="desk ob-desk">
       {st.perm === 'ask' && <div className="ob-perm glass" role="alertdialog" aria-label={t('onboarding.pv.permLabel')}><span className="ob-app">o</span><b>{t('onboarding.pv.permTitle')}</b><small>{t('onboarding.pv.permBody')}</small><div><span className="btn sm">{t('onboarding.pv.permDeny')}</span><span className="btn sm primary">{t('onboarding.pv.permAllow')}</span></div></div>}
-      <div className={`mnote glass ob-pvnote${on ? '' : ' off'}`}><span className="ob-app">o</span><div><b>{on ? t('onboarding.pv.coworker') : 'ohabout'}</b><span>{on ? t('onboarding.pv.bannerText') : t('onboarding.pv.notifOff')}</span></div></div>
+      <div className={`mnote glass ob-pvnote${on ? '' : ' off'}`}><span className="ob-app">o</span><div><b>{on ? t('onboarding.pv.coworker') : 'OhAbout'}</b><span>{on ? t('onboarding.pv.bannerText') : t('onboarding.pv.notifOff')}</span></div></div>
       <div className="ob-dock glass"><span /><span className="ob-app">o{st.dock && <span className="ob-dockbadge">3</span>}</span><span /><span /></div>
     </div>
   ); }

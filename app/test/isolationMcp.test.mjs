@@ -87,7 +87,7 @@ test('④ + askMcpProbe: 묻지 않고 다른 도구를 쓰면(autoRan) 그 까�
 });
 
 test('④ 실패: 연결을 받지 않음·다른 도구·부르지 않음·답 없음은 각각의 까닭으로 assist 아님(묻기 자체는 ok)', async (t) => {
-  for (const [r, why] of [[{ refused: true }, '에이전트가 ohabout 도구 연결을 받지 않았어요.'], [{ cut: true, calls: 1 }, '묻지 않고 다른 도구를 써서'], [{ calls: 0 }, '에이전트가 ohabout 도구를 부르지 않았어요.'], [{ calls: 1, text: '' }, '시험 답을 받지 못했어요.']]) {
+  for (const [r, why] of [[{ refused: true }, '에이전트가 OhAbout 도구 연결을 받지 않았어요.'], [{ cut: true, calls: 1 }, '묻지 않고 다른 도구를 써서'], [{ calls: 0 }, '에이전트가 OhAbout 도구를 부르지 않았어요.'], [{ calls: 1, text: '' }, '시험 답을 받지 못했어요.']]) {
     const st = statusWith(t, { runMcp: async () => ({ text: 'OHABOUT-PROBE-OK', calls: 0, refused: false, cut: false, ...r }) });
     await st.check('kiro');
     const info = await st.askInfo('kiro');
@@ -95,7 +95,7 @@ test('④ 실패: 연결을 받지 않음·다른 도구·부르지 않음·답 
     assert.equal(info.assist, false);
     assert.equal(info.assistWhy, why);
   }
-  assert.deepEqual(MCP_PROBE_TEXT, { refused: '에이전트가 ohabout 도구 연결을 받지 않았어요.', cut: '묻지 않고 다른 도구를 써서', none: '에이전트가 ohabout 도구를 부르지 않았어요.', answer: '시험 답을 받지 못했어요.' });
+  assert.deepEqual(MCP_PROBE_TEXT, { refused: '에이전트가 OhAbout 도구 연결을 받지 않았어요.', cut: '묻지 않고 다른 도구를 써서', none: '에이전트가 OhAbout 도구를 부르지 않았어요.', answer: '시험 답을 받지 못했어요.' });
 });
 
 test('④ 끝까지 보지 못한 시험(멈춤·한도·오류)은 false 로 적지 않고 확인 전으로 두어요', async (t) => {

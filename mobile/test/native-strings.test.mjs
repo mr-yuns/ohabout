@@ -71,7 +71,7 @@ test('iOS: en.lproj 와 ko.lproj 의 .strings 는 같은 이름을 갖고, 한�
     NSCameraUsageDescription: '채팅에 올릴 사진을 찍을 때 카메라를 써요.',
     NSPhotoLibraryUsageDescription: '채팅에 올릴 사진을 고를 때 사진 보관함을 열어요.',
   });
-  assert.equal(strings(`${IOS}/NotificationService/ko.lproj/InfoPlist.strings`).CFBundleDisplayName, 'ohabout 알림');
+  assert.equal(strings(`${IOS}/NotificationService/ko.lproj/InfoPlist.strings`).CFBundleDisplayName, 'OhAbout 알림');
 });
 
 test('iOS: 복수형(stringsdict)은 영어 one·other, 한국어 other 이고 두 언어가 같은 이름을 갖는다', () => {

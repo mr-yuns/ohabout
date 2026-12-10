@@ -36,8 +36,8 @@ export const GL_PREV_SECRET_MS = 10 * 60e3;
 const INFLIGHT_MAX = 16;
 const DELIVERIES_SHOWN = 20;
 /** 개인 토큰으로 쓴 글의 머리말(우리 글 알아보기에도 씀) */
-export const glHeader = (botName) => `🤖 ‘${clip(botName, 60)}’ · ohabout 서비스 봇`; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
-const HEADER_RE = /^🤖 ‘[^’\n]{0,60}’ · ohabout 서비스 봇/; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+export const glHeader = (botName) => `🤖 ‘${clip(botName, 60)}’ · OhAbout 서비스 봇`; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+const HEADER_RE = /^🤖 ‘[^’\n]{0,60}’ · (?:OhAbout|ohabout) 서비스 봇/; // 예전 글은 소문자 ohabout // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
 
 /**
  * 웹 주소(gitlab.com 또는 직접 운영) → { web, api, host }. 주소는 원점(https://호스트[:포트])만 받아요(보안 검토 3·13번): 앞 경로를 받으면

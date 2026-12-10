@@ -1046,7 +1046,7 @@ export function AboutPage({ onBack }) {
     <Page title={t('settings.nav.about')} onBack={onBack}>
       <div className="about-hero">
         <MBrand sm />
-        <p className="about-name">ohabout</p>
+        <p className="about-name">OhAbout</p>
         <p className="about-ver">{t('mobile.me.aboutVersion', { version: pkg.version })}</p>
       </div>
       <Section title={t('mobile.me.aboutGuard')} footer={t('mobile.me.aboutGuardFooter')}>

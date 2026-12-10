@@ -53,7 +53,7 @@ export default {
   },
 
   dialog: {
-    startFailTitle: 'ohabout을 시작하지 못했어요',
+    startFailTitle: 'OhAbout을 시작하지 못했어요',
     startFailHint: '디스크 공간과 폴더 권한을 확인해 주세요.',
     keyAsk: {
       unknownName: '이름을 알 수 없는 사람',

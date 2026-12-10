@@ -1,8 +1,8 @@
-# Contributing to ohabout
+# Contributing to OhAbout
 
 <p><strong>English</strong> · <a href="CONTRIBUTING.ko.md">한국어</a></p>
 
-Thanks for your interest in ohabout! Bug reports, feature ideas, documentation fixes and code are all welcome. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+Thanks for your interest in OhAbout! Bug reports, feature ideas, documentation fixes and code are all welcome. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 New here? Start with an issue labeled [`good first issue`](https://github.com/mr-yuns/ohabout/labels/good%20first%20issue). Leave a comment on the issue you want to take so that nobody works on the same thing twice. If nothing fits, ask where to start with the [question form](https://github.com/mr-yuns/ohabout/issues/new/choose).
 
@@ -91,13 +91,13 @@ Open an issue first for large changes such as new features or changes to the wir
 
 - UI text follows the [glossary (Korean)](docs/glossary.md). Use one word for one meaning (for example "채널" for channel and "다이렉트 메시지" for direct message).
 - Korean UI text uses the polite 해요체 style; short status labels use noun forms.
-- The product name is always lowercase **ohabout**.
+- The product name is written **OhAbout** (capital O and A) wherever people read it. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands.
 - `app/test/screenTerms.test.mjs` checks for words the UI must not use.
 - Read the [design principles (Korean)](docs/design/principles.md) before adding or changing screens.
 
 ## Translations
 
-ohabout can be used in any language that has a language pack. To translate it into your language, or to improve a translation, follow the [translation guide](docs/i18n/README.md). It shows how to start a pack with `node ci/i18n-new.mjs`, check it with `node ci/i18n-status.mjs`, and what to include in the pull request.
+OhAbout can be used in any language that has a language pack. To translate it into your language, or to improve a translation, follow the [translation guide](docs/i18n/README.md). It shows how to start a pack with `node ci/i18n-new.mjs`, check it with `node ci/i18n-status.mjs`, and what to include in the pull request.
 
 When you add or change UI text in code, put it in the dictionaries (`app/core/i18n/ko` and `app/core/i18n/en`, both complete) and never branch on a specific language in screen code. Every change that touches visible text updates Korean and English in the same pull request; the full checklist (server errors, channel messages, native strings, checks to run) is in [AGENTS.md](AGENTS.md#localization-is-part-of-every-change).
 

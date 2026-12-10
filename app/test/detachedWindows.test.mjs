@@ -142,8 +142,8 @@ test('7 앱 관리자 화면은 회사 공간의 이름과 관리자 지정 기�
   assert.match(settings, /'GET', '\/api\/org\/spaces'/);
 });
 
-test('8 별도 창 제목은 ‘대화 이름’ — ohabout, 창 메뉴는 열린 창 목록(windowMenu)', () => {
-  assert.match(app, /document\.title = popoutTitle \? `‘\$\{popoutTitle\}’ — ohabout` : 'ohabout';/);
+test('8 별도 창 제목은 ‘대화 이름’ — OhAbout, 창 메뉴는 열린 창 목록(windowMenu)', () => {
+  assert.match(app, /document\.title = popoutTitle \? `‘\$\{popoutTitle\}’ — OhAbout` : 'OhAbout';/);
   assert.match(app, /const popoutTitle = config\.windowRoomId \? snap\?\.room\?\.title : null;/);
   assert.match(read('electron/menuTemplate.mjs'), /role: 'windowMenu',\n\s+label: '창',\n\s+submenu: \[\n\s+\{ role: 'minimize', label: '최소화' \},\n\s+\{ role: 'zoom', label: '확대\/축소' \},\n\s+\{ type: 'separator' \},\n\s+\{ role: 'front', label: '모두 앞으로 가져오기' \},/);
 });

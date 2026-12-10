@@ -263,7 +263,7 @@ export function useGithubConnect(enabled) {
 
 function CreateAppDialog({ ghes, serverName, onClose, onToast }) {
   const { t } = useT();
-  const [name, setName] = useState(`ohabout · ${serverName || tNow('bots.svcGh.serverFallback')}`);
+  const [name, setName] = useState(`OhAbout · ${serverName || tNow('bots.svcGh.serverFallback')}`);
   const [who, setWho] = useState('org');
   const [org, setOrg] = useState('');
   const [baseUrl, setBaseUrl] = useState('');

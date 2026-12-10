@@ -39,8 +39,8 @@ test('한영 제품·활용·가이드·설치 페이지는 공개 GET 및 HEAD�
       assert.ok(html.includes(`hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${path || '/'}"`), pageUrl + ' x-default 는 영어(기본) 주소');
       const title = html.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/i)?.[1];
       assert.ok(title, url);
-      assert.match(html, /<title>[^<]+ · ohabout<\/title>/, url);
-      assert.ok(html.includes('<meta property="og:site_name" content="ohabout">'), url);
+      assert.match(html, /<title>[^<]+ · OhAbout<\/title>/, url);
+      assert.ok(html.includes('<meta property="og:site_name" content="OhAbout">'), url);
       assert.ok(html.includes('ohabout'), url);
       headings.add(title);
       assert.doesNotMatch(html, /href="[^"]*(?:#features|\?feature=|\?case=)/, url);
@@ -149,7 +149,7 @@ test('한영 안내는 공식 주소를 표시하고 설치 파일과 스크립�
     assert.ok(html.includes(`curl -fsSL &quot;${OHABOUT_SITE_ORIGIN}/install.sh?lang=${code}&quot; | bash`), path);
     assert.ok(html.includes(`href="/install.sh?lang=${code}"`), path);
     assert.ok(html.includes(code === 'en' ? 'Open Anyway' : '그래도 열기'), path);
-    assert.ok(html.includes(code === 'en' ? 'drag ohabout into your Applications folder' : '응용 프로그램 폴더로 끌어다 놓은 뒤'), path);
+    assert.ok(html.includes(code === 'en' ? 'drag OhAbout into your Applications folder' : '응용 프로그램 폴더로 끌어다 놓은 뒤'), path);
     assert.ok(html.includes('/download/' + pkg), path);
     assert.ok(html.indexOf('/download/' + pkg) < html.indexOf('install-terminal'), path);
     assert.ok(!html.includes(publicUrl));

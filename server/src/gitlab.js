@@ -17,7 +17,7 @@ export function isFeedbackExport(body, id, labels = FEEDBACK_LABELS) {
 export function issueReference({ id, kind }, label = ISSUE_LABEL) {
   return {
     title: issueTitle(kind, `ohabout 개선 요청 #${id}`), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
-    description: [`요청 내용과 첨부는 ohabout 설정 › 개선 요청에서 확인할 수 있어요.`, '', '| 항목 | 내용 |', '| --- | --- |', markerLine(id, label)].join('\n'), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    description: [`요청 내용과 첨부는 OhAbout 설정 › 개선 요청에서 확인할 수 있어요.`, '', '| 항목 | 내용 |', '| --- | --- |', markerLine(id, label)].join('\n'), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
   };
 }
 

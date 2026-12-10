@@ -316,7 +316,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
         </div>
         {/* 아래 동작 줄: 왼쪽은 ohabout 표시, 오른쪽은 지금 고른 줄에서 ↵ 를 누르면 일어나는 일 */}
         <div className="palette-foot">
-          <span className="palette-brand"><i className="palette-mark" aria-hidden="true" />ohabout</span>
+          <span className="palette-brand"><i className="palette-mark" aria-hidden="true" />OhAbout</span>
           {text && hits.length > 0 && <span className="palette-count">{t('nav.search.count', { n: hits.length })}</span>}
           <span><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.search.move')}</span>
           {items[pick] && !picking && <><i className="palette-sep" aria-hidden="true" /><span className="palette-act"><b>{actionOf(items[pick], t)}</b><Kbd keys="↵" /></span></>}

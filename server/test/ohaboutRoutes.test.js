@@ -178,7 +178,7 @@ test('사이트 언어마다 언어별 표(푸터·장면·집 이름·설치·�
   const { invitePageFor } = await import('../src/invitePage.mjs');
   const { publicInfoLinks } = await import('../src/publicInfo.mjs');
   for (const lang of SITE_LANGS) {
-    assert.match(homeLabel(lang), /^ohabout /, lang);
+    assert.match(homeLabel(lang), /^OhAbout /, lang);
     const install = installPage({ origin: 'http://x', lang });
     assert.match(install, new RegExp(`<html lang="${lang}">`), lang);
     assert.doesNotMatch(install, /undefined/);

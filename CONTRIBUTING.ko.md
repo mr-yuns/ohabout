@@ -2,7 +2,7 @@
 
 <p><a href="CONTRIBUTING.md">English</a> · <strong>한국어</strong></p>
 
-ohabout 에 관심을 가져 주셔서 고마워요. 버그 알리기, 기능 제안, 문서 고치기, 코드 기여 모두 환영해요. 참여하는 모든 분은 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요.
+OhAbout 에 관심을 가져 주셔서 고마워요. 버그 알리기, 기능 제안, 문서 고치기, 코드 기여 모두 환영해요. 참여하는 모든 분은 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요.
 
 처음이라면 [`good first issue`](https://github.com/mr-yuns/ohabout/labels/good%20first%20issue) 라벨이 붙은 이슈부터 골라 보세요. 맡고 싶은 이슈가 있으면 댓글로 알려 주세요. 겹치지 않게 맡겨 드려요. 알맞은 이슈가 없으면 [이슈의 질문 양식](https://github.com/mr-yuns/ohabout/issues/new/choose)으로 무엇부터 하면 좋을지 물어봐 주세요.
 
@@ -89,13 +89,13 @@ docs/backup-restore-order
 
 - 화면에 보이는 글은 [화면 용어표](docs/glossary.md)를 따라요. 같은 뜻은 한 낱말로 써요(예: "채널", "다이렉트 메시지", "워크스페이스").
 - 말투는 부드러운 해요체예요. 짧은 상태 표시는 명사형으로 써요.
-- 제품 이름은 언제나 소문자 **ohabout** 이에요.
+- 제품 이름은 사람이 읽는 곳에서는 언제나 **OhAbout**(O·A 대문자)으로 써요. 식별자는 소문자 그대로 둬요: `com.ohabout`, `ohabout://`, `ohabout.com`, 내부 앱 이름 `ohabout`(키체인·데이터 폴더), 파일 이름과 명령.
 - `app/test/screenTerms.test.mjs` 가 쓰지 않는 말을 검사해요.
 - 화면을 새로 만들거나 고칠 때는 [디자인 원칙](docs/design/principles.md)부터 읽어요.
 
 ## 번역
 
-ohabout 은 언어 팩이 있는 언어라면 어떤 언어로도 쓸 수 있어요. 내 언어로 옮기거나 번역을 고치려면 [번역 안내](docs/i18n/README.ko.md)를 따라 주세요. `node ci/i18n-new.mjs` 로 팩을 시작하고 `node ci/i18n-status.mjs` 로 확인하는 방법, pull request 에 넣을 것을 적어 두었어요.
+OhAbout 은 언어 팩이 있는 언어라면 어떤 언어로도 쓸 수 있어요. 내 언어로 옮기거나 번역을 고치려면 [번역 안내](docs/i18n/README.ko.md)를 따라 주세요. `node ci/i18n-new.mjs` 로 팩을 시작하고 `node ci/i18n-status.mjs` 로 확인하는 방법, pull request 에 넣을 것을 적어 두었어요.
 
 코드에서 화면 글을 더하거나 고칠 때는 사전(`app/core/i18n/ko`, `app/core/i18n/en`, 둘 다 빠짐없이)에 넣고, 화면 코드에서 특정 언어를 묻는 분기를 만들지 않아요. 보이는 글을 건드리는 변경은 같은 pull request 에서 한국어와 영어를 함께 고쳐요. 서버 오류, 채널 메시지, 폰 기본 문자열, 돌려야 할 검사까지 전체 점검표는 [AGENTS.md](AGENTS.md#localization-is-part-of-every-change)에 있어요.
 

@@ -360,7 +360,7 @@ test('보내는 중 줄·티켓·알림 글: 서버 비교는 한국어, AI 로 
   assert.match(draft, /Title: T \(Feasible\)/);
   assert.match(draft, /Bob's bot/);
   const ko = as('ko', () => m.ticketDraft(as('ko', () => m.ticketFacts({ roomTitle: 'general', request, question: { authorName: 'Bob', authorIsAi: true, body: 'Q' }, answer: { authorName: 'Bot', body: 'A' } }))));
-  assert.match(ko, /^제목: T \(가능\)\n\n## 배경\nohabout ‘general’에서 나온 질문이에요 \(Bob님의 봇\)\./);
+  assert.match(ko, /^제목: T \(가능\)\n\n## 배경\nOhAbout ‘general’에서 나온 질문이에요 \(Bob님의 봇\)\./);
   assert.match(ko, /## 판정\n- 결과: 가능\n- 조건·메모: 없음\n- 판정한 사람: Ann · /);
   assert.match(ko, /## 할 일\n- \[ \] \(할 일을 적어 주세요\)/);
 });

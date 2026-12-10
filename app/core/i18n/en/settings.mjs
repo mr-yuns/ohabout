@@ -23,7 +23,7 @@ export default {
   },
   licenses: {
     loadError: "Couldn't load the open-source notices.",
-    desc: (p, h) => `ohabout uses the ${h.plural(p.n, { one: '# component', other: '# components' })} below, each under its own license.`,
+    desc: (p, h) => `OhAbout uses the ${h.plural(p.n, { one: '# component', other: '# components' })} below, each under its own license.`,
     title: 'Open-source notices',
     searchPh: 'Search by name',
     searchLabel: 'Search open-source notices',
@@ -215,7 +215,7 @@ export default {
     addWord: 'Add a word',
     wordPh: 'e.g. deploy, outage',
     wordCut: 'Words are saved up to 20 characters.',
-    testSent: "Test notification sent. If you don't see it, turn on ohabout in macOS System Settings › Notifications.",
+    testSent: "Test notification sent. If you don't see it, turn on OhAbout in macOS System Settings › Notifications.",
     cantShow: "This Mac can't show notifications.",
     testFailed: "Couldn't send the test notification.",
     sub: 'Choose what you get notified about, and when.',

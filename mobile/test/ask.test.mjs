@@ -53,7 +53,7 @@ test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 서�
   const all = askNoticeText(ON.agent, null);
   assert.match(all, /이 Mac의 Codex가 읽고/);
   assert.match(all, /만든 곳\(OpenAI\)으로 보내져/);
-  assert.match(all, /ohabout 서버로는 가지 않아요/);
+  assert.match(all, /OhAbout 서버로는 가지 않아요/);
   assert.match(all, /모든 워크스페이스.*다이렉트 메시지는 제외/);
   assert.match(askNoticeText(ON.agent, 4), /지금 워크스페이스의 채널만/);
   assert.doesNotMatch(all, /직접 끌 수 없어/, 'Claude·Codex 는 지금 문구 그대로');
@@ -62,7 +62,7 @@ test('처음 안내: 읽은 글이 에이전트를 만든 곳으로 가고 서�
   assert.match(acpNote, /Gemini CLI가 쓰는 서비스로 보내져/);
   assert.match(acpNote, /의 인터넷 사용은 앱에서 직접 끌 수 없어요\. 이 Mac에서 시험해 본 에이전트만 사용하고, 답하는 중에 도구를 쓰려 하면 바로 멈추지만 완전히 막지는 못해요/);
   assert.doesNotMatch(acpNote, /확인한 뒤에만 답해요/, '약속하지 않음');
-  assert.match(acpNote, /ohabout 서버로는 가지 않아요/);
+  assert.match(acpNote, /OhAbout 서버로는 가지 않아요/);
   assert.doesNotMatch(acpNote, /만든 곳/);
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };

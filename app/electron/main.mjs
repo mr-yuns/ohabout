@@ -1,6 +1,9 @@
 // ohabout 데스크톱 앱의 메인 프로세스
 import { app, BrowserWindow, ipcMain, dialog, shell, Notification as ElectronNotification, nativeTheme, Menu, powerMonitor, screen, clipboard, ClipboardItem, nativeImage, session, systemPreferences, safeStorage as keychainStorage } from 'electron';
 import { applyTitleDoubleClick } from './titleBar.mjs';
+
+// Name people see (menu bar, About panel, window title). The internal app name stays 'ohabout' (boot.cjs) for the keychain and data folder.
+const APP_DISPLAY_NAME = 'OhAbout';
 import { chatFontPercent, chatFontSize, chatFontShortcut, nextChatFont } from './chatFont.mjs';
 import { plainStorage, adoptKeychainFiles } from './plainStorage.mjs';
 import { safeBox } from './keyStore.mjs';
@@ -5871,7 +5874,7 @@ function createWindow(popoutRoomId = null) {
     ...(popoutRoomId ? { width: 1000, height: 760 } : savedBounds()),
     minWidth: popoutRoomId ? 720 : 960,
     minHeight: 640,
-    title: app.getName(),
+    title: APP_DISPLAY_NAME,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: trafficLights(process.getSystemVersion?.()).position, // 신호등을 탭 줄 가운데(y=29)에 맞춤. 크기는 OS 버전마다 달라요(trafficLights.mjs, src/shell.css)
     ...(vibrancyOn() ? { vibrancy: 'sidebar' } : {}),
@@ -6081,11 +6084,12 @@ function updateDockIcon() {
 let menuBuilt = false;
 function buildMenu() {
   menuBuilt = true;
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ t, appName: app.getName(), isPackaged: app.isPackaged, send, changeChatFont, appWindows })));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ t, appName: APP_DISPLAY_NAME, isPackaged: app.isPackaged, send, changeChatFont, appWindows })));
 }
 
 conn.configure({ serverUrl: store.get('serverUrl') });
 app.whenReady().then(async () => {
+  app.setAboutPanelOptions({ applicationName: APP_DISPLAY_NAME });
   updateDockIcon();
   nativeTheme.on('updated', updateDockIcon);
   nativeTheme.on('updated', vibrancyChanged);

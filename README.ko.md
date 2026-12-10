@@ -1,4 +1,4 @@
-<h1 align="center"><a href="https://www.ohabout.com/ko"><img src="app/build/icon.png" width="64" height="64" alt="ohabout 앱 아이콘"></a><br>ohabout</h1>
+<h1 align="center"><a href="https://www.ohabout.com/ko"><img src="app/build/icon.png" width="64" height="64" alt="OhAbout 앱 아이콘"></a><br>OhAbout</h1>
 
 <p align="center"><a href="README.md">English</a> · <strong>한국어</strong></p>
 
@@ -10,7 +10,7 @@
   <a href="docs/ACP.md"><img src="docs/images/badges/agents.svg" alt="Agent Client Protocol 지원"></a>
 </p>
 
-**ohabout**은 채널과 다이렉트 메시지로 이야기하면서, 내 Mac 에서 도는 AI 에이전트와 함께 일하는 메신저예요. Claude Code, Codex 같은 에이전트를 내 로그인 그대로 부르고, 에이전트가 정리한 결과 가운데 함께 볼 문장과 파일만 골라 채널에 공유해요. 메시지와 첨부는 종단간 암호화되어 서버도 내용을 읽지 못해요. 서버는 직접 띄워 운영할 수도 있어요.
+**OhAbout**은 채널과 다이렉트 메시지로 이야기하면서, 내 Mac 에서 도는 AI 에이전트와 함께 일하는 메신저예요. Claude Code, Codex 같은 에이전트를 내 로그인 그대로 부르고, 에이전트가 정리한 결과 가운데 함께 볼 문장과 파일만 골라 채널에 공유해요. 메시지와 첨부는 종단간 암호화되어 서버도 내용을 읽지 못해요. 서버는 직접 띄워 운영할 수도 있어요.
 
 **[공식 홈페이지](https://www.ohabout.com/ko) · [사용 문서](https://www.ohabout.com/ko/docs) · [변경 내역](https://www.ohabout.com/ko/changelog)**
 
@@ -72,7 +72,7 @@ cd app && npm ci && npm start
 
 ## 구성
 
-<img src="docs/images/architecture.ko.png" width="1200" alt="종단간 암호화와 AI 에이전트(Claude Code·Codex·ACP)를 품은 ohabout Mac 앱과 폰 앱이, 실시간 중계와 잠긴 자료 보관을 맡는 Node.js 서버에 HTTPS·WebSocket 으로 붙는 구성">
+<img src="docs/images/architecture.ko.png" width="1200" alt="종단간 암호화와 AI 에이전트(Claude Code·Codex·ACP)를 품은 OhAbout Mac 앱과 폰 앱이, 실시간 중계와 잠긴 자료 보관을 맡는 Node.js 서버에 HTTPS·WebSocket 으로 붙는 구성">
 
 Mac 앱과 폰 앱은 서버와 HTTPS·WebSocket 으로 주고받아요.
 

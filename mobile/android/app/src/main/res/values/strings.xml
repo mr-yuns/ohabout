@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name" translatable="false">ohabout</string>
-    <string name="title_activity_main" translatable="false">ohabout</string>
+    <string name="app_name" translatable="false">OhAbout</string>
+    <string name="title_activity_main" translatable="false">OhAbout</string>
     <string name="package_name" translatable="false">com.ohabout.mobile</string>
     <string name="custom_url_scheme" translatable="false">com.ohabout.mobile</string>
 

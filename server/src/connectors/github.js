@@ -673,7 +673,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   function manifestOf(name, isPublic) {
     const base = pub();
     return {
-      name, url: base, description: 'ohabout 서비스 봇이 이슈·PR 에서 불리고 답해요.', public: !!isPublic, // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+      name, url: base, description: 'OhAbout 서비스 봇이 이슈·PR 에서 불리고 답해요.', public: !!isPublic, // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       hook_attributes: { url: `${base}/hooks/github-app`, active: true },
       redirect_url: `${base}/o/github/created`, callback_urls: [`${base}/o/github/callback`],
       request_oauth_on_install: true, setup_on_update: true,

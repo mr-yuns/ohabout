@@ -19,7 +19,7 @@
 //       부르기가 들어가면 그 글에 👀, Mac 이 1분 안에 받지 않으면 스레드에 "기다려요"(실행이 시작되면 고쳐 씀).
 //       목록 밖 사람은 그 사람만 보는 안내(chat.postEphemeral) + 주인 확인(8단계 길).
 //       POST /hooks/slack/:연결/:봇/actions: 버튼(같은 서명). [다시 이어 하기](실패한 스레드, 주인·부른 사람만)는 그 요청을 다시 줄 세워요.
-// 답    svcConnect.replyRun → reply: 같은 스레드(채널 글이면 그 글을 스레드로)에 봇 앱으로 mrkdwn + [ohabout에서 열기] 단추, "기다려요" 글이 있으면 고쳐 씀.
+// 답    svcConnect.replyRun → reply: 같은 스레드(채널 글이면 그 글을 스레드로)에 봇 앱으로 mrkdwn + [OhAbout에서 열기] 단추, "기다려요" 글이 있으면 고쳐 씀.
 //       끝나면 👀 → ✅, 실패하면 ❌ + [다시 이어 하기]. 채널마다 초당 1개(outKey·outGapMs), 429·Retry-After 는 8단계 줄이 3번까지.
 // 내 계정 잇기  구성 토큰 주인·앱을 설치한 사람은 자동(로그인으로 확인), 그 밖의 사람은 설정 › 연결 [Slack 계정 잇기](그 워크스페이스의 봇 앱으로
 //       OAuth 사용자 인증 → authed_user 번호만 쓰고 토큰은 버림). 외부 계정 번호는 `<팀>:<사용자>`.
@@ -333,15 +333,15 @@ export function createSlackProvider({
   }
   const outKey = (ref) => `chan:${ref?.target?.team || ''}/${ref?.target?.channel || ''}`;
 
-  /** 답 글: 끝 줄 "ohabout에서 열기: 주소"는 단추로, 본문은 mrkdwn 으로(3000자씩 나눔) */
+  /** 답 글: 끝 줄 "OhAbout에서 열기: 주소"(예전 글은 소문자 ohabout)는 단추로, 본문은 mrkdwn 으로(3000자씩 나눔) */
   function blocksOf(body) {
-    const m = /\n*ohabout에서 열기: (\S+)\s*$/.exec(body); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+    const m = /\n*(?:OhAbout|ohabout)에서 열기: (\S+)\s*$/.exec(body); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     const link = m && /^https:\/\//.test(m[1]) ? m[1] : '';
     const text = toMrkdwn(m ? body.slice(0, m.index) : body).trim() || '(빈 답)'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     const chunks = [];
     for (let i = 0; i < text.length && chunks.length < 45; i += 2900) chunks.push(text.slice(i, i + 2900));
     const blocks = chunks.map((t) => ({ type: 'section', text: { type: 'mrkdwn', text: t } }));
-    if (link) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: OPEN_ACTION, text: { type: 'plain_text', text: 'ohabout에서 열기' }, url: link }] }); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+    if (link) blocks.push({ type: 'actions', elements: [{ type: 'button', action_id: OPEN_ACTION, text: { type: 'plain_text', text: 'OhAbout에서 열기' }, url: link }] }); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     return { text: text.slice(0, 3000), blocks };
   }
   const retryBlocks = (runId, note = RETRY_NOTE) => ({
@@ -569,7 +569,7 @@ export function createSlackProvider({
       q.putThread.run(bot.id, m.channel, m.threadTs || m.ts, x.clock());
       track(react(bot.id, m.channel, m.ts, 'eyes'));
     } else if (r.result === 'asked' && r.guidance) {
-      const hint = 'ohabout 을 쓰고 있다면 설정 › 연결의 [Slack 계정 잇기]로 계정을 이어 주세요. 이은 뒤 봇 주인이 허용한 사람이면 바로 불러요.'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+      const hint = 'OhAbout을 쓰고 있다면 설정 › 연결의 [Slack 계정 잇기]로 계정을 이어 주세요. 이은 뒤 봇 주인이 허용한 사람이면 바로 불러요.'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       track(x.connect.guide('slack', { connection: conn, bot, ref, extUser, text: `${r.guidance}\n${hint}` }).catch(() => {}));
     }
     return `call:${r.result}`;
@@ -616,7 +616,7 @@ export function createSlackProvider({
     res.end('');
     if (payload?.type !== 'block_actions') return;
     const a = Array.isArray(payload.actions) ? payload.actions[0] : null;
-    if (a?.action_id !== RETRY_ACTION) return; // [ohabout에서 열기] 같은 주소 단추는 할 일이 없어요
+    if (a?.action_id !== RETRY_ACTION) return; // [OhAbout에서 열기] 같은 주소 단추는 할 일이 없어요
     track(retry(p.conn, p.bot, payload, a).catch(() => {}));
   }
 

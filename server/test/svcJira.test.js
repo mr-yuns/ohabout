@@ -256,13 +256,13 @@ test('목록 밖 사람이 부르면: 대기열에 안 들어가고 같은 이�
   const g = jr.st.comments[n];
   assert.equal(g.key, 'SHOP-20');
   assert.equal(g.body.type, 'doc');
-  assert.match(adfText(g.body), /🤖 ‘CI 지킴이’ · ohabout 서비스 봇[\s\S]*나주인님만 부를 수 있어요/);
+  assert.match(adfText(g.body), /🤖 ‘CI 지킴이’ · OhAbout 서비스 봇[\s\S]*나주인님만 부를 수 있어요/);
   const a = (await call('GET', '/api/svc-bots/ext-asks', null, T.me)).asks.find((x) => x.provider === 'jira');
   assert.equal(a.extUser.name, '옥토');
   await call('POST', `/api/svc-bots/ext-asks/${a.id}`, { action: 'ignore' }, T.me);
 });
 
-test('원본 답(Cloud): 머리말 + 결과 + ohabout에서 열기를 ADF 댓글로, 우리 댓글(머리말·글 번호)은 다시 트리거가 아님', async () => {
+test('원본 답(Cloud): 머리말 + 결과 + OhAbout에서 열기를 ADF 댓글로, 우리 댓글(머리말·글 번호)은 다시 트리거가 아님', async () => {
   await deliver(P.comment({ by: kim, body: '/ohabout ci-guard 요약 부탁', id: '30301', key: 'SHOP-30', site: site() }));
   const [item] = await drain();
   const r = await call('POST', `/api/svc-bots/runs/${item.runId}/reply`, { body: '**원인**은 시험 시간 초과예요. MARK-JIRA-REPLY\n- 다시 돌려 보세요' }, T.me);
@@ -271,9 +271,9 @@ test('원본 답(Cloud): 머리말 + 결과 + ohabout에서 열기를 ADF 댓글
   assert.equal(posted.api, '3');
   assert.equal(posted.author, 'acc-kim', '주인 이름');
   const text = adfText(posted.body);
-  assert.match(text, /^🤖 ‘CI 지킴이’ · ohabout 서비스 봇/);
+  assert.match(text, /^🤖 ‘CI 지킴이’ · OhAbout 서비스 봇/);
   assert.match(text, /MARK-JIRA-REPLY/);
-  assert.match(text, new RegExp(`ohabout에서 열기: ${PUBLIC}/o/svc-run/${item.runId}`));
+  assert.match(text, new RegExp(`OhAbout에서 열기: ${PUBLIC}/o/svc-run/${item.runId}`));
   assert.ok(posted.body.content.some((n) => n.type === 'bulletList'));
   assert.match(r.url, /\/browse\/SHOP-30\?focusedCommentId=\d+$/);
   // 우리 댓글이 웹훅으로 돌아와도(주인 이름이라 보낸 사람이 주인) 트리거가 아님
@@ -340,7 +340,7 @@ test('Data Center: 개인 토큰(Bearer)·REST v2·위키 글 댓글', async () 
   assert.equal(out.status, 200, JSON.stringify(out.error));
   const posted = jr.st.comments.at(-1);
   assert.equal(posted.api, '2');
-  assert.equal(posted.body, `🤖 ‘DC 봇’ · ohabout 서비스 봇\n\n*DC* 답 {{코드}}\n\nohabout에서 열기: ${PUBLIC}/o/svc-run/${item.runId}`);
+  assert.equal(posted.body, `🤖 ‘DC 봇’ · OhAbout 서비스 봇\n\n*DC* 답 {{코드}}\n\nOhAbout에서 열기: ${PUBLIC}/o/svc-run/${item.runId}`);
   await call('DELETE', `/api/svc-bots/${bot}`, null, T.me);
 });
 

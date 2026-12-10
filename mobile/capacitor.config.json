@@ -1,6 +1,6 @@
 {
   "appId": "com.ohabout.mobile",
-  "appName": "ohabout",
+  "appName": "OhAbout",
   "webDir": "dist",
   "loggingBehavior": "none",
   "server": {

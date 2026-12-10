@@ -50,7 +50,7 @@
 | 서버 | server | 방 서버, 채팅 서버 | "서버에 연결할 수 없어요", "서버 주소 입력", "서버 주소 변경". 서버에서 보인다는 안내는 "서버 관리자가 볼 수 있어요." |
 | 판정 / 판정 요청 | decision / decision request | 결정, 결재 | 담당자가 확정·조건부 확정·반려로 답하는 것. 판정 기한은 "decision deadline" |
 | 확정 / 조건부 확정 / 반려 | confirm / confirm with conditions / reject | 승인, 거절 | 판정의 세 가지 답. 알림은 "○○ confirmed it" · "confirmed it with conditions" · "rejected it" |
-| ohabout 운영자 (메일·계정 안내) | server admin | | 자기 서버를 맡은 사람(메일의 "본인이 요청하지 않았다면 ... 운영자에게 알려 주세요"). 신고(report.intro)의 "ohabout 운영자"는 ohabout 서비스 팀이라 "the ohabout team"으로 둠 |
+| OhAbout 운영자 (메일·계정 안내) | server admin | | 자기 서버를 맡은 사람(메일의 "본인이 요청하지 않았다면 ... 운영자에게 알려 주세요"). 신고(report.intro)의 "OhAbout 운영자"는 OhAbout 서비스 팀이라 "the OhAbout team"으로 둠 |
 
 ### 한 곳을 가리키는 글은 그 곳의 종류로
 
