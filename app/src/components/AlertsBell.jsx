@@ -63,6 +63,10 @@ export default function AlertsBell({ count = 0, alerts = null, onOpen, onAll }) 
   const moved = useRef(false);
   if (count !== firstBadge.current) moved.current = true;
   const shown = count > 99 ? '99+' : count;
+  // 새 알림이 온 순간(수가 늘 때) 종이 한 번 흔들려요(.bell-swing, 움직임 줄이기면 멈춤). key 를 바꿔 다시 붙여요.
+  const last = useRef(count);
+  const [swing, setSwing] = useState(0);
+  useEffect(() => { if (count > last.current) setSwing((n) => n + 1); last.current = count; }, [count]);
   const named = count > 0 ? t('alerts.bell.titleCount', { n: shown }) : t('alerts.bell.title');
   if (!alerts) return null;
   return (
@@ -71,7 +75,7 @@ export default function AlertsBell({ count = 0, alerts = null, onOpen, onAll }) 
         {(id) => (
           <button type="button" className={`tb-bell glass chrome${anchor ? ' open' : ''}`} aria-label={named} aria-describedby={id} aria-haspopup="dialog" aria-expanded={!!anchor}
             onClick={(event) => { const next = anchor ? null : event.currentTarget; setAnchor(next); if (next) onOpen?.(); }}>
-            <Icon.Bell size={18} />
+            <span key={swing} className={`tb-bell-ic${swing ? ' bell-swing' : ''}`} aria-hidden="true"><Icon.Bell size={18} /></span>
             {count > 0 && <span className={`rail-badge${firstBadge.current ? '' : ' pop'}`} aria-hidden="true"><span key={moved.current ? shown : 'n'} className={`num${moved.current ? ' tick' : ''}`}>{shown}</span></span>}
           </button>
         )}

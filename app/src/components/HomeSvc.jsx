@@ -6,7 +6,7 @@
 // 줄의 단추는 모든 종류가 같은 칸에 놓여요: [⋯ 자리] [둘째 단추] [첫째 단추], 줄의 제목 높이에 맞춰(단추 오른쪽 끝·위치가 줄마다 같음).
 // [시키기]·[넘기기]는 봇 홈 탭과 같은 함수(ServiceBotAuto.jsx actSuggestion)로 보내요. 진행·예정·결과 줄을 누르면 그 봇의 홈으로 가요.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Icon, Menu, MenuItem } from '../ui.jsx';
+import { CountBadge, Icon, Menu, MenuItem } from '../ui.jsx';
 import { MiniSeg } from './MiniSeg.jsx';
 import { BoardSection } from './HomeBoard.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
@@ -161,12 +161,12 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
     </>
   );
   return (
-    <BoardSection id="svcbot" title={full ? t('home.svc.needMe') : t('home.svc.title')} count={full ? items.length : res.total} tone={full && res.total ? 'warn' : ''} link={full ? '' : t('home.board.viewAll')} onLink={() => onOpenSvc({ queueKind: res.kind })}
+    <BoardSection id="svcbot" title={full ? t('home.svc.needMe') : t('home.svc.title')} count={full ? items.length : res.total} calls={full} tone={full && res.total ? 'warn' : ''} link={full ? '' : t('home.board.viewAll')} onLink={() => onOpenSvc({ queueKind: res.kind })}
       tools={full ? kindSeg : null}>
       {full ? need : (
         <div className="hsvc-groups">
           <div className="hsvc-group need" data-home-svc-group="need">
-            <div className="hsvc-group-h"><h3>{t('home.svc.needMe')}</h3>{res.total > 0 && <span className="board-n warn">{res.total > 99 ? '99+' : res.total}</span>}{kindSeg}</div>
+            <div className="hsvc-group-h"><h3>{t('home.svc.needMe')}</h3><CountBadge n={res.total} />{kindSeg}</div>
             {need}
           </div>
           <div className="hsvc-trio">

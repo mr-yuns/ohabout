@@ -554,3 +554,20 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .ai-panel .ai-text.chat-prose li { padding-inline-start: 0; }
 .ai-panel .ai-log .ai-reply > .parts + .ai-answer-prose:not(:empty) { margin-top: 0; padding-top: 0; border-top: 0; }
 .ai-panel .ai-text code { font: var(--fs-sm) var(--mono); background: var(--chip); color: inherit; padding: 1px 5px; border-radius: var(--r-key); }
+
+/* ---------- 2단계 유리 개편(design/glass-redesign MacHome·MacChannel): 막대·위 막대 ---------- */
+/* 고른 목록: 강조색 채움 대신 진한 유리 타일이 미끄러지고 아이콘은 글자색. 단추에 마우스를 올리면 Dock 처럼 커져요(.dock-item, 같은 묶음의 이웃만). */
+.rail .slide-thumb.tile { background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim); }
+.rail-btn[aria-current="page"] { color: var(--ink); }
+.rail .rail-tip.dock-item { position: relative; }
+.rail .rail-tip.dock-item:hover { z-index: 2; }
+.rail .new-dot.corner { top: 4px; right: 4px; }
+/* 업데이트: 둘레 빛이 도는 고리 단추(RingButton), 받는 동안은 % 만큼 찬 고리 */
+.rail .rail-ring { border-radius: var(--r-ctl); }
+.rail .rail-ring .ring-btn-face { min-width: 36px; min-height: 36px; padding: 0; border-radius: var(--r-chip); color: var(--accent-ink); }
+.rail-ring-pct { font-size: var(--fs-2xs); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 위 막대: 가운데 검색 알약은 너무 길지 않게 가운데로, 종은 맨 오른쪽 둥근 유리. 다른 워크스페이스 새 글은 회색 점(판정 대기는 빨강). */
+.tb-cmd { flex: 0 1 640px; margin-inline: auto; }
+.tb-ws .space-dot { background: var(--dot); }
+.tb-ws .space-dot.accent { background: var(--badge); }
+.tb-bell-ic { display: grid; place-items: center; }

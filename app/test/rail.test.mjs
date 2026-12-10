@@ -29,7 +29,10 @@ test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 
   // 에이전트 단추에는 내 차례인 세션 수를 주황 배지로 더했습니다(세션 상태 네 가지 통일, docs/design/screens/agents-home.md "세션 상태").
   // 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만(lib/navLists.js railCounts)
   assert.match(rail, /const badgeOf = \(k\) => \(k === 'agent' \? agentTurns : k === 'svcbot' \? svcBots\?\.asks \|\| 0 : counts\[k\] \|\| 0\);/);
-  assert.match(rail, /active=\{list === k\} badge=\{badgeOf\(k\)\} tone=\{k === 'agent' \|\| k === 'svcbot' \? 'warn' : ''\}/);
+  // 2026-12 글라스 개편 배지 두 종류: 홈·에이전트·서비스 봇은 빨간 숫자(나를 부름·내 답 대기), 채널·다이렉트 메시지는 새 글 회색 점(수는 화면 읽기 이름에만)
+  assert.match(rail, /active=\{list === k\} badge=\{badgeOf\(k\)\} quiet=\{k === 'channel' \|\| k === 'dm'\}/);
+  assert.match(rail, /\{badge > 0 && quiet && <NewDot corner \/>\}/);
+  assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\} className="rail-tip dock-item">/);
   // 서비스 봇 단추는 서버가 서비스 봇을 켠 계정(svcBots)에서만 보여요
   assert.match(rail, /RAIL_LISTS\.filter\(\(\{ list: k \}\) => k !== 'svcbot' \|\| svcBots\)/);
   assert.match(rail, /onClick=\{\(\) => onList\?\.\(k\)\}/);
