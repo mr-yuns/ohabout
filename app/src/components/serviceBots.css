@@ -482,7 +482,7 @@
 .svc-ext-ask.compact .svc-ask-text b { font-size: var(--fs-sm); flex-wrap: nowrap; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .svc-ext-ask.compact .svc-ask-text small { font-size: var(--fs-xs); display: block; white-space: nowrap; -webkit-line-clamp: unset; }
 .svc-ext-ask.compact .svc-ext-quote { display: none; }
-.svc-ext-ask.compact .svc-ask-btns { width: 100%; padding-left: 33px; }
+.svc-ext-ask.compact .svc-ask-btns { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; box-sizing: border-box; padding-left: 33px; }
 .alert-ext { margin: 0; }
 .svc-run-ext { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 76px; font-size: var(--fs-sm); color: var(--ok-ink); }
 .svc-run-ext.failed { color: var(--danger-ink); }
