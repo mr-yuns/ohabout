@@ -228,3 +228,15 @@ test('방 안 검색(글라스 시안 제안): 아래 시트 대신 위쪽 검�
   });
   assert.match(read('src/ui/RoomScreen.jsx'), /roomTitle=\{threadId \? '' : title\}/);
 });
+
+test('설정(글라스 시안): 프로필은 따로 큰 카드, 다른 계정 묶음에 다시 로그인 배지, 로그아웃 확인은 [로그아웃]·[취소] 두 줄, 묶음은 유리 카드와 색 타일', () => {
+  const src = read('src/ui/Me.jsx');
+  assert.match(src, /<\/button>\n      <\/Section>\n      <Section className="accounts-section">\n        <AccountSwitch room=\{room\} toast=\{toast\} \/>/);
+  assert.match(src, /expired\[a\.key\] \? <span className="m-pill warn">\{t\('mobile\.auth\.relogin'\)\}<\/span>/);
+  assert.match(src, /<div className="logout-sheet">[^]*?account\.signOut[^]*?className="sheet-item cancel"[^]*?common\.cancel/);
+  const css = read('src/ui/settingsm.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(css, /\.nav-icon\.t0, \.nav-icon\.t1[^}]*--tb: var\(--chip\)/, '아이콘 칸은 색 타일(무채색으로 덮지 않음)');
+  assert.match(css, /\.section-body \{[^}]*var\(--glass-strong\)/);
+  assert.match(css, /\.logout-sheet \.sheet-note \{ text-align: left; \}/);
+  assert.equal(ko('mobile.me.previewName'), '가나다 팀', '견본 팀 이름(P-28)');
+});

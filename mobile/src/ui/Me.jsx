@@ -343,7 +343,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
   const company = org && !org.isPublic ? org.domain : '';
   return (
     <Page title={t('settings.title')} onBack={onBack} tab={tab}>
-      {/* 프로필과 다른 계정은 한 묶음(테두리 없는 흰 묶음, 줄 사이 0.5px 선). 아이콘 색은 아바타 색(t0~t5)이라 강조색을 바꿔도 그대로예요. */}
+      {/* 프로필은 큰 유리 카드 하나, 이 폰의 다른 계정·다른 계정 추가는 그 아래 묶음(글라스 시안 PhoneSettings). 아이콘 칸 색은 아바타 색(t0~t5)이라 강조색을 바꿔도 그대로예요. */}
       <Section className="profile-section">
         <button type="button" className="profile-card" onClick={() => { haptic('tap'); onGo('settings.account'); }} aria-label={t('mobile.me.accountOpen', { name: user.name, email: user.email })}>
           <Avatar id={user.id} name={user.name} tone={user.tone} photoV={user.photoV} size="xl" />
@@ -353,6 +353,8 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
           </span>
           <Icon.Right size={16} className="nav-chev" />
         </button>
+      </Section>
+      <Section className="accounts-section">
         <AccountSwitch room={room} toast={toast} />
       </Section>
       <Section title={t('mobile.me.appearance')}>
@@ -386,9 +388,13 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       <Section className="logout-section" footer={t('mobile.me.logoutFooter')}>
         <NavRow title={t('account.signOut')} danger onClick={() => setOut(true)} />
       </Section>
+      {/* 로그아웃 확인: 본문 왼쪽 맞춤, [로그아웃](빨강)과 [취소] 두 줄(iOS 동작 시트 관례, 글라스 시안 제안) */}
       <Sheet open={out} onClose={() => setOut(false)} title={t('mobile.me.logoutAsk')}>
-        <p className="sheet-note">{t('mobile.me.logoutNote')}</p>
-        <Busy className="sheet-item danger strong" onClick={() => room.logout()} onError={(e) => toast(errorText(e), 'bad')}><Icon.Exit size={20} /><span>{t('account.signOut')}</span></Busy>
+        <div className="logout-sheet">
+          <p className="sheet-note">{t('mobile.me.logoutNote')}</p>
+          <Busy className="sheet-item danger strong" onClick={() => room.logout()} onError={(e) => toast(errorText(e), 'bad')}><Icon.Exit size={20} /><span>{t('account.signOut')}</span></Busy>
+          <button type="button" className="sheet-item cancel" onClick={() => { haptic('tap'); setOut(false); }}><span>{t('common.cancel')}</span></button>
+        </div>
       </Sheet>
     </Page>
   );
@@ -446,7 +452,11 @@ export function BlocksPage({ room, onBack, toast }) {
 function AccountSwitch({ room, toast }) {
   const { t } = useT();
   const [list, setList] = useState([]);
-  useEffect(() => { room.accounts().then((l) => setList(l.filter((a) => !a.current))).catch(() => setList([])); }, [room]);
+  const [expired, setExpired] = useState({}); // 로그인이 끝난 세워 둔 계정 { [key]: true } → '다시 로그인' 배지(로그인 화면과 같음)
+  useEffect(() => {
+    room.accounts().then((l) => setList(l.filter((a) => !a.current))).catch(() => setList([]));
+    room.accountsExpired?.().then((r) => setExpired(r || {})).catch(() => {});
+  }, [room]);
   const fail = (e) => toast(errorText(e), 'bad');
   const pick = async (a) => {
     const r = await room.switchTo(a.key);
@@ -458,6 +468,7 @@ function AccountSwitch({ room, toast }) {
         <Busy key={a.key} className="nav-row" onClick={() => pick(a)} onError={fail}>
           <Avatar id={a.userId} name={a.name || a.email} size="sm" />
           <span className="nav-text"><span className="nav-title">{a.name || a.email}</span><span className="nav-sub">{a.email}</span></span>
+          {expired[a.key] ? <span className="m-pill warn">{t('mobile.auth.relogin')}</span> : null}
           <Icon.Right size={16} className="nav-chev" />
         </Busy>
       ))}

@@ -486,7 +486,7 @@ export default {
     aiView: 'Agent work view',
     aiViewFooter: 'Applies to this phone only. Finished work is folded into one line (Compact), shown unfolded (Normal), or with every step open (Verbose).',
     size: { small: 'Small', normal: 'Normal', large: 'Large' },
-    previewName: 'OhAbout team',
+    previewName: 'Ganada team',
     previewLine: 'Our meeting starts at 3 today. Please look over the materials beforehand.',
     accentFooter: 'Changes the color of primary buttons, selected items, mentions and links. Also applies to the Mac app.',
     accentCustom: 'Custom',

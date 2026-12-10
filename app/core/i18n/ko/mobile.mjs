@@ -486,7 +486,7 @@ export default {
     aiView: '에이전트 작업 보기 방식',
     aiViewFooter: '이 폰에만 적용돼요. 끝난 작업을 한 줄로 접어서(간단히), 접지 않고(보통), 모든 단계를 펼쳐서(자세히) 보여요.',
     size: { small: '작게', normal: '보통', large: '크게' },
-    previewName: '오하바웃 팀',
+    previewName: '가나다 팀', // 앱 견본과 같은 팀 이름(점검 P-28)
     previewLine: '오늘 회의는 3시에 시작해요. 자료 미리 봐 주세요.',
     accentFooter: '주 단추, 선택한 항목, 멘션, 링크 색이 바뀌어요. Mac 앱에도 같이 적용돼요.',
     accentCustom: '직접',
