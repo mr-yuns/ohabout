@@ -6,7 +6,8 @@
 //     글은 주인 계정이 AI 글(authorIsAi)로 올려요. 코드 이름은 personalBot·botAlias(서버 personal_bots).
 //   · 서비스 봇: 사람이 만들어 채널에 두는 봇(서비스 봇 v2, 서버 svc_bots). 글은 주인 계정이 올리고 서버가 확인한 표지(meta.svcBot)로 봇 이름을 보여요.
 //     옛 서비스 봇(PR #9 토큰 봇)은 없앴어요. 그 봇이 쓴 옛 글(서버의 authorBot)만 글쓴이 옆에 "옛 서비스 봇"으로 보여요.
-// 대화 화면에서는 "AI" 대신 "봇", 사람마다 방에서 일하는 곳은 "작업 공간"이라고 불러요. "에이전트"는 에이전트 화면에서만 써요.
+// 대화 화면에서는 "AI" 대신 "봇", 사람마다 방에서 일하는 곳은 "작업 공간"이라고 불러요. 작업 공간에서 일하는 AI는 "내 에이전트"·"○○님의 에이전트"이고,
+// "봇"은 채널 쪽 일(@ 호출·멘션 답·요약·다시 쓰기·게임 심판)에만 써요(docs/glossary.md "봇과 작업 공간").
 // 방 종류(채널·다이렉트 메시지)로 갈리는 글은 방 또는 room.dm 을 받는 함수(botOthersHere·botPlatformHere·botMemoryName·botMemoryRestored, core/roomTerms.mjs)로 정해요.
 // 화면에 보이는 글을 만드는 함수는 마지막 자리에 보는 사람의 t 를 받아요(주지 않으면 한국어, messageAlert·senderName 만 지금 언어). 호출 표기(@별칭·@○○님의 봇·옛 @○○님의 AI)는 글에 들어가 다른 앱이 읽으니 늘 한국어예요.
 import { roomKind, roomWord, thisRoom } from './roomTerms.mjs';

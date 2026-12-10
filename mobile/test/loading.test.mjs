@@ -147,11 +147,15 @@ test('대화방 보내기는 낙관적: 보내는 중인 내 글은 흐림 + 시
     const sent = render({ id: 41, cid: 'c1', roomId: 7, kind: 'chat', authorId: 3, authorName: '나', body: '안녕하세요', createdAt: '2026-11-29T09:00:01Z', reactions: [] });
     assert.match(sent, /<article class="msg mine swipeable" id="m-41" data-cid="c1"/);
     assert.match(sent, /class="mine-line"><time class="msg-time">/, '보낸 시각은 말풍선 왼쪽 아래');
-    assert.doesNotMatch(sent, /class="avatar|class="msg-author/, '내 글은 아바타·이름 줄 없음');
+    // 묶음 첫 글은 다른 사람 글처럼 이름 줄(오른쪽 맞춤)과 내 아바타(글 오른쪽 칸)가 있어요(Mac .msg.mine 과 같은 거울 모양).
+    assert.match(sent, /<div class="msg-main"><div class="msg-head mine-head"><span class="msg-author">나<\/span><\/div>/, '말풍선 위 이름 줄');
+    assert.match(sent, /<\/div><div class="msg-face" aria-hidden="true"><span class="avatar[^"]*"/, '글 오른쪽 칸에 내 아바타');
     // 같은 분에 이어 보낸 글은 마지막 글에만 시각(stamp=false 면 시각 없음, Mac 의 markStamps 와 같음)
     const quiet = renderToStaticMarkup(React.createElement(Message, { m: { id: 42, roomId: 7, kind: 'chat', authorId: 3, authorName: '나', body: '또', createdAt: '2026-11-29T09:00:02Z', reactions: [] }, room: {}, roomId: 7, me, names: [], byId: new Map(), people: new Map(), cont: true, stamp: false, onMenu: noop, onReply: noop, onThread: noop, onReact: noop, onFile: noop }));
     assert.match(quiet, /class="msg mine cont swipeable"/);
     assert.doesNotMatch(quiet, /msg-time/);
+    assert.match(quiet, /<div class="msg-face" aria-hidden="true"><\/div>/, '이어진 글은 아바타 자리만 비움');
+    assert.doesNotMatch(quiet, /mine-head|class="avatar/, '이어진 글은 이름 줄·아바타 없음');
     const { stampOf } = await server.ssrLoadModule('/src/ui/RoomScreen.jsx');
     const at = (t, extra = {}) => ({ id: t, kind: 'chat', authorId: 3, createdAt: `2026-11-29T09:${t}Z`, ...extra });
     assert.equal(stampOf(at('00:01'), at('00:40')), false, '같은 분에 이어 보낸 글은 다음 글에 시각');

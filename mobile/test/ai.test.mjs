@@ -85,9 +85,9 @@ test('도구 한 줄·그림 확인·승인 글', () => {
   // 주어: 에이전트 대화의 요청은 실제 에이전트 이름에 조사를 붙이고, "내 AI가"는 대화방의 내 AI 요청에만(두 앱 공통 표 2).
   assert.equal(approvalSubject({ ai: 'claude', scope: { kind: 'solo', key: 'k' } }), 'Claude Code가');
   assert.equal(approvalSubject({ ai: 'codex', scope: { kind: 'solo', key: 'k' } }), 'Codex가');
-  assert.equal(approvalSubject({ ai: 'claude', scope: { kind: 'room', roomId: 7 } }), '작업 공간이');
+  assert.equal(approvalSubject({ ai: 'claude', scope: { kind: 'room', roomId: 7 } }), '내 에이전트가');
   assert.equal(approvalTitle({ kind: 'choice', ai: 'claude', scope: { kind: 'solo', key: 'k' } }).title, 'Claude Code가 묻고 있어요');
-  assert.equal(approvalTitle({ kind: 'form', ai: 'claude', scope: { kind: 'room', roomId: 7 } }).title, '작업 공간이 입력을 기다려요');
+  assert.equal(approvalTitle({ kind: 'form', ai: 'claude', scope: { kind: 'room', roomId: 7 } }).title, '내 에이전트가 입력을 기다려요');
   assert.equal(approvalTitle({ kind: 'plan', ai: 'claude' }).title, '계획을 확인해 주세요');
   // 위쪽 알림 줄은 Mac 띠와 같은 글(두 앱 공통 표 3)
   assert.equal(approvalStripText([{ ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 쓰기 시험' }]), 'Claude Code가 승인을 기다려요 · ‘파일 쓰기 시험’');
@@ -606,7 +606,7 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     assert.match(plan, />계속 계획</);
     const choice = sheet({ id: 5, scope: { kind: 'room', roomId: 7 }, ai: 'claude', kind: 'choice', canRespond: true, questions: [{ id: 'q1', header: '언어', question: '어떤 언어로 만들까요?', multi: false, options: [{ label: 'JS', description: '자바스크립트' }, { label: 'Py' }] }] });
     // 되묻기 제목은 두 앱 공통 표 "{주어} 묻고 있어요"(대화방의 작업 공간 요청이라 "작업 공간이")
-    assert.match(choice, /작업 공간이 묻고 있어요/);
+    assert.match(choice, /내 에이전트가 묻고 있어요/);
     assert.match(choice, /어떤 언어로 만들까요\?/);
     assert.match(choice, /자바스크립트/);
     // 말씨 기준(docs/glossary.md): '써 주세요' → '입력해 주세요'

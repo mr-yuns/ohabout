@@ -4974,8 +4974,10 @@ export function createRoomServer({
     for (const id of new Set([...spaceIds(spaceId), ...spaceOrgAdminIds(q.space.get(spaceId)), ...extra])) sendTo(id, { type: 'spaces.changed', spaceId });
   }
   // 접속 알림은 같은 공간을 하나라도 함께 쓰는 사람에게만 보냅니다. 전체 워크스페이스는 모두가 함께 쓰므로 가입한 사람 모두에게 갑니다.
+  // 본인의 기기에도 보내요: 앱은 붙을 때 /api/online 을 한 번 읽고 그 뒤로는 이 알림으로만 고쳐서, 자리를 비운 채 다시 붙은 뒤
+  // (잠자기에서 깨어 잠금을 풀기 전) 돌아오면 본인 화면에는 앱을 다시 켤 때까지 "접속 안 함"으로 남았어요(test/presence.test.js).
   const presenceAudience = (userId) => {
-    return [...sockets.keys()].filter((id) => id !== userId && q.sharedSpace.get(userId, id) && !q.userById.get(id)?.bot_room);
+    return [...sockets.keys()].filter((id) => (id === userId || q.sharedSpace.get(userId, id)) && !q.userById.get(id)?.bot_room);
   };
   // 사람의 접속 표시: 그 사람의 기기 가운데 하나라도 지금 쓰고 있으면 접속 중이에요.
   // 기기가 자리를 비웠다고 알리면(away: Mac 의 잠금·잠자기·한동안 입력 없음, 폰 앱이 뒤로 감) 그 기기는 세지 않아요.
@@ -7974,8 +7976,10 @@ export function createRoomServer({
       broadcastMessage(roomId, messageOut(messageId), 'message.updated');
       return { ok: true, state: b.state };
     })),
-    // [멈추기] { chain: 줄기 번호(meta.botChain.root), auto? }: 그 줄기의 대기·작업 중·걸어 둔 봇 호출을 끝내요. 대화 구성원 누구나(사람) 할 수 있어요.
-    //   auto 는 주인 Mac 이 같은 내용의 되풀이를 알아보고 스스로 멈춘 것: 그 줄기에 봇이 든 사람만 쓸 수 있고, 까닭(repeat)은 서버가 정해요.
+    // [멈추기] { chain: 줄기 번호(meta.botChain.root), auto? } 또는 { chains: [줄기 번호…] }: 그 줄기들의 대기·작업 중·걸어 둔 봇 호출을 끝내요. 대화 구성원 누구나(사람) 할 수 있어요.
+    //   chains 는 상태 줄의 [멈추기] 한 번으로 지금 이어지는 줄기를 모두 멈출 때(한 요청·안내 줄 하나). 옛 앱의 chain 하나도 그대로 받아요.
+    //   새 앱은 chain(첫 줄기)도 함께 보내서, chains 를 모르는 옛 서버에서도 적어도 첫 줄기는 멈춰요.
+    //   auto 는 주인 Mac 이 같은 내용의 되풀이를 알아보고 스스로 멈춘 것: chain 하나와만, 그 줄기에 봇이 든 사람만 쓸 수 있고, 까닭(repeat)은 서버가 정해요.
     //   멈춘 호출이 없으면 대화에 줄을 남기지 않아요. 너무 자주 누르면 잠시 막아요.
     R('POST', '/api/rooms/(\\d+)/bot-chain/stop', T((req, b, [id]) => {
       const user = auth(req);
@@ -7983,17 +7987,23 @@ export function createRoomServer({
       visibleRoom(roomId, user.id);
       const me = requireMember(roomId, user.id);
       hit(`chainstop:${user.id}`, 30, 'errors.too_fast_14');
-      const root = b?.chain;
-      if (!Number.isSafeInteger(root) || root <= 0) throw new HttpError(400, 'bad_chain', 'errors.bad_chain');
+      const okRoot = (x) => Number.isSafeInteger(x) && x > 0;
+      const many = b?.chains !== undefined;
+      // chains 와 함께 온 chain 은 옛 서버가 멈출 첫 줄기(새 앱이 함께 보냄): chains 안의 하나여야 해요.
+      if (many && (b?.auto !== undefined || !Array.isArray(b.chains) || !b.chains.length || b.chains.length > 20 || !b.chains.every(okRoot) || (b.chain !== undefined && !b.chains.includes(b.chain)))) throw new HttpError(400, 'bad_chain', 'errors.bad_chain');
+      const roots = many ? [...new Set(b.chains)] : [b?.chain];
+      if (!many && !okRoot(roots[0])) throw new HttpError(400, 'bad_chain', 'errors.bad_chain');
+      const root = roots[0];
       // auto: 이 줄기에서 내 봇이 불린 사람(되풀이를 알아본 봇 주인의 Mac)만
-      const inChain = b?.auto === true && q.recentBotCalls.all(roomId, 300).some((row) => {
+      const inChain = !many && b?.auto === true && q.recentBotCalls.all(roomId, 300).some((row) => {
         const meta = JSON.parse(row.meta || '{}');
         return (row.id === root || meta.botChain?.root === root) && (meta.aiMentions || []).includes(user.id);
       });
-      const stopped = stopBotChain(roomId, root);
+      let stopped = 0;
+      for (const x of roots) stopped += stopBotChain(roomId, x);
       if (stopped) {
         const text = inChain ? `같은 내용이 되풀이되어 ${user.name}님의 봇이 봇끼리 대화를 멈췄어요.` : `${user.name} 님이 봇끼리 대화를 멈췄어요.`; // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
-        const r = q.insertMessage.run(roomId, 'system', user.id, 0, me.role || '', null, null, text, 0, JSON.stringify({ event: 'bot_chain_stop', chain: root, ...(inChain ? { reason: 'repeat' } : {}) }), now(), null);
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, me.role || '', null, null, text, 0, JSON.stringify({ event: 'bot_chain_stop', chain: root, ...(roots.length > 1 ? { chains: roots } : {}), ...(inChain ? { reason: 'repeat' } : {}) }), now(), null);
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
       return { ok: true, stopped };
@@ -9037,8 +9047,6 @@ export function createRoomServer({
     ws.on('pong', () => { ws.isAlive = true; ws.seenAt = Date.now(); });
     if (!sockets.has(user.id)) sockets.set(user.id, new Set());
     sockets.get(user.id).add(ws);
-    // 접속했다는 것을 모두에게 알립니다(같은 사람이 앱을 여러 개 켜도, 쓰고 있는 기기가 처음 생길 때 한 번만).
-    syncPresence(user);
     // 메시지 하나를 처리하다 오류가 나도(DB 오류 등) 그 소켓은 계속 받습니다. 오류는 로그 한 줄로 남기고 그 메시지만 버립니다
     // (처리기 밖으로 던지면 처리하지 못한 오류가 되고, 그 소켓이 다음 메시지·pong 을 처리하지 못한 채 남을 수 있음).
     ws.on('message', (raw) => {
@@ -9177,6 +9185,9 @@ export function createRoomServer({
     };
     ws.on('close', ws.detach);
     ws.send(JSON.stringify({ type: 'hello', user: selfUser(user), blockedUserIds: q.blockIds.all(user.id).map((row) => row.userId) }));
+    // 접속했다는 것을 모두에게 알립니다(같은 사람이 앱을 여러 개 켜도, 쓰고 있는 기기가 처음 생길 때 한 번만).
+    // hello 다음에 알려요: 본인의 기기도 이 알림을 받는데, 앱은 hello 전에 온 것은 버려요. 같은 차례 안이라 hello 뒤에 읽는 /api/online 에도 이미 반영돼요.
+    syncPresence(user);
     // 원격 내 AI: 폰에는 붙을 때 한 번 내 Mac 목록을, Mac 이 붙으면 그 사용자의 폰들에 바뀐 목록을 알립니다.
     if (ws.mobile) sendMacStatus(user.id, ws);
     else sendMacStatus(user.id);

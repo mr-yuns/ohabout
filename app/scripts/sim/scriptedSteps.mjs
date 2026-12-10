@@ -179,7 +179,7 @@ async function step1(ctx, c) {
   for (const who of [A, B]) await connect(ctx, who);
   await makeChannel(ctx, { title, guide, withPerson: true });
   await ctx.openChannel(B, title);
-  await ctx.click(B, starts(t('chat.room.myBot')), { why: 'open B bot settings' });
+  await ctx.click(B, starts(t('chat.room.botChip', { name: '' })), { why: 'open B bot settings' });
   await chooseFolder(ctx, B);
   await ctx.key(B, 'Escape');
   // With two bots the header chip "my bot · platform" is gone, so the count is the evidence; the platform is the one both people connected.
@@ -187,7 +187,7 @@ async function step1(ctx, c) {
   const seenA = around(ctx.text(A), /구성원/, 120);
   if (members) c.pass('two members and two bots on A', seenA);
   else c.fail('two members and two bots on A', seenA, 'the header never showed two members and two bots');
-  const chip = (who) => findControl(ctx.bridge.latest(who), starts(t('chat.room.myBot')))?.name ?? '';
+  const chip = (who) => findControl(ctx.bridge.latest(who), starts(t('chat.room.botChip', { name: '' })))?.name ?? '';
   const chips = `A: ${chip(A) || '-'} | B: ${chip(B) || '-'}`;
   if (members && [chip(A), chip(B)].every((x) => !x || x.includes(ctx.platformLabel.split(' ')[0]))) c.pass(`both people connected ${ctx.platformLabel} and have a bot`, chips);
   else c.fail(`both people connected ${ctx.platformLabel} and have a bot`, chips, 'a person has a bot of another platform or none');

@@ -32,7 +32,7 @@ test('방 줄 표시: 확인 대기 > 나를 부름 > AI 작업 중 > 쓰던 글
   // 툴팁은 한 문장
   const [w] = roomMarks({ ai: { state: 'wait', why: 'review' } });
   // 말씨 기준(docs/glossary.md): 글을 짓는 '쓰다' → '작성'
-  assert.equal(w.title, '봇이 작성한 답을 확인해 주세요.');
+  assert.equal(w.title, '에이전트가 작성한 답을 확인해 주세요.');
   const [m] = roomMarks({ mentions: 3 });
   assert.equal(m.n, 3);
   assert.equal(m.title, '나를 멘션한 메시지가 3개 있어요.');

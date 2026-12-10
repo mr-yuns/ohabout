@@ -138,7 +138,7 @@ export default {
   subject: {
     serviceBot: 'The service bot',
     bot: 'Your bot',
-    workArea: 'Your work area',
+    workArea: 'Your agent',
     agent: '{name}',
     agentFallback: 'The agent',
   },
@@ -184,9 +184,9 @@ export default {
   },
   rooms: {
     wait: {
-      approval: 'The work area is waiting for approval.',
-      choice: 'The work area is asking you something.',
-      review: 'Check the reply your bot wrote.',
+      approval: 'Your agent is waiting for approval.',
+      choice: 'Your agent is asking you something.',
+      review: 'Check the reply your agent wrote.',
       flow: "Check the work area's suggestion or result.",
       incoming: 'A to-do arrived. Press Start to begin.',
     },
@@ -303,7 +303,7 @@ export default {
     basis: 'Basis:',
     myFiles: 'Files I attached',
     refs: 'Messages referred to',
-    askedWhy: 'Why the work area read more: {list}',
+    askedWhy: 'Why the agent read more: {list}',
     goMessage: 'Go to that message',
     examined: 'Files examined:',
     memo: 'Memo only I can see',

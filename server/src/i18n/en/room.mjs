@@ -87,6 +87,7 @@ export default {
     on: 'On',
     failedChange: "Couldn't change it. Please try again.",
     followDefault: 'Follow default ({fallback})',
+    followPlatform: 'Follow default ({name})',
     turnOn: 'On',
     turnOff: 'Off',
     botRest: 'Bot resting',

@@ -81,6 +81,7 @@ export default {
     on: '켜짐',
     failedChange: '바꾸지 못했어요. 다시 시도해 주세요.',
     followDefault: '기본값 따르기({fallback})',
+    followPlatform: '기본 따르기({name})',
     turnOn: '켜기',
     turnOff: '끄기',
     botRest: '봇 쉬기',

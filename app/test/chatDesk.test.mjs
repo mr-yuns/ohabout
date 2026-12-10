@@ -290,9 +290,9 @@ test('막대와 옆 칸: 막대는 위 막대 아래에서 시작하는 떠 있�
   const home = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
   assert.match(styles, /\.rail \{ position: relative; isolation: isolate; width: var\(--rail-col\); flex: none; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 9px 8px 14px 16px; \}/);
   assert.doesNotMatch(styles.match(/\.rail \{[^}]*\}/)[0], /border-right/);
-  // 막대·목록 바탕은 불투명(밝게 #ebe4d9, 어둡게 #24201c), 그 사이 선은 글자색 10%. 값은 theme/tokens.css 에만 있음
+  // 막대·목록 바탕은 불투명(밝게 #eef0f3, 어둡게 #24201c), 그 사이 선은 글자색 9~10%. 값은 theme/tokens.css 에만 있음
   const tokens = readFileSync(new URL('../src/theme/tokens.css', import.meta.url), 'utf8');
-  assert.match(tokens, /--side-bg: #ebe4d9;\n\s+--side-line: rgba\(31,27,22,\.1\);/);
+  assert.match(tokens, /--side-bg: #eef0f3;\n\s+--side-line: rgba\(16,22,34,\.09\);/);
   assert.match(tokens, /--side-bg: #24201c;\n\s+--side-line: rgba\(239,233,222,\.1\);/);
   assert.match(tokens, /--bg: #1c1916;/);
   assert.doesNotMatch(styles + home, /sidebar-glass/);

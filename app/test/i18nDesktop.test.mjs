@@ -96,14 +96,14 @@ test('대화상자: 한국어는 옛 글 그대로', () => {
     assert.deepEqual(dlg.leftoverQuitText({ files: 2, dialogs: 1 }, 'quit'), { message: '앱을 끄면 아래 내용이 사라져요. 앱을 끌까요?', detail: '• 보내지 않은 첨부 2개\n• 쓰다 만 대화상자 글', buttons: ['종료', '취소'] });
     assert.deepEqual(dlg.closeWindowText({ terminals: 1 }), { message: '창을 닫으면 아래 내용이 사라져요. 창을 닫을까요?', detail: '• 실행 중인 터미널 1개', buttons: ['창 닫기', '취소'] });
     const busy = dlg.busyQuitText([{ roomId: 3, title: '배포', running: '조사 중', edits: 2, queued: 1 }], 'update');
-    assert.equal(busy.message, '봇·작업 공간이 1곳에서 일하는 중이에요. 업데이트할까요?');
+    assert.equal(busy.message, '봇·에이전트가 1곳에서 일하는 중이에요. 업데이트할까요?');
     assert.equal(busy.detail, '• 배포: 조사 중 · 고친 파일 2개 · 대기 중인 요청 1개\n\n끝나면 업데이트: 하던 일이 끝나면 업데이트해요.\n멈추고 업데이트: 지금 멈추고 대기 중인 요청은 보내지 않아요.');
     assert.deepEqual(busy.buttons, ['끝나면 업데이트', '멈추고 업데이트', '취소']);
     assert.equal(busy.waiting, '하던 일이 끝나면 업데이트해요.');
     const job = dlg.busyQuitText([{ title: '', running: '', manage: { action: 'archive', done: 1234, total: 5000 } }], 'quit');
     assert.equal(job.message, '작업을 보관하는 중이에요. 앱을 끌까요?');
     assert.ok(job.detail.startsWith('• 작업 보관: 1,234/5,000개'));
-    assert.deepEqual(dlg.quitAskText([], {}), { message: '봇·작업 공간이 일하는 중이에요. 그래도 끝낼까요?', detail: '\n끝내면 하던 일은 멈추고 기록에 남겨요.', buttons: ['끝내기', '취소'] });
+    assert.deepEqual(dlg.quitAskText([], {}), { message: '봇·에이전트가 일하는 중이에요. 그래도 끝낼까요?', detail: '\n끝내면 하던 일은 멈추고 기록에 남겨요.', buttons: ['끝내기', '취소'] });
     assert.equal(dlg.saveErrorText({ code: 'ENOSPC' }), '디스크 공간이 부족해 파일을 저장하지 못했어요. 공간을 비운 뒤 다시 시도해 주세요.');
     const close = dlg.workspaceCloseText({ mode: 'worktree', dirty: 7, files: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ahead: 2, branch: 'feat/x' });
     assert.equal(close.message, '작업 공간을 닫을까요?\n• 지워져요: 작업 폴더, 작업 기억(WORK.md), 작업 공간 일지와 이어 가던 작업 정보\n• 커밋하지 않은 변경 7개도 지워져요: a, b, c, d, e 외\n• 남아요: 원래 저장소, 커밋 2개가 있는 브랜치(feat/x), 패널의 지난 기록\n지운 것은 되돌릴 수 없어요.');
@@ -250,10 +250,10 @@ test('그 밖의 알림 글: 한국어는 옛 글, 영어에는 한글이 없어
     ['desktop.notify.remindOne', {}, '다시 알림'], ['desktop.notify.remindOneFallback', {}, '알림을 건 메시지를 확인해 주세요.'],
     ['desktop.notify.isolationTitle', {}, '봇 플랫폼 로그인을 확인해 주세요'],
     ['desktop.notify.aiDoneSolo', {}, '답했어요'], ['desktop.notify.aiDoneSoloBodyNamed', { name: '정리' }, '‘정리’ 작업에 답이 왔어요.'], ['desktop.notify.aiDoneSoloBody', {}, '에이전트 작업에 답이 왔어요.'],
-    ['desktop.notify.aiDoneArea', {}, '작업 공간이 답했어요'], ['desktop.notify.aiDoneAreaBody', { where: '‘배포’ 채널에서', title: '배포', kind: 'channel' }, '‘배포’ 채널에서 작업 공간이 답했어요.'],
+    ['desktop.notify.aiDoneArea', {}, '내 에이전트가 답했어요'], ['desktop.notify.aiDoneAreaBody', { where: '‘배포’ 채널에서', title: '배포', kind: 'channel' }, '‘배포’ 채널에서 내 에이전트가 답했어요.'],
     ['desktop.notify.aiDoneAreaBodyPlain', {}, '작업 공간 창에서 확인해 주세요.'], ['desktop.notify.draftTitle', {}, '작업 공간 초안을 확인해 주세요'],
-    ['desktop.notify.flowBrief', {}, '작업 공간이 이해한 내용을 확인해 주세요'], ['desktop.notify.flowPlan', {}, '작업 공간이 할 일을 제안했어요'],
-    ['desktop.notify.flowBlocked', {}, '작업 공간이 물어볼 것을 확인해 주세요'], ['desktop.notify.flowAsk', {}, '작업 공간이 내 답을 기다려요'], ['desktop.notify.flowDone', {}, '작업 공간이 끝낸 일을 확인해 주세요'],
+    ['desktop.notify.flowBrief', {}, '내 에이전트가 이해한 내용을 확인해 주세요'], ['desktop.notify.flowPlan', {}, '내 에이전트가 할 일을 제안했어요'],
+    ['desktop.notify.flowBlocked', {}, '내 에이전트가 물어볼 것을 확인해 주세요'], ['desktop.notify.flowAsk', {}, '내 에이전트가 내 답을 기다려요'], ['desktop.notify.flowDone', {}, '내 에이전트가 끝낸 일을 확인해 주세요'],
     ['desktop.notify.flowIncoming', {}, FLOW_START_TEXT.incomingTitle], ['desktop.notify.flowWhyNew', {}, FLOW_START_TEXT.why.new], ['desktop.notify.flowWhyAnswers', {}, FLOW_START_TEXT.why.answers], ['desktop.notify.flowWhyResume', {}, FLOW_START_TEXT.why.resume],
     ['desktop.notify.flowIncomingBody', { title: '로그인', why: FLOW_START_TEXT.why.new }, `「로그인」 ${FLOW_START_TEXT.why.new}`],
     ['desktop.notify.flowRemindTitle', {}, '확인할 것이 기다리고 있어요'], ['desktop.notify.flowRemindBody', { room: '배포' }, '‘배포’ 채널에서 확인할 것이 기다리고 있어요.'],
@@ -261,13 +261,13 @@ test('그 밖의 알림 글: 한국어는 옛 글, 영어에는 한글이 없어
     ['desktop.notify.terminalWait.permission', {}, '승인을 기다려요'], ['desktop.notify.terminalWait.question', {}, '내 답을 기다려요'], ['desktop.notify.terminalWait.auth', {}, '로그인이 필요해요'], ['desktop.notify.terminalWait.turn', {}, '내 차례예요'],
     ['desktop.notify.terminalDone', {}, '일을 마쳤어요'], ['desktop.notify.terminalStopped', {}, '멈췄어요'], ['desktop.notify.terminalBody', { where: '앱' }, '‘앱’ 터미널'], ['desktop.notify.terminal', {}, '터미널'],
     ['desktop.notify.withWho', { who: 'Cursor', what: '답했어요' }, 'Cursor · 답했어요'], ['desktop.notify.agent', {}, '에이전트'],
-    ['desktop.notify.approvalWait', {}, '확인을 기다려요'], ['desktop.notify.approvalWaitArea', {}, '작업 공간이 확인을 기다리고 있어요'], ['desktop.notify.askWait', {}, '내 답을 기다려요'], ['desktop.notify.askWaitArea', {}, '작업 공간이 물어보고 있어요'],
-    ['desktop.notify.formWaitArea', {}, '작업 공간이 입력을 기다리고 있어요'], ['desktop.notify.formTool', { server: 'Slack' }, 'Slack 입력 요청'],
+    ['desktop.notify.approvalWait', {}, '확인을 기다려요'], ['desktop.notify.approvalWaitArea', {}, '내 에이전트가 확인을 기다리고 있어요'], ['desktop.notify.askWait', {}, '내 답을 기다려요'], ['desktop.notify.askWaitArea', {}, '내 에이전트가 물어보고 있어요'],
+    ['desktop.notify.formWaitArea', {}, '내 에이전트가 입력을 기다리고 있어요'], ['desktop.notify.formTool', { server: 'Slack' }, 'Slack 입력 요청'],
     ['desktop.notify.botReadTitle', { caller: '가온' }, '가온님의 봇 요청 · 파일 읽기'], ['desktop.notify.botRunTitle', { caller: '가온' }, '가온님이 봇을 불렀어요'], ['desktop.notify.svcAskTitle', { bot: 'CI' }, 'CI · 서비스 봇이 확인을 기다려요'],
     ['desktop.notify.memberFallback', {}, '구성원'], ['desktop.notify.svcFallback', {}, '서비스 봇'],
     ['desktop.notify.testTitle', {}, '시험 알림'], ['desktop.notify.testBody', {}, '알림이 이렇게 보여요.'], ['desktop.notify.setupBody', {}, '이렇게 알려 드릴게요.'],
     ['desktop.dialog.startFailTitle', {}, 'ohabout을 시작하지 못했어요'], ['desktop.dialog.startFailHint', {}, '디스크 공간과 폴더 권한을 확인해 주세요.'],
-    ['desktop.dialog.confirm.importOld', {}, '예전 자료를 가져오고 앱을 다시 열까요?'], ['desktop.dialog.confirm.switchAsk', {}, '작업 공간이 일하는 중이에요. 계정을 바꾸면 멈춰요. 바꿀까요?'],
+    ['desktop.dialog.confirm.importOld', {}, '예전 자료를 가져오고 앱을 다시 열까요?'], ['desktop.dialog.confirm.switchAsk', {}, '내 에이전트가 일하는 중이에요. 계정을 바꾸면 멈춰요. 바꿀까요?'],
     ['desktop.dialog.confirm.logoutPurge', {}, '로그아웃해도 이 Mac에 남는 메시지와 작업 공간 기록을 삭제할까요? 작업 공간 기록은 되살릴 수 없어요.'],
     ['desktop.dialog.confirm.extraFolders', { names: '‘a’' }, '추가 폴더를 연결할까요?\n‘a’\n내용이 답으로 공유될 수 있어요.'],
     ['desktop.dialog.confirm.reviewOff', { where: '이 채널에서', kind: 'channel' }, '이 채널에서 작업 공간의 답을 확인 없이 바로 공유하게 바꿀까요?'],

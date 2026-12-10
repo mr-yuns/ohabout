@@ -11,9 +11,10 @@ export const awayOf = ({ suspended = false, locked = false, switched = false, id
  * powerMonitor 의 사건과 입력 없음을 살펴 바뀔 때마다 setAway(away) 를 불러요.
  * trigger(name, idle): 사건 이름('suspend'·'resume'·'lock-screen'·'unlock-screen'·'user-did-resign-active'·'user-did-become-active'·'shutdown')으로 같은 처리를 해요(개발 실행의 확인용).
  */
-export function watchPresence({ powerMonitor, setAway, idleSec = IDLE_AWAY_SEC, pollMs = IDLE_POLL_MS }) {
+export function watchPresence({ powerMonitor, setAway, idleSec = IDLE_AWAY_SEC, pollMs = IDLE_POLL_MS, now = Date.now }) {
   // locked: 화면 잠금, switched: 빠른 사용자 전환으로 다른 사용자가 쓰는 중(둘은 따로 풀려요)
   const st = { suspended: false, locked: false, switched: false, idle: 'active' };
+  let suspendedAt = 0; // 잠자기·끄기 사건을 받은 때(ms). 그 뒤에 실제 입력이 있었는지 견줘요.
   let last = null;
   let forcedIdle = ''; // 개발 실행의 확인용으로 정한 입력 없음 상태(trigger('idle', …)). 비어 있으면 실제 값을 읽어요.
   const apply = () => {
@@ -22,17 +23,31 @@ export function watchPresence({ powerMonitor, setAway, idleSec = IDLE_AWAY_SEC, 
     last = away;
     setAway(away);
   };
+  // 잠자기 사건 뒤에 실제 입력이 있었는지: 마지막 입력에서 지난 시간(getSystemIdleTime, 초)이 잠자기부터 지난 시간보다 짧으면 그 뒤에 입력이 있었어요.
+  // 'active' 는 5분 안에 입력이 있었다는 뜻이라, 잠자기 바로 뒤의 읽기나 잠깐 깨어난 동안(dark wake)에도 'active' 로 답할 수 있어서 그것만으로는 풀지 않아요.
+  // 읽을 수 없으면 풀지 않아요(깨어남 사건이 풀어요). 개발 실행의 흉내('active')는 방금 입력한 것으로 봐요.
+  const inputSinceSuspend = () => {
+    if (forcedIdle === 'active') return true;
+    let sec;
+    try { sec = powerMonitor.getSystemIdleTime?.(); } catch { return false; }
+    return Number.isFinite(sec) && sec < (now() - suspendedAt) / 1000;
+  };
   const readIdle = () => {
     try { st.idle = forcedIdle || powerMonitor.getSystemIdleState(idleSec); } catch { st.idle = 'unknown'; }
-    // 시스템이 '쓰는 중(active)'이라고 답하면 화면 잠금 표시도 풀어요(풀림 사건을 놓쳐 자리 비움으로 남지 않게).
+    // 시스템이 '쓰는 중(active)'이라고 답하면 화면 잠금 표시를 풀고, 잠자기 뒤에 실제 입력이 있었으면 잠자기 표시도 풀어요
+    // (풀림·깨어남 사건을 놓쳐 앱을 다시 켤 때까지 자리 비움으로 남지 않게).
     // 화면이 잠겨 있으면 macOS 는 'locked' 로 답해서, 잠긴 동안에는 풀리지 않아요.
     // 사용자 전환(switched)은 풀지 않아요: 다른 사용자가 쓰는 동안 이 사용자의 입력 없음 상태는 'active' 로 답할 수 있어서, 돌아온 사건(user-did-become-active)에만 풀어요.
-    if (st.idle === 'active') st.locked = false;
+    if (st.idle === 'active') {
+      st.locked = false;
+      if (st.suspended && inputSinceSuspend()) st.suspended = false;
+    }
     apply();
   };
+  const suspend = () => { st.suspended = true; suspendedAt = now(); apply(); };
   const on = {
-    suspend: () => { st.suspended = true; apply(); },
-    shutdown: () => { st.suspended = true; apply(); },
+    suspend,
+    shutdown: suspend,
     resume: () => { st.suspended = false; readIdle(); },
     'lock-screen': () => { st.locked = true; apply(); },
     'unlock-screen': () => { st.locked = false; readIdle(); },

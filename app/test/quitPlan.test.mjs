@@ -23,7 +23,7 @@ test('⌘Q 판단: 일이 없으면 바로 끄고, 내 AI 가 일하는 중이�
 
 test('⌘Q 확인 창 글: 한 문장 질문과 끝내기·취소, 일하는 곳과 함께 사라지는 것을 보임', () => {
   const t = quitAskText([room({ edits: 2, queued: 1 }), room({ roomId: 2, title: '결제', running: '', tasks: 1 })], { files: 1, terminals: 2 });
-  assert.equal(t.message, '봇·작업 공간이 일하는 중이에요. 그래도 끝낼까요?');
+  assert.equal(t.message, '봇·에이전트가 일하는 중이에요. 그래도 끝낼까요?');
   assert.deepEqual(t.buttons, ['끝내기', '취소']);
   assert.match(t.detail, /• 주문 취소 개선: 내 요청을 처리하고 있어요 · 고친 파일 2개 · 대기 중인 요청 1개/);
   assert.match(t.detail, /• 결제: 백그라운드 실행 1개/);

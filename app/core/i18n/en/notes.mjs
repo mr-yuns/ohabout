@@ -182,10 +182,10 @@ const here = (dm) => ({ dm: 'this direct message', channel: 'this channel' }[roo
 
 export default {
   question: {
-    limit: 'Too many questions, so {name}\'s bot is pausing research on {asker}\'s questions for now.',
+    limit: 'Too many questions, so {name}\'s agent is pausing research on {asker}\'s questions for now.',
     stopped: 'Research stopped. {name} will answer directly or research it again.',
     failed: 'Couldn\'t research the question. {name} will answer directly or research it again.',
-    changed: 'The question was edited, so {name}\'s bot didn\'t post this research. The edited question can be researched again.',
+    changed: 'The question was edited, so {name}\'s agent didn\'t post this research. The edited question can be researched again.',
     redraft: 'Asked to research the answer again.',
   },
   bot: {
@@ -239,7 +239,7 @@ export default {
       shownLatest: 'Showing the latest public version in the channel.',
       notPosted: 'Not posted yet. Check it and approve again.',
       answerChangedCompare: 'The answer you got changed. Compare the latest answer with the result.',
-      autoJoined: "It's my turn, so my work area joins this channel's flow. To-dos, results and moving stages on need my approval. To stop, turn off auto progress in Progress stages.",
+      autoJoined: "It's my turn, so my agent joins this channel's flow. To-dos, results and moving stages on need my approval. To stop, turn off auto progress in Progress stages.",
       questionGone: (p) => `The question "${p.title}" was waiting on can't be seen. Check it, then start again.`,
       questionUnanswered: (p) => `The to-do "${p.title}" got no answer to the question it was waiting on. Ask directly.`,
       advanceFailed: (p) => `Couldn't move to the next stage. ${p.error}`,
@@ -287,7 +287,7 @@ export default {
       waitingMessages: 'Waiting for messages. They\'ll appear when another member comes online or approves.',
       unchecked: 'Unchecked material or questions remain. Check them, then ask for suggestions again.',
       guideChanged: 'Bot instructions, reference links or owners changed, so this suggestion was closed.',
-      unverified: 'The work area\'s suggested to-dos couldn\'t be found in the source, so they were all removed.',
+      unverified: 'The agent\'s suggested to-dos couldn\'t be found in the source, so they were all removed.',
       onlySplitReturn: 'You can only send back to-dos split to you.',
       approveSplit: 'Approve the split request first.',
       pickSplit: 'Select who to split with again.',
@@ -348,7 +348,7 @@ export default {
       blockedAsk: (p) => `The to-do "${p.title}" is blocked, so I'll ask ${[].concat(p.names ?? []).join(', ')}.`,
       done: (p) => `Finished the to-do "${p.title}".`,
       answerKept: (p) => `The answer for "${p.title}" is saved. Tap [Start] to continue.`,
-      busyHere: 'The workspace is busy with something else in this channel.',
+      busyHere: 'Your agent is busy with something else in this channel.',
       askPostFailedTo: (p) => `Couldn't post the question to ${p.name}. ${p.error}`,
       // Heading for run evidence added to the end of the handoff (the next owner and their AI see it)
       proofHead: 'Run evidence:',
@@ -502,8 +502,8 @@ export default {
       noWorkspace: (p) => `There's no work area in ${here(p.room)}. Select [Open work area] in the work area panel.`,
       agentBusy: 'This task is being worked on in Agents. Try again when it finishes.',
       isolationFailed: (p) => `${p.owner ? 'My bot' : `The bot ${p.caller || 'a member'} called`} couldn't start a safe run. Check Settings › Bot › Safe run status.`,
-      limitSkipped: (p, h) => `${p.asker ? `${p.asker} sent` : 'My bot got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so this question wasn't researched. Select 'Research again' if needed.`,
-      limitPaused: (p, h) => `${p.asker ? `${p.asker} sent` : 'My bot got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so research is paused for now. You can change the limit in Settings › Work area.`,
+      limitSkipped: (p, h) => `${p.asker ? `${p.asker} sent` : 'My agent got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so this question wasn't researched. Select 'Research again' if needed.`,
+      limitPaused: (p, h) => `${p.asker ? `${p.asker} sent` : 'My agent got'} more than ${h.plural(p.n, { one: '# question', other: '# questions' })} in an hour, so research is paused for now. You can change the limit in Settings › Work area.`,
       bgEdited: (p, h) => `A background run changed ${h.plural(p.n, { one: '# file', other: '# files' })}.`,
       unknownPlatform: 'Unknown platform.',
       pickFolder: 'Choose a work area folder first.',
@@ -604,7 +604,7 @@ export default {
         timeout: 'Stopped after taking more than 20 minutes.',
         fails: 'Couldn\'t finish it twice in a row.',
         questionGone: 'The question it was waiting for is gone.',
-        askFailed: 'The bot of the person asked couldn\'t research the question.',
+        askFailed: 'The agent of the person asked couldn\'t research the question.',
         hourLimit: 'Stopped after going over the hourly limit.',
         changed: 'Someone else changed this to-do. Check the latest state.',
         researchLimit: 'Stopped at the research limit. Partial results are in the work area.',
@@ -625,7 +625,7 @@ export default {
         pending: 'There is already a suggestion to review. Approve or decline it first.',
         other: "To-do suggestions can't be requested right now.",
       },
-      notReadyPlan: (p) => `${whyText(p)} The work area can't work. Check it in the work area.`,
+      notReadyPlan: (p) => `${whyText(p)} Your agent can't work. Check it in the work area.`,
       // Notes from checking suggested to-dos against the source, and why questions weren't posted (flow.mjs). Questions and lines are cut to one line
       ungrounded: (p) => `Left out "${p.title}" because its basis couldn't be found in the documents.`,
       docSwap: (p) => `Left out "${p.title}" because it turned the result the source asked for into writing a document.`,

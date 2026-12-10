@@ -337,17 +337,26 @@ export function runAiOptions(ai, opts, models) {
   return cleanAiOptions(ai, opts);
 }
 
+/**
+ * 모델 칸의 값을 조각으로: model 모델 이름(고르지 않았으면 "기본 모델") · effort 고른 추론 강도 이름(기본값이면 '') ·
+ * extras 그 밖의 값(빠르게·생각 없이·요약·답 길이). 입력칸의 칩은 한 줄 요약(optionsSummary)으로, 내 봇 선택 창은 줄마다(모델·추론 강도) 나눠 보여요.
+ */
+export function optionsParts(ai, opts, models) {
+  const m = opts.model ? modelInfo(models, opts.model) : null;
+  const model = opts.model ? m?.name || opts.model : t('main.aiOptions.defaultModel');
+  if (isAcpPlatform(ai)) return { model, effort: '', extras: [] };
+  const extras = [];
+  if (opts.speed) extras.push(ai === 'claude' || opts.speed === 'priority' ? t('main.aiOptions.fast') : opts.speed);
+  if (ai === 'claude' && opts.thinking === 'off') extras.push(t('main.aiOptions.noThinking'));
+  if (ai === 'codex' && opts.summary) extras.push(t('main.aiOptions.summaryPart', { summary: CODEX_SUMMARY[opts.summary] }));
+  if (ai === 'codex' && opts.verbosity) extras.push(t('main.aiOptions.lengthPart', { length: CODEX_VERBOSITY[opts.verbosity] }));
+  return { model, effort: opts.effort ? EFFORT_LABEL[opts.effort] || opts.effort : '', extras };
+}
+
 /** 모델 줄에 보일 짧은 요약. 예: "Opus 5.5 · 강도 높음 · 빠르게". 승인 방식은 옆의 따로 된 단추에 보입니다. */
 export function optionsSummary(ai, opts, models) {
-  const m = opts.model ? modelInfo(models, opts.model) : null;
-  if (isAcpPlatform(ai)) return opts.model ? m?.name || opts.model : t('main.aiOptions.defaultModel');
-  const parts = [opts.model ? m?.name || opts.model : t('main.aiOptions.defaultModel')];
-  if (opts.effort) parts.push(t('main.aiOptions.effortPart', { effort: EFFORT_LABEL[opts.effort] || opts.effort }));
-  if (opts.speed) parts.push(ai === 'claude' || opts.speed === 'priority' ? t('main.aiOptions.fast') : opts.speed);
-  if (ai === 'claude' && opts.thinking === 'off') parts.push(t('main.aiOptions.noThinking'));
-  if (ai === 'codex' && opts.summary) parts.push(t('main.aiOptions.summaryPart', { summary: CODEX_SUMMARY[opts.summary] }));
-  if (ai === 'codex' && opts.verbosity) parts.push(t('main.aiOptions.lengthPart', { length: CODEX_VERBOSITY[opts.verbosity] }));
-  return parts.join(' · ');
+  const p = optionsParts(ai, opts, models);
+  return [p.model, ...(p.effort ? [t('main.aiOptions.effortPart', { effort: p.effort })] : []), ...p.extras].join(' · ');
 }
 
 /**

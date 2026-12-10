@@ -7,8 +7,11 @@
 .ws-chip-branch .ws-chip-text { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
 .ws-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* 작업 공간 플랫폼 칩(4단계): 같은 칩 모양의 단추. 테두리·글꼴만 칩에 맞추고 뒤에 작은 ▾ 하나 */
-button.ws-chip { border: 0; margin: 0; font-family: inherit; cursor: pointer; }
-button.ws-chip:hover, button.ws-chip[aria-expanded="true"] { color: var(--text); }
+button.ws-chip { border: 0; margin: 0; font-family: inherit; cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast); }
+button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { color: var(--ink); background: color-mix(in srgb, var(--chip), var(--ink) 7%); }
+/* 플랫폼 칩의 앞머리 아이콘(13px, 고르기 줄·내 봇 칩과 같은 것): 아이콘 쪽 여백을 조금 줄여 글자 칩과 같은 무게로 */
+.ws-chip-platform { padding-left: 5px; gap: 5px; }
+.ws-chip-platform .agent-icon img { border-radius: 2px; }
 .ws-note { flex-basis: 100%; margin: 4px 0 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
 .ws-note.warn { color: var(--danger); }
 /* 남의 글이 든 세션 알림(3a-2): 막지 않고 한 번 보이는 줄 */
@@ -51,3 +54,5 @@ button.ws-chip:hover, button.ws-chip[aria-expanded="true"] { color: var(--text);
 /* 작업 공간 패널 머리의 봇 플랫폼 단추("봇 · 이름", 4단계 검토 K8): 좁은 패널에서는 이름을 말줄임표로 줄여요 */
 .ai-switch { min-width: 0; }
 .ai-switch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 작업 공간 ⋯ 메뉴(WorkspacePanel.jsx): 설정 줄의 이름이 길면(영어 "Check before sharing to the channel" 등) 말줄임 대신 두 줄로 */
+.ws-more-menu .menu-item .mi-label { white-space: normal; overflow: visible; line-height: 1.35; padding-block: 5px; }

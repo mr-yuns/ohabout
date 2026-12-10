@@ -28,7 +28,7 @@
   --bar-bg-grouped: color-mix(in srgb, var(--grouped) 84%, transparent);
   --material: saturate(180%) blur(20px);
   --press: color-mix(in srgb, var(--ink) 7%, transparent);
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235e554a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); /* 고르기 칸 꺾쇠(--sub 색) */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%234f545c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); /* 고르기 칸 꺾쇠(--sub 색) */
 
   --top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
@@ -48,12 +48,12 @@
 /* color-mix() 를 못 읽는 iOS 16.0·16.1 용 고정색(위 값과 같음, 기본 파랑·공용 토큰 기준) */
 @supports not (color: color-mix(in srgb, red, red)) {
   :root {
-    --fill: #efe9df;
-    --sep: rgba(31,27,22,0.15);
-    --bar-bg: rgba(253,251,247,0.92);
-    --bar-bg-grouped: rgba(239,233,224,0.84);
-    --press: rgba(31,27,22,0.07);
-    --field: #efe9df;
+    --fill: #f1f3f5;
+    --sep: rgba(28,30,34,0.15);
+    --bar-bg: rgba(255,255,255,0.92);
+    --bar-bg-grouped: rgba(236,239,243,0.84);
+    --press: rgba(28,30,34,0.07);
+    --field: #f1f3f5;
   }
   :root[data-theme="dark"] {
     --fill: #2a2520;
@@ -730,6 +730,12 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 .ai-files { display: flex; flex-wrap: wrap; gap: .3rem; }
 .ai-file { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .5rem; border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-sm); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; align-self: center; }
+/* 플랫폼 아이콘(@app/components/AgentIcon.jsx) 공용 모양: Mac styles.css .agent-icon·.agent-letter 와 같아요(설정·채널 정보 시트의 줄 앞머리, 칩, 구성원 봇 줄) */
+.agent-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--ink); }
+.agent-icon img { display: block; border-radius: 3px; }
+.agent-icon.muted { opacity: .55; filter: grayscale(.4); }
+.agent-letter { display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--chip); color: var(--ink-2); font-weight: 600; line-height: 1; }
+.ws-switch-line span > .agent-icon { vertical-align: -2px; margin-right: 5px; }
 .ai-mark .agent-icon { display: inline-flex; color: var(--ink); }
 .ai-mark .agent-icon img { display: block; border-radius: 4px; }
 .ai-card { min-width: 0; font-size: var(--fs-base); line-height: 1.5; }
@@ -1339,6 +1345,7 @@ html.kb-fit .composer { padding-bottom: 7px; }
 .ws-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--line); min-width: 0; }
 .ws-chip { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; max-width: 100%; height: 22px; padding: 0 var(--sp-2); border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-sm); font-weight: 500; }
 .ws-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ws-chip-platform .agent-icon img { border-radius: 2px; }
 .ws-chip-folder, .ws-chip-branch { max-width: 60%; flex: 0 1 auto; }
 .ws-chip-branch .ws-chip-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* 작업 공간 플랫폼 칩(4단계): 같은 칩 모양의 단추(테두리·글꼴만 칩에 맞춤, 뒤에 작은 ▾) */

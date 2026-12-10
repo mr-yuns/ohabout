@@ -28,7 +28,9 @@ test('bot menu shows platform, follow default and the model meter only', async (
   // 역할·폴더·스위치는 봇 창에 없어요
   for (const gone of [/ChipChoice/, /saveRole/, /setExtraFolders/, /setRoomAutoAnswer/, /setRoomReview/, /<Toggle/, /folders\.pick/, /ai\.setup\.myRole/, /ai\.setup\.auto/, /ai\.setup\.review/]) assert.doesNotMatch(menu, gone, String(gone));
   // 모델·추론 강도는 봇 전용 칸(Task 1 의 botOptions)에 저장하고, 승인 방식 칩은 두지 않아요(봇은 늘 안전 실행)
-  assert.match(menu, /<AiMeter ai=\{ai\} scope=\{\{ roomId: room\.id, use: 'bot' \}\} inline modelOnly /);
+  // 칩이 아니라 메뉴 줄 모양(rows): 메뉴 안에서 칩의 % 최대 폭이 줄어든 부모 폭에 걸려 "기…"로 잘리던 것을 고쳤어요
+  assert.match(menu, /<AiMeter ai=\{ai\} scope=\{\{ roomId: room\.id, use: 'bot' \}\} rows modelOnly /);
+  assert.doesNotMatch(menu, /ai-setup-meter|inline modelOnly/);
   assert.match(menu, /<AiRows /);
   assert.match(menu, /t\('bots\.core\.followDefault'\)/);
   // 모델 고르기 메뉴·확인 창이 위에 떠 있는 동안에는 바깥 누르기로 이 창을 닫지 않아요(그 메뉴가 이 창 바깥에 그려져서)
@@ -39,6 +41,13 @@ test('bot menu shows platform, follow default and the model meter only', async (
   assert.ok(only.includes('class="picker"') && !only.includes('mode-picker'), only);
   const full = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'claude', inline: true, scope: { roomId: 3 }, onToast() {} }));
   assert.ok(full.includes('mode-picker'), '작업 공간 모델 칩은 그대로');
+  // 줄 모양: 칩(.picker) 없이 메뉴 줄(모델 이름은 왼쪽, 지금 값은 오른쪽에 말줄임 없이)
+  const rows = renderToStaticMarkup(React.createElement(AiMeter, { ai: 'claude', rows: true, modelOnly: true, scope: { roomId: 3, use: 'bot' }, onToast() {} }));
+  assert.ok(rows.includes('class="menu-item ai-meter-row"') && !rows.includes('class="picker') && !rows.includes('mode-picker'), rows);
+  assert.ok(rows.includes('aria-haspopup="menu"') && rows.includes('ai-meter-value'), rows);
+  const css = src('src/styles.css');
+  assert.match(css, /\.ai-meter-row \.mi-hint\.ai-meter-value \{[^}]*white-space: normal;/);
+  assert.doesNotMatch(css, /\.ai-setup-meter/);
   // 봇 칸 scope 는 ACP 작업 공간 세션(room:번호)과 견주거나 그 세션에 적용하지 않아요
   const main = src('electron/main.mjs');
   assert.match(main, /function acpScopeOk\(ai, scope\) \{\n\s*if \(!isAcpPlatform\(ai\) \|\| !scope\?\.roomId \|\| scope\.use === 'bot'\) return;/);

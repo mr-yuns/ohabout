@@ -204,7 +204,7 @@ test('글 동작·다시 알림·잠긴 글 문구', () => {
 
 test('질문 안내·확인 단추·가입 안내·예약 문구', () => {
   assert.equal(as('ko', () => m.aiOffHint('가온', 'folder')), '가온 님이 아직 참고 폴더를 선택하지 않았어요.');
-  assert.equal(as('en', () => m.aiOffHint('Ann', 'ai')), "Ann's bot isn't ready right now. Once it is, it will research and answer.");
+  assert.equal(as('en', () => m.aiOffHint('Ann', 'ai')), "Ann's agent isn't ready right now. Once it is, it will research and answer.");
   noHangul(as('en', () => [m.aiOffHint('A', ''), m.aiManualHint('A'), m.answerMode({ ai: 'none' }), m.answerMode({ aiStatus: 'off' }), m.groupAnswerHint([{ ai: 'none' }]), m.decisionHelp('tech'), m.decisionHelp('x')].join('|')), 'ask hints en');
   assert.deepEqual(as('ko', () => [m.confirmAction('채널을 삭제할까요?'), m.confirmAction('이름을 바꿀까요?'), m.confirmAction('그냥?')]), [{ label: '삭제', danger: true }, { label: '바꾸기', danger: false }, { label: '확인', danger: false }]);
   assert.deepEqual(as('en', () => [m.confirmAction('Delete "general"? It cannot be undone.'), m.confirmAction('Leave "general"? An admin will need to add you again.'), m.confirmAction('Continue setting up?'), m.confirmAction('Something?')]), [{ label: 'Delete', danger: true }, { label: 'Leave', danger: true }, { label: 'Continue', danger: false }, { label: 'Confirm', danger: false }]);

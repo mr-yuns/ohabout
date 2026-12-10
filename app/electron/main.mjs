@@ -1759,7 +1759,8 @@ conn.on('message', (raw) => {
   }
   // 실시간 이벤트에 든 잠긴 내용은 여기서 풀어 화면과 내 AI 에 넘깁니다(열쇠가 없거나 내용이 바뀐 글은 locked 표시가 붙습니다).
   // 구성원의 앱이 접속했거나 작업 흐름을 지원한다고 알림: 그 사람을 기다리는 방의 조건을 다시 봅니다.
-  if (raw.type === 'presence' && raw.online) orchestrator.flowPresence(raw.userId);
+  // 서버는 내 접속 표시도 내 기기들에 보내요. 나를 기다리는 일은 이 Mac 이 스스로 하니 내 것은 건너뛰어요.
+  if (raw.type === 'presence' && raw.online && raw.userId !== orchestrator.me?.id) orchestrator.flowPresence(raw.userId);
   if (raw.type === 'room.cleared') clearLocalRoom(raw.roomId, raw.fromId);
   // 내가 삭제한 방(이 기기나 같은 계정의 다른 기기): 이 Mac 에 남아 있던 그 방의 자료를 모두 지웁니다.
   if (raw.type === 'rooms.changed' && raw.deleted && raw.mine) purgeLocalRoom(raw.removed);
@@ -5847,7 +5848,7 @@ function applyLocaleNow() {
   return applyLocale({ setting, app, systemLang: simHooks.systemLang, windows: appWindows, onChange: () => { buildMenu(); remoteLimitsRead.reset(); } });
 }
 
-const WINDOW_BG_LIGHT = '#efe9e0'; // --tray 밝게
+const WINDOW_BG_LIGHT = '#eceff3'; // --tray 밝게
 const WINDOW_BG_DARK = '#14110f'; // --tray 어둡게
 
 // 창 뒤 비침(설정 › 화면, 이 Mac 에만 저장, 기본 끔): 켜면 창에 vibrancy 를 걸고 창 바탕을 투명하게 둬서 화면(<html data-vibrancy="on">)이 칠한 반투명 바탕 뒤로 바탕화면이 비칩니다.

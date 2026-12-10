@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { Icon, Menu, Tip } from '../ui.jsx';
 import { AiRows, Head } from './AiSetup.jsx';
+import AgentIcon from './AgentIcon.jsx';
+import { agentIconOf } from '../lib/agentCatalog.js';
 import { shortAiName } from '../../electron/agentPlatforms.mjs';
 import { wsText } from '../../core/workspaceText.mjs';
 import { switchText } from '../../core/workspaceSwitch.mjs';
@@ -46,7 +48,8 @@ export function PlatformChip({ ws, roomId, busy, onChanged, onToast }) {
       <Tip text={`${name}\n${SW.pickHelp}`}>{(id) => (
         <button type="button" className="ws-chip ws-chip-platform ws-chip-pick" aria-haspopup="menu" aria-expanded={!!menu} aria-label={`${wsText(t).platformChip} ${name}`} aria-describedby={id}
           onClick={(e) => { setMenu(e.currentTarget); runCheck(false); }}>
-          <span className="ws-chip-text">{name}</span><Icon.Down size={10} />
+          {/* 앞머리는 플랫폼 아이콘(고르기 줄·내 봇 칩과 같은 것) */}
+          <AgentIcon icon={agentIconOf(ws.platform)} label={name} size={13} /><span className="ws-chip-text">{name}</span><Icon.Down size={10} />
         </button>
       )}</Tip>
       {menu && (

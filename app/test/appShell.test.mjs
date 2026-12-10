@@ -15,11 +15,11 @@ test('shell.css 는 interact.css 뒤, loading.css 앞에 불러 같은 부품의
   assert.ok(at('interact.css') > 0 && at('shell.css') > at('interact.css') && at('loading.css') > at('shell.css'));
 });
 
-test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tokens.css 에 정의(크림 / 웜브라운 바탕 + 빛 번짐 세 겹)', () => {
+test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tokens.css 에 정의(밝은 회색 / 웜브라운 바탕 + 빛 번짐 세 겹)', () => {
   const tokens = read('src/theme/tokens.css');
   const dark = tokens.slice(tokens.indexOf(':root[data-theme="dark"] {'));
   const light = tokens.slice(0, tokens.indexOf(':root[data-theme="dark"] {'));
-  assert.match(light, /--tray: #efe9e0;/);
+  assert.match(light, /--tray: #eceff3;/);
   assert.match(dark, /--tray: #14110f;/);
   for (const t of ['--tray-img', '--glass', '--edge']) {
     assert.match(light, new RegExp(`${t}: `), t);
@@ -63,7 +63,7 @@ test('실행 중 밝기가 바뀌면 모든 창의 바탕색(backgroundColor)도
   const main = read('electron/main.mjs');
   assert.match(main, /nativeTheme\.on\('updated', vibrancyChanged\);/);
   assert.match(main, /function applyVibrancy\(\) \{\s*\n\s*for \(const w of BrowserWindow\.getAllWindows\(\)\) \{[\s\S]*?w\.setBackgroundColor\(windowBackground\(\)\);/); // 모든 창의 바탕색(켬이면 투명, 끔이면 현재 밝기의 --tray)
-  assert.match(main, /const WINDOW_BG_LIGHT = '#efe9e0';/);
+  assert.match(main, /const WINDOW_BG_LIGHT = '#eceff3';/);
   assert.match(main, /const WINDOW_BG_DARK = '#14110f';/);
 });
 

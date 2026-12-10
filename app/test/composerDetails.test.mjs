@@ -121,7 +121,7 @@ test('7. 고르기 모드: 시작하면 고른 메시지로, 끝나면(취소·E
 
 test('8. 메뉴를 여는 단추: aria-haspopup="menu"·aria-expanded, 반응 이모지는 menuitem', () => {
   assert.match(room, /<IconButton label="더 보기" aria-haspopup="menu" aria-expanded=\{!!menu\}/);
-  assert.match(room, /className="stage-chip"[^\n]*aria-haspopup="menu" aria-expanded=\{!!stageMenu\}/);
+  assert.match(room, /className=\{`stage-chip[^\n]*aria-haspopup="menu" aria-expanded=\{!!stageMenu\}/);
   assert.match(composer, /className="picker"[^>]*aria-label="담당자 \{choice\}"[^>]*aria-haspopup="menu" aria-expanded=\{!!anchor\}/);
   assert.match(composer, /aria-haspopup="menu" aria-expanded=\{rewriteOpen\}\s*onClick=\{\(\) => \{ if \(rewriteEnabled\) setRewriteOpen\(!rewriteOpen\);/);
   assert.match(message, /className="reaction add"[^\n]*aria-haspopup="menu" aria-expanded=\{open\}/);

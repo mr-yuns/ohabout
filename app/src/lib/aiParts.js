@@ -530,7 +530,7 @@ const FILE_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 const soloAi = (req) => (typeof req?.roomId === 'string' ? /^solo:([a-z0-9-]+):/.exec(req.roomId)?.[1] || req.ai : '');
 
 /**
- * 요청한 쪽의 주어: 에이전트 대화면 실제 에이전트 이름("Claude Code가"), 대화방이면 "작업 공간이".
+ * 요청한 쪽의 주어: 에이전트 대화면 실제 에이전트 이름("Claude Code가"), 대화방이면 "내 에이전트가".
  * 한국어는 조사까지, 영어는 조사 없이 문장 맨 앞에 오는 명사구("Your bot", "Claude Code").
  * 두 앱(Mac·폰)이 같은 말을 써요(2026-11 최종 디자인 정리).
  */

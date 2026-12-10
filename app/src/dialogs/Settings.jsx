@@ -36,7 +36,7 @@ import { usePullRefresh } from '../lib/usePullRefresh.js';
 import DefaultFolderField from './DefaultFolderField.jsx';
 import { AiDefaultRows } from './AiDefaults.jsx';
 import { hasOrg, isPublicDomain } from '../lib/org.js';
-import AgentIcon from '../components/AgentIcon.jsx';
+import AgentIcon, { PlatformIcon } from '../components/AgentIcon.jsx';
 import { agentIconOf, chatAgents, terminalAgents } from '../lib/agentCatalog.js';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { failReason } from '../lib/updateProgress.js';
@@ -579,13 +579,13 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
   // 처음 확인이 오기 전(check 가 null)에는 저장된 기본 AI 를 그대로 보이고 칸을 잠가요("사용 안 함"으로 잠깐 바뀌어 보이지 않게).
   const defaultChoice = prefs.defaultAi || null;
   const aiChoices = [
-    ...chatAgents().filter((a) => (check ? check[a.id]?.connected : a.id === defaultChoice)).map((a) => ({ value: a.id, label: a.label })),
-    { value: 'none', label: t('settings.agents.none') },
+    ...chatAgents().filter((a) => (check ? check[a.id]?.connected : a.id === defaultChoice)).map((a) => ({ value: a.id, label: a.label, icon: <PlatformIcon id={a.id} label={a.label} /> })),
+    { value: 'none', label: t('settings.agents.none'), icon: <PlatformIcon id="none" label={t('settings.agents.none')} /> },
   ];
-  // 작업 공간 기본 플랫폼: 연결한 대화용 에이전트 가운데서 고르고, ''은 봇 플랫폼을 따라요(사용 안 함은 없음).
+  // 작업 공간 기본 플랫폼: 연결한 대화용 에이전트 가운데서 고르고, ''은 봇 플랫폼을 따라요(사용 안 함은 없음). 줄마다 플랫폼 아이콘(봇 따르기는 봇 아이콘).
   const workspaceChoices = [
-    { value: '', label: t('settings.agents.workspacePlatformSame') },
-    ...aiChoices.filter((row) => row.value !== 'none').map((row) => ({ value: row.value, label: row.label })),
+    { value: '', label: t('settings.agents.workspacePlatformSame'), icon: <Icon.Bot size={15} /> },
+    ...aiChoices.filter((row) => row.value !== 'none'),
   ];
   // 숨겨 둔 탭으로 돌아올 때마다 AI 상태를 다시 읽습니다(다른 탭에 있는 동안 설치·로그인이 바뀌었을 수 있음).
   useEffect(() => { if (shown) load(false); }, [shown]);
@@ -613,7 +613,7 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
           <div className="set-row">
             <SetTitle title={t('settings.agents.platform')} desc={t('settings.agents.platformDesc')} />
             {/* 고를 것이 늘어도 한 줄에 맞게 드롭다운으로 둡니다. */}
-            <Select size="sm" className="set-select" aria-label={t('settings.agents.platform')} disabled={!check} value={aiChoices.some((row) => row.value === defaultChoice) ? defaultChoice : 'none'} onChange={setDefault} options={aiChoices.map((row) => ({ value: row.value, label: row.label, disabled: row.disabled }))} />
+            <Select size="sm" className="set-select" aria-label={t('settings.agents.platform')} disabled={!check} value={aiChoices.some((row) => row.value === defaultChoice) ? defaultChoice : 'none'} onChange={setDefault} options={aiChoices} />
           </div>
           <div className="set-row">
             <SetTitle title={t('settings.agents.workspacePlatform')} desc={t('settings.agents.workspacePlatformDesc')} />

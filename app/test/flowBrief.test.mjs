@@ -47,8 +47,8 @@ test('자료 상태: 앱이 확인한 사실(실제로 읽은 링크·이 Mac �
   assert.deepEqual(fallback.map((s) => [s.status, s.reason || '', s.fix || '']), [
     ['read', '', ''], ['read', '', ''], ['unread', '사내 문서라 열 수 없음', 'open'], ['unread', '브랜치 확인 못 함', 'folder'],
   ]);
-  assert.equal(sourceLine(fallback).text, '작업 공간이 읽은 자료 2/4');
-  assert.equal(sourceLine([{ status: 'read' }, { status: 'partial' }]).text, '작업 공간이 읽은 자료 1/2 · 일부만 1');
+  assert.equal(sourceLine(fallback).text, '에이전트가 읽은 자료 2/4');
+  assert.equal(sourceLine([{ status: 'read' }, { status: 'partial' }]).text, '에이전트가 읽은 자료 1/2 · 일부만 1');
 });
 
 test('채널 이해 요약: 줄 수·길이를 자르고 모르는 출처 번호는 버린다', () => {

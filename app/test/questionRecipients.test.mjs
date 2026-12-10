@@ -11,12 +11,12 @@ test('여러 사람에게 보낼 때 지금 자동으로 조사할 수 있는 �
     { ai: 'claude', aiStatus: 'busy', aiWhy: 'manual' },
     { ai: 'codex', aiStatus: 'offline', aiWhy: 'folder' },
   ];
-  assert.equal(hints.groupAnswerHint(members), '봇 자동 조사 2명 · 직접 답변 1명 · 담당자 확인 후 응답 1명 · 봇 준비 안 됨 1명');
+  assert.equal(hints.groupAnswerHint(members), '에이전트 자동 조사 2명 · 직접 답변 1명 · 담당자 확인 후 응답 1명 · 에이전트 준비 안 됨 1명');
   assert.equal(hints.groupAnswerHint([members[2], members[2]]), '직접 답변 2명');
 });
 
 test('상태를 알 수 없는 구성원도 자동 조사로 안내하지 않는다', () => {
-  assert.equal(hints.groupAnswerHint([{ ai: 'claude' }, { ai: 'codex', aiStatus: 'offline' }]), '봇 준비 안 됨 2명');
+  assert.equal(hints.groupAnswerHint([{ ai: 'claude' }, { ai: 'codex', aiStatus: 'offline' }]), '에이전트 준비 안 됨 2명');
 });
 
 const question = { kind: 'question', body: '검토 부탁드립니다', targetUserId: 3, clientId: 'test-question-42',

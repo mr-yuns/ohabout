@@ -29,6 +29,7 @@ import { openProfile } from '../lib/profileCard.js';
 import { createClickGate } from '../lib/people.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
 import { waitingBotIds } from '../lib/botWait.js';
+import { isLiveCall } from '../lib/statusLine.js';
 import { mentionTarget } from '../lib/members.js';
 import { botCallStateText, botHeldText, authorLabelOf, botFailureText, botMentionNames, requestByLabel, legacyBotAuthor, botSkippedText } from '../../core/botName.mjs';
 import { useMentionHighlights } from '../lib/useMentionHighlights.js';
@@ -128,7 +129,8 @@ function BotWaitRow({ id, message, members }) {
 // 봇 호출의 진행 줄(사람 글과 봇 글 모두: 봇끼리 부르기). 문구는 core/botName.mjs 에 모았어요.
 // 답하지 못한 까닭을 서버가 알려 주면(meta.aiMentionFailures) "답변을 받지 못했어요" 대신 까닭과 해결 방법을 보여요.
 // 이어 부르기 상한을 넘어 걸어 둔 호출(meta.botHeld)은 "이어서 진행할까요? [이어 하기]"(대화 구성원 누구나)를 보여요.
-function MentionProgress({ message, members, meId, canAct, roomId }) {
+// liveInStatus: 채널·DM 본문(Room 의 ctx.statusLine)에서는 답변 대기·준비 중을 입력칸 위 상태 줄에 맡겨요(스레드 창·내 차례 창 등은 상태 줄이 없어 글 아래 그대로).
+function MentionProgress({ message, members, meId, canAct, roomId, liveInStatus = false }) {
   const { t } = useT();
   const states = message.meta?.aiMentionStates || {};
   const [busy, setBusy] = useState(false);
@@ -141,6 +143,8 @@ function MentionProgress({ message, members, meId, canAct, roomId }) {
     const offline = !member || member.disabled || aiMentionStatus(member) === 'offline';
     const why = state === 'failed' ? botFailureText(message.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(message.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }, t) : '';
     if (!why && (state === 'pending' || state === 'working') && offline) return null; // 봇 연결 대기 중: 봇 글 한 줄로 따로(BotWaitRow)
+    // 답변 대기·준비 중은 지나가는 상태라 글 아래 줄 대신 입력칸 위 상태 줄(Room StatusLine, lib/statusLine.js)에 보여요(줄이 생겼다 없어지며 목록이 움직이지 않게).
+    if (liveInStatus && !why && isLiveCall(state)) return null;
     const label = why || (state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }, t));
     if (!label) return null;
     return <div key={id} className={`msg-context ai-mention-state${why ? ' warn' : ''}`} role="status"><span>{member ? aiMentionLabel(member) : t('chat.msg.bot')} · {label}</span></div>;
@@ -1293,7 +1297,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         : <span className="reply-elbow" aria-hidden="true" />)}
       {swipe.current && <span className="swipe-reply" aria-hidden="true"><Icon.Reply size={16} /></span>}
       {picking && <PickBox state={pickMark} />}
-      {/* 오른쪽에 두는 내 글은 아바타 대신 보낸 시각(보내는 중이면 시계)을 글 왼쪽 아래에 둡니다. */}
+      {/* 오른쪽에 두는 내 글: 왼쪽 칸에는 본문 없는 글의 보내는 중 시계만 두고, 내 아바타는 글 오른쪽 칸(.msg-face)에 둡니다. */}
       <div className="msg-gutter">
         {right ? (bodyShown ? null : sideTime) : svcBot && !grouped ? (svcBot.photoV ? <SvcAvatar bot={svcBot} size={32} /> : <Avatar ai name={svcBot.name} />) : grouped ? (pending ? <span className="msg-pending-mark" title={t(PENDING_TITLE[pending])}><Icon.Clock size={12} /></span> : <span className="msg-gutter-time">{gutterTime}</span>) : m.authorId
           // 아바타·이름을 누르면 그 사람의 프로필(키보드로는 이름 단추 하나로 엽니다)
@@ -1301,7 +1305,13 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
           : <Avatar id={m.authorId} name={m.authorName} ai={m.authorIsAi} />}
       </div>
       <div className="msg-main">
-        {right && !grouped && !pending && <div className="msg-head mine-head"><span className="msg-time">{clock(m.createdAt)}</span></div>}
+        {/* 내 글 묶음의 첫 글: 다른 사람 글과 같은 묶음 규칙으로 이름 줄을 두되 오른쪽 맞춤(시각 · 이름, 이름이 아바타 쪽). 보내는 중이면 시각 대신 말풍선 옆 시계. */}
+        {right && !grouped && (
+          <div className="msg-head mine-head">
+            {!pending && <span className="msg-time">{clock(m.createdAt)}</span>}
+            <button type="button" className="msg-name who-btn name" title={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}>{authorLabel(m, members)}</button>
+          </div>
+        )}
         {!grouped && svcBot && (
           <div className="msg-head">
             <span className="msg-name">{svcBot.name}</span>
@@ -1362,7 +1372,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {svcCard && <SvcRunCard m={m} run={ctx.svc?.runs?.get(svcMeta.run) || null} ctx={ctx} names={displayedNames} me={user.name} />}
               {bodyShown && !poll && !ladder && !game && !svcCard && (!activityShown || activityShown.text) && <Body m={activityShown ? { ...m, body: activityShown.text, l10n: null } : flowDone ? { ...m, body: flowDone.summary, l10n: null } : m} names={displayedNames} me={user.name} onMention={mentionProfile} includeAll={!ctx.dm} aside={right && !editing ? sideTime : null} top={quoteInBubble ? replyQuote : null} />}
               {activityPreview?.kind && <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} roomId={ctx.roomId || m.roomId} inThread={!!m.threadId} members={ctx.members} meId={ctx.user?.id} referee={m.authorIsAi ? m.authorId : ctx.user?.id} post={ctx.canPost && !ctx.dm && (m.authorIsAi || mine) ? (payload) => window.room.api('POST', `/api/rooms/${ctx.roomId || m.roomId}/messages`, payload) : null} />}
-              {(m.meta?.aiMentions?.length > 0 || m.meta?.botHeld || m.meta?.botCallsSkipped?.length > 0) && <MentionProgress message={m} members={members} meId={ctx.user?.id} canAct={!!ctx.canPost} roomId={ctx.roomId || m.roomId} />}
+              {(m.meta?.aiMentions?.length > 0 || m.meta?.botHeld || m.meta?.botCallsSkipped?.length > 0) && <MentionProgress message={m} members={members} meId={ctx.user?.id} canAct={!!ctx.canPost} roomId={ctx.roomId || m.roomId} liveInStatus={!!ctx.statusLine && !ctx.inThread} />}
               {/* 넘기기 카드(3b): 단추는 봇 주인에게만(글을 쓸 수 있는 방에서), 다른 구성원은 상태만 */}
               {m.authorIsAi && m.meta?.botHandoff?.title && <HandoffCard m={m} members={members} meId={ctx.canPost ? ctx.user?.id : null} roomId={ctx.roomId || m.roomId} dm={typeof ctx.dm === 'boolean' ? ctx.dm : null} onToast={ctx.onToast} onJump={ctx.onJump} />}
               {m.authorIsAi && m.authorId === ctx.user?.id && ctx.memoryOf && <RememberedLines lines={ctx.memoryOf(m.id)} onForget={ctx.onForget} />}
@@ -1411,6 +1421,12 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
             </>
           )}
       </div>
+      {/* 내 아바타(다른 사람 글의 왼쪽 아바타와 같은 부품·사진): 묶음 첫 글에만, 이어진 글은 같은 폭을 비워 말풍선 오른쪽 끝을 맞춥니다. */}
+      {right && (
+        <div className="msg-face">
+          {!grouped && <button type="button" className="who-btn avatar-btn" tabIndex={-1} aria-label={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}><Avatar id={m.authorId} name={m.authorName} /></button>}
+        </div>
+      )}
       {!editing && !pending && !pick && (
         <div className="msg-actions" onClick={releaseMouseFocus}>
           {/* 자주 쓰는 동작(반응·댓글·선택·복사)만 아이콘으로, 나머지(공지·북마크·고치기·지우기)는 ⋯ 더보기 메뉴로 */}

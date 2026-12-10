@@ -333,7 +333,7 @@ test('AI 준비 안 됨: 폴더가 없으면 돌지 않고, 준비되면(다시 
   assert.equal(kim.calls.length, 0);
   assert.equal(kim.state().ready, false);
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  await assert.rejects(kim.orch.flowPlan(1), /참고 폴더를 아직 선택하지 않아서 작업 공간이 일할 수 없어요/);
+  await assert.rejects(kim.orch.flowPlan(1), /참고 폴더를 아직 선택하지 않아서 내 에이전트가 일할 수 없어요/);
   disk.store.setRoom(1, { folder: process.cwd() }); // 폴더를 고름(main.mjs 의 room:setFolder 가 sync 를 부름)
   await kim.orch.sync();
   await settle(kim);

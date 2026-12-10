@@ -24,10 +24,10 @@ const note = (key, params = {}) => ({ text: koT(key, params), l10n: { key, param
 
 // 메모마다: 예전 한국어 글, 같은 메모의 영어 글
 const NOTES = [
-  ['notes.question.limit', { name: '윤답변', asker: '김질문' }, '질문이 많아 윤답변님의 봇이 김질문 님의 질문을 잠시 조사하지 않아요.', "Too many questions, so 윤답변's bot is pausing research on 김질문's questions for now."],
+  ['notes.question.limit', { name: '윤답변', asker: '김질문' }, '질문이 많아 윤답변님의 에이전트가 김질문 님의 질문을 잠시 조사하지 않아요.', "Too many questions, so 윤답변's agent is pausing research on 김질문's questions for now."],
   ['notes.question.stopped', { name: 'Dana' }, '조사를 멈췄어요. Dana 님이 직접 답하거나 다시 조사할 거예요.', 'Research stopped. Dana will answer directly or research it again.'],
   ['notes.question.failed', { name: 'Dana' }, '질문을 조사하지 못했어요. Dana 님이 직접 답하거나 다시 조사할 거예요.', "Couldn't research the question. Dana will answer directly or research it again."],
-  ['notes.question.changed', { name: 'Dana' }, '질문이 수정되어 Dana님의 봇이 이번 조사 결과를 올리지 않았어요. 수정된 질문으로 다시 조사할 수 있어요.', "The question was edited, so Dana's bot didn't post this research. The edited question can be researched again."],
+  ['notes.question.changed', { name: 'Dana' }, '질문이 수정되어 Dana님의 에이전트가 이번 조사 결과를 올리지 않았어요. 수정된 질문으로 다시 조사할 수 있어요.', "The question was edited, so Dana's agent didn't post this research. The edited question can be researched again."],
   ['notes.question.redraft', {}, '답을 다시 조사해 달라고 했어요.', 'Asked to research the answer again.'],
   ['notes.bot.refereeOff', { dm: true }, '이 다이렉트 메시지에서는 다른 사람의 봇 호출을 받지 않아 심판을 볼 수 없어요. 다른 분의 봇에게 부탁해 주세요.', "Bot calls from others are off in this direct message, so I can't referee. Please ask someone else's bot."],
   ['notes.bot.refereeOff', { dm: false }, '이 채널에서는 다른 사람의 봇 호출을 받지 않아 심판을 볼 수 없어요. 다른 분의 봇에게 부탁해 주세요.', "Bot calls from others are off in this channel, so I can't referee. Please ask someone else's bot."],
@@ -178,7 +178,7 @@ test('멈춘 할 일의 까닭(flow.held): 코드로 두고 보는 사람 언어
   assert.ok(heldStopped('@stopped') && heldStopped('멈췄어요.') && !heldStopped('@timeout'));
   setLocale('en');
   try {
-    assert.equal(heldText('@askFailed'), "The bot of the person asked couldn't research the question.");
+    assert.equal(heldText('@askFailed'), "The agent of the person asked couldn't research the question.");
     assert.equal(heldText('@timeout'), 'Stopped after taking more than 20 minutes.');
   } finally { setLocale(original); }
   // 알림 한 줄: ko 는 예전 글(「제목」 + retryHint)과 같아요

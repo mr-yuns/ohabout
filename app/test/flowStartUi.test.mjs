@@ -15,7 +15,7 @@ const dir = fs.mkdtempSync(path.join(path.dirname(fileURLToPath(import.meta.url)
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 async function load(rel, name) {
   const out = path.join(dir, `${name}.mjs`);
-  await build({ entryPoints: [fileURLToPath(new URL(rel, import.meta.url))], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty' } });
+  await build({ entryPoints: [fileURLToPath(new URL(rel, import.meta.url))], outfile: out, bundle: true, format: 'esm', platform: 'node', external: ['react', 'react-dom'], jsx: 'transform', logLevel: 'silent', loader: { '.md': 'text', '.css': 'empty', '.png': 'empty' } });
   return import(pathToFileURL(out).href);
 }
 globalThis.window = globalThis.window || { room: {}, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };

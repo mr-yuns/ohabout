@@ -492,7 +492,8 @@ test('L3 소켓 수 상한과 AI 상태 증폭: 한 사람 소켓은 10개까지
   for (let i = 0; i < 5; i += 1) list.push(await t.socket(`?token=${b.token}&proto=3`));
   // 상한을 넘은 새 소켓은 받지 않음: 잠시 붙잡았다가 4408 로 닫고(옛 앱이 0.5초마다 다시 붙지 않게), 먼저 연 것은 그대로 둠
   await wait(60);
-  assert.deepEqual(list.map((s) => s.events.length), [1, 1, 1, 0, 0]); // 넘친 소켓에는 hello 도 가지 않음
+  assert.deepEqual(list.map((s) => s.events.filter((e) => e.type === 'hello').length), [1, 1, 1, 0, 0]); // 넘친 소켓에는 hello 도 가지 않음(받은 소켓에는 본인 접속 알림도 옴)
+  assert.deepEqual(list.slice(3).map((s) => s.events.length), [0, 0]);
   assert.deepEqual(list.slice(3).map((s) => s.readyState), [1, 1]); // 아직은 붙잡혀 있음
   assert.equal(await list[3].closed, 4408);
   assert.equal(await list[4].closed, 4408);

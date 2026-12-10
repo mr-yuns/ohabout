@@ -8,6 +8,7 @@ import { botMemoryName, botNameOf, botOthersHere, botPlatformHere } from '@core/
 import { roomKind, roomKindName, thisRoom } from '@core/roomTerms.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
 import { Avatar, Choice, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { RoomSvcSection } from './ServiceBots.jsx';
 import RoomInvite from './RoomInvite.jsx';
 import './roomDetails.css';
@@ -68,11 +69,15 @@ function BotOthersChoice({ value, fallback, busy, onChange, place = null }) {
 // 이 채널(다이렉트 메시지)의 봇 플랫폼(Mac 정보 칸의 같은 줄, docs/features.md "봇"): 기본 따르기·이곳에 고정·봇 쉬기.
 // value: 'follow'·플랫폼 id·'none', def: 봇 기본 플랫폼. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
 // 현재 값을 보여 주는 줄을 누르면 시트에서 고릅니다(목록을 정보 화면 안에 펼치지 않음).
+// 시트의 줄마다 플랫폼 아이콘(Mac 정보 칸의 봇 플랫폼 고르기와 같은 것): 기본 따르기는 기본 플랫폼의 아이콘, 쉬기는 꺼짐 아이콘.
 function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const name = (id) => (id === 'none' ? t('room.info.botRestHere', { where: thisRoom(place, '에서', t) }) : aiLabelOf(id) || id); // hangul-ok: phase 4.4 (josa arg of the core helper)
-  const now = value === 'follow' ? `${t('bots.core.followDefault')}(${def && def !== 'none' ? name(def) : t('room.info.notSet')})` : name(value);
+  const hasDef = !!def && def !== 'none';
+  const followLabel = t('room.info.followPlatform', { name: hasDef ? name(def) : t('room.info.notSet') }); // Mac 과 같은 "기본 따르기(Claude)"
+  const now = value === 'follow' ? followLabel : name(value);
+  const icon = (id) => <PlatformIcon id={id} label={id === 'none' ? t('room.info.botRest') : name(id)} size={20} />;
   return (
     <section className="room-details-bot" aria-busy={busy}>
       <h3>{botPlatformHere(place, t)}</h3>
@@ -82,8 +87,8 @@ function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title={botPlatformHere(place, t)}>
         <Section>
-          {[{ id: 'follow', label: `${t('bots.core.followDefault')}(${def && def !== 'none' ? name(def) : t('room.info.notSet')})`, disabled: !def || def === 'none' }, ...CHAT_PLATFORM_IDS.map((id) => ({ id, label: name(id) })), { id: 'none', label: name('none') }]
-            .map((o) => <Choice key={o.id} name="bot-platform-here" checked={value === o.id} label={o.label} disabled={busy || o.disabled} onChange={() => { if (value !== o.id) { setOpen(false); onChange(o.id); } }} />)}
+          {[{ id: 'follow', label: followLabel, disabled: !hasDef, lead: icon(hasDef ? def : 'none') }, ...CHAT_PLATFORM_IDS.map((id) => ({ id, label: name(id), lead: icon(id) })), { id: 'none', label: name('none'), lead: icon('none') }]
+            .map((o) => <Choice key={o.id} name="bot-platform-here" lead={o.lead} checked={value === o.id} label={o.label} disabled={busy || o.disabled} onChange={() => { if (value !== o.id) { setOpen(false); onChange(o.id); } }} />)}
         </Section>
       </Sheet>
     </section>
@@ -139,7 +144,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
                     {member.ai && member.ai !== 'none' && !member.disabled ? (
                       <small className="member-ai">
                         {aiMentionStatus(member) === 'busy' ? <i className="spin sm accent" aria-hidden="true" /> : <i className={`member-ai-dot ${aiMentionStatus(member)}`} aria-hidden="true" />}
-                        <span>{botNameOf(member, t)} · {aiLabelOf(member.ai) || member.ai} · {aiMentionStatusLabel(member, userId)}</span>
+                        <span>{botNameOf(member, t)} · <span className="member-ai-plat"><PlatformIcon id={member.ai} label={aiLabelOf(member.ai) || member.ai} size={12} />{aiLabelOf(member.ai) || member.ai}</span> · {aiMentionStatusLabel(member, userId)}</span>
                       </small>
                     ) : null}
                   </span>

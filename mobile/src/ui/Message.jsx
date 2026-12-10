@@ -18,6 +18,7 @@ import { Avatar, Busy, Icon, errorText, haptic, useLongPress } from './parts.jsx
 import { imageAttachment, sniffImageBytes } from './imagePreview.js';
 import { authorOf, fetchReplySource, legacyBotAuthor, peekReplySource, replyable, replyHead } from './replyHead.js';
 import { botCallStateText, botHeldText, botAuthorName, botFailureText, botNameOf, requestByLabel, svcNameOf, botSkippedText } from '@core/botName.mjs';
+import { isLiveCall } from '@app/lib/statusLine.js';
 import { sourceEdited } from '@app/lib/msgEdit.js';
 import { SWIPE_TOUCH, useSwipeReply } from '@app/lib/swipeReply.js';
 import { hideBlockedAuthor } from '@core/content.mjs';
@@ -230,7 +231,8 @@ function PendingMark({ failed }) {
  */
 // 봇 호출의 진행 줄(Mac Message.jsx MentionProgress·RememberedLines 와 같은 문구·규칙, docs/features.md "봇"):
 // 답하지 못한 까닭과 해결 방법, 걸어 둔 호출의 [이어 하기], 내 봇 답 아래 "기억했어요 · [취소]"
-function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget, toast }) {
+// liveInStatus: 대화방 본문에서는 답변 대기·준비 중을 입력칸 위 상태 줄(RoomScreen .status-line, @app/lib/statusLine.js)에 맡겨요(스레드는 글 아래 그대로).
+function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget, toast, liveInStatus = false }) {
   const { t } = useT();
   const states = m.meta?.aiMentionStates;
   const rows = !states || m.pending ? [] : (m.meta.aiMentions || []).map((id) => {
@@ -239,6 +241,7 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
     const member = people?.get(id);
     const offline = !member || member.disabled || !['online', 'busy'].includes(member.aiMentionStatus);
     const why = state === 'failed' ? botFailureText(m.meta?.aiMentionFailures?.[id], { owner: member, platform: aiLabelOf(m.meta?.aiMentionFailedOn?.[id] || member?.ai) || member?.ai || '', mine: id === meId }, t) : '';
+    if (liveInStatus && !why && !offline && isLiveCall(state)) return null; // 지나가는 상태라 글 아래 줄이 생겼다 없어지며 목록이 움직이지 않게
     const label = why || ((state === 'pending' || state === 'working') && offline ? t('chat.msg.botWaiting') : state === 'pending' ? t('chat.msg.waitingReply') : botCallStateText(state, { owner: member, mine: id === meId }, t));
     return label ? <p key={id} className={`bot-line${why ? ' warn' : ''}`} role="status">{member ? botNameOf(member, t) : t('chat.msg.bot')} · {label}</p> : null;
   }).filter(Boolean);
@@ -425,22 +428,33 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
       const inner = gone || replyBox || text || quotes || basis;
       const bubble = inner ? <div className={`mine-bubble${gone ? ' plain' : ''}`}>{gone ? null : replyBox}{gone || text}{gone ? null : basis}{gone ? null : quotes}</div> : null;
       const attached = pending ? pendingFiles : filesList;
+      // 묶음 첫 글: 다른 사람 글처럼 이름 줄(오른쪽 맞춤)과 내 아바타(글 오른쪽 칸)를 둬요(Mac .msg.mine 과 같은 거울 모양). 시각은 지금처럼 말풍선 옆.
+      // 이어진 글은 아바타 자리만 비워 말풍선 오른쪽 끝을 맞춰요.
+      const mineHead = solo ? (
+        <div className="msg-head mine-head">
+          {m.authorId && onProfile ? (
+            <button type="button" className="msg-author who-btn" aria-label={t('nav.people.viewProfileOf', { name: m.authorName })} onClick={() => onProfile(profilePerson)}>{authorOf(m, person, t)}</button>
+          ) : <span className="msg-author">{authorOf(m, person, t)}</span>}
+        </div>
+      ) : null;
       return (
         <article className={`msg mine${solo ? '' : ' cont'}${swipeOk ? ' swipeable' : ''}${fresh ? ' fresh' : ''}${pending ? ` pending ${pending}` : ''}`}
           id={m.id != null ? `m-${m.id}` : undefined} data-cid={m.cid} ref={swipeRef} {...(pending ? {} : press)}
           aria-label={pending === 'sending' ? t('mobile.message.sendingAria', { body: m.body || '' }) : undefined}>
           <div className="msg-main">
+            {mineHead}
             {menuButton}
             {bubble ? <div className="mine-line">{when}{bubble}</div> : null}
             {activityPreview?.kind && !gone ? <ActivityPreview key={m.bodyRev} proposal={activityPreview} sourceId={m.id} revision={m.bodyRev} post={activityPost} people={people} meId={me?.id} referee={m.authorIsAi ? m.authorId : me?.id} /> : null}
             {attached ? (bubble ? attached : <div className="mine-line">{when}{attached}</div>) : null}
             {pendingNotes}
-            <BotLines m={m} room={room} roomId={roomId} people={people} meId={me?.id} canPost={canPost} remembered={remembered} onForget={onForget} toast={toast} />
+            <BotLines m={m} room={room} roomId={roomId} people={people} meId={me?.id} canPost={canPost} remembered={remembered} onForget={onForget} toast={toast} liveInStatus={!inThread} />
             {m.authorIsAi && m.meta?.botHandoff?.title && !m.deleted ? <HandoffCard m={m} room={room} roomId={roomId} place={place} people={people} meId={me?.id} canPost={canPost} toast={toast} onJump={onJump} /> : null}
             {edited ? <p className="msg-edited-line">{edited}</p> : null}
             {reactions}
             {threadLink}
           </div>
+          <div className="msg-face" aria-hidden={onProfile ? undefined : 'true'}>{solo ? avatarNode : null}</div>
           {swipeOk ? <span className="swipe-reply" aria-hidden="true"><Icon.Reply size={18} /></span> : null}
         </article>
       );
@@ -472,7 +486,7 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
               )}
           {pending ? pendingFiles : filesList}
           {pendingNotes}
-          <BotLines m={m} room={room} roomId={roomId} people={people} meId={me?.id} canPost={canPost} remembered={remembered} onForget={onForget} toast={toast} />
+          <BotLines m={m} room={room} roomId={roomId} people={people} meId={me?.id} canPost={canPost} remembered={remembered} onForget={onForget} toast={toast} liveInStatus={!inThread} />
           {/* 넘기기 카드(3b): 단추는 봇 주인에게만, 다른 구성원은 상태만(Mac 과 같은 글·차례) */}
           {m.authorIsAi && m.meta?.botHandoff?.title && !m.deleted && !m.locked ? <HandoffCard m={m} room={room} roomId={roomId} place={place} people={people} meId={me?.id} canPost={canPost} toast={toast} onJump={onJump} /> : null}
           {/* 머리 없는 이어 쓴 글은 '수정됨'을 본문 아래에 작게 둡니다(머리가 있으면 시각 옆). */}

@@ -191,7 +191,7 @@ test('도는 동안: 두 번째 일괄 처리는 막고, 목록은 디스크를 
 
 test('끄기 확인 글: 내 AI 일과 일괄 처리가 함께면 AI 일로 묻고 처리 줄을 덧붙임', () => {
   const both = busyQuitText([{ roomId: 1, title: '주문', running: '답 쓰는 중', edits: 0, queued: 0 }, { roomId: null, title: '', running: '', edits: 0, queued: 0, jobs: ['j'], manage: { action: 'archive', done: 1200, total: 5000 } }], 'update');
-  assert.equal(both.message, '봇·작업 공간이 1곳에서 일하는 중이에요. 업데이트할까요?');
+  assert.equal(both.message, '봇·에이전트가 1곳에서 일하는 중이에요. 업데이트할까요?');
   assert.match(both.detail, /• 주문: 답 쓰는 중\n• 작업 보관: 1,200\/5,000개/);
   assert.equal(both.waiting, '하던 일이 끝나면 업데이트해요.');
   const only = busyQuitText([{ roomId: null, title: '', running: '', edits: 0, queued: 0, jobs: ['j'], manage: { action: 'unarchive', done: 0, total: 3 } }], 'quit');

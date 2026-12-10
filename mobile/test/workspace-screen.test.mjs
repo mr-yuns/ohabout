@@ -58,7 +58,8 @@ test('화면: 없으면 열기·이어 가기 단추, 있으면 폴더·브랜�
     const order = ['shop', 'ohabout/r7-login', 'Kiro', '2KB'].map((t) => chips.indexOf(t));
     assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), `차례 ${order}`);
     assert.ok(chips.includes('원래 저장소에서'));
-    assert.ok(!chips.includes('/Users/'));
+    assert.ok(!chips.replace(/<(img|link) [^>]*>/g, '').includes('/Users/'), '폴더 경로 없음(개발 서버의 플랫폼 아이콘 그림 주소·미리 읽기 줄은 빼고 봄)');
+    assert.match(chips, /<span class="ws-chip ws-chip-platform"[^>]*><span class="agent-icon"><img [^>]*><\/span><span class="ws-chip-text">Kiro<\/span>/, '플랫폼 칩 앞머리에 플랫폼 아이콘(Mac 과 같음)');
     const direct = renderToStaticMarkup(React.createElement(WorkspaceChips, { ws: { has: true, mode: 'direct', folderLabel: 'notes', platform: 'claude', bytes: 0 } }));
     assert.ok(direct.includes(WS_TEXT.directChip));
     assert.equal(renderToStaticMarkup(React.createElement(WorkspaceChips, { ws: { has: false } })), '');
@@ -117,7 +118,7 @@ test('플랫폼 고르기: 다리 ws.platform 요청 모양, 칩 자리·글은 
     const platforms = [{ id: 'kiro', name: 'Kiro', ok: true, connected: true, available: true, login: '' }, { id: 'claude', name: 'Claude Code', ok: true, connected: true, available: true, login: '' }];
     const ws = { has: true, mode: 'worktree', folder: '/u/shop', folderLabel: 'shop', branch: 'ohabout/r7-login', platform: 'kiro', bytes: 2048, platforms, switchBusy: '' };
     const phoneHtml = renderToStaticMarkup(React.createElement(phone.WorkspaceChips, { ws, remote, roomId: 7 }));
-    assert.match(phoneHtml, /<button[^>]*class="ws-chip ws-chip-pick"[^>]*>/, '폰: 플랫폼 칩이 단추');
+    assert.match(phoneHtml, /<button[^>]*class="ws-chip ws-chip-platform ws-chip-pick"[^>]*><span class="agent-icon">/, '폰: 플랫폼 칩이 단추, 앞머리는 플랫폼 아이콘(Mac 과 같은 칸 이름)');
     const macHtml = renderToStaticMarkup(React.createElement(mac.WorkspaceHead, { ws, pick: React.createElement(PlatformChip, { ws, roomId: 7 }) }));
     assert.match(macHtml, /<button[^>]*class="ws-chip ws-chip-platform ws-chip-pick"/, 'Mac: 같은 자리의 단추');
     assert.deepEqual(visible(phoneHtml), visible(macHtml), '같은 글·차례(칩 ↔ 고르기 전환에도 다른 칩은 그대로)');

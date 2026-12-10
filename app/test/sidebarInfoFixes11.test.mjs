@@ -53,11 +53,14 @@ test('6. 불러오기에 실패하면 접힌 요약을 비우고, 받는 중이�
   assert.match(info, /summary=\{data && !data\.failed && \(open \|\| data\.version === version\) \? shelfSummary\(all, !!data\.filling\) : ''\}/);
 });
 
-test('7. 좁은 대화 정보에서 AI 상태 글이 줄어들고 줄임표가 붙어 이름이 먼저 보임', () => {
+test('7. 좁은 대화 정보에서 이름은 그대로, 봇 줄(봇 · 플랫폼 · 상태)은 이름 아래 제 줄에 잘리지 않고 보임', () => {
   assert.doesNotMatch(css, /\.member-ai \{[^}]*flex: none/);
-  assert.match(css, /\.member-ai \{[^}]*flex: 0 1 auto; min-width: 0; max-width: 45%;/);
-  assert.match(css, /\.member-ai-text \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
-  assert.match(info, /<span className="member-ai-text">\{botNameOf\(m, t\)\} · \{aiLabelOf\(m\.ai\) \|\| m\.ai\} · \{aiMentionStatusLabel\(m, user\.id\)\}<\/span>/);
+  // 예전 오른쪽 45% 칸은 좁으면 플랫폼·상태를 "Claud…"로 잘랐어요. 이제 줄 전체 폭(이름과 같은 세로선)에서 줄바꿈해요.
+  assert.match(css, /\.member-list li \{ flex-wrap: wrap;/);
+  assert.match(css, /\.member-ai \{ order: 3;[^}]*flex: 1 0 100%; min-width: 0;[^}]*padding-left: 42px;/);
+  assert.doesNotMatch(css, /\.member-ai \{[^}]*max-width: 45%/);
+  assert.match(css, /\.member-ai-text \{ min-width: 0; overflow-wrap: anywhere;/);
+  assert.match(info, /<span className="member-ai-text">\{botNameOf\(m, t\)\} · <span className="member-ai-plat"><PlatformIcon id=\{m\.ai\}[^>]*\/>\{aiLabelOf\(m\.ai\) \|\| m\.ai\}<\/span> · \{aiMentionStatusLabel\(m, user\.id\)\}<\/span>/);
 });
 
 test('8. 대화 링크를 저장하거나 취소하면 연필 단추로 포커스를 돌려줌', () => {
