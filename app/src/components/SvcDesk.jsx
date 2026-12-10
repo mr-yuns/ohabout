@@ -5,7 +5,7 @@ import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { SvcAvatar, SvcGlyph } from './ServiceBotParts.jsx';
 import { SVC_MAX_PANES, svcDropPreview, svcDropZone, svcGeometry, svcLeaves } from '../lib/svcDesk.js';
 import { splitRatio } from '../lib/sessionTree.js';
-import { deskCompact } from '../lib/sessionGeometry.js';
+import { deskBox, deskCompact } from '../lib/sessionGeometry.js';
 import { useSessionDrag } from '../lib/useSessionDrag.js';
 import { useArrivals } from '../lib/arrivals.js';
 import { useFlip } from '../lib/listMotion.js';
@@ -28,8 +28,8 @@ export default function SvcDesk({ desk, act, appRef, botOf, renderBot, emptyBody
   useLayoutEffect(() => {
     const el = content.current;
     if (!el) return undefined;
-    const measure = () => {
-      const width = el.clientWidth, height = el.clientHeight;
+    const measure = (entries) => { // 소수 px 칸에서 캔버스가 넘쳐 스크롤 막대가 깜빡이지 않게(lib/sessionGeometry.js deskBox)
+      const { width, height } = deskBox(el, entries?.[entries.length - 1]);
       if (width && height) setSize((cur) => (cur.width === width && cur.height === height ? cur : { width, height }));
     };
     measure();

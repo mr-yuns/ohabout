@@ -4,7 +4,7 @@ import { ErrorBoundary } from '../ErrorBoundary.jsx';
 import { focusDeskInput, TerminalContext } from './TerminalWorkspace.jsx';
 import { deskTabName } from '../lib/sessionSwitcher.js';
 import { splitRatio } from '../lib/sessionDesk.js';
-import { deskCompact, deskGeometry } from '../lib/sessionGeometry.js';
+import { deskBox, deskCompact, deskGeometry } from '../lib/sessionGeometry.js';
 import { SOLO_MIN } from '../lib/sessionInfo.js';
 import { AGENT_DESK_FRAME } from '../lib/workspace.js';
 import AgentIcon from './AgentIcon.jsx';
@@ -137,8 +137,8 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
   useLayoutEffect(() => {
     const el = content.current;
     if (!desk.visible) return undefined;
-    const measure = () => {
-      const width = el.clientWidth, height = el.clientHeight;
+    const measure = (entries) => { // 소수 px 칸에서 캔버스가 넘쳐 스크롤 막대가 깜빡이지 않게(lib/sessionGeometry.js deskBox)
+      const { width, height } = deskBox(el, entries?.[entries.length - 1]);
       if (width && height) setContentSize(current => current.width === width && current.height === height ? current : { width, height });
     };
     measure();

@@ -9,6 +9,17 @@ const minimum = { width: 250, height: 220 };
 // 세션 칸이 좁은지(좌우 분할을 막고 위아래로 보임): 메뉴와 ⌘D 가 같은 기준을 씁니다.
 export const DESK_COMPACT_WIDTH = 540;
 export const deskCompact = width => width < DESK_COMPACT_WIDTH;
+
+// 책상 칸(.desk-content, overflow:auto, 안쪽 여백 없음) 안 캔버스를 채울 크기: 스크롤 막대를 뺀 안쪽 크기를 정수 px 로 내려요.
+// clientWidth·clientHeight 는 반올림이라, 두 책상을 나란히 둔 비율 때문에 칸이 700.6px 이면 701 을 줘요. 캔버스를 701 로 그리면 0.4px 넘쳐
+// 스크롤 막대(6px)가 생기고, 다시 재면 695 라 캔버스가 줄어 막대가 사라지고, 또 701 … 매 화면 되풀이돼 두 책상이 떨렸어요.
+// ResizeObserver 의 contentBoxSize 는 소수 그대로(막대 제외)라 내림하면 넘치지 않아요. 알림이 없는 첫 측정은 보이는 너비를 넘지 않게만 해요.
+export function deskBox(el, entry) {
+  const box = Array.isArray(entry?.contentBoxSize) ? entry.contentBoxSize[0] : entry?.contentBoxSize;
+  if (box && Number.isFinite(box.inlineSize) && Number.isFinite(box.blockSize)) return { width: Math.floor(box.inlineSize), height: Math.floor(box.blockSize) };
+  const rect = el.getBoundingClientRect();
+  return { width: Math.min(el.clientWidth, Math.floor(rect.width)), height: Math.min(el.clientHeight, Math.floor(rect.height)) };
+}
 // 칸마다 최소 너비를 달리 줄 수 있어요(minWidths: 잎 차례대로, 본문 최소 + 지금 보이는 옆 칸 최소 + 칸 테두리).
 // 책상에 모두 들어가지 않으면 baseWidths(옆 칸 없이 본문만)로 물러나요: 먼저 prefer 칸(포커스 칸)만 제 최소를 지키고, 그래도 안 되면 모두 본문만.
 // 본문 최소도 들어가지 않으면 예전처럼 캔버스가 넓어져 옆으로 굴려요(칸이 본문 최소보다 눌리지 않게).
