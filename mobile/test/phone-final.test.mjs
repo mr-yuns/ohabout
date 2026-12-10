@@ -65,8 +65,8 @@ test('승인 대기: 처리 중에는 [다시 확인]이 꺼지고, 승인 대�
   await withServer(async (server) => {
     const { Pending, keepPending } = await server.ssrLoadModule('/src/ui/Auth.jsx');
     const html = (checking) => renderToStaticMarkup(React.createElement(Pending, { room: {}, who: { email: 'new@example.com', name: '정새봄', password: 'pw' }, checking, setChecking: noop, toast: noop, toastNode: null, onBack: noop }));
-    assert.match(html(true), /<button type="button" class="m-btn gray busy" disabled="">/);
-    assert.doesNotMatch(html(false), /class="m-btn gray" disabled/);
+    assert.match(html(true), /<button type="button" class="m-btn busy" disabled="">/, '[다시 확인]은 주 단추(글라스 시안)');
+    assert.doesNotMatch(html(false), /class="m-btn" disabled/);
     const pend = { email: 'a@example.com', password: 'secret' };
     assert.equal(keepPending(pend, 'pending'), pend);
     for (const next of ['login', 'signup', 'reset', 'recovery', 'admin']) assert.equal(keepPending(pend, next), null, next);
@@ -165,4 +165,37 @@ test('촬영 도구: 장면 칸 safeArea 로 장면마다 안전 영역을 고�
   assert.match(shot, /if \(!opt\.auth\) \{\s*world = await buildWorld\(/);
   assert.match(shot, /const RESET_STEPS = \[\{ clickIf: '취소', scope: '\.ms-cancel' \}/, '장면 시작 전에 열린 찾기 화면·시트를 닫음');
   assert.match(shot, /failed\+\+; if \(!opt\.auth\) await steps\(RESET_STEPS\)/, '실패한 장면이 열어 둔 시트도 닫음');
+});
+
+test('로그인(글라스 시안): 폼은 유리 카드, 비밀번호 보기 단추, 잊었나요는 비밀번호 라벨 옆, 저장된 계정은 폼 아래, 표지는 검은 칸', () => {
+  const src = read('src/ui/Auth.jsx');
+  assert.match(src, /<GlassPanel tier="strong" as="form" className=\{`m-card form flds/);
+  assert.match(src, /aria-label=\{t\(show \? 'auth\.hidePw' : 'auth\.showPw'\)\} aria-pressed=\{show\}/, '보기 단추는 이름과 눌림 상태를 가짐');
+  assert.match(src, /<div className="m-lblrow"><label htmlFor="m-login-pw">\{t\('auth\.login\.password'\)\}<\/label><button type="button" className="m-link" onClick=\{onForgot\}>/);
+  const login = src.slice(src.indexOf("if (mode === 'login')"), src.indexOf("if (mode === 'signup')"));
+  assert.ok(login.indexOf('<Login ') < login.indexOf('<SavedAccounts '), '저장된 계정은 폼 아래');
+  assert.match(src, /expired\[a\.key\] \? <span className="m-pill warn"[^>]*>\{t\('mobile\.auth\.relogin'\)\}/, '다시 로그인 배지');
+  assert.match(read('src/ui/brand.jsx'), /fill="#191A1C"/, '앱 아이콘과 같은 검은 칸');
+  assert.doesNotMatch(read('src/ui/authm.css').replace(/\/\*[\s\S]*?\*\//g, ''), /color-mix\(/, 'iOS 16.0·16.1 에서도 같은 색');
+});
+
+test('가입 인증번호(글라스 시안): 공용 CodeInput, 보낸 뒤 30초 동안 다시 받기 N초, 틀리면 빨간 칸', () => {
+  const src = read('src/ui/Auth.jsx');
+  assert.match(src, /<CodeInput length=\{n\} value=\{value\} onChange=\{onChange\} label=\{label\} status=\{bad \? 'bad' : ''\} \/>/);
+  assert.match(src, /setResendAt\(Date\.now\(\) \+ 30_000\)/);
+  assert.match(src, /wait > 0 \? t\('mobile\.auth\.resendCodeIn', \{ n: wait \}\) : t\('mobile\.auth\.resendCode'\)/);
+  assert.equal(ko('mobile.auth.resendCodeIn', { n: 25 }), '인증번호 다시 받기 25초');
+  assert.equal(ko('mobile.auth.getNumber'), '인증번호 받기', '가입·재설정 같은 말');
+});
+
+test('다른 계정 추가 중: 지금 계정 열쇠를 남기고, 로그인 머리줄 [취소]로 세워 둔 계정에 돌아감', async () => {
+  const { markAdding, addingFrom, clearAdding } = await import('../src/ui/addAccount.js');
+  const m = new Map(); const st = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  assert.equal(addingFrom(st), '');
+  markAdding('srv|7', st);
+  assert.equal(addingFrom(st), 'srv|7');
+  clearAdding(st);
+  assert.equal(addingFrom(st), '');
+  assert.match(read('src/ui/Me.jsx'), /markAdding\(\(await room\.accounts\(\)\)\.find\(\(a\) => a\.current\)\?\.key\); await room\.park\(\);/);
+  assert.match(read('src/ui/Auth.jsx'), /room\.switchTo\(addingBack\); clearAdding\(\);/);
 });

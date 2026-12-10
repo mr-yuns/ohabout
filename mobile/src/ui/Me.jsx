@@ -8,6 +8,7 @@ import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
 import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
 import { MBrand } from './brand.jsx';
+import { markAdding } from './addAccount.js';
 import { OrgHomeForm } from './OrgHome.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
 import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
@@ -461,7 +462,7 @@ function AccountSwitch({ room, toast }) {
         </Busy>
       ))}
       {/* 예전의 '계정 전환' 묶음 설명은 줄 아래 한 줄로 줄였어요 */}
-      <Busy className="nav-row" onClick={() => room.park()} onError={fail}>
+      <Busy className="nav-row" onClick={async () => { markAdding((await room.accounts()).find((a) => a.current)?.key); await room.park(); }} onError={fail}>
         <span className="nav-icon t0" aria-hidden="true"><Icon.PersonAdd size={18} /></span>
         <span className="nav-text"><span className="nav-title">{t('nav.rail.addAccount')}</span><span className="nav-sub">{t('mobile.me.addAccountSub')}</span></span>
       </Busy>

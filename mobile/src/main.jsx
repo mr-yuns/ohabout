@@ -25,7 +25,7 @@ import { applyLocale, lastLocale } from './ui/locale.js';
 applyServerCsp(document, DEFAULT_SERVER);
 // 첫 화면부터 이 기기에서 마지막으로 그린 테마로 그립니다(로그인 뒤 계정의 테마를 받으면 MobileApp 이 다시 맞춤).
 applyTheme(lastTheme());
-applyTextSize(readTextSize()); // 이 기기에 저장한 글씨 크기(처음은 작게)도 첫 그림 전에
+applyTextSize(readTextSize()); // 이 기기에 저장한 글씨 크기(처음은 보통)도 첫 그림 전에
 // 언어도 같아요: 마지막으로 쓴 언어(없으면 기기 언어)로 번역기를 맞춘 뒤 그립니다(계정 설정을 받으면 MobileApp 이 다시 맞춤).
 applyLocale(lastLocale(deviceLocaleInput));
 await followMotionPreference();

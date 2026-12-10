@@ -15,7 +15,7 @@ import { useUnreadThreads } from './Activity.jsx';
 import { useTasks } from './Home.jsx';
 import { notificationToast } from '@core/notificationPreview.mjs';
 import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
-import { Busy, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
+import { Aurora, Busy, GlassPanel, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
 import { useShownWhile } from '@app/lib/loadPhase.js';
 import { ApprovalContext, ApprovalPill, ApprovalSheet, useApprovals } from './Approvals.jsx';
 import { stripApprovals } from './aiState.js';
@@ -418,18 +418,21 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
-  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><MBrand /><span className="wm">OhAbout</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
+  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><Aurora drift={false} /><span className="disc glass-panel"><MBrand /></span><span className="wm">OhAbout</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
   if (phase === 'offline') {
     return (
       <main className="m-center" role="alert">
-        <span className="ring warn"><Ico n="wave" s={30} /></span>
-        <b>{t('mobile.app.offlineTitle')}</b>
-        <p>{t('mobile.app.offlineBody')}</p>
-        {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}
-        <div className="acts2">
-          <Busy className="m-btn" onClick={boot}>{t('auth.connect.retryNow')}</Busy>
-          <button type="button" className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))}>{t('nav.rail.logout')}</button>
-        </div>
+        <Aurora />
+        <GlassPanel tier="strong" className="m-card">
+          <span className="ring warn"><Ico n="wifi" s={28} /></span>
+          <b>{t('mobile.app.offlineTitle')}</b>
+          <p>{t('mobile.app.offlineBody')}</p>
+          {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}
+          <div className="acts2">
+            <Busy className="m-btn" onClick={boot}>{t('auth.connect.retryNow')}</Busy>
+            <button type="button" className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))}>{t('nav.rail.logout')}</button>
+          </div>
+        </GlassPanel>
       </main>
     );
   }

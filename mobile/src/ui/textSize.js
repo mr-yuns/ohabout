@@ -2,7 +2,7 @@
 // iOS WebKit 의 -webkit-text-size-adjust 퍼센트(Capacitor 공식 text-zoom 이 iOS 에서 쓰는 방식)를 CSS 변수로 html 에 겁니다(mobile.css).
 // 기기마다 화면 크기가 달라 계정 설정(맥과 함께 쓰는 값)이 아니라 이 기기 저장소(localStorage)에 둡니다.
 export const TEXT_SIZES = [{ value: 'small', percent: 90 }, { value: 'normal', percent: 100 }, { value: 'large', percent: 110 }];
-export const DEFAULT_TEXT_SIZE = 'small';
+export const DEFAULT_TEXT_SIZE = 'normal'; // 기본은 보통(100%). 작게는 가장 작은 글이 iOS 권장 11pt 아래로 내려가요(점검 P-03).
 const KEY = 'ohabout.textSize';
 
 export const cleanTextSize = (value) => (TEXT_SIZES.some((s) => s.value === value) ? value : DEFAULT_TEXT_SIZE);
