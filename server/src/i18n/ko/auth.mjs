@@ -1,4 +1,6 @@
 // 로그인·가입 화면 문구(한국어).
+import { josa } from '../../roomTerms.mjs';
+
 export default {
   parts: {
     minChars: (p, h) => `${h.number(p.min)}자 이상으로 정해 주세요`,
@@ -72,7 +74,7 @@ export default {
   linksLabel: '고객 지원 및 정책',
   saved: {
     title: '이 Mac에 로그인한 계정',
-    switchTo: '{name}(으)로 전환',
+    switchTo: (p) => `${p.name}${josa(p.name, '으로/로')} 전환`,
     relogin: '다시 로그인',
     switch: '바꾸기',
     removeLabel: '{name} 계정을 이 Mac에서 빼기',

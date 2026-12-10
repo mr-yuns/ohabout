@@ -90,7 +90,7 @@ test('안내 문구는 마지막 인자의 번역 함수로 만든다(서버가 
   assert.equal(gameProblem({ type: 'omok', players: [1] }, en), 'Omok is posted as a sign-up card and starts once everyone joins with [Join].');
   assert.equal(wordProblem({ letter: '가', chain: [] }, '', en), 'Enter a word.');
   assert.equal(wordProblem({ letter: '가', chain: [] }, '나무', en), "The word has to start with '가'.");
-  assert.equal(wordProblem({ letter: '가', chain: [] }, '나무'), "'가'(으)로 시작해야 해요.");
+  assert.equal(wordProblem({ letter: '가', chain: [] }, '나무'), "'가'로 시작해야 해요.");
 });
 
 test('기기를 떠나는 글은 화면 언어와 상관없이 한국어: 옛 앱 본문·심판 AI 에 넘기는 주제', () => {

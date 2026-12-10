@@ -107,7 +107,7 @@ test('알림 줄·연결 띠·찾기 칸·불러오는 글', () => {
   assert.match(draw('en', m.LoadingText), /Loading/);
   assert.match(draw('ko', m.ManageStrip, { job: { action: 'archive', done: 1, total: 3 }, onStop() {} }), /중지/);
   noHangul(draw('en', m.ManageStrip, { job: { action: 'archive', done: 1, total: 3 }, onStop() {} }), 'manage strip en');
-  assert.match(draw('ko', m.PaneBack, { title: '일반', onClick() {} }), /일반\(으\)로 돌아가기/);
+  assert.match(draw('ko', m.PaneBack, { title: '일반', onClick() {} }), /일반으로 돌아가기/);
   assert.match(draw('en', m.PaneBack, { title: 'general', onClick() {} }), /Back to general/);
   const pull = { anchorRef: { current: null }, state: 'busy', error: '' };
   assert.match(draw('ko', m.PullRefresh, { pull }), /위로 당겨 새로 고침[\s\S]*놓으면 새로 고침[\s\S]*목록을 새로 읽는 중/);

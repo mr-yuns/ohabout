@@ -1,5 +1,5 @@
 // misc (한국어)
-import { roomWord, switchTo, thisRoom } from '../../roomTerms.mjs';
+import { josa, roomWord, switchTo, thisRoom } from '../../roomTerms.mjs';
 
 export default {
   strip: {
@@ -15,7 +15,7 @@ export default {
     clear: '검색어 지우기',
   },
   pane: {
-    back: '{title}(으)로 돌아가기',
+    back: (p) => `${p.title}${josa(p.title, '으로/로')} 돌아가기`,
   },
   pull: {
     more: '위로 당겨 새로 고침',

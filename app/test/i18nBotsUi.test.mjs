@@ -167,14 +167,14 @@ test('ko 원문: Slack 규칙 문장과 단어 따옴표는 core 와 같다', ()
   withLocale('en', () => noHangul(m.svcText.slackRuleSentence({ channels: [], words: ['x', 'y'], people: [], threads: false, skipOwn: true }, { room: 'dev', action: 'ai' }), 'slack en'));
 });
 
-test('ko 원문: 설정 카드 Slack 낱말은 따옴표로 감싸고 복사 알림은 옛 조사 꼴 그대로', async () => {
+test('ko 원문: 설정 카드 Slack 낱말은 따옴표로 감싸고 복사 알림은 받침에 맞춘 조사', async () => {
   const { createI18n } = await import('../core/i18n/index.mjs');
   const ko = createI18n('ko').t;
   const en = createI18n('en').t;
   assert.equal(ko('bots.setup.slack.words', { words: '배포' }), '채널 새 메시지 · ‘배포’ 낱말이 든 메시지');
   assert.equal(ko('bots.setup.slack.words', { words: ['a', 'b'].join('’·‘') }), '채널 새 메시지 · ‘a’·‘b’ 낱말이 든 메시지');
-  assert.equal(ko('bots.svcGl.copied', { label: 'Webhook URL' }), 'Webhook URL을(를) 복사했어요.');
-  assert.equal(ko('bots.svcSl.made', { name: '배포' }), 'Slack 앱 ‘배포’을(를) 만들었어요. Slack에서 설치를 마쳐 주세요.');
+  assert.equal(ko('bots.svcGl.copied', { label: 'Webhook URL' }), 'Webhook URL을 복사했어요.');
+  assert.equal(ko('bots.svcSl.made', { name: '배포' }), 'Slack 앱 ‘배포’를 만들었어요. Slack에서 설치를 마쳐 주세요.');
   assert.equal(ko('bots.rule.scope.channels'), '고른 채널');
   noHangul(en('bots.setup.slack.words', { words: 'deploy' }), 'en words');
   assert.match(en('bots.setup.slack.words', { words: 'deploy' }), /'deploy'/);

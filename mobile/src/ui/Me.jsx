@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
 import { Avatar, Busy, Choice, Empty, Field, Header, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
-import { shortWhen } from '@app/lib/format.js';
+import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
 import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
@@ -743,7 +743,7 @@ export function DevicesPage({ room, toast, onBack }) {
               <span className="note-text">
                 <span className="note-title">{d.device || (d.client === 'mobile' ? t('account.devices.phone') : 'Mac')}{d.current ? <span className="chip-now">{t('mobile.me.devThis')}</span> : null}</span>
                 <span className="note-sub">{t('account.devices.sub', { mobile: d.client === 'mobile', current: false, last: shortWhen(d.lastSeen), push: !!d.push })}</span>
-                <span className="note-sub">{t('mobile.me.devFirstLogin', { at: d.createdAt })}</span>
+                <span className="note-sub">{t('mobile.me.devFirstLogin', { at: dateText(d.createdAt) })}</span>
               </span>
               {!d.current ? <button type="button" className="btn small device-end" onClick={() => setAsk(d)}>{t('mobile.me.devEnd')}</button> : null}
             </div>

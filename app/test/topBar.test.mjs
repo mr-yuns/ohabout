@@ -38,7 +38,7 @@ test('조립: 위 막대는 창 끄는 영역, 워크스페이스 칸(SpaceSwitc
   const bar = read('src/components/TopBar.jsx');
   assert.match(bar, /<header className="topbar drag" aria-label="위 막대" style=\{\{ '--tb-ws': `\$\{cols\.wsWidth\}px` \}\}>/);
   assert.match(bar, /<SpaceSwitcher \{\.\.\.space\} \/>/);
-  assert.match(bar, /무엇이든 묻거나 찾기/);
+  assert.match(bar, /무엇이든 묻거나 검색/);
   assert.match(bar, /<Kbd keys="⌘K" \/>/);
   assert.match(bar, /<AlertsBell count=\{alertsCount\} alerts=\{alerts\} onOpen=\{onAlertsOpen\} onAll=\{onAlertsAll\} \/>/); // 입력창 칸 오른쪽
   assert.ok(bar.indexOf('tb-cmd') < bar.indexOf('<AlertsBell'));
@@ -84,7 +84,7 @@ test('찾기 창 조립: 입력창 칸 자리에서 펼침·AI 줄은 askAvailab
   assert.match(pal, /paletteBox\(c\.cmdLeft, c\.cmdWidth\)/);
   assert.match(pal, /const askMode = global && onAsk \? askState\(askStatus\) : 'off';/);
   assert.match(pal, /const asks = askMode === 'on'/);
-  assert.match(pal, /placeholder=\{threadScope \? '이 스레드에서 원문 또는 답글 검색' : inRoom \? '메시지 검색' : '무엇이든 묻거나 찾기'\}/);
+  assert.match(pal, /placeholder=\{threadScope \? '이 스레드에서 원문 또는 답글 검색' : inRoom \? '메시지 검색' : '무엇이든 묻거나 검색'\}/);
   assert.ok(pal.indexOf('>할 수 있는 일<') > pal.indexOf('{hits.map('), '할 수 있는 일 묶음이 메시지 묶음 뒤에 와요');
   const avail = read('src/lib/askAvailable.js');
   assert.match(avail, /export const askState = \(status\) => \(!status \|\| status\.enabled === false \? 'off' : !status\.agent \? 'noagent' : status\.ready === 'check' \? 'check' : status\.ready === 'blocked' \? 'blocked' : 'on'\);/); // 연결한 에이전트가 있고 설정이 켜져 있고 확인을 통과했을 때만 줄이 보임

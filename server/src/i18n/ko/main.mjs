@@ -1177,7 +1177,7 @@ const main = {
       mv: '파일 옮기기(mv)',
       rm: '파일 지우기(rm)',
     },
-    justification: 'OhAbout 서비스 봇: {why}은(는) 주인 승인이 필요해요',
+    justification: 'OhAbout 서비스 봇: 주인 승인이 필요한 작업이에요 ({why})',
   },
   isolationStatus: {
     label: {

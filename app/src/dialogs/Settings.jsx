@@ -1294,7 +1294,7 @@ function ServerHealth({ serverUrl }) {
       ) : null}
       {/* 정상(HTTPS)일 때는 적지 않고, 암호화가 없을 때만 알립니다. 서버 경고(no_tls)가 이미 알려 주면 같은 말을 한 번 더 적지 않습니다. */}
       {info.encrypted === false && !warnings.some((w) => w.code === 'no_tls') && <p className="hint warn">{t('settings.server.noTls')}</p>}
-      {info.lastBackup && <p className="hint">{t('settings.server.backup', { date: info.lastBackup })}</p>}
+      {info.lastBackup && <p className="hint">{t('settings.server.backup', { date: dateText(info.lastBackup) })}</p>}
     </div>
   );
 }

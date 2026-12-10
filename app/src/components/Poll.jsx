@@ -8,6 +8,7 @@ import { nextChoices, pollTally } from '../lib/poll.js';
 import { inputValue, remindFromInput } from '../lib/reminders.js';
 import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { whenText } from '../lib/format.js';
 
 // post·clientId·onPosted: AI 제안 미리보기(ActivityPreview)의 [수정]에서 열 때 넘깁니다. 같은 전송 번호로 올려 미리보기와 두 번 올라가지 않게 합니다.
 // dm: 올릴 방의 종류(room.dm): 설명의 "채널 구성원"/"다이렉트 메시지 구성원"(core/roomTerms.mjs)
@@ -89,7 +90,7 @@ export function PollDialog({ roomId, dm = null, draft, post, clientId, onPosted,
 
 // preview: 아직 올리지 않은 AI 제안을 실제 카드 모양으로만 보여 줍니다(누를 수 없고 0표, 마감하기 없음. ActivityPreview.jsx).
 export function PollCard({ m = {}, poll, ctx = {}, aside, preview = false }) {
-  const { t, date } = useT();
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -123,7 +124,7 @@ export function PollCard({ m = {}, poll, ctx = {}, aside, preview = false }) {
     <div className={`poll-card${closed ? ' closed' : ''}${preview ? ' preview' : ''}`} aria-busy={busy || undefined}>
       <div className="poll-head"><span className="poll-badge">{t('chat.poll.badge')}</span>{poll.multi && <span className="poll-note">{t('chat.poll.multi')}</span>}{closed && <span className="poll-note">{t('chat.poll.closed')}</span>}</div>
       <div className="poll-question selectable">{poll.question}</div>
-      {poll.closesAt && <div className="poll-deadline"><Icon.Clock size={12} /><time dateTime={poll.closesAt}>{t('chat.poll.closesAt', { when: date(poll.closesAt, { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) })}</time></div>}
+      {poll.closesAt && <div className="poll-deadline"><Icon.Clock size={12} /><time dateTime={poll.closesAt}>{t('chat.poll.closesAt', { when: whenText(poll.closesAt) })}</time></div>}
       <div className="poll-options" role="group" aria-label={poll.question}>
         {rows.map((r) => (
           <button key={r.i} type="button" className={`poll-option${r.mine ? ' mine' : ''}${closed && r.top ? ' top' : ''}`}

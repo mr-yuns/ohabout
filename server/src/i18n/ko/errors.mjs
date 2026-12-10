@@ -725,7 +725,7 @@ export default {
   sched_never: '앞으로 돌 회차가 없는 예약이에요.',
   sched_too_often: '예약은 5분에 한 번보다 잦게 돌 수 없어요.',
   // 서비스 봇 규칙(이벤트 고르기) 모양 오류(core/hookPresets 의 cleanEvents 가 던짐, svcTriggers 가 요청의 언어로)
-  hookListMax: (p) => `${hookWhat(p)}은(는) ${p.max}개까지 고를 수 있어요.`,
+  hookListMax: (p) => `${withJosa(hookWhat(p), '은는')} ${p.max}개까지 고를 수 있어요.`,
   hookBad: (p) => `${hookWhat(p)} 값이 맞지 않아요: ${p.value}`,
   hookUnknownField: '모르는 칸이에요: {field}',
   hookPickGroup: '이벤트 묶음을 하나 이상 골라 주세요.',
