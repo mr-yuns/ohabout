@@ -43,6 +43,7 @@ export default {
     searchDm: '다이렉트 메시지 이름 검색',
   },
   home: {
+    approvedDone: '승인했어요',
     spaceCreatedPartial: '워크스페이스를 만들었어요. {n}명은 추가하지 못했어요.',
     waitAria: '기다리는 작업 {n}개, 허용 {asks}개, 질문 {questions}개',
     waiting: '답을 기다리는 작업',

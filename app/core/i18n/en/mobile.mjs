@@ -43,6 +43,7 @@ export default {
     searchDm: 'Search direct message names',
   },
   home: {
+    approvedDone: 'Approved',
     spaceCreatedPartial: (p, h) => `Workspace created. ${h.plural(p.n, { one: '# person', other: '# people' })} couldn't be added.`,
     waitAria: (p, h) => `${h.plural(p.n, { one: '# waiting task', other: '# waiting tasks' })}, ${p.asks} to allow, ${h.plural(p.questions, { one: '# question', other: '# questions' })}`,
     waiting: 'Tasks waiting for you',
