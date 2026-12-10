@@ -175,7 +175,7 @@ test('허용된 공개 에셋에 올바른 MIME·HEAD를 제공하며 미등록 
   const { base } = await site(t);
   const assets = [
     ['site.js', 'text/javascript'], ['site.css', 'text/css'], ['tokens.css', 'text/css'], ['docs.css', 'text/css'],
-    ['docs-search.js', 'text/javascript'], ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'],
+    ['docs-search.js', 'text/javascript'], ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'], ['mail-logo.png', 'image/png'],
     ['mark.svg', 'image/svg+xml'], ['lockup.svg', 'image/svg+xml'], ['site-lockup.svg', 'image/svg+xml'],
     ['media/overview.webp', 'image/webp'], ['media/overview-dark.webp', 'image/webp'],
     ['media/mac-hero.webp', 'image/webp'], ['media/phone-home-dark.webp', 'image/webp'],

@@ -41,6 +41,7 @@ import { ohaboutRoute, legacyOhaboutPath, legacyDefaultLangPath, sitePageRoute, 
 import { visitorLang, languageSwitch, langCookie, VARY_LANG } from './ohabout-site/visitorLang.mjs';
 import { renderOhaboutPage } from './ohabout-site/page.mjs';
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
+import { renderMailHtml } from './mailTemplates.mjs';
 import { installPage, installPageHeaders } from './installPage.mjs';
 import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage, claimOf, agentOn, flowAble, stageCovered, normalizeStages, parseStages, stageAfterRemoval, stageMode, stageMovedText, stageResponded, stageResponders, storedRole, withStageRoles } from './stages.js';
 import { isEmoji } from './reactionEmoji.mjs';
@@ -258,23 +259,24 @@ const SIGNUP_CODE_TRIES = 5; // 이만큼 틀리면 그 번호는 무효
 const LOOKUP_DAYS = 7; // 메일 주소 전체로 찾은 공간 밖의 사람을 1:1 대화·초대에 쓸 수 있는 날 수
 
 // 메일 보내기: transport 가 'ses' 면 AWS SES(v2 SendEmail, 자격 증명은 SDK 기본값 = EC2 인스턴스 역할), 'log' 면 서버 로그에 남깁니다(개발용,
-// 공개 모드에서는 쓸 수 없음). transport 가 없으면 null 입니다. 시험은 { send({ to, subject, text }) } 모양의 값을 createRoomServer 에 넘깁니다.
+// 공개 모드에서는 쓸 수 없음). transport 가 없으면 null 입니다. 시험은 { send({ to, subject, text, html }) } 모양의 값을 createRoomServer 에 넘깁니다.
+// text 는 꼭 있어야 하고(HTML 을 못 여는 메일 앱용), html 이 있으면 SES 가 두 본문을 한 통(multipart/alternative)으로 보냅니다.
 export function createMailer({ transport = '', from = '', region = 'ap-northeast-2' } = {}) {
   if (!transport) return null;
   if (transport === 'log') {
-    return { transport, from, send: async ({ to, subject, text }) => { logLine('info', 'mail_log', { to, subject, text }); } };
+    return { transport, from, send: async ({ to, subject, text, html }) => { logLine('info', 'mail_log', { to, subject, text, html: Boolean(html), htmlLength: html ? html.length : 0 }); } };
   }
   if (transport !== 'ses') throw new Error(`이메일 발송 방식(MAIL_TRANSPORT)은 ses 나 log 여야 해요: ${transport}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (!from) throw new Error('이메일을 보내려면 보내는 주소(MAIL_FROM)가 있어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   let client = null;
   return {
     transport, from,
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, html }) {
       const { SESv2Client, SendEmailCommand } = await import('@aws-sdk/client-sesv2');
       client ||= new SESv2Client({ region });
       await client.send(new SendEmailCommand({
         FromEmailAddress: from, Destination: { ToAddresses: [to] },
-        Content: { Simple: { Subject: { Data: subject, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' } } } },
+        Content: { Simple: { Subject: { Data: subject, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' }, ...(html ? { Html: { Data: html, Charset: 'UTF-8' } } : {}) } } },
       }));
     },
   };
@@ -2332,6 +2334,7 @@ export function createRoomServer({
   }
   // 메일의 제목·본문은 사전(mail.*)에서 메일을 일으킨 요청의 언어로 만들어요.
   const mailText = (locale, key, params) => errorText(locale, `mail.${key}`, params);
+  const mailHtml = (locale, kind, values) => renderMailHtml(kind, { locale, t: (key, params) => mailText(locale, key, params), ...values });
   function sendRecoveryMail(mail) {
     Promise.resolve().then(() => mailer.send(mail)).catch(() => logLine('warn', 'password_recovery_mail_failed'));
   }
@@ -2341,7 +2344,7 @@ export function createRoomServer({
     if (limited) throw new HttpError(429, 'recovery_limited', 'errors.recovery_limited');
     if (code) sendRecoveryMail({
       to: email, subject: mailText(locale, 'recoverySubject', { code }),
-      text: mailText(locale, 'recoveryBody', { code }),
+      text: mailText(locale, 'recoveryBody', { code }), html: mailHtml(locale, 'recovery', { code, email }),
     });
     return { ok: true, expiresInSec: RECOVERY_SECONDS };
   }
@@ -2389,7 +2392,7 @@ export function createRoomServer({
       Promise.resolve().then(() => mailer.send({
         to: email,
         subject: mailText(locale, 'signupSubject', { code }),
-        text: mailText(locale, 'signupBody', { code }),
+        text: mailText(locale, 'signupBody', { code }), html: mailHtml(locale, 'signup', { code, email }),
       })).catch(() => logLine('warn', 'mail_failed'));
     }
     return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
@@ -2629,7 +2632,7 @@ export function createRoomServer({
     passwordOk(email, ip);
     sendRecoveryMail({
       to: email, subject: mailText(locale, 'resetDoneSubject'),
-      text: mailText(locale, 'resetDoneBody'),
+      text: mailText(locale, 'resetDoneBody'), html: mailHtml(locale, 'resetDone', { email, now: now() }),
     });
     const fresh = q.userById.get(user.id);
     return loginResult(token, fresh);

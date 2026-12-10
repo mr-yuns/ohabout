@@ -120,7 +120,13 @@ test('SES SDK로 가입·복구 메일을 보내고, 발송 거절의 수신 주
     assert.equal(row.mail.FromEmailAddress, sender);
     assert.equal(row.mail.Content.Simple.Subject.Charset, 'UTF-8');
     assert.equal(row.mail.Content.Simple.Body.Text.Charset, 'UTF-8');
+    if (row.mail.Destination.ToAddresses[0] !== rejected) {
+      assert.equal(row.mail.Content.Simple.Body.Html.Charset, 'UTF-8');
+      assert.match(row.mail.Content.Simple.Body.Html.Data, /^<!doctype html>/);
+    }
   }
+  assert.ok(outgoing[0].mail.Content.Simple.Body.Html.Data.includes(code), '가입 메일의 HTML 에 번호가 들어가요');
+  assert.ok(outgoing[1].mail.Content.Simple.Body.Html.Data.includes(recoveryCode.slice(0, 4)));
   assert.equal(failure.includes(rejected) || failure.includes(subject(outgoing[3])), false,
     'SES의 오류 본문에 든 수신 주소와 가입 번호는 서버 로그에 남기지 않습니다.');
 });

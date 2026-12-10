@@ -14,7 +14,7 @@ export const ohaboutPageHeaders = {
 const files = new Map([
   ['tokens.css', 'text/css; charset=utf-8'], ['site.css', 'text/css; charset=utf-8'], ['docs.css', 'text/css; charset=utf-8'],
   ['site.js', 'text/javascript; charset=utf-8'], ['docs-search.js', 'text/javascript; charset=utf-8'],
-  ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'],
+  ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'], ['mail-logo.png', 'image/png'],
   ['mark.svg', 'image/svg+xml'], ['lockup.svg', 'image/svg+xml'], ['site-lockup.svg', 'image/svg+xml'],
 ]);
 
