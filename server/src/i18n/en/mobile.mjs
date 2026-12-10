@@ -803,7 +803,7 @@ export default {
     pwDiffer: "The two passwords don't match.",
     stepOf: 'Step {k} of 2',
     emailTitle: 'Confirm your email',
-    emailLead: "You'll sign up with your work email. We'll send a verification code to the address you enter.",
+    emailLead: "You'll sign up with your email. We'll send a verification code to the address you enter.",
     codeLead: 'Enter the 6-digit code we emailed within 10 minutes.',
     code6Label: 'The 6-digit verification code from your email',
     code8Label: 'The 8-digit verification code from your email',

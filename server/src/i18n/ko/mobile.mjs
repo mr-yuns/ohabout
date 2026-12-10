@@ -803,7 +803,7 @@ export default {
     pwDiffer: '비밀번호 두 칸이 서로 달라요.',
     stepOf: '가입 2단계 중 {k}단계',
     emailTitle: '이메일 확인',
-    emailLead: '회사 이메일로 가입해요. 입력한 주소로 인증번호를 보내요.',
+    emailLead: '이메일로 가입해요. 입력한 주소로 인증번호를 보내요.',
     codeLead: '이메일로 보낸 6자리 번호를 10분 안에 입력해 주세요.',
     code6Label: '이메일로 받은 인증번호 6자리',
     code8Label: '이메일로 받은 인증번호 8자리',
