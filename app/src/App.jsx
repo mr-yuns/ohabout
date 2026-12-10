@@ -63,7 +63,7 @@ import AiPanel, { clearAiDrafts, useAiLog } from './components/WorkspacePanel.js
 import { setTaskDrafts } from './lib/aiTask.js';
 import PreviewAiPanel from './components/PreviewAiPanel.jsx';
 import BotChip from './components/BotChip.jsx';
-import { approvalBannerText, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
+import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
 import { PlanDialog } from './components/AiParts.jsx';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from './lib/roomNav.js';
 import { useAgentUnread, useThreads } from './lib/useAlertSources.js';
@@ -3379,9 +3379,12 @@ export default function App() {
       : soloRequests.find(a => a.roomId === soloKey) || soloRequests[0];
     viewRequest(next);
   }
-  const approvalStrip = waitingApprovals.length > 0 ? (
-    <button type="button" className="approval-strip" onClick={() => viewRequest(waitingApprovals[0])}>
-      <Icon.Shield size={16} /><span className="grow">{approvalBannerText(waitingApprovals, snap ? currentId : homeShown ? soloKey : currentId)}</span><span className="approval-strip-go">{tNow('nav.app.view')}</span>
+  // 승인 띠는 지금 보는 방·작업과 관련된 요청이 있을 때만(점심 방까지 모든 방에 반복되지 않게). 전체 수는 종·막대 배지·홈 카드가 맡아요.
+  const stripHere = snap ? currentId : homeShown ? soloKey : currentId;
+  const hereApprovals = approvalsHere(waitingApprovals, stripHere);
+  const approvalStrip = hereApprovals.length > 0 ? (
+    <button type="button" className="approval-strip" onClick={() => viewRequest(hereApprovals[0])}>
+      <Icon.Shield size={16} /><span className="grow">{approvalBannerText(hereApprovals, stripHere)}</span><span className="approval-strip-go">{tNow('nav.app.view')}</span>
     </button>
   ) : null;
   const storeStrip = storeWarn && !config.windowRoomId ? (

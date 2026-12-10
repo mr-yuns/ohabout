@@ -101,7 +101,7 @@ test('13 승인 알림 줄은 머리글 아래 흐름에 놓여 진행 줄과 �
   const rule = css.slice(css.indexOf('.approval-strip {'), css.indexOf('\n', css.indexOf('.approval-strip {')));
   assert.ok(!rule.includes('position: fixed'));
   const room = read('src/components/Room.jsx');
-  assert.ok(room.indexOf('{topStrip}') < room.indexOf('{flowLine && <FlowBar'));
+  assert.ok(room.indexOf('{topStrip}') < room.indexOf('{flowLine && !flowFolded && <FlowBar'));
   assert.ok(read('src/components/Home.jsx').includes('{topStrip}'));
   const app = read('src/App.jsx');
   assert.ok(app.includes('setApprovalFocus({ scope: a.roomId, id: a.id })') && app.includes('approvalFocus={approvalFocus}'));

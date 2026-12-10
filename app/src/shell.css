@@ -571,3 +571,13 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .tb-ws .space-dot { background: var(--dot); }
 .tb-ws .space-dot.accent { background: var(--badge); }
 .tb-bell-ic { display: grid; place-items: center; }
+
+/* ---------- 2단계 유리 개편(MacChannel): 방 머리의 접힌 진행·공지 칩 ----------
+   진행 줄·공지 줄은 할 일이 없으면 머리 제목 줄의 작은 유리 칩으로 접혀요(메시지 칸이 약 64px 넓어짐, 점검 M-03). 좁은 머리에서는 아이콘만. */
+.head-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; margin-left: 4px; padding: 0 9px; border: 0; border-radius: var(--r-pill); background: var(--glass-soft); box-shadow: inset 0 0 0 1px var(--line); color: var(--sub); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; cursor: default; transition: background var(--dur-fast), color var(--dur-fast); }
+.head-chip:hover, .head-chip.on { background: var(--hover); color: var(--ink); }
+.head-chip:has(> :only-child), .head-chip:not(:has(> span)) { padding: 0 7px; }
+.head-chip > svg { flex: none; color: var(--accent-ink); }
+.head-chip .spin.sm { width: 11px; height: 11px; flex: none; }
+.head-chip .new-dot { width: 6px; height: 6px; box-shadow: none; }
+.notice-chip > span { color: var(--ink-2, var(--ink)); }
