@@ -212,3 +212,19 @@ test('홈(글라스 시안): 숫자는 굴림, 0 이면 강조색 아님, 오늘
   assert.doesNotMatch(/\.home-card \{[^}]*\}/.exec(css)[0], /backdrop-filter/, '목록 카드는 흐림 없음(안쪽 시트가 갇히지 않게)');
   assert.match(read('src/mobile.css'), /\.toolbar-side > \.icon-btn \{ color: var\(--ink\); \}/, '머리줄 아이콘 색 하나(P-07)');
 });
+
+test('방 안 검색(글라스 시안 제안): 아래 시트 대신 위쪽 검색 칸 + 방 이름 칩 + [취소], 치는 대로 검색, 찾은 글자 강조', async () => {
+  const src = read('src/ui/RoomMessageSearch.jsx');
+  assert.doesNotMatch(src, /<Sheet /, '아래 시트를 쓰지 않음');
+  assert.match(src, /<div className="search-screen room-find" role="search"/);
+  assert.match(src, /className="ms-cancel"/, 'Android 뒤로 가기가 누르는 [취소](backTargets.js)');
+  assert.match(src, /setTimeout\(\(\) => \{ void search\(\); \}, 300\)/, '치는 대로(멈춘 뒤 300ms)');
+  assert.equal(ko('mobile.roomSearch.more'), '이전 메시지 더 검색', '검색 기능은 "검색"(소유자 결정)');
+  await withServer(async (server) => {
+    const { markHits } = await server.ssrLoadModule('/src/ui/RoomMessageSearch.jsx');
+    const html = renderToStaticMarkup(React.createElement('p', null, markHits('배포 체크리스트, 다음 배포', '배포')));
+    assert.equal(html, '<p><mark class="found">배포</mark> 체크리스트, 다음 <mark class="found">배포</mark></p>');
+    assert.equal(markHits('abc', ''), 'abc');
+  });
+  assert.match(read('src/ui/RoomScreen.jsx'), /roomTitle=\{threadId \? '' : title\}/);
+});

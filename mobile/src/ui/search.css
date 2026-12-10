@@ -26,3 +26,20 @@
 .ms-hit { align-items: flex-start; }
 
 .ms-field input::-webkit-search-cancel-button { display: none; } /* 지우기 단추는 .search-clear 하나만 */
+
+/* 방 안 검색(RoomMessageSearch, 글라스 시안): 전체 검색과 같은 위쪽 칸 + 방 이름 칩, 결과는 진한 유리 카드, 찾은 글자 강조 */
+.room-find .ms-bar { border-bottom: 0; padding-right: calc(16px + var(--right)); }
+.room-find .room-search-form { flex: 1; min-width: 0; display: flex; padding: 0; }
+.room-find .ms-field { height: 44px; border-radius: var(--r-pill); background: var(--glass-strong); box-shadow: var(--hi), inset 0 0 0 1px var(--rim), var(--shadow-glass); }
+.room-find .ms-field:focus-within { box-shadow: var(--hi), inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
+.room-find .ms-cancel { color: var(--accent-ink); font-weight: 600; }
+.room-find-chip { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; }
+.room-find-card { margin: 8px calc(10px + var(--right)) 8px calc(10px + var(--left)); border-radius: var(--r-panel); overflow: hidden; border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }
+.room-find-card h2 { margin: 0; padding: 12px 16px 4px; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
+.room-find .room-search-hits { padding: 0; }
+.room-find .room-search-hits li + li { border-top: 1px solid var(--line); }
+.room-find .room-search-hits button { padding: 10px 16px; }
+.room-find mark.found { background: var(--found-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
+.room-find .room-search-note { margin: 8px calc(16px + var(--left)); }
+.room-find .room-search-more { margin: 4px calc(16px + var(--left)) 16px; }

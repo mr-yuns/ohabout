@@ -155,6 +155,7 @@ export default {
     dontAnswer: '답하지 않기',
   },
   details: {
+    botGroup: '내 봇',
     infoChannel: '채널 정보',
     infoDm: '다이렉트 메시지 정보',
     titleChannel: '{title} 채널 정보',
@@ -219,7 +220,7 @@ export default {
     noneSoFar: '지금까지 읽은 메시지에서 찾지 못했어요.',
     none: '검색어가 들어 있는 메시지를 찾지 못했어요.',
     partial: '아직 열 수 없는 메시지가 있어요.',
-    more: '이전 메시지 더 찾기',
+    more: '이전 메시지 더 검색',
     window: '이전 메시지를 불러오지 못했어요. 다시 시도해 주세요.',
   },
   search: {

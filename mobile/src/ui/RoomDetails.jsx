@@ -116,6 +116,8 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
           <Switch label={t('chat.roomMenu.mute')} hint={prefs.mute === 'off' ? t('mobile.details.muteKeywords') : t('mobile.details.muteMentions')} checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
         </div>
       ) : !loading ? <p className="sheet-note">{t('mobile.details.noSettings', { kind: roomKindName(place, t) })}</p> : null}
+      {/* 봇 설정(부르기·플랫폼·서로 부르기·기억)은 '내 봇' 묶음으로 모아요(글라스 시안 제안). 방 설정(즐겨찾기·알림)은 위 */}
+      {bot || platform || chain || onMemory ? <h3 className="room-details-group">{t('mobile.details.botGroup')}</h3> : null}
       {bot ? <BotOthersChoice {...bot} place={place} /> : null}
       {platform ? <BotPlatformChoice {...platform} place={place} /> : null}
       {chain || onMemory ? (

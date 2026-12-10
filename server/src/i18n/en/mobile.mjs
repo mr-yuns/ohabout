@@ -155,6 +155,7 @@ export default {
     dontAnswer: "Don't answer",
   },
   details: {
+    botGroup: 'My bot',
     infoChannel: 'Channel info',
     infoDm: 'Direct message info',
     titleChannel: '{title} channel info',

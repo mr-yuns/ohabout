@@ -712,7 +712,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         onJump={id => { void jump(id, null, true); }} /> : null}
       {/* 흐름 카드의 [시작]·[지시 더하기](3a-2): 작업 흐름 방에서 내 할 일이 [시작]을 기다리면 Mac 과 같은 줄 */}
       {lead && !dm && snap?.room?.kind === 'feature' && room.remote ? <RoomFlowStart room={room} roomId={roomId} toast={toast} /> : null}
-      <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen}
+      <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen} roomTitle={threadId ? '' : title}
         onClose={() => setSearchOpen(false)} onSelect={(id) => { void jump(id, null, true); }} />
       <div className="msg-area">
         <div className="scroll messages" ref={scroller} onScroll={onScroll}>
