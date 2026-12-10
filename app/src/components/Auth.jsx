@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BusyButton, Kbd, Modal } from '../ui.jsx';
+import { Aurora, BusyButton, CodeInput, GlassPanel, Kbd, Modal } from '../ui.jsx';
 import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
@@ -11,7 +11,7 @@ import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
 import { sentenceLines } from '../lib/lines.js';
 import { SIGNUP_CODE_RESEND_SEC, signupCodeError, waitingText } from '../lib/org.js';
 import { checkWaiting } from '../lib/authWait.js';
-import { Ico, Mark, Meter, Match, Otp, Steps } from './authParts.jsx';
+import { Ico, Mark, Meter, Match, StepBar, Steps } from './authParts.jsx';
 import '../auth.css';
 
 const PAGES = [['/support', 'support'], ['/privacy', 'privacy'], ['/terms', 'terms']]; // 이름표는 auth.page.<이름> 키
@@ -59,34 +59,39 @@ const Go = ({ children, busy, busyText, enter, ...rest }) => (
   <BusyButton type="submit" className="btn primary lg au-go" busy={busy} busyText={busyText} {...rest}>{children}{enter && <> <span className="kbds"><span className="kbd">↵</span></span></>}</BusyButton>
 );
 
-// 왼쪽 소개 면: 장면(intro·mail·admin·device·net)에 따라 가운데가 바뀝니다. 그림일 뿐이라 눌러지지 않아요.
+// 왼쪽 소개 판: 장면(intro·mail·admin·device·net)에 따라 가운데가 바뀝니다. 그림일 뿐이라 눌러지지 않고, 장면 안 글씨는 모두 사전에서 와요(앱 언어를 따름).
+// 장면은 처음 한 번만 차례로 나타나고(auth.css 의 au-* 움직임), 움직임 줄이기면 끝 모습으로 멈춰요.
 function Brand({ scene = 'intro', serverUrl, info = {} }) {
   const { t } = useT();
   const host = hostOf(serverUrl);
   let stage;
   if (scene === 'mail') {
-    const rec = info.kind === 'recovery', digits = rec ? 8 : 6;
+    const rec = info.kind === 'recovery';
     stage = (
       <>
-        <p className="au-bcap"><Ico n="mail" s={13} />{t('auth.brand.mailCap')}</p>
-        <div className="au-mc au-mail" style={{ '--k': 0 }}>
-          <div className="au-mailtop"><Mark size={20} /><b>OhAbout</b><small>{t('auth.brand.justNow')}</small></div>
-          <b className="au-mailsub">{rec ? t('auth.brand.mailSubRecovery') : t('auth.brand.mailSubSignup')}</b>
-          <span className="au-mailtxt">{rec ? t('auth.brand.mailBodyRecovery') : t('auth.brand.mailBodySignup')}</span>
-          <span className="au-code">{'•'.repeat(digits / 2)}<i />{'•'.repeat(digits / 2)}</span>
-          <small className="au-mailto">{t('auth.brand.mailTo', { email: info.email })}</small>
+        <p className="au-bcap"><Ico n="mail" s={14} />{t('auth.brand.mailCap')}</p>
+        <div className="au-mc au-inbox" style={{ '--k': 0 }}>
+          <div className="au-inh"><Ico n="mail" s={16} /><b>{t('auth.brand.inbox')}</b><small>{info.email}</small></div>
+          <div className="au-inrow new"><i className="au-udot" /><Mark size={30} /><div className="grow"><div className="au-inl"><b>OhAbout</b><span>{t('auth.brand.justNow')}</span></div><div className="au-insub">{rec ? t('auth.brand.mailSubRecovery') : `${t('auth.brand.mailSubSignup')} 581820`}</div></div></div>
+          <div className="au-inrow old"><i className="au-udot off" />{rec ? <Mark size={30} /> : <span className="avatar tone1 au-ogv">{t('auth.brand.otherInitial')}</span>}
+            <div className="grow"><div className="au-inl"><span>{rec ? 'OhAbout' : t('auth.brand.otherFrom')}</span><span>{rec ? t('auth.brand.lastWeek') : t('auth.brand.oneMinAgo')}</span></div><div className="au-insub">{rec ? t('auth.brand.mailSubReset') : t('auth.brand.otherSubject')}</div></div></div>
+          <div className="au-open">
+            <div className="au-mailtop"><Mark size={20} /><b>OhAbout</b><small>{t('auth.brand.mailTo', { email: info.email })}</small></div>
+            <b className="au-mailsub">{rec ? t('auth.brand.mailTitleRecovery') : t('auth.brand.mailTitleSignup')}</b>
+            <span className="au-mailtxt">{rec ? t('auth.brand.mailBodyRecovery') : t('auth.brand.mailBodySignup')}</span>
+            <span className="au-code">{rec ? '••••' : '581'}<i />{rec ? '••••' : '820'}</span>
+          </div>
         </div>
-        <div className="au-mc au-ghost" style={{ '--k': 1 }}><div className="au-mailtop"><Mark size={20} /><b>OhAbout</b><small>{rec ? t('auth.brand.lastWeek') : t('auth.brand.oneMinAgo')}</small></div><b className="au-mailsub">{rec ? t('auth.brand.mailSubReset') : t('auth.brand.mailSubSignup')}</b></div>
       </>
     );
   } else if (scene === 'admin') {
     const who = info.byOrg === false ? t('auth.whoAdmin') : t('auth.whoOrgAdmin');
     stage = (
       <>
-        <p className="au-bcap"><Ico n="shield" s={13} />{t('auth.brand.adminCap', { who })}</p>
+        <p className="au-bcap"><Ico n="shield" s={14} />{t('auth.brand.adminCap', { who })}</p>
         <div className="au-mc au-adm" style={{ '--k': 0 }}>
           <div className="au-admh"><Ico n="userplus" s={14} /><b>{t('auth.brand.signupApproval')}</b><small>{t('auth.brand.oneWaiting')}</small></div>
-          <div className="au-admrow"><span className={`avatar tone${info.tone ?? 3}`} style={{ width: 30, height: 30, fontSize: 12.6 }}>{(info.name || '?')[0]}</span>
+          <div className="au-admrow"><span className={`avatar tone${info.tone ?? 3}`} style={{ width: 32, height: 32, fontSize: 13 }}>{(info.name || '?')[0]}</span>
             <div className="grow"><b>{info.name}</b><small>{info.email}{info.title ? ` · ${info.title}` : ''}</small></div>
             <span className="btn sm" aria-hidden="true">{t('ui.reject')}</span><span className="btn sm primary" aria-hidden="true">{t('ui.approve')}</span></div>
           {info.cand && <div className="au-admnote"><Ico n="info" s={13} /><span>{t('auth.brand.candNote', { domain: String(info.email || '').split('@')[1] })}</span></div>}
@@ -97,7 +102,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
   } else if (scene === 'device') {
     stage = (
       <>
-        <p className="au-bcap"><Ico n="device" s={13} />{t('auth.brand.deviceCap')}</p>
+        <p className="au-bcap"><Ico n="device" s={14} />{t('auth.brand.deviceCap')}</p>
         <div className="au-mc au-dev" style={{ '--k': 0 }}>
           <div className="au-devbar"><span className="au-dots"><i /><i /><i /></span><span>{t('auth.brand.deviceBar')}</span></div>
           <div className="au-devin"><span className="au-devic"><Ico n="lock" s={17} /></span><div><b>{t('auth.brand.newDevice')}</b><small>{t('auth.brand.justNow')} · {info.email}</small><p>{t('auth.brand.newDeviceText')}</p></div></div>
@@ -118,14 +123,15 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
       </>
     );
   } else {
+    // 대화가 차례로: 채널 말풍선 → 봇 입력 중 점 → 봇 답 → 작업 공간 할 일 체크
     stage = (
       <>
-        <div className="au-mc au-c1" style={{ '--k': 0 }}><span className="au-lab"><Ico n="chat" s={13} />{t('auth.brand.sampleChannel')}</span>
-          <div className="pv-msg"><span className="avatar tone2" style={{ width: 26, height: 26, fontSize: 11 }}>{t('auth.brand.p1Init')}</span><div><b>{t('auth.brand.p1')}</b><p>{tSlots(t, 'auth.brand.sampleMsg1', { mention: <span className="mention">@{t('auth.brand.p2')}</span> })}</p></div></div>
-          <div className="pv-msg au-la"><span className="avatar tone1" style={{ width: 26, height: 26, fontSize: 11 }}>{t('auth.brand.p2Init')}</span><div><b>{t('auth.brand.p2')}</b><p>{t('auth.brand.sampleMsg2')}</p></div></div></div>
-        <div className="au-mc au-c2" style={{ '--k': 1 }}><span className="au-lab"><Ico n="bot" s={13} />{t('auth.brand.sampleBotLabel', { name: t('auth.brand.p2') })}</span>
-          <div className="pv-msg"><span className="avatar bot" style={{ width: 26, height: 26 }}><Ico n="bot" s={13} /></span><div><b>{t('auth.brand.sampleBotName', { name: t('auth.brand.p2') })}</b><div className="au-swap"><p className="au-typing"><i /><i /><i /></p><p className="au-lb">{t('auth.brand.sampleBotReply')}</p></div></div></div></div>
-        <div className="au-mc au-c3" style={{ '--k': 2 }}><span className="au-lab"><Ico n="spark" s={13} />{t('auth.brand.workArea')}</span>
+        <div className="au-mc au-c1" style={{ '--k': 0 }}><span className="au-lab"><Ico n="chat" s={14} />{t('auth.brand.sampleChannel')}</span>
+          <div className="pv-msg au-m1"><span className="avatar tone2 au-av">{t('auth.brand.p1Init')}</span><div><div className="au-who"><b>{t('auth.brand.p1')}</b><small>{t('auth.brand.time1')}</small></div><p>{tSlots(t, 'auth.brand.sampleMsg1', { mention: <span className="mention">@{t('auth.brand.p2')}</span> })}</p></div></div>
+          <div className="pv-msg au-m2"><span className="avatar tone1 au-av">{t('auth.brand.p2Init')}</span><div><div className="au-who"><b>{t('auth.brand.p2')}</b><small>{t('auth.brand.time2')}</small></div><p>{t('auth.brand.sampleMsg2')}</p></div></div></div>
+        <div className="au-mc au-c2" style={{ '--k': 1 }}><span className="au-lab"><Ico n="bot" s={14} />{t('auth.brand.sampleBotLabel', { name: t('auth.brand.p2') })}</span>
+          <div className="pv-msg"><span className="avatar bot au-av"><Ico n="bot" s={15} /></span><div><b>{t('auth.brand.sampleBotName', { name: t('auth.brand.p2') })}</b><div className="au-swap"><p className="au-typing"><i /><i /><i /></p><p className="au-lb">{t('auth.brand.sampleBotReply')}</p></div></div></div></div>
+        <div className="au-mc au-c3" style={{ '--k': 2 }}><span className="au-lab"><Ico n="spark" s={14} />{t('auth.brand.workArea')}<span className="au-cnt"><span className="au-cn1">1/3</span><span className="au-cn2">2/3</span></span></span>
           <div className="stepl done"><span className="mk"><Ico n="check" s={13} /></span>{t('auth.brand.step1')}</div>
           <div className="stepl au-lc"><span className="mk"><i className="spin sm accent" aria-hidden="true" /><Ico n="check" s={13} /></span>{t('auth.brand.step2')}</div>
           <div className="stepl todo"><span className="mk" />{t('auth.brand.step3')}</div></div>
@@ -133,34 +139,38 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
     );
   }
   return (
-    <aside className="au-brand" aria-label={t('auth.brand.about')}>
-      <div className="au-bhead"><Mark size={28} /><b>OhAbout</b></div>
+    <GlassPanel as="aside" tier="mid" className="au-brand rise" aria-label={t('auth.brand.about')}>
+      <div className="au-bhead"><Mark size={30} /><b>OhAbout</b></div>
       <div className="au-bstage" data-k={scene} aria-hidden="true">{stage}</div>
       <div className="au-btxt"><p className="au-bline">{t('auth.brand.lineA')}<br />{t('auth.brand.lineB')}</p>
-        <div className="au-bfeat"><span><Ico n="chat" s={13} />{t('auth.brand.featChannel')}</span><span><Ico n="bot" s={13} />{t('auth.brand.featBot')}</span><span><Ico n="spark" s={13} />{t('auth.brand.workArea')}</span></div></div>
-    </aside>
+        <div className="au-bfeat"><GlassPanel as="span" tier="soft"><Ico n="chat" s={14} />{t('auth.brand.featChannel')}</GlassPanel><GlassPanel as="span" tier="soft"><Ico n="bot" s={14} />{t('auth.brand.featBot')}</GlassPanel><GlassPanel as="span" tier="soft"><Ico n="spark" s={14} />{t('auth.brand.workArea')}</GlassPanel></div></div>
+    </GlassPanel>
   );
 }
 
-// 틀: 왼쪽 소개 면 + 오른쪽 카드(+ 고객 지원 링크). 화면을 오가도 같은 틀 안에서 카드만 바뀝니다.
+// 틀: 오로라 바탕(로그인 전 화면에 한 번) 위에 왼쪽 소개 판 + 오른쪽 폼 판(유리 카드) + 아래 링크(마우스를 올린 링크 뒤로 유리 렌즈가 따라가요).
+// 화면을 오가도 같은 틀 안에서 카드만 바뀝니다.
 function Shell({ scene, serverUrl, info, recovery, links = true, under, onClose, children }) {
   const { t } = useT();
   return (
     <div className={`auth au-shell drag${recovery ? ' recovery-screen' : ''}${onClose ? ' au-over' : ''}`}>
+      <Aurora />
       <Brand scene={scene} serverUrl={serverUrl} info={info} />
-      <main className="au-main no-drag">
+      <GlassPanel as="main" tier="strong" className="au-main no-drag rise" style={{ '--rise-i': 1 }}>
         {onClose && <button type="button" className="icon-btn au-close" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}><Ico n="x" s={16} /></button>}
-        <div className="au-card"><div className="au-pane">{children}</div></div>
-        {under}
+        <div className="au-scroll">
+          {under}
+          <div className="au-card"><div className="au-pane">{children}</div></div>
+        </div>
         {links && (
           <nav className="au-links" aria-label={t('auth.linksLabel')}>
-            {PAGES.flatMap(([path, name], i) => [
-              i ? <i key={`d${path}`} aria-hidden="true" /> : null,
-              <a key={path} {...externalLinkProps(PUBLIC_SITE_ORIGIN + path, (url) => window.room.openExternal(url))}>{t(`auth.page.${name}`)}</a>,
-            ])}
+            <span className="au-lens" aria-hidden="true" />
+            {PAGES.map(([path, name], i) => (
+              <a key={path} className={`k${i + 1}`} {...externalLinkProps(PUBLIC_SITE_ORIGIN + path, (url) => window.room.openExternal(url))}>{t(`auth.page.${name}`)}</a>
+            ))}
           </nav>
         )}
-      </main>
+      </GlassPanel>
     </div>
   );
 }
@@ -181,7 +191,7 @@ function SavedAccounts({ onSwitch }) {
           <BusyButton className="au-accpick saved-account-pick" onClick={() => onSwitch(a.id)} aria-label={t('auth.saved.switchTo', { name: a.name || a.email })}>
             <span className={`avatar tone${a.tone ?? toneOf(a.id)}`} style={{ width: 28, height: 28, fontSize: 12 }}>{String(a.name || a.email)[0]}</span>
             <span className="grow"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
-            {expired[a.id] || a.expired ? <span className="pill warn">{t('auth.saved.relogin')}</span> : <span className="au-gohint">{t('auth.saved.switch')}<Ico n="chev" s={12} /></span>}
+            {expired[a.id] || a.expired ? <span className="au-pillbtn">{t('auth.saved.relogin')}</span> : <span className="au-pillbtn">{t('auth.saved.switch')}<Ico n="chev" s={12} /></span>}
           </BusyButton>
           <BusyButton className="icon-btn au-accx saved-account-remove" aria-label={t('auth.saved.removeLabel', { name: a.name || a.email })} title={t('auth.saved.remove')} onClick={async () => { await window.room.removeAccount(a.id).catch(() => {}); await load(); }}><Ico n="x" s={13} /></BusyButton>
         </div>
@@ -210,6 +220,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     status: () => window.room.deviceRecoveryStatus(),
     cancel: () => window.room.deviceRecoveryCancel(),
   });
+  const [codeBad, setCodeBad] = useState(false); // 번호가 틀렸거나 너무 자주 받았다는 서버 답: 번호 칸이 흔들림(REC_STATE 맨 끝)
   const fieldsLocked = !!pending || device.pending;
   useEffect(() => {
     if (!resendAfter) return undefined;
@@ -226,6 +237,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     const address = (sentTo || email).trim();
     if (!EMAIL.test(address)) { setProblem(t('auth.recovery.checkEmail')); return; }
     setProblem('');
+    setCodeBad(false);
     setPending('send');
     try {
       await window.room.recoveryStart(serverUrl, address);
@@ -252,6 +264,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     if (accountOnly && !confirmed && !device.pending && password === repeat) { setAcked(false); setAsk(true); return; }
     if (password !== repeat && !device.pending) { setProblem(t('auth.recovery.pwDiffer')); return; }
     setProblem('');
+    setCodeBad(false);
     setPending('finish');
     try {
       if (device.state === 'approved') {
@@ -261,7 +274,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
       } else if (trustedDeviceRecovery && !accountOnly) {
         await device.request({ email: sentTo, code, newPassword: password });
       } else onLoggedIn(await window.room.recoveryFinish(serverUrl, sentTo, code, password, keep));
-    } catch (error) { setProblem(error.message); }
+    } catch (error) { setProblem(error.message); setCodeBad(['bad_code', 'too_many_codes'].includes(error.code)); }
     finally { setPending(''); }
   }
 
@@ -271,6 +284,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     setPassword('');
     setRepeat('');
     setProblem('');
+    setCodeBad(false);
     setResendAfter(0);
   }
 
@@ -302,12 +316,12 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
             <>
               <div className="au-ro mono" aria-label={t('auth.recovery.codeEmail')}><Ico n="mail" s={14} />{sentTo}</div>
               <div className="au-fld">
-                <div className="au-lbl"><label>{t('auth.recovery.code')}</label>
+                <div className="au-lbl"><label htmlFor="recovery-code">{t('auth.recovery.code')}</label>
                   <span className="au-lacts">
                     <button type="button" className="btn sm au-resend" disabled={fieldsLocked || !!resendAfter} onClick={() => request()}>{wait > 0 ? t('auth.recovery.resendCodeIn', { n: wait }) : t('auth.recovery.resendCode')}</button>
                     <button type="button" className="au-link sm" disabled={fieldsLocked} onClick={changeEmail}>{t('auth.changeEmail')}</button>
                   </span></div>
-                <Otp len={8} value={code} onChange={(v) => { setCode(v); setProblem(''); }} autoFocus disabled={fieldsLocked} describedBy="recovery-code-help" />
+                <CodeInput id="recovery-code" length={8} value={code} onChange={(v) => { setCode(v); setProblem(''); setCodeBad(false); }} status={codeBad ? 'bad' : code.length === 8 ? 'ok' : ''} autoFocus disabled={fieldsLocked} label={t('auth.parts.code', { n: 8 })} describedBy="recovery-code-help" />
                 <small className="au-hint" id="recovery-code-help"><Lines text={t('auth.recovery.codeHelp')} /></small>
               </div>
               <div className="au-two">
@@ -608,11 +622,12 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     <Shell {...base} scene={codeStep ? 'mail' : 'intro'} info={{ kind: 'signup', email: codeSent?.email }}>
       {codeStep ? (
         <>
+          {needCode && <StepBar n={2} total={2} />}
           <button type="button" className="au-back" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}><Ico n="back" s={14} />{t('auth.login.signupInfo')}</button>
           <Head title={t('auth.login.checkTitle')} sub={t('auth.login.sentTo', { email: codeSent.email, minutes: codeSent.minutes })} />
           <form className="au-form" noValidate onSubmit={submit}>
-            <div className="au-fld"><div className="au-lbl"><label>{t('auth.login.emailCode')}</label><small className="au-muted">{t('auth.login.pasteOk')}</small></div>
-              <Otp len={6} value={code} onChange={(v) => { setCode(v); setError(null); }} bad={bad('code')} autoFocus disabled={busy} label={t('auth.login.code6')} /></div>
+            <div className="au-fld"><div className="au-lbl"><label htmlFor="signup-code">{t('auth.login.emailCode')}</label><small className="au-muted">{t('auth.login.pasteOk')}</small></div>
+              <CodeInput id="signup-code" length={6} value={code} onChange={(v) => { setCode(v); setError(null); }} status={bad('code') ? 'bad' : code.length === 6 ? 'ok' : ''} autoFocus disabled={busy} label={t('auth.login.code6')} /></div>
             {error && <Err><Lines text={error.message} /></Err>}
             <div className="au-row">
               <button type="button" className="btn sm au-resend" disabled={sending || wait > 0} onClick={sendCode}>{wait > 0 ? t('auth.login.resendIn', { n: wait }) : t('auth.login.resend')}</button>
@@ -623,6 +638,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
         </>
       ) : (
         <>
+          {signup && needCode && <StepBar n={1} total={2} />}
           <Head title={signup ? (approval ? t('auth.login.applyTitle') : t('auth.login.signupBtn')) : t('auth.login.loginTitle')}
             sub={signup ? (approval ? t('auth.login.applySub') : t('auth.login.signupSub')) : t('auth.login.loginSub')} />
           {!signup && notice && <Note><Lines text={notice} /></Note>}
@@ -682,11 +698,12 @@ export function BootScreen() {
   useEffect(() => { const timer = setTimeout(() => setSlow(true), 1200); return () => clearTimeout(timer); }, []);
   return (
     <div className="auth au-boot drag" aria-busy="true">
-      <div className="au-bootc" role="status">
-        <Mark size={64} /><b>OhAbout</b>
+      <Aurora />
+      <GlassPanel tier="strong" className="au-bootc rise" role="status">
+        <span className="au-ring"><Mark size={64} /></span><b>OhAbout</b>
         <div className="au-bootbar"><i /></div>
         {slow ? <small><i className="spin sm" aria-hidden="true" />{t('auth.boot.checking')}</small> : <small aria-hidden="true">&nbsp;</small>}
-      </div>
+      </GlassPanel>
     </div>
   );
 }
@@ -750,7 +767,7 @@ export function AccountsScreen({ serverUrl, onClose, onSwitch, onAdd }) {
               <span className="grow"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small>
                 {manyServers && a.serverUrl ? <small className="au-srv"><Ico n="server" s={11} />{hostOf(a.serverUrl)}</small> : null}</span>
               {a.current ? <span className="pill au-curp"><Ico n="check" s={11} />{t('auth.accounts.current')}</span>
-                : expired[a.id] ? <span className="pill warn">{t('auth.saved.relogin')}</span> : <span className="au-gohint">{t('auth.saved.switch')}<Ico n="chev" s={12} /></span>}
+                : expired[a.id] ? <span className="au-pillbtn">{t('auth.saved.relogin')}</span> : <span className="au-pillbtn">{t('auth.saved.switch')}<Ico n="chev" s={12} /></span>}
             </BusyButton>
             {!a.current && <BusyButton className="icon-btn au-accx saved-account-remove" aria-label={t('auth.saved.removeLabel', { name: a.name || a.email })} title={t('auth.saved.remove')} onClick={async () => { await window.room.removeAccount(a.id).catch(() => {}); await load(); }}><Ico n="x" s={13} /></BusyButton>}
           </div>
