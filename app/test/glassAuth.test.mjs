@@ -86,5 +86,6 @@ test('로그인 화면 CSS: 입력칸 경계는 --field-line, 렌즈는 고른 �
   const css = fs.readFileSync(src('auth.css'), 'utf8');
   assert.match(css, /\.auth \.au-fld \.input, \.auth \.input\.au-in \{[^}]*var\(--field-line\)/);
   assert.match(css, /\.au-links:has\(\.k3:hover, \.k3:focus-visible\) \.au-lens \{ opacity: 1; transform: translateX\(200%\); \}/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.au-mc\.au-c1/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.au-inrow\.new, \.au-open, \.au-cn1, \.au-cn2 \{ animation: none !important; \}/);
+  assert.doesNotMatch(css, /infinite/, "로그인 화면에는 계속 도는 움직임이 없어요");
 });
