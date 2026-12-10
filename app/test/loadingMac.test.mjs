@@ -15,10 +15,16 @@ const walk = (dir) => fs.readdirSync(new URL(`../src/${dir}`, import.meta.url), 
   .flatMap((d) => (d.isDirectory() ? walk(`${dir}${d.name}/`) : [`${dir}${d.name}`]));
 const files = walk('').filter((f) => /\.(jsx?|css)$/.test(f));
 
-test('계속 움직이는 표시는 loading.css 의 넷뿐: 다른 CSS 에 infinite 가 없음', () => {
-  const css = files.filter((f) => f.endsWith('.css') && f !== 'loading.css');
+test('계속 움직이는 표시는 loading.css 의 넷뿐: 다른 CSS 에 infinite 가 없음(유리 바탕·장식은 ui/glass.css 의 정해 둔 넷만)', () => {
+  const css = files.filter((f) => f.endsWith('.css') && f !== 'loading.css' && f !== 'ui/glass.css');
   const bad = css.filter((f) => /infinite/.test(src(f)));
   assert.deepEqual(bad, []);
+  // 2026-12 글라스 개편: 오로라 덩어리(g-drift)·업데이트 단추 테두리 빛(g-spin)·인증번호 칸 깜박이(g-caret)·접속 점 숨(g-breath)만 계속 움직이고,
+  // 움직임 줄이기면 모두 멈춤(glass.test.mjs 가 멈춤 목록을 봄). 불러오기 표시는 아님.
+  const glass = src('ui/glass.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const loops = [...glass.matchAll(/animation: (g-[a-z]+)[^;]*infinite/g)].map((m) => m[1]).sort();
+  assert.deepEqual(loops, ['g-breath', 'g-caret', 'g-drift', 'g-spin']);
+  assert.equal((glass.match(/infinite/g) || []).length, 4);
 });
 
 test('옛 도는·숨 쉬는 모양을 다시 쓰지 않음: .btn-spin·.part-spin·Dot pulse·.load-sheen·solo-sheen·skel-pulse·.shimmer', () => {

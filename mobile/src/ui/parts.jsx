@@ -13,6 +13,10 @@ import { fieldWatch } from '@app/lib/modal.js';
 import { busyState } from '@app/lib/busy.js';
 import { useShownWhile } from '@app/lib/loadPhase.js';
 
+// 유리 공용 부품(Mac 과 같은 파일 @app/ui/glass.jsx · glass.css, 2026-12 글라스 개편). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
+// 폰의 Badge(무채색·강조 개수)와 이름이 겹치지 않게 빨간 숫자는 CountBadge, 회색 점은 NewDot 이에요.
+export { Aurora, CodeInput, CountBadge, DrawCheck, GlassPanel, LiquidSeg, NewDot, Odometer, RingButton, codeDigits } from '@app/ui/glass.jsx';
+
 // 데스크톱 아이콘 묶음에 폰에서만 쓰는 것(사진 찍기·사진·신고 깃발)을 같은 선 굵기·모양으로 더합니다.
 const Line = ({ size = 16, sw = 1.6, children, ...rest }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>{children}</svg>

@@ -28,7 +28,7 @@
   --bar-bg-grouped: color-mix(in srgb, var(--grouped) 84%, transparent);
   --material: saturate(180%) blur(20px);
   --press: color-mix(in srgb, var(--ink) 7%, transparent);
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%234f545c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); /* 고르기 칸 꺾쇠(--sub 색) */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23464b55' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); /* 고르기 칸 꺾쇠(--sub 색) */
 
   --top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
@@ -37,31 +37,31 @@
 }
 /* 어두운 화면: 앱이 밝기 설정(시스템·밝게·어둡게)과 기기 밝기를 보고 <html data-theme> 를 정합니다(ui/theme.js).
    그 전(스크립트가 돌기 전 첫 그림)에는 기기 밝기로 바탕만 칠해 어두운 기기에서 흰 화면이 번쩍이지 않게 합니다. */
-@media (prefers-color-scheme: dark) { :root:not([data-theme]) { color-scheme: dark; background: #1c1916; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) { color-scheme: dark; background: #0b0d12; } } /* 어둡게 오로라 바탕색(--tray) */
 :root[data-theme="dark"] {
   --grouped: var(--tray);
   --field: color-mix(in srgb, var(--chip) 60%, var(--surface));
   --bar-bg: color-mix(in srgb, var(--bg) 78%, transparent);
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23aaa398' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23b7bcc5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
 /* color-mix() 를 못 읽는 iOS 16.0·16.1 용 고정색(위 값과 같음, 기본 파랑·공용 토큰 기준) */
 @supports not (color: color-mix(in srgb, red, red)) {
   :root {
     --fill: #f1f3f5;
-    --sep: rgba(28,30,34,0.15);
+    --sep: rgba(21,24,30,0.15);
     --bar-bg: rgba(255,255,255,0.92);
-    --bar-bg-grouped: rgba(236,239,243,0.84);
-    --press: rgba(28,30,34,0.07);
+    --bar-bg-grouped: rgba(231,235,242,0.84);
+    --press: rgba(21,24,30,0.07);
     --field: #f1f3f5;
   }
   :root[data-theme="dark"] {
-    --fill: #2a2520;
-    --sep: rgba(239,233,222,0.15);
-    --bar-bg: rgba(28,25,22,0.78);
-    --bar-bg-grouped: rgba(20,17,15,0.84);
-    --press: rgba(239,233,222,0.07);
-    --field: #292520;
+    --fill: #22262e;
+    --sep: rgba(238,240,243,0.15);
+    --bar-bg: rgba(20,23,29,0.78);
+    --bar-bg-grouped: rgba(11,13,18,0.84);
+    --press: rgba(238,240,243,0.07);
+    --field: #22252d;
   }
 }
 
@@ -148,8 +148,8 @@ textarea { resize: none; }
 .icon-btn { position: relative; width: var(--tap); height: var(--tap); flex: none; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: var(--r-md); color: var(--ink); padding: 0; transition: background-color .15s, transform .15s; }
 .icon-btn:active { background: var(--press); transform: scale(.94); }
 .icon-btn.small { width: 2.25rem; height: 2.25rem; }
-.icon-badge { position: absolute; top: .2rem; right: .1rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: var(--r-pill); background: var(--badge); color: var(--badge-ink); font-size: .625rem; font-weight: 600; line-height: 1.15rem; text-align: center; box-shadow: 0 0 0 2px var(--bg); font-variant-numeric: tabular-nums; }
-.icon-dot { position: absolute; top: .55rem; right: .55rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--bg); }
+.icon-badge { position: absolute; top: .2rem; right: .1rem; min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: var(--r-pill); background: var(--badge); color: var(--badge-ink); font-size: .625rem; font-weight: 600; line-height: 1.15rem; text-align: center; box-shadow: 0 0 0 2px var(--rim-solid); font-variant-numeric: tabular-nums; }
+.icon-dot { position: absolute; top: .55rem; right: .55rem; width: .5rem; height: .5rem; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--rim-solid); } /* 회색 점 = 새 글만 있음(빨간 숫자는 .icon-badge) */
 
 /* 오래 붙지 못할 때만 보이는 차분한 띠(connNotice.js). 더 길어지면(.long) 주의 색으로 바꿉니다. 나타날 때는 천천히 번집니다. */
 .conn-strip { flex: none; display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: .3rem calc(var(--gut) + var(--right)) .3rem calc(var(--gut) + var(--left)); background: var(--chip); color: var(--sub); font-size: var(--fs-md); animation: fade .3s ease both; }

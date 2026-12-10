@@ -125,6 +125,8 @@ test('창 뒤 비침: 반투명 바탕(--tray) 위 글자(--ink·--sub·--muted)
     // 불투명 바탕(--tray)과 같은 색에서 알파만 더한 것인지(색이 따로 놀지 않게)
     const opaque = get(base, '--tray');
     [1, 2, 3].forEach((i, k) => assert.equal(Number(m[i]), opaque[k], `${name} --tray 색`));
-    assert.ok(own['--tray-img'].match(/rgba\(/g).length === 3, `${name} 빛 번짐 세 겹도 같은 투명도`);
+    // 2026-12 글라스 개편: 바탕은 오로라 빛 덩어리 네 개(--aurora-img 와 같은 자리)
+    assert.ok(own['--tray-img'].match(/rgba\(/g).length === 4, `${name} 빛 덩어리 네 겹도 같은 투명도`);
+    assert.ok([...own['--tray-img'].matchAll(/rgba\([^)]*,\s*([\d.]+)\)/g)].every((x) => Number(x[1]) === alpha), `${name} 빛 덩어리 투명도가 바탕과 같음`);
   }
 });

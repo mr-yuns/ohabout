@@ -13,8 +13,8 @@ export const ACCENT_CUSTOM_LABEL = '직접 고르기'; // hangul-ok: 옛 한국�
 export const ACCENT_ADJUSTED_NOTE = '읽기 쉽게 조금 조정했어요'; // hangul-ok: 옛 한국어 이름표(데이터): 화면은 settings.accent.* 사전으로 그려요(test/accent.test.mjs 가 이 값을 지켜요)
 export const DEFAULT_CUSTOM_ACCENT = '#8a5a2b';
 export const ACCENT_BASE = Object.freeze({
-  light: Object.freeze({ bg: '#ffffff', card: '#ffffff', ink: '#1c1e22', on: '#ffffff' }),
-  dark: Object.freeze({ bg: '#1c1916', card: '#24201c', ink: '#efe9de', on: '#1f1b16' }),
+  light: Object.freeze({ bg: '#ffffff', card: '#ffffff', ink: '#15181e', on: '#ffffff' }),
+  dark: Object.freeze({ bg: '#14171d', card: '#1b1e25', ink: '#eef0f3', on: '#14171d' }),
 });
 
 export const isHexColor = (h) => typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h);

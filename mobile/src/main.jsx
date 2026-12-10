@@ -7,6 +7,7 @@ import '@app/loading.css'; // 불러오기·처리 중 표시(Mac 과 공용, ap
 import './ui/settingsm.css'; // 설정 화면 줄·묶음 모양
 import './ui/motion.css'; // 움직임(Mac 의 app/src/motion.css 와 같은 이름·길이·곡선)
 import './ui/review.css'; // 변경 사항 시트
+import '@app/ui/glass.css'; // 유리 공용 부품(Mac 과 공용, app/src/ui/glass.css). 위 파일들의 같은 부품(알림 줄·주 단추·빈 화면) 정의를 이겨요.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from '@app/ErrorBoundary.jsx';
