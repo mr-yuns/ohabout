@@ -759,6 +759,9 @@ export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.ro
     // 세션 이름 짓기도 가짜로(이 Mac 의 실제 Claude·Codex 세션 파일을 건드리거나 Codex 를 띄우지 않게)
     deps: { ...(readDocument ? { readDocument } : {}), ...(myStyle ? { myStyle } : {}), store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
   });
+  // This harness starts after the user has opened their channel workspace.
+  // flowWorkspace.test.mjs covers cold starts with the real Workspaces registry.
+  orch.flow.localWorkspace = (id) => id === server.room.id ? { roomId: id } : null;
   orch.on('error', (roomId, e) => errors.push(e.message));
   // 에이전트 → 봇 → 채널(relayToChannel). relay 'echo'(기본): 이 시험의 가짜 AI 는 전달 항목 목록(```deliver)을 쓰지 않으니,
   // 목록이 없는 글은 봇이 켜져 있으면 봇이 빠짐없이 그대로 옮겨 쓴 것으로 봐요(봇 글로, 원문과 같아 접어 붙이지 않음). 목록이 있거나 봇이 꺼졌으면
