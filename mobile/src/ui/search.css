@@ -43,3 +43,8 @@
 .room-find mark.found { background: var(--found-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
 .room-find .room-search-note { margin: 8px calc(16px + var(--left)); }
 .room-find .room-search-more { margin: 4px calc(16px + var(--left)) 16px; }
+
+.room-find-filters { display: flex; flex: none; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px calc(16px + var(--right)) 4px calc(16px + var(--left)); }
+.room-find-filters > :is(button, select) { min-height: var(--tap); max-width: 100%; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-pill); background-color: var(--glass-strong); color: var(--ink); font: inherit; }
+.room-find-filters select { width: auto; max-width: 48%; }
+.room-find-filters button[aria-pressed=true], .room-find-filters select:has(option:checked:not([value=""])) { background-color: var(--accent-soft); border-color: var(--accent-ink); color: var(--accent-ink); }

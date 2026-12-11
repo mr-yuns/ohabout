@@ -1,6 +1,6 @@
 import { t as tNow } from '@core/i18n/index.mjs';
 import { plainPreview } from '@core/notificationPreview.mjs';
-import { t } from '@core/i18n/index.mjs';
+import { periodStart } from '../../../app/src/lib/searchFilters.js';
 import { messageText } from '@core/l10n.mjs';
 import { findQueryMatch } from '../../../app/electron/choseong.mjs';
 import { authorOf } from './replyHead.js';
@@ -24,10 +24,18 @@ export function findRoomMessageHit(message, query, t = tNow) {
   return {
     id: message.id,
     bodyRev: message.bodyRev,
+    authorId: message.authorId,
     author: message.authorName ? authorOf(message, null, t) : '', // AI 글은 "○○님의 AI"
     createdAt: message.createdAt,
     snippet: (start ? '…' : '') + text.slice(start, end) + (end < text.length ? '…' : ''),
   };
+}
+
+// 검색 결과와 다음 페이지를 같은 조건으로 거릅니다. 보낸 사람과 기간도 기기 밖으로 보내지 않아요.
+export function filterRoomHits(hits, authorId, period, now = new Date()) {
+  const since = periodStart(period, now);
+  return hits.filter((hit) => (!authorId || hit.authorId === authorId)
+    && (!since || new Date(hit.createdAt).getTime() >= since));
 }
 
 export function refreshRoomSearchHit(hit, changed, query, t = tNow) {

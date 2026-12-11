@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { findRoomMessageBatch, refreshRoomSearchHit } from './roomSearch.js';
+import { filterRoomHits, findRoomMessageBatch, refreshRoomSearchHit } from './roomSearch.js';
 import './search.css';
 import { Icon, LoadingLine, errorText, haptic } from './parts.jsx';
 
@@ -27,11 +27,13 @@ export function markHits(text, query) {
 
 // 방 안 검색(글라스 시안 제안 승인): 아래 시트 대신 방 위를 덮는 위쪽 검색 칸(전체 검색과 같은 모양) + [취소].
 // 칸 안에 이 방 이름 칩, 치는 대로(멈춘 뒤 300ms) 결과가 나오고 찾은 글자는 강조돼요. Enter 로 바로 검색해도 돼요.
-export default function RoomMessageSearch({ room, roomId, threadId, spaceId, userId, dm = false, open, onClose, onSelect, roomTitle = '' }) {
+export default function RoomMessageSearch({ room, roomId, threadId, spaceId, userId, dm = false, open, onClose, onSelect, roomTitle = '', members = [] }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(이벤트)에 그때의 언어로 글을 만들어요
   tRef.current = t;
   const [query, setQuery] = useState('');
+  const [authorId, setAuthorId] = useState(null);
+  const [period, setPeriod] = useState('');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,6 +48,8 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
 
   useEffect(() => {
     if (!open) {
+      setAuthorId(null);
+      setPeriod('');
       setQuery('');
       setResult(null);
       setError('');
@@ -137,6 +141,11 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
   }
 
   if (!open) return null;
+  const hits = filterRoomHits(result?.hits || [], authorId, period);
+  const senders = new Map(members.map((member) => [member.userId, member.name]));
+  for (const hit of result?.hits || []) {
+    if (hit.authorId && hit.author && !senders.has(hit.authorId)) senders.set(hit.authorId, hit.author);
+  }
   return (
     <div className="search-screen room-find" role="search" aria-label={title}>
       <header className="ms-bar">
@@ -151,13 +160,20 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
         </form>
         <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); cancel(); onClose(); }}>{t('common.cancel')}</button>
       </header>
+      <div className="room-find-filters" role="group" aria-label={t('nav.search.filters')}>
+        <select aria-label={t('nav.search.sender')} value={authorId ?? ''} onChange={(event) => setAuthorId(Number(event.target.value) || null)}>
+          <option value="">{t('nav.search.sender')}</option>
+          {[...senders].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+        {['today', 'week'].map((id) => <button type="button" key={id} aria-pressed={period === id} onClick={() => setPeriod(period === id ? '' : id)}>{t(`chat.search.${id}`)}</button>)}
+      </div>
       <div className="scroll list-scroll">
         {error ? <p className="room-search-note" role="alert">{error}</p> : null}
-        {result?.hits.length ? (
+        {hits.length ? (
           <section className="room-find-card">
-            <h2>{t(result.before ? 'mobile.search.hitsMore' : 'mobile.search.hits', { n: result.hits.length })}</h2>
+            <h2>{t(result.before ? 'mobile.search.hitsMore' : 'mobile.search.hits', { n: hits.length })}</h2>
             <ul className="room-search-hits" aria-label={t('mobile.roomSearch.results')}>
-              {result.hits.map((hit) => (
+              {hits.map((hit) => (
                 <li key={hit.id}>
                   <button type="button" onClick={() => select(hit.id)}>
                     <small>{[hit.author, hit.createdAt && shortWhen(hit.createdAt)].filter(Boolean).join(' · ')}</small>
@@ -171,7 +187,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
         ) : null}
         <div className="room-search-note" role="status">
           {/* 찾는 동안: 300ms 가 지나면 스피너 + "검색하는 중"(빨리 끝나면 표시 없음) */}
-          {busy ? <span className="loading-line"><LoadingLine active text={t('nav.search.searching')} /></span> : result && !result.hits.length
+          {busy ? <span className="loading-line"><LoadingLine active text={t('nav.search.searching')} /></span> : result && !hits.length
             ? result.before ? t('mobile.roomSearch.noneSoFar') : t('mobile.roomSearch.none') : null}
           {!busy && result?.partial ? <p>{t('mobile.roomSearch.partial')}</p> : null}
         </div>
