@@ -4,6 +4,7 @@ import { Aurora, Busy, CodeInput, GlassPanel, errorText, haptic, useToast } from
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
 import { Ico } from '@app/components/authParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
+import { SIGNUP_CODE_RESEND_SEC } from '@app/lib/org.js';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { MBrand } from './brand.jsx';
 export { MBrand };
@@ -61,6 +62,18 @@ function useCountdown(until) {
     return () => clearTimeout(timer);
   });
   return left;
+}
+
+// 주소를 바꿨다가 돌아와도 마지막으로 발송한 주소의 대기 시간은 유지합니다.
+function useResendWindow(email) {
+  const [deadlines, setDeadlines] = useState(() => new Map());
+  const key = (address) => String(address || '').trim().toLowerCase();
+  const wait = useCountdown(deadlines.get(key(email)) || 0);
+  function markSent(address) {
+    const until = Date.now() + SIGNUP_CODE_RESEND_SEC * 1000;
+    setDeadlines((old) => new Map(old).set(key(address), until));
+  }
+  return [wait, markSent];
 }
 
 /** 이 폰에 로그인해 둔 다른 계정(계정 전환으로 세워 둔 것): 누르면 비밀번호 없이 그 계정으로 */
@@ -253,19 +266,19 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
   const [code, setCode] = useState('');
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [resendAt, setResendAt] = useState(0); // 인증번호를 보낸 뒤 30초 동안 다시 받기를 막아요(Mac 과 같음)
-  const wait = useCountdown(resendAt);
+  const [wait, markSent] = useResendWindow(email);
   const needCode = health?.signupCode !== false;
   const min = Number(health?.passwordMin) || 6;
   const send = async (next) => {
-    if (!email) return;
+    if (!email.trim() || sending) return;
     setProblem('');
+    if (wait) { setStep(next); return; }
     setSending(true);
     try {
       await room.signupCode(email);
       haptic('ok');
       setCode('');
-      setResendAt(Date.now() + 30_000);
+      markSent(email);
       setStep(next);
     } catch (err) { setProblem(errorText(err)); }
     finally { setSending(false); }
@@ -381,7 +394,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
   const [code, setCode] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
-  const [resendAt, setResendAt] = useState(0);
+  const [wait, markSent] = useResendWindow(sentTo || email);
   const [accountOnly, setAccountOnly] = useState(false);
   const trustedDeviceRecovery = health?.trustedDeviceRecovery === true;
   const device = useDeviceRecovery({
@@ -390,24 +403,20 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
     cancel: () => room.deviceRecoveryCancel(),
   });
   const fieldsLocked = busy || device.pending;
-  const wait = useCountdown(resendAt);
-  useEffect(() => {
-    if (!resendAt) return undefined;
-    const timer = setTimeout(() => setResendAt(0), Math.max(0, resendAt - Date.now()));
-    return () => clearTimeout(timer);
-  }, [resendAt]);
   const min = Number(health?.passwordMin) || 6;
   const request = async (event) => {
     event?.preventDefault();
-    if (busy || resendAt) return;
+    if (busy) return;
     const address = (sentTo || email).trim();
+    if (!address) return;
+    if (wait) { setSentTo(address); setStep(2); setProblem(''); return; }
     setBusy(true);
     setProblem('');
     try {
       await room.requestPasswordRecovery(address);
       setSentTo(address);
       setCode('');
-      setResendAt(Date.now() + 60_000);
+      markSent(address);
       setStep(2);
     } catch (error) { setProblem(errorText(error)); }
     finally { setBusy(false); }
@@ -429,7 +438,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
     } catch (error) { if (error?.code === 'bad_code') { setStep(2); setCode(''); } setProblem(errorText(error)); }
     finally { setBusy(false); }
   };
-  const restart = () => { setStep(1); setSentTo(''); setCode(''); setNext(''); setAgain(''); setResendAt(0); setProblem(''); };
+  const restart = () => { setStep(1); setSentTo(''); setCode(''); setNext(''); setAgain(''); setProblem(''); };
   if (step === 1) return (
     <Scr back onBack={onBack} backDisabled={busy}>
       <h1>{t('auth.recovery.title')}</h1><p className="lead">{t('auth.recovery.subSend')}</p>
@@ -449,7 +458,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         {problem ? <Err>{problem}</Err> : null}
         <button type="button" className="m-btn" disabled={code.length < 8} onClick={() => { setProblem(''); setStep(3); }}>{t('bots.svcGg.next')}</button>
         <div className="m-coderow">
-          <button type="button" className="m-link" disabled={busy || !!resendAt} onClick={() => request()}>{wait > 0 ? t('mobile.auth.resendCodeIn', { n: wait }) : t('mobile.auth.resendCode')}</button>
+          <button type="button" className="m-link" disabled={busy || wait > 0} onClick={() => request()}>{wait > 0 ? t('mobile.auth.resendCodeIn', { n: wait }) : t('mobile.auth.resendCode')}</button>
           <button type="button" className="m-link" onClick={restart}>{t('auth.changeEmail')}</button>
         </div>
         <p className="m-note" style={{ marginTop: -8, marginBottom: 4 }}>{t('mobile.auth.noMail')}</p>

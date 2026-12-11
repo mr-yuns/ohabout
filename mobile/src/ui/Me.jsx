@@ -94,7 +94,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       setAlias(r.bot.alias || '');
       setAliasError('');
       haptic('ok');
-      toast(r.bot.alias ? t('settings.bot.renamed', { to: withJosa(r.bot.alias, TO_JOSA) }) : t('settings.bot.renamedDefault', { name: r.bot.defaultName }));
+      toast(r.bot.alias ? t('settings.bot.renamed', { to: withJosa(r.bot.alias, TO_JOSA), alias: r.bot.alias }) : t('settings.bot.renamedDefault', { name: defaultName }));
     } catch (e) {
       setAliasError(errorText(e));
     }
@@ -140,7 +140,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       toast(errorText(e), 'error');
     }
   };
-  const defaultName = bot?.defaultName || defaultBotName(user?.name, t);
+  const defaultName = defaultBotName(user?.name, t);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
   return (

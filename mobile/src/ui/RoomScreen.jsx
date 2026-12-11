@@ -101,6 +101,12 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const [problem, setProblem] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchOpener = useRef(null);
+  useLayoutEffect(() => {
+    if (searchOpen || !active) return;
+    if (searchOpener.current?.isConnected) searchOpener.current.focus({ preventScroll: true });
+    searchOpener.current = null;
+  }, [searchOpen, active]);
   const [alsoChannel, setAlsoChannel] = useState(false); // 스레드 답글을 채널에도 함께 올리기
   const alsoRef = useRef(false);
   alsoRef.current = alsoChannel && !!threadId;
@@ -695,7 +701,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
 
   return (
     <SvcRoomContext.Provider value={svcRoom}>
-    <div className="screen room-screen">
+    <div className="screen room-screen" inert={active && searchOpen ? true : undefined}>
       <Header
         backBadge={backBadge}
         wide={!!lead}
@@ -703,7 +709,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         sub={lead ? null : sub}
         onBack={onBack}
         right={<>
-          {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? t('mobile.search.inThread') : t('mobile.search.inRoom')} onClick={() => setSearchOpen(true)} /> : null}
+          {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? t('mobile.search.inThread') : t('mobile.search.inRoom')} onClick={(event) => { searchOpener.current = event.currentTarget; setSearchOpen(true); }} /> : null}
           {lead && !dm && onAskAi ? <IconButton icon="Bot" label={t('chat.approval.workArea')} onClick={onAskAi} size={24} /> : null}
         </>}
       />
@@ -712,8 +718,6 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         onJump={id => { void jump(id, null, true); }} /> : null}
       {/* 흐름 카드의 [시작]·[지시 더하기](3a-2): 작업 흐름 방에서 내 할 일이 [시작]을 기다리면 Mac 과 같은 줄 */}
       {lead && !dm && snap?.room?.kind === 'feature' && room.remote ? <RoomFlowStart room={room} roomId={roomId} toast={toast} /> : null}
-      <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen} members={snap?.members} roomTitle={threadId ? '' : title}
-        onClose={() => setSearchOpen(false)} onSelect={(id) => { void jump(id, null, true); }} />
       <div className="msg-area">
         <div className="scroll messages" ref={scroller} onScroll={onScroll}>
           {problem && !snap ? <ErrorState text={problem} onRetry={load} /> : null}
@@ -862,6 +866,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       </Sheet>
       {file ? <FileViewer file={file} onClose={() => setFile(null)} /> : null}
     </div>
+      <RoomMessageSearch room={room} roomId={roomId} threadId={threadId} spaceId={spaceId} userId={me.id} dm={!!dm} open={active && searchOpen} members={snap?.members} roomTitle={threadId ? '' : title}
+        onClose={() => setSearchOpen(false)} onSelect={(id) => { void jump(id, null, true); }} />
     </SvcRoomContext.Provider>
   );
 }

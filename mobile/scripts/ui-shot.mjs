@@ -237,9 +237,18 @@ let cdpIn = null;
 // 어떤 이유로 끝나든(예외·신호 포함) Chrome 을 죽이고 임시 폴더를 지웁니다.
 function cleanupSync() {
   for (const child of children) if (child.exitCode === null) child.kill('SIGKILL');
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 async function cleanup() {
+  // Chrome이 프로필을 쓰는 도중에 지우지 않도록 정상 종료를 먼저 기다립니다.
+  await Promise.all(children.map((child) => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => child.kill('SIGKILL'), 4000);
+      child.once('close', () => { clearTimeout(timer); resolve(); });
+      child.kill('SIGTERM');
+    });
+  }));
   try { cdpIn?.destroy(); } catch {}
   front?.close();
   front?.closeAllConnections?.();

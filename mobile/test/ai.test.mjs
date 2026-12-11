@@ -282,7 +282,7 @@ test('승인 대기: 새 요청은 더하고 열기, 닫힘은 빼고 알림(내
   assert.deepEqual([q.state.list.map((a) => a.id), q.state.openId], [[3, 5], 5], '새 요청은 시트로 엶');
   remote.fire('approval', { approval: { id: 4, kind: 'plan', canRespond: false, macOnly: 'off' } });
   assert.equal(q.state.openId, 5, '이미 열린 시트는 그대로');
-  await q.respond(q.state.list.find(a => a.id === 5), 'once');
+  assert.equal(await q.respond(q.state.list.find(a => a.id === 5), 'once'), true);
   assert.deepEqual(remote.ops('approval.respond')[0].args, { id: 5, answer: 'once' });
   assert.deepEqual([q.state.list.map((a) => a.id), q.state.openId], [[3, 4], 3], '답하면 다음 요청을 엶');
   remote.fire('approval_closed', { id: 5, reason: 'answered' });
@@ -291,7 +291,7 @@ test('승인 대기: 새 요청은 더하고 열기, 닫힘은 빼고 알림(내
   assert.deepEqual([q.state.list.map((a) => a.id), q.state.openId], [[4], null]);
   assert.match(toasts.at(-1), /10분/);
   remote.replies['approval.respond'] = () => { throw err('answered'); };
-  await q.respond(q.state.list.find(a => a.id === 4), 'deny');
+  assert.equal(await q.respond(q.state.list.find(a => a.id === 4), 'deny'), false);
   assert.equal(q.state.list.length, 0);
   assert.match(toasts.at(-1), /이미 처리/);
   remote.fire('approval', { approval: { id: 8, kind: 'tool', canRespond: true } });
@@ -341,7 +341,7 @@ test('Mac 전환 중 이전 승인 목록과 처리 결과가 도착해도 선�
   await settle();
   completeOldList([first]);
   completeOldResponse({ answered: true });
-  await Promise.all([approving, refreshing]);
+  assert.equal((await Promise.all([approving, refreshing]))[0], false);
   assert.deepEqual(queue.state, { list: [second], openId: null });
   await assert.rejects(queue.respond(opened, 'once'), e => e.code === 'mac_changed');
   assert.equal(remote.ops('approval.respond').length, 1);
