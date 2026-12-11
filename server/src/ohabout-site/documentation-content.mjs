@@ -5,10 +5,10 @@ export const documentation = {
     labels: {
       directory: '사용 문서', related: '관련 문서', adjacent: '이전·다음 문서',
       previous: '이전 문서', next: '다음 문서', updates: '변경 내역',
-      download: 'Mac 설치 안내', releases: 'Mac 릴리스',
+      download: 'Mac 설치 안내', releases: 'Mac 릴리스', latestRelease: '최신 릴리스 보기',
     },
     groups: ['처음 시작하기', '대화와 협업', '에이전트와 봇', '도움과 안전'],
-    releaseDescription: '최근 Mac 앱 릴리스에서 바뀐 내용을 확인하세요.',
+    releaseDescription: '최신 버전은 GitHub 릴리스에서 확인할 수 있어요. 아래에는 이전 Mac 버전의 변경 사항을 모았어요.',
     overview: {
       title: 'OhAbout이란?',
       description: '채널과 다이렉트 메시지에서 대화하고, 필요할 때 에이전트와 봇을 불러 함께 정리하고 공유하세요.',
@@ -431,10 +431,10 @@ export const documentation = {
   en: {
     labels: {
       directory: 'Documentation', related: 'Related guides', adjacent: 'Previous and next guides',
-      previous: 'Previous', next: 'Next', updates: 'Changelog', download: 'Mac installation guide', releases: 'Mac releases',
+      previous: 'Previous', next: 'Next', updates: 'Changelog', download: 'Mac installation guide', releases: 'Mac releases', latestRelease: 'View latest release',
     },
     groups: ['Get started', 'Chat and collaborate', 'Agents and bots', 'Help and safety'],
-    releaseDescription: 'See what changed in recent Mac releases.',
+    releaseDescription: 'See the latest version on GitHub. Notes for earlier Mac releases are listed below.',
     overview: {
       title: 'What is OhAbout?',
       description: 'Talk in channels and direct messages, then bring in an agent or bot to organize and share what matters.',
