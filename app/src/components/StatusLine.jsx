@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useCallback, useSyncExternalStore } from 'react';
+import { useT } from '../lib/i18n.jsx';
 import { Dot } from '../ui.jsx';
-import { statusText } from '../lib/statusLine.js';
+import { statusText, statusSummary, typingNames } from '../lib/statusLine.js';
 
 // 입력칸 위 상태 줄: 입력 중·에이전트 진행·봇끼리 대화·봇 답변 대기/준비를 한 줄에 모아요(lib/statusLine.js).
 // 메시지 목록 밖, 입력칸 묶음(.dock) 맨 위에 늘 같은 높이로 자리를 잡아 두고 글만 바꿔요. 그래서 상태가 생기거나 없어져도
@@ -22,4 +23,17 @@ export default function StatusLine({ items = [], summary = '', actions = null })
       <span className="sr-only" role="status">{summary}</span>
     </>
   );
+}
+
+
+const emptyTyping = [];
+export function RoomStatusLine({ typingStore, roomId, members, meId, items, actions }) {
+  const { t, list } = useT();
+  const subscribe = useCallback(notify => typingStore?.subscribe(roomId, notify) || (() => {}), [typingStore, roomId]);
+  const snapshot = useCallback(() => typingStore?.snapshot(roomId) || emptyTyping, [typingStore, roomId]);
+  const typing = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const names = typingNames(typing, members, meId);
+  const text = names.length ? t('chat.room.typing', { names }) : '';
+  const visible = text ? [{ key: 'typing', text, say: text }, ...items] : items;
+  return <StatusLine items={visible} summary={statusSummary(visible, list)} actions={actions} />;
 }

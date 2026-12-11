@@ -138,6 +138,7 @@ import { decisionsMarkdown, exportFileName, readDecisionBases } from './lib/expo
 import { ticketDraft, ticketFacts, ticketPrompt } from './lib/ticket.js';
 import { agentAiOf } from './lib/agentSettings.js';
 import { reflectLinks, reflectPrompt } from './lib/reflectCheck.js';
+import { createRoomTyping } from './lib/roomTyping.js';
 import { aiDoneText, aiDoneToast, aiRoomStates, draftRooms } from './lib/aiRooms.js';
 import { applyFail, dropRoom, markSent, maybeSentKey, newCid, outItem, pendingFor, queuedInOrder, recoveredQueueKey, replyDraftKey, restoreUnsentDrafts, retryDelay, matchPending, tagCid, unsentKey, unsentRecords } from './lib/outbox.js';
 import { useListMotion } from './lib/listMotion.js';
@@ -347,7 +348,8 @@ export default function App() {
   focusRef.current = focus;
   const [loadingOlder, setLoadingOlder] = useState(null); // 이전 글을 불러오는 중인 방 번호(방마다 따로: 옮긴 방의 불러오기를 막지 않게)
   const [progress, setProgress] = useState({});
-  const [typing, setTyping] = useState({});
+  const [typingStore] = useState(createRoomTyping);
+  useEffect(() => () => typingStore.clear(), [typingStore]);
   const [activity, setActivity] = useState({});
   // 실시간 연결의 상태. 메인 프로세스가 알려 주는 값 그대로입니다(붙는 중·연결됨·못 붙어 기다리는 중과 그 이유).
   // 앱을 켰을 때 처음부터 붙지 못한 경우에도 "연결 안 됨"이 보이게, 기본값은 "붙는 중"입니다.
@@ -1560,6 +1562,7 @@ export default function App() {
     clearThumbs(); // 받아 둔 그림
     clearProfiles(); // 로그아웃·계정 전환 뒤 이전 계정의 프로필과 늦은 사진 응답을 버립니다.
     roomHistory.current = new RoomHistory();
+    typingStore.clear();
     setUser(null);
     setBookmarkRefs([]);
     setNavigationReady(false);
@@ -2164,8 +2167,8 @@ export default function App() {
       }
       if (event === 'typing') {
         if (data.userId === user.id) return;
-        setTyping((t) => ({ ...t, [roomId]: [...(t[roomId] || []).filter((x) => x.userId !== data.userId), ...(data.stop ? [] : [{ ...data, at: Date.now() }])] }));
-        if (!data.stop) setTimeout(() => setTyping((t) => ({ ...t, [roomId]: (t[roomId] || []).filter((x) => Date.now() - x.at < 3500) })), 4000);
+        if (data.stop) typingStore.stop(roomId, data.userId);
+        else typingStore.pulse(roomId, data.userId);
         return;
       }
       if (roomId !== currentRef.current) {
@@ -2228,7 +2231,7 @@ export default function App() {
           };
         }).sort(byRecent)); // 새 글이 온 방을 위로 올립니다.
         // 글을 보냈으면 그 사람의 "입력하고 있어요"는 바로 지웁니다.
-        setTyping((t) => (t[roomId]?.some((x) => x.userId === data.authorId) ? { ...t, [roomId]: t[roomId].filter((x) => x.userId !== data.authorId) } : t));
+        typingStore.stop(roomId, data.authorId);
         if (roomId !== currentRef.current) return;
         // 창이 뒤에 있는 동안 온 첫 글에 "여기부터 새 메시지" 줄을 긋습니다.
         if (data.authorId !== user.id && !markerRef.current && (!document.hasFocus() || document.hidden)) setMarker(data.id);
@@ -2472,7 +2475,7 @@ export default function App() {
           arrived.current = []; // 재연결 전에 모아 둔 글은 새 서버 응답으로 다시 확인합니다.
           roomCache.current.markAllStale(); // 끊긴 사이의 고침·지움을 놓쳤을 수 있으니, 기억해 둔 방은 다음에 열 때 통째로 맞춥니다.
           setPreviewTick((n) => n + 1); // 다른 칸에 미리 보이는 대화는 지금 다시 받습니다.
-          setTyping({});
+          typingStore.clear();
           refreshRooms();
           // 서버를 다시 켤 때 모든 앱이 한꺼번에 다시 붙으므로, 바로 보이지 않는 것(내 차례·접속 중인 사람·공간)은 조금씩 흩뜨려 받습니다.
           setTimeout(() => {
@@ -3871,7 +3874,7 @@ export default function App() {
           missed={missed && missed.roomId === snap.room.id ? missed : null} onSummarize={actions.summarize} onDismissMissed={() => setMissed(null)} onTicket={actions.ticket} onAskAi={actions.askAi}
           linkPreview={prefs.linkPreview !== false} onRoomAction={roomAction} onThread={(m, focusReply) => openThread(m.id, null, focusReply)} onReact={actions.react} onPin={actions.pin}
           onOpenSource={openQuoteSource} onFocusMessage={(id) => setFocus({ messageId: id, nonce: Date.now() })}
-          progress={progress[roomId]} typing={typing[roomId]} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
+          progress={progress[roomId]} typingStore={typingStore} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
           aiOn={showAi} infoOn={showInfo} aiDot={aiDot} pendingQuestions={pendingQuestions} loadingOlder={loadingOlder === snap.room.id}
           // 머리글의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
           renderBotChip={snap.me ? (label) => (
