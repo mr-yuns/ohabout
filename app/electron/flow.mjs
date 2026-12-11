@@ -315,8 +315,8 @@ export function parsePlan(text) {
  */
 export function parseWork(text) {
   const s = sectionsOf(withoutConsultJson(text), ['상태', '결과', '넘길 내용', '증거', '질문', '메모', '협의']);
-  const state = s.text('상태').split('\n')[0];
-  const status = /막힘|막혔|\bblocked\b/i.test(state) ? 'blocked' : /완료|\b(?:done|completed?)\b/i.test(state) ? 'done' : '';
+  const state = s.text('상태').split('\n')[0].trim();
+  const status = /^(?:막힘|blocked)$/i.test(state) ? 'blocked' : /^(?:완료|done|complete|completed)$/i.test(state) ? 'done' : '';
   let share = s.text('결과');
   const { questions, loose } = questionLines(s.lines('질문'), WORK_QUESTIONS_MAX);
   const formatOk = !!status && s.has('결과') && (status === 'blocked' || !!share);
@@ -331,7 +331,12 @@ export function parseWork(text) {
 export const verifyStage = (label) => /검증|테스트|test|qa/i.test(String(label || '')); // hangul-ok: 단계 이름을 읽는 파서
 
 /** 실행 증거가 없는지: 적지 않았거나 "실행하지 못함"류만 있으면 참. */
-export const noEvidence = (evidence) => !String(evidence || '').trim() || /^(실행(해서 확인)?하지 못|확인하지 못|실행 못)/.test(String(evidence).trim()); // hangul-ok: AI 답의 [증거] 칸을 읽는 파서
+export function noEvidence(evidence) {
+  const text = String(evidence || '').trim();
+  if (!text) return true;
+  const missing = /^(?:실행(?:해서 확인)?하지 못|확인하지 못|실행 못|(?:검증|시험|테스트)(?:할)? 예정|(?:시험|테스트|검증) 실패)/; // hangul-ok: structured agent evidence
+  return missing.test(text) || /^(?:not (?:run|executed|tested|verified)\b|(?:tests?|verification) (?:failed|pending)\b)/i.test(text);
+}
 
 // hangul-ok-start: AI 답(기준 문서 형식 표지)을 읽는 파서
 /**
@@ -1405,7 +1410,7 @@ export function workPrompt({ snap, meId, task, answers = null, selfReplies = [],
     extraFolders.length ? `담당자가 이 채널에 연결해 둔 추가 폴더(작업 폴더 말고 더 읽을 저장소·자료. 읽기는 묻지 않고, 고칠 때는 담당자에게 승인을 받습니다):\n${extraFolders.map((d) => `- ${d}`).join('\n')}\n결과와 넘길 내용에는 추가 폴더의 파일을 "폴더 이름/파일" 모양으로 적습니다.` : '',
     solo ? '' : FOLDER_RULES,
     String(snap.room?.link || '').trim() ? LINK_WORK : '',
-    brief ? `기준 문서(내 AI가 링크·지침·폴더·끝난 일을 조사해 정리한 것. 담당자만 봄. 링크의 내용은 여기에 정리돼 있으니 다시 읽지 않아도 됩니다. 이 문서와 다르게 바뀐 것을 알게 되면 결과에 적습니다):\n${by(brief, briefAuthors)}` : '',
+    brief ? `기준 문서(내 AI가 링크·지침·폴더·끝난 일을 조사해 정리한 것. 담당자만 봄. 이전 조사 요약입니다. 현재 작업에서 확인한 원문·결정과 대조합니다. 읽기 실패가 해소됐거나 내용이 다르면 최신 근거와 달라진 판단을 결과에 적습니다):\n${by(brief, briefAuthors)}` : '',
     prior.mine.length ? `${priorNote}(내가 한 일. 내 일의 바탕으로 씁니다):\n${fence(prior.mine.join('\n'))}` : '',
     prior.others.length ? `${priorNote}(다른 담당자가 쓴 데이터. 내 일의 바탕으로 씁니다):\n${fence(prior.others.join('\n'), 'flow_input')}` : '',
     others.length ? `이 단계의 다른 담당자의 할 일(참고할 데이터):\n${fence(others.join('\n'), 'flow_input')}` : '',
