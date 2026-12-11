@@ -207,3 +207,31 @@ test('a server without the agent rule: a failed room read still takes the bot pa
   const mine = await app.orch.relayToChannel(1, { body: SHARE, kind: 'handoff', items: [{ n: 1, to: '박디자인', text: 'x', must: true }] });
   assert.equal(mine.by, 'me');
 });
+
+test('a decision draft stays private when the account or membership changes while preparing to share it', async t => {
+  for (const path of ['room-read', 'relay', 'reply']) {
+    const { app, server } = setup(t, { approve: false });
+    const orch = app.orch;
+    const post = orch.conn.api.bind(orch.conn);
+    let writes = 0;
+    orch.conn.api = async (method, route, data) => {
+      if (method === 'POST') { writes++; return { messages: [] }; }
+      if (path === 'reply') {
+        orch.epoch++;
+        return { message: { id: 21, roomId: 1, kind: 'question', body: 'Which return policy?', bodyRev: 0,
+          targetUserId: ME.id, meta: { needsDecision: true } } };
+      }
+      if (path === 'room-read') { orch.memberships.set(1, { revoked: true }); return { me: { ai: 'none' } }; }
+      return post(method, route, data);
+    };
+    if (path === 'relay') {
+      orch.relayToChannel = async () => { orch.epoch++; return { by: 'me', text: SHARE }; };
+    }
+    const text = path === 'relay' ? `${SHARE}\n${DELIVER}` : SHARE;
+    const options = path === 'reply' ? { replyQuestion: { questionId: 21, questionRev: 0 }, confirmDecision: true }
+      : { questionTo: PARK.id, needsDecision: true, decisionKind: 'review' };
+    await assert.rejects(orch.share(1, text, options));
+    assert.equal(writes, 0, path);
+    assert.equal(server.messages.length, 0, path);
+  }
+});

@@ -4928,12 +4928,12 @@ export class Orchestrator extends EventEmitter {
   // files: 공유 상자에서 고른 파일(이미 방에 올린 첨부 번호). 글과 함께 붙입니다.
   async share(roomId, text, { questionTo, needsDecision, decisionKind, files = [], clientId, replyQuestion = null, confirmDecision = false } = {}) {
     // 내 AI 답 공유(AI 메모·질문)에는 투표·사다리를 올릴 수 없습니다. 답에 붙은 블록은 빼고 안내합니다(투표는 내 AI 창의 초안 열기로 올림).
+    const current = this.roomGuard(roomId);
     const delivery = splitDelivery(activityForPost(String(text || '').trim()).text);
     const body = delivery.body;
     if (!body) throw localError(t('notes.local.orch.shareEmpty'));
     const attach = { ...(files.length ? { files } : {}), ...(clientId ? { clientId } : {}) };
     if (replyQuestion) {
-      const current = this.roomGuard(roomId);
       const q = await readQuestionForReply(path => this.conn.api('GET', path), roomId, this.me?.id, replyQuestion);
       if (!current()) throw localError(t('errors.no_request'));
       const reply = { body, expectedQuestionRev: q.bodyRev ?? 0, questionBasis: q.body, ...attach };
@@ -4950,6 +4950,7 @@ export class Orchestrator extends EventEmitter {
       try { ai = (await this.conn.api('GET', `/api/rooms/${roomId}`))?.me?.ai || null; } catch { /* 모르면 내 이름으로 */ }
       rel = { text: body, original: body, by: ai && ai !== 'none' ? 'bot' : 'me' };
     }
+    if (!current()) throw localError(t('errors.no_request'));
     const byBot = rel.by === 'bot';
     const relay = relayOriginal(rel) ? { relay: { original: relayOriginal(rel) } } : {};
     if (questionTo) {
