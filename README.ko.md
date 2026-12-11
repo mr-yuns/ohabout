@@ -10,13 +10,15 @@
   <a href="docs/ACP.md"><img src="docs/images/badges/agents.svg" alt="Agent Client Protocol 지원"></a>
 </p>
 
-**OhAbout**은 채널과 다이렉트 메시지로 이야기하면서, 내 Mac 에서 도는 AI 에이전트와 함께 일하는 메신저예요. Claude Code, Codex 같은 에이전트를 내 로그인 그대로 부르고, 에이전트가 정리한 결과 가운데 함께 볼 문장과 파일만 골라 채널에 공유해요. 메시지와 첨부는 종단간 암호화되어 서버도 내용을 읽지 못해요. 서버는 직접 띄워 운영할 수도 있어요.
+**OhAbout**은 Mac과 폰에서 쓰는 팀 메신저예요. 채널에서 동료와 대화하고, 내 Mac의 작업 공간에서 내 계정으로 Claude Code나 Codex와 일해요. 함께 볼 답변과 파일만 골라 채널에 공유할 수 있어요. 메시지와 첨부는 종단간 암호화되어 서버도 내용을 읽지 못해요. 서버는 직접 띄워 운영할 수도 있어요.
 
 **[공식 홈페이지](https://www.ohabout.com/ko) · [사용 문서](https://www.ohabout.com/ko/docs) · [변경 내역](https://www.ohabout.com/ko/changelog)**
 
 <picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/ohabout-preview-dark-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ohabout-preview-still.webp">
-  <img src="docs/images/ohabout-preview.webp" width="1280" height="810" alt="주말 모임 채널에서 @로 봇을 부르고, 에이전트의 답을 Mac 작업 공간에서 검토해 같은 채널에 공유하는 장면">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ohabout-preview-dark.webp">
+  <img src="docs/images/ohabout-preview.webp" width="1280" height="810" alt="Mac 홈에서 산책 모임 채널의 투표를 열고 다이렉트 메시지로 약속 장소를 확인하는 장면">
 </picture>
 
 ## 주요 기능
@@ -31,11 +33,13 @@
 
 ## 화면
 
-| 작업 공간에서 정리하고 채널에 공유 | 서비스 봇 |
-| --- | --- |
-| <img src="server/src/ohabout-site/media/agents.webp" width="520" alt="채널 옆 작업 공간에서 에이전트가 정리한 메모를 채널에 공유하는 화면"> | <img src="server/src/ohabout-site/media/service-bots.webp" width="520" alt="채널에 둔 서비스 봇이 요청을 받아 처리하고 결과를 답하는 화면"> |
+폰에서는 홈을 열어 내가 확인할 일을 보고, 채널 탭에서 대화를 이어갈 수 있어요.
 
-화면 속 대화와 파일은 시연용 가상 데이터예요. 더 많은 장면은 [홈페이지](https://www.ohabout.com/ko)에서 볼 수 있어요.
+| 홈 | 채널 |
+| --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="server/src/ohabout-site/media/phone-home-dark.webp"><img src="server/src/ohabout-site/media/phone-home.webp" width="280" alt="한국어 폰 앱의 홈 화면"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="server/src/ohabout-site/media/phone-chats-dark.webp"><img src="server/src/ohabout-site/media/phone-chats.webp" width="280" alt="한국어 폰 앱의 채널 목록"></picture> |
+
+화면 속 인물과 대화는 시연용으로 만들었어요. [Mac과 폰 사용 장면 더 보기](https://www.ohabout.com/ko)
 
 ## 시작하기
 
@@ -45,6 +49,8 @@
 
 - **Mac 앱:** [설치 페이지](https://www.ohabout.com/ko/install)에서 받아요. Apple Silicon Mac, macOS 13 이상에서 돌아요. 공식 앱은 공식 서버(www.ohabout.com)에 연결돼요.
 - **폰 앱(iOS·Android):** 아직 App Store·Google Play 에 올리지 않았어요. 소스에서 빌드해 쓸 수 있어요([모바일 개발 안내](mobile/README.md)).
+
+Mac과 폰 앱은 한국어와 영어를 지원해요. 설정에서 언어를 바꿀 수 있어요.
 
 ### 직접 운영하기
 

@@ -10,13 +10,15 @@
   <a href="docs/ACP.md"><img src="docs/images/badges/agents.svg" alt="Agent Client Protocol support"></a>
 </p>
 
-**OhAbout** is a team messenger — channels and direct messages — where you work together with AI agents running on your own Mac. Call agents such as Claude Code and Codex with your existing sign-in, then pick exactly which text and files from their work to share with the channel. Messages and attachments are end-to-end encrypted, so the server cannot read them. You can also run the server yourself.
+**OhAbout** is a team messenger for Mac and phone. Talk with teammates in a channel, work privately with Claude Code or Codex on your Mac using your own sign-in, and share the replies and files you choose. Messages and attachments are end-to-end encrypted, so the server cannot read them. You can also run the server yourself.
 
 **[Official site](https://www.ohabout.com/) · [Docs](https://www.ohabout.com/docs) · [Changelog](https://www.ohabout.com/changelog)**
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ohabout-preview-still.webp">
-  <img src="docs/images/ohabout-preview.webp" width="1280" height="810" alt="A weekend plans channel where a bot is called with @, then an agent's answer is reviewed in the Mac workspace and shared back to the channel. The app interface is in Korean.">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/ohabout-preview-en-dark-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ohabout-preview-en-still.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ohabout-preview-en-dark.webp">
+  <img src="docs/images/ohabout-preview-en.webp" width="1280" height="810" alt="The Mac home screen, a walking club’s group poll and a direct message about where to meet.">
 </picture>
 
 ## Features
@@ -31,11 +33,13 @@
 
 ## Screenshots
 
-| Work in a workspace, share to the channel | Service bots |
-| --- | --- |
-| <img src="server/src/ohabout-site/media/agents.webp" width="520" alt="An agent's note in the workspace next to a channel, being shared to the channel"> | <img src="server/src/ohabout-site/media/service-bots.webp" width="520" alt="A service bot in a channel receiving requests and replying with results"> |
+On your phone, open Home to see what needs your attention or open Channels to pick up a conversation.
 
-The conversations and files shown are fictional demo data, and the interface is in Korean. See more on the [homepage](https://www.ohabout.com/).
+| Home | Channels |
+| --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="server/src/ohabout-site/media/phone-home-en-dark.webp"><img src="server/src/ohabout-site/media/phone-home-en.webp" width="280" alt="Home in the English phone app"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="server/src/ohabout-site/media/phone-chats-en-dark.webp"><img src="server/src/ohabout-site/media/phone-chats-en.webp" width="280" alt="The English channel list on a phone"></picture> |
+
+The conversations and people in these previews are fictional. [Explore the Mac and phone demos](https://www.ohabout.com/).
 
 ## Getting started
 
@@ -46,7 +50,7 @@ The conversations and files shown are fictional demo data, and the interface is 
 - **Mac app:** download it from the [install page](https://www.ohabout.com/install). Requires an Apple Silicon Mac with macOS 13 or later. The official app connects to the official server (www.ohabout.com).
 - **Phone apps (iOS · Android):** not yet on the App Store or Google Play. You can build them from source ([mobile guide, Korean](mobile/README.md)).
 
-The app interface is currently in Korean.
+The Mac and phone apps support English and Korean. You can change the language in Settings.
 
 ### Self-hosting
 
