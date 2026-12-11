@@ -81,7 +81,10 @@ test('계정 화면에 상태 메시지 칸과 읽기 전용 이메일 칸이 �
     assert.match(html, /상태 메시지\(선택\)/);
     assert.match(html, /value="회의 중"/);
     assert.match(html, /maxLength="60"|maxlength="60"/i);
-    assert.match(html, /<input[^>]*disabled=""[^>]*value="me@example.com"/);
+    assert.match(html, /<dd>me@example.com<\/dd>/);
+    assert.doesNotMatch(html, /<input[^>]*value="me@example.com"/);
+    assert.equal((html.match(/type="radio"/g) || []).length, 6);
+    assert.match(html, /아바타 색/);
     assert.ok(html.indexOf('이메일') < html.indexOf('상태 메시지') && html.indexOf('상태 메시지') < html.indexOf('>저장<'), '이메일 아래 상태 메시지, 그 아래 저장');
     assert.match(html, />4\/60</);
   } finally { await server.close(); }

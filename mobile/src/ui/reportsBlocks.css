@@ -36,6 +36,6 @@
 .block-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .block-row b { font-size: var(--fs-base); font-weight: 500; }
 .block-row small { font-size: var(--fs-sm2); color: var(--sub); }
-.block-row .btn.small { flex: none; min-height: 32px; padding: 0 12px; font-size: var(--fs-md2); }
+.block-row .btn.small { flex: none; min-height: max(44px, var(--tap)); padding: 0 12px; font-size: var(--fs-md2); }
 .reports-wrap > .section-body { margin: 0 var(--gut); }
 .reports-wrap > .section-foot { padding: 7px calc(var(--gut) + 4px) 0; }

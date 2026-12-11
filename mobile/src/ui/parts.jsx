@@ -197,6 +197,19 @@ export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, ch
   );
 }
 
+/** 설정과 처음 설정에서 같은 색·키보드 조작·44pt 터치 영역을 써요. */
+export function AvatarColors({ value, onChange }) {
+  const { t } = useT();
+  const group = React.useId();
+  return <fieldset className="avatar-colors">
+    <legend className="sr-only">{t('onboarding.profile.avatarColor')}</legend>
+    {[0, 1, 2, 3, 4, 5].map((n) => <label key={n}>
+      <input type="radio" name={group} value={n} checked={value === n} onChange={() => onChange(n)} aria-label={t('mobile.setup.colorN', { n: n + 1 })} />
+      <span aria-hidden="true" className={`tone-${n}`} />
+    </label>)}
+  </fieldset>;
+}
+
 /** 그린 뒤 값이 바뀌었는지(처음 값과 다르면 true). 숫자 배지가 처음부터 튀지 않고 바뀔 때만 움직이게 씁니다. */
 export function useTick(value) {
   const first = useRef(value);

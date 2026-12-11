@@ -506,7 +506,7 @@ export default {
     offline: "Couldn't reach the server.",
     addAccountSub: 'Your current account stays on this phone',
     saved: 'Saved.',
-    photoNote: 'Change your photo and avatar color in the Mac app settings.',
+    photoNote: 'Change your profile photo in the Mac app settings.',
     titleOptional: 'Title (optional)',
     statusOptional: 'Status message (optional)',
     delItems: 'What gets deleted',
