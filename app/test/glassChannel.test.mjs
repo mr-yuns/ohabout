@@ -21,9 +21,12 @@ test('승인 띠: 지금 방의 요청과 방이 없는 요청만, 다른 방 �
 test('공지 줄은 기본으로 머리 칩으로 접히고 칩을 누르면 펼쳐짐, 새 공지는 칩에 회색 점', () => {
   const room = read('components/Room.jsx');
   assert.match(room, /const \[noticeOpen, setNoticeOpen\] = useState\(false\);/);
+  const preview = read('components/ChatPreview.jsx');
+  assert.match(preview, /noticeChipFor\(noticeList\(snap\.pins\), loadFolded\(prefScope\)\)/);
+  assert.match(preview, /noticeChip=\{noticeChip\}/);
   assert.match(room, /const showBar = notices\.length > 0 && noticeOpen;/);
   assert.match(room, /const showNotice = \(\) => setNoticeOpen\(true\);/);
-  assert.match(room, /noticeChip=\{notices\.length > 0 && !noticeOpen \? \{ unseen: !noticeFolded \} : null\}/);
+  assert.match(room, /noticeChip=\{noticeChipFor\(notices, foldedId, noticeOpen\)\}/);
   assert.match(room, /className="head-chip notice-chip"[^>]*onClick=\{onShowNotice\}>/);
   assert.match(room, /\{noticeChip\.unseen && <NewDot \/>\}/);
   // [공지 숨기기]는 접은 기록을 남기고 줄을 닫음

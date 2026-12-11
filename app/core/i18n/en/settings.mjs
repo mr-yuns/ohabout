@@ -2,7 +2,7 @@
 export default {
   language: {
     title: 'Language',
-    hint: "Automatic follows your Mac's language and region.",
+    hint: "System follows your Mac's language and region.",
     hintPhone: "Automatic follows this device's language and region.",
   },
   nav: {
@@ -103,6 +103,7 @@ export default {
     termHint: 'Select one in a new task to open it in a terminal tab',
   },
   bot: {
+    foldRooms: (p, h) => h.plural(p.n, { one: '# conversation', other: '# conversations' }),
     times: (p, h) => h.plural(p.n, { one: '# call', other: '# calls' }),
     usageFailed: "Couldn't load the usage history. Try again.",
     renamed: (p) => `Bot name set to ${p.alias}.`,
@@ -153,6 +154,7 @@ export default {
     cMemoryHelp: 'What your bot has noted from channels and direct messages: decisions, ongoing work and facts shared. It\'s the same on all your Macs and iPhones, and the server can\'t read it. Bots called by others don\'t write to it.',
   },
   isolation: {
+    foldSum: '{ok} of {n} checked',
     askOk: 'Can be used for Ask AI',
     askBlocked: 'Not used for Ask AI because it uses tools without asking',
     askCheck: 'Check again to use Ask AI',
@@ -530,6 +532,7 @@ export default {
     unknown: 'Unknown device',
   },
   keyAsks: {
+    plain: 'Another member is asking you to let them see the conversation.',
     title: 'Requests to view messages',
     desc: "Review the requests you can approve in the app's confirmation window.",
     autoTitle: 'This is handled automatically once that member finishes confirming their account.',
@@ -540,6 +543,8 @@ export default {
     review: 'Review',
   },
   connections: {
+    plainEmpty: 'The server address is empty.',
+    plainNotHttps: "The server address isn't an https address.",
     loadFailed: "Couldn't load connections.",
     keep: 'Keep',
     drop: 'Disconnect',
@@ -679,6 +684,7 @@ export default {
     shown: 'You\'re visible in the member list again.',
   },
   myStyle: {
+    foldN: '{n} saved',
     title: 'My way of working',
     intro: 'The way you like to work, which your agent refers to when it drafts a direction for a new channel. Only you see this.',
     learnToggle: 'Learn',

@@ -68,9 +68,9 @@ test('applyLocale: auto 는 지역이 KR 이면 ko, 실제로 바뀔 때만 onCh
 
 test('설정 화면의 언어 문구가 두 언어 사전에 있음', () => {
   assert.equal(ko.settings.language.title, '언어');
-  assert.equal(ko.settings.language.hint, '자동은 Mac 의 언어와 지역을 따라요.');
+  assert.equal(ko.settings.language.hint, '시스템은 Mac의 언어와 지역을 따라요.');
   assert.equal(en.settings.language.title, 'Language');
-  assert.equal(en.settings.language.hint, "Automatic follows your Mac's language and region.");
+  assert.equal(en.settings.language.hint, "System follows your Mac's language and region.");
 });
 
 test('연결: main.mjs·preload·화면이 같은 길로 이어짐', () => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, BusyButton, Confirm, Dot, Icon, LoadingText, Menu, MenuItem, NewDot, RingButton, Seg, Tip } from '../ui.jsx';
-import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, THEME_SHOWN_OPTIONS, useTheme } from './ThemePicker.jsx';
+import { Avatar, BusyButton, Confirm, Dot, Icon, LiquidSeg, LoadingText, Menu, MenuItem, NewDot, RingButton, Tip } from '../ui.jsx';
+import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, useTheme } from './ThemePicker.jsx';
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
@@ -225,7 +225,7 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
   const [anchor, setAnchor] = useState(null);
   const [theme, setTheme] = useTheme(saved, onTheme);
   const mode = THEME_MODE_OPTIONS.find((o) => o.value === theme.mode)?.label || '';
-  // '시스템'은 따로 고르는 칸이 아니라 "Mac 설정을 따르기" 체크예요. 따르는 동안 칸 표시는 지금 Mac 이 보여 주는 밝기를 따라가요.
+  // 밝기는 설정 › 화면과 같은 세 칸(시스템·밝게·어둡게)이에요. '시스템'(Mac 설정을 따름)이면 단추 그림은 지금 Mac 이 보여 주는 밝기를 따라가요.
   const following = theme.mode === 'system';
   const systemDark = useSystemDark(); // Mac 밝기가 바뀌면 단추 그림과 칸 표시도 따라 바뀌어요
   const shown = following ? (systemDark ? 'dark' : 'light') : theme.mode;
@@ -239,12 +239,8 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
         <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label={t('nav.rail.themeMenu')} className="rpop theme-pop">
           <div className="menu-label rpop-head">{t('nav.rail.brightness')}</div>
           <div className="theme-pop-row">
-            <Seg value={following ? shown : theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_SHOWN_OPTIONS} aria-label={t('nav.rail.brightness')} />
+            <LiquidSeg block value={theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_MODE_OPTIONS} aria-label={t('nav.rail.brightness')} />
           </div>
-          <label className="theme-pop-follow">
-            <input type="checkbox" checked={following} onChange={(e) => setTheme({ mode: e.target.checked ? 'system' : shown })} />
-            <span>{t('nav.rail.followMac')}</span>
-          </label>
           <div className="theme-pop-row">
             <span className="theme-pop-title">{t('nav.rail.accent')}</span>
             <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />

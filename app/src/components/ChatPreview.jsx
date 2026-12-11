@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { canArchiveRoom } from '../lib/roomExit.js';
 import Message from './Message.jsx';
 import { RoomHeader, viewportAnchor } from './Room.jsx';
-import { isNoticeFolded, loadFolded, noticeList } from '../lib/notice.js';
+import { noticeChipFor, loadFolded, noticeList } from '../lib/notice.js';
 import { EmptyState } from '../ui.jsx';
 import { dayLabel, dupNameSet } from '../lib/format.js';
 import { buildItems, emptyRoomText, firstWindow, quotable, replyTargetId } from '../lib/roomItems.js';
@@ -41,7 +41,7 @@ export default function ChatPreview({ snap, user, views, linkPreview, title, inf
     onDm: null, onOpenSource: NONE, onEdit: NONE, onDelete: NONE, onDecide: NONE, onRedraft: NONE, onRetry: NONE, onDiscard: NONE, onTicket: null,
   }), [user, members, names, dupNames, room.id, room.dm, linkPreview, openedAt, byId]);
   const lastId = messages[messages.length - 1]?.id;
-  const noticeFolded = useMemo(() => isNoticeFolded(noticeList(snap.pins), loadFolded(prefScope)), [snap.pins, prefScope]);
+  const noticeChip = useMemo(() => noticeChipFor(noticeList(snap.pins), loadFolded(prefScope)), [snap.pins, prefScope]);
 
   // 처음 보일 때: 실제 대화에서 위로 올려 읽던 중이면 그 글을 같은 높이에, 아니면 맨 아래를 보입니다.
   useLayoutEffect(() => {
@@ -87,7 +87,7 @@ export default function ChatPreview({ snap, user, views, linkPreview, title, inf
       <RoomHeader preview spaceName={spaceName} snap={snap} user={user} online={online} scrolled={false} aiOn={aiOn} infoOn={infoOn} aiDot={false}
         info={info || { id: room.id, joined: !!me, archived: room.archived, dm: room.dm, createdBy: room.createdBy, unread: 0, ...(snap.prefs || {}) }}
         onPanel={() => onPanel?.()} onRoomAction={NONE} onStage={NONE} onFlowOpen={NONE} onGuideOpen={NONE} onShowBookmarks={NONE}
-        onPopout={me ? NONE : undefined} onSearch={me ? NONE : undefined} noticeFolded={noticeFolded} onShowNotice={NONE} onToast={NONE} />
+        onPopout={me ? NONE : undefined} onSearch={me ? NONE : undefined} noticeChip={noticeChip} onShowNotice={NONE} onToast={NONE} />
       <div className="thread" ref={thread} onScroll={onScroll} onWheel={markUser} onKeyDown={markUser} onTouchStart={markUser}>
         <div className="thread-inner">
           {items.length === 0 && !snap.hasMore && <EmptyState title={emptyRoomText({ me }).title} />}

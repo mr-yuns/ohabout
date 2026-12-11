@@ -64,6 +64,10 @@ function ConnRow({ c, canDrop, onDrop }) {
 // 서버 이름: 주소의 첫 토막(www 는 건너뜀). https://www.ohabout.com → ohabout
 const serverNameOf = (url) => { try { const parts = new URL(url).hostname.split('.'); return (parts[0] === 'www' && parts.length > 2 ? parts[1] : parts[0]) || ''; } catch { return ''; } };
 
+// 서버 공개 주소 문제를 설정 이름(PUBLIC_URL·room.env) 없이 쉬운 말로(2026-12 글라스 개편 소유자 승인 제안, 점검 M-20). 다른 까닭은 서버 글 그대로.
+const PLAIN_URL_PROBLEM = { empty: 'settings.connections.plainEmpty', notHttps: 'settings.connections.plainNotHttps' };
+export const plainUrlProblem = (srv, t) => (PLAIN_URL_PROBLEM[srv?.problemCode] ? t(PLAIN_URL_PROBLEM[srv.problemCode]) : srv?.problem || '');
+
 export default function SettingsConnections({ conn, onToast }) {
   const { t } = useT();
   const { data, error, load } = conn;
@@ -106,7 +110,7 @@ export default function SettingsConnections({ conn, onToast }) {
     } catch (e) { onToast(e.message, null, 'error'); }
   };
   const reach = srv.reachable === true && srv.https ? { tone: 'ok', text: t('settings.connections.reachable') }
-    : srv.problem ? { tone: 'bad', text: srv.problem } : { tone: '', text: t('settings.connections.notChecked') };
+    : srv.problem ? { tone: 'bad', text: plainUrlProblem(srv, t) } : { tone: '', text: t('settings.connections.notChecked') };
   return (
     <>
       <h2>{t('settings.nav.connections')}</h2>

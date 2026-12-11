@@ -7,6 +7,7 @@ export default {
     languageAuto: 'Automático (dispositivo)',
   },
   settings: {
+    mode: { system: 'Sistema' },
     language: {
       title: 'Idioma',
     },

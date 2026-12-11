@@ -66,8 +66,10 @@ export default function MyStyleSettings({ onToast, api, initial = {} }) {
   const learnId = 'my-style-learn-label';
 
   return (
-    <div className="my-style-settings">
-      <h3>{t('settings.myStyle.title')}</h3>
+    // 길어서 기본으로 접혀 있고 제목 줄을 누르면 펼쳐요(2026-12 글라스 개편 소유자 승인 제안). 펼친 안은 다른 설정 묶음과 같은 카드 하나(점검 M-02).
+    <details className="my-style-settings set-fold">
+      <summary><h3>{t('settings.myStyle.title')}</h3>{items.length > 0 && <span className="set-fold-sum">{t('settings.myStyle.foldN', { n: items.length })}</span>}<Icon.Right size={14} /></summary>
+      <div className="set-card my-style-card">
       <p className="set-row-desc">{t('settings.myStyle.intro')}</p>
       <div className="set-row">
         <span id={learnId} className="grow">{t('settings.myStyle.learnToggle')}</span>
@@ -112,6 +114,7 @@ export default function MyStyleSettings({ onToast, api, initial = {} }) {
         <button type="button" className="btn sm danger" disabled={!items.length && !state.mutedCount} onClick={() => setConfirmAll(true)}>{t('settings.myStyle.deleteAll')}</button>
       </div>
       {confirmAll && <Confirm title={t('settings.myStyle.deleteAllConfirm')} confirmLabel={t('settings.myStyle.deleteAll')} danger onClose={() => setConfirmAll(false)} onConfirm={async () => { if (await edit('removeAll', { op: 'removeAll' })) setConfirmAll(false); }} />}
-    </div>
+      </div>
+    </details>
   );
 }

@@ -26,7 +26,7 @@ import { keyWaitText } from '../lib/keyWait.js';
 import { plainPreview } from '../../electron/plainText.mjs';
 import { sentenceLines } from '../lib/lines.js';
 import { Markdown } from '../lib/markdown.jsx';
-import { noticeList, pickNotice, noticeLine, noticeWho, isNoticeFolded, loadFolded, saveFolded } from '../lib/notice.js';
+import { noticeList, pickNotice, noticeLine, noticeWho, noticeChipFor, loadFolded, saveFolded } from '../lib/notice.js';
 import { renderL10n, previewFields } from '../../core/l10n.mjs';
 import { headerFit } from '../lib/layout.js';
 import { visibleBanners, loadDismissed, dismissBanner } from '../lib/banners.js';
@@ -332,7 +332,6 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   const notices = useMemo(() => noticeList(snap.pins), [snap.pins]);
   const [foldedId, setFoldedId] = useState(() => loadFolded(prefScope));
   useEffect(() => { setFoldedId(loadFolded(prefScope)); }, [prefScope]);
-  const noticeFolded = isNoticeFolded(notices, foldedId);
   // 2026-12 글라스 개편(소유자 승인 제안, 점검 M-03): 공지 줄은 기본으로 머리 칩('공지')으로 접혀 있고, 칩을 누르면 줄이 펼쳐져요(메시지 칸 +약 32px).
   // 아직 접어 본 적 없는 새 공지는 칩에 회색 점(새 글)을 찍어요. [공지 숨기기]는 지금처럼 그 공지를 접어 둔 기록을 남기고 줄을 닫아요.
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -887,7 +886,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         e.preventDefault(); e.stopPropagation(); onSearch();
       }
     }}>
-      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onShowBookmarks={onShowBookmarks} onPopout={onPopout} onSearch={onSearch} noticeChip={notices.length > 0 && !noticeOpen ? { unseen: !noticeFolded } : null} flowChip={flowFolded ? { line: flowLine, open: !!flowOpen, onToggle: onFlowToggle } : null} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} renderBotChip={renderBotChip} />
+      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onShowBookmarks={onShowBookmarks} onPopout={onPopout} onSearch={onSearch} noticeChip={noticeChipFor(notices, foldedId, noticeOpen)} flowChip={flowFolded ? { line: flowLine, open: !!flowOpen, onToggle: onFlowToggle } : null} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} renderBotChip={renderBotChip} />
       {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
       {connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} />}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
