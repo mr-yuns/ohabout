@@ -137,6 +137,8 @@ test('workspace menu holds extra folders, auto research and review-before-share 
 
 test('folder chip opens the folder picker; an open workspace with another folder shows the next-open note', async () => {
   const { nextFolderName } = await import('../src/lib/agentSettings.js');
+  assert.equal(nextFolderName({ has: true, folder: '/private/w/app', configuredFolderAlias: '/w/app' }, { folder: '/w/app' }), '');
+  assert.equal(nextFolderName({ has: true, folder: '/private/w/app', configuredFolderAlias: '/w/app' }, { folder: '/w/other' }), 'other');
   assert.equal(nextFolderName({ has: true, folder: '/w/app' }, { folder: '/w/app' }), '');
   assert.equal(nextFolderName({ has: true, folder: '/w/app' }, { folder: '/w/other' }), 'other');
   assert.equal(nextFolderName({ has: false }, { folder: '/w/other' }), '');

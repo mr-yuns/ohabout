@@ -4,11 +4,11 @@
 //   닫기 확인 창 글·단추, 서버 동기화(꺼짐·맞추기), 작업 공간은 [작업 공간 열기]로만 생김(암묵적 열기 없음), 문구.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { t } from '../core/i18n/index.mjs';
+import { getLocale, setLocale, t } from '../core/i18n/index.mjs';
 import { FakeServer, fakeDisk } from './support/flowHarness.mjs';
 import { sessionSlot } from '../electron/aiSession.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
@@ -703,4 +703,21 @@ test('declining the continued turn preserves old work and allows a later explici
     assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'done');
     assert.equal(h.calls[0].threadId, 'prior-thread');
   } finally { h.done(); }
+});
+
+test('opening through a folder alias describes the real workspace in the active language', async () => {
+  const h = harness({ ai: 'codex' });
+  const lang = getLocale();
+  try {
+    setLocale('en');
+    const alias = join(h.base, 'same-folder');
+    symlinkSync(h.folder, alias, 'dir');
+    await h.orch.openChannelWorkspace(1, { adopt: { ai: 'codex', folder: alias } });
+    const ws = h.orch.workspaceInfo(1);
+    assert.equal(ws.folder, realpathSync.native(h.folder));
+    assert.equal(ws.configuredFolderAlias, alias);
+    assert.equal(h.disk.logs.readLog(1).at(-1).text, t('workspace.core.ws.openedDirect'));
+    h.disk.store.setRoom(1, { folder: h.base });
+    assert.equal(h.orch.workspaceInfo(1).configuredFolderAlias, undefined);
+  } finally { setLocale(lang); h.done(); }
 });

@@ -1068,6 +1068,11 @@ export class Orchestrator extends EventEmitter {
     if (!this.workspaces) return { has: false, available: false, ...base };
     const ws = this.workspaces.get(roomId);
     if (!ws) return { has: false, available: true, ...base, platforms: this.workspacePlatforms(roomId) };
+    // Only the hint compares aliases. Keep the configured path and workspace identity intact.
+    if (local.folder && local.folder !== ws.folder) {
+      try { if (realpathSync.native(local.folder) === ws.folder) base.configuredFolderAlias = local.folder; }
+      catch { /* Missing or inaccessible: retain the existing folder warning. */ }
+    }
     const collaborationStart = this.firstWorkStatus(ws);
     return { has: true, available: true, ...base, ...(!ws.collaborationStart && !ws.elsewhere ? { canContinueChannelWork: true } : {}), ...(collaborationStart ? { collaborationStart } : {}), ...(this.sharedNotice(roomId, ws) ? { sharedNotice: this.sharedNotice(roomId, ws) } : {}), ...(ws.memoryTaint ? { memoryTaint: ws.memoryTaint === 'external' ? 'external' : 'members' } : {}), mode: ws.mode, folder: ws.folder, cwd: ws.cwd, branch: ws.branch || '', platform: this.workspaceAi(roomId) || '', platforms: this.workspacePlatforms(roomId), switchBusy: this.switchBusyReason(roomId), state: ws.state || 'idle', missing: !existsSync(ws.cwd),
       linkChanged: ws.mode === 'worktree' && existsSync(ws.dir) && !linkedAdmin(ws), ...(ws.elsewhere ? { elsewhere: String(ws.elsewhere.name || '') || true } : {}),
@@ -1203,7 +1208,8 @@ export class Orchestrator extends EventEmitter {
     this.roomPromptState.delete(roomId);
     this.claudeLive.close(roomId, 'session');
     this.runners.acpClose?.(`room:${roomId}`);
-    const text = migrate ? WS_TEXT.carried : rec.mode === 'worktree' ? WS_TEXT.openedBranch(rec.branch) : WS_TEXT.openedDirect;
+    const wording = wsText(t);
+    const text = migrate ? wording.carried : rec.mode === 'worktree' ? wording.openedBranch(rec.branch) : wording.openedDirect;
     this.emit('log', roomId, this.logs.appendLog(roomId, { type: 'session', text }));
     this.emit('session', roomId);
     this.emit('workspace', roomId);
