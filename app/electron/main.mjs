@@ -1,9 +1,8 @@
 // ohabout 데스크톱 앱의 메인 프로세스
+import { APP_NAME, BRAND_NAME } from '../core/brand.mjs';
 import { app, BrowserWindow, ipcMain, dialog, shell, Notification as ElectronNotification, nativeTheme, Menu, powerMonitor, screen, clipboard, ClipboardItem, nativeImage, session, systemPreferences, safeStorage as keychainStorage } from 'electron';
 import { applyTitleDoubleClick } from './titleBar.mjs';
 
-// Name people see (menu bar, About panel, window title). The internal app name stays 'ohabout' (boot.cjs) for the keychain and data folder.
-const APP_DISPLAY_NAME = 'OhAbout';
 import { chatFontPercent, chatFontSize, chatFontShortcut, nextChatFont } from './chatFont.mjs';
 import { plainStorage, adoptKeychainFiles } from './plainStorage.mjs';
 import { safeBox } from './keyStore.mjs';
@@ -989,7 +988,7 @@ const agentChats = new AgentChats(join(app.getPath('userData'), 'agent-chats'));
 const acpLoginNeeded = new Set(); // 로그인이 필요하다고 답한 ACP 에이전트(이번 실행 동안)
 const acpCatalog = createAcpCatalog({ file: join(app.getPath('userData'), 'acp-settings.json') });
 const acpPool = new AcpPool({
-  clientInfo: { name: 'ohabout', title: 'ohabout', version: app.getVersion() },
+  clientInfo: { name: 'ohabout', title: BRAND_NAME, version: app.getVersion() },
   onSettings: (agent, settings) => acpCatalog.take(agent, settings),
   // 방금 연 세션에서 기다릴 설정: 그 에이전트에서 전에 받은 목록의 id(모델 설정은 'model'). 처음이면 null(고른 것 모두 기다림).
   // 승인을 건너뛰게 하는 설정 값은 사람이 확인 창에서 고른 기록(acpRiskyOk)이 있을 때만 씁니다(쓰는 때 다시 봄).
@@ -5361,7 +5360,7 @@ handle('setup:write', (patch) => {
 handle('setup:testNotify', () => new Promise((resolve) => {
   needUser();
   if (!notifySupported()) return resolve({ shown: false, reason: 'unsupported' });
-  const n = new Notification({ title: 'ohabout', body: t('desktop.notify.setupBody') });
+  const n = new Notification({ title: BRAND_NAME, body: t('desktop.notify.setupBody') });
   const finish = (value) => { clearTimeout(timer); resolve(value); };
   const timer = setTimeout(() => finish({ shown: true, reason: '' }), 1500);
   n.once('show', () => finish({ shown: true, reason: '' }));
@@ -5874,7 +5873,7 @@ function createWindow(popoutRoomId = null) {
     ...(popoutRoomId ? { width: 1000, height: 760 } : savedBounds()),
     minWidth: popoutRoomId ? 720 : 960,
     minHeight: 640,
-    title: APP_DISPLAY_NAME,
+    title: BRAND_NAME,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: trafficLights(process.getSystemVersion?.()).position, // 신호등을 탭 줄 가운데(y=29)에 맞춤. 크기는 OS 버전마다 달라요(trafficLights.mjs, src/shell.css)
     ...(vibrancyOn() ? { vibrancy: 'sidebar' } : {}),
@@ -6084,12 +6083,12 @@ function updateDockIcon() {
 let menuBuilt = false;
 function buildMenu() {
   menuBuilt = true;
-  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ t, appName: APP_DISPLAY_NAME, isPackaged: app.isPackaged, send, changeChatFont, appWindows })));
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ t, appName: APP_NAME, isPackaged: app.isPackaged, send, changeChatFont, appWindows })));
 }
 
 conn.configure({ serverUrl: store.get('serverUrl') });
 app.whenReady().then(async () => {
-  app.setAboutPanelOptions({ applicationName: APP_DISPLAY_NAME });
+  app.setAboutPanelOptions({ applicationName: BRAND_NAME });
   updateDockIcon();
   nativeTheme.on('updated', updateDockIcon);
   nativeTheme.on('updated', vibrancyChanged);

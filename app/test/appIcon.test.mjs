@@ -42,3 +42,16 @@ test('onboarding, settings and the phone use the same in-app mark as sign-in', (
   assert.match(onboarding, /className="ob-app"><Mark /);
   assert.match(src('../mobile/src/ui/brand.jsx'), /<AppMark /);
 });
+
+test('Mac 설치 이름과 앱 내부 제목·아이콘의 접근성 이름을 구분해요', async () => {
+  const { APP_NAME, BRAND_NAME } = await import('../core/brand.mjs');
+  assert.equal(APP_NAME, 'OhAbout');
+  assert.equal(BRAND_NAME, 'Oh! About');
+  const main = readFileSync(join(root, 'electron/main.mjs'), 'utf8');
+  assert.match(main, /appName: APP_NAME/);
+  assert.match(main, /title: BRAND_NAME/);
+  assert.match(main, /applicationName: BRAND_NAME/);
+  for (const icon of ['app-icon.svg', 'ohabout-mark.svg']) {
+    assert.ok(readFileSync(join(root, 'src/assets', icon), 'utf8').includes('<title>Oh! About</title>'));
+  }
+});

@@ -266,7 +266,7 @@ test('그 밖의 알림 글: 한국어는 옛 글, 영어에는 한글이 없어
     ['desktop.notify.botReadTitle', { caller: '가온' }, '가온님의 봇 요청 · 파일 읽기'], ['desktop.notify.botRunTitle', { caller: '가온' }, '가온님이 봇을 불렀어요'], ['desktop.notify.svcAskTitle', { bot: 'CI' }, 'CI · 서비스 봇이 확인을 기다려요'],
     ['desktop.notify.memberFallback', {}, '구성원'], ['desktop.notify.svcFallback', {}, '서비스 봇'],
     ['desktop.notify.testTitle', {}, '시험 알림'], ['desktop.notify.testBody', {}, '알림이 이렇게 보여요.'], ['desktop.notify.setupBody', {}, '이렇게 알려 드릴게요.'],
-    ['desktop.dialog.startFailTitle', {}, 'OhAbout을 시작하지 못했어요'], ['desktop.dialog.startFailHint', {}, '디스크 공간과 폴더 권한을 확인해 주세요.'],
+    ['desktop.dialog.startFailTitle', {}, 'Oh! About을 시작하지 못했어요'], ['desktop.dialog.startFailHint', {}, '디스크 공간과 폴더 권한을 확인해 주세요.'],
     ['desktop.dialog.confirm.importOld', {}, '예전 자료를 가져오고 앱을 다시 열까요?'], ['desktop.dialog.confirm.switchAsk', {}, '내 에이전트가 일하는 중이에요. 계정을 바꾸면 멈춰요. 바꿀까요?'],
     ['desktop.dialog.confirm.logoutPurge', {}, '로그아웃해도 이 Mac에 남는 메시지와 작업 공간 기록을 삭제할까요? 작업 공간 기록은 되살릴 수 없어요.'],
     ['desktop.dialog.confirm.extraFolders', { names: '‘a’' }, '추가 폴더를 연결할까요?\n‘a’\n내용이 답으로 공유될 수 있어요.'],

@@ -185,7 +185,7 @@ const svc = { triggers: { 3: [{ id: 1, kind: 'schedule', state: 'on', schedule: 
 
 test('연결 탭 틀: ohabout·예약·웹훅 카드(부르는 법·상태 칩), 공급자 카드 다섯 상태와 띠', () => {
   const html = renderToStaticMarkup(h(UI.ServiceBotConnections, { bot, svc, rooms: [{ id: 1, title: '배포 준비' }], roomTitle: () => '배포 준비', onTab() {}, onToast() {}, user: { features: { svcBotConnectors: true } } }));
-  assert.match(html, /OhAbout 채널·다이렉트 메시지/);
+  assert.match(html, /Oh! About 채널·다이렉트 메시지/);
   assert.match(html, /<code>@CI 지킴이 할 말<\/code>/);
   assert.match(html, /<b>예약<\/b><span class="svc-st ok">.*?연결됨/);
   assert.match(html, /부를 수 없어요 · 정한 시각에 깨어나요/);

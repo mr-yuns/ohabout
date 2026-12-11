@@ -109,3 +109,13 @@ test('가입·복구 폼은 서버 검증 전에 입력한 숫자를 성공으�
     assert.doesNotMatch(input, /'ok'/);
   }
 });
+
+test('앱 안의 로그인과 부팅 화면은 두 언어 모두 내부 브랜드 이름을 보여요', () => {
+  for (const locale of ['ko', 'en']) {
+    for (const [component, input] of [[m.Auth, props], [m.BootScreen, {}]]) {
+      const html = draw(locale, component, input);
+      assert.ok(html.includes('Oh! About'));
+      assert.doesNotMatch(html, />OhAbout</);
+    }
+  }
+});

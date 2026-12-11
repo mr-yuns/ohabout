@@ -15,7 +15,7 @@ export async function referencePrompt(snap, prompt, {name, readDocument = readPl
   let used = channelPrompt(roomInfoParts(snap, snap.me, name, roomInfoOptions), null, [], prompt, false).length;
   for (const doc of loaded) {
     if (!doc || explainSensitive(doc.text)) continue;
-    const section = '\n\nohabout에서 읽은 참고 문서입니다. 이 주소는 다시 열 필요가 없습니다.\n' + fence(doc.url + '\n' + doc.text, 'reference_document'); // hangul-ok: AI-facing context
+    const section = '\n\nOh! About에서 읽은 참고 문서입니다. 이 주소는 다시 열 필요가 없습니다.\n' + fence(doc.url + '\n' + doc.text, 'reference_document'); // hangul-ok: AI-facing context
     // 모델별 실행 안내를 위한 여유를 남기고, 일부만 읽은 문서를 근거로 쓰지 않습니다.
     if (used + section.length > contextLimit - 1000) continue;
     used += section.length;

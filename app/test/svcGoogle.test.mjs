@@ -360,7 +360,7 @@ test('Calendar 메모: 일정 고치기 허용일 때만 설명 끝에(참석자
   await on.start(await connected(on.room, { login: { calendarWrite: true } }));
   assert.equal(fg.st.patches.length, 1);
   assert.equal(fg.st.patches[0].sendUpdates, 'none');
-  assert.equal(fg.st.patches[0].body.description, '안건 1\n\n— ‘메일 비서’ 메모(ohabout 서비스 봇)\n지난주 결정 3개 확인');
+  assert.equal(fg.st.patches[0].body.description, '안건 1\n\n— ‘메일 비서’ 메모(Oh! About 서비스 봇)\n지난주 결정 3개 확인');
 });
 
 test('Calendar 메모(M3): 내가 만든 일정(organizer.self)이 아니면 남기지 않고, 메모에 이 Mac 경로가 있으면 주인에게 물어요', async () => {

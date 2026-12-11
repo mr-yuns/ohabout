@@ -4,7 +4,7 @@ import { Icon } from '../lib/icons.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { tSlots } from '../lib/tSlots.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
-import { PUBLIC_SITE_ORIGIN } from '../../core/brand.mjs';
+import { BRAND_NAME, PUBLIC_SITE_ORIGIN } from '../../core/brand.mjs';
 import { PASSWORD_MIN, passwordMinOf } from '../../electron/passwordRule.mjs';
 import { whenText, clock as fmtClock, handFormatted, intlLocale } from '../lib/format.js';
 import { useDeviceRecovery } from '../lib/useDeviceRecovery.js';
@@ -72,11 +72,11 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
         <p className="au-bcap"><Ico n="mail" s={14} />{t('auth.brand.mailCap')}</p>
         <div className="au-mc au-inbox" style={{ '--k': 0 }}>
           <div className="au-inh"><Ico n="mail" s={16} /><b>{t('auth.brand.inbox')}</b><small>{info.email}</small></div>
-          <div className="au-inrow new"><i className="au-udot" /><Mark size={30} /><div className="grow"><div className="au-inl"><b>OhAbout</b><span>{t('auth.brand.justNow')}</span></div><div className="au-insub">{rec ? t('mail.recoverySubject', { code: '•••• ••••' }) : t('mail.signupSubject', { code: '581820' })}</div></div></div>
+          <div className="au-inrow new"><i className="au-udot" /><Mark size={30} /><div className="grow"><div className="au-inl"><b>{BRAND_NAME}</b><span>{t('auth.brand.justNow')}</span></div><div className="au-insub">{rec ? t('mail.recoverySubject', { code: '•••• ••••' }) : t('mail.signupSubject', { code: '581820' })}</div></div></div>
           <div className="au-inrow old"><i className="au-udot off" />{rec ? <Mark size={30} /> : <span className="avatar tone1 au-ogv">{t('auth.brand.otherInitial')}</span>}
-            <div className="grow"><div className="au-inl"><span>{rec ? 'OhAbout' : t('auth.brand.otherFrom')}</span><span>{rec ? t('auth.brand.lastWeek') : t('auth.brand.oneMinAgo')}</span></div><div className="au-insub">{rec ? t('mail.resetDoneSubject') : t('auth.brand.otherSubject')}</div></div></div>
+            <div className="grow"><div className="au-inl"><span>{rec ? BRAND_NAME : t('auth.brand.otherFrom')}</span><span>{rec ? t('auth.brand.lastWeek') : t('auth.brand.oneMinAgo')}</span></div><div className="au-insub">{rec ? t('mail.resetDoneSubject') : t('auth.brand.otherSubject')}</div></div></div>
           <div className="au-open">
-            <div className="au-mailtop"><Mark size={20} /><b>OhAbout</b><small>{t('auth.brand.mailTo', { email: info.email })}</small></div>
+            <div className="au-mailtop"><Mark size={20} /><b>{BRAND_NAME}</b><small>{t('auth.brand.mailTo', { email: info.email })}</small></div>
             <b className="au-mailsub">{rec ? t('mail.htmlRecoveryTitle') : t('mail.htmlSignupTitle')}</b>
             <span className="au-mailtxt">{rec ? t('auth.brand.mailBodyRecovery') : t('auth.brand.mailBodySignup')}</span>
             <span className="au-code">{rec ? '••••' : '581'}<i />{rec ? '••••' : '820'}</span>
@@ -140,7 +140,7 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
   }
   return (
     <GlassPanel as="aside" tier="mid" className="au-brand rise" aria-label={t('auth.brand.about')}>
-      <div className="au-bhead"><Mark size={30} /><b>OhAbout</b></div>
+      <div className="au-bhead"><Mark size={30} /><b>{BRAND_NAME}</b></div>
       <div className="au-bstage" data-k={scene} aria-hidden="true">{stage}</div>
       <div className="au-btxt"><p className="au-bline">{t('auth.brand.lineA')}<br />{t('auth.brand.lineB')}</p>
         <div className="au-bfeat"><GlassPanel as="span" tier="soft"><Ico n="chat" s={14} />{t('auth.brand.featChannel')}</GlassPanel><GlassPanel as="span" tier="soft"><Ico n="bot" s={14} />{t('auth.brand.featBot')}</GlassPanel><GlassPanel as="span" tier="soft"><Ico n="spark" s={14} />{t('auth.brand.workArea')}</GlassPanel></div></div>
@@ -700,7 +700,7 @@ export function BootScreen() {
     <div className="auth au-boot drag" aria-busy="true">
       <Aurora />
       <GlassPanel tier="strong" className="au-bootc rise" role="status">
-        <span className="au-ring"><Mark size={64} /></span><b>OhAbout</b>
+        <span className="au-ring"><Mark size={64} /></span><b>{BRAND_NAME}</b>
         <div className="au-bootbar"><i /></div>
         {slow ? <small><i className="spin sm" aria-hidden="true" />{t('auth.boot.checking')}</small> : <small aria-hidden="true">&nbsp;</small>}
       </GlassPanel>

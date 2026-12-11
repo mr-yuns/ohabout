@@ -8,6 +8,7 @@
 //   옛 models → session/set_model. 플랫폼마다 따로 나누지 않습니다. 받은 목록은 onSettings 로 알려 화면이 세션을 열기 전에도 보이게 합니다.
 // - 세션(범위)마다 프로세스를 하나 두고 이어 씁니다. 오래 쓰지 않으면 닫고, 다음에 보낼 때 session/load(또는 resume)로 이어 갑니다.
 // Electron 을 쓰지 않습니다(시험: test/acp.test.mjs).
+import { BRAND_NAME } from '../../core/brand.mjs';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -698,7 +699,7 @@ export class AcpPool {
   /** testIsolation (dev-only flow simulator hook, simHooks.mjs ROOM_TEST_AI_ISOLATE): before spawning, mcpCheck(agent) must find the agent's own
    *  MCP config files absent or empty (otherwise fail closed, never spawn); sessions get only the file's MCP servers (tool-less runs get none).
    *  null leaves everything unchanged. */
-  constructor({ spawnAgent = spawnPlatform, clientInfo = { name: 'ohabout', title: 'ohabout', version: '1.0.0' }, idleMs = ACP_IDLE_MS, onSettings = null, knownIds = null, allowRisky = null, onAuth = null, testIsolation = null, mcpCheck = (agent, cwd) => acpMcpProblems(agent, { cwd }) } = {}) {
+  constructor({ spawnAgent = spawnPlatform, clientInfo = { name: 'ohabout', title: BRAND_NAME, version: '1.0.0' }, idleMs = ACP_IDLE_MS, onSettings = null, knownIds = null, allowRisky = null, onAuth = null, testIsolation = null, mcpCheck = (agent, cwd) => acpMcpProblems(agent, { cwd }) } = {}) {
     this.testIsolation = testIsolation;
     this.mcpCheck = mcpCheck;
     this.onAuth = onAuth; // onAuth(agent, ok): 세션을 열었으면 ok=true, 로그인이 필요하다고 답했으면 false(화면의 [로그인] 표시)

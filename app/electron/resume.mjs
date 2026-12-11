@@ -1,6 +1,7 @@
 // 내 AI 비공개 대화 세션을 터미널(Claude Code·Codex CLI)에서 이어 여는 명령을 만듭니다(순수 함수).
 // 세션 번호와 폴더 경로는 셸에 그대로 넘어가므로, 형식을 확인하고 작은따옴표로 감쌉니다.
 
+import { BRAND_NAME } from '../core/brand.mjs';
 import { isAcpPlatform, platformCommands, platformOf } from './agentPlatforms.mjs';
 import { t } from '../core/i18n/index.mjs';
 import { localError } from './localError.mjs';
@@ -101,6 +102,6 @@ export function aiLoginCommand({ ai, bin = '' }) {
 
 // 터미널 앱이 실행할 파일(.command)의 내용
 export function resumeScript(command, note = '에이전트 작업을 터미널에서 이어 열어요.') { // hangul-ok: comment written into a script file
-  return ['#!/bin/zsh', `# ohabout이 만든 파일이에요. ${note}`, command, ''].join('\n'); // hangul-ok: comment written into a script file
+  return ['#!/bin/zsh', `# ${BRAND_NAME}이 만든 파일이에요. ${note}`, command, ''].join('\n'); // hangul-ok: comment written into a script file
 }
 

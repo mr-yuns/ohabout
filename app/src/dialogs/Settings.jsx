@@ -1,3 +1,4 @@
+import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
@@ -371,7 +372,7 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
       <div className="set-group set-card">
         <div className="set-hero">
           <AppMark size={36} />
-          <div className="set-hero-text"><b className="set-app-version">OhAbout {appVersion || ''}</b>{status}</div>
+          <div className="set-hero-text"><b className="set-app-version">{BRAND_NAME} {appVersion || ''}</b>{status}</div>
           <span className="set-ctl">
             {onWhatsNew && <button type="button" className="btn sm" onClick={onWhatsNew}>{whatsNewDot && <NewDot />}{t('settings.about.releaseNotes')}</button>}
             {upd.state === 'new'

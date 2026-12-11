@@ -1,3 +1,4 @@
+import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useState } from 'react';
 import { BusyButton, Icon, Menu, MenuItem, Modal, Toggle } from '../ui.jsx';
 import { useBusy } from './ServiceBotParts.jsx';
@@ -263,7 +264,7 @@ export function useGithubConnect(enabled) {
 
 function CreateAppDialog({ ghes, serverName, onClose, onToast }) {
   const { t } = useT();
-  const [name, setName] = useState(`OhAbout · ${serverName || tNow('bots.svcGh.serverFallback')}`);
+  const [name, setName] = useState(`${BRAND_NAME} · ${serverName || tNow('bots.svcGh.serverFallback')}`);
   const [who, setWho] = useState('org');
   const [org, setOrg] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
