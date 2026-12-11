@@ -223,3 +223,19 @@ test('알림 화면: 최근 알림 묶음 없이 처리하거나 읽을 것만, 
     assert.match(src, /if \(threadsEvent\(m, canSee\)\) again\.run\(\);/);
   } finally {await server.close();}
 });
+
+test('탭 배지(글라스 시안): 빨간 숫자는 멘션·승인만, 회색 점은 새 글만, 홈은 내 차례일 때 빨간 점', async () => {
+  const server = await vite();
+  try {
+    const { tabMark } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
+    assert.deepEqual(tabMark('home', { home: 5, turn: 0 }), null, '안 읽은 수만으로는 홈에 배지 없음');
+    assert.deepEqual(tabMark('home', { turn: 2 }), { kind: 'red-dot' });
+    assert.deepEqual(tabMark('channels', { channels: 4, mentions: 1 }), { kind: 'count', n: 1 });
+    assert.deepEqual(tabMark('channels', { channels: 4 }), { kind: 'dot' });
+    assert.deepEqual(tabMark('dms', { dms: 3 }), { kind: 'dot' });
+    assert.deepEqual(tabMark('ai', { approvals: 2 }), { kind: 'count', n: 2 });
+    assert.equal(tabMark('settings', { approvals: 2 }), null);
+  } finally {
+    await server.close();
+  }
+});

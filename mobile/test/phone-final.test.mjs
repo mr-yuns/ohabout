@@ -65,8 +65,8 @@ test('승인 대기: 처리 중에는 [다시 확인]이 꺼지고, 승인 대�
   await withServer(async (server) => {
     const { Pending, keepPending } = await server.ssrLoadModule('/src/ui/Auth.jsx');
     const html = (checking) => renderToStaticMarkup(React.createElement(Pending, { room: {}, who: { email: 'new@example.com', name: '정새봄', password: 'pw' }, checking, setChecking: noop, toast: noop, toastNode: null, onBack: noop }));
-    assert.match(html(true), /<button type="button" class="m-btn gray busy" disabled="">/);
-    assert.doesNotMatch(html(false), /class="m-btn gray" disabled/);
+    assert.match(html(true), /<button type="button" class="m-btn busy" disabled="">/, '[다시 확인]은 주 단추(글라스 시안)');
+    assert.doesNotMatch(html(false), /class="m-btn" disabled/);
     const pend = { email: 'a@example.com', password: 'secret' };
     assert.equal(keepPending(pend, 'pending'), pend);
     for (const next of ['login', 'signup', 'reset', 'recovery', 'admin']) assert.equal(keepPending(pend, next), null, next);
@@ -165,4 +165,78 @@ test('촬영 도구: 장면 칸 safeArea 로 장면마다 안전 영역을 고�
   assert.match(shot, /if \(!opt\.auth\) \{\s*world = await buildWorld\(/);
   assert.match(shot, /const RESET_STEPS = \[\{ clickIf: '취소', scope: '\.ms-cancel' \}/, '장면 시작 전에 열린 찾기 화면·시트를 닫음');
   assert.match(shot, /failed\+\+; if \(!opt\.auth\) await steps\(RESET_STEPS\)/, '실패한 장면이 열어 둔 시트도 닫음');
+});
+
+test('로그인(글라스 시안): 폼은 유리 카드, 비밀번호 보기 단추, 잊었나요는 비밀번호 라벨 옆, 저장된 계정은 폼 아래, 표지는 검은 칸', () => {
+  const src = read('src/ui/Auth.jsx');
+  assert.match(src, /<GlassPanel tier="strong" as="form" className=\{`m-card form flds/);
+  assert.match(src, /aria-label=\{t\(show \? 'auth\.hidePw' : 'auth\.showPw'\)\} aria-pressed=\{show\}/, '보기 단추는 이름과 눌림 상태를 가짐');
+  assert.match(src, /<div className="m-lblrow"><label htmlFor="m-login-pw">\{t\('auth\.login\.password'\)\}<\/label><button type="button" className="m-link" onClick=\{onForgot\}>/);
+  const login = src.slice(src.indexOf("if (mode === 'login')"), src.indexOf("if (mode === 'signup')"));
+  assert.ok(login.indexOf('<Login ') < login.indexOf('<SavedAccounts '), '저장된 계정은 폼 아래');
+  assert.match(src, /expired\[a\.key\] \? <span className="m-pill warn"[^>]*>\{t\('mobile\.auth\.relogin'\)\}/, '다시 로그인 배지');
+  assert.match(read('src/ui/brand.jsx'), /fill="#191A1C"/, '앱 아이콘과 같은 검은 칸');
+  assert.doesNotMatch(read('src/ui/authm.css').replace(/\/\*[\s\S]*?\*\//g, ''), /color-mix\(/, 'iOS 16.0·16.1 에서도 같은 색');
+});
+
+test('가입 인증번호(글라스 시안): 공용 CodeInput, 보낸 뒤 30초 동안 다시 받기 N초, 틀리면 빨간 칸', () => {
+  const src = read('src/ui/Auth.jsx');
+  assert.match(src, /<CodeInput length=\{n\} value=\{value\} onChange=\{onChange\} label=\{label\} status=\{bad \? 'bad' : ''\} \/>/);
+  assert.match(src, /setResendAt\(Date\.now\(\) \+ 30_000\)/);
+  assert.match(src, /wait > 0 \? t\('mobile\.auth\.resendCodeIn', \{ n: wait \}\) : t\('mobile\.auth\.resendCode'\)/);
+  assert.equal(ko('mobile.auth.resendCodeIn', { n: 25 }), '인증번호 다시 받기 25초');
+  assert.equal(ko('mobile.auth.getNumber'), '인증번호 받기', '가입·재설정 같은 말');
+});
+
+test('다른 계정 추가 중: 지금 계정 열쇠를 남기고, 로그인 머리줄 [취소]로 세워 둔 계정에 돌아감', async () => {
+  const { markAdding, addingFrom, clearAdding } = await import('../src/ui/addAccount.js');
+  const m = new Map(); const st = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  assert.equal(addingFrom(st), '');
+  markAdding('srv|7', st);
+  assert.equal(addingFrom(st), 'srv|7');
+  clearAdding(st);
+  assert.equal(addingFrom(st), '');
+  assert.match(read('src/ui/Me.jsx'), /markAdding\(\(await room\.accounts\(\)\)\.find\(\(a\) => a\.current\)\?\.key\); await room\.park\(\);/);
+  assert.match(read('src/ui/Auth.jsx'), /room\.switchTo\(addingBack\); clearAdding\(\);/);
+});
+
+test('홈(글라스 시안): 숫자는 굴림, 0 이면 강조색 아님, 오늘 끝난 작업 카드, 구역 내용은 유리 카드, 승인하면 잠깐 체크', () => {
+  const src = read('src/ui/Home.jsx');
+  assert.match(src, /<b className=\{waitN \? 'acc' : ''\}><Odometer value=\{waitN\} \/><\/b>/, '0 은 강조하지 않음(P-31)');
+  assert.match(src, /t\('home\.board\.cardDone'\)[^]*?<Odometer value=\{stats\.doneN\} \/>/);
+  assert.match(src, /boardStats\(\{ rows: c\.alertTasks \|\| \[\], unread \}\)/, 'Mac 홈과 같은 계산');
+  assert.match(src, /<div className="home-card">\{children\}<\/div>/);
+  assert.match(src, /await approvals\.respond\(a, 'once'\); markDone\(a\);/);
+  assert.match(src, /<DrawCheck size=\{16\} \/>\{t\('mobile\.home\.approvedDone'\)\}/);
+  const css = read('src/ui/home.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(/\.home-card \{[^}]*\}/.exec(css)[0], /backdrop-filter/, '목록 카드는 흐림 없음(안쪽 시트가 갇히지 않게)');
+  assert.match(read('src/mobile.css'), /\.toolbar-side > \.icon-btn \{ color: var\(--ink\); \}/, '머리줄 아이콘 색 하나(P-07)');
+});
+
+test('방 안 검색(글라스 시안 제안): 아래 시트 대신 위쪽 검색 칸 + 방 이름 칩 + [취소], 치는 대로 검색, 찾은 글자 강조', async () => {
+  const src = read('src/ui/RoomMessageSearch.jsx');
+  assert.doesNotMatch(src, /<Sheet /, '아래 시트를 쓰지 않음');
+  assert.match(src, /<div className="search-screen room-find" role="search"/);
+  assert.match(src, /className="ms-cancel"/, 'Android 뒤로 가기가 누르는 [취소](backTargets.js)');
+  assert.match(src, /setTimeout\(\(\) => \{ void search\(\); \}, 300\)/, '치는 대로(멈춘 뒤 300ms)');
+  assert.equal(ko('mobile.roomSearch.more'), '이전 메시지 더 검색', '검색 기능은 "검색"(소유자 결정)');
+  await withServer(async (server) => {
+    const { markHits } = await server.ssrLoadModule('/src/ui/RoomMessageSearch.jsx');
+    const html = renderToStaticMarkup(React.createElement('p', null, markHits('배포 체크리스트, 다음 배포', '배포')));
+    assert.equal(html, '<p><mark class="found">배포</mark> 체크리스트, 다음 <mark class="found">배포</mark></p>');
+    assert.equal(markHits('abc', ''), 'abc');
+  });
+  assert.match(read('src/ui/RoomScreen.jsx'), /roomTitle=\{threadId \? '' : title\}/);
+});
+
+test('설정(글라스 시안): 프로필은 따로 큰 카드, 다른 계정 묶음에 다시 로그인 배지, 로그아웃 확인은 [로그아웃]·[취소] 두 줄, 묶음은 유리 카드와 색 타일', () => {
+  const src = read('src/ui/Me.jsx');
+  assert.match(src, /<\/button>\n      <\/Section>\n      <Section className="accounts-section">\n        <AccountSwitch room=\{room\} toast=\{toast\} \/>/);
+  assert.match(src, /expired\[a\.key\] \? <span className="m-pill warn">\{t\('mobile\.auth\.relogin'\)\}<\/span>/);
+  assert.match(src, /<div className="logout-sheet">[^]*?account\.signOut[^]*?className="sheet-item cancel"[^]*?common\.cancel/);
+  const css = read('src/ui/settingsm.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(css, /\.nav-icon\.t0, \.nav-icon\.t1[^}]*--tb: var\(--chip\)/, '아이콘 칸은 색 타일(무채색으로 덮지 않음)');
+  assert.match(css, /\.section-body \{[^}]*var\(--glass-strong\)/);
+  assert.match(css, /\.logout-sheet \.sheet-note \{ text-align: left; \}/);
+  assert.equal(ko('mobile.me.previewName'), '가나다 팀', '견본 팀 이름(P-28)');
 });

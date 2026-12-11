@@ -14,5 +14,19 @@ export function Brand({ size = 'lg', label = '' }) {
   );
 }
 
-const BRAND = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a3 3 0 013-3h7a3 3 0 013 3v4a3 3 0 01-3 3H9l-4.5 3.5V7zM19.5 9.6A2.6 2.6 0 0121 12v7.5L18 17h-5a2.6 2.6 0 01-2.4-1.6" /></svg>;
-export const MBrand = ({ sm }) => <span className={`m-brand${sm ? ' sm' : ''}`}>{BRAND}</span>;
+// 앱 안 표지(시작·로그인·앱 정보·처음 설정): 앱 아이콘과 같은 검은 칸 흰 표지(app/build/icon.svg 의 그림). 강조색과 묶지 않아요.
+// 어둡게에서는 칸 가장자리에 옅은 선(--brand-edge)이 생겨 어두운 바탕과 구분돼요.
+const MARK = (
+  <svg viewBox="100 100 824 824" aria-hidden="true">
+    <rect x="100" y="100" width="824" height="824" rx="185" fill="#191A1C" />
+    <rect x="104" y="104" width="816" height="816" rx="181" fill="none" stroke="var(--brand-edge, transparent)" strokeWidth="8" />
+    <svg x="191" y="191" width="642" height="642" viewBox="2 5 483 435" fill="#FAF9F6">
+      <path transform="translate(-2,-1)" d="M28 272C31 201 79 122 155 73C220 31 289 17 347 33C378 42 397 58 413 82Q417 88 412 93C347 146 265 189 164 229C116 247 69 261 34 275Q28 277 28 272Z" />
+      <path transform="translate(2,1)" d="M87 306Q86 301 92 298C156 274 216 252 276 224C348 192 408 158 450 129Q455 126 457 133C476 200 455 273 407 329C358 388 287 419 222 415C159 412 104 375 87 306Z" />
+    </svg>
+  </svg>
+);
+/** 표지 칸. sm: 작은 칸(앱 정보·알림 견본), word: 오른쪽에 이름 OhAbout(로그인 머리). */
+export const MBrand = ({ sm, word }) => (word
+  ? <span className="m-brandrow"><span className="m-brand xs">{MARK}</span><b className="m-wordmark">OhAbout</b></span>
+  : <span className={`m-brand${sm ? ' sm' : ''}`}>{MARK}</span>);

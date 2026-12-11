@@ -3,7 +3,7 @@ import React from 'react';
 import { systemLine } from '@core/systemText.mjs';
 import { useT } from '@app/lib/i18n.jsx';
 import { stageLabelOf } from '@app/lib/stages.js';
-import { Avatar, Badge, Icon, haptic, useLongPress } from './parts.jsx';
+import { Avatar, CountBadge, Icon, NewDot, haptic, useLongPress } from './parts.jsx';
 import { shortWhen } from '@app/lib/format.js';
 import { isGone, lockedText } from '@app/lib/locked.js';
 import { plainPreview } from '@core/notificationPreview.mjs';
@@ -57,8 +57,8 @@ export function RoomRow({ r, onOpen, onLong = null, enter = null, plain = false 
           </span>
           <span className="room-line">
             <span className="room-preview">{preview(r, t)}</span>
-            {!plain && r.mentions > 0 ? <span className="badge danger at">@{r.mentions > 9 ? '9+' : r.mentions}</span> : null}
-            {!plain && unread > 0 ? <Badge n={unread} tone={r.muted ? 'quiet' : ''} /> : null}
+            {/* 배지 하나만(글라스 시안): 나를 부른 글이 있으면 빨간 숫자(@ 수), 아니면 새 글은 회색 점. 수는 줄 읽기 이름(aria-label)에 그대로 있어요 */}
+            {!plain && r.mentions > 0 ? <CountBadge n={r.mentions} max={9} className="at" /> : !plain && unread > 0 ? <NewDot className={r.muted ? 'quiet' : ''} /> : null}
           </span>
         </span>
       </button>

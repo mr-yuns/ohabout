@@ -9,12 +9,12 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const memory = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
 const fakeDoc = () => { const vars = {}; return { vars, documentElement: { style: { setProperty: (k, v) => { vars[k] = v; } } } }; };
 
-test('글씨 크기: 처음은 작게(90%), 모르는 값은 작게로', () => {
-  assert.equal(DEFAULT_TEXT_SIZE, 'small');
+test('글씨 크기: 처음은 보통(100%), 모르는 값은 보통으로', () => {
+  assert.equal(DEFAULT_TEXT_SIZE, 'normal');
   assert.deepEqual(TEXT_SIZES.map((s) => [s.value, s.percent]), [['small', 90], ['normal', 100], ['large', 110]]);
-  assert.equal(readTextSize(memory()), 'small');
-  assert.equal(cleanTextSize('huge'), 'small');
-  assert.equal(readTextSize({ getItem: () => { throw new Error('막힘'); } }), 'small');
+  assert.equal(readTextSize(memory()), 'normal');
+  assert.equal(cleanTextSize('huge'), 'normal');
+  assert.equal(readTextSize({ getItem: () => { throw new Error('막힘'); } }), 'normal');
 });
 
 test('글씨 크기: 고르면 이 기기에 남기고 바로 적용, 다시 읽으면 그대로', () => {
@@ -25,8 +25,8 @@ test('글씨 크기: 고르면 이 기기에 남기고 바로 적용, 다시 읽
   assert.equal(readTextSize(storage), 'large');
   saveTextSize('normal', storage, doc);
   assert.equal(doc.vars['--text-adjust'], '100%');
-  assert.equal(applyTextSize(undefined, doc), 90);
-  assert.equal(doc.vars['--text-adjust'], '90%');
+  assert.equal(applyTextSize(undefined, doc), 100);
+  assert.equal(doc.vars['--text-adjust'], '100%');
   assert.doesNotThrow(() => saveTextSize('small', { setItem: () => { throw new Error('가득'); } }, doc));
 });
 
