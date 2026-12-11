@@ -324,7 +324,7 @@ test('화면: 메시지 인용·답장 머리·복사·고른 글·대화 목록
   const chat = read('src/components/AiChat.jsx');
   assert.match(chat, /const plainAnswer = activityPlainText\(e\.text \|\| ''\);/);
   assert.match(chat, /runCopy\(activityPlainText\(e\.text \|\| '', t\)\)/);
-  assert.match(chat, /<ShareBox initial=\{plainAnswer\}/);
+  assert.match(chat, /<ShareBox initial=\{box === 'decision' \? decisionRequestDraft\(plainAnswer\) : plainAnswer\}/);
   assert.match(chat, /initial: excerpt \? activityPlainText\(excerpt\) : plainAnswer/);
   // 홈·다이렉트 메시지처럼 초안을 열 수 없는 곳은 "대화 본문에서 만들 수 있어요"를 보입니다.
   assert.match(chat, /'\{note\} 올릴 채널의 작업 공간에서 부탁해 주세요\.'/); // 글은 사전(ko)에서 풀어 본다

@@ -4,8 +4,9 @@ import { useFolderPick } from '../components/AiSetup.jsx';
 import { AiMeter } from '../components/AiChat.jsx';
 import AgentIcon from '../components/AgentIcon.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
-import { aiLabelOf, aiCheckLabel, josa } from '../lib/format.js';
+import { aiLabelOf, aiCheckLabel } from '../lib/format.js';
 import { agentAiOf, flowStartBlock } from '../lib/agentSettings.js';
+import { flowBasis } from '../lib/stages.js';
 import { pathParts } from '../lib/pathParts.js';
 import { sentenceLines } from '../lib/lines.js';
 import { useT } from '../lib/i18n.jsx';
@@ -27,7 +28,7 @@ const FolderPath = ({ path }) => (
  * @param {() => void} p.onOpenSettings 설정 › AI(작업 공간 기본 플랫폼) 열기 @param {() => void} p.onOpenWorkspace 작업 공간 패널 열기(작업 공간 플랫폼 칩)
  * @param {(local: object) => void} p.onLocal 폴더를 바꾼 뒤의 새 방 상태 @param {(state: object) => void} [p.onStarted] 켠 뒤의 내 흐름 상태
  */
-export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettings, onOpenWorkspace, onLocal, onStarted, onToast, onClose }) {
+export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettings, onOpenWorkspace, onOpenGuide, onLocal, onStarted, onToast, onClose }) {
   const { t } = useT();
   const { room, me } = snap;
   // 일할 작업 공간 에이전트의 플랫폼(R2: 작업 공간 → 작업 공간 기본 플랫폼 → 봇, 없으면 null)
@@ -55,15 +56,17 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
   const aiState = ai && check ? aiCheckLabel(check[ai] || { available: false }, aiName) : null;
   const aiDown = !!aiState && !aiState.ok && !aiState.pending;
   // 시작할 수 없는 까닭: 에이전트 플랫폼이 없음, 그 플랫폼을 쓸 수 없음, 작업 폴더가 없음, 에이전트가 준비되지 않음(봇과 상관없음)
-  const blockReason = flowStartBlock({ ai, check, local, folder });
+  const hasBasis = flowBasis(room);
+  const blockReason = !hasWs ? t('flow.startDialog.workspaceFirst') : !hasBasis ? t('flow.startDialog.materialsFirst') : flowStartBlock({ ai, check, local, folder });
   const fix = hasWs ? { label: t('flow.startDialog.openWorkspace'), hint: t('flow.startDialog.platformWsHint'), run: onOpenWorkspace } : { label: t('flow.startDialog.openSettings'), hint: t('flow.startDialog.platformHint'), run: onOpenSettings };
   const start = async () => {
+    if (blockReason) return;
     try {
       // 작업 흐름을 켜고(구성원 모두에게 안내 한 줄), 내 작업 공간도 이 채널의 흐름에 참여하게 합니다(시작을 직접 눌렀으므로 묻지 않음).
       await window.room.api('PATCH', `/api/rooms/${room.id}`, { flow: true });
-      const state = await window.room.flowSetAuto(room.id, true).catch(() => null);
+      const state = await window.room.flowSetAuto(room.id, true);
       if (state) onStarted?.(state);
-      onToast(t('flow.startDialog.started', { name: aiName, ga: josa(aiName, '이', '가') })); // hangul-ok: josa arg of the helper
+      onToast(t('flow.startDialog.enabled'));
       onClose();
     } catch (e) {
       onToast(e.message, null, 'error');
@@ -78,6 +81,9 @@ export default function FlowStartDialog({ snap, local, usageWarnAt, onOpenSettin
       </>
     )}>
       <div className="flow-start">
+        {!hasWs && <button type="button" className="btn" onClick={onOpenWorkspace}>{t('room.info.viewWorkArea')}</button>}
+        {!hasBasis && onOpenGuide && <button type="button" className="btn" onClick={onOpenGuide}>{t('room.dlg.goalAndMaterials')}</button>}
+        {blockReason && <p className="hint" role="status">{blockReason}</p>}
         <div className="field" role="group" aria-label={t('flow.startDialog.platform')}>
           <div className="field-head mode-head">
             <label>{t('flow.startDialog.platform')}</label>

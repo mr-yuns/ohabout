@@ -273,7 +273,7 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
   );
 }
 
-function Message({ m, room, roomId, place = null, canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onClose, onJump, onProfile, onRetry, onDiscard }) {
+function Message({ m, room, roomId, place = null, canPublishActivity = false, canPost = true, toast = null, active = true, me, names, byId, people, letters = null, cont = false, replyAbove = false, afterDraft = false, stamp = true, root = false, mine = {}, inThread = false, openedAt = 0, remembered = null, onForget = null, onMenu, onReply, onThread, onReact, onFile, onDecide, onAnswer, onReviewDecision, onClose, onJump, onProfile, onRetry, onDiscard }) {
   const { t } = useT();
   // 보내자마자 보이는 내 글(낙관적 보내기, Mac 과 같음): 서버가 받기 전에는 흐리게 + 시계, 1.5초가 지나면 "보내는 중",
   // 실패하면 그 자리에서 빨간 안내 + [다시 보내기]·[삭제]. 메뉴·반응·답장 밀기는 받은 뒤에 생겨요.
@@ -539,11 +539,15 @@ function Message({ m, room, roomId, place = null, canPublishActivity = false, ca
               {m.decision.outcome === 'superseded' ? t('mobile.message.superseded') : m.decision.outcome === 'closed' ? t('chat.msg.dkClosed') : t('mobile.message.decisionOutcome', { label: outcomeLabel(m.meta?.decisionKind, m.decision.outcome) })}
             </p>
           ) : null}
+          {onReviewDecision && m.kind === 'decision_request' && !m.locked && !m.deleted && !m.meta?.outdatedQuestion && !m.meta?.consult && m.meta?.askerId === me.id && m.decision && !['superseded', 'closed'].includes(m.decision.outcome) ? (
+            <button type="button" className="btn" onClick={() => onReviewDecision(m.id)}>{t('mobile.wsScreen.resumeDecision')}</button>
+          ) : null}
           {m.kind === 'question' && mine.question && !m.locked && !m.deleted ? (
             <div className="ask-mine">
               <p className="ask-lead">{t('mobile.message.askMine')}</p>
               <div className="btn-row">
                 <button type="button" className="btn primary" onClick={() => { haptic('tap'); onAnswer(m); }}><Icon.Reply size={16} /> {t('mobile.message.answerDirect')}</button>
+                {onReviewDecision && m.meta?.needsDecision && !m.meta.consult && !m.meta.closed && !m.meta.closedByServer ? <button type="button" className="btn" onClick={() => onReviewDecision(m.id)}>{t('mobile.wsScreen.reviewRequest')}</button> : null}
                 <Busy className="btn" onClick={() => onClose(m)}>{t('mobile.message.dontAnswer')}</Busy>
               </div>
             </div>

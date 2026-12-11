@@ -147,7 +147,7 @@ test('다이렉트 메시지 보내기 창: 한 번 누르면 고르기만, 두 
   assert.match(read('src/App.jsx'), /<DmDialog user=\{user\} online=\{connected \? online : null\} favorites=\{favoritePeople\}/);
 });
 
-test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명이어도 만들기(이름이 있으면), 이름 비우면 이름 이어 쓰기, 진행 방식·단계·역할은 펼쳐 두고 워크스페이스·설명·AI 지침만 설정 더 보기', () => {
+test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명이어도 만들기(이름이 있으면), 이름 비우면 이름 이어 쓰기, 목표·링크·역할은 기본 입력, 단계 편집과 추가 설정은 접어 둠', () => {
   const d = read('src/dialogs/RoomDialogs.jsx');
   assert.match(d, /title="채널 만들기"/);
   assert.match(d, /\{n\}명 선택/);
@@ -158,12 +158,13 @@ test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명�
   assert.match(d, /placeholder=\{autoTitle \|\| '예: 주문 취소 기능 개선'\}/);
   assert.match(d, /mode="multi"/);
   assert.match(d, /<summary>설정 더 보기<\/summary>/);
-  // 옛 창에 있던 설정이 모두 접힌 칸 안에 남아 있음
+  // 워크스페이스와 설명은 추가 설정, 공동 작업의 기준 자료는 기본 화면에 둬요.
   const more = d.slice(d.indexOf('<summary>설정 더 보기</summary>'), d.indexOf('export function InviteDialog'));
-  for (const f of ['워크스페이스', '설명', '이 채널의 봇 지침']) assert.ok(more.includes(`label="${f}"`), f);
-  // 그룹 대화를 열 때 고르는 진행 방식·진행 단계·담당 역할은 더 보기 밖에 늘 보여요
+  for (const f of ['워크스페이스', '설명']) assert.ok(more.includes(`label="${f}"`), f);
+  // 진행 단계를 고치는 칸은 독립적으로 펼칠 수 있어요.
   const head = d.slice(d.indexOf('label="함께할 사람"'), d.indexOf('<summary>설정 더 보기</summary>'));
-  for (const f of ['진행 방식', '링크', '진행 단계', '내 담당 역할', '함께할 사람의 담당 역할']) { assert.ok(head.includes(`label="${f}"`), f); assert.ok(!more.includes(`label="${f}"`), f); }
+  assert.match(head, /<details className="more-settings">\s*<summary>진행 단계<\/summary>\s*<StageEditor/);
+  for (const f of ['진행 방식', '채널 목표와 기준 자료', '링크', '내 담당 역할', '함께할 사람의 담당 역할']) { assert.ok(head.includes(`label="${f}"`), f); assert.ok(!more.includes(`label="${f}"`), f); }
   // 한 명만 골라도 다이렉트 메시지로 바꾸지 않고 그룹으로 만든다: 방 만들기 요청에 invite 를 그대로 실음
   assert.match(d, /kind, visibility: 'private', spaceId: space\?\.id, role: roleText\(myRole\), ai: startAi\(defaultAi\), invite: invite\.map/);
   assert.ok(!/api\('POST', '\/api\/dm'/.test(d));

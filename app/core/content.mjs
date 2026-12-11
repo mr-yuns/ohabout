@@ -545,6 +545,18 @@ export class Content {
       if (body.body === undefined) throw refuse('empty', 'errors.empty');
       return this.#sealEdit(Number(m[1]), Number(m[2]), body);
     }
+    if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/questions\/(\d+)\/decision-reply$/.exec(p))) {
+      const roomId = Number(m[1]), questionId = Number(m[2]);
+      const current = await this.vault.currentRoomKey(roomId);
+      const reply = await this.#sealMessage(roomId, { kind: 'chat', threadId: questionId, body: body.body, files: body.files,
+        clientId: body.clientId, expectedQuestionRev: body.expectedQuestionRev, questionBasis: body.questionBasis }, TEXT_MAX, current);
+      const title = firstLine(body.questionBasis || body.body, 60);
+      const decisionBody = this.#sealWith(current, roomId, KIND.message('decision'), {
+        by: this.#me(), mid: newMid(), rev: 0, title, note: clean(body.body, 500).replace(/[\uD800-\uDBFF]$/, ''),
+        ...(String(body.body).trim().length > 500 ? { replyTruncated: true } : {}),
+      });
+      return { ...reply, decisionBody };
+    }
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/decisions$/.exec(p))) return this.#sealDecision(Number(m[1]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/artifacts$/.exec(p))) return this.#sealArtifact(Number(m[1]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/tasks$/.exec(p))) return this.#sealTasks(Number(m[1]), body);
@@ -631,7 +643,7 @@ export class Content {
   }
 
   // 글·댓글·질문·AI 답: 본문과 제목·조사한 곳·첨부의 이름과 열쇠를 한 덩어리로 잠급니다.
-  async #sealMessage(roomId, b, textLimit = TEXT_MAX) {
+  async #sealMessage(roomId, b, textLimit = TEXT_MAX, roomKey = null) {
     const kind = MESSAGE_KINDS.includes(b.kind) ? b.kind : 'chat';
     const directReply = kind === 'chat' && !b.asAi && (b.threadId || b.meta?.replyTo);
     const hasBasisRev = (kind === 'ai_draft' || directReply) && b.expectedQuestionRev !== undefined;
@@ -716,6 +728,11 @@ export class Content {
     }
     // 제목·조사한 곳은 잠긴 덩어리 안에만 둡니다. 평문 meta 로는 서버가 아는 칸만 보냅니다.
     let meta = given ? Object.fromEntries(MESSAGE_META_FIELDS.filter((k) => given[k] !== undefined).map((k) => [k, given[k]])) : undefined;
+    if (kind === 'question' && given?.needsDecision === true && given?.workspaceReview === true) {
+      // Older servers may drop the routing flag. Keep the sender's manual-review intent in the sealed content too.
+      content.workspaceReview = true;
+      meta = { ...meta, workspaceReview: true };
+    }
     if (consult) meta = { ...(meta || {}), consult: { v: 1, n: consult.options.length } };
     if (game) meta = { ...(meta || {}), game: gamePlainMeta(game) };
     if (poll) meta = { ...(meta || {}), poll: { options: poll.options.length, ...(poll.multi ? { multi: true } : {}), ...(poll.closesAt ? { closesAt: poll.closesAt } : {}) } };
@@ -749,7 +766,7 @@ export class Content {
       if (!relayText) throw refuse('bad_relay', 'errors.bad_relay');
     }
     const by = this.#me();
-    const current = await this.vault.currentRoomKey(roomId);
+    const current = roomKey ?? await this.vault.currentRoomKey(roomId);
     const mid = newMid();
     if (relayText) meta = { ...(meta || {}), relay: { original: this.#sealWith(current, roomId, KIND.message('relay'), { by, mid, text: relayText }), keyVersion: current.keyVersion } };
     if (relayText && meta.relay.original.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
@@ -1252,6 +1269,7 @@ export class Content {
       delete out.meta.botHandoff;
       return { ...out, body: '', locked: lockOf(e) };
     }
+    if (m.kind === 'question' && content.workspaceReview === true) out.meta.workspaceReview = true;
     const text = typeof content.text === 'string' ? content.text : '';
     // 봇 호출: 사람 글과 봇 글(봇끼리 부르기) 모두 잠긴 덩어리와 서버 경로 양쪽에 있는 대상만 봐요.
     // held(이어 부르기 상한을 넘어 [이어 하기]를 기다림)·stopped(봇끼리 대화를 멈춤)는 2단계의 상태예요.
@@ -1368,7 +1386,7 @@ export class Content {
         if (badConsultChoice(content, labels)) return { ...out, title: '', note: '', locked: 'failed' };
         return { ...out, title: String(content.title || ''), note: String(content.note || ''), choice: content.choice, optionText: typeof content.optionText === 'string' ? content.optionText : '' };
       }
-      return { ...out, title: String(content.title || ''), note: String(content.note || '') };
+      return { ...out, title: String(content.title || ''), note: String(content.note || ''), ...(content.replyTruncated === true ? { replyTruncated: true } : {}) };
     } catch (e) {
       return { ...out, title: '', note: '', locked: lockOf(e) };
     }

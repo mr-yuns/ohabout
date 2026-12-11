@@ -31,7 +31,7 @@ export const autoAnswerNext = (local, on) => (on === !!local?.autoAnswerDefault 
  */
 export function nextFolderName(ws, local) {
   const now = local?.folder || '';
-  if (!ws?.has || !ws.folder || !now || now === ws.folder) return '';
+  if (!ws?.has || !ws.folder || !now || now === ws.folder || now === ws.configuredFolderAlias) return '';
   return pathParts(now).base || now;
 }
 

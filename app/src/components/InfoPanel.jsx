@@ -8,6 +8,7 @@ import { FlowChecks, FlowStages } from './FlowPanel.jsx';
 import { SourceStatus } from './FlowBrief.jsx';
 import { ReviewSection } from './FlowReview.jsx';
 import FlowDirection from './FlowDirection.jsx';
+import ChannelWorkOverview from './ChannelWorkOverview.jsx';
 import MyStyleAsk from './MyStyleAsk.jsx';
 import { externalLinkProps } from '../lib/externalLink.js';
 import { hiddenIds, setDecisionView, showAllDecisions, useDecisionView } from '../lib/decisionView.js';
@@ -181,6 +182,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
   const hidden = hiddenIds(useDecisionView(snap.room.id));
   const hiddenWhere = roomWord(snap.room, '에서', t); // hangul-ok: phase 4.4 (josa arg of the core helper)
   const [exportMenu, setExportMenu] = useState(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [guideLong, setGuideLong] = useState(false); // 지침 전체를 펼쳤는지(길면 [더 보기])
   const scroll = useRef(null);
   const scrollFrame = useRef(0);
@@ -226,6 +228,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
   useLayoutEffect(() => {
     if (!focus || (focus.roomId && focus.roomId !== room.id)) return; // 다른 방에서 연 구역은 따르지 않음
     const id = focusTarget(focus.section, { feature, checks });
+    if (id === 'info-stages' || id === 'info-checks') setDetailsOpen(true);
     if (id === 'info-guide' && !open.guide) toggle('guide');
     if (id === 'info-members' && !membersOpen) toggle('members');
     if (id === 'info-files' && !open.files) toggle('files');
@@ -242,6 +245,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
 
   // 바로 가기: 접힌 구역이면 펼친 뒤 옮깁니다.
   function jump(id) {
+    if (id === 'info-stages' || id === 'info-checks') setDetailsOpen(true);
     if (id === 'info-members' && !membersOpen) toggle('members');
     if (id === 'info-files' && !open.files) toggle('files');
     if (id === 'info-records' && !open.records) toggle('records');
@@ -264,6 +268,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
         </nav>
       )}
       <div className="panel-scroll" ref={scroll}>
+        {feature && <ChannelWorkOverview snap={snap} connected={connected} waiting={waiting.filter(m => !m.locked && (m.meta?.title || m.body))} onOpen={onOpen} onJump={onJump} />}
         {/* 이 방의 참고 링크: 다섯 구역보다 위에 한 줄. 누르면 바로 열리고, 방 구성원은 연필 단추로 그 자리에서 고칩니다. */}
         {!dm && <LinkLine room={room} canEdit={!!snap.canEditGuide} onToast={onToast} />}
         {/* 작업 공간이 기준 문서를 정리하며 읽은 자료(링크·지침·폴더)의 상태: "에이전트가 읽은 자료 N/M", 펼치면 자료마다 상태와 고칠 단추 */}
@@ -290,7 +295,9 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
         )}
 
         {feature && (
-          <>
+          <details className="channel-work-details" open={detailsOpen} onToggle={(e) => setDetailsOpen(e.currentTarget.open)}>
+            <summary>{t('room.info.stageDetails')}{checks > 0 && <span className="fold-count">{checks}</span>}</summary>
+            {detailsOpen && <>
             {/* 이 채널의 방향(단계마다 만들 것·정할 사람·끝 기준과 동의): 단계 줄을 열지 않아도 맨 위에 보여요 */}
             <section id="info-direction" data-sim-pin>
               <FlowDirection roomId={room.id} room={room} answers={snap.directionAnswers} members={members} stages={roomStages(room)} me={user} flow={flow} onToast={onToast} onFlowState={onFlowState} />
@@ -304,8 +311,9 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
-            <FlowStages taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
-          </>
+            <FlowStages onStartFlow={() => onOpen('flowStart')} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
+          </>}
+          </details>
         )}
 
         <section id="info-members" className={dm ? '' : 'fold'}>

@@ -1,5 +1,17 @@
 // 작업 공간 화면 문구(영어).
 export default {
+  collaboration: {
+    continueHere: 'Continue this session with channel materials',
+    noMaterials: 'Add a channel goal or reference materials first.',
+    choosePlatform: 'Platform for this channel’s work area',
+    pickPlatform: 'Select a platform',
+    platformUnavailable: 'This platform is unavailable. Check its connection and try again.',
+    firstRequest: 'Use the channel materials and my role to start the work I can do now.',
+    continueRequest: 'Continue from the linked session and the latest channel materials, focusing on my role.',
+    openHint: 'Opening your work area starts your agent on the channel materials for your role.',
+    openExisting: 'Open with an existing task',
+    failed: 'The first task did not finish. Check the work history and try again.',
+  },
   name: 'Work area',
   private: 'Only you can see this',
   viewTerminal: 'View in terminal',

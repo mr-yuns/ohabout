@@ -1,3 +1,4 @@
+import { trackInputModality } from './lib/inputModality.js';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
@@ -44,8 +45,7 @@ try {
 try { if (localStorage.getItem('ohabout.vibrancy.last') === 'on') document.documentElement.dataset.vibrancy = 'on'; } catch { /* 읽지 못하면 끔 */ }
 
 // 마지막 입력이 키보드인지 마우스인지 적어 둡니다. 강조 고리를 키보드로 옮겨 다닐 때만 보이게 하는 데 씁니다(styles.css).
-window.addEventListener('keydown', (e) => { if (!['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) document.documentElement.dataset.input = 'key'; }, true);
-window.addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'mouse'; }, true);
+trackInputModality(window, document.documentElement);
 
 // 메인 프로세스와 잇는 다리(window.roomBridge)를 화면에서 쓰기 좋게 감쌉니다.
 // 실패하면 오류 코드(e.code)가 붙은 오류를 던져서, 화면이 상황(승인 대기, 연결 끊김 등)에 맞게 안내할 수 있게 합니다.

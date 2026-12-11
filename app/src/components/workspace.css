@@ -56,3 +56,7 @@ button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { colo
 .ai-switch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* 작업 공간 ⋯ 메뉴(WorkspacePanel.jsx): 설정 줄의 이름이 길면(영어 "Check before sharing to the channel" 등) 말줄임 대신 두 줄로 */
 .ws-more-menu .menu-item .mi-label { white-space: normal; overflow: visible; line-height: 1.35; padding-block: 5px; }
+
+.ws-entry-platform { display: grid; align-content: start; gap: 8px; padding: 12px; min-width: 0; }
+.ws-entry-platform > label { font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
+.ws-entry-platform .ws-open { border: 0; padding: 4px 0 0; }

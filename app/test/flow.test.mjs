@@ -195,6 +195,24 @@ test('제안 읽기: [판단]·[할 일]·[질문]·[메모]. 할 일은 5개, �
   assert.equal(parsePlan(`[할 일]\n- ${'가'.repeat(300)} | 메모`).items[0].title.length, 201);
 });
 
+test('only an explicit work status can produce a completion claim', () => {
+  for (const status of ['미완료', '완료 예정', 'not completed', 'will be done', 'unblocked']) {
+    const parsed = parseWork(`[상태] ${status}\n[결과] Review in progress`);
+    assert.equal(parsed.formatOk, false, status);
+    assert.equal(parsed.status, '', status);
+  }
+  for (const [input, status] of [['완료', 'done'], ['completed', 'done'], ['blocked', 'blocked']]) {
+    assert.equal(parseWork(`[상태] ${input}\n[결과] Review`).status, status);
+  }
+});
+
+test('pending, failed, and unrun verification need human review', () => {
+  for (const claim of ['검증할 예정입니다', '테스트 실패', 'Not executed yet', 'Tests failed', 'Not run']) {
+    assert.ok(noEvidence(claim), claim);
+  }
+  assert.equal(noEvidence('18 tests passed'), false);
+});
+
 test('작업 읽기: [상태]·[결과]·[질문]·[메모]. 막힘의 질문은 하나만', () => {
   const done = parseWork('[상태] 완료\n[결과] 취소 화면 시안 3장을 design/cancel 에 뒀어요.\n- 환불 안내는 2번 화면\n[질문] 없음\n[메모] 고친 파일: a.fig');
   assert.deepEqual([done.status, done.formatOk, done.questions.length, done.memo], ['done', true, 0, '고친 파일: a.fig']);

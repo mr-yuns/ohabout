@@ -16,8 +16,8 @@ import { roomFiles } from '../lib/fileSource.js';
 import RoomMenu from './RoomMenu.jsx';
 import { canArchiveRoom } from '../lib/roomExit.js';
 import Composer from './Composer.jsx';
-import StatusLine from './StatusLine.jsx';
-import { chainStopBody, liveBotCalls, statusSummary, typingNames } from '../lib/statusLine.js';
+import { RoomStatusLine } from './StatusLine.jsx';
+import { chainStopBody, liveBotCalls } from '../lib/statusLine.js';
 import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
 import { botCallStateText } from '../../core/botName.mjs';
 import { lockedText } from '../lib/locked.js';
@@ -324,8 +324,8 @@ function followNewMessage(el, node) {
   if (node?.hasAttribute('data-reply-depth')) node.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
-export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typing, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null }) {
-  const { t, list } = useT();
+export default function Room({ onDm, topStrip = null, views, spaceName, onGuideOpen, guideRetry, onGuideRetry, onGuideRetryDismiss, flowLine, flowOpen, onFlowToggle, onFlowOpen, onFlowCta, missed, onSummarize, onDismissMissed, onTicket, onAskAi, snap, user, info, local, online = null, connected, connNote, connStrip = '', draftKey, progress, typingStore, marker, focus, aiOn, infoOn, aiDot, pendingQuestions, loadingOlder, linkPreview, bookmarkRefs = [], rewriteEnabled = false, onBookmark, reminderRefs = [], onRemind, onShowBookmarks, onSearch, onPopout, onPanel, onOpen, onRoomAction, onStage, onPost, onEdit, onDelete, onDecide, onRedraft, onThread, onReact, onPin, onFocusMessage, onFocusDone, onOpenSource, onLoadOlder, onLoadNewer, onLatest, onReconnect, bottomRef, onReachBottom, onToast, prefScope, pending = EMPTY, onRetry, onDiscard, onNeedAi, consultOpinions = null, consults = null, onReloadRoom, renderBotChip = null }) {
+  const { t } = useT();
   const { room, members, messages, me } = snap;
   const pinned = useMemo(() => new Set((snap.pins || []).map((p) => p.messageId)), [snap.pins]);
   // 공지(고정된 글): 보일 글 목록과 접어 둔 기록(방마다 localStorage). 접은 뒤에 새로 고정된 글이 있을 때만 다시 보입니다(최근 공지를 내리기만 해서는 펼치지 않음, lib/notice.js).
@@ -722,7 +722,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
 
   // 메시지 줄에 넘기는 값은 바뀔 때만 새로 만듭니다(새 글 하나에 모든 줄을 다시 그리지 않게).
   const latest = useRef({});
-  latest.current = { consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
+  latest.current = { onAskAi, consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
   // 봇 쪽(봇에게 묻기·놓친 내용 요약)은 봇 플랫폼(me.ai), 흐름·작업 공간 쪽(티켓 초안·반영 확인·다시 조사)은 작업 공간 에이전트 플랫폼(room:local 의 agentAi)으로 봐요.
   const botOn = !!me && me.ai !== 'none';
   const agentAi = agentAiOf(local?.roomId === room.id ? local : null, me);
@@ -754,6 +754,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     consultReaskPending: (id) => !!(latest.current.consults || []).find((c) => c.messageId === id && c.reaskPending),
     onReloadRoom: () => latest.current.onReloadRoom?.(),
     // 판정 카드의 "티켓 초안"·"초안을 복사"(방 참여자에게만 보입니다)
+    onDecisionWork: me && !room.dm && !room.archived ? id => latest.current.onAskAi?.(null, id) : null,
     onTicket: me ? (...a) => latest.current.onTicket?.(...a) : null,
     files, // 첨부를 받아 오고 미리 보는 곳(방 서버)
     // 오류 톤(빨간색·더 오래 보임)과 바로 가기도 그대로 넘깁니다.
@@ -814,17 +815,13 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
   // 진행 중인 AI: 진행 문구를 받은 것과, 문구는 못 받았지만 조사 중으로 표시된 사람을 함께 보여 줍니다.
   const working = Object.entries(progress || {}).map(([id, p]) => ({ id: Number(id), ...p }));
   for (const m of members) if (m.aiStatus === 'busy' && !working.some((w) => w.id === m.userId)) working.push({ id: m.userId, name: m.name, label: '' });
-  // 입력 중 표시의 이름은 이벤트에 실린 글자가 아니라 방 구성원 목록(사용자 번호로 찾음)의 이름을 씁니다(lib/statusLine.js).
-  const typers = typingNames(typing, members, user.id);
   // 입력칸 위 상태 줄(StatusLine.jsx): 지나가는 상태는 목록 안에 줄을 넣지 않고 모두 이 한 줄에 모아요(목록이 움직이지 않고 서로 겹치지 않게).
   // 입력 중 · 작업 공간 에이전트 진행(받은 질문 조사·흐름 작업, 사람이 에이전트 답을 확인하는 중) · 봇끼리 대화 · 봇 답변 대기/준비 중.
   // 봇 호출의 답(멘션)은 방에 진행을 알리지 않아요(private). 그래서 에이전트 진행의 주어는 늘 "내 에이전트"·"○○님의 에이전트"예요.
   // 봇 연결 대기(봇 주인이 꺼져 있음)는 오래 남는 안내라 지금처럼 글 아래 봇 줄(BotWaitRow)로 둬요.
   const liveCalls = liveBotCalls(snap.messages, (id) => members.find((x) => x.userId === id), (m) => !m || m.disabled || aiMentionStatus(m) === 'offline');
   // say: 화면 읽기 프로그램에 알릴 글(StatusLine summary). 진행 문구·답변 대기/준비처럼 자주 바뀌는 부분은 빼고 어떤 일이 진행 중인지만 적어요.
-  const typingText = typers.length ? t('chat.room.typing', { names: typers }) : '';
   const statusItems = [
-    ...(typers.length ? [{ key: 'typing', text: typingText, say: typingText }] : []),
     ...working.map((p) => {
       const agent = p.id === user.id ? t('chat.room.myAgent') : t('chat.room.agentOf', { name: p.name });
       const reviewText = p.id === user.id ? t('chat.room.reviewMine') : t('chat.room.reviewOther', { name: p.name });
@@ -937,7 +934,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
 
       <div className="dock">
         {/* 입력칸 위 상태 줄: 늘 같은 높이로 자리를 잡아 두고 글만 바꿔요(StatusLine.jsx). 봇끼리 대화는 줄 끝에 [멈추기]. */}
-        <StatusLine items={statusItems} summary={statusSummary(statusItems, list)} actions={canPost && botChains.length > 0 && (
+        <RoomStatusLine items={statusItems} typingStore={typingStore} roomId={room.id} members={members} meId={user.id} actions={canPost && botChains.length > 0 && (
           <BusyButton className="btn text sm status-act" busy={stoppingChain} busyText={t('chat.room.stopping')} onClick={() => stopChains(botChains)}>{t('bots.core.chainStop')}</BusyButton>
         )} />
         {/* 찾기·알림에서 고른 예전 글을 불러오는 동안: 눌렀는데 아무 일도 없는 것처럼 보이지 않게 */}

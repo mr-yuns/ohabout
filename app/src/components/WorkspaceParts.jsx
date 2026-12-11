@@ -1,6 +1,6 @@
 // 작업 공간 패널의 작업 공간 부분: 작업 공간 정보 읽기, 머리줄(폴더·브랜치·플랫폼·크기),
 // 작업 공간이 없을 때의 [작업 공간 열기]·[작업 공간 열기로 이어 가기] 줄, ⋯ 메뉴의 추가 폴더 창. 폰(mobile/src/ui/WorkspaceScreen.jsx)과 같은 문구·순서예요.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BusyButton, Icon, Modal, Tip } from '../ui.jsx';
 import { FolderPath, useFolderPick } from './FolderPick.jsx';
 import { sentenceLines } from '../lib/lines.js';
@@ -16,17 +16,24 @@ import './workspace.css';
 
 /** 이 방 작업 공간 정보(메인 ws:info). 방·일이 바뀌거나 메인이 알리면 다시 읽어요. null = 아직 읽는 중. */
 export function useWorkspace(roomId, working) {
-  const [ws, setWs] = useState(null);
-  const read = useCallback(() => window.room.wsInfo(roomId).then(setWs).catch(() => setWs({ has: false, available: false, carry: false })), [roomId]);
-  useEffect(() => { setWs(null); }, [roomId]);
+  const [snapshot, setSnapshot] = useState(null);
+  const activeRoom = useRef(roomId);
+  activeRoom.current = roomId;
+  const request = useRef(0);
+  const read = useCallback(async () => {
+    if (activeRoom.current !== roomId) return;
+    const revision = ++request.current;
+    let info;
+    try { info = await window.room.wsInfo(roomId); }
+    catch { info = { has: false, available: false, carry: false }; }
+    if (revision === request.current && activeRoom.current === roomId) setSnapshot({ roomId, info });
+  }, [roomId]);
   useEffect(() => {
-    let alive = true;
-    const go = () => window.room.wsInfo(roomId).then((w) => alive && setWs(w)).catch(() => alive && setWs({ has: false, available: false, carry: false }));
-    go();
-    const off = window.room.onWsChanged?.((p) => { if (p?.roomId === roomId) go(); });
-    return () => { alive = false; off?.(); };
-  }, [roomId, working]);
-  return [ws, read];
+    read();
+    const off = window.room.onWsChanged?.(p => { if (p?.roomId === roomId) read(); });
+    return () => { request.current++; off?.(); };
+  }, [roomId, working, read]);
+  return [snapshot?.roomId === roomId ? snapshot.info : null, read];
 }
 
 /**
@@ -177,7 +184,7 @@ export function WorkspaceNotes({ ws, roomId, onChanged }) {
  * 작업 공간이 없을 때 입력칸 자리: 옛 기록이 있으면 [작업 공간 열기로 이어 가기]·[새 작업 공간 열기], 없으면 [작업 공간 열기].
  * 폴더가 없으면 먼저 폴더를 골라요(onPick). 작업 공간은 이 단추로만 생겨요(봇 호출·패널 열기로는 생기지 않음).
  */
-export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onToast }) {
+export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onToast, collaboration = false, skipFirst = false, openingPlatform, onChooseSession }) {
   const { t } = useT();
   const [busy, setBusy] = useState('');
   if (!ws || ws.has) return null;
@@ -187,7 +194,7 @@ export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onT
     setBusy(key);
     try {
       if (needFolder) { const picked = await onPick?.(); if (!picked) return; }
-      const next = await window.room.wsOpen(roomId, carry);
+      const next = await window.room.wsOpen(roomId, carry, { skipFirst, openingPlatform });
       if (!next?.cancelled) onToast?.(openedText(next, t)); // 넘겨받기 확인 창에서 [취소]
     } catch (e) {
       onToast?.(e?.message || wsText(t).openFailed, null, 'error');
@@ -198,12 +205,13 @@ export function WorkspaceOpenBar({ ws, roomId, needFolder, archived, onPick, onT
   return (
     <div className="ws-open">
       {ws.carry && <p className="ws-open-text">{wsText(t).carryText}</p>}
-      <p className="hint">{openHint(ws, { needFolder }, t)}</p>
+      <p className="hint">{collaboration && !skipFirst ? t('workspace.collaboration.openHint') : openHint(ws, { needFolder }, t)}</p>
       {!archived && (
-        <div className="ws-open-actions">
+        <div id="workspace-open-actions" className="ws-open-actions">
           {openButtons(ws, t).map((b) => (
             <BusyButton key={b.label} className={`btn sm${b.primary ? ' primary' : ''}`} busy={busy === b.label} disabled={!!busy && busy !== b.label} onClick={() => open(b.carry, b.label)}>{b.label}</BusyButton>
           ))}
+          {onChooseSession && <button type="button" className="btn sm" disabled={!!busy} onClick={onChooseSession}>{t('workspace.collaboration.openExisting')}</button>}
         </div>
       )}
     </div>

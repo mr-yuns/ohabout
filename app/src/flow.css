@@ -426,3 +426,12 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .flow-start-agent { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; }
 .flow-start-agent-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .flow-start-agent-row .hint { color: var(--sub); font-size: var(--fs-sm); }
+
+.channel-work-overview .section-head, .channel-stage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.channel-work-overview .section-head { justify-content: space-between; }
+.channel-work-overview .section-head h3 { margin: 0; }
+.channel-stage span, .channel-work-items small { color: var(--sub); }
+.channel-work-items { list-style: none; padding: 0; }
+.channel-work-items li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; overflow-wrap: anywhere; }
+.channel-work-details { margin-block: 12px; }
+.channel-work-details > summary { cursor: pointer; font-weight: 600; }

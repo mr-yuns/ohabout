@@ -63,7 +63,7 @@ function connect(base, token, device) {
   });
 }
 
-async function withRemotePair({ info, pending, calls }, run) {
+async function withRemotePair({ info, pending, calls, extraDeps = {} }, run) {
   const t = await setupServer();
   const pair = e2ee.generateKeyPair();
   const me = { userId: t.userId, publicKey: pair.publicKey, privateKey: pair.privateKey, ...e2ee.generateSignKeyPair() };
@@ -77,7 +77,7 @@ async function withRemotePair({ info, pending, calls }, run) {
       me: () => me,
       prefs: () => ({ remoteAi: true, remoteApprovals: true }),
       deps: {
-        info,
+        ...extraDeps, info,
         approvalItems: () => [...pending.values()],
         approvalItem: (id) => pending.get(id) || null,
         respondApproval: (id, answer) => { calls.push([id, answer]); pending.delete(id); return true; },
@@ -139,5 +139,32 @@ test('실제 로컬 서버 WebSocket을 거친 모바일 승인 요청·응답·
     assert.deepEqual(calls, [[91, 'once'], [92, 'deny']]);
     assert.equal(queue.state.list.length, 0);
     queue.stop();
+  });
+});
+
+test('work area inspection is read-only and decision review requires an explicit open on the current Mac', async () => {
+  const events = [];
+  let has = false;
+  const extraDeps = {
+    wsInfo: async () => ({ available: true, has }),
+    wsOpen: async (roomId, carry, folder, skipFirst) => {
+      events.push(['open', roomId, skipFirst]); has = true;
+      return { available: true, has };
+    },
+    wsReviewDecision: async (roomId, id) => {
+      if (!has) throw Object.assign(new Error('Open the work area first'), { code: 'no_workspace' });
+      events.push(['review', roomId, id]); return true;
+    },
+  };
+  await withRemotePair({ pending: new Map(), calls: [], extraDeps }, async ({ mobile }) => {
+    assert.deepEqual(await mobile.ws.info(7), { available: true, has: false });
+    assert.deepEqual(events, []);
+    await assert.rejects(mobile.ws.reviewDecision(7, 13), { code: 'no_workspace' });
+    const created = await mobile.ws.open(7, { skipFirst: true });
+    assert.equal(created.has, true);
+    assert.deepEqual(await mobile.ws.reviewDecision(7, 13), { started: true });
+    assert.deepEqual(events, [['open', 7, true], ['review', 7, 13]]);
+    await assert.rejects(mobile.ws.reviewDecision(7, -1), { code: 'bad_request' });
+    assert.equal(events.length, 2);
   });
 });

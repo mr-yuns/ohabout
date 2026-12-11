@@ -77,6 +77,27 @@ function watch(app) {
   return { paths, sent };
 }
 
+test('workspace decision delivery and reconnect leave review to the recipient even with auto-answer enabled', async t => {
+  const server = room();
+  const q = ask(server, 'Which policy should we publish?', { needsDecision: true });
+  // The fake room server stores only the legacy question fields. Supply the same
+  // decrypted marker the real HTTP/WS transport supplies on the recipient Mac.
+  const stored = server.messages.find(m => m.id === q.id);
+  stored.meta.workspaceReview = true;
+  const app = startApp(server, ME, { disk: fakeDisk({ prefs: { aiAutoAnswer: true } }), ai: () => ANSWER });
+  t.after(() => app.orch.stop());
+  const seen = watch(app);
+  app.orch.takeQuestion(1, stored, { live: true });
+  await app.orch.sync();
+  await sleep(60);
+  assert.ok(!seen.paths.some(p => p.endsWith('/claim')));
+  assert.equal(app.calls.length, 0);
+  assert.ok(!server.messages.some(m => m.kind === 'ai_draft'));
+  // Older unmarked review questions keep the recipient's existing automatic policy.
+  const ordinary = ask(server, 'Check a second policy.', { needsDecision: true, decisionKind: 'review' });
+  await until(() => server.messages.some(m => m.kind === 'ai_draft' && m.parentId === ordinary.id), 'ordinary automatic reply');
+});
+
 test('막기(기본): 남이 보낸 질문·판정 요청을 맡지 않고 서버에 맡는다고 알리지도 않음. 안내는 한 번만, 질문 카드에서 누르면 그 질문 하나만 조사', async () => {
   const server = room();
   const app = startApp(server, ME, { disk: fakeDisk({ prefs: {} }), ai: () => ANSWER });

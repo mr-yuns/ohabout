@@ -608,6 +608,7 @@ export default {
         hourLimit: 'Stopped after going over the hourly limit.',
         changed: 'Someone else changed this to-do. Check the latest state.',
         researchLimit: 'Stopped at the research limit. Partial results are in the work area.',
+        unconfirmedStatus: 'The agent did not confirm completion. Its partial result is in your work area.',
         noAsker: 'Got stuck and couldn\'t find anyone to ask.',
         askPostFailed: 'Got stuck and couldn\'t post the question.',
         discarded: 'The result was discarded.',

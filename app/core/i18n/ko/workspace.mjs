@@ -1,5 +1,17 @@
 // 작업 공간 화면 문구(한국어).
 export default {
+  collaboration: {
+    continueHere: '현재 작업에서 채널 자료로 이어가기',
+    noMaterials: '채널의 목표나 참고 자료를 먼저 추가해 주세요.',
+    choosePlatform: '이 채널의 작업 공간 플랫폼',
+    pickPlatform: '플랫폼 선택',
+    platformUnavailable: '선택한 플랫폼을 사용할 수 없어요. 연결 상태를 다시 확인해 주세요.',
+    firstRequest: '채널 자료와 내 역할을 확인하고, 지금 시작할 수 있는 작업을 진행해 주세요.',
+    continueRequest: '연결한 작업의 결과와 채널의 최신 내용을 확인하고, 내 역할에서 이어갈 일을 진행해 주세요.',
+    openHint: '작업 공간을 열면 에이전트가 채널 자료와 내 역할을 확인하고 작업을 시작해요.',
+    openExisting: '기존 작업으로 열기',
+    failed: '첫 작업을 완료하지 못했어요. 작업 기록에서 이유를 확인한 뒤 다시 시도해 주세요.',
+  },
   name: '작업 공간',
   private: '나만 볼 수 있어요',
   viewTerminal: '터미널로 보기',

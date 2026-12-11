@@ -101,18 +101,64 @@ test('할 일이 와도 [시작] 전에는 돌지 않아요(자동 진행을 켜
   } finally { m.done(); }
 });
 
-test('[시작] 뒤 내 작업 공간 세션·작업 폴더에서 돌고, [지시 더하기]가 끝난 뒤에도 같은 세션으로 이어져요(작업 공간이 없으면 [시작]이 열어요)', async () => {
+test('채널 생성·열람·동기화와 수동 제안은 열지 않은 작업 공간에서 에이전트를 부르지 않아요', async () => {
+  const server = room();
+  server.tasks = [];
+  const m = mac(server, ME);
+  try {
+    await m.orch.sync();
+    m.orch.flow.opened(1);
+    m.orch.flow.onEvent(1, 'room.changed', server.room);
+    await m.orch.flow.sweep();
+    await m.orch.flow.check(1);
+    await settle({ orch: m.orch, approving: new Set() });
+    assert.deepEqual(m.calls, []);
+    assert.equal(server.member(ME.id).flowAuto, 'off', '다른 담당자가 열지 않은 작업 공간의 제안을 기다리지 않음');
+    await assert.rejects(m.orch.flowPlan(1), { code: 'no_workspace' });
+    const brief = m.disk.logs.appendLog(1, { type: 'brief', text: '이전 검토' });
+    m.disk.store.setRoom(1, { brief: { logId: brief.id, source: m.orch.flow.projectKey(1) } });
+    await assert.rejects(m.orch.flow.reviewBrief(1, { picks: [1] }), { code: 'no_workspace' });
+    await assert.rejects(m.orch.flow.reviseDirection(1, { stageId: 's1', instruction: '목표를 구체화해 주세요' }), { code: 'no_workspace' });
+    assert.equal(m.workspaces.has(1), false);
+    assert.deepEqual(m.calls, []);
+  } finally { m.done(); }
+});
+
+test('직접 시작된 협업 세션의 최초 실행·실패·재개는 같은 단계의 자동 할 일 제안을 겹쳐 만들지 않아요', async () => {
+  const server = room();
+  server.tasks = [];
+  const m = mac(server, ME);
+  try {
+    await m.workspaces.open(1, { folder: m.dir, platform: 'kiro', title: server.room.title });
+    for (const status of ['pending', 'running', 'failed', 'done', 'directed']) {
+      m.workspaces.save(1, { collaborationStart: status });
+      await m.orch.flow.check(1);
+      await settle({ orch: m.orch, approving: new Set() });
+      assert.deepEqual(m.calls, [], status);
+      assert.equal(server.member(ME.id).flowAuto, 'off', status);
+    }
+    // A user can still request a legacy plan from this already opened workspace.
+    await m.orch.flowPlan(1);
+    await until(() => m.calls.length > 0, '수동 제안');
+  } finally { m.done(); }
+});
+
+test('[시작] 뒤 내 작업 공간 세션·작업 폴더에서 돌고, [지시 더하기]가 끝난 뒤에도 같은 세션으로 이어져요(명시적으로 작업 공간을 연 뒤 시작)', async () => {
   const server = room();
   const m = mac(server, ME, { aiOptions: { approval: 'acceptEdits' } });
   try {
     await m.orch.sync();
     await settle({ orch: m.orch, approving: new Set() });
     assert.equal(m.workspaces.has(1), false, '할 일이 와도 작업 공간은 저절로 생기지 않음');
+    await assert.rejects(m.orch.flowStart(1, 10), (e) => e.code === 'no_workspace');
+    assert.equal(m.workspaces.has(1), false);
+    assert.deepEqual(m.calls, []);
+    await m.orch.openWorkspace(1);
     const st = await m.orch.flowStart(1, 10);
     assert.equal(st.cancelled, undefined);
     await until(() => chats(m).length === 1 && !m.orch.flow.active.has(1), '첫 작업');
     const ws = m.workspaces.get(1);
-    assert.ok(ws, '[시작]이 작업 공간을 열었어요');
+    assert.ok(ws, '명시적으로 연 작업 공간을 사용해요');
     const first = chats(m)[0];
     assert.deepEqual([first.cwd, first.scope, first.once, first.approval, first.safe], [ws.cwd, 'room:1', false, 'acceptEdits', false], '작업 공간의 세션 자리·작업 폴더·고른 승인 방식');
     assert.equal(m.workspaces.session(1, 'kiro').id, 'kiro-S1', '세션은 작업 공간 레코드에');
@@ -140,6 +186,7 @@ test('도는 중 [지시 더하기]: 이어 넣을 수 있으면 그 차례에, 
   const m = mac(server, ME, { aiOptions: { approval: 'acceptEdits' } });
   let release;
   try {
+    await m.orch.openWorkspace(1);
     await m.orch.sync();
     await settle({ orch: m.orch, approving: new Set() });
     const hold = new Promise((r) => { release = r; });
@@ -210,6 +257,7 @@ test('모든 CHAT_PLATFORM_IDS: 모든 권한 건너뛰기 + 남의 글이면 �
       const server = room({ ai });
       const m = mac(server, ME, { ai, aiOptions: { [key]: mode }, answer: async () => 'once' });
       try {
+        await m.orch.openWorkspace(1);
         await m.orch.sync();
         await settle({ orch: m.orch, approving: new Set() });
         assert.equal(chats(m).length, 0, `${ai}: [시작] 전`);
@@ -235,6 +283,7 @@ test('확인 카드의 세 단추: [실행]은 그 방식대로, [매번 묻기�
     const m = mac(server, ME, { ai, aiOptions: { [key]: wide, ...(ACP_PLATFORM_IDS.includes(ai) ? { config: { mode: 'yolo' } } : {}) }, answer: async () => answers.shift() });
     const modeOf = (c) => (ACP_PLATFORM_IDS.includes(ai) ? c.approval : c.aiOptions?.[key] ?? '');
     try {
+      await m.orch.openWorkspace(1);
       await m.orch.sync();
       await settle({ orch: m.orch, approving: new Set() });
       // [취소]
@@ -263,14 +312,15 @@ test('확인 카드의 세 단추: [실행]은 그 방식대로, [매번 묻기�
   }
 });
 
-test('작업 공간이 없을 때 [시작]: 폴더가 없으면 먼저 고르게, 옮기지 않은 옛 세션이 있으면 고르게, 고르면 그 방식으로 열고 시작', async () => {
+test('할 일 시작이나 휴대폰의 폴더·이어가기 옵션으로 작업 공간 열기를 대신할 수 없어요', async () => {
   const server = room();
   const noFolder = mac(server, ME, { folder: false });
   try {
     await noFolder.orch.sync();
     await settle({ orch: noFolder.orch, approving: new Set() });
-    // 폴더가 없으면 준비되지 않아 할 일이 와도 줄이 뜨지 않고, [시작]은 작업 공간을 열 자리에서 폴더부터 고르게 해요(no_folder, 3b 검토 G5: 폰은 폴더 시트)
-    await assert.rejects(noFolder.orch.flowStart(1, 10), (e) => e.code === 'no_folder');
+    let picked = false;
+    await assert.rejects(noFolder.orch.flowStart(1, 10, { pickFolder: () => { picked = true; } }), { code: 'no_workspace' });
+    assert.equal(picked, false);
     assert.equal(noFolder.workspaces.has(1), false);
   } finally { noFolder.done(); }
   const server2 = room();
@@ -278,9 +328,10 @@ test('작업 공간이 없을 때 [시작]: 폴더가 없으면 먼저 고르게
   try {
     await old.orch.sync();
     await settle({ orch: old.orch, approving: new Set() });
-    await assert.rejects(old.orch.flowStart(1, 10), (e) => e.code === 'ws_choose' && e.message === FLOW_START_TEXT.chooseFirst);
+    await assert.rejects(old.orch.flowStart(1, 10, { carry: true }), { code: 'no_workspace' });
     assert.equal(old.workspaces.has(1), false, '고르기 전에는 열지 않음');
-    await old.orch.flowStart(1, 10, { carry: true });
+    await old.orch.openWorkspace(1, { carry: true });
+    await old.orch.flowStart(1, 10);
     await until(() => chats(old).length === 1 && !old.orch.flow.active.has(1), '이어 간 작업');
     assert.equal(chats(old)[0].sessionId, 'old-kiro', '옛 세션을 이어 감');
     assert.ok(old.disk.store.room(1).wsCarried);
@@ -288,7 +339,7 @@ test('작업 공간이 없을 때 [시작]: 폴더가 없으면 먼저 고르게
   } finally { old.done(); }
 });
 
-test('다른 Mac 에 열려 있을 때 [시작]: Mac 은 넘겨받기 확인 창(취소하면 시작하지 않음), 폰(확인 창 없음)은 안내', async () => {
+test('다른 Mac에 열린 작업 공간은 명시적 열기로 넘겨받은 후에만 시작', async () => {
   const server = room();
   const m = mac(server, ME);
   const other = { name: '옛 MacBook', device: 'dev-old', at: '2026-11-30T09:00:00.000Z' };
@@ -298,11 +349,13 @@ test('다른 Mac 에 열려 있을 때 [시작]: Mac 은 넘겨받기 확인 창
     m.orch.workspaceTakeover = (id, o) => taken.push(o.device);
     await m.orch.sync();
     await settle({ orch: m.orch, approving: new Set() });
-    await assert.rejects(m.orch.flowStart(1, 10), (e) => e.code === 'ws_elsewhere' && e.message === WS_TEXT.otherMacPhone('옛 MacBook'));
-    const no = await m.orch.flowStart(1, 10, { confirmTakeover: async () => false });
-    assert.equal(no.cancelled, true);
+    await assert.rejects(m.orch.flowStart(1, 10), { code: 'no_workspace' });
+    await assert.rejects(m.orch.openWorkspace(1), (e) => e.code === 'ws_elsewhere' && e.message === WS_TEXT.otherMacPhone('옛 MacBook'));
+    const no = await m.orch.openWorkspace(1, { confirmTakeover: async () => false });
+    assert.equal(no, null);
     assert.deepEqual([m.workspaces.has(1), chats(m).length], [false, 0]);
-    await m.orch.flowStart(1, 10, { confirmTakeover: async () => true });
+    await m.orch.openWorkspace(1, { confirmTakeover: async () => true });
+    await m.orch.flowStart(1, 10);
     await until(() => chats(m).length === 1 && !m.orch.flow.active.has(1), '넘겨받고 작업');
     assert.deepEqual(taken, ['dev-old']);
   } finally { m.done(); }
@@ -343,6 +396,7 @@ test('차례가 넘어간 뒤 늦게 누른 [시작]·끝난 할 일·남의 할
   const server = room();
   const m = mac(server, ME);
   try {
+    await m.orch.openWorkspace(1);
     await m.orch.sync();
     await settle({ orch: m.orch, approving: new Set() });
     await assert.rejects(m.orch.flowStart(1, 11), (e) => e.code === 'not_task_owner');
@@ -363,6 +417,7 @@ test('같은 방에 담당자가 여럿이면 각자의 Mac 에서 각자의 작
   const a = mac(server, ME);
   const b = mac(server, PEER);
   try {
+    await Promise.all([a.orch.openWorkspace(1), b.orch.openWorkspace(1)]);
     await Promise.all([a.orch.sync(), b.orch.sync()]);
     await settle({ orch: a.orch, approving: new Set() }, { orch: b.orch, approving: new Set() });
     assert.deepEqual([flowOf(a).incoming.map((x) => x.taskId), flowOf(b).incoming.map((x) => x.taskId)], [[10], [11]]);

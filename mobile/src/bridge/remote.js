@@ -110,7 +110,8 @@ export class RemoteAi extends Emitter {
     // 작업 공간(3a): 보기·[작업 공간 열기](carry: 옛 기록 이어 가기). 닫기는 Mac 에서만(지울 것을 Mac 에서 확인). 바뀌면 'ws' 이벤트.
     this.ws = {
       info: (roomId) => this.request('ws.info', { roomId }).then((v) => v.workspace),
-      open: (roomId, { carry = false, folder } = {}) => this.request('ws.open', { roomId, carry: carry === true, ...(folder !== undefined ? { folder } : {}) }).then((v) => v.workspace),
+      open: (roomId, { carry = false, folder, skipFirst = false } = {}) => this.request('ws.open', { roomId, carry: carry === true, ...(folder !== undefined ? { folder } : {}), ...(skipFirst ? { skipFirst: true } : {}) }).then((v) => v.workspace),
+      reviewDecision: (roomId, messageId) => this.request('ws.reviewDecision', { roomId, messageId }),
       // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac 이 할 일·차례·작업 공간을 다시 봐요. carry: true·false·null(옛 대화가 있으면 Mac 이 ws_choose 로 돌려보냄)
       flowStart: (roomId, taskId, { carry = null, folder } = {}) => this.request('ws.flowStart', { roomId, taskId, carry, ...(folder !== undefined ? { folder } : {}) }),
       flowNote: (roomId, taskId, text, { carry = null, folder } = {}) => this.request('ws.flowNote', { roomId, taskId, text, carry, ...(folder !== undefined ? { folder } : {}) }),

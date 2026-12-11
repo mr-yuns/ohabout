@@ -337,6 +337,10 @@ export const documentation = {
           '연결한 에이전트와 작업 폴더를 확인하고, 필요한 참고 파일을 추가해요.',
           '알아보고 싶은 내용을 보내고, 도구 사용이나 파일 변경을 요청받으면 작업에 필요한 범위인지 확인해요.',
         ]],
+        ['channel-work', '채널 자료로 협업 시작하기', [
+          '담당자가 작업 공간 열기를 누르면 개인 플랫폼 세션이 열려요. 기능 개발이나 이슈 처리 채널에 목표·링크·Markdown이 있으면 내 역할에 맞는 첫 작업을 시작해요. 기존 세션을 연결해 진행한 일부터 이어갈 수도 있어요.',
+          '동료의 판단이 필요하면 결정 요청에 보낼 내용과 담당자를 확인해요. 상대는 내 작업 공간에서 검토를 선택해 답을 작성해요. 논의를 계속하려면 답변만 보내기를, 합의한 내용이라면 이 답으로 결정을 눌러 원래 질문에 남겨요. 결정이 기록되면 요청한 사람은 결정을 반영해 이어가기를 눌러 다음 작업을 진행해요.',
+        ]],
         ['continue', '메시지로 받은 요청 이어가기', [
           '요청 아래 넘기기 카드가 보이면 원래 메시지를 읽고 요청을 가져올지 선택해요. 이어받은 내용과 자료가 맞는지 확인한 다음 내 에이전트와 정리해요.',
         ]],
@@ -762,6 +766,10 @@ export const documentation = {
           'Start a task from Agents in the sidebar. If you are in a channel or a direct message, open the conversation’s workspace.',
           'Confirm the connected agent and working folder, then select the files you need as references.',
           'Send your request. If the agent asks to use a tool or change a file, check that the request fits the task before approving.',
+        ]],
+        ['channel-work', 'Start from shared channel materials', [
+          'Select Open work area to start your private platform session. In a feature or issue channel with a goal, links or Markdown, your agent starts work using the materials and your role. You can also connect an existing session.',
+          'When you need a decision, review the question and its recipient before sharing. The recipient can open their own work area and draft a reply. They can send it for discussion or confirm the reply as a decision on the original question. Once a decision is recorded, the requester can bring it back into the original session and continue.',
         ]],
         ['continue', 'Continue a request from chat', [
           'When a handoff card appears, read the original message and choose whether to bring it into your workspace. Check the request and the reference material, then carry on with your agent.',

@@ -34,7 +34,7 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
   assert.match(dialogs, /<PresetCards [^\n]*canOverwrite=\{kind === 'feature'\}\n\s*aside=\{kind === 'feature' && <PresetSaveCard /);
   assert.match(dialogs, /<Field label="진행 방식">[\s\S]*?\{kind === 'feature' && saving && \(\n\s*<PresetSaveForm [\s\S]*?<\/Field>/);
   // 방 설정: 진행 단계 칸 안에 [내 방식으로 저장] 단추, 저장 칸은 지침 담기 체크(기본 꺼짐)
-  assert.match(dialogs, /<Field label="진행 단계" aside=\{<FlowSwitch checked=\{flow\} onChange=\{setFlow\} \/>\}>\n\s*<StageEditor [^\n]*current=\{room\.stage\} \/>\n\s*<div className="preset-save-bar"><PresetSaveButton [^\n]*\n\s*\{saving && <PresetSaveForm [^\n]*withGuideChoice/);
+  assert.match(dialogs, /<summary>진행 단계<\/summary>\n\s*<StageEditor key=\{preset\}/);
   assert.match(ui, /const \[withGuide, setWithGuide\] = useState\(!withGuideChoice\);/);
   // 카드: 라디오 묶음, 고른 카드만 강조(내 방식 카드 포함), ⋯ 는 카드 고르기를 일으키지 않음, 덮어쓰기는 canOverwrite 일 때만
   assert.match(ui, /<div className="preset-grid" role="radiogroup"/);
@@ -52,16 +52,16 @@ test('화면: 진행 방식은 같은 모양의 카드 격자(기본 네 장 →
   assert.doesNotMatch(dialogs, /PresetPicker|PresetSelect|preset-mine/);
 });
 
-test('화면: 작업 흐름 스위치는 진행 단계 제목 줄 오른쪽 끝(새 방·방 설정·방 정보 같은 컴포넌트), 도움말은 말풍선과 aria-describedby', () => {
+test('화면: 채널 생성의 단계 설정은 접혀 있고 기존 채널에서는 작업 흐름 스위치를 제공, 도움말은 말풍선과 aria-describedby', () => {
   const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const dialogs = read('dialogs/RoomDialogs.jsx');
   const panel = read('components/FlowPanel.jsx');
   const ui = read('ui.jsx');
   const css = read('styles.css');
-  // 새 방(진행 방식 바꾸면 다시 그리는 편집기)과 방 설정 두 곳 모두 제목 줄에 스위치. 따로 있던 "작업 흐름" 칸은 없음
+  // Stage editing is optional during creation. The stage-management switch remains in settings.
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(dialogs, /<Field label="진행 단계" aside=\{<FlowSwitch checked=\{flow\} onChange=\{setFlow\} \/>\} hint=\{flow \? '채널을 만든 뒤 봇 플랫폼과 폴더를 선택하고 시작해요\.' : undefined\}>\n\s*<StageEditor key=\{preset\}/);
-  assert.equal((dialogs.match(/aside=\{<FlowSwitch /g) || []).length, 2);
+  assert.match(dialogs, /<summary>진행 단계<\/summary>\n\s*<StageEditor key=\{preset\}/);
+  assert.equal((dialogs.match(/aside=\{<FlowSwitch /g) || []).length, 1);
   assert.doesNotMatch(dialogs, /<Field label="작업 흐름"/);
   // 방 정보의 진행 단계 제목 줄도 같은 스위치
   assert.match(panel, /<h3>진행 단계 <span>\{stages\.length\}<\/span>\n\s*<FlowSwitch checked=\{!!room\.flow\} /);
@@ -181,7 +181,7 @@ test('화면: 이슈 처리면 AI 지침 칸의 자리 글이 이슈용(내 방�
   // 칸 아래에는 바뀌는 상태만, 제목 옆 도움말은 없음(이름이 설명)
   assert.match(dialogs, /: aiGuide\.trim\(\) && guideText !== aiGuide\.trim\(\) \? '내용을 채우지 않은 제목은 빼고 올려요\.'\n\s*: undefined;/);
   assert.match(dialogs, /guideExample\(t, preset\)/);
-  assert.match(dialogs, /<Field label="이 채널의 봇 지침" htmlFor="room-guide" optional hint=\{guideHint\}>/);
+  assert.match(dialogs, /<Field label="채널 목표와 기준 자료" htmlFor="room-guide" optional hint=\{guideHint\}>/);
   assert.match(readKoSource(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8'), /issue: '예: 로그인 버튼이 눌리지 않아요\.'/);
   assert.match(readKoSource(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8'), /feature: '예: 주문 취소 사유를 다섯 가지로 줄여요\.'/);
   assert.match(readKoSource(new URL('../core/i18n/ko/room.mjs', import.meta.url), 'utf8'), /collaboration: '예: 정책 담당자가/);

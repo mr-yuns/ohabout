@@ -2,7 +2,7 @@ import EmojiPicker from './EmojiPicker.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { tSlots } from '../lib/tSlots.jsx';
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AutoTextarea, Avatar, Confirm, Icon, Kbd, Menu, MenuItem, Tip, Toggle, escTaken } from '../ui.jsx';
 import { PollDialog } from './Poll.jsx';
 import { LadderDialog } from './Ladder.jsx';
@@ -166,6 +166,13 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const { files, uploading } = attach;
   const fileError = attach.error;
   const input = useRef(null);
+  // Keep native edits (including IME composition and undo) in the textarea. Passing
+  // value to React also replaces its defaultValue text node on each key, invalidating
+  // styles across the message list. Only synchronize an actual programmatic change.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (el && el.value !== text) el.value = text;
+  }, [text]);
   const picker = useRef(null);
   const picked = useRef([]); // 자동완성에서 고른 사람들 { userId, name }
   const pickedAi = useRef(first.current?.pickedAi || []);
@@ -205,6 +212,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   // 이 입력칸의 기억을 되살립니다(처음 열면 빈 상태). 되살린 값이 그려지기 전에는 아래의 기억하기가 옛 값을 새 키에 쓰지 않게 막습니다.
   const restoring = useRef(true);
+  const storedReply = useRef(null);
   useEffect(() => {
     const mem = composerMemo.take(draftKey);
     restoring.current = true;
@@ -220,7 +228,9 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     setNeedsDecision(!!mem?.needsDecision);
     setDecisionKind(mem?.decisionKind || 'tech');
     setQuotes(mem?.quotes || []);
-    const savedReply = loadReplyTarget(draftKey) || (mem?.replyTo ? { id: mem.replyTo.id, loading: true } : null);
+    const previousReply = loadReplyTarget(draftKey);
+    storedReply.current = previousReply?.id || null;
+    const savedReply = previousReply || (mem?.replyTo ? { id: mem.replyTo.id, loading: true } : null);
     setReply(savedReply);
     setRecovered(withSeq(readRecovered(loadDraft(recoveredQueueKey(draftKey)))));
     openedSeq.current = null;
@@ -248,7 +258,11 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   useEffect(() => {
     if (restoring.current) { restoring.current = false; return; }
     composerMemo.save(draftKey, { asking, targets, due, needsDecision, decisionKind, picked: picked.current, pickedAi: pickedAi.current, quotes, replyTo: reply, questionClientId: questionClientId.current });
-    saveReplyTarget(draftKey, reply);
+    const id = reply?.id || null;
+    if (storedReply.current !== id) {
+      saveReplyTarget(draftKey, reply);
+      storedReply.current = id;
+    }
   }, [draftKey, text, asking, targets, due, needsDecision, decisionKind, quotes, reply]);
   useEffect(() => {
     if (!replyTo || threadMode) return;
@@ -973,7 +987,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
         {scheduledHere.length > 0 && (
           <button type="button" className="link-btn" onClick={() => setScheduledOpen(true)}><Icon.Clock size={12} />{scheduledLine(scheduledHere)}</button>
         )}
-        <AutoTextarea ref={input} className="composer-input" aria-label={t('composer.message')} role="combobox" aria-autocomplete="list" aria-expanded={listOpen} aria-controls={listOpen ? listId : undefined} aria-activedescendant={activeOption} list value={text} min={36} max={200} placeholder={placeholder}
+        <AutoTextarea ref={input} className="composer-input" aria-label={t('composer.message')} role="combobox" aria-autocomplete="list" aria-expanded={listOpen} aria-controls={listOpen ? listId : undefined} aria-activedescendant={activeOption} list min={36} max={200} placeholder={placeholder}
           onPaste={attach.onPaste}
           onBeforeInput={e => { beforeEdit.current = { start: e.target.selectionStart, end: e.target.selectionEnd }; }}
           onChange={(e) => {

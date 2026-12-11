@@ -210,7 +210,7 @@ export class Workspaces {
    * 레코드를 읽지 못하거나 레코드 없이 폴더만 남아 있으면 지우지 않고 거절해요(code ws_leftover, 설정의 남은 작업 폴더에서 정리).
    * 만들다 실패하면 이번에 만든 것(worktree·브랜치·폴더)만 되돌려요.
    */
-  async open(roomId, { folder, platform, title = '', migrate = null } = {}) {
+  async open(roomId, { folder, platform, title = '', migrate = null, existingSession = false, collaborationStart } = {}) {
     const room = posInt(roomId);
     if (!room) throw localError(t('main.ipcGuard.channelDirectMessageNumber'));
     if (this.busy.has(room)) throw friendly(t('main.workspace.workAreaBeingPrepared'), 'ws_busy');
@@ -237,9 +237,9 @@ export class Workspaces {
       mkdirSync(home, { mode: 0o700 });
       made.home = true;
       const at = new Date(this.now()).toISOString();
-      const base = { roomId: room, id: randomBytes(8).toString('hex'), folder: real, platform: String(platform || ''), sessions: {}, memory: {}, createdAt: at, usedAt: at, state: 'idle' };
+      const base = { roomId: room, id: randomBytes(8).toString('hex'), folder: real, platform: String(platform || ''), sessions: {}, memory: {}, ...(collaborationStart ? { collaborationStart } : {}), createdAt: at, usedAt: at, state: 'idle' };
       let rec;
-      const top = carry ? '' : await folderGit(this.git, real, ['rev-parse', '--show-toplevel'], this.gitOpts()).catch(() => '');
+      const top = carry || existingSession ? '' : await folderGit(this.git, real, ['rev-parse', '--show-toplevel'], this.gitOpts()).catch(() => '');
       if (top) {
         const realTop = realOr(top);
         const common = realOr(resolve(realTop, await folderGit(this.git, realTop, ['rev-parse', '--git-common-dir'], this.gitOpts())));

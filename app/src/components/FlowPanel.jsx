@@ -1221,7 +1221,7 @@ export function FlowSwitch({ checked, onChange, disabled }) {
 }
 
 // 진행 단계(늘 펼침): 제목 줄의 작업 흐름 스위치, 단계 목록(지금 단계만 펼침), 맨 아래 "내 AI 자동 진행" 스위치.
-export function FlowStages({ snap, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
+export function FlowStages({ snap, onStartFlow, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
   const { t } = useT();
   const { room, me } = snap;
   const roomId = room.id;
@@ -1235,6 +1235,7 @@ export function FlowStages({ snap, taskFocus, user, online, flow, local = null, 
   const [flowBusy, setFlowBusy] = useState(false);
   // 작업 흐름 켜고 끄기: 방 구성원이면 누구나. 바꾸면 방에 안내 한 줄이 남고, 켜면 그때부터 각자의 AI가 움직입니다.
   async function setFlowOn(on) {
+    if (on && onStartFlow) return onStartFlow();
     setFlowBusy(true);
     try { await window.room.api('PATCH', `/api/rooms/${roomId}`, { flow: on }); } catch (e) { onToast(e.message, null, 'error'); } finally { setFlowBusy(false); }
   }

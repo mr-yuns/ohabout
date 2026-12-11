@@ -23,7 +23,7 @@ test('알림을 눌러도 쓰던 내용이 있을 수 있는 창은 닫지 않�
 });
 
 test('대화를 만든 뒤 목록 읽기가 실패해도 만들기 실패로 돌려주지 않음(같은 대화가 또 생기지 않게)', () => {
-  assert.match(app, /onCreated=\{async \(s, \{ guideFailed, linkFailed, linkDraft, startFlow \} = \{\}\) => \{\n[^\n]*\n          await loadRooms\(\)\.catch\(\(\) => \{\}\);/);
+  assert.match(app, /onCreated=\{async \(s, \{ guideFailed, linkFailed, linkDraft \} = \{\}\) => \{\n[^\n]*\n          await loadRooms\(\)\.catch\(\(\) => \{\}\);/);
 });
 
 test('설정 › 계정: 저장하지 않은 프로필은 Esc·바깥 클릭·탭 이동으로 사라지지 않고, 프로필 오류는 저장 단추 옆에', () => {

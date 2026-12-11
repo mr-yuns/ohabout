@@ -45,7 +45,7 @@ import { connectorDocuments, followedDocuments, referencePrompt } from './refere
 import { FLOW_START_TEXT, flowStartText, reviewReasonOf } from '../core/flowStart.mjs';
 import { keyedFriendly } from './keyedError.mjs';
 import { gateDecision, hasFlowInput } from './flowGate.mjs';
-import { WS_TEXT, wsText } from '../core/workspaceText.mjs';
+import { wsText } from '../core/workspaceText.mjs';
 import { linkList } from './roomLink.mjs';
 import { strongerKind } from './workspaceJournal.mjs';
 import { readQuestionActivity } from './questionActivity.mjs';
@@ -249,6 +249,18 @@ export class FlowRunner {
   setLocal(roomId, patch) {
     this.o.store.setRoom(roomId, { flow: { ...this.local(roomId), ...patch } });
   }
+  localWorkspace(roomId) {
+    const ws = this.o.workspaces?.get(roomId);
+    return ws && !ws.elsewhere ? ws : null;
+  }
+  requireWorkspace(roomId) {
+    if (!this.localWorkspace(roomId)) throw keyedFriendly((tr) => wsText(tr).openFirst, { code: 'no_workspace' });
+  }
+  // An explicitly opened collaboration session starts its own work. Legacy suggestions remain available on request.
+  allowsBackgroundPlan(roomId) {
+    const ws = this.localWorkspace(roomId);
+    return !!ws && !ws.collaborationStart;
+  }
   /**
    * 생각하는 일(기준 문서·방향 줄 고치기·할 일 제안·다시 검토)을 할 작업 공간 에이전트의 플랫폼(R2, orchestrator.agentAi). 없으면 null.
    * 먼저 이 방 정보의 봇 플랫폼으로 roomAi 를 맞춰요(봇이 꺼졌으면 빼요: 에이전트의 마지막 대체값이 봇 플랫폼이라).
@@ -263,6 +275,7 @@ export class FlowRunner {
   }
   /** 생각하는 일 앞에서: 에이전트 플랫폼이 없으면(작업 공간 플랫폼도 기본값도 봇도 없음) 한 가지 안내로 멈춰요. 봇이 꺼진 것만으로는 멈추지 않아요(G6). → 플랫폼 */
   needAgent(snap, roomId) {
+    this.requireWorkspace(roomId);
     const ai = this.agentOf(snap, roomId);
     if (!ai) throw friendly(t('notes.local.orch.agentOff'), 'no_agent');
     return ai;
@@ -768,6 +781,7 @@ export class FlowRunner {
       const ai = this.needAgent(snap, roomId); // the workspace agent redoes the row, with this channel's model and effort (no tools, one-off run as before)
       const personal = (await this.personalFor(stages)).filter((p) => p.stageId === stageId); // my own redo: my saved item for this stage only
       if (!stillMember()) throw gone();
+      this.requireWorkspace(roomId);
       const answer = await o.runAsk(ai, { roomId, purpose: 'redo', aiOptions: this.planOptions(roomId, ai), prompt: reviseRowPrompt({ row, stage, instruction: ask, members: snap.members || [], guide: snap.room.aiGuide, brief: entry?.text, personal }) });
       if (!stillMember()) throw gone();
       const got = takeJson(answer).json?.row;
@@ -936,6 +950,7 @@ export class FlowRunner {
       if (!stillMember() || signal?.aborted) throw friendly(t('notes.local.flowRun.researchStopped'), 'session_changed');
       const direction = this.directionFor(snap);
       const prompt = reviewPrompt({ snap, meId: o.me.id, prev, chat, documents, files: fileTexts, direction, personal: [] }); // personal: piece 4 fills it later
+      this.requireWorkspace(roomId);
       const r = await o.runAi(roomId, prompt, {
         streamId, mode: 'question', brief: true, planning: true, noSession: true, snap, signal, purpose: 'review', asker: '이 채널의 기준 문서(현황 조사)', // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(ensureBrief 와 같은 글)
       });
@@ -1067,7 +1082,7 @@ export class FlowRunner {
         o.store.setRoom(roomId, { review: { ...(o.store.room(roomId).review || {}), offer: { questionId, decisionMsgId } } });
         this.report(roomId);
       };
-      if (!this.auto(roomId)) return offer();
+      if (!this.auto(roomId) || !this.allowsBackgroundPlan(roomId)) return offer();
       // A review that did not run through (failed, or an error) keeps the offer, so the person can still click it; the key above keeps
       // the automatic run to this one try.
       try {
@@ -1330,7 +1345,7 @@ export class FlowRunner {
     const s = this.state(roomId);
     // 내 AI가 이 방의 흐름에 참여하는지(켜짐·꺼짐·정하지 않음)도 함께 알립니다. 참여하지 않는 사람은 다른 구성원이 "AI의 응답"을 기다리지 않습니다.
     // 알리지 않은 방은 서버가 참여하는 것으로 봅니다(그래서 '켜짐'뿐이면 보내지 않음).
-    const auto = s.auto ? 'on' : s.autoSet ? 'off' : 'unset';
+    const auto = !this.allowsBackgroundPlan(roomId) ? 'off' : s.auto ? 'on' : s.autoSet ? 'off' : 'unset';
     // [시작] 대기(start_wait)는 그 값을 아는 서버(features.flowStart)에만 보내요. 옛 서버는 모르는 값이 든 알림을 통째로 버려 전의 상태가 남으니 빈 값으로 보내요.
     const flow = s.flow === 'start_wait' && this.o.me?.features?.flowStart !== true ? '' : s.flow;
     const arrival = flow === 'start_wait' ? String(s.arrival || '').slice(0, 80) : '';
@@ -1666,7 +1681,8 @@ export class FlowRunner {
     // 그 밖의 사람은 응답할 사람이 됐을 때 한 번 묻습니다. 참여 물음을 먼저 띄워, 넘기기 물음과 겹쳐 뜨지 않게 합니다.
     // 흐름에 AI 로 참여하는지는 작업 공간 에이전트로 봐요(봇이 꺼져도 에이전트 플랫폼이 있으면 참여, G6).
     const agent = this.agentOf(snap, roomId);
-    const undecided = !!agent && !this.autoSet(roomId);
+    const legacyAuto = this.allowsBackgroundPlan(roomId);
+    const undecided = legacyAuto && !!agent && !this.autoSet(roomId);
     // 설정 › AI 의 "작업 흐름에 내 AI 자동 참여"(기본 켜짐)면 묻지 않고 참여하고 한 줄 남깁니다. 내 AI 는 제안·작업까지만 하고,
     // 할 일 확정·결과·단계 넘기기는 늘 사람이 승인하므로 참여 자체는 사람의 결정이 아닙니다. 끄면 예전처럼 한 번 묻습니다.
     const responder = undecided && flowBasis(snap.room) && stageResponders(cur.stage, snap.members || [], !cur.next).includes(meId);
@@ -1698,7 +1714,7 @@ export class FlowRunner {
     }
     // 사람이 이 방의 흐름 작업을 멈췄으면 다음 할 일·제안으로 넘어가지 않습니다(앱을 다시 켜도 유지).
     if (this.local(roomId).stopped) return settle();
-    const auto = decided && this.auto(roomId);
+    const auto = legacyAuto && decided && this.auto(roomId);
     // 3a-2: 할 일이 와도 바로 시작하지 않아요(자동 진행을 켜도). [시작]을 기다리는 할 일로 모아 흐름 카드·작업 공간 패널에 보이고 한 번 알려요.
     const arrived = [];
     // arrival: 도착의 뜻(할 일 판이 아님). 같은 뜻의 도착은 다시 알리지 않고(상태 바꾸기·제목 고치기로는 되풀이하지 않음),
@@ -1994,7 +2010,7 @@ export class FlowRunner {
       if (late && late.taskId !== next.taskId) this.carryNotes(roomId, late.taskId, late.texts);
       // 도는 동안 받은 [지시 더하기]를 같은 세션에서 이어서 해요. [시작]과 같은 검사·확인 카드를 다시 거쳐요(작업 공간은 새로 열지 않음).
       // 다시 [시작]할 수 없는 할 일(단계가 바뀜·끝남·넘어감·없어짐)이면 지시를 남기지 않고 사실대로 알려요.
-      this.track(this.start(roomId, next.taskId, { extra: texts.join('\n\n'), said: texts, replace: true, open: false })
+      this.track(this.start(roomId, next.taskId, { extra: texts.join('\n\n'), said: texts, replace: true })
         .then((state) => { if (state?.cancelled) this.carryNotes(roomId, next.taskId, texts); })
         .catch((e) => { if (!stillMember()) return; if (FLOW_START_TEXT.noteDropped[e?.code]) this.o.emit('notice', roomId, FLOW_START_TEXT.noteDropped[e.code]); else this.carryNotes(roomId, next.taskId, texts); }));
     } else if (late) this.carryNotes(roomId, late.taskId, late.texts);
@@ -2129,6 +2145,7 @@ export class FlowRunner {
       if (!current() || signal?.aborted) throw friendly(t('notes.local.flowRun.researchStopped'), 'session_changed');
       const {prompt, documents} = sources;
       const own = links.some(url => !documents.some(doc => doc.url === url));
+      this.requireWorkspace(roomId);
       r = await o.runAi(roomId, prompt, {
         streamId, mode: 'question', own, brief: true, planning: true, snap, signal, asker: '이 채널의 기준 문서(현황 조사)', noSession: true, // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(AI 실행 맥락, app/src/lib/flow.js 가 같은 글로 알아봄)
       });
@@ -2229,7 +2246,7 @@ export class FlowRunner {
     const current = o.roomGuard(roomId);
     const source = this.projectKey(roomId);
     const snap = this.withConditionAnswers(roomId, await o.conn.api('GET', `/api/rooms/${roomId}`));
-    if (!current()) return;
+    if (!current() || !this.localWorkspace(roomId) || (!manual && !this.allowsBackgroundPlan(roomId))) return;
     this.rememberDirection(roomId, snap.room, snap.members, snap.directionAnswers);
     const cur = currentStage(snap.room);
     if (!cur || cur.stage.id !== stageId || visitKey(stageId, snap.room.stageSeq) !== key) return; // 줄을 서 있는 사이 단계가 넘어감
@@ -2295,6 +2312,7 @@ export class FlowRunner {
       const documentOnly = this.documentOnly(roomId, snap.me.ai);
       const prompt = planPrompt({snap, meId, brief, sourceTexts, documentOnly, sources: listed, direction: this.directionFor(snap), myDecisions: this.myDecisions(roomId, stageId)});
       const options = {streamId, mode:'question', planning:true, compactGuide:!!brief, guideDigest:hash, snap, signal, asker:'이 채널의 기획(할 일 제안)', noSession:true}; // hangul-ok: 승인 묻기에 넣는 요청 출처 이름(AI 실행 맥락, app/src/lib/flow.js PLAN_ASKER 와 같은 글)
+      this.requireWorkspace(roomId);
       r = await o.runAi(roomId, prompt, options);
       for (const k of r.secretKinds || []) secretKinds.add(k);
       const first = parsePlan(splitDelivery(r.text).body);
@@ -2317,6 +2335,7 @@ export class FlowRunner {
         if (valid) {
           const scope = omitted.map(g => `${g.id} ${g.title} | ${g.quote}`).join('\n');
           try {
+            this.requireWorkspace(roomId);
             const follow = await o.runAi(roomId, prompt + '\n\n앞의 판단은 보류 조건만 남겼습니다. 다음 원문 항목 중 현재 단계·담당·접근 범위에서 보류와 독립적으로 끝낼 수 있는 누락 산출물만, 원래 G번호로 제안하세요. 필요한 저장소나 권한이 없거나 이미 완료했다면 없음으로 답하세요. 앞의 질문과 보류는 반복하지 않습니다.\n' + fence(scope), options); // hangul-ok: AI 프롬프트
             for (const k of follow.secretKinds || []) secretKinds.add(k);
             const parsedFollow = parsePlan(follow.text);
@@ -2788,16 +2807,15 @@ export class FlowRunner {
 
   /**
    * [시작](3a-2): 내 할 일 하나를 내 작업 공간에서 지금 진행합니다(자동 진행이 꺼져 있어도, 멈춰 둔 일이어도). Mac 화면·폰(ws.flowStart)이 같은 길을 써요.
-   * - 작업 공간이 없으면 먼저 열어요(3a-1 의 열기 규칙 그대로: 폴더가 없으면 no_folder, 다른 Mac 에 열려 있으면 Mac 은 넘겨받기 확인 창·폰은 안내,
-   *   옮기지 않은 옛 세션이 있으면 carry 를 정해 달라고 ws_choose 로 돌려보냄). 부른 쪽이 보낸 carry 는 바람일 뿐, 옮길지는 openWorkspace 가 다시 봐요.
+   * - [작업 공간 열기]로 연 자기 공간만 씁니다. 없으면 no_workspace를 반환해 열기 화면으로 안내합니다.
    * - 그 차례에 남의 글이 들어가고 작업 공간 승인 방식이 모든 권한 건너뛰기면, 실행 자리 밖에서 확인 카드를 한 번 띄워요(gate). 카드가 떠 있는 동안
    *   작업 공간을 잠가(열기·닫기·차례를 막음) 기다리고, 답한 뒤 할 일을 다시 읽어 차례가 넘어갔거나 할 일이 사라졌으면 시작하지 않아요.
-   * opts: { carry?: boolean|null, extra?: string(지시 더하기), confirmTakeover?: Function(Mac 만) } → 흐름 상태(+ cancelled)
+   * opts: { extra?: string(지시 더하기) } → 흐름 상태(+ cancelled)
    */
   async start(roomId, taskId, opts = {}) {
     if (this.cards.has(roomId)) throw keyedFriendly((tr) => flowStartText(tr).cardOpen, 'busy');
     if (this.starting.has(roomId) || this.active.has(roomId)) throw keyedFriendly((tr) => flowStartText(tr).busy, 'busy');
-    // 같은 방의 [시작]은 한 번에 하나만(Mac·폰에서 거의 함께 눌러도 둘째는 busy). 카드·작업 공간 열기를 기다리는 동안에도 잡아 둬요.
+    // 같은 방의 [시작]은 한 번에 하나만(Mac·폰에서 거의 함께 눌러도 둘째는 busy). 확인 카드를 기다리는 동안에도 잡아 둬요.
     this.starting.add(roomId);
     const gen = `${this.stopped || 0}:${this.gen.get(roomId) || 0}`;
     try {
@@ -2811,9 +2829,9 @@ export class FlowRunner {
    * start 의 몸통. 이어 하기([지시 더하기]가 쌓인 뒤·내 답으로 이어 하기)도 이 길로 와서 같은 검사(단계·카드·작업 공간·확인 대기 결과)와
    * 확인 카드 판단을 다시 거쳐요(차례마다 새로 만든 프롬프트로 판단, 앞 차례의 카드 답을 물려받지 않음).
    * opts.replace: 이 할 일의 확인 대기 결과를 새 차례로 바꿈([지시 더하기]) — 확인 대기 검사에서 그 결과를 빼고, 실제로 줄에 선 뒤에만 접어요.
-   * opts.said: 줄에 선 뒤 "내 AI" 창에 남길 내 지시들 · opts.open: 작업 공간이 없을 때 열지(이어 하기는 열지 않음)
+   * opts.said: 줄에 선 뒤 "내 AI" 창에 남길 내 지시들
    */
-  async startNow(roomId, taskId, { carry = null, extra = '', confirmTakeover = null, pickFolder = null, replace = false, said = [], open = true, gen = null, gateRetry = false, reuseRow = null } = {}) {
+  async startNow(roomId, taskId, { extra = '', replace = false, said = [], gen = null, gateRetry = false, reuseRow = null } = {}) {
     const o = this.o;
     const stillMember = o.roomGuard(roomId);
     // 이 [시작] 뒤에 방에서 나갔거나(dropRoom) 로그아웃했으면(stop) 카드를 띄우거나 줄에 서지 않아요
@@ -2836,20 +2854,9 @@ export class FlowRunner {
       return { snap, task };
     };
     let { snap, task } = await read();
-    // 작업 공간을 이 [시작]이 열 때는 폴더를 openWorkspace 가 봐요(폴더가 없으면 no_folder, 폰이 고른 폴더는 그 자리에서만 연결, 3b 검토 G5).
-    const opening = !!o.workspaces && !o.workspaces.has(roomId) && open;
-    // 작업 공간 차례는 작업 공간 플랫폼으로 봐요(4단계). 작업 공간이 없으면 봇의 방 플랫폼(처음 열 때 그 값을 따름).
-    const wsAi = () => (o.workspaceAi ? o.workspaceAi(roomId, snap.me.ai) : snap.me.ai);
-    const why = o.notReadyWhy(roomId, wsAi(), { requireFolder: !opening });
+    const wsAi = () => o.workspaceAi ? o.workspaceAi(roomId, snap.me.ai) : snap.me.ai;
+    const why = o.notReadyWhy(roomId, wsAi());
     if (why) throw friendly(t('notes.local.flow.notReadyPlan', why), 'not_ready');
-    // 작업 공간: 없으면 [시작]이 열어요(작업 공간 기능이 없는 실행·시험은 예전처럼 방 상태). 이어 하기는 열지 않아요.
-    if (o.workspaces && !o.workspaces.has(roomId)) {
-      if (!open) throw keyedFriendly((tr) => wsText(tr).openFirst, 'no_workspace');
-      if (carry === null && o.carrySessions?.(roomId)) throw keyedFriendly((tr) => flowStartText(tr).chooseFirst, { code: 'ws_choose' });
-      const rec = await o.openWorkspace(roomId, { carry: carry === true, confirmTakeover, pickFolder });
-      if (!rec) return { ...this.state(roomId), cancelled: true }; // 넘겨받기 확인 창에서 [취소]
-      ({ snap, task } = await read());
-    }
     if (this.active.has(roomId)) throw keyedFriendly((tr) => flowStartText(tr).busy, 'busy');
     // 실행하지 못하고 남은 [지시 더하기]가 있으면 이번 차례에 담아요.
     // 남겨 둔 뒤 담당이 바뀐 적이 있으면(앱이 꺼진 동안 넘어갔다 돌아온 할 일) 그 지시는 담지 않고 버려요. 담당이 바뀐 때는 서버 시각이라 이 Mac 시각으로 옮겨 견줘요.
@@ -2878,7 +2885,7 @@ export class FlowRunner {
       if (!gate.go) return { ...this.state(roomId), cancelled: true };
       ({ snap, task } = await read()); // 카드를 기다리는 사이 할 일이 바뀌었거나 차례가 넘어갔으면 여기서 멈춰요
       if (this.active.has(roomId)) throw keyedFriendly((tr) => flowStartText(tr).busy, 'busy');
-      if (o.workspaces && !o.workspaces.has(roomId)) throw keyedFriendly((tr) => wsText(tr).openFirst, 'no_workspace'); // 카드가 떠 있는 동안 닫힘(잠가 두지만 방 정리 등)
+      this.requireWorkspace(roomId);
     }
     alive();
     this.clearMarks(roomId, taskId, ['wait', 'mine']);
@@ -3089,7 +3096,7 @@ export class FlowRunner {
   // replace: 되돌린 확인 대기 결과가 있으면 다시 거는 차례도 그 결과를 바꿀 차례로(줄에 서면 그때 다시 접음).
   regate(roomId, taskId, extra = '', reuseRow = null, { replace = false } = {}) {
     const o = this.o;
-    const retry = this.start(roomId, taskId, { extra, open: false, gateRetry: true, reuseRow, replace }).then((r) => {
+    const retry = this.start(roomId, taskId, { extra, gateRetry: true, reuseRow, replace }).then((r) => {
       if (r?.cancelled && extra) this.carryNotes(roomId, taskId, [extra]);
     }, (e) => {
       if (extra) this.carryNotes(roomId, taskId, [extra]);
@@ -3203,6 +3210,7 @@ export class FlowRunner {
     const stillMember = o.roomGuard(roomId);
     const check = () => {
       if (!stillMember()) throw friendly(t('notes.local.flowRun.membershipChanged'), 'session_changed');
+      this.requireWorkspace(roomId);
       if (signal?.aborted) throw friendly(t('notes.local.flowRun.workStopped'), 'cancelled');
     };
     const meId = o.me.id;
@@ -3246,6 +3254,7 @@ export class FlowRunner {
     check();
     // 이 차례에 넘길 그사이 한 일의 남의 글 종류(4단계): 차례가 성공하면 넘긴 지점이 올라가 사라지므로 실행 전에 읽어 둬요(결과 확인 판단에 합침).
     const deltaKind = o.workspaceDeltaKind?.(roomId, o.workspaceAi ? o.workspaceAi(roomId, snap.me.ai) : snap.me.ai) || '';
+    this.requireWorkspace(roomId);
     const r = await o.runAi(roomId, workRequest.prompt, { streamId, mode: 'chat', compactGuide: !!brief, guideDigest: flowHash(snap.room), snap, signal, work: true, askTurn, gated, nameHint: `「${title}」`, promptUuid: request.id, transcript: { me: request.id } });
     check();
     if (r.partial) {
@@ -3258,8 +3267,17 @@ export class FlowRunner {
     // 결과 끝의 전달 항목 목록(```deliver)은 떼어 두고(채널로 갈 글의 빠짐 검사용, relay.mjs) 나머지로 결과를 읽어요.
     const splits = [...(r.texts || []), r.text].reverse().map((x) => splitDelivery(x));
     const candidates = splits.map((x) => parseWork(x.body));
-    const picked = Math.max(0, candidates.findIndex((x) => x.formatOk));
+    const picked = Math.max(0, candidates.findIndex((x) => x.formatOk || x.unrecognizedStatus));
     const parsed = { ...candidates[picked], items: splits[picked].items || null };
+    // A newer unfinished status supersedes an earlier completed turn. Keep
+    // that partial answer with its owner until they explicitly continue it.
+    if (parsed.unrecognizedStatus) {
+      o.emit('log', roomId, o.logs.appendLog(roomId, {
+        type: 'ai', flowWork: true, flowTaskId: taskId, streamId, text: parsed.share || splits[picked].body,
+        ...(r.parts?.length ? { parts: r.parts } : {}),
+      }));
+      return this.giveUp(roomId, task, '@unconfirmedStatus');
+    }
     { // A consult this run asked for stays a local draft (sending is a person's click). Quotes check against the brief's excerpts and the documents read for this run.
       const raw = [...(r.texts || []), r.text].reverse()[picked] || r.text;
       const excerpts = this.currentBrief(roomId)?.sourceTexts || [];
@@ -3524,7 +3542,7 @@ export class FlowRunner {
         const later = t('notes.local.flowRun.answerKept', { title: short(task.title) });
         // [시작]과 같은 길(단계·카드·작업 공간·확인 대기 검사와 확인 카드)로 이어 해요. 카드가 답할 때까지 떠 있을 수 있어 기다리지 않아요.
         if (this.active.has(roomId) || this.starting.has(roomId)) o.emit('notice', roomId, `${t('notes.local.flowRun.busyHere')} ${later}`);
-        else this.track(this.start(roomId, task.id, { open: false }).catch((e) => { if (!GONE.has(e?.code) && e?.code !== 'session_changed') o.emit('notice', roomId, `${e?.message || ''} ${later}`.trim()); }));
+        else this.track(this.start(roomId, task.id).catch((e) => { if (!GONE.has(e?.code) && e?.code !== 'session_changed') o.emit('notice', roomId, `${e?.message || ''} ${later}`.trim()); }));
         return void this.report(roomId);
       }
       try {

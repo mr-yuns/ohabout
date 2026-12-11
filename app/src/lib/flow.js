@@ -262,11 +262,9 @@ export function progressLine({ room, tasks, passes = [], members, meId, flow = n
   const idle = people.filter((p) => p.state === 'wait');
   if (last && counts.open === 0) { text = t('flow.line.allFinished'); tone = 'done'; }
   else if (!room.flow) {
-    // 작업 흐름을 켜지 않은 방: AI가 스스로 움직이지 않습니다(손으로 할 일을 적고 넘길 수는 있음).
-    // 새 채널은 작업 흐름을 끈 채로 만들어지므로, 아직 아무 일도 없는 첫 단계면 [시작]으로 보입니다. 단추는 AI·모델·승인 방식·폴더를 고르는 시작 창을 엽니다.
-    const fresh = i === 0 && counts.total === 0;
-    text = counts.open ? t('flow.line.openLeft', { n: counts.open }) : fresh ? t('flow.line.freshStart') : t('flow.line.flowOff'); tone = 'idle';
-    if (isMember && !room.archived) cta = { kind: 'flow', label: t(fresh ? 'flow.line.start' : 'flow.line.turnOn') };
+    text = counts.open ? t('flow.line.openLeft', { n: counts.open }) : t('room.info.workAreaHint');
+    tone = 'idle';
+    if (isMember && !room.archived) cta = { kind: 'workspace', label: t('room.info.viewWorkArea') };
   } else if (flow?.stopped && !flow?.running) {
     // 사람이 이 방의 흐름 작업을 멈춤: 풀기 전에는 다음 할 일로 넘어가지 않습니다.
     text = t('flow.line.stopped'); tone = 'warn';

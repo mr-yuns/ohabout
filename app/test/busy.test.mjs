@@ -140,7 +140,7 @@ const AUDIT = [
   ['components/Message.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => quiet\(ctx\.onTicket\(m, 'ai'\)\)\}>/],
   ['components/FlowBar.jsx', /<BusyButton type="button" className="btn sm flow-bar-cta"/],
   // 진행 줄의 [시작]·[켜기]는 시작 창을 열고, 작업 흐름을 켜는 요청은 그 창의 [시작] 단추가 보냅니다(BusyButton 이 응답까지 돌림).
-  ['App.jsx', /if \(kind === 'flow'\) setOverlay\(\{ type: 'flowStart', roomId: snap\.room\.id \}\);/],
+  ['App.jsx', /if \(type === 'flowStart' && snapRef\.current\?\.me\) return setOverlay\(\{ type, roomId: snapRef\.current\.room\.id \}\);/],
   ['dialogs/FlowStartDialog.jsx', /<BusyButton className="btn primary" busyText="시작하는 중" [^\n]*onClick=\{start\}>시작<\/BusyButton>/],
   ['dialogs/RoomDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => invite\(u\)\}>초대<\/BusyButton>/],
   ['dialogs/SpaceDialogs.jsx', /<BusyButton className="btn sm" onClick=\{\(\) => add\(u\)\}>추가<\/BusyButton>/],

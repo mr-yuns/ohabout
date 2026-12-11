@@ -270,13 +270,13 @@ test('응답할 사람: 담당자들, 담당자가 없는 단계는 구성원 �
 
 test('진행 줄의 바로 가기: 작업 흐름이 꺼진 방, 기획이 없는 방, 내 AI가 준비되지 않은 방', () => {
   const off = line({ room: { ...room(), flow: false } });
-  assert.deepEqual([off.text, off.tone, off.cta], ['작업 흐름이 꺼져 있어요', 'idle', { kind: 'flow', label: '켜기' }]);
+  assert.deepEqual([off.text, off.tone, off.cta], ['내 작업 공간에서 자료를 검토하고 일을 시작할 수 있어요.', 'idle', { kind: 'workspace', label: '내 작업 공간 보기' }]);
   assert.equal(line({ room: { ...room(), flow: false }, tasks: [task(1, 's2', 'todo')] }).text, '할 일 1개가 남았어요');
   assert.equal(line({ room: { ...room(), flow: false }, meId: 99 }).cta, null); // 구성원이 아니면 단추가 없음
   // 새 채널은 작업 흐름을 끈 채로 만들어짐: 아무 일도 없는 첫 단계면 [시작](AI·모델·승인 방식·폴더를 고르는 시작 창을 엶)
   const fresh = line({ room: { ...room('s1'), flow: false } });
-  assert.deepEqual([fresh.text, fresh.tone, fresh.cta], ['시작하면 내 에이전트가 할 일을 먼저 제안해요', 'idle', { kind: 'flow', label: '시작' }]);
-  assert.equal(line({ room: { ...room('s1'), flow: false }, tasks: [task(1, 's1', 'todo')] }).cta.label, '켜기'); // 할 일이 생긴 뒤 끈 방은 [켜기]
+  assert.deepEqual([fresh.text, fresh.tone, fresh.cta], ['내 작업 공간에서 자료를 검토하고 일을 시작할 수 있어요.', 'idle', { kind: 'workspace', label: '내 작업 공간 보기' }]);
+  assert.equal(line({ room: { ...room('s1'), flow: false }, tasks: [task(1, 's1', 'todo')] }).cta.label, '내 작업 공간 보기'); // 할 일이 생긴 뒤 끈 방은 [켜기]
   assert.equal(line({ room: { ...room('s1'), flow: false, archived: true } }).cta, null); // 보관된 채널은 단추 없음
   // 꺼진 방에서는 누가 "판단하는 중"·"기다리는 중"으로 보이지 않음
   assert.ok(!/기다리는 중|보는 중/.test(off.text));

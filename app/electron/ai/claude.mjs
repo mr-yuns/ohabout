@@ -635,7 +635,7 @@ export function claudeOptions({ noRecord = false, botRun = false, userLogin = nu
   return isolatedAiOptions('claude', options, testIsolate);
 }
 
-function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, sessionId, bin, env, aiOptions = {}, userMode = '', work = false, mine = false, askSummaries = false }) {
+function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, sessionId, bin, env, aiOptions = {}, userMode = '', work = false, workspaceOpening = false, mine = false, askSummaries = false }) {
   // 내 AI 세부 설정(추론 강도·생각하기·빠른 모드·승인 방식). 승인 방식은 내 비공개 대화·흐름 작업에서만 바뀝니다.
   const tuned = claudeRunOptions(aiOptions, mode);
   // 권한 모드는 늘 명시합니다(주지 않으면 Claude Code 가 스스로 고르는데, 설정에 없으면 자동 승인(auto)으로 시작할 수 있음).
@@ -645,7 +645,7 @@ function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, s
   // 질문 조사·요약: 늘 기본(모든 권한 건너뛰기는 내가 시킨 내 비공개 대화·작업 흐름에서만).
   const brief = mode === 'question-own' && mine === true;
   const chosen = mode === 'chat' ? claudeMode({ permission: tuned.permissionMode }, userMode) : brief ? briefMode(claudeMode({ permission: aiOptions?.permission }, userMode)) : 'default';
-  const options = { cwd, env, permissionMode: mode === 'chat' && work ? workMode(chosen) : chosen };
+  const options = { cwd, env, permissionMode: mode === 'chat' && work && !workspaceOpening ? workMode(chosen) : chosen };
   // 모든 권한 건너뛰기는 SDK 가 이 표시를 함께 요구합니다(고를 때 메인 프로세스의 확인 창을 거쳤거나 내 Claude 설정의 기본 모드).
   if (options.permissionMode === 'bypassPermissions') options.allowDangerouslySkipPermissions = true;
   if (bin) options.pathToClaudeCodeExecutable = bin;
@@ -1313,7 +1313,7 @@ export function setClaudeDepsForTest(patch = {}) {
   return () => Object.assign(claudeDeps, prev);
 }
 
-async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], readOnlyDirs = [], images = [], promptUuid = '', onProgress, onPart, onInit, onSteer, onSession, onContextCompacted = null, signal, work = false, noRecord = false, mine = false, isolation = null, forceAsk = null, botRun = false, mcp = null }) {
+async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed = new Set(), readDirs = [], readOnlyDirs = [], images = [], promptUuid = '', onProgress, onPart, onInit, onSteer, onSession, onContextCompacted = null, signal, work = false, workspaceOpening = false, noRecord = false, mine = false, isolation = null, forceAsk = null, botRun = false, mcp = null }) {
   const bin = await claudeDeps.locate('claude');
   // 못 찾았는데 SDK 에 든 실행 파일로 몰래 돌지 않게, 화면 안내(설치가 필요해요)와 동작을 맞춥니다.
   if (!bin) throw ownError(t('agents.claude.notInstalled'), { code: 'missing' });
@@ -1322,12 +1322,12 @@ async function runClaudeOnce({ mode = 'chat', cwd, prompt, system, sessionId, mo
   if (isolation && mode !== 'summary' && mode !== 'ask') throw ownError(t('agents.iso.noToolsOnce'));
   const iso = isolation ? await claudeDeps.isolate('claude', { bin, baseEnv: childEnv(), readDirs: [] }) : null;
   try {
-    return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso, mcp });
+    return await runClaudeOnceIn({ mode, cwd: iso ? iso.work : cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs, images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk, botRun: botRun && !iso, mcp });
   } finally {
     await iso?.cleanup({ warn: (m, e) => appLog.warn('claude', m, e) });
   }
 }
-async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs = [], images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, noRecord, mine, bin, iso, forceAsk = null, botRun = false, mcp = null }) {
+async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, aiOptions, askApproval, askUser, onEdit, onEditDone, roomAllowed, readDirs, readOnlyDirs = [], images, promptUuid, onProgress, onPart, onInit, onSteer, onSession, onContextCompacted, signal, work, workspaceOpening, noRecord, mine, bin, iso, forceAsk = null, botRun = false, mcp = null }) {
   const abortController = new AbortController();
   // 사용자가 멈추면(중지 단추·Esc) Claude Code 의 Esc 처럼 지금 차례만 interrupt 로 멈춥니다(세션 기록에 멈춘 자리가 남음).
   // 시간 제한·앱 끄기, 아직 query 가 없을 때, 글 하나로 준 실행(interrupt 를 받지 않음)은 예전처럼 바로 끊습니다.
@@ -1344,7 +1344,7 @@ async function runClaudeOnceIn({ mode, cwd, prompt, system, sessionId, model, ai
   };
   // mine: 내 채널의 기준 문서 조사(question-own). 그 채널에서 고른 승인 방식(없으면 내 Claude 설정)을 따릅니다.
   const brief = mode === 'question-own' && mine === true;
-  const options = claudeOptions({ mode, cwd, system, readDirs, model, sessionId, bin, env: childEnv(), aiOptions, userMode: mode === 'chat' || brief ? claudeDeps.userMode() : '', work, noRecord, mine: brief, askSummaries: mode === 'chat' && claudeDeps.summariesUnset(), botRun, userLogin: botRun ? claudeDeps.userLogin() : null, readOnlyDirs: botRun ? readOnlyDirs : [], mcp });
+  const options = claudeOptions({ mode, cwd, system, readDirs, model, sessionId, bin, env: childEnv(), aiOptions, userMode: mode === 'chat' || brief ? claudeDeps.userMode() : '', work, workspaceOpening, noRecord, mine: brief, askSummaries: mode === 'chat' && claudeDeps.summariesUnset(), botRun, userLogin: botRun ? claudeDeps.userLogin() : null, readOnlyDirs: botRun ? readOnlyDirs : [], mcp });
   options.abortController = abortController;
   options.includePartialMessages = !!onPart;
   // 훅 실행 표시(#22): 내 비공개 대화에서 내 Claude 설정의 훅이 실패하면 접힌 한 줄로 보입니다(SDK includeHookEvents → hook_started·hook_response, showHookEvent).

@@ -45,9 +45,9 @@ test('화면: 시작 줄은 Mac 과 같은 글·단추 차례, 작업 공간이 
     assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), `차례 ${order}`);
     // 작업 공간이 없고 폴더도 없으면 "먼저 폴더를 선택해요"(3b 검토 F9: [시작]이 폰의 폴더 고르기 시트를 띄움. Mac 에서만 고르라는 안내는 없음)
     const noWs = renderToStaticMarkup(React.createElement(FlowStartBar, { remote, roomId: 7, ws: { has: false, available: true, folderLabel: '', flow }, toast: () => {} }));
-    assert.ok(noWs.includes(WS_TEXT.pickFirst) && !noWs.includes(FLOW_START_TEXT.macOnly));
+    assert.equal(noWs, '', 'workspace must first be opened explicitly');
     const withFolder = renderToStaticMarkup(React.createElement(FlowStartBar, { remote, roomId: 7, ws: { has: false, available: true, folderLabel: 'shop', flow }, toast: () => {} }));
-    assert.ok(withFolder.includes(FLOW_START_TEXT.needWorkspace));
+    assert.equal(withFolder, '', 'a known folder does not open the workspace');
     // 도는 중이면 [지시 더하기]만, 확인 카드가 떠 있으면 단추 없이 안내
     const running = renderToStaticMarkup(React.createElement(FlowStartBar, { remote, roomId: 7, ws: { has: true, flow: { ...flow, incoming: [], running: { kind: 'work', taskId: 10 }, runningTitle: '로그인 버그 고치기' } }, toast: () => {} }));
     assert.ok(running.includes(FLOW_START_TEXT.running('로그인 버그 고치기')) && running.includes(FLOW_START_TEXT.noteButton) && !running.includes(`>${FLOW_START_TEXT.startButton}<`));

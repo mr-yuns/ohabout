@@ -129,7 +129,7 @@ function handoffRoom({ ai = 'kiro' } = {}) {
   const server = new FakeServer({ stages: [{ id: 's1', label: '개발', roles: [] }], members: [{ userId: ME.id, name: ME.name, ai }], createdBy: ME.id, flow: false });
   const source = server.post(ME.id, { kind: 'chat', body: '@김담당님의 봇 로그인 버그 고쳐 줘' }).messages[0];
   server.messages.find((x) => x.id === source.id).meta.aiMentions = [ME.id];
-  const card = server.post(ME.id, { kind: 'chat', asAi: true, body: '작업 공간으로 넘길지 확인이 필요해요.', meta: { aiMentionReplyTo: source.id, replyTo: source.id, botHandoff: { title: '로그인 버그 고치기', summary: 'src/login.js', prints: handoffPrints(source, null) } } }).messages[0];
+  const card = server.post(ME.id, { kind: 'chat', asAi: true, body: '작업 공간으로 넘길지 확인이 필요해요.', meta: { aiMentionReplyTo: source.id, replyTo: source.id, botHandoff: { open: true, title: '로그인 버그 고치기', summary: 'src/login.js', prints: handoffPrints(source, null) } } }).messages[0];
   return { server, source, card };
 }
 const handoffIdle = (m) => until(() => !m.orch.running.has(1) && !(m.orch.waiting.get(1) || []).length && !m.orch.handoffJobs?.size, '넘긴 차례 끝');
@@ -209,6 +209,8 @@ test('K6: 봇이 쉬어도 작업 공간 플랫폼이 있으면 [시작]은 작�
   const s3 = soloRoom({ ai: 'none' });
   const c = mac(s3);
   try {
+    await assert.rejects(c.orch.flowStart(1, 10), { code: 'no_workspace' });
+    await c.orch.openWorkspace(1);
     await assert.rejects(c.orch.flowStart(1, 10), (e) => e.code === 'no_agent' && e.message === '작업 공간 플랫폼이 없어요. 설정에서 작업 공간 기본 플랫폼을 선택해 주세요.');
     assert.equal(c.works().length, 0);
   } finally { c.done(); }
