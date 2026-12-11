@@ -84,7 +84,7 @@ export const ROUTES = {
   svcQueue: (p, c) => svcEnabled(c.user) && <SvcQueueScreen room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} kind={p.kind} onBack={c.back} />,
   svcBot: (p, c) => <SvcBotScreen room={c.room} rooms={c.rooms} botId={p.botId} toast={c.toast} onBack={c.back} onRoom={(roomId) => c.openRoom(roomId)} />,
   'channelAi.room': (p, c) => (
-    <WorkspaceScreen room={c.room} roomId={p.roomId} decisionId={p.decisionId} active={p.active} onViewMessage={(id) => c.openRoom(p.roomId, { focusId: id })} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.me} toast={c.toast} onBack={c.back} />
+    <WorkspaceScreen room={c.room} roomId={p.roomId} decisionId={p.decisionId} active={p.active} onViewMessage={(id) => c.openRoom(p.roomId, { focusId: id })} roomTitle={c.rooms.find((r) => r.id === p.roomId)?.title || ''} place={c.rooms.find((r) => r.id === p.roomId) || null} me={c.user} toast={c.toast} onBack={c.back} />
   ),
 };
 

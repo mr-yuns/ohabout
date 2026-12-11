@@ -156,3 +156,16 @@ test('작업 공간 대화의 답 얼굴은 작업 공간 플랫폼의 에이전
   const src = readFileSync(fileURLToPath(new URL('../src/ui/WorkspaceScreen.jsx', import.meta.url)), 'utf8');
   assert.match(src, /<AiChat[\s\S]*?scope=\{roomScope\(roomId\)\} ai=\{ws\?\.platform \|\| ''\}/);
 });
+
+test('the channel work area receives the decision capability of the signed-in account', async () => {
+  const server = await createServer({ root: here, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
+    for (const available of [true, false]) {
+      const user = { id: 5, name: 'Reviewer', features: available ? { decisionReply: true } : {} };
+      const ctx = { room: {}, user, me: { id: user.id, name: user.name }, rooms: [{ id: 1, title: 'Policy' }] };
+      const view = ROUTES['channelAi.room']({ roomId: 1, active: true }, ctx);
+      assert.equal(view.props.me.features?.decisionReply === true, available);
+    }
+  } finally { await server.close(); }
+});
