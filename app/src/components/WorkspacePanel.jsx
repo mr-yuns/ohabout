@@ -31,6 +31,7 @@ import { editReviewField } from '../../electron/answerReviewDrafts.mjs';
 import { askableMembers, botMemoryName } from '../../core/botName.mjs';
 import { roomKind, roomWord, shareLabel, sharedChip, thisRoom } from '../../core/roomTerms.mjs';
 import BotMemoryEditor from './BotMemory.jsx';
+import WorkspaceEntryPlatform from './WorkspaceEntryPlatform.jsx';
 import { ExtraFoldersDialog, useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
 import { agentAiOf, autoAnswerNext, nextFolderName } from '../lib/agentSettings.js';
 import { PlatformChip } from './WorkspacePlatform.jsx';
@@ -575,6 +576,13 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={296} className="ws-more-menu" label={t('workspace.panel.menu')}>
           {/* 보기 방식(간단히·보통·자세히, ⌃O): 에이전트 탭의 작업과 같은 이 Mac 의 한 값. 메뉴 맨 위(두 곳 같은 자리) */}
           {hasAi && <ViewMenuItems close={() => setMenu(null)} onToast={onToast} />}
+          {hasAi && !room.archived && collaboration && ws?.canContinueChannelWork && (
+            <MenuItem icon={<Icon.Chat size={16} />} disabled={!!switchBlock || !!ws.switchBusy} title={switchBlock || ws.switchBusy || undefined} onClick={async () => {
+              setMenu(null);
+              try { await window.room.wsContinueChannelWork(room.id); await readWs(); }
+              catch (e) { onToast(e.message, null, 'error'); }
+            }}>{t('workspace.collaboration.continueHere')}</MenuItem>
+          )}
           {hasAi && session?.has && (
             <>
               {/* 새 세션으로 시작: 지금 세션은 지우지 않고(각 앱에서 다시 열 수 있음) 다음 요청부터 새 세션 */}
@@ -616,7 +624,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         }} />
       )}
       {adopting && (
-        <HomeSessionPicker roomId={room.id} dm={!!room.dm} ai={wsAi} folder={local?.folder || ''} openFirst={wsGate} skipFirst={directedOpen} onClose={() => setAdopting(false)} onToast={onToast}
+        <HomeSessionPicker roomId={room.id} dm={!!room.dm} ai={typeof adopting === 'string' ? adopting : wsAi} folder={local?.folder || ''} openFirst={wsGate} skipFirst={directedOpen} onClose={() => setAdopting(false)} onToast={onToast}
           onDone={(r, next) => {
             setAdopting(false);
             if (next) onLocal?.(next);
@@ -656,7 +664,10 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
       )}
       {!hasAi ? (
         // 작업 공간 플랫폼이 없음(작업 공간 레코드·설정의 작업 공간 기본 플랫폼·봇 플랫폼 모두 없음): 설정의 AI 탭에서 기본 플랫폼을 골라요.
-        <EmptyState title={t('workspace.panel.agentNone')} action={!room.archived && <button className="btn" onClick={() => onOpen('aiSettings')}>{t('workspace.panel.agentSettings')}</button>} />
+        wsGate && !room.archived && !!me
+          ? <WorkspaceEntryPlatform key={room.id} ws={ws} roomId={room.id} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick}
+              collaboration={collaboration} skipFirst={directedOpen} onChooseSession={setAdopting} onSettings={() => onOpen('aiSettings')} onToast={onToast} />
+          : <EmptyState title={t('workspace.panel.agentNone')} action={!room.archived && <button className="btn" onClick={() => onOpen('aiSettings')}>{t('workspace.panel.agentSettings')}</button>} />
       ) : (
         <>
           <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null}

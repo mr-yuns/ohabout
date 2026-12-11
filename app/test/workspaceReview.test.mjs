@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { t } from '../core/i18n/index.mjs';
 import { FakeServer, fakeDisk } from './support/flowHarness.mjs';
 import { sessionSlot } from '../electron/aiSession.mjs';
 import { Workspaces } from '../electron/workspace.mjs';
@@ -613,4 +614,93 @@ test('completion of an old workspace request cannot update a replacement record'
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(h.workspaces.get(1).collaborationStart, 'directed');
   } finally { h.orch.stop(); h.done(); }
+});
+
+test('a connected platform can be picked for just this unopened work area', async () => {
+  const h = harness({ ai: 'none' });
+  try {
+    h.orch.setAiAvailability({ codex: { available: true, connected: true }, claude: { available: false, connected: false } });
+    const info = h.orch.workspaceInfo(1);
+    assert.equal(info.has, false);
+    assert.ok(info.platforms.some(p => p.id === 'codex' && p.ok));
+    assert.equal(h.calls.length, 0);
+    await assert.rejects(h.orch.openChannelWorkspace(1, { openingPlatform: 'claude' }), e => e.code === 'not_ready');
+    assert.equal(h.workspaces.has(1), false);
+    const opened = await h.orch.openChannelWorkspace(1, { openingPlatform: 'codex' });
+    assert.equal(opened.platform, 'codex');
+    assert.equal(h.orch.workspaceInfo(1).platform, 'codex');
+    assert.equal(h.disk.store.get('prefs').defaultWorkspaceAi, undefined);
+  } finally { h.done(); }
+});
+
+test('a legacy work area continues its existing platform session only on an explicit request', async () => {
+  const h = harness({ai: 'codex', guide: 'Check the current policy and continue the existing review.'});
+  try {
+    const original = await h.orch.openWorkspace(1);
+    h.workspaces.setSession(1, 'codex', { id: 'codex-saved-session' });
+    h.disk.logs.appendLog(1, { type: 'me', text: 'Existing research notes' });
+    h.orch.on('error', () => {});
+    await h.orch.openChannelWorkspace(1);
+    assert.equal(h.orch.workspaceInfo(1).canContinueChannelWork, true);
+    assert.equal(h.calls.length, 0);
+    h.orch.askApproval = async () => 'ask';
+    const chat = h.orch.chat.bind(h.orch);
+    let work;
+    h.orch.chat = (...args) => (work = chat(...args));
+    await Promise.all([h.orch.continueChannelWork(1), h.orch.continueChannelWork(1)]);
+    await work;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.workspaces.get(1).id, original.id);
+    assert.equal(h.orch.workspaceInfo(1).canContinueChannelWork, undefined);
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'done');
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.calls[0].threadId, 'codex-saved-session');
+    assert.ok(h.disk.logs.readLog(1).some(entry => entry.text === 'Existing research notes'));
+    assert.ok(h.disk.logs.readLog(1).some(entry => entry.via === 'workspace-open' && entry.text === t('workspace.collaboration.continueRequest')));
+    await h.orch.continueChannelWork(1);
+    assert.equal(h.calls.length, 1);
+  } finally { h.done(); }
+});
+
+test('legacy work does not start after membership is lost while reading the channel', async () => {
+  const h = harness({guide: 'Review the source.'});
+  try {
+    await h.orch.openWorkspace(1);
+    const read = h.orch.conn.api.bind(h.orch.conn);
+    h.orch.conn.api = async (...args) => {
+      const result = await read(...args);
+      h.orch.memberships.set(1, { revoked: true });
+      return result;
+    };
+    await assert.rejects(h.orch.continueChannelWork(1));
+    assert.equal(h.workspaces.get(1).collaborationStart, undefined);
+    assert.equal(h.calls.length, 0);
+  } finally { h.done(); }
+});
+
+
+test('declining the continued turn preserves old work and allows a later explicit retry', async () => {
+  const h = harness({ ai: 'codex', guide: 'Review the shared policy.' });
+  try {
+    const ws = await h.orch.openWorkspace(1);
+    h.workspaces.setSession(1, 'codex', { id: 'prior-thread' });
+    h.orch.on('error', () => {});
+    let firstTurn;
+    const chat = h.orch.chat.bind(h.orch);
+    h.orch.chat = (...args) => (firstTurn = chat(...args));
+    h.orch.askApproval = async () => 'deny';
+    await h.orch.continueChannelWork(1);
+    await assert.rejects(firstTurn, { code: 'flow_gate_cancel' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'failed');
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.workspaces.session(1, 'codex').id, 'prior-thread');
+    h.orch.askApproval = async () => 'ask';
+    await h.orch.openChannelWorkspace(1);
+    await firstTurn;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.workspaces.get(1).id, ws.id);
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'done');
+    assert.equal(h.calls[0].threadId, 'prior-thread');
+  } finally { h.done(); }
 });

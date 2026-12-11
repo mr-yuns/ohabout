@@ -118,7 +118,8 @@ contextBridge.exposeInMainWorld('roomBridge', {
   wsNoticeClose: (roomId) => call('ws:noticeClose', roomId),
   wsMemoryOk: (roomId) => call('ws:memoryOk', roomId),
   wsMemoryReveal: (roomId) => call('ws:memoryReveal', roomId),
-  wsOpen: (roomId, carry, options) => call('ws:open', roomId, carry === true, options?.skipFirst === true),
+  wsContinueChannelWork: (roomId) => call('ws:continueChannelWork', roomId),
+  wsOpen: (roomId, carry, options) => call('ws:open', roomId, carry === true, options?.skipFirst === true, options?.openingPlatform),
   wsClose: (roomId) => call('ws:close', roomId),
   wsSetPlatform: (roomId, ai) => call('ws:platform', roomId, ai), // 작업 공간 플랫폼 바꾸기(4단계)
   // 봇 → 작업 공간 넘기기(3b): 카드의 [넘기기]·[아니요], 결과의 [방에 올리기]·[다시 하기], 옛 맡긴 일의 [작업 공간에서 이어 하기]

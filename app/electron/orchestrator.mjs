@@ -210,6 +210,12 @@ function botHeadOf({ mode, snap, meRow, message, members, owner, canActivity, me
 // Codex 쪽 연결(runAskAssist 의 Codex 분기, codex.mjs 의 askMcp)은 그대로 두었어요.
 const CODEX_ASK_ASSIST = false;
 
+function hasChannelWork(room) {
+  return room?.kind === 'feature' && !room.dm && [room.description,
+    room.aiGuideLocked ? '' : room.aiGuide, room.linkLocked ? '' : room.link,
+  ].some(value => typeof value === 'string' && value.trim());
+}
+
 export class Orchestrator extends EventEmitter {
   constructor({ connection, askApproval, askChoice = null, askForm = null, askConfirm = null, undoDir = '', deviceId, attachRoot = '', aiModels = null, liveDelay = 50, flowDelay = 600, flowWaitMs = undefined, flowOpenMs = undefined, flowTurnMs = undefined, flowGraceMs = undefined, flowRemindMs = undefined, flowLimitRetryMs = undefined, flowPlanTurnMs = undefined, flowPlanBusyMs = undefined, flowFirstMs = undefined, jobTimeoutMs = JOB_TIMEOUT_MS, longJobTimeoutMs = LONG_JOB_TIMEOUT_MS, stuckGraceMs = STUCK_GRACE_MS, deps = {} }) {
     super();
@@ -1061,9 +1067,9 @@ export class Orchestrator extends EventEmitter {
       results: (f.results || []).map((r) => ({ id: r.id, taskId: r.taskId, title: r.title, outcome: r.outcome, publishPending: !!r.publishPending, stageId: r.stageId })) }; // stageId: 폰의 blocksStart 가 Mac 과 같은 판정(4차)
     if (!this.workspaces) return { has: false, available: false, ...base };
     const ws = this.workspaces.get(roomId);
-    if (!ws) return { has: false, available: true, ...base };
+    if (!ws) return { has: false, available: true, ...base, platforms: this.workspacePlatforms(roomId) };
     const collaborationStart = this.firstWorkStatus(ws);
-    return { has: true, available: true, ...base, ...(collaborationStart ? { collaborationStart } : {}), ...(this.sharedNotice(roomId, ws) ? { sharedNotice: this.sharedNotice(roomId, ws) } : {}), ...(ws.memoryTaint ? { memoryTaint: ws.memoryTaint === 'external' ? 'external' : 'members' } : {}), mode: ws.mode, folder: ws.folder, cwd: ws.cwd, branch: ws.branch || '', platform: this.workspaceAi(roomId) || '', platforms: this.workspacePlatforms(roomId), switchBusy: this.switchBusyReason(roomId), state: ws.state || 'idle', missing: !existsSync(ws.cwd),
+    return { has: true, available: true, ...base, ...(!ws.collaborationStart && !ws.elsewhere ? { canContinueChannelWork: true } : {}), ...(collaborationStart ? { collaborationStart } : {}), ...(this.sharedNotice(roomId, ws) ? { sharedNotice: this.sharedNotice(roomId, ws) } : {}), ...(ws.memoryTaint ? { memoryTaint: ws.memoryTaint === 'external' ? 'external' : 'members' } : {}), mode: ws.mode, folder: ws.folder, cwd: ws.cwd, branch: ws.branch || '', platform: this.workspaceAi(roomId) || '', platforms: this.workspacePlatforms(roomId), switchBusy: this.switchBusyReason(roomId), state: ws.state || 'idle', missing: !existsSync(ws.cwd),
       linkChanged: ws.mode === 'worktree' && existsSync(ws.dir) && !linkedAdmin(ws), ...(ws.elsewhere ? { elsewhere: String(ws.elsewhere.name || '') || true } : {}),
       hidden: Array.isArray(ws.memory?.hidden) ? ws.memory.hidden : [], top: ws.top || '', createdAt: ws.createdAt || '', migrated: !!ws.migrated, ...(ws.orphan ? { orphan: true } : {}), ...this.workspaces.size(roomId) };
   }
@@ -1082,16 +1088,37 @@ export class Orchestrator extends EventEmitter {
     if (prior) {
       // Two windows may open the same room at once. A different session choice
       // must not attach to a work area created by the other request.
-      if (options.adopt || prior.adopt) return Promise.reject(friendly(WS_TEXT.busy));
+      if (options.adopt || prior.adopt || prior.openingPlatform !== options.openingPlatform) return Promise.reject(friendly(WS_TEXT.busy));
       return prior.promise;
     }
     const promise = this.openWorkspace(roomId, { ...options, firstWork: true });
-    this.workspaceOpenRequests.set(roomId, { promise, adopt: !!options.adopt });
+    this.workspaceOpenRequests.set(roomId, { promise, adopt: !!options.adopt, openingPlatform: options.openingPlatform });
     const settled = () => {
       if (this.workspaceOpenRequests.get(roomId)?.promise === promise) this.workspaceOpenRequests.delete(roomId);
     };
     promise.then(settled, settled);
     return promise;
+  }
+
+  // An upgrade or an ordinary reopen keeps existing sessions untouched. A member
+  // can explicitly continue that same session with the latest channel materials.
+  async continueChannelWork(roomId) {
+    const ws = this.workspaces?.get(roomId);
+    if (!ws || ws.elsewhere) throw keyedFriendly(tr => wsText(tr).openFirst, 'no_workspace');
+    if (ws.collaborationStart) return;
+    const current = this.roomGuard(roomId);
+    const snap = await this.conn.api('GET', `/api/rooms/${roomId}`);
+    const live = this.workspaces.get(roomId);
+    if (!current() || live?.id !== ws.id || live.elsewhere || !snap?.me || snap.room?.archived) throw friendly(WS_TEXT.busy);
+    // The other window may already have started this same transition.
+    if (live.collaborationStart) return;
+    if (!hasChannelWork(snap.room)) throw keyedFriendly(tr => tr('workspace.collaboration.noMaterials'));
+    const busy = this.switchBusyReason(roomId);
+    if (busy) throw friendly(busy);
+    const why = this.notReadyWhy(roomId, this.workspaceAi(roomId));
+    if (why) throw friendly(t('notes.local.orch.notReadyWsUse', why));
+    const updated = this.workspaces.save(roomId, { collaborationStart: 'pending', linkedFirst: true }, 'first-work');
+    this.startFirstWork(roomId, updated, true);
   }
 
   firstWorkStatus(ws) {
@@ -1124,7 +1151,7 @@ export class Orchestrator extends EventEmitter {
     }
   }
 
-  async openWorkspace(roomId, { carry = false, confirmTakeover = null, pickFolder = null, firstWork = false, skipFirst = false, adopt = null } = {}) {
+  async openWorkspace(roomId, { carry = false, confirmTakeover = null, pickFolder = null, firstWork = false, skipFirst = false, adopt = null, openingPlatform = null } = {}) {
     let takeover = null;
     if (!this.workspaces) throw keyedFriendly((tr) => wsText(tr).unavailable);
     const have = this.workspaces.get(roomId);
@@ -1163,9 +1190,11 @@ export class Orchestrator extends EventEmitter {
     if (!adopt && this.folderState(roomId) !== 'ok') throw Object.assign(friendly(t('notes.local.orch.folderMissing')), { code: 'no_folder' });
     const migrate = carry === true ? this.carrySessions(roomId) : null;
     const room = snap.room;
-    const collaborate = firstWork && room.kind === 'feature' && !room.dm &&
-      [room.description, room.aiGuideLocked ? '' : room.aiGuide, room.linkLocked ? '' : room.link].some(v => typeof v === 'string' && v.trim());
-    const rec = await this.workspaces.open(roomId, { folder, platform: adopt?.ai || this.agentAi(roomId) || '', title: room.title || '', migrate,
+    const collaborate = firstWork && hasChannelWork(room);
+    if (openingPlatform && !this.workspacePlatforms(roomId).some(p => p.id === openingPlatform && p.ok && p.connected && p.available)) {
+      throw keyedFriendly((tr) => tr('workspace.collaboration.platformUnavailable'), { code: 'not_ready' });
+    }
+    const rec = await this.workspaces.open(roomId, { folder, platform: adopt?.ai || openingPlatform || this.agentAi(roomId) || '', title: room.title || '', migrate,
       existingSession: !!adopt, collaborationStart: collaborate ? (skipFirst || adopt ? 'directed' : 'pending') : undefined });
     if (!current() || this.workspaces.get(roomId)?.id !== rec.id) throw friendly(WS_TEXT.busy);
     if (adopt && local.folder !== folder) this.store.setRoom(roomId, { folder });

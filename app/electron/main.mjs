@@ -4603,11 +4603,17 @@ handle('ws:info', (rawRoom) => { needUser(); return orchestrator.workspaceInfo(r
 handle('ws:noticeClose', (rawRoom) => { needUser(); return orchestrator.closeSharedNotice(roomNo(rawRoom)); }); // 남의 글이 든 세션 알림 닫기(3a-2)
 handle('ws:memoryOk', (rawRoom) => { needUser(); return orchestrator.confirmMemory(roomNo(rawRoom)); }); // 남의 글 차례에서 바뀐 작업 기억을 확인함(3a-2 2차)
 handle('ws:memoryReveal', (rawRoom) => { needUser(); const file = orchestrator.memoryFile(roomNo(rawRoom)); if (file) shell.showItemInFolder(file); return !!file; }); // 작업 기억 위치를 Finder 에서
-handle('ws:open', async (rawRoom, carry, skipFirst) => {
+handle('ws:continueChannelWork', async rawRoom => {
+  needUser();
+  const id = roomNo(rawRoom);
+  await orchestrator.continueChannelWork(id);
+  return orchestrator.workspaceInfo(id);
+});
+handle('ws:open', async (rawRoom, carry, skipFirst, rawPlatform) => {
   needUser();
   const roomId = roomNo(rawRoom);
   // 다른 Mac 에 열려 있으면 메인 확인 창으로 넘겨받기를 물어요(이 길에서만, 화면이 보내는 값으로는 건너뛸 수 없음).
-  const rec = await orchestrator.openChannelWorkspace(roomId, { carry: carry === true, skipFirst: skipFirst === true, confirmTakeover: async (other) => (await confirmBox(workspaceTakeoverText(other))).ok });
+  const rec = await orchestrator.openChannelWorkspace(roomId, { carry: carry === true, skipFirst: skipFirst === true, openingPlatform: rawPlatform == null ? undefined : aiName(rawPlatform), confirmTakeover: async (other) => (await confirmBox(workspaceTakeoverText(other))).ok });
   orchestrator.reportStatus(roomId);
   return { ...orchestrator.workspaceInfo(roomId), ...(rec ? {} : { cancelled: true }) };
 });
