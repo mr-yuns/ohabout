@@ -545,6 +545,18 @@ export class Content {
       if (body.body === undefined) throw refuse('empty', 'errors.empty');
       return this.#sealEdit(Number(m[1]), Number(m[2]), body);
     }
+    if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/questions\/(\d+)\/decision-reply$/.exec(p))) {
+      const roomId = Number(m[1]), questionId = Number(m[2]);
+      const current = await this.vault.currentRoomKey(roomId);
+      const reply = await this.#sealMessage(roomId, { kind: 'chat', threadId: questionId, body: body.body, files: body.files,
+        clientId: body.clientId, expectedQuestionRev: body.expectedQuestionRev, questionBasis: body.questionBasis }, TEXT_MAX, current);
+      const title = firstLine(body.questionBasis || body.body, 60);
+      const decisionBody = this.#sealWith(current, roomId, KIND.message('decision'), {
+        by: this.#me(), mid: newMid(), rev: 0, title, note: clean(body.body, 500).replace(/[\uD800-\uDBFF]$/, ''),
+        ...(String(body.body).trim().length > 500 ? { replyTruncated: true } : {}),
+      });
+      return { ...reply, decisionBody };
+    }
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/decisions$/.exec(p))) return this.#sealDecision(Number(m[1]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/artifacts$/.exec(p))) return this.#sealArtifact(Number(m[1]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/tasks$/.exec(p))) return this.#sealTasks(Number(m[1]), body);
@@ -631,7 +643,7 @@ export class Content {
   }
 
   // 글·댓글·질문·AI 답: 본문과 제목·조사한 곳·첨부의 이름과 열쇠를 한 덩어리로 잠급니다.
-  async #sealMessage(roomId, b, textLimit = TEXT_MAX) {
+  async #sealMessage(roomId, b, textLimit = TEXT_MAX, roomKey = null) {
     const kind = MESSAGE_KINDS.includes(b.kind) ? b.kind : 'chat';
     const directReply = kind === 'chat' && !b.asAi && (b.threadId || b.meta?.replyTo);
     const hasBasisRev = (kind === 'ai_draft' || directReply) && b.expectedQuestionRev !== undefined;
@@ -749,7 +761,7 @@ export class Content {
       if (!relayText) throw refuse('bad_relay', 'errors.bad_relay');
     }
     const by = this.#me();
-    const current = await this.vault.currentRoomKey(roomId);
+    const current = roomKey ?? await this.vault.currentRoomKey(roomId);
     const mid = newMid();
     if (relayText) meta = { ...(meta || {}), relay: { original: this.#sealWith(current, roomId, KIND.message('relay'), { by, mid, text: relayText }), keyVersion: current.keyVersion } };
     if (relayText && meta.relay.original.length > SEALED_MAX) throw refuse('too_long', 'core.content.quotedTooLong');
@@ -1368,7 +1380,7 @@ export class Content {
         if (badConsultChoice(content, labels)) return { ...out, title: '', note: '', locked: 'failed' };
         return { ...out, title: String(content.title || ''), note: String(content.note || ''), choice: content.choice, optionText: typeof content.optionText === 'string' ? content.optionText : '' };
       }
-      return { ...out, title: String(content.title || ''), note: String(content.note || '') };
+      return { ...out, title: String(content.title || ''), note: String(content.note || ''), ...(content.replyTruncated === true ? { replyTruncated: true } : {}) };
     } catch (e) {
       return { ...out, title: '', note: '', locked: lockOf(e) };
     }

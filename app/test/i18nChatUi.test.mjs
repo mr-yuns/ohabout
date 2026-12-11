@@ -136,6 +136,9 @@ test('decision request review is visible to the intended recipient and the sende
   assert.match(box, /Channel members can read the request below/);
   assert.match(box, /Which policy applies/);
   assert.match(box, /disabled=""[^>]*>Request a decision/);
+  const quick = draw('ko', m.ShareBox, { mode: 'reply', roomId: 7, canDecideReply: true, replyQuestion: {questionId:20,questionRev:2}, initial: 'Allow it' });
+  assert.match(quick, /이 답으로 결정/);
+  assert.match(quick, /답변만 보내기/);
   const reply = draw('ko', m.ShareBox, { mode: 'reply', roomId: 7, replyQuestion: {questionId:20,questionRev:2}, initial: 'Allow it' });
   assert.match(reply, /원래 질문의 스레드/);
 });

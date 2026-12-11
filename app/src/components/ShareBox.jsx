@@ -15,7 +15,7 @@ import { roleLabel } from '../lib/stages.js';
 // keepEdits: 고친 글이 있어 본문 칸의 Esc 로 바로 닫지 않습니다(홈의 답변 공유 창). 채널 쪽 공유는 그대로 Esc 로 닫습니다.
 const SHARE_FILES_MAX = 5;
 // room: 보낼 방 또는 room.dm("채널에 공유"/"다이렉트 메시지에 공유", 모르면 종류 없는 말, core/roomTerms.mjs)
-export default function ShareBox({ initial, mode, members = [], initialDecision = false, replyQuestion = null, roomId, room = null, intentKey = '', files = [], onSubmit, onComplete, onCancel, recipientLabel = '', keepEdits = false, onEdit, onReviewLock, onBusyChange, onViewSent }) {
+export default function ShareBox({ initial, mode, members = [], initialDecision = false, canDecideReply = false, replyQuestion = null, roomId, room = null, intentKey = '', files = [], onSubmit, onComplete, onCancel, recipientLabel = '', keepEdits = false, onEdit, onReviewLock, onBusyChange, onViewSent }) {
   const [attempt] = useState(() => shareAttempt(roomId, intentKey));
   // 다시 연 상자에는 공개하려던 편집본이 없습니다. 비공개 원문을 재전송 초안으로 채우지 않습니다.
   const [text, setText] = useState(() => attempt.pending ? '' : initial);
@@ -57,7 +57,7 @@ export default function ShareBox({ initial, mode, members = [], initialDecision 
     }
   }
 
-  async function submit() {
+  async function submit(confirmDecision = false) {
     if (submitting.current || readOnly || tooLong || !text.trim() || (asking && !readyToAsk)) return;
     submitting.current = true;
     onBusyChange?.(true);
@@ -66,7 +66,7 @@ export default function ShareBox({ initial, mode, members = [], initialDecision 
       const uploaded = [];
       for (const path of chosenPaths) uploaded.push(await attempt.upload(path));
       const opts = { clientId: attempt.id, ...(uploaded.length ? { files: uploaded } : {}),
-        ...(replying ? { replyQuestion } : {}),
+        ...(replying ? { replyQuestion, ...(confirmDecision === true && canDecideReply ? { confirmDecision: true } : {}) } : {}),
         ...(asking ? { questionTo: picked[0].userId, ...(picked.length > 1 ? { targetUserIds: picked.map(m => m.userId) } : {}), needsDecision: decision || needsDecision, ...(decision ? { decisionKind: 'review' } : {}) } : {}) };
       attempt.remember(true);
       const result = await onSubmit(toWire(text).trim(), opts); // 글머리표 "• " 는 마크다운 "- " 로(lib/listInput.js)
@@ -151,8 +151,9 @@ export default function ShareBox({ initial, mode, members = [], initialDecision 
       {uncertain && <p className="hint" role="status">{t('chat.shareBox.checkingPrev')}</p>}
       <div className="share-actions">
         <button className="btn text sm" disabled={busy} onClick={onCancel}>{t('common.cancel')}</button>
+        {replying && canDecideReply && !uncertain && <button type="button" className="btn sm" disabled={busy || tooLong || !text.trim() || files.some(p => chosen[p.path]?.pending)} onClick={() => submit(false)}>{t('chat.shareBox.replyOnly')}</button>}
         {uncertain ? <BusyButton autoFocus className="btn primary sm" busy={busy} busyText={t('chat.shareBox.checking')} onClick={check}>{t('chat.shareBox.checkResult')}</BusyButton> :
-        <BusyButton className="btn primary sm" busy={busy} busyText={asking || personal ? t('chat.feedback.sending') : t('chat.shareBox.sharing')} disabled={tooLong || !text.trim() || (asking && !readyToAsk) || files.some((p) => chosen[p.path]?.pending)} onClick={submit}>{replying ? t('chat.shareBox.replyDecision') : decision ? t('chat.shareBox.askDecision') : asking ? t('chat.shareBox.sendQuestion') : personal ? t('chat.shareBox.sendMessage') : t('chat.shareBox.share', { kind })}</BusyButton>}
+        <BusyButton className="btn primary sm" busy={busy} busyText={asking || personal ? t('chat.feedback.sending') : t('chat.shareBox.sharing')} disabled={tooLong || !text.trim() || (asking && !readyToAsk) || files.some((p) => chosen[p.path]?.pending)} onClick={() => submit(replying && canDecideReply)}>{replying && canDecideReply ? t('chat.shareBox.finalizeReply') : replying ? t('chat.shareBox.replyDecision') : decision ? t('chat.shareBox.askDecision') : asking ? t('chat.shareBox.sendQuestion') : personal ? t('chat.shareBox.sendMessage') : t('chat.shareBox.share', { kind })}</BusyButton>}
       </div>
       {anchor && personal && asking ? <TargetMenu anchor={anchor} others={members} targets={selectedIds} up={false}
         onPick={member => setTargets(selectedIds.includes(member.userId) ? selectedIds.filter(id => id !== member.userId) : [...selectedIds, member.userId])}

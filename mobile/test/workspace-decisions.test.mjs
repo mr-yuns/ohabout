@@ -25,6 +25,22 @@ test('send only the reviewed text to one active colleague, or reply to the origi
   assert.deepEqual(c.sent[1], { kind: 'chat', threadId: 13, expectedQuestionRev: 2, questionBasis: question.body, body: 'Edited before sending', clientId: 'abc' });
 });
 
+test('explicitly recording a reviewed reply calls the atomic endpoint', async () => {
+  const c = context();
+  let recorded;
+  const api = c.room.api;
+  c.room.api = (method, path, value) => {
+    if (method === 'GET') return api(method,path,value);
+    recorded = { method, path, value };
+    return { messages: [{id:40,kind:'chat'}, {id:41,kind:'decision_request'}, {id:42,kind:'decision'}] };
+  };
+  const result = await postWorkspaceDecision({ ...c, review, confirmDecision: true });
+  assert.equal(result.id, 40);
+  assert.equal(recorded.path, '/api/rooms/7/questions/13/decision-reply');
+  assert.equal(recorded.value.expectedQuestionRev, 2);
+  assert.equal(recorded.value.body, 'Edited before sending');
+});
+
 test('inactive or different recipient, closed, stale, unreadable, and changed account cannot post', async () => {
   const c = context();
   for (const id of [2, 9, 999]) await assert.rejects(postWorkspaceDecision({ ...c, recipient: id }), /chooseRecipient/);

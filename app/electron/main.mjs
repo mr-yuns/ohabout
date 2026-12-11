@@ -3569,7 +3569,7 @@ function shareFiles(list) {
 }
 handle('ai:reviewWorkspaceDecision', (rawRoom, messageId) => orchestrator.reviewWorkspaceDecision(roomNo(rawRoom), idNo(messageId, 'message')));
 handle('ai:share', (roomId, text, opts) => orchestrator.share(roomNo(roomId), cleanText(text, 20000, 'shareBody'), {
-  ...(opts?.replyQuestion ? { replyQuestion: { questionId: idNo(opts.replyQuestion.questionId, 'message'), questionRev: opts.replyQuestion.questionRev } } : {}),
+  ...(opts?.replyQuestion ? { confirmDecision: opts.confirmDecision === true, replyQuestion: { questionId: idNo(opts.replyQuestion.questionId, 'message'), questionRev: opts.replyQuestion.questionRev } } : {}),
   questionTo: opts?.questionTo ? idNo(opts.questionTo, 'owner') : undefined, needsDecision: opts?.needsDecision === true, decisionKind: opts?.decisionKind === 'review' ? 'review' : undefined,
   files: shareFiles(opts?.files), clientId: opts?.clientId === undefined ? undefined : uuid(opts.clientId, 'shareNo'),
 }));

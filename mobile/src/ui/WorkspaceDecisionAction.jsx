@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { decisionRequestDraft } from '@core/decisionRequest.mjs';
 import { useT } from '@app/lib/i18n.jsx';
 import { shareAttempt } from '@app/lib/shareAttempt.js';
@@ -14,8 +14,8 @@ export function WorkspaceDecisionAction({ room, roomId, entry, me, toast, onView
   if (sent) return <button type="button" className="link-btn" onClick={() => onView?.(review?.questionId || sent.id)}>{t('mobile.wsScreen.viewInChannel')}</button>;
   return <>
     <button type="button" className="link-btn" onClick={() => setOpen(true)}>{t(review ? 'mobile.wsScreen.reply' : 'mobile.wsScreen.ask')}</button>
-    {open ? <DecisionSheet room={room} roomId={roomId} entry={entry} me={me} onClose={() => setOpen(false)} onSent={(message) => {
-      setSent(message); setOpen(false); toast?.(t(review ? 'mobile.wsScreen.replySent' : 'mobile.wsScreen.askSent'));
+    {open ? <DecisionSheet room={room} roomId={roomId} entry={entry} me={me} onClose={() => setOpen(false)} onSent={(message, decided) => {
+      setSent(message); setOpen(false); toast?.(t(decided ? 'chat.shareBox.decisionRecorded' : review ? 'mobile.wsScreen.replySent' : 'mobile.wsScreen.askSent'));
     }} /> : null}
   </>;
 }
@@ -24,6 +24,8 @@ function DecisionSheet({ room, roomId, entry, me, onClose, onSent }) {
   const { t } = useT();
   const review = entry.decisionReview;
   const [epoch] = useState(room.epoch);
+  const busy = useRef(false);
+  const canDecideReply = !!review && !!me.features?.decisionReply;
   const [attempt] = useState(() => shareAttempt(roomId, `workspace-decision:${room.serverUrl}:${me.id}:${roomId}:${entry.id}`, room));
   const [text, setText] = useState(() => attempt.pending || entry.cut ? '' : review ? entry.text : decisionRequestDraft(entry.text));
   const [people, setPeople] = useState(null);
@@ -40,8 +42,9 @@ function DecisionSheet({ room, roomId, entry, me, onClose, onSent }) {
     }).catch((e) => { if (active) setIssue(errorText(e)); });
     return () => { active = false; };
   }, [room, roomId, me.id, review, retry]);
-  const send = async () => {
-    if (room.epoch !== epoch) return;
+  const send = async (confirmDecision = false) => {
+    if (room.epoch !== epoch || busy.current) return;
+    busy.current = true;
     setSending(true); setIssue('');
     try {
       if (attempt.pending) {
@@ -52,16 +55,16 @@ function DecisionSheet({ room, roomId, entry, me, onClose, onSent }) {
         // Require a fresh explicit send after checking a lost response.
         return;
       }
-      const message = await postWorkspaceDecision({ room, roomId, meId: me.id, epoch, review, recipient: Number(to), text, clientId: attempt.id, t, beforeSend: () => attempt.remember(true) });
+      const message = await postWorkspaceDecision({ room, roomId, meId: me.id, epoch, review, confirmDecision: canDecideReply && confirmDecision === true, recipient: Number(to), text, clientId: attempt.id, t, beforeSend: () => attempt.remember(true) });
       if (!message?.id) throw new Error(t('mobile.wsScreen.checkSent'));
       if (room.epoch !== epoch) return;
-      attempt.complete(message); onSent(message);
+      attempt.complete(message); onSent(message, confirmDecision === true);
     } catch (e) {
       if (room.epoch !== epoch) return;
       if (attempt.pending && uncertainPost(e)) setUncertain(true);
       else { attempt.remember(false); setUncertain(false); }
       setIssue(errorText(e));
-    } finally { setSending(false); }
+    } finally { busy.current = false; setSending(false); }
   };
   const title = t(review ? 'mobile.wsScreen.reply' : 'mobile.wsScreen.ask');
   return <Sheet open onClose={() => { if (!sending) onClose(); }} title={title}>
@@ -77,7 +80,8 @@ function DecisionSheet({ room, roomId, entry, me, onClose, onSent }) {
         {!text && !entry.cut ? <button type="button" className="link-btn" disabled={sending || entry.text.length > 20000} onClick={() => setText(entry.text)}>{t('mobile.wsScreen.useAnswer')}</button> : null}</> : null}
       {issue ? <p className="hint" role="alert">{issue}</p> : null}
       {!review && !people && issue && !uncertain ? <button type="button" className="link-btn" onClick={() => setRetry(n => n + 1)}>{t('common.retry')}</button> : null}
-      <Busy className="btn primary" disabled={sending || (!uncertain && (!text.trim() || text.length > 20000 || (!review && !to)))} onClick={send}>{t(uncertain ? 'mobile.wsScreen.checkSent' : 'mobile.wsScreen.sendToChannel')}</Busy>
+      {canDecideReply && !uncertain && <Busy className="btn" disabled={sending || !text.trim() || text.length > 20000} onClick={() => send(false)}>{t('chat.shareBox.replyOnly')}</Busy>}
+      <Busy className="btn primary" disabled={sending || (!uncertain && (!text.trim() || text.length > 20000 || (!review && !to)))} onClick={() => send(canDecideReply)}>{t(uncertain ? 'mobile.wsScreen.checkSent' : canDecideReply ? 'chat.shareBox.finalizeReply' : 'mobile.wsScreen.sendToChannel')}</Busy>
     </div>
   </Sheet>;
 }

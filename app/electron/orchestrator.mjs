@@ -4926,7 +4926,7 @@ export class Orchestrator extends EventEmitter {
 
   // 사람이 확인하고 고친 글만 방에 올립니다.
   // files: 공유 상자에서 고른 파일(이미 방에 올린 첨부 번호). 글과 함께 붙입니다.
-  async share(roomId, text, { questionTo, needsDecision, decisionKind, files = [], clientId, replyQuestion = null } = {}) {
+  async share(roomId, text, { questionTo, needsDecision, decisionKind, files = [], clientId, replyQuestion = null, confirmDecision = false } = {}) {
     // 내 AI 답 공유(AI 메모·질문)에는 투표·사다리를 올릴 수 없습니다. 답에 붙은 블록은 빼고 안내합니다(투표는 내 AI 창의 초안 열기로 올림).
     const delivery = splitDelivery(activityForPost(String(text || '').trim()).text);
     const body = delivery.body;
@@ -4936,7 +4936,9 @@ export class Orchestrator extends EventEmitter {
       const current = this.roomGuard(roomId);
       const q = await readQuestionForReply(path => this.conn.api('GET', path), roomId, this.me?.id, replyQuestion);
       if (!current()) throw localError(t('errors.no_request'));
-      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', threadId: q.id, body, expectedQuestionRev: q.bodyRev ?? 0, questionBasis: q.body, ...attach });
+      const reply = { body, expectedQuestionRev: q.bodyRev ?? 0, questionBasis: q.body, ...attach };
+      if (confirmDecision) return this.conn.api('POST', `/api/rooms/${roomId}/questions/${q.id}/decision-reply`, reply);
+      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { ...reply, kind: 'chat', threadId: q.id });
     }
     // 에이전트 → 봇 → 채널: 내가 [공유]를 눌러 확인한 글이에요. 글에 전달 항목 목록이 있으면 봇이 받는 사람에게 맞춰 다시 써 봇 글로(원문은 접어 붙임),
     // 봇이 꺼졌거나 다시 쓰지 못했으면 내가 확인한 그 글을 내 이름으로 올려요.

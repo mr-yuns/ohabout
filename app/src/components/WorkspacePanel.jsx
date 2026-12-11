@@ -451,7 +451,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   const jumpRef = useRef(onJump); // 검토 카드의 참고한 대화·맡긴 메시지로 가기
   jumpRef.current = onJump;
   const channel = useMemo(() => ({
-    roomId: room.id, dm: !!room.dm, draftKey, members: others, ShareBox: room.archived ? null : ShareBox,
+    roomId: room.id, dm: !!room.dm, draftKey, members: others, canDecideReply: !!user.features?.decisionReply, ShareBox: room.archived ? null : ShareBox,
     onActivityDraft: canPostActivity ? value => setActivityDraft({ roomId: room.id, ...value }) : null,
     onShare: (text, opts) => window.room.aiShare(room.id, text, opts),
     onAddTask: taskAllowed ? (text) => setTaskDraft({ roomId: room.id, stageId: stage.id, visit: room.stageSeq, label: stage.label, titles: replyTaskTitles(text) }) : null,

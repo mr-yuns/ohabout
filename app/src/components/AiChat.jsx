@@ -240,7 +240,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   }
   function shared(opts) {
     setBox(null);
-    onToast(opts.questionTo ? t('ai.chat.questionSent') : t('ai.chat.shared', { label: shareLabel(channel?.dm, t) }));
+    onToast(opts.confirmDecision ? t('chat.shareBox.decisionRecorded') : opts.questionTo ? t('ai.chat.questionSent') : t('ai.chat.shared', { label: shareLabel(channel?.dm, t) }));
   }
   const ShareBox = channel?.ShareBox;
 
@@ -286,7 +286,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
         </div>
       )}
       {channel && e.roomContext && <ChannelContext info={e.roomContext} dm={channel.dm} />}
-      {box && ShareBox ? <ShareBox initial={box === 'decision' ? decisionRequestDraft(plainAnswer) : plainAnswer} mode={box} replyQuestion={box === 'reply' ? e.decisionReview : undefined} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
+      {box && ShareBox ? <ShareBox initial={box === 'decision' ? decisionRequestDraft(plainAnswer) : plainAnswer} mode={box} canDecideReply={channel.canDecideReply} replyQuestion={box === 'reply' ? e.decisionReview : undefined} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className={`ai-reply-actions${lastAi ? ' last' : ''}`}>
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
             title={shareLabel(false, t)}

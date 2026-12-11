@@ -61,6 +61,61 @@ const ask = (token, body, extra = {}, room = T.room) => post(token, { kind: 'que
 const draft = (token, questionId, body, meta = {}, room = T.room) => post(token, { kind: 'ai_draft', asAi: true, parentId: questionId, body, meta: { title: '답 제목', ...meta } }, room);
 const notifies = (s, kind) => s.events.filter((e) => e.type === 'notify' && e.kind === kind);
 
+test('a reviewed reply and its decision commit together and recover by receipt', async () => {
+  const {room} = await call('POST', '/api/rooms', {title:'Policy decision', kind:'discussion', visibility:'private',
+    ai:'none', invite:[{userId:ID.back}, {userId:ID.pub}]}, T.plan);
+  const path = `/api/rooms/${room.id}`;
+  for (const token of [T.back, T.pub]) await call('POST', path + '/join', {ai:'none'}, token);
+  const [question] = (await ask(T.plan, 'What is the new return window?', {targetUserId:ID.back, meta:{needsDecision:true}}, room.id)).messages;
+  const route = path + '/questions/' + question.id + '/decision-reply';
+  const input = {body:'Extend the return window by seven days.', questionBasis:question.body,
+    expectedQuestionRev:question.bodyRev, clientId:'review-answer-one-tap'};
+  assert.notEqual((await call('POST',route,input,T.pub)).status,200);
+  const stale = await call('POST',route,{...input,expectedQuestionRev:question.bodyRev+1},T.back);
+  assert.equal(stale.error.code,'question_changed');
+  const probe = await call('GET',path+'?latest=1',null,T.back);
+  assert.equal(probe.decisions.length,0);
+
+  const [one,two] = await Promise.all([call('POST',route,input,T.back),call('POST',route,input,T.back)]);
+  assert.equal(one.status, 200, JSON.stringify(one.error));
+  assert.equal(two.status, 200, JSON.stringify(two.error));
+  assert.equal(Number(!!one.repeated)+Number(!!two.repeated),1);
+  assert.deepEqual(one.messages.map(m=>m.kind), ['chat','decision_request','decision']);
+  assert.deepEqual(one.messages.map(m=>m.id), two.messages.map(m=>m.id));
+  assert.equal(one.decision.note, input.body);
+  const receipt = await call('GET',path+'/messages/sent/'+input.clientId,null,T.back);
+  assert.deepEqual(receipt.messages.map(m=>m.id), one.messages.map(m=>m.id));
+  assert.equal((await call('POST',route,{...input,clientId:'another-device-reply'},T.back)).error.code,'decided');
+  const shared = await call('GET',path+'?latest=1',null,T.pub);
+  assert.equal(shared.decisions.length,1);
+  assert.equal(shared.decisions[0].title, question.body);
+  assert.equal(shared.decisions[0].note, input.body);
+  const raw = await rawCall('GET',path+'?latest=1',null,T.pub);
+  assert.ok(!JSON.stringify(raw).includes(input.body));
+  assert.ok(!JSON.stringify(raw).includes(question.body));
+
+  const edit = await call('PATCH',path+'/messages/'+question.id,{body:'What is the revised window?',expectedBodyRev:question.bodyRev},T.plan);
+  assert.equal(edit.status,200);
+  assert.equal((await call('POST',route,{...input,clientId:'old-screen-answer'},T.back)).error.code,'question_changed');
+  const newRevision = {...input,body:'Change it to ten days.',questionBasis:edit.message.body,expectedQuestionRev:edit.message.bodyRev};
+  const concurrent = await Promise.all(['device-one-answer','device-two-answer'].map(clientId=>
+    call('POST',route,{...newRevision,clientId},T.back)));
+  assert.deepEqual(concurrent.map(r=>r.status).sort(), [200,409]);
+  assert.equal(concurrent.find(r=>r.status===200).decision.note, newRevision.body);
+  const [other] = (await ask(T.plan,'Different question', {targetUserId:ID.back,meta:{needsDecision:true}},room.id)).messages;
+  assert.equal((await call('POST',path+'/questions/'+other.id+'/decision-reply',input,T.back)).error.code,'post_unavailable');
+  // Force the last write to fail after a valid reply and request have been prepared.
+  const failId = 'rollback-entire-decision';
+  const wire = await rawCall('GET',path+'/messages/sent/'+input.clientId,null,T.back);
+  const invalid = {body:wire.messages[0].body,requestBody:wire.messages[1].body,decisionBody:'invalid',
+    keyVersion:wire.messages[0].keyVersion,expectedQuestionRev:other.bodyRev,clientId:failId};
+  assert.equal((await rawCall('POST',path+'/questions/'+other.id+'/decision-reply',invalid,T.back)).status,400);
+  assert.deepEqual((await call('GET',path+'/messages/sent/'+failId,null,T.back)).messages,[]);
+  const retry = await call('POST',path+'/questions/'+other.id+'/decision-reply',{...input,clientId:failId,expectedQuestionRev:other.bodyRev,questionBasis:other.body},T.back);
+  assert.equal(retry.status,200);
+
+});
+
 test('직접 답한 담당자의 늦은 자동 조사는 판정을 다시 열지 않고 수동 공유와 다른 담당자의 답은 허용한다', async t => {
   const { room } = await call('POST', '/api/rooms', {
     title: '직접 답과 자동 조사', visibility: 'private', ai: 'none', invite: [{ userId: ID.back }, { userId: ID.pub }],
