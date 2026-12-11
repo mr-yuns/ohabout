@@ -1,6 +1,6 @@
 /* 폰 홈(ui/Home.jsx, 2026-12 글라스 시안 PhoneHome): 오로라 바탕 위에 구역 머리(바탕 위) + 진한 유리 카드. 숫자 카드 2개 · 답을 기다리는 작업 · 내 메모 · 에이전트 · 안 읽은 것 · 채널 · 다이렉트 메시지 · 서비스 봇.
    홈 전용(.home-screen)이라 다른 탭에는 번지지 않아요. 색·둥글기는 공용 토큰(theme/tokens.css)만 써요. */
-.home-screen { background: var(--tray-img), var(--tray); }
+.home-screen { background: transparent; }
 .home-wsrow { padding: 0 calc(var(--gut) + var(--right)) 10px calc(var(--gut) + var(--left)); display: flex; }
 /* 워크스페이스 전환: 화면 폭 유리 줄(타일 · 이름 · ⌄) */
 .home-wsrow .ws-switch { flex: 1; max-width: none; margin: 0; min-height: var(--tap); padding: 0 14px 0 8px; gap: 10px; border-radius: var(--r-panel);
@@ -20,7 +20,7 @@ button.home-stat-c { width: 100%; text-align: left; color: var(--ink); font: inh
 button.home-stat-c:active { transform: scale(.98); }
 button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { button.home-stat-c { transition: none; } button.home-stat-c:active { transform: none; } }
-.home-stat-c b { font-size: 34px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.home-stat-c b { font-size: 2.125rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
 .home-stat-c b.acc { color: var(--accent-ink); }
 .home-stat-c > span { font-size: var(--fs-sm); color: var(--sub); }
 /* 오늘 끝난 작업: 두 칸을 다 쓰는 한 줄 카드(이름 · 한 줄 · 숫자 · ›) */
@@ -44,7 +44,7 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .rows > li + li::before, .home-screen .home-group li + li .task-line::before { left: 68px; right: 0; border-top-color: var(--line); }
 .home-screen .home-group .room-row { align-items: center; min-height: 0; padding: 10px 16px; gap: 12px; }
 .home-screen .home-group .room-row:active, .home-screen .home-group .task-line:active { background: var(--side-on, var(--press)); }
-.home-screen .home-group .room-row .avatar.lg { width: 40px; height: 40px; margin-top: 0; font-size: 17px; border-radius: var(--r-md); }
+.home-screen .home-group .room-row .avatar.lg { width: 40px; height: 40px; margin-top: 0; font-size: 1.0625rem; border-radius: var(--r-md); }
 .home-screen .home-group .room-row .avatar.lg:not(.channel) { border-radius: 50%; }
 .home-screen .home-group .room-main { padding-top: 0; gap: 0; }
 .home-screen .home-group .room-name { font-size: var(--fs-base); font-weight: 500; }
@@ -84,7 +84,7 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-ask-main .task-text small { display: -webkit-box; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; font-size: var(--fs-md); color: var(--sub); -webkit-line-clamp: 2; }
 .home-screen .home-group .task-approval-icon { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); }
 .home-screen .home-group .task-approval-icon.q { background: var(--accent-soft); color: var(--accent-ink); }
-.home-q-mark { font-size: 18px; font-weight: 600; }
+.home-q-mark { font-size: var(--fs-xl); font-weight: 600; }
 .home-ask-allow { flex: none; min-width: 60px; min-height: 40px; padding: 0 16px; border-radius: var(--r-pill); font-size: var(--fs-md); font-weight: 600; justify-content: center; }
 .home-screen .home-group .memo-save { flex: none; min-width: 64px; min-height: 36px; padding: 0 16px; font-size: var(--fs-md); }
 .home-screen .toolbar-side { margin-right: 2px; }

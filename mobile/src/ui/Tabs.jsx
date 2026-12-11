@@ -5,7 +5,7 @@
 // 모든 줄은 화면 폭에 맞추고 가로로 밀리지 않습니다.
 import React, { useEffect, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Icon, haptic, useTick } from './parts.jsx';
+import { Aurora, Icon, haptic, useTick } from './parts.jsx';
 import Chats from './Chats.jsx';
 import Home from './Home.jsx';
 import HomeAi from './HomeAi.jsx';
@@ -68,6 +68,7 @@ export default function Tabs({ c, active }) {
   const openTask = (r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd });
   return (
     <div className="screen tabs">
+      {active && <Aurora />}
       <div className="tab-body">
         {list('home', <Home c={c} active={active && tab === 'home'} onOpenTask={openTask} onTab={setTab} />)}
         {list('channels', <Chats kind="channel" active={active && tab === 'channels'} {...listProps} />)}
