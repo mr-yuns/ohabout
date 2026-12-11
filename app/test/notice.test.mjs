@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { noticeList, pinnedTime, pickNotice, noticeLine, noticeWho, isNoticeFolded, loadFolded, saveFolded } from '../src/lib/notice.js';
+import { noticeChipFor, noticeList, pinnedTime, pickNotice, noticeLine, noticeWho, isNoticeFolded, loadFolded, saveFolded } from '../src/lib/notice.js';
 
 const pin = (messageId, pinnedAt, extra = {}) => ({ messageId, pinnedAt, body: `글 ${messageId}`, authorName: '나래', pinnedByName: '나래', ...extra });
 const memory = () => { const d = {}; return { d, getItem: (k) => d[k] ?? null, setItem: (k, v) => { d[k] = v; }, removeItem: (k) => { delete d[k]; } }; };
@@ -69,4 +69,12 @@ test('접은 기록은 방마다 저장하고 저장소 오류는 삼킴', () =>
   const broken = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); }, removeItem() { throw new Error('x'); } };
   assert.equal(loadFolded('a', broken), null);
   assert.doesNotThrow(() => saveFolded('a', 1, broken));
+});
+
+test('방과 미리보기의 공지 칩은 새 공지에만 점을 붙이고 펼친 동안에는 사라져요', () => {
+  const notices = [pin(7, 100)];
+  assert.equal(noticeChipFor([], null), null);
+  assert.deepEqual(noticeChipFor(notices, null), { unseen: true });
+  assert.deepEqual(noticeChipFor(notices, 7), { unseen: false });
+  assert.equal(noticeChipFor(notices, null, true), null);
 });

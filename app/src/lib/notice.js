@@ -69,6 +69,11 @@ export function isNoticeFolded(list, folded) {
   return list.every((p) => p.messageId === id || pinnedTime(p) <= ref);
 }
 
+// 공지 줄이 닫힌 채널 머리와 읽기 전용 미리보기는 같은 칩을 그려요.
+export function noticeChipFor(list, folded, open = false) {
+  return list.length && !open ? { unseen: !isNoticeFolded(list, folded) } : null;
+}
+
 export const noticeKey = (scope) => `notice:${scope}`;
 const defaultStore = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 
