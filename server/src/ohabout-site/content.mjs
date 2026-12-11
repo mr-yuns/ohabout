@@ -79,7 +79,7 @@ export const copy = {
     "guideBefore": "시작 전",
     "guideAfter": "완료 확인",
     "demo": "기능 시연",
-    "captured": "공개용 예시 계정과 데이터로 촬영한 실제 한국어 앱 화면이에요.",
+    "captured": "예시 계정으로 촬영한 OhAbout 화면이에요.",
     "caseCapture": "예시 메시지와 파일을 사용해 실제 앱 화면에서 촬영했어요.",
     "screenshot": "전체 화면",
     "koName": "한국어",
@@ -98,8 +98,6 @@ export const copy = {
     "scriptHelp": "공식 주소에 연결되지 않으면 스크립트를 직접 받으세요. 받은 파일이 있는 폴더에서 다음 명령을 실행하세요.",
     "appStore": "App Store · 출시 예정",
     "appStorePending": "iOS용 OhAbout은 출시 준비 중이에요.",
-    "github": "GitHub · 공개 예정",
-    "githubPending": "GitHub 공개 저장소는 준비 중이에요.",
     "theme": "밝은 화면과 어두운 화면 바꾸기",
     "downloadShort": "다운로드",
     "crumb": "현재 위치",
@@ -107,9 +105,9 @@ export const copy = {
     "tourTitle": "한곳에서 대화하고, 맡기고, 확인해요",
     "phonesTitle": "폰에서도 그대로 이어가요",
     "phonesDesc": "Mac에서 하던 채널과 작업을 폰에서 같은 구조로 열어요.",
-    "heroAlt": "OhAbout Mac 앱: 주말 모임 채널에서 메모 봇을 부르고 투표로 시간을 정하는 장면",
+    "heroAlt": "OhAbout Mac 홈에서 주말 모임 채널을 여는 장면",
     "phoneHomeAlt": "폰 홈 화면: 기다리는 작업과 안 읽은 메시지",
-    "phoneChatsAlt": "폰 채널 목록: 주말 모임과 점심방"
+    "phoneChatsAlt": "폰에서 모임 채널과 안 읽은 메시지를 확인하는 화면"
   },
   "en": {
     "product": "Product",
@@ -191,7 +189,7 @@ export const copy = {
     "guideBefore": "Before you start",
     "guideAfter": "Check the result",
     "demo": "Feature walkthrough",
-    "captured": "Recorded in the current Korean app using example accounts and data.",
+    "captured": "Recorded in OhAbout using sample accounts and conversations.",
     "caseCapture": "Recorded in the app with fictional messages and files.",
     "screenshot": "Application overview",
     "koName": "Korean",
@@ -210,8 +208,6 @@ export const copy = {
     "scriptHelp": "If the official address is unavailable, download the script directly. Open Terminal in the folder containing the file and run the command below.",
     "appStore": "App Store · Coming soon",
     "appStorePending": "OhAbout for iOS is coming soon.",
-    "github": "GitHub · Coming soon",
-    "githubPending": "The public GitHub repository is coming soon.",
     "theme": "Switch between light and dark",
     "downloadShort": "Download",
     "crumb": "Breadcrumb",
@@ -219,9 +215,9 @@ export const copy = {
     "tourTitle": "Talk, hand off and review in one place",
     "phonesTitle": "Pick up right where you left off on your phone",
     "phonesDesc": "Open the channels and work from your Mac on your phone, laid out the same way.",
-    "heroAlt": "The OhAbout Mac app: calling a notes bot in a weekend plans channel and voting on a time",
+    "heroAlt": "Opening the weekend plans channel from the OhAbout Mac home screen",
     "phoneHomeAlt": "Phone home: pending tasks and unread messages",
-    "phoneChatsAlt": "Phone channel list: weekend plans and lunch"
+    "phoneChatsAlt": "Channels and unread messages on the phone"
   }
 };
 
@@ -283,7 +279,7 @@ export const features = {
       "shortLabel": "작업 공간",
       "title": "요청을 내 작업 공간으로",
       "description": "채널에서 받은 질문을 개인 작업으로 이어가며 필요한 에이전트와 자료를 확인해요.",
-      "alt": "배포 준비 채널과 내 Mac의 에이전트 작업 공간을 함께 연 화면",
+      "alt": "주말 모임 채널 옆에 작업 공간을 연 화면",
       "steps": [
         "채널에 들어온 요청을 확인해요.",
         "요청을 작업 공간으로 넘기는 카드에서 내 작업을 열어요.",
@@ -298,7 +294,7 @@ export const features = {
       "shortLabel": "Work area",
       "title": "Continue in your work area",
       "description": "Take a request from the channel into a personal task and review it with the agent and resources you need.",
-      "alt": "Deploy preparation channel and an agent work area on the Mac",
+      "alt": "A weekend planning channel with its work area open on the Mac",
       "steps": [
         "Review the incoming request in its channel.",
         "Open a personal task from the handoff card.",
@@ -316,7 +312,7 @@ export const features = {
       "shortLabel": "결과 공유",
       "title": "고른 내용과 파일을 공유하기",
       "description": "공유할 답과 파일을 직접 고르고 요청한 동료에게 보내요.",
-      "alt": "주말 모임 메모와 파일을 모임 채널에 공유하는 화면",
+      "alt": "에이전트가 정리한 산책 코스를 모임 채널에 공유하는 화면",
       "steps": [
         "작업 공간에서 동료에게 전달할 답을 검토해요.",
         "공유 동작을 열고 보낼 문구와 필요한 파일을 골라요.",
@@ -331,7 +327,7 @@ export const features = {
       "shortLabel": "Share",
       "title": "Share what you select",
       "description": "Select the reply and files you want to share, then return them to the channel or direct message where your teammate asked.",
-      "alt": "Sharing the weekend note and file back in the original channel or direct message",
+      "alt": "Sharing an agent’s walking route suggestion to the weekend plans channel",
       "steps": [
         "Review the answer in your work area.",
         "Open the share action and select the message and files.",

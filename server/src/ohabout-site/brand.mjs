@@ -1,6 +1,7 @@
 import { DEFAULT_SITE_LANG } from './routes.mjs';
 
 export const SITE_NAME = 'OhAbout';
+export const PUBLIC_REPOSITORY = 'https://github.com/mr-yuns/ohabout';
 export const SITE_SLOGAN = 'Start with a conversation. Take it further together.';
 
 // 앱 아이콘(app/build/icon.svg)과 같은 그림이에요. 바깥 여백 100을 잘라 타일만 쓰고, 테두리 색은 토큰 --tile-edge 로 바꿔요.
