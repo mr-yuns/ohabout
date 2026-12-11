@@ -1186,6 +1186,31 @@ export function createRoomServer({
     editMessage: db.prepare('UPDATE messages SET body = ?, key_version = ?, edited_at = ?, body_rev = body_rev + 1 WHERE id = ?'),
     // 지운 글은 잠긴 내용도 바로 지웁니다.
     deleteMessage: db.prepare("UPDATE messages SET deleted = 1, body = '', edited_at = ?, delete_sig = ? WHERE id = ?"),
+    // Limit after resolving each question's recipients so answered rows do not displace older open work.
+    // Start each lookup from the short JSON target list. Unary + on m.id removes
+    // SQLite column affinity so both JSON expression indexes can seek by question id.
+    pendingDecisionQuestions: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot,
+      (SELECT json_group_array(member.user_id)
+       FROM json_each(CASE WHEN json_array_length(m.meta, '$.targets') > 0 THEN json_extract(m.meta, '$.targets')
+                           ELSE json_array(json_object('userId', m.target_user_id)) END) target
+       CROSS JOIN members member ON member.room_id = m.room_id AND member.user_id = json_extract(target.value, '$.userId')
+       JOIN users person ON person.id = member.user_id AND person.status = 'active'
+       JOIN space_members sm ON sm.space_id = $space AND sm.user_id = member.user_id
+       WHERE m.id > member.from_id
+         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = $viewer AND b.target_id = member.user_id)
+         AND NOT EXISTS (SELECT 1 FROM json_each(m.meta, '$.closedBy') c WHERE c.value = member.user_id)
+         AND NOT EXISTS (SELECT 1 FROM messages rq WHERE rq.room_id = m.room_id AND rq.kind = 'decision_request'
+           AND rq.deleted = 0 AND json_extract(rq.meta, '$.questionId') = +m.id AND rq.target_user_id = member.user_id)
+         AND (json_extract(m.meta, '$.consult') IS NOT NULL OR NOT EXISTS
+           (SELECT 1 FROM messages a WHERE a.room_id = m.room_id AND (${QUESTION_LINK_SQL}) = +m.id
+            AND a.author_id = member.user_id AND a.kind IN ('chat','ai_draft') AND a.deleted = 0 AND (${QUESTION_LINK_SQL}) IS NOT NULL))
+      ) AS pending_ids
+      FROM messages m JOIN users u ON u.id = m.author_id
+      WHERE m.room_id = $room AND m.kind = 'question' AND m.deleted = 0 AND m.id > $from
+        AND (m.thread_id IS NULL OR m.thread_id > $from)
+        AND json_extract(m.meta, '$.needsDecision') = 1 AND json_extract(m.meta, '$.closed') IS NULL
+        AND ${authorVisible('m', '$viewer')} AND pending_ids != '[]'
+      ORDER BY m.id DESC LIMIT 51`),
     openQuestionsFor: db.prepare(`SELECT m.*, u.name AS author_name, (u.bot_room IS NOT NULL) AS author_bot, NULL AS target_name FROM messages m JOIN users u ON u.id = m.author_id
       WHERE m.room_id = $room AND m.kind = 'question' AND m.deleted = 0 AND m.id > $from AND m.created_at > $since
         AND ${authorVisible('m', '$me')} AND ${PENDING_FOR_ME}
@@ -8022,6 +8047,13 @@ export function createRoomServer({
       }
       return { ok: true, stopped };
     })),
+    R('GET', '/api/rooms/(\\d+)/pending-decision-questions', (req, b, [id]) => {
+      const user = auth(req), roomId = Number(id);
+      const me = requireMember(roomId, user.id);
+      const room = q.room.get(roomId);
+      const rows = q.pendingDecisionQuestions.all({ $room: roomId, $space: room.space_id, $viewer: user.id, $from: me.from_id });
+      return { questions: rows.slice(0, 50).map(row => ({ ...rowMessage(row), awaitingUserIds: JSON.parse(row.pending_ids) })), hasMore: rows.length > 50 };
+    }),
     R('GET', '/api/rooms/(\\d+)/open-questions', (req, b, [id]) => {
       const user = auth(req);
       const roomId = Number(id);

@@ -77,6 +77,8 @@ export default {
     invite: '사람 초대',
   },
   info: {
+    allQuestionsAwaitingReply: '답변 대기',
+    latestQuestionsAwaitingReply: '답변 대기 · 최근 50건',
     questionsAwaitingReply: '답변 대기 · 불러온 질문',
     viewWorkArea: '내 작업 공간 보기',
     sharedWork: '협업 현황',

@@ -1,16 +1,27 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { readPendingDecisions } from '../lib/pendingDecisions.js';
 import { pendingDecisionQuestions } from '../lib/infoPanel.js';
 import { useT } from '../lib/i18n.jsx';
 import { roleLabel, roomStages, stageAssignees, stageLabelOf, stageRoles } from '../lib/stages.js';
 
-export default function ChannelWorkOverview({ snap, waiting, onOpen, onJump }) {
+export default function ChannelWorkOverview({ snap, waiting, onOpen, onJump, connected = true }) {
   const { t } = useT();
   const { room, members, tasks = [] } = snap;
   const stage = roomStages(room).find((item) => item.id === room.stage);
   const owners = new Set(stageAssignees(stage, members));
   const names = members.filter((m) => owners.has(m.userId)).map((m) => m.name);
   const roles = stageRoles(stage).map((r) => roleLabel(r, t));
-  const questions = pendingDecisionQuestions(snap);
+  const viewer = snap.me?.userId;
+  const [pending, setPending] = useState(null);
+  useEffect(() => {
+    if (!connected || !viewer) { setPending(null); return; }
+    return readPendingDecisions(window.room, room.id, result => setPending({ roomId: room.id, viewer, ...result }));
+  }, [room.id, viewer, connected]);
+  const current = connected && pending && pending.roomId === room.id && pending.viewer === viewer ? pending : null;
+  const questions = current?.questions?.map(q => ({
+    id: q.id, title: q.title, names: members.filter(member => q.awaitingUserIds.includes(member.userId)).map(member => member.name),
+  })) ?? pendingDecisionQuestions(snap);
+  const heading = current?.questions ? (current.hasMore ? 'room.info.latestQuestionsAwaitingReply' : 'room.info.allQuestionsAwaitingReply') : 'room.info.questionsAwaitingReply';
   const active = tasks.filter((task) => !task.locked && ['doing', 'waiting'].includes(task.status));
   return (
     <section className="channel-work-overview" aria-label={t('room.info.sharedWork')}>
@@ -24,7 +35,7 @@ export default function ChannelWorkOverview({ snap, waiting, onOpen, onJump }) {
         const owner = members.find((m) => m.userId === task.ownerId);
         return <li key={task.id}><strong>{task.title}</strong><small>{[owner?.name, owner?.role && roleLabel(owner.role, t), task.status === 'waiting' && t('room.info.awaitingReply')].filter(Boolean).join(' · ')}</small></li>;
       })}</ul>}
-      {questions.length > 0 && <div className="channel-work-pending"><h4>{t('room.info.questionsAwaitingReply')}</h4>
+      {questions.length > 0 && <div className="channel-work-pending"><h4>{t(heading)}</h4>
         <ul className="decision-list">{questions.map(q => <li key={q.id}>
           <button type="button" onClick={() => onJump(q.id)}><span className="decision-list-title">{q.title}</span>
             <span className="decision-list-sub">{q.names.join(', ')}</span></button>

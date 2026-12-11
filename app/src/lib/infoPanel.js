@@ -63,8 +63,7 @@ export function focusTarget(section, { feature, checks }) {
   return checks > 0 ? 'info-checks' : 'info-stages';
 }
 
-// The server supplies all open decision requests. Questions before a reply are
-// available in the loaded message window, with one decision record per target.
+// Offline and older servers can still show unanswered questions from the current window.
 export function pendingDecisionQuestions(snap) {
   const { messages = [], members = [], openRequests = [] } = snap;
   const handled = new Map();

@@ -83,6 +83,8 @@ export default {
     invite: 'Invite people',
   },
   info: {
+    allQuestionsAwaitingReply: 'Awaiting a reply',
+    latestQuestionsAwaitingReply: 'Awaiting a reply · latest 50',
     questionsAwaitingReply: 'Awaiting a reply · loaded questions',
     viewWorkArea: 'View my work area',
     sharedWork: 'Channel progress',
