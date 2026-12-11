@@ -4023,6 +4023,10 @@ export function createRoomServer({
 
   function requireUnanswered(question, userId, onlyIfUnanswered) {
     if (onlyIfUnanswered === true) {
+      // Also protects an older Mac that requests an automatic claim for a workspace-only review.
+      if (JSON.parse(question.meta || '{}').workspaceReview === true) {
+        throw new HttpError(409, 'workspace_review', 'errors.question_unavailable');
+      }
       if (q.hasAnswerBy.get({ $room: question.room_id, $target: userId, $question: question.id }) ||
           q.settledRequestForQuestion.get(question.room_id, question.id, userId)) {
         throw new HttpError(409, 'answered', 'errors.answered');
@@ -4303,6 +4307,7 @@ export function createRoomServer({
         if (due - Date.now() < DAY_MS) meta.dueSent = Object.fromEntries(targets.map((t) => [t.user_id, { soon: true }]));
       }
       meta.decisionKind = input.meta?.decisionKind === 'review' ? 'review' : 'tech';
+      if (meta.needsDecision && input.meta?.workspaceReview === true) meta.workspaceReview = true;
       // 상담 요청: 판정이 필요한 한 사람에게 2~3개 선택지를 묻는 질문. 서버는 {v:1,n} 만 압니다(선택지 글은 잠긴 본문 안). AI 가 올릴 수 없습니다.
       if (input.meta?.consult !== undefined) {
         const c = input.meta.consult;

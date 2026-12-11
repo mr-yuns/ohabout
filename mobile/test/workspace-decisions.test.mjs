@@ -21,7 +21,7 @@ test('send only the reviewed text to one active colleague, or reply to the origi
   assert.deepEqual(decisionRecipients([{ userId: 2 }, { userId: 3 }, { userId: 9, disabled: true }], 2), [{ userId: 3 }]);
   await postWorkspaceDecision({ ...c, recipient: 3 });
   await postWorkspaceDecision({ ...c, review });
-  assert.deepEqual(c.sent[0], { kind: 'question', body: 'Edited before sending', clientId: 'abc', targetUserId: 3, meta: { needsDecision: true, decisionKind: 'review' } });
+  assert.deepEqual(c.sent[0], { kind: 'question', body: 'Edited before sending', clientId: 'abc', targetUserId: 3, meta: { needsDecision: true, decisionKind: 'review', workspaceReview: true } });
   assert.deepEqual(c.sent[1], { kind: 'chat', threadId: 13, expectedQuestionRev: 2, questionBasis: question.body, body: 'Edited before sending', clientId: 'abc' });
 });
 

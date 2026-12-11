@@ -116,6 +116,25 @@ test('a reviewed reply and its decision commit together and recover by receipt',
 
 });
 
+test('only the recipient can start a workspace decision review, including on an older client', async t => {
+  const { room } = await call('POST', '/api/rooms', { title: 'Artwork', visibility: 'private', ai: 'claude',
+    invite: [{ userId: ID.pub }] }, T.back);
+  t.after(() => call('PATCH', `/api/rooms/${room.id}`, { archived: true }, T.back));
+  await call('POST', `/api/rooms/${room.id}/join`, { ai: 'claude' }, T.pub);
+  const path = `/api/rooms/${room.id}/messages`;
+  const { messages } = await call('POST', path, { kind: 'question', targetUserId: ID.pub, body: 'Review the artwork?',
+    meta: { needsDecision: true, decisionKind: 'review', workspaceReview: true } }, T.back);
+  const question = messages[0];
+  assert.equal(question.meta.workspaceReview, true);
+  const inbox = await call('GET', `/api/rooms/${room.id}/open-questions`, null, T.pub);
+  assert.equal(inbox.questions.find(q => q.id === question.id)?.meta.workspaceReview, true);
+  const claim = `${path}/${question.id}/claim`;
+  assert.equal((await call('POST', claim, { device: 'old-mac', onlyIfUnanswered: true }, T.pub)).status, 409);
+  assert.equal((await call('POST', claim, { device: 'old-mac' }, T.back)).status, 403);
+  assert.equal((await call('POST', claim, { device: 'old-mac' }, T.pub)).status, 200);
+  await call('POST', claim, { device: 'old-mac', release: true }, T.pub);
+});
+
 test('직접 답한 담당자의 늦은 자동 조사는 판정을 다시 열지 않고 수동 공유와 다른 담당자의 답은 허용한다', async t => {
   const { room } = await call('POST', '/api/rooms', {
     title: '직접 답과 자동 조사', visibility: 'private', ai: 'none', invite: [{ userId: ID.back }, { userId: ID.pub }],

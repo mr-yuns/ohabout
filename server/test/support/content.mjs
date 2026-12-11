@@ -728,6 +728,11 @@ export class Content {
     }
     // 제목·조사한 곳은 잠긴 덩어리 안에만 둡니다. 평문 meta 로는 서버가 아는 칸만 보냅니다.
     let meta = given ? Object.fromEntries(MESSAGE_META_FIELDS.filter((k) => given[k] !== undefined).map((k) => [k, given[k]])) : undefined;
+    if (kind === 'question' && given?.needsDecision === true && given?.workspaceReview === true) {
+      // Older servers may drop the routing flag. Keep the sender's manual-review intent in the sealed content too.
+      content.workspaceReview = true;
+      meta = { ...meta, workspaceReview: true };
+    }
     if (consult) meta = { ...(meta || {}), consult: { v: 1, n: consult.options.length } };
     if (game) meta = { ...(meta || {}), game: gamePlainMeta(game) };
     if (poll) meta = { ...(meta || {}), poll: { options: poll.options.length, ...(poll.multi ? { multi: true } : {}), ...(poll.closesAt ? { closesAt: poll.closesAt } : {}) } };
@@ -1264,6 +1269,7 @@ export class Content {
       delete out.meta.botHandoff;
       return { ...out, body: '', locked: lockOf(e) };
     }
+    if (m.kind === 'question' && content.workspaceReview === true) out.meta.workspaceReview = true;
     const text = typeof content.text === 'string' ? content.text : '';
     // 봇 호출: 사람 글과 봇 글(봇끼리 부르기) 모두 잠긴 덩어리와 서버 경로 양쪽에 있는 대상만 봐요.
     // held(이어 부르기 상한을 넘어 [이어 하기]를 기다림)·stopped(봇끼리 대화를 멈춤)는 2단계의 상태예요.

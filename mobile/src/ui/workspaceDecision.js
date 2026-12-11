@@ -26,7 +26,7 @@ export async function postWorkspaceDecision({ room, roomId, meId, epoch, review,
   } else {
     const { members } = await room.api('GET', `/api/rooms/${roomId}`);
     if (!decisionRecipients(members, meId).some((m) => m.userId === recipient)) throw new Error(t('mobile.wsScreen.chooseRecipient'));
-    message = { kind: 'question', body, clientId, targetUserId: recipient, meta: { needsDecision: true, decisionKind: 'review' } };
+    message = { kind: 'question', body, clientId, targetUserId: recipient, meta: { needsDecision: true, decisionKind: 'review', workspaceReview: true } };
   }
   if (room.epoch !== epoch) throw new Error(t('mobile.wsScreen.accountChanged'));
   beforeSend?.();

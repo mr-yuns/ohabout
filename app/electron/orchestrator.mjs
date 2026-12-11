@@ -2926,6 +2926,8 @@ export class Orchestrator extends EventEmitter {
 
   // live: 방금 실시간으로 도착한 질문(다시 훑다가 본 열린 질문이면 false)
   takeQuestion(roomId, m, { live = false } = {}) {
+    // A teammate's private review begins at the workspace control, including after reconnect.
+    if (m.meta?.workspaceReview === true) return;
     const key = `q${m.id}`;
     // 같은 실행 안에서는 한 번만 맡습니다. 앱을 다시 켰을 때는 비공개 기록에 답(확인 대기·버림·올림)이 있는지로 판단하므로,
     // 조사하다가 앱이 꺼진 질문은 다음에 켤 때 다시 조사합니다.
@@ -4954,7 +4956,7 @@ export class Orchestrator extends EventEmitter {
     const byBot = rel.by === 'bot';
     const relay = relayOriginal(rel) ? { relay: { original: relayOriginal(rel) } } : {};
     if (questionTo) {
-      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: byBot, targetUserId: questionTo, body: rel.text, ...relay, ...attach, meta: { needsDecision: !!needsDecision, ...(needsDecision && decisionKind === 'review' ? { decisionKind } : {}) } });
+      return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'question', asAi: byBot, targetUserId: questionTo, body: rel.text, ...relay, ...attach, meta: { needsDecision: !!needsDecision, ...(needsDecision && decisionKind === 'review' ? { decisionKind, workspaceReview: true } : {}) } });
     }
     if (!byBot) return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'chat', body: rel.text, ...attach });
     return this.conn.api('POST', `/api/rooms/${roomId}/messages`, { kind: 'ai_note', asAi: true, body: rel.text, ...relay, ...attach, meta: { shared: true } });

@@ -44,6 +44,20 @@ test('부른 사람 고르기: 고른 사람이 있으면 그 사람만, 없으�
   assert.deepEqual(findMentions('부른 사람 없음', members, [1]), []); // 고른 사람이어도 본문에 @이름 이 없으면 부르지 않음
 });
 
+test('the manual workspace decision marker survives a server that only knows ordinary review questions', async () => {
+  const content = new Content({ vault: vaultWith(7), api: async () => ({ members: [] }) });
+  for (const manual of [true, false]) {
+    const meta = { needsDecision: true, decisionKind: 'review', ...(manual ? { workspaceReview: true } : {}) };
+    const sealed = await content.seal('POST', '/api/rooms/7/messages', { kind: 'question', body: 'Please check the draft', targetUserId: 2, meta });
+    assert.equal(sealed.meta.workspaceReview === true, manual);
+    const oldServerMessage = { id: manual ? 13 : 14, roomId: 7, kind: 'question', authorId: 1, targetUserId: 2,
+      keyVersion: sealed.keyVersion, body: sealed.body, meta: {needsDecision: true, decisionKind: 'review'} };
+    const seen = content.openMessage(oldServerMessage);
+    assert.equal(seen.body, 'Please check the draft');
+    assert.equal(seen.meta.workspaceReview === true, manual);
+  }
+});
+
 test('AI 답 게시 요청은 질문 판 번호 0도 최상위 필드로 전달하고, 생략하면 옛 요청 모양을 유지한다', async () => {
   const vault = vaultWith(7);
   let sent;
