@@ -580,6 +580,7 @@ export default {
     appDefault: '앱 기본 안내로 진행해요',
   },
   gameUi: {
+    pickCommand: '/게임',
     timerAria: '{sec}초 남음',
     timerNum: '{sec}초',
     unknown: '알 수 없음',

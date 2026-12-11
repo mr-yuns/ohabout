@@ -580,6 +580,7 @@ export default {
     appDefault: 'Continues with the default in-app prompts',
   },
   gameUi: {
+    pickCommand: '/game',
     timerAria: (p, h) => h.plural(p.sec, { one: '# second left', other: '# seconds left' }),
     timerNum: '{sec}s',
     unknown: 'Unknown',
