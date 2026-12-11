@@ -102,7 +102,7 @@ export default {
     termHint: '새 작업에서 선택하면 터미널 탭으로 열려요',
   },
   bot: {
-    foldRooms: '대화 {n}곳',
+    foldRooms: '총 {n}곳',
     times: (p, h) => `${h.number(p.n)}회`,
     usageFailed: '사용 기록을 불러오지 못했어요. 다시 시도해 주세요.',
     renamed: (p) => `봇 이름을 ${p.to} 정했어요.`,
@@ -531,7 +531,7 @@ export default {
     unknown: '알 수 없는 기기',
   },
   keyAsks: {
-    plain: '다른 구성원이 대화를 볼 수 있게 허락해 달라는 요청이에요.',
+    plain: '다른 구성원이 메시지 열람을 요청했어요.',
     title: '메시지 보기 요청',
     desc: '승인할 수 있는 요청은 앱의 확인 창에서 내용을 살펴봐 주세요.',
     autoTitle: '그 구성원이 계정 확인을 마치면 자동으로 처리돼요.',

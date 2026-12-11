@@ -232,8 +232,8 @@ test('packReport: 일부만 번역한 팩은 오류 없이 빠진 키만 세요'
   const { default: dict } = await import('./fixtures/i18nPacks/pt/index.mjs');
   const r = packReport({ code: 'pt', dict, en, i18n: createI18n('pt', { ...memDicts, pt: dict }, memMetas) });
   assert.deepEqual(r.errors, []);
-  assert.equal(r.translated, 5);
-  assert.equal(r.missing.length, r.total - 5);
+  assert.equal(r.translated, 6);
+  assert.equal(r.missing.length, r.total - 6);
 });
 
 test('packReport: en 에 없는 키·자리표시자 불일치·한글·고장 난 함수를 잡아요', () => {
