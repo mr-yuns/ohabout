@@ -55,3 +55,22 @@ test('긴 글을 붙여 넣어 뒤가 잘리는지 알아본다', async () => {
     await server.close();
   }
 });
+
+test('channel, DM and thread composers keep an aligned button target and collapse an unused status row', () => {
+  const roomCss = read('../src/ui/room.css');
+  function rule(selector) {
+    const block = roomCss.split(selector + ' {')[1]?.split('}')[0];
+    assert.ok(block, selector);
+    return block;
+  }
+  assert.match(rule('.room-screen .status-line:empty'), /height: 0/);
+  assert.match(rule('.room-screen .composer'), /--composer-control: max\(44px, 2\.75rem\)/);
+  assert.match(rule('.room-screen .composer-attach'), /height: var\(--composer-control\)/);
+  assert.match(rule('.room-screen .composer-field'), /padding: 0/);
+  const field = rule('.room-screen .composer textarea');
+  assert.match(field, /font-size: max\(16px, var\(--fs-base\)\)/);
+  assert.match(field, /padding: calc\(\(var\(--composer-control\) - 1\.4em\) \/ 2\) 2px calc\(\(var\(--composer-control\) - 1\.4em\) \/ 2\)/);
+  const send = rule('.room-screen .composer-field .composer-send');
+  assert.match(send, /height: var\(--composer-control\)/);
+  assert.match(send, /background-clip: content-box/);
+});

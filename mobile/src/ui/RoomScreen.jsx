@@ -773,7 +773,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
       {snap?.room?.dmUnavailable ? <p className="dm-unavailable" role="status">{t('chat.room.dmUnavailable')}</p> : snap ? (
         <>
         {/* 입력칸 위 상태 줄(Mac StatusLine 과 같은 규칙): 봇끼리 대화·봇 답변 대기/준비 중을 목록 안 줄 대신 한 줄에 모아요.
-            늘 같은 높이로 자리를 잡아 두고 글만 바꿔서, 상태가 생기거나 없어져도 목록이 움직이지 않아요. 스레드는 글 아래 그대로. */}
+            상태가 있을 때만 줄 높이를 확보하고, 비어 있으면 입력칸을 목록 가까이에 둬요. 스레드는 글 아래 그대로. */}
         {!threadId ? (
           <>
           {/* 보이는 줄은 글이 자주 바뀌어 알림을 끄고(aria-live="off"), 화면 읽기 프로그램에는 옆의 숨은 요약만 알려요(일이 시작되고 끝날 때만 바뀜) */}
