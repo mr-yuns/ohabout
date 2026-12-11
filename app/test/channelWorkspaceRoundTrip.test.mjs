@@ -89,10 +89,11 @@ test('a channel decision travels between two private platform sessions and resum
   const sessionA = a.workspaces.session(id, 'codex').id;
   assert.ok(sessionA);
   const question = 'Should we offer an extension to affected customers?';
-  const sent = await a.orch.share(id, question, { questionTo: owner.user.id, needsDecision: true, clientId: 'review-question-1' });
+  const sent = await a.orch.share(id, question, { questionTo: owner.user.id, needsDecision: true, decisionKind: 'review', clientId: 'review-question-1' });
   const q = sent.messages[0];
   assert.equal(q.kind, 'question');
   assert.equal(q.targetUserId, owner.user.id);
+  assert.equal(q.meta.workspaceReview, true);
   assert.equal(b.workspaces.has(id), false, 'delivery does not start a recipient session');
   await b.orch.openChannelWorkspace(id, { skipFirst: true });
   await b.orch.reviewWorkspaceDecision(id, q.id);
