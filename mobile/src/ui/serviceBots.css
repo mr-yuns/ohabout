@@ -201,3 +201,8 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-ask-btns .btn:not(.primary) { background: var(--chip); }
 .svc-ask-mac { margin: 0; padding: 4px 16px 14px; font-size: var(--fs-md); }
 .svc-ask-icon { width: 26px; height: 26px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-ink); }
+
+.svc-external-request .svc-ask-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; }
+.svc-external-request .svc-ask-btns .btn { width: auto; min-width: 44px; min-height: 44px; height: auto; padding: 6px 14px; }
+.svc-external-request .svc-ask-head { flex-wrap: wrap; }
+.svc-external-request .svc-ask-head > span:not(.svc-face):not(.svc-ask-icon), .svc-external-request .svc-ask-sub { white-space: normal; overflow-wrap: anywhere; }

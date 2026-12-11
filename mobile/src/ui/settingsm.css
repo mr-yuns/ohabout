@@ -31,3 +31,7 @@
 .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 16px 8px; }
 .sheet-actions .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
 .device-end { background: var(--chip); color: var(--ink); border: 0; }
+
+.bot-setting-help { padding: 0 16px; color: var(--sub); font-size: var(--fs-base); }
+.bot-setting-help summary { cursor: pointer; min-height: 44px; align-content: center; }
+.bot-setting-help p { margin: 0; padding-bottom: 12px; line-height: 1.5; }

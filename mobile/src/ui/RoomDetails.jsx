@@ -81,11 +81,11 @@ function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
   return (
     <section className="room-details-bot" aria-busy={busy}>
       <h3>{botPlatformHere(place, t)}</h3>
-      <p className="sheet-note">{t('mobile.details.platformNote', { memory: botMemoryName(place, t) })}</p>
       <div className="room-details-prefs">
         <NavRow title={t('chat.fmt.platform')} value={now} onClick={() => setOpen(true)} disabled={busy} />
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title={botPlatformHere(place, t)}>
+        <p className="sheet-note">{t('mobile.details.platformNote', { memory: botMemoryName(place, t) })}</p>
         <Section>
           {[{ id: 'follow', label: followLabel, disabled: !hasDef, lead: icon(hasDef ? def : 'none') }, ...CHAT_PLATFORM_IDS.map((id) => ({ id, label: name(id), lead: icon(id) })), { id: 'none', label: name('none'), lead: icon('none') }]
             .map((o) => <Choice key={o.id} name="bot-platform-here" lead={o.lead} checked={value === o.id} label={o.label} disabled={busy || o.disabled} onChange={() => { if (value !== o.id) { setOpen(false); onChange(o.id); } }} />)}

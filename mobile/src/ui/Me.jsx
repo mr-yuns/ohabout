@@ -162,8 +162,9 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
         </div>
       ) : null}
       {user?.features?.botPlatform === true ? (
-        <Section title={t('settings.bot.platform')} footer={[t('mobile.me.platformFooter', { unset: !!(bot && !platform) }), gone ? t('settings.bot.platformDisconnectedDesc', { name: platformName(platform) }) : ''].filter(Boolean).join(' ')}>
+        <Section title={t('settings.bot.platform')} footer={gone ? t('settings.bot.platformDisconnectedDesc', { name: platformName(platform) }) : undefined}>
           <NavRow icon="Bot" tone="t1" title={t('settings.bot.cPlatform')} value={gone ? t('settings.bot.platformDisconnected', { name: platformName(platform) }) : platformName(platform)} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
+          <details className="bot-setting-help"><summary>{t('mobile.me.platformHelp')}</summary><p>{t('mobile.me.platformFooter', { unset: !!(bot && !platform) })}</p></details>
         </Section>
       ) : null}
       {user?.features?.botPlatform === true ? (
@@ -184,7 +185,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
           onChange={(v) => onShared?.('bot', { others: others ? 'members' : 'off', chain: v })} />
       </Section>
       {supported ? (
-        <Section title={t('settings.bot.cUsage')} footer={t('settings.bot.cUsageHelp')}>
+        <Section title={t('settings.bot.cUsage')} footer={t('mobile.me.usageHint')}>
           {!usage ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.usageLoading')}</span></span></div>
             : usage.error ? <NavRow title={usage.error} value={t('common.retry')} onClick={() => { setUsage(null); void load(); }} />
               : (
@@ -199,11 +200,12 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
               )}
         </Section>
       ) : null}
-      <Section title={t('settings.isolation.title')} footer={t('settings.isolation.help')}>
+      <Section title={t('settings.isolation.title')}>
         {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoLoading')}</span></span></div>
           : isolationRows(isolation.platforms).map((r) => (
             <NavRow key={r.id} chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
           ))}
+        <details className="bot-setting-help"><summary>{t('mobile.me.safeHelp')}</summary><p>{t('settings.isolation.help')}</p></details>
         {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
       </Section>
       {user?.features?.sealed === true && onMemory ? (

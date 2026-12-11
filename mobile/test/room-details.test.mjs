@@ -158,7 +158,10 @@ test('정보 시트의 봇 플랫폼·기억 줄은 방 종류로(채널·다이
     const ch = draw({ id: 1, title: '점검', kind: 'chat' });
     assert.match(ch, /이 채널의 봇 플랫폼/);
     assert.match(ch, /이 채널에서 봇 쉬기/);
-    assert.match(ch, /바꿔도 봇은 채널 기억과 최근 메시지로 이어 가요/);
+    assert.doesNotMatch(ch, /바꿔도 봇은 채널 기억과 최근 메시지로 이어 가요/);
+    const source = readFileSync(new URL('../src/ui/RoomDetails.jsx', import.meta.url), 'utf8');
+    const picker = source.split("title={botPlatformHere(place, t)}>")[1].split("</Sheet>")[0];
+    assert.match(picker, /mobile\.details\.platformNote.*botMemoryName\(place, t\)/);
     assert.match(ch, /채널 기억<\/span>[\s\S]*?내 봇이 이 채널에서 기억하는 것/);
     const dm = draw({ id: 2, title: '이동료', kind: 'dm', dm: { userId: 9 } });
     assert.match(dm, /이 다이렉트 메시지의 봇 플랫폼/);

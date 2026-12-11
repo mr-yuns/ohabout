@@ -441,6 +441,9 @@ export default {
     clipboardUnavailable: '클립보드 이미지를 읽지 못했어요.',
   },
   me: {
+    platformHelp: '기본 플랫폼 적용 방식',
+    safeHelp: 'Mac에서 안전하게 실행하는 방식',
+    usageHint: '호출 횟수에는 제한이 없어요.',
     pushState: {
       off: '이 빌드에서는 폰 알림을 사용하지 않아요.',
       denied: '알림 권한이 꺼져 있어요. 설정 앱에서 OhAbout 알림을 켜 주세요.',
@@ -468,7 +471,7 @@ export default {
     pushPrivacy: '채널 이름과 보낸 사람 이름은 Apple 또는 Google의 푸시 서비스를 거쳐요. iPhone에서는 알림 설정에 따라 메시지 본문이 이 기기의 미리보기에 표시될 수 있어요.',
     othersFooter: '채널·다이렉트 메시지마다 그 정보 화면에서 따로 정할 수 있어요.',
     othersHelp: '켜면 구성원이 @로 내 봇을 불러 내 Mac에서 답해요. 사용량은 내 몫이에요.',
-    chainHelp: '새 채널에서 봇이 다른 구성원의 봇을 불러 의견을 주고받아요. 3번까지는 바로 이어지고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요. 채널 정보에서 채널마다 바꿀 수 있어요.',
+    chainHelp: '봇끼리 3번까지 이어서 불러요. 그 뒤에는 [이어 하기]를 눌러 주세요.',
     platformFooter: (p) => `새 채널·다이렉트 메시지와 플랫폼을 고정하지 않은 곳에서 봇이 이 플랫폼으로 답해요. ‘사용 안 함’이면 그런 곳에서 봇이 쉬어요. 바꿔도 봇은 봇 기억과 최근 메시지로 이어 가요. 봇은 Mac에서 답하므로 Mac에서 연결한 플랫폼을 선택해 주세요.${p.unset ? ' 아직 고르지 않았다면 Mac에서 에이전트를 연결할 때 자동으로 정해져요.' : ''}`,
     platformLoading: 'Mac을 확인하는 중…',
     platformNoMac: 'Mac을 켜면 선택할 수 있는 플랫폼이 보여요.',
@@ -563,6 +566,7 @@ export default {
     aboutChannelSub: '구성원만 볼 수 있어요',
   },
   svc: {
+    loopSummary: '이 봇이 너무 자주 호출되어 멈췄어요.',
     hook: { ok: '웹훅 받는 중', manual: '웹훅 손으로 만들기', failed: '웹훅 실패' },
     askPc: (p) => `${p.subject} 이 Mac에서 일해도 될까요?`,
     askCmd: '{code}을 실행할까요?',
@@ -1020,6 +1024,7 @@ export default {
     sendFailed: '보내지 못했어요. 다시 시도해 주세요.',
   },
   bridge: {
+    waitingForMac: '{name}의 응답을 기다리고 있어요. Mac이 깨어 있고 인터넷에 연결되어 있는지 확인해 주세요.',
     someMember: '어느 구성원',
     keyChanged: '{name} 님이 새 기기에서 다시 로그인했어요. 본인이 맞으면 Mac의 설정 › 계정 › 메시지 보기 요청에서 승인해 주세요.',
     acctChangedCancel: '계정이 바뀌어 요청을 취소했어요.',

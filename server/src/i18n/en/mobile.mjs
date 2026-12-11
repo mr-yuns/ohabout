@@ -441,6 +441,9 @@ export default {
     clipboardUnavailable: "Couldn't read the clipboard image.",
   },
   me: {
+    platformHelp: 'How the default platform works',
+    safeHelp: 'How safe runs work on your Mac',
+    usageHint: 'Calls have no fixed limit.',
     pushState: {
       off: "Phone notifications aren't available in this build.",
       denied: 'Notification permission is off. Turn on OhAbout notifications in the Settings app.',
@@ -468,7 +471,7 @@ export default {
     pushPrivacy: "Channel names and sender names go through Apple's or Google's push service. On iPhone, depending on your notification settings, the message text may show in this device's preview.",
     othersFooter: 'You can set this separately for each channel and direct message on its info screen.',
     othersHelp: 'When on, members can call your bot with @ and it replies from your Mac. The usage counts as yours.',
-    chainHelp: "In new channels, your bot calls other members' bots to trade opinions. Follow-ups go through up to 3 times; after that a person has to select [Continue]. You can change this per channel in channel info.",
+    chainHelp: "Bots can call each other up to 3 times. After that, select Continue.",
     platformFooter: (p) => `In new channels and direct messages, and anywhere the platform isn't pinned, your bot replies with this platform. If it's Off, your bot rests there. Changing it doesn't break the thread: your bot carries on from its memory and recent messages. Your bot replies from your Mac, so select a platform you've connected on the Mac.${p.unset ? " If you haven't chosen one yet, it's set automatically when you connect an agent on the Mac." : ''}`,
     platformLoading: 'Checking your Mac…',
     platformNoMac: 'Turn on your Mac to see the platforms you can choose.',
@@ -563,6 +566,7 @@ export default {
     aboutChannelSub: 'Only members can see it',
   },
   svc: {
+    loopSummary: 'This bot paused after too many calls.',
     hook: { ok: 'Receiving webhooks', manual: 'Create the webhook by hand', failed: 'Webhook failed' },
     askPc: (p) => `Can ${p.name} work on this Mac?`,
     askCmd: 'Run {code}?',
@@ -1020,6 +1024,7 @@ export default {
     sendFailed: "Couldn't send. Try again.",
   },
   bridge: {
+    waitingForMac: "Waiting for a reply from {name}. Check that your Mac is awake and online.",
     someMember: 'A member',
     keyChanged: "{name} signed in again on a new device. If it's really them, approve it on your Mac under Settings › Account › Requests to view messages.",
     acctChangedCancel: 'Your account changed, so the request was canceled.',
