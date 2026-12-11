@@ -43,7 +43,7 @@ jobs:
           # 서버 이미지 시험: 서버 이미지에 들어가는 파일과 배포 스크립트가 바뀔 때만(시험·문서만 바뀌면 이미지를 만들지 않음)
           if echo "$FILES" | grep -Eq '^(server/(Dockerfile|\.dockerignore|package\.json|package-lock\.json|deploy\.sh)$|server/src/|ci/server-(stage\.sh|candidate\.mjs)$|\.github/workflows/)'; then echo "server_deploy=true" >> "$GITHUB_OUTPUT"; else echo "server_deploy=false" >> "$GITHUB_OUTPUT"; fi
           # Mac 앱 시험: app/ 와 앱 시험 스크립트가 바뀔 때
-          if echo "$FILES" | grep -Eq '^(app/|ci/app-test\.sh$)'; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
+          if echo "$FILES" | grep -Eq '^(app/|ci/(app-test|mac-packaged-startup)\.sh$|\.github/workflows/ci\.yml$)'; then echo "app=true" >> "$GITHUB_OUTPUT"; else echo "app=false" >> "$GITHUB_OUTPUT"; fi
           # 폰 앱 시험: 모바일 번들·공유 코드와 연동 시험이 사용하는 서버 또는 워크플로가 바뀔 때
           if echo "$FILES" | grep -Eq '^(mobile/|server/|app/core/|app/src/|app/electron/|app/scripts/dependencyNotices\.mjs$|\.github/workflows/)'; then echo "mobile=true" >> "$GITHUB_OUTPUT"; else echo "mobile=false" >> "$GITHUB_OUTPUT"; fi
 
@@ -191,3 +191,5 @@ jobs:
         with:
           node-version: 22
       - run: ci/app-test.sh
+      - name: Launch the packaged Mac app on the clean runner
+        run: ci/mac-packaged-startup.sh

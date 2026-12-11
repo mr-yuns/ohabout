@@ -16,6 +16,7 @@ import { publishRelease } from './publish-release.mjs';
 import { signBundle } from './code-sign.mjs';
 import { notarizeBundle } from './notarize.mjs';
 import { signatureOk, RELEASE_NAME } from '../electron/update.mjs';
+import { verifyMacHelpers } from './verify-mac-helpers.mjs';
 import { verifyPackedNotices } from './dependencyNotices.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -23,6 +24,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const arch = 'arm64';
 const bundle = join(root, 'release', `mac-${arch}`, `${RELEASE_NAME}.app`);
 if (!existsSync(bundle)) throw new Error(`묶은 앱이 없어요: ${bundle} (먼저 npm run pack)`);
+verifyMacHelpers(bundle);
 verifyPackedNotices(join(bundle, 'Contents', 'Resources', 'app.asar'), createRequire(import.meta.url)('@electron/asar'));
 // 늘 같은 Apple 팀의 Developer ID 인증서로 다시 서명합니다(팀 ID 가 없으면 macOS 가 업데이트마다 키체인 암호·문서 폴더 접근 같은 허용을 다시 묻습니다. scripts/code-sign.mjs).
 signBundle(bundle);
