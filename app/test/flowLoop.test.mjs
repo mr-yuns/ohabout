@@ -848,6 +848,24 @@ test('구성원이 보는 칸은 쓴 사람(이 Mac)의 언어: 영어 Mac 이�
   } finally { setLocale(before); }
 });
 
+test('an explicit unfinished final turn keeps the partial result private', async () => {
+  const server = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE });
+  const partial = 'Draft requires a source check';
+  const kim = startApp(server, KIM, { ai: script({ plan: () => PLAN('검토'), work: () => ({
+    text: `[상태] 완료 예정\n[결과] ${partial}`, texts: [DONE('obsolete result')],
+  }) }) });
+  try {
+    await kim.orch.sync();
+    await settle(kim);
+    await kim.orch.resolvePlan(1, kim.state().plans[0].id, 'approve');
+    await settle(kim);
+    assert.equal(server.tasks[0].status, 'todo');
+    assert.equal(kim.state().results.length, 0);
+    assert.ok(!server.messages.some(m => m.body.includes(partial) || m.body.includes('obsolete result')));
+    assert.ok(kim.orch.logs.readLog(1).some(row => row.type === 'ai' && row.text.includes(partial)));
+  } finally { kim.orch.stop(); }
+});
+
 test('일하는 중에 이어 넣어 답이 여럿이면, 형식이 맞는 답(뒤에서부터)으로 결과를 읽음(덧붙인 말에 대한 짧은 답이 결과를 가리지 않게)', async () => {
   const server = new FakeServer({ stages: STAGES(), members: MEMBERS(), guide: GUIDE });
   const kim = startApp(server, KIM, { ai: script({ plan: () => PLAN('환불 안내 화면'), work: () => ({ text: '네, 경로도 확인했어요.', texts: [DONE('화면을 정리했어요.'), '네, 경로도 확인했어요.'] }) }) });

@@ -3267,8 +3267,17 @@ export class FlowRunner {
     // 결과 끝의 전달 항목 목록(```deliver)은 떼어 두고(채널로 갈 글의 빠짐 검사용, relay.mjs) 나머지로 결과를 읽어요.
     const splits = [...(r.texts || []), r.text].reverse().map((x) => splitDelivery(x));
     const candidates = splits.map((x) => parseWork(x.body));
-    const picked = Math.max(0, candidates.findIndex((x) => x.formatOk));
+    const picked = Math.max(0, candidates.findIndex((x) => x.formatOk || x.unrecognizedStatus));
     const parsed = { ...candidates[picked], items: splits[picked].items || null };
+    // A newer unfinished status supersedes an earlier completed turn. Keep
+    // that partial answer with its owner until they explicitly continue it.
+    if (parsed.unrecognizedStatus) {
+      o.emit('log', roomId, o.logs.appendLog(roomId, {
+        type: 'ai', flowWork: true, flowTaskId: taskId, streamId, text: parsed.share || splits[picked].body,
+        ...(r.parts?.length ? { parts: r.parts } : {}),
+      }));
+      return this.giveUp(roomId, task, '@unconfirmedStatus');
+    }
     { // A consult this run asked for stays a local draft (sending is a person's click). Quotes check against the brief's excerpts and the documents read for this run.
       const raw = [...(r.texts || []), r.text].reverse()[picked] || r.text;
       const excerpts = this.currentBrief(roomId)?.sourceTexts || [];

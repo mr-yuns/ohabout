@@ -323,7 +323,7 @@ export function parseWork(text) {
   if (!share && !status) share = s.raw.split('\n').slice(0, 8).join('\n').trim(); // 사람이 고칠 수 있게 앞부분만 제안
   const handoff = NONE.test(s.text('넘길 내용')) ? '' : cut(s.text('넘길 내용'), HANDOFF_MAX);
   const evidence = NONE.test(s.text('증거')) ? '' : cut(s.text('증거'), EVIDENCE_MAX);
-  return { status, share: cut(share, RESULT_MAX), handoff, evidence, questions, loose, memo: s.text('메모') || (formatOk ? '' : s.raw), formatOk };
+  return { status, ...(state && !status ? { unrecognizedStatus: true } : {}), share: cut(share, RESULT_MAX), handoff, evidence, questions, loose, memo: s.text('메모') || (formatOk ? '' : s.raw), formatOk };
 }
 // hangul-ok-end
 

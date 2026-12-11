@@ -618,6 +618,7 @@ export default {
         hourLimit: '1시간 한도를 넘어 멈췄어요.',
         changed: '다른 사람이 이 할 일을 바꿨어요. 최신 상태를 확인해 주세요.',
         researchLimit: '조사 한도에서 멈췄어요. 작업 공간에 부분 결과를 남겼어요.',
+        unconfirmedStatus: '에이전트가 완료를 확인하지 않았어요. 작업 공간에서 지금까지의 결과를 볼 수 있어요.',
         noAsker: '막혔는데 물어볼 담당자를 찾지 못했어요.',
         askPostFailed: '막혔는데 질문을 올리지 못했어요.',
         discarded: '결과를 버렸어요.',
