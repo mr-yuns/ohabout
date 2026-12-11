@@ -29,17 +29,17 @@ const { Orchestrator } = await import('../electron/orchestrator.mjs');
 const me = { id: 1, name: '윤시험', email: 'me@test.local' };
 const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8', timeout: 20000 }).trim();
 
-function harness({ ai = 'kiro', room = {}, git = false } = {}) {
+function harness({ ai = 'kiro', room = {}, git = false, guide = '' } = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'ohabout-wsrev-')));
   const folder = join(base, 'ref');
   mkdirSync(folder);
   if (git) { g(folder, 'init', '-q', '-b', 'main'); writeFileSync(join(folder, 'a.txt'), 'a\n'); g(folder, 'add', '.'); g(folder, 'commit', '-qm', 'i'); }
   const calls = [];
-  const runner = async (o) => { calls.push({ sessionId: o.sessionId, cwd: o.cwd }); o.onSession?.(o.sessionId || `${ai}-new`); return { text: '했어요.', sessionId: o.sessionId || `${ai}-new`, parts: [] }; };
-  const server = new FakeServer({ stages: [{ id: 's', label: '개발' }], members: [{ userId: me.id, name: me.name, ai }], flow: false, title: '로그인' });
+  const runner = async (o) => { calls.push({ sessionId: o.sessionId, threadId: o.threadId, cwd: o.cwd }); o.onSession?.(o.sessionId || `${ai}-new`); return { text: '했어요.', sessionId: o.sessionId || `${ai}-new`, threadId: o.threadId || 'codex-new', parts: [] }; };
+  const server = new FakeServer({ stages: [{ id: 's', label: '개발' }], members: [{ userId: me.id, name: me.name, ai }], flow: false, title: '로그인', guide });
   const disk = fakeDisk({ folder, room });
   const workspaces = new Workspaces({ root: () => join(base, 'app', 'workspaces'), server: () => 'http://test.local', userId: () => me.id });
-  const orch = new Orchestrator({ connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, deps: { store: disk.store, logs: disk.logs, workspaces, runners: { claude: runner, codex: runner, acp: runner } } });
+  const orch = new Orchestrator({ connection: server.connect(me), askApproval: async () => 'deny', deviceId: 'd1', liveDelay: 5, deps: { store: disk.store, logs: disk.logs, workspaces, ownAccess: { codex: async () => ({}) }, sessionApi: { codexName: async () => {} }, runners: { claude: runner, codex: runner, acp: runner } } });
   orch.setUser(me);
   orch.setAiAvailability({ claude: { available: true }, codex: { available: true }, kiro: { available: true } });
   orch.localAgentAllowed = () => true;
@@ -519,4 +519,98 @@ test('남은 작업 폴더: 크기를 세고(링크는 따라가지 않음), 2�
     assert.match(t.message, /되돌릴 수 없어요/);
     assert.deepEqual([t.approve, t.danger], ['모두 지우기', true]);
   } finally { rmSync(base, { recursive: true, force: true }); }
+});
+
+
+test('opening a channel with materials starts one private platform turn and resumes it on reopen', async () => {
+  const h = harness({ ai: 'codex', guide: 'Review a published policy against the supported engine.' });
+  try {
+    assert.equal(h.orch.workspaceInfo(1).has, false);
+    assert.equal(h.calls.length, 0);
+    h.orch.on('error', () => {});
+    h.orch.askApproval = async card => { assert.equal(card.kind, 'flowForeign'); return 'ask'; };
+    const originalChat = h.orch.chat.bind(h.orch);
+    let firstTurn;
+    h.orch.chat = (...args) => (firstTurn = originalChat(...args));
+    const [opened, joined] = await Promise.all([h.orch.openChannelWorkspace(1), h.orch.openChannelWorkspace(1)]);
+    assert.equal(joined.id, opened.id);
+    await firstTurn;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.calls.length, 1, JSON.stringify(h.disk.logs.readLog(1)));
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'done');
+    assert.equal(publicWorkspace(h.orch.workspaceInfo(1)).collaborationStart, 'done');
+    assert.equal(h.disk.logs.readLog(1).filter(e => e.type === 'me' && e.via === 'workspace-open').length, 1);
+    assert.ok(h.workspaces.session(1, 'codex').id);
+    assert.equal((await h.orch.openChannelWorkspace(1)).id, opened.id);
+    assert.equal(h.calls.length, 1);
+  } finally { h.orch.stop(); h.done(); }
+});
+
+test('a closed panel, internal open, an empty room or an explicitly directed request never queues generic work', async () => {
+  for (const [guide, options] of [['policy', {}], ['', { firstWork: true }], ['policy', { firstWork: true, skipFirst: true }]]) {
+    const h = harness({ guide });
+    try {
+      h.orch.workspaceInfo(1);
+      const rec = await h.orch.openWorkspace(1, options);
+      await h.orch.openChannelWorkspace(1);
+      assert.equal(rec.collaborationStart, options.skipFirst ? 'directed' : undefined);
+      assert.equal(h.calls.length, 0);
+    } finally { h.orch.stop(); h.done(); }
+  }
+});
+
+test('first-turn failure remains actionable across restart and retries only once on explicit action', async () => {
+  const h = harness({ guide: 'policy' });
+  let finish;
+  let calls = 0;
+  h.orch.chat = () => { calls++; return calls === 1 ? Promise.reject(new Error('offline')) : new Promise(resolve => { finish = resolve; }); };
+  try {
+    await h.orch.openChannelWorkspace(1);
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'failed');
+    h.workspaces.save(1, { collaborationStart: 'running' }); // interrupted process
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'failed');
+    assert.equal(calls, 1);
+    await Promise.all([h.orch.openChannelWorkspace(1), h.orch.openChannelWorkspace(1)]);
+    assert.equal(calls, 2);
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'running');
+    finish(true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.orch.workspaceInfo(1).collaborationStart, 'done');
+  } finally { h.orch.stop(); h.done(); }
+});
+
+
+test('choosing an existing session opens its real folder even for Git and carries the existing conversation into the first turn', async () => {
+  const h = harness({ ai: 'codex', git: true, guide: 'Review the policy draft.' });
+  h.orch.on('error', () => {});
+  h.orch.askApproval = async () => 'ask';
+  try {
+    const ws = await h.orch.openChannelWorkspace(1, { adopt: { ai: 'codex', folder: h.folder } });
+    assert.equal(ws.mode, 'direct');
+    assert.equal(h.calls.length, 0, 'the session must be attached before it receives work');
+    const sid = '1ec22109-1983-4bbe-a978-f6c39654989b';
+    h.orch.adoptSession(1, { ai: 'codex', sessionId: sid, name: 'Policy', folder: h.folder, entries: [{ type: 'ai', text: 'Existing review result' }] });
+    assert.equal(h.workspaces.session(1,'codex').id, sid);
+    h.orch.continueFirstWork(1, ws);
+    await h.orch.queues.get(1);
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.calls[0].threadId, sid);
+    h.orch.continueFirstWork(1, ws);
+    await h.orch.queues.get(1);
+    assert.equal(h.calls.length, 1);
+    assert.ok(h.disk.logs.readLog(1).some(row => row.adopted && row.text === 'Existing review result'));
+  } finally { h.orch.stop(); h.done(); }
+});
+
+test('completion of an old workspace request cannot update a replacement record', async () => {
+  const h = harness({ guide: 'policy' });
+  let finish;
+  h.orch.chat = () => new Promise(resolve => { finish = resolve; });
+  try {
+    const ws = await h.orch.openChannelWorkspace(1);
+    h.workspaces.save(1, { id: ws.id + '-new', collaborationStart: 'directed' });
+    finish(true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.workspaces.get(1).collaborationStart, 'directed');
+  } finally { h.orch.stop(); h.done(); }
 });

@@ -62,3 +62,34 @@ export function focusTarget(section, { feature, checks }) {
   if (section === 'stages') return 'info-stages';
   return checks > 0 ? 'info-checks' : 'info-stages';
 }
+
+// The server supplies all open decision requests. Questions before a reply are
+// available in the loaded message window, with one decision record per target.
+export function pendingDecisionQuestions(snap) {
+  const { messages = [], members = [], openRequests = [] } = snap;
+  const handled = new Map();
+  const record = (questionId, target) => {
+    if (!questionId || !target) return;
+    if (!handled.has(questionId)) handled.set(questionId, new Set());
+    handled.get(questionId).add(target);
+  };
+  for (const request of openRequests) record(request.questionId, request.targetUserId);
+  for (const m of messages) {
+    if (m.deleted) continue;
+    if (m.kind === 'decision_request') record(m.meta?.questionId, m.targetUserId);
+    if (m.kind === 'ai_draft') record(m.parentId, m.authorId);
+    if (m.kind === 'chat') record(m.meta?.replyTo ?? m.threadId, m.authorId);
+  }
+  return messages.flatMap(m => {
+    if (m.kind !== 'question' || !m.meta?.needsDecision || m.deleted || m.locked || m.concealed || !m.body) return [];
+    if (m.meta.closed || m.meta.closedByServer || (snap.hasNewer && !Array.isArray(m.questionDecisions))) return [];
+    for (const answer of m.questionDecisions || []) record(m.id, answer.targetUserId);
+    for (const id of m.thread?.participants || []) record(m.id, id);
+    const targets = m.meta.targets?.length ? m.meta.targets : [{ userId: m.targetUserId }];
+    const names = targets.flatMap(({ userId }) => {
+      const member = members.find(person => person.userId === userId && !person.disabled);
+      return !member || handled.get(m.id)?.has(userId) || m.meta.closedBy?.includes(userId) ? [] : [member.name];
+    });
+    return names.length ? [{ id: m.id, title: m.body, names }] : [];
+  });
+}

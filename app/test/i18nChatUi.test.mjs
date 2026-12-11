@@ -22,6 +22,7 @@ fs.writeFileSync(entry, [
   `export { default as ThreadsDialog } from ${JSON.stringify(src('dialogs/ThreadsDialog.jsx'))};`,
   `export { default as Composer } from ${JSON.stringify(src('components/Composer.jsx'))};`,
   `export { RoomSkeleton } from ${JSON.stringify(src('components/Room.jsx'))};`,
+  `export { default as ShareBox } from ${JSON.stringify(src('components/ShareBox.jsx'))};`,
   `export { default as Message } from ${JSON.stringify(src('components/Message.jsx'))};`,
   `export { setLocale } from ${JSON.stringify(new URL('../core/i18n/index.mjs', import.meta.url).pathname)};`,
 ].join('\n'));
@@ -122,6 +123,21 @@ test('메시지 줄: 영어로는 영어 글, 본문은 그대로', () => {
   const en = draw('en', m.Message, props);
   assert.match(en, /Hello there/);
   noHangul(en, 'message en');
+});
+
+test('decision request review is visible to the intended recipient and the sender previews the public audience', () => {
+  const members = [{ userId: 1, name: 'Mina' }, { userId: 2, name: 'Joon' }];
+  const msg = { id: 20, roomId: 7, kind: 'question', targetUserId: 1, authorId: 2, authorName: 'Joon', body: 'Which policy applies?', meta: { needsDecision: true, decisionKind: 'review' }, createdAt: new Date().toISOString() };
+  const ctx = { members, names: ['Mina', 'Joon'], room: { id: 7, dm: false }, onDecisionWork() {} };
+  const recipient = draw('en', m.Message, { m: msg, ctx: { ...ctx, user: { id: 1, name: 'Mina' } } });
+  assert.match(recipient, /Review in my work area/);
+  assert.doesNotMatch(draw('en', m.Message, { m: msg, ctx: { ...ctx, user: { id: 2, name: 'Joon' } } }), /Review in my work area/);
+  const box = draw('en', m.ShareBox, { mode: 'decision', roomId: 7, members, initial: 'Which policy applies?' });
+  assert.match(box, /Channel members can read the request below/);
+  assert.match(box, /Which policy applies/);
+  assert.match(box, /disabled=""[^>]*>Request a decision/);
+  const reply = draw('ko', m.ShareBox, { mode: 'reply', roomId: 7, replyQuestion: {questionId:20,questionRev:2}, initial: 'Allow it' });
+  assert.match(reply, /원래 질문의 스레드/);
 });
 
 test('chat 사전: 같은 층에 같은 이름의 묶음이 두 번 나오지 않음(뒤의 것이 앞의 것을 덮어씀)', () => {

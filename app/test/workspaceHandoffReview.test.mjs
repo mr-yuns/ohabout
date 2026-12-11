@@ -29,7 +29,7 @@ function room({ ai = 'kiro', by = PEER.id, quoteBy = null, solo = false, h = {} 
   const source = server.post(by, { kind: 'chat', body: ASK, ...(quoted ? { meta: { replyTo: quoted.id } } : {}) }).messages[0];
   source.meta.aiMentions = [ME.id];
   server.messages.find((x) => x.id === source.id).meta.aiMentions = [ME.id];
-  const card = server.post(ME.id, { kind: 'chat', asAi: true, body: '작업 공간으로 넘길지 김담당님의 확인이 필요해요.', meta: { aiMentionReplyTo: source.id, replyTo: source.id, ...(by !== ME.id ? { botRequestBy: by } : {}), botHandoff: { title: '로그인 버그 고치기', summary: 'src/login.js 의 토큰 만료 처리\n끝 기준: 시험 통과', prints: handoffPrints(source, quoted), ...h } } }).messages[0];
+  const card = server.post(ME.id, { kind: 'chat', asAi: true, body: '작업 공간으로 넘길지 김담당님의 확인이 필요해요.', meta: { aiMentionReplyTo: source.id, replyTo: source.id, ...(by !== ME.id ? { botRequestBy: by } : {}), botHandoff: { open: true, title: '로그인 버그 고치기', summary: 'src/login.js 의 토큰 만료 처리\n끝 기준: 시험 통과', prints: handoffPrints(source, quoted), ...h } } }).messages[0];
   return { server, source, card, quoted };
 }
 

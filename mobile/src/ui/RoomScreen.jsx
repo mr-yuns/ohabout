@@ -34,7 +34,6 @@ import ReportForm from '@app/components/ReportForm.jsx';
 import { mayReportMessage, messageReport } from '@app/lib/reports.js';
 import './conversations.css';
 import './room.css'; // 대화방 Slack 형 글 줄(이름 줄·본문 전체 폭·날짜 선·새 메시지 선·반응·스레드 줄·답장 머리)
-import { RoomFlowStart } from './WorkspaceScreen.jsx';
 
 const PAGE = 40;
 // 수정·삭제는 길게 눌러야 나와요. 처음 내 글을 보낸 직후에 한 번만 알려요(이 폰에 기억).
@@ -710,14 +709,12 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         onBack={onBack}
         right={<>
           {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? t('mobile.search.inThread') : t('mobile.search.inRoom')} onClick={(event) => { searchOpener.current = event.currentTarget; setSearchOpen(true); }} /> : null}
-          {lead && !dm && onAskAi ? <IconButton icon="Bot" label={t('chat.approval.workArea')} onClick={onAskAi} size={24} /> : null}
+          {lead && !dm && onAskAi ? <IconButton icon="Bot" label={t('chat.approval.workArea')} onClick={() => onAskAi()} size={24} /> : null}
         </>}
       />
       {lead ? <RoomDetails key={roomId} room={room} roomId={roomId} userId={me.id} snapshot={snap} botDefault={botDefault} botPlatform={botPlatform} onMemory={onMemory ? () => { setDetailsOpen(false); onMemory(); } : null}
         open={active && detailsOpen} onClose={() => setDetailsOpen(false)} onProfile={onProfile} messages={shown} toast={toast}
         onJump={id => { void jump(id, null, true); }} /> : null}
-      {/* 흐름 카드의 [시작]·[지시 더하기](3a-2): 작업 흐름 방에서 내 할 일이 [시작]을 기다리면 Mac 과 같은 줄 */}
-      {lead && !dm && snap?.room?.kind === 'feature' && room.remote ? <RoomFlowStart room={room} roomId={roomId} toast={toast} /> : null}
       <div className="msg-area">
         <div className="scroll messages" ref={scroller} onScroll={onScroll}>
           {problem && !snap ? <ErrorState text={problem} onRetry={load} /> : null}
@@ -753,7 +750,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
                   mine={{ question: turn.questions.has(m.id), decision: turn.decisions.has(m.id) }}
                   remembered={m.authorIsAi && m.authorId === me.id ? remembered.get(m.id) || null : null} onForget={forgetLine}
                   onMenu={onMenu} onReply={threadId ? null : reply} onThread={openThread} onReact={react} onFile={openFile}
-                  onDecide={decide} onAnswer={answer} onClose={closeQuestion} onJump={jump} onProfile={onProfile}
+                  onReviewDecision={onAskAi && !dm ? (id) => onAskAi(id) : null} onDecide={decide} onAnswer={answer} onClose={closeQuestion} onJump={jump} onProfile={onProfile}
                   onRetry={retry} onDiscard={discard}
                 />
                 {threadId && i === 0 ? <div className="thread-sep" role="separator"><span>{t('chat.msg.repliesN', { n: messages.filter((x) => !isGone(x) && !x.concealed).length })}</span></div> : null}

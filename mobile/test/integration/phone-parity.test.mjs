@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createRoomServer } from '../../../server/src/server.js';
 import { appClient, PROTO_HEADER, TEST_KDF_N } from '../../../server/test/support/client.js';
 import { DEFAULT_SERVER } from '../../src/bridge/csp.js';
+import { createI18n } from '../../../app/core/i18n/index.mjs';
+import { postWorkspaceDecision } from '../../src/ui/workspaceDecision.js';
 import { MobileRoom } from '../../src/bridge/session.js';
 import { inviteTokenFromUrl, makeInviteLink } from '../../../app/core/inviteLinks.mjs';
 import { makeRungs } from '../../../app/core/ladder.mjs';
@@ -11,7 +13,7 @@ import { fakeSockets, memoryBackends, memoryPrefs, memorySecure } from '../suppo
 
 const PASSWORD = 'phone-parity-test-password';
 
-test('폰에서 초대 링크 만들기·북마크·사다리·상태 메시지가 실제 서버와 맞물려요', async (t) => {
+async function provisionChannel(t) {
   const srv = createRoomServer({ rateLimit: false });
   let phone;
   t.after(async () => { try { await phone?.logout(); } finally { await srv.close(); } });
@@ -36,14 +38,23 @@ test('폰에서 초대 링크 만들기·북마크·사다리·상태 메시지�
   assert.equal(created.status, 200);
   const roomId = created.room.id;
 
-  const backends = memoryBackends();
-  const prefs = memoryPrefs();
-  phone = new MobileRoom({
-    kdf: { minN: TEST_KDF_N }, secure: memorySecure(), prefs, openBackend: backends.open, dropBackend: backends.drop,
-    deviceName: () => '시험 iPhone', WebSocket: fakeSockets().FakeSocket,
-    fetch: (url, init) => { const { origin: expected, pathname, search } = new URL(url); assert.equal(expected, DEFAULT_SERVER); return fetch(origin + pathname + search, init); },
-  });
+  const makePhone = () => {
+    const backends = memoryBackends();
+    return new MobileRoom({
+      kdf: { minN: TEST_KDF_N }, secure: memorySecure(), prefs: memoryPrefs(), openBackend: backends.open, dropBackend: backends.drop,
+      deviceName: () => '시험 iPhone', WebSocket: fakeSockets().FakeSocket,
+      fetch: (url, init) => { const { origin: expected, pathname, search } = new URL(url); assert.equal(expected, DEFAULT_SERVER); return fetch(origin + pathname + search, init); },
+    });
+  };
+  phone = makePhone();
+  const prefs = phone.prefs;
   await phone.login('issuer@example.com', PASSWORD);
+
+  return { phone, call, raw, issuer, recipientUser, issuerUser, roomId, spaceId: space.id, prefs, makePhone };
+}
+
+test('폰에서 초대 링크 만들기·북마크·사다리·상태 메시지가 실제 서버와 맞물려요', async (t) => {
+  const { phone, call, raw, issuer, recipientUser, roomId, prefs } = await provisionChannel(t);
 
   // 상태 메시지: 서버 프로필 값(Mac 설정과 같은 칸)
   const me = await phone.api('PATCH', '/api/me', { name: '방 관리자', title: '', statusText: '  회의 중 · 15시 이후 답해요  ' });
@@ -86,4 +97,37 @@ test('폰에서 초대 링크 만들기·북마크·사다리·상태 메시지�
   assert.ok(!JSON.stringify(rawRoom).includes('비밀이름'), '서버는 사다리 내용을 몰라요');
   const read = await phone.api('GET', `/api/rooms/${roomId}`);
   assert.deepEqual(read.messages.find((m) => m.id === sent.messages[0].id).meta.ladder.results.slice().sort(), ['꽝', '당첨']);
+});
+
+test('two roles can publish a decision request, review and reply at its revision, and read the resulting decision', async (t) => {
+  const { phone, call, raw, issuer, issuerUser, recipientUser, roomId, spaceId, makePhone } = await provisionChannel(t);
+  const recipientRoom = makePhone();
+  t.after(() => recipientRoom.logout());
+  await recipientRoom.login('recipient@example.com', PASSWORD);
+  await phone.api('POST', `/api/spaces/${spaceId}/members`, { userId: recipientUser.id });
+  await phone.api('POST', `/api/rooms/${roomId}/members`, { userId: recipientUser.id, role: 'QA' });
+  await recipientRoom.vault.sync();
+  await phone.vault.sync();
+  await recipientRoom.vault.sync();
+  const loc = createI18n('en').t;
+  const request = { room: phone, meId: issuerUser.id, epoch: phone.epoch, roomId, recipient: recipientUser.id,
+    text: 'Can we defer the optional policy?', clientId: crypto.randomUUID(), t: loc };
+  const q = await postWorkspaceDecision(request);
+  assert.equal(q.kind, 'question'); assert.equal(q.meta.needsDecision, true);
+  const same = await postWorkspaceDecision(request);
+  assert.equal(same.id, q.id, 'retrying the original post cannot create another question');
+  await phone.vault.sync(); await recipientRoom.vault.sync();
+  console.log("opened-fixture", (await recipientRoom.api("GET", `/api/rooms/${roomId}/messages/${q.id}`)).message);
+  const reply = await postWorkspaceDecision({ room: recipientRoom, meId: recipientUser.id, epoch: recipientRoom.epoch, roomId,
+    review: { questionId: q.id, questionRev: q.bodyRev }, text: 'Yes, defer it for this release.', clientId: crypto.randomUUID(), t: loc });
+  assert.equal(reply.threadId, q.id);
+  const snap = await phone.api('GET', `/api/rooms/${roomId}`);
+  const decisionRequest = snap.messages.find((m) => m.kind === 'decision_request' && m.meta?.questionId === q.id);
+  assert.ok(decisionRequest, 'the reviewed reply creates a linked decision request');
+  const owner = decisionRequest.targetUserId === issuerUser.id ? phone : recipientRoom;
+  await owner.api('POST', `/api/rooms/${roomId}/decisions`, { requestId: decisionRequest.id, outcome: 'approve', note: 'Agreed.' });
+  const { decisions } = await phone.api('GET', `/api/rooms/${roomId}/decisions/export?requestId=${decisionRequest.id}`);
+  const result = decisions.find((d) => d.requestId === decisionRequest.id);
+  assert.equal(result.outcome, 'approve'); assert.equal(result.question.id, q.id); assert.equal(result.answer.id, reply.id);
+  assert.ok(!JSON.stringify(await raw('GET', `/api/rooms/${roomId}`, undefined, issuer.token)).includes(request.text));
 });

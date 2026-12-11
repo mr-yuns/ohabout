@@ -26,7 +26,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -257,6 +257,8 @@ export function slimEntry(e, cap = 20000, { took = 0 } = {}) {
     id: String(e.id ?? ''), type: str(e.type, 20), text: text.slice(0, cap), ...(text.length > cap ? { cut: true } : {}),
     ...(e.at ? { at: e.at } : {}), ...(e.stopped ? { stopped: true } : {}), ...(e.partial ? { partial: true } : {}),
     ...(Number.isSafeInteger(e.questionId) ? { questionId: e.questionId } : {}),
+    ...(e.type === 'ai' && Number.isSafeInteger(e.decisionReview?.questionId) && e.decisionReview.questionId > 0 && Number.isSafeInteger(e.decisionReview.questionRev) && e.decisionReview.questionRev >= 0
+      ? { decisionReview: { questionId: e.decisionReview.questionId, questionRev: e.decisionReview.questionRev } } : {}),
     ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image })) } : {}),
     // 바뀐 파일 수: Mac 의 "파일 N개 바뀜" 카드와 같은 셈(고친 파일 조각 + 폴더 견주기, 경로마다 한 번). 예전에는 폴더 견주기만 세어 폰이 적게 보였어요(배포 전 확인 G).
     ...changedCount(e),
@@ -601,9 +603,15 @@ export class RemoteAi {
         const folder = folderArg(a.folder);
         if (from) this.wsAware.add(from);
         this.watch(from, roomId);
-        return { workspace: await d.wsOpen(roomId, a.carry === true, folder) };
+        return { workspace: await d.wsOpen(roomId, a.carry === true, folder, ...(a.skipFirst === true ? [true] : [])) };
       }
       // 남의 글이 든 세션 알림 닫기(3a-2): Mac 의 [닫기]와 같은 길
+      case 'ws.reviewDecision': {
+        const roomId = roomArg(a.roomId);
+        if (!Number.isSafeInteger(a.messageId) || a.messageId <= 0) throw refuse('bad_request', t('main.remoteAi.messageNumberIsntValid'));
+        this.watch(from, roomId);
+        return { started: await d.wsReviewDecision(roomId, a.messageId) === true };
+      }
       case 'ws.noticeClose': {
         const roomId = roomArg(a.roomId);
         if (from) this.wsAware.add(from);
@@ -950,7 +958,7 @@ export function publicWorkspace(w) {
   // 작업 공간 플랫폼 고르기(4단계): 이 Mac 에서 연결한 대화용 플랫폼(이름·준비 여부·까닭). 이 칸이 없으면(옛 Mac) 폰은 고르기를 숨겨요.
   const platforms = Array.isArray(w.platforms) ? { platforms: w.platforms.slice(0, 20).filter((p) => isChatPlatform(p?.id)).map((p) => ({ id: p.id, name: String(p.name || p.id).slice(0, 40), ok: !!p.ok, connected: p.connected !== false, available: !!p.available, login: ['needed', 'unknown'].includes(p.login) ? p.login : '', ...(p.why ? { why: String(p.why).slice(0, 200) } : {}) })), switchBusy: String(w.switchBusy || '').slice(0, 200) } : {};
   const kindOf = (k) => (k === 'external' ? 'external' : 'members');
-  return { ...base, ...(w.sharedNotice ? { sharedNotice: kindOf(w.sharedNotice) } : {}), ...(w.memoryTaint ? { memoryTaint: kindOf(w.memoryTaint) } : {}), mode: w.mode === 'worktree' ? 'worktree' : 'direct', branch: String(w.branch || '').slice(0, 120), platform: String(w.platform || '').slice(0, 40), state: String(w.state || 'idle').slice(0, 20),
+  return { ...base, ...(['running', 'failed', 'done'].includes(w.collaborationStart) ? { collaborationStart: w.collaborationStart } : {}), ...(w.sharedNotice ? { sharedNotice: kindOf(w.sharedNotice) } : {}), ...(w.memoryTaint ? { memoryTaint: kindOf(w.memoryTaint) } : {}), mode: w.mode === 'worktree' ? 'worktree' : 'direct', branch: String(w.branch || '').slice(0, 120), platform: String(w.platform || '').slice(0, 40), state: String(w.state || 'idle').slice(0, 20),
     bytes: Number(w.bytes) || 0, ...(w.more ? { more: true } : {}), ...(w.sizing ? { sizing: true } : {}), hidden: (Array.isArray(w.hidden) ? w.hidden : []).slice(0, 5).map((h) => String(h).slice(0, 120)), missing: !!w.missing, linkChanged: !!w.linkChanged, ...(w.elsewhere ? { elsewhere: typeof w.elsewhere === 'string' ? w.elsewhere.slice(0, 60) : true } : {}), migrated: !!w.migrated, ...platforms };
 }
 

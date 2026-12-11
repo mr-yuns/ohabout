@@ -1,0 +1,41 @@
+import React from 'react';
+import { pendingDecisionQuestions } from '../lib/infoPanel.js';
+import { useT } from '../lib/i18n.jsx';
+import { roleLabel, roomStages, stageAssignees, stageLabelOf, stageRoles } from '../lib/stages.js';
+
+export default function ChannelWorkOverview({ snap, waiting, onOpen, onJump }) {
+  const { t } = useT();
+  const { room, members, tasks = [] } = snap;
+  const stage = roomStages(room).find((item) => item.id === room.stage);
+  const owners = new Set(stageAssignees(stage, members));
+  const names = members.filter((m) => owners.has(m.userId)).map((m) => m.name);
+  const roles = stageRoles(stage).map((r) => roleLabel(r, t));
+  const questions = pendingDecisionQuestions(snap);
+  const active = tasks.filter((task) => !task.locked && ['doing', 'waiting'].includes(task.status));
+  return (
+    <section className="channel-work-overview" aria-label={t('room.info.sharedWork')}>
+      <div className="section-head"><h3>{t('room.info.sharedWork')}</h3>
+        {snap.me && !room.archived && <button type="button" className="btn sm" onClick={() => onOpen('workspace')}>{t('room.info.viewWorkArea')}</button>}
+      </div>
+      {stage && <p className="channel-stage"><strong>{stageLabelOf(stage, t)}</strong>
+        <span>{names.length ? names.join(', ') : roles.length ? t('room.info.unfilledRoles', { roles: roles.join(', ') }) : t('room.info.allRoles')}</span>
+      </p>}
+      {active.length > 0 && <ul className="channel-work-items">{active.map((task) => {
+        const owner = members.find((m) => m.userId === task.ownerId);
+        return <li key={task.id}><strong>{task.title}</strong><small>{[owner?.name, owner?.role && roleLabel(owner.role, t), task.status === 'waiting' && t('room.info.awaitingReply')].filter(Boolean).join(' · ')}</small></li>;
+      })}</ul>}
+      {questions.length > 0 && <div className="channel-work-pending"><h4>{t('room.info.questionsAwaitingReply')}</h4>
+        <ul className="decision-list">{questions.map(q => <li key={q.id}>
+          <button type="button" onClick={() => onJump(q.id)}><span className="decision-list-title">{q.title}</span>
+            <span className="decision-list-sub">{q.names.join(', ')}</span></button>
+        </li>)}</ul>
+      </div>}
+      {waiting.length > 0 && <div className="channel-work-pending"><h4>{t('room.info.awaitingDecision')}</h4>
+        <ul className="decision-list">{waiting.map((m) => <li key={m.id}>
+          <button type="button" onClick={() => onJump(m.id)}><span className="decision-list-title">{m.meta?.title || m.body}</span>
+            <span className="decision-list-sub">{m.targetName || t('home.myTurn.owner')}</span></button>
+        </li>)}</ul>
+      </div>}
+    </section>
+  );
+}

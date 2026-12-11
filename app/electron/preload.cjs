@@ -88,6 +88,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   aiUndo: (roomId, entryId) => call('ai:undo', roomId, entryId),
   aiUndoCopy: (roomId, entryId) => call('ai:undoCopy', roomId, entryId),
   aiRewind: (roomId, entryId, files) => call('ai:rewind', roomId, entryId, files === true),
+  reviewWorkspaceDecision: (roomId, messageId) => call('ai:reviewWorkspaceDecision', roomId, messageId),
   aiChat: (roomId, text, fileIds, opts) => call('ai:chat', roomId, text, fileIds, opts),
   aiSteer: (roomId, text) => call('ai:steer', roomId, text),
   omitShellOutput: (scope, id) => call('shell:omit', scope, id),
@@ -117,7 +118,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   wsNoticeClose: (roomId) => call('ws:noticeClose', roomId),
   wsMemoryOk: (roomId) => call('ws:memoryOk', roomId),
   wsMemoryReveal: (roomId) => call('ws:memoryReveal', roomId),
-  wsOpen: (roomId, carry) => call('ws:open', roomId, carry === true),
+  wsOpen: (roomId, carry, options) => call('ws:open', roomId, carry === true, options?.skipFirst === true),
   wsClose: (roomId) => call('ws:close', roomId),
   wsSetPlatform: (roomId, ai) => call('ws:platform', roomId, ai), // 작업 공간 플랫폼 바꾸기(4단계)
   // 봇 → 작업 공간 넘기기(3b): 카드의 [넘기기]·[아니요], 결과의 [방에 올리기]·[다시 하기], 옛 맡긴 일의 [작업 공간에서 이어 하기]
@@ -146,7 +147,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   aiImageSave: (ref, name) => call('ai:imageSave', ref, name),
   aiOutput: (ref) => call('ai:output', ref),
   aiHomeSessions: (roomId, ai) => call('ai:homeSessions', roomId, ai),
-  aiAdoptSession: (roomId, ai, key) => call('ai:adoptSession', roomId, ai, key),
+  aiAdoptSession: (roomId, ai, key, open, skipFirst) => call('ai:adoptSession', roomId, ai, key, open === true, skipFirst === true),
   folderSaveAs: (roomId, path) => call('folder:saveAs', roomId, path),
   folderCheck: (roomId, path) => call('folder:check', roomId, path),
   folderUpload: (roomId, path, uploadId) => call('folder:upload', roomId, path, uploadId),

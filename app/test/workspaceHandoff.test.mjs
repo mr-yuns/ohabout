@@ -33,7 +33,7 @@ function room({ ai = 'kiro', by = PEER.id, quoteBy = null, solo = false, h = {} 
   const source = server.post(by, { kind: 'chat', body: ASK, ...(quoted ? { meta: { replyTo: quoted.id } } : {}) }).messages[0];
   source.meta.aiMentions = [ME.id];
   server.messages.find((x) => x.id === source.id).meta.aiMentions = [ME.id];
-  const card = server.post(ME.id, { kind: 'chat', asAi: true, body: '작업 공간으로 넘길지 김담당님의 확인이 필요해요.', meta: { aiMentionReplyTo: source.id, replyTo: source.id, ...(by !== ME.id ? { botRequestBy: by } : {}), botHandoff: { title: '로그인 버그 고치기', summary: 'src/login.js 의 토큰 만료 처리\n끝 기준: 시험 통과', prints: handoffPrints(source, quoted), ...h } } }).messages[0];
+  const card = server.post(ME.id, { kind: 'chat', asAi: true, body: '작업 공간으로 넘길지 김담당님의 확인이 필요해요.', meta: { aiMentionReplyTo: source.id, replyTo: source.id, ...(by !== ME.id ? { botRequestBy: by } : {}), botHandoff: { open: true, title: '로그인 버그 고치기', summary: 'src/login.js 의 토큰 만료 처리\n끝 기준: 시험 통과', prints: handoffPrints(source, quoted), ...h } } }).messages[0];
   return { server, source, card, quoted };
 }
 
@@ -399,6 +399,9 @@ test('옛 맡긴 일의 [작업 공간에서 이어 하기]: 같은 길(작업 �
   const m = mac(server, { aiOptions: { approval: 'bypassPermissions' }, answer: async () => 'ask' });
   try {
     const old = m.disk.logs.appendLog(1, { type: 'aitask', status: 'pending', dest: 'reply', title: '로그인 버그 정리', origin: { id: source.id, authorId: PEER.id, authorName: PEER.name, text: ASK }, rounds: [{ note: '정리해 줘' }], result: { body: '토큰 만료 처리예요.', refs: [] } });
+    await assert.rejects(m.orch.carryTask(1, old.id), { code: 'no_workspace' });
+    assert.equal(m.workspaces.has(1), false);
+    await m.orch.openWorkspace(1);
     const r = await m.orch.carryTask(1, old.id);
     assert.deepEqual(r, { started: true });
     await idle(m);
@@ -520,5 +523,17 @@ test('a server without the agent rule (no features.agentFlag): the edited result
     const r = await m.orch.postHandoffResult(1, ai.id, '로그인 토큰 만료를 고쳤어요.');
     const posted = server.messages.find((x) => x.id === r.posted);
     assert.deepEqual([posted.authorIsAi, posted.meta.botHandoffOf, posted.meta.relay], [true, card.id, undefined]);
+  } finally { m.done(); }
+});
+
+
+test('a stale handoff card cannot reopen a closed work area through a regular accept action', async () => {
+  const { server, card } = room({ h: { open: false } });
+  const m = mac(server);
+  try {
+    await assert.rejects(m.orch.acceptHandoff(1, card.id), { code: 'no_workspace' });
+    assert.equal(m.workspaces.has(1), false);
+    assert.equal(cardOf(server, card.id).meta.botHandoff.state, 'ask');
+    assert.equal(m.runs().length, 0);
   } finally { m.done(); }
 });

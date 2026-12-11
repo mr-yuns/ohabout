@@ -181,7 +181,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   const first = presetFill('discussion', { space });
   const [base, setBase] = useState(first.stages); // 고른 방식의 단계([기본값으로]가 돌아갈 곳)
   const [stages, setStages] = useState(() => first.stages.map((s) => ({ ...s })));
-  const [flow, setFlow] = useState(first.flow); // 작업 흐름: 켜 두면 채널을 만든 뒤 시작 창이 뜹니다(채널은 끈 채로 만들고, [시작]을 눌러야 켜짐).
+  const [flow, setFlow] = useState(first.flow); // Preserve the selected template's preference if it is saved as a custom preset.
   const [aiGuide, setAiGuide] = useState(first.guide ?? ''); // 이 방의 AI 지침(기획). 방을 만든 뒤 이어서 올립니다.
   const [filled, setFilled] = useState(first.guide); // 자동으로 채운 서식(사람이 고치지 않았는지 견줌)
   const [guideKept, setGuideKept] = useState(false); // 방식을 바꿨지만 쓴 지침을 그대로 둠
@@ -230,7 +230,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
     const snap = await window.room.api('POST', '/api/rooms', {
       title: finalTitle, description: description.trim(), kind, visibility: 'private', spaceId: space?.id, role: roleText(myRole), ai: startAi(defaultAi), invite: invite.map((u) => ({ userId: u.id, role: roleText(u.role) })),
       ...(kind === 'feature' && stagesChanged ? { stages: stagesPayload(stages) } : {}),
-      // 새 채널은 작업 흐름을 끈 채로 만듭니다(만들자마자 AI가 일을 시작하지 않게). 작업 흐름을 켰으면 만든 뒤 뜨는 시작 창에서 AI·모델·승인 방식·폴더를 고르고 [시작]을 눌러 켭니다.
+      // Creating the channel records shared context. Starting a personal work area is a separate action.
       // 서버는 flow 를 주지 않으면 기능 개발 방을 켠 채로 만들므로 false 를 꼭 실어 보냅니다.
       ...(kind === 'feature' ? { flow: false } : {}),
       // 기본 AI를 아직 고르지 않았으면 방 서버에도 "정했음"을 올리지 않습니다(고른 뒤 방을 열 때 맞추게).
@@ -252,7 +252,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
         linkFailed = linkCheck.value ? 'failed' : '';
       }
     }
-    await onCreated(snap, { guideFailed, linkFailed, linkDraft: linkFailed === 'failed' ? linkCheck.value : '', startFlow: kind === 'feature' && flow });
+    await onCreated(snap, { guideFailed, linkFailed, linkDraft: linkFailed === 'failed' ? linkCheck.value : '' });
   });
   // 같은 이름 경고: 지금 고른 워크스페이스에 보이는 채널과 견줍니다(rooms 는 내 모든 채널, 워크스페이스를 바꾸면 그 워크스페이스 기준).
   const same = rooms.find((r) => !r.dm && visibleInSpace(r, space) && String(r.title || '').trim().toLowerCase() === finalTitle.toLowerCase());
@@ -303,15 +303,21 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
           <PresetSaveForm mine={mine} stages={stages} flow={flow} guide={aiGuide} onClose={() => setSaving(false)} onSaved={(p) => { setMine([...(mine || []), p]); setPreset(mineKey(p.id)); }} />
         )}
       </Field>
+      {kind === 'feature' && (
+        <Field label={t('room.dlg.goalAndMaterials')} htmlFor="room-guide" optional hint={guideHint}>
+          <GuideEditor id="room-guide" onLoadingChange={setGuideLoading} value={aiGuide} onChange={(v) => { setAiGuide(v); setGuideKept(false); }} placeholder={guidePlaceholder} />
+        </Field>
+      )}
       {linkOn && (
         <Field label={t('room.dlg.link')} htmlFor="room-link" optional help={linkHint()}>
           <LinkInput id="room-link" value={link} onChange={setLink} />
         </Field>
       )}
       {kind === 'feature' && (
-        <Field label={t('room.dlg.stages')} aside={<FlowSwitch checked={flow} onChange={setFlow} />} hint={flow ? t('room.dlg.stagesHint') : undefined}>
+        <details className="more-settings">
+          <summary>{t('room.dlg.stages')}</summary>
           <StageEditor key={preset} value={stages} onChange={setStages} defaults={base} />
-        </Field>
+        </details>
       )}
       <Field label={t('room.dlg.myRole')} optional>
         <ChipChoice value={myRole} onChange={setMyRole} presets={roleOptions(stages)} maxLength={STAGE_ROLE_MAX} labelOf={(r) => roleLabel(r, t)} />
@@ -337,11 +343,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
           <Field label={t('room.dlg.description')} htmlFor="room-desc" optional help={t('room.dlg.descHelp')}>
             <input id="room-desc" className="input" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} />
           </Field>
-          {kind === 'feature' && (
-            <Field label={t('room.dlg.botGuide')} htmlFor="room-guide" optional hint={guideHint}>
-              <GuideEditor id="room-guide" onLoadingChange={setGuideLoading} value={aiGuide} onChange={(v) => { setAiGuide(v); setGuideKept(false); }} placeholder={guidePlaceholder} />
-            </Field>
-          )}
+
         </div>
       </details>
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}

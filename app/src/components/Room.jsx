@@ -722,7 +722,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
 
   // 메시지 줄에 넘기는 값은 바뀔 때만 새로 만듭니다(새 글 하나에 모든 줄을 다시 그리지 않게).
   const latest = useRef({});
-  latest.current = { consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
+  latest.current = { onAskAi, consultOpinions, consults, onReloadRoom, onDm, byId, jump, onFlowOpen, onOpenSource, onEdit, onDelete, onDecide, onRedraft, onToast, onThread, onReact, onPin, onTicket, onBookmark, onRemind, onRetry, onDiscard, items, connected };
   // 봇 쪽(봇에게 묻기·놓친 내용 요약)은 봇 플랫폼(me.ai), 흐름·작업 공간 쪽(티켓 초안·반영 확인·다시 조사)은 작업 공간 에이전트 플랫폼(room:local 의 agentAi)으로 봐요.
   const botOn = !!me && me.ai !== 'none';
   const agentAi = agentAiOf(local?.roomId === room.id ? local : null, me);
@@ -754,6 +754,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     consultReaskPending: (id) => !!(latest.current.consults || []).find((c) => c.messageId === id && c.reaskPending),
     onReloadRoom: () => latest.current.onReloadRoom?.(),
     // 판정 카드의 "티켓 초안"·"초안을 복사"(방 참여자에게만 보입니다)
+    onDecisionWork: me && !room.dm && !room.archived ? id => latest.current.onAskAi?.(null, id) : null,
     onTicket: me ? (...a) => latest.current.onTicket?.(...a) : null,
     files, // 첨부를 받아 오고 미리 보는 곳(방 서버)
     // 오류 톤(빨간색·더 오래 보임)과 바로 가기도 그대로 넘깁니다.

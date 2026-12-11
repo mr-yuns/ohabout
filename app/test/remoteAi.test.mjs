@@ -42,7 +42,7 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     roomLog: async () => Array.from({ length: 45 }, (_, i) => ({ id: `l${i}`, type: i % 2 ? 'ai' : 'me', text: `줄 ${i}` })),
     roomStop: async (roomId) => { calls.push(['roomStop', roomId]); return true; },
     wsInfo: async (roomId) => { calls.push(['wsInfo', roomId]); return publicWorkspace(ws.get(roomId) || { has: false, available: true, carry: true, folder: '/Users/me/shop' }); },
-    wsOpen: async (roomId, carry, folder) => { calls.push(['wsOpen', roomId, carry, ...(folder !== undefined ? [folder] : [])]); if (folder === '/nope') throw Object.assign(new Error('Mac에서 이미 사용한 폴더만 폰에서 선택할 수 있어요.'), { code: 'folder_unconfirmed', friendly: true }); ws.set(roomId, { has: true, available: true, mode: carry ? 'direct' : 'worktree', folder: '/Users/me/shop', cwd: '/Users/me/app/ws/repo', branch: carry ? '' : 'ohabout/r1-shop', platform: 'kiro', bytes: 10, hidden: ['.kiro/steering/ohabout-work.md'] }); return publicWorkspace(ws.get(roomId)); },
+    wsOpen: async (roomId, carry, folder, skipFirst) => { calls.push(['wsOpen', roomId, carry, ...(folder !== undefined || skipFirst ? [folder] : []), ...(skipFirst ? [true] : [])]); if (folder === '/nope') throw Object.assign(new Error('Mac에서 이미 사용한 폴더만 폰에서 선택할 수 있어요.'), { code: 'folder_unconfirmed', friendly: true }); ws.set(roomId, { has: true, available: true, mode: carry ? 'direct' : 'worktree', folder: '/Users/me/shop', cwd: '/Users/me/app/ws/repo', branch: carry ? '' : 'ohabout/r1-shop', platform: 'kiro', bytes: 10, hidden: ['.kiro/steering/ohabout-work.md'] }); return publicWorkspace(ws.get(roomId)); },
     liveSnapshot: async () => ({ live: { streamId: 's1', kind: 'chat', startedAt: 1, parts: [{ id: 'p1', kind: 'text', text: '지금까지' }, { id: 't1', kind: 'tool', tool: 'Bash', label: '명령 실행', target: 'npm test', input: 'SECRET-INPUT', output: 'SECRET-OUTPUT', status: 'running' }] }, queue: [{}], extra: {} }),
     activity: () => ({ label: '답 쓰는 중', progress: '' }),
     approvalItems: () => [...pending.values()],
@@ -506,7 +506,10 @@ test('폰에서 고른 작업 폴더(3b 검토 F9·G5): 열기·[시작]·[지�
   assert.match(main, /folderLevels: Object\.fromEntries\(/, '폰에 위험 수준을 알림(까닭 글은 싣지 않음)');
   assert.match(main, /roomFolder: true,/);
   assert.match(main, /const phonePick = \(roomId, folder\) => \(folder === undefined \? null : \(\) => remoteRoomFolder\(roomId, folder\)\);/);
-  for (const dep of ['wsOpen', 'flowStart', 'flowNote', 'wsHandoff']) assert.match(main, new RegExp(`${dep}: async \\([^)]*folder\\) => \\{[^\\n]*pickFolder: phonePick\\(id, folder\\)`), dep);
+  assert.equal(t.resultOf(await t.ask('ws.open', { roomId: 1, skipFirst: true })).ok, true);
+  assert.deepEqual(pick('wsOpen'), ['wsOpen', 1, false, undefined, true]);
+  assert.match(main, /wsOpen: async \(roomId, carry, folder, skipFirst\) => \{[^\n]*pickFolder: phonePick\(id, folder\)/);
+  for (const dep of ['flowStart', 'flowNote', 'wsHandoff']) assert.match(main, new RegExp(`${dep}: async \\([^)]*folder\\) => \\{[^\\n]*pickFolder: phonePick\\(id, folder\\)`), dep);
 });
 
 test('폰이 고른 작업 공간 폴더(3b 검토 G1): 변조된 폰이 warn 폴더(문서·데스크탑 전체 등)·막는 폴더·목록에 없는 폴더를 보내도 Mac 이 거절하고, ok 폴더만 연결해요', () => {

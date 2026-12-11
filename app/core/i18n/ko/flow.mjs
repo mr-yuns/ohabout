@@ -267,6 +267,9 @@ export default {
     confirmed: '확인한 요약이에요.',
   },
   startDialog: {
+    enabled: '이 채널에서 단계별 할 일 제안을 켰어요.',
+    workspaceFirst: '내 작업 공간을 먼저 열어 주세요.',
+    materialsFirst: '채널 목표나 참고 링크를 먼저 입력해 주세요.',
     pickPlatform: '작업 공간 플랫폼을 선택해 주세요.',
     checking: '플랫폼 상태를 확인하고 있어요.',
     down: '작업 공간 플랫폼을 지금 사용할 수 없어요. 다른 플랫폼을 선택해 주세요.',

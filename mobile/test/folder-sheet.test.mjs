@@ -36,13 +36,11 @@ test('폴더가 없어 막히는 길은 모두 시트를 띄우고 고른 폴더
   assert.match(card, /return accept\(carry, p\.folder\);/);
   assert.doesNotMatch(card, /code === 'no_folder'\) \{ toast\?\.\(HANDOFF_TEXT\.phoneFolder/, '폴더가 없다고 바로 안내만 하지 않음');
   const ws = src('ui/WorkspaceScreen.jsx');
-  assert.match(ws, /remote\.ws\.open\(roomId, \{ carry: carry === true, folder \}\)/);
-  assert.match(ws, /remote\.ws\.flowStart\(roomId, row\.taskId, \{ carry, folder \}\)/);
-  assert.match(ws, /remote\.ws\.flowNote\(roomId, row\.taskId, text, \{ carry, folder \}\)/);
-  assert.match(ws, /if \(e\?\.code !== 'no_folder' \|\| picked\.current !== undefined\) throw e;/);
-  // 옛 대화 고르기(ws_choose)로 멈춘 뒤에도 고른 폴더로 이어 보내요(Mac 은 폴더 없음 자리에서만 연결, G5)
+  assert.match(ws, /remote\.ws\.open\(roomId, \{ carry: carry === true, folder, skipFirst: !!decisionId \}\)/);
+  // Flow actions must use an explicitly opened work area. Only [Open] picks a folder.
+  assert.match(ws, /remote\.ws\.flowStart\(roomId, row\.taskId\)/);
+  assert.match(ws, /remote\.ws\.flowNote\(roomId, row\.taskId, text\)/);
   assert.match(card, /const accept = async \(carry = null, folder = picked\.current\) =>/);
-  assert.match(ws, /try \{ return await fn\(picked\.current\); \}/);
   assert.doesNotMatch(ws, /WS_TEXT\.pickOnMac|FLOW_START_TEXT\.macOnly/, '폰에서 고를 수 있으니 "Mac 에서 고르세요"만 보이지 않음');
   const bridge = src('bridge/remote.js');
   for (const op of ['ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.handoff']) assert.match(bridge, new RegExp(`'${op.replace('.', '\\.')}', \\{[^}]*\\.\\.\\.\\(folder !== undefined \\? \\{ folder \\} : \\{\\}\\)`), op);

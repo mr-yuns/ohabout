@@ -266,6 +266,9 @@ export default {
     confirmed: 'You confirmed this summary.',
   },
   startDialog: {
+    enabled: 'Stage task suggestions are enabled for this channel.',
+    workspaceFirst: 'Open your work area first.',
+    materialsFirst: 'Add a channel goal or a reference link first.',
     pickPlatform: 'Select a work area platform.',
     checking: 'Checking the platform status.',
     down: "The work area platform isn't available right now. Select a different one.",

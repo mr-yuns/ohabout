@@ -510,6 +510,7 @@ function DecisionCard({ m, ctx, flash }) {
           <Chip tone={OUTCOME_TONE[d.outcome]}>{outcomeLabel(kind, d.outcome, d.choice)}</Chip>
           <span className="decision-by">{shownName(d.decidedByName, t)} · {clock(d.createdAt)}</span>
           {d.note && <p className="decision-note selectable">{d.note}</p>}
+          {ctx.onDecisionWork && m.meta?.askerId === user.id && !outdated && !closed && <button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.id)}><Icon.Lock size={14} />{t('chat.shareBox.resumeInWork')}</button>}
           {/* 판정에 붙인 첨부(첨부를 받는 서버에서만): 방에 남은 판정 글에 붙어 있습니다. */}
           {decisionFiles.length > 0 && <MessageFiles files={decisionFiles} source={ctx.files} onToast={ctx.onToast} />}
           {/* 판정 내용으로 Jira 티켓 초안을 만듭니다. "티켓 초안"은 내 AI 입력칸에 요청 글을 채우기만 하고 보내지 않습니다. */}
@@ -1076,6 +1077,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
         <EventLine id={m.id} flash={flash} icon={<Icon.Check size={14} />}>
           {tSlots(t, 'chat.msg.decided', { who: <Who m={m} ctx={ctx} />, label: <b>{label}</b> }, { title: m.meta?.title, labelText: label, note: m.meta?.note || '' })}
         </EventLine>
+        {ctx.onDecisionWork && m.targetUserId === user.id && m.meta?.requestId && !['closed', 'superseded'].includes(m.meta.outcome) &&
+          <button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.meta.requestId)}>{t('chat.shareBox.resumeInWork')}</button>}
         {/* 판정에 붙인 첨부(첨부를 받는 서버에서만 생김) */}
         {m.meta?.files?.length > 0 && <div className="event-files"><MessageFiles files={m.meta.files} source={ctx.files} onToast={ctx.onToast} /></div>}
       </>
@@ -1401,6 +1404,8 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
                   state={m.meta.closedByServer || qstate?.some((s) => s.state === 'decisionClosed') ? 'closed' : qstate?.some((s) => s.state === 'decided') ? 'answered' : 'open'}
                   opinion={ctx.consultOpinionOf?.(m.id) || null} reaskPending={!!ctx.consultReaskPending?.(m.id)} onReload={ctx.onReloadRoom} />
               )}
+              {ctx.onDecisionWork && toMe && m.kind === 'question' && m.meta?.needsDecision && !m.meta.consult && !m.locked && !m.deleted && !m.meta.closedByServer && !decisionsEnded &&
+                <button type="button" className="link-btn" onClick={() => ctx.onDecisionWork(m.id)}><Icon.Lock size={14} />{t('chat.shareBox.reviewInWork')}</button>}
               {missingDecisionStatus ? <QuestionDecisionHistory key={`${m.roomId}:${m.id}`} question={m} ctx={ctx} />
                  : m.kind === 'question' && <QuestionStates m={m} states={qstate} ctx={ctx} />}
               {pending === 'queued' && (

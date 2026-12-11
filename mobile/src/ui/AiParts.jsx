@@ -269,7 +269,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
         {extra ? extra(e) : null}
         {e.failed ? (
           <span className="ai-retry">
-            <button type="button" className="link-btn" onClick={() => onRetry(e)}>{t('home.svc.resend')}</button>
+            <button type="button" className="link-btn" disabled={!onRetry} onClick={() => onRetry?.(e)}>{t('home.svc.resend')}</button>
             <button type="button" className="link-btn quiet" onClick={() => onDrop(e.id)}>{t('home.memo.remove')}</button>
           </span>
         ) : null}
@@ -507,7 +507,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
  */
 // head: 머리 아래 줄(작업 공간 칩) · composer: 입력칸 대신 둘 것(작업 공간이 없을 때 [작업 공간 열기])
 // entryExtra(e): 기록 줄 아래에 덧붙일 것(작업 공간의 넘겨받은 요청 줄·[방에 올리기], 3b). 홈 대화는 주지 않아요.
-export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, entryExtra = null, info = null }) {
+export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null }) {
   const { t } = useT();
   const [infoOpen, setInfoOpen] = useState(false);
   const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
@@ -592,14 +592,14 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
-          {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={retry} onDrop={s.drop} extra={entryExtra} lastReply={e.id === lastReplyId} toast={toast} />)}
+          {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={composeReady && !offline ? retry : null} onDrop={s.drop} extra={entryExtra} lastReply={e.id === lastReplyId} toast={toast} />)}
           <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
         </div>
       </div>
       <AiDock dock={dock} approvals={approvals} />
       {s.live.on ? <TodoStrip parts={s.live.parts} /> : null}
-      {composer || <AiComposer disabled={offline} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} />}
+      {composer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} />}
     </div>
     </ReviewContext.Provider>
     </DockProvider>

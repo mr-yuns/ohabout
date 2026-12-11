@@ -1427,11 +1427,12 @@ const remoteAi = new RemoteAi({
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 작업 공간(ws.*): 보기·[작업 공간 열기]. 닫기는 지울 것을 Mac 에서 확인해야 해서 폰에서 하지 않아요.
     wsInfo: (roomId) => { needUser(); return publicWorkspace(orchestrator.workspaceInfo(roomNo(roomId))); },
+    wsReviewDecision: (roomId, messageId) => { needUser(); return orchestrator.reviewWorkspaceDecision(roomNo(roomId), idNo(messageId, 'messageNo')); },
     wsNoticeClose: (roomId) => { needUser(); return publicWorkspace(orchestrator.closeSharedNotice(roomNo(roomId))); },
     wsMemoryOk: (roomId) => { needUser(); return publicWorkspace(orchestrator.confirmMemory(roomNo(roomId))); },
     // carry 는 폰의 바람일 뿐이에요: 옮길 옛 세션이 실제로 있을 때만 옮겨요(orchestrator.openWorkspace 가 다시 판단).
     // folder: 폰이 고른 폴더(3b 검토 F9). 다른 검사를 다 지나 폴더가 없는 자리에서만 연결해요(G5, pickFolder).
-    wsOpen: async (roomId, carry, folder) => { needUser(); const id = roomNo(roomId); await orchestrator.openWorkspace(id, { carry: carry === true, pickFolder: phonePick(id, folder) }); return publicWorkspace(orchestrator.workspaceInfo(id)); },
+    wsOpen: async (roomId, carry, folder, skipFirst) => { needUser(); const id = roomNo(roomId); await orchestrator.openChannelWorkspace(id, { carry: carry === true, pickFolder: phonePick(id, folder), skipFirst: skipFirst === true }); return publicWorkspace(orchestrator.workspaceInfo(id)); },
     // 흐름 작업 [시작]·[지시 더하기](3a-2): Mac IPC 와 같은 검사(orchestrator 가 할 일·차례·작업 공간을 다시 봄). 폰에는 넘겨받기 확인 창을 주지 않아요.
     flowStart: async (roomId, taskId, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowStart(id, idNo(taskId, 'taskNo'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { cancelled: !!r?.cancelled }; },
     // 넘기기(3b): 폰의 [넘기기]는 Mac 이 처리해요(같은 길, 값은 Mac 이 다시 판단). 폰에는 넘겨받기 확인 창이 없어 다른 Mac 에 열린 작업 공간은 안내만.
@@ -3566,8 +3567,10 @@ function shareFiles(list) {
   if (list.length > 5) throw localError(t('main.app.upload5FilesOnce'));
   return list.map(fileNo);
 }
+handle('ai:reviewWorkspaceDecision', (rawRoom, messageId) => orchestrator.reviewWorkspaceDecision(roomNo(rawRoom), idNo(messageId, 'message')));
 handle('ai:share', (roomId, text, opts) => orchestrator.share(roomNo(roomId), cleanText(text, 20000, 'shareBody'), {
-  questionTo: opts?.questionTo ? idNo(opts.questionTo, 'owner') : undefined, needsDecision: opts?.needsDecision === true,
+  ...(opts?.replyQuestion ? { replyQuestion: { questionId: idNo(opts.replyQuestion.questionId, 'message'), questionRev: opts.replyQuestion.questionRev } } : {}),
+  questionTo: opts?.questionTo ? idNo(opts.questionTo, 'owner') : undefined, needsDecision: opts?.needsDecision === true, decisionKind: opts?.decisionKind === 'review' ? 'review' : undefined,
   files: shareFiles(opts?.files), clientId: opts?.clientId === undefined ? undefined : uuid(opts.clientId, 'shareNo'),
 }));
 handle('ai:review', (roomId, entryId, action, edited) => {
@@ -4600,11 +4603,11 @@ handle('ws:info', (rawRoom) => { needUser(); return orchestrator.workspaceInfo(r
 handle('ws:noticeClose', (rawRoom) => { needUser(); return orchestrator.closeSharedNotice(roomNo(rawRoom)); }); // 남의 글이 든 세션 알림 닫기(3a-2)
 handle('ws:memoryOk', (rawRoom) => { needUser(); return orchestrator.confirmMemory(roomNo(rawRoom)); }); // 남의 글 차례에서 바뀐 작업 기억을 확인함(3a-2 2차)
 handle('ws:memoryReveal', (rawRoom) => { needUser(); const file = orchestrator.memoryFile(roomNo(rawRoom)); if (file) shell.showItemInFolder(file); return !!file; }); // 작업 기억 위치를 Finder 에서
-handle('ws:open', async (rawRoom, carry) => {
+handle('ws:open', async (rawRoom, carry, skipFirst) => {
   needUser();
   const roomId = roomNo(rawRoom);
   // 다른 Mac 에 열려 있으면 메인 확인 창으로 넘겨받기를 물어요(이 길에서만, 화면이 보내는 값으로는 건너뛸 수 없음).
-  const rec = await orchestrator.openWorkspace(roomId, { carry: carry === true, confirmTakeover: async (other) => (await confirmBox(workspaceTakeoverText(other))).ok });
+  const rec = await orchestrator.openChannelWorkspace(roomId, { carry: carry === true, skipFirst: skipFirst === true, confirmTakeover: async (other) => (await confirmBox(workspaceTakeoverText(other))).ok });
   orchestrator.reportStatus(roomId);
   return { ...orchestrator.workspaceInfo(roomId), ...(rec ? {} : { cancelled: true }) };
 });
@@ -4669,24 +4672,29 @@ handle('ai:newSession', (rawRoom, rawAi) => {
 // 홈에서 쓰던 세션을 이 채널의 내 AI 로 이어 쓰기(#6): 고를 수 있는 홈 세션 목록과, 고른 세션 옮기기.
 // 세션의 폴더가 이 채널의 참고 폴더와 다르면 참고 폴더를 그 폴더로 바꾸는 것을 먼저 확인받습니다(폴더 고르기와 같은 판정).
 handle('ai:homeSessions', async (rawRoom, rawAi) => { needUser(); roomNo(rawRoom); return orchestrator.solo.adoptable(cliProvider(aiName(rawAi), 'importAgentTask')); });
-handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
+handle('ai:adoptSession', async (rawRoom, rawAi, rawKey, open, skipFirst) => {
   needUser();
   const roomId = roomNo(rawRoom);
   const ai = cliProvider(aiName(rawAi), 'importAgentTask');
   const key = soloNo(rawKey);
   const busy = orchestrator.sessionBusyReason(roomId);
   if (busy) throw new Error(busy);
+  const current = orchestrator.roomGuard(roomId);
   let c = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId));
-  const refusal = orchestrator.adoptRefusal(roomId, c.cwd);
+  if (!current()) throw localError(t('main.app.taskWasntImported'));
+  const needsOpen = open === true && !workspaces.has(roomId);
+  const refusal = needsOpen ? '' : orchestrator.adoptRefusal(roomId, c.cwd);
   if (refusal) throw new Error(refusal);
   const before = store.room(roomId);
-  if (!workspaces.has(roomId) && before.folder !== c.cwd) {
+  if (!workspaces.has(roomId) && (needsOpen || before.folder !== c.cwd)) {
     const risk = folderRiskReal(c.cwd);
     if (risk.level === 'block') throw localError(risk.reason);
     const shown = c.cwd.replace(/\/+$/, '').split('/').pop() || c.cwd;
     const answer = await confirmBox({ message: t('desktop.dialog.confirm.adoptFolder', { where: thisRoom(roomStates.get(roomId), '의', t), kind: roomKind(roomStates.get(roomId)), folder: shown.length > 40 ? `${shown.slice(0, 38)}…` : shown, reason: risk.level === 'warn' ? folderWarnText(risk) : t('desktop.dialog.confirm.adoptOut') }) }); // hangul-ok: Korean-only josa argument of a dictionary sentence
     if (!answer.ok) throw Object.assign(localError(t('main.app.taskWasntImported')), { code: 'cancelled' });
-    c = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId)); // 묻는 사이 바뀌었을 수 있어 한 번 더 봄
+    const checked = await orchestrator.solo.adoptCheck(key, ai, orchestrator.roomDm(roomId));
+    if (!current() || checked.cwd !== c.cwd || checked.sessionId !== c.sessionId) throw localError(t('main.app.taskWasntImported'));
+    c = checked;
   }
   // 지난 대화를 읽는 동안 이 세션을 "정리 중"으로 잠가 홈의 보내기·일괄 정리가 끼어들지 못하게 하고,
   // 다 읽은 뒤 조정부가 마지막 확인과 폴더 바꾸기·세션 붙이기를 한 번에 합니다(중간에 실패해도 폴더만 바뀌어 남지 않게).
@@ -4696,7 +4704,15 @@ handle('ai:adoptSession', async (rawRoom, rawAi, rawKey) => {
   orchestrator.managing.add(sid);
   try {
     const entries = await orchestrator.solo.adoptHistory(key);
+    if (!current()) throw localError(t('main.app.taskWasntImported'));
+    let created = null;
+    if (needsOpen) {
+      if (workspaces.has(roomId)) throw localError(t('main.app.taskWasntImported'));
+      created = await orchestrator.openChannelWorkspace(roomId, { adopt: { folder: c.cwd, ai }, confirmTakeover: wsTakeover });
+      if (!created || !current() || workspaces.get(roomId)?.id !== created.id) throw Object.assign(localError(t('main.app.taskWasntImported')), { code: 'cancelled' });
+    }
     orchestrator.adoptSession(roomId, { ai, sessionId: c.sessionId, name: c.name, entries, folder: c.cwd, held: true });
+    if (skipFirst !== true) orchestrator.continueFirstWork(roomId, created);
   } finally {
     orchestrator.managing.delete(sid);
   }

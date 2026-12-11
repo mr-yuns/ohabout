@@ -468,7 +468,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   const ready = hasAi && wsLocal?.ready && !room.archived;
   // 기존 할 일이 있으면 담당·진행 상태를 보러 갑니다. 새 단계에서는 첫 제안을 여기서 바로 요청합니다.
   let firstAction = null;
-  if (ready && room.kind === 'feature' && stage) {
+  if (ready && room.kind === 'feature' && room.flow && stage) {
     if (!taskAllowed || snap.tasks?.some((t) => t.stageId === stage.id && t.status !== 'dropped')) {
       firstAction = <button className="btn sm" onClick={() => onFlowOpen('stages')}>{t('workspace.panel.viewStages')}</button>;
     } else if (currentDeferredId) {
@@ -485,6 +485,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   // 작업 공간 플랫폼(4단계): 작업 공간이 있으면 그 플랫폼(봇 플랫폼과 따로), 없으면 봇 플랫폼(처음 열 때 그 값을 따름).
   const wsAi = ws?.has && ws.platform ? ws.platform : local?.wsAi && local.wsAi !== 'none' ? local.wsAi : me?.ai || 'none';
   const wsGate = !!ws && ws.available && !ws.has;
+  const directedOpen = prefill?.roomId === room.id && !!(prefill.decisionMessageId || prefill.quotes?.length);
+  const collaboration = room.kind === 'feature' && !room.dm && !!(room.description?.trim() || flowBasis(room));
   const folderPick = useFolderPick(room.id, onLocal);
   // ⋯ 메뉴의 작업 공간 설정(예전 내 봇 선택 창의 칸, 저장 키·IPC 그대로): 추가 폴더 창, 받은 질문 자동 조사, 공유하기 전에 내가 확인
   const [extrasOpen, setExtrasOpen] = useState(false);
@@ -614,7 +616,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         }} />
       )}
       {adopting && (
-        <HomeSessionPicker roomId={room.id} dm={!!room.dm} ai={wsAi} folder={local?.folder || ''} onClose={() => setAdopting(false)} onToast={onToast}
+        <HomeSessionPicker roomId={room.id} dm={!!room.dm} ai={wsAi} folder={local?.folder || ''} openFirst={wsGate} skipFirst={directedOpen} onClose={() => setAdopting(false)} onToast={onToast}
           onDone={(r, next) => {
             setAdopting(false);
             if (next) onLocal?.(next);
@@ -660,6 +662,9 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           <WorkspaceHead ws={ws} dm={!!room.dm} pick={!room.archived && ws?.has ? <PlatformChip ws={ws} roomId={room.id} busy={switchBlock} onChanged={() => readWs()} onToast={onToast} /> : null}
             onFolder={!room.archived ? folderPick.pick : null} folderBusy={folderPick.busy} folderError={folderPick.error} nextFolder={nextFolderName(ws, local)} />
           <WorkspaceNotes ws={ws} roomId={room.id} onChanged={() => readWs()} />
+          {ws?.collaborationStart === 'failed' && !room.archived && (
+            <div className="ws-note" role="status">{t('workspace.collaboration.failed')} <BusyButton className="link-btn" onClick={() => window.room.wsOpen(room.id, false).then(readWs).catch(e => onToast?.(e.message, null, 'error'))}>{t('common.retry')}</BusyButton></div>
+          )}
           {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}
           <div className="ws-flow-slot" tabIndex={-1}>
             <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
@@ -671,7 +676,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
           <AiChat api={api} scopeKey={room.id} ai={wsAi} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} /> : firstAction && <EmptyState action={firstAction} />}
-            composer={wsGate ? <WorkspaceOpenBar ws={ws} roomId={room.id} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} /> : null}
+            composer={wsGate ? <WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && ['claude', 'codex'].includes(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} /> : null}
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
             top={!room.archived && !wsGate && <>
@@ -689,7 +694,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
  * 세션의 폴더가 이 채널의 참고 폴더와 같으면 여기서 한 번 묻고, 다르면 메인이 "참고 폴더를 바꿀까요?"로 한 번 묻습니다(두 번 묻지 않음).
  * 이어 쓸 수 없는 세션(다른 채널이 쓰는 중·일하는 중·다른 앱에서 열림)은 흐리게 두고 까닭을 보입니다.
  */
-function HomeSessionPicker({ roomId, dm = null, ai, folder, onClose, onDone, onToast }) {
+function HomeSessionPicker({ roomId, dm = null, ai, folder, openFirst = false, skipFirst = false, onClose, onDone, onToast }) {
   const { t } = useT();
   const [rows, setRows] = useState(null);
   const [query, setQuery] = useState('');
@@ -710,7 +715,7 @@ function HomeSessionPicker({ roomId, dm = null, ai, folder, onClose, onDone, onT
   async function adopt(r) {
     setBusy(r.key);
     try {
-      const next = await window.room.aiAdoptSession(roomId, ai, r.key);
+      const next = await window.room.aiAdoptSession(roomId, ai, r.key, openFirst, skipFirst);
       onDone(r, next);
     } catch (e) {
       if (e.code !== 'cancelled') onToast(e.message, null, 'error');
@@ -718,7 +723,7 @@ function HomeSessionPicker({ roomId, dm = null, ai, folder, onClose, onDone, onT
       setBusy('');
     }
   }
-  const pick = (r) => (r.cwd === folder ? setAsk(r) : adopt(r));
+  const pick = (r) => (!openFirst && r.cwd === folder ? setAsk(r) : adopt(r));
   return (
     <>
       <Modal title={t('workspace.panel.pickerTitle')} onClose={onClose}>

@@ -2715,6 +2715,7 @@ export default function App() {
     if (type === 'aiSettings') return setOverlay({ type: 'settings', tab: 'ai' });
     // 작업 폴더·작업 공간 플랫폼의 준비(채널의 폴더 안내): 작업 공간 패널에서 고쳐요(R1)
     if (type === 'workspace') return showAiPane();
+    if (type === 'flowStart' && snapRef.current?.me) return setOverlay({ type, roomId: snapRef.current.room.id });
     if (type === 'join') {
       if (!snapRef.current?.me) return;
       setAiSetup(Date.now()); // 채널 머리글의 내 봇 칩(BotChip.jsx)이 선택 창을 펼쳐요(작업 공간 패널을 열지 않음)
@@ -3055,9 +3056,12 @@ export default function App() {
       }
     },
     // 방에서 고른 글로 작업 공간에 묻기: 작업 공간 패널 입력칸에 고른 글을 붙여요(옛 "작업 맡기기" 대화 상자는 3b단계에 없앰).
-    askAi: (quotes) => {
-      if (!quotes?.length) return;
-      withAi('agent', () => { showAiPane(); setAiPrefill({ roomId, quotes, nonce: Date.now() }); });
+    askAi: (quotes, decisionMessageId = null) => {
+      if (!quotes?.length && !decisionMessageId) return;
+      withAi('agent', () => {
+        showAiPane();
+        setAiPrefill({ roomId, ...(decisionMessageId ? { decisionMessageId } : { quotes }), nonce: crypto.randomUUID() });
+      });
     },
     // 결정 내보내기: 방 전체 판정을 서버에서 받아 Markdown 으로 만들어 파일로 저장하거나 복사합니다.
     exportDecisions: async (mode) => {
@@ -3889,7 +3893,7 @@ export default function App() {
           onFlowCta={(kind, cta) => {
             // 진행 줄의 바로 가기: 작업 흐름 시작(AI·모델·승인 방식·폴더를 고르는 시작 창) / 기획(이 방의 AI 지침) 올리기 /
             // 정하기(역할이 없으면 채널 정보의 구성원 구역에서 내 역할, 있으면 일할 준비가 안 된 까닭을 보이는 작업 공간 패널)
-            if (kind === 'flow') setOverlay({ type: 'flowStart', roomId: snap.room.id });
+            if (kind === 'workspace') showAiPane();
             else if (kind === 'advance') { const info = advanceInfo({ room: snap.room, tasks: snap.tasks || [] }); if (info?.next) setAdvanceCta({ ...info, roomId: snap.room.id }); }
             // 멈춘 흐름 작업을 이어 함 / 멈춘 내 할 일을 내 AI로 다시: 내 AI 가 없거나 일할 수 없으면 선택 창부터 열고 고른 뒤 이어 합니다.
             else if (kind === 'resume' || kind === 'start') {
@@ -4043,7 +4047,7 @@ export default function App() {
           }} />
       )}
       {overlay?.type === 'new' && (
-        <NewRoomDialog user={user} online={connected ? online : null} favorites={favoritePeople} defaultAi={prefs.defaultAi} rooms={rooms} space={spaces.find((x) => x.id === overlay.spaceId) || space} spaces={spaces} onClose={close} onCreated={async (s, { guideFailed, linkFailed, linkDraft, startFlow } = {}) => {
+        <NewRoomDialog user={user} online={connected ? online : null} favorites={favoritePeople} defaultAi={prefs.defaultAi} rooms={rooms} space={spaces.find((x) => x.id === overlay.spaceId) || space} spaces={spaces} onClose={close} onCreated={async (s, { guideFailed, linkFailed, linkDraft } = {}) => {
           // 채널은 이미 만들어졌으니 목록을 다시 읽지 못해도 실패로 돌려주지 않습니다(돌려주면 '만들기'가 다시 켜져 같은 채널이 또 생김).
           await loadRooms().catch(() => {});
           if (linkFailed) notify(linkFailed === 'unsupported' ? tNow('nav.app.linkUnsupported') : tNow('nav.app.linkFailed'), s.room.id, 'error');
@@ -4052,10 +4056,7 @@ export default function App() {
           // 별도 창에서 만든 채널은 주 창에서 엽니다(이 창은 제 채널을 그대로 보여 줍니다).
           if (config.windowRoomId) window.room.openInMain(s.room.id).catch((e) => notify(e.message, null, 'error'));
           else openRoom(s.room.id); // 홈·서비스 봇 화면에서 만들었으면(⌘N 포함) 채널 목록으로 옮겨 책상을 보여요
-          // 채널은 작업 흐름을 끈 채로 만듭니다. 작업 흐름을 켜고 만들었으면 AI·모델·승인 방식·폴더를 고르는 시작 창을 띄우고, [시작]을 눌러야 AI가 일해요.
-          // 그 밖에는 역할·AI 를 묻지 않습니다(기본 AI로 정해 두고, 내 AI 창에서 바꿈).
-          if (startFlow && !config.windowRoomId) setOverlay({ type: 'flowStart', roomId: s.room.id });
-          else close();
+          close();
         }} />
       )}
       {overlay?.type === 'flowStart' && snap?.room.id === overlay.roomId && snap.me && (
@@ -4063,7 +4064,7 @@ export default function App() {
           onOpenSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
           onOpenWorkspace={() => { close(); showAiPane(); }}
           onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }}
-          onStarted={(st) => putFlow(overlay.roomId, st)} />
+          onOpenGuide={() => setOverlay({ type: 'roomSettings' })} onStarted={(st) => putFlow(overlay.roomId, st)} />
       )}
       {overlay?.type === 'svcBotsRoom' && (() => {
         const row = rooms.find((r) => r.id === overlay.roomId) || (archived || []).find((r) => r.id === overlay.roomId);

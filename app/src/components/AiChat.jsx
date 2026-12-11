@@ -1,6 +1,7 @@
 // 내 AI 대화의 공통 부품: 기록 목록·지금 쓰는 중인 답·대기 줄·입력칸("/" 목록, 첨부, 이어 넣기·끝난 뒤 보내기)·모델과 승인 방식 줄.
 // 채널의 작업 공간 패널(WorkspacePanel.jsx)과 홈의 세션(Home.jsx)이 함께 씁니다. 어느 범위의 대화인지는 통로 묶음(lib/aiBackend.js 의 roomAi·soloAi)으로만 받습니다.
 // 채널 기능은 channel로 받고, 개인 답변 전달은 홈의 PersonalReplyShare에서 처리합니다.
+import { decisionRequestDraft } from '../../core/decisionRequest.mjs';
 import { parseActivityDraft } from '../lib/activityDraft.js';
 import { ACTIVITY_ELSEWHERE_NOTE, ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activityRequest.mjs';
 import './activity.css';
@@ -285,7 +286,7 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
         </div>
       )}
       {channel && e.roomContext && <ChannelContext info={e.roomContext} dm={channel.dm} />}
-      {box && ShareBox ? <ShareBox initial={plainAnswer} mode={box} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
+      {box && ShareBox ? <ShareBox initial={box === 'decision' ? decisionRequestDraft(plainAnswer) : plainAnswer} mode={box} replyQuestion={box === 'reply' ? e.decisionReview : undefined} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className={`ai-reply-actions${lastAi ? ' last' : ''}`}>
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
             title={shareLabel(false, t)}
@@ -297,7 +298,8 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
             <Icon.Edit size={14} />{activityDraft.kind === 'poll' ? t('ai.chat.openPollDraft') : t('ai.chat.openLadderDraft')}
           </button>}
           {channel?.onAddTask && plainAnswer.trim() && <button type="button" className="link-btn" onClick={() => channel.onAddTask(plainAnswer)}><Icon.Plus size={14} />{t('ai.chat.addTodo')}</button>}
-          {ShareBox && !e.handoff && channel.members.length > 0 && <button className="link-btn" onClick={() => setBox('question')}><Icon.Question size={14} />{t('ai.chat.sendQuestion')}</button>}
+          {ShareBox && !e.handoff && e.decisionReview && <button type="button" className="link-btn" onClick={() => setBox('reply')}><Icon.Reply size={14} />{t('chat.shareBox.replyDecision')}</button>}
+          {ShareBox && !e.handoff && channel.members.length > 0 && <button className="link-btn" onClick={() => setBox(channel.flow ? 'decision' : 'question')}><Icon.Question size={14} />{t(channel.flow ? 'chat.shareBox.askDecision' : 'ai.chat.sendQuestion')}</button>}
           <button className="link-btn" onClick={() => runCopy(activityPlainText(e.text || '', t))}>
             {copied === 'ok' ? <Icon.Check size={14} /> : <Icon.Copy size={14} />}{copyLabel(copied)}
           </button>
@@ -1108,9 +1110,14 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 쓰던 글이 있으면 그 아래에 붙이고, 고른 글은 새로 고른 것으로 바꿉니다.
   // 한 번 채운 요청은 다시 채우지 않습니다(창을 닫았다 열거나 채널을 오가도 보낸 글·칩이 되살아나지 않게). App 에도 다 썼다고 알립니다.
   useEffect(() => {
+    if (prefill?.decisionMessageId && (!ready || prefill.roomId !== channel?.roomId)) return;
     const p = takePrefill(prefill);
     if (!p) return;
     onPrefillUsed?.(p.nonce);
+    if (p.decisionMessageId) {
+      window.room.reviewWorkspaceDecision(p.roomId, p.decisionMessageId).catch(err => onToast?.(err.message, null, 'error'));
+      return;
+    }
     if (!p.text && !p.quotes?.length) return;
     if (p.quotes?.length) setQuotes(p.quotes);
     if (p.text) setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n\n${p.text}` : p.text));
@@ -1120,7 +1127,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       el.focus();
       if (p.text) { el.setSelectionRange(0, 0); el.scrollTop = 0; } else el.setSelectionRange(el.value.length, el.value.length);
     });
-  }, [prefill?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [prefill?.nonce, ready, channel?.roomId]); // eslint-disable-line react-hooks/exhaustive-deps
   const streaming = !!live.streamId;
   // 답을 쓰는 동안 흘러 들어오는 글은 읽지 않고(실시간 영역이 아님), 단계가 바뀔 때만 숨은 알림 한 곳에서 짧게 알립니다.
   // 다른 대화로 바꾼 것은 단계가 바뀐 것이 아니라 알리지 않습니다.
