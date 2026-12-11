@@ -318,9 +318,11 @@
 /* ---------- 2단계 유리 개편(design/glass-redesign MacLogin·MacSignupCode) ----------
    오로라 바탕(Shell 의 Aurora 한 번) 위에 왼쪽 소개 판(중간 유리)과 오른쪽 폼 판(진한 유리)을 16px 사이로 띄워요.
    폼은 카드 안 카드 없이 판 위에 바로 놓이고, 판 아래 링크는 세 칸 위로 작은 유리 렌즈가 따라가요. 위 규칙을 덮어써요. */
-.auth.au-shell { position: relative; grid-template-columns: minmax(0, 604fr) minmax(0, 628fr); gap: 16px; padding: 16px; }
+.auth.au-shell { position: relative; grid-template-columns: minmax(0, 604fr) minmax(0, 628fr); grid-template-rows: minmax(0, 1fr); gap: 16px; padding: 16px; }
+/* macOS 창 단추는 화면 위 24~38px에 있어요. 인증 단계가 바뀌어도 단추와 카드를 서로 다른 줄에 둬요. */
+.auth.au-shell, .auth.au-boot { padding-top: 52px; }
 .auth.au-shell > .au-brand, .auth.au-shell > .au-main { position: relative; z-index: 1; border-radius: var(--r-panel); }
-.au-brand.glass-panel { border-color: var(--rim); padding: 46px 36px 30px; }
+.au-brand.glass-panel { border-color: var(--rim); padding: 28px 36px 30px; }
 .au-bhead b { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.02em; }
 .au-bstage { margin: 20px 0 16px; overflow: hidden; }
 .au-bline { font-size: var(--fs-display); font-weight: 600; letter-spacing: -.03em; line-height: 1.3; }
@@ -442,7 +444,7 @@
 
 /* 작은 창(960×640): 예시 장면은 두 장까지, 큰 글은 한 단계 작게 */
 @media (max-height: 720px) {
-  .au-brand.glass-panel { padding: 40px 28px 24px; }
+  .au-brand.glass-panel { padding: 22px 28px 24px; }
   .au-c3 { display: none !important; }
   .au-bline { font-size: var(--fs-xxl); }
   .au-scroll { padding-top: 24px; }

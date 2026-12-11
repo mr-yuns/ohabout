@@ -35,7 +35,7 @@ function Note({ tone = 'info', icon = 'info', children, onClose }) {
   </div>
   );
 }
-const Err = ({ children }) => <div className="au-err" role="alert"><Ico n="alert" s={14} /><span>{children}</span></div>;
+const Err = ({ children, id }) => <div className="au-err" role="alert" id={id}><Ico n="alert" s={14} /><span>{children}</span></div>;
 function Fld({ label, htmlFor, optional, aside, bad, children }) {
   const { t } = useT();
   return (
@@ -220,7 +220,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     status: () => window.room.deviceRecoveryStatus(),
     cancel: () => window.room.deviceRecoveryCancel(),
   });
-  const [codeBad, setCodeBad] = useState(false); // 번호가 틀렸거나 너무 자주 받았다는 서버 답: 번호 칸이 흔들림(REC_STATE 맨 끝)
+  const [codeBad, setCodeBad] = useState(false); // 서버가 재설정 번호를 거절하면 번호 칸에 오류를 표시해요.
   const fieldsLocked = !!pending || device.pending;
   useEffect(() => {
     if (!resendAfter) return undefined;
@@ -262,7 +262,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     if (pending || device.state === 'waiting') return;
     // 로그인된 기기 없이 재설정은 되돌릴 수 없으니, 이전 메시지를 볼 수 없을 수 있다는 것을 알고 있는지 먼저 확인합니다.
     if (accountOnly && !confirmed && !device.pending && password === repeat) { setAcked(false); setAsk(true); return; }
-    if (password !== repeat && !device.pending) { setProblem(t('auth.recovery.pwDiffer')); return; }
+    if (password !== repeat && !device.pending) { setCodeBad(false); setProblem(t('auth.recovery.pwDiffer')); return; }
     setProblem('');
     setCodeBad(false);
     setPending('finish');
@@ -274,7 +274,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
       } else if (trustedDeviceRecovery && !accountOnly) {
         await device.request({ email: sentTo, code, newPassword: password });
       } else onLoggedIn(await window.room.recoveryFinish(serverUrl, sentTo, code, password, keep));
-    } catch (error) { setProblem(error.message); setCodeBad(['bad_code', 'too_many_codes'].includes(error.code)); }
+    } catch (error) { setProblem(error.message); setCodeBad(error.code === 'bad_recovery_code'); }
     finally { setPending(''); }
   }
 
@@ -321,18 +321,18 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
                     <button type="button" className="btn sm au-resend" disabled={fieldsLocked || !!resendAfter} onClick={() => request()}>{wait > 0 ? t('auth.recovery.resendCodeIn', { n: wait }) : t('auth.recovery.resendCode')}</button>
                     <button type="button" className="au-link sm" disabled={fieldsLocked} onClick={changeEmail}>{t('auth.changeEmail')}</button>
                   </span></div>
-                <CodeInput id="recovery-code" length={8} value={code} onChange={(v) => { setCode(v); setProblem(''); setCodeBad(false); }} status={codeBad ? 'bad' : code.length === 8 ? 'ok' : ''} autoFocus disabled={fieldsLocked} label={t('auth.parts.code', { n: 8 })} describedBy="recovery-code-help" />
+                <CodeInput id="recovery-code" length={8} value={code} onChange={(v) => { setCode(v); setProblem(''); setCodeBad(false); }} status={codeBad ? 'bad' : ''} autoFocus disabled={fieldsLocked} label={t('auth.parts.code', { n: 8 })} describedBy={codeBad ? 'recovery-code-help recovery-code-error' : 'recovery-code-help'} />
                 <small className="au-hint" id="recovery-code-help"><Lines text={t('auth.recovery.codeHelp')} /></small>
               </div>
               <div className="au-two">
                 <Fld label={t('auth.newPassword')} htmlFor="recovery-password">
                   <PwInput id="recovery-password" autoComplete="new-password" minLength={pwMin} placeholder={t('auth.pwMinPh', { n: pwMin })} value={password} show={showPw} onToggle={() => setShowPw(!showPw)}
-                    onChange={(event) => { setPassword(event.target.value); setProblem(''); }} disabled={fieldsLocked} />
+                    onChange={(event) => { setPassword(event.target.value); if (!codeBad) setProblem(''); }} disabled={fieldsLocked} />
                   <Meter pw={password} min={pwMin} />
                 </Fld>
                 <Fld label={t('auth.recovery.repeat')} htmlFor="recovery-repeat">
                   <PwInput id="recovery-repeat" autoComplete="new-password" minLength={pwMin} value={repeat} show={showPw} onToggle={() => setShowPw(!showPw)}
-                    onChange={(event) => { setRepeat(event.target.value); setProblem(''); }} disabled={fieldsLocked} />
+                    onChange={(event) => { setRepeat(event.target.value); if (!codeBad) setProblem(''); }} disabled={fieldsLocked} />
                   <Match a={password} b={repeat} />
                 </Fld>
               </div>
@@ -340,7 +340,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
           )}
           {device.notice && (() => { const [tone, icon] = { approved: ['ok', 'check'], rejected: ['danger', 'x'], expired: ['warn', 'clock'] }[device.state] || ['info', 'device']; return <Note tone={tone} icon={icon}>{device.notice}</Note>; })()}
           {accountOnly && !locked && <div className="au-note warn" role="note"><Ico n="alert" s={15} /><span><Lines text={t('auth.recovery.accountOnlyWarn')} /></span></div>}
-          {problem && <Err><Lines text={problem} /></Err>}
+          {problem && <Err id={codeBad ? 'recovery-code-error' : undefined}><Lines text={problem} /></Err>}
           {device.state === 'waiting'
             ? <button type="submit" className="btn primary lg au-go" disabled><i className="spin sm" aria-hidden="true" />{t('auth.recovery.waitingBtn')}</button>
             : <Go busy={pending === 'finish'} busyText={t('auth.recovery.processing')}
@@ -627,8 +627,8 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
           <Head title={t('auth.login.checkTitle')} sub={t('auth.login.sentTo', { email: codeSent.email, minutes: codeSent.minutes })} />
           <form className="au-form" noValidate onSubmit={submit}>
             <div className="au-fld"><div className="au-lbl"><label htmlFor="signup-code">{t('auth.login.emailCode')}</label><small className="au-muted">{t('auth.login.pasteOk')}</small></div>
-              <CodeInput id="signup-code" length={6} value={code} onChange={(v) => { setCode(v); setError(null); }} status={bad('code') ? 'bad' : code.length === 6 ? 'ok' : ''} autoFocus disabled={busy} label={t('auth.login.code6')} /></div>
-            {error && <Err><Lines text={error.message} /></Err>}
+              <CodeInput id="signup-code" length={6} value={code} onChange={(v) => { setCode(v); setError(null); }} status={bad('code') ? 'bad' : ''} autoFocus disabled={busy} label={t('auth.login.code6')} describedBy={bad('code') ? 'signup-code-error' : undefined} /></div>
+            {error && <Err id={bad('code') ? 'signup-code-error' : undefined}><Lines text={error.message} /></Err>}
             <div className="au-row">
               <button type="button" className="btn sm au-resend" disabled={sending || wait > 0} onClick={sendCode}>{wait > 0 ? t('auth.login.resendIn', { n: wait }) : t('auth.login.resend')}</button>
               <button type="button" className="au-link sm" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}>{t('auth.changeEmail')}</button>

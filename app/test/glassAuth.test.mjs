@@ -89,3 +89,23 @@ test('로그인 화면 CSS: 입력칸 경계는 --field-line, 렌즈는 고른 �
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.au-inrow\.new, \.au-open, \.au-cn1, \.au-cn2 \{ animation: none !important; \}/);
   assert.doesNotMatch(css, /infinite/, "로그인 화면에는 계속 도는 움직임이 없어요");
 });
+
+test('인증 화면의 두 카드와 시작 화면은 운영체제 창 버튼 아래에서 시작해요', async () => {
+  const { trafficLights } = await import('../electron/trafficLights.mjs');
+  const css = fs.readFileSync(src('auth.css'), 'utf8');
+  const top = Number(css.match(/\.auth\.au-shell, \.auth\.au-boot \{ padding-top: (\d+)px;/)?.[1]);
+  for (const os of ['15.5', '27.2']) {
+    const controls = trafficLights(os);
+    assert.ok(top >= controls.position.y + controls.size + 8, os);
+  }
+  assert.match(css, /\.au-scroll \{[^}]*min-height: 0;[^}]*overflow-y: auto;/);
+});
+
+test('가입·복구 폼은 서버 검증 전에 입력한 숫자를 성공으로 표시하지 않아요', () => {
+  const auth = fs.readFileSync(src('components/Auth.jsx'), 'utf8');
+  for (const id of ['signup-code', 'recovery-code']) {
+    const input = auth.match(new RegExp('<CodeInput id="' + id + '"[^\\n]+'))?.[0];
+    assert.ok(input);
+    assert.doesNotMatch(input, /'ok'/);
+  }
+});
