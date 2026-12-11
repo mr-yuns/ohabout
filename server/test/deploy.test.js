@@ -286,7 +286,11 @@ test('전환 중 SSH 출력이 닫혀도 HUP을 받은 원격 복구가 끝까�
   proc.stdout.resume();
   const exited = new Promise(resolve => proc.once('close', resolve));
   try {
-    for (let i = 0; i < 200 && !existsSync(join(w.state, 'started')); i++) await new Promise(resolve => setTimeout(resolve, 25));
+    // Wait for setup on busy runners. The assertion below checks recovery after the signal, not startup speed.
+    const startupDeadline = Date.now() + 30_000;
+    while (!existsSync(join(w.state, 'started')) && proc.exitCode === null && proc.signalCode === null && Date.now() < startupDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
     assert.ok(existsSync(join(w.state, 'started')), '후보가 기동된 때 출력 파이프를 닫아야 합니다.');
     proc.stdout.destroy();
     writeFileSync(join(w.state, 'output-closed'), '1');
