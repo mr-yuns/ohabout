@@ -15,7 +15,8 @@ test('light/dark 타일 아이콘과 macOS 패키지 아이콘이 함께 준비�
   assert.equal(packageJson.productName, 'ohabout');
   assert.equal(packageJson.build.productName, 'ohabout');
   assert.equal(packageJson.build.mac.extendInfo.CFBundleDisplayName, 'OhAbout');
-  assert.equal(packageJson.build.mac.extendInfo.CFBundleName, 'OhAbout');
+  // Electron derives its helper paths from the bundle name, including letter case.
+  assert.equal(packageJson.build.mac.extendInfo.CFBundleName ?? packageJson.build.productName, packageJson.build.productName);
   assert.equal(packageJson.build.appId, 'com.ohabout', 'macOS 번들 식별자는 com.ohabout');
   assert.deepEqual(packageJson.build.protocols[0].schemes, ['ohabout']);
   for (const locale of ['ko', 'en']) {

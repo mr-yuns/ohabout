@@ -82,7 +82,6 @@
       "identity": "-",
       "extendInfo": {
         "CFBundleDisplayName": "OhAbout",
-        "CFBundleName": "OhAbout",
         "LSHasLocalizedDisplayName": true,
         "CFBundleDevelopmentRegion": "ko",
         "LSApplicationCategoryType": "public.app-category.productivity"
