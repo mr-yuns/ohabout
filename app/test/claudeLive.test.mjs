@@ -435,7 +435,7 @@ test('모양 비교와 사용자 메시지(순수): 모델·승인 방식·세�
 test('연결: 조정부·홈이 내 대화(흐름 작업 아님)에만 열어 둔 세션을 넘기고, 끄기·로그아웃·새 세션·되감기·채널 삭제에서 닫음', () => {
   const orch = readFileSync(new URL('../electron/orchestrator.mjs', import.meta.url), 'utf8');
   // 흐름 작업과 남의 글이 든 그사이 한 일을 받는 내 대화(4단계, claudeWork)는 한 번 실행으로
-  assert.match(orch, /const claudeWork = mode === 'chat' && \(work === true \|\| !!deltaKind\);/);
+  assert.match(orch, /const claudeWork = mode === 'chat' && \(work === true \|\| workspaceOpening \|\| decisionTurn \|\| !!deltaKind\);/);
   assert.match(orch, /const liveArgs = slot && !claudeWork \? \{ live: this\.claudeLive, scope: roomId, keepDirs: extraDirs/);
   for (const why of ['quit', 'logout', 'session']) assert.match(orch, new RegExp(`claudeLive\\.(close|closeAll)\\([^)]*'${why}'`));
   assert.match(orch, /this\.managing = new Set\(\);/);

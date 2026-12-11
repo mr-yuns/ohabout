@@ -255,7 +255,9 @@ test('askWsBlock: the pick bar [Ask work area] is gated by the agent, not by the
   // App 의 작업 공간 입력칸 채우기(티켓 초안·고른 글로 묻기)는 'agent', 놓친 글 요약은 봇('ai')
   const app = read('App.jsx');
   assert.match(app, /withAi\('agent', fill\)/);
-  assert.match(app, /withAi\('agent', \(\) => \{ showAiPane\(\); setAiPrefill\(\{ roomId, quotes/);
+  const ask = app.slice(app.indexOf('    askAi:'), app.indexOf('    exportDecisions:'));
+  assert.match(ask, /withAi\('agent', \(\) => \{\s*showAiPane\(\);\s*setAiPrefill\(/);
+  assert.doesNotMatch(ask, /withAi\('ai'/);
   assert.match(app, /if \(!aiNeedBlock\('ai', snapRef\.current, localRef\.current\)\) return go\(\);\n\s*withAi\('ai', go\);/);
   assert.match(app, /openAgent: \(\) => aiGateDeps\.current\?\.showAiPane\(\)/);
 });

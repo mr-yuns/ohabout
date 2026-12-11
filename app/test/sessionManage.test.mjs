@@ -593,7 +593,9 @@ test('홈 세션 이어 쓰기 통로: 폴더가 다르면 참고 폴더를 바�
   assert.match(h, /folderRiskReal\(c\.cwd\)/);
   assert.match(h, /if \(risk\.level === 'block'\) throw/);
   assert.match(h, /await confirmBox\(/);
-  assert.match(h, /c = await orchestrator\.solo\.adoptCheck\(key, ai, orchestrator\.roomDm\(roomId\)\); \/\/ 묻는 사이/);
+  const afterPrompt = h.slice(h.indexOf('await confirmBox('), h.indexOf('orchestrator.managing.add(sid)'));
+  assert.match(afterPrompt, /const checked = await orchestrator\.solo\.adoptCheck\(key, ai, orchestrator\.roomDm\(roomId\)\);/);
+  assert.match(afterPrompt, /if \(!current\(\) \|\| checked\.cwd !== c\.cwd \|\| checked\.sessionId !== c\.sessionId\) throw/);
   // 지난 대화를 읽는 동안 잠그고, 폴더 바꾸기와 붙이기는 조정부가 마지막 확인 뒤 한 번에(실패해도 폴더만 바뀌어 남지 않음)
   assert.match(h, /orchestrator\.managing\.add\(sid\);/);
   assert.match(h, /finally \{\n\s+orchestrator\.managing\.delete\(sid\);/);

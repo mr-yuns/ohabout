@@ -97,12 +97,15 @@ test('역할 밖 판단은 그 역할의 구성원에게 묻는다(기획 확인
   assert.match(workPrompt({ snap: snapOf(), meId: 2, task: { id: 1, stageId: 's1', title: '원인 찾기', note: '' }, answers: [] }), rule);
 });
 
-test('화면: 방 정보 맨 위(구역보다 위) 한 줄, 새 방은 자유 논의를 뺀 모든 진행 방식에서 링크 칸, 방 설정은 기능 개발 방 모두(예전 서버면 숨김), 방 머리에는 없음, 종류를 단정하는 말 없음', () => {
+test('화면: 채널 정보의 업무 개요와 기준 자료가 단계별 관리보다 먼저 나옴, 새 방은 자유 논의를 뺀 모든 진행 방식에서 링크 칸, 방 설정은 기능 개발 방 모두(예전 서버면 숨김), 방 머리에는 없음, 종류를 단정하는 말 없음', () => {
   const read = (f) => readKoSource(new URL(`../src/${f}`, import.meta.url), 'utf8');
   const panel = read('components/InfoPanel.jsx');
   const dialogs = read('dialogs/RoomDialogs.jsx');
   const line = read('components/RoomLink.jsx');
-  assert.match(panel, /<div className="panel-scroll" ref=\{scroll\}>\n[^\n]*\n\s*\{!dm && <LinkLine room=\{room\} /);
+  const overview = panel.indexOf('<ChannelWorkOverview ');
+  const materials = panel.indexOf('{!dm && <LinkLine room={room}');
+  const stages = panel.indexOf('<summary>단계별 작업 관리');
+  assert.ok(overview > 0 && materials > overview && stages > materials);
   assert.match(line, /externalLinkProps\(url, \(u\) => window\.room\.openExternal\(u\)\)/); // 링크마다 한 줄
   assert.match(line, /linkList\(room\.link\)\.?|const links = linkList\(room\.link\);/);
   assert.match(line, /if \(room\.link === undefined\) return null;/);
