@@ -1,7 +1,7 @@
 // 작업 공간 화면 문구(한국어).
 export default {
   collaboration: {
-    continueHere: '현재 세션에서 채널 자료로 이어가기',
+    continueHere: '현재 작업에서 채널 자료로 이어가기',
     noMaterials: '채널의 목표나 참고 자료를 먼저 추가해 주세요.',
     choosePlatform: '이 채널의 작업 공간 플랫폼',
     pickPlatform: '플랫폼 선택',
