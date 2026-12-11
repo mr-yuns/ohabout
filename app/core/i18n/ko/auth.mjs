@@ -22,7 +22,7 @@ export default {
   hidePw: '비밀번호 숨기기',
   showPw: '비밀번호 보기',
   brand: {
-    mailCap: '이메일함에 이렇게 와요',
+    mailCap: '인증 이메일 예시',
     justNow: '방금',
     mailBodyRecovery: 'OhAbout의 비밀번호 재설정 화면에 입력해 주세요. 10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.',
     mailBodySignup: '앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일은 무시해 주세요.',
