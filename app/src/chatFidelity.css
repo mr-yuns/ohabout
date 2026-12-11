@@ -60,8 +60,15 @@
 .dock { max-width: none; margin: 0; padding: 0 16px 16px; }
 
 /* ---------- 입력칸 ---------- */
-.dock .composer { padding: 8px; }
-.dock .composer-input { min-height: 36px; font-size: var(--fs-body); line-height: 1.4; }
+:is(.dock, .thread-dock) .composer { padding: 10px 12px 8px; }
+:is(.dock, .thread-dock) .composer:not(.dragging):focus-within { border-color: var(--accent); box-shadow: var(--shadow-composer); }
+/* Give only the hint a small inset. The native caret and the first character
+   stay aligned while a word is being composed or pasted. */
+:is(.dock, .thread-dock) .composer-input::placeholder { text-indent: .35em; }
+:is(.dock, .thread-dock) .composer-input { min-height: 36px; font-size: var(--fs-body); line-height: 1.5; }
+@media (forced-colors: active) {
+  :is(.dock, .thread-dock) .composer:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
+}
 .dock .composer-row { margin: 2px 0 0; min-height: 28px; }
 .dock .composer-row .send { width: 28px; height: 28px; }
 

@@ -227,3 +227,11 @@ test('작성 도구는 질문의 상대를 고르고, 3b 부터 [작업 맡기�
   assert.doesNotMatch(ready, /작업 공간 설정<\/span><\/button>/);
   assert.doesNotMatch(render({ threadMode: true }), /사람에게 질문<\/span><\/button>/);
 });
+
+test('channel, direct message and thread composers reserve native placeholder space beside the caret', () => {
+  const css = readFileSync(new URL('../src/chatFidelity.css', import.meta.url), 'utf8');
+  const hint = css.match(/:is\(\.dock, \.thread-dock\) \.composer-input::placeholder\s*\{([^}]+)\}/);
+  assert.ok(hint, 'Use the placeholder pseudo-element to keep typed and composed text at the native caret');
+  const offset = hint[1].match(/text-indent:\s*([.\d]+)em/);
+  assert.ok(offset && Number(offset[1]) > 0);
+});
