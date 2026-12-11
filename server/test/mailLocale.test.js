@@ -42,13 +42,13 @@ test('가입 인증번호 메일: 머리가 없으면 예전 한국어 그대로
   const ko = mail('ko@example.com');
   assert.doesNotMatch(ko.html, /mailto:/);
   const code = /(\d{6})$/.exec(ko.subject)[1];
-  assert.equal(ko.subject, `OhAbout 가입 인증번호 ${code}`);
-  assert.equal(ko.text, `OhAbout 가입 인증번호는 ${code}예요.\n앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요.\n\n본인이 요청하지 않았다면 이 이메일은 무시해 주세요.`);
+  assert.equal(ko.subject, `Oh! About 가입 인증번호 ${code}`);
+  assert.equal(ko.text, `Oh! About 가입 인증번호는 ${code}예요.\n앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요.\n\n본인이 요청하지 않았다면 이 이메일은 무시해 주세요.`);
   const en = mail('en@example.com');
   const enCode = /(\d{6})$/.exec(en.subject)[1];
-  assert.equal(en.subject, `OhAbout sign-up verification code ${enCode}`);
-  assert.equal(en.text, `Your OhAbout sign-up verification code is ${enCode}.\nEnter this code on the app's sign-up screen. It expires in 10 minutes.\n\nIf you didn't request this, ignore this email.`);
-  assert.equal(mail('xx@example.com').subject.startsWith('OhAbout 가입 인증번호 '), true, '모르는 언어는 한국어');
+  assert.equal(en.subject, `Oh! About sign-up verification code ${enCode}`);
+  assert.equal(en.text, `Your Oh! About sign-up verification code is ${enCode}.\nEnter this code on the app's sign-up screen. It expires in 10 minutes.\n\nIf you didn't request this, ignore this email.`);
+  assert.equal(mail('xx@example.com').subject.startsWith('Oh! About 가입 인증번호 '), true, '모르는 언어는 한국어');
 });
 
 test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 요청의 언어를 따르고, 머리가 없으면 예전 한국어 그대로', async (t) => {
@@ -62,16 +62,16 @@ test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 
   const koMail = sent.at(-1);
   assert.match(koMail.html, /href="mailto:desk@example\.test"/);
   const koCode = /(\d{8})$/.exec(koMail.subject)[1];
-  assert.equal(koMail.subject, `OhAbout 비밀번호 재설정 인증번호 ${koCode}`);
-  assert.equal(koMail.text, `비밀번호 재설정 인증번호는 ${koCode}예요. OhAbout의 비밀번호 재설정 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`);
+  assert.equal(koMail.subject, `Oh! About 비밀번호 재설정 인증번호 ${koCode}`);
+  assert.equal(koMail.text, `비밀번호 재설정 인증번호는 ${koCode}예요. Oh! About의 비밀번호 재설정 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`);
   // 영어(번호를 다시 받으려면 1분 간격이 필요해요)
   advance(2 * 60e3);
   assert.equal((await raw('POST', '/api/password/recovery/start', { email }, undefined, 'en')).status, 200);
   await tick();
   const enMail = sent.at(-1);
   const enCode = /(\d{8})$/.exec(enMail.subject)[1];
-  assert.equal(enMail.subject, `OhAbout password reset verification code ${enCode}`);
-  assert.equal(enMail.text, `Your password reset verification code is ${enCode}. Enter it on the OhAbout password reset screen.\nIt expires in 10 minutes. If you didn't request this, ignore this email.`);
+  assert.equal(enMail.subject, `Oh! About password reset verification code ${enCode}`);
+  assert.equal(enMail.text, `Your password reset verification code is ${enCode}. Enter it on the Oh! About password reset screen.\nIt expires in 10 minutes. If you didn't request this, ignore this email.`);
   // 재설정 완료(영어 요청)
   const keys = (await e2ee.passwordBundle(newPassword, { N: TEST_KDF_N })).upload;
   const done = await raw('POST', '/api/password/recovery/finish', { email, code: enCode, ...keys, client: 'mobile' }, undefined, 'en');
@@ -79,8 +79,8 @@ test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 
   await tick();
   const resetMail = sent.at(-1);
   assert.match(resetMail.html, /href="mailto:desk@example\.test\?subject=/);
-  assert.equal(resetMail.subject, 'Your OhAbout password was reset');
-  assert.equal(resetMail.text, "A new password was set in OhAbout, and your previous devices were signed out. If you didn't request this, let your server admin know.");
+  assert.equal(resetMail.subject, 'Your Oh! About password was reset');
+  assert.equal(resetMail.text, "A new password was set in Oh! About, and your previous devices were signed out. If you didn't request this, let your server admin know.");
   // 재설정 완료(머리 없음): 예전 한국어 그대로
   advance(2 * 60e3);
   assert.equal((await raw('POST', '/api/password/recovery/start', { email })).status, 200);
@@ -89,7 +89,7 @@ test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 
   const keys2 = (await e2ee.passwordBundle('third-recovery-test-fixture', { N: TEST_KDF_N })).upload;
   assert.equal((await raw('POST', '/api/password/recovery/finish', { email, code: koCode2, ...keys2, client: 'mobile' })).status, 200);
   await tick();
-  assert.equal(sent.at(-1).subject, 'OhAbout 비밀번호를 재설정했어요');
-  assert.equal(sent.at(-1).text, 'OhAbout에서 새 비밀번호를 등록했으며 이전 기기의 로그인을 끝냈어요. 본인이 요청하지 않았다면 OhAbout 운영자에게 알려 주세요.');
+  assert.equal(sent.at(-1).subject, 'Oh! About 비밀번호를 재설정했어요');
+  assert.equal(sent.at(-1).text, 'Oh! About에서 새 비밀번호를 등록했으며 이전 기기의 로그인을 끝냈어요. 본인이 요청하지 않았다면 Oh! About 운영자에게 알려 주세요.');
   assert.doesNotMatch(`${enMail.subject}${enMail.text}${resetMail.subject}${resetMail.text}`, /[가-힣]/);
 });

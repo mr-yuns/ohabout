@@ -7,17 +7,17 @@ export const FEEDBACK_LABELS = [ISSUE_LABEL];
 export const KIND_LABELS = { request: 'kind::request', issue: 'kind::issue' };
 const KIND_TITLE = { request: '요청', issue: '이슈' }; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 export const marker = (id, label = ISSUE_LABEL) => `${label}-${id}`;
-const markerLine = (id, label = ISSUE_LABEL) => `| ohabout 요청 번호 | ${marker(id, label)} |`; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+const markerLine = (id, label = ISSUE_LABEL, brand = 'Oh! About') => `| ${brand} 요청 번호 | ${marker(id, label)} |`; // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 
 export function isFeedbackExport(body, id, labels = FEEDBACK_LABELS) {
   return FEEDBACK_LABELS.some(label => labels.includes(label) &&
-    String(body || '').trimEnd().endsWith('\n' + markerLine(id, label)));
+    ['Oh! About', 'ohabout'].some(brand => String(body || '').trimEnd().endsWith('\n' + markerLine(id, label, brand))));
 }
 
 export function issueReference({ id, kind }, label = ISSUE_LABEL) {
   return {
-    title: issueTitle(kind, `ohabout 개선 요청 #${id}`), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
-    description: [`요청 내용과 첨부는 OhAbout 설정 › 개선 요청에서 확인할 수 있어요.`, '', '| 항목 | 내용 |', '| --- | --- |', markerLine(id, label)].join('\n'), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    title: issueTitle(kind, `Oh! About 개선 요청 #${id}`), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    description: [`요청 내용과 첨부는 Oh! About 설정 › 개선 요청에서 확인할 수 있어요.`, '', '| 항목 | 내용 |', '| --- | --- |', markerLine(id, label)].join('\n'), // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
   };
 }
 
@@ -93,7 +93,7 @@ export function issueDescription(row, files) {
   const lines = [body, '', '---', ''];
   for (const f of files) {
     const name = linkText(f.name);
-    if (f.url === null) lines.push(`첨부: ${name} (ohabout 설정 › 개선 요청에서 보기)`, ''); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+    if (f.url === null) lines.push(`첨부: ${name} (Oh! About 설정 › 개선 요청에서 보기)`, ''); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     else if (!f.url) lines.push(`첨부를 올리지 못했어요: ${name}`, ''); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
     else lines.push(`${String(f.mime).startsWith('image/') ? '!' : ''}[${name}](${f.url})`, '');
   }

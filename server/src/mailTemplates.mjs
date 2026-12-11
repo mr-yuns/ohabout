@@ -24,11 +24,11 @@ const dark = `<style>:root{color-scheme:light dark;supported-color-schemes:light
 
 const td = (style, inner, attrs = '') => `<tr><td ${attrs} style="${style}">${inner}</td></tr>`;
 
-// 메일 한 통의 바깥 틀: 숨긴 preheader, 단색 대체가 있는 그라데이션 머리띠(로고 + OhAbout), 안쪽 줄들, 바닥글.
+// 메일 한 통의 바깥 틀: 숨긴 preheader, 단색 대체가 있는 그라데이션 머리띠(로고 + Oh! About), 안쪽 줄들, 바닥글.
 function frame({ lang, title, preheader, rows, why, supportEmail }) {
   const address = escapeHtml(supportEmail);
   const contact = address ? ` · <a class="m-link" href="mailto:${address}" style="color:${L.link};text-decoration:none">${address}</a>` : '';
-  const footer = `${why ? `${escapeHtml(why)}<br>` : ''}<b class="m-sub" style="color:${L.sub};font-weight:650">OhAbout</b>${contact} · <a class="m-link" href="https://${MAIL_SITE_HOST}" style="color:${L.link};text-decoration:none">${MAIL_SITE_HOST}</a>`;
+  const footer = `${why ? `${escapeHtml(why)}<br>` : ''}<b class="m-sub" style="color:${L.sub};font-weight:650">Oh! About</b>${contact} · <a class="m-link" href="https://${MAIL_SITE_HOST}" style="color:${L.link};text-decoration:none">${MAIL_SITE_HOST}</a>`;
   return `<!doctype html>
 <html lang="${escapeHtml(lang)}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -44,7 +44,7 @@ ${dark}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-outer" bgcolor="${L.outer}" style="width:100%;background-color:${L.outer}"><tr><td align="center" style="padding:0">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-outer" bgcolor="${L.outer}" style="width:100%;max-width:600px;table-layout:fixed;background-color:${L.outer}"><tr><td style="padding:28px 6.667% 36px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-card" bgcolor="${L.card}" style="width:100%;max-width:520px;table-layout:fixed;overflow-wrap:anywhere;word-wrap:break-word;background-color:${L.card};border:1px solid ${L.line};border-radius:16px;overflow:hidden;font-family:${FONT}">
-${td(`background-color:${L.bandSolid};background-image:linear-gradient(135deg,${L.bandA},${L.bandB});padding:20px 6.9%`, `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="vertical-align:middle;padding-right:10px"><img src="${MAIL_LOGO_URL}" width="32" height="32" alt="OhAbout" style="display:block;width:32px;height:32px;border:0;border-radius:8px"></td><td class="m-ink" style="vertical-align:middle;font-size:17px;font-weight:700;letter-spacing:-.02em;color:${L.ink}">OhAbout</td></tr></table>`, `class="m-band" bgcolor="${L.bandSolid}"`)}
+${td(`background-color:${L.bandSolid};background-image:linear-gradient(135deg,${L.bandA},${L.bandB});padding:20px 6.9%`, `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="vertical-align:middle;padding-right:10px"><img src="${MAIL_LOGO_URL}" width="32" height="32" alt="Oh! About" style="display:block;width:32px;height:32px;border:0;border-radius:8px"></td><td class="m-ink" style="vertical-align:middle;font-size:17px;font-weight:700;letter-spacing:-.02em;color:${L.ink}">Oh! About</td></tr></table>`, `class="m-band" bgcolor="${L.bandSolid}"`)}
 ${rows}
 ${td('padding:28px 6.9% 0', `<div class="m-line" style="height:1px;line-height:1px;font-size:1px;background-color:${L.line}">&nbsp;</div>`)}
 ${td(`padding:18px 6.9% 30px;font-size:12.5px;line-height:1.7;color:${L.muted}`, footer, 'class="m-muted"')}

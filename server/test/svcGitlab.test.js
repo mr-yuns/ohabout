@@ -301,15 +301,15 @@ test('목록 밖 사람이 부르면: 대기열에 안 들어가고 같은 토�
   await call('POST', `/api/svc-bots/ext-asks/${a.id}`, { action: 'ignore' }, T.me);
 });
 
-test('원본 답: 같은 토론에 답글(봇 사용자라 머리말 없음) + OhAbout에서 열기, 429 면 기다렸다 다시, 우리 글은 다시 트리거가 아님', async () => {
+test('원본 답: 같은 토론에 답글(봇 사용자라 머리말 없음) + Oh! About에서 열기, 429 면 기다렸다 다시, 우리 글은 다시 트리거가 아님', async () => {
   await deliver(P.note({ sender: kim, proj: proj(), body: '/ohabout ci-guard 요약해 줘', id: 7300, discussion: 'aaaa1111bbbb2222' }));
   const [item] = await drain();
   const r = await call('POST', `/api/svc-bots/runs/${item.runId}/reply`, { body: '원인은 시험 시간 초과예요. MARK-GL-REPLY' }, T.me);
   assert.equal(r.status, 200, JSON.stringify(r.error));
   const posted = gl.st.notes.at(-1);
   assert.match(posted.body, /MARK-GL-REPLY/);
-  assert.match(posted.body, new RegExp(`OhAbout에서 열기: ${PUBLIC}/o/svc-run/${item.runId}`));
-  assert.doesNotMatch(posted.body, /ohabout 서비스 봇/i, '봇 사용자 정체라 머리말이 없음');
+  assert.match(posted.body, new RegExp(`Oh! About에서 열기: ${PUBLIC}/o/svc-run/${item.runId}`));
+  assert.doesNotMatch(posted.body, /oh!? ?about 서비스 봇/i, '봇 사용자 정체라 머리말이 없음');
   assert.equal(posted.discussion, 'aaaa1111bbbb2222');
   assert.equal(posted.author, 901);
   assert.match(r.url, /#note_\d+$/);
@@ -353,7 +353,7 @@ test('개인 토큰(주인 이름)으로 답하면 머리말을 붙이고, 머�
   const [item] = await drain();
   await call('POST', `/api/svc-bots/runs/${item.runId}/reply`, { body: '주인 이름 답' }, T.me);
   const posted = gl.st.notes.at(-1);
-  assert.match(posted.body, /^🤖 ‘CI 지킴이’ · OhAbout 서비스 봇\n\n주인 이름 답/);
+  assert.match(posted.body, /^🤖 ‘CI 지킴이’ · Oh! About 서비스 봇\n\n주인 이름 답/);
   assert.equal(posted.author, 11);
   await deliver(P.note({ sender: kim, proj: proj(), body: `${posted.body}\n/ohabout ci-guard 머리말 안`, id: 99999, iid: 12 }));
   assert.equal((await drain()).length, 0, '머리말 붙은 주인 글은 우리 글');

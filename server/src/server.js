@@ -261,13 +261,24 @@ const LOOKUP_DAYS = 7; // 메일 주소 전체로 찾은 공간 밖의 사람을
 // 메일 보내기: transport 가 'ses' 면 AWS SES(v2 SendEmail, 자격 증명은 SDK 기본값 = EC2 인스턴스 역할), 'log' 면 서버 로그에 남깁니다(개발용,
 // 공개 모드에서는 쓸 수 없음). transport 가 없으면 null 입니다. 시험은 { send({ to, subject, text, html }) } 모양의 값을 createRoomServer 에 넘깁니다.
 // text 는 꼭 있어야 하고(HTML 을 못 여는 메일 앱용), html 이 있으면 SES 가 두 본문을 한 통(multipart/alternative)으로 보냅니다.
+// SES accepts either a mailbox or a display name followed by a mailbox in angle brackets.
+// The mailbox is the operator's verified identity. The name is what the recipient sees.
+export function accountMailSender(from) {
+  const value = String(from || '').trim();
+  if (!value || /[\r\n]/.test(value)) return '';
+  const named = /^(?:[^<>]*?)<([^<>]+)>$/.exec(value);
+  const address = (named ? named[1] : value).trim();
+  return /^[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+$/.test(address) ? `Oh! About <${address}>` : '';
+}
+
 export function createMailer({ transport = '', from = '', region = 'ap-northeast-2' } = {}) {
   if (!transport) return null;
   if (transport === 'log') {
     return { transport, from, send: async ({ to, subject, text, html }) => { logLine('info', 'mail_log', { to, subject, text, html: Boolean(html), htmlLength: html ? html.length : 0 }); } };
   }
   if (transport !== 'ses') throw new Error(`이메일 발송 방식(MAIL_TRANSPORT)은 ses 나 log 여야 해요: ${transport}`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
-  if (!from) throw new Error('이메일을 보내려면 보내는 주소(MAIL_FROM)가 있어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  const sender = accountMailSender(from);
+  if (!sender) throw new Error('이메일을 보내려면 보내는 주소(MAIL_FROM)가 있어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   let client = null;
   return {
     transport, from,
@@ -275,7 +286,7 @@ export function createMailer({ transport = '', from = '', region = 'ap-northeast
       const { SESv2Client, SendEmailCommand } = await import('@aws-sdk/client-sesv2');
       client ||= new SESv2Client({ region });
       await client.send(new SendEmailCommand({
-        FromEmailAddress: from, Destination: { ToAddresses: [to] },
+        FromEmailAddress: sender, Destination: { ToAddresses: [to] },
         Content: { Simple: { Subject: { Data: subject, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' }, ...(html ? { Html: { Data: html, Charset: 'UTF-8' } } : {}) } } },
       }));
     },
@@ -1963,7 +1974,7 @@ export function createRoomServer({
     const tr = i18nFor(lang);
     const place = wl && typeof wl.key === 'string' && /^hooks\.extLabel\.[A-Za-z]{1,20}$/.test(wl.key) && tr.has(wl.key) ? tr.t(wl.key, wl.params && typeof wl.params === 'object' && !Array.isArray(wl.params) ? wl.params : {}) : '';
     const shown = { ...(sender === data.from ? data : { ...data, from: sender }), ...(place ? { where: String(place).slice(0, 100) } : {}) };
-    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : (data.spaceName || 'OhAbout');
+    const title = room ? (isDm(room) ? String(shown.from || dmOf(room, userId, lang).name) : room.title) : (data.spaceName || 'Oh! About');
     const body = pushText(lang, kind, shown);
     const extra = { kind, ...(data.roomId ? { roomId: data.roomId } : {}), ...(data.messageId ? { messageId: data.messageId } : {}), ...(data.threadId ? { threadId: data.threadId } : {}),
       ...(data.taskId ? { taskId: data.taskId } : {}), ...(data.spaceId ? { spaceId: data.spaceId } : {}),
@@ -9485,8 +9496,8 @@ export function configFromEnv(env = process.env) {
   if (!['', '0', '1'].includes(env.ROOM_SERVICE_BOTS ?? '')) throw bad('ROOM_SERVICE_BOTS', '0(서비스 봇 끔, 기본)이나 1(켬)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (!['', 'ses', 'log'].includes(env.MAIL_TRANSPORT ?? '')) throw bad('MAIL_TRANSPORT', 'ses(AWS SES)나 log(개발용, 서버 로그에 남김)여야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   if (!['', '0', '1'].includes(env.SIGNUP_CODE ?? '')) throw bad('SIGNUP_CODE', '0(가입 인증번호 끔, 개발·시험용)이나 1(켬)이어야 해요.'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
-  if (env.MAIL_TRANSPORT === 'ses' && !/^(?:[^<>@\s][^<>@]*<)?[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>?$/.test(String(env.MAIL_FROM || '').trim())) {
-    throw new Error(`MAIL_TRANSPORT=ses 로 이메일을 보내려면 보내는 주소(MAIL_FROM, 예: ohabout <no-reply@example.com>)를 적어야 해요: "${env.MAIL_FROM ?? ''}"`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+  if (env.MAIL_TRANSPORT === 'ses' && !accountMailSender(env.MAIL_FROM)) {
+    throw new Error(`MAIL_TRANSPORT=ses 로 이메일을 보내려면 보내는 주소(MAIL_FROM, 예: Oh! About <no-reply@example.com>)를 적어야 해요: "${env.MAIL_FROM ?? ''}"`); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
   }
   // 가입 인증번호: 메일 발송 설정이 있으면 켜집니다(SIGNUP_CODE=0 이면 끔). 메일 설정이 없는 사내 서버는 지금처럼 인증번호 없이 가입합니다.
   // SIGNUP_CODE=1 인데 메일 설정이 없으면 번호를 보낼 수 없으므로 멈춥니다. 공개 모드는 아래 publicModeProblem 이 ses 와 인증번호를 요구합니다.

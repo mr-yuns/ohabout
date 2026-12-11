@@ -441,7 +441,7 @@ test('받기 한도: 연결마다 분당 120 이벤트, 넘으면 버리고 감�
   await drain();
 });
 
-test('원본에 답: 60줄 + OhAbout에서 열기, 서버가 연결 비밀값으로 쓰고 우리 글 번호를 기억해요. 429 면 기다렸다 3번까지, 실패는 [다시 보내기]', async () => {
+test('원본에 답: 60줄 + Oh! About에서 열기, 서버가 연결 비밀값으로 쓰고 우리 글 번호를 기억해요. 429 면 기다렸다 3번까지, 실패는 [다시 보내기]', async () => {
   assert.equal(ask({ id: 'u-me' }, { thread: 'owner/api#77' }).result, 'queued');
   const [item] = await drain();
   const body = Array.from({ length: 70 }, (_, i) => `줄 ${i + 1}`).join('\n');
@@ -450,7 +450,7 @@ test('원본에 답: 60줄 + OhAbout에서 열기, 서버가 연결 비밀값으
   assert.equal(r.status, 200, JSON.stringify(r.error));
   const sent = replies.at(-1);
   assert.equal(replies.length, 3, '429 두 번 뒤 세 번째에 됨');
-  assert.match(sent.body, /줄 60\n\n…나머지는 OhAbout에서 볼 수 있어요\.\n\nOhAbout에서 열기: https:\/\/ohabout\.example\.com\/o\/svc-run\/\d+$/);
+  assert.match(sent.body, /줄 60\n\n…나머지는 Oh! About에서 볼 수 있어요\.\n\nOh! About에서 열기: https:\/\/ohabout\.example\.com\/o\/svc-run\/\d+$/);
   assert.doesNotMatch(sent.body, /줄 61/);
   assert.deepEqual(sent.secrets.connection, { token: SECRET }, '비밀값은 공급자 모듈에만');
   assert.equal(sent.ref.thread, 'owner/api#77');
@@ -489,19 +489,20 @@ test('목록 밖 안내 답은 공급자 guide 로, 그 글도 우리 글로 기
   for (const x of (await call('GET', '/api/svc-bots/ext-asks', null, T.me)).asks) await call('POST', `/api/svc-bots/ext-asks/${x.id}`, { action: 'ignore' }, T.me);
 });
 
-test('OhAbout에서 열기: /o/svc-run/:id 는 내용 없이 앱 열기 쪽, where 는 주인에게 봇·실행, 방 구성원에게 방만', async () => {
+test('Oh! About에서 열기: /o/svc-run/:id 는 내용 없이 앱 열기 쪽, where 는 주인에게 봇·실행, 방 구성원에게 방만', async () => {
   const res = await fetch(`${base}/o/svc-run/12`);
   assert.equal(res.status, 200);
   const html = await res.text();
   assert.match(res.headers.get('content-security-policy'), /script-src 'sha256-/);
   assert.match(html, /ohabout:\/\/svc-run\//);
+  assert.match(html, /<h1>Oh! About에서 열기<\/h1>/);
   // 언어: 헤더가 없으면 예전 한국어 쪽(글자 그대로), Accept-Language 가 en 이면 영어, 등록되지 않은 언어만 있으면 한국어
-  assert.equal(crypto.createHash('sha256').update(html).digest('hex'), '5126a527b3c700959bcd8087020d51866596f2202f36c36f9513000356c905d6', '이 작업 전의 한국어 쪽과 한 글자도 다르지 않아요');
+  assert.equal(crypto.createHash('sha256').update(html.replaceAll('Oh! About', 'OhAbout')).digest('hex'), '5126a527b3c700959bcd8087020d51866596f2202f36c36f9513000356c905d6', '브랜드 표기를 제외한 한국어 페이지와 스크립트가 이전 버전과 같아요');
   const enOpen = await fetch(`${base}/o/svc-run/12`, { headers: { 'Accept-Language': 'en-US,en;q=0.9' } });
   assert.equal(enOpen.headers.get('vary'), 'Accept-Language');
   const enHtml = await enOpen.text();
   assert.match(enHtml, /<html lang="en">/);
-  assert.match(enHtml, /<h1>Open in OhAbout<\/h1>/);
+  assert.match(enHtml, /<h1>Open in Oh! About<\/h1>/);
   assert.match(enHtml, /If you don&#39;t have the app, check the <a href="\/install">install guide<\/a> and then open this link again\./);
   assert.match(enHtml, /ohabout:\/\/svc-run\//, '앱 열기 스크립트는 그대로');
   assert.doesNotMatch(enHtml.replace(/<style[\s\S]*?<\/style>/g, ''), /[가-힣]/);

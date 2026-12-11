@@ -38,7 +38,7 @@ export function slackManifest({ name, handle, base, path, events = true }) {
   const b = str(base).replace(/\/+$/, '');
   const display = cut(str(handle).toLowerCase().replace(/[^a-z0-9._-]/g, '-'), 80) || 'ohabout-bot';
   return {
-    display_information: { name: cut(str(name).trim() || display, 35), description: cut(`OhAbout 서비스 봇 ‘${str(name).trim()}’`, 140), background_color: '#264cb4' }, // hangul-ok: Slack 앱 매니페스트 설명(Slack 에 붙여 넣는 바깥 글)
+    display_information: { name: cut(str(name).trim() || display, 35), description: cut(`Oh! About 서비스 봇 ‘${str(name).trim()}’`, 140), background_color: '#264cb4' }, // hangul-ok: Slack 앱 매니페스트 설명(Slack 에 붙여 넣는 바깥 글)
     features: {
       app_home: { home_tab_enabled: false, messages_tab_enabled: true, messages_tab_read_only_enabled: false },
       bot_user: { display_name: display, always_online: true },

@@ -231,7 +231,7 @@ test('설치(사람마다): 설치 화면 → 돌아오면 GitHub 로그인으�
   assert.ok(r.url.startsWith(`${PUBLIC}/o/github/start/`), '앱이 여는 첫 주소는 이 서버의 시작 쪽(보안 검토 2번)');
   const done = await browse(r.url);
   const startShown = browser.pages.find((pg) => pg.url.includes('/o/github/start/'));
-  assert.match(startShown.text, /나주인 \(m\*\*\*@example\.com\)/, '어느 OhAbout 계정에 잇는지 보여 줘요');
+  assert.match(startShown.text, /나주인 \(m\*\*\*@example\.com\)/, '어느 Oh! About 계정에 잇는지 보여 줘요');
   assert.ok(startShown.text.includes(`${ghUrl}/apps/ohabout-acme/installations/new?state=`), '[계속]은 GitHub 설치 화면');
   assert.match(done.text, /GitHub를 연결했어요/);
   const info = await call('GET', '/api/svc-connect/github', null, T.me);
@@ -353,7 +353,7 @@ test('목록 밖 사람이 부르면: 대기열에 안 들어가고 같은 PR �
   assert.equal(item.cap, 'safe');
 });
 
-test('원본 답: 그 저장소·쓰기로 좁힌 설치 토큰으로 같은 PR 에 댓글(OhAbout에서 열기), 토큰은 다시 쓰고, 429 면 기다렸다 다시', async () => {
+test('원본 답: 그 저장소·쓰기로 좁힌 설치 토큰으로 같은 PR 에 댓글(Oh! About에서 열기), 토큰은 다시 쓰고, 429 면 기다렸다 다시', async () => {
   await deliver('issue_comment', P.comment({ sender: kim, installation: INST(), body: '@ohabout-acme ci-guard 요약해 줘', commentId: 7300 }));
   const [item] = await drain();
   const reqs = gh.st.tokenRequests.length;
@@ -361,7 +361,7 @@ test('원본 답: 그 저장소·쓰기로 좁힌 설치 토큰으로 같은 PR 
   assert.equal(r.status, 200, JSON.stringify(r.error));
   const posted = gh.st.comments.at(-1);
   assert.match(posted.body, /MARK-REPLY/);
-  assert.match(posted.body, new RegExp(`OhAbout에서 열기: ${PUBLIC}/o/svc-run/${item.runId}`));
+  assert.match(posted.body, new RegExp(`Oh! About에서 열기: ${PUBLIC}/o/svc-run/${item.runId}`));
   assert.equal(posted.repo, 'owner/api');
   assert.equal(posted.number, 42);
   assert.ok(gh.st.tokenRequests.length >= reqs);
@@ -647,7 +647,7 @@ test('언어: 시작할 때 적은 앱의 언어(en)로 시작·끝 화면과 �
   const shown = await b.browse(en.url, {}, { confirm: false });
   assert.match(shown.text, /<html lang="en">/);
   assert.match(shown.text, /Connect your GitHub account/);
-  assert.match(shown.text, /OhAbout account:/);
+  assert.match(shown.text, /Oh! About account:/);
   assert.doesNotMatch(noStyle(shown.text).replace('나주인', ''), /[가-힣]/);
   gh.st.installAs = 101;
   const done = await b.browse(en.url);

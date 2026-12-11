@@ -14,30 +14,30 @@ test('가입 인증번호 메일: 번호 묶음이 붙은 숫자로 복사되고
   assert.match(ko, /<html lang="ko"/);
   assert.ok(ko.includes('<span class="m-ink" style="padding-right:.5em;color:#15181E">581</span><span class="m-ink" style="color:#15181E">820</span>'));
   assert.equal(/581820/.test(textOf(ko).replace(/\s+/g, '')), true, '글자만 뽑으면 번호가 붙어 있어요');
-  for (const phrase of ['가입 인증번호', '앱의 가입 화면에 이 번호를 넣어 주세요.', '10분 동안 사용할 수 있어요.', '본인이 요청하지 않았다면 이 이메일은 무시해 주세요.', 'OhAbout은 전화나 메시지로 인증번호를 묻지 않아요.', 'new@example.com 주소로 OhAbout 가입을 요청해서 보냈어요.']) assert.ok(ko.includes(phrase), phrase);
-  assert.ok(ko.includes(`src="${MAIL_LOGO_URL}"`) && ko.includes('alt="OhAbout"'));
-  assert.ok(ko.includes('OhAbout</b> · <a') && ko.includes('www.ohabout.com'));
-  assert.ok(/display:none;[^"]*">OhAbout 가입 인증번호는 581820예요/.test(ko), '숨긴 preheader');
+  for (const phrase of ['가입 인증번호', '앱의 가입 화면에 이 번호를 넣어 주세요.', '10분 동안 사용할 수 있어요.', '본인이 요청하지 않았다면 이 이메일은 무시해 주세요.', 'Oh! About은 전화나 메시지로 인증번호를 묻지 않아요.', 'new@example.com 주소로 Oh! About 가입을 요청해서 보냈어요.']) assert.ok(ko.includes(phrase), phrase);
+  assert.ok(ko.includes(`src="${MAIL_LOGO_URL}"`) && ko.includes('alt="Oh! About"'));
+  assert.ok(ko.includes('Oh! About</b> · <a') && ko.includes('www.ohabout.com'));
+  assert.ok(/display:none;[^"]*">Oh! About 가입 인증번호는 581820예요/.test(ko), '숨긴 preheader');
   assert.ok(ko.includes('width:100%;max-width:600px') && ko.includes('width:100%;max-width:520px') && ko.includes('color-scheme') && ko.includes('prefers-color-scheme:dark'));
   const en = render('signup', 'en', { code: '274603', email: 'new@example.com' });
   assert.match(en, /<html lang="en"/);
-  for (const phrase of ['Sign-up verification code', escapeHtml("Enter this code on the app's sign-up screen."), 'It expires in 10 minutes.', "If you didn&#39;t request this, ignore this email.", 'OhAbout will never ask for this code by phone or message.']) assert.ok(en.includes(phrase), phrase);
+  for (const phrase of ['Sign-up verification code', escapeHtml("Enter this code on the app's sign-up screen."), 'It expires in 10 minutes.', "If you didn&#39;t request this, ignore this email.", 'Oh! About will never ask for this code by phone or message.']) assert.ok(en.includes(phrase), phrase);
   assert.doesNotMatch(en, /[가-힣]/);
 });
 
 test('재설정 인증번호 메일: 8자리는 4자리씩 묶어 띄운다', () => {
   const ko = render('recovery', 'ko', { code: '48291037', email: 'a@example.com' });
   assert.ok(ko.includes('>4829</span>') && ko.includes('>1037</span>'));
-  assert.ok(ko.includes('비밀번호 재설정 인증번호') && ko.includes('OhAbout의 비밀번호 재설정 화면에 입력해 주세요.'));
+  assert.ok(ko.includes('비밀번호 재설정 인증번호') && ko.includes('Oh! About의 비밀번호 재설정 화면에 입력해 주세요.'));
   const en = render('recovery', 'en', { code: '48291037', email: 'a@example.com' });
-  assert.ok(en.includes('Password reset verification code') && en.includes('Enter it on the OhAbout password reset screen.'));
+  assert.ok(en.includes('Password reset verification code') && en.includes('Enter it on the Oh! About password reset screen.'));
   assert.doesNotMatch(en, /[가-힣]/);
 });
 
 test('재설정 완료 메일: 표(언제·계정)와 고객 지원 단추, ko/en', () => {
   const at = Date.parse('2026-12-10T06:24:00Z');
   const ko = render('resetDone', 'ko', { email: 'juin@sideproject.kr', now: at, supportEmail: 'admin@example.test' });
-  assert.ok(ko.includes('비밀번호를 재설정했어요') && ko.includes('본인이 요청하지 않았다면 OhAbout 운영자에게 알려 주세요.'));
+  assert.ok(ko.includes('비밀번호를 재설정했어요') && ko.includes('본인이 요청하지 않았다면 Oh! About 운영자에게 알려 주세요.'));
   assert.ok(ko.includes('12월 10일 (목) 오후 3:24'));
   assert.ok(ko.includes('juin@sideproject.kr') && ko.includes('고객 지원에 알리기') && ko.includes('href="mailto:admin@example.test?subject='));
   const en = render('resetDone', 'en', { email: 'juin@sideproject.kr', now: at, supportEmail: 'admin@example.test' });

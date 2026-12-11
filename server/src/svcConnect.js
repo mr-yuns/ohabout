@@ -95,7 +95,7 @@ export function replyBody(text, link) {
   const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n');
   const cut = lines.length > EXT_REPLY_LINES;
   const head = lines.slice(0, EXT_REPLY_LINES).join('\n').slice(0, REPLY_MAX);
-  return [head, cut ? '…나머지는 OhAbout에서 볼 수 있어요.' : '', link ? `OhAbout에서 열기: ${link}` : ''].filter(Boolean).join('\n\n'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+  return [head, cut ? '…나머지는 Oh! About에서 볼 수 있어요.' : '', link ? `Oh! About에서 열기: ${link}` : ''].filter(Boolean).join('\n\n'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
 }
 
 /** 목록 밖 사람에게 보낼 안내(Slack 나만 보기·GitHub/GitLab/Jira 공개 답글이 같은 문구) */
