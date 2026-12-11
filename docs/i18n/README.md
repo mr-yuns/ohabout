@@ -112,7 +112,7 @@ When English is a function, your value can still be a plain string: write the va
 - Write like a friendly commercial messenger (Slack, Discord): short, plain, polite. Use your language's usual capitalization for buttons and titles.
 - Translate the plain meaning. OhAbout never shows security or encryption vocabulary to users; if a sentence seems to need it, translate what the person should do instead.
 - Use one word for one meaning everywhere. Keep your choices in a glossary file: see [glossary/README.md](glossary/README.md). The product terms and their English names are in [docs/glossary.md](../glossary.md).
-- The product name is written **OhAbout** (capital O and A) wherever people read it. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands. Names of other products (Claude, Codex, Cursor, GitHub, Slack, …) stay as they are.
+- Use **OhAbout** for the installed app name and literal operating system labels. Use **Oh! About** in the app interface, notifications and account emails. Keep the official website product name and all identifiers unchanged. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands. Names of other products (Claude, Codex, Cursor, GitHub, Slack, …) stay as they are.
 
 ### What stays untranslated
 

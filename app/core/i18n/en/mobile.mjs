@@ -247,7 +247,7 @@ export default {
     errOffline: "Couldn't reach a Mac that's on. Make sure your Mac is on.",
     errRemoteOff: 'Using the work area from your phone is turned off in the Mac settings.',
     errNotice: 'First read the notice shown before your first question in the Mac app.',
-    notice: (p) => `Messages related to your question and some recent messages (including channel names, senders and times) are read by ${p.name} on this Mac and sent to ${p.acp ? `the service ${p.name} uses` : `the maker of the agent${p.maker ? ` (${p.maker})` : ''}`} to be processed. Nothing goes to the OhAbout server. ${p.all ? 'This covers channels in every workspace you belong to (direct messages are excluded).' : 'This covers only channels in the current workspace (direct messages are excluded).'} You can turn this off in the Mac app settings. Channel and people lists, your settings and service bot details are now sent too when needed. The agent only shows cards that open a screen or change a setting. On your phone you can only view them; nothing changes until you press the button on your Mac. You can also ask how to use the app. It reads the app's built-in guide to answer.`,
+    notice: (p) => `Messages related to your question and some recent messages (including channel names, senders and times) are read by ${p.name} on this Mac and sent to ${p.acp ? `the service ${p.name} uses` : `the maker of the agent${p.maker ? ` (${p.maker})` : ''}`} to be processed. Nothing goes to the Oh! About server. ${p.all ? 'This covers channels in every workspace you belong to (direct messages are excluded).' : 'This covers only channels in the current workspace (direct messages are excluded).'} You can turn this off in the Mac app settings. Channel and people lists, your settings and service bot details are now sent too when needed. The agent only shows cards that open a screen or change a setting. On your phone you can only view them; nothing changes until you press the button on your Mac. You can also ask how to use the app. It reads the app's built-in guide to answer.`,
     noChannels: 'No channels to share to.',
     shareTitle: 'Post to "{title}"',
     shareOthers: 'This answer includes messages from {others}. If you post it, members of "{title}" will be able to see it.',
@@ -437,7 +437,7 @@ export default {
     imageTooLarge: 'The clipboard image is larger than 20 MB.',
     unsupportedImage: "This image format isn't supported.",
     useSystemPaste: 'Use the system Paste option in the message box.',
-    clipboardDenied: "OhAbout isn't allowed to read the clipboard image.",
+    clipboardDenied: "Oh! About isn't allowed to read the clipboard image.",
     clipboardUnavailable: "Couldn't read the clipboard image.",
   },
   me: {

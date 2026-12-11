@@ -6,8 +6,8 @@ const g = (id, title, keys, body, examples, open) => ({ id, title, keys, body, e
 
 export const GUIDE_TEXT = {
   ko: [
-    g('overview', '앱 개요', 'OhAbout 앱 소개 무엇 처음 시작 기능',
-      'OhAbout은 팀이 채널과 다이렉트 메시지로 소식을 나누고, 각자 이 Mac에 연결한 AI 에이전트와 함께 일하는 메신저예요. 메시지는 주고받은 사람만 읽을 수 있게 잠겨서 오가고, 서버는 내용을 읽지 못해요. 채널에서 봇을 불러 질문하거나, 작업 공간에서 에이전트에게 일을 맡기거나, 서비스 봇을 만들어 반복되는 일을 자동으로 처리할 수 있어요.',
+    g('overview', '앱 개요', 'OhAbout Oh! About 앱 소개 무엇 처음 시작 기능',
+      'Oh! About은 팀이 채널과 다이렉트 메시지로 소식을 나누고, 각자 이 Mac에 연결한 AI 에이전트와 함께 일하는 메신저예요. 메시지는 주고받은 사람만 읽을 수 있게 잠겨서 오가고, 서버는 내용을 읽지 못해요. 채널에서 봇을 불러 질문하거나, 작업 공간에서 에이전트에게 일을 맡기거나, 서비스 봇을 만들어 반복되는 일을 자동으로 처리할 수 있어요.',
       ['상단 막대(⌘K)에 "서비스 봇은 어떻게 만들어?"처럼 물어보세요']),
     g('channels', '채널과 스레드', '채널 만들기 초대 스레드 답글 답장 공지 반응 북마크 예약 전송 다시 알림 첨부',
       '채널은 여럿이 메시지를 주고받는 곳이고 초대받은 사람만 들어와요. 사이드바의 + 로 새 채널을 만들고, 사람 초대에서 동료를 넣거나 이메일 초대 링크(7일 유효)를 보낼 수 있어요. 메시지에 마우스를 올리면 반응·답장·스레드 답글·복사 단추가 보이고, ⋯ 에서 공지·북마크·다시 알림·수정·삭제를 해요. 수정은 보낸 뒤 5분까지예요. 입력칸의 시계 단추로 정한 시각에 보내는 예약 전송도 할 수 있어요. 파일은 끌어다 놓거나 ⌘V 로 붙이고, 하나에 20MB·한 번에 5개까지예요.',
@@ -86,8 +86,8 @@ export const GUIDE_TEXT = {
       ['동그라미를 눌러 Claude와 Codex의 남은 한도를 봐요', '설정 › 작업 공간 › 고급 › 사용량 경고를 80%로 정해요'], 'rules'),
   ],
   en: [
-    g('overview', 'App overview', 'OhAbout app about what start getting started features',
-      'OhAbout is a messenger where a team shares updates in channels and direct messages and works with the AI agents each person connects on their own Mac. Messages are locked so only the people in the conversation can read them, and the server can\'t read their contents. You can call a bot in a channel to ask questions, hand work to an agent in your work area, or build a service bot to handle repeated work automatically.',
+    g('overview', 'App overview', 'OhAbout Oh! About app about what start getting started features',
+      'Oh! About is a messenger where a team shares updates in channels and direct messages and works with the AI agents each person connects on their own Mac. Messages are locked so only the people in the conversation can read them, and the server can\'t read their contents. You can call a bot in a channel to ask questions, hand work to an agent in your work area, or build a service bot to handle repeated work automatically.',
       ['Ask in the top bar (⌘K), for example "How do I make a service bot?"']),
     g('channels', 'Channels and threads', 'channel create invite thread reply announcement reaction bookmark schedule send remind attachment',
       'A channel is where several people exchange messages, and only invited people can join. Create a channel with + in the sidebar, then add coworkers from Invite people or send an email invite link (valid for 7 days). Hover over a message to see reaction, reply, thread reply and copy buttons, and use ⋯ to pin an announcement, bookmark, remind me later, edit or delete. You can edit for 5 minutes after sending. Use the clock button in the message box to schedule a message. Drag files in or paste with ⌘V: up to 20 MB each and 5 at a time.',

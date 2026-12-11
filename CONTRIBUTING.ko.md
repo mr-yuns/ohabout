@@ -89,7 +89,7 @@ docs/backup-restore-order
 
 - 화면에 보이는 글은 [화면 용어표](docs/glossary.md)를 따라요. 같은 뜻은 한 낱말로 써요(예: "채널", "다이렉트 메시지", "워크스페이스").
 - 말투는 부드러운 해요체예요. 짧은 상태 표시는 명사형으로 써요.
-- 제품 이름은 사람이 읽는 곳에서는 언제나 **OhAbout**(O·A 대문자)으로 써요. 식별자는 소문자 그대로 둬요: `com.ohabout`, `ohabout://`, `ohabout.com`, 내부 앱 이름 `ohabout`(키체인·데이터 폴더), 파일 이름과 명령.
+- 설치된 앱 이름과 운영체제 메뉴에서 찾아야 하는 이름은 **OhAbout**으로 써요. 앱 안의 문구, 알림 본문, 계정 이메일에는 **Oh! About**을 써요. 공식 사이트의 제품명과 기술 식별자는 그대로 둬요. 식별자는 소문자 그대로 둬요: `com.ohabout`, `ohabout://`, `ohabout.com`, 내부 앱 이름 `ohabout`(키체인·데이터 폴더), 파일 이름과 명령.
 - `app/test/screenTerms.test.mjs` 가 쓰지 않는 말을 검사해요.
 - 화면을 새로 만들거나 고칠 때는 [디자인 원칙](docs/design/principles.md)부터 읽어요.
 

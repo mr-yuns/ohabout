@@ -112,7 +112,7 @@ unread: (p, h) => `未読メッセージ ${h.number(p.n)} 件`,
 - 친근한 상용 메신저(Slack, Discord)처럼 짧고 쉽고 공손하게 써요. 단추·제목의 대소문자는 그 언어의 관례를 따라요.
 - 뜻을 쉬운 말로 옮겨요. OhAbout 은 보안·암호 용어를 사용자에게 보이지 않아요. 그런 말이 필요해 보이면 사람이 할 일을 옮겨요.
 - 같은 뜻은 어디서나 한 낱말로 써요. 고른 말은 언어별 용어집 파일에 남겨요: [glossary/README.md](glossary/README.md). 제품 용어와 영어 이름은 [docs/glossary.md](../glossary.md) 에 있어요.
-- 제품 이름은 사람이 읽는 곳에서는 언제나 **OhAbout**(O·A 대문자)으로 써요. 식별자는 소문자 그대로 둬요: `com.ohabout`, `ohabout://`, `ohabout.com`, 내부 앱 이름 `ohabout`(키체인·데이터 폴더), 파일 이름과 명령. 다른 제품 이름(Claude, Codex, Cursor, GitHub, Slack …)은 그대로 둬요.
+- 설치된 앱 이름과 운영체제 메뉴에서 찾아야 하는 이름은 **OhAbout**으로 써요. 앱 안의 문구, 알림 본문, 계정 이메일에는 **Oh! About**을 써요. 공식 사이트의 제품명과 기술 식별자는 그대로 둬요. 식별자는 소문자 그대로 둬요: `com.ohabout`, `ohabout://`, `ohabout.com`, 내부 앱 이름 `ohabout`(키체인·데이터 폴더), 파일 이름과 명령. 다른 제품 이름(Claude, Codex, Cursor, GitHub, Slack …)은 그대로 둬요.
 
 ### 옮기지 않는 것
 

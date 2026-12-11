@@ -23,7 +23,7 @@ export default {
   },
   licenses: {
     loadError: "Couldn't load the open-source notices.",
-    desc: (p, h) => `OhAbout uses the ${h.plural(p.n, { one: '# component', other: '# components' })} below, each under its own license.`,
+    desc: (p, h) => `Oh! About uses the ${h.plural(p.n, { one: '# component', other: '# components' })} below, each under its own license.`,
     title: 'Open-source notices',
     searchPh: 'Search by name',
     searchLabel: 'Search open-source notices',

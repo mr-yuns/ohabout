@@ -244,7 +244,7 @@ export default {
     title: 'Ask AI',
     noticeLabel: 'Notice before your first question',
     noticeTitle: 'Before you ask for the first time',
-    notice: (p) => `Messages related to your question and some recent messages (including channel names, senders and times) are sent to ${p.acp ? `the service ${p.name} uses` : `the maker of ${p.name}${p.maker ? ` (${p.maker})` : ''}`} to be processed. Nothing goes to the OhAbout server. ${p.all ? 'This covers channels in every workspace you belong to (direct messages are excluded).' : 'This covers only channels in the current workspace (direct messages are excluded).'} You can turn this off in Settings.`,
+    notice: (p) => `Messages related to your question and some recent messages (including channel names, senders and times) are sent to ${p.acp ? `the service ${p.name} uses` : `the maker of ${p.name}${p.maker ? ` (${p.maker})` : ''}`} to be processed. Nothing goes to the Oh! About server. ${p.all ? 'This covers channels in every workspace you belong to (direct messages are excluded).' : 'This covers only channels in the current workspace (direct messages are excluded).'} You can turn this off in Settings.`,
     noticeAcp: 'The app can\'t turn off {name}\'s internet access itself. It only uses agents tested on this Mac, and stops right away if one tries to use a tool while answering, but this can\'t block everything.',
     continue: 'Continue',
     giveUp: 'Never mind',

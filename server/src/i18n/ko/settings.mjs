@@ -216,7 +216,7 @@ export default {
     addWord: '낱말 더하기',
     wordPh: '예: 배포, 장애',
     wordCut: '낱말은 20자까지만 저장해요.',
-    testSent: '시험 알림을 보냈어요. 안 보이면 macOS 시스템 설정의 알림에서 OhAbout 을 켜 주세요.',
+    testSent: '시험 알림을 보냈어요. 안 보이면 macOS 시스템 설정의 알림에서 OhAbout을 켜 주세요.',
     cantShow: '이 Mac에서는 알림을 띄울 수 없어요.',
     testFailed: '시험 알림을 보내지 못했어요.',
     sub: '어떤 일을 언제 알려 줄지 정해요.',

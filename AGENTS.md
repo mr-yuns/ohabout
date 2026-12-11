@@ -29,7 +29,7 @@ OhAbout ships in Korean and English, and anyone can add more languages as packs 
 - Korean uses the polite 해요체 style and the terms in [docs/glossary.md](docs/glossary.md) (`app/test/screenTerms.test.mjs` rejects words the UI must not use, such as "대화방" where the glossary says "채널").
 - English follows the English column of the glossary: plain commercial-messenger tone (Slack, Discord), sentence case, straight quotes.
 - Never show security or encryption vocabulary in any language (key, fingerprint, signature, security number, …). Say what the person should do instead.
-- The product name is written **OhAbout** (capital O and A) wherever people read it. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands.
+- Use **OhAbout** for the installed app name and literal operating system labels. Use **Oh! About** in the app interface, notifications and account emails. Keep the official website product name and all identifiers unchanged. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands.
 
 ### Before you commit
 

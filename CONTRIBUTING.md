@@ -91,7 +91,7 @@ Open an issue first for large changes such as new features or changes to the wir
 
 - UI text follows the [glossary (Korean)](docs/glossary.md). Use one word for one meaning (for example "채널" for channel and "다이렉트 메시지" for direct message).
 - Korean UI text uses the polite 해요체 style; short status labels use noun forms.
-- The product name is written **OhAbout** (capital O and A) wherever people read it. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands.
+- Use **OhAbout** for the installed app name and literal operating system labels. Use **Oh! About** in the app interface, notifications and account emails. Keep the official website product name and all identifiers unchanged. Identifiers stay lowercase: `com.ohabout`, `ohabout://`, `ohabout.com`, the internal app name `ohabout` (keychain and data folder), file names and commands.
 - `app/test/screenTerms.test.mjs` checks for words the UI must not use.
 - Read the [design principles (Korean)](docs/design/principles.md) before adding or changing screens.
 
