@@ -13,7 +13,7 @@
 
 /* 길게 누른 메뉴 맨 위: 자주 쓰는 반응 한 줄 + [+] */
 .react-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; margin-bottom: 4px; padding: 0 2px 6px; border-bottom: .5px solid var(--sep); }
-.react-btn { display: grid; place-items: center; min-height: 44px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 24px; line-height: 1; color: var(--sub); cursor: pointer; }
+.react-btn { display: grid; place-items: center; min-height: 44px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 1.5rem; line-height: 1; color: var(--sub); cursor: pointer; }
 .react-btn:active { background: var(--press); }
 .react-btn.on { background: var(--accent-soft); }
 
@@ -23,7 +23,7 @@
 .room-screen .msg-gutter { padding-top: 2px; }
 /* 아바타는 글자 크기와 함께 커지지 않게(큰 글씨에서도 본문 폭을 지킴). AI 는 Mac 처럼 둥근 네모 + 'AI' 글자(mobile.css .avatar.ai) */
 .room-screen .msg .avatar.md { width: 36px; height: 36px; font-size: var(--fs-base); }
-.room-screen .msg .avatar.md.ai { font-size: 12px; }
+.room-screen .msg .avatar.md.ai { font-size: var(--fs-sm); }
 
 .room-screen .msg-head { flex-wrap: nowrap; align-items: baseline; gap: 6px; min-width: 0; min-height: 0; margin-bottom: 1px; white-space: nowrap; }
 .room-screen .msg-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-base); font-weight: 600; letter-spacing: -.01em; }
@@ -207,7 +207,7 @@
 .room-screen .basis-box b { font-weight: 600; color: var(--ink-2); }
 .room-screen .decide { border-top: 0; margin-top: 8px; padding-top: 0; }
 .room-screen .decide-lead { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 400; color: var(--sub); }
-.room-screen .decide-btn { min-height: 40px; background: var(--fill); color: var(--ink); font-weight: 500; border: 0; }
+.room-screen .decide-btn { min-height: var(--tap); }
 /* 봇이 다시 쓴 글의 접힌 원문(에이전트 → 봇 → 채널) */
 .room-screen .relay-original { margin: 6px 0 0; }
 .room-screen .relay-original > summary { color: var(--sub); font-size: var(--fs-md); }

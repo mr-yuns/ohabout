@@ -145,12 +145,12 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 
 /* 외부 요청 시트(목업 36, PR 8) */
 .svc-ext-sheet { display: flex; flex-direction: column; gap: 12px; }
-.svc-ext-sheet h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.35; }
-.svc-ext-where { margin: -6px 0 0; color: var(--sub); font-size: 14px; }
+.svc-ext-sheet h3 { margin: 0; font-size: 1.1875rem; font-weight: 600; line-height: 1.35; }
+.svc-ext-where { margin: -6px 0 0; color: var(--sub); font-size: var(--fs-sub); }
 .svc-ext-quote { padding: 12px 14px; border-radius: var(--r-lg); background: var(--chip); }
-.svc-ext-quote small { color: var(--sub); font-size: 12px; }
-.svc-ext-quote p { margin-top: 4px; font-size: 15px; line-height: 1.5; color: var(--ink); }
-.svc-ext-facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; padding: 12px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); font-size: 14px; }
+.svc-ext-quote small { color: var(--sub); font-size: var(--fs-sm); }
+.svc-ext-quote p { margin-top: 4px; font-size: var(--fs-base); line-height: 1.5; color: var(--ink); }
+.svc-ext-facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; padding: 12px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sub); }
 .svc-ext-facts dt { color: var(--sub); }
 .svc-ext-facts dd { text-align: right; font-weight: 600; }
 .svc-ext-btns { display: flex; gap: 8px; }
@@ -166,7 +166,7 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-suggest-m { margin: 0 0 12px; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-md); line-height: 1.5; }
 .svc-suggest-m b { font-weight: 600; margin-right: 6px; }
 .svc-suggest-m p { margin: 2px 0 0; color: var(--sub); white-space: pre-wrap; }
-.svc-diff-m { margin-bottom: 12px; border-radius: var(--r-md); overflow: hidden; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface); }
+.svc-diff-m { margin-bottom: 12px; border-radius: var(--r-md); overflow: hidden; font: var(--fs-sm2)/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface); }
 .svc-diff-m > div { display: flex; gap: 8px; padding: 1px 10px; white-space: pre-wrap; word-break: break-word; }
 .svc-diff-m > div > span { flex: none; width: 10px; font-weight: 600; }
 .svc-diff-m > .add { background: rgba(46, 160, 67, .14); }

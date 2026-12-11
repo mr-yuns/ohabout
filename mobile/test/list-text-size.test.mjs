@@ -52,3 +52,10 @@ test('홈 새 메모의 [저장]은 글을 쓰면 칸 아래 오른쪽에 나와
   assert.match(css('home.css'), /\.memo-new \{[^}]*flex-direction: column/);
   assert.match(css('home.css'), /\.memo-new-foot \{[^}]*justify-content: flex-end/);
 });
+
+
+test('폰 화면 글자 크기는 기기 기본 글씨와 함께 바뀌어요', async () => {
+  const { readdirSync } = await import('node:fs');
+  const files = ['../mobile.css', ...readdirSync(new URL('../src/ui/', import.meta.url)).filter((f) => f.endsWith('.css'))];
+  assert.deepEqual(files.flatMap((f) => pxSizes(css(f)).map((rule) => f + ' ' + rule)), []);
+});

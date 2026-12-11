@@ -179,10 +179,12 @@ test('로그인(글라스 시안): 폼은 유리 카드, 비밀번호 보기 단
   assert.doesNotMatch(read('src/ui/authm.css').replace(/\/\*[\s\S]*?\*\//g, ''), /color-mix\(/, 'iOS 16.0·16.1 에서도 같은 색');
 });
 
-test('가입 인증번호(글라스 시안): 공용 CodeInput, 보낸 뒤 30초 동안 다시 받기 N초, 틀리면 빨간 칸', () => {
+test('가입 인증번호(글라스 시안): 공용 CodeInput, 보낸 뒤 60초 동안 다시 받기 N초, 틀리면 빨간 칸', () => {
   const src = read('src/ui/Auth.jsx');
   assert.match(src, /<CodeInput length=\{n\} value=\{value\} onChange=\{onChange\} label=\{label\} status=\{bad \? 'bad' : ''\} \/>/);
-  assert.match(src, /setResendAt\(Date\.now\(\) \+ 30_000\)/);
+  assert.match(src, /useResendWindow\(email\)/);
+  assert.match(src, /useResendWindow\(sentTo \|\| email\)/);
+  assert.match(src, /SIGNUP_CODE_RESEND_SEC \* 1000/);
   assert.match(src, /wait > 0 \? t\('mobile\.auth\.resendCodeIn', \{ n: wait \}\) : t\('mobile\.auth\.resendCode'\)/);
   assert.equal(ko('mobile.auth.resendCodeIn', { n: 25 }), '인증번호 다시 받기 25초');
   assert.equal(ko('mobile.auth.getNumber'), '인증번호 받기', '가입·재설정 같은 말');
@@ -206,7 +208,7 @@ test('홈(글라스 시안): 숫자는 굴림, 0 이면 강조색 아님, 오늘
   assert.match(src, /t\('home\.board\.cardDone'\)[^]*?<Odometer value=\{stats\.doneN\} \/>/);
   assert.match(src, /boardStats\(\{ rows: c\.alertTasks \|\| \[\], unread \}\)/, 'Mac 홈과 같은 계산');
   assert.match(src, /<div className="home-card">\{children\}<\/div>/);
-  assert.match(src, /await approvals\.respond\(a, 'once'\); markDone\(a\);/);
+  assert.match(src, /if \(await approvals\.respond\(a, 'once'\)\) markDone\(a\);/);
   assert.match(src, /<DrawCheck size=\{16\} \/>\{t\('mobile\.home\.approvedDone'\)\}/);
   const css = read('src/ui/home.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(/\.home-card \{[^}]*\}/.exec(css)[0], /backdrop-filter/, '목록 카드는 흐림 없음(안쪽 시트가 갇히지 않게)');
@@ -216,7 +218,9 @@ test('홈(글라스 시안): 숫자는 굴림, 0 이면 강조색 아님, 오늘
 test('방 안 검색(글라스 시안 제안): 아래 시트 대신 위쪽 검색 칸 + 방 이름 칩 + [취소], 치는 대로 검색, 찾은 글자 강조', async () => {
   const src = read('src/ui/RoomMessageSearch.jsx');
   assert.doesNotMatch(src, /<Sheet /, '아래 시트를 쓰지 않음');
-  assert.match(src, /<div className="search-screen room-find" role="search"/);
+  assert.match(src, /<div className="search-screen room-find" role="dialog" aria-modal="true"/);
+  assert.match(src, /className="ms-cancel" data-close/);
+  assert.match(read('src/ui/RoomScreen.jsx'), /className="screen room-screen" inert=\{active && searchOpen/);
   assert.match(src, /className="ms-cancel"/, 'Android 뒤로 가기가 누르는 [취소](backTargets.js)');
   assert.match(src, /setTimeout\(\(\) => \{ void search\(\); \}, 300\)/, '치는 대로(멈춘 뒤 300ms)');
   assert.equal(ko('mobile.roomSearch.more'), '이전 메시지 더 검색', '검색 기능은 "검색"(소유자 결정)');

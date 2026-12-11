@@ -2,9 +2,9 @@
 .ak-screen { background: var(--tray-img), var(--tray); }
 .ak-body { padding: 14px calc(var(--right) + var(--gut)) 6px calc(var(--left) + var(--gut)); display: flex; flex-direction: column; gap: 14px; }
 .ak-q { display: flex; gap: 10px; align-items: flex-start; }
-.ak-q p { margin: 0; padding: 7px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) 4px; background: var(--chip); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.ak-q p { margin: 0; padding: 7px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) 4px; background: var(--chip); font-size: var(--fs-base); line-height: 1.5; overflow-wrap: anywhere; }
 .ak-qav { flex: none; margin-top: 1px; }
-.ak-a { display: flex; flex-direction: column; gap: 10px; padding: 0 0 6px 34px; font-size: 15px; line-height: 1.6; }
+.ak-a { display: flex; flex-direction: column; gap: 10px; padding: 0 0 6px 34px; font-size: var(--fs-base); line-height: 1.6; }
 .ak-ah { display: flex; align-items: center; gap: 8px; margin-left: -34px; }
 .ak-ah b { font-weight: 600; font-size: var(--fs-md); }
 .ak-ah small { color: var(--sub); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 6px; }
@@ -44,12 +44,12 @@ html.kb-fit .ak-form { padding-bottom: 10px; } /* 키보드가 홈 막대 자리
 @media (prefers-reduced-motion: reduce) { .ak-sk { animation: none; } }
 .ak-acts .btn.text { background: none; border-color: transparent; color: var(--accent-ink); font-weight: 500; }
 /* 크기: 답 화면은 한 화면에 들어가는 촘촘한 줄(참고한 곳 13/12, 단추 36, 얼굴 24) */
-.ak-qav .avatar { width: 24px; height: 24px; font-size: 12px; }
+.ak-qav .avatar { width: 24px; height: 24px; font-size: var(--fs-sm); }
 .ak-ag { width: 22px; height: 22px; background: none; }
 .ak-src { padding: 7px 10px; }
-.ak-src b { font-size: 13px; }
-.ak-src small { font-size: 12px; }
-.ak-acts .btn { min-height: 36px; padding: 0 12px; font-size: 14px; gap: 6px; }
+.ak-src b { font-size: var(--fs-md); }
+.ak-src small { font-size: var(--fs-sm); }
+.ak-acts .btn { min-height: 36px; padding: 0 12px; font-size: var(--fs-sub); gap: 6px; }
 .ak-a .ak-sk { height: 11px; }
 .ak-screen > .bar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; } /* 머리줄은 따뜻한 바탕이 그대로 비쳐요 */
 .ak-handoff { width: 100%; min-height: 160px; padding: 10px 12px; border-radius: var(--r-md); background: var(--field); color: var(--ink); font-size: var(--fs-base); line-height: 1.5; resize: none; }

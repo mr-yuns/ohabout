@@ -227,9 +227,10 @@ test('채널 진행 카드: 이름 줄은 봇 이름 + "서비스 봇" + 주인 
 
 test('승인 시트: 서비스 봇 PC 작업은 "○○가 이 Mac에서 일하려고 해요"·"서비스 봇 · 곳", 봇이 쓴 마크다운을 글로, 계속 허용은 Mac 에서만', async () => {
   await withUi(({ ApprovalSheet }) => {
-    const html = renderToStaticMarkup(React.createElement(ApprovalSheet, { a: pcWork, rooms: [{ id: 50, title: '배포 준비' }], onClose: noop, onRespond: noop }));
+    const html = renderToStaticMarkup(React.createElement(ApprovalSheet, { a: { ...pcWork, tool: 'Computer work' }, rooms: [{ id: 50, title: '배포 준비' }], onClose: noop, onRespond: noop }));
     assert.ok(html.includes('CI 지킴이가 이 Mac에서 일하려고 해요'));
     assert.ok(html.includes('서비스 봇 · ‘배포 준비’ 채널'));
+    assert.ok(html.includes('서비스 봇 PC 작업') && !html.includes('Computer work'));
     assert.ok(html.includes('봇이 하려는 일') && html.includes('<b>한 일:</b>'));
     assert.ok(!html.includes('**'), '마크다운 기호가 그대로 보이지 않아요');
     assert.ok(html.includes('계속 허용은 Mac에서만 할 수 있어요. 기한 없이 기다려요.'));

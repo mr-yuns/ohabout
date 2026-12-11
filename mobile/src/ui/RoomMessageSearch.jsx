@@ -147,9 +147,10 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
     if (hit.authorId && hit.author && !senders.has(hit.authorId)) senders.set(hit.authorId, hit.author);
   }
   return (
-    <div className="search-screen room-find" role="search" aria-label={title}>
+    <div className="search-screen room-find" role="dialog" aria-modal="true" aria-label={title}
+      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); cancel(); onClose(); } }}>
       <header className="ms-bar">
-        <form className="room-search-form" onSubmit={(event) => { event.preventDefault(); void search(); }}>
+        <form role="search" className="room-search-form" onSubmit={(event) => { event.preventDefault(); void search(); }}>
           <label className={`ms-field${query ? ' has' : ''}`}>
             <Icon.Search size={16} />
             {roomTitle ? <span className="room-find-chip">{roomTitle}</span> : null}
@@ -158,7 +159,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
             {query ? <button type="button" className="search-clear" onClick={() => reset('')} aria-label={t('mobile.search.clear')}><Icon.Close size={14} /></button> : null}
           </label>
         </form>
-        <button type="button" className="ms-cancel" onClick={() => { haptic('tap'); cancel(); onClose(); }}>{t('common.cancel')}</button>
+        <button type="button" className="ms-cancel" data-close onClick={() => { haptic('tap'); cancel(); onClose(); }}>{t('common.cancel')}</button>
       </header>
       <div className="room-find-filters" role="group" aria-label={t('nav.search.filters')}>
         <select aria-label={t('nav.search.sender')} value={authorId ?? ''} onChange={(event) => setAuthorId(Number(event.target.value) || null)}>
