@@ -176,6 +176,74 @@ test('일반 채널 대화와 흐름 작업은 같은 세션 지침(협업 작�
   assert.match(p, /사람이 쓴 언어로 답하세요\. 언어를 알 수 없으면 \w+ 언어로 답하세요\. 쉽고 짧게/);
 });
 
+test('opening a collaboration workspace sends a private first deliverable request through the same platform session', async () => {
+  const calls = [];
+  const runner = async args => {
+    calls.push(args);
+    return { sessionId: args.sessionId || 'existing-session', text: '검토 결과', parts: [] };
+  };
+  const { orch, server, logs } = startOrch({ runner });
+  try {
+    Object.assign(server.room, { description: '접수 안내를 검토한다', aiGuide: '# Policy\n기존 고객은 제외', link: 'https://example.test/policy' });
+    server.member(me.id).role = '고객지원';
+    await orch.chat(1, '앞선 조사 기록');
+    let posts = 0;
+    orch.postReadyActivity = async () => { posts++; return null; };
+    const finished = await orch.chat(1, '자료로 첫 작업을 시작해 주세요.', null, null, [], '', null, 'workspace-open');
+    assert.equal(finished, true);
+    assert.equal(calls[1].sessionId, calls[0].sessionId || 'existing-session');
+    assert.equal(calls[1].mode, 'chat');
+    assert.equal(calls[1].purpose, 'workspace-open');
+    assert.equal(posts, 0);
+    assert.ok(logs.some(e => e.type === 'me' && e.via === 'workspace-open'));
+    const prompt = calls[1].prompt;
+    for (const term of ['접수 안내를 검토한다', '기존 고객은 제외', 'https://example.test/policy', '고객지원', '최신 원문', '미확인', '## 결정 요청', '## Decision request']) assert.ok(prompt.includes(term), term);
+    assert.match(prompt, /<room_info_[^>]+>[\s\S]*기존 고객은 제외[\s\S]*<\/room_info_/);
+    assert.doesNotMatch(calls[0].prompt, /최신 원문/);
+    await orch.chat(1, '내 표현으로 다듬어 줘');
+    assert.doesNotMatch(calls.at(-1).prompt, /최신 원문/);
+    assert.equal(posts, 1);
+  } finally { orch.stop(); }
+});
+
+test('an interrupted opening does not mark the first deliverable as finished', async () => {
+  const { orch, logs } = startOrch({ runner: async () => ({ sessionId: 'S1', text: '부분 답변', partial: true }) });
+  try {
+    const completed = await orch.chat(1, '자료 확인', null, null, [], '', null, 'workspace-open');
+    assert.equal(completed, false);
+    assert.ok(logs.some(entry => entry.type === 'ai' && entry.partial));
+  } finally { orch.stop(); }
+});
+
+test('opening untrusted channel material respects a declined wide-permission gate', async () => {
+  let called = false;
+  const approvals = [];
+  const { orch, server } = startOrch({ runner: async () => { called = true; }, askApproval: async req => { approvals.push(req); return 'deny'; },
+    room: { aiOptions: { claude: { permission: 'bypassPermissions' } } } });
+  orch.on('error', () => {});
+  server.room.link = 'https://example.test/untrusted';
+  try {
+    await assert.rejects(orch.chat(1, '참고 문서 확인', null, null, [], '', null, 'workspace-open'), { code: 'flow_gate_cancel' });
+    assert.equal(approvals[0].detail, '참고 문서 확인');
+    assert.equal(called, false);
+  } finally { orch.stop(); }
+});
+
+test('opening a workspace preserves the owner’s restricted Claude permission mode', () => {
+  const opening = { mode: 'chat', work: true, workspaceOpening: true, testIsolate: false };
+  assert.equal(claudeOptions({ ...opening, aiOptions: { permission: 'plan' } }).permissionMode, 'plan');
+  assert.equal(claudeOptions({ ...opening, userMode: 'dontAsk' }).permissionMode, 'dontAsk');
+});
+
+test('a failed opening turn rejects so the opening action can retry', async () => {
+  const { orch, logs } = startOrch({ runner: async () => { throw new Error('runner unavailable'); } });
+  orch.on('error', () => {});
+  try {
+    await assert.rejects(orch.chat(1, '자료 확인', null, null, [], '', null, 'workspace-open'), /runner unavailable/);
+    assert.ok(logs.some(e => e.type === 'error'));
+  } finally { orch.stop(); }
+});
+
 test('터미널에서 이어 간 채널 세션은 기준 시점 이후의 transcript만 비공개 기록으로 가져옴', async () => {
   const sid = '0b6f2c1e-8a44-4d0e-9d6b-2f8f0c1a7e55';
   let messages = [

@@ -26,7 +26,7 @@ import { liveLines } from '../core/botMemoryMerge.mjs';
 import { nearDuplicate } from '../core/botChain.mjs';
 import { botNameOf, legacyBotAuthor, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
 import { botOthersOf } from '../core/settings.mjs';
-import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, DELIVER_FOR, deliverRule, systemRules, CHAT_SYSTEM_RULES, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
+import { QUOTES_ONLY_REQUEST, fence, oneLineName, ACTIVITY_RULE, NO_ACTIVITY_RULE, BOT_BLOCKS, BOT_RULES_OWNER, BOT_RULES_SAFE, BOT_CHAIN_RULE, BOT_HANDOFF_RULE, BOT_HANDOFF_SAFE, BOT_WORKSPACE_NOTE, BOT_NO_WORKSPACE_NOTE, BOT_ASKED_WORKSPACE_NOTE, DELIVER_FOR, deliverRule, systemRules, CHAT_SYSTEM_RULES, WORKSPACE_OPEN_REQUEST, roomInfoParts, roomInfoChanges, channelPrompt, buildSummaryPrompt, questionContext, contextNote, withContextNote, summaryLine, CONTEXT_MESSAGES, CONTEXT_WINDOW_MS, attachmentNote, myFilesNote, quotesNote } from './prompts.mjs';
 import { collectAttachments, saveAttachments, removeAttachments, clearAttachmentRoot } from './attachments.mjs';
 import crypto from 'node:crypto';
 import { codexOwnAccess } from './ai/codex.mjs';
@@ -3291,6 +3291,7 @@ export class Orchestrator extends EventEmitter {
     // 작업 공간은 저절로 만들지 않아요([작업 공간 열기]로만). 작업 공간 기능을 넘기지 않은 실행(this.workspaces 없음)은 예전처럼 방 상태예요.
     // 흐름 작업(work, 3a-2)도 담당자의 작업 공간 세션·작업 폴더에서 담당자가 고른 승인 방식으로 돌아요(세션 하나를 함께 씀).
     const personalRun = mode === 'chat' && !noRecord;
+    const workspaceOpening = personalRun && purpose === 'workspace-open';
     const wsRec = personalRun && this.workspaces ? this.workspaces.get(roomId) : null;
     if (personalRun && this.workspaces && !wsRec) {
       if (attachLive) return null;
@@ -3325,7 +3326,7 @@ export class Orchestrator extends EventEmitter {
     // 승인 창에 누구의 일인지(내 요청인지, 누가 보낸 질문의 조사인지) 알려 줍니다. 질문 조사에서는 "계속 허용"을 받지 않습니다.
     // 승인을 기다리는 동안은 그 방 내 AI 말풍선에 승인 칸을 넣고(onRequest), 답이 나면 그 칸을 결과로 바꿉니다.
     // 승인 자체(사람이 실제로 눌렀는지, 로그아웃 때 거절)는 메인 프로세스의 askApproval 이 그대로 정합니다(기한 없음).
-    const approval = this.approvalFor(roomId, { streamId, signal, title: snap.room.title, cwd, context: mode === 'chat' ? { kind: 'chat' } : brief ? { kind: 'brief', asker } : { kind: 'question', asker }, noRemember: mode !== 'chat' || work === true }); // 흐름 작업(남의 글이 섞임)은 "계속 승인"을 받지 않음
+    const approval = this.approvalFor(roomId, { streamId, signal, title: snap.room.title, cwd, context: mode === 'chat' ? { kind: 'chat' } : brief ? { kind: 'brief', asker } : { kind: 'question', asker }, noRemember: mode !== 'chat' || work === true || workspaceOpening }); // 흐름 작업(남의 글이 섞임)은 "계속 승인"을 받지 않음
     // 흐름 작업 차례의 진행 글은 이 Mac 화면에만(방에는 시작할 때의 고정 문구 그대로). 에이전트·도구가 정한 글이 방으로 나가지 않게(3a-2)
     const onProgress = (label, info) => this.progress(roomId, label, { local: mode === 'chat' && work === true, info });
     const onPart = streamId ? (part) => this.live.change(roomId, streamId, part) : undefined;
@@ -3357,7 +3358,7 @@ export class Orchestrator extends EventEmitter {
       }
       return out.blocked ? { text: out.text, secretKinds: out.kinds } : { text };
     };
-    const done = async (r) => { if (!r) return null; const ex = extra(r); const changed = await scanned(ex.parts); if (wsTurn) Object.assign(wsTurn, { ok: r, changed }); const sid = me.ai === 'codex' ? r.threadId : r.sessionId; const ref = me.ai === 'codex' ? r.turnId : promptUuid; return { ...screenQuestion(r.text), texts: r.texts || [], blocked: r.blocked || [], ...ex, changed, ...(slot && !work && sid && ref ? { rewind: { ai: me.ai, sid: normSessionId(String(sid)), ref: String(ref) } } : {}), ...(r.permissionMode ? { permissionMode: r.permissionMode } : {}), ...(r.codexMode ? { codexMode: r.codexMode } : {}) }; };
+    const done = async (r) => { if (!r) return null; const ex = extra(r); const changed = await scanned(ex.parts); if (wsTurn) Object.assign(wsTurn, { ok: r, changed }); const sid = me.ai === 'codex' ? r.threadId : r.sessionId; const ref = me.ai === 'codex' ? r.turnId : promptUuid; return { ...screenQuestion(r.text), ...(r.partial ? { partial: true } : {}), texts: r.texts || [], blocked: r.blocked || [], ...ex, changed, ...(slot && !work && sid && ref ? { rewind: { ai: me.ai, sid: normSessionId(String(sid)), ref: String(ref) } } : {}), ...(r.permissionMode ? { permissionMode: r.permissionMode } : {}), ...(r.codexMode ? { codexMode: r.codexMode } : {}) }; };
     // 명령은 내 비공개 대화에서 사용자가 고른 것만, 프롬프트 맨 앞에 그대로 둡니다(SDK 가 명령·스킬로 처리).
     // 그 밖의 프롬프트는 맨 앞이 "/" 가 되지 않게 해, 방에서 온 글이 명령으로 실행되지 않게 합니다.
     const cmd = mode === 'chat' && command ? command : null;
@@ -3394,7 +3395,7 @@ export class Orchestrator extends EventEmitter {
       if (slot) {
         sentContext = info;
         sessionFallbackPrompt = fullPrompt;
-        if (sessionId && previous?.sessionId === sessionId && !(me.ai === 'codex' && local.codexFresh)) {
+        if (!workspaceOpening && sessionId && previous?.sessionId === sessionId && !(me.ai === 'codex' && local.codexFresh)) {
           attemptedChanges = roomInfoChanges(previous, info);
           fullPrompt = guardPrompt(channelPrompt(info, attemptedChanges, notices, prompt, true));
           if (personal) contextReport = { mode: attemptedChanges.length ? 'delta' : 'reuse', fields: attemptedChanges.map(c => c.key), notices: notices.length };
@@ -3451,12 +3452,12 @@ export class Orchestrator extends EventEmitter {
     const deltaKind = handoffDelta?.kind || '';
     // 남의 글이 섞인 흐름 작업 차례는 모든 권한 건너뛰기면 확인 카드를 거쳤어야 해요([시작]이 실행 자리 밖에서 띄움). 거치지 않았으면 실행하지 않아요(지켜 두는 길).
     // 판단은 에이전트에게 실제로 갈 글 전체(방 정보·차례 글·세션이 없을 때의 완성 글)로 해요. [시작]의 미리 보기와 같은 함수(flowForeignKind)예요.
-    const promptKind = mode === 'chat' && work === true ? this.flowForeignKind(roomId, snap, `${fullPrompt}\n${sessionFallbackPrompt}`) : '';
+    const promptKind = mode === 'chat' && (work === true || workspaceOpening) ? this.flowForeignKind(roomId, snap, `${fullPrompt}\n${sessionFallbackPrompt}`, { external: workspaceOpening }) : '';
     const flowKind = strongerKind(promptKind, deltaKind);
     if (flowKind && !gatedNow && !askNow && await this.flowWide(roomId, me.ai)) {
       if (work === true || handoff) throw Object.assign(friendly(t(handoff ? 'notes.local.orch.gateCard' : 'notes.local.orch.gateStart')), { code: 'flow_gate' });
       // 내 대화인데 넘길 그사이 한 일에 남의 글이 든 차례가 있음: 흐름 작업과 같은 확인 카드를 이 자리에서 한 번 띄워요(같은 표·같은 세 단추).
-      const answer = await this.flowForeignCard({ roomId, roomTitle: snap.room?.title || '', ai: me.ai, task: { title: SWITCH_TEXT.cardTitle }, signal, kind: flowKind });
+      const answer = await this.flowForeignCard({ roomId, roomTitle: snap.room?.title || '', ai: me.ai, task: { title: workspaceOpening ? nameHint : SWITCH_TEXT.cardTitle }, signal, kind: flowKind });
       const decided = gateDecision(answer);
       if (!decided.go) throw keyedFriendly((tr) => switchText(tr).cardCancelled, { code: 'flow_gate_cancel' });
       if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
@@ -3464,7 +3465,7 @@ export class Orchestrator extends EventEmitter {
       if (decided.ask) { askNow = true; aiOptions = askTurnOptions(me.ai, chosenOptions); }
     }
     // Claude 는 남의 글이 든 차례를 흐름 작업처럼 한 번 실행으로(보호 목록 훅·"다시 묻지 않기" 없음) 돌려요. 넘긴 일에 남의 글이 들면 내 대화도 같아요.
-    const claudeWork = mode === 'chat' && (work === true || !!deltaKind);
+    const claudeWork = mode === 'chat' && (work === true || workspaceOpening || !!deltaKind);
     // 방마다 실행부별 내 AI 세션은 하나입니다(sessionSlot). 질문 조사·할 일 제안·요약은 일회용이라 세션을 남기지 않습니다.
     // 예전 판이 남긴 질문별 세션 번호는 더 쓰지 않으므로 지웁니다.
     if (local.questionSessions) st.setRoom(roomId, { questionSessions: undefined });
@@ -3624,7 +3625,7 @@ export class Orchestrator extends EventEmitter {
       const liveArgs = slot && !claudeWork ? { live: this.claudeLive, scope: roomId, keepDirs: extraDirs, attachRoot: this.attachDirOf?.(roomId) || '', attach: attachLive === true, onBackgroundParts, onElicit: this.formAsker(roomId, snap.room.title, me.ai, signal) } : {};
       const promptSystem = mode === 'chat' ? CHAT_SYSTEM_RULES : systemRules();
       // 도구 없는 실행(요약·봇)은 안전 실행으로(ai/claude.mjs). 질문 조사는 지금처럼 Claude 의 도구 판단(judgeTool)·거절 규칙으로 돌아요.
-      const r = await this.runners.claude({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId, mode: run, ...(claudeWork ? { work: true } : {}), cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, sessionId, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, roomAllowed: this.roomAllowed.get(roomId), readDirs, images: mode === 'chat' ? images : [], promptUuid: slot ? promptUuid : '', onProgress, onPart, onSteer, onSession, onContextCompacted, signal, noRecord, mine, ...liveArgs });
+      const r = await this.runners.claude({ ...(mode === 'summary' ? { isolation: {} } : {}), ...tapId, mode: run, ...(claudeWork ? { work: true } : {}), ...(workspaceOpening ? { workspaceOpening: true } : {}), cwd, prompt: fullPrompt, sessionFallbackPrompt, system: promptSystem, sessionId, model: aiOptions.model, aiOptions, askApproval: approval, askUser, onEdit: keeper?.keep, onEditDone: keeper?.finished, roomAllowed: this.roomAllowed.get(roomId), readDirs, images: mode === 'chat' ? images : [], promptUuid: slot ? promptUuid : '', onProgress, onPart, onSteer, onSession, onContextCompacted, signal, noRecord, mine, ...liveArgs });
       if (!r) return null; // 받아 갈 차례가 없었음(이미 다른 요청이 함께 받아 감)
       if (!currentAccess() || signal?.aborted) throw friendly(t('notes.local.orch.requestStopped'));
       if (slot && sameRoom()) {
@@ -4175,6 +4176,8 @@ export class Orchestrator extends EventEmitter {
     const ai = this.workspaceAi(roomId); // 작업 공간 플랫폼(4단계)
     const why = this.notReadyWhy(roomId, ai, { requireFolder: ai !== undefined });
     if (why) throw localError(t('notes.local.orch.notReadyWsUse', why));
+    const workspaceOpening = via === 'workspace-open';
+    const origin = workspaceOpening || via === 'desk' ? { via } : {};
     const saved = attach?.saved || [];
     const body = String(text || '').trim();
     const slash = command ? parseSlashInput(body) : null;
@@ -4186,32 +4189,33 @@ export class Orchestrator extends EventEmitter {
     const quoted = quotesNote(quotes, 'me');
     const extra = [saved.length ? myFilesNote(attach.dir, saved) : '', quoted].filter(Boolean).join('\n\n');
     const requestText = body || (saved.length ? '(글 없이 파일만 붙였습니다. 붙인 파일을 보고 무슨 내용인지 짧게 알려 주세요.)' : QUOTES_ONLY_REQUEST); // hangul-ok: AI 프롬프트(파일만 붙인 요청)
-    const prompt = [requestText, extra].filter(Boolean).join('\n\n');
+    const prompt = [requestText, workspaceOpening && WORKSPACE_OPEN_REQUEST, extra].filter(Boolean).join('\n\n');
     const run = command ? { ai: command.ai, ...commandRequest(command.ai, command.item, slash.args, extra) } : null;
     // 진행 줄 옆 짧은 글은 '~하는 중'(원칙 8절)
     return this.enqueue(roomId, jobLabel('processing'), async (signal, userEntryId) => {
-      const mine = this.logs.appendLog(roomId, { id: userEntryId, type: 'me', text: body, ...(files.length ? { files, batch: attach.batch } : {}), ...(quotes.length ? { quotes } : {}), ...(via === 'desk' ? { via } : {}) });
+      const mine = this.logs.appendLog(roomId, { id: userEntryId, type: 'me', text: body, ...(files.length ? { files, batch: attach.batch } : {}), ...(quotes.length ? { quotes } : {}), ...origin });
       this.emit('log', roomId, mine);
       const streamId = `c${Date.now()}`;
       const transcript = { me: mine?.id };
       const background = ai === 'claude' ? this.claudeBackgroundReply(roomId) : null;
       const send = value => this.runAi(roomId, value, {
         onBackgroundParts: background?.record,
-        streamId, mode: 'chat', signal, command: run, nameHint: body, op, reviewTarget,
+        streamId, mode: 'chat', signal, command: run, nameHint: body, op, reviewTarget, purpose: workspaceOpening ? 'workspace-open' : '',
         promptUuid: mine?.id || crypto.randomUUID(), transcript,
         readDirs: saved.length ? [attach.dir] : [],
         images: saved.filter((f) => f.image).map((f) => f.path),
       });
-      const answer = op || run ? await send(op ? opPrompt(op, body) : prompt) : await this.sendWithShellNotes(roomId, prompt, signal, send);
+      const answer = workspaceOpening || op || run ? await send(op ? opPrompt(op, body) : prompt) : await this.sendWithShellNotes(roomId, prompt, signal, send);
       // 이어 넣은 말로 답이 여럿이면 모두 이어 둡니다([복사]·[방에 공유]에 앞 답이 빠지지 않게).
       const answerText = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
       if (answer.permissionMode) this.keepPermission(roomId, answer.permissionMode);
       if (answer.codexMode) this.keepCodexMode(roomId, answer.codexMode);
-      const activityPost = signal?.aborted ? null : await this.postReadyActivity(roomId, answerText, `ai-panel-activity-${roomId}-${streamId}`);
+      const activityPost = signal?.aborted || workspaceOpening ? null : await this.postReadyActivity(roomId, answerText, `ai-panel-activity-${roomId}-${streamId}`);
       const row = this.logs.appendLog(roomId, { type: 'ai', text: answerText, ...this.live?.tookOf(roomId, streamId), ...(activityPost ? { activityPost } : {}), ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}), ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.roomContext ? { roomContext: answer.roomContext } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
       background?.bind(row);
-    }, { private: true, long: true, queued: { kind: 'chat', text: body, ...(via === 'desk' ? { via } : {}), steerAi: !run && !op && !attach && !quotes.length ? ai : undefined, files: files.map(({ name, size, image }) => ({ name, size, image: !!image })), batch: attach?.batch, ...(quotes.length ? { quotes: quotes.length, quoteList: quotes } : {}) } });
+      if (workspaceOpening) return !signal.aborted && !answer.partial && !!answerText?.trim();
+    }, { private: true, long: true, propagate: workspaceOpening, queued: { kind: 'chat', text: body, ...origin, steerAi: !workspaceOpening && !run && !op && !attach && !quotes.length ? ai : undefined, files: files.map(({ name, size, image }) => ({ name, size, image: !!image })), batch: attach?.batch, ...(quotes.length ? { quotes: quotes.length, quoteList: quotes } : {}) } });
   }
 
   /**
