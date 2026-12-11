@@ -42,12 +42,12 @@ ${dark}
 <body class="m-outer" style="margin:0;padding:0;background-color:${L.outer};font-family:${FONT};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px">${escapeHtml(preheader)}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-outer" bgcolor="${L.outer}" style="width:100%;background-color:${L.outer}"><tr><td align="center" style="padding:0">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="m-outer" bgcolor="${L.outer}" style="width:600px;max-width:100%;background-color:${L.outer}"><tr><td style="padding:28px 40px 36px">
-<table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" class="m-card" bgcolor="${L.card}" style="width:520px;max-width:100%;background-color:${L.card};border:1px solid ${L.line};border-radius:16px;overflow:hidden;font-family:${FONT}">
-${td(`background-color:${L.bandSolid};background-image:linear-gradient(135deg,${L.bandA},${L.bandB});padding:20px 36px`, `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="vertical-align:middle;padding-right:10px"><img src="${MAIL_LOGO_URL}" width="32" height="32" alt="OhAbout" style="display:block;width:32px;height:32px;border:0;border-radius:8px"></td><td class="m-ink" style="vertical-align:middle;font-size:17px;font-weight:700;letter-spacing:-.02em;color:${L.ink}">OhAbout</td></tr></table>`, `class="m-band" bgcolor="${L.bandSolid}"`)}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-outer" bgcolor="${L.outer}" style="width:100%;max-width:600px;table-layout:fixed;background-color:${L.outer}"><tr><td style="padding:28px 6.667% 36px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-card" bgcolor="${L.card}" style="width:100%;max-width:520px;table-layout:fixed;overflow-wrap:anywhere;word-wrap:break-word;background-color:${L.card};border:1px solid ${L.line};border-radius:16px;overflow:hidden;font-family:${FONT}">
+${td(`background-color:${L.bandSolid};background-image:linear-gradient(135deg,${L.bandA},${L.bandB});padding:20px 6.9%`, `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="vertical-align:middle;padding-right:10px"><img src="${MAIL_LOGO_URL}" width="32" height="32" alt="OhAbout" style="display:block;width:32px;height:32px;border:0;border-radius:8px"></td><td class="m-ink" style="vertical-align:middle;font-size:17px;font-weight:700;letter-spacing:-.02em;color:${L.ink}">OhAbout</td></tr></table>`, `class="m-band" bgcolor="${L.bandSolid}"`)}
 ${rows}
-${td('padding:28px 36px 0', `<div class="m-line" style="height:1px;line-height:1px;font-size:1px;background-color:${L.line}">&nbsp;</div>`)}
-${td(`padding:18px 36px 30px;font-size:12.5px;line-height:1.7;color:${L.muted}`, footer, 'class="m-muted"')}
+${td('padding:28px 6.9% 0', `<div class="m-line" style="height:1px;line-height:1px;font-size:1px;background-color:${L.line}">&nbsp;</div>`)}
+${td(`padding:18px 6.9% 30px;font-size:12.5px;line-height:1.7;color:${L.muted}`, footer, 'class="m-muted"')}
 </table>
 </td></tr></table>
 </td></tr></table>
@@ -55,9 +55,9 @@ ${td(`padding:18px 36px 30px;font-size:12.5px;line-height:1.7;color:${L.muted}`,
 </html>`;
 }
 
-const heading = (text) => td(`padding:28px 36px 0;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.3;color:${L.ink}`, escapeHtml(text), 'class="m-ink"');
-const lead = (text) => td(`padding:10px 36px 0;font-size:15px;line-height:1.6;color:${L.sub}`, escapeHtml(text), 'class="m-sub"');
-const para = (text, top) => td(`padding:${top}px 36px 0;font-size:14px;line-height:1.65;color:${L.sub}`, escapeHtml(text), 'class="m-sub"');
+const heading = (text) => td(`padding:28px 6.9% 0;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.3;color:${L.ink}`, escapeHtml(text), 'class="m-ink"');
+const lead = (text) => td(`padding:10px 6.9% 0;font-size:15px;line-height:1.6;color:${L.sub}`, escapeHtml(text), 'class="m-sub"');
+const para = (text, top) => td(`padding:${top}px 6.9% 0;font-size:14px;line-height:1.65;color:${L.sub}`, escapeHtml(text), 'class="m-sub"');
 
 // 큰 고정폭 번호. 앞뒤 묶음은 padding 으로 띄우고 글자 사이에 공백을 넣지 않아, 끌어 복사하면 붙은 숫자 그대로예요.
 function codeBox(code, label, expires) {
@@ -65,7 +65,7 @@ function codeBox(code, label, expires) {
   const mid = Math.ceil(text.length / 2);
   const size = text.length > 6 ? 38 : 40;
   const number = `<span aria-label="${escapeHtml(`${label} ${text.split('').join(' ')}`)}" style="font:700 ${size}px/1 ${MONO};letter-spacing:.12em;color:${L.ink}"><span class="m-ink" style="padding-right:.5em;color:${L.ink}">${escapeHtml(text.slice(0, mid))}</span><span class="m-ink" style="color:${L.ink}">${escapeHtml(text.slice(mid))}</span></span>`;
-  return td('padding:22px 36px 0', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-code" bgcolor="${L.codeBg}" style="width:100%;background-color:${L.codeBg};border:1px solid ${L.codeLine};border-radius:12px">
+  return td('padding:22px 6.9% 0', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-code" bgcolor="${L.codeBg}" style="width:100%;background-color:${L.codeBg};border:1px solid ${L.codeLine};border-radius:12px">
 <tr><td align="center" style="padding:26px 0 8px;text-align:center">${number}</td></tr>
 <tr><td class="m-muted" align="center" style="padding:6px 0 22px;text-align:center;font-size:13px;color:${L.muted}">${escapeHtml(expires)}</td></tr></table>`);
 }
@@ -86,12 +86,12 @@ function resetDoneMail({ lang, t, email, when, supportEmail }) {
   const subject = encodeURIComponent(t('htmlDoneCtaSubject'));
   const check = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="m-ok" bgcolor="${L.okBg}" width="40" height="40" align="center" style="width:40px;height:40px;border-radius:20px;background-color:${L.okBg};text-align:center;vertical-align:middle;font-size:22px;line-height:40px;font-weight:700;color:${L.okInk}">&#10003;</td></tr></table>`;
   const rows = [
-    td('padding:24px 36px 0', check),
-    td(`padding:14px 36px 0;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.3;color:${L.ink}`, escapeHtml(t('htmlDoneTitle')), 'class="m-ink"'),
+    td('padding:24px 6.9% 0', check),
+    td(`padding:14px 6.9% 0;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.3;color:${L.ink}`, escapeHtml(t('htmlDoneTitle')), 'class="m-ink"'),
     lead(t('htmlDoneLead')),
-    td('padding:20px 36px 0', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-warn" bgcolor="${L.warnBg}" style="width:100%;background-color:${L.warnBg};border-radius:12px"><tr><td class="m-warn-ink" style="padding:16px 18px;font-size:14px;line-height:1.6;color:${L.warnInk}">${escapeHtml(t('htmlDoneNotMe'))}</td></tr></table>`),
-    td('padding:18px 36px 0;font-size:13.5px', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid ${L.line}">${cell(t('htmlDoneWhen'), when)}${cell(t('htmlDoneAccount'), email)}</table>`),
-    supportEmail ? td('padding:18px 36px 0', `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${L.cta}" style="background-color:${L.cta};border-radius:10px"><a href="mailto:${escapeHtml(supportEmail)}?subject=${subject}" style="display:inline-block;padding:11px 18px;font-size:14px;font-weight:650;color:#FFFFFF;text-decoration:none">${escapeHtml(t('htmlDoneCta'))}</a></td></tr></table>`) : '',
+    td('padding:20px 6.9% 0', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-warn" bgcolor="${L.warnBg}" style="width:100%;background-color:${L.warnBg};border-radius:12px"><tr><td class="m-warn-ink" style="padding:16px 18px;font-size:14px;line-height:1.6;color:${L.warnInk}">${escapeHtml(t('htmlDoneNotMe'))}</td></tr></table>`),
+    td('padding:18px 6.9% 0;font-size:13.5px', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid ${L.line}">${cell(t('htmlDoneWhen'), when)}${cell(t('htmlDoneAccount'), email)}</table>`),
+    supportEmail ? td('padding:18px 6.9% 0', `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${L.cta}" style="background-color:${L.cta};border-radius:10px"><a href="mailto:${escapeHtml(supportEmail)}?subject=${subject}" style="display:inline-block;padding:11px 18px;font-size:14px;font-weight:650;color:#FFFFFF;text-decoration:none">${escapeHtml(t('htmlDoneCta'))}</a></td></tr></table>`) : '',
   ].join('\n');
   return frame({ lang, supportEmail, title: t('htmlDoneTitle'), preheader: t('htmlDonePre'), rows, why: '' });
 }

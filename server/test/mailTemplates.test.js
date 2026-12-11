@@ -18,7 +18,7 @@ test('가입 인증번호 메일: 번호 묶음이 붙은 숫자로 복사되고
   assert.ok(ko.includes(`src="${MAIL_LOGO_URL}"`) && ko.includes('alt="OhAbout"'));
   assert.ok(ko.includes('OhAbout</b> · <a') && ko.includes('www.ohabout.com'));
   assert.ok(/display:none;[^"]*">OhAbout 가입 인증번호는 581820예요/.test(ko), '숨긴 preheader');
-  assert.ok(ko.includes('width="600"') && ko.includes('color-scheme') && ko.includes('prefers-color-scheme:dark'));
+  assert.ok(ko.includes('width:100%;max-width:600px') && ko.includes('width:100%;max-width:520px') && ko.includes('color-scheme') && ko.includes('prefers-color-scheme:dark'));
   const en = render('signup', 'en', { code: '274603', email: 'new@example.com' });
   assert.match(en, /<html lang="en"/);
   for (const phrase of ['Sign-up verification code', escapeHtml("Enter this code on the app's sign-up screen."), 'It expires in 10 minutes.', "If you didn&#39;t request this, ignore this email.", 'OhAbout will never ask for this code by phone or message.']) assert.ok(en.includes(phrase), phrase);
