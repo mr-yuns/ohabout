@@ -435,7 +435,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
       } else if (trustedDeviceRecovery && !accountOnly) {
         await device.request({ email: sentTo, code, newPassword: next });
       } else await room.finishPasswordRecovery({ email: sentTo, code, newPassword: next });
-    } catch (error) { if (error?.code === 'bad_code') { setStep(2); setCode(''); } setProblem(errorText(error)); }
+    } catch (error) { if (error?.code === 'bad_recovery_code') { setStep(2); setCode(''); if (device.pending) device.clear(); } setProblem(errorText(error)); }
     finally { setBusy(false); }
   };
   const restart = () => { setStep(1); setSentTo(''); setCode(''); setNext(''); setAgain(''); setProblem(''); };
