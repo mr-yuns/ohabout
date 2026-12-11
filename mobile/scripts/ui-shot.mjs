@@ -7,6 +7,7 @@
 //   --lang ko|en: 앱 언어("나" 탭의 언어 고르기와 같은 값). 첫 그리기부터 그 언어(기기에 남기는 마지막 언어 ohabout.locale.last)이고, 로그인 뒤에는 계정 설정(language)도 같은 값. 단추 글자는 { "click": { "ko": "…", "en": "…" } } · { "click": { "key": "사전.키" } } 로 쓰고, 한국어 문자열은 en 에서 같은 키의 영어 글로 자동 변환(app/scripts/shotLang.mjs).
 //   --audit: 장면마다 찍은 뒤 화면을 검사해 <out>/audit.json 에 씀(영어인데 남은 한글·잘린 글·화면 밖 요소). 장면 칸 "audit": false 면 건너뜀. 장면 칸 "auth": true 인 장면만 --auth 1 일 때, 아닌 것만 평소에 찍어요(통합 장면 파일용).
 //   --auth 1: 로그인하지 않은 채(견본 자료 없이) 로그인 전 화면만 찍습니다. 장면마다 화면을 새로 불러오고, 단계에 { "stop": true }(임시 서버 끄기)와 { "splash": true }(시작 화면 유지)를 쓸 수 있어요.
+// 공개 사이트용 ko/en 영상과 포스터: mobile/ 에서 node scripts/ui-shot.mjs --world site --lang en --scenes scripts/shots/site-preview.json --out ../server/src/ohabout-site/media (ko 도 따로 실행). ffmpeg, cwebp 필요.
 // 동작: 빈 포트 하나를 골라 `vite build --mode debug`(VITE_ROOM_URL=https://localhost:<포트>)로 임시 묶음을 만들고, 임시 서버와 https 중계(묶음도 같은 출처로 냄)를 켭니다.
 //   Chrome 은 그 인증서 하나(공개 키 해시)만 믿게 해서 띄워요. 서버 주소를 바꾸는 길은 이 디버그 묶음에서만 열립니다(src/bridge/debugServer.js).
 // 장면 파일(JSON 배열): { "name": "home", "size": [390, 844], "theme": "light" | "dark", "steps": [ ... ] }
@@ -69,6 +70,8 @@ if (!picked.length) { console.error('찍을 장면이 없어요.'); process.exit
 mkdirSync(resolve(opt.out), { recursive: true });
 
 // 견본 자료 중 내 메모와 화면 시계: 화면(디버그 묶음의 window.ohaboutShotSeed)으로 넣어서 앱이 직접 잠가 보냅니다. 나머지(사람·채널·메시지)는 app/scripts/shotWorld.mjs 가 서버에 넣어요(Mac 촬영과 같은 자료).
+const site = opt.world === 'site' ? await import('./site-preview.mjs') : null;
+const fixture = site?.fixtureFor(opt.lang);
 const SEED = `(async () => {
   const seed = window.ohaboutShotSeed;
   const out = {};
@@ -77,7 +80,7 @@ const SEED = `(async () => {
     const shift = ${NOW} - Date.now();
     const RealDate = Date;
     window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } };
-    for (const m of ${JSON.stringify(MEMOS)}) { try { await seed.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
+    for (const m of ${JSON.stringify(fixture?.memos || MEMOS)}) { try { await seed.memoAdd(m.text, m.pinned === true); } catch (e) { out.memoError = String(e.message || e); } }
     return out;
   } catch (e) { out.error = String(e.message || e); return out; }
 })()`;
@@ -383,7 +386,7 @@ try {
   const orgHome = async () => {
     const gate = '[data-org-home-gate]';
     if (!(await read(`!!document.querySelector(${css(gate)})`))) return;
-    if (await read(`!!document.querySelector(${css(gate + ' input[name="org-home-gate"]')})`)) await read(`(() => { const radios = [...document.querySelectorAll(${css(gate + ' input[name="org-home-gate"]')})]; const team = radios.find((r) => (r.closest('label')?.innerText || '').includes('가나다')); if (team) team.click(); })()`);
+    if (await read(`!!document.querySelector(${css(gate + ' input[name="org-home-gate"]')})`)) await read(`(() => { const radios = [...document.querySelectorAll(${css(gate + ' input[name="org-home-gate"]')})]; const team = radios.find((r) => (r.closest('label')?.innerText || '').includes(${css(fixture?.spaceName || '가나다')})); if (team) team.click(); })()`);
     await tap(`document.querySelector(${css(gate + ' button[type=submit]')})`, '회사 기본 워크스페이스 저장');
     await until(async () => (await read(`!document.querySelector(${css(gate)})`)) === true, '회사 기본 워크스페이스 안내 화면 닫힘');
   };
@@ -440,9 +443,9 @@ const steps = async (list) => {
   // 로그인 전 촬영(--auth 1)은 견본 자료가 필요 없어요: 서버 옵션(signupCode 등)과 맞지 않아 가입이 막히는 일을 피합니다.
   let world = null;
   if (!opt.auth) {
-    world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true });
-    if (opt.world !== 'empty') console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: room.db })));
-    fixSvcRuns(room.db);
+    world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true, fixture });
+    if (opt.world !== 'empty' && !site) console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: room.db })));
+    fixSvcRuns(room.db, fixture?.SVC_BOTS);
     // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
     room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
     // 안전 실행 상태 표(설정 › 봇): Mac 이 계정 설정 botIsolation 에 올린 값(플랫폼 아이콘·긴 이름 줄 확인용)
@@ -466,12 +469,13 @@ const steps = async (list) => {
   // 견본의 첫 계정은 대표 회사 관리자라, 회사 기본 워크스페이스를 정하기 전에는 앱 위에 닫을 수 없는 안내 화면(data-org-home-gate)이 탭 막대를 덮어요. 견본 팀 공간을 기본으로 정해 둡니다(orgHome).
   if (world) await orgHome();
   const seeded = await read(SEED);
-  if (opt.env === 'FAKE_MAC=1') console.log('가짜 Mac:', await read(FAKE_MAC));
+  if (site) await read(site.macFixture(fixture));
+  else if (opt.env === 'FAKE_MAC=1') console.log('가짜 Mac:', await read(FAKE_MAC));
   console.log('화면 자료:', JSON.stringify(seeded));
   if (seeded?.error) throw new Error('견본 자료를 넣지 못했어요: ' + seeded.error);
   fixMemoTimes(room.db);
   // 대표 회사 관리자의 기본 워크스페이스 정하기 화면(OrgHomeGate)과 처음 설정 화면이 앱을 덮으면 먼저 닫아요.
-  await steps([{ clickIf: '정하기', scope: '.m-setup button' }, { wait: 1500 }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { clickIf: '나중에', scope: '.m-setup button' }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
+  await steps([{ clickIf: '정하기', scope: '.m-setup button' }, { wait: 1500 }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { clickIf: '나중에', scope: '.m-setup button' }, { clickIf: '건너뛰기', scope: '.m-setup button' }, { click: '홈', scope: '.tabbar button', includes: true }, { click: '워크스페이스 바꾸기', includes: true }, { click: fixture?.spaceName || '가나다 팀', includes: true }, { wait: 800 }]); // 견본 워크스페이스로 옮김
   await delay(3000); // 목록이 새 방을 받을 시간(이 기기 보관소는 메모리라 다시 열면 로그인이 풀려서 다시 열지 않아요)
   }
 
@@ -485,8 +489,13 @@ const steps = async (list) => {
     await emulate(scene.size || [390, 844], scene.theme);
     await delay(SETTLE);
     if (opt.auth) { await call('Page.navigate', { url: origin + '/' }); await has('main'); await read("document.documentElement.style.setProperty('--safe-area-inset-top', '" + SAFE.top + "'); document.documentElement.style.setProperty('--safe-area-inset-bottom', '" + SAFE.bottom + "')"); await delay(SETTLE); }
-    try { if (!opt.auth) await steps(RESET_STEPS); await steps(scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; if (!opt.auth) await steps(RESET_STEPS).catch(() => {}); continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
+    try {
+      if (!opt.auth) await steps(RESET_STEPS);
+      await steps(scene.steps || []);
+      if (site) await site.capture({ call, read, steps, scene, out: resolve(opt.out), lang: opt.lang });
+    } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; if (!opt.auth) await steps(RESET_STEPS).catch(() => {}); continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     await delay(SETTLE);
+    if (site) continue;
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(file, Buffer.from(shot.data, 'base64'));

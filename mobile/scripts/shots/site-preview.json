@@ -1,0 +1,214 @@
+[
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "light",
+    "name": "phone-home",
+    "steps": [
+      {
+        "home": true
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "light",
+    "name": "phone-chats",
+    "steps": [
+      {
+        "home": true
+      },
+      {
+        "clickCss": ".tabbar .tab",
+        "nth": 1
+      },
+      {
+        "wait": 450
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "light",
+    "name": "home",
+    "steps": [
+      {
+        "home": true
+      }
+    ],
+    "record": [
+      {
+        "clickCss": ".home-stat-c",
+        "nth": 1
+      },
+      {
+        "has": ".rows .room-row"
+      },
+      {
+        "wait": 1200
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "light",
+    "name": "service-setup",
+    "steps": [
+      {
+        "home": true
+      },
+      {
+        "clickCss": ".tabbar .tab",
+        "nth": 3
+      },
+      {
+        "click": "서비스 봇",
+        "scope": "button",
+        "includes": true
+      },
+      {
+        "clickCss": ".svc-all"
+      },
+      {
+        "has": ".svc-rows.list .svc-row"
+      }
+    ],
+    "record": [
+      {
+        "eval": "document.querySelector('.svc-rows.list button.svc-row').click()"
+      },
+      {
+        "has": ".svc-detail button.svc-ask-open"
+      },
+      {
+        "wait": 650
+      },
+      {
+        "eval": "document.querySelector('.svc-detail button.svc-ask-open').click()"
+      },
+      {
+        "has": ".ap-body"
+      },
+      {
+        "wait": 650
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "dark",
+    "name": "phone-home",
+    "steps": [
+      {
+        "home": true
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "dark",
+    "name": "phone-chats",
+    "steps": [
+      {
+        "home": true
+      },
+      {
+        "clickCss": ".tabbar .tab",
+        "nth": 1
+      },
+      {
+        "wait": 450
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "dark",
+    "name": "home",
+    "steps": [
+      {
+        "home": true
+      }
+    ],
+    "record": [
+      {
+        "clickCss": ".home-stat-c",
+        "nth": 1
+      },
+      {
+        "has": ".rows .room-row"
+      },
+      {
+        "wait": 1200
+      }
+    ]
+  },
+  {
+    "size": [
+      390,
+      780
+    ],
+    "theme": "dark",
+    "name": "service-setup",
+    "steps": [
+      {
+        "home": true
+      },
+      {
+        "clickCss": ".tabbar .tab",
+        "nth": 3
+      },
+      {
+        "click": "서비스 봇",
+        "scope": "button",
+        "includes": true
+      },
+      {
+        "clickCss": ".svc-all"
+      },
+      {
+        "has": ".svc-rows.list .svc-row"
+      }
+    ],
+    "record": [
+      {
+        "eval": "document.querySelector('.svc-rows.list button.svc-row').click()"
+      },
+      {
+        "has": ".svc-detail button.svc-ask-open"
+      },
+      {
+        "wait": 650
+      },
+      {
+        "eval": "document.querySelector('.svc-detail button.svc-ask-open').click()"
+      },
+      {
+        "has": ".ap-body"
+      },
+      {
+        "wait": 650
+      }
+    ]
+  }
+]
