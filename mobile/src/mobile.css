@@ -986,7 +986,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 /* ---------- 아래 탭(대화 · 사람 · 작업 · 활동)과 탭 화면. 모든 줄은 폭에 맞추고 가로로 밀리지 않습니다. */
 .tabs { background: transparent; }
 .tab-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tabs .tab-screen .scroll { padding-bottom: calc(96px + var(--bottom)); } /* 떠 있는 탭 막대 아래까지 스크롤 */
+.tabs .tab-screen .scroll { padding-bottom: calc(96px + var(--bottom)); scroll-padding-bottom: calc(96px + var(--bottom)); } /* 떠 있는 탭 막대 아래까지 스크롤 */
 .layer:has(> .tabbar) > .screen > .scroll { padding-bottom: calc(96px + var(--bottom)); } /* 설정 안쪽 화면도 마지막 줄이 막대에 가리지 않게 */
 .tab-pane { min-height: 0; flex: 1; display: flex; flex-direction: column; }
 .tab-pane-hidden { display: none; }
@@ -1418,7 +1418,7 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 .ai-image.wait { background: var(--line); opacity: .5; }
 .ai-image.missing { width: auto; height: auto; padding: .2rem .5rem; font-size: var(--fs-xs); color: var(--sub); }
 /* 설정 안쪽 화면(routes.jsx)에도 떠 있는 탭 막대가 있어, 목록이 그 아래까지 스크롤돼요 */
-.layer:has(> .tabbar) .scroll { padding-bottom: calc(96px + var(--bottom)); }
+.layer:has(> .tabbar) .scroll { padding-bottom: calc(96px + var(--bottom)); scroll-padding-bottom: calc(96px + var(--bottom)); }
 /* 알림 줄의 단추(북마크한 뒤 [보기]) */
 .toast-action { margin-left: .25rem; padding: 0 .25rem; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; min-height: 32px; }
 
