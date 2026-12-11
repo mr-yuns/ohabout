@@ -60,7 +60,7 @@ final class NotificationService: UNNotificationServiceExtension, URLSessionTaskD
     }
     private func anonymousContent(_ original: UNNotificationContent, _ strings: PreviewText) -> UNNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = "ohabout"
+        content.title = "Oh! About"
         content.body = strings.string("notify.fallback")
         content.userInfo = original.userInfo
         return content

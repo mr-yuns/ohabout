@@ -144,7 +144,7 @@ test('Android: 자바 소스가 쓰는 R.string·R.plurals 이름이 언어 파�
   for (const file of readdirSync(resolve(root, JAVA)).filter((f) => f.endsWith('.java'))) {
     for (const m of read(`${JAVA}/${file}`).matchAll(/R\.(string|plurals)\.(\w+)/g)) used[m[1]].add(m[2]);
   }
-  const alsoPlain = new Set(['app_name']);
+  const alsoPlain = new Set([...read(`${RES}/values/strings.xml`).matchAll(/<string name="(\w+)" translatable="false">/g)].map((m) => m[1]));
   for (const name of used.string) assert.ok(name in en.strings || alsoPlain.has(name), name);
   for (const name of used.plurals) assert.ok(name in en.plurals, name);
   for (const name of ['notification_channel_name', 'notification_fallback', 'preview_photos']) assert.ok(name in en.strings || name in en.plurals, name);

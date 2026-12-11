@@ -1,5 +1,6 @@
 // 폰 앱의 최상위 화면(데스크톱 App.jsx 와 따로): 로그인 → 아래 탭(홈 · 채널 · DM · 에이전트 · 설정, Tabs.jsx) → 방 → 스레드로 한 화면씩 쌓입니다.
 // 화면 이름과 화면은 routes.jsx 에서 정합니다.
+import { BRAND_NAME } from '@core/brand.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Auth, { MBrand, MSpin } from './Auth.jsx';
 import { visibleSearchCancel } from './backTargets.js';
@@ -418,7 +419,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   const bootSlow = useShownWhile(phase === 'boot', { delay: 1000 });
 
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
-  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><Aurora drift={false} /><span className="disc glass-panel"><MBrand /></span><span className="wm">OhAbout</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
+  if (phase === 'boot') return <main className="m-splash" aria-busy="true"><Aurora drift={false} /><span className="disc glass-panel"><MBrand /></span><span className="wm">{BRAND_NAME}</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
   if (phase === 'offline') {
     return (
       <main className="m-center" role="alert">

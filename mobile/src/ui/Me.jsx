@@ -1,7 +1,7 @@
 // 설정 탭(나): 계정(이름·직함), 비밀번호 바꾸기, 폰 알림, 내 기기 목록과 끝내기, 회사 정보와 가입 승인(회사 관리자),
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
+import { BRAND_NAME, PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
 import { Avatar, AvatarColors, Busy, Choice, Empty, Field, Header, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
@@ -1062,7 +1062,7 @@ export function AboutPage({ onBack }) {
     <Page title={t('settings.nav.about')} onBack={onBack}>
       <div className="about-hero">
         <MBrand sm />
-        <p className="about-name">OhAbout</p>
+        <p className="about-name">{BRAND_NAME}</p>
         <p className="about-ver">{t('mobile.me.aboutVersion', { version: pkg.version })}</p>
       </div>
       <Section title={t('mobile.me.aboutGuard')} footer={t('mobile.me.aboutGuardFooter')}>

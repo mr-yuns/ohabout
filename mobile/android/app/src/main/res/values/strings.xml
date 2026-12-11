@@ -6,6 +6,7 @@
     <string name="custom_url_scheme" translatable="false">com.ohabout.mobile</string>
 
     <!-- Notification text built on the phone. res/values-ko/strings.xml must have the same names. -->
+    <string name="notification_brand_name" translatable="false">Oh! About</string>
     <string name="notification_channel_name">Messages</string>
     <string name="notification_fallback">You have a new message</string>
     <string name="preview_activity_poll">[Poll suggestion]</string>

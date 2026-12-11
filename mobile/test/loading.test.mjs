@@ -184,7 +184,7 @@ test('앱 정보: 고객 지원·개인정보처리방침·이용약관은 누�
   await withServer(async (server) => {
     const { AboutPage } = await server.ssrLoadModule('/src/ui/Me.jsx');
     const html = renderToStaticMarkup(React.createElement(AboutPage, { onBack: noop }));
-    assert.match(html, /class="about-name">OhAbout<\/p>/);
+    assert.match(html, /class="about-name">Oh! About<\/p>/);
     for (const label of ['고객 지원', '개인정보처리방침', '이용약관']) assert.match(html, new RegExp(`<button type="button" class="nav-row">[^]*?<span class="nav-title">${label}</span>`), label);
     assert.doesNotMatch(html, /service-links|about-links/);
   });
