@@ -260,7 +260,7 @@
 .room-screen .composer-attach::after, .room-screen .composer-field .composer-send::after { content: none; }
 .room-screen .composer-field { min-height: var(--composer-control); padding: 0; border-radius: calc(var(--composer-control) / 2); background: var(--glass-strong); box-shadow: var(--hi), inset 0 0 0 1px var(--rim), var(--shadow-glass); }
 .room-screen .composer-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.room-screen .composer textarea { flex: 1; min-width: 0; min-height: var(--composer-control); font-size: max(16px, var(--fs-base)); line-height: 1.4; padding: calc((var(--composer-control) - 1.4em) / 2) 2px calc((var(--composer-control) - 1.4em) / 2) 14px; }
+.room-screen .composer textarea { flex: 1; min-width: 0; min-height: var(--composer-control); line-height: 1.4; padding: calc((var(--composer-control) - 1.4em) / 2) 2px calc((var(--composer-control) - 1.4em) / 2) 14px; }
 .room-screen .composer-field .composer-send { flex: 0 0 var(--composer-control); width: var(--composer-control); height: var(--composer-control); margin: 0; padding: 7px; background-clip: content-box; }
 /* 멘션은 @ 와 이름이 줄에서 갈라지지 않게 */
 .room-screen .msg-body .mention { white-space: nowrap; }
