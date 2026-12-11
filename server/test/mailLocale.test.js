@@ -40,6 +40,7 @@ test('가입 인증번호 메일: 머리가 없으면 예전 한국어 그대로
   await tick();
   const mail = (to) => box.find((m) => m.to === to);
   const ko = mail('ko@example.com');
+  assert.doesNotMatch(ko.html, /mailto:/);
   const code = /(\d{6})$/.exec(ko.subject)[1];
   assert.equal(ko.subject, `OhAbout 가입 인증번호 ${code}`);
   assert.equal(ko.text, `OhAbout 가입 인증번호는 ${code}예요.\n앱의 가입 화면에 이 번호를 넣어 주세요. 10분 동안 사용할 수 있어요.\n\n본인이 요청하지 않았다면 이 이메일은 무시해 주세요.`);
@@ -51,7 +52,7 @@ test('가입 인증번호 메일: 머리가 없으면 예전 한국어 그대로
 });
 
 test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 요청의 언어를 따르고, 머리가 없으면 예전 한국어 그대로', async (t) => {
-  const { raw, call, sent, advance } = await setup(t, { signupCode: false });
+  const { raw, call, sent, advance } = await setup(t, { signupCode: false, supportEmail: 'desk@example.test' });
   const email = 'owner@example.com';
   const made = await call('POST', '/api/signup', { email, password: oldPassword, name: 'owner' });
   assert.equal(made.status, 200);
@@ -59,6 +60,7 @@ test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 
   assert.equal((await raw('POST', '/api/password/recovery/start', { email })).status, 200);
   await tick();
   const koMail = sent.at(-1);
+  assert.match(koMail.html, /href="mailto:desk@example\.test"/);
   const koCode = /(\d{8})$/.exec(koMail.subject)[1];
   assert.equal(koMail.subject, `OhAbout 비밀번호 재설정 인증번호 ${koCode}`);
   assert.equal(koMail.text, `비밀번호 재설정 인증번호는 ${koCode}예요. OhAbout의 비밀번호 재설정 화면에 입력해 주세요.\n10분 동안 사용할 수 있어요. 본인이 요청하지 않았다면 이 이메일을 무시해 주세요.`);
@@ -76,6 +78,7 @@ test('비밀번호 재설정 메일: 인증번호와 재설정 완료 메일이 
   assert.equal(done.status, 200, JSON.stringify(done.error));
   await tick();
   const resetMail = sent.at(-1);
+  assert.match(resetMail.html, /href="mailto:desk@example\.test\?subject=/);
   assert.equal(resetMail.subject, 'Your OhAbout password was reset');
   assert.equal(resetMail.text, "A new password was set in OhAbout, and your previous devices were signed out. If you didn't request this, let your server admin know.");
   // 재설정 완료(머리 없음): 예전 한국어 그대로

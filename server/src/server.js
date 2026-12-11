@@ -2334,7 +2334,7 @@ export function createRoomServer({
   }
   // 메일의 제목·본문은 사전(mail.*)에서 메일을 일으킨 요청의 언어로 만들어요.
   const mailText = (locale, key, params) => errorText(locale, `mail.${key}`, params);
-  const mailHtml = (locale, kind, values) => renderMailHtml(kind, { locale, t: (key, params) => mailText(locale, key, params), ...values });
+  const mailHtml = (locale, kind, values) => renderMailHtml(kind, { locale, supportEmail: contactEmail, t: (key, params) => mailText(locale, key, params), ...values });
   function sendRecoveryMail(mail) {
     Promise.resolve().then(() => mailer.send(mail)).catch(() => logLine('warn', 'password_recovery_mail_failed'));
   }

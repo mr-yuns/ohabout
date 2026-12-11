@@ -5,7 +5,6 @@
 import { OHABOUT_SITE_ORIGIN } from './ohabout-site/site-origin.mjs';
 
 export const MAIL_LOGO_URL = `${OHABOUT_SITE_ORIGIN}/ohabout-assets/mail-logo.png`;
-export const MAIL_SUPPORT_EMAIL = 'support@ohabout.com';
 export const MAIL_SITE_HOST = 'www.ohabout.com';
 
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -26,8 +25,10 @@ const dark = `<style>:root{color-scheme:light dark;supported-color-schemes:light
 const td = (style, inner, attrs = '') => `<tr><td ${attrs} style="${style}">${inner}</td></tr>`;
 
 // 메일 한 통의 바깥 틀: 숨긴 preheader, 단색 대체가 있는 그라데이션 머리띠(로고 + OhAbout), 안쪽 줄들, 바닥글.
-function frame({ lang, title, preheader, rows, why }) {
-  const footer = `${why ? `${escapeHtml(why)}<br>` : ''}<b class="m-sub" style="color:${L.sub};font-weight:650">OhAbout</b> · <a class="m-link" href="mailto:${MAIL_SUPPORT_EMAIL}" style="color:${L.link};text-decoration:none">${MAIL_SUPPORT_EMAIL}</a> · <a class="m-link" href="https://${MAIL_SITE_HOST}" style="color:${L.link};text-decoration:none">${MAIL_SITE_HOST}</a>`;
+function frame({ lang, title, preheader, rows, why, supportEmail }) {
+  const address = escapeHtml(supportEmail);
+  const contact = address ? ` · <a class="m-link" href="mailto:${address}" style="color:${L.link};text-decoration:none">${address}</a>` : '';
+  const footer = `${why ? `${escapeHtml(why)}<br>` : ''}<b class="m-sub" style="color:${L.sub};font-weight:650">OhAbout</b>${contact} · <a class="m-link" href="https://${MAIL_SITE_HOST}" style="color:${L.link};text-decoration:none">${MAIL_SITE_HOST}</a>`;
   return `<!doctype html>
 <html lang="${escapeHtml(lang)}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -70,17 +71,17 @@ function codeBox(code, label, expires) {
 }
 
 // 번호를 보내는 두 메일(가입·재설정 인증번호)의 공통 모양
-function codeMail({ lang, t, code, email, kind }) {
+function codeMail({ lang, t, code, email, kind, supportEmail }) {
   const rows = [
     heading(t(`html${kind}Title`)), lead(t(`html${kind}Lead`)),
     codeBox(code, t('htmlCodeLabel'), t('htmlExpires')),
     para(t('htmlIgnore'), 22), para(t('htmlPhish'), 10),
   ].join('\n');
-  return frame({ lang, title: t(`html${kind}Title`), preheader: t(`html${kind}Pre`, { code }), rows, why: email ? t(`html${kind}Why`, { email }) : '' });
+  return frame({ lang, supportEmail, title: t(`html${kind}Title`), preheader: t(`html${kind}Pre`, { code }), rows, why: email ? t(`html${kind}Why`, { email }) : '' });
 }
 
 // 재설정 완료: 체크 표시, 안내, 요청하지 않았을 때의 주의 상자, 언제·계정 표, 고객 지원 단추
-function resetDoneMail({ lang, t, email, when }) {
+function resetDoneMail({ lang, t, email, when, supportEmail }) {
   const cell = (label, value) => `<tr><td class="m-muted m-line" style="padding:11px 0;color:${L.muted};width:110px;border-bottom:1px solid ${L.line}">${escapeHtml(label)}</td><td class="m-ink m-line" style="padding:11px 0;font-weight:600;color:${L.ink};border-bottom:1px solid ${L.line}">${escapeHtml(value)}</td></tr>`;
   const subject = encodeURIComponent(t('htmlDoneCtaSubject'));
   const check = `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="m-ok" bgcolor="${L.okBg}" width="40" height="40" align="center" style="width:40px;height:40px;border-radius:20px;background-color:${L.okBg};text-align:center;vertical-align:middle;font-size:22px;line-height:40px;font-weight:700;color:${L.okInk}">&#10003;</td></tr></table>`;
@@ -90,9 +91,9 @@ function resetDoneMail({ lang, t, email, when }) {
     lead(t('htmlDoneLead')),
     td('padding:20px 36px 0', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-warn" bgcolor="${L.warnBg}" style="width:100%;background-color:${L.warnBg};border-radius:12px"><tr><td class="m-warn-ink" style="padding:16px 18px;font-size:14px;line-height:1.6;color:${L.warnInk}">${escapeHtml(t('htmlDoneNotMe'))}</td></tr></table>`),
     td('padding:18px 36px 0;font-size:13.5px', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid ${L.line}">${cell(t('htmlDoneWhen'), when)}${cell(t('htmlDoneAccount'), email)}</table>`),
-    td('padding:18px 36px 0', `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${L.cta}" style="background-color:${L.cta};border-radius:10px"><a href="mailto:${MAIL_SUPPORT_EMAIL}?subject=${subject}" style="display:inline-block;padding:11px 18px;font-size:14px;font-weight:650;color:#FFFFFF;text-decoration:none">${escapeHtml(t('htmlDoneCta'))}</a></td></tr></table>`),
+    supportEmail ? td('padding:18px 36px 0', `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${L.cta}" style="background-color:${L.cta};border-radius:10px"><a href="mailto:${escapeHtml(supportEmail)}?subject=${subject}" style="display:inline-block;padding:11px 18px;font-size:14px;font-weight:650;color:#FFFFFF;text-decoration:none">${escapeHtml(t('htmlDoneCta'))}</a></td></tr></table>`) : '',
   ].join('\n');
-  return frame({ lang, title: t('htmlDoneTitle'), preheader: t('htmlDonePre'), rows, why: '' });
+  return frame({ lang, supportEmail, title: t('htmlDoneTitle'), preheader: t('htmlDonePre'), rows, why: '' });
 }
 
 // 재설정 완료 메일의 '언제'(한국 시각 KST). ICU 마다 글이 달라지지 않게 요일·달·오전오후 이름은 사전(mail.html*)에서 가져와요.
@@ -106,10 +107,10 @@ export function mailWhen(t, at = Date.now()) {
 }
 
 // kind: 'signup' | 'recovery' | 'resetDone'. t(key, params) 는 사전 문구 함수(요청의 언어), locale 은 메일의 lang 속성에 써요.
-export function renderMailHtml(kind, { locale = 'ko', t, code = '', email = '', now = Date.now() } = {}) {
+export function renderMailHtml(kind, { locale = 'ko', t, code = '', email = '', supportEmail = '', now = Date.now() } = {}) {
   const lang = locale === 'ko' ? 'ko' : 'en';
-  if (kind === 'signup') return codeMail({ lang, t, code, email, kind: 'Signup' });
-  if (kind === 'recovery') return codeMail({ lang, t, code, email, kind: 'Recovery' });
-  if (kind === 'resetDone') return resetDoneMail({ lang, t, email, when: mailWhen(t, now) });
+  if (kind === 'signup') return codeMail({ lang, t, code, email, supportEmail, kind: 'Signup' });
+  if (kind === 'recovery') return codeMail({ lang, t, code, email, supportEmail, kind: 'Recovery' });
+  if (kind === 'resetDone') return resetDoneMail({ lang, t, email, supportEmail, when: mailWhen(t, now) });
   throw new Error(`unknown mail kind: ${kind}`);
 }

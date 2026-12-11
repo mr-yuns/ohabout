@@ -16,7 +16,7 @@ test('가입 인증번호 메일: 번호 묶음이 붙은 숫자로 복사되고
   assert.equal(/581820/.test(textOf(ko).replace(/\s+/g, '')), true, '글자만 뽑으면 번호가 붙어 있어요');
   for (const phrase of ['가입 인증번호', '앱의 가입 화면에 이 번호를 넣어 주세요.', '10분 동안 사용할 수 있어요.', '본인이 요청하지 않았다면 이 이메일은 무시해 주세요.', 'OhAbout은 전화나 메시지로 인증번호를 묻지 않아요.', 'new@example.com 주소로 OhAbout 가입을 요청해서 보냈어요.']) assert.ok(ko.includes(phrase), phrase);
   assert.ok(ko.includes(`src="${MAIL_LOGO_URL}"`) && ko.includes('alt="OhAbout"'));
-  assert.ok(ko.includes('OhAbout</b> · <a') && ko.includes('support@ohabout.com') && ko.includes('www.ohabout.com'));
+  assert.ok(ko.includes('OhAbout</b> · <a') && ko.includes('www.ohabout.com'));
   assert.ok(/display:none;[^"]*">OhAbout 가입 인증번호는 581820예요/.test(ko), '숨긴 preheader');
   assert.ok(ko.includes('width="600"') && ko.includes('color-scheme') && ko.includes('prefers-color-scheme:dark'));
   const en = render('signup', 'en', { code: '274603', email: 'new@example.com' });
@@ -36,13 +36,27 @@ test('재설정 인증번호 메일: 8자리는 4자리씩 묶어 띄운다', ()
 
 test('재설정 완료 메일: 표(언제·계정)와 고객 지원 단추, ko/en', () => {
   const at = Date.parse('2026-12-10T06:24:00Z');
-  const ko = render('resetDone', 'ko', { email: 'juin@sideproject.kr', now: at });
+  const ko = render('resetDone', 'ko', { email: 'juin@sideproject.kr', now: at, supportEmail: 'admin@example.test' });
   assert.ok(ko.includes('비밀번호를 재설정했어요') && ko.includes('본인이 요청하지 않았다면 OhAbout 운영자에게 알려 주세요.'));
   assert.ok(ko.includes('12월 10일 (목) 오후 3:24'));
-  assert.ok(ko.includes('juin@sideproject.kr') && ko.includes('고객 지원에 알리기') && ko.includes('href="mailto:support@ohabout.com?subject='));
-  const en = render('resetDone', 'en', { email: 'juin@sideproject.kr', now: at });
+  assert.ok(ko.includes('juin@sideproject.kr') && ko.includes('고객 지원에 알리기') && ko.includes('href="mailto:admin@example.test?subject='));
+  const en = render('resetDone', 'en', { email: 'juin@sideproject.kr', now: at, supportEmail: 'admin@example.test' });
   assert.ok(en.includes('Your password was reset') && en.includes('Contact support') && en.includes('Thu, Dec 10, 3:24 PM KST'));
   assert.doesNotMatch(en, /[가-힣]/);
+});
+
+test('all account emails use the operator contact or omit the mail link when unset', () => {
+  for (const locale of ['ko', 'en']) {
+    for (const kind of ['signup', 'recovery', 'resetDone']) {
+      const values = { email: 'person@example.test', code: '482910' };
+      const noContact = render(kind, locale, values);
+      assert.doesNotMatch(noContact, /mailto:/);
+      const withContact = render(kind, locale, { ...values, supportEmail: 'help+app@example.test' });
+      const links = [...withContact.matchAll(/href="mailto:([^"?]+)(?:\?subject=[^"]+)?"/g)];
+      assert.equal(links.length, kind === 'resetDone' ? 2 : 1);
+      for (const [, address] of links) assert.equal(address, 'help+app@example.test');
+    }
+  }
 });
 
 test('넣는 값은 HTML 이스케이프한다', () => {
