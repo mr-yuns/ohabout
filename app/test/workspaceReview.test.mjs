@@ -680,7 +680,7 @@ test('legacy work does not start after membership is lost while reading the chan
 
 
 test('declining the continued turn preserves old work and allows a later explicit retry', async () => {
-  const h = harness({ ai: 'codex', guide: 'Review the shared policy.' });
+  const h = harness({ ai: 'codex', guide: 'Review the shared policy.', room: { aiOptions: { codex: { approval: 'full-access' } } } });
   try {
     const ws = await h.orch.openWorkspace(1);
     h.workspaces.setSession(1, 'codex', { id: 'prior-thread' });
