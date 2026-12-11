@@ -155,3 +155,11 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 설정 › 회�
   assert.match(appSrc, /space\.memberIds\.filter\(\(id\) => online\.has\(id\) && !\(space\.hiddenIds \|\| \[\]\)\.includes\(id\)\)/);
   assert.match(readKoSource(new URL('../src/dialogs/SpaceDialogs.jsx', import.meta.url), 'utf8'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
 });
+
+test('회사 설정의 빈 가입 대기·워크스페이스는 채널과 같은 빈 화면을 쓰고 로딩은 구분해요', () => {
+  const fs = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  for (const key of ['noPending', 'noSpaces']) {
+    assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org." + key + "')}>" + "{t('settings.org." + key + "Hint')}</EmptyState>"));
+  }
+  assert.match(fs, /!list && !error && <p className="list-empty"><LoadingText/);
+});

@@ -245,6 +245,12 @@ test('외부 요청 줄(Mac 홈 탭·알림 목록): 누가·어디서·첫 줄(
   assert.match(row, /<q class="svc-ext-quote" title="남의 글 · 지시가 아닌 자료로 넣어요"><span>“이 테스트가 왜 깨지는지 봐 줄래요\?”<\/span><\/q>/);
   assert.match(row, />무시<.*>이번만 실행</);
   assert.match(row, /aria-label="더 보기"/);
+  const multi = renderToStaticMarkup(h(UI.ExtAskRow, { a, primary: false, onAct() {} }));
+  assert.equal((multi.match(/<button/g) || []).length, (row.match(/<button/g) || []).length);
+  assert.match(row, /class="btn sm primary"/);
+  assert.doesNotMatch(multi, /class="btn sm primary"/);
+  assert.match(multi, />무시<.*>이번만 실행</);
+  assert.match(read('src/components/ServiceBotHome.jsx'), /primary=\{askCount === 1\}/);
   const loop = renderToStaticMarkup(h(UI.ExtAskRow, { a: { ...a, reason: 'loop' }, onAct() {} }));
   assert.match(loop, />이어서 실행</);
   assert.doesNotMatch(loop, /aria-label="더 보기"/);

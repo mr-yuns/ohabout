@@ -209,7 +209,7 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
 .select.empty { flex: none; flex-direction: row; justify-content: flex-start; gap: 6px; padding: 0 10px 0 12px; text-align: left; color: var(--ink); }
 .select.sm.empty { padding: 0 8px 0 10px; }
 .select.boxed.empty { flex: initial; }
-.empty h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.4; color: var(--ink); }
+.empty h2, .empty > strong { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.4; color: var(--ink); }
 .empty p { margin: 0; max-width: 36ch; font-size: var(--fs-md); line-height: 1.5; }
 .empty .btn, .empty-actions { margin-top: 12px; }
 .empty-actions { display: flex; gap: 8px; }

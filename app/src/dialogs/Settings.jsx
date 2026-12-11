@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
-import { Avatar, BusyButton, Confirm, CountBadge, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { connectedInCheck, pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
@@ -1719,7 +1719,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
           <div className="mini-label set-title">{t('settings.org.pending')}{list?.length > 0 && <span>{list.length}</span>}</div>
           {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
           {!list && !error && <p className="list-empty"><LoadingText /></p>}
-          {list && list.length === 0 && <p className="list-empty">{t('settings.org.noPending')}<span>{t('settings.org.noPendingHint')}</span></p>}
+          {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>}
           {ask && <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />}
           {list && list.length > 0 && (
             <ul className="user-list flat set-card">
@@ -1964,7 +1964,7 @@ function OrgSpaces({ onToast }) {
       <p className="hint">{t('settings.org.spacesDesc')}</p>
       {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
       {!list && !error && <p className="list-empty"><LoadingText /></p>}
-      {list && list.length === 0 && <p className="list-empty">{t('settings.org.noSpaces')}<span>{t('settings.org.noSpacesHint')}</span></p>}
+      {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noSpaces')}>{t('settings.org.noSpacesHint')}</EmptyState>}
       {ask && (
         <Confirm
           title={t('settings.org.askDeleteSpace', { name: ask.sp.name, rooms: ask.sp.roomCount || 0 })}

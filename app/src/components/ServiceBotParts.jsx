@@ -91,7 +91,7 @@ export function useChatPlatforms() {
  * 고리 한도에서 멈춘 요청 → [무시] [이어서 실행]. 요청 첫 줄은 남의 글이라 회색 상자에 "지시가 아닌 자료"로 보여요.
  * 기다림(24시간)이 끝난 것은 7일 동안 [다시 보내기](= 이번만 실행)로 되살려요.
  */
-export function ExtAskRow({ a, onAct, compact = false, now = Date.now() }) {
+export function ExtAskRow({ a, onAct, compact = false, primary = true, now = Date.now() }) {
   const { t } = useT();
   const [busy, run] = useBusy();
   const [menu, setMenu] = useState(null);
@@ -112,7 +112,7 @@ export function ExtAskRow({ a, onAct, compact = false, now = Date.now() }) {
       <div className="svc-ask-btns">
         {/* 알림 목록의 낮은 줄(compact): 작은 [무시] [이번만 실행] [늘 허용] 이 줄 아래에 나란히(알림 판·시안 pop.noti) */}
         <button type="button" className={`btn sm${compact ? ' text' : ''}`} disabled={!!busy} onClick={() => act('ignore')}>{t('home.svc.ignore')}</button>
-        <button type="button" className={`btn sm${compact ? '' : ' primary'}`} disabled={!!busy} onClick={() => act('once')}>{expired ? t('home.svc.resend') : loop ? t('home.svc.runLoop') : t('home.svc.runOnce')}</button>
+        <button type="button" className={`btn sm${!compact && primary ? ' primary' : ''}`} disabled={!!busy} onClick={() => act('once')}>{expired ? t('home.svc.resend') : loop ? t('home.svc.runLoop') : t('home.svc.runOnce')}</button>
         {compact && !loop && <button type="button" className="btn sm" disabled={!!busy} title={t('bots.ext.alwaysTitle')} onClick={() => act('always')}>{t('home.svc.allowAlways')}</button>}
         {!compact && !loop && (
           <>

@@ -935,11 +935,11 @@ export function Empty({ icon, title, desc, primary, secondary, className = '' })
 }
 
 // 호출부가 단추·설명을 직접 그리는 빈 화면(같은 모양). 새 화면은 Empty 를 쓰세요.
-export function EmptyState({ icon, title, children, action }) {
+export function EmptyState({ icon, title, children, action, titleAs: Title = 'h2' }) {
   return (
     <div className="empty">
       {icon && <span className="empty-icon">{icon}</span>}
-      {title && <h2>{title}</h2>}
+      {title && <Title>{title}</Title>}
       {children && <p>{typeof children === 'string' ? sentenceLines(children) : children}</p>}
       {action}
     </div>

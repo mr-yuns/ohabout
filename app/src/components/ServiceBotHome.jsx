@@ -136,11 +136,11 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
                 </div>
                 <div className="svc-ask-btns">
                   <button type="button" className="btn sm" disabled={!!busy} onClick={() => reply(a, 'deny')}>{t('bots.homeTab.deny')}</button>
-                  <button type="button" className="btn sm primary" disabled={!!busy || !Number.isSafeInteger(a.approvalId)} onClick={() => reply(a, 'once')}>{t('bots.homeTab.allow')}</button>
+                  <button type="button" className={askCount === 1 ? 'btn sm primary' : 'btn sm'} disabled={!!busy || !Number.isSafeInteger(a.approvalId)} onClick={() => reply(a, 'once')}>{t('bots.homeTab.allow')}</button>
                 </div>
               </div>
             ))}
-            {extAsks.map((a) => <ExtAskRow key={a.id} a={a} onAct={extAct} now={now} />)}
+            {extAsks.map((a) => <ExtAskRow key={a.id} a={a} primary={askCount === 1} onAct={extAct} now={now} />)}
             {missed.map((i) => (
               <div key={i.id} className="svc-ask">
                 <span className="svc-ask-icon gray"><Icon.Clock size={15} /></span>

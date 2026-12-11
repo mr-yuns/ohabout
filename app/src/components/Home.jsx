@@ -148,11 +148,6 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
   const row = busy && !raw.busy ? { ...raw, busy: true, elsewhere: undefined } : raw;
   const note = row.elsewhere ? '' : sessionNote(row) || (row.locked ? t('solo.ui.lockedHere', { reason: row.locked }) : '');
   const name = sessionName(row);
-  // 이름은 목록에서 두 줄까지만 보입니다(말줄임표를 넣지 않고 줄 높이로 자름). 잘렸으면 전체 이름은 말풍선으로.
-  // 잘렸는지는 이름 칸의 폭이 바뀌면(선택 모드의 체크 상자) 다시 봅니다.
-  const nameRef = useRef(null);
-  const [clamped, setClamped] = useState(false);
-  useLayoutEffect(() => { const el = nameRef.current; if (el) setClamped(el.scrollHeight > el.clientHeight + 1); }, [name, pick]);
   const tags = rowTags(row, { compact, folder: compact ? folderName(row.cwd, home) : undefined });
   // 선택 모드: pick 은 'on'(선택함)·'off'(선택하지 않음)·'no'(선택할 수 없음, 까닭은 말풍선)
   const block = pick === 'no' ? pickBlock(row) : '';
@@ -170,7 +165,7 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
           <RenameInput initial={blankName(name) ? '' : name} onSave={(v, how) => ev.current.rename(row, v, how)} onCancel={() => ev.current.rename(row, null)} />
         </div>
       ) : (
-        // 이름은 줄여 쓰지 않고 두 줄까지 보입니다. 모든 세션 줄이 같은 격자(체크 상자·플랫폼·이름·시각 칸)를 써서 칸의 x 위치가 같습니다.
+        // 긴 이름은 두 줄까지 보이고 포인터를 올리거나 키보드 포커스를 두면 전체 이름을 읽을 수 있어요. 모든 세션 줄이 같은 격자(체크 상자·플랫폼·이름·시각 칸)를 써서 칸의 x 위치가 같습니다.
         // 꼬리표(세션마다 다른 사실과, 한 줄로 줄인 폴더의 폴더 꼬리표)는 이름 칸 아래 줄에 둡니다(lib/soloList.js 의 rowTags).
         <button type="button" data-nav="row" data-key={row.key} data-drag-source={pick || (row.channel && !row.channel.workspace) ? undefined : 'list'} data-drag-kind="agent"
           data-drag-id={row.key} data-drag-label={name} data-compact={compact || undefined} className={`solo-row${compact ? ' compact' : ''}${active && !pick ? ' on' : ''}${row.channel ? ' linked' : ''}${pick ? ` picking pick-${pick}` : ''}`}
@@ -179,7 +174,7 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
           {pick && <PickBox state={pick} />}
           {/* 플랫폼은 글자 배지 대신 아이콘 하나(설정 › 에이전트 연결과 같은 것). 이름은 말풍선으로. 칸 폭이 같아 제목이 같은 선에서 시작합니다. */}
           <span className={`solo-ai solo-ai-icon ${row.ai}`} title={providerLabel} aria-label={providerLabel}><AgentIcon icon={agentIconOf(row.ai)} label={providerLabel} size={15} /></span>
-          {clamped ? <Tip text={name} className="solo-row-name-tip">{(id) => <span ref={nameRef} className="solo-row-name" aria-describedby={id}>{name}</span>}</Tip> : <span ref={nameRef} className="solo-row-name">{name}</span>}
+          <span className="solo-row-name" title={name}>{name}</span>
           <span className="solo-row-end">
             <SessionStatus status={pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply }), terminalTabStatus(term))} />
             <span className="solo-row-when">{row.at ? shortWhen(new Date(row.at).toISOString()) : ''}</span>
