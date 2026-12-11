@@ -2,7 +2,6 @@
    바탕은 오로라(Aurora 부품 한 번), 폼은 진한 유리 카드, 입력칸은 진한 유리 + 경계 3:1(--field-line). 색은 공용 토큰만 씁니다.
    color-mix() 를 쓰지 않아 iOS 16.0·16.1 에서도 같은 색이에요(공용 토큰은 고정값). 처음 설정(setupm.css)도 이 파일의 칸·단추를 써요. */
 .m-auth, .m-splash, .m-center { --m-bg: var(--tray); --m-sep: var(--line); --m-danger-t: var(--danger); }
-:root[data-theme="dark"] .m-brand { --brand-edge: #606268; } /* 어둡게: 검은 칸 가장자리 선(앱 아이콘 icon-dark.svg 와 같은 색) */
 :root[data-theme="dark"] .m-auth, :root[data-theme="dark"] .m-splash, :root[data-theme="dark"] .m-center { --m-danger-t: var(--danger-ink); }
 .m-auth, .m-splash, .m-center { position: absolute; inset: 0; isolation: isolate; background: var(--tray-img), var(--tray); color: var(--ink); font-size: var(--fs-lg); line-height: 1.5; }
 /* 오로라는 화면 맨 뒤 한 번, 내용은 그 위 */
@@ -29,7 +28,7 @@
 
 /* 표지: 앱 아이콘과 같은 검은 칸 흰 표지(brand.jsx) */
 .m-brand { width: 76px; height: 76px; flex: none; display: block; }
-.m-brand svg { display: block; width: 100%; height: 100%; }
+.m-brand > svg { display: block; width: 100%; height: 100%; }
 .m-brand.sm { width: 52px; height: 52px; }
 .m-brand.xs { width: 34px; height: 34px; }
 .m-brandrow { display: flex; align-items: center; gap: 10px; min-height: 44px; flex: none; }

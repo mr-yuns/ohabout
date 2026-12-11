@@ -29,3 +29,16 @@ test('light/dark 타일 아이콘과 macOS 패키지 아이콘이 함께 준비�
     { from: 'build/icon-dark.png', to: 'icon-dark.png' },
   ]);
 });
+
+test('onboarding, settings and the phone use the same in-app mark as sign-in', () => {
+  const src = path => readFileSync(join(root, path), 'utf8');
+  const auth = src('src/components/authParts.jsx');
+  const onboarding = src('src/components/Onboarding.jsx');
+  const settings = src('src/dialogs/Settings.jsx');
+  assert.match(auth, /AppMark as Mark/);
+  assert.match(settings, /<AppMark size=\{36\}/);
+  assert.match(settings, /className="set-dockpv"[^>]*><AppMark /);
+  assert.doesNotMatch(onboarding, /className="ob-app">o/);
+  assert.match(onboarding, /className="ob-app"><Mark /);
+  assert.match(src('../mobile/src/ui/brand.jsx'), /<AppMark /);
+});

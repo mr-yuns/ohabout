@@ -202,3 +202,16 @@
 :where(html[data-reduced-motion]) :is(.aurora > i, .ring-btn-glow, .rise, .shake, .bell-swing, .draw-check path, .code-check, .count-badge.tick), :where(html[data-reduced-motion]) .presence-breath::after { animation: none !important; }
 :where(html[data-reduced-motion]) :is(.code-cells, .code-cell, .odo-strip, .slide-thumb.liquid, .dock-item), :where(html[data-reduced-motion]) .btn.primary::after { transition: none !important; }
 :where(html[data-reduced-motion]) .draw-check path { stroke-dashoffset: 0; }
+
+svg.au-mark { display: block; flex: none; }
+
+/* Forced colors removes box shadows, including the insets used for input borders. */
+@media (forced-colors: active) {
+  svg.au-mark { forced-color-adjust: none; }
+  svg.au-mark .au-mark-edge { stroke: CanvasText; }
+  .code-cell, .auth .au-fld .input, .auth .input.au-in, .m-auth .m-in, input.m-in,
+  .liquid-seg-item, .ring-btn { border: 1px solid ButtonText; }
+  .code-input:focus-within .code-cell.active,
+  :is(input, textarea, select, button, [tabindex]):focus-visible { outline: 2px solid Highlight !important; outline-offset: 1px; }
+  .liquid-seg-item[aria-checked="true"] { border: 2px solid Highlight; }
+}

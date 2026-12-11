@@ -175,7 +175,8 @@ test('로그인(글라스 시안): 폼은 유리 카드, 비밀번호 보기 단
   const login = src.slice(src.indexOf("if (mode === 'login')"), src.indexOf("if (mode === 'signup')"));
   assert.ok(login.indexOf('<Login ') < login.indexOf('<SavedAccounts '), '저장된 계정은 폼 아래');
   assert.match(src, /expired\[a\.key\] \? <span className="m-pill warn"[^>]*>\{t\('mobile\.auth\.relogin'\)\}/, '다시 로그인 배지');
-  assert.match(read('src/ui/brand.jsx'), /fill="#191A1C"/, '앱 아이콘과 같은 검은 칸');
+  assert.match(read('src/ui/brand.jsx'), /<AppMark size="100%" \/>/, 'Mac과 같은 표지');
+  assert.match(read('../app/src/ui/AppMark.jsx'), /fill="#191A1C"/, '앱 아이콘과 같은 검은 칸');
   assert.doesNotMatch(read('src/ui/authm.css').replace(/\/\*[\s\S]*?\*\//g, ''), /color-mix\(/, 'iOS 16.0·16.1 에서도 같은 색');
 });
 

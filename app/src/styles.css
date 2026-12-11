@@ -1,5 +1,6 @@
 /* ohabout 화면 스타일. 색은 theme/tokens.css 의 변수로만 쓰고, 어두운 화면은 <html data-theme="dark"> 가 변수만 바꿉니다. */
 :root {
+  --ai-row-pad: 12px;
   --fs-2xs: 10.5px; --fs-xs: 11px; --fs-xs2: 11.5px; --fs-sm: 12px; --fs-sm2: 12.5px; --fs-md: 13px; --fs-md2: 13.5px; --fs-lg: 14px; --fs-xl: 16px; --fs-xxl: 22px;
   --fs-reading: var(--fs-lg);
   /* 반 단계 이름은 xs2·sm2·md2 하나씩. 아래 chip·aux·body 는 다른 작업 가지가 아직 부르고 있어 같은 단계의 별칭으로만 남겨요(새 코드는 xs2·sm2·md2 를 써요). */
@@ -823,7 +824,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* ---------- 내 AI ---------- */
 /* 연결된 도구 줄: 옆 대화 칸의 머리 줄(.room-header, --head-h)과 같은 높이로 두어, 탭 줄 아래 두 칸의 아래 선이 한 줄로 이어집니다. */
 .ai-tools { padding: 0; flex: none; }
-.ai-tools-head { height: var(--head-h); padding: 0 var(--ai-row-pad, 12px); border-bottom: 1px solid var(--line-soft); }
+.ai-tools-head { height: var(--head-h); padding: 0 var(--ai-row-pad); border-bottom: 1px solid var(--line-soft); }
 .ai-tools + .ai-log-wrap { border-top: 0; margin-top: 0; }
 .ai-tools-row { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 8px; border-radius: var(--r-md); font-size: var(--fs-sm); color: var(--sub); }
 .ai-tools-row span { flex: 1; }
@@ -831,7 +832,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .ai-tools-head > .ai-tools-row { flex: 1; min-width: 0; }
 .ai-tools-row svg { color: var(--muted); flex: none; }
 .ai-tools-row:hover { background: var(--hover); }
-.ai-tools-body { padding: 8px calc(var(--ai-row-pad, 12px) + 8px) 12px; max-height: 190px; overflow-y: auto; border-bottom: 1px solid var(--line-soft); }
+.ai-tools-body { padding: 8px calc(var(--ai-row-pad) + 8px) 12px; max-height: 190px; overflow-y: auto; border-bottom: 1px solid var(--line-soft); }
 .ai-log-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); margin-top: 6px; }
 .ai-session + .ai-log-wrap { border-top: 0; margin-top: 0; } /* 도구 줄이 없으면(AI 를 실행할 수 없음 등) 대화 줄의 선 하나만: 선이 두 줄로 겹치지 않게 */
 .ai-log { container: ai-transcript / size; flex: 1; overflow-y: auto; padding: 14px var(--cmp-gutter) 12px; min-height: 0; overflow-anchor: none; }
@@ -2200,7 +2201,7 @@ button.link-chip-main:hover .link-chip-title { text-decoration: underline; }
 .set-row.stack > .seg { min-width: 0; }
 /* 내 AI 세션 이름 줄과 기록의 세션 구분 줄 */
 /* 세션 줄과 바로 아래 "연결된 도구" 줄은 오른쪽 여백(--ai-row-pad)을 같게 두어 두 줄의 ? 가 같은 세로선에 옵니다. */
-.ai-session { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px var(--ai-row-pad, 10px) 2px 18px; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); color: var(--ink-2); }
+.ai-session { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px var(--ai-row-pad) 2px 18px; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); color: var(--ink-2); }
 .ai-session > svg { color: var(--muted); flex: none; }
 .ai-session-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-session-input { flex: 1; min-width: 0; height: 26px; font-size: var(--fs-sm); }
@@ -2848,11 +2849,11 @@ button.task-origin:hover { background: var(--bg-hover); }
 /* 고르기 창: 진행 중인 게임 수를 확인하는 동안(칸은 바로 고를 수 있음) */
 .game-pick-wait { margin-left: 8px; }
 /* 공정성 확인 창 */
-.game-fair-box { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--r-md); background: var(--field); }
+.game-fair-box { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--r-md); background: var(--chip); }
 .game-fair-box b { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
 .game-fair-box p { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; }
 .game-fair-box.ok b { color: var(--ok-ink); }
-.game-fair-box.bad { background: var(--danger-bg, var(--field)); }
+.game-fair-box.bad { background: var(--danger-bg, var(--chip)); }
 .game-fair-box.bad b { color: var(--danger-ink); }
 .game-fair-box.wait b { color: var(--sub); font-weight: 500; }
 /* ── 바로 결정 네 게임의 몸(components/GameBodies.jsx, 폰과 같은 이름) */
@@ -2881,7 +2882,7 @@ button.task-origin:hover { background: var(--bg-hover); }
 @keyframes die-roll { from { opacity: 0; transform: rotate(-200deg) scale(.6); } }
 /* 제비뽑기: 접힌 제비 격자, 뽑힌 칸은 이름 + 결과 */
 .lots-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.lots-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 8px; border-radius: var(--r-md); background: var(--field, var(--chip)); font-size: var(--fs-sm); color: var(--sub); }
+.lots-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 8px; border-radius: var(--r-md); background: var(--chip); font-size: var(--fs-sm); color: var(--sub); }
 .lots-cell.folded { flex-direction: row; align-items: center; justify-content: center; gap: 4px; border: 1.5px dashed var(--line-strong); background: none; color: var(--muted); }
 .lots-cell.win { background: var(--accent-soft); }
 .lots-cell.win > b { color: var(--accent-ink); }

@@ -329,9 +329,6 @@
 .au-bcap { font-size: var(--fs-sm2); font-weight: 600; margin: 0 0 12px; gap: 7px; }
 
 /* 표지: 검은 둥근 네모에 흰 표지(강조색과 무관). 예전 말풍선 표지의 칠·선 규칙을 지워요. */
-svg.au-mark { display: block; flex: none; }
-.au-mark-edge { stroke: transparent; }
-:root[data-theme="dark"] .au-mark-edge { stroke: var(--line-strong); }
 
 /* 예시 장면 카드: 진한 유리 판이 차례로 놓이고 살짝 떠 있어요(흐림은 고정 판에만이라 카드에는 쓰지 않아요). */
 .au-bstage > .au-mc { position: relative; inset: auto; width: auto; max-width: 100%; border-radius: var(--r-card); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop); padding: 12px 16px; gap: 10px; font-size: var(--fs-md2); }

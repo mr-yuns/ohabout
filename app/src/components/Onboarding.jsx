@@ -238,7 +238,7 @@ export default function Onboarding({ flow, step, user, prefs, resumed, onPrefs, 
           <span className="cap">{stepTxt.cap}</span>
         </div>
       </div>
-      <div className={`ob-banner glass${st.banner ? ' show' : ''}`} key={`b${st.banner}`} role="status"><span className="ob-app">o</span><div><b>{t('onboarding.pv.coworker')}</b><span>{t('onboarding.pv.bannerText')}</span></div><small>{t('onboarding.pv.now')}</small></div>
+      <div className={`ob-banner glass${st.banner ? ' show' : ''}`} key={`b${st.banner}`} role="status"><span className="ob-app"><Mark size="100%" /></span><div><b>{t('onboarding.pv.coworker')}</b><span>{t('onboarding.pv.bannerText')}</span></div><small>{t('onboarding.pv.now')}</small></div>
       {cropping && <PhotoCrop img={cropping} onClose={() => setCropping(null)} onApply={(area) => { patch({ photo: cropPhoto(cropping, area), hasPhoto: true }); setCropping(null); }} />}
       {st.platMenu && (
         <Menu anchor={st.platMenu} align="left" onClose={() => patch({ platMenu: null })} width={Math.max(240, st.platMenu.offsetWidth || 240)}>
@@ -481,9 +481,9 @@ function Preview({ k, st, name, botName, toneNow, user, connected, platNow, repl
   );
   if (k === 'notify') { const on = st.notify && st.perm !== 'ask'; return ( // 허용을 묻는 동안·거절했을 때는 흐린 안내 알림
     <div className="desk ob-desk">
-      {st.perm === 'ask' && <div className="ob-perm glass" role="alertdialog" aria-label={t('onboarding.pv.permLabel')}><span className="ob-app">o</span><b>{t('onboarding.pv.permTitle')}</b><small>{t('onboarding.pv.permBody')}</small><div><span className="btn sm">{t('onboarding.pv.permDeny')}</span><span className="btn sm primary">{t('onboarding.pv.permAllow')}</span></div></div>}
-      <div className={`mnote glass ob-pvnote${on ? '' : ' off'}`}><span className="ob-app">o</span><div><b>{on ? t('onboarding.pv.coworker') : 'OhAbout'}</b><span>{on ? t('onboarding.pv.bannerText') : t('onboarding.pv.notifOff')}</span></div></div>
-      <div className="ob-dock glass"><span /><span className="ob-app">o{st.dock && <span className="ob-dockbadge">3</span>}</span><span /><span /></div>
+      {st.perm === 'ask' && <div className="ob-perm glass" role="alertdialog" aria-label={t('onboarding.pv.permLabel')}><span className="ob-app"><Mark size="100%" /></span><b>{t('onboarding.pv.permTitle')}</b><small>{t('onboarding.pv.permBody')}</small><div><span className="btn sm">{t('onboarding.pv.permDeny')}</span><span className="btn sm primary">{t('onboarding.pv.permAllow')}</span></div></div>}
+      <div className={`mnote glass ob-pvnote${on ? '' : ' off'}`}><span className="ob-app"><Mark size="100%" /></span><div><b>{on ? t('onboarding.pv.coworker') : 'OhAbout'}</b><span>{on ? t('onboarding.pv.bannerText') : t('onboarding.pv.notifOff')}</span></div></div>
+      <div className="ob-dock glass"><span /><span className="ob-app"><Mark size="100%" />{st.dock && <span className="ob-dockbadge">3</span>}</span><span /><span /></div>
     </div>
   ); }
   // look · done

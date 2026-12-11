@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppMark } from '../ui/AppMark.jsx';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, CountBadge, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
@@ -369,7 +370,7 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
       <h3>{t('settings.about.version')}</h3>
       <div className="set-group set-card">
         <div className="set-hero">
-          <span className="set-appic" aria-hidden="true">o</span>
+          <AppMark size={36} />
           <div className="set-hero-text"><b className="set-app-version">OhAbout {appVersion || ''}</b>{status}</div>
           <span className="set-ctl">
             {onWhatsNew && <button type="button" className="btn sm" onClick={onWhatsNew}>{whatsNewDot && <NewDot />}{t('settings.about.releaseNotes')}</button>}
@@ -1164,7 +1165,7 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onOpenRoomInfo, onToast }) 
       <div className="set-rows">
         <div className="set-row">
           <SetTitle title={t('settings.notify.dockBadge')} desc={t('settings.notify.dockBadgeDesc')} />
-          <span className="set-ctl"><span className="set-dockpv" aria-hidden="true"><i>H</i>{prefs.dockBadge !== false && <b>3</b>}</span><Toggle checked={prefs.dockBadge !== false} onChange={(v) => onPrefs({ dockBadge: v })} label={t('settings.notify.dockBadge')} /></span>
+          <span className="set-ctl"><span className="set-dockpv" aria-hidden="true"><AppMark size={28} />{prefs.dockBadge !== false && <b>3</b>}</span><Toggle checked={prefs.dockBadge !== false} onChange={(v) => onPrefs({ dockBadge: v })} label={t('settings.notify.dockBadge')} /></span>
         </div>
         <div className="set-row">
           <SetTitle title={t('settings.notify.dockBounce')} desc={t('settings.notify.dockBounceDesc')} />
