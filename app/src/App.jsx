@@ -2168,7 +2168,7 @@ export default function App() {
       if (event === 'typing') {
         if (data.userId === user.id) return;
         if (data.stop) typingStore.stop(roomId, data.userId);
-        else typingStore.pulse(roomId, data.userId);
+        else typingStore.recordTyping(roomId, data.userId);
         return;
       }
       if (roomId !== currentRef.current) {

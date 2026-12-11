@@ -16,7 +16,7 @@ export function createRoomTyping({ later = setTimeout, cancel = clearTimeout } =
     room.timers.delete(userId);
     changed(roomId, room);
   }
-  function pulse(roomId, userId) {
+  function recordTyping(roomId, userId) {
     let room = rooms.get(roomId);
     if (!room) {
       room = { timers: new Map(), snapshot: EMPTY };
@@ -31,7 +31,7 @@ export function createRoomTyping({ later = setTimeout, cancel = clearTimeout } =
     if (!active) changed(roomId, room);
   }
   return {
-    pulse, stop,
+    recordTyping, stop,
     snapshot: roomId => rooms.get(roomId)?.snapshot || EMPTY,
     subscribe(roomId, notify) {
       let group = listeners.get(roomId);
