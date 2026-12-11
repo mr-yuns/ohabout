@@ -197,7 +197,7 @@ export default {
     },
     dialog: {
       thread: 'Search in thread',
-      room: 'Find messages',
+      room: 'Search messages',
       all: 'Search',
     },
     input: {

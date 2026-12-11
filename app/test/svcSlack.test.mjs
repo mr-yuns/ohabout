@@ -83,7 +83,7 @@ test('설정 › 연결 Slack 줄: 토큰 보관 중·봇 앱 수·[토큰 잊�
   assert.match(out, /Slack 워크스페이스 Acme.*구성 토큰 보관 중 · 봇 앱 2개.*토큰 잊기/s);
   assert.match(out, /Slack 워크스페이스 Side.*구성 토큰 없음\(잊음\) · 봇 앱 1개.*토큰 붙여 넣기/s);
   assert.match(out, /다른 워크스페이스 더하기/);
-  assert.match(out, /Slack 계정 잇기 · Partner/);
+  assert.match(out, /Slack 계정 연결 · Partner/);
   const empty = html(h(UI.SlackMineRows, { sl: { load() {}, data: { ...sl.data, connections: [], linkTeams: [] } }, onToast() {}, onDrop() {} }));
   assert.match(empty, /Slack 워크스페이스 연결/);
 });
@@ -115,7 +115,7 @@ test('봇 카드: 설치 전 [Slack에서 설치]·[관리자 승인을 요청�
   assert.match(out, /<code>\/invite @ci-guard<\/code>/);
   assert.match(out, /다이렉트 메시지로 부르기/);
   assert.match(out, /Slack에서 앱 열기/);
-  assert.match(out, /Slack 계정이 이어지지 않아/);
+  assert.match(out, /Slack 계정이 연결되지 않아/);
   assert.match(body({ app: null, channels: [], linked: true }), /앱 다시 만들기/);
   assert.equal(UI.slackSub({ connectionId: 1 }, { connections: [{ id: 1, teamName: 'Acme' }], app: { handle: 'ci-guard', installed: true }, channels: [{ name: 'backend' }, { name: 'deploy' }] }), 'Acme Slack 워크스페이스 · 앱 @ci-guard · #backend, #deploy');
   assert.equal(UI.slackSub({ connectionId: 1 }, { connections: [{ id: 1, teamName: 'Acme' }], app: { handle: 'ci-guard', installed: false }, channels: [] }), 'Acme Slack 워크스페이스 · 앱 @ci-guard 만듦');

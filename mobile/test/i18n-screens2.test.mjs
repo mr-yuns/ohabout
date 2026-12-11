@@ -61,14 +61,14 @@ test('서비스 봇: 외부 요청 카드·시트(en/ko), 자동 실행 묶음',
     const card = (locale, a) => draw(locale, React.createElement(ui.ExtAskCard, { a, onOpen: noop, onAct: noop }));
     const sheet = (locale, a) => draw(locale, React.createElement(ui.ExtAskSheet, { a, onAct: noop, onClose: noop }));
     const en = ask('CI Keeper', 'Why does this test fail?');
-    has(card('en', en), ['Request from outside your list', '@octocat called', 'Ignore', 'Run once']);
+    has(card('en', en), ['External request', '@octocat called', 'Ignore', 'Run once']);
     assert.doesNotMatch(all(card('en', en)), hangul);
     has(sheet('en', en), ['If you run it once', 'Always allow', 'Starts in safe mode (read-only)']);
     assert.doesNotMatch(all(sheet('en', en)), hangul);
     const expired = card('en', { ...en, state: 'expired' });
     has(expired, ['You can send it again within 7 days', 'Send again']);
     const kor = ask('CI 지킴이', '테스트가 왜 깨져요?');
-    has(card('ko', kor), ['목록 밖 요청', '@octocat 님이 GitHub owner/api#42에서 ‘CI 지킴이’를 불렀어요', '무시', '이번만 실행']);
+    has(card('ko', kor), ['외부 요청', '@octocat 님이 GitHub owner/api#42에서 ‘CI 지킴이’를 불렀어요', '무시', '이번만 실행']);
     has(sheet('ko', kor), ['이번만 실행하면', '늘 허용', '안전 모드(읽기 전용)로 시작']);
     // 자동 실행: 둘러보기·기억 정리
     const now = Date.now();

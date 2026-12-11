@@ -233,7 +233,7 @@ test('설치(사람마다): 설치 화면 → 돌아오면 GitHub 로그인으�
   const startShown = browser.pages.find((pg) => pg.url.includes('/o/github/start/'));
   assert.match(startShown.text, /나주인 \(m\*\*\*@example\.com\)/, '어느 OhAbout 계정에 잇는지 보여 줘요');
   assert.ok(startShown.text.includes(`${ghUrl}/apps/ohabout-acme/installations/new?state=`), '[계속]은 GitHub 설치 화면');
-  assert.match(done.text, /GitHub 를 이었어요/);
+  assert.match(done.text, /GitHub를 연결했어요/);
   const info = await call('GET', '/api/svc-connect/github', null, T.me);
   assert.equal(info.installs.length, 1);
   assert.equal(info.installs[0].account, 'owner');
@@ -559,7 +559,7 @@ test('9: 주인이 [이 설치 잊기]를 했거나 설치에서 빠지면, 봇�
   // 다시 설치를 확인하면 돌아와요
   gh.st.installAs = 101;
   const again = await call('POST', '/api/svc-connect/github/install', { botId: ID.bot }, T.me);
-  assert.match((await browse(again.url)).text, /GitHub 를 이었어요/);
+  assert.match((await browse(again.url)).text, /GitHub를 연결했어요/);
   await deliver('issue_comment', P.comment({ sender: kim, installation: INST(), body: '@ohabout-acme ci-guard 다시', commentId: 9103, number: 93 }));
   assert.equal((await drain()).length, 1);
 });
@@ -614,14 +614,14 @@ test('2: 로그인으로 남이 이어 둔 GitHub 계정을 가져가면 원래 
   try {
     gh.st.installAs = 101;
     const r = await call('POST', '/api/svc-connect/github/link', {}, T.peer);
-    assert.match((await createBrowser([[() => PUBLIC, () => base]]).browse(r.url)).text, /GitHub 를 이었어요/);
+    assert.match((await createBrowser([[() => PUBLIC, () => base]]).browse(r.url)).text, /GitHub를 연결했어요/);
     for (let i = 0; i < 20 && !kim.events.some((e) => e.type === 'notify' && e.kind === 'svc_identity_moved'); i++) await new Promise((res) => setTimeout(res, 20));
     const note = kim.events.find((e) => e.type === 'notify' && e.kind === 'svc_identity_moved');
     assert.ok(note, '원래 사람에게 알림');
     assert.deepEqual([note.provider, note.label], ['GitHub', '@kim']);
     // 되돌리기: 나주인이 다시 이음
     const back = await call('POST', '/api/svc-connect/github/link', {}, T.me);
-    assert.match((await browse(back.url)).text, /GitHub 를 이었어요/);
+    assert.match((await browse(back.url)).text, /GitHub를 연결했어요/);
   } finally { kim.close(); }
 });
 
@@ -633,7 +633,7 @@ test('GitHub: 쿠키 없는 콜백 뒤에도 시작한 브라우저에서 연결
   const declined = await fetch(`${base}/o/github/callback?state=${state}`);
   assert.equal(declined.status, 400);
   gh.st.installAs = 101;
-  assert.match((await browser.browse(url)).text, /GitHub 를 이었어요/);
+  assert.match((await browser.browse(url)).text, /GitHub를 연결했어요/);
 });
 
 test('언어: 시작할 때 적은 앱의 언어(en)로 시작·끝 화면과 매니페스트 쪽이 나오고, 줄에 언어가 없으면 한국어, how 목록도 요청의 언어', async () => {
@@ -683,7 +683,7 @@ test('언어: 시작할 때 적은 앱의 언어(en)로 시작·끝 화면과 �
   srv.db.prepare('UPDATE svc_gh_states SET data = ? WHERE state = ?').run(JSON.stringify(data), new URL(old.url).pathname.split('/').at(-1));
   const ko = await createBrowser([[() => PUBLIC, () => base]]).browse(old.url, {}, { confirm: false });
   assert.match(ko.text, /<html lang="ko">/);
-  assert.match(ko.text, /GitHub 계정 잇기/);
+  assert.match(ko.text, /GitHub 계정 연결/);
   // how 목록
   const howOf = async (lang) => (await withLang('GET', `/api/svc-bots/${ID.bot}/connectors`, null, T.me, lang)).connectors.find((c) => c.provider === 'github')?.how;
   const ko1 = await howOf('ko');

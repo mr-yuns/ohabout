@@ -194,8 +194,8 @@ export default {
       dm: '다이렉트 메시지',
     },
     dialog: {
-      thread: '스레드에서 찾기',
-      room: '메시지 찾기',
+      thread: '스레드에서 검색',
+      room: '메시지 검색',
       all: '검색',
     },
     input: {

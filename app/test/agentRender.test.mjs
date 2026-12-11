@@ -155,7 +155,7 @@ test('Codex: 명령 풀이(commandActions)·종료 코드·걸린 시간, 새 �
   const { liveFeed } = await import('../electron/ai/feed.mjs');
   const { showCodexEvent, commandLook, codexChangeDiff } = await import('../electron/ai/codex.mjs');
   assert.deepEqual(commandLook([{ type: 'read', command: 'cat a.js', name: 'a.js', path: 'src/a.js' }], '/w'), { label: '파일 읽기', target: 'a.js', group: 'read', path: '/w/src/a.js' });
-  assert.deepEqual(commandLook([{ type: 'search', command: 'rg foo', query: 'foo', path: null }]), { label: '코드 찾기', target: 'foo', group: 'search' });
+  assert.deepEqual(commandLook([{ type: 'search', command: 'rg foo', query: 'foo', path: null }]), { label: '코드 검색', target: 'foo', group: 'search' });
   assert.equal(commandLook([{ type: 'read', command: 'cat a', name: 'a', path: 'a' }, { type: 'unknown', command: 'rm x' }]), null);
   assert.equal(codexChangeDiff({ kind: { type: 'add' }, diff: 'x\ny\n' }), '@@ -0,0 +1,2 @@\n+x\n+y');
   assert.equal(codexChangeDiff({ kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-a\n+b' }), '@@ -1 +1 @@\n-a\n+b');
@@ -171,7 +171,7 @@ test('Codex: 명령 풀이(commandActions)·종료 코드·걸린 시간, 새 �
   ev('item/started', { type: 'commandExecution', id: 'c1', command: 'rg -n total', commandActions: [{ type: 'search', command: 'rg -n total', query: 'total', path: null }] });
   ev('item/completed', { type: 'commandExecution', id: 'c1', command: 'rg -n total', status: 'completed', exitCode: 1, durationMs: 830, aggregatedOutput: '' });
   const c = f.parts()[0];
-  assert.deepEqual([c.label, c.target, c.group, c.exit, c.ms, c.status], ['코드 찾기', 'total', 'search', 1, 830, 'error']);
+  assert.deepEqual([c.label, c.target, c.group, c.exit, c.ms, c.status], ['코드 검색', 'total', 'search', 1, 830, 'error']);
   const dir = mkdtempSync(join(tmpdir(), 'cx-'));
   writeFileSync(join(dir, 'gen.png'), png());
   ev('item/completed', { type: 'imageGeneration', id: 'g1', status: 'completed', revisedPrompt: '고양이', savedPath: join(dir, 'gen.png') });

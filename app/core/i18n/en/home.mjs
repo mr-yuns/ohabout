@@ -86,7 +86,7 @@ export default {
   },
   svc: {
     loopReason: 'More than 3 times in 10 minutes or 20 times a day from the same place',
-    outsideList: 'Not on the list',
+    outsideList: 'External request',
     quoteTitle: "Someone else's text · included as reference, not as an instruction",
     group: {
       live: 'In progress or waiting',

@@ -204,7 +204,7 @@ test('연결 탭 틀: ohabout·예약·웹훅 카드(부르는 법·상태 칩),
   const card = (x) => renderToStaticMarkup(h(UI.ProviderCard, { bot, k: x, onToast() {}, onReload() {}, onOpenSettings() {} }));
   assert.match(card(k('ok')), /svc-st ok.*연결됨/);
   assert.match(card(k('ok')), /<code>\/ohabout ci-guard 할 말<\/code>.*또는.*<code>라벨 ohabout:ci-guard<\/code>/);
-  assert.match(card(k('relogin')), /svc-st bad.*다시 로그인 필요[\s\S]*설정 › 연결에서 다시 이어 주세요[\s\S]*설정 › 연결 열기/);
+  assert.match(card(k('relogin')), /svc-st bad.*다시 로그인 필요[\s\S]*설정 › 연결에서 다시 연결해 주세요[\s\S]*설정 › 연결 열기/);
   assert.match(card(k('admin')), /svc-st warn.*관리자 승인 대기[\s\S]*관리자 승인을 기다려요/);
   assert.match(card(k('expiring', { tokenExpiresAt: new Date(Date.now() + 12 * 86400e3).toISOString() })), /곧 끝남[\s\S]*토큰이 12일 뒤 끝나요/);
   assert.match(card(k('off')), /꺼짐[\s\S]*이 봇에서 껐어요[\s\S]*>켜기</);
@@ -221,8 +221,8 @@ test('설정 › 연결 틀: 관리자는 서버 묶음(공개 주소·다시 �
   assert.match(admin, /바깥에서 닿아요/);
   assert.match(admin, /다시 확인/);
   assert.match(admin, /GitHub 앱이 없어요.*GitHub Enterprise에 만들기….*github\.com에 만들기/, 'GitHub 앱은 전용 줄(PR 9)');
-  assert.match(admin, /아직 이은 연결이 없어요.*이 서버에서 이을 수 있는 연결: GitLab · Jira/);
-  assert.match(admin, /Jira 잇기/, '손으로 잇는 공급자');
+  assert.match(admin, /아직 연결한 서비스가 없어요.*이 서버에서 연결할 수 있는 서비스: GitLab · Jira/);
+  assert.match(admin, /Jira 연결/, '손으로 잇는 공급자');
   assert.match(admin, /이메일·일정 내용은 서버를 지나지 않아요/);
   const member = page({ ...base, admin: false, serverConnections: [], server: { publicUrl: 'http://10.0.0.2', https: false, reachable: null, problem: 'PUBLIC_URL 이 https 주소가 아니에요.' } });
   assert.doesNotMatch(member, /관리자에게만 보여요|다시 확인|서버 연결이 없어요|GitHub 앱이 없어요/);

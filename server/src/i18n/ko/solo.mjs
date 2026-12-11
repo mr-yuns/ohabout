@@ -169,7 +169,7 @@ export default {
     nameSavedFirst: '{ai}에는 처음 보낸 뒤에 저장해요.',
     otherAppLater: '다른 앱에는 다시 열 때 보여요.',
     start: '작업 시작',
-    findAgent: '에이전트 찾기',
+    findAgent: '에이전트 검색',
     chatMode: '대화형으로 쓰기',
     termMode: '터미널로 열기',
     termModeSub: '그 폴더의 터미널 탭에서 CLI를 그대로 사용해요',

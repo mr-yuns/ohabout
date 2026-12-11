@@ -415,7 +415,7 @@ test('고리 막기: 우리가 쓴 글·봇 사슬 깊이 3·다른 봇의 이�
   const held = (await call('GET', '/api/svc-bots/ext-asks', null, T.me)).asks.find((a) => a.reason === 'loop');
   assert.ok(held, '주인 확인 필요');
   assert.ok(audits().some((a) => a.action === 'loop_stop' && a.detail === 'thread_10m'));
-  assert.equal((await call('POST', `/api/svc-bots/ext-asks/${held.id}`, { action: 'always' }, T.me)).status, 400, '늘 허용은 목록 밖 요청만');
+  assert.equal((await call('POST', `/api/svc-bots/ext-asks/${held.id}`, { action: 'always' }, T.me)).status, 400, '늘 허용은 외부 요청만');
   assert.equal((await call('POST', `/api/svc-bots/ext-asks/${held.id}`, { action: 'once' }, T.me)).status, 200, '이어 가기');
   await drain();
   // 하루 20번

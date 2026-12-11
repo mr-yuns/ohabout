@@ -288,7 +288,7 @@ test('목록 밖 사람: 그 사람만 보는 안내(ephemeral) + 주인 확인,
   assert.equal((await claim()).items.length, 0);
   const eph = msgs((m) => m.ephemeral_for === 'U0LEE').at(-1);
   assert.match(eph.text, /이 봇\(‘CI 지킴이’\)은 나주인님만 부를 수 있어요\. 나주인님에게 요청을 전했어요\./);
-  assert.match(eph.text, /\[Slack 계정 잇기\]/);
+  assert.match(eph.text, /\[Slack 계정 연결\]/);
   assert.deepEqual(reactionsOn(r.ts), [], '받지 않은 글에는 👀 없음');
   const { asks } = await call('GET', '/api/svc-bots/ext-asks', null, T.me);
   const a = asks.find((x) => x.provider === 'slack');
@@ -453,7 +453,7 @@ test('Slack: 쿠키 없는 콜백 뒤에도 시작한 브라우저에서 연결�
   assert.equal(declined.status, 400);
   sl.st.oauthUser = 'U0KIM';
   try {
-    assert.match((await browser.browse(url)).text, /Slack 계정을 이었어요/);
+    assert.match((await browser.browse(url)).text, /Slack 계정을 연결했어요/);
   } finally { sl.st.oauthUser = ''; }
 });
 
@@ -494,7 +494,7 @@ test('언어: 시작할 때 적은 앱의 언어로 시작 쪽·끝 쪽 화면�
   const b3 = createBrowser([[() => PUBLIC, () => base]]);
   const koShown = await b3.browse(old.url, {}, { confirm: false });
   assert.match(koShown.text, /<html lang="ko">/);
-  assert.match(koShown.text, /Slack 계정 잇기/);
+  assert.match(koShown.text, /Slack 계정 연결/);
   assert.match(koShown.text, /OhAbout 계정: <b>/);
   const koBack = await fetch(`${base}/o/slack/callback?code=x&state=${oldState}`);
   assert.match(await koBack.text(), /링크가 맞지 않아요/);

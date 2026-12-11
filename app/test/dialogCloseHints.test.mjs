@@ -42,7 +42,7 @@ test('대화에서 찾기(⌘F·머리 줄 돋보기): 그 대화 범위(room: t
   assert.match(p, /inRoom \? \{ roomId: roomScope\.roomId, room: true \} : undefined/);
   assert.match(p, /if \(e\.key === 'Backspace' && inRoom && !q\) \{ e\.preventDefault\(\); widen\(\); return; \}/);
   const room = read('src/components/Room.jsx');
-  assert.match(room, /<IconButton label="메시지 찾기" shortcut="⌘F" onClick=\{onSearch\}>/);
+  assert.match(room, /<IconButton label="메시지 검색" shortcut="⌘F" onClick=\{onSearch\}>/);
   assert.match(room, /if \(onSearch && e\.metaKey && !e\.altKey && !e\.shiftKey && !e\.ctrlKey && e\.code === 'KeyF'/);
   assert.match(read('electron/main.mjs'), /rawScope\.room === true \? \{ roomId: roomNo\(rawScope\.roomId\), room: true \}/);
 });

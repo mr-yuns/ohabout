@@ -172,7 +172,7 @@ export default {
     nameSavedFirst: 'The name will be saved to {ai} after the first message.',
     otherAppLater: 'Other apps will show it the next time they open it.',
     start: 'Start task',
-    findAgent: 'Find an agent',
+    findAgent: 'Search agents',
     chatMode: 'Chat view',
     termMode: 'Open in terminal',
     termModeSub: "Use the CLI as-is in that folder's terminal tab",

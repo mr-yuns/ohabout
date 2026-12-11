@@ -108,7 +108,7 @@ export default {
     viewSvc: (p, h) => `View ${h.plural(p.n, { one: '# service bot', other: '# service bots' })}`,
     svcN: (p, h) => `${h.plural(p.n, { one: '# service bot', other: '# service bots' })} in this ${p.dm ? 'direct message' : 'channel'}`,
     showNotice: 'Show notice',
-    find: 'Find messages',
+    find: 'Search messages',
     bookmarks: 'Bookmarks',
     popout: 'Open in new window',
     wsInfo: (p) => `Work area · ${p.kind === 'dm' ? 'Direct message info' : p.kind === 'channel' ? 'Channel info' : 'Info'}`,
@@ -705,7 +705,7 @@ export default {
   },
   threadPanel: {
     title: 'Thread',
-    find: 'Find in thread',
+    find: 'Search in thread',
     showRoot: 'Show original message',
     close: 'Close thread',
     dmWith: 'Direct message with {name}',

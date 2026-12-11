@@ -585,7 +585,7 @@ export default {
     macAnswer: 'Answer on your Mac',
     missedTitle: "Request that couldn't run",
     extLoop: 'Loop limit',
-    extOut: 'Request from outside your list',
+    extOut: 'External request',
     extExpiredSub: 'You can send it again within 7 days',
     extSheetLoop: 'Request stopped at the loop limit',
     extReply: '"Only the owner can call this bot. Your request was passed along."',

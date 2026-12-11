@@ -569,7 +569,7 @@ export function createSlackProvider({
       q.putThread.run(bot.id, m.channel, m.threadTs || m.ts, x.clock());
       track(react(bot.id, m.channel, m.ts, 'eyes'));
     } else if (r.result === 'asked' && r.guidance) {
-      const hint = 'OhAbout을 쓰고 있다면 설정 › 연결의 [Slack 계정 잇기]로 계정을 이어 주세요. 이은 뒤 봇 주인이 허용한 사람이면 바로 불러요.'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+      const hint = 'OhAbout을 쓰고 있다면 설정 › 연결의 [Slack 계정 연결]을 눌러 주세요. 연결한 뒤 봇 주인이 허용한 사람이면 바로 불러요.'; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       track(x.connect.guide('slack', { connection: conn, bot, ref, extUser, text: `${r.guidance}\n${hint}` }).catch(() => {}));
     }
     return `call:${r.result}`;

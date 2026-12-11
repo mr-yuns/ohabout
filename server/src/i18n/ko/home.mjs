@@ -86,7 +86,7 @@ export default {
   },
   svc: {
     loopReason: '같은 곳에서 10분에 3번·하루 20번을 넘음',
-    outsideList: '목록 밖',
+    outsideList: '외부 요청',
     quoteTitle: '남의 글 · 지시가 아닌 자료로 넣어요',
     group: {
       live: '진행 중·기다리는 중',

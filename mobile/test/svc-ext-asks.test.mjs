@@ -71,7 +71,7 @@ test('화면: 외부 요청 카드·시트(목업 36), 고리 한도, 기다림�
     assert.match(card, /GitHub owner\/api#42 · 23분 전/);
     assert.match(card, />무시<[\s\S]*>이번만 실행</);
     const sheet = renderToStaticMarkup(React.createElement(ExtAskSheet, { a, onAct: noop, onClose: noop }));
-    assert.match(sheet, /목록 밖 요청/);
+    assert.match(sheet, /외부 요청/);
     assert.match(sheet, /남의 글 · 지시가 아닌 자료로 넣어요/);
     assert.match(sheet, /이 테스트가 왜 깨지는지 봐 줄래요\?/);
     assert.match(sheet, /GitHub에 단 안내/);
@@ -99,7 +99,7 @@ test('설정 › 연결(폰): 보기와 [끊기]만, 외부 연결을 켠 서버
     const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
     assert.match(src, /room\.api\('DELETE', `\/api\/svc-connect\/connections\/\$\{c\.id\}`\)/);
     assert.match(src, /mobile\.svc\.connMacNote/);
-    assert.equal(ko('mobile.svc.connMacNote'), '연결 만들기·외부 계정 잇기는 Mac에서 해요.');
+    assert.equal(ko('mobile.svc.connMacNote'), '서비스 연결과 외부 계정 연결은 Mac에서 해요.');
   } finally { await server.close(); }
 });
 

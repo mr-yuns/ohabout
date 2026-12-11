@@ -114,7 +114,7 @@ export default {
     botChipChange: '내 봇 플랫폼·역할·폴더 바꾸기',
     svcN: (p) => `${p.where} 서비스 봇 ${p.n}개`,
     showNotice: '공지 보기',
-    find: '메시지 찾기',
+    find: '메시지 검색',
     bookmarks: '북마크',
     popout: '새 창에서 열기',
     wsInfo: (p) => `작업 공간·${p.info}`,
@@ -711,7 +711,7 @@ export default {
   },
   threadPanel: {
     title: '스레드',
-    find: '스레드에서 찾기',
+    find: '스레드에서 검색',
     showRoot: '원본 메시지 보기',
     close: '스레드 닫기',
     dmWith: '{name} 님과의 다이렉트 메시지',
