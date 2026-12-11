@@ -72,12 +72,12 @@ function Brand({ scene = 'intro', serverUrl, info = {} }) {
         <p className="au-bcap"><Ico n="mail" s={14} />{t('auth.brand.mailCap')}</p>
         <div className="au-mc au-inbox" style={{ '--k': 0 }}>
           <div className="au-inh"><Ico n="mail" s={16} /><b>{t('auth.brand.inbox')}</b><small>{info.email}</small></div>
-          <div className="au-inrow new"><i className="au-udot" /><Mark size={30} /><div className="grow"><div className="au-inl"><b>OhAbout</b><span>{t('auth.brand.justNow')}</span></div><div className="au-insub">{rec ? t('auth.brand.mailSubRecovery') : `${t('auth.brand.mailSubSignup')} 581820`}</div></div></div>
+          <div className="au-inrow new"><i className="au-udot" /><Mark size={30} /><div className="grow"><div className="au-inl"><b>OhAbout</b><span>{t('auth.brand.justNow')}</span></div><div className="au-insub">{rec ? t('mail.recoverySubject', { code: '•••• ••••' }) : t('mail.signupSubject', { code: '581820' })}</div></div></div>
           <div className="au-inrow old"><i className="au-udot off" />{rec ? <Mark size={30} /> : <span className="avatar tone1 au-ogv">{t('auth.brand.otherInitial')}</span>}
-            <div className="grow"><div className="au-inl"><span>{rec ? 'OhAbout' : t('auth.brand.otherFrom')}</span><span>{rec ? t('auth.brand.lastWeek') : t('auth.brand.oneMinAgo')}</span></div><div className="au-insub">{rec ? t('auth.brand.mailSubReset') : t('auth.brand.otherSubject')}</div></div></div>
+            <div className="grow"><div className="au-inl"><span>{rec ? 'OhAbout' : t('auth.brand.otherFrom')}</span><span>{rec ? t('auth.brand.lastWeek') : t('auth.brand.oneMinAgo')}</span></div><div className="au-insub">{rec ? t('mail.resetDoneSubject') : t('auth.brand.otherSubject')}</div></div></div>
           <div className="au-open">
             <div className="au-mailtop"><Mark size={20} /><b>OhAbout</b><small>{t('auth.brand.mailTo', { email: info.email })}</small></div>
-            <b className="au-mailsub">{rec ? t('auth.brand.mailTitleRecovery') : t('auth.brand.mailTitleSignup')}</b>
+            <b className="au-mailsub">{rec ? t('mail.htmlRecoveryTitle') : t('mail.htmlSignupTitle')}</b>
             <span className="au-mailtxt">{rec ? t('auth.brand.mailBodyRecovery') : t('auth.brand.mailBodySignup')}</span>
             <span className="au-code">{rec ? '••••' : '581'}<i />{rec ? '••••' : '820'}</span>
           </div>
