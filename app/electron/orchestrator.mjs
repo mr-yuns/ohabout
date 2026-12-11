@@ -58,7 +58,7 @@ import { NC_BRIDGE, listenAskSocket, sdkMcpConfig } from './askMcp.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
 import { rewindPlan, claudeForkPoint, REWOUND_LINE } from './rewind.mjs';
 import { threadPages } from './threadReplies.mjs';
-import { decisionReviewInput, readQuestionForReply } from './workspaceDecision.mjs';
+import { approvedDecisionContext, decisionReviewInput, readQuestionForReply } from './workspaceDecision.mjs';
 import { readQuoteOriginals } from './quoteOriginals.mjs';
 import { QUOTE_MAX } from './quotes.mjs';
 import { checkUndoSequence, undoKeeper, undoRestore } from './undo.mjs';
@@ -3468,7 +3468,18 @@ export class Orchestrator extends EventEmitter {
       });
       const sessionId = slot ? normSessionId(String(local[slot] || '')) : '';
       if (personal) notices = this.logs.readLog(roomId).filter(entry => entry.pendingContext);
-      fullPrompt = guardPrompt(channelPrompt(info, null, notices, prompt, !!sessionId));
+      let privateRequest = prompt;
+      if (personal && wsRec && snap.room.kind === 'feature') {
+        const previousRows = !workspaceOpening && previous?.sessionId === sessionId ? previous.decisionRows || [] : [];
+        const known = new Set(previousRows.filter(row => row.replyTruncated).map(row => row.requestId));
+        const rows = info.decisionRows.filter(row => row.replyTruncated && !known.has(row.requestId));
+        if (rows.length) {
+          const details = await approvedDecisionContext(path => this.conn.api('GET', path), roomId, rows);
+          if (!currentAccess() || signal?.aborted || this.workspaces.get(roomId)?.id !== wsRec.id) throw friendly(t('notes.local.orch.requestStopped'));
+          privateRequest = [prompt, details].join('\n\n');
+        }
+      }
+      fullPrompt = guardPrompt(channelPrompt(info, null, notices, privateRequest, !!sessionId));
       if (personal) {
         const fields = Object.keys(info.sections);
         if (info.guideText || sessionId) fields.push('guide');
@@ -3480,7 +3491,7 @@ export class Orchestrator extends EventEmitter {
         sessionFallbackPrompt = fullPrompt;
         if (!workspaceOpening && sessionId && previous?.sessionId === sessionId && !(me.ai === 'codex' && local.codexFresh)) {
           attemptedChanges = roomInfoChanges(previous, info);
-          fullPrompt = guardPrompt(channelPrompt(info, attemptedChanges, notices, prompt, true));
+          fullPrompt = guardPrompt(channelPrompt(info, attemptedChanges, notices, privateRequest, true));
           if (personal) contextReport = { mode: attemptedChanges.length ? 'delta' : 'reuse', fields: attemptedChanges.map(c => c.key), notices: notices.length };
         }
       }

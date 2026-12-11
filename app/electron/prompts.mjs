@@ -265,7 +265,8 @@ export function roomInfoParts(snap, me, myName, { includeTasks = false, guideMod
   const decided = (snap.decisions || []).filter(d => d && !d.locked && d.title).slice(-MEMORY_DECISIONS).reverse();
   const decisionRows = decided.map(d => ({
     requestId: d.requestId,
-    text: [`${oneLineName(d.title, 120)}: ${decidedLabel(d)}`, oneLineName(d.decidedByName, 80), d.outcome === 'chosen' && d.choice === 'other' ? '' : oneLineName(d.note, 500)].filter(Boolean).join(' · '),
+    ...(d.replyTruncated ? { replyTruncated: true } : {}),
+    text: [`${oneLineName(d.title, 120)}: ${decidedLabel(d)}`, oneLineName(d.decidedByName, 80), d.outcome === 'chosen' && d.choice === 'other' ? '' : oneLineName(d.note, 500), d.replyTruncated ? '답변 일부. 전체 조건은 판정 원문에서 확인' : ''].filter(Boolean).join(' · '),
   }));
   if (decisionRows.length) sections.decisions = decisionSection(decisionRows);
   const activities = visibleActivities(snap.messages || []);

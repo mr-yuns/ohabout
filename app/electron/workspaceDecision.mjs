@@ -39,3 +39,31 @@ export async function decisionReviewInput(read, roomId, messageId, meId) {
   };
   return { text: t('chat.shareBox.resumeRequest'), context: fence(JSON.stringify(facts)) };
 }
+
+// Decision summaries are available to the room, but full answers can have
+// stricter history or block visibility. Read each approved answer as the viewer.
+const MAX_DETAIL_REQUESTS = 3;
+const MAX_DETAIL_CHARS = 4000;
+export async function approvedDecisionContext(read, roomId, rows) {
+  const long = rows.filter(row => row.replyTruncated && validId(row.requestId));
+  if (!long.length) return '';
+  const details = await Promise.all(long.slice(0, MAX_DETAIL_REQUESTS).map(async ({ requestId }) => {
+    let record;
+    try {
+      const result = await read(`/api/rooms/${roomId}/decisions/export?requestId=${requestId}`);
+      record = result.decisions?.find(d => d.requestId === requestId && d.roomId === roomId);
+    } catch {
+      // Keep working from the short, already disclosed decision if offline.
+    }
+    const answer = record?.answer;
+    const visible = record?.outcome === 'approve' && record.replyTruncated && !record.locked && record.question && !record.question.locked
+      && answer?.kind === 'chat' && answer.roomId === roomId && !answer.locked;
+    const text = visible && (record.answerChanged ? record.approvedAnswerText : answer.body);
+    if (typeof text !== 'string' || !text.trim()) return `#${requestId}: approved answer unavailable`;
+    if (text.length <= MAX_DETAIL_CHARS) return `#${requestId}\n${text}`;
+    const half = MAX_DETAIL_CHARS / 2;
+    return `#${requestId}\n${text.slice(0, half)}\n[excerpt; see the full decision]\n${text.slice(-half)}`;
+  }));
+  for (const row of long.slice(MAX_DETAIL_REQUESTS)) details.push(`#${row.requestId}: excerpt only; see the full decision`);
+  return fence(details.join('\n\n'));
+}
