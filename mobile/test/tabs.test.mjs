@@ -86,7 +86,7 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
       { id: 13, title: '조용한-방', joined: true, unread: 5, muted: true, last: { body: '쉿', createdAt: '2026-11-25T01:00:00Z' } },
       ...[1, 2, 3, 4, 5].map((n) => ({ id: 20 + n, title: `옛-채널-${n}`, joined: true, unread: 0, last: { body: '예전', createdAt: `2026-11-0${n}T01:00:00Z` } })),
     ];
-    const approvals = { list: [{ id: 'a1', ai: 'claude', tool: 'Bash', kind: 'tool', scope: { kind: 'room', roomId: 11 }, roomTitle: '마에스트로' }], open: noop };
+    const approvals = { list: [{ id: 'a1', ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: true, scope: { kind: 'room', roomId: 11 }, roomTitle: '마에스트로' }], open: noop };
     const draw = (over) => renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals },
       React.createElement(Home, { c: ctx({ rooms, recent: [12, 10, 99], ...over }), active: false, onOpenTask: noop })));
     const oldServer = draw({ user: { id: 1, features: { sealed: true } } });
@@ -128,6 +128,12 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.match(unreadCard, /더 보기/);
     assert.equal((teamHome.match(/class="home-ask"/g) || []).length, 2, '답을 기다리는 작업 카드는 승인 2개까지');
     assert.match(teamHome, /home-ask-allow/, '[허용] 단추');
+    for (const flags of [{ canRespond: false }, { outside: true }, { context: { kind: 'question' } }]) {
+      const limited = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [{ ...requests[0], ...flags }], open: noop } },
+        React.createElement(Home, { c: team, active: false, onOpenTask: noop })));
+      assert.doesNotMatch(limited, /home-ask-allow/, '상세 확인이 필요하면 홈에서 바로 허용할 수 없어요');
+      assert.match(limited, /home-ask-main/);
+    }
     assert.match(teamHome, /<span>허용 7개<\/span>/, '0개인 질문은 적지 않아요(군더더기)');
     assert.match(teamHome, /채널 \d개, DM \d개/);
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');

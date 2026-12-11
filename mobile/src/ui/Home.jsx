@@ -4,14 +4,14 @@
 // 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Busy, DrawCheck, Header, Icon, Odometer, Skeleton, haptic, usePull } from './parts.jsx';
+import { Busy, DrawCheck, Header, Icon, Odometer, Skeleton, errorText, haptic, usePull } from './parts.jsx';
 import { RoomRow } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell } from './tabParts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { useMacs } from './AiParts.jsx';
 import { TaskRow, keepTasks, seenTasks } from './HomeAi.jsx';
 import { BOARD_MAX, HOME_ORDER, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
-import { aiName, approvalQuestion, approvalRoomName, approvalSummary } from './aiState.js';
+import { aiName, approvalQuestion, approvalRoomName, approvalSummary, directAllow } from './aiState.js';
 import { HomeSvcSection } from './ServiceBots.jsx';
 import HomeMemo from './HomeMemo.jsx';
 import Search from './Search.jsx';
@@ -179,7 +179,6 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
           <Group title={t('home.board.cardWait')} n={waitN} groupRef={waitRef} link={asks.length > 2 || questions.length > 3 ? t('home.board.viewAll') : ''} onLink={() => c.go(asks.length ? 'approvals' : 'questions')}>
             <ul>
               {[...asks.slice(0, 2), ...justDone.filter((d) => !asks.some((a) => a.id === d.id))].map((a) => {
-                const plain = !a.kind || a.kind === 'tool';
                 const detail = approvalSummary(a);
                 const finished = justDone.some((d) => d.id === a.id) && !asks.some((x) => x.id === a.id);
                 return (
@@ -189,7 +188,7 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
                       <span className="task-text"><strong>{t('mobile.home.workArea', { name: approvalRoomName(a) || t('home.board.agentFallback') })}</strong><small>{[approvalQuestion(a), detail].filter(Boolean).join(' · ')}</small></span>
                     </button>
                     {finished ? <span className="home-ask-ok" role="status"><DrawCheck size={16} />{t('mobile.home.approvedDone')}</span>
-                      : plain && <Busy className="btn primary small home-ask-allow" onClick={async () => { if (await approvals.respond(a, 'once')) markDone(a); }}>{t('chat.approval.allow')}</Busy>}
+                      : directAllow(a) && <Busy className="btn primary small home-ask-allow" onError={(error) => c.toast(errorText(error), 'bad')} onClick={async () => { if (await approvals.respond(a, 'once')) markDone(a); }}>{t('chat.approval.allow')}</Busy>}
                   </li>
                 );
               })}
