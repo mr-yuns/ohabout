@@ -14,6 +14,8 @@ const phoneScenes = new Set(['home', 'service-setup', 'phone-home', 'phone-chats
 export const clipIds = new Set(['mac-hero', 'overview', ...Object.keys(features)]);
 for (const { scenes } of homeScenes) for (const { id } of scenes) clipIds.add(id);
 
+export const mediaName = (id, lang) => lang === 'en' ? `${id}-en` : id;
+
 const still = (id, alt, eager, phone, width, height) => `<picture><source data-dark media="(prefers-color-scheme: dark)" srcset="${mediaRoot}/${id}-dark.webp" type="image/webp">`
     + `<img${phone ? ' class="ph"' : ''} src="${mediaRoot}/${id}.webp" width="${width}" height="${height}" alt="${escape(alt)}"${eager ? '' : ' loading="lazy"'}></picture>`;
 
@@ -22,10 +24,11 @@ export function picture(id, alt, eager = false, lang = 'ko') {
   const labels = { pause: copy[lang].pauseVideo, play: copy[lang].playVideo };
   const phone = phoneScenes.has(id);
   const [width, height] = phone ? [390, 780] : [1176, 744];
-  const base = still(id, alt, eager, phone, width, height);
+  const stem = mediaName(id, lang);
+  const base = still(stem, alt, eager, phone, width, height);
   if (!clipIds.has(id)) return base;
-  return `<div class="clip" data-clip>${base}<video class="${phone ? 'ph' : ''}" muted loop playsinline preload="none" hidden width="${width}" height="${height}" poster="${mediaRoot}/${id}.webp"`
-    + ` data-light="${mediaRoot}/${id}.mp4" data-dark="${mediaRoot}/${id}-dark.mp4" data-poster-light="${mediaRoot}/${id}.webp" data-poster-dark="${mediaRoot}/${id}-dark.webp" aria-label="${escape(alt)}"></video>`
+  return `<div class="clip" data-clip>${base}<video class="${phone ? 'ph' : ''}" muted loop playsinline preload="none" hidden width="${width}" height="${height}" poster="${mediaRoot}/${stem}.webp"`
+    + ` data-light="${mediaRoot}/${stem}.mp4" data-dark="${mediaRoot}/${stem}-dark.mp4" data-poster-light="${mediaRoot}/${stem}.webp" data-poster-dark="${mediaRoot}/${stem}-dark.webp" aria-label="${escape(alt)}"></video>`
     + `<button class="clip-pause" type="button" hidden aria-pressed="false" data-pause="${escape(labels.pause)}" data-play="${escape(labels.play)}" aria-label="${escape(labels.pause)}"></button></div>`;
 }
 

@@ -1,6 +1,7 @@
 // Google 처음 연결 "대신 해 주기"(core/googleSteps.mjs do 방식, 9절 PR 12): 이 Mac 에 gcloud 가 있고 로그인돼 있으면
 // 1걸음(프로젝트 만들기)·2걸음(Gmail API·Calendar API 켜기)을 주인의 gcloud 로그인으로 대신 해요. 주인이 그 걸음의 [대신 해 주기]를 누를 때만 돌아요.
 // 동의 화면·데스크톱 OAuth 클라이언트는 Google 이 gcloud·API 로 만들게 열어 두지 않아 콘솔 화면을 열어 드려요(약관 동의도 본인이).
+import { BRAND_NAME } from '../../../core/brand.mjs';
 import { execFile } from 'node:child_process';
 import { isProjectId } from '../../../core/googleSteps.mjs';
 import { t } from '../../../core/i18n/index.mjs';
@@ -25,7 +26,7 @@ export function createGcloud({ exec = execFile, env = () => process.env } = {}) 
     /** 1걸음: 프로젝트 만들기(이미 내 것이면 그대로 써요) */
     async project(projectId) {
       if (!isProjectId(projectId)) throw fail('bad_project', t('main.gcloud.projectId630'));
-      const r = await run(exec, ['projects', 'create', projectId, '--name=ohabout bots', '--quiet'], env());
+      const r = await run(exec, ['projects', 'create', projectId, `--name=${BRAND_NAME} bots`, '--quiet'], env());
       if (r.ok) return { projectId, created: true };
       if (/already (exists|in use)/i.test(r.stderr)) {
         const d = await run(exec, ['projects', 'describe', projectId, '--format=value(projectId)'], env(), 30e3);

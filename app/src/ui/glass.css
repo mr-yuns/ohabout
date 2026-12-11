@@ -1,0 +1,217 @@
+/* 유리 공용 부품(2026-12 글라스 개편, design/glass-redesign). Mac(app/src/main.jsx)과 폰(mobile/src/main.jsx)이 모든 화면 CSS 뒤에 읽어요.
+   색·그림자·길이는 theme/tokens.css 의 토큰만 씁니다. 부품 React 는 ui/glass.jsx, 쓰는 법은 design/glass-redesign/COMPONENTS.md.
+   - 흐림(backdrop-filter)은 고정된 판(막대·머리 줄·메뉴·탭 막대·카드 틀)에만 쓰고, 목록 줄마다 쓰지 않아요. 흐림이 있는 판은 움직이지 않고 흐려졌다 나타나기만 해요.
+   - 투명도 줄이기면 tokens.css 가 유리 색을 불투명 색으로 바꾸고 --glass-filter 를 끄며, 움직임 줄이기면 맨 아래 규칙이 움직임을 모두 멈추고 끝 모습만 보여요.
+   - 넘치는 곡선은 --spring(작은 부품) 하나만 써요. 글자 굵기 600 이하, 둥글기·글자 크기는 토큰. */
+
+/* ---------- 유리 판 3단계 ----------
+   .glass-panel 에 단계 하나: glass-soft(칩·hover·보조 단추) · glass-mid(막대·머리 줄·카드 틀, 기본) · glass-strong(메시지·폼·설정 줄·팝오버처럼 글을 읽는 칸).
+   테두리는 1px 빛 테두리(--rim), 위쪽 안쪽 하이라이트(--hi), 윗면 광택(--sheen, 160도 42%까지), 그림자. */
+.glass-panel {
+  border: 1px solid var(--rim); border-radius: var(--r-card);
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass));
+  box-shadow: var(--hi), var(--shadow-glass);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+}
+.glass-panel.glass-strong { background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); box-shadow: var(--hi), var(--shadow-glass-pop); }
+.glass-panel.glass-soft { background: var(--glass-soft); box-shadow: var(--hi); }
+/* backdrop-filter 를 못 쓰는 곳(오래된 웹뷰): 같은 자리의 불투명 색 */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .glass-panel { background: var(--glass-solid); }
+  .glass-panel.glass-strong { background: var(--glass-strong-solid); }
+  .glass-panel.glass-soft { background: var(--glass-soft-solid); }
+}
+
+/* ---------- 오로라 바탕 ----------
+   바탕색 + 빛 덩어리 네 개(--tray-img, 창 뒤 비침을 따름) 위로 흐린 덩어리 세 개가 천천히 오가요(34초 안팎). 덩어리는 filter 대신
+   가장자리가 흐린 원형 그라데이션이라 가볍고, transform 만 움직여요. 부모가 position 을 가져야 하고, 내용은 그 위(z-index 1 이상)에 둬요. */
+.aurora { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--tray-img), var(--tray); }
+.aurora > i { position: absolute; display: block; width: 44vmax; height: 44vmax; border-radius: 50%; opacity: .7; background: radial-gradient(closest-side, var(--blob), transparent); animation: g-drift var(--dur-aurora) ease-in-out infinite alternate; will-change: transform; }
+.aurora > i:nth-child(1) { --blob: var(--aurora-1); left: -10%; top: -8%; }
+.aurora > i:nth-child(2) { --blob: var(--aurora-2); left: 56%; top: 30%; animation-duration: calc(var(--dur-aurora) * 1.18); animation-delay: -12s; }
+.aurora > i:nth-child(3) { --blob: var(--aurora-3); left: 6%; top: 58%; animation-duration: calc(var(--dur-aurora) * .82); animation-delay: -6s; }
+.aurora.still > i { animation: none; }
+@keyframes g-drift { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(6vmax, -4vmax) scale(1.12); } 100% { transform: translate(-4vmax, 3vmax) scale(.94); } }
+
+/* ---------- 판 등장: 차례로 떠오름 ----------
+   style="--rise-i: n" 으로 차례(40ms 간격). 흐림이 있는 판(.glass-panel)은 움직이지 않고 흐려졌다 나타나기만 해요. */
+.rise { animation: g-rise var(--dur-rise) var(--ease-out) both; animation-delay: calc(var(--rise-i, 0) * var(--rise-step)); }
+.glass-panel.rise { animation-name: g-fade; }
+@keyframes g-rise { from { opacity: 0; transform: translateY(12px) scale(.985); } }
+@keyframes g-fade { from { opacity: 0; } }
+
+/* ---------- 액체 알약 세그먼트(LiquidSeg) ----------
+   옅은 유리 길 위로 진한 유리 알약 하나(.slide-thumb.liquid, lib/slideThumb.js)가 고른 칸으로 미끄러져요(--spring, 500ms). */
+.liquid-seg {
+  position: relative; isolation: isolate; display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  padding: 3px; border-radius: var(--r-chrome); background: var(--glass-soft); box-shadow: var(--hi), inset 0 0 0 1px var(--line);
+}
+.liquid-seg.block { display: grid; width: 100%; }
+.liquid-seg-item {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 30px; padding: 0 14px; margin: 0;
+  border: 0; border-radius: var(--r-chrome); background: transparent; color: var(--sub); font-size: var(--fs-sm2, var(--fs-sm)); font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-soft);
+}
+.liquid-seg.lg .liquid-seg-item { height: calc(var(--tap, 44px) - 6px); font-size: var(--fs-md); }
+.liquid-seg-item > span { overflow: hidden; text-overflow: ellipsis; }
+.liquid-seg-item:hover:enabled, .liquid-seg-item.on { color: var(--ink); }
+.liquid-seg-item.on { font-weight: 600; }
+.liquid-seg-item:disabled { opacity: .45; cursor: default; }
+.liquid-seg-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 알약이 아직 놓이지 않은 첫 그림(재기 전)에는 고른 칸이 직접 알약 모양 */
+.liquid-seg:not(:has(> .slide-thumb.on)) > .liquid-seg-item.on, .slide-thumb.liquid {
+  background: var(--glass-strong); box-shadow: var(--hi), var(--shadow-thumb), inset 0 0 0 1px var(--rim);
+}
+.slide-thumb.liquid {
+  position: absolute; left: 0; top: 0; z-index: -1; box-sizing: border-box; border-radius: var(--r-chrome);
+  width: var(--w, 0); height: var(--h, 0); transform: translate(var(--x, 0), var(--y, 0)); pointer-events: none; opacity: 0; -webkit-app-region: no-drag;
+  transition: transform var(--dur-pill) var(--spring), width var(--dur-pill) var(--spring), height var(--dur-pill) var(--spring), opacity var(--dur-fast) var(--ease-soft);
+}
+.slide-thumb.liquid.on { opacity: 1; }
+.slide-thumb.liquid.still { transition: none; }
+/* Mac 의 Seg(ui.jsx)도 받침에 유리 하이라이트를 더해요. pill 이면 알약 모양 */
+.slide-thumb.seat { box-shadow: var(--hi), var(--shadow-thumb), 0 0 0 1px var(--line); }
+.seg.pill, .seg.pill > .seg-item, .seg.pill > .slide-thumb.seat { border-radius: var(--r-chrome); }
+
+/* ---------- Dock 확대 ----------
+   막대 단추(.dock-item, 같은 부모의 바로 이웃끼리)에 마우스를 올리면 1.2배, 바로 옆은 1.08배. 손가락으로 쓰는 화면에서는 커지지 않아요.
+   세로 막대는 style="--dock-origin: left center" 처럼 커지는 쪽을 정해요. */
+.dock-item { transition: transform var(--dur-dock) var(--ease-out); transform-origin: var(--dock-origin, center); }
+@media (hover: hover) {
+  .dock-item:hover { transform: scale(var(--dock-scale)); }
+  .dock-item:hover + .dock-item, .dock-item:has(+ .dock-item:hover) { transform: scale(var(--dock-near)); }
+}
+.dock-item:active { transform: scale(.92); transition-duration: var(--dur-press, 90ms); }
+
+/* ---------- 주 단추: 빛 훑기 ----------
+   기존 .btn.primary(Mac·폰)에 위쪽 빛줄·아래 번지는 강조색 빛을 더하고, 마우스를 올리면 빛 한 줄이 왼쪽에서 오른쪽으로 훑고 지나가요.
+   빛은 단추 바탕 위·글자 아래(z-index -1, isolation)로만 그려요. 손가락 화면에서는 누를 때 훑어요. */
+.btn.primary { position: relative; overflow: hidden; isolation: isolate; }
+.btn.primary:not(:disabled) { box-shadow: inset 0 1px 0 var(--on-accent-line), 0 6px 16px -8px var(--accent-glow); }
+.btn.primary::after {
+  content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: -60%; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, var(--shine), transparent); transform: skewX(-18deg);
+  transition: left var(--dur-shine) var(--ease-out);
+}
+@media (hover: hover) { .btn.primary:not(:disabled):hover::after { left: 130%; } }
+@media (hover: none) { .btn.primary:not(:disabled):active::after { left: 130%; } }
+
+/* ---------- 숫자 굴림(Odometer) ----------
+   자리마다 0~9 세로 띠가 굴러가 새 숫자에 멈춰요(오른쪽 자리부터 60ms 씩 늦게). 표 숫자라 굴러도 폭이 흔들리지 않아요. 0 이면 흐린 글자. */
+.odometer { display: inline-flex; align-items: flex-start; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.odometer.is-zero { color: var(--muted); }
+.odo-col { display: inline-block; height: 1.15em; overflow: hidden; }
+.odo-strip { display: flex; flex-direction: column; transform: translateY(calc(var(--d, 0) * -1.15em)); transition: transform var(--dur-odometer) var(--ease-out); transition-delay: calc(var(--i, 0) * var(--odometer-step)); }
+.odo-strip > span, .odo-sym { display: block; height: 1.15em; }
+
+/* ---------- 배지 두 가지 ----------
+   빨간 숫자(.count-badge) = 나를 부르거나 내 답을 기다리는 것(승인·질문·대기). 회색 점(.new-dot) = 새 글만 있음.
+   둘레는 판 색 고리(--rim-solid)로 끊어요. .corner 면 아이콘 칸의 오른쪽 위에 붙어요(부모 position: relative). */
+.count-badge {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: var(--r-chrome); background: var(--badge); color: var(--badge-ink); font-size: var(--fs-xs); font-weight: 600; line-height: 1;
+  font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--rim-solid);
+}
+.count-badge.tick { animation: g-pop var(--dur-slow, 320ms) var(--ease-out) both; }
+.new-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 2px var(--rim-solid); }
+/* Mac 의 상태 점(ui.jsx Dot) tone 'new' 도 같은 회색 점 */
+.dot.new { background: var(--dot); }
+.count-badge.corner { position: absolute; top: -4px; right: -4px; }
+.new-dot.corner { position: absolute; top: 5px; right: 5px; }
+@keyframes g-pop { from { opacity: 0; transform: scale(.6); } }
+
+/* ---------- 빈 화면(Empty, Mac·폰 같은 모양) ----------
+   아이콘은 옅은 강조색 타일 위에(56, 폰 3.5rem), 제목 + 한 줄 + 단추 0~2. 타일은 강조 글자/옅은 강조 바탕 4.5:1(contrast.test.mjs). */
+.empty > .empty-icon {
+  display: inline-grid; place-items: center; box-sizing: border-box; width: 56px; height: 56px; margin-bottom: 10px;
+  border-radius: var(--r-card); background: linear-gradient(160deg, var(--sheen), transparent 60%), var(--accent-soft); color: var(--accent-ink);
+  box-shadow: var(--hi), inset 0 0 0 1px var(--line);
+}
+.empty > .empty-icon > svg { width: 26px; height: 26px; }
+.empty > .empty-icon.bad { background: var(--danger-bg); color: var(--danger-ink); }
+
+/* ---------- 떠 있는 면: 메뉴·말풍선·알림 줄(토스트)·찾기 ----------
+   글을 읽는 팝오버라 진한 유리(--glass-strong) + 빛 테두리·하이라이트. 오류·경고 알림 줄(폰 .bad 포함)은 제 색 그대로. */
+.menu, .tip, .msg-actions, .palette, .toast:not(.error, .warning, .bad) {
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong));
+  border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass-pop);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+}
+.toast:not(.error, .warning, .bad) { color: var(--ink); }
+
+/* ---------- 인증번호 칸(CodeInput) ----------
+   보이는 칸 여섯 개 위에 실제 입력칸 하나(투명)를 덮어, 붙여넣기·문자 자동 채우기·화면 읽기가 한 칸으로 동작해요.
+   치면 칸 바닥에서 옅은 강조색이 차오르고, 다 맞으면(.ok) 칸 사이가 붙어 한 칸이 되며 체크가 그려지고, 틀리면(.bad) 빨간 경계로 흔들려요. */
+.code-input { position: relative; display: inline-flex; align-items: center; gap: 12px; }
+.code-cells { position: relative; display: flex; gap: 8px; transition: gap var(--dur-merge) var(--ease-out) 150ms; }
+.code-cell {
+  display: grid; place-items: center; width: 42px; height: 50px; border-radius: var(--r-ctl); color: var(--ink);
+  font-family: var(--mono); font-size: var(--fs-xxl, var(--fs-title)); font-weight: 600; line-height: 1;
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) bottom / 100% 0% no-repeat, var(--glass-strong);
+  box-shadow: inset 0 0 0 1px var(--field-line);
+  transition: background-size var(--dur) var(--ease-out), border-radius var(--dur-merge) var(--ease-out), box-shadow var(--dur) var(--ease-soft);
+}
+.code-cell.filled { background-size: 100% 100%; }
+.code-input:focus-within .code-cell.active { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
+.code-input:focus-within .code-cell.active::after { content: ''; width: 2px; height: 1em; background: var(--accent); animation: g-caret 1s steps(1) infinite; }
+.code-field {
+  position: absolute; inset: 0; z-index: 1; box-sizing: border-box; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0;
+  border: 0; outline: none; background: transparent; opacity: 0; font-size: 16px; cursor: text; caret-color: transparent;
+}
+.code-field:disabled { cursor: default; }
+.code-input.bad .code-cell { box-shadow: inset 0 0 0 1.5px var(--danger), 0 0 0 3px var(--danger-bg); }
+.code-input.ok .code-cells { gap: 0; }
+.code-input.ok .code-cell { border-radius: 0; box-shadow: inset 0 1px 0 var(--ok), inset 0 -1px 0 var(--ok); }
+.code-input.ok .code-cell:first-child { border-radius: var(--r-ctl) 0 0 var(--r-ctl); box-shadow: inset 1px 1px 0 var(--ok), inset 0 -1px 0 var(--ok); }
+.code-input.ok .code-cell:last-child { border-radius: 0 var(--r-ctl) var(--r-ctl) 0; box-shadow: inset -1px 1px 0 var(--ok), inset 0 -1px 0 var(--ok); }
+.code-input.ok .code-cell:nth-child(n) { transition-delay: calc(var(--ci, 0) * 30ms); }
+.code-check { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ok); color: var(--on-ok); animation: g-pop var(--dur-slow, 320ms) var(--ease-out) both; }
+.code-input.long .code-cell { width: 36px; }
+@keyframes g-caret { 50% { opacity: 0; } }
+
+/* ---------- 체크 그리기·흔들림·종·숨 쉬는 점 ---------- */
+.draw-check path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: g-draw var(--dur-draw) var(--ease-out) .1s forwards; }
+@keyframes g-draw { to { stroke-dashoffset: 0; } }
+.shake { animation: g-shake var(--dur-shake) var(--ease-soft); }
+@keyframes g-shake { 0%, 100% { transform: none; } 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+/* 새 알림이 온 순간 종이 한 번 흔들려요(key 를 바꿔 다시 붙이면 다시 흔들림). */
+.bell-swing { transform-origin: 50% 10%; animation: g-bell 1s var(--ease-soft); }
+@keyframes g-bell { 0%, 40%, 100% { transform: rotate(0); } 8% { transform: rotate(14deg); } 16% { transform: rotate(-12deg); } 24% { transform: rotate(7deg); } 32% { transform: rotate(-4deg); } }
+/* 접속 점: 초록 고리가 숨 쉬듯 번져요(그림자 대신 겉 고리의 opacity·transform 만). 부모가 position 을 가져야 해요. */
+.presence-breath::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--ok); opacity: 0; pointer-events: none; animation: g-breath 2.4s ease-in-out infinite; }
+@keyframes g-breath { 0%, 100% { opacity: 0; transform: scale(.8); } 50% { opacity: .55; transform: scale(1.15); } }
+
+/* ---------- 업데이트 단추: 테두리 빛 회전(RingButton) ----------
+   단추 둘레 2px 로 강조색·오로라 색의 원뿔 빛이 천천히 돌아요. progress(0~100)를 주면 돌지 않고 그만큼 찬 고리가 돼요. */
+.ring-btn { position: relative; isolation: isolate; overflow: hidden; display: inline-grid; padding: 2px; margin: 0; border: 0; border-radius: var(--r-card); background: transparent; color: var(--accent-ink); cursor: pointer; }
+.ring-btn-glow { position: absolute; z-index: -1; inset: -50%; background: conic-gradient(from 0deg, var(--accent), var(--aurora-2), var(--aurora-3), var(--aurora-4), var(--accent)); animation: g-spin var(--dur-ring) linear infinite; }
+.ring-btn[data-progress] .ring-btn-glow { inset: 0; animation: none; background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), var(--line-strong) 0); }
+.ring-btn-face { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 0 10px; border-radius: inherit; background: var(--glass-strong-solid); font-size: var(--fs-sm); font-weight: 600; }
+.ring-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ring-btn:disabled { cursor: default; opacity: .6; }
+@keyframes g-spin { to { transform: rotate(360deg); } }
+
+/* ---------- 움직임 줄이기 ----------
+   Mac 은 prefers-reduced-motion, 폰은 <html data-reduced-motion>(ui/motion.js). 도는·떠도는 것은 멈추고, 그려지는 체크·떠오르는 판은 끝 모습으로. */
+@media (prefers-reduced-motion: reduce) {
+  .aurora > i, .ring-btn-glow, .rise, .shake, .bell-swing, .presence-breath::after, .draw-check path, .code-check, .count-badge.tick, .code-input:focus-within .code-cell.active::after { animation: none !important; }
+  .code-cells, .code-cell, .odo-strip, .slide-thumb.liquid, .dock-item, .btn.primary::after { transition: none !important; }
+  .draw-check path { stroke-dashoffset: 0; }
+  .dock-item:hover, .dock-item:hover + .dock-item, .dock-item:has(+ .dock-item:hover) { transform: none; }
+}
+:where(html[data-reduced-motion]) :is(.aurora > i, .ring-btn-glow, .rise, .shake, .bell-swing, .draw-check path, .code-check, .count-badge.tick), :where(html[data-reduced-motion]) .presence-breath::after { animation: none !important; }
+:where(html[data-reduced-motion]) :is(.code-cells, .code-cell, .odo-strip, .slide-thumb.liquid, .dock-item), :where(html[data-reduced-motion]) .btn.primary::after { transition: none !important; }
+:where(html[data-reduced-motion]) .draw-check path { stroke-dashoffset: 0; }
+
+svg.au-mark { display: block; flex: none; }
+
+/* Forced colors removes box shadows, including the insets used for input borders. */
+@media (forced-colors: active) {
+  svg.au-mark { forced-color-adjust: none; }
+  svg.au-mark .au-mark-edge { stroke: CanvasText; }
+  .code-cell, .auth .au-fld .input, .auth .input.au-in, .m-auth .m-in, input.m-in,
+  .liquid-seg-item, .ring-btn { border: 1px solid ButtonText; }
+  .code-input:focus-within .code-cell.active,
+  :is(input, textarea, select, button, [tabindex]):focus-visible { outline: 2px solid Highlight !important; outline-offset: 1px; }
+  .liquid-seg-item[aria-checked="true"] { border: 2px solid Highlight; }
+}

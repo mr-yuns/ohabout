@@ -307,7 +307,7 @@ test('거르기: 알림 끈 채널(중요한 알림만), 알림 끔, 방해 금�
   } finally { await t.stop(); }
 });
 
-test('채널과 관계없는 알림(가입 신청): 제목은 ohabout, 본문은 종류 문구', async () => {
+test('채널과 관계없는 알림(가입 신청): 제목은 Oh! About, 본문은 종류 문구', async () => {
   const f = fakePush();
   const t = await setup([['a', '가온']], { push: f.senders });
   try {
@@ -316,7 +316,7 @@ test('채널과 관계없는 알림(가입 신청): 제목은 ohabout, 본문은
     await t.call('POST', '/api/signup', { email: 'new@example.com', name: '새사람', password: 'password-test-1' });
     await until(() => f.sent.length >= 1);
     const n = f.sent[0];
-    assert.equal(n.title, 'ohabout');
+    assert.equal(n.title, 'Oh! About');
     assert.ok(['pending', 'org_pending'].includes(n.data.kind), n.data.kind);
     assert.ok(['새사람님이 가입을 신청했어요', '회사 가입 신청이 왔어요'].includes(n.body), n.body);
     assert.equal(n.data.roomId, undefined);
@@ -608,7 +608,7 @@ test('APNs 발송부: HTTP/2 로 /3/device/<토큰>, ES256 JWT(키 ID·팀 ID, 5
     await apns.send({ token: IOS('a'), ...msg, data: { ...msg.data, recipientId: 2, notificationSession } });
     assert.equal(got.at(-1).body.notificationSession, notificationSession);
     assert.equal(got.at(-1).body.aps['mutable-content'], 1, '일반 발송도 수신 세션을 확장에서 확인합니다');
-    assert.deepEqual(got.at(-1).body.aps.alert, { title: 'ohabout', body: '새 알림이 있어요.' });
+    assert.deepEqual(got.at(-1).body.aps.alert, { title: 'Oh! About', body: '새 알림이 있어요.' });
     assert.deepEqual(got.at(-1).body.ohaboutAlert, { title: msg.title, body: msg.body });
     // 모양이 틀린 토큰은 보내지 않고 지울 토큰으로
     assert.deepEqual(await apns.send({ token: 'not-hex', ...msg }), { status: 'gone', reason: 'BadDeviceToken' });
@@ -623,7 +623,7 @@ test('APNs 발송부: HTTP/2 로 /3/device/<토큰>, ES256 JWT(키 ID·팀 ID, 5
     assert.deepEqual(await apns.sendBadge({ token: IOS('a'), badge: -1 }), { status: 'fail', reason: 'BadBadge' });
     await apns.send({ token: IOS('a'), ...msg, preview: true });
     assert.equal(got.at(-1).body.aps['mutable-content'], 1);
-    assert.deepEqual(got.at(-1).body.aps.alert, { title: 'ohabout', body: '새 알림이 있어요.' });
+    assert.deepEqual(got.at(-1).body.aps.alert, { title: 'Oh! About', body: '새 알림이 있어요.' });
     assert.equal(got.at(-1).body.ohaboutAlert, undefined);
     assert.equal(got[0].body.aps['mutable-content'], undefined, '옛 기기는 그대로');
   } finally { apns.close(); await new Promise((r) => fake.close(r)); }

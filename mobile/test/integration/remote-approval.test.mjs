@@ -125,11 +125,19 @@ test('실제 로컬 서버 WebSocket을 거친 모바일 승인 요청·응답·
     mac.approval(approval, true);
     await until(() => queue.state.list.some((item) => item.id === approval.id));
     assert.equal(queue.state.list[0].canRespond, true);
-    await queue.respond(queue.state.list[0], 'once');
+    assert.equal(await queue.respond(queue.state.list[0], 'once'), true);
     assert.deepEqual(calls, [[91, 'once']]);
     assert.equal(queue.state.list.length, 0);
     mac.approval(approval, false, 'user');
     await until(() => closedIds.includes(approval.id));
+
+    const other = { ...approval, id: 92 };
+    pending.set(other.id, other);
+    mac.approval(other, true);
+    await until(() => queue.state.list.some((item) => item.id === other.id));
+    assert.equal(await queue.respond(queue.state.list[0], 'deny'), true);
+    assert.deepEqual(calls, [[91, 'once'], [92, 'deny']]);
+    assert.equal(queue.state.list.length, 0);
     queue.stop();
   });
 });

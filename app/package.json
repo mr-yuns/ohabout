@@ -81,7 +81,8 @@
       "icon": "build/icon.png",
       "identity": "-",
       "extendInfo": {
-        "CFBundleDisplayName": "ohabout",
+        "CFBundleDisplayName": "OhAbout",
+        "CFBundleName": "OhAbout",
         "LSHasLocalizedDisplayName": true,
         "CFBundleDevelopmentRegion": "ko",
         "LSApplicationCategoryType": "public.app-category.productivity"

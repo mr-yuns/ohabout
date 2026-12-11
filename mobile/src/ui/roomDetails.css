@@ -85,3 +85,12 @@
 /* 다른 사람이 내 봇 부르기: 스위치 줄 아래 한 줄 설명(기본값을 따르는지, 이곳에서 따로 정했는지) */
 .room-details-bot .room-details-bot-state { margin: .35rem .35rem .4rem; }
 .room-details-bot .room-details-bot-state .link-btn { min-height: 0; padding: 0; font-size: inherit; }
+
+/* 글라스 시안(PhoneChannel 방 정보 시트): 묶음마다 진한 유리 카드, '내 봇' 머리 */
+.room-details-prefs, .room-details-bot { margin: 10px 0; border: 1px solid var(--rim); border-radius: var(--r-panel); overflow: hidden; box-shadow: var(--hi), var(--shadow-glass);
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }
+.room-details-group { margin: 16px .35rem 2px; color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
+.room-details-group + .room-details-bot, .room-details-group + .room-details-prefs { margin-top: 6px; }
+/* 묶음 안의 묶음은 카드를 겹치지 않고 가는 선으로만 나눔 */
+.room-details-bot .room-details-prefs, .room-details-bot .room-details-bot { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; background: none; }
+.room-details-bot > .room-details-prefs:first-child { border-top: 0; }

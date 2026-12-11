@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, BusyButton, Confirm, Dot, Icon, LoadingText, Menu, MenuItem, Seg, Tip } from '../ui.jsx';
-import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, THEME_SHOWN_OPTIONS, useTheme } from './ThemePicker.jsx';
+import { Avatar, BusyButton, Confirm, Dot, Icon, LiquidSeg, LoadingText, Menu, MenuItem, NewDot, RingButton, Tip } from '../ui.jsx';
+import { AccentPicker, ACCENT_OPTIONS, THEME_MODE_OPTIONS, useTheme } from './ThemePicker.jsx';
 import { updateLine } from '../lib/updateProgress.js';
 import { createClickGate } from '../lib/people.js';
 import { openProfile } from '../lib/profileCard.js';
@@ -11,7 +11,8 @@ import { t } from '../../core/i18n/index.mjs';
 // 맨 왼쪽 떠 있는 유리 막대(칸 너비 76px 안에 폭 52px, 단추 40px 동그라미·아이콘 18px): 홈 · 채널 · 다이렉트 메시지 · 에이전트 · (서비스 봇) 와 아래쪽의 업데이트 · 가입 승인 · 접속 중인 사람 · 테마 · 내 프로필.
 // 위 막대 아래에서 시작해요(워크스페이스 단추와 검색 단추는 위 막대 TopBar 로). 막대 바탕은 창을 끄는 영역(drag), 단추는 끌기에서 빠집니다(styles.css .rail).
 // 알림(종) 단추는 위 막대 맨 오른쪽으로 옮겼어요(TopBar › AlertsBell).
-function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, countName = '', children, className = '', ...rest }) {
+// quiet: 새 글만 있는 목록(채널·다이렉트 메시지)은 숫자 대신 회색 점(NewDot). 수는 화면 읽기 이름에만 남겨요(배지 두 종류 규칙: 빨강 숫자 = 나를 부름).
+function RailButton({ label, shortcut = '', active = false, badge = 0, tone = '', dot = false, quiet = false, countName = '', children, className = '', ...rest }) {
   const count = badge > 99 ? '99+' : badge;
   // 배지: 그린 뒤에 생기면 톡 나타나고(.pop), 수가 바뀌면 숫자가 아래에서 올라와요(.num.tick, interact.css). 처음 그릴 때는 그대로.
   const firstBadge = useRef(badge);
@@ -20,11 +21,12 @@ function RailButton({ label, shortcut = '', active = false, badge = 0, tone = ''
   const tick = moved.current;
   const named = badge > 0 ? (countName ? `${label} · ${countName} ${count}` : `${label} ${count}`) : label; // countName: 수 앞에 붙는 이름("서비스 봇 · 확인 필요 2")
   return (
-    <Tip text={label} kbd={shortcut} className="rail-tip">
+    <Tip text={label} kbd={shortcut} className="rail-tip dock-item">
       {(id) => (
         <button type="button" className={`rail-btn${active ? ' on' : ''}${className ? ` ${className}` : ''}`} aria-label={named} aria-describedby={id} aria-current={active && !rest['aria-haspopup'] ? 'page' : undefined} {...rest}>
           {children}
-          {badge > 0 && <span className={`rail-badge${tone ? ` ${tone}` : ''}${firstBadge.current ? '' : ' pop'}`} aria-hidden="true"><span key={tick ? count : 'n'} className={`num${tick ? ' tick' : ''}`}>{count}</span></span>}
+          {badge > 0 && quiet && <NewDot corner />}
+          {badge > 0 && !quiet && <span className={`rail-badge${tone ? ` ${tone}` : ''}${firstBadge.current ? '' : ' pop'}`} aria-hidden="true"><span key={tick ? count : 'n'} className={`num${tick ? ' tick' : ''}`}>{count}</span></span>}
           {dot && badge === 0 && <i className="rail-dot" aria-hidden="true" />}
         </button>
       )}
@@ -97,9 +99,20 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
   const spinning = !!line && pct === null && !line.failed;
   const label = !line ? t('nav.rail.updateTo', { version: update.version }) : line.failed ? t('nav.rail.updateRetry', { title: updateStageText(progress.stage, line, t) }) : line.pct !== null ? t('nav.rail.updatePct', { pct: line.pct }) : line.title;
   const state = !line ? 'ready' : line.failed ? 'failed' : 'busy';
+  // 새 버전이 있거나 받는 % 를 알 때는 둘레 빛 고리 단추(RingButton): 준비면 빛이 돌고, 받는 중이면 고리가 % 만큼 차요.
+  const ring = state === 'ready' || (state === 'busy' && !spinning);
   return (
     <>
       {line && <span className="sr-only" role="status" aria-live="polite">{updateStageText(progress.stage, line, t)}</span>}
+      {ring ? (
+        <Tip text={label} className="rail-tip dock-item">
+          {(id) => (
+            <RingButton label={label} aria-describedby={id} className={`rail-update rail-ring ${state}`} progress={state === 'busy' ? (pct || 0) : undefined} disabled={state === 'busy'} onClick={state === 'ready' ? onUpdate : undefined}>
+              {state === 'ready' ? <Icon.Download size={18} /> : <b className="rail-ring-pct">{pct || 0}</b>}
+            </RingButton>
+          )}
+        </Tip>
+      ) : (
       <RailButton label={label} className={`rail-update ${state}`} disabled={state === 'busy'} onClick={state === 'ready' ? onUpdate : state === 'failed' ? onRetry : undefined}>
         {spinning ? <i className="spin md accent" aria-hidden="true" /> : (
           <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true">
@@ -110,6 +123,7 @@ function UpdateButton({ update, progress, onUpdate, onRetry }) {
           </svg>
         )}
       </RailButton>
+      )}
     </>
   );
 }
@@ -211,7 +225,7 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
   const [anchor, setAnchor] = useState(null);
   const [theme, setTheme] = useTheme(saved, onTheme);
   const mode = THEME_MODE_OPTIONS.find((o) => o.value === theme.mode)?.label || '';
-  // '시스템'은 따로 고르는 칸이 아니라 "Mac 설정을 따르기" 체크예요. 따르는 동안 칸 표시는 지금 Mac 이 보여 주는 밝기를 따라가요.
+  // 밝기는 설정 › 화면과 같은 세 칸(시스템·밝게·어둡게)이에요. '시스템'(Mac 설정을 따름)이면 단추 그림은 지금 Mac 이 보여 주는 밝기를 따라가요.
   const following = theme.mode === 'system';
   const systemDark = useSystemDark(); // Mac 밝기가 바뀌면 단추 그림과 칸 표시도 따라 바뀌어요
   const shown = following ? (systemDark ? 'dark' : 'light') : theme.mode;
@@ -225,12 +239,8 @@ function ThemeButton({ theme: saved, onTheme, onOpenLook }) {
         <Menu anchor={anchor} up side="right" onClose={() => setAnchor(null)} width={308} label={t('nav.rail.themeMenu')} className="rpop theme-pop">
           <div className="menu-label rpop-head">{t('nav.rail.brightness')}</div>
           <div className="theme-pop-row">
-            <Seg value={following ? shown : theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_SHOWN_OPTIONS} aria-label={t('nav.rail.brightness')} />
+            <LiquidSeg block value={theme.mode} onChange={(m) => setTheme({ mode: m })} options={THEME_MODE_OPTIONS} aria-label={t('nav.rail.brightness')} />
           </div>
-          <label className="theme-pop-follow">
-            <input type="checkbox" checked={following} onChange={(e) => setTheme({ mode: e.target.checked ? 'system' : shown })} />
-            <span>{t('nav.rail.followMac')}</span>
-          </label>
           <div className="theme-pop-row">
             <span className="theme-pop-title">{t('nav.rail.accent')}</span>
             <AccentPicker value={theme.accent} custom={theme.custom} onChange={setTheme} />
@@ -313,9 +323,9 @@ export default function Rail({ user, space, list = 'home', counts = {}, agentTur
   return (
     <nav className="rail drag" aria-label={t('nav.rail.main')}>
       <div ref={views} className="rail-group" data-rail={RAIL_ITEMS.join(' ')}>
-        {/* 배지: 에이전트 = 내 차례(승인·질문·계획 확인을 기다리는) 에이전트 작업 수(주황) */}
+        {/* 배지: 홈·에이전트(내 차례인 작업 수)·서비스 봇(내 확인 필요 수)은 빨간 숫자, 채널·다이렉트 메시지는 새 글 회색 점 */}
         {RAIL_LISTS.filter(({ list: k }) => k !== 'svcbot' || svcBots).map(({ list: k, label, Glyph, shortcut = '' }) => (
-          <RailButton key={k} label={k === 'svcbot' && !badgeOf(k) && svcBots?.running ? t('nav.rail.working', { label }) : label} shortcut={shortcut} active={list === k} badge={badgeOf(k)} tone={k === 'agent' || k === 'svcbot' ? 'warn' : ''}
+          <RailButton key={k} label={k === 'svcbot' && !badgeOf(k) && svcBots?.running ? t('nav.rail.working', { label }) : label} shortcut={shortcut} active={list === k} badge={badgeOf(k)} quiet={k === 'channel' || k === 'dm'}
             countName={k === 'svcbot' ? t('nav.rail.needsReview') : ''} dot={k === 'svcbot' && !!svcBots?.running} data-list={k} onClick={() => onList?.(k)}>
             <Glyph size={18} />
           </RailButton>

@@ -2,6 +2,7 @@
 // 카드의 색·스피너·단추는 화면이 실행 상태(svc_bot_runs.state, 실시간 svc.run)로 그리고, 여기서는 잠긴 본문(사람이 읽을 글)만 만들어요.
 // 그래서 옛 화면·폰에서도 카드가 읽히는 글로 보여요. 봇 이름·"서비스 봇" 꼬리표·"△△님의 요청"은 서버가 단 meta(svcBot·svcAskedBy)로 화면이 붙여요.
 // 시험: test/serviceBotPolicy.test.mjs (카드·그대로 올리기·비밀값)
+import { BRAND_NAME } from '../../core/brand.mjs';
 import { screenBotAnswer } from '../secretText.mjs';
 
 export const CARD_TEXT_MAX = 12000;
@@ -96,7 +97,7 @@ export function screen(text, known = []) {
 
 /** PR 본문: 결과 요약 + 출처 한 줄(경로·비밀값은 이미 검사한 글만 넣어요) */
 export function prBody({ result, botName, runId }) {
-  return `${String(result || '').trim()}\n\n---\nohabout 서비스 봇 ‘${String(botName || '').slice(0, 60)}’ 실행 #${runId}`; // hangul-ok: PR body sent to GitHub/GitLab
+  return `${String(result || '').trim()}\n\n---\n${BRAND_NAME} 서비스 봇 ‘${String(botName || '').slice(0, 60)}’ 실행 #${runId}`; // hangul-ok: PR body sent to GitHub/GitLab
 }
 
 /** PR 제목: 결과의 첫 줄(꾸밈 표시 뺌) */

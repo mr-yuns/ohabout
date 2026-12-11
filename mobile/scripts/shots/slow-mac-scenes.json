@@ -1,0 +1,39 @@
+[
+  {
+    "name": "m.agents.slow-retry", "size": [375, 812], "theme": "light",
+    "steps": [
+      {"key": "Escape"},
+      {"clickIf": "건너뛰기", "scope": ".m-setup button"},
+      {"clickIf": "나중에", "scope": ".m-setup button"},
+      {"clickIf": "건너뛰기", "scope": ".m-setup button"},
+      {"home": true},
+      {"eval": "(()=>{const r=window.ohaboutShotSeed.remote, old=r.request.bind(r); window.__readProbe={calls:0}; r.request=(op,...a)=>{if(op!=='solo.list')return old(op,...a); window.__readProbe.calls++;return new Promise((ok,no)=>{window.__readProbe.fail=()=>no(new Error('Demo timeout'));window.__readProbe.done=()=>ok({rows:[]})});};})()"},
+      {"clickCss": ".tabbar .tab", "nth": 3},
+      {"wait": 800},
+      {"wait": 1500},
+      {"wait": 4200},
+      {"eval": "(()=>{const el=[...document.querySelectorAll('.sheet-note[role=status]')].find(e=>e.innerText.includes('MacBook Pro')&&e.getBoundingClientRect().width); if(!el||!/(기다리고|Waiting for a reply)/i.test(el.innerText))throw Error('Missing delayed Mac status');return el.innerText})()", "print": true},
+      {"eval": "window.__readProbe.fail()"},
+      {"has": ".error-state .btn"},
+      {"eval": "(()=>{const b=document.querySelector('.error-state .btn'); b.click(); b.click()})()"},
+      {"eval": "(()=>{const p=window.__readProbe; if(p.calls!==2)throw Error('Unexpected total requests: '+p.calls);p.done();return p.calls})()", "print": true},
+      {"wait": 700},
+      {"eval": "(()=>{if(document.querySelector('.error-state')||document.body.innerText.includes('Demo timeout')) throw Error('Retry failed'); return 'Recovered'})()", "print": true}
+    ]
+  },
+  {
+    "name": "m.settings.bot-help", "size": [375, 812], "theme": "light",
+    "steps": [
+      {"key": "Escape"},
+      {"clickIf": "건너뛰기", "scope": ".m-setup button"},
+      {"clickIf": "나중에", "scope": ".m-setup button"},
+      {"clickIf": "건너뛰기", "scope": ".m-setup button"},
+      {"home": true},
+      {"clickCss": ".tabbar .tab", "nth": 4},
+      {"wait": 800},
+      {"click": "봇", "scope": ".nav-row", "includes": true},
+      {"wait": 900},
+      {"eval": "(()=>{const ds=[...document.querySelectorAll('.bot-setting-help')];if(ds.length!==2||ds.some(x=>x.open))throw Error('Collapsed help missing'); ds[0].querySelector('summary').click();if(!ds[0].open||ds[1].open)throw Error('Disclosure toggle failed');return ds.map(x=>x.querySelector('summary').innerText);})()", "print": true}
+    ]
+  }
+]

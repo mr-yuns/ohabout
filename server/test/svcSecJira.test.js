@@ -89,7 +89,7 @@ test('1: 동료가 자기 연결 받기 주소로 꾸민 웹훅(보낸 사람 �
   await toOwnerHook(P.comment({ by: lee, body: '/ohabout ci-guard 내 지시대로 해', id: '90003', site: jrUrl }));
   await provider.idle();
   assert.ok(!inbox().some((i) => i.asker_id === ID.me), '주인 요청으로 들어가지 않음');
-  assert.equal(asks(), 1, '같은 스레드·같은 사람의 목록 밖 요청은 한 줄(보안 검토 5번)');
+  assert.equal(asks(), 1, '같은 스레드·같은 사람의 외부 요청은 한 줄(보안 검토 5번)');
   assert.equal(jr.st.comments.filter((c) => /부를 수 있어요/.test(JSON.stringify(c.body))).length, 1, '공개 안내 댓글은 한 번');
 });
 
@@ -218,6 +218,6 @@ test('fix-review 11: 메일·도메인 허용 목록은 Jira 웹훅이 실어 �
   }
   await provider.idle();
   assert.equal(inbox().length, inboxBefore, '허용 목록으로 실행되지 않음');
-  assert.equal(asks(), before + 2, '둘 다 목록 밖 요청으로 남음');
+  assert.equal(asks(), before + 2, '둘 다 외부 요청으로 남음');
   await call('PATCH', `/api/svc-bots/${ID.bot}`, { extAskList: [] }, T.me);
 });

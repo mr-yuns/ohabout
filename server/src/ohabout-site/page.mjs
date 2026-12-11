@@ -4,10 +4,10 @@ import { ohaboutPagePath as url, caseRoute, featureRoute, hasOhaboutPage, DEFAUL
 import { documentationMeta, renderDocumentation } from './documentation.mjs';
 import { renderOhaboutFooter } from './footer.mjs';
 import { renderSiteHeader } from './header.mjs';
-import { SITE_NAME } from './brand.mjs';
+import { PUBLIC_REPOSITORY, SITE_NAME } from './brand.mjs';
 import { homeIntro, homeScenes } from './home-content.mjs';
 import { icon } from './icons.mjs';
-import { picture, sceneChips } from './scenes.mjs';
+import { mediaName, picture, sceneChips } from './scenes.mjs';
 
 const assetRoot = '/ohabout-assets';
 const mediaRoot = assetRoot + '/media';
@@ -55,7 +55,7 @@ const enlargeButton = c => `<button class="textlink enlarge" type="button" data-
 function media(c, id) {
   const { t, lang } = c, f = features[id][lang];
   if (id === 'overview') {
-    const poster = `${mediaRoot}/overview.webp`;
+    const poster = `${mediaRoot}/${mediaName('overview', lang)}.webp`;
     return `<figure class="shot">${picture(id, f.alt, false, lang)}<figcaption><span>${t.captured}</span>
       <a class="textlink" data-overview href="${poster}" target="_blank" rel="noopener">${icon('expand')}${t.enlarge}</a></figcaption></figure>`;
   }
@@ -99,7 +99,7 @@ function product(c) {
       <div class="acts">
         ${zip ? buttonLink(zip, t.downloadMac, 'download') : buttonLink(url(lang, 'install'), t.install, 'arrow')}
         <button type="button" class="btn ghost" data-say="${esc(t.appStorePending)}">${esc(t.appStore)}</button>
-        <button type="button" class="btn ghost" data-say="${esc(t.githubPending)}">${esc(t.github)}</button>
+        <a class="btn ghost" href="${PUBLIC_REPOSITORY}">GitHub</a>
       </div>
       <div class="req">${t.requirements}</div>
       ${zip ? `<p class="req">${t.heroHint}</p>` : ''}
@@ -107,7 +107,7 @@ function product(c) {
     </section>
     ${homeTour(c)}
     <section class="phones" aria-labelledby="phones-heading"><div><h2 id="phones-heading">${esc(t.phonesTitle)}</h2><p>${esc(t.phonesDesc)}</p></div>
-      <div class="pair">${picture('phone-home', t.phoneHomeAlt)}${picture('phone-chats', t.phoneChatsAlt)}</div></section>
+      <div class="pair">${picture('phone-home', t.phoneHomeAlt, false, lang)}${picture('phone-chats', t.phoneChatsAlt, false, lang)}</div></section>
     <section class="start"><div><h2>${t.seeGuides}</h2><p>${t.seeGuidesDesc}</p></div>
       ${buttonLink(url(lang, 'docs'), t.docs, 'arrow')}</section>
   </main>`;

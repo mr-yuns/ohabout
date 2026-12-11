@@ -1,3 +1,4 @@
+import { BRAND_NAME } from '../core/brand.mjs';
 import { isChatPlatform } from '../electron/agentPlatforms.mjs';
 import { EXT_ACT_DONE, extActLoop } from './lib/svcText.js';
 import { extActNotice } from './lib/serviceBots.js';
@@ -63,7 +64,7 @@ import AiPanel, { clearAiDrafts, useAiLog } from './components/WorkspacePanel.js
 import { setTaskDrafts } from './lib/aiTask.js';
 import PreviewAiPanel from './components/PreviewAiPanel.jsx';
 import BotChip from './components/BotChip.jsx';
-import { approvalBannerText, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
+import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
 import { PlanDialog } from './components/AiParts.jsx';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from './lib/roomNav.js';
 import { useAgentUnread, useThreads } from './lib/useAlertSources.js';
@@ -1854,7 +1855,7 @@ export default function App() {
   const popoutTitle = config.windowRoomId ? snap?.room?.title : null;
   useEffect(() => {
     if (!config.windowRoomId) return;
-    document.title = popoutTitle ? `‘${popoutTitle}’ — ohabout` : 'ohabout';
+    document.title = popoutTitle ? `‘${popoutTitle}’ — ${BRAND_NAME}` : BRAND_NAME;
   }, [config.windowRoomId, popoutTitle]);
   // 별도 창의 채널이 닫히면(채널 나가기·1:1 대화 나가기·접근을 잃음 등) "채널을 여는 중"에 멈추지 않게 창을 닫습니다.
   // 열어 둔 세션 탭이 있으면 창을 닫지 않고 홈(세션 탭)을 보여 줍니다.
@@ -3379,9 +3380,12 @@ export default function App() {
       : soloRequests.find(a => a.roomId === soloKey) || soloRequests[0];
     viewRequest(next);
   }
-  const approvalStrip = waitingApprovals.length > 0 ? (
-    <button type="button" className="approval-strip" onClick={() => viewRequest(waitingApprovals[0])}>
-      <Icon.Shield size={16} /><span className="grow">{approvalBannerText(waitingApprovals, snap ? currentId : homeShown ? soloKey : currentId)}</span><span className="approval-strip-go">{tNow('nav.app.view')}</span>
+  // 승인 띠는 지금 보는 방·작업과 관련된 요청이 있을 때만(점심 방까지 모든 방에 반복되지 않게). 전체 수는 종·막대 배지·홈 카드가 맡아요.
+  const stripHere = snap ? currentId : homeShown ? soloKey : currentId;
+  const hereApprovals = approvalsHere(waitingApprovals, stripHere);
+  const approvalStrip = hereApprovals.length > 0 ? (
+    <button type="button" className="approval-strip" onClick={() => viewRequest(hereApprovals[0])}>
+      <Icon.Shield size={16} /><span className="grow">{approvalBannerText(hereApprovals, stripHere)}</span><span className="approval-strip-go">{tNow('nav.app.view')}</span>
     </button>
   ) : null;
   const storeStrip = storeWarn && !config.windowRoomId ? (

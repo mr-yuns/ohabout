@@ -1,13 +1,13 @@
 /* 설정 › 내 신고·차단한 사용자(ReportsBlocks.jsx): 상태로 보기 고르기, 신고 카드, 차단 줄 */
 .reports-wrap { min-width: 0; margin-top: -8px; }
 .rep-filter { margin: 4px var(--gut) 10px; }
-.rep-filter label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--sub); }
+.rep-filter label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-md); color: var(--sub); }
 .rep-filter select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-base); }
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
-.rep-card .h b { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 500; }
+.rep-card .h b { flex: 1; min-width: 0; font-size: .96875rem; font-weight: 500; }
 .rep-card p { margin: 0; font-size: var(--fs-md2); color: var(--sub); }
-.rep-open { align-self: flex-start; min-height: 30px; height: 30px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 15px; }
+.rep-open { align-self: flex-start; min-height: 30px; height: 30px; padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-base); }
 .rep-pill { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs2); font-weight: 500; white-space: nowrap; }
 .rep-pill.new { background: var(--accent-soft); color: var(--accent-ink); }
 .rep-pill.reviewing { background: var(--warn-bg); color: var(--warn-ink); }
@@ -15,27 +15,27 @@
 .rep-pad { padding: 0 var(--gut); }
 .rep-pad .btn { width: 100%; }
 .rep-pad .btn.big.gray, .block-row .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
-.rep-foot, .rep-note, .rep-err { margin: 0; padding: 10px calc(var(--gut) + 4px); color: var(--sub); font-size: 13px; line-height: 1.5; }
+.rep-foot, .rep-note, .rep-err { margin: 0; padding: 10px calc(var(--gut) + 4px); color: var(--sub); font-size: var(--fs-md); line-height: 1.5; }
 .rep-note.center { text-align: center; }
 .rep-err { color: var(--danger-ink); }
 .rep-retry { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
 .rpt-track { display: flex; gap: 12px; list-style: none; margin: 0 0 14px; padding: 0; }
-.rpt-track li { display: flex; align-items: center; gap: 6px; color: var(--sub); font-size: 14px; }
+.rpt-track li { display: flex; align-items: center; gap: 6px; color: var(--sub); font-size: var(--fs-sub); }
 .rpt-track li i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--sep); color: var(--on-accent); }
 .rpt-track li.done i { background: var(--accent); border-color: var(--accent); }
 .rpt-track li.now { color: var(--ink); font-weight: 600; }
 .rpt-track li.now i { border-color: var(--accent); }
 .rep-facts { margin: 0 0 12px; }
-.rep-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; font-size: 15px; }
+.rep-facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; font-size: var(--fs-base); }
 .rep-facts dt { color: var(--sub); }
 .rep-facts dd { margin: 0; text-align: right; }
 .sheet-actions.one { grid-template-columns: 1fr; }
 .block-row { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
 .block-row + .block-row::before { content: ''; position: absolute; top: 0; right: 0; left: 56px; border-top: .5px solid var(--sep); }
-.block-row .avatar { width: 32px; height: 32px; font-size: 13px; flex: none; }
+.block-row .avatar { width: 32px; height: 32px; font-size: var(--fs-md); flex: none; }
 .block-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.block-row b { font-size: 15px; font-weight: 500; }
+.block-row b { font-size: var(--fs-base); font-weight: 500; }
 .block-row small { font-size: var(--fs-sm2); color: var(--sub); }
-.block-row .btn.small { flex: none; min-height: 32px; padding: 0 12px; font-size: var(--fs-md2); }
+.block-row .btn.small { flex: none; min-height: max(44px, var(--tap)); padding: 0 12px; font-size: var(--fs-md2); }
 .reports-wrap > .section-body { margin: 0 var(--gut); }
 .reports-wrap > .section-foot { padding: 7px calc(var(--gut) + 4px) 0; }

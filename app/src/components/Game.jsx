@@ -27,9 +27,6 @@ import { roomKind } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { catalogPeople, catalogReason, catalogTime, groupLabel } from '../lib/gameNames.js';
 
-// 입력칸의 게임 고르기 명령(Composer 가 아직 한국어 명령만 받아요)
-const GAME_COMMAND = '/게임'; // hangul-ok: phase 4 (slash command, Composer)
-
 // 고르기 창·카드 머리의 종류 아이콘(core/games/index.mjs 의 icon 이름 → 선 아이콘)
 const GAME_ICON = {
   wheel: Icon.Wheel, dice: Icon.Dice, ticket: Icon.Ticket, hand: Icon.Hand, ladder: Icon.Ladder, chain: Icon.Chain, choseong: Icon.Choseong,
@@ -350,7 +347,7 @@ export function GamePicker({ roomId, dm = false, onPick, onClose }) {
   return (
     <Modal title={t('games.gameUi.pickTitle')} size="lg" desc={t('games.gameUi.pickDesc', { kind: roomKind(dm) })} onClose={onClose}
       foot={<>
-        <span className="game-pick-foot">{t('games.gameUi.pickFoot', { cmd: '\u0001' }).split('\u0001').flatMap((part, i) => (i ? [<b key="cmd">{GAME_COMMAND}</b>, part] : [part]))}{live != null && !old ? t('games.gameUi.pickLive', { n: live, max: GAMES_PER_ROOM }) : ''}{live == null && <LoadingText className="game-pick-wait" text={t('games.gameUi.pickWait')} />}</span>
+        <span className="game-pick-foot">{t('games.gameUi.pickFoot', { cmd: '\u0001' }).split('\u0001').flatMap((part, i) => (i ? [<b key="cmd">{t('games.gameUi.pickCommand')}</b>, part] : [part]))}{live != null && !old ? t('games.gameUi.pickLive', { n: live, max: GAMES_PER_ROOM }) : ''}{live == null && <LoadingText className="game-pick-wait" text={t('games.gameUi.pickWait')} />}</span>
         <button type="button" className="btn" onClick={onClose}>{t('games.gameUi.close')}</button>
       </>}>
       {old && <p className="hint warn" role="status">{t('games.gameUi.pickOld')}</p>}

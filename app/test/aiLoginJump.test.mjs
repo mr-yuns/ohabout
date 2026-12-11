@@ -24,7 +24,7 @@ test('로그인 명령: Claude 는 auth login, Codex 는 login. 터미널 파일
   assert.equal(aiLoginCommand({ ai: 'claude', bin: '/opt/homebrew/bin/claude' }), "'/opt/homebrew/bin/claude' auth login");
   assert.equal(aiLoginCommand({ ai: 'codex' }), 'codex login');
   assert.throws(() => aiLoginCommand({ ai: 'llm' }));
-  assert.match(resumeScript('x', '로그인을 마치면 이 창을 닫고 ohabout으로 돌아오세요.'), /^#!\/bin\/zsh\n# ohabout이 만든 파일이에요\. 로그인을 마치면/);
+  assert.match(resumeScript('x', '로그인을 마치면 이 창을 닫고 ohabout으로 돌아오세요.'), /^#!\/bin\/zsh\n# Oh! About이 만든 파일이에요\. 로그인을 마치면/);
   assert.match(read('electron/main.mjs'), /handle\('ai:login', async \(rawAi\) => \{[\s\S]{0,400}openTerminal\(aiLoginCommand\(\{ ai, bin \}\), `login-\$\{ai\}`/);
 });
 

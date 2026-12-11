@@ -482,7 +482,7 @@
 .svc-ext-ask.compact .svc-ask-text b { font-size: var(--fs-sm); flex-wrap: nowrap; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .svc-ext-ask.compact .svc-ask-text small { font-size: var(--fs-xs); display: block; white-space: nowrap; -webkit-line-clamp: unset; }
 .svc-ext-ask.compact .svc-ext-quote { display: none; }
-.svc-ext-ask.compact .svc-ask-btns { width: 100%; padding-left: 33px; }
+.svc-ext-ask.compact .svc-ask-btns { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; box-sizing: border-box; padding-left: 33px; }
 .alert-ext { margin: 0; }
 .svc-run-ext { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 76px; font-size: var(--fs-sm); color: var(--ok-ink); }
 .svc-run-ext.failed { color: var(--danger-ink); }
@@ -562,7 +562,7 @@
 .ext-manual { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 2px 0; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--line-soft); background: var(--chip); }
 .svc-conn-list > .ext-manual, .svc-setup > .ext-manual { margin-left: 48px; }
 .svc-setup > .ext-manual { margin-left: 0; }
-.ext-manual-h { display: flex; align-items: center; gap: 6px; color: var(--warn, #9a5b00); }
+.ext-manual-h { display: flex; align-items: center; gap: 6px; color: var(--warn-ink); }
 .ext-manual p { margin: 0; font-size: var(--fs-sm); line-height: 1.45; }
 .ext-copy { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
 .ext-copy > .svc-mut { flex: 0 0 72px; }
@@ -572,8 +572,8 @@
 .gl-kinds > div { display: flex; flex-direction: column; gap: 2px; }
 .gl-kinds small { color: var(--sub); line-height: 1.45; }
 .gl-picker { display: flex; flex-direction: column; gap: 8px; }
-.conn-text .conn-warn { color: var(--warn, #9a5b00); }
-.svc-mut.warn { color: var(--warn, #9a5b00); }
+.conn-text .conn-warn { color: var(--warn-ink); }
+.svc-mut.warn { color: var(--warn-ink); }
 
 /* Slack 구성 토큰 창(목업 42, ServiceBotSlack.jsx SlackTokenDialog): 세 걸음 + 잠금 안내 */
 .sl-token { display: grid; gap: 16px; }
@@ -637,7 +637,7 @@
 .svc-diff > div { display: flex; gap: 8px; padding: 0 10px; white-space: pre-wrap; word-break: break-word; }
 .svc-diff > div > span { flex: none; width: 10px; font-weight: 600; }
 .svc-diff > .add { background: var(--ok-bg, rgba(46, 160, 67, .12)); color: var(--ok-ink, var(--ink)); }
-.svc-diff > .del { background: var(--bad-bg, rgba(218, 54, 51, .1)); color: var(--bad-ink, var(--ink)); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .25); }
+.svc-diff > .del { background: var(--danger-bg); color: var(--danger-ink); text-decoration: line-through; text-decoration-color: currentColor; }
 .svc-diff > small { display: block; padding: 4px 10px; }
 .svc-file-h b.plain { font: 650 var(--fs-md) var(--font, inherit); }
 .svc-upkeep-row { display: flex; align-items: center; gap: 14px; padding: 11px 16px; border-top: 1px solid var(--line-soft); font-size: var(--fs-sm); }

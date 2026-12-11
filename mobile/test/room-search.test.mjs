@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findRoomMessageBatch, findRoomMessageHit, refreshRoomSearchHit } from '../src/ui/roomSearch.js';
+import { filterRoomHits, findRoomMessageBatch, findRoomMessageHit, refreshRoomSearchHit } from '../src/ui/roomSearch.js';
 
 const row = (id, body, rest = {}) => ({ id, body, authorName: '테스트', ...rest });
 const options = { roomId: 5, query: 'ㄱㅇ' };
@@ -95,3 +95,17 @@ test('폰 대화 목록·복사·고른 글은 블록을 짧은 표시로 바꾸
   assert.match(read('Message.jsx'), /const activityPreview = parsedActivity\?\.kind \? parsedActivity : null;/);
 });
 
+
+test('폰 채널 검색에서 보낸 사람과 기간은 함께 적용되고 페이지를 더 불러와도 유지된다', () => {
+  const now = new Date(2026, 11, 11, 15);
+  const hit = (id, authorId, daysAgo) => findRoomMessageHit(row(id, '공유', {
+    authorId, createdAt: new Date(2026, 11, 11 - daysAgo, 13).toISOString(),
+  }), '공유');
+  const hits = [hit(7, 1, 0), hit(6, 2, 0), hit(5, 1, 1), hit(4, 1, 8)];
+  const ids = (authorId, period) => filterRoomHits(hits, authorId, period, now).map((h) => h.id);
+  assert.deepEqual(ids(1, 'today'), [7]);
+  assert.deepEqual(ids(1, 'week'), [7, 5]);
+  assert.deepEqual(ids(2, ''), [6]);
+  assert.deepEqual(ids(null, ''), [7, 6, 5, 4]);
+  assert.deepEqual(filterRoomHits([...hits, hit(3, 1, 4)], 1, 'week', now).map((h) => h.id), [7, 5, 3]);
+});

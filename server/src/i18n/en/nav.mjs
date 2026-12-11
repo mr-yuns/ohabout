@@ -60,8 +60,8 @@ export default {
     approveAdminAsk: "Approve {name}'s sign-up?\nThey will become the company admin for {domain}.",
     openUsers: 'Open user management',
     openOrg: 'Open company settings',
-    theme: 'Theme · {mode} · {accent}',
-    themeMenu: 'Theme',
+    theme: 'Appearance · {mode} · {accent}',
+    themeMenu: 'Appearance',
     brightness: 'Brightness',
     followMac: 'Match Mac setting',
     accent: 'Accent color',
@@ -197,7 +197,7 @@ export default {
     },
     dialog: {
       thread: 'Search in thread',
-      room: 'Find messages',
+      room: 'Search messages',
       all: 'Search',
     },
     input: {

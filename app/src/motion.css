@@ -2,7 +2,9 @@
    튀는(overshoot) 움직임은 작은 부품에만 씁니다(docs/design/principles.md 8장). 48px 이하인 것(고른 표시, 스위치 손잡이)에만 --spring(넘침 4%),
    24px 이하인 것(반응, 체크, 배지, 보내기 단추)에만 --spring-pop(넘침 12%). 창·옆 칸·설정 화면·메뉴 같은 큰 면은 아래 --ease-* 곡선 그대로입니다.
    스프링을 쓰는 규칙은 interact.css 에 모읍니다(test/motionPolish.test.mjs 가 쓰는 곳을 허용 목록으로 검사). 길이는 아래 토큰만 씁니다.
-   사라지는 움직임은 lib/motion.js 의 leave() 가 남긴 복제본(.ghost)에 겁니다. 움직임 줄이기를 켜면 모두 멈춥니다(styles.css 끝). */
+   사라지는 움직임은 lib/motion.js 의 leave() 가 남긴 복제본(.ghost)에 겁니다. 움직임 줄이기를 켜면 모두 멈춥니다(styles.css 끝).
+   2026-12 글라스 개편의 움직임(판 떠오름·액체 알약·Dock 확대·숫자 굴림·빛 훑기·체크 그리기·흔들림·오로라·테두리 빛)은 폰과 같은 값이라
+   길이 토큰(--dur-rise · --dur-pill · --dur-dock · --dur-odometer · --dur-shine · --dur-draw · --dur-shake · --dur-merge · --dur-aurora · --dur-ring)은 theme/tokens.css, 규칙은 ui/glass.css 에 있어요. */
 :root {
   --ease-soft: cubic-bezier(.25, .8, .25, 1);
   --ease-in: cubic-bezier(.4, 0, .9, .6);

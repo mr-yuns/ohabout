@@ -146,7 +146,7 @@ test('설치 스크립트: ohabout 배포본이 아닌 앱 파일이나 번들 �
   const m = mac({ bundle: OLD_APP });
   const r = m.run(script, join(s.dir, 'version.json'));
   assert.notEqual(r.code, 0);
-  assert.match(r.out, /ohabout 앱이 아니라서 설치하지 않았어요/);
+  assert.match(r.out, /OhAbout 앱이 아니라서 설치하지 않았어요/);
   assert.deepEqual(m.ls(m.apps), []);
   const current = await server();
   t.after(() => current.srv.close());
@@ -170,9 +170,9 @@ test('설치 스크립트: 처음 설치하면 ohabout.app 을 넣고 새 설정
   assert.deepEqual(m.ls(m.apps), [NEW_APP]);
   assert.deepEqual(JSON.parse(readFileSync(join(m.support, 'ohabout', 'config.json'), 'utf8')), { serverUrl: s.base });
   assert.equal(m.ls(join(m.support, '협업방')), null);
-  assert.match(r.out, /ohabout 0\.4\.0을 다운로드하고 있어요/);
+  assert.match(r.out, /OhAbout 0\.4\.0을 다운로드하고 있어요/);
   assert.match(r.out, /설치했어요: .*ohabout\.app \(버전 0\.4\.0\)/);
-  assert.match(r.out, /ohabout 앱을 열었어요/);
+  assert.match(r.out, /OhAbout 앱을 열었어요/);
   assert.match(r.log, /open .*ohabout\.app/);
   await s.srv.close();
 });

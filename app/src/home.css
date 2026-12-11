@@ -65,17 +65,16 @@
 /* 264px 칸에서 이름 자리를 남기려고 목록 줄의 플랫폼 배지는 작게(높이 16px·좌우 3px) */
 .solo-row > .solo-ai { grid-row: 1; grid-column: -4 / -3; width: 100%; min-width: 0; height: 16px; padding: 0 3px; justify-content: center; margin-top: 2px; white-space: nowrap; }
 .solo-row > .solo-ai > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.solo-row > .solo-row-name, .solo-row > .solo-row-name-tip { grid-row: 1; grid-column: -3 / -2; }
+.solo-row > .solo-row-name { grid-row: 1; grid-column: -3 / -2; }
 .solo-row-end { grid-row: 1; grid-column: -2 / -1; display: inline-flex; align-items: center; gap: 4px; height: 20px; }
 .solo-row > .solo-row-tags { grid-row: 2; grid-column: -3 / -1; }
 .solo-row > .solo-row-hit { grid-row: 3; grid-column: -3 / -1; }
 .solo-row.on { background: var(--side-on); color: var(--ink); font-weight: 500; }
 .solo-row.linked { color: var(--sub); }
 /* 이름은 줄여 쓰지 않고 줄을 바꿔 다 보입니다. */
-.solo-row-name { flex: 1; min-width: 0; line-height: 1.4; max-height: 2.8em; overflow: hidden; overflow-wrap: anywhere; word-break: keep-all; }
-/* 이름은 두 줄까지(말줄임표 없이 줄 높이로 자르고, 잘리면 말풍선으로 전체 이름) */
-.solo-row-name-tip { min-width: 0; display: flex; }
-.solo-row-name-tip .solo-row-name { flex: 1; }
+.solo-row-name { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.4; max-height: 2.8em; overflow: hidden; overflow-wrap: anywhere; word-break: keep-all; }
+/* 키보드로 고른 줄은 전체 이름을 보여 주고, 줄 높이는 가상 목록이 다시 잽니다. */
+.solo-row:focus-visible .solo-row-name { display: block; max-height: none; overflow: visible; }
 .solo-row-when { flex: none; font-size: var(--fs-xs); font-weight: 400; color: var(--sub); line-height: 18px; }
 /* 꼬리표 줄: 한 줄 안에 왼쪽부터 늘어서고, 넘치면 다음 줄로 */
 .solo-row-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }

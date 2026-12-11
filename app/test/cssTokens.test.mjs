@@ -133,3 +133,18 @@ test('CSS 괄호 짝이 맞음: 남은 } 하나가 그 뒤의 규칙을 모두 �
     assert.equal(depth, 0, `${f}: 닫히지 않은 {`);
   }
 });
+
+test('semantic colors and app row padding have a CSS definition even when a fallback is given', () => {
+  const source = [tokens, ...Object.values(allCss)].join('\n');
+  const defined = new Set([...source.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]));
+  const semantic = /var\((--(?:ai-row-pad|(?:ok|danger|bad|warn|accent|ink|muted|sub|line|glass|rim|field-line)(?:-[\w-]+)?))(?=[,)])/g;
+  for (const [file, sheet] of Object.entries(allCss)) {
+    for (const [, name] of sheet.matchAll(semantic)) assert.ok(defined.has(name), file + ': ' + name);
+  }
+});
+
+test('both platforms strengthen boundaries and preserve keyboard focus in system contrast modes', () => {
+  assert.match(tokens, /@media \(prefers-contrast: more\)/);
+  assert.match(tokens, /@media \(forced-colors: active\)/);
+  assert.match(allCss['ui/glass.css'], /@media \(forced-colors: active\)[\s\S]*?\.code-input:focus-within[^}]*Highlight/);
+});

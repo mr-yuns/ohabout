@@ -7,10 +7,10 @@ import { releaseNotes } from '../scripts/release-notes.mjs';
 // 같은 규칙을 따르도록 바꿔서, 예전의 feat·fix·perf·기타 네 묶음 대신 feat 항목 + 한 줄을 기대합니다.
 test('노트가 없는 버전: feat 커밋만 새 기능 항목, 나머지는 "버그 수정 및 기능 개선" 한 줄, 합친 커밋은 뺌', () => {
   const md = releaseNotes('1.0.1', '1.0.0', ['fix: 첨부가 10개만 가던 것 고침', 'feat(home): 홈 세션 이어 쓰기', 'Merge branch x', 'chore: 버전 규칙', 'perf: 목록 빨라짐', '그냥 적은 제목', '']);
-  assert.equal(md, 'ohabout 1.0.1 · 이전 버전 1.0.0\n\n### 새 기능\n\n- 홈 세션 이어 쓰기\n\n버그 수정 및 기능 개선\n');
+  assert.equal(md, 'OhAbout 1.0.1 · 이전 버전 1.0.0\n\n### 새 기능\n\n- 홈 세션 이어 쓰기\n\n버그 수정 및 기능 개선\n');
   assert.doesNotMatch(md, /첨부가 10개|버전 규칙|목록 빨라짐|그냥 적은 제목|Merge|오류 수정|성능 개선|기타 변경/);
   // 고친 것만 있으면 새 기능 묶음 없이 한 줄만
-  assert.equal(releaseNotes('1.0.2', '1.0.1', ['fix: 검색 오류']), 'ohabout 1.0.2 · 이전 버전 1.0.1\n\n버그 수정 및 기능 개선\n');
+  assert.equal(releaseNotes('1.0.2', '1.0.1', ['fix: 검색 오류']), 'OhAbout 1.0.2 · 이전 버전 1.0.1\n\n버그 수정 및 기능 개선\n');
   assert.match(releaseNotes('1.0.2', '', []), /재배포했습니다/);
 });
 

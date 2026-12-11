@@ -104,7 +104,7 @@
 .wheel-label.on { font-weight: 600; }
 .wheel-win { stroke: var(--accent); stroke-width: 2.5; }
 .wheel-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.wheel-wait { margin: 0; font-size: var(--fs-lg, 18px); color: var(--muted); letter-spacing: 2px; }
+.wheel-wait { margin: 0; font-size: var(--fs-lg); color: var(--muted); letter-spacing: 2px; }
 .wheel-result { display: flex; flex-direction: column; gap: 2px; min-width: 0; animation: m-fade var(--dur) var(--ease-out); }
 .wheel-result small { font-size: var(--fs-sm); color: var(--sub); }
 .wheel-result > b { font-size: var(--fs-title); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }

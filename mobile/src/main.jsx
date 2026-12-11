@@ -7,6 +7,7 @@ import '@app/loading.css'; // 불러오기·처리 중 표시(Mac 과 공용, ap
 import './ui/settingsm.css'; // 설정 화면 줄·묶음 모양
 import './ui/motion.css'; // 움직임(Mac 의 app/src/motion.css 와 같은 이름·길이·곡선)
 import './ui/review.css'; // 변경 사항 시트
+import '@app/ui/glass.css'; // 유리 공용 부품(Mac 과 공용, app/src/ui/glass.css). 위 파일들의 같은 부품(알림 줄·주 단추·빈 화면) 정의를 이겨요.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from '@app/ErrorBoundary.jsx';
@@ -24,7 +25,7 @@ import { applyLocale, lastLocale } from './ui/locale.js';
 applyServerCsp(document, DEFAULT_SERVER);
 // 첫 화면부터 이 기기에서 마지막으로 그린 테마로 그립니다(로그인 뒤 계정의 테마를 받으면 MobileApp 이 다시 맞춤).
 applyTheme(lastTheme());
-applyTextSize(readTextSize()); // 이 기기에 저장한 글씨 크기(처음은 작게)도 첫 그림 전에
+applyTextSize(readTextSize()); // 이 기기에 저장한 글씨 크기(처음은 보통)도 첫 그림 전에
 // 언어도 같아요: 마지막으로 쓴 언어(없으면 기기 언어)로 번역기를 맞춘 뒤 그립니다(계정 설정을 받으면 MobileApp 이 다시 맞춤).
 applyLocale(lastLocale(deviceLocaleInput));
 await followMotionPreference();

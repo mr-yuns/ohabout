@@ -290,11 +290,11 @@ test('막대와 옆 칸: 막대는 위 막대 아래에서 시작하는 떠 있�
   const home = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
   assert.match(styles, /\.rail \{ position: relative; isolation: isolate; width: var\(--rail-col\); flex: none; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 9px 8px 14px 16px; \}/);
   assert.doesNotMatch(styles.match(/\.rail \{[^}]*\}/)[0], /border-right/);
-  // 막대·목록 바탕은 불투명(밝게 #eef0f3, 어둡게 #24201c), 그 사이 선은 글자색 9~10%. 값은 theme/tokens.css 에만 있음
+  // 막대·목록 바탕은 불투명(밝게 #eef0f3, 어둡게 흑연 #1b1e25), 그 사이 선은 글자색 9~10%. 값은 theme/tokens.css 에만 있음(2026-12 글라스 개편)
   const tokens = readFileSync(new URL('../src/theme/tokens.css', import.meta.url), 'utf8');
-  assert.match(tokens, /--side-bg: #eef0f3;\n\s+--side-line: rgba\(16,22,34,\.09\);/);
-  assert.match(tokens, /--side-bg: #24201c;\n\s+--side-line: rgba\(239,233,222,\.1\);/);
-  assert.match(tokens, /--bg: #1c1916;/);
+  assert.match(tokens, /--side-bg: #eef0f3;\n\s+--side-line: rgba\(20,28,48,\.09\);/);
+  assert.match(tokens, /--side-bg: #1b1e25;\n\s+--side-line: rgba\(238,240,243,\.1\);/);
+  assert.match(tokens, /--bg: #14171d;/);
   assert.doesNotMatch(styles + home, /sidebar-glass/);
   // 목록이 없거나 접히거나 닫히는 중이어도 막대 칸은 같은 너비·같은 면(목록 유무로 막대 바탕·너비를 바꾸는 규칙이 없음)
   assert.doesNotMatch(styles + readFileSync(new URL('../src/shell.css', import.meta.url), 'utf8'), /\)\) > \.rail/);

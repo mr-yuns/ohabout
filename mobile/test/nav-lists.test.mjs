@@ -97,7 +97,10 @@ test('에이전트가 기다려요: 새 답이 와 내 차례인 작업만(일�
 });
 
 test('탭 숫자: 홈 = 안 읽은 것 전체, 채널·DM = 그 종류(알림을 끈 방·보관·안 들어간 방은 뺌), 알림 단추 = 예전 활동 탭 숫자', () => {
-  assert.deepEqual(tabCounts({ rooms, approvals: 2, decisions: 1, questions: 3, threads: 2, agents: 1, asks: 1 }), { home: 4, channels: 3, dms: 1, approvals: 2, activity: 10 });
+  assert.deepEqual(tabCounts({ rooms, approvals: 2, decisions: 1, questions: 3, threads: 2, agents: 1, asks: 1 }), { home: 4, channels: 3, dms: 1, approvals: 2, activity: 10, mentions: 0, turn: 7 });
+  // 탭 배지(글라스 시안): 채널 빨간 숫자 = 멘션(알림을 끈 방도, 보관·안 들어간 방은 뺌), 홈 빨간 점 = 내 차례(승인·판정·질문·보기 요청)
+  const withAt = [{ id: 1, joined: true, unread: 2, mentions: 1 }, { id: 2, joined: true, muted: true, mentions: 2 }, { id: 3, joined: true, archived: true, mentions: 5 }, { id: 4, joined: true, dm: { userId: 3 }, mentions: 4 }];
+  assert.equal(tabCounts({ rooms: withAt }).mentions, 3);
   // 알림 단추의 수는 알림 화면의 줄과 같은 자료(MobileApp: 새 답글 스레드·새 답변 작업을 한 번 받아 화면과 함께 씀)
   const app = readFileSync(new URL('../src/ui/MobileApp.jsx', import.meta.url), 'utf8');
   assert.match(app, /threads: alertThreads\?\.length \|\| 0, agents: alertAgents\.length, asks: asks\.length/);
@@ -109,7 +112,7 @@ test('탭 숫자: 홈 = 안 읽은 것 전체, 채널·DM = 그 종류(알림을
   assert.match(app, /asks, alertThreads, alertTasks, alertAgents, counts,/);
   assert.match(home, /boardAgents\(c\.alertTasks \|\| \[\]/);
   assert.equal((home.match(/useTasks\(/g) || []).length, 1, 'Home 은 자기 useTasks 를 부르지 않음(정의 하나뿐)');
-  assert.deepEqual(tabCounts({ rooms: [] }), { home: 0, channels: 0, dms: 0, approvals: 0, activity: 0 });
+  assert.deepEqual(tabCounts({ rooms: [] }), { home: 0, channels: 0, dms: 0, approvals: 0, activity: 0, mentions: 0, turn: 0 });
 });
 
 test('c-·d- 그룹은 다른 목록에 보이지 않아, 다른 종류의 방이 섞여 있어도 통째로 지우고 "다른 목록에 남아요" 안내를 쓰지 않음', () => {

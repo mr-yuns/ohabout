@@ -62,5 +62,5 @@ test('서비스 연결 기능이 꺼져도 Mac 이 있으면 연결 화면이 �
 test('첫 info 를 기다리는 동안 불러오는 중 표시', () => {
   const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
   const body = src.slice(src.indexOf('export function AgentConnections'), src.indexOf('export function ConnectionsPage'));
-  assert.match(body, /!rows && !failed \? <p className="svc-loading"><Spinner small \/>/);
+  assert.match(body, /!rows && !failed \? <><p className="svc-loading"><Spinner small \/>[\s\S]+?<MacWaitNotice mac=\{mac\} \/>/);
 });

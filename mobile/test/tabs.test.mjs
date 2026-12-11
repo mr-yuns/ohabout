@@ -86,7 +86,7 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
       { id: 13, title: '조용한-방', joined: true, unread: 5, muted: true, last: { body: '쉿', createdAt: '2026-11-25T01:00:00Z' } },
       ...[1, 2, 3, 4, 5].map((n) => ({ id: 20 + n, title: `옛-채널-${n}`, joined: true, unread: 0, last: { body: '예전', createdAt: `2026-11-0${n}T01:00:00Z` } })),
     ];
-    const approvals = { list: [{ id: 'a1', ai: 'claude', tool: 'Bash', kind: 'tool', scope: { kind: 'room', roomId: 11 }, roomTitle: '마에스트로' }], open: noop };
+    const approvals = { list: [{ id: 'a1', ai: 'claude', tool: 'Bash', kind: 'tool', canRespond: true, scope: { kind: 'room', roomId: 11 }, roomTitle: '마에스트로' }], open: noop };
     const draw = (over) => renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: approvals },
       React.createElement(Home, { c: ctx({ rooms, recent: [12, 10, 99], ...over }), active: false, onOpenTask: noop })));
     const oldServer = draw({ user: { id: 1, features: { sealed: true } } });
@@ -128,6 +128,12 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.match(unreadCard, /더 보기/);
     assert.equal((teamHome.match(/class="home-ask"/g) || []).length, 2, '답을 기다리는 작업 카드는 승인 2개까지');
     assert.match(teamHome, /home-ask-allow/, '[허용] 단추');
+    for (const flags of [{ canRespond: false }, { outside: true }, { context: { kind: 'question' } }]) {
+      const limited = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [{ ...requests[0], ...flags }], open: noop } },
+        React.createElement(Home, { c: team, active: false, onOpenTask: noop })));
+      assert.doesNotMatch(limited, /home-ask-allow/, '상세 확인이 필요하면 홈에서 바로 허용할 수 없어요');
+      assert.match(limited, /home-ask-main/);
+    }
     assert.match(teamHome, /<span>허용 7개<\/span>/, '0개인 질문은 적지 않아요(군더더기)');
     assert.match(teamHome, /채널 \d개, DM \d개/);
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
@@ -222,4 +228,20 @@ test('알림 화면: 최근 알림 묶음 없이 처리하거나 읽을 것만, 
     assert.match(src, /const again = throttle\(load, 1500\);/);
     assert.match(src, /if \(threadsEvent\(m, canSee\)\) again\.run\(\);/);
   } finally {await server.close();}
+});
+
+test('탭 배지(글라스 시안): 빨간 숫자는 멘션·승인만, 회색 점은 새 글만, 홈은 내 차례일 때 빨간 점', async () => {
+  const server = await vite();
+  try {
+    const { tabMark } = await server.ssrLoadModule('/src/ui/Tabs.jsx');
+    assert.deepEqual(tabMark('home', { home: 5, turn: 0 }), null, '안 읽은 수만으로는 홈에 배지 없음');
+    assert.deepEqual(tabMark('home', { turn: 2 }), { kind: 'red-dot' });
+    assert.deepEqual(tabMark('channels', { channels: 4, mentions: 1 }), { kind: 'count', n: 1 });
+    assert.deepEqual(tabMark('channels', { channels: 4 }), { kind: 'dot' });
+    assert.deepEqual(tabMark('dms', { dms: 3 }), { kind: 'dot' });
+    assert.deepEqual(tabMark('ai', { approvals: 2 }), { kind: 'count', n: 2 });
+    assert.equal(tabMark('settings', { approvals: 2 }), null);
+  } finally {
+    await server.close();
+  }
 });

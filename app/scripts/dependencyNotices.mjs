@@ -1,3 +1,4 @@
+import { BRAND_NAME } from '../core/brand.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
@@ -61,7 +62,7 @@ export function dependencyNotices({ runtimeRoot, native = [], nativePackages = [
       }
       const sections = [...notices.keys()].sort(byName).map((key) => notices.get(key));
       this.emitFile({ type: 'asset', fileName: 'THIRD_PARTY_NOTICES.txt',
-        source: ['ohabout · 제3자 소프트웨어 고지', ...sections].join('\n\n') + '\n' });
+        source: [`${BRAND_NAME} · 제3자 소프트웨어 고지`, ...sections].join('\n\n') + '\n' });
     },
   };
 }

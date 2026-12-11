@@ -232,8 +232,8 @@ test('packReport: 일부만 번역한 팩은 오류 없이 빠진 키만 세요'
   const { default: dict } = await import('./fixtures/i18nPacks/pt/index.mjs');
   const r = packReport({ code: 'pt', dict, en, i18n: createI18n('pt', { ...memDicts, pt: dict }, memMetas) });
   assert.deepEqual(r.errors, []);
-  assert.equal(r.translated, 5);
-  assert.equal(r.missing.length, r.total - 5);
+  assert.equal(r.translated, 6);
+  assert.equal(r.missing.length, r.total - 6);
 });
 
 test('packReport: en 에 없는 키·자리표시자 불일치·한글·고장 난 함수를 잡아요', () => {
@@ -296,9 +296,9 @@ test('시험용 등록표: 언어 목록·설정값에 셋째·넷째 팩이 보
 
 test('Mac 설정 › 화면: 자동 + 모든 팩을 그 언어 이름으로, beta 팩에는 작은 표시', () => {
   const ko = pickerTiles(draw('ko', m.Settings, sProps));
-  assert.deepEqual(ko, [['auto', '자동(기기 따름)'], ['en', 'English'], ['ar', 'العربية|베타'], ['ko', '한국어'], ['pt', 'Português|베타']]);
+  assert.deepEqual(ko, [['auto', '시스템'], ['en', 'English'], ['ar', 'العربية|베타'], ['ko', '한국어'], ['pt', 'Português|베타']]);
   const en = pickerTiles(draw('en', m.Settings, sProps));
-  assert.deepEqual(en, [['auto', 'Automatic (device)'], ['en', 'English'], ['ar', 'العربية|Beta'], ['ko', '한국어'], ['pt', 'Português|Beta']]);
+  assert.deepEqual(en, [['auto', 'System'], ['en', 'English'], ['ar', 'العربية|Beta'], ['ko', '한국어'], ['pt', 'Português|Beta']]);
   const html = draw('en', m.Settings, sProps);
   assert.match(html, /aria-checked="true"[^>]*data-lang="pt"/, '고른 값(pt)이 표시됨');
   assert.match(html, /<span lang="ar" dir="rtl">العربية<\/span>/);
@@ -308,8 +308,8 @@ test('셋째 팩으로 바꾸면 번역한 글은 그 언어로, 빠진 글은 �
   const html = draw('pt', m.Settings, sProps);
   const text = html.replace(/<[^>]*>/g, ' ');
   assert.match(text, /Idioma/, '번역한 키');
-  assert.match(text, /Automático \(dispositivo\)/);
-  assert.match(text, /Automatic follows your Mac&#x27;s language and region\./, '빠진 키는 en');
+  assert.match(text, /Sistema/);
+  assert.match(text, /System follows your Mac&#x27;s language and region\./, '빠진 키는 en');
   // 한국어로 떨어지지 않음. '한국어'는 언어 이름(그 언어 글자), 'Mina님의 봇'은 core/botName.mjs 가 아직 한국어로 줌(Phase 4.4, i18nSettingsUi 와 같은 예외)
   assert.doesNotMatch(['한국어', 'Mina님의 봇'].reduce((x, k) => x.split(k).join(' '), text), HANGUL);
   m.setLocale('pt');

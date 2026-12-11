@@ -268,16 +268,19 @@ export class ApprovalQueue extends Store {
       throw Object.assign(new Error(tNow('mobile.aiState.macChanged')), { code: 'mac_changed' });
     }
     this.mine.add(a.id);
+    let accepted = true;
     try {
       await this.remote.approvals.respond(a.id, answer, sid);
     } catch (e) {
-      if (generation !== this.macGeneration) return;
+      if (generation !== this.macGeneration) return false;
       if (e?.code !== 'answered') { this.mine.delete(a.id); throw e; }
+      accepted = false;
       this.toast(tNow('mobile.aiState.handled'), 'info');
     }
-    if (generation !== this.macGeneration) return;
+    if (generation !== this.macGeneration) return false;
     this.refreshing?.set(a.id, null);
     const list = this.state.list.filter((x) => x.id !== a.id);
     this.set({ list, openId: list[0]?.id ?? null });
+    return accepted;
   }
 }

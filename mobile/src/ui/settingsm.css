@@ -1,7 +1,16 @@
-/* 설정 화면 줄 모양: 아이콘 칸은 무채색(경고·삭제만 색), 묶음은 둥근 카드에 옅은 그림자. mobile.css 의 설정 묶음 규칙 뒤에서 이겨요. */
-.section-body { border-radius: var(--r-card); box-shadow: var(--shadow-soft); }
-.nav-icon { width: 28px; height: 28px; border-radius: var(--r-chip); }
-.nav-icon.t0, .nav-icon.t1, .nav-icon.t2, .nav-icon.t3, .nav-icon.t4, .nav-icon.t5 { --tb: var(--chip); --tc: var(--sub); }
+/* 설정 화면 줄 모양(2026-12 글라스 시안 PhoneSettings): 묶음은 진한 유리 카드(흐림 없음, 빛 테두리), 아이콘 칸은 아바타 색(t0~t5) 타일. mobile.css 의 설정 묶음 규칙 뒤에서 이겨요. */
+.section-body { border-radius: var(--r-panel); border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }
+:where(html[data-transparency="reduce"]) .section-body { background: var(--glass-strong-solid); }
+@media (prefers-reduced-transparency: reduce) { .section-body { background: var(--glass-strong-solid); } }
+.nav-icon { width: 30px; height: 30px; border-radius: var(--r-ctl); }
+.nav-row, .switch-row { min-height: 52px; }
+/* 프로필: 큰 카드 하나(아바타 · 이름 · 이메일 · ›) */
+.profile-section .profile-card { min-height: 76px; }
+.accounts-section .m-pill { flex: none; font-size: var(--fs-xs); height: 24px; padding: 0 9px; border-radius: var(--r-pill); display: inline-flex; align-items: center; font-weight: 600; background: var(--warn-bg); color: var(--warn-ink); }
+/* 로그아웃 확인 시트: 본문 왼쪽 맞춤, [로그아웃]·[취소] 두 줄 */
+.logout-sheet .sheet-note { text-align: left; }
+.logout-sheet .sheet-item.cancel { justify-content: center; font-weight: 600; color: var(--ink); }
 .nav-row, .switch-row { padding: 8px 16px; }
 .nav-title { font-size: var(--fs-base); letter-spacing: 0; }
 .nav-value { font-size: var(--fs-base); }
@@ -22,3 +31,7 @@
 .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 16px 8px; }
 .sheet-actions .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
 .device-end { background: var(--chip); color: var(--ink); border: 0; }
+
+.bot-setting-help { padding: 0 16px; color: var(--sub); font-size: var(--fs-base); }
+.bot-setting-help summary { cursor: pointer; min-height: 44px; align-content: center; }
+.bot-setting-help p { margin: 0; padding-bottom: 12px; line-height: 1.5; }

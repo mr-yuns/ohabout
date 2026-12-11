@@ -262,22 +262,22 @@ test('초대 안내는 로그인 없이 열리고 브라우저에 초대 값을 
   const html = await response.text();
   assert.ok(!html.includes(token));
   assert.equal(html.match(/ohabout:\/\/invite\//g).length, 1);
-  assert.match(html, /<title>채널 초대 · ohabout<\/title>/);
-  assert.match(html, /<h1>ohabout 채널 초대<\/h1>/);
-  assert.match(html, /ohabout에서 열기/);
+  assert.match(html, /<title>채널 초대 · OhAbout<\/title>/);
+  assert.match(html, /<h1>OhAbout 채널 초대<\/h1>/);
+  assert.match(html, /OhAbout에서 열기/);
   assert.doesNotMatch(html, /이전 버전|id="legacy"/);
   assert.match(html, /<html lang="ko">/);
   // 언어는 주소에 담을 수 없어(앱이 만든 /invite#토큰) 쿠키 → 브라우저 언어로 정해요. 아무 정보가 없으면 영어예요.
   for (const headers of [{}, { 'accept-language': 'fr-FR,fr;q=0.9' }, { cookie: 'ohabout_lang=en', 'accept-language': 'ko' }]) {
     const english = await (await fetch(origin + '/invite', { headers })).text();
     assert.match(english, /<html lang="en">/);
-    assert.match(english, /<title>Channel invite · ohabout<\/title>/);
-    assert.match(english, /Open in ohabout/);
-    assert.match(english, /aria-label="ohabout home"/);
+    assert.match(english, /<title>Channel invite · OhAbout<\/title>/);
+    assert.match(english, /Open in OhAbout/);
+    assert.match(english, /aria-label="OhAbout home"/);
     assert.doesNotMatch(english.replace(/<style>[\s\S]*?<\/style>/, ''), /[가-힣]/);
   }
   const cookieKo = await (await fetch(origin + '/invite', { headers: { cookie: 'ohabout_lang=ko' } })).text();
-  assert.match(cookieKo, /<title>채널 초대 · ohabout<\/title>/);
+  assert.match(cookieKo, /<title>채널 초대 · OhAbout<\/title>/);
 });
 
 test('유효한 링크는 방마다 50개까지 발급하고 회수하면 자리를 비운다', async (t) => {

@@ -10,12 +10,14 @@ import { useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
 import { HOME_SVC_KINDS, agoText, cardOf, chipOf, homeSvcGroups, homeSvcItems, svcMentionRole, took, triggerSummary, triggerTitle } from '@app/lib/serviceBots.js';
 import { aiCheckLabel, aiLabelOf, clock, dateText, initial } from '@app/lib/format.js';
-import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, failText, autoScheduleText, upkeepLine } from '@app/lib/svcText.js';
+import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, extWho, failText, autoScheduleText, upkeepLine } from '@app/lib/svcText.js';
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { requestByLabel } from '@core/botName.mjs';
 import { extLabelText, runLogSteps } from '@core/serviceBotText.mjs';
 import { Busy, Empty, Header, Icon, RoomContext, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
+import { MacWaitNotice } from './MacWaitNotice.jsx';
+import { readMacOnce } from './macRead.js';
 import { useMacs } from './AiParts.jsx';
 import { aiName, isAgentId } from './aiState.js';
 import { AGENT_PLATFORMS } from '../../../app/electron/agentPlatforms.mjs';
@@ -141,7 +143,7 @@ const runWord = (kind) => (RUN_KINDS.includes(kind) ? tNow(`bots.runKind.${kind}
 
 // ---------- 외부 요청(PR 8, 목업 36): 목록 밖 사람의 부르기·고리 한도 멈춤
 
-const extSub = (a) => [[a.providerLabel, extLabelText(a.ref, tNow)].filter(Boolean).join(' '), agoText(a.createdAt)].filter(Boolean).join(' · ');
+const extSub = (a) => [[a.providerLabel || a.provider, extLabelText(a.ref, tNow)].filter(Boolean).join(' '), agoText(a.createdAt)].filter(Boolean).join(' · ');
 
 /** 내 확인 필요의 외부 요청 카드: 질문 한 줄 + [무시] [이번만 실행]. 줄을 누르면 시트(요청 첫 줄·늘 허용·안전 모드 안내) */
 export function ExtAskCard({ a, onOpen, onAct, toast, showBot = true }) {
@@ -149,7 +151,7 @@ export function ExtAskCard({ a, onOpen, onAct, toast, showBot = true }) {
   const loop = a.reason === 'loop';
   const expired = a.state === 'expired';
   return (
-    <div className={`svc-ask${expired ? ' gray' : ''}`} role="group" aria-label={extAskTitle(a)}>
+    <div className={`svc-ask svc-external-request${expired ? ' gray' : ''}`} role="group" aria-label={loop ? t('mobile.svc.extLoop') : t('mobile.svc.extOut')}>
       <button type="button" className="svc-ask-open" onClick={(e) => {
         e.currentTarget.focus({ preventScroll: true }); // iOS에서도 시트를 닫으면 이 요청으로 돌아옵니다.
         haptic('tap');
@@ -159,7 +161,7 @@ export function ExtAskCard({ a, onOpen, onAct, toast, showBot = true }) {
           {showBot ? <><SvcFace bot={{ id: a.botId, name: a.botName }} size={26} /><b>{a.botName}</b><span>· {loop ? t('mobile.svc.extLoop') : t('mobile.svc.extOut')}</span></>
             : <><span className="svc-ask-icon" aria-hidden="true"><Icon.Shield size={16} /></span><b>{loop ? t('mobile.svc.extLoop') : t('mobile.svc.extOut')}</b></>}
         </span>
-        <span className="svc-ask-q">{extAskTitle(a)}</span>
+        <span className="svc-ask-q">{loop ? t('mobile.svc.loopSummary') : t('bots.ext.askTitle.call', { who: extWho(a.extUser), bot: a.botName || t('bots.serviceBot'), where: '' })}</span>
         <span className="svc-ask-sub">{[extSub(a), expired ? t('mobile.svc.extExpiredSub') : ''].filter(Boolean).join(' · ')}</span>
       </button>
       <div className="ap-btns svc-ask-btns">
@@ -177,7 +179,7 @@ export function ExtAskSheet({ a, onAct, onClose }) {
   useEffect(() => { setError(''); }, [a?.id]);
   if (!a) return <Sheet open={false} onClose={onClose} title={t('mobile.svc.extOut')} />;
   const loop = a.reason === 'loop';
-  const act = async (action) => { try { await onAct(a, action); onClose(); } catch (e) { setError(errorText(e)); } };
+  const act = async (action) => { try { if (await onAct(a, action) !== false) onClose(); } catch (e) { setError(errorText(e)); } };
   return (
     <Sheet open={!!a} onClose={onClose} title={loop ? t('mobile.svc.extSheetLoop') : t('mobile.svc.extOut')}>
       <div className="svc-ext-sheet">
@@ -203,7 +205,7 @@ export function ExtAskSheet({ a, onAct, onClose }) {
 /** 외부 요청 답하기(폰): 끝나면 알림 글 */
 function useExtAct(svc, toast) {
   return async (a, action) => {
-    await svc.store.actExt(a.id, action);
+    if (!await svc.store.actExt(a.id, action)) return false;
     haptic('ok');
     toast?.(a.reason === 'loop' && action === 'once' ? extActLoop() : EXT_ACT_DONE[action]);
   };
@@ -1006,7 +1008,7 @@ export function AgentConnections({ room }) {
     setFailed(false);
     if (!sid || off) return undefined;
     let live = true;
-    remote.info().then((v) => { if (live) { setRows(agentConnRows(v?.ais)); setFailed(false); } }, () => { if (live) setFailed(true); });
+    readMacOnce(remote, 'info', () => remote.info()).then((v) => { if (live) { setRows(agentConnRows(v?.ais)); setFailed(false); } }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [remote, sid, off, gen, again]);
   useEffect(() => {
@@ -1023,7 +1025,7 @@ export function AgentConnections({ room }) {
           <span className={`svc-chip ${r.tone === 'ok' ? 'ok' : 'warn'}`}>{r.label}</span>
         </div>
       ))}
-      {sid && !off && !rows && !failed ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
+      {sid && !off && !rows && !failed ? <><p className="svc-loading"><Spinner small /> {t('common.loading')}</p><MacWaitNotice mac={mac} /></> : null}
       {rows && !rows.length ? <p className="svc-calm">{t('mobile.svc.agentsNone')}</p> : null}
       {!sid || off ? <p className="svc-calm">{t('mobile.svc.agentsNoMac')}</p> : null}
       {failed ? <p className="svc-calm">{t('mobile.svc.agentsFailed')} <button type="button" className="link-btn" onClick={() => setAgain((n) => n + 1)}>{t('common.retry')}</button></p> : null}

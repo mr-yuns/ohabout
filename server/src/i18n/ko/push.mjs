@@ -51,7 +51,7 @@ export default {
     if (p.reason === 'batch') return `서비스 봇 ‘${n}’에 확인할 요청이 ${Number(p.count) || 1}개 더 왔어요`;
     return p.reason === 'loop' ? `서비스 봇 ‘${n}’${josa(n, '이/가')} 같은 곳에서 너무 자주 불려 멈췄어요. 이어 갈지 확인해 주세요` : `${p.who || '외부 사람'} 님이 ${p.provider || '외부'}${p.where ? ` ${p.where}` : ''}에서 ‘${n}’${josa(n, '을/를')} 불렀어요`;
   },
-  // 외부 계정 잇기를 다른 ohabout 계정이 로그인으로 가져감
-  svc_identity_moved: (p) => `${p.provider || '외부'} 계정${p.label ? ` ${p.label}` : ''}의 연결이 다른 ohabout 계정으로 옮겨졌어요. 내가 한 일이 아니면 설정 › 연결에서 확인해 주세요`,
+  // 외부 계정 잇기를 다른 Oh! About 계정이 로그인으로 가져감
+  svc_identity_moved: (p) => `${p.provider || '외부'} 계정${p.label ? ` ${p.label}` : ''}의 연결이 다른 Oh! About 계정으로 옮겨졌어요. 내가 한 일이 아니면 설정 › 연결에서 확인해 주세요`,
   svc_run_expired: (p) => `서비스 봇 ‘${p.botName || '서비스 봇'}’ 요청을 실행하지 못했어요. 주인 Mac이 24시간 동안 꺼져 있었어요`,
 };

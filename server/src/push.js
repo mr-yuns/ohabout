@@ -137,7 +137,7 @@ export function createApns({ keyFile, keyId, teamId, topic = APNS_TOPIC, env = '
       const inspectSession = typeof data.notificationSession === 'string' && /^[0-9a-f]{24}$/.test(data.notificationSession);
       const useExtension = preview || inspectSession;
       // 확장이 실행되지 않을 때 iOS가 직접 표시하는 문구에는 대화나 발신자 이름을 넣지 않습니다.
-      const alert = useExtension ? { title: 'ohabout', body: hiddenBody } : { title, body };
+      const alert = useExtension ? { title: 'Oh! About', body: hiddenBody } : { title, body };
       const displayDetails = inspectSession ? { ohaboutAlert: { title, body } } : {};
       const aps = { alert, ...(useExtension ? { 'mutable-content': 1 } : {}), sound: 'default', ...(Number.isInteger(badge) ? { badge } : {}), ...(threadId ? { 'thread-id': threadId } : {}) };
       return post(token, JSON.stringify({ ...data, ...displayDetails, aps }), '10');

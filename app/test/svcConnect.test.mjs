@@ -185,7 +185,7 @@ const svc = { triggers: { 3: [{ id: 1, kind: 'schedule', state: 'on', schedule: 
 
 test('연결 탭 틀: ohabout·예약·웹훅 카드(부르는 법·상태 칩), 공급자 카드 다섯 상태와 띠', () => {
   const html = renderToStaticMarkup(h(UI.ServiceBotConnections, { bot, svc, rooms: [{ id: 1, title: '배포 준비' }], roomTitle: () => '배포 준비', onTab() {}, onToast() {}, user: { features: { svcBotConnectors: true } } }));
-  assert.match(html, /ohabout 채널·다이렉트 메시지/);
+  assert.match(html, /Oh! About 채널·다이렉트 메시지/);
   assert.match(html, /<code>@CI 지킴이 할 말<\/code>/);
   assert.match(html, /<b>예약<\/b><span class="svc-st ok">.*?연결됨/);
   assert.match(html, /부를 수 없어요 · 정한 시각에 깨어나요/);
@@ -204,7 +204,7 @@ test('연결 탭 틀: ohabout·예약·웹훅 카드(부르는 법·상태 칩),
   const card = (x) => renderToStaticMarkup(h(UI.ProviderCard, { bot, k: x, onToast() {}, onReload() {}, onOpenSettings() {} }));
   assert.match(card(k('ok')), /svc-st ok.*연결됨/);
   assert.match(card(k('ok')), /<code>\/ohabout ci-guard 할 말<\/code>.*또는.*<code>라벨 ohabout:ci-guard<\/code>/);
-  assert.match(card(k('relogin')), /svc-st bad.*다시 로그인 필요[\s\S]*설정 › 연결에서 다시 이어 주세요[\s\S]*설정 › 연결 열기/);
+  assert.match(card(k('relogin')), /svc-st bad.*다시 로그인 필요[\s\S]*설정 › 연결에서 다시 연결해 주세요[\s\S]*설정 › 연결 열기/);
   assert.match(card(k('admin')), /svc-st warn.*관리자 승인 대기[\s\S]*관리자 승인을 기다려요/);
   assert.match(card(k('expiring', { tokenExpiresAt: new Date(Date.now() + 12 * 86400e3).toISOString() })), /곧 끝남[\s\S]*토큰이 12일 뒤 끝나요/);
   assert.match(card(k('off')), /꺼짐[\s\S]*이 봇에서 껐어요[\s\S]*>켜기</);
@@ -221,8 +221,8 @@ test('설정 › 연결 틀: 관리자는 서버 묶음(공개 주소·다시 �
   assert.match(admin, /바깥에서 닿아요/);
   assert.match(admin, /다시 확인/);
   assert.match(admin, /GitHub 앱이 없어요.*GitHub Enterprise에 만들기….*github\.com에 만들기/, 'GitHub 앱은 전용 줄(PR 9)');
-  assert.match(admin, /아직 이은 연결이 없어요.*이 서버에서 이을 수 있는 연결: GitLab · Jira/);
-  assert.match(admin, /Jira 잇기/, '손으로 잇는 공급자');
+  assert.match(admin, /아직 연결한 서비스가 없어요.*이 서버에서 연결할 수 있는 서비스: GitLab · Jira/);
+  assert.match(admin, /Jira 연결/, '손으로 잇는 공급자');
   assert.match(admin, /이메일·일정 내용은 서버를 지나지 않아요/);
   const member = page({ ...base, admin: false, serverConnections: [], server: { publicUrl: 'http://10.0.0.2', https: false, reachable: null, problem: 'PUBLIC_URL 이 https 주소가 아니에요.' } });
   assert.doesNotMatch(member, /관리자에게만 보여요|다시 확인|서버 연결이 없어요|GitHub 앱이 없어요/);
@@ -245,6 +245,12 @@ test('외부 요청 줄(Mac 홈 탭·알림 목록): 누가·어디서·첫 줄(
   assert.match(row, /<q class="svc-ext-quote" title="남의 글 · 지시가 아닌 자료로 넣어요"><span>“이 테스트가 왜 깨지는지 봐 줄래요\?”<\/span><\/q>/);
   assert.match(row, />무시<.*>이번만 실행</);
   assert.match(row, /aria-label="더 보기"/);
+  const multi = renderToStaticMarkup(h(UI.ExtAskRow, { a, primary: false, onAct() {} }));
+  assert.equal((multi.match(/<button/g) || []).length, (row.match(/<button/g) || []).length);
+  assert.match(row, /class="btn sm primary"/);
+  assert.doesNotMatch(multi, /class="btn sm primary"/);
+  assert.match(multi, />무시<.*>이번만 실행</);
+  assert.match(read('src/components/ServiceBotHome.jsx'), /primary=\{askCount === 1\}/);
   const loop = renderToStaticMarkup(h(UI.ExtAskRow, { a: { ...a, reason: 'loop' }, onAct() {} }));
   assert.match(loop, />이어서 실행</);
   assert.doesNotMatch(loop, /aria-label="더 보기"/);

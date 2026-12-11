@@ -173,7 +173,7 @@
  "wordchain.word.hangul": "한글 낱말만 낼 수 있어요(띄어쓰기 없이).",
  "wordchain.word.short": "두 글자 이상이어야 해요.",
  "wordchain.word.long": "15자까지 낼 수 있어요.",
- "wordchain.word.starts": "'가'(으)로 시작해야 해요.",
+ "wordchain.word.starts": "'가'로 시작해야 해요.",
  "wordchain.word.used": "이미 나온 단어예요.",
  "wordchain.word.oneShot": "첫 단어로는 한방 단어를 낼 수 없어요.",
  "wordchain.word.ok": null,

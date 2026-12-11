@@ -58,8 +58,8 @@ export default {
     approveAdminAsk: '{name} 님의 가입을 승인할까요?\n이 사람이 {domain}의 회사 관리자가 돼요.',
     openUsers: '사용자 관리 열기',
     openOrg: '회사 설정 열기',
-    theme: '테마 · {mode} · {accent}',
-    themeMenu: '테마',
+    theme: '화면 · {mode} · {accent}',
+    themeMenu: '화면',
     brightness: '밝기',
     followMac: 'Mac 설정을 따르기',
     accent: '강조색',
@@ -77,7 +77,7 @@ export default {
   topBar: {
     label: '위 막대',
     search: '검색',
-    placeholder: '무엇이든 묻거나 찾기',
+    placeholder: '무엇이든 묻거나 검색',
   },
   space: {
     elsewhere: '다른 워크스페이스에 안 읽은 메시지나 판정 요청이 있어요.',
@@ -194,8 +194,8 @@ export default {
       dm: '다이렉트 메시지',
     },
     dialog: {
-      thread: '스레드에서 찾기',
-      room: '메시지 찾기',
+      thread: '스레드에서 검색',
+      room: '메시지 검색',
       all: '검색',
     },
     input: {

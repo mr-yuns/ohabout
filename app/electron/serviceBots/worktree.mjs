@@ -9,6 +9,7 @@
 // worktree 폴더는 봇 폴더 안(worktrees/<실행>)이에요.
 // 병합·force push·브랜치 지우기는 하지 않아요(설계안 6.3·6.4). 바꾼 것이 없으면 브랜치도 지워 흔적을 남기지 않아요.
 // 시험: test/serviceBotHome.test.mjs (실제 git, 가짜 gh)
+import { BRAND_NAME } from '../../core/brand.mjs';
 import { execFile } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -209,7 +210,7 @@ export async function finishWorktree(wt, { title, body, gitRun = gitDefault, too
     await gitRun(['add', '-A'], opts);
     // 주인의 git 에 이름·메일이 없으면 커밋할 수 없어 ohabout 이름으로(주인 설정이 있으면 그대로)
     const named = await gitRun(['config', 'user.email'], opts).then(Boolean, () => false);
-    await gitRun([...(named ? [] : ['-c', `user.name=${FALLBACK_NAME}`, '-c', `user.email=${FALLBACK_EMAIL}`]), 'commit', '-m', subject, '-m', 'ohabout 서비스 봇이 만든 커밋이에요.'], opts); // hangul-ok: git commit author/subject/body (leaves the device)
+    await gitRun([...(named ? [] : ['-c', `user.name=${FALLBACK_NAME}`, '-c', `user.email=${FALLBACK_EMAIL}`]), 'commit', '-m', subject, '-m', `${BRAND_NAME} 서비스 봇이 만든 커밋이에요.`], opts); // hangul-ok: git commit author/subject/body (leaves the device)
   }
   const commits = Number(await gitRun(['rev-list', '--count', `${wt.base}..HEAD`], opts)) || 0;
   if (!commits) return { commits: 0, files: 0, branch: wt.branch, pushed: false, pr: null, note: '' };

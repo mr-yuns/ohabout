@@ -3,6 +3,7 @@
 // - 내 비공개 대화: 담당자의 Claude Code 설정(사용자·프로젝트)을 그대로 불러와 MCP 서버와 플러그인을 똑같이 씁니다.
 // - 남이 보낸 질문 조사·놓친 내용 요약: 내 설정을 싣지 않고(허용 규칙·MCP·플러그인·훅·CLAUDE.md·메모리 없음),
 //   작업 폴더와 질문의 첨부 폴더를 읽기만 하는 도구로 돕니다. 비밀값이 들기 쉬운 파일은 읽지 못합니다.
+import { BRAND_NAME } from '../../core/brand.mjs';
 import { query, getSessionInfo, renameSession, listSessions, getSessionMessages, forkSession } from '@anthropic-ai/claude-agent-sdk';
 import { claudeSessionFile, removeSessionFile, removeSessionLeftovers, sideIndex, projectDirName } from '../sessionFiles.mjs';
 import { readFileSync, existsSync, realpathSync, lstatSync, readlinkSync, mkdtempSync, mkdirSync, rmSync, readdirSync, statSync } from 'node:fs';
@@ -265,7 +266,7 @@ const ASK_ALLOWED = ASK_TOOL_NAMES.map((n) => `mcp__ohabout__${n}`);
  * @returns {{ decision: 'allow'|'deny'|'ask', reason?: string, outside?: boolean, sensitive?: boolean }}
  */
 export function judgeTool(mode, { cwd, toolName, input, readDirs = [], mine = false }) {
-  if (mode === 'ask') return ASK_ALLOWED.includes(toolName) ? { decision: 'allow' } : { decision: 'deny', reason: '이 묻기에서는 ohabout 도구만 써요.' }; // hangul-ok: AI-facing text the model reads
+  if (mode === 'ask') return ASK_ALLOWED.includes(toolName) ? { decision: 'allow' } : { decision: 'deny', reason: `이 묻기에서는 ${BRAND_NAME} 도구만 써요.` }; // hangul-ok: AI-facing text the model reads
   if (mode === 'summary') return { decision: 'deny', reason: '요약에서는 도구를 쓰지 않습니다. 받은 글만 보고 답하세요.' }; // hangul-ok: AI-facing text the model reads
   // 도구 정의를 불러오기만 함(MCP 도구를 쓰기 전에 Claude Code 가 부름). 아무것도 읽거나 바꾸지 않습니다.
   if (mode === 'question-own' && toolName === 'ToolSearch') return { decision: 'allow' };

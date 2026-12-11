@@ -58,7 +58,7 @@ export default {
   },
 
   dialog: {
-    startFailTitle: "ohabout couldn't start",
+    startFailTitle: "Oh! About couldn't start",
     startFailHint: 'Check your disk space and folder permissions.',
     keyAsk: {
       unknownName: 'Someone',

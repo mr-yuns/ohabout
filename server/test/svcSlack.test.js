@@ -248,15 +248,15 @@ test('멘션: 대기열(멘션 뺀 글·출처 펜스 자료) + 👀, 같은 eve
   assert.deepEqual(srv.db.prepare("SELECT result FROM svc_ext_deliveries WHERE provider = 'slack' ORDER BY rowid DESC LIMIT 2").all().map((d) => d.result).sort(), ['event:none', 'own']);
 });
 
-test('답: 같은 스레드에 mrkdwn + [ohabout에서 열기] 단추, 👀 → ✅, 우리 글로 기록. 429 는 기다렸다 다시', async () => {
+test('답: 같은 스레드에 mrkdwn + [Oh! About에서 열기] 단추, 👀 → ✅, 우리 글로 기록. 429 는 기다렸다 다시', async () => {
   sl.st.failNext.push({ method: 'chat.postMessage', status: 429, retryAfter: 0 });
   const r = await call('POST', `/api/svc-bots/runs/${ID.item.runId}/reply`, { body: '## 원인\n**카드 검증 시간 초과**예요. [PR](https://github.com/o/a/pull/131)' }, T.me);
   assert.equal(r.status, 200, JSON.stringify(r.error));
   const m = msgs((x) => x.thread_ts === ID.askTs && x.bot_id).at(-1);
   assert.match(m.blocks[0].text.text, /^\*원인\*\n\*카드 검증 시간 초과\*예요\. <https:\/\/github\.com\/o\/a\/pull\/131\|PR>/);
   const btn = m.blocks.at(-1).elements[0];
-  assert.deepEqual([btn.text.text, btn.url], ['ohabout에서 열기', `${PUBLIC}/o/svc-run/${ID.item.runId}`]);
-  assert.doesNotMatch(m.text, /ohabout에서 열기:/, '링크 줄은 단추로');
+  assert.deepEqual([btn.text.text, btn.url], ['Oh! About에서 열기', `${PUBLIC}/o/svc-run/${ID.item.runId}`]);
+  assert.doesNotMatch(m.text, /Oh! About에서 열기:/, '링크 줄은 단추로');
   assert.deepEqual(reactionsOn(ID.askTs), ['white_check_mark']);
   assert.equal(r.postId, `C0ENG/${m.ts}`);
   assert.equal(srv.db.prepare("SELECT ext_reply FROM svc_bot_runs WHERE id = ?").get(ID.item.runId).ext_reply, 'sent');
@@ -288,7 +288,7 @@ test('목록 밖 사람: 그 사람만 보는 안내(ephemeral) + 주인 확인,
   assert.equal((await claim()).items.length, 0);
   const eph = msgs((m) => m.ephemeral_for === 'U0LEE').at(-1);
   assert.match(eph.text, /이 봇\(‘CI 지킴이’\)은 나주인님만 부를 수 있어요\. 나주인님에게 요청을 전했어요\./);
-  assert.match(eph.text, /\[Slack 계정 잇기\]/);
+  assert.match(eph.text, /\[Slack 계정 연결\]/);
   assert.deepEqual(reactionsOn(r.ts), [], '받지 않은 글에는 👀 없음');
   const { asks } = await call('GET', '/api/svc-bots/ext-asks', null, T.me);
   const a = asks.find((x) => x.provider === 'slack');
@@ -453,7 +453,7 @@ test('Slack: 쿠키 없는 콜백 뒤에도 시작한 브라우저에서 연결�
   assert.equal(declined.status, 400);
   sl.st.oauthUser = 'U0KIM';
   try {
-    assert.match((await browser.browse(url)).text, /Slack 계정을 이었어요/);
+    assert.match((await browser.browse(url)).text, /Slack 계정을 연결했어요/);
   } finally { sl.st.oauthUser = ''; }
 });
 
@@ -468,7 +468,7 @@ test('언어: 시작할 때 적은 앱의 언어로 시작 쪽·끝 쪽 화면�
   const shown = await b1.browse(en.url, {}, { confirm: false });
   assert.match(shown.text, /<html lang="en">/);
   assert.match(shown.text, /Connect your Slack account/);
-  assert.match(shown.text, /ohabout account:/);
+  assert.match(shown.text, /Oh! About account:/);
   assert.match(shown.text, />Continue</);
   assert.doesNotMatch(shown.text.replace('나주인', '').replace(/<style[\s\S]*?<\/style>/g, ''), /[가-힣]/, '영어 화면에는 한글이 없어요(계정 이름 제외)');
   sl.st.oauthUser = 'U0KIM';
@@ -494,8 +494,8 @@ test('언어: 시작할 때 적은 앱의 언어로 시작 쪽·끝 쪽 화면�
   const b3 = createBrowser([[() => PUBLIC, () => base]]);
   const koShown = await b3.browse(old.url, {}, { confirm: false });
   assert.match(koShown.text, /<html lang="ko">/);
-  assert.match(koShown.text, /Slack 계정 잇기/);
-  assert.match(koShown.text, /ohabout 계정: <b>/);
+  assert.match(koShown.text, /Slack 계정 연결/);
+  assert.match(koShown.text, /Oh! About 계정: <b>/);
   const koBack = await fetch(`${base}/o/slack/callback?code=x&state=${oldState}`);
   assert.match(await koBack.text(), /링크가 맞지 않아요/);
   // 시작 주소가 지난 뒤(줄 없음)는 한국어

@@ -27,7 +27,7 @@ public class OhaboutMessagingService extends MessagingService {
         PushNotificationsPlugin.sendRemoteMessage(message);
         JSONObject saved = PreviewStore.read(this);
         if (!matches(saved, data)) return; // 로그아웃·계정 전환 뒤 도착한 알림
-        String title = data.getOrDefault("previewTitle", getString(R.string.app_name));
+        String title = data.getOrDefault("previewTitle", getString(R.string.notification_brand_name));
         // 앱이 저장해 둔 언어로 글을 고릅니다(없으면 기기 언어). 서버가 previewFallback 을 보내면 그 글이 앞서요.
         PreviewText text = new PreviewText(this, saved.optString("locale", ""));
         String fallback = data.getOrDefault("previewFallback", text.get(R.string.notification_fallback));

@@ -1,6 +1,6 @@
 // 서비스 봇 Jira 연결(서비스 봇 설계안 4.2 Jira·4.3 Jira·4.4·6.2.1·6.4·7.9, 9절 PR 10, 결정 22·26·37).
 // Jira Cloud(*.atlassian.net, 메일 + API 토큰)와 Data Center(개인 토큰 PAT) 모두. 사람마다 사이트 연결 하나(scope user)를 서버 보관 열쇠로 잠가 둬요.
-// 답 정체(결정 26): 주인 토큰이라 주인 이름으로 쓰고 머리말 "🤖 ‘봇 이름’ · ohabout 서비스 봇"을 붙여요(Atlassian 앱은 만들지 않음).
+// 답 정체(결정 26): 주인 토큰이라 주인 이름으로 쓰고 머리말 "🤖 ‘봇 이름’ · Oh! About 서비스 봇"을 붙여요(Atlassian 앱은 만들지 않음).
 // Jira 멘션은 사람 계정 번호라 봇을 멘션할 수 없어, 댓글의 접두어 꼴로 불러요: `/ohabout <핸들> 할 말`(접두어는 연결마다 바꿈) · `@<핸들> 할 말` · 라벨 `ohabout:<핸들>`.
 //
 // 받기 주소 POST /hooks/jira/:연결(로그인 없음). 웹훅은 서버가 주인 토큰으로 만들어 봐요(POST /rest/webhooks/1.0/webhook: Jira 관리자만 됨, 비밀값으로
@@ -37,8 +37,8 @@ const INFLIGHT_MAX = 16;
 export const JIRA_EMAIL_RETRY_MS = 3600e3; // 메일 잇기를 같은 계정에 다시 물어보는 간격
 const CLOUD_HOST_RE = /(^|\.)atlassian\.net$/i;
 const hostOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
-export const jiraHeader = (botName) => `🤖 ‘${clip(botName, 60)}’ · ohabout 서비스 봇`; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
-const HEADER_RE = /^\s*🤖 ‘[^’\n]{0,60}’ · ohabout 서비스 봇/; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+export const jiraHeader = (botName) => `🤖 ‘${clip(botName, 60)}’ · Oh! About 서비스 봇`; // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+const HEADER_RE = /^\s*🤖 ‘[^’\n]{0,60}’ · (?:Oh! About|OhAbout|ohabout) 서비스 봇/; // 예전 글은 소문자 ohabout // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
 
 /**
  * 사이트 주소 → { site, host, cloud }. https 만(http·이 컴퓨터 주소는 allowLocal: 시험·개발용 가짜 Jira). Data Center 는 앞 경로(/jira)를 받고,
@@ -262,7 +262,7 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
   const inUse = (connId) => [...new Set(q.scopesInUse.all(connId).flatMap((r) => json(r.scopes, [])))].filter(isJiraKey).sort();
   const jql = (connId) => { const keys = inUse(connId); return keys.length ? `project in (${keys.join(', ')})` : ''; };
   const hookBody = (conn, s) => ({
-    name: `ohabout 서비스 봇 · ${clip(x.connect.serverInfo().publicUrl.replace(/^https?:\/\//, ''), 60)} · ${conn.id}`, url: hookUrl(conn.id), events: JIRA_HOOK_EVENTS, // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+    name: `Oh! About 서비스 봇 · ${clip(x.connect.serverInfo().publicUrl.replace(/^https?:\/\//, ''), 60)} · ${conn.id}`, url: hookUrl(conn.id), events: JIRA_HOOK_EVENTS, // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     filters: { 'issue-related-events-section': jql(conn.id) }, excludeBody: false, secret: s.hookSecret,
   });
   /** 사이트에 웹훅을 만들거나(거르기 JQL 을) 고쳐요. 관리자가 아니면 manual */

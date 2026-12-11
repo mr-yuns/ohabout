@@ -9,11 +9,11 @@
 .nav-row.kv .nav-value { margin-left: auto; color: var(--sub); }
 .org-person { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
 .org-person + .org-person::before { content: ''; position: absolute; top: 0; right: 0; left: 60px; border-top: .5px solid var(--sep); }
-.org-person .avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: 13px; font-weight: 600; }
+.org-person .avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
 .org-person .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.org-person b { font-size: 15px; font-weight: 500; }
+.org-person b { font-size: var(--fs-base); font-weight: 500; }
 .org-person small { font-size: var(--fs-sm2); color: var(--sub); overflow-wrap: anywhere; }
-.org-person .btn.small { flex: none; min-height: 32px; padding: 0 12px; font-size: var(--fs-md2); }
+.org-person .btn.small { flex: none; min-height: max(44px, var(--tap)); padding: 0 12px; font-size: var(--fs-md2); }
 .org-person .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
 .org-person + .nav-row::before, .section-body > .org-person + .nav-row::before { content: ''; position: absolute; top: 0; right: 0; left: 14px; border-top: .5px solid var(--sep); }
 /* 제목 없는 첫 묶음(회사 맨 위 카드)은 제목이 있는 묶음보다 덜 내려와요 */

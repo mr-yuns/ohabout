@@ -4,7 +4,7 @@
 // 줄을 누르면 지금처럼 탭으로 열려요(App 이 그 종류의 목록으로 옮기며 책상을 다시 보여 줌, 열려 있던 탭은 그대로).
 // 채팅·에이전트 책상은 그려 둔 채 숨겨요(.app.home-view, homeBoard.css). 작업 목록은 이 Mac 의 기록(window.room.soloList)을 읽고, 서버로는 보내지 않아요.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Avatar, Icon, LoadingText, RoomTile } from '../ui.jsx';
+import { Avatar, CountBadge, GlassPanel, Icon, LoadingText, Odometer, RoomTile } from '../ui.jsx';
 import { shortWhen, aiLabelOf } from '../lib/format.js';
 import { BOARD_MAX, BOARD_SHOWN, boardAgents, boardDate, boardStats, needsAgentConnect, boardRecent, boardUnread, roomNeedsLook, roomPreview, roomWhen } from '../lib/homeBoard.js';
 import { waitTip, folderName, sessionName, waitingSessions } from '../lib/soloList.js';
@@ -13,17 +13,19 @@ import AgentIcon from './AgentIcon.jsx';
 import { useT } from '../lib/i18n.jsx';
 import '../homeBoard.css';
 
-/** 섹션 머리: 제목 · (센 수) · 오른쪽 [목록 ›] */
-export function BoardSection({ id, title, count = 0, tone = '', link = '', onLink = null, tools = null, children }) {
+/** 섹션 카드(진한 유리 판, 머리는 카드 안): 제목 · (센 수) · 오른쪽 [목록 ›] · (카드 아래 foot).
+ * calls: 센 수가 나를 부르는 수(답할 에이전트 작업)면 빨간 숫자 배지(CountBadge), 아니면 옅은 숫자. */
+export function BoardSection({ id, title, count = 0, calls = false, tone = '', link = '', onLink = null, tools = null, foot = null, children }) {
   return (
     <section className="board-sec" aria-labelledby={`board-${id}`} data-board={id}>
       <div className={`board-sec-h${tone ? ` ${tone}` : ''}`}>
         <h2 id={`board-${id}`}>{title}</h2>
-        {count > 0 && <span className="board-n">{count > 99 ? '99+' : count}</span>}
+        {count > 0 && (calls ? <CountBadge n={count} /> : <span className="board-n">{count > 99 ? '99+' : count}</span>)}
         {tools}
         {link && onLink && <button type="button" className="board-link" onClick={onLink}>{link}<Icon.Right size={11} /></button>}
       </div>
       {children}
+      {foot}
     </section>
   );
 }
@@ -145,17 +147,19 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
   const agentNeed = terms.length + agentItems.filter((x) => x.need).length;
   const spaceAsks = useMemo(() => { const ids = new Set(rooms.map((r) => r.id)); return asks.filter((a) => !a.roomId || ids.has(a.roomId)); }, [asks, rooms]); // 지금 워크스페이스의 질문만
   const stats = useMemo(() => boardStats({ rows: agents?.rows || [], waiting, failed, activity, terms, asks: spaceAsks, unread }), [agents, waiting, failed, activity, terms, spaceAsks, unread]);
-  const card = (key, label, n, sub, accent = false) => (
-    <button type="button" className="board-stat" data-board-stat={key} onClick={() => onStat?.(key)}>
-      <span className="board-stat-t">{label}</span><b className={`board-stat-n${accent && n ? ' acc' : ''}`}>{n}</b><small>{sub}</small>
-    </button>
+  // 숫자 카드: 떠 있는 유리 판, 오른쪽 위 ›, 숫자는 굴러가며 바뀌어요(Odometer, 0 이면 흐리게).
+  const card = (key, label, n, sub, accent = false, i = 0) => (
+    <GlassPanel as="button" tier="mid" type="button" className="board-stat rise" style={{ '--rise-i': i }} data-board-stat={key} onClick={() => onStat?.(key)}>
+      <span className="board-stat-t">{label}<Icon.Right size={13} /></span><b className={`board-stat-n${accent && n ? ' acc' : ''}`}><Odometer value={n} /></b><small>{sub}</small>
+    </GlassPanel>
   );
   return (
     <main className="home-board" aria-label={t('home.board.aria')}>
       <div className="board-top drag" />
       <header className="board-hd">
         <h1>{boardDate()}</h1>
-        <span className="board-hd-sub">{t('home.board.sub', { ask: stats.askN, wait: stats.waitN })}</span>
+        {/* 요약 문장은 아래 숫자 카드와 같은 수라 화면에서는 빼고(시안 제안 승인), 화면 읽기에만 남겨요 */}
+        <span className="sr-only">{t('home.board.sub', { ask: stats.askN, wait: stats.waitN })}</span>
       </header>
       <div className="board-scroll">
         <div className="board-grid">
@@ -166,14 +170,24 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
             </div>
           )}
           <div className="board-stats">
-            {card('wait', t('home.board.cardWait'), stats.waitN, stats.waitSub, true)}
-            {card('ask', t('home.board.cardAsk'), stats.askN, stats.askSub)}
-            {card('unread', t('home.board.cardUnread'), stats.msgs, stats.unreadSub)}
-            {card('done', t('home.board.cardDone'), stats.doneN, stats.doneSub)}
+            {card('wait', t('home.board.cardWait'), stats.waitN, stats.waitSub, true, 0)}
+            {card('ask', t('home.board.cardAsk'), stats.askN, stats.askSub, false, 1)}
+            {card('unread', t('home.board.cardUnread'), stats.msgs, stats.unreadSub, false, 2)}
+            {card('done', t('home.board.cardDone'), stats.doneN, stats.doneSub, false, 3)}
           </div>
-          {memo}
-          <div className="board-two">
-            <BoardSection id="agent" title={t('nav.lists.agent')} count={agentNeed} link={t('home.board.viewAll')} onLink={() => onList('agent')}>
+          {/* 두 기둥(시안): 왼쪽 내 메모 · 채널 · 다이렉트 메시지, 오른쪽 에이전트 · 안 읽은 것. 좁으면 한 기둥으로 차례대로. */}
+          <div className="board-two board-cols">
+          <div className="board-col">
+            {memo}
+            <BoardSection id="channel" title={t('nav.lists.channel')} count={channelCount} link={t('home.board.viewAll')} onLink={() => onList('channel')}>
+              {roomBody(channels, t('home.board.noChannels'), <button type="button" className="link-btn" onClick={onNew}>{t('nav.newChannel')}</button>)}
+            </BoardSection>
+            <BoardSection id="dm" title={t('nav.lists.dm')} count={dmCount} link={t('home.board.viewAll')} onLink={() => onList('dm')}>
+              {roomBody(dms, t('home.board.noDms'), <button type="button" className="link-btn" onClick={onNewDm}>{t('nav.newDm')}</button>)}
+            </BoardSection>
+          </div>
+          <div className="board-col">
+            <BoardSection id="agent" title={t('nav.lists.agent')} count={agentNeed} calls link={t('home.board.viewAll')} onLink={() => onList('agent')}>
               {!agents ? <div className="board-empty" role="status"><LoadingText /></div>
                 : !agentItems.length && !terms.length ? <div className="board-empty">{t('home.board.noRecent')} <button type="button" className="link-btn" onClick={onNewAgent}>{t('home.board.newTask')}</button></div>
                   : (
@@ -188,13 +202,6 @@ export default function HomeBoard({ title = '', rooms = [], roomsLoad = 'ready',
               {roomBody(allUnread ? unread : unread.slice(0, BOARD_SHOWN), t('nav.home.noUnread'))}
             </BoardSection>
           </div>
-          <div className="board-two">
-            <BoardSection id="channel" title={t('nav.lists.channel')} count={channelCount} link={t('home.board.viewAll')} onLink={() => onList('channel')}>
-              {roomBody(channels, t('home.board.noChannels'), <button type="button" className="link-btn" onClick={onNew}>{t('nav.newChannel')}</button>)}
-            </BoardSection>
-            <BoardSection id="dm" title={t('nav.lists.dm')} count={dmCount} link={t('home.board.viewAll')} onLink={() => onList('dm')}>
-              {roomBody(dms, t('home.board.noDms'), <button type="button" className="link-btn" onClick={onNewDm}>{t('nav.newDm')}</button>)}
-            </BoardSection>
           </div>
           {svc}
         </div>

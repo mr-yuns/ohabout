@@ -59,7 +59,8 @@ test('게임 고르기 창', () => {
   const en = draw('en', m.GamePicker, { roomId: 7, dm: false, onPick() {}, onClose() {} });
   assert.match(en, /Choose a game to play together here/);
   assert.match(en, /Checking games in progress/);
-  noHangul(en.replace('<b>/게임</b>', ''), 'picker en'); // 입력칸 명령은 아직 한국어 명령만 받아요(Game.jsx GAME_COMMAND)
+  noHangul(en, 'picker en');
+  assert.match(en, /<b>\/game<\/b>/);
   assert.match(en, /Dice/);
   assert.match(en, /Hidden roles/);
   assert.match(en, /1-10 players/);

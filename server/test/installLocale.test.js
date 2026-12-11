@@ -26,12 +26,12 @@ const get = async (path, headers) => (await fetch(base + path, { headers })).tex
 test('맨 /install.sh 는 고정한 한국어 스크립트와 한 글자도 다르지 않다', () => {
   // 고정값: 설치 안내 글(주석·echo 문구)을 쉬운 말로 고친 뒤 출력(주소 http://127.0.0.1:1)의 sha256. 글만 바뀌고 동작은 같아요(bash -n 통과).
   const sum = crypto.createHash('sha256').update(installScript('http://127.0.0.1:1', null)).digest('hex');
-  assert.equal(sum, 'fed00bf9be57f923036210cbf2e29d61971c4a71aee5f54325f68b7b376ad307');
+  assert.equal(sum, '4911eb170b015dc8c487ef44f05d168973077bd70d71425341d9af6bcc807022');
 });
 
 test('/install.sh: 맨 주소·모르는 값·망가진 값은 한국어, ?lang=en 은 영어(HTTP)', async () => {
   const ko = await get('/install.sh');
-  assert.ok(ko.includes('ohabout은 macOS에서만 사용할 수 있어요.'));
+  assert.ok(ko.includes('OhAbout은 macOS에서만 사용할 수 있어요.'));
   assert.ok(ko.includes(`SERVER="${base}"`));
   // Accept-Language 는 보지 않아요: curl 은 보내지 않고, 브라우저로 받은 파일도 같은 글이어야 해요.
   assert.equal(await get('/install.sh', { 'Accept-Language': 'en' }), ko);
@@ -40,7 +40,7 @@ test('/install.sh: 맨 주소·모르는 값·망가진 값은 한국어, ?lang=
     assert.equal(got, ko, odd);
   }
   const en = await get('/install.sh?lang=en');
-  assert.ok(en.includes('echo "ohabout only works on macOS."'));
+  assert.ok(en.includes('echo "OhAbout only works on macOS."'));
   assert.ok(en.includes('echo "Installed: $DEST/$APP_NAME (version $VERSION)"'));
   assert.ok(en.includes(`SERVER="${base}"`));
   // 한국어는 예전 설정 폴더 이름(저장된 데이터)뿐

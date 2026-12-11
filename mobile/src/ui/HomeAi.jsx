@@ -9,6 +9,8 @@ import { useListInput } from '@app/lib/useListInput.js';
 import { useArrivals } from '@app/lib/arrivals.js';
 import { dayBucket } from '@app/lib/soloList.js';
 import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
+import { MacWaitNotice } from './MacWaitNotice.jsx';
+import { readMacOnce } from './macRead.js';
 import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
 import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
 import { LimitNote, LimitStrip, useLimits } from './AiLimits.jsx';
@@ -148,6 +150,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const [info, setInfo] = useState(() => lastSeen.get(`${room.epoch ?? 0}:${mac?.sid || ''}`)?.info || null);
   const [problem, setProblem] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [reading, setReading] = useState(false);
   // 이번에 Mac 에서 받은 정보인지(기억해 둔 목록·정보가 아님). 연결 안내 빈 화면·대화 없음 빈 화면은 받은 응답이 정말 비었을 때만 보여요.
   // 기억해 둔 정보로 "아직 연결한 에이전트가 없어요"가 잘못 보이던 문제(최종 검토 B3).
   const [fresh, setFresh] = useState(false);
@@ -168,8 +171,9 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     const key = seenKey(currentSid);
     setProblem('');
     setRefreshing(!opts?.pull && !opts?.manual);
+    setReading(true);
     try {
-      const [list, v] = await Promise.all([remote.solo.list(), remote.info()]);
+      const [list, v] = await Promise.all([readMacOnce(remote, 'solo.list', () => remote.solo.list()), readMacOnce(remote, 'info', () => remote.info())]);
       if (id !== request.current || remote.mac?.sid !== currentSid) return;
       // 받는 동안 주기 갱신(15초)이 더 새 목록을 넣었으면 그 목록을 지킵니다.
       const newer = (lastSeen.get(key)?.at || 0) > started;
@@ -179,7 +183,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
       setFresh(true);
       lastSeen.set(key, newer ? { ...lastSeen.get(key), info: v } : { rows: list, info: v, at: Date.now() });
     } catch (e) { if (id === request.current && remote.mac?.sid === currentSid) setProblem(errorText(e)); }
-    finally { if (id === request.current) setRefreshing(false); }
+    finally { if (id === request.current) { setRefreshing(false); setReading(false); } }
   }, [remote, room]); // eslint-disable-line react-hooks/exhaustive-deps
   const { bind, indicator, busy: pullBusy } = usePull(() => load({ pull: true }));
   const sid = mac?.sid || '';
@@ -194,7 +198,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     setFresh(false);
     setProblem('');
     if (active && !offline) load();
-    return () => { ++request.current; setRefreshing(false); };
+    return () => { ++request.current; setRefreshing(false); setReading(false); };
   }, [active, sid, offline, load, gen]);
   useEffect(() => {
     if (!active || offline) return undefined;
@@ -298,6 +302,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         ) : null}
         {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} /> : null}
         {waitingFirst ? <Skeleton rows={4} kind="agents" /> : null}
+        {active && reading && !offline && !problem ? <MacWaitNotice mac={mac} /> : null}
         {noAgents ? (
           <Empty icon="Bot" title={t('mobile.aiHome.noAgentsTitle')} action={<Busy className="btn" onClick={() => load({ manual: true })}><Icon.Refresh size={16} /> {t('settings.agents.recheck')}</Busy>}>
             {t('mobile.aiHome.noAgentsBody')}

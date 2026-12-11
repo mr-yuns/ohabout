@@ -69,7 +69,7 @@ test('설정 › 회사: 회사가 있을 때만 탭을 두고, 회사 관리자
   assert.match(s, /window\.room\.api\('GET', '\/api\/org\/pending'\)/);
   assert.match(s, /await window\.room\.orgReview\(u\.id, status\);/);
   assert.match(s, /review\(ask\.u, 'rejected'\)/);
-  assert.match(s, /\{tb\.id === 'org' && orgPending > 0 && <span className="badge accent">\{orgPending\}<\/span>\}/);
+  assert.match(s, /\{tb\.id === 'org' && <CountBadge n=\{orgPending\} \/>\}/);
   const main = read('electron/main.mjs');
   assert.match(main, /return conn\.api\('PATCH', `\/api\/org\/users\/\$\{id\}`, \{ status \}\);/);
   assert.match(main, /if \(status !== 'active' && status !== 'rejected'\) throw/);
@@ -154,4 +154,12 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 설정 › 회�
   assert.match(appSrc, /api\('GET', '\/api\/online\?presence=1'\)/);
   assert.match(appSrc, /space\.memberIds\.filter\(\(id\) => online\.has\(id\) && !\(space\.hiddenIds \|\| \[\]\)\.includes\(id\)\)/);
   assert.match(readKoSource(new URL('../src/dialogs/SpaceDialogs.jsx', import.meta.url), 'utf8'), /\{m\.hidden && <span className="me-tag"[^>]*>숨김<\/span>\}/);
+});
+
+test('회사 설정의 빈 가입 대기·워크스페이스는 채널과 같은 빈 화면을 쓰고 로딩은 구분해요', () => {
+  const fs = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  for (const key of ['noPending', 'noSpaces']) {
+    assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org." + key + "')}>" + "{t('settings.org." + key + "Hint')}</EmptyState>"));
+  }
+  assert.match(fs, /!list && !error && <p className="list-empty"><LoadingText/);
 });

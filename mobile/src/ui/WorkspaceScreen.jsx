@@ -2,6 +2,8 @@
 // 실행은 내 Mac 이 하고, 묻고 받은 것은 작업 공간 기록에만 남아요(대화에 올리지 않음). 화면·문구·순서는 Mac 작업 공간 패널(WorkspaceParts.jsx)과 같아요.
 // 작업 공간이 없으면 옛 기록은 읽기만 하고, 입력칸 자리에 [작업 공간 열기](옛 기록이 있으면 [작업 공간 열기로 이어 가기])를 보여요. 닫기는 Mac 에서 해요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { MacWaitNotice } from './MacWaitNotice.jsx';
+import { readMacOnce } from './macRead.js';
 import { Busy, Choice, Empty, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -21,17 +23,29 @@ const platformName = (id) => shortAiName(id) || String(id || ''); // 고르기 �
 function useWorkspace(remote, roomId) {
   const { t } = useT();
   const [ws, setWs] = useState(null);
-  const [failed, setFailed] = useState('');
-  const read = useCallback(() => remote.ws.info(roomId).then((w) => { setWs(w); setFailed(''); }).catch((e) => setFailed(e?.code === 'bad_op' ? wsText(t).oldMac : errorText(e))), [remote, roomId, t]);
+  const [failed, setFailed] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const request = useRef(0);
+  const read = useCallback(async () => {
+    const id = ++request.current;
+    setLoading(true);
+    setFailed(null);
+    try {
+      const next = await readMacOnce(remote, 'ws.info:' + roomId, () => remote.ws.info(roomId));
+      if (request.current === id) setWs(next);
+    } catch (e) {
+      if (request.current === id) setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : { text: errorText(e), retry: true });
+    } finally { if (request.current === id) setLoading(false); }
+  }, [remote, roomId, t]);
   useEffect(() => {
     setWs(null);
     read();
-    const off = remote.ws.on(roomId, (w) => w && setWs(w));
+    const off = remote.ws.on(roomId, (w) => { if (w) { ++request.current; setWs(w); setFailed(null); setLoading(false); } });
     const onMacs = () => read(); // Mac 이 켜지거나 바뀌면 다시 물어요
     remote.on('macs', onMacs);
-    return () => { off(); remote.off('macs', onMacs); };
+    return () => { ++request.current; off(); remote.off('macs', onMacs); };
   }, [remote, roomId, read]);
-  return { ws, failed, read, setWs };
+  return { ws, failed, loading, read, setWs };
 }
 
 /** 머리줄: 폴더 · 브랜치(또는 폴더 그대로) · 플랫폼 · 크기(Mac 과 같은 차례). 긴 이름은 줄임표. */
@@ -269,7 +283,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, me, toa
   const { t } = useT();
   const remote = room.remote;
   const kind = roomKind(place);
-  const { ws, failed, read, setWs } = useWorkspace(remote, roomId);
+  const { ws, failed, loading, read, setWs } = useWorkspace(remote, roomId);
   const pick = useFolderPick(remote, kind);
   // 폴더가 없으면 먼저 폴더 고르기 시트(3b 검토 F9). Mac 이 폴더를 찾지 못한 때(no_folder)도 같은 시트로 다시 골라요.
   const open = async (carry, folder = undefined) => {
@@ -305,7 +319,16 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, me, toa
       placeholder={t('ai.chat.idle')}
       entryExtra={handoffExtra}
       // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)
-      head={<>{failed && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}><p className="ws-note" role="status">{failed}</p></div> : null}<WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} /><WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} /><FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /></>}
+      head={<>
+        {loading && !ws ? <MacWaitNotice mac={remote.mac} /> : null}
+        {failed && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
+          <p className="ws-note" role="status">{failed.text}</p>
+          {failed.retry && remote.mac ? <button type="button" className="link-btn" onClick={read}>{t('common.retry')}</button> : null}
+        </div> : null}
+        <WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} />
+        <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} />
+        <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} />
+      </>}
       composer={gate ? <><OpenBar ws={ws} onOpen={open} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div> : null}
       intro={gate ? (
         <Empty icon="Bot" title={wsRoomText(t).noneTitle(kind)}>{wsText(t).phoneOpenMac}</Empty>

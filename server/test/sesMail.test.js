@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { createMailer, createRoomServer } from '../src/server.js';
+import { accountMailSender, createMailer, createRoomServer } from '../src/server.js';
 import { appClient, e2ee, PROTO_HEADER, TEST_KDF_N } from './support/client.js';
 
 async function listen(server) {
@@ -19,6 +19,14 @@ async function waitFor(read) {
   }
   assert.fail('시험 메일 또는 발송 실패 로그를 받지 못했습니다.');
 }
+
+test('the branded sender keeps the verified SES mailbox with either MAIL_FROM format', () => {
+  for (const value of ['mail+signup@example.test', 'OhAbout <mail+signup@example.test>', '"Oh! About" <mail+signup@example.test>']) {
+    assert.equal(accountMailSender(value), 'Oh! About <mail+signup@example.test>');
+  }
+  assert.equal(accountMailSender('OhAbout <broken@example.test'), '');
+  assert.equal(accountMailSender('name\r\nBcc: someone@example.test <a@example.test>'), '');
+});
 
 test('SES SDK로 가입·복구 메일을 보내고, 발송 거절의 수신 주소와 번호는 서버 로그에 남기지 않는다', async (t) => {
   const sender = 'ohabout <mail@example.invalid>';
@@ -117,10 +125,20 @@ test('SES SDK로 가입·복구 메일을 보내고, 발송 거절의 수신 주
     assert.equal(row.path, '/v2/email/outbound-emails');
     assert.equal(row.method, 'POST');
     assert.equal(row.signed, true);
-    assert.equal(row.mail.FromEmailAddress, sender);
+    assert.equal(row.mail.FromEmailAddress, 'Oh! About <mail@example.invalid>');
+    assert.match(subject(row), /Oh! About/);
+    assert.match(body(row), /Oh! About/);
     assert.equal(row.mail.Content.Simple.Subject.Charset, 'UTF-8');
     assert.equal(row.mail.Content.Simple.Body.Text.Charset, 'UTF-8');
+    if (row.mail.Destination.ToAddresses[0] !== rejected) {
+      assert.equal(row.mail.Content.Simple.Body.Html.Charset, 'UTF-8');
+      assert.match(row.mail.Content.Simple.Body.Html.Data, /^<!doctype html>/);
+      assert.match(row.mail.Content.Simple.Body.Html.Data, /alt="Oh! About"/);
+      assert.match(row.mail.Content.Simple.Body.Html.Data, />Oh! About<\/b>/);
+    }
   }
+  assert.ok(outgoing[0].mail.Content.Simple.Body.Html.Data.includes(code), '가입 메일의 HTML 에 번호가 들어가요');
+  assert.ok(outgoing[1].mail.Content.Simple.Body.Html.Data.includes(recoveryCode.slice(0, 4)));
   assert.equal(failure.includes(rejected) || failure.includes(subject(outgoing[3])), false,
     'SES의 오류 본문에 든 수신 주소와 가입 번호는 서버 로그에 남기지 않습니다.');
 });

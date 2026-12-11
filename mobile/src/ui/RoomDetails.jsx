@@ -81,11 +81,11 @@ function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
   return (
     <section className="room-details-bot" aria-busy={busy}>
       <h3>{botPlatformHere(place, t)}</h3>
-      <p className="sheet-note">{t('mobile.details.platformNote', { memory: botMemoryName(place, t) })}</p>
       <div className="room-details-prefs">
         <NavRow title={t('chat.fmt.platform')} value={now} onClick={() => setOpen(true)} disabled={busy} />
       </div>
       <Sheet open={open} onClose={() => setOpen(false)} title={botPlatformHere(place, t)}>
+        <p className="sheet-note">{t('mobile.details.platformNote', { memory: botMemoryName(place, t) })}</p>
         <Section>
           {[{ id: 'follow', label: followLabel, disabled: !hasDef, lead: icon(hasDef ? def : 'none') }, ...CHAT_PLATFORM_IDS.map((id) => ({ id, label: name(id), lead: icon(id) })), { id: 'none', label: name('none'), lead: icon('none') }]
             .map((o) => <Choice key={o.id} name="bot-platform-here" lead={o.lead} checked={value === o.id} label={o.label} disabled={busy || o.disabled} onChange={() => { if (value !== o.id) { setOpen(false); onChange(o.id); } }} />)}
@@ -116,6 +116,8 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
           <Switch label={t('chat.roomMenu.mute')} hint={prefs.mute === 'off' ? t('mobile.details.muteKeywords') : t('mobile.details.muteMentions')} checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
         </div>
       ) : !loading ? <p className="sheet-note">{t('mobile.details.noSettings', { kind: roomKindName(place, t) })}</p> : null}
+      {/* 봇 설정(부르기·플랫폼·서로 부르기·기억)은 '내 봇' 묶음으로 모아요(글라스 시안 제안). 방 설정(즐겨찾기·알림)은 위 */}
+      {bot || platform || chain || onMemory ? <h3 className="room-details-group">{t('mobile.details.botGroup')}</h3> : null}
       {bot ? <BotOthersChoice {...bot} place={place} /> : null}
       {platform ? <BotPlatformChoice {...platform} place={place} /> : null}
       {chain || onMemory ? (

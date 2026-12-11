@@ -2,6 +2,7 @@
 // 로그인 토큰·방 서버 주소·방마다 고른 폴더와 AI 세션 번호(config.json), 내 AI 기록(private/), 내 AI 에 붙인 파일(ai-files/),
 // 화면에 쓰던 글(Local Storage)이 모두 이 폴더 안에 있어, 폴더째 옮기면 그대로 따라옵니다.
 // electron 을 불러오지 않는 순수 함수라, 임시 폴더로 시험할 수 있습니다.
+import { BRAND_NAME } from '../core/brand.mjs';
 import { chmodSync, cpSync, existsSync, lstatSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { t } from '../core/i18n/index.mjs';
@@ -136,7 +137,7 @@ export function prepareDataDir(appData, { oldName = OLD_DATA_DIR_NAME, newName =
     throw new DataDirError(t('main.dataDir.couldntMoveOldData', { old, next, e: e?.message || '' }).trim());
   }
   try {
-    writeFileSync(join(old, MOVED_MARK), `이 폴더의 내용은 ${next}에 복사해 옮겼어요(${new Date().toISOString()}).\nohabout은 이제 새 폴더만 사용해요. 새 앱에서 로그인과 작업 공간 기록이 그대로 보이면 이 폴더는 지워도 돼요.\n`, { mode: 0o600 }); // hangul-ok: on-disk folder/file names and the note written beside the old folder
+    writeFileSync(join(old, MOVED_MARK), `이 폴더의 내용은 ${next}에 복사해 옮겼어요(${new Date().toISOString()}).\n${BRAND_NAME}은 이제 새 폴더만 사용해요. 새 앱에서 로그인과 작업 공간 기록이 그대로 보이면 이 폴더는 지워도 돼요.\n`, { mode: 0o600 }); // hangul-ok: on-disk folder/file names and the note written beside the old folder
   } catch {}
   return { path: next, state: 'copied' };
 }

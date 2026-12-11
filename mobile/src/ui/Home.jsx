@@ -4,14 +4,14 @@
 // 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Busy, Header, Icon, Skeleton, haptic, usePull } from './parts.jsx';
+import { Busy, DrawCheck, Header, Icon, Odometer, Skeleton, errorText, haptic, usePull } from './parts.jsx';
 import { RoomRow } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell } from './tabParts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { useMacs } from './AiParts.jsx';
 import { TaskRow, keepTasks, seenTasks } from './HomeAi.jsx';
 import { BOARD_MAX, HOME_ORDER, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
-import { aiName, approvalQuestion, approvalRoomName, approvalSummary } from './aiState.js';
+import { aiName, approvalQuestion, approvalRoomName, approvalSummary, directAllow } from './aiState.js';
 import { HomeSvcSection } from './ServiceBots.jsx';
 import HomeMemo from './HomeMemo.jsx';
 import Search from './Search.jsx';
@@ -45,13 +45,28 @@ export function useTasks(room, active) {
   return sid && !off ? rows || [] : [];
 }
 
+// 구역 하나: 머리(제목·개수·링크)는 바탕 위에, 내용은 진한 유리 카드 안에(글라스 시안 PhoneHome). 카드는 흐림(backdrop-filter)을 쓰지 않아요:
+// 목록 카드라 가볍게, 그리고 안쪽 시트(position: fixed)가 카드에 갇히지 않게.
 function Group({ title, n, link = '', onLink = null, children, groupRef = null }) {
   return (
     <section ref={groupRef} className="task-group home-group">
       <h2><span className="home-group-t">{title}</span>{n ? <span className="home-group-n">{n}</span> : null}{link && onLink ? <button type="button" className="home-group-link" aria-label={`${title} ${link}`} onClick={() => { haptic('tap'); onLink(); }}>{link}<Icon.Right size={13} /></button> : null}</h2>
-      {children}
+      <div className="home-card">{children}</div>
     </section>
   );
+}
+
+// 승인한 줄은 목록에서 바로 빠지지 않고 잠깐 체크가 그려진 '승인했어요'로 남았다가 사라져요(글라스 시안 제안).
+const DONE_MS = 1200;
+function useJustDone() {
+  const [done, setDone] = useState([]);
+  const timers = useRef([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const add = (a) => {
+    setDone((list) => [...list.filter((x) => x.id !== a.id), a]);
+    timers.current.push(setTimeout(() => setDone((list) => list.filter((x) => x.id !== a.id)), DONE_MS));
+  };
+  return [done, add];
 }
 
 export function HomeUnread({ c, active }) {
@@ -102,7 +117,8 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
   // 작업 목록은 MobileApp 이 한 번만 받아 c.alertTasks 로 줘요(solo 사건마다 remote.solo.list 가 두 번 가지 않게).
   const tasks = boardAgents(c.alertTasks || [], { max: BOARD_MAX });
   const agentN = tasks.filter((x) => x.need).length;
-  const stats = boardStats({ unread });
+  const stats = boardStats({ rows: c.alertTasks || [], unread }); // 오늘 끝난 작업(Mac 홈과 같은 계산)도 함께
+  const [justDone, markDone] = useJustDone();
   const questions = c.turn?.list?.questions || [];
   const waitN = asks.length + questions.length;
   const waitRef = useRef(null);
@@ -148,26 +164,31 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
             안 읽은 메시지는 안 읽은 것 전체 목록으로. */}
         <div className="home-stat">
           <button type="button" className="home-stat-c" aria-label={t('mobile.home.waitAria', { n: waitN, asks: asks.length, questions: questions.length })} onClick={() => { haptic('tap'); openWaiting(); }}>
-            <small>{t('mobile.home.waiting')}<Icon.Right size={13} /></small><b className="acc">{waitN}</b><span>{[asks.length ? t('mobile.home.allowN', { n: asks.length }) : '', questions.length ? t('home.board.wait.question', { n: questions.length }) : ''].filter(Boolean).join(', ') || t('mobile.home.none')}</span>
+            <small>{t('mobile.home.waiting')}<Icon.Right size={13} /></small><b className={waitN ? 'acc' : ''}><Odometer value={waitN} /></b><span>{[asks.length ? t('mobile.home.allowN', { n: asks.length }) : '', questions.length ? t('home.board.wait.question', { n: questions.length }) : ''].filter(Boolean).join(', ') || t('mobile.home.none')}</span>
           </button>
           {/* 이 카드만 "DM": 숫자 카드 글은 두 줄을 넘지 않게 짧은 말(screenTerms 시험의 예외) */}
           <button type="button" className="home-stat-c" aria-label={t('mobile.home.unreadAria', { msgs: stats.msgs, channels: stats.channels, dms: stats.dms })} onClick={() => { haptic('tap'); c.go('homeUnread'); }}>
-            <small>{t('home.board.cardUnread')}<Icon.Right size={13} /></small><b>{stats.msgs}</b><span>{t('mobile.home.unreadSplit', { channels: stats.channels, dms: stats.dms })}</span>
+            <small>{t('home.board.cardUnread')}<Icon.Right size={13} /></small><b><Odometer value={stats.msgs} /></b><span>{t('mobile.home.unreadSplit', { channels: stats.channels, dms: stats.dms })}</span>
+          </button>
+          {/* 오늘 끝난 작업(Mac 홈 카드와 같은 값): 한 줄 카드, 누르면 에이전트 탭 */}
+          <button type="button" className="home-stat-c wide" aria-label={`${t('home.board.cardDone')}, ${stats.doneSub}`} onClick={() => { haptic('tap'); onTab('ai'); }}>
+            <small>{t('home.board.cardDone')}</small><span>{stats.doneSub}</span><b><Odometer value={stats.doneN} /></b><Icon.Right size={14} />
           </button>
         </div>
-        {waitN > 0 && (
+        {(waitN > 0 || justDone.length > 0) && (
           <Group title={t('home.board.cardWait')} n={waitN} groupRef={waitRef} link={asks.length > 2 || questions.length > 3 ? t('home.board.viewAll') : ''} onLink={() => c.go(asks.length ? 'approvals' : 'questions')}>
             <ul>
-              {asks.slice(0, 2).map((a) => {
-                const plain = !a.kind || a.kind === 'tool';
+              {[...asks.slice(0, 2), ...justDone.filter((d) => !asks.some((a) => a.id === d.id))].map((a) => {
                 const detail = approvalSummary(a);
+                const finished = justDone.some((d) => d.id === a.id) && !asks.some((x) => x.id === a.id);
                 return (
-                  <li key={`a:${a.id}`} className="home-ask">
+                  <li key={`a:${a.id}`} className={`home-ask${finished ? ' done' : ''}`}>
                     <button type="button" className="home-ask-main" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
                       <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={20} /></span>
                       <span className="task-text"><strong>{t('mobile.home.workArea', { name: approvalRoomName(a) || t('home.board.agentFallback') })}</strong><small>{[approvalQuestion(a), detail].filter(Boolean).join(' · ')}</small></span>
                     </button>
-                    {plain && <Busy className="btn primary small home-ask-allow" onClick={() => approvals.respond(a, 'once')}>{t('chat.approval.allow')}</Busy>}
+                    {finished ? <span className="home-ask-ok" role="status"><DrawCheck size={16} />{t('mobile.home.approvedDone')}</span>
+                      : directAllow(a) && <Busy className="btn primary small home-ask-allow" onError={(error) => c.toast(errorText(error), 'bad')} onClick={async () => { if (await approvals.respond(a, 'once')) markDone(a); }}>{t('chat.approval.allow')}</Busy>}
                   </li>
                 );
               })}

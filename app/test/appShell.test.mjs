@@ -15,17 +15,18 @@ test('shell.css 는 interact.css 뒤, loading.css 앞에 불러 같은 부품의
   assert.ok(at('interact.css') > 0 && at('shell.css') > at('interact.css') && at('loading.css') > at('shell.css'));
 });
 
-test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tokens.css 에 정의(밝은 회색 / 웜브라운 바탕 + 빛 번짐 세 겹)', () => {
+test('창 바탕·유리 면 토큰은 밝은·어두운 화면 모두 theme/tokens.css 에 정의(오로라 바탕색 + 빛 덩어리 네 개, 2026-12 글라스 개편)', () => {
   const tokens = read('src/theme/tokens.css');
   const dark = tokens.slice(tokens.indexOf(':root[data-theme="dark"] {'));
   const light = tokens.slice(0, tokens.indexOf(':root[data-theme="dark"] {'));
-  assert.match(light, /--tray: #eceff3;/);
-  assert.match(dark, /--tray: #14110f;/);
+  assert.match(light, /--tray: #e7ebf2;/);
+  assert.match(dark, /--tray: #0b0d12;/);
   for (const t of ['--tray-img', '--glass', '--edge']) {
     assert.match(light, new RegExp(`${t}: `), t);
     assert.match(dark, new RegExp(`${t}: `), `${t} 어두운 값`);
   }
-  assert.match(light, /--tray-img: radial-gradient\(.*radial-gradient\(.*radial-gradient\(/);
+  assert.match(light, /--tray-img: var\(--aurora-img\);/);
+  assert.match(light, /--aurora-img: radial-gradient\(.*radial-gradient\(.*radial-gradient\(.*radial-gradient\(/);
   // 색 토큰은 styles.css 에 남지 않음
   assert.doesNotMatch(styles, /--tray:|--glass:/);
 });

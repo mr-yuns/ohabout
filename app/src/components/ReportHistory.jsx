@@ -5,6 +5,7 @@ import PullRefresh from './PullRefresh.jsx';
 import LoadingText from './LoadingText.jsx';
 import { Icon } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { dateText, whenText } from '../lib/format.js';
 import './reports.css';
 
 function ReportReview({ item, api, onSaved }) {
@@ -62,7 +63,6 @@ function ReportReview({ item, api, onSaved }) {
   );
 }
 
-const WHEN = { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' };
 const TRACK = ['new', 'reviewing', 'resolved'];
 // 내 신고: 접수 → 검토 중 → 처리 완료(조치 없이 종료도 마지막 칸). 처리한 단계는 채우고 지금 단계는 강조해요.
 function ReportTrack({ status }) {
@@ -77,7 +77,7 @@ function ReportTrack({ status }) {
 }
 
 export default function ReportHistory({ api, admin = false }) {
-  const { t, date } = useT();
+  const { t } = useT();
   const [status, setStatus] = useState('');
   const [result, setResult] = useState({ items: [], next: null });
   const [activeReport, setActiveReport] = useState(null);
@@ -152,14 +152,14 @@ export default function ReportHistory({ api, admin = false }) {
               <span className={`rep-ic ${item.kind}`} aria-hidden="true">{item.kind === 'message' ? <Icon.Chat size={15} /> : <Icon.Person size={15} />}</span>
               <div className="rep-lt">
                 <strong>{item.kind === 'message' ? t('report.history.messageReport') : t('report.history.userReport')} #{item.id}<span className={`rep-st ${item.status}`}>{REPORT_STATES[item.status]}</span></strong>
-                <small>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{date(item.createdAt, WHEN)}</time></small>
+                <small>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{whenText(item.createdAt)}</time></small>
               </div>
               {admin && <button type="button" className="btn sm" aria-expanded={activeReport === item.id} onClick={() => setActiveReport(activeReport === item.id ? null : item.id)}>
                 {activeReport === item.id ? t('report.history.closeDetail') : t('report.history.check', { id: item.id })}
               </button>}
             </div>
             {!admin && <ReportTrack status={item.status} />}
-            {!admin && item.expiresAt && <p className="rep-exp"><time dateTime={item.expiresAt}>{date(item.expiresAt, {})}</time> {t('report.history.expires')}</p>}
+            {!admin && item.expiresAt && <p className="rep-exp"><time dateTime={item.expiresAt}>{dateText(item.expiresAt)}</time> {t('report.history.expires')}</p>}
             {admin && activeReport === item.id && (
               <ReportReview key={item.version} item={item} api={api} onSaved={(saved, overdue) => {
                 setResult((prior) => ({

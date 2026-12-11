@@ -99,5 +99,7 @@ export function tabCounts({ rooms, approvals = 0, decisions = 0, questions = 0, 
     dms: sum(roomsOfKind(counted, 'dm')),
     approvals,
     activity: approvals + decisions + questions + threads + agents + asks,
+    mentions: roomsOfKind(live(rooms), 'channel').reduce((n, r) => n + (r.mentions || 0), 0), // 채널 탭 빨간 숫자: 나를 부른 글(알림을 끈 방도 셈)
+    turn: approvals + decisions + questions + asks, // 홈 탭 빨간 점: 내 답을 기다리는 것
   };
 }

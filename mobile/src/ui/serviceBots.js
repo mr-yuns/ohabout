@@ -123,6 +123,7 @@ export class SvcStore {
     this.room = room;
     this.state = { bots: null, triggers: {}, runs: {}, inbox: {}, extAsks: [], extError: '', extLoading: true, error: '' };
     this.extRequest = 0;
+    this.extActions = new Set();
     this.subs = new Set();
     this.started = false;
     this.onEvent = (msg) => {
@@ -217,9 +218,14 @@ export class SvcStore {
   }
   /** [이번만 실행]·[늘 허용]·[무시](폰에서도 고를 수 있어요, 설계안 6.2.1) */
   async actExt(id, action) {
-    await this.room.api('POST', `/api/svc-bots/ext-asks/${id}`, { action });
-    this.set({ extAsks: this.state.extAsks.filter((a) => a.id !== id) });
-    await this.loadExtAsks();
+    if (this.extActions.has(id)) return false;
+    this.extActions.add(id);
+    try {
+      await this.room.api('POST', `/api/svc-bots/ext-asks/${id}`, { action });
+      this.set({ extAsks: this.state.extAsks.filter((a) => a.id !== id) });
+      await this.loadExtAsks();
+      return true;
+    } finally { this.extActions.delete(id); }
   }
   // ---------- 폰에서 하는 일(결정 7): 봇 멈춤·다시 켜기, 트리거 켜기·멈춤, 두기·빼기, 다시 보내기
   async setBotState(id, state) { await this.room.api('PATCH', `/api/svc-bots/${id}`, { state }); await this.loadBot(id, { bot: true }); }

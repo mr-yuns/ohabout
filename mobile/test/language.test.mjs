@@ -93,7 +93,7 @@ test('번역된 화면(탭 막대·찾기): 저장된 언어로 첫 그리기, �
       setLocale('ko');
       const switched = renderToStaticMarkup(screen('ko'));
       assert.match(switched, /채널/);
-      assert.match(switched, /무엇이든 묻거나 찾기/);
+      assert.match(switched, /무엇이든 묻거나 검색/);
       assert.doesNotMatch(switched, /Channels|Ask or search anything/);
     } finally { setLocale('ko'); }
   });

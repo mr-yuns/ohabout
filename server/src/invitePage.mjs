@@ -24,16 +24,16 @@ export const invitePageHeaders = {
 
 const TEXT = {
   ko: {
-    title: '채널 초대 · ohabout', heading: 'ohabout 채널 초대',
+    title: '채널 초대 · OhAbout', heading: 'OhAbout 채널 초대',
     intro: '초대받은 이메일의 계정으로 로그인하고 초대를 수락하면 채널이 열려요.',
-    open: 'ohabout에서 열기',
+    open: 'OhAbout에서 열기',
     invalid: '초대 링크가 올바르지 않아요. 받은 링크 전체를 다시 열어 주세요.',
     noApp: '앱이 없다면 <a href="/install">설치 안내</a>를 확인한 뒤 이 링크를 다시 열어 주세요.',
   },
   en: {
-    title: 'Channel invite · ohabout', heading: 'ohabout channel invite',
+    title: 'Channel invite · OhAbout', heading: 'OhAbout channel invite',
     intro: 'Sign in with the account for the invited email address and accept the invite to open the channel.',
-    open: 'Open in ohabout',
+    open: 'Open in OhAbout',
     invalid: 'This invite link is not valid. Open the full link you received again.',
     noApp: 'If you do not have the app, check the <a href="/install">install guide</a> and then open this link again.',
   },

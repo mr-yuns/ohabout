@@ -1,3 +1,4 @@
+import { PUBLIC_REPOSITORY } from './brand.mjs';
 import { documentation, documentationTagline, releases } from './documentation-content.mjs';
 import { renderGuideExample } from './scenes.mjs';
 import { ohaboutPagePath, documentationRoutes } from './routes.mjs';
@@ -148,7 +149,7 @@ function renderChangelog(lang) {
   ).join('');
   return `<main id="content" tabindex="-1" class="wrap changelog">
     <header class="changelog-heading"><div><h1>${escape(labels.updates)}</h1><p>${escape(copy.releaseDescription)}</p></div>
-      <a class="btn" href="${ohaboutPagePath(lang, 'install')}">${escape(labels.download)}</a>
+      <div><a class="btn" href="${PUBLIC_REPOSITORY}/releases/latest">${escape(labels.latestRelease)}</a> <a class="btn" href="${ohaboutPagePath(lang, 'install')}">${escape(labels.download)}</a></div>
     </header>
     <ol class="changelog-entries" aria-label="${escape(labels.releases)}">${entries}</ol>
   </main>`;

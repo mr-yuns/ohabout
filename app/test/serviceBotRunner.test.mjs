@@ -722,7 +722,7 @@ test('PR 문구: 공개를 거절하면 봇 표시 이름도 대체 문구에 �
   await wait(() => srv.acks.length === 1, 'ack');
   assert.equal(asked[0].tool, 'PR 제목·본문');
   assert.match(asked[0].detail, /build\.internal/);
-  assert.deepEqual(sent, [{ title: '서비스 봇 작업', body: 'ohabout 서비스 봇 실행 #135' }]);
+  assert.deepEqual(sent, [{ title: '서비스 봇 작업', body: 'Oh! About 서비스 봇 실행 #135' }]);
 });
 
 test('IPC: 트리거의 원본 답 확인(M3)은 지시문과 함께 잠가 두고, 끈 것만 저장돼요', async () => {

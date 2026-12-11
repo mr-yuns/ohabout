@@ -88,7 +88,7 @@ test('Claude: 도구 호출을 칸으로, 파일 수정은 diff 로, 할 일 도
 
 test('Claude: 도구 칸 한 줄은 [무엇을, 대상, 묶음]', () => {
   assert.deepEqual(toolStep('Read', { file_path: '/Users/me/work/src/A.java' }), ['파일 읽기', 'A.java', 'read']);
-  assert.deepEqual(toolStep('Grep', { pattern: 'health' }), ['코드 찾기', 'health', 'search']);
+  assert.deepEqual(toolStep('Grep', { pattern: 'health' }), ['코드 검색', 'health', 'search']);
   assert.deepEqual(toolStep('Bash', { command: 'ls', description: '폴더 보기' }), ['명령 실행', '폴더 보기', 'command']);
   assert.deepEqual(toolStep('mcp__acme__search_docs', {}), ['acme 도구', 'search_docs', 'mcp']);
   assert.deepEqual(toolStep('WebSearch', { query: 'x' }), ['웹 찾아보기', 'x', 'web']);

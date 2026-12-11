@@ -1,6 +1,6 @@
 // 게임 카드·설정 창 문구(한국어).
 import { withJosa } from '../josa.mjs';
-import { roomWord, thisRoom } from '../../roomTerms.mjs';
+import { josa, roomWord, thisRoom } from '../../roomTerms.mjs';
 export default {
   fair: {
     check: '공정성 확인',
@@ -448,7 +448,7 @@ export default {
     myTurn: '내 차례예요',
     turnOf: '{name}님 차례',
     nextLetter: '다음 글자 {letter}',
-    startsWith: '‘{letter}’(으)로 시작',
+    startsWith: (p) => `‘${p.letter}’${josa(p.letter, '으로/로')} 시작`,
     firstLetter: '첫 글자 ‘{letter}’',
     peopleJudging: '사람끼리 판정하는 중',
     chainAria: '이어진 말',
@@ -457,7 +457,7 @@ export default {
     judgingNow: '판정 중',
     lives: '목숨',
     out: '탈락',
-    wordPlaceholder: '{letter}(으)로 시작하는 낱말',
+    wordPlaceholder: (p) => `${p.letter}${josa(p.letter, '으로/로')} 시작하는 낱말`,
     wordLabel: '낱말',
     initials: '초성 {cho}',
     nobody: '아무도 못 맞혔어요',
@@ -465,7 +465,7 @@ export default {
     hint: '뜻풀이',
     hintLater: '20초가 지나면 뜻풀이가 나와요 · 먼저 맞히면 2점',
     answer: '정답',
-    notThat: '‘{text}’은(는) 아니에요',
+    notThat: (p) => `‘${p.text}’${josa(p.text, '은/는')} 아니에요`,
     pastQuestions: '지난 문제',
     missed: '못 맞힘',
     choices: '보기',
@@ -580,6 +580,7 @@ export default {
     appDefault: '앱 기본 안내로 진행해요',
   },
   gameUi: {
+    pickCommand: '/게임',
     timerAria: '{sec}초 남음',
     timerNum: '{sec}초',
     unknown: '알 수 없음',
@@ -898,7 +899,7 @@ export default {
       hangulOnly: '한글 낱말만 낼 수 있어요(띄어쓰기 없이).',
       minLen: '두 글자 이상이어야 해요.',
       maxLen: '{max}자까지 낼 수 있어요.',
-      starts: "'{list}'(으)로 시작해야 해요.",
+      starts: (p) => `'${p.list}'${josa(p.list, '으로/로')} 시작해야 해요.`,
       used: '이미 나온 단어예요.',
       oneShot: '첫 단어로는 한방 단어를 낼 수 없어요.',
     },

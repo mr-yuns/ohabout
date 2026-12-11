@@ -1,6 +1,6 @@
 // 내 메모(홈 대시보드 맨 위, 2026-12-03 사용자 결정): 메신저에 "나에게 쓰기"가 없어 그 대신 쓰는 나만 보는 글 메모.
 // 맨 위 입력칸은 늘 쓸 수 있게 열려 있고 Enter 로 저장, Shift+Enter 로 줄바꿈(한글 조합 중 Enter 는 조합만 끝냄).
-// 아래는 고정한 것 먼저·새것부터, 카드 안에서 20개까지 스크롤하고 [모두 보기]로 나머지를 그 자리에서 펼쳐요.
+// 아래는 고정한 것 먼저·새것부터 20개까지 카드에 그대로 보이고(카드 안 스크롤 없음, 페이지가 스크롤), 카드 아래 [모두 보기 n]으로 나머지를 그 자리에서 펼쳐요.
 // 줄마다 고정·고치기(그 자리에서, Enter 저장·Esc 취소)·지우기(확인 창). 글의 http·https 주소는 누르면 브라우저로 열려요.
 // 글은 메인 프로세스가 내 열쇠로 잠가 서버에 두고(core/memos.mjs, window.room.memo*) Mac·폰이 함께 써요.
 // 다른 기기에서 바꾸면 서버 이벤트 memo.changed 로 다시 읽어요(주기적으로 읽지 않음). 워크스페이스와 상관없이 늘 같은 메모예요.
@@ -139,7 +139,8 @@ export default function HomeMemo({ onToast, switchingAccount = false }) {
     try { await memos.run(() => window.room.memoAdd(text)); setText(''); } catch { /* 쓰던 글은 남김 */ } finally { setSaving(false); }
   };
   return (
-    <BoardSection id="memo" title={t('home.memo.title')} count={list.length} link={list.length > MEMO_SHOWN ? (all ? t('home.board.collapse') : t('home.memo.viewAll', { n: list.length })) : ''} onLink={() => setAll(!all)}>
+    <BoardSection id="memo" title={t('home.memo.title')} count={list.length}
+      foot={list.length > MEMO_SHOWN && !switchingAccount ? <div className="memo-foot"><button type="button" className="link-btn" onClick={() => setAll(!all)}>{all ? t('home.board.collapse') : t('home.memo.viewAll', { n: list.length })}</button></div> : null}>
       <div className="board-card memo-card" inert={switchingAccount} style={switchingAccount ? { display: 'none' } : undefined}>
         <div className="memo-new">
           <MemoInput value={text} onChange={setText} onSave={add} placeholder={t('home.memo.placeholder')} label={t('home.memo.new')} busy={saving} />

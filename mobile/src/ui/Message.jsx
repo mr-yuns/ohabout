@@ -80,7 +80,7 @@ export function DecisionForm({ m, onDecide }) {
       <textarea className="decide-note" rows={2} maxLength={500} placeholder={t('mobile.message.notePh')} aria-label={t('mobile.message.noteAria')} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="decide-btns">
         {OUTCOMES.map(([outcome, labelKey]) => { const label = t(labelKey); return (
-          <Busy key={outcome} className="btn decide-btn" aria-label={t('mobile.message.outcomeAria', { label, meaning: outcomeLabel(kind, outcome) })} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
+          <Busy key={outcome} className={`btn decide-btn ${outcome === 'approve' ? 'primary' : outcome}`} aria-label={t('mobile.message.outcomeAria', { label, meaning: outcomeLabel(kind, outcome) })} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
             <span>{label}</span>
           </Busy>
         ); })}

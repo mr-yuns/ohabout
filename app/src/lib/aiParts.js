@@ -595,6 +595,9 @@ const waitKey = (x) => (x.choice ? 'chat.turn.aiWaitChoice' : x.form ? 'chat.tur
  * 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요.
  * 여러 건에 요청한 쪽(에이전트·작업 공간)이나 종류(승인·질문·입력)가 섞이면 첫 건의 주어로 묶지 않고 주어 없이 "승인·답을 기다리는 작업 4건"(최종 검토 M5).
  */
+/** 위쪽 승인 띠에 올릴 요청: 지금 보는 방(또는 에이전트 작업)과 관련된 것만(방이 없는 요청 포함). 다른 방의 요청은 종·막대 배지·홈 카드로 알려요(2026-12 점검 M-04). */
+export const approvalsHere = (list, currentId) => (list || []).filter((a) => !a.roomId || a.roomId === currentId);
+
 export function approvalBannerText(list, currentId) {
   const first = list[0];
   if (!first) return '';

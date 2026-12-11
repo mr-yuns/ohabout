@@ -57,7 +57,11 @@ export function RoomTile({ id, title, size = 20 }) {
 // 기다리는 동안의 짧은 글(스피너 + "~하는 중", 300ms 뒤에 보임). 폰과 함께 쓰는 부품도 쓰게 따로 둔 파일에서 다시 내보내요.
 export { default as LoadingText } from './components/LoadingText.jsx';
 
+// 유리 공용 부품(2026-12 글라스 개편, 폰과 같은 파일 ui/glass.jsx · ui/glass.css). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
+export { Aurora, CodeInput, CountBadge, DrawCheck, GlassPanel, LiquidSeg, NewDot, Odometer, RingButton, codeDigits } from './ui/glass.jsx';
+
 // 상태 점(움직이지 않아요): 내 차례 주황, 실패 빨강, 연결됨 초록 등. '일하는 중'은 점 대신 .spin.sm.accent 를 써요(loading.css).
+// tone 'new' 는 새 글만 있음을 알리는 회색 점(--dot, ui/glass.css). 숫자가 필요한 '나를 부름'은 CountBadge(빨간 숫자)를 써요.
 export function Dot({ tone = 'idle' }) {
   return <i className={`dot ${tone}`} />;
 }
@@ -688,7 +692,8 @@ const FieldLabelId = createContext(undefined);
 
 // cols: 줄마다 칸 수. 주면 칸을 줄 단위로 채웁니다(점검: 예약 전송의 네 칸이 한 줄에 몰려 '내일 오...'처럼 잘렸음).
 // scratch: 보기만 바꾸는 묶음(초대 방식처럼 고른 값이 "쓴 내용"이 아닌 곳). 창을 닫을 때 묻지 않습니다(lib/modal.js 의 scratchField).
-export function Seg({ value, onChange, options, cols, scratch = false, 'aria-label': ariaLabel, 'aria-labelledby': labelledBy }) {
+// pill: 한 줄짜리 짧은 묶음을 알약 모양으로(유리 개편, ui/glass.css 의 .seg.pill). 설명(desc)이 있는 칸·여러 줄(cols)에는 쓰지 않아요.
+export function Seg({ value, onChange, options, cols, scratch = false, pill = false, 'aria-label': ariaLabel, 'aria-labelledby': labelledBy }) {
   const fieldLabel = useContext(FieldLabelId);
   const named = ariaLabel ? { 'aria-label': ariaLabel } : { 'aria-labelledby': labelledBy || fieldLabel };
   const tabAt = radioTabs(options.map((o) => value === o.value), options.map((o) => !!o.disabled));
@@ -696,7 +701,7 @@ export function Seg({ value, onChange, options, cols, scratch = false, 'aria-lab
   const box = useRef(null);
   useSlideThumb(box, { item: '.seg-item.on', variant: 'seat' });
   return (
-    <div ref={box} className="seg" style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoFlow: 'row' } : undefined} data-scratch={scratch || undefined} role="radiogroup" {...named} onKeyDown={radioKeys}>
+    <div ref={box} className={`seg${pill ? ' pill' : ''}`} style={cols ? { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridAutoFlow: 'row' } : undefined} data-scratch={scratch || undefined} role="radiogroup" {...named} onKeyDown={radioKeys}>
       {options.map((o, i) => (
         <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={o.disabled} tabIndex={tabAt(i)} className={`seg-item${value === o.value ? ' on' : ''}${o.desc ? ' tall' : ''}`} onClick={() => onChange(o.value)}>
           <span className="seg-top"><span className="seg-label" title={typeof o.label === 'string' ? o.label : undefined}>{o.label}</span>{o.extra}</span>
@@ -930,11 +935,11 @@ export function Empty({ icon, title, desc, primary, secondary, className = '' })
 }
 
 // 호출부가 단추·설명을 직접 그리는 빈 화면(같은 모양). 새 화면은 Empty 를 쓰세요.
-export function EmptyState({ icon, title, children, action }) {
+export function EmptyState({ icon, title, children, action, titleAs: Title = 'h2' }) {
   return (
     <div className="empty">
       {icon && <span className="empty-icon">{icon}</span>}
-      {title && <h2>{title}</h2>}
+      {title && <Title>{title}</Title>}
       {children && <p>{typeof children === 'string' ? sentenceLines(children) : children}</p>}
       {action}
     </div>

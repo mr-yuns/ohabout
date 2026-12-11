@@ -122,7 +122,7 @@ export function createFakeGoogle({ now = Date.now, email = 'kim@example.com', au
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       const scopes = p.scope.split(' ').map((s) => `<li>${esc(s.replace('https://www.googleapis.com/auth/', ''))}</li>`).join('');
       res.end(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>가짜 Google 로그인</title><style>body{font:15px system-ui;margin:40px auto;max-width:460px;color:#202124}.box{border:1px solid #dadce0;border-radius:8px;padding:28px}h1{font-size:22px;font-weight:400}a{display:inline-block;margin:16px 8px 0 0;padding:9px 22px;border-radius:4px;text-decoration:none}.ok{background:#1a73e8;color:#fff}.no{color:#1a73e8;border:1px solid #dadce0}</style></head>
-<body><div class="box"><p>가짜 Google · 시험용</p><h1>ohabout bots 앱이 ${esc(st.email)} 계정에 액세스하려고 해요</h1><p>요청한 범위</p><ul>${scopes}</ul>
+<body><div class="box"><p>가짜 Google · 시험용</p><h1>Oh! About bots 앱이 ${esc(st.email)} 계정에 액세스하려고 해요</h1><p>요청한 범위</p><ul>${scopes}</ul>
 <a id="allow" class="ok" href="${esc(approveUrl(ticket, true))}">허용</a><a id="deny" class="no" href="${esc(approveUrl(ticket, false))}">취소</a></div></body></html>`);
       return;
     }

@@ -39,8 +39,8 @@ test('한영 제품·활용·가이드·설치 페이지는 공개 GET 및 HEAD�
       assert.ok(html.includes(`hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${path || '/'}"`), pageUrl + ' x-default 는 영어(기본) 주소');
       const title = html.match(/<h1\b[^>]*>([\s\S]+?)<\/h1>/i)?.[1];
       assert.ok(title, url);
-      assert.match(html, /<title>[^<]+ · ohabout<\/title>/, url);
-      assert.ok(html.includes('<meta property="og:site_name" content="ohabout">'), url);
+      assert.match(html, /<title>[^<]+ · OhAbout<\/title>/, url);
+      assert.ok(html.includes('<meta property="og:site_name" content="OhAbout">'), url);
       assert.ok(html.includes('ohabout'), url);
       headings.add(title);
       assert.doesNotMatch(html, /href="[^"]*(?:#features|\?feature=|\?case=)/, url);
@@ -77,6 +77,11 @@ test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동�
     assert.match(html, /<h1 id="product-heading" class="slogan" lang="en">Oh! About <span class="topic" aria-hidden="true"><span data-t>us\.<\/span><\/span><span class="sr-only">us\.<\/span><\/h1>/);
     assert.doesNotMatch(html, /class="topic" aria-live/, '바뀌는 낱말은 낭독하지 않고 제목은 늘 "Oh! About us."로 읽혀요');
     assert.match(html.match(/<footer[\s\S]+?<\/footer>/)[0], /<span lang="en">Oh! About us\.<\/span>/);
+    for (const still of ['phone-home', 'phone-chats']) {
+      const stem = prefix ? still : `${still}-en`;
+      assert.ok(html.includes(`src="/ohabout-assets/media/${stem}.webp"`));
+      assert.ok(html.includes(`srcset="/ohabout-assets/media/${stem}-dark.webp"`));
+    }
     for (const [id, clips] of Object.entries(chapters)) {
       assert.match(html, new RegExp(`<button class="feat" type="button" data-tab="${id}" aria-pressed="${id === 'home'}">`));
       const stage = html.split(`<div class="stage" data-panel="${id}"`)[1].split('</figure>\n  </div>')[0];
@@ -85,10 +90,13 @@ test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동�
         assert.ok(stage.includes(`data-tab="${clip}"`) || Object.keys(clips).length === 1, clip);
         const figure = stage.split(`<figure class="shot" data-panel="${clip}"`)[1].split('</figure>')[0];
         assert.ok(figure.includes(`href="${prefix}/docs/${path}"`), clip);
-        assert.ok(figure.includes(`src="/ohabout-assets/media/${clip}.webp"`));
-        assert.ok(figure.includes(`srcset="/ohabout-assets/media/${clip}-dark.webp"`));
+        const stem = prefix ? clip : `${clip}-en`;
+        assert.ok(figure.includes(`src="/ohabout-assets/media/${stem}.webp"`));
+        assert.ok(figure.includes(`data-light="/ohabout-assets/media/${stem}.mp4"`));
+        assert.ok(figure.includes(`data-dark="/ohabout-assets/media/${stem}-dark.mp4"`));
+        assert.ok(figure.includes(`srcset="/ohabout-assets/media/${stem}-dark.webp"`));
         assert.equal((await fetch(`${base}${prefix}/docs/${path}`)).status, 200);
-        for (const name of [clip, clip + '-dark']) {
+        for (const name of [stem, stem + '-dark']) {
           const result = await fetch(`${base}/ohabout-assets/media/${name}.webp`, { method: 'HEAD' });
           assert.equal(result.status, 200, name);
           assert.ok(Number(result.headers.get('content-length')) > 0);
@@ -130,7 +138,7 @@ test('한영 안내는 공식 주소를 표시하고 설치 파일과 스크립�
   const homeAction = async (prefix) => {
     const html = await (await fetch(base + prefix + '/')).text();
     assert.ok(html.includes(prefix ? '>App Store · 출시 예정<' : '>App Store · Coming soon<'));
-    assert.ok(html.includes(prefix ? '>GitHub · 공개 예정<' : '>GitHub · Coming soon<'));
+    assert.equal((html.match(/href="https:\/\/github\.com\/mr-yuns\/ohabout">GitHub<\/a>/g) || []).length, 3);
     return html.match(/<div class="acts">\s*<a class="btn pri" href="([^"]+)"><svg[\s\S]*?<\/svg>([^<]+)<\/a>/)?.slice(1);
   };
   assert.deepEqual(await homeAction(''), ['/install', 'Mac install guide']);
@@ -149,7 +157,7 @@ test('한영 안내는 공식 주소를 표시하고 설치 파일과 스크립�
     assert.ok(html.includes(`curl -fsSL &quot;${OHABOUT_SITE_ORIGIN}/install.sh?lang=${code}&quot; | bash`), path);
     assert.ok(html.includes(`href="/install.sh?lang=${code}"`), path);
     assert.ok(html.includes(code === 'en' ? 'Open Anyway' : '그래도 열기'), path);
-    assert.ok(html.includes(code === 'en' ? 'drag ohabout into your Applications folder' : '응용 프로그램 폴더로 끌어다 놓은 뒤'), path);
+    assert.ok(html.includes(code === 'en' ? 'drag OhAbout into your Applications folder' : '응용 프로그램 폴더로 끌어다 놓은 뒤'), path);
     assert.ok(html.includes('/download/' + pkg), path);
     assert.ok(html.indexOf('/download/' + pkg) < html.indexOf('install-terminal'), path);
     assert.ok(!html.includes(publicUrl));
@@ -175,7 +183,7 @@ test('허용된 공개 에셋에 올바른 MIME·HEAD를 제공하며 미등록 
   const { base } = await site(t);
   const assets = [
     ['site.js', 'text/javascript'], ['site.css', 'text/css'], ['tokens.css', 'text/css'], ['docs.css', 'text/css'],
-    ['docs-search.js', 'text/javascript'], ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'],
+    ['docs-search.js', 'text/javascript'], ['favicon.svg', 'image/svg+xml'], ['apple-touch-icon.png', 'image/png'], ['mail-logo.png', 'image/png'],
     ['mark.svg', 'image/svg+xml'], ['lockup.svg', 'image/svg+xml'], ['site-lockup.svg', 'image/svg+xml'],
     ['media/overview.webp', 'image/webp'], ['media/overview-dark.webp', 'image/webp'],
     ['media/mac-hero.webp', 'image/webp'], ['media/phone-home-dark.webp', 'image/webp'],
@@ -205,7 +213,7 @@ test('허용된 공개 에셋에 올바른 MIME·HEAD를 제공하며 미등록 
   await changed.arrayBuffer();
   // 앱 미리보기 영상: 등록돼 있고(404 아님), HEAD 와 Range(206·416)·Accept-Ranges 를 지원해요(Safari 는 Range 가 없으면 재생하지 못해요).
   for (const name of ['mac-hero', 'channel', 'poll', 'service-setup']) {
-    for (const file of [`${name}.mp4`, `${name}-dark.mp4`]) {
+    for (const file of [`${name}.mp4`, `${name}-dark.mp4`, `${name}-en.mp4`, `${name}-en-dark.mp4`]) {
       const url = `${base}/ohabout-assets/media/${file}`;
       const head = await fetch(url, { method: 'HEAD' });
       assert.equal(head.status, 200, file);

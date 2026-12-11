@@ -63,7 +63,7 @@ test('이슈 만들기·같은 요청 찾기·닫힌 이슈 번호(PR 은 뺌), 
   assert.equal(g.upload, null);
   const row = { id: 3, body: '본문 @someone', user_name: '김하늘', app_version: '1.0.10', os: 'macOS 26', created_at: '2026-11-23T01:00:00Z' };
   const description = issueDescription(row, [{ name: '화면.png', mime: 'image/png', url: null }]);
-  assert.match(description, /첨부: 화면\.png \(ohabout 설정 › 개선 요청에서 보기\)/);
+  assert.match(description, /첨부: 화면\.png \(Oh! About 설정 › 개선 요청에서 보기\)/);
   assert.doesNotMatch(description, /@someone/, '사람 부르기 무력화');
   assert.equal(await g.findByRequest(3), null);
   const made = await g.createIssue({ title: '[요청] 테스트', description, labels: ['ohabout-feedback', 'kind::request'] });

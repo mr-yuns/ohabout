@@ -564,7 +564,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
       q.addCall.run(r.runId, bot.id, conn.id, ev.installation, ev.repo, ev.number, 'queued', x.clock());
       track(react(conn, s, ev).catch(() => {}));
     } else if (r.result === 'asked' && r.guidance) {
-      track(x.connect.guide('github', { connection: conn, bot, ref, extUser, text: `${r.guidance}\n\n— ohabout 서비스 봇 안내` }).catch(() => {})); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+      track(x.connect.guide('github', { connection: conn, bot, ref, extUser, text: `${r.guidance}\n\n— Oh! About 서비스 봇 안내` }).catch(() => {})); // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
     }
     return { result: r.result, bot: bot.id };
   }
@@ -673,7 +673,7 @@ export function createGithubProvider({ fetchImpl = globalThis.fetch, outGapMs = 
   function manifestOf(name, isPublic) {
     const base = pub();
     return {
-      name, url: base, description: 'ohabout 서비스 봇이 이슈·PR 에서 불리고 답해요.', public: !!isPublic, // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
+      name, url: base, description: 'Oh! About 서비스 봇이 이슈·PR 에서 불리고 답해요.', public: !!isPublic, // hangul-ok: AI 가 읽거나 외부 시스템(Slack·GitHub·GitLab·Jira)에 올리는 글(한국어 유지)
       hook_attributes: { url: `${base}/hooks/github-app`, active: true },
       redirect_url: `${base}/o/github/created`, callback_urls: [`${base}/o/github/callback`],
       request_oauth_on_install: true, setup_on_update: true,

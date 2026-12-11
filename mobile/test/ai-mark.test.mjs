@@ -76,13 +76,13 @@ test('대화 정보 구성원 줄: Mac 처럼 봇 이름·플랫폼과 부를 �
   });
 });
 
-test('봇 아바타 모양: 둥근 네모(25%)에 보라 덮어쓰기 없음, 대화방 36px 에서 12px 글자', () => {
+test('봇 아바타 모양: 둥근 네모(25%)에 보라 덮어쓰기 없음, 채널 방의 봇 표지 글자도 기기 글씨 크기를 따름', () => {
   const css = read('mobile.css');
   assert.match(css, /\.avatar\.ai \{ border-radius: 25%; font-size: \.75rem; letter-spacing: \.02em; \}/);
   assert.doesNotMatch(css, /\.avatar\.ai \{ background/);
   assert.doesNotMatch(css, /^\.ai-tag \{/m);
   const room = read('ui/room.css');
-  assert.match(room, /\.room-screen \.msg \.avatar\.md\.ai \{ font-size: 12px; \}/);
+  assert.match(room, /\.room-screen \.msg \.avatar\.md\.ai \{ font-size: var\(--fs-sm\); \}/);
   assert.match(room, /\.room-screen \.msg-role::after \{ content: '·';/);
   assert.match(read('ui/parts.jsx'), /ai \? t\('chat\.msg\.bot'\) :/);
   assert.equal(ko('chat.msg.bot'), '봇');

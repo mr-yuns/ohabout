@@ -180,7 +180,7 @@ test('순수 함수: @이름과 줄 맨 앞의 /명령이 무력화되고 보이
   assert.ok(desc.includes('![a\\[1\\].png](/uploads/h/a.png)'));
   assert.ok(desc.includes('\n[b.mp4](/uploads/h/b.mp4)'));
   assert.ok(desc.includes('첨부를 올리지 못했어요: c.png'));
-  assert.ok(desc.includes('| 보낸 사람 | 가\\|나 |') && desc.includes('| ohabout 요청 번호 | ohabout-feedback-5 |') && desc.includes('2026-11-12 09:00 (KST)'));
+  assert.ok(desc.includes('| 보낸 사람 | 가\\|나 |') && desc.includes('| Oh! About 요청 번호 | ohabout-feedback-5 |') && desc.includes('2026-11-12 09:00 (KST)'));
   assert.equal((desc.match(/^```/gm) || []).length % 2, 0, '열린 코드 블록은 닫아 줌');
   assert.equal(gitlabConfig({ url: 'http://x', project: 'p' }), null);
   assert.equal(gitlabConfig({}), null);

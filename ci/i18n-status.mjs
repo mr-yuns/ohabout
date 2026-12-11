@@ -142,7 +142,8 @@ export async function collectStatus({ root, only = '' } = {}) {
   const folders = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(dir, e.name, 'index.mjs'))).map((e) => e.name);
   for (const f of folders) if (!LOCALES.includes(f)) errors.push(`${f}: folder has index.mjs but app/core/i18n/packs.mjs doesn't register it`);
   // ko's keys that en lacks: en must be complete against the original text too.
-  const koOnly = PACKS.ko ? Object.keys(flatten(PACKS.ko.dict)).filter((k) => !(k in flatten(PACKS.en.dict))) : [];
+  const englishKeys = flatten(PACKS.en.dict);
+  const koOnly = PACKS.ko ? Object.keys(flatten(PACKS.ko.dict)).filter((k) => !(k in englishKeys)) : [];
   for (const k of koOnly) errors.push(`${k}: en is missing a key that ko has`);
   const packs = [];
   for (const code of LOCALES) {

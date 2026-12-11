@@ -32,7 +32,7 @@ export const publicInfoHeaders = {
 
 const NAV_LABEL = { en: 'Service information', ko: '서비스 안내' };
 const CONTENTS = { en: 'On this page', ko: '이 페이지에서' };
-const SUPPORT_EMAIL = { en: 'Email ohabout support at', ko: 'ohabout 지원 이메일' };
+const SUPPORT_EMAIL = { en: 'Email OhAbout support at', ko: 'OhAbout 지원 이메일' };
 const NO_SUPPORT_EMAIL = {
   en: '<p>A public support email is not configured. If you were invited, contact the administrator who invited you or the operator of your server.</p>',
   ko: '<p>공개 지원 이메일이 설정되어 있지 않아요. 초대를 받은 경우 초대를 보낸 관리자 또는 이 서버의 운영자에게 문의해 주세요.</p>',
@@ -41,13 +41,13 @@ const SECTIONS = { en: englishInfoSections, ko: koreanInfoSections };
 const DESCRIPTIONS = {
   en: {
     '/support': 'Get help with installation, your account, agent connections, and reporting.',
-    '/privacy': 'What information ohabout processes, why it is used, and how to ask about it.',
+    '/privacy': 'What information OhAbout processes, why it is used, and how to ask about it.',
     '/terms': 'The rules for using your account, sharing information, and working with agents.',
   },
   ko: {
     '/support': 'Mac 앱 설치부터 계정, 에이전트 연결, 신고와 문의까지 안내해요.',
-    '/privacy': 'ohabout이 처리하는 정보와 그 목적, 보존 기간, 문의 방법을 설명해요.',
-    '/terms': 'ohabout 계정과 워크스페이스를 이용하고 자료를 공유할 때 적용되는 기준이에요.',
+    '/privacy': 'OhAbout이 처리하는 정보와 그 목적, 보존 기간, 문의 방법을 설명해요.',
+    '/terms': 'OhAbout 계정과 워크스페이스를 이용하고 자료를 공유할 때 적용되는 기준이에요.',
   },
 };
 
@@ -86,7 +86,7 @@ function koreanInfoSections(path, options, contact) {
       ['agents-and-bots', 'AI 에이전트와 봇에게 전달하는 자료', `<p>Claude Code와 Codex, 그리고 Mac에서 연결한 에이전트 CLI(Kiro·Gemini CLI·Cursor 등 ACP 에이전트)는 허용된 요청과 참고 자료를 처리해요. 공급자에게 보내는 자료에는 해당 공급자의 개인정보 정책이 적용돼요.</p>
 <p>같은 채널이나 다이렉트 메시지의 구성원이 @로 내 봇을 부르면, 내 Mac의 에이전트가 그 질문과 인용한 메시지를 처리할 수 있어요. 앱의 봇 설정에서 플랫폼과 지침을 확인하고, 설정 › 봇에서 다른 사람의 호출을 끌 수 있어요. 서비스 봇의 주인은 호출할 수 있는 사람, 실행 Mac과 작업 권한을 정해요. 외부 서비스에 연결하면 해당 서비스에 부여한 권한도 적용돼요.</p>`],
       ['reports-and-feedback', '신고와 개선 요청', `<p>신고에는 신고자와 대상의 식별 정보, 사유, 선택한 발췌문과 설명이 포함돼요. 메시지 신고에는 채널·다이렉트 메시지 번호와 메시지 번호·버전이 추가돼요. 운영자는 접수한 자료를 신고 검토에 사용해요.</p>
-<p>개선 요청에는 앱과 macOS 버전이 함께 전송될 수 있어요. 작성한 설명과 선택한 첨부·최근 로그도 전송돼요. 공개 서비스에 GitHub 또는 GitLab이 연결되어 있으면 개선 요청의 종류와 번호를 해당 도구에서 처리해요. 상세 내용과 첨부는 ohabout에서 확인해요.</p>`],
+<p>개선 요청에는 앱과 macOS 버전이 함께 전송될 수 있어요. 작성한 설명과 선택한 첨부·최근 로그도 전송돼요. 공개 서비스에 GitHub 또는 GitLab이 연결되어 있으면 개선 요청의 종류와 번호를 해당 도구에서 처리해요. 상세 내용과 첨부는 OhAbout에서 확인해요.</p>`],
       ['retention', '보존과 정리', `<dl class="policy-facts">
 <dt>백업</dt><dd>${backup}</dd>
 <dt>신고</dt><dd>처리 중 보관하고 처리를 종료한 날부터 ${reportKeepDays}일 이후 정기 정리해요. 신고자가 계정을 삭제하면 접수 자료를 삭제해요. 대상이 삭제하면 대상과 채널·다이렉트 메시지 식별 정보, 발췌와 메모를 지우고 처리 상태를 남겨요.</dd>
@@ -120,11 +120,11 @@ export function publicInfoPage(requestPath, options) {
   const canonical = OHABOUT_SITE_ORIGIN + ohaboutPagePath(lang, path.slice(1));
   const t = copy[lang];
   return `<!doctype html>
-<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#efe9e0" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)"><title>${title} · ohabout</title><meta name="description" content="${htmlText(description)}">
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#efe9e0" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)"><title>${title} · OhAbout</title><meta name="description" content="${htmlText(description)}">
 <link rel="canonical" href="${canonical}">
 ${SITE_LANGS.map(code => `<link rel="alternate" hreflang="${code}" href="${OHABOUT_SITE_ORIGIN}${ohaboutPagePath(code, path.slice(1))}">`).join('\n')}
 <link rel="alternate" hreflang="x-default" href="${OHABOUT_SITE_ORIGIN}${ohaboutPagePath(DEFAULT_SITE_LANG, path.slice(1))}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="ohabout"><meta property="og:url" content="${canonical}"><meta property="og:title" content="${title} · ohabout">
+<meta property="og:type" content="website"><meta property="og:site_name" content="OhAbout"><meta property="og:url" content="${canonical}"><meta property="og:title" content="${title} · OhAbout">
 <link rel="icon" href="/ohabout-assets/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/ohabout-assets/apple-touch-icon.png">
 <link rel="stylesheet" href="/ohabout-assets/tokens.css"><link rel="stylesheet" href="/ohabout-assets/site.css"><script src="/ohabout-assets/site.js"></script></head><body>${renderSiteHeader({ lang, route: path.slice(1), t })}
 <main id="content" tabindex="-1" class="wrap page">

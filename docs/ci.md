@@ -36,7 +36,7 @@ www.ohabout.com 의 운영 배포는 메인테이너가 별도의 비공개 운�
 
 ## 이름
 
-앱, 스토어, 공식 사이트, 서버와 내부 식별자의 표기는 모두 **ohabout**입니다. Mac 앱의 번들 식별자는 `com.ohabout`, 폰 앱은 `com.ohabout.mobile`, 링크 스킴은 `ohabout://` 하나입니다. Mac 로그는 `~/Library/Application Support/ohabout/logs/main.log`에 기록합니다.
+앱, 스토어, 공식 사이트에 보이는 이름은 **OhAbout**이고, 서버와 내부 식별자는 소문자 `ohabout`을 씁니다. Mac 앱의 번들 식별자는 `com.ohabout`, 폰 앱은 `com.ohabout.mobile`, 링크 스킴은 `ohabout://` 하나입니다. Mac 로그는 `~/Library/Application Support/ohabout/logs/main.log`에 기록합니다.
 
 ## 배포물의 제3자 고지
 

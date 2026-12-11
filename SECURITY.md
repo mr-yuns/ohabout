@@ -33,7 +33,7 @@ We will acknowledge your report, keep you updated while we investigate, and cred
 
 ## 범위 · Scope
 
-ohabout 의 보안 설계는 [종단간 암호화 설계안](docs/e2ee-design.md)에 있어요. 특히 "막는 것과 못 막는 것" 절에 적힌 알려진 한계는 그 자체로는 취약점이 아니에요.
+OhAbout 의 보안 설계는 [종단간 암호화 설계안](docs/e2ee-design.md)에 있어요. 특히 "막는 것과 못 막는 것" 절에 적힌 알려진 한계는 그 자체로는 취약점이 아니에요.
 
 The security design is described in [docs/e2ee-design.md](docs/e2ee-design.md) (Korean). Limitations already listed in its threat model section are known and are not considered vulnerabilities by themselves.
 

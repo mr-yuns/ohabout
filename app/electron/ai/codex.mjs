@@ -3,6 +3,7 @@
 // - 내 비공개 대화: ~/.codex/config.toml 의 MCP 서버와 플러그인을 Codex 가 그대로 불러옵니다.
 // - 남이 보낸 질문 조사·놓친 내용 요약: 내 Codex 설정의 MCP 서버·플러그인을 끄고, 승인을 묻지 않는(= 권한을 더 받을 수 없는)
 //   읽기 전용 샌드박스에서 돕니다. 비밀값이 들기 쉬운 파일은 샌드박스가 읽기를 막습니다.
+import { BRAND_NAME } from '../../core/brand.mjs';
 import { CodexHosts } from './codexHosts.mjs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -120,7 +121,7 @@ class CodexServer {
     });
     const ready = (async () => {
       // 실험 API(백그라운드 터미널·계획 모드·목표 등)를 기능 단위로 쓰려고 experimentalApi 를 켭니다. 이 칸을 받지 않는 판이면 끄고 다시 엽니다.
-      const clientInfo = { name: 'ohabout', title: 'ohabout', version: '0.1.0' };
+      const clientInfo = { name: 'ohabout', title: BRAND_NAME, version: '0.1.0' };
       this.experimental = false;
       this.turnContext = false;
       try {
@@ -1450,7 +1451,7 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
       return { decision: answer === 'deny' ? 'denied' : 'approved' };
     }
     // 모르는 요청(사용자에게 묻는 질문 등)은 대신 답하지 않고 거절합니다.
-    throw new Error(`ohabout 앱이 처리하지 않는 요청입니다: ${method}`); // hangul-ok: protocol error replied to the agent process, not shown
+    throw new Error(`${BRAND_NAME} 앱이 처리하지 않는 요청입니다: ${method}`); // hangul-ok: protocol error replied to the agent process, not shown
   };
 
   // 질문 조사·할 일 제안·요약은 이어 가지 않는 일회용 스레드에서만 합니다. 내 대화·흐름 작업은 방의 세션을 이어 갑니다.

@@ -14,7 +14,7 @@ async function listen(t) {
 test('공식 문서에서 의미 있는 양국어 경로와 현재 항목을 안내한다', async t => {
   const base = await listen(t);
   const pages = [
-    ['/docs', 'ohabout이란?', 'What is ohabout?'],
+    ['/docs', 'OhAbout이란?', 'What is OhAbout?'],
     ['/docs/getting-started', '설치와 첫 시작', 'Install and get started'],
     ['/docs/home-and-notifications', '홈과 알림', 'Home and notifications'],
     ['/docs/workspaces', '워크스페이스', 'Workspaces'],
@@ -77,7 +77,9 @@ test('공식 문서에서 의미 있는 양국어 경로와 현재 항목을 안
         }
         if (path === '/docs/sharing') {
           assert.match(article, /class="documentation-example"/);
-          assert.match(article, /srcset="\/ohabout-assets\/media\/agents-dark\.webp"[^>]*><img src="\/ohabout-assets\/media\/agents\.webp"/);
+          const preview = prefix ? 'agents' : 'agents-en';
+          assert.ok(article.includes(`srcset="/ohabout-assets/media/${preview}-dark.webp"`));
+          assert.ok(article.includes(`<img src="/ohabout-assets/media/${preview}.webp"`));
         }
       }
     }
@@ -124,6 +126,6 @@ test('변경 내역은 확인된 Mac 릴리스만 최신 시간순으로 양국�
       ['1.0.45', '1.0.44', '1.0.43', '1.0.41'],
     );
     assert.match(html, /datetime="2026-12-03"/);
-    assert.ok(!html.includes('github.com/mr-yuns/ohabout/releases'));
+    assert.ok(html.includes('href="https://github.com/mr-yuns/ohabout/releases/latest"'));
   }
 });

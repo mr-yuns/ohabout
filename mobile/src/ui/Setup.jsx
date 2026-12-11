@@ -5,7 +5,7 @@ import { cleanTheme } from '@core/settings.mjs';
 import { PHONE_FLOWS } from '@core/onboarding.mjs';
 import { MBrand, MSpin } from './Auth.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { errorText } from './parts.jsx';
+import { AvatarColors, errorText } from './parts.jsx';
 import { haptic } from './haptics.js';
 import './setupm.css';
 
@@ -110,7 +110,7 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
         <h1>{t('onboarding.steps.profile.label')}</h1>
         <p className="lead">{t('mobile.setup.profileLead')}</p>
         <div className="m-avpick"><span className={`avatar tone${toneNow}`}>{name[0]}</span>
-          <div className="tones" role="radiogroup" aria-label={t('onboarding.profile.avatarColor')}>{[0, 1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={toneNow === n} className={`tone${n}${toneNow === n ? ' on' : ''}`} aria-label={t('mobile.setup.colorN', { n: n + 1 })} onClick={() => patch({ tone: n })} />)}</div></div>
+          <AvatarColors value={toneNow} onChange={(tone) => patch({ tone })} /></div>
         <div className="flds">
           <label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={state.name} maxLength={30} autoComplete="name" onChange={(e) => patch({ name: e.target.value })} /></label>
           <label className="m-fld"><span>{t('mobile.me.titleOptional')}</span><input className="m-in" value={state.title} maxLength={30} placeholder={t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>

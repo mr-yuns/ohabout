@@ -13,7 +13,7 @@
 
 /* 길게 누른 메뉴 맨 위: 자주 쓰는 반응 한 줄 + [+] */
 .react-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; margin-bottom: 4px; padding: 0 2px 6px; border-bottom: .5px solid var(--sep); }
-.react-btn { display: grid; place-items: center; min-height: 44px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 24px; line-height: 1; color: var(--sub); cursor: pointer; }
+.react-btn { display: grid; place-items: center; min-height: 44px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 1.5rem; line-height: 1; color: var(--sub); cursor: pointer; }
 .react-btn:active { background: var(--press); }
 .react-btn.on { background: var(--accent-soft); }
 
@@ -23,7 +23,7 @@
 .room-screen .msg-gutter { padding-top: 2px; }
 /* 아바타는 글자 크기와 함께 커지지 않게(큰 글씨에서도 본문 폭을 지킴). AI 는 Mac 처럼 둥근 네모 + 'AI' 글자(mobile.css .avatar.ai) */
 .room-screen .msg .avatar.md { width: 36px; height: 36px; font-size: var(--fs-base); }
-.room-screen .msg .avatar.md.ai { font-size: 12px; }
+.room-screen .msg .avatar.md.ai { font-size: var(--fs-sm); }
 
 .room-screen .msg-head { flex-wrap: nowrap; align-items: baseline; gap: 6px; min-width: 0; min-height: 0; margin-bottom: 1px; white-space: nowrap; }
 .room-screen .msg-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-base); font-weight: 600; letter-spacing: -.01em; }
@@ -207,8 +207,61 @@
 .room-screen .basis-box b { font-weight: 600; color: var(--ink-2); }
 .room-screen .decide { border-top: 0; margin-top: 8px; padding-top: 0; }
 .room-screen .decide-lead { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 400; color: var(--sub); }
-.room-screen .decide-btn { min-height: 40px; background: var(--fill); color: var(--ink); font-weight: 500; border: 0; }
+.room-screen .decide-btn { min-height: var(--tap); }
 /* 봇이 다시 쓴 글의 접힌 원문(에이전트 → 봇 → 채널) */
 .room-screen .relay-original { margin: 6px 0 0; }
 .room-screen .relay-original > summary { color: var(--sub); font-size: var(--fs-md); }
 .room-screen .relay-original > :not(summary) { margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--line); }
+
+/* ---------- 글라스 시안(PhoneChannel, 2026-12) ----------
+   바탕은 오로라 그림, 머리줄은 떠 있는 유리 알약(뒤로·제목·검색·봇), 메시지 칸은 진한 유리 판 하나(흐림 없음, 읽기 우선),
+   다른 사람 글은 유리 말풍선, 날짜는 유리 알약(Mac 과 같음, 점검 P-19), 입력창은 유리 원 [+] + 유리 알약 입력칸.
+   흐림(backdrop-filter)은 떠 있는 머리줄 알약과 입력창에만(목록 줄·말풍선에는 쓰지 않음). */
+.room-screen { background: var(--tray-img), var(--tray); }
+.room-screen > .bar, .room-screen > .bar.solid { background: transparent; border-bottom-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; isolation: isolate; }
+.room-screen > .bar::before {
+  content: ''; position: absolute; z-index: -1; top: calc(var(--top) + 2px); bottom: -4px; left: calc(10px + var(--left)); right: calc(10px + var(--right));
+  border-radius: var(--r-panel); border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass));
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+}
+.room-screen > .bar { padding-left: calc(12px + var(--left)); padding-right: calc(12px + var(--right)); margin-bottom: 10px; }
+.room-screen > .msg-area {
+  margin: 0 calc(10px + var(--right)) 0 calc(10px + var(--left)); border-radius: var(--r-panel); overflow: hidden;
+  background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong));
+  border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
+}
+:where(html[data-transparency="reduce"]) .room-screen > .msg-area { background: var(--glass-strong-solid); }
+@media (prefers-reduced-transparency: reduce) { .room-screen > .msg-area { background: var(--glass-strong-solid); } }
+.room-screen .msg-area .scroll.messages { padding-left: 0; padding-right: 0; }
+.room-screen .msg { padding-left: 12px; padding-right: 12px; }
+/* 다른 사람 글(말풍선 없는 글자만 있는 본문): 유리 말풍선. 카드·게임·첨부는 그대로 */
+.room-screen .msg:not(.mine) > .msg-main > .msg-body {
+  justify-self: start; width: fit-content; max-width: 100%; padding: 8px 12px; margin-top: 2px;
+  border-radius: 6px var(--r-card) var(--r-card) var(--r-card); background: var(--glass-strong); box-shadow: inset 0 0 0 1px var(--line);
+}
+.room-screen .msg.cont:not(.mine) > .msg-main > .msg-body { border-radius: var(--r-card); }
+/* 날짜: 가운데 유리 알약(Mac 과 같음) */
+.room-screen .day::before, .room-screen .day::after { content: none; }
+.room-screen .day { justify-content: center; margin: 12px var(--gut) 4px; }
+.room-screen .day span { padding: 2px 12px; min-height: 24px; display: inline-flex; align-items: center; border-radius: var(--r-pill); background: var(--glass-soft); box-shadow: var(--hi), inset 0 0 0 1px var(--line); color: var(--sub); font-size: var(--fs-sm); }
+/* 새 메시지: 가운데 글 + 양쪽 옅은 빨강 선(Mac '여기부터 새 메시지'와 같은 자리) */
+.room-screen .unread-line { justify-content: center; color: var(--danger-ink); }
+.room-screen .unread-line::before { content: ''; flex: 1; height: 0; border-top: 1px solid var(--danger); opacity: .55; }
+.room-screen .unread-line::after { border-top-color: var(--danger); opacity: .55; }
+/* 입력창: 바탕 위에 떠 있는 유리 원 [+] 과 유리 알약 입력칸 */
+.room-screen .composer { background: transparent; border-top: 0; -webkit-backdrop-filter: none; backdrop-filter: none; padding-top: 8px; }
+.room-screen .msg-area + .composer, .room-screen .composer { margin-top: 0; }
+.room-screen .composer-attach { width: 44px; height: 44px; background: var(--glass); box-shadow: var(--hi), inset 0 0 0 1px var(--rim), var(--shadow-glass); color: var(--ink); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
+.room-screen .composer-field { min-height: 44px; border-radius: var(--r-pill); background: var(--glass-strong); box-shadow: var(--hi), inset 0 0 0 1px var(--rim), var(--shadow-glass); }
+.room-screen .composer-field:focus-within { box-shadow: var(--hi), inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
+/* 멘션은 @ 와 이름이 줄에서 갈라지지 않게 */
+.room-screen .msg-body .mention { white-space: nowrap; }
+/* 뒤로 단추 옆 안 읽은 수: 빨간 숫자(시안) */
+.room-screen .bar-side .bar-back-n { background: var(--badge); color: var(--badge-ink); box-shadow: 0 0 0 2px var(--rim-solid); }
+/* 시트 항목(+ 시트 등)은 아래에서 차례로 떠올라요(40ms 간격, 움직임 줄이기면 바로 보임) */
+.sheet-item { animation: g-rise var(--dur-rise, 450ms) var(--ease-out, ease) both; }
+.sheet-item:nth-child(2) { animation-delay: 40ms; } .sheet-item:nth-child(3) { animation-delay: 80ms; } .sheet-item:nth-child(4) { animation-delay: 120ms; }
+.sheet-item:nth-child(5) { animation-delay: 160ms; } .sheet-item:nth-child(6) { animation-delay: 200ms; } .sheet-item:nth-child(n+7) { animation-delay: 240ms; }
+:where(html[data-reduced-motion]) .sheet-item { animation: none; }
+@media (prefers-reduced-motion: reduce) { .sheet-item { animation: none; } }

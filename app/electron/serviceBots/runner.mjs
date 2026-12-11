@@ -33,6 +33,7 @@
 //
 // 네트워크는 넘겨받은 api(메서드, 경로, 본문)만 써요(메인 프로세스는 secureConn: 방 글을 잠가 올림). Electron 을 쓰지 않아요.
 // 시험: test/serviceBotRunner.test.mjs(가짜 서버·가짜 플랫폼), server/test/svcRunner.test.js(실제 방 서버 + 가짜 플랫폼)
+import { BRAND_NAME } from '../../core/brand.mjs';
 import { EventEmitter } from 'node:events';
 import { openInbox } from '../../core/serviceBotInbox.mjs';
 import { openAtRest, sealAtRest } from '../../core/sealed.mjs';
@@ -814,7 +815,7 @@ export class SvcRunner extends EventEmitter {
           const prText = this.screen(prBody({ result: s.text, botName: bot.name, runId: item.runId }));
           const share = !prHead.withheld && !prText.withheld && await this.#outboundOk(job, `${prHead.text}\n${prText.text}`, 'prText');
           const title = share ? prHead.text : '서비스 봇 작업'; // hangul-ok: PR title sent to GitHub/GitLab
-          const body = share ? prText.text : `ohabout 서비스 봇 실행 #${item.runId}`; // hangul-ok: PR body sent to GitHub/GitLab
+          const body = share ? prText.text : `${BRAND_NAME} 서비스 봇 실행 #${item.runId}`; // hangul-ok: PR body sent to GitHub/GitLab
           worktree = await this.git.finish(wt, { title, body, env: this.env(), approve });
           finished = worktree;
         }
@@ -1016,7 +1017,7 @@ export class SvcRunner extends EventEmitter {
         return { state: 'sent', ...line('mailDraft', { rSendOff: !!outcome.mailSend }) };
       }
       if (!(job.googleFlags || []).includes('write')) { await report('held', 'write_off'); return { state: 'held', ...line('writeOff') }; }
-      const { text: note, withheld } = this.screen(`— ‘${job.botName}’ 메모(ohabout 서비스 봇)\n${(outcome.eventNote || outcome.text || '').trim().slice(0, 1500)}`); // hangul-ok: note written into the Google Calendar event
+      const { text: note, withheld } = this.screen(`— ‘${job.botName}’ 메모(${BRAND_NAME} 서비스 봇)\n${(outcome.eventNote || outcome.text || '').trim().slice(0, 1500)}`); // hangul-ok: note written into the Google Calendar event
       if (withheld) { await report('held', 'secret_withheld'); return { state: 'held', ...line('noteSecret') }; }
       if (!(await this.#outboundOk(job, note, 'calNote'))) { await report('held', 'outbound'); return { state: 'held', ...line('noteOutbound') }; }
       const r = await this.google.calendarNote(target, note);

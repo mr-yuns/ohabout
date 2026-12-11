@@ -2,18 +2,18 @@
 .ws-group { margin: 4px 0 8px; border-radius: var(--r-card); background: var(--field); overflow: hidden; }
 .ws-group .ws-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; background: none; text-align: left; position: relative; }
 .ws-group .ws-item + .ws-item::before { content: ''; position: absolute; top: 0; right: 0; left: 58px; border-top: .5px solid var(--sep); }
-.ws-item .ws-tile { width: 32px; height: 32px; border-radius: var(--r-ctl); font-size: 13px; font-weight: 600; background: var(--accent); color: var(--on-accent); }
+.ws-item .ws-tile { width: 32px; height: 32px; border-radius: var(--r-ctl); font-size: var(--fs-md); font-weight: 600; background: var(--accent); color: var(--on-accent); }
 .ws-item .ws-tile.all { background: var(--chip); color: var(--sub); }
 .ws-item-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ws-item-tx .ws-item-name { font-size: 15.5px; font-weight: 500; }
+.ws-item-tx .ws-item-name { font-size: .96875rem; font-weight: 500; }
 .ws-item-tx small { font-size: var(--fs-sm2); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-count { flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ws-count { flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-sm); font-weight: 500; font-variant-numeric: tabular-nums; }
 .ws-mark { flex: none; width: 20px; display: inline-grid; place-items: center; }
-.ws-new { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; background: none; font-size: 15.5px; text-align: left; }
+.ws-new { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 4px; border: 0; background: none; font-size: .96875rem; text-align: left; }
 .ws-new-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: var(--chip); color: var(--ink); }
 .ws-form { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 12px; }
 .ws-form textarea { min-height: 76px; resize: none; }
-.ws-project { display: flex; align-items: center; gap: 10px; font-size: 14.5px; }
+.ws-project { display: flex; align-items: center; gap: 10px; font-size: .90625rem; }
 .ws-project input { width: 18px; min-height: 0; height: 18px; flex: none; }
 .ws-people { border-radius: var(--r-card); background: var(--field); overflow: hidden; }
 .ws-person { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px; border: 0; background: none; text-align: left; position: relative; }

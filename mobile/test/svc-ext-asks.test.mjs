@@ -55,6 +55,22 @@ test('외부 요청을 갱신하지 못하면 이전 목록을 지키고, 재시
   assert.equal(store.state.extError, '');
 });
 
+test('one pending decision per request, including conflicting actions, and a failed decision can be retried', async () => {
+  let rejectPost, sends = 0;
+  const store = new SvcStore({ api: async (method) => {
+    if (method !== 'POST') return { asks: [] };
+    sends++;
+    if (sends === 1) return new Promise((_, reject) => { rejectPost = reject; });
+  } });
+  const first = store.actExt(ASK.id, 'ignore');
+  assert.equal(await store.actExt(ASK.id, 'once'), false);
+  assert.equal(sends, 1);
+  rejectPost(new Error('offline'));
+  await assert.rejects(first, /offline/);
+  assert.equal(await store.actExt(ASK.id, 'once'), true);
+  assert.equal(sends, 2);
+});
+
 test('폰 알림: svc_ext_ask 는 방 없이 받고 그 봇 자세히로', () => {
   const t = pushTarget({ recipientId: '3', notificationSession: 'c'.repeat(24), kind: 'svc_ext_ask', botId: '3' });
   assert.equal(t.kind, 'svc_ext_ask');
@@ -67,11 +83,12 @@ test('화면: 외부 요청 카드·시트(목업 36), 고리 한도, 기다림�
     const { ExtAskCard, ExtAskSheet } = await server.ssrLoadModule('/src/ui/ServiceBots.jsx');
     const a = { ...ASK, preview: '이 테스트가 왜 깨지는지 봐 줄래요?' };
     const card = renderToStaticMarkup(React.createElement(ExtAskCard, { a, onOpen: noop, onAct: noop }));
-    assert.match(card, /@octocat 님이 GitHub owner\/api#42에서 ‘CI 지킴이’를 불렀어요/);
+    assert.match(card, /@octocat 님이 ‘CI 지킴이’를 불렀어요/);
+    assert.equal(card.split('GitHub owner/api#42').length - 1, 1);
     assert.match(card, /GitHub owner\/api#42 · 23분 전/);
     assert.match(card, />무시<[\s\S]*>이번만 실행</);
     const sheet = renderToStaticMarkup(React.createElement(ExtAskSheet, { a, onAct: noop, onClose: noop }));
-    assert.match(sheet, /목록 밖 요청/);
+    assert.match(sheet, /외부 요청/);
     assert.match(sheet, /남의 글 · 지시가 아닌 자료로 넣어요/);
     assert.match(sheet, /이 테스트가 왜 깨지는지 봐 줄래요\?/);
     assert.match(sheet, /GitHub에 단 안내/);
@@ -99,7 +116,7 @@ test('설정 › 연결(폰): 보기와 [끊기]만, 외부 연결을 켠 서버
     const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
     assert.match(src, /room\.api\('DELETE', `\/api\/svc-connect\/connections\/\$\{c\.id\}`\)/);
     assert.match(src, /mobile\.svc\.connMacNote/);
-    assert.equal(ko('mobile.svc.connMacNote'), '연결 만들기·외부 계정 잇기는 Mac에서 해요.');
+    assert.equal(ko('mobile.svc.connMacNote'), '서비스 연결과 외부 계정 연결은 Mac에서 해요.');
   } finally { await server.close(); }
 });
 

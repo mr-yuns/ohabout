@@ -39,8 +39,7 @@
 .set-chip button:hover { opacity: 1; background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .set-chipin { flex: 1; min-width: 110px; border: 0; outline: 0; background: transparent; height: 24px; font-size: var(--fs-sm2); padding: 0 4px; color: var(--ink); }
 .set-ctl { display: inline-flex; align-items: center; gap: 12px; }
-.set-dockpv { position: relative; width: 28px; height: 28px; border-radius: var(--r-ctl); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: var(--fs-sm); font-weight: 600; }
-.set-dockpv i { font-style: normal; }
+.set-dockpv { position: relative; display: inline-flex; }
 .set-dockpv b { position: absolute; right: -6px; top: -6px; min-width: 16px; height: 16px; border-radius: var(--r-chrome); background: var(--badge); color: var(--badge-ink); font-size: var(--fs-xs); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
 
 /* 계정: 프로필 카드 */
@@ -172,7 +171,6 @@
 
 /* 앱 정보: 버전 카드(아이콘 타일·버전·상태 + 단추), 오픈소스 고지 */
 .set-hero { display: flex; align-items: center; gap: 12px; padding: 4px 0 10px; }
-.set-appic { width: 36px; height: 36px; border-radius: var(--r-ctl); background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 600; font-size: var(--fs-xl); flex: none; }
 .set-hero-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .set-hero .set-ctl { gap: 8px; flex: none; }
 .set-updpill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-xs2); }
@@ -207,7 +205,7 @@
 .set-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .set-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--shadow-soft); }
 .set-stats small { color: var(--sub); font-size: var(--fs-xs2); }
-.set-stats b { font-size: var(--fs-title, 22px); font-weight: 600; font-variant-numeric: tabular-nums; }
+.set-stats b { font-size: var(--fs-xxl); font-weight: 600; font-variant-numeric: tabular-nums; }
 .set-stats em { font-style: normal; font-size: var(--fs-sm); font-weight: 400; margin-left: 2px; color: var(--sub); }
 .set-stats span { color: var(--muted); font-size: var(--fs-xs2); }
 .set-usage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--shadow-soft); }
@@ -241,3 +239,36 @@
 .set-wipe { gap: 20px; }
 .set-danger-btn { background: transparent; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line-strong)); color: var(--danger-ink, var(--danger)); flex: none; }
 .set-danger-btn:hover:not(:disabled) { background: var(--danger-bg); }
+
+/* ---------- 2단계 유리 개편(design/glass-redesign MacSettings) ----------
+   오로라 위 두 유리 판: 왼쪽 메뉴 판(중간 유리, 흐림은 이 고정 판에만)과 오른쪽 본문 판(진한 유리). 판 사이 12px.
+   메뉴 판은 따로 스크롤하고 맨 위 [앱으로 돌아가기]는 늘 보여요(점검 M-15). 메뉴 배지는 빨간 숫자(CountBadge, 나를 부름)만. */
+.page.settings { padding: 12px; gap: 12px; background: var(--tray-img), var(--tray); }
+.page.settings .set-nav { width: 280px; padding: 0 10px 12px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass)); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--hi), var(--shadow-glass); }
+.page.settings .set-back { position: sticky; top: 0; z-index: 3; flex: none; height: 40px; margin: 0 -10px 4px; padding: 30px 20px 0; box-sizing: content-box; background: linear-gradient(var(--glass-solid) 70%, transparent); color: var(--ink); font-weight: 600; }
+.page.settings .set-profile { margin: 6px 0 12px; }
+.page.settings .set-profile .avatar { width: 40px; height: 40px; border-radius: var(--r-ctl); }
+.page.settings .set-search { height: 38px; border: 0; border-radius: var(--r-pill); background: var(--glass-strong-solid); box-shadow: inset 0 0 0 1px var(--field-line); padding: 0 12px 0 14px; }
+.page.settings .set-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
+.page.settings .set-nav-title { font-weight: 600; color: var(--sub); }
+.page.settings .set-tab { height: 34px; padding: 0 12px; }
+.page.settings .set-tab.on { background: var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim); font-weight: 600; }
+.page.settings .slide-thumb.nav { background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass-pop), 0 0 0 1px var(--rim); border-radius: var(--r-ctl); }
+.page.settings .set-tab .count-badge { margin-left: auto; }
+.page.settings .set-tab .set-adm + .count-badge { margin-left: 6px; }
+.page.settings .set-main { border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); }
+.page.settings .set-body .set-rows, .page.settings .set-body .set-card, .page.settings .set-body .set-rows.boxed { border-radius: var(--r-card); border-color: var(--line); background: var(--glass-strong-solid); box-shadow: var(--hi), 0 1px 2px var(--line-soft); }
+.page.settings .set-tile { border-radius: var(--r-ctl); background: var(--accent-soft); }
+.page.settings .set-body .input:not(:disabled):not([readonly]), .page.settings .set-body textarea.input { border-color: var(--field-line); }
+/* 접어 둔 긴 구역(봇 기억·안전 실행 상태·내 방식): 제목 줄을 누르면 펼쳐요(소유자 승인 제안) */
+.set-fold > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: default; padding: 2px 0; border-radius: var(--r-chip); }
+.set-fold > summary::-webkit-details-marker { display: none; }
+.page.settings .set-body .set-fold > summary > h3 { margin: 0; }
+.set-fold > summary .set-fold-sum { color: var(--sub); font-size: var(--fs-sm); font-weight: 400; }
+.set-fold > summary > svg { margin-left: auto; color: var(--muted); transition: transform var(--dur-fast); }
+.set-fold[open] > summary > svg { transform: rotate(90deg); }
+.set-fold[open] > summary { margin-bottom: 10px; }
+.set-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.set-plain { margin: 4px 0 0; color: var(--sub); font-size: var(--fs-sm2); }
+.page.settings .set-body h3 + .set-plain { margin-top: 18px; }
+.page.settings .set-nav > :not(.slide-thumb) { flex: none; } /* 메뉴가 창보다 길면 칸이 눌려 작아지지 않고 메뉴 판만 스크롤 */

@@ -107,7 +107,7 @@ test('알림 줄·연결 띠·찾기 칸·불러오는 글', () => {
   assert.match(draw('en', m.LoadingText), /Loading/);
   assert.match(draw('ko', m.ManageStrip, { job: { action: 'archive', done: 1, total: 3 }, onStop() {} }), /중지/);
   noHangul(draw('en', m.ManageStrip, { job: { action: 'archive', done: 1, total: 3 }, onStop() {} }), 'manage strip en');
-  assert.match(draw('ko', m.PaneBack, { title: '일반', onClick() {} }), /일반\(으\)로 돌아가기/);
+  assert.match(draw('ko', m.PaneBack, { title: '일반', onClick() {} }), /일반으로 돌아가기/);
   assert.match(draw('en', m.PaneBack, { title: 'general', onClick() {} }), /Back to general/);
   const pull = { anchorRef: { current: null }, state: 'busy', error: '' };
   assert.match(draw('ko', m.PullRefresh, { pull }), /위로 당겨 새로 고침[\s\S]*놓으면 새로 고침[\s\S]*목록을 새로 읽는 중/);
@@ -360,7 +360,7 @@ test('보내는 중 줄·티켓·알림 글: 서버 비교는 한국어, AI 로 
   assert.match(draft, /Title: T \(Feasible\)/);
   assert.match(draft, /Bob's bot/);
   const ko = as('ko', () => m.ticketDraft(as('ko', () => m.ticketFacts({ roomTitle: 'general', request, question: { authorName: 'Bob', authorIsAi: true, body: 'Q' }, answer: { authorName: 'Bot', body: 'A' } }))));
-  assert.match(ko, /^제목: T \(가능\)\n\n## 배경\nohabout ‘general’에서 나온 질문이에요 \(Bob님의 봇\)\./);
+  assert.match(ko, /^제목: T \(가능\)\n\n## 배경\nOh! About ‘general’에서 나온 질문이에요 \(Bob님의 봇\)\./);
   assert.match(ko, /## 판정\n- 결과: 가능\n- 조건·메모: 없음\n- 판정한 사람: Ann · /);
   assert.match(ko, /## 할 일\n- \[ \] \(할 일을 적어 주세요\)/);
 });

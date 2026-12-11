@@ -29,7 +29,10 @@ test('막대 순서: 홈 · 채널 · 다이렉트 메시지 · 에이전트 · 
   // 에이전트 단추에는 내 차례인 세션 수를 주황 배지로 더했습니다(세션 상태 네 가지 통일, docs/design/screens/agents-home.md "세션 상태").
   // 홈 = Dock 배지와 같은 합, 채널·다이렉트 메시지 = 그 종류만(lib/navLists.js railCounts)
   assert.match(rail, /const badgeOf = \(k\) => \(k === 'agent' \? agentTurns : k === 'svcbot' \? svcBots\?\.asks \|\| 0 : counts\[k\] \|\| 0\);/);
-  assert.match(rail, /active=\{list === k\} badge=\{badgeOf\(k\)\} tone=\{k === 'agent' \|\| k === 'svcbot' \? 'warn' : ''\}/);
+  // 2026-12 글라스 개편 배지 두 종류: 홈·에이전트·서비스 봇은 빨간 숫자(나를 부름·내 답 대기), 채널·다이렉트 메시지는 새 글 회색 점(수는 화면 읽기 이름에만)
+  assert.match(rail, /active=\{list === k\} badge=\{badgeOf\(k\)\} quiet=\{k === 'channel' \|\| k === 'dm'\}/);
+  assert.match(rail, /\{badge > 0 && quiet && <NewDot corner \/>\}/);
+  assert.match(rail, /<Tip text=\{label\} kbd=\{shortcut\} className="rail-tip dock-item">/);
   // 서비스 봇 단추는 서버가 서비스 봇을 켠 계정(svcBots)에서만 보여요
   assert.match(rail, /RAIL_LISTS\.filter\(\(\{ list: k \}\) => k !== 'svcbot' \|\| svcBots\)/);
   assert.match(rail, /onClick=\{\(\) => onList\?\.\(k\)\}/);
@@ -172,13 +175,12 @@ test('막대의 테마 단추: 현재 접속자와 내 계정 사이, 누르면 
   const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
   const order = ['<OnlineButton ', '<ThemeButton ', '<AccountButton '].map((k) => rail.indexOf(k));
   assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2]);
-  // 밝게·어둡게 둘 + "Mac 설정을 따르기" 체크(시스템), 맨 아래 "설정 › 화면 열기"
-  assert.match(rail, /<Seg value=\{following \? shown : theme\.mode\} onChange=\{\(m\) => setTheme\(\{ mode: m \}\)\} options=\{THEME_SHOWN_OPTIONS\}/);
-  assert.match(rail, /<span>Mac 설정을 따르기<\/span>/);
+  // 2026-12 글라스 개편: 설정 › 화면과 같은 세 칸(시스템·밝게·어둡게, 미끄러지는 알약) — '시스템' 한 말로(점검 M-18), 맨 아래 "설정 › 화면 열기"
+  assert.match(rail, /<LiquidSeg block value=\{theme\.mode\} onChange=\{\(m\) => setTheme\(\{ mode: m \}\)\} options=\{THEME_MODE_OPTIONS\}/);
+  assert.doesNotMatch(rail, /t\('nav\.rail\.followMac'\)|THEME_SHOWN_OPTIONS/);
   assert.match(rail, /\{shown === 'dark' \? <Icon\.Moon size=\{18\} \/> : <Icon\.Sun size=\{18\} \/>\}/); // 밝을 땐 해, 어두울 땐 달
   assert.match(rail, /mq\.addEventListener\('change', on\)/); // Mac 밝기 변경을 따라감
   assert.match(rail, /onOpenLook\?\.\(\)/);
-  assert.match(rail, /setTheme\(\{ mode: e\.target\.checked \? 'system' : shown \}\)/);
   assert.match(rail, /설정 › 화면 열기<\/MenuItem>/);
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);
   assert.match(rail, /<AccentPicker value=\{theme\.accent\} custom=\{theme\.custom\} onChange=\{setTheme\} \/>/);

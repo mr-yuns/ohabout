@@ -183,9 +183,9 @@ export const SVC_BOTS = [
   { name: '배포 알림 봇', handle: 'deploy-note', runs: [['done', 'schedule', 180]] },
 ];
 // 봇 실행 기록(시각은 NOW 에서 거꾸로, 분 단위)
-export function fixSvcRuns(db) {
+export function fixSvcRuns(db, specs = SVC_BOTS) {
   const bots = db.prepare('SELECT id, owner_id, handle FROM svc_bots').all();
-  for (const spec of SVC_BOTS) {
+  for (const spec of specs) {
     const bot = bots.find((b) => b.handle === spec.handle);
     if (!bot) continue;
     for (const [state, kind, ago] of spec.runs) {
@@ -296,7 +296,9 @@ async function openSocket(base, user, device, host = '') {
 // 돌려주는 값: { password, me: { email }, ids, gaps, live() }. 이 뒤 화면(앱·폰)은 나주인 계정으로 로그인만 하면 됩니다.
 // host: 서버가 받는 Host 를 제한했을 때(allowedHosts) 보낼 이름
 // empty: 사람·워크스페이스만 만들고 채널·다이렉트 메시지·글은 넣지 않음(빈 화면 촬영)
-export async function buildWorld({ base, db, clock, password, host = '', log = () => {}, empty = false, phone = false }) {
+const DEFAULT_WORLD = { PEOPLE, CHANNELS, SVC_BOTS, PHONE_DMS, SVC_POSTERS, FLOW, GROUPS, BOT_ALIAS };
+export async function buildWorld({ base, db, clock, password, host = '', log = () => {}, empty = false, phone = false, fixture = {} }) {
+  const { PEOPLE, CHANNELS, SVC_BOTS, PHONE_DMS, SVC_POSTERS, FLOW, GROUPS, BOT_ALIAS } = { ...DEFAULT_WORLD, ...fixture };
   const BOTS = phone ? { ...BOT_AI, ...BOT_AI_PHONE } : BOT_AI;
   const P = {};
   const gaps = [];
@@ -324,7 +326,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
   for (const key of new Set([...ONLINE, ...Object.values(BOTS).flatMap((m) => Object.keys(m))])) socks[key] = await soft('접속 ' + key, () => openSocket(base, P[key], 'shot-' + key, host));
   // 팀 공간
   clock.set(at(12, 1, 8, 55));
-  const space = (await me.req('POST', '/api/spaces', { name: '가나다 팀' })).space;
+  const space = (await me.req('POST', '/api/spaces', { name: fixture.spaceName || '가나다 팀' })).space;
   for (const key of ['lee', 'kim', 'park', 'choi']) await me.req('POST', `/api/spaces/${space.id}/members`, { userId: P[key].id });
   for (const key of ['lee', 'kim', 'park', 'choi']) await P[key].c.vault.sync();
   const ids = { space: space.id, rooms: {}, dms: {} };

@@ -13,6 +13,10 @@ import { fieldWatch } from '@app/lib/modal.js';
 import { busyState } from '@app/lib/busy.js';
 import { useShownWhile } from '@app/lib/loadPhase.js';
 
+// 유리 공용 부품(Mac 과 같은 파일 @app/ui/glass.jsx · glass.css, 2026-12 글라스 개편). 쓰는 법은 design/glass-redesign/COMPONENTS.md.
+// 폰의 Badge(무채색·강조 개수)와 이름이 겹치지 않게 빨간 숫자는 CountBadge, 회색 점은 NewDot 이에요.
+export { Aurora, CodeInput, CountBadge, DrawCheck, GlassPanel, LiquidSeg, NewDot, Odometer, RingButton, codeDigits } from '@app/ui/glass.jsx';
+
 // 데스크톱 아이콘 묶음에 폰에서만 쓰는 것(사진 찍기·사진·신고 깃발)을 같은 선 굵기·모양으로 더합니다.
 const Line = ({ size = 16, sw = 1.6, children, ...rest }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>{children}</svg>
@@ -191,6 +195,19 @@ export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, ch
       {src ? <img src={src} alt="" /> : ai ? t('chat.msg.bot') : letter || initial(name)}
     </span>
   );
+}
+
+/** 설정과 처음 설정에서 같은 색·키보드 조작·44pt 터치 영역을 써요. */
+export function AvatarColors({ value, onChange }) {
+  const { t } = useT();
+  const group = React.useId();
+  return <fieldset className="avatar-colors">
+    <legend className="sr-only">{t('onboarding.profile.avatarColor')}</legend>
+    {[0, 1, 2, 3, 4, 5].map((n) => <label key={n}>
+      <input type="radio" name={group} value={n} checked={value === n} onChange={() => onChange(n)} aria-label={t('mobile.setup.colorN', { n: n + 1 })} />
+      <span aria-hidden="true" className={`tone-${n}`} />
+    </label>)}
+  </fieldset>;
 }
 
 /** 그린 뒤 값이 바뀌었는지(처음 값과 다르면 true). 숫자 배지가 처음부터 튀지 않고 바뀔 때만 움직이게 씁니다. */

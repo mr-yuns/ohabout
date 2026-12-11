@@ -41,7 +41,7 @@ test('밑줄 표시는 항목 맨 아래의 가는 막대, 0.1px 안의 차이�
 });
 
 test('붙인 곳: Seg·옆 칸 탭·두 탭 줄·막대·대화 목록·에이전트 목록·설정 메뉴, 원래 바탕·밑줄은 표시가 켜지면 지움', () => {
-  assert.match(read('src/ui.jsx'), /useSlideThumb\(box, \{ item: '\.seg-item\.on', variant: 'seat' \}\);\n\s+return \(\n\s+<div ref=\{box\} className="seg"/);
+  assert.match(read('src/ui.jsx'), /useSlideThumb\(box, \{ item: '\.seg-item\.on', variant: 'seat' \}\);\n\s+return \(\n\s+<div ref=\{box\} className=\{`seg\$\{pill \? ' pill' : ''\}`\}/);
   assert.match(read('src/App.jsx'), /useSlideThumb\(bar, \{ item: '\[role="tab"\]\[aria-selected="true"\]', variant: 'chip' \}\);[^\n]*\n\s+return \(\n\s+<>\n\s+<div ref=\{bar\} className="compact-pane-switch"/);
   assert.match(read('src/components/ChatDesk.jsx'), /useSlideThumb\(content, \{ box: '\.chat-tabs', item: '\.desk-tab-group\.current', variant: 'pill' \}\);/);
   assert.match(read('src/components/SessionDesk.jsx'), /useSlideThumb\(tabBar, \{ item: '\.desk-tab-group\.current', variant: 'pill' \}\);/); // 채팅 탭과 같은 알약

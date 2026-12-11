@@ -1,6 +1,8 @@
+import { BRAND_NAME } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppMark } from '../ui/AppMark.jsx';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
-import { Avatar, BusyButton, Confirm, Dot, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { connectedInCheck, pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
@@ -369,10 +371,10 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
       <h3>{t('settings.about.version')}</h3>
       <div className="set-group set-card">
         <div className="set-hero">
-          <span className="set-appic" aria-hidden="true">o</span>
-          <div className="set-hero-text"><b className="set-app-version">ohabout {appVersion || ''}</b>{status}</div>
+          <AppMark size={36} />
+          <div className="set-hero-text"><b className="set-app-version">{BRAND_NAME} {appVersion || ''}</b>{status}</div>
           <span className="set-ctl">
-            {onWhatsNew && <button type="button" className="btn sm" onClick={onWhatsNew}>{whatsNewDot && <Dot tone="accent" />}{t('settings.about.releaseNotes')}</button>}
+            {onWhatsNew && <button type="button" className="btn sm" onClick={onWhatsNew}>{whatsNewDot && <NewDot />}{t('settings.about.releaseNotes')}</button>}
             {upd.state === 'new'
               ? updateButton
               : <button type="button" className="btn sm" disabled={upd.state === 'checking'} onClick={check}>{t('settings.about.checkUpdate')}</button>}
@@ -666,6 +668,16 @@ function UsageBars({ items }) {
   return <ul className="set-bars">{items.map((x) => <li key={x.key}><span className="set-bn">{x.name}</span><span className="set-bar"><i style={{ width: `${((x.n || 0) / max) * 100}%` }} /></span><span className="set-bv">{t('settings.bot.times', { n: x.n || 0 })}</span></li>)}</ul>;
 }
 
+// 길어서 기본으로 접어 두는 구역(봇 기억·안전 실행 상태, 2026-12 글라스 개편 소유자 승인 제안): 제목 줄을 누르면 펼쳐요. sum: 접힌 동안 제목 옆 한 줄 요약.
+function SetFold({ title, sum = '', className = '', children }) {
+  return (
+    <details className={`set-fold${className ? ` ${className}` : ''}`}>
+      <summary><h3>{title}</h3>{sum ? <span className="set-fold-sum">{sum}</span> : null}<Icon.Right size={14} /></summary>
+      {children}
+    </details>
+  );
+}
+
 function BotSettings({ user, prefs, onPrefs, onToast }) {
   const { t } = useT();
   const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(설정의 기본값 스위치만 보임)
@@ -698,7 +710,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       const r = await window.room.api('PUT', '/api/me/bot', { alias: next });
       setBot(r.bot);
       setAlias(r.bot.alias || '');
-      onToast?.(r.bot.alias ? t('settings.bot.renamed', { to: withJosa(r.bot.alias, '으로로'), alias: r.bot.alias }) : t('settings.bot.renamedDefault', { name: r.bot.defaultName })); // hangul-ok: josa argument
+      onToast?.(r.bot.alias ? t('settings.bot.renamed', { to: withJosa(r.bot.alias, '으로로'), alias: r.bot.alias }) : t('settings.bot.renamedDefault', { name: defaultName })); // hangul-ok: josa argument
     } catch (e) {
       setAliasError(e.message || t('settings.bot.aliasFailed'));
     } finally {
@@ -714,7 +726,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
   // 봇끼리 서로 부르기의 기본값(기본 켜짐): 새 채널의 처음 값이에요. 이미 있는 채널은 채널 정보에서 따로 정해요.
   const chainOn = prefs.bot?.chain !== false;
   const setChain = (v) => onPrefs({ bot: { others: others ? 'members' : 'off', chain: v } });
-  const defaultName = bot?.defaultName || defaultBotName(user?.name, t);
+  const defaultName = defaultBotName(user?.name, t);
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
   // 봇 기본 플랫폼(3.5): 이 Mac 에서 연결한 대화용 에이전트 가운데서 골라요. 바꾸면 고정하지 않은 대화도 따라 바뀌어요.
@@ -820,8 +832,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
       )}
       <IsolationTable onToast={onToast} />
       {memoryOn && (
-        <>
-          <h3>{t('settings.bot.cMemory')}</h3>
+        <SetFold title={t('settings.bot.cMemory')} sum={Array.isArray(memRooms) && memRooms.length ? t('settings.bot.foldRooms', { n: memRooms.length }) : ''}>
           <p className="set-row-desc bot-usage-sub">{t('settings.bot.cMemoryHelp')}</p>
           {!memRooms ? <p className="hint" role="status"><LoadingText text={t('settings.bot.memLoading', { name: t('settings.bot.cMemory') })} /></p>
             : memRooms.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{t('settings.bot.memFailed', { name: t('settings.bot.cMemory') })}</span><BusyButton className="btn sm" onClick={async () => { setMemRooms(null); await window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true })); }}>{t('common.retry')}</BusyButton></div></div>
@@ -838,13 +849,15 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
                     ))}
                   </div>
                 )}
-        </>
+        </SetFold>
       )}
       <MyStyleSettings onToast={onToast} />
     </>
   );
 }
 
+// 접힌 안전 실행 상태 제목 옆 한 줄: 확인한 플랫폼 수 / 전체(설치된 것)
+const isolationSummaryLine = (rows, t) => { const inst = (rows || []).filter((r) => r.state !== 'missing'); return inst.length ? t('settings.isolation.foldSum', { ok: inst.filter((r) => r.state === 'ok').length, n: inst.length }) : ''; };
 // 안전 실행 상태 표(설정 › 봇 › 안전 실행 상태, docs/ACP.md "안전 실행"): 대화 플랫폼마다 이 Mac 에서 안전 실행을 확인했는지.
 // [안전 실행 확인]은 그 플랫폼을 실제로 격리해 돌려 봐요(홈의 가짜 비밀 읽기·셸 실행 거절, 정상 답 받기). 플랫폼 판이 바뀌면 "다시 확인 필요"가 돼요.
 // 묻기 칸(ACP 줄만): 안전 실행을 확인한 에이전트가 AI에게 묻기에 사용할 수 있는지(도구를 묻지 않고 쓰는지 본 결과)와 Mac 이 준 까닭
@@ -903,7 +916,8 @@ function IsolationTable({ onToast }) {
   const isoLabel = { ok: t('settings.isolation.stateOk'), stale: t('settings.isolation.stateStale'), failed: t('settings.isolation.stateFailed'), unknown: t('settings.isolation.stateUnknown'), missing: t('settings.isolation.stateUnknown'), checking: t('settings.isolation.stateChecking') };
   return (
     <>
-      <h3>{t('settings.isolation.title')}{(hasTargets || all) && <span className="set-h3-right"><BusyButton className="btn sm text" busy={!!all} busyText={all ? t('settings.isolation.checkingAll', { done: all.done, total: all.total }) : ''} disabled={!canAll && !all} onClick={checkAll}>{t('settings.isolation.checkAll')}</BusyButton></span>}</h3>
+      <SetFold title={t('settings.isolation.title')} sum={state?.rows ? isolationSummaryLine(state.rows, t) : ''}>
+      {(hasTargets || all) && <div className="set-fold-acts"><BusyButton className="btn sm text" busy={!!all} busyText={all ? t('settings.isolation.checkingAll', { done: all.done, total: all.total }) : ''} disabled={!canAll && !all} onClick={checkAll}>{t('settings.isolation.checkAll')}</BusyButton></div>}
       <p className="set-row-desc bot-usage-sub">{t('settings.isolation.help')}</p>
       {!state ? <p className="hint" role="status"><LoadingText text={t('settings.isolation.loading')} /></p>
         : state.error ? <div className="set-rows"><div className="set-row"><span className="hint warn">{state.error}</span><BusyButton className="btn sm" onClick={load}>{t('common.retry')}</BusyButton></div></div>
@@ -922,6 +936,7 @@ function IsolationTable({ onToast }) {
             </div>
           )}
       {unblock && <Confirm title={t('settings.isolation.askUnblock', { name: unblock.name })} confirmLabel={t('settings.isolation.unblock')} danger onClose={() => setUnblock(null)} onConfirm={async () => { const row = unblock; setUnblock(null); await release(row); }} />}
+      </SetFold>
     </>
   );
 }
@@ -1151,7 +1166,7 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onOpenRoomInfo, onToast }) 
       <div className="set-rows">
         <div className="set-row">
           <SetTitle title={t('settings.notify.dockBadge')} desc={t('settings.notify.dockBadgeDesc')} />
-          <span className="set-ctl"><span className="set-dockpv" aria-hidden="true"><i>H</i>{prefs.dockBadge !== false && <b>3</b>}</span><Toggle checked={prefs.dockBadge !== false} onChange={(v) => onPrefs({ dockBadge: v })} label={t('settings.notify.dockBadge')} /></span>
+          <span className="set-ctl"><span className="set-dockpv" aria-hidden="true"><AppMark size={28} />{prefs.dockBadge !== false && <b>3</b>}</span><Toggle checked={prefs.dockBadge !== false} onChange={(v) => onPrefs({ dockBadge: v })} label={t('settings.notify.dockBadge')} /></span>
         </div>
         <div className="set-row">
           <SetTitle title={t('settings.notify.dockBounce')} desc={t('settings.notify.dockBounceDesc')} />
@@ -1212,7 +1227,7 @@ function Appearance({ prefs, onPrefs, user }) {
             {/* 자동 + 등록된 언어 팩(언어 이름은 팩의 meta.name, 그 언어 글자로). 번역 중인 팩에는 작은 '베타' 표시 */}
             {languageChoices().map(({ value, name, dir, beta }) => (
               <button key={value} type="button" role="radio" aria-checked={language === value} data-lang={value} className={`set-ttile set-lang${language === value ? ' on' : ''}`} onClick={() => onPrefs({ language: value })}>
-                {value === 'auto' ? t('common.languageAuto') : <span lang={value} dir={dir}>{name}</span>}
+                {value === 'auto' ? t('settings.mode.system') : <span lang={value} dir={dir}>{name}</span>}
                 {beta ? <span className="set-lang-beta">{t('common.languageBeta')}</span> : null}
               </button>
             ))}
@@ -1294,7 +1309,7 @@ function ServerHealth({ serverUrl }) {
       ) : null}
       {/* 정상(HTTPS)일 때는 적지 않고, 암호화가 없을 때만 알립니다. 서버 경고(no_tls)가 이미 알려 주면 같은 말을 한 번 더 적지 않습니다. */}
       {info.encrypted === false && !warnings.some((w) => w.code === 'no_tls') && <p className="hint warn">{t('settings.server.noTls')}</p>}
-      {info.lastBackup && <p className="hint">{t('settings.server.backup', { date: info.lastBackup })}</p>}
+      {info.lastBackup && <p className="hint">{t('settings.server.backup', { date: dateText(info.lastBackup) })}</p>}
     </div>
   );
 }
@@ -1705,7 +1720,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
           <div className="mini-label set-title">{t('settings.org.pending')}{list?.length > 0 && <span>{list.length}</span>}</div>
           {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
           {!list && !error && <p className="list-empty"><LoadingText /></p>}
-          {list && list.length === 0 && <p className="list-empty">{t('settings.org.noPending')}<span>{t('settings.org.noPendingHint')}</span></p>}
+          {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>}
           {ask && <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />}
           {list && list.length > 0 && (
             <ul className="user-list flat set-card">
@@ -1950,7 +1965,7 @@ function OrgSpaces({ onToast }) {
       <p className="hint">{t('settings.org.spacesDesc')}</p>
       {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
       {!list && !error && <p className="list-empty"><LoadingText /></p>}
-      {list && list.length === 0 && <p className="list-empty">{t('settings.org.noSpaces')}<span>{t('settings.org.noSpacesHint')}</span></p>}
+      {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noSpaces')}>{t('settings.org.noSpacesHint')}</EmptyState>}
       {ask && (
         <Confirm
           title={t('settings.org.askDeleteSpace', { name: ask.sp.name, rooms: ask.sp.roomCount || 0 })}
@@ -2042,7 +2057,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div key={g} className="set-nav-group" role="group" aria-label={groupLabel[g]}>
             <div className="set-nav-title">{groupLabel[g]}</div>
             {shownTabs.filter((tb) => tb.group === g).map((tb) => (
-              <button key={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => setTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && pendingUsers > 0 && <span className="badge accent">{pendingUsers}</span>}{tb.id === 'org' && orgPending > 0 && <span className="badge accent">{orgPending}</span>}{tb.id === 'connections' && conn.needs > 0 && <span className="badge warn">{conn.needs}</span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <Dot tone="accent" />}</button>
+              <button key={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => setTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && <CountBadge n={pendingUsers} />}{tb.id === 'org' && <CountBadge n={orgPending} />}{tb.id === 'connections' && <CountBadge n={conn.needs} />}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
             ))}
           </div>
         ))}
@@ -2130,6 +2145,8 @@ function KeyAsks() {
   return (
     <>
       <h3>{t('settings.keyAsks.title')}</h3>
+      {/* 무엇을 허락하는 요청인지 쉬운 한 줄(암호 용어 없이, 2026-12 글라스 개편 소유자 승인 제안) */}
+      <p className="set-plain">{t('settings.keyAsks.plain')}</p>
       <div className="set-group">
         <p className="set-desc">{t('settings.keyAsks.desc')}</p>
         {asks.map((a) => (
