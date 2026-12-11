@@ -58,7 +58,7 @@ export default {
     p2Init: '나',
     sampleBotLabel: '봇 · {name}님의 봇',
     sampleBotName: '{name}님의 봇',
-    sampleBotReply: '지난 배포 기록을 보면 목요일 오후가 가장 조용했어요.',
+    sampleBotReply: '지난번엔 모두 토요일 오후가 괜찮다고 했어요. 이번에도 공원에서 만날까요?',
     step1: '장소 후보 읽기',
     workArea: '작업 공간',
     step2: '메모 쓰기',

@@ -56,7 +56,7 @@ export default {
     p2Init: 'J',
     sampleBotLabel: "Bot · {name}'s bot",
     sampleBotName: "{name}'s bot",
-    sampleBotReply: 'Looking at past release history, Thursday afternoon was the quietest.',
+    sampleBotReply: 'Saturday afternoon worked for everyone last time. Shall we meet at the park again?',
     step1: 'Read venue options',
     workArea: 'Work area',
     step2: 'Write notes',
