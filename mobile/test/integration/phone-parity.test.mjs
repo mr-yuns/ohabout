@@ -103,9 +103,11 @@ test('two roles can publish a decision request, review and reply at its revision
   const { phone, call, raw, issuer, issuerUser, recipientUser, roomId, spaceId, makePhone } = await provisionChannel(t);
   const recipientRoom = makePhone();
   t.after(() => recipientRoom.logout());
+  const recipientLogin = await call('POST', '/api/login', {email: 'recipient@example.com', password: PASSWORD});
+  assert.equal(recipientLogin.status, 200);
+  assert.equal((await call('POST', `/api/spaces/${spaceId}/members`, { userId: recipientUser.id }, issuer.token)).status, 200);
+  assert.equal((await call('POST', `/api/rooms/${roomId}/members`, { userId: recipientUser.id, role: 'QA' }, issuer.token)).status, 200);
   await recipientRoom.login('recipient@example.com', PASSWORD);
-  await phone.api('POST', `/api/spaces/${spaceId}/members`, { userId: recipientUser.id });
-  await phone.api('POST', `/api/rooms/${roomId}/members`, { userId: recipientUser.id, role: 'QA' });
   await recipientRoom.vault.sync();
   await phone.vault.sync();
   await recipientRoom.vault.sync();
@@ -117,7 +119,7 @@ test('two roles can publish a decision request, review and reply at its revision
   const same = await postWorkspaceDecision(request);
   assert.equal(same.id, q.id, 'retrying the original post cannot create another question');
   await phone.vault.sync(); await recipientRoom.vault.sync();
-  console.log("opened-fixture", (await recipientRoom.api("GET", `/api/rooms/${roomId}/messages/${q.id}`)).message);
+  assert.equal((await recipientRoom.api('GET', `/api/rooms/${roomId}/messages/${q.id}`)).message.body, request.text);
   const reply = await postWorkspaceDecision({ room: recipientRoom, meId: recipientUser.id, epoch: recipientRoom.epoch, roomId,
     review: { questionId: q.id, questionRev: q.bodyRev }, text: 'Yes, defer it for this release.', clientId: crypto.randomUUID(), t: loc });
   assert.equal(reply.threadId, q.id);
@@ -129,5 +131,23 @@ test('two roles can publish a decision request, review and reply at its revision
   const { decisions } = await phone.api('GET', `/api/rooms/${roomId}/decisions/export?requestId=${decisionRequest.id}`);
   const result = decisions.find((d) => d.requestId === decisionRequest.id);
   assert.equal(result.outcome, 'approve'); assert.equal(result.question.id, q.id); assert.equal(result.answer.id, reply.id);
-  assert.ok(!JSON.stringify(await raw('GET', `/api/rooms/${roomId}`, undefined, issuer.token)).includes(request.text));
+  const finalRequest = await postWorkspaceDecision({
+    ...request, text: 'Should the handbook include the seven-day exception?', clientId: crypto.randomUUID(),
+  });
+  const approved = {
+    room: recipientRoom, meId: recipientUser.id, epoch: recipientRoom.epoch, roomId,
+    review: { questionId: finalRequest.id, questionRev: finalRequest.bodyRev },
+    text: 'Add the seven-day exception to the handbook.', clientId: crypto.randomUUID(), confirmDecision: true, t: loc,
+  };
+  const finalAnswer = await postWorkspaceDecision(approved);
+  const replay = await postWorkspaceDecision(approved);
+  assert.equal(replay.id, finalAnswer.id);
+  assert.equal(finalAnswer.threadId, finalRequest.id);
+  const agreed = (await phone.api('GET', `/api/rooms/${roomId}/decisions/export`)).decisions
+    .filter(d => d.question?.id === finalRequest.id);
+  assert.equal(agreed.length, 1, 'one confirmation creates one decision, including a retry');
+  assert.equal(agreed[0].outcome, 'approve');
+  assert.equal(agreed[0].answer.body, approved.text);
+  const stored = JSON.stringify(await raw('GET', `/api/rooms/${roomId}`, undefined, issuer.token));
+  assert.ok(!stored.includes(request.text) && !stored.includes(approved.text), 'private channel content stays encrypted');
 });
