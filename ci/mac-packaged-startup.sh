@@ -14,6 +14,9 @@ profile="$HOME/Library/Application Support/ohabout"
 npm run pack
 mkdir -p "$HOME/Applications" "$profile"
 mv release/mac-arm64/ohabout.app "$bundle"
+# electron-builder skips signing on pull requests. Sign only this disposable
+# test copy with an ad-hoc identity. Release signing runs on the publishing Mac.
+codesign --force --deep --sign - "$bundle"
 codesign --verify --deep --strict "$bundle"
 test -f "$bundle/Contents/Resources/app.asar"
 
