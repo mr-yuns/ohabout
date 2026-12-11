@@ -2,7 +2,7 @@
 export default {
   language: {
     title: '언어',
-    hint: '자동은 Mac 의 언어와 지역을 따라요.',
+    hint: '시스템은 Mac의 언어와 지역을 따라요.',
     hintPhone: '자동은 이 기기의 언어와 지역을 따라요.',
   },
   nav: {
@@ -102,6 +102,7 @@ export default {
     termHint: '새 작업에서 선택하면 터미널 탭으로 열려요',
   },
   bot: {
+    foldRooms: '대화 {n}곳',
     times: (p, h) => `${h.number(p.n)}회`,
     usageFailed: '사용 기록을 불러오지 못했어요. 다시 시도해 주세요.',
     renamed: (p) => `봇 이름을 ${p.to} 정했어요.`,
@@ -152,6 +153,7 @@ export default {
     cMemoryHelp: '봇이 채널이나 다이렉트 메시지에서 정한 것·진행 중인 일·밝힌 사실을 적어 둔 것이에요. 내 모든 Mac과 iPhone에서 같고, 서버는 내용을 읽지 못해요. 다른 사람이 부른 봇은 기억에 쓰지 않아요.',
   },
   isolation: {
+    foldSum: '{n}개 중 {ok}개 확인',
     askOk: 'AI에게 묻기에 사용할 수 있어요',
     askBlocked: '묻지 않고 도구를 써서 AI에게 묻기에는 사용하지 않아요',
     askCheck: 'AI에게 묻기를 사용하려면 다시 확인해 주세요',
@@ -529,6 +531,7 @@ export default {
     unknown: '알 수 없는 기기',
   },
   keyAsks: {
+    plain: '다른 구성원이 대화를 볼 수 있게 허락해 달라는 요청이에요.',
     title: '메시지 보기 요청',
     desc: '승인할 수 있는 요청은 앱의 확인 창에서 내용을 살펴봐 주세요.',
     autoTitle: '그 구성원이 계정 확인을 마치면 자동으로 처리돼요.',
@@ -539,6 +542,8 @@ export default {
     review: '확인',
   },
   connections: {
+    plainEmpty: '서버 주소가 비어 있어요.',
+    plainNotHttps: '서버 주소가 https 주소가 아니에요.',
     loadFailed: '연결을 불러오지 못했어요.',
     keep: '그대로 두기',
     drop: '끊기',
@@ -678,6 +683,7 @@ export default {
     shown: '구성원 목록에 내가 다시 보여요.',
   },
   myStyle: {
+    foldN: '{n}개',
     title: '내 방식',
     intro: '내 에이전트가 새 채널의 방향 초안을 쓸 때 참고하는 나만의 일 방식이에요. 나만 보여요.',
     learnToggle: '배우기',

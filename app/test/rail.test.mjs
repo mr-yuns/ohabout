@@ -175,13 +175,12 @@ test('막대의 테마 단추: 현재 접속자와 내 계정 사이, 누르면 
   const settings = readKoSource(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
   const order = ['<OnlineButton ', '<ThemeButton ', '<AccountButton '].map((k) => rail.indexOf(k));
   assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2]);
-  // 밝게·어둡게 둘 + "Mac 설정을 따르기" 체크(시스템), 맨 아래 "설정 › 화면 열기"
-  assert.match(rail, /<Seg value=\{following \? shown : theme\.mode\} onChange=\{\(m\) => setTheme\(\{ mode: m \}\)\} options=\{THEME_SHOWN_OPTIONS\}/);
-  assert.match(rail, /<span>Mac 설정을 따르기<\/span>/);
+  // 2026-12 글라스 개편: 설정 › 화면과 같은 세 칸(시스템·밝게·어둡게, 미끄러지는 알약) — '시스템' 한 말로(점검 M-18), 맨 아래 "설정 › 화면 열기"
+  assert.match(rail, /<LiquidSeg block value=\{theme\.mode\} onChange=\{\(m\) => setTheme\(\{ mode: m \}\)\} options=\{THEME_MODE_OPTIONS\}/);
+  assert.doesNotMatch(rail, /t\('nav\.rail\.followMac'\)|THEME_SHOWN_OPTIONS/);
   assert.match(rail, /\{shown === 'dark' \? <Icon\.Moon size=\{18\} \/> : <Icon\.Sun size=\{18\} \/>\}/); // 밝을 땐 해, 어두울 땐 달
   assert.match(rail, /mq\.addEventListener\('change', on\)/); // Mac 밝기 변경을 따라감
   assert.match(rail, /onOpenLook\?\.\(\)/);
-  assert.match(rail, /setTheme\(\{ mode: e\.target\.checked \? 'system' : shown \}\)/);
   assert.match(rail, /설정 › 화면 열기<\/MenuItem>/);
   assert.match(app, /onOpenLook=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'appearance' \}\)\}/);
   assert.match(rail, /<AccentPicker value=\{theme\.accent\} custom=\{theme\.custom\} onChange=\{setTheme\} \/>/);

@@ -69,7 +69,7 @@ test('설정 › 회사: 회사가 있을 때만 탭을 두고, 회사 관리자
   assert.match(s, /window\.room\.api\('GET', '\/api\/org\/pending'\)/);
   assert.match(s, /await window\.room\.orgReview\(u\.id, status\);/);
   assert.match(s, /review\(ask\.u, 'rejected'\)/);
-  assert.match(s, /\{tb\.id === 'org' && orgPending > 0 && <span className="badge accent">\{orgPending\}<\/span>\}/);
+  assert.match(s, /\{tb\.id === 'org' && <CountBadge n=\{orgPending\} \/>\}/);
   const main = read('electron/main.mjs');
   assert.match(main, /return conn\.api\('PATCH', `\/api\/org\/users\/\$\{id\}`, \{ status \}\);/);
   assert.match(main, /if \(status !== 'active' && status !== 'rejected'\) throw/);

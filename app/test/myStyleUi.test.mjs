@@ -31,6 +31,20 @@ const ask1 = { id: 'a1', rows: [{ fp: 'f1', item: item(1) }] };
 const ask2 = { id: 'a2', rows: [{ fp: 'f1', item: item(1) }, { fp: 'f2', item: item(2) }], evict: '오래된 항목' };
 const wrap = (el, locale) => renderToStaticMarkup(React.createElement(I18nProvider, { locale: locale || 'ko' }, el));
 const renderAsk = (ask, locale) => wrap(React.createElement(MyStyleAsk, { roomId: 7, flow: { myStyle: { ask } } }), locale);
+test('내 방식은 두 언어 모두 접힌 채 시작하고 요약에 저장한 항목 수를 보여요', () => {
+  for (const [locale, t] of [['ko', ko], ['en', en]]) {
+    for (const n of [0, 1, 2]) {
+      const items = Array.from({ length: n }, (_, i) => item(i + 1));
+      const html = wrap(React.createElement(MyStyleSettings, { initial: { state: { items, mutedCount: 0, learn: true } } }), locale);
+      const summary = html.match(/^<details class="my-style-settings set-fold"><summary>(.*?)<\/summary>/s)?.[1];
+      assert.ok(summary?.includes(t('settings.myStyle.title')));
+      if (n) assert.ok(summary.includes(t('settings.myStyle.foldN', { n })));
+      else assert.ok(!summary.includes('set-fold-sum'));
+      assert.ok(html.includes(t('settings.myStyle.learnToggle')));
+    }
+  }
+});
+
 const renderSettings = async (api, locale) => {
   // 불러오기는 비동기라 첫 그림은 불러오는 중이에요. 상태를 직접 주려고 같은 번들의 훅 대신 initial 을 흉내 내지 않고, 아래 목록 검사는 styleMarkdown·styleLine 으로 해요.
   return wrap(React.createElement(MyStyleSettings, { api }), locale);

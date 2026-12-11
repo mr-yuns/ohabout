@@ -133,3 +133,16 @@ test('Mac 설정 › 봇: 안전 실행 상태 줄 앞에 플랫폼 아이콘, �
   assert.match(src, /isolation-icon[^\n]*<AgentIcon icon=\{agentIconOf\(r\.id\)\}/);
   assert.match(src, /pickablePlatformIds\(chatAgents\(\)\.map/);
 });
+
+test('설정의 기본 봇 이름만 화면 언어를 따르고 별칭과 저장한 호출 이름은 보존해요', async () => {
+  const { createI18n } = await import('../core/i18n/index.mjs');
+  const { readFileSync } = await import('node:fs');
+  const en = createI18n('en').t;
+  assert.equal(defaultBotName('Riley', en), "Riley's bot");
+  assert.equal(botNameOf({ name: 'Riley', botAlias: '도우미' }, en), '도우미');
+  assert.equal(defaultBotName('Riley'), 'Riley님의 봇');
+  const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
+  assert.match(settings, /const defaultName = defaultBotName\(user\?\.name, t\)/);
+  assert.match(settings, /bot\?\.alias \|\| defaultName/);
+  assert.doesNotMatch(settings, /(?:bot\?\.|r\.bot\.)defaultName/);
+});

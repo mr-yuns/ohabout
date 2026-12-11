@@ -8,8 +8,6 @@ import { ACCENT_PRESETS, DEFAULT_CUSTOM_ACCENT, applyAccent, customAccent, isHex
 // 설정 › 화면과 왼쪽 막대의 테마 단추(Rail.jsx ThemeButton)가 같은 부품을 씁니다. 색 계산은 core/accent.mjs(폰과 같은 함수).
 // 이름표는 읽을 때마다 현재 언어로 만듭니다(getter).
 export const THEME_MODE_OPTIONS = ['system', 'light', 'dark'].map((value) => ({ value, get label() { return tNow(`settings.mode.${value}`); } }));
-// 막대의 테마 창은 밝게·어둡게 둘만 고르고 시스템은 "Mac 설정을 따르기" 체크로 둬요.
-export const THEME_SHOWN_OPTIONS = THEME_MODE_OPTIONS.filter((o) => o.value !== 'system');
 export const ACCENT_OPTIONS = [...ACCENT_PRESETS.map((p) => p.value), 'custom'].map((value) => ({ value, get label() { return tNow(`settings.accent.${value}`); } }));
 
 const hexOf = (text) => { const t = String(text || '').trim().replace(/^#/, ''); return /^[0-9a-f]{6}$/i.test(t) ? `#${t.toLowerCase()}` : ''; };
