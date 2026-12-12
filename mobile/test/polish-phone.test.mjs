@@ -198,3 +198,14 @@ test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 �
   assert.match(src, /readThread: \(th\) => c\.room\.api\('POST', `\/api\/rooms\/\$\{th\.roomId\}\/threads\/\$\{th\.threadId\}\/read`, \{ lastId: th\.lastId \}\)/);
   assert.match(src, /readAgent: \(r\) => c\.room\.remote\?\.solo\?\.read\(r\.key\)/);
 });
+
+test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인(관리자만, 회사 화면의 가입 승인 묶음으로)', () => {
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /room\?\.remote \? <NavRow icon="Sparkle" tone="t3" title=\{t\('settings\.nav\.rules'\)\} onClick=\{\(\) => onGo\('settings\.rules'\)\} \/>/);
+  assert.match(me, /org\?\.me\?\.orgAdmin \? <NavRow icon="PersonAdd" tone="t1" title=\{t\('nav\.rail\.approvals'\)\} onClick=\{\(\) => onGo\('org', \{ focus: 'pending' \}\)\} \/>/);
+  assert.match(me, /export function RulesPage\(/);
+  assert.match(me, /<Section className="org-pending"/);
+  assert.match(read('src/ui/routes.jsx'), /'settings\.rules': \(p, c\) => <RulesPage room=\{c\.room\} onBack=\{c\.back\} \/>/);
+  assert.match(read('src/bridge/remote.js'), /rules\(\) \{\n    return this\.request\('rules'\);/);
+  assert.match(read('../app/electron/remoteAi.mjs'), /export const REMOTE_OPS = \['info', 'limits', 'rules',/);
+});

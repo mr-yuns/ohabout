@@ -381,6 +381,8 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       <Section title={t('settings.group.agents')}>
         <NavRow icon="Bot" tone="t1" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
         {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
+        {/* 작업 공간 규칙은 보기만(PR-07). Mac 과 같은 이름·아이콘 */}
+        {room?.remote ? <NavRow icon="Sparkle" tone="t3" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
       </Section>
       <Section title={t('mobile.me.security')}>
         <NavRow icon="Shield" tone="t1" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
@@ -389,6 +391,8 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       </Section>
       <Section title={t('settings.group.admin')}>
         <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company || (org?.isPublic ? t('mobile.me.none') : '')} onClick={() => onGo('org')} />
+        {/* 가입 승인(관리자만, PR-07): 회사 화면의 가입 승인 묶음으로 바로 */}
+        {org?.me?.orgAdmin ? <NavRow icon="PersonAdd" tone="t1" title={t('nav.rail.approvals')} onClick={() => onGo('org', { focus: 'pending' })} /> : null}
       </Section>
       {user.userBlocks === true || user.moderationReports === true ? (
         <Section title={t('settings.group.privacy')}>
@@ -792,10 +796,67 @@ export function DevicesPage({ room, toast, onBack }) {
   );
 }
 
-export function OrgPage({ room, toast, onBack }) {
+/**
+ * 설정 › 작업 공간(보기만, 소유자 결정 PR-07): Mac 설정 › 작업 공간의 규칙을 같은 이름으로 보여 줘요. 바꾸기는 Mac 에서만.
+ * Mac 이 꺼져 있거나 옛 Mac 이면 까닭 한 줄.
+ */
+export function RulesPage({ room, onBack }) {
+  const { t } = useT();
+  const remote = room.remote;
+  const [rules, setRules] = useState(null);
+  const [problem, setProblem] = useState('');
+  const [again, setAgain] = useState(0);
+  const sid = remote?.mac?.sid || '';
+  useEffect(() => {
+    if (!remote || !sid) return undefined;
+    let live = true;
+    setProblem('');
+    remote.rules().then((r) => { if (live) setRules(r); }, (e) => { if (live) setProblem(e?.code === 'bad_op' ? t('mobile.me.rulesOldMac') : errorText(e)); });
+    return () => { live = false; };
+  }, [remote, sid, again, t]);
+  const onOff = (v) => <span className="nav-value">{v ? t('settings.org.onShort') : t('settings.org.offShort')}</span>;
+  const kv = (title, value) => <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">{title}</span></span>{value}</div>;
+  const n = (v, unit) => <span className="nav-value">{v == null ? '–' : t('mobile.me.rulesValue', { n: v, unit })}</span>;
+  return (
+    <Page title={t('settings.nav.rules')} onBack={onBack}>
+      {!remote || !sid ? <Section><p className="section-empty">{t('mobile.me.rulesNoMac')}</p></Section>
+        : problem ? <Section><p className="section-empty">{problem} <button type="button" className="link-btn" onClick={() => setAgain((x) => x + 1)}>{t('common.retry')}</button></p></Section>
+          : !rules ? <Section><p className="section-empty"><Spinner small /> {t('common.loading')}</p></Section> : (
+            <>
+              <Section title={t('settings.rules.tasks')}>
+                {kv(t('settings.rules.review'), onOff(rules.reviewBeforeShare))}
+                {kv(t('settings.rules.auto'), onOff(rules.aiAutoAnswer))}
+                {kv(t('settings.rules.flow'), onOff(rules.flowAutoJoin))}
+                {kv(t('settings.rules.askAi'), onOff(rules.askAi))}
+              </Section>
+              <Section title={t('settings.rules.phone')}>
+                {kv(t('settings.rules.remote'), onOff(rules.remoteAi))}
+                {kv(t('settings.rules.remoteApprove'), onOff(rules.remoteApprovals))}
+              </Section>
+              <Section title={t('settings.rules.limits')} footer={t('mobile.me.rulesFooter')}>
+                {kv(t('settings.rules.mySettings'), onOff(rules.investigateWithMySettings))}
+                {kv(t('settings.rules.limitAsker'), n(rules.limits?.perAskerPerHour, t('settings.rules.perHour')))}
+                {kv(t('settings.rules.limitTotal'), n(rules.limits?.totalPerHour, t('settings.rules.perHour')))}
+                {kv(t('settings.rules.limitConcurrent'), n(rules.limits?.concurrent, t('settings.rules.count')))}
+                {kv(t('settings.rules.limitUsage'), n(rules.usageWarnAt, '%'))}
+              </Section>
+            </>
+          )}
+    </Page>
+  );
+}
+
+// focus: 'pending' 이면 열자마자 가입 승인 묶음으로 내려가요(설정 › 가입 승인, PR-07)
+export function OrgPage({ room, toast, onBack, focus = '' }) {
   const { t } = useT();
   const [org, setOrg] = useState(null);
   const [pending, setPending] = useState([]);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focus !== 'pending' || !org || focused.current) return;
+    focused.current = true;
+    requestAnimationFrame(() => document.querySelector('.org-pending')?.scrollIntoView({ block: 'start' }));
+  }, [focus, org]);
   const [problem, setProblem] = useState('');
   const [handoff, setHandoff] = useState(null); // undefined: 같은 회사 구성원을 고르는 중
   const [appointing, setAppointing] = useState(false); // 서브 관리자로 지정할 사람을 고르는 중
@@ -932,7 +993,7 @@ export function OrgPage({ room, toast, onBack }) {
             </Section>
           ) : null}
           {org.me?.orgAdmin ? (
-            <Section title={t('settings.org.pending')} footer={autoOn ? t('mobile.me.pendingFooterAuto') : t('mobile.me.pendingFooterOrg')}>
+            <Section className="org-pending" title={t('settings.org.pending')} footer={autoOn ? t('mobile.me.pendingFooterAuto') : t('mobile.me.pendingFooterOrg')}>
               {pending.length ? pending.map((u) => (
                 <div key={u.id} className="org-person">
                   <span className="avatar">{initial(u.name)}</span>

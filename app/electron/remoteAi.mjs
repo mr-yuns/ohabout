@@ -26,7 +26,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -535,6 +535,18 @@ export class RemoteAi {
       case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals };
       // 사용 한도: Mac 이 받아 둔 값(remoteLimits.mjs). 옛 Mac 은 이 요청을 몰라 폰이 줄을 숨겨요.
       case 'limits': return d.limits ? await d.limits() : { platforms: [] };
+      // 작업 공간 규칙(설정 › 작업 공간)을 폰 설정에서 보기만(폰 점검 PR-07). 바꾸는 요청은 받지 않아요.
+      case 'rules': {
+        if (!d.rules) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = (await d.rules()) || {};
+        const n = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
+        const l = r.limits && typeof r.limits === 'object' ? r.limits : {};
+        return {
+          reviewBeforeShare: !!r.reviewBeforeShare, aiAutoAnswer: !!r.aiAutoAnswer, flowAutoJoin: r.flowAutoJoin !== false, askAi: r.askAi !== false,
+          remoteAi: r.remoteAi !== false, remoteApprovals: r.remoteApprovals !== false, investigateWithMySettings: !!r.investigateWithMySettings,
+          limits: { perAskerPerHour: n(l.perAskerPerHour, 1, 200), totalPerHour: n(l.totalPerHour, 1, 1000), concurrent: n(l.concurrent, 1, 4) }, usageWarnAt: n(r.usageWarnAt, 1, 100),
+        };
+      }
       case 'solo.list': return { rows: (await d.soloList()).map(slimRow).filter(Boolean) };
       case 'solo.history': {
         const key = soloKeyArg(a.key);

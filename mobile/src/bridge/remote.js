@@ -206,6 +206,11 @@ export class RemoteAi extends Emitter {
     return this.request('limits');
   }
 
+  /** 작업 공간 규칙(Mac 설정 › 작업 공간, 보기만). 옛 Mac 은 요청을 몰라 bad_op 로 실패해요. */
+  rules() {
+    return this.request('rules');
+  }
+
   /**
    * 요청을 보내고 Mac의 결과를 기다립니다. 결과가 실패면 code 가 붙은 Error 로 던집니다.
    * @returns {Promise<any>} Mac이 돌려준 value

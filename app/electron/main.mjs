@@ -1379,6 +1379,8 @@ const remoteAi = new RemoteAi({
   deps: {
     info: remoteInfo,
     limits: remoteLimitsNow,
+    // 설정 › 작업 공간 규칙(보기만, 폰 설정의 '작업 공간'): 화면(Settings.jsx AiRules)과 같은 기본값
+    rules: () => { const p = prefsNow(); return { reviewBeforeShare: !!p.reviewBeforeShare, aiAutoAnswer: !!p.aiAutoAnswer, flowAutoJoin: p.flowAutoJoin !== false, askAi: p.askAi !== false, remoteAi: p.remoteAi !== false, remoteApprovals: p.remoteApprovals !== false, investigateWithMySettings: !!p.investigateWithMySettings, limits: p.limits || { perAskerPerHour: 10, totalPerHour: 30, concurrent: 2 }, usageWarnAt: usageWarnAt(p.usageWarnAt) }; },
     // 읽어 둔 목록을 줍니다. 다만 Mac 앱을 켠 뒤 에이전트 화면을 한 번도 열지 않아 Claude·Codex 목록을 아직 읽지 않았으면 이번에 읽습니다
     // (폰 확인: Mac 의 대화 78개 가운데 ohabout이 직접 아는 1개만 보였음).
     soloList: async () => { needUser(); const src = orchestrator.solo.source; return (await orchestrator.solo.list({ cached: !src || !!(src.full.claude || src.full.codex) })).rows; },
