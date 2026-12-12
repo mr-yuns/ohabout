@@ -6,6 +6,7 @@ import { Empty, Icon, IconButton, NavRow, Section, Skeleton, haptic, usePull } f
 import { ApprovalContext } from './Approvals.jsx';
 import { KindIcon, NoticeSections, TurnEntry, noticePlace } from './Notices.jsx';
 import { loadUnreadThreads, threadPreview, threadsEvent, throttle } from '@app/lib/unreadThreads.js';
+import { readAllAlerts, readAllNotice, readableCount } from '@app/lib/readAlerts.js';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
@@ -52,9 +53,28 @@ export default function Activity({ c, active = true, onBack = null }) {
   const agents = c.alertAgents || [];
   const openTask = (r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd });
   const hasWork = approvals.list.length || decisions.length || questions.length || c.asks.length || threads?.length || agents.length;
+  // 모두 읽음(소유자 결정 PR-04, Mac 알림 판과 같은 lib/readAlerts.js): 새 답글 스레드(방 서버 읽음)와 에이전트 새 답변(Mac 의 읽음 기록)만.
+  // 승인·판정·질문은 읽음이 아니라 답해야 빠지는 일이라 그대로 둬요.
+  const [readingAll, setReadingAll] = useState(false);
+  const readable = readableCount({ threads: { items: threads || [] }, agents: agents.map((r) => ({ ...r, unreadReply: r.unreadReply || (r.unread ? 1 : 0) })) });
+  const readAll = async () => {
+    if (readingAll) return;
+    setReadingAll(true);
+    try {
+      const result = await readAllAlerts({
+        threads: { items: threads || [] }, agents: agents.map((r) => ({ ...r, unreadReply: r.unreadReply || (r.unread ? 1 : 0) })),
+        readThread: (th) => c.room.api('POST', `/api/rooms/${th.roomId}/threads/${th.threadId}/read`, { lastId: th.lastId }),
+        readAgent: (r) => c.room.remote?.solo?.read(r.key).then((v) => v?.read !== false, () => false) ?? false,
+      });
+      const notice = readAllNotice(result);
+      if (notice) c.toast(notice.text, notice.tone === 'error' ? 'bad' : notice.tone);
+      c.refreshAll?.();
+    } finally { setReadingAll(false); }
+  };
   return (
     <div className="screen tab-screen">
-      <BigHead title={t('nav.lists.alerts')} lead={onBack ? <IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} /> : null} />
+      <BigHead title={t('nav.lists.alerts')} lead={onBack ? <IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} /> : null}
+        right={<IconButton icon="CheckAll" label={t('nav.sort.readAll')} disabled={!readable || readingAll} onClick={readAll} />} />
       <div className="scroll grouped activity-feed" {...bind}>
         {indicator}
         <BigTitle title={t('nav.lists.alerts')} />

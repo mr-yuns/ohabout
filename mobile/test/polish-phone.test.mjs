@@ -191,3 +191,10 @@ test('PR-03 최근 검색: 5개까지, 새것이 앞, 같은 말은 한 번, 하
   assert.match(src, /\{!query && recent\.length \? \(/);
   assert.match(src, /<MessageHits hits=\{hits\} query=\{query\} c=\{c\} onOpen=\{remember\} \/>/);
 });
+
+test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 답변만 읽음으로(Mac 과 같은 readAlerts)', () => {
+  const src = read('src/ui/Activity.jsx');
+  assert.match(src, /right=\{<IconButton icon="CheckAll" label=\{t\('nav\.sort\.readAll'\)\} disabled=\{!readable \|\| readingAll\} onClick=\{readAll\} \/>\}/);
+  assert.match(src, /readThread: \(th\) => c\.room\.api\('POST', `\/api\/rooms\/\$\{th\.roomId\}\/threads\/\$\{th\.threadId\}\/read`, \{ lastId: th\.lastId \}\)/);
+  assert.match(src, /readAgent: \(r\) => c\.room\.remote\?\.solo\?\.read\(r\.key\)/);
+});
