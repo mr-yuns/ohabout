@@ -30,6 +30,12 @@ const clampRatio = (r) => (Number.isFinite(r) ? Math.min(RATIO_MAX, Math.max(RAT
 
 export const initialWork = () => ({ list: 'home', show: 'chat', first: 'chat', dir: 'columns', ratio: 0.5 });
 
+/**
+ * 둘째 칸 목록(구역)에 맞는 포커스(mainView): 에이전트 → 'work', 채널·다이렉트 메시지·알림 → 'chat', 홈·서비스 봇(책상을 가림) → null.
+ * 보이는 책상이 비어 있을 때 구역과 다른 종류의 빈 화면이 뜨지 않게 써요(App, MX-001).
+ */
+export const deskForList = (list) => (list === 'agent' ? 'work' : list === 'channel' || list === 'dm' || list === 'alerts' ? 'chat' : null);
+
 /** 포커스(mainView)를 책상 종류로: 'work' → 'agent', 그 밖 → 'chat' */
 export const focusKind = (focus) => (focus === 'work' ? 'agent' : 'chat');
 

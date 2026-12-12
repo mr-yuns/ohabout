@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LISTS, DESK_MIN, DESK_MIN_H, WORK_PAIR_MIN, WORK_PAIR_MIN_H, canPair, coversDesks, paneSideRule, sidePeekKept, startStillCurrent, workRatio, dragOwner, focusKind, hiddenDesk, hiddenSummary, initialWork, workDropZone, workReduce, workView } from '../src/lib/workspace.js';
+import { LISTS, DESK_MIN, DESK_MIN_H, WORK_PAIR_MIN, WORK_PAIR_MIN_H, canPair, coversDesks, deskForList, paneSideRule, sidePeekKept, startStillCurrent, workRatio, dragOwner, focusKind, hiddenDesk, hiddenSummary, initialWork, workDropZone, workReduce, workView } from '../src/lib/workspace.js';
 import { isWorkspaceStorageKey, readWorkspace, savedWorkspace, workspaceStorageKey, writeWorkspace } from '../src/lib/workspaceStorage.js';
 import { reduceWorkspace } from '../src/lib/useWorkspace.js';
 import { sessionKeys } from '../src/lib/draftKey.js';
@@ -680,4 +680,13 @@ test('비어 있던 책상에 첫 탭이 생기면 보이던 다른 책상(탭 �
   assert.match(app, /if \(wasEmpty && counts\[kind\] && work\.show === other && canBeside\) actWork\(\{ type: 'place', kind, side: placeSide \}\);/);
   assert.match(app, /if \(wasEmpty && !counts\[kind\] && work\.show === other && canBeside\) pairSoon\.current = \{ kind, until: Date\.now\(\) \+ 2000 \};/);
   assert.match(app, /else if \(counts\[kind\] && work\.show === kind && canBeside\) \{ pairSoon\.current = null; actWork\(\{ type: 'place', kind, side: placeSide \}\); \}/);
+});
+
+test('deskForList: 구역마다 빈 책상 종류(MX-001 채널 구역에 에이전트 빈 화면이 뜨지 않게)', () => {
+  assert.equal(deskForList('channel'), 'chat');
+  assert.equal(deskForList('dm'), 'chat');
+  assert.equal(deskForList('alerts'), 'chat');
+  assert.equal(deskForList('agent'), 'work');
+  assert.equal(deskForList('home'), null);
+  assert.equal(deskForList('svcbot'), null);
 });

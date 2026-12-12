@@ -45,7 +45,7 @@ import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.
 import { svcDeskStorageKey } from './lib/svcDesk.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
-import { canPair, coversDesks, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
+import { canPair, coversDesks, deskForList, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
 import WorkDivider from './components/WorkDivider.jsx';
 import WorkDrop from './components/WorkDrop.jsx';
 import { chatActiveRoom, chatGeometry, chatLeaves, chatRooms, chatTabCount } from './lib/chatDesk.js';
@@ -705,6 +705,16 @@ export default function App() {
       if (view.show !== kind) setMainView(view.show === 'chat' ? 'chat' : 'work');
     }
   });
+  // 구역과 빈 책상 맞추기(MX-001): 막대에서 구역을 바꿨는데 보이는 책상이 다른 종류이고 탭이 하나도 없으면
+  // 그 구역의 책상으로 바꿔 보여요(채널 구역에서 에이전트 빈 화면, 에이전트 구역에서 '채널 만들기' 빈 화면이 뜨지 않게).
+  // 탭이 있는 책상은 구역을 넘어 그대로 이어져요(작업 공간 하나).
+  useEffect(() => {
+    if (config.windowRoomId || view.show === 'both') return;
+    const want = deskForList(list);
+    if (!want || want === mainView) return;
+    const shownTabs = mainView === 'work' ? desk.tabs.length : chatTabCount(chatDesk);
+    if (!shownTabs) setMainView(want);
+  }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
   workBothRef.current = view.show === 'both';
   // 옆 칸을 칸 기준으로 놓을지(두 책상이 함께 보이거나 채팅 책상이 칸으로 나뉨, lib/workspace.js paneSideRule)
   const paneRule = paneSideRule({ both: view.show === 'both', chatPanes: view.chat ? chatLeaves(chatDesk).length : 1, popout: !!config.windowRoomId });
@@ -3206,7 +3216,9 @@ export default function App() {
   const chatMins = { minWidths: chatMinWidths, baseWidths: chatMinWidths.map(() => chatPaneMin()), prefer: chatLeafIds.indexOf(chatDesk.focus) };
   function openQuoteSource(id, threadId) {
     if (threadId) return openRoom(roomId, id, threadId);
-    if (openThreadNow && layout.threadMode === 'overlay') setThread(null);
+    // 스레드가 방 본문을 가리고 있으면(겹쳐 띄움·좁은 칸에서 덮음·칸을 차지함) 스레드를 닫고 원본으로 가요(MX-046). 나란히 보이면 강조만.
+    const covers = layout.threadMode !== 'dock' || !!document.querySelector('.chat-pane[data-narrow] .pane-thread');
+    if (openThreadNow && covers) setThread(null);
     setFocus({ messageId: id, nonce: Date.now() });
   }
   const searchThread = openThreadNow && snap.me ? () => setOverlay({ type: 'search', threadScope: {roomId, rootId: openThreadNow.rootId} }) : undefined;
@@ -3922,14 +3934,16 @@ export default function App() {
         <main className="empty-main">
           <div className="empty-main-top drag" />
           {chatStrips}
-          <EmptyState icon={<Icon.Chat size={22} />} title={tNow('nav.app.nothingOpen')} action={(
+          {list === 'alerts' ? (
+            <EmptyState icon={<Icon.Bell size={22} />} title={tNow('nav.app.alertsNothingOpen')}>{tNow('nav.app.alertsPick')}</EmptyState>
+          ) : <EmptyState icon={<Icon.Chat size={22} />} title={tNow('nav.app.nothingOpen')} action={(
             <div className="empty-actions">
               <button type="button" className="btn primary" onClick={() => setOverlay({ type: 'new' })}><Icon.Plus size={14} />{tNow('room.dlg.newTitle')}</button>
               <button type="button" className="btn" onClick={() => setOverlay({ type: 'dm' })}><Icon.Chat size={14} />{tNow('room.dlg.dmTitle')}</button>
             </div>
           )}>
             {tNow('nav.app.pickFromList')}
-          </EmptyState>
+          </EmptyState>}
         </main>
       ) : !homeShown && (() => {
         const waitHere = roomWait?.roomId === currentId;

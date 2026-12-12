@@ -338,6 +338,8 @@ export default {
     terminal: '터미널',
     nothingOpen: '열어 둔 것이 없어요',
     pickFromList: '왼쪽 목록에서 채널이나 다이렉트 메시지를 선택해 보세요.',
+    alertsNothingOpen: '알림을 고르면 여기에 열려요',
+    alertsPick: '왼쪽 알림 목록에서 하나를 골라 보세요.',
     loadWhenConnected: '연결되면 불러와요.',
     shareAnswer: '에이전트 답변 공유',
     loadingTargets: '보낼 곳을 불러오는 중',
