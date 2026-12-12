@@ -42,7 +42,7 @@ test('PX-005 설정 › 연결은 설정 공통 묶음(Section) 안 줄', () => 
   const src = read('src/ui/ServiceBots.jsx');
   const page = src.slice(src.indexOf('export function AgentConnections'), src.indexOf('/** 내 연결의 GitLab'));
   assert.doesNotMatch(page, /className="svc-sec"/);
-  assert.equal((page.match(/<Section className="svc-conn-sec"/g) || []).length, 3);
+  assert.equal((page.match(/<Section className="svc-conn-sec"/g) || []).length, 4); // 아무 연결도 없을 때의 한 덩어리 묶음(MX-P10) 포함
   assert.match(read('src/ui/serviceBots.css'), /\.section-body > \.svc-conn-row-m \{[^}]*border-radius: 0; background: transparent;/);
 });
 
