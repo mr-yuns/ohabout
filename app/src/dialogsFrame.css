@@ -33,3 +33,10 @@ body:has(.composer-wrap):not(:has(.page.settings)) .toast { bottom: 124px; }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ink) 24%, transparent); }
 ::-webkit-scrollbar-track { background: transparent; }
 
+/* ---------- 빈 화면 ---------- */
+/* 빈 화면 두 가지(MX-037): ① 칸 전체 = .empty 와 같은 모양(제목 14/600 · 한 줄 13 --sub · 가운데) ② 목록 안 한 줄 = 12 --muted, 테두리 없음.
+   점선 상자는 '여기에 끌어 놓기' 자리에만 써요. 따로 만든 이름은 아래 두 묶음 중 하나의 모양을 따라요. */
+.alert-empty, .solo-agent-empty, .preview-empty, .palette-empty.none { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 32px 20px; color: var(--sub); font-size: var(--fs-ui); line-height: var(--lh-body); }
+:is(.alert-empty, .solo-agent-empty, .preview-empty) > b { color: var(--ink); font-size: var(--fs-body); font-weight: 600; }
+:is(.alert-empty, .solo-agent-empty) > :is(small, span) { font-size: var(--fs-ui); color: var(--sub); }
+.side-empty, .section-empty, .menu-empty, .user-empty, .set-nav-empty, .memo-empty, .hsvc-empty { font-size: var(--fs-meta); color: var(--muted); }

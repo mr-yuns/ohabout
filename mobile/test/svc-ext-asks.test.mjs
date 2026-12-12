@@ -86,7 +86,7 @@ test('화면: 외부 요청 카드·시트(목업 36), 고리 한도, 기다림�
     assert.match(card, /@octocat 님이 ‘CI 지킴이’를 불렀어요/);
     assert.equal(card.split('GitHub owner/api#42').length - 1, 1);
     assert.match(card, /GitHub owner\/api#42 · 23분 전/);
-    assert.match(card, />무시<[\s\S]*>이번만 실행</);
+    assert.match(card, />무시<[\s\S]*>이번만 승인</);
     const sheet = renderToStaticMarkup(React.createElement(ExtAskSheet, { a, onAct: noop, onClose: noop }));
     assert.match(sheet, /외부 요청/);
     assert.match(sheet, /남의 글 · 지시가 아닌 자료로 넣어요/);
@@ -94,10 +94,10 @@ test('화면: 외부 요청 카드·시트(목업 36), 고리 한도, 기다림�
     assert.match(sheet, /GitHub에 단 안내/);
     assert.match(sheet, /안전 모드\(읽기 전용\)로 시작/);
     assert.match(sheet, /24시간 뒤 사라져요\. 7일 안에는 다시 보내기로/);
-    assert.match(sheet, />무시<[\s\S]*>늘 허용<[\s\S]*>이번만 실행</);
+    assert.match(sheet, />무시<[\s\S]*>항상 승인<[\s\S]*>이번만 승인</);
     const loop = renderToStaticMarkup(React.createElement(ExtAskSheet, { a: { ...a, reason: 'loop' }, onAct: noop, onClose: noop }));
     assert.match(loop, /고리 한도에서 멈춘 요청/);
-    assert.doesNotMatch(loop, /늘 허용/);
+    assert.doesNotMatch(loop, /항상 승인/);
     assert.match(loop, />이어서 실행</);
     assert.match(renderToStaticMarkup(React.createElement(ExtAskCard, { a: { ...a, state: 'expired' }, onOpen: noop, onAct: noop })), /7일 안에 다시 보낼 수 있어요[\s\S]*다시 보내기/);
   } finally { await server.close(); }

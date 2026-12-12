@@ -46,7 +46,7 @@
 .board-card { border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-card); overflow: hidden; }
 .board-card.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
 .board-list { max-height: calc(60px * 5.5); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.board-empty { padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: var(--r-panel); color: var(--sub); font-size: var(--fs-ui); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.board-empty { padding: 12px 16px; border: 0; border-radius: var(--r-panel); color: var(--sub); font-size: var(--fs-ui); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .board-empty .link-btn, .board-empty .link-btn:visited { border: 0; background: none; padding: 0; height: auto; color: var(--accent-ink); font-size: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: default; }
 
 /* 줄 하나: 얼굴 · (이름 · 시각) / (한 줄 글 · 배지) */
@@ -179,7 +179,7 @@
 .board-link { color: var(--accent-ink); font-weight: 600; padding: 0 8px; height: 28px; border-radius: var(--r-chrome); }
 .board-link:hover { background: var(--hover); color: var(--accent-ink); }
 .board-sec > .board-card { border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; background: transparent; box-shadow: none; }
-.board-sec > .board-empty { margin: 4px 14px 14px; border-color: var(--line); }
+.board-sec > .board-empty { margin: 4px 16px 16px; padding: 4px 0; }
 .board-sec > .board-connect { margin: 0; }
 .board-row:hover { background: var(--hover); }
 .board-face .room-tile, .board-face.agent { border-radius: var(--r-ctl); }

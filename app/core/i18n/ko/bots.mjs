@@ -789,7 +789,7 @@ export default {
     openChat: '대화 열기',
     askAside: '답할 때까지 남아요',
     deny: '거절',
-    allow: '허용',
+    allow: '승인',
     expiredTitle: '주인 Mac이 꺼져 있어 실행하지 못했어요',
     failedTitle: '실행하지 못한 요청이에요',
     resendWindow: '7일 동안 다시 보낼 수 있어요',

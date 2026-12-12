@@ -213,3 +213,9 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-external-request .svc-ask-btns .btn { width: auto; min-width: 44px; min-height: 44px; height: auto; padding: 6px 14px; }
 .svc-external-request .svc-ask-head { flex-wrap: wrap; }
 .svc-external-request .svc-ask-head > span:not(.svc-face):not(.svc-ask-icon), .svc-external-request .svc-ask-sub { white-space: normal; overflow-wrap: anywhere; }
+
+/* 서비스 봇 요청 카드의 단추(PX-010 [공용]): 화면 폭 큰 단추 대신 카드 오른쪽 아래 작은 단추(높이 36, 누르는 자리는 위아래로 넓혀 44).
+   한 화면에 요청 카드가 여러 장이어도 파란 큰 단추가 줄지어 보이지 않게 해요(Mac 홈 서비스 봇 줄과 같은 크기 단계). */
+:is(.svc-card-btns, .svc-ask-btns) { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+:is(.svc-card-btns, .svc-ask-btns) .btn { position: relative; min-height: 36px; height: 36px; padding: 0 16px; font-size: var(--fs-base); }
+:is(.svc-card-btns, .svc-ask-btns) .btn::before { content: ''; position: absolute; inset: -4px 0; }

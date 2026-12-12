@@ -790,7 +790,7 @@ export default {
     openChat: 'Open chat',
     askAside: 'Stays until you answer',
     deny: 'Decline',
-    allow: 'Allow',
+    allow: 'Approve',
     expiredTitle: "The owner's Mac was off, so it couldn't run",
     failedTitle: "This request couldn't run",
     resendWindow: 'You can send it again for 7 days',

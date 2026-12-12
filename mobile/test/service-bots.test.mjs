@@ -233,7 +233,7 @@ test('승인 시트: 서비스 봇 PC 작업은 "○○가 이 Mac에서 일하�
     assert.ok(html.includes('서비스 봇 PC 작업') && !html.includes('Computer work'));
     assert.ok(html.includes('봇이 하려는 일') && html.includes('<b>한 일:</b>'));
     assert.ok(!html.includes('**'), '마크다운 기호가 그대로 보이지 않아요');
-    assert.ok(html.includes('계속 허용은 Mac에서만 할 수 있어요. 기한 없이 기다려요.'));
+    assert.ok(html.includes('항상 승인은 Mac에서만 할 수 있어요. 기한 없이 기다려요.'));
     const cmd = renderToStaticMarkup(React.createElement(ApprovalSheet, { a: bash, rooms: [], onClose: noop, onRespond: noop }));
     assert.ok(cmd.includes('CI 지킴이가 명령을 실행하려고 해요') && cmd.includes('실행할 명령'));
   });

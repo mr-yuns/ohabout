@@ -105,7 +105,7 @@ export default {
     more: '더 보기: {title}',
     ignore: '무시',
     runLoop: '이어서 실행',
-    runOnce: '이번만 실행',
+    runOnce: '이번만 승인',
     skip: '넘기기',
     assign: '시키기',
     confirm: '확인하기',
@@ -114,6 +114,6 @@ export default {
     needMe: '내 확인 필요',
     extMenu: '외부 요청',
     allowHint: '외부 허용 목록에 더해요',
-    allowAlways: '늘 허용',
+    allowAlways: '항상 승인',
   },
 };

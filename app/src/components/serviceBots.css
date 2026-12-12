@@ -56,7 +56,7 @@
 .svc-dot.bad { background: var(--danger); }
 .svc-dot.ok { background: var(--ok); }
 .svc-dot.idle { background: var(--line-strong); }
-.svc-side-empty { margin: 14px 6px; padding: 14px; border: 1px dashed var(--line-strong); border-radius: var(--r-card); display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: var(--fs-meta); }
+.svc-side-empty { margin: 12px 8px; padding: 12px; border: 0; border-radius: var(--r-card); display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: var(--fs-meta); }
 .svc-side-empty b { color: var(--ink); font-size: var(--fs-ui); }
 .svc-side-empty svg { color: var(--muted); margin-bottom: 4px; }
 .svc-foot { flex: none; margin: 0 8px 8px; }
@@ -146,7 +146,7 @@
 .svc-setup-error { margin: 0; font-size: var(--fs-meta); }
 
 /* ---------- 홈 탭 ---------- */
-.svc-home-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; border: 1px dashed var(--line-strong); border-radius: var(--r-card); color: var(--sub); font-size: var(--fs-ui); }
+.svc-home-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 1px solid var(--line-soft); border-radius: var(--r-card); color: var(--sub); font-size: var(--fs-ui); }
 .svc-home-empty p { margin: 0; }
 .svc-home-empty > svg { color: var(--accent-ink); }
 .svc-ask, .svc-line { display: flex; align-items: center; gap: 10px; padding: 11px 12px; min-width: 0; }

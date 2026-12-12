@@ -253,7 +253,7 @@ export default {
     minutesIn: (p, h) => `${h.number(p.n)} min`,
     waitingOwnerOk: "Waiting for the owner's approval",
     noDeadline: 'No deadline',
-    allow: 'Allow',
+    allow: 'Approve',
     decline: 'Decline',
     onlyYou: 'Only you can see these buttons',
     macOffUntil: "The owner's Mac is off, so it's waiting · until {until}",

@@ -56,7 +56,7 @@ test('승인 카드·창: 질문형 제목, [거절]은 보통 단추, 주 단�
   const card = src('components/AiParts.jsx');
   const dlg = src('dialogs/ApprovalDialog.jsx');
   assert.match(dlg, /const title = approvalQuestion\(req\);/);
-  assert.match(dlg, /export const allowLabel = \(req, \{ remember = false, rule = false \} = \{\}\) => \(\(req\.rule && rule\) \|\| \(remember && !req\.outside && !req\.noRemember\) \? '승인' : '한 번 승인'\);/);
+  assert.match(dlg, /export const allowLabel = \(req, \{ remember = false, rule = false \} = \{\}\) => \(\(req\.rule && rule\) \|\| \(remember && !req\.outside && !req\.noRemember\) \? '승인' : '이번만 승인'\);/);
   assert.match(card, /<button type="button" className="btn sm" disabled=\{busy\} onClick=\{\(\) => answer\('deny'\)\}>거절<\/button>\n\s*<button type="button" className="btn sm primary".*\{allowLabel\(req, \{ remember, rule \}\)\}<\/button>/);
   assert.doesNotMatch(card + dlg, /내 AI가 (명령을 실행|파일을 수정|도구를 쓰)려고 해요/);
   assert.doesNotMatch(card, /btn sm danger" disabled=\{busy\} onClick=\{\(\) => answer\('deny'\)\}/);
