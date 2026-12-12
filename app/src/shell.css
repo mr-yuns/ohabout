@@ -77,7 +77,7 @@
 .side-title { font-size: var(--fs-body); font-weight: 600; letter-spacing: -.01em; }
 .side-title .side-space-name { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .side-find {
-  flex: none; display: flex; align-items: center; gap: 8px; height: 30px; margin: 0 8px 8px; padding: 0 7px 0 9px;
+  flex: none; display: flex; align-items: center; gap: 8px; height: var(--h-md); margin: 0 8px 8px; padding: 0 8px 0 10px; /* 목록 위 검색칸: 높이 32 · 둥글기 10 · 테두리 1(아래 [새 작업]과 같은 문법) */
   border-radius: var(--r-ctl); border: 1px solid var(--side-line); background: color-mix(in srgb, var(--surface) 72%, transparent);
   color: var(--sub); font-size: var(--fs-meta); box-shadow: var(--shadow-soft); -webkit-app-region: no-drag;
   transition: background var(--dur-fast) var(--ease-soft), border-color var(--dur-fast), transform var(--dur-press, 90ms) var(--ease-soft);

@@ -754,7 +754,7 @@ export function ChangedFiles({ parts, changed, sid }) {
   const c = changedFiles(parts, changed);
   const match = useFoundAny(c.files.map((f) => ({ kind: 'diff', file: f.file, diff: f.diff })));
   if (!c.files.length) return null;
-  const extra = review ? <button type="button" className="link-btn part-open part-review" title={t('review.open')} onClick={() => review(c.files)}>{t('review.review')}</button> : null;
+  const extra = review ? <button type="button" className="btn sm part-open part-review" title={t('review.open')} onClick={() => review(c.files)}>{t('review.review')}</button> : null;
   return (
     <Fold k={`${sid}:changed`} match={match} className="part-files" caretFirst extra={extra} head={<>
       <Icon.Edit size={14} className="part-dim" />

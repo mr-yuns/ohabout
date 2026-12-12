@@ -102,7 +102,7 @@ export function ReportsList({ api, initial = null }) {
               <div className="h"><b>{t(item.kind === 'message' ? 'report.history.messageReport' : 'report.history.userReport')} #{item.id}</b><span className={`rep-pill ${item.status}`}>{REPORT_STATES[item.status]}</span></div>
               <p>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{reportWhen(item.createdAt, t)}</time></p>
               {item.expiresAt ? <p className="s">{(() => { const [a, b] = t('mobile.reports.expiresLine', { date: '\u0001' }).split('\u0001'); return <>{a}<time dateTime={item.expiresAt}>{dayText(item.expiresAt, t)}</time>{b}</>; })()}</p> : null}
-              <button type="button" className="rep-open" onClick={() => { haptic('tap'); setDetail(item); }}>{t('report.history.check', { id: item.id })}</button>
+              <button type="button" className="rep-open" aria-label={t('report.history.check', { id: item.id })} onClick={() => { haptic('tap'); setDetail(item); }}>{t('report.history.checkShort')}</button>
             </article>
           ))}
           {!shown.length ? <p className="rep-note">{t('mobile.reports.noneInStatus')}</p> : null}

@@ -1707,7 +1707,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
           <div className="set-row" data-setting="org-home">
             <SetTitle title={t('settings.org.home')} desc={t('settings.org.homeDesc')} />
             <span className="set-value">{home ? home.name : <span className="hint">{t('settings.org.homeNone')}</span>}</span>
-            {canAppoint && <button type="button" className="btn text sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
+            {canAppoint && <button type="button" className="btn sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
           </div>
         )}
         {/* 회사 전용 가입: 켜면 관리자가 아닌 회사 계정은 전체 워크스페이스에 들어가지 않아요. 기본 워크스페이스가 있어야 켤 수 있어요. */}

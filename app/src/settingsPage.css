@@ -127,8 +127,11 @@
 .set-tthumb i[data-m="dark"] { --sw-bg: var(--swatch-dark-bg); --sw-side: var(--swatch-dark-side); --sw-line: var(--swatch-dark-line); }
 
 /* 신고 관리·내 신고·차단한 사용자: 카드 하나에 아이콘 타일 + 제목·상태 칩 + 단추 */
-.set-body .reports-list { gap: 12px; }
-.set-body .report-card { padding: 0; gap: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--shadow-soft); }
+/* 설정 목록 한 모양(MX-024): 카드 하나 + 줄 사이 옅은 선(신고 관리·차단한 사용자·내 신고) */
+.set-body .reports-list { gap: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); overflow: hidden; }
+.set-body .reports-list:not(:has(.report-card)) { border: 0; background: none; box-shadow: none; }
+.set-body .report-card { padding: 0; gap: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.set-body .report-card + .report-card { border-top: 1px solid var(--line-soft); }
 .set-body .rep-head { padding: 12px 14px; gap: 12px; }
 .set-body .rep-lt strong { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .set-body .rep-lt small { font-size: var(--fs-meta); }

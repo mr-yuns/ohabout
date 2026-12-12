@@ -48,6 +48,7 @@ export default {
     userReport: 'User report',
     closeDetail: 'Close details',
     check: 'Review report {id}',
+    checkShort: 'Review',
     expires: 'will be cleared after this date',
     loading: 'Loading',
     more: 'Show older reports',

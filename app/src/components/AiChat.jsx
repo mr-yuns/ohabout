@@ -413,7 +413,7 @@ export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = fa
       {menu && (
         <Menu anchor={menu} up align="right" width={260} onClose={() => setMenu(null)} label={t('ai.chat.usage')}>
           <div className="menu-label">{t('session.info.section.context')}</div>
-          <p className="ctx-menu-line">{ctx.tip}</p>
+          <p className="ctx-menu-line">{ctx.value || ctx.tip}</p>
           {(limits.length > 0 || empty) && <div className="menu-label">{t('ai.chat.limits')}</div>}
           {empty && <p className="ctx-menu-line hint">{t(empty)}</p>}
           {limits.map((l, i) => (

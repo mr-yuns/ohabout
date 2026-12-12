@@ -634,6 +634,7 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 
 .edit-box { margin: 4px 0; border: 1px solid var(--accent-line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: var(--ring); padding: 8px 10px; }
 .edit-box textarea { width: 100%; border: 0; background: none; resize: none; font-size: var(--fs-reading); line-height: var(--lh-body); user-select: text; display: block; }
+.edit-box textarea:focus { border-color: transparent; box-shadow: none; } /* 테두리는 바깥 상자 한 겹(공용 textarea:focus 고리가 안쪽에 한 겹 더 그려지지 않게) */
 .edit-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 .edit-actions .hint { flex: 1; }
 
@@ -3183,7 +3184,12 @@ li.md-task-item { list-style: none; }
 .ai-panel .part-files > .part-head .part-label { font-weight: 500; color: var(--ink); }
 .ai-panel .part-files > .part-head .part-count { margin-left: 0; }
 .ai-panel .part-files > .part-body { padding: 0; gap: 0; }
-.ai-panel .part-files .part-list .part-head { padding: 5px 8px 5px 12px; border-top: 1px solid var(--line-soft); }
+/* 파일 줄: 카드 안쪽 폭 전체(좌우 6px 같게)·둥글기 10, 줄 시작선은 머리의 연필 아이콘과 같은 자리(머리 여백 12 + 꺾쇠 12 + 간격 8 = 32, 목록 여백 6 을 뺀 26).
+   가리킬 때 회색 바탕이 글자 폭에서 끊기고 오른쪽 모서리만 둥글던 것을 고침(소유자 지적 2026-12-12) */
+.ai-panel .part-files .part-list { padding: 0 6px 6px; gap: 2px; }
+.ai-panel .part-files .part-list .part-head { width: 100%; margin: 0; padding: 5px 8px 5px 26px; border-top: 0; border-radius: var(--r-ctl); }
+.ai-panel .part-files > .part-head-row { padding-right: 8px; gap: 8px; }
+.ai-panel .part-files > .part-head-row > .part-review { flex: none; }
 .ai-undo-row { align-items: center; gap: 6px; font-size: var(--fs-ui); min-height: 28px; }
 .ai-undo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; row-gap: 2px; }
 .ai-undo > svg { color: var(--sub); margin-top: 0; }
