@@ -929,6 +929,8 @@ export default {
       placedAt: (p) => `Placed ${p.date}`,
       switchLabel: 'Bot to switch to',
       pickMine: 'Select my service bot',
+      pickFirst: 'Select a bot to place first.',
+      noTriggers: 'Triggers: none',
       pickAria: 'Bot to place',
       placeNote: (p) => `Placing it leaves a notice line in this ${p.dm ? 'direct message' : 'channel'}${p.dm ? ' (in direct messages, it is placed without consent)' : ''}.`,
       none: 'No service bots yet.',

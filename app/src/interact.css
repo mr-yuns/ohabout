@@ -143,3 +143,4 @@ input[type="checkbox"]:disabled { opacity: .5; }
 /* 칩 띠의 칩: 올리면 오른쪽 위에 + 가 튀어나와요(눌러 그 에이전트로 새 작업) */
 .solo-chip .solo-cp { position: absolute; right: -3px; top: -4px; width: 15px; height: 15px; display: grid; place-items: center; border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); opacity: 0; transform: scale(.4); transition: opacity var(--dur-fast), transform var(--dur-pop) var(--spring-pop); box-shadow: 0 0 0 2px var(--side-bg); }
 .solo-chip:hover .solo-cp, .solo-chip:focus-visible .solo-cp { opacity: 1; transform: scale(1); }
+.solo-chip .solo-cp::before { content: ''; position: absolute; inset: -5px; } /* 보이는 원은 15px, 누르는 자리는 25px(MX-020) */

@@ -1704,7 +1704,7 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 
 /* 사이드바: 방 줄의 ⋯, 즐겨찾기, 알림 끈 방, 1:1 대화 */
 .room-row-wrap { position: relative; }
-.room-more { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-chip); color: var(--sub); opacity: 0; transition: opacity var(--dur-fast); }
+.room-more { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: var(--h-xs); height: var(--h-xs); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-chip); color: var(--sub); opacity: 0; transition: opacity var(--dur-fast); }
 .room-more:hover { background: var(--active); color: var(--ink); }
 .room-row-wrap:hover .room-more, .room-more:focus-visible, .room-row-wrap.menu-open .room-more { opacity: 1; }
 /* 배지는 ⋯ 가 보일 때만 숨깁니다(마우스·메뉴 열림·⋯ 에 키보드 포커스). 줄에 포커스만 있으면 그대로 두고, 숨길 때도 opacity 로 접근성 트리에 남깁니다. */

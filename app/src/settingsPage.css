@@ -274,3 +274,8 @@
 .page.settings .set-nav > :not(.slide-thumb) { flex: none; } /* 메뉴가 창보다 길면 칸이 눌려 작아지지 않고 메뉴 판만 스크롤 */
 /* 경고는 주황 표시(MX-036: 빨간 숫자는 '나를 부름·내 답 대기'에만) */
 .set-tab .set-warn { margin-left: auto; display: inline-flex; color: var(--warn); }
+.set-body .default-folder.compact .df-path { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.set-body .default-folder.compact .df-path b { flex: none; font-weight: 600; font-size: var(--fs-ui); color: var(--ink); }
+.set-body .default-folder.compact .df-path .mono { min-width: 0; font-size: var(--fs-meta); color: var(--muted); }
+.set-body .set-test-btn { align-self: flex-start; margin-top: 8px; }
+.set-body .set-row > .set-title-wrap:has(> .set-test-btn) { display: flex; flex-direction: column; flex: 1; min-width: 0; }

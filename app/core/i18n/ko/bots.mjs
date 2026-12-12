@@ -928,6 +928,8 @@ export default {
       placedAt: (p) => `${p.date}에 둠`,
       switchLabel: '바꿀 봇',
       pickMine: '내 서비스 봇 선택',
+      pickFirst: '둘 봇을 먼저 선택해 주세요.',
+      noTriggers: '트리거: 없음',
       pickAria: '둘 봇',
       placeNote: (p) => `두면 ${p.where}에 안내 줄이 남아요${p.dm ? '(다이렉트 메시지는 동의 없이 둬요)' : ''}.`,
       none: '아직 서비스 봇이 없어요.',

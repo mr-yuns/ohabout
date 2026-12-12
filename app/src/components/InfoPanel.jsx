@@ -296,7 +296,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
 
         {feature && (
           <details className="channel-work-details" open={detailsOpen} onToggle={(e) => setDetailsOpen(e.currentTarget.open)}>
-            <summary>{t('room.info.stageDetails')}{checks > 0 && <span className="fold-count">{checks}</span>}</summary>
+            <summary><span className="fold-chev" aria-hidden="true"><Icon.Chevron open={detailsOpen} size={14} /></span>{t('room.info.stageDetails')}{checks > 0 && <span className="fold-count">{checks}</span>}</summary>
             {detailsOpen && <>
             {/* 이 채널의 방향(단계마다 만들 것·정할 사람·끝 기준과 동의): 단계 줄을 열지 않아도 맨 위에 보여요 */}
             <section id="info-direction" data-sim-pin>

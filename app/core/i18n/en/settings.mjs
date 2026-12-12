@@ -565,7 +565,7 @@ export default {
     thisServer: 'This server',
     admin: 'Admin',
     publicUrl: 'Server public address',
-    empty: '(empty)',
+    empty: 'Empty',
     publicUrlSub: 'GitHub, Slack, GitLab and Jira send events to this address',
     unreachable: 'Outside connections (GitHub, Slack, GitLab, Jira) are unavailable. The server public address is empty. Ask whoever runs the server to set an https address.',
     recheck: 'Check again',

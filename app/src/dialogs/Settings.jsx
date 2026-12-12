@@ -1140,8 +1140,9 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onOpenRoomInfo, onToast }) 
       <h3>{t('settings.notify.receive')}</h3>
       <div className="set-rows">
         <div className="set-row">
-          <SetTitle title={t('settings.nav.notify')} desc={t('settings.notify.desc')} />
-          <span className="set-ctl"><button type="button" className="btn sm text" disabled={testing} onClick={sendTest}>{t('settings.notify.test')}</button><Toggle checked={prefs.notifications !== false} onChange={(v) => onPrefs({ notifications: v })} label={t('settings.nav.notify')} /></span>
+          {/* [시험 알림]은 설명 아래 보조 단추로(MX-023: 토글 바로 왼쪽 회색 글자라 토글 설명처럼 보였음) */}
+          <div className="set-title-wrap"><SetTitle title={t('settings.nav.notify')} desc={t('settings.notify.desc')} /><button type="button" className="btn sm set-test-btn" disabled={testing} onClick={sendTest}>{t('settings.notify.test')}</button></div>
+          <span className="set-ctl"><Toggle checked={prefs.notifications !== false} onChange={(v) => onPrefs({ notifications: v })} label={t('settings.nav.notify')} /></span>
         </div>
         <div className="set-row">
           <SetTitle title={t('settings.notify.dnd')} desc={t('settings.notify.dndDesc')} />

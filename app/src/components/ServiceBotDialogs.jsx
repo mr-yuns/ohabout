@@ -165,7 +165,7 @@ export function ServiceBotsRoom({ room, user, svc, onClose, onOpenScreen, onToas
   });
   return (
     <Modal title={t('bots.dlg.room.title', { where: word, dm: !!room.dm })} desc={t('bots.dlg.room.desc', { room: room.title, n: data ? data.bots.length : 0 })} icon={<SvcGlyph size={18} />} onClose={onClose}
-      foot={<button type="button" className="btn primary" onClick={onClose}>{t('common.close')}</button>}>
+      foot={<button type="button" className="btn" onClick={onClose}>{t('common.close')}</button>}>{/* 정보 창이라 [닫기]는 보조(MX-017) */}
       <div className="svc-roomwin">
         {error && <p role="alert" className="hint warn">{error}</p>}
         {!data && !error && <LoadingText text={t('common.loading')} />}
@@ -181,10 +181,10 @@ export function ServiceBotsRoom({ room, user, svc, onClose, onOpenScreen, onToas
                 {menu && <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={220} label={t('bots.dlg.room.switchLabel')}>{myBots.map((b) => <MenuItem key={b.id} icon={<SvcAvatar bot={b} size={18} />} onClick={() => { setMenu(null); place(b.id); }}>{b.name}</MenuItem>)}</Menu>}
               </div>
             ) : (svc.bots || []).length ? (
-              <div className="svc-rw-card empty">
+              <div className="svc-rw-card empty line">
                 <Select size="sm" value={pick} onChange={setPick} placeholder={t('bots.dlg.room.pickMine')} aria-label={t('bots.dlg.room.pickAria')} options={(svc.bots || []).map((b) => ({ value: String(b.id), label: b.name }))} />
-                <button type="button" className="btn sm primary" disabled={!pick || !!busy} onClick={() => place(Number(pick))}>{t('bots.setup.action.place')}</button>
-                <small className="svc-mut">{t('bots.dlg.room.placeNote', { where: word, dm: !!room.dm })}</small>
+                <button type="button" className="btn sm primary" disabled={!pick || !!busy} title={!pick ? t('bots.dlg.room.pickFirst') : undefined} onClick={() => place(Number(pick))}>{t('bots.setup.action.place')}</button>
+                <small className="svc-mut">{!pick ? t('bots.dlg.room.pickFirst') : t('bots.dlg.room.placeNote', { where: word, dm: !!room.dm })}</small>
               </div>
             ) : (
               <div className="svc-rw-card empty"><small className="svc-mut">{t('bots.dlg.room.none')}</small><button type="button" className="btn sm" onClick={onOpenScreen}>{t('bots.dlg.room.create')}</button></div>
@@ -194,7 +194,7 @@ export function ServiceBotsRoom({ room, user, svc, onClose, onOpenScreen, onToas
             {others.map((b) => (
               <div key={b.id} className="svc-rw-row">
                 <SvcAvatar bot={b} size={32} />
-                <div className="svc-rw-t"><b>{b.name} <span className="svc-owner">{t('bots.dlg.room.owner', { name: b.ownerName })}</span></b><small>{t('bots.dlg.room.triggers', { summary: triggerSummary(b.triggers) })}{b.canAsk ? '' : ` · ${t('bots.dlg.room.cantCall')}`}</small></div>
+                <div className="svc-rw-t"><b>{b.name} <span className="svc-owner">{t('bots.dlg.room.owner', { name: b.ownerName })}</span></b><small>{b.triggers?.length ? t('bots.dlg.room.triggers', { summary: triggerSummary(b.triggers) }) : t('bots.dlg.room.noTriggers')}{b.canAsk ? '' : ` · ${t('bots.dlg.room.cantCall')}`}</small></div>
                 <button type="button" className="btn sm" disabled={!!busy} onClick={() => setRemoving(b)}>{t('bots.dlg.remove')}</button>
               </div>
             ))}

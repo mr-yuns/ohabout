@@ -120,14 +120,15 @@ export default function SettingsConnections({ conn, onToast }) {
       <h3 className="conn-h">{t('settings.connections.thisServer')}<span className="conn-admin"><Icon.Shield size={11} />{t('settings.connections.admin')}</span></h3>
       <p className="set-desc">{t('settings.adminOnlyNote')}</p>
       <div className="conn-card">
-        <div className={`conn-row${reach.tone === 'bad' ? ' bad' : ''}`}>
+        {/* 쓸 수 없는 까닭은 카드 위 띠 한 곳에만(MX-022: 같은 말이 줄 아래와 오른쪽에 두 번, 좁은 칸에서 '(비어 있음)'이 꺾였음) */}
+        {reach.tone === 'bad' && <div className="conn-band bad" role="status"><Icon.Info size={14} /><span><b>{reach.text}</b> {t('settings.connections.unreachable')}</span></div>}
+        <div className="conn-row">
           <span className="conn-icon gray" aria-hidden="true"><Icon.Link size={16} /></span>
           <div className="conn-text">
             <b>{t('settings.connections.publicUrl')}</b>
-            <small><code>{srv.publicUrl || t('settings.connections.empty')}</code> · {t('settings.connections.publicUrlSub')}</small>
-            {reach.tone === 'bad' && <small className="conn-bad">{t('settings.connections.unreachable')}</small>}
+            <small>{srv.publicUrl ? <code>{srv.publicUrl}</code> : <span className="conn-none">{t('settings.connections.empty')}</span>} · {t('settings.connections.publicUrlSub')}</small>
           </div>
-          <span className={`conn-reach ${reach.tone}`}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : reach.tone === 'bad' ? <Icon.Info size={13} /> : null}{reach.text}</span>
+          {reach.tone !== 'bad' && <span className={`conn-reach ${reach.tone}`}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : null}{reach.text}</span>}
           {data.admin && <BusyButton className="btn sm" onClick={check}>{t('settings.connections.recheck')}</BusyButton>}
         </div>
         {data.admin && hasGithub && <GithubServerRow gh={gh} serverName={serverNameOf(srv.publicUrl)} usable={!!srv.usable} onToast={onToast}

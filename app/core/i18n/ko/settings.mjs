@@ -564,7 +564,7 @@ export default {
     thisServer: '이 서버',
     admin: '관리자',
     publicUrl: '서버 공개 주소',
-    empty: '(비어 있음)',
+    empty: '비어 있음',
     publicUrlSub: 'GitHub·Slack·GitLab·Jira가 이 주소로 보내요',
     unreachable: '외부 연결(GitHub·Slack·GitLab·Jira)을 사용할 수 없어요. 서버 공개 주소가 비어 있어요. 서버를 맡은 사람에게 https 주소를 정해 달라고 하세요.',
     recheck: '다시 확인',

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ErrorLine, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
+import { EmptyState, ErrorLine, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
 import { shortWhen } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
 import { messageText } from '../../core/l10n.mjs';
@@ -75,7 +75,7 @@ export default function BookmarksDialog({ onClose, onOpen, onToast }) {
       {error && <ErrorLine text={failureText(t, error)} onRetry={() => { setItems(null); load(); }} />}
       {items === null && <p className="hint"><LoadingText /></p>}
       {items?.some(item => item.offline) && <p className="hint">{t('chat.bookmarks.offline')}</p>}
-      {items && !items.length && !error && <p className="hint">{t('chat.bookmarks.none')}</p>}
+      {items && !items.length && !error && <EmptyState icon={<Icon.Bookmark size={22} />} title={t('chat.bookmarks.none')}>{t('chat.bookmarks.noneHint')}</EmptyState>}
       {items && items.length > 0 && (
         <ul className="bookmark-list" ref={listRef}>
           {items.map((item) => (
