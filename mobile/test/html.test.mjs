@@ -72,12 +72,20 @@ test('Markdown 은 받은 글의 태그를 글자로 그리고, http·https 가 
   }
 });
 
-test('링크 열기(window.room 폰판)는 http·https 만 앱 밖으로 엽니다', async () => {
+test('링크 열기(window.room 폰판)는 http·https 와 주소 하나인 mailto 만 앱 밖으로 엽니다', async () => {
   const opened = [];
   const room = roomShim({ openUrl: (u) => opened.push(u), copy: () => {} });
   assert.equal(await room.openExternal('javascript:alert(1)'), false);
   assert.equal(await room.openExternal('file:///etc/passwd'), false);
   assert.equal(await room.openExternal('https://example.com/a'), true);
+  assert.deepEqual(opened, ['https://example.com/a']);
+  const mails = [];
+  const withMail = roomShim({ openUrl: (u) => opened.push(u), openMail: (u) => mails.push(u), copy: () => {} });
+  assert.equal(await withMail.openExternal('mailto:support@ohabout.com'), true);
+  assert.equal(await withMail.openExternal('mailto:a@b.com?bcc=c@d.com'), false);
+  assert.equal(await withMail.openExternal('mailto:a@b.com,c@d.com'), false);
+  assert.equal(await room.openExternal('mailto:support@ohabout.com'), false, 'openMail 이 없으면 열지 않음');
+  assert.deepEqual(mails, ['mailto:support@ohabout.com']);
   assert.deepEqual(opened, ['https://example.com/a']);
   assert.deepEqual(room.capabilities, { ai: false, terminal: false, folders: false, localFiles: false });
   assert.ok(Object.isFrozen(room));

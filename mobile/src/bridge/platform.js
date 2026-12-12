@@ -60,6 +60,8 @@ export function createRoom({ onPushOpen }) {
   });
   window.room = roomShim({
     openUrl: (url) => (native ? Browser.open({ url }) : window.open(url, '_blank', 'noopener,noreferrer')),
+    // 앱 밖 주소로 옮기면 Capacitor 가 기기의 메일 앱으로 넘깁니다(웹에서는 브라우저가 메일 프로그램을 엶).
+    openMail: (url) => { window.location.href = url; },
     copy: (string) => Clipboard.write({ string }),
   });
   return { room, push, prefs, platform, native, App };

@@ -1,4 +1,4 @@
-import { BRAND_NAME } from '../../core/brand.mjs';
+import { BRAND_NAME, SUPPORT_EMAIL } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
@@ -385,6 +385,10 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
         <ServiceLinks />
       </div>
       <div className="set-rows">
+        <div className="set-row">
+          <SetTitle title={t('settings.about.support')} desc={t('settings.about.supportDesc', { email: SUPPORT_EMAIL })} />
+          <button type="button" className="btn sm" onClick={() => window.room.openExternal(`mailto:${SUPPORT_EMAIL}`)}><Icon.Mail size={14} />{t('settings.about.supportMail')}</button>
+        </div>
         <div className="set-row">
           <SetTitle title={t('settings.licenses.title')} desc={t('settings.about.ossDesc')} />
           <button type="button" className="btn sm" onClick={() => setOss(true)}>{t('settings.about.view')}</button>
