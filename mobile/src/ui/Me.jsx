@@ -1,7 +1,7 @@
 // 설정 탭(나): 계정(이름·직함), 비밀번호 바꾸기, 폰 알림, 내 기기 목록과 끝내기, 회사 정보와 가입 승인(회사 관리자),
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BRAND_NAME, PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
+import { BRAND_NAME, PUBLIC_SITE_ORIGIN, SUPPORT_EMAIL } from '@core/brand.mjs';
 import { Avatar, AvatarColors, Busy, Choice, Empty, Field, Header, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
@@ -1052,6 +1052,7 @@ function ServiceRows() {
       {SERVICE_PAGES.map(([path, label, icon]) => (
         <NavRow key={path} icon={icon} tone="t5" title={t(label)} chevron={false} value={<Icon.Out size={16} className="nav-out" />} onClick={() => window.room.openExternal(PUBLIC_SITE_ORIGIN + path)} />
       ))}
+      <NavRow icon="Mail" tone="t5" title={t('settings.about.support')} sub={SUPPORT_EMAIL} chevron={false} value={<Icon.Out size={16} className="nav-out" />} onClick={() => window.room.openExternal(`mailto:${SUPPORT_EMAIL}`)} />
     </Section>
   );
 }

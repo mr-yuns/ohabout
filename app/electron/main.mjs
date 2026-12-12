@@ -1,5 +1,5 @@
 // ohabout 데스크톱 앱의 메인 프로세스
-import { APP_NAME, BRAND_NAME } from '../core/brand.mjs';
+import { APP_NAME, BRAND_NAME, MAILTO_RE } from '../core/brand.mjs';
 import { app, BrowserWindow, ipcMain, dialog, shell, Notification as ElectronNotification, nativeTheme, Menu, powerMonitor, screen, clipboard, ClipboardItem, nativeImage, session, systemPreferences, safeStorage as keychainStorage } from 'electron';
 import { applyTitleDoubleClick } from './titleBar.mjs';
 
@@ -5838,7 +5838,7 @@ async function runUpdate(bundle) {
 }
 handle('shell:open', (url) => {
   const target = cleanText(url, 4000, 'address');
-  if (/^https?:\/\//i.test(target)) shell.openExternal(target);
+  if (/^https?:\/\//i.test(target) || MAILTO_RE.test(target)) shell.openExternal(target);
   return true;
 });
 
