@@ -81,8 +81,9 @@ test('처리 중 → 끝남: doneText 를 준 단추만, 성공한 Promise 뒤 �
   assert.match(ui, /export const BUSY_DONE_MS = 1500;/);
 });
 
-test('주 단추 윗선 밝은 면(⌘↵ 글쇠를 달았던 작업 맡기기 창은 3b 에서 없어짐)', () => {
-  assert.match(css, /\.btn\.primary \{ box-shadow: inset 0 1px 0 rgba\(255, 255, 255, \.2\), inset 0 -1px 0 rgba\(0, 0, 0, \.12\), 0 1px 2px rgba\(0, 0, 0, \.16\); \}/);
+test('주 단추 윗선 밝은 면은 ui/glass.css 한 곳에서만(MX-033: 그림자 정의 3벌 → 1)', () => {
+  assert.doesNotMatch(css, /\.btn\.primary \{ box-shadow:/);
+  assert.match(read('src/ui/glass.css'), /\.btn\.primary:not\(:disabled\) \{ box-shadow: inset 0 1px 0 var\(--on-accent-line\)/);
 });
 
 test('알림 줄: 떠 있는 줄에 새 알림이 오면 줄은 그대로(같은 key) 두고 글만 바뀜', () => {

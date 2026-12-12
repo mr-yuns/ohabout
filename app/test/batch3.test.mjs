@@ -125,7 +125,7 @@ test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을
   assert.match(css, /\.person-chip button \{[^}]*opacity: \.55;[^}]*\}\n\.person-chip button:hover, \.person-chip button:focus-visible \{ opacity: 1;/);
   // 보내기 전 첨부는 칩이 아니라 Claude 입력칸 같은 정사각형 타일: 테두리·바탕은 토큰, 그림은 잘리지 않게, × 는 올리거나 포커스할 때만. 올리는 중인 타일만 회색
   assert.ok(!css.includes('.attach-chip'));
-  assert.match(css, /\.attach-tile \{ --tile: 104px;[^}]*width: var\(--tile\); height: var\(--tile\); border-radius: var\(--r-lg\); border: 1px solid var\(--line\); background: var\(--surface\);/);
+  assert.match(css, /\.attach-tile \{ --tile: 104px;[^}]*width: var\(--tile\); height: var\(--tile\); border-radius: var\(--r-card\); border: 1px solid var\(--line\); background: var\(--surface\);/);
   assert.match(css, /\.attach-thumb \{[^}]*object-fit: contain; \}/);
   assert.match(css, /\.attach-tile \.attach-x \{ position: absolute; top: 4px; right: 4px;[^}]*opacity: 0;/);
   assert.match(css, /\.attach-tile:hover \.attach-x, \.attach-tile:focus-within \.attach-x \{ opacity: 1; \}/);

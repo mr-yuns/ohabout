@@ -49,7 +49,7 @@
 .toggle { transition: background var(--dur) var(--ease-soft), box-shadow var(--dur) var(--ease-soft); }
 .toggle i { transition: transform var(--dur) var(--ease-out), width var(--dur-fast) var(--ease-soft); }
 .toggle:not(:disabled):active i { width: 19px; }
-.toggle.on:not(:disabled):active i { transform: translateX(11px); }
+.toggle.on:not(:disabled):active i { transform: translateX(13px); }
 
 /* 펼침 꺾쇠: 오른쪽(접힘) ↔ 아래(펼침)를 돌려서 바꿉니다(lib/icons.jsx 의 Chevron). */
 .chev { flex: none; transition: transform var(--dur) var(--ease-out); }

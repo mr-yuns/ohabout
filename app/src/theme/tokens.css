@@ -28,16 +28,16 @@
   --seg-on: #ffffff;
   --accent: #2563d9;
   --accent-ink: #1d50b5;
-  --ok: #16a34a;
+  --ok: #12863d;
   --ok-ink: #13693a;
   --ok-bg: #e2f3e7;
-  --warn: #d38a17;
+  --warn: #a26508;
   --warn-ink: #8a4b08;
   --warn-bg: #fcebd7;
   --danger: #c2402e;
   --danger-ink: #a9341f;
   --on-danger: #fff8f6;
-  --idle: #a9aeb7;
+  --idle: #767b84;
   --scrim: rgba(20,28,48,.24);
   --badge: #d0343a;
   --glass: rgba(255,255,255,.60); /* 유리 중간(막대·머리 줄·탭 막대·카드 틀) */
@@ -83,7 +83,7 @@
   --line-focus: #b8bdc6;
   --danger-bg: #fce5e2;
   --danger-hover: color-mix(in srgb, var(--danger) 88%, #000);
-  --on-warn: #241600;
+  --on-warn: #ffffff;
   --code-bg: #f3f4f7;
   --code-ink: #23262c;
   --scroll: rgba(20,28,48,.16);
@@ -97,7 +97,7 @@
   --tok-com: #6b7079;
   --tok-num: #a2501a;
   --tok-prop: #2a51bd;
-  --star: #c98a12;
+  --star: #a8730f;
   /* 설정 › 화면 강조색 견본: 실제 [data-accent] 채움 값과 같음 */
   --sw-blue: #2563d9;
   --sw-indigo: #3f4fc9;
@@ -108,7 +108,7 @@
   --sw-green: #13803f;
   --sw-teal: #0e7c86;
   --sw-mono: #4b5563;
-  --on-ok: #f5fbf7;
+  --on-ok: #ffffff;
   --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
   --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--bg));
   --accent-line: color-mix(in srgb, var(--accent) 36%, var(--bg));
@@ -139,8 +139,8 @@
   --sheen: rgba(255,255,255,.55); /* 윗면 광택(160도 선형, 42%까지) */
   --shadow-glass: 0 1px 2px rgba(22,30,54,.06), 0 18px 48px -18px rgba(38,52,96,.30);
   --shadow-glass-pop: 0 1px 2px rgba(22,30,54,.08), 0 30px 70px -24px rgba(38,52,96,.40);
-  --field-line: #858b95; /* 입력칸·인증번호 칸 경계(유리 진하게 위 3:1 이상) */
-  --dot: #858a93; /* 새 글만 있음을 알리는 회색 점 */
+  --field-line: #7a7f88; /* 입력칸·인증번호 칸 경계(유리 진하게 위 3:1 이상) */
+  --dot: #767b84; /* 새 글만 있음을 알리는 회색 점 */
   --shine: rgba(255,255,255,.45); /* 주 단추 위를 훑는 빛 */
   --accent-glow: color-mix(in srgb, var(--accent) 50%, transparent); /* 주 단추 아래 번지는 빛 */
 
@@ -199,8 +199,8 @@
   --ink: #eef0f3;
   --ink-2: #d5d9df;
   --brand-edge: #606268;
-  --sub: #b7bcc5;
-  --muted: #9399a3;
+  --sub: #c0c5cd;
+  --muted: #a3a9b2;
   --hover: rgba(238,240,243,.06);
   --active: rgba(238,240,243,.1);
   --chip: #262a32;
@@ -213,10 +213,11 @@
   --warn: #e0a440;
   --warn-ink: #f0b27a;
   --warn-bg: #3a2d1d;
+  --on-warn: #241600;
   --danger: #e8705a;
   --danger-ink: #f08a7a;
   --on-danger: #24110c;
-  --idle: #636874;
+  --idle: #878d97;
   --scrim: rgba(5,6,9,.55);
   --badge: #cf3338;
   --glass: rgba(24,27,34,.60);
@@ -294,8 +295,8 @@
   --sheen: rgba(255,255,255,.06);
   --shadow-glass: 0 1px 2px rgba(0,0,0,.4), 0 24px 60px -20px rgba(0,0,0,.7);
   --shadow-glass-pop: 0 1px 2px rgba(0,0,0,.5), 0 30px 70px -20px rgba(0,0,0,.8);
-  --field-line: #6e747e;
-  --dot: #7f848d;
+  --field-line: #80868f;
+  --dot: #9095a0;
   --shine: rgba(255,255,255,.22);
 }
 

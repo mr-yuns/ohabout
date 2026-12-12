@@ -36,7 +36,7 @@ test('border-radius 는 토큰으로만 쓰고, 3px 이하 막대·표시선만 
     for (const m of t.matchAll(/border-radius:\s*([^;}]+)/g)) {
       const toks = m[1].trim().split(/\s+/);
       for (const k of toks) {
-        if (/^var\(--(r-(sm|md|lg|xl|xxl|pill|in|chrome|panel|card|ctl|chip|key)|cmp-radius)\)$/.test(k) || k === '0' || k === '50%' || k === 'inherit') continue;
+        if (/^var\(--(r-(in|chrome|panel|card|ctl|chip|key)|cmp-radius)\)$/.test(k) || k === '0' || k === '50%' || k === 'inherit') continue;
         const px = /^(\d+)px$/.exec(k);
         if (px && Number(px[1]) <= 3) continue;
         bad.push(`${f}: border-radius: ${m[1].trim()}`);
@@ -46,23 +46,33 @@ test('border-radius 는 토큰으로만 쓰고, 3px 이하 막대·표시선만 
   assert.deepEqual(bad, []);
 });
 
-test(':root 에 글자 6단계(+로그인 전 화면의 반 단계 3개)·단추 높이 3단계가 정의되고, 옛 둥글기 이름은 공용 둥글기의 별칭', () => {
+test(':root 에 글자 8단계·줄 간격 3단계·단추 높이 3단계가 정의되고, 옛 둥글기 별칭(--r-sm·md·lg·xl·xxl·pill)은 없음(MX-038·039)', () => {
   const root = css['styles.css'];
   const want = {
-    '--fs-2xs': '10.5px', '--fs-xs': '11px', '--fs-xs2': '11.5px', '--fs-sm': '12px', '--fs-sm2': '12.5px', '--fs-md': '13px', '--fs-md2': '13.5px', '--fs-lg': '14px', '--fs-xl': '16px', '--fs-xxl': '22px',
-    '--fs-ob': '27px', '--fs-display': '26px', '--fs-stat': '34px', '--fs-glyph': '17px', '--fs-avatar': '24px',
-    '--r-pill': '999px', '--h-sm': '28px', '--h-md': '32px', '--h-lg': '40px',
+    '--fs-caption': '11px', '--fs-meta': '12px', '--fs-ui': '13px', '--fs-body': '14px', '--fs-title': '16px', '--fs-page': '20px', '--fs-display': '26px', '--fs-stat': '34px',
+    '--fs-glyph': '17px', '--fs-avatar': '24px', '--lh-tight': '1.25', '--lh-ui': '1.4', '--lh-body': '1.55',
+    '--h-sm': '28px', '--h-md': '32px', '--h-lg': '40px',
   };
-  for (const [k, v] of Object.entries(want)) assert.match(root, new RegExp(`${k}:\\s*${v}\\b`));
-  const alias = { '--r-sm': 'chip', '--r-md': 'ctl', '--r-lg': 'card', '--r-xl': 'card', '--r-xxl': 'panel' };
-  for (const [k, v] of Object.entries(alias)) assert.match(root, new RegExp(`${k}: var\\(--r-${v}\\)`));
+  for (const [k, v] of Object.entries(want)) assert.match(root, new RegExp(`${k}:\\s*${v.replace('.', '\\.')}(px)?\\b`));
+  for (const old of ['--fs-2xs', '--fs-xs2', '--fs-md2', '--fs-lg', '--fs-xl', '--fs-ob', '--fs-chip', '--fs-aux', '--r-sm', '--r-md', '--r-lg', '--r-xl', '--r-xxl', '--r-pill']) {
+    for (const [f, t] of Object.entries(allCss)) assert.doesNotMatch(t, new RegExp(`${old}\\b(?!-)`), `${f}: ${old}`);
+  }
   const shared = { '--r-chrome': '999px', '--r-panel': '20px', '--r-card': '16px', '--r-ctl': '10px', '--r-chip': '6px', '--r-key': '4px' };
   for (const [k, v] of Object.entries(shared)) assert.match(tokens, new RegExp(`${k}:\\s*${v};`));
 });
 
-test('반 단계 글자 이름은 xs2·sm2·md2 하나씩이고, 옛 chip·aux·body 는 같은 단계의 별칭', () => {
+test('옛 글자 이름 xs·sm·sm2·md·xxl 은 폰과 함께 읽는 loading.css·ui/glass.css 를 위한 새 단계의 별칭', () => {
   const root = css['styles.css'];
-  for (const [alias, to] of Object.entries({ chip: 'xs2', aux: 'sm2', body: 'md2' })) assert.match(root, new RegExp(`--fs-${alias}:\\s*var\\(--fs-${to}\\)`));
+  for (const [alias, to] of Object.entries({ xs: 'caption', sm: 'meta', sm2: 'ui', md: 'ui', xxl: 'page' })) assert.match(root, new RegExp(`--fs-${alias}:\\s*var\\(--fs-${to}\\)`));
+});
+
+test('줄 간격은 1(한 줄 맞춤)·px 높이 맞춤 말고는 --lh-* 토큰(MX-038)', () => {
+  const bad = [];
+  for (const [f, t] of Object.entries(allCss)) {
+    if (f === 'loading.css' || f === 'ui/glass.css') continue; // 폰과 공용(폰은 자기 --lh-* 이름)
+    for (const m of t.matchAll(/line-height:\s*(1\.\d+)\b/g)) bad.push(`${f}: ${m[1]}`);
+  }
+  assert.deepEqual(bad, []);
 });
 
 test('모든 var(--fs-*/--r-*/--h-*) 는 정의된 토큰만 부름', () => {
@@ -119,8 +129,10 @@ test('단추(.btn)는 작은 28·보통 32·큰 40 높이 토큰을 씀', () => 
   const t = css['styles.css'];
   assert.match(t, /\.btn\.sm \{ height: var\(--h-sm\)/);
   assert.match(t, /\.btn\.lg \{ height: var\(--h-lg\)/);
-  assert.match(t, /height: var\(--h-md\); padding: 0 12px; border-radius: var\(--r-md\); flex: none;/);
-  assert.doesNotMatch(t, /\.modal-foot \.btn \{ height: 36px/);
+  assert.match(t, /height: var\(--h-md\); padding: 0 12px; border-radius: var\(--r-ctl\); flex: none;/);
+  assert.doesNotMatch(t, /\.modal-foot \.btn \{ height:/);
+  // 로그인·처음 설정은 자체 단추를 두지 않고 공용 .btn 을 씀(MX-033)
+  for (const f of ['auth.css', 'onboarding.css']) assert.doesNotMatch(css[f], /^\.(auth|ob) \.btn[^{]*\{[^}]*(height:|border-radius|font:)/m, f);
 });
 
 test('CSS 괄호 짝이 맞음: 남은 } 하나가 그 뒤의 규칙을 모두 무시하게 만듦', () => {

@@ -105,7 +105,7 @@ test('접속 중인 사람 창: 한 번 누르면 프로필·두 번 누르면 �
 });
 
 test('떠 있는 면(메뉴·말풍선·알림 줄·도구 막대·검색)은 유리 면 한 규칙', () => {
-  assert.match(css, /\.menu, \.tip, \.toast:not\(\.error\), \.msg-actions, \.palette \{\n\s+background: var\(--glass\);\n\s+-webkit-backdrop-filter: blur\(22px\) saturate\(1\.5\); backdrop-filter: blur\(22px\) saturate\(1\.5\);\n\s+border: 1px solid var\(--line-strong\);\n\s+box-shadow: var\(--shadow-menu\), inset 0 1px 0 var\(--edge\);/);
+  assert.match(css, /\.tip, \.toast:not\(\.error\), \.msg-actions, \.palette \{\n\s+background: var\(--glass\);\n\s+-webkit-backdrop-filter: blur\(22px\) saturate\(1\.5\); backdrop-filter: blur\(22px\) saturate\(1\.5\);\n\s+border: 1px solid var\(--line-strong\);\n\s+box-shadow: var\(--shadow-menu\), inset 0 1px 0 var\(--edge\);/);
 });
 
 test('검색(⌘K): 고른 줄 표시가 미끄러지고, 아래 동작 줄은 ↵ 로 일어나는 일만(없는 "다른 동작"은 두지 않음)', () => {
@@ -125,8 +125,8 @@ test('입력칸: 보내기는 쓸 수 있을 때 강조색, 글쇠 안내는 넉
 
 test('탭은 알약(높이 30): 고른 탭 바탕이 미끄러지고, 분할에서는 포커스 칸의 고른 탭만 강조색', () => {
   // 채팅·에이전트 두 책상의 탭 줄은 같은 모양(알약)
-  assert.match(css, /:is\(\.chat-tabs, \.desk-tabs\) \.desk-tab-group \{ height: 30px; border-bottom: 0; border-radius: var\(--r-md\);/);
-  assert.match(css, /:is\(\.chat-tabs, \.desk-tabs\) > \.slide-thumb\.pill \{ background: var\(--chip\); border-radius: var\(--r-md\); \}/);
+  assert.match(css, /:is\(\.chat-tabs, \.desk-tabs\) \.desk-tab-group \{ height: 30px; border-bottom: 0; border-radius: var\(--r-ctl\);/);
+  assert.match(css, /:is\(\.chat-tabs, \.desk-tabs\) > \.slide-thumb\.pill \{ background: var\(--chip\); border-radius: var\(--r-ctl\); \}/);
   assert.match(css, /:is\(\.chat-pane\.focused \.chat-tabs, \.session-desk\.focused \.desk-tabs\) > \.slide-thumb\.pill \{ background: var\(--accent-soft\); \}/);
 });
 

@@ -252,7 +252,7 @@ test('배포 전 점검: 작업 화면의 워크스페이스 바꾸기·보관�
 
 test('탭 제목: 대화·에이전트 탭 모두 한 줄로 줄이고("…"), 전체 이름은 말풍선(title)과 단추 글자로', () => {
   const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
-  assert.match(css, /\.desk-tab-group \.desk-tab-name \{ flex: 0 1 auto; min-width: 0; line-height: 1\.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/);
+  assert.match(css, /\.desk-tab-group \.desk-tab-name \{ flex: 0 1 auto; min-width: 0; line-height: var\(--lh-tight\); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;/);
   assert.match(css, /\.desk-tab-group \{ flex: none; max-width: 224px;/);
   const chat = readKoSource(new URL('../src/components/ChatDesk.jsx', import.meta.url), 'utf8');
   const desk = readFileSync(new URL('../src/components/SessionDesk.jsx', import.meta.url), 'utf8');
@@ -382,7 +382,7 @@ test('배치 계산은 카드 안 너비: 칸 너비에서 칸 오른쪽 8 + 카
 test('별도 창도 [본문 | 옆 칸]이 카드 하나(창 안쪽 틀 하나, 옆 칸은 왼쪽 선만)', () => {
   const shell = readFileSync(new URL('../src/shell.css', import.meta.url), 'utf8');
   assert.match(shell, /\.app\.popout \{ isolation: isolate; padding: calc\(var\(--gap-card\) \+ 1px\); \}/);
-  assert.match(shell, /\.app\.popout::after \{ content: ''; position: absolute; z-index: -1; inset: var\(--gap-card\); background: var\(--bg\); border: 1px solid var\(--line\); border-radius: var\(--r-lg\); box-shadow: var\(--shadow-card\);/);
+  assert.match(shell, /\.app\.popout::after \{ content: ''; position: absolute; z-index: -1; inset: var\(--gap-card\); background: var\(--bg\); border: 1px solid var\(--line\); border-radius: var\(--r-card\); box-shadow: var\(--shadow-card\);/);
   assert.match(shell, /\.app\.popout:has\(> \.pane:not\(\.float\):not\(\.pane-ai\.left\)\) > :is\(\.main, \.skel-host\) \{ border-top-right-radius: 0; border-bottom-right-radius: 0; \}/);
   assert.match(shell, /\.app\.popout > \.pane:not\(\.float\) \{ margin: 0; \}/);
 });

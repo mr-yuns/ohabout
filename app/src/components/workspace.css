@@ -1,6 +1,6 @@
 /* 작업 공간 패널의 머리줄 칩·열기 줄(WorkspaceParts.jsx). 지금 앱의 칩·안내 글 모양을 그대로 따라요. */
 .ws-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 12px 8px; border-bottom: 1px solid var(--line); min-width: 0; }
-.ws-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 20px; padding: 0 7px; border-radius: var(--r-sm); background: var(--chip); color: var(--sub); font-size: var(--fs-sm); font-weight: 500; line-height: 20px; }
+.ws-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 20px; padding: 0 7px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; line-height: 20px; }
 .ws-chip svg { flex: none; }
 .ws-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ws-chip-folder, .ws-chip-branch { max-width: min(220px, 100%); flex: 0 1 auto; }
@@ -12,25 +12,25 @@ button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { colo
 /* 플랫폼 칩의 앞머리 아이콘(13px, 고르기 줄·내 봇 칩과 같은 것): 아이콘 쪽 여백을 조금 줄여 글자 칩과 같은 무게로 */
 .ws-chip-platform { padding-left: 5px; gap: 5px; }
 .ws-chip-platform .agent-icon img { border-radius: 2px; }
-.ws-note { flex-basis: 100%; margin: 4px 0 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.ws-note { flex-basis: 100%; margin: 4px 0 0; color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .ws-note.warn { color: var(--danger); }
 /* 남의 글이 든 세션 알림(3a-2): 막지 않고 한 번 보이는 줄 */
 /* 3차: 같은 세션 알림·작업 기억 알림은 낮은 강조의 한 줄씩, 함께 보이면 한 묶음 안에 두 줄(좁으면 단추가 아래로) */
-.ws-alerts { margin: 8px 12px 0; border: 1px solid var(--line); border-radius: var(--r-md, 10px); min-width: 0; }
-.ws-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 4px 6px 4px 10px; color: var(--sub); font-size: var(--fs-sm); line-height: 1.45; min-width: 0; }
+.ws-alerts { margin: 8px 12px 0; border: 1px solid var(--line); border-radius: var(--r-ctl); min-width: 0; }
+.ws-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 4px 6px 4px 10px; color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); min-width: 0; }
 .ws-alert + .ws-alert { border-top: 1px solid var(--line); }
 .ws-alert > svg { flex: none; }
 .ws-alert p { flex: 1 1 220px; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .ws-alert-actions { display: flex; flex-wrap: wrap; gap: 2px; margin-left: auto; }
 .ws-alert .btn { flex: none; }
 .ws-open { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border-top: 1px solid var(--line); }
-.ws-open-text { margin: 0; font-size: 13px; line-height: 1.5; }
+.ws-open-text { margin: 0; font-size: 13px; line-height: var(--lh-body); }
 .ws-open .hint { margin: 0; overflow-wrap: anywhere; }
 .ws-open-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 /* 설정 › 작업 공간 › 남은 작업 폴더(LeftoverWorkspaces.jsx): 다른 구획처럼 h3 + 설명 + 둥근 카드(.set-rows.boxed) 안의 줄 */
 .ws-left-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin: 2px 0 8px; }
 .ws-left-head .btn { flex: none; }
-.ws-left-help { flex: 1 1 260px; margin: 0; font-size: var(--fs-sm); color: var(--sub); line-height: 1.5; }
+.ws-left-help { flex: 1 1 260px; margin: 0; font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-body); }
 .ws-left-row { flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
 .ws-left-name { flex: 1 1 220px; min-width: 0; }
 .ws-left-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -38,7 +38,7 @@ button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { colo
 .ws-left-row p.ws-left-where { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
 .ws-left-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
 /* 흐름 작업의 시작 줄(FlowStartRow.jsx, 3a-2): "할 일이 왔어요" [시작]·[지시 더하기]. 진행 현황 위와 작업 공간 패널 머리줄 아래에 같은 모양으로. */
-.flow-go { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md, 10px); background: var(--panel, transparent); min-width: 0; }
+.flow-go { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel, transparent); min-width: 0; }
 .flow-go-incoming, .flow-go-confirming { border-color: var(--accent); }
 .flow-go-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .flow-go-text b { font-size: 13px; }
@@ -55,8 +55,8 @@ button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { colo
 .ai-switch { min-width: 0; }
 .ai-switch-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* 작업 공간 ⋯ 메뉴(WorkspacePanel.jsx): 설정 줄의 이름이 길면(영어 "Check before sharing to the channel" 등) 말줄임 대신 두 줄로 */
-.ws-more-menu .menu-item .mi-label { white-space: normal; overflow: visible; line-height: 1.35; padding-block: 5px; }
+.ws-more-menu .menu-item .mi-label { white-space: normal; overflow: visible; line-height: var(--lh-ui); padding-block: 5px; }
 
 .ws-entry-platform { display: grid; align-content: start; gap: 8px; padding: 12px; min-width: 0; }
-.ws-entry-platform > label { font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
+.ws-entry-platform > label { font-size: var(--fs-meta); font-weight: 600; color: var(--sub); }
 .ws-entry-platform .ws-open { border: 0; padding: 4px 0 0; }

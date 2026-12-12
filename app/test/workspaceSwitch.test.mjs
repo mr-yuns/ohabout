@@ -583,7 +583,7 @@ test('K8: 채팅방 봇 플랫폼은 채널 머리글의 "내 봇 · 이름" 칩
   assert.match(chip, /aria-disabled=\{!onMine \|\| undefined\}\n\s*onClick=\{\(e\) => \{ if \(onMine\) setMenu\(e\.currentTarget\); \}\}/, '보관한 대화는 열지 않지만 초점은 받음');
   assert.match(chip, /const botName = ai === 'none' \? '쉬는 중' : aiLabelOf\(ai\) \|\| ai;/);
   assert.match(room, /\{renderBotChip && !preview && renderBotChip\(fit\.botName\)\}/, '머리글이 좁으면 플랫폼 이름만, 가장 좁으면 아이콘만');
-  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;[\s\S]*\.bot-head-chip\.ai-switch \{ height: 26px;|\.bot-head-chip\.ai-switch \{ height: 26px;[\s\S]*\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;/, '긴 이름은 말줄임표');
+  assert.match(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8'), /\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;[\s\S]*\.bot-head-chip\.ai-switch \{ height: var\(--h-sm\);|\.bot-head-chip\.ai-switch \{ height: var\(--h-sm\);[\s\S]*\.bot-head-chip \.ai-switch-text \{ overflow: hidden; text-overflow: ellipsis;/, '긴 이름은 말줄임표');
 });
 
 test('N1(재검토 U3): 일지가 비워진 뒤 옛 lastSeq 보다 길게 쌓여도 새 일지의 앞쪽 일을 빼먹지 않음(일지 번호표가 달라 옛 넘긴 지점을 0 으로 봄)', async () => {

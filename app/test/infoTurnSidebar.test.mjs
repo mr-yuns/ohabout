@@ -9,7 +9,7 @@ const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const app = read('src/App.jsx');
 
 test('단추 줄 없는 대화상자는 본문 아래 여백을 위와 맞춤(마지막 줄이 가장자리에 붙지 않게)', () => {
-  assert.match(read('src/styles.css'), /\.modal-body:last-child \{ padding-bottom: 20px; \}/);
+  assert.match(read('src/styles.css'), /\.modal-body:last-child \{ padding-bottom: 24px; \}/);
 });
 
 test('내 차례 둘째 줄: 종류와 설명을 · 로 나누고 셋째 줄과 같은 간격', () => {
