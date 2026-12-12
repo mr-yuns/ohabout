@@ -188,6 +188,10 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const { bind, indicator, busy: pullBusy } = usePull(() => load({ pull: true }));
   const sid = mac?.sid || '';
   const offline = !mac || off;
+  // 이 로그인에서 마지막으로 받은 작업 목록(Mac 이 꺼졌을 때 흐리게 보여 줄 것)
+  const lastAny = offline ? [...lastSeen.entries()].filter(([k, v]) => k.startsWith(`${room.epoch ?? 0}:`) && v?.rows?.length).sort((a, b) => (b[1].at || 0) - (a[1].at || 0))[0]?.[1] : null;
+  const lastRows = lastAny?.rows || null;
+  const lastInfo = lastAny?.info || null;
   const limits = useLimits(room, sid, active && !offline); // 연결한 플랫폼 모두의 사용 한도(Mac 이 받아 둔 값, Mac 이 꺼져 있거나 옛 Mac 이면 줄을 숨김)
   // 보낼 Mac이 바뀌거나 (다시) 켜질 때, 앱이 앞에 올 때, 이 탭으로 돌아올 때(실행 중 표시가 바뀜) 다시 받습니다.
   // gen: 같은 Mac 이 다시 시작돼 꺼졌다 켜진 것도 셉니다. 짧게 꺼졌다 켜지면 sid·offline 이 그대로라 예전에는 다시 받지 않았어요.
@@ -254,7 +258,10 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   return (
     <div className="screen tab-screen task-screen">
       <BigHead title={t('nav.lists.agent')} lead={null}
-        right={<>{offline ? null : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
+        right={<>{offline
+          // Mac 이 꺼져도 새 작업 단추는 자리를 지키고, 누르면 까닭을 알려요(사라지면 어디서 시작하는지 몰랐어요, 점검 PX-052)
+          ? <IconButton icon="Compose" label={t('home.board.newTask')} className="dim" onClick={() => toast?.(t('mobile.aiHome.needMacOn'), 'info')} />
+          : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': t('mobile.aiHome.reloadAria') } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
@@ -315,6 +322,13 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
           </Empty>
         ) : null}
         {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} /></div> : null}
+        {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게(누를 수 없음) 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052) */}
+        {offline && !svcView && lastRows?.length ? (
+          <div className="task-offline">
+            <p className="sec-empty">{t('mobile.aiHome.lastList')}</p>
+            <div className="task-offline-list" inert="" aria-hidden="true"><TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={() => {}} enter={() => false} /></div>
+          </div>
+        ) : null}
         </>}
       </div>
     </div>

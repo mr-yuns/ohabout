@@ -23,3 +23,7 @@
 .text-size-preview { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--r-md); background: var(--chip); }
 .text-size-preview-name { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
 .text-size-preview-line { font-size: var(--fs-base); color: var(--sub); }
+
+/* 설정 › 화면: 분절 단추는 카드로 또 감싸지 않고 머리글 아래 바로(상자 안 상자 없애기, 점검 PX-034) */
+.seg-section > .section-body { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+.seg-section .text-size-pick { padding: 0; }

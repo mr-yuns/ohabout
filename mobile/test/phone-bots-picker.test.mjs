@@ -51,7 +51,7 @@ test('보기만 하는 줄(static)은 div 이고 단추·꺾쇠가 없어요', a
 
 test('Me.jsx: 안전 실행 줄은 static, Mac 정보는 처음·시트 열 때·macs·foreground 에 다시 받고 꺼짐/받는 중 안내가 있어요', () => {
   const me = read('../src/ui/Me.jsx');
-  assert.match(me, /<NavRow key=\{r\.id\} chevron=\{false\} static /);
+  assert.match(me, /<NavRow chevron=\{false\} static /);
   assert.match(me, /remote\.on\?\.\('macs', again\)/);
   assert.match(me, /room\.on\?\.\('foreground', again\)/);
   assert.match(me, /if \(platformOpen\) loadAis\(\)/);

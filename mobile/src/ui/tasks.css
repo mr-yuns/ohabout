@@ -130,3 +130,7 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .limit-note.warn { color: var(--warn-ink); }
 .limit-note.full { color: var(--danger-ink); }
 .limit-note.ai-limit { padding: 6px 16px; border-bottom: 1px solid var(--line); }
+
+/* Mac 꺼짐: 마지막으로 받은 목록은 흐리게, 새 작업 단추는 옅게(점검 PX-052) */
+.task-offline-list { opacity: .5; pointer-events: none; }
+.icon-btn.dim { color: var(--muted); }

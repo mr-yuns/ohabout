@@ -44,7 +44,8 @@ function useWorkspace(remote, roomId) {
     } catch (e) {
       if (request.current === id) {
         setWs(null);
-        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : { text: errorText(e), retry: true });
+        // Mac 이 꺼져 있으면 위 'Mac 꺼짐' 띠가 이미 알려요: 같은 말을 한 줄 더 두지 않아요(점검 PX-051)
+        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : e?.code === 'offline' ? { text: '', retry: false, offline: true } : { text: errorText(e), retry: true });
       }
     } finally { if (request.current === id) setLoading(false); }
   }, [remote, roomId, t]);
@@ -326,7 +327,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)
       head={<>
         {loading && !ws ? <MacWaitNotice mac={remote.mac} /> : null}
-        {failed && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
+        {failed?.text && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
           <p className="ws-note" role="status">{failed.text}</p>
           {failed.retry && remote.mac ? <button type="button" className="link-btn" onClick={read}>{t('common.retry')}</button> : null}
         </div> : null}
@@ -339,6 +340,9 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       composer={gate ? <><OpenBar ws={ws} onOpen={open} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div> : null}
       intro={gate ? (
         <Empty icon="Bot" title={wsRoomText(t).noneTitle(kind)}>{wsText(t).phoneOpenMac}</Empty>
+      ) : failed?.offline ? (
+        // Mac 이 꺼져 있을 때는 지금 보낼 수 있는 것처럼 읽히지 않게(점검 PX-051)
+        <Empty icon="Bot" title={t('mobile.wsScreen.macOffTitle')}>{wsRoomText(t).introText(kind)}</Empty>
       ) : (
         <Empty icon="Bot" title={wsRoomText(t).introTitle(kind)}>{wsRoomText(t).introText(kind)}</Empty>
       )}

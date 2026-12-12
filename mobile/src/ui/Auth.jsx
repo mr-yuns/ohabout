@@ -97,7 +97,7 @@ function SavedAccounts({ room, setProblem, setEmail }) {
         {list.map((a) => (
           <div key={a.key} className="m-savedrow saved-account">
             <Busy className="saved-account-pick" onClick={() => pick(a)} onError={(e) => setProblem(errorText(e))} aria-label={t('auth.saved.switchTo', { name: a.name || a.email })}>
-              <span className={`avatar tone${a.tone ?? toneOf(a.userId ?? a.key)}`}>{String(a.name || a.email)[0]}</span>
+              <span className={`avatar tone${a.tone ?? toneOf(a.userId ?? a.key)}`}>{String(a.name || a.email)[0].toUpperCase()}</span>
               <span className="tx"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
               {expired[a.key] ? <span className="m-pill warn" title={t('mobile.auth.switchLocked')}>{t('mobile.auth.relogin')}</span> : <span className="chev"><Ico n="chev" s={18} /></span>}
             </Busy>
@@ -154,7 +154,8 @@ export default function Auth({ room, prefs, notice, deletionNotice, onDeletionCh
     return (
       <Scr>
         <div className="head"><MBrand word />{addingBack ? <Busy className="m-link" onClick={async () => { const r = await room.switchTo(addingBack); clearAdding(); if (r.status !== 'ok') setProblem(t(SWITCH_FAIL[r.status] || SWITCH_FAIL.expired)); }} onError={(e) => setProblem(errorText(e))}>{t('mobile.auth.cancelAdd')}</Busy> : null}</div>
-        <h1>{t('auth.login.loginTitle')}</h1><p className="lead">{t('auth.login.loginSub')}</p>
+        {/* 다른 계정을 더하는 중이면 제목도 그 일로(점검 PX-046) */}
+        <h1>{addingBack ? t('nav.rail.addAccount') : t('auth.login.loginTitle')}</h1><p className="lead">{addingBack ? t('mobile.me.addAccountSub') : t('auth.login.loginSub')}</p>
         {deletion}
         <Login room={room} email={email} setEmail={setEmail} problem={problem} setProblem={setProblem}
           onForgot={() => go(health?.accountRecovery ? 'recovery' : 'admin')} onPending={(who) => { setPend(who); go('pending'); }} onReset={() => go('reset')}
@@ -216,10 +217,10 @@ export function Pending({ room, who, checking, setChecking, toast, toastNode, on
   const name = who?.name || String(who?.email || '').split('@')[0];
   return (
     <main className="m-center" role="status"><Aurora /><span className="ring acc glass-panel"><Ico n="clock" s={36} /></span><b>{t('mobile.auth.pendTitle')}</b><p>{t('mobile.auth.pendSub')}</p>
-      {who?.email ? <GlassPanel tier="strong" className="m-person" style={{ marginTop: 14 }}><span className={`avatar tone${toneOf(who.email)}`}>{name[0]}</span><span className="tx"><b>{name}</b><small>{who.email}</small></span><span className="m-pill warn">{t('settings.users.pending')}</span></GlassPanel> : null}
+      {who?.email ? <GlassPanel tier="strong" className="m-person" style={{ marginTop: 14 }}><span className={`avatar tone${toneOf(who.email)}`}>{String(name[0] || '').toUpperCase()}</span><span className="tx"><b>{name}</b><small>{who.email}</small></span><span className="m-pill warn">{t('settings.users.pending')}</span></GlassPanel> : null}
       <div className="acts2">
         <button type="button" className={`m-btn${checking ? ' busy' : ''}`} disabled={checking} onClick={recheck}>{checking ? <><MSpin />{t('settings.about.checking')}</> : t('settings.agents.recheck')}</button>
-        <p className="m-note">{t('mobile.auth.reLogin')}</p>
+        <p className="m-note center">{t('mobile.auth.reLogin')}</p>
         <button type="button" className="m-btn text" onClick={onBack}>{t('mobile.auth.backToLogin')}</button>
       </div>
       {toastNode}
@@ -318,9 +319,10 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
       setBusy(false);
     }
   };
-  const total = 2;
+  // 인증번호를 받는 서버면 이메일 → 인증번호 → 이름·비밀번호 세 단계, 아니면 두 단계(점검 PX-042: 둘 다 '1단계'였어요)
+  const total = needCode ? 3 : 2;
   if (step === 1) return (
-    <Scr back onBack={onBack} step={<Step k={1} n={total} t={t('mobile.auth.stepOf', { k: 1 })} />}>
+    <Scr back onBack={onBack} step={<Step k={1} n={total} t={t('auth.login.stepOf', { n: 1, total })} />}>
       <h1>{t('mobile.auth.emailTitle')}</h1><p className="lead">{t('mobile.auth.emailLead')}</p>
       <GlassPanel tier="strong" as="form" className="m-card flds" noValidate onSubmit={mail}>
         <Fld label={t('account.profile.email')}><input className="m-in" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required /></Fld>
@@ -331,7 +333,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
     </Scr>
   );
   if (step === 2) return (
-    <Scr back onBack={() => { setStep(1); setProblem(''); }} step={<Step k={1} n={total} t={t('mobile.auth.stepOf', { k: 1 })} />}>
+    <Scr back onBack={() => { setStep(1); setProblem(''); }} step={<Step k={2} n={total} t={t('auth.login.stepOf', { n: 2, total })} />}>
       <h1>{t('auth.recovery.code')}</h1><p className="lead">{t('mobile.auth.codeLead')} <b>{email}</b></p>
       <GlassPanel tier="strong" className="m-card flds">
         <Code n={6} value={code} onChange={(v) => { setCode(v); setProblem(''); }} label={t('mobile.auth.code6Label')} bad={!!problem} />
@@ -339,14 +341,15 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
         <button type="button" className="m-btn" style={problem ? { marginTop: 14 } : undefined} onClick={codeNext}>{t('bots.svcGg.next')}</button>
         <div className="m-coderow">
           <Busy className="m-link" disabled={wait > 0} onClick={() => send(2)} onError={(e) => setProblem(errorText(e))}>{wait > 0 ? t('mobile.auth.resendCodeIn', { n: wait }) : t('mobile.auth.resendCode')}</Busy>
-          <button type="button" className="m-link" onClick={() => { setStep(1); setProblem(''); }}>{t('auth.changeEmail')}</button>
         </div>
         <p className="m-note" style={{ marginTop: -8, marginBottom: 4 }}>{t('mobile.auth.noMail')}</p>
       </GlassPanel>
+      {/* 앞 단계로 돌아가는 링크는 로그인 전 화면 어디서나 카드 밖 가운데 한 자리(점검 PX-043) */}
+      <button type="button" className="m-link" style={{ alignSelf: 'center', marginTop: 10 }} onClick={() => { setStep(1); setProblem(''); }}>{t('auth.changeEmail')}</button>
     </Scr>
   );
   return (
-    <Scr back onBack={() => { setStep(needCode ? 2 : 1); setProblem(''); }} step={<Step k={2} n={total} t={t('mobile.auth.stepOf', { k: 2 })} />}>
+    <Scr back onBack={() => { setStep(needCode ? 2 : 1); setProblem(''); }} step={<Step k={total} n={total} t={t('auth.login.stepOf', { n: total, total })} />}>
       <h1>{t('mobile.auth.doneTitle')}</h1><p className="lead">{t('mobile.auth.doneLead')}</p>
       <GlassPanel tier="strong" as="form" className={`m-card flds${problem ? ' shake' : ''}`} noValidate onSubmit={submit}>
         <Fld label={t('account.profile.email')}><span className="m-done"><input className="m-in" value={email} disabled readOnly />{needCode ? <span className="ok" role="img" aria-label={t('auth.login.stepEmail')}><Ico n="check" s={18} /></span> : null}</span></Fld>
@@ -469,10 +472,10 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         <button type="button" className="m-btn" disabled={code.length < 8} onClick={() => { setProblem(''); setStep(3); }}>{t('bots.svcGg.next')}</button>
         <div className="m-coderow">
           <button type="button" className="m-link" disabled={busy || wait > 0} onClick={() => request()}>{wait > 0 ? t('mobile.auth.resendCodeIn', { n: wait }) : t('mobile.auth.resendCode')}</button>
-          <button type="button" className="m-link" onClick={restart}>{t('auth.changeEmail')}</button>
         </div>
         <p className="m-note" style={{ marginTop: -8, marginBottom: 4 }}>{t('mobile.auth.noMail')}</p>
       </GlassPanel>
+      <button type="button" className="m-link" style={{ alignSelf: 'center', marginTop: 10 }} onClick={restart}>{t('auth.changeEmail')}</button>
     </Scr>
   );
   return (

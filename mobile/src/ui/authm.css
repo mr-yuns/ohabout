@@ -98,8 +98,8 @@
 .m-person { border-radius: var(--r-panel); padding: 12px 14px; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
 .m-person .tx { flex: 1; min-width: 0; } .m-person .tx b { display: block; font-size: var(--fs-lg); font-weight: 600; } .m-person .tx small { display: block; font-size: var(--fs-md); color: var(--muted); }
 .m-pill { font-size: var(--fs-sm2); height: 26px; padding: 0 9px; border-radius: var(--r-pill); display: inline-flex; align-items: center; background: var(--glass-soft); color: var(--sub); font-weight: 600; white-space: nowrap; flex: none; } .m-pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
-.m-auth .avatar, .m-center .avatar { width: 40px; height: 40px; border-radius: var(--r-md); display: grid; place-items: center; font-size: var(--fs-lg); font-weight: 600; flex: none; }
-.m-center .m-person .avatar { width: 46px; height: 46px; border-radius: var(--r-card); }
+.m-auth .avatar, .m-center .avatar { width: 40px; height: 40px; border-radius: 50%; /* 사람 얼굴은 어디서나 원(채널·워크스페이스만 둥근 네모, 점검 PX-041) */ display: grid; place-items: center; font-size: var(--fs-lg); font-weight: 600; flex: none; }
+.m-center .m-person .avatar { width: 46px; height: 46px; border-radius: 50%; }
 .m-auth .tone0, .m-center .tone0 { background: var(--t0-bg); color: var(--t0-ink); } .m-auth .tone1, .m-center .tone1 { background: var(--t1-bg); color: var(--t1-ink); } .m-auth .tone2, .m-center .tone2 { background: var(--t2-bg); color: var(--t2-ink); }
 .m-auth .tone3, .m-center .tone3 { background: var(--t3-bg); color: var(--t3-ink); } .m-auth .tone4, .m-center .tone4 { background: var(--t4-bg); color: var(--t4-ink); } .m-auth .tone5, .m-center .tone5 { background: var(--t5-bg); color: var(--t5-ink); }
 .m-authinfo { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 12px 14px; border-radius: var(--r-panel); font-size: .90625rem; line-height: 1.5; margin: 0 0 12px; flex: none; }
@@ -115,3 +115,6 @@ html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
 @media (prefers-reduced-transparency: reduce) { .m-in { background: var(--glass-strong-solid); } }
 :where(html[data-reduced-motion]) .m-btn, :where(html[data-reduced-motion]) .m-btn::after { transition: none; }
 @media (prefers-reduced-motion: reduce) { .m-btn, .m-btn::after { transition: none; } }
+
+/* 승인 대기: [다시 확인] 아래 안내 한 줄도 단추들과 같은 가운데(점검 PX-040) */
+.acts2 > .m-note.center { align-self: center; text-align: center; }

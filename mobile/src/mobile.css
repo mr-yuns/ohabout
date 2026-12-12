@@ -358,7 +358,8 @@ textarea { resize: none; }
 .choice:focus-visible + .choice-mark { outline: 2px solid var(--accent); border-radius: 4px; }
 .form-card { padding: .9rem; display: flex; flex-direction: column; gap: .85rem; }
 .form-card .field + .field { box-shadow: none; }
-.page-actions { padding: 1.25rem var(--gut) 0; }
+.page-actions { padding: 12px var(--gut) 0; } /* 마지막 칸 바로 아래 12px(점검 PX-036) */
+.page-actions-hint { margin: 8px 4px 0; color: var(--sub); font-size: var(--fs-sm); text-align: center; }
 .page-actions + .section { margin-top: 22px; } /* 저장 단추 아래에 묶음이 이어지면(설정 › 봇) 묶음 제목이 단추에 붙지 않게 */
 .account-deletion-details { margin: 0; padding: .85rem 1rem; color: var(--sub); font-size: var(--fs-base); line-height: 1.55; overflow-wrap: anywhere; }
 ul.account-deletion-details { padding-inline-start: 2rem; }
@@ -1095,6 +1096,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .new-chat-title { padding: .5rem var(--gut) 0; }
 .group-opts { display: flex; flex-direction: column; gap: 1rem; padding: .9rem var(--gut) .25rem; }
 .group-opts .field-label small { font-weight: 500; color: var(--muted); }
+.group-opts > h2.field-label { margin: 0 0 -8px; } /* '진행 방식' 제목과 카드 사이도 다른 칸 이름과 같은 8px(점검 PX-045) */
 .preset-cards { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .preset-card { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; min-height: 2.75rem; padding: .6rem .75rem; border: .5px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); text-align: left; }
 .preset-card b { font-size: var(--fs-base); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1163,8 +1165,9 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 
 /* 사람 고르기(다이렉트 메시지 보내기·그룹 대화 만들기): 아바타는 따로 누르는 단추, 보이는 줄만 그림 */
 .pick-rows { margin: 0; padding: 0; list-style: none; }
-.pick-box { max-height: 44vh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 1rem .5rem; border: 1px solid var(--line); border-radius: var(--r-md); }
-.pick-li { display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 3.9rem; border-bottom: 1px solid var(--line-soft); }
+.pick-box { max-height: 44vh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 var(--gut) .5rem; border-radius: var(--r-lg); background: var(--surface); box-shadow: inset 0 0 0 .5px var(--line); }
+/* 줄 구분선은 목록 공통 하나(.rows > li + li::before)만 — 줄 아래 선을 따로 그리면 두 겹이었어요(점검 PX-045) */
+.pick-li { display: flex; align-items: center; content-visibility: auto; contain-intrinsic-size: auto 3.9rem; }
 .pick-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap, 44px); min-height: 3.9rem; padding: 0 .2rem 0 var(--gut); border: 0; background: none; }
 .pick-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: .8rem; min-height: 3.9rem; padding: .45rem var(--gut) .45rem .5rem; border: 0; background: none; text-align: left; transition: background-color .12s; }
 .pick-body.wide { padding-left: var(--gut); }
@@ -1203,8 +1206,10 @@ ul.picked { margin: 0; list-style: none; }
 .accent-blue .accent-dot { background: var(--sw-blue); } .accent-indigo .accent-dot { background: var(--sw-indigo); } .accent-violet .accent-dot { background: var(--sw-violet); } .accent-pink .accent-dot { background: var(--sw-pink); } .accent-red .accent-dot { background: var(--sw-red); } .accent-orange .accent-dot { background: var(--sw-orange); }
 .accent-green .accent-dot { background: var(--sw-green); } .accent-teal .accent-dot { background: var(--sw-teal); } .accent-mono .accent-dot { background: var(--sw-mono); }
 /* 직접 고르기: 고르기 전에는 무지개, 고르면 그 색(--c). 아래 편집 줄: 색 고르개 · 16진 값 · 밝게/어둡게 미리보기 · 조정 안내 */
-.accent-custom .accent-dot { background: var(--c, #8a5a2b); }
-.accent-custom[aria-checked="false"] .accent-dot { background: conic-gradient(from 90deg, #e5484d, #f5a623, #f5e663, #3fb97e, #3b82f6, #8b5cf6, #e5484d); }
+/* 직접 고르기 색 칸(고르기 전 무지개·기본 색)은 설정 › 화면과 처음 설정이 함께 쓰는 한 벌(:root 에는 색 값을 두지 않음) */
+.accent-picker, .m-swatch { --swatch-rainbow: conic-gradient(from 90deg, #e5484d, #f5a623, #f5e663, #3fb97e, #3b82f6, #8b5cf6, #e5484d); --swatch-custom: #8a5a2b; }
+.accent-custom .accent-dot { background: var(--c, var(--swatch-custom)); }
+.accent-custom[aria-checked="false"] .accent-dot { background: var(--swatch-rainbow); }
 .accent-edit { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .25rem 1rem .9rem; }
 .accent-pick { position: relative; width: 2.25rem; height: 2.25rem; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; flex: none; }
 .accent-pick input { position: absolute; inset: -.4rem; width: 3.5rem; height: 3.5rem; min-height: 0; border: 0; padding: 0; background: none; }
@@ -1459,3 +1464,6 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 
 /* 목록·찾기 미리보기: 낱말 중간(특히 '@이름' 의 @ 뒤)에서 줄을 바꾸지 않아요. 아주 긴 낱말만 아무 데서나(점검 PX-021) */
 .room-preview { word-break: keep-all; }
+
+/* 생각 줄 제목: 앞 글과 ' · '로 이어 붙여요(줄 머리 gap .4rem 대신 낱말 사이 한 칸, 점검 PX-039) */
+.ai-step-head > .think-title { margin-left: calc(.25em - .4rem); }

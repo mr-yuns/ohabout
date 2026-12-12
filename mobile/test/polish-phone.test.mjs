@@ -137,3 +137,28 @@ test('PR-05·PX-050·PX-037·PX-047 홈 숫자 카드는 Mac 과 같은 4장, �
   assert.equal(createI18n('en').t('mobile.home.waiting'), 'Waiting on you');
   assert.equal(createI18n('en').t('home.board.wait.approval', { n: 4 }), '4 approvals');
 });
+
+test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까닭·띄어쓰기·생각 줄·승인 대기·아바타·가입 단계·돌아가기·새 채널·프로필·Mac 꺼짐', async () => {
+  const { createI18n } = await import('../../app/core/i18n/index.mjs');
+  const ko = createI18n('ko').t;
+  assert.doesNotMatch(read('src/ui/serviceBots.css'), /rgba\(/, 'PX-031 서비스 봇 변경 보기 고정 색 없음');
+  assert.doesNotMatch(read('src/ui/setupm.css'), /#e9e8e3|#1f1f1d|#3a3935|conic-gradient/, 'PX-031·PX-048 처음 설정 미리보기·무지개는 한 벌 변수');
+  assert.match(read('src/ui/setupm.css'), /\.m-modes \.m-pv \{[^}]*inset 0 0 0 1px var\(--line-strong\)/);
+  assert.equal((read('src/ui/Me.jsx').match(/<Section className="seg-section"/g) || []).length, 3, 'PX-034');
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /const ISO_TONE = \{ ok: 'ok', stale: 'warn', failed: 'bad' \};/, 'PX-035');
+  assert.match(me, /t\('mobile\.me\.isoNotInstalled'\)/);
+  assert.equal((me.match(/className="page-actions-hint"/g) || []).length, 3, 'PX-036');
+  assert.equal(ko('mobile.search.ex1'), '이번 주 배포 일정 알려 줘', 'PX-038');
+  assert.match(read('src/ui/AiSteps.jsx'), /think-title">\{`· \$\{p\.title\}`\}/, 'PX-039');
+  const auth = read('src/ui/Auth.jsx');
+  assert.match(auth, /className="m-note center"/, 'PX-040');
+  assert.doesNotMatch(read('src/ui/authm.css'), /\.m-center \.m-person \.avatar \{[^}]*var\(--r-card\)/, 'PX-041');
+  assert.match(auth, /const total = needCode \? 3 : 2;/, 'PX-042');
+  assert.doesNotMatch(auth, /m-coderow">[\s\S]{0,300}auth\.changeEmail[\s\S]{0,40}<\/div>/, 'PX-043 이메일 바꾸기는 카드 밖');
+  assert.match(auth, /addingBack \? t\('nav\.rail\.addAccount'\)/, 'PX-046');
+  assert.doesNotMatch(read('src/mobile.css'), /\.pick-li \{[^}]*border-bottom/, 'PX-045');
+  assert.match(read('src/ui/Profile.jsx'), /pf-quiet-danger/, 'PX-049');
+  assert.match(read('src/ui/WorkspaceScreen.jsx'), /failed\?\.offline \? \(/, 'PX-051');
+  assert.match(read('src/ui/HomeAi.jsx'), /className="dim" onClick=\{\(\) => toast\?\.\(t\('mobile\.aiHome\.needMacOn'\), 'info'\)\}/, 'PX-052');
+});

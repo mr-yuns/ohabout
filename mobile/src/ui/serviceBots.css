@@ -175,8 +175,9 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-diff-m { margin-bottom: 12px; border-radius: var(--r-md); overflow: hidden; font: var(--fs-sm2)/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface); }
 .svc-diff-m > div { display: flex; gap: 8px; padding: 1px 10px; white-space: pre-wrap; word-break: break-word; }
 .svc-diff-m > div > span { flex: none; width: 10px; font-weight: 600; }
-.svc-diff-m > .add { background: rgba(46, 160, 67, .14); }
-.svc-diff-m > .del { background: rgba(218, 54, 51, .12); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .25); }
+/* 더한 줄·뺀 줄은 테마 토큰 색(어둡게에서도 바탕과 구분, 점검 PX-031) */
+.svc-diff-m > .add { background: var(--ok-bg); color: var(--ok-ink); }
+.svc-diff-m > .del { background: var(--danger-bg); color: var(--danger-ink); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
 .svc-auto-upkeep .svc-row-text small:first-of-type { -webkit-line-clamp: 3; }
 .home-svc { padding-bottom: 0; }
 .svc-queue-screen .bar-title h1 { white-space: normal; word-break: keep-all; }
@@ -189,7 +190,7 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .home-svc-group { margin-top: 4px; }
 .home-svc-line { min-height: 56px; }
 .home-svc-icon { flex: none; width: 32px; height: 32px; border-radius: var(--r-md); background: var(--chip); color: var(--sub); display: grid; place-items: center; }
-.home-svc-icon.warn { background: var(--warn-bg, rgba(255, 170, 0, .16)); color: var(--warn-ink, var(--sub)); }
+.home-svc-icon.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .home-svc-icon.bad { color: var(--danger, #c9432b); }
 .home-svc-line .svc-row-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-sm); }
 

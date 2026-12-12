@@ -40,3 +40,8 @@
 .help-fold summary svg { flex: none; color: var(--muted); transition: transform .2s; }
 .help-fold[open] summary svg { transform: rotate(90deg); }
 .help-fold p { margin: 0; padding-bottom: 12px; line-height: 1.5; }
+
+/* 설정 › 봇 › 안전 실행 상태 글 색(점검 PX-035) */
+.iso-state.ok { color: var(--ok-ink); }
+.iso-state.warn { color: var(--warn-ink); }
+.iso-state.bad { color: var(--danger-ink); }

@@ -33,6 +33,7 @@ const PUSH_STATE_IDS = ['off', 'denied', 'ask', 'waiting', 'registered', 'failed
 const PUSH_SHORT_KEY = { off: 'off', ask: 'off', denied: 'off', waiting: 'waiting', registered: 'on', failed: 'failed' };
 const pushStateText = (t, state) => (PUSH_STATE_IDS.includes(state) ? t(`mobile.me.pushState.${state}`) : '');
 const pushShortText = (t, state) => (PUSH_SHORT_KEY[state] ? t(`mobile.me.pushShort.${PUSH_SHORT_KEY[state]}`) : '');
+const ISO_TONE = { ok: 'ok', stale: 'warn', failed: 'bad' };
 const ISOLATION_STATE_KEY = { ok: 'stateOk', stale: 'stateStale', failed: 'stateFailed', unknown: 'stateUnknown', missing: 'stateUnknown', checking: 'stateChecking' };
 
 function Page({ title, onBack, children, right, tab = false }) {
@@ -159,6 +160,8 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       {supported ? (
         <div className="page-actions">
           <Busy className="btn primary wide" disabled={!bot || cleanAlias(alias) === (bot?.alias || '')} onClick={saveAlias}>{t('common.save')}</Busy>
+          {/* 비활성 단추에는 까닭 한 줄(점검 PX-036) */}
+          {bot && cleanAlias(alias) === (bot?.alias || '') ? <p className="page-actions-hint">{t('mobile.me.nothingChanged')}</p> : null}
         </div>
       ) : null}
       {user?.features?.botPlatform === true ? (
@@ -202,9 +205,19 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       ) : null}
       <Section title={t('settings.isolation.title')}>
         {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoLoading')}</span></span></div>
-          : isolationRows(isolation.platforms).map((r) => (
-            <NavRow key={r.id} chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
-          ))}
+          : isolationRows(isolation.platforms).map((r) => {
+            // 상태 글은 색으로도 구분(확인함 초록·다시 확인 주황·실패 빨강), 설치 안 된 것은 '설치 안 됨'. 알 수 없는 오류 원문은 줄 아래 '자세히' 안에(점검 PX-035)
+            const raw = r.state === 'failed' && !r.reason && r.why ? r.why : '';
+            const sub = r.state === 'missing' ? t('mobile.me.isoMissing') : r.state === 'failed' ? (r.reason ? reasonText(r.reason) : t('mobile.me.isoFailedSub')) : r.why || r.version || undefined;
+            const value = r.state === 'missing' ? t('mobile.me.isoNotInstalled') : t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`);
+            return (
+              <React.Fragment key={r.id}>
+                <NavRow chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={sub}
+                  value={<span className={`iso-state ${ISO_TONE[r.state] || ''}`.trim()}>{value}</span>} />
+                {raw ? <HelpFold className="bot-setting-help iso-raw" title={t('chat.markdown.details')}><p>{raw}</p></HelpFold> : null}
+              </React.Fragment>
+            );
+          })}
         <HelpFold className="bot-setting-help" title={t('mobile.me.safeHelp')}><p>{t('settings.isolation.help')}</p></HelpFold>
         {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
       </Section>
@@ -254,7 +267,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   });
   return (
     <Page title={t('nav.rail.themeMenu')} onBack={onBack}>
-      <Section title={t('settings.appearance.mode')} footer={t('mobile.me.themeFooter')}>
+      <Section className="seg-section" title={t('settings.appearance.mode')} footer={t('mobile.me.themeFooter')}>
         <div className="text-size-pick">
           <div className="seg seg-n" role="radiogroup" aria-label={t('settings.appearance.mode')} style={{ gridTemplateColumns: `repeat(${THEME_MODES.length}, minmax(0, 1fr))` }}>
             {THEME_MODES.map((m) => (
@@ -264,7 +277,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           </div>
         </div>
       </Section>
-      <Section title={t('mobile.me.textSize')} footer={t('mobile.me.textSizeFooter')}>
+      <Section className="seg-section" title={t('mobile.me.textSize')} footer={t('mobile.me.textSizeFooter')}>
         <div className="text-size-pick">
           <div className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.textSize')} style={{ gridTemplateColumns: `repeat(${TEXT_SIZES.length}, minmax(0, 1fr))` }}>
             {TEXT_SIZES.map((s) => (
@@ -278,7 +291,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           </div>
         </div>
       </Section>
-      <Section title={t('mobile.me.aiView')} footer={t('mobile.me.aiViewFooter')}>
+      <Section className="seg-section" title={t('mobile.me.aiView')} footer={t('mobile.me.aiViewFooter')}>
         <div className="text-size-pick">
           <div className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.aiView')} style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}>
             {VIEW_MODES.map((m) => (
@@ -534,6 +547,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
           <dl className="account-email"><dt className="field-label">{t('account.profile.email')}</dt><dd>{user.email}</dd></dl>
           <Field label={t('mobile.me.statusOptional')} hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
           <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('common.save')}</Busy>
+          {!changed ? <p className="page-actions-hint">{t('mobile.me.nothingChanged')}</p> : null}
         </div>
       </Section>
       {user.features?.selfHide === true ? (
@@ -673,6 +687,7 @@ export function PasswordPage({ room, toast, onBack }) {
       {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
       <div className="page-actions">
         <Busy className="btn primary wide" disabled={!current || !next || !again} onClick={change} onError={(e) => setProblem(errorText(e))}>{t('account.login.apply')}</Busy>
+        {!current || !next || !again ? <p className="page-actions-hint">{t('mobile.me.pwFillAll')}</p> : null}
       </div>
     </Page>
   );

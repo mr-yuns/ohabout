@@ -113,7 +113,8 @@ function ThinkingRow({ p }) {
       <div className="ai-step-head">
         <Icon.Bulb size={14} className="ai-kind" />
         {p.done ? <span className="ai-step-label">{thinkingLabel(p)}</span> : <span className="ai-shimmer">{thinkingLabel(p)}</span>}
-        {p.title ? <span className="ai-step-target plain">{p.title}</span> : null}
+        {/* '생각함 · 3초 · 실패 원인 찾기': 제목도 ' · '로 이어 붙여요(줄 머리 간격만큼 벌어지지 않게, 점검 PX-039) */}
+        {p.title ? <span className="ai-step-target plain think-title">{`· ${p.title}`}</span> : null}
       </div>
     </div>
   );
