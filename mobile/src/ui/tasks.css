@@ -34,7 +34,7 @@ button.mac-chip:active { opacity: .55; }
 .large-text .task-group li + li .task-line::before { left: calc(var(--gut) + var(--left)); }
 
 /* 승인 대기: 목록 맨 위 노란 띠(여러 개면 띠 안에 줄을 쌓음) */
-.task-approvals { margin: 0; } /* 안의 승인 띠(.ap-strip.inline)가 카드 모양을 가져요(PR-02) */
+.task-approvals { display: flex; flex-direction: column; margin: 0; } /* 안의 승인 띠(.ap-strip.inline)가 카드 모양을 가져요(PR-02). 단추가 글 폭으로 줄지 않고 줄 폭을 채우게 flex 칸 */
 .task-approval { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--tap); padding: 12px 12px 12px 12px; border: 0; background: none; color: var(--ink); text-align: left; }
 .task-approval:active { background: color-mix(in srgb, var(--warn) 14%, transparent); }
 .task-approval-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--warn) 22%, transparent); color: var(--warn-ink); }
