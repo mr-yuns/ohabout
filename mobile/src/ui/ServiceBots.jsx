@@ -1075,7 +1075,13 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
         {room.remote ? <AgentConnections room={room} /> : null}
         {svcOn && error ? <p className="inline-error" role="alert">{error}</p> : null}
         {svcOn && !data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
-        {svcOn && data ? (
+        {svcOn && data && !(data.mine || []).length && !(gh?.installs || []).length && !gh?.pending && !(data.identities || []).length ? (
+          // 아무 연결도 없으면 빈 묶음 둘 대신 한 덩어리(소유자 결정 MX-P10, Mac 설정 › 연결과 같게)
+          <Section className="svc-conn-sec" title={t('settings.nav.connections')}>
+            <p className="section-empty"><b>{t('settings.connections.noneYet')}</b><br />{t('mobile.svc.noneHint')}</p>
+          </Section>
+        ) : null}
+        {svcOn && data && ((data.mine || []).length || (gh?.installs || []).length || gh?.pending || (data.identities || []).length) ? (
           <>
             <Section className="svc-conn-sec" title={t('settings.connections.mine')}>
               {(data.mine || []).map((c) => <ConnRowM key={c.id} c={c} onOpen={setOpen} sub={extSubM(c, ext)} />)}

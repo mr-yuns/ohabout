@@ -725,6 +725,7 @@ export default {
     dropped: 'Disconnected {label}. Triggers that used it were paused.',
     noMine: 'No connections yet. Connect from Mac Settings › Connections.',
     noIdentities: 'No linked external accounts.',
+    noneHint: 'Connect services and outside accounts in Settings › Connections on your Mac, and they show up here.',
     connMacNote: 'Creating connections and linking external accounts is done on the Mac.',
     agentsNone: 'No agents are connected on this Mac. Connect them in Mac Settings › Agent connections.',
     agentsNoMac: 'When your Mac is on, you can see the agents connected there.',

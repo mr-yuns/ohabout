@@ -575,6 +575,7 @@ export default {
     mine: 'My connections',
     mineDesc: "Once connected, bots won't ask again; you only turn them on. Disconnecting stops the triggers of bots that use it.",
     noMine: 'No connections yet',
+    noneYet: 'No connections yet',
     userCan: 'Connections you can make on this server: {list}',
     userNone: 'No outside connections are available on this server yet. Once an admin turns them on, you can connect them here.',
     ids: 'My external accounts',

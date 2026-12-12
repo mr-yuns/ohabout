@@ -725,6 +725,7 @@ export default {
     dropped: '{label} 연결을 끊었어요. 이 연결을 쓰던 트리거는 멈췄어요.',
     noMine: '아직 연결한 서비스가 없어요. Mac의 설정 › 연결에서 서비스를 추가해 주세요.',
     noIdentities: '연결된 외부 계정이 없어요.',
+    noneHint: 'Mac의 설정 › 연결에서 서비스와 외부 계정을 연결하면 여기에 보여요.',
     connMacNote: '서비스 연결과 외부 계정 연결은 Mac에서 해요.',
     agentsNone: '이 Mac에 연결한 에이전트가 없어요. 연결은 Mac의 설정 › 에이전트 연결에서 해요.',
     agentsNoMac: 'Mac이 켜져 있으면 연결한 에이전트를 볼 수 있어요.',
