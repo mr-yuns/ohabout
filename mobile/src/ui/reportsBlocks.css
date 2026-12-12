@@ -15,7 +15,7 @@
 .rep-pad { padding: 0 var(--gut); }
 .rep-pad .btn { width: 100%; }
 .rep-pad .btn.big.gray, .block-row .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
-.rep-foot, .rep-note, .rep-err { margin: 0; padding: 10px calc(var(--gut) + 4px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.rep-foot, .rep-note, .rep-err { margin: 0; padding: 10px calc(var(--gut) + 16px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .rep-note.center { text-align: center; }
 .rep-err { color: var(--danger-ink); }
 .rep-retry { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }
@@ -38,4 +38,4 @@
 .block-row small { font-size: var(--fs-sm2); color: var(--sub); }
 .block-row .btn.small { flex: none; min-height: max(44px, var(--tap)); padding: 0 12px; font-size: var(--fs-md2); }
 .reports-wrap > .section-body { margin: 0 var(--gut); }
-.reports-wrap > .section-foot { padding: 7px calc(var(--gut) + 4px) 0; }
+.reports-wrap > .section-foot { padding: 7px calc(var(--gut) + 16px) 0; }
