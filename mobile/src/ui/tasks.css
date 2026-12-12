@@ -111,7 +111,7 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .limit-strip { display: flex; align-items: center; gap: 10px; width: calc(100% - 32px); margin: 0 16px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); text-align: left; }
 .limit-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .limit-line { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-md); }
-.limit-line > b { flex: none; min-width: 5.5em; font-weight: 600; }
+.limit-line > b { flex: 0 0 7.5rem; width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } /* 이름 열 고정 폭: 플랫폼마다 %·막대 시작이 같은 자리(점검 PX-014) */
 .limit-item { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: var(--fs-sm); }
 .limit-item.warn { color: var(--warn-ink); }
 .limit-item.full { color: var(--danger-ink); }

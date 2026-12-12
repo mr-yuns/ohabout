@@ -745,7 +745,7 @@ test('실제 서버: 새 Mac 에서 로그인하면 지난 글(오래된 쪽·�
   // 방 서버에는 화면이 쓰는 메시지 창 API 만 씀
   for (const r of mac2.requests) assert.match(r, /^GET \/api\/(rooms(\?archived=1)?|rooms\/\d+\?before=\d+|rooms\/\d+\/threads\/\d+|rooms\/\d+\/keys\/members|keys)$/);
   const [hit] = mac2.index.search('위약금 조항', T.home);
-  assert.deepEqual({ ...hit, createdAt: '' }, { id: T.old.id, roomId: T.room, threadId: null, authorName: '가온', authorIsAi: false, roomTitle: '계약 방', body: SECRET.old, createdAt: '' });
+  assert.deepEqual({ ...hit, createdAt: '', authorId: hit.authorId > 0 }, { id: T.old.id, roomId: T.room, threadId: null, authorName: '가온', authorIsAi: false, authorId: true, roomTitle: '계약 방', body: SECRET.old, createdAt: '' }); // 글쓴이 번호도 함께(폰 찾기 결과 얼굴 색)
   assert.deepEqual(mac2.index.search('협상 일정', T.home).map((h) => [h.id, h.threadId, h.authorName]), [[T.reply.id, T.old.id, '나래']]);
   assert.equal(mac2.index.search('채우는 글', T.home).length, 40);
   // 지금 공간 안에서만, 내가 볼 수 있는 방의 글만

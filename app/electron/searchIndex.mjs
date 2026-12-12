@@ -767,7 +767,7 @@ export class SearchIndex {
       const original = m.threadId ? this.byRoom.get(m.roomId)?.get(m.threadId) : null;
       const root = original && !this.authorBlocked(original.authorId) ? rootLine(original.text) : '';
       return {
-        id: m.id, roomId: m.roomId, threadId: m.threadId || null, authorName: m.authorName, authorIsAi: m.authorIsAi, ...(m.svcName ? { svcName: m.svcName } : {}), roomTitle: title,
+        id: m.id, roomId: m.roomId, threadId: m.threadId || null, authorName: m.authorName, authorIsAi: m.authorIsAi, ...(m.authorId ? { authorId: m.authorId } : {}), ...(m.svcName ? { svcName: m.svcName } : {}), roomTitle: title,
         body: m.text.slice(Math.max(0, at - SNIPPET.before), end + SNIPPET.after), createdAt: m.createdAt, ...(m.l10n ? { l10n: m.l10n } : {}), ...(m.game ? { game: m.game } : {}),
         ...(root ? { rootText: root } : {}),
       };

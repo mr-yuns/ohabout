@@ -32,7 +32,7 @@
 .room-find .room-search-form { flex: 1; min-width: 0; display: flex; padding: 0; }
 .room-find .ms-field { height: 44px; border-radius: var(--r-pill); background: var(--glass-strong); box-shadow: var(--hi), inset 0 0 0 1px var(--rim), var(--shadow-glass); }
 .room-find .ms-field:focus-within { box-shadow: var(--hi), inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
-.room-find .ms-cancel { color: var(--accent-ink); font-weight: 600; }
+.room-find .ms-cancel { color: var(--ink); } /* [취소]는 중립 동작이라 어디서나 --ink 400(점검 PX-016, 글자 단추 규칙: 동작 = --accent-ink 500, 취소·닫기 = --ink) */
 .room-find-chip { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; }
 .room-find-card { margin: 8px calc(10px + var(--right)) 8px calc(10px + var(--left)); border-radius: var(--r-panel); overflow: hidden; border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
   background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }

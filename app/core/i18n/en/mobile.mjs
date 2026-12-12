@@ -156,6 +156,7 @@ export default {
     dontAnswer: "Don't answer",
   },
   details: {
+    botHelp: 'About these bot settings',
     botGroup: 'My bot',
     infoChannel: 'Channel info',
     infoDm: 'Direct message info',
@@ -243,6 +244,8 @@ export default {
     inRoom: 'Search messages',
   },
   ask: {
+    noticeShort: (p) => `Parts of related messages go to ${p.name} to write the answer. They don't go to Oh! About servers, and you can turn this off in the Mac app settings.`,
+    noticeMore: 'What gets sent',
     failed: "Couldn't make an answer. Please try again in a moment. If this keeps happening, check the agent connection on your Mac.",
     errUpdate: 'Update the Mac app. The app on this Mac doesn\'t support Ask AI yet.',
     errOffline: "Couldn't reach a Mac that's on. Make sure your Mac is on.",

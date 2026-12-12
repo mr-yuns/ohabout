@@ -367,7 +367,8 @@ export function slimAsk(payload) {
 // 메시지 찾기 결과 한 줄(미리보기·방·시각만). 글 전문은 보내지 않아요.
 export function slimHit(h) {
   if (!h || !Number.isSafeInteger(h.id) || !Number.isSafeInteger(h.roomId)) return null;
-  return { id: h.id, roomId: h.roomId, threadId: Number.isSafeInteger(h.threadId) ? h.threadId : null, roomTitle: str(h.roomTitle, 120), authorName: str(h.authorName, 80), createdAt: str(h.createdAt, 40), preview: str(h.body, 200) };
+  // 글쓴이 번호·봇 글 표시: 폰이 방 화면과 같은 얼굴 색·봇 얼굴로 그리게(폰 점검 PX-019)
+  return { id: h.id, roomId: h.roomId, threadId: Number.isSafeInteger(h.threadId) ? h.threadId : null, roomTitle: str(h.roomTitle, 120), authorName: str(h.authorName, 80), authorId: Number.isSafeInteger(h.authorId) && h.authorId > 0 ? h.authorId : 0, authorIsAi: !!h.authorIsAi, createdAt: str(h.createdAt, 40), preview: str(h.body, 200) };
 }
 const ASK_CODES = new Set(['off', 'noagent', 'notice', 'busy', 'needcheck', 'blocked']); // 묻기를 시작하지 못한 까닭 중 폰이 사실대로 알려 줄 것
 const ASK_FIND_MAX = 20;

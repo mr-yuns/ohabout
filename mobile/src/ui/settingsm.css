@@ -32,6 +32,11 @@
 .sheet-actions .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
 .device-end { background: var(--chip); color: var(--ink); border: 0; }
 
-.bot-setting-help { padding: 0 16px; color: var(--sub); font-size: var(--fs-base); }
-.bot-setting-help summary { cursor: pointer; min-height: 44px; align-content: center; }
-.bot-setting-help p { margin: 0; padding-bottom: 12px; line-height: 1.5; }
+.bot-setting-help { padding: 0 16px; }
+/* 접어 둔 설명(parts.jsx HelpFold): 시스템 삼각형 대신 꺾쇠, 펼치면 90° 돌아요(점검 PX-035) */
+.help-fold { color: var(--sub); font-size: var(--fs-md); }
+.help-fold summary { display: flex; align-items: center; gap: 6px; min-height: var(--tap); cursor: pointer; list-style: none; }
+.help-fold summary::-webkit-details-marker { display: none; }
+.help-fold summary svg { flex: none; color: var(--muted); transition: transform .2s; }
+.help-fold[open] summary svg { transform: rotate(90deg); }
+.help-fold p { margin: 0; padding-bottom: 12px; line-height: 1.5; }

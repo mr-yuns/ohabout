@@ -782,7 +782,7 @@ test('ask.find: 찾을 말·워크스페이스 모양을 보고 Mac 의 찾기 �
   const t = setup();
   const r = t.resultOf(await t.ask('ask.find', { query: ' 배포 ', spaceId: 2 }));
   assert.deepEqual(t.calls.find((c) => c[0] === 'askFind'), ['askFind', '배포', 2]);
-  assert.deepEqual(r.value.hits, [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', preview: '롤백 담당은 박서준 님으로 확인했어요' }]);
+  assert.deepEqual(r.value.hits, [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', authorId: 9, authorIsAi: false, createdAt: '2026-12-05T14:16:00Z', preview: '롤백 담당은 박서준 님으로 확인했어요' }]);
   assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포' }, { from: null })).error?.code, 'bad_request', '보낸 폰을 모르면 거절');
   for (const args of [{}, { query: '' }, { query: 'a'.repeat(201) }, { query: '배포', spaceId: 0 }, { query: '배포', spaceId: '1' }]) assert.equal(t.resultOf(await t.ask('ask.find', args)).error?.code, 'bad_request');
 });

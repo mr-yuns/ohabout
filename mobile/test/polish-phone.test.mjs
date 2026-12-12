@@ -75,3 +75,39 @@ test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로
     assert.doesNotMatch(read(`src/ui/${f}.css`), re, f);
   }
 });
+
+test('PX-008 접힌 머리줄은 진한 유리(뒤 글이 제목과 겹치지 않게)', () => {
+  const m = read('src/mobile.css');
+  assert.match(m, /\.tab-top\.collapsed \{ background: color-mix\(in srgb, var\(--glass-strong-solid\) 94%, transparent\);/);
+  assert.doesNotMatch(m, /\.tab-top\.collapsed \{ background: var\(--bar-bg-grouped\); \}/);
+});
+
+test('PX-013 설정 하위 화면: 첫 화면 묶음 머리글, 빈 상태 한 모양, 신고·차단 좌우 16', () => {
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /<Section title=\{t\('settings\.group\.agents'\)\}>\s*<NavRow icon="Bot"/);
+  assert.match(me, /<Section title=\{t\('settings\.group\.admin'\)\}>\s*<NavRow icon="Building"/);
+  assert.doesNotMatch(me, /<Empty /);
+  const rb = read('src/ui/ReportsBlocks.jsx');
+  assert.doesNotMatch(rb, /<Empty /);
+  assert.equal((rb.match(/<p className="section-empty">/g) || []).length, 2);
+  assert.match(read('src/ui/reportsBlocks.css'), /\.reports-wrap \{[^}]*padding-left: 0; padding-right: 0;/);
+});
+
+test('PX-014·PX-015·PX-016·PX-018: 한도 이름 열 고정, 채널 정보 머리글은 카드 밖·설명은 접기, 글자 단추 색, 안내 카드 간격', () => {
+  assert.match(read('src/ui/tasks.css'), /\.limit-line > b \{ flex: 0 0 7\.5rem; width: 7\.5rem;/);
+  const rd = read('src/ui/RoomDetails.jsx');
+  assert.doesNotMatch(rd, /hint=\{t\('mobile\.me\.othersHelp'\)\}|hint=\{t\('bots\.core\.chainHelp'\)\}/);
+  assert.match(rd, /<HelpFold className="room-details-help" title=\{t\('mobile\.details\.botHelp'\)\}>/);
+  const rdc = read('src/ui/roomDetails.css');
+  assert.doesNotMatch(rdc, /\.room-details-prefs, \.room-details-bot \{ margin: 10px 0; border:/, '봇 묶음 감싸개는 카드가 아님');
+  assert.match(read('src/ui/search.css'), /\.room-find \.ms-cancel \{ color: var\(--ink\); \}/);
+  assert.match(read('src/ui/reportsBlocks.css'), /\.rep-open \{[^}]*color: var\(--accent-ink\);[^}]*font-weight: 500;/);
+  assert.match(read('src/mobile.css'), /\.state-card \{[^}]*margin: 1rem var\(--gut\) 12px;/);
+});
+
+test('PX-017 처음 묻기 안내는 요약 + 펼침, PX-019 찾기 결과 얼굴은 프로필 색·봇 얼굴', () => {
+  const ask = read('src/ui/Ask.jsx');
+  assert.match(ask, /mobile\.ask\.noticeShort[\s\S]{0,200}<HelpFold className="ak-more"/);
+  const s = read('src/ui/Search.jsx');
+  assert.match(s, /<Avatar id=\{h\.authorId \|\| 0\} name=\{h\.authorName\} tone=\{h\.authorIsAi \? undefined : toneOfPerson\(h\)\} ai=\{!!h\.authorIsAi\}/);
+});

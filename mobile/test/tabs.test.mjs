@@ -160,8 +160,10 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     assert.match(ch, /<h1 class="big-title">채널<\/h1>/);
     assert.ok(ch.indexOf('제품-개발') < ch.indexOf('디자인'), '최근 순 한 목록');
     assert.doesNotMatch(ch, /마에스트로/, '채널 탭에는 다이렉트 메시지가 없음');
-    assert.ok(ch.indexOf('디자인') < ch.indexOf('보관한 채널'), '보관한 채널은 맨 아래 한 줄');
-    assert.match(ch, /<span class="archive-name">보관한 채널<\/span>/);
+    // 보관한 채널 줄은 보관한 채널을 받아 1개 이상일 때만(소유자 결정 PR-08) — 서버 그리기에서는 아직 받지 않아 없음. 자리는 목록 맨 아래(소스로 확인)
+    assert.doesNotMatch(ch, /archive-name/, '받기 전·0개면 줄 없음');
+    const chatsSrc = readFileSync(new URL('../src/ui/Chats.jsx', import.meta.url), 'utf8');
+    assert.ok(chatsSrc.indexOf('className="archive-row"') > chatsSrc.indexOf('cards.map'), '보관한 채널은 맨 아래 한 줄');
     assert.match(ch, /aria-label="채널 거르기"/);
     assert.match(ch, /<span class="chat-chip-name">안 읽음<\/span><span class="chat-chip-count">1<\/span>/);
     assert.doesNotMatch(ch, /<span class="chat-chip-name">(그룹|다이렉트)<\/span>/, '그룹·다이렉트 칩은 탭이 맡아 빠짐');

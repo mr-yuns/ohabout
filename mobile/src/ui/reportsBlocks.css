@@ -1,5 +1,5 @@
 /* 설정 › 내 신고·차단한 사용자(ReportsBlocks.jsx): 상태로 보기 고르기, 신고 카드, 차단 줄 */
-.reports-wrap { min-width: 0; margin-top: -8px; }
+.reports-wrap { min-width: 0; margin-top: -8px; padding-left: 0; padding-right: 0; } /* 안의 카드·줄이 저마다 --gut 를 두므로 감싸개는 좌우 0(겹쳐 32 가 되던 것, 점검 PX-013) */
 .rep-filter { margin: 4px var(--gut) 10px; }
 .rep-filter label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-md); color: var(--sub); }
 .rep-filter select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-base); }
@@ -7,7 +7,7 @@
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: .96875rem; font-weight: 500; }
 .rep-card p { margin: 0; font-size: var(--fs-md2); color: var(--sub); }
-.rep-open { align-self: flex-start; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-base); }
+.rep-open { align-self: flex-start; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-base); font-weight: 500; }
 .rep-pill { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs2); font-weight: 500; white-space: nowrap; }
 .rep-pill.new { background: var(--accent-soft); color: var(--accent-ink); }
 .rep-pill.reviewing { background: var(--warn-bg); color: var(--warn-ink); }

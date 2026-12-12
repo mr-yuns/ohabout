@@ -236,6 +236,16 @@ export function Section({ title, footer, children, className = '' }) {
   );
 }
 
+/** 접어 둔 설명: 한 줄 머리(꺾쇠) + 펼치면 설명 글. 설정 › 봇·채널 정보 시트의 긴 도움말에 써요. */
+export function HelpFold({ title, children, className = '' }) {
+  return (
+    <details className={`help-fold ${className}`.trim()}>
+      <summary><Icon.Right size={14} />{title}</summary>
+      {children}
+    </details>
+  );
+}
+
 /** 눌러서 다른 화면으로 가는 줄(오른쪽 꺾쇠). icon 은 색 네모 안의 아이콘. */
 export function NavRow({ icon, lead = null, tone = 'accent', title, sub, value, onClick, badge = 0, danger = false, chevron = true, disabled = false, static: isStatic = false }) {
   const Glyph = icon ? Icon[icon] : null;

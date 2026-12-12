@@ -2,7 +2,7 @@
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN, SUPPORT_EMAIL } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, Empty, Field, Header, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, Choice, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
@@ -164,7 +164,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       {user?.features?.botPlatform === true ? (
         <Section title={t('settings.bot.platform')} footer={gone ? t('settings.bot.platformDisconnectedDesc', { name: platformName(platform) }) : undefined}>
           <NavRow icon="Bot" tone="t1" title={t('settings.bot.cPlatform')} value={gone ? t('settings.bot.platformDisconnected', { name: platformName(platform) }) : platformName(platform)} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
-          <details className="bot-setting-help"><summary>{t('mobile.me.platformHelp')}</summary><p>{t('mobile.me.platformFooter', { unset: !!(bot && !platform) })}</p></details>
+          <HelpFold className="bot-setting-help" title={t('mobile.me.platformHelp')}><p>{t('mobile.me.platformFooter', { unset: !!(bot && !platform) })}</p></HelpFold>
         </Section>
       ) : null}
       {user?.features?.botPlatform === true ? (
@@ -205,7 +205,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
           : isolationRows(isolation.platforms).map((r) => (
             <NavRow key={r.id} chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
           ))}
-        <details className="bot-setting-help"><summary>{t('mobile.me.safeHelp')}</summary><p>{t('settings.isolation.help')}</p></details>
+        <HelpFold className="bot-setting-help" title={t('mobile.me.safeHelp')}><p>{t('settings.isolation.help')}</p></HelpFold>
         {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
       </Section>
       {user?.features?.sealed === true && onMemory ? (
@@ -365,7 +365,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Megaphone" tone="t4" title={t('mobile.me.pushTitle')} value={state === 'denied' || state === 'failed' ? <span className="nav-warn">{pushShortText(t, state)}</span> : pushShortText(t, state)} onClick={() => onGo('settings.push')} />
       </Section>
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}
-      <Section>
+      <Section title={t('settings.group.agents')}>
         <NavRow icon="Bot" tone="t1" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
         {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
       </Section>
@@ -374,7 +374,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Phone" tone="t0" title={t('mobile.me.devices')} onClick={() => onGo('settings.devices')} />
         <ReplacementRequests room={room} toast={toast} />
       </Section>
-      <Section>
+      <Section title={t('settings.group.admin')}>
         <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company || (org?.isPublic ? t('mobile.me.none') : '')} onClick={() => onGo('org')} />
       </Section>
       {user.userBlocks === true || user.moderationReports === true ? (
@@ -912,7 +912,7 @@ export function OrgPage({ room, toast, onBack }) {
                   {member.canScope ? <button type="button" className="btn small gray" onClick={() => setScopeAsk({ member, on: false })}>{t('settings.org.scopeOpen')}</button> : null}
                 </div>
               ))}
-              {!limited.length ? <p className="sheet-note">{t('settings.org.scopeNone')}</p> : null}
+              {!limited.length ? <p className="section-empty">{t('settings.org.scopeNone')}</p> : null}
               {scopeOthers.length ? <NavRow icon="Lock" tone="t3" title={t('settings.org.scopeAdd')} chevron={false} onClick={() => setScoping(true)} /> : null}
             </Section>
           ) : null}
@@ -925,7 +925,7 @@ export function OrgPage({ room, toast, onBack }) {
                   <button type="button" className="btn small gray" onClick={() => setRejecting(u)}>{t('ui.reject')}</button>
                   <Busy className="btn small primary" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approve')}</Busy>
                 </div>
-              )) : <Empty icon="People" title={t('mobile.me.pendingNone')} />}
+              )) : <p className="section-empty">{t('mobile.me.pendingNone')}</p>}
             </Section>
           ) : null}
           {org.me?.orgRole === 'main' && Array.isArray(org.admins) && org.admins.some((admin) => admin.role === 'main') ? (

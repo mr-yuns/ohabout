@@ -73,13 +73,17 @@ export function MessageHits({ hits, query, c }) {
   if (!query || !hits.length) return null;
   const openHit = (h) => { haptic('tap'); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
   const shown = hits.slice(0, SHOWN_HITS);
+  // 얼굴 색은 방·목록과 같은 프로필 색(다이렉트 메시지 상대·나), 모르면 글쓴이 번호로(Avatar 기본). 예전 Mac 은 번호를 주지 않아 이름으로(점검 PX-019).
+  const tones = new Map((c.rooms || []).filter((r) => r.dm?.userId && Number.isInteger(r.dm.tone)).map((r) => [r.dm.userId, r.dm.tone]));
+  if (c.user?.id && Number.isInteger(c.user.tone)) tones.set(c.user.id, c.user.tone);
+  const toneOfPerson = (h) => (h.authorId ? tones.get(h.authorId) : toneOf(h.authorName));
   return (
     <section className="ms-group">
       <h2>{hits.length > SHOWN_HITS ? t('mobile.search.hitsMore', { n: SHOWN_HITS }) : t('mobile.search.hits', { n: shown.length })}</h2>
       <ul className="rows">{shown.map((h) => (
         <li key={`${h.roomId}:${h.id}`}>
           <button type="button" className="room-row ms-hit" onClick={() => openHit(h)}>
-            <Avatar id={0} name={h.authorName} tone={toneOf(h.authorName)} size="md" />
+            <Avatar id={h.authorId || 0} name={h.authorName} tone={h.authorIsAi ? undefined : toneOfPerson(h)} ai={!!h.authorIsAi} size="md" />
             <span className="room-main">
               <span className="room-line"><span className="room-name">{h.authorName}</span><span className="room-when">{h.roomTitle}</span></span>
               <span className="room-line"><span className="room-preview">{marked(h.preview, query)}</span></span>

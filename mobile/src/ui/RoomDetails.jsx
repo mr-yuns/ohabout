@@ -7,7 +7,7 @@ import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiM
 import { botMemoryName, botNameOf, botOthersHere, botPlatformHere } from '@core/botName.mjs';
 import { roomKind, roomKindName, thisRoom } from '@core/roomTerms.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
-import { Avatar, Choice, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Choice, HelpFold, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { RoomSvcSection } from './ServiceBots.jsx';
 import RoomInvite from './RoomInvite.jsx';
@@ -57,7 +57,7 @@ function BotOthersChoice({ value, fallback, busy, onChange, place = null }) {
   return (
     <section className="room-details-bot" aria-busy={busy}>
       <div className="room-details-prefs">
-        <Switch label={botOthersHere(place, t)} hint={t('mobile.me.othersHelp')} checked={on} disabled={busy} onChange={(v) => onChange(v ? 'members' : 'off')} />
+        <Switch label={botOthersHere(place, t)} checked={on} disabled={busy} onChange={(v) => onChange(v ? 'members' : 'off')} />
       </div>
       <p className="sheet-note room-details-bot-state">
         {own ? tSlots(t, 'mobile.details.botOwn', { reset: <button type="button" className="link-btn" disabled={busy} onClick={() => { haptic('tap'); onChange(null); }}>{t('mobile.details.botReset')}</button> }) : t('mobile.details.botFollows')}
@@ -122,10 +122,17 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
       {platform ? <BotPlatformChoice {...platform} place={place} /> : null}
       {chain || onMemory ? (
         <div className="room-details-prefs">
-          {chain ? <Switch label={t('settings.bot.chain')} hint={t('bots.core.chainHelp')} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
+          {chain ? <Switch label={t('settings.bot.chain')} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
           {onMemory ? <NavRow icon="Bookmark" tone="t3" title={botMemoryName(place, t)} sub={t('mobile.details.memorySub', { where: thisRoom(place, '에서', t) })} // hangul-ok: phase 4.4 (josa arg of the core helper)
              onClick={onMemory} /> : null}
         </div>
+      ) : null}
+      {/* 봇 줄 설명은 2~3줄이라 줄 아래에 펼쳐 두지 않고 접어 둬요(점검 PX-015) */}
+      {bot || chain ? (
+        <HelpFold className="room-details-help" title={t('mobile.details.botHelp')}>
+          {bot ? <p>{t('mobile.me.othersHelp')}</p> : null}
+          {chain ? <p>{t('bots.core.chainHelp')}</p> : null}
+        </HelpFold>
       ) : null}
       {members.length > 0 ? (
         <section className="room-details-members">
