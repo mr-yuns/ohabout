@@ -1417,6 +1417,8 @@ const remoteAi = new RemoteAi({
     soloSend: remoteSoloSend,
     soloStop: (key) => { needUser(); return orchestrator.cancel(soloNo(key)); },
     roomAsk: remoteRoomAsk,
+    // 문장 다듬기(폰): 화면의 ai:rewrite 와 같은 검사·같은 실행
+    roomRewrite: (roomId, text, style) => { needUser(); if (!orchestrator.me) throw localError(t('main.app.signUse')); return orchestrator.rewrite(roomNo(roomId), cleanText(text, 20000, 'rewriteBody'), style); },
     // AI에게 묻기·메시지 찾기(폰): 화면과 같은 검사·같은 실행(startAsk), 폰이 정하는 값은 질문·워크스페이스·앞선 쌍뿐
     askStatus: () => remoteAsk.status(),
     askStart: (req, emit, sid) => remoteAsk.start(req, emit, sid),

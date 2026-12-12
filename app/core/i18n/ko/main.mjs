@@ -653,6 +653,7 @@ const main = {
     },
   },
   remoteAi: {
+    rewriteStyleIsntValid: '다듬는 방식이 맞지 않아요.',
     theresNothingSend: '보낼 내용이 비어 있어요.',
     messageTooLong: '보낼 글이 너무 길어요.',
     imageFormatIsntValid: '그림 모양이 맞지 않아요.',

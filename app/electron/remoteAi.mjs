@@ -26,7 +26,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -581,6 +581,15 @@ export class RemoteAi {
         this.watch(from, roomId);
         await d.roomAsk(roomId, text, image);
         return { queued: true };
+      }
+      // 문장 다듬기(폰 입력창 [+] › 문장 다듬기, 폰 점검 PR-06): Mac 입력창의 [문장 다듬기]와 같은 길(ai:rewrite → orchestrator.rewrite). 결과 글만 돌려주고 보내지 않아요.
+      case 'room.rewrite': {
+        if (!d.roomRewrite) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const roomId = roomArg(a.roomId);
+        const text = textArg(a.text);
+        if (!['short', 'polite', 'question'].includes(a.style)) throw refuse('bad_request', t('main.remoteAi.rewriteStyleIsntValid'));
+        const out = await d.roomRewrite(roomId, text, a.style);
+        return { text: typeof out === 'string' ? out : '' };
       }
       case 'room.log': {
         const roomId = roomArg(a.roomId);

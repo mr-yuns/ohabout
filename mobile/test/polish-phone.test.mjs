@@ -209,3 +209,15 @@ test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인
   assert.match(read('src/bridge/remote.js'), /rules\(\) \{\n    return this\.request\('rules'\);/);
   assert.match(read('../app/electron/remoteAi.mjs'), /export const REMOTE_OPS = \['info', 'limits', 'rules',/);
 });
+
+test('PR-06 입력창 [+] › 문장 다듬기: Mac 에 room.rewrite 로 맡기고 미리 본 뒤 바꾸기, Mac 이 꺼져 있으면 안내', () => {
+  const src = read('src/ui/Composer.jsx');
+  assert.match(src, /<SheetAction icon="Wand" sub=\{text\.trim\(\) \? t\('composer\.polishOn'\) : t\('composer\.polishNoBody'\)\} onClick=\{openPolish\}>/);
+  assert.match(src, /if \(!room\.remote\?\.mac\) \{ toast\?\.\(t\('mobile\.composer\.polishNeedMac'\), 'info'\); return; \}/);
+  assert.match(src, /room\.remote\.room\.rewrite\(roomId, source, style\)/);
+  assert.match(src, /rewriteSourceMatches\(draft\.snapshot\(\)\.text, polish\.source\)/);
+  assert.match(read('src/bridge/remote.js'), /rewrite: \(roomId, text, style\) => this\.request\('room\.rewrite', \{ roomId, text, style \}\)/);
+  const mac = read('../app/electron/remoteAi.mjs');
+  assert.match(mac, /'room\.ask', 'room\.rewrite',/);
+  assert.match(mac, /case 'room\.rewrite': \{/);
+});

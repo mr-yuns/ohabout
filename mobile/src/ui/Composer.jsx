@@ -20,7 +20,8 @@ import { askableMembers, botNameOf, mentionLabelOf } from '@core/botName.mjs';
 import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { mentionChoices, pickMentionEdit } from './roomDraft.js';
 import { SvcPick } from './ServiceBots.jsx';
-import { aiLabelOf } from '@app/lib/format.js';
+import { aiLabelOf, MSG_LIMIT } from '@app/lib/format.js';
+import { REWRITE_STYLES, rewriteDropReason, rewriteSourceMatches } from '@app/lib/rewrite.js';
 
 /** 모든 대화 입력칸(채널·1:1·스레드·질문에 답하기)의 안내 글 */
 
@@ -203,6 +204,38 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     setCaret(next);
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(next, next); });
   };
+  // 문장 다듬기(소유자 결정 PR-06): Mac 입력창의 [문장 다듬기]와 같은 일을 내 Mac 에 맡겨요(room.rewrite). 결과는 미리 보고 [이 글로 바꾸기]로만 입력칸에 넣어요.
+  // polish: null | { stage: 'pick' } | { stage: 'busy', source } | { stage: 'preview', source, text } | { stage: 'error', why }
+  const [polish, setPolish] = useState(null);
+  const polishReq = useRef(0);
+  const openPolish = () => {
+    closeTools();
+    if (!text.trim()) { toast?.(t('composer.polishNoBody'), 'info'); return; }
+    if (!room.remote?.mac) { toast?.(t('mobile.composer.polishNeedMac'), 'info'); return; }
+    setPolish({ stage: 'pick' });
+  };
+  const runPolish = async (style) => {
+    const source = text;
+    const id = ++polishReq.current;
+    setPolish({ stage: 'busy', source });
+    try {
+      const out = await room.remote.room.rewrite(roomId, source, style);
+      if (id !== polishReq.current) return;
+      const drop = rewriteDropReason(out?.text, draft.snapshot().text, source, MSG_LIMIT);
+      setPolish(drop ? { stage: 'error', why: drop } : { stage: 'preview', source, text: out.text.trim() });
+    } catch (e) {
+      if (id === polishReq.current) setPolish({ stage: 'error', why: e?.code === 'bad_op' ? t('mobile.composer.polishOldMac') : errorText(e, t('composer.rewriteFailed')) });
+    }
+  };
+  const usePolish = () => {
+    if (!polish || polish.stage !== 'preview') return;
+    if (!rewriteSourceMatches(draft.snapshot().text, polish.source)) { setPolish({ stage: 'error', why: rewriteDropReason(polish.text, draft.snapshot().text, polish.source, MSG_LIMIT) }); return; }
+    setText(polish.text);
+    setPolish(null);
+    haptic('ok');
+    requestAnimationFrame(() => input.current?.focus());
+  };
+  const closePolish = () => { polishReq.current += 1; setPolish(null); };
   const insertAt = () => {
     closeTools();
     const el = input.current;
@@ -345,6 +378,21 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         {tools.includes('game') ? <SheetAction icon="Game" sub={t('composer.menuGameSub')} onClick={() => { closeTools(); setGameMenu('pick'); }}>{t('composer.menuGame')}</SheetAction> : null}
         <SheetAction icon="Smile" onClick={() => { closeTools(); setEmojiMenu(true); }}>{t('mobile.room.addEmoji')}</SheetAction>
         {tools.includes('mention') ? <SheetAction icon="At" sub={t('mobile.composer.mentionSub')} onClick={insertAt}>{t('mobile.composer.mention')}</SheetAction> : null}
+        <SheetAction icon="Wand" sub={text.trim() ? t('composer.polishOn') : t('composer.polishNoBody')} onClick={openPolish}>{t('composer.polish')}</SheetAction>
+      </Sheet>
+      <Sheet open={!!polish} onClose={closePolish} title={t('composer.polish')}>
+        {polish?.stage === 'pick' ? REWRITE_STYLES.map((s) => <SheetAction key={s.value} icon="Wand" onClick={() => runPolish(s.value)}>{s.label}</SheetAction>) : null}
+        {polish?.stage === 'busy' ? <p className="sheet-note polish-wait" role="status"><Spinner small /> {t('composer.polishing')}</p> : null}
+        {polish?.stage === 'error' ? <p className="sheet-note polish-error" role="alert">{polish.why}</p> : null}
+        {polish?.stage === 'preview' ? (
+          <>
+            <p className="polish-preview">{polish.text}</p>
+            <div className="sheet-actions">
+              <button type="button" className="btn gray" onClick={closePolish}>{t('common.cancel')}</button>
+              <button type="button" className="btn primary" onClick={usePolish}>{t('mobile.composer.polishUse')}</button>
+            </div>
+          </>
+        ) : null}
       </Sheet>
       <GamePickerSheet open={gameMenu === 'pick'} room={room} roomId={roomId} dm={dm} onClose={() => setGameMenu(null)} onPick={(type) => setGameMenu(type)} />
       <GameSetupSheet open={!!gameMenu && gameMenu !== 'pick'} room={room} roomId={roomId} type={gameMenu && gameMenu !== 'pick' ? gameMenu : null} members={members} me={me} dm={dm} toast={toast} onClose={() => setGameMenu(null)} />

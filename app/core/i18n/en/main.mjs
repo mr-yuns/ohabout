@@ -653,6 +653,7 @@ const main = {
     },
   },
   remoteAi: {
+    rewriteStyleIsntValid: "The rewrite style isn't valid.",
     theresNothingSend: "There's nothing to send.",
     messageTooLong: 'The message is too long.',
     imageFormatIsntValid: "The image format isn't valid.",

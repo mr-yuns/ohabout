@@ -82,3 +82,8 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .room-search-note p { margin: .25rem 0; }
 .room-search-more { align-self: start; margin: .35rem .75rem; }
 .dm-unavailable { margin: 0; padding: .8rem var(--gut) calc(.8rem + var(--bottom)); color: var(--sub); text-align: center; }
+
+/* 문장 다듬기 시트(PR-06): 다듬은 글 미리보기 상자 + [취소]·[이 글로 바꾸기] */
+.polish-preview { margin: 4px 16px 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--chip); color: var(--ink); font-size: var(--fs-base); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+.polish-wait { display: flex; align-items: center; gap: 8px; }
+.polish-error { color: var(--danger-ink); }

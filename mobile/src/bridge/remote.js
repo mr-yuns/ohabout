@@ -96,6 +96,8 @@ export class RemoteAi extends Emitter {
     this.room = {
       ...scoped('room'),
       ask: (roomId, text, { image } = {}) => this.request('room.ask', { roomId, text, ...(image ? { image: imagePayload(image) } : {}) }),
+      // 문장 다듬기(Mac 입력창과 같은 길): style 'short'|'polite'|'question' → { text }. 옛 Mac 은 bad_op
+      rewrite: (roomId, text, style) => this.request('room.rewrite', { roomId, text, style }),
       log: (roomId, cursor = null) => this.request('room.log', { roomId, cursor }),
       stop: (roomId) => this.request('room.stop', { roomId }),
       watch: (roomId) => this.request('room.watch', { roomId }),

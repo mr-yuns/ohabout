@@ -72,6 +72,7 @@
 | `solo.stop` | `{ key }` | `{ stopped }` | `orchestrator.cancel` |
 | `solo.watch` | `{ key }` | `{ scope, live:{ streamId, kind, startedAt, parts }|null, queued, activity, recent }` | `live.snapshot`, 이번 실행의 줄 |
 | `room.ask` | `{ roomId, text, image? }` | `{ queued:true }` | `notReadyReason` → `orchestrator.chat` (ai:chat 과 같음) |
+| `room.rewrite` | `{ roomId, text, style }` style: `short`·`polite`·`question` | `{ text }` 다듬은 글(보내지 않음, 폰이 미리 보고 [이 글로 바꾸기]로만 입력칸에 넣음). 옛 Mac 은 `bad_op` | `orchestrator.rewrite`(Mac 입력창의 문장 다듬기 `ai:rewrite` 와 같음) |
 | `room.log` | `{ roomId, cursor? }` | `{ entries, cursor }` 내 AI 기록(30줄씩, cursor 는 숫자) | `shellAttachmentLog` |
 | `review.list` | `{ key }` 또는 `{ roomId }`(둘 중 하나) + `{ scope, folder?, base?, paths? }` scope: `uncommitted`·`staged`·`turn`·`branch`, folder: 폴더 번호(0~5), base: 기준 브랜치 이름, turn: 이번 차례의 기록 줄 번호(`turn` 범위에 필수, 폰은 파일 이름을 보내지 않음) | `{ folders:[{ name }], git, branch?, head?, scope, files:[{ path, old?, status, added, removed, binary?, staged, unstaged, nested?, dir?, unreadable?, tooLarge? }], added, removed, more, base?, bases? }` 저장소가 아니면 `{ git:false }`, 폴더가 없으면 `{ none:true }`, 그 범위의 기록에 없는 차례면 빈 목록과 `reason:'turn_unknown'`. 폴더 경로는 보내지 않음 | `reviewListIn`(Mac 화면의 `ai:reviewList`·`solo:reviewList` 와 같은 함수·같은 폴더 판정, 읽기만) |
 | `review.diff` | 위와 같고 `path` 필수 | `{ path, old?, status, binary?, tooLarge?, nested?, dir?, unreadable?, parts:[{ part:'staged'|'unstaged'|'untracked'|'branch', hunks:[{ header, lines }] }] }` 묶음 지문은 보내지 않음 | `reviewDiffIn`(읽기만) |

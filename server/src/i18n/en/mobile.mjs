@@ -295,6 +295,9 @@ export default {
     askSubMany: 'Send it to the person you choose as a question',
     mention: 'Mention someone',
     mentionSub: 'Choose a name to send a notification',
+    polishNeedMac: 'Your Mac needs to be on to polish your message.',
+    polishOldMac: 'Update the Mac app to polish messages from your phone.',
+    polishUse: 'Use this',
     askWho: 'Who do you want to ask?',
   },
   edit: {

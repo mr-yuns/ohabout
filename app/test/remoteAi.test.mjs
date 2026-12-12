@@ -39,6 +39,8 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     soloStop: async (key) => { calls.push(['soloStop', key]); return true; },
     soloRead: async (key) => { calls.push(['soloRead', key]); return key === 'claude:k1'; },
     roomAsk: async (roomId, text) => { calls.push(['roomAsk', roomId, text]); },
+    roomRewrite: async (roomId, text, style) => { calls.push(['roomRewrite', roomId, text, style]); return `${text}(다듬음)`; },
+    rules: async () => ({ reviewBeforeShare: true, aiAutoAnswer: 0, flowAutoJoin: false, askAi: true, remoteAi: true, remoteApprovals: false, investigateWithMySettings: false, limits: { perAskerPerHour: 10, totalPerHour: 9999, concurrent: 2 }, usageWarnAt: 80, secret: 'x' }),
     roomLog: async () => Array.from({ length: 45 }, (_, i) => ({ id: `l${i}`, type: i % 2 ? 'ai' : 'me', text: `줄 ${i}` })),
     roomStop: async (roomId) => { calls.push(['roomStop', roomId]); return true; },
     wsInfo: async (roomId) => { calls.push(['wsInfo', roomId]); return publicWorkspace(ws.get(roomId) || { has: false, available: true, carry: true, folder: '/Users/me/shop' }); },
@@ -965,4 +967,14 @@ test('진행: 생각 글은 보내지 않아도 이어 붙인 글에서 제목�
   assert.equal(ch[1].title, '파일 먼저 보기', '글이 더 늘어도 제목 유지');
   assert.ok(!JSON.stringify(ch).includes('비밀'), '글은 보내지 않음');
   assert.equal(ch.at(-1).done, true);
+});
+
+test('폰 문장 다듬기(room.rewrite)는 화면과 같은 길로 다듬은 글만 돌려주고, 규칙 보기(rules)는 정해진 칸만 보내요(폰 점검 PR-06·PR-07)', async () => {
+  const t = setup();
+  const res = t.resultOf(await t.ask('room.rewrite', { roomId: 3, text: '안녕', style: 'polite' }));
+  assert.deepEqual(res.value, { text: '안녕(다듬음)' });
+  assert.deepEqual(t.calls.find((c) => c[0] === 'roomRewrite'), ['roomRewrite', 3, '안녕', 'polite']);
+  assert.equal(t.resultOf(await t.ask('room.rewrite', { roomId: 3, text: '안녕', style: 'weird' })).error.code, 'bad_request');
+  const rules = t.resultOf(await t.ask('rules', {})).value;
+  assert.deepEqual(rules, { reviewBeforeShare: true, aiAutoAnswer: false, flowAutoJoin: false, askAi: true, remoteAi: true, remoteApprovals: false, investigateWithMySettings: false, limits: { perAskerPerHour: 10, totalPerHour: null, concurrent: 2 }, usageWarnAt: 80 });
 });

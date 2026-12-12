@@ -295,6 +295,9 @@ export default {
     askSubMany: '선택한 사람에게 질문으로 보내요',
     mention: '사람 부르기',
     mentionSub: '이름을 선택해 알림을 보내요',
+    polishNeedMac: 'Mac이 켜져 있어야 문장을 다듬을 수 있어요.',
+    polishOldMac: 'Mac 앱을 업데이트하면 폰에서도 문장을 다듬을 수 있어요.',
+    polishUse: '이 글로 바꾸기',
     askWho: '누구에게 질문할까요?',
   },
   edit: {
