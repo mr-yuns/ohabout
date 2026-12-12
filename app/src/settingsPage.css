@@ -282,3 +282,7 @@
 .set-body .default-folder.compact .df-path .mono { min-width: 0; font-size: var(--fs-meta); color: var(--muted); }
 .set-body .set-test-btn { align-self: flex-start; margin-top: 8px; }
 .set-body .set-row > .set-title-wrap:has(> .set-test-btn) { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+/* [모두 승인](MX-P02): 묶음 제목 줄 오른쪽 / 목록 위 오른쪽 */
+.set-body .mini-label .set-bulk { margin-left: auto; }
+.set-body .mini-label:has(.set-bulk) { display: flex; align-items: center; gap: 6px; }
+.set-body .set-bulk-row { display: flex; justify-content: flex-end; margin-bottom: 8px; }

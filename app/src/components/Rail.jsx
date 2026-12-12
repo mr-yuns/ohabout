@@ -173,11 +173,14 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
     }
   }
   const waiting = (list || []).filter((u) => !done[u.id] && !u.byOrg).length; // 막대 배지와 같은 수(회사 관리자가 승인할 사람은 빼요)
+  // [모두 승인](소유자 결정 MX-P02): 줄 단추는 보조, 묶음 위 주 단추 하나. 회사 관리자 후보는 하나씩 확인하므로 빼요.
+  const bulk = (list || []).filter((u) => !done[u.id] && !u.byOrg && !u.orgAdminCandidate);
   return <>
     <RailButton label={label} badge={count} tone="accent" active={!!anchor} aria-haspopup="menu" aria-expanded={!!anchor}
       onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}><Icon.PersonAdd size={18} /></RailButton>
     {anchor && <Menu anchor={anchor} side="right" up keyNav onClose={() => setAnchor(null)} width={300} reflow={`${list === null}:${(list || []).length}`} label={t('nav.rail.approvalsList')} className="rpop">
       <div className="menu-label rpop-head">{t('nav.rail.approvals')}{waiting > 0 && <span>{t('nav.rail.approvalsWaiting', { n: waiting })}</span>}</div>
+      {bulk.length > 1 && <div className="rpop-bulk"><button type="button" className="btn sm primary" onClick={() => { setAnchor(null); setAsk({ all: bulk, status: 'active', title: t('ui.approveAllAsk', { n: bulk.length }) }); }}>{t('ui.approveAll')}</button></div>}
       {!list && <div className="menu-empty" role="status"><LoadingText /></div>}
       {list && list.length === 0 && !error && <div className="menu-empty">{t('nav.rail.approvalsNone')}</div>}
       {error && <div className="menu-empty rpop-error" role="alert">{error}</div>}
@@ -190,8 +193,8 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
               : <>
                 <button type="button" className="btn sm" onClick={() => { setAnchor(null); setAsk({ u, status: 'reject', title: t('nav.rail.rejectAsk', { name: u.name }) }); }}>{t('ui.reject')}</button>
                 {u.orgAdminCandidate
-                  ? <button type="button" className="btn sm primary" onClick={() => { setAnchor(null); setAsk({ u, status: 'active', title: t('nav.rail.approveAdminAsk', { name: u.name, domain: u.domain }) }); }}>{t('ui.approve')}</button>
-                  : <BusyButton className="btn sm primary" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>}
+                  ? <button type="button" className="btn sm" onClick={() => { setAnchor(null); setAsk({ u, status: 'active', title: t('nav.rail.approveAdminAsk', { name: u.name, domain: u.domain }) }); }}>{t('ui.approve')}</button>
+                  : <BusyButton className="btn sm" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>}
               </>}
         </div>
       ))}
@@ -199,7 +202,7 @@ function ApprovalButton({ user, pendingUsers = 0, orgPending = 0, onPending, onO
       {app && <MenuItem icon={<Icon.People size={16} />} hint={pendingUsers || undefined} onClick={() => open(onPending)}>{t('nav.rail.openUsers')}</MenuItem>}
       {company && <MenuItem icon={<Icon.Building size={16} />} hint={orgPending || undefined} onClick={() => open(onOrg)}>{t('nav.rail.openOrg')}</MenuItem>}
     </Menu>}
-    {ask && <Confirm title={ask.title} confirmLabel={ask.status === 'active' ? t('ui.approve') : t('ui.reject')} danger={ask.status !== 'active'} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, ask.status); setAsk(null); }} />}
+    {ask && <Confirm title={ask.title} confirmLabel={ask.status === 'active' ? t('ui.approve') : t('ui.reject')} danger={ask.status !== 'active'} onClose={() => setAsk(null)} onConfirm={async () => { for (const u of ask.all || [ask.u]) await review(u, ask.status); setAsk(null); }} />}
   </>;
 }
 

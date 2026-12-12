@@ -1411,6 +1411,19 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
     }
   }
 
+  // [모두 승인](MX-P02): 한 번 확인한 뒤 차례로 승인하고 알림 줄은 한 번만
+  async function approveAll(list) {
+    setError('');
+    let n = 0;
+    try {
+      for (const u of list) { await window.room.api('POST', `/api/admin/users/${u.id}`, { status: 'active' }); n += 1; }
+    } catch (e) {
+      setError(e.message);
+    }
+    if (n) onToast(t('ui.approvedN', { n }));
+    await load();
+    onChanged?.();
+  }
   async function update(u, body, done, undo = null) {
     setError('');
     try {
@@ -1496,10 +1509,12 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
       )}
       {error && <ErrorLine text={error} onRetry={!users ? () => { setError(''); window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)).catch(() => {}); load(); } : undefined} />}
       {!users && !error && <p className="hint"><LoadingText /></p>}
-      {ask && <Confirm title={ask.title} confirmLabel={ask.confirmLabel} danger={ask.danger} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
+      {ask && <Confirm title={ask.title} confirmLabel={ask.confirmLabel} danger={ask.danger} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.all) await approveAll(ask.all); else if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
       {groups.filter((g) => g.list.length).map((g) => (
         <div key={g.key} className="user-group">
-          <div className="mini-label">{g.label}<span className="set-countchip">{g.key === 'pending' ? t('settings.users.waiting', { n: g.list.length }) : g.list.length}</span></div>
+          <div className="mini-label">{g.label}<span className="set-countchip">{g.key === 'pending' ? t('settings.users.waiting', { n: g.list.length }) : g.list.length}</span>
+            {/* [모두 승인](소유자 결정 MX-P02): 줄의 [승인]은 보조, 묶음 위 주 단추 하나(회사 관리자 후보·회사 관리자가 승인할 신청은 빼고 한 번 확인) */}
+            {g.key === 'pending' && g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate).length > 1 && (() => { const all = g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate); return <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all, title: t('ui.approveAllAsk', { n: all.length }), label: t('ui.approveAll') })}>{t('ui.approveAll')}</button>; })()}</div>
           <ul className="user-list flat">
             {g.list.map((u) => (
               <li key={u.id}>
@@ -1518,8 +1533,8 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
                     <button className="btn sm" onClick={() => setAsk({ u, body: { status: 'disabled' }, done: t('settings.users.declined', { name: u.name }), title: t('settings.users.askDecline', { name: u.name }) })}>{t('ui.reject')}</button>
                     {/* 회사 관리자 후보는 승인하면 그 회사의 관리자가 되므로 한 번 확인합니다. */}
                     {u.orgAdminCandidate
-                      ? <button className="btn primary sm" onClick={() => setAsk({ u, body: { status: 'active' }, done: t('settings.users.approved', { name: u.name }), title: t('settings.users.askApprove', { name: u.name, domain: u.domain }) })}>{t('ui.approve')}</button>
-                      : <BusyButton className="btn primary sm" onClick={() => update(u, { status: 'active' }, t('settings.users.approved', { name: u.name }))}>{t('ui.approve')}</BusyButton>}
+                      ? <button className="btn sm" onClick={() => setAsk({ u, body: { status: 'active' }, done: t('settings.users.approved', { name: u.name }), title: t('settings.users.askApprove', { name: u.name, domain: u.domain }) })}>{t('ui.approve')}</button>
+                      : <BusyButton className="btn sm" onClick={() => update(u, { status: 'active' }, t('settings.users.approved', { name: u.name }))}>{t('ui.approve')}</BusyButton>}
                   </>
                 )}
                 {/* 내 계정은 행 메뉴가 없어, 구성원 목록에서 숨기기만 따로 둡니다(앱 관리자 계정을 다른 사람 목록에서 빼고 싶을 때). */}
@@ -1739,7 +1754,10 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
           {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
           {!list && !error && <p className="list-empty"><LoadingText /></p>}
           {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>}
-          {ask && <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />}
+          {ask && (ask.all
+            ? <Confirm title={t('ui.approveAllAsk', { n: ask.all.length })} confirmLabel={t('ui.approveAll')} onClose={() => setAsk(null)} onConfirm={async () => { for (const u of ask.all) await review(u, 'active'); setAsk(null); }} />
+            : <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />)}
+          {list && list.length > 1 && <div className="set-bulk-row"><button type="button" className="btn primary sm" onClick={() => setAsk({ all: list })}>{t('ui.approveAll')}</button></div>}
           {list && list.length > 0 && (
             <ul className="user-list flat set-card">
               {list.map((u) => (
@@ -1750,7 +1768,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
                     <span className="member-sub">{[u.title, u.email, u.createdAt && t('settings.org.requested', { when: whenText(u.createdAt) })].filter(Boolean).join(' · ')}</span>
                   </span>
                   <button className="btn text sm" onClick={() => setAsk({ u })}>{t('ui.reject')}</button>
-                  <BusyButton className="btn primary sm" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>
+                  <BusyButton className="btn sm" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>
                 </li>
               ))}
             </ul>

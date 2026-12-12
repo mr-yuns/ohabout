@@ -862,6 +862,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
   const [appointing, setAppointing] = useState(false); // 서브 관리자로 지정할 사람을 고르는 중
   const [appointPick, setAppointPick] = useState(null); // 고른 사람(아래 [지정]으로 확정)
   const [rejecting, setRejecting] = useState(null); // 가입 신청을 거절할지 묻는 중인 사람
+  const [approvingAll, setApprovingAll] = useState(false); // [모두 승인]을 확인하는 중
   const [askAuto, setAskAuto] = useState(false); // 가입 방식을 '승인 없이 바로 가입'으로 바꿀지 묻는 중
   const [hiding, setHiding] = useState(false); // 구성원 목록에서 숨길 사람을 고르는 중
   const [hidePick, setHidePick] = useState(null); // 고른 사람(아래 [숨기기]로 확정)
@@ -994,12 +995,14 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
           ) : null}
           {org.me?.orgAdmin ? (
             <Section className="org-pending" title={t('settings.org.pending')} footer={autoOn ? t('mobile.me.pendingFooterAuto') : t('mobile.me.pendingFooterOrg')}>
+              {/* [모두 승인](소유자 결정 MX-P02, Mac 과 같게): 줄의 [승인]은 보조, 여러 건이면 목록 위 주 단추 하나 */}
+              {pending.length > 1 ? <div className="org-bulk"><button type="button" className="btn small primary" onClick={() => setApprovingAll(true)}>{t('ui.approveAll')}</button></div> : null}
               {pending.length ? pending.map((u) => (
                 <div key={u.id} className="org-person">
                   <span className="avatar">{initial(u.name)}</span>
                   <span className="tx"><b>{u.name}{u.title ? ` · ${u.title}` : ''}</b><small>{u.email} · {shortWhen(u.createdAt)}</small></span>
                   <button type="button" className="btn small gray" onClick={() => setRejecting(u)}>{t('ui.reject')}</button>
-                  <Busy className="btn small primary" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approve')}</Busy>
+                  <Busy className="btn small gray" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approve')}</Busy>
                 </div>
               )) : <p className="section-empty">{t('mobile.me.pendingNone')}</p>}
             </Section>
@@ -1093,6 +1096,12 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
             <div className="sheet-actions">
               <button type="button" className="btn big gray" onClick={() => setAskAuto(false)}>{t('common.cancel')}</button>
               <Busy className="btn big primary" onClick={async () => { await setJoin(true); setAskAuto(false); }} onError={(e) => toast(errorText(e), 'bad')}>{t('account.login.apply')}</Busy>
+            </div>
+          </Sheet>
+          <Sheet open={approvingAll} title={t('ui.approveAllAsk', { n: pending.length })} onClose={() => setApprovingAll(false)}>
+            <div className="sheet-actions">
+              <button type="button" className="btn big gray" onClick={() => setApprovingAll(false)}>{t('common.cancel')}</button>
+              <Busy className="btn big primary" onClick={async () => { for (const u of pending) await room.api('PATCH', `/api/org/users/${u.id}`, { status: 'active' }); haptic('ok'); toast(t('ui.approvedN', { n: pending.length })); setApprovingAll(false); await load(); }} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approveAll')}</Busy>
             </div>
           </Sheet>
           <Sheet open={!!rejecting} title={rejecting ? t('mobile.me.rejectAsk', { name: rejecting.name }) : ''} onClose={() => setRejecting(null)}>

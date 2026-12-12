@@ -584,3 +584,4 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .solo-foot-row > .solo-list-foot { flex: 1; min-width: 0; padding: 0 0 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .solo-foot-row > .agent-limits { flex: 0 1 auto; margin: 0; }
 .solo-foot-row:not(:has(.agent-limits)):has(> .grow) { display: none; }
+.rpop-bulk { display: flex; justify-content: flex-end; padding: 0 8px 4px; }
