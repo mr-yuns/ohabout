@@ -579,3 +579,8 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .head-chip .spin.sm { width: 11px; height: 11px; flex: none; }
 .head-chip .new-dot { width: 6px; height: 6px; box-shadow: none; }
 .notice-chip > span { color: var(--ink-2, var(--ink)); }
+/* 에이전트 목록 바닥 한 줄(MX-P01): 작업 수 · 사용 한도 */
+.solo-foot-row { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; margin: 4px 8px 0; }
+.solo-foot-row > .solo-list-foot { flex: 1; min-width: 0; padding: 0 0 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.solo-foot-row > .agent-limits { flex: 0 1 auto; margin: 0; }
+.solo-foot-row:not(:has(.agent-limits)):has(> .grow) { display: none; }

@@ -119,7 +119,7 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   assert.match(chat, /statusLimits && !statusLimits\.limits\.length && <><dt>\{t\('ai\.chat\.limits'\)\}<\/dt><dd>\{t\(limitStateKey\(statusLimits\)\)\}<\/dd><\/>/);
   assert.doesNotMatch(chat, /key=\{l\.label\}/, '이름표가 같아도 key 가 겹치지 않게');
   const home = src('src/components/Home.jsx');
-  assert.match(home, /<AgentLimits \/>\n\s*\{\/\*[^\n]*\*\/\}\n\s*<AgentFoot onOpen=\{onSettings\} \/>/, '에이전트 탭 목록 아래 연결 카드 바로 위');
+  assert.match(home, /<AgentLimits \/>\n\s*<\/div>\n\s*\{\/\*[^\n]*\*\/\}\n\s*<AgentFoot onOpen=\{onSettings\} \/>/, '에이전트 탭 목록 아래 연결 카드 바로 위');
   const strip = src('src/components/AgentLimits.jsx');
   assert.match(strip, /window\.room\.aiLimitsAll\?\.\(\)/);
   assert.match(strip, /cleanLimits\(v\)/);

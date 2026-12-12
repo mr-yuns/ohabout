@@ -699,14 +699,15 @@ export function SessionList({ shown = true, beside = false, motion = null, onMot
           <span className="grow">{t('solo.ui.jobProgress', { verb: t(`solo.verb.${job.action}`), action: job.action, total: job.total, done: job.done })}</span>
           <button type="button" className="btn sm" disabled={job.stopping} onClick={onStop}>{t('solo.ui.stop')}</button>
         </div>
-      ) : (
-        // 요약 글이 없으면(목록이 비었을 때) 줄을 그리지 않습니다: 빈 줄의 위 선과 아래 '에이전트 연결' 줄의 선이 두 줄로 겹쳐 보였음.
-        listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)
-          ? <div className="solo-list-foot">{listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)}</div>
-          : null
-      )}
-      {/* 연결한 플랫폼 모두의 사용 한도(폰의 에이전트 탭과 같은 값): 연결 카드 바로 위 한 줄, 누르면 플랫폼별 메뉴(AgentLimits.jsx) */}
-      <AgentLimits />
+      ) : null}
+      {/* 목록 바닥 한 줄(소유자 결정 MX-P01): 왼쪽 작업 수 요약 · 오른쪽 사용 한도(폰의 에이전트 탭과 같은 값, 누르면 플랫폼별 메뉴 AgentLimits.jsx).
+          요약 글이 없으면(목록이 비었을 때) 한도만. 작업을 정리하는 중(job)에는 위 진행 줄이 요약 자리를 대신해요. */}
+      <div className="solo-foot-row">
+        {!job && listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)
+          ? <span className="solo-list-foot">{listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)}</span>
+          : <span className="grow" />}
+        <AgentLimits />
+      </div>
       {/* 목록 맨 아래의 에이전트 연결 카드: 대화 화면의 목록과 같은 부품(AgentFoot.jsx)·같은 자리·같은 동작(설정 › 에이전트 연결 열기) */}
       <AgentFoot onOpen={onSettings} />
       {resize}
