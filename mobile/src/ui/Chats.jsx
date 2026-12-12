@@ -2,7 +2,7 @@
 // 큰 제목, 채운 찾기 칸, 거르기 칩 한 줄([전체][안 읽음] + 그 탭의 종류가 든 즐겨찾는 그룹, ChatGroups.jsx), 그 아래 최근 순 한 목록(즐겨찾기는 맨 위),
 // 채널 탭 끝의 '보관한 채널' 줄(다이렉트 메시지는 보관이 없어요).
 // kind: 'channel' · 'dm'. 즐겨찾는 그룹은 저장 모양을 그대로 두고 그 탭의 종류만 보여요(navLists.js groupsForKind).
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { Empty, ErrorState, Icon, IconButton, Skeleton, usePull } from './parts.jsx';
 import { useArrivals } from '@app/lib/arrivals.js';
@@ -46,7 +46,7 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   // 고른 워크스페이스에 보이는 방만 다룹니다(검색·칩·개수 모두 그 안에서). 규칙은 Mac 과 같은 visibleInSpace.
   const space = c.space || null;
   const joined = useMemo(() => roomsInSpace(roomsOfKind(rooms, kind).filter((r) => r.joined && !r.archived), space), [rooms, kind, space]);
-  const archivedShown = useMemo(() => (archived ? roomsInSpace(roomsOfKind(archived, kind), space) : null), [archived, kind, space]);
+  const archivedShown = useMemo(() => (Array.isArray(archived) ? roomsInSpace(roomsOfKind(archived, kind), space) : null), [archived, kind, space]);
   const shown = useMemo(() => byRecent(joined), [joined]);
   // 거르기 칩(이 기기에서만 기억): 전체·안 읽음. 즐겨찾는 그룹 칩을 고르면 '전체'로 돌아감
   const [filter, setFilter] = useState('all');
@@ -65,11 +65,13 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const reconnecting = conn?.status === 'waiting' || conn?.status === 'connecting';
   const visibleProblem = problem && !(reconnecting && problemCode === 'offline') ? problem : '';
   const compose = () => c.go(kind === 'dm' ? 'dmPick' : 'groupPick');
-  const toggleArchived = () => {
-    const next = !archivedOpen;
-    setArchivedOpen(next);
-    if (next && !archived) c.room.api('GET', '/api/rooms?archived=1').then((r) => setArchived(r.rooms || [])).catch(() => setArchived([]));
-  };
+  // 보관한 채널은 채널 탭을 열 때 한 번 받아 둬요: 0개면 줄을 숨기고(소유자 결정 PR-08), 받지 못하면 줄을 두고 펼치면 안내 + [다시 시도](점검 B-004).
+  const loadArchived = useCallback(() => {
+    setArchived(null);
+    c.room.api('GET', '/api/rooms?archived=1').then((r) => setArchived(r.rooms || []), () => setArchived('failed'));
+  }, [c.room]);
+  useEffect(() => { if (kind === 'channel' && active && archived === null) loadArchived(); }, [kind, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleArchived = () => setArchivedOpen((open) => !open);
   // 목록을 불러온 뒤 온 줄·새로 생긴 방만 차례로 떠오릅니다(@app/lib/arrivals.js).
   const enter = useArrivals(rooms.map((r) => r.id), !(loading && !rooms.length));
   const row = (r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={setLongRoom} enter={enter(r.id)} />;
@@ -101,14 +103,14 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
             ? <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={T.groupEmpty} action={<button type="button" className="btn" onClick={() => c.go('chatGroup', { fields: 'rooms', groupId: selected, kind })}>{T.pick}</button>} />
             : <p className="sec-empty">{filter === 'unread' ? T.unread : T.empty}</p>
         )) : null}
-        {kind === 'channel' && !inGroup && joined.length ? (
-          <>
+        {kind === 'channel' && !inGroup && joined.length && (archived === 'failed' || archivedShown?.length) ? (
+          <div className="archive-block">
             <button type="button" className="archive-row" aria-expanded={archivedOpen} onClick={toggleArchived}>
               <span className="archive-icon" aria-hidden="true"><Icon.Archive size={18} /></span><span className="archive-name">{t('nav.archived.channels')}</span>{archivedShown ? <b>{archivedShown.length}</b> : null}<Icon.Chevron open={archivedOpen} size={14} />
             </button>
-            {archivedOpen && archivedShown && archivedShown.length ? <ul className="rows">{byRecent(archivedShown).map((r) => <RoomRow key={r.id} r={r} onOpen={onOpen} />)}</ul> : null}
-            {archivedOpen && archivedShown && !archivedShown.length ? <p className="sec-empty">{t('nav.archived.none')}</p> : null}
-          </>
+            {archivedOpen && archivedShown?.length ? <ul className="rows">{byRecent(archivedShown).map((r) => <RoomRow key={r.id} r={r} onOpen={onOpen} />)}</ul> : null}
+            {archivedOpen && archived === 'failed' ? <p className="sec-empty inline-error" role="alert">{t('mobile.chats.archivedFailed')} <button type="button" className="link-btn" onClick={loadArchived}>{t('common.retry')}</button></p> : null}
+          </div>
         ) : null}
       </div>
       <RoomGroupSheet c={c} kind={kind} groups={groups} room={longRoom} onClose={() => setLongRoom(null)} />

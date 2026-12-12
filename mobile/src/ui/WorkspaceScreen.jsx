@@ -207,14 +207,14 @@ export function FlowStartBar({ remote, roomId, ws, toast, onWs }) {
 
 /** 한 방의 작업 공간 */
 /** 남의 글이 든 세션 알림(3a-2): Mac(WorkspaceParts.jsx SharedNotice)과 같은 글, [닫기]는 Mac 과 같은 길(ws.noticeClose). 막지 않아요. */
-export function SharedNotice({ remote, roomId, ws, onWs }) {
+export function SharedNotice({ remote, roomId, ws, onWs, toast = null }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   if (!ws?.sharedNotice) return null;
   const close = async () => {
     if (busy) return;
     setBusy(true);
-    try { const next = await remote.ws.noticeClose(roomId); if (next) onWs?.(next); } catch { /* 다음에 다시 보임 */ } finally { setBusy(false); }
+    try { const next = await remote.ws.noticeClose(roomId); if (next) onWs?.(next); } catch (e) { toast?.(errorText(e), 'bad'); /* 알림은 남아 다시 누를 수 있어요(점검 B-006) */ } finally { setBusy(false); }
   };
   return (
     <div className="ws-alert" role="note">
@@ -226,14 +226,14 @@ export function SharedNotice({ remote, roomId, ws, onWs }) {
 }
 
 /** 남의 글·바깥 글 차례에서 작업 기억이 바뀜(3a-2 2차): Mac(WorkspaceParts.jsx MemoryNotice)과 같은 글. 파일은 Mac 에 있어 폰은 [확인했어요]만. */
-export function MemoryNotice({ remote, roomId, ws, onWs }) {
+export function MemoryNotice({ remote, roomId, ws, onWs, toast = null }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   if (!ws?.memoryTaint) return null;
   const ok = async () => {
     if (busy) return;
     setBusy(true);
-    try { const next = await remote.ws.memoryOk(roomId); if (next) onWs?.(next); } catch { /* 다음에 다시 보임 */ } finally { setBusy(false); }
+    try { const next = await remote.ws.memoryOk(roomId); if (next) onWs?.(next); } catch (e) { toast?.(errorText(e), 'bad'); /* 알림은 남아 다시 누를 수 있어요(점검 B-006) */ } finally { setBusy(false); }
   };
   return (
     <div className="ws-alert" role="note">
@@ -245,13 +245,13 @@ export function MemoryNotice({ remote, roomId, ws, onWs }) {
 }
 
 /** 같은 세션 알림·작업 기억 알림의 한 묶음(3a-2 3차): Mac(WorkspaceParts.jsx WorkspaceNotes)과 같은 차례·낮은 강조의 줄, 둘 다 없으면 그리지 않아요. */
-export function WorkspaceNotes({ remote, roomId, ws, onWs }) {
+export function WorkspaceNotes({ remote, roomId, ws, onWs, toast = null }) {
   const { t } = useT();
   if (!ws?.sharedNotice && !ws?.memoryTaint) return null;
   return (
     <div className="ws-alerts" role="group" aria-label={t('workspace.alerts')}>
-      <SharedNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} />
-      <MemoryNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} />
+      <SharedNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} toast={toast} />
+      <MemoryNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} toast={toast} />
     </div>
   );
 }
@@ -331,7 +331,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
           {failed.retry && remote.mac ? <button type="button" className="link-btn" onClick={read}>{t('common.retry')}</button> : null}
         </div> : null}
         <WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} />
-        <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} />
+        <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />
         {decisionId && ws?.has && reviewed !== target ? <div className="ws-alert"><p>{t('mobile.wsScreen.reviewPrivate')}</p><Busy className="btn primary" onClick={review}>{t('mobile.wsScreen.reviewStart')}</Busy></div> : null}
         {!decisionId && ws?.has && ws.collaborationStart === 'failed' ? <div className="ws-alert"><p role="status">{t('mobile.wsScreen.startFailed')}</p><Busy className="btn" onClick={() => open(false)}>{t('common.retry')}</Busy></div> : null}
         {ws?.has ? <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /> : null}

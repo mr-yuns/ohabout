@@ -7,7 +7,7 @@
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: .96875rem; font-weight: 500; }
 .rep-card p { margin: 0; font-size: var(--fs-md2); color: var(--sub); }
-.rep-open { align-self: flex-start; min-height: 30px; height: 30px; padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-base); }
+.rep-open { align-self: flex-start; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--ink); font-size: var(--fs-base); }
 .rep-pill { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs2); font-weight: 500; white-space: nowrap; }
 .rep-pill.new { background: var(--accent-soft); color: var(--accent-ink); }
 .rep-pill.reviewing { background: var(--warn-bg); color: var(--warn-ink); }

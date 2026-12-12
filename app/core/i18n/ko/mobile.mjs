@@ -14,6 +14,7 @@ export default {
   },
   chats: {
     unreadChip: '안 읽음',
+    archivedFailed: '보관한 채널을 불러오지 못했어요.',
     channel: {
       search: '채널 검색', filter: '채널 거르기',
       none: '아직 참여한 채널이 없어요', noneInSpace: '이 워크스페이스에는 아직 채널이 없어요', noneHint: '새 채널을 만들어 사람들과 이야기해 보세요.',
@@ -796,6 +797,9 @@ export default {
     switchOffline: '서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요.',
     savedTitle: '이 폰에 로그인한 계정',
     removeLabel: '{name} 계정을 이 폰에서 빼기',
+    removeAsk: '{name} 계정을 이 폰에서 뺄까요?',
+    removeNote: '다시 쓰려면 이메일과 비밀번호로 로그인하면 돼요.',
+    removeDo: '이 폰에서 빼기',
     backToLogin: '로그인으로 돌아가기',
     needEmail: '이메일을 입력해 주세요.',
     needTemp: '임시 비밀번호를 입력해 주세요.',

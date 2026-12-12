@@ -14,6 +14,7 @@ export default {
   },
   chats: {
     unreadChip: 'Unread',
+    archivedFailed: "Couldn't load archived channels.",
     channel: {
       search: 'Search channels', filter: 'Filter channels',
       none: "You haven't joined any channels yet", noneInSpace: 'There are no channels in this workspace yet', noneHint: 'Create a channel to start talking with people.',
@@ -796,6 +797,9 @@ export default {
     switchOffline: "Couldn't reach the server. Try again in a moment.",
     savedTitle: 'Accounts signed in on this phone',
     removeLabel: 'Remove {name} from this phone',
+    removeAsk: 'Remove {name} from this phone?',
+    removeNote: 'To use it again, sign in with your email and password.',
+    removeDo: 'Remove from this phone',
     backToLogin: 'Back to sign in',
     needEmail: 'Enter your email.',
     needTemp: 'Enter your temporary password.',

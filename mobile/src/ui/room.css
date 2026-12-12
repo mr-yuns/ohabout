@@ -177,7 +177,7 @@
 .room-screen .bot-line { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--sub); font-size: var(--fs-sm); line-height: 1.45; }
 .room-screen .bot-line > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .room-screen .bot-line.warn { color: var(--warn-ink); }
-.room-screen .bot-line .btn.sm { flex: none; min-height: 32px; }
+.room-screen .bot-line .btn.sm { flex: none; min-height: var(--tap); }
 .room-screen .msg.mine .bot-lines { align-items: flex-end; text-align: right; }
 /* 넘기기 카드(3b, Mac 의 HandoffCard·handoff.css 와 같은 틀): 머리·제목·요약은 제자리, 맨 아래 줄만 단추 ↔ 상태 */
 .room-screen .handoff-card { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); min-width: 0; text-align: left; }
@@ -189,7 +189,7 @@
 .room-screen .handoff-summary { margin: 0; font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em; overflow-y: auto; }
 .room-screen .handoff-foot { display: flex; flex-direction: column; gap: 4px; min-height: 32px; justify-content: center; }
 .room-screen .handoff-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.room-screen .handoff-actions .btn.sm { min-height: 34px; }
+.room-screen .handoff-actions .btn.sm { min-height: var(--tap); }
 .room-screen .handoff-foot .hint { margin: 0; color: var(--sub); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .room-screen .handoff-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 /* 입력칸 위 상태 줄(Mac .dock > .status-line 과 같은 규칙): 봇끼리 대화·봇 답변 대기/준비 중을 " · " 로 이은 한 줄.

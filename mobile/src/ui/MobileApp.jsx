@@ -431,9 +431,10 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
           {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}
           <div className="acts2">
             <Busy className="m-btn" onClick={boot}>{t('auth.connect.retryNow')}</Busy>
-            <button type="button" className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))}>{t('nav.rail.logout')}</button>
+            <Busy className="m-btn text" onClick={() => room.logout().then(() => setPhase('auth'))} onError={(e) => toast(errorText(e), 'bad')}>{t('nav.rail.logout')}</Busy>
           </div>
         </GlassPanel>
+        {toastNode}
       </main>
     );
   }

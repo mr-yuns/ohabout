@@ -1360,6 +1360,12 @@ html.kb-fit .composer { padding-bottom: 7px; }
 .archive-row { position: relative; border-top: 0; }
 .archive-row::before { content: ''; position: absolute; top: 0; right: 0; left: calc(var(--gut) + var(--left) + 60px); border-top: .5px solid var(--sep); }
 .archive-row .archive-icon { width: 48px; display: inline-flex; justify-content: center; }
+/* 보관한 채널 줄: 목록 폭 그대로(가운데로 줄어들지 않게), 위 선은 끊기지 않고 줄 끝까지, 숫자·꺾쇠는 오른쪽 끝(점검 PX-044) */
+.archive-block { align-self: stretch; }
+.chats-screen .archive-block .archive-row { width: auto; padding: 0 4px 0 0; }
+.chats-screen .archive-block .archive-row::before { left: 0; }
+.archive-block .archive-name { flex: 1 1 auto; min-width: 0; }
+.archive-block .inline-error { margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); }
 /* 어두운 화면: 시트·설정 묶음(--surface #2c2c29) 위의 입력칸은 --field(#2f2f2c)와 거의 같아 경계가 안 보여요. 한 단계 밝은 --chip 으로 */
 :root[data-theme="dark"] :is(.sheet, .section-body, .ap-card) :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) { background-color: var(--chip); }
 
@@ -1434,3 +1440,19 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 .ws-decision-form label { display: grid; gap: 6px; font-weight: 600; }
 .ws-decision-form select, .ws-decision-form textarea { min-width: 0; width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--field-line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); font: inherit; }
 .ws-decision-form .btn, .ws-decision-form .link-btn { min-height: 44px; }
+
+/* ---------- 누르는 칸 44pt(점검 PX-012, 단추 B-008~B-022)
+   보이는 크기는 그대로 두고, 작은 단추는 가운데를 맞춘 투명한 ::after 로 누르는 칸만 44×44 이상으로 넓혀요.
+   ::after 를 이미 다른 데 쓰는 부품은 넣지 않아요(이 목록에 넣기 전에 확인). */
+:is(.chat-chip, .picked-chip, .rep-open, .rep-retry, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
+  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .activity-state .link-btn, .svc-sec-act, .sec-empty .link-btn, .section-empty .link-btn) { position: relative; }
+:is(.chat-chip, .picked-chip, .rep-open, .rep-retry, .ladder-player, .ladder-all, .game-person, .game-fair, .mfull-mode, .who-btn, .avatar-btn,
+  .composer-files .up-x, .up-x, .ap-more, .ws-chip, .toast-action, .inline-error .link-btn, .activity-state .link-btn, .svc-sec-act, .sec-empty .link-btn, .section-empty .link-btn)::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
+}
+.up-tile .up-x::after { inset: auto; }
+/* 승인 시트의 경로(글 안 밑줄 단추)는 줄 안 글자라 위아래로만 넓혀요 */
+.ap-path { position: relative; }
+.ap-path::after { content: ''; position: absolute; inset: -12px -2px; }
+/* 글 줄 높이 그대로는 너무 작은 단추: 높이를 44 로(보이는 모양은 같은 글·같은 테두리) */
+.seg button, .ai-todo-head, .mac-row { min-height: var(--tap); }

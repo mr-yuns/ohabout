@@ -34,7 +34,7 @@
 .rv-part-label { margin: .6rem 0 .2rem; font-size: var(--fs-sm); font-weight: 600; color: var(--sub); }
 .rv-code { margin: .4rem 0; overflow-x: hidden; border: .5px solid var(--line); border-radius: var(--r-md); font-family: var(--mono); font-size: .78rem; line-height: 1.45; background: var(--surface); }
 .rv-row { width: 100%; }
-.rv-line { display: flex; align-items: flex-start; width: 100%; min-height: 1.8rem; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--ink-2); }
+.rv-line { display: flex; align-items: center; width: 100%; min-height: var(--tap); padding: 0; border: 0; background: none; text-align: left; font: inherit; color: var(--ink-2); }
 .rv-line:active:not(:disabled) { filter: brightness(.94); }
 .rv-gut { flex: none; width: 2.4rem; padding: .15rem .35rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; user-select: none; }
 .rv-mark { flex: none; width: 1.1rem; padding: .15rem 0; text-align: center; user-select: none; }

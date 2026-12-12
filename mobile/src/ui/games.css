@@ -158,7 +158,7 @@
 .rps-chip { height: 32px; }
 .rps-hand { min-height: 72px; }
 .game-items { width: 100%; box-sizing: border-box; min-height: 88px; resize: none; }
-.game-person { min-height: 36px; }
+.game-person { min-height: var(--tap); }
 :where(html[data-reduced-motion]) .wheel-spin { transition: none; }
 :where(html[data-reduced-motion]) :is(.die.rolled, .lots-cell.fresh, .game-row.flip) { animation: m-fade var(--dur) linear; }
 .game-setup textarea.game-items { padding: 10px 12px; border: 0; border-radius: var(--r-md); background: var(--field); font: inherit; font-size: var(--fs-base); color: var(--ink); }

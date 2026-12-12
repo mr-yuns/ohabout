@@ -1,6 +1,6 @@
 // 로그인 전 화면: 로그인, 가입(이메일 확인 → 인증번호 → 계정 완성), 승인 대기, 임시 비밀번호로 새 비밀번호 정하기, 비밀번호 재설정, 이 폰에 로그인한 계정.
 import React, { useEffect, useRef, useState } from 'react';
-import { Aurora, Busy, CodeInput, GlassPanel, errorText, haptic, useToast } from './parts.jsx';
+import { Aurora, Busy, CodeInput, GlassPanel, Sheet, errorText, haptic, useToast } from './parts.jsx';
 import { useDeviceRecovery } from '@app/lib/useDeviceRecovery.js';
 import { Ico } from '@app/components/authParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
@@ -81,6 +81,7 @@ function SavedAccounts({ room, setProblem, setEmail }) {
   const { t } = useT();
   const [list, setList] = useState([]);
   const [expired, setExpired] = useState({}); // 로그인이 끝난 저장된 계정 { [key]: true }
+  const [forgetting, setForgetting] = useState(null); // 빼기 전에 묻는 계정
   const load = () => room.accounts().then((l) => setList(l.filter((a) => !a.current))).catch(() => setList([]));
   useEffect(() => { load(); room.accountsExpired?.().then((r) => setExpired(r || {})).catch(() => {}); }, [room]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list.length) return null;
@@ -100,10 +101,19 @@ function SavedAccounts({ room, setProblem, setEmail }) {
               <span className="tx"><b className="saved-account-name">{a.name || a.email}</b><small className="saved-account-sub">{a.email}</small></span>
               {expired[a.key] ? <span className="m-pill warn" title={t('mobile.auth.switchLocked')}>{t('mobile.auth.relogin')}</span> : <span className="chev"><Ico n="chev" s={18} /></span>}
             </Busy>
-            <Busy className="m-savedx saved-account-remove" onClick={async () => { await room.forgetParked(a.key); await load(); }} aria-label={t('mobile.auth.removeLabel', { name: a.name || a.email })}><Ico n="x" s={16} /></Busy>
+            <button type="button" className="m-savedx saved-account-remove" onClick={() => { haptic('tap'); setForgetting(a); }} aria-label={t('mobile.auth.removeLabel', { name: a.name || a.email })}><Ico n="x" s={16} /></button>
           </div>
         ))}
       </GlassPanel>
+      {/* 저장된 계정 빼기는 되돌릴 수 없어 한 번 묻고, 실패하면 화면 안내 줄에 알려요(점검 B-005). */}
+      <Sheet open={!!forgetting} onClose={() => setForgetting(null)} title={forgetting ? t('mobile.auth.removeAsk', { name: forgetting.name || forgetting.email }) : ''}>
+        <div className="logout-sheet">
+          <p className="sheet-note">{t('mobile.auth.removeNote')}</p>
+          <Busy className="sheet-item danger strong" onClick={async () => { await room.forgetParked(forgetting.key); setForgetting(null); await load(); }}
+            onError={(e) => { setForgetting(null); setProblem(errorText(e)); }}><span>{t('mobile.auth.removeDo')}</span></Busy>
+          <button type="button" className="sheet-item cancel" onClick={() => { haptic('tap'); setForgetting(null); }}><span>{t('common.cancel')}</span></button>
+        </div>
+      </Sheet>
     </div>
   );
 }

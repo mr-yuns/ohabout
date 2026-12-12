@@ -86,7 +86,7 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .task-approval-icon.q { background: var(--accent-soft); color: var(--accent-ink); }
 .home-q-mark { font-size: var(--fs-xl); font-weight: 600; }
 .home-ask-allow { flex: none; min-width: 60px; min-height: 40px; padding: 0 16px; border-radius: var(--r-pill); font-size: var(--fs-md); font-weight: 600; justify-content: center; }
-.home-screen .home-group .memo-save { flex: none; min-width: 64px; min-height: 36px; padding: 0 16px; font-size: var(--fs-md); }
+.home-screen .home-group .memo-save { flex: none; min-width: 64px; padding: 0 16px; font-size: var(--fs-md); } /* 높이는 줄 64 의 44 그대로(B-010) */
 .home-screen .toolbar-side { margin-right: 2px; }
 /* 승인한 줄: 잠깐 '승인했어요' + 그려지는 체크(초록), 곧 사라져요 */
 .home-ask-ok { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: var(--r-pill); background: var(--ok-bg, var(--accent-soft)); color: var(--ok-ink); font-size: var(--fs-md); font-weight: 600; }

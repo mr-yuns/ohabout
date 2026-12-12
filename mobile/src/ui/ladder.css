@@ -4,7 +4,7 @@
 .ladder-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; }
 .ladder-title { margin: 0 0 10px; font-size: var(--fs-base); font-weight: 600; }
 .ladder-cols { display: grid; grid-template-columns: repeat(var(--ladder-n), minmax(0, 1fr)); gap: 6px; }
-.ladder-player, .ladder-result { min-height: 32px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-md); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 30px; }
+.ladder-player, .ladder-result { min-height: var(--tap); padding: 0 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-md); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 30px; }
 .ladder-player.on { border-color: var(--c); color: var(--c); }
 .ladder-result { background: var(--chip); border-color: transparent; color: var(--sub); }
 .ladder-result.on { background: var(--surface); border-color: var(--c); color: var(--c); font-weight: 600; }
@@ -18,4 +18,4 @@
 .ladder-summary li { display: inline-flex; align-items: center; gap: 4px; color: var(--c); }
 .ladder-foot { display: flex; align-items: center; gap: 12px; margin-top: 10px; color: var(--sub); font-size: var(--fs-md); }
 .ladder-grow { flex: 1; }
-.ladder-all { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-md); }
+.ladder-all { min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-md); }

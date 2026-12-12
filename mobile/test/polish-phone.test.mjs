@@ -45,3 +45,33 @@ test('PX-005 설정 › 연결은 설정 공통 묶음(Section) 안 줄', () => 
   assert.equal((page.match(/<Section className="svc-conn-sec"/g) || []).length, 3);
   assert.match(read('src/ui/serviceBots.css'), /\.section-body > \.svc-conn-row-m \{[^}]*border-radius: 0; background: transparent;/);
 });
+
+test('B-004·PR-08 보관한 채널: 미리 받아 0개면 줄을 숨기고, 실패하면 안내 + [다시 시도]', () => {
+  const src = read('src/ui/Chats.jsx');
+  assert.match(src, /\.then\(\(r\) => setArchived\(r\.rooms \|\| \[\]\), \(\) => setArchived\('failed'\)\)/);
+  assert.match(src, /joined\.length && \(archived === 'failed' \|\| archivedShown\?\.length\)/);
+  assert.match(src, /mobile\.chats\.archivedFailed[\s\S]{0,80}onClick=\{loadArchived\}/);
+  assert.doesNotMatch(src, /catch\(\(\) => setArchived\(\[\]\)\)/, '실패를 빈 목록으로 삼키지 않음');
+});
+
+test('B-005·B-006·B-007 저장 계정 빼기는 묻고, 작업 공간 알림·연결 안 됨 로그아웃 실패는 알림 줄', () => {
+  const auth = read('src/ui/Auth.jsx');
+  assert.match(auth, /setForgetting\(a\)/);
+  assert.match(auth, /mobile\.auth\.removeAsk/);
+  const ws = read('src/ui/WorkspaceScreen.jsx');
+  assert.doesNotMatch(ws, /catch \{ \/\* 다음에 다시 보임 \*\/ \}/);
+  assert.equal((ws.match(/catch \(e\) \{ toast\?\.\(errorText\(e\), 'bad'\);/g) || []).length, 2);
+  assert.match(read('src/ui/MobileApp.jsx'), /room\.logout\(\)\.then\(\(\) => setPhase\('auth'\)\)\} onError=/);
+});
+
+test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로 넓힘)', () => {
+  const all = css();
+  for (const sel of ['.chat-chip', '.picked-chip', '.rep-retry', '.mfull-mode', '.who-btn', '.ws-chip', '.toast-action', '.svc-sec-act', '.inline-error .link-btn', '.activity-state .link-btn', '.ap-more', '.game-fair']) {
+    assert.ok(all.includes(`${sel},`) || all.includes(`${sel})`), sel);
+  }
+  assert.match(all, /width: max\(100%, 44px\); height: max\(100%, 44px\)/);
+  assert.match(all, /\.seg button, \.ai-todo-head, \.mac-row \{ min-height: var\(--tap\); \}/);
+  for (const [f, re] of [['home', /memo-save \{[^}]*min-height: 36px/], ['room', /bot-line \.btn\.sm \{[^}]*min-height: 32px/], ['room', /handoff-actions \.btn\.sm \{ min-height: 34px/], ['tasks', /task-mac \.mac-chip \{ min-height: 36px/], ['review', /rv-line \{[^}]*1\.8rem/], ['reportsBlocks', /rep-open \{[^}]*30px/], ['ladder', /min-height: 32px/], ['games', /game-person \{ min-height: 36px/]]) {
+    assert.doesNotMatch(read(`src/ui/${f}.css`), re, f);
+  }
+});
