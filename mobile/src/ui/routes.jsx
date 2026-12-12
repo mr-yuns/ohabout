@@ -45,7 +45,7 @@ export const ROUTES = {
   bookmarks: (p, c) => <BookmarkList c={c} />,
   room: (p, c) => (
     <RoomScreen
-      room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
+      room={c.room} roomId={p.roomId} backBadge={otherUnread(c, p.roomId)} dmHint={roomDm(c, p.roomId)} focusId={p.focusId} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       botDefault={botOthersOf(null, c.shared?.bot, c.shared?.gameReferee)}
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
@@ -55,7 +55,7 @@ export const ROUTES = {
   ),
   thread: (p, c) => (
     <RoomScreen
-      room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active}
+      room={c.room} roomId={p.roomId} dmHint={roomDm(c, p.roomId)} threadId={p.threadId} focusId={p.focusId} answering={!!p.answering} me={c.me} turn={c.turn} toast={c.toast} active={p.active} offline={!!c.conn?.notice}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })}
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={() => {}} onProfile={(person) => c.go('profile', { userId: person.id, person })} svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')}
     />

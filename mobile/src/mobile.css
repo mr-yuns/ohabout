@@ -1479,3 +1479,4 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 /* 생각 줄 제목: 앞 글과 ' · '로 이어 붙여요(줄 머리 gap .4rem 대신 낱말 사이 한 칸, 점검 PX-039) */
 .ai-step-head > .think-title { margin-left: calc(.25em - .4rem); }
 .room-intro-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } /* 빈 채널의 [첫 메시지 쓰기]·[사람 초대](MX-P05) */
+.composer-offline { margin: 4px var(--gut) 0; font-size: var(--fs-sm); color: var(--sub); } /* 끊긴 동안 보내기를 막은 까닭(MX-010) */

@@ -62,7 +62,7 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
 // autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, svcBots = [], top = null }) {
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, svcBots = [], top = null, offline = false }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
@@ -251,7 +251,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const ready = files.filter((f) => !f.pending);
   const over = text.length > TEXT_MAX;
   const asking = !!askTo;
-  const canSend = !busy && !files.some((f) => f.pending) && (asking ? !!text.trim() : (text.trim() || ready.length)) && !over;
+  // 폰에는 '연결되면 보내기' 줄이 없어(실패하면 [다시 보내기]만), 연결이 끊긴 동안은 보내기를 막고 까닭을 늘 보여요(MX-010·P09 대신 할 일, 연결 띠가 뜬 뒤부터)
+  const canSend = !busy && !offline && !files.some((f) => f.pending) && (asking ? !!text.trim() : (text.trim() || ready.length)) && !over;
   const submit = async () => {
     if (!canSend) return;
     haptic('tap');
@@ -413,6 +414,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         </ul>
       </Sheet>
       {over ? <p className="inline-error">{t('mobile.composer.overLimit', { max: TEXT_MAX })}</p> : null}
+      {offline ? <p className="composer-offline" role="status">{t('misc.send.offline')}</p> : null}
     </div>
   );
 }

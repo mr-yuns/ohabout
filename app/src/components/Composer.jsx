@@ -573,6 +573,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   useEffect(() => { setTriedSend(false); }, [asking]);
   const blocked = sendBlockReason({ connected, over, uploading, failedUploads: failures.length, asking, targetCount: targetMembers.length, anyTargetDisabled: targetMembers.some((m) => m.disabled), queueOffline, keyWaiting });
   const hasContent = !!wireBody || files.length > 0 || failures.length > 0;
+  const offlineQueue = !connected && queueOffline && !asking;
   const canSend = hasContent && !busy && !blocked && !reply?.loading && !reply?.error;
   // 보내기 단추가 차오르는 움직임(.pop)은 그린 뒤에 쓸 수 있게 된 때만. 쓰던 글이 있는 대화를 열 때(처음 그림)는 차 있는 채로 그려요.
   const firstCanSend = useRef(canSend);
@@ -1044,7 +1045,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           {!threadMode && <ToolIcon label={t('composer.schedule')} disabled={!body || busy} onClick={openSchedule}><Icon.Clock size={16} /></ToolIcon>}
           {connected && !over && body.length > MSG_LIMIT * 0.9 && <span className="composer-note">{t('composer.count', { a: num(body.length), b: num(MSG_LIMIT) })}</span>}
           {/* 첨부를 올리는 동안 보낼 글이 있으면 화살표 자리에 작은 스피너(비활성 글자색)가 돌아요. 다 오르면 화살표로 돌아와요. */}
-          <button ref={sendBtn} className={`send${canSend ? ' ready' : ''}${canSend && sendMoved.current ? ' pop' : ''}`} aria-label={t('composer.send')} aria-busy={blocked === 'uploading' || undefined} title={blocked === 'uploading' ? t('composer.uploading') : t('composer.sendTip')} disabled={!canSend} onClick={() => send()}>{blocked === 'uploading' && hasContent ? <i className="spin sm" aria-hidden="true" /> : <Icon.Up size={16} />}</button>
+          {/* 끊긴 동안 줄을 세우는 입력칸이면 보내기 단추는 '연결되면 보내요'(시계, 보조색): 눌러도 바로 가지 않는다는 것을 미리 보여요(MX-010) */}
+          <button ref={sendBtn} className={`send${canSend ? ' ready' : ''}${canSend && sendMoved.current ? ' pop' : ''}${canSend && offlineQueue ? ' queued' : ''}`} aria-label={offlineQueue ? t('misc.send.queuedSend') : t('composer.send')} aria-busy={blocked === 'uploading' || undefined} title={blocked === 'uploading' ? t('composer.uploading') : offlineQueue ? t('misc.send.queuedSend') : t('composer.sendTip')} disabled={!canSend} onClick={() => send()}>{blocked === 'uploading' && hasContent ? <i className="spin sm" aria-hidden="true" /> : offlineQueue ? <Icon.Clock size={15} /> : <Icon.Up size={16} />}</button>
         </div>
       </div>
       {anchor && (

@@ -585,3 +585,5 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .solo-foot-row > .agent-limits { flex: 0 1 auto; margin: 0; }
 .solo-foot-row:not(:has(.agent-limits)):has(> .grow) { display: none; }
 .rpop-bulk { display: flex; justify-content: flex-end; padding: 0 8px 4px; }
+/* 끊긴 동안 줄을 세우는 보내기(MX-010): 강조색 대신 보조색 + 시계 */
+.send.ready.queued { background: var(--chip); border-color: var(--line); color: var(--ink-2); }
