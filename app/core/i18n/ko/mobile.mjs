@@ -118,6 +118,7 @@ export default {
     reactions: '반응',
     reactRemove: '{name} 반응 빼기',
     moreEmoji: '이모지 더 보기',
+    quickEmoji: { thumbsUp: '좋아요', check: '확인', eyes: '눈', pray: '감사', heart: '하트', smile: '웃음', party: '축하', thinking: '생각 중' },
     replyInThread: '스레드에서 답하기',
     quoteReply: '답장(인용)',
     copyBody: '본문 복사',
@@ -362,7 +363,7 @@ export default {
     listNone: '기다리는 승인이 없어요. 새 요청이 오면 여기에 쌓여요.',
   },
   activity: {
-    approvalsTitle: '작업 공간 승인 요청 {n}',
+    approvalsTitle: '승인 요청 {n}',
     approvalsFooter: '계속 허용·다시 묻지 않기는 Mac에서 정해요.',
     loadingTurn: '처리할 요청을 불러오고 있어요.',
     turnFailed: '요청을 불러오지 못했어요.',

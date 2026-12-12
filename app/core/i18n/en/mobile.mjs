@@ -118,6 +118,7 @@ export default {
     reactions: 'Reactions',
     reactRemove: 'Remove {name} reaction',
     moreEmoji: 'More emoji',
+    quickEmoji: { thumbsUp: 'Thumbs up', check: 'Check mark', eyes: 'Eyes', pray: 'Thank you', heart: 'Heart', smile: 'Smile', party: 'Party', thinking: 'Thinking' },
     replyInThread: 'Reply in thread',
     quoteReply: 'Reply with quote',
     copyBody: 'Copy text',
@@ -362,7 +363,7 @@ export default {
     listNone: 'No approvals waiting. New requests will appear here.',
   },
   activity: {
-    approvalsTitle: 'Work area approval requests {n}',
+    approvalsTitle: 'Approval requests {n}',
     approvalsFooter: "Allow always and Don't ask again are set on your Mac.",
     loadingTurn: 'Loading requests to handle.',
     turnFailed: "Couldn't load requests.",

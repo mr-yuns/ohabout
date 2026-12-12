@@ -86,7 +86,7 @@ export function MessageHits({ hits, query, c }) {
             <Avatar id={h.authorId || 0} name={h.authorName} tone={h.authorIsAi ? undefined : toneOfPerson(h)} ai={!!h.authorIsAi} size="md" />
             <span className="room-main">
               <span className="room-line"><span className="room-name">{h.authorName}</span><span className="room-when">{h.roomTitle}</span></span>
-              <span className="room-line"><span className="room-preview">{marked(h.preview, query)}</span></span>
+              <span className="room-line"><span className="room-preview">{marked(String(h.preview || '').replace(/\s+/g, ' ').trim(), query)}</span></span>
               <span className="sr-only">{shortWhen(h.createdAt)}</span>
             </span>
           </button>

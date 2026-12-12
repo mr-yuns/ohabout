@@ -1,5 +1,5 @@
 import { useT } from '@app/lib/i18n.jsx';
-import EmojiPicker, { EMOJI_NAMES, QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
+import EmojiPicker, { QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
 // 방과 스레드 화면: 글 목록(위로 올리면 지난 글, 날짜 구분선, 같은 사람의 이어 쓴 글 묶기, 처음 안 읽은 글 표시),
 // 쓰기(멘션·사진·파일), 길게 눌러 메뉴(반응·답글·답장·복사), 왼쪽으로 밀어 답장, 스레드, 판정, 나에게 온 질문에 직접 답하기.
 // 채널이면 머리줄 오른쪽에 "내 AI에게 묻기"(채널 AI 화면, 실행은 내 Mac).
@@ -81,8 +81,11 @@ export function stampOf(m, next) {
 
 // botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 대화 정보에서 "기본값 따르기(켜짐)"처럼 보여요.
 // botPlatform: 봇 기본 플랫폼(설정 › 봇, 대화 정보의 "기본 따르기(…)"), onMemory: 이 대화의 방 기억 화면으로(대화 정보에서)
+// 자주 쓰는 반응의 읽어 주는 이름은 보는 사람의 언어로(예전에는 한국어 검색어 표를 그대로 읽었어요, 점검 PX-025)
+const QUICK_IDS = { '👍': 'thumbsUp', '✅': 'check', '👀': 'eyes', '🙏': 'pray', '❤️': 'heart', '😄': 'smile', '🎉': 'party', '🤔': 'thinking' };
 export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, svcOn = false }) {
   const { t, list } = useT();
+  const quickName = (emoji) => (QUICK_IDS[emoji] ? t(`mobile.room.quickEmoji.${QUICK_IDS[emoji]}`) : t('chat.emoji.label', { emoji }));
   const tRef = useRef(t); // 볼 수 없게 된 때(clearAccess)에 그때의 언어로 글을 만들어요(언어가 바뀌어도 다시 불러오지 않게 deps 에는 넣지 않음)
   tRef.current = t;
   // 이 방에 둔 서비스 봇과 진행 중인 실행(설계안 7.5·7.6): 진행 카드·멘션 후보·방 정보가 함께 써요(서버가 서비스 봇을 켠 계정만)
@@ -838,7 +841,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
                 const mine = (menu.reactions || []).some((value) => value.emoji === emoji && value.users.some((user) => user.id === me.id));
                 return (
                   <button key={emoji} type="button" className={`react-btn${mine ? ' on' : ''}`} aria-pressed={mine}
-                    aria-label={mine ? t('mobile.room.reactRemove', { name: EMOJI_NAMES[emoji] || emoji }) : EMOJI_NAMES[emoji] || emoji}
+                    aria-label={mine ? t('mobile.room.reactRemove', { name: quickName(emoji) }) : quickName(emoji)}
                     onClick={() => { haptic('select'); react(menu, emoji); setMenuId(null); }}>{emoji}</button>
                 );
               })}

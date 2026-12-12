@@ -9,6 +9,7 @@ import { loadUnreadThreads, threadPreview, threadsEvent, throttle } from '@app/l
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { aiName, approvalQuestion, approvalWhere } from './aiState.js';
+import { askSheetTitle } from './serviceBots.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import './activity.css';
 
@@ -60,10 +61,11 @@ export default function Activity({ c, active = true, onBack = null }) {
         {approvals.list.length ? <Section title={t('mobile.activity.approvalsTitle', { n: approvals.list.length })} footer={t('mobile.activity.approvalsFooter')}>
           {approvals.list.map((a) => (
             <button key={a.id} type="button" className="note-row tap" onClick={() => { haptic('tap'); approvals.open(a.id); }}>
-              <KindIcon icon="Shield" tone="warn" />
+              <KindIcon icon={a.svcBot ? 'Bot' : 'Shield'} tone="warn" />
               <span className="note-text">
-                <span className="note-title">{approvalQuestion(a)}</span>
-                <span className="note-sub">{[aiName(a.ai), approvalWhere(a, c.rooms)].filter(Boolean).join(' · ')}</span>
+                <span className="note-title">{a.svcBot ? askSheetTitle(a) : approvalQuestion(a)}</span>
+                {/* 서비스 봇 요청은 봇 이름이 보이게(작업 공간 승인과 섞여 보이지 않게, 점검 PX-022) */}
+                <span className="note-sub">{[a.svcBot ? a.svcBot.botName || t('bots.serviceBot') : aiName(a.ai), approvalWhere(a, c.rooms)].filter(Boolean).join(' · ')}</span>
               </span>
               <Icon.Right size={14} className="note-go" />
             </button>

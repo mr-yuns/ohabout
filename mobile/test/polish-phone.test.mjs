@@ -111,3 +111,17 @@ test('PX-017 처음 묻기 안내는 요약 + 펼침, PX-019 찾기 결과 얼�
   const s = read('src/ui/Search.jsx');
   assert.match(s, /<Avatar id=\{h\.authorId \|\| 0\} name=\{h\.authorName\} tone=\{h\.authorIsAi \? undefined : toneOfPerson\(h\)\} ai=\{!!h\.authorIsAi\}/);
 });
+
+test('PX-020·PX-021·PX-022·PX-025: 방 검색 빈 칸 안내, 미리보기 줄바꿈, 알림 승인 묶음 이름, 반응 이름 번역', async () => {
+  assert.match(read('src/ui/RoomMessageSearch.jsx'), /<span className="room-search-hint"><Icon\.Info size=\{14\} \/>\{t\('nav\.search\.hintRoom', \{ room: hintPlace \}\)\}/);
+  assert.match(read('src/mobile.css'), /\.room-preview \{ word-break: keep-all; \}/);
+  assert.match(read('src/ui/Search.jsx'), /h\.preview \|\| ''\)\.replace\(\/\\s\+\/g, ' '\)/);
+  const act = read('src/ui/Activity.jsx');
+  assert.match(act, /a\.svcBot \? a\.svcBot\.botName \|\| t\('bots\.serviceBot'\) : aiName\(a\.ai\)/);
+  const { createI18n } = await import('../../app/core/i18n/index.mjs');
+  const ko = createI18n('ko').t; const en = createI18n('en').t;
+  assert.equal(ko('mobile.activity.approvalsTitle', { n: 2 }), '승인 요청 2');
+  const room = read('src/ui/RoomScreen.jsx');
+  assert.doesNotMatch(room, /EMOJI_NAMES/, '한국어 검색어 표를 화면 읽기 이름으로 쓰지 않음');
+  for (const id of ['thumbsUp', 'check', 'eyes', 'pray', 'heart', 'smile', 'party', 'thinking']) assert.doesNotMatch(en(`mobile.room.quickEmoji.${id}`), /[가-힣]/, id);
+});

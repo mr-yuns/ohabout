@@ -48,3 +48,7 @@
 .room-find-filters > :is(button, select) { min-height: var(--tap); max-width: 100%; padding: 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-pill); background-color: var(--glass-strong); color: var(--ink); font: inherit; }
 .room-find-filters select { width: auto; max-width: 48%; }
 .room-find-filters button[aria-pressed=true], .room-find-filters select:has(option:checked:not([value=""])) { background-color: var(--accent-soft); border-color: var(--accent-ink); color: var(--accent-ink); }
+
+/* 방 안 메시지 검색 빈 칸 안내(점검 PX-020) */
+.room-search-hint { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--sub); text-align: left; }
+.room-search-hint svg { flex: none; margin-top: 3px; }
