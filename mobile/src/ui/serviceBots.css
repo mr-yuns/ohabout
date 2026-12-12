@@ -160,6 +160,12 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-chip.ok { background: var(--ok-bg); color: var(--ok-ink); }
 .svc-conn-row-m { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border-radius: var(--r-lg); background: var(--surface); border: 0; font: inherit; text-align: left; color: inherit; }
 .svc-conn-row-m + .svc-conn-row-m { margin-top: 6px; }
+/* 설정 › 연결: 설정 공통 묶음(.section-body) 안의 줄 — 따로 떨어진 카드가 아니라 한 카드 안 목록 줄(점검 PX-005) */
+.section-body > .svc-conn-row-m { position: relative; min-height: 52px; margin: 0; padding: 10px 16px; border-radius: 0; background: transparent; }
+.section-body > .svc-conn-row-m + .svc-conn-row-m::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: .5px solid var(--sep); }
+.section-body > .svc-conn-row-m.as-btn:active { background: var(--press); }
+.section-body > .svc-loading { margin: 0; padding: 14px 16px; }
+.section-count { color: var(--muted); font-weight: 500; }
 
 /* 둘러보기 제안·기억 정리 바뀐 곳(PR 13, 실행 시트에서 보기만) */
 .svc-row-text small { white-space: pre-line; }

@@ -673,7 +673,12 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     draft.edit(askBotPatch(draft.snapshot(), meRow, m, { quote, reply: !threadId && replyable(m) }));
   };
   const openThread = useCallback((x) => onThread(x.id), [onThread]);
-  const answer = useCallback((x) => onThread(x.id, { answering: true }), [onThread]);
+  // [직접 답하기]: 방에서는 그 질문의 스레드를 답하는 상태로 열고, 스레드 안(질문이 이 스레드의 원글)에서는 아래 입력칸에 바로 초점을 줘요.
+  const [focusTick, setFocusTick] = useState(answering ? 1 : 0);
+  const answer = useCallback((x) => {
+    if (threadId && String(x.id) === String(threadId)) setFocusTick((n) => n + 1);
+    else onThread(x.id, { answering: true });
+  }, [onThread, threadId]);
 
   const waiting = snap?.keyState === 'waiting';
   // 머리 부제 끝의 "내 봇 이름"(Mac 머리글의 내 봇 칩과 같은 값): 누르면 대화 정보가 열리고 거기서 기본 따르기·고정·쉬기를 골라요.
@@ -782,7 +787,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             {statusLineText ? <span className="status-text">{statusLineText}</span> : null}
             {/* [멈추기] 하나로 지금 이어지는 봇끼리 대화 줄기를 모두 멈춰요(대화 구성원 누구나, 한 요청·안내 줄 하나) */}
             {canWrite && chains.length ? (
-              <Busy className="link-btn status-act" onError={(e) => toast?.(errorText(e), 'error')} onClick={() => room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, chainStopBody(chains))}>{t('bots.core.chainStop')}</Busy>
+              <Busy className="link-btn status-act" onError={(e) => toast?.(errorText(e), 'bad')} onClick={() => room.api('POST', `/api/rooms/${roomId}/bot-chain/stop`, chainStopBody(chains))}>{t('bots.core.chainStop')}</Busy>
             ) : null}
           </div>
           <span className="sr-only" role="status">{statusSay}</span>
@@ -790,7 +795,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         ) : null}
         <Composer
           top={threadId ? <label className="also-row"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label> : null}
-          room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={answering}
+          room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={focusTick}
           thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} svcBots={svcRoom?.bots || []}
         />
         </>

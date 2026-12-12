@@ -137,7 +137,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       if (next === 'none') toast(t('settings.bot.platformOff', { none: t('settings.agents.none'), rooms: r.rooms }));
       else toast(t('settings.bot.platformSet', { to: withJosa(platformName(next), TO_JOSA), name: platformName(next), rooms: r.rooms }));
     } catch (e) {
-      toast(errorText(e), 'error');
+      toast(errorText(e), 'bad');
     }
   };
   const defaultName = defaultBotName(user?.name, t);

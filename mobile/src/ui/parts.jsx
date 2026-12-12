@@ -88,11 +88,11 @@ export function Header({ title, sub, onBack, right, lead, wide = false, titleRef
 }
 
 /** 아이콘만 있는 단추(44pt). label 은 VoiceOver 이름이 됩니다. */
-export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false }) {
+export function IconButton({ icon, label, onClick, badge = 0, dot = false, className = '', size = 22, disabled = false, close = false }) {
   const { t } = useT();
   const Glyph = Icon[icon] || Icon.More;
   return (
-    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled}>
+    <button type="button" className={`icon-btn ${className}`.trim()} onClick={(e) => { haptic('tap'); onClick?.(e); }} aria-label={badge ? t('mobile.parts.withBadge', { label, n: badge }) : label} disabled={disabled} data-close={close || undefined}>
       <Glyph size={size} />
       {badge > 0 ? <span className="icon-badge" aria-hidden="true">{badge > 99 ? '99+' : badge}</span> : dot ? <span className="icon-dot" aria-hidden="true" /> : null}
     </button>
@@ -604,7 +604,8 @@ export function useToast() {
     </div>
   ) : null;
   // 띄우는 함수는 늘 같은 함수입니다(효과의 의존값으로 써도 그릴 때마다 다시 돌지 않게).
-  const show = useCallback((text, tone = '', ms, action = null) => setToast({ text, tone, ms: action && !ms ? 5000 : ms, action, at: Date.now() }), []);
+  // 실패 톤은 'bad' 하나예요('error' 로 불러도 'bad' 로 그려 체크 표시가 붙지 않게).
+  const show = useCallback((text, tone = '', ms, action = null) => setToast({ text, tone: tone === 'error' ? 'bad' : tone, ms: action && !ms ? 5000 : ms, action, at: Date.now() }), []);
   return [node, show];
 }
 

@@ -652,11 +652,13 @@ html.kb-fit .composer { padding-bottom: .4rem; }
 @keyframes sheet-down { to { transform: translateY(100%); } }
 @keyframes fade-out { to { opacity: 0; } }
 
-.toast { position: fixed; z-index: 45; top: calc(var(--top) + .5rem); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 1.5rem - var(--left) - var(--right)); display: flex; align-items: center; gap: .55rem; padding: .7rem 1rem; border-radius: var(--r-lg); background: color-mix(in srgb, var(--ink) 94%, transparent); color: var(--bg); font-size: var(--fs-base); font-weight: 500; box-shadow: var(--shadow-pop); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: drop-in .35s var(--ease) both; }
+/* 알림 줄은 아래쪽 탭 막대(66) 바로 위에 떠요. 위에 두면 머리줄의 뒤로 단추·찾기 칸·[취소]를 덮어 그동안 누를 수 없었어요(점검 PX-004).
+   키보드가 떠 있으면 그만큼 위로(--kb), 방 화면에서는 입력창 바로 위예요. */
+.toast { position: fixed; z-index: 45; bottom: calc(var(--kb, 0px) + max(calc(var(--bottom) - 6px), 12px) + 78px); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 1.5rem - var(--left) - var(--right)); display: flex; align-items: center; gap: .55rem; padding: .7rem 1rem; border-radius: var(--r-lg); background: color-mix(in srgb, var(--ink) 94%, transparent); color: var(--bg); font-size: var(--fs-base); font-weight: 500; box-shadow: var(--shadow-pop); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); animation: drop-in .35s var(--ease) both; }
 .toast { white-space: pre-line; overflow-wrap: anywhere; }
 .toast svg { flex: none; }
 .toast.bad { background: var(--danger); color: var(--on-danger); }
-@keyframes drop-in { from { opacity: 0; transform: translate(-50%, -14px) scale(.96); } to { transform: translate(-50%, 0); } }
+@keyframes drop-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { transform: translate(-50%, 0); } }
 
 .viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); animation: viewer-in .25s var(--ease) both; }
 .viewer.dark { background: #000; color: #f4f4f2; }

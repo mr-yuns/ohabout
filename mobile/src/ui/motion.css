@@ -84,7 +84,7 @@
 .sheet-items > * { animation: m-swap var(--dur-slow) var(--ease-out) 40ms both; }
 
 /* 알림 줄: 사라질 때 짧게 위로 빠지며 흐려집니다(parts.jsx useToast 의 leaving). */
-@keyframes toast-out { to { opacity: 0; transform: translate(-50%, -8px) scale(.97); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px) scale(.97); } }
 .toast.leaving { animation: toast-out var(--dur-leave) var(--ease-in) forwards; pointer-events: none; }
 /* 스위치: 손잡이가 미끄러지고, 누르는 동안 iOS 처럼 살짝 넓어집니다. */
 .switch::after { transition: transform var(--dur) var(--ease-out), width var(--dur-fast) var(--ease-soft); }

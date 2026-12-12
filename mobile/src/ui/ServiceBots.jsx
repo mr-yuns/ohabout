@@ -14,7 +14,7 @@ import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, extWho, failText, 
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { requestByLabel } from '@core/botName.mjs';
 import { extLabelText, runLogSteps } from '@core/serviceBotText.mjs';
-import { Busy, Empty, Header, Icon, RoomContext, Sheet, Spinner, errorText, haptic } from './parts.jsx';
+import { Busy, Empty, Header, Icon, RoomContext, Section, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
@@ -1016,20 +1016,23 @@ export function AgentConnections({ room }) {
     room.on?.('foreground', front);
     return () => room.off?.('foreground', front);
   }, [room]);
+  // 설정 공통 묶음(머리글 + 카드 한 장, 좌우 --gut). 빈 상태·불러오는 중·실패도 카드 안 한 줄로 같은 모양이에요(점검 PX-005·PX-013).
   return (
-    <section className="svc-sec">
-      <h2 className="svc-sec-h">{t('settings.nav.ai')}{rows ? <> <span>{rows.length}</span></> : null}</h2>
-      {rows?.map((r) => (
-        <div key={r.id} className="svc-conn-row-m" data-agent={r.id}>
-          <span className="svc-row-text"><b>{r.name}</b>{r.sub ? <small>{r.sub}</small> : null}</span>
-          <span className={`svc-chip ${r.tone === 'ok' ? 'ok' : 'warn'}`}>{r.label}</span>
-        </div>
-      ))}
-      {sid && !off && !rows && !failed ? <><p className="svc-loading"><Spinner small /> {t('common.loading')}</p><MacWaitNotice mac={mac} /></> : null}
-      {rows && !rows.length ? <p className="svc-calm">{t('mobile.svc.agentsNone')}</p> : null}
-      {!sid || off ? <p className="svc-calm">{t('mobile.svc.agentsNoMac')}</p> : null}
-      {failed ? <p className="svc-calm">{t('mobile.svc.agentsFailed')} <button type="button" className="link-btn" onClick={() => setAgain((n) => n + 1)}>{t('common.retry')}</button></p> : null}
-    </section>
+    <>
+      <Section className="svc-conn-sec" title={<>{t('settings.nav.ai')}{rows ? <> <span className="section-count">{rows.length}</span></> : null}</>}>
+        {rows?.map((r) => (
+          <div key={r.id} className="svc-conn-row-m" data-agent={r.id}>
+            <span className="svc-row-text"><b>{r.name}</b>{r.sub ? <small>{r.sub}</small> : null}</span>
+            <span className={`svc-chip ${r.tone === 'ok' ? 'ok' : 'warn'}`}>{r.label}</span>
+          </div>
+        ))}
+        {sid && !off && !rows && !failed ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
+        {rows && !rows.length ? <p className="section-empty">{t('mobile.svc.agentsNone')}</p> : null}
+        {!sid || off ? <p className="section-empty">{t('mobile.svc.agentsNoMac')}</p> : null}
+        {failed ? <p className="section-empty">{t('mobile.svc.agentsFailed')} <button type="button" className="link-btn" onClick={() => setAgain((n) => n + 1)}>{t('common.retry')}</button></p> : null}
+      </Section>
+      {sid && !off && !rows && !failed ? <MacWaitNotice mac={mac} /> : null}
+    </>
   );
 }
 
@@ -1074,22 +1077,20 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
         {svcOn && !data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
         {svcOn && data ? (
           <>
-            <section className="svc-sec">
-              <h2 className="svc-sec-h">{t('settings.connections.mine')}</h2>
+            <Section className="svc-conn-sec" title={t('settings.connections.mine')}>
               {(data.mine || []).map((c) => <ConnRowM key={c.id} c={c} onOpen={setOpen} sub={extSubM(c, ext)} />)}
               <GithubRowsM gh={gh} onOpen={setInst} />
-              {!(data.mine || []).length && !(gh?.installs || []).length && !gh?.pending ? <p className="svc-calm">{t('mobile.svc.noMine')}</p> : null}
-            </section>
-            <section className="svc-sec">
-              <h2 className="svc-sec-h">{t('settings.connections.ids')}</h2>
+              {!(data.mine || []).length && !(gh?.installs || []).length && !gh?.pending ? <p className="section-empty">{t('mobile.svc.noMine')}</p> : null}
+            </Section>
+            <Section className="svc-conn-sec" title={t('settings.connections.ids')}>
               {(data.identities || []).map((i) => (
                 <div key={`${i.provider}:${i.extId}`} className="svc-conn-row-m">
                   <span className="svc-row-text"><b>{i.label || i.extId}</b><small>{label0(i.provider)} · {i.how === 'oauth' ? t('settings.connections.howOauth') : i.how === 'email' ? t('settings.connections.howEmail') : t('settings.connections.howManual')}</small></span>
                   <Busy className="btn small" onClick={() => unlink(i)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('settings.connections.drop')}</Busy>
                 </div>
               ))}
-              {!(data.identities || []).length ? <p className="svc-calm">{t('mobile.svc.noIdentities')}</p> : null}
-            </section>
+              {!(data.identities || []).length ? <p className="section-empty">{t('mobile.svc.noIdentities')}</p> : null}
+            </Section>
             <p className="svc-mac-note"><Icon.Panel size={15} /> {t('mobile.svc.connMacNote')}</p>
           </>
         ) : null}

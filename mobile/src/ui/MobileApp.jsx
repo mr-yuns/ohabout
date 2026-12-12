@@ -3,7 +3,7 @@
 import { BRAND_NAME } from '@core/brand.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Auth, { MBrand, MSpin } from './Auth.jsx';
-import { visibleSearchCancel } from './backTargets.js';
+import { closeModal, visibleSearchCancel } from './backTargets.js';
 import { Ico } from '@app/components/authParts.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
@@ -395,7 +395,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
     }).then((s) => subs.push(s));
     App.addListener('backButton', () => {
       const modal = [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter((el) => !el.closest('[inert]')).at(-1);
-      if (modal) { modal.querySelector('[data-close]')?.click(); return; }
+      if (modal) { closeModal(modal); return; }
       const searchCancel = visibleSearchCancel(document); // 홈 위 찾기 덮개는 뒤로 가기로 먼저 닫아요
       if (searchCancel) { searchCancel.click(); return; }
       const authBack = document.querySelector('.auth [data-back]');

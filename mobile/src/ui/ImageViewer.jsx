@@ -215,7 +215,7 @@ export default function ImageViewer({ src, alt, title, subtitle, loadFull = null
   const node = (
     <div ref={root} className="viewer dark iv" role="dialog" aria-modal="true" aria-label={label}>
       <header ref={bar} className="bar viewer-bar iv-bar">
-        <div className="bar-side"><IconButton icon="Close" label={t('common.close')} className="iv-close" onClick={close} /></div>
+        <div className="bar-side"><IconButton icon="Close" label={t('common.close')} className="iv-close" close onClick={close} /></div>
         <div className="bar-title">
           <h1>{label}</h1>
           {subtitle ? <p>{subtitle}</p> : null}
