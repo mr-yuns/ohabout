@@ -24,13 +24,14 @@ test('지운 메시지 줄: 내가 지웠으면 "내가", 시각 병기', () => 
   assert.equal(deletedLine('김서연', false, ''), '김서연 님이 삭제한 메시지예요.');
 });
 
-test('빈 방 안내: 제목 한 줄만(들어가지 않은 방은 들어가면 보인다고, 그 밖에는 빈 대화). 권유 문장은 없음', () => {
+test('빈 방 안내: 들어가지 않은 방은 들어가면 보인다고, 빈 채널은 [첫 메시지 쓰기]·[사람 초대](소유자 결정 MX-P05)', () => {
   assert.equal(emptyRoomText({ me: null }).title, '채널에 들어가면 메시지를 볼 수 있어요');
   assert.equal(emptyRoomText({ me: {} }).title, '아직 메시지가 없어요');
   for (const me of [null, {}]) assert.equal(emptyRoomText({ me }).body, undefined);
-  // 혼자 있는 채널은 설명 대신 [사람 초대] 단추 하나
+  // 빈 채널의 단추 둘(첫 메시지 쓰기는 입력칸으로, 사람 초대는 채널만)
   const room = readKoSource(new URL('../src/components/Room.jsx', import.meta.url), 'utf8');
-  assert.match(room, /members\.filter\(\(x\) => !x\.disabled\)\.length <= 1 && <button type="button" className="btn" onClick=\{\(\) => onRoomAction\(room\.id, 'invite'\)\}>사람 초대<\/button>/);
+  assert.match(room, />첫 메시지 쓰기<\/button>/);
+  assert.match(room, /\{!room\.dm && <button type="button" className="btn" onClick=\{\(\) => onRoomAction\(room\.id, 'invite'\)\}><Icon\.PersonAdd size=\{14\} \/>사람 초대<\/button>\}/);
 });
 
 test('메뉴 Tab 순환은 방향키와 같은 순환 규칙을 씀', () => {

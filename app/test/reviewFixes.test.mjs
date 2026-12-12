@@ -76,7 +76,7 @@ test('[낮음] 작은 반응: 처음 그릴 때는 그대로, 끝난 뒤 값을 
   assert.ok(!/className=\{`pick-box/.test(read('src/components/Message.jsx') + read('src/components/Home.jsx')), '고르기 칸은 PickBox 하나로');
   // 보내기(30px)는 --spring, 그린 뒤 쓸 수 있게 된 때만(.pop)
   assert.match(css, /\.send\.ready\.pop \{ animation: i-ready var\(--dur-spring\) var\(--spring\); \}/);
-  assert.match(read('src/components/Composer.jsx'), /className=\{`send\$\{canSend \? ' ready' : ''\}\$\{canSend && sendMoved\.current \? ' pop' : ''\}`\}/);
+  assert.match(read('src/components/Composer.jsx'), /className=\{`send\$\{canSend \? ' ready' : ''\}\$\{canSend && sendMoved\.current \? ' pop' : ''\}\$\{canSend && offlineQueue \? ' queued' : ''\}`\}/);
   // 반응 수가 알약 밖으로 비치지 않게 같이 잘림
   assert.match(css, /@keyframes i-num-clip \{ from \{ transform: translateY\(70%\); opacity: 0; clip-path: inset\(0 0 70% 0\); \} \}/);
   // 꺼진 Seg 칸이 골라져 있으면 고리도 흐리게

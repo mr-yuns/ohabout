@@ -66,7 +66,7 @@ test('스위치 손잡이 --spring, 체크는 공용 모양(선이 그려지며 
 test('보내기: 쓸 수 있게 되면 톡, 보내면 화살표가 위로 빠짐(클래스 대신 속성이라 React 가 지우지 않음)', () => {
   const comp = read('src/components/Composer.jsx');
   assert.match(comp, /if \(!scheduleAt\) flySend\(sendBtn\.current\);/);
-  assert.match(comp, /<button ref=\{sendBtn\} className=\{`send\$\{canSend \? ' ready' : ''\}\$\{canSend && sendMoved\.current \? ' pop' : ''\}`\}/);
+  assert.match(comp, /<button ref=\{sendBtn\} className=\{`send\$\{canSend \? ' ready' : ''\}\$\{canSend && sendMoved\.current \? ' pop' : ''\}\$\{canSend && offlineQueue \? ' queued' : ''\}`\}/);
   assert.match(comp, /btn\.setAttribute\('data-fly', ''\);/);
   assert.match(css, /\.send\.ready\.pop \{ animation: i-ready var\(--dur-spring\) var\(--spring\); \}/);
   assert.match(css, /\.send\[data-fly\] svg \{ animation: i-fly 360ms var\(--ease-out\); \}/);

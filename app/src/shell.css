@@ -581,8 +581,8 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .notice-chip > span { color: var(--ink-2, var(--ink)); }
 /* 에이전트 목록 바닥 한 줄(MX-P01): 작업 수 · 사용 한도 */
 .solo-foot-row { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; margin: 4px 8px 0; }
-.solo-foot-row > .solo-list-foot { flex: 1; min-width: 0; padding: 0 0 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.solo-foot-row > .agent-limits { flex: 0 1 auto; margin: 0; }
+.solo-foot-row > .solo-list-foot { flex: none; padding: 0 0 0 10px; white-space: nowrap; } /* '작업 18개'는 짧아 늘 다 보이고 */
+.solo-foot-row > .agent-limits { flex: 1 1 auto; min-width: 0; margin: 0; } /* 한도 쪽이 남는 폭을 쓰고 줄어들면 플랫폼 글자가 말줄임 */
 .solo-foot-row:not(:has(.agent-limits)):has(> .grow) { display: none; }
 .rpop-bulk { display: flex; justify-content: flex-end; padding: 0 8px 4px; }
 /* 끊긴 동안 줄을 세우는 보내기(MX-010): 강조색 대신 보조색 + 시계 */

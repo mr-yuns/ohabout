@@ -57,6 +57,7 @@ try {
   await member.fill('#password', password);
   await member.click('로그인', 'form button');
   await member.has('button.rail-me[aria-label="점검 관리자 계정"]', 60000);
+  await h.onboarding(member); // 이 Mac 에 처음 들어온 계정이면 처음 설정이 떠요(건너뛰기)
   await member.clickCss('button.rail-me');
   await member.click('member@example.invalid', '[role=menuitem]');
   await member.has('button.rail-me[aria-label="점검 팀원 계정"]', 60000);

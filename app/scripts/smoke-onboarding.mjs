@@ -77,7 +77,7 @@ try {
   const mac2 = await openClient('mac2');
   await h.signin(mac2, OWNER, password);
   await mac2.has(sheet, 30000);
-  await mac2.shows('.ob-eyebrow', '새 Mac');
+  await mac2.shows('.ob-eyebrow', '이 Mac에서 처음 열었어요');
   if ((await mac2.read(`document.querySelectorAll('.ob-prog button').length`)) !== 2) throw new Error('새 Mac 은 에이전트·알림 두 단계만이어야 해요');
   await mac2.has('.ob-agtool', 40000);
   await next(mac2);
