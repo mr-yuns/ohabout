@@ -23,7 +23,7 @@
 .mfull-chips li.me { box-shadow: inset 0 0 0 1.5px var(--ink), 0 1px 4px rgba(0, 0, 0, .1); }
 .mfull-mini { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 146px); right: calc(env(safe-area-inset-right, 0px) + 8px); width: 40px; height: min(38vh, 300px);
   padding: 4px; border-radius: var(--r-md); background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
-.mfull-mini canvas { width: 100%; height: 100%; display: block; border-radius: 6px; }
+.mfull-mini canvas { width: 100%; height: 100%; display: block; border-radius: var(--r-xs); }
 .mfull-mode { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 60px); right: calc(env(safe-area-inset-right, 0px) + 8px); height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-pill);
   font: inherit; font-size: var(--fs-sm); color: var(--ink-2); background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); }
 .mfull-me { position: absolute; left: calc(env(safe-area-inset-left, 0px) + 12px); right: calc(env(safe-area-inset-right, 0px) + 12px); bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);

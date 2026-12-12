@@ -23,7 +23,7 @@
 .screen:not(.tab-screen) > .scroll.grouped > .profile-hero + .section { margin-top: 0; }
 .screen:not(.tab-screen) > .scroll.grouped .section-title { padding-bottom: 10px; }
 .screen:not(.tab-screen) .profile-hero { padding-top: 0; margin-top: 4px; }
-.screen:not(.tab-screen) .account-card .form-card { gap: .55rem; }
+.screen:not(.tab-screen) .account-card .form-card { gap: 8px; }
 
 /* 내 기기: 아이콘 칸은 네모, [끝내기]는 회색으로 채운 단추 */
 .device-row .kind-icon { border-radius: var(--r-md); }
@@ -39,7 +39,7 @@
 .help-fold summary::-webkit-details-marker { display: none; }
 .help-fold summary svg { flex: none; color: var(--muted); transition: transform .2s; }
 .help-fold[open] summary svg { transform: rotate(90deg); }
-.help-fold p { margin: 0; padding-bottom: 12px; line-height: 1.5; }
+.help-fold p { margin: 0; padding-bottom: 12px; line-height: var(--lh-body); }
 
 /* 설정 › 봇 › 안전 실행 상태 글 색(점검 PX-035) */
 .iso-state.ok { color: var(--ok-ink); }

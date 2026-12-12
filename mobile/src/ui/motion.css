@@ -110,7 +110,7 @@
 /* 그림자를 매 프레임 다시 그리지 않도록 겉 고리(::after)의 opacity·transform 만 움직입니다(폰 배터리·발열). */
 @keyframes ap-glow { 0%, 100% { opacity: 0; transform: scale(.92); } 50% { opacity: 1; transform: scale(1); } }
 .ap-card-icon, .task-approval-icon { position: relative; }
-.ap-card-icon::after, .task-approval-icon::after { content: ''; position: absolute; inset: -4px; border-radius: calc(var(--r-ctl) + 4px); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 24%, transparent); pointer-events: none; opacity: 0; animation: ap-glow 2.4s ease-in-out 2; }
+.ap-card-icon::after, .task-approval-icon::after { content: ''; position: absolute; inset: -4px; border-radius: calc(var(--r-ctl) + var(--r-xs)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 24%, transparent); pointer-events: none; opacity: 0; animation: ap-glow 2.4s ease-in-out 2; }
 
 /* ---------- 에이전트 탭: 다시 받기 ----------
    탭에 들어올 때마다 Mac 에서 목록을 다시 받습니다. 보던 목록은 바로 보이고, 받기가 300ms 를 넘으면

@@ -62,7 +62,7 @@
 .game-fair.mismatch, .game-fair.unverified { color: var(--danger-ink); font-weight: 500; }
 .game-fair-box { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 16px; padding: 14px 16px; border-radius: var(--r-md); background: var(--field); }
 .game-fair-box b { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
-.game-fair-box p { margin: 0; color: var(--ink-2); font-size: var(--fs-md); line-height: 1.5; }
+.game-fair-box p { margin: 0; color: var(--ink-2); font-size: var(--fs-md); line-height: var(--lh-body); }
 .game-fair-box.ok b { color: var(--ok-ink); }
 .game-fair-box.bad { background: var(--danger-bg, var(--field)); }
 .game-fair-box.bad b { color: var(--danger-ink); }
@@ -188,7 +188,7 @@
   .omok-full-body > :not(.omok-zoom) { flex: 1 1 200px; }
 }
 /* 카드 발의 글자 단추(오목 [무르기 요청]·[기권]·[수 다시 보기]) */
-.game-foot .btn.text { gap: 4px; padding: .3rem .45rem; background: none; color: var(--accent-ink); font-weight: 500; }
+.game-foot .btn.text { gap: 4px; padding: 4px 8px; background: none; color: var(--accent-ink); font-weight: 500; }
 .game-foot .btn.text[aria-pressed="true"] { background: var(--accent-soft); }
 .game-foot .btn.text { border-color: transparent; }
 /* 설정 시트: 돌림판 칸 비중(항목 이름 + − n +, 누르는 칸 44pt) */

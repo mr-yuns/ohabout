@@ -5,7 +5,7 @@
 .rep-filter select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-base); }
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 14px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
-.rep-card .h b { flex: 1; min-width: 0; font-size: .96875rem; font-weight: 500; }
+.rep-card .h b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 500; }
 .rep-card p { margin: 0; font-size: var(--fs-md2); color: var(--sub); }
 .rep-open { align-self: flex-start; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-base); font-weight: 500; }
 .rep-pill { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs2); font-weight: 500; white-space: nowrap; }
@@ -15,7 +15,7 @@
 .rep-pad { padding: 0 var(--gut); }
 .rep-pad .btn { width: 100%; }
 .rep-pad .btn.big.gray, .block-row .btn.gray { background: var(--chip); color: var(--ink); border: 0; }
-.rep-foot, .rep-note, .rep-err { margin: 0; padding: 10px calc(var(--gut) + 4px); color: var(--sub); font-size: var(--fs-md); line-height: 1.5; }
+.rep-foot, .rep-note, .rep-err { margin: 0; padding: 10px calc(var(--gut) + 4px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .rep-note.center { text-align: center; }
 .rep-err { color: var(--danger-ink); }
 .rep-retry { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; }

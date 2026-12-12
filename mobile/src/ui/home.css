@@ -20,7 +20,7 @@ button.home-stat-c { width: 100%; text-align: left; color: var(--ink); font: inh
 button.home-stat-c:active { transform: scale(.98); }
 button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { button.home-stat-c { transition: none; } button.home-stat-c:active { transform: none; } }
-.home-stat-c b { font-size: 2.125rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.home-stat-c b { font-size: var(--fs-hero); font-weight: 600; letter-spacing: -.02em; line-height: var(--lh-tight); margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
 .home-stat-c b.acc { color: var(--accent-ink); }
 .home-stat-c > span { font-size: var(--fs-sm); color: var(--sub); }
 /* 오늘 끝난 작업: 두 칸을 다 쓰는 한 줄 카드(이름 · 한 줄 · 숫자 · ›) */
@@ -39,11 +39,11 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .rows > li + li::before, .home-screen .home-group li + li .task-line::before { left: 68px; right: 0; border-top-color: var(--line); }
 .home-screen .home-group .room-row { align-items: center; min-height: 0; padding: 10px 16px; gap: 12px; }
 .home-screen .home-group .room-row:active, .home-screen .home-group .task-line:active { background: var(--side-on, var(--press)); }
-.home-screen .home-group .room-row .avatar.lg { width: 40px; height: 40px; margin-top: 0; font-size: 1.0625rem; border-radius: var(--r-md); }
+.home-screen .home-group .room-row .avatar.lg { width: 40px; height: 40px; margin-top: 0; font-size: var(--fs-title-s); border-radius: var(--r-md); }
 .home-screen .home-group .room-row .avatar.lg:not(.channel) { border-radius: 50%; }
 .home-screen .home-group .room-main { padding-top: 0; gap: 0; }
 .home-screen .home-group .room-name { font-size: var(--fs-base); font-weight: 500; }
-.home-screen .home-group .room-preview { font-size: var(--fs-md); color: var(--sub); line-height: 1.4; -webkit-line-clamp: 1; }
+.home-screen .home-group .room-preview { font-size: var(--fs-md); color: var(--sub); line-height: var(--lh-body); -webkit-line-clamp: 1; }
 .home-screen .home-group .room-when { color: var(--sub); font-size: var(--fs-sm); }
 .home-screen .home-group .room-row.unread .room-when { color: var(--sub); font-weight: 400; }
 .home-screen .home-group .room-row.unread .room-preview { color: var(--sub); }
@@ -54,7 +54,7 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 
 /* 내 메모 */
 .home-screen .home-group .memo-new { flex-direction: column; align-items: stretch; padding: 12px 16px; gap: 8px; }
-.home-screen .home-group .memo-input { flex: none; border: 0; box-shadow: inset 0 0 0 1px var(--field-line); background: var(--glass-strong); border-radius: var(--r-md); padding: 10px 12px; font-size: var(--fs-base); line-height: 1.45; min-height: 44px; }
+.home-screen .home-group .memo-input { flex: none; border: 0; box-shadow: inset 0 0 0 1px var(--field-line); background: var(--glass-strong); border-radius: var(--r-md); padding: 10px 12px; font-size: var(--fs-base); line-height: var(--lh-body); min-height: 44px; }
 .home-screen .home-group .memo-new-foot { display: flex; justify-content: flex-end; animation: fade .15s ease both; }
 .home-screen .home-group .memo-save { min-height: 44px; border-radius: var(--r-md); font-weight: 600; }
 .home-screen .home-group .memo-list { border-top: 1px solid var(--line); }

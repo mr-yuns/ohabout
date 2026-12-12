@@ -2,4 +2,4 @@
 .pick-card { margin: 8px var(--gut) 0; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); overflow: hidden; }
 .pick-card-head { display: flex; justify-content: space-between; margin: 0; padding: 14px 16px 4px; font-size: var(--fs-base); font-weight: 400; color: var(--sub); }
 .pick-card-head b { font-weight: 400; }
-.pick-card-note { margin: 0; padding: 12px calc(var(--gut) + 4px); font-size: var(--fs-md); color: var(--sub); line-height: 1.5; }
+.pick-card-note { margin: 0; padding: 12px calc(var(--gut) + 4px); font-size: var(--fs-md); color: var(--sub); line-height: var(--lh-body); }

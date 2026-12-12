@@ -1,7 +1,7 @@
 /* 사다리 카드와 만들기 시트(Ladder.jsx). 색·둥글기는 공용 토큰, 참가자 색만 고정 팔레트(--c) */
 .ladder-card { margin-top: 6px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-card); max-width: 100%; }
 .ladder-head { display: flex; align-items: center; margin-bottom: 10px; }
-.ladder-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; }
+.ladder-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-xs); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-sm); font-weight: 600; }
 .ladder-title { margin: 0 0 10px; font-size: var(--fs-base); font-weight: 600; }
 .ladder-cols { display: grid; grid-template-columns: repeat(var(--ladder-n), minmax(0, 1fr)); gap: 6px; }
 .ladder-player, .ladder-result { min-height: var(--tap); padding: 0 4px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-md); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; line-height: 30px; }

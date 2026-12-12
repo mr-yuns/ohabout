@@ -1,11 +1,11 @@
 /* 사람 화면의 제품 표면. 공통 토큰은 mobile.css에서 상속합니다. */
-.list-head { display: flex; align-items: center; gap: .4rem; letter-spacing: -.01em; }
+.list-head { display: flex; align-items: center; gap: 8px; letter-spacing: -.01em; }
 .list-head b { color: var(--sub); font-size: var(--fs-sm); font-weight: 500; }
-.group + .group { margin-top: .4rem; }
+.group + .group { margin-top: 8px; }
 /* 프로필 카드와 1:1 대화 단추는 같은 좌우 여백(.pf 의 화면 여백) 안에서 폭을 맞춥니다. */
-.pf-card { padding: 1.1rem 1rem 1.25rem; margin: .85rem 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
-.pf-go { margin: .85rem 0 0; }
-.pf-block { display: grid; margin: .6rem 0 0; } /* 다른 단추와 같은 폭(좌우 여백을 두 번 두지 않음, 점검 PX-049) */
+.pf-card { padding: 16px 16px 20px; margin: 12px 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.pf-go { margin: 12px 0 0; }
+.pf-block { display: grid; margin: 8px 0 0; } /* 다른 단추와 같은 폭(좌우 여백을 두 번 두지 않음, 점검 PX-049) */
 /* 신고·차단은 한 단계 낮은 위험 단추: 빨간 글, 바탕 없음(주 단추와 무게가 같아 보이지 않게, 점검 PX-049) */
 .pf-quiet-danger, .pf-block > .btn.danger { min-height: 50px; border: 0; background: transparent; box-shadow: none; color: var(--danger-ink); font-weight: 600; }
 .pf-block > .btn { min-height: 50px; }

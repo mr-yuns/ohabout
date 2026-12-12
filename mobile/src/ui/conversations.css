@@ -2,7 +2,7 @@
 
 
 .chats-screen .seg.seg-n {
-  gap: 1rem;
+  gap: 16px;
   padding: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
@@ -57,7 +57,7 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 
 
 @media (max-width: 360px) {
-  .chats-screen .seg.seg-n { gap: .5rem; }
+  .chats-screen .seg.seg-n { gap: 8px; }
 }
 
 /* 붙여 둔 그림 타일 안의 그림: 잘리지 않게 통째로(mobile.css 의 .up-tile) */
@@ -67,23 +67,23 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
   height: 100%;
   object-fit: contain;
 }
-.room-search-form { display: flex; align-items: flex-end; gap: .5rem; padding: .35rem .75rem .65rem; }
+.room-search-form { display: flex; align-items: flex-end; gap: 8px; padding: 4px 12px 12px; }
 .room-search-form .field { flex: 1; min-width: 0; }
 .room-search-form input { min-width: 0; }
 .room-search-form .btn { flex: none; min-height: var(--tap); }
 
-.room-search-hits { display: grid; list-style: none; padding: 0 .75rem; margin: 0; }
-.room-search-hits button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .75rem; width: 100%; min-height: var(--tap); padding: .65rem 0; border: 0; border-top: 1px solid var(--line); text-align: start; background: transparent; color: var(--ink); }
+.room-search-hits { display: grid; list-style: none; padding: 0 12px; margin: 0; }
+.room-search-hits button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; min-height: var(--tap); padding: 12px 0; border: 0; border-top: 1px solid var(--line); text-align: start; background: transparent; color: var(--ink); }
 .room-search-hits button small { color: var(--sub); }
 .room-search-hits button span { grid-column: 1; overflow-wrap: anywhere; }
 .room-search-hits button svg { grid-area: 1 / 2 / 3 / 3; align-self: center; color: var(--sub); }
-.room-search-note { margin: .3rem .75rem; font-size: var(--fs-sm); color: var(--sub); }
+.room-search-note { margin: 4px 12px; font-size: var(--fs-sm); color: var(--sub); }
 .room-search-note:empty { margin: 0; }
-.room-search-note p { margin: .25rem 0; }
-.room-search-more { align-self: start; margin: .35rem .75rem; }
+.room-search-note p { margin: 4px 0; }
+.room-search-more { align-self: start; margin: 4px 12px; }
 .dm-unavailable { margin: 0; padding: .8rem var(--gut) calc(.8rem + var(--bottom)); color: var(--sub); text-align: center; }
 
 /* 문장 다듬기 시트(PR-06): 다듬은 글 미리보기 상자 + [취소]·[이 글로 바꾸기] */
-.polish-preview { margin: 4px 16px 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--chip); color: var(--ink); font-size: var(--fs-base); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+.polish-preview { margin: 4px 16px 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--chip); color: var(--ink); font-size: var(--fs-base); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
 .polish-wait { display: flex; align-items: center; gap: 8px; }
 .polish-error { color: var(--danger-ink); }
