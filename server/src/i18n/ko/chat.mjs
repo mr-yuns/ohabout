@@ -81,6 +81,8 @@ export default {
     available: '사용 가능',
   },
   room: {
+    firstMessage: '첫 메시지 쓰기',
+    emptyHint: '첫 메시지를 보내 대화를 시작해 보세요.',
     notice: '공지',
     open: '열기',
     otherNotices: '다른 공지',

@@ -912,8 +912,14 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
           {items.length === 0 && !snap.hasMore && (me && hiddenHistory(snap, info) ? (
             <EmptyState title={t('chat.room.olderGone')} />
           ) : (
-            <EmptyState title={emptyRoomText({ me }).title}
-              action={me && !room.dm && !room.archived && members.filter((x) => !x.disabled).length <= 1 && <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}>{t('chat.room.invite')}</button>} />
+            // 빈 채널(소유자 결정 MX-P05): [첫 메시지 쓰기](입력칸으로) · [사람 초대](채널만). 보관한 방·들어가지 않은 방은 안내만
+            <EmptyState icon={<Icon.Chat size={22} />} title={emptyRoomText({ me }).title}
+              action={me && !room.archived && (
+                <div className="empty-actions">
+                  <button type="button" className="btn primary" onClick={(e) => e.currentTarget.closest('.main')?.querySelector('.composer-input')?.focus()}><Icon.Compose size={14} />{t('chat.room.firstMessage')}</button>
+                  {!room.dm && <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}><Icon.PersonAdd size={14} />{t('chat.room.invite')}</button>}
+                </div>
+              )}>{me && !room.archived ? t('chat.room.emptyHint') : null}</EmptyState>
           ))}
           {drawn.map((it, idx) => {
             if (it.type === 'day') return <div key={it.key} className="day-line"><span>{dayLabel(it.at)}</span></div>;

@@ -102,6 +102,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   }, []);
   const [problem, setProblem] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [inviteFirst, setInviteFirst] = useState(false); // 빈 채널의 [사람 초대]로 연 채널 정보(초대 시트부터)
   const [searchOpen, setSearchOpen] = useState(false);
   const searchOpener = useRef(null);
   useLayoutEffect(() => {
@@ -721,7 +722,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         </>}
       />
       {lead ? <RoomDetails key={roomId} room={room} roomId={roomId} userId={me.id} snapshot={snap} botDefault={botDefault} botPlatform={botPlatform} onMemory={onMemory ? () => { setDetailsOpen(false); onMemory(); } : null}
-        open={active && detailsOpen} onClose={() => setDetailsOpen(false)} onProfile={onProfile} messages={shown} toast={toast} onBookmarks={onBookmarks} onLeft={onLeft}
+        open={active && detailsOpen} startInvite={inviteFirst} onClose={() => { setDetailsOpen(false); setInviteFirst(false); }} onProfile={onProfile} messages={shown} toast={toast} onBookmarks={onBookmarks} onLeft={onLeft}
         onJump={id => { void jump(id, null, true); }} /> : null}
       <div className="msg-area">
         <div className="scroll messages" ref={scroller} onScroll={onScroll}>
@@ -734,6 +735,13 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
               {dm ? <Avatar id={dm.userId} name={snap.room.title} tone={dm.tone} photoV={dm.photoV} size="xl" /> : <Avatar id={roomId} name={title} channel size="xl" />}
               <p className="room-intro-title">{dm ? snap.room.title : `# ${title}`}</p>
               <p className="room-intro-text">{dm ? t('mobile.room.firstMsgDm', { title: snap.room.title }) : snap.room.description || t('mobile.room.firstMsg')}</p>
+              {/* 빈 채널(소유자 결정 MX-P05, Mac 과 같게): [첫 메시지 쓰기] · [사람 초대](채널만) */}
+              {!snap.room.archived ? (
+                <div className="room-intro-actions">
+                  <button type="button" className="btn small primary" onClick={() => { haptic('tap'); document.querySelector('.composer textarea')?.focus(); }}>{t('chat.room.firstMessage')}</button>
+                  {!dm && lead ? <button type="button" className="btn small gray" onClick={() => { haptic('tap'); setInviteFirst(true); setDetailsOpen(true); }}>{t('chat.room.invite')}</button> : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
           {waiting ? <p className="key-wait"><Icon.Lock size={16} /> {t('misc.locked.longWaiting')}</p> : null}

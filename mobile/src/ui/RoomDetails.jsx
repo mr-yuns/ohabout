@@ -235,7 +235,7 @@ const unsupportedPrefs = (e) => [405, 501].includes(e?.status) || (e?.status ===
   || ['not_found', 'not_room_server'].includes(e?.code);
 
 // onBookmarks: 북마크 목록 화면으로(소유자 결정 PR-01). onLeft: 채널·다이렉트 메시지에서 나간 뒤(방 화면을 닫고 목록을 다시 받음, PR-10)
-export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, botDefault = 'members', botPlatform = '', onMemory = null, toast = null, onBookmarks = null, onLeft = null }) {
+export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, botDefault = 'members', botPlatform = '', onMemory = null, toast = null, onBookmarks = null, onLeft = null, startInvite = false }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(load·이벤트)에 그때의 언어로 글을 만들어요(deps 에 넣지 않아 언어를 바꿔도 다시 불러오지 않음)
   tRef.current = t;
@@ -252,6 +252,8 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const [busy, setBusy] = useState(false);
   const [noSettings, setNoSettings] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  // 빈 채널의 [사람 초대](MX-P05)로 열면 초대 시트부터
+  useEffect(() => { if (open && startInvite) setInviteOpen(true); }, [open, startInvite]);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [denied, setDenied] = useState(false);
   const writing = useRef(false);

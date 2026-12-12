@@ -75,6 +75,8 @@ export default {
     available: 'Available',
   },
   room: {
+    firstMessage: 'Write the first message',
+    emptyHint: 'Send the first message to get things started.',
     notice: 'Notice',
     open: 'Open',
     otherNotices: 'Other notices',
