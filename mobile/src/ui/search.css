@@ -52,3 +52,10 @@
 /* 방 안 메시지 검색 빈 칸 안내(점검 PX-020) */
 .room-search-hint { display: inline-flex; align-items: flex-start; gap: 6px; color: var(--sub); text-align: left; }
 .room-search-hint svg { flex: none; margin-top: 3px; }
+
+/* 찾기 첫 화면 최근 검색(PR-03): 머리 오른쪽 [지우기], 줄마다 오른쪽 ×(44pt) */
+.ms-recent h2 { display: flex; align-items: center; justify-content: space-between; padding-right: calc(var(--gut) - 6px); }
+.ms-recent-clear { min-height: var(--tap); padding: 0 6px; font-size: var(--fs-md); }
+.ms-recent-row { display: flex; align-items: center; }
+.ms-recent-row > .ms-act { flex: 1; min-width: 0; }
+.ms-recent-x { flex: none; color: var(--muted); margin-right: calc(var(--gut) - 12px); }

@@ -174,3 +174,20 @@ test('PR-01·PR-10 채널 정보 시트: 북마크 줄, 채널·다이렉트 메
   assert.equal(roomExitAction({ joined: true, dm: true }), 'leaveDm');
   assert.equal(roomExitAction({ joined: true, memberCount: 3 }), 'leave');
 });
+
+test('PR-03 최근 검색: 5개까지, 새것이 앞, 같은 말은 한 번, 하나 지우기·모두 지우기', async () => {
+  const { addRecent, clearRecent, readRecent, removeRecent, RECENT_MAX } = await import('../src/ui/recentSearch.js');
+  const mem = new Map();
+  const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  for (const q of ['a', 'b', 'c', 'd', 'e', 'f']) addRecent(1, q, st);
+  assert.deepEqual(readRecent(1, st), ['f', 'e', 'd', 'c', 'b']);
+  assert.equal(RECENT_MAX, 5);
+  assert.deepEqual(addRecent(1, ' C ', st), ['C', 'f', 'e', 'd', 'b']);
+  assert.deepEqual(removeRecent(1, 'f', st), ['C', 'e', 'd', 'b']);
+  assert.deepEqual(readRecent(2, st), [], '계정마다 따로');
+  assert.deepEqual(clearRecent(1, st), []);
+  assert.deepEqual(readRecent(1, { getItem: () => { throw new Error('x'); } }), []);
+  const src = read('src/ui/Search.jsx');
+  assert.match(src, /\{!query && recent\.length \? \(/);
+  assert.match(src, /<MessageHits hits=\{hits\} query=\{query\} c=\{c\} onOpen=\{remember\} \/>/);
+});

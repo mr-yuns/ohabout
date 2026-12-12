@@ -11,6 +11,7 @@ import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { roomsInSpace } from './workspace.js';
 import { askExamples, askSpaceId, askState } from './ask.js';
+import { addRecent, clearRecent, readRecent, removeRecent } from './recentSearch.js';
 import './search.css';
 
 const NONE = { on() {}, off() {}, mac: null, macs: [], macGen: 0, picked: null, ask: null }; // 시험처럼 Mac 연결이 없는 곳
@@ -68,10 +69,10 @@ function useMessageHits(c, query) {
   return { hits, state, status, spaceId };
 }
 
-export function MessageHits({ hits, query, c }) {
+export function MessageHits({ hits, query, c, onOpen = null }) {
   const { t } = useT();
   if (!query || !hits.length) return null;
-  const openHit = (h) => { haptic('tap'); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
+  const openHit = (h) => { haptic('tap'); onOpen?.(); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
   const shown = hits.slice(0, SHOWN_HITS);
   // 얼굴 색은 방·목록과 같은 프로필 색(다이렉트 메시지 상대·나), 모르면 글쓴이 번호로(Avatar 기본). 예전 Mac 은 번호를 주지 않아 이름으로(점검 PX-019).
   const tones = new Map((c.rooms || []).filter((r) => r.dm?.userId && Number.isInteger(r.dm.tone)).map((r) => [r.dm.userId, r.dm.tone]));
@@ -141,7 +142,11 @@ export default function Search({ c, onClose, onTab }) {
   const { hits, state, status, spaceId } = useMessageHits(c, query);
   const joined = useMemo(() => roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived), [c.rooms, c.space]);
   const rows = useMemo(() => (query ? joined.filter((r) => matchesQuery(r.title, query)) : []), [joined, query]);
-  const ask = (text) => { haptic('tap'); c.go('ask', { question: text, spaceId, status }); };
+  // 최근 검색(PR-03): 묻거나 결과를 연 검색어만 남겨요(치는 도중의 글자는 남기지 않음)
+  const uid = c.user?.id || c.me?.id || 0;
+  const [recent, setRecent] = useState(() => readRecent(uid));
+  const remember = () => { if (query) setRecent(addRecent(uid, query)); };
+  const ask = (text) => { haptic('tap'); remember(); c.go('ask', { question: text, spaceId, status }); };
   const asks = state === 'on' ? (query ? [query] : askExamples(t)) : [];
   const agentName = status?.agent?.name || t('home.board.agentFallback');
   const note = state === 'macoff' ? t('mobile.search.noteMacoff')
@@ -172,6 +177,17 @@ export default function Search({ c, onClose, onTab }) {
             {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastChange'), 'info')}>{t('nav.search.changeAgent')}</button></div> : null}
           </section>
         ) : null}
+        {!query && recent.length ? (
+          <section className="ms-group ms-recent">
+            <h2><span>{t('mobile.search.recent')}</span><button type="button" className="link-btn ms-recent-clear" onClick={() => { haptic('tap'); setRecent(clearRecent(uid)); }}>{t('mobile.search.recentClear')}</button></h2>
+            <ul className="ms-actions">{recent.map((text) => (
+              <li key={text} className="ms-recent-row">
+                <button type="button" className="ms-act" onClick={() => { haptic('tap'); setQ(text); input.current?.focus(); }}><span className="ms-tile" aria-hidden="true"><Icon.Clock size={16} /></span><span className="ms-act-text">{text}</span></button>
+                <button type="button" className="ms-recent-x icon-btn" aria-label={t('mobile.search.recentRemove', { q: text })} onClick={() => { haptic('tap'); setRecent(removeRecent(uid, text)); }}><Icon.Close size={14} /></button>
+              </li>
+            ))}</ul>
+          </section>
+        ) : null}
         {asks.length ? (
           <section className="ms-group">
             <h2>{query ? '' : t('mobile.search.examplesTitle')}</h2>
@@ -182,10 +198,10 @@ export default function Search({ c, onClose, onTab }) {
         {query && rows.length ? (
           <section className="ms-group">
             <h2>{t('misc.work.kindChat')}</h2>
-            <ul className="rows">{rows.map((r) => <RoomRow key={r.id} r={r} plain onOpen={(id) => c.openRoom(id)} />)}</ul>
+            <ul className="rows">{rows.map((r) => <RoomRow key={r.id} r={r} plain onOpen={(id) => { remember(); c.openRoom(id); }} />)}</ul>
           </section>
         ) : null}
-        <MessageHits hits={hits} query={query} c={c} />
+        <MessageHits hits={hits} query={query} c={c} onOpen={remember} />
         {query ? (
           <section className="ms-group">
             <h2>{t('nav.search.actions')}</h2>
