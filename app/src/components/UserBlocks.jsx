@@ -50,8 +50,9 @@ function BlockButton({ person, blocked, api, onChanged }) {
       setBusy(false);
     }
   };
+  // 차단은 빨간 글자 단추(MX-027: 빨간 바탕 전체 폭이라 가장 눈에 띄는 단추였음)
   if (!confirm) return (
-    <button type="button" className={blocked ? 'btn' : 'btn text danger-text'} onClick={() => setConfirm(true)}>{action}</button>{/* 차단은 빨간 글자 단추(MX-027: 빨간 바탕 전체 폭이라 가장 눈에 띄는 단추였음) */}
+    <button type="button" className={blocked ? 'btn' : 'btn text danger-text'} onClick={() => setConfirm(true)}>{action}</button>
   );
   return (
     <div className="block-confirm" aria-busy={busy}>
