@@ -18,7 +18,7 @@ import { notificationToast } from '@core/notificationPreview.mjs';
 import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
 import { Aurora, Busy, GlassPanel, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
 import { useShownWhile } from '@app/lib/loadPhase.js';
-import { ApprovalContext, ApprovalPill, ApprovalSheet, useApprovals } from './Approvals.jsx';
+import { ApprovalContext, ApprovalSheet, ApprovalStrip, useApprovals } from './Approvals.jsx';
 import { stripApprovals } from './aiState.js';
 import { useConnNotice } from './connNotice.js';
 import { useSharedSettings } from './sharedSettings.js';
@@ -40,6 +40,9 @@ import { ImageOpener } from '@app/lib/markdown.jsx';
 import ImageViewer from './ImageViewer.jsx';
 import Setup from './Setup.jsx';
 import { PHONE_FLOWS, accountAfter, cleanSetupPhone, decideSetup } from '@core/onboarding.mjs';
+
+// 승인 띠를 머리줄 아래에 두는 쌓인 화면(PR-02)
+const STRIP_KINDS = new Set(['room', 'thread', 'channelAi.room', 'homeAi.chat']);
 
 // 값은 사전 키예요(화면에 그릴 때 t 로 읽음, 상태에 글이 아니라 키를 담아 언어를 바꿔도 따라감).
 const EXPIRED = {
@@ -456,7 +459,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   // 지금 보는 작업 화면에 그 작업의 승인 카드가 이미 있으면 그 요청은 띠에서 빼요(카드에서 바로 답함). 다른 작업의 승인은 그대로 알려요.
   const topKey = stack.at(-1)?.kind === 'homeAi.chat' ? stack.at(-1).params?.key || '' : '';
   const stripList = stripApprovals(approvals.list, topKey);
-  // 알림 화면은 같은 목록이 이미 있어 띠를 빼고, 설정 안쪽 화면은 머리줄 오른쪽 작은 표시로만 알려요(채널·스레드·에이전트 화면은 그대로 띠).
+  // 승인 띠는 승인과 이어지는 쌓인 화면(방·스레드·작업 공간·세션)에만(소유자 결정 PR-02). 만들기·설정 같은 화면에는 두지 않아요(홈·알림·종에 남음).
   const topKind = stack.at(-1)?.kind || '';
   const headerStatus = <>
     {connNote.shown ? (
@@ -464,8 +467,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
         <Spinner small /> {connNote.long ? t('mobile.app.connLost') : t('misc.conn.reconnecting')}
       </div>
     ) : null}
-    {stack.length > 1 && !approvals.current && !['approvals', 'notifications'].includes(topKind) && stripList.length ? (
-      <ApprovalPill list={stripList} compact={topKind === 'org' || topKind.startsWith('settings.')} onOpen={() => approvals.open(stripList[0].id)} />
+    {!approvals.current && STRIP_KINDS.has(topKind) && stripList.length ? (
+      <ApprovalStrip list={stripList} onOpen={() => approvals.open(stripList[0].id)} />
     ) : null}
   </>;
   return (

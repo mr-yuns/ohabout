@@ -913,13 +913,16 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ap-plan { padding: .65rem .8rem; border-radius: var(--r-md); background: var(--grouped); }
 .ap-plan.folded { max-height: 18rem; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent); mask-image: linear-gradient(to bottom, #000 72%, transparent); }
 /* 시트를 닫아 둔 동안 남는 승인 알림 줄(배지) */
-.ap-pill { flex: none; display: flex; align-items: center; gap: .45rem; min-height: var(--tap); padding: .35rem calc(var(--gut) + var(--right)) .35rem calc(var(--gut) + var(--left)); border: 0; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-base); font-weight: 600; }
-.ap-pill:active { opacity: .85; }
-.ap-pill > svg { flex: none; }
-.kb .ap-pill { display: none; } /* 키보드가 떠 있을 땐 입력 자리를 위해 띠를 접어요 */
-/* 설정 안쪽 화면: 머리줄 오른쪽에 방패와 건수만 */
-.ap-pill.compact { position: absolute; z-index: 4; top: var(--top); right: calc(8px + var(--right)); min-height: 0; height: 32px; margin-top: calc((var(--bar-row) - 32px) / 2); padding: 0 .65rem; border-radius: var(--r-pill); gap: .3rem; font-size: var(--fs-sm); }
-.ap-pill-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; } /* Mac 띠와 같은 글, 길면 한 줄 말줄임 */
+/* 승인 표시 한 부품 .ap-strip(Approvals.jsx ApprovalStrip, 소유자 결정 PR-02): 방패 칸 + 한 줄 글 + 꺾쇠, 주황(--warn) 계열.
+   머리줄 아래 띠(화면 폭)와 에이전트 탭 목록 위 카드(.inline, 좌우 --gut·둥글기 16)가 같은 모양이에요. */
+.ap-strip { flex: none; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap); padding: 6px calc(var(--gut) + var(--right)) 6px calc(var(--gut) + var(--left)); border: 0; background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-md); font-weight: 600; text-align: left; animation: m-drop var(--dur-slow, .3s) var(--ease-out, ease) both; }
+.ap-strip:active { opacity: .85; }
+.ap-strip > svg { flex: none; }
+.ap-strip-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.ap-strip-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* Mac 띠와 같은 글, 길면 한 줄 말줄임 */
+.ap-strip.inline { width: auto; margin: 6px calc(var(--gut) + var(--right)) 2px calc(var(--gut) + var(--left)); padding: 8px 12px; border-radius: var(--r-lg); }
+.ap-strip .ap-left { flex: none; color: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.kb .ap-strip:not(.inline) { display: none; } /* 키보드가 떠 있을 땐 입력 자리를 위해 띠를 접어요 */
 
 /* ---------- 좁은 폭(작은 iPhone)·가로 화면·큰 글씨·움직임 줄이기 */
 @media (max-width: 360px) {
@@ -963,7 +966,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 :where(html[data-reduced-motion]) .layer:is(.enter, .leave) { animation: none; box-shadow: none; }
 :where(html[data-reduced-motion]) .layer:is(.leave, .under) { visibility: hidden; transform: none; }
 :where(html[data-instant-sheet]) :is(.sheet-back, .sheet-back.closing, .sheet, .sheet-back.closing .sheet) { animation: none; transition: none; }
-:where(html[data-reduced-motion]) :is(.toast, .auth-card, .empty, .to-bottom, .mention-picks, .viewer, .ai-row, .mac-banner, .ap-pill) { animation-duration: .01s; }
+:where(html[data-reduced-motion]) :is(.toast, .auth-card, .empty, .to-bottom, .mention-picks, .viewer, .ai-row, .mac-banner, .ap-strip) { animation-duration: .01s; }
 :where(html[data-reduced-motion]) .msg.focus { animation: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .btn-row { flex-wrap: wrap; }
 .btn-row .btn { min-width: 0; }

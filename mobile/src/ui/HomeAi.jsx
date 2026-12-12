@@ -14,8 +14,8 @@ import { readMacOnce } from './macRead.js';
 import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
 import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
 import { LimitNote, LimitStrip, useLimits } from './AiLimits.jsx';
-import { ApprovalContext, Remain } from './Approvals.jsx';
-import { agentKinds, aiName, approvalStripText, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
+import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
+import { agentKinds, aiName, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import { AgentSeg, SvcPane } from './ServiceBots.jsx';
 import { svcStore } from './serviceBots.js';
@@ -274,16 +274,8 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {visibleApprovals.length ? (
           <section className="task-approvals" aria-label={t('mobile.aiHome.approvalsAria', { n: visibleApprovals.length })}>
             {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
-            <ul>{visibleApprovals.slice(0, 1).map((a) => (
-              <li key={a.id}>
-                <button type="button" className="task-approval" onClick={() => { haptic('tap'); if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(a.id); }}>
-                  <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
-                  <span className="task-text"><strong>{approvalStripText(visibleApprovals)}</strong></span>
-                  <Remain expiresAt={a.expiresAt} />
-                  <Icon.Right size={14} />
-                </button>
-              </li>
-            ))}</ul>
+            <ApprovalStrip inline list={visibleApprovals} right={<Remain expiresAt={visibleApprovals[0].expiresAt} />}
+              onOpen={() => { if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(visibleApprovals[0].id); }} />
           </section>
         ) : null}
         {showFilters ? (

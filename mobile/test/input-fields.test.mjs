@@ -18,7 +18,7 @@ test('입력칸은 알약 둥글기가 아니라 20px 둥근 상자라 긴 글�
 test('대화·AI 입력칸은 같은 자동 높이 훅을 쓰고, 키보드가 떠 있으면 한도를 줄인다', () => {
   for (const f of ['Composer.jsx', 'AiParts.jsx']) assert.match(read(`../src/ui/${f}`), /useAutoGrow\(input, text, composerMax\)/);
   assert.match(parts, /export const composerMax = fieldMax\(0\.3, 160\)/);
-  assert.match(css, /\.kb \.ap-pill \{ display: none; \}/);
+  assert.match(css, /\.kb \.ap-strip:not\(\.inline\) \{ display: none; \}/);
 });
 
 test('크기 조절 손잡이는 없고, 늘어나는 칸은 AutoTextarea 를 쓴다', () => {

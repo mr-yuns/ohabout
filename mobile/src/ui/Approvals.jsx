@@ -362,26 +362,19 @@ export function ApprovalCard({ a, onRespond, onOpen, pager = null }) {
 }
 
 /**
- * 시트를 닫아 둔 동안 위쪽에 남는 알림 줄. 누르면 다시 엽니다.
- * 글은 Mac 띠와 같게 "Claude Code가 승인을 기다려요 · ‘대화 제목’"(둘 이상이면 "(2건)", 한 줄이고 길면 끝을 줄임).
+ * 승인 표시 한 부품(소유자 결정 PR-02): 방패 + Mac 띠와 같은 글("…가 승인을 기다려요 · ‘제목’", 둘 이상이면 건수) + 꺾쇠, 주황(--warn) 계열.
+ * 쌓인 화면(방·스레드·작업 공간·세션)에서는 머리줄 아래 띠, 에이전트 탭에서는 목록 위 카드(inline)로 같은 모양을 써요. 누르면 열어요.
+ * right: 꺾쇠 앞에 붙일 것(에이전트 탭의 남은 시간 등). Mac 에도 같은 부품을 둘 수 있게 모양은 .ap-strip 하나예요.
  */
-export function ApprovalPill({ list, onOpen, compact = false }) {
+export function ApprovalStrip({ list, onOpen, inline = false, right = null }) {
   const { t } = useT();
   if (!list?.length) return null;
   const text = approvalStripText(list);
-  // compact: 설정 안쪽 화면용. 머리줄 오른쪽에 방패와 건수만(띠가 화면 위를 차지하지 않게). 눌러서 여는 것은 같아요.
-  if (compact) {
-    return (
-      <button type="button" className="ap-pill compact" onClick={() => { haptic('tap'); onOpen(); }} aria-label={t('mobile.approvals.pillAria', { text })}>
-        <Icon.Shield size={16} />
-        <span className="ap-pill-n">{list.length}</span>
-      </button>
-    );
-  }
   return (
-    <button type="button" className="ap-pill" onClick={() => { haptic('tap'); onOpen(); }} aria-label={t('mobile.approvals.pillAria', { text })}>
-      <Icon.Shield size={16} />
-      <span className="ap-pill-text">{text}</span>
+    <button type="button" className={`ap-strip${inline ? ' inline' : ''}`} onClick={() => { haptic('tap'); onOpen(); }} aria-label={t('mobile.approvals.pillAria', { text })}>
+      <span className="ap-strip-icon" aria-hidden="true"><Icon.Shield size={16} /></span>
+      <span className="ap-strip-text">{text}</span>
+      {right}
       <Icon.Right size={14} />
     </button>
   );
