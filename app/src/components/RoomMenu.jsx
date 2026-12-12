@@ -33,9 +33,10 @@ export default function RoomMenu({ anchor, info, user, header = false, groups = 
           <hr />
         </>
       )}
-      {folded.map((f) => <MenuItem key={f.label} icon={f.icon} onClick={() => { onClose(); f.run(); }}>{f.label}</MenuItem>)}
+      {/* 단축키가 있는 항목은 오른쪽에 키(분할 메뉴와 같은 모양, 소유자 결정 MX-P06) */}
+      {folded.map((f) => <MenuItem key={f.label} icon={f.icon} hint={f.hint} onClick={() => { onClose(); f.run(); }}>{f.label}</MenuItem>)}
       {(!header || info.joined) && <hr />}
-      {!header && <MenuItem icon={<Icon.Panel size={16} />} onClick={go('info')}>{t('chat.roomMenu.info', { kind: roomKind(info) || '' })}</MenuItem>}
+      {!header && <MenuItem icon={<Icon.Panel size={16} />} hint="⌘I" onClick={go('info')}>{t('chat.roomMenu.info', { kind: roomKind(info) || '' })}</MenuItem>}
       {info.joined && <MenuItem icon={<Icon.Clip size={16} />} onClick={go('files')}>{t('chat.roomMenu.files')}</MenuItem>}
       {header && info.joined && <MenuItem icon={<Icon.Person size={16} />} onClick={go('members')}>{t('chat.roomMenu.myRole')}</MenuItem>}
       {manage && !info.archived && <MenuItem icon={<Icon.PersonAdd size={16} />} onClick={go('invite')}>{t('chat.room.invite')}</MenuItem>}

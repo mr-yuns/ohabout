@@ -265,7 +265,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         onInvite={me && !room.dm && !room.archived ? () => onRoomAction(room.id, 'invite') : undefined} />}
       {/* 머리글이 좁아 아바타 묶음이 숨으면 ⋯ 메뉴의 "구성원"으로 같은 목록을 엽니다. */}
       {menu && <RoomMenu anchor={menu} info={info} user={user} header align="right" onClose={() => setMenu(null)} onAction={onRoomAction}
-        folded={[!fit.people && { label: t('chat.room.members'), icon: <Icon.People size={16} />, run: () => setPeople(menu) }, !fit.search && onSearch && { label: t('chat.room.find'), icon: <Icon.Search size={16} />, run: onSearch }, !fit.rename && canRename && { label: t('chat.room.rename'), icon: <Icon.Edit size={16} />, run: () => setTitleEdit(room.title) }, ...(fit.extraIcons ? [] : [onShowBookmarks && { label: t('chat.room.bookmarks'), icon: <Icon.Bookmark size={16} />, run: onShowBookmarks }, onPopout && { label: t('chat.room.popout'), icon: <Icon.Out size={16} />, run: onPopout }])].filter(Boolean)} />}
+        folded={[!fit.people && { label: t('chat.room.members'), icon: <Icon.People size={16} />, run: () => setPeople(menu) }, !fit.search && onSearch && { label: t('chat.room.find'), icon: <Icon.Search size={16} />, hint: '⌘F', run: onSearch }, !fit.rename && canRename && { label: t('chat.room.rename'), icon: <Icon.Edit size={16} />, run: () => setTitleEdit(room.title) }, ...(fit.extraIcons ? [] : [onShowBookmarks && { label: t('chat.room.bookmarks'), icon: <Icon.Bookmark size={16} />, run: onShowBookmarks }, onPopout && { label: t('chat.room.popout'), icon: <Icon.Out size={16} />, run: onPopout }])].filter(Boolean)} />}
     </header>
   );
 }

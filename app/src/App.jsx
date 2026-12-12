@@ -276,6 +276,8 @@ export default function App() {
   const svc = useServiceBots(config.windowRoomId || switchingAccount ? null : user, config.serverUrl, sessionGen, (n) => { const t = svcNoticeToast(n); if (t) notify(t.text, null, t.tone, t.action); });
   const [svcView, setSvcView] = useState({ botId: null, tab: 'home' });
   const list = config.windowRoomId ? 'home' : work.list === 'svcbot' && !svc.enabled ? 'home' : work.list;
+  const listRef = useRef(list); // 메뉴 명령(⌘I)이 지금 구역을 읽을 때
+  listRef.current = list;
   // 홈 대시보드(components/HomeBoard.jsx): 막대의 홈을 고르면 둘째 칸 목록 없이 오른쪽 화면 전체에 섹션으로 보여요(별도 창은 쓰지 않음).
   const boardOn = list === 'home' && !config.windowRoomId;
   // 홈·서비스 봇을 보는 중에 방이나 작업이 열리면(검색·알림·단축키 등) 그 종류의 목록으로 옮겨 책상을 다시 보여요.
@@ -3244,6 +3246,8 @@ export default function App() {
       if (cmd === 'sidebar') toggleListRef.current?.();
       // 세션 정보 칸은 홈에만 있습니다(채널의 내 AI 에는 두지 않음). 채널에서 누르면 숨은 상태만 바뀌어 나중에 홈에서 엉뚱하게 열리지 않게 무시합니다.
       if (cmd === 'sessionInfo' && !snapRef.current) toggleInfoPane(soloKeyRef.current);
+      // 채널·다이렉트 메시지를 보고 있으면 ⌘I 는 그 방의 정보 칸을 열고 닫아요(방 메뉴의 '채널 정보' 키캡과 같음, MX-P06). 홈·서비스 봇 화면이 가리고 있으면 그대로
+      else if (cmd === 'sessionInfo' && snapRef.current && mainViewRef.current === 'chat' && !coversDesks(listRef.current)) openSide(rightRef.current.open && !rightRef.current.ai ? null : 'info');
   }
   runMenuRef.current = runMenu;
   // 묻기 창 카드: [열기]는 메뉴와 같은 길로 화면만 열고, [적용]은 설정을 저장하고 되돌릴 값을 돌려줘요.
