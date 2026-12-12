@@ -1,6 +1,6 @@
 // 2026-11-21 전수 점검에서 고친 화면을 실제 개발용 Electron 창에서 눌러 확인합니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤 node scripts/smoke-audit-ui.mjs 로 실행합니다. 임시 로컬 서버와 임시 프로필만 씁니다.
-//   - 설정 › 작업 공간의 "작업 흐름에 봇 자동 참여"(기본 켜짐)
+//   - 설정 › 작업 공간의 "작업 흐름에 작업 공간 자동 참여"(기본 켜짐)
 //   - 알림 판(위 막대 종 단추)이 "불러오는 중"에 머물지 않음
 //   - 채널 설정에서 이름을 고친 뒤 Esc 로 닫히지 않음(쓰던 내용 보존), 고치지 않았으면 Esc 로 닫힘
 //   - 새 채널 창의 AI 지침에 파일을 붙이면 쓰던 지침 뒤에 이어 붙음
@@ -28,8 +28,8 @@ try {
   await admin.clickCss('button.rail-me');
   await admin.click('설정…', '[role=menuitem]');
   await admin.click('작업 공간', '.settings button');
-  await admin.shows('.settings', '작업 흐름에 봇 자동 참여');
-  const autoJoin = await admin.read(`(() => { const t = [...document.querySelectorAll('.settings [role=switch], .settings input[type=checkbox]')].find(el => (el.ariaLabel || el.closest('label')?.innerText || '').includes('작업 흐름에 봇 자동 참여')); return t ? (t.getAttribute('aria-checked') ?? String(t.checked)) : 'missing'; })()`);
+  await admin.shows('.settings', '작업 흐름에 작업 공간 자동 참여');
+  const autoJoin = await admin.read(`(() => { const t = [...document.querySelectorAll('.settings [role=switch], .settings input[type=checkbox]')].find(el => (el.ariaLabel || el.closest('label')?.innerText || '').includes('작업 흐름에 작업 공간 자동 참여')); return t ? (t.getAttribute('aria-checked') ?? String(t.checked)) : 'missing'; })()`);
   if (autoJoin !== 'true') throw new Error(`자동 참여 스위치가 켜져 있지 않아요: ${autoJoin}`);
   ok('설정 › 작업 공간의 작업 흐름 자동 참여 스위치가 기본으로 켜져 있음');
   await admin.click('앱으로 돌아가기', '.settings button');

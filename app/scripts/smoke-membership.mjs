@@ -84,7 +84,7 @@ try {
   // 관리자: 설정 › 사용자 관리에서 가입 승인(확인 창 거침). 이어서 같은 화면에서 비밀번호 재설정·사용 중지를 확인합니다.
   await admin.clickCss('button.rail-me');
   await admin.click('설정…', '[role=menuitem]');
-  await admin.clickCss('.settings .set-tab:has(.badge.accent)');
+  await admin.clickCss('.settings .set-tab:has(.count-badge)');
   await admin.click('승인', '.user-list button');
   await onboarding(member);
   await admin.click('앱으로 돌아가기', '.settings button');

@@ -33,7 +33,7 @@ try {
   await member.shows('h1', '승인을 기다리고');
   await admin.clickCss('button.rail-me');
   await admin.click('설정…', '[role=menuitem]');
-  await admin.clickCss('.settings .set-tab:has(.badge.accent)');
+  await admin.clickCss('.settings .set-tab:has(.count-badge)');
   await admin.click('승인', '.user-list button');
   await h.onboarding(member);
   await admin.click('앱으로 돌아가기', '.settings button');

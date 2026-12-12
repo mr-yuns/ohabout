@@ -215,7 +215,7 @@ export const botHeldText = (meta, t = koT) => t(meta?.botHeldWhy === 'budget' ? 
 export const BOT_SKIPPED = {
 // hangul-ok-start
   chain_off: '이 채널은 봇끼리 서로 부르기가 꺼져 있어 부르지 않았어요.', // 봇끼리 부르기는 채널에만 있어요
-  others_off: '봇 주인이 다른 사람의 호출을 꺼 두어 부르지 않았어요.',
+  others_off: '봇 주인이 다른 사람이 봇을 부르지 못하게 해 두어 부르지 않았어요.',
   offline: '봇이 연결되어 있지 않아 부르지 않았어요.',
   old_app: '봇 주인의 앱이 봇끼리 부르기를 지원하지 않는 버전이라 부르지 않았어요. 앱을 업데이트하면 받을 수 있어요.',
   fanout: '봇 글 하나는 봇을 2개까지 부를 수 있어 부르지 않았어요.',

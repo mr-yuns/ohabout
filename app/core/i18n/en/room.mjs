@@ -35,7 +35,7 @@ export default {
     title: 'Job title',
     status: 'Status message',
     email: 'Email',
-    roleIn: (p) => `Role in this ${p.dm ? 'direct message' : 'channel'}`,
+    roleIn: (p) => (p.dm ? 'Role' : 'Role in this channel'),
     roleNone: 'Not set yet.',
     bot: 'Bot',
     botOff: (p) => `Resting in this ${p.dm ? 'direct message' : 'channel'}`,

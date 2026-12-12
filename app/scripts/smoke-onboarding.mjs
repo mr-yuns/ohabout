@@ -24,6 +24,7 @@ const stays = async (ui, selector, ms = 3500) => { // 이 시간 동안 그 요�
 async function logout(ui) {
   await ui.clickCss('button.rail-me');
   await ui.click('로그아웃', '[role=menuitem]');
+  await ui.click('로그아웃', '.modal.confirm button'); // 로그아웃 전에는 늘 확인 창이 떠요(electron/logoutAsk.mjs)
   await ui.has('#email');
 }
 

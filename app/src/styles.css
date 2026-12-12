@@ -1254,7 +1254,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .set-row:last-child { border-bottom: 0; }
 /* 설정 › 화면의 테마: 밝기는 세 칸 분절 단추, 강조색은 동그란 색 견본(고른 색은 바깥 고리) */
 .theme-mode { width: 240px; flex: none; }
-.accent-picker { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: none; }
+.accent-picker { display: grid; grid-template-columns: repeat(5, max-content); gap: var(--sp-2); flex: none; } /* 견본 10개(9색 + 직접 고르기)를 5×2 로(MX-026: 8+2·9+1 로 꺾였음) */
 .accent-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
 .accent-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--ink); }
 .accent-swatch:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--focus-ring); }
@@ -2343,7 +2343,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .fb-head { display: flex; align-items: center; justify-content: space-between; margin: -6px 0 -2px -8px; }
 .fb-title-row { display: flex; align-items: flex-start; gap: 8px; }
 .fb-title-row h2 { overflow-wrap: anywhere; }
-.fb-kind { flex: none; height: 20px; padding: 0 7px; border-radius: var(--r-chip); font-size: var(--fs-caption); font-weight: 600; line-height: 20px; background: var(--chip); color: var(--ink-2); }
+.fb-kind { flex: none; min-width: 64px; text-align: center; height: 20px; padding: 0 7px; /* 라벨 폭을 같게 해 제목 시작선을 맞춤(MX-025) */ border-radius: var(--r-chip); font-size: var(--fs-caption); font-weight: 600; line-height: 20px; background: var(--chip); color: var(--ink-2); }
 .fb-kind.issue { background: var(--danger-bg); color: var(--danger-ink); }
 .fb-kind.request { background: var(--accent-bg); color: var(--accent-ink); }
 .fb-meta { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-meta); color: var(--sub); }
@@ -3234,3 +3234,4 @@ li.md-task-item { list-style: none; }
 .confirm-card.keyed { position: relative; } /* 동작 ⌘↵ 키캡과 닫기 X 가 있는 확인 창(로그아웃) */
 .confirm-card .confirm-x { position: absolute; top: 8px; right: 8px; }
 .confirm-card.keyed .confirm-q { padding-right: 24px; }
+.profile-dialog .modal-body > .btn.text { align-self: center; }

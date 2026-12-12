@@ -29,7 +29,7 @@ export default {
     title: '직함',
     status: '상태 메시지',
     email: '이메일',
-    roleIn: '{room} 역할',
+    roleIn: (p) => (p.dm ? '역할' : `${p.room} 역할`), // 다이렉트 메시지 프로필은 '역할'만(MX-027: 라벨이 세 줄로 꺾였음)
     roleNone: '아직 정하지 않았어요.',
     bot: '봇',
     botOff: '{room} 쉬는 중',

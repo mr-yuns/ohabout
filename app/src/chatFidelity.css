@@ -21,7 +21,9 @@
 .sidebar .room-list > .slide-thumb.row { background: var(--surface); border-radius: var(--r-ctl); box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
 
 /* 즐겨찾는 그룹 칩 */
-.c-groups, .side-groups.c-groups { display: flex; flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 2px; margin: 2px 0 4px; border-radius: var(--r-ctl); }
+.c-groups, .side-groups.c-groups { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 4px; padding: 2px; margin: 2px 0 4px; border-radius: var(--r-ctl); overflow-x: auto; scrollbar-width: none; } /* 한 줄로(MX-026: [+]만 둘째 줄로 꺾였음). 넘치면 옆으로 밀어 봐요 */
+.c-groups::-webkit-scrollbar { display: none; }
+.c-groups > * { flex: none; }
 .c-gchip { position: relative; height: 24px; padding: 0 8px; border: 0; background: transparent; border-radius: var(--r-ctl); font-size: var(--fs-meta); color: var(--sub); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .14s, background .14s; }
 .c-gchip:hover:not(.on) { background: var(--side-hover); color: var(--ink); }
 .c-gchip.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }

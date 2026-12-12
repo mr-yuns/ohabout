@@ -104,7 +104,7 @@ test('화면: 채널 정보의 업무 개요와 기준 자료가 단계별 관�
   const line = read('components/RoomLink.jsx');
   const overview = panel.indexOf('<ChannelWorkOverview ');
   const materials = panel.indexOf('{!dm && <LinkLine room={room}');
-  const stages = panel.indexOf('<summary>단계별 작업 관리');
+  const stages = panel.indexOf('</span>단계별 작업 관리');
   assert.ok(overview > 0 && materials > overview && stages > materials);
   assert.match(line, /externalLinkProps\(url, \(u\) => window\.room\.openExternal\(u\)\)/); // 링크마다 한 줄
   assert.match(line, /linkList\(room\.link\)\.?|const links = linkList\(room\.link\);/);
