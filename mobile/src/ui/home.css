@@ -24,11 +24,6 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-stat-c b.acc { color: var(--accent-ink); }
 .home-stat-c > span { font-size: var(--fs-sm); color: var(--sub); }
 /* 오늘 끝난 작업: 두 칸을 다 쓰는 한 줄 카드(이름 · 한 줄 · 숫자 · ›) */
-.home-stat-c.wide { grid-column: 1 / -1; min-height: var(--tap); flex-direction: row; align-items: center; gap: 10px; padding: 8px 14px 8px 16px; }
-.home-stat-c.wide small { flex: none; }
-.home-stat-c.wide > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.home-stat-c.wide b { margin: 0; font-size: var(--fs-xl); }
-.home-stat-c.wide > svg { flex: none; color: var(--muted); }
 
 /* 섹션 카드 */
 .home-screen .home-group { scroll-margin-top: 72px; margin: 0 calc(var(--gut) + var(--right)) 18px calc(var(--gut) + var(--left)); background: none; border: 0; box-shadow: none; overflow: visible; }

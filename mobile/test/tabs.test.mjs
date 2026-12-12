@@ -106,7 +106,7 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.match(channels, /조용한-방/);
     assert.doesNotMatch(channels, /옛-채널-1|옛-채널-2|마에스트로/, '오래된 채널·다이렉트 메시지는 빼요');
     assert.match(html.slice(at('다이렉트 메시지')), /마에스트로/);
-    assert.match(html, /<h2><span class="home-group-t">답을 기다리는 작업<\/span><span class="home-group-n">1<\/span><\/h2>/, '승인 요청은 숫자 카드 아래 따로 모아요');
+    assert.match(html, /<h2><span class="home-group-t">승인 요청<\/span><span class="home-group-n">1<\/span><\/h2>/, '승인 요청은 숫자 카드 아래 따로 모아요(카드 이름과 겹치지 않는 묶음 이름, PX-037)');
     assert.match(html, /<h2><span class="home-group-t">에이전트<\/span><button type="button" class="home-group-link" aria-label="에이전트 더 보기">더 보기/);
     assert.match(html, /마에스트로 님과의 다이렉트 메시지/, '승인 요청이 온 곳은 그 방의 종류로');
     assert.match(html, /aria-label="알림, 120개"/);
@@ -134,13 +134,13 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
       assert.doesNotMatch(limited, /home-ask-allow/, '상세 확인이 필요하면 홈에서 바로 허용할 수 없어요');
       assert.match(limited, /home-ask-main/);
     }
-    assert.match(teamHome, /<span>허용 7개<\/span>/, '0개인 질문은 적지 않아요(군더더기)');
+    assert.match(teamHome, /<span>승인 7개<\/span>/, '0개인 질문은 적지 않아요(군더더기), Mac 과 같은 말');
     assert.match(teamHome, /채널 \d개, DM \d개/);
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
     const allRoute = ROUTES.homeUnread({ active: true }, team);
     assert.equal(allRoute.props.active, true);
     const allUnread = renderToStaticMarkup(allRoute);
-    assert.match(allUnread, /<h1 tabindex="-1">안 읽은 것<\/h1>/i);
+    assert.match(allUnread, /<h1 tabindex="-1">안 읽은 메시지<\/h1>/i, "화면 제목 = 홈 카드 이름(PX-037)");
     assert.equal((allUnread.match(/class="room-row/g) || []).length, 7);
     assert.doesNotMatch(allUnread, /다른 팀 방/);
   } finally {

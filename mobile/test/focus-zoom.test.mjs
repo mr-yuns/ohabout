@@ -123,7 +123,9 @@ test('홈 숫자 카드는 누르면 그 대상으로 가는 단추예요', () =
   const src = readFileSync(new URL('../src/ui/Home.jsx', import.meta.url), 'utf8');
   assert.match(src, /<button type="button" className="home-stat-c"[^>]*onClick=\{\(\) => \{ haptic\('tap'\); openWaiting\(\); \}\}/);
   assert.match(src, /<button type="button" className="home-stat-c"[^>]*onClick=\{\(\) => \{ haptic\('tap'\); c\.go\('homeUnread'\); \}\}/);
-  assert.match(src, /if \(asks\.length && !questions\.length\) return c\.go\('approvals'\);/);
-  assert.match(src, /if \(questions\.length && !asks\.length\) return c\.go\('questions'\);/);
-  assert.match(src, /if \(!waitN\) return onTab\('ai'\);/);
+  // Mac 홈과 같은 4장(PR-05): 답을 기다리는 작업 → 승인 목록(없으면 에이전트 탭), 나에게 온 질문 → 판정·질문 목록
+  assert.match(src, /const openWaiting = \(\) => \(asks\.length \? c\.go\('approvals'\) : onTab\('ai'\)\);/);
+  assert.match(src, /if \(decisions\.length && !questions\.length\) return c\.go\('decisions'\);/);
+  assert.match(src, /if \(questions\.length && !decisions\.length\) return c\.go\('questions'\);/);
+  assert.match(src, /onClick=\{\(\) => \{ haptic\('tap'\); openAsks\(\); \}\}/);
 });

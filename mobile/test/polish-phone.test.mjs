@@ -125,3 +125,15 @@ test('PX-020·PX-021·PX-022·PX-025: 방 검색 빈 칸 안내, 미리보기 �
   assert.doesNotMatch(room, /EMOJI_NAMES/, '한국어 검색어 표를 화면 읽기 이름으로 쓰지 않음');
   for (const id of ['thumbsUp', 'check', 'eyes', 'pray', 'heart', 'smile', 'party', 'thinking']) assert.doesNotMatch(en(`mobile.room.quickEmoji.${id}`), /[가-힣]/, id);
 });
+
+test('PR-05·PX-050·PX-037·PX-047 홈 숫자 카드는 Mac 과 같은 4장, 판정도 셈, 카드·화면 이름이 같음', async () => {
+  const home = read('src/ui/Home.jsx');
+  assert.equal((home.match(/className="home-stat-c"/g) || []).length, 4);
+  assert.match(home, /const askN = decisions\.length \+ questions\.length;/, '판정이 나에게 온 질문에 들어감(탭 빨간 점과 같은 것)');
+  assert.match(home, /t\('home\.board\.cardAsk'\)/);
+  assert.match(home, /<Header title=\{t\('home\.board\.cardUnread'\)\}/);
+  assert.match(home, /<Group title=\{t\('mobile\.approvals\.title'\)\}/);
+  const { createI18n } = await import('../../app/core/i18n/index.mjs');
+  assert.equal(createI18n('en').t('mobile.home.waiting'), 'Waiting on you');
+  assert.equal(createI18n('en').t('home.board.wait.approval', { n: 4 }), '4 approvals');
+});
