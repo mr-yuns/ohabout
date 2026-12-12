@@ -44,6 +44,8 @@ try {
   ok('모두 보기가 둘째 칸 알림 목록을 엶');
 
   // 3) 새 채널 창: AI 지침을 쓴 뒤 파일을 붙이면 뒤에 이어 붙음
+  // 알림 구역의 빈 책상은 알림 안내만 보여요(MX-001). 채널 구역으로 옮겨 채널 빈 책상의 [채널 만들기]를 눌러요.
+  await admin.clickCss('.rail-btn[aria-label^="채널"]');
   await admin.click('채널 만들기', '.empty-actions button');
   await admin.fill('#room-title', '점검 채널');
   await admin.click('기능 개발', '[role=dialog] [role=radio]');

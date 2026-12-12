@@ -160,13 +160,13 @@ function DetailHead({ bot, svc, status, roomTitle, onTab, onDelete, toast }) {
       <div className="svc-hd-text">
         <div className="svc-hd-name">
           <b>{bot.name}</b>
-          <span className="svc-tag">{svcBotWord()}</span>
+          {/* 머리 칩은 상태 하나만(소유자 결정 MX-P03): '서비스 봇' 칩은 이 화면 안이라 빼고, 핸들은 아래 부제 줄 맨 앞으로 */}
           {status.key === 'asks' && <span className="svc-st warn"><Icon.Shield size={11} />{t('nav.rail.needsReview')}</span>}
           {status.key === 'running' && <span className="svc-st acc"><i className="spin" aria-hidden="true" />{t('bots.head.working')}</span>}
           {paused && <span className="svc-st"><Icon.Pause size={11} />{t('bots.paused')}</span>}
-          <code className="svc-handle">{bot.handle}</code>
         </div>
         <small className="svc-hd-sub">
+          <span className="svc-handle">@{bot.handle}</span><i>·</i>
           {plat ? <span className="svc-hd-plat"><AgentIcon icon={agentIconOf(plat)} label={aiLabelOf(plat)} size={13} />{aiLabelOf(plat) || plat}</span> : <span>{t('bots.head.noAgent')}</span>}
           <i>·</i><span>{places.length ? (places.length === 1 ? t('bots.head.placeOne', { room: roomTitle(places[0].roomId) }) : t('bots.head.placeMany', { room: roomTitle(places[0].roomId), n: places.length - 1 })) : t('bots.head.noPlace')}</span>
           <i>·</i><span>{bot.thisMac === false ? t('bots.list.otherMac') : t('bots.head.thisMac')}</span>

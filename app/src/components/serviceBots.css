@@ -84,7 +84,7 @@
 .svc-hd-actions { flex: none; display: flex; align-items: center; gap: 6px; align-self: flex-start; }
 .svc-hd-actions .btn { gap: 5px; }
 .svc-tag { height: 18px; padding: 0 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-ink); font-size: 10.5px; font-weight: 600; display: inline-flex; align-items: center; white-space: nowrap; flex: none; }
-.svc-handle { font: 600 11.5px var(--mono); color: var(--sub); background: var(--chip); border-radius: 5px; padding: 1px 6px; }
+.svc-hd-sub .svc-handle { color: var(--sub); } /* 핸들은 부제 줄의 글(MX-P03, 폰과 같게 @핸들) */
 .svc-st { height: 20px; padding: 0 7px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
 .svc-st.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .svc-st.acc { background: var(--accent-soft); color: var(--accent-ink); }
