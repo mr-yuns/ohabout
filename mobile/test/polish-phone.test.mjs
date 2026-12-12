@@ -162,3 +162,15 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   assert.match(read('src/ui/WorkspaceScreen.jsx'), /failed\?\.offline \? \(/, 'PX-051');
   assert.match(read('src/ui/HomeAi.jsx'), /className="dim" onClick=\{\(\) => toast\?\.\(t\('mobile\.aiHome\.needMacOn'\), 'info'\)\}/, 'PX-052');
 });
+
+test('PR-01·PR-10 채널 정보 시트: 북마크 줄, 채널·다이렉트 메시지 나가기(Mac 과 같은 요청·확인 글)', async () => {
+  const src = read('src/ui/RoomDetails.jsx');
+  assert.match(src, /<NavRow icon="Bookmark" tone="t3" title=\{t\('chat\.bookmarks\.title'\)\}/);
+  assert.match(src, /`\/api\/rooms\/\$\{roomId\}\/\$\{exit === 'leaveDm' \? 'clear' : 'leave'\}`/);
+  assert.match(src, /leaveRoomAsk\(info\?\.title/);
+  assert.match(src, /exit === 'leave' \|\| exit === 'leaveDm'/, '혼자 남은 채널(삭제)은 Mac 에서');
+  assert.match(read('src/ui/routes.jsx'), /onLeft=\{\(\) => \{ c\.back\(\); void c\.refreshAll\(\); \}\}/);
+  const { roomExitAction } = await import('../../app/src/lib/roomExit.js');
+  assert.equal(roomExitAction({ joined: true, dm: true }), 'leaveDm');
+  assert.equal(roomExitAction({ joined: true, memberCount: 3 }), 'leave');
+});

@@ -158,6 +158,8 @@ export default {
     dontAnswer: '답하지 않기',
   },
   details: {
+    leftChannel: '채널에서 나왔어요.',
+    leftDm: '다이렉트 메시지에서 나왔어요.',
     botHelp: '내 봇 설정 설명',
     botGroup: '내 봇',
     infoChannel: '채널 정보',

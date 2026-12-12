@@ -50,7 +50,7 @@ export const ROUTES = {
       onBack={c.back} onTurnChanged={c.loadTurn} onThread={(threadId, o = {}) => c.go('thread', { roomId: p.roomId, threadId, focusId: o.focusId, answering: !!o.answering })}
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
-      svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')}
+      svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')} onLeft={() => { c.back(); void c.refreshAll(); }}
     />
   ),
   thread: (p, c) => (

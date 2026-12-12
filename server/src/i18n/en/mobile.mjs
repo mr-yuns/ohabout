@@ -158,6 +158,8 @@ export default {
     dontAnswer: "Don't answer",
   },
   details: {
+    leftChannel: 'You left the channel.',
+    leftDm: 'You left the direct message.',
     botHelp: 'About these bot settings',
     botGroup: 'My bot',
     infoChannel: 'Channel info',
