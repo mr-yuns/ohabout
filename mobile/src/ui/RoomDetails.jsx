@@ -231,7 +231,8 @@ const cannotRead = (e) => [401, 403, 404].includes(e?.status) || ['no_room', 'no
 const unsupportedPrefs = (e) => [405, 501].includes(e?.status) || (e?.status === 404 && !e.code)
   || ['not_found', 'not_room_server'].includes(e?.code);
 
-export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, botDefault = 'members', botPlatform = '', onMemory = null, toast = null }) {
+// onBookmarks: 북마크 목록 화면으로(소유자 결정 PR-01)
+export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, botDefault = 'members', botPlatform = '', onMemory = null, toast = null, onBookmarks = null }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(load·이벤트)에 그때의 언어로 글을 만들어요(deps 에 넣지 않아 언어를 바꿔도 다시 불러오지 않음)
   tRef.current = t;
@@ -450,6 +451,8 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
           {open && mine ? <RoomSvcSection room={room} roomId={roomId} info={info} toast={toast} /> : null}
           {collectionError && <p className="room-details-error" role="alert">{collectionError}</p>}
           {open && onJump && <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={id => { onClose(); onJump(id); }} />}
+          {/* 북마크 목록으로 가는 자리(PR-01): 북마크한 직후 알림의 [보기] 말고도 늘 여기서 열어요 */}
+          {onBookmarks ? <div className="room-details-prefs"><NavRow icon="Bookmark" tone="t3" title={t('chat.bookmarks.title')} sub={t('chat.bookmarks.desc')} onClick={() => { onClose(); onBookmarks(); }} /></div> : null}
         </>
       ) : null}
     </Sheet>

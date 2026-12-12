@@ -721,7 +721,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         </>}
       />
       {lead ? <RoomDetails key={roomId} room={room} roomId={roomId} userId={me.id} snapshot={snap} botDefault={botDefault} botPlatform={botPlatform} onMemory={onMemory ? () => { setDetailsOpen(false); onMemory(); } : null}
-        open={active && detailsOpen} onClose={() => setDetailsOpen(false)} onProfile={onProfile} messages={shown} toast={toast}
+        open={active && detailsOpen} onClose={() => setDetailsOpen(false)} onProfile={onProfile} messages={shown} toast={toast} onBookmarks={onBookmarks}
         onJump={id => { void jump(id, null, true); }} /> : null}
       <div className="msg-area">
         <div className="scroll messages" ref={scroller} onScroll={onScroll}>
