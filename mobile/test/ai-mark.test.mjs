@@ -69,9 +69,9 @@ test('대화 정보 구성원 줄: Mac 처럼 봇 이름·플랫폼과 부를 �
     const html = renderToStaticMarkup(React.createElement(RoomDetailsBody, { info: { id: 1, title: '점검' }, members, prefs: null, onChange: noop, onProfile: noop }));
     // 플랫폼 이름 앞에는 Mac 구성원 줄(.member-ai-plat)과 같은 플랫폼 아이콘
     const plat = '<span class="member-ai-plat"><span class="agent-icon"><svg[^]*?</svg></span>';
-    assert.match(html, new RegExp(`<small class="member-ai"><i class="member-ai-dot online" aria-hidden="true"></i><span>도우미 · ${plat}Claude</span> · 호출 가능</span></small>`));
-    assert.match(html, new RegExp(`<small class="member-ai"><i class="spin sm accent" aria-hidden="true"></i><span>지민님의 봇 · ${plat}Codex</span> · 호출 가능 · 작업 중</span></small>`));
-    assert.match(html, new RegExp(`<i class="member-ai-dot offline" aria-hidden="true"></i><span>서연님의 봇 · ${plat}Claude</span> · 호출 불가</span>`));
+    assert.match(html, new RegExp(`<small class="member-ai"><i class="member-ai-dot online" aria-hidden="true"></i><span>도우미 · ${plat}Claude</span> · 부를 수 있음</span></small>`));
+    assert.match(html, new RegExp(`<small class="member-ai"><i class="spin sm accent" aria-hidden="true"></i><span>지민님의 봇 · ${plat}Codex</span> · 부를 수 있음 · 작업 중</span></small>`));
+    assert.match(html, new RegExp(`<i class="member-ai-dot offline" aria-hidden="true"></i><span>서연님의 봇 · ${plat}Claude</span> · 부를 수 없음</span>`));
     assert.equal((html.match(/class="member-ai"/g) || []).length, 3);
   });
 });

@@ -136,8 +136,8 @@ test('봇 1단계: 이 대화에서 다른 사람이 내 봇 부르기(기본값
     assert.match(ownOff, /이곳에서 따로 정했어요/);
     // 남의 봇이 이 대화에서 호출을 받지 않으면 "호출 받지 않음", 별칭이 있으면 별칭(Mac 구성원 줄과 같은 말)
     const plat = '<span class="member-ai-plat"><span class="agent-icon"><svg[^]*?</svg></span>'; // 플랫폼 이름 앞 아이콘(Mac 과 같음)
-    assert.match(html, new RegExp(`<span>도우미 · ${plat}Claude</span> · 호출 받지 않음</span>`));
-    assert.match(html, new RegExp(`<span>지민님의 봇 · ${plat}Claude</span> · 호출 가능</span>`));
+    assert.match(html, new RegExp(`<span>도우미 · ${plat}Claude</span> · 부르기 꺼 둠</span>`));
+    assert.match(html, new RegExp(`<span>지민님의 봇 · ${plat}Claude</span> · 부를 수 있음</span>`));
     assert.doesNotMatch(draw(null), /다른 사람이 내 봇 부르기/, '서비스 봇·옛 서버(봇 값 없음)는 줄이 없음');
   });
 });

@@ -188,7 +188,7 @@ export default {
   },
   // 봇 호출의 답(orchestrator.mjs)
   bot: {
-    refereeOff: (p) => `${thisRoom(p.dm, '에서는')} 다른 사람의 봇 호출을 받지 않아 심판을 볼 수 없어요. 다른 분의 봇에게 부탁해 주세요.`,
+    refereeOff: (p) => `${thisRoom(p.dm, '에서는')} 다른 사람이 봇을 부르지 못하게 해 두어 심판을 볼 수 없어요. 다른 분의 봇에게 부탁해 주세요.`,
     // 봇의 답 끝에 붙는 한 줄(botTurn.mjs). 답 본문은 봇이 쓴 글이라 번역 칸이 없어 한국어(koT)로 붙여요.
     readBusy: '{owner}님의 확인을 기다리는 요청이 많아 파일을 읽지 못했어요',
     readDenied: '{owner}님이 파일 읽기를 허용하지 않았어요',

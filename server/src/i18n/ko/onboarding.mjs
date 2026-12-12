@@ -189,7 +189,7 @@ export default {
     question: '{mention} 지난 배포에서 뭐가 문제였죠?',
     answer: '결제 모듈 캐시가 늦게 비워졌어요. 이번에는 배포 전에 비우면 돼요.',
     chip: '{name}님의 요청 · 읽기 전용',
-    offNote: '{name} 님이 다른 사람의 호출을 받지 않게 해 두었어요.',
+    offNote: '{name} 님이 다른 사람이 봇을 부르지 못하게 해 두었어요.',
     permLabel: '알림 허용',
     permTitle: '“OhAbout”에서 알림을 보내려고 해요',
     permBody: '알림에는 경고, 사운드, 아이콘 배지가 포함될 수 있어요. 시스템 설정에서 바꿀 수 있어요.',

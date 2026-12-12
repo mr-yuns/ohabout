@@ -85,7 +85,7 @@ export default {
     title: '워크스페이스: {name}',
     mine: '내 워크스페이스',
     createSub: '{name} 하위 워크스페이스 만들기',
-    createSubHint: '조직 관리자 · 이 워크스페이스를 관리할 수 있어요',
+    createSubHint: '회사 관리자 · 이 워크스페이스를 관리할 수 있어요',
     allHint: '전체를 공간별로 묶어 보기',
     create: '워크스페이스 만들기',
     manage: '워크스페이스 설정·구성원 관리',

@@ -217,12 +217,12 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
 
 test('#40 좁은 창: 방 머리글이 좁으면 제목보다 단계 이름·참여자·일부 아이콘을 먼저 줄이고, 제목 최소 폭을 늘림', async () => {
   const { headerFit, computeLayout, SIDEBAR_W } = await import('../src/lib/layout.js');
-  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
-  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
-  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, people: false, extraIcons: true, search: true, rename: true, botName: 'short' });
-  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: true, rename: true, botName: 'short' });
+  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
+  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
+  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, chipText: true, people: false, extraIcons: true, search: true, rename: true, botName: 'short' });
+  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, chipText: false, people: false, extraIcons: false, search: true, rename: true, botName: 'short' });
   // 아주 좁은 칸(두 책상 나란히): 찾기·이름 바꾸기도 더 보기로
-  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: false, rename: false, botName: 'icon' });
+  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, chipText: false, people: false, extraIcons: false, search: false, rename: false, botName: 'icon' });
   // 내 봇 칩의 플랫폼 이름은 늘 읽혀요(2026-12-09 소유자): 단계 이름·얼굴·공간 꼬리표·북마크/별도 창 아이콘을 먼저 접고, 아이콘만은 분할 칸처럼 340 아래에서만
   assert.equal(headerFit(760).botName, 'full');
   assert.equal(headerFit(699).botName, 'short');

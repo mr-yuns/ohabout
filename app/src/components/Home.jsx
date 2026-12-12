@@ -98,12 +98,13 @@ function SessionMenu({ target, anchor, at, align = 'right', working = false, job
       {where && (
         <Menu anchor={where} align={at ? 'left' : align} onClose={onClose} width={250} reflow={resume} label={t('solo.ui.menuOf', { name: target.name })}>
           {view && <ViewMenuItems close={onClose} onToast={onToast} />}
+          {/* 흐린 항목의 까닭은 메뉴 맨 위에(MX-006): 긴 메뉴가 스크롤돼도 보이게 */}
+          {notes.length > 0 && <div className="menu-label solo-menu-note">{notes.map((t) => <span key={t}>{t}</span>)}</div>}
           {items.map((x, i) => {
             if (x.sep) return <div key={`s${i}`} className="menu-sep" role="separator" />;
             const I = MENU_ICON[x.id];
-            return <MenuItem key={x.id} icon={I ? <I size={16} /> : null} danger={x.danger} disabled={x.disabled} onClick={() => { onClose(); onAct(x.id); }}>{x.label}</MenuItem>;
+            return <MenuItem key={x.id} icon={I ? <I size={16} /> : null} danger={x.danger} disabled={x.disabled} title={x.why || undefined} onClick={() => { onClose(); onAct(x.id); }}>{x.label}</MenuItem>;
           })}
-          {notes.length > 0 && <div className="menu-label solo-menu-note">{notes.map((t) => <span key={t}>{t}</span>)}</div>}
         </Menu>
       )}
     </>

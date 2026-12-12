@@ -204,12 +204,12 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                   <button type="button" className={`head-chip flow-chip${flowChip.open ? ' on' : ''}`} aria-expanded={flowChip.open} title={t(flowChip.open ? 'flow.bar.titleOpen' : 'flow.bar.titleClosed', { aria: flowChip.line.aria })}
                     aria-label={t(flowChip.open ? 'flow.bar.ariaOpen' : 'flow.bar.ariaClosed', { aria: flowChip.line.aria })} onClick={flowChip.onToggle}>
                     {(LINE_DOT[flowChip.line.tone] || LINE_DOT.idle).spin ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={(LINE_DOT[flowChip.line.tone] || LINE_DOT.idle).tone} />}
-                    {fit.stageLabel && <span>{flowChip.line.countText || flowChip.line.label}</span>}
+                    {fit.chipText && <span>{flowChip.line.countText || flowChip.line.label}</span>}
                   </button>
                 )}
                 {noticeChip && (
                   <button type="button" className="head-chip notice-chip" aria-label={t('chat.room.showNotice')} title={t('chat.room.showNotice')} onClick={onShowNotice}>
-                    <Icon.Megaphone size={13} />{fit.stageLabel && <span>{t('chat.room.notice')}</span>}{noticeChip.unseen && <NewDot />}
+                    <Icon.Megaphone size={13} />{fit.chipText && <span>{t('chat.room.notice')}</span>}{noticeChip.unseen && <NewDot />}
                   </button>
                 )}
                 {room.archived && <span className="chip">{t('chat.room.archived')}</span>}

@@ -108,7 +108,7 @@ test('화면: 성공 뒤 처리 중 표시가 풀리고, 방 전환 뒤 늦은 �
   const msg = read('components/Message.jsx');
   assert.match(msg, /await ctx\.onDecide\(m, picked, note\.trim\(\), reviewedAnswer\?\.bodyRev\);\n\s*setSent\(true\);[\s\S]{0,120}\} finally \{\n\s*setBusy\(false\);/);
   assert.doesNotMatch(msg, /window\.room\?\.copyText\?\.\(/); // 반쪽 방어 코드 대신 공통 복사 함수
-  assert.match(read('components/Composer.jsx'), /if \(!canSend \|\| sending\.current\) return;/);
+  assert.match(read('components/Composer.jsx'), /if \(!canSend \|\| sending\.current\) \{ if \(blocked\) setTriedSend\(true\); return; \}/);
   const app = read('App.jsx');
   assert.match(app, /if \(!same\(t\) \|\| t\.requestId !== seq\) return t;/);
   assert.match(app, /!paging\.current\.begin\(s\.room\.id\)\) return false;\n\s*setLoadingOlder\(s\.room\.id\);/);

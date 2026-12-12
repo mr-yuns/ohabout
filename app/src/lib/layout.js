@@ -234,8 +234,9 @@ export function headerFit(width) {
   // botName: 내 봇 칩의 글자. 'full' 은 "내 봇 · Claude", 'short' 는 플랫폼 이름만("Claude"·"쉬는 중"), 'icon' 은 아이콘과 ▾만.
   //   플랫폼 이름은 늘 읽혀야 해서(2026-12-09 소유자: 1100px 창에서 이름이 안 보임) 단계 이름·얼굴 묶음·공간 꼬리표·북마크·별도 창 아이콘을 먼저 접고,
   //   아이콘만 남기는 것은 분할 칸처럼 가장 좁은 머리글(340 아래)뿐이에요. 칩의 aria-label 은 늘 "내 봇 · 이름" 전체예요.
-  if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' };
+  // chipText: 진행·공지 칩의 짧은 글('3/5'·'공지')은 단계 이름보다 오래 남겨요(MX-012: 960 창에서 칩이 아이콘만 남아 뜻을 알 수 없었음).
+  if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' };
   // people: 얼굴 묶음(약 110px)과 단계 이름은 700 아래에서 접어요. 분할 칸(머리글 약 520~560)에서 얼굴이 남아 제목이 한 글자만 보였고(2026-12-09),
   //   내 봇 칩이 플랫폼 이름을 남기게 되면서(같은 날) 이름이 짧아지는 700 아래에서는 둘을 먼저 접어 제목 자리를 지켜요.
-  return { spaceTag: width >= 560, stageLabel: width >= 700, people: width >= 700, extraIcons: width >= 480, search: width >= 330, rename: width >= 300, botName: width >= 700 ? 'full' : width >= 340 ? 'short' : 'icon' };
+  return { spaceTag: width >= 560, stageLabel: width >= 700, chipText: width >= 420, people: width >= 700, extraIcons: width >= 480, search: width >= 330, rename: width >= 300, botName: width >= 700 ? 'full' : width >= 340 ? 'short' : 'icon' };
 }

@@ -1212,18 +1212,14 @@ function LookPreview({ compact, link, size, name }) {
   );
 }
 
-function Appearance({ prefs, onPrefs, user }) {
-  const [fontSize, fontStep] = useChatFont();
-  // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
-  const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
-  const { t } = useT(); // 언어 줄의 글(언어가 바뀌면 바로 다시 그려짐)
+// 설정 › 언어(MX-043, 소유자 결정 PR-09): '화면' 안에 있던 언어 고르기를 따로 된 탭으로 옮겼어요(같은 고르기, 폰 설정 첫 목록의 '언어'와 같은 자리).
+function LanguageTab({ prefs, onPrefs }) {
+  const { t } = useT(); // 언어가 바뀌면 바로 다시 그려짐
   const language = cleanLanguage(prefs.language);
   return (
     <>
-      <h2>{t('settings.nav.appearance')}</h2>
-      <p className="set-sub">{t('settings.appearance.sub')}</p>
-      <div className="set-look">
-      <div className="set-look-c">
+      <h2>{t('settings.nav.language')}</h2>
+      <p className="set-sub">{t('settings.language.sub')}</p>
       <div className="set-rows">
         <div className="set-row stack">
           <SetTitle title={t('settings.language.title')} desc={t('settings.language.hint')} />
@@ -1237,6 +1233,23 @@ function Appearance({ prefs, onPrefs, user }) {
             ))}
           </div>
         </div>
+      </div>
+    </>
+  );
+}
+
+function Appearance({ prefs, onPrefs, user }) {
+  const [fontSize, fontStep] = useChatFont();
+  // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
+  const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
+  const { t } = useT();
+  return (
+    <>
+      <h2>{t('settings.nav.appearance')}</h2>
+      <p className="set-sub">{t('settings.appearance.sub')}</p>
+      <div className="set-look">
+      <div className="set-look-c">
+      <div className="set-rows">
         <div className="set-row stack">
           <SetTitle title={t('settings.appearance.mode')} />
           <div className="set-ttiles" role="radiogroup" aria-label={t('settings.appearance.mode')}>
@@ -2019,7 +2032,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'account', group: 'personal', label: t('settings.nav.account'), icon: <Icon.Person size={16} />, keys: t('settings.keys.account') },
     ...(connOn ? [{ id: 'connections', group: 'personal', label: t('settings.nav.connections'), icon: <Icon.Link size={16} />, keys: t('settings.keys.connections') }] : []),
     { id: 'notify', group: 'personal', label: t('settings.nav.notify'), icon: <Icon.Bell size={16} />, keys: t('settings.keys.notify') },
-    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance', { language: languageKeys() }) },
+    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance') },
+    { id: 'language', group: 'personal', label: t('settings.nav.language'), icon: <Icon.Globe size={16} />, keys: t('settings.keys.language', { language: languageKeys() }) },
     { id: 'bot', group: 'agents', label: t('settings.nav.bot'), icon: <Icon.Bot size={16} />, keys: t('settings.keys.bot') },
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: t('settings.keys.rules') },
     { id: 'ai', group: 'agents', label: t('settings.nav.ai'), icon: <Icon.Plug size={16} />, keys: t('settings.keys.ai') },
@@ -2061,7 +2075,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div key={g} className="set-nav-group" role="group" aria-label={groupLabel[g]}>
             <div className="set-nav-title">{groupLabel[g]}</div>
             {shownTabs.filter((tb) => tb.group === g).map((tb) => (
-              <button key={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => setTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && <CountBadge n={pendingUsers} />}{tb.id === 'org' && <CountBadge n={orgPending} />}{tb.id === 'connections' && <CountBadge n={conn.needs} />}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
+              <button key={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => setTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && <CountBadge n={pendingUsers} />}{tb.id === 'org' && <CountBadge n={orgPending} />}{tb.id === 'connections' && conn.needs > 0 && <span className="set-warn" role="img" aria-label={t('settings.nav.connNeeds', { n: conn.needs })} title={t('settings.nav.connNeeds', { n: conn.needs })}><Icon.Warn size={13} /></span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
             ))}
           </div>
         ))}
@@ -2081,6 +2095,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}
+          {tab === 'language' && <LanguageTab prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}

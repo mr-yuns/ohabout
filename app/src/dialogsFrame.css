@@ -40,3 +40,13 @@ body:has(.composer-wrap):not(:has(.page.settings)) .toast { bottom: 124px; }
 :is(.alert-empty, .solo-agent-empty, .preview-empty) > b { color: var(--ink); font-size: var(--fs-body); font-weight: 600; }
 :is(.alert-empty, .solo-agent-empty) > :is(small, span) { font-size: var(--fs-ui); color: var(--sub); }
 .side-empty, .section-empty, .menu-empty, .user-empty, .set-nav-empty, .memo-empty, .hsvc-empty { font-size: var(--fs-meta); color: var(--muted); }
+
+/* 창 바닥의 '왜 누를 수 없는지' 한 줄(MX-006): 단추 왼쪽에 늘 보여요(title 만으로 두지 않음) */
+.foot-reason { margin-right: auto; min-width: 0; font-size: var(--fs-meta); line-height: var(--lh-ui); color: var(--sub); }
+
+/* 작업 공간 칸(MX-007): 머리의 짧은 설명(폴더 이름·나만 보임), 빈 화면 안의 열기 단추. 할 일 카드의 [시작]이 떠 있으면 열기 단추는 보조로(주 단추 하나) */
+.ws-head-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); color: var(--sub); }
+.ai-panel .empty .ws-open { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 320px; }
+.ai-panel .empty .ws-open .hint { margin: 0; text-align: center; }
+.ai-panel .empty .ws-open-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ai-panel:has(.ws-flow-slot .btn.primary) .ws-open-actions .btn.primary { background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: var(--shadow-soft); }

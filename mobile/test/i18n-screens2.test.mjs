@@ -50,7 +50,7 @@ test('설정(Me): en 은 영어 제목에 한글 없음, ko 는 원래 글 — �
     const bot = (locale) => draw(locale, React.createElement(me.BotPage, { room, user: { id: 1, name: 'A' }, shared: { bot: { others: 'members', chain: false } }, onShared: noop, toast: noop, onBack: noop }));
     has(bot('en'), ['Bot', 'Calls from others', 'Let others call my bot']);
     assert.doesNotMatch(all(bot('en')), hangul);
-    has(bot('ko'), ['봇', '다른 사람의 호출', '다른 사람이 내 봇 부르기']);
+    has(bot('ko'), ['봇', '다른 사람이 부를 때', '다른 사람이 내 봇 부르기']);
   });
 });
 

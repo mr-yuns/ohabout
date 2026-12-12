@@ -48,7 +48,7 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   assert.match(read('components/InfoPanel.jsx'), /<span className="bot-others-label">내 역할<HelpTip label="내 역할" text="진행 단계 담당자를 정할 때 사용해요\." \/><\/span>/);
   // 칸 아래에 남는 것: 입력 검사·경고·상태. 채널 이름 검사는 칸을 건드린 뒤에만 보임(열자마자 '입력해 주세요'가 뜨지 않게)
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
+  assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional=\{invite\.length > 0\} hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
   assert.match(room, /onChange=\{\(e\) => \{ setTitle\(e\.target\.value\); setTitleTouched\(true\); \}\}/);
   assert.doesNotMatch(room, /공개 범위|visibility, setVisibility/); // 공개 범위 칸은 없음(모든 방이 초대 전용)
   assert.match(room, /kind, visibility: 'private', spaceId: space\?\.id/);

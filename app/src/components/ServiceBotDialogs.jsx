@@ -104,7 +104,7 @@ export function ServiceBotCreate({ svc, start = {}, onClose, onCreated, onToast 
         <label className="svc-lab" htmlFor="svc-purpose">{t('bots.dlg.purpose')} <small>{t('bots.dlg.purposeHint')}</small></label>
         <input id="svc-purpose" className="input" value={purpose} maxLength={300} placeholder={t('bots.dlg.purposePh')} onChange={(e) => setPurpose(e.target.value)} />
         <div className="svc-lab">{t('bots.dlg.run')} <small>{t('bots.dlg.runHint')}</small></div>
-        <div className={`svc-run-box${needPlatform ? ' need' : ''}`}>
+        <div className="svc-run-box">
           {platforms === null && <LoadingText text={t('bots.dlg.checkingPlat')} />}
           {rawTemplate && <span className="svc-mut">{t('bots.dlg.rawNote')}</span>}
           {!rawTemplate && platforms && !platforms.length && <span className="bad"><Icon.Info size={12} />{t('bots.dlg.noPlat')}</span>}
@@ -127,7 +127,7 @@ export function ServiceBotCreate({ svc, start = {}, onClose, onCreated, onToast 
             <small className="svc-mut">{t('bots.dlg.repoNote')}</small>
           </div>
         )}
-        {needPlatform && <p className="bad svc-small"><Icon.Info size={12} />{t('bots.dlg.needPlatform')}</p>}
+        {needPlatform && <p className="hint svc-small"><Icon.Info size={12} />{t('bots.dlg.needPlatform')}</p>}
         <p className="svc-create-note"><Icon.ServiceBot size={14} />{rawTemplate ? <span>{t('bots.dlg.rawAfter')}</span> : <span>{tSlots(t, 'bots.dlg.createNote', { me: <b>{t('bots.who.me.label')}</b>, ask: <b>{t('bots.permission.ask.label')}</b> })}</span>}</p>
         {error && <p className="svc-setup-error" role="alert">{error}</p>}
       </div>

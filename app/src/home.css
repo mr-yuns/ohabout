@@ -98,7 +98,7 @@
 .solo-row.editing { display: flex; padding: 4px 6px 4px 22px; }
 .solo-row.editing .input { width: 100%; height: var(--h-sm); font-size: var(--fs-ui); }
 .solo-tag-tip { display: inline-flex; min-width: 0; }
-.solo-menu-note { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; border-top: 1px solid var(--line-soft); white-space: normal; line-height: var(--lh-ui); }
+.solo-menu-note { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line-soft); color: var(--warn-ink); white-space: normal; line-height: var(--lh-ui); }
 /* 선택 모드: 줄 왼쪽의 선택 표시, 선택할 수 없는 줄은 흐리게 */
 .solo-row.picking { cursor: pointer; }
 .solo-row.picking .pick-box { position: static; flex: none; margin-top: 1px; }

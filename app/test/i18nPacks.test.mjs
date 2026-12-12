@@ -278,7 +278,7 @@ const draw = (locale, Comp, props = {}) => {
   m.setLocale(locale);
   try { return renderToStaticMarkup(React.createElement(m.I18nProvider, { locale }, React.createElement(Comp, props))); } finally { m.setLocale('ko'); }
 };
-const sProps = { user: { id: 1, name: 'Mina', email: 'mina@example.test', role: 'member', features: {}, orgRole: 'member' }, serverUrl: 'https://example.test', prefs: { language: 'pt' }, initialTab: 'appearance', onClose() {}, onToast() {}, onPrefs() {}, onUser() {}, onSwitchAccount() {}, onLogout() {} };
+const sProps = { user: { id: 1, name: 'Mina', email: 'mina@example.test', role: 'member', features: {}, orgRole: 'member' }, serverUrl: 'https://example.test', prefs: { language: 'pt' }, initialTab: 'language', onClose() {}, onToast() {}, onPrefs() {}, onUser() {}, onSwitchAccount() {}, onLogout() {} };
 // 언어 고르기 줄(radiogroup) 안의 단추들: [값, 글]
 const pickerTiles = (html) => [...html.matchAll(/<button[^>]*data-lang="([^"]+)"[^>]*>(.*?)<\/button>/g)].map(([, v, inner]) => [v, inner.replace(/<[^>]*>/g, '|').replace(/\|+/g, '|').replace(/^\||\|$/g, '')]);
 
@@ -294,7 +294,7 @@ test('시험용 등록표: 언어 목록·설정값에 셋째·넷째 팩이 보
   ]);
 });
 
-test('Mac 설정 › 화면: 자동 + 모든 팩을 그 언어 이름으로, beta 팩에는 작은 표시', () => {
+test('Mac 설정 › 언어: 자동 + 모든 팩을 그 언어 이름으로, beta 팩에는 작은 표시', () => {
   const ko = pickerTiles(draw('ko', m.Settings, sProps));
   assert.deepEqual(ko, [['auto', '시스템'], ['en', 'English'], ['ar', 'العربية|베타'], ['ko', '한국어'], ['pt', 'Português|베타']]);
   const en = pickerTiles(draw('en', m.Settings, sProps));

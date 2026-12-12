@@ -458,7 +458,7 @@ export default {
   me: {
     platformHelp: '기본 플랫폼 적용 방식',
     safeHelp: 'Mac에서 안전하게 실행하는 방식',
-    usageHint: '호출 횟수에는 제한이 없어요.',
+    usageHint: '부르는 횟수에는 제한이 없어요.',
     pushState: {
       off: '이 빌드에서는 폰 알림을 사용하지 않아요.',
       denied: '알림 권한이 꺼져 있어요. 설정 앱에서 OhAbout 알림을 켜 주세요.',

@@ -68,9 +68,9 @@ test('접속한 사람이나 구버전의 프로젝트 상태로 AI 호출 가�
   assert.deepEqual(aiMentionCandidates([old]),[]);
   assert.deepEqual(resolveAiMentions('@다온님의 AI 안녕', [old]).ids, []);
   assert.equal(aiMentionCandidates([{...old,aiStatus:'offline',aiMentionStatus:'busy'}]).length,1);
-  assert.equal(aiMentionStatusLabel(old), '호출 불가');
-  assert.equal(aiMentionStatusLabel({...old, aiMentionStatus:'online'}), '호출 가능');
-  assert.equal(aiMentionStatusLabel({...old, aiMentionStatus:'busy'}), '호출 가능 · 작업 중');
+  assert.equal(aiMentionStatusLabel(old), '부를 수 없음');
+  assert.equal(aiMentionStatusLabel({...old, aiMentionStatus:'online'}), '부를 수 있음');
+  assert.equal(aiMentionStatusLabel({...old, aiMentionStatus:'busy'}), '부를 수 있음 · 작업 중');
 });
 
 // ── 1단계: 새 호출 표기(@별칭·@○○님의 봇), 별칭과 사람 이름 겹침, 남이 부르기 꺼짐, 옛 앱 주인에게는 옛 표기
@@ -109,12 +109,12 @@ test('별칭이 사람 이름과 겹치면: 목록에서 봇을 고른 자리만
 test('남이 부르기를 꺼 둔 봇: 후보에서 빼고 직접 쳐도 막아요(주인은 자기 봇을 불러요), 상태 글은 "호출 받지 않음"', () => {
   assert.deepEqual(aiMentionCandidates(bots, '', 1).map((m) => m.userId), [1, 3]);
   assert.deepEqual(aiMentionCandidates(bots, '', 5).map((m) => m.userId), [1, 3, 5]);
-  assert.match(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 1, dm: false }).error, /최서비스님이 이 채널에서는 다른 사람의 봇 호출을 받지 않아요/);
-  assert.match(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 1, dm: true }).error, /최서비스님이 이 다이렉트 메시지에서는 다른 사람의 봇 호출을 받지 않아요/);
+  assert.match(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 1, dm: false }).error, /최서비스님이 이 채널에서는 다른 사람이 봇을 부르지 못하게 해 두었어요/);
+  assert.match(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 1, dm: true }).error, /최서비스님이 이 다이렉트 메시지에서는 다른 사람이 봇을 부르지 못하게 해 두었어요/);
   assert.match(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 1 }).error, /최서비스님이 이곳에서는/, '방 종류를 모르면 종류 없는 말');
   assert.deepEqual(resolveAiMentions('@최서비스님의 봇 질문', bots, [], { meId: 5 }).ids, [5]);
-  assert.equal(aiMentionStatusLabel(bots[2], 1), '호출 받지 않음');
-  assert.equal(aiMentionStatusLabel(bots[2], 5), '호출 가능');
+  assert.equal(aiMentionStatusLabel(bots[2], 1), '부르기 꺼 둠');
+  assert.equal(aiMentionStatusLabel(bots[2], 5), '부를 수 있음');
 });
 
 test('주인의 앱이 옛 앱이면(botMention false) 넣는 표기는 옛 "@○○님의 AI"이고, 새 앱이면 별칭·기본 이름이에요', () => {

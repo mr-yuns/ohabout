@@ -117,7 +117,7 @@ export default {
     roleFailed: '내 역할을 저장하지 못했어요.',
     messageTo: '{name} 님에게 메시지 보내기',
     openingDm: '다이렉트 메시지를 여는 중',
-    aiTitle: '{bot} 호출: {call} · 작업 공간(질문 조사·작업 흐름): {research}',
+    aiTitle: '{bot} 부르기: {call} · 작업 공간(질문 조사·작업 흐름): {research}',
     records: '기록',
     materials: '자료',
     confirmed: '확정',

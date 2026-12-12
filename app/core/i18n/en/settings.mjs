@@ -1,11 +1,14 @@
 // Settings screen copy (English).
 export default {
   language: {
+    sub: 'Choose the language for the app.',
     title: 'Language',
     hint: "System follows your Mac's language and region.",
     hintPhone: "Automatic follows this device's language and region.",
   },
   nav: {
+    connNeeds: '{n} connections to check',
+    language: 'Language',
     account: 'Account',
     about: 'About',
     ai: 'Agent connections',
@@ -516,7 +519,8 @@ export default {
     moderation: 'report handling',
     blocked: 'unblock',
     reports: 'report history',
-    appearance: (p) => `brightness accent color link preview message spacing text size preview ${p.language}`,
+    appearance: () => `brightness accent color link preview message spacing text size preview`,
+    language: (p) => `language ${p.language}`,
     about: (p) => `version ${p.news ? 'release notes whats new ' : ''}check for updates open-source notices licenses log folder support privacy policy terms of service delete data on this Mac`,
   },
   title: 'Settings',

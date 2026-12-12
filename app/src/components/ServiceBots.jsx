@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Confirm, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
+import { CountBadge } from '../ui/glass.jsx';
 import ListHead from './ListHead.jsx';
 import ListFind from './ListFind.jsx';
 import HomeSvc from './HomeSvc.jsx';
@@ -73,9 +74,9 @@ function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, res
                   </span>
                   <span className="svc-row-end">
                     {st.key === 'running' && <i className="spin" aria-hidden="true" />}
-                    {asks > 0 && <i className="svc-dot warn" aria-hidden="true" />}
                     {st.key === 'failed' && <i className="svc-dot bad" aria-hidden="true" />}
-                    {asks > 0 && <span className="side-count warn">{asks}</span>}
+                    {/* 확인할 수는 빨간 숫자 하나로(MX-015: 주황 점·회색 숫자·글로 같은 수가 세 번) */}
+                    <CountBadge n={asks} />
                   </span>
                 </button>
               );

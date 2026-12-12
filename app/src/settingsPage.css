@@ -245,7 +245,7 @@
    메뉴 판은 따로 스크롤하고 맨 위 [앱으로 돌아가기]는 늘 보여요(점검 M-15). 메뉴 배지는 빨간 숫자(CountBadge, 나를 부름)만. */
 .page.settings { padding: 12px; gap: 12px; background: var(--tray-img), var(--tray); }
 .page.settings .set-nav { width: 280px; padding: 0 10px 12px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass)); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--hi), var(--shadow-glass); }
-.page.settings .set-back { position: sticky; top: 0; z-index: 3; flex: none; height: 40px; margin: 0 -10px 4px; padding: 30px 20px 0; box-sizing: content-box; background: linear-gradient(var(--glass-solid) 70%, transparent); color: var(--ink); font-weight: 600; }
+.page.settings .set-back { position: sticky; top: 0; z-index: 3; flex: none; height: 40px; margin: 0 -10px 4px; padding: 30px 20px 0; box-sizing: content-box; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); /* 끝까지 불투명 + 아래 선(MX-013: 스크롤된 프로필 줄이 비쳐 글자가 겹쳤음) */ color: var(--ink); font-weight: 600; }
 .page.settings .set-profile { margin: 6px 0 12px; }
 .page.settings .set-profile .avatar { width: 40px; height: 40px; border-radius: var(--r-ctl); }
 .page.settings .set-search { height: 38px; border: 0; border-radius: var(--r-chrome); background: var(--glass-strong-solid); box-shadow: inset 0 0 0 1px var(--field-line); padding: 0 12px 0 14px; }
@@ -272,3 +272,5 @@
 .set-plain { margin: 4px 0 0; color: var(--sub); font-size: var(--fs-ui); }
 .page.settings .set-body h3 + .set-plain { margin-top: 18px; }
 .page.settings .set-nav > :not(.slide-thumb) { flex: none; } /* 메뉴가 창보다 길면 칸이 눌려 작아지지 않고 메뉴 판만 스크롤 */
+/* 경고는 주황 표시(MX-036: 빨간 숫자는 '나를 부름·내 답 대기'에만) */
+.set-tab .set-warn { margin-left: auto; display: inline-flex; color: var(--warn); }

@@ -3793,8 +3793,15 @@ export default function App() {
   ];
   // 홈 숫자 카드: 질문은 내 차례 창, 안 읽은 메시지는 아래 안 읽은 것 칸으로, 나머지는 에이전트 목록으로
   const boardStat = (key) => {
-    if (key === 'ask') { loadTurnNow(); setOverlay({ type: 'myTurn' }); } // 시안 mod-home: 질문 카드는 내 차례 창
+    // 숫자와 도착 화면이 같은 것을 가리키게(MX-002·003): 질문 → 내 차례 창의 판정·질문만, 기다림 → 기다리는 첫 작업, 끝남 → 에이전트 목록의 가장 최근 날(오늘) 묶음
+    if (key === 'ask') { loadTurnNow(); setOverlay({ type: 'myTurn', only: 'asks' }); }
     else if (key === 'unread') document.querySelector('.home-board [data-board="unread"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (key === 'wait' && agentWaiting.length) {
+      const w = agentWaiting[0];
+      if (w.req || w.tab) openAgentWaiting(w);
+      else { goHome(); setSoloKey(w.key); }
+    }
+    else if (key === 'done') { showList('agent'); requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.solo-list .solo-day')?.scrollIntoView({ block: 'start' }))); }
     else showList('agent');
   };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
@@ -4049,7 +4056,7 @@ export default function App() {
           else newBoardAgent();
           setTimeout(markDone, 350);
         }} />}
-      {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
+      {overlay?.type === 'myTurn' && <MyTurnDialog only={overlay.only || ''} turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
       {overlay?.type === 'remind' && <RemindDialog onClose={close} onSave={async (at) => {
         setReminderRefs(await window.room.reminderSet(overlay.roomId, overlay.messageId, overlay.threadId, at));
         close();

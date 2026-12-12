@@ -56,7 +56,7 @@ test('3 빠른 줄은 스레드 하나, 홈 질문 카드는 내 차례 창', ()
   assert.match(side, /<span className="room-title grow">스레드<\/span>/);
   assert.doesNotMatch(side, /'내 차례'|'북마크'/);
   const app = read('src/App.jsx');
-  assert.match(app, /if \(key === 'ask'\) \{ loadTurnNow\(\); setOverlay\(\{ type: 'myTurn' \}\); \}/);
+  assert.match(app, /if \(key === 'ask'\) \{ loadTurnNow\(\); setOverlay\(\{ type: 'myTurn', only: 'asks' \}\); \}/);
   assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => setOverlay\(\{ type: 'threads' \}\) \}\}/);
 });
 

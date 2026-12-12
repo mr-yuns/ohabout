@@ -2599,12 +2599,13 @@ handle('account:expired', async () => {
 //   expired/locked  그 계정의 로그인이 끝나 목록에서 뺌({ email }: 로그인 화면에 채워 넣음)
 // 계정을 바꾸기 전에 물을 것(일하는 중인 작업 공간)이 있으면 묻기 → true(바꿔도 됨)·false(취소).
 // 화면은 이 답을 받은 뒤에야 "바꾸는 중"으로 표시해요(묻는 동안 서비스 봇 화면·메모의 고치던 글이 사라지지 않게). asked: 이미 물었음.
-const switchAsk = () => t('desktop.dialog.confirm.switchAsk');
+// 다른 계정 추가(id 가 없음)는 '추가'라는 말로 묻고, 멈출 작업 수를 함께 보여요(MX-009: 추가를 눌렀는데 '바꿀까요?'라고 물었음).
+const switchAsk = (id) => (id ? { message: t('desktop.dialog.confirm.switchAsk') } : { message: t('desktop.dialog.confirm.addAsk', { n: orchestrator.busyRooms().length }), approve: t('desktop.dialog.confirm.addGo') });
 handle('account:switchAsk', async (id) => {
   const target = typeof id === 'string' ? accountList().find((a) => a.id === id) : null;
   if (target && target.id === activeAccountId()) return true;
   if (!orchestrator.busyRooms().length) return true;
-  return !!(await confirmBox({ message: switchAsk() })).ok;
+  return !!(await confirmBox(switchAsk(id))).ok;
 });
 handle('account:switch', async (id, opts) => {
   const asked = opts?.asked === true;
@@ -2613,7 +2614,7 @@ handle('account:switch', async (id, opts) => {
   if (id && !target) throw localError(t('main.app.couldntFindSavedAccount'));
   if (target && target.id === activeAccountId()) return { status: 'ok', user: orchestrator.me, serverUrl: conn.serverUrl };
   if (!asked && orchestrator.busyRooms().length) {
-    const answer = await confirmBox({ message: switchAsk() });
+    const answer = await confirmBox(switchAsk(id));
     if (!answer.ok) return { status: 'cancelled' };
   }
   await parkSession();

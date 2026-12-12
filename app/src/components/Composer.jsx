@@ -569,6 +569,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   // 보낼 본문: 입력칸의 글머리표 "• " 를 마크다운 "- " 로 바꾼 글(lib/listInput.js). 표시만 남은 빈 항목은 빠집니다.
   const wireBody = toWire(text).trim();
   const over = body.length > MSG_LIMIT;
+  const [triedSend, setTriedSend] = useState(false);
+  useEffect(() => { setTriedSend(false); }, [asking]);
   const blocked = sendBlockReason({ connected, over, uploading, failedUploads: failures.length, asking, targetCount: targetMembers.length, anyTargetDisabled: targetMembers.some((m) => m.disabled), queueOffline, keyWaiting });
   const hasContent = !!wireBody || files.length > 0 || failures.length > 0;
   const canSend = hasContent && !busy && !blocked && !reply?.loading && !reply?.error;
@@ -577,7 +579,8 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
   const sendMoved = useRef(false);
   if (canSend !== firstCanSend.current) sendMoved.current = true;
   // 경고·오류는 입력칸 아래에 줄을 바꿔 끝까지 보여 줍니다(도구 단추와 한 줄에 두면 폭이 모자랄 때 잘림).
-  const blockNote = hasContent ? SEND_BLOCK_NOTE[blocked] || '' : ''; // 보낼 수 없는 까닭을 조용히 넘기지 않고 알립니다.
+  // 담당자를 아직 안 고른 것(noTarget)은 고르는 목록이 함께 떠 있으니, 보내려고 했을 때만 알려요(MX-005: 열자마자 경고가 뜨지 않게).
+  const blockNote = hasContent && !(blocked === 'noTarget' && !triedSend) ? SEND_BLOCK_NOTE[blocked] || '' : ''; // 보낼 수 없는 까닭을 조용히 넘기지 않고 알립니다.
   const warnings = composerWarnings({ fileError, rewriteError, connected, over, length: body.length, limit: MSG_LIMIT, blockNote, queued: queueOffline && !asking });
 
   async function requestRewrite(style) {
@@ -624,7 +627,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     const stop = (why) => { if (scheduleAt) throw new Error(why); setMentionError(why); };
     // 보내는 중인지는 화면 상태(busy)와 함께 ref 로도 봅니다(다시 그려지기 전에 Enter·단추가 겹쳐 눌려도 같은 글을 두 번 보내지 않게).
     if (scheduleAt && (!canSend || sending.current)) stop(SEND_BLOCK_NOTE[blocked] || t('composer.cantSchedule'));
-    if (!canSend || sending.current) return;
+    if (!canSend || sending.current) { if (blocked) setTriedSend(true); return; }
     // 게임 이름 명령(/돌림판 김밥, 라멘 · /주사위): 글로 보내지 않고 게임을 올려요(채널 본문의 새 글만).
     const gameCmd = !threadMode && !asking && !scheduleAt && !reply ? gameSlash(text) : null;
     if (gameCmd) { runGameSlash(gameCmd.command, gameCmd.rest); return; }

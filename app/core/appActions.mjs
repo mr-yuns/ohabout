@@ -141,6 +141,7 @@ export const SETTINGS_TABS = [
   { id: 'connections', get label() { return t('settings.nav.connections'); }, need: 'connectors', feature: { area: '17', name: '설정 › 연결 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'notify', get label() { return t('settings.nav.notify'); }, need: null, feature: { area: '17', name: '설정 › 알림 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'appearance', get label() { return t('settings.nav.appearance'); }, need: null, feature: { area: '17', name: '설정 › 화면 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
+  { id: 'language', get label() { return t('settings.nav.language'); }, need: null, feature: { area: '17', name: '설정 › 언어 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'bot', get label() { return t('settings.nav.bot'); }, need: null, feature: { area: '17', name: '설정 › 봇 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'rules', get label() { return t('settings.nav.rules'); }, need: null, feature: { area: '17', name: '설정 › 작업 공간 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음
   { id: 'ai', get label() { return t('settings.nav.ai'); }, need: null, feature: { area: '17', name: '설정 › 에이전트 연결 탭 열기' } }, // hangul-ok: 기능 표(test/fixtures/featureTable) 대조용 이름, 화면에 보이지 않음

@@ -16,7 +16,7 @@ test('AI 호출이 거절되면 당시의 상태를 안내하고 재연결돼도
     const failed = applyFail([row], row.cid, {code, message}, false);
     assert.deepEqual(queuedInOrder(failed), []);
     assert.equal(pendingMessage(failed[0]).pending, 'failed');
-    assert.match(pendingMessage(failed[0]).pendingError, /보낼 때.*기기를 확인하지 못했어요.*호출 가능/);
+    assert.match(pendingMessage(failed[0]).pendingError, /보낼 때.*기기를 확인하지 못했어요.*부를 수 있음/);
     assert.equal(failed[0].body.clientId, row.cid);
   }
   const other = {code:'ai_mention_unavailable', message:'이 스레드를 볼 수 있는 구성원의 AI만 부를 수 있어요.'};

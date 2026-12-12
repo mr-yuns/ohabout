@@ -57,7 +57,7 @@ test('프로필의 줄: 빈 필드는 빼고, 방 맥락이 있을 때만 역할
     { key: 'email', label: '이메일', value: '나래@example.com', copy: true },
     { key: 'role', label: '이 채널에서의 역할', value: '기획' },
     // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
-    { key: 'ai', label: '봇', value: '나래님의 봇 · Claude · 호출 가능 · 작업 중' },
+    { key: 'ai', label: '봇', value: '나래님의 봇 · Claude · 부를 수 있음 · 작업 중' },
   ]);
   const plain = profileLines(profilePerson({ userId: 1, members }));
   // 말씨 기준(docs/glossary.md): '안 씀' → '사용 안 함'

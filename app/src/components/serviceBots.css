@@ -116,7 +116,7 @@
 .svc-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
 .svc-sec-h.warn .svc-n { background: var(--warn-bg); color: var(--warn-ink); }
 .svc-card { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
-.svc-card.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: var(--warn-bg); }
+.svc-card.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: var(--surface); box-shadow: inset 3px 0 0 var(--warn); } /* 큰 주황 바탕 대신 왼쪽 띠 하나(MX-015) */
 .svc-mut { color: var(--sub); font-size: var(--fs-meta); display: inline-flex; align-items: center; gap: 5px; }
 .svc-pad { padding: 6px 2px; }
 .svc-chip { height: 20px; padding: 0 7px; border-radius: 6px; background: var(--chip); color: var(--sub); font-size: var(--fs-caption); font-weight: 500; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; text-decoration: none; vertical-align: middle; }

@@ -22,7 +22,7 @@ export default function RoomMenu({ anchor, info, user, header = false, groups = 
       {beside && !header && <><MenuItem icon={<Icon.Split size={16} />} onClick={go('beside')}>{t('chat.roomMenu.beside')}</MenuItem><hr /></>}
       <MenuItem icon={<Icon.Star size={16} filled={info.favorite} />} onClick={go('favorite')}>{info.favorite ? t('chat.roomMenu.unfavorite') : t('chat.roomMenu.favorite')}</MenuItem>
       {info.joined && <MenuItem icon={info.muted ? <Icon.Bell size={16} /> : <Icon.BellOff size={16} />} onClick={go('mute')}>{info.muted ? t('chat.roomMenu.unmute') : t('chat.roomMenu.mute')}</MenuItem>}
-      {info.joined && <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!info.unread} onClick={go('readAll')}>{t('chat.roomMenu.readAll')}</MenuItem>}
+      {info.joined && <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!info.unread} hint={info.unread ? undefined : t('chat.roomMenu.noUnread')} onClick={go('readAll')}>{t('chat.roomMenu.readAll')}</MenuItem>}
       {/* 즐겨찾는 그룹에 넣기(사이드바 줄의 메뉴에서만) */}
       {groups && info.joined && (
         <>

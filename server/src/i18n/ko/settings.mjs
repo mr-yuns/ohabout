@@ -1,11 +1,14 @@
 // 설정 화면 문구(한국어).
 export default {
   language: {
+    sub: '앱 화면에 쓸 언어를 정해요.',
     title: '언어',
     hint: '시스템은 Mac의 언어와 지역을 따라요.',
     hintPhone: '자동은 이 기기의 언어와 지역을 따라요.',
   },
   nav: {
+    connNeeds: '확인할 연결 {n}개',
+    language: '언어',
     account: '계정',
     about: '앱 정보',
     ai: '에이전트 연결',
@@ -121,7 +124,7 @@ export default {
     saving: '저장하는 중',
     aliasPreview: '채널에서 보이는 이름: {name}',
     platform: '플랫폼',
-    others: '다른 사람의 호출',
+    others: '다른 사람이 부를 때',
     chain: '봇끼리 서로 부르기',
     chainDesc: '새 채널에서 봇이 다른 구성원의 봇을 불러 의견을 주고받을 수 있게 해요. 채널마다 채널 정보에서 바꿀 수 있어요. 이어 부르기는 3번까지 바로 되고, 그 뒤에는 사람이 [이어 하기]를 눌러야 해요.',
     range: '기간',
@@ -515,7 +518,8 @@ export default {
     moderation: '신고 처리',
     blocked: '차단 해제',
     reports: '신고 기록',
-    appearance: (p) => `밝기 강조색 링크 미리보기 메시지 간격 글자 크기 미리보기 ${p.language}`,
+    appearance: () => `밝기 강조색 링크 미리보기 메시지 간격 글자 크기 미리보기`,
+    language: (p) => `언어 ${p.language}`,
     about: (p) => `버전 ${p.news ? '릴리스 노트 새 소식 ' : ''}업데이트 확인 오픈소스 고지 사용권 기록 폴더 고객 지원 개인정보처리방침 이용약관 이 Mac 자료 삭제`,
   },
   title: '설정',
@@ -566,7 +570,7 @@ export default {
     recheck: '다시 확인',
     noServerConn: '서버 연결이 없어요',
     serverCan: '이 서버에 추가할 수 있는 연결: {list}',
-    serverNone: '이 서버에 꽂힌 서버 단위 연결(GitHub 앱 등)이 아직 없어요.',
+    serverNone: '이 서버에 연결된 서버 단위 연결(GitHub 앱 등)이 아직 없어요.',
     mine: '내 연결',
     mineDesc: '한 번 연결하면 다음 봇부터 다시 묻지 않고, 봇에서는 [켜기]만 해요. 끊으면 이 연결을 쓰는 봇의 트리거가 멈춰요.',
     noMine: '아직 연결한 서비스가 없어요',

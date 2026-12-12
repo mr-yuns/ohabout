@@ -13,8 +13,8 @@ const prefsCtx = (start = {}) => {
   return { writes, now: () => p, getPrefs: async () => structuredClone(p), setPrefs: async (patch) => { writes.push(patch); p = { ...p, ...patch }; return structuredClone(p); } };
 };
 
-test('기능 표 사본: 398줄, X 78줄', () => {
-  assert.equal(FEATURE_ROWS.length, 398);
+test('기능 표 사본: 399줄, X 78줄', () => {
+  assert.equal(FEATURE_ROWS.length, 399);
   assert.equal(FEATURE_ROWS.filter((r) => r.mode === 'X').length, 78);
 });
 
@@ -109,15 +109,15 @@ test('낱말 알림 카드: 있던 낱말과 새 낱말이 20개를 넘으면 �
   assert.equal(proposalProblem('notify.dnd', { on: true }, { notifyKeywords: k18 }), '');
 });
 
-test('설정 탭: Settings.jsx 의 탭 14개와 같은 id·이름·차례', () => {
+test('설정 탭: Settings.jsx 의 탭 15개와 같은 id·이름·차례', () => {
   // 탭 이름은 사전 키(settings.nav.<id>)로 옮겼어요. 한국어로 풀어 비교해요.
   const found = [...src('src/dialogs/Settings.jsx').matchAll(/\{ id: '([a-z]+)', group: '[^']+',(?: admin: true,)? label: t\('settings\.nav\.([a-z]+)'\)/g)].map((m) => [m[1], koT(`settings.nav.${m[2]}`)]);
-  assert.equal(found.length, 14);
+  assert.equal(found.length, 15);
   assert.deepEqual(found, SETTINGS_TABS.map((t) => [t.id, t.label]));
 });
 
-test('화면 목록: 21개, 모두 기능 표에 있는 줄(설정의 X 탭은 열기만)', () => {
-  assert.equal(SCREENS.length, 21);
+test('화면 목록: 22개, 모두 기능 표에 있는 줄(설정의 X 탭은 열기만)', () => {
+  assert.equal(SCREENS.length, 22);
   for (const s of SCREENS) assert.ok(FEATURE_ROWS.some((r) => r.area === s.feature.area && r.name === s.feature.name), s.id);
 });
 
