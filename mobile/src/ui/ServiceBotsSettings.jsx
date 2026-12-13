@@ -195,6 +195,9 @@ export function BotSettingsPane({ room, rooms = [], bot, svc, toast, hero, onRoo
   const places = (bot.places || []).map((p) => ({ ...p, room: rooms.find((r) => r.id === p.roomId) || null }));
   const trig = plainTriggers(svc.triggers[bot.id]).length;
   useLayoutEffect(() => { setOn(SETTINGS_SECTIONS[0].id); scroller.current?.scrollTo?.({ top: 0 }); }, [bot.id]);
+  // 좁은 화면(영어 등)에서 묶음 줄이 넘치면 켜진 묶음 단추가 보이게 옆으로 밀어요
+  const navRef = useRef(null);
+  useEffect(() => { navRef.current?.querySelector('.svc-secnav-b.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [on]);
   const go = (id) => {
     const el = refs.current[id];
     const box = scroller.current;
@@ -233,7 +236,7 @@ export function BotSettingsPane({ room, rooms = [], bot, svc, toast, hero, onRoo
   );
   return (
     <>
-      <nav className="svc-secnav" aria-label={t('bots.section.nav')}>
+      <nav className="svc-secnav" ref={navRef} aria-label={t('bots.section.nav')}>
         {SETTINGS_SECTIONS.map((s) => (
           <button key={s.id} type="button" className={`svc-secnav-b${on === s.id ? ' on' : ''}`} aria-current={on === s.id ? 'true' : undefined} data-section={s.id} onClick={() => go(s.id)}>
             {s.label}

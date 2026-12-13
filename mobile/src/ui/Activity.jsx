@@ -86,7 +86,7 @@ export default function Activity({ c, active = true, onBack = null }) {
       <BigHead title={t('nav.lists.alerts')} lead={onBack ? <IconButton icon="Left" label={t('mobile.parts.back')} onClick={onBack} className="bar-back" size={24} /> : null}
         right={<>
           <IconButton icon="CheckAll" label={t('nav.sort.readAll')} disabled={!readable || readingAll} onClick={readAll} />
-          <IconButton icon="Sort" label={t('alerts.bell.filter')} dot={unreadOnly} className={unreadOnly ? 'on' : ''} onClick={() => setFiltering(true)} />
+          <IconButton icon="Sort" label={t('alerts.bell.filter')} className={unreadOnly ? 'on' : ''} onClick={() => setFiltering(true)} />
         </>} />
       <div className="scroll grouped activity-feed" {...bind}>
         {indicator}
