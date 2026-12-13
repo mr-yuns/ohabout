@@ -467,7 +467,8 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
               {ROUTES[e.kind]({ ...e.params, active }, ctx)}
             </HeaderStatusContext.Provider>
           )} />
-          <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
+          {/* 뒤에 남은 수: 승인 요청 화면(서비스 봇 요청은 빼고 셈)과 같은 묶음에서 세요. 전에는 서비스 봇 요청까지 세어 '4건 기다리는 중' 화면에서 '뒤에 6건 더'로 보였어요. */}
+          <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.filter((x) => !x.svcBot === !approvals.current?.svcBot).length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
           <InviteSheet
             user={user} invite={{ ...inviteState, pending: inviteState.pending && !approvals.current }} onClose={invite.dismiss} onSwitch={(options) => invite.switchAccount(user.id, options)}
             onAccept={() => invite.accept(user.id, ({ roomId, spaceId }) => {
