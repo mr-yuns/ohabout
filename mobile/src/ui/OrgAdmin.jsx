@@ -32,7 +32,7 @@ function Tags({ u, me, pending }) {
     u.hidden && t('settings.users.hiddenTag'),
     u.selfHidden && t('settings.users.selfHiddenTag'),
   ].filter(Boolean);
-  return tags.length ? <span className="ua-tags">{tags.map((x) => <span key={x} className="me-tag">{x}</span>)}</span> : null;
+  return tags.length ? <span className="ua-tags">{tags.map((x) => <span key={x} className="chip">{x}</span>)}</span> : null;
 }
 
 /** 설정 › 사용자 관리: 가입 방식 스위치, 승인 대기·사용 중·사용 중지 묶음, 줄 동작 시트, 감사 기록 */
@@ -251,8 +251,10 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
           {item.files.length ? <p className="fa-meta"><Icon.Clip size={14} /> {t('chat.feedback.attached', { n: item.files.length })} · {t('mobile.admin.filesOnMac')}</p> : null}
         </article>
         <Section className="seg-section" title={t('chat.feedback.status')}>
-          <div className="seg fa-seg" role="radiogroup" aria-label={t('chat.feedback.status')}>
-            {FEEDBACK_STATUSES.map((s) => <button key={s.value} type="button" role="radio" aria-checked={item.status === s.value} className={item.status === s.value ? 'on' : ''} onClick={() => setStatus(s.value).catch(fail)}>{s.label}</button>)}
+          <div className="text-size-pick">
+            <div className="seg seg-n" role="radiogroup" aria-label={t('chat.feedback.status')} style={{ gridTemplateColumns: `repeat(${FEEDBACK_STATUSES.length}, minmax(0, 1fr))` }}>
+              {FEEDBACK_STATUSES.map((s) => <button key={s.value} type="button" role="radio" aria-checked={item.status === s.value} className={item.status === s.value ? 'on' : ''} onClick={() => setStatus(s.value).catch(fail)}><span>{s.label}</span></button>)}
+            </div>
           </div>
         </Section>
         <Section><button type="button" className="nav-row danger" onClick={() => { haptic('tap'); setAskDelete(true); }}><span className="nav-text"><span className="nav-title">{t('common.delete')}</span></span></button></Section>

@@ -53,8 +53,11 @@ export function FeedbackPage({ room, toast, onBack }) {
   return (
     <Page title={t('chat.feedback.dlgTitle')} onBack={onBack}>
       <Section className="seg-section" title={t('chat.feedback.kind')}>
-        <div className="seg" role="radiogroup" aria-label={t('chat.feedback.kind')}>
-          {FEEDBACK_KINDS.map((k) => <button key={k.value} type="button" role="radio" aria-checked={kind === k.value} className={kind === k.value ? 'on' : ''} onClick={() => changeKind(k.value)}>{k.label}</button>)}
+        {/* 설정 › 화면의 고르기 막대와 같은 짜임(text-size-pick · seg-n · 글자 span) */}
+        <div className="text-size-pick">
+          <div className="seg seg-n" role="radiogroup" aria-label={t('chat.feedback.kind')} style={{ gridTemplateColumns: `repeat(${FEEDBACK_KINDS.length}, minmax(0, 1fr))` }}>
+            {FEEDBACK_KINDS.map((k) => <button key={k.value} type="button" role="radio" aria-checked={kind === k.value} className={kind === k.value ? 'on' : ''} onClick={() => changeKind(k.value)}><span>{k.label}</span></button>)}
+          </div>
         </div>
       </Section>
       <Section>

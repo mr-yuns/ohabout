@@ -6,7 +6,7 @@
 .ua-head .btn { margin-left: auto; }
 .ua-row { position: relative; display: flex; flex-direction: column; }
 .ua-row + .ua-row::before { content: ''; position: absolute; top: 0; right: 0; left: 64px; border-top: .5px solid var(--sep); }
-.ua-main { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 16px; border: 0; background: none; color: var(--ink); text-align: left; font: inherit; }
+.ua-main { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 16px; border: 0; background: none; color: var(--ink); text-align: left; font: inherit; }
 .ua-main:disabled { opacity: 1; }
 .ua-main:not(:disabled):active { background: var(--hover); }
 .ua-main .avatar { flex: none; }
@@ -28,8 +28,8 @@
 .ua-temp { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; padding: 12px; border-radius: var(--r-ctl); background: var(--chip); }
 .ua-temp code { flex: 1; min-width: 0; font: 600 var(--fs-lg)/1.3 var(--mono, ui-monospace, monospace); letter-spacing: .04em; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 /* 개선 요청 목록·자세히 */
-.fa-row { gap: 10px; }
-.fa-row .nav-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.fa-row { gap: 8px; }
+.fa-row .nav-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* 긴 제목은 두 줄까지(Mac 처럼 제목을 거의 다 보이게) */
 .fa-kind, .fa-status { height: 24px; font-size: var(--fs-sm); }
 /* Mac 개선 요청 목록과 같은 색: 이슈는 빨강 계열, 요청 사항은 강조색 칩. 상태는 칩이 아니라 글자(새 요청만 강조색) */
 .fa-kind.issue { background: var(--danger-bg); color: var(--danger-ink); }
@@ -44,12 +44,11 @@
 .fa-issue { justify-self: start; gap: 6px; }
 .fa-issue-fail { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-md); }
 .fa-body { margin: 0; padding: 12px; border-radius: var(--r-ctl); background: var(--chip); font: var(--fs-base)/var(--lh-body) var(--font); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.fa-seg { grid-template-columns: repeat(3, 1fr); }
 /* 의견 보내기 */
 .fb-form { display: grid; gap: 12px; padding: 16px; }
 .fb-form textarea { min-height: 200px; resize: vertical; }
 .fb-notes { margin: 0; padding: 8px calc(var(--gut) + 16px) 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); display: grid; gap: 4px; }
-.fb-notes p { margin: 0; display: flex; gap: 6px; align-items: flex-start; }
+.fb-notes p { margin: 0; display: flex; gap: 4px; align-items: flex-start; }
 .fb-notes svg { flex: none; margin-top: 2px; }
 /* 릴리스 노트 */
 .wn-rel { padding: 12px 16px; display: grid; gap: 8px; }
