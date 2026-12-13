@@ -9,7 +9,8 @@ import { t as tCore } from '@core/i18n/index.mjs'; // 화면 밖에서 부르는
 import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, errorText, haptic } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
 import { filterPeople, groupDefaultName, peopleSub, splitFavorites } from '@app/lib/people.js';
-import { BUILTIN_PRESETS, guideToUpload, linkFieldShown, mineKey, presetCardDesc, presetFill } from '@app/lib/presets.js';
+import { BUILTIN_PRESETS, guideToUpload, linkFieldShown, mineKey, nextGuide, presetCardDesc, presetFill } from '@app/lib/presets.js';
+import { GuideField } from './RoomSettings.jsx';
 import { roleLabel, roleText, sameStages, spaceStages, stageLabelOf, stageRoles, stagesPayload, stagesProblem } from '@app/lib/stages.js';
 import { ROLE_PRESETS } from '@app/lib/format.js';
 import { cleanLinks } from '@app/lib/roomLink.js';
@@ -174,12 +175,13 @@ export function useMyPresets(room) {
  * 진행 방식·담당 역할·링크·AI 지침은 Mac 의 새 그룹 대화 창과 같은 요청으로 보냅니다(만든 뒤 지침·링크는 PATCH 로 한 번에 올림).
  * 지침·링크를 올리지 못하면 대화는 그대로 열고 알림 글을 돌려줍니다.
  */
-export async function createGroup(c, { picked, title = '', spaceId = null, space = null, description = '', preset = 'discussion', mine = null, link = '', myRole = '', roles = {}, visibility = 'private' }) {
+export async function createGroup(c, { picked, title = '', spaceId = null, space = null, description = '', preset = 'discussion', mine = null, link = '', myRole = '', roles = {}, visibility = 'private', aiGuide = null }) {
   const name = (title.trim() || groupDefaultName(picked.map((p) => p.name), 40)).slice(0, NAME_MAX);
   const fill = presetFill(preset, { space, mine }) || presetFill('discussion', { space });
   const feature = fill.kind === 'feature';
   const linkValue = linkFieldShown(preset) ? cleanLinks(link).value : '';
-  const guide = feature ? guideToUpload(fill.guide) : '';
+  // 지침: 화면에서 쓴 지침(Mac 새 채널 창의 '목표와 기준 자료'), 없으면 고른 방식의 서식. 내용을 채우지 않은 제목은 빼고 올려요.
+  const guide = feature ? guideToUpload(aiGuide ?? fill.guide) : '';
   const s = await c.room.api('POST', '/api/rooms', {
     title: name, description: description.trim(), kind: fill.kind, visibility: visibility === 'public' ? 'public' : 'private', ...(spaceId ? { spaceId } : {}),
     role: roleText(myRole), chosen: false,
@@ -245,18 +247,28 @@ export function GroupPick({ c }) {
   const [visibility, setVisibility] = useState('private'); // 공개 범위(기본 비공개: 위에서 고른 사람만 들어와요. Mac 새 채널 창과 같음)
   const space = spaces.find((x) => x.id === spaceId) || defaultSpace;
   const fill = presetFill(preset, { space, mine }) || presetFill('discussion', { space });
+  // 목표와 기준 자료(Mac 새 채널 창과 같은 규칙 nextGuide): 방식을 고르면 그 서식으로 채우고, 사람이 고친 지침은 그대로 둬요.
+  const [guide, setGuide] = useState({ value: fill.guide ?? '', filled: fill.guide, kept: false });
   const feature = fill.kind === 'feature';
   const options = useMemo(() => roleOptions(fill.stages), [fill.stages]);
   const linkCheck = linkFieldShown(preset) ? cleanLinks(link, t) : { value: '', problem: '' };
-  const guideOver = feature && guideToUpload(fill.guide).length > GUIDE_MAX;
+  const guideText = guideToUpload(guide.value);
+  const guideOver = feature && guideText.length > GUIDE_MAX;
+  const guideHint = guide.kept ? t('room.dlg.guideKept') : guide.value.trim() && guideText !== guide.value.trim() ? t('room.dlg.guideTrim') : '';
   const blockReason = linkCheck.problem || (feature && stagesProblem(fill.stages)) || (guideOver ? t('mobile.people.guideTooLong', { max: GUIDE_MAX }) : '');
-  const pickPreset = (key) => { if (key === preset) return; haptic('select'); setPreset(key); };
+  const pickPreset = (key) => {
+    if (key === preset) return;
+    haptic('select');
+    setPreset(key);
+    const next = presetFill(key, { space, mine });
+    if (next) setGuide((g) => { const r = nextGuide({ current: g.value, filled: g.filled, template: next.guide }); return { value: r.guide, filled: r.filled, kept: r.kept }; });
+  };
   const toggle = useCallback((u) => setPicked((list) => (list.some((p) => p.id === u.id) ? list.filter((p) => p.id !== u.id) : [...list, u])), []);
   const autoTitle = groupDefaultName(picked.map((p) => p.name), 40);
   const create = async () => {
     setError('');
     try {
-      const notice = await createGroup(c, { picked, title, spaceId, space, description, preset, mine, link, myRole, roles, visibility });
+      const notice = await createGroup(c, { picked, title, spaceId, space, description, preset, mine, link, myRole, roles, visibility, aiGuide: guide.value });
       if (notice) toast(notice, 'bad');
     } catch (e) { setError(errorText(e)); toast(errorText(e), 'bad'); throw e; }
   };
@@ -323,6 +335,13 @@ export function GroupPick({ c }) {
               </ol>
               {/* 작업 흐름은 AI·폴더를 고르는 Mac 시작 창에서만 켤 수 있어 폰에는 스위치를 두지 않습니다. */}
               <p className="field-hint">{t('mobile.people.flowNote')}</p>
+            </div>
+          ) : null}
+          {feature ? (
+            <div className="field">
+              <span className="field-label">{t('room.dlg.goalAndMaterials')} <small>{t('ui.optional')}</small></span>
+              <GuideField label="room.dlg.goalAndMaterials" value={guide.value} onChange={(value) => setGuide((g) => ({ ...g, value, kept: false }))} placeholder={t(`room.dlg.guideEx.${['feature', 'issue', 'collaboration'].includes(preset) ? preset : 'feature'}`)} />
+              {guideHint ? <span className="field-hint">{guideHint}</span> : null}
             </div>
           ) : null}
           <div className="field">
