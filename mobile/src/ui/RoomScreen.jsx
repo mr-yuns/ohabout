@@ -27,7 +27,7 @@ import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; 
 import { clock, dayLabel, distinctInitials } from '@app/lib/format.js';
 import { LOCKED_LONG, isGone } from '@app/lib/locked.js';
 import { loadFolded, noticeChipFor, noticeLine, noticeList, noticeWho, pickNotice, saveFolded } from '@app/lib/notice.js';
-import { roomStages, stageLabelOf, stageNumber, stageOf } from '@app/lib/stages.js';
+import { roomStages, stageLabelOf, stageOf } from '@app/lib/stages.js';
 import { rolesText } from '@app/lib/flow.js';
 import { pickable, pickedQuotes, prunePick, startPick, togglePick } from '@app/lib/pick.js';
 import { quotesText } from '@core/quotes.mjs';
@@ -758,6 +758,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   // ---------- 진행 단계(Mac 머리의 단계 칩 메뉴와 같은 항목): 단계 보기 · 봇 지침 보기 · 진행 단계 바꾸기(PATCH stage)
   const stageRoom = lead && !dm && snap.room.kind === 'feature' ? snap.room : null;
   const stageNow = stageRoom ? stageOf(stageRoom) : null;
+  const stageAt = stageRoom ? Math.max(0, roomStages(stageRoom).findIndex((s) => s.id === stageRoom.stage)) : 0; // 칩·시트의 번호는 새 채널 화면의 단계 목록처럼 1·2·3
   const [stageOpen, setStageOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const changeStage = async (id) => {
@@ -808,7 +809,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         <div className="room-chips">
           {stageNow ? (
             <button type="button" className="btn sm room-chip stage-chip" aria-haspopup="dialog" aria-label={`${t('chat.room.viewStages')}: ${stageLabelOf(stageNow, t)}`} onClick={() => { haptic('tap'); setStageOpen(true); }}>
-              <span className="stage-n" aria-hidden="true">{stageNow.n}</span><span className="room-chip-text">{stageLabelOf(stageNow, t)}</span><Icon.Down size={12} />
+              <span className="stage-n" aria-hidden="true">{stageAt + 1}</span><span className="room-chip-text">{stageLabelOf(stageNow, t)}</span><Icon.Down size={12} />
             </button>
           ) : null}
           {noticeChip ? (
@@ -1040,7 +1041,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
               const on = st.id === stageNow?.id;
               const body = (
                 <>
-                  <span className={`stage-n${on ? ' now' : ''}`} aria-hidden="true">{stageNumber(i)}</span>
+                  <span className={`stage-n${on ? ' now' : ''}`} aria-hidden="true">{i + 1}</span>
                   <span className="sheet-item-text"><span>{stageLabelOf(st, t)}</span><small>{rolesText(st, i === all.length - 1)}</small></span>
                   {on ? <Icon.Check size={18} className="choice-mark" /> : null}
                 </>
