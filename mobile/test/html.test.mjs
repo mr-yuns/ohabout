@@ -34,7 +34,7 @@ function reusedAppFiles() {
     }
   };
   for (const file of walk(join(here, 'src'))) {
-    for (const m of readFileSync(file, 'utf8').matchAll(/from\s+'@app\/([^']+)'/g)) visit(join(appSrc, m[1]));
+    for (const m of readFileSync(file, 'utf8').matchAll(/from\s+'@app\/([^']+)'/g)) visit(join(appSrc, m[1].replace(/\?.*$/, ''))); // '?raw'(Vite 글 그대로 읽기)는 파일 이름이 아님
   }
   return [...seen];
 }

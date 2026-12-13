@@ -2,7 +2,7 @@
 .page-lead { margin: 4px calc(var(--gut) + 16px) 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 /* 묶음 머리: 이름 · 수 · (승인 대기면) [모두 승인] */
 .ua-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
-.ua-head .chip { height: 22px; font-size: var(--fs-sm); }
+.ua-head .chip { font-size: var(--fs-sm); }
 .ua-head .btn { margin-left: auto; }
 .ua-row { position: relative; display: flex; flex-direction: column; }
 .ua-row + .ua-row::before { content: ''; position: absolute; top: 0; right: 0; left: 64px; border-top: .5px solid var(--sep); }

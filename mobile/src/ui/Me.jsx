@@ -359,6 +359,14 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
     const timer = setInterval(() => setState(push?.state || 'off'), 1000);
     return () => clearInterval(timer);
   }, [push]);
+  // 앱 관리자: Mac 설정 › 사용자 관리 줄처럼 승인 기다리는 사람 수를 줄에 표시(설정 탭을 열 때 한 번 읽음)
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    if (!user.isAdmin) return undefined;
+    let live = true;
+    room.api('GET', '/api/admin/users').then((r) => { if (live) setWaiting((r.users || []).filter((u) => u.status === 'pending').length); }).catch(() => {});
+    return () => { live = false; };
+  }, [room, user.isAdmin]);
   const company = org && !org.isPublic ? org.domain : '';
   return (
     <Page title={t('settings.title')} onBack={onBack} tab={tab}>
@@ -399,7 +407,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         {/* 가입 승인(관리자만, PR-07): 회사 화면의 가입 승인 묶음으로 바로 */}
         {org?.me?.orgAdmin ? <NavRow icon="PersonAdd" tone="t1" title={t('nav.rail.approvals')} onClick={() => onGo('org', { focus: 'pending' })} /> : null}
         {/* 앱 관리자만(Mac 설정의 관리 묶음과 같은 차례): 사용자 관리 · 개선 요청 · 신고 관리 */}
-        {user.isAdmin ? <NavRow icon="People" tone="t0" title={t('settings.nav.users')} onClick={() => onGo('settings.users')} /> : null}
+        {user.isAdmin ? <NavRow icon="People" tone="t0" title={t('settings.nav.users')} badge={waiting} onClick={() => onGo('settings.users')} /> : null}
         {user.isAdmin ? <NavRow icon="Megaphone" tone="t4" title={t('settings.nav.feedback')} onClick={() => onGo('settings.feedbackAdmin')} /> : null}
         {user.isAdmin && user.moderationReports === true ? <NavRow icon="Shield" tone="t5" title={t('settings.nav.moderation')} onClick={() => onGo('settings.moderation')} /> : null}
       </Section>
@@ -1000,7 +1008,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
   const initial = (name) => String(name || '?').trim()[0] || '?';
   return (
     <Page title={t('settings.nav.org')} onBack={onBack}>
-      {problem && !org ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
+      {problem && !org ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); load(); }}>{t('common.retry')}</button></p> : null}
       {!org && !problem ? <Skeleton rows={2} kind="rows" /> : null}
       {org ? (
         <>
