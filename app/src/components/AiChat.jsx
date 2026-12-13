@@ -1257,7 +1257,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const board = useMemo(() => cleanBoard(live.extra?.tasks), [live.extra?.tasks]);
   const limitWait = live.extra?.wait && typeof live.extra.wait === 'object' ? live.extra.wait : null; // 한도 뒤 이어 가기 기다림(limitWait.mjs)
   const boardById = useMemo(() => (Array.isArray(live.extra?.tasks) ? new Map(board.map((x) => [x.id, x])) : null), [board, live.extra?.tasks]);
-  const runningAgents = board.filter((x) => x.kind === 'agent' && LIVE_STATES.has(x.state)).length;
+  // 도는 보조 에이전트 수: 작업판(Claude)이 있으면 그것, 없으면(Codex 협업 에이전트 등) 진행 조각의 도는 보조 AI 줄
+  const runningAgents = board.some((x) => x.kind === 'agent') ? board.filter((x) => x.kind === 'agent' && LIVE_STATES.has(x.state)).length : live.parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length;
   const boardLastAt = Math.max(0, ...board.filter((x) => LIVE_STATES.has(x.state)).map((x) => Number(x.lastAt) || 0));
   // 상태 줄 꼬리: "보조 에이전트 2개", 3분 넘게 아무 소식이 없으면 "4분째 소식이 없어요 · 마지막 활동 4분 전"(승인 기다림·도는 명령은 빼고)
   const clockTail = (now) => {
@@ -1266,6 +1267,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
     const text = [runningAgents > 0 && t('ai.live.agents', { n: runningAgents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean).join(' · ');
     return text ? { text, quiet: quiet > 0 } : null;
   };
+  // Codex 백그라운드 터미널(실험 API): 이 대화가 열려 있는 동안 한 번 읽으면 Mac 이 작업판으로 이어 받아 도는 동안 5초마다 다시 읽어요(orchestrator.terminalBoard).
+  useEffect(() => { if (ai === 'codex' && api?.terminals) Promise.resolve(api.terminals()).catch(() => {}); }, [ai, api, working]); // eslint-disable-line react-hooks/exhaustive-deps
   const goTurn = (task) => {
     const hit = [...entries].reverse().find((e) => entryParts(e).some((p) => p.id === task.toolUseId || p.task?.id === task.id));
     const row = hit && list.current?.querySelector(`[data-eid="${CSS.escape(hit.id)}"]`);

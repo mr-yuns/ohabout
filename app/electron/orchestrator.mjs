@@ -333,6 +333,8 @@ export class Orchestrator extends EventEmitter {
     // 그 세션을 열어 둔 Claude(#4)는 정리가 일하는 중인지 다시 확인한 뒤 닫습니다(soloRunner.manageOne).
     this.managing = new Set();
     this.bgCounts = new Map(); // 범위 → 차례 없이 도는 백그라운드 작업 수(홈 목록 꼬리를 다시 그릴지)
+    this.termBoards = new Map(); // 범위 → Codex 백그라운드 터미널의 작업판 칸(terminalBoard)
+    this.termTimers = new Map(); // 범위 → 터미널 다시 읽기 타이머
     this.bgEdits = new Map(); // 범위 → 차례 사이에 백그라운드 보조 AI 가 고친 파일의 되돌리기 보관({ keeper, timer })
     // 내 대화의 Claude 세션을 요청마다 닫지 않고 열어 둡니다(#4, claudeLive.mjs). 백그라운드 작업 목록·다음 요청 제안은 범위의 진행 상태(extra)로 화면에 갑니다.
     // 요청 없이 Claude Code 가 스스로 시작한 차례(백그라운드 작업이 끝났다는 알림)는 그 범위의 줄에 세워 받아 갑니다(liveTurn).
@@ -510,6 +512,9 @@ export class Orchestrator extends EventEmitter {
   stop() {
     this.epoch++;
     this.inUse.clear();
+    for (const timer of this.termTimers?.values() || []) clearTimeout(timer);
+    this.termTimers?.clear();
+    this.termBoards?.clear();
     // 줄 서 있던 내 요청(멈춘 뒤 [보내기]를 기다리던 것 포함)은 시작하지 않고 버리고, 진행은 화면에서 지웁니다.
     for (const list of this.waiting.values()) for (const it of list) { it.cancelled = true; it.open?.(); }
     this.waiting.clear();
@@ -4415,6 +4420,7 @@ export class Orchestrator extends EventEmitter {
       this.emit('log', roomId, row);
       background?.bind(row);
       if (!signal.aborted) this.limitWait?.succeeded(roomId);
+      if (ai === 'codex') this.terminals(roomId).catch(() => {}); // 차례가 남긴 백그라운드 터미널을 작업판에(PR 5)
       if (workspaceOpening) return !signal.aborted && !answer.partial && !!answerText?.trim();
     }, { private: true, long: true, limitWait: true, propagate: workspaceOpening, queued: { kind: 'chat', text: body, ...origin, steerAi: !workspaceOpening && !run && !op && !attach && !quotes.length ? ai : undefined, files: files.map(({ name, size, image }) => ({ name, size, image: !!image })), batch: attach?.batch, ...(quotes.length ? { quotes: quotes.length, quoteList: quotes } : {}) } });
   }
@@ -4641,7 +4647,37 @@ export class Orchestrator extends EventEmitter {
   /** Codex 백그라운드 터미널 목록(#4, Codex 의 /ps). 실험 API 를 못 쓰면 null. */
   async terminals(scope) {
     const tid = this.codexThreadOf(scope);
-    return tid ? this.codexApi.terminals(tid) : [];
+    const list = tid ? await this.codexApi.terminals(tid) : [];
+    this.terminalBoard(scope, list);
+    return list;
+  }
+
+  /**
+   * Codex 백그라운드 터미널을 작업판 칸으로(설계 agent-visibility PR 5): 범위 상태 extra.tasks 로 Mac 작업판·폰에 보이고,
+   * 도는 터미널이 있는 동안 5초마다 다시 읽습니다(실험 API, 못 읽으면 null 이라 건드리지 않음). 사라진 터미널은 끝남으로 30초 남깁니다.
+   * Claude 범위는 열어 둔 세션이 작업판을 알려 주므로 여기서 건드리지 않습니다.
+   */
+  terminalBoard(scope, list, now = Date.now()) {
+    if (!Array.isArray(list) || this.aiOf(scope) === 'claude') return;
+    const prev = this.termBoards.get(scope) || [];
+    const before = new Map(prev.map((x) => [x.id, x]));
+    const alive = new Set(list.map((x) => x.id));
+    const next = list.map((x) => ({ id: x.id, kind: 'terminal', title: x.title || '', ...(x.note ? { summary: x.note } : {}), state: 'running', startedAt: before.get(x.id)?.startedAt || now, steps: [] }));
+    for (const x of prev) {
+      if (alive.has(x.id)) continue;
+      if (x.state === 'running') next.push({ ...x, state: 'done', endedAt: now });
+      else if (now - (x.endedAt || 0) < 30e3) next.push(x);
+    }
+    if (next.length) this.termBoards.set(scope, next); else this.termBoards.delete(scope);
+    if (prev.length || next.length) this.live.setExtra(scope, { tasks: next });
+    clearTimeout(this.termTimers.get(scope));
+    this.termTimers.delete(scope);
+    if (next.some((x) => x.state === 'running') || next.length) {
+      const epoch = this.epoch;
+      const timer = setTimeout(() => { this.termTimers.delete(scope); if (this.epoch === epoch && this.me) this.terminals(scope).catch(() => {}); }, 5000);
+      timer.unref?.();
+      this.termTimers.set(scope, timer);
+    }
   }
 
   /** Codex 백그라운드 터미널을 모두 멈춥니다(Codex 의 /stop). → { ok: 멈춘 것이 있었는지 } */

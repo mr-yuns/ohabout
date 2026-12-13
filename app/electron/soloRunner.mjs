@@ -892,6 +892,7 @@ export class SoloRunner {
     if (answer.permissionMode) this.keepPermission(key, answer.permissionMode);
     if (answer.codexMode) this.keepCodexMode(key, answer.codexMode);
     if (!signal?.aborted) this.orch.limitWait?.succeeded(key);
+    if (parseSolo(key)?.ai === 'codex') this.orch.terminals?.(key).catch?.(() => {}); // 차례가 남긴 백그라운드 터미널을 작업판에(PR 5)
     const row = this.appendReply(key, { text: answerText, ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
     background?.bind(row);
   }

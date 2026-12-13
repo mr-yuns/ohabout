@@ -337,7 +337,8 @@ function LiveClock({ since, parts = [] }) {
   // 꼬리(Mac 과 같은 말): 보조 에이전트 수, 3분 넘게 아무 소식이 없으면 "4분째 소식이 없어요 · 마지막 활동 4분 전"(도는 명령은 경과가 보여 뺌)
   const lastAt = Math.max(Number(board.heardAt) || 0, Number(since) || 0, board.lastAt ? board.lastAt + board.skew : 0);
   const quiet = quietFor({ working: true, lastAt, now, runningCommand: hasRunningCommand(parts) });
-  const more = [board.agents > 0 && t('ai.live.agents', { n: board.agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean).join(' · ');
+  const agents = board.agents || parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length; // 작업판이 없으면(Codex) 도는 보조 AI 줄
+  const more = [agents > 0 && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean).join(' · ');
   return <span className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{t('ai.live.working', { time: elapsedText(now - since) })}{more ? ` · ${more}` : ''}</span>;
 }
 
