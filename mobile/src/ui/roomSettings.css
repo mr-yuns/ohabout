@@ -1,0 +1,37 @@
+/* 채널 설정 화면(RoomSettings.jsx): 칸 사이 16, 칸 이름은 채널 만들기 화면과 같은 .field-label, 고르기는 같은 .preset-card */
+.rs-body { display: flex; flex-direction: column; gap: 16px; padding: 12px calc(var(--gut) + var(--right)) 24px calc(var(--gut) + var(--left)); }
+.rs-body .field-label { margin: 0; }
+.rs-body .field-label small { font-weight: 500; color: var(--muted); }
+.rs-body .field > .preset-cards { margin-top: 4px; }
+.rs-body .preset-card:disabled { opacity: .55; }
+.rs-body textarea { min-height: var(--h-input); }
+
+/* 진행 단계 줄: 번호 · 이름(위)과 담당 역할(아래) · 위/아래/빼기. 단계 목록 상자는 채널 만들기 화면의 .stage-list 와 같은 테두리·둥글기 */
+.rs-stage-rows { list-style: none; margin: 4px 0 0; padding: 0; border: .5px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.rs-stage-row { display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 12px; }
+.rs-stage-row + .rs-stage-row { border-top: .5px solid var(--line-soft); }
+.rs-stage-n { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--chip); color: var(--sub); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rs-stage-n.now { background: var(--accent); color: var(--accent-on, #fff); }
+.rs-stage-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rs-stage-main input { min-height: 40px; }
+.rs-stage-roles { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; max-width: 100%; padding: 0 4px; border: 0; background: none; color: var(--sub); font-size: var(--fs-sm); text-align: left; }
+.rs-stage-roles > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-stage-roles > svg { flex: none; }
+.rs-stage-now { flex: none; padding: 0 6px; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); font-style: normal; font-weight: 600; font-size: var(--fs-xs); }
+.rs-stage-tools { flex: none; display: flex; }
+.rs-stage-tools .icon-btn { width: 36px; height: var(--tap); }
+.rs-stage-tools .icon-btn:disabled { opacity: .35; }
+.rs-stage-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.rs-role-add { display: flex; align-items: center; gap: 8px; padding: 8px 4px 4px; }
+.rs-role-add input { flex: 1 1 auto; min-width: 0; }
+
+/* 봇 지침 */
+.rs-guide { min-height: 96px; }
+.rs-guide-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.rs-guide-count { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.rs-guide-count.over { color: var(--danger-ink); }
+
+/* 스위치 두 줄: 설정 화면과 같은 묶음 카드 */
+.rs-switches { border: .5px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+.rs-switches .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
+.dock-action > .inline-error { margin: 0; justify-content: center; }

@@ -11,12 +11,11 @@ import { sessionMenuItems } from '@app/lib/soloList.js';
 /**
  * Mac 줄 메뉴에 있지만 폰에는 두지 않는 항목과 까닭(보고·시험용).
  *   beside: 옆에 나란히 열기 — 폰은 한 화면에 한 곳만 보여요(분할 보기 없음)
- *   roomSettings: 채널 설정 — 폰에는 채널 설정 화면이 아직 없어요(이름·설명·단계·봇 지침은 Mac 에서)
  *   export: Markdown 으로 내보내기 — Mac 의 저장 창으로 Mac 에 파일을 만들어요
  *   desktop · open · copy: Claude 데스크톱·터미널에서 열기·이어 가는 명령 복사 — Mac 의 다른 앱에서 여는 일
  *   pick: 선택 — 여러 줄을 고르는 Mac 목록의 선택 모드(폰은 줄 하나씩)
  */
-export const LEFT_OUT = Object.freeze({ room: ['beside', 'roomSettings'], task: ['beside', 'export', 'desktop', 'open', 'copy', 'pick'] });
+export const LEFT_OUT = Object.freeze({ room: ['beside'], task: ['beside', 'export', 'desktop', 'open', 'copy', 'pick'] });
 
 /** 작업 줄 시트에 두는 Mac 항목(이 순서는 sessionMenuItems 가 정함) */
 export const TASK_SHEET_IDS = Object.freeze(['pin', 'read', 'rename', 'fork', 'archive', 'delete']);
@@ -84,6 +83,7 @@ export function roomSheetItems(info, user, { groups = null, svcOn = false } = {}
   if (info.joined) out.push({ id: 'files', icon: 'Clip', label: 'chat.roomMenu.files' });
   if (manage && !info.archived) out.push({ id: 'invite', icon: 'PersonAdd', label: 'chat.room.invite' });
   if (svcOn && info.joined && !info.archived) out.push({ id: 'svcBots', icon: 'ServiceBot', label: 'chat.roomMenu.svcBots' });
+  if (manage && !info.archived) out.push({ id: 'roomSettings', icon: 'Gear', label: 'room.dlg.settingsTitle' }); // 채널 설정 화면(RoomSettings.jsx)
   if (dm && info.joined) out.push({ sep: true }, { id: 'leaveDm', icon: 'Exit', danger: true, label: 'chat.roomMenu.leaveDm' });
   if (manage) {
     out.push({ sep: true });

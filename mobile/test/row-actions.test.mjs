@@ -37,10 +37,10 @@ test('DM 밀기: 오른쪽 끝 = 다이렉트 메시지 나가기 · 알림 끄�
   assert.deepEqual(ids(roomSwipe({ ...archived, canArchive: false, createdBy: 2 }, me).trail), ['leave'], '권한이 없으면 나가기');
 });
 
-test('채널 시트 = Mac RoomMenu 순서: 즐겨찾기 · 알림 · 모두 읽음 | 그룹 | 정보 · 파일 · 초대 · 서비스 봇 | 보관 · 나가기/삭제', () => {
+test('채널 시트 = Mac RoomMenu 순서: 즐겨찾기 · 알림 · 모두 읽음 | 그룹 | 정보 · 파일 · 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기/삭제', () => {
   const groups = [{ id: 'c-a', name: '운영', roomIds: [10] }, { id: 'c-b', name: '제품', roomIds: [] }];
   const items = roomSheetItems(channel, me, { groups, svcOn: true });
-  assert.deepEqual(sheet(items), ['favorite', 'mute', 'readAll', '|', '#chat.roomMenu.addToGroup', 'group:c-a', 'group:c-b', 'groupNew', '|', 'info', 'files', 'invite', 'svcBots', '|', 'leave']);
+  assert.deepEqual(sheet(items), ['favorite', 'mute', 'readAll', '|', '#chat.roomMenu.addToGroup', 'group:c-a', 'group:c-b', 'groupNew', '|', 'info', 'files', 'invite', 'svcBots', 'roomSettings', '|', 'leave']);
   assert.deepEqual(items.filter((x) => x.check !== undefined).map((x) => [x.text, x.check]), [['운영', true], ['제품', false]]);
   assert.equal(items.find((x) => x.id === 'info').params.kind, 'channel');
   assert.equal(items.find((x) => x.id === 'leave').danger, true);
@@ -56,7 +56,11 @@ test('채널 시트 = Mac RoomMenu 순서: 즐겨찾기 · 알림 · 모두 읽�
   // 즐겨찾기·알림 글은 상태에 따라
   const on = roomSheetItems({ ...channel, favorite: true, muted: true }, me);
   assert.deepEqual([on[0].label, on[1].label, on[1].icon], ['chat.roomMenu.unfavorite', 'chat.roomMenu.unmute', 'Bell']);
-  // Mac 에만 있는 항목은 폰 시트에 없음(분할 보기·채널 설정 화면 없음)
+  // 채널 설정은 Mac 과 같은 자리(서비스 봇 다음), 같은 글·아이콘. 분할 보기만 폰 시트에 없음
+  assert.deepEqual(LEFT_OUT.room, ['beside']);
+  assert.deepEqual((({ icon, label }) => [icon, label])(items.find((x) => x.id === 'roomSettings')), ['Gear', 'room.dlg.settingsTitle']);
+  assert.ok(!sheet(roomSheetItems(archived, me)).includes('roomSettings'), '보관한 채널은 설정 없음(Mac 과 같음)');
+  assert.ok(!sheet(roomSheetItems(dm, me)).includes('roomSettings'), 'DM 은 채널 설정 없음');
   for (const id of LEFT_OUT.room) assert.ok(!sheet(items).includes(id), id);
 });
 

@@ -10,6 +10,7 @@ import { DmPick, GroupPick } from './PeoplePick.jsx';
 import { GroupEdit } from './ChatGroups.jsx';
 import BrowseChannels from './BrowseChannels.jsx';
 import RoomScreen from './RoomScreen.jsx';
+import RoomSettings from './RoomSettings.jsx';
 import { botOthersOf } from '@core/settings.mjs';
 import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, LanguagePage, ModerationPage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
 import { FeedbackAdminPage, UsersAdminPage } from './OrgAdmin.jsx';
@@ -40,6 +41,7 @@ export const ROUTES = {
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
   browseChannels: (p, c) => <BrowseChannels c={c} />, // 채널 탭의 '채널 둘러보기': 공개 채널 찾아 참여
+  roomSettings: (p, c) => <RoomSettings c={c} roomId={p.roomId} />, // 채널 설정(채널 정보·줄 시트의 [채널 설정], Mac 채널 설정 창과 같은 칸)
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
   approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
@@ -56,6 +58,7 @@ export const ROUTES = {
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
       svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')} onLeft={() => { c.back(); void c.refreshAll(); }}
+      onSettings={() => c.go('roomSettings', { roomId: p.roomId })}
     />
   ),
   thread: (p, c) => (

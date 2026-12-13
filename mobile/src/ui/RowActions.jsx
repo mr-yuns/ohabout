@@ -125,6 +125,7 @@ export function useRoomActions({ c, kind = 'channel', groups = null }) {
     if (id.startsWith('group:')) { await c.setShared('chatGroups', toggleRoomInGroup(c.shared.chatGroups, id.slice(6), row.id)); return; }
     if (id === 'groupNew') { c.go('chatGroup', { fields: 'both', roomId: row.id, kind }); return; }
     if (id === 'info' || id === 'files' || id === 'svcBots' || id === 'invite') { setDetails({ row, invite: id === 'invite', open: true }); return; }
+    if (id === 'roomSettings') { c.go('roomSettings', { roomId: row.id }); return; }
     if (['archive', 'unarchive', 'leave', 'leaveDm', 'deleteRoom'].includes(id)) await askFor(row, id);
   };
 

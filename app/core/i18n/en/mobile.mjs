@@ -199,6 +199,13 @@ export default {
     moreItems: 'Show more items',
     earlierItems: 'Show earlier items',
   },
+  roomSettings: {
+    moveUp: 'Move stage {n} up',
+    moveDown: 'Move stage {n} down',
+    rolePh: 'Type a role',
+    roleAdd: 'Add',
+    cannot: "Can't open this channel's settings. Only channel members can change them.",
+  },
   invite: {
     loadFailed: "Couldn't load invite links. Check your connection and open this again.",
     made: 'Invite link created. Copy it and send it to them.',

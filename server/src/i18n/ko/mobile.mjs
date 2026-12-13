@@ -200,6 +200,13 @@ export default {
     moreItems: '항목 더 보기',
     earlierItems: '이전 항목 더 보기',
   },
+  roomSettings: {
+    moveUp: '{n}번째 단계를 위로',
+    moveDown: '{n}번째 단계를 아래로',
+    rolePh: '직접 입력',
+    roleAdd: '추가',
+    cannot: '이 채널의 설정을 열 수 없어요. 채널 구성원만 바꿀 수 있어요.',
+  },
   invite: {
     loadFailed: '초대 링크를 불러오지 못했어요. 연결을 확인하고 다시 열어 주세요.',
     made: '초대 링크를 만들었어요. 링크를 복사해 전달해 주세요.',
