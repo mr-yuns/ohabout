@@ -2656,6 +2656,17 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .adopt-sub, .adopt-why { grid-column: 1; font-size: var(--fs-meta); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adopt-why { color: var(--warn-ink, var(--sub)); white-space: normal; }
 .adopt-row .spin { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+/* 이어 가기 창의 전체·플랫폼 칩: 에이전트 목록 칩과 같은 모양, 창이 넓으니 이름·개수를 늘 보여요 */
+.adopt-plats { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 4px; overflow: visible; }
+.adopt-plats .solo-chip { gap: 6px; padding: 0 var(--sp-3) 0 var(--sp-2); }
+.adopt-plats .solo-chip.all { padding: 0 var(--sp-3); }
+.adopt-plats .solo-chip .solo-chip-nm { max-width: none; opacity: 1; }
+.adopt-plats .solo-chip:not(.on) { color: var(--sub); }
+/* 줄마다 플랫폼 아이콘(전체에서 섞여 보일 때 어느 플랫폼 작업인지) */
+.adopt-row.has-ai { grid-template-columns: 16px 1fr auto; column-gap: 10px; }
+.adopt-row.has-ai > .agent-icon, .adopt-row.has-ai > :first-child { grid-column: 1; grid-row: 1; align-self: center; }
+.adopt-row.has-ai .adopt-name, .adopt-row.has-ai .adopt-sub, .adopt-row.has-ai .adopt-why { grid-column: 2; }
+.adopt-row.has-ai .spin { grid-column: 3; }
 
 .ai-context-details { margin-block: 4px; color: var(--sub); font-size: var(--fs-meta); }
 .ai-context-details summary { width: fit-content; cursor: pointer; }

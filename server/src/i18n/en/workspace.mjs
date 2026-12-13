@@ -180,6 +180,7 @@ export default {
     pickerLoading: 'Loading tasks',
     noResult: 'No results.',
     noneToContinue: 'No {ai} tasks to continue.',
+    noneToContinueAny: 'No tasks to continue.',
     moving: 'Moving',
     askContinue: (p) => `Continue "${p.name}" in ${p.where}? In the Agents view it opens as the work area of ${p.of}.`,
   },
