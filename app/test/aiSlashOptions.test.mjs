@@ -364,7 +364,7 @@ test('Claude 실행 옵션: 강도·생각 끄기·빠른 모드는 모든 모�
   const chat = claudeOptions({ mode: 'chat', cwd: '/w', system: 's', aiOptions: opts });
   assert.equal(chat.effort, 'high');
   assert.deepEqual(chat.thinking, { type: 'disabled' });
-  assert.deepEqual(chat.settings, { fastMode: true });
+  assert.deepEqual(chat.settings, { fastMode: true, autoContinueAtUsageLimit: false });
   assert.equal(chat.permissionMode, 'plan');
   assert.deepEqual(chat.settingSources, ['user', 'project', 'local']); // 내 설정 그대로
   // 질문 조사: 같은 강도·속도를 쓰되 격리 설정과 권한 흐름은 그대로
@@ -380,7 +380,7 @@ test('Claude 실행 옵션: 강도·생각 끄기·빠른 모드는 모든 모�
   assert.ok(own.settings.permissions.deny.length > 0 && own.settings.fastMode === true);
   // 설정이 없으면 예전과 같은 옵션
   const plain = claudeOptions({ mode: 'chat', cwd: '/w', system: 's' });
-  assert.equal(plain.settings, undefined);
+  assert.deepEqual(plain.settings, { autoContinueAtUsageLimit: false }); // 한도 뒤 이어 가기는 앱이 함(limitWait.mjs)
   assert.equal(plain.effort, undefined);
 });
 

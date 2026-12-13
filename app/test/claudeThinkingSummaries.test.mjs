@@ -26,8 +26,9 @@ test('내 비공개 대화에서만 flag 설정에 생각 요약을 넣고, 빠�
   const chat = claudeOptions({ mode: 'chat', cwd: '/tmp', askSummaries: true });
   assert.equal(chat.settings?.showThinkingSummaries, true);
   const fast = claudeOptions({ mode: 'chat', cwd: '/tmp', askSummaries: true, aiOptions: { speed: 'fast' } });
-  assert.deepEqual(fast.settings, { fastMode: true, showThinkingSummaries: true });
-  assert.equal(claudeOptions({ mode: 'chat', cwd: '/tmp' }).settings, undefined, '내 설정에 정한 값이 있으면 넣지 않음');
+  assert.deepEqual(fast.settings, { fastMode: true, showThinkingSummaries: true, autoContinueAtUsageLimit: false });
+  // 한도 뒤 이어 가기는 앱이 하므로(limitWait.mjs) 대화 실행에서는 늘 Claude Code 의 기다림을 끕니다.
+  assert.deepEqual(claudeOptions({ mode: 'chat', cwd: '/tmp' }).settings, { autoContinueAtUsageLimit: false }, '내 설정에 정한 값이 있으면 생각 요약은 넣지 않음');
   assert.equal(claudeOptions({ mode: 'question-own', cwd: '/tmp', askSummaries: true }).settings?.showThinkingSummaries, undefined, '질문 조사에는 넣지 않음');
 });
 

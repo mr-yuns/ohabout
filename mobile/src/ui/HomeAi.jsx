@@ -7,7 +7,7 @@ import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { toWire } from '@app/lib/listInput.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import { useArrivals } from '@app/lib/arrivals.js';
-import { dayBucket } from '@app/lib/soloList.js';
+import { dayBucket, sessionStatus } from '@app/lib/soloList.js';
 import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
@@ -102,13 +102,16 @@ export function TaskRow({ row: r, onOpen, enter = null }) {
   const name = r.name || t('solo.unnamedTask');
   const when = shortWhen(r.at);
   const platformLabel = String(r.model || aiName(r.ai)).replace(/^GitHub /, '').replace(/ (Code|CLI)$/, ''); // 줄에는 짧은 이름(Claude · Codex · Kiro …)
-  const label = [name, platformLabel, folder, when, r.busy && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked')].filter(Boolean).join(', ');
+  // 목록 꼬리(Mac 과 같은 말): 한도 기다림("오전 3:40 이어서")·차례 없이 도는 백그라운드 작업("백그라운드 2")
+  const tail = sessionStatus({ busy: !!r.busy, limit: r.limitWait || null, bg: r.bgTasks || 0 });
+  const tailText = tail.state === 'limit' || tail.state === 'bg' ? tail.text : '';
+  const label = [name, platformLabel, folder, when, tailText, r.busy && !tailText && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked')].filter(Boolean).join(', ');
   return <li className={enter?.className} style={enter?.style}>
     <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} onClick={() => { haptic('tap'); onOpen(r); }}>
       <span className={`task-symbol ${r.ai}`} aria-hidden="true"><AgentMark ai={r.ai} /></span>
       <span className="task-text" aria-hidden="true"><strong>{name}</strong><small>{r.pinned ? <Icon.Pin size={12} /> : null}{r.locked ? <Icon.Lock size={12} /> : null}{platformLabel}{folder ? <><span className="task-dot">·</span><Icon.Folder size={13} />{folder}</> : null}</small></span>
       {/* 일하는 중은 시각 아래 강조색 스피너 하나, 새 답변은 같은 자리의 강조색 점(제목은 굵게). 화면 읽기는 줄 이름의 '진행 중'·'새 답변'으로 들어요. */}
-      <span className="task-trailing" aria-hidden="true"><span>{when}</span>{r.busy ? <Spinner small accent /> : r.unread ? <i className="task-unread" /> : null}</span>
+      <span className="task-trailing" aria-hidden="true"><span>{when}</span>{tailText ? <span className={`task-tail ${tail.state}`}>{tail.state === 'limit' ? <Icon.Clock size={12} /> : <i className="ai-task-dot run" />}{tailText}</span> : r.busy ? <Spinner small accent /> : r.unread ? <i className="task-unread" /> : null}</span>
     </button>
   </li>;
 }

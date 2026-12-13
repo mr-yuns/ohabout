@@ -177,8 +177,11 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
           <span className={`solo-ai solo-ai-icon ${row.ai}`} title={providerLabel} aria-label={providerLabel}><AgentIcon icon={agentIconOf(row.ai)} label={providerLabel} size={15} /></span>
           <span className="solo-row-name" title={name}>{name}</span>
           <span className="solo-row-end">
-            <SessionStatus status={pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply }), terminalTabStatus(term))} />
-            <span className="solo-row-when">{row.at ? shortWhen(new Date(row.at).toISOString()) : ''}</span>
+            {(() => {
+              // 한도 기다림·백그라운드 꼬리는 시각 자리에 둬요(좁은 목록에서 이름을 밀어내지 않게, 설계 agent-visibility 3.1)
+              const st = pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply, limit: row.limitWait || null, bg: row.bgTasks || 0, working: busy }), terminalTabStatus(term));
+              return <><SessionStatus status={st} />{st.state === 'limit' || st.state === 'bg' ? null : <span className="solo-row-when">{row.at ? shortWhen(new Date(row.at).toISOString()) : ''}</span>}</>;
+            })()}
           </span>
           {tags.length > 0 && (
             <span className="solo-row-tags">

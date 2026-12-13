@@ -190,6 +190,10 @@ export default {
     checkingAll: '확인하는 중 {done}/{total}',
   },
   rules: {
+    autoResume: '한도가 풀리면 자동으로 이어서 하기',
+    autoResumeDesc: '사용 한도로 멈춘 작업을 풀리는 시각에 다시 시작해요. 승인이 필요한 일은 평소처럼 물어봐요.',
+    taskSummaries: '보조 에이전트 진행 요약',
+    taskSummariesDesc: 'Claude 보조 에이전트가 하는 일을 약 30초마다 한 줄로 보여 줘요. 요약을 만드는 데 사용량을 조금 더 써요.',
     sub: '내 에이전트가 작업 공간에서 질문을 조사하고 채널이나 다이렉트 메시지에 답을 올리는 방식을 정해요.',
     tasks: '하는 일',
     review: '공유하기 전에 내가 확인',

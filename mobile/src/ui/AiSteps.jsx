@@ -14,6 +14,36 @@ import {
 import { Icon, Spinner, haptic } from './parts.jsx';
 import { ApprovalCard, ApprovalContext } from './Approvals.jsx';
 import { sameScope, toolName } from './aiState.js';
+import { LIVE_STATES, agentRunCounts, ago, hasRunningCommand, partTaskState, quietFor, span, stateWord } from '@app/lib/aiTasks.js';
+
+// 작업판(Mac 이 보낸 extra.tasks, 설계 agent-visibility): 기록·진행 속 보조 AI 줄이 차례가 끝난 뒤에도 지금 상태를 보이고,
+// 일하는 중 줄이 "보조 에이전트 2개"·"소식 없음"을 셉니다. byId 가 null 이면(옛 Mac) 조각의 상태만 봅니다.
+const Board = createContext({ byId: null, skew: 0, heardAt: 0, agents: 0, lastAt: 0 });
+export function TaskBoard({ tasks, skew = 0, heardAt = 0, children }) {
+  const value = useMemo(() => {
+    const list = Array.isArray(tasks) ? tasks : [];
+    const live = list.filter((x) => LIVE_STATES.has(x.state));
+    return { byId: list.length ? new Map(list.map((x) => [x.id, x])) : null, skew, heardAt, agents: live.filter((x) => x.kind === 'agent').length, lastAt: Math.max(0, ...live.map((x) => Number(x.lastAt) || 0)) };
+  }, [tasks, skew, heardAt]);
+  return <Board.Provider value={value}>{children}</Board.Provider>;
+}
+
+// 보조 AI·백그라운드 명령 줄의 작업 상태 꼬리: "돌고 있음 · 2분 10초", "한도로 멈춤"(잘 끝난 것은 꼬리 없음)
+function TaskTail({ p }) {
+  const board = useContext(Board);
+  const st = partTaskState(p, board.byId);
+  const live = LIVE_STATES.has(st);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 10e3);
+    return () => clearInterval(timer);
+  }, [live]);
+  if (!st || st === 'done') return null;
+  const since = board.byId?.get(p.task.id)?.startedAt || p.startedAt || 0;
+  const tone = st === 'failed' ? ' error' : st === 'limit' || st === 'waiting' || st === 'paused' ? ' warn' : '';
+  return <span className={`ai-step-state task${tone}`}>{stateWord(st)}{live && since ? ` · ${span(now - board.skew - since)}` : ''}</span>;
+}
 
 // 단계 줄 안에서 필요한 바깥 값: 누구의 대화인지(승인 줄의 주어)·글을 어떻게 그릴지·자세히인지·기다리는 승인 칸 연결
 const Steps = createContext({ ai: '', scope: null, textAs: 'quiet', verbose: false, awaiting: false, me: null, streamingId: '' });
@@ -70,8 +100,12 @@ function ToolRow({ p, kids }) {
     {n > 0 ? <span className="ai-step-state">{t('ai.parts.imageCount', { n })}</span> : null}
     {meta ? <span className={`ai-step-state${Number.isInteger(p.exit) && p.exit !== 0 ? ' error' : ''}`}>{meta}</span> : null}
   </>);
-  const sub = kids?.length ? <PartRows parts={kids} nested /> : null;
-  return <Step className={p.sub ? 'sub' : ''} mark={<Mark status={p.status} kind={p.group} />} label={`${p.sub ? '↳ ' : ''}${p.label || p.tool || t('ai.parts.tool')}`} target={shownTarget(p.target)} tail={tail} kids={sub} />;
+  const board = useContext(Board);
+  const note = board.byId?.get(p.task?.id)?.summary || p.note || '';
+  const sub = kids?.length || note ? <>{note ? <p className="ai-step-note">{note}</p> : null}{kids?.length ? <PartRows parts={kids} nested /> : null}</> : null;
+  const taskLive = LIVE_STATES.has(partTaskState(p, board.byId));
+  const mark = <span className="ai-step-mark"><Mark status={p.status} kind={p.group} />{taskLive && p.status !== 'running' ? <i className="ai-task-dot sm run" aria-hidden="true" /> : null}</span>;
+  return <Step className={p.sub ? 'sub' : ''} mark={mark} label={`${p.sub ? '↳ ' : ''}${p.label || p.tool || t('ai.parts.tool')}`} target={shownTarget(p.target)} tail={<>{tail}{p.task?.id ? <TaskTail p={p} /> : null}</>} kids={sub} />;
 }
 
 function DiffRow({ p }) {
@@ -232,7 +266,9 @@ function Dropped({ n }) {
  * counts: Mac 이 전체로 센 종류별 개수(앞쪽 단계를 생략했을 때 줄이기 전 개수를 보이려고)
  */
 function WorkFold({ id, work, took, dropped, counts, failed = false }) {
-  useT();
+  const { t } = useT();
+  const agents = agentRunCounts(work, useContext(Board).byId);
+  const agentTail = !agents.total ? '' : agents.running ? t('ai.tasks.foldRunning', { n: agents.running }) : agents.failed ? t('ai.tasks.foldEndedBad', { n: agents.total, bad: agents.failed }) : '';
   const ctx = useContext(Steps);
   const quiet = useMemo(() => ({ ...ctx, textAs: 'quiet' }), [ctx]);
   const [open, toggle] = useOpen(id);
@@ -245,6 +281,7 @@ function WorkFold({ id, work, took, dropped, counts, failed = false }) {
         <span className="ai-work-label">{workLabel(took)}</span>
         {label ? <span className="ai-work-sum" title={s.text}>{label}</span> : null}
         {tail.map((x) => <span key={x.status} className={`ai-step-state ${x.status}`}>{x.text}</span>)}
+        {agentTail ? <span className={`ai-step-state task${agents.running ? '' : ' error'}`}>{agentTail}</span> : null}
         <Icon.Chevron open={open} size={12} />
       </button>
       {open ? <div className="ai-work-body"><Dropped n={dropped} /><Steps.Provider value={quiet}><PartList parts={work} /></Steps.Provider></div> : null}
@@ -289,21 +326,27 @@ export function LiveParts({ parts, on, ai = '', scope = null, me = null, awaitin
 // ---------- 일하는 중 줄과 입력칸 위 칸
 
 /** "작업 중 · 1분 03초": 1초마다 이 글만 다시 그립니다. 일이 끝나면 이 줄이 사라져 시계도 멈춰요. */
-function LiveClock({ since }) {
+function LiveClock({ since, parts = [] }) {
   const { t } = useT();
+  const board = useContext(Board);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  return <span className="live-time">{t('ai.live.working', { time: elapsedText(now - since) })}</span>;
+  // 꼬리(Mac 과 같은 말): 보조 에이전트 수, 3분 넘게 아무 소식이 없으면 "4분째 소식이 없어요 · 마지막 활동 4분 전"(도는 명령은 경과가 보여 뺌)
+  const lastAt = Math.max(Number(board.heardAt) || 0, Number(since) || 0, board.lastAt ? board.lastAt + board.skew : 0);
+  const quiet = quietFor({ working: true, lastAt, now, runningCommand: hasRunningCommand(parts) });
+  const agents = board.agents || parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length; // 작업판이 없으면(Codex) 도는 보조 AI 줄
+  const more = [agents > 0 && t('ai.live.agents', { n: agents }), quiet > 0 && t('ai.live.quiet', { t: span(quiet), ago: ago(lastAt, now) })].filter(Boolean).join(' · ');
+  return <span className={`live-time${quiet > 0 ? ' quiet' : ''}`}>{t('ai.live.working', { time: elapsedText(now - since) })}{more ? ` · ${more}` : ''}</span>;
 }
 
 /**
  * 일하는 중 줄: 시계만(멈추기는 입력칸의 멈추기 하나). 승인을 기다리는 동안은 멈춘 시계와 "승인 기다리는 중"(시간은 흐르지 않게 보임).
  * 입력칸 위 승인 칸에 카드가 있으면 그 카드와 기록 한 줄이 곧 표시라 이 줄은 그리지 않아요(Mac 과 같게, 최종 검토 M1).
  */
-export function LiveStatus({ since, waiting = false }) {
+export function LiveStatus({ since, waiting = false, parts = [] }) {
   const { t } = useT();
   const dock = useContext(Docked);
   if (!since && !waiting) return null;
@@ -311,7 +354,7 @@ export function LiveStatus({ since, waiting = false }) {
   return (
     <div className="ai-live-status" role="status">
       <span className="ai-live-text">
-        {waiting ? <><Icon.Clock size={14} className="ai-tool-wait" />{t('ai.parts.awaiting')}</> : <LiveClock since={since} />}
+        {waiting ? <><Icon.Clock size={14} className="ai-tool-wait" />{t('ai.parts.awaiting')}</> : <LiveClock since={since} parts={parts} />}
       </span>
     </div>
   );

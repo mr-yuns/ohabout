@@ -28,6 +28,8 @@ export function SessionStatus({ status }) {
   const { t } = useT();
   if (status.state === 'done') return <span className="solo-unread" title={t('session.desk.newReply')}><span className="sr-only">{t('session.desk.newReply')}</span></span>;
   if (status.state === 'busy') return <><i className="spin sm accent" aria-hidden="true" /><span className="sr-only">{t('session.desk.working')}</span></>;
+  // 한도 기다림("3:40 이어서")·차례 없이 도는 백그라운드 작업("백그라운드 2"): 짧은 글 꼬리(설계 agent-visibility 3.1)
+  if (status.state === 'limit' || status.state === 'bg') return <span className={`solo-status-text ${status.state}`} title={status.tip}>{status.state === 'limit' ? <Icon.Clock size={11} /> : <i className="solo-bg-dot" aria-hidden="true" />}{status.text}</span>;
   if (status.state === 'turn' || status.state === 'failed') return <span className={`solo-status ${status.state}`} title={status.tip}><span className="sr-only">{status.tip}</span></span>;
   return null;
 }

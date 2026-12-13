@@ -868,6 +868,53 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .ai-todo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-todo-head > svg:last-child { color: var(--muted); flex: none; }
 .ai-todo-strip .ai-todo { margin: 0 0 8px; max-height: 30vh; overflow-y: auto; }
+/* 백그라운드 작업판(AiTasks.jsx, 설계 agent-visibility 3.5): 입력칸 위 한 줄(누르는 자리 44), 시트의 줄 목록(최소 52), 움직이는 표시 없음 */
+.ai-task-strip { flex: none; display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap); padding: 0 var(--sp-3); border: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--ink-2); font-size: var(--fs-sub); text-align: left; }
+.ai-task-strip-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-task-chev { flex: none; color: var(--muted); }
+.ai-task-dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.ai-task-dot.run { background: var(--accent); }
+.ai-task-dot.wait, .ai-task-dot.limit { background: var(--warn); }
+.ai-task-dot.bad { background: var(--danger-ink); }
+.ai-task-dot.sm { position: absolute; right: -3px; bottom: -2px; width: 6px; height: 6px; box-shadow: 0 0 0 1.5px var(--bg); }
+.ai-task-list { list-style: none; margin: 0; padding: 0; }
+.ai-task-row-btn { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 52px; padding: var(--sp-2) 0; border: 0; border-bottom: 1px solid var(--sep); background: none; color: var(--ink); text-align: left; }
+.ai-task-row.kid .ai-task-row-btn { padding-left: var(--sp-5); }
+.ai-task-icon { position: relative; display: inline-flex; flex: none; }
+.ai-task-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ai-task-name { font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-task-state { font-size: var(--fs-sub); color: var(--sub); font-variant-numeric: tabular-nums; }
+.ai-task-state.warn { color: var(--warn-ink); }
+.ai-task-state.bad { color: var(--danger-ink); }
+.ai-task-note { font-size: var(--fs-sub); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-task-more { margin-top: var(--sp-2); }
+.ai-task-detail-state { margin: 0 0 var(--sp-1); color: var(--ink-2); font-size: var(--fs-sub); }
+.ai-task-detail-note { margin: 0 0 var(--sp-3); color: var(--sub); font-size: var(--fs-sub); }
+.ai-task-steps-title { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sub); color: var(--sub); font-weight: 600; }
+.ai-task-steps { list-style: none; margin: 0; padding: 0; }
+.ai-task-step { display: flex; align-items: center; gap: var(--sp-2); min-height: 36px; border-bottom: 1px solid var(--sep); font-size: var(--fs-sub); color: var(--ink-2); }
+.ai-task-step-label { flex: none; }
+.ai-task-step-target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
+.ai-task-empty { color: var(--sub); font-size: var(--fs-sub); }
+.ai-task-detail-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; margin-top: var(--sp-4); }
+/* 한도 기다림 카드(설계 4.6): 떠 있는 카드 둥글기 20·안쪽 16, 단추 44 */
+.ai-limit-card { flex: none; margin: var(--sp-2) var(--sp-3); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-xl); background: var(--surface); display: flex; flex-direction: column; gap: var(--sp-3); }
+.ai-limit-top { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.ai-limit-icon { flex: none; color: var(--warn-ink); margin-top: 2px; }
+.ai-limit-card.confirm .ai-limit-icon { color: var(--accent); }
+.ai-limit-body { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; font-size: var(--fs-body); }
+.ai-limit-line2 { color: var(--ink-2); font-size: var(--fs-sub); font-variant-numeric: tabular-nums; }
+.ai-limit-note { color: var(--sub); font-size: var(--fs-sub); }
+.ai-limit-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; }
+.ai-limit-line { flex: none; display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--line); color: var(--sub); font-size: var(--fs-sub); }
+.ai-limit-row span { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--warn-ink); }
+.ai-auto-note { display: flex; align-items: center; gap: var(--sp-1); margin: 0 0 var(--sp-1); color: var(--sub); font-size: var(--fs-sub); }
+.ai-step-mark { position: relative; display: inline-flex; flex: none; }
+.ai-step-note { margin: 0 0 var(--sp-1); color: var(--sub); font-size: var(--fs-sub); }
+.ai-step-state.task.warn { color: var(--warn-ink); }
+.live-time.quiet { color: var(--warn-ink); }
+.task-tail { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; }
+.task-tail.limit { color: var(--warn-ink); }
 
 /* 내 AI 입력칸: 그림 하나·멈추기 */
 .ai-queued { margin: 0 4px 4px; font-size: var(--fs-sm); color: var(--sub); }

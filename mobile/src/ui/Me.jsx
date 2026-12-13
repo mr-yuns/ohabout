@@ -828,6 +828,8 @@ export function RulesPage({ room, onBack }) {
                 {kv(t('settings.rules.auto'), onOff(rules.aiAutoAnswer))}
                 {kv(t('settings.rules.flow'), onOff(rules.flowAutoJoin))}
                 {kv(t('settings.rules.askAi'), onOff(rules.askAi))}
+                {/* 한도가 풀리면 자동으로 이어서 하기(Mac 설정, 폰은 보기만). 옛 Mac 은 이 칸이 없어 줄을 숨겨요. */}
+                {typeof rules.aiAutoResume === 'boolean' ? kv(t('settings.rules.autoResume'), onOff(rules.aiAutoResume)) : null}
               </Section>
               <Section title={t('settings.rules.phone')}>
                 {kv(t('settings.rules.remote'), onOff(rules.remoteAi))}

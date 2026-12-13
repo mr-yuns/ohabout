@@ -24,11 +24,11 @@ import { svcRunFromUrl } from '../core/serviceBotText.mjs';
 import { QUOTE_MAX } from '../core/quotes.mjs';
 import { rememberServerId, scopeBaseFor, validServerId } from './serverScope.mjs';
 import { Orchestrator } from './orchestrator.mjs';
-import { claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, followedClaudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
+import { setLiveSummaries, claudeAvailable, claudeTools, claudeInfo, claudeCommands, claudeMcp, claudeContext, followedClaudeUserMode, listClaudeSessions, claudeSessionInfo, claudeSessionMessages, claudeOpenElsewhere, deleteClaudeSession, PLAN_MAX } from './ai/claude.mjs';
 import { LOCAL_AGENTS, detectLocalAgents, localAgentIds, readyLocalAgents, firstDefaultPick } from './localAgentConnections.mjs';
 import { DEST_LABEL, parseRuleAnswer } from './ai/permissionRules.mjs';
 import { elicitFields, elicitContent } from './ai/elicit.mjs';
-import { codexAvailable, codexTools, codexInfo, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
+import { codexUsageAllowed, codexAvailable, codexTools, codexInfo, codexCommands, codexMcp, stopCodex, stopPersonalCodex, listCodexThreads, readCodexThread, codexThreadTurns, codexThreadAllTurns, archiveCodexThread, unarchiveCodexThread, deleteCodexThread } from './ai/codex.mjs';
 import { SoloStore } from './soloStore.mjs';
 import { isSolo, normSessionId, parseSolo, soloKey, soloNo as readSoloKey } from './soloScope.mjs';
 import { cleanRoutine, dueSlot, routineView, routineWake } from './soloRoutine.mjs';
@@ -46,7 +46,7 @@ import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
 import { roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
-import { appendFileSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
 import { basename, extname } from 'node:path';
 import { configure as configureLogs, setScope, readLog, clearLog, keptOnClear, dropLog, setTrimHandler, wipeLogs, setProblemHandler as setAiLogProblem, flushLogs, sealLocal, openLocal, scopeDir } from './privateLog.mjs';
@@ -1070,10 +1070,22 @@ const workspaces = new Workspaces({
   onSized: (roomId) => { send('ws:changed', { roomId }); remoteAi?.workspace(roomId); },
 });
 const workspaceMemory = new WorkspaceMemory({ env: () => childEnv() });
+// 한도 뒤 자동 이어 가기의 기다림(limitWait.mjs): 이 Mac 의 앱 데이터 폴더에 범위·시각·상태만(비밀값 없음). 계정마다 account 칸으로 나눠요.
+const LIMIT_WAITS_FILE = join(app.getPath('userData'), 'limit-waits.json');
+const limitStore = {
+  load: () => { try { const v = JSON.parse(readFileSync(LIMIT_WAITS_FILE, 'utf8')); return Array.isArray(v) ? v.slice(0, 200) : []; } catch { return []; } },
+  save: (list) => {
+    try {
+      const tmp = `${LIMIT_WAITS_FILE}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify(list.slice(0, 200)), { mode: 0o600 });
+      renameSync(tmp, LIMIT_WAITS_FILE);
+    } catch (e) { appLog.warn('limit', '한도 기다림을 저장하지 못했어요', e); } // hangul-ok: 이 Mac 의 기록(appLog)
+  },
+};
 // askReadyTest(개발 실행에서만, ROOM_TEST_ASK_ACP=assist): ACP 묻기를 안전 실행 확인 없이 대신 해 주기가 되는 것으로 봐요(확인용). 설치본에서는 devEnv 가 늘 빈 값이에요.
 // Dev-only sim hooks: ROOM_TEST_FLOW_FAST shortens the human waits (FLOW_FAST); ROOM_TEST_READ_DOCS reads channel links from that folder (otherwise readPlanDocument).
 const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: store.get('deviceId'), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await modelCatalog.models(ai) : []), ...(simHooks.flowFast ? FLOW_FAST : {}),
-  deps: { localAgentAllowed, promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
+  deps: { localAgentAllowed, limitStore, limitPrecheck: (w) => (w.platform === 'codex' && !fakeAi ? codexUsageAllowed() : null), promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
 // 이 계정의 기본 AI(작업 흐름 채널에 초대받았을 때 채널을 열지 않아도 맞추는 데 씁니다)
 orchestrator.defaultAi = () => prefsNow().defaultAi;
 // 작업 공간 기본 플랫폼(설정 › AI, 계정별 개인 설정): orchestrator.workspaceAi·agentAi 가 작업 공간 플랫폼이 없는 방에서 읽어요(R2).
@@ -1360,6 +1372,13 @@ function notifyAiDone(roomId, entry) {
   n.on('click', () => { showPrimaryWindow(); if (isSolo(roomId)) send('ui:openSolo', { key: roomId }); else send('ui:openRoom', { roomId, ai: true }); });
   n.show();
 }
+// 한도가 풀려 이어 가기를 시작함: 앱이 뒤에 있으면 macOS 알림 한 번(알림 설정을 따름). 누르면 그 대화를 엽니다.
+orchestrator.on('limitResume', (scope, w) => {
+  if (!notifySupported() || BrowserWindow.getFocusedWindow() || !allowedNow((prefs) => prefs.notifications !== false)) return;
+  const n = new Notification({ title: t('ai.limitWait.notify', { name: shortAiName(w?.platform) || 'AI' }), body: stripBidi(String(w?.title || '')).slice(0, 80) });
+  n.on('click', () => { showPrimaryWindow(); if (isSolo(scope)) send('ui:openSolo', { key: scope }); else send('ui:openRoom', { roomId: scope, ai: true }); });
+  n.show();
+});
 // 내 AI 의 진행(조각): 조정부가 약 50ms 묶어 바뀐 조각만 넘깁니다. 모든 창(별도 창 포함)에 보냅니다.
 orchestrator.on('live', (roomId, payload) => {
   if (Array.isArray(payload?.changes)) touched.addParts(roomId, payload.changes.map((c) => c?.part));
@@ -1380,7 +1399,7 @@ const remoteAi = new RemoteAi({
     info: remoteInfo,
     limits: remoteLimitsNow,
     // 설정 › 작업 공간 규칙(보기만, 폰 설정의 '작업 공간'): 화면(Settings.jsx AiRules)과 같은 기본값
-    rules: () => { const p = prefsNow(); return { reviewBeforeShare: !!p.reviewBeforeShare, aiAutoAnswer: !!p.aiAutoAnswer, flowAutoJoin: p.flowAutoJoin !== false, askAi: p.askAi !== false, remoteAi: p.remoteAi !== false, remoteApprovals: p.remoteApprovals !== false, investigateWithMySettings: !!p.investigateWithMySettings, limits: p.limits || { perAskerPerHour: 10, totalPerHour: 30, concurrent: 2 }, usageWarnAt: usageWarnAt(p.usageWarnAt) }; },
+    rules: () => { const p = prefsNow(); return { reviewBeforeShare: !!p.reviewBeforeShare, aiAutoAnswer: !!p.aiAutoAnswer, flowAutoJoin: p.flowAutoJoin !== false, askAi: p.askAi !== false, remoteAi: p.remoteAi !== false, remoteApprovals: p.remoteApprovals !== false, investigateWithMySettings: !!p.investigateWithMySettings, aiAutoResume: p.aiAutoResume !== false, limits: p.limits || { perAskerPerHour: 10, totalPerHour: 30, concurrent: 2 }, usageWarnAt: usageWarnAt(p.usageWarnAt) }; },
     // 읽어 둔 목록을 줍니다. 다만 Mac 앱을 켠 뒤 에이전트 화면을 한 번도 열지 않아 Claude·Codex 목록을 아직 읽지 않았으면 이번에 읽습니다
     // (폰 확인: Mac 의 대화 78개 가운데 ohabout이 직접 아는 1개만 보였음).
     soloList: async () => { needUser(); const src = orchestrator.solo.source; return (await orchestrator.solo.list({ cached: !src || !!(src.full.claude || src.full.codex) })).rows; },
@@ -1429,6 +1448,9 @@ const remoteAi = new RemoteAi({
     // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
     review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
+    // 폰의 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): Mac 화면의 ai:stopTask·ai:limitAction 과 같은 길
+    stopTask: (scope, taskId) => { needUser(); return orchestrator.stopTask(scope, taskNo(taskId)); },
+    limitAction: (scope, action) => { needUser(); return orchestrator.limitAction(scope, limitActionArg(action)); },
     // 작업 공간(ws.*): 보기·[작업 공간 열기]. 닫기는 지울 것을 Mac 에서 확인해야 해서 폰에서 하지 않아요.
     wsInfo: (roomId) => { needUser(); return publicWorkspace(orchestrator.workspaceInfo(roomNo(roomId))); },
     wsReviewDecision: (roomId, messageId) => { needUser(); return orchestrator.reviewWorkspaceDecision(roomNo(roomId), idNo(messageId, 'messageNo')); },
@@ -3231,8 +3253,11 @@ handle('ai:side', async (rawRoom, text) => {
 handle('ai:sideStop', (rawRoom) => orchestrator.stopSide(roomNo(rawRoom)));
 handle('ai:steer', (rawRoom, text) => orchestrator.steer(roomNo(rawRoom), cleanText(text, 100000, 'sendBody')));
 // 세션 정보 칸: 백그라운드 작업 멈추기(작업 번호는 실행부가 알려 준 모양만), 폴더의 git 정보(폴더는 메인이 그 채널의 참고 폴더·추가 폴더로만 정함)
+const limitActionArg = (raw) => { if (!['cancel', 'now', 'accept', 'drop'].includes(raw)) throw localError(t('main.app.taskNumberIsntValid')); return raw; };
 const taskNo = (raw) => { const s = String(raw ?? ''); if (!/^[\w.-]{1,120}$/.test(s)) throw localError(t('main.app.taskNumberIsntValid')); return s; };
 handle('ai:stopTask', (rawRoom, rawTask) => orchestrator.stopTask(roomNo(rawRoom), taskNo(rawTask)));
+// 한도 기다림 카드의 단추(지금 취소·지금 다시 시도·그 시각에 이어서 하기·그만두기, limitWait.mjs)
+handle('ai:limitAction', (rawRoom, rawAction) => orchestrator.limitAction(roomNo(rawRoom), limitActionArg(rawAction)));
 // 지금 앞에서 도는 명령·보조 AI 를 뒤로 보내기(Claude Code 의 Ctrl+B). 새로 실행하는 것이 없어 그 범위의 도는 실행에만 보냅니다.
 handle('ai:background', (rawRoom) => orchestrator.backgroundNow(roomNo(rawRoom)));
 // Codex 백그라운드 터미널 보기·모두 멈추기(Codex 의 /ps·/stop, 실험 API). 그 채널의 Codex 세션 것만.
@@ -5105,6 +5130,7 @@ handle('solo:side', async (rawKey, text) => {
 handle('solo:sideStop', (rawKey) => { needUser(); return orchestrator.stopSide(soloNo(rawKey)); });
 handle('solo:steer', (key, text) => { needUser(); return orchestrator.solo.steer(soloNo(key), cleanText(text, 100000, 'sendBody')); });
 handle('solo:stopTask', (key, rawTask) => { needUser(); return orchestrator.stopTask(soloNo(key), taskNo(rawTask)); });
+handle('solo:limitAction', (key, rawAction) => { needUser(); return orchestrator.limitAction(soloNo(key), limitActionArg(rawAction)); });
 handle('solo:background', (key) => { needUser(); return orchestrator.backgroundNow(soloNo(key)); });
 handle('solo:terminals', (key) => { needUser(); return orchestrator.terminals(soloNo(key)); });
 handle('solo:goal', (key, rawAction) => { needUser(); return orchestrator.goal(soloNo(key), goalAction(rawAction)); });
@@ -5349,7 +5375,8 @@ const prefsNow = () => {
   // 예전 실험실 키(labBookmarks·labPopout·labRewrite)는 정식 기능이 되어 더 읽지 않습니다(저장소에 남아 있어도 무시).
   // 대화 간격 줄이기는 취향 설정(compactChat)으로 남기고, 따로 정하지 않았으면 옛 값(labCompact)을 이어받습니다.
   const { labBookmarks, labCompact, labPopout, labRewrite, ...kept } = saved;
-  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultWorkspaceAi: isChatPlatform(personal.defaultWorkspaceAi) ? personal.defaultWorkspaceAi : '', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
+  // aiAutoResume: 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · aiTaskSummaries: 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬)
+  return { reviewBeforeShare: false, notifications: true, dnd: false, dockBadge: true, dockBounce: true, linkPreview: true, aiAutoResume: true, aiTaskSummaries: true, investigateWithMySettings: false, remoteAi: true, remoteApprovals: true, askAi: true, askAiNoticed: '', aiAutoAnswer: false, flowAutoJoin: true, ...kept, compactChat: compactChatOf(saved), notifyHours: notifyHoursOf(saved.notifyHours), notifyKeywords: keywordList(saved.notifyKeywords), defaultAi: localAgentAllowed(preferredAi) ? preferredAi : 'none', defaultWorkspaceAi: isChatPlatform(personal.defaultWorkspaceAi) ? personal.defaultWorkspaceAi : '', defaultFolder: typeof personal.defaultFolder === 'string' ? personal.defaultFolder : '', favoritePeople: favoritePeopleOf(personal.favoritePeople), chatGroups: cleanChatGroups(personal.chatGroups), theme: cleanTheme(personal.theme), language: cleanLanguage(personal.language), gameReferee: cleanSetting('gameReferee', personal.gameReferee && typeof personal.gameReferee === 'object' ? personal.gameReferee : {}).value, bot: personal.bot && typeof personal.bot === 'object' ? cleanSetting('bot', personal.bot).value : null, onboarding: personal.onboarding && typeof personal.onboarding === 'object' ? cleanSetting('onboarding', personal.onboarding).value : null, chatGroupSel: typeof personal.chatGroupSel === 'string' ? personal.chatGroupSel : '전체', dmGroupSel: typeof personal.dmGroupSel === 'string' ? personal.dmGroupSel : '전체', homeSvcKind: typeof personal.homeSvcKind === 'string' ? personal.homeSvcKind : 'all', limits: normalizeLimits(saved.limits), limitDefaults: DEFAULT_LIMITS, usageWarnAt: usageWarnAt(saved.usageWarnAt), ...vibrancyState() }; // hangul-ok: stable ids of the personal chat groups
 };
 handle('prefs:get', () => prefsNow());
 // 메인이 정한 실제 언어(auto 는 여기서 풀어 줌). 화면은 첫 그리기 전에 이걸 받고, 바뀌면 locale:changed 로 받아요.
@@ -5460,7 +5487,10 @@ handle('prefs:set', async (patch) => {
   // 작업 공간 기본 플랫폼이 바뀌면: 작업 공간 플랫폼을 따로 정하지 않은 방의 에이전트가 바뀌어요(R2). 화면의 방 상태·흐름 준비 상태를 다시 알리고 서버의 agent 칸을 맞춰요.
   if ('defaultWorkspaceAi' in personal && next.defaultWorkspaceAi !== wsDefaultBefore) void orchestrator.defaultAgentChanged().catch(() => {});
   send('prefs:changed', next);
+  if ('aiAutoResume' in clean) orchestrator.limitWait?.settingsChanged();
+  if ('aiTaskSummaries' in clean) setLiveSummaries(next.aiTaskSummaries !== false);
   if ('remoteAi' in clean || 'remoteApprovals' in clean) remoteAi.settingsChanged();
+  else if ('aiAutoResume' in clean) remoteAi.settingsChanged(); // 폰의 규칙 보기(읽기 전용)에도 알림
   if (clean.askAi === false) abortAsks(); // AI에게 묻기를 끄면 돌고 있던 묻기(화면·폰)를 멈춰요
   // 거절은 실패와 다르게 알립니다(code: folder_declined). 나머지는 이미 저장했고, 화면은 prefs:changed 로 새 설정을 받습니다.
   if (folderDeclined) throw Object.assign(localError(t('main.app.folderCheckDeclinedSo')), { code: 'folder_declined' });
@@ -6115,6 +6145,7 @@ function buildMenu() {
 
 conn.configure({ serverUrl: store.get('serverUrl') });
 app.whenReady().then(async () => {
+  try { setLiveSummaries(prefsNow().aiTaskSummaries !== false); } catch {} // 보조 에이전트 진행 요약(설정 › 규칙, 기본 켬)
   app.setAboutPanelOptions({ applicationName: BRAND_NAME });
   updateDockIcon();
   nativeTheme.on('updated', updateDockIcon);
@@ -6148,6 +6179,9 @@ function startMain() {
   if (!win || win.isDestroyed()) createWindow(); else showPrimaryWindow();
   // 접속 표시: 잠자기·잠금·한동안 입력 없음이면 자리 비움으로 알려요(presenceWatch.mjs). 개발 실행은 ROOM_TEST_IDLE_SEC 로 입력 없음 기준을 줄일 수 있어요.
   presence = watchPresence({ powerMonitor, setAway: (away) => { conn.setAway(away); send('presence:away', { away }); }, idleSec: Number(devEnv('ROOM_TEST_IDLE_SEC')) || IDLE_AWAY_SEC });
+  // 한도 기다림: 잠든 시각을 기억해 30분 넘게 잠든 사이 풀렸으면 확인을 받고, 깨면 다시 계획해요(limitWait.mjs).
+  powerMonitor.on('suspend', () => orchestrator.limitWait?.suspend());
+  powerMonitor.on('resume', () => orchestrator.limitWait?.resume());
   powerMonitor.on('resume', () => { conn.restart(); scheduleReminders(); planScheduled(); planRoutines(); }); // 잠자기에서 깨면 옛 소켓을 믿지 않고 새로 연결하고, 지난 다시 알림을 바로 알림(예약 메시지는 다시 연결되면 보냄)
   setTimeout(checkUpdate, 2500);
   // 모델 목록은 앱을 연 뒤 뒤에서 한 번 새로 읽어 둡니다(화면을 막지 않음. Claude Code·Codex 가 업데이트됐으면 새 모델이 보이게).

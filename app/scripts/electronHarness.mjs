@@ -119,6 +119,8 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'rm -rf dist && npm run build', description: '빌드 다시 하기' }, signal: o.signal }),
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'git commit -am "export csv"' }, signal: o.signal }),
   ]));
+  // 에이전트 진행 표시 촬영(설계 agent-visibility): 작업판·한도 기다림·이어 가기(shotParts.mjs visRun)
+  if (p.includes('[작업판') || p.includes('[한도]') || p.startsWith('사용 한도가 풀렸습니다')) return (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).visRun(o, p);
   if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));
   if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
   // AI에게 묻기(askRun.mjs): 지침에 '발췌'가 있는 도구 없는 한 번 실행이면 정해진 답과 근거 표시([번호])를 돌려줘요. ROOM_FAKE_ASK=hang 은 멈출 때까지 기다리고, fail 은 실패해요.

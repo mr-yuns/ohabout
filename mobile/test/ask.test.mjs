@@ -100,7 +100,7 @@ test('Ask.jsx: 폰은 질문·워크스페이스·앞선 쌍만 보내고(방·�
 test('원격 ask 이벤트와 요청은 폰 다리가 정해진 모양으로만 보내요', () => {
   const bridge = src('bridge/remote.js');
   assert.match(bridge, /start: \(\{ question, spaceId = null, turns = \[\], context = null \}\) => this\.request\('ask\.start', \{ question, spaceId, turns, \.\.\.\(context \? \{ context \} : \{\}\) \}\)/);
-  assert.match(bridge, /'ws', 'solo', 'ask'\]\)/);
+  assert.match(bridge, /'ws', 'solo', 'ask', 'extra'\]\)/); // extra: 작업판·한도 기다림(설계 agent-visibility)
 });
 
 test('촬영용 가짜 원격 통로: room.remote 는 디버그 묶음 전용 한 줄(BROWSER_SHOT)에서만 열리고, 가짜 Mac 은 촬영 스크립트에만 있어 배포 묶음에는 없음', () => {

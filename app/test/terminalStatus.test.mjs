@@ -67,6 +67,6 @@ test('화면 연결: App 이 상태를 들고 레일 배지에 더하며, 작업
   const desk = src('src/components/SessionDesk.jsx');
   assert.match(desk, /: tab\.kind === 'terminal' \? terminalTabStatus\(termStatus\[tab\.id\]\) :/);
   const home = src('src/components/Home.jsx');
-  assert.match(home, /pickStatus\(sessionStatus\(\{ wait, busy: !!row\.busy, failed, unread: !!row\.unreadReply \}\), terminalTabStatus\(term\)\)/);
+  assert.match(home, /pickStatus\(sessionStatus\(\{ wait, busy: !!row\.busy, failed, unread: !!row\.unreadReply, limit: row\.limitWait \|\| null, bg: row\.bgTasks \|\| 0, working: busy \}\), terminalTabStatus\(term\)\)/);
   assert.match(home, /resumeTerminalStatus\(desk\.tabs, desk\.termStatus \|\| \{\}\)/);
 });

@@ -14,7 +14,7 @@ import { codexGuardPaths } from './workGuard.mjs';
 import { sayProgress, sayText } from './progressInfo.mjs';
 import { track } from '../procs.mjs';
 import { codexRunOptions, codexPreset } from '../aiOptions.mjs';
-import { stoppedBy } from '../aiError.mjs';
+import { codexLimitKind, stoppedBy } from '../aiError.mjs';
 import { codexSlashItems } from '../aiCommands.mjs';
 import { codexStatus } from './statusLine.mjs';
 import { codexRuleChoice, codexRuleDecision } from './permissionRules.mjs';
@@ -47,6 +47,26 @@ export function setCodexTimeouts(patch) {
   Object.assign(CODEX_TIMEOUTS, patch);
 }
 const STDERR_KEEP = 4096; // 실패했을 때 까닭을 보이려고 남기는 stderr 의 끝(바이트)
+
+/**
+ * 받아 둔 계정 한도(RateLimitSnapshot)에서 다 쓴 창(usedPercent ≥ 100)이 풀리는 시각(ms). 없으면 null(시각을 짐작하지 않음).
+ * resetsAt 은 초 단위 epoch(codex-rs v2 account.rs RateLimitWindow.resets_at).
+ */
+export function codexResetAt(rl, now = Date.now()) {
+  const wins = [rl?.primary, rl?.secondary].filter((w) => w && typeof w.usedPercent === 'number' && w.usedPercent >= 100 && Number(w.resetsAt) > 0);
+  const at = wins.map((w) => Math.round(Number(w.resetsAt) * 1000)).filter((ms) => ms > now).sort((a, b) => b - a)[0];
+  return at || null;
+}
+
+/** 다시 해 볼 수 있는지 모델을 부르지 않고 확인(account/rateLimits/read 의 ordinaryUsageAllowed): true·false, 읽지 못하면 null. */
+export async function codexUsageAllowed() {
+  const s = [hosts.shared, ...hosts.personal.values()].map((e) => e.server).find((x) => x?.proc);
+  if (!s) return null;
+  try {
+    const r = await s.request('account/rateLimits/read', {}, { timeout: CODEX_TIMEOUTS.infoMs, touch: false });
+    return typeof r?.ordinaryUsageAllowed === 'boolean' ? r.ordinaryUsageAllowed : null;
+  } catch { return null; }
+}
 
 class CodexError extends Error {
   constructor(message, code, detail = '') {
@@ -170,6 +190,8 @@ class CodexServer {
         .catch(e => { try { reply({ error: { code: -32000, message: String(e?.message || e) } }); } catch {} });
       return;
     }
+    // 계정 한도가 바뀜(account/rateLimits/updated, codex-rs v2 account.rs RateLimitSnapshot): 차례가 한도로 실패할 때 풀리는 시각의 근거로 받아 둡니다.
+    if (msg.method === 'account/rateLimits/updated' && msg.params?.rateLimits && typeof msg.params.rateLimits === 'object') this.rateLimits = { ...msg.params.rateLimits, at: Date.now() };
     if (msg.method) {
       for (const l of [...this.listeners]) {
         try { l(msg.method, msg.params || {}); } catch (e) { appLog.warn('codex', `알림(${msg.method})을 처리하지 못했어요`, e); } // hangul-ok: log line, not shown
@@ -374,6 +396,7 @@ export async function codexInfo() {
     data.planMode = s.experimental ? await s.request('collaborationMode/list', {}, info()).then((r) => (r?.data || []).some((m) => m?.mode === 'plan')).catch(() => false) : false;
     const r = await s.request('account/rateLimits/read', {}, info()).catch(() => null);
     const rl = r?.rateLimits;
+    if (rl && typeof rl === 'object') s.rateLimits = { ...rl, at: Date.now(), ...(typeof r.ordinaryUsageAllowed === 'boolean' ? { ordinaryUsageAllowed: r.ordinaryUsageAllowed } : {}) };
     data.plan = rl?.planType || null;
     for (const w of [rl?.primary, rl?.secondary]) {
       if (!w || typeof w.usedPercent !== 'number') continue;
@@ -1683,6 +1706,10 @@ async function runCodexOnce({ mode = 'chat', channelChat = false, cwd, prompt, s
           const why = maskSecrets(String(params.turn?.error?.message || finalError)).slice(0, 2000);
           const error = new CodexError(tr('agents.codex.unfinished', { status: status || tr('agents.codex.unknown') }), 'codex_turn', [why, s.stderrTail()].filter(Boolean).join('\n'));
           error.providerMessage = why;
+          // 실패 이유 코드(TurnError.codexErrorInfo: usageLimitExceeded·rateLimitExceeded·…SpendLimitExceeded 등): 글이 아니라 이것으로 한도를 알아봐요(aiError.mjs).
+          const info = params.turn?.error?.codexErrorInfo ?? params.turn?.error?.codex_error_info;
+          if (info !== undefined && info !== null) error.codexErrorInfo = typeof info === 'string' ? info.slice(0, 80) : info && typeof info === 'object' ? { [String(Object.keys(info)[0] || '').slice(0, 80)]: true } : undefined;
+          if (codexLimitKind(error.codexErrorInfo)) error.limit = { resetAt: codexResetAt(s.rateLimits), kind: codexLimitKind(error.codexErrorInfo) };
           reject(error);
         }
       }

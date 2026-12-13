@@ -217,7 +217,7 @@ test('홈 폴더 세션: ohabout 은 AI 의 파일 접근 막기나 승인 방�
   try {
     // Claude: 홈 폴더를 작업 폴더로 둔 내 대화에도 거절 규칙을 더하지 않음, 홈 판정 함수도 없음
     const o = claudeMod.claudeOptions({ mode: 'chat', cwd: home, system: '', aiOptions: {}, userMode: '' });
-    assert.equal(o.settings, undefined);
+    assert.deepEqual(o.settings, { autoContinueAtUsageLimit: false }, '한도 뒤 이어 가기 끄기만(앱이 이어 감), 거절 규칙·승인 방식은 더하지 않음');
     assert.deepEqual(o.settingSources, ['user', 'project', 'local']);
     for (const name of ['homeToolVerdict', 'homeDenyRules', 'HOME_REASON']) assert.equal(claudeMod[name], undefined, name);
     // Codex: 고른 승인 방식 그대로(내 설정 따르기·자동·전체 접근), 앱이 막는 폴더를 넣지 않음

@@ -986,6 +986,15 @@ function AiRules({ prefs, onPrefs }) {
           <SetTitle title={t('settings.rules.askAi')} desc={t('settings.rules.askAiDesc')} />
           <Toggle checked={prefs.askAi !== false} onChange={(v) => onPrefs({ askAi: v })} label={t('settings.rules.askAi')} />
         </div>
+        {/* 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
+        <div className="set-row">
+          <SetTitle title={t('settings.rules.autoResume')} desc={t('settings.rules.autoResumeDesc')} />
+          <Toggle checked={prefs.aiAutoResume !== false} onChange={(v) => onPrefs({ aiAutoResume: v })} label={t('settings.rules.autoResume')} />
+        </div>
+        <div className="set-row">
+          <SetTitle title={t('settings.rules.taskSummaries')} desc={t('settings.rules.taskSummariesDesc')} />
+          <Toggle checked={prefs.aiTaskSummaries !== false} onChange={(v) => onPrefs({ aiTaskSummaries: v })} label={t('settings.rules.taskSummaries')} />
+        </div>
         {/* 게임 심판 허용은 설정 › 봇 › 다른 사람이 내 봇 부르기로 옮겼어요. */}
       </div>
       <h3>{t('settings.rules.phone')}</h3>
