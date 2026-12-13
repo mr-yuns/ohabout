@@ -228,10 +228,14 @@ test('작성 도구는 질문의 상대를 고르고, 3b 부터 [작업 맡기�
   assert.doesNotMatch(render({ threadMode: true }), /사람에게 질문<\/span><\/button>/);
 });
 
-test('channel, direct message and thread composers reserve native placeholder space beside the caret', () => {
+test('channel, direct message, thread and agent composers start the hint at the caret, like the service bot composer', () => {
   const css = readFileSync(new URL('../src/chatFidelity.css', import.meta.url), 'utf8');
-  const hint = css.match(/:is\(\.dock, \.thread-dock\) \.composer-input::placeholder\s*\{([^}]+)\}/);
-  assert.ok(hint, 'Use the placeholder pseudo-element to keep typed and composed text at the native caret');
-  const offset = hint[1].match(/text-indent:\s*([.\d]+)em/);
-  assert.ok(offset && Number(offset[1]) > 0);
+  const bots = readFileSync(new URL('../src/components/serviceBots.css', import.meta.url), 'utf8');
+  // The hint is not indented: the blinking caret sits right before its first letter.
+  assert.doesNotMatch(css, /composer-input::placeholder\s*\{[^}]*text-indent/);
+  // Text starts 16px from the box edge in every chat composer, the same spot as the service bot input (.svc-in).
+  const box = css.match(/:is\(\.dock, \.thread-dock, \.ai-composer-wrap\) \.composer \{([^}]+)\}/);
+  assert.ok(box, 'channel, thread and agent composers share one rule');
+  assert.match(box[1], /padding:\s*12px 12px 8px 16px/);
+  assert.match(bots, /\.svc-in \{[^}]*padding:\s*12px 16px 4px/);
 });
