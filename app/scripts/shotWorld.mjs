@@ -182,6 +182,35 @@ export const SVC_BOTS = [
   { name: '의존성 업데이트', handle: 'deps', runs: [], paused: true },
   { name: '배포 알림 봇', handle: 'deploy-note', runs: [['done', 'schedule', 180]] },
 ];
+// 봇 대화(촬영): 릴리스 봇에 플랫폼(Claude)을 정하고, 주인 열쇠로 잠근 대화 요약 두 개(마크다운 답 · 설정 카드 둘)를 넣어요.
+// hangul-ok-start: 촬영 견본 글(사람·봇이 쓴 글)
+export const SVC_CHAT = {
+  handle: 'release',
+  settings: { platform: 'claude', permission: 'ask', model: '', effort: '' },
+  runs: [
+    { ago: 40, ask: '지난주 릴리스에서 바뀐 것을 정리해 줘', text: '지난주 릴리스(`1.0.40` → `1.0.41`)에서 바뀐 것이에요.\n\n- **결제**: 카드 결제 재시도 간격을 3초로 늘렸어요.\n- **알림**: 푸시 알림 묶음 보내기를 켰어요.\n- **버그 수정**: 장바구니 합계가 0원으로 보이던 문제\n\n```sh\ngit log v1.0.40..v1.0.41 --oneline\n```' },
+    { ago: 12, ask: '매일 아침 9시에 CI 실패를 요약해서 #배포 채널에 올려 줘', text: '평일 오전 9시에 어제 CI 실패를 모아 요약하고 #배포 채널에 올릴게요. 아래 카드에서 [켜기]를 누르면 바로 시작해요. 결과를 올리려면 저를 #배포 채널에 두어야 해서 그 카드도 함께 드려요.',
+      setups: (room) => [
+        { type: 'schedule', title: '평일 아침 CI 실패 요약', schedule: { every: 'weekdays', time: '09:00', tz: 'Asia/Seoul' }, room, instructions: '어제 CI 실패를 저장소별로 묶어 원인 한 줄과 함께 요약해 줘' },
+        { type: 'place', room },
+        { type: 'settings', effort: 'high' },
+      ] },
+  ],
+};
+// hangul-ok-end
+export function fixSvcChat(db, keys, { seal, roomId = null } = {}) {
+  if (!keys || typeof seal !== 'function') return;
+  const bot = db.prepare('SELECT id, owner_id, rev FROM svc_bots WHERE handle = ? AND owner_id = ?').get(SVC_CHAT.handle, keys.userId);
+  if (!bot) return;
+  const rev = (bot.rev || 0) + 1;
+  db.prepare('UPDATE svc_bots SET sealed = ?, rev = ? WHERE id = ?').run(seal(SVC_CHAT.settings, keys, { key: `svcbot:${bot.id}`, rev }), rev, bot.id);
+  for (const r of SVC_CHAT.runs) {
+    const t = NOW - r.ago * 60e3;
+    const id = Number(db.prepare("INSERT INTO svc_bot_runs (bot_id, owner_id, kind, state, asker_id, platform, created_at, started_at, ended_at) VALUES (?, ?, 'chat', 'done', ?, 'claude', ?, ?, ?)").run(bot.id, bot.owner_id, bot.owner_id, t, t, t + 60e3).lastInsertRowid);
+    const summary = { ask: r.ask, text: r.text, ...(r.setups ? { setups: r.setups(roomId) } : {}) };
+    db.prepare('UPDATE svc_bot_runs SET sealed_summary = ? WHERE id = ?').run(seal(summary, keys, { key: `svcrun:${id}`, rev: 1 }), id);
+  }
+}
 // 봇 실행 기록(시각은 NOW 에서 거꾸로, 분 단위)
 export function fixSvcRuns(db, specs = SVC_BOTS) {
   const bots = db.prepare('SELECT id, owner_id, handle FROM svc_bots').all();
@@ -475,8 +504,9 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
   for (const [k, sock] of Object.entries(socks)) if (sock && !ONLINE.includes(k) && k !== 'me') { sock.close(); delete socks[k]; }
   for (const key of Object.keys(BOTS)) if (BOTS[key].me && ids.rooms[key]) socks.me?.send({ type: 'ai_status', roomId: ids.rooms[key], status: 'offline' });
   clock.live();
+  const meKeys = P.me?.c.vault.me ? { ...P.me.c.vault.me } : null; // 봇 대화 견본(fixSvcChat)을 잠글 주인 열쇠: 잠그기 전에 베껴 둠
   for (const p of Object.values(P)) p.c.vault.lock?.();
-  return { password, me: { email: PEOPLE.me.mail, name: PEOPLE.me.name }, ids, gaps, live: () => clock.live(), close: () => Object.values(socks).forEach((sock) => sock?.close()) };
+  return { password, me: { email: PEOPLE.me.mail, name: PEOPLE.me.name }, meKeys, ids, gaps, live: () => clock.live(), close: () => Object.values(socks).forEach((sock) => sock?.close()) };
 }
 
 

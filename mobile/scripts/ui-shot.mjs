@@ -36,7 +36,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { createRoomServer } from '../../server/src/server.js';
-import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
+import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcChat, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
+import { sealAtRest } from '../../app/core/sealed.mjs';
 import { seedSettingsExtras } from '../../app/scripts/shotExtras.mjs';
 import { auditExpr, labeler, localize } from '../../app/scripts/shotLang.mjs';
 import { createI18n } from '../../app/core/i18n/index.mjs';
@@ -499,6 +500,7 @@ const steps = async (list) => {
     world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true, fixture });
     if (opt.world !== 'empty' && !site) console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: room.db })));
     fixSvcRuns(room.db, fixture?.SVC_BOTS);
+    if (!fixture) fixSvcChat(room.db, world.meKeys, { seal: sealAtRest, roomId: room.db.prepare("SELECT id FROM rooms WHERE title LIKE '%배포%' AND dm_key IS NULL ORDER BY id LIMIT 1").get()?.id ?? null }); // hangul-ok: 봇 대화 견본(Mac 과 같음)
     // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
     room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
     // 안전 실행 상태 표(설정 › 봇): Mac 이 계정 설정 botIsolation 에 올린 값(플랫폼 아이콘·긴 이름 줄 확인용)
