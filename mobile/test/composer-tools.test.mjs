@@ -8,20 +8,22 @@ import { ko } from './support/dict.mjs';
 
 const source = (p) => readFileSync(new URL(`../src/ui/${p}`, import.meta.url), 'utf8');
 
-// 최종 검토 G10: 입력칸 말은 Mac 과 같은 "메시지 입력"(예전 "메시지 입력하기")
-test('모든 대화 입력칸(채널·1:1·스레드·질문에 답하기)의 안내 글은 "메시지 입력" 하나입니다', async () => {
+// 최종 검토 G10: 입력칸 말은 Mac 과 같은 "메시지 입력"(예전 "메시지 입력하기"), 스레드는 Mac 스레드 입력칸과 같은 "답글 입력"
+test('대화 입력칸(채널·1:1·질문에 답하기)의 안내 글은 "메시지 입력", 스레드는 Mac 처럼 "답글 입력"', async () => {
   const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { COMPOSER_PLACEHOLDER } = await server.ssrLoadModule('/src/ui/Composer.jsx');
     assert.equal(COMPOSER_PLACEHOLDER, undefined, '안내 글은 사전의 키 하나(composer.ph.message)');
     assert.equal(ko('composer.ph.message'), '메시지 입력');
-    assert.match(source('Composer.jsx'), /placeholder=\{t\('composer\.ph\.message'\)\}/);
+    assert.equal(ko('composer.ph.reply'), '답글 입력');
+    assert.match(source('Composer.jsx'), /placeholder=\{thread \? t\('composer\.ph\.reply'\) : t\('composer\.ph\.message'\)\}/);
   } finally {
     await server.close();
   }
   const room = source('RoomScreen.jsx');
   assert.doesNotMatch(room, /placeholder=/, '방 화면이 방 이름으로 안내 글을 만들지 않음');
   assert.doesNotMatch(room, /에 메시지 쓰기|님에게 메시지|답글 쓰기|질문에 직접 답하기'/);
+  assert.match(room, /threadId \? t\('composer\.ph\.reply'\) : t\('composer\.ph\.message'\)/, '불러오는 동안의 자리 입력칸도 같은 말');
 });
 
 test('입력칸 도구: 복사한 이미지 붙여넣기 항목은 없고, 투표·게임·질문은 방 입력칸에서만·사람 부르기는 채널에서만', async () => {

@@ -375,7 +375,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         })()}
         <textarea
           ref={setInput} className={`composer-input${draftMentionRanges(text, mentionRe).length ? ' has-marks' : ''}`} rows={1}
-          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} value={text} placeholder={t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : t('composer.ph.message')} enterKeyHint="enter"
+          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} value={text} placeholder={thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
           onPaste={onPaste}
           onFocus={() => setPasteTarget(true)}
           onBlur={() => setPasteTarget(false)}
