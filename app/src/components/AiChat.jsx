@@ -899,7 +899,7 @@ function SidePanel({ api, ai, first = '', onClose, onToast }) {
 
 // 추론 강도: 단계 눈금이 있는 막대. 기본값이면 흐리게 보이고 손잡이는 모델 기본 단계에 둡니다.
 // 그 단계를 모르면(Claude) 손잡이를 그리지 않습니다. 맨 앞에 놓이면 "낮음"을 고른 것처럼 보이기 때문입니다.
-function EffortBar({ steps, value, modelDefault, onChange }) {
+export function EffortBar({ steps, value, modelDefault, onChange }) {
   const { t } = useT();
   const isDefault = !value;
   const idx = effortIndex(steps, value, modelDefault);
@@ -923,7 +923,7 @@ function EffortBar({ steps, value, modelDefault, onChange }) {
 }
 
 // Codex 는 모델마다 기본 추론 강도를 알려 줍니다(Claude 는 알려 주지 않음).
-function modelDefaultEffort(models, id) {
+export function modelDefaultEffort(models, id) {
   const m = id ? models.find((x) => x.id === id) : models.find((x) => x.isDefault);
   return m?.defaultEffort || '';
 }

@@ -11,9 +11,9 @@ import { koT } from '../core/i18n/index.mjs';
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('안내 종류: security 는 경고 톤에 [기억 탭 열기], info 는 [봇 홈 열기]', () => {
+test('안내 종류: security 는 경고 톤에 [설정 › 기억 열기], info 는 [봇 홈 열기]', () => {
   assert.deepEqual(svcNoticeToast({ botId: 3, kind: 'security', text: '기억이 바뀌었어요.' }), {
-    text: '기억이 바뀌었어요.', tone: 'warning', action: { svc: { botId: 3, tab: 'memory' }, label: '기억 탭 열기' },
+    text: '기억이 바뀌었어요.', tone: 'warning', action: { svc: { botId: 3, tab: 'memory' }, label: '설정 › 기억 열기' },
   });
   assert.deepEqual(svcNoticeToast({ botId: 3, kind: 'info', text: '제안 1개를 남겼어요.' }), {
     text: '제안 1개를 남겼어요.', tone: 'info', action: { svc: { botId: 3, tab: 'home' }, label: '봇 홈 열기' },

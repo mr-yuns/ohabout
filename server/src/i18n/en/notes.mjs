@@ -677,7 +677,7 @@ export default {
       pcWorkReason: (p) => `${p.who || 'Started by a webhook'}: "${p.bot}" wants to work on this Mac${p.why ? ` · ${p.why}` : ''}. If allowed, it continues with permission up to auto-accepting edits.`,
       pcWorkDetail: (p) => [p.plan, '', '**What the bot has written so far**', '', p.text || '(nothing)'].join('\n'),
       restored: '"{bot}" changed {files}, so it was put back.',
-      memoryChanged: '"{bot}" memory changed after a run someone else started. Check it in the Memory tab.',
+      memoryChanged: '"{bot}" memory changed after a run someone else started. Check it in Settings › Memory.',
       suggested: (p, h) => `"${p.bot}" looked around and left ${h.plural(p.n, { one: '# suggestion', other: '# suggestions' })}. Check them on the bot home.`,
       upkeepRestored: 'Tidying up "{bot}" memory changed {files}, so it was put back.',
       moreFiles: (p, h) => h.plural(p.n, { one: '...and # more', other: '...and # more' }),

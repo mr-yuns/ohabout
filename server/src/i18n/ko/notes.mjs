@@ -689,7 +689,7 @@ export default {
       pcWorkReason: (p) => `${p.who || '웹훅으로 시작한'} ‘${p.bot}’${roomJosa(p.bot, '이/가')} 이 Mac에서 일하려고 해요${p.why ? ` · ${p.why}` : ''}. 허용하면 편집 자동 수락까지의 권한으로 이어서 해요.`,
       pcWorkDetail: (p) => [p.plan, '', '**봇이 지금까지 쓴 답**', '', p.text || '(없음)'].join('\n'),
       restored: (p) => `‘${p.bot}’ 실행이 ${p.files}${roomJosa(p.last, '을/를')} 고쳐 되돌렸어요.`,
-      memoryChanged: '‘{bot}’ 기억이 남이 부른 실행 뒤 바뀌었어요. 기억 탭에서 확인해 주세요.',
+      memoryChanged: '‘{bot}’ 기억이 남이 부른 실행 뒤 바뀌었어요. 설정 › 기억에서 확인해 주세요.',
       suggested: (p) => `‘${p.bot}’${roomJosa(p.bot, '이/가')} 둘러보고 제안 ${p.n}개를 남겼어요. 봇 홈에서 확인해 주세요.`,
       upkeepRestored: (p) => `‘${p.bot}’ 기억 정리가 ${p.files}${roomJosa(p.last, '을/를')} 고쳐 되돌렸어요.`,
       moreFiles: '…그 밖에 {n}개',
