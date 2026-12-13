@@ -21,6 +21,7 @@ import { ApprovalsScreen } from './Approvals.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
 import { ConnectionsPage as SvcConnectionsPage, SvcBotScreen, SvcBotsScreen, SvcQueueScreen } from './ServiceBots.jsx';
 import { svcEnabled } from './serviceBots.js';
+import MacGuidePage from './SetupMac.jsx';
 
 // 새로 만든 대화로 넘어갈 때는 고르던 화면(프로필·새 대화) 자리에 끼웁니다(뒤로 가면 탭으로).
 // 목록이 알려 주는 방 종류(모르면 null)
@@ -65,6 +66,8 @@ export const ROUTES = {
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,
   org: (p, c) => <OrgPage room={c.room} toast={c.toast} onBack={c.back} focus={p.focus || ''} />,
   'settings.rules': (p, c) => <RulesPage room={c.room} onBack={c.back} />,
+  // Mac 연결 안내(흐름 2.9): 설정 › 봇과 에이전트 · 에이전트 탭의 'Mac 없음' 빈 화면에서 들어와요
+  'settings.mac': (p, c) => <MacGuidePage room={c.room} user={c.user} onBack={c.back} />,
   'settings.account': (p, c) => <AccountPage room={c.room} user={c.user} onUser={c.setUser} toast={c.toast} onBack={c.back} onDelete={() => c.go('settings.account.delete')} />,
   'settings.account.delete': (p, c) => <AccountDeletionPage room={c.room} onBack={c.back} />,
   'settings.password': (p, c) => <PasswordPage room={c.room} toast={c.toast} onBack={c.back} />,

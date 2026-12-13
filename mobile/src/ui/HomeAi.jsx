@@ -130,7 +130,7 @@ const SEG_PREF = 'agentSeg';
 // segReq: 알림을 눌러 온 칸 바꾸기({ seg, n }, MobileApp tabReq)
 const noSub = () => () => {};
 const noSnap = () => null;
-export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, onApprovals = null, segReq = null }) {
+export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, onApprovals = null, segReq = null, onMacGuide = null }) {
   const { t } = useT();
   const [seg, setSegState] = useState(() => (segReq?.seg === 'svc' || room.prefs?.get(SEG_PREF) === 'svc' ? 'svc' : 'tasks'));
   const setSeg = (v) => { setSegState(v); room.prefs?.set(SEG_PREF, v); };
@@ -282,7 +282,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         <div className="task-mac"><MacChip remote={remote} macs={macs} mac={mac} off={off} /></div>
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
         {svcView ? <SvcPane room={room} rooms={rooms} toast={toast} onBots={onSvcBots} onBot={onSvcBot} /> : <>
-        <MacConnection remote={remote} macs={macs} mac={mac} off={off} />
+        <MacConnection remote={remote} macs={macs} mac={mac} off={off} onGuide={onMacGuide} />
         {!offline ? <LimitStrip data={limits} /> : null}
         {visibleApprovals.length ? (
           <section className="task-approvals" aria-label={t('mobile.aiHome.approvalsAria', { n: visibleApprovals.length })}>

@@ -124,7 +124,7 @@ export function MacPick({ remote, macs, mac }) {
  * 에이전트 탭 본문의 빈 화면: Mac이 없거나 꺼져 있으면 무엇이 없는지 한 문장으로 알리고, 할 수 있는 일이 있을 때만 단추 하나를 둡니다.
  * (대화 화면은 입력칸 위에 띠(MacBanner)로 알립니다. 탭은 본문 전체가 비므로 띠 대신 빈 화면으로 씁니다.)
  */
-function MacEmpty({ remote, macs, mac, off }) {
+function MacEmpty({ remote, macs, mac, off, onGuide }) {
   const { t } = useT();
   const [pick, setPick] = useState(false);
   const pickedOff = !off && !mac && remote.picked && macs.some((m) => m.online);
@@ -133,7 +133,9 @@ function MacEmpty({ remote, macs, mac, off }) {
     : pickedOff ? [t('mobile.aiParts.pickedOff', { name }), t('mobile.aiParts.otherOn')]
       : !macs.length ? [t('mobile.aiParts.noMacTitle'), t('mobile.aiParts.noMacSub')]
         : [t('mobile.aiParts.macClosedTitle'), t('mobile.aiParts.macClosedSub')];
-  const action = pickedOff ? <button type="button" className="btn" onClick={() => { haptic('tap'); setPick(true); }}>{t('mobile.aiParts.pickOther')}</button> : null;
+  // 다른 Mac 이 켜져 있으면 고르기, 아니면 Mac 연결 안내(설정 › Mac 연결, 흐름 2.9)로
+  const action = pickedOff ? <button type="button" className="btn" onClick={() => { haptic('tap'); setPick(true); }}>{t('mobile.aiParts.pickOther')}</button>
+    : onGuide ? <button type="button" className="btn" onClick={() => { haptic('tap'); onGuide(); }}>{t('mobile.mac.guide')}</button> : null;
   return (
     <>
       <Empty icon="Laptop" title={title} action={action}>{text}</Empty>
@@ -143,8 +145,8 @@ function MacEmpty({ remote, macs, mac, off }) {
 }
 
 /** 에이전트 탭 본문: Mac이 없거나 꺼져 있을 때만 빈 화면으로 알립니다. 켜져 있으면 연결 상태는 머리줄의 MacChip 이 맡아요. */
-export function MacConnection({ remote, macs, mac, off = false }) {
-  if (!mac || off) return <MacEmpty remote={remote} macs={macs} mac={mac} off={off} />;
+export function MacConnection({ remote, macs, mac, off = false, onGuide = null }) {
+  if (!mac || off) return <MacEmpty remote={remote} macs={macs} mac={mac} off={off} onGuide={onGuide} />;
   return null;
 }
 

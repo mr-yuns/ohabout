@@ -10,6 +10,7 @@ import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
 import { MBrand } from './brand.jsx';
 import { markAdding } from './addAccount.js';
 import { OrgHomeForm } from './OrgHome.jsx';
+import { MacRowValue } from './SetupMac.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
 import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
@@ -379,6 +380,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       </Section>
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}
       <Section title={t('settings.group.agents')}>
+        <NavRow icon="Laptop" tone="t0" title={t('mobile.mac.title')} value={<MacRowValue remote={room?.remote} />} onClick={() => onGo('settings.mac')} />
         <NavRow icon="Bot" tone="t1" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
         {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
         {/* 작업 공간 규칙은 보기만(PR-07). Mac 과 같은 이름·아이콘 */}

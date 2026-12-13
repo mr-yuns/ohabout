@@ -86,7 +86,8 @@ test('PX-008 접힌 머리줄은 진한 유리(뒤 글이 제목과 겹치지 �
 
 test('PX-013 설정 하위 화면: 첫 화면 묶음 머리글, 빈 상태 한 모양, 신고·차단 좌우 16', () => {
   const me = read('src/ui/Me.jsx');
-  assert.match(me, /<Section title=\{t\('settings\.group\.agents'\)\}>\s*<NavRow icon="Bot"/);
+  // 봇과 에이전트 묶음 맨 위는 Mac 연결(흐름 2.9: Mac 이 없어도 늘 보임), 그다음 내 봇
+  assert.match(me, /<Section title=\{t\('settings\.group\.agents'\)\}>\s*<NavRow icon="Laptop"[^\n]*onGo\('settings\.mac'\)\} \/>\s*<NavRow icon="Bot"/);
   assert.match(me, /<Section title=\{t\('settings\.group\.admin'\)\}>\s*<NavRow icon="Building"/);
   assert.doesNotMatch(me, /<Empty /);
   const rb = read('src/ui/ReportsBlocks.jsx');
