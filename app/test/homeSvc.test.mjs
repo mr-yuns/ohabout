@@ -106,7 +106,7 @@ test('[시키기]·[넘기기]: 봇 홈 탭과 홈 카드가 같은 함수(actSu
   const ipc = read('../electron/serviceBots/ipc.mjs');
   assert.match(ipc, /chatAskBody\(me\(\), id, \{ text, roomId: room, origin \}, newRemoteId\(\)\)/);
   const phone = read('../../mobile/src/bridge/session.js');
-  assert.match(phone, /chatAskBody\(me, id, \{ text: ask\?\.text, origin: ask\?\.origin \}\)/);
+  assert.match(phone, /chatAskBody\(me, id, \{ text: ask\?\.text, origin: ask\?\.origin, roomId \}\)/);
   assert.match(read('../../mobile/src/ui/serviceBots.js'), /if \(action === 'asked'\) await this\.room\.svcAsk\(botId, suggestionAsk\(s\)\);/);
   // App: 기능을 켠 계정만 카드를 넘기고, 워크스페이스 거르기는 지금 워크스페이스의 방으로
   const app = read('../src/App.jsx');

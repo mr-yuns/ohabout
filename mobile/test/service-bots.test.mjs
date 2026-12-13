@@ -259,10 +259,12 @@ test('두기 시트·방 정보: 지금 둔 곳은 체크된 채 흐리게, 바�
   });
 });
 
-test('폰에서 하지 않는 일: 만들기·대화·트리거 고치기·지시문·[지금 실행]이 화면에 없고 "Mac에서 해요"로 알림(결정 7)', () => {
+test('폰에서 하지 않는 일: 만들기·트리거 폼 고치기·기억·[지금 실행]은 화면에 없고 "Mac에서 해요"로 알림(결정 7, 2026-12-13 부터 봇 대화·에이전트·권한 방식은 폰도)', () => {
   const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
+  const chat = readFileSync(new URL('../src/ui/BotChat.jsx', import.meta.url), 'utf8');
   for (const gone of ['/ask', 'runNow', 'saveTriggerText', 'writeMemory', "'POST', '/api/svc-bots'"]) assert.ok(!src.includes(gone), gone);
-  assert.ok(src.includes("t('mobile.svc.macOnlyMake')") && ko('mobile.svc.macOnlyMake') === '만들기·트리거 고치기·연결·기억·권한 방식은 Mac에서 해요.');
+  for (const gone of ['runNow(', '/run`', 'writeMemory', "'POST', '/api/svc-bots'", "'POST', `/api/svc-bots`"]) assert.ok(!chat.includes(gone), gone);
+  assert.ok(src.includes("t('mobile.svc.macOnlyMake')") && ko('mobile.svc.macOnlyMake') === '봇 만들기·트리거 고치기·연결·기억은 Mac에서 해요. 에이전트·권한 방식은 여기서도 바꿀 수 있어요.');
   // 봇 이름 뒤 겹친 조사를 쓰지 않아요(josa)
   for (const f of ['../src/ui/ServiceBots.jsx', '../src/ui/serviceBots.js']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /이\(가\)|을\(를\)|은\(는\)|\(으\)로/, f);
 });

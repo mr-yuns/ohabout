@@ -1,8 +1,12 @@
 // 폰의 서비스 봇 화면(서비스 봇 설계안 7.8, 목업 30~36·94).
 //   · 에이전트 탭 머리의 나눔 칩 [작업 · 서비스 봇] → 서비스 봇 칸: 모든 봇의 "내 확인 필요" 한 목록(질문 한 줄 + 단추) → 진행 중 → 곧 실행 → [내 봇 N개 ›]
-//   · 봇 목록 → 봇 자세히(한 장): 확인 필요 · 진행 중·기다리는 중 · 트리거([켜기]/[멈춤]) · 둘러보기·기억 정리(보기만 + 기억 정리 [되돌리기], PR 13) · 최근 실행(눌러 읽기만) · 둔 곳([빼기]·[두기]) · [멈춤]
+//   · 봇 목록 → 봇 자세히: 위 나눔 [홈 · 대화 · 설정](2026-12-13, Mac 의 탭 셋과 같음)
+//       홈: 확인 필요 · 진행 중·기다리는 중 · 최근 실행(눌러 읽기만)
+//       대화: 봇에게 시키기·설정 카드·칩(BotChat.jsx)
+//       설정: 에이전트(플랫폼·모델·추론 강도·권한 방식) · 트리거([켜기]/[멈춤]) · 둘러보기·기억 정리(보기만 + 기억 정리 [되돌리기], PR 13) · 연결 · 둔 곳([빼기]·[두기]) · [멈춤]
 //   · 채널 글: 봇 이름 + "서비스 봇" + 주인, 진행 카드(승인 단추는 주인에게만), 방 정보의 서비스 봇 줄
-// 폰에서 하지 않음(결정 7): 만들기, 대화로 설정, 트리거 고치기·지시문, 연결, 기억, 권한 방식, [지금 실행]. 그런 일은 "Mac에서 해요" 한 줄로 알려요.
+// 폰에서 하지 않음(결정 7): 만들기, 트리거 폼 고치기, 연결 설치·로그인, 기억, [지금 실행]. 그런 일은 "Mac에서 해요" 한 줄로 알려요.
+// 2026-12-13 부터 폰도 봇 대화·설정 카드 적용·에이전트와 권한 방식 바꾸기를 해요(설정은 이 폰 열쇠로 다시 잠가 저장, bridge/session.js svcSaveSettings).
 // 두기·빼기는 서버 배치 줄 하나만 넣고 지워요(봇은 계정이 아니라 열쇠 건네기가 없음, 설계안 2.3 가·결정 4).
 import React, { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
@@ -26,6 +30,7 @@ import {
   RoomSvc, revertUpkeepOnMac, askKind, askQuestion, askWhere, botChip, botNameOf, endedRuns, liveRuns, loadRunLog, missedOf, needCount, nextOf, placeChoices, placeName, placeNote, runStateText, runTitle, svcApprovals, svcStore, upcoming,
 } from './serviceBots.js';
 import { autoTrigger, openSuggestions, plainTriggers, upkeepRevertible } from '@core/serviceBotAuto.mjs';
+import { BotAiRows, BotChatPane } from './BotChat.jsx';
 import './serviceBots.css';
 
 const OBJ = '을/를'; // hangul-ok: josa patterns for the ko helper (never shown)
@@ -446,6 +451,7 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
   const [openRun, setOpenRun] = useState(null);
   const [extOpen, setExtOpen] = useState(null);
   const extAct = useExtAct(svc, toast);
+  const [seg, setSeg] = useState(null); // 'home' | 'chat' | 'settings'(처음은 확인할 것이 있으면 홈, 없으면 대화)
   const bot = (svc.bots || []).find((b) => b.id === botId);
   const title = roomTitleOf(rooms);
   if (!bot) {
@@ -479,20 +485,42 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
     haptic('ok');
     toast?.(t('mobile.svc.unplaced', { where: p.room ? placeName(p.room) : t('mobile.svc.elsewhere') }));
   };
+  const view = seg || (asks.length || missed.length || botExt.length ? 'home' : 'chat');
+  const segLabel = {
+    home: t('bots.tab.home'),
+    chat: t('bots.tab.chat'),
+    settings: t('bots.tab.settings'),
+  };
+  const segs = [['home', segLabel.home, asks.length + missed.length + botExt.length], ['chat', segLabel.chat, 0], ['settings', segLabel.settings, 0]];
+  const segBar = (
+    <div className="seg seg-n svc-seg svc-bot-seg" role="tablist" aria-label={t('mobile.svc.segLabelBot')} style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+      {segs.map(([id, label, n]) => (
+        <button key={id} type="button" role="tab" aria-selected={view === id} data-seg={id} className={view === id ? 'on' : ''} onClick={() => { if (view !== id) { haptic('select'); setSeg(id); } }}>
+          <span>{label}</span>{n ? <b className="svc-seg-n" aria-hidden="true">{n > 99 ? '99+' : n}</b> : null}
+        </button>
+      ))}
+    </div>
+  );
+  const hero = (
+    <div className="svc-hero">
+      <SvcFace bot={bot} size={64} />
+      <div className="svc-hero-text">
+        <h2>{bot.name}</h2>
+        <p>
+          <span className={`svc-chip ${chip.tone}`}>{chip.key === 'asks' ? <Icon.Shield size={13} /> : null}{chip.text}</span>
+          <span className="svc-hero-sub">{[bot.platform ? aiLabelOf(bot.platform) || bot.platform : '', `@${bot.handle}`].filter(Boolean).join(' · ')}</span>
+        </p>
+      </div>
+    </div>
+  );
   return (
     <div className="screen">
       <Header title={bot.name} onBack={onBack} />
+      <div className="svc-bot-segwrap">{segBar}</div>
+      {view === 'chat' ? <BotChatPane room={room} bot={bot} svc={svc} rooms={rooms} toast={toast} /> : null}
+      {view === 'home' ? (
       <div className="scroll grouped svc-detail">
-        <div className="svc-hero">
-          <SvcFace bot={bot} size={64} />
-          <div className="svc-hero-text">
-            <h2>{bot.name}</h2>
-            <p>
-              <span className={`svc-chip ${chip.tone}`}>{chip.key === 'asks' ? <Icon.Shield size={13} /> : null}{chip.text}</span>
-              <span className="svc-hero-sub">{[bot.platform ? aiLabelOf(bot.platform) || bot.platform : '', `@${bot.handle}`].filter(Boolean).join(' · ')}</span>
-            </p>
-          </div>
-        </div>
+        {hero}
 
         {asks.length || missed.length || botExt.length ? (
           <section className="svc-sec">
@@ -520,6 +548,30 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
         ) : null}
 
         <section className="svc-sec">
+          <h2 className="svc-sec-h">{t('bots.tf.sortRecent')}</h2>
+          {ended.length ? (
+            <ul className="svc-rows">
+              {ended.map((r) => (
+                <li key={r.id}>
+                  <button type="button" className="svc-row" onClick={() => { haptic('tap'); setOpenRun(r); }}>
+                    <span className={`svc-run-icon${r.state === 'failed' ? ' bad' : r.state === 'cancelled' ? ' gray' : ' ok'}`} aria-hidden="true">{r.state === 'failed' ? <Icon.Close size={15} /> : r.state === 'cancelled' ? <Icon.Pause size={15} /> : <Icon.Check size={15} />}</span>
+                    <span className="svc-row-text"><b>{runTitle(r, triggers, bot.name)}</b><small>{runStateText(r)}</small></span>
+                    <Icon.Right size={16} className="nav-chev" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="svc-empty-line">{t('home.svc.empty.recent')}</p>}
+        </section>
+      </div>
+      ) : null}
+      {view === 'settings' ? (
+      <div className="scroll grouped svc-detail">
+        {hero}
+
+        <BotAiRows room={room} bot={bot} svc={svc} toast={toast} />
+
+        <section className="svc-sec">
           <h2 className="svc-sec-h">{t('bots.tab.triggers')} <span>{triggers.length}</span><em>{t('mobile.svc.trigEditMac')}</em></h2>
           {triggers.length ? (
             <ul className="svc-rows">
@@ -538,23 +590,6 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
         </section>
 
         <AutoSection room={room} bot={bot} runs={runs} triggers={allTriggers} store={svc.store} toast={toast} />
-
-        <section className="svc-sec">
-          <h2 className="svc-sec-h">{t('bots.tf.sortRecent')}</h2>
-          {ended.length ? (
-            <ul className="svc-rows">
-              {ended.map((r) => (
-                <li key={r.id}>
-                  <button type="button" className="svc-row" onClick={() => { haptic('tap'); setOpenRun(r); }}>
-                    <span className={`svc-run-icon${r.state === 'failed' ? ' bad' : r.state === 'cancelled' ? ' gray' : ' ok'}`} aria-hidden="true">{r.state === 'failed' ? <Icon.Close size={15} /> : r.state === 'cancelled' ? <Icon.Pause size={15} /> : <Icon.Check size={15} />}</span>
-                    <span className="svc-row-text"><b>{runTitle(r, triggers, bot.name)}</b><small>{runStateText(r)}</small></span>
-                    <Icon.Right size={16} className="nav-chev" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="svc-empty-line">{t('home.svc.empty.recent')}</p>}
-        </section>
 
         <BotConnLines room={room} bot={bot} />
 
@@ -583,6 +618,7 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
           <p className="svc-mac-note"><Icon.Panel size={15} /> {t('mobile.svc.macOnlyMake')}</p>
         </div>
       </div>
+      ) : null}
       <PlaceSheet open={placing} bot={bot} myBots={svc.bots || []} rooms={rooms} store={svc.store} toast={toast} onClose={() => setPlacing(false)} />
       <ExtAskSheet a={extOpen} onAct={extAct} onClose={() => setExtOpen(null)} />
       <RunSheet run={openRun} bot={bot} triggers={allTriggers} roomTitle={title} onClose={() => setOpenRun(null)} />

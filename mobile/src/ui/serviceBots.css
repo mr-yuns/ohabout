@@ -216,3 +216,56 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
    한 화면에 요청 카드가 여러 장이어도 파란 큰 단추가 줄지어 보이지 않게 오른쪽에 모아요. */
 :is(.svc-card-btns, .svc-ask-btns) { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 :is(.svc-card-btns, .svc-ask-btns) .btn { min-height: var(--tap); padding: 0 16px; font-size: var(--fs-base); }
+
+/* 봇 자세히의 나눔 [홈 · 대화 · 설정](2026-12-13) */
+.svc-bot-segwrap { flex: none; padding: 4px calc(var(--right)) 0 calc(var(--left)); }
+.svc-bot-seg { margin: 4px var(--gut) 8px; }
+
+/* 폰 봇 대화(BotChat.jsx): 에이전트 대화와 같은 말풍선·카드(.ai-row·.ai-bubble·.ai-card), 입력칸은 대화방 입력칸(.composer)과 같은 틀 */
+.svc-mchat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.svc-mchat-log { padding-top: 4px; padding-bottom: 12px; }
+.svc-mchat-intro { margin: 0; color: var(--ink); }
+.svc-mstarters { display: flex; flex-direction: column; gap: 8px; margin-top: var(--sp-2); }
+.svc-mstarter { width: 100%; min-height: var(--tap); padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); font-size: var(--fs-base); line-height: var(--lh-body); text-align: left; }
+.svc-mstarter:active { background: var(--press); }
+.svc-mstarter:disabled { opacity: .6; }
+.svc-mwait { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--sub); font-size: var(--fs-md); }
+.svc-mwait.bad { color: var(--danger-ink); }
+.svc-mute { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 0; color: var(--sub); font-size: var(--fs-sm); }
+.svc-mchat-warn { display: flex; align-items: center; gap: 6px; margin: 0 4px 6px; color: var(--warn-ink); font-size: var(--fs-sm); }
+.svc-mchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 6px; padding: 0 2px; }
+.svc-mchips::-webkit-scrollbar { display: none; }
+.svc-mchip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2, var(--ink)); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
+.svc-mchip > svg:last-child { color: var(--muted); }
+.svc-mchip.on, .svc-mchip:active { background: var(--press); }
+.svc-mchip span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.svc-mchip .warn { display: inline-flex; align-items: center; gap: 6px; }
+.svc-mchip .warn::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+
+/* 칩·설정 줄의 시트 */
+.svc-sheet-list { display: flex; flex-direction: column; }
+.svc-sheet-h { margin: 16px var(--gut) 4px; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; }
+.svc-sheet-note { display: flex; align-items: center; gap: 6px; margin: 10px var(--gut) 4px; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.svc-sheet-confirm { padding: 4px var(--gut) 8px; }
+.svc-sheet-confirm p { margin: 0 0 14px; font-size: var(--fs-base); line-height: var(--lh-body); }
+.svc-sheet-btns { display: flex; gap: 8px; padding: 8px var(--gut) 4px; }
+.svc-sheet-btns .btn { flex: 1; }
+.svc-pick-text { margin: 4px var(--gut); padding: 12px 14px; border-radius: var(--r-md); background: var(--chip); font-size: var(--fs-base); line-height: var(--lh-body); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; -webkit-touch-callout: default; }
+
+/* 대화 안 설정 카드(폰) */
+.svc-setup-m { margin-top: var(--sp-2); padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+.svc-setup-m.ended { background: transparent; }
+.svc-setup-m.ended .svc-setup-m-h b, .svc-setup-m.ended .svc-setup-m-rows { color: var(--sub); }
+.svc-setup-m-h { display: flex; flex-direction: column; gap: 4px; }
+.svc-setup-m-kind { align-self: flex-start; padding: 2px 8px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; }
+.svc-setup-m-h b { font-size: var(--fs-base); font-weight: 600; }
+.svc-setup-m-rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: var(--fs-sm); }
+.svc-setup-m-rows dt { color: var(--sub); }
+.svc-setup-m-rows dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.svc-setup-m-text { margin: 0; padding: 8px 10px; border-radius: var(--r-md); background: var(--chip); font-size: var(--fs-sm); white-space: pre-wrap; }
+.svc-setup-m-hook { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.svc-setup-m-hook p { margin: 0; overflow-wrap: anywhere; }
+.svc-setup-m-hook small { color: var(--sub); }
+.svc-setup-m-f { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.svc-setup-m-f .svc-setup-m-done, .svc-setup-m-f .svc-mute { margin: 0 auto 0 0; }
+.svc-setup-m-done { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-ink); font-size: var(--fs-sm); }
