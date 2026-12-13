@@ -1,0 +1,33 @@
+/* 투표 카드·만들기 시트(Poll.jsx): Mac styles.css·shell.css 의 .poll-* 와 같은 모양(카드 둥글기 --r-card · 흰 바탕 · 옅은 그림자, 선택지 --r-ctl).
+   폰은 선택지 높이만 누르기 쉬운 44(Mac 34). */
+.poll-card { width: min(400px, 100%); margin-top: 4px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.poll-head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-caption); color: var(--sub); }
+.poll-badge { font-weight: 600; color: var(--accent-ink); }
+.poll-note::before { content: '·'; margin-right: 6px; }
+.poll-question { font-weight: 600; font-size: var(--fs-base); color: var(--ink); overflow-wrap: anywhere; }
+.poll-deadline { display: flex; align-items: center; gap: 4px; color: var(--sub); font-size: var(--fs-caption); }
+.poll-options { display: flex; flex-direction: column; gap: 6px; }
+.poll-option { position: relative; display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; text-align: left; color: var(--ink); background: none; font-size: var(--fs-md); transition: border-color var(--dur-fast, 120ms), transform 90ms; }
+.poll-option:not(:disabled):active { transform: scale(.985); }
+.poll-option:disabled { opacity: 1; }
+.poll-option.mine { border-color: var(--accent-line, var(--accent)); }
+.poll-option.top { font-weight: 600; }
+.poll-bar { position: absolute; inset: 0 auto 0 0; background: var(--chip); transition: width .5s ease-out; pointer-events: none; }
+.poll-option.mine .poll-bar { background: var(--accent-soft); }
+.poll-option > :not(.poll-bar) { position: relative; }
+.poll-mark { flex: none; width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--field-edge); border-radius: 50%; color: var(--accent); }
+.poll-option.mine .poll-mark { border-color: var(--accent); }
+.poll-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.poll-count { flex: none; font-size: var(--fs-caption); color: var(--sub); font-variant-numeric: tabular-nums; }
+.poll-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; font-size: var(--fs-caption); color: var(--sub); }
+.poll-foot .btn { margin-right: -8px; }
+.poll-card.closed .poll-option { opacity: .9; }
+
+/* 만들기 시트 */
+.poll-form { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 8px; }
+.poll-edit-options { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.poll-edit-option { display: flex; align-items: center; gap: 4px; }
+.poll-edit-option input { flex: 1; min-width: 0; }
+.poll-edit-options .poll-add { align-self: flex-start; }
+.poll-switches { border: .5px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+.poll-switches .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }

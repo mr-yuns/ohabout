@@ -70,13 +70,13 @@ test('방 글과 입력칸(Message·Composer): en 은 영어, ko 는 원래 글'
     assert.match(en, /This message was deleted\./);
     assert.match(en, /Looks good/);
     assert.match(en, /placeholder="Message"/);
-    assert.match(en, /aria-label="Attach photos or files, or ask a question"/);
+    assert.match(en, /aria-label="Add"/); // Mac 입력칸과 같은 도구 줄 [+](composer.add)
     assert.match(en, /aria-label="Send"/);
     assert.doesNotMatch(en, hangul);
     const ko = draw('ko', React.createElement(React.Fragment, null, row(deleted), box));
     assert.match(ko, /삭제된 메시지예요\./);
     assert.match(ko, /placeholder="메시지 입력"/);
-    assert.match(ko, /aria-label="사진·파일 붙이기와 질문하기"/);
+    assert.match(ko, /aria-label="넣기"/);
     assert.match(ko, /aria-label="보내기"/);
   });
 });

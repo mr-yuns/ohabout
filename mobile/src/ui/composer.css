@@ -1,0 +1,24 @@
+/* 대화 입력칸(Composer.jsx): Mac 입력칸(styles.css .composer · .composer-row · .send)과 같은 카드.
+   위에 글 칸, 아래 도구 줄 [+] 이모지 @ | 질문 · 다듬기 ……… 보내기. 카드 둥글기는 Mac --cmp-radius(= --r-card 16), 테두리 --line-strong, 옅은 그림자.
+   폰 값은 두 가지만: 누르는 칸 44(아이콘 단추·보내기), 글자 16(iOS 가 확대하지 않는 크기). 다른 입력칸(에이전트·봇 대화)은 mobile.css 의 한 줄 모양 그대로. */
+.composer-card { position: relative; display: flex; flex-direction: column; padding: 4px 4px 2px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); transition: border-color var(--dur-fast, 120ms), box-shadow var(--dur-fast, 120ms); }
+.composer-card:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring), var(--shadow-soft); }
+.composer .composer-card textarea.composer-input { display: block; width: 100%; min-height: 40px; max-height: 10rem; padding: 8px 8px 4px; border: 0; border-radius: var(--r-ctl); background: none; box-shadow: none; font-size: var(--fs-input); line-height: var(--lh-long); overflow-wrap: anywhere; }
+.composer .composer-card textarea.composer-input:focus { box-shadow: none; }
+/* 도구 줄: 아이콘 단추는 폰 아이콘 단추(44, 둥글기 10). 가는 세로선으로 [넣기·이모지·멘션] | [질문·다듬기] 묶음을 나눠요(Mac .tool-sep). */
+.composer-tools { display: flex; align-items: center; gap: 0; min-height: var(--composer-control, 44px); }
+.composer-tools .icon-btn { color: var(--sub); }
+.composer-tools .icon-btn:active { background: var(--press); }
+.composer-tools .icon-btn.on { background: var(--accent-soft); color: var(--accent-ink); }
+.composer-tools .composer-plus > svg { transition: transform var(--dur, 200ms) var(--ease-out, ease-out); }
+.composer-tools .composer-plus.on { background: var(--active, var(--press)); color: var(--ink); }
+.composer-tools .composer-plus.on > svg { transform: rotate(45deg); }
+.composer-tools .tool-sep { flex: none; width: 1px; height: 16px; margin: 0 4px; background: var(--line); }
+.composer-tools .grow { flex: 1 1 auto; min-width: 0; }
+/* 보내기: Mac .send 와 같은 원(보낼 수 있으면 진한 바탕). 누르는 칸 44 안에 보이는 원 36 */
+.composer-tools .composer-send { flex: none; width: var(--composer-control, 44px); height: var(--composer-control, 44px); margin: 0; padding: 4px; border-radius: 50%; background-color: transparent; background-clip: content-box; color: var(--muted); }
+.composer-tools .composer-send.ready { background-color: var(--ink); color: var(--on-ink); }
+/* 답장·질문 줄: Mac 처럼 카드 안 맨 위, 아래 가는 선 */
+.composer-card .composer-reply { margin: 0 0 2px; padding: 2px 0 4px 10px; border-radius: 0; border-bottom: 1px solid var(--line-soft); background: none; color: var(--sub); font-size: var(--fs-md); }
+.composer-card .composer-ask { color: var(--t0-ink); }
+.composer-card .composer-files { margin: 6px 6px 2px; }

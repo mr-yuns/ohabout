@@ -24,19 +24,25 @@ test('모든 대화 입력칸(채널·1:1·스레드·질문에 답하기)의 �
   assert.doesNotMatch(room, /에 메시지 쓰기|님에게 메시지|답글 쓰기|질문에 직접 답하기'/);
 });
 
-test('+ 메뉴: 복사한 이미지 붙여넣기 항목은 없고, 질문은 방 입력칸에서만·사람 부르기는 채널에서만 보입니다', async () => {
+test('입력칸 도구: 복사한 이미지 붙여넣기 항목은 없고, 투표·게임·질문은 방 입력칸에서만·사람 부르기는 채널에서만', async () => {
   assert.doesNotMatch(source('Composer.jsx'), /복사한 이미지 붙여넣기/);
   const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
     const { composerTools } = await server.ssrLoadModule('/src/ui/Composer.jsx');
     // 대화방 게임: [+] 시트에 "게임" 줄(채널 본문·1:1 입력칸에서, 스레드는 빼요). 사용자 확정 2026-11-29.
-    assert.deepEqual(composerTools({ others: 3 }), ['camera', 'files', 'ask', 'game', 'mention']);
-    assert.deepEqual(composerTools({ dm: true, others: 1 }), ['camera', 'files', 'ask', 'game']);
+    // 투표 만들기: Mac + 메뉴와 같이 [파일 첨부 · 투표 만들기 · 게임](스레드는 빼요)
+    assert.deepEqual(composerTools({ others: 3 }), ['camera', 'files', 'poll', 'ask', 'game', 'mention']);
+    assert.deepEqual(composerTools({ dm: true, others: 1 }), ['camera', 'files', 'poll', 'ask', 'game']);
     assert.deepEqual(composerTools({ thread: true, others: 3 }), ['camera', 'files', 'mention']);
-    assert.deepEqual(composerTools({ others: 0 }), ['camera', 'files', 'game']);
+    assert.deepEqual(composerTools({ others: 0 }), ['camera', 'files', 'poll', 'game']);
   } finally {
     await server.close();
   }
+  // 모양은 Mac 입력칸과 같은 카드: 글 칸 위, 도구 줄 아래 [+] 이모지 @ | 질문 · 다듬기 ……… 보내기(Mac 과 같은 사전 키)
+  const src = source('Composer.jsx');
+  const order = ["t('composer.add')", "t('composer.emoji')", "t('composer.mention')", 'tool-sep', "t('composer.askPerson')", "t('composer.polish')", 'composer-send'].map((k) => src.indexOf(k, src.indexOf('className="composer-tools"')));
+  assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `도구 줄 차례: ${order}`);
+  assert.ok(src.indexOf('className="composer-input"') < src.indexOf('className="composer-tools"'), '글 칸이 도구 줄 위');
 });
 
 test('보낼 글에서 부른 사람을 번호로 찾습니다(긴 이름 먼저, 나와 쓸 수 없는 사람은 빼고, @전체는 채널에서만)', () => {

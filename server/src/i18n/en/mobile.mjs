@@ -206,6 +206,9 @@ export default {
     roleAdd: 'Add',
     cannot: "Can't open this channel's settings. Only channel members can change them.",
   },
+  poll: {
+    optionAria: (p) => `${p.label}, ${p.n} ${p.n === 1 ? 'vote' : 'votes'}${p.names ? ` (${p.names})` : ''}`,
+  },
   invite: {
     loadFailed: "Couldn't load invite links. Check your connection and open this again.",
     made: 'Invite link created. Copy it and send it to them.',
