@@ -3855,7 +3855,7 @@ export default function App() {
         alerts={alertsProps} alertsCount={alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents })} onAlertsOpen={loadTurnNow} onAlertsAll={() => showList('alerts')}
         space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
         onCreate={(parentId = null) => setOverlay({ type: 'newSpace', parentId })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })} /></ErrorBoundary>}
-      {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space}
+      {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={waitingSessions(soloRequests).size + waitingTerminals(desk.tabs, termStatus, waitingSessions(soloRequests))}
         onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onProfile={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}

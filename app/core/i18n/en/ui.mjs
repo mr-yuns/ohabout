@@ -6,6 +6,7 @@ export default {
   approve: 'Approve',
   approveAll: 'Approve all',
   approvedN: (p, h) => `Approved ${h.plural(p.n, { one: '# person', other: '# people' })}.`,
+  approvePartial: (p, h) => `Approved ${h.plural(p.n, { one: '# person', other: '# people' })}; ${h.plural(p.failed, { one: '# request', other: '# requests' })} failed. Try again.`,
   approveAllAsk: 'Approve all {n} sign-up requests?',
   approveAllAdminNote: 'Requests that would make someone a company admin are approved one at a time.',
   select: 'Select',

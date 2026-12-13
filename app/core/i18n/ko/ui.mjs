@@ -6,6 +6,7 @@ export default {
   approve: '승인',
   approveAll: '모두 승인',
   approvedN: (p, h) => `${h.number(p.n)}명을 승인했어요.`,
+  approvePartial: (p, h) => `${h.number(p.n)}명을 승인했고 ${h.number(p.failed)}명은 승인하지 못했어요. 다시 시도해 주세요.`,
   approveAllAsk: '가입 신청 {n}건을 모두 승인할까요?',
   approveAllAdminNote: '회사 관리자가 되는 신청은 하나씩 확인해 승인해요.',
   select: '선택',

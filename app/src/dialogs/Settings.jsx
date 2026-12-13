@@ -1706,6 +1706,18 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
       setError(e.message);
     }
   }
+  // [모두 승인]: 한 사람씩 승인하되 알림은 한 번, 중간 실패는 수와 마지막 오류로 남기고 목록은 늘 다시 읽어요.
+  async function reviewAll(all) {
+    setError('');
+    let n = 0;
+    let failed = 0;
+    let last = '';
+    for (const u of all) {
+      try { await window.room.orgReview(u.id, 'active'); n += 1; } catch (e) { failed += 1; last = e.message; }
+    }
+    if (failed) { onToast(t('ui.approvePartial', { n, failed })); setError(last); } else if (n) onToast(t('ui.approvedN', { n }));
+    await load();
+  }
   return (
     <>
       <PullRefresh pull={pull} />
@@ -1770,7 +1782,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
           {!list && !error && <p className="list-empty"><LoadingText /></p>}
           {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>}
           {ask && (ask.all
-            ? <Confirm title={t('ui.approveAllAsk', { n: ask.all.length })} confirmLabel={t('ui.approveAll')} onClose={() => setAsk(null)} onConfirm={async () => { for (const u of ask.all) await review(u, 'active'); setAsk(null); }} />
+            ? <Confirm title={t('ui.approveAllAsk', { n: ask.all.length })} confirmLabel={t('ui.approveAll')} onClose={() => setAsk(null)} onConfirm={async () => { await reviewAll(ask.all); setAsk(null); }} />
             : <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />)}
           {list && list.length > 1 && <div className="set-bulk-row"><button type="button" className="btn primary sm" onClick={() => setAsk({ all: list })}>{t('ui.approveAll')}</button></div>}
           {list && list.length > 0 && (

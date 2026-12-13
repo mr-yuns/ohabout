@@ -1103,7 +1103,16 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
           <Sheet open={approvingAll} title={t('ui.approveAllAsk', { n: pending.length })} onClose={() => setApprovingAll(false)}>
             <div className="sheet-actions">
               <button type="button" className="btn big gray" onClick={() => setApprovingAll(false)}>{t('common.cancel')}</button>
-              <Busy className="btn big primary" onClick={async () => { for (const u of pending) await room.api('PATCH', `/api/org/users/${u.id}`, { status: 'active' }); haptic('ok'); toast(t('ui.approvedN', { n: pending.length })); setApprovingAll(false); await load(); }} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approveAll')}</Busy>
+              <Busy className="btn big primary" onClick={async () => {
+                // 중간에 실패해도 앞서 승인한 수를 알리고 목록을 다시 읽어요(목록 읽기 실패만 onError 가 알림)
+                let n = 0;
+                let err = null;
+                try { for (const u of pending) { await room.api('PATCH', `/api/org/users/${u.id}`, { status: 'active' }); n += 1; } } catch (e) { err = e; }
+                setApprovingAll(false);
+                await load();
+                if (err) toast(n ? t('ui.approvePartial', { n, failed: pending.length - n }) : errorText(err), 'bad');
+                else { haptic('ok'); toast(t('ui.approvedN', { n })); }
+              }} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approveAll')}</Busy>
             </div>
           </Sheet>
           <Sheet open={!!rejecting} title={rejecting ? t('mobile.me.rejectAsk', { name: rejecting.name }) : ''} onClose={() => setRejecting(null)}>
