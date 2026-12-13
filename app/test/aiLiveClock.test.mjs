@@ -14,7 +14,7 @@ test('일하는 중 시계의 글은 사전 키로(label · time, 반짝 글씨 
   const chat = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8');
   assert.match(chat, /t\('ai\.live\.after', \{ time \}\)/);
   assert.match(chat, /t\('ai\.live\.doing', \{ label, time \}\)/);
-  assert.match(chat, /since > 0 && live\.parts\.length > 0 && <LiveClock key=\{live\.streamId\} since=\{since\} bare \/>/);
+  assert.match(chat, /since > 0 && live\.parts\.length > 0 && <LiveClock key=\{live\.streamId\} since=\{since\} bare tail=\{clockTail\} \/>/);
 });
 
 test('보기 방식 구획은 ⋯ 메뉴 맨 위(긴 메뉴에서 잘리지 않게), 항목 글은 아이콘 항목과 같은 자리(최종 검토 S3)', () => {

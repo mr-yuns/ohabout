@@ -4728,12 +4728,12 @@ export class Orchestrator extends EventEmitter {
   }
 
   /** 차례 사이에 고친 파일의 고치기 전 내용을 보관하고, 5초 동안 더 고치지 않으면 되돌리기 줄로 남깁니다. */
-  bgEdit(scope, path, { quietMs = 5000, completionExpected = false, finished = false } = {}) {
+  bgEdit(scope, path, { quietMs = 5000, completionExpected = false, finished = false, agent = '' } = {}) {
     if (!this.undoDir) return;
     let b = this.bgEdits.get(scope);
     if (!b) {
       if (finished) return;
-      b = { keeper: undoKeeper(this.undoDir, isSolo(scope) ? 'solo' : `room${scope}`), pending: new Set(), timer: null };
+      b = { keeper: undoKeeper(this.undoDir, isSolo(scope) ? 'solo' : `room${scope}`), pending: new Set(), timer: null, by: new Set(), running: new Set() };
       this.bgEdits.set(scope, b);
     }
     if (finished) {
@@ -4742,6 +4742,9 @@ export class Orchestrator extends EventEmitter {
     } else {
       b.keeper.keep(path, { completionExpected });
       if (completionExpected) b.pending.add(path);
+      // 누가 고쳤는지(설계 3.4): 훅이 알려 준 하위 에이전트 번호, 없으면 그때 돌던 백그라운드 작업들
+      if (agent) b.by.add(agent);
+      for (const x of this.claudeLive.board?.(scope) || []) if (!x.fg && ['running', 'waiting', 'paused'].includes(x.state)) b.running.add(x.id);
     }
     clearTimeout(b.timer);
     b.timer = setTimeout(() => {
@@ -4749,9 +4752,15 @@ export class Orchestrator extends EventEmitter {
       if (!this.me || this.roomUnavailable(scope)) return;
       const undo = b.keeper.save(`bg${Date.now()}`);
       if (!undo) return;
-      this.emit('log', scope, this.logOf(scope).appendLog(scope, { type: 'ai', auto: 'edit', text: t('notes.local.orch.bgEdited', { n: undo.files.length }), undo }));
+      this.emit('log', scope, this.logOf(scope).appendLog(scope, { type: 'ai', auto: 'edit', text: t('notes.local.orch.bgEdited', { n: undo.files.length }), undo, bg: bgEditBy(this.claudeLive.board?.(scope) || [], b, undo.files) }));
     }, b.pending.size ? JOB_TIMEOUT_MS : quietMs);
     b.timer.unref?.();
+  }
+
+  /** 스스로 시작한 차례가 답한 작업의 이름: 직전(2분 안)에 끝난 작업판의 줄 중 가장 최근 것(모르면 ''). */
+  recentTaskName(scope, now = Date.now()) {
+    const ended = (this.claudeLive.board?.(scope) || []).filter((x) => x.endedAt && now - x.endedAt < 120e3 && x.title).sort((a, b) => b.endedAt - a.endedAt);
+    return ended[0]?.title?.slice(0, 120) || '';
   }
 
   /**
@@ -4767,7 +4776,8 @@ export class Orchestrator extends EventEmitter {
       const answer = await this.runAi(scope, '', { streamId, mode: 'chat', signal, attachLive: true, onBackgroundParts: background.record });
       if (!answer) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
-      const row = this.logs.appendLog(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: true, ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const autoTask = this.recentTaskName(scope);
+      const row = this.logs.appendLog(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: true, ...(autoTask ? { autoTask } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', scope, row);
       background.bind(row);
     }, { private: true, long: true });
@@ -5183,4 +5193,18 @@ export class Orchestrator extends EventEmitter {
   flowAdvance(roomId, from, force) {
     return this.flow.advance(roomId, from, force);
   }
+}
+
+/**
+ * 차례 사이 편집 줄의 "누가 고쳤는지"(설계 agent-visibility 3.4, 순수): 훅이 알려 준 하위 에이전트 번호가 작업판의 한 줄이면 그 이름,
+ * 아니면 편집하는 동안 돌던 백그라운드 작업이 하나면 그 이름, 여럿이면 그 수. 파일 이름은 5개까지.
+ * → { task?, agents?, n, files }
+ */
+export function bgEditBy(board, { by = new Set(), running = new Set() } = {}, files = []) {
+  const byId = new Map((board || []).map((x) => [x.id, x]));
+  const named = [...by].map((id) => byId.get(id)).filter(Boolean);
+  const ran = [...running].map((id) => byId.get(id)).filter(Boolean);
+  const who = named.length === 1 ? named[0] : !named.length && ran.length === 1 ? ran[0] : null;
+  const k = named.length > 1 ? named.length : !named.length && ran.length > 1 ? ran.length : 0;
+  return { ...(who?.title ? { task: String(who.title).slice(0, 120) } : {}), ...(k ? { agents: k } : {}), n: files.length, files: files.slice(0, 5).map((f) => String(f).slice(0, 120)) };
 }

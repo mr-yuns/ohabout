@@ -557,7 +557,9 @@ export function chatPreToolUse({ cwd, onEdit, onEditDone, approve, waitMs = GUAR
       const name = input?.tool_name;
       const args = input?.tool_input || {};
       const target = args.file_path || args.notebook_path;
-      if (onEdit && EDIT_TOOLS.has(name) && typeof target === 'string') { try { onEdit(resolve(cwd, target), onEditDone ? { completionExpected: true } : undefined); } catch {} }
+      // agent: 하위 에이전트 안에서 부른 도구면 그 에이전트 번호(BaseHookInput.agent_id, sdk.d.ts 0.3.336) — 차례 사이 편집 줄이 "누가 고쳤는지" 말하는 근거
+      const by = typeof input?.agent_id === 'string' && input.agent_id ? { agent: input.agent_id.slice(0, 80) } : {};
+      if (onEdit && EDIT_TOOLS.has(name) && typeof target === 'string') { try { onEdit(resolve(cwd, target), onEditDone || by.agent ? { ...(onEditDone ? { completionExpected: true } : {}), ...by } : undefined); } catch {} }
       const forced = force ? force(name, args) : null;
       guarded = !!forced || (guard && guardedWrite(cwd, name, args));
       if (!guarded) return { continue: true };

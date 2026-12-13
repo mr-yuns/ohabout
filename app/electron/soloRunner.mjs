@@ -899,7 +899,8 @@ export class SoloRunner {
       const answer = await this.slots.run(() => (signal.aborted || gen !== this.gen ? undefined : this.run(key, '', { streamId, signal, gen, attach: true, onBackgroundParts: background?.record })));
       if (!answer || gen !== this.gen) return;
       const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
-      const row = this.appendReply(key, { text, streamId, auto: true, ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      const autoTask = o.recentTaskName?.(key) || '';
+      const row = this.appendReply(key, { text, streamId, auto: true, ...(autoTask ? { autoTask } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       background?.bind(row);
     }, { private: true, long: true });
   }

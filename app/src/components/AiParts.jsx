@@ -17,6 +17,7 @@ import { flowStartText, foreignNotes } from '../../core/flowStart.mjs';
 import { handoffText } from '../../core/botHandoff.mjs';
 import { roomKind, thisRoom } from '../../core/roomTerms.mjs';
 import { useT } from '../lib/i18n.jsx';
+import { LIVE_STATES, agentRunCounts, partTaskState, span, stateWord } from '../lib/aiTasks.js';
 import { APPROVAL_STATE, foreignChoices, isFlowCard, approvalRoomName, approvalSubject, dockedGroup, dockedWaitText, dockStep, shownTarget, STATUS_LABEL, agentStats, changedFiles, diffRows, groupLabel, groupParts, groupStatus, nestParts, planStateLabel, questionAnswer, QUESTION_STATE_LABEL, runParts, runSummary, thinkingLabel, thinkingTitle, todoLabel, toolMeta, turnFold, workLabel } from '../lib/aiParts.js';
 import { partMatches } from '../lib/chatFind.js';
 import { ApprovalDetail, RememberChoice, allowLabel, approveAnswer, describeApproval, toolLabel } from '../dialogs/ApprovalDialog.jsx';
@@ -65,6 +66,9 @@ const Awaiting = createContext(false);
 
 // 입력칸 위 승인 칸에 올라가 있는 승인 요청 번호들({ ids: Set, focus(id) }): 말풍선 안에는 그 자리의 한 줄만 남기고, 누르면 승인 칸으로 갑니다.
 export const Docked = createContext(null);
+
+// 작업판(범위 상태 extra.tasks)의 작업 번호 → 칸. 보조 AI·백그라운드 명령 줄이 차례가 끝난 뒤에도 지금 상태(돌고 있음·실패·한도)를 보입니다. 모르면 null.
+export const TaskBoardCtx = createContext(null);
 
 // 끝난 줄의 표시: 초록 체크 대신 흐린 종류 아이콘(Claude·Codex 앱처럼 끝난 일은 조용히). 종류를 모르면 도구 아이콘.
 const KIND_ICON = { read: Icon.Doc, search: Icon.Search, command: Icon.Terminal, web: Icon.Globe, mcp: Icon.Plug, agent: Icon.Bot, hook: Icon.Bolt, imageView: Icon.Image, imageGen: Icon.Image, edit: Icon.Edit, run: Icon.Layers };
@@ -193,14 +197,34 @@ function ToolBody({ p }) {
   );
 }
 
+// 보조 AI·백그라운드 명령 줄의 작업 상태 꼬리: "돌고 있음 · 2분 10초"(10초마다 다시 그림), 끝나면 "실패"·"한도로 멈춤"(잘 끝난 것은 꼬리 없음)
+function TaskTail({ p }) {
+  const board = useContext(TaskBoardCtx);
+  const st = partTaskState(p, board);
+  const live = LIVE_STATES.has(st);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!live) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 10e3);
+    return () => clearInterval(timer);
+  }, [live]);
+  if (!st || st === 'done') return null;
+  const since = board?.get(p.task.id)?.startedAt || p.startedAt || 0;
+  return <span className={`part-state task-${st}`}>{stateWord(st)}{live && since ? ` · ${span(now - since)}` : ''}</span>;
+}
+
 const ToolPart = memo(function ToolPart({ p, k }) {
   const { t } = useT();
   const kids = useContext(SubParts)?.kids.get(p.id);
-  const tail = p.group === 'agent' ? agentStats(kids || [], p.stats) : '';
+  const boardTask = useContext(TaskBoardCtx)?.get(p.task?.id);
+  // 진행 요약(task_progress.summary): 작업판의 최신 요약이 있으면 그것을, 없으면 조각에 붙은 메모를 씁니다.
+  const note = boardTask?.summary || p.note;
+  const tail = p.group === 'agent' ? agentStats(kids || [], boardTask && (boardTask.tools || boardTask.tokens) ? { tools: boardTask.tools || 0, tokens: boardTask.tokens || 0, ms: 0 } : p.stats) : '';
+  const taskLive = LIVE_STATES.has(partTaskState(p, useContext(TaskBoardCtx)));
   // 보조 AI 칸: 펼치면 그 보조 AI 가 한 일(도구·고친 파일·글)과 맡긴 일·결과를 보입니다.
-  const body = kids?.length || p.note ? (
+  const body = kids?.length || note ? (
     <>
-      {p.note && <p className="part-note">{p.note}</p>}
+      {note && <p className="part-note">{note}</p>}
       {kids?.length > 0 && <div className="part-sub"><PartList parts={kids} sid={`${k}/sub`} runs={false} /></div>}
       <ToolBody p={p} />
     </>
@@ -213,13 +237,14 @@ const ToolPart = memo(function ToolPart({ p, k }) {
     : p.url ? <a className="link-btn part-open" title={p.url} {...externalLinkProps(p.url, (u) => window.room.openExternal(u))}>{t('ai.parts.open')}</a> : null;
   return (
     <Fold k={k} match={useFound(p)} extra={extra} className={`part-tool${p.sub ? ' sub' : ''}${kids?.length ? ' has-sub' : ''}`} head={<>
-      <StatusMark status={p.status} kind={p.group} />
+      <span className="part-mark">{<StatusMark status={p.status} kind={p.group} />}{taskLive && p.status !== 'running' && <i className="part-live-dot" aria-hidden="true" />}</span>
       <span className="part-label" title={p.label}>{p.sub ? '↳ ' : ''}{p.label}</span>
       {p.target && <span className="part-target" title={p.target}>{shownTarget(p.target)}</span>}
       {p.images?.length > 0 && <span className="part-state">{t('ai.parts.imageCount', { n: p.images.length })}</span>}
       {meta && <span className={`part-state${Number.isInteger(p.exit) && p.exit !== 0 ? ' error' : ''}`}>{meta}</span>}
       {tail && <span className="part-state">{tail}</span>}
-      {STATUS_LABEL[p.status] && p.status !== 'running' && <span className={`part-state ${p.status}`}>{STATUS_LABEL[p.status]}</span>}
+      {p.task?.id ? <TaskTail p={p} /> : null}
+      {STATUS_LABEL[p.status] && p.status !== 'running' && !(p.task?.id && p.status === 'stopped') && <span className={`part-state ${p.status}`}>{STATUS_LABEL[p.status]}</span>}
     </>}>{body}</Fold>
   );
 });
@@ -698,13 +723,17 @@ export const PartList = memo(function PartList({ parts, sid, approvals, onToast,
 // 머리 줄 뒤의 가는 선은 접은 일과 답 글을 나눕니다.
 // failed: 차례가 실패·중지로 끝남(접은 줄의 실패 수를 빨갛게 둠). 성공한 차례에서는 중간 실패 수를 흐리게 보여요(styles.css .part-work:not(.failed)).
 function WorkFold({ work, sid, took, failed = false, onToast }) {
-  useT(); // 언어를 바꾸면 다시 그림
+  const { t } = useT(); // 언어를 바꾸면 다시 그림
   const s = runSummary(nestParts(work).top);
+  // 이 차례가 시작한 보조 에이전트: 도는 중이면 "보조 에이전트 2개 도는 중", 다 끝나면 "보조 에이전트 3개 끝남(1개 문제)"(작업판 상태 기준)
+  const agents = agentRunCounts(work, useContext(TaskBoardCtx));
+  const agentTail = !agents.total ? '' : agents.running ? t('ai.tasks.foldRunning', { n: agents.running }) : agents.failed ? t('ai.tasks.foldEndedBad', { n: agents.total, bad: agents.failed }) : '';
   return (
     <Fold k={`${sid}:work`} match={useFoundAny(work)} className={`part-work${failed ? ' failed' : ''}`} extra={<span className="part-work-rule" aria-hidden="true" />} head={<>
       <span className="part-label">{workLabel(took)}</span>
       {s.label && <span className="part-target" title={s.text}>{s.label}</span>}
       {s.tail.map((x) => <span key={x.status} className={`part-state ${x.status}`}>{x.text}</span>)}
+      {agentTail && <span className={`part-state${agents.running ? ' task-running' : ' task-failed'}`}>{agentTail}</span>}
     </>}>
       <PartList parts={work} sid={sid} onToast={onToast} />
     </Fold>
