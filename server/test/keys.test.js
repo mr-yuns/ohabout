@@ -217,9 +217,10 @@ test('방 열쇠: 모든 방이 구성원마다 잠근 것만 받고(공간 열�
   assert.equal((await call('POST', `/api/rooms/${roomId}/members`, { userId: ID.pub, keys: [forPub(5)] }, T.admin)).error.code, 'bad_keys');
   assert.equal((await call('POST', `/api/rooms/${roomId}/members`, { userId: ID.pub, keys: [forPub(1)] }, T.admin)).status, 200);
   assert.deepEqual(e2ee.openKey((await myKeys('pub')).rooms.find((r) => r.roomId === roomId).keys[0].wrapped, mine('pub').privateKey, context), S.roomKey);
-  // 공개 방 구조는 없음: 옛 앱이 공개로 만들어도 초대 전용 방이 되고, 공간 열쇠로 잠근 것(shared·history)은 서명이 맞아도 받지 않음
+  // 예전 공개 방 구조(공간 열쇠로 잠금)는 없음: 공개 채널도 열쇠는 구성원마다 잠그고, 공간 열쇠로 잠근 것(shared·history)은 서명이 맞아도 받지 않음
   const made = (await call('POST', '/api/rooms', { title: '공개', visibility: 'public' }, T.back)).room;
-  assert.equal(made.visibility, 'private');
+  assert.equal(made.visibility, 'public');
+  assert.equal((await call('GET', `/api/rooms/${made.id}/keys/members`, null, T.back)).visibility, 'private'); // 열쇠 구조는 늘 구성원마다
   const open = made.id;
   const openKey = e2ee.newKey();
   const putOpen = (token, body) => call('POST', `/api/rooms/${open}/keys`, body, token);

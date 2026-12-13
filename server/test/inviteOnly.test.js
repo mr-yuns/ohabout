@@ -1,5 +1,6 @@
 // 초대 전용 방·구성원이 없는 방 지우기·방 열쇠 구조 통일(docs/features.md "여러 사람이 함께 쓸 때", docs/e2ee-design.md 2·4절).
-//   · 방은 초대받은 사람만 들어옵니다. 스스로 들어가기(join)와 구성원이 아닌 방 읽기는 delivery·flow·fixes 시험에서 봅니다.
+//   · 비공개 방은 초대받은 사람만 들어옵니다. 스스로 들어가기(join)와 구성원이 아닌 방 읽기는 delivery·flow·fixes 시험에서 봅니다.
+//     새 공개 채널(워크스페이스 구성원이 찾아 들어옴)은 publicChannels.test.js 에서 봅니다. 그 채널도 열쇠는 구성원마다 잠급니다.
 //   · 모두 나가서 구성원이 0명이 된, 보관되지 않은 방(예전에 남은 공개 방)은 서버를 켤 때 한 번 지웁니다(ROOM_PURGE_EMPTY=0 으로 끔).
 //     보관된 방(공간에서 빠져 혼자 있던 방), 1:1 대화, 구성원이 있는 방은 지우지 않습니다. 구성원이 있는 방의 글·첨부·판정은 어떤 길로도 지워지지 않습니다.
 //   · 공개 방 구조(방 열쇠를 공간 열쇠로 잠금)는 없습니다. 예전에 공개로 만든 방은 서버를 켤 때 초대 전용으로 바뀌고 "열쇠를 바꿔야 함"이 되어,
@@ -287,19 +288,22 @@ test('옛 앱과 섞여 있을 때: 업데이트하지 않은 앱이 먼저 접�
       assert.deepEqual(await texts(oldApp, room, a), ['전환 전의 글', '옛 앱이 쓴 글', '새 앱이 쓴 글'], first);
       assert.deepEqual(await texts(newApp, room, b), ['전환 전의 글', '옛 앱이 쓴 글', '새 앱이 쓴 글'], first);
       assert.deepEqual([...oldApp.problems, ...newApp.problems].filter((e) => !['key_conflict', 'key_current'].includes(e?.code)), [], first);
-      // 옛 앱이 공개로 방을 만들어도 초대 전용 방이 되고, 초대한 사람과 구성원마다 잠근 열쇠로 읽고 씀
+      // 옛 앱이 공개로 방을 만들면 공개 채널이 되지만, 열쇠를 알려 주는 길은 'private'(열쇠 구조)라 옛 앱도 구성원마다 잠근 열쇠로 읽고 씀(공간 열쇠를 쓰지 않음)
       const made2 = await oldApp('POST', '/api/rooms', { title: '옛 앱이 만든 공개 방', visibility: 'public', ai: 'none', invite: [{ userId: b.id }] }, a.token);
-      assert.equal(made2.room.visibility, 'private');
+      assert.equal(made2.room.visibility, 'public');
       await sync();
       await say(oldApp, made2.room.id, a, '옛 앱의 새 방 글');
       assert.deepEqual(await texts(newApp, made2.room.id, b), ['옛 앱의 새 방 글'], first);
       assert.ok(keyRows(w, made2.room.id).every((k) => k.userId > 0));
-      // 옛 앱이 부르던 것들: 둘러보기에 쓰던 방 목록에는 내 방만, 스스로 들어가기는 안내와 함께 거절, 공개로 바꾸기도 거절, 구성원 없는 방 목록은 빈 목록
+      // 옛 앱이 부르던 것들: 둘러보기에 쓰던 방 목록에는 내 방만, 비공개 방에 스스로 들어가기는 안내와 함께 거절, 구성원 없는 방 목록은 빈 목록.
+      // 공개로 바꾸기는 이제 받지만, 열쇠는 그대로 구성원마다 잠근 것이라 서버를 다시 켜도 비공개로 되돌리지 않음
       const lonely = (await newApp('POST', '/api/rooms', { title: '나래만 있는 방', ai: 'none' }, b.token)).room.id;
       assert.equal((await w.raw('GET', '/api/rooms', null, a.token)).rooms.some((r) => r.id === lonely || r.joined === false), false);
       const self = await w.raw('POST', `/api/rooms/${lonely}/join`, { ai: 'none' }, a.token);
       assert.deepEqual([self.status, self.error.code, self.error.message], [403, 'invite_only', '초대받은 사람만 들어올 수 있어요.']);
-      assert.equal((await w.raw('PATCH', `/api/rooms/${room}`, { visibility: 'public' }, a.token)).error.code, 'invite_only');
+      assert.equal((await w.raw('PATCH', `/api/rooms/${room}`, { visibility: 'public' }, a.token)).room.visibility, 'public');
+      await w.restart();
+      assert.equal(roomState(w, room).visibility, 'public');
       assert.deepEqual((await w.raw('GET', `/api/spaces/${w.srv.db.prepare('SELECT space_id FROM rooms WHERE id = ?').get(room).space_id}/orphan-rooms`, null, a.token)).rooms, []);
     } finally { await w.stop(); }
   }
@@ -350,6 +354,8 @@ test('서버를 켤 때의 정리: 모두 나가 구성원이 없는 보관되�
     // 예전 서버가 남긴 모양: 모두 나가 구성원이 0명인 공개 방, 혼자 있던 사람이 공간에서 빠져 보관된 방, (있을 수 없지만) 구성원 줄이 없는 1:1 대화
     w.srv.db.prepare('DELETE FROM members WHERE room_id IN (?, ?, ?)').run(empty, orphan, emptyDm);
     w.srv.db.prepare("UPDATE rooms SET visibility = 'public' WHERE id = ?").run(empty);
+    // 옛 공개 방의 모양: 지금 번호의 방 열쇠가 공간 열쇠로 잠긴 줄(받는 사람 0). 이 모양만 옛 공개 방으로 세고 켤 때 바꿔요(새 공개 채널은 그대로)
+    w.srv.db.prepare("INSERT INTO room_keys (room_id, version, user_id, space_key_version, wrapped, created_by, sig, prev, proof, created_at) SELECT id, key_version, 0, 1, 'legacy', created_by, 'legacy', 0, '', created_at FROM rooms WHERE id = ?").run(empty);
     w.srv.db.prepare('UPDATE rooms SET archived = 1 WHERE id = ?').run(orphan);
     const messages = w.count('messages WHERE room_id = ?', empty);
     assert.ok(messages >= 2);

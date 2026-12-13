@@ -109,6 +109,7 @@ export function systemRef(m, { hasName = false, stageLabel = (label) => label } 
     case 'direction': return meta.state === 'agreed' ? { key: 'system.direction.agreed', params: {}, needsName: false, who: false } : person(meta.state === 'changed' ? 'system.direction.changed' : 'system.direction.proposed');
     case 'bot_chain': return person(meta.on ? 'system.botChainOn' : 'system.botChainOff');
     case 'history_visible': return person(meta.on ? 'system.historyOn' : 'system.historyOff');
+    case 'visibility': return person(meta.public ? 'system.visibilityPublic' : 'system.visibilityPrivate');
     case 'question_context': return meta.by === 'admin' ? known('system.questionContextAdmin') : person(meta.on ? 'system.questionContextOn' : 'system.questionContextOff');
     case 'stage': return meta.to?.label ? person('system.stage', { label: stageLabel(meta.to.label) }) : raw(true);
     // 멈춘 사람은 이 줄의 글쓴이예요(본문에도 그 이름이 들어 있음). 글쓴이 이름을 모르면 저장된 본문 그대로.

@@ -323,7 +323,7 @@ export default {
   bad_space: "Couldn't find the workspace. Please select again.",
   bad_flow_2: "Something went wrong with this request. Update the app and try again.",
   bad_limit: (p) => `Couldn't load this list. The limit must be a whole number from 1 to ${p.page}.`,
-  invite_only: "Channels are invite only. This can't be made public.",
+  bad_visibility: 'Choose public or private.',
   not_owner: "Only the person who created the channel or an admin can change archiving.",
   not_owner_2: "Only the person who created the channel or an admin can change this setting.",
   disabled_2: "The server admin has turned this feature off.",

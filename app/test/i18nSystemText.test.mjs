@@ -46,6 +46,7 @@ test('en: 모든 이벤트가 영어 문장으로(이름 있음·없음), 이름
     ev('link', {}, '이 채널의 링크를 넣었어요.'), ev('link'), ev('link', { cleared: true }),
     ev('flow', { on: true }), ev('flow', { on: false }), ev('bot_chain', { on: true }), ev('bot_chain', { on: false }),
     ev('history_visible', { on: true }), ev('history_visible', { on: false }),
+    ev('visibility', { public: true }), ev('visibility', { public: false }),
     ev('question_context', { on: true }), ev('question_context', { on: false }), ev('question_context', { by: 'admin' }),
     ev('stage', { to: { label: 'Design' } }), ev('bot_chain_stop'), ev('bot_chain_stop', { reason: 'repeat' }),
     ev('service_bot', { action: 'place', bot: { name: 'Reviewer' } }), ev('service_bot', { action: 'replace', bot: { name: 'Sync' }, prev: { name: 'Old' } }),

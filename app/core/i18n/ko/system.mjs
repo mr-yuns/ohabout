@@ -37,6 +37,8 @@ export default {
   },
   botChainOn: { named: '{name} 님이 봇끼리 서로 부르기를 켰어요.', plain: '봇끼리 서로 부르기를 켰어요.' },
   botChainOff: { named: '{name} 님이 봇끼리 서로 부르기를 껐어요.', plain: '봇끼리 서로 부르기를 껐어요.' },
+  visibilityPublic: { named: '{name} 님이 이 채널을 공개로 바꿨어요.', plain: '이 채널을 공개로 바꿨어요.' },
+  visibilityPrivate: { named: '{name} 님이 이 채널을 비공개로 바꿨어요.', plain: '이 채널을 비공개로 바꿨어요.' },
   historyOn: { named: '{name} 님이 새 구성원에게 이전 메시지 보이기를 켰어요.', plain: '새 구성원에게 이전 메시지 보이기를 켰어요.' },
   historyOff: { named: '{name} 님이 새 구성원에게 이전 메시지 보이기를 껐어요.', plain: '새 구성원에게 이전 메시지 보이기를 껐어요.' },
   questionContextOn: { named: '{name} 님이 질문 조사 때 최근 메시지 참고를 켰어요.', plain: '질문 조사 때 최근 메시지 참고를 켰어요.' },

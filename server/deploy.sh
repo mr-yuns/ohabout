@@ -280,10 +280,10 @@ COUNT_JS="/*count*/ const { DatabaseSync } = require('node:sqlite'); const db = 
 is_counts() { [[ "$1" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]]; }
 # 켤 때의 정리·전환 대상을 "정리대상방 그방들의글 공개방 지운방누계 정리켜짐" 한 줄로 냅니다(읽기 전용으로 엶. 방 번호·제목은 내지 않음).
 #   정리 대상: 1:1 대화가 아니고 보관되지 않았으며 구성원이 0명인 방(서버의 emptyRooms 와 같은 조건). 새 서버가 켜지며 지웁니다(ROOM_PURGE_EMPTY=0 이면 지우지 않음).
-#   공개 방: visibility 가 public 인 방(새 서버가 켜지며 초대 전용으로 바꿈).
+#   공개 방: 지금 번호의 방 열쇠가 공간 열쇠로 잠긴 옛 공개 방(새 서버가 켜지며 초대 전용으로 바꿈). 새 공개 채널은 세지 않습니다.
 #   지운 방 누계: 서버가 meta 에 쌓아 둔 deleted_rooms. 정리 켜짐: 이 JS 를 돌린 컨테이너의 ROOM_PURGE_EMPTY 가 0 이 아닌지(새 컨테이너 안에서 돌릴 때만 의미가 있음).
 # 표·열이 없는 옛 DB 는 0 으로 봅니다.
-PURGE_JS="/*purge*/ const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(process.env.ROOM_DB || '/data/rooms.db', { readOnly: true }); const one = (sql, arg) => { try { return Number(Object.values(db.prepare(sql).get(arg) || {})[0]) || 0; } catch (e) { return 0; } }; const EMPTY = 'FROM rooms r WHERE r.kind != ? AND r.archived = 0 AND NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id)'; console.log([one('SELECT COUNT(*) ' + EMPTY, 'dm'), one('SELECT COUNT(*) FROM messages WHERE room_id IN (SELECT r.id ' + EMPTY + ')', 'dm'), one('SELECT COUNT(*) FROM rooms WHERE visibility = ?', 'public'), one('SELECT value FROM meta WHERE key = ?', 'deleted_rooms'), process.env.ROOM_PURGE_EMPTY === '0' ? 0 : 1].join(' ')); db.close();"
+PURGE_JS="/*purge*/ const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(process.env.ROOM_DB || '/data/rooms.db', { readOnly: true }); const one = (sql, arg) => { try { return Number(Object.values(db.prepare(sql).get(arg) || {})[0]) || 0; } catch (e) { return 0; } }; const EMPTY = 'FROM rooms r WHERE r.kind != ? AND r.archived = 0 AND NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id)'; console.log([one('SELECT COUNT(*) ' + EMPTY, 'dm'), one('SELECT COUNT(*) FROM messages WHERE room_id IN (SELECT r.id ' + EMPTY + ')', 'dm'), one('SELECT COUNT(*) FROM rooms r WHERE r.visibility = ? AND r.key_version > 0 AND EXISTS (SELECT 1 FROM room_keys k WHERE k.room_id = r.id AND k.version = r.key_version AND k.user_id = 0)', 'public'), one('SELECT value FROM meta WHERE key = ?', 'deleted_rooms'), process.env.ROOM_PURGE_EMPTY === '0' ? 0 : 1].join(' ')); db.close();"
 is_purge() { [[ "$1" =~ ^[0-9]+\ [0-9]+\ [0-9]+\ [0-9]+\ [01]$ ]]; }
 # 새 서버가 뜬 뒤에 DB 를 건드렸는지: 배포 전 사본과 지금 파일(rooms.db, rooms.db-wal)이 다르면 건드린 것으로 봅니다.
 db_changed() {
