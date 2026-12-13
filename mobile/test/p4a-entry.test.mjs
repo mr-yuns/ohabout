@@ -9,7 +9,7 @@ const auth = read('src/ui/Auth.jsx');
 
 test('2.1 연결 안 됨: Mac 연결 화면 문구, 시도 횟수, 세 번 넘으면 까닭 셋, 로그아웃은 확인 시트', () => {
   assert.match(auth, /export function Offline\(\{ room, tries = 1, onRetry, onLogout, onError \}\)/);
-  assert.match(auth, /const off = tries > 3;/);
+  assert.match(auth, /const n = Math\.max\(1, tries\);[^\n]*\n\s*const off = n > 3;/);
   assert.match(auth, /t\('auth\.connect\.offTitle'\) : t\('auth\.connect\.connecting'\)/);
   for (const k of ['auth.connect.net', 'mobile.auth.netSub', 'auth.brand.vpn', 'auth.connect.vpnSub', 'auth.connect.maint', 'auth.connect.askAdmin']) assert.ok(auth.includes(`t('${k}'`), k);
   assert.match(auth, /<ConfirmSheet open=\{askOut\}[^\n]*title=\{t\('mobile\.me\.logoutAsk'\)\}/);

@@ -188,7 +188,8 @@ export function Offline({ room, tries = 1, onRetry, onLogout, onError }) {
   const [askOut, setAskOut] = useState(false);
   const [last, setLast] = useState(() => new Date());
   useEffect(() => { setLast(new Date()); }, [tries]);
-  const off = tries > 3;
+  const n = Math.max(1, tries); // 처음 화면에 오기 전 시도 수가 0 으로 남아도 "1번째"부터
+  const off = n > 3;
   let host = '';
   try { host = new URL(room.serverUrl).host; } catch { host = ''; }
   return (
@@ -205,7 +206,7 @@ export function Offline({ room, tries = 1, onRetry, onLogout, onError }) {
             <li><Ico n="server" s={16} /><div><b>{t('auth.connect.maint')}</b><small>{host ? t('auth.connect.maintSub', { host }) : null} {t('auth.connect.askAdmin')}</small></div></li>
           </ul>
         ) : null}
-        <p className="m-tries"><Ico n={off ? 'clock' : 'refresh'} s={14} /><span>{off ? t('auth.connect.tries', { n: tries, time: clock(last.toISOString()) }) : t('mobile.auth.everyFew', { n: tries })}</span></p>
+        <p className="m-tries"><Ico n={off ? 'clock' : 'refresh'} s={14} /><span>{off ? t('auth.connect.tries', { n, time: clock(last.toISOString()) }) : t('mobile.auth.everyFew', { n })}</span></p>
         <div className="acts2">
           <Busy className="btn primary lg wide" onClick={onRetry}>{t('auth.connect.retryNow')}</Busy>
           <button type="button" className="btn text lg wide" onClick={() => { haptic('tap'); setAskOut(true); }}>{t('nav.rail.logout')}</button>
