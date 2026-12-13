@@ -16,7 +16,7 @@ test('찾기 칸 부품: 여는 단추(대화 목록 ⌘K)와 그 자리에서 �
   assert.equal((find.match(/\{kbd && <Kbd keys=\{kbd\} \/>\}/g) || []).length, 2);
   assert.match(find, /\{value && <button type="button" className="side-find-clear" aria-label="검색어 지우기" onClick=\{\(\) => \{ onChange\(''\); input\.current\?\.focus\(\); \}\}>/);
   assert.match(shell, /^\.side-find-input input \{ flex: 1; min-width: 0; height: 100%;/m);
-  assert.match(shell, /^\.side-find-input:focus-within \{ background: var\(--surface\); border-color: var\(--accent\); box-shadow: var\(--ring\); \}/m);
+  assert.match(shell, /^\.side-find-input:focus-within \{ background: var\(--surface\); border-color: var\(--focus-line\); box-shadow: var\(--ring\); \}/m); // 초점 테두리 토큰(어둡게는 밝은 강조색)
 });
 
 test('홈·채널·다이렉트 메시지·알림 목록: 머리 아래 찾기 칸이 없음(⌘K 는 위 막대 입력창 칸이 맡음, 이름 거르기 칸·검색 아이콘 없음)', () => {
