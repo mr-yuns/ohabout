@@ -97,7 +97,7 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
   );
 
   const bars = (
-    <div className="step"><span className="bars">{[1, 2, 3].map((n) => <i key={n} className={n <= k ? 'on' : ''} />)}</span>{t('mobile.setup.stepN', { k })}</div>
+    <div className="step"><span className="bars">{[1, 2, 3].map((n) => <i key={n} className={n <= k ? 'on' : ''} />)}</span><span>{t('mobile.setup.stepN', { k })}</span></div>
   );
   return (
     <main className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k })}>
@@ -121,7 +121,7 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
         <h1>{t('onboarding.steps.look.label')}</h1>
         <p className="lead">{t('mobile.setup.lookLead')}</p>
         <div className="m-fld"><span>{t('onboarding.look.brightness')}</span>
-          <div className="m-modes" role="radiogroup" aria-label={t('onboarding.look.brightness')}>{modes(t).map(([v, l, c]) => <button key={v} type="button" role="radio" aria-checked={theme.mode === v} className={theme.mode === v ? 'on' : ''} onClick={() => setTheme({ mode: v })}><span className={`m-pv ${c}`}><i /><i /><i style={{ width: '70%' }} /><i style={{ width: '40%' }} /></span>{l}</button>)}</div></div>
+          <div className="m-modes" role="radiogroup" aria-label={t('onboarding.look.brightness')}>{modes(t).map(([v, l, c]) => <button key={v} type="button" role="radio" aria-checked={theme.mode === v} className={theme.mode === v ? 'on' : ''} onClick={() => setTheme({ mode: v })}><span className={`m-pv ${c}`}><i /><i /><i style={{ width: '70%' }} /><i style={{ width: '40%' }} /></span><span>{l}</span></button>)}</div></div>
         <div className="m-fld" style={{ marginTop: 20 }}><span>{t('settings.accent.label')}</span>
           <div className="m-grp"><div className="m-swatch" role="radiogroup" aria-label={t('settings.accent.label')}>{swatches.map((a) => <button key={a.value} type="button" role="radio" aria-checked={theme.accent === a.value} className={theme.accent === a.value ? 'on' : ''} aria-label={a.label} onClick={() => setTheme({ accent: a.value })}><span className={`dot${a.value === 'custom' ? ' custom' : ''}`} style={a.value === 'custom' ? { '--c': theme.custom || DEFAULT_CUSTOM_ACCENT } : { background: `var(--sw-${a.value})` }}><Ico n="check" s={16} /></span>{a.label}</button>)}</div></div>
           <p className="m-note" style={{ margin: '4px 2px 0' }}>{t('mobile.setup.accentNote')}</p></div>

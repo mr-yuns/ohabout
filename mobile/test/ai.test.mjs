@@ -944,7 +944,7 @@ test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추�
   const css = readFileSync(fileURLToPath(new URL('../src/mobile.css', import.meta.url)), 'utf8');
   assert.match(css, /\.ai-step-head \{[^}]*min-height: var\(--tap\);/);
   assert.match(css, /\.ai-wait-row \{[^}]*min-height: var\(--tap\);/);
-  assert.match(css, /\.ai-dock-step::before \{ content: ''; position: absolute; inset: calc\(\(2rem - var\(--tap\)\) \/ 2\); \}/);
+  assert.match(css, /\.ai-dock-step \{[^}]*width: var\(--tap\); height: var\(--tap\); margin: -8px 0;/); // 아이콘 단추 44·12(SPEC 2.2), 머리 줄 높이는 음수 바깥 여백으로 그대로
 });
 
 test('대화 화면의 사용 한도 줄은 Mac 처럼 경고 구간일 때만(평소에는 정보 시트, 최종 검토 S15)', () => {

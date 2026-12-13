@@ -3,11 +3,11 @@
 .list-head b { color: var(--sub); font-size: var(--fs-sm); font-weight: 500; }
 .group + .group { margin-top: 8px; }
 /* 프로필 카드와 1:1 대화 단추는 같은 좌우 여백(.pf 의 화면 여백) 안에서 폭을 맞춥니다. */
-.pf-card { padding: 16px 16px 20px; margin: 12px 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.pf-card { padding: 16px 16px 16px; margin: 12px 0 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .pf-go { margin: 12px 0 0; }
 .pf-block { display: grid; margin: 8px 0 0; } /* 다른 단추와 같은 폭(좌우 여백을 두 번 두지 않음, 점검 PX-049) */
 /* 신고·차단은 한 단계 낮은 위험 단추: 빨간 글, 바탕 없음(주 단추와 무게가 같아 보이지 않게, 점검 PX-049) */
-.pf-quiet-danger, .pf-block > .btn.danger { min-height: 50px; border: 0; background: transparent; box-shadow: none; color: var(--danger-ink); font-weight: 600; }
-.pf-block > .btn { min-height: 50px; }
+.pf-quiet-danger, .pf-block > .btn.danger { min-height: var(--h-big); font-size: var(--fs-title-s); border-color: transparent; background: transparent; box-shadow: none; color: var(--danger-ink); font-weight: 600; }
+.pf-block > .btn { min-height: var(--h-big); font-size: var(--fs-title-s); } /* 단추 big(50·17) */
 .pf-quiet-danger:active, .pf-block > .btn.danger:active { background: var(--danger-bg); }
 

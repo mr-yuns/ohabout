@@ -39,11 +39,12 @@ test('입력칸과 검색 칸 글씨는 픽셀로 박거나 16px 아래를 막�
     .filter(([, sel, body]) => fieldRule.test(sel) && /font(?:-size)?:[^;]*(\d+(?:\.\d+)?px|max\(16px)/.test(body))
     .map(([, sel]) => `${f} ${sel.trim()}`));
   assert.deepEqual(bad, []);
-  const base = /\.task-text strong\s*\{[^}]*font-size:\s*(var\(--fs-[a-z]+\))/.exec(css('tasks.css'))[1];
-  assert.match(css('../mobile.css'), new RegExp(`input, textarea, select \\{[^}]*font-size: ${base.replace(/[()]/g, '\\$&')}`));
-  assert.match(css('home.css'), new RegExp(`\\.memo-input \\{[^}]*font-size: ${base.replace(/[()]/g, '\\$&')}`));
-  // 홈 맨 위 검색 칸은 한 단계 작게(목록 위에서 너무 크게 보이지 않게)
-  assert.match(css('home.css'), /\.m-find \{[^}]*font-size: var\(--fs-sub\)/);
+  // 입력칸 글자는 --fs-input(1rem) 하나(SPEC 2.3): 글씨 크기 설정을 따르고, 16px 아래로 내려가 iOS 가 화면을 확대하지 않게
+  assert.match(css('../mobile.css'), /--fs-input: 1rem;/);
+  assert.match(css('../mobile.css'), /input, textarea, select \{[^}]*font-size: var\(--fs-input\)/);
+  assert.match(css('home.css'), /\.memo-input \{[^}]*font-size: var\(--fs-input\)/);
+  // 홈 맨 위 찾기 칸(누르면 찾기 화면)은 찾기칸과 같은 모양·글자
+  assert.match(css('home.css'), /\.m-find \{[^}]*font-size: var\(--fs-input\)/);
 });
 
 test('홈 새 메모의 [저장]은 글을 쓰면 칸 아래 오른쪽에 나와요', () => {

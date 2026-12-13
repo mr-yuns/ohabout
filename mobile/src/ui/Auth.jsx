@@ -28,7 +28,7 @@ function Scr({ back, onBack, backDisabled, step, children }) {
   );
 }
 const Fld = ({ label, children }) => <label className="m-fld"><span>{label}</span>{children}</label>;
-const Step = ({ k, n, t }) => <div className="step">{t}<span className="bars" aria-hidden="true">{Array.from({ length: n }, (_, i) => <i key={i} className={i < k ? 'on' : ''} />)}</span></div>;
+const Step = ({ k, n, t }) => <div className="step"><span>{t}</span><span className="bars" aria-hidden="true">{Array.from({ length: n }, (_, i) => <i key={i} className={i < k ? 'on' : ''} />)}</span></div>;
 const Err = ({ children, id }) => <p className="m-err" role="alert" id={id}><Ico n="info" s={16} />{children}</p>;
 const Go = ({ busy, busyText, children, ...rest }) => <button type="submit" className={`m-btn${busy ? ' busy' : ''}`} {...rest}>{busy ? <><MSpin />{busyText}</> : children}</button>;
 // 비밀번호 칸 + 오른쪽 보기 단추(44pt). 보기 상태는 칸마다 따로예요.

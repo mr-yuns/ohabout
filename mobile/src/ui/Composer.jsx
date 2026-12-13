@@ -274,7 +274,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         <ul className="mention-picks" role="listbox" aria-label={t('mobile.composer.mentionList')}>
           {picks.map((m) => (
             <li key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'bot' : 'member'}-${m.userId}`}>
-              <button type="button" role="option" aria-selected="false" className={m.svcBot && !m.canAsk ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(m)}>
+              <button type="button" role="option" aria-selected="false" aria-disabled={m.svcBot && !m.canAsk ? 'true' : undefined} className={m.svcBot && !m.canAsk ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(m)}>
                 {m.svcBot ? <SvcPick c={m} /> : <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} ai={!!m.aiMention} size="sm" />}
                 {m.svcBot ? null : m.aiMention ? (
                   // 사람의 봇: "@별칭" 뒤에 "○○님의 봇 · 플랫폼 · 호출 가능"(Mac 의 MentionList 와 같은 말)
