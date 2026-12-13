@@ -1,6 +1,6 @@
 // 작업 공간 에이전트와 채널 봇을 나눈 화면의 작은 규칙(docs 설계 agent-bot-split 4.2).
 // 봇 창(AiSetup.jsx)은 플랫폼·모델만, 내 역할은 채널 정보(InfoPanel.jsx), 폴더·스위치는 작업 공간 패널(WorkspacePanel.jsx)에서 바꿔요.
-import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
+import { canContinueAgentTask, isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { pathParts } from './pathParts.js';
 import { aiCheckLabel, aiLabelOf, cantUseText } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
@@ -86,4 +86,24 @@ export function flowStartBlock({ ai, check, local, folder }) {
     return reason ? t('chat.room.notReadyWs', { reason }) : t('chat.room.notReadyWsDefault');
   }
   return '';
+}
+
+/**
+ * 작업 공간의 [에이전트 작업 이어 가기] 창에 보일 플랫폼(ws: 작업 공간 정보, ai: 지금 플랫폼, openFirst: 작업 공간을 아직 열지 않음).
+ * 작업 공간이 없으면 이 Mac 에 연결한 대화용 플랫폼 모두(고른 작업의 플랫폼으로 열려요, orchestrator.openChannelWorkspace adopt.ai),
+ * 이미 열려 있으면 그 플랫폼 하나예요. 연결했지만 지금 쓸 수 없는 플랫폼(로그인 필요·설치 필요 등)도 칩은 두고,
+ * 그 작업은 흐리게 까닭과 함께 보이게 blocked 에 까닭을 담아요(빠뜨리지 않게). → { ais, blocked: { 플랫폼: 까닭 } }
+ */
+export function adoptPlatforms(ws, ai, openFirst) {
+  if (!openFirst) return { ais: [ai], blocked: {} };
+  const linked = (ws?.platforms || []).filter((p) => p?.connected && canContinueAgentTask(p.id));
+  const ids = linked.map((p) => p.id);
+  const blocked = {};
+  for (const p of linked) {
+    if (p.available && p.ok) continue;
+    const check = aiCheckLabel(p, p.name || aiLabelOf(p.id));
+    blocked[p.id] = p.why || check.help || check.text;
+  }
+  const ais = ids.includes(ai) || !canContinueAgentTask(ai) ? (ids.length ? ids : [ai]) : [ai, ...ids];
+  return { ais, blocked };
 }

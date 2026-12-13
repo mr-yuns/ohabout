@@ -85,7 +85,7 @@ test('안 읽은 것 [모두 보기]: 알림 목록이 아니라 그 자리에�
   assert.match(sec, /roomBody\(allUnread \? unread : unread\.slice\(0, BOARD_SHOWN\), '안 읽은 것이 없어요\.'\)/);
   const phone = readKoSource(new URL('../../mobile/src/ui/Home.jsx', import.meta.url), 'utf8');
   assert.match(phone, /const unread = boardUnread\(roomsInSpace\(c\.rooms, c\.space\)\);/);
-  assert.match(phone, /link=\{unread\.length > BOARD_MAX \? '더 보기' : ''\}/);
+  assert.match(phone, /link=\{unread\.length > BOARD_MAX \? '모두 보기' : ''\}/, 'Mac 홈 묶음 링크와 같은 말');
 });
 
 test('홈 숫자 카드: 실제 자료로 계산하고, 자료가 없으면 0 과 "없어요" 문구(비교 문구는 어제 자료가 있을 때만)', () => {

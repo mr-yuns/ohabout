@@ -48,8 +48,12 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   assert.equal(runner.split('내 역할과 봇 플랫폼에서 선택해 주세요.').length - 1, 0);
   assert.equal(runner.split('설정에서 작업 공간 기본 플랫폼을 선택해 주세요.').length - 1, 1);
   assert.ok(read('electron/orchestrator.mjs').split('작업 공간에서 확인해 주세요').length - 1 >= 3);
-  // 방 메뉴의 항목 이름도 같은 말
-  assert.match(read('src/components/RoomMenu.jsx'), />내 역할과 봇 플랫폼<\/MenuItem>/);
+  // 방 메뉴: 채널 봇 설정은 [내 봇 설정](머리글 내 봇 창), 역할은 [내 역할](채널 정보) 두 줄로 나눠요(2026-12-13 봇 설정을 한곳으로 모음)
+  const ko = createI18n('ko');
+  assert.equal(ko.t('chat.roomMenu.botSetup'), '내 봇 설정');
+  assert.equal(ko.t('chat.roomMenu.myRole'), '내 역할');
+  assert.match(read('src/components/RoomMenu.jsx'), />내 봇 설정<\/MenuItem>/);
+  assert.match(read('src/components/RoomMenu.jsx'), />내 역할<\/MenuItem>/);
 });
 
 test('진행 단계 줄: 이름을 아직 적지 않은 단계는 줄임표가 아니라 "이름 없음"', () => {
@@ -67,11 +71,13 @@ test('확인 창은 열려 있는 메뉴(내 AI 선택 창)보다 위에 떠서 
   assert.match(read('src/ui.jsx'), /<div className=\{`overlay\$\{size === 'confirm' \? ' confirm' : ''\}\$\{centered \? ' center' : ''\}`\}/);
 });
 
-test('링크 칸 자리 글, 방 둘러보기는 없고 방은 찾기(⌘K)에서 찾음', () => {
+test('링크 칸 자리 글, 예전 방 둘러보기는 없고 방은 찾기(⌘K)에서 찾음(공개 채널만 채널 둘러보기에)', () => {
   assert.match(readFileSync(new URL('../core/i18n/ko/chat.mjs', import.meta.url), 'utf8'), /placeholder: 'https:\/\/ 주소를 넣고 띄어쓰기',/);
   const rooms = read('src/dialogs/RoomDialogs.jsx');
-  // 방 둘러보기 창과 그 문구·모양은 없음. 같은 이름의 방 안내는 찾기(⌘K)만 가리킴
-  assert.ok(!rooms.includes('BROWSE_NO_DESC') && !rooms.includes('BrowseDialog') && !rooms.includes('둘러보기'));
+  // 예전 방 둘러보기 창과 그 문구·모양은 없음. 같은 이름의 방 안내는 찾기(⌘K)만 가리킴
+  // 채널 둘러보기(BrowseChannelsDialog)는 공개 채널 목록(public-rooms)만 보여 줌(비공개 채널은 초대로만)
+  assert.ok(!rooms.includes('BROWSE_NO_DESC') && !rooms.includes('export function BrowseDialog'));
+  assert.ok(rooms.includes('/public-rooms`') && rooms.includes('/join-public`'));
   assert.ok(rooms.includes('같은 이름의 채널이 있어요.') && !rooms.includes('검색(⌘K)에서 열 수 있어요'));
   assert.ok(!read('src/styles.css').includes('.browse-'));
   // 찾기: 방 이름으로도 찾는다는 자리 글, 결과는 내 방 목록(구성원인 방)에서만 고르고 '참여 전' 표시는 없음

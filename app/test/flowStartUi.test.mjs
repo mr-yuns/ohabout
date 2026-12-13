@@ -30,7 +30,8 @@ test('시작 줄: "할 일이 왔어요" · 「제목」 · 까닭 · [시작] �
   assert.equal((html.match(/\[시작\]/g) || []).length, 1, '[시작] 안내는 한 번');
   assert.ok(!FLOW_START_TEXT.autoHelp.includes('[시작]'), '스위치 도움말은 [시작] 이야기를 하지 않음');
   const noWs = renderToStaticMarkup(React.createElement(FlowStartRow, { roomId: 1, flow, ws: { has: false, available: true }, onToast: () => {} }));
-  assert.ok(noWs.includes(FLOW_START_TEXT.needWorkspace));
+  // 작업 공간이 없을 때: 까닭 줄(why.new)이 이미 '[시작]을 누르면 …에서 시작해요'라고 말하니 '작업 공간을 열고 시작해요'를 겹쳐 싣지 않아요
+  assert.ok(!noWs.includes(FLOW_START_TEXT.needWorkspace) && noWs.includes(FLOW_START_TEXT.why.new), '같은 안내를 두 번 싣지 않음');
   const running = renderToStaticMarkup(React.createElement(FlowStartRow, { roomId: 1, flow: { ...flow, incoming: [], running: { kind: 'work', taskId: 10 }, runningTitle: '로그인 버그 고치기' }, onToast: () => {} }));
   assert.ok(running.includes(FLOW_START_TEXT.running('로그인 버그 고치기')) && !running.includes(`>${FLOW_START_TEXT.startButton}<`));
   const card = renderToStaticMarkup(React.createElement(FlowStartRow, { roomId: 1, flow: { ...flow, confirming: 10 }, onToast: () => {} }));

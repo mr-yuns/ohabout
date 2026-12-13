@@ -47,6 +47,11 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .task-options { margin-bottom: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .task-options .task-field { margin: 0; }
 .task-options .task-field:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* 에이전트 고르기(Mac 새 작업 창의 '대화형으로 쓰기' 목록): 두 칸 그리드에서 한 줄 전체, 줄마다 아이콘 칸 · 이름 · 만든 곳 · 체크 */
+.task-options .task-agents { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; min-width: 0; }
+.task-options .task-agents legend { float: left; width: 100%; padding: 8px 12px 2px; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
+.task-options .task-agents .switch-row { padding-left: 12px; padding-right: 12px; }
+.task-options .task-agents .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
 
 @media (max-width: 360px) {
   .task-options { grid-template-columns: 1fr; }
@@ -57,9 +62,8 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 
 /* 거르기: 플랫폼 칩 한 줄 + 오른쪽 끝 정렬 글자 단추 */
 .task-filters { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); margin: 2px 0 0; padding: 0 calc(var(--gut) + var(--right)) 0 0; }
-.task-chips { flex: 1; min-width: 0; margin: 0; padding-bottom: 0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--gut)), transparent); mask-image: linear-gradient(to right, #000 calc(100% - var(--gut)), transparent); } /* 오른쪽 끝이 흐려져 더 밀 수 있다고 알려요(칩이 뚝 잘려 보이지 않게) */
-.task-chips .chat-chip { display: inline-flex; align-items: center; gap: 4px; }
-.task-chips .chat-chip .agent-icon { display: inline-flex; color: var(--ink); }
+.task-chips { flex: 1; min-width: 0; margin: 0 0 0 calc(var(--gut) + var(--left)); } /* 거르기 막대(Mac 분할 모양)는 화면 여백에서 시작해 [정렬] 앞에서 끝나요 */
+.task-chips .chat-chip .agent-icon { display: inline-flex; }
 .task-sort { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
 .task-sort:active { opacity: .55; }
 /* 칩이 넘치면 정렬 단추 앞에서 잘리지 않고 흐려지며 사라지게 */
@@ -70,7 +74,7 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .home-group-link { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; min-height: max(44px, var(--tap)); padding: 0 4px 0 8px; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 500; }
 /* 내 메모(HomeMemo.jsx): 쓰기 칸 + [저장], 줄은 글(줄바꿈 그대로, 4줄까지) · 고정·때 */
 .memo-new { display: flex; align-items: flex-end; gap: 8px; padding: 8px calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); }
-.memo-input { flex: 1; min-width: 0; min-height: 44px; resize: none; border: 1px solid var(--field-edge); border-radius: var(--r-md); background: var(--surface); padding: 8px 12px; font: inherit; font-size: var(--fs-input); line-height: var(--lh-body); color: var(--ink); }
+.memo-input { flex: 1; min-width: 0; min-height: 44px; resize: none; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); padding: 8px 12px; font: inherit; font-size: var(--fs-input); line-height: var(--lh-body); color: var(--ink); }
 .memo-save { flex: none; min-height: 44px; }
 .memo-list { list-style: none; margin: 0; padding: 0; }
 .memo-row { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 12px calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); border: 0; background: none; text-align: left; color: var(--ink); }
@@ -100,7 +104,6 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .ap-lcard-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
 .ap-lcard-text b { font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-body); }
 .ap-lcard-text small { color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); overflow-wrap: anywhere; }
-.ap-lcard .ap-btns .btn { min-height: var(--tap); font-size: var(--fs-base); } /* 카드 안 단추 44(SPEC 2.1) */
 .task-mac .mac-chip { min-height: var(--tap); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); font-size: var(--fs-md); }
 .ap-lcard-pre { margin: 0; padding: 4px 8px; border-radius: var(--r-sm); background: var(--chip); color: var(--ink); font-size: var(--fs-md); line-height: var(--lh-body); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .ap-lcard-pre.mono { font-family: var(--mono, ui-monospace, monospace); -webkit-line-clamp: 1; }
@@ -132,3 +135,35 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 /* Mac 꺼짐: 마지막으로 받은 목록은 흐리게, 새 작업 단추는 옅게(점검 PX-052) */
 .task-offline-list { opacity: .5; pointer-events: none; }
 .icon-btn.dim { color: var(--muted); }
+
+/* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [모델 ⌄] · [승인 방식 ⌄] ……… 보내기.
+   칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13), 길면 말줄임. */
+.ai-composer .composer-tools { gap: 2px; min-width: 0; }
+.ai-composer .composer-attach-tool { flex: none; }
+.ai-meter { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 46%; min-height: var(--tap); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
+.ai-meter > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-meter > svg { flex: none; color: var(--muted); }
+.ai-meter:active { background: var(--hover); color: var(--ink); }
+.ai-meter.danger, .ai-meter.danger > svg { color: var(--danger-ink); }
+.ai-composer.off .composer-card { background: var(--chip); }
+/* 홈 에이전트 줄의 손이 가야 할 까닭(Mac 홈 .board-need): 기다림은 주의색 칩, 새 답·실패는 글자색만 */
+.task-text small.task-need { width: fit-content; max-width: 100%; }
+.task-text small.task-need.wait { padding: 0 6px; border-radius: var(--r-chip); background: var(--warn-bg); color: var(--warn-ink); font-weight: 500; }
+.task-text small.task-need.unread { color: var(--accent-ink); }
+.task-text small.task-need.failed { color: var(--danger-ink); }
+.ai-composer .composer-tools .composer-send.stop { background-color: var(--ink); color: var(--on-ink); } /* 멈추기: Mac 작업 입력칸처럼 진한 원 안 흰 네모 */
+
+/* 좁은 폰(320)의 입력칸 위 승인 카드: 제목 옆 ‹ 1/2 ›(누름 자리 44×2)가 자리를 먹어 제목이 세 줄로 접혔어요.
+   좁을 때만 제목이 한 줄 전체를 쓰고 넘기기는 다음 줄 오른쪽에 둬요(375 이상은 Mac 처럼 한 줄 그대로). */
+@media (max-width: 360px) {
+  .ai-dock .ap-card-head { flex-wrap: wrap; row-gap: 0; }
+  .ai-dock .ap-card-head > b { flex-basis: calc(100% - 36px); }
+  .ai-dock .ap-card-head > .ai-dock-pager { margin-left: auto; }
+}
+
+/* 키가 작은 폰(320×568)에서 승인 카드 칸과 한도 기다림 카드가 함께 뜨면 입력칸이 화면 밖으로 밀렸어요.
+   낮은 화면에서만 승인 칸 높이를 줄이고(카드 안에서 스크롤) 한도 카드를 촘촘하게 해 입력칸이 늘 보이게 해요(글은 자르지 않음). */
+@media (max-height: 640px) {
+  .ai-dock { max-height: 26vh; }
+  .ai-limit-card { margin-block: var(--sp-1); padding: var(--sp-3); gap: var(--sp-2); }
+}

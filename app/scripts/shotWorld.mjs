@@ -109,6 +109,8 @@ export const CHANNELS = [
     [[12, 5, 9, 5], 'lee', '새벽 경보는 DB 연결 풀 문제였어요. 정리해서 공유할게요.'],
   ], phoneMsgs: [[[11, 26, 3, 20], 'park', '새벽에 결제 API 응답이 느렸어요.']] },
   { key: 'infra', title: '인프라 점검', tone: 5, who: ['lee', 'park', 'me'], msgs: [], phoneTitle: '인프라 알림', phoneMsgs: [[[11, 27, 18, 2], 'lee', '배포 파이프라인이 끝났어요 · 3분 12초']] },
+  // 내가 아직 들어가지 않은 공개 채널: '채널 둘러보기'에 보임(내 채널 목록에는 없음)
+  { key: 'notice', title: '사내 공지', public: true, description: '회사 소식과 행사 안내', who: ['lee', 'kim', 'park'], msgs: [[[12, 1, 9, 0], 'lee', '12월 송년회는 19일 금요일이에요.']] },
 ];
 // 폰 기준 화면의 다이렉트 메시지: 세 사람만, 마지막 글이 다름
 export const PHONE_DMS = [
@@ -182,6 +184,35 @@ export const SVC_BOTS = [
   { name: '의존성 업데이트', handle: 'deps', runs: [], paused: true },
   { name: '배포 알림 봇', handle: 'deploy-note', runs: [['done', 'schedule', 180]] },
 ];
+// 봇 대화(촬영): 릴리스 봇에 플랫폼(Claude)을 정하고, 주인 열쇠로 잠근 대화 요약 두 개(마크다운 답 · 설정 카드 둘)를 넣어요.
+// hangul-ok-start: 촬영 견본 글(사람·봇이 쓴 글)
+export const SVC_CHAT = {
+  handle: 'release',
+  settings: { platform: 'claude', permission: 'ask', model: '', effort: '' },
+  runs: [
+    { ago: 40, ask: '지난주 릴리스에서 바뀐 것을 정리해 줘', text: '지난주 릴리스(`1.0.40` → `1.0.41`)에서 바뀐 것이에요.\n\n- **결제**: 카드 결제 재시도 간격을 3초로 늘렸어요.\n- **알림**: 푸시 알림 묶음 보내기를 켰어요.\n- **버그 수정**: 장바구니 합계가 0원으로 보이던 문제\n\n```sh\ngit log v1.0.40..v1.0.41 --oneline\n```' },
+    { ago: 12, ask: '매일 아침 9시에 CI 실패를 요약해서 #배포 채널에 올려 줘', text: '평일 오전 9시에 어제 CI 실패를 모아 요약하고 #배포 채널에 올릴게요. 아래 카드에서 [켜기]를 누르면 바로 시작해요. 결과를 올리려면 저를 #배포 채널에 두어야 해서 그 카드도 함께 드려요.',
+      setups: (room) => [
+        { type: 'schedule', title: '평일 아침 CI 실패 요약', schedule: { every: 'weekdays', time: '09:00', tz: 'Asia/Seoul' }, room, instructions: '어제 CI 실패를 저장소별로 묶어 원인 한 줄과 함께 요약해 줘' },
+        { type: 'place', room },
+        { type: 'settings', effort: 'high' },
+      ] },
+  ],
+};
+// hangul-ok-end
+export function fixSvcChat(db, keys, { seal, roomId = null } = {}) {
+  if (!keys || typeof seal !== 'function') return;
+  const bot = db.prepare('SELECT id, owner_id, rev FROM svc_bots WHERE handle = ? AND owner_id = ?').get(SVC_CHAT.handle, keys.userId);
+  if (!bot) return;
+  const rev = (bot.rev || 0) + 1;
+  db.prepare('UPDATE svc_bots SET sealed = ?, rev = ? WHERE id = ?').run(seal(SVC_CHAT.settings, keys, { key: `svcbot:${bot.id}`, rev }), rev, bot.id);
+  for (const r of SVC_CHAT.runs) {
+    const t = NOW - r.ago * 60e3;
+    const id = Number(db.prepare("INSERT INTO svc_bot_runs (bot_id, owner_id, kind, state, asker_id, platform, created_at, started_at, ended_at) VALUES (?, ?, 'chat', 'done', ?, 'claude', ?, ?, ?)").run(bot.id, bot.owner_id, bot.owner_id, t, t, t + 60e3).lastInsertRowid);
+    const summary = { ask: r.ask, text: r.text, ...(r.setups ? { setups: r.setups(roomId) } : {}) };
+    db.prepare('UPDATE svc_bot_runs SET sealed_summary = ? WHERE id = ?').run(seal(summary, keys, { key: `svcrun:${id}`, rev: 1 }), id);
+  }
+}
 // 봇 실행 기록(시각은 NOW 에서 거꾸로, 분 단위)
 export function fixSvcRuns(db, specs = SVC_BOTS) {
   const bots = db.prepare('SELECT id, owner_id, handle FROM svc_bots').all();
@@ -412,9 +443,9 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     }
     const flow = FLOW[ch.key];
     const botAi = (k) => BOTS[ch.key]?.[k] || 'none';
-    const room = (await P[owner].c.req('POST', '/api/rooms', { title: (phone && ch.phoneTitle) || ch.title, kind: flow ? 'feature' : 'discussion', ...(ch.description ? { description: ch.description } : {}), ...(flow ? { stages: flow.stages.map((label) => ({ label })) } : {}), ai: botAi(owner), spaceId: space.id, role: PEOPLE[owner].title, invite: rest.map((k) => ({ userId: P[k].id })) })).room;
+    const room = (await P[owner].c.req('POST', '/api/rooms', { title: (phone && ch.phoneTitle) || ch.title, kind: flow ? 'feature' : 'discussion', ...(ch.description ? { description: ch.description } : {}), ...(flow ? { stages: flow.stages.map((label) => ({ label })) } : {}), ai: botAi(owner), spaceId: space.id, ...(ch.public ? { visibility: 'public' } : {}), role: PEOPLE[owner].title, invite: rest.map((k) => ({ userId: P[k].id })) })).room;
     ids.rooms[ch.key] = room.id;
-    roomTimes.set(room.id, { created: at(11, 25, 9, 0) + CHANNELS.indexOf(ch) * 60e3, last: 0, key: ch.key, unread: (phone && ch.phoneUnread !== undefined ? ch.phoneUnread : ch.unread) ?? 0, sent: [] });
+    roomTimes.set(room.id, { created: at(11, 25, 9, 0) + CHANNELS.indexOf(ch) * 60e3, last: 0, key: ch.key, unread: (phone && ch.phoneUnread !== undefined ? ch.phoneUnread : ch.unread) ?? 0, sent: [], notMine: !ch.who.includes('me') });
     for (const k of rest) await P[k].c.vault.sync();
     for (const k of rest) await soft(`${ch.title} 입장`, () => P[k].c.req('POST', `/api/rooms/${room.id}/join`, { role: PEOPLE[k].title, ai: botAi(k) }));
     await me.vault.sync();
@@ -458,6 +489,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
   // 알림 몇 개가 쌓이도록: 안 읽은 글은 이미 위에서 남은 상태. 읽음 처리는 하지 않음.
   // 안 읽은 수를 기준에 맞춤(나주인이 아닌 사람이 쓴 글 중 마지막 N개만 안 읽음)
   for (const [roomId, info] of roomTimes) {
+    if (info.notMine) continue; // 내가 들어가지 않은 공개 채널(채널 둘러보기 견본)
     const keep = Math.max(0, info.sent.length - info.unread);
     if (!info.unread) await soft('읽음', () => me.api('POST', `/api/rooms/${roomId}/read`, { all: true }));
     else if (keep > 0) await soft('읽음', () => me.api('POST', `/api/rooms/${roomId}/read`, { lastId: info.sent[keep - 1] }));
@@ -475,8 +507,9 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
   for (const [k, sock] of Object.entries(socks)) if (sock && !ONLINE.includes(k) && k !== 'me') { sock.close(); delete socks[k]; }
   for (const key of Object.keys(BOTS)) if (BOTS[key].me && ids.rooms[key]) socks.me?.send({ type: 'ai_status', roomId: ids.rooms[key], status: 'offline' });
   clock.live();
+  const meKeys = P.me?.c.vault.me ? { ...P.me.c.vault.me } : null; // 봇 대화 견본(fixSvcChat)을 잠글 주인 열쇠: 잠그기 전에 베껴 둠
   for (const p of Object.values(P)) p.c.vault.lock?.();
-  return { password, me: { email: PEOPLE.me.mail, name: PEOPLE.me.name }, ids, gaps, live: () => clock.live(), close: () => Object.values(socks).forEach((sock) => sock?.close()) };
+  return { password, me: { email: PEOPLE.me.mail, name: PEOPLE.me.name }, meKeys, ids, gaps, live: () => clock.live(), close: () => Object.values(socks).forEach((sock) => sock?.close()) };
 }
 
 

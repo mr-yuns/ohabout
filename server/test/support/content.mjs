@@ -117,7 +117,7 @@ const PLAIN_BODY = [
   ['PATCH', `/api/org/settings`], ['PUT', `/api/me/directory-hidden`],
   ['PATCH', `/api/spaces/${ID}`], ['POST', `/api/spaces/${ID}/(?:delete|restore|members|keys)`], ['PATCH', `/api/spaces/${ID}/members/${ID}`],
   ['POST', `/api/keys/(?:requests|requests/review|grants|trust)`],
-  ['POST', `/api/rooms/${ID}/(?:join|reopen|leave|clear|members|read|keys)`], ['POST', `/api/rooms/${ID}/stage/(?:advance|pass/cancel)`], ['PATCH', `/api/rooms/${ID}/prefs`],
+  ['POST', `/api/rooms/${ID}/(?:join|join-public|reopen|leave|clear|members|read|keys)`], ['POST', `/api/rooms/${ID}/stage/(?:advance|pass/cancel)`], ['PATCH', `/api/rooms/${ID}/prefs`],
   ['POST', `/api/rooms/${ID}/threads/${ID}/read`], ['POST', `/api/rooms/${ID}/messages/${ID}/(?:reactions|pin|close|claim|poll|poll/close)`],
   // 대화방 게임의 행동(참가·나가기·시작·수·취소·끝내기)은 번호·좌표·선택만 담는 평문입니다(games/index.mjs, docs/e2ee-design.md 3절).
   // AI 심판 말놀이(5단계)의 판정·출제·심판 바꾸기·사람끼리 판정도 게임 상태라 평문이에요(사용자 확정: 퀴즈 정답·끝말잇기 단어는 서버 평문 게임 상태).

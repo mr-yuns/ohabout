@@ -5,7 +5,8 @@ import { cleanTheme } from '@core/settings.mjs';
 import { PHONE_FLOWS } from '@core/onboarding.mjs';
 import { MBrand, MSpin } from './Auth.jsx';
 import { useT } from '@app/lib/i18n.jsx';
-import { AvatarColors, errorText } from './parts.jsx';
+import { Avatar, AvatarColors, errorText, putPhoto } from './parts.jsx';
+import { usePhotoPicker } from './AccountPhoto.jsx';
 import { haptic } from './haptics.js';
 import './setupm.css';
 
@@ -22,6 +23,8 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
   const list = PHONE_FLOWS[flow] || PHONE_FLOWS.full;
   const [state, setState] = useState(() => ({ i: Math.max(0, list.indexOf(step)), name: user?.name || '', title: user?.title || '', tone: Number.isInteger(user?.tone) ? user.tone : null, busy: '', error: '', prefs: null }));
   const patch = (p) => setState((c) => ({ ...c, ...p }));
+  // 프로필 사진(Mac 처음 설정·설정 › 계정과 같은 값): 고르면 둥근 틀에서 맞추고, [다음]을 누를 때 이름·직함·색과 함께 저장해요.
+  const [pickPhoto, photoNode] = usePhotoPicker({ onPick: (photo) => patch({ photo, error: '' }), onError: (error) => patch({ error }) });
   const [perm, setPerm] = useState(push?.permission || '');
   useEffect(() => { setPerm(push?.permission || ''); return push?.watch?.((_, p) => setPerm(p || '')); }, [push]);
   const key = list[state.i] || list[0];
@@ -43,11 +46,13 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
     next('push', { push: granted });
   }
   async function saveProfile() {
-    const changed = state.name.trim() !== (user?.name || '') || state.title.trim() !== (user?.title || '') || state.tone !== (Number.isInteger(user?.tone) ? user.tone : null);
+    const changed = state.name.trim() !== (user?.name || '') || state.title.trim() !== (user?.title || '') || state.tone !== (Number.isInteger(user?.tone) ? user.tone : null) || state.photo !== undefined;
     if (!changed) return next('profile');
     patch({ busy: 'profile', error: '' });
     try {
-      const out = await room.api('PATCH', '/api/me', { name: state.name.trim() || user?.name, title: state.title.trim(), tone: state.tone });
+      const out = await room.api('PATCH', '/api/me', { name: state.name.trim() || user?.name, title: state.title.trim(), tone: state.tone, ...(state.photo !== undefined ? { photo: state.photo } : {}) });
+      if (state.photo) putPhoto(out.user.id, out.user.photoV, state.photo);
+      patch({ photo: undefined });
       onUser?.(out.user);
       patch({ busy: '' });
       next('profile');
@@ -91,8 +96,8 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
       <p className="lead" style={{ marginBottom: 18 }}>{t('mobile.setup.pushLead')}</p>
       <div className="m-bul">{bullets(t).map(([ic, tone, bt, d]) => <div key={bt}><span className="ic" style={{ background: `var(--${tone}-bg)`, color: `var(--${tone}-ink)` }}><Ico n={ic} s={16} /></span><span>{bt}<small>{d}</small></span></div>)}</div>
       <div className="grow" />
-      <button type="button" className={`m-btn${state.busy ? ' busy' : ''}`} onClick={allow}>{state.busy ? <><MSpin />{t('mobile.setup.turningOn')}</> : t('mobile.me.pushAllow')}</button>
-      <button type="button" className="m-btn text" disabled={!!state.busy} onClick={() => next('push', { push: false })}>{t('flow.startDialog.later')}</button>
+      <button type="button" className={`btn primary lg wide${state.busy ? ' busy' : ''}`} onClick={allow}>{state.busy ? <><MSpin />{t('mobile.setup.turningOn')}</> : t('mobile.me.pushAllow')}</button>
+      <button type="button" className="btn text lg wide" disabled={!!state.busy} onClick={() => next('push', { push: false })}>{t('flow.startDialog.later')}</button>
     </main>
   );
 
@@ -102,15 +107,20 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
   return (
     <main className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k })}>
       <div className="top" style={{ justifyContent: 'space-between' }}>
-        {state.i > 1 ? <button type="button" className="m-ib m-backb" aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
+        {state.i > 1 ? <button type="button" className="icon-btn m-backb" aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
         <button type="button" className="m-link" style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('bots.tf.skip')}</button>
       </div>
       {bars}
       {key === 'profile' && <>
         <h1>{t('onboarding.steps.profile.label')}</h1>
         <p className="lead">{t('mobile.setup.profileLead')}</p>
-        <div className="m-avpick"><span className={`avatar tone${toneNow}`}>{name[0]}</span>
+        <div className="m-avpick">
+          <button type="button" className="m-avbtn" onClick={() => { haptic('tap'); pickPhoto(); }} aria-label={t('account.profile.pickPhoto')}>
+            <Avatar id={user?.id} name={name} tone={toneNow} photoV={user?.photoV} photo={state.photo} size="xl" />
+            <span className="m-avcam" aria-hidden="true"><Ico n="plus" s={14} /></span>
+          </button>
           <AvatarColors value={toneNow} onChange={(tone) => patch({ tone })} /></div>
+        {photoNode}
         <div className="flds">
           <label className="m-fld"><span>{t('account.profile.name')}</span><input className="m-in" value={state.name} maxLength={30} autoComplete="name" onChange={(e) => patch({ name: e.target.value })} /></label>
           <label className="m-fld"><span>{t('mobile.me.titleOptional')}</span><input className="m-in" value={state.title} maxLength={30} placeholder={t('mobile.setup.titlePh')} autoComplete="organization-title" onChange={(e) => patch({ title: e.target.value })} /></label>
@@ -139,7 +149,7 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
         </>}
       </>}
       <div className="grow" />
-      <button type="button" className={`m-btn${state.busy === 'profile' ? ' busy' : ''}`} disabled={key === 'profile' && !state.name.trim()} onClick={key === 'profile' ? saveProfile : () => next(key)}>{state.busy === 'profile' ? <><MSpin />{t('settings.bot.saving')}</> : key === 'notify' ? t('onboarding.start') : t('bots.svcGg.next')}</button>
+      <button type="button" className={`btn primary lg wide${state.busy === 'profile' ? ' busy' : ''}`} disabled={key === 'profile' && !state.name.trim()} onClick={key === 'profile' ? saveProfile : () => next(key)}>{state.busy === 'profile' ? <><MSpin />{t('settings.bot.saving')}</> : key === 'notify' ? t('onboarding.start') : t('bots.svcGg.next')}</button>
     </main>
   );
 }

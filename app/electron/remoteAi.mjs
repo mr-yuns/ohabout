@@ -26,7 +26,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -434,6 +434,19 @@ export function slimHit(h) {
 }
 const ASK_CODES = new Set(['off', 'noagent', 'notice', 'busy', 'needcheck', 'blocked']); // 묻기를 시작하지 못한 까닭 중 폰이 사실대로 알려 줄 것
 const ASK_FIND_MAX = 20;
+const ASK_FIND_KINDS = new Set(['question', 'decision', 'file', 'ai']);
+// 폰이 보낸 찾기 거르기 값: 아는 칸만, 맞는 모양만 남겨요. 남는 것이 없으면 null(거르기 없음). 맞지 않는 칸이 있으면 요청을 거절해요.
+export function askFindFilter(raw) {
+  if (raw === undefined || raw === null) return null;
+  const bad = () => refuse('bad_request', t('main.remoteAi.searchTextIsntValid'));
+  if (typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some((k) => !['authorId', 'authorName', 'since', 'kind'].includes(k))) throw bad();
+  const f = {};
+  if (raw.authorName !== undefined && raw.authorId === undefined) throw bad();
+  if (raw.authorId !== undefined) { if (!Number.isSafeInteger(raw.authorId) || raw.authorId <= 0) throw bad(); f.authorId = raw.authorId; f.authorName = str(raw.authorName, 80); }
+  if (raw.since !== undefined) { if (!Number.isFinite(raw.since) || raw.since <= 0) throw bad(); f.since = raw.since; }
+  if (raw.kind !== undefined) { if (!ASK_FIND_KINDS.has(raw.kind)) throw bad(); f.kind = raw.kind; }
+  return Object.keys(f).length ? f : null;
+}
 
 export class RemoteAi {
   /**
@@ -619,6 +632,37 @@ export class RemoteAi {
       }
       // 폰에서 그 작업을 보고 있음: 새 답변을 읽음으로(Mac 목록·탭의 점도 함께 꺼짐)
       case 'solo.read': return { read: !!(await d.soloRead(soloKeyArg(a.key))) };
+      // 목록 줄의 밀기·길게 누르기(폰 P2): Mac 작업 메뉴(soloList.js sessionMenuItems)의 고정·이름 바꾸기·분기·보관·삭제와 같은 실행부.
+      // 옛 Mac 은 이 요청을 몰라 bad_op → 폰이 까닭을 알려요. 보관한 작업은 폰 목록에 오지 않아 보관 해제는 받지 않아요.
+      case 'solo.pin': {
+        if (typeof a.pinned !== 'boolean') throw refuse('bad_request', t('notes.local.solo.badPin'));
+        if (!d.soloPin) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = await d.soloPin(soloKeyArg(a.key), a.pinned);
+        return { pinned: !!r?.pinned };
+      }
+      case 'solo.rename': {
+        if (typeof a.name !== 'string' || !a.name.trim() || a.name.length > 200) throw refuse('bad_request', t('notes.local.solo.nameRequired'));
+        if (!d.soloRename) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = await d.soloRename(soloKeyArg(a.key), a.name);
+        return { name: str(r?.name, 200), savedToAi: r?.savedToAi === 'later' ? 'later' : r?.savedToAi !== false };
+      }
+      case 'solo.fork': {
+        if (!d.soloFork) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const next = await d.soloFork(soloKeyArg(a.key));
+        return { key: typeof next === 'string' ? next : str(next?.key, 240) };
+      }
+      // 하나만(폰 줄 하나). 삭제는 폰이 자기 확인 시트로 물은 뒤에만 보내요(실행부가 Mac 확인 창을 다시 띄우지 않음).
+      case 'solo.manage': {
+        if (!['archive', 'delete'].includes(a.action)) throw refuse('bad_request', t('main.app.couldntProcessRequestPlease'));
+        if (!d.soloManage) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = (await d.soloManage(a.action, soloKeyArg(a.key), a.busy === true)) || {};
+        const n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+        const sk = r.skipped && typeof r.skipped === 'object' ? r.skipped : {};
+        return {
+          action: a.action, total: n(r.total), done: n(r.done), ok: n(r.ok), failed: n(r.failed), reason: str(r.reason, 300), stopped: !!r.stopped, ...(r.cancelled ? { cancelled: true } : {}),
+          skipped: { channel: n(sk.channel), busy: n(sk.busy), elsewhere: n(sk.elsewhere), fresh: n(sk.fresh), unavailable: n(sk.unavailable) },
+        };
+      }
       case 'solo.start': {
         if (!isChatPlatform(a.ai)) throw refuse('bad_request', t('main.app.platformNameIsntValid')); // Claude·Codex 와 ACP 에이전트(Mac 이 다시 연결 여부를 봄)
         if (typeof a.folder !== 'string') throw refuse('bad_request', t('main.remoteAi.folderIsntValid'));
@@ -766,6 +810,27 @@ export class RemoteAi {
         const r = await d.wsSetPlatform(roomId, a.platform);
         return { changed: !!r?.changed, count: Number.isSafeInteger(r?.count) ? r.count : 0, workspace: await d.wsInfo(roomId) };
       }
+      // 채팅방 봇의 모델·추론 강도(폰 머리글의 내 봇 시트, Mac 내 봇 창의 모델 줄과 같은 칸). options 가 없으면 지금 값만 읽어요.
+      // 폰은 모델·추론 강도 글자만 보낼 수 있고, 값이 맞는지·그 플랫폼이 이 Mac 에 연결됐는지는 Mac 이 다시 봐요(main.mjs roomBotOptions).
+      case 'room.botOptions': {
+        const roomId = roomArg(a.roomId);
+        if (!isChatPlatform(a.ai)) throw refuse('bad_request', t('main.app.platformNameIsntValid'));
+        const o = a.options;
+        if (o !== undefined && o !== null && (typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => !['model', 'effort'].includes(k) || typeof o[k] !== 'string' || o[k].length > 160))) throw refuse('bad_request', t('main.app.settingValueIsntValid'));
+        if (!d.roomBotOptions) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = await d.roomBotOptions(roomId, a.ai, o || null);
+        return { model: str(r?.model, 160), effort: str(r?.effort, 20) };
+      }
+      // 에이전트 작업의 모델·추론 강도(폰 작업 화면 입력칸 아래 모델 칩, Mac 작업 화면 AiMeter 의 모델 메뉴와 같은 칸). options 가 없으면 지금 값만 읽어요.
+      // 폰은 모델·추론 강도 글자만 보낼 수 있어요. 승인 방식은 읽기만(mode)이라 폰에서 보호를 낮출 수 없어요. 값이 맞는지는 Mac 이 다시 봐요(main.mjs soloOptions).
+      case 'solo.options': {
+        const key = soloKeyArg(a.key);
+        const o = a.options;
+        if (o !== undefined && o !== null && (typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => !['model', 'effort'].includes(k) || typeof o[k] !== 'string' || o[k].length > 160))) throw refuse('bad_request', t('main.app.settingValueIsntValid'));
+        if (!d.soloOptions) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = await d.soloOptions(key, o || null);
+        return { model: str(r?.model, 160), effort: str(r?.effort, 20), mode: str(r?.mode, 40) };
+      }
       // AI에게 묻기(폰, docs/remote-ai.md): 화면의 묻기와 같은 길(main.mjs startAsk). 폰이 보낸 값은 askRequest 가 질문·워크스페이스·앞선 쌍·보고 있는 채널(context)만 남기고 걸러요
       // (앞선 카드(prior)·방·글 번호·발췌·한도는 폰이 정하지 못함. 보는 채널도 묻기 세션이 참여 여부를 다시 확인해요). 켜짐·처음 안내 확인·에이전트·동시 2개는 Mac 이 다시 봐요. 답은 이 요청을 보낸 폰 하나에만 이벤트(ask)로 가요.
       case 'ask.status': {
@@ -792,9 +857,11 @@ export class RemoteAi {
       case 'ask.find': {
         if (!from) throw refuse('bad_request', t('main.remoteAi.cantTellWhichPhone'));
         const q = typeof a.query === 'string' ? a.query.trim() : '';
-        if (!q || q.length > 200) throw refuse('bad_request', t('main.remoteAi.searchTextIsntValid'));
+        // filter: 홈 찾기의 거르기 칩(Mac ⌘K 와 같은 보낸 사람·기간·종류). 값은 Mac 이 다시 걸러요(searchIndex.mjs searchFilter). 칩만 고르면 찾는 말이 없어도 찾아요.
+        const filter = askFindFilter(a.filter);
+        if ((!q && !filter) || q.length > 200) throw refuse('bad_request', t('main.remoteAi.searchTextIsntValid'));
         if (a.spaceId !== undefined && a.spaceId !== null && (!Number.isSafeInteger(a.spaceId) || a.spaceId <= 0)) throw refuse('bad_request', t('main.remoteAi.workspaceNumberIsntValid'));
-        const hits = (await d.askFind(q, a.spaceId ?? null)) || [];
+        const hits = (await d.askFind(q, a.spaceId ?? null, filter)) || [];
         return { hits: hits.map(slimHit).filter(Boolean).slice(0, ASK_FIND_MAX) };
       }
       case 'unwatch': {

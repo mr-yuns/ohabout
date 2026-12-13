@@ -469,7 +469,7 @@ docker logs ohabout 2>&1 | grep bootstrap_code | tail -1
 - 폰 앱의 웹 화면 출처는 `capacitor://localhost`(iOS)·`https://localhost`(Android)예요. 서버는 `APP_ORIGINS` 의 출처에만 OPTIONS 응답과 CORS 머리를 줘요. `/ws` 도 같은 목록으로 받아요.
 - 그 밖의 출처가 붙은 바꾸는 요청과 소켓은 `cross_site`(403)로 거절해요. Mac 앱은 Origin 을 보내지 않아요.
 - 로그인은 `Authorization: Bearer` 라 `Access-Control-Allow-Credentials` 는 주지 않아요.
-- 앞단 프록시가 경로를 골라 넘긴다면 OPTIONS 와 `/api/me/devices`·`/api/me/push`·`/api/me/push-prefs`·`/api/me/badge` 도 넘겨야 해요.
+- 앞단 프록시가 경로를 골라 넘긴다면 OPTIONS 와 `/api/me/devices`·`/api/me/push`·`/api/me/push/test`·`/api/me/push-prefs`·`/api/me/badge` 도 넘겨야 해요.
 
 ### 원격 내 AI 중계
 

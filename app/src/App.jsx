@@ -85,7 +85,7 @@ import { QuitWaitStrip, UpdateStrip } from './components/AppStrips.jsx';
 import { updateLine } from './lib/updateProgress.js';
 import { editedDialogs, leftoverKey, leftoverSummary, watchDialogEdits } from './lib/leftovers.js';
 import { mergeManage } from './lib/manageJob.js';
-import { NewRoomDialog, InviteDialog, RoomSettingsDialog, ArtifactDialog, RedraftDialog, HelpDialog, DmDialog } from './dialogs/RoomDialogs.jsx';
+import { NewRoomDialog, InviteDialog, RoomSettingsDialog, ArtifactDialog, RedraftDialog, HelpDialog, DmDialog, BrowseChannelsDialog } from './dialogs/RoomDialogs.jsx';
 import ApprovalDialog from './dialogs/ApprovalDialog.jsx';
 import ChoiceDialog from './dialogs/ChoiceDialog.jsx';
 import FormDialog from './dialogs/FormDialog.jsx';
@@ -2715,6 +2715,7 @@ export default function App() {
     if (type === 'files') showRight('files');
     else if (type === 'info' || type === 'flow') showRight(type === 'flow' ? 'flow' : null);
     else if (type === 'stages' || type === 'guide' || type === 'members') showRight(type);
+    else if (type === 'botSetup') setAiSetup(Date.now()); // ⋯ 메뉴의 [내 봇 설정]: 머리글 내 봇 칩의 창을 펼쳐요
     else if (type === 'export') actions.exportDecisions(arg);
     else if (type === 'artifact' || type === 'deleteArtifact') setOverlay({ type, a: arg });
     else openOverlay(type);
@@ -3267,6 +3268,7 @@ export default function App() {
   // 찾기 창 맨 아래 "할 수 있는 일"(SearchPalette 의 ACTIONS 와 같은 키)
   const searchActions = {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
+    browseChannels: () => setOverlay({ type: 'browse' }),
     theme: () => { close(); toggleLook(); },
   };
   // AI에게 묻기: 찾기 창에서 Enter 로 물으면 답 창이 같은 자리에서 이어서 펼쳐져요. 다른 창이 열리면(공유 창 제외) 답 창은 닫혀요.
@@ -3865,7 +3867,7 @@ export default function App() {
         online={online}
         onRoomAction={roomAction} canBeside={workCtl?.canBeside('chat')} onReadAll={readRoomsAll} onNewDm={() => setOverlay({ type: 'dm' })}
         chatGroups={chatGroups} chatGroupSel={chatGroupSel} onChatGroupSel={(id) => savePrefs({ chatGroupSel: id })} dmGroupSel={dmGroupSel} onDmGroupSel={(id) => savePrefs({ dmGroupSel: id })} onChatGroupAction={chatGroupAction}
-        onSelect={(id) => openRoom(id)} onNew={() => setOverlay({ type: 'new' })}
+        onSelect={(id) => openRoom(id)} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? alertsProps : null}
@@ -3900,8 +3902,8 @@ export default function App() {
           progress={progress[roomId]} typingStore={typingStore} marker={marker} focus={focus} onFocusDone={(nonce) => setFocus((f) => (f && f.nonce === nonce ? { ...f, loaded: true, settled: true } : f))}
           aiOn={showAi} infoOn={showInfo} aiDot={aiDot} pendingQuestions={pendingQuestions} loadingOlder={loadingOlder === snap.room.id}
           // 머리글의 내 봇 칩: 이 대화 봇의 플랫폼(기본 따르기·고정·쉬기)·모델. 플랫폼 저장은 기본 AI 맞추기와 같은 함수(lib/roomAi.js 의 saveMine)를 쓰고, 방과 방 목록을 다시 읽어요
-          renderBotChip={snap.me ? (label) => (
-            <BotChip snap={snap} prefs={prefs} features={user.features} label={label}
+          renderBotChip={snap.me ? (label, extra = {}) => (
+            <BotChip snap={snap} prefs={prefs} features={user.features} label={label} onAskBot={extra.onAskBot || null}
               busyReason={aiSwitchBlockOf({ activity: activity[snap.room.id], live: log.live, approvals: roomApprovals })}
               openNonce={aiSetup} closeNonce={aiSetupClose} onSetupClose={() => settleAiWait(true)}
               onMine={snap.room.archived ? undefined : async (mine) => {
@@ -4013,6 +4015,9 @@ export default function App() {
         onClose={() => setAsk(null)} onOpenSource={(r) => { setAsk(null); return r.kind === 'guide' ? setOverlay({ type: 'settings', tab: guideSettingsTab(r.open, { hasOrg: hasOrg(org) }) }) : openRoom(r.roomId, r.id, r.threadId || undefined); }} onShare={shareAsk} onTask={taskFromAsk}
         onAgents={() => { setAsk(null); setOverlay({ type: 'settings', tab: 'ai' }); }} onNoticed={() => savePrefs({ askAiNoticed: ask.status.noticeKey })}
         context={ask.context} onOpenScreen={openScreen} onCard={askCard} />}
+      {/* 채널 둘러보기: 공개 채널에 참여하면 목록을 다시 읽고, [열기]로 그 채널로 가요(별도 창이면 주 창에서) */}
+      {overlay?.type === 'browse' && <BrowseChannelsDialog space={space} spaces={spaces} onClose={close} onJoined={() => loadRooms().catch(() => {})}
+        onOpen={(id) => { close(); if (config.windowRoomId) window.room.openInMain(id).catch((e) => notify(e.message, null, 'error')); else openRoom(id); }} />}
       {overlay?.type === 'dm' && <DmDialog user={user} online={connected ? online : null} favorites={favoritePeople} space={space} onClose={close} onPick={(id) => { close(); openDm(id); }} />}
       {overlay?.type === 'help' && <HelpDialog onClose={close} />}
       {advanceCta && (

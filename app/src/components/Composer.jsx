@@ -32,7 +32,7 @@ import { earlyReaders } from '../lib/pick.js';
 import { QuoteFold } from './Quotes.jsx';
 import { quoteRequestStep, quotesWhileAsking } from '../lib/quoteFlow.js';
 import { useTimers } from '../lib/timers.js';
-import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, resolveAiMentions } from '../../electron/aiMentionText.mjs';
+import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, replyMentionInsert, replyMentionUntouched, resolveAiMentions } from '../../electron/aiMentionText.mjs';
 import { askBotInsert, askableMembers, authorLabelOf, botMentionToken } from '../../core/botName.mjs';
 import { messageText, previewFields } from '../../core/l10n.mjs';
 import { mentionRole } from './MentionList.jsx';
@@ -264,13 +264,43 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       storedReply.current = id;
     }
   }, [draftKey, text, asking, targets, due, needsDecision, decisionKind, quotes, reply]);
+  // 답장할 때 답한 사람·봇을 입력칸 앞에 @로 넣어요(2026-12-13: 답변에 다시 답하면 그 사람·봇이 바로 불리게, electron/aiMentionText.mjs replyMentionOf).
+  // 다이렉트 메시지에서는 상대가 한 사람이라 사람은 넣지 않고 봇만 넣어요. 이미 같은 @표기가 있으면 그대로 둬요.
+  // 바로 전에 자동으로 넣은 대상: 손대지 않은 채 다른 글에 답하면 바꾸고, 답장을 취소하면 지워요.
+  const autoMention = useRef(null);
+  function insertReplyMention(target) {
+    if (!target || (dm && !target.bot)) return false;
+    const prev = autoMention.current;
+    const ins = replyMentionInsert(String(textRef.current ?? text ?? ''), pickedAi.current, target, prev);
+    if (!ins) return false;
+    if (prev && !prev.bot && prev.userId !== target.userId && replyMentionUntouched(textRef.current ?? text, prev)) picked.current = picked.current.filter((p) => p.userId !== prev.userId);
+    updateDraftText(ins.text, { start: 0, end: 0 });
+    pickedAi.current = ins.picks;
+    autoMention.current = target;
+    if (!target.bot) picked.current = [...picked.current.filter((p) => p.userId !== target.userId), { userId: target.userId, name: target.name }];
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(ins.caret, ins.caret);
+    });
+    return true;
+  }
+  function dropAutoMention() {
+    const prev = autoMention.current;
+    autoMention.current = null;
+    if (!replyMentionUntouched(textRef.current ?? text, prev)) return;
+    updateDraftText('');
+    pickedAi.current = [];
+    if (!prev.bot) picked.current = picked.current.filter((p) => p.userId !== prev.userId);
+  }
   useEffect(() => {
     if (!replyTo || threadMode) return;
     setReply(replyTo);
     if (asking) stopAsking();
     setAskEarly(null);
     setAnchor(null);
-    input.current?.focus();
+    if (!insertReplyMention(replyTo.mention)) input.current?.focus();
   }, [replyTo?.nonce]);
   // [봇에게 묻기]: 입력칸 앞에 (스레드면 인용 블록과) "@내 봇 "을 넣고 그 자리를 내 봇을 고른 것으로 둡니다. 인용 답장은 원문에 걸어요.
   useEffect(() => {
@@ -821,6 +851,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       e.preventDefault();
       e.stopPropagation();
       setReply(null);
+      dropAutoMention();
       saveReplyTarget(draftKey, null);
       onReplyCancel?.();
       return;
@@ -977,7 +1008,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
           <div className="composer-reply" role="status">
             <Icon.Reply size={14} /><span>{reply.loading ? t('composer.replyChecking') : reply.error ? reply.error : <>{tSlots(t, 'composer.replyTo', { name: <b>{reply.authorName || t('composer.member')}</b> })} · {messageText(reply, t, 120)}</>}</span>
             {reply.error && <button type="button" className="link-btn" onClick={() => setReply({id:reply.id, loading:true})}>{t('common.retry')}</button>}
-            <button type="button" className="icon-btn" aria-label={t('composer.cancelReply')} title={t('composer.cancelReplyTip')} onClick={() => { setReply(null); onReplyCancel?.(); input.current?.focus(); }}><Icon.Close size={12} /></button>
+            <button type="button" className="icon-btn" aria-label={t('composer.cancelReply')} title={t('composer.cancelReplyTip')} onClick={() => { setReply(null); dropAutoMention(); onReplyCancel?.(); input.current?.focus(); }}><Icon.Close size={12} /></button>
           </div>
         )}
         <AttachChips attach={attach} onToast={onToast} />

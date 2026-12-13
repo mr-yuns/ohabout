@@ -8,9 +8,13 @@ import { HomeUnread } from './Home.jsx';
 import Profile from './Profile.jsx';
 import { DmPick, GroupPick } from './PeoplePick.jsx';
 import { GroupEdit } from './ChatGroups.jsx';
+import BrowseChannels from './BrowseChannels.jsx';
 import RoomScreen from './RoomScreen.jsx';
+import RoomSettings from './RoomSettings.jsx';
 import { botOthersOf } from '@core/settings.mjs';
-import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, LanguagePage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
+import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, LanguagePage, ModerationPage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
+import { FeedbackAdminPage, UsersAdminPage } from './OrgAdmin.jsx';
+import { FeedbackPage, WhatsNewPage } from './SettingsApp.jsx';
 import { SoloChat } from './HomeAi.jsx';
 import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
@@ -20,6 +24,7 @@ import { ApprovalsScreen } from './Approvals.jsx';
 import { BotMemoryPage, BotMemoryRoomsPage } from './BotMemory.jsx';
 import { ConnectionsPage as SvcConnectionsPage, SvcBotScreen, SvcBotsScreen, SvcQueueScreen } from './ServiceBots.jsx';
 import { svcEnabled } from './serviceBots.js';
+import MacGuidePage from './SetupMac.jsx';
 
 // 새로 만든 대화로 넘어갈 때는 고르던 화면(프로필·새 대화) 자리에 끼웁니다(뒤로 가면 탭으로).
 // 목록이 알려 주는 방 종류(모르면 null)
@@ -35,6 +40,8 @@ export const ROUTES = {
   profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} />,
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
+  browseChannels: (p, c) => <BrowseChannels c={c} />, // 채널 탭의 '채널 둘러보기': 공개 채널 찾아 참여
+  roomSettings: (p, c) => <RoomSettings c={c} roomId={p.roomId} />, // 채널 설정(채널 정보·줄 시트의 [채널 설정], Mac 채널 설정 창과 같은 칸)
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
   approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,
@@ -51,6 +58,7 @@ export const ROUTES = {
       onAskAi={(decisionId) => c.go('channelAi.room', { roomId: p.roomId, ...(decisionId ? { decisionId } : {}) })} onProfile={(person) => c.go('profile', { userId: person.id, person })}
       botPlatform={c.shared?.bot?.platform || ''} onMemory={c.user?.features?.sealed === true ? () => c.go('botMemory.room', { roomId: p.roomId }) : null}
       svcOn={svcEnabled(c.user)} onBookmarks={() => c.go('bookmarks')} onLeft={() => { c.back(); void c.refreshAll(); }}
+      onSettings={() => c.go('roomSettings', { roomId: p.roomId })}
     />
   ),
   thread: (p, c) => (
@@ -63,6 +71,8 @@ export const ROUTES = {
   ask: (p, c) => <Ask key={p.question} c={c} question={p.question} spaceId={p.spaceId ?? null} status={p.status} />,
   org: (p, c) => <OrgPage room={c.room} toast={c.toast} onBack={c.back} focus={p.focus || ''} />,
   'settings.rules': (p, c) => <RulesPage room={c.room} onBack={c.back} />,
+  // Mac 연결 안내(흐름 2.9): 설정 › 봇과 에이전트 · 에이전트 탭의 'Mac 없음' 빈 화면에서 들어와요
+  'settings.mac': (p, c) => <MacGuidePage room={c.room} user={c.user} onBack={c.back} />,
   'settings.account': (p, c) => <AccountPage room={c.room} user={c.user} onUser={c.setUser} toast={c.toast} onBack={c.back} onDelete={() => c.go('settings.account.delete')} />,
   'settings.account.delete': (p, c) => <AccountDeletionPage room={c.room} onBack={c.back} />,
   'settings.password': (p, c) => <PasswordPage room={c.room} toast={c.toast} onBack={c.back} />,
@@ -74,12 +84,18 @@ export const ROUTES = {
   'settings.display': (p, c) => <DisplayPage theme={c.shared?.theme} onTheme={(t) => c.setShared('theme', t)} onBack={c.back} />,
   'settings.language': (p, c) => <LanguagePage language={c.shared?.language} onLanguage={(l) => c.setShared('language', l)} onBack={c.back} />,
   'settings.devices': (p, c) => <DevicesPage room={c.room} toast={c.toast} onBack={c.back} />,
-  'settings.about': (p, c) => <AboutPage onBack={c.back} />,
+  'settings.about': (p, c) => <AboutPage onBack={c.back} onWhatsNew={() => c.go('settings.whatsNew')} />,
+  'settings.whatsNew': (p, c) => <WhatsNewPage onBack={c.back} />,
+  'settings.feedback': (p, c) => <FeedbackPage room={c.room} toast={c.toast} onBack={c.back} />,
+  // 앱 관리자 화면(Mac 설정 › 관리 묶음): 사용자 관리 · 개선 요청 · 신고 관리. 관리자가 아니면 서버가 거절하고, 줄도 보이지 않아요.
+  'settings.users': (p, c) => <UsersAdminPage room={c.room} me={c.user} toast={c.toast} onBack={c.back} onProfile={(person) => c.go('profile', { userId: person.id, person })} />,
+  'settings.feedbackAdmin': (p, c) => <FeedbackAdminPage room={c.room} toast={c.toast} onBack={c.back} />,
+  'settings.moderation': (p, c) => <ModerationPage room={c.room} onBack={c.back} />,
   'settings.reports': (p, c) => <ReportsPage room={c.room} onBack={c.back} />,
   'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
   // 설정 › 연결(서비스 봇 외부 연결, 설계안 7.8): 보기와 [끊기]만
   'settings.connections': (p, c) => <SvcConnectionsPage room={c.room} toast={c.toast} onBack={c.back} svcOn={c.user?.features?.svcBotConnectors === true} />,
-  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} me={c.me} toast={c.toast} onBack={c.back} />,
+  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
   // 서비스 봇(설계안 7.8): 에이전트 탭 › 서비스 봇 칸의 [내 봇 N개 ›] → 봇 목록 → 봇 자세히(한 장)
   svcBots: (p, c) => <SvcBotsScreen room={c.room} onBack={c.back} onOpen={(botId) => c.go('svcBot', { botId })} />,
   svcQueue: (p, c) => svcEnabled(c.user) && <SvcQueueScreen room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} kind={p.kind} onBack={c.back} />,

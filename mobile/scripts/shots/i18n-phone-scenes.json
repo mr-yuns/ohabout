@@ -2724,7 +2724,7 @@
 "wait": 1500
 },
 {
-"clickCss": ".m-setup .m-btn:not(.text)"
+"clickCss": ".m-setup .btn.primary"
 },
 {
 "wait": 1000
@@ -2782,13 +2782,13 @@
 "wait": 1500
 },
 {
-"clickCss": ".m-setup .m-btn:not(.text)"
+"clickCss": ".m-setup .btn.primary"
 },
 {
 "wait": 1000
 },
 {
-"clickCss": ".m-setup .m-btn:not(.text)"
+"clickCss": ".m-setup .btn.primary"
 },
 {
 "wait": 1000

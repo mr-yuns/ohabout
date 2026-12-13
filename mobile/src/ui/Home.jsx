@@ -2,6 +2,7 @@
 // ① 안 읽은 것(채널·다이렉트 메시지를 가리지 않고 최근 순) ② 채널 ③ 다이렉트 메시지(각각 최근 5개, 안 읽은 수는 배지)
 // ④ 에이전트(승인 요청을 맨 위에, 그다음 손이 가야 할 작업 → 최근 작업으로 5개까지) ⑤ 서비스 봇(내 확인 필요 → 진행 중·기다리는 중 → 다가오는 예정 → 최근 결과, 보일 것이 없으면 숨김, ServiceBots.jsx HomeSvcSection). 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
 // 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
+import { withShownDms } from '@app/lib/dmList.js';
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { Busy, DrawCheck, Header, Icon, Odometer, Skeleton, errorText, haptic, usePull } from './parts.jsx';
@@ -9,7 +10,8 @@ import { RoomRow } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell } from './tabParts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { useMacs } from './AiParts.jsx';
-import { TaskRow, keepTasks, seenTasks } from './HomeAi.jsx';
+import { TaskRow, keepTasks, newTaskAsk, seenTasks } from './HomeAi.jsx';
+import { waitKind, waitTip } from '@app/lib/soloList.js';
 import { BOARD_MAX, HOME_ORDER, boardAgents, boardRecent, boardStats, boardUnread } from '@app/lib/homeBoard.js';
 import { aiName, approvalQuestion, approvalRoomName, approvalSummary, directAllow } from './aiState.js';
 import { HomeSvcSection } from './ServiceBots.jsx';
@@ -107,7 +109,8 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
   const approvals = useContext(ApprovalContext);
   const { bind, indicator } = usePull(c.refreshAll);
   const loading = c.listState.loading && !c.rooms.length;
-  const spaceRooms = useMemo(() => roomsInSpace(c.rooms, c.space), [c.rooms, c.space]);
+  // 나간 다이렉트 메시지(글이 없는 1:1)는 홈 묶음에도 빼요(Mac 홈과 같은 withShownDms)
+  const spaceRooms = useMemo(() => withShownDms(roomsInSpace(c.rooms, c.space)), [c.rooms, c.space]);
   const unread = useMemo(() => boardUnread(spaceRooms), [spaceRooms]);
   const channels = useMemo(() => boardRecent(spaceRooms, 'channel'), [spaceRooms]);
   const dms = useMemo(() => boardRecent(spaceRooms, 'dm'), [spaceRooms]);
@@ -116,7 +119,10 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
   const svcAsks = new Set(svcOn ? svcApprovals(approvals?.list).map((a) => a.id) : []);
   const asks = (approvals?.list || []).filter((a) => !svcAsks.has(a.id));
   // 작업 목록은 MobileApp 이 한 번만 받아 c.alertTasks 로 줘요(solo 사건마다 remote.solo.list 가 두 번 가지 않게).
-  const tasks = boardAgents(c.alertTasks || [], { max: BOARD_MAX });
+  // 손이 가야 할 작업(Mac 홈과 같은 규칙): 승인·질문·계획을 기다리는 작업 → 새 답이 온 작업을 먼저, 그 줄에는 까닭(답을 기다려요·새 답이 왔어요)
+  const waiting = new Map();
+  for (const a of asks) if (a?.scope?.kind === 'solo' && a.scope.key && !waiting.has(a.scope.key)) waiting.set(a.scope.key, waitKind(a));
+  const tasks = boardAgents(c.alertTasks || [], { waiting, max: BOARD_MAX });
   const agentN = tasks.filter((x) => x.need).length;
   const stats = boardStats({ rows: c.alertTasks || [], unread }); // 오늘 끝난 작업(Mac 홈과 같은 계산)도 함께
   const [justDone, markDone] = useJustDone();
@@ -143,19 +149,25 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
   };
   const switcher = (showSwitcher(c.spaces) || !!c.org?.me?.orgAdmin) && c.space ? <SpaceSwitch spaces={c.spaces} space={c.space} rooms={c.rooms} onSelect={c.setSpace} canCreate={!!c.org?.me?.orgAdmin} userId={c.user?.id} api={workspaceApi} onCreated={workspaceCreated} /> : null;
   const open = (id) => c.openRoom(id);
-  const rooms = (list, empty) => (loading ? <Skeleton rows={3} /> : list.length
+  // 빈 묶음: Mac 홈처럼 글 옆에 바로 만드는 글자 단추(새 채널·새 다이렉트 메시지·새 작업)
+  const emptyLine = (text, action = null, onAction = null) => <p className="sec-empty">{text}{action && onAction ? <button type="button" className="link-btn home-empty-act" onClick={() => { haptic('tap'); onAction(); }}>{action}</button> : null}</p>;
+  const rooms = (list, empty, action, onAction) => (loading ? <Skeleton rows={3} /> : list.length
     ? <ul className="rows">{list.map((r) => <RoomRow key={r.id} r={r} onOpen={open} />)}</ul>
-    : <p className="sec-empty">{empty}</p>);
+    : emptyLine(empty, action, onAction));
+  const newTask = () => { newTaskAsk.pending = true; newTaskAsk.at = Date.now(); onTab('ai'); };
+  const needNote = (need, key) => (need === 'wait' ? waitTip(waiting.get(key)) : need === 'failed' ? t('home.board.needFailed') : need === 'unread' ? t('home.board.needUnread') : '');
+  const channelCount = useMemo(() => boardRecent(spaceRooms, 'channel', Infinity).length, [spaceRooms]);
+  const dmCount = useMemo(() => boardRecent(spaceRooms, 'dm', Infinity).length, [spaceRooms]);
   const sections = {
     memo: c.user?.features?.memos === true ? <HomeMemo key={c.room.epoch} room={c.room} toast={c.toast} Group={Group} /> : null,
     agent: (
-      <Group title={t('nav.lists.agent')} n={agentN} link={t('nav.row.more')} onLink={() => onTab('ai')}>
-        {tasks.length ? <ul>{tasks.map(({ row }) => <TaskRow key={`t:${row.key}`} row={row} onOpen={onOpenTask} />)}</ul> : <p className="sec-empty">{t('home.board.noRecent')}</p>}
+      <Group title={t('nav.lists.agent')} n={agentN} link={t('home.board.viewAll')} onLink={() => onTab('ai')}>
+        {tasks.length ? <ul>{tasks.map(({ row, need }) => <TaskRow key={`t:${row.key}`} row={row} need={need} note={needNote(need, row.key)} onOpen={onOpenTask} />)}</ul> : emptyLine(t('home.board.noRecent'), t('home.board.newTask'), newTask)}
       </Group>
     ),
-    unread: <Group title={t('nav.home.unread')} n={unread.length} link={unread.length > BOARD_MAX ? t('nav.row.more') : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), t('nav.home.noUnread'))}</Group>,
-    channel: <Group title={t('nav.lists.channel')} link={t('nav.row.more')} onLink={() => onTab('channels')}>{rooms(channels, t('home.board.noChannels'))}</Group>,
-    dm: <Group title={t('nav.lists.dm')} link={t('nav.row.more')} onLink={() => onTab('dms')}>{rooms(dms, t('home.board.noDms'))}</Group>,
+    unread: <Group title={t('nav.home.unread')} n={unread.length} link={unread.length > BOARD_MAX ? t('home.board.viewAll') : ''} onLink={() => c.go('homeUnread')}>{rooms(unread.slice(0, BOARD_MAX), t('nav.home.noUnread'))}</Group>,
+    channel: <Group title={t('nav.lists.channel')} n={channelCount} link={t('home.board.viewAll')} onLink={() => onTab('channels')}>{rooms(channels, t('home.board.noChannels'), t('nav.newChannel'), () => c.go('groupPick'))}</Group>,
+    dm: <Group title={t('nav.lists.dm')} n={dmCount} link={t('home.board.viewAll')} onLink={() => onTab('dms')}>{rooms(dms, t('home.board.noDms'), t('nav.newDm'), () => c.go('dmPick'))}</Group>,
     svcbot: svcOn ? <HomeSvcSection room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} Group={Group} onMore={(kind) => c.go('svcQueue', { kind })} onBot={(botId) => c.go('svcBot', { botId })} /> : null,
   };
   return (
@@ -199,7 +211,7 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
                       <span className="task-text"><strong>{t('mobile.home.workArea', { name: approvalRoomName(a) || t('home.board.agentFallback') })}</strong><small>{[approvalQuestion(a), detail].filter(Boolean).join(' · ')}</small></span>
                     </button>
                     {finished ? <span className="home-ask-ok" role="status"><DrawCheck size={16} />{t('mobile.home.approvedDone')}</span>
-                      : directAllow(a) && <Busy className="btn primary small home-ask-allow" onError={(error) => c.toast(errorText(error), 'bad')} onClick={async () => { if (await approvals.respond(a, 'once')) markDone(a); }}>{t('chat.approval.allow')}</Busy>}
+                      : directAllow(a) && <Busy className="btn primary sm home-ask-allow" onError={(error) => c.toast(errorText(error), 'bad')} onClick={async () => { if (await approvals.respond(a, 'once')) markDone(a); }}>{t('chat.approval.allow')}</Busy>}
                   </li>
                 );
               })}

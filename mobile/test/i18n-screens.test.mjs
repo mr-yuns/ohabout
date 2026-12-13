@@ -70,13 +70,13 @@ test('방 글과 입력칸(Message·Composer): en 은 영어, ko 는 원래 글'
     assert.match(en, /This message was deleted\./);
     assert.match(en, /Looks good/);
     assert.match(en, /placeholder="Message"/);
-    assert.match(en, /aria-label="Attach photos or files, or ask a question"/);
+    assert.match(en, /aria-label="Add"/); // Mac 입력칸과 같은 도구 줄 [+](composer.add)
     assert.match(en, /aria-label="Send"/);
     assert.doesNotMatch(en, hangul);
     const ko = draw('ko', React.createElement(React.Fragment, null, row(deleted), box));
     assert.match(ko, /삭제된 메시지예요\./);
     assert.match(ko, /placeholder="메시지 입력"/);
-    assert.match(ko, /aria-label="사진·파일 붙이기와 질문하기"/);
+    assert.match(ko, /aria-label="넣기"/);
     assert.match(ko, /aria-label="보내기"/);
   });
 });
@@ -158,5 +158,21 @@ test('채널·다이렉트 메시지 목록(Chats): en 은 영어에 한글 없�
     assert.ok(textOf(koCh).includes('제품-개발'));
     const koDm = screen('ko', 'dm');
     assert.ok(textOf(koDm).includes('다이렉트 메시지'));
+  });
+});
+
+test('입력칸 멘션 칠하기(Mac useMentionHighlights 와 같은 이름·범위): 사람·봇 멘션만 .mention 으로, 멘션이 없으면 판도 없음', async () => {
+  await withScreens(async (server, draw) => {
+    const { default: Composer } = await server.ssrLoadModule('/src/ui/Composer.jsx');
+    const box = (text) => {
+      const state = { text, replyTo: null, askTo: null, busy: false, error: '', files: [] };
+      const draft = { subscribe: () => () => {}, snapshot: () => state, edit() {} };
+      return React.createElement(Composer, { room: {}, roomId: 1, draft, members: [{ userId: 1, name: '김하늘' }, { userId: 2, name: '이동료', ai: 'claude' }], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {}, svcBots: [{ id: 5, name: 'CI 지킴이' }] });
+    };
+    const html = draw('ko', box('@이동료 확인 부탁해요 @CI 지킴이 a@이동료.com'));
+    assert.match(html, /<div class="composer-mirror" aria-hidden="true"><span class="mention">@이동료<\/span> 확인 부탁해요 <span class="mention">@CI 지킴이<\/span> a@이동료\.com/);
+    assert.match(html, /class="composer-input has-marks"/);
+    const plain = draw('ko', box('그냥 글'));
+    assert.doesNotMatch(plain, /composer-mirror|has-marks/);
   });
 });

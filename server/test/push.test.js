@@ -847,3 +847,47 @@ test('옛 DB(mute_off 열이 없음)를 열면 열이 생기고 알림 끈 방�
     assert.deepEqual({ ...row }, { muted: 1, mute_off: 0 });
   } finally { srv.close(); }
 });
+
+test('시험 알림 POST /api/me/push/test: 이 폰(이 세션)에만 보내고, 알림 끔·등록 없음·Mac 세션·키 없음은 보내지 않으며 30초에 한 번', async () => {
+  const f = fakePush();
+  const t = await setup([['a', '가온']], { push: f.senders });
+  try {
+    const { P } = t;
+    const mine = await t.phone('a', 'ios', IOS('a'));
+    const other = await t.phone('a', 'android', ANDROID('b'));
+    f.sent.length = 0;
+    // Mac 세션은 거절
+    assert.equal((await t.raw('POST', '/api/me/push/test', null, P.a.token)).error.code, 'not_mobile');
+    // 이 폰에만, 대화 내용 없이 종류 문구로
+    assert.deepEqual((await t.raw('POST', '/api/me/push/test', null, mine)).sent, true);
+    await until(() => f.sent.length >= 1);
+    await settle();
+    assert.equal(f.sent.length, 1);
+    assert.deepEqual([f.sent[0].token, f.sent[0].data.kind, f.sent[0].data.recipientId], [IOS('a'), 'test', P.a.id]);
+    assert.equal(f.sent[0].body, '알림이 잘 와요. 새 메시지와 멘션도 이렇게 알려 드려요.');
+    assert.equal(f.sent[0].data.roomId, undefined);
+    // 알림을 꺼 두면 보내지 않고 까닭을 알려 줌
+    assert.equal((await t.prefs(other, { enabled: false })).status, 200);
+    assert.deepEqual([(await t.raw('POST', '/api/me/push/test', null, other)).sent, (await t.raw('POST', '/api/me/push/test', null, other)).reason], [false, 'off']);
+    // 등록이 없는 폰 세션
+    const bare = await t.phone('a', null);
+    assert.equal((await t.raw('POST', '/api/me/push/test', null, bare)).reason, 'no_device');
+    await settle();
+    assert.equal(f.sent.length, 1);
+  } finally { await t.stop(); }
+  // 요청 수 제한을 켜면 30초에 한 번
+  const g = fakePush();
+  const limited = await setup([['a', '가온']], { push: g.senders, rateLimit: true });
+  try {
+    const phone = await limited.phone('a', 'ios', IOS('c'));
+    assert.equal((await limited.raw('POST', '/api/me/push/test', null, phone)).sent, true);
+    const again = await limited.raw('POST', '/api/me/push/test', null, phone);
+    assert.deepEqual([again.status, again.error?.code], [429, 'too_fast']);
+  } finally { await limited.stop(); }
+  // 발송 키가 없는 서버
+  const none = await setup([['a', '가온']]);
+  try {
+    const phone = await none.phone('a', 'ios', IOS('d'));
+    assert.equal((await none.raw('POST', '/api/me/push/test', null, phone)).reason, 'no_server');
+  } finally { await none.stop(); }
+});

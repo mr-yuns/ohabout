@@ -60,8 +60,8 @@ function Answer({ turn, agent, onOpen, onShare, onTask }) {
         </>
       )}
       <div className="ak-acts">
-        <button type="button" className="btn" onClick={() => { haptic('tap'); onShare(turn); }}><Icon.Share size={15} />{t('ai.ask.share')}</button>
-        <button type="button" className="btn" onClick={() => { haptic('tap'); onTask(turn); }}><Icon.Bot size={15} />{t('ai.ask.toTask')}</button>
+        <button type="button" className="btn sm" onClick={() => { haptic('tap'); onShare(turn); }}><Icon.Share size={15} />{t('ai.ask.share')}</button>
+        <button type="button" className="btn sm" onClick={() => { haptic('tap'); onTask(turn); }}><Icon.Bot size={15} />{t('ai.ask.toTask')}</button>
       </div>
     </div>
   );
@@ -83,8 +83,8 @@ function ShareSheet({ turn, agent, rooms, onClose, onPost }) {
           <p className="ak-preview">{turn ? shareText(turn.q, turn.text, agent.name) : ''}</p>
           {others.length ? <p className="sheet-note">{t('mobile.ask.shareOthers', { others: others.join('·'), title: pick.title })}</p> : null}
           <div className="ak-acts">
-            <button type="button" className="btn" onClick={() => setPick(null)}>{t('workspace.panel.repick')}</button>
-            <Busy className="btn primary" onClick={async () => { await onPost(pick, turn); }}>{t('misc.act.post')}</Busy>
+            <button type="button" className="btn sm" onClick={() => setPick(null)}>{t('workspace.panel.repick')}</button>
+            <Busy className="btn sm primary" onClick={async () => { await onPost(pick, turn); }}>{t('misc.act.post')}</Busy>
           </div>
         </div>
       )}
@@ -215,21 +215,21 @@ export default function Ask({ c, question, spaceId, status }) {
                 {/* 처음 안내는 세 줄 요약 + 펼침(점검 PX-017): 보내는 것·어디로·끄는 곳만 먼저 */}
                 <p>{t('mobile.ask.noticeShort', { name: agent?.name || t('home.board.agentFallback') })}</p>
                 <HelpFold className="ak-more" title={t('mobile.ask.noticeMore')}><p>{askNoticeText(agent, spaceId)}</p></HelpFold>
-                <div className="ak-acts"><button type="button" className="btn primary" onClick={() => accept(tn.key, tn.q)}>{t('ai.ask.continue')}</button><button type="button" className="btn" onClick={c.back}>{t('ai.ask.giveUp')}</button></div>
+                <div className="ak-acts"><button type="button" className="btn sm primary" onClick={() => accept(tn.key, tn.q)}>{t('ai.ask.continue')}</button><button type="button" className="btn sm" onClick={c.back}>{t('ai.ask.giveUp')}</button></div>
               </div>
             )}
             {tn.st === 'loading' && (
               <div className="ak-a ak-load" role="status">
                 <div className="ak-ah"><span className="ak-ag"><AgentIcon icon={agentIconOf(agent.id)} label={agent.name} size={16} /></span><b>{agent.name}</b><small><LoadingText text={t(askProgressKey(tn.tool))} /></small></div>
                 <i className="sk ak-sk" style={{ width: '92%' }} /><i className="sk ak-sk" style={{ width: '78%' }} /><i className="sk ak-sk" style={{ width: '54%' }} />
-                <div className="ak-acts"><button type="button" className="btn text" onClick={() => stop(tn.key)}>{t('ai.ask.giveUp')}</button></div>
+                <div className="ak-acts"><button type="button" className="btn sm text" onClick={() => stop(tn.key)}>{t('ai.ask.giveUp')}</button></div>
               </div>
             )}
             {tn.st === 'error' && (
               <div className="ak-a ak-err" role="alert">
                 <div className="ak-ah"><span className="ak-eic"><Icon.Warn size={16} /></span><b>{t('ai.ask.failedTitle')}</b></div>
                 <p>{tn.why || askErrorText({})}</p>
-                <div className="ak-acts"><button type="button" className="btn primary" onClick={() => { haptic('tap'); void run(tn.key, tn.q); }}>{t('ai.ask.retry')}</button><button type="button" className="btn" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('ai.ask.checkAgents')}</button></div>
+                <div className="ak-acts"><button type="button" className="btn sm primary" onClick={() => { haptic('tap'); void run(tn.key, tn.q); }}>{t('ai.ask.retry')}</button><button type="button" className="btn sm" onClick={() => c.toast(t('mobile.ask.checkToast'), 'info')}>{t('ai.ask.checkAgents')}</button></div>
               </div>
             )}
             {tn.st === 'answer' && <Answer turn={tn} agent={agent} onOpen={openSource} onShare={setSharing} onTask={(turn) => { setTasking(turn); setDraftText(handoffText(turn.q, turn.text)); }} />}
@@ -252,8 +252,8 @@ export default function Ask({ c, question, spaceId, status }) {
           <AutoTextarea className="ak-handoff" aria-label={t('mobile.ask.handoffAria')} value={draftText} onChange={(e) => setDraftText(e.target.value)} rows={8} maxLength={12000} />
           <SheetFooter>
             <div className="ak-acts">
-              <button type="button" className="btn" onClick={() => setTasking(null)}>{t('common.cancel')}</button>
-              <Busy className="btn primary" disabled={!draftText.trim()} onClick={() => sendTask(draftText.trim())}>{t('ai.ask.send')}</Busy>
+              <button type="button" className="btn sm" onClick={() => setTasking(null)}>{t('common.cancel')}</button>
+              <Busy className="btn sm primary" disabled={!draftText.trim()} onClick={() => sendTask(draftText.trim())}>{t('ai.ask.send')}</Busy>
             </div>
           </SheetFooter>
         </div>

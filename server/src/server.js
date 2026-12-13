@@ -1322,7 +1322,14 @@ export function createRoomServer({
     ORDER BY a.id DESC LIMIT ?`),
     // 구성원이 한 명도 없는 방(공간에서 빠지며 혼자 있던 방이 남은 경우)
     orphanRooms: db.prepare(`SELECT r.*, u.name AS creator_name FROM rooms r JOIN users u ON u.id = r.created_by
-      WHERE r.space_id = ? AND r.kind != 'dm' AND r.visibility = 'private' AND NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id) ORDER BY r.updated_at DESC`),
+      WHERE r.space_id = ? AND r.kind != 'dm' AND NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id) ORDER BY r.updated_at DESC`),
+    // 공개 채널 둘러보기: 이 공간의 보관되지 않은 공개 채널 가운데 내가 구성원이 아니고 구성원이 한 명 이상 있는 것(구성원이 없으면 들어와도 메시지를 열어 줄 사람이 없음)
+    publicRooms: db.prepare(`SELECT r.id, r.title, r.description, r.kind, r.updated_at, (SELECT COUNT(*) FROM members m WHERE m.room_id = r.id) AS member_count FROM rooms r
+      WHERE r.space_id = ? AND r.kind != 'dm' AND r.visibility = 'public' AND r.archived = 0
+        AND NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id AND m.user_id = ?)
+        AND EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id)
+      ORDER BY r.updated_at DESC LIMIT 500`),
+    setVisibility: db.prepare('UPDATE rooms SET visibility = ?, updated_at = ? WHERE id = ?'),
     // 모두 나가서 구성원이 한 명도 없게 된, 보관되지 않은 방(1:1 대화 제외): 서버를 켤 때 한 번 찾아 지웁니다(purgeEmpty). 보관된 방은 건드리지 않습니다.
     emptyRooms: db.prepare("SELECT r.* FROM rooms r WHERE r.kind != 'dm' AND r.archived = 0 AND NOT EXISTS (SELECT 1 FROM members m WHERE m.room_id = r.id) ORDER BY r.id"),
     roomMessageCount: db.prepare('SELECT COUNT(*) AS n FROM messages WHERE room_id = ?'),
@@ -3194,6 +3201,12 @@ export function createRoomServer({
   }
   // 새로 들어오는 사람(초대·다시 열기)의 시작점: 이전 대화 보이기가 켜져 있으면 0(처음 글부터), 꺼져 있으면 지금 마지막 글 번호(그 뒤의 글부터).
   const joinFloor = (room, lastId) => (room.history_visible ? 0 : lastId);
+  // 채널 공개 범위 값: 주지 않으면 fallback. 'public'(워크스페이스 구성원이 찾아 들어옴)·'private'(초대받은 사람만) 밖의 값은 거절합니다.
+  function roomVisibility(value, fallback) {
+    if (value === undefined || value === null) return fallback;
+    if (value !== 'public' && value !== 'private') throw new HttpError(400, 'bad_visibility', 'errors.bad_visibility');
+    return value;
+  }
   // 방의 AI 지침(이 방의 기획)을 고칠 수 있는 사람: 이 방의 구성원 누구나, 그리고 그 공간의 관리자·서버 관리자.
   // 기획 담당이 방을 만들지 않았어도 기획을 올리고 고칠 수 있어야 해서 구성원에게 엽니다(바꾸면 누가 바꿨는지 방에 한 줄이 남습니다).
   const platformRoomAdmin = (room, user) => !!user.is_admin && !!q.space.get(room.space_id)?.is_default;
@@ -5431,7 +5444,9 @@ export function createRoomServer({
       keys: q.spaceKeysOf.all(s.id, user.id).map((grant) => recipientKeyOut('space', grant)),
     }));
     const rooms = q.keyRooms.all(user.id, user.id).map((r) => ({
-      roomId: r.id, spaceId: r.space_id, visibility: r.visibility, joined: !!r.joined, version: r.key_version, stale: roomStale(r),
+      // visibility: 열쇠 구조를 알려 주는 값이라 늘 'private'(어느 방이든 구성원마다 잠금). 공개 채널이어도 그렇습니다:
+      // 업데이트하지 않은 옛 앱은 'public' 을 보면 방 열쇠를 공간 열쇠로 잠그고 풀려 하므로, 채널의 공개 여부는 방 정보(roomOut)로만 알립니다.
+      roomId: r.id, spaceId: r.space_id, visibility: 'private', joined: !!r.joined, version: r.key_version, stale: roomStale(r),
       members: roomMemberIdsAll({ id: r.id, space_id: r.space_id }),
       keys: q.roomKeysOf.all(r.id, user.id).map((grant) => recipientKeyOut('room', grant)),
       // shared: 공개 방이던 때에 공간 열쇠로 잠가 둔 지난 번호(그때의 글을 읽는 데만 씁니다. 새로 올릴 수 없습니다).
@@ -6132,6 +6147,21 @@ export function createRoomServer({
       const user = auth(req);
       q.dropPushSession.run(user.s_key);
       return { ok: true };
+    }),
+    // 시험 알림(Mac 설정 › 알림의 [시험 알림]과 같은 자리, 폰 설정 › 폰 알림): 이 폰(이 로그인 세션)에만 한 번 보내 실제로 닿는지 봐요.
+    // 알림을 꺼 두었으면 보내지 않고 까닭을 돌려줘요(방해 금지 시간은 사람이 직접 누른 것이라 보지 않아요). 30초에 한 번.
+    // → { sent: true } · { sent: false, reason: 'off' | 'no_device' | 'no_server' }
+    R('POST', '/api/me/push/test', (req) => {
+      const user = auth(req);
+      if (user.s_client !== 'mobile') throw new HttpError(400, 'not_mobile', 'errors.not_mobile');
+      hit(`pushtest:${user.id}`, 1, 'errors.too_fast_5', 30e3);
+      if (!pushOn) return { sent: false, reason: 'no_server' };
+      const d = q.pushBySession.get(user.s_key);
+      if (!d || !pushSender(d)) return { sent: false, reason: 'no_device' };
+      if (!pushPrefsOf(user.id).enabled) return { sent: false, reason: 'off' };
+      const msg = pushContent(user.id, 'test', {}, null, d.lang || 'ko');
+      deliverPush(d, { ...msg, data: { ...msg.data, recipientId: user.id, notificationSession: d.notification_session } }, 0);
+      return { sent: true };
     }),
     // 폰 알림 설정(사람마다 하나, 모든 폰에 같게): 켬·끔, 범위(important: 멘션·질문·판정·답·결과·차례와 다이렉트 메시지 / all: 모든 새 메시지),
     // 방해 금지 시간(tz 시간대의 HH:MM~HH:MM, null 이면 없음), Mac 을 쓰는 중이면 2분 미루기(deferToMac).
@@ -7204,7 +7234,7 @@ export function createRoomServer({
       const space = q.space.get(room.space_id);
       const evidence = url.searchParams.get('evidence') === '1';
       return {
-        roomId, spaceId: room.space_id, visibility: room.visibility, version: room.key_version, stale: roomStale(room),
+        roomId, spaceId: room.space_id, visibility: 'private', version: room.key_version, stale: roomStale(room), // 열쇠 구조(늘 구성원마다). 위 keysFor 와 같음
         spaceKeyVersion: space.key_version, spaceStale: spaceStale(space),
         heldByOthers: roomHeldByOthers(roomId, user.id),
         members: q.members.all(roomId).filter((m) => m.user_status === 'active' && inSpace(room.space_id, m.user_id))
@@ -7261,9 +7291,8 @@ export function createRoomServer({
       const title = clean(b.title, LIMITS.title);
       if (!title) throw new HttpError(400, 'bad_title', 'errors.bad_title');
       const kind = b.kind === 'feature' ? 'feature' : 'discussion';
-      // 방은 늘 초대 전용(visibility 'private')으로 만듭니다. 옛 앱이 공개('public')로 보내도 같습니다
-      // (앱은 서버가 알려 주는 값에 맞춰 방 열쇠를 잠그므로, 구성원마다 잠근 열쇠로 만들어집니다).
-      const visibility = 'private';
+      // 공개 범위: 'private'(기본, 초대받은 사람만) 또는 'public'(같은 워크스페이스 구성원이 찾아 스스로 들어옴). 열쇠는 어느 쪽이든 구성원마다 잠급니다.
+      const visibility = roomVisibility(b.visibility, 'private');
       // 방은 공간 하나에 속합니다. 공간을 주지 않으면(예전 앱) 전체 공간에 만듭니다.
       // 공간을 줬는데 숫자가 아니거나, 없거나 내가 구성원이 아닌 공간이면 거절합니다(조용히 전체 공간에 만들지 않음).
       let space;
@@ -7350,14 +7379,15 @@ export function createRoomServer({
       if (stage && b.stages !== undefined && !(b.stage !== undefined && b.stage !== null)) stage = stageAfterRemoval(oldStages, stages, stage);
       // 종류를 바꾸면 단계 표시도 맞춥니다(기능 개발은 단계가 있고, 자유 논의는 없음).
       if (kind !== room.kind) stage = kind === 'feature' ? (stage || stages[0].id) : null;
-      // 공개 범위는 없어졌습니다(모든 방이 초대 전용). 옛 앱이 공개로 바꾸려 하면 거절합니다.
-      if (b.visibility !== undefined && b.visibility !== 'private') throw new HttpError(400, 'invite_only', 'errors.invite_only');
+      // 공개 범위: 방을 만든 사람과 공간·서버 관리자만 바꿉니다(canEditContext 와 같은 사람, 2026-12-13 소유자 결정). 바꾼 사실은 방에 한 줄 남깁니다.
+      const visibility = roomVisibility(b.visibility, room.visibility);
+      if (visibility !== room.visibility && !canEditContext(room, user)) throw new HttpError(403, 'not_owner', 'errors.not_owner_2');
       const archived = b.archived !== undefined ? (b.archived ? 1 : 0) : room.archived;
       // 방을 만든 사람이 공간에서 빠졌으면, 그 공간의 관리자도 보관을 바꿀 수 있습니다(canArchive).
       if (archived !== room.archived && !canArchive(room, user)) {
         throw new HttpError(403, 'not_owner', 'errors.not_owner');
       }
-      if (room.archived && archived && (b.title !== undefined || b.description !== undefined || b.stage !== undefined || b.stages !== undefined || b.kind !== undefined || b.aiGuide !== undefined || b.link !== undefined || b.questionContext !== undefined || b.historyVisible !== undefined)) requireWritable(roomId);
+      if (room.archived && archived && (b.title !== undefined || b.description !== undefined || b.visibility !== undefined || b.stage !== undefined || b.stages !== undefined || b.kind !== undefined || b.aiGuide !== undefined || b.link !== undefined || b.questionContext !== undefined || b.historyVisible !== undefined)) requireWritable(roomId);
       // 질문 조사 때 방의 최근 대화 참고: 방을 만든 사람과 공간·서버 관리자만 켜고 끕니다(AI 지침보다 좁게: 다른 사람의 글이 AI 서비스로 가는 설정이라).
       let questionContext = null;
       if (b.questionContext !== undefined) {
@@ -7450,6 +7480,14 @@ export function createRoomServer({
         const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, botChain ? '봇끼리 서로 부르기를 켰어요.' : '봇끼리 서로 부르기를 껐어요.', 0, JSON.stringify({ event: 'bot_chain', on: botChain }), now(), null); // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
         broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
       }
+      if (visibility !== room.visibility) {
+        q.setVisibility.run(visibility, now(), roomId);
+        const text = visibility === 'public'
+          ? '이 채널을 공개로 바꿨어요.' // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
+          : '이 채널을 비공개로 바꿨어요.'; // hangul-ok: 서버가 방에 남기는 안내 줄(저장 평문). 앱이 meta.event 로 보는 사람의 언어로 그림(core/systemText.mjs)
+        const r = q.insertMessage.run(roomId, 'system', user.id, 0, q.member.get(roomId, user.id)?.role || '', null, null, text, 0, JSON.stringify({ event: 'visibility', public: visibility === 'public' }), now(), null);
+        broadcastMessage(roomId, messageOut(Number(r.lastInsertRowid)));
+      }
       if (historyVisible !== null) {
         q.setHistoryVisible.run(historyVisible ? 1 : 0, now(), roomId);
         // 바꾼 사실을 방의 모두가 보게 한 줄 남깁니다(서버가 만드는 안내 글: 평문).
@@ -7523,7 +7561,7 @@ export function createRoomServer({
       const roomId = Number(id);
       const room = q.room.get(roomId);
       const mine = room && (room.created_by === user.id || platformRoomAdmin(room, user) || orgRoomAdmin(room, user) || !!q.spaceMember.get(room.space_id, user.id)?.is_admin);
-      if (!room || !inSpace(room.space_id, user.id) || isDm(room) || room.visibility !== 'private' || !mine) throw new HttpError(404, 'no_room', 'errors.no_room');
+      if (!room || !inSpace(room.space_id, user.id) || isDm(room) || !mine) throw new HttpError(404, 'no_room', 'errors.no_room');
       // 참여자가 있는 방은 이 길로 못 들어갑니다. 그 방의 구성원이 아닌 사람(만든 사람·서버 관리자 포함)에게는 방이 없을 때와 같은 응답을 줍니다.
       if (q.memberCount.get(roomId).n > 0) {
         if (!q.member.get(roomId, user.id)) throw new HttpError(404, 'no_room', 'errors.no_room');
@@ -7536,6 +7574,34 @@ export function createRoomServer({
       q.setArchived.run(0, t, roomId);
       if (room.created_by !== user.id) audit(user, 'room.reopen', { space: q.space.get(room.space_id), detail: room.title });
       sendTo(user.id, { type: 'rooms.changed' });
+      return roomSnapshot(roomId, user.id);
+    })),
+    // 공개 채널 둘러보기: 내가 속한 워크스페이스의 공개 채널 가운데 아직 들어가지 않은 것(비공개 채널은 이 목록에도, 들어가기에도 나오지 않습니다).
+    R('GET', '/api/spaces/(\\d+)/public-rooms', (req, b, [id]) => {
+      const user = auth(req);
+      const s = requireSpace(Number(id), user.id);
+      return { rooms: q.publicRooms.all(s.id, user.id).map((r) => ({ id: r.id, spaceId: s.id, title: r.title, description: r.description, kind: r.kind, memberCount: r.member_count, updatedAt: r.updated_at })) };
+    }),
+    // 공개 채널에 스스로 들어가기: 그 채널이 속한 워크스페이스의 구성원이면 초대 없이 구성원이 됩니다(초대받은 사람과 같은 줄·같은 시작점 규칙).
+    // 메시지를 여는 데 필요한 것은 초대할 때처럼 이미 있는 구성원의 앱이 건넵니다: 새 구성원의 앱에 알리면(keys.changed) 그 앱이 요청을 남기고,
+    // 접속해 있는 구성원의 앱이 건넵니다(처음 보는 사람이라 그 구성원의 확인을 거침). 그 사이 새 구성원의 입력칸은 기다리는 중으로 보입니다.
+    // 비공개 채널·1:1 대화·없는 채널·다른 워크스페이스의 채널은 모두 같은 404 로 거절합니다(번호로 비공개 채널이 있는지 알 수 없게).
+    R('POST', '/api/rooms/(\\d+)/join-public', T((req, b, [id]) => {
+      const user = auth(req);
+      const roomId = Number(id);
+      const room = q.room.get(roomId);
+      if (!room || !inSpace(room.space_id, user.id) || isDm(room) || room.visibility !== 'public') throw new HttpError(404, 'no_room', 'errors.no_room');
+      if (q.member.get(roomId, user.id)) return roomSnapshot(roomId, user.id); // 이미 구성원(다른 기기에서 먼저 들어감)
+      if (room.archived) throw new HttpError(400, 'archived', 'errors.archived_2');
+      if (q.memberCount.get(roomId).n === 0) throw new HttpError(404, 'no_room', 'errors.no_room');
+      const t = now();
+      memberNote(room, user, '', true);
+      const lastId = q.maxMessageId.get(roomId).id;
+      setMember(roomId, user.id, '', 'none', lastId, t, joinFloor(room, lastId));
+      q.bumpPlanRevision.run(roomId);
+      memberChanged(roomId, user.id);
+      sendTo(user.id, { type: 'rooms.changed' });
+      keysChanged([user.id], 'room', roomId);
       return roomSnapshot(roomId, user.id);
     })),
     R('POST', '/api/rooms/(\\d+)/leave', T((req, b, [id]) => {

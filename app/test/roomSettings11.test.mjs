@@ -70,7 +70,7 @@ test('2 Esc 로 닫기 전 확인: 대화 설정은 보낼 값(patch)과 같은 
   const dialogs = read('dialogs/RoomDialogs.jsx');
   assert.match(dialogs, /const edited = Object\.keys\(patch\)\.length > 0;\n\s*const \{ busy, error, submit \} = useSubmit\(async \(\) => \{\n\s*if \(edited\) await window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, patch\);/);
   assert.match(dialogs, /<Modal lockOutside lockEscape=\{edited\} title="채널 설정"/);
-  assert.match(dialogs, /\|\| myRole\.trim\(\) \|\| flow !== first\.flow \|\| spaceId !== viewing\?\.id \|\| preset !== 'discussion'\);/);
+  assert.match(dialogs, /\|\| myRole\.trim\(\) \|\| flow !== first\.flow \|\| spaceId !== viewing\?\.id \|\| preset !== 'discussion' \|\| visibility !== 'private'\);/);
   assert.match(dialogs, /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="채널 만들기"/);
 });
 

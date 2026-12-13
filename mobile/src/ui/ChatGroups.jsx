@@ -1,11 +1,11 @@
 // 즐겨찾는 그룹(Mac 과 함께 쓰는 설정 chatGroups): 채널 탭·DM 탭 위의 칩([전체][안 읽음] + 그 탭의 그룹 + [+]), 칩을 길게 눌러 나오는 메뉴,
-// 방 줄을 길게 눌러 "그룹에 넣기", 그룹 만들기·이름 바꾸기·방 고르기 화면. 규칙은 Mac 과 같은 app/src/lib/chatGroups.js 를 씁니다.
+// 그룹 만들기·이름 바꾸기·방 고르기 화면. 규칙은 Mac 과 같은 app/src/lib/chatGroups.js 를 씁니다.
 // 저장 모양은 그대로 두고 탭마다 그 종류의 방만 보이고 고르게 해요(navLists.js). 어느 칩을 보고 있는지는 탭마다·기기마다 따로입니다.
 import React, { useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Busy, Header, Icon, Sheet, SheetAction, errorText, haptic, useLongPress, useTick } from './parts.jsx';
+import { Busy, ConfirmSheet, Header, Icon, Sheet, SheetAction, errorText, haptic, useLongPress, useTick } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
-import { ALL_GROUP, GROUP_NAME_MAX, addGroup, groupLists, groupNameProblem, groupUnread, kindIndex, newGroupId, renameGroup, toggleRoomInGroup } from '@app/lib/chatGroups.js';
+import { ALL_GROUP, GROUP_NAME_MAX, addGroup, groupLists, groupNameProblem, groupUnread, kindIndex, newGroupId, renameGroup } from '@app/lib/chatGroups.js';
 import { hasOtherKind, removeKindFromGroup, roomsOfKind, setKindRooms } from './navLists.js';
 
 function Chip({ g, on, n, onSelect, onMenu }) {
@@ -43,36 +43,20 @@ export function GroupChips({ c, kind = 'channel', label, groups, rooms, selected
         <SheetAction icon="CheckAll" onClick={() => edit('rooms')}>{t(kind === 'dm' ? 'nav.group.dm.pick' : 'nav.group.channel.pick')}</SheetAction>
         <SheetAction icon="Trash" danger onClick={() => { if (!menu) return; setConfirm(menu); close(); }}>{t('nav.group.delete')}</SheetAction>
       </Sheet>
-      <Sheet open={!!confirm} onClose={() => setConfirm(null)} title={confirm ? t('mobile.groups.deleteTitle', { name: confirm.name }) : ''}>
-        {/* 다른 종류의 방도 든 그룹은 이 탭의 방만 빼서 다른 탭에는 그룹이 남아요 */}
-        <p className="sheet-note">{confirm && hasOtherKind(c.shared.chatGroups.find((x) => x.id === confirm.id), c.rooms, kind) ? t(kind === 'dm' ? 'mobile.groups.deleteMixedDm' : 'mobile.groups.deleteMixedChannel', { name: confirm.name }) : t(kind === 'dm' ? 'mobile.groups.deleteKeepDm' : 'mobile.groups.deleteKeepChannel')}</p>
-        <Busy className="sheet-item danger strong" onClick={async () => {
+      {/* 다른 종류의 방도 든 그룹은 이 탭의 방만 빼서 다른 탭에는 그룹이 남아요 */}
+      <ConfirmSheet open={!!confirm} onClose={() => setConfirm(null)} title={confirm ? t('mobile.groups.deleteTitle', { name: confirm.name }) : ''}
+        note={confirm && hasOtherKind(c.shared.chatGroups.find((x) => x.id === confirm.id), c.rooms, kind) ? t(kind === 'dm' ? 'mobile.groups.deleteMixedDm' : 'mobile.groups.deleteMixedChannel', { name: confirm.name }) : t(kind === 'dm' ? 'mobile.groups.deleteKeepDm' : 'mobile.groups.deleteKeepChannel')}
+        confirm={t('mobile.groups.erase')} onConfirm={async () => {
           const g = confirm;
           if (!g) return; // 닫히는 동안 다시 눌린 경우
           setConfirm(null);
           if (selected === g.id) onSelect(ALL_GROUP);
           await c.setShared('chatGroups', removeKindFromGroup(c.shared.chatGroups, g.id, c.rooms, kind));
-        }}><Icon.Trash size={20} /><span>{t('mobile.groups.erase')}</span></Busy>
-      </Sheet>
+        }} />
     </>
   );
 }
 
-/** 방 줄을 길게 눌렀을 때: 그룹에 넣기·빼기, 새 그룹 만들기(그 탭의 종류로). groups: 그 탭에 보이는 그룹만(다른 탭 전용 그룹에는 넣지 않게), 저장은 전체 그룹에 해요. */
-export function RoomGroupSheet({ c, kind = 'channel', groups, room, onClose }) {
-  const { t } = useT();
-  return (
-    <Sheet open={!!room} onClose={onClose} title={room ? t('mobile.groups.roomTitle', { title: room.title }) : t('chat.roomMenu.addToGroup')}>
-      {room ? groups.map((g) => {
-        const on = g.roomIds.includes(room.id);
-        return <SheetAction key={g.id} icon={on ? 'Check' : null} onClick={() => { if (!room) return; onClose(); c.setShared('chatGroups', toggleRoomInGroup(c.shared.chatGroups, g.id, room.id)); }}>{on ? t('mobile.groups.added', { name: g.name }) : g.name}</SheetAction>;
-      }) : null}
-      <SheetAction icon="Plus" onClick={() => { if (!room) return; const id = room.id; onClose(); c.go('chatGroup', { fields: 'both', roomId: id, kind }); }}>{t('chat.roomMenu.newGroup')}</SheetAction>
-    </Sheet>
-  );
-}
-
-/** 그룹 만들기·이름 바꾸기·방 고르기. fields: 'both'(새 그룹) · 'name' · 'rooms'. kind: 고를 방의 종류(그 탭의 종류만 고름) */
 export function GroupEdit({ c, fields = 'both', groupId = null, roomId = null, kind = 'channel' }) {
   const { t } = useT();
   const groups = c.shared.chatGroups;
@@ -135,7 +119,7 @@ export function GroupEdit({ c, fields = 'both', groupId = null, roomId = null, k
         ) : null}
       </div>
       <div className="dock-action">
-        <Busy className="btn primary big wide" disabled={withName && !name.trim()} onClick={save}>{fields === 'both' ? t('nav.group.make') : t('common.save')}</Busy>
+        <Busy className="btn primary lg wide" disabled={withName && !name.trim()} onClick={save}>{fields === 'both' ? t('nav.group.make') : t('common.save')}</Busy>
       </div>
     </div>
   );

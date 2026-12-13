@@ -221,7 +221,7 @@ export function SharedNotice({ remote, roomId, ws, onWs, toast = null }) {
     <div className="ws-alert" role="note">
       <Icon.Info size={14} />
       <p>{sharedNoticeOf(ws.sharedNotice, t)}</p>
-      <div className="ws-alert-actions"><button type="button" className="btn small" disabled={busy} onClick={close}>{flowStartText(t).sharedNoticeClose}</button></div>
+      <div className="ws-alert-actions"><button type="button" className="btn sm" disabled={busy} onClick={close}>{flowStartText(t).sharedNoticeClose}</button></div>
     </div>
   );
 }
@@ -240,7 +240,7 @@ export function MemoryNotice({ remote, roomId, ws, onWs, toast = null }) {
     <div className="ws-alert" role="note">
       <Icon.Info size={14} />
       <p>{memoryNoticeOf(ws.memoryTaint, t)} {flowStartText(t).memoryOnMac}</p>
-      <div className="ws-alert-actions"><button type="button" className="btn small" disabled={busy} onClick={ok}>{flowStartText(t).memoryOk}</button></div>
+      <div className="ws-alert-actions"><button type="button" className="btn sm" disabled={busy} onClick={ok}>{flowStartText(t).memoryOk}</button></div>
     </div>
   );
 }

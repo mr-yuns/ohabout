@@ -6,11 +6,11 @@ import EmojiPicker, { QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Message from './Message.jsx';
 import Composer from './Composer.jsx';
-import { askBotPatch, botsIn, messageRequest, roomDraft, svcBotsIn } from './roomDraft.js';
+import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft, svcBotsIn } from './roomDraft.js';
 import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
 import { authorOf, mentionNames, replyable } from './replyHead.js';
 import { askBotQuote, botCallStateText, botNameOf } from '@core/botName.mjs';
-import { roomKind } from '@core/roomTerms.mjs';
+import { roomKind, roomWord } from '@core/roomTerms.mjs';
 import { activeChains } from '@core/botChain.mjs';
 import { chainStopBody, liveBotCalls, statusSummary, statusText } from '@app/lib/statusLine.js';
 import FileViewer from './FileViewer.jsx';
@@ -19,12 +19,21 @@ import { mayChangeOwnMessage, mayEditOwnMessage, mergeMessageRevision, receiveMe
 import { setRoomClockSkew } from '@app/lib/roomCache.js';
 import { editAnswers } from '@app/lib/msgEdit.js';
 import RoomDetails, { RoomDetailsButton } from './RoomDetails.jsx';
+import BotSetupSheet, { BotHeadChip } from './BotSetup.jsx';
 import RoomMessageSearch from './RoomMessageSearch.jsx';
 import { prefersReducedMotion } from './motion.js';
 import { Avatar, Busy, Empty, ErrorState, Header, Icon, IconButton, LoadingLine, Sheet, SheetAction, Skeleton, Spinner, errorText, haptic } from './parts.jsx';
 import { matchPending, outItem, pendingFor, tagCid } from '@app/lib/outbox.js'; // 보내자마자 보이는 내 글(Mac 과 같은 줄 모양·짝 맞춤 규칙)
-import { aiLabelOf, clock, dayLabel, distinctInitials } from '@app/lib/format.js';
-import { isGone } from '@app/lib/locked.js';
+import { clock, dayLabel, distinctInitials } from '@app/lib/format.js';
+import { LOCKED_LONG, isGone } from '@app/lib/locked.js';
+import { loadFolded, noticeChipFor, noticeLine, noticeList, noticeWho, pickNotice, saveFolded } from '@app/lib/notice.js';
+import { roomStages, stageLabelOf, stageOf } from '@app/lib/stages.js';
+import { rolesText } from '@app/lib/flow.js';
+import { pickable, pickedQuotes, prunePick, startPick, togglePick } from '@app/lib/pick.js';
+import { quotesText } from '@core/quotes.mjs';
+import { Markdown } from '@app/lib/markdown.jsx';
+import { renderL10n } from '@core/l10n.mjs';
+import { tSlots } from '@app/lib/tSlots.jsx';
 import { copyText } from '@app/lib/copy.js';
 import { messageText } from '@core/l10n.mjs'; // 길게 눌러 여는 메뉴 머리의 미리보기는 보는 사람 언어로(번역 칸·게임 줄)
 import { activityPlainText } from '@core/activityRequest.mjs'; // 본문 복사: 투표·사다리 블록은 JSON 대신 "[투표 제안]"
@@ -79,11 +88,11 @@ export function stampOf(m, next) {
   return new Date(next.createdAt).setSeconds(0, 0) !== new Date(m.createdAt).setSeconds(0, 0);
 }
 
-// botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 대화 정보에서 "기본값 따르기(켜짐)"처럼 보여요.
-// botPlatform: 봇 기본 플랫폼(설정 › 봇, 대화 정보의 "기본 따르기(…)"), onMemory: 이 대화의 방 기억 화면으로(대화 정보에서)
+// botDefault: "다른 사람이 내 봇 부르기" 기본값('members'·'off', 설정 › 봇). 머리글의 내 봇 시트에서 "기본값 따르기(켜짐)"처럼 보여요.
+// botPlatform: 봇 기본 플랫폼(설정 › 봇, 내 봇 시트의 "기본 따르기"), onMemory: 이곳의 봇 기억 화면으로(내 봇 시트 맨 아래)
 // 자주 쓰는 반응의 읽어 주는 이름은 보는 사람의 언어로(예전에는 한국어 검색어 표를 그대로 읽었어요, 점검 PX-025)
 const QUICK_IDS = { '👍': 'thumbsUp', '✅': 'check', '👀': 'eyes', '🙏': 'pray', '❤️': 'heart', '😄': 'smile', '🎉': 'party', '🤔': 'thinking' };
-export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, svcOn = false, offline = false }) {
+export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null, threadId = null, focusId = null, answering = false, active = true, me, turn, onBack, onThread, onTurnChanged, onAskAi, onProfile, toast, botDefault = 'members', botPlatform = '', onMemory = null, onBookmarks = null, onLeft = null, onSettings = null, svcOn = false, offline = false }) {
   const { t, list } = useT();
   const quickName = (emoji) => (QUICK_IDS[emoji] ? t(`mobile.room.quickEmoji.${QUICK_IDS[emoji]}`) : t('chat.emoji.label', { emoji }));
   const tRef = useRef(t); // 볼 수 없게 된 때(clearAccess)에 그때의 언어로 글을 만들어요(언어가 바뀌어도 다시 불러오지 않게 deps 에는 넣지 않음)
@@ -102,6 +111,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   }, []);
   const [problem, setProblem] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [botOpen, setBotOpen] = useState(false); // 머리글의 내 봇 칩으로 연 내 봇 시트
   const [inviteFirst, setInviteFirst] = useState(false); // 빈 채널의 [사람 초대]로 연 채널 정보(초대 시트부터)
   const [searchOpen, setSearchOpen] = useState(false);
   const searchOpener = useRef(null);
@@ -254,7 +264,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             !x.blockedByViewer && !x.threadId && x.id > (mine?.lastReadId || 0) && x.authorId !== me.id && !['system', 'decision'].includes(x.kind))?.id;
           unreadFrom.current = mine?.lastReadId && first ? first : 0;
         }
-        setSnap({ room: out.room, members: out.members, openRequests: out.openRequests, keyState: out.keyState, me: out.me });
+        setSnap({ room: out.room, members: out.members, openRequests: out.openRequests, keyState: out.keyState, me: out.me, pins: out.pins || [] });
         setMessages((current) => receiveMessageWindow(current, out.messages || []));
         setHasMore(!!out.hasMore);
         markRead(out.messages || []);
@@ -345,6 +355,9 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         if (d.kind === 'decision_request' || d.kind === 'decision' || d.kind === 'question') onTurnChanged();
       } else if (msg.event === 'room.changed') {
         setSnap((s) => (s ? { ...s, room: { ...s.room, ...d } } : s));
+      } else if (msg.event === 'pins.changed' && Array.isArray(d)) {
+        // 공지(고정된 글)가 바뀌면 머리 아래 공지 칩을 맞춰요(Mac 과 같은 알림, 내용은 코어가 풀어 줌)
+        setSnap((s) => (s && !s.root ? { ...s, pins: d } : s));
       } else if (msg.event === 'member.changed' && d?.member?.userId) {
         // 구성원 줄이 바뀌면(AI 연결·게임 심판 허용 gameRefereeOff 등) 그 줄만 바꿔요. 게임 심판 고르기가 까닭을 바로 맞춰 보여요.
         setSnap((s) => (s?.members?.some((m) => m.userId === d.member.userId) ? { ...s, members: s.members.map((m) => (m.userId === d.member.userId ? { ...d.member } : m)) } : s));
@@ -667,7 +680,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     }
   };
   // 답장(인용): 메뉴의 "답장(인용)"과 글을 왼쪽으로 민 것이 같이 씁니다. 입력칸은 답장 대상이 생기면 스스로 포커스를 받습니다.
-  const reply = useCallback((x) => draft.edit({ replyTo: x, askTo: null }), [draft]);
+  // 답한 사람·봇을 입력칸 앞에 @로 넣어요(Mac 과 같음, roomDraft.js replyMentionPatch). 스레드를 열 때는 넣지 않아요(2026-12-14 소유자 결정).
+  const reply = useCallback((x) => draft.edit({ replyTo: x, askTo: null, ...replyMentionPatch(draft.snapshot(), x, snap?.members || [], me.id, { dm: !!snap?.room?.dm }) }), [draft, snap, me.id]);
   // [봇에게 묻기](Mac 과 같음, docs/features.md "봇"): 그 메시지를 인용하고 입력칸 앞에 "@내 봇"을 넣어요.
   // 방 본문은 인용 답장으로 걸고, 스레드는 인용 답장이 없어 인용 블록("> ")을 입력칸 앞에 넣어요. 내 봇이 쉬고 있으면(플랫폼 없음) 보이지 않아요.
   const meRow = (snap?.members || []).find((x) => x.userId === me.id);
@@ -685,10 +699,22 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   }, [onThread, threadId]);
 
   const waiting = snap?.keyState === 'waiting';
-  // 머리 부제 끝의 "내 봇 이름"(Mac 머리글의 내 봇 칩과 같은 값): 누르면 대화 정보가 열리고 거기서 기본 따르기·고정·쉬기를 골라요.
-  // 대화 정보의 봇 플랫폼 칸과 같은 조건(서비스 봇 줄·옛 서버·보관한 대화에는 없음).
-  const botSub = !threadId && meRow && !meRow.bot && 'aiPinned' in meRow && !snap?.room?.archived ? t('chat.room.botSub', { name: !meRow.ai || meRow.ai === 'none' ? t('chat.room.botChipRest') : aiLabelOf(meRow.ai) || meRow.ai }) : '';
-  const sub = threadId ? snap?.room?.title || '' : [dm ? t('nav.lists.dm') : snap ? t('room.members.head', { n: snap.members?.length || 0 }) : '', botSub].filter(Boolean).join(' · ');
+  // 머리글의 내 봇 칩(Mac 머리글의 BotChip 과 같은 자리·같은 말): 누르면 내 봇 시트(BotSetup.jsx)에서 플랫폼·모델·부르기·기억을 한곳에서 골라요.
+  // 서비스 봇 줄·옛 서버(내 줄에 aiPinned 가 없음)에는 없어요. 보관한 곳은 흐리게 두고 시트에서 까닭을 알려요.
+  const showBotChip = !threadId && !!meRow && !meRow.bot && 'aiPinned' in meRow;
+  // 내 봇 시트에서 바꾼 뒤 방 머리(구성원 줄·방 줄)를 다시 읽어요(서버 알림이 늦거나 오지 않아도 칩·시트가 새 값을 보이게).
+  const refreshHead = async () => {
+    try {
+      const out = await room.api('GET', `/api/rooms/${roomId}?limit=1`);
+      if (out?.members) setSnap((s) => (s && !s.root ? { ...s, room: out.room ? { ...s.room, ...out.room } : s.room, members: out.members } : s));
+    } catch { /* 다음 알림·다시 열기에서 맞춰요 */ }
+  };
+  // [내 봇 부르기](Mac 내 봇 창과 같음): 입력칸 앞에 "@내 봇"을 넣고 입력칸에 초점을 줘요(시트가 닫히며 칩으로 초점을 돌린 뒤).
+  const askMyBot = () => {
+    draft.edit(askBotPatch(draft.snapshot(), meRow, null));
+    setTimeout(() => scroller.current?.closest('.screen')?.querySelector('.composer textarea')?.focus(), 60);
+  };
+  const sub = threadId ? snap?.room?.title || '' : dm ? t('nav.lists.dm') : snap ? t('room.members.head', { n: snap.members?.length || 0 }) : '';
   const lead = !threadId && snap?.room;
   // 입력칸 위 상태 줄(@app/lib/statusLine.js, Mac Room StatusLine 과 같은 규칙): 봇끼리 대화 · 봇 답변 대기/준비 중을 " · " 로 이은 한 줄.
   // 봇 연결 대기(봇 주인이 꺼져 있음)는 오래 남는 안내라 글 아래 봇 줄(BotLines)에 그대로 둬요.
@@ -707,6 +733,56 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
   const statusLineText = statusText(statusItems);
   const statusSay = statusSummary(statusItems, list);
 
+  // ---------- 공지(고정된 글, Mac Room 의 NoticeBar·머리 칩과 같은 규칙: @app/lib/notice.js)
+  // 머리 아래 칩 줄의 [공지]를 누르면 공지 시트(전체 내용·다른 공지·[공지 숨기기]·[메시지로 이동]·[공지 내리기]). 아직 숨기지 않은 새 공지는 칩에 점.
+  const notices = useMemo(() => (threadId ? [] : noticeList(snap?.pins)), [snap?.pins, threadId]);
+  const noticeScope = `room:${roomId}`;
+  const [foldedNotice, setFoldedNotice] = useState(() => loadFolded(noticeScope));
+  useEffect(() => { setFoldedNotice(loadFolded(noticeScope)); }, [noticeScope]);
+  const noticeChip = noticeChipFor(notices, foldedNotice);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const [noticeSel, setNoticeSel] = useState(null);
+  const noticeCur = pickNotice(notices, noticeSel);
+  const pinnedIds = useMemo(() => new Set((snap?.pins || []).map((p) => p.messageId)), [snap?.pins]);
+  const foldNotice = () => { const id = notices[0]?.messageId ?? null; saveFolded(noticeScope, id); setFoldedNotice(id); setNoticeOpen(false); };
+  // 공지로 올리기·내리기(Mac 과 같은 요청·같은 알림)
+  const pin = async (m, on) => {
+    try {
+      const out = await room.api('POST', `/api/rooms/${roomId}/messages/${m.id}/pin`, { on });
+      if (Array.isArray(out?.pins)) setSnap((s) => (s && !s.root ? { ...s, pins: out.pins } : s));
+      haptic('ok');
+      toast(on ? t('nav.app.pinned', { where: roomWord(snap?.room, '', t) }) : t('nav.app.unpinned'));
+    } catch (e) { toast(errorText(e), 'bad'); }
+  };
+
+  // ---------- 진행 단계(Mac 머리의 단계 칩 메뉴와 같은 항목): 단계 보기 · 봇 지침 보기 · 진행 단계 바꾸기(PATCH stage)
+  const stageRoom = lead && !dm && snap.room.kind === 'feature' ? snap.room : null;
+  const stageNow = stageRoom ? stageOf(stageRoom) : null;
+  const stageAt = stageRoom ? Math.max(0, roomStages(stageRoom).findIndex((s) => s.id === stageRoom.stage)) : 0; // 칩·시트의 번호는 새 채널 화면의 단계 목록처럼 1·2·3
+  const [stageOpen, setStageOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const changeStage = async (id) => {
+    if (!stageRoom || id === stageNow?.id) { setStageOpen(false); return; }
+    try {
+      await room.api('PATCH', `/api/rooms/${roomId}`, { stage: id });
+      setSnap((s) => (s?.room ? { ...s, room: { ...s.room, stage: id } } : s));
+      haptic('ok');
+      setStageOpen(false);
+    } catch (e) { toast(errorText(e), 'bad'); }
+  };
+
+  // ---------- 메시지 선택(Mac 고르기 모드, @app/lib/pick.js): 글을 눌러 고르고 아래 줄에서 [복사]. 고르는 동안 입력칸은 숨기기만 해요(쓰던 글이 남게).
+  const [pick, setPick] = useState(null);
+  useEffect(() => { if (pick) { const next = prunePick(pick, byId); if (next !== pick) setPick(next); } }, [byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setPick(null); }, [roomId, threadId]);
+  const picked = useMemo(() => (pick ? pickedQuotes(pick.ids, byId) : []), [pick, byId]);
+  const togglePicked = (m) => { haptic('select'); setPick((cur) => togglePick(cur, m, shown, byId)); };
+  const copyPicked = async () => {
+    const ok = await copyText(quotesText(picked));
+    toast(ok ? t('chat.room.copied', { n: picked.length }) : t('chat.room.copyFailed'), ok ? '' : 'bad');
+    if (ok) setPick(null);
+  };
+
   return (
     <SvcRoomContext.Provider value={svcRoom}>
     <div className="screen room-screen" inert={active && searchOpen ? true : undefined}>
@@ -717,14 +793,35 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
         sub={lead ? null : sub}
         onBack={onBack}
         right={<>
+          {showBotChip ? <BotHeadChip ai={meRow.ai} archived={!!snap.room?.archived} open={botOpen} onOpen={() => setBotOpen(true)} /> : null}
           {snap?.me?.userId === me.id ? <IconButton icon="Search" label={threadId ? t('mobile.search.inThread') : t('mobile.search.inRoom')} onClick={(event) => { searchOpener.current = event.currentTarget; setSearchOpen(true); }} /> : null}
           {lead && !dm && onAskAi ? <IconButton icon="Bot" label={t('chat.approval.workArea')} onClick={() => onAskAi()} size={24} /> : null}
         </>}
       />
-      {lead ? <RoomDetails key={roomId} room={room} roomId={roomId} userId={me.id} snapshot={snap} botDefault={botDefault} botPlatform={botPlatform} onMemory={onMemory ? () => { setDetailsOpen(false); onMemory(); } : null}
+      {showBotChip ? <BotSetupSheet open={active && botOpen} onClose={() => setBotOpen(false)} room={room} roomId={roomId} info={snap.room} mine={meRow} botDefault={botDefault} botPlatform={botPlatform}
+        onAskBot={canWrite ? askMyBot : null} onMemory={onMemory} onChanged={refreshHead} toast={toast} /> : null}
+      {lead ? <RoomDetails key={roomId} room={room} roomId={roomId} userId={me.id} snapshot={snap}
         open={active && detailsOpen} startInvite={inviteFirst} onClose={() => { setDetailsOpen(false); setInviteFirst(false); }} onProfile={onProfile} messages={shown} toast={toast} onBookmarks={onBookmarks} onLeft={onLeft}
+        onSettings={onSettings} onThread={(id) => onThread(id)}
         onJump={id => { void jump(id, null, true); }} /> : null}
-      <div className="msg-area">
+      {/* 머리 아래 칩 줄(Mac 머리글의 단계 칩·공지 칩): 단계가 있는 채널의 지금 단계, 공지가 있으면 [공지](숨기지 않은 새 공지는 점) */}
+      {stageNow || noticeChip ? (
+        <div className="room-chips">
+          {stageNow ? (
+            <button type="button" className="btn sm room-chip stage-chip" aria-haspopup="dialog" aria-label={`${t('chat.room.viewStages')}: ${stageLabelOf(stageNow, t)}`} onClick={() => { haptic('tap'); setStageOpen(true); }}>
+              <span className="stage-n" aria-hidden="true">{stageAt + 1}</span><span className="room-chip-text">{stageLabelOf(stageNow, t)}</span><Icon.Down size={12} />
+            </button>
+          ) : null}
+          {noticeChip ? (
+            <button type="button" className="btn sm room-chip notice-chip" aria-haspopup="dialog" aria-label={t('chat.room.showNotice')} onClick={() => { haptic('tap'); setNoticeSel(null); setNoticeOpen(true); }}>
+              <Icon.Megaphone size={14} /><span className="room-chip-text">{t('chat.room.notice')}</span>
+              <span className="room-chip-line">{noticeLine(notices[0])}</span>
+              {noticeChip.unseen ? <i className="new-dot" aria-hidden="true" /> : null}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <div className={`msg-area${pick ? ' picking' : ''}`}>
         <div className="scroll messages" ref={scroller} onScroll={onScroll}>
           {problem && !snap ? <ErrorState text={problem} onRetry={load} /> : null}
           {problem && snap ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
@@ -738,8 +835,8 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
               {/* 빈 채널(소유자 결정 MX-P05, Mac 과 같게): [첫 메시지 쓰기] · [사람 초대](채널만) */}
               {canWrite ? (
                 <div className="room-intro-actions">
-                  <button type="button" className="btn small primary" onClick={(e) => { haptic('tap'); e.currentTarget.closest('.screen')?.querySelector('.composer textarea')?.focus(); }}>{t('chat.room.firstMessage')}</button>
-                  {!dm && lead ? <button type="button" className="btn small gray" onClick={() => { haptic('tap'); setInviteFirst(true); setDetailsOpen(true); }}>{t('chat.room.invite')}</button> : null}
+                  <button type="button" className="btn sm primary" onClick={(e) => { haptic('tap'); e.currentTarget.closest('.screen')?.querySelector('.composer textarea')?.focus(); }}>{t('chat.room.firstMessage')}</button>
+                  {!dm && lead ? <button type="button" className="btn sm" onClick={() => { haptic('tap'); setInviteFirst(true); setDetailsOpen(true); }}>{t('chat.room.invite')}</button> : null}
                 </div>
               ) : null}
             </div>
@@ -750,25 +847,38 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
             const prev = rendered[i - 1];
             const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
             const unread = !threadId && unreadFrom.current && m.id === unreadFrom.current;
+            const node = (
+              <Message
+                m={m} room={room} roomId={roomId} place={roomKind(snap.room)} canPublishActivity={canWrite && !snap.room?.dm} canPost={canWrite} toast={toast} active={active} me={me} names={names} byId={byId} people={people} letters={letters} inThread={!!threadId}
+                cont={!newDay && !unread && continues(prev, m)} root={!!threadId && i === 0}
+                afterDraft={!newDay && !unread && !!prev && m.meta?.draftId != null && prev.id === m.meta.draftId}
+                replyAbove={!!prev && m.meta?.replyTo === prev.id}
+                stamp={stampOf(m, rendered[i + 1])}
+                openedAt={openedAt.current}
+                mine={{ question: turn.questions.has(m.id), decision: turn.decisions.has(m.id) }}
+                remembered={m.authorIsAi && m.authorId === me.id ? remembered.get(m.id) || null : null} onForget={forgetLine}
+                onMenu={onMenu} onReply={threadId ? null : reply} onThread={openThread} onReact={react} onFile={openFile}
+                onReviewDecision={onAskAi && !dm ? (id) => onAskAi(id) : null} onDecide={decide} onAnswer={answer} onClose={closeQuestion} onJump={jump} onProfile={onProfile}
+                onRetry={retry} onDiscard={discard}
+              />
+            );
             // 날짜 줄은 가는 선 + 가운데 글자, 새 메시지 줄은 강조색 선 + 오른쪽 '새 메시지'(room.css).
             // 이어 쓴 글은 머리(아바타·이름·시각)를 생략하고, 바로 위 글에 답한 글은 답장 머리를 생략합니다.
             return (
               <React.Fragment key={m.cid || m.id}>
                 {newDay ? <div className="day" role="separator"><span>{dayLabel(m.createdAt)}</span></div> : null}
                 {unread ? <div className="unread-line" role="separator"><span>{t('mobile.room.newMessages')}</span></div> : null}
-                <Message
-                  m={m} room={room} roomId={roomId} place={roomKind(snap.room)} canPublishActivity={canWrite && !snap.room?.dm} canPost={canWrite} toast={toast} active={active} me={me} names={names} byId={byId} people={people} letters={letters} inThread={!!threadId}
-                  cont={!newDay && !unread && continues(prev, m)} root={!!threadId && i === 0}
-                  afterDraft={!newDay && !unread && !!prev && m.meta?.draftId != null && prev.id === m.meta.draftId}
-                  replyAbove={!!prev && m.meta?.replyTo === prev.id}
-                  stamp={stampOf(m, rendered[i + 1])}
-                  openedAt={openedAt.current}
-                  mine={{ question: turn.questions.has(m.id), decision: turn.decisions.has(m.id) }}
-                  remembered={m.authorIsAi && m.authorId === me.id ? remembered.get(m.id) || null : null} onForget={forgetLine}
-                  onMenu={onMenu} onReply={threadId ? null : reply} onThread={openThread} onReact={react} onFile={openFile}
-                  onReviewDecision={onAskAi && !dm ? (id) => onAskAi(id) : null} onDecide={decide} onAnswer={answer} onClose={closeQuestion} onJump={jump} onProfile={onProfile}
-                  onRetry={retry} onDiscard={discard}
-                />
+                {/* 고르는 동안: 글 줄 전체가 고르기 단추(왼쪽 동그라미), 글 안 단추는 누르지 않아요(room.css .pick-wrap) */}
+                {pick && !threadId ? (
+                  <div className={`pick-wrap${pick.ids.includes(m.id) ? ' on' : ''}${pickable(m) ? '' : ' off'}`}>
+                    {pickable(m) ? (
+                      <button type="button" className="pick-row" aria-pressed={pick.ids.includes(m.id)} aria-label={`${authorOf(m, people.get(m.authorId), t)}: ${messageText(m, t).slice(0, 80)}`} onClick={() => togglePicked(m)}>
+                        <span className="pick-mark" aria-hidden="true">{pick.ids.includes(m.id) ? <Icon.Check size={14} sw={2.4} /> : null}</span>
+                      </button>
+                    ) : null}
+                    {node}
+                  </div>
+                ) : node}
                 {threadId && i === 0 ? <div className="thread-sep" role="separator"><span>{t('chat.msg.repliesN', { n: messages.filter((x) => !isGone(x) && !x.concealed).length })}</span></div> : null}
               </React.Fragment>
             );
@@ -804,20 +914,33 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           <span className="sr-only" role="status">{statusSay}</span>
           </>
         ) : null}
+        {pick ? (
+          <div className="pick-bar" role="region" aria-label={t('chat.room.pickBar')}>
+            <div className="pick-bar-row">
+              <span className="pick-count" aria-live="polite">{tSlots(t, 'chat.room.pickCount', { count: <b>{t('chat.room.pickN', { n: picked.length })}</b> })}</span>
+              <span className="grow" />
+              <button type="button" className="btn sm" disabled={!picked.length} onClick={copyPicked}><Icon.Copy size={14} />{t('chat.room.copy')}</button>
+              <button type="button" className="btn sm text" onClick={() => { haptic('tap'); setPick(null); }}>{t('common.cancel')}</button>
+            </div>
+            {pick.notice ? <p className="pick-note" role="status">{pick.notice}</p> : null}
+          </div>
+        ) : null}
+        <div style={{ display: pick ? 'none' : 'contents' }}>
         <Composer
           top={threadId ? <label className="also-row"><input type="checkbox" checked={alsoChannel} onChange={(e) => setAlsoChannel(e.target.checked)} />{t('composer.alsoChannel')}</label> : null}
           room={room} roomId={roomId} draft={draft} members={snap.members || []} me={me} autoFocus={focusTick}
           thread={!!threadId} dm={!!dm} onSend={send} onPost={post} onOpenFile={setFile} toast={toast} svcBots={svcRoom?.bots || []} offline={offline}
         />
+        </div>
         </>
       ) : !problem ? (
         // 처음 불러오는 동안에도 입력칸 자리(위 상태 줄 포함)는 같은 모양으로 둬요(글이 오면 아래가 밀려 올라가지 않게). 누를 수 없는 그림이에요.
         <>
         {!threadId ? <div className="status-line" aria-hidden="true" /> : null}
         <div className="composer composer-wait" aria-hidden="true">
-          <div className="composer-row">
-            <span className="composer-attach"><Icon.Plus size={22} sw={1.9} /></span>
-            <div className="composer-field"><span className="composer-wait-text">{t('composer.ph.message')}</span></div>
+          <div className="composer-card">
+            <span className="composer-wait-text">{threadId ? t('composer.ph.reply') : t('composer.ph.message')}</span>
+            <div className="composer-tools"><span className="icon-btn"><Icon.Plus size={20} /></span><span className="icon-btn"><Icon.Smile size={20} /></span><span className="icon-btn"><Icon.At size={20} /></span></div>
           </div>
         </div>
         </>
@@ -856,9 +979,13 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
               <button type="button" className="react-btn react-more" aria-label={t('mobile.room.moreEmoji')} onClick={() => { haptic('tap'); setMoreReact(menu); setMenuId(null); }}><Icon.Plus size={20} /></button>
             </div>
             {!threadId && !menu.threadId ? <SheetAction icon="Chat" onClick={() => { onThread(menu.id); setMenuId(null); }}>{t('mobile.room.replyInThread')}</SheetAction> : null}
-            {!threadId && replyable(menu) ? <SheetAction icon="Reply" onClick={() => { reply(menu); setMenuId(null); }}>{t('mobile.room.quoteReply')}</SheetAction> : null}
+            {!threadId && replyable(menu) ? <SheetAction icon="Reply" onClick={() => { reply(menu); setMenuId(null); }}>{t('misc.msg.quote', { kind: roomKind(snap?.room) })}</SheetAction> : null}
+            {/* 선택(Mac 메시지 메뉴의 [선택]): 이 글을 고른 채 고르기 모드로 */}
+            {!threadId && pickable(menu) ? <SheetAction icon="Select" onClick={() => { const next = startPick(menu); setMenuId(null); if (next) setPick(next); }}>{t('misc.msg.pick')}</SheetAction> : null}
             {canAskBot && !menu.concealed && menu.kind !== 'system' ? <SheetAction icon="Bot" onClick={() => { askBot(menu); setMenuId(null); }}>{t('misc.msg.askBot')}</SheetAction> : null}
             <SheetAction icon="Copy" onClick={async () => { const ok = await copyText(activityPlainText(messageText(menu, t), t)); toast(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenuId(null); }}>{t('mobile.room.copyBody')}</SheetAction>
+            {/* 공지로 올리기·내리기(Mac 과 같은 권한: 쓸 수 있는 방 본문 글) */}
+            {canWrite && !threadId && Number.isSafeInteger(menu.id) ? <SheetAction icon="Megaphone" onClick={() => { const on = !pinnedIds.has(menu.id); setMenuId(null); void pin(menu, on); }}>{pinnedIds.has(menu.id) ? t('misc.msg.unpin') : t('misc.msg.pin')}</SheetAction> : null}
             {room.bookmarks ? <SheetAction icon="Bookmark" onClick={() => toggleBookmark(menu)}>{room.bookmarks.has(roomId, menu.id) ? t('misc.msg.unbookmark') : t('misc.msg.bookmark')}</SheetAction> : null}
             {/* 수정은 보낸 지 5분 안의 사람 글만(서버 시각 기준), 삭제는 5분이 지나도 남습니다(Mac 과 같은 규칙). */}
             {mayEditOwnMessage(menu, changeScope) ? <SheetAction icon="Edit" onClick={() => chooseMessageChange('edit')}>{t('common.edit')}</SheetAction> : null}
@@ -876,6 +1003,61 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
           <EmojiPicker selected={new Set((moreReact.reactions || []).filter(value => value.users.some(user => user.id === me.id)).map(value => value.emoji))}
             onPick={emoji => { haptic('select'); react(moreReact, emoji); setMoreReact(null); }} />
         ) : null}
+      </Sheet>
+      {/* 공지 시트(Mac 공지 줄을 펼친 것과 같은 내용·단추) */}
+      <Sheet open={active && noticeOpen && !!noticeCur} onClose={() => setNoticeOpen(false)} title={t('chat.room.notice')}>
+        {noticeCur ? (
+          <>
+            <p className="notice-who">{noticeWho(noticeCur)}</p>
+            <div className="notice-full">
+              {noticeCur.locked ? <p className="notice-locked">{LOCKED_LONG[noticeCur.locked] || LOCKED_LONG.failed}</p>
+                : <Markdown text={renderL10n({ text: noticeCur.full || noticeCur.body, l10n: noticeCur.l10n }, t)} names={names} me={me.name} />}
+            </div>
+            {notices.length > 1 ? (
+              <section className="notice-others" aria-label={t('chat.room.otherNotices')}>
+                <h3>{t('chat.room.otherNotices')}</h3>
+                {notices.filter((p) => p !== noticeCur).map((p) => (
+                  <button key={p.messageId} type="button" className="nav-row" onClick={() => { haptic('select'); setNoticeSel(p.messageId); }}>
+                    <span className="nav-text"><span className="nav-title">{noticeLine(p)}</span><span className="nav-sub">{noticeWho(p)}</span></span>
+                    <Icon.Right size={16} />
+                  </button>
+                ))}
+              </section>
+            ) : null}
+            <div className="sheet-actions notice-actions">
+              <button type="button" className="btn text lg" onClick={() => { haptic('tap'); foldNotice(); }}>{t('chat.room.hideNotice')}</button>
+              <button type="button" className="btn lg" onClick={() => { haptic('tap'); setNoticeOpen(false); void jump(noticeCur.messageId, null, true); }}>{t('chat.room.toMessage')}</button>
+            </div>
+            {canWrite ? <SheetAction icon="Megaphone" onClick={async () => { const cur = noticeCur; setNoticeSel(null); if (notices.length <= 1) setNoticeOpen(false); await pin({ id: cur.messageId }, false); }}>{t('chat.room.unpin')}</SheetAction> : null}
+          </>
+        ) : null}
+      </Sheet>
+      {/* 진행 단계 시트(Mac 단계 칩 메뉴): 단계마다 번호·이름·담당 역할, 지금 단계에 체크. 쓸 수 있으면 눌러 바꾸고, 봇 지침이 있으면 [봇 지침 보기] */}
+      <Sheet open={active && stageOpen && !!stageRoom} onClose={() => setStageOpen(false)} title={t('room.dlg.stages')}>
+        {stageRoom ? (
+          <>
+            <p className="sheet-label">{canWrite ? t('chat.room.changeStage') : t('chat.room.viewStages')}</p>
+            {roomStages(stageRoom).map((st, i, all) => {
+              const on = st.id === stageNow?.id;
+              const body = (
+                <>
+                  <span className={`stage-n${on ? ' now' : ''}`} aria-hidden="true">{i + 1}</span>
+                  <span className="sheet-item-text"><span>{stageLabelOf(st, t)}</span><small>{rolesText(st, i === all.length - 1)}</small></span>
+                  {on ? <Icon.Check size={18} className="choice-mark" /> : null}
+                </>
+              );
+              return canWrite ? (
+                <Busy key={st.id || i} className={`sheet-item has-sub stage-item${on ? ' on' : ''}`} role="menuitemradio" aria-checked={on} onClick={() => changeStage(st.id)}>{body}</Busy>
+              ) : <div key={st.id || i} className={`sheet-item has-sub stage-item${on ? ' on' : ''}`}>{body}</div>;
+            })}
+            {stageRoom.aiGuide || stageRoom.aiGuideLocked ? <SheetAction icon="Doc" onClick={() => { setStageOpen(false); setGuideOpen(true); }}>{t('chat.room.viewGuide')}</SheetAction> : null}
+            {canWrite && onSettings ? <SheetAction icon="Gear" onClick={() => { setStageOpen(false); onSettings(); }}>{t('room.dlg.settingsTitle')}</SheetAction> : null}
+          </>
+        ) : null}
+      </Sheet>
+      <Sheet open={active && guideOpen && !!stageRoom} onClose={() => setGuideOpen(false)} title={t('room.dlg.botGuide')}>
+        {stageRoom?.aiGuideLocked ? <p className="sheet-note">{LOCKED_LONG[stageRoom.aiGuideLocked] || LOCKED_LONG.failed}</p>
+          : stageRoom?.aiGuide ? <div className="guide-full"><Markdown text={stageRoom.aiGuide} names={names} me={me.name} /></div> : null}
       </Sheet>
       {file ? <FileViewer file={file} onClose={() => setFile(null)} /> : null}
     </div>

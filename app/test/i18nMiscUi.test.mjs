@@ -372,6 +372,10 @@ test('확인 단추: 한국어 제목은 영어 이름으로 시작해도 한국
   assert.deepEqual(ko('Update Bot 님을 관리자로 정할까요?'), { label: '관리자로 지정', danger: false });
   const en = (title) => as('en', () => m.confirmAction(title));
   assert.deepEqual(en('Unblock Ann?'), { label: 'Unblock', danger: false });
+  // 영어 화면에서 한글 이름을 따옴표로 든 제목(폰 목록 줄의 삭제·나가기 확인)도 영어 동사·빨간 단추
+  assert.deepEqual(en('Delete "배포 스크립트 점검"? This can\'t be undone.'), { label: 'Delete', danger: true });
+  assert.deepEqual(en('Leave "배포 준비"? You\'ll need to be invited again to join.'), { label: 'Leave', danger: true });
+  assert.deepEqual(en('Archive “디자인”?'), { label: 'Archive', danger: false });
   assert.deepEqual(en('Transfer the company lead role to Ann?'), { label: 'Transfer', danger: false });
   assert.deepEqual(en("2 to-dos aren't finished. Advance anyway?"), { label: 'Advance', danger: false });
   assert.deepEqual(en('Keep the files and rewind only the history?'), { label: 'Rewind', danger: false });

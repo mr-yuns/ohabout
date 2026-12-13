@@ -11,21 +11,20 @@ import SvcDesk from './SvcDesk.jsx';
 import { useSvcDesk } from '../lib/useSvcDesk.js';
 import { svcActiveBot, svcBots as svcBotsOpen } from '../lib/svcDesk.js';
 import ServiceBotChat from './ServiceBotChat.jsx';
-import { ServiceBotConnections, ServiceBotMemory } from './ServiceBotTabs.jsx';
-import ServiceBotTriggers from './ServiceBotTriggers.jsx';
-import ServiceBotSettings from './ServiceBotSettings.jsx';
+import ServiceBotSettingsHub from './ServiceBotSettingsHub.jsx';
 import { ServiceBotCreate } from './ServiceBotDialogs.jsx';
 import { agentIconOf } from '../lib/agentCatalog.js';
 import { aiLabelOf } from '../lib/format.js';
 import { nextRadioIndex } from '../lib/menuNav.js';
 import { t as tNow } from '../../core/i18n/index.mjs';
 import { failureText } from '../lib/failure.js';
-import { TABS, svcBotWord, TEMPLATES, botStatus, groupBots, weekUsage } from '../lib/serviceBots.js';
+import { TABS, svcBotWord, TEMPLATES, botStatus, groupBots, tabTarget, weekUsage } from '../lib/serviceBots.js';
 import './serviceBots.css';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
 import { useT } from '../lib/i18n.jsx';
 
-// 서비스 봇 화면(서비스 봇 설계안 7.1~7.4): 막대의 [서비스 봇] → 둘째 칸에 봇 목록, 오른쪽에 봇 자세히(탭 여섯: 홈·대화·연결·트리거·기억·설정).
+// 서비스 봇 화면(서비스 봇 설계안 7.1~7.4): 막대의 [서비스 봇] → 둘째 칸에 봇 목록, 오른쪽에 봇 자세히(탭 셋: 홈·대화·설정).
+// 설정 탭 한 화면에 봇 설정·연결·트리거·기억 묶음이 있어요(2026-12-13 개편, ServiceBotSettingsHub). 예전 탭 이름으로 부르면 그 묶음으로 가요(lib/serviceBots.js tabTarget).
 // 자료는 App 이 쥔 useServiceBots(svc)에서 받고(막대 배지·알림 "내 확인 필요"와 같은 것), 고친 값은 서버 API·메인 프로세스 통로로 보내요.
 // view: { botId, tab, focus } — 알림의 확인 필요 줄을 누르면 App 이 그 봇의 홈 탭으로 바꿔요.
 
@@ -203,7 +202,6 @@ async function moveHere(bot, svc, toast) {
 function Tabs({ tab, onTab, bot, svc, id }) {
   const { t } = useT();
   const asks = svc.askCount(bot.id);
-  const trig = plainTriggers(svc.triggers[bot.id]).length;
   const onKey = (e) => {
     if (e.altKey || e.metaKey || e.ctrlKey || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')];
@@ -219,8 +217,7 @@ function Tabs({ tab, onTab, bot, svc, id }) {
         <button key={tb.id} id={`${id}-tab-${tb.id}`} type="button" role="tab" aria-controls={`${id}-pane-${tb.id}`} tabIndex={tab === tb.id ? 0 : -1} aria-selected={tab === tb.id} className={`svc-tab${tab === tb.id ? ' on' : ''}`} onClick={() => onTab(tb.id)}>
           {tb.label}
           {tb.id === 'home' && asks > 0 && <span className="svc-tab-badge">{asks}</span>}
-          {tb.id === 'triggers' && trig > 0 && <span className="svc-tab-n">{trig}</span>}
-          {tb.id === 'memory' && bot.memoryReview && <i className="svc-dot warn" role="img" aria-label={t('nav.rail.needsReview')} />}
+          {tb.id === 'settings' && bot.memoryReview && <i className="svc-dot warn" role="img" aria-label={t('nav.rail.needsReview')} />}
         </button>
       ))}
     </div>
@@ -281,10 +278,7 @@ function BotPane({ bot, tab, onTab, svc, now, common }) {
       <div className={`svc-body svc-body-${tab}`} role="tabpanel" id={`${tabId}-pane-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} key={`${bot.id}:${tab}`}>
         {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} />}
         {tab === 'chat' && <ServiceBotChat {...common} bot={bot} onTab={onTab} />}
-        {tab === 'connections' && <ServiceBotConnections {...common} bot={bot} onTab={onTab} />}
-        {tab === 'triggers' && <ServiceBotTriggers {...common} bot={bot} onTab={onTab} now={now} />}
-        {tab === 'memory' && <ServiceBotMemory {...common} bot={bot} onTab={onTab} now={now} />}
-        {tab === 'settings' && <ServiceBotSettings {...common} bot={bot} onTab={onTab} />}
+        {tab === 'settings' && <ServiceBotSettingsHub bot={bot} svc={svc} view={common.view} onTab={onTab} now={now} common={common} />}
       </div>
       {deleting && <DeleteBot bot={deleting} svc={svc} toast={toast} onClose={() => setDeleting(null)} />}
     </div>
@@ -322,7 +316,11 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
     if (activeId == null) { if (was != null && view.botId != null) onView({ botId: null, tab: 'home' }); return; }
     if (activeId !== view.botId && !queue) onView({ botId: activeId, tab: tabs[activeId] || 'home' });
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (view.botId != null && view.tab) setTabs((t) => (t[view.botId] === view.tab ? t : { ...t, [view.botId]: view.tab })); }, [view.botId, view.tab]);
+  useEffect(() => {
+    if (view.botId == null || !view.tab) return;
+    const tab = tabTarget(view.tab).tab;
+    setTabs((t) => (t[view.botId] === tab ? t : { ...t, [view.botId]: tab }));
+  }, [view.botId, view.tab]);
   // 닫은 봇의 마지막 탭(홈·연결…) 기억은 비워요. 다시 열면 홈부터 보여요(지금 보는 봇은 그대로).
   const openIds = svcBotsOpen(desk).join(',');
   useEffect(() => {
@@ -339,10 +337,12 @@ export default function ServiceBots({ svc, user, view, onView, rooms = [], roomT
     const first = groupBots(svc.bots, svc.askCount)[0]?.bots[0];
     if (first) onView({ botId: first.id, tab: 'home' });
   }, [svc.bots, queue]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tabOf = (id) => (view.botId === id && TABS.some((t) => t.id === view.tab) ? view.tab : TABS.some((t) => t.id === tabs[id]) ? tabs[id] : 'home');
+  // 예전 탭 이름(연결·트리거·기억)도 설정 탭으로(tabTarget)
+  const tabOf = (id) => (view.botId === id && view.tab ? tabTarget(view.tab).tab : TABS.some((t) => t.id === tabs[id]) ? tabs[id] : 'home');
   const setTab = (id, t, extra = {}) => {
-    setTabs((cur) => ({ ...cur, [id]: t }));
-    if (id === view.botId || id === activeId) onView({ botId: id, tab: t, ...extra });
+    const to = tabTarget(t, extra.section);
+    setTabs((cur) => ({ ...cur, [id]: to.tab }));
+    if (id === view.botId || id === activeId) onView({ botId: id, tab: to.tab, ...extra, ...(to.section ? { section: to.section, jump: Date.now() } : {}) });
   };
   const common = { svc, rooms, roomTitle, onToast: toast, onOpenRoom, user, onOpenSettings };
   const renderBot = (id) => {

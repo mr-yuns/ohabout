@@ -131,20 +131,20 @@ export default function ReportHistory({ api, admin = false }) {
     // 당겨서 새로 고침 표시는 간격(grid gap)이 있는 목록 칸 바깥 맨 위에 둡니다(나타날 때 목록이 간격만큼 튀지 않게).
     <section className="reports-wrap" aria-label={admin ? t('report.history.adminList') : t('report.history.myList')} aria-busy={loading}>
       <PullRefresh pull={pull} />
+      {admin && (
+        <label className="report-field rep-filter"><span className="rep-filter-lbl">{t('report.history.filter')}</span><Icon.Filter size={13} />
+          <select aria-label={t('report.history.filter')} value={status} onChange={(event) => { setStatus(event.target.value); setActiveReport(null); setResult({ items: [], next: null }); }}>
+            <option value="">{t('report.history.allStates')}</option>
+            {Object.entries(REPORT_STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+      )}
       <div className="reports-list">
-        {admin && (
-          <label className="report-field rep-filter"><span className="rep-filter-lbl">{t('report.history.filter')}</span><Icon.Filter size={13} />
-            <select aria-label={t('report.history.filter')} value={status} onChange={(event) => { setStatus(event.target.value); setActiveReport(null); setResult({ items: [], next: null }); }}>
-              <option value="">{t('report.history.allStates')}</option>
-              {Object.entries(REPORT_STATES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-        )}
         {loading && !result.items.length && <p className="report-intro" role="status"><LoadingText /></p>}
         {admin && result.overdue > 0 && <p className="report-error rep-warn" role="status"><Icon.Clock size={15} />{t('report.history.overdue', { n: result.overdue })}</p>}
         {error && <p className="report-error" role="alert">{error}</p>}
         {/* 처음 읽기에 실패해 보일 목록이 없을 때만 다시 시도(실패한 것 다시 시도는 단추로 둠) */}
-        {error && !loading && !result.items.length && <button type="button" className="btn" onClick={() => setAttempt((n) => n + 1)}>{t('report.history.retry')}</button>}
+        {error && !loading && !result.items.length && <button type="button" className="btn rep-retry" onClick={() => setAttempt((n) => n + 1)}>{t('report.history.retry')}</button>}
         {!loading && !error && !result.items.length && <p className="report-intro list-empty">{t('report.history.empty')}{!admin && <span>{t('report.history.emptyHint')}</span>}</p>}
         {result.items.map((item) => (
           <article className={`report-card${admin && activeReport === item.id ? ' open' : ''}`} key={item.id}>

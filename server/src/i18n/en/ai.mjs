@@ -334,6 +334,9 @@ export default {
     none: 'Off',
     byMe: 'I reply myself',
     model: 'Model and reasoning effort',
+    calling: 'Calling',
+    askBot: 'Ask my bot',
+    askBotHint: 'Adds it to your message',
   },
   parts: {
     awaiting: 'Waiting for approval',

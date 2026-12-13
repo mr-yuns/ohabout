@@ -1,12 +1,13 @@
 // 서비스 봇 화면(서비스 봇 설계안 7절)의 계산: 상태 한 줄·목록 묶음·트리거 이름·예약 글·진행 카드 읽기·멘션·사용량·템플릿.
 // 화면 없이 계산만 하므로 node 시험에서 바로 불러요(test/serviceBotsView.test.mjs).
-import { clock, shortWhen, whenText } from './format.js';
+import { aiLabelOf, clock, shortWhen, whenText } from './format.js';
 import { draftMentionRanges, mentionSource } from './mentions.js';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
 import { AUTO_LABEL, autoScheduleText, failText, ghGroupLabel, ghRuleSentence, glGroupLabel, glRuleSentence, jiraGroupLabel, jiraRuleSentence, slackRuleSentence, gmailRuleSentence, calendarRuleSentence, upkeepLine } from './svcText.js';
 import { isAutoKind, openSuggestions } from '../../core/serviceBotAuto.mjs';
-import { cleanSetup, setupsOf } from '../../core/serviceBotSetup.mjs';
+import { SETTINGS_FIELDS, cleanSetup, setupsOf } from '../../core/serviceBotSetup.mjs';
+import { EFFORT_LABEL } from '../../electron/aiOptions.mjs';
 
 // 폰(mobile)이 아직 한국어 고정으로 쓰는 core 의 이름 낱말: 이 파일 안의 글은 svcBotWord() 로 언어를 따라가요.
 export { SERVICE_BOT } from '../../core/botName.mjs';
@@ -18,7 +19,19 @@ const labeled = (id, label, sub) => {
   if (sub) Object.defineProperty(o, 'sub', { enumerable: true, get: () => sub() });
   return o;
 };
-export const TABS = ['home', 'chat', 'connections', 'triggers', 'memory', 'settings'].map((id) => labeled(id, () => t(`bots.tab.${id}`)));
+// 탭은 셋(홈·대화·설정, 2026-12-13 개편). 연결·트리거·기억·봇 설정은 설정 화면 한 곳의 묶음(section)이에요.
+export const TABS = ['home', 'chat', 'settings'].map((id) => labeled(id, () => t(`bots.tab.${id}`)));
+export const SETTINGS_SECTIONS = ['general', 'connections', 'triggers', 'memory'].map((id) => labeled(id, () => t(`bots.section.${id}`)));
+/**
+ * 예전 탭 이름(연결·트리거·기억·설정)으로 부른 곳도 새 자리로: → { tab, section? }
+ * onTab('triggers', { draft }) 처럼 부르던 곳·알림의 { tab: 'memory' } 가 그대로 설정 화면의 그 묶음으로 가요.
+ */
+export function tabTarget(tab, section) {
+  if (tab === 'home' || tab === 'chat') return { tab };
+  if (tab === 'settings') return { tab: 'settings', section: SETTINGS_SECTIONS.some((x) => x.id === section) ? section : 'general' };
+  if (SETTINGS_SECTIONS.some((x) => x.id === tab)) return { tab: 'settings', section: tab };
+  return { tab: 'home' };
+}
 
 // 화면 이름(설계안 6.1·6.2)
 export const PERMISSIONS = ['ask', 'acceptEdits', 'auto', 'bypass'].map((id) => labeled(id, () => t(`bots.permission.${id}.label`), () => t(`bots.permission.${id}.sub`)));
@@ -567,6 +580,30 @@ export function homeSvcGroups({ enabled = false, bots = null, runs = {}, trigger
 
 // ---------- 대화 안 설정 카드(설계안 7.3.5)
 
+/** settings 제안을 봇 설정에 덮을 값으로: 플랫폼을 바꾸는데 모델·추론 강도를 말하지 않았으면 그 플랫폼의 기본값으로 */
+export function settingsPatch(s, settings = {}) {
+  const out = Object.fromEntries(SETTINGS_FIELDS.filter((k) => k in s).map((k) => [k, s[k]]));
+  if ('platform' in out && out.platform !== (settings?.platform || '')) {
+    if (!('model' in out)) out.model = '';
+    if (!('effort' in out)) out.effort = '';
+  }
+  return out;
+}
+
+/**
+ * 빈 봇 대화의 시작 제안(한 번 누르면 보내요). 봇이 설정 카드로 답하는 말부터 둬요.
+ * → [{ id, icon, text }]
+ */
+export function starterAsks({ extOn = false, places = 0, hasPlatform = true } = {}) {
+  const list = [
+    { id: 'daily', icon: 'clock' },
+    ...(extOn ? [{ id: 'github', icon: 'plug' }] : [{ id: 'hook', icon: 'plug' }]),
+    { id: places ? 'mention' : 'place', icon: 'at' },
+    { id: hasPlatform ? 'what' : 'platform', icon: 'spark' },
+  ];
+  return list.map((x) => ({ ...x, text: t(`bots.starter.${x.id}`) }));
+}
+
 export function setupCardsOf(suggestions, { rooms, people, extOn }) {
   return setupsOf(suggestions, { rooms }).flatMap((s, index) => {
     if (!extOn && ['connect', 'rule'].includes(s.type)) return [];
@@ -601,6 +638,18 @@ export function setupCard(s, { roomTitle = (id) => `#${id}`, botName = '', setti
       return { kind: t('bots.setup.kind.place'), title: t('bots.setup.place.title', { room: roomTitle(s.room), name: botName || t('bots.botWord') }), action: t('bots.setup.action.place'), doneText: t('bots.setup.done.place'), tab: 'connections', tabLabel: t('bots.setup.tab.connections'), rows: [[t('bots.setup.row.channel'), room(s.room)], ['', t('bots.setup.row.replaceNote')]] };
     case 'who':
       return { kind: t('bots.setup.kind.who'), title: t('bots.setup.who.title', { who: whoLabel(s.whoCanAsk), n: s.whoCanAsk === 'list' ? s.people.length : null }), action: s.whoCanAsk === 'me' ? t('bots.setup.action.keepMe') : t('bots.setup.action.widen'), doneText: t('bots.setup.done.changed'), tab: 'settings', tabLabel: t('bots.setup.tab.settings'), rows: [] };
+    case 'settings': {
+      const effort = (v) => (v ? EFFORT_LABEL[v] || v : t('bots.setup.settings.default'));
+      return {
+        kind: t('bots.setup.kind.settings'), title: t('bots.setup.settings.title'), action: t('bots.setup.action.change'), doneText: t('bots.setup.done.changed'), tab: 'settings', tabLabel: t('bots.setup.tab.settings'),
+        rows: [
+          ...('platform' in s ? [[t('bots.setup.row.platform'), `${aiLabelOf(settings?.platform) || settings?.platform || t('bots.setup.settings.none')} → ${aiLabelOf(s.platform) || s.platform}`]] : []),
+          ...('model' in s ? [[t('bots.setup.row.model'), s.model || t('bots.setup.settings.defaultModel')]] : []),
+          ...('effort' in s ? [[t('bots.setup.row.effort'), effort(s.effort)]] : []),
+          ...('purpose' in s ? [[t('bots.setup.row.purpose'), s.purpose]] : []),
+        ],
+      };
+    }
     case 'permission':
       return { kind: t('bots.setup.kind.permission'), title: `${permissionLabel(settings?.permission)} → ${permissionLabel(s.permission)}`, action: t('bots.setup.action.change'), doneText: t('bots.setup.done.changed'), tab: 'settings', tabLabel: t('bots.setup.tab.settings'), rows: [['', foreignNote()]] };
     case 'connect': {

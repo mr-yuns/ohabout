@@ -49,7 +49,7 @@ test('입력칸과 검색 칸 글씨는 픽셀로 박거나 16px 아래를 막�
 
 test('홈 새 메모의 [저장]은 글을 쓰면 칸 아래 오른쪽에 나와요', () => {
   const src = readFileSync(new URL('../src/ui/HomeMemo.jsx', import.meta.url), 'utf8');
-  assert.match(src, /\{text\.trim\(\) \? \(\s*<div className="memo-new-foot">\s*<Busy className="btn primary small memo-save"/);
+  assert.match(src, /\{text\.trim\(\) \? \(\s*<div className="memo-new-foot">\s*<Busy className="btn primary sm memo-save"/);
   assert.match(css('home.css'), /\.memo-new \{[^}]*flex-direction: column/);
   assert.match(css('home.css'), /\.memo-new-foot \{[^}]*justify-content: flex-end/);
 });

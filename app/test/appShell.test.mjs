@@ -42,7 +42,7 @@ test('막대·대화 목록은 바탕 위에 선 없이, 칸 하나(본문 + 옆
   assert.match(css, /\.desk-canvas > \.chat-pane::after \{ content: ''; position: absolute; z-index: -1; inset: 0 var\(--gap-card\) var\(--gap-card\) 0; background: var\(--bg\); border: 1px solid var\(--line\); border-radius: var\(--r-panel\); box-shadow: var\(--shadow-card\);/);
   // 본문 카드·옆 칸 카드가 따로 있지 않음: 옆 칸은 테두리·둥글기·그림자·틈 없이 왼쪽 선 하나
   assert.doesNotMatch(css, /\.chat-pane-main \{ background: var\(--bg\); border: 1px solid/);
-  assert.match(css, /\.chat-pane > \.pane, \.app\.popout > \.pane \{ background: var\(--panel\); border: 0; border-left: 1px solid var\(--line\); border-radius: 0; box-shadow: none; \}/);
+  assert.match(css, /\.chat-pane > \.pane, \.app\.popout > \.pane \{ background: var\(--bg\); border: 0; border-left: 1px solid var\(--line\); border-radius: 0; box-shadow: none; \}/);
   assert.match(css, /\.chat-pane > \.pane:not\(\.float\) \{ grid-row: 2; margin: 0; \}/);
   // 끌어서 옆 칸 너비를 바꾸는 손잡이는 본문과 옆 칸 사이 세로 선 위(선 가운데 8px)
   assert.match(css, /> \.pane > \.split-handle\.right \{ left: -5px; width: 8px; \}/);

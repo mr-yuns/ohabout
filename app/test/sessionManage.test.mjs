@@ -402,6 +402,23 @@ test('일하는 중인 세션은 Claude·Codex 앱처럼 하던 일을 멈추고
   assert.equal(t.calls.length, 1);
 });
 
+test('폰이 확인 시트로 이미 물은 삭제(confirmed)는 Mac 확인 창을 다시 띄우지 않고, 보통 삭제는 여전히 확인 창을 거침', async () => {
+  let t;
+  const C1 = '77777777-0000-4000-8000-000000000003';
+  const C2 = '77777777-0000-4000-8000-000000000004';
+  t = await startSolo({ sessions: { get claude() { return [{ sessionId: C1, summary: '폰에서 지움', cwd: t.work, lastModified: 1 }, { sessionId: C2, summary: 'Mac 에서 지움', cwd: t.work, lastModified: 2 }]; } }, confirm: async () => ({ ok: false }) });
+  await t.solo.list();
+  const asked = [];
+  const confirm = t.solo.confirm;
+  t.solo.confirm = (q) => { asked.push(q.message); return confirm(q); };
+  const r = await t.solo.manage('delete', [soloKey('claude', C1)], { confirmed: true });
+  assert.equal(r.ok, 1);
+  assert.equal(asked.length, 0, 'Mac 확인 창 없음');
+  const r2 = await t.solo.manage('delete', [soloKey('claude', C2)]);
+  assert.equal(r2.cancelled, true, '보통 삭제는 Mac 확인 창에서 거절하면 지우지 않음');
+  assert.equal(asked.length, 1);
+});
+
 test('열어 둔 Claude 에 백그라운드 작업이 남은 홈 세션은 목록에서 일하는 중으로 보임', async () => {
   let t;
   const C1 = '77777777-0000-4000-8000-000000000002';

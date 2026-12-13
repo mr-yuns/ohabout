@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { EmptyState, Select } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { WorkspaceOpenBar } from './WorkspaceParts.jsx';
+import { canContinueAgentTask } from '../../electron/agentPlatforms.mjs';
 
 export default function WorkspaceEntryPlatform({ ws, roomId, onSettings, onChooseSession, ...openProps }) {
   const { t } = useT();
@@ -15,6 +16,6 @@ export default function WorkspaceEntryPlatform({ ws, roomId, onSettings, onChoos
     <Select id={`ws-platform-${roomId}`} value={selected?.id || ''} onChange={setSelection}
       placeholder={t('workspace.collaboration.pickPlatform')} options={platforms.map(p => ({ value: p.id, label: p.name }))} />
     {selected && <WorkspaceOpenBar ws={ws} roomId={roomId} {...openProps} openingPlatform={selected.id}
-      onChooseSession={['claude', 'codex'].includes(selected.id) ? () => onChooseSession(selected.id) : undefined} />}
+      onChooseSession={canContinueAgentTask(selected.id) ? () => onChooseSession(selected.id) : undefined} />}
   </div>;
 }

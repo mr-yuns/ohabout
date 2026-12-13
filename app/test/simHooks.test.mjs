@@ -372,7 +372,7 @@ test('re-review 3: under the hook the orchestrator and ai:info never read the pe
   assert.match(orch, /this\.claudeUserMode = deps\.claudeUserMode \|\| followedClaudeUserMode;/);
   const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(main, /claudeUserMode\(\)/, 'main.mjs reads the mode only through the hook-aware path');
-  assert.equal((main.match(/FOLLOW_MODES\.has\(followedClaudeUserMode\(\)\) \? followedClaudeUserMode\(\) : ''/g) || []).length, 2, 'ai:info and its list twin');
+  assert.equal((main.match(/FOLLOW_MODES\.has\(followedClaudeUserMode\(\)\) \? followedClaudeUserMode\(\) : ''/g) || []).length, 3, 'ai:info, its list twin and the phone task model chip (solo.options)');
   setTestIsolation(ISO);
   try { assert.equal(followedClaudeUserMode(), ''); } finally { setTestIsolation(null); }
 });

@@ -160,7 +160,9 @@ export class SvcStore {
   botView(b) {
     const { sealed, ...rest } = b;
     const settings = sealed ? this.open(sealed, `svcbot:${b.id}`, b.rev) : null;
-    return { ...rest, platform: typeof settings?.platform === 'string' ? settings.platform : '' };
+    const str = (k) => (typeof settings?.[k] === 'string' ? settings[k] : '');
+    // 봇 대화의 칩·설정 묶음이 보는 값(플랫폼·모델·추론 강도·권한 방식·목적). 폴더·저장소 같은 이 Mac 값은 두지 않아요.
+    return { ...rest, platform: str('platform'), settings: settings ? { platform: str('platform'), model: str('model'), effort: str('effort'), permission: str('permission') || 'ask', purpose: str('purpose') } : null };
   }
   async load() {
     try {
@@ -232,6 +234,10 @@ export class SvcStore {
   async setTriggerState(botId, tid, state) { await this.room.api('PATCH', `/api/svc-bots/${botId}/triggers/${tid}`, { state }); await this.loadBot(botId); }
   async place(roomId, botId) { await this.room.api('PUT', `/api/rooms/${roomId}/svc-bots/mine`, { botId }); }
   async unplace(roomId, botId) { await this.room.api('DELETE', `/api/rooms/${roomId}/svc-bots/${botId}`); }
+  /** 봇 대화로 시키기(폰의 봇 대화, roomId 는 결과 올릴 곳) */
+  async ask(botId, text, roomId = null) { const r = await this.room.svcAsk(botId, { text, roomId }); await this.loadBot(botId); return r; }
+  /** 봇 설정 일부 바꾸기(칩·설정 카드): 이 폰 열쇠로 다시 잠가 저장해요(session.svcSaveSettings) */
+  async saveSettings(botId, patch) { await this.room.svcSaveSettings(botId, patch); await this.loadBot(botId, { bot: true }); }
   async retry(botId, inboxId) { await this.room.api('POST', `/api/svc-bots/inbox/${inboxId}/retry`); await this.loadBot(botId); }
   /**
    * 둘러보기 제안에 답하기: 'dismissed'([넘기기]) · 'asked'([시키기] = 제안을 봇 대화로 보냄, 주인이 시킨 일). Mac 홈(ServiceBotAuto.jsx actSuggestion)과 같은 순서·같은 글.

@@ -15,7 +15,7 @@ import { useT } from '../lib/i18n.jsx';
 
 let setupSeen = 0;
 let closeSeen = 0;
-export default function BotChip({ snap, prefs = null, features = null, busyReason, openNonce = 0, closeNonce = 0, label = 'full', onMine, onFollow, onToast, onSetupClose }) {
+export default function BotChip({ snap, prefs = null, features = null, busyReason, openNonce = 0, closeNonce = 0, label = 'full', onMine, onFollow, onAskBot = null, onToast, onSetupClose }) {
   const { t } = useT();
   const [menu, setMenu] = useState(null);
   const btn = useRef(null);
@@ -46,7 +46,7 @@ export default function BotChip({ snap, prefs = null, features = null, busyReaso
         <AgentIcon icon={agentIconOf(ai)} label={aiLabelOf(ai)} size={14} />
         {label !== 'icon' && <span className="ai-switch-text">{label === 'short' ? (ai === 'none' ? t('chat.room.botChipRestShort') : botName) : t('chat.room.botChip', { name: botName })}</span>}<Icon.Down size={label === 'short' ? 10 : 12} />{/* 좁을 때(short)도 작은 ▾ 를 둬 누르는 단추로 읽히게 */}
       </button>
-      {menu && <AiSetupMenu anchor={menu} snap={snap} prefs={prefs} features={features} busyReason={busyReason} onMine={onMine} onFollow={onFollow} onToast={onToast} onClose={() => { setMenu(null); onSetupClose?.(); }} />}
+      {menu && <AiSetupMenu anchor={menu} snap={snap} prefs={prefs} features={features} busyReason={busyReason} onMine={onMine} onFollow={onFollow} onAskBot={onAskBot} onToast={onToast} onClose={() => { setMenu(null); onSetupClose?.(); }} />}
     </>
   );
 }

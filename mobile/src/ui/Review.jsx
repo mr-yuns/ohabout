@@ -142,14 +142,14 @@ export function ListView({ list, sc, onOpen, onRetry }) {
   );
 }
 
-/** 범위 칩(+ 폴더가 여럿이면 폴더 고르기, 기준 브랜치 고르기) */
+/** 범위 고르기(Mac 변경 사항 칸의 분할 단추와 같은 모양: 폰 거르기 막대 .chat-chips, 칸이 많으면 좌우로 밀림)(+ 폴더가 여럿이면 폴더 고르기, 기준 브랜치 고르기) */
 export function ScopeBar({ sc, onScope, folders, folder, onFolder, bases, base, onBase }) {
   const { t } = useT();
   const multi = folders.length > 1;
   return (
     <div className="rv-bar">
-      <div className="rv-seg" role="radiogroup" aria-label={t('review.scope.label')} data-hscroll>
-        {REVIEW_SCOPES.map((s) => <button key={s} type="button" role="radio" aria-checked={sc === s} className={`rv-chip${sc === s ? ' on' : ''}`} onClick={() => onScope(s)}>{t(`review.scope.${s}`)}</button>)}
+      <div className="rv-seg chat-chips" role="group" aria-label={t('review.scope.label')} data-hscroll>
+        {REVIEW_SCOPES.map((s) => <button key={s} type="button" aria-pressed={sc === s} className={`chat-chip rv-chip${sc === s ? ' on' : ''}`} onClick={() => onScope(s)}>{t(`review.scope.${s}`)}</button>)}
       </div>
       {multi || bases.length ? (
         <div className="rv-pick">
@@ -250,8 +250,8 @@ function NoteEditor({ label, onSave, onCancel }) {
     <div className="rv-edit">
       <textarea ref={ref} rows={2} value={text} aria-label={label} placeholder={t('review.comment.placeholder')} onChange={(e) => setText(e.target.value)} />
       <div className="rv-edit-actions">
-        <button type="button" className="btn small" onClick={onCancel}>{t('review.comment.cancel')}</button>
-        <button type="button" className="btn small primary" disabled={!text.trim()} onClick={() => onSave(text.trim())}>{t('review.comment.save')}</button>
+        <button type="button" className="btn sm" onClick={onCancel}>{t('review.comment.cancel')}</button>
+        <button type="button" className="btn sm primary" disabled={!text.trim()} onClick={() => onSave(text.trim())}>{t('review.comment.save')}</button>
       </div>
     </div>
   );
@@ -277,7 +277,7 @@ export function Tray({ comments, ready, onSend, onClear, onRemove, toast }) {
       <div className="rv-tray-bar">
         <button type="button" className="rv-tray-count" aria-expanded={open} onClick={() => setOpen(!open)}><Icon.Chat size={15} />{t('review.tray.count', { n: comments.length })}<Icon.ChevronUp size={14} className={open ? 'open' : ''} /></button>
         <button type="button" className="link-btn" onClick={onClear}>{t('review.tray.clear')}</button>
-        <Busy className="btn small primary" disabled={!ready} onClick={onSend} onError={(e) => toast?.(errorText(e, t('review.failed')), 'bad')}>{t('review.tray.send')}</Busy>
+        <Busy className="btn sm primary" disabled={!ready} onClick={onSend} onError={(e) => toast?.(errorText(e, t('review.failed')), 'bad')}>{t('review.tray.send')}</Busy>
       </div>
     </div>
   );

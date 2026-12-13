@@ -342,6 +342,8 @@ export default function ServiceBotTriggers({ bot, svc, roomTitle, onTab, onToast
   const all = plainTriggers(svc.triggers[bot.id]); // 둘러보기·기억 정리는 설정 탭 "자동"에서
   const runs = svc.runs[bot.id] || [];
   useEffect(() => { if (view?.trigger) setOpen(view.trigger); }, [view?.trigger]);
+  // 설정 화면이 이미 열려 있을 때 다른 묶음·대화 카드에서 [수정]·[예약 만들기]로 부르면 새 트리거 폼을 그 자리에서 열어요
+  useEffect(() => { if (view?.draft) { setAdding({ draft: view.draft }); setOpen(null); } }, [view?.draft, view?.jump]);
   const shown = useMemo(() => {
     const key = query.trim().toLowerCase();
     const list = all.filter((trg) => triggerFilter(trg, runs, filter) && (!key || `${triggerTitle(trg, bot.name)} ${trg.instructions || ''}`.toLowerCase().includes(key)));

@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { filterRoomHits, findRoomMessageBatch, refreshRoomSearchHit } from './roomSearch.js';
+import { SEARCH_KINDS, SEARCH_PERIODS, filterLabel } from '@app/lib/searchFilters.js';
 import './search.css';
 import { Icon, LoadingLine, errorText, haptic } from './parts.jsx';
 import { thisRoom } from '@core/roomTerms.mjs';
 
+const usable = (q) => (String(q || '').trim().length >= 2 ? q : ''); // 검색어는 두 글자부터(Mac 찾기 창과 같음), 그보다 짧으면 칩만으로
 const inaccessible = (error) => [401, 403, 404].includes(error?.status)
   || ['not_member', 'private_room', 'session_changed'].includes(error?.code);
 
@@ -35,6 +37,8 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
   const [query, setQuery] = useState('');
   const [authorId, setAuthorId] = useState(null);
   const [period, setPeriod] = useState('');
+  const [kind, setKind] = useState(''); // 종류 칩(질문·판정·파일·AI, Mac 찾기 창과 같음)
+  const filtered = !!(authorId || period || kind); // 칩만 골라도(검색어 없이) 찾아요. 검색어는 두 글자부터(Mac 찾기 창과 같음)
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -51,6 +55,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
     if (!open) {
       setAuthorId(null);
       setPeriod('');
+      setKind('');
       setQuery('');
       setResult(null);
       setError('');
@@ -75,7 +80,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
       changes.current.set(change.id, change);
       setResult((current) => current && {
         ...current,
-        hits: current.hits.map((hit) => hit.id === change.id ? refreshRoomSearchHit(hit, change, current.query) : hit).filter(Boolean),
+        hits: current.hits.map((hit) => hit.id === change.id ? refreshRoomSearchHit(hit, change, usable(current.query)) : hit).filter(Boolean),
       });
     };
     room.on('event', onEvent);
@@ -94,15 +99,15 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
     setBusy(false);
   };
 
-  // 치는 대로: 멈추고 300ms 뒤 처음부터 검색(같은 검색어 결과가 있으면 다시 하지 않음)
+  // 치는 대로: 멈추고 300ms 뒤 처음부터 검색(같은 검색어 결과가 있으면 다시 하지 않음). 검색어 없이 칩만 골라도 찾아요.
   useEffect(() => {
-    if (!open || !query.trim() || result?.query === query) return undefined;
+    if (!open || (query.trim().length < 2 && !filtered) || result?.query === query) return undefined;
     const timer = setTimeout(() => { void search(); }, 300);
     return () => clearTimeout(timer);
-  }, [open, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, query, filtered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function search(before = null) {
-    if (!query.trim() || request.current) return;
+    if ((query.trim().length < 2 && !filtered) || request.current) return;
     if (before === null) {
       setResult(null);
       changes.current.clear();
@@ -112,9 +117,9 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
     setBusy(true);
     setError('');
     try {
-      const out = await findRoomMessageBatch(room, { roomId, threadId, query, before, signal: controller.signal });
+      const out = await findRoomMessageBatch(room, { roomId, threadId, query: usable(query), before, signal: controller.signal, filtered });
       if (controller.signal.aborted) return;
-      const hits = out.hits.map((hit) => refreshRoomSearchHit(hit, changes.current.get(hit.id), query)).filter(Boolean);
+      const hits = out.hits.map((hit) => refreshRoomSearchHit(hit, changes.current.get(hit.id), usable(query))).filter(Boolean);
       setResult((previous) => ({
         query,
         hits: before === null ? hits : [...(previous?.hits || []), ...hits],
@@ -143,7 +148,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
 
   if (!open) return null;
   const hintPlace = thisRoom(dm ? 'dm' : 'channel', '의', t); // hangul-ok: phase 4.4 (josa arg of the core helper)
-  const hits = filterRoomHits(result?.hits || [], authorId, period);
+  const hits = filterRoomHits(result?.hits || [], authorId, period, new Date(), kind);
   const senders = new Map(members.map((member) => [member.userId, member.name]));
   for (const hit of result?.hits || []) {
     if (hit.authorId && hit.author && !senders.has(hit.authorId)) senders.set(hit.authorId, hit.author);
@@ -168,7 +173,8 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
           <option value="">{t('nav.search.sender')}</option>
           {[...senders].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        {['today', 'week'].map((id) => <button type="button" className="chat-chip" key={id} aria-pressed={period === id} onClick={() => setPeriod(period === id ? '' : id)}>{t(`chat.search.${id}`)}</button>)}
+        {SEARCH_PERIODS.map((p) => <button type="button" key={p.id} aria-pressed={period === p.id} onClick={() => { haptic('select'); setPeriod(period === p.id ? '' : p.id); }}>{p.label}</button>)}
+        {SEARCH_KINDS.map((k) => <button type="button" key={k.id} aria-pressed={kind === k.id} onClick={() => { haptic('select'); setKind(kind === k.id ? '' : k.id); }}>{k.label}</button>)}
       </div>
       <div className="scroll list-scroll">
         {error ? <p className="room-search-note" role="alert">{error}</p> : null}
@@ -180,7 +186,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
                 <li key={hit.id}>
                   <button type="button" onClick={() => select(hit.id)}>
                     <small>{[hit.author, hit.createdAt && shortWhen(hit.createdAt)].filter(Boolean).join(' · ')}</small>
-                    <span>{markHits(hit.snippet, result.query)}</span>
+                    <span>{markHits(hit.snippet, usable(result.query))}</span>
                     <Icon.Right size={16} />
                   </button>
                 </li>
@@ -191,9 +197,9 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
         <div className="room-search-note" role="status">
           {/* 찾는 동안: 300ms 가 지나면 스피너 + "검색하는 중"(빨리 끝나면 표시 없음) */}
           {busy ? <span className="loading-line"><LoadingLine active text={t('nav.search.searching')} /></span> : result && !hits.length
-            ? result.before ? t('mobile.roomSearch.noneSoFar') : t('mobile.roomSearch.none')
+            ? result.before ? t('mobile.roomSearch.noneSoFar') : filtered ? t('nav.search.noResult', { q: [query.trim(), filterLabel({ person: authorId ? { name: senders.get(authorId) } : null, period, kind })].filter(Boolean).join(' · ') }) : t('mobile.roomSearch.none')
             // 빈 칸: 무엇을 하면 되는지 한 줄(Mac 찾기 창과 같은 글, 점검 PX-020)
-            : !result && query.trim().length < 2 && !error ? <span className="room-search-hint"><Icon.Info size={14} />{t('nav.search.hintRoom', { room: hintPlace })}</span> : null}
+            : !result && !filtered && query.trim().length < 2 && !error ? <span className="room-search-hint"><Icon.Info size={14} />{t('nav.search.hintRoom', { room: hintPlace })}</span> : null}
           {!busy && result?.partial ? <p>{t('mobile.roomSearch.partial')}</p> : null}
         </div>
         {result?.before ? (

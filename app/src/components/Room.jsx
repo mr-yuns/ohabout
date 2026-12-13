@@ -18,7 +18,7 @@ import { canArchiveRoom } from '../lib/roomExit.js';
 import Composer from './Composer.jsx';
 import { RoomStatusLine } from './StatusLine.jsx';
 import { chainStopBody, liveBotCalls } from '../lib/statusLine.js';
-import { aiMentionLabel, aiMentionStatus } from '../../electron/aiMentionText.mjs';
+import { aiMentionLabel, aiMentionStatus, replyMentionOf } from '../../electron/aiMentionText.mjs';
 import { botCallStateText } from '../../core/botName.mjs';
 import { lockedText } from '../lib/locked.js';
 import { buildItems, emptyRoomText, firstWindow, hiddenHistory, quotable, replyTargetId } from '../lib/roomItems.js';
@@ -192,6 +192,10 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                 <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
                 {canRename && fit.rename && <IconButton className="room-title-edit" label={t('chat.room.rename')} onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
                 {info.favorite && !room.dm && <span className="head-meta fav" aria-label={t('chat.room.favorite')}><Icon.Star size={14} /></span>}
+                {/* 공개 범위 표시: 공개 채널(워크스페이스 누구나 참여)·비공개 채널(초대받은 사람만). 바꾸기는 채널 설정에서 */}
+                {!room.dm && (room.visibility === 'public'
+                  ? <span className="head-meta" role="img" title={t('room.dlg.visPublicMark')} aria-label={t('room.dlg.visPublicMark')}><Icon.Globe size={14} /></span>
+                  : <span className="head-meta" role="img" title={t('room.dlg.visPrivateMark')} aria-label={t('room.dlg.visPrivateMark')}><Icon.Lock size={14} /></span>)}
                 {room.questionContext && <span className="head-meta" title={t('chat.room.questionContext')}><Icon.Bot size={14} /></span>}
                 {info.muted && <span className="head-meta" title={t('chat.room.muted')}><Icon.BellOff size={14} /></span>}
                 {room.kind === 'feature' && (
@@ -765,7 +769,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     decisionOf: (requestId) => { for (const x of latest.current.byId.values()) if (x.kind === 'decision' && x.parentId === requestId && !x.deleted) return x; return null; },
     onThread: (...a) => latest.current.onThread(...a),
     // body: 답장 막대에 보이는 한 줄(투표·사다리 블록의 짧은 표시는 보는 사람 언어)
-    onReply: (m) => setReplyTo({ id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() }),
+    onReply: (m) => setReplyTo({ mention: replyMentionOf(m, members, user.id), id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() }),
     // [봇에게 묻기](docs/features.md "봇"): 그 메시지를 인용 답장으로 걸고 입력칸 앞에 "@내 봇"을 넣어요. 내 봇이 이 대화에 있을 때만.
     ...(botOn ? { onAskBot: (m) => setBotAsk({ nonce: crypto.randomUUID(), reply: { id: m.id, basis: directReplyBasis(m, user.id), authorName: authorLabelOf(m, members.find((x) => x.userId === m.authorId), tNow), body: activityPlainText(String(m.body || ''), t).replace(/\s+/g, ' ').slice(0, 120), kind: m.kind, ...previewFields(m), nonce: crypto.randomUUID() } }) } : {}),
     onReact: (...a) => latest.current.onReact(...a),
@@ -883,7 +887,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
         e.preventDefault(); e.stopPropagation(); onSearch();
       }
     }}>
-      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onShowBookmarks={onShowBookmarks} onPopout={onPopout} onSearch={onSearch} noticeChip={noticeChipFor(notices, foldedId, noticeOpen)} flowChip={flowFolded ? { line: flowLine, open: !!flowOpen, onToggle: onFlowToggle } : null} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} renderBotChip={renderBotChip} />
+      <RoomHeader spaceName={spaceName} snap={snap} user={user} info={info} online={connected ? online : null} scrolled={scrolled} aiOn={aiOn} infoOn={infoOn} aiDot={aiDot} onPanel={onPanel} onRoomAction={onRoomAction} onStage={onStage} onFlowOpen={onFlowOpen} onGuideOpen={onGuideOpen} onShowBookmarks={onShowBookmarks} onPopout={onPopout} onSearch={onSearch} noticeChip={noticeChipFor(notices, foldedId, noticeOpen)} flowChip={flowFolded ? { line: flowLine, open: !!flowOpen, onToggle: onFlowToggle } : null} onShowNotice={showNotice} onToast={onToast} svcCount={svcRoom.bots.length} renderBotChip={renderBotChip ? (label) => renderBotChip(label, { onAskBot: botOn && canPost ? () => setBotAsk({ nonce: crypto.randomUUID() }) : null }) : null} />
       {/* 연결 끊김 띠: 머리 줄 바로 아래 한 줄(공지·진행 줄보다 위) */}
       {connStrip && <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} />}
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}

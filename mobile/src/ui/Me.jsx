@@ -2,7 +2,9 @@
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN, SUPPORT_EMAIL } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic, putPhoto } from './parts.jsx';
+import { usePhotoPicker } from './AccountPhoto.jsx';
+import { Match, Meter } from '@app/components/authParts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
@@ -10,6 +12,8 @@ import { BlockedList, ReportsList } from './ReportsBlocks.jsx';
 import { MBrand } from './brand.jsx';
 import { markAdding } from './addAccount.js';
 import { OrgHomeForm } from './OrgHome.jsx';
+import { MacRowValue } from './SetupMac.jsx';
+import { RELEASES } from './SettingsApp.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
 import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
@@ -355,6 +359,14 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
     const timer = setInterval(() => setState(push?.state || 'off'), 1000);
     return () => clearInterval(timer);
   }, [push]);
+  // 앱 관리자: Mac 설정 › 사용자 관리 줄처럼 승인 기다리는 사람 수를 줄에 표시(설정 탭을 열 때 한 번 읽음)
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    if (!user.isAdmin) return undefined;
+    let live = true;
+    room.api('GET', '/api/admin/users').then((r) => { if (live) setWaiting((r.users || []).filter((u) => u.status === 'pending').length); }).catch(() => {});
+    return () => { live = false; };
+  }, [room, user.isAdmin]);
   const company = org && !org.isPublic ? org.domain : '';
   return (
     <Page title={t('settings.title')} onBack={onBack} tab={tab}>
@@ -379,6 +391,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       </Section>
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}
       <Section title={t('settings.group.agents')}>
+        <NavRow icon="Laptop" tone="t0" title={t('mobile.mac.title')} value={<MacRowValue remote={room?.remote} />} onClick={() => onGo('settings.mac')} />
         <NavRow icon="Bot" tone="t1" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
         {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
         {/* 작업 공간 규칙은 보기만(PR-07). Mac 과 같은 이름·아이콘 */}
@@ -393,6 +406,10 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company || (org?.isPublic ? t('mobile.me.none') : '')} onClick={() => onGo('org')} />
         {/* 가입 승인(관리자만, PR-07): 회사 화면의 가입 승인 묶음으로 바로 */}
         {org?.me?.orgAdmin ? <NavRow icon="PersonAdd" tone="t1" title={t('nav.rail.approvals')} onClick={() => onGo('org', { focus: 'pending' })} /> : null}
+        {/* 앱 관리자만(Mac 설정의 관리 묶음과 같은 차례): 사용자 관리 · 개선 요청 · 신고 관리 */}
+        {user.isAdmin ? <NavRow icon="People" tone="t0" title={t('settings.nav.users')} badge={waiting} onClick={() => onGo('settings.users')} /> : null}
+        {user.isAdmin ? <NavRow icon="Megaphone" tone="t4" title={t('settings.nav.feedback')} onClick={() => onGo('settings.feedbackAdmin')} /> : null}
+        {user.isAdmin && user.moderationReports === true ? <NavRow icon="Shield" tone="t5" title={t('settings.nav.moderation')} onClick={() => onGo('settings.moderation')} /> : null}
       </Section>
       {user.userBlocks === true || user.moderationReports === true ? (
         <Section title={t('settings.group.privacy')}>
@@ -402,19 +419,15 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       ) : null}
       <Section title={t('settings.group.app')}>
         <NavRow icon="Info" tone="t5" title={t('settings.nav.about')} value={`${pkg.version}`} onClick={() => onGo('settings.about')} />
+        <NavRow icon="Chat" tone="t2" title={t('nav.rail.feedback')} onClick={() => onGo('settings.feedback')} />
         {onReplaySetup ? <NavRow icon="Sparkle" tone="t3" title={t('mobile.me.replaySetup')} onClick={onReplaySetup} /> : null}
       </Section>
       <Section className="logout-section" footer={t('mobile.me.logoutFooter')}>
         <NavRow title={t('account.signOut')} danger onClick={() => setOut(true)} />
       </Section>
-      {/* 로그아웃 확인: 본문 왼쪽 맞춤, [로그아웃](빨강)과 [취소] 두 줄(iOS 동작 시트 관례, 글라스 시안 제안) */}
-      <Sheet open={out} onClose={() => setOut(false)} title={t('mobile.me.logoutAsk')}>
-        <div className="logout-sheet">
-          <p className="sheet-note">{t('mobile.me.logoutNote')}</p>
-          <Busy className="sheet-item danger strong" onClick={() => room.logout()} onError={(e) => toast(errorText(e), 'bad')}><Icon.Exit size={20} /><span>{t('account.signOut')}</span></Busy>
-          <button type="button" className="sheet-item cancel" onClick={() => { haptic('tap'); setOut(false); }}><span>{t('common.cancel')}</span></button>
-        </div>
-      </Sheet>
+      {/* 로그아웃 확인: Mac 확인 창과 같은 틀 — 제목 + 설명, [취소] [로그아웃](빨강 채움) */}
+      <ConfirmSheet open={out} onClose={() => setOut(false)} title={t('mobile.me.logoutAsk')} note={t('mobile.me.logoutNote')}
+        confirm={t('account.signOut')} onConfirm={() => room.logout()} onError={(e) => toast(errorText(e), 'bad')} />
     </Page>
   );
 }
@@ -449,8 +462,10 @@ function ReplacementRequests({ room, toast }) {
       {selected && <>
         <p className="sheet-note">{t('settings.newDevice.desc')}</p>
         <p className="sheet-note">{t('mobile.me.requestDevice', { device: selected.device || t('settings.newDevice.unknown') })}</p>
-        <Busy className="sheet-item strong" disabled={busy} onClick={approve}><Icon.Check size={20} /><span>{t('ui.approve')}</span></Busy>
-        <Busy className="sheet-item danger strong" disabled={busy} onClick={reject}><Icon.Close size={20} /><span>{t('ui.reject')}</span></Busy>
+        <div className="sheet-actions">
+          <Busy className="btn lg danger" disabled={busy} onClick={reject}>{t('ui.reject')}</Busy>
+          <Busy className="btn lg primary" disabled={busy} onClick={approve}>{t('ui.approve')}</Busy>
+        </div>
       </>}
     </Sheet>
   </>;
@@ -460,6 +475,12 @@ export function ReportsPage({ room, onBack }) {
   const { t } = useT();
   const api = useCallback((...args) => room.api(...args), [room]);
   return <Page title={t('settings.nav.reports')} onBack={onBack}><ReportsList api={api} /></Page>;
+}
+// 설정 › 신고 관리(앱 관리자 + 신고 기능): Mac 과 같은 목록(GET /api/admin/reports)을 상태로 거르고, 신고를 눌러 처리 상태·메모를 저장해요.
+export function ModerationPage({ room, onBack }) {
+  const { t } = useT();
+  const api = useCallback((...args) => room.api(...args), [room]);
+  return <Page title={t('settings.nav.moderation')} onBack={onBack}><p className="page-lead">{t('settings.moderationSub')}</p><ReportsList api={api} admin /></Page>;
 }
 export function BlocksPage({ room, onBack, toast }) {
   const { t } = useT();
@@ -487,7 +508,7 @@ function AccountSwitch({ room, toast }) {
         <Busy key={a.key} className="nav-row" onClick={() => pick(a)} onError={fail}>
           <Avatar id={a.userId} name={a.name || a.email} size="sm" />
           <span className="nav-text"><span className="nav-title">{a.name || a.email}</span><span className="nav-sub">{a.email}</span></span>
-          {expired[a.key] ? <span className="m-pill warn">{t('mobile.auth.relogin')}</span> : null}
+          {expired[a.key] ? <span className="chip warn">{t('mobile.auth.relogin')}</span> : null}
           <Icon.Right size={16} className="nav-chev" />
         </Busy>
       ))}
@@ -506,13 +527,19 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   const [tone, setTone] = useState(user.tone ?? null);
   const [title, setTitle] = useState(user.title || '');
   const [statusText, setStatusText] = useState(user.statusText || '');
+  // 프로필 사진(Mac 설정 › 계정과 같은 값): undefined 그대로 · '' 지우기 · data URL 새 사진. 저장할 때 함께 보내요.
+  const [photo, setPhoto] = useState(undefined);
+  const [photoError, setPhotoError] = useState('');
+  const [pickPhoto, photoNode] = usePhotoPicker({ onPick: (src) => { setPhotoError(''); setPhoto(src); }, onError: setPhotoError });
+  const hasPhoto = photo ? true : photo === undefined && user.photoV > 0;
   const [canDelete, setCanDelete] = useState(false);
   useEffect(() => {
     let active = true;
     room.health().then((health) => { if (active) setCanDelete(health.accountDeletion === true); }).catch(() => {});
     return () => { active = false; };
   }, [room]);
-  const changed = name.trim() && (tone !== (user.tone ?? null) || name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || '').trim());
+  const dirty = tone !== (user.tone ?? null) || name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || '').trim() || photo !== undefined;
+  const changed = !!name.trim() && dirty;
   // 구성원 목록에서 나 숨기기(서버가 features.selfHide 를 알릴 때만). 관리자가 숨긴 것은 여기서 알 수 없고 풀 수도 없어요.
   const [selfHidden, setSelfHidden] = useState(!!user.selfHidden);
   const [hideBusy, setHideBusy] = useState(false);
@@ -532,8 +559,15 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
       setHideBusy(false);
     }
   };
+  // 되돌리기: 저장하지 않은 칸·색·사진을 마지막으로 저장한 값으로(Mac 계정의 [되돌리기])
+  const revert = () => { haptic('tap'); setName(user.name || ''); setTitle(user.title || ''); setStatusText(user.statusText || ''); setTone(user.tone ?? null); setPhoto(undefined); setPhotoError(''); };
   const save = async () => {
-    const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim(), ...(tone !== (user.tone ?? null) ? { tone } : {}) });
+    const sentPhoto = photo;
+    const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim(), ...(tone !== (user.tone ?? null) ? { tone } : {}), ...(photo !== undefined ? { photo } : {}) });
+    if (sentPhoto) putPhoto(out.user.id, out.user.photoV, sentPhoto);
+    setPhoto((p) => (p === sentPhoto ? undefined : p));
+    // 서버가 정리해 저장한 값으로 칸을 맞춰요(보이지 않는 글자·겹친 빈칸을 뺀 값). 그래야 저장한 뒤에도 '저장 안 함'으로 남지 않아요.
+    setName(out.user.name || ''); setTitle(out.user.title || ''); setStatusText(out.user.statusText || ''); setTone(out.user.tone ?? null);
     onUser(out.user);
     haptic('ok');
     toast(t('mobile.me.saved'));
@@ -541,17 +575,31 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   return (
     <Page title={t('settings.nav.account')} onBack={onBack}>
       <div className="profile-hero">
-        <Avatar id={user.id} name={name || user.name} tone={tone} photoV={user.photoV} size="xl" />
+        <button type="button" className="profile-pic" onClick={() => { haptic('tap'); pickPhoto(); }} aria-label={t('account.profile.pickPhoto')}>
+          <Avatar id={user.id} name={name || user.name} tone={tone} photoV={user.photoV} photo={photo} size="xl" />
+          <span className="profile-pic-edit" aria-hidden="true"><Icon.Camera size={16} /></span>
+        </button>
+        <div className="profile-pic-btns">
+          <button type="button" className="btn sm" onClick={() => { haptic('tap'); pickPhoto(); }}>{t('account.profile.pickPhoto')}</button>
+          {hasPhoto ? <button type="button" className="btn text sm" onClick={() => { haptic('tap'); setPhoto(''); }}>{t('account.profile.removePhoto')}</button> : null}
+        </div>
+        {photoError ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {photoError}</p> : null}
         <AvatarColors value={tone ?? (Number(user.id) || 0) % 6} onChange={setTone} />
+        {photoNode}
       </div>
       <Section className="account-card" footer={t('mobile.me.photoNote')}>
         <div className="form-card">
-          <Field label={t('account.profile.name')} hint={`${name.length}/30`}><input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
-          <Field label={t('mobile.me.titleOptional')} hint={`${title.length}/30`}><input value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
+          <Field label={t('account.profile.name')} hint={`${name.length}/30`}><input value={name} maxLength={30} aria-invalid={!name.trim()} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
+          {!name.trim() ? <p className="field-error" role="alert">{t('account.profile.nameRequired')}</p> : null}
+          <Field label={t('mobile.me.titleOptional')} hint={`${title.length}/30`}><input value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
           <dl className="account-email"><dt className="field-label">{t('account.profile.email')}</dt><dd>{user.email}</dd></dl>
           <Field label={t('mobile.me.statusOptional')} hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
-          <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('common.save')}</Busy>
-          {!changed ? <p className="page-actions-hint">{t('mobile.me.nothingChanged')}</p> : null}
+          {dirty ? <p className="account-dirty" role="status"><i aria-hidden="true" />{t('account.profile.dirty')}</p> : null}
+          <div className="account-actions">
+            {dirty ? <button type="button" className="btn text lg" onClick={revert}>{t('account.profile.revert')}</button> : null}
+            <Busy className="btn primary lg" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('common.save')}</Busy>
+          </div>
+          {!dirty ? <p className="page-actions-hint">{t('mobile.me.nothingChanged')}</p> : null}
         </div>
       </Section>
       {user.features?.selfHide === true ? (
@@ -651,7 +699,7 @@ export function AccountDeletionPage({ room, onBack }) {
             </div>
           </Section>
           <div className="page-actions">
-            <button type="submit" className="btn danger wide account-deletion-submit" disabled={busy || !password || !confirmed}>{busy ? <><Spinner small /> {t('account.deletion.requesting')}</> : t('account.deletion.title')}</button>
+            <button type="submit" className="btn danger-solid lg wide account-deletion-submit" disabled={busy || !password || !confirmed}>{busy ? <><Spinner small /> {t('account.deletion.requesting')}</> : t('account.deletion.title')}</button>
           </div>
         </form>
       )}
@@ -684,8 +732,8 @@ export function PasswordPage({ room, toast, onBack }) {
       <Section footer={t('mobile.me.pwFooter')}>
         <div className="form-card">
           <Field label={t('account.login.current')}><input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
-          <Field label={t('account.login.next')} hint={min ? t('mobile.me.pwMin', { min }) : undefined}><input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
-          <Field label={t('account.login.again')}><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
+          <Field label={t('account.login.next')} hint={min ? t('mobile.me.pwMin', { min }) : undefined}><input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /><Meter pw={next} min={min || 6} /></Field>
+          <Field label={t('account.login.again')}><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /><Match a={next} b={again} /></Field>
         </div>
       </Section>
       {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
@@ -716,6 +764,11 @@ export function PushPage({ room, push, toast, onBack }) {
       setPrefs(out.prefs);
     } catch (e) { setPrefs(before); toast(errorText(e), 'bad'); }
   };
+  const sendTest = async () => {
+    const r = await room.api('POST', '/api/me/push/test');
+    if (r?.sent) { haptic('ok'); toast(t('mobile.me.pushTestSent')); return; }
+    toast(t(r?.reason === 'off' ? 'mobile.me.pushTestOff' : 'mobile.me.pushTestNoDevice'), 'bad');
+  };
   const unavailable = state === 'off'; // 이 빌드에서 알림을 쓸 수 없으면 스위치를 꺼 둬요(안내 문구와 어긋나지 않게)
   return (
     <Page title={t('mobile.me.pushTitle')} onBack={onBack}>
@@ -745,6 +798,12 @@ export function PushPage({ room, push, toast, onBack }) {
             ) : null}
             <Switch checked={prefs.deferToMac} disabled={!prefs.enabled} onChange={(v) => save({ deferToMac: v })} label={t('mobile.me.pushDefer')} hint={t('mobile.me.pushDeferHint')} />
           </Section>
+          {/* [시험 알림](Mac 설정 › 알림과 같은 이름): 이 폰에 실제로 한 번 보내 닿는지 봐요(30초에 한 번) */}
+          {state === 'registered' ? (
+            <Section footer={t('mobile.me.pushTestHint')}>
+              <div className="push-test"><Busy className="btn" disabled={!prefs.enabled} onClick={sendTest} onError={(e) => toast(errorText(e), 'bad')}>{t('settings.notify.test')}</Busy></div>
+            </Section>
+          ) : null}
           <p className="lead-note"><Icon.Lock size={16} /> {t('mobile.me.pushPrivacy')}</p>
         </>
       ) : null}
@@ -768,7 +827,8 @@ export function DevicesPage({ room, toast, onBack }) {
   };
   return (
     <Page title={t('mobile.me.devices')} onBack={onBack}>
-      {problem && !list ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
+      {/* 못 불러왔을 때 Mac(ErrorLine)처럼 다시 시도할 수 있게 */}
+      {problem && !list ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); load(); }}>{t('common.retry')}</button></p> : null}
       {!list && !problem ? <Skeleton rows={3} kind="devices" /> : null}
       {list ? (
         <Section title={t('account.devices.title')} footer={t('mobile.me.devEndedFooter')}>
@@ -776,22 +836,18 @@ export function DevicesPage({ room, toast, onBack }) {
             <div key={d.id} className="note-row device-row">
               <span className="kind-icon gray" aria-hidden="true">{d.client === 'mobile' ? <Icon.Phone size={18} /> : <Icon.Laptop size={18} />}</span>
               <span className="note-text">
-                <span className="note-title">{d.device || (d.client === 'mobile' ? t('account.devices.phone') : 'Mac')}{d.current ? <span className="chip-now">{t('mobile.me.devThis')}</span> : null}</span>
+                <span className="note-title">{d.device || (d.client === 'mobile' ? t('account.devices.phone') : 'Mac')}{d.current ? <span className="chip accent">{t('mobile.me.devThis')}</span> : null}</span>
                 <span className="note-sub">{t('account.devices.sub', { mobile: d.client === 'mobile', current: false, last: shortWhen(d.lastSeen), push: !!d.push })}</span>
                 <span className="note-sub">{t('mobile.me.devFirstLogin', { at: dateText(d.createdAt) })}</span>
               </span>
-              {!d.current ? <button type="button" className="btn small device-end" onClick={() => setAsk(d)}>{t('mobile.me.devEnd')}</button> : null}
+              {!d.current ? <button type="button" className="btn sm device-end" onClick={() => setAsk(d)}>{t('mobile.me.devEnd')}</button> : null}
             </div>
           ))}
         </Section>
       ) : null}
-      <Sheet open={!!ask} onClose={() => setAsk(null)} title={t('mobile.me.devEndAsk', { name: ask?.device || (ask?.client === 'mobile' ? t('account.devices.phone') : 'Mac') })}>
-        <p className="sheet-note">{t('mobile.me.devEndNote')}</p>
-        <div className="sheet-actions">
-          <button type="button" className="btn big gray" onClick={() => setAsk(null)}>{t('common.cancel')}</button>
-          <Busy className="btn big danger" onClick={async () => { const d = ask; await end(d); setAsk(null); }} onError={(e) => toast(errorText(e), 'bad')}>{t('mobile.me.devEnd')}</Busy>
-        </div>
-      </Sheet>
+      <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={t('mobile.me.devEndAsk', { name: ask?.device || (ask?.client === 'mobile' ? t('account.devices.phone') : 'Mac') })}
+        note={t('mobile.me.devEndNote')} confirm={t('mobile.me.devEnd')}
+        onConfirm={async () => { const d = ask; await end(d); setAsk(null); }} onError={(e) => toast(errorText(e), 'bad')} />
     </Page>
   );
 }
@@ -952,7 +1008,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
   const initial = (name) => String(name || '?').trim()[0] || '?';
   return (
     <Page title={t('settings.nav.org')} onBack={onBack}>
-      {problem && !org ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
+      {problem && !org ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); load(); }}>{t('common.retry')}</button></p> : null}
       {!org && !problem ? <Skeleton rows={2} kind="rows" /> : null}
       {org ? (
         <>
@@ -988,7 +1044,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
                 <div className="org-person" key={member.id} data-org-scope={member.id}>
                   <span className="avatar">{initial(member.name)}</span>
                   <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
-                  {member.canScope ? <button type="button" className="btn small gray" onClick={() => setScopeAsk({ member, on: false })}>{t('settings.org.scopeOpen')}</button> : null}
+                  {member.canScope ? <button type="button" className="btn sm" onClick={() => setScopeAsk({ member, on: false })}>{t('settings.org.scopeOpen')}</button> : null}
                 </div>
               ))}
               {!limited.length ? <p className="section-empty">{t('settings.org.scopeNone')}</p> : null}
@@ -998,13 +1054,13 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
           {org.me?.orgAdmin ? (
             <Section className="org-pending" title={t('settings.org.pending')} footer={autoOn ? t('mobile.me.pendingFooterAuto') : t('mobile.me.pendingFooterOrg')}>
               {/* [모두 승인](소유자 결정 MX-P02, Mac 과 같게): 줄의 [승인]은 보조, 여러 건이면 목록 위 주 단추 하나 */}
-              {pending.length > 1 ? <div className="org-bulk"><button type="button" className="btn small primary" onClick={() => setApprovingAll(true)}>{t('ui.approveAll')}</button></div> : null}
+              {pending.length > 1 ? <div className="org-bulk"><button type="button" className="btn sm primary" onClick={() => setApprovingAll(true)}>{t('ui.approveAll')}</button></div> : null}
               {pending.length ? pending.map((u) => (
                 <div key={u.id} className="org-person">
                   <span className="avatar">{initial(u.name)}</span>
                   <span className="tx"><b>{u.name}{u.title ? ` · ${u.title}` : ''}</b><small>{u.email} · {shortWhen(u.createdAt)}</small></span>
-                  <button type="button" className="btn small gray" onClick={() => setRejecting(u)}>{t('ui.reject')}</button>
-                  <Busy className="btn small gray" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approve')}</Busy>
+                  <button type="button" className="btn sm" onClick={() => setRejecting(u)}>{t('ui.reject')}</button>
+                  <Busy className="btn sm" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approve')}</Busy>
                 </div>
               )) : <p className="section-empty">{t('mobile.me.pendingNone')}</p>}
             </Section>
@@ -1026,7 +1082,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
                 <div className="org-person" key={member.id}>
                   <span className="avatar">{initial(member.name)}</span>
                   <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
-                  <Busy className="btn small gray" onClick={() => setSubAdmin(member)} onError={(error) => toast(errorText(error), 'bad')}>{t('mobile.me.subRevoke')}</Busy>
+                  <Busy className="btn sm" onClick={() => setSubAdmin(member)} onError={(error) => toast(errorText(error), 'bad')}>{t('mobile.me.subRevoke')}</Busy>
                 </div>
               ))}
               {appointable.length ? <NavRow icon="PersonAdd" tone="t0" title={t('mobile.me.subPick')} chevron={false} onClick={() => { setAppointPick(null); setAppointing(true); }} /> : null}
@@ -1039,7 +1095,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
                   <span className="avatar">{initial(member.name)}</span>
                   <span className="tx"><b>{member.name}</b><small>{member.email}</small></span>
                   {member.hidden && member.canHide !== false
-                    ? <Busy className="btn small gray" onClick={() => setHidden(member, false)} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.showAgain')}</Busy>
+                    ? <Busy className="btn sm" onClick={() => setHidden(member, false)} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.showAgain')}</Busy>
                     : !member.hidden ? <span className="nav-value">{t('settings.users.selfHiddenTag')}</span> : null}
                 </div>
               ))}
@@ -1049,7 +1105,10 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
           <Sheet open={org.me?.canAppoint && handoff !== null} title={t('mobile.me.handoffTitle')} onClose={() => setHandoff(null)}>
             {handoff ? <>
               <p className="sheet-note">{t('mobile.me.handoffAsk', { name: handoff.name })}</p>
-              <Busy className="sheet-item danger strong" onClick={() => transfer(handoff)} onError={(error) => toast(errorText(error), 'bad')}>{t('mobile.me.handoffAction')}</Busy>
+              <div className="sheet-actions">
+                <button type="button" className="btn text lg" onClick={() => { haptic('tap'); setHandoff(null); }}>{t('common.cancel')}</button>
+                <Busy className="btn lg danger-solid" onClick={() => transfer(handoff)} onError={(error) => toast(errorText(error), 'bad')}>{t('mobile.me.handoffAction')}</Busy>
+              </div>
             </> : candidates.map((member) => <button key={member.id} type="button" className="sheet-item" onClick={() => setHandoff(member)}>{member.name} · {member.email}</button>)}
           </Sheet>
           <Sheet open={appointing} title={t('mobile.me.subPick')} onClose={() => setAppointing(false)}>
@@ -1059,7 +1118,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
                 {appointPick?.id === member.id ? <Icon.Check size={20} /> : null}
               </button>
             ))}
-            <div className="sheet-actions one"><Busy className="btn big primary" disabled={!appointPick} onClick={async () => { await setSubAdmin(appointPick); setAppointing(false); setAppointPick(null); }} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.assign')}</Busy></div>
+            <div className="sheet-actions one"><Busy className="btn lg primary" disabled={!appointPick} onClick={async () => { await setSubAdmin(appointPick); setAppointing(false); setAppointPick(null); }} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.assign')}</Busy></div>
           </Sheet>
           <Sheet open={hiding} title={t('settings.users.hideFromList')} onClose={() => setHiding(false)}>
             {hideable.map((member) => (
@@ -1069,17 +1128,13 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
               </button>
             ))}
             <p className="sheet-note">{t('mobile.me.hideNote')}</p>
-            <div className="sheet-actions one"><Busy className="btn big primary" disabled={!hidePick} onClick={async () => { await setHidden(hidePick, true); setHiding(false); setHidePick(null); }} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.hide')}</Busy></div>
+            <div className="sheet-actions one"><Busy className="btn lg primary" disabled={!hidePick} onClick={async () => { await setHidden(hidePick, true); setHiding(false); setHidePick(null); }} onError={(error) => toast(errorText(error), 'bad')}>{t('settings.users.hide')}</Busy></div>
           </Sheet>
           <Sheet open={homeOpen} title={t('settings.org.homeTitle')} onClose={() => setHomeOpen(false)}>
             {homeOpen ? <OrgHomeForm room={room} org={org} toast={toast} onDone={async () => { setHomeOpen(false); await load(); }} /> : null}
           </Sheet>
-          <Sheet open={askOnly !== null} title={askOnly ? t('settings.org.askCompanyOnly', { n: willLimit }) : t('settings.org.askCompanyOnlyOff')} onClose={() => setAskOnly(null)}>
-            <div className="sheet-actions">
-              <button type="button" className="btn big gray" onClick={() => setAskOnly(null)}>{t('common.cancel')}</button>
-              <Busy className="btn big primary" onClick={async () => { await setOnly(askOnly); setAskOnly(null); }} onError={(e) => toast(errorText(e), 'bad')}>{t('account.login.apply')}</Busy>
-            </div>
-          </Sheet>
+          <ConfirmSheet open={askOnly !== null} title={askOnly ? t('settings.org.askCompanyOnly', { n: willLimit }) : t('settings.org.askCompanyOnlyOff')} onClose={() => setAskOnly(null)}
+            danger={false} confirm={t('account.login.apply')} onConfirm={async () => { await setOnly(askOnly); setAskOnly(null); }} onError={(e) => toast(errorText(e), 'bad')} />
           <Sheet open={scoping} title={t('settings.org.scopeAdd')} onClose={() => setScoping(false)}>
             {scopeOthers.map((member) => (
               <button key={member.id} type="button" className="sheet-item" onClick={() => { setScoping(false); setScopeAsk({ member, on: true }); }}>
@@ -1087,23 +1142,13 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
               </button>
             ))}
           </Sheet>
-          <Sheet open={!!scopeAsk} title={scopeAsk ? (scopeAsk.on ? t('settings.org.askScopeClose', { name: scopeAsk.member.name }) : t('settings.org.askScopeOpen', { name: scopeAsk.member.name })) : ''} onClose={() => setScopeAsk(null)}>
-            <div className="sheet-actions">
-              <button type="button" className="btn big gray" onClick={() => setScopeAsk(null)}>{t('common.cancel')}</button>
-              <Busy className="btn big primary" onClick={async () => { const a = scopeAsk; await setScope(a.member, a.on); setScopeAsk(null); }} onError={(e) => toast(errorText(e), 'bad')}>{scopeAsk?.on ? t('settings.org.scopeMake') : t('settings.org.scopeOpen')}</Busy>
-            </div>
-          </Sheet>
-          <Sheet open={askAuto} title={t('mobile.me.askAutoTitle')} onClose={() => setAskAuto(false)}>
-            <p className="sheet-note">{t('mobile.me.askAutoNote')}</p>
-            <div className="sheet-actions">
-              <button type="button" className="btn big gray" onClick={() => setAskAuto(false)}>{t('common.cancel')}</button>
-              <Busy className="btn big primary" onClick={async () => { await setJoin(true); setAskAuto(false); }} onError={(e) => toast(errorText(e), 'bad')}>{t('account.login.apply')}</Busy>
-            </div>
-          </Sheet>
-          <Sheet open={approvingAll} title={t('ui.approveAllAsk', { n: pending.length })} onClose={() => setApprovingAll(false)}>
-            <div className="sheet-actions">
-              <button type="button" className="btn big gray" onClick={() => setApprovingAll(false)}>{t('common.cancel')}</button>
-              <Busy className="btn big primary" onClick={async () => {
+          <ConfirmSheet open={!!scopeAsk} title={scopeAsk ? (scopeAsk.on ? t('settings.org.askScopeClose', { name: scopeAsk.member.name }) : t('settings.org.askScopeOpen', { name: scopeAsk.member.name })) : ''} onClose={() => setScopeAsk(null)}
+            danger={false} confirm={scopeAsk?.on ? t('settings.org.scopeMake') : t('settings.org.scopeOpen')}
+            onConfirm={async () => { const a = scopeAsk; await setScope(a.member, a.on); setScopeAsk(null); }} onError={(e) => toast(errorText(e), 'bad')} />
+          <ConfirmSheet open={askAuto} title={t('mobile.me.askAutoTitle')} onClose={() => setAskAuto(false)} note={t('mobile.me.askAutoNote')}
+            danger={false} confirm={t('account.login.apply')} onConfirm={async () => { await setJoin(true); setAskAuto(false); }} onError={(e) => toast(errorText(e), 'bad')} />
+          <ConfirmSheet open={approvingAll} title={t('ui.approveAllAsk', { n: pending.length })} onClose={() => setApprovingAll(false)}
+            danger={false} confirm={t('ui.approveAll')} onConfirm={async () => {
                 // 중간에 실패해도 앞서 승인한 수를 알리고 목록을 다시 읽어요(목록 읽기 실패만 onError 가 알림)
                 let n = 0;
                 let err = null;
@@ -1112,16 +1157,9 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
                 await load();
                 if (err) toast(n ? t('ui.approvePartial', { n, failed: pending.length - n }) : errorText(err), 'bad');
                 else { haptic('ok'); toast(t('ui.approvedN', { n })); }
-              }} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approveAll')}</Busy>
-            </div>
-          </Sheet>
-          <Sheet open={!!rejecting} title={rejecting ? t('mobile.me.rejectAsk', { name: rejecting.name }) : ''} onClose={() => setRejecting(null)}>
-            <p className="sheet-note">{t('mobile.me.rejectNote')}</p>
-            <div className="sheet-actions">
-              <button type="button" className="btn big gray" onClick={() => setRejecting(null)}>{t('common.cancel')}</button>
-              <Busy className="btn big danger" onClick={async () => { const u = rejecting; await decide(u, 'rejected'); setRejecting(null); }} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.reject')}</Busy>
-            </div>
-          </Sheet>
+              }} onError={(e) => toast(errorText(e), 'bad')} />
+          <ConfirmSheet open={!!rejecting} title={rejecting ? t('mobile.me.rejectAsk', { name: rejecting.name }) : ''} onClose={() => setRejecting(null)} note={t('mobile.me.rejectNote')}
+            confirm={t('ui.reject')} onConfirm={async () => { const u = rejecting; await decide(u, 'rejected'); setRejecting(null); }} onError={(e) => toast(errorText(e), 'bad')} />
         </>
       ) : null}
     </Page>
@@ -1153,7 +1191,7 @@ function ServiceRows() {
   );
 }
 
-export function AboutPage({ onBack }) {
+export function AboutPage({ onBack, onWhatsNew = null }) {
   const { t } = useT();
   return (
     <Page title={t('settings.nav.about')} onBack={onBack}>
@@ -1167,6 +1205,7 @@ export function AboutPage({ onBack }) {
         <InfoRow icon="Link" tone="t1" title={t('room.info.links')} sub={t('mobile.me.aboutLinkSub')} />
         <InfoRow icon="Lock" tone="t3" title={t('mobile.me.aboutChannel')} sub={t('mobile.me.aboutChannelSub')} />
       </Section>
+      {RELEASES.length && onWhatsNew ? <Section><NavRow icon="Sparkle" tone="t3" title={t('settings.whatsNew.title')} value={RELEASES[0].id} onClick={onWhatsNew} /></Section> : null}
       <ServiceRows />
     </Page>
   );

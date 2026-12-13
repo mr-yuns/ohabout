@@ -42,7 +42,7 @@ import { roomKind, roomKindName, thisRoom } from '../core/roomTerms.mjs';
 import { HANDOFF_STATES, HANDOFF_TEXT, handoffErrorText, handoffText, shareText } from '../core/botHandoff.mjs';
 import { FLOW_START_TEXT, flowStartText } from '../core/flowStart.mjs';
 import { handoffEntry, handoffLogFields, handoffPrints, handoffPrompt, printsMatch, taskHandoffEntry } from './workspaceHandoff.mjs';
-import { delta as journalDelta, deltaBlock, journalEnd, journalId, seenSeq, strongerKind } from './workspaceJournal.mjs';
+import { adoptedBlock, delta as journalDelta, deltaBlock, journalEnd, journalId, seenSeq, strongerKind } from './workspaceJournal.mjs';
 import { SWITCH_TEXT, switchLine, switchText } from '../core/workspaceSwitch.mjs';
 import { sessionSlot, sessionSlots, accessSlot, restartLine, followWideNotice, sessionView, sessionBusy, cleanSessionName, namePrompt, autoSessionName, previousAnswer } from './aiSession.mjs';
 import { store } from './store.mjs';
@@ -1859,6 +1859,13 @@ export class Orchestrator extends EventEmitter {
       this.claudeLive.close(roomId, 'session'); // 이 채널이 열어 둔 옛 세션
       this.claudeLive.closeSession(sid, 'moved'); // 홈이 열어 둔 같은 세션(위에서 일하지 않는 것을 확인함)
     }
+    if (isAcpPlatform(ai)) {
+      // ACP: 이 채널이 열어 둔 옛 세션과 홈이 열어 둔 같은 세션의 프로세스를 닫아요. 다음 차례에 작업 공간에서 session/load 로 다시 열고,
+      // 그것을 못 하는 에이전트는 새 세션에 옮겨 둔 이전 대화를 넘겨요(adoptedBlock).
+      this.runners.acpClose?.(`room:${roomId}`);
+      const home = this.solo?.store?.keyOf(ai, sid);
+      if (home) this.runners.acpClose?.(home);
+    }
     // 지난 대화: 홈에서 보던 것과 같은 줄을 이 채널 기록에 옮겨 둡니다(번호는 새로, 시각은 그대로). 알림·진행은 내지 않습니다.
     for (const e of entries) {
       if (!e || typeof e !== 'object' || !['me', 'ai'].includes(e.type)) continue;
@@ -3569,7 +3576,9 @@ export class Orchestrator extends EventEmitter {
       }
       if (slot) {
         sentContext = info;
-        sessionFallbackPrompt = fullPrompt;
+        // 에이전트 화면에서 옮겨 온 세션을 다시 열지 못해 새로 시작하면(session/load 없는 ACP 등) 옮겨 둔 이전 대화를 새 세션에 넘겨요.
+        const earlier = sessionId ? adoptedBlock(this.logs.readLog(roomId), me.ai, sessionId) : '';
+        sessionFallbackPrompt = earlier ? guardPrompt([earlier, fullPrompt].join('\n\n')) : fullPrompt;
         if (!workspaceOpening && sessionId && previous?.sessionId === sessionId && !(me.ai === 'codex' && local.codexFresh)) {
           attemptedChanges = roomInfoChanges(previous, info);
           fullPrompt = guardPrompt(channelPrompt(info, attemptedChanges, notices, privateRequest, true));

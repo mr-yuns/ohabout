@@ -47,8 +47,9 @@ test('platform choices in settings and channel info carry icons; switch lines sh
   assert.match(settings, /\{ value: '', label: t\('settings\.agents\.workspacePlatformSame'\), icon: <Icon\.Bot size=\{15\} \/> \}/);
   assert.match(settings, /onChange=\{setDefault\} options=\{aiChoices\} \/>/);
   const info = src('src/components/InfoPanel.jsx');
-  const row = info.slice(info.indexOf('function BotPlatformRow'), info.indexOf('export function MyRoleRow'));
-  assert.equal((row.match(/icon: <PlatformIcon /g) || []).length, 3, '기본 따르기·플랫폼·쉬기 줄 모두');
+  // 채널 봇 플랫폼 고르기는 내 봇 창(AiSetup.jsx)의 아이콘 줄 하나만(채널 정보에 겹친 고르기 없음)
+  assert.doesNotMatch(info, /function BotPlatformRow/);
+  assert.match(src('src/components/AiSetup.jsx'), /<MenuItem key=\{k\} icon=\{<AgentIcon icon=\{agentIconOf\(k\)\}/);
   const chat = src('src/components/AiChat.jsx');
   assert.match(chat, /\{e\.wsSwitch && <PlatformIcon id=\{e\.wsSwitch\.to\}/);
   assert.match(chat, /<dd className="ai-info-platform"><PlatformIcon id=\{ai\}/); // /status 칸의 플랫폼 줄

@@ -11,6 +11,7 @@ import { messageText, LAST_PREVIEW_MAX } from '@core/l10n.mjs';
 import { authorOf } from './replyHead.js';
 import { svcNameOf } from '@core/botName.mjs';
 import { byRecent, roomWhen } from './navLists.js';
+import { SwipeRow } from './SwipeRow.jsx';
 import './conversations.css';
 
 function preview(r, t) {
@@ -30,10 +31,11 @@ const when = roomWhen;
 export { byRecent };
 
 // plain: 찾기 결과 줄(시각·배지·표시 없이 이름과 미리보기만)
-export function RoomRow({ r, onOpen, onLong = null, enter = null, plain = false }) {
+// swipe: 밀기 칸과 동작(RowActions.jsx useRoomActions().swipeFor(r)). 있으면 줄을 옆으로 밀 수 있고, 화면 읽기에는 [동작 더 보기] 단추가 붙어요.
+export function RoomRow({ r, onOpen, onLong = null, enter = null, plain = false, swipe = null }) {
   const { t } = useT();
   const unread = r.unread || 0;
-  const press = useLongPress(() => onLong?.(r), { onTap: () => { haptic('tap'); onOpen(r.id); } }); // onLong 이 있으면 길게 눌러 메뉴(그룹에 넣기)
+  const press = useLongPress(() => onLong?.(r), { onTap: () => { haptic('tap'); onOpen(r.id); } }); // onLong 이 있으면 길게 눌러 줄 메뉴(RowActions.jsx)
   const label = [
     r.dm ? t('mobile.rooms.dmLabel', { title: r.title }) : t('mobile.rooms.channelLabel', { title: r.title }),
     r.mentions ? t('mobile.rooms.mentions', { n: r.mentions }) : '',
@@ -41,9 +43,12 @@ export function RoomRow({ r, onOpen, onLong = null, enter = null, plain = false 
     r.muted ? t('settings.mute.off') : '',
     preview(r, t),
     shortWhen(when(r)),
+    swipe ? t('mobile.rows.hint') : '',
   ].filter(Boolean).join(', ');
+  const Row = swipe ? SwipeRow : 'li';
+  const rowProps = swipe ? { id: `room:${r.id}`, lead: swipe.lead, trail: swipe.trail, onAct: swipe.onAct, onMenu: swipe.onMenu, menuLabel: swipe.menuLabel } : {};
   return (
-    <li className={enter?.className} style={enter?.style}>
+    <Row className={enter?.className} style={enter?.style} {...rowProps}>
       <button type="button" className={`room-row${unread ? ' unread' : ''}`} {...(onLong ? press : { onClick: () => { haptic('tap'); onOpen(r.id); } })} aria-label={label}>
         {r.dm
           ? <Avatar id={r.dm.userId} name={r.title} tone={r.dm.tone} photoV={r.dm.photoV} size="lg" />
@@ -62,6 +67,6 @@ export function RoomRow({ r, onOpen, onLong = null, enter = null, plain = false 
           </span>
         </span>
       </button>
-    </li>
+    </Row>
   );
 }

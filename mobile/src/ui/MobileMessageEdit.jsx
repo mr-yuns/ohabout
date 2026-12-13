@@ -39,7 +39,7 @@ export default function MobileMessageEdit({ change, canWrite, onApply, answered 
         {asking ? <p className="sheet-note" role="alert">{t('mobile.edit.answered')}</p> : null}
         {problem ? <p className="inline-error" role="alert">{problem}</p> : null}
         <Busy
-          className={deleting ? 'sheet-item danger strong' : 'btn primary wide'} disabled={disabled}
+          className={`btn lg wide ${deleting ? 'danger-solid' : 'primary'}`} disabled={disabled}
           onClick={submit} onError={(e) => setProblem(errorText(e))}
         >
           {deleting ? t('mobile.edit.deleteBtn') : asking ? t('mobile.edit.saveAnyway') : t('common.save')}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AiLoginButton from './AiLogin.jsx';
-import { HelpTip, Icon, Menu, MenuItem } from '../ui.jsx';
+import { HelpTip, Icon, Menu, MenuItem, Toggle } from '../ui.jsx';
 import { aiLabelOf, aiCheckLabel, aiChoices } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
 import AgentIcon from './AgentIcon.jsx';
@@ -12,6 +12,7 @@ import { useT } from '../lib/i18n.jsx';
 import { botFollowState } from '../lib/roomAi.js';
 import { botPickPatch } from '../lib/agentSettings.js';
 import { AiMeter } from './AiChat.jsx';
+import { botOthersOf } from '../../core/settings.mjs';
 
 // 내 봇 선택 창: 채널 머리글의 내 봇 칩을 누르면 뜨는 창에서 이 대화 봇의 플랫폼(기본 따르기·고정·사용 안 함)과 모델·추론 강도만 바로 바꿉니다(저장 단추 없음).
 // 봇은 채팅방 안의 일만 해요. 내 역할은 채널 정보의 구성원 구역(InfoPanel.jsx), 작업 폴더·추가 폴더·받은 질문 자동 조사·올리기 전 확인은
@@ -71,7 +72,59 @@ const layered = () => typeof document !== 'undefined' && (document.querySelector
  * @param {(text: string, roomId?: number|null, tone?: string) => void} p.onToast
  */
 // prefs·features·onFollow: 봇 기본 플랫폼(설정 › 봇)을 따르는 "기본 따르기" 줄. 서버가 내 구성원 줄에 고정 여부(aiPinned)를 주고 features.botPlatform 이 켜진 때만 보여요(채널 정보의 봇 플랫폼 줄과 같은 규칙).
-export default function AiSetupMenu({ anchor, snap, prefs = null, features = null, busyReason, onMine, onFollow, onToast, onClose }) {
+// 부르기 구획(채널 봇을 누가·어떻게 부르는지): 예전에는 채널 정보 구성원 구역에 있던 줄이에요. 채널의 봇은 이 창 한곳에서 다 정해요(2026-12-13 소유자).
+// - 다른 사람이 내 봇 부르기: 기본값 따르기·켜기·끄기(서버 PUT /api/rooms/:id/me/bot-others, 내 구성원 줄의 botOthers, 옛 서버면 줄 없음)
+// - 봇끼리 서로 부르기: 대화마다(PATCH /api/rooms/:id botChain), 다이렉트 메시지에는 없음
+function BotCallRows({ room, mine, prefs, features, onToast }) {
+  const { t } = useT();
+  const [busy, setBusy] = useState('');
+  const [sub, setSub] = useState(null);
+  const showOthers = features?.personalBot === true && !!mine && 'botOthers' in mine;
+  const showChain = !room.dm && features?.botChain === true && 'botChain' in room;
+  if (!showOthers && !showChain) return null;
+  const others = mine?.botOthers === 'members' || mine?.botOthers === 'off' ? mine.botOthers : '';
+  const fallback = botOthersOf(null, prefs?.bot, prefs?.gameReferee) === 'off' ? t('room.info.off') : t('room.info.on');
+  const othersNow = others === 'members' ? t('room.info.on') : others === 'off' ? t('room.info.off') : t('room.info.followDefault', { fallback });
+  const run = async (key, fn) => {
+    setBusy(key);
+    try { await fn(); } catch (e) { onToast?.(e.message || t('room.info.failedChange'), null, 'error'); } finally { setBusy(''); }
+  };
+  const setOthers = (next) => { setSub(null); if (next !== others) run('others', () => window.room.api('PUT', `/api/rooms/${room.id}/me/bot-others`, { value: next || null })); };
+  const chainOn = room.botChain !== false;
+  const setChain = (v) => run('chain', () => window.room.api('PATCH', `/api/rooms/${room.id}`, { botChain: v }));
+  const archived = !!room.archived;
+  return (
+    <>
+      <hr />
+      <Head label={t('ai.setup.calling')} />
+      <div className="ai-meter-rows">
+        {showOthers && (
+          <button type="button" role="menuitem" className="menu-item ai-meter-row" aria-haspopup="menu" disabled={archived || busy === 'others'}
+            aria-label={`${t('settings.bot.cOthers')}: ${othersNow}`} title={t('mobile.me.othersHelp')} onClick={(e) => setSub(e.currentTarget)}>
+            <span className="mi-icon"><Icon.PersonAdd size={15} /></span><span className="mi-label">{t('settings.bot.cOthers')}</span><span className="mi-hint ai-meter-value">{othersNow}</span><Icon.Right size={12} className="ai-meter-more" />
+          </button>
+        )}
+        {showChain && (
+          <div className="menu-item ai-call-toggle" role="presentation" title={t('bots.core.chainHelp')}>
+            <span className="mi-icon"><Icon.Swap size={15} /></span><span className="mi-label">{t('settings.bot.chain')}</span>
+            <Toggle checked={chainOn} disabled={archived || busy === 'chain'} onChange={setChain} label={t('settings.bot.chain')} />
+          </div>
+        )}
+      </div>
+      {sub && (
+        <Menu anchor={sub} align="right" onClose={() => setSub(null)} width={260} label={t('settings.bot.cOthers')}>
+          <div className="mode-head"><span className="menu-label">{t('settings.bot.cOthers')}</span><HelpTip label={t('settings.bot.cOthers')} text={t('mobile.me.othersHelp')} /></div>
+          <MenuItem checked={others === ''} onClick={() => setOthers('')}>{t('room.info.followDefault', { fallback })}</MenuItem>
+          <MenuItem checked={others === 'members'} onClick={() => setOthers('members')}>{t('room.info.turnOn')}</MenuItem>
+          <MenuItem checked={others === 'off'} onClick={() => setOthers('off')}>{t('room.info.turnOff')}</MenuItem>
+        </Menu>
+      )}
+    </>
+  );
+}
+
+// onAskBot: 입력칸 앞에 "@내 봇"을 넣는 [내 봇 부르기](Room.jsx botAsk). 봇이 쉬는 중이거나 글을 쓸 수 없는 대화면 없어요.
+export default function AiSetupMenu({ anchor, snap, prefs = null, features = null, busyReason, onMine, onFollow, onAskBot = null, onToast, onClose }) {
   const { t } = useT();
   const { room, me } = snap;
   const kind = roomKind(room);
@@ -135,6 +188,12 @@ export default function AiSetupMenu({ anchor, snap, prefs = null, features = nul
   return (
     <Menu anchor={anchor} align="right" onClose={close} width={320} reflow={`${check ? 1 : 0}:${ai}:${following}`}>
       <div className="ai-setup">
+        {usesAi && onAskBot && !archived && (
+          <>
+            <MenuItem icon={<Icon.At size={15} />} hint={t('ai.setup.askBotHint')} onClick={() => { onAskBot(); onClose(); }}>{t('ai.setup.askBot')}</MenuItem>
+            <hr />
+          </>
+        )}
         <Head label={t('ai.setup.platformOf', { where: whereOf, kind })}>
           {/* AI 상태 새로고침: 확인 결과는 잠깐 다시 쓰므로(빨리 열리게), 설치·로그인·네트워크를 바꾼 뒤에는 여기서 새로 확인합니다. */}
           <button type="button" className="mode-refresh" onClick={() => runCheck(true)} disabled={checking} aria-busy={checking || undefined} aria-label={checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')} title={t('flow.startDialog.refresh')}>{checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}</button>
@@ -157,6 +216,7 @@ export default function AiSetupMenu({ anchor, snap, prefs = null, features = nul
             <AiMeter ai={ai} scope={{ roomId: room.id, use: 'bot' }} rows modelOnly key={`${room.id}:${ai}`} onToast={onToast} />
           </>
         )}
+        <BotCallRows room={room} mine={(snap.members || []).find((m) => m.userId === me.userId)} prefs={prefs} features={features} onToast={onToast} />
       </div>
     </Menu>
   );

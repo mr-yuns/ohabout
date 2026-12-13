@@ -855,11 +855,17 @@ export function openDb(path) {
   if (!db.prepare('PRAGMA table_info(stage_passes)').all().some((c) => c.name === 'stage_seq')) db.exec('ALTER TABLE stage_passes ADD COLUMN stage_seq INTEGER NOT NULL DEFAULT 0');
   // default_stages: 이 공간에서 새 방을 만들 때 처음 채워지는 진행 단계(JSON). NULL 이면 내장 기본값을 씁니다.
   if (!scols.includes('default_stages')) db.exec('ALTER TABLE spaces ADD COLUMN default_stages TEXT');
-  // 공개 방 구조를 없앱니다(모든 방이 초대 전용, 방 열쇠는 구성원마다 잠급니다). 공개로 만들어 둔 방은 비공개로 바꾸고,
-  // 공간 열쇠로 잠가 둔 방 열쇠가 있으면 "바꿔야 함"으로 표시합니다: 구성원의 앱이 접속하면 구성원마다 잠근 새 열쇠를 만들고(비공개 방에서
-  // 구성원이 빠졌을 때와 같은 길), 그때까지 서버는 옛 열쇠로 잠근 새 글을 받지 않습니다(key_stale 로 거절 → 앱이 새 열쇠로 다시 보냄).
-  // 공간 열쇠로 잠긴 지난 번호의 줄(room_keys.user_id = 0)은 그때의 글을 읽는 데 쓰도록 그대로 둡니다. 한 번 바뀌면 다시 할 것이 없습니다.
-  db.exec("UPDATE rooms SET visibility = 'private', key_stale = CASE WHEN key_version > 0 THEN 1 ELSE key_stale END WHERE visibility = 'public'");
+  // 예전 공개 방 구조(방 열쇠를 공간 열쇠로 잠금)를 없앱니다. 방 열쇠는 어느 방이든 구성원마다 잠급니다.
+  // 예전 공개 방은 비공개(초대받은 사람만)로 바꾸고, 열쇠가 있던 방은 "바꿔야 함"으로 표시합니다: 구성원의 앱이 접속하면 구성원마다 잠근
+  // 새 열쇠를 만들고(비공개 방에서 구성원이 빠졌을 때와 같은 길), 그때까지 서버는 옛 열쇠로 잠근 새 글을 받지 않습니다
+  // (key_stale 로 거절 → 앱이 새 열쇠로 다시 보냄). 공간 열쇠로 잠긴 지난 번호의 줄은 그때의 글을 읽는 데 쓰도록 그대로 둡니다.
+  // 바꾸는 방: 공개 채널이 생기기 전의 DB(meta public_channels_1 이 없음)에서는 모든 공개 방을 한 번, 그 뒤로는 지금 번호의 방 열쇠가
+  // 공간 열쇠로 잠긴(room_keys.user_id = 0) 공개 방만. 새 공개 채널(워크스페이스 구성원이 찾아 들어오는 채널)은 열쇠를 구성원마다 잠그므로
+  // 서버를 다시 켜도 공개로 남습니다.
+  const legacyPublic = !db.prepare("SELECT 1 AS x FROM meta WHERE key = 'public_channels_1'").get();
+  db.exec(`UPDATE rooms SET visibility = 'private', key_stale = CASE WHEN key_version > 0 THEN 1 ELSE key_stale END WHERE visibility = 'public'
+    AND (${legacyPublic ? 1 : 0} = 1 OR (key_version > 0 AND EXISTS (SELECT 1 FROM room_keys k WHERE k.room_id = rooms.id AND k.version = rooms.key_version AND k.user_id = 0)))`);
+  if (legacyPublic) db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run('public_channels_1', new Date().toISOString());
   hashSessionTokens(db);
   // 기기별 세션(docs/mobile-design.md 3.4): 예전 세션은 Mac 앱의 것으로 봅니다. 기기 목록에서 가리킬 번호(sid)를 채웁니다.
   const sessCols = db.prepare('PRAGMA table_info(sessions)').all().map((c) => c.name);

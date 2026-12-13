@@ -61,7 +61,9 @@ test('B-005·B-006·B-007 저장 계정 빼기는 묻고, 작업 공간 알림·
   const ws = read('src/ui/WorkspaceScreen.jsx');
   assert.doesNotMatch(ws, /catch \{ \/\* 다음에 다시 보임 \*\/ \}/);
   assert.equal((ws.match(/catch \(e\) \{ toast\?\.\(errorText\(e\), 'bad'\);/g) || []).length, 2);
-  assert.match(read('src/ui/MobileApp.jsx'), /room\.logout\(\)\.then\(\(\) => setPhase\('auth'\)\)\} onError=/);
+  // 연결 안 됨 화면의 [로그아웃]은 확인 시트를 거치고(저장한 정보를 지우므로), 실패하면 알림 줄
+  assert.match(read('src/ui/MobileApp.jsx'), /onLogout=\{\(\) => room\.logout\(\)\.then\(\(\) => setPhase\('auth'\)\)\} onError=\{\(e\) => toast\(errorText\(e\), 'bad'\)\}/);
+  assert.match(auth, /onError=\{\(e\) => \{ setAskOut\(false\); onError\?\.\(e\); \}\}/);
 });
 
 test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로 넓힘)', () => {
@@ -84,7 +86,8 @@ test('PX-008 접힌 머리줄은 진한 유리(뒤 글이 제목과 겹치지 �
 
 test('PX-013 설정 하위 화면: 첫 화면 묶음 머리글, 빈 상태 한 모양, 신고·차단 좌우 16', () => {
   const me = read('src/ui/Me.jsx');
-  assert.match(me, /<Section title=\{t\('settings\.group\.agents'\)\}>\s*<NavRow icon="Bot"/);
+  // 봇과 에이전트 묶음 맨 위는 Mac 연결(흐름 2.9: Mac 이 없어도 늘 보임), 그다음 내 봇
+  assert.match(me, /<Section title=\{t\('settings\.group\.agents'\)\}>\s*<NavRow icon="Laptop"[^\n]*onGo\('settings\.mac'\)\} \/>\s*<NavRow icon="Bot"/);
   assert.match(me, /<Section title=\{t\('settings\.group\.admin'\)\}>\s*<NavRow icon="Building"/);
   assert.doesNotMatch(me, /<Empty /);
   const rb = read('src/ui/ReportsBlocks.jsx');
@@ -95,11 +98,10 @@ test('PX-013 설정 하위 화면: 첫 화면 묶음 머리글, 빈 상태 한 �
 
 test('PX-014·PX-015·PX-016·PX-018: 한도 이름 열 고정, 채널 정보 머리글은 카드 밖·설명은 접기, 글자 단추 색, 안내 카드 간격', () => {
   assert.match(read('src/ui/tasks.css'), /\.limit-line > b \{ flex: 0 0 7\.5rem; width: 7\.5rem;/);
+  // 봇 줄과 그 설명 접기는 채널 정보에서 머리글의 내 봇 시트로 옮겼어요(2026-12-13, ui/BotSetup.jsx). 시트의 긴 설명은 줄 아래 작은 글·부르기 시트 안 설명.
   const rd = read('src/ui/RoomDetails.jsx');
-  assert.doesNotMatch(rd, /hint=\{t\('mobile\.me\.othersHelp'\)\}|hint=\{t\('bots\.core\.chainHelp'\)\}/);
-  assert.match(rd, /<HelpFold className="room-details-help" title=\{t\('mobile\.details\.botHelp'\)\}>/);
-  const rdc = read('src/ui/roomDetails.css');
-  assert.doesNotMatch(rdc, /\.room-details-prefs, \.room-details-bot \{ margin: 10px 0; border:/, '봇 묶음 감싸개는 카드가 아님');
+  assert.doesNotMatch(rd, /HelpFold|mobile\.details\.botHelp/);
+  assert.doesNotMatch(read('src/ui/roomDetails.css'), /\.room-details-bot\b/);
   assert.match(read('src/ui/search.css'), /\.room-find \.ms-cancel \{ color: var\(--ink\); \}/);
   assert.match(read('src/ui/reportsBlocks.css'), /\.rep-open \{[^}]*color: var\(--accent-ink\);[^}]*font-weight: 500;/);
   assert.match(read('src/mobile.css'), /\.state-card \{[^}]*margin: 1rem var\(--gut\) 12px;/);
@@ -158,7 +160,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   assert.doesNotMatch(auth, /m-coderow">[\s\S]{0,300}auth\.changeEmail[\s\S]{0,40}<\/div>/, 'PX-043 이메일 바꾸기는 카드 밖');
   assert.match(auth, /addingBack \? t\('nav\.rail\.addAccount'\)/, 'PX-046');
   assert.doesNotMatch(read('src/mobile.css'), /\.pick-li \{[^}]*border-bottom/, 'PX-045');
-  assert.match(read('src/ui/Profile.jsx'), /pf-quiet-danger/, 'PX-049');
+  assert.match(read('src/ui/Profile.jsx'), /className="btn text danger-text lg wide pf-fav"/, 'PX-049: 신고는 조용한 위험 글자 단추(Mac .btn.text.danger-text)');
   assert.match(read('src/ui/WorkspaceScreen.jsx'), /failed\?\.offline \? \(/, 'PX-051');
   assert.match(read('src/ui/HomeAi.jsx'), /className="dim" onClick=\{\(\) => toast\?\.\(t\('mobile\.aiHome\.needMacOn'\), 'info'\)\}/, 'PX-052');
 });
@@ -188,13 +190,13 @@ test('PR-03 최근 검색: 5개까지, 새것이 앞, 같은 말은 한 번, 하
   assert.deepEqual(clearRecent(1, st), []);
   assert.deepEqual(readRecent(1, { getItem: () => { throw new Error('x'); } }), []);
   const src = read('src/ui/Search.jsx');
-  assert.match(src, /\{!query && recent\.length \? \(/);
+  assert.match(src, /\{!query && !filtered && recent\.length \? \(/);
   assert.match(src, /<MessageHits hits=\{hits\} query=\{query\} c=\{c\} onOpen=\{remember\} \/>/);
 });
 
 test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 답변만 읽음으로(Mac 과 같은 readAlerts)', () => {
   const src = read('src/ui/Activity.jsx');
-  assert.match(src, /right=\{<IconButton icon="CheckAll" label=\{t\('nav\.sort\.readAll'\)\} disabled=\{!readable \|\| readingAll\} onClick=\{readAll\} \/>\}/);
+  assert.match(src, /right=\{<>\s*<IconButton icon="CheckAll" label=\{t\('nav\.sort\.readAll'\)\} disabled=\{!readable \|\| readingAll\} onClick=\{readAll\} \/>/);
   assert.match(src, /readThread: \(th\) => c\.room\.api\('POST', `\/api\/rooms\/\$\{th\.roomId\}\/threads\/\$\{th\.threadId\}\/read`, \{ lastId: th\.lastId \}\)/);
   assert.match(src, /readAgent: \(r\) => c\.room\.remote\?\.solo\?\.read\(r\.key\)/);
 });
@@ -210,9 +212,10 @@ test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인
   assert.match(read('../app/electron/remoteAi.mjs'), /export const REMOTE_OPS = \['info', 'limits', 'rules',/);
 });
 
-test('PR-06 입력창 [+] › 문장 다듬기: Mac 에 room.rewrite 로 맡기고 미리 본 뒤 바꾸기, Mac 이 꺼져 있으면 안내', () => {
+test('PR-06 입력창 도구 줄 › 문장 다듬기(Mac 입력칸과 같은 자리): Mac 에 room.rewrite 로 맡기고 미리 본 뒤 바꾸기, 글이 없거나 Mac 이 꺼져 있으면 안내', () => {
   const src = read('src/ui/Composer.jsx');
-  assert.match(src, /<SheetAction icon="Wand" sub=\{text\.trim\(\) \? t\('composer\.polishOn'\) : t\('composer\.polishNoBody'\)\} onClick=\{openPolish\}>/);
+  assert.match(src, /onClick=\{openPolish\} aria-label=\{t\('composer\.polish'\)\}/);
+  assert.match(src, /if \(!text\.trim\(\)\) \{ toast\?\.\(t\('composer\.polishNoBody'\), 'info'\); return; \}/);
   assert.match(src, /if \(!room\.remote\?\.mac\) \{ toast\?\.\(t\('mobile\.composer\.polishNeedMac'\), 'info'\); return; \}/);
   assert.match(src, /room\.remote\.room\.rewrite\(roomId, source, style\)/);
   assert.match(src, /rewriteSourceMatches\(draft\.snapshot\(\)\.text, polish\.source\)/);

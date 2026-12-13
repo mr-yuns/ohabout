@@ -86,13 +86,14 @@ test('#26 공간 설정: 푸터 "취소 / 저장" 한 쌍으로 이름·설명�
   assert.ok(src.includes('onClick={saveAll}') && !src.includes('onClick={saveStages}') && !src.includes('onClick={save}>'));
 });
 
-test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고, 방에 들어가기 창은 없으며(초대 전용), 폴더 안내는 내 AI 선택 창에 늘 보이고 민감 정보 경고는 한 곳만', () => {
+test('#28 방 만들기 직후: 역할·AI 창을 자동으로 띄우지 않고, 방에 들어가기 창은 없으며(공개 채널은 채널 둘러보기에서 참여), 폴더 안내는 내 AI 선택 창에 늘 보이고 민감 정보 경고는 한 곳만', () => {
   const app = read('src/App.jsx');
   assert.ok(!app.includes("type: 'join', fresh"));
   const dlg = read('src/dialogs/RoomDialogs.jsx');
-  // 방에 들어가기 창·방 둘러보기 창은 없음: 초대받은 사람은 바로 구성원이고(기본 AI로 시작), 역할은 내 AI 선택 창에서 정함
-  assert.ok(!dlg.includes('export function JoinDialog') && !dlg.includes('export function BrowseDialog') && dlg.includes('export function InviteDialog'));
-  assert.ok(!app.includes('JoinDialog') && !app.includes("type: 'browse'") && !read('src/components/Room.jsx').includes("b.kind === 'join'"));
+  // 방에 들어가기 창은 없음: 초대받은 사람·공개 채널에 참여한 사람은 바로 구성원이고(기본 AI로 시작), 역할은 내 AI 선택 창에서 정함
+  // 공개 채널은 '채널 둘러보기' 창(BrowseChannelsDialog)에서 [참여]로 들어옴(2026-12 소유자 결정, 기본은 비공개)
+  assert.ok(!dlg.includes('export function JoinDialog') && !dlg.includes('export function BrowseDialog') && dlg.includes('export function InviteDialog') && dlg.includes('export function BrowseChannelsDialog'));
+  assert.ok(!app.includes('JoinDialog') && app.includes("type: 'browse'") && !read('src/components/Room.jsx').includes("b.kind === 'join'"));
   // 역할은 채널 정보의 구성원 구역(내 역할 줄)에서 정해요(작업 공간 에이전트·채널 봇 나누기, 봇 창은 플랫폼·모델만).
   assert.ok(read('src/components/InfoPanel.jsx').includes('<HelpTip label="내 역할" text="진행 단계 담당자를 정할 때 사용해요." />'));
   // 폴더를 골라야 AI가 일한다는 안내는 흐름 시작 창과 작업 공간 패널에 접지 않고 보여 줍니다.
@@ -258,7 +259,7 @@ test('#41 안 읽은 수: 공간 전환기·Dock 배지가 한 기준(참여·�
   assert.equal(badgeCount([{ ...rooms[0], openRequests: 1 }]), 3); // 판정 요청은 Dock 에 더해 셈
 });
 
-test('#42 홈: 대화 목록 대신 혼자 쓰는 내 AI. 첫 대화가 없을 때의 안내와 [새 대화 만들기]는 사이드바의 빈 상태에 둠(대화 둘러보기는 없음)', () => {
+test('#42 홈: 대화 목록 대신 혼자 쓰는 내 AI. 첫 대화가 없을 때의 안내와 [새 대화 만들기]는 사이드바의 빈 상태에 둠(채널 둘러보기는 채널 목록에)', () => {
   const home = read('src/components/Home.jsx');
   assert.ok(!home.includes('home-actions') && !home.includes('onSearch') && !home.includes('hasJoined'));
   assert.ok(!home.includes('채팅 둘러보기') && !home.includes('onBrowse'));
@@ -267,6 +268,7 @@ test('#42 홈: 대화 목록 대신 혼자 쓰는 내 AI. 첫 대화가 없을 �
   for (const t of ['label="채널"', '참여한 채널이 없어요.', '새 채널</button>', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
   assert.match(side, /label="새 채널" shortcut="⌘N"/); // 머리의 +
   assert.doesNotMatch(side, /그룹 채팅|새 채팅/);
-  assert.ok(!side.includes('둘러보기') && !side.includes('onBrowse') && !side.includes('room-lock'));
+  // 공개 채널 찾기: 채널 목록 머리의 [채널 둘러보기]와 빈 상태의 두 번째 단추(홈 화면에는 없음)
+  assert.ok(side.includes('채널 둘러보기') && side.includes('onBrowse') && !side.includes('room-lock'));
   assert.ok(!read('src/home.css').includes('.home-actions'));
 });

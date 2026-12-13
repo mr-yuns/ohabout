@@ -129,7 +129,7 @@
 /* 신고 관리·내 신고·차단한 사용자: 카드 하나에 아이콘 타일 + 제목·상태 칩 + 단추 */
 /* 설정 목록 한 모양(MX-024): 카드 하나 + 줄 사이 옅은 선(신고 관리·차단한 사용자·내 신고) */
 .set-body .reports-list { gap: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); overflow: hidden; }
-.set-body .reports-list:not(:has(.report-card)) { border: 0; background: none; box-shadow: none; }
+.set-body .reports-list:not(:has(.report-card)) { border: 0; background: none; box-shadow: none; overflow: visible; gap: 12px; } /* 빈 목록: 안내·오류·다시 시도 사이를 띄우고 잘라내지 않음 */
 .set-body .report-card { padding: 0; gap: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .set-body .report-card + .report-card { border-top: 1px solid var(--line-soft); }
 .set-body .rep-head { padding: 12px 14px; gap: 12px; }
@@ -244,11 +244,12 @@
 .set-danger-btn:hover:not(:disabled) { background: var(--danger-bg); }
 
 /* ---------- 2단계 유리 개편(design/glass-redesign MacSettings) ----------
+   왼쪽 메뉴 판은 본 화면의 막대처럼 신호등 줄(--top-h) 아래에서 시작해 신호등과 겹치지 않아요(2026-12-13 소유자 요청).
    오로라 위 두 유리 판: 왼쪽 메뉴 판(중간 유리, 흐림은 이 고정 판에만)과 오른쪽 본문 판(진한 유리). 판 사이 12px.
    메뉴 판은 따로 스크롤하고 맨 위 [앱으로 돌아가기]는 늘 보여요(점검 M-15). 메뉴 배지는 빨간 숫자(CountBadge, 나를 부름)만. */
 .page.settings { padding: 12px; gap: 12px; background: var(--tray-img), var(--tray); }
-.page.settings .set-nav { width: 280px; padding: 0 12px 12px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass)); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--hi), var(--shadow-glass); }
-.page.settings .set-back { position: sticky; top: 0; z-index: 3; flex: none; height: 40px; margin: 0 -12px 4px; padding: 32px 24px 0; box-sizing: content-box; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); /* 끝까지 불투명 + 아래 선(MX-013: 스크롤된 프로필 줄이 비쳐 글자가 겹쳤음) */ color: var(--ink); font-weight: 600; }
+.page.settings .set-nav { width: 280px; margin-top: calc(var(--top-h) - 12px); padding: 0 12px 12px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass)); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--hi), var(--shadow-glass); }
+.page.settings .set-back { position: sticky; top: 0; z-index: 3; flex: none; height: 40px; margin: 0 -12px 4px; padding: 8px 24px 0; box-sizing: content-box; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); /* 끝까지 불투명 + 아래 선(MX-013: 스크롤된 프로필 줄이 비쳐 글자가 겹쳤음) */ color: var(--ink); font-weight: 600; }
 .page.settings .set-profile { margin: 6px 0 12px; }
 .page.settings .set-profile .avatar { width: 40px; height: 40px; border-radius: var(--r-ctl); }
 .page.settings .set-search { height: var(--h-md); border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: none; padding: 0 var(--sp-3); font-size: var(--fs-meta); } /* 입력 sm(SPEC 1.3): 목록 위 검색칸과 같음 */

@@ -143,7 +143,7 @@ function AgentWaitRow({ item, onOpen }) {
  * list 가 바뀌어도 이 요소(aside.sidebar)·머리 줄·찾기 칸은 그대로이고 제목 글자와 아래 목록만 바뀌어요(lib/listSwap.js).
  * 묶음 순서는 키보드 이동(lib/roomNav.js sidebarOrder)과 같아요.
  */
-export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onSettings, onLoadArchived, onNewInSpace,
+export default function Sidebar({ list = 'home', motion = null, onMotionEnd = () => {}, navRef = null, resize = null, hidden = false, aiStates = {}, drafts = null, user, space, spaces = [], rooms: roomList, roomsLoad = 'ready', onRetryRooms, archived, currentId, connected, keyAsks = 0, online, onSelect, onRoomAction, onNewDm, onNew, onBrowse, onSettings, onLoadArchived, onNewInSpace,
   chatGroups = [], chatGroupSel = ALL_GROUP, onChatGroupSel = () => {}, dmGroupSel = ALL_GROUP, onDmGroupSel = () => {}, onChatGroupAction = () => {}, onAgentSettings, onReadAll, canBeside = false,
   recent = [], agentWaiting = [], onAgentOpen = () => {}, alerts = null, quick = null }) {
   const { t } = useT();
@@ -313,6 +313,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
               <div className="side-empty side-first">
                 {t('nav.group.channel.none')}
                 <button type="button" className="btn sm primary" onClick={onNew}><Icon.Plus size={14} />{t('nav.newChannel')}</button>
+                {onBrowse && <button type="button" className="btn sm" onClick={onBrowse}><Icon.Globe size={14} />{t('nav.browseChannels')}</button>}
               </div>
             )}
             <button className={`side-label fold c-lab c-archb${showArchived ? '' : ' folded'}`} onClick={toggleArchived} aria-expanded={showArchived}>
@@ -359,6 +360,8 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       <ListHead title={headTitle} label={list === 'home' ? t('nav.lists.home') : listTitle(t, list)} tip={list === 'home' ? space?.name : undefined} from={swapFrom}>
         {list === 'home' && <IconButton label={t('nav.create')} aria-haspopup="menu" aria-expanded={!!newMenu} active={!!newMenu} onClick={(e) => setNewMenu(newMenu ? null : e.currentTarget)}><Icon.Compose size={15} /></IconButton>}
         {list === 'channel' && <IconButton label={t('nav.newChannel')} shortcut="⌘N" aria-keyshortcuts="Meta+N" onClick={onNew}><Icon.Plus size={15} /></IconButton>}
+        {/* 채널 둘러보기: 이 워크스페이스의 공개 채널을 찾아 참여(비공개 채널은 초대로만). 새 채널 + 오른쪽 */}
+        {list === 'channel' && onBrowse && <IconButton label={t('nav.browseChannels')} onClick={onBrowse}><Icon.Globe size={15} /></IconButton>}
         {list === 'dm' && <IconButton label={t('nav.newDm')} onClick={onNewDm}><Icon.Plus size={15} /></IconButton>}
         {list !== 'alerts' && sortButton}
       </ListHead>
@@ -366,6 +369,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         <Menu anchor={newMenu} keyNav onClose={() => setNewMenu(null)} width={220} label={t('nav.create')}>
           <MenuItem icon={<Icon.Channels size={16} />} hint="⌘N" onClick={() => { setNewMenu(null); onNew(); }}>{t('nav.newChannel')}</MenuItem>
           <MenuItem icon={<Icon.Dm size={16} />} onClick={() => { setNewMenu(null); onNewDm(); }}>{t('nav.newDm')}</MenuItem>
+          {onBrowse && <MenuItem icon={<Icon.Globe size={16} />} onClick={() => { setNewMenu(null); onBrowse(); }}>{t('nav.browseChannels')}</MenuItem>}
         </Menu>
       )}
 

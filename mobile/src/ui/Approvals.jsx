@@ -155,8 +155,8 @@ function Choices({ a, onAnswer, setError }) {
         </div>
       ))}
       <div className="ap-btns">
-        <Busy className="btn" onClick={() => onAnswer({})} onError={(e) => setError(e.message)}>{t('chat.choice.skip')}</Busy>
-        <Busy className="btn primary" disabled={!answer} onClick={() => onAnswer(answer)} onError={(e) => setError(e.message)}>{t('chat.choice.send')}</Busy>
+        <Busy className="btn lg" onClick={() => onAnswer({})} onError={(e) => setError(e.message)}>{t('chat.choice.skip')}</Busy>
+        <Busy className="btn primary lg" disabled={!answer} onClick={() => onAnswer(answer)} onError={(e) => setError(e.message)}>{t('chat.choice.send')}</Busy>
       </div>
     </>
   );
@@ -186,8 +186,8 @@ function Plan({ a, onAnswer, setError, foldAt = 0 }) {
         ))}
       </div>
       <div className="ap-btns">
-        <Busy className="btn" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{t('ai.parts.keepPlanning')}</Busy>
-        <Busy className="btn primary" onClick={() => onAnswer(next)} onError={(e) => setError(e.message)}>{t('ai.parts.approveGo')}</Busy>
+        <Busy className="btn lg" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{t('ai.parts.keepPlanning')}</Busy>
+        <Busy className="btn primary lg" onClick={() => onAnswer(next)} onError={(e) => setError(e.message)}>{t('ai.parts.approveGo')}</Busy>
       </div>
     </>
   );
@@ -209,8 +209,8 @@ function BotCard({ a, rooms, onAnswer, setError }) {
       {a.detail ? <Detail text={a.detail} label={card.label} lines={approvalLines(a)} /> : null}
       <p className="ap-note"><Icon.Info size={14} /> {card.note}</p>
       <div className="ap-btns">
-        <Busy className="btn" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{card.deny}</Busy>
-        <Busy className="btn primary" onClick={() => onAnswer('once')} onError={(e) => setError(e.message)}>{card.allow}</Busy>
+        <Busy className="btn lg" onClick={() => onAnswer('deny')} onError={(e) => setError(e.message)}>{card.deny}</Busy>
+        <Busy className="btn primary lg" onClick={() => onAnswer('once')} onError={(e) => setError(e.message)}>{card.allow}</Busy>
       </div>
     </>
   );
@@ -228,7 +228,7 @@ function FlowCard({ a, rooms, onAnswer, setError }) {
       </dl>
       {foreignNotes(a.flow?.askMode, a.flow?.foreign, t).map((line) => <p key={line} className="ap-note"><Icon.Info size={14} /> {line}</p>)}
       <div className="ap-btns ap-btns-3">
-        {foreignChoices(t).map((c) => <Busy key={c.answer} className={`btn${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} onClick={() => onAnswer(c.answer === 'run' ? 'once' : c.answer)} onError={(e) => setError(e.message)}>{c.label}</Busy>)}
+        {foreignChoices(t).map((c) => <Busy key={c.answer} className={`btn lg${c.primary ? ' primary' : ''}${c.danger ? ' danger' : ''}`} onClick={() => onAnswer(c.answer === 'run' ? 'once' : c.answer)} onError={(e) => setError(e.message)}>{c.label}</Busy>)}
       </div>
     </>
   );
@@ -302,9 +302,9 @@ export function ApprovalSheet({ a: current, rooms = [], more = 0, onClose, onRes
           {a.canRespond && a.kind === 'tool' ? (
             <>
               <div className="ap-btns">
-                {/* 거절은 되돌릴 수 있는 안전한 선택이라 빨간 위험 단추가 아니라 회색 채움 */}
-                <Busy className="btn" onClick={() => answer('deny')} onError={(e) => setError(e.message)}>{t('chat.approval.decline')}</Busy>
-                <Busy className="btn primary" onClick={() => answer('once')} onError={(e) => setError(e.message)}>{t('chat.approval.allowOnce')}</Busy>
+                {/* 거절은 되돌릴 수 있는 안전한 선택이라 빨간 위험 단추가 아니라 보조 단추(Mac 과 같은 흰 단추) */}
+                <Busy className="btn lg" onClick={() => answer('deny')} onError={(e) => setError(e.message)}>{t('chat.approval.decline')}</Busy>
+                <Busy className="btn primary lg" onClick={() => answer('once')} onError={(e) => setError(e.message)}>{t('chat.approval.allowOnce')}</Busy>
               </div>
               <p className="ap-note"><Icon.Info size={14} /> {svc ? t('mobile.approvals.noteSvc') : t('mobile.approvals.noteMac')}</p>
             </>

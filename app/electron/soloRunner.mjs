@@ -620,7 +620,7 @@ export class SoloRunner {
    * 갈래 만들기: 이 세션을 복사한 새 세션(Claude forkSession, Codex thread/fork)을 만들어 그 자리로 옮깁니다. 원래 세션은 그대로 남습니다.
    * 한 번 보낸 세션만, 일하는 중이 아닐 때만, 채널에 묶이지 않은 세션만.
    */
-  async fork(key) {
+  async fork(key, { remote = false } = {}) {
     const o = this.orch;
     if (!o.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
     const c = await this.context(key);
@@ -631,6 +631,8 @@ export class SoloRunner {
     const problem = this.folderProblem(c.cwd);
     if (problem) throw friendly(problem);
     // 목록에서 바로 갈래를 만들 때: 이 앱에서 확인받은 적 없는 폴더(다른 앱에서 만든 세션)는 보낼 때와 같은 확인 창을 거칩니다.
+    // 폰(remote)은 Mac 앞에 사람이 없어 창을 띄우지 않고 보낼 때와 같이 거절해요(prepare 의 remote 판정과 같음).
+    if (remote && (this.isHome(c.cwd) ? !c.meta?.homeOk : !this.folderConfirmed(c.cwd))) throw friendly(t('notes.local.solo.sendOnMacFirst'), 'unconfirmed');
     if (this.isHome(c.cwd)) { await this.confirmHome(c); c.protect = this.protectDirs(); } else await this.confirmFolder(c.cwd, { resume: true });
     const name = cleanSessionName(t('agents.session.branch', { name: c.name || t('agents.session.untitled') }), 60);
     const id = c.ai === 'claude'
@@ -1173,7 +1175,8 @@ export class SoloRunner {
    * 도는 동안의 상태는 this.job(jobState() 로 화면에, 조정부의 busyRooms 로 끄기 확인에). onProgress({ action, done, total })
    * → { action, total, done, ok, skipped: { channel, busy, elsewhere, fresh, unavailable }, failed, reason, stopped }
    */
-  async manage(action, keys, { signal = null, onProgress = () => {}, concurrency = MANAGE_CONCURRENCY } = {}) {
+  // confirmed: 폰이 자기 확인 시트로 이미 물은 삭제(원격 solo.manage, 한 번에 하나). 이때는 Mac 의 확인 창을 다시 띄우지 않아요(폰을 든 사람이 Mac 앞에 없음).
+  async manage(action, keys, { signal = null, onProgress = () => {}, concurrency = MANAGE_CONCURRENCY, confirmed = false } = {}) {
     if (!MANAGE_ACTIONS.includes(action)) throw friendly(t('notes.local.solo.requestFailed'));
     if (!this.orch.me || !this.store || !this.source) throw friendly(t('notes.local.solo.signInFirst'));
     if (this.job) throw friendly(t('notes.local.solo.cleaningUp'));
@@ -1185,7 +1188,7 @@ export class SoloRunner {
     // 다른 앱(Claude Code)에서 열려 있는 세션은 삭제할 때 Claude 세션마다 다시 읽습니다(처리하는 동안 새로 열 수 있음. 읽기는 작은 폴더 하나라 가볍습니다).
     const openNow = async () => new Set((await Promise.resolve().then(() => api.claudeElsewhere?.() || []).catch(() => [])).map(normSessionId));
     // 삭제는 되돌릴 수 없으므로 메인 프로세스의 확인 창(질문은 여기서 정함)을 거칩니다. 거절하면 아무것도 지우지 않습니다.
-    if (action === 'delete') {
+    if (action === 'delete' && !confirmed) {
       const busy = this.busyKeys();
       const answer = this.confirm ? await this.confirm({ message: deleteAsk(list, { busy: list.filter((k) => busy.has(k)).length }) }) : { ok: false };
       if (!answer?.ok) return { ...out, cancelled: true };

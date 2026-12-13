@@ -133,7 +133,7 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
 test('찾기 창 할 수 있는 일: ACTIONS 의 키와 App 의 searchActions 가 짝이고, 키캡은 실제 메뉴 단축키와 같음(⌘N·⌘⇧N·⌘,·⌘⇧L)', () => {
   const pal = read('src/dialogs/SearchPalette.jsx');
   const ids = [...pal.matchAll(/action\('(\w+)', Icon\.\w+(?:, '([^']+)')?\)/g)];
-  assert.deepEqual(ids.map((m) => m[1]), ['newRoom', 'newTask', 'dm', 'theme', 'settings']);
+  assert.deepEqual(ids.map((m) => m[1]), ['newRoom', 'newTask', 'dm', 'theme', 'settings', 'browseChannels']);
   const app = read('src/App.jsx');
   const block = app.slice(app.indexOf('const searchActions = {'), app.indexOf('function openSearchResult'));
   for (const [, id] of ids) assert.match(block, new RegExp(`\\b${id}:`), `searchActions.${id}`);

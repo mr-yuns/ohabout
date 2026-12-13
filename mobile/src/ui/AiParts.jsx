@@ -30,6 +30,7 @@ import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
 import { LimitNote, useLimits } from './AiLimits.jsx';
 import { platformOf, summaryLine, warnLine } from './aiLimits.js';
+import './composer.css';
 
 const TEXT_MAX = 20000;
 // 끝난 진행 요약(note): 폰이 만든 것은 noteBad 로 알리고, Mac 이 보낸 것(Mac 언어)은 꼬리 낱말로 알아봐요(ko·en 둘 다, 옛 패턴 포함).
@@ -81,7 +82,7 @@ export function MacBanner({ remote, macs, mac, off = false }) {
         <b>{off ? t('mobile.aiParts.macOffPhone') : pickedOff ? t('mobile.aiParts.pickedOff', { name }) : t('mobile.aiParts.macOff')}</b>
         <span>{off ? t('mobile.aiParts.macSetting') : pickedOff ? t('mobile.aiParts.otherOn') : !macs.length ? t('mobile.aiParts.noMacSub') : t('mobile.aiParts.macClosedSub')}</span>
       </span>
-      {pickedOff ? <button type="button" className="btn small" onClick={() => setPick(true)}>{t('bots.st.otherMac')}</button> : null}
+      {pickedOff ? <button type="button" className="btn sm" onClick={() => setPick(true)}>{t('bots.st.otherMac')}</button> : null}
       <MacSheet open={pick} remote={remote} macs={macs} onClose={() => setPick(false)} />
     </div>
   );
@@ -124,7 +125,7 @@ export function MacPick({ remote, macs, mac }) {
  * 에이전트 탭 본문의 빈 화면: Mac이 없거나 꺼져 있으면 무엇이 없는지 한 문장으로 알리고, 할 수 있는 일이 있을 때만 단추 하나를 둡니다.
  * (대화 화면은 입력칸 위에 띠(MacBanner)로 알립니다. 탭은 본문 전체가 비므로 띠 대신 빈 화면으로 씁니다.)
  */
-function MacEmpty({ remote, macs, mac, off }) {
+function MacEmpty({ remote, macs, mac, off, onGuide }) {
   const { t } = useT();
   const [pick, setPick] = useState(false);
   const pickedOff = !off && !mac && remote.picked && macs.some((m) => m.online);
@@ -133,7 +134,9 @@ function MacEmpty({ remote, macs, mac, off }) {
     : pickedOff ? [t('mobile.aiParts.pickedOff', { name }), t('mobile.aiParts.otherOn')]
       : !macs.length ? [t('mobile.aiParts.noMacTitle'), t('mobile.aiParts.noMacSub')]
         : [t('mobile.aiParts.macClosedTitle'), t('mobile.aiParts.macClosedSub')];
-  const action = pickedOff ? <button type="button" className="btn" onClick={() => { haptic('tap'); setPick(true); }}>{t('mobile.aiParts.pickOther')}</button> : null;
+  // 다른 Mac 이 켜져 있으면 고르기, 아니면 Mac 연결 안내(설정 › Mac 연결, 흐름 2.9)로
+  const action = pickedOff ? <button type="button" className="btn" onClick={() => { haptic('tap'); setPick(true); }}>{t('mobile.aiParts.pickOther')}</button>
+    : onGuide ? <button type="button" className="btn" onClick={() => { haptic('tap'); onGuide(); }}>{t('mobile.mac.guide')}</button> : null;
   return (
     <>
       <Empty icon="Laptop" title={title} action={action}>{text}</Empty>
@@ -143,8 +146,8 @@ function MacEmpty({ remote, macs, mac, off }) {
 }
 
 /** 에이전트 탭 본문: Mac이 없거나 꺼져 있을 때만 빈 화면으로 알립니다. 켜져 있으면 연결 상태는 머리줄의 MacChip 이 맡아요. */
-export function MacConnection({ remote, macs, mac, off = false }) {
-  if (!mac || off) return <MacEmpty remote={remote} macs={macs} mac={mac} off={off} />;
+export function MacConnection({ remote, macs, mac, off = false, onGuide = null }) {
+  if (!mac || off) return <MacEmpty remote={remote} macs={macs} mac={mac} off={off} onGuide={onGuide} />;
   return null;
 }
 
@@ -412,7 +415,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
 // ---------- 입력칸
 
 /** 내 AI 입력칸: 글과 128KB 이하의 그림 하나. 일하는 중에 글이 비어 있으면 보내기 자리가 멈추기 단추가 됩니다. */
-export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast }) {
+export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, onStop, toast, foot = null }) {
   const { t } = useT();
   const [text, setText] = useState('');
   const [image, setImage] = useState(null); // { name, bytes, url }
@@ -478,16 +481,20 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
           <button type="button" className="up-x" onClick={() => setImage(null)} aria-label={t('mobile.aiParts.removeImage', { name: image.name })}><Icon.Close size={12} sw={2} /></button>
         </div>
       ) : null}
-      <div className="composer-row">
-        <button type="button" className="composer-attach" disabled={disabled} onClick={() => { haptic('tap'); picker.current?.click(); }} aria-label={t('mobile.aiParts.attach')}><Icon.Plus size={22} sw={1.9} /></button>
-        <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
-        <div className="composer-field">
-          <textarea
-            ref={setInput} rows={1} value={text} disabled={disabled} placeholder={disabled ? t('mobile.aiParts.macOffPlaceholder') : placeholder}
-            aria-label={placeholder} enterKeyHint="enter" maxLength={TEXT_MAX + 1} onChange={(e) => setText(e.target.value)}
-            onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(t('mobile.composer.pasteCut', { max: TEXT_MAX }), 'bad'); } }}
-          />
-          {/* 보내기·멈추기는 입력칸 안 오른쪽(대화방 입력창과 같은 자리) */}
+      {/* Mac 작업 화면 입력칸과 같은 카드: 위에 글 칸, 아래 도구 줄 [그림 붙이기] · (모델·승인 방식 칩, foot) ……… 보내기/멈추기(ui/composer.css) */}
+      <div className="composer-card">
+        <div className="composer-text">
+        <textarea
+          ref={setInput} className="composer-input" rows={1} value={text} disabled={disabled} placeholder={disabled ? t('mobile.aiParts.macOffPlaceholder') : placeholder}
+          aria-label={placeholder} enterKeyHint="enter" maxLength={TEXT_MAX + 1} onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(t('mobile.composer.pasteCut', { max: TEXT_MAX }), 'bad'); } }}
+        />
+        </div>
+        <div className="composer-tools">
+          <button type="button" className="icon-btn composer-attach-tool" disabled={disabled} onClick={() => { haptic('tap'); picker.current?.click(); }} aria-label={t('mobile.aiParts.attach')}><Icon.Clip size={20} /></button>
+          <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
+          {foot}
+          <span className="grow" />
           {showStop ? (
             <button type="button" className="composer-send stop" disabled={disabled || stopping} onClick={stop} aria-label={t('ai.chat.stop')}>
               {stopping ? <Spinner small /> : <span className="stop-square" aria-hidden="true" />}
@@ -515,7 +522,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
  */
 // head: 머리 아래 줄(작업 공간 칩) · composer: 입력칸 대신 둘 것(작업 공간이 없을 때 [작업 공간 열기])
 // entryExtra(e): 기록 줄 아래에 덧붙일 것(작업 공간의 넘겨받은 요청 줄·[방에 올리기], 3b). 홈 대화는 주지 않아요.
-export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null }) {
+export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, me, toast, onBack, head = null, composer = null, composeReady = true, entryExtra = null, info = null, composerFoot = null, infoActions = null }) {
   const { t } = useT();
   const [infoOpen, setInfoOpen] = useState(false);
   const [review, setReview] = useState(null); // 변경 사항 시트 열림 { scope, paths, n }(Review.jsx)
@@ -578,14 +585,17 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
     <div className="screen ai-screen">
       <Header title={title} sub={sub} onBack={onBack} right={<IconButton icon="More" label={t('session.info.title')} onClick={() => setInfoOpen(true)} />} />
       <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title={t('session.info.title')}>
-        <SheetAction icon="Edit" onClick={() => openReview({ scope: 'uncommitted' })}>{t('review.open')}</SheetAction>
+        {/* 위: 이 작업이 무엇인지(카드로 묶은 사실), 아래: 할 수 있는 일. 사실 줄이 동작 줄 밑에 구분 없이 붙어 있던 것(2026-12-14 소유자 지적) */}
         {info ? (
-          <dl className="ai-facts">
+          <dl className="ai-facts ai-facts-card">
             {info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
             <div><dt>{t('mobile.aiParts.runMac')}</dt><dd>{mac?.device || 'Mac'}</dd></div>
             {limit ? <div><dt>{t('ai.chat.limits')}</dt><dd>{summaryLine(limit).replace(`${limit.name} · `, '')}</dd></div> : null}
           </dl>
         ) : null}
+        {/* 변경 사항 검토는 문서 아이콘(이름 바꾸기의 연필과 겹치지 않게) */}
+        <SheetAction icon="Doc" onClick={() => openReview({ scope: 'uncommitted' })}>{t('review.open')}</SheetAction>
+        {infoActions ? <><hr className="sheet-sep" />{infoActions(() => setInfoOpen(false))}</> : null}
       </Sheet>
       <ReviewSheet req={review} onClose={() => setReview(null)} remote={remote} scope={scope} send={send} ready={!offline} toast={toast} />
       <MacPick remote={remote} macs={macs} mac={mac} />
@@ -612,7 +622,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       {/* 백그라운드 작업판과 한도 기다림(설계 agent-visibility 3.5·4.6): 한도 기다림이 있으면 그 카드가 작업판 자리(도는 작업이 있으면 함께) */}
       {s.extra.wait ? <LimitCard wait={s.extra.wait} skew={s.skew} onAction={s.noLimitAction ? null : (a) => s.limitAction(a)} toast={toast} /> : null}
       {s.extra.tasks.length && (!s.extra.wait || s.extra.wait.state === 'running' || s.extra.tasks.some((x) => ['running', 'waiting', 'paused'].includes(x.state) && !x.fg)) ? <TaskStrip tasks={s.extra.tasks} skew={s.skew} onStop={s.noTaskStop ? null : (x) => s.stopTask(x.id)} toast={toast} /> : null}
-      {composer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} />}
+      {composer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} foot={composerFoot} />}
     </div>
     </ReviewContext.Provider>
     </DockProvider>

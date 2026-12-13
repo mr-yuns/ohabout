@@ -188,9 +188,8 @@
   .omok-full-body > :not(.omok-zoom) { flex: 1 1 200px; }
 }
 /* 카드 발의 글자 단추(오목 [무르기 요청]·[기권]·[수 다시 보기]) */
-.game-foot .btn.text { gap: 4px; padding: 4px 8px; background: none; color: var(--accent-ink); font-weight: 500; }
+.game-foot .btn.text { gap: 4px; }
 .game-foot .btn.text[aria-pressed="true"] { background: var(--accent-soft); }
-.game-foot .btn.text { border-color: transparent; }
 /* 설정 시트: 돌림판 칸 비중(항목 이름 + − n +, 누르는 칸 44pt) */
 .game-weights { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; }
 .game-weights li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); }

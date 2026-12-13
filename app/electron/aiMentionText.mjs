@@ -165,3 +165,49 @@ export function botCallsIn(text, members, selfId) {
   }
   return [...ids].slice(0, 10);
 }
+
+/**
+ * 답장할 때 입력칸 앞에 넣을 @ 대상(2026-12-13 소유자 요청: 답변에 다시 답할 때 답한 사람·봇을 바로 부르기).
+ * message: 답장하는 글(authorId·authorIsAi·kind), members: 방 구성원, meId: 나.
+ * 사람 글이면 그 사람(나 자신·나간 사람은 빼요), 봇 글이면 그 사람의 봇(내 봇 포함, 남이 부르기를 꺼 둔 남의 봇과 봇을 끈 사람은 빼요).
+ * 돌려주는 값: { bot, userId, name, token }(token 은 @ 뒤에 넣을 표기) 또는 null.
+ */
+export function replyMentionOf(message, members, meId = null) {
+  if (!message || message.kind === 'system' || message.svcBot || message.svcName || message.authorSvc) return null;
+  const member = (members || []).find((m) => m.userId === message.authorId);
+  if (!member || member.disabled || member.left) return null;
+  if (message.authorIsAi) {
+    if (!configured(member) || othersOff(member, meId)) return null;
+    return { bot: true, userId: member.userId, name: member.name, token: botMentionToken(member) };
+  }
+  if (meId !== null && member.userId === meId) return null;
+  return { bot: false, userId: member.userId, name: member.name, token: member.name };
+}
+
+/**
+ * replyMentionOf 의 대상을 입력칸 앞에 넣은 새 글. cur: 지금 글, picks: 고른 봇 자리(moveAiPicks 와 같은 모양).
+ * 이미 글 속에 같은 @표기가 있으면 그대로 둬요(null). 봇이면 고른 봇 자리를 더해요(사람은 글 속 이름으로 찾아요).
+ */
+/** 자동으로 넣은 @표기를 사람이 손대지 않았는지: 입력칸이 그 @표기 하나뿐인가. */
+export function replyMentionUntouched(cur, auto) {
+  return !!auto?.token && String(cur || '').trim() === `@${auto.token}`;
+}
+
+/**
+ * 답장 대상의 @표기를 입력칸 앞에 넣어요. prev 는 바로 전에 자동으로 넣은 대상이에요:
+ * 입력칸이 그 @표기 하나뿐이면(손대지 않음) 쌓지 않고 새 대상으로 바꿔요.
+ */
+export function replyMentionInsert(cur, picks, target, prev = null) {
+  if (!target?.token) return null;
+  const swap = replyMentionUntouched(cur, prev);
+  const text = swap ? '' : String(cur || '');
+  const base = swap ? [] : (picks || []);
+  const head = `@${target.token} `;
+  if (text.includes(`@${target.token}`)) return null;
+  const moved = base.map((p) => ({ ...p, start: p.start + head.length, end: p.end + head.length }));
+  return {
+    text: head + text,
+    caret: head.length + text.length,
+    picks: target.bot ? [...moved, { userId: target.userId, name: target.name, start: 0, end: target.token.length + 1 }] : moved,
+  };
+}

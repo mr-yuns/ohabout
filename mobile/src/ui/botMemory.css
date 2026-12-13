@@ -1,0 +1,2 @@
+/* 봇 기억(BotMemory.jsx): 고치기 칸 아래 오른쪽 끝 [취소](글 단추) [저장](주 단추) — Mac 봇 기억 편집 줄과 같은 차례 */
+.bot-memory-edit-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 0 16px 12px; }

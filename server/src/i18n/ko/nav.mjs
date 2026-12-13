@@ -161,6 +161,7 @@ export default {
     recent: '최근에 본 것',
   },
   newChannel: '새 채널',
+  browseChannels: '채널 둘러보기',
   newDm: '새 다이렉트 메시지',
   create: '새로 만들기',
   archived: {
@@ -175,6 +176,7 @@ export default {
       dm: '다이렉트 메시지 보내기',
       theme: '밝게·어둡게 바꾸기',
       settings: '설정 열기',
+      browseChannels: '채널 둘러보기',
     },
     kw: {
       newRoom: '채널 만들기 새',
@@ -182,6 +184,7 @@ export default {
       dm: '메시지 사람 dm',
       theme: '테마 밝기 어둡게 다크',
       settings: '설정',
+      browseChannels: '채널 둘러보기 공개 참여 찾기',
     },
     askAi: 'AI에게 묻기',
     run: '실행',

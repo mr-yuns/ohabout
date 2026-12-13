@@ -27,6 +27,8 @@ export default {
   },
   botChainOn: { named: '{name} turned on "Bots calling each other".', plain: 'Turned on "Bots calling each other".' },
   botChainOff: { named: '{name} turned off "Bots calling each other".', plain: 'Turned off "Bots calling each other".' },
+  visibilityPublic: { named: '{name} made this channel public.', plain: 'Made this channel public.' },
+  visibilityPrivate: { named: '{name} made this channel private.', plain: 'Made this channel private.' },
   historyOn: { named: '{name} turned on showing earlier messages to new members.', plain: 'Turned on showing earlier messages to new members.' },
   historyOff: { named: '{name} turned off showing earlier messages to new members.', plain: 'Turned off showing earlier messages to new members.' },
   questionContextOn: { named: '{name} turned on using recent messages when researching a question.', plain: 'Turned on using recent messages when researching a question.' },

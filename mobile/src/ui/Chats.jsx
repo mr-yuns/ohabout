@@ -9,10 +9,12 @@ import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell, SearchField } from './tabParts.jsx';
 import { ChatFind } from './Search.jsx';
-import { GroupChips, RoomGroupSheet } from './ChatGroups.jsx';
+import { GroupChips } from './ChatGroups.jsx';
+import { useRoomActions } from './RowActions.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { ALL_GROUP, filterByGroup, validSelection } from '@app/lib/chatGroups.js';
 import { groupsForKind, roomsOfKind } from './navLists.js';
+import { dmShown } from '@app/lib/dmList.js';
 import './conversations.css';
 import './chatsFidelity.css';
 
@@ -34,7 +36,6 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const T = kindText(kind, t);
   const [finding, setFinding] = useState(false); // 찾기 칸을 눌러 연 찾기 화면(제목·칩이 접히고 [취소])
   useEffect(() => { if (!active) setFinding(false); }, [active]); // 탭이 바뀌거나 방이 덮이면 닫아요(안 보이는 [취소]를 뒤로 가기가 누르지 않게)
-  const [longRoom, setLongRoom] = useState(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archived, setArchived] = useState(null);
   const { bind, indicator } = usePull(onRefresh);
@@ -45,7 +46,8 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const setSel = (id) => c.setGroupSel(kind, id);
   // 고른 워크스페이스에 보이는 방만 다룹니다(검색·칩·개수 모두 그 안에서). 규칙은 Mac 과 같은 visibleInSpace.
   const space = c.space || null;
-  const joined = useMemo(() => roomsInSpace(roomsOfKind(rooms, kind).filter((r) => r.joined && !r.archived), space), [rooms, kind, space]);
+  // 나간(내 화면의 글을 지운) 다이렉트 메시지는 새 글이 올 때까지 목록에서 빼요(Mac 과 같은 규칙 @app/lib/dmList.js dmShown).
+  const joined = useMemo(() => roomsInSpace(roomsOfKind(rooms, kind).filter((r) => r.joined && !r.archived && dmShown(r)), space), [rooms, kind, space]);
   const archivedShown = useMemo(() => (Array.isArray(archived) ? roomsInSpace(roomsOfKind(archived, kind), space) : null), [archived, kind, space]);
   const shown = useMemo(() => byRecent(joined), [joined]);
   // 거르기 칩(이 기기에서만 기억): 전체·안 읽음. 즐겨찾는 그룹 칩을 고르면 '전체'로 돌아감
@@ -65,6 +67,7 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const reconnecting = conn?.status === 'waiting' || conn?.status === 'connecting';
   const visibleProblem = problem && !(reconnecting && problemCode === 'offline') ? problem : '';
   const compose = () => c.go(kind === 'dm' ? 'dmPick' : 'groupPick');
+  const browse = () => c.go('browseChannels'); // 채널 둘러보기(공개 채널 찾아 참여, Mac 채널 목록 머리의 같은 단추)
   // 보관한 채널은 채널 탭을 열 때 한 번 받아 둬요: 0개면 줄을 숨기고(소유자 결정 PR-08), 받지 못하면 줄을 두고 펼치면 안내 + [다시 시도](점검 B-004).
   const loadArchived = useCallback(() => {
     setArchived(null);
@@ -80,7 +83,9 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const toggleArchived = () => setArchivedOpen((open) => !open);
   // 목록을 불러온 뒤 온 줄·새로 생긴 방만 차례로 떠오릅니다(@app/lib/arrivals.js).
   const enter = useArrivals(rooms.map((r) => r.id), !(loading && !rooms.length));
-  const row = (r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={setLongRoom} enter={enter(r.id)} />;
+  // 줄 동작(P2): 밀기 칸과 길게 누르기 시트(Mac 줄 메뉴와 같은 항목·권한), 확인·방 정보 시트(RowActions.jsx). 보관한 채널 줄도 같은 길(보관 해제)
+  const actions = useRoomActions({ c, kind, groups });
+  const row = (r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={actions.openMenu} swipe={actions.swipeFor(r)} enter={enter(r.id)} />;
 
   return (
     <div className={`screen tab-screen home-screen chats-screen ${kind}-screen`}>
@@ -97,7 +102,10 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
         {visibleProblem && rooms.length ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {visibleProblem}</p> : null}
         {loading && !rooms.length ? <Skeleton rows={8} /> : null}
         {!loading && !(problem && !rooms.length) && !joined.length ? (
-          <Empty icon={kind === 'dm' ? 'Chat' : 'Hash'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<button type="button" className="btn primary" onClick={compose}><Icon.Compose size={18} /> {T.compose}</button>}>{T.noneHint}</Empty>
+          <Empty icon={kind === 'dm' ? 'Chat' : 'Hash'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<div className="empty-actions">
+            <button type="button" className="btn primary" onClick={compose}><Icon.Compose size={18} /> {T.compose}</button>
+            {kind === 'channel' ? <button type="button" className="btn" onClick={browse}><Icon.Globe size={18} /> {t('nav.browseChannels')}</button> : null}
+          </div>}>{T.noneHint}</Empty>
         ) : null}
         {joined.length ? (ordered.length ? <div className="list-swap" key={`${filter}:${selected}`}>{cards.map((g) => (
           <section key={g.key} className="task-group home-group">
@@ -109,17 +117,24 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
             ? <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={T.groupEmpty} action={<button type="button" className="btn" onClick={() => c.go('chatGroup', { fields: 'rooms', groupId: selected, kind })}>{T.pick}</button>} />
             : <p className="sec-empty">{filter === 'unread' ? T.unread : T.empty}</p>
         )) : null}
+        {kind === 'channel' && !inGroup && joined.length ? (
+          <div className="archive-block">
+            <button type="button" className="archive-row browse-row" onClick={browse}>
+              <span className="archive-icon" aria-hidden="true"><Icon.Globe size={18} /></span><span className="browse-row-name">{t('nav.browseChannels')}</span><Icon.Right size={14} />
+            </button>
+          </div>
+        ) : null}
         {kind === 'channel' && !inGroup && joined.length && (archived === 'failed' || archivedShown?.length) ? (
           <div className="archive-block">
             <button type="button" className="archive-row" aria-expanded={archivedOpen} onClick={toggleArchived}>
               <span className="archive-icon" aria-hidden="true"><Icon.Archive size={18} /></span><span className="archive-name">{t('nav.archived.channels')}</span>{archivedShown ? <b>{archivedShown.length}</b> : null}<Icon.Chevron open={archivedOpen} size={14} />
             </button>
-            {archivedOpen && archivedShown?.length ? <ul className="rows">{byRecent(archivedShown).map((r) => <RoomRow key={r.id} r={r} onOpen={onOpen} />)}</ul> : null}
+            {archivedOpen && archivedShown?.length ? <ul className="rows">{byRecent(archivedShown).map((r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={actions.openMenu} swipe={actions.swipeFor(r)} />)}</ul> : null}
             {archivedOpen && archived === 'failed' ? <p className="sec-empty inline-error" role="alert">{t('mobile.chats.archivedFailed')} <button type="button" className="link-btn" onClick={loadArchived}>{t('common.retry')}</button></p> : null}
           </div>
         ) : null}
       </div>
-      <RoomGroupSheet c={c} kind={kind} groups={groups} room={longRoom} onClose={() => setLongRoom(null)} />
+      {actions.elements}
     </div>
   );
 }

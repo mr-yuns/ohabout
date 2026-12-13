@@ -251,7 +251,7 @@ test('두기 시트·방 정보: 지금 둔 곳은 체크된 채 흐리게, 바�
     const room = { epoch: 9, on: noop, off: noop, api: async () => ({ bots: [] }) };
     const ctx = { bots: [{ id: 10, name: 'CI 지킴이', mine: true, triggers: [{ kind: 'schedule', schedule: { cron: '0 9 * * 1-5', tz: 'Asia/Seoul' } }] }, { id: 12, name: '배포 알림 봇', ownerName: '이동료', canAsk: false, triggers: [{ kind: 'webhook', preset: 'github', action: 'raw' }] }], runs: new Map(), reload: noop };
     const sec = renderToStaticMarkup(React.createElement(SvcRoomContext.Provider, { value: ctx }, React.createElement(RoomSvcSection, { room, roomId: 50, info: { id: 50, title: '배포 준비' } })));
-    assert.ok(sec.includes('서비스 봇 2') && sec.includes('내 봇') && sec.includes('예약 평일 09:00'));
+    assert.ok(sec.includes('서비스 봇 2') && sec.includes('내 서비스 봇') && sec.includes('예약 평일 09:00')); // 채널의 '내 봇'(봇 칩)과 헷갈리지 않게 Mac 서비스 봇 창 말로
     assert.ok(sec.includes('배포 알림 봇') && sec.includes('이동료님') && sec.includes('트리거: GitHub 웹훅(그대로 올리기) · 나는 부를 수 없어요'));
     assert.equal((sec.match(/>빼기<\/button>/g) || []).length, 2);
     assert.equal(renderToStaticMarkup(React.createElement(SvcRoomContext.Provider, { value: ctx }, React.createElement(RoomSvcSection, { room, roomId: 50, info: { id: 50, archived: true } }))), '', '보관한 곳은 없음');
@@ -259,12 +259,18 @@ test('두기 시트·방 정보: 지금 둔 곳은 체크된 채 흐리게, 바�
   });
 });
 
-test('폰에서 하지 않는 일: 만들기·대화·트리거 고치기·지시문·[지금 실행]이 화면에 없고 "Mac에서 해요"로 알림(결정 7)', () => {
+test('폰에서 하지 않는 일: 만들기·트리거 폼 고치기·기억·[지금 실행]은 화면에 없고 "Mac에서 해요"로 알림(결정 7, 2026-12-13 부터 봇 대화·에이전트·권한 방식은 폰도)', () => {
   const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
+  const settings = readFileSync(new URL('../src/ui/ServiceBotsSettings.jsx', import.meta.url), 'utf8');
+  const chat = readFileSync(new URL('../src/ui/BotChat.jsx', import.meta.url), 'utf8');
   for (const gone of ['/ask', 'runNow', 'saveTriggerText', 'writeMemory', "'POST', '/api/svc-bots'"]) assert.ok(!src.includes(gone), gone);
-  assert.ok(src.includes("t('mobile.svc.macOnlyMake')") && ko('mobile.svc.macOnlyMake') === '만들기·트리거 고치기·연결·기억·권한 방식은 Mac에서 해요.');
+  // 설정 화면(2026-12-14): 원본 답 확인은 보기만(보호를 낮추는 일은 Mac), 성격·기억 파일·동시 실행 수·이름·핸들은 다루지 않아요
+  for (const gone of ['runNow', 'saveTriggerText', 'writeMemory', 'writeSoul', 'replyConfirm:', 'svcBotsSetMaxRuns', '/photo', 'handle:']) assert.ok(!settings.includes(gone), gone);
+  assert.ok(settings.includes("t('mobile.svc.memFilesMac')") && settings.includes("t('mobile.svc.replyCheckMac')"));
+  for (const gone of ['runNow(', '/run`', 'writeMemory', "'POST', '/api/svc-bots'", "'POST', `/api/svc-bots`"]) assert.ok(!chat.includes(gone), gone);
+  assert.ok(src.includes("t('mobile.svc.macOnlyMake')") && ko('mobile.svc.macOnlyMake') === '봇 만들기·이름 바꾸기·트리거 고치기·연결 설치는 Mac에서 해요. 에이전트·권한 방식·누가 부를 수 있나는 여기서도 바꿀 수 있어요.');
   // 봇 이름 뒤 겹친 조사를 쓰지 않아요(josa)
-  for (const f of ['../src/ui/ServiceBots.jsx', '../src/ui/serviceBots.js']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /이\(가\)|을\(를\)|은\(는\)|\(으\)로/, f);
+  for (const f of ['../src/ui/ServiceBots.jsx', '../src/ui/ServiceBotsSettings.jsx', '../src/ui/serviceBots.js']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /이\(가\)|을\(를\)|은\(는\)|\(으\)로/, f);
 });
 
 // 홈의 서비스 봇 섹션(2026-12-03): 꼭 답해야 할 것만(Mac 홈 카드와 같은 homeSvcItems), 할 것이 없으면 섹션이 없음. 둘러보기 제안은 [넘기기]·[시키기].

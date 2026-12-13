@@ -4,7 +4,8 @@
 // 글은 이 폰 열쇠로 잠가 서버에 두고(bridge/session.js memo*, core/memos.mjs) Mac 과 함께 써요. 다른 기기에서 바뀌면 memo.changed 로 다시 읽어요.
 import React, { useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { AutoTextarea, Busy, Icon, Sheet, SheetAction, SheetFooter, Spinner, errorText, haptic } from './parts.jsx';
+import { AutoTextarea, Busy, ConfirmSheet, Icon, Sheet, SheetAction, SheetFooter, Spinner, errorText, haptic } from './parts.jsx';
+import { copyText } from '@app/lib/copy.js';
 import { memoWhen } from '@app/lib/homeBoard.js';
 import { linkParts } from '@app/lib/externalLink.js';
 import MemoConflict, { DeletedMemoDraft } from '@app/components/MemoConflict.jsx';
@@ -63,13 +64,13 @@ export default function HomeMemo({ room, toast, Group }) {
   const latest = edit && memos.find((m) => m.id === edit.m.id);
   const shown = all ? memos : memos.slice(0, SHOWN);
   return (
-    <Group title={t('home.memo.title')} n={memos.length} link={memos.length > SHOWN ? (all ? t('home.board.collapse') : t('nav.row.more')) : ''} onLink={() => setAll(!all)}>
+    <Group title={t('home.memo.title')} n={memos.length} link={memos.length > SHOWN ? (all ? t('home.board.collapse') : t('home.memo.viewAll', { n: memos.length })) : ''} onLink={() => setAll(!all)}>
       <div className="memo-new">
         <AutoTextarea className="memo-input" rows={1} value={text} maxLength={MEMO_MAX} placeholder={t('mobile.memo.placeholder')} aria-label={t('home.memo.new')} onChange={(e) => setText(e.target.value)} />
         {/* [저장]은 글을 쓰기 시작하면 칸 아래 오른쪽에 나와요(빈 칸 옆에 꺼진 단추가 늘 붙어 있지 않게) */}
         {text.trim() ? (
           <div className="memo-new-foot">
-            <Busy className="btn primary small memo-save" onClick={() => run(() => room.memoAdd(text)).then(() => setText((current) => current === text ? '' : current), () => {})}>{t('common.save')}</Busy>
+            <Busy className="btn primary sm memo-save" onClick={() => run(() => room.memoAdd(text)).then(() => setText((current) => current === text ? '' : current), () => {})}>{t('common.save')}</Busy>
           </div>
         ) : null}
       </div>
@@ -93,6 +94,7 @@ export default function HomeMemo({ room, toast, Group }) {
           <>
             <SheetAction icon="Pin" onClick={() => { const m = sheet; setSheet(null); run(() => room.memoPin(m.id, !m.pinned), m.pinned ? t('mobile.memo.unpinned') : t('mobile.memo.pinnedDone')).catch(() => {}); }}>{sheet.pinned ? t('home.memo.unpin') : t('home.memo.pin')}</SheetAction>
             {!sheet.locked ? memoLinks(sheet.text).map((href) => <SheetAction key={href} icon="Out" sub={linkLabel(href)} onClick={() => { setSheet(null); window.room.openExternal?.(href); }}>{t('mobile.memo.openLink')}</SheetAction>) : null}
+            {!sheet.locked ? <SheetAction icon="Copy" onClick={async () => { const m = sheet; setSheet(null); const ok = await copyText(m.text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); }}>{t('ai.task.copy')}</SheetAction> : null}
             {!sheet.locked ? <SheetAction icon="Edit" onClick={() => { const m = sheet; setSheet(null); setEdit({ m: { ...m }, text: m.text }); }}>{t('mobile.memo.editAction')}</SheetAction> : null}
             <SheetAction icon="Trash" danger onClick={() => { const m = sheet; setSheet(null); setAsk(m); }}>{t('home.memo.remove')}</SheetAction>
           </>
@@ -105,14 +107,12 @@ export default function HomeMemo({ room, toast, Group }) {
             {!latest && <DeletedMemoDraft text={edit.text} />}
             {latest && edit.stale && <MemoConflict base={edit.m} latest={latest} onReload={reload}
               onRebase={(m) => setEdit({ ...edit, m, stale: false })} />}
-            {latest && <SheetFooter><div className="memo-edit-foot"><Busy className="btn primary wide" disabled={edit.stale || !edit.text.trim()} onClick={saveEdit}>{t('common.save')}</Busy></div></SheetFooter>}
+            {latest && <SheetFooter><div className="memo-edit-foot"><Busy className="btn primary lg wide" disabled={edit.stale || !edit.text.trim()} onClick={saveEdit}>{t('common.save')}</Busy></div></SheetFooter>}
           </div>
         ) : null}
       </Sheet>
-      <Sheet open={!!ask} onClose={() => setAsk(null)} title={t('home.memo.askRemove')}>
-        <p className="sheet-note">{t('mobile.memo.removeNote')}</p>
-        <Busy className="sheet-item danger strong" onClick={() => { const m = ask; setAsk(null); return run(() => room.memoRemove(m.id), t('home.memo.removed')).catch(() => {}); }}><Icon.Trash size={20} /><span>{t('home.memo.remove')}</span></Busy>
-      </Sheet>
+      <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={t('home.memo.askRemove')} note={t('mobile.memo.removeNote')}
+        confirm={t('home.memo.remove')} onConfirm={() => { const m = ask; setAsk(null); return run(() => room.memoRemove(m.id), t('home.memo.removed')).catch(() => {}); }} />
     </Group>
   );
 }

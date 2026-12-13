@@ -6,7 +6,7 @@
 import { t as tNow } from '@core/i18n/index.mjs';
 import { toWire } from '@app/lib/listInput.js';
 import { hasMentionAll } from '@app/lib/mentions.js';
-import { aiMentionCandidates, moveAiPicks, resolveAiMentions } from '../../../app/electron/aiMentionText.mjs';
+import { aiMentionCandidates, moveAiPicks, replyMentionInsert, replyMentionOf, replyMentionUntouched, resolveAiMentions } from '../../../app/electron/aiMentionText.mjs';
 import { svcMentionCandidates, svcMentionsOf } from '@app/lib/serviceBots.js';
 import { askBotInsert, botMentionToken } from '@core/botName.mjs';
 
@@ -88,6 +88,22 @@ export function messageRequest({ text, rawText, aiPicks, files = [], clientId, r
  * [봇에게 묻기](Mac 과 같은 core/botName.mjs askBotInsert): 입력칸 앞에 (스레드면 인용 블록) + "@내 봇 "을 넣은 초안 바꾸기.
  * 방 본문이면 그 메시지에 인용 답장을 걸어요(replyable 일 때). 돌려주는 값은 draft.edit 에 그대로 넘겨요.
  */
+/**
+ * 답장할 때 답한 사람·봇을 입력칸 앞에 @로 넣는 초안 바꾸기(Mac Composer 와 같은 replyMentionOf·replyMentionInsert, 2026-12-13).
+ * 다이렉트 메시지에서는 사람은 넣지 않고 봇만 넣어요. 넣을 것이 없으면 {}(draft.edit 에 그대로 넘겨도 됨).
+ */
+export function replyMentionPatch({ text, aiPicks, autoMention = null }, m, members, meId, { dm = false } = {}) {
+  const target = replyMentionOf(m, members, meId);
+  if (!target || (dm && !target.bot)) return {};
+  const ins = replyMentionInsert(text, aiPicks, target, autoMention);
+  return ins ? { text: ins.text, aiPicks: ins.picks, autoMention: target } : {};
+}
+
+/** 답장 취소: 자동으로 넣은 @표기를 손대지 않았으면 같이 지워요(Mac Composer dropAutoMention 과 같음). */
+export function replyCancelPatch({ text, autoMention = null }) {
+  return { replyTo: null, autoMention: null, ...(replyMentionUntouched(text, autoMention) ? { text: '', aiPicks: [] } : {}) };
+}
+
 export function askBotPatch({ text, aiPicks }, meRow, m, { quote = '', reply = false } = {}) {
   const ins = askBotInsert(text, aiPicks, { quote, token: botMentionToken(meRow), userId: meRow.userId, name: meRow.name });
   return { text: ins.text, aiPicks: ins.picks, ...(reply ? { replyTo: m, askTo: null } : {}) };
@@ -109,7 +125,7 @@ export function roomDraft(room, userId, roomId, threadId) {
   return session.drafts.get(key);
 }
 
-const empty = () => ({ text: '', replyTo: null, askTo: null, aiPicks: [], files: [], busy: false, error: '' });
+const empty = () => ({ text: '', replyTo: null, askTo: null, aiPicks: [], files: [], busy: false, error: '', autoMention: null });
 const NO_OUTBOX = Object.freeze([]);
 
 class Draft {
@@ -176,7 +192,7 @@ class Draft {
     if ((!text.trim() && !files.length) || files.some((f) => f.pending)) return null;
     const item = makeItem({ text: toWire(text).trim(), rawText: text, aiPicks, files, replyTo, askTo }, crypto.randomUUID()); // 글머리표 "• " 는 마크다운 "- " 로
     this.clientId = null;
-    this.update({ text: '', replyTo: null, askTo: null, aiPicks: [], files: [], error: '', outbox: [...this.state.outbox, item] });
+    this.update({ text: '', replyTo: null, askTo: null, aiPicks: [], files: [], error: '', autoMention: null, outbox: [...this.state.outbox, item] });
     return this.deliver(item.cid, deliver);
   }
 

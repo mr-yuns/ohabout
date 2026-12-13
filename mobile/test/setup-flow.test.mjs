@@ -74,10 +74,10 @@ test('처음 설정 3/3: 아직 권한을 묻지 않은 폰은 [폰 알림 받�
   assert.match(setup, /sub=\{permSub\(t\)\[perm\]\}/); // 권한 상태 글(묻기 전·꺼짐·지원 안 함)
 });
 
-test('폰 스위치 크기는 작은 토글(36×21, 손잡이 17)이고 누를 때 넓어지는 움직임도 같은 크기를 따름', () => {
+test('폰 스위치 크기는 Mac 토글과 같은 36×20(손잡이 16)이고 누를 때 넓어지는 움직임도 같은 크기를 따름', () => {
   const css = read('src/mobile.css');
-  assert.match(css, /\.switch, input\.switch \{[^}]*width: 2\.25rem;[^}]*height: 1\.3125rem;/);
-  assert.match(css, /\.switch:checked::after \{ transform: translateX\(\.9375rem\); \}/);
+  assert.match(css, /\.switch, input\.switch \{[^}]*width: 36px;[^}]*height: 20px;/);
+  assert.match(css, /\.switch:checked::after \{ transform: translateX\(16px\); \}/);
   const motion = read('src/ui/motion.css');
-  assert.match(motion, /\.switch:not\(:disabled\):active::after \{ width: 1\.3125rem; \}/);
+  assert.match(motion, /\.switch:not\(:disabled\):active::after \{ width: 20px; \}/);
 });

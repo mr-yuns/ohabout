@@ -180,7 +180,10 @@
 /* 옆 칸: 탭 줄 아래 본문 옆(2줄, 열 순서는 .pane 의 order). 따로 된 모서리·그림자·틈 없이 본문과 세로 선(옆 칸의 왼쪽 선) 하나로만 나뉘어요.
    끌어서 너비를 바꾸는 손잡이는 그 선 위(선 가운데 8px)에 있어요. 카드 아래 모서리에 닿는 옆 칸만 안쪽 둥글기로 깎아요. */
 .chat-pane > .pane:not(.float) { grid-row: 2; margin: 0; }
-.chat-pane > .pane, .app.popout > .pane { background: var(--panel); border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.chat-pane > .pane, .app.popout > .pane { background: var(--bg); border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+/* 오른쪽 칸(작업 공간·채널 정보·스레드)은 대화와 같은 카드의 한 칸: 바탕을 대화(.main)와 같게 두고 가는 선 하나로만 나눠요.
+   회색 바탕이면 카드 끝에 다른 판을 붙여 둔 것처럼 보였어요(2026-12-13 소유자 지적). */
+:is(.chat-pane, .app.popout) > .pane > .side-panel, :is(.chat-pane, .app.popout) > .pane-ai > .ai-panel { background: var(--bg); }
 :is(.chat-pane, .app.popout) > .pane.pane-ai.left { border-left: 0; border-right: 1px solid var(--line); }
 .chat-pane > .pane:not(.float):not(.pane-ai.left), .chat-pane > .pane:not(.float):not(.pane-ai.left) > .side-panel { border-bottom-right-radius: var(--r-in); }
 .chat-pane > .pane:not(.float) > .side-panel { overflow: hidden; }
@@ -541,6 +544,8 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .ai-log:has(> .ai-log-inner > .empty) { display: flex; flex-direction: column; } /* 빈 상태는 남는 높이만 채워요(다른 줄과 함께 있어도 넘치지 않게) */
 .ai-log-inner:has(> .empty) { flex: 1 0 auto; }
 .ai-log-inner > .empty { justify-content: safe center; }
+/* 작업 공간이 없다는 안내(제목·설명·[작업 공간 열기])는 칸 맨 아래, 열면 입력칸이 생길 자리에 둬요(가운데에 떠 있으면 위 할 일 카드와 엇갈려 보였음, 2026-12-13 소유자). */
+.side-panel.ai-panel .ai-log-inner > .empty:has(.ws-open) { justify-content: flex-end; padding-bottom: 4px; }
 @container ai-transcript (max-height: 260px) { .ai-log-inner > .empty { padding-block: 8px; } .ai-log-inner > .empty .empty-icon { display: none; } }
 /* 채팅 책상의 빈 칸(포커스)에 그리는 알림 띠: 실제 채팅의 띠와 같은 자리(머리 줄 52 아래) */
 .chat-blank { position: relative; }

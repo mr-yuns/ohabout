@@ -129,7 +129,7 @@ export function LimitCard({ wait, skew = 0, onAction = null, toast = null }) {
     try { await onAction?.(a); haptic('light'); } catch (e) { toast?.(errorText(e), 'bad'); } finally { setBusy(''); }
   };
   if (wait.state === 'cancelled') return <p className="ai-limit-line" role="status"><Icon.Clock size={14} />{text.title}</p>;
-  const btn = (a, label, cls = '') => <button type="button" className={`btn small${cls}`} disabled={!!busy} aria-busy={busy === a || undefined} onClick={() => act(a)}>{label}</button>;
+  const btn = (a, label, cls = '') => <button type="button" className={`btn sm${cls}`} disabled={!!busy} aria-busy={busy === a || undefined} onClick={() => act(a)}>{label}</button>;
   return (
     <div className={`ai-limit-card ${wait.state}`} role="status" aria-live="polite">
       <div className="ai-limit-top">

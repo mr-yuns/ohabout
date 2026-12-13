@@ -163,6 +163,7 @@ export default {
     recent: 'Recently viewed',
   },
   newChannel: 'New channel',
+  browseChannels: 'Browse channels',
   newDm: 'New direct message',
   create: 'Create new',
   archived: {
@@ -177,6 +178,7 @@ export default {
       dm: 'Send a direct message',
       theme: 'Switch light or dark',
       settings: 'Open settings',
+      browseChannels: 'Browse channels',
     },
     kw: {
       newRoom: 'channel create new',
@@ -184,6 +186,7 @@ export default {
       dm: 'message person dm',
       theme: 'theme brightness dark mode light',
       settings: 'settings preferences',
+      browseChannels: 'browse public channels join find',
     },
     askAi: 'Ask AI',
     run: 'Run',

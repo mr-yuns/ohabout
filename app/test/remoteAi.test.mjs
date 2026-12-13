@@ -60,12 +60,16 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     wsHandoffRetry: async (roomId, entryId) => { calls.push(['wsHandoffRetry', roomId, entryId]); return { started: true, cancelled: false }; },
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 은 orchestrator.wsSetPlatform(연결·준비·바쁨을 다시 봄)
     wsSetPlatform: async (roomId, platform) => { calls.push(['wsSetPlatform', roomId, platform]); if (platform === 'codex') throw Object.assign(new Error('작업이 끝난 뒤에 바꿀 수 있어요.'), { code: 'ws_busy', friendly: true }); return { changed: true, count: 2 }; },
+    // 채팅방 봇의 모델·추론 강도(폰 내 봇 시트): Mac 은 main.mjs roomBotOptions(그 방의 botOptions 칸)
+    roomBotOptions: async (roomId, ai, options) => { calls.push(['roomBotOptions', roomId, ai, options]); return { model: options?.model ?? 'claude-opus', effort: options?.effort ?? 'high', secret: 'x' }; },
+    // 에이전트 작업의 모델·추론 강도(폰 작업 화면 모델 칩): Mac 은 main.mjs soloOptions(그 작업의 칸)
+    soloOptions: async (key, options) => { calls.push(['soloOptions', key, options]); return { model: options?.model ?? 'claude-opus', effort: options?.effort ?? 'high', mode: 'default', permission: 'bypassPermissions' }; },
     // AI에게 묻기·메시지 찾기(폰): 실제 실행은 main.mjs startAsk. 여기서는 받은 값과 보낸 이벤트를 기록해요.
     askStatus: async () => ({ enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native', secret: 'x' }, ready: 'ok', leak: 'y' }),
     askStart: async (req, emit, sid) => { calls.push(['askStart', req, sid]); if (req.question === '꺼짐') throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' }); if (req.question === '이상함') throw new Error('/Users/me/secret 경로 오류'); asks.push(emit); return { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } }; },
     askStop: async (id, sid) => { calls.push(['askStop', id, sid]); return id === 'ask-1'; },
     askAbort: () => { calls.push(['askAbort']); },
-    askFind: async (query, spaceId) => { calls.push(['askFind', query, spaceId]); return [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', body: '롤백 담당은 박서준 님으로 확인했어요', text: '전문은 보내지 않아요', authorId: 9 }, { id: 'x' }]; },
+    askFind: async (query, spaceId, filter) => { calls.push(['askFind', query, spaceId, filter]); return [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', body: '롤백 담당은 박서준 님으로 확인했어요', text: '전문은 보내지 않아요', authorId: 9 }, { id: 'x' }]; },
   };
   const timers = { set: (fn) => { const t = { fn }; timers.pending.push(t); return t; }, clear: () => {}, pending: [] };
   const r = new RemoteAi({
@@ -121,6 +125,42 @@ test('요청 → 실행부 → 결과: 정보·목록(채널·보관 대화와 �
     assert.equal(res.error.code, code, op);
   }
   assert.equal(t.calls.length, 6, "기록 읽기 하나와 실행 다섯");
+});
+
+test('목록 줄 동작(폰 P2): 고정·이름 바꾸기·분기·보관·삭제는 Mac 실행부로, 모양이 틀린 값은 실행부에 닿지 않고 옛 Mac 은 bad_op', async () => {
+  const t = setup();
+  Object.assign(t.deps, {
+    soloPin: async (key, pinned) => { t.calls.push(['soloPin', key, pinned]); return { key, pinned }; },
+    soloRename: async (key, name) => { t.calls.push(['soloRename', key, name]); return { name, savedToAi: 'later' }; },
+    soloFork: async (key) => { t.calls.push(['soloFork', key]); return 'claude:fork1'; },
+    soloManage: async (action, key, busy) => { t.calls.push(['soloManage', action, key, busy]); return { action, total: 1, done: 1, ok: action === 'archive' ? 1 : 0, keys: [key], skipped: { channel: 0, busy: action === 'delete' ? 1 : 0, elsewhere: 0, fresh: 0, unavailable: 0, extra: 9 }, failed: 0, reason: '', stopped: false, secret: '/Users/me' }; },
+  });
+  for (const op of ['solo.pin', 'solo.rename', 'solo.fork', 'solo.manage']) assert.ok(REMOTE_OPS.includes(op), op);
+  assert.deepEqual(t.resultOf(await t.ask('solo.pin', { key: 'claude:k1', pinned: true })).value, { pinned: true });
+  assert.deepEqual(t.resultOf(await t.ask('solo.rename', { key: 'claude:k1', name: '주문 정리 2' })).value, { name: '주문 정리 2', savedToAi: 'later' });
+  assert.deepEqual(t.resultOf(await t.ask('solo.fork', { key: 'claude:k1' })).value, { key: 'claude:fork1' });
+  const archived = t.resultOf(await t.ask('solo.manage', { action: 'archive', key: 'claude:k1' })).value;
+  assert.deepEqual([archived.ok, archived.skipped], [1, { channel: 0, busy: 0, elsewhere: 0, fresh: 0, unavailable: 0 }]);
+  assert.ok(!JSON.stringify(archived).includes('/Users/me'), '실행부의 다른 값은 싣지 않음');
+  assert.equal(t.resultOf(await t.ask('solo.manage', { action: 'delete', key: 'claude:k1' })).value.skipped.busy, 1);
+  assert.equal(t.calls.at(-1)[3], false, '폰이 일하는 중이라고 보지 않았으면 false');
+  await t.ask('solo.manage', { action: 'delete', key: 'claude:k1', busy: true });
+  assert.equal(t.calls.at(-1)[3], true, '폰이 일하는 중임을 알고 확인했으면 true(그 밖의 값은 false)');
+  await t.ask('solo.manage', { action: 'archive', key: 'claude:k1', busy: 'yes' });
+  assert.equal(t.calls.at(-1)[3], false);
+  t.calls.splice(-2);
+  // 모양이 틀린 값: 실행부에 닿지 않음
+  const before = t.calls.length;
+  for (const [op, args] of [['solo.pin', { key: 'claude:k1', pinned: 'yes' }], ['solo.pin', { key: '../x', pinned: true }], ['solo.rename', { key: 'claude:k1', name: '  ' }], ['solo.rename', { key: 'claude:k1', name: 'a'.repeat(201) }], ['solo.manage', { action: 'unarchive', key: 'claude:k1' }], ['solo.manage', { action: 'wipe', key: 'claude:k1' }], ['solo.fork', { key: 7 }]]) {
+    const r = t.resultOf(await t.ask(op, args));
+    assert.equal(r.ok, false, `${op} ${JSON.stringify(args)}`);
+    assert.equal(r.error.code, 'bad_request');
+  }
+  assert.equal(t.calls.length, before);
+  assert.deepEqual(t.calls.slice(-5).map((c) => c[0]), ['soloPin', 'soloRename', 'soloFork', 'soloManage', 'soloManage']);
+  // 옛 Mac(실행부가 없음)은 모르는 요청이라고 알려요
+  const old = setup();
+  assert.equal(old.resultOf(await old.ask('solo.pin', { key: 'claude:k1', pinned: true })).error.code, 'bad_op');
 });
 
 test('스트리밍: 보는 폰에만, 글 조각은 이어 붙여 묶고 생각 글·도구 입력/출력은 싣지 않으며, 끝·기록 줄·활동·오류가 순서대로', async () => {
@@ -617,6 +657,45 @@ test('홈 대화 폴더 확인(3b 검토 J2): 막는 폴더(없어진 폴더 포
   } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
+test('내 봇 시트(폰): room.botOptions 는 모델·추론 강도 글자만 받아 Mac 의 봇 칸으로, 읽기만이면 options 없이', async () => {
+  assert.ok(REMOTE_OPS.includes('room.botOptions'));
+  const t = setup();
+  const read = t.resultOf(await t.ask('room.botOptions', { roomId: 4, ai: 'claude' }));
+  assert.deepEqual([read.ok, read.value], [true, { model: 'claude-opus', effort: 'high' }], '돌려주는 칸은 모델·추론 강도뿐');
+  const saved = t.resultOf(await t.ask('room.botOptions', { roomId: 4, ai: 'codex', options: { model: 'gpt-5', effort: 'low' } }));
+  assert.deepEqual([saved.ok, saved.value], [true, { model: 'gpt-5', effort: 'low' }]);
+  for (const args of [{ roomId: 4, ai: 'llm' }, { roomId: 4, ai: 'claude', options: { permission: 'bypassPermissions' } }, { roomId: 4, ai: 'claude', options: { model: 7 } },
+    { roomId: 4, ai: 'claude', options: ['x'] }, { roomId: 4, ai: 'claude', options: 'x' }, { roomId: '4', ai: 'claude' }, { roomId: 4, ai: 'claude', options: { model: 'x'.repeat(161) } }]) {
+    assert.equal(t.resultOf(await t.ask('room.botOptions', args)).ok, false, JSON.stringify(args));
+  }
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'roomBotOptions'), [['roomBotOptions', 4, 'claude', null], ['roomBotOptions', 4, 'codex', { model: 'gpt-5', effort: 'low' }]], '승인 방식 같은 다른 칸·틀린 모양은 Mac 실행부에 닿지 않음');
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const body = main.split('roomBotOptions: async')[1].split('\n    },\n')[0];
+  assert.match(body, /aiOptionScope\(ai, \{ roomId: roomNo\(roomId\), use: 'bot' \}/, 'Mac 내 봇 창과 같은 봇 칸(botOptions)');
+  assert.match(body, /\['model', 'effort'\]\.filter/, '폰이 보낸 모델·추론 강도만 고쳐요');
+  assert.match(body, /roomOptionsPatch\(store\.room\(scope\.roomId\), ai, own, 'bot'\)/);
+});
+
+test('작업 화면 모델 칩(폰): solo.options 는 모델·추론 강도 글자만 받아 그 작업의 칸으로, 승인 방식은 읽기만', async () => {
+  assert.ok(REMOTE_OPS.includes('solo.options'));
+  const t = setup();
+  const key = 'solo:claude:abc';
+  const read = t.resultOf(await t.ask('solo.options', { key }));
+  assert.deepEqual([read.ok, read.value], [true, { model: 'claude-opus', effort: 'high', mode: 'default' }], '돌려주는 칸은 모델·추론 강도·지금 승인 방식뿐');
+  const saved = t.resultOf(await t.ask('solo.options', { key, options: { model: 'claude-sonnet', effort: 'low' } }));
+  assert.deepEqual([saved.ok, saved.value], [true, { model: 'claude-sonnet', effort: 'low', mode: 'default' }]);
+  for (const args of [{ key: 'nope' }, { key, options: { permission: 'bypassPermissions' } }, { key, options: { approval: 'full-access' } }, { key, options: { model: 7 } },
+    { key, options: ['x'] }, { key, options: 'x' }, { key: 7 }, { key, options: { effort: 'x'.repeat(161) } }]) {
+    assert.equal(t.resultOf(await t.ask('solo.options', args)).ok, false, JSON.stringify(args));
+  }
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'soloOptions'), [['soloOptions', key, null], ['soloOptions', key, { model: 'claude-sonnet', effort: 'low' }]], '승인 방식 같은 다른 칸·틀린 모양은 Mac 실행부에 닿지 않음');
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const body = main.split('soloOptions: async')[1].split('\n    },\n')[0];
+  assert.match(body, /aiOptionScope\(ai, \{ key \}/, 'Mac 작업 화면 모델 메뉴와 같은 작업 칸');
+  assert.match(body, /\['model', 'effort'\]\.filter/, '폰이 보낸 모델·추론 강도만 고쳐요');
+  assert.match(body, /own\[k\] = merged\[k\]/, '그 작업에 따로 둔 승인 방식은 그대로');
+});
+
 test('작업 공간 플랫폼(4단계): ws.platform 은 대화용 플랫폼 id 모양만 보고 Mac 의 같은 길로, 공개 정보에 고르기 목록·까닭, 옛 Mac 이면 칸 없음', async () => {
   assert.ok(REMOTE_OPS.includes('ws.platform'));
   const t = setup();
@@ -783,10 +862,43 @@ test('ask.start: 모양이 틀린 값·보낸 폰을 모르는 요청은 거절�
 test('ask.find: 찾을 말·워크스페이스 모양을 보고 Mac 의 찾기 색인에 맡기며, 결과는 미리보기·방·시각만(글 전문·작성자 번호는 버림, 20건까지)', async () => {
   const t = setup();
   const r = t.resultOf(await t.ask('ask.find', { query: ' 배포 ', spaceId: 2 }));
-  assert.deepEqual(t.calls.find((c) => c[0] === 'askFind'), ['askFind', '배포', 2]);
+  assert.deepEqual(t.calls.find((c) => c[0] === 'askFind'), ['askFind', '배포', 2, null]);
   assert.deepEqual(r.value.hits, [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', authorId: 9, authorIsAi: false, createdAt: '2026-12-05T14:16:00Z', preview: '롤백 담당은 박서준 님으로 확인했어요' }]);
   assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포' }, { from: null })).error?.code, 'bad_request', '보낸 폰을 모르면 거절');
   for (const args of [{}, { query: '' }, { query: 'a'.repeat(201) }, { query: '배포', spaceId: 0 }, { query: '배포', spaceId: '1' }]) assert.equal(t.resultOf(await t.ask('ask.find', args)).error?.code, 'bad_request');
+});
+
+test('ask.find filter: 홈 찾기의 거르기 칩(보낸 사람·기간·종류 4개)만 넘기고, 칩만 골라도 찾으며, 모르는 칸·모양은 거절', async () => {
+  const t = setup();
+  t.resultOf(await t.ask('ask.find', { query: '배포', filter: { authorId: 9, authorName: '박서준', since: 1765000000000, kind: 'file' } }));
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'askFind').at(-1), ['askFind', '배포', null, { authorId: 9, authorName: '박서준', since: 1765000000000, kind: 'file' }]);
+  t.resultOf(await t.ask('ask.find', { query: '', filter: { kind: 'question' } }));
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'askFind').at(-1), ['askFind', '', null, { kind: 'question' }], '찾는 말 없이 칩만');
+  for (const kind of ['decision', 'ai']) assert.ok(t.resultOf(await t.ask('ask.find', { query: '', filter: { kind } })).value, kind);
+  for (const filter of [{ kind: 'all' }, { authorName: '박서준' }, { authorId: 0 }, { authorId: '9' }, { since: -1 }, { extra: 1 }, [], 'file', { kind: 'question', roomId: 3 }]) {
+    assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포', filter })).error?.code, 'bad_request', JSON.stringify(filter));
+  }
+  assert.equal(t.resultOf(await t.ask('ask.find', { query: '', filter: {} })).error?.code, 'bad_request', '찾는 말도 칩도 없으면 거절');
+  assert.equal(t.resultOf(await t.ask('ask.find', { query: '', filter: null })).error?.code, 'bad_request');
+});
+
+test('폰의 분기·정리(main.mjs): 분기는 remote 로 넘겨 Mac 창을 띄우지 않고, 폰이 확인한 뒤 일을 시작한 작업은 묻지 않고 멈추지 않게 거절, 원격 삭제는 기록에 남김', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /soloFork: \(key\) => \{ needUser\(\); return orchestrator\.solo\.fork\(soloNo\(key\), \{ remote: true \}\); \}/);
+  assert.match(main, /if \(!busy && orchestrator\.running\.has\(k\)\) throw localError\(t\('notes\.local\.solo\.busyTryAgain'\), \{ code: 'busy' \}\);/);
+  assert.match(main, /if \(action === 'delete'\) appLog\.info\('remote', /);
+});
+
+test('room.botOptions: 옛 Mac(실행부 없음)은 모르는 요청이라고 알려요', async () => {
+  const t = setup();
+  delete t.deps.roomBotOptions;
+  assert.equal(t.resultOf(await t.ask('room.botOptions', { roomId: 3, ai: 'claude' })).error?.code, 'bad_op');
+});
+
+test('ask.find filter: Mac 은 폰이 보낸 거르기를 ⌘K 와 같은 searchFilter 로 다시 확인해 찾기 색인에 넘겨요', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /askFind: \(query, spaceId, filter\) => remoteAsk\.find\(query, spaceId, filter\)/);
+  assert.match(main, /find: \(query, spaceId, rawFilter\) => \{ needUser\(\); const filter = searchFilter\(rawFilter\);[^\n]*search\.find\([^\n]*, 20, null, undefined, filter\)/);
 });
 
 test('ask.stop: 번호만 넘기고 멈춘 것을 알려요(자기가 시작한 묻기인지는 Mac 이 확인)', async () => {
@@ -814,7 +926,7 @@ test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안
   assert.match(block, /return startAsk\(req, \{ owner: `remote:\$\{sid\}`, emit \}\)/);
   assert.match(block, /if \(!sid \|\| run\?\.owner !== `remote:\$\{sid\}`\) return false;/);
   assert.match(main, /if \(clean\.askAi === false\) abortAsks\(\);/);
-  assert.match(block, /search\.find\(cleanText\(query, 200, 'searchText'\), spaceId == null \? null : idNo\(spaceId, 'workspaceNo'\), 20\)/);
+  assert.match(block, /search\.find\(query \|\| !filter \? cleanText\(query, 200, 'searchText'\) : '', spaceId == null \? null : idNo\(spaceId, 'workspaceNo'\), 20, null, undefined, filter\)/);
   assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//);
   assert.match(main, /askStart: \(req, emit, sid\) => remoteAsk\.start\(req, emit, sid\)/);
 });

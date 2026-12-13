@@ -56,8 +56,8 @@ test('파일 목록(ko·en): 범위 칩 4개(44px 칸), 파일 줄의 +/−·새
     const node = (sc) => h('div', null, h(ui.ScopeBar, { sc, onScope() {}, folders: [{ name: 'real-shop' }], folder: 0, onFolder() {}, bases: [], base: '', onBase() {} }), h(ui.ListView, { list: { res: LIST }, sc, onOpen() {}, onRetry() {} }));
     const k = draw('ko', node('uncommitted'));
     for (const s of ['uncommitted', 'staged', 'turn', 'branch']) assert.ok(k.includes(`>${ko(`review.scope.${s}`)}</button>`), s);
-    assert.match(k, /role="radiogroup" aria-label="견줄 범위"/);
-    assert.match(k, /role="radio" aria-checked="true" class="rv-chip on">커밋하지 않은 변경/);
+    assert.match(k, /role="group" aria-label="견줄 범위"/);
+    assert.match(k, /aria-pressed="true" class="chat-chip rv-chip on">커밋하지 않은 변경/);
     assert.match(k, /<b>cart\.js<\/b><span class="rv-dir">src\/<\/span>/);
     assert.match(k, /rv-badge staged">스테이징됨/);
     assert.match(k, /rv-badge added">새 파일/);
@@ -164,9 +164,9 @@ test('의견 칸(ko·en): 의견 N개 · 보내기, 열면 줄 위치와 글, �
     assert.match(k, /의견 2개/);
     assert.match(k, /class="rv-tray-count" aria-expanded="false"/);
     assert.match(k, />모두 지우기<\/button>/);
-    assert.match(k, /class="btn small primary"[^>]*>보내기</);
-    assert.doesNotMatch(k, /class="btn small primary"[^>]*disabled/);
-    assert.match(tray('ko', { ready: false }), /class="btn small primary"[^>]*disabled=""/);
+    assert.match(k, /class="btn sm primary"[^>]*>보내기</);
+    assert.doesNotMatch(k, /class="btn sm primary"[^>]*disabled/);
+    assert.match(tray('ko', { ready: false }), /class="btn sm primary"[^>]*disabled=""/);
     const e = tray('en');
     assert.match(e, /2 comments|2 notes|Comments? ?\(?2/i);
     assert.match(e, />Send</);
@@ -211,16 +211,16 @@ test('[검토] 줄: 시트를 열 수 있는 자리에서만 [검토], 누르는
     const rule = css.split('\n').find((l) => l.startsWith(`${sel} {`));
     assert.ok(rule && /(min-height|height): ?(var\(--tap\)|3\.25rem)/.test(rule), `${sel} 은 44px 이상`);
   }
-  // 범위 칩은 필터 칩 하나(보이는 32) + 위아래로 넓힌 누름 자리 44
-  assert.match(css, /\.rv-chip \{[^}]*min-height: 32px/);
-  assert.match(css, /\.rv-chip::after \{ content: ''; position: absolute; inset: -6px 0; \}/);
+  // 범위 고르기는 Mac 의 분할 단추처럼 폰 거르기 막대(.chat-chips · 칸 36) + 위아래로 넓힌 누름 자리 44
+  assert.match(read('src/ui/Review.jsx'), /className="rv-seg chat-chips" role="group"/);
+  assert.match(css, /\.rv-chip::after \{ content: ''; position: absolute; inset: -4px 0; \}/);
 });
 
 test('연결: 바뀐 파일 줄과 ⋯ 메뉴가 시트를 열고, 쓰는 길(스테이지·되돌리기)은 폰 소스 어디에도 없어요', () => {
   const parts = read('src/ui/AiParts.jsx');
   assert.match(parts, /<ChangedRow e=\{e\} \/>/);
   assert.match(parts, /<ReviewSheet req=\{review\}/);
-  assert.match(parts, /<SheetAction icon="Edit" onClick=\{\(\) => openReview\(\{ scope: 'uncommitted' \}\)\}>\{t\('review\.open'\)\}<\/SheetAction>/);
+  assert.match(parts, /<SheetAction icon="Doc" onClick=\{\(\) => openReview\(\{ scope: 'uncommitted' \}\)\}>\{t\('review\.open'\)\}<\/SheetAction>/);
   for (const f of ['src/ui/Review.jsx', 'src/bridge/remote.js']) assert.doesNotMatch(read(f), /reviewAct|review\.act|stageHunk|revertHunk|stageAll|revertAll/, f);
   assert.match(read('src/main.jsx'), /import '\.\/ui\/review\.css'/);
 });

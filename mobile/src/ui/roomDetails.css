@@ -29,17 +29,12 @@
 .room-details-prefs { border-block: 1px solid var(--line); }
 .room-details-prefs .switch-row { padding-inline: 4px; }
 .room-details-prefs .switch-row + .switch-row { border-top: 1px solid var(--line); }
-.room-details-members h3, .room-details-collection h3, .room-details-bot h3 { margin: 12px 4px 4px; color: var(--sub); font-size: var(--fs-md); }
-/* 봇 줄(다른 사람이 내 봇 부르기·봇 플랫폼): 이름("이 다이렉트 메시지에서 다른 사람이 내 봇 부르기")은 위 h3, 조작 칸은 그 아래.
-   이름은 낱말 중간에서 끊지 않고, 플랫폼 값("이 다이렉트 메시지에서 봇 쉬기")은 줄 너비의 45% 로 자르지 않고 남은 자리를 다 써서 다 보여요(길면 줄 바꿈). */
-.room-details-bot h3 { word-break: keep-all; }
-.room-details-bot .nav-row .nav-text { flex: none; }
-.room-details-bot .nav-row .nav-value { flex: 1 1 auto; min-width: 0; max-width: none; white-space: normal; text-align: right; word-break: keep-all; overflow-wrap: anywhere; }
+.room-details-members h3, .room-details-collection h3 { margin: 12px 4px 4px; color: var(--sub); font-size: var(--fs-md); }
 .room-details-members .sheet-person > svg { flex: none; color: var(--sub); }
 .room-details-error { margin: 0 0 12px; color: var(--danger-ink); font-size: var(--fs-md); }
 
 /* 모아보기: 구성원 목록과 같은 왼쪽 선(.35rem)과 줄 구분선 */
-.room-details-collection .chat-chips { padding: 4px 4px 8px; }
+.room-details-collection .chat-chips { margin: 4px 0 8px; }
 .room-details-collection .chat-chip.on { pointer-events: none; }
 .room-details-collection .sheet-note { margin: 8px 4px 12px; text-align: left; }
 .room-details-collection .nav-row { min-height: 3.4rem; padding: 8px 4px; }
@@ -56,7 +51,6 @@
 .room-details-members .member-ai-plat { display: inline-flex; align-items: center; gap: 4px; vertical-align: -2px; }
 .member-ai-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .member-ai-dot.online { background: var(--ok); }
-.room-details-bot .sheet-note { margin: 0 4px 8px; text-align: left; }
 
 /* 초대하기 시트(RoomInvite.jsx) */
 .invite-head { min-width: 0; flex: 1; }
@@ -66,7 +60,7 @@
 .invite-pane { display: flex; flex-direction: column; gap: 12px; }
 .invite-back { align-self: flex-start; gap: 4px; }
 .invite-field { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
-.invite-field input { min-height: 48px; padding: 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-input); } /* 입력칸 하나(48·12·테두리 --field-line·16) */
+.invite-field input { min-height: 48px; padding: 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font-size: var(--fs-input); } /* 입력칸 하나(48·12·테두리 --field-line·16) */
 .invite-h { margin: 8px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
 .invite-links { margin: 0; padding: 0; list-style: none; }
 .invite-link { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-top: .5px solid var(--sep); }
@@ -82,22 +76,25 @@
 .sheet:has(.invite-head) .search { margin: 0 0 12px; width: 100%; }
 .sheet:has(.invite-head) .pick-rows { margin: 0; padding: 0; list-style: none; background: var(--chip); border-radius: var(--r-lg); overflow: hidden; }
 .sheet:has(.invite-head) .pick-box { max-height: none; overflow: visible; margin: 0; border: 0; background: transparent; }
-/* 다른 사람이 내 봇 부르기: 스위치 줄 아래 한 줄 설명(기본값을 따르는지, 이곳에서 따로 정했는지) */
-.room-details-bot .room-details-bot-state { margin: 4px 4px 8px; }
-.room-details-bot .room-details-bot-state .link-btn { min-height: 0; padding: 0; font-size: inherit; }
 
 /* 글라스 시안(PhoneChannel 방 정보 시트): 조작 줄 묶음(.room-details-prefs)마다 진한 유리 카드 한 장, 묶음 머리글(h3)·설명은 늘 카드 밖(점검 PX-015).
-   봇 묶음(.room-details-bot)은 카드가 아니라 머리글 + 카드 + 아래 설명 한 줄을 담는 감싸개예요. */
+   내 봇 설정은 채널 정보가 아니라 방 머리글의 내 봇 시트(botSetup.css)에 있어요. */
 .room-details-prefs { margin: 10px 0; border: 1px solid var(--rim); border-radius: var(--r-panel); overflow: hidden; box-shadow: var(--hi), var(--shadow-glass);
   background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }
-.room-details-bot { margin: 10px 0; }
-.room-details-bot > .room-details-prefs { margin: 0; }
-.room-details-bot h3 { margin: 16px 14px 6px; }
-.room-details-group { margin: 16px 14px 2px; color: var(--sub); font-size: var(--fs-md); font-weight: 600; }
-.room-details-group + .room-details-bot, .room-details-group + .room-details-prefs { margin-top: 6px; }
 /* 카드 안 줄은 스위치든 누르는 줄이든 같은 안쪽 여백 */
 .room-details-prefs :is(.switch-row, .nav-row) { padding-inline: 16px; }
 .room-details-prefs > :is(.switch-row, .nav-row) + :is(.switch-row, .nav-row) { border-top: 1px solid var(--line); }
-.room-details-bot .room-details-bot-state { margin: 6px 14px 0; color: var(--sub); font-size: var(--fs-sm); }
-/* 봇 줄 설명(2~3줄)은 접어 두고 한 줄 머리만(설정 › 봇과 같은 HelpFold) */
-.room-details-help { margin: 4px 14px 10px; }
+/* 내 역할(Mac 채널 정보 MyRoleRow): 구성원 제목과 같은 작은 회색 제목 + 도움말 한 줄 + 채널 만들기 화면과 같은 역할 칩 */
+.room-details-role h3, .room-details-threads h3 { margin: 12px 4px 4px; color: var(--sub); font-size: var(--fs-md); }
+.room-details-role-help { margin: 0 4px 8px; color: var(--muted); font-size: var(--fs-sm); }
+.room-details-role .role-chips { padding: 4px 4px 8px; }
+.role-chip.dashed { border-style: dashed; color: var(--sub); }
+.role-chip:disabled { opacity: .55; }
+.role-chip-input { width: 8.5rem; min-height: 32px; padding: 0 var(--sp-3); border-color: var(--accent); border-radius: var(--r-chrome); font-size: var(--fs-input); }
+/* 이 채널의 스레드: 모아보기 줄과 같은 줄 모양 */
+.room-details-threads .sheet-note { margin: 8px 4px 12px; text-align: left; }
+.room-details-threads .nav-row { min-height: 3.4rem; padding: 8px 4px; }
+.room-details-threads .nav-row + .nav-row { border-top: .5px solid var(--line); }
+.room-details-threads .nav-row > svg { flex: none; color: var(--sub); }
+.room-details-threads .nav-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* 원글 첫 줄은 두 줄까지 */
+.room-details-threads .quiet-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 4px; border: 0; border-top: .5px solid var(--line); background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }

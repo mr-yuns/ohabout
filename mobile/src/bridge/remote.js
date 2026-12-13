@@ -7,10 +7,12 @@
 //   remote.pickMac(sid|null)          보낼 Mac 고르기(null 이면 자동)
 //   remote.macGen                     보낼 Mac 이 (다시) 켜질 때마다 1씩 오름. Mac 앱이 다시 시작돼 같은 Mac 이 꺼졌다 켜진 것도 셈(화면이 목록을 다시 받는 신호)
 //   remote.info()                     Mac 정보: { device, ais: [{ id, name?, connected?, ok, available?, login?, choices? }](claude·codex·연결한 ACP 에이전트. llm·internal 은 버림), folders, defaultFolder, approvals }
-//   remote.solo.list()/history(key, cursor)/read(key)/start(ai, folder)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
+//   remote.solo.list()/history(key, cursor)/read(key)/pin(key, pinned)/rename(key, name)/fork(key)/manage('archive'|'delete', key)/start(ai, folder)/send(key, text, { image })/stop(key)/watch(key)/unwatch(key)
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
+//   remote.taskOptions(key, options?): 에이전트 작업의 모델·추론 강도(작업 화면 모델 칩), 승인 방식은 읽기만(mode). options 없이 부르면 읽기만
+//   remote.botOptions(roomId, ai, options?): 채팅방 봇의 모델·추론 강도(머리글의 내 봇 시트, Mac 의 botOptions 칸). options 없이 부르면 읽기만
 //   remote.approvals.list()/respond(id, answer, expectedMacSid)
 //   remote.ask.status()/start({ question, spaceId, turns, context })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
 //     폰이 보낼 수 있는 값은 질문·워크스페이스·앞선 질문과 답뿐이에요(읽을 방·글은 Mac 이 정함).
@@ -31,7 +33,8 @@ import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSi
 
 const TIMEOUT_MS = 30e3;
 // Mac 이 AI 를 실제로 돌려 답하는 요청은 더 기다려요(문장 다듬기: 30초를 넘기면 Mac 은 계속 도는데 폰만 'Mac이 조용해요'로 끝났어요).
-const SLOW_OPS = { 'room.rewrite': 120e3 };
+// 일하는 작업을 멈추고 정리하는 보관·삭제(멈추기·닫기에 각각 15초까지)와 세션을 복사하는 분기는 30초를 넘을 수 있어요
+const SLOW_OPS = { 'room.rewrite': 120e3, 'solo.manage': 60e3, 'solo.fork': 60e3 };
 const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
@@ -90,6 +93,11 @@ export class RemoteAi extends Emitter {
       list: () => this.request('solo.list').then((v) => v.rows),
       history: (key, cursor = null) => this.request('solo.history', { key, cursor }),
       read: (key) => this.request('solo.read', { key }), // 보고 있는 작업의 새 답변을 읽음으로(Mac 의 점도 꺼짐)
+      // 목록 줄의 밀기·길게 누르기(Mac 작업 메뉴와 같은 실행부). 옛 Mac 은 bad_op
+      pin: (key, pinned) => this.request('solo.pin', { key, pinned }),
+      rename: (key, name) => this.request('solo.rename', { key, name }),
+      fork: (key) => this.request('solo.fork', { key }).then((v) => v.key),
+      manage: (action, key, busy = false) => this.request('solo.manage', { action, key, busy: !!busy }),
       start: (ai, folder = '', model) => this.request('solo.start', { ai, folder, ...(model ? { model } : {}) }).then((v) => v.key),
       send: (key, text, { image } = {}) => this.request('solo.send', { key, text, ...(image ? { image: imagePayload(image) } : {}) }),
       stop: (key) => this.request('solo.stop', { key }),
@@ -149,7 +157,7 @@ export class RemoteAi extends Emitter {
       status: () => this.request('ask.status'),
       start: ({ question, spaceId = null, turns = [], context = null }) => this.request('ask.start', { question, spaceId, turns, ...(context ? { context } : {}) }),
       stop: (id) => this.request('ask.stop', { id }),
-      find: (query, spaceId = null) => this.request('ask.find', { query, spaceId }).then((v) => v.hits || []),
+      find: (query, spaceId = null, filter = null) => this.request('ask.find', { query, spaceId, ...(filter ? { filter } : {}) }).then((v) => v.hits || []),
       on: (fn) => this.on('ask', fn),
       off: (fn) => this.off('ask', fn),
     };
@@ -213,6 +221,22 @@ export class RemoteAi extends Emitter {
   /** 에이전트 사용 한도(Claude·Codex 의 5시간·주간 한도). Mac 이 받아 둔 값이라 자주 불러도 플랫폼에 다시 묻지 않아요. 옛 Mac 은 요청을 몰라 오류가 나요. */
   limits() {
     return this.request('limits');
+  }
+
+  /**
+   * 채팅방 봇의 모델·추론 강도(머리글의 내 봇 시트): options 없이 부르면 지금 값 { model, effort } 만 읽고,
+   * { model?, effort? } 를 주면 그 방의 봇 칸에 저장해요(Mac 내 봇 창과 같은 칸). 옛 Mac 은 요청을 몰라 bad_op 로 실패해요.
+   */
+  botOptions(roomId, ai, options) {
+    return this.request('room.botOptions', { roomId, ai, ...(options ? { options } : {}) });
+  }
+
+  /**
+   * 에이전트 작업의 모델·추론 강도(작업 화면 입력칸 아래 모델 칩, Mac 작업 화면의 모델 메뉴와 같은 칸): options 없이 부르면 지금 값
+   * { model, effort, mode } 만 읽고, { model?, effort? } 를 주면 그 작업에 저장해요. 승인 방식(mode)은 읽기만이에요. 옛 Mac 은 bad_op.
+   */
+  taskOptions(key, options) {
+    return this.request('solo.options', { key, ...(options ? { options } : {}) });
   }
 
   /** 작업 공간 규칙(Mac 설정 › 작업 공간, 보기만). 옛 Mac 은 요청을 몰라 bad_op 로 실패해요. */

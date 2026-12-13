@@ -2,7 +2,7 @@
 .reports-wrap { min-width: 0; margin-top: -8px; padding-left: 0; padding-right: 0; } /* 안의 카드·줄이 저마다 --gut 를 두므로 감싸개는 좌우 0(겹쳐 32 가 되던 것, 점검 PX-013) */
 .rep-filter { margin: 4px var(--gut) 10px; }
 .rep-filter label { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
-.rep-filter select { width: 100%; height: 48px; padding: 0 32px 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-md); background-color: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); } /* 입력·고르기 하나(48·12·테두리 --field-line·16) */
+.rep-filter select { width: 100%; height: 48px; padding: 0 32px 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background-color: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); } /* 입력·고르기 하나(48·12·테두리 --field-line·16) */
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 16px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 500; }
@@ -14,7 +14,6 @@
 .rep-pill.resolved { background: var(--ok-bg); color: var(--ok-ink); }
 .rep-pad { padding: 0 var(--gut); }
 .rep-pad .btn { width: 100%; }
-.rep-pad .btn.big.gray, .block-row .btn.gray { background: var(--chip); color: var(--ink); } /* 보조 단추 테두리(1px --line-strong)는 그대로 */
 .rep-foot, .rep-note, .rep-err { margin: 0; padding: 12px calc(var(--gut) + 16px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .rep-note.center { text-align: center; }
 .rep-err { color: var(--danger-ink); }
@@ -36,6 +35,14 @@
 .block-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .block-row b { font-size: var(--fs-base); font-weight: 500; }
 .block-row small { font-size: var(--fs-sm2); color: var(--sub); }
-.block-row .btn.small { flex: none; min-height: max(44px, var(--tap)); padding: 0 12px; font-size: var(--fs-md2); }
 .reports-wrap > .section-body { margin: 0 var(--gut); }
 .reports-wrap > .section-foot { padding: 8px calc(var(--gut) + 16px) 0; }
+/* 신고 관리(운영자): 오래된 미검토 알림, 검토 시트의 상태 고르기·메모 */
+.rep-warn { display: flex; align-items: center; gap: 6px; color: var(--warn-ink); }
+.rep-facts > div.col { flex-direction: column; gap: 4px; }
+.rep-facts > div.col dd { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rep-review { border: 0; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; min-width: 0; }
+.rep-review legend { padding: 0; margin-bottom: 8px; font-size: var(--fs-md); color: var(--sub); }
+.rep-seg { display: grid; grid-template-columns: repeat(2, 1fr); }
+.rep-note-field { display: grid; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
+.rep-note-field textarea { width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); resize: vertical; }

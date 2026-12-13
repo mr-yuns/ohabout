@@ -16,7 +16,7 @@ import { RemoteAi } from './remote.js';
 import { BotMemoryStore } from '@core/botMemoryStore.mjs';
 import { liveLines } from '@core/botMemoryMerge.mjs';
 import { botMemoryRestored } from '@core/botName.mjs';
-import { openAtRest, sealedKind } from '@core/sealed.mjs';
+import { openAtRest, sealAtRest, sealedKind } from '@core/sealed.mjs';
 import { chatAskBody, openInbox } from '@core/serviceBotInbox.mjs';
 import { memoAddBody, memoEditBody, memoRevGuard, sortMemos } from '@core/memos.mjs';
 import { validNotificationSession } from './push.js';
@@ -761,7 +761,40 @@ export class MobileRoom extends Emitter {
     if (!me) throw err('locked', tNow('mobile.bridge.loginLost'));
     const id = Number(botId);
     if (!Number.isSafeInteger(id) || id <= 0) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
-    return this.api('POST', `/api/svc-bots/${id}/ask`, chatAskBody(me, id, { text: ask?.text, origin: ask?.origin }));
+    const roomId = Number.isSafeInteger(ask?.roomId) && ask.roomId > 0 ? ask.roomId : null;
+    return this.api('POST', `/api/svc-bots/${id}/ask`, chatAskBody(me, id, { text: ask?.text, origin: ask?.origin, roomId }));
+  }
+
+  #svcMe() {
+    const me = this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, privateKey: this.vault.me.privateKey } : null;
+    if (!me) throw err('locked', tNow('mobile.bridge.loginLost'));
+    return me;
+  }
+
+  /**
+   * 서비스 봇 설정 일부 바꾸기(봇 대화의 칩·설정 카드, 2026-12-13): 서버의 지금 판을 읽어 풀고, 바꿀 칸만 덮어 이 폰 열쇠(주인 열쇠)로 다시 잠가 보내요.
+   * Mac 의 electron/serviceBots/ipc.mjs patchSettings 와 같은 키·판 규칙(svcbot:<봇>, 판 +1). 실행 Mac 은 풀 때 cleanSettings 로 다시 맞춰요.
+   * patch 는 platform·model·effort·permission·purpose 만 받아요. → 서버가 돌려준 봇
+   */
+  async svcSaveSettings(botId, patch = {}) {
+    const me = this.#svcMe();
+    const id = Number(botId);
+    if (!Number.isSafeInteger(id) || id <= 0) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
+    const { bot } = await this.api('GET', `/api/svc-bots/${id}`);
+    const rev = Number.isSafeInteger(bot?.rev) ? bot.rev : 0;
+    let cur = {};
+    if (bot?.sealed) { try { cur = openAtRest(bot.sealed, me, { key: `svcbot:${id}`, rev }) || {}; } catch { throw err('locked', tNow('mobile.bridge.loginLost')); } }
+    const keep = Object.fromEntries(['platform', 'model', 'effort', 'permission', 'purpose'].filter((k) => typeof patch[k] === 'string').map((k) => [k, patch[k]]));
+    const sealed = sealAtRest({ ...cur, ...keep }, me, { key: `svcbot:${id}`, rev: rev + 1 });
+    return (await this.api('PATCH', `/api/svc-bots/${id}`, { sealed, baseRev: rev })).bot;
+  }
+
+  /** 트리거 지시문 잠가 넣기(설정 카드의 예약·웹훅·규칙). Mac 의 patchTrigger 와 같은 키(svctrig:<트리거>). */
+  svcSaveTriggerText(botId, triggerId, instructions, rev) {
+    const me = this.#svcMe();
+    const text = String(instructions || '').replace(/\r\n?/g, '\n').trim().slice(0, 20000);
+    const sealed = sealAtRest({ instructions: text }, me, { key: `svctrig:${Number(triggerId)}`, rev: Number(rev) + 1 });
+    return this.api('PATCH', `/api/svc-bots/${Number(botId)}/triggers/${Number(triggerId)}`, { sealed, baseRev: Number(rev) });
   }
 
   // ---------- 내 메모(홈, core/memos.mjs): 글은 이 폰 열쇠(내 공개 열쇠)로 잠가 서버에 두고 Mac 과 함께 써요. Mac 메인(memo:*)과 같은 함수로 잠그고 풀어요.

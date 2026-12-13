@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { shortWhen } from '@app/lib/format.js';
 import AgentIcon from '@app/components/AgentIcon.jsx';
-import { agentIconOf } from '@app/lib/agentCatalog.js';
+import { agentIconOf, localAgentOf } from '@app/lib/agentCatalog.js';
 import { toWire } from '@app/lib/listInput.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import { useArrivals } from '@app/lib/arrivals.js';
@@ -11,7 +11,11 @@ import { dayBucket, sessionStatus } from '@app/lib/soloList.js';
 import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
+import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, haptic, useLongPress, usePull } from './parts.jsx';
+import { SwipeRow } from './SwipeRow.jsx';
+import { SheetItems, useTaskActions } from './RowActions.jsx';
+import { taskSheetItems } from './rowActions.js';
+import { TaskMeter, modeLabel, useTaskOptions } from './AiTaskMeter.jsx';
 import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
 import { LimitNote, LimitStrip, useLimits } from './AiLimits.jsx';
 import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
@@ -21,8 +25,8 @@ import { AgentSeg, SvcPane } from './ServiceBots.jsx';
 import { svcStore } from './serviceBots.js';
 import { needCount } from './serviceBots.js';
 import './tasks.css';
-import { useT } from '@app/lib/i18n.jsx';
 import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
+import { useT } from '@app/lib/i18n.jsx';
 
 // 찾기 화면의 [작업 맡기기]: 에이전트 탭으로 옮긴 뒤 새 작업 시트를 바로 엽니다(Mac 정보가 오면 한 번만, 15초 안에 오지 않으면 열지 않음).
 export const newTaskAsk = { pending: false, at: 0 };
@@ -68,7 +72,8 @@ const AgentMark = ({ ai }) => <AgentIcon icon={agentIconOf(ai)} label={aiName(ai
 
 // kinds: Mac 정보에서 만든 에이전트 목록. 목록에 없는 에이전트의 대화(연결을 끊은 뒤 남은 것)도 묶음에 넣습니다.
 // enter: (key) => 막 도착한 줄의 표시(@app/lib/arrivals.js). 불러오기를 기다린 뒤 온 줄·새로 생긴 줄만 차례로 떠오릅니다.
-export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter = null, now = Date.now() }) {
+// actions: 줄 동작(RowActions.jsx useTaskActions). 있으면 줄을 밀고 길게 눌러 Mac 작업 메뉴와 같은 일을 해요(없으면 탭으로 열기만, 홈 탭·흐린 지난 목록).
+export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter = null, now = Date.now(), actions = null }) {
   const sorted = recentSoloRows(rows);
   if (groupByAgent) {
     const all = [...kinds, ...agentKinds([...new Set(sorted.map((r) => r.ai))].filter((id) => !kinds.some((k) => k.id === id)).map((id) => ({ id, name: aiName(id) })))];
@@ -76,7 +81,7 @@ export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter
       .filter((group) => group.items.length)
       .map(({ id, label, items }) => (
         <section key={id} className="task-group task-agent-group"><h2>{label} <span>{items.length}</span></h2><ul>
-          {items.map((r) => <TaskRow key={r.key} row={r} onOpen={onOpen} enter={enter?.(r.key)} />)}
+          {items.map((r) => <TaskRow key={r.key} row={r} onOpen={onOpen} enter={enter?.(r.key)} actions={actions} />)}
         </ul></section>
       ));
   }
@@ -91,12 +96,13 @@ export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter
   return groups.map(({ title, items }) => (
     <section key={title} className="task-group">
       <h2>{title}</h2>
-      <ul>{items.map((r) => <TaskRow key={r.key} row={r} onOpen={onOpen} enter={enter?.(r.key)} />)}</ul>
+      <ul>{items.map((r) => <TaskRow key={r.key} row={r} onOpen={onOpen} enter={enter?.(r.key)} actions={actions} />)}</ul>
     </section>
   ));
 }
 
-export function TaskRow({ row: r, onOpen, enter = null }) {
+// need·note: 홈 묶음에서 손이 가야 할 까닭(Mac 홈 AgentLine 과 같은 말: 답을 기다려요·새 답이 왔어요·끝나지 못했어요). 있으면 에이전트·폴더 줄 대신 보여요.
+export function TaskRow({ row: r, onOpen, enter = null, actions = null, need = '', note = '' }) {
   const { t } = useT();
   const folder = folderName(r.cwd);
   const name = r.name || t('solo.unnamedTask');
@@ -105,15 +111,20 @@ export function TaskRow({ row: r, onOpen, enter = null }) {
   // 목록 꼬리(Mac 과 같은 말): 한도 기다림("오전 3:40 이어서")·차례 없이 도는 백그라운드 작업("백그라운드 2")
   const tail = sessionStatus({ busy: !!r.busy, limit: r.limitWait || null, bg: r.bgTasks || 0 });
   const tailText = tail.state === 'limit' || tail.state === 'bg' ? tail.text : '';
-  const label = [name, platformLabel, folder, when, tailText, r.busy && !tailText && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked')].filter(Boolean).join(', ');
-  return <li className={enter?.className} style={enter?.style}>
-    <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} onClick={() => { haptic('tap'); onOpen(r); }}>
+  const swipe = actions ? actions.swipeFor(r) : null;
+  const label = [name, note, platformLabel, folder, when, tailText, r.busy && !tailText && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked'), swipe && t('mobile.rows.hint')].filter(Boolean).join(', ');
+  const open = () => { haptic('tap'); onOpen(r); };
+  const press = useLongPress(() => actions?.openMenu(r), { onTap: open });
+  const Row = swipe ? SwipeRow : 'li';
+  const rowProps = swipe ? { id: `task:${r.key}`, lead: swipe.lead, trail: swipe.trail, onAct: swipe.onAct, onMenu: swipe.onMenu, menuLabel: swipe.menuLabel } : {};
+  return <Row className={enter?.className} style={enter?.style} {...rowProps}>
+    <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} {...(actions ? press : { onClick: open })}>
       <span className={`task-symbol ${r.ai}`} aria-hidden="true"><AgentMark ai={r.ai} /></span>
-      <span className="task-text" aria-hidden="true"><strong>{name}</strong><small>{r.pinned ? <Icon.Pin size={12} /> : null}{r.locked ? <Icon.Lock size={12} /> : null}{platformLabel}{folder ? <><span className="task-dot">·</span><Icon.Folder size={13} />{folder}</> : null}</small></span>
+      <span className="task-text" aria-hidden="true"><strong>{name}</strong>{note ? <small className={`task-need ${need}`}>{note}</small> : <small>{r.pinned ? <Icon.Pin size={12} /> : null}{r.locked ? <Icon.Lock size={12} /> : null}{platformLabel}{folder ? <><span className="task-dot">·</span><Icon.Folder size={13} />{folder}</> : null}</small>}</span>
       {/* 일하는 중은 시각 아래 강조색 스피너 하나, 새 답변은 같은 자리의 강조색 점(제목은 굵게). 화면 읽기는 줄 이름의 '진행 중'·'새 답변'으로 들어요. */}
       <span className="task-trailing" aria-hidden="true"><span>{when}</span>{tailText ? <span className={`task-tail ${tail.state}`}>{tail.state === 'limit' ? <Icon.Clock size={12} /> : <i className="ai-task-dot run" />}{tailText}</span> : r.busy ? <Spinner small accent /> : r.unread ? <i className="task-unread" /> : null}</span>
     </button>
-  </li>;
+  </Row>;
 }
 
 /** 에이전트 탭 */
@@ -122,7 +133,7 @@ const SEG_PREF = 'agentSeg';
 // segReq: 알림을 눌러 온 칸 바꾸기({ seg, n }, MobileApp tabReq)
 const noSub = () => () => {};
 const noSnap = () => null;
-export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, onApprovals = null, segReq = null }) {
+export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, svcOn = false, toast = null, onSvcBots = null, onSvcBot = null, onApprovals = null, segReq = null, onMacGuide = null }) {
   const { t } = useT();
   const [seg, setSegState] = useState(() => (segReq?.seg === 'svc' || room.prefs?.get(SEG_PREF) === 'svc' ? 'svc' : 'tasks'));
   const setSeg = (v) => { setSegState(v); room.prefs?.set(SEG_PREF, v); };
@@ -238,6 +249,8 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     timer = setTimeout(refresh, 15000);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [rows, remote, sid, active, offline]);
+  // 줄 동작(P2): Mac 작업 메뉴와 같은 고정·읽음·이름 바꾸기·분기·보관·삭제를 Mac 에 맡겨요(remoteAi solo.*). 하고 나면 목록을 다시 받아요.
+  const taskActions = useTaskActions({ remote, toast, onOpen, reload: () => load() });
   const kinds = agentKinds(info?.ais);
   const connectedKinds = chipKinds(kinds, info?.ais, rows);
   const visibleRows = rows && (platform === 'all' ? rows : tasksOnPlatform(rows, platform));
@@ -272,7 +285,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         <div className="task-mac"><MacChip remote={remote} macs={macs} mac={mac} off={off} /></div>
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
         {svcView ? <SvcPane room={room} rooms={rooms} toast={toast} onBots={onSvcBots} onBot={onSvcBot} /> : <>
-        <MacConnection remote={remote} macs={macs} mac={mac} off={off} />
+        <MacConnection remote={remote} macs={macs} mac={mac} off={off} onGuide={onMacGuide} />
         {!offline ? <LimitStrip data={limits} /> : null}
         {visibleApprovals.length ? (
           <section className="task-approvals" aria-label={t('mobile.aiHome.approvalsAria', { n: visibleApprovals.length })}>
@@ -316,7 +329,8 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
             {t('mobile.aiHome.noTasksBody')}
           </Empty>
         ) : null}
-        {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} /></div> : null}
+        {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} actions={taskActions} /></div> : null}
+        {!offline ? taskActions.elements : null}
         {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게(누를 수 없음) 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052) */}
         {offline && !svcView && lastRows?.length ? (
           <div className="task-offline">
@@ -399,12 +413,20 @@ function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
   return (
     <>
       <IconButton icon="Compose" label={t('home.board.newTask')} onClick={begin} />
-      <Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('home.board.newTask')}>
+      <Sheet open={open} onClose={() => { if (!busy) setOpen(false); }} title={t('solo.newTask')}>
+        {/* Mac 새 작업 창과 같은 차례: 에이전트(대화형으로 쓰기 목록) → 모델 → 작업 폴더, 맨 위에 맡길 일(폰은 첫 요청을 함께 보내요) */}
         <label className="task-field task-request"><span>{t('mobile.aiHome.request')}</span><AutoTextarea ref={listRef} rows={3} readOnly={busy} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('mobile.aiHome.requestPh', { label })} aria-label={t('mobile.aiHome.request')} /></label>
         <div className="task-options">
-          <label className="task-field"><span>{t('nav.lists.agent')}</span><select disabled={busy} value={connection} onChange={e => changeAgent(e.target.value)} aria-label={t('mobile.aiHome.runAgentAria')}>
-            <option value="">{t('solo.ui.pickAgent')}</option>{available.map(row => <option key={row.id} value={row.id}>{row.label}</option>)}
-          </select></label>
+          {available.length ? (
+            <fieldset className="task-agents" disabled={busy} aria-label={t('mobile.aiHome.runAgentAria')}>
+              <legend>{t('solo.ui.chatMode')}</legend>
+              {available.map((row) => {
+                const maker = localAgentOf(row.id)?.maker || '';
+                return <Choice key={row.id} name="task-agent" checked={connection === row.id} onChange={() => changeAgent(row.id)} label={row.label}
+                  hint={maker && !row.label.toLowerCase().includes(maker.toLowerCase()) ? maker : ''} lead={<AgentIcon icon={agentIconOf(row.id)} label={row.label} tile size={16} />} />;
+              })}
+            </fieldset>
+          ) : null}
           {connection && choices.length > 0 && <label className="task-field"><span>{t('solo.ui.model')}</span><select disabled={busy} value={selectedModel} onChange={e => setModel(e.target.value)} aria-label={t('solo.ui.model')}>
             <option value="">{followLabel(available.find((row) => row.id === connection)?.label || t('home.board.agentFallback'))}</option>
             {choices.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
@@ -415,7 +437,7 @@ function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
         {info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}
         <SheetFooter>
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
-          <Busy className="btn primary wide big" disabled={!ready} onClick={async () => { if (await send()) setOpen(false); }}>
+          <Busy className="btn primary wide lg" disabled={!ready} onClick={async () => { if (await send()) setOpen(false); }}>
             {!busy && <Icon.Up size={18} />} {t('solo.ui.start')}
           </Busy>
         </SheetFooter>
@@ -450,21 +472,37 @@ function useReadWhileShown(room, key, active) {
   }, [room, key, active]);
 }
 
-export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, onBack }) {
+export function SoloChat({ room, active = true, sKey, ai, name, cwd, me, toast, onBack, onOpen = null }) {
   const { t } = useT();
-  const folder = folderName(cwd);
   useReadWhileShown(room, sKey, active);
+  // 목록에서 받아 둔 이 작업 줄(고정·이름). 이름을 바꾸면 다시 받아 머리 제목도 바꿔요.
+  const sid = room.remote?.mac?.sid || '';
+  const [row, setRow] = useState(() => seenTasks(room, sid)?.find((r) => r.key === sKey) || { key: sKey, ai, name, cwd });
+  const folder = folderName(row.cwd || cwd);
+  // 모델·추론 강도(입력칸 아래 칩, Mac 작업 화면의 모델 메뉴)와 지금 승인 방식(보기만)
+  const task = useTaskOptions(room, sKey, toast);
+  // 작업 정보 시트의 작업 동작(Mac 작업 머리 메뉴와 같은 고정·읽음·이름 바꾸기·갈래·보관·삭제): 보관·삭제하면 목록으로 돌아가요.
+  const actions = useTaskActions({ remote: room.remote, toast, onOpen, reload: async (id) => {
+    if (id === 'archive' || id === 'delete') { onBack?.(); return; }
+    try { const list = await room.remote.solo.list(); const next = list.find((r) => r.key === sKey); if (next) setRow(next); } catch { /* 그대로 둠 */ }
+  } });
+  const mode = modeLabel(row.ai || ai, task.opts?.mode);
   return (
-    <AiChat
-      room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
-      title={name || t('home.board.newTask')} sub={[aiName(ai), folder].filter(Boolean).join(' · ')}
-      placeholder={t('mobile.aiHome.askPh', { name: aiName(ai) })}
-      info={[[t('nav.lists.agent'), aiName(ai)], [t('solo.ui.workFolder'), cwd || t('mobile.aiHome.defaultFolder')], [t('ai.chat.mode'), t('mobile.aiHome.askEach')]]}
-      intro={(
-        <Empty icon="Home" title={t('mobile.aiHome.newWithName', { name: aiName(ai) })}>
-          {t('mobile.aiHome.soloIntro', { folder })}
-        </Empty>
-      )}
-    />
+    <>
+      <AiChat
+        room={room} scope={soloScope(sKey)} ai={ai} me={me} toast={toast} onBack={onBack}
+        title={row.name || name || t('home.board.newTask')} sub={[aiName(ai), folder].filter(Boolean).join(' · ')}
+        placeholder={t('mobile.aiHome.askPh', { name: aiName(ai) })}
+        info={[[t('nav.lists.agent'), aiName(ai)], [t('solo.ui.workFolder'), row.cwd || cwd || t('mobile.aiHome.defaultFolder')], [t('ai.chat.mode'), mode ? t('mobile.aiHome.modeOnMac', { mode }) : t('mobile.aiHome.askEach')]]}
+        infoActions={(close) => <SheetItems items={taskSheetItems(row).items} onPick={(id) => { close(); actions.run(row, id); }} />}
+        composerFoot={<TaskMeter room={room} ai={ai} task={task} />}
+        intro={(
+          <Empty icon="Home" title={t('mobile.aiHome.newWithName', { name: aiName(ai) })}>
+            {t('mobile.aiHome.soloIntro', { folder })}
+          </Empty>
+        )}
+      />
+      {actions.elements}
+    </>
   );
 }

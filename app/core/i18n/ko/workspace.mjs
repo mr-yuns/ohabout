@@ -180,6 +180,7 @@ export default {
     pickerLoading: '작업을 불러오는 중',
     noResult: '검색 결과가 없어요.',
     noneToContinue: '이어 갈 수 있는 {ai} 작업이 없어요.',
+    noneToContinueAny: '이어 갈 수 있는 작업이 없어요.',
     moving: '옮기는 중',
     askContinue: (p) => `‘${p.name}’ 작업을 ${p.where} 이어 갈까요? 에이전트 화면에서는 ${p.of} 작업 공간으로 열려요.`,
   },

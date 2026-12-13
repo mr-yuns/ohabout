@@ -80,7 +80,7 @@ test('그룹 대화 만들기: 고른 사람 전원을 invite 로 담아 그룹�
     assert.deepEqual(posts[1][2].invite, [{ userId: 4, role: '' }]);
     assert.equal(posts.some(([, p]) => p === '/api/dm'), false);
     const src = read('src/ui/PeoplePick.jsx');
-    assert.match(src, /<Busy className="btn primary big wide" disabled=\{\(!picked\.length && !title\.trim\(\)\) \|\| !!blockReason\} onClick=\{create\}>\{t\('room\.dlg\.create'\)\}<\/Busy>/);
+    assert.match(src, /<Busy className="btn primary lg wide" disabled=\{\(!picked\.length && !title\.trim\(\)\) \|\| !!blockReason\} onClick=\{create\}>\{t\('room\.dlg\.create'\)\}<\/Busy>/);
     assert.equal(ko('room.dlg.create'), '만들기'); // 사람 0명이어도 이름이 있으면 만들 수 있음
     assert.match(src, /mobile\.people\.dockSolo/);
     assert.match(ko('mobile.people.dockSolo'), /나중에 초대해도 돼요/);

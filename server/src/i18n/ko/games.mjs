@@ -488,7 +488,7 @@ export default {
     scores: '점수',
     unitWords: '단어',
     unitPoints: '점',
-    noBots: (p) => `${thisRoom(p.kind, '에')} 봇을 켠 사람이 없어요. 내 역할과 봇 플랫폼에서 봇을 켜면 심판을 볼 수 있어요.`,
+    noBots: (p) => `${thisRoom(p.kind, '에')} 봇을 켠 사람이 없어요. 머리글의 내 봇에서 봇을 켜면 심판을 볼 수 있어요.`,
     refereeBot: '심판 봇',
   },
   secretUi: {

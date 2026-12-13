@@ -160,15 +160,15 @@ export function OmokFull({ game, meta, meId, nameOf, act, busy = '', onRematch, 
         <p className="omok-full-hint" aria-live="polite">{hint}</p>
         <div className="omok-full-actions">
           {pick ? <>
-            <button type="button" className="btn big" disabled={!!busy} onClick={() => { haptic('tap'); setPick(null); }}>{t('common.cancel')}</button>
-            <button type="button" className="btn big primary grow2" disabled={!!busy} onClick={place}>{busy === 'move' ? <i className="spin sm" aria-hidden="true" /> : null}{t('games.gameUi.place')}</button>
+            <button type="button" className="btn lg" disabled={!!busy} onClick={() => { haptic('tap'); setPick(null); }}>{t('common.cancel')}</button>
+            <button type="button" className="btn lg primary grow2" disabled={!!busy} onClick={place}>{busy === 'move' ? <i className="spin sm" aria-hidden="true" /> : null}{t('games.gameUi.place')}</button>
           </> : game.phase === 'undo' && acts.primary ? <>
-            <button type="button" className="btn big" disabled={!!busy} onClick={() => act(acts.secondary)}>{t('games.act.decline')}</button>
-            <button type="button" className="btn big primary grow2" disabled={!!busy} onClick={() => act(acts.primary)}>{t('games.act.receive')}</button>
+            <button type="button" className="btn lg" disabled={!!busy} onClick={() => act(acts.secondary)}>{t('games.act.decline')}</button>
+            <button type="button" className="btn lg primary grow2" disabled={!!busy} onClick={() => act(acts.primary)}>{t('games.act.receive')}</button>
           </> : undo ? (
-            <button type="button" className="btn big wide" disabled={!!busy} onClick={() => act(undo)}><Icon.Undo size={18} />{t('games.act.undoAsk')}</button>
+            <button type="button" className="btn lg wide" disabled={!!busy} onClick={() => act(undo)}><Icon.Undo size={18} />{t('games.act.undoAsk')}</button>
           ) : ended && acts.secondary ? (
-            <button type="button" className="btn big primary wide" onClick={() => { haptic('tap'); onRematch?.(); onClose(); }}>{t('games.act.rematch')}</button>
+            <button type="button" className="btn lg primary wide" onClick={() => { haptic('tap'); onRematch?.(); onClose(); }}>{t('games.act.rematch')}</button>
           ) : null}
         </div>
       </div>

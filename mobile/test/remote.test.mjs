@@ -294,6 +294,7 @@ test('ask: status·start·stop·find 가 정해진 요청으로 나가고, ask �
   t.answer(t.sent[2], { hits: [{ id: 1, roomId: 2, roomTitle: '배포 준비', authorName: '가온', createdAt: 'c', preview: '배포', threadId: null }] });
   assert.equal((await f).length, 1);
   assert.deepEqual(t.opened(t.sent[2]), { op: 'ask.find', args: { query: '배포', spaceId: null } });
+  assert.equal('filter' in t.opened(t.sent[2]).args, false, '거르기를 고르지 않으면 filter 칸을 싣지 않음(예전 Mac 과도 같은 요청)');
   const stop = t.remote.ask.stop('run1');
   t.answer(t.sent[3], { stopped: true });
   assert.deepEqual(await stop, { stopped: true });

@@ -169,11 +169,15 @@ test('AI끼리 이어지는 질문 상한과 산출물', async () => {
   assert.equal((await call('DELETE', `/api/rooms/${roomId}/artifacts/${id}`, null, T.plan)).artifacts.length, 0);
 });
 
-test('검토 반영: 보관 방 쓰기 막기·공개로는 누구도 못 바꿈(보관은 만든 사람만)·다시 답하면 이전 요청 닫기', async () => {
+test('검토 반영: 보관 방 쓰기 막기·공개 범위와 보관은 만든 사람·관리자만 바꿈·다시 답하면 이전 요청 닫기', async () => {
   const roomId = T.room;
-  // 공개 범위는 없어짐: 만든 사람도 초대받은 사람도 공개로 바꿀 수 없고(옛 앱의 요청), 방은 그대로 초대 전용. 보관은 만든 사람만
+  // 공개 범위는 이름처럼 채널 구성원이 바꿔요. 보관은 만든 사람만
   const priv = await call('POST', '/api/rooms', { title: '권한 시험', visibility: 'private', role: '기획', ai: 'none', invite: [{ userId: T.ids.back, role: '백엔드' }] }, T.plan);
-  for (const who of [T.back, T.plan]) assert.deepEqual([(await call('PATCH', `/api/rooms/${priv.room.id}`, { visibility: 'public' }, who)).error.code], ['invite_only']);
+  // 공개 범위는 이름·설명처럼 채널 구성원이면 바꿔요(공개 채널, publicChannels.test.js). 틀린 값은 거절
+  // 초대받은 구성원은 공개 범위를 바꿀 수 없고(2026-12-13 소유자 결정), 만든 사람은 바꿈
+  assert.equal((await call('PATCH', `/api/rooms/${priv.room.id}`, { visibility: 'public' }, T.back)).error.code, 'not_owner');
+  assert.equal((await call('PATCH', `/api/rooms/${priv.room.id}`, { visibility: 'public' }, T.plan)).room.visibility, 'public');
+  assert.equal((await call('PATCH', `/api/rooms/${priv.room.id}`, { visibility: 'everyone' }, T.plan)).error.code, 'bad_visibility');
   assert.equal((await call('PATCH', `/api/rooms/${priv.room.id}`, { visibility: 'private', title: '권한 시험 2' }, T.plan)).room.visibility, 'private');
   assert.equal((await call('PATCH', `/api/rooms/${priv.room.id}`, { archived: true }, T.back)).error.code, 'not_owner');
   assert.equal((await call('PATCH', `/api/rooms/${priv.room.id}`, { archived: true }, T.plan)).status, 200);

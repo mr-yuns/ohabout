@@ -1,4 +1,4 @@
-import { isAcpPlatform, isChatPlatform } from '../../electron/agentPlatforms.mjs';
+import { canContinueAgentTask, isAcpPlatform, isChatPlatform } from '../../electron/agentPlatforms.mjs';
 import { LIVE_STATUSES } from '../../core/games/index.mjs';
 import { gameName, useGame } from '../lib/games.js';
 import { PollDialog } from './Poll.jsx';
@@ -32,8 +32,10 @@ import { askableMembers, botMemoryName } from '../../core/botName.mjs';
 import { roomKind, roomWord, shareLabel, sharedChip, thisRoom } from '../../core/roomTerms.mjs';
 import BotMemoryEditor from './BotMemory.jsx';
 import WorkspaceEntryPlatform from './WorkspaceEntryPlatform.jsx';
+import AgentIcon from './AgentIcon.jsx';
+import { agentIconOf } from '../lib/agentCatalog.js';
 import { ExtraFoldersDialog, useWorkspace, WorkspaceHead, WorkspaceNotes, WorkspaceOpenBar } from './WorkspaceParts.jsx';
-import { agentAiOf, autoAnswerNext, nextFolderName } from '../lib/agentSettings.js';
+import { adoptPlatforms, agentAiOf, autoAnswerNext, nextFolderName } from '../lib/agentSettings.js';
 import { PlatformChip } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
 import { flowStartText } from '../../core/flowStart.mjs';
@@ -626,7 +628,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
         }} />
       )}
       {adopting && (
-        <HomeSessionPicker roomId={room.id} dm={!!room.dm} ai={typeof adopting === 'string' ? adopting : wsAi} folder={local?.folder || ''} openFirst={wsGate} skipFirst={directedOpen} onClose={() => setAdopting(false)} onToast={onToast}
+        <HomeSessionPicker roomId={room.id} dm={!!room.dm} ai={typeof adopting === 'string' ? adopting : wsAi} {...adoptPlatforms(ws, typeof adopting === 'string' ? adopting : wsAi, wsGate)} folder={local?.folder || ''} openFirst={wsGate} skipFirst={directedOpen} onClose={() => setAdopting(false)} onToast={onToast}
           onDone={(r, next) => {
             setAdopting(false);
             if (next) onLocal?.(next);
@@ -689,7 +691,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
           <AiChat api={api} scopeKey={room.id} ai={wsAi} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
-            empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && ['claude', 'codex'].includes(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
+            empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
             composer={wsGate ? <span hidden /> : null} // 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠)
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
@@ -708,8 +710,13 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
  * 세션의 폴더가 이 채널의 참고 폴더와 같으면 여기서 한 번 묻고, 다르면 메인이 "참고 폴더를 바꿀까요?"로 한 번 묻습니다(두 번 묻지 않음).
  * 이어 쓸 수 없는 세션(다른 채널이 쓰는 중·일하는 중·다른 앱에서 열림)은 흐리게 두고 까닭을 보입니다.
  */
-function HomeSessionPicker({ roomId, dm = null, ai, folder, openFirst = false, skipFirst = false, onClose, onDone, onToast }) {
+// 보일 플랫폼(ais)과 지금 쓸 수 없는 플랫폼의 까닭(blocked)은 adoptPlatforms(src/lib/agentSettings.js)가 정해요. Claude·Codex·ACP 모두예요.
+function HomeSessionPicker({ roomId, dm = null, ai, ais = [ai], blocked = {}, folder, openFirst = false, skipFirst = false, onClose, onDone, onToast }) {
   const { t } = useT();
+  const list = ais.length ? ais : [ai];
+  const many = list.length > 1;
+  // 처음 보이는 칸: 플랫폼을 먼저 골라 연 창(작업 공간 열기 전 플랫폼 고르기)이면 그 플랫폼, 아니면 전체
+  const [only, setOnly] = useState(many ? '' : list[0]);
   const [rows, setRows] = useState(null);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState('');
@@ -720,16 +727,26 @@ function HomeSessionPicker({ roomId, dm = null, ai, folder, openFirst = false, s
     let alive = true;
     setRows(null);
     setFailed('');
-    window.room.aiHomeSessions(roomId, ai).then((r) => alive && setRows(Array.isArray(r) ? r : [])).catch((e) => { if (alive) { setRows([]); setFailed(failure(e, 'workspace.panel.listFailed')); } });
+    // 플랫폼마다 따로 읽어 한 목록으로(최근순). 한 플랫폼만 못 읽으면 나머지는 보이고 그 까닭을 함께 보여요.
+    // 지금 쓸 수 없는 플랫폼(blocked)의 작업은 흐리게 그 까닭을 보이고, 그 플랫폼 목록을 못 읽은 것은 실패로 보이지 않아요(칩에서 까닭을 보임).
+    Promise.allSettled(list.map((x) => window.room.aiHomeSessions(roomId, x).then((r) => (Array.isArray(r) ? r : []).map((row) => ({ ...row, ai: x, why: row.why || blocked[x] || '' })))))
+      .then((res) => {
+        if (!alive) return;
+        const bad = res.find((x, i) => x.status === 'rejected' && !blocked[list[i]]);
+        setRows(res.flatMap((x) => (x.status === 'fulfilled' ? x.value : [])).sort((a, b) => (!!a.why - !!b.why) || (b.at || 0) - (a.at || 0))); // 지금 이어 갈 수 있는 작업을 먼저, 일하는 중·쓰는 중인 작업은 아래로
+        if (bad) setFailed(failure(bad.reason, 'workspace.panel.listFailed'));
+      });
     return () => { alive = false; };
-  }, [roomId, ai, attempt]);
+  }, [roomId, list.join(','), attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = query.trim().toLowerCase();
-  const shown = (rows || []).filter((r) => !q || `${r.name} ${r.cwd}`.toLowerCase().includes(q));
+  const mine = (rows || []).filter((r) => !only || r.ai === only);
+  const shown = mine.filter((r) => !q || `${r.name} ${r.cwd}`.toLowerCase().includes(q));
+  const countOf = (x) => (rows || []).filter((r) => r.ai === x).length;
   const name = (r) => r.name || t('workspace.panel.unnamedTask');
   async function adopt(r) {
     setBusy(r.key);
     try {
-      const next = await window.room.aiAdoptSession(roomId, ai, r.key, openFirst, skipFirst);
+      const next = await window.room.aiAdoptSession(roomId, r.ai || ai, r.key, openFirst, skipFirst);
       onDone(r, next);
     } catch (e) {
       if (e.code !== 'cancelled') onToast(e.message, null, 'error');
@@ -745,13 +762,28 @@ function HomeSessionPicker({ roomId, dm = null, ai, folder, openFirst = false, s
           <Icon.Search size={14} />
           <input value={query} placeholder={t('workspace.panel.pickerSearchPh')} aria-label={t('workspace.panel.pickerSearch')} onChange={(e) => setQuery(e.target.value)} />
         </div>
+        {/* 에이전트 목록과 같은 전체·플랫폼 칩(이어 갈 수 있는 플랫폼이 둘 이상일 때) */}
+        {many && (
+          <div className="adopt-plats solo-strip-sc" role="group" aria-label={t('solo.ui.filterAria')}>
+            <button type="button" className={`solo-chip all${only ? '' : ' on'}`} aria-pressed={!only} onClick={() => setOnly('')}>
+              <span className="solo-chip-nm">{t('nav.allGroups')}{rows !== null && <small>{rows.length}</small>}</span>
+            </button>
+            {list.map((x) => (
+              <button key={x} type="button" className={`solo-chip on-name${only === x ? ' on' : ''}`} aria-pressed={only === x} aria-label={t('solo.ui.groupAria', { name: aiLabelOf(x), n: countOf(x) })} title={blocked[x] || undefined} onClick={() => setOnly(only === x ? '' : x)}>
+                <AgentIcon icon={agentIconOf(x)} label={aiLabelOf(x)} size={16} />
+                <span className="solo-chip-nm">{aiLabelOf(x)}{rows !== null && <small>{countOf(x)}</small>}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <ul className="adopt-list" aria-busy={rows === null || !!busy}>
           {rows === null && <li className="hint"><LoadingText text={t('workspace.panel.pickerLoading')} /></li>}
           {failed && <li className="hint warn" role="alert">{failureText(t, failed)} <button type="button" className="link-btn" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></li>}
-          {rows !== null && !failed && !shown.length && <li className="hint">{rows.length ? t('workspace.panel.noResult') : t('workspace.panel.noneToContinue', { ai: aiLabelOf(ai) || '' })}</li>}
+          {rows !== null && !shown.length && (!failed || rows.length > 0) && <li className="hint">{mine.length ? t('workspace.panel.noResult') : only && blocked[only] ? blocked[only] : only ? t('workspace.panel.noneToContinue', { ai: aiLabelOf(only) || '' }) : t('workspace.panel.noneToContinueAny')}</li>}
           {shown.map((r) => (
             <li key={r.key}>
-              <button type="button" className="adopt-row" disabled={!!busy || !!r.why} title={r.why || r.cwd} onClick={() => pick(r)}>
+              <button type="button" className={`adopt-row${many ? ' has-ai' : ''}`} disabled={!!busy || !!r.why} title={r.why || r.cwd} onClick={() => pick(r)}>
+                {many && <AgentIcon icon={agentIconOf(r.ai)} label={aiLabelOf(r.ai)} size={16} />}
                 <span className="adopt-name">{name(r)}</span>
                 <span className="adopt-sub">{pathParts(r.cwd).base || r.cwd}{r.at ? ` · ${shortWhen(new Date(r.at).toISOString())}` : ''}</span>
                 {r.why && <span className="adopt-why">{r.why}</span>}

@@ -36,7 +36,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { createRoomServer } from '../../server/src/server.js';
-import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
+import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcChat, fixSvcRuns, makeClock } from '../../app/scripts/shotWorld.mjs';
+import { sealAtRest } from '../../app/core/sealed.mjs';
 import { seedSettingsExtras } from '../../app/scripts/shotExtras.mjs';
 import { auditExpr, labeler, localize } from '../../app/scripts/shotLang.mjs';
 import { createI18n } from '../../app/core/i18n/index.mjs';
@@ -189,7 +190,18 @@ const FAKE_MAC = `(async () => {
     }
     // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
     if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
-      ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: true, choices: [{ id: 'default', name: '기본 모델' }] })) };
+      ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: !(F.botLogin && id === 'codex'), available: true, ...(F.botLogin && id === 'codex' ? { login: 'needed' } : {}),
+        choices: id === 'claude' && F.botModels ? [{ id: 'claude-opus-4-5', name: 'Opus 4.5', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' }, { id: 'claude-sonnet-4-5', name: 'Sonnet 4.5', efforts: ['low', 'medium', 'high'] }] : [{ id: 'default', name: '기본 모델' }] })) };
+    // 내 봇 시트의 모델·추론 강도(채팅방 봇 칸, app/electron/remoteAi.mjs room.botOptions): 고른 값을 기억했다 돌려줘요
+    // 작업 화면 모델 칩(remoteAi solo.options): 고른 모델·추론 강도를 기억했다 돌려주고, 승인 방식은 Claude 매번 묻기 · Codex 내 설정 따르기
+    if (op === 'solo.options') { F.taskOpts = { ...(F.taskOpts || { model: '', effort: '' }), ...(args.options || {}) }; return { ...F.taskOpts, mode: String(args.key || '').includes(':codex:') ? '' : 'default' }; }
+    if (op === 'room.botOptions') { F.botOpts = { ...(F.botOpts || { model: '', effort: '' }), ...(args.options || {}) }; return F.botOpts; }
+    // 목록 줄 동작(폰 P2, remoteAi 의 solo.pin·rename·fork·manage 와 같은 모양): 찍을 때는 결과만 돌려줌
+    if (op === 'solo.pin') return { pinned: !!args?.pinned };
+    if (op === 'solo.rename') return { name: String(args?.name || ''), savedToAi: true };
+    if (op === 'solo.fork') return { key: (args?.key || 'claude:x') + '-fork' };
+    if (op === 'solo.manage') return { action: args?.action, total: 1, done: 1, ok: 1, failed: 0, reason: '', stopped: 0, skipped: { channel: 0, busy: 0, elsewhere: 0, fresh: 0, unavailable: 0 } };
+    if (op === 'solo.read') return {};
     if (op === 'solo.list') return { rows: F.vis ? SOLO_ROWS.map((r) => (r.key === VIS_KEY ? { ...r, busy: F.vis === 'run' || F.vis === 'done' || F.vis === 'resumed', ...(F.vis === 'limit' ? { busy: false, limitWait: { state: 'scheduled', resetAt: visResetAt } } : {}), ...(F.vis === 'done' || F.vis === 'resumed' ? { bgTasks: 3 } : {}) } : r)) : SOLO_ROWS };
     if (op === 'solo.history') {
       if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };
@@ -252,7 +264,11 @@ const FAKE_MAC = `(async () => {
     if (F.ws && op === 'room.log') return { entries: [{ id: 'w1', type: 'me', text: '배포 전에 확인할 것을 정리해 줘', at: at(14, 20) }, { ...TURN_ROW, id: 'w2', at: at(14, 25), history: false }], cursor: null };
     if (F.ws && op === 'room.watch') return { scope: { kind: 'room', roomId: args.roomId }, live: null, queued: 0, activity: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, ready: 'ok' };
-    if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
+    if (op === 'ask.find') { // 거르기 칩(filter)만 골라도 찾음: 봇 답·보낸 사람만 가짜로 걸러요
+      const f = args.filter || null;
+      if (!String(args.query || '').includes('배포') && !f) return { hits: [] };
+      return { hits: hits.filter((h) => (f?.kind !== 'ai' || h.authorIsAi) && (!f?.authorId || h.authorId === f.authorId)) };
+    }
     if (op === 'ask.stop') return { stopped: true };
     if (op === 'ask.start') {
       const id = 'fake' + Math.random().toString(16).slice(2, 8);
@@ -499,6 +515,7 @@ const steps = async (list) => {
     world = await buildWorld({ base: `http://127.0.0.1:${upstream}`, db: room.db, clock, password, host: `localhost:${port}`, log: console.log, empty: opt.world === 'empty', phone: true, fixture });
     if (opt.world !== 'empty' && !site) console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: room.db })));
     fixSvcRuns(room.db, fixture?.SVC_BOTS);
+    if (!fixture) fixSvcChat(room.db, world.meKeys, { seal: sealAtRest, roomId: room.db.prepare("SELECT id FROM rooms WHERE title LIKE '%배포%' AND dm_key IS NULL ORDER BY id LIMIT 1").get()?.id ?? null }); // hangul-ok: 봇 대화 견본(Mac 과 같음)
     // 견본 사람들은 이미 쓰던 계정으로 둡니다(가입하면 서버가 처음 설정 키를 적어 로그인 때 처음 설정이 뜨므로, 키를 지워 기존 계정처럼 로그인하게).
     room.db.prepare("DELETE FROM user_settings WHERE key = 'onboarding'").run();
     // 안전 실행 상태 표(설정 › 봇): Mac 이 계정 설정 botIsolation 에 올린 값(플랫폼 아이콘·긴 이름 줄 확인용)

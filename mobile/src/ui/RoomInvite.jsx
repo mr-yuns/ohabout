@@ -78,7 +78,7 @@ function LinkPane({ room, roomId, toast, onBack }) {
       <label className="invite-field"><span>{t('chat.invite.email')}</span><input type="email" autoComplete="off" placeholder="name@company.com" maxLength={120} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="invite-field"><span>{t('mobile.invite.roleOpt')}</span><input type="text" maxLength={STAGE_ROLE_MAX} value={role} onChange={(e) => setRole(e.target.value)} /></label>
       <p className="sheet-note">{t('mobile.invite.note')}</p>
-      <Busy className="btn primary wide" disabled={!email.trim() || noLinks} onClick={issue}>{t('chat.invite.make')}</Busy>
+      <Busy className="btn primary lg wide" disabled={!email.trim() || noLinks} onClick={issue}>{t('chat.invite.make')}</Busy>
       {problem ? <p className="room-details-error" role="alert">{problem}</p> : null}
       <h3 className="invite-h">{t('chat.invite.state')}</h3>
       {invites === null ? <p className="sheet-note" role="status"><LoadingLine active text={t('chat.invite.loading')} /></p> : null}
@@ -93,8 +93,8 @@ function LinkPane({ room, roomId, toast, onBack }) {
                 <span className="invite-link-mail">{invite.email}</span>
                 <small>{[t(STATUS_KEY[status]), roleLabel(invite.role, t), at ? (status === 'active' ? t('chat.invite.expiresOn', { date: dateText(at, { time: true }) }) : dateText(at, { time: true })) : ''].filter(Boolean).join(' · ')}</small>
               </span>
-              {status === 'active' && issued.has(invite.id) ? <Busy className="btn small" onClick={() => copy(invite.id)}>{t('chat.invite.copy')}</Busy> : null}
-              {status === 'active' ? <button type="button" className="btn small" onClick={() => { haptic('tap'); setConfirm(invite); }}>{t('chat.invite.revoke')}</button> : null}
+              {status === 'active' && issued.has(invite.id) ? <Busy className="btn sm" onClick={() => copy(invite.id)}>{t('chat.invite.copy')}</Busy> : null}
+              {status === 'active' ? <button type="button" className="btn sm" onClick={() => { haptic('tap'); setConfirm(invite); }}>{t('chat.invite.revoke')}</button> : null}
             </li>
           );
         })}

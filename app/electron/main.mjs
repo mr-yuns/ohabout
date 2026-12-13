@@ -44,7 +44,7 @@ import { copyUndoFiles } from './undoCopy.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
-import { roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels } from './aiOptions.mjs';
+import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
@@ -86,7 +86,7 @@ import { platformLimitReaders } from './ai/platformLimits.mjs';
 import { forgetLocations, locate, locateMany, childEnv } from './ai/locate.mjs';
 import { IsolationStatus, publicRows } from './isolationStatus.mjs';
 import { isolationSupported, onIsolationNotice, sweepIsolation } from './ai/isolation.mjs';
-import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
+import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, canContinueAgentTask, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { AcpPool } from './ai/acp.mjs';
 import { readSimHooks, setTestIsolation, testDocumentReader, FLOW_FAST, SIM_ISOLATION_LOG } from './simHooks.mjs';
 import { createScanner as programStatusScanner, nextStatus as nextProgramStatus, statusPhase, QUERY_REPLY as PROGRAM_STATUS_REPLY } from './programStatus.mjs';
@@ -1438,6 +1438,20 @@ const remoteAi = new RemoteAi({
     soloStart: remoteSoloStart,
     soloSend: remoteSoloSend,
     soloStop: (key) => { needUser(); return orchestrator.cancel(soloNo(key)); },
+    // 폰 목록 줄의 밀기·길게 누르기(P2): Mac 화면의 solo:pin·solo:rename·solo:fork·solo:manage 와 같은 실행부.
+    // 삭제는 폰이 확인 시트로 물은 뒤에만 와서 Mac 확인 창을 다시 띄우지 않아요(confirmed). 다른 정리와 겹치면 runManage 가 막아요.
+    soloPin: (key, pinned) => { needUser(); return orchestrator.solo.pin(soloNo(key), pinned); },
+    soloRename: (key, raw) => { needUser(); return orchestrator.solo.rename(soloNo(key), cleanText(raw, 200, 'taskName')); },
+    soloFork: (key) => { needUser(); return orchestrator.solo.fork(soloNo(key), { remote: true }); },
+    // busy: 폰이 확인할 때 본 "일하는 중"(목록을 받은 때의 값). 그 뒤에 일을 시작했으면 묻지 않고 멈추지 않게 거절해요(Mac 확인 창은 그때 센 수로 물음).
+    soloManage: (action, key, busy) => {
+      needUser();
+      if (!['archive', 'delete'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+      const k = soloNo(key);
+      if (!busy && orchestrator.running.has(k)) throw localError(t('notes.local.solo.busyTryAgain'), { code: 'busy' });
+      if (action === 'delete') appLog.info('remote', `폰에서 작업을 지워요: ${k}`); // hangul-ok: 이 Mac 의 기록(appLog), 되돌릴 수 없는 일을 남겨 둠
+      return runManage((opts) => orchestrator.solo.manage(action, [k], { ...opts, confirmed: action === 'delete' }));
+    },
     roomAsk: remoteRoomAsk,
     // 문장 다듬기(폰): 화면의 ai:rewrite 와 같은 검사·같은 실행
     roomRewrite: (roomId, text, style) => { needUser(); if (!orchestrator.me) throw localError(t('main.app.signUse')); return orchestrator.rewrite(roomNo(roomId), cleanText(text, 20000, 'rewriteBody'), style); },
@@ -1446,7 +1460,7 @@ const remoteAi = new RemoteAi({
     askStart: (req, emit, sid) => remoteAsk.start(req, emit, sid),
     askStop: (id, sid) => remoteAsk.stop(id, sid),
     askAbort: () => remoteAsk.abortAll(),
-    askFind: (query, spaceId) => remoteAsk.find(query, spaceId),
+    askFind: (query, spaceId, filter) => remoteAsk.find(query, spaceId, filter),
     roomLog: (roomId) => { needUser(); return orchestrator.shellAttachmentLog(roomNo(roomId)); },
     // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
     review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
@@ -1470,6 +1484,54 @@ const remoteAi = new RemoteAi({
     wsHandoffPost: async (roomId, logId, text) => { needUser(); const r = await orchestrator.postHandoffResult(roomNo(roomId), uuid(logId, 'entryNo'), cleanText(text, 20000, 'postBody')); return { posted: Number.isSafeInteger(r?.posted) ? r.posted : null, ...(r?.noCard ? { noCard: true } : {}) }; },
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 머리줄 고르기와 같은 길
     wsSetPlatform: async (roomId, platform) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.wsSetPlatform(id, platform); orchestrator.reportStatus(id); return { changed: !!r?.changed, count: r?.count || 0 }; },
+    // 채팅방 봇의 모델·추론 강도(폰 머리글의 내 봇 시트): Mac 의 내 봇 창(AiMeter modelOnly, ai:setOptions { roomId, use: 'bot' })과 같은 칸(botOptions)·같은 맞추기.
+    // 폰은 모델·추론 강도만 바꿔요. 승인 방식 같은 다른 값은 이 방에 따로 둔 값 그대로라(없으면 전역값을 따름) 폰에서 보호를 낮출 수 없어요.
+    roomBotOptions: async (roomId, rawAi, patch) => {
+      needUser();
+      const ai = optionAi(rawAi);
+      if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
+      const scope = aiOptionScope(ai, { roomId: roomNo(roomId), use: 'bot' }, soloStore, search.rooms);
+      const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
+      if (patch) {
+        // aiOptionsPatch 는 모든 칸을 채워 돌려주므로(빈 값 = 기본값) 폰이 보낸 칸(모델·추론 강도)만 골라 써요.
+        const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
+        const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
+        const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
+        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
+        const own = { ...(scopeOwn(scope, ai) || {}) };
+        for (const k of Object.keys(pick)) own[k] = merged[k];
+        store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'));
+        const prefs = store.get('prefs') || {};
+        store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, merged)));
+      }
+      const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
+      return { model: now.model || '', effort: now.effort || '' };
+    },
+    // 에이전트 작업의 모델·추론 강도(폰 작업 화면의 모델 칩): Mac 작업 화면의 모델 메뉴(AiMeter, ai:setOptions { key })와 같은 칸·같은 맞추기.
+    // 폰은 모델·추론 강도만 바꾸고, 그 작업에 따로 둔 다른 값(승인 방식 등)은 그대로라 폰에서 보호를 낮출 수 없어요. 승인 방식은 보여 주기만(mode).
+    soloOptions: async (rawKey, patch) => {
+      needUser();
+      const key = soloNo(rawKey);
+      const ai = optionAi(parseSolo(key).ai);
+      if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
+      const scope = aiOptionScope(ai, { key }, soloStore, search.rooms);
+      const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
+      if (patch) {
+        const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
+        const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
+        const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
+        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
+        const own = { ...(scopeOwn(scope, ai) || {}) };
+        for (const k of Object.keys(pick)) own[k] = merged[k];
+        await saveScopeOptions(scope, ai, own);
+        const prefs = store.get('prefs') || {};
+        store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, merged)));
+        if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope), models)).catch(() => null);
+      }
+      const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
+      const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now);
+      return { model: now.model || '', effort: now.effort || '', mode };
+    },
     wsHandoffRetry: async (roomId, logId) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.retryHandoff(id, uuid(logId, 'entryNo')); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
     flowNote: async (roomId, taskId, text, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { how: String(r?.how || '') }; },
     liveSnapshot: (scope) => orchestrator.live.snapshot(scope),
@@ -1514,7 +1576,9 @@ async function remoteInfo() {
     if (isAcpPlatform(id)) return koModels(id, acpModels(acpCatalog.get(id).settings)).slice(0, 50).map((m) => ({ id: m.id, name: m.name }));
     const models = await modelCatalog.models(id).catch(() => []);
     // Mac 의 모델 단추와 같은 목록: 계열끼리 모아 새 버전을 위로
-    return sortModels(models.slice(0, 50).map(m => ({ id: m.id || m.value || m, name: m.name || m.displayName || m.id || m.value || m })).filter(m => typeof m.id === 'string' && m.id !== 'default'));
+    // 추론 강도 단계(폰의 서비스 봇 모델 고르기가 씀): 그 모델이 아는 단계만, 기본 단계는 defaultEffort
+    const efforts = (m) => (Array.isArray(m.efforts) ? { efforts: m.efforts.filter((e) => typeof e === 'string' && /^[a-z]{1,20}$/.test(e)).slice(0, 10), ...(typeof m.defaultEffort === 'string' ? { defaultEffort: m.defaultEffort } : {}) } : {});
+    return sortModels(models.slice(0, 50).map(m => ({ id: m.id || m.value || m, name: m.name || m.displayName || m.id || m.value || m, ...efforts(m) })).filter(m => typeof m.id === 'string' && m.id !== 'default'));
   };
   const ids = CHAT_PLATFORM_IDS.filter((id) => ai[id]?.connected === true);
   const lists = await Promise.all(ids.map(choicesOf));
@@ -3778,6 +3842,17 @@ const aiName = (ai) => {
   return ai;
 };
 const CLI_PROVIDERS = new Set(['claude', 'codex']);
+// 대화 화면으로 쓰는 플랫폼(Claude·Codex·ACP). 작업 공간을 열 때 고른 플랫폼(ws:open)은 조정부가 연결·준비까지 다시 봐요(openWorkspace).
+const chatAi = (ai) => {
+  if (!isChatPlatform(ai)) throw localError(t('main.app.platformNameIsntValid'));
+  return ai;
+};
+// 에이전트 화면의 작업을 채널 작업 공간으로 이어 갈 수 있는 플랫폼(Claude·Codex·ACP, agentPlatforms.canContinueAgentTask).
+const adoptAi = (ai) => {
+  if (!platformOf(ai)) throw localError(t('main.app.platformNameIsntValid'));
+  if (!canContinueAgentTask(ai)) throw localError(t('main.app.agentDoesntSupport', { action: t('main.app.agentAction.importAgentTask') }));
+  return ai;
+};
 // 모델·승인 방식을 고를 수 있는 AI: Claude·Codex 와 ACP 플랫폼(ACP 는 홈 대화 범위 { key } 만 받음).
 const optionAi = (ai) => {
   if (ai === 'claude' || ai === 'codex' || isAcpPlatform(ai)) return ai;
@@ -4251,7 +4326,8 @@ const remoteAsk = {
   stop: (rawId, sid) => { needUser(); const run = askRuns.get(uuid(rawId, 'questionNo')); if (!sid || run?.owner !== `remote:${sid}`) return false; run.ac.abort('stopped'); return true; },
   abortAll: () => { for (const run of askRuns.values()) if (String(run.owner).startsWith('remote:')) run.ac.abort('stopped'); },
   // 폰의 메시지 찾기: 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글)에서만. 결과는 줄여서 줘요(remoteAi.mjs slimHit).
-  find: (query, spaceId) => { needUser(); return search.find(cleanText(query, 200, 'searchText'), spaceId == null ? null : idNo(spaceId, 'workspaceNo'), 20); },
+  // filter: 홈 찾기의 거르기 칩(⌘K 와 같은 searchFilter 로 다시 확인). 칩만 고르면 찾는 말이 비어도 찾아요.
+  find: (query, spaceId, rawFilter) => { needUser(); const filter = searchFilter(rawFilter); return search.find(query || !filter ? cleanText(query, 200, 'searchText') : '', spaceId == null ? null : idNo(spaceId, 'workspaceNo'), 20, null, undefined, filter); },
 };
 handle('ask:stop', (rawId) => {
   needUser();
@@ -4647,7 +4723,7 @@ handle('ws:open', async (rawRoom, carry, skipFirst, rawPlatform) => {
   needUser();
   const roomId = roomNo(rawRoom);
   // 다른 Mac 에 열려 있으면 메인 확인 창으로 넘겨받기를 물어요(이 길에서만, 화면이 보내는 값으로는 건너뛸 수 없음).
-  const rec = await orchestrator.openChannelWorkspace(roomId, { carry: carry === true, skipFirst: skipFirst === true, openingPlatform: rawPlatform == null ? undefined : aiName(rawPlatform), confirmTakeover: async (other) => (await confirmBox(workspaceTakeoverText(other))).ok });
+  const rec = await orchestrator.openChannelWorkspace(roomId, { carry: carry === true, skipFirst: skipFirst === true, openingPlatform: rawPlatform == null ? undefined : chatAi(rawPlatform), confirmTakeover: async (other) => (await confirmBox(workspaceTakeoverText(other))).ok });
   orchestrator.reportStatus(roomId);
   return { ...orchestrator.workspaceInfo(roomId), ...(rec ? {} : { cancelled: true }) };
 });
@@ -4711,11 +4787,11 @@ handle('ai:newSession', (rawRoom, rawAi) => {
 });
 // 홈에서 쓰던 세션을 이 채널의 내 AI 로 이어 쓰기(#6): 고를 수 있는 홈 세션 목록과, 고른 세션 옮기기.
 // 세션의 폴더가 이 채널의 참고 폴더와 다르면 참고 폴더를 그 폴더로 바꾸는 것을 먼저 확인받습니다(폴더 고르기와 같은 판정).
-handle('ai:homeSessions', async (rawRoom, rawAi) => { needUser(); roomNo(rawRoom); return orchestrator.solo.adoptable(cliProvider(aiName(rawAi), 'importAgentTask')); });
+handle('ai:homeSessions', async (rawRoom, rawAi) => { needUser(); roomNo(rawRoom); return orchestrator.solo.adoptable(adoptAi(rawAi)); });
 handle('ai:adoptSession', async (rawRoom, rawAi, rawKey, open, skipFirst) => {
   needUser();
   const roomId = roomNo(rawRoom);
-  const ai = cliProvider(aiName(rawAi), 'importAgentTask');
+  const ai = adoptAi(rawAi);
   const key = soloNo(rawKey);
   const busy = orchestrator.sessionBusyReason(roomId);
   if (busy) throw new Error(busy);

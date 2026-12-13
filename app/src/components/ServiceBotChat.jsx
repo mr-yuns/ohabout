@@ -1,12 +1,11 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AutoTextarea, BusyButton, Icon, Select } from '../ui.jsx';
+import { AutoTextarea, BusyButton, Icon } from '../ui.jsx';
 import { Markdown } from '../lib/markdown.jsx';
-import AgentIcon from './AgentIcon.jsx';
 import { SvcAvatar, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
-import { agentIconOf } from '../lib/agentCatalog.js';
-import { aiLabelOf, clock, dayLabel, sameDay } from '../lib/format.js';
-import { copyText } from '../lib/copy.js';
-import { permissionLabel, setupCard, setupCardsOf } from '../lib/serviceBots.js';
+import { ModelChip, PermissionChip, PlatformChip, TargetChip, useSaveBotSettings } from './ServiceBotChips.jsx';
+import { clock, dayLabel, sameDay } from '../lib/format.js';
+import { copyLabel, copyText, useCopy } from '../lib/copy.js';
+import { setupCard, setupCardsOf, settingsPatch, starterAsks } from '../lib/serviceBots.js';
 import { ruleEvents, setupDone } from '../../core/serviceBotSetup.mjs';
 import { failText } from '../lib/svcText.js';
 import { GithubConnect, useGithubBot } from './ServiceBotGithub.jsx';
@@ -18,6 +17,8 @@ import { GoogleSteps, useGoogle } from './ServiceBotGoogle.jsx';
 import { useT } from '../lib/i18n.jsx';
 
 // 봇 자세히의 대화 탭(서비스 봇 설계안 7.3, 7.3.5): 주인이 봇에게 직접 일을 시키고, 설정은 봇이 답 끝에 낸 제안을 카드로 보여 주인이 눌러야 바뀌어요.
+// 2026-12-13 개편: 글은 고르고·끌고·복사할 수 있고(.selectable, 마우스를 올리면 [복사]), 입력칸의 칩(플랫폼·모델·추론 강도·권한·결과 올릴 곳)은
+// 그 자리에서 메뉴로 열려 바로 저장해요(설정 화면으로 넘어가지 않음). 빈 대화에는 한 번에 보내는 시작 제안을 둬요.
 // 대화 한 번 = 서버 대기열의 실행 하나(kind 'chat'). 내 글은 메인 프로세스가 내 공개 열쇠로 봉해 보내고(서버는 못 읽음),
 // 봇의 답·제안은 실행 요약(주인 열쇠로 잠금)에 들어 있어 실행 목록을 읽으면 같이 와요. 카드는 이 대화(주인이 연 것)에서만 떠요.
 
@@ -82,6 +83,9 @@ function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, 
       } else if (s.type === 'permission') {
         await window.room.svcBotSaveSettings(bot.id, { ...(bot.settings || {}), permission: s.permission }, bot.rev);
         mark({});
+      } else if (s.type === 'settings') {
+        await window.room.svcBotSaveSettings(bot.id, { ...(bot.settings || {}), ...settingsPatch(s, bot.settings) }, bot.rev);
+        mark({});
       } else if (google) {
         // Google: 이 Mac 의 로그인이 있으면 이 봇에서 바로 켜고(실행 Mac 의 연결만), 없으면 카드 안 다섯 걸음으로(목업 06)
         if (!googleReady) { setFlow(true); return; }
@@ -133,7 +137,7 @@ function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, 
   return (
     <div className={`svc-setup${ended ? ' ended' : ''}`}>
       <div className="svc-setup-h">
-        <span className="svc-setup-kind">{s.type === 'connect' || s.type === 'rule' ? (s.provider === 'jira' ? <Icon.Ticket size={12} /> : s.provider === 'slack' ? <Icon.Hash size={12} /> : s.provider === 'gmail' ? <Icon.Mail size={12} /> : s.provider === 'calendar' ? <Icon.Calendar size={12} /> : <Icon.Branch size={12} />) : s.type === 'schedule' || s.type === 'webhook' ? <TriggerIcon kind={s.type} size={12} /> : s.type === 'place' ? <Icon.Channels size={12} /> : s.type === 'who' ? <Icon.People size={12} /> : s.type === 'permission' ? <Icon.Shield size={12} /> : <Icon.At size={12} />}{card.kind}</span>
+        <span className="svc-setup-kind">{s.type === 'connect' || s.type === 'rule' ? (s.provider === 'jira' ? <Icon.Ticket size={12} /> : s.provider === 'slack' ? <Icon.Hash size={12} /> : s.provider === 'gmail' ? <Icon.Mail size={12} /> : s.provider === 'calendar' ? <Icon.Calendar size={12} /> : <Icon.Branch size={12} />) : s.type === 'schedule' || s.type === 'webhook' ? <TriggerIcon kind={s.type} size={12} /> : s.type === 'place' ? <Icon.Channels size={12} /> : s.type === 'who' ? <Icon.People size={12} /> : s.type === 'permission' ? <Icon.Shield size={12} /> : s.type === 'settings' ? <Icon.Sparkle size={12} /> : <Icon.At size={12} />}{card.kind}</span>
         <b>{card.title}</b>
       </div>
       {card.rows.length > 0 && (
@@ -184,12 +188,24 @@ function SetupCard({ s, index, run, bot, svc, roomTitle, onTab, onToast, state, 
   );
 }
 
-function BotSays({ bot, at, children }) {
+/** 글 위에 마우스를 올리면 보이는 [복사](채널 글의 동작 줄처럼). 글은 .selectable 이라 일부만 골라 복사·끌어 놓기도 돼요. */
+function CopyAct({ text }) {
+  const { t } = useT();
+  const [state, run] = useCopy();
+  if (!text) return null;
+  return (
+    <button type="button" className={`svc-copy${state ? ` ${state}` : ''}`} aria-label={copyLabel(state, t('bots.svcChat.copyMsg'))} title={copyLabel(state, t('bots.svcChat.copyMsg'))} onClick={() => run(text)}>
+      {state === 'ok' ? <Icon.Check size={13} /> : <Icon.Copy size={13} />}
+    </button>
+  );
+}
+
+function BotSays({ bot, at, copy = '', children }) {
   return (
     <div className="svc-bm">
       <SvcAvatar bot={bot} size={30} />
       <div className="svc-bm-body">
-        <div className="svc-who"><b>{bot.name}</b>{at && <span>{clock(at)}</span>}</div>
+        <div className="svc-who"><b>{bot.name}</b>{at && <span>{clock(at)}</span>}{copy && <span className="svc-msg-acts"><CopyAct text={copy} /></span>}</div>
         {children}
       </div>
     </div>
@@ -217,6 +233,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
   const [target, setTarget] = useState(null);
   const [sent, setSent] = useState({}); // 실행 번호 → 이번에 보낸 글(요약이 오기 전까지)
   const [busy, run] = useBusy();
+  const save = useSaveBotSettings(bot, svc, onToast);
   const log = useRef(null);
   const input = useRef(null);
   const runs = svc.runs[bot.id] || [];
@@ -230,40 +247,43 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
   useEffect(() => { if (view?.fresh) input.current?.focus(); }, [view?.fresh]);
   const places = (bot.places || []).map((p) => ({ value: p.roomId, label: roomTitle(p.roomId) }));
   const plat = bot.settings?.platform || '';
-  const send = () => run('send', async () => {
-    const body = text.trim();
+  const ask = (body) => run('send', async () => {
     if (!body) return;
     try {
       const r = await window.room.svcBotAsk(bot.id, { text: body, roomId: target });
       setSent((m) => ({ ...m, [r.run.id]: body }));
-      setText('');
+      setText((cur) => (cur.trim() === body ? '' : cur));
       await svc.loadBot(bot.id);
     } catch (e) { onToast(e.message, null, 'error'); }
   });
+  const send = () => ask(text.trim());
   const onKey = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
   };
+  const starters = starterAsks({ extOn, places: places.length, hasPlatform: !!plat });
   let lastDay = null;
   return (
     <div className="svc-chat">
-      <div className="svc-chat-strip">
-        <Icon.Gear size={13} /><span>{t('bots.svcChat.direct')}</span>
-        <button type="button" className="btn sm" onClick={() => onTab('connections')}>{t('bots.tab.connections')}</button>
-        <button type="button" className="btn sm" onClick={() => onTab('triggers')}>{t('bots.tab.triggers')}</button>
-        <button type="button" className="btn sm" onClick={() => onTab('settings')}>{t('bots.tab.settings')}</button>
-        <span className="grow" />
-        <small>{t('bots.svcChat.onlyMine')}</small>
-      </div>
       <div className="svc-log" ref={log} aria-live="polite">
         <BotSays bot={bot}>
-          <div className="svc-txt">{t('bots.svcChat.intro')}</div>
+          <div className="svc-txt selectable">{t('bots.svcChat.intro')}</div>
+          {!chat.length && (
+            <div className="svc-starters" role="group" aria-label={t('bots.starter.label')}>
+              {starters.map((s) => (
+                <button key={s.id} type="button" className="svc-starter" disabled={!!busy} onClick={() => ask(s.text)}>
+                  <span className="svc-starter-icon" aria-hidden="true">{s.icon === 'clock' ? <Icon.Clock size={14} /> : s.icon === 'plug' ? <Icon.Plug size={14} /> : s.icon === 'at' ? <Icon.At size={14} /> : <Icon.Sparkle size={14} />}</span>
+                  <span>{s.text}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </BotSays>
         {chat.map((r) => {
           const s = r.summary || null;
           const at = r.createdAt;
           const day = at && (!lastDay || !sameDay(lastDay, at)) ? dayLabel(at) : null;
           if (at) lastDay = at;
-          const ask = s?.ask || sent[r.id] || '';
+          const asked = s?.ask || sent[r.id] || '';
           const live = ['running', 'needs_owner'].includes(r.state);
           const a = active.find((x) => x.runId === r.id);
           const setups = setupCardsOf(s?.setups, known);
@@ -272,7 +292,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
               {day && <div className="svc-day">{day}</div>}
               {r.kind === 'manual'
                 ? <div className="svc-sys"><Icon.Play size={11} />{t('bots.svcChat.runNow', { time: clock(at) })}</div>
-                : <div className="svc-me"><div className="svc-bub">{ask || t('bots.svcChat.sentElsewhere')}</div><time>{clock(at)}</time></div>}
+                : <div className="svc-me"><div className="svc-me-row"><span className="svc-msg-acts"><CopyAct text={asked} /></span><div className="svc-bub selectable">{asked || t('bots.svcChat.sentElsewhere')}</div></div><time>{clock(at)}</time></div>}
               {r.state === 'waiting_mac' && <BotSays bot={bot}><div className="svc-waitline"><Icon.Clock size={13} />{bot.thisMac === false ? t('bots.svcChat.waitHost') : t('bots.svcChat.soon')}</div></BotSays>}
               {live && (
                 <BotSays bot={bot}>
@@ -280,10 +300,10 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
                 </BotSays>
               )}
               {['done', 'failed', 'cancelled'].includes(r.state) && (
-                <BotSays bot={bot} at={r.endedAt}>
-                  {r.state === 'failed' && <div className="svc-waitline bad"><Icon.Close size={13} />{failText(s?.error || r.error)}</div>}
+                <BotSays bot={bot} at={r.endedAt} copy={s?.text || ''}>
+                  {r.state === 'failed' && <div className="svc-waitline bad selectable"><Icon.Close size={13} />{failText(s?.error || r.error)}</div>}
                   {r.state === 'cancelled' && <div className="svc-waitline"><Icon.Pause size={13} />{t('bots.svcChat.cancelled')}</div>}
-                  {s?.text && <Markdown className="svc-txt msg-body" text={s.text} />}
+                  {s?.text && <Markdown className="svc-txt msg-body selectable" text={s.text} />}
                   {r.roomId && r.state === 'done' && <div className="svc-mut"><Icon.Out size={11} />{t('bots.svcChat.alsoPosted', { room: roomTitle(r.roomId) })}</div>}
                   {setups.map(({ index, setup }) => <SetupCard key={index} s={setup} index={index} run={r} bot={bot} svc={svc} roomTitle={roomTitle} onTab={onTab} onToast={onToast} state={state} placed={placed} gh={gh} gl={gl} jr={jr} sl={sl} gg={gg} onConnectors={async () => { await conns.load(); await gh.load(); await gl.load(); await jr.load(); await sl.load(); await gg.load(); }} />)}
                 </BotSays>
@@ -292,22 +312,20 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
           );
         })}
       </div>
+      {!plat && <p className="svc-chat-warn" role="note"><Icon.Info size={12} />{t('bots.svcChat.noPlat')}</p>}
       <div className="svc-comp">
         <AutoTextarea ref={input} className="svc-in" min={22} max={180} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
           placeholder={t('bots.svcChat.placeholder', { name: bot.name })} aria-label={t('bots.svcChat.aria', { name: bot.name })} />
         <div className="svc-ctools">
-          <button type="button" className="svc-cchip" onClick={() => onTab('settings')} title={t('bots.svcChat.platTitle')}>
-            {plat ? <><AgentIcon icon={agentIconOf(plat)} label={aiLabelOf(plat)} size={13} />{aiLabelOf(plat) || plat}</> : <span className="warn">{t('bots.svcChat.pickPlat')}</span>}
-          </button>
-          <button type="button" className="svc-cchip" onClick={() => onTab('settings')} title={t('bots.svcChat.permTitle')}><Icon.Shield size={12} />{permissionLabel(bot.settings?.permission)}</button>
-          <Select variant="quiet" size="sm" value={target ?? ''} onChange={(v) => setTarget(v === '' ? null : Number(v))} aria-label={t('bots.svcChat.targetLabel')} scratch
-            options={[{ value: '', label: t('bots.svcChat.targetNone') }, ...places.map((p) => ({ value: p.value, label: t('bots.homeTab.resultTo', { room: p.label }) }))]} />
+          <PlatformChip bot={bot} save={save} />
+          <ModelChip bot={bot} save={save} />
+          <PermissionChip bot={bot} save={save} />
+          <TargetChip places={places} value={target} onChange={setTarget} />
           <span className="grow" />
           <span className="svc-hint"><kbd>↵</kbd> {t('bots.svcChat.send')}</span>
           <button type="button" className="svc-send" aria-label={t('bots.svcChat.send')} disabled={!text.trim() || !!busy} onClick={send}><Icon.Up size={14} /></button>
         </div>
       </div>
-      {!plat && <p className="svc-chat-warn" role="note"><Icon.Info size={12} />{t('bots.svcChat.noPlat')}</p>}
     </div>
   );
 }

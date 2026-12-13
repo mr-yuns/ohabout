@@ -29,7 +29,8 @@ import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness } from './electronHarness.mjs';
-import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcRuns, makeClock } from './shotWorld.mjs';
+import { MEMOS, NOW, buildWorld, fixMemoTimes, fixSvcChat, fixSvcRuns, makeClock } from './shotWorld.mjs';
+import { sealAtRest } from '../core/sealed.mjs';
 import { seedSettingsExtras } from './shotExtras.mjs';
 import { auditExpr } from './shotLang.mjs';
 import { shotChanges, shotRepo } from './shotParts.mjs';
@@ -156,6 +157,8 @@ try {
   const world = await buildWorld({ base: h.serverUrl, db: h.server.db, clock, password, log: console.log, empty: opt.world === 'empty' });
   if (opt.world !== 'empty') console.log('설정 견본:', JSON.stringify(seedSettingsExtras({ db: h.server.db })));
   fixSvcRuns(h.server.db); // 앱이 처음 봇 목록을 읽기 전에 실행 기록을 넣음
+  // 봇 대화 견본(주인 열쇠로 잠근 요약): 결과를 올릴 곳은 '배포' 가 든 채널
+  fixSvcChat(h.server.db, world.meKeys, { seal: sealAtRest, roomId: h.server.db.prepare("SELECT id FROM rooms WHERE title LIKE '%배포%' AND dm_key IS NULL ORDER BY id LIMIT 1").get()?.id ?? null }); // hangul-ok: 견본 채널 이름 찾기
   await h.writeSoloStore(h.server.db.prepare('SELECT id FROM users WHERE email = ?').get(world.me.email).id); // Kiro·Gemini 같은 ACP 작업과 고정·보관 표시
   console.log('견본 자료:', JSON.stringify(world.ids), world.gaps.length ? '넣지 못한 것 ' + world.gaps.length + '건' : '');
   // --env KEY=VAL,KEY=VAL: 앱 프로세스에 더 넘길 환경 값(예: ROOM_FAKE_ASK=hang 지어낸 에이전트가 답하지 않고 기다림)
