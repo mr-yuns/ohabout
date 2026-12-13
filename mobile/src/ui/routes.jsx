@@ -95,7 +95,7 @@ export const ROUTES = {
   'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
   // 설정 › 연결(서비스 봇 외부 연결, 설계안 7.8): 보기와 [끊기]만
   'settings.connections': (p, c) => <SvcConnectionsPage room={c.room} toast={c.toast} onBack={c.back} svcOn={c.user?.features?.svcBotConnectors === true} />,
-  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} me={c.me} toast={c.toast} onBack={c.back} />,
+  'homeAi.chat': (p, c) => <SoloChat room={c.room} active={p.active} sKey={p.key} ai={p.ai} name={p.name} cwd={p.cwd} me={c.me} toast={c.toast} onBack={c.back} onOpen={(r) => c.go('homeAi.chat', { key: r.key, ai: r.ai, name: r.name, cwd: r.cwd })} />,
   // 서비스 봇(설계안 7.8): 에이전트 탭 › 서비스 봇 칸의 [내 봇 N개 ›] → 봇 목록 → 봇 자세히(한 장)
   svcBots: (p, c) => <SvcBotsScreen room={c.room} onBack={c.back} onOpen={(botId) => c.go('svcBot', { botId })} />,
   svcQueue: (p, c) => svcEnabled(c.user) && <SvcQueueScreen room={c.room} rooms={c.rooms} space={c.space} toast={c.toast} kind={p.kind} onBack={c.back} />,

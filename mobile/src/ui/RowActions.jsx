@@ -186,6 +186,7 @@ export function useRoomActions({ c, kind = 'channel', groups = null }) {
   );
   return {
     openMenu: setMenu,
+    run: (row, id) => void run(row, id), // 작업 화면의 정보 시트가 같은 동작을 바로 부를 때(메뉴 시트 없이)
     swipeFor: (row) => ({ ...roomSwipe(row, user), onAct: (id) => void run(row, id), onMenu: () => setMenu(row), menuLabel: t('mobile.rows.more', { title: row.title || '' }) }),
     elements,
   };
@@ -253,7 +254,7 @@ export function useTaskActions({ remote, toast, onOpen, reload }) {
         if (next) onOpen?.({ key: next, ai: row.ai, name: row.name, cwd: row.cwd });
       } else if (id === 'archive' || id === 'delete') {
         // Mac 과 같게: 하나 보관은 묻지 않고(일하는 중이면 물음), 삭제는 늘 물어요(Mac 은 메인 확인 창, 폰은 이 확인 시트).
-        if (id === 'archive' && !row.busy) await manage('archive', row);
+        if (id === 'archive' && !row.busy) { await manage('archive', row); reload?.(id); return; }
         else { setAsk({ action: id, row, text: manageAsk(id, [row], { name: nameOf(row), busy: row.busy ? 1 : 0 }) }); return; }
       }
     } catch (e) { fail(e); }
@@ -268,7 +269,7 @@ export function useTaskActions({ remote, toast, onOpen, reload }) {
         {items.notes.length ? <p className="sheet-note row-sheet-notes">{items.notes.join(' ')}</p> : null}
       </Sheet>
       <AskSheet ask={ask} onClose={() => setAsk(null)} onError={(e) => { setAsk(null); fail(e); }}
-        onConfirm={async () => { const a = ask; if (!a) return; await manage(a.action, a.row); setAsk(null); reload?.(); }} />
+        onConfirm={async () => { const a = ask; if (!a) return; await manage(a.action, a.row); setAsk(null); reload?.(a.action); }} />
       <RenameSheet row={renaming} onClose={() => setRenaming(null)} onSave={async (name) => {
         const row = renaming;
         if (!row) return;

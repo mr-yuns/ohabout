@@ -47,6 +47,11 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .task-options { margin-bottom: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .task-options .task-field { margin: 0; }
 .task-options .task-field:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* 에이전트 고르기(Mac 새 작업 창의 '대화형으로 쓰기' 목록): 두 칸 그리드에서 한 줄 전체, 줄마다 아이콘 칸 · 이름 · 만든 곳 · 체크 */
+.task-options .task-agents { grid-column: 1 / -1; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); overflow: hidden; min-width: 0; }
+.task-options .task-agents legend { float: left; width: 100%; padding: 8px 12px 2px; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
+.task-options .task-agents .switch-row { padding-left: 12px; padding-right: 12px; }
+.task-options .task-agents .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }
 
 @media (max-width: 360px) {
   .task-options { grid-template-columns: 1fr; }
@@ -130,3 +135,20 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 /* Mac 꺼짐: 마지막으로 받은 목록은 흐리게, 새 작업 단추는 옅게(점검 PX-052) */
 .task-offline-list { opacity: .5; pointer-events: none; }
 .icon-btn.dim { color: var(--muted); }
+
+/* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [모델 ⌄] · [승인 방식 ⌄] ……… 보내기.
+   칩은 Mac AiMeter 처럼 바탕 없는 작은 회색 글자 단추(누르는 칸 44, 보이는 글자 13), 길면 말줄임. */
+.ai-composer .composer-tools { gap: 2px; min-width: 0; }
+.ai-composer .composer-attach-tool { flex: none; }
+.ai-meter { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 46%; min-height: var(--tap); padding: 0 6px; border: 0; border-radius: var(--r-chip); background: none; color: var(--sub); font-size: var(--fs-sub); font-weight: 500; }
+.ai-meter > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-meter > svg { flex: none; color: var(--muted); }
+.ai-meter:active { background: var(--hover); color: var(--ink); }
+.ai-meter.danger, .ai-meter.danger > svg { color: var(--danger-ink); }
+.ai-composer.off .composer-card { background: var(--chip); }
+/* 홈 에이전트 줄의 손이 가야 할 까닭(Mac 홈 .board-need): 기다림은 주의색 칩, 새 답·실패는 글자색만 */
+.task-text small.task-need { width: fit-content; max-width: 100%; }
+.task-text small.task-need.wait { padding: 0 6px; border-radius: var(--r-chip); background: var(--warn-bg); color: var(--warn-ink); font-weight: 500; }
+.task-text small.task-need.unread { color: var(--accent-ink); }
+.task-text small.task-need.failed { color: var(--danger-ink); }
+.ai-composer .composer-tools .composer-send.stop { background-color: var(--ink); color: var(--on-ink); } /* 멈추기: Mac 작업 입력칸처럼 진한 원 안 흰 네모 */
