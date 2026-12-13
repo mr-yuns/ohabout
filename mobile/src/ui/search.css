@@ -44,7 +44,7 @@
 
 .room-find-filters { display: flex; flex: none; flex-wrap: wrap; gap: 12px 8px; align-items: center; padding: 8px calc(16px + var(--right)) 8px calc(16px + var(--left)); }
 .room-find-filters > :is(button, select) { min-height: 32px; height: 32px; max-width: 100%; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-chrome); background-color: var(--surface); color: var(--ink-2); font: 500 var(--fs-sub)/var(--lh-tight) var(--font); position: relative; } /* 켜고 끄는 거르기: Mac .choice 와 같은 모양(보이는 32) */
-.room-find-filters > button::after { content: ''; position: absolute; inset: -6px 0; } /* 누름 자리 44 */
+.room-find-filters > button::after { content: ''; position: absolute; inset: -7px 0; } /* 누름 자리 44(테두리 1 안쪽 30 + 위아래 7) */
 .room-find-filters select { width: auto; max-width: 48%; padding-right: 32px; }
 .room-find-filters button[aria-pressed=true], .room-find-filters select:has(option:checked:not([value=""])) { border-color: var(--accent); background-color: var(--accent-bg); color: var(--accent-ink); }
 
@@ -60,10 +60,9 @@
 .ms-recent-x { flex: none; color: var(--muted); margin-right: calc(var(--gut) - 12px); }
 
 /* 거르기 칩이 Mac 과 같이 여덟 개(보낸 사람 · 오늘 · 최근 7일 · 최근 30일 · 질문 · 판정 요청 · 파일 · AI)라 한 줄로 두고 옆으로 밀어요(세 줄로 쌓여 결과를 밀어내지 않게).
-   칸 위아래 여백 8px 안에 누름 자리(위아래 6px)가 들어가 잘리지 않아요. */
+   칸 위아래 여백 8px 안에 누름 자리(위아래 7px)가 들어가 옆으로 미는 칸에 잘리지 않아요. */
 .room-find-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .room-find-filters::-webkit-scrollbar { display: none; }
 .room-find-filters > :is(button, select) { flex: none; white-space: nowrap; }
 .room-find-filters select { max-width: 60vw; }
-.ms-filters { padding-top: 0; }
 .ms-show-all { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); margin: 0 var(--gut); padding: 0; }
