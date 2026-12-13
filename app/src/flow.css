@@ -433,5 +433,5 @@ button.evidence-chip:hover, button.evidence-chip[aria-expanded="true"] { color: 
 .channel-work-items { list-style: none; padding: 0; }
 .channel-work-items li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; overflow-wrap: anywhere; }
 .channel-work-details { margin-block: 12px; }
-.channel-work-details > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; } /* 다른 접기 줄과 같은 › 아이콘(MX-019) */
+.channel-work-details > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; min-height: var(--h-xs); } /* 다른 접기 줄과 같은 › 아이콘(MX-019) */
 .channel-work-details > summary::-webkit-details-marker { display: none; }

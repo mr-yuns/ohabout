@@ -43,7 +43,7 @@
 /* 날짜 구분 줄(오늘·어제·이번 주·그 전): 대화 칸의 묶음 이름(.side-label)과 같은 작은 회색 보통 글자·여백 */
 .solo-day { padding: 12px 8px 3px; color: var(--sub); font-size: var(--fs-caption); font-weight: 400; }
 /* 제목 글자는 제자리에 두고 강조만 양옆으로 6px 넓힘(2px 이면 강조가 글자에 붙어 보임) */
-.solo-list-title { font: inherit; color: inherit; border-radius: var(--r-chip); padding: 0 8px; margin: 0 -8px; }
+.solo-list-title { font: inherit; color: inherit; border-radius: var(--r-chip); min-height: var(--h-xs); padding: 0 8px; margin: 0 -8px; }
 .solo-list-title:hover { background: var(--hover); }
 .solo-list-foot { flex: none; padding: 8px 16px 12px; font-size: var(--fs-caption); color: var(--sub); overflow-wrap: anywhere; border-top: 1px solid var(--line-soft); }
 .solo-note { display: flex; flex-direction: column; gap: 2px; margin: 2px 4px 8px; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-meta); line-height: var(--lh-ui); }

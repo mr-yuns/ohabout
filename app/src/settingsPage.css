@@ -264,7 +264,7 @@
 .page.settings .set-tile { border-radius: var(--r-ctl); background: var(--accent-soft); }
 .page.settings .set-body .input:not(:disabled):not([readonly]), .page.settings .set-body textarea.input { border-color: var(--field-line); }
 /* 접어 둔 긴 구역(봇 기억·안전 실행 상태·내 방식): 제목 줄을 누르면 펼쳐요(소유자 승인 제안) */
-.set-fold > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: default; padding: 4px 0; border-radius: var(--r-chip); }
+.set-fold > summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: default; min-height: var(--h-xs); padding: 0; border-radius: var(--r-chip); }
 .set-fold > summary::-webkit-details-marker { display: none; }
 .page.settings .set-body .set-fold > summary > h3 { margin: 0; }
 .set-fold > summary .set-fold-sum { color: var(--sub); font-size: var(--fs-meta); font-weight: 400; }

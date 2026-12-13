@@ -157,7 +157,8 @@
 .svc-ask-text, .svc-line-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; line-height: var(--lh-ui); text-align: left; }
 .svc-ask-text b, .svc-line-text b { font-size: var(--fs-ui); font-weight: 600; color: var(--ink); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .svc-ask-text small, .svc-line-text small { font-size: var(--fs-meta); color: var(--sub); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.svc-ask-btns { flex: none; display: flex; gap: 6px; }
+.svc-ask-btns { flex: none; display: flex; align-items: center; gap: 8px; }
+.svc-ask-btns .icon-btn.sm { width: var(--h-sm); height: var(--h-sm); } /* sm 단추(28)와 같은 줄: 아이콘 단추 md */
 .svc-line-icon { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
 .svc-line-icon.gray { background: var(--chip); color: var(--sub); }
 .svc-line-icon .spin { width: 14px; height: 14px; }

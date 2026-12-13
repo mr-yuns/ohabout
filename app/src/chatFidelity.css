@@ -33,7 +33,7 @@
 
 /* 묶음 머리 */
 .sidebar .c-lab { padding: 12px 4px 4px 4px; gap: 4px; min-height: 20px; font-size: var(--fs-meta); }
-.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px; margin-left: -2px; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); }
+.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; min-height: var(--h-xs); padding: 0 4px; margin-left: -2px; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); }
 .sidebar .c-labb:hover { background: var(--side-hover); color: var(--ink); }
 .sidebar .c-labb > .chev { color: var(--muted); }
 .sidebar .c-labb svg[width="11"]:not(.chev) { color: var(--warn); fill: currentColor; }

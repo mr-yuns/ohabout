@@ -403,7 +403,7 @@ input[type="checkbox"], input[type="radio"] {
 /* 머리 칩 한 줄 높이 28 하나·알약(MX-012): 단계·진행·공지·봇·서비스 봇·구성원 묶음 */
 .stage-chip { display: inline-flex; align-items: center; gap: 4px; height: var(--h-sm); padding: 0 12px; border-radius: var(--r-chrome); background: var(--chip); color: var(--ink-2); font-size: var(--fs-meta); font-weight: 500; flex: 0 1 auto; min-width: 88px; max-width: 220px; white-space: nowrap; transition: background var(--dur-fast); }
 .stage-chip .stage-n, .stage-chip svg { flex: none; }
-.stage-chip.n-only { min-width: 0; padding: 0 8px; } /* 좁은 머리글: 단계 번호와 ▾만이라 자리를 비워 두지 않아요(내 봇 칩의 플랫폼 이름이 남게, lib/layout.js headerFit) */
+.stage-chip.n-only { min-width: var(--h-sm); padding: 0 8px; } /* 좁은 머리글: 단계 번호와 ▾만이라 자리를 비워 두지 않아요(내 봇 칩의 플랫폼 이름이 남게, lib/layout.js headerFit) */
 .stage-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage-chip:not(:disabled):hover { background: var(--active); }
 .stage-chip svg { color: var(--muted); }
@@ -2290,7 +2290,7 @@ html[data-input="key"] .menu-item.menu-item:focus-visible { outline: none; backg
 .effort-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .effort-head .menu-label { padding: 0; }
 .effort-now { font-size: var(--fs-meta); font-weight: 500; color: var(--ink); }
-.effort-reset { font-size: var(--fs-meta); color: var(--accent-ink); padding: 0 4px; }
+.effort-reset { font-size: var(--fs-meta); color: var(--accent-ink); min-height: var(--h-xs); padding: 0 4px; }
 .effort-reset:disabled { color: var(--sub); cursor: not-allowed; }
 .effort-slider { margin: 6px 0 0; }
 .effort-slider input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; }

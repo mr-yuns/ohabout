@@ -98,6 +98,7 @@
 .side-jumps { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 0 6px 2px; }
 .sidebar .room-row { height: 32px; padding: 0 8px; border-radius: var(--r-ctl); }
 .sidebar .room-list > .slide-thumb.row { border-radius: var(--r-ctl); }
+.side-jump { min-height: var(--h-xs); }
 .side-jump .room-icon { color: var(--muted); }
 .side-jump.has .room-title { color: var(--ink); font-weight: 600; }
 /* 홈의 '에이전트가 기다려요' 줄: 오른쪽 주황 글(까닭) */
@@ -297,7 +298,7 @@
 .solo-heading > .room-head-face { flex: none; display: inline-flex; }
 .solo-heading .solo-head-ai.solo-ai-icon { width: auto; height: auto; }
 .solo-heading .room-ttl .solo-title { margin-left: 0; font-size: var(--fs-body); font-weight: 600; letter-spacing: -.01em; line-height: var(--lh-tight); }
-.solo-heading .room-ttl .solo-title-btn { padding: 0 4px 0 0; max-width: 100%; } /* 글자는 채팅 제목과 같은 x(왼쪽 여백 없음, 음수 여백은 칸 폭 계산을 줄여 글이 잘렸음) */
+.solo-heading .room-ttl .solo-title-btn { min-height: var(--h-xs); padding: 0 4px 0 0; max-width: 100%; } /* 글자는 채팅 제목과 같은 x(왼쪽 여백 없음, 음수 여백은 칸 폭 계산을 줄여 글이 잘렸음) */
 .solo-heading .solo-sub { display: flex; align-items: center; gap: 6px; min-width: 0; height: 1.3em; }
 .solo-heading .solo-sub :is(.solo-folder, .solo-folder-in, .solo-model) { line-height: inherit; }
 .solo-heading .solo-sub .solo-folder-in svg { width: 11px; height: 11px; }
