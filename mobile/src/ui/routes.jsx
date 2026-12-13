@@ -11,7 +11,9 @@ import { GroupEdit } from './ChatGroups.jsx';
 import BrowseChannels from './BrowseChannels.jsx';
 import RoomScreen from './RoomScreen.jsx';
 import { botOthersOf } from '@core/settings.mjs';
-import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, LanguagePage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
+import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, LanguagePage, ModerationPage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
+import { FeedbackAdminPage, UsersAdminPage } from './OrgAdmin.jsx';
+import { FeedbackPage, WhatsNewPage } from './SettingsApp.jsx';
 import { SoloChat } from './HomeAi.jsx';
 import Ask from './Ask.jsx';
 import Activity from './Activity.jsx';
@@ -79,7 +81,13 @@ export const ROUTES = {
   'settings.display': (p, c) => <DisplayPage theme={c.shared?.theme} onTheme={(t) => c.setShared('theme', t)} onBack={c.back} />,
   'settings.language': (p, c) => <LanguagePage language={c.shared?.language} onLanguage={(l) => c.setShared('language', l)} onBack={c.back} />,
   'settings.devices': (p, c) => <DevicesPage room={c.room} toast={c.toast} onBack={c.back} />,
-  'settings.about': (p, c) => <AboutPage onBack={c.back} />,
+  'settings.about': (p, c) => <AboutPage onBack={c.back} onWhatsNew={() => c.go('settings.whatsNew')} />,
+  'settings.whatsNew': (p, c) => <WhatsNewPage onBack={c.back} />,
+  'settings.feedback': (p, c) => <FeedbackPage room={c.room} toast={c.toast} onBack={c.back} />,
+  // 앱 관리자 화면(Mac 설정 › 관리 묶음): 사용자 관리 · 개선 요청 · 신고 관리. 관리자가 아니면 서버가 거절하고, 줄도 보이지 않아요.
+  'settings.users': (p, c) => <UsersAdminPage room={c.room} me={c.user} toast={c.toast} onBack={c.back} onProfile={(person) => c.go('profile', { userId: person.id, person })} />,
+  'settings.feedbackAdmin': (p, c) => <FeedbackAdminPage room={c.room} toast={c.toast} onBack={c.back} />,
+  'settings.moderation': (p, c) => <ModerationPage room={c.room} onBack={c.back} />,
   'settings.reports': (p, c) => <ReportsPage room={c.room} onBack={c.back} />,
   'settings.blocked': (p, c) => <BlocksPage room={c.room} onBack={c.back} toast={c.toast} />,
   // 설정 › 연결(서비스 봇 외부 연결, 설계안 7.8): 보기와 [끊기]만

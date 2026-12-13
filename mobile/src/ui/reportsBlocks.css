@@ -37,3 +37,12 @@
 .block-row small { font-size: var(--fs-sm2); color: var(--sub); }
 .reports-wrap > .section-body { margin: 0 var(--gut); }
 .reports-wrap > .section-foot { padding: 8px calc(var(--gut) + 16px) 0; }
+/* 신고 관리(운영자): 오래된 미검토 알림, 검토 시트의 상태 고르기·메모 */
+.rep-warn { display: flex; align-items: center; gap: 6px; color: var(--warn-ink); }
+.rep-facts > div.col { flex-direction: column; gap: 4px; }
+.rep-facts > div.col dd { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rep-review { border: 0; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; min-width: 0; }
+.rep-review legend { padding: 0; margin-bottom: 8px; font-size: var(--fs-md); color: var(--sub); }
+.rep-seg { display: grid; grid-template-columns: repeat(2, 1fr); }
+.rep-note-field { display: grid; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
+.rep-note-field textarea { width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); resize: vertical; }

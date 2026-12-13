@@ -50,3 +50,32 @@ test('2.33 폰 알림 › [시험 알림]: 이 폰에 등록됐을 때만, 서�
   assert.equal(ko('settings.notify.test'), '시험 알림');
   for (const k of ['pushTestHint', 'pushTestSent', 'pushTestOff', 'pushTestNoDevice']) assert.doesNotMatch(en(`mobile.me.${k}`), /[가-힣]/, k);
 });
+
+test('관리(앱 관리자): 사용자 관리 · 개선 요청 · 신고 관리 줄과 화면이 Mac 과 같은 요청을 씀', () => {
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /\{user\.isAdmin \? <NavRow icon="People"[^\n]*onGo\('settings\.users'\)/);
+  assert.match(me, /\{user\.isAdmin \? <NavRow icon="Megaphone"[^\n]*onGo\('settings\.feedbackAdmin'\)/);
+  assert.match(me, /\{user\.isAdmin && user\.moderationReports === true \? <NavRow icon="Shield"[^\n]*onGo\('settings\.moderation'\)/);
+  const admin = read('src/ui/OrgAdmin.jsx');
+  for (const req of ["'GET', '/api/admin/users'", "'GET', '/api/admin/settings'", "'PATCH', '/api/admin/settings'", "`/api/admin/users/${u.id}`", "`/api/admin/users/${u.id}/reset-password`", "'/api/admin/audit?limit=100'", "'GET', '/api/feedback'", "`/api/feedback/${item.id}/issue`", "'PATCH', `/api/feedback/${item.id}`", "'DELETE', `/api/feedback/${item.id}`"]) assert.ok(admin.includes(req), req);
+  // 위험한 동작은 확인 시트(Mac Confirm 과 같은 문구), 임시 비밀번호는 한 번만 보이는 시트
+  for (const k of ['settings.users.askDisable', 'settings.users.askAdmin', 'settings.users.askReset', 'settings.users.askApprovalOff', 'settings.users.askOrgRevoke', 'ui.approveAllAsk', 'settings.users.tempDesc', 'chat.feedback.deleteAsk']) assert.ok(admin.includes(`t('${k}'`), k);
+  const rb = read('src/ui/ReportsBlocks.jsx');
+  assert.match(rb, /const path = admin \? '\/api\/admin\/reports' : '\/api\/reports';/);
+  assert.match(rb, /api\('PATCH', `\/api\/admin\/reports\/\$\{item\.id\}`, \{ status, version: item\.version, resolutionNote: note \}\)/);
+  assert.match(rb, /err\?\.code === 'report_version_changed' \|\| err\?\.code === 'report_missing'/);
+  const routes = read('src/ui/routes.jsx');
+  for (const r of ['settings.users', 'settings.feedbackAdmin', 'settings.moderation', 'settings.feedback', 'settings.whatsNew']) assert.ok(routes.includes(`'${r}': (p, c) =>`), r);
+});
+
+test('2.31 차단 해제는 Mac 처럼 한 번 묻고, 2.33 의견 보내기는 Mac 과 같은 규칙·요청(글만), 릴리스 노트는 노트가 있을 때만', () => {
+  const rb = read('src/ui/ReportsBlocks.jsx');
+  assert.match(rb, /title=\{asking \? t\('misc\.block\.askUnblock', \{ name: asking\.name \}\) : ''\}/);
+  const app = read('src/ui/SettingsApp.jsx');
+  assert.match(app, /feedbackProblem\(\{ kind, title, body \}\)/);
+  assert.match(app, /room\.api\('POST', '\/api\/feedback', \{ kind, title: title\.trim\(\), body, appVersion: env\?\.appVersion \|\| '', os: env\?\.os \|\| '' \}\)/);
+  assert.match(app, /room\.api\('POST', `\/api\/feedback\/\$\{r\.id\}\/submit`\)/);
+  assert.match(read('src/ui/Me.jsx'), /\{RELEASES\.length && onWhatsNew \?/);
+  // 비밀번호 바꾸기도 로그인 화면처럼 세기·같음 표시
+  assert.match(read('src/ui/Me.jsx'), /<Meter pw=\{next\} min=\{min \|\| 6\} \/>/);
+});

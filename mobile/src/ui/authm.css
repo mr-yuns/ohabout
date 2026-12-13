@@ -106,15 +106,15 @@ html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
 .acts2 > .m-note.center { align-self: center; text-align: center; }
 
 /* P4 묶음 A: Mac 로그인 화면(auth.css)과 같은 부품의 폰 값. 공용 부품 Meter·Match·Steps 가 Mac 과 같은 이름표(au-*)를 그려요. color-mix 없이 공용 토큰만. */
-.m-fld .au-meter { display: flex; align-items: center; gap: 4px; margin-top: -2px; }
-.m-fld .au-meter i { flex: 1 1 0; max-width: 48px; height: 4px; border-radius: var(--r-key); background: var(--chip); }
-.m-fld .au-meter small { margin-left: 6px; color: var(--sub); font-size: var(--fs-md); font-weight: 500; white-space: nowrap; }
-.m-fld .au-meter[data-s="1"] i:nth-child(1) { background: var(--danger); } .m-fld .au-meter[data-s="1"] small { color: var(--m-danger-t); }
-.m-fld .au-meter[data-s="2"] i:nth-child(-n+2) { background: var(--warn); }
-.m-fld .au-meter[data-s="3"] i:nth-child(-n+3) { background: var(--ok); }
-.m-fld .au-meter[data-s="4"] i { background: var(--ok); } .m-fld .au-meter[data-s="3"] small, .m-fld .au-meter[data-s="4"] small { color: var(--ok-ink); }
-.m-fld .au-match { display: flex; align-items: center; gap: 4px; font-size: var(--fs-md); font-weight: 500; margin-top: -2px; } .m-fld .au-match.ok { color: var(--ok-ink); } .m-fld .au-match.no { color: var(--m-danger-t); }
-.m-fld .au-match svg.i, .m-fld .au-meter svg.i { stroke-width: 2; }
+:is(.m-fld, .field) .au-meter { display: flex; align-items: center; gap: 4px; margin-top: -2px; }
+:is(.m-fld, .field) .au-meter i { flex: 1 1 0; max-width: 48px; height: 4px; border-radius: var(--r-key); background: var(--chip); }
+:is(.m-fld, .field) .au-meter small { margin-left: 6px; color: var(--sub); font-size: var(--fs-md); font-weight: 500; white-space: nowrap; }
+:is(.m-fld, .field) .au-meter[data-s="1"] i:nth-child(1) { background: var(--danger); } :is(.m-fld, .field) .au-meter[data-s="1"] small { color: var(--m-danger-t, var(--danger-ink)); }
+:is(.m-fld, .field) .au-meter[data-s="2"] i:nth-child(-n+2) { background: var(--warn); }
+:is(.m-fld, .field) .au-meter[data-s="3"] i:nth-child(-n+3) { background: var(--ok); }
+:is(.m-fld, .field) .au-meter[data-s="4"] i { background: var(--ok); } :is(.m-fld, .field) .au-meter[data-s="3"] small, :is(.m-fld, .field) .au-meter[data-s="4"] small { color: var(--ok-ink); }
+:is(.m-fld, .field) .au-match { display: flex; align-items: center; gap: 4px; font-size: var(--fs-md); font-weight: 500; margin-top: -2px; } :is(.m-fld, .field) .au-match.ok { color: var(--ok-ink); } :is(.m-fld, .field) .au-match.no { color: var(--m-danger-t, var(--danger-ink)); }
+:is(.m-fld, .field) .au-match svg.i, :is(.m-fld, .field) .au-meter svg.i { stroke-width: 2; }
 .m-fld .m-opt { margin-left: 6px; font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
 /* 잠김: 경고 판 + 남은 시간 막대(Mac .au-lockbox) */
 .m-lockbox { display: flex; gap: 12px; padding: 12px; border-radius: var(--r-ctl); background: var(--warn-bg); border: 1px solid var(--line); }

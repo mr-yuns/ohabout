@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN, SUPPORT_EMAIL } from '@core/brand.mjs';
 import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic, putPhoto } from './parts.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
+import { Match, Meter } from '@app/components/authParts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
@@ -12,6 +13,7 @@ import { MBrand } from './brand.jsx';
 import { markAdding } from './addAccount.js';
 import { OrgHomeForm } from './OrgHome.jsx';
 import { MacRowValue } from './SetupMac.jsx';
+import { RELEASES } from './SettingsApp.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
 import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
@@ -396,6 +398,10 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company || (org?.isPublic ? t('mobile.me.none') : '')} onClick={() => onGo('org')} />
         {/* 가입 승인(관리자만, PR-07): 회사 화면의 가입 승인 묶음으로 바로 */}
         {org?.me?.orgAdmin ? <NavRow icon="PersonAdd" tone="t1" title={t('nav.rail.approvals')} onClick={() => onGo('org', { focus: 'pending' })} /> : null}
+        {/* 앱 관리자만(Mac 설정의 관리 묶음과 같은 차례): 사용자 관리 · 개선 요청 · 신고 관리 */}
+        {user.isAdmin ? <NavRow icon="People" tone="t0" title={t('settings.nav.users')} onClick={() => onGo('settings.users')} /> : null}
+        {user.isAdmin ? <NavRow icon="Megaphone" tone="t4" title={t('settings.nav.feedback')} onClick={() => onGo('settings.feedbackAdmin')} /> : null}
+        {user.isAdmin && user.moderationReports === true ? <NavRow icon="Shield" tone="t5" title={t('settings.nav.moderation')} onClick={() => onGo('settings.moderation')} /> : null}
       </Section>
       {user.userBlocks === true || user.moderationReports === true ? (
         <Section title={t('settings.group.privacy')}>
@@ -405,6 +411,7 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
       ) : null}
       <Section title={t('settings.group.app')}>
         <NavRow icon="Info" tone="t5" title={t('settings.nav.about')} value={`${pkg.version}`} onClick={() => onGo('settings.about')} />
+        <NavRow icon="Chat" tone="t2" title={t('nav.rail.feedback')} onClick={() => onGo('settings.feedback')} />
         {onReplaySetup ? <NavRow icon="Sparkle" tone="t3" title={t('mobile.me.replaySetup')} onClick={onReplaySetup} /> : null}
       </Section>
       <Section className="logout-section" footer={t('mobile.me.logoutFooter')}>
@@ -460,6 +467,12 @@ export function ReportsPage({ room, onBack }) {
   const { t } = useT();
   const api = useCallback((...args) => room.api(...args), [room]);
   return <Page title={t('settings.nav.reports')} onBack={onBack}><ReportsList api={api} /></Page>;
+}
+// 설정 › 신고 관리(앱 관리자 + 신고 기능): Mac 과 같은 목록(GET /api/admin/reports)을 상태로 거르고, 신고를 눌러 처리 상태·메모를 저장해요.
+export function ModerationPage({ room, onBack }) {
+  const { t } = useT();
+  const api = useCallback((...args) => room.api(...args), [room]);
+  return <Page title={t('settings.nav.moderation')} onBack={onBack}><p className="page-lead">{t('settings.moderationSub')}</p><ReportsList api={api} admin /></Page>;
 }
 export function BlocksPage({ room, onBack, toast }) {
   const { t } = useT();
@@ -711,8 +724,8 @@ export function PasswordPage({ room, toast, onBack }) {
       <Section footer={t('mobile.me.pwFooter')}>
         <div className="form-card">
           <Field label={t('account.login.current')}><input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
-          <Field label={t('account.login.next')} hint={min ? t('mobile.me.pwMin', { min }) : undefined}><input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
-          <Field label={t('account.login.again')}><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Field>
+          <Field label={t('account.login.next')} hint={min ? t('mobile.me.pwMin', { min }) : undefined}><input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /><Meter pw={next} min={min || 6} /></Field>
+          <Field label={t('account.login.again')}><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /><Match a={next} b={again} /></Field>
         </div>
       </Section>
       {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
@@ -806,7 +819,8 @@ export function DevicesPage({ room, toast, onBack }) {
   };
   return (
     <Page title={t('mobile.me.devices')} onBack={onBack}>
-      {problem && !list ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
+      {/* 못 불러왔을 때 Mac(ErrorLine)처럼 다시 시도할 수 있게 */}
+      {problem && !list ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); load(); }}>{t('common.retry')}</button></p> : null}
       {!list && !problem ? <Skeleton rows={3} kind="devices" /> : null}
       {list ? (
         <Section title={t('account.devices.title')} footer={t('mobile.me.devEndedFooter')}>
@@ -1169,7 +1183,7 @@ function ServiceRows() {
   );
 }
 
-export function AboutPage({ onBack }) {
+export function AboutPage({ onBack, onWhatsNew = null }) {
   const { t } = useT();
   return (
     <Page title={t('settings.nav.about')} onBack={onBack}>
@@ -1183,6 +1197,7 @@ export function AboutPage({ onBack }) {
         <InfoRow icon="Link" tone="t1" title={t('room.info.links')} sub={t('mobile.me.aboutLinkSub')} />
         <InfoRow icon="Lock" tone="t3" title={t('mobile.me.aboutChannel')} sub={t('mobile.me.aboutChannelSub')} />
       </Section>
+      {RELEASES.length && onWhatsNew ? <Section><NavRow icon="Sparkle" tone="t3" title={t('settings.whatsNew.title')} value={RELEASES[0].id} onClick={onWhatsNew} /></Section> : null}
       <ServiceRows />
     </Page>
   );

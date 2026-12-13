@@ -1,0 +1,95 @@
+// 설정 › 앱: 의견 보내기(Mac 계정 메뉴 › 의견 보내기와 같은 요청·규칙)와 릴리스 노트(Mac 설정 › 앱 정보 › 릴리스 노트).
+// 의견 보내기는 글만 보내요(첨부·최근 로그 붙이기는 Mac 전용: 첨부 올리기는 Mac 앱의 파일 경로를 쓰고, 로그는 Mac 의 기록이에요).
+// 릴리스 노트는 노트(app/src/whats-new.md)가 하나라도 있을 때만 들어가는 줄이 보여요(Mac 과 같이, 없으면 숨김).
+import React, { useEffect, useState } from 'react';
+import { Device } from '@capacitor/device';
+import { FEEDBACK_BODY_MAX, FEEDBACK_KINDS, FEEDBACK_TITLE_MAX, bodyAfterKindChange, envNote, feedbackProblem, templateOf } from '@app/lib/feedback.js';
+import { releaseHistory } from '@app/lib/whatsNew.js';
+import { dateText } from '@app/lib/format.js';
+import { useT } from '@app/lib/i18n.jsx';
+import whatsNewText from '@app/whats-new.md?raw';
+import pkg from '../../package.json';
+import { Busy, Field, Header, Icon, Section, errorText, haptic } from './parts.jsx';
+import './orgAdmin.css';
+
+export const RELEASES = releaseHistory(whatsNewText);
+
+function Page({ title, onBack, children }) {
+  return (
+    <div className="screen">
+      <Header title={title} onBack={onBack} />
+      <div className="scroll grouped">{children}</div>
+    </div>
+  );
+}
+
+// 함께 보내는 앱 정보: 앱 버전과 OS(예: iOS 18.2). 서버가 다시 거르므로 모양만 맞춰요.
+async function phoneEnv() {
+  let os = '';
+  try { const info = await Device.getInfo(); os = `${info.operatingSystem === 'ios' ? 'iOS' : info.operatingSystem === 'android' ? 'Android' : ''} ${info.osVersion || ''}`.trim(); } catch { os = ''; }
+  return { appVersion: pkg.version, os };
+}
+
+export function FeedbackPage({ room, toast, onBack }) {
+  const { t } = useT();
+  const [kind, setKind] = useState('request');
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState(templateOf('request'));
+  const [error, setError] = useState('');
+  const [env, setEnv] = useState(null);
+  useEffect(() => { phoneEnv().then(setEnv); }, []);
+  const problem = feedbackProblem({ kind, title, body });
+  const changeKind = (next) => { haptic('select'); setBody((cur) => bodyAfterKindChange(cur, kind, next)); setKind(next); setError(''); };
+  const send = async () => {
+    if (problem) { setError(problem); return; }
+    setError('');
+    const r = await room.api('POST', '/api/feedback', { kind, title: title.trim(), body, appVersion: env?.appVersion || '', os: env?.os || '' });
+    // 다 보냈다고 알려요(서버가 이때 이슈를 올림). 실패해도 서버가 알아서 올리므로 보낸 결과는 그대로예요.
+    await room.api('POST', `/api/feedback/${r.id}/submit`).catch(() => {});
+    haptic('ok');
+    toast(t('chat.feedback.sent'));
+    onBack();
+  };
+  return (
+    <Page title={t('chat.feedback.dlgTitle')} onBack={onBack}>
+      <Section className="seg-section" title={t('chat.feedback.kind')}>
+        <div className="seg" role="radiogroup" aria-label={t('chat.feedback.kind')}>
+          {FEEDBACK_KINDS.map((k) => <button key={k.value} type="button" role="radio" aria-checked={kind === k.value} className={kind === k.value ? 'on' : ''} onClick={() => changeKind(k.value)}>{k.label}</button>)}
+        </div>
+      </Section>
+      <Section>
+        <div className="form-card fb-form">
+          <Field label={t('chat.feedback.subject')} hint={`${title.length}/${FEEDBACK_TITLE_MAX}`}><input value={title} maxLength={FEEDBACK_TITLE_MAX} onChange={(e) => { setTitle(e.target.value); setError(''); }} /></Field>
+          <Field label={t('chat.feedback.body')}><textarea value={body} maxLength={FEEDBACK_BODY_MAX} onChange={(e) => { setBody(e.target.value); setError(''); }} /></Field>
+          {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
+          <Busy className="btn primary lg" disabled={!!problem} onClick={send} onError={(e) => { haptic('bad'); setError(errorText(e)); }}>{t('composer.send')}</Busy>
+        </div>
+      </Section>
+      <div className="fb-notes">
+        <p><Icon.Info size={14} />{t('chat.feedback.adminSees')}</p>
+        {envNote(env) ? <p>{envNote(env)}</p> : null}
+      </div>
+    </Page>
+  );
+}
+
+export function WhatsNewPage({ onBack }) {
+  const { t } = useT();
+  return (
+    <Page title={t('settings.whatsNew.title')} onBack={onBack}>
+      <Section>
+        {RELEASES.map((release) => (
+          <article key={release.id} className="wn-rel">
+            <header><h3>{release.id}</h3><time dateTime={release.date}>{dateText(release.date)}</time></header>
+            {release.features.length ? (
+              <ul aria-label={t('settings.whatsNew.features')}>
+                {release.features.map((f) => <li key={f.name}><b>{f.name}</b><p>{f.text}</p></li>)}
+              </ul>
+            ) : null}
+            {release.fixes ? <p className="wn-fix">{t('settings.whatsNew.fixes')}</p> : null}
+          </article>
+        ))}
+      </Section>
+    </Page>
+  );
+}
