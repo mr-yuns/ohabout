@@ -743,6 +743,11 @@ export function PushPage({ room, push, toast, onBack }) {
       setPrefs(out.prefs);
     } catch (e) { setPrefs(before); toast(errorText(e), 'bad'); }
   };
+  const sendTest = async () => {
+    const r = await room.api('POST', '/api/me/push/test');
+    if (r?.sent) { haptic('ok'); toast(t('mobile.me.pushTestSent')); return; }
+    toast(t(r?.reason === 'off' ? 'mobile.me.pushTestOff' : 'mobile.me.pushTestNoDevice'), 'bad');
+  };
   const unavailable = state === 'off'; // 이 빌드에서 알림을 쓸 수 없으면 스위치를 꺼 둬요(안내 문구와 어긋나지 않게)
   return (
     <Page title={t('mobile.me.pushTitle')} onBack={onBack}>
@@ -772,6 +777,12 @@ export function PushPage({ room, push, toast, onBack }) {
             ) : null}
             <Switch checked={prefs.deferToMac} disabled={!prefs.enabled} onChange={(v) => save({ deferToMac: v })} label={t('mobile.me.pushDefer')} hint={t('mobile.me.pushDeferHint')} />
           </Section>
+          {/* [시험 알림](Mac 설정 › 알림과 같은 이름): 이 폰에 실제로 한 번 보내 닿는지 봐요(30초에 한 번) */}
+          {state === 'registered' ? (
+            <Section footer={t('mobile.me.pushTestHint')}>
+              <div className="push-test"><Busy className="btn" disabled={!prefs.enabled} onClick={sendTest} onError={(e) => toast(errorText(e), 'bad')}>{t('settings.notify.test')}</Busy></div>
+            </Section>
+          ) : null}
           <p className="lead-note"><Icon.Lock size={16} /> {t('mobile.me.pushPrivacy')}</p>
         </>
       ) : null}

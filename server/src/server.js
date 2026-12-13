@@ -6148,6 +6148,21 @@ export function createRoomServer({
       q.dropPushSession.run(user.s_key);
       return { ok: true };
     }),
+    // 시험 알림(Mac 설정 › 알림의 [시험 알림]과 같은 자리, 폰 설정 › 폰 알림): 이 폰(이 로그인 세션)에만 한 번 보내 실제로 닿는지 봐요.
+    // 알림을 꺼 두었으면 보내지 않고 까닭을 돌려줘요(방해 금지 시간은 사람이 직접 누른 것이라 보지 않아요). 30초에 한 번.
+    // → { sent: true } · { sent: false, reason: 'off' | 'no_device' | 'no_server' }
+    R('POST', '/api/me/push/test', (req) => {
+      const user = auth(req);
+      if (user.s_client !== 'mobile') throw new HttpError(400, 'not_mobile', 'errors.not_mobile');
+      hit(`pushtest:${user.id}`, 1, 'errors.too_fast_5', 30e3);
+      if (!pushOn) return { sent: false, reason: 'no_server' };
+      const d = q.pushBySession.get(user.s_key);
+      if (!d || !pushSender(d)) return { sent: false, reason: 'no_device' };
+      if (!pushPrefsOf(user.id).enabled) return { sent: false, reason: 'off' };
+      const msg = pushContent(user.id, 'test', {}, null, d.lang || 'ko');
+      deliverPush(d, { ...msg, data: { ...msg.data, recipientId: user.id, notificationSession: d.notification_session } }, 0);
+      return { sent: true };
+    }),
     // 폰 알림 설정(사람마다 하나, 모든 폰에 같게): 켬·끔, 범위(important: 멘션·질문·판정·답·결과·차례와 다이렉트 메시지 / all: 모든 새 메시지),
     // 방해 금지 시간(tz 시간대의 HH:MM~HH:MM, null 이면 없음), Mac 을 쓰는 중이면 2분 미루기(deferToMac).
     // 사용자별 설정(Mac·폰이 함께 쓰는 값: favoritePeople · chatGroups). 본인만 읽고 씁니다. 마지막에 쓴 것이 이깁니다(updatedAt 이 늦은 쪽).

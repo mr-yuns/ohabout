@@ -41,3 +41,12 @@ test('2.32 계정·2.7 처음 설정: Mac 처럼 프로필 사진 고르기·자
   assert.match(setup, /\.\.\.\(state\.photo !== undefined \? \{ photo: state\.photo \} : \{\}\)/);
   assert.match(read('src/ui/setupm.css'), /body:has\(\.m-setup\) \.sheet-back \{ z-index: 80; \}/);
 });
+
+test('2.33 폰 알림 › [시험 알림]: 이 폰에 등록됐을 때만, 서버가 이 폰에 한 번 보내고 까닭을 알려 줌', () => {
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /await room\.api\('POST', '\/api\/me\/push\/test'\)/);
+  assert.match(me, /\{state === 'registered' \? \(/);
+  assert.match(me, /t\(r\?\.reason === 'off' \? 'mobile\.me\.pushTestOff' : 'mobile\.me\.pushTestNoDevice'\)/);
+  assert.equal(ko('settings.notify.test'), '시험 알림');
+  for (const k of ['pushTestHint', 'pushTestSent', 'pushTestOff', 'pushTestNoDevice']) assert.doesNotMatch(en(`mobile.me.${k}`), /[가-힣]/, k);
+});
