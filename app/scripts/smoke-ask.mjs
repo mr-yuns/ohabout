@@ -57,9 +57,17 @@ try {
   ok('답이 나올 때까지 서버의 메시지 수는 그대로(' + before + ')');
 
   // 4. 참고한 곳 열기 → 답 창이 닫히고 그 채널이 열림
-  // 참고한 곳은 실행마다 달라서(견본 자료의 검색 순서), 첫 곳을 열고 아래에서 그 채널로 공유해 올린 글이 열린 채널에 보이게 해요.
-  const first = refs[0];
-  await ui.clickCss('.ak-src');
+  // 참고한 곳은 실행마다 달라서(견본 자료의 검색 순서), 아래에서 그 채널로 공유해 올린 글이 열린 채널에 보이게 공유 메뉴에도 있는 곳을 열어요.
+  // 공유 메뉴는 워크스페이스 앞 채널 4개만 보여서(App.jsx AskPanel rooms) 참고한 곳 첫 번째가 메뉴에 없을 수 있어요. 견본 채널 6개라 참고한 곳 3곳 가운데 하나는 늘 메뉴에 있어요.
+  await ui.click('채널에 공유', '.ak-acts button');
+  await ui.has('.menu');
+  const shareTo = await ui.read(`[...document.querySelectorAll('.menu button')].map((b) => b.innerText.trim().split('\\n').at(-1))`);
+  await ui.key('Escape', 'Escape', 27);
+  await ui.gone('.menu');
+  if (!(await ui.read(`!!document.querySelector('.ak-src')`))) throw new Error('공유 메뉴를 Esc 로 닫았는데 답 창까지 닫혔어요');
+  const first = refs.find((r) => shareTo.includes(r));
+  if (!first) throw new Error(`공유 메뉴(${shareTo})에 참고한 곳(${refs})이 하나도 없어요`);
+  await ui.click(first, '.ak-src', true);
   await ui.gone('.ak-panel, .ask-panel');
   await ui.shows('.room-title, .topbar, #topbar', first).catch(() => {});
   ok('참고한 곳을 누르면 답 창이 닫히고 그 채널로 이동: ' + first);
