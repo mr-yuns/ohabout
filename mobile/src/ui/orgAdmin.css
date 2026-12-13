@@ -1,5 +1,5 @@
 /* 설정 › 사용자 관리·개선 요청(OrgAdmin.jsx)과 의견 보내기·릴리스 노트(SettingsApp.jsx) */
-.page-lead { margin: 4px calc(var(--gut) + 16px) 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.page-lead { margin: 4px calc(var(--gut) + 16px) 12px; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 /* 묶음 머리: 이름 · 수 · (승인 대기면) [모두 승인] */
 .ua-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .ua-head .chip { font-size: var(--fs-sm); }
@@ -31,9 +31,11 @@
 .fa-row { gap: 10px; }
 .fa-row .nav-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .fa-kind, .fa-status { height: 24px; font-size: var(--fs-sm); }
-.fa-kind.issue { background: var(--warn-bg); color: var(--warn-ink); }
-.fa-status.new { background: var(--accent-soft); color: var(--accent-ink); }
-.fa-status.done { background: var(--ok-bg); color: var(--ok-ink); }
+/* Mac 개선 요청 목록과 같은 색: 이슈는 빨강 계열, 요청 사항은 강조색 칩. 상태는 칩이 아니라 글자(새 요청만 강조색) */
+.fa-kind.issue { background: var(--danger-bg); color: var(--danger-ink); }
+.fa-kind:not(.issue) { background: var(--accent-soft); color: var(--accent-ink); }
+.fa-status { padding: 0; background: none; color: var(--sub); }
+.fa-status.new { color: var(--accent-ink); font-weight: 600; }
 .fa-more { display: flex; justify-content: center; padding: 0 var(--gut) 16px; }
 .fa-detail { margin: 12px calc(var(--gut) + var(--left, 0px)) 8px; display: grid; gap: 10px; }
 .fa-title { display: flex; align-items: flex-start; gap: 8px; }
@@ -58,3 +60,4 @@
 .wn-rel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 .wn-rel li b { display: block; font-size: var(--fs-base); font-weight: 600; }
 .wn-rel li p, .wn-rel .wn-fix { margin: 0; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.fb-form .field-hint { text-align: right; } /* 글자 수는 계정 화면처럼 오른쪽 */
