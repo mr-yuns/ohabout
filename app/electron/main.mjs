@@ -86,7 +86,7 @@ import { platformLimitReaders } from './ai/platformLimits.mjs';
 import { forgetLocations, locate, locateMany, childEnv } from './ai/locate.mjs';
 import { IsolationStatus, publicRows } from './isolationStatus.mjs';
 import { isolationSupported, onIsolationNotice, sweepIsolation } from './ai/isolation.mjs';
-import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
+import { AGENT_PLATFORMS, CHAT_PLATFORM_IDS, canContinueAgentTask, isAcpPlatform, isChatPlatform, cliName, platformCommands, platformName, platformOf, shortAiName } from './agentPlatforms.mjs';
 import { AcpPool } from './ai/acp.mjs';
 import { readSimHooks, setTestIsolation, testDocumentReader, FLOW_FAST, SIM_ISOLATION_LOG } from './simHooks.mjs';
 import { createScanner as programStatusScanner, nextStatus as nextProgramStatus, statusPhase, QUERY_REPLY as PROGRAM_STATUS_REPLY } from './programStatus.mjs';
@@ -3780,6 +3780,17 @@ const aiName = (ai) => {
   return ai;
 };
 const CLI_PROVIDERS = new Set(['claude', 'codex']);
+// 대화 화면으로 쓰는 플랫폼(Claude·Codex·ACP). 작업 공간을 열 때 고른 플랫폼(ws:open)은 조정부가 연결·준비까지 다시 봐요(openWorkspace).
+const chatAi = (ai) => {
+  if (!isChatPlatform(ai)) throw localError(t('main.app.platformNameIsntValid'));
+  return ai;
+};
+// 에이전트 화면의 작업을 채널 작업 공간으로 이어 갈 수 있는 플랫폼(Claude·Codex·ACP, agentPlatforms.canContinueAgentTask).
+const adoptAi = (ai) => {
+  if (!platformOf(ai)) throw localError(t('main.app.platformNameIsntValid'));
+  if (!canContinueAgentTask(ai)) throw localError(t('main.app.agentDoesntSupport', { action: t('main.app.agentAction.importAgentTask') }));
+  return ai;
+};
 // 모델·승인 방식을 고를 수 있는 AI: Claude·Codex 와 ACP 플랫폼(ACP 는 홈 대화 범위 { key } 만 받음).
 const optionAi = (ai) => {
   if (ai === 'claude' || ai === 'codex' || isAcpPlatform(ai)) return ai;
@@ -4649,7 +4660,7 @@ handle('ws:open', async (rawRoom, carry, skipFirst, rawPlatform) => {
   needUser();
   const roomId = roomNo(rawRoom);
   // 다른 Mac 에 열려 있으면 메인 확인 창으로 넘겨받기를 물어요(이 길에서만, 화면이 보내는 값으로는 건너뛸 수 없음).
-  const rec = await orchestrator.openChannelWorkspace(roomId, { carry: carry === true, skipFirst: skipFirst === true, openingPlatform: rawPlatform == null ? undefined : aiName(rawPlatform), confirmTakeover: async (other) => (await confirmBox(workspaceTakeoverText(other))).ok });
+  const rec = await orchestrator.openChannelWorkspace(roomId, { carry: carry === true, skipFirst: skipFirst === true, openingPlatform: rawPlatform == null ? undefined : chatAi(rawPlatform), confirmTakeover: async (other) => (await confirmBox(workspaceTakeoverText(other))).ok });
   orchestrator.reportStatus(roomId);
   return { ...orchestrator.workspaceInfo(roomId), ...(rec ? {} : { cancelled: true }) };
 });
@@ -4713,11 +4724,11 @@ handle('ai:newSession', (rawRoom, rawAi) => {
 });
 // 홈에서 쓰던 세션을 이 채널의 내 AI 로 이어 쓰기(#6): 고를 수 있는 홈 세션 목록과, 고른 세션 옮기기.
 // 세션의 폴더가 이 채널의 참고 폴더와 다르면 참고 폴더를 그 폴더로 바꾸는 것을 먼저 확인받습니다(폴더 고르기와 같은 판정).
-handle('ai:homeSessions', async (rawRoom, rawAi) => { needUser(); roomNo(rawRoom); return orchestrator.solo.adoptable(cliProvider(aiName(rawAi), 'importAgentTask')); });
+handle('ai:homeSessions', async (rawRoom, rawAi) => { needUser(); roomNo(rawRoom); return orchestrator.solo.adoptable(adoptAi(rawAi)); });
 handle('ai:adoptSession', async (rawRoom, rawAi, rawKey, open, skipFirst) => {
   needUser();
   const roomId = roomNo(rawRoom);
-  const ai = cliProvider(aiName(rawAi), 'importAgentTask');
+  const ai = adoptAi(rawAi);
   const key = soloNo(rawKey);
   const busy = orchestrator.sessionBusyReason(roomId);
   if (busy) throw new Error(busy);

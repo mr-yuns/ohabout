@@ -152,6 +152,12 @@ export const platformOf = (id) => BY_ID.get(String(id || '')) || null;
 export const isChatPlatform = (id) => ['native', 'acp'].includes(platformOf(id)?.connect);
 /** ACP 로 붙는 플랫폼인지 */
 export const isAcpPlatform = (id) => platformOf(id)?.connect === 'acp';
+/**
+ * 에이전트 화면에서 하던 작업을 채널 작업 공간으로 이어 갈 수 있는 플랫폼인지(ai:homeSessions·ai:adoptSession, 작업 공간의 [기존 작업으로 열기]).
+ * Claude·Codex 는 그 세션을 그대로 이어 가요. ACP 는 session/load(또는 resume)로 잇고, 못 하는 에이전트는 새 세션에 이전 대화를 넘겨요(orchestrator adoptedBlock).
+ * 터미널로만 여는 CLI 는 에이전트 화면의 작업(세션 키)이 없어 아니에요.
+ */
+export const canContinueAgentTask = (id) => isChatPlatform(id);
 /** 터미널로만 여는 플랫폼인지 */
 export const isTerminalPlatform = (id) => platformOf(id)?.connect === 'terminal';
 /** 대화 화면으로 쓰는 플랫폼 id 목록(정해 둔 순서) */
