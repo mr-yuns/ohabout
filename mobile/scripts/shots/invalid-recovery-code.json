@@ -27,7 +27,7 @@
         ]
       },
       {
-        "clickCss": ".m-card > button.m-btn"
+        "clickCss": ".m-card > button.btn.primary"
       },
       {
         "fill": [

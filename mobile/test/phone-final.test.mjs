@@ -213,7 +213,7 @@ test('홈(글라스 시안): 숫자는 굴림, 0 이면 강조색 아님, 오늘
   assert.match(src, /<DrawCheck size=\{16\} \/>\{t\('mobile\.home\.approvedDone'\)\}/);
   const css = read('src/ui/home.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(/\.home-card \{[^}]*\}/.exec(css)[0], /backdrop-filter/, '목록 카드는 흐림 없음(안쪽 시트가 갇히지 않게)');
-  assert.match(read('src/mobile.css'), /\.toolbar-side > \.icon-btn \{ color: var\(--ink\); \}/, '머리줄 아이콘 색 하나(P-07)');
+  assert.match(read('src/mobile.css'), /\.toolbar-side > \.icon-btn, \.bar-side > \.icon-btn \{ color: var\(--ink\); \}/, '머리줄 아이콘 색 하나(P-07)');
 });
 
 test('방 안 검색(글라스 시안 제안): 아래 시트 대신 위쪽 검색 칸 + 방 이름 칩 + [취소], 치는 대로 검색, 찾은 글자 강조', async () => {

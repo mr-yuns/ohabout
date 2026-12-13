@@ -1145,7 +1145,7 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 /* 알림 종: 유리 원(보이는 40, 누르는 칸 44) */
 .toolbar-side > .notice-bell::before { content: ''; position: absolute; inset: 2px; z-index: -1; border-radius: 50%; background: var(--glass-soft); box-shadow: var(--hi), inset 0 0 0 1px var(--rim); }
 .toolbar-side > .notice-bell { isolation: isolate; }
-.toolbar-side > .icon-btn { color: var(--ink); } /* 머리줄 아이콘은 모든 탭에서 같은 색(점검 P-07). 유리 원 위·빨간 배지 옆이라 --sub 보다 진하게(대비 3:1 이상) */
+.toolbar-side > .icon-btn, .bar-side > .icon-btn { color: var(--ink); } /* 머리줄 아이콘은 모든 탭·방 화면에서 같은 색(점검 P-07). 유리 원 위·빨간 배지 옆이라 --sub 보다 진하게(대비 3:1 이상) */
 .big-title { margin: 0; padding: 4px calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); font-size: var(--fs-hero); font-weight: 600; line-height: var(--lh-tight); letter-spacing: -.022em; }
 /* 아이콘만 있는 단추는 누르는 칸(44pt)이 아이콘보다 넓어, 아이콘의 오른쪽 끝을 화면 여백에 맞춥니다(옆 화면의 단추·'나' 표시와 같은 선). */
 /* 오른쪽 단추가 없는 탭(활동 등)도 같은 높이로: 탭을 바꿔도 큰 제목과 목록이 위아래로 흔들리지 않게 */
