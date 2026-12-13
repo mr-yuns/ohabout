@@ -264,3 +264,47 @@
 .sheet-item:nth-child(5) { animation-delay: 160ms; } .sheet-item:nth-child(6) { animation-delay: 200ms; } .sheet-item:nth-child(n+7) { animation-delay: 240ms; }
 :where(html[data-reduced-motion]) .sheet-item { animation: none; }
 @media (prefers-reduced-motion: reduce) { .sheet-item { animation: none; } }
+
+/* 머리 아래 칩 줄(Mac 머리글의 단계 칩·공지 칩): 메시지 판과 같은 좌우 여백. 칩은 폰 단추 sm(44, 둥글기 10) */
+.room-screen > .room-chips { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 calc(12px + var(--right)) 8px calc(12px + var(--left)); min-width: 0; }
+.room-chip { min-width: 0; max-width: 100%; gap: 4px; }
+.room-chip.stage-chip { flex: none; max-width: 48%; }
+.room-chip.notice-chip { flex: 1 1 auto; justify-content: flex-start; }
+.room-chip-text { flex: none; font-weight: 600; }
+.room-chip-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-weight: 400; }
+.stage-chip .room-chip-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-chip > svg { flex: none; }
+.room-chip .new-dot { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--muted); }
+.stage-n { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.stage-n.now, .stage-chip .stage-n { background: var(--accent-soft); color: var(--accent-ink); }
+/* 진행 단계 시트: 지금 단계는 체크 + 옅은 강조 */
+.stage-item.on { background: var(--accent-bg, var(--accent-soft)); }
+.stage-item .choice-mark { flex: none; color: var(--accent-ink); }
+div.stage-item { cursor: default; }
+/* 공지 시트: 고정한 사람 한 줄 · 전체 내용 · 다른 공지 · 단추 */
+.notice-who { margin: 0 8px 8px; color: var(--sub); font-size: var(--fs-sm); }
+.notice-full, .guide-full { margin: 0 8px 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow-wrap: anywhere; }
+.notice-locked { margin: 0; color: var(--sub); }
+.notice-others h3 { margin: 12px 8px 4px; color: var(--sub); font-size: var(--fs-md); }
+.notice-others .nav-row { min-height: 3.4rem; padding: 8px; }
+.notice-others .nav-row + .nav-row { border-top: .5px solid var(--line); }
+.notice-others .nav-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice-actions { margin: 4px 0 8px; }
+
+/* 메시지 선택(Mac 고르기 모드): 줄 전체가 고르기 단추, 왼쪽 동그라미. 글 안의 단추·링크는 누르지 않아요 */
+.pick-wrap { position: relative; padding-left: 32px; }
+.pick-wrap > .msg { pointer-events: none; }
+.pick-wrap.off > .msg { opacity: .45; }
+.pick-wrap.on { background: var(--accent-soft); }
+.pick-row { position: absolute; inset: 0; z-index: 2; width: 100%; padding: 0; border: 0; background: none; }
+.pick-mark { position: absolute; left: 12px; top: 12px; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--field-edge); border-radius: 50%; background: var(--surface); color: var(--on-accent); }
+.pick-wrap.on .pick-mark { border-color: var(--accent); background: var(--accent); }
+.pick-bar { flex: none; margin: 0 calc(12px + var(--right)) 0 calc(12px + var(--left)); padding: 4px 4px calc(4px + var(--bottom)) 12px; }
+.pick-bar-row { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
+.pick-count { color: var(--sub); font-size: var(--fs-md); }
+.pick-count b { color: var(--ink); }
+.pick-bar .grow { flex: 1 1 auto; }
+.pick-note { margin: 4px 8px 0; color: var(--warn-ink, var(--sub)); font-size: var(--fs-sm); }
+/* 대기 입력칸(불러오는 동안): 실제 입력칸과 같은 카드 모양 */
+.room-screen .composer-wait .composer-card .composer-wait-text { min-height: 40px; padding: 8px 8px 4px; }
+.room-screen .composer-wait .composer-tools .icon-btn { color: var(--muted); }
