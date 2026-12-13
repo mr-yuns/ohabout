@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { roleLabel } from '@app/lib/stages.js';
+import { isGone } from '@app/lib/locked.js';
+import { clock, dayLabel } from '@app/lib/format.js';
+import { messageText } from '@core/l10n.mjs';
 import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
+import MyRoleRow from './MyRole.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { botNameOf } from '@core/botName.mjs';
 import { roomKind, roomKindName } from '@core/roomTerms.mjs';
@@ -43,6 +47,15 @@ export function RoomDetailsButton({ info, sub, open, onClick }) {
   );
 }
 
+/**
+ * 이 채널의 스레드(받아 둔 메시지 가운데 답글이 달린 글, 최근 답글 순): Mac 스레드 목록처럼 원글 첫 줄 · 답글 수 · 마지막 답글 시각.
+ * 서버에 '방의 모든 스레드' 요청이 없어 받아 둔 범위 안에서 보여 주고, 더 지난 스레드는 [이전 항목 더 보기]로 불러와요.
+ */
+export function roomThreads(messages) {
+  return messages.filter((m) => m.thread?.count > 0 && !m.deleted && !m.concealed && !m.blockedByViewer && !isGone(m) && Number.isSafeInteger(m.id))
+    .sort((a, b) => (Date.parse(b.thread.lastAt || b.createdAt) || 0) - (Date.parse(a.thread.lastAt || a.createdAt) || 0));
+}
+
 // 구성원 목록이 같으면 글자 표를 다시 만들지 않습니다.
 const letterCache = new WeakMap();
 function lettersOf(members) {
@@ -51,7 +64,7 @@ function lettersOf(members) {
 }
 
 // info: 방(서버 방 줄, kind·dm 으로 종류를 앎). 없으면 줄 이름이 종류 없는 말(core/roomTerms.mjs).
-export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, onInvite = null, userId = null, visibility = null }) {
+export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, onInvite = null, onSettings = null, userId = null, visibility = null }) {
   const { t } = useT();
   const place = roomKind(info);
   return (
@@ -62,7 +75,13 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
           {info.description ? <p>{info.description}</p> : null}
         </div>
       ) : null}
-      {onInvite ? <div className="room-details-prefs"><NavRow icon="PersonAdd" tone="accent" title={t('room.dlg.inviteBtn')} sub={t('mobile.details.inviteSub')} onClick={onInvite} /></div> : null}
+      {onInvite || onSettings ? (
+        <div className="room-details-prefs">
+          {onInvite ? <NavRow icon="PersonAdd" tone="accent" title={t('room.dlg.inviteBtn')} sub={t('mobile.details.inviteSub')} onClick={onInvite} /> : null}
+          {/* 채널 설정(Mac 채널 메뉴의 [채널 설정]과 같은 권한: 참여 중인 채널, 보관하지 않은 채널): 이름·설명·종류·링크·진행 단계·봇 지침·공개 범위 */}
+          {onSettings ? <NavRow icon="Gear" tone="t3" title={t('room.dlg.settingsTitle')} sub={t('mobile.details.settingsSub')} onClick={onSettings} /> : null}
+        </div>
+      ) : null}
       {/* 공개 범위(Mac 채널 설정과 같은 값): 켜면 공개 채널(워크스페이스 누구나 찾아 참여), 끄면 비공개(초대받은 사람만). 켤 때는 한 번 묻습니다 */}
       {visibility ? (
         <div className="room-details-prefs" aria-busy={visibility.busy}>
@@ -169,12 +188,38 @@ export function RoomCollection({ messages, loadingOlder, hasMore, onLoadOlder, o
   </section>;
 }
 
+/** 이 채널·다이렉트 메시지의 스레드 줄(받아 둔 범위, 최근 답글 순). 원글 첫 줄 · 답글 수 · 새 답글 · 마지막 답글 시각 */
+function RoomThreadList({ messages, onOpen }) {
+  const { t } = useT();
+  const [visible, setVisible] = useState(5);
+  const list = roomThreads(messages);
+  return (
+    <section className="room-details-threads">
+      <h3>{t('chat.threadPanel.title')}{list.length ? ` ${list.length}` : ''}</h3>
+      {!list.length ? <p className="sheet-note">{t('mobile.details.emptyThreads')}</p> : null}
+      {list.slice(0, visible).map((m) => {
+        const when = m.thread.lastAt || m.createdAt;
+        return (
+          <button key={m.id} type="button" className="nav-row" onClick={() => { haptic('tap'); onOpen(m.id); }}>
+            <span className="nav-text">
+              <span className="nav-title">{messageText(m, t).split('\n').find((l) => l.trim()) || t('chat.threadPanel.title')}</span>
+              <span className="nav-sub">{[m.authorName, t('chat.msg.repliesN', { n: m.thread.count }), m.thread.unread ? t('chat.msg.newReplies', { n: m.thread.unread }) : '', `${dayLabel(when)} ${clock(when)}`].filter(Boolean).join(' · ')}</span>
+            </span>
+            <Icon.Right size={16} />
+          </button>
+        );
+      })}
+      {list.length > visible ? <button type="button" className="quiet-row" onClick={() => setVisible(visible + 20)}>{t('mobile.details.moreItems')}</button> : null}
+    </section>
+  );
+}
+
 const cannotRead = (e) => [401, 403, 404].includes(e?.status) || ['no_room', 'not_member', 'session_changed'].includes(e?.code);
 const unsupportedPrefs = (e) => [405, 501].includes(e?.status) || (e?.status === 404 && !e.code)
   || ['not_found', 'not_room_server'].includes(e?.code);
 
 // onBookmarks: 북마크 목록 화면으로(소유자 결정 PR-01). onLeft: 채널·다이렉트 메시지에서 나간 뒤(방 화면을 닫고 목록을 다시 받음, PR-10)
-export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, toast = null, onBookmarks = null, onLeft = null, startInvite = false }) {
+export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, toast = null, onBookmarks = null, onLeft = null, onSettings = null, onThread = null, startInvite = false }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(load·이벤트)에 그때의 언어로 글을 만들어요(deps 에 넣지 않아 언어를 바꿔도 다시 불러오지 않음)
   tRef.current = t;
@@ -374,11 +419,15 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
         <>
           {loading ? <p className="sheet-note" role="status">{t(info?.dm ? 'mobile.details.loadingDm' : 'mobile.details.loadingChannel')}</p> : null}
           <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} visibility={visibilityRow} onInvite={canInvite ? () => setInviteOpen(true) : null} userId={userId}
+            onSettings={canInvite && onSettings ? () => { onClose(); onSettings(); } : null}
             loading={loading || !!readError} busy={busy || loading} noSettings={noSettings} onChange={change}
             onProfile={onProfile ? (person) => { onClose(); onProfile(person); } : undefined} />
-          {/* 서비스 봇 줄(설계안 7.8): Mac ⋯ › 서비스 봇 창과 같은 목록·[빼기]·[내 봇 두기]. 서비스 봇을 켠 계정만(방 화면이 SvcRoomContext 를 줌) */}
+          {/* 내 역할(Mac 채널 정보 구성원 구역과 같음): 채널만. 보관한 채널은 바꾸지 않아요 */}
+          {mine && info && !info.dm ? <MyRoleRow room={room} roomId={roomId} mine={mine} archived={!!info.archived} toast={toast} /> : null}
+          {/* 서비스 봇 줄(설계안 7.8): Mac ⋯ › 서비스 봇 창과 같은 목록·[빼기]·[다른 봇으로 바꾸기]·[둘 봇 고르기]. 서비스 봇을 켠 계정만(방 화면이 SvcRoomContext 를 줌) */}
           {open && mine ? <RoomSvcSection room={room} roomId={roomId} info={info} toast={toast} /> : null}
           {collectionError && <p className="room-details-error" role="alert">{collectionError}</p>}
+          {open && onThread ? <RoomThreadList messages={collectionMessages} onOpen={(id) => { onClose(); onThread(id); }} /> : null}
           {open && onJump && <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={id => { onClose(); onJump(id); }} />}
           {/* 북마크 목록으로 가는 자리(PR-01): 북마크한 직후 알림의 [보기] 말고도 늘 여기서 열어요 */}
           {onBookmarks ? <div className="room-details-prefs"><NavRow icon="Bookmark" tone="t3" title={t('chat.bookmarks.title')} sub={t('chat.bookmarks.desc')} onClick={() => { onClose(); onBookmarks(); }} /></div> : null}

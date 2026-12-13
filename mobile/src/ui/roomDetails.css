@@ -84,3 +84,17 @@
 /* 카드 안 줄은 스위치든 누르는 줄이든 같은 안쪽 여백 */
 .room-details-prefs :is(.switch-row, .nav-row) { padding-inline: 16px; }
 .room-details-prefs > :is(.switch-row, .nav-row) + :is(.switch-row, .nav-row) { border-top: 1px solid var(--line); }
+/* 내 역할(Mac 채널 정보 MyRoleRow): 구성원 제목과 같은 작은 회색 제목 + 도움말 한 줄 + 채널 만들기 화면과 같은 역할 칩 */
+.room-details-role h3, .room-details-threads h3 { margin: 12px 4px 4px; color: var(--sub); font-size: var(--fs-md); }
+.room-details-role-help { margin: 0 4px 8px; color: var(--muted); font-size: var(--fs-sm); }
+.room-details-role .role-chips { padding: 4px 4px 8px; }
+.role-chip.dashed { border-style: dashed; color: var(--sub); }
+.role-chip:disabled { opacity: .55; }
+.role-chip-input { width: 8.5rem; min-height: 32px; padding: 0 var(--sp-3); border-color: var(--accent); border-radius: var(--r-chrome); font-size: var(--fs-input); }
+/* 이 채널의 스레드: 모아보기 줄과 같은 줄 모양 */
+.room-details-threads .sheet-note { margin: 8px 4px 12px; text-align: left; }
+.room-details-threads .nav-row { min-height: 3.4rem; padding: 8px 4px; }
+.room-details-threads .nav-row + .nav-row { border-top: .5px solid var(--line); }
+.room-details-threads .nav-row > svg { flex: none; color: var(--sub); }
+.room-details-threads .nav-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-details-threads .quiet-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 4px; border: 0; border-top: .5px solid var(--line); background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }

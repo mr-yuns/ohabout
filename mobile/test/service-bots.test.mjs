@@ -251,7 +251,7 @@ test('두기 시트·방 정보: 지금 둔 곳은 체크된 채 흐리게, 바�
     const room = { epoch: 9, on: noop, off: noop, api: async () => ({ bots: [] }) };
     const ctx = { bots: [{ id: 10, name: 'CI 지킴이', mine: true, triggers: [{ kind: 'schedule', schedule: { cron: '0 9 * * 1-5', tz: 'Asia/Seoul' } }] }, { id: 12, name: '배포 알림 봇', ownerName: '이동료', canAsk: false, triggers: [{ kind: 'webhook', preset: 'github', action: 'raw' }] }], runs: new Map(), reload: noop };
     const sec = renderToStaticMarkup(React.createElement(SvcRoomContext.Provider, { value: ctx }, React.createElement(RoomSvcSection, { room, roomId: 50, info: { id: 50, title: '배포 준비' } })));
-    assert.ok(sec.includes('서비스 봇 2') && sec.includes('내 봇') && sec.includes('예약 평일 09:00'));
+    assert.ok(sec.includes('서비스 봇 2') && sec.includes('내 서비스 봇') && sec.includes('예약 평일 09:00')); // 채널의 '내 봇'(봇 칩)과 헷갈리지 않게 Mac 서비스 봇 창 말로
     assert.ok(sec.includes('배포 알림 봇') && sec.includes('이동료님') && sec.includes('트리거: GitHub 웹훅(그대로 올리기) · 나는 부를 수 없어요'));
     assert.equal((sec.match(/>빼기<\/button>/g) || []).length, 2);
     assert.equal(renderToStaticMarkup(React.createElement(SvcRoomContext.Provider, { value: ctx }, React.createElement(RoomSvcSection, { room, roomId: 50, info: { id: 50, archived: true } }))), '', '보관한 곳은 없음');

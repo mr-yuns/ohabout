@@ -880,7 +880,8 @@ export function SvcRunCard({ m, names, me }) {
 }
 
 /**
- * 방 정보의 서비스 봇 줄(Mac ⋯ › 서비스 봇 창과 같은 목록, 설계안 7.5·7.8): 내 봇 [바꾸기]·[빼기]·[내 봇 두기], 다른 사람의 봇 [빼기](주인에게 알림).
+ * 방 정보의 서비스 봇 줄(Mac ⋯ › 서비스 봇 창과 같은 목록·같은 말, 설계안 7.5·7.8): 내 서비스 봇 [바꾸기]·[빼기]·[내 서비스 봇 두기], 다른 사람의 봇 [빼기](주인에게 알림).
+ * 채널의 '내 봇'(봇 칩)과 헷갈리지 않게 '내 서비스 봇'이라고 불러요(Mac 서비스 봇 창의 '내 서비스 봇 선택'과 같은 말).
  */
 export function RoomSvcSection(props) {
   const ctx = useContext(SvcRoomContext);
@@ -918,8 +919,8 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
           <li className="svc-row">
             <SvcFace bot={mine} size={36} />
             <span className="svc-row-text"><b>{mine.name} <em>{t('mobile.svc.hereBadge')}</em></b><small>{[mine.placedAt ? t('mobile.svc.placedOn', { when: dateText(mine.placedAt) }) : '', triggerSummary(mine.triggers)].filter(Boolean).join(' · ')}</small></span>
-            {myBots.length > 1 ? <button type="button" className="btn sm" onClick={() => { haptic('tap'); setPick(true); }}>{t('account.login.apply')}</button> : null}
-            <Busy className="btn sm" onClick={() => remove(mine)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
+            {myBots.length > 1 ? <button type="button" className="btn sm" onClick={() => { haptic('tap'); setPick(true); }}>{t('bots.setup.action.change')}</button> : null}
+            <Busy className="btn sm" onClick={() => remove(mine)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('bots.dlg.remove')}</Busy>
           </li>
         ) : myBots.length ? (
           <li><button type="button" className="svc-row svc-add" onClick={() => { haptic('tap'); setPick(true); }}><span className="svc-run-icon acc" aria-hidden="true"><Icon.Plus size={16} /></span><span className="svc-row-text"><b>{t('mobile.svc.putMine')}</b><small>{t('mobile.svc.putMineSub', { where: thisRoom(place, AT, t), dm: place === 'dm' })}</small></span></button></li>
@@ -928,7 +929,7 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
           <li key={b.id} className="svc-row">
             <SvcFace bot={b} size={36} />
             <span className="svc-row-text"><b>{b.name} <em>{t('mobile.svc.ownerSuffix', { name: b.ownerName })}</em></b><small>{t('mobile.svc.trigLine', { text: triggerSummary(b.triggers), cant: !b.canAsk })}</small></span>
-            <button type="button" className="btn sm" onClick={() => { haptic('tap'); setRemoving(b); }}>{t('chat.poll.remove')}</button>
+            <button type="button" className="btn sm" onClick={() => { haptic('tap'); setRemoving(b); }}>{t('bots.dlg.remove')}</button>
           </li>
         ))}
       </ul>
@@ -946,9 +947,9 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
           ))}
         </ul>
       </Sheet>
-      <ConfirmSheet open={!!removing} onClose={() => setRemoving(null)} title={removing ? t('mobile.svc.askRemove', { name: removing.name, object: josa(removing.name, OBJ) }) : t('chat.poll.remove')}
+      <ConfirmSheet open={!!removing} onClose={() => setRemoving(null)} title={removing ? t('mobile.svc.askRemove', { name: removing.name, object: josa(removing.name, OBJ) }) : t('bots.dlg.remove')}
         note={t('mobile.svc.removeNote', { owner: removing?.ownerName || t('mobile.svc.ownerFallback'), where: thisRoom(place, AT, t), dm: place === 'dm' })}
-        confirm={t('chat.poll.remove')} onConfirm={async () => { await remove(removing); setRemoving(null); }} onError={(e) => toast?.(errorText(e), 'bad')} />
+        confirm={t('bots.dlg.remove')} onConfirm={async () => { await remove(removing); setRemoving(null); }} onError={(e) => toast?.(errorText(e), 'bad')} />
     </section>
   );
 }
