@@ -1,7 +1,7 @@
 // 한도 뒤 자동 이어 가기(설계 agent-visibility 4.3): 가짜 시계로 상태 기계의 모든 화살표를 돌립니다. 실제 AI·Electron 은 부르지 않습니다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LimitWaits, AUTO_MAX, CONFIRM_SLEEP_MS, FAR_MS, RECHECK_MS, RESET_SLACK_MS, STAGGER_MS, RESUME_PROMPT, waitView } from '../electron/limitWait.mjs';
+import { LimitWaits, SKIPPED, UNKNOWN_MAX_MS, AUTO_MAX, CONFIRM_SLEEP_MS, FAR_MS, RECHECK_MS, RESET_SLACK_MS, STAGGER_MS, RESUME_PROMPT, waitView } from '../electron/limitWait.mjs';
 
 const H = 3600e3;
 function rig({ enabled = true, account = 'acc1', saved = [], precheck = async () => null, fire = null } = {}) {
@@ -249,4 +249,89 @@ test('되감기·새 세션·범위 삭제(drop)와 화면 모양(waitView)', ()
   r.lw.drop('k');
   assert.equal(r.lw.get('k'), null);
   assert.deepEqual(waitView({ state: 'scheduled', resetAt: 5, n: 1, kind: 'five_hour', platform: 'claude', sub: 2 }, { waitingOn: true }), { state: 'scheduled', resetAt: 5, n: 1, kind: 'five_hour', platform: 'claude', sub: 2, waitingOn: true });
+});
+
+test('이어 가는 중에는 [지금 다시 시도]·[지금 취소]를 받지 않음(두 번 발사 막기)', async () => {
+  let release;
+  const r = rig({ fire: async () => { await new Promise((ok) => { release = ok; }); } });
+  r.lw.start();
+  r.lw.hit('k', { platform: 'claude', kind: 'five_hour', resetAt: r.now + H });
+  await r.advance(H + RESET_SLACK_MS);
+  assert.equal(r.lw.get('k').state, 'running');
+  assert.equal(await r.lw.tryNow('k'), false);
+  assert.equal(r.lw.cancel('k'), false);
+  assert.equal(r.lw.get('k').state, 'running');
+  release();
+  await flush(); await flush();
+  assert.equal(r.lw.get('k'), null);
+});
+
+test('로그아웃 중에는 기다림이 보이지도 돌지도 않고, 시각이 지나도 지워지지 않음', async () => {
+  const r = rig();
+  r.lw.start();
+  r.lw.hit('k', { platform: 'claude', kind: 'five_hour', resetAt: r.now + H });
+  r.opts.account = () => '';
+  r.lw.accountChanged();
+  assert.equal(r.lw.get('k'), null);
+  await r.advance(2 * H);
+  assert.equal(r.fired.length, 0);
+  assert.equal(r.store.list.length, 1, '저장된 기다림은 남음');
+  r.opts.account = () => 'acc1';
+  r.lw.accountChanged();
+  assert.ok(r.lw.get('k'), '다시 로그인하면 보임');
+});
+
+test('발사했는데 이어 갈 수 없었으면(SKIPPED) 기다림을 확인 받기로 남김', async () => {
+  const r = rig({ fire: async () => SKIPPED });
+  r.lw.start();
+  r.lw.hit('k', { platform: 'claude', kind: 'five_hour', resetAt: r.now + H });
+  await r.advance(H + RESET_SLACK_MS);
+  assert.equal(r.lw.get('k').state, 'confirm');
+});
+
+test('같은 범위의 다른 차례가 성공하면 예약된 기다림도 끝남(offer 는 남김)', () => {
+  const r = rig();
+  r.lw.start();
+  r.lw.hit('k', { platform: 'claude', kind: 'five_hour', resetAt: r.now + H });
+  r.lw.succeeded('k');
+  assert.equal(r.lw.get('k'), null);
+  r.lw.hit('far', { platform: 'claude', kind: 'seven_day', resetAt: r.now + 3 * 24 * H });
+  assert.equal(r.lw.get('far').state, 'offer');
+  r.lw.succeeded('far');
+  assert.equal(r.lw.get('far').state, 'offer');
+});
+
+test('아직 막혔으면(precheck false) 보이는 풀림 시각은 그대로 두고 다시 볼 시각만 미룸', async () => {
+  let open = false;
+  const r = rig({ precheck: async () => open });
+  r.lw.start();
+  const resetAt = r.now + H;
+  r.lw.hit('k', { platform: 'codex', kind: 'usage', resetAt });
+  await r.advance(H + RESET_SLACK_MS);
+  assert.equal(r.fired.length, 0);
+  assert.equal(r.lw.view('k').resetAt, resetAt);
+  open = true;
+  await r.advance(RECHECK_MS + 1000);
+  assert.equal(r.fired.length, 1);
+});
+
+test('풀릴 시각도 확인할 길도 없는 기다림은 시간이 지나면 접음', async () => {
+  const r = rig({ precheck: async () => null });
+  r.lw.start();
+  r.lw.hit('k', { platform: 'claude' });
+  assert.equal(r.lw.get('k').state, 'unknown');
+  await r.advance(UNKNOWN_MAX_MS + RECHECK_MS);
+  await flush();
+  assert.equal(r.lw.get('k'), null);
+});
+
+test('잠자기 알림 뒤 깨어남 알림을 놓쳐도 타이머가 울리면 깨어난 것으로 처리', async () => {
+  const r = rig();
+  r.lw.start();
+  r.lw.hit('k', { platform: 'claude', kind: 'five_hour', resetAt: r.now + 10 * 60e3 });
+  r.lw.suspend();
+  await r.advance(10 * 60e3 + RESET_SLACK_MS + 1000);
+  assert.equal(r.lw.suspendedAt, 0);
+  await r.advance(1000);
+  assert.equal(r.fired.length, 1);
 });

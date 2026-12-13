@@ -1449,8 +1449,9 @@ const remoteAi = new RemoteAi({
     review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
     roomStop: (roomId) => { needUser(); return orchestrator.cancel(roomNo(roomId)); },
     // 폰의 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): Mac 화면의 ai:stopTask·ai:limitAction 과 같은 길
-    stopTask: (scope, taskId) => { needUser(); return orchestrator.stopTask(scope, taskNo(taskId)); },
-    limitAction: (scope, action) => { needUser(); return orchestrator.limitAction(scope, limitActionArg(action)); },
+    // 범위는 Mac 화면과 같은 검사로 읽어요(홈 대화는 연결을 끈 에이전트면 거절: soloNo)
+    stopTask: (scope, taskId) => { needUser(); return orchestrator.stopTask(isSolo(scope) ? soloNo(scope) : roomNo(scope), taskNo(taskId)); },
+    limitAction: (scope, action) => { needUser(); return orchestrator.limitAction(isSolo(scope) ? soloNo(scope) : roomNo(scope), limitActionArg(action)); },
     // 작업 공간(ws.*): 보기·[작업 공간 열기]. 닫기는 지울 것을 Mac 에서 확인해야 해서 폰에서 하지 않아요.
     wsInfo: (roomId) => { needUser(); return publicWorkspace(orchestrator.workspaceInfo(roomNo(roomId))); },
     wsReviewDecision: (roomId, messageId) => { needUser(); return orchestrator.reviewWorkspaceDecision(roomNo(roomId), idNo(messageId, 'messageNo')); },

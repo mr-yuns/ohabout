@@ -74,7 +74,7 @@ import { autoAnswerOn, baselinePatch, baselinePending, shouldRunAi, autoAnswerNo
 import { TERMINAL_BUSY, isSolo, isTerminalScope, normSessionId, parseSolo, soloTitle } from './soloScope.mjs';
 import { SoloRunner, aiLimitOf } from './soloRunner.mjs';
 import { ClaudeLive } from './ai/claudeLive.mjs';
-import { LimitWaits, RESUME_PROMPT } from './limitWait.mjs';
+import { LimitWaits, RESUME_PROMPT, SKIPPED } from './limitWait.mjs';
 import { kindNames, screenBotAnswer, secretHeldNotice, secretNotice } from './secretText.mjs';
 import { knownSecrets } from './ai/isolation.mjs';
 import { filesSection, planRead, readPlanned } from './botFiles.mjs';
@@ -334,6 +334,7 @@ export class Orchestrator extends EventEmitter {
     this.managing = new Set();
     this.bgCounts = new Map(); // 범위 → 차례 없이 도는 백그라운드 작업 수(홈 목록 꼬리를 다시 그릴지)
     this.termBoards = new Map(); // 범위 → Codex 백그라운드 터미널의 작업판 칸(terminalBoard)
+    this.termMisses = new Map(); // 범위 → 터미널 목록을 연달아 못 읽은 횟수
     this.termTimers = new Map(); // 범위 → 터미널 다시 읽기 타이머
     this.bgEdits = new Map(); // 범위 → 차례 사이에 백그라운드 보조 AI 가 고친 파일의 되돌리기 보관({ keeper, timer })
     // 내 대화의 Claude 세션을 요청마다 닫지 않고 열어 둡니다(#4, claudeLive.mjs). 백그라운드 작업 목록·다음 요청 제안은 범위의 진행 상태(extra)로 화면에 갑니다.
@@ -1883,9 +1884,9 @@ export class Orchestrator extends EventEmitter {
    * 내 AI 기록에 구분 줄을 남깁니다. 다음 Codex 스레드는 sessionStartSource: clear 로 시작합니다.
    */
   newSession(roomId, ai, text = t('notes.local.orch.newSession')) {
-    this.limitWait?.drop(roomId); // 새 세션: 멈춘 세션을 이어 가지 않음
     const busy = this.sessionBusyReason(roomId);
     if (busy) throw new Error(busy);
+    this.limitWait?.drop(roomId); // 새 세션: 멈춘 세션을 이어 가지 않음(바빠서 거절되면 기다림은 그대로)
     if (this.workspaces && !this.workspaces.has(roomId)) throw friendly(noWorkspaceText(this.roomDm(roomId)));
     const local = this.chatLocal(roomId);
     const names = { ...(local.sessionNames || {}) };
@@ -4659,7 +4660,22 @@ export class Orchestrator extends EventEmitter {
    * Claude 범위는 열어 둔 세션이 작업판을 알려 주므로 여기서 건드리지 않습니다.
    */
   terminalBoard(scope, list, now = Date.now()) {
-    if (!Array.isArray(list) || this.aiOf(scope) === 'claude') return;
+    if ((isSolo(scope) ? this.aiOf(scope) : this.workspaceAi(scope)) === 'claude') return;
+    if (!Array.isArray(list)) {
+      // 못 읽음(시간 초과 등): 판은 그대로 두고, 도는 줄이 있으면 간격을 늘려 다시 읽어요. 다섯 번 연속 못 읽으면 도는 줄을 끝남으로 내려요(영원히 '돌고 있음'이 남지 않게).
+      const prev = this.termBoards.get(scope) || [];
+      if (!prev.some((x) => x.state === 'running')) return;
+      const misses = (this.termMisses.get(scope) || 0) + 1;
+      if (misses >= 5) { this.termMisses.delete(scope); this.terminalBoard(scope, [], now); return; }
+      this.termMisses.set(scope, misses);
+      clearTimeout(this.termTimers.get(scope));
+      const epoch = this.epoch;
+      const timer = setTimeout(() => { this.termTimers.delete(scope); if (this.epoch === epoch && this.me) this.terminals(scope).catch(() => {}); }, 5000 * 2 ** misses);
+      timer.unref?.();
+      this.termTimers.set(scope, timer);
+      return;
+    }
+    this.termMisses.delete(scope);
     const prev = this.termBoards.get(scope) || [];
     const before = new Map(prev.map((x) => [x.id, x]));
     const alive = new Set(list.map((x) => x.id));
@@ -4867,8 +4883,8 @@ export class Orchestrator extends EventEmitter {
    * → 그 차례가 끝날 때 풀리는 약속(또 한도면 enqueue 의 실패 처리가 다시 기다림을 겁니다)
    */
   resumeAfterLimit(scope, w = {}) {
-    if (!this.me || this.roomUnavailable(scope)) return Promise.resolve();
-    if (isSolo(scope)) return this.solo.resumeTurn(scope, w);
+    if (!this.me || this.roomUnavailable(scope)) return Promise.resolve(SKIPPED);
+    if (isSolo(scope)) return this.solo.localAgentAllowed(parseSolo(scope)?.ai) ? this.solo.resumeTurn(scope, w) : Promise.resolve(SKIPPED);
     return this.enqueue(scope, jobLabel('resume'), async (signal) => {
       this.emit('log', scope, this.logs.appendLog(scope, { type: 'session', resume: { at: Date.now(), n: Number(w.n) || 0 }, text: t('ai.limitWait.resumed') }));
       const streamId = `c${Date.now()}`;
@@ -4890,7 +4906,7 @@ export class Orchestrator extends EventEmitter {
     if (action === 'cancel') return { ok: this.limitWait.cancel(scope) };
     if (action === 'drop') { this.limitWait.drop(scope); return { ok: true }; }
     if (action === 'accept') return { ok: this.limitWait.accept(scope) };
-    if (action === 'now') { this.limitWait.tryNow(scope).catch(() => {}); return { ok: true }; }
+    if (action === 'now') { if (this.limitWait.busy(w)) return { ok: false }; this.limitWait.tryNow(scope).catch(() => {}); return { ok: true }; }
     return { ok: false };
   }
 

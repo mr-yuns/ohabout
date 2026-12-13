@@ -17,11 +17,15 @@ export const FAR_MS = 24 * 3600e3; // 이보다 멀면 저절로 기다리지 �
 export const RECHECK_MS = 15 * 60e3; // 아직 막혔으면(precheck false) 다시 볼 때까지 · 시각 모름일 때 조용히 확인하는 간격
 export const STAGGER_MS = 20e3; // 한 창의 범위들을 차례로 이어 갈 때의 간격
 export const TIMER_MAX = 3600e3; // 타이머는 최대 1시간씩 끊어 다시 계산(잠자기·시계 바뀜에 강하게)
-export const RESET_SLACK_MS = 60e3; // 풀리는 시각보다 이만큼 늦게 시작(서버 시계 차이)
+export const RESET_SLACK_MS = 60e3;
+export const UNKNOWN_MAX_MS = 6 * 3600e3; // 풀릴 시각도 확인할 길도 없는 기다림(일시적 429 등)은 이만큼 지나면 접음 // 풀리는 시각보다 이만큼 늦게 시작(서버 시계 차이)
 const STATES = new Set(['scheduled', 'unknown', 'offer', 'confirm', 'repeat', 'cancelled', 'running']);
 
 /** 이어 가기 말(AI 가 읽는 글). 기록에는 사람 말풍선이 아니라 안내 줄로 남깁니다. */
 export const RESUME_PROMPT = '사용 한도가 풀렸습니다. 한도 때문에 멈춘 곳부터 하던 일을 이어서 하세요. 한도로 실패한 보조 에이전트나 백그라운드 작업이 있으면 다시 시작하거나 이어서 돌리세요. 새 요청은 없습니다.'; // hangul-ok: AI-facing text the model reads
+
+/** fire 가 돌려주면 이어 가지 않은 것(기다림은 확인 받기로 남김) */
+export const SKIPPED = 'skipped';
 
 export const windowKey = (w) => `${w.platform || ''}|${w.account || ''}|${w.kind || ''}`;
 
@@ -72,7 +76,7 @@ export class LimitWaits {
   }
 
   /** 범위가 지금 계정의 것인지(다른 계정의 기다림은 잠듦: 보이지도 돌지도 않음) */
-  mine(w) { return !w.account || !this.account() || w.account === this.account(); }
+  mine(w) { const me = this.account(); return !!me && (!w.account || w.account === me); } // 로그아웃 중에는 아무것도 보이지도 돌지도 않음
 
   list() { return [...this.waits.values()].filter((w) => this.mine(w)); }
 
@@ -135,7 +139,7 @@ export class LimitWaits {
     const w = this.waits.get(scope);
     if (!w) return;
     if (w.state === 'running') this.progressed(scope);
-    if (w.state === 'running' || w.state === 'confirm' || w.state === 'unknown' || w.state === 'repeat' || w.state === 'cancelled') this.remove(scope);
+    if (w.state !== 'offer') this.remove(scope); // 같은 범위의 차례가 잘 끝났으면 한도는 풀린 것(예약도 남기면 이어진 대화에 이어 가기 말이 또 들어감)
   }
 
   /** 사람이 그 범위에 말을 보냄: 기다림을 끝내고 그 말을 보냅니다(n 도 0). */
@@ -147,7 +151,7 @@ export class LimitWaits {
   /** [지금 취소]: 그 창 동안은 자동으로 이어 가지 않음(한 줄 안내만) */
   cancel(scope) {
     const w = this.get(scope);
-    if (!w) return false;
+    if (!w || this.busy(w)) return false; // 이어 가는 차례가 이미 돌면 기다림이 아니라 그 차례를 멈춰야 해요(화면의 멈춤 단추)
     if (!w.resetAt || w.state === 'confirm' || w.state === 'repeat' || w.state === 'unknown') { this.remove(scope); return true; }
     w.state = 'cancelled';
     w.cancelledAt = this.now();
@@ -160,7 +164,7 @@ export class LimitWaits {
   /** [지금 다시 시도]·[이어서 하기]·[다시 시도]: 바로 이어 갑니다(n 은 0, 사람이 시킨 것). */
   async tryNow(scope) {
     const w = this.get(scope);
-    if (!w) return false;
+    if (!w || this.busy(w)) return false; // 자동으로 이미 발사됐거나(폰 카드가 아직 옛 상태) 두 화면에서 동시에 누름
     w.n = 0;
     return this.fire(scope, { manual: true });
   }
@@ -217,6 +221,9 @@ export class LimitWaits {
 
   // ---------- 속
 
+  /** 이어 가는 차례가 돌거나(running) 발사 직전 확인 중(firing)인지 */
+  busy(w) { return w.state === 'running' || this.firing.get(windowKey(w)) === w.scope; }
+
   remove(scope) {
     const w = this.waits.get(scope);
     this.waits.delete(scope);
@@ -241,7 +248,7 @@ export class LimitWaits {
     const due = [];
     for (const w of this.list()) {
       // 같은 창의 다른 범위가 먼저 이어 가는 중이면 그 범위가 첫 답을 받을 때(progressed)·끝날 때 다시 계획합니다(빈 타이머가 돌지 않게).
-      if (w.state === 'scheduled' && w.resetAt && !this.firing.has(windowKey(w))) due.push(w.resetAt + RESET_SLACK_MS);
+      if (w.state === 'scheduled' && w.resetAt && !this.firing.has(windowKey(w))) due.push(Math.max(w.resetAt + RESET_SLACK_MS, w.checkAt || 0));
       if (w.state === 'unknown') due.push((w.checkAt || w.hitAt + RECHECK_MS));
       if (w.state === 'cancelled' && w.resetAt) due.push(w.resetAt + RESET_SLACK_MS); // 창이 지나면 취소 안내를 지움
     }
@@ -254,16 +261,19 @@ export class LimitWaits {
   /** 시각이 된 기다림을 처리합니다(창마다 하나씩). */
   tick() {
     const now = this.now();
-    if (this.suspendedAt) return this.plan();
+    if (this.suspendedAt) this.resume(); // 타이머가 울렸으면 깨어 있는 것(resume 을 놓쳐도 250ms 마다 헛돌지 않게)
     for (const w of this.list()) {
       if (w.state === 'cancelled' && w.resetAt && w.resetAt + RESET_SLACK_MS <= now) this.remove(w.scope);
     }
     // 시각 모름: 읽을 수 있는 한도 값이 있으면 조용히 확인해 풀렸으면 이어 감
     for (const w of this.list().filter((x) => x.state === 'unknown' && (x.checkAt || x.hitAt + RECHECK_MS) <= now)) {
       w.checkAt = now + RECHECK_MS;
-      Promise.resolve(this.precheck(w)).then((ok) => { if (ok === true && this.get(w.scope)?.state === 'unknown') { w.state = 'scheduled'; w.resetAt = this.now(); this.plan(); this.show(w.scope); } }).catch(() => {});
+      Promise.resolve(this.precheck(w)).then((ok) => {
+        if (this.get(w.scope)?.state !== 'unknown') return;
+        if (ok === true) { w.state = 'scheduled'; w.resetAt = this.now(); delete w.checkAt; this.plan(); this.show(w.scope); } else if (ok == null && this.now() - (w.hitAt || 0) >= UNKNOWN_MAX_MS) { this.log(`unknown expired ${w.scope}`); this.remove(w.scope); }
+      }).catch(() => {});
     }
-    const ready = this.list().filter((w) => w.state === 'scheduled' && w.resetAt && w.resetAt + RESET_SLACK_MS <= now);
+    const ready = this.list().filter((w) => w.state === 'scheduled' && w.resetAt && w.resetAt + RESET_SLACK_MS <= now && (w.checkAt || 0) <= now);
     const byWindow = new Map();
     for (const w of ready.sort((a, b) => (b.usedAt || 0) - (a.usedAt || 0))) {
       const key = windowKey(w);
@@ -288,7 +298,7 @@ export class LimitWaits {
       if (this.get(scope) !== w || w.state !== 'scheduled') { if (this.firing.get(key) === scope) this.firing.delete(key); this.plan(); return false; }
       if (ok === false) {
         this.firing.delete(key);
-        w.resetAt = this.now() + RECHECK_MS;
+        w.checkAt = this.now() + RECHECK_MS; // 풀리는 시각(화면에 보이는 값)은 그대로 두고 다시 볼 시각만 미룸
         this.persist();
         this.plan();
         this.show(scope);
@@ -300,13 +310,23 @@ export class LimitWaits {
     this.persist();
     this.show(scope);
     try { this.notify(scope, w); } catch {}
+    let result;
     try {
-      await this.fireFn(scope, { ...w });
+      result = await this.fireFn(scope, { ...w });
     } catch (e) {
       this.log(`fire failed ${scope} ${e?.message || e}`);
     }
-    // 이어 가는 차례가 끝남: 또 한도면 hit 이 이미 상태를 바꿨고, 아니면(성공·멈춤·다른 오류) 기다림을 끝냄
     const after = this.waits.get(scope);
+    // 이어 갈 수 없었음(로그아웃·범위가 사라짐·에이전트 연결 끔): 기다림을 지우지 않고 돌아오면 확인을 받음
+    if (result === SKIPPED && after === w && w.state === 'running') {
+      if (this.firing.get(key) === scope) this.firing.delete(key);
+      w.state = 'confirm';
+      this.persist();
+      this.plan();
+      this.show(scope);
+      return false;
+    }
+    // 이어 가는 차례가 끝남: 또 한도면 hit 이 이미 상태를 바꿨고, 아니면(성공·멈춤·다른 오류) 기다림을 끝냄
     if (after === w && w.state === 'running') this.succeeded(scope);
     return true;
   }
