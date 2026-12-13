@@ -152,3 +152,19 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .task-text small.task-need.unread { color: var(--accent-ink); }
 .task-text small.task-need.failed { color: var(--danger-ink); }
 .ai-composer .composer-tools .composer-send.stop { background-color: var(--ink); color: var(--on-ink); } /* 멈추기: Mac 작업 입력칸처럼 진한 원 안 흰 네모 */
+
+/* 좁은 폰(320)의 입력칸 위 승인 카드: 제목 옆 ‹ 1/2 ›(누름 자리 44×2)가 자리를 먹어 제목이 세 줄로 접혔어요.
+   좁을 때만 제목이 한 줄 전체를 쓰고 넘기기는 다음 줄 오른쪽에 둬요(375 이상은 Mac 처럼 한 줄 그대로). */
+@media (max-width: 360px) {
+  .ai-dock .ap-card-head { flex-wrap: wrap; row-gap: 0; }
+  .ai-dock .ap-card-head > b { flex-basis: calc(100% - 36px); }
+  .ai-dock .ap-card-head > .ai-dock-pager { margin-left: auto; }
+}
+
+/* 키가 작은 폰(320×568)에서 승인 카드 칸과 한도 기다림 카드가 함께 뜨면 입력칸이 화면 밖으로 밀렸어요.
+   낮은 화면에서만 승인 칸 높이를 줄이고(카드 안에서 스크롤) 한도 카드를 촘촘하게 해 입력칸이 늘 보이게 해요. */
+@media (max-height: 640px) {
+  .ai-dock { max-height: 26vh; }
+  .ai-limit-card { margin-block: var(--sp-1); padding: var(--sp-3); gap: var(--sp-2); }
+  .ai-limit-card .ai-limit-note { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+}
