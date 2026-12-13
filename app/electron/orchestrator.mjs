@@ -4608,7 +4608,7 @@ export class Orchestrator extends EventEmitter {
     const h = this.steers.get(scope);
     if (this.running.has(scope) && h?.stopTask) return h.stopTask(taskId);
     const host = this.claudeLive.get(scope);
-    if (host?.q?.stopTask && host.tasks.some((t) => t.id === taskId)) {
+    if (host?.q?.stopTask && (host.tasks.some((t) => t.id === taskId) || host.board?.some((t) => t.id === taskId && ['running', 'waiting', 'paused'].includes(t.state)))) {
       await host.q.stopTask(String(taskId));
       return true;
     }
