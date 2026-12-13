@@ -119,7 +119,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
       {/* 공개 범위(Mac 채널 설정과 같은 값): 켜면 공개 채널(워크스페이스 누구나 찾아 참여), 끄면 비공개(초대받은 사람만). 켤 때는 한 번 묻습니다 */}
       {visibility ? (
         <div className="room-details-prefs" aria-busy={visibility.busy}>
-          <Switch label={t('room.dlg.visPublicMark')} hint={t(visibility.isPublic ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')} checked={visibility.isPublic} disabled={visibility.busy || visibility.disabled} onChange={visibility.onChange} />
+          <Switch label={t('room.dlg.visPublicMark')} hint={visibility.locked ? `${t(visibility.isPublic ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')} ${t('room.dlg.contextLocked')}` : t(visibility.isPublic ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')} checked={visibility.isPublic} disabled={visibility.busy || visibility.disabled} onChange={visibility.onChange} />
         </div>
       ) : null}
       {prefs && !noSettings ? (
@@ -327,6 +327,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
       setCollectionMessages((current) => mergeRoomCollectionMessages(current, messages));
       setData((previous) => ({
         info: out.room,
+        canEditContext: !!out.canEditContext, // 공개 범위를 바꿀 수 있는 사람(만든 사람·관리자)
         members: out.members || [],
         prefs: prefsAt === prefsRevision.current ? roomPrefs(out.prefs) : previous?.prefs ?? roomPrefs(out.prefs),
       }));
@@ -479,8 +480,10 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
   const canInvite = !!mine && !!info && !info.dm && !info.archived;
   const isPublic = info?.visibility === 'public';
+  // 공개 범위는 만든 사람과 관리자만 바꿔요(서버 canEditContext, 2026-12-13 소유자 결정). 다른 구성원은 지금 값과 까닭만 봐요.
+  const canVisibility = !!(data ? data.canEditContext : snapshot?.canEditContext);
   const visibilityRow = mine && info && !info.dm ? {
-    isPublic, busy: visBusy || loading, disabled: !!info.archived,
+    isPublic, busy: visBusy || loading, disabled: !!info.archived || !canVisibility, locked: !canVisibility && !info.archived,
     onChange: (on) => (on ? setPublicAsk(true) : changeVisibility(false)),
   } : null;
   return (

@@ -7364,8 +7364,9 @@ export function createRoomServer({
       if (stage && b.stages !== undefined && !(b.stage !== undefined && b.stage !== null)) stage = stageAfterRemoval(oldStages, stages, stage);
       // 종류를 바꾸면 단계 표시도 맞춥니다(기능 개발은 단계가 있고, 자유 논의는 없음).
       if (kind !== room.kind) stage = kind === 'feature' ? (stage || stages[0].id) : null;
-      // 공개 범위: 이름·설명처럼 채널 구성원이면 바꿉니다. 바꾼 사실은 방에 한 줄 남깁니다.
+      // 공개 범위: 방을 만든 사람과 공간·서버 관리자만 바꿉니다(canEditContext 와 같은 사람, 2026-12-13 소유자 결정). 바꾼 사실은 방에 한 줄 남깁니다.
       const visibility = roomVisibility(b.visibility, room.visibility);
+      if (visibility !== room.visibility && !canEditContext(room, user)) throw new HttpError(403, 'not_owner', 'errors.not_owner_2');
       const archived = b.archived !== undefined ? (b.archived ? 1 : 0) : room.archived;
       // 방을 만든 사람이 공간에서 빠졌으면, 그 공간의 관리자도 보관을 바꿀 수 있습니다(canArchive).
       if (archived !== room.archived && !canArchive(room, user)) {

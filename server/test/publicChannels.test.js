@@ -143,20 +143,25 @@ test('둘러보기와 들어가기: 공개 채널만 보이고 들어갈 수 있
   assert.equal((await w.raw('PATCH', `/api/rooms/${dm}`, { visibility: 'public' }, P.b.token)).status, 400);
 });
 
-test('공개 범위 바꾸기: 채널 구성원이면 바꾸고, 구성원이 아니면 거절. 보관한 채널은 둘러보기·들어가기에서 빠짐', async () => {
+test('공개 범위 바꾸기: 만든 사람·관리자만 바꾸고(구성원은 403), 구성원이 아니면 거절. 보관한 채널은 둘러보기·들어가기에서 빠짐', async () => {
   const { w, call, P, team } = await setup();
   const room = (await call('POST', '/api/rooms', { title: 'Switch', spaceId: team.id, ai: 'none', invite: [{ userId: P.c.id }] }, P.b.token)).room.id;
   await call.syncAll();
   // 구성원이 아닌 사람(팀 관리자 b 가 만든 방이지만 a 는 팀에 없음)
   assert.equal((await w.raw('PATCH', `/api/rooms/${room}`, { visibility: 'public' }, P.a.token)).status, 404);
   assert.equal((await w.raw('PATCH', `/api/rooms/${room}`, { visibility: 'open' }, P.c.token)).error.code, 'bad_visibility');
-  // 초대받은 구성원 c 가 공개로
-  const made = await call('PATCH', `/api/rooms/${room}`, { visibility: 'public' }, P.c.token);
+  // 초대받은 구성원 c 는 바꿀 수 없음(만든 사람·관리자만, 2026-12-13 소유자 결정). 앱이 칸을 잠그는 값도 false
+  const denied = await w.raw('PATCH', `/api/rooms/${room}`, { visibility: 'public' }, P.c.token);
+  assert.deepEqual([denied.status, denied.error.code], [403, 'not_owner']);
+  assert.equal((await call('GET', `/api/rooms/${room}`, null, P.c.token)).canEditContext, false);
+  assert.equal((await call('GET', `/api/rooms/${room}`, null, P.b.token)).canEditContext, true);
+  // 만든 사람 b 가 공개로
+  const made = await call('PATCH', `/api/rooms/${room}`, { visibility: 'public' }, P.b.token);
   assert.equal(made.room.visibility, 'public');
   const line = (await call('GET', `/api/rooms/${room}`, null, P.b.token)).messages.find((m) => m.kind === 'system' && m.meta?.event === 'visibility');
   assert.equal(line?.meta.public, true);
   // 같은 값을 다시 보내면 줄을 더 남기지 않음
-  await call('PATCH', `/api/rooms/${room}`, { visibility: 'public' }, P.c.token);
+  await call('PATCH', `/api/rooms/${room}`, { visibility: 'public' }, P.b.token);
   assert.equal((await call('GET', `/api/rooms/${room}`, null, P.b.token)).messages.filter((m) => m.meta?.event === 'visibility').length, 1);
   // 비공개로 되돌리면 목록에서 빠짐
   const other = (await call('POST', '/api/rooms', { title: 'Other', visibility: 'public', spaceId: team.id, ai: 'none' }, P.b.token)).room.id;

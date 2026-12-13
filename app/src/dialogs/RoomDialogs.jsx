@@ -465,7 +465,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
   if (titleChanged) patch.title = title.trim();
   if (descriptionChanged) patch.description = description.trim();
   if (kindChanged) patch.kind = kind;
-  if (visibilityChanged && !room.dm) patch.visibility = visibility;
+  if (canContext && visibilityChanged && !room.dm) patch.visibility = visibility;
   if (kind === 'feature' && stagesChanged) patch.stages = stagesPayload(stages);
   if (kind === 'feature' && flowChanged) patch.flow = flow;
   if (guideChanged) patch.aiGuide = aiGuide.trim();
@@ -489,8 +489,9 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
       <Field label={t('room.dlg.channelName')} htmlFor="rs-title"><input id="rs-title" className="input" autoFocus value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></Field>
       <Field label={t('room.dlg.description')} htmlFor="rs-desc" optional help={t('room.dlg.descHelp')}><input id="rs-desc" className="input" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} /></Field>
       {!room.dm && (
-        <Field label={t('room.dlg.visibility')}>
-          <Seg cols={2} aria-label={t('room.dlg.visibility')} value={visibility} onChange={setVisibility} options={visibilityOptions(t)} />
+        <Field label={t('room.dlg.visibility')} hint={canContext ? undefined : t('room.dlg.contextLocked')}>
+          {/* 공개 범위는 만든 사람과 관리자만 바꿔요(서버 canEditContext): 다른 구성원에게는 지금 값만 보이고 칸이 잠겨요 */}
+          <Seg cols={2} aria-label={t('room.dlg.visibility')} value={visibility} onChange={setVisibility} options={visibilityOptions(t).map((o) => (canContext || o.value === visibility ? o : { ...o, disabled: true }))} />
         </Field>
       )}
       <Field label={t('room.dlg.type')}>
