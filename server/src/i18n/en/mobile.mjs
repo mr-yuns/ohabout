@@ -102,8 +102,6 @@ export default {
     deviceRemoved: 'This device was signed out.',
     setupSkipped: 'You can finish the remaining setup in the Settings tab anytime.',
     setupSaved: 'Settings saved. They apply to the Mac app too.',
-    offlineTitle: "Can't connect to the server",
-    offlineBody: "Check your network. We'll try to reconnect every few seconds.",
     connLost: 'Connection lost · Reconnecting',
   },
   room: {
@@ -874,6 +872,10 @@ export default {
     relogin: 'Sign in again',
     cancelAdd: 'Cancel',
     nextStep: 'In the next step, enter the 6-digit code from your email.',
+    optional: 'Optional',
+    invited: 'You were invited to a channel. Sign in or sign up to join it right away.',
+    netSub: 'Check that Wi-Fi or mobile data is on.',
+    everyFew: (p, h) => `Trying again every few seconds · attempt ${h.number(p.n)}`,
   },
   setup: {
     sysMode: 'Match system',

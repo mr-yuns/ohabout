@@ -61,7 +61,9 @@ test('B-005·B-006·B-007 저장 계정 빼기는 묻고, 작업 공간 알림·
   const ws = read('src/ui/WorkspaceScreen.jsx');
   assert.doesNotMatch(ws, /catch \{ \/\* 다음에 다시 보임 \*\/ \}/);
   assert.equal((ws.match(/catch \(e\) \{ toast\?\.\(errorText\(e\), 'bad'\);/g) || []).length, 2);
-  assert.match(read('src/ui/MobileApp.jsx'), /room\.logout\(\)\.then\(\(\) => setPhase\('auth'\)\)\} onError=/);
+  // 연결 안 됨 화면의 [로그아웃]은 확인 시트를 거치고(저장한 정보를 지우므로), 실패하면 알림 줄
+  assert.match(read('src/ui/MobileApp.jsx'), /onLogout=\{\(\) => room\.logout\(\)\.then\(\(\) => setPhase\('auth'\)\)\} onError=\{\(e\) => toast\(errorText\(e\), 'bad'\)\}/);
+  assert.match(auth, /onError=\{\(e\) => \{ setAskOut\(false\); onError\?\.\(e\); \}\}/);
 });
 
 test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로 넓힘)', () => {

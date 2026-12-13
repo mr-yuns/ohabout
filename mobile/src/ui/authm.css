@@ -104,3 +104,41 @@ html.kb .m-auth { padding-bottom: calc(var(--bottom) + 16px + var(--kb, 0px)); }
 
 /* 승인 대기: [다시 확인] 아래 안내 한 줄도 단추들과 같은 가운데(점검 PX-040) */
 .acts2 > .m-note.center { align-self: center; text-align: center; }
+
+/* P4 묶음 A: Mac 로그인 화면(auth.css)과 같은 부품의 폰 값. 공용 부품 Meter·Match·Steps 가 Mac 과 같은 이름표(au-*)를 그려요. color-mix 없이 공용 토큰만. */
+.m-fld .au-meter { display: flex; align-items: center; gap: 4px; margin-top: -2px; }
+.m-fld .au-meter i { flex: 1 1 0; max-width: 48px; height: 4px; border-radius: var(--r-key); background: var(--chip); }
+.m-fld .au-meter small { margin-left: 6px; color: var(--sub); font-size: var(--fs-md); font-weight: 500; white-space: nowrap; }
+.m-fld .au-meter[data-s="1"] i:nth-child(1) { background: var(--danger); } .m-fld .au-meter[data-s="1"] small { color: var(--m-danger-t); }
+.m-fld .au-meter[data-s="2"] i:nth-child(-n+2) { background: var(--warn); }
+.m-fld .au-meter[data-s="3"] i:nth-child(-n+3) { background: var(--ok); }
+.m-fld .au-meter[data-s="4"] i { background: var(--ok); } .m-fld .au-meter[data-s="3"] small, .m-fld .au-meter[data-s="4"] small { color: var(--ok-ink); }
+.m-fld .au-match { display: flex; align-items: center; gap: 4px; font-size: var(--fs-md); font-weight: 500; margin-top: -2px; } .m-fld .au-match.ok { color: var(--ok-ink); } .m-fld .au-match.no { color: var(--m-danger-t); }
+.m-fld .au-match svg.i, .m-fld .au-meter svg.i { stroke-width: 2; }
+.m-fld .m-opt { margin-left: 6px; font-size: var(--fs-md); font-weight: 500; color: var(--muted); }
+/* 잠김: 경고 판 + 남은 시간 막대(Mac .au-lockbox) */
+.m-lockbox { display: flex; gap: 12px; padding: 12px; border-radius: var(--r-ctl); background: var(--warn-bg); border: 1px solid var(--line); }
+.m-lockbox .ic { width: 32px; height: 32px; border-radius: var(--r-ctl); background: var(--panel); color: var(--warn-ink); display: grid; place-items: center; flex: none; }
+.m-lockbox .tx { flex: 1; min-width: 0; } .m-lockbox b { display: block; font-weight: 600; font-size: var(--fs-base); } .m-lockbox span { display: block; margin-top: 2px; color: var(--ink-2); font-size: var(--fs-md); line-height: var(--lh-body); }
+.m-lockbox .drain { margin-top: 10px; height: 4px; border-radius: var(--r-key); background: var(--panel); overflow: hidden; } .m-lockbox .drain i { display: block; height: 100%; background: var(--warn-ink); border-radius: var(--r-key); transition: width 1s linear; }
+/* 승인 대기 단계(Mac .au-steps) */
+.m-center .m-steps { align-items: stretch; text-align: left; padding: 16px; margin-top: 12px; }
+.m-steps .au-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.m-steps .au-st { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; padding-bottom: 14px; } .m-steps .au-st:last-child { padding-bottom: 0; }
+.m-steps .au-st::before { content: ""; position: absolute; left: 10px; top: 23px; bottom: 1px; width: 2px; border-radius: 2px; background: var(--line); } .m-steps .au-st:last-child::before { display: none; } .m-steps .au-st.done::before { background: var(--ok); opacity: .45; }
+.m-steps .au-stm { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--idle); background: var(--surface); box-sizing: border-box; color: var(--on-accent); }
+.m-steps .au-st.done .au-stm { background: var(--ok); border-color: var(--ok); } .m-steps .au-stm svg.i { stroke-width: 2.4; }
+.m-steps .au-st.now .au-stm { border-color: var(--accent); } .m-steps .au-st.now .au-stm i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.m-center .m-steps b { display: block; font-size: var(--fs-base); font-weight: 600; line-height: 22px; letter-spacing: 0; } .m-steps small { display: block; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.m-steps .au-st.todo b { color: var(--sub); font-weight: 500; }
+/* 연결 끊김: 까닭 목록(Mac .au-why) + 시도 횟수 한 줄(Mac .au-tries) */
+.m-why { list-style: none; margin: 8px 0 0; padding: 0; width: 100%; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; text-align: left; }
+.m-why li { display: flex; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); } .m-why li:first-child { border-top: 0; }
+.m-why li > svg.i { color: var(--muted); margin-top: 2px; } .m-why li.hl { background: var(--warn-bg); } .m-why li.hl > svg.i { color: var(--warn-ink); }
+.m-center .m-why b { display: block; font-size: var(--fs-base); font-weight: 600; letter-spacing: 0; } .m-why small { display: block; color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
+.m-center p.m-tries { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--sub); font-size: var(--fs-md); font-variant-numeric: tabular-nums; } .m-tries svg.i { color: var(--muted); }
+/* 확인 시트 안의 경고 줄 + 알고 진행할게요 체크(Mac .au-warn · .au-ack) */
+.m-warnlist { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-base); color: var(--ink-2); line-height: var(--lh-body); }
+.m-warnlist li { display: flex; gap: 10px; align-items: flex-start; } .m-warnlist svg.i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; color: var(--muted); margin-top: 3px; }
+.m-ack { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); font-size: var(--fs-base); color: var(--ink); margin-bottom: 4px; }
+.m-ack input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--accent); }

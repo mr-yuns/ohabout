@@ -2,9 +2,8 @@
 // 화면 이름과 화면은 routes.jsx 에서 정합니다.
 import { BRAND_NAME } from '@core/brand.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Auth, { MBrand, MSpin } from './Auth.jsx';
+import Auth, { MBrand, MSpin, Offline } from './Auth.jsx';
 import { closeModal, visibleSearchCancel } from './backTargets.js';
-import { Ico } from '@app/components/authParts.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
 import { forgetRoomDrafts } from './roomDraft.js';
@@ -16,7 +15,7 @@ import { useUnreadThreads } from './Activity.jsx';
 import { useTasks } from './Home.jsx';
 import { notificationToast } from '@core/notificationPreview.mjs';
 import { shouldTellMain } from '../../../app/electron/notifyRules.mjs';
-import { Aurora, Busy, GlassPanel, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
+import { Aurora, HeaderStatusContext, Icon, RoomContext, Spinner, clearPhotos, errorText, useToast } from './parts.jsx';
 import { useShownWhile } from '@app/lib/loadPhase.js';
 import { ApprovalContext, ApprovalSheet, ApprovalStrip, useApprovals } from './Approvals.jsx';
 import { stripApprovals } from './aiState.js';
@@ -181,10 +180,12 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   };
   const replaySetup = () => setSetupOpen({ flow: 'full', step: pushPerm === 'prompt' ? 'push' : 'profile', replay: true });
   // ---------- 시작과 로그인 상태
+  const [offlineTries, setOfflineTries] = useState(0); // 서버에 닿지 못한 시도 횟수(연결 끊김 화면이 세 번 넘으면 까닭을 보여 줌)
   const boot = useCallback(async () => {
     const r = await room.restore().catch(() => ({ status: 'offline' }));
+    if (r.status !== 'offline') setOfflineTries(0);
     if (r.status === 'ok') { setUser(r.user); setPhase('main'); return; }
-    if (r.status === 'offline') { setPhase('offline'); return; }
+    if (r.status === 'offline') { setOfflineTries((n) => n + 1); setPhase('offline'); return; }
     setDeletionStatus(DELETION_NOTICE[r.status] ? r.status : '');
     setNotice(r.status === 'expired' || r.status === 'locked' ? EXPIRED[r.status] || EXPIRED.expired : '');
     setPhase('auth');
@@ -424,27 +425,12 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
   // 시작 화면: 로고는 멈춰 있고(iOS 시작 그림과 같음), 1초가 지나도 시작 중이면 로고 아래에 스피너가 나와요.
   if (phase === 'boot') return <main className="m-splash" aria-busy="true"><Aurora drift={false} /><span className="disc glass-panel"><MBrand /></span><span className="wm">{BRAND_NAME}</span>{bootSlow ? <div className="wait"><MSpin />{t('flow.startDialog.starting')}</div> : null}</main>;
   if (phase === 'offline') {
-    return (
-      <main className="m-center" role="alert">
-        <Aurora />
-        <GlassPanel tier="strong" className="m-card">
-          <span className="ring warn"><Ico n="wifi" s={28} /></span>
-          <b>{t('mobile.app.offlineTitle')}</b>
-          <p>{t('mobile.app.offlineBody')}</p>
-          {/* 누른 동안만 처리 중(스피너가 글자 앞에 붙음). 누르지 않은 단추는 돌지 않아요. */}
-          <div className="acts2">
-            <Busy className="btn primary lg wide" onClick={boot}>{t('auth.connect.retryNow')}</Busy>
-            <Busy className="btn text lg wide" onClick={() => room.logout().then(() => setPhase('auth'))} onError={(e) => toast(errorText(e), 'bad')}>{t('nav.rail.logout')}</Busy>
-          </div>
-        </GlassPanel>
-        {toastNode}
-      </main>
-    );
+    return <><Offline room={room} tries={offlineTries} onRetry={boot} onLogout={() => room.logout().then(() => setPhase('auth'))} onError={(e) => toast(errorText(e), 'bad')} />{toastNode}</>;
   }
   if (phase === 'auth' || !user) return (
     <RoomContext.Provider value={room}>
       <Auth room={room} prefs={prefs} notice={notice ? t(notice) : ''} deletionNotice={DELETION_NOTICE[deletionStatus] ? t(DELETION_NOTICE[deletionStatus]) : undefined}
-        onDeletionCheck={['deletion_processing', 'deletion_unconfirmed'].includes(deletionStatus) ? boot : undefined} />
+        onDeletionCheck={['deletion_processing', 'deletion_unconfirmed'].includes(deletionStatus) ? boot : undefined} invited={inviteState.pending} />
       {toastNode}
     </RoomContext.Provider>
   );

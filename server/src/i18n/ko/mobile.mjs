@@ -102,8 +102,6 @@ export default {
     deviceRemoved: '이 기기의 로그인을 끝냈어요.',
     setupSkipped: '남은 설정은 설정 탭에서 언제든 할 수 있어요.',
     setupSaved: '설정을 저장했어요. Mac 앱에도 같이 적용돼요.',
-    offlineTitle: '서버에 연결할 수 없어요',
-    offlineBody: '네트워크를 확인해 주세요. 몇 초마다 다시 연결해 봐요.',
     connLost: '연결이 끊겼어요 · 다시 연결하는 중',
   },
   room: {
@@ -875,6 +873,10 @@ export default {
     relogin: '다시 로그인',
     cancelAdd: '취소',
     nextStep: '다음 단계에서 이메일로 받은 6자리 번호를 넣어요.',
+    optional: '선택',
+    invited: '채널 초대를 받았어요. 로그인하거나 가입하면 그 채널에 바로 참여할 수 있어요.',
+    netSub: 'Wi-Fi나 모바일 데이터가 켜져 있는지 확인해 주세요.',
+    everyFew: (p, h) => `몇 초마다 다시 시도해요 · ${h.number(p.n)}번째`,
   },
   setup: {
     sysMode: '시스템 따르기',
