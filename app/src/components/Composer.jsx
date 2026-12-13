@@ -32,7 +32,7 @@ import { earlyReaders } from '../lib/pick.js';
 import { QuoteFold } from './Quotes.jsx';
 import { quoteRequestStep, quotesWhileAsking } from '../lib/quoteFlow.js';
 import { useTimers } from '../lib/timers.js';
-import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, resolveAiMentions } from '../../electron/aiMentionText.mjs';
+import { aiMentionLabel, aiMentionStatusLabel, moveAiPicks, replyMentionInsert, resolveAiMentions } from '../../electron/aiMentionText.mjs';
 import { askBotInsert, askableMembers, authorLabelOf, botMentionToken } from '../../core/botName.mjs';
 import { messageText, previewFields } from '../../core/l10n.mjs';
 import { mentionRole } from './MentionList.jsx';
@@ -102,7 +102,7 @@ function flySend(btn) {
   btn.addEventListener('animationend', end);
 }
 
-export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [] }) {
+export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, mentionTo = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [] }) {
   const { t } = useT();
   // 기억해 둔 질문 모드·첨부는 처음 그릴 때부터 넣습니다(입력칸 높이가 그린 뒤에 바뀌어 방 화면의 스크롤 자리가 밀리지 않게).
   const first = useRef(undefined);
@@ -264,14 +264,36 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
       storedReply.current = id;
     }
   }, [draftKey, text, asking, targets, due, needsDecision, decisionKind, quotes, reply]);
+  // 답장할 때 답한 사람·봇을 입력칸 앞에 @로 넣어요(2026-12-13: 답변에 다시 답하면 그 사람·봇이 바로 불리게, electron/aiMentionText.mjs replyMentionOf).
+  // 다이렉트 메시지에서는 상대가 한 사람이라 사람은 넣지 않고 봇만 넣어요. 이미 같은 @표기가 있으면 그대로 둬요.
+  function insertReplyMention(target) {
+    if (!target || (dm && !target.bot)) return false;
+    const ins = replyMentionInsert(String(textRef.current ?? text ?? ''), pickedAi.current, target);
+    if (!ins) return false;
+    updateDraftText(ins.text, { start: 0, end: 0 });
+    pickedAi.current = ins.picks;
+    if (!target.bot) picked.current = [...picked.current.filter((p) => p.userId !== target.userId), { userId: target.userId, name: target.name }];
+    requestAnimationFrame(() => {
+      const el = input.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(ins.caret, ins.caret);
+    });
+    return true;
+  }
   useEffect(() => {
     if (!replyTo || threadMode) return;
     setReply(replyTo);
     if (asking) stopAsking();
     setAskEarly(null);
     setAnchor(null);
-    input.current?.focus();
+    if (!insertReplyMention(replyTo.mention)) input.current?.focus();
   }, [replyTo?.nonce]);
+  // 스레드를 열 때(ThreadPanel): 마지막으로 답한 사람·봇(또는 고른 댓글의 글쓴이)을 @로 넣어요.
+  useEffect(() => {
+    if (!mentionTo) return;
+    insertReplyMention(mentionTo.target);
+  }, [mentionTo?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   // [봇에게 묻기]: 입력칸 앞에 (스레드면 인용 블록과) "@내 봇 "을 넣고 그 자리를 내 봇을 고른 것으로 둡니다. 인용 답장은 원문에 걸어요.
   useEffect(() => {
     if (!botAsk) return;

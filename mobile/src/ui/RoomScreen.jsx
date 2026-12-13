@@ -6,7 +6,7 @@ import EmojiPicker, { QUICK_EMOJI } from '@app/components/EmojiPicker.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Message from './Message.jsx';
 import Composer from './Composer.jsx';
-import { askBotPatch, botsIn, messageRequest, roomDraft, svcBotsIn } from './roomDraft.js';
+import { askBotPatch, botsIn, messageRequest, replyMentionPatch, roomDraft, svcBotsIn } from './roomDraft.js';
 import { SvcRoomContext, useRoomSvc } from './ServiceBots.jsx';
 import { authorOf, mentionNames, replyable } from './replyHead.js';
 import { askBotQuote, botCallStateText, botNameOf } from '@core/botName.mjs';
@@ -667,7 +667,21 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     }
   };
   // 답장(인용): 메뉴의 "답장(인용)"과 글을 왼쪽으로 민 것이 같이 씁니다. 입력칸은 답장 대상이 생기면 스스로 포커스를 받습니다.
-  const reply = useCallback((x) => draft.edit({ replyTo: x, askTo: null }), [draft]);
+  // 답한 사람·봇을 입력칸 앞에 @로 넣어요(Mac 과 같음, roomDraft.js replyMentionPatch).
+  const reply = useCallback((x) => draft.edit({ replyTo: x, askTo: null, ...replyMentionPatch(draft.snapshot(), x, snap?.members || [], me.id, { dm: !!snap?.room?.dm }) }), [draft, snap, me.id]);
+  // 스레드를 열면(Mac ThreadPanel 과 같음) 고른 댓글의 글쓴이, 없으면 내 글을 건너뛰고 가장 최근에 답한 사람·봇, 댓글이 없으면 원글 글쓴이를 @로 넣어요. 열 때 한 번만.
+  const threadMentioned = useRef(null);
+  useEffect(() => {
+    if (!threadId || !canWrite || !snap?.root || threadMentioned.current === threadId) return;
+    threadMentioned.current = threadId;
+    const focus = focusId ? shown.find((m) => m.id === focusId) : null;
+    const order = focus ? [focus] : [...shown].reverse();
+    for (const m of order) {
+      const patch = replyMentionPatch(draft.snapshot(), m, snap.members || [], me.id, { dm: !!snap.room?.dm });
+      if (patch.text) { draft.edit(patch); break; }
+      if (!(m.authorId === me.id && !m.authorIsAi)) break;
+    }
+  }, [threadId, canWrite, !!snap?.root, shown.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // [봇에게 묻기](Mac 과 같음, docs/features.md "봇"): 그 메시지를 인용하고 입력칸 앞에 "@내 봇"을 넣어요.
   // 방 본문은 인용 답장으로 걸고, 스레드는 인용 답장이 없어 인용 블록("> ")을 입력칸 앞에 넣어요. 내 봇이 쉬고 있으면(플랫폼 없음) 보이지 않아요.
   const meRow = (snap?.members || []).find((x) => x.userId === me.id);
