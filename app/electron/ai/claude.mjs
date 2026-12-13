@@ -1502,7 +1502,11 @@ export function liveQueryOptions(host, base, { spawn = spawnClaude } = {}) {
   const options = { ...base, abortController: host.ac, includePartialMessages: true, includeHookEvents: true, perTaskStopAffordance: true, promptSuggestions: true, agentProgressSummaries: liveSummaries() };
   options.spawnClaudeCodeProcess = (o) => spawn(o, { signal: host.ac.signal, tail });
   options.canUseTool = async (name, input, opts) => {
+    // 하위 에이전트가 묻는 승인이면 그 동안 작업판 줄을 "승인 기다리는 중"으로(설계 agent-visibility 3.3)
+    const who = opts?.agentID ? { agentId: String(opts.agentID), toolUseId: String(opts.toolUseID || '') } : null;
+    if (who) host.waiting?.(who, true);
     try { return await host.consumer().canUseTool(name, input, opts); } catch (e) { appLog.warn('claude', '열어 둔 세션의 승인을 받지 못해 거절해요', e); return { behavior: 'deny', message: DENY_MESSAGE }; } // hangul-ok: log line, not shown
+    finally { if (who) host.waiting?.(who, false); }
   };
   options.hooks = {
     PreToolUse: [{ ...GUARD_HOOK, hooks: [async (input, id, opts) => { try { return await host.consumer().preToolUse(input, id, opts); } catch { return { continue: true }; } }] }],

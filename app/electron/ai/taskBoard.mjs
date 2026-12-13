@@ -171,3 +171,18 @@ export function boardView(board) {
 export function boardShape(board) {
   return JSON.stringify((board || []).map((x) => [x.id, x.state, x.fg ? 1 : 0, x.parent || '']));
 }
+
+/**
+ * 하위 에이전트가 승인을 묻는 동안 그 줄을 "승인 기다리는 중"(waiting)으로, 답이 나면 다시 돌고 있음으로(순수).
+ * 근거: SDK CanUseTool options.agentID(하위 에이전트 안의 호출이면 그 에이전트 번호)·toolUseID(그 도구 호출, 작업판 단계 번호와 같음), sdk.d.ts 0.3.336.
+ */
+export function markWaiting(board, { agentId = '', toolUseId = '' } = {}, on = true, now = Date.now()) {
+  const list = Array.isArray(board) ? board : [];
+  const i = list.findIndex((x) => (agentId && x.id === agentId) || (toolUseId && x.steps?.some((s) => s.id === toolUseId)));
+  if (i < 0) return list;
+  const cur = list[i];
+  if (on ? cur.state !== 'running' : cur.state !== 'waiting') return list;
+  const next = list.slice();
+  next[i] = { ...cur, state: on ? 'waiting' : 'running', lastAt: now };
+  return next;
+}

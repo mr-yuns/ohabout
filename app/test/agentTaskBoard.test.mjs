@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { taskBoard, boardView, trimBoard, BOARD_ENDED_MAX, STEPS_MAX } from '../electron/ai/taskBoard.mjs';
+import { taskBoard, boardView, trimBoard, markWaiting, BOARD_ENDED_MAX, STEPS_MAX } from '../electron/ai/taskBoard.mjs';
 import { ClaudeLive } from '../electron/ai/claudeLive.mjs';
 import { claudeTurn, claudeErrorResult, claudeLimitInfo, runClaude, setClaudeDepsForTest } from '../electron/ai/claude.mjs';
 import { aiErrorL10n, friendlyAiError, nextAt, resetTime, codexLimitKind } from '../electron/aiError.mjs';
@@ -195,4 +195,13 @@ test('Codex: codexErrorInfo 로 한도를 알아보고, 받아 둔 계정 한도
   assert.equal(e.kind, 'codex_turn');
   assert.equal(e.limitKind, 'usage');
   assert.deepEqual(claudeLimitInfo({ status: 'rejected', resetsAt: 10, rateLimitType: 'seven_day', overageDisabledReason: 'org_level_disabled' }), { resetAt: 10000, kind: 'seven_day', overage: 'org_level_disabled' });
+});
+
+test('작업판: 하위 에이전트가 승인을 묻는 동안 "승인 기다리는 중", 답이 나면 다시 돌고 있음(agentID·toolUseID)', () => {
+  let b = taskBoard([], { type: 'system', subtype: 'task_started', task_id: 'a9', tool_use_id: 'tu9', description: '폰 점검', task_type: 'local_agent' }, 1);
+  b = taskBoard(b, { type: 'assistant', parent_tool_use_id: 'tu9', message: { content: [{ type: 'tool_use', id: 'call1', name: 'Bash', input: { command: 'npm test' } }] } }, 2);
+  const w = markWaiting(b, { agentId: 'other', toolUseId: 'call1' }, true, 3);
+  assert.equal(w[0].state, 'waiting', '단계 번호로도 찾음');
+  assert.equal(markWaiting(w, { agentId: 'a9' }, false, 4)[0].state, 'running');
+  assert.equal(markWaiting(b, { agentId: 'nope' }, true, 3), b, '모르면 그대로');
 });

@@ -15,7 +15,7 @@
 import * as appLog from '../appLog.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { ownError } from './ownError.mjs';
-import { boardShape, boardView, taskBoard } from './taskBoard.mjs';
+import { boardShape, boardView, markWaiting, taskBoard } from './taskBoard.mjs';
 
 export const LIVE_IDLE_MS = 10 * 60e3; // 백그라운드 작업이 없고 이만큼 쓰지 않으면 닫음
 // 열어 둔 세션(Claude Code 프로세스) 전체의 상한. 하나가 수백 MB 를 쓰고 MCP 서버도 따로 띄우므로, 범위를 많이 오가도 이 Mac 이
@@ -192,6 +192,12 @@ class Host {
     const own = this.uOpen && this.sinkOwnsU;
     if (msg?.type === 'result' && this.uOpen) this.uOpen = false;
     try { this.sink?.handle(msg, { foreign, own }); } catch (e) { appLog.warn('claude', '열어 둔 세션의 메시지를 처리하지 못했어요', e); } // hangul-ok: log line, not shown
+  }
+
+  /** 하위 에이전트가 승인을 묻는 동안(on) 그 작업판 줄을 "승인 기다리는 중"으로 둡니다(SDK canUseTool 의 agentID·toolUseID). */
+  waiting(who, on) {
+    const board = markWaiting(this.board, who, on, this.pool.now());
+    if (board !== this.board) this.setBoard(board);
   }
 
   /** 한도 알림(rate_limit_event): 막혔으면 풀리는 시각을 기억하고, 다시 허용되면 지웁니다. */
