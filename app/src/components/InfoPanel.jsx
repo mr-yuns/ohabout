@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PaneBack from './PaneBack.jsx';
-import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Select, Toggle } from '../ui.jsx';
+import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
 import { lockedText } from '../lib/locked.js';
 import { GuideSection } from './Guide.jsx';
@@ -25,15 +25,13 @@ import { shelfLists, shelfSummary } from '../lib/roomShelf.js';
 import { roomFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../electron/aiMentionText.mjs';
-import { botNameOf, botOthersHere, botPlatformHere } from '../../core/botName.mjs';
+import { botNameOf } from '../../core/botName.mjs';
 import { infoTitle, roomWord, thisRoom } from '../../core/roomTerms.mjs';
-import { chatAgents } from '../lib/agentCatalog.js';
 import { PlatformIcon } from './AgentIcon.jsx';
 import { saveMine } from '../lib/roomAi.js';
 import { rolePatch } from '../lib/agentSettings.js';
 import { ChipChoice } from '../dialogs/RoomDialogs.jsx';
 import { sentenceLines } from '../lib/lines.js';
-import { botOthersOf } from '../../core/settings.mjs';
 import FlowStartRow from './FlowStartRow.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { shownName } from '../../core/displayNames.mjs';
@@ -59,69 +57,6 @@ function FoldHead({ label, count, open, onToggle, summary, id }) {
 // 방 정보(한 화면): 기능 개발 방은 AI 지침 → 내가 확인할 것 → 진행 단계 → 구성원 → 기록. 자유 논의 방은 흐름 구역 없이, 1:1 대화는 구성원(펼침)·기록.
 // focus: { section: 'flow' | 'stages' | 'guide' | 'members' | 'files', nonce } 진행 줄·"내 차례"·알림·채널 메뉴에서 들어오면 그 구역을 펼쳐 보입니다.
 // onOpenMessage(메시지 번호, 스레드 원글 번호): 파일·링크에서 그 메시지로 갑니다(스레드 답글이면 스레드를 엶).
-
-// 이 대화에서 "다른 사람이 내 봇 부르기"(docs/features.md "봇"): 기본값 따르기(설정 › 봇)·켜기·끄기. 대화 값이 기본값보다 앞서요.
-// 서버(PUT /api/rooms/:id/me/bot-others)에 두어 Mac·폰이 같이 보고, 서버가 남의 호출을 막아요. 옛 서버면(features.personalBot 없음) 보이지 않아요.
-function BotOthersRow({ room, me, prefs, onToast }) {
-  const { t } = useT();
-  const [busy, setBusy] = useState(false);
-  const value = me?.botOthers === 'members' || me?.botOthers === 'off' ? me.botOthers : '';
-  const fallback = botOthersOf(null, prefs?.bot, prefs?.gameReferee) === 'off' ? t('room.info.off') : t('room.info.on');
-  const change = async (next) => {
-    setBusy(true);
-    try {
-      await window.room.api('PUT', `/api/rooms/${room.id}/me/bot-others`, { value: next || null });
-    } catch (e) {
-      onToast?.(e.message || t('room.info.failedChange'), null, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="bot-others-row">
-      <span className="bot-others-label">{botOthersHere(room, t)}<HelpTip label={botOthersHere(room, t)} text={t('mobile.me.othersHelp')} /></span>
-      <Select size="sm" aria-label={botOthersHere(room, t)} value={value} disabled={busy || room.archived}
-        onChange={change} options={[{ value: '', label: t('room.info.followDefault', { fallback }) }, { value: 'members', label: t('room.info.turnOn') }, { value: 'off', label: t('room.info.turnOff') }]} />
-    </div>
-  );
-}
-
-// 이 대화의 봇 플랫폼(docs/features.md "봇"): 기본 따르기(설정 › 봇 › 기본 플랫폼, 바꾸면 함께 바뀜)·이 대화에 고정·봇 쉬기.
-// 고정은 서버 members.ai_pinned(본인 줄의 aiPinned)예요. 봇은 플랫폼 세션에 기억을 쌓지 않아서 바꿔도 방 기억과 최근 대화로 이어 가요.
-function BotPlatformRow({ room, me, prefs, onToast }) {
-  const { t } = useT();
-  const [busy, setBusy] = useState(false);
-  const [check, setCheck] = useState(null);
-  useEffect(() => { window.room.checkAi(false).then(setCheck).catch(() => setCheck({})); }, []);
-  const def = prefs?.bot?.platform || '';
-  const defLabel = def === 'none' ? t('room.info.botRest') : chatAgents().find((a) => a.id === def)?.label || (def ? def : t('room.info.notSet'));
-  const value = me.aiPinned === false && me.ai !== 'none' ? 'follow' : me.ai;
-  const options = [
-    // 줄마다 플랫폼 아이콘(내 봇 칩 메뉴와 같은 것): 기본 따르기는 기본 플랫폼의 아이콘, 쉬기는 꺼짐 아이콘
-    { value: 'follow', label: t('room.info.followPlatform', { name: defLabel }), disabled: !def || def === 'none', icon: <PlatformIcon id={def && def !== 'none' ? def : 'none'} label={defLabel} /> },
-    ...chatAgents().filter((a) => check?.[a.id]?.connected || a.id === me.ai).map((a) => ({ value: a.id, label: a.label, icon: <PlatformIcon id={a.id} label={a.label} /> })),
-    { value: 'none', label: t('room.info.botRestHere', { where: thisRoom(room, '에서', t) }), icon: <PlatformIcon id="none" label={t('room.info.botRest')} /> }, // hangul-ok: phase 4.4 (josa arg of the core helper)
-  ];
-  const change = async (next) => {
-    if (next === value) return;
-    setBusy(true);
-    try {
-      // 쉬던 대화의 기본 따르기는 기본 플랫폼으로 켜면서 고정을 풀어요(서버 unpin 은 봇 쉬기를 그대로 둠). 직접 고른 플랫폼은 늘 고정(내 봇 칩·폰과 같은 규칙).
-      if (next === 'follow') await (me.ai === 'none' ? saveMine(window.room, room.id, { role: me.role, ai: def, pinned: false }) : window.room.api('POST', '/api/me/bot/unpin', { roomIds: [room.id] }));
-      else await saveMine(window.room, room.id, { role: me.role, ai: next, pinned: true });
-    } catch (e) {
-      onToast?.(e.message || t('room.info.failedChange'), null, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="bot-platform-row">
-      <span className="bot-others-label">{botPlatformHere(room, t)}</span>
-      <Select size="sm" aria-label={botPlatformHere(room, t)} value={value} disabled={busy || room.archived || !check} onChange={change} options={options} />
-    </div>
-  );
-}
 
 // 이 채널에서 내 역할(채널에서 나): 진행 단계 담당 판정(stageRoles)이 써요. 예전에는 내 봇 선택 창에 있던 칸이에요.
 // 칩을 누르면 바로, 직접 적으면 칸을 벗어나거나 Enter 를 누를 때 저장해요. 봇 플랫폼은 지금 값 그대로 보내요(lib/agentSettings.js rolePatch).
@@ -156,22 +91,6 @@ export function MyRoleRow({ room, me, onToast }) {
       <span className="bot-others-label">{t('room.info.myRole')}<HelpTip label={t('room.info.myRole')} text={t('room.info.myRoleHelp')} /></span>
       <ChipChoice value={role} presets={ROLE_PRESETS} labelOf={(r) => roleLabel(r, t)} disabled={busy || !!room.archived} onChange={(v) => { setRole(v); if (ROLE_PRESETS.includes(v)) save(v); }} />
       {error && <span className="hint warn" role="alert">{sentenceLines(error)}</span>}
-    </div>
-  );
-}
-
-// 봇끼리 서로 부르기(3.7, 대화마다, 기본 켬): 대화 구성원 누구나 켜고 끄며, 끄면 지금 주고받던 봇끼리 대화도 멈춰요(서버).
-function BotChainRow({ room, onToast }) {
-  const { t } = useT();
-  const [busy, setBusy] = useState(false);
-  const change = async (v) => {
-    setBusy(true);
-    try { await window.room.api('PATCH', `/api/rooms/${room.id}`, { botChain: v }); } catch (e) { onToast?.(e.message || t('room.info.failedChange'), null, 'error'); } finally { setBusy(false); }
-  };
-  return (
-    <div className="bot-chain-row">
-      <span className="bot-others-label">{t('settings.bot.chain')}<HelpTip label={t('settings.bot.chain')} text={t('bots.core.chainHelp')} /></span>
-      <Toggle checked={room.botChain !== false} disabled={busy || room.archived} onChange={change} label={t('settings.bot.chain')} />
     </div>
   );
 }
@@ -355,11 +274,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
               {canEdit && !dm && <button className="quiet-row" onClick={() => onOpen('invite')}><Icon.PersonAdd size={16} />{t('room.members.invite')}</button>}
               {/* 채널에서 나: 내 역할(진행 단계 담당 판정). 다이렉트 메시지에는 진행 단계가 없어 두지 않아요 */}
               {me && !dm && <MyRoleRow room={room} me={me} onToast={onToast} />}
-              {/* 내 구성원 줄의 botOthers(구성원 변경 알림으로 바로 바뀜). 서비스 봇이나 옛 서버(값이 없음)에는 줄이 없어요 */}
-              {me && user.features?.personalBot === true && members.some((m) => m.userId === user.id && 'botOthers' in m) && <BotOthersRow room={room} me={members.find((m) => m.userId === user.id)} prefs={prefs} onToast={onToast} />}
-              {/* 2단계: 이 대화의 봇 플랫폼(기본 따르기·고정)과 봇끼리 서로 부르기. 옛 서버(aiPinned·botChain 이 없음)에는 줄이 없어요 */}
-              {me && user.features?.botPlatform === true && members.some((m) => m.userId === user.id && 'aiPinned' in m) && <BotPlatformRow room={room} me={members.find((m) => m.userId === user.id)} prefs={prefs} onToast={onToast} />}
-              {me && !dm && user.features?.botChain === true && 'botChain' in room && <BotChainRow room={room} onToast={onToast} />}
+              {/* 채널 봇의 플랫폼·모델·부르기(다른 사람이 내 봇 부르기·봇끼리 서로 부르기)는 머리글의 내 봇 창(AiSetup.jsx) 한곳에서 정해요 */}
             </div>
           )}
         </section>

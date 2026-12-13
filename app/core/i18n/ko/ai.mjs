@@ -334,6 +334,9 @@ export default {
     none: '사용 안 함',
     byMe: '내가 직접 답해요',
     model: '모델과 추론 강도',
+    calling: '부르기',
+    askBot: '내 봇 부르기',
+    askBotHint: '입력칸에 넣어요',
   },
   parts: {
     awaiting: '승인 기다리는 중',

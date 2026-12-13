@@ -88,7 +88,14 @@ test('my role is picked in channel info', async () => {
   assert.match(info, /await saveMine\(window\.room, room\.id, rolePatch\(me, next\)\);/);
   assert.match(info, /<ChipChoice value=\{role\} presets=\{ROLE_PRESETS\} labelOf=\{\(r\) => roleLabel\(r, t\)\} disabled=\{busy \|\| !!room\.archived\}/);
   // 구성원 구역의 내 줄 바로 아래(채널에서 나): 봇 플랫폼 줄보다 위
-  assert.ok(info.indexOf('<MyRoleRow ') > 0 && info.indexOf('<MyRoleRow ') < info.indexOf('<BotOthersRow '));
+  assert.ok(info.indexOf('<MyRoleRow ') > 0);
+  // 채널 봇 설정(플랫폼·다른 사람이 내 봇 부르기·봇끼리 서로 부르기)은 채널 정보가 아니라 머리글의 내 봇 창 한곳에 있어요(2026-12-13)
+  assert.doesNotMatch(info, /BotOthersRow|BotPlatformRow|BotChainRow/);
+  const setup = src('src/components/AiSetup.jsx');
+  assert.match(setup, /<BotCallRows room=\{room\}/);
+  assert.match(setup, /window\.room\.api\('PUT', `\/api\/rooms\/\$\{room\.id\}\/me\/bot-others`, \{ value: next \|\| null \}\)/);
+  assert.match(setup, /window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, \{ botChain: v \}\)/);
+  assert.match(setup, /\{usesAi && onAskBot && !archived && \(/);
   const { MyRoleRow } = await load('../src/components/InfoPanel.jsx', 'info');
   const html = renderToStaticMarkup(React.createElement(MyRoleRow, { room: { id: 7, archived: false }, me: { userId: 5, role: '기획', ai: 'claude' }, onToast() {} }));
   const [koPack] = await packs();

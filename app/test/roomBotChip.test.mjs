@@ -57,9 +57,8 @@ test('C1: 고정 여부는 스냅숏의 me 가 아니라 내 구성원 줄(aiPin
 test('I1·I2·I3: 쉬던 대화의 기본 따르기는 기본 플랫폼으로 켜며 고정을 풀고, 고정 풀기도 역할 저장 줄에 세우고, 채널 정보·폰도 같은 규칙', () => {
   const setup = src('src/components/AiSetup.jsx');
   assert.match(setup, /if \(usesAi\) await \(chain\.current = chain\.current\.catch\(\(\) => \{\}\)\.then\(\(\) => onFollow\(\)\)\);\n\s*else await sendMine\(botPickPatch\(me, def, \{ pinned: false \}\)\);/);
-  const info = src('src/components/InfoPanel.jsx');
-  assert.match(info, /if \(next === 'follow'\) await \(me\.ai === 'none' \? saveMine\(window\.room, room\.id, \{ role: me\.role, ai: def, pinned: false \}\) : window\.room\.api\('POST', '\/api\/me\/bot\/unpin', \{ roomIds: \[room\.id\] \}\)\);/);
-  assert.match(info, /else await saveMine\(window\.room, room\.id, \{ role: me\.role, ai: next, pinned: true \}\);/);
+  // 채널 정보에는 봇 플랫폼 고르기가 없어요(내 봇 창 한곳, 2026-12-13)
+  assert.doesNotMatch(src('src/components/InfoPanel.jsx'), /function BotPlatformRow/);
   // N1: 플랫폼·기본 따르기 저장은 한 줄에 세워 차례대로 보내요(역할은 채널 정보로 옮겨 이 창에서 저장하지 않음)
   assert.match(setup, /const sendMine = \(patch\) => \(chain\.current = chain\.current\.catch\(\(\) => \{\}\)\.then\(\(\) => onMine\(patch\)\)\);/);
   assert.doesNotMatch(setup, /saveRole|savedRole/);
