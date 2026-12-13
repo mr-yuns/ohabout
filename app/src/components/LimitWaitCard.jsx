@@ -13,6 +13,7 @@ export const LimitWaitCard = memo(function LimitWaitCard({ wait, onAction, onToa
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (wait?.state !== 'scheduled') return undefined;
+    setNow(Date.now()); // 다른 상태에서 바뀌어 왔으면 붙어 있던 시각이 오래돼 'N시간 남음'이 틀려요
     const timer = setInterval(() => setNow(Date.now()), 30e3);
     return () => clearInterval(timer);
   }, [wait?.state]);

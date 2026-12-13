@@ -19,12 +19,13 @@ import { LIVE_STATES, agentRunCounts, ago, hasRunningCommand, partTaskState, qui
 // 작업판(Mac 이 보낸 extra.tasks, 설계 agent-visibility): 기록·진행 속 보조 AI 줄이 차례가 끝난 뒤에도 지금 상태를 보이고,
 // 일하는 중 줄이 "보조 에이전트 2개"·"소식 없음"을 셉니다. byId 가 null 이면(옛 Mac) 조각의 상태만 봅니다.
 const Board = createContext({ byId: null, skew: 0, heardAt: 0, agents: 0, lastAt: 0 });
-export function TaskBoard({ tasks, skew = 0, heardAt = 0, children }) {
+export function TaskBoard({ tasks, skew = 0, heardAt = 0, idle = false, children }) {
   const value = useMemo(() => {
     const list = Array.isArray(tasks) ? tasks : [];
     const live = list.filter((x) => LIVE_STATES.has(x.state));
-    return { byId: list.length ? new Map(list.map((x) => [x.id, x])) : null, skew, heardAt, agents: live.filter((x) => x.kind === 'agent').length, lastAt: Math.max(0, ...live.map((x) => Number(x.lastAt) || 0)) };
-  }, [tasks, skew, heardAt]);
+    // 차례가 돌지 않는데 판이 비었으면(앱을 다시 켬·세션 닫힘) 도는 작업이 없는 것: 빈 판으로 봐서 기록 속 '돌고 있음'이 남지 않게
+    return { byId: list.length ? new Map(list.map((x) => [x.id, x])) : idle ? new Map() : null, skew, heardAt, agents: live.filter((x) => x.kind === 'agent').length, lastAt: Math.max(0, ...live.map((x) => Number(x.lastAt) || 0)) };
+  }, [tasks, skew, heardAt, idle]);
   return <Board.Provider value={value}>{children}</Board.Provider>;
 }
 

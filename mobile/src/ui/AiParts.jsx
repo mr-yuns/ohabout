@@ -600,7 +600,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
-          <TaskBoard tasks={s.extra.tasks} skew={s.skew} heardAt={s.heardAt}>
+          <TaskBoard tasks={s.extra.tasks} skew={s.skew} heardAt={s.heardAt} idle={!s.live}>
           {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={composeReady && !offline ? retry : null} onDrop={s.drop} extra={entryExtra} lastReply={e.id === lastReplyId} toast={toast} />)}
           <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
           </TaskBoard>

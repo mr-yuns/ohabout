@@ -1256,7 +1256,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   // 작업판(범위 상태 extra.tasks): 차례가 끝나도 도는 보조 에이전트·명령(설계 agent-visibility 3.3). 기록 속 보조 AI 줄도 이 상태를 봅니다(TaskBoardCtx).
   const board = useMemo(() => cleanBoard(live.extra?.tasks), [live.extra?.tasks]);
   const limitWait = live.extra?.wait && typeof live.extra.wait === 'object' ? live.extra.wait : null; // 한도 뒤 이어 가기 기다림(limitWait.mjs)
-  const boardById = useMemo(() => (Array.isArray(live.extra?.tasks) ? new Map(board.map((x) => [x.id, x])) : null), [board, live.extra?.tasks]);
+  // 차례가 돌지 않는데 작업판이 없으면(빈 판은 지워져 와요·앱을 다시 켬) 도는 작업이 없는 것: 기록 속 '돌고 있음' 줄이 영원히 남지 않게 빈 판으로 봐요.
+  const idle = !live.streamId;
+  const boardById = useMemo(() => (Array.isArray(live.extra?.tasks) ? new Map(board.map((x) => [x.id, x])) : idle ? new Map() : null), [board, live.extra?.tasks, idle]);
   // 도는 보조 에이전트 수: 작업판(Claude)이 있으면 그것, 없으면(Codex 협업 에이전트 등) 진행 조각의 도는 보조 AI 줄
   const runningAgents = board.some((x) => x.kind === 'agent') ? board.filter((x) => x.kind === 'agent' && LIVE_STATES.has(x.state)).length : live.parts.filter((p) => p.kind === 'tool' && p.group === 'agent' && p.status === 'running').length;
   const boardLastAt = Math.max(0, ...board.filter((x) => LIVE_STATES.has(x.state)).map((x) => Number(x.lastAt) || 0));
