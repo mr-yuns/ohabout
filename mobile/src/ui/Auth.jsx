@@ -345,7 +345,7 @@ function Signup({ room, health, email, setEmail, problem, setProblem, onPending,
         <p className="m-note" style={{ marginTop: -8, marginBottom: 4 }}>{t('mobile.auth.noMail')}</p>
       </GlassPanel>
       {/* 앞 단계로 돌아가는 링크는 로그인 전 화면 어디서나 카드 밖 가운데 한 자리(점검 PX-043) */}
-      <button type="button" className="m-link" style={{ alignSelf: 'center', marginTop: 10 }} onClick={() => { setStep(1); setProblem(''); }}>{t('auth.changeEmail')}</button>
+      <button type="button" className="m-link solo" style={{ alignSelf: 'center', marginTop: 10 }} onClick={() => { setStep(1); setProblem(''); }}>{t('auth.changeEmail')}</button>
     </Scr>
   );
   return (
@@ -393,7 +393,7 @@ export function Reset({ room, email: initial, health, problem, setProblem, onBac
         {problem ? <Err>{problem}</Err> : null}
         <Go busy={busy} busyText={t('auth.recovery.processing')} disabled={busy}>{t('auth.recovery.loginNewPw')}</Go>
       </GlassPanel>
-      <button type="button" className="m-link" style={{ alignSelf: 'center', marginTop: 10 }} onClick={onBack}>{t('mobile.auth.backToLogin')}</button>
+      <button type="button" className="m-link solo" style={{ alignSelf: 'center', marginTop: 10 }} onClick={onBack}>{t('mobile.auth.backToLogin')}</button>
       <p className="m-note" style={{ textAlign: 'center', margin: '0 10px' }}>{t('auth.login.resetWarn')}</p>
     </Scr>
   );
@@ -460,7 +460,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         {problem ? <Err>{problem}</Err> : <p className="m-note" style={{ margin: '-4px 2px 0' }}>{t(trustedDeviceRecovery ? 'mobile.auth.reachDevice' : 'mobile.auth.reach')}</p>}
         <Go busy={busy} busyText={t('room.dlg.requesting')} disabled={busy || !email.trim()}>{t('mobile.auth.getNumber')}</Go>
       </GlassPanel>
-      <button type="button" className="m-link" style={{ alignSelf: 'center', marginTop: 10 }} disabled={busy} onClick={onBack}>{t('mobile.auth.backToLogin')}</button>
+      <button type="button" className="m-link solo" style={{ alignSelf: 'center', marginTop: 10 }} disabled={busy} onClick={onBack}>{t('mobile.auth.backToLogin')}</button>
     </Scr>
   );
   if (step === 2) return (
@@ -475,7 +475,7 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         </div>
         <p className="m-note" style={{ marginTop: -8, marginBottom: 4 }}>{t('mobile.auth.noMail')}</p>
       </GlassPanel>
-      <button type="button" className="m-link" style={{ alignSelf: 'center', marginTop: 10 }} onClick={restart}>{t('auth.changeEmail')}</button>
+      <button type="button" className="m-link solo" style={{ alignSelf: 'center', marginTop: 10 }} onClick={restart}>{t('auth.changeEmail')}</button>
     </Scr>
   );
   return (
@@ -490,10 +490,10 @@ function Recovery({ room, email, setEmail, health, problem, setProblem, busy, se
         <Go busy={busy} busyText={t('auth.recovery.processing')} disabled={busy || device.state === 'waiting'}>
           {device.state === 'approved' || accountOnly || !trustedDeviceRecovery ? t('auth.recovery.loginNewPw') : t('auth.recovery.askDevice')}
         </Go>
-        {device.pending ? <button type="button" className="m-link" style={{ alignSelf: 'center' }} disabled={busy} onClick={() => { device.clear(); setProblem(''); }}>{t('auth.recovery.cancelRequest')}</button>
-          : trustedDeviceRecovery && <button type="button" className="m-link" style={{ alignSelf: 'center' }} disabled={busy} onClick={() => setAccountOnly(!accountOnly)}>{t(accountOnly ? 'auth.recovery.useDevice' : 'auth.recovery.noDevice')}</button>}
+        {device.pending ? <button type="button" className="m-link solo" style={{ alignSelf: 'center' }} disabled={busy} onClick={() => { device.clear(); setProblem(''); }}>{t('auth.recovery.cancelRequest')}</button>
+          : trustedDeviceRecovery && <button type="button" className="m-link solo" style={{ alignSelf: 'center' }} disabled={busy} onClick={() => setAccountOnly(!accountOnly)}>{t(accountOnly ? 'auth.recovery.useDevice' : 'auth.recovery.noDevice')}</button>}
       </GlassPanel>
-      <button type="button" className="m-link" style={{ alignSelf: 'center', marginTop: 8 }} disabled={busy || device.pending} onClick={() => { setStep(2); setProblem(''); }}>{t('mobile.auth.backToEmail')}</button>
+      <button type="button" className="m-link solo" style={{ alignSelf: 'center', marginTop: 8 }} disabled={busy || device.pending} onClick={() => { setStep(2); setProblem(''); }}>{t('mobile.auth.backToEmail')}</button>
     </Scr>
   );
 }

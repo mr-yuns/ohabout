@@ -43,8 +43,8 @@ test('입력칸과 검색 칸 글씨는 픽셀로 박거나 16px 아래를 막�
   assert.match(css('../mobile.css'), /--fs-input: 1rem;/);
   assert.match(css('../mobile.css'), /input, textarea, select \{[^}]*font-size: var\(--fs-input\)/);
   assert.match(css('home.css'), /\.memo-input \{[^}]*font-size: var\(--fs-input\)/);
-  // 홈 맨 위 찾기 칸(누르면 찾기 화면)은 찾기칸과 같은 모양·글자
-  assert.match(css('home.css'), /\.m-find \{[^}]*font-size: var\(--fs-input\)/);
+  // 홈 맨 위 찾기 칸(누르면 찾기 화면)은 찾기칸 모양의 단추라 본문 글자(입력칸 전용 --fs-input 은 쓰지 않음)
+  assert.match(css('home.css'), /\.m-find \{[^}]*font-size: var\(--fs-body\)/);
 });
 
 test('홈 새 메모의 [저장]은 글을 쓰면 칸 아래 오른쪽에 나와요', () => {

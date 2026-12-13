@@ -12,7 +12,7 @@
 .room-screen .scroll.messages > * { flex-shrink: 0; }
 
 /* 길게 누른 메뉴 맨 위: 자주 쓰는 반응 한 줄 + [+] */
-.react-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; margin: 0 -2px 4px; padding: 0 0 8px; border-bottom: .5px solid var(--sep); } /* 시트 목록 안쪽 2 를 되돌려 위 글 상자와 끝선을 맞추고, 반응 단추는 폭 44 이상 */
+.react-bar { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0; margin: 0 0 4px; padding: 0 0 8px; border-bottom: .5px solid var(--sep); } /* 반응 단추는 폭 44 이상(8칸, 사이 0) */
 .react-btn { display: grid; place-items: center; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; font-size: var(--fs-screen); line-height: 1; color: var(--sub); cursor: pointer; }
 .react-btn:active { background: var(--press); }
 .react-btn.on { background: var(--accent-soft); }
@@ -25,7 +25,7 @@
 .room-screen .msg .avatar.md { width: 36px; height: 36px; font-size: var(--fs-base); }
 .room-screen .msg .avatar.md.ai { font-size: var(--fs-sm); }
 
-.room-screen .msg-head { flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; min-height: 0; margin-bottom: 1px; white-space: nowrap; }
+.room-screen .msg-head { flex-wrap: nowrap; align-items: baseline; gap: 4px; min-width: 0; min-height: 0; margin-bottom: 1px; white-space: nowrap; }
 .room-screen .msg-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-base); font-weight: 600; letter-spacing: -.01em; }
 .room-screen .msg-time { flex: none; color: var(--sub); font-size: var(--fs-sm); }
 .room-screen .msg-edited { flex: none; color: var(--sub); font-size: var(--fs-sm); }
@@ -222,14 +222,14 @@
 .room-screen { background: var(--tray-img), var(--tray); }
 .room-screen > .bar, .room-screen > .bar.solid { background: transparent; border-bottom-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; isolation: isolate; }
 .room-screen > .bar::before {
-  content: ''; position: absolute; z-index: -1; top: calc(var(--top) + 2px); bottom: -4px; left: calc(10px + var(--left)); right: calc(10px + var(--right));
+  content: ''; position: absolute; z-index: -1; top: calc(var(--top) + 2px); bottom: -4px; left: calc(12px + var(--left)); right: calc(12px + var(--right));
   border-radius: var(--r-panel); border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
   background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass));
   -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 .room-screen > .bar { padding-left: calc(12px + var(--left)); padding-right: calc(12px + var(--right)); margin-bottom: 8px; }
 .room-screen > .msg-area {
-  margin: 0 calc(10px + var(--right)) 0 calc(10px + var(--left)); border-radius: var(--r-panel); overflow: hidden;
+  margin: 0 calc(12px + var(--right)) 0 calc(12px + var(--left)); border-radius: var(--r-panel); overflow: hidden; /* 입력창 줄(좌우 12)과 끝선을 맞춤 */
   background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong));
   border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-glass);
 }

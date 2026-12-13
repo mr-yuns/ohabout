@@ -168,7 +168,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
           <option value="">{t('nav.search.sender')}</option>
           {[...senders].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        {['today', 'week'].map((id) => <button type="button" key={id} aria-pressed={period === id} onClick={() => setPeriod(period === id ? '' : id)}>{t(`chat.search.${id}`)}</button>)}
+        {['today', 'week'].map((id) => <button type="button" className="chat-chip" key={id} aria-pressed={period === id} onClick={() => setPeriod(period === id ? '' : id)}>{t(`chat.search.${id}`)}</button>)}
       </div>
       <div className="scroll list-scroll">
         {error ? <p className="room-search-note" role="alert">{error}</p> : null}

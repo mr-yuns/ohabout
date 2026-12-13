@@ -2,7 +2,7 @@
 .reports-wrap { min-width: 0; margin-top: -8px; padding-left: 0; padding-right: 0; } /* 안의 카드·줄이 저마다 --gut 를 두므로 감싸개는 좌우 0(겹쳐 32 가 되던 것, 점검 PX-013) */
 .rep-filter { margin: 4px var(--gut) 10px; }
 .rep-filter label { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
-.rep-filter select { width: 100%; height: 48px; padding: 0 32px 0 12px; border: 1px solid var(--field-line); border-radius: var(--r-md); background-color: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); } /* 입력·고르기 하나(48·12·테두리 --field-line·16) */
+.rep-filter select { width: 100%; height: 48px; padding: 0 32px 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-md); background-color: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); } /* 입력·고르기 하나(48·12·테두리 --field-line·16) */
 .rep-card { display: flex; flex-direction: column; gap: 4px; margin: 0 var(--gut) 10px; padding: 16px 16px; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .rep-card .h { display: flex; align-items: center; gap: 8px; }
 .rep-card .h b { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 500; }
