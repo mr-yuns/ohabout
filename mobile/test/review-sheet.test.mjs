@@ -57,7 +57,7 @@ test('파일 목록(ko·en): 범위 칩 4개(44px 칸), 파일 줄의 +/−·새
     const k = draw('ko', node('uncommitted'));
     for (const s of ['uncommitted', 'staged', 'turn', 'branch']) assert.ok(k.includes(`>${ko(`review.scope.${s}`)}</button>`), s);
     assert.match(k, /role="radiogroup" aria-label="견줄 범위"/);
-    assert.match(k, /role="radio" aria-checked="true" class="rv-chip on">커밋하지 않은 변경/);
+    assert.match(k, /role="radio" aria-checked="true" class="chat-chip rv-chip on">커밋하지 않은 변경/);
     assert.match(k, /<b>cart\.js<\/b><span class="rv-dir">src\/<\/span>/);
     assert.match(k, /rv-badge staged">스테이징됨/);
     assert.match(k, /rv-badge added">새 파일/);
@@ -211,9 +211,9 @@ test('[검토] 줄: 시트를 열 수 있는 자리에서만 [검토], 누르는
     const rule = css.split('\n').find((l) => l.startsWith(`${sel} {`));
     assert.ok(rule && /(min-height|height): ?(var\(--tap\)|3\.25rem)/.test(rule), `${sel} 은 44px 이상`);
   }
-  // 범위 칩은 필터 칩 하나(보이는 32) + 위아래로 넓힌 누름 자리 44
-  assert.match(css, /\.rv-chip \{[^}]*min-height: 32px/);
-  assert.match(css, /\.rv-chip::after \{ content: ''; position: absolute; inset: -6px 0; \}/);
+  // 범위 고르기는 Mac 의 분할 단추처럼 폰 거르기 막대(.chat-chips · 칸 36) + 위아래로 넓힌 누름 자리 44
+  assert.match(read('src/ui/Review.jsx'), /className="rv-seg chat-chips" role="radiogroup"/);
+  assert.match(css, /\.rv-chip::after \{ content: ''; position: absolute; inset: -4px 0; \}/);
 });
 
 test('연결: 바뀐 파일 줄과 ⋯ 메뉴가 시트를 열고, 쓰는 길(스테이지·되돌리기)은 폰 소스 어디에도 없어요', () => {

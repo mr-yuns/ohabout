@@ -1,11 +1,9 @@
 /* 변경 사항 시트(ui/Review.jsx): 큰 시트 안에 범위 칩 · 파일 목록 · 파일 diff, 아래에 의견 칸. 누르는 칸은 모두 44px(--tap) 이상, 코드 줄은 줄 전체가 누르는 칸. */
 .sheet-items > .rv { flex: 1 1 auto; min-height: 0; height: min(calc(100dvh - var(--top, 0px) - 7rem), 48rem); display: flex; flex-direction: column; gap: 8px; }
 .rv-bar { flex: none; display: flex; flex-direction: column; gap: 8px; }
-.rv-seg { display: flex; align-items: center; gap: 8px; min-height: var(--tap); overflow-x: auto; scrollbar-width: none; margin-inline: calc(var(--gut) * -1); padding-inline: var(--gut); }
-.rv-seg::-webkit-scrollbar { display: none; }
-.rv-chip { position: relative; flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--ink-2); font-size: var(--fs-sub); font-weight: 600; white-space: nowrap; } /* 필터 칩(보이는 32) */
-.rv-chip::after { content: ''; position: absolute; inset: -6px 0; } /* 누름 자리 44 */
-.rv-chip.on { background: var(--accent-soft); color: var(--accent-ink); }
+.rv-seg.chat-chips { flex: none; margin: 0; } /* 범위 고르기: Mac 의 분할 단추(MiniSeg)와 같은 거르기 막대(.chat-chips), 시트 안이라 바깥 여백만 없앰 */
+.rv-chip { position: relative; white-space: nowrap; } /* 칸은 보이는 36, 길 높이까지 누르는 자리 44 */
+.rv-chip::after { content: ''; position: absolute; inset: -4px 0; }
 .rv-pick { display: flex; gap: 8px; flex-wrap: wrap; }
 .rv-select { position: relative; flex: 1 1 9rem; min-width: 0; display: flex; align-items: center; }
 .rv-select > svg { position: absolute; left: 12px; pointer-events: none; color: var(--sub); }
