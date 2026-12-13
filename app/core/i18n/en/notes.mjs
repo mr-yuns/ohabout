@@ -438,7 +438,7 @@ export default {
       },
       joinToOpen: (p) => `Join the ${kindOf(p.room)} to open the work area.`,
       handoffMembership: (p) => `Your ${kindOf(p.room)} membership changed, so it wasn't sent.`,
-      botOff: (p) => `The bot is off in ${here(p.room)}. Select one in My role and bot platform.`,
+      botOff: (p) => `The bot is off in ${here(p.room)}. Pick a platform from My bot in the header.`,
       agentOff: 'There\'s no work area platform. Select one in Settings under Default work area platform.',
       adoptNoWs: 'Open the work area first, then you can bring in an agent task.',
       adoptBranch: 'A branch work area can\'t continue a task from another folder. Close the work area, then bring it in.',

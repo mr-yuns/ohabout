@@ -2715,6 +2715,7 @@ export default function App() {
     if (type === 'files') showRight('files');
     else if (type === 'info' || type === 'flow') showRight(type === 'flow' ? 'flow' : null);
     else if (type === 'stages' || type === 'guide' || type === 'members') showRight(type);
+    else if (type === 'botSetup') setAiSetup(Date.now()); // ⋯ 메뉴의 [내 봇 설정]: 머리글 내 봇 칩의 창을 펼쳐요
     else if (type === 'export') actions.exportDecisions(arg);
     else if (type === 'artifact' || type === 'deleteArtifact') setOverlay({ type, a: arg });
     else openOverlay(type);

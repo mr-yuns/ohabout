@@ -682,6 +682,10 @@
 .conn-none { white-space: nowrap; color: var(--muted); }
 /* 봇 칩 창(MX-017): 카드 안 상자 대신 테두리 없는 한 줄 */
 .svc-rw-card.empty.line { border: 0; background: none; padding-inline: 0; box-shadow: none; }
+/* 두기 줄: 공통 빈 화면(.empty)의 세로·가운데 정렬을 받지 않고 [선택 상자][두기] 한 줄 + 아래 안내(2026-12-13: 가운데에 떠 보였음) */
+.svc-rw-card.empty.line { flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; min-height: 0; padding-block: 4px; }
+.svc-rw-card.empty.line > .select, .svc-rw-card.empty.line > :first-child { flex: 1 1 220px; max-width: 320px; }
+.svc-rw-card.empty.line > small { flex-basis: 100%; }
 
 /* 설정 탭 한 화면(2026-12-13): 위 묶음 줄 + 아래 한 줄로 이어진 묶음(봇 설정·연결·트리거·기억). 묶음 안의 예전 탭 몸통(.svc-scroll)은 따로 스크롤하지 않아요. */
 .svc-sethub { flex: 1; min-height: 0; display: flex; flex-direction: column; }
