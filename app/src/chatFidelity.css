@@ -61,14 +61,13 @@
 .dock { max-width: none; margin: 0; padding: 0 16px 16px; }
 
 /* ---------- 입력칸 ---------- */
-:is(.dock, .thread-dock) .composer { padding: 12px 12px 8px; }
-:is(.dock, .thread-dock) .composer:not(.dragging):focus-within { border-color: var(--accent); box-shadow: var(--shadow-composer); }
-/* Give only the hint a small inset. The native caret and the first character
-   stay aligned while a word is being composed or pasted. */
-:is(.dock, .thread-dock) .composer-input::placeholder { text-indent: .35em; }
-:is(.dock, .thread-dock) .composer-input { min-height: 36px; font-size: var(--fs-body); line-height: var(--lh-body); }
+/* 채널·DM·스레드·에이전트 입력 상자는 모두 같은 모양(서비스 봇 .svc-comp 와 같은 테두리·초점·글 시작 자리) */
+:is(.dock, .thread-dock, .ai-composer-wrap) .composer { padding: 12px 12px 8px 16px; } /* 글자는 왼쪽 16px 에서 시작(서비스 봇 입력창 .svc-in 과 같은 자리) */
+:is(.dock, .thread-dock, .ai-composer-wrap) .composer:not(.dragging):not(.shell):focus-within { border-color: var(--accent); box-shadow: var(--shadow-composer); }
+/* 안내 글은 들여 쓰지 않아요: 깜빡이는 커서 바로 옆에서 시작(채널·DM·에이전트·서비스 봇 입력창이 모두 같은 모양). */
+:is(.dock, .thread-dock, .ai-composer-wrap) .composer-input { min-height: 36px; font-size: var(--fs-body); line-height: var(--lh-body); }
 @media (forced-colors: active) {
-  :is(.dock, .thread-dock) .composer:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
+  :is(.dock, .thread-dock, .ai-composer-wrap) .composer:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
 }
 .dock .composer-row { margin: 2px 0 0; min-height: 28px; }
 

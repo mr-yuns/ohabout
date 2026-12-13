@@ -185,6 +185,9 @@ process.on('unhandledRejection', (e) => appLog.error('main', '처리하지 못�
 // 확인·개발용 환경 변수(ROOM_USER_DATA, VITE_DEV_URL, ROOM_SNAPSHOT, ROOM_RESUME_DRY, ROOM_TEST_*)는 개발 실행에서만 읽습니다.
 // 설치본에서는 같은 계정의 다른 프로그램이 환경 변수로 데이터 폴더나 화면 주소를 바꿔 끼울 수 없습니다.
 const devEnv = (name) => (app.isPackaged ? '' : process.env[name] || '');
+// 시험·화면 측정 창(개발 실행, ROOM_TEST_HIDE_WINDOW=1): 장면마다 크기·밝기를 바꿔 찍는 창이 사람 화면에서 깜빡이지 않게 보이지 않게 둬요.
+// 그리기는 그대로라 CDP 로 찍고 누르는 것은 같고(가려진 창도 그리게 하는 KEEP_DRAWING), 사람의 마우스는 지나가며 Dock 아이콘도 숨겨요.
+const hideTestWindows = devEnv('ROOM_TEST_HIDE_WINDOW') === '1';
 // Dev-only flow simulator hooks (scripts/sim, simHooks.mjs: ROOM_TEST_AI_ISOLATE, ROOM_TEST_READ_DOCS, ROOM_TEST_FLOW_FAST). Same rule as devEnv:
 // a packaged app ignores them all. The Claude and Codex runners read the isolation set here (setTestIsolation); acpPool gets it as an option.
 // Any sim hook turns macOS notifications off (notifySupported).
@@ -5967,7 +5970,12 @@ function createWindow(popoutRoomId = null) {
     confirmGate.bind(window.webContents);
     window.webContents.on('did-start-loading', () => confirmGate.suspend(window.webContents));
   }
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => {
+    if (!hideTestWindows) return window.show();
+    window.setOpacity(0);
+    window.setIgnoreMouseEvents(true);
+    window.showInactive();
+  });
   watchRenderer(window, popoutRoomId);
   // 업데이트 뒤 처음 켠 것이면: 화면을 띄우고 10초 동안 멀쩡하면 "켜짐"으로 보고 이전 앱(.old)을 지웁니다.
   if (!popoutRoomId) window.webContents.once('did-finish-load', () => setTimeout(confirmUpdateStarted, 10e3).unref?.());
@@ -6148,6 +6156,7 @@ conn.configure({ serverUrl: store.get('serverUrl') });
 app.whenReady().then(async () => {
   try { setLiveSummaries(prefsNow().aiTaskSummaries !== false); } catch {} // 보조 에이전트 진행 요약(설정 › 규칙, 기본 켬)
   app.setAboutPanelOptions({ applicationName: BRAND_NAME });
+  if (hideTestWindows) app.dock?.hide(); // 시험 창: Dock 에도 나타나지 않게
   updateDockIcon();
   nativeTheme.on('updated', updateDockIcon);
   nativeTheme.on('updated', vibrancyChanged);

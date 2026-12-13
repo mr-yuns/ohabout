@@ -199,7 +199,8 @@ export const limits = {
     const child = spawn(electron, ['.', '--remote-debugging-port=0', '--use-mock-keychain', ...KEEP_DRAWING, ...extraArgs], {
       cwd: appDir,
       env: { ...process.env, CFFIXED_USER_HOME: profile, ROOM_USER_DATA: profile, ROOM_SERVER_URL: h.serverUrl,
-        VITE_DEV_URL: '', ROOM_TEST_AUTO: '', ROOM_TEST_QUIT: 'stop', ROOM_FAKE_SESSIONS: join(root, 'sessions.mjs'), ROOM_FAKE_AI: join(root, 'ai.mjs'), ...extraEnv },
+        VITE_DEV_URL: '', ROOM_TEST_AUTO: '', ROOM_TEST_QUIT: 'stop', ROOM_TEST_HIDE_WINDOW: process.env.SHOW_WINDOW === '1' ? '' : '1', // 시험 창은 사람 화면에 보이지 않게(보며 고칠 때 SHOW_WINDOW=1)
+        ROOM_FAKE_SESSIONS: join(root, 'sessions.mjs'), ROOM_FAKE_AI: join(root, 'ai.mjs'), ...extraEnv },
       stdio: ['ignore', 'ignore', 'pipe'],
       // ownGroup: 자기 프로세스 그룹으로 띄워 stopClient 가 그룹째 끝냄(시뮬레이터). 끄는 쪽이 꼭 stopClient 를 불러야 해요(터미널 Ctrl-C 가 창에 가지 않음).
       detached: ownGroup,
