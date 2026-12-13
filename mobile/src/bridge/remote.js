@@ -33,7 +33,8 @@ import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSi
 
 const TIMEOUT_MS = 30e3;
 // Mac 이 AI 를 실제로 돌려 답하는 요청은 더 기다려요(문장 다듬기: 30초를 넘기면 Mac 은 계속 도는데 폰만 'Mac이 조용해요'로 끝났어요).
-const SLOW_OPS = { 'room.rewrite': 120e3 };
+// 일하는 작업을 멈추고 정리하는 보관·삭제(멈추기·닫기에 각각 15초까지)와 세션을 복사하는 분기는 30초를 넘을 수 있어요
+const SLOW_OPS = { 'room.rewrite': 120e3, 'solo.manage': 60e3, 'solo.fork': 60e3 };
 const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
@@ -96,7 +97,7 @@ export class RemoteAi extends Emitter {
       pin: (key, pinned) => this.request('solo.pin', { key, pinned }),
       rename: (key, name) => this.request('solo.rename', { key, name }),
       fork: (key) => this.request('solo.fork', { key }).then((v) => v.key),
-      manage: (action, key) => this.request('solo.manage', { action, key }),
+      manage: (action, key, busy = false) => this.request('solo.manage', { action, key, busy: !!busy }),
       start: (ai, folder = '', model) => this.request('solo.start', { ai, folder, ...(model ? { model } : {}) }).then((v) => v.key),
       send: (key, text, { image } = {}) => this.request('solo.send', { key, text, ...(image ? { image: imagePayload(image) } : {}) }),
       stop: (key) => this.request('solo.stop', { key }),

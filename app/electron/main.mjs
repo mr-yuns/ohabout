@@ -1442,11 +1442,14 @@ const remoteAi = new RemoteAi({
     // 삭제는 폰이 확인 시트로 물은 뒤에만 와서 Mac 확인 창을 다시 띄우지 않아요(confirmed). 다른 정리와 겹치면 runManage 가 막아요.
     soloPin: (key, pinned) => { needUser(); return orchestrator.solo.pin(soloNo(key), pinned); },
     soloRename: (key, raw) => { needUser(); return orchestrator.solo.rename(soloNo(key), cleanText(raw, 200, 'taskName')); },
-    soloFork: (key) => { needUser(); return orchestrator.solo.fork(soloNo(key)); },
-    soloManage: (action, key) => {
+    soloFork: (key) => { needUser(); return orchestrator.solo.fork(soloNo(key), { remote: true }); },
+    // busy: 폰이 확인할 때 본 "일하는 중"(목록을 받은 때의 값). 그 뒤에 일을 시작했으면 묻지 않고 멈추지 않게 거절해요(Mac 확인 창은 그때 센 수로 물음).
+    soloManage: (action, key, busy) => {
       needUser();
       if (!['archive', 'delete'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
       const k = soloNo(key);
+      if (!busy && orchestrator.running.has(k)) throw localError(t('notes.local.solo.busyTryAgain'), { code: 'busy' });
+      if (action === 'delete') appLog.info('remote', `폰에서 작업을 지워요: ${k}`); // hangul-ok: 이 Mac 의 기록(appLog), 되돌릴 수 없는 일을 남겨 둠
       return runManage((opts) => orchestrator.solo.manage(action, [k], { ...opts, confirmed: action === 'delete' }));
     },
     roomAsk: remoteRoomAsk,

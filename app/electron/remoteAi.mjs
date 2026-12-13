@@ -441,6 +441,7 @@ export function askFindFilter(raw) {
   const bad = () => refuse('bad_request', t('main.remoteAi.searchTextIsntValid'));
   if (typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some((k) => !['authorId', 'authorName', 'since', 'kind'].includes(k))) throw bad();
   const f = {};
+  if (raw.authorName !== undefined && raw.authorId === undefined) throw bad();
   if (raw.authorId !== undefined) { if (!Number.isSafeInteger(raw.authorId) || raw.authorId <= 0) throw bad(); f.authorId = raw.authorId; f.authorName = str(raw.authorName, 80); }
   if (raw.since !== undefined) { if (!Number.isFinite(raw.since) || raw.since <= 0) throw bad(); f.since = raw.since; }
   if (raw.kind !== undefined) { if (!ASK_FIND_KINDS.has(raw.kind)) throw bad(); f.kind = raw.kind; }
@@ -654,7 +655,7 @@ export class RemoteAi {
       case 'solo.manage': {
         if (!['archive', 'delete'].includes(a.action)) throw refuse('bad_request', t('main.app.couldntProcessRequestPlease'));
         if (!d.soloManage) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
-        const r = (await d.soloManage(a.action, soloKeyArg(a.key))) || {};
+        const r = (await d.soloManage(a.action, soloKeyArg(a.key), a.busy === true)) || {};
         const n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
         const sk = r.skipped && typeof r.skipped === 'object' ? r.skipped : {};
         return {
@@ -816,6 +817,7 @@ export class RemoteAi {
         if (!isChatPlatform(a.ai)) throw refuse('bad_request', t('main.app.platformNameIsntValid'));
         const o = a.options;
         if (o !== undefined && o !== null && (typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => !['model', 'effort'].includes(k) || typeof o[k] !== 'string' || o[k].length > 160))) throw refuse('bad_request', t('main.app.settingValueIsntValid'));
+        if (!d.roomBotOptions) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
         const r = await d.roomBotOptions(roomId, a.ai, o || null);
         return { model: str(r?.model, 160), effort: str(r?.effort, 20) };
       }

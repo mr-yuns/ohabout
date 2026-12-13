@@ -133,7 +133,7 @@ test('목록 줄 동작(폰 P2): 고정·이름 바꾸기·분기·보관·삭�
     soloPin: async (key, pinned) => { t.calls.push(['soloPin', key, pinned]); return { key, pinned }; },
     soloRename: async (key, name) => { t.calls.push(['soloRename', key, name]); return { name, savedToAi: 'later' }; },
     soloFork: async (key) => { t.calls.push(['soloFork', key]); return 'claude:fork1'; },
-    soloManage: async (action, key) => { t.calls.push(['soloManage', action, key]); return { action, total: 1, done: 1, ok: action === 'archive' ? 1 : 0, keys: [key], skipped: { channel: 0, busy: action === 'delete' ? 1 : 0, elsewhere: 0, fresh: 0, unavailable: 0, extra: 9 }, failed: 0, reason: '', stopped: false, secret: '/Users/me' }; },
+    soloManage: async (action, key, busy) => { t.calls.push(['soloManage', action, key, busy]); return { action, total: 1, done: 1, ok: action === 'archive' ? 1 : 0, keys: [key], skipped: { channel: 0, busy: action === 'delete' ? 1 : 0, elsewhere: 0, fresh: 0, unavailable: 0, extra: 9 }, failed: 0, reason: '', stopped: false, secret: '/Users/me' }; },
   });
   for (const op of ['solo.pin', 'solo.rename', 'solo.fork', 'solo.manage']) assert.ok(REMOTE_OPS.includes(op), op);
   assert.deepEqual(t.resultOf(await t.ask('solo.pin', { key: 'claude:k1', pinned: true })).value, { pinned: true });
@@ -143,6 +143,12 @@ test('목록 줄 동작(폰 P2): 고정·이름 바꾸기·분기·보관·삭�
   assert.deepEqual([archived.ok, archived.skipped], [1, { channel: 0, busy: 0, elsewhere: 0, fresh: 0, unavailable: 0 }]);
   assert.ok(!JSON.stringify(archived).includes('/Users/me'), '실행부의 다른 값은 싣지 않음');
   assert.equal(t.resultOf(await t.ask('solo.manage', { action: 'delete', key: 'claude:k1' })).value.skipped.busy, 1);
+  assert.equal(t.calls.at(-1)[3], false, '폰이 일하는 중이라고 보지 않았으면 false');
+  await t.ask('solo.manage', { action: 'delete', key: 'claude:k1', busy: true });
+  assert.equal(t.calls.at(-1)[3], true, '폰이 일하는 중임을 알고 확인했으면 true(그 밖의 값은 false)');
+  await t.ask('solo.manage', { action: 'archive', key: 'claude:k1', busy: 'yes' });
+  assert.equal(t.calls.at(-1)[3], false);
+  t.calls.splice(-2);
   // 모양이 틀린 값: 실행부에 닿지 않음
   const before = t.calls.length;
   for (const [op, args] of [['solo.pin', { key: 'claude:k1', pinned: 'yes' }], ['solo.pin', { key: '../x', pinned: true }], ['solo.rename', { key: 'claude:k1', name: '  ' }], ['solo.rename', { key: 'claude:k1', name: 'a'.repeat(201) }], ['solo.manage', { action: 'unarchive', key: 'claude:k1' }], ['solo.manage', { action: 'wipe', key: 'claude:k1' }], ['solo.fork', { key: 7 }]]) {
@@ -869,11 +875,24 @@ test('ask.find filter: 홈 찾기의 거르기 칩(보낸 사람·기간·종류
   t.resultOf(await t.ask('ask.find', { query: '', filter: { kind: 'question' } }));
   assert.deepEqual(t.calls.filter((c) => c[0] === 'askFind').at(-1), ['askFind', '', null, { kind: 'question' }], '찾는 말 없이 칩만');
   for (const kind of ['decision', 'ai']) assert.ok(t.resultOf(await t.ask('ask.find', { query: '', filter: { kind } })).value, kind);
-  for (const filter of [{ kind: 'all' }, { authorId: 0 }, { authorId: '9' }, { since: -1 }, { extra: 1 }, [], 'file', { kind: 'question', roomId: 3 }]) {
+  for (const filter of [{ kind: 'all' }, { authorName: '박서준' }, { authorId: 0 }, { authorId: '9' }, { since: -1 }, { extra: 1 }, [], 'file', { kind: 'question', roomId: 3 }]) {
     assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포', filter })).error?.code, 'bad_request', JSON.stringify(filter));
   }
   assert.equal(t.resultOf(await t.ask('ask.find', { query: '', filter: {} })).error?.code, 'bad_request', '찾는 말도 칩도 없으면 거절');
   assert.equal(t.resultOf(await t.ask('ask.find', { query: '', filter: null })).error?.code, 'bad_request');
+});
+
+test('폰의 분기·정리(main.mjs): 분기는 remote 로 넘겨 Mac 창을 띄우지 않고, 폰이 확인한 뒤 일을 시작한 작업은 묻지 않고 멈추지 않게 거절, 원격 삭제는 기록에 남김', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /soloFork: \(key\) => \{ needUser\(\); return orchestrator\.solo\.fork\(soloNo\(key\), \{ remote: true \}\); \}/);
+  assert.match(main, /if \(!busy && orchestrator\.running\.has\(k\)\) throw localError\(t\('notes\.local\.solo\.busyTryAgain'\), \{ code: 'busy' \}\);/);
+  assert.match(main, /if \(action === 'delete'\) appLog\.info\('remote', /);
+});
+
+test('room.botOptions: 옛 Mac(실행부 없음)은 모르는 요청이라고 알려요', async () => {
+  const t = setup();
+  delete t.deps.roomBotOptions;
+  assert.equal(t.resultOf(await t.ask('room.botOptions', { roomId: 3, ai: 'claude' })).error?.code, 'bad_op');
 });
 
 test('ask.find filter: Mac 은 폰이 보낸 거르기를 ⌘K 와 같은 searchFilter 로 다시 확인해 찾기 색인에 넘겨요', () => {

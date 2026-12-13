@@ -773,6 +773,19 @@ test('갈래 만들기: 원래 세션은 그대로 두고 같은 폴더의 새 �
   assert.match(forks[0][1].title, /분기$/);
 });
 
+test('폰에서 분기(remote): 이 앱에서 확인받지 않은 폴더면 Mac 확인 창을 띄우지 않고 unconfirmed 로 거절', async () => {
+  const t = start({ runner: reply({ sessionId: 'S1' }), sessionApi: { claudeFork: async () => 'S-FORK' } });
+  const key = await t.solo.create('claude', t.work);
+  await t.solo.chat(await t.solo.prepare(key), '첫 요청');
+  let asked = 0;
+  t.solo.folderConfirmed = () => false;
+  t.solo.confirmFolder = async () => { asked += 1; };
+  await assert.rejects(t.solo.fork(key, { remote: true }), (e) => e.code === 'unconfirmed');
+  assert.equal(asked, 0, '폰 앞의 사람은 Mac 창을 볼 수 없음');
+  await t.solo.fork(key);
+  assert.equal(asked, 1, 'Mac 화면에서는 전과 같이 한 번 물음');
+});
+
 test('Codex 앱 명령(/compact)은 Codex 세션에서만 실행부에 op 로 넘기고, 계획 승인 뒤 고른 승인 방식은 그 세션에 기억합니다', async () => {
   const calls = [];
   const t = start({ runner: async (args) => { calls.push(args); return reply(args.op ? {} : { permissionMode: 'acceptEdits' })(args); } });

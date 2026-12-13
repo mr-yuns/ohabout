@@ -620,7 +620,7 @@ export class SoloRunner {
    * 갈래 만들기: 이 세션을 복사한 새 세션(Claude forkSession, Codex thread/fork)을 만들어 그 자리로 옮깁니다. 원래 세션은 그대로 남습니다.
    * 한 번 보낸 세션만, 일하는 중이 아닐 때만, 채널에 묶이지 않은 세션만.
    */
-  async fork(key) {
+  async fork(key, { remote = false } = {}) {
     const o = this.orch;
     if (!o.me || !this.store) throw friendly(t('notes.local.solo.signInFirst'));
     const c = await this.context(key);
@@ -631,6 +631,8 @@ export class SoloRunner {
     const problem = this.folderProblem(c.cwd);
     if (problem) throw friendly(problem);
     // 목록에서 바로 갈래를 만들 때: 이 앱에서 확인받은 적 없는 폴더(다른 앱에서 만든 세션)는 보낼 때와 같은 확인 창을 거칩니다.
+    // 폰(remote)은 Mac 앞에 사람이 없어 창을 띄우지 않고 보낼 때와 같이 거절해요(prepare 의 remote 판정과 같음).
+    if (remote && (this.isHome(c.cwd) ? !c.meta?.homeOk : !this.folderConfirmed(c.cwd))) throw friendly(t('notes.local.solo.sendOnMacFirst'), 'unconfirmed');
     if (this.isHome(c.cwd)) { await this.confirmHome(c); c.protect = this.protectDirs(); } else await this.confirmFolder(c.cwd, { resume: true });
     const name = cleanSessionName(t('agents.session.branch', { name: c.name || t('agents.session.untitled') }), 60);
     const id = c.ai === 'claude'

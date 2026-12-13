@@ -235,7 +235,7 @@ export function useTaskActions({ remote, toast, onOpen, reload }) {
   const nameOf = (row) => row.name || t('solo.unnamedTask');
 
   const manage = async (action, row) => {
-    const res = await remote.solo.manage(action, row.key);
+    const res = await remote.solo.manage(action, row.key, !!row.busy); // 확인할 때 본 "일하는 중": 그 뒤 일을 시작했으면 Mac 이 거절
     if (res?.cancelled) return;
     const r = manageResult(res, { claude: row.ai === 'claude' });
     say(r.text, r.kind ? 'bad' : '');
