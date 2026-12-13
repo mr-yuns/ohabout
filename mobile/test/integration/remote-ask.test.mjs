@@ -163,7 +163,7 @@ test('메시지 찾기: Mac 의 색인에서 내가 볼 수 있는 글의 미리
   await withAskPair({ index }, async ({ mobile, frames, srv }) => {
     const hits = await mobile.ask.find('배포', 10);
     assert.ok(hits.length >= 1);
-    for (const h of hits) assert.deepEqual(Object.keys(h).sort(), ['authorName', 'createdAt', 'id', 'preview', 'roomId', 'roomTitle', 'threadId']);
+    for (const h of hits) assert.deepEqual(Object.keys(h).sort(), ['authorId', 'authorIsAi', 'authorName', 'createdAt', 'id', 'preview', 'roomId', 'roomTitle', 'threadId']);
     assert.ok(hits.every((h) => [1, 2].includes(h.roomId)), '다른 워크스페이스 방은 범위를 정하면 안 보임');
     const all = await mobile.ask.find('배포', null);
     assert.ok(all.some((h) => h.roomId === 3), '전체 보기에서는 내가 참여한 다른 워크스페이스 방도');
