@@ -77,7 +77,7 @@ test('Ask.jsx: 폰은 질문·워크스페이스·앞선 쌍만 보내고(방·�
   const ask = src('ui/Ask.jsx');
   assert.match(ask, /remote\.ask\.start\(\{ question: q, spaceId, turns: past, context: c\.askContext\(\) \}\)/);
   assert.match(ask, /remote\.ask\.stop\(r\.id\)/);
-  assert.match(ask, /<Busy className="btn primary" onClick=\{async \(\) => \{ await onPost\(pick, turn\); \}\}>\{t\('misc\.act\.post'\)\}<\/Busy>/);
+  assert.match(ask, /<Busy className="btn sm primary" onClick=\{async \(\) => \{ await onPost\(pick, turn\); \}\}>\{t\('misc\.act\.post'\)\}<\/Busy>/);
   assert.match(ask, /workspace\.panel\.repick/);
   assert.equal(ko('misc.act.post'), '올리기');
   assert.equal(ko('workspace.panel.repick'), '다시 선택');

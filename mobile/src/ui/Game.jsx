@@ -224,13 +224,13 @@ export function GameCard({ m, meta, room, me, people, letters: roomLetters = nul
           {note ? <span className="game-note">{note}</span> : null}
           {/* 글자 단추(오목 [무르기 요청]·[기권]·[수 다시 보기]) */}
           {extras.map((x) => (
-            <button key={x.label} type="button" className="btn small text" disabled={!!busy} aria-pressed={x.local === 'replay' ? replay : undefined} onClick={() => act(x)}>
+            <button key={x.label} type="button" className="btn sm text" disabled={!!busy} aria-pressed={x.local === 'replay' ? replay : undefined} onClick={() => act(x)}>
               {busy && busyLabel.current === x.label ? <i className="spin sm" aria-hidden="true" /> : x.icon === 'undo' ? <Icon.Undo size={15} /> : x.icon === 'flag' ? <Icon.Flag size={15} /> : null}
               {x.local === 'replay' && replay ? t('games.gameUi.closeReplay') : x.label}
             </button>
           ))}
-          {acts.secondary ? <button type="button" className="btn small" disabled={!!busy || spinning} onClick={() => act(acts.secondary)}>{busy === acts.secondary.path && (!busyLabel.current || busyLabel.current === acts.secondary.label) ? <i className="spin sm" aria-hidden="true" /> : null}{acts.secondary.label}</button> : null}
-          {primary ? <button type="button" className="btn small primary" disabled={!!busy || primary.disabled} onClick={() => act(primary)}>{busy === primary.path && (!busyLabel.current || busyLabel.current === primary.label) ? <i className="spin sm" aria-hidden="true" /> : null}{primary.label}</button> : null}
+          {acts.secondary ? <button type="button" className="btn sm" disabled={!!busy || spinning} onClick={() => act(acts.secondary)}>{busy === acts.secondary.path && (!busyLabel.current || busyLabel.current === acts.secondary.label) ? <i className="spin sm" aria-hidden="true" /> : null}{acts.secondary.label}</button> : null}
+          {primary ? <button type="button" className="btn sm primary" disabled={!!busy || primary.disabled} onClick={() => act(primary)}>{busy === primary.path && (!busyLabel.current || busyLabel.current === primary.label) ? <i className="spin sm" aria-hidden="true" /> : null}{primary.label}</button> : null}
         </div>
       ) : null}
       <span className="sr-only" aria-live="polite">{game?.status === 'ended' ? gameResultText(game, nameOf, meta) || pill.label : pill.label}</span>
@@ -511,7 +511,7 @@ export function GameSetupSheet({ open, room, roomId, type, members = [], me, dm 
             <Choice name="game-mode" checked={f.mode === 'all'} label={t('mobile.game.modeAll', { dm })} hint={setupModeHint(type, 'all', everyone.length)} onChange={() => set({ mode: 'all' })} />
           </> : null}
           {error ? <p className="error-text" role="alert">{error}</p> : null}
-          <Busy className="btn primary wide big" onClick={save}>{omok ? t('games.gameUi.setup.postOmok') : marble ? t('games.gameUi.setup.post') : now ? (wheel ? t('games.gameUi.setup.spin') : t('games.gameUi.setup.post')) : t('games.gameUi.setup.recruit')}</Busy>
+          <Busy className="btn primary wide lg" onClick={save}>{omok ? t('games.gameUi.setup.postOmok') : marble ? t('games.gameUi.setup.post') : now ? (wheel ? t('games.gameUi.setup.spin') : t('games.gameUi.setup.post')) : t('games.gameUi.setup.recruit')}</Busy>
         </div>
       ) : null}
     </Sheet>

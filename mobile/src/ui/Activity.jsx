@@ -151,6 +151,6 @@ function WorkItem({ kind, item, rooms = [], onOpen }) {
       <small>{sender}</small>
       {!question ? <Icon.Right size={15} className="work-chevron" /> : null}
     </button>
-    {question ? <button type="button" className="btn primary small activity-answer" onClick={() => { haptic('tap'); open(true); }}><Icon.Reply size={15} /> {t('mobile.message.answerDirect')}</button> : null}
+    {question ? <button type="button" className="btn primary sm activity-answer" onClick={() => { haptic('tap'); open(true); }}><Icon.Reply size={15} /> {t('mobile.message.answerDirect')}</button> : null}
   </article>;
 }

@@ -4,7 +4,7 @@
 // 글은 이 폰 열쇠로 잠가 서버에 두고(bridge/session.js memo*, core/memos.mjs) Mac 과 함께 써요. 다른 기기에서 바뀌면 memo.changed 로 다시 읽어요.
 import React, { useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { AutoTextarea, Busy, Icon, Sheet, SheetAction, SheetFooter, Spinner, errorText, haptic } from './parts.jsx';
+import { AutoTextarea, Busy, ConfirmSheet, Icon, Sheet, SheetAction, SheetFooter, Spinner, errorText, haptic } from './parts.jsx';
 import { memoWhen } from '@app/lib/homeBoard.js';
 import { linkParts } from '@app/lib/externalLink.js';
 import MemoConflict, { DeletedMemoDraft } from '@app/components/MemoConflict.jsx';
@@ -69,7 +69,7 @@ export default function HomeMemo({ room, toast, Group }) {
         {/* [저장]은 글을 쓰기 시작하면 칸 아래 오른쪽에 나와요(빈 칸 옆에 꺼진 단추가 늘 붙어 있지 않게) */}
         {text.trim() ? (
           <div className="memo-new-foot">
-            <Busy className="btn primary small memo-save" onClick={() => run(() => room.memoAdd(text)).then(() => setText((current) => current === text ? '' : current), () => {})}>{t('common.save')}</Busy>
+            <Busy className="btn primary sm memo-save" onClick={() => run(() => room.memoAdd(text)).then(() => setText((current) => current === text ? '' : current), () => {})}>{t('common.save')}</Busy>
           </div>
         ) : null}
       </div>
@@ -105,14 +105,12 @@ export default function HomeMemo({ room, toast, Group }) {
             {!latest && <DeletedMemoDraft text={edit.text} />}
             {latest && edit.stale && <MemoConflict base={edit.m} latest={latest} onReload={reload}
               onRebase={(m) => setEdit({ ...edit, m, stale: false })} />}
-            {latest && <SheetFooter><div className="memo-edit-foot"><Busy className="btn primary wide" disabled={edit.stale || !edit.text.trim()} onClick={saveEdit}>{t('common.save')}</Busy></div></SheetFooter>}
+            {latest && <SheetFooter><div className="memo-edit-foot"><Busy className="btn primary lg wide" disabled={edit.stale || !edit.text.trim()} onClick={saveEdit}>{t('common.save')}</Busy></div></SheetFooter>}
           </div>
         ) : null}
       </Sheet>
-      <Sheet open={!!ask} onClose={() => setAsk(null)} title={t('home.memo.askRemove')}>
-        <p className="sheet-note">{t('mobile.memo.removeNote')}</p>
-        <Busy className="sheet-item danger strong" onClick={() => { const m = ask; setAsk(null); return run(() => room.memoRemove(m.id), t('home.memo.removed')).catch(() => {}); }}><Icon.Trash size={20} /><span>{t('home.memo.remove')}</span></Busy>
-      </Sheet>
+      <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={t('home.memo.askRemove')} note={t('mobile.memo.removeNote')}
+        confirm={t('home.memo.remove')} onConfirm={() => { const m = ask; setAsk(null); return run(() => room.memoRemove(m.id), t('home.memo.removed')).catch(() => {}); }} />
     </Group>
   );
 }

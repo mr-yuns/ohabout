@@ -18,7 +18,7 @@ import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, extWho, failText, 
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { requestByLabel } from '@core/botName.mjs';
 import { extLabelText, runLogSteps } from '@core/serviceBotText.mjs';
-import { Busy, Empty, Header, Icon, RoomContext, Section, Sheet, Spinner, errorText, haptic } from './parts.jsx';
+import { Busy, ConfirmSheet, Empty, Header, Icon, RoomContext, Section, Sheet, Spinner, errorText, haptic } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
@@ -51,7 +51,7 @@ function SvcRefreshError({ svc }) {
   return (
     <div className="inline-error" role="alert">
       <span>{problem}</span>
-      <Busy className="btn small" onClick={() => svc.error ? svc.store.load() : svc.store.loadExtAsks()}>{t('common.retry')}</Busy>
+      <Busy className="btn sm" onClick={() => svc.error ? svc.store.load() : svc.store.loadExtAsks()}>{t('common.retry')}</Busy>
     </div>
   );
 }
@@ -384,7 +384,7 @@ export function SvcPane({ room, rooms = [], toast, onBots, onBot }) {
               <li key={u.trigger.id} className="svc-row">
                 <SvcFace bot={u.bot} size={36} />
                 <span className="svc-row-text"><b>{u.bot.name} · {u.title}</b><small>{u.target ? t('mobile.svc.resultTo', { where: u.target }) : t('bots.line.botScreen')}</small></span>
-                <Busy className="btn small" onClick={async () => { await svc.store.setTriggerState(u.bot.id, u.trigger.id, 'paused'); haptic('ok'); toast?.(t('mobile.svc.pausedSched', { title: u.title })); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('ai.status.stopped')}</Busy>
+                <Busy className="btn sm" onClick={async () => { await svc.store.setTriggerState(u.bot.id, u.trigger.id, 'paused'); haptic('ok'); toast?.(t('mobile.svc.pausedSched', { title: u.title })); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('ai.status.stopped')}</Busy>
               </li>
             ))}
           </ul>
@@ -582,7 +582,7 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
                     <b>{triggerTitle(tg, bot.name)}</b>
                     <small>{[tg.state === 'on' ? (tg.kind === 'schedule' && tg.nextAt && !paused ? t('mobile.svc.trigNext', { when: agoNext(tg.nextAt) }) : t('bots.homeTab.on')) : t('ai.status.stopped'), tg.origin && tg.origin !== 'self' ? originWord(tg.origin) : '', tg.targetRoom ? t('mobile.svc.resultTo', { where: title(tg.targetRoom) }) : ''].filter(Boolean).join(' · ')}</small>
                   </span>
-                  <Busy className={`btn small${tg.state === 'on' ? '' : ' primary'}`} onClick={() => toggleTrigger(tg)} onError={(e) => toast?.(errorText(e), 'bad')}>{tg.state === 'on' ? t('ai.status.stopped') : t('room.info.turnOn')}</Busy>
+                  <Busy className={`btn sm${tg.state === 'on' ? '' : ' primary'}`} onClick={() => toggleTrigger(tg)} onError={(e) => toast?.(errorText(e), 'bad')}>{tg.state === 'on' ? t('ai.status.stopped') : t('room.info.turnOn')}</Busy>
                 </li>
               ))}
             </ul>
@@ -603,7 +603,7 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
                     <span className={`svc-room-tile t${p.roomId % 6}`} aria-hidden="true">{initial(p.room?.title || '?')}</span>
                     <span className="svc-row-text"><b>{p.room ? placeName(p.room) : t('mobile.svc.hiddenPlace')}</b><small>{p.placedAt ? t('mobile.svc.placedOn', { when: dateText(p.placedAt) }) : ''}</small></span>
                   </button>
-                  <Busy className="btn small" onClick={() => unplace(p)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
+                  <Busy className="btn sm" onClick={() => unplace(p)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
                 </li>
               ))}
             </ul>
@@ -611,7 +611,7 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
         </section>
 
         <div className="svc-pause">
-          <Busy className="btn wide big" onClick={togglePause} onError={(e) => toast?.(errorText(e), 'bad')}>
+          <Busy className="btn wide lg" onClick={togglePause} onError={(e) => toast?.(errorText(e), 'bad')}>
             {paused ? <><Icon.Play size={16} /> {t('mobile.svc.resumeBot', { name: bot.name })}</> : <><Icon.Pause size={16} /> {t('mobile.svc.pauseBot', { name: bot.name })}</>}
           </Busy>
           <p className="svc-pause-note">{paused ? t('mobile.svc.resumeNote') : t('mobile.svc.pauseNote')}</p>
@@ -676,12 +676,12 @@ export function AutoSection({ room, bot, runs, triggers, store, toast }) {
         <li className="svc-row svc-auto-upkeep">
           <span className="svc-run-icon gray" aria-hidden="true"><Icon.Clock size={16} /></span>
           <span className="svc-row-text"><b>{t('bots.kind.upkeep')}</b>{last ? <small>{t('mobile.svc.upkeepLast', { ago: agoText(last.endedAt || last.createdAt), line: upkeepLine(last) })}{last.marks?.reverted ? ` · ${t('mobile.svc.wasMarked')}` : ''}</small> : null}<small>{stateOf(up, 'upkeep')}</small></span>
-          {can ? <Busy className="btn small" onClick={() => revert(false)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('settings.users.undo')}</Busy> : null}
+          {can ? <Busy className="btn sm" onClick={() => revert(false)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('settings.users.undo')}</Busy> : null}
         </li>
       </ul>
       <Sheet open={ask} onClose={() => setAsk(false)} title={t('bots.svcAuto.upRevertBtn')}>
         <p className="sheet-note">{t('mobile.svc.revertNote')}</p>
-        <Busy className="btn wide big danger" onClick={() => revert(true)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('mobile.svc.revertAnyway')}</Busy>
+        <Busy className="btn wide lg danger" onClick={() => revert(true)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('mobile.svc.revertAnyway')}</Busy>
       </Sheet>
     </section>
   );
@@ -729,7 +729,7 @@ export function PlaceSheet({ open, bot, myBots, rooms, store, toast, onClose }) 
       </ul>
       {error ? <p className="inline-error" role="alert">{error}</p> : null}
       <p className="sheet-note">{t('mobile.svc.placeFooter')}</p>
-      <Busy className="btn primary wide big" disabled={!picked.size} onClick={place}>{picked.size > 1 ? t('mobile.svc.placeN', { n: picked.size }) : t('bots.setup.action.place')}</Busy>
+      <Busy className="btn primary wide lg" disabled={!picked.size} onClick={place}>{picked.size > 1 ? t('mobile.svc.placeN', { n: picked.size }) : t('bots.setup.action.place')}</Busy>
     </Sheet>
   );
 }
@@ -918,8 +918,8 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
           <li className="svc-row">
             <SvcFace bot={mine} size={36} />
             <span className="svc-row-text"><b>{mine.name} <em>{t('mobile.svc.hereBadge')}</em></b><small>{[mine.placedAt ? t('mobile.svc.placedOn', { when: dateText(mine.placedAt) }) : '', triggerSummary(mine.triggers)].filter(Boolean).join(' · ')}</small></span>
-            {myBots.length > 1 ? <button type="button" className="btn small" onClick={() => { haptic('tap'); setPick(true); }}>{t('account.login.apply')}</button> : null}
-            <Busy className="btn small" onClick={() => remove(mine)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
+            {myBots.length > 1 ? <button type="button" className="btn sm" onClick={() => { haptic('tap'); setPick(true); }}>{t('account.login.apply')}</button> : null}
+            <Busy className="btn sm" onClick={() => remove(mine)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
           </li>
         ) : myBots.length ? (
           <li><button type="button" className="svc-row svc-add" onClick={() => { haptic('tap'); setPick(true); }}><span className="svc-run-icon acc" aria-hidden="true"><Icon.Plus size={16} /></span><span className="svc-row-text"><b>{t('mobile.svc.putMine')}</b><small>{t('mobile.svc.putMineSub', { where: thisRoom(place, AT, t), dm: place === 'dm' })}</small></span></button></li>
@@ -928,7 +928,7 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
           <li key={b.id} className="svc-row">
             <SvcFace bot={b} size={36} />
             <span className="svc-row-text"><b>{b.name} <em>{t('mobile.svc.ownerSuffix', { name: b.ownerName })}</em></b><small>{t('mobile.svc.trigLine', { text: triggerSummary(b.triggers), cant: !b.canAsk })}</small></span>
-            <button type="button" className="btn small" onClick={() => { haptic('tap'); setRemoving(b); }}>{t('chat.poll.remove')}</button>
+            <button type="button" className="btn sm" onClick={() => { haptic('tap'); setRemoving(b); }}>{t('chat.poll.remove')}</button>
           </li>
         ))}
       </ul>
@@ -946,13 +946,9 @@ function RoomSvcRows({ room, roomId, info, toast, ctx }) {
           ))}
         </ul>
       </Sheet>
-      <Sheet open={!!removing} onClose={() => setRemoving(null)} title={removing ? t('mobile.svc.askRemove', { name: removing.name, object: josa(removing.name, OBJ) }) : t('chat.poll.remove')}>
-        <p className="sheet-note">{t('mobile.svc.removeNote', { owner: removing?.ownerName || t('mobile.svc.ownerFallback'), where: thisRoom(place, AT, t), dm: place === 'dm' })}</p>
-        <div className="ap-btns">
-          <button type="button" className="btn" onClick={() => setRemoving(null)}>{t('common.cancel')}</button>
-          <Busy className="btn danger" onClick={async () => { await remove(removing); setRemoving(null); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
-        </div>
-      </Sheet>
+      <ConfirmSheet open={!!removing} onClose={() => setRemoving(null)} title={removing ? t('mobile.svc.askRemove', { name: removing.name, object: josa(removing.name, OBJ) }) : t('chat.poll.remove')}
+        note={t('mobile.svc.removeNote', { owner: removing?.ownerName || t('mobile.svc.ownerFallback'), where: thisRoom(place, AT, t), dm: place === 'dm' })}
+        confirm={t('chat.poll.remove')} onConfirm={async () => { await remove(removing); setRemoving(null); }} onError={(e) => toast?.(errorText(e), 'bad')} />
     </section>
   );
 }
@@ -1128,7 +1124,7 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
               {(data.identities || []).map((i) => (
                 <div key={`${i.provider}:${i.extId}`} className="svc-conn-row-m">
                   <span className="svc-row-text"><b>{i.label || i.extId}</b><small>{label0(i.provider)} · {i.how === 'oauth' ? t('settings.connections.howOauth') : i.how === 'email' ? t('settings.connections.howEmail') : t('settings.connections.howManual')}</small></span>
-                  <Busy className="btn small" onClick={() => unlink(i)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('settings.connections.drop')}</Busy>
+                  <Busy className="btn sm" onClick={() => unlink(i)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('settings.connections.drop')}</Busy>
                 </div>
               ))}
               {!(data.identities || []).length ? <p className="section-empty">{t('mobile.svc.noIdentities')}</p> : null}
@@ -1142,7 +1138,7 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
           <>
             <p className="sheet-note">{inst.repos.map((r) => r.name).join(', ') || t('mobile.svc.noRepos')}</p>
             <p className="sheet-note">{t('mobile.svc.forgetNote')}</p>
-            <Busy className="btn danger wide big" onClick={() => forget(inst)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('bots.svcGh.forget')}</Busy>
+            <Busy className="btn danger wide lg" onClick={() => forget(inst)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('bots.svcGh.forget')}</Busy>
           </>
         ) : null}
       </Sheet>
@@ -1151,8 +1147,8 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
           <>
             <p className="sheet-note">{[open.provider === 'google' ? extSubM(open) : open.baseUrl, open.bots ? t('mobile.svc.usedBy', { n: open.bots }) : t('bots.conn.unused'), open.lastError ? t('mobile.svc.lastError', { error: open.lastError }) : ''].filter(Boolean).join(' · ')}</p>
             <p className="sheet-note">{t('mobile.svc.dropNote')}{open.provider === 'gitlab' ? t('mobile.svc.dropGitlab') : open.provider === 'jira' ? t('mobile.svc.dropJira') : open.provider === 'slack' ? t('mobile.svc.dropSlack') : open.provider === 'google' ? t('mobile.svc.dropGoogle', { device: open.google?.deviceName || t('mobile.svc.thatMac') }) : ''}</p>
-            {open.provider === 'slack' && (ext.slack?.connections || []).find((x) => x.id === open.id)?.hasToken ? <Busy className="btn wide big" onClick={() => forgetSlack(open)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('bots.svcSl.forgetToken')}</Busy> : null}
-            <Busy className="btn danger wide big" onClick={() => drop(open)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('settings.connections.drop')}</Busy>
+            {open.provider === 'slack' && (ext.slack?.connections || []).find((x) => x.id === open.id)?.hasToken ? <Busy className="btn wide lg" onClick={() => forgetSlack(open)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('bots.svcSl.forgetToken')}</Busy> : null}
+            <Busy className="btn danger wide lg" onClick={() => drop(open)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('settings.connections.drop')}</Busy>
           </>
         ) : null}
       </Sheet>

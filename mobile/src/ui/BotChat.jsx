@@ -134,8 +134,8 @@ export function PermissionSheet({ open, bot, save, onClose }) {
         <div className="svc-sheet-confirm" role="alertdialog" aria-label={t(`bots.st.widen.${widen}`)}>
           <p>{t(`bots.st.widen.${widen}`)}</p>
           <div className="svc-sheet-btns">
-            <button type="button" className="btn big" onClick={() => setWiden(null)}>{t('common.cancel')}</button>
-            <button type="button" className={`btn big ${widen === 'bypass' ? 'danger' : 'primary'}`} onClick={() => apply(widen)}>{t('bots.setup.action.change')}</button>
+            <button type="button" className="btn lg" onClick={() => setWiden(null)}>{t('common.cancel')}</button>
+            <button type="button" className={`btn lg ${widen === 'bypass' ? 'danger' : 'primary'}`} onClick={() => apply(widen)}>{t('bots.setup.action.change')}</button>
           </div>
         </div>
       ) : (
@@ -183,7 +183,7 @@ function MsgMenu({ text, title, toast, children, className }) {
           <Sheet open={pick} onClose={() => setPick(false)} title={t('mobile.svc.pickText')}>
             <p className="svc-pick-text selectable viewer-text">{text}</p>
             <p className="svc-sheet-note">{t('mobile.svc.pickHint')}</p>
-            <div className="svc-sheet-btns"><button type="button" className="btn big primary" onClick={async () => { const ok = await copyText(text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); }}><Icon.Copy size={16} /> {t('mobile.svc.copyAll')}</button></div>
+            <div className="svc-sheet-btns"><button type="button" className="btn lg primary" onClick={async () => { const ok = await copyText(text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); }}><Icon.Copy size={16} /> {t('mobile.svc.copyAll')}</button></div>
           </Sheet>
         </>
       ) : null}
@@ -258,8 +258,8 @@ function PhoneSetupCard({ s, index, run, bot, store, triggers, roomTitle, toast 
         {done?.later ? <span className="svc-mute">{t('bots.svcChat.later')}</span> : null}
         {same ? <span className="svc-mute"><Icon.Check size={14} /> {t('bots.svcChat.already')}</span> : null}
         {!ended && macOnly ? <span className="svc-mute">{t('mobile.svc.setupOnMac')}</span> : null}
-        {!ended && !macOnly ? <button type="button" className="btn small" onClick={() => mark({ later: true })}>{s.type === 'who' ? t('bots.svcChat.keep') : t('bots.svcChat.laterBtn')}</button> : null}
-        {!ended && !macOnly ? <Busy className="btn small primary" onClick={apply}>{card.action}</Busy> : null}
+        {!ended && !macOnly ? <button type="button" className="btn sm" onClick={() => mark({ later: true })}>{s.type === 'who' ? t('bots.svcChat.keep') : t('bots.svcChat.laterBtn')}</button> : null}
+        {!ended && !macOnly ? <Busy className="btn sm primary" onClick={apply}>{card.action}</Busy> : null}
       </div>
     </div>
   );

@@ -50,7 +50,6 @@
 .svc-ask-sub { color: var(--sub); font-size: var(--fs-sm); }
 .svc-ask-btns { margin-top: 12px; }
 .svc-ask-btns.one { grid-template-columns: minmax(0, 1fr); }
-.svc-ask-btns .btn:not(.primary) { background: var(--surface); }
 .svc-ask-mac { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--sub); font-size: var(--fs-md); }
 
 /* 줄 목록(진행 중·곧 실행·봇 목록·트리거·둔 곳) */
@@ -124,7 +123,6 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-card-h.bad { color: var(--danger-ink); }
 .svc-card-p { margin: 8px 0 0; color: var(--ink-2); font-size: var(--fs-md); }
 .svc-card-btns { margin-top: 12px; }
-.svc-card-btns .btn:not(.primary) { background: var(--surface); }
 .svc-card-mine { display: flex; align-items: center; gap: 4px; margin: 8px 0 0; color: var(--sub); font-size: var(--fs-xs); }
 .svc-steps { list-style: none; margin: 6px 0 0; padding: 0; color: var(--sub); font-size: var(--fs-sm); }
 .svc-steps li { display: flex; align-items: center; gap: 8px; }
@@ -154,7 +152,7 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-ext-facts dt { color: var(--sub); }
 .svc-ext-facts dd { text-align: right; font-weight: 600; }
 .svc-ext-btns { display: flex; gap: 8px; }
-.svc-ext-btns .btn { flex: 1; min-height: 48px; }
+.svc-ext-btns .btn { flex: 1; }
 
 /* 설정 › 연결(폰, 보기와 [끊기]) */
 .svc-chip.ok { background: var(--ok-bg); color: var(--ok-ink); }
@@ -203,7 +201,6 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-ask-q code { font-size: var(--fs-md); background: var(--chip); color: var(--ink); font-weight: 400; padding: 0 8px; border-radius: var(--r-xs); }
 .svc-ask-sub { font-size: var(--fs-md); }
 .svc-ask-btns { margin: 0; padding: 0 16px 16px; }
-.svc-ask-btns .btn:not(.primary) { background: var(--chip); }
 .svc-ask-mac { margin: 0; padding: 4px 16px 16px; font-size: var(--fs-md); }
 .svc-ask-icon { width: 28px; height: 28px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-ink); }
 
@@ -215,7 +212,6 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 /* 서비스 봇 요청 카드의 단추(PX-010 [공용]): 화면 폭 큰 단추 대신 카드 오른쪽 아래 단추. 높이는 다른 카드 안 단추와 같은 44(SPEC 2.1 기본 단추).
    한 화면에 요청 카드가 여러 장이어도 파란 큰 단추가 줄지어 보이지 않게 오른쪽에 모아요. */
 :is(.svc-card-btns, .svc-ask-btns) { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-:is(.svc-card-btns, .svc-ask-btns) .btn { min-height: var(--tap); padding: 0 16px; font-size: var(--fs-base); }
 
 /* 봇 자세히의 나눔 [홈 · 대화 · 설정](2026-12-13) */
 .svc-bot-segwrap { flex: none; padding: 4px calc(var(--right)) 0 calc(var(--left)); }
@@ -233,11 +229,13 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-mwait.bad { color: var(--danger-ink); }
 .svc-mute { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 0; color: var(--sub); font-size: var(--fs-sm); }
 .svc-mchat-warn { display: flex; align-items: center; gap: 6px; margin: 0 4px 6px; color: var(--warn-ink); font-size: var(--fs-sm); }
-.svc-mchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 6px; padding: 0 2px; }
+.svc-mchips { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; margin: 0 0 var(--sp-2); padding: 6px 2px; }
 .svc-mchips::-webkit-scrollbar { display: none; }
-.svc-mchip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2, var(--ink)); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
+/* 대화 머리 칩(누르면 시트): Mac 머리 칩(.bot-head-chip.ai-switch)과 같은 모양 — 알약·회색 바탕·--ink-2 500, 누르면 --active. 보이는 32, 누름 자리 44. */
+.svc-mchip { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); height: 32px; padding: 0 var(--sp-3); border: 0; border-radius: var(--r-chrome); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap; }
+.svc-mchip::after { content: ''; position: absolute; inset: -6px 0; }
 .svc-mchip > svg:last-child { color: var(--muted); }
-.svc-mchip.on, .svc-mchip:active { background: var(--press); }
+.svc-mchip.on, .svc-mchip:active { background: var(--active); color: var(--ink); }
 .svc-mchip span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .svc-mchip .warn { display: inline-flex; align-items: center; gap: 6px; }
 .svc-mchip .warn::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }

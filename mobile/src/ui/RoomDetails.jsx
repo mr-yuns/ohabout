@@ -7,7 +7,7 @@ import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiM
 import { botMemoryName, botNameOf, botOthersHere, botPlatformHere } from '@core/botName.mjs';
 import { roomKind, roomKindName, thisRoom } from '@core/roomTerms.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
-import { Avatar, Busy, Choice, HelpFold, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Choice, ConfirmSheet, HelpFold, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
 import { roomExitAction } from '@app/lib/roomExit.js';
 import { leaveDmAsk } from '@app/lib/dmList.js';
 import { leaveRoomAsk } from '@app/lib/historyText.js';
@@ -508,21 +508,13 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
         </>
       ) : null}
     </Sheet>
-    <Sheet open={open && leaveOpen} onClose={() => setLeaveOpen(false)} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}>
-      <div className="logout-sheet">
-        <p className="sheet-note">{exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId))}</p>
-        <Busy className="sheet-item danger strong" onClick={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }}><Icon.Exit size={20} /><span>{t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}</span></Busy>
-        <button type="button" className="sheet-item cancel" onClick={() => { haptic('tap'); setLeaveOpen(false); }}><span>{t('common.cancel')}</span></button>
-      </div>
-    </Sheet>
-    <Sheet open={open && publicAsk} onClose={() => setPublicAsk(false)} title={t('room.dlg.visPublicAsk')}>
-      <div className="logout-sheet">
-        {/* 들어온 사람이 무엇을 보는지는 '새 구성원에게 이전 메시지 보이기'를 따르고, 메시지는 구성원이 승인한 뒤 열려요(Mac 확인 창과 같은 글) */}
-        <p className="sheet-note">{t('room.dlg.visPublicAskBody', { history: info?.historyVisible !== false })}</p>
-        <Busy className="sheet-item strong" onClick={async () => { setPublicAsk(false); await changeVisibility(true); }}><Icon.Globe size={20} /><span>{t('room.dlg.visPublicConfirm')}</span></Busy>
-        <button type="button" className="sheet-item cancel" onClick={() => { haptic('tap'); setPublicAsk(false); }}><span>{t('common.cancel')}</span></button>
-      </div>
-    </Sheet>
+    <ConfirmSheet open={open && leaveOpen} onClose={() => setLeaveOpen(false)} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}
+      note={exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId))}
+      confirm={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onConfirm={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }} />
+    {/* 공개로 바꾸기 확인(Mac 확인 창과 같은 글): 들어온 사람이 무엇을 보는지는 '새 구성원에게 이전 메시지 보이기'를 따르고, 메시지는 구성원이 승인한 뒤 열려요 */}
+    <ConfirmSheet open={open && publicAsk} onClose={() => setPublicAsk(false)} title={t('room.dlg.visPublicAsk')} danger={false}
+      note={t('room.dlg.visPublicAskBody', { history: info?.historyVisible !== false })}
+      confirm={t('room.dlg.visPublicConfirm')} onConfirm={async () => { setPublicAsk(false); await changeVisibility(true); }} />
     {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}
     </>
   );

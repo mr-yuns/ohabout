@@ -22,7 +22,7 @@ test('회사 화면: 회사 관리자만 숨긴 계정을 관리하고, 숨길 �
 test('회사 화면: 서버가 바꿀 수 없다고 알린 계정(canHide false)은 숨길 목록과 [다시 보이기]에서 빠져요', () => {
   const src = readFileSync(new URL('../src/ui/Me.jsx', import.meta.url), 'utf8');
   assert.match(src, /const hideable = \(org\?\.members \|\| \[\]\)\.filter\(\(member\) => !member\.hidden && !member\.selfHidden && member\.canHide !== false\);/);
-  assert.match(src, /\{member\.hidden && member\.canHide !== false\s*\? <Busy className="btn small gray" onClick=\{\(\) => setHidden\(member, false\)\}/);
+  assert.match(src, /\{member\.hidden && member\.canHide !== false\s*\? <Busy className="btn sm" onClick=\{\(\) => setHidden\(member, false\)\}/);
 });
 
 test('회사 화면: 본인이 숨은 계정은 숨긴 계정 목록에 "본인이 숨김"으로만 보이고 [다시 보이기]는 없어요', () => {

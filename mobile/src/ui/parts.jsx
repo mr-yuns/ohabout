@@ -340,7 +340,7 @@ export function ErrorState({ text, onRetry }) {
       <span className="empty-icon bad" aria-hidden="true"><Icon.Info size={32} /></span>
       <h2 className="empty-title">{t('mobile.parts.loadFailed')}</h2>
       <p className="empty-text">{text}</p>
-      {onRetry ? <button type="button" className="btn small" onClick={onRetry}><Icon.Refresh size={16} /> {t('common.retry')}</button> : null}
+      {onRetry ? <button type="button" className="btn sm" onClick={onRetry}><Icon.Refresh size={16} /> {t('common.retry')}</button> : null}
     </div>
   );
 }
@@ -561,8 +561,8 @@ export function Sheet({ open, onClose, title, children, head }) {
             <p className="sheet-ask-q">{t('mobile.parts.discardQ')}</p>
             <p className="sheet-ask-sub">{t('mobile.parts.discardSub')}</p>
             <div className="sheet-ask-actions">
-              <button type="button" className="btn big" autoFocus onClick={keepWriting}>{t('mobile.parts.keepWriting')}</button>
-              <button type="button" className="btn danger big" onClick={() => { setAsking(false); onClose(); }}>{t('common.close')}</button>
+              <button type="button" className="btn lg" autoFocus onClick={keepWriting}>{t('mobile.parts.keepWriting')}</button>
+              <button type="button" className="btn danger lg" onClick={() => { setAsking(false); onClose(); }}>{t('common.close')}</button>
             </div>
           </div>
         ) : null}
@@ -577,6 +577,25 @@ export function Sheet({ open, onClose, title, children, head }) {
 }
 
 /** 시트의 한 줄 동작. sub 는 이름 아래 작은 설명(있을 때만). */
+/**
+ * 묻기 시트: Mac 의 확인 창(ui.jsx Confirm)과 같은 틀 — 제목 + 설명 한 줄 + 아래 [취소](글자 단추) [하기].
+ * 되돌릴 수 없는 일(지우기·나가기·로그아웃·끝내기)은 빨강 채움(danger-solid), 그 밖의 확인은 강조색(primary).
+ * 단추 두 개는 반씩 나눠 누르는 칸을 크게(.sheet-actions). 하기 단추는 Busy 라 누르는 동안 돌이를 보여요.
+ */
+export function ConfirmSheet({ open, onClose, title, note, children, confirm, onConfirm, onError, danger = true, disabled = false, cancel }) {
+  const { t } = useT();
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      {note ? <p className="sheet-note confirm-note">{note}</p> : null}
+      {children}
+      <div className="sheet-actions">
+        <button type="button" className="btn text lg" onClick={() => { haptic('tap'); onClose(); }}>{cancel || t('common.cancel')}</button>
+        <Busy className={`btn lg ${danger ? 'danger-solid' : 'primary'}`} disabled={disabled} onClick={onConfirm} onError={onError}>{confirm}</Busy>
+      </div>
+    </Sheet>
+  );
+}
+
 export function SheetAction({ icon, children, onClick, danger = false, sub }) {
   const Glyph = icon ? Icon[icon] : null;
   return (

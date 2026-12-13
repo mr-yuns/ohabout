@@ -415,7 +415,7 @@ function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
         {info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}
         <SheetFooter>
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
-          <Busy className="btn primary wide big" disabled={!ready} onClick={async () => { if (await send()) setOpen(false); }}>
+          <Busy className="btn primary wide lg" disabled={!ready} onClick={async () => { if (await send()) setOpen(false); }}>
             {!busy && <Icon.Up size={18} />} {t('solo.ui.start')}
           </Busy>
         </SheetFooter>

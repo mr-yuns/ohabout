@@ -199,7 +199,7 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
                       <span className="task-text"><strong>{t('mobile.home.workArea', { name: approvalRoomName(a) || t('home.board.agentFallback') })}</strong><small>{[approvalQuestion(a), detail].filter(Boolean).join(' · ')}</small></span>
                     </button>
                     {finished ? <span className="home-ask-ok" role="status"><DrawCheck size={16} />{t('mobile.home.approvedDone')}</span>
-                      : directAllow(a) && <Busy className="btn primary small home-ask-allow" onError={(error) => c.toast(errorText(error), 'bad')} onClick={async () => { if (await approvals.respond(a, 'once')) markDone(a); }}>{t('chat.approval.allow')}</Busy>}
+                      : directAllow(a) && <Busy className="btn primary sm home-ask-allow" onError={(error) => c.toast(errorText(error), 'bad')} onClick={async () => { if (await approvals.respond(a, 'once')) markDone(a); }}>{t('chat.approval.allow')}</Busy>}
                   </li>
                 );
               })}

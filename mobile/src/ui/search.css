@@ -43,10 +43,10 @@
 .room-find .room-search-more { margin: 4px calc(16px + var(--left)) 16px; }
 
 .room-find-filters { display: flex; flex: none; flex-wrap: wrap; gap: 12px 8px; align-items: center; padding: 8px calc(16px + var(--right)) 8px calc(16px + var(--left)); }
-.room-find-filters > :is(button, select) { min-height: 32px; height: 32px; max-width: 100%; padding: 0 12px; border: 0; border-radius: var(--r-pill); background-color: var(--fill); color: var(--ink-2); font: 600 var(--fs-sub)/var(--lh-tight) var(--font); position: relative; } /* 필터 칩과 같은 모양(보이는 32) */
+.room-find-filters > :is(button, select) { min-height: 32px; height: 32px; max-width: 100%; padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-chrome); background-color: var(--surface); color: var(--ink-2); font: 500 var(--fs-sub)/var(--lh-tight) var(--font); position: relative; } /* 켜고 끄는 거르기: Mac .choice 와 같은 모양(보이는 32) */
 .room-find-filters > button::after { content: ''; position: absolute; inset: -6px 0; } /* 누름 자리 44 */
 .room-find-filters select { width: auto; max-width: 48%; padding-right: 32px; }
-.room-find-filters button[aria-pressed=true], .room-find-filters select:has(option:checked:not([value=""])) { background-color: var(--accent-soft); color: var(--accent-ink); }
+.room-find-filters button[aria-pressed=true], .room-find-filters select:has(option:checked:not([value=""])) { border-color: var(--accent); background-color: var(--accent-bg); color: var(--accent-ink); }
 
 /* 방 안 메시지 검색 빈 칸 안내(점검 PX-020) */
 .room-search-hint { display: inline-flex; align-items: flex-start; gap: 8px; color: var(--sub); text-align: left; }

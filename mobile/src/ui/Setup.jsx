@@ -91,8 +91,8 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
       <p className="lead" style={{ marginBottom: 18 }}>{t('mobile.setup.pushLead')}</p>
       <div className="m-bul">{bullets(t).map(([ic, tone, bt, d]) => <div key={bt}><span className="ic" style={{ background: `var(--${tone}-bg)`, color: `var(--${tone}-ink)` }}><Ico n={ic} s={16} /></span><span>{bt}<small>{d}</small></span></div>)}</div>
       <div className="grow" />
-      <button type="button" className={`m-btn${state.busy ? ' busy' : ''}`} onClick={allow}>{state.busy ? <><MSpin />{t('mobile.setup.turningOn')}</> : t('mobile.me.pushAllow')}</button>
-      <button type="button" className="m-btn text" disabled={!!state.busy} onClick={() => next('push', { push: false })}>{t('flow.startDialog.later')}</button>
+      <button type="button" className={`btn primary lg wide${state.busy ? ' busy' : ''}`} onClick={allow}>{state.busy ? <><MSpin />{t('mobile.setup.turningOn')}</> : t('mobile.me.pushAllow')}</button>
+      <button type="button" className="btn text lg wide" disabled={!!state.busy} onClick={() => next('push', { push: false })}>{t('flow.startDialog.later')}</button>
     </main>
   );
 
@@ -102,7 +102,7 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
   return (
     <main className="m-auth m-setup" aria-label={t('mobile.setup.stepN', { k })}>
       <div className="top" style={{ justifyContent: 'space-between' }}>
-        {state.i > 1 ? <button type="button" className="m-ib m-backb" aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
+        {state.i > 1 ? <button type="button" className="icon-btn m-backb" aria-label={t('mobile.parts.back')} onClick={() => go(state.i - 1)}><Ico n="back" s={24} /></button> : <span />}
         <button type="button" className="m-link" style={{ padding: '0 12px' }} onClick={() => onFinish?.(true)}>{t('bots.tf.skip')}</button>
       </div>
       {bars}
@@ -139,7 +139,7 @@ export default function Setup({ room, push, user, shared, setShared, flow, step,
         </>}
       </>}
       <div className="grow" />
-      <button type="button" className={`m-btn${state.busy === 'profile' ? ' busy' : ''}`} disabled={key === 'profile' && !state.name.trim()} onClick={key === 'profile' ? saveProfile : () => next(key)}>{state.busy === 'profile' ? <><MSpin />{t('settings.bot.saving')}</> : key === 'notify' ? t('onboarding.start') : t('bots.svcGg.next')}</button>
+      <button type="button" className={`btn primary lg wide${state.busy === 'profile' ? ' busy' : ''}`} disabled={key === 'profile' && !state.name.trim()} onClick={key === 'profile' ? saveProfile : () => next(key)}>{state.busy === 'profile' ? <><MSpin />{t('settings.bot.saving')}</> : key === 'notify' ? t('onboarding.start') : t('bots.svcGg.next')}</button>
     </main>
   );
 }

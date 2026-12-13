@@ -41,11 +41,12 @@
 :is(.icon-btn, .chat-chip, .task-sort, .mac-chip, .ws-switch, .sheet-cancel, .reaction, .composer-attach, .composer-send, .link-btn) {
   transition: transform var(--dur-fast) var(--ease-soft), background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft), opacity var(--dur-fast) var(--ease-soft);
 }
-:is(.icon-btn, .sheet-cancel, .composer-attach):not(:disabled):active { transform: scale(.88); transition-duration: var(--dur-press); }
-:is(.chat-chip, .reaction):active { transform: scale(.95); transition-duration: var(--dur-press); }
-:is(.task-sort, .mac-chip, .ws-switch, .link-btn):active { opacity: .5; transition-duration: var(--dur-press); }
-.btn { transition: transform var(--dur-fast) var(--ease-soft), opacity var(--dur-fast) var(--ease-soft), background-color var(--dur) var(--ease-soft), color var(--dur) var(--ease-soft); }
-.btn:active:not(:disabled) { transition-duration: var(--dur-press); }
+:is(.sheet-cancel, .composer-attach):not(:disabled):active { transform: scale(.88); transition-duration: var(--dur-press); }
+.icon-btn:not(:disabled):active { transition-duration: var(--dur-press); }
+.reaction:active { transform: scale(.95); transition-duration: var(--dur-press); }
+:is(.task-sort, .mac-chip, .ws-switch):active { opacity: .5; transition-duration: var(--dur-press); }
+/* 단추·거르기 칸·글자 단추는 Mac 처럼 누르면 옅은 바탕이 깔려요(mobile.css). 누르는 순간은 바로 칠해요. */
+:is(.btn, .chat-chip, .link-btn):active:not(:disabled) { transition-duration: var(--dur-press); }
 
 /* ---------- 탭 ---------- */
 /* 탭을 바꾸면 본문이 살짝 떠오르며 나타납니다(대화 탭은 숨겨 두었다 다시 보일 때, 나머지는 새로 그릴 때). */
@@ -88,8 +89,8 @@
 .toast.leaving { animation: toast-out var(--dur-leave) var(--ease-in) forwards; pointer-events: none; }
 /* 스위치: 손잡이가 미끄러지고, 누르는 동안 iOS 처럼 살짝 넓어집니다. */
 .switch::after { transition: transform var(--dur) var(--ease-out), width var(--dur-fast) var(--ease-soft); }
-.switch:not(:disabled):active::after { width: 1.3125rem; }
-.switch:checked:not(:disabled):active::after { transform: translateX(calc(.9375rem - 4px)); }
+.switch:not(:disabled):active::after { width: 20px; }
+.switch:checked:not(:disabled):active::after { transform: translateX(12px); }
 
 /* ---------- 대화방 ---------- */
 /* 방금 오간 글만 아래에서 살짝 떠오릅니다(Message.jsx 의 fresh: 방을 연 뒤 0.8초가 지나 도착한 6초 안의 글). */

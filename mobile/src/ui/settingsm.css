@@ -7,10 +7,7 @@
 .nav-row, .switch-row { min-height: 52px; }
 /* 프로필: 큰 카드 하나(아바타 · 이름 · 이메일 · ›) */
 .profile-section .profile-card { min-height: 76px; }
-.accounts-section .m-pill { flex: none; font-size: var(--fs-sub); height: 24px; padding: 0 8px; border-radius: var(--r-pill); display: inline-flex; align-items: center; font-weight: 500; background: var(--warn-bg); color: var(--warn-ink); }
 /* 로그아웃 확인 시트: 본문 왼쪽 맞춤, [로그아웃]·[취소] 두 줄 */
-.logout-sheet .sheet-note { text-align: left; }
-.logout-sheet .sheet-item.cancel { justify-content: center; font-weight: 600; color: var(--ink); }
 .nav-row, .switch-row { padding: 8px 16px; }
 .nav-title { font-size: var(--fs-base); letter-spacing: 0; }
 .nav-value { font-size: var(--fs-base); }
@@ -28,9 +25,9 @@
 /* 내 기기: 아이콘 칸은 네모, [끝내기]는 회색으로 채운 단추 */
 .device-row .kind-icon { border-radius: var(--r-md); }
 .device-row + .device-row { border-top: .5px solid var(--line-soft); }
-.sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 4px 16px 8px; }
-.sheet-actions .btn.gray { background: var(--chip); color: var(--ink); }
-.device-end { background: var(--chip); color: var(--ink); } /* 보조 단추 테두리(1px --line-strong)는 그대로 */
+/* 시트 아래 단추 줄(Mac 확인 창의 .modal-foot 자리): 두 단추를 반씩, 누르는 칸 크게. .stack 은 한 줄에 하나씩 */
+.sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); padding: var(--sp-1) var(--sp-4) var(--sp-2); }
+.sheet-actions.stack { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
 
 .bot-setting-help { padding: 0 16px; }
 /* 접어 둔 설명(parts.jsx HelpFold): 시스템 삼각형 대신 꺾쇠, 펼치면 90° 돌아요(점검 PX-035) */

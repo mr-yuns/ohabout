@@ -1,6 +1,5 @@
 /* 핀볼 경주(폰): 전체 화면(MarbleFull.jsx)과 카드 몸의 폰 크기. 카드 몸 공용 스타일은 @app/components/marble.css.
    누르는 칸 44pt, 위·아래는 안전 영역(노치·홈 막대)만큼 띄워요. 가로·세로 모두 판이 화면을 채워요. */
-.game-card .marble-live-row .btn.sm, .game-card .marble-actions .btn.sm { min-height: var(--tap, 44px); padding: 0 16px; font-size: var(--fs-md); border-radius: var(--r-md); }
 .game-card .marble-scene { height: 180px; }
 .game-card .marble-chips li { font-size: var(--fs-md); }
 

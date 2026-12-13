@@ -136,8 +136,8 @@ export function MarbleFull({ game, meta, meId, start = 'live', onClose, onFair }
           <div className="mfull-sheet-scroll"><MarbleResult game={game} names={names} dark={dark} table /></div>
           <button type="button" className={`game-fair ${fair.status}`} onClick={onFair}>{fair.status === 'verified' ? null : <Icon.Lock size={12} />}{fair.label || t('games.fair.promised')}</button>
           <div className="mfull-actions">
-            {!reduced && <button type="button" className="btn big" onClick={() => { haptic('tap'); setAtEnd(false); play.replay(replayFrom(race)); scenes.current?.main.snap(); }}>{t('games.raceUi.again')}</button>}
-            <button type="button" className="btn big primary" onClick={() => { haptic('tap'); onClose(); }}>{t('mobile.marbleFull.back')}</button>
+            {!reduced && <button type="button" className="btn lg" onClick={() => { haptic('tap'); setAtEnd(false); play.replay(replayFrom(race)); scenes.current?.main.snap(); }}>{t('games.raceUi.again')}</button>}
+            <button type="button" className="btn lg primary" onClick={() => { haptic('tap'); onClose(); }}>{t('mobile.marbleFull.back')}</button>
           </div>
         </div>
       )}

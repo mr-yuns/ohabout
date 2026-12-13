@@ -3,7 +3,7 @@
 // 저장 모양은 그대로 두고 탭마다 그 종류의 방만 보이고 고르게 해요(navLists.js). 어느 칩을 보고 있는지는 탭마다·기기마다 따로입니다.
 import React, { useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
-import { Busy, Header, Icon, Sheet, SheetAction, errorText, haptic, useLongPress, useTick } from './parts.jsx';
+import { Busy, ConfirmSheet, Header, Icon, Sheet, SheetAction, errorText, haptic, useLongPress, useTick } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
 import { ALL_GROUP, GROUP_NAME_MAX, addGroup, groupLists, groupNameProblem, groupUnread, kindIndex, newGroupId, renameGroup, toggleRoomInGroup } from '@app/lib/chatGroups.js';
 import { hasOtherKind, removeKindFromGroup, roomsOfKind, setKindRooms } from './navLists.js';
@@ -43,17 +43,16 @@ export function GroupChips({ c, kind = 'channel', label, groups, rooms, selected
         <SheetAction icon="CheckAll" onClick={() => edit('rooms')}>{t(kind === 'dm' ? 'nav.group.dm.pick' : 'nav.group.channel.pick')}</SheetAction>
         <SheetAction icon="Trash" danger onClick={() => { if (!menu) return; setConfirm(menu); close(); }}>{t('nav.group.delete')}</SheetAction>
       </Sheet>
-      <Sheet open={!!confirm} onClose={() => setConfirm(null)} title={confirm ? t('mobile.groups.deleteTitle', { name: confirm.name }) : ''}>
-        {/* 다른 종류의 방도 든 그룹은 이 탭의 방만 빼서 다른 탭에는 그룹이 남아요 */}
-        <p className="sheet-note">{confirm && hasOtherKind(c.shared.chatGroups.find((x) => x.id === confirm.id), c.rooms, kind) ? t(kind === 'dm' ? 'mobile.groups.deleteMixedDm' : 'mobile.groups.deleteMixedChannel', { name: confirm.name }) : t(kind === 'dm' ? 'mobile.groups.deleteKeepDm' : 'mobile.groups.deleteKeepChannel')}</p>
-        <Busy className="sheet-item danger strong" onClick={async () => {
+      {/* 다른 종류의 방도 든 그룹은 이 탭의 방만 빼서 다른 탭에는 그룹이 남아요 */}
+      <ConfirmSheet open={!!confirm} onClose={() => setConfirm(null)} title={confirm ? t('mobile.groups.deleteTitle', { name: confirm.name }) : ''}
+        note={confirm && hasOtherKind(c.shared.chatGroups.find((x) => x.id === confirm.id), c.rooms, kind) ? t(kind === 'dm' ? 'mobile.groups.deleteMixedDm' : 'mobile.groups.deleteMixedChannel', { name: confirm.name }) : t(kind === 'dm' ? 'mobile.groups.deleteKeepDm' : 'mobile.groups.deleteKeepChannel')}
+        confirm={t('mobile.groups.erase')} onConfirm={async () => {
           const g = confirm;
           if (!g) return; // 닫히는 동안 다시 눌린 경우
           setConfirm(null);
           if (selected === g.id) onSelect(ALL_GROUP);
           await c.setShared('chatGroups', removeKindFromGroup(c.shared.chatGroups, g.id, c.rooms, kind));
-        }}><Icon.Trash size={20} /><span>{t('mobile.groups.erase')}</span></Busy>
-      </Sheet>
+        }} />
     </>
   );
 }
@@ -135,7 +134,7 @@ export function GroupEdit({ c, fields = 'both', groupId = null, roomId = null, k
         ) : null}
       </div>
       <div className="dock-action">
-        <Busy className="btn primary big wide" disabled={withName && !name.trim()} onClick={save}>{fields === 'both' ? t('nav.group.make') : t('common.save')}</Busy>
+        <Busy className="btn primary lg wide" disabled={withName && !name.trim()} onClick={save}>{fields === 'both' ? t('nav.group.make') : t('common.save')}</Busy>
       </div>
     </div>
   );

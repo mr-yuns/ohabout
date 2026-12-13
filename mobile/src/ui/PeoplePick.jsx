@@ -369,7 +369,7 @@ export function GroupPick({ c }) {
       </div>
       <div className="dock-action">
         {error ? <p className="inline-error" role="alert">{error}</p> : blockReason ? <p className="inline-error" role="alert">{blockReason}</p> : <p className="dock-hint">{picked.length ? t('mobile.people.dockMany', { n: picked.length }) : title.trim() ? t('mobile.people.dockSolo') : t('mobile.people.dockNone')}</p>}
-        <Busy className="btn primary big wide" disabled={(!picked.length && !title.trim()) || !!blockReason} onClick={create}>{t('room.dlg.create')}</Busy>
+        <Busy className="btn primary lg wide" disabled={(!picked.length && !title.trim()) || !!blockReason} onClick={create}>{t('room.dlg.create')}</Busy>
       </div>
     </div>
   );

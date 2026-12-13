@@ -70,7 +70,7 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .room-search-form { display: flex; align-items: flex-end; gap: 8px; padding: 4px 12px 12px; }
 .room-search-form .field { flex: 1; min-width: 0; }
 .room-search-form input { min-width: 0; }
-.room-search-form .btn { flex: none; min-height: var(--tap); }
+.room-search-form .btn { flex: none; }
 
 .room-search-hits { display: grid; list-style: none; padding: 0 12px; margin: 0; }
 .room-search-hits button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; min-height: var(--tap); padding: 12px 0; border: 0; border-top: 1px solid var(--line); text-align: start; background: transparent; color: var(--ink); }

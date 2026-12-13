@@ -118,7 +118,7 @@ export function SpaceSwitch({ spaces, space, rooms, onSelect, canCreate = false,
           {memberIds.length ? <p className="sheet-note">{t('mobile.workspace.addAfter', { n: memberIds.length })}</p> : null}
           {error ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {error}</p> : null}
         </div>
-        <div className="ws-foot"><Busy className="btn primary big" onClick={create}>{t('space.dlg.create')}</Busy></div>
+        <div className="ws-foot"><Busy className="btn primary lg" onClick={create}>{t('space.dlg.create')}</Busy></div>
       </Sheet>
     </>
   );

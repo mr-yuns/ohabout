@@ -250,8 +250,8 @@ function NoteEditor({ label, onSave, onCancel }) {
     <div className="rv-edit">
       <textarea ref={ref} rows={2} value={text} aria-label={label} placeholder={t('review.comment.placeholder')} onChange={(e) => setText(e.target.value)} />
       <div className="rv-edit-actions">
-        <button type="button" className="btn small" onClick={onCancel}>{t('review.comment.cancel')}</button>
-        <button type="button" className="btn small primary" disabled={!text.trim()} onClick={() => onSave(text.trim())}>{t('review.comment.save')}</button>
+        <button type="button" className="btn sm" onClick={onCancel}>{t('review.comment.cancel')}</button>
+        <button type="button" className="btn sm primary" disabled={!text.trim()} onClick={() => onSave(text.trim())}>{t('review.comment.save')}</button>
       </div>
     </div>
   );
@@ -277,7 +277,7 @@ export function Tray({ comments, ready, onSend, onClear, onRemove, toast }) {
       <div className="rv-tray-bar">
         <button type="button" className="rv-tray-count" aria-expanded={open} onClick={() => setOpen(!open)}><Icon.Chat size={15} />{t('review.tray.count', { n: comments.length })}<Icon.ChevronUp size={14} className={open ? 'open' : ''} /></button>
         <button type="button" className="link-btn" onClick={onClear}>{t('review.tray.clear')}</button>
-        <Busy className="btn small primary" disabled={!ready} onClick={onSend} onError={(e) => toast?.(errorText(e, t('review.failed')), 'bad')}>{t('review.tray.send')}</Busy>
+        <Busy className="btn sm primary" disabled={!ready} onClick={onSend} onError={(e) => toast?.(errorText(e, t('review.failed')), 'bad')}>{t('review.tray.send')}</Busy>
       </div>
     </div>
   );

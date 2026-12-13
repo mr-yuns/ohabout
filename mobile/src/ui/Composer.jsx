@@ -389,8 +389,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           <>
             <p className="polish-preview">{polish.text}</p>
             <div className="sheet-actions">
-              <button type="button" className="btn gray" onClick={closePolish}>{t('common.cancel')}</button>
-              <button type="button" className="btn primary" onClick={usePolish}>{t('mobile.composer.polishUse')}</button>
+              <button type="button" className="btn text lg" onClick={closePolish}>{t('common.cancel')}</button>
+              <button type="button" className="btn primary lg" onClick={usePolish}>{t('mobile.composer.polishUse')}</button>
             </div>
           </>
         ) : null}

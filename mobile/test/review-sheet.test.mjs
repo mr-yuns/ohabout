@@ -164,9 +164,9 @@ test('의견 칸(ko·en): 의견 N개 · 보내기, 열면 줄 위치와 글, �
     assert.match(k, /의견 2개/);
     assert.match(k, /class="rv-tray-count" aria-expanded="false"/);
     assert.match(k, />모두 지우기<\/button>/);
-    assert.match(k, /class="btn small primary"[^>]*>보내기</);
-    assert.doesNotMatch(k, /class="btn small primary"[^>]*disabled/);
-    assert.match(tray('ko', { ready: false }), /class="btn small primary"[^>]*disabled=""/);
+    assert.match(k, /class="btn sm primary"[^>]*>보내기</);
+    assert.doesNotMatch(k, /class="btn sm primary"[^>]*disabled/);
+    assert.match(tray('ko', { ready: false }), /class="btn sm primary"[^>]*disabled=""/);
     const e = tray('en');
     assert.match(e, /2 comments|2 notes|Comments? ?\(?2/i);
     assert.match(e, />Send</);

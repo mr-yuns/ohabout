@@ -81,7 +81,7 @@ export function MacBanner({ remote, macs, mac, off = false }) {
         <b>{off ? t('mobile.aiParts.macOffPhone') : pickedOff ? t('mobile.aiParts.pickedOff', { name }) : t('mobile.aiParts.macOff')}</b>
         <span>{off ? t('mobile.aiParts.macSetting') : pickedOff ? t('mobile.aiParts.otherOn') : !macs.length ? t('mobile.aiParts.noMacSub') : t('mobile.aiParts.macClosedSub')}</span>
       </span>
-      {pickedOff ? <button type="button" className="btn small" onClick={() => setPick(true)}>{t('bots.st.otherMac')}</button> : null}
+      {pickedOff ? <button type="button" className="btn sm" onClick={() => setPick(true)}>{t('bots.st.otherMac')}</button> : null}
       <MacSheet open={pick} remote={remote} macs={macs} onClose={() => setPick(false)} />
     </div>
   );

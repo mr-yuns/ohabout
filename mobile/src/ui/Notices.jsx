@@ -69,7 +69,7 @@ export function NoticeSections({ room, rooms = [], asks, toast }) {
             <span className="note-title">{a.name || t('mobile.notices.unknownRequester')}{a.email ? ` (${a.email})` : ''}</span>
             <span className="note-sub">{a.type === 'trust' ? t('mobile.notices.trust') : askTarget(a, rooms)}</span>
           </span>
-          <button type="button" className="btn small danger" onClick={() => { haptic('tap'); room.denyAsk(a.id); toast(t('mobile.notices.denied')); }}>{t('chat.approval.decline')}</button>
+          <button type="button" className="btn sm danger" onClick={() => { haptic('tap'); room.denyAsk(a.id); toast(t('mobile.notices.denied')); }}>{t('chat.approval.decline')}</button>
         </div>
       ))}
     </Section>

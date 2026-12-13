@@ -36,7 +36,7 @@ export function OrgHomeForm({ room, org, onDone, toast }) {
           <input className="input" value={name} maxLength={30} placeholder={t('settings.org.homeNamePh')} onChange={(e) => setName(e.target.value)} />
         </Field>
       ) : null}
-      <div className="sheet-actions one"><Busy className="btn big primary" disabled={!ready} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('settings.org.homeSave')}</Busy></div>
+      <div className="sheet-actions one"><Busy className="btn lg primary" disabled={!ready} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('settings.org.homeSave')}</Busy></div>
     </div>
   );
 }
@@ -88,7 +88,7 @@ export function OrgHomeGate({ room, org, onDone, toast }) {
         ) : null}
         {error ? <p className="m-err" role="alert"><Ico n="info" s={16} />{error}</p> : null}
         <div className="grow" />
-        <button type="submit" className={`m-btn${busy ? ' busy' : ''}`} disabled={busy || !ready}>{busy ? <><MSpin />{t('settings.org.homeSave')}</> : t('settings.org.homeSave')}</button>
+        <button type="submit" className={`btn primary lg wide${busy ? ' busy' : ''}`} disabled={busy || !ready}>{busy ? <><MSpin />{t('settings.org.homeSave')}</> : t('settings.org.homeSave')}</button>
       </form>
     </main>
   );

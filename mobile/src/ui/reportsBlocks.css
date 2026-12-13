@@ -14,7 +14,6 @@
 .rep-pill.resolved { background: var(--ok-bg); color: var(--ok-ink); }
 .rep-pad { padding: 0 var(--gut); }
 .rep-pad .btn { width: 100%; }
-.rep-pad .btn.big.gray, .block-row .btn.gray { background: var(--chip); color: var(--ink); } /* 보조 단추 테두리(1px --line-strong)는 그대로 */
 .rep-foot, .rep-note, .rep-err { margin: 0; padding: 12px calc(var(--gut) + 16px); color: var(--sub); font-size: var(--fs-md); line-height: var(--lh-body); }
 .rep-note.center { text-align: center; }
 .rep-err { color: var(--danger-ink); }
@@ -36,6 +35,5 @@
 .block-row .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .block-row b { font-size: var(--fs-base); font-weight: 500; }
 .block-row small { font-size: var(--fs-sm2); color: var(--sub); }
-.block-row .btn.small { flex: none; min-height: max(44px, var(--tap)); padding: 0 12px; font-size: var(--fs-md2); }
 .reports-wrap > .section-body { margin: 0 var(--gut); }
 .reports-wrap > .section-foot { padding: 8px calc(var(--gut) + 16px) 0; }

@@ -32,7 +32,7 @@ export function ReportDetail({ item, onClose }) {
         <div><dt>{REPORT_STATES.new}</dt><dd>{reportWhen(item.createdAt, t)}</dd></div>
         {item.expiresAt ? <div><dt>{t('mobile.reports.cleanup')}</dt><dd>{t('mobile.reports.after', { date: dayText(item.expiresAt, t) })}</dd></div> : null}
       </dl>
-      <div className="sheet-actions one"><button type="button" className="btn big gray" onClick={onClose}>{t('report.history.closeDetail')}</button></div>
+      <div className="sheet-actions one"><button type="button" className="btn lg" onClick={onClose}>{t('report.history.closeDetail')}</button></div>
     </>
   );
 }
@@ -87,7 +87,7 @@ export function ReportsList({ api, initial = null }) {
       <PullRefresh pull={pull} />
       {loading && !result.items.length ? <p className="rep-note" role="status"><LoadingText /></p> : null}
       {error ? <p className="rep-err" role="alert">{error}</p> : null}
-      {error && !loading && !result.items.length ? <div className="rep-pad"><button type="button" className="btn big gray" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div> : null}
+      {error && !loading && !result.items.length ? <div className="rep-pad"><button type="button" className="btn lg" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div> : null}
       {/* 빈 상태는 설정 하위 화면 공통: 카드 안 한 줄 + 카드 아래 설명(점검 PX-013) */}
       {empty ? <><div className="section-body"><p className="section-empty">{t('report.history.empty')}</p></div><p className="section-foot">{t('report.history.emptyHint')}</p></> : null}
       {result.items.length ? (
@@ -107,7 +107,7 @@ export function ReportsList({ api, initial = null }) {
           ))}
           {!shown.length ? <p className="rep-note">{t('mobile.reports.noneInStatus')}</p> : null}
           {more === 'none' ? <p className="rep-note center">{t('mobile.reports.noOlder')}</p>
-            : <div className="rep-pad"><button type="button" className="btn big gray" disabled={more === 'busy'} onClick={loadMore}>{more === 'busy' ? <><i className="spin sm" aria-hidden="true" />{t('report.history.loading')}</> : t('report.history.more')}</button></div>}
+            : <div className="rep-pad"><button type="button" className="btn lg" disabled={more === 'busy'} onClick={loadMore}>{more === 'busy' ? <><i className="spin sm" aria-hidden="true" />{t('report.history.loading')}</> : t('report.history.more')}</button></div>}
           <p className="rep-foot">{t('mobile.reports.foot')}</p>
         </>
       ) : null}
@@ -162,7 +162,7 @@ export function BlockedList({ api, toast = noop, initial = null }) {
               <div className="block-row" key={person.userId}>
                 <Avatar id={person.userId} name={person.name} size="sm" />
                 <span className="tx"><b>{person.name}</b><small>{t('mobile.reports.blockedOn', { date: dayText(person.createdAt, t) })}</small></span>
-                <button type="button" className="btn small gray" disabled={busyId === person.userId} onClick={() => unblock(person)}>{t('misc.block.unblock')}</button>
+                <button type="button" className="btn sm" disabled={busyId === person.userId} onClick={() => unblock(person)}>{t('misc.block.unblock')}</button>
               </div>
             ))}
           </div>

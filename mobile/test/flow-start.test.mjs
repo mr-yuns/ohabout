@@ -61,12 +61,12 @@ test('화면: 시작 줄은 Mac 과 같은 글·단추 차례, 작업 공간이 
     // Mac 과 같은 차례: [취소]·[실행](위험)·[매번 묻기로 실행](기본), 설명은 플랫폼의 매번 묻기 값으로 고른 같은 글
     const buttons = ['취소', '실행', '매번 묻기로 실행'].map((t) => sheet.indexOf(`>${t}<`));
     assert.ok(buttons.every((i, n) => i >= 0 && (n === 0 || i > buttons[n - 1])), `단추 ${buttons}`);
-    assert.match(sheet, /class="btn danger"[^>]*>실행</);
-    assert.match(sheet, /class="btn primary"[^>]*>매번 묻기로 실행</);
+    assert.match(sheet, /class="btn lg danger"[^>]*>실행</);
+    assert.match(sheet, /class="btn lg primary"[^>]*>매번 묻기로 실행</);
     for (const line of foreignNotes('')) assert.ok(sheet.includes(line), line);
     // 시트의 회색 단추 규칙이 [실행]의 위험 표시를 덮지 않음(Mac 과 같은 옅은 빨강)
     const { readFileSync } = await import('node:fs');
-    assert.match(readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8'), /\.ap-btns \.btn:not\(\.primary\) \{[^}]*\}\n\.ap-btns \.btn\.danger \{ background: var\(--danger-bg\); color: var\(--danger-ink\); \}/);
+    assert.match(readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8'), /\.btn\.danger \{ background: var\(--danger-bg\); border-color: transparent; color: var\(--danger-ink\);/);
     assert.ok(sheet.includes(FLOW_START_TEXT.foreignTitle) && sheet.includes('로그인 버그 고치기'));
     assert.doesNotMatch(sheet, /\bAI\b/);
     // 남의 글이 든 세션 알림: Mac 과 같은 글·[닫기], 칸이 없으면 자리를 차지하지 않음

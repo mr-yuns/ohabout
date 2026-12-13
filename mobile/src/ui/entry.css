@@ -7,7 +7,7 @@
 .pf-go { margin: 12px 0 0; }
 .pf-block { display: grid; margin: 8px 0 0; } /* 다른 단추와 같은 폭(좌우 여백을 두 번 두지 않음, 점검 PX-049) */
 /* 신고·차단은 한 단계 낮은 위험 단추: 빨간 글, 바탕 없음(주 단추와 무게가 같아 보이지 않게, 점검 PX-049) */
-.pf-quiet-danger, .pf-block > .btn.danger { min-height: var(--h-big); font-size: var(--fs-title-s); border-color: transparent; background: transparent; box-shadow: none; color: var(--danger-ink); font-weight: 600; }
-.pf-block > .btn { min-height: var(--h-big); font-size: var(--fs-title-s); } /* 단추 big(50·17) */
-.pf-quiet-danger:active, .pf-block > .btn.danger:active { background: var(--danger-bg); }
+.pf-block > .btn { min-height: var(--h-big); padding: var(--sp-2) var(--sp-4); font-size: var(--fs-title-s); } /* 공용 차단 단추(@app 부품이라 클래스를 못 줌)도 .btn.lg 크기 */
+.pf-block > .btn.danger { background: transparent; box-shadow: none; } /* 공용 차단 단추도 신고와 같은 Mac 글자 위험 단추(.btn.text.danger-text) */
+.pf-block > .btn.danger:not(:disabled):active { background: var(--danger-bg); }
 
