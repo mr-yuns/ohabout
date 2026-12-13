@@ -39,5 +39,5 @@ test('입력칸 연결: 채널 입력칸·내 AI 입력칸·새 작업 칸이 �
   assert.match(home, /<AutoTextarea ref=\{listRef\}/);
   assert.match(home, /const body = toWire\(text\)\.trim\(\)/);
   // 입력칸 글자는 목록 이름 줄과 같은 단계(글씨 크기 설정·iOS 기본 글씨를 함께 따름)
-  assert.match(read('../src/mobile.css'), /\.composer textarea \{ font-size: var\(--fs-base\); \}/);
+  assert.match(read('../src/mobile.css'), /\.composer textarea \{[^}]*font-size: var\(--fs-input\);/);
 });

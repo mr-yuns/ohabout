@@ -50,7 +50,7 @@ test('설정(Me): en 은 영어 제목에 한글 없음, ko 는 원래 글 — �
     const bot = (locale) => draw(locale, React.createElement(me.BotPage, { room, user: { id: 1, name: 'A' }, shared: { bot: { others: 'members', chain: false } }, onShared: noop, toast: noop, onBack: noop }));
     has(bot('en'), ['Bot', 'Calls from others', 'Let others call my bot']);
     assert.doesNotMatch(all(bot('en')), hangul);
-    has(bot('ko'), ['봇', '다른 사람의 호출', '다른 사람이 내 봇 부르기']);
+    has(bot('ko'), ['봇', '다른 사람이 부를 때', '다른 사람이 내 봇 부르기']);
   });
 });
 
@@ -61,16 +61,16 @@ test('서비스 봇: 외부 요청 카드·시트(en/ko), 자동 실행 묶음',
     const card = (locale, a) => draw(locale, React.createElement(ui.ExtAskCard, { a, onOpen: noop, onAct: noop }));
     const sheet = (locale, a) => draw(locale, React.createElement(ui.ExtAskSheet, { a, onAct: noop, onClose: noop }));
     const en = ask('CI Keeper', 'Why does this test fail?');
-    has(card('en', en), ['External request', '@octocat called', 'Ignore', 'Run once']);
+    has(card('en', en), ['External request', '@octocat called', 'Ignore', 'Approve once']);
     assert.doesNotMatch(all(card('en', en)), hangul);
     assert.equal(card('en', en).split('GitHub owner/api#42').length - 1, 1);
-    has(sheet('en', en), ['If you run it once', 'Always allow', 'Starts in safe mode (read-only)']);
+    has(sheet('en', en), ['If you approve it once', 'Always approve', 'Starts in safe mode (read-only)']);
     assert.doesNotMatch(all(sheet('en', en)), hangul);
     const expired = card('en', { ...en, state: 'expired' });
     has(expired, ['You can send it again within 7 days', 'Send again']);
     const kor = ask('CI 지킴이', '테스트가 왜 깨져요?');
-    has(card('ko', kor), ['외부 요청', '@octocat 님이 ‘CI 지킴이’를 불렀어요', '무시', '이번만 실행']);
-    has(sheet('ko', kor), ['이번만 실행하면', '늘 허용', '안전 모드(읽기 전용)로 시작']);
+    has(card('ko', kor), ['외부 요청', '@octocat 님이 ‘CI 지킴이’를 불렀어요', '무시', '이번만 승인']);
+    has(sheet('ko', kor), ['이번만 승인하면', '항상 승인', '안전 모드(읽기 전용)로 시작']);
     // 자동 실행: 둘러보기·기억 정리
     const now = Date.now();
     const runs = [{ id: 41, kind: 'upkeep', state: 'done', endedAt: new Date(now - 3600e3).toISOString(), marks: {}, summary: { text: 'Tidy', upkeep: { changed: true, summary: 'Merged 4 duplicate lines', added: 1, removed: 3, lines: [] } } }];

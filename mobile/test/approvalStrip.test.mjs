@@ -18,7 +18,7 @@ test('폰 작업 화면 카드도 목록 카드처럼 바로 허용은 directAll
   assert.equal(directAllow(ask('a', 's1', { outside: true })), false);
   assert.equal(directAllow(ask('a', 's1', { context: { kind: 'question' } })), false);
   const src = readFileSync(new URL('../src/ui/Approvals.jsx', import.meta.url), 'utf8');
-  const card = src.slice(src.indexOf('export function ApprovalCard'), src.indexOf('export function ApprovalPill'));
+  const card = src.slice(src.indexOf('export function ApprovalCard'), src.indexOf('export function ApprovalStrip'));
   assert.match(card, /const direct = directAllow\(a\)/);
   assert.match(card, /direct\s*\?\s*<Busy className="btn primary" onClick=\{\(\) => onRespond\(a, 'once'\)\}/);
 });

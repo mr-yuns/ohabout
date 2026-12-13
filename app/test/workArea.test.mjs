@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LISTS, DESK_MIN, DESK_MIN_H, WORK_PAIR_MIN, WORK_PAIR_MIN_H, canPair, coversDesks, paneSideRule, sidePeekKept, startStillCurrent, workRatio, dragOwner, focusKind, hiddenDesk, hiddenSummary, initialWork, workDropZone, workReduce, workView } from '../src/lib/workspace.js';
+import { LISTS, DESK_MIN, DESK_MIN_H, WORK_PAIR_MIN, WORK_PAIR_MIN_H, canPair, coversDesks, deskForList, paneSideRule, sidePeekKept, startStillCurrent, workRatio, dragOwner, focusKind, hiddenDesk, hiddenSummary, initialWork, workDropZone, workReduce, workView } from '../src/lib/workspace.js';
 import { isWorkspaceStorageKey, readWorkspace, savedWorkspace, workspaceStorageKey, writeWorkspace } from '../src/lib/workspaceStorage.js';
 import { reduceWorkspace } from '../src/lib/useWorkspace.js';
 import { sessionKeys } from '../src/lib/draftKey.js';
@@ -261,7 +261,7 @@ test('두 목록 머리는 같은 부품(ListHead): 같은 자리·같은 정렬
   assert.match(css, /@keyframes list-rise \{ from \{ opacity: 0; transform: translateY\(5px\); \} \}/);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.list-swap-old/);
   // 찾기 칸 아래 내용만 움직임(머리·찾기 칸·막대는 그대로)
-  assert.match(css, /list-swap-in > :not\(\.list-head, \.side-find, \.load-bar, \.split-handle, \.side-foot, \.solo-actions, \.side-jumps, \.solo-list-foot\)/);
+  assert.match(css, /list-swap-in > :not\(\.list-head, \.side-find, \.load-bar, \.split-handle, \.side-foot, \.solo-actions, \.side-jumps, \.solo-list-foot, \.solo-foot-row\)/);
 });
 
 test('workRatio: 두 책상 모두 최소 너비(368)보다 좁아지지 않게(저장값은 그대로), 두 책상 최소 합보다 좁은 창은 한쪽만', () => {
@@ -680,4 +680,13 @@ test('비어 있던 책상에 첫 탭이 생기면 보이던 다른 책상(탭 �
   assert.match(app, /if \(wasEmpty && counts\[kind\] && work\.show === other && canBeside\) actWork\(\{ type: 'place', kind, side: placeSide \}\);/);
   assert.match(app, /if \(wasEmpty && !counts\[kind\] && work\.show === other && canBeside\) pairSoon\.current = \{ kind, until: Date\.now\(\) \+ 2000 \};/);
   assert.match(app, /else if \(counts\[kind\] && work\.show === kind && canBeside\) \{ pairSoon\.current = null; actWork\(\{ type: 'place', kind, side: placeSide \}\); \}/);
+});
+
+test('deskForList: 구역마다 빈 책상 종류(MX-001 채널 구역에 에이전트 빈 화면이 뜨지 않게)', () => {
+  assert.equal(deskForList('channel'), 'chat');
+  assert.equal(deskForList('dm'), 'chat');
+  assert.equal(deskForList('alerts'), 'chat');
+  assert.equal(deskForList('agent'), 'work');
+  assert.equal(deskForList('home'), null);
+  assert.equal(deskForList('svcbot'), null);
 });

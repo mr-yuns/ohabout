@@ -4,6 +4,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { filterRoomHits, findRoomMessageBatch, refreshRoomSearchHit } from './roomSearch.js';
 import './search.css';
 import { Icon, LoadingLine, errorText, haptic } from './parts.jsx';
+import { thisRoom } from '@core/roomTerms.mjs';
 
 const inaccessible = (error) => [401, 403, 404].includes(error?.status)
   || ['not_member', 'private_room', 'session_changed'].includes(error?.code);
@@ -141,6 +142,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
   }
 
   if (!open) return null;
+  const hintPlace = thisRoom(dm ? 'dm' : 'channel', '의', t); // hangul-ok: phase 4.4 (josa arg of the core helper)
   const hits = filterRoomHits(result?.hits || [], authorId, period);
   const senders = new Map(members.map((member) => [member.userId, member.name]));
   for (const hit of result?.hits || []) {
@@ -166,7 +168,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
           <option value="">{t('nav.search.sender')}</option>
           {[...senders].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        {['today', 'week'].map((id) => <button type="button" key={id} aria-pressed={period === id} onClick={() => setPeriod(period === id ? '' : id)}>{t(`chat.search.${id}`)}</button>)}
+        {['today', 'week'].map((id) => <button type="button" className="chat-chip" key={id} aria-pressed={period === id} onClick={() => setPeriod(period === id ? '' : id)}>{t(`chat.search.${id}`)}</button>)}
       </div>
       <div className="scroll list-scroll">
         {error ? <p className="room-search-note" role="alert">{error}</p> : null}
@@ -189,7 +191,9 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
         <div className="room-search-note" role="status">
           {/* 찾는 동안: 300ms 가 지나면 스피너 + "검색하는 중"(빨리 끝나면 표시 없음) */}
           {busy ? <span className="loading-line"><LoadingLine active text={t('nav.search.searching')} /></span> : result && !hits.length
-            ? result.before ? t('mobile.roomSearch.noneSoFar') : t('mobile.roomSearch.none') : null}
+            ? result.before ? t('mobile.roomSearch.noneSoFar') : t('mobile.roomSearch.none')
+            // 빈 칸: 무엇을 하면 되는지 한 줄(Mac 찾기 창과 같은 글, 점검 PX-020)
+            : !result && query.trim().length < 2 && !error ? <span className="room-search-hint"><Icon.Info size={14} />{t('nav.search.hintRoom', { room: hintPlace })}</span> : null}
           {!busy && result?.partial ? <p>{t('mobile.roomSearch.partial')}</p> : null}
         </div>
         {result?.before ? (

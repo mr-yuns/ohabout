@@ -101,7 +101,7 @@ test('다른 사람이 내 봇 부르기: 기본값을 끄면 403 bot_others_off
   const off = await callBot(T.peer, ID.me);
   assert.equal(off.status, 403);
   assert.equal(off.error.code, 'bot_others_off');
-  assert.match(off.error.message, /나주인님이 이 채널에서는 다른 사람의 봇 호출을 받지 않아요/);
+  assert.match(off.error.message, /나주인님이 이 채널에서는 다른 사람이 봇을 부르지 못하게 해 두었어요/);
   assert.deepEqual(off.error.detail.userIds, [ID.me]);
   assert.equal((await callBot(T.me, ID.me, '내 봇은 불러요')).status, 200);
   assert.equal((await memberOf(T.peer, ID.me)).botOthersOff, true);
@@ -217,7 +217,7 @@ test('게임 심판도 같은 스위치: 꺼 둔 사람은 남이 심판으로 �
   await setBot(T.me, { others: 'off' });
   const denied = await wordchain(T.peer);
   assert.equal(denied.error.code, 'referee_off');
-  assert.match(denied.error.message, /다른 사람의 봇 호출을 받지 않아요/);
+  assert.match(denied.error.message, /다른 사람이 봇을 부르지 못하게 해 두었어요/);
   assert.equal((await wordchain(T.me)).status, 200, '내가 고른 내 봇은 됨');
   await setRoom(T.me, 'members');
   const ok = await wordchain(T.peer);

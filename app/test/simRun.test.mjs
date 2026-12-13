@@ -337,8 +337,8 @@ test('approvedCards: only the person\'s own working click on an approve control 
   const before = [{ id: 1, tool: 'mcp__sim_intranet__get_page', server: 'sim_intranet' }, { id: 2, tool: 'Bash' }];
   const after = [{ id: 2, tool: 'Bash' }];
   const ok = { ok: true };
-  for (const name of ['승인', '한 번 승인', 'Approve', 'Approve once']) assert.ok(isApproveName(name), name);
-  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '한 번 승인' }, ok), [{ id: 1, tool: 'mcp__sim_intranet__get_page', server: 'sim_intranet' }]);
+  for (const name of ['승인', '이번만 승인', 'Approve', 'Approve once']) assert.ok(isApproveName(name), name);
+  assert.deepEqual(approvedCards(before, after, { type: 'click', name: '이번만 승인' }, ok), [{ id: 1, tool: 'mcp__sim_intranet__get_page', server: 'sim_intranet' }]);
   assert.deepEqual(approvedCards(before, after, { type: 'click', name: '거절' }, ok), [], 'decline');
   assert.deepEqual(approvedCards(before, after, { type: 'click', name: 'Decline' }, ok), []);
   assert.deepEqual(approvedCards(before, after, { type: 'click', name: '채널 목록' }, ok), [], 'a card gone after some other click is not an approval');

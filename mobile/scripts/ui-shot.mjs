@@ -141,12 +141,56 @@ const FAKE_MAC = `(async () => {
   ];
   const TURN_ROW = { id: 'h2', type: 'ai', text: 'total() 이 line.price 만 더하고 있었어요. price × qty 로 바꾸고 시험 2개를 더했어요. 전체 시험이 모두 통과해요.', at: at(14, 25), took: 192000, changed: 2, parts: TURN, note: '파일 2개 읽음 · 검색 1개 · 명령 2개 실행함 · 파일 2개 고침 · 승인 1번 · 1개 실패', history: true };
   const err = (code, message) => Object.assign(new Error(message), { code });
+  // 에이전트 진행 표시 촬영(설계 agent-visibility, F.vis: 'run'|'done'|'limit'|'resumed'|'fail'): 'UI/UX 디자인 및 기능 개선'(Claude) 대화의
+  // 범위 상태(작업판·한도 기다림)와 기록을 Mac 의 slimExtra·slimEntry 모양 그대로 보내요(app/electron/remoteAi.mjs).
+  const VIS_KEY = SOLO_ROWS[1].key;
+  const MIN = 60e3;
+  const visBoard = (mode) => {
+    const now = Date.now();
+    const st = (id, label, target, group, status) => ({ id, label, target, group, status });
+    const a = (id, title, extra = {}) => ({ id, kind: 'agent', title, agent: 'general-purpose', state: 'running', toolUseId: 'tu-' + id, startedAt: now - 4.2 * MIN, lastAt: now - 8e3, tools: 23, steps: [], ...extra });
+    const base = [
+      a('a1', '기준 측정 비교', { summary: '로그 파일을 비교하는 중', steps: [st('s1', '파일 읽기', 'bench/base.json', 'read', 'done'), st('s2', '코드 찾기', 'measure(', 'search', 'done'), st('s3', '명령 실행', 'node bench/compare.mjs', 'command', 'running')] }),
+      a('a2', '폰 화면 점검', { state: 'waiting', startedAt: now - 2.6 * MIN, lastAt: now - 31e3, tools: 9, summary: '스크린샷을 찍어 간격을 재는 중', steps: [st('p1', '명령 실행', 'node scripts/ui-shot.mjs', 'command', 'running')] }),
+      a('a3', '문서 링크 확인', { startedAt: now - 1.4 * MIN, lastAt: now - 3e3, tools: 14, summary: '깨진 링크 2개를 찾음', steps: [st('d1', '파일 읽기', 'docs/remote-ai.md', 'read', 'done')] }),
+      { id: 'b1', kind: 'shell', title: '촬영 묶음 실행', parent: 'a1', state: 'running', startedAt: now - 2.05 * MIN, lastAt: now - 12e3, steps: [] },
+    ];
+    if (mode === 'fail') return [{ ...base[1], state: 'failed', endedAt: now - 40e3, error: 'ui-shot.mjs 가 종료 코드 1로 끝났어요' }, { ...base[2], state: 'limit', endedAt: now - 55e3, error: 'rate_limit' }, { ...base[3], state: 'stopped', endedAt: now - 70e3 }, { ...base[0], state: 'done', endedAt: now - 12e3, result: '기준보다 3% 빨라졌어요' }];
+    if (mode === 'limit') return base.slice(0, 3).map((x) => ({ ...x, state: 'limit', endedAt: now - 2 * MIN, error: 'rate_limit' }));
+    if (mode === 'resumed') return base.slice(0, 3).map((x, i) => ({ ...x, startedAt: now - (40 + i * 7) * 1e3, lastAt: now - 4e3, tools: 3 + i, summary: ['측정을 다시 시작하는 중', '멈춘 화면부터 다시 찍는 중', '남은 링크를 확인하는 중'][i] }));
+    return base;
+  };
+  const visResetAt = Date.now() + (2 * 60 + 13) * MIN;
+  const visExtra = (mode) => ({ tasks: visBoard(mode), ...(mode === 'limit' ? { wait: { state: 'scheduled', resetAt: visResetAt, n: 0, kind: 'five_hour', platform: 'claude', sub: 3 } } : {}), at: Date.now() });
+  const agentParts = (state) => [['a1', '기준 측정 비교'], ['a2', '폰 화면 점검'], ['a3', '문서 링크 확인']].map(([id, title], i) => ({ id: 'g' + i, kind: 'tool', tool: 'Agent', group: 'agent', label: '보조 에이전트', target: title, status: 'done', task: { id, state: typeof state === 'function' ? state(id) : state }, startedAt: Date.now() - 4 * MIN }));
+  const visHistory = (mode) => {
+    const me = { id: 'v1', type: 'me', text: '세 가지를 나눠서 동시에 확인해 줘.', at: at(17, 30), history: true };
+    if (mode === 'run') return [me];
+    if (mode === 'done') return [me, { id: 'v2', type: 'ai', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.', at: at(17, 31), took: 41000, parts: [{ id: 'p0', kind: 'thinking', done: true, title: '작업 나누기', ms: 1200 }, ...agentParts('running'), { id: 'px', kind: 'text', text: '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.' }] }];
+    if (mode === 'fail') return [me, { id: 'v2', type: 'ai', text: '세 작업 중 기준 측정만 끝났어요. 폰 화면 점검은 촬영 스크립트가 실패했고, 문서 링크 확인은 사용 한도로 멈췄어요.', at: at(17, 31), took: 64000, parts: [...agentParts((id) => ({ a1: 'completed', a2: 'failed', a3: 'failed' })[id]), { id: 'px', kind: 'text', text: '세 작업 중 기준 측정만 끝났어요.' }] }];
+    const limitRow = { id: 'v3', type: 'error', text: '작업을 끝내지 못했어요: Claude 사용 한도에 걸렸어요.', at: at(17, 32), limit: { resetAt: visResetAt }, took: 9000, parts: agentParts('failed') };
+    if (mode === 'limit') return [{ ...me, text: '캐시 순서를 나눠서 점검해 줘.' }, limitRow];
+    return [{ ...me, text: '캐시 순서를 나눠서 점검해 줘.' }, limitRow, { id: 'v4', type: 'session', text: '한도가 풀려 이어서 진행했어요', at: at(19, 46), resume: { at: Date.now(), n: 0 } },
+      { id: 'v5', type: 'ai', auto: 'resume', text: '한도가 풀려 멈췄던 곳부터 이어 가고 있어요. 보조 에이전트 3개가 다시 돌고 있고, 끝나면 결과를 모아 알려 드릴게요.', at: at(19, 46), took: 12000, parts: [...agentParts('running'), { id: 'px', kind: 'text', text: '한도가 풀려 멈췄던 곳부터 이어 가고 있어요.' }] }];
+  };
   remote.request = async (op, args) => {
     if (!F.mac) throw err('offline', '켜져 있는 내 Mac이 없어요.');
+    if (F.vis && args?.key === VIS_KEY) {
+      if (op === 'solo.history') return { entries: visHistory(F.vis), cursor: null };
+      if (op === 'solo.watch') return { scope: { kind: 'solo', key: VIS_KEY }, queued: 0, activity: null, extra: visExtra(F.vis),
+        live: F.vis !== 'run' ? null : { streamId: 'sv', kind: 'chat', startedAt: Date.now() - 52e3, elapsed: 52e3, parts: [
+          { id: 'th', kind: 'thinking', done: true, title: '작업 나누기', ms: 1200 },
+          { id: 't1', kind: 'text', text: '세 가지를 보조 에이전트에 나눠 백그라운드에서 돌릴게요.' },
+          ...agentParts('running'),
+          { id: 'm1', kind: 'tool', tool: 'Bash', group: 'command', label: '명령 실행', target: 'npm run build', status: 'running' }] } };
+      if (op === 'task.stop') return { stopped: true };
+      if (op.startsWith('wait.')) return { ok: true };
+      if (op === 'solo.read' || op === 'unwatch') return {};
+    }
     // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
     if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
       ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: true, choices: [{ id: 'default', name: '기본 모델' }] })) };
-    if (op === 'solo.list') return { rows: SOLO_ROWS };
+    if (op === 'solo.list') return { rows: F.vis ? SOLO_ROWS.map((r) => (r.key === VIS_KEY ? { ...r, busy: F.vis === 'run' || F.vis === 'done' || F.vis === 'resumed', ...(F.vis === 'limit' ? { busy: false, limitWait: { state: 'scheduled', resetAt: visResetAt } } : {}), ...(F.vis === 'done' || F.vis === 'resumed' ? { bgTasks: 3 } : {}) } : r)) : SOLO_ROWS };
     if (op === 'solo.history') {
       if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };
       return { entries: [

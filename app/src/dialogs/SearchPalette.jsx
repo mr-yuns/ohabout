@@ -229,7 +229,7 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
       <div className={`palette${threadScope ? ' thread-search-palette' : ''}`} style={box0 ? { left: box0.left, top: box0.top, width: box0.width } : undefined} ref={box} role="dialog" aria-modal="true" aria-label={threadScope ? t('nav.search.dialog.thread') : inRoom ? t('nav.search.dialog.room') : t('nav.search.dialog.all')}>
         <div className="palette-input">
           <Icon.Search size={18} />
-          {inRoom && <span className="scope-chip">{roomScope.title}<button type="button" aria-label={t('nav.search.widen')} title={t('nav.search.widen')} onClick={widen}><Icon.Close size={12} /></button></span>}
+          {inRoom && <span className="scope-chip"><span className="scope-chip-text">{roomScope.title}</span><button type="button" aria-label={t('nav.search.widen')} title={t('nav.search.widen')} onClick={widen}><Icon.Close size={12} /></button></span>}
           <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listId} aria-activedescendant={items.length && !picking ? `${listId}-${pick}` : undefined} value={q} placeholder={threadScope ? t('nav.search.input.thread') : inRoom ? t('nav.search.input.room') : t('nav.topBar.placeholder')} onChange={(e) => setQ(e.target.value)} onKeyDown={onKeyDown} aria-label={threadScope ? t('nav.search.input.label.thread') : inRoom ? t('nav.search.input.label.room') : t('nav.search.input.label.all')} />
           {!threadScope && !inRoom && space && !space.isDefault && <span className="space-tag">{space.name}</span>}
           <kbd>esc</kbd>

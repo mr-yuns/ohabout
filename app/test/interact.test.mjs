@@ -66,7 +66,7 @@ test('스위치 손잡이 --spring, 체크는 공용 모양(선이 그려지며 
 test('보내기: 쓸 수 있게 되면 톡, 보내면 화살표가 위로 빠짐(클래스 대신 속성이라 React 가 지우지 않음)', () => {
   const comp = read('src/components/Composer.jsx');
   assert.match(comp, /if \(!scheduleAt\) flySend\(sendBtn\.current\);/);
-  assert.match(comp, /<button ref=\{sendBtn\} className=\{`send\$\{canSend \? ' ready' : ''\}\$\{canSend && sendMoved\.current \? ' pop' : ''\}`\}/);
+  assert.match(comp, /<button ref=\{sendBtn\} className=\{`send\$\{canSend \? ' ready' : ''\}\$\{canSend && sendMoved\.current \? ' pop' : ''\}\$\{canSend && offlineQueue \? ' queued' : ''\}`\}/);
   assert.match(comp, /btn\.setAttribute\('data-fly', ''\);/);
   assert.match(css, /\.send\.ready\.pop \{ animation: i-ready var\(--dur-spring\) var\(--spring\); \}/);
   assert.match(css, /\.send\[data-fly\] svg \{ animation: i-fly 360ms var\(--ease-out\); \}/);
@@ -81,8 +81,9 @@ test('처리 중 → 끝남: doneText 를 준 단추만, 성공한 Promise 뒤 �
   assert.match(ui, /export const BUSY_DONE_MS = 1500;/);
 });
 
-test('주 단추 윗선 밝은 면(⌘↵ 글쇠를 달았던 작업 맡기기 창은 3b 에서 없어짐)', () => {
-  assert.match(css, /\.btn\.primary \{ box-shadow: inset 0 1px 0 rgba\(255, 255, 255, \.2\), inset 0 -1px 0 rgba\(0, 0, 0, \.12\), 0 1px 2px rgba\(0, 0, 0, \.16\); \}/);
+test('주 단추 윗선 밝은 면은 ui/glass.css 한 곳에서만(MX-033: 그림자 정의 3벌 → 1)', () => {
+  assert.doesNotMatch(css, /\.btn\.primary \{ box-shadow:/);
+  assert.match(read('src/ui/glass.css'), /\.btn\.primary:not\(:disabled\) \{ box-shadow: inset 0 1px 0 var\(--on-accent-line\)/);
 });
 
 test('알림 줄: 떠 있는 줄에 새 알림이 오면 줄은 그대로(같은 key) 두고 글만 바뀜', () => {
@@ -99,7 +100,7 @@ test('펼치는 칸: 실제 높이만큼 열림(interpolate-size + @starting-sty
 });
 
 test('키캡(.kbd): 둥글기 4, 테두리 없이 아래 1px 안쪽 그림자, 글자색을 따라 옅게 칠함, 채운 단추 위에서는 선만', () => {
-  const rule = css.match(/\n\.kbd \{[^}]*\}/)[0];
+  const rule = css.match(/\nkbd, \.kbd \{[^}]*\}/)[0]; // 맨 kbd 도 같은 키캡
   assert.match(rule, /border-radius: var\(--r-key\)/);
   assert.match(rule, /border: 0;/);
   assert.match(rule, /background: color-mix\(in srgb, currentColor 9%, transparent\)/);

@@ -111,6 +111,11 @@ export default function SettingsConnections({ conn, onToast }) {
   };
   const reach = srv.reachable === true && srv.https ? { tone: 'ok', text: t('settings.connections.reachable') }
     : srv.problem ? { tone: 'bad', text: plainUrlProblem(srv, t) } : { tone: '', text: t('settings.connections.notChecked') };
+  // 아무 연결도 없으면 빈 상자 셋(서버 연결·내 연결·외부 계정) 대신 한 덩어리(소유자 결정 MX-P10, 폰 연결 화면도 같게)
+  const noServer = !data.admin || (!hasGithub && !(data.serverConnections || []).length);
+  const noMine = !(data.mine || []).length && !(hasGithub && gh.data?.app) && !(hasGitlab && gl.data) && !(hasJira && jr.data) && !(hasSlack && sl.data) && !(hasGoogle && gg.st);
+  const noIds = !(data.identities || []).length;
+  const allEmpty = noServer && noMine && noIds;
   return (
     <>
       <h2>{t('settings.nav.connections')}</h2>
@@ -120,20 +125,21 @@ export default function SettingsConnections({ conn, onToast }) {
       <h3 className="conn-h">{t('settings.connections.thisServer')}<span className="conn-admin"><Icon.Shield size={11} />{t('settings.connections.admin')}</span></h3>
       <p className="set-desc">{t('settings.adminOnlyNote')}</p>
       <div className="conn-card">
-        <div className={`conn-row${reach.tone === 'bad' ? ' bad' : ''}`}>
+        {/* 쓸 수 없는 까닭은 카드 위 띠 한 곳에만(MX-022: 같은 말이 줄 아래와 오른쪽에 두 번, 좁은 칸에서 '(비어 있음)'이 꺾였음) */}
+        {reach.tone === 'bad' && <div className="conn-band bad" role="status"><Icon.Info size={14} /><span><b>{reach.text}</b> {t('settings.connections.unreachable')}</span></div>}
+        <div className="conn-row">
           <span className="conn-icon gray" aria-hidden="true"><Icon.Link size={16} /></span>
           <div className="conn-text">
             <b>{t('settings.connections.publicUrl')}</b>
-            <small><code>{srv.publicUrl || t('settings.connections.empty')}</code> · {t('settings.connections.publicUrlSub')}</small>
-            {reach.tone === 'bad' && <small className="conn-bad">{t('settings.connections.unreachable')}</small>}
+            <small>{srv.publicUrl ? <code>{srv.publicUrl}</code> : <span className="conn-none">{t('settings.connections.empty')}</span>} · {t('settings.connections.publicUrlSub')}</small>
           </div>
-          <span className={`conn-reach ${reach.tone}`}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : reach.tone === 'bad' ? <Icon.Info size={13} /> : null}{reach.text}</span>
+          {reach.tone !== 'bad' && <span className={`conn-reach ${reach.tone}`}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : null}{reach.text}</span>}
           {data.admin && <BusyButton className="btn sm" onClick={check}>{t('settings.connections.recheck')}</BusyButton>}
         </div>
         {data.admin && hasGithub && <GithubServerRow gh={gh} serverName={serverNameOf(srv.publicUrl)} usable={!!srv.usable} onToast={onToast}
           onDrop={() => { const c = (data.serverConnections || []).find((x) => x.provider === 'github'); return c ? drop(c).then(gh.load) : null; }} />}
         {data.admin && (data.serverConnections || []).filter((c) => !(hasGithub && c.provider === 'github')).map((c) => <ConnRow key={c.id} c={c} canDrop onDrop={() => drop(c)} />)}
-        {data.admin && !hasGithub && !(data.serverConnections || []).length && (
+        {data.admin && !allEmpty && !hasGithub && !(data.serverConnections || []).length && (
           <div className="conn-row empty">
             <span className="conn-icon gray" aria-hidden="true"><Icon.Server size={16} /></span>
             <div className="conn-text"><b>{t('settings.connections.noServerConn')}</b><small>{serverProviders.length ? t('settings.connections.serverCan', { list: serverProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.serverNone')}</small></div>
@@ -151,14 +157,17 @@ export default function SettingsConnections({ conn, onToast }) {
         {hasJira && <JiraMineRows jr={jr} onToast={onToast} onDrop={(c) => drop(c, jr.load)} />}
         {hasSlack && <SlackMineRows sl={sl} onToast={onToast} onDrop={(c) => drop(c, sl.load)} />}
         {hasGoogle && <GoogleMineRows g={gg} onToast={onToast} />}
-        {!(data.mine || []).length && !(hasGithub && gh.data?.app) && !(hasGitlab && gl.data) && !(hasJira && jr.data) && !(hasSlack && sl.data) && !(hasGoogle && gg.st) && (
+        {noMine && (
           <div className="conn-row empty">
             <span className="conn-icon gray" aria-hidden="true"><Icon.Plug size={16} /></span>
-            <div className="conn-text"><b>{t('settings.connections.noMine')}</b><small>{userProviders.length ? t('settings.connections.userCan', { list: userProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.userNone')}</small></div>
+            <div className="conn-text"><b>{allEmpty ? t('settings.connections.noneYet') : t('settings.connections.noMine')}</b><small>{userProviders.length ? t('settings.connections.userCan', { list: userProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.userNone')}</small>
+              {allEmpty && data.admin && <small>{serverProviders.length ? t('settings.connections.serverCan', { list: serverProviders.map((p) => p.label).join(' · ') }) : t('settings.connections.serverNone')}</small>}
+              {allEmpty && !manual.length && <small>{t('settings.connections.noIds')}</small>}</div>
           </div>
         )}
       </div>
 
+      {!(allEmpty && !manual.length) && <>
       <h3 className="conn-h">{t('settings.connections.ids')}</h3>
       <p className="set-desc">{t('settings.connections.idsDesc')}</p>
       <div className="conn-card conn-ids">
@@ -174,7 +183,7 @@ export default function SettingsConnections({ conn, onToast }) {
         {manual.filter((p) => !(data.identities || []).some((i) => i.provider === p.id)).map((p) => (
           <button key={p.id} type="button" className="conn-id dashed" onClick={() => setAdding(p.id)}><Icon.Plus size={12} />{t('settings.connections.link', { provider: p.label })}</button>
         ))}
-        {!(data.identities || []).length && !manual.length && <small className="set-desc">{t('settings.connections.noIds')}</small>}
+        {noIds && !manual.length && !allEmpty && <small className="set-desc">{t('settings.connections.noIds')}</small>}
         {adding && (
           <div className="conn-add">
             <input className="input sm" placeholder={adding === 'jira' ? t('settings.connections.jiraPh') : t('settings.connections.idPh', { provider: label0(adding) })} value={extId} onChange={(e) => setExtId(e.target.value)} aria-label={t('settings.connections.idLabel')} />
@@ -184,6 +193,7 @@ export default function SettingsConnections({ conn, onToast }) {
           </div>
         )}
       </div>
+      </>}
       <p className="conn-foot"><Icon.Lock size={12} />{t('settings.connections.foot')}</p>
     </>
   );

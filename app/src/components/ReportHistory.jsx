@@ -154,8 +154,8 @@ export default function ReportHistory({ api, admin = false }) {
                 <strong>{item.kind === 'message' ? t('report.history.messageReport') : t('report.history.userReport')} #{item.id}<span className={`rep-st ${item.status}`}>{REPORT_STATES[item.status]}</span></strong>
                 <small>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{whenText(item.createdAt)}</time></small>
               </div>
-              {admin && <button type="button" className="btn sm" aria-expanded={activeReport === item.id} onClick={() => setActiveReport(activeReport === item.id ? null : item.id)}>
-                {activeReport === item.id ? t('report.history.closeDetail') : t('report.history.check', { id: item.id })}
+              {admin && <button type="button" className="btn sm" aria-expanded={activeReport === item.id} aria-label={activeReport === item.id ? undefined : t('report.history.check', { id: item.id })} onClick={() => setActiveReport(activeReport === item.id ? null : item.id)}>
+                {activeReport === item.id ? t('report.history.closeDetail') : t('report.history.checkShort')}
               </button>}
             </div>
             {!admin && <ReportTrack status={item.status} />}

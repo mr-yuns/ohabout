@@ -38,6 +38,7 @@ test('설정: 이름·직함 30자 표시, 비밀번호 최소 글자 안내, �
 });
 
 test('홈 숫자 카드: 0개인 항목은 적지 않아요', () => {
-  assert.match(read('ui/Home.jsx'), /asks\.length \? t\('mobile\.home\.allowN', \{ n: asks\.length \}\) : ''/);
-  assert.equal(ko('mobile.home.allowN', { n: 3 }), '허용 3개');
+  // Mac 홈과 같은 말(승인 N개)·같은 4장(PR-05), 0개면 '없어요' 글
+  assert.match(read('ui/Home.jsx'), /waitN \? t\('home\.board\.wait\.approval', \{ n: waitN \}\) : t\('home\.board\.waitNone'\)/);
+  assert.equal(ko('home.board.wait.approval', { n: 3 }), '승인 3개');
 });

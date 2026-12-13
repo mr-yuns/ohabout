@@ -57,12 +57,12 @@ test('프로필의 줄: 빈 필드는 빼고, 방 맥락이 있을 때만 역할
     { key: 'email', label: '이메일', value: '나래@example.com', copy: true },
     { key: 'role', label: '이 채널에서의 역할', value: '기획' },
     // 말씨 기준(docs/glossary.md): '쓰다' → '사용'
-    { key: 'ai', label: '봇', value: '나래님의 봇 · Claude · 호출 가능 · 작업 중' },
+    { key: 'ai', label: '봇', value: '나래님의 봇 · Claude · 부를 수 있음 · 작업 중' },
   ]);
   const plain = profileLines(profilePerson({ userId: 1, members }));
   // 말씨 기준(docs/glossary.md): '안 씀' → '사용 안 함'
   assert.deepEqual(plain.map((l) => [l.key, l.value]), [['email', '하윤@example.com'], ['role', '아직 정하지 않았어요.'], ['ai', '이 채널에서 쉬는 중']]);
-  assert.equal(profileLines(profilePerson({ userId: 1, members }), { dm: true }).find((l) => l.key === 'role').label, '이 다이렉트 메시지에서의 역할');
+  assert.equal(profileLines(profilePerson({ userId: 1, members }), { dm: true }).find((l) => l.key === 'role').label, '역할');
   assert.equal(profileLines(profilePerson({ userId: 1, members }), { dm: false }).find((l) => l.key === 'role').label, '이 채널에서의 역할');
   // 방 구성원이 아닌 사람: 가진 것만
   assert.deepEqual(profileLines(profilePerson({ userId: 9, person: { name: '옛사람' } })), []);

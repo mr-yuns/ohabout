@@ -1,5 +1,5 @@
 import React from 'react';
-import { ErrorLine, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
+import { EmptyState, ErrorLine, Icon, IconButton, LoadingText, Modal } from '../ui.jsx';
 import { shortWhen } from '../lib/format.js';
 import { useT } from '../lib/i18n.jsx';
 import { failureText } from '../lib/failure.js';
@@ -14,7 +14,7 @@ export default function ThreadsDialog({ threads, roomTitle = () => '', onClose, 
     <Modal title={t('chat.threads.title')} desc={t('chat.threads.desc')} size="lg" onClose={onClose}>
       {threads.error && <ErrorLine text={failureText(t, threads.error)} onRetry={threads.retry} />}
       {items === null && !threads.error && <p className="hint"><LoadingText /></p>}
-      {items && !items.length && !threads.error && <p className="hint">{t('chat.threads.none')}</p>}
+      {items && !items.length && !threads.error && <EmptyState icon={<Icon.Reply size={22} />} title={t('chat.threads.none')}>{t('chat.threads.noneHint')}</EmptyState>}
       {items && items.length > 0 && (
         <>
           <p className="hint">{t('chat.threads.hideHint')}</p>

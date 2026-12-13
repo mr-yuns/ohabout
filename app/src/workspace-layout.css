@@ -54,7 +54,7 @@
 /* ---------- 숨은 책상 표시(components/HiddenDesk.jsx): 탭 줄 끝의 작은 알약 ---------- */
 .hidden-desk {
   flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; margin: 0 4px; padding: 0 9px;
-  border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-xs); white-space: nowrap;
+  border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); white-space: nowrap;
   -webkit-app-region: no-drag; transition: background var(--dur-fast), color var(--dur-fast);
 }
 .hidden-desk:hover, .hidden-desk[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
@@ -66,7 +66,7 @@
 .hidden-desk-faces > * + * { margin-left: -4px; }
 .hidden-desk:hover .hidden-desk-faces > *, .hidden-desk[aria-expanded="true"] .hidden-desk-faces > * { box-shadow: 0 0 0 1.5px var(--hover); }
 /* 메뉴 머리: 종류별 수, 아래 줄에 숨은 방 이름(길면 말줄임) */
-.hidden-desk-head small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-xs); }
+.hidden-desk-head small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-size: var(--fs-caption); }
 
 /* ---------- 작업 공간에 끌어 놓기(components/WorkDrop.jsx) ----------
    놓을 자리 미리보기는 칸 안 놓을 자리(.session-drop-preview, home.css)와 같은 모양. 자리를 찾기 전에는 책상 전체를 점선으로 옅게. */
@@ -79,7 +79,7 @@
 .work-drop-preview[data-zone=""] { border-style: dashed; border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .work-drop-preview[data-label-at="top"] { align-items: start; padding-top: 28px; } /* 자리 글은 따라다니는 이름표(포인터 오른쪽 아래)와 반대쪽에(WorkDrop) */
 .work-drop-preview[data-label-at="bottom"] { align-items: end; padding-bottom: 28px; }
-.work-drop-preview:not([data-zone=""])::after { content: attr(data-label); padding: 5px 12px; border-radius: var(--r-md); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); white-space: nowrap; }
+.work-drop-preview:not([data-zone=""])::after { content: attr(data-label); padding: 5px 12px; border-radius: var(--r-ctl); background: var(--panel); color: var(--ink); box-shadow: var(--shadow-pop); white-space: nowrap; }
 .work-dragging, .work-dragging * { user-select: none; cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) { .work-drop-preview { transition: none; } }
 
@@ -90,7 +90,7 @@
 .app.session-dragging[data-drag-kind="agent"] > .chat-desk:not([hidden])::after {
   position: absolute; inset: 0 var(--gap-card, 8px) var(--gap-card, 8px) 0; z-index: 40; display: grid; place-items: center;
   padding: 0 24px; border-radius: var(--r-panel); background: color-mix(in srgb, var(--tray) 72%, transparent);
-  color: var(--sub); font-size: var(--fs-sm); text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none;
+  color: var(--sub); font-size: var(--fs-meta); text-align: center; text-wrap: balance; word-break: keep-all; pointer-events: none;
 }
 .app.session-dragging[data-drag-kind="chat"] > .home-workarea:not([hidden])::after { content: '여기에는 에이전트 작업만 놓을 수 있어요'; }
 .app.session-dragging[data-drag-kind="agent"] > .chat-desk:not([hidden])::after { content: '여기에는 채널과 다이렉트 메시지만 놓을 수 있어요'; }
@@ -102,10 +102,10 @@
 .list-swap-old { position: absolute; left: 0; top: 50%; transform: translateY(-50%); pointer-events: none; white-space: nowrap; animation: m-out var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 .list-swap-new { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 .side-find { position: relative; }
-.side-find > .list-swap-old { left: 31px; font-size: var(--fs-sm); color: var(--sub); }
+.side-find > .list-swap-old { left: 31px; font-size: var(--fs-meta); color: var(--sub); }
 .side-find:has(> .list-swap-old) > .kbds { animation: m-fade var(--dur-fast, 140ms) var(--ease-soft, ease) both; }
 @keyframes list-rise { from { opacity: 0; transform: translateY(5px); } }
-:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .side-find, .load-bar, .split-handle, .side-foot, .solo-actions, .side-jumps, .solo-list-foot) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
+:is(.sidebar, .solo-list).list-swap-in > :not(.list-head, .side-find, .load-bar, .split-handle, .side-foot, .solo-actions, .side-jumps, .solo-list-foot, .solo-foot-row) { animation: list-rise 200ms var(--ease-out, ease-out) both; }
 @media (prefers-reduced-motion: reduce) { .list-swap-old, .list-swap-new, :is(.sidebar, .solo-list).list-swap-in > * { animation: none !important; } }
 
 /* 빈 채팅 책상의 숨은 에이전트 대화 표시: 탭 줄 자리(높이 40) 오른쪽에 같은 모양으로 */
@@ -129,8 +129,8 @@
 .chat-desk .desk-canvas > .chat-pane:has(> .pane.float) { z-index: 25; overflow: visible; } /* 옆 칸 칸 위로 겹쳐 뜨므로 그 칸을 이웃 칸보다 위에 */
 
 /* 둘째 칸 안(슬롯의 좌 2·우 8 여백 안쪽 226px)은 검색칸·새 작업 단추·칩 줄·작업 줄이 모두 같은 폭으로 꽉 차요. */
-.app > .sidebar.list-slot > .solo-list .side-find-input.solo { margin-inline: 0; margin-bottom: 7px; }
-.app > .sidebar.list-slot > .solo-list .solo-new2 { margin-inline: 0; height: 42px; }
+.app > .sidebar.list-slot > .solo-list .side-find.solo-find { margin-inline: 0; margin-bottom: 8px; } /* 검색칸과 [새 작업]의 좌우 끝선을 맞춰요(선택자가 맞지 않아 검색칸만 8px 안쪽에 있었음) */
+.app > .sidebar.list-slot > .solo-list .solo-new2 { margin-inline: 0; }
 .app > .sidebar.list-slot > .solo-list .solo-strip { margin-inline: 0; }
 .app > .sidebar.list-slot > .solo-list .solo-rows { padding-left: 0; }
 .app > .home-workarea .room-sub.solo-sub { gap: 0; }

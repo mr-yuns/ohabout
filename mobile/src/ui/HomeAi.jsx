@@ -7,15 +7,15 @@ import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { toWire } from '@app/lib/listInput.js';
 import { useListInput } from '@app/lib/useListInput.js';
 import { useArrivals } from '@app/lib/arrivals.js';
-import { dayBucket } from '@app/lib/soloList.js';
+import { dayBucket, sessionStatus } from '@app/lib/soloList.js';
 import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
 import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
 import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
 import { LimitNote, LimitStrip, useLimits } from './AiLimits.jsx';
-import { ApprovalContext, Remain } from './Approvals.jsx';
-import { agentKinds, aiName, approvalStripText, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
+import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
+import { agentKinds, aiName, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import { AgentSeg, SvcPane } from './ServiceBots.jsx';
 import { svcStore } from './serviceBots.js';
@@ -102,13 +102,16 @@ export function TaskRow({ row: r, onOpen, enter = null }) {
   const name = r.name || t('solo.unnamedTask');
   const when = shortWhen(r.at);
   const platformLabel = String(r.model || aiName(r.ai)).replace(/^GitHub /, '').replace(/ (Code|CLI)$/, ''); // 줄에는 짧은 이름(Claude · Codex · Kiro …)
-  const label = [name, platformLabel, folder, when, r.busy && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked')].filter(Boolean).join(', ');
+  // 목록 꼬리(Mac 과 같은 말): 한도 기다림("오전 3:40 이어서")·차례 없이 도는 백그라운드 작업("백그라운드 2")
+  const tail = sessionStatus({ busy: !!r.busy, limit: r.limitWait || null, bg: r.bgTasks || 0 });
+  const tailText = tail.state === 'limit' || tail.state === 'bg' ? tail.text : '';
+  const label = [name, platformLabel, folder, when, tailText, r.busy && !tailText && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked')].filter(Boolean).join(', ');
   return <li className={enter?.className} style={enter?.style}>
     <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} onClick={() => { haptic('tap'); onOpen(r); }}>
       <span className={`task-symbol ${r.ai}`} aria-hidden="true"><AgentMark ai={r.ai} /></span>
       <span className="task-text" aria-hidden="true"><strong>{name}</strong><small>{r.pinned ? <Icon.Pin size={12} /> : null}{r.locked ? <Icon.Lock size={12} /> : null}{platformLabel}{folder ? <><span className="task-dot">·</span><Icon.Folder size={13} />{folder}</> : null}</small></span>
       {/* 일하는 중은 시각 아래 강조색 스피너 하나, 새 답변은 같은 자리의 강조색 점(제목은 굵게). 화면 읽기는 줄 이름의 '진행 중'·'새 답변'으로 들어요. */}
-      <span className="task-trailing" aria-hidden="true"><span>{when}</span>{r.busy ? <Spinner small accent /> : r.unread ? <i className="task-unread" /> : null}</span>
+      <span className="task-trailing" aria-hidden="true"><span>{when}</span>{tailText ? <span className={`task-tail ${tail.state}`}>{tail.state === 'limit' ? <Icon.Clock size={12} /> : <i className="ai-task-dot run" />}{tailText}</span> : r.busy ? <Spinner small accent /> : r.unread ? <i className="task-unread" /> : null}</span>
     </button>
   </li>;
 }
@@ -188,6 +191,10 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const { bind, indicator, busy: pullBusy } = usePull(() => load({ pull: true }));
   const sid = mac?.sid || '';
   const offline = !mac || off;
+  // 이 로그인에서 마지막으로 받은 작업 목록(Mac 이 꺼졌을 때 흐리게 보여 줄 것)
+  const lastAny = offline ? [...lastSeen.entries()].filter(([k, v]) => k.startsWith(`${room.epoch ?? 0}:`) && v?.rows?.length).sort((a, b) => (b[1].at || 0) - (a[1].at || 0))[0]?.[1] : null;
+  const lastRows = lastAny?.rows || null;
+  const lastInfo = lastAny?.info || null;
   const limits = useLimits(room, sid, active && !offline); // 연결한 플랫폼 모두의 사용 한도(Mac 이 받아 둔 값, Mac 이 꺼져 있거나 옛 Mac 이면 줄을 숨김)
   // 보낼 Mac이 바뀌거나 (다시) 켜질 때, 앱이 앞에 올 때, 이 탭으로 돌아올 때(실행 중 표시가 바뀜) 다시 받습니다.
   // gen: 같은 Mac 이 다시 시작돼 꺼졌다 켜진 것도 셉니다. 짧게 꺼졌다 켜지면 sid·offline 이 그대로라 예전에는 다시 받지 않았어요.
@@ -254,7 +261,10 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   return (
     <div className="screen tab-screen task-screen">
       <BigHead title={t('nav.lists.agent')} lead={null}
-        right={<>{offline ? null : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
+        right={<>{offline
+          // Mac 이 꺼져도 새 작업 단추는 자리를 지키고, 누르면 까닭을 알려요(사라지면 어디서 시작하는지 몰랐어요, 점검 PX-052)
+          ? <IconButton icon="Compose" label={t('home.board.newTask')} className="dim" onClick={() => toast?.(t('mobile.aiHome.needMacOn'), 'info')} />
+          : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': t('mobile.aiHome.reloadAria') } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
@@ -267,16 +277,8 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {visibleApprovals.length ? (
           <section className="task-approvals" aria-label={t('mobile.aiHome.approvalsAria', { n: visibleApprovals.length })}>
             {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
-            <ul>{visibleApprovals.slice(0, 1).map((a) => (
-              <li key={a.id}>
-                <button type="button" className="task-approval" onClick={() => { haptic('tap'); if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(a.id); }}>
-                  <span className="task-approval-icon" aria-hidden="true"><Icon.Shield size={19} /></span>
-                  <span className="task-text"><strong>{approvalStripText(visibleApprovals)}</strong></span>
-                  <Remain expiresAt={a.expiresAt} />
-                  <Icon.Right size={14} />
-                </button>
-              </li>
-            ))}</ul>
+            <ApprovalStrip inline list={visibleApprovals} right={<Remain expiresAt={visibleApprovals[0].expiresAt} />}
+              onOpen={() => { if (visibleApprovals.length > 1 && onApprovals) onApprovals(); else approvals.open(visibleApprovals[0].id); }} />
           </section>
         ) : null}
         {showFilters ? (
@@ -315,6 +317,13 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
           </Empty>
         ) : null}
         {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} /></div> : null}
+        {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게(누를 수 없음) 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052) */}
+        {offline && !svcView && lastRows?.length ? (
+          <div className="task-offline">
+            <p className="sec-empty">{t('mobile.aiHome.lastList')}</p>
+            <div className="task-offline-list" inert="" aria-hidden="true"><TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={() => {}} enter={() => false} /></div>
+          </div>
+        ) : null}
         </>}
       </div>
     </div>

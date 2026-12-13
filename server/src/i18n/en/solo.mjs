@@ -106,6 +106,7 @@ export default {
   agentAnswered: '{subject} replied to "{title}".',
   agentAnsweredNoTitle: '{subject} replied.',
   status: {
+    bg: 'Background {n}',
     busy: 'Working',
     failed: 'Stopped: {note}',
     unread: 'New reply',

@@ -98,12 +98,13 @@ function SessionMenu({ target, anchor, at, align = 'right', working = false, job
       {where && (
         <Menu anchor={where} align={at ? 'left' : align} onClose={onClose} width={250} reflow={resume} label={t('solo.ui.menuOf', { name: target.name })}>
           {view && <ViewMenuItems close={onClose} onToast={onToast} />}
+          {/* 흐린 항목의 까닭은 메뉴 맨 위에(MX-006): 긴 메뉴가 스크롤돼도 보이게 */}
+          {notes.length > 0 && <div className="menu-label solo-menu-note">{notes.map((t) => <span key={t}>{t}</span>)}</div>}
           {items.map((x, i) => {
             if (x.sep) return <div key={`s${i}`} className="menu-sep" role="separator" />;
             const I = MENU_ICON[x.id];
-            return <MenuItem key={x.id} icon={I ? <I size={16} /> : null} danger={x.danger} disabled={x.disabled} onClick={() => { onClose(); onAct(x.id); }}>{x.label}</MenuItem>;
+            return <MenuItem key={x.id} icon={I ? <I size={16} /> : null} danger={x.danger} disabled={x.disabled} title={x.why || undefined} onClick={() => { onClose(); onAct(x.id); }}>{x.label}</MenuItem>;
           })}
-          {notes.length > 0 && <div className="menu-label solo-menu-note">{notes.map((t) => <span key={t}>{t}</span>)}</div>}
         </Menu>
       )}
     </>
@@ -176,8 +177,11 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
           <span className={`solo-ai solo-ai-icon ${row.ai}`} title={providerLabel} aria-label={providerLabel}><AgentIcon icon={agentIconOf(row.ai)} label={providerLabel} size={15} /></span>
           <span className="solo-row-name" title={name}>{name}</span>
           <span className="solo-row-end">
-            <SessionStatus status={pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply }), terminalTabStatus(term))} />
-            <span className="solo-row-when">{row.at ? shortWhen(new Date(row.at).toISOString()) : ''}</span>
+            {(() => {
+              // 한도 기다림·백그라운드 꼬리는 시각 자리에 둬요(좁은 목록에서 이름을 밀어내지 않게, 설계 agent-visibility 3.1)
+              const st = pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply, limit: row.limitWait || null, bg: row.bgTasks || 0, working: busy }), terminalTabStatus(term));
+              return <><SessionStatus status={st} />{st.state === 'limit' || st.state === 'bg' ? null : <span className="solo-row-when">{row.at ? shortWhen(new Date(row.at).toISOString()) : ''}</span>}</>;
+            })()}
           </span>
           {tags.length > 0 && (
             <span className="solo-row-tags">
@@ -698,14 +702,15 @@ export function SessionList({ shown = true, beside = false, motion = null, onMot
           <span className="grow">{t('solo.ui.jobProgress', { verb: t(`solo.verb.${job.action}`), action: job.action, total: job.total, done: job.done })}</span>
           <button type="button" className="btn sm" disabled={job.stopping} onClick={onStop}>{t('solo.ui.stop')}</button>
         </div>
-      ) : (
-        // 요약 글이 없으면(목록이 비었을 때) 줄을 그리지 않습니다: 빈 줄의 위 선과 아래 '에이전트 연결' 줄의 선이 두 줄로 겹쳐 보였음.
-        listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)
-          ? <div className="solo-list-foot">{listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)}</div>
-          : null
-      )}
-      {/* 연결한 플랫폼 모두의 사용 한도(폰의 에이전트 탭과 같은 값): 연결 카드 바로 위 한 줄, 누르면 플랫폼별 메뉴(AgentLimits.jsx) */}
-      <AgentLimits />
+      ) : null}
+      {/* 목록 바닥 한 줄(소유자 결정 MX-P01): 왼쪽 작업 수 요약 · 오른쪽 사용 한도(폰의 에이전트 탭과 같은 값, 누르면 플랫폼별 메뉴 AgentLimits.jsx).
+          요약 글이 없으면(목록이 비었을 때) 한도만. 작업을 정리하는 중(job)에는 위 진행 줄이 요약 자리를 대신해요. */}
+      <div className="solo-foot-row">
+        {!job && listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)
+          ? <span className="solo-list-foot">{listSummary(agent ? rows.filter((r) => historyAgent(r) === agent).length : rows.length, filtered.length, !!data?.partial)}</span>
+          : <span className="grow" />}
+        <AgentLimits />
+      </div>
       {/* 목록 맨 아래의 에이전트 연결 카드: 대화 화면의 목록과 같은 부품(AgentFoot.jsx)·같은 자리·같은 동작(설정 › 에이전트 연결 열기) */}
       <AgentFoot onOpen={onSettings} />
       {resize}

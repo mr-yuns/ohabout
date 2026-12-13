@@ -54,7 +54,7 @@ export default function Profile({ c, person, fromPicker = false }) {
             <button type="button" className="btn big wide pf-fav" aria-pressed={fav} onClick={() => { haptic('select'); c.setShared('favoritePeople', toggleFavorite(c.shared.favoritePeople, u.id)); }}>
               <Icon.Star size={19} filled={fav} /> {fav ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}
             </button>
-            {me.moderationReports === true && !u.disabled && <button type="button" className="btn danger big wide pf-fav"
+            {me.moderationReports === true && !u.disabled && <button type="button" className="btn big wide pf-fav pf-quiet-danger"
               onClick={() => setReport({ kind: 'user', targetUserId: u.id, name: u.name })}><Icon.Megaphone size={19} /> {t('account.profileCard.report')}</button>}
             {c.user?.userBlocks === true && !u.disabled && (
               <div className="pf-block"><ProfileBlockAction key={u.id} person={{ userId: u.id, name: u.name }} api={api} /></div>

@@ -223,8 +223,8 @@ test('에이전트 탭과 채널 작업 공간 칸은 같은 대화를 같은 �
   const only = [...css.matchAll(/^([^{}\n]*\.solo-chat[^{]*)\{/gm)].map((m) => m[1].trim());
   const content = only.filter((sel) => /\.(part|ai-text|ai-reply|ai-approval|ai-log-inner \{|ctx-ring|ai-dock|ai-undo)/.test(sel) && !/is-start/.test(sel));
   assert.deepEqual(content, [], '대화 내용을 에이전트 탭에만 다르게 그리는 규칙이 없음');
-  assert.match(css, /\.ai-panel \.ai-text code \{ font: var\(--fs-sm\) var\(--mono\); background: var\(--chip\);/, '인라인 코드 바탕은 두 곳 모두 칸 바탕보다 한 단계 진하게');
-  assert.match(css, /\.ai-panel \.part-head \{ font-size: var\(--fs-sm2\);/);
+  assert.match(css, /\.ai-panel \.ai-text code \{ font: var\(--fs-meta\) var\(--mono\); background: var\(--chip\);/, '인라인 코드 바탕은 두 곳 모두 칸 바탕보다 한 단계 진하게');
+  assert.match(css, /\.ai-panel \.part-head \{ font-size: var\(--fs-ui\);/);
   assert.match(css, /\.solo-chat \{ --ai-column: 700px; \}/, '글 크기는 두 곳 모두 사용자의 대화 글 크기(⌘+ ⌘−)');
 });
 

@@ -39,7 +39,7 @@ export default function FileViewer({ file, onClose }) {
   return (
     <div className="viewer" role="dialog" aria-modal="true" aria-label={file.name}>
       <header className="bar viewer-bar">
-        <div className="bar-side"><IconButton icon="Close" label={t('common.close')} onClick={onClose} /></div>
+        <div className="bar-side"><IconButton icon="Close" label={t('common.close')} close onClick={onClose} /></div>
         <div className="bar-title">
           <h1>{file.name}</h1>
           {size ? <p>{fileSize(size)}</p> : null}

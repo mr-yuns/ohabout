@@ -9,27 +9,30 @@ const read = (f) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'ut
 test('승인 목록 화면이 띠·경로·알림 줄에 이어져 있어요', () => {
   assert.match(read('routes.jsx'), /approvals: \(p, c\) => <ApprovalsScreen rooms=\{c\.rooms\} onBack=\{c\.back\} \/>/);
   assert.match(read('Tabs.jsx'), /onApprovals=\{\(\) => c\.go\('approvals'\)\}/);
-  assert.match(read('HomeAi.jsx'), /if \(visibleApprovals\.length > 1 && onApprovals\) onApprovals\(\); else approvals\.open\(a\.id\)/);
+  assert.match(read('HomeAi.jsx'), /if \(visibleApprovals\.length > 1 && onApprovals\) onApprovals\(\); else approvals\.open\(visibleApprovals\[0\]\.id\)/);
   // 승인 목록·알림 화면에는 띠가 없고(같은 목록이 이미 있음), 설정 안쪽 화면은 머리줄 오른쪽 작은 표시만
-  assert.match(read('MobileApp.jsx'), /!\['approvals', 'notifications'\]\.includes\(topKind\)/);
-  assert.match(read('MobileApp.jsx'), /compact=\{topKind === 'org' \|\| topKind\.startsWith\('settings\.'\)\}/);
+  // 띠는 승인과 이어지는 쌓인 화면에만(PR-02): 만들기·설정·알림·승인 목록 화면에는 없음
+  assert.match(read('MobileApp.jsx'), /const STRIP_KINDS = new Set\(\['room', 'thread', 'channelAi\.room', 'homeAi\.chat'\]\);/);
+  assert.match(read('MobileApp.jsx'), /STRIP_KINDS\.has\(topKind\)/);
 });
 
-test('승인 띠: 작은 표시는 건수만 보이고 누르면 같이 열리며, 키보드가 떠 있으면 접혀요', async () => {
+test('승인 표시는 한 부품(PR-02): 방패 + 글 + 꺾쇠, 에이전트 탭은 같은 부품의 카드 모양, 키보드가 떠 있으면 띠는 접혀요', async () => {
   const React = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { createServer } = await import('vite');
   const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'silent', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
   try {
-    const { ApprovalPill } = await server.ssrLoadModule('/src/ui/Approvals.jsx');
+    const { ApprovalStrip } = await server.ssrLoadModule('/src/ui/Approvals.jsx');
     const list = [{ id: 1, ai: 'claude', scope: { kind: 'solo', key: 'a' }, roomTitle: '에이전트 · 가' }, { id: 2, ai: 'claude', scope: { kind: 'solo', key: 'b' }, roomTitle: '에이전트 · 나' }];
-    const html = renderToStaticMarkup(React.createElement(ApprovalPill, { list, compact: true, onOpen: () => {} }));
-    assert.match(html, /class="ap-pill compact"/);
-    assert.match(html, /<span class="ap-pill-n">2<\/span>/);
-    assert.doesNotMatch(html, /ap-pill-text/);
+    const html = renderToStaticMarkup(React.createElement(ApprovalStrip, { list, onOpen: () => {} }));
+    assert.match(html, /class="ap-strip"/);
+    assert.match(html, /class="ap-strip-text"/);
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalStrip, { list, inline: true, onOpen: () => {} })), /class="ap-strip inline"/);
   } finally { await server.close(); }
   const css = readFileSync(new URL('../src/mobile.css', import.meta.url), 'utf8');
-  assert.match(css, /\.kb \.ap-pill \{ display: none; \}/);
+  assert.match(css, /\.kb \.ap-strip:not\(\.inline\) \{ display: none; \}/);
+  assert.doesNotMatch(css, /ap-pill/, '옛 모양(작은 알약)은 없음');
+  assert.match(read('HomeAi.jsx'), /<ApprovalStrip inline list=\{visibleApprovals\}/);
 });
 
 test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조사·폴더 밖·긴 내용·계획·도구가 아닌 것은 내용 시트에서 확정', async () => {
@@ -51,13 +54,13 @@ test('승인 목록 카드: 바로 허용은 짧은 도구 요청만, 질문 조
   assert.match(src, /: <button type="button" className="btn primary" onClick=\{open\}>\{plan \? t\('ai\.parts\.approveGo'\) : t\('chat\.approval\.allowOnce'\)\}<\/button>\}/);
   assert.match(src, /mobile\.approvals\.none/);
   assert.equal(ko('ai.parts.approveGo'), '승인하고 진행');
-  assert.equal(ko('chat.approval.allowOnce'), '한 번 승인'); // 용어집: 승인 창 단추는 [거절]/[승인](최종 검토 M4)
+  assert.equal(ko('chat.approval.allowOnce'), '이번만 승인'); // 용어집: 승인 창 단추는 [거절]/[승인](최종 검토 M4)
   assert.equal(ko('mobile.approvals.none'), '기다리는 승인이 없어요');
 });
 
 test('띠 문장은 공용 approvalStripText, 순서는 나눔 → 승인 띠 → 칩 줄', () => {
   const home = read('HomeAi.jsx');
-  assert.match(home, /\{approvalStripText\(visibleApprovals\)\}/);
+  assert.match(home, /<ApprovalStrip inline list=\{visibleApprovals\}/);
   assert.ok(home.indexOf('className="task-approvals"') < home.indexOf('className="task-filters"'));
   assert.ok(home.indexOf('<AgentSeg') < home.indexOf('className="task-approvals"'));
 });

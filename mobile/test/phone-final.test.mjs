@@ -156,7 +156,7 @@ test('채널 찾기: 칸을 누르면 열리는 찾기 화면은 칸·[취소]�
   assert.match(chats, /onActivate=\{\(\) => setFinding\(true\)\}/);
   assert.match(chats, /\{finding \? <ChatFind /);
   const css = read('src/ui/chatsFidelity.css');
-  assert.match(css, /\.chats-screen \.chat-chip\.add \{ width: 34px; padding: 0;/, '[+] 칩은 안쪽 여백이 없어야 점처럼 줄지 않음');
+  assert.match(read('src/mobile.css'), /\.chat-chip\.add \{ width: 32px; padding: 0;/, '[+] 칩은 안쪽 여백이 없어야 점처럼 줄지 않음(필터 칩 하나: 보이는 32)');
 });
 
 test('촬영 도구: 장면 칸 safeArea 로 장면마다 안전 영역을 고르고, 로그인 전 촬영은 견본 자료를 만들지 않음', () => {

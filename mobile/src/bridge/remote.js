@@ -30,6 +30,8 @@ import { t as tNow } from '@core/i18n/index.mjs';
 import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSigned } from '@core/index.mjs';
 
 const TIMEOUT_MS = 30e3;
+// Mac 이 AI 를 실제로 돌려 답하는 요청은 더 기다려요(문장 다듬기: 30초를 넘기면 Mac 은 계속 도는데 폰만 'Mac이 조용해요'로 끝났어요).
+const SLOW_OPS = { 'room.rewrite': 120e3 };
 const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
@@ -49,7 +51,8 @@ export function imageData(src) {
   return src;
 }
 const reconnecting = () => tNow('mobile.bridge.reconnecting');
-const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
+// extra: 범위 상태(작업판·한도 기다림, 설계 agent-visibility 4.7). 옛 Mac 은 보내지 않아 폰은 작업판·카드를 숨겨요.
+const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask', 'extra']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
 const soloScope = (key) => ({ kind: 'solo', key });
 const roomScope = (roomId) => ({ kind: 'room', roomId });
 
@@ -96,11 +99,17 @@ export class RemoteAi extends Emitter {
     this.room = {
       ...scoped('room'),
       ask: (roomId, text, { image } = {}) => this.request('room.ask', { roomId, text, ...(image ? { image: imagePayload(image) } : {}) }),
+      // 문장 다듬기(Mac 입력창과 같은 길): style 'short'|'polite'|'question' → { text }. 옛 Mac 은 bad_op
+      rewrite: (roomId, text, style) => this.request('room.rewrite', { roomId, text, style }),
       log: (roomId, cursor = null) => this.request('room.log', { roomId, cursor }),
       stop: (roomId) => this.request('room.stop', { roomId }),
       watch: (roomId) => this.request('room.watch', { roomId }),
       unwatch: (roomId) => this.request('unwatch', { scope: roomScope(roomId) }),
     };
+    // 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): 홈 대화(key)나 채널(roomId) 하나. 옛 Mac 은 bad_op → 화면이 단추를 숨김
+    const scopeArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
+    this.tasks = { stop: (scope, taskId) => this.request('task.stop', { ...scopeArgs(scope), taskId }) };
+    this.wait = { action: (scope, action) => this.request(`wait.${action}`, scopeArgs(scope)) };
     // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
     const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
     this.review = {
@@ -206,6 +215,11 @@ export class RemoteAi extends Emitter {
     return this.request('limits');
   }
 
+  /** 작업 공간 규칙(Mac 설정 › 작업 공간, 보기만). 옛 Mac 은 요청을 몰라 bad_op 로 실패해요. */
+  rules() {
+    return this.request('rules');
+  }
+
   /**
    * 요청을 보내고 Mac의 결과를 기다립니다. 결과가 실패면 code 가 붙은 Error 로 던집니다.
    * @returns {Promise<any>} Mac이 돌려준 value
@@ -262,7 +276,7 @@ export class RemoteAi extends Emitter {
       const timer = setTimeout(() => {
         this.waiting.delete(sealed.id);
         reject(err('timeout', tNow('mobile.bridge.macSilent')));
-      }, this.timeoutMs);
+      }, Math.max(this.timeoutMs, SLOW_OPS[op] || 0));
       this.waiting.set(sealed.id, { resolve, reject, timer, macSid: mac.sid, to });
       // 보내는 쪽이 false 를 돌려주면 소켓이 열려 있지 않아 요청이 나가지 못한 거예요(폰이 다시 붙는 중).
       // 예전에는 소리 없이 버려진 채 30초를 기다리다 "Mac이 답하지 않아요"로 끝나, Mac 에는 요청이 오지 않는데 스피너만 돌았어요(최종 검토 B3).

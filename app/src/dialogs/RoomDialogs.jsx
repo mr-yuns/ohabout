@@ -273,8 +273,10 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   return (
     <Modal lockOutside lockEscape={edited} size="pick-dialog" title={t('room.dlg.newTitle')} onClose={onClose} foot={(
       <div className="modal-keys" onKeyDown={onModEnter}>
+        {/* 만들 수 없는 이유는 마우스를 올리지 않아도 단추 왼쪽에 늘 보여요(MX-004·006) */}
+        {blockReason && !busy && <span className="foot-reason" id="room-new-why" role="status">{blockReason}</span>}
         <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
-        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.creating')} disabled={!!blockReason} title={blockReason || undefined} onClick={submit}>{t('room.dlg.create')}<Kbd keys="⌘↵" /></BusyButton>
+        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.creating')} disabled={!!blockReason} title={blockReason || undefined} aria-describedby={blockReason ? 'room-new-why' : undefined} onClick={submit}>{t('room.dlg.create')}<Kbd keys="⌘↵" /></BusyButton>
       </div>
     )}>
       <div className="modal-keys" onKeyDown={onModEnter}>
@@ -291,7 +293,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
           </ul>
         )}
       </Field>
-      <Field label={t('room.dlg.channelName')} htmlFor="room-title" optional hint={title.trim() || !titleTouched ? undefined : t('room.dlg.nameAuto')}>
+      <Field label={t('room.dlg.channelName')} htmlFor="room-title" optional={invite.length > 0} hint={title.trim() || !titleTouched ? undefined : t('room.dlg.nameAuto')}>
         <input id="room-title" className="input" value={title} maxLength={80} placeholder={autoTitle || t('room.dlg.nameEx')} onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !blockReason && !busy && submit()} />
         {same && finalTitle && <span className="hint warn">{t('room.dlg.sameName')}</span>}
       </Field>

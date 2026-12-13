@@ -216,7 +216,7 @@ test('git 이 아닐 때·기준 브랜치·폴더 여럿·시트: 안내와 이
 test('바뀐 파일 카드의 [검토]: 창을 열 수 있을 때만 (ko·en)', () => {
   const parts = [diffPart('e1', 'src/cart.js', '-a\n+b')];
   const card = (locale, review) => draw(locale, React.createElement(m.ReviewOpen.Provider, { value: review }, React.createElement(m.ChangedFiles, { parts, changed: [], sid: 's' })));
-  assert.match(card('ko', () => {}), /class="link-btn part-open part-review" title="변경 사항 검토">검토</);
+  assert.match(card('ko', () => {}), /class="btn sm part-open part-review" title="변경 사항 검토">검토</);
   assert.match(card('en', () => {}), />Review</);
   assert.doesNotMatch(card('ko', null), /part-review/);
 });

@@ -23,8 +23,8 @@
 
 /* Seg(둘 중 고르기): 바탕 --panel + 안쪽 선의 길 위로, 카드 색 받침(--seg-on + --shadow-thumb + 1px 선) 하나가 고른 칸으로 미끄러집니다.
    칸 자체는 테두리·바탕이 없고 글자색만 바뀝니다(고른 칸 --ink, 나머지 --sub). 진행 방식 카드(.preset-card)는 .seg 밖에서 .seg-item 을 카드로 써서 그대로입니다. */
-.seg { gap: 2px; padding: 3px; border-radius: var(--r-ctl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
-.seg > .seg-item { min-height: 30px; padding: 4px 12px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--sub); }
+.seg { gap: 4px; padding: 4px; border-radius: var(--r-ctl); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.seg > .seg-item { min-height: var(--h-sm); padding: 4px 12px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--sub); }
 .seg > .seg-item.tall { padding: 8px 12px; }
 .seg > .seg-item:enabled:hover { border: 0; color: var(--ink); }
 .seg > .seg-item.on, .seg > .seg-item.on:hover { border: 0; background: var(--seg-on); color: var(--ink); box-shadow: var(--shadow-thumb), 0 0 0 1px var(--line); }
@@ -34,7 +34,7 @@
 .seg:has(> .seg-item.on:disabled) > .slide-thumb.seat { opacity: .55; } /* 쓸 수 없는 칸이 골라져 있으면 받침도 흐리게(칸의 흐림과 같이) */
 
 /* 옆 칸 위 [작업 공간 | 대화 정보] 탭 */
-.slide-thumb.chip { background: var(--chip); border-radius: var(--r-sm); }
+.slide-thumb.chip { background: var(--chip); border-radius: var(--r-chip); }
 .compact-pane-switch:has(> .slide-thumb.on) > button[aria-selected="true"] { background: transparent; }
 
 /* 대화·에이전트 탭 줄: 포커스 칸의 고른 탭 밑줄(2px 강조색)이 탭 위로 미끄러집니다. 흰 바탕은 탭에 그대로 둡니다. */
@@ -46,11 +46,11 @@
 .rail-group:has(> .slide-thumb.on) .rail-btn[aria-current="page"] { background: transparent !important; box-shadow: none !important; }
 
 /* 대화 목록·에이전트 목록의 고른 줄 바탕 */
-.slide-thumb.row { background: var(--side-on); border-radius: var(--r-sm); }
+.slide-thumb.row { background: var(--side-on); border-radius: var(--r-chip); }
 .room-list:has(> .slide-thumb.on) .room-row.active, .solo-rows:has(> .slide-thumb.on) .solo-row.on { background: transparent; }
 
 /* 설정 왼쪽 메뉴의 고른 탭(설정 페이지는 흰 타일 + 옅은 테두리) */
-.slide-thumb.nav { background: var(--active); border-radius: var(--r-md); }
+.slide-thumb.nav { background: var(--active); border-radius: var(--r-ctl); }
 .page.settings .slide-thumb.nav { background: var(--rail-on); box-shadow: 0 0 0 1px var(--rail-on-ring), var(--shadow-soft); }
 .set-nav:has(> .slide-thumb.on) .set-tab.on { background: transparent; box-shadow: none; }
 
@@ -82,7 +82,7 @@
    누르는 동안 칸이 살짝 줄었다 톡 돌아와요. 섞임(indeterminate)은 가로 막대. */
 input[type="checkbox"] {
   appearance: none; flex: none; display: inline-grid; place-content: center; inline-size: 16px; block-size: 16px; margin: 0;
-  border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface);
+  border: 1.5px solid var(--field-line); border-radius: var(--r-chip); background: var(--surface);
   transition: background-color var(--dur-fast) var(--ease-soft), border-color var(--dur-fast) var(--ease-soft), transform var(--dur-pop) var(--spring-pop);
 }
 input[type="checkbox"]::after {
@@ -103,8 +103,8 @@ input[type="checkbox"]:disabled { opacity: .5; }
 
 /* 강조색 고르기: 고른 색의 고리가 살짝 작게 시작해 톡 자리 잡고, 누르는 동안 동그라미가 줄어요. */
 .accent-swatch { position: relative; transition: transform var(--dur-pop) var(--spring-pop), box-shadow var(--dur-fast); }
-.accent-swatch[aria-checked="true"] { box-shadow: 0 0 0 1px var(--line-strong); }
-.accent-swatch[aria-checked="true"]:focus-visible { box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 5px var(--focus-ring); } /* 고른 견본도 키보드 포커스 고리가 보이게(위 줄이 styles.css 의 :focus-visible 을 이겨 고리가 사라졌음) */
+.accent-swatch[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--surface); } /* 고른 표시는 아래 ::after 고리 하나 */
+.accent-swatch[aria-checked="true"]:focus-visible { box-shadow: inset 0 0 0 2px var(--surface), 0 0 0 5px var(--focus-ring); } /* 고른 견본도 키보드 포커스 고리가 보이게(위 줄이 styles.css 의 :focus-visible 을 이겨 고리가 사라졌음) */
 .accent-swatch::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--ink); opacity: 0; transform: scale(.8); pointer-events: none; transition: opacity var(--dur-fast), transform var(--dur-pop) var(--spring-pop); }
 .accent-swatch[aria-checked="true"]::after { opacity: 1; transform: none; }
 .accent-swatch:active { transform: scale(.88); transition-duration: var(--dur-press); }
@@ -118,14 +118,13 @@ input[type="checkbox"]:disabled { opacity: .5; }
 @keyframes i-fly { 45% { transform: translateY(-22px); opacity: 0; } 46% { transform: translateY(22px); opacity: 0; } }
 
 /* ---------- 단추 ---------- 주 단추는 윗선이 살짝 밝고 아랫선이 살짝 어두워 손에 잡히는 면으로 보여요. */
-.btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .16); }
 .btn.primary:disabled { box-shadow: none; }
 /* 처리 중 → 끝남이 단추 안에서 이어져요(BusyButton 의 doneText). */
 .btn-done { flex: none; animation: i-pop var(--dur-pop) var(--spring-pop) backwards; }
 
 /* 단축키 글쇠(ui.jsx 의 Kbd): 키마다 작은 칸, 색은 둘러싼 글자색을 옅게 써서 주 단추·말풍선 어디서나 맞아요. */
 .kbds { display: inline-flex; gap: 2px; margin-left: 4px; }
-.kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-key); font: inherit; font-size: var(--fs-xs); font-weight: 500; line-height: 1; border: 0; background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 24%, transparent); } /* 키캡: 둥글기 4, 아래 1px 안쪽 그림자, 글자색을 따라 옅게 칠함 */
+kbd, .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-key); font: inherit; font-size: var(--fs-caption); font-weight: 500; line-height: 1; border: 0; background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 24%, transparent); } /* 키캡: 둥글기 4, 아래 1px 안쪽 그림자, 글자색을 따라 옅게 칠함 */
 .btn.primary .kbd, .btn.danger-solid .kbd { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent); } /* 채운 단추 위에서는 선만 */
 .tip-kbd.kbds { margin-left: 6px; color: var(--sub); }
 
@@ -142,5 +141,12 @@ input[type="checkbox"]:disabled { opacity: .5; }
 @starting-style { .ai-tools-body, .agent-row-detail, .set-advanced-body { height: 0; opacity: 0; } }
 
 /* 칩 띠의 칩: 올리면 오른쪽 위에 + 가 튀어나와요(눌러 그 에이전트로 새 작업) */
-.solo-chip .solo-cp { position: absolute; right: -3px; top: -4px; width: 15px; height: 15px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); opacity: 0; transform: scale(.4); transition: opacity var(--dur-fast), transform var(--dur-pop) var(--spring-pop); box-shadow: 0 0 0 2px var(--side-bg); }
+.solo-chip .solo-cp { position: absolute; right: -3px; top: -4px; width: 15px; height: 15px; display: grid; place-items: center; border-radius: var(--r-chrome); background: var(--accent); color: var(--on-accent); opacity: 0; transform: scale(.4); transition: opacity var(--dur-fast), transform var(--dur-pop) var(--spring-pop); box-shadow: 0 0 0 2px var(--side-bg); }
 .solo-chip:hover .solo-cp, .solo-chip:focus-visible .solo-cp { opacity: 1; transform: scale(1); }
+.solo-chip .solo-cp::before { content: ''; position: absolute; inset: -5px; } /* 보이는 원은 15px, 누르는 자리는 25px(MX-020) */
+
+/* 누르는 자리 24(WCAG 2.5.8, SPEC 0장): 보이는 크기가 24 보다 작은 부품은 모양은 그대로 두고 투명한 가상 요소로 누르는 자리만 넓혀요.
+   글 줄 안의 이름·멘션·파일 이름은 문장 안 단추라 그대로(예외). */
+:is(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact) { position: relative; }
+:where(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact)::before { content: ''; position: absolute; inset: -4px; }
+input[type="checkbox"]::before { inset: -6px; } /* 테두리(1.5) 안쪽 기준이라 조금 더: 13 + 12 = 25 */

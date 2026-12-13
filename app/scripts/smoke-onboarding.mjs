@@ -24,6 +24,7 @@ const stays = async (ui, selector, ms = 3500) => { // 이 시간 동안 그 요�
 async function logout(ui) {
   await ui.clickCss('button.rail-me');
   await ui.click('로그아웃', '[role=menuitem]');
+  await ui.click('로그아웃', '.modal.confirm button'); // 로그아웃 전에는 늘 확인 창이 떠요(electron/logoutAsk.mjs)
   await ui.has('#email');
 }
 
@@ -76,7 +77,7 @@ try {
   const mac2 = await openClient('mac2');
   await h.signin(mac2, OWNER, password);
   await mac2.has(sheet, 30000);
-  await mac2.shows('.ob-eyebrow', '새 Mac');
+  await mac2.shows('.ob-eyebrow', '이 Mac에서 처음 열었어요');
   if ((await mac2.read(`document.querySelectorAll('.ob-prog button').length`)) !== 2) throw new Error('새 Mac 은 에이전트·알림 두 단계만이어야 해요');
   await mac2.has('.ob-agtool', 40000);
   await next(mac2);
@@ -115,7 +116,7 @@ try {
   await mac4.shows('h1', '승인을 기다리고');
   await mac1.clickCss('button.rail-me');
   await mac1.click('설정…', '[role=menuitem]');
-  await mac1.clickCss('.settings .set-tab:has(.badge.accent)');
+  await mac1.clickCss('.settings .set-tab:has(.count-badge)');
   await mac1.click('승인', '.user-list button');
   await mac4.has(sheet, 40000);
   await mac4.shows('.ob-title', '환영해요');

@@ -255,7 +255,7 @@ function BotLines({ m, room, roomId, people, meId, canPost, remembered, onForget
   const held = m.meta?.botHeld === true;
   const mineLines = m.authorIsAi && m.authorId === meId ? remembered || [] : [];
   if (!rows.length && !held && !mineLines.length) return null;
-  const fail = (e) => toast?.(errorText(e, t('mobile.message.tryLater')), 'error');
+  const fail = (e) => toast?.(errorText(e, t('mobile.message.tryLater')), 'bad');
   return (
     <div className="bot-lines">
       {rows}

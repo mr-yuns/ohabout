@@ -11,7 +11,7 @@ export const askProgressKey = (tool) => (typeof tool === 'string' && has(`ai.ask
 export const ASK_WAIT_MS = 200e3;
 
 /** 입력 전 물어볼 말(폰 문장): 화면의 t 로 지금 언어로 */
-export const askExamples = (tr) => [tr('misc.ask.ex1'), tr('mobile.search.ex2')];
+export const askExamples = (tr) => [tr('mobile.search.ex1'), tr('mobile.search.ex2')]; // 보조 용언 띄어 쓰기(알려 줘·요약해 줘, 점검 PX-038)
 
 /** 워크스페이스: 전체 워크스페이스(isDefault)는 null, 팀 워크스페이스는 그 번호. 폰이 보내는 건 이 값 하나뿐이고 Mac 이 그 안의 방만 읽어요. */
 export const askSpaceId = (space) => (space && !space.isDefault && Number.isSafeInteger(space.id) ? space.id : null);

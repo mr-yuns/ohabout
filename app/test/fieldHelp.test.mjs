@@ -48,7 +48,7 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   assert.match(read('components/InfoPanel.jsx'), /<span className="bot-others-label">내 역할<HelpTip label="내 역할" text="진행 단계 담당자를 정할 때 사용해요\." \/><\/span>/);
   // 칸 아래에 남는 것: 입력 검사·경고·상태. 채널 이름 검사는 칸을 건드린 뒤에만 보임(열자마자 '입력해 주세요'가 뜨지 않게)
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
+  assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional=\{invite\.length > 0\} hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
   assert.match(room, /onChange=\{\(e\) => \{ setTitle\(e\.target\.value\); setTitleTouched\(true\); \}\}/);
   assert.doesNotMatch(room, /공개 범위|visibility, setVisibility/); // 공개 범위 칸은 없음(모든 방이 초대 전용)
   assert.match(room, /kind, visibility: 'private', spaceId: space\?\.id/);
@@ -119,7 +119,7 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('서버 관리자가 이 지침을 볼 수 있어요\./);
   // 말풍선: 열린 동안 스크롤하면 닫힘, mini-label 의 글자 꾸밈은 도움말 래퍼에 걸리지 않음
   assert.match(read('ui.jsx'), /window\.addEventListener\('scroll', hide, true\);/);
-  assert.match(read('styles.css'), /\.mini-label > span:not\(\.tip-wrap\) \{/);
+  assert.match(read('styles.css'), /\.mini-label > span:not\(\.tip-wrap, \.set-countchip\) \{/); // 개수 꼬리표도 그 꾸밈을 받지 않음
   assert.doesNotMatch(settings, /HelpTip label="팀 워크스페이스"|HelpTip label="감사 기록"|AUDIT_HELP/);
   assert.doesNotMatch(settings, /<p className="set-desc">\{sentenceLines\('아직 시험 중인 기능이에요|<p className="hint">\{sentenceLines\('(공간을 지우면|서버 관리자가 공간에)/);
   // 그대로 둠: 위험 경고는 늘 보임

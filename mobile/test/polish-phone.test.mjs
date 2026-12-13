@@ -1,0 +1,223 @@
+// 폰 상용 출시 전 다듬기(2026-12-12 점검 PX-xxx·B-xxx): 뒤로 단추·직접 답하기·실패 알림·알림 자리·설정 묶음·누르는 칸 크기 등을 지켜요.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const css = () => [read('src/mobile.css'), ...['room', 'home', 'tasks', 'review', 'serviceBots', 'reportsBlocks', 'ladder', 'games', 'marble', 'settingsm', 'settingsFinal', 'conversations', 'activity', 'search', 'roomDetails', 'authm', 'setupm', 'ask', 'workspaceSheet', 'chatsFidelity', 'peoplePickFinal', 'settingsAccount', 'motion', 'entry'].map((n) => read(`src/ui/${n}.css`))].join('\n');
+
+test('PX-001 안드로이드 뒤로 단추: 사진·파일 보기 닫기 단추에 data-close, 없으면 Escape 로 닫음', async () => {
+  assert.match(read('src/ui/FileViewer.jsx'), /<IconButton icon="Close" label=\{t\('common\.close'\)\} close onClick=\{onClose\} \/>/);
+  assert.match(read('src/ui/ImageViewer.jsx'), /className="iv-close" close onClick=\{close\}/);
+  assert.match(read('src/ui/parts.jsx'), /data-close=\{close \|\| undefined\}/);
+  assert.match(read('src/ui/MobileApp.jsx'), /if \(modal\) \{ closeModal\(modal\); return; \}/);
+  const { closeModal } = await import('../src/ui/backTargets.js');
+  let clicked = 0;
+  assert.equal(closeModal({ querySelector: () => ({ click: () => { clicked++; } }) }), 'button');
+  assert.equal(clicked, 1);
+  const sent = [];
+  globalThis.KeyboardEvent ??= class { constructor(type, o) { this.type = type; Object.assign(this, o); } };
+  assert.equal(closeModal({ querySelector: () => null, dispatchEvent: (e) => sent.push(e.key) }), 'escape');
+  assert.deepEqual(sent, ['Escape']);
+});
+
+test('PX-002 스레드 안 [직접 답하기]는 입력칸에 초점(빈 함수가 아님)', () => {
+  const src = read('src/ui/RoomScreen.jsx');
+  assert.match(src, /if \(threadId && String\(x\.id\) === String\(threadId\)\) setFocusTick\(\(n\) => n \+ 1\);/);
+  assert.match(src, /autoFocus=\{focusTick\}/);
+});
+
+test('PX-003 실패 알림은 bad 톤 하나(error 로 불러도 빨강·경고 아이콘)', () => {
+  for (const f of ['RoomScreen', 'Message', 'Me', 'BotMemory']) assert.doesNotMatch(read(`src/ui/${f}.jsx`), /toast\??\.?\([^)]*\), 'error'\)/, f);
+  assert.match(read('src/ui/parts.jsx'), /tone: tone === 'error' \? 'bad' : tone/);
+});
+
+test('PX-004 알림 줄은 위쪽 머리줄을 덮지 않게 탭 막대 위에 떠요', () => {
+  const rule = /\n\.toast \{[^}]*\}/.exec(read('src/mobile.css'))[0];
+  assert.match(rule, /bottom: calc\(var\(--kb, 0px\)/);
+  assert.doesNotMatch(rule, /top: calc\(var\(--top\)/);
+});
+
+test('PX-005 설정 › 연결은 설정 공통 묶음(Section) 안 줄', () => {
+  const src = read('src/ui/ServiceBots.jsx');
+  const page = src.slice(src.indexOf('export function AgentConnections'), src.indexOf('/** 내 연결의 GitLab'));
+  assert.doesNotMatch(page, /className="svc-sec"/);
+  assert.equal((page.match(/<Section className="svc-conn-sec"/g) || []).length, 4); // 아무 연결도 없을 때의 한 덩어리 묶음(MX-P10) 포함
+  assert.match(read('src/ui/serviceBots.css'), /\.section-body > \.svc-conn-row-m \{[^}]*border-radius: 0; background: transparent;/);
+});
+
+test('B-004·PR-08 보관한 채널: 미리 받아 0개면 줄을 숨기고, 실패하면 안내 + [다시 시도]', () => {
+  const src = read('src/ui/Chats.jsx');
+  assert.match(src, /\.then\(\(r\) => setArchived\(r\.rooms \|\| \[\]\), \(\) => setArchived\('failed'\)\)/);
+  assert.match(src, /joined\.length && \(archived === 'failed' \|\| archivedShown\?\.length\)/);
+  assert.match(src, /mobile\.chats\.archivedFailed[\s\S]{0,80}onClick=\{loadArchived\}/);
+  assert.doesNotMatch(src, /catch\(\(\) => setArchived\(\[\]\)\)/, '실패를 빈 목록으로 삼키지 않음');
+});
+
+test('B-005·B-006·B-007 저장 계정 빼기는 묻고, 작업 공간 알림·연결 안 됨 로그아웃 실패는 알림 줄', () => {
+  const auth = read('src/ui/Auth.jsx');
+  assert.match(auth, /setForgetting\(a\)/);
+  assert.match(auth, /mobile\.auth\.removeAsk/);
+  const ws = read('src/ui/WorkspaceScreen.jsx');
+  assert.doesNotMatch(ws, /catch \{ \/\* 다음에 다시 보임 \*\/ \}/);
+  assert.equal((ws.match(/catch \(e\) \{ toast\?\.\(errorText\(e\), 'bad'\);/g) || []).length, 2);
+  assert.match(read('src/ui/MobileApp.jsx'), /room\.logout\(\)\.then\(\(\) => setPhase\('auth'\)\)\} onError=/);
+});
+
+test('PX-012 작은 누르는 칸은 44pt(보이는 크기는 두고 ::after 로 넓힘)', () => {
+  const all = css();
+  for (const sel of ['.chat-chip', '.picked-chip', '.rep-retry', '.mfull-mode', '.who-btn', '.ws-chip', '.toast-action', '.svc-sec-act', '.inline-error .link-btn', '.activity-state .link-btn', '.ap-more', '.game-fair']) {
+    assert.ok(all.includes(`${sel},`) || all.includes(`${sel})`), sel);
+  }
+  assert.match(all, /width: max\(100%, 44px\); height: max\(100%, 44px\)/);
+  assert.match(all, /\.seg button, \.ai-todo-head, \.mac-row \{ min-height: var\(--tap\); \}/);
+  for (const [f, re] of [['home', /memo-save \{[^}]*min-height: 36px/], ['room', /bot-line \.btn\.sm \{[^}]*min-height: 32px/], ['room', /handoff-actions \.btn\.sm \{ min-height: 34px/], ['tasks', /task-mac \.mac-chip \{ min-height: 36px/], ['review', /rv-line \{[^}]*1\.8rem/], ['reportsBlocks', /rep-open \{[^}]*30px/], ['ladder', /min-height: 32px/], ['games', /game-person \{ min-height: 36px/]]) {
+    assert.doesNotMatch(read(`src/ui/${f}.css`), re, f);
+  }
+});
+
+test('PX-008 접힌 머리줄은 진한 유리(뒤 글이 제목과 겹치지 않게)', () => {
+  const m = read('src/mobile.css');
+  assert.match(m, /\.tab-top\.collapsed \{ background: color-mix\(in srgb, var\(--glass-strong-solid\) 94%, transparent\);/);
+  assert.doesNotMatch(m, /\.tab-top\.collapsed \{ background: var\(--bar-bg-grouped\); \}/);
+});
+
+test('PX-013 설정 하위 화면: 첫 화면 묶음 머리글, 빈 상태 한 모양, 신고·차단 좌우 16', () => {
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /<Section title=\{t\('settings\.group\.agents'\)\}>\s*<NavRow icon="Bot"/);
+  assert.match(me, /<Section title=\{t\('settings\.group\.admin'\)\}>\s*<NavRow icon="Building"/);
+  assert.doesNotMatch(me, /<Empty /);
+  const rb = read('src/ui/ReportsBlocks.jsx');
+  assert.doesNotMatch(rb, /<Empty /);
+  assert.equal((rb.match(/<p className="section-empty">/g) || []).length, 2);
+  assert.match(read('src/ui/reportsBlocks.css'), /\.reports-wrap \{[^}]*padding-left: 0; padding-right: 0;/);
+});
+
+test('PX-014·PX-015·PX-016·PX-018: 한도 이름 열 고정, 채널 정보 머리글은 카드 밖·설명은 접기, 글자 단추 색, 안내 카드 간격', () => {
+  assert.match(read('src/ui/tasks.css'), /\.limit-line > b \{ flex: 0 0 7\.5rem; width: 7\.5rem;/);
+  const rd = read('src/ui/RoomDetails.jsx');
+  assert.doesNotMatch(rd, /hint=\{t\('mobile\.me\.othersHelp'\)\}|hint=\{t\('bots\.core\.chainHelp'\)\}/);
+  assert.match(rd, /<HelpFold className="room-details-help" title=\{t\('mobile\.details\.botHelp'\)\}>/);
+  const rdc = read('src/ui/roomDetails.css');
+  assert.doesNotMatch(rdc, /\.room-details-prefs, \.room-details-bot \{ margin: 10px 0; border:/, '봇 묶음 감싸개는 카드가 아님');
+  assert.match(read('src/ui/search.css'), /\.room-find \.ms-cancel \{ color: var\(--ink\); \}/);
+  assert.match(read('src/ui/reportsBlocks.css'), /\.rep-open \{[^}]*color: var\(--accent-ink\);[^}]*font-weight: 500;/);
+  assert.match(read('src/mobile.css'), /\.state-card \{[^}]*margin: 1rem var\(--gut\) 12px;/);
+});
+
+test('PX-017 처음 묻기 안내는 요약 + 펼침, PX-019 찾기 결과 얼굴은 프로필 색·봇 얼굴', () => {
+  const ask = read('src/ui/Ask.jsx');
+  assert.match(ask, /mobile\.ask\.noticeShort[\s\S]{0,200}<HelpFold className="ak-more"/);
+  const s = read('src/ui/Search.jsx');
+  assert.match(s, /<Avatar id=\{h\.authorId \|\| 0\} name=\{h\.authorName\} tone=\{h\.authorIsAi \? undefined : toneOfPerson\(h\)\} ai=\{!!h\.authorIsAi\}/);
+});
+
+test('PX-020·PX-021·PX-022·PX-025: 방 검색 빈 칸 안내, 미리보기 줄바꿈, 알림 승인 묶음 이름, 반응 이름 번역', async () => {
+  assert.match(read('src/ui/RoomMessageSearch.jsx'), /<span className="room-search-hint"><Icon\.Info size=\{14\} \/>\{t\('nav\.search\.hintRoom', \{ room: hintPlace \}\)\}/);
+  assert.match(read('src/mobile.css'), /\.room-preview \{ word-break: keep-all; \}/);
+  assert.match(read('src/ui/Search.jsx'), /h\.preview \|\| ''\)\.replace\(\/\\s\+\/g, ' '\)/);
+  const act = read('src/ui/Activity.jsx');
+  assert.match(act, /a\.svcBot \? a\.svcBot\.botName \|\| t\('bots\.serviceBot'\) : aiName\(a\.ai\)/);
+  const { createI18n } = await import('../../app/core/i18n/index.mjs');
+  const ko = createI18n('ko').t; const en = createI18n('en').t;
+  assert.equal(ko('mobile.activity.approvalsTitle', { n: 2 }), '승인 요청 2');
+  const room = read('src/ui/RoomScreen.jsx');
+  assert.doesNotMatch(room, /EMOJI_NAMES/, '한국어 검색어 표를 화면 읽기 이름으로 쓰지 않음');
+  for (const id of ['thumbsUp', 'check', 'eyes', 'pray', 'heart', 'smile', 'party', 'thinking']) assert.doesNotMatch(en(`mobile.room.quickEmoji.${id}`), /[가-힣]/, id);
+});
+
+test('PR-05·PX-050·PX-037·PX-047 홈 숫자 카드는 Mac 과 같은 4장, 판정도 셈, 카드·화면 이름이 같음', async () => {
+  const home = read('src/ui/Home.jsx');
+  assert.equal((home.match(/className="home-stat-c"/g) || []).length, 4);
+  assert.match(home, /const askN = decisions\.length \+ questions\.length;/, '판정이 나에게 온 질문에 들어감(탭 빨간 점과 같은 것)');
+  assert.match(home, /t\('home\.board\.cardAsk'\)/);
+  assert.match(home, /<Header title=\{t\('home\.board\.cardUnread'\)\}/);
+  assert.match(home, /<Group title=\{t\('mobile\.approvals\.title'\)\}/);
+  const { createI18n } = await import('../../app/core/i18n/index.mjs');
+  assert.equal(createI18n('en').t('mobile.home.waiting'), 'Waiting on you');
+  assert.equal(createI18n('en').t('home.board.wait.approval', { n: 4 }), '4 approvals');
+});
+
+test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까닭·띄어쓰기·생각 줄·승인 대기·아바타·가입 단계·돌아가기·새 채널·프로필·Mac 꺼짐', async () => {
+  const { createI18n } = await import('../../app/core/i18n/index.mjs');
+  const ko = createI18n('ko').t;
+  assert.doesNotMatch(read('src/ui/serviceBots.css'), /rgba\(/, 'PX-031 서비스 봇 변경 보기 고정 색 없음');
+  assert.doesNotMatch(read('src/ui/setupm.css'), /#e9e8e3|#1f1f1d|#3a3935|conic-gradient/, 'PX-031·PX-048 처음 설정 미리보기·무지개는 한 벌 변수');
+  assert.match(read('src/ui/setupm.css'), /\.m-modes \.m-pv \{[^}]*inset 0 0 0 1px var\(--line-strong\)/);
+  assert.equal((read('src/ui/Me.jsx').match(/<Section className="seg-section"/g) || []).length, 3, 'PX-034');
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /const ISO_TONE = \{ ok: 'ok', stale: 'warn', failed: 'bad' \};/, 'PX-035');
+  assert.match(me, /t\('mobile\.me\.isoNotInstalled'\)/);
+  assert.equal((me.match(/className="page-actions-hint"/g) || []).length, 3, 'PX-036');
+  assert.equal(ko('mobile.search.ex1'), '이번 주 배포 일정 알려 줘', 'PX-038');
+  assert.match(read('src/ui/AiSteps.jsx'), /think-title">\{`· \$\{p\.title\}`\}/, 'PX-039');
+  const auth = read('src/ui/Auth.jsx');
+  assert.match(auth, /className="m-note center"/, 'PX-040');
+  assert.doesNotMatch(read('src/ui/authm.css'), /\.m-center \.m-person \.avatar \{[^}]*var\(--r-card\)/, 'PX-041');
+  assert.match(auth, /const total = needCode \? 3 : 2;/, 'PX-042');
+  assert.doesNotMatch(auth, /m-coderow">[\s\S]{0,300}auth\.changeEmail[\s\S]{0,40}<\/div>/, 'PX-043 이메일 바꾸기는 카드 밖');
+  assert.match(auth, /addingBack \? t\('nav\.rail\.addAccount'\)/, 'PX-046');
+  assert.doesNotMatch(read('src/mobile.css'), /\.pick-li \{[^}]*border-bottom/, 'PX-045');
+  assert.match(read('src/ui/Profile.jsx'), /pf-quiet-danger/, 'PX-049');
+  assert.match(read('src/ui/WorkspaceScreen.jsx'), /failed\?\.offline \? \(/, 'PX-051');
+  assert.match(read('src/ui/HomeAi.jsx'), /className="dim" onClick=\{\(\) => toast\?\.\(t\('mobile\.aiHome\.needMacOn'\), 'info'\)\}/, 'PX-052');
+});
+
+test('PR-01·PR-10 채널 정보 시트: 북마크 줄, 채널·다이렉트 메시지 나가기(Mac 과 같은 요청·확인 글)', async () => {
+  const src = read('src/ui/RoomDetails.jsx');
+  assert.match(src, /<NavRow icon="Bookmark" tone="t3" title=\{t\('chat\.bookmarks\.title'\)\}/);
+  assert.match(src, /`\/api\/rooms\/\$\{roomId\}\/\$\{exit === 'leaveDm' \? 'clear' : 'leave'\}`/);
+  assert.match(src, /leaveRoomAsk\(info\?\.title/);
+  assert.match(src, /exit === 'leave' \|\| exit === 'leaveDm'/, '혼자 남은 채널(삭제)은 Mac 에서');
+  assert.match(read('src/ui/routes.jsx'), /onLeft=\{\(\) => \{ c\.back\(\); void c\.refreshAll\(\); \}\}/);
+  const { roomExitAction } = await import('../../app/src/lib/roomExit.js');
+  assert.equal(roomExitAction({ joined: true, dm: true }), 'leaveDm');
+  assert.equal(roomExitAction({ joined: true, memberCount: 3 }), 'leave');
+});
+
+test('PR-03 최근 검색: 5개까지, 새것이 앞, 같은 말은 한 번, 하나 지우기·모두 지우기', async () => {
+  const { addRecent, clearRecent, readRecent, removeRecent, RECENT_MAX } = await import('../src/ui/recentSearch.js');
+  const mem = new Map();
+  const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  for (const q of ['a', 'b', 'c', 'd', 'e', 'f']) addRecent(1, q, st);
+  assert.deepEqual(readRecent(1, st), ['f', 'e', 'd', 'c', 'b']);
+  assert.equal(RECENT_MAX, 5);
+  assert.deepEqual(addRecent(1, ' C ', st), ['C', 'f', 'e', 'd', 'b']);
+  assert.deepEqual(removeRecent(1, 'f', st), ['C', 'e', 'd', 'b']);
+  assert.deepEqual(readRecent(2, st), [], '계정마다 따로');
+  assert.deepEqual(clearRecent(1, st), []);
+  assert.deepEqual(readRecent(1, { getItem: () => { throw new Error('x'); } }), []);
+  const src = read('src/ui/Search.jsx');
+  assert.match(src, /\{!query && recent\.length \? \(/);
+  assert.match(src, /<MessageHits hits=\{hits\} query=\{query\} c=\{c\} onOpen=\{remember\} \/>/);
+});
+
+test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 답변만 읽음으로(Mac 과 같은 readAlerts)', () => {
+  const src = read('src/ui/Activity.jsx');
+  assert.match(src, /right=\{<IconButton icon="CheckAll" label=\{t\('nav\.sort\.readAll'\)\} disabled=\{!readable \|\| readingAll\} onClick=\{readAll\} \/>\}/);
+  assert.match(src, /readThread: \(th\) => c\.room\.api\('POST', `\/api\/rooms\/\$\{th\.roomId\}\/threads\/\$\{th\.threadId\}\/read`, \{ lastId: th\.lastId \}\)/);
+  assert.match(src, /readAgent: \(r\) => c\.room\.remote\?\.solo\?\.read\(r\.key\)/);
+});
+
+test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인(관리자만, 회사 화면의 가입 승인 묶음으로)', () => {
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /room\?\.remote \? <NavRow icon="Sparkle" tone="t3" title=\{t\('settings\.nav\.rules'\)\} onClick=\{\(\) => onGo\('settings\.rules'\)\} \/>/);
+  assert.match(me, /org\?\.me\?\.orgAdmin \? <NavRow icon="PersonAdd" tone="t1" title=\{t\('nav\.rail\.approvals'\)\} onClick=\{\(\) => onGo\('org', \{ focus: 'pending' \}\)\} \/>/);
+  assert.match(me, /export function RulesPage\(/);
+  assert.match(me, /<Section className="org-pending"/);
+  assert.match(read('src/ui/routes.jsx'), /'settings\.rules': \(p, c\) => <RulesPage room=\{c\.room\} onBack=\{c\.back\} \/>/);
+  assert.match(read('src/bridge/remote.js'), /rules\(\) \{\n    return this\.request\('rules'\);/);
+  assert.match(read('../app/electron/remoteAi.mjs'), /export const REMOTE_OPS = \['info', 'limits', 'rules',/);
+});
+
+test('PR-06 입력창 [+] › 문장 다듬기: Mac 에 room.rewrite 로 맡기고 미리 본 뒤 바꾸기, Mac 이 꺼져 있으면 안내', () => {
+  const src = read('src/ui/Composer.jsx');
+  assert.match(src, /<SheetAction icon="Wand" sub=\{text\.trim\(\) \? t\('composer\.polishOn'\) : t\('composer\.polishNoBody'\)\} onClick=\{openPolish\}>/);
+  assert.match(src, /if \(!room\.remote\?\.mac\) \{ toast\?\.\(t\('mobile\.composer\.polishNeedMac'\), 'info'\); return; \}/);
+  assert.match(src, /room\.remote\.room\.rewrite\(roomId, source, style\)/);
+  assert.match(src, /rewriteSourceMatches\(draft\.snapshot\(\)\.text, polish\.source\)/);
+  assert.match(read('src/bridge/remote.js'), /rewrite: \(roomId, text, style\) => this\.request\('room\.rewrite', \{ roomId, text, style \}\)/);
+  const mac = read('../app/electron/remoteAi.mjs');
+  assert.match(mac, /'room\.ask', 'room\.rewrite',/);
+  assert.match(mac, /case 'room\.rewrite': \{/);
+});

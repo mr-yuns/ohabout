@@ -20,7 +20,8 @@ import { askableMembers, botNameOf, mentionLabelOf } from '@core/botName.mjs';
 import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { mentionChoices, pickMentionEdit } from './roomDraft.js';
 import { SvcPick } from './ServiceBots.jsx';
-import { aiLabelOf } from '@app/lib/format.js';
+import { aiLabelOf, MSG_LIMIT } from '@app/lib/format.js';
+import { REWRITE_STYLES, rewriteDropReason, rewriteSourceMatches } from '@app/lib/rewrite.js';
 
 /** 모든 대화 입력칸(채널·1:1·스레드·질문에 답하기)의 안내 글 */
 
@@ -60,7 +61,8 @@ const extOf = (name = '') => (/\.([^./\s]{1,8})$/.exec(name)?.[1] || '').toUpper
 // onOpenFile({ name, mime, size, blob }): 붙여 둔 파일 타일을 누르면 받은 첨부와 같은 보기 화면(FileViewer)으로 엽니다.
 // onPost(): 일반 글 보내기(낙관적: 입력칸을 바로 비우고 글은 목록 끝에 '보내는 중'으로, RoomScreen 의 post). 없으면 onSend 로 보내요.
 // onSend(fields): 질문하기. 서버가 받을 때까지 보내기 원 안에 처리 중(스피너)을 두고, 실패하면 입력칸 위에 오류 줄 + [다시 보내기].
-export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = false, svcBots = [], top = null }) {
+// autoFocus: 참이면(숫자면 바뀔 때마다) 화면이 들어온 뒤 입력칸에 초점을 줘요.
+export default function Composer({ room, roomId, draft, members, me, thread = false, dm = false, onSend, onPost, onOpenFile, toast, autoFocus = 0, svcBots = [], top = null, offline = false }) {
   const { t } = useT();
   const { text, files, replyTo, askTo, aiPicks, busy, error: sendError } = useSyncExternalStore(draft.subscribe, draft.snapshot, draft.snapshot);
   const [toolMenu, setToolMenu] = useState(false);
@@ -202,6 +204,38 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
     setCaret(next);
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(next, next); });
   };
+  // 문장 다듬기(소유자 결정 PR-06): Mac 입력창의 [문장 다듬기]와 같은 일을 내 Mac 에 맡겨요(room.rewrite). 결과는 미리 보고 [이 글로 바꾸기]로만 입력칸에 넣어요.
+  // polish: null | { stage: 'pick' } | { stage: 'busy', source } | { stage: 'preview', source, text } | { stage: 'error', why }
+  const [polish, setPolish] = useState(null);
+  const polishReq = useRef(0);
+  const openPolish = () => {
+    closeTools();
+    if (!text.trim()) { toast?.(t('composer.polishNoBody'), 'info'); return; }
+    if (!room.remote?.mac) { toast?.(t('mobile.composer.polishNeedMac'), 'info'); return; }
+    setPolish({ stage: 'pick' });
+  };
+  const runPolish = async (style) => {
+    const source = text;
+    const id = ++polishReq.current;
+    setPolish({ stage: 'busy', source });
+    try {
+      const out = await room.remote.room.rewrite(roomId, source, style);
+      if (id !== polishReq.current) return;
+      const drop = rewriteDropReason(out?.text, draft.snapshot().text, source, MSG_LIMIT);
+      setPolish(drop ? { stage: 'error', why: drop } : { stage: 'preview', source, text: out.text.trim() });
+    } catch (e) {
+      if (id === polishReq.current) setPolish({ stage: 'error', why: e?.code === 'bad_op' ? t('mobile.composer.polishOldMac') : errorText(e, t('composer.rewriteFailed')) });
+    }
+  };
+  const usePolish = () => {
+    if (!polish || polish.stage !== 'preview') return;
+    if (!rewriteSourceMatches(draft.snapshot().text, polish.source)) { setPolish({ stage: 'error', why: rewriteDropReason(polish.text, draft.snapshot().text, polish.source, MSG_LIMIT) }); return; }
+    setText(polish.text);
+    setPolish(null);
+    haptic('ok');
+    requestAnimationFrame(() => input.current?.focus());
+  };
+  const closePolish = () => { polishReq.current += 1; setPolish(null); };
   const insertAt = () => {
     closeTools();
     const el = input.current;
@@ -217,7 +251,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const ready = files.filter((f) => !f.pending);
   const over = text.length > TEXT_MAX;
   const asking = !!askTo;
-  const canSend = !busy && !files.some((f) => f.pending) && (asking ? !!text.trim() : (text.trim() || ready.length)) && !over;
+  // 폰에는 '연결되면 보내기' 줄이 없어(실패하면 [다시 보내기]만), 연결이 끊긴 동안은 보내기를 막고 까닭을 늘 보여요(MX-010·P09 대신 할 일, 연결 띠가 뜬 뒤부터)
+  const canSend = !busy && !offline && !files.some((f) => f.pending) && (asking ? !!text.trim() : (text.trim() || ready.length)) && !over;
   const submit = async () => {
     if (!canSend) return;
     haptic('tap');
@@ -239,7 +274,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         <ul className="mention-picks" role="listbox" aria-label={t('mobile.composer.mentionList')}>
           {picks.map((m) => (
             <li key={m.svcBot ? `svc-${m.id}` : `${m.aiMention ? 'bot' : 'member'}-${m.userId}`}>
-              <button type="button" role="option" aria-selected="false" className={m.svcBot && !m.canAsk ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(m)}>
+              <button type="button" role="option" aria-selected="false" aria-disabled={m.svcBot && !m.canAsk ? 'true' : undefined} className={m.svcBot && !m.canAsk ? 'svc-off' : undefined} onMouseDown={(e) => e.preventDefault()} onClick={() => pickMention(m)}>
                 {m.svcBot ? <SvcPick c={m} /> : <Avatar id={m.userId} name={m.name} tone={m.tone} photoV={m.photoV} ai={!!m.aiMention} size="sm" />}
                 {m.svcBot ? null : m.aiMention ? (
                   // 사람의 봇: "@별칭" 뒤에 "○○님의 봇 · 플랫폼 · 호출 가능"(Mac 의 MentionList 와 같은 말)
@@ -344,6 +379,21 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         {tools.includes('game') ? <SheetAction icon="Game" sub={t('composer.menuGameSub')} onClick={() => { closeTools(); setGameMenu('pick'); }}>{t('composer.menuGame')}</SheetAction> : null}
         <SheetAction icon="Smile" onClick={() => { closeTools(); setEmojiMenu(true); }}>{t('mobile.room.addEmoji')}</SheetAction>
         {tools.includes('mention') ? <SheetAction icon="At" sub={t('mobile.composer.mentionSub')} onClick={insertAt}>{t('mobile.composer.mention')}</SheetAction> : null}
+        <SheetAction icon="Wand" sub={text.trim() ? t('composer.polishOn') : t('composer.polishNoBody')} onClick={openPolish}>{t('composer.polish')}</SheetAction>
+      </Sheet>
+      <Sheet open={!!polish} onClose={closePolish} title={t('composer.polish')}>
+        {polish?.stage === 'pick' ? REWRITE_STYLES.map((s) => <SheetAction key={s.value} icon="Wand" onClick={() => runPolish(s.value)}>{s.label}</SheetAction>) : null}
+        {polish?.stage === 'busy' ? <p className="sheet-note polish-wait" role="status"><Spinner small /> {t('composer.polishing')}</p> : null}
+        {polish?.stage === 'error' ? <p className="sheet-note polish-error" role="alert">{polish.why}</p> : null}
+        {polish?.stage === 'preview' ? (
+          <>
+            <p className="polish-preview">{polish.text}</p>
+            <div className="sheet-actions">
+              <button type="button" className="btn gray" onClick={closePolish}>{t('common.cancel')}</button>
+              <button type="button" className="btn primary" onClick={usePolish}>{t('mobile.composer.polishUse')}</button>
+            </div>
+          </>
+        ) : null}
       </Sheet>
       <GamePickerSheet open={gameMenu === 'pick'} room={room} roomId={roomId} dm={dm} onClose={() => setGameMenu(null)} onPick={(type) => setGameMenu(type)} />
       <GameSetupSheet open={!!gameMenu && gameMenu !== 'pick'} room={room} roomId={roomId} type={gameMenu && gameMenu !== 'pick' ? gameMenu : null} members={members} me={me} dm={dm} toast={toast} onClose={() => setGameMenu(null)} />
@@ -364,6 +414,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         </ul>
       </Sheet>
       {over ? <p className="inline-error">{t('mobile.composer.overLimit', { max: TEXT_MAX })}</p> : null}
+      {offline ? <p className="composer-offline" role="status">{t('misc.send.offline')}</p> : null}
     </div>
   );
 }

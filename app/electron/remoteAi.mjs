@@ -26,7 +26,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -130,7 +130,7 @@ export function slimPart(part, { textMax = 40000 } = {}) {
     // 결과 이미지는 참조만(폰이 ai.image 로 작은 그림을 받음), 명령은 종료 코드·걸린 시간까지(Mac 의 "종료 1 · 3.2초"와 같게)
     case 'tool': return { id, kind: 'tool', tool: str(part.tool, 80), label: str(part.label, 80), target: str(part.target, 200), status: str(part.status, 20), ...(part.group ? { group: str(part.group, 20) } : {}), ...(part.sub ? { sub: true } : {}), ...(part.parent ? { parent: str(part.parent, 80) } : {}),
       ...(Array.isArray(part.images) && part.images.length ? { images: part.images.slice(0, 8).map((x) => String(x?.ref || '')).filter((r) => IMAGE_REF.test(r)) } : {}),
-      ...(Number.isInteger(part.exit) ? { exit: part.exit } : {}), ...(Number(part.ms) > 0 ? { ms: Math.round(Number(part.ms)) } : {}) };
+      ...(Number.isInteger(part.exit) ? { exit: part.exit } : {}), ...(Number(part.ms) > 0 ? { ms: Math.round(Number(part.ms)) } : {}), ...taskBits(part) };
     case 'diff': return { id, kind: 'diff', file: str(part.file, 200), added: Number(part.added) || 0, removed: Number(part.removed) || 0, status: str(part.status, 20), ...(part.created ? { created: true } : {}), ...(part.parent ? { parent: str(part.parent, 80) } : {}) };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(part.items) ? part.items : []).slice(0, 50).map((x) => ({ text: str(x?.text, 300), status: str(x?.status, 20) })) };
     case 'notice': return { id, kind: 'notice', tone: str(part.tone, 20), text: str(part.text, 1000) };
@@ -138,6 +138,61 @@ export function slimPart(part, { textMax = 40000 } = {}) {
     case 'approval': return { id, kind: 'approval', approvalId: part.approvalId, tool: str(part.tool, 80), summary: str(part.summary, 300), state: str(part.state, 20), expiresAt: part.expiresAt || null };
     default: return null;
   }
+}
+
+/**
+ * 보조 AI·백그라운드 명령 조각의 작업 표시(설계 agent-visibility PR 4): 작업 상태(task)·시작 시각·진행 요약(note)·도구 수(stats).
+ * 폰이 Mac 처럼 "돌고 있음 · 2분 10초"·"한도로 멈춤"을 그리게. 옛 폰은 모르는 칸이라 무시해요.
+ */
+function taskBits(p) {
+  const out = {};
+  if (p.task && typeof p.task === 'object' && p.task.id) out.task = { id: str(p.task.id, 80), state: str(p.task.state, 20), ...(Number(p.task.endedAt) > 0 ? { endedAt: Math.round(Number(p.task.endedAt)) } : {}) };
+  if ((p.group === 'agent' || p.bg || p.task) && Number(p.startedAt) > 0) out.startedAt = Math.round(Number(p.startedAt));
+  if (p.bg) out.bg = true;
+  if (typeof p.note === 'string' && p.note.trim()) out.note = str(p.note, 160);
+  if (p.stats && typeof p.stats === 'object') out.stats = { tools: Number(p.stats.tools) || 0, tokens: Number(p.stats.tokens) || 0, ms: Number(p.stats.ms) || 0 };
+  return out;
+}
+
+const BOARD_ROWS = 30;
+const BOARD_STEPS = 20;
+const LIVE_STATE = new Set(['running', 'waiting', 'paused']);
+/** 작업판 한 줄 → 폰용(이름·상태·시각·수·요약·최근 단계의 이름·대상·상태만, 출력은 싣지 않음) */
+function slimTask(x) {
+  if (!x || typeof x !== 'object' || typeof x.id !== 'string') return null;
+  const num = (v) => (Number(v) > 0 ? Math.round(Number(v)) : undefined);
+  const o = { id: str(x.id, 80), kind: str(x.kind, 20), title: str(x.title, 200), state: str(x.state, 20), startedAt: num(x.startedAt), lastAt: num(x.lastAt), endedAt: num(x.endedAt), tools: num(x.tools), tokens: num(x.tokens) };
+  if (x.agent) o.agent = str(x.agent, 80);
+  if (x.parent) o.parent = str(x.parent, 80);
+  if (x.fg) o.fg = true;
+  if (x.lastTool) o.lastTool = str(x.lastTool, 60);
+  if (x.summary) o.summary = str(x.summary, 200);
+  if (x.result) o.result = str(x.result, 300);
+  if (x.error) o.error = str(x.error, 300);
+  if (x.toolUseId) o.toolUseId = str(x.toolUseId, 80);
+  if (x.retry && Number(x.retry.n) > 0) o.retry = { n: Number(x.retry.n), max: Number(x.retry.max) || 0 };
+  o.steps = (Array.isArray(x.steps) ? x.steps : []).slice(-BOARD_STEPS).map((st) => ({ id: str(st?.id, 80), label: str(st?.label, 60), target: str(st?.target, 120), group: str(st?.group, 20), status: str(st?.status, 20) }));
+  for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+  return o;
+}
+/**
+ * 범위 상태(aiLive extra) → 폰용: 작업판(tasks, 도는 것 먼저 30줄까지)과 한도 기다림(wait). 다음 요청 제안·Codex 목표는 폰이 쓰지 않아 뺍니다.
+ * at: 보낸 때의 Mac 시계(폰이 경과·"8초 전"을 자기 시계로 셀 때 두 기기 시계 차를 빼요). 실을 것이 없으면 {}.
+ */
+export function slimExtra(extra, now = Date.now()) {
+  if (!extra || typeof extra !== 'object') return {};
+  const out = {};
+  if (Array.isArray(extra.tasks)) {
+    const rows = extra.tasks.filter((x) => x && typeof x === 'object');
+    const live = rows.filter((x) => LIVE_STATE.has(x.state));
+    out.tasks = [...live, ...rows.filter((x) => !LIVE_STATE.has(x.state))].slice(0, BOARD_ROWS).map(slimTask).filter(Boolean);
+  }
+  const w = extra.wait;
+  if (w && typeof w === 'object' && typeof w.state === 'string') {
+    out.wait = { state: str(w.state, 20), resetAt: Number(w.resetAt) > 0 ? Math.round(Number(w.resetAt)) : null, n: Number(w.n) || 0, kind: str(w.kind, 40), platform: str(w.platform, 40), ...(Number(w.sub) > 0 ? { sub: Math.min(99, Number(w.sub)) } : {}), ...(w.waitingOn ? { waitingOn: true } : {}) };
+  }
+  if (!Object.keys(out).length) return {};
+  return { ...out, at: now };
 }
 
 /** 질문 카드 조각 → 폰용(질문·보기·고른 답, 미리보기는 앞부분만). */
@@ -179,7 +234,7 @@ function turnPart(p, { answerText }) {
     case 'thinking': return thinkingPart(p, id);
     case 'tool': return { id, kind: 'tool', tool: str(p.tool, 40), label: str(p.label || p.tool, 60), target: str(p.target, 120), status: str(p.status, 20), ...(p.group ? { group: str(p.group, 20) } : {}), ...kin,
       ...(Array.isArray(p.images) && p.images.length ? { images: Math.min(p.images.length, 99) } : {}),
-      ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}) };
+      ...(Number.isInteger(p.exit) ? { exit: p.exit } : {}), ...(Number(p.ms) > 0 ? { ms: Math.round(Number(p.ms)) } : {}), ...taskBits(p) };
     case 'diff': return { id, kind: 'diff', file: str(p.file, 120), added: Number(p.added) || 0, removed: Number(p.removed) || 0, status: str(p.status, 20), ...(p.created ? { created: true } : {}), ...kin };
     case 'todo': return { id, kind: 'todo', items: (Array.isArray(p.items) ? p.items : []).slice(0, 30).map((x) => ({ text: str(x?.text, 120), status: str(x?.status, 20) })) };
     case 'notice': return { id, kind: 'notice', tone: str(p.tone, 20), text: str(p.text, 300) };
@@ -262,6 +317,13 @@ export function slimEntry(e, cap = 20000, { took = 0 } = {}) {
     ...(Array.isArray(e.files) && e.files.length ? { files: e.files.slice(0, 20).map((f) => ({ name: str(f?.name, 200), image: !!f?.image })) } : {}),
     // 바뀐 파일 수: Mac 의 "파일 N개 바뀜" 카드와 같은 셈(고친 파일 조각 + 폴더 견주기, 경로마다 한 번). 예전에는 폴더 견주기만 세어 폰이 적게 보였어요(배포 전 확인 G).
     ...changedCount(e),
+    // 백그라운드 결과 줄(설계 agent-visibility 3.4): 스스로 답한 차례(auto: true·작업 이름 autoTask)·차례 사이 편집(auto 'edit'·bg: 누가·파일 이름)·
+    // 한도 뒤 이어 간 차례(auto 'resume')·한도로 멈춘 줄(limit)·이어 가기 안내 줄(resume). 옛 폰은 모르는 칸이라 지금처럼 글만 그려요.
+    ...(e.auto === true || e.auto === 'edit' || e.auto === 'resume' ? { auto: e.auto } : {}),
+    ...(typeof e.autoTask === 'string' && e.autoTask ? { autoTask: str(e.autoTask, 120) } : {}),
+    ...(e.auto === 'edit' && e.bg && typeof e.bg === 'object' ? { bg: { ...(e.bg.task ? { task: str(e.bg.task, 120) } : {}), ...(Number(e.bg.agents) > 1 ? { agents: Number(e.bg.agents) } : {}), n: Number(e.bg.n) || 0, files: (Array.isArray(e.bg.files) ? e.bg.files : []).slice(0, 5).map((f) => str(f, 120)) } } : {}),
+    ...(e.type === 'error' && e.limit && typeof e.limit === 'object' ? { limit: { resetAt: Number(e.limit.resetAt) > 0 ? Math.round(Number(e.limit.resetAt)) : null } } : {}),
+    ...(e.type === 'session' && e.resume && typeof e.resume === 'object' ? { resume: { at: Number(e.resume.at) || 0, n: Number(e.resume.n) || 0 } } : {}),
     // 작업 공간 바꿈 구분 줄: 글(text)은 한국어로 남고, 폰은 이 값으로 자기 언어의 줄을 그려요.
     ...(e.type === 'session' && e.wsSwitch && typeof e.wsSwitch === 'object' && typeof e.wsSwitch.to === 'string' ? { wsSwitch: { to: str(e.wsSwitch.to, 40), name: str(shortAiName(e.wsSwitch.to), 60), count: Number.isSafeInteger(e.wsSwitch.count) && e.wsSwitch.count > 0 ? e.wsSwitch.count : 0 } } : {}),
     ...(e.type === 'ai' ? workNote(e.parts) : {}),
@@ -367,7 +429,8 @@ export function slimAsk(payload) {
 // 메시지 찾기 결과 한 줄(미리보기·방·시각만). 글 전문은 보내지 않아요.
 export function slimHit(h) {
   if (!h || !Number.isSafeInteger(h.id) || !Number.isSafeInteger(h.roomId)) return null;
-  return { id: h.id, roomId: h.roomId, threadId: Number.isSafeInteger(h.threadId) ? h.threadId : null, roomTitle: str(h.roomTitle, 120), authorName: str(h.authorName, 80), createdAt: str(h.createdAt, 40), preview: str(h.body, 200) };
+  // 글쓴이 번호·봇 글 표시: 폰이 방 화면과 같은 얼굴 색·봇 얼굴로 그리게(폰 점검 PX-019)
+  return { id: h.id, roomId: h.roomId, threadId: Number.isSafeInteger(h.threadId) ? h.threadId : null, roomTitle: str(h.roomTitle, 120), authorName: str(h.authorName, 80), authorId: Number.isSafeInteger(h.authorId) && h.authorId > 0 ? h.authorId : 0, authorIsAi: !!h.authorIsAi, createdAt: str(h.createdAt, 40), preview: str(h.body, 200) };
 }
 const ASK_CODES = new Set(['off', 'noagent', 'notice', 'busy', 'needcheck', 'blocked']); // 묻기를 시작하지 못한 까닭 중 폰이 사실대로 알려 줄 것
 const ASK_FIND_MAX = 20;
@@ -534,6 +597,19 @@ export class RemoteAi {
       case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals };
       // 사용 한도: Mac 이 받아 둔 값(remoteLimits.mjs). 옛 Mac 은 이 요청을 몰라 폰이 줄을 숨겨요.
       case 'limits': return d.limits ? await d.limits() : { platforms: [] };
+      // 작업 공간 규칙(설정 › 작업 공간)을 폰 설정에서 보기만(폰 점검 PR-07). 바꾸는 요청은 받지 않아요.
+      case 'rules': {
+        if (!d.rules) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = (await d.rules()) || {};
+        const n = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
+        const l = r.limits && typeof r.limits === 'object' ? r.limits : {};
+        return {
+          reviewBeforeShare: !!r.reviewBeforeShare, aiAutoAnswer: !!r.aiAutoAnswer, flowAutoJoin: r.flowAutoJoin !== false, askAi: r.askAi !== false,
+          remoteAi: r.remoteAi !== false, remoteApprovals: r.remoteApprovals !== false, investigateWithMySettings: !!r.investigateWithMySettings,
+          aiAutoResume: r.aiAutoResume !== false, // 한도가 풀리면 자동으로 이어서 하기(폰은 보기만, 옛 Mac 은 이 칸이 없어 폰이 줄을 숨김)
+          limits: { perAskerPerHour: n(l.perAskerPerHour, 1, 200), totalPerHour: n(l.totalPerHour, 1, 1000), concurrent: n(l.concurrent, 1, 4) }, usageWarnAt: n(r.usageWarnAt, 1, 100),
+        };
+      }
       case 'solo.list': return { rows: (await d.soloList()).map(slimRow).filter(Boolean) };
       case 'solo.history': {
         const key = soloKeyArg(a.key);
@@ -569,6 +645,15 @@ export class RemoteAi {
         await d.roomAsk(roomId, text, image);
         return { queued: true };
       }
+      // 문장 다듬기(폰 입력창 [+] › 문장 다듬기, 폰 점검 PR-06): Mac 입력창의 [문장 다듬기]와 같은 길(ai:rewrite → orchestrator.rewrite). 결과 글만 돌려주고 보내지 않아요.
+      case 'room.rewrite': {
+        if (!d.roomRewrite) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const roomId = roomArg(a.roomId);
+        const text = textArg(a.text);
+        if (!['short', 'polite', 'question'].includes(a.style)) throw refuse('bad_request', t('main.remoteAi.rewriteStyleIsntValid'));
+        const out = await d.roomRewrite(roomId, text, a.style);
+        return { text: typeof out === 'string' ? out : '' };
+      }
       case 'room.log': {
         const roomId = roomArg(a.roomId);
         const all = (await d.roomLog(roomId)) || [];
@@ -590,6 +675,22 @@ export class RemoteAi {
         return reviewRemoteDiff(await d.review('diff', scope, req, { max: REVIEW_REMOTE_DIFF_BYTES }));
       }
       case 'room.stop': return { stopped: !!(await d.roomStop(roomArg(a.roomId))) };
+      // 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): 홈 대화(key)나 채널(roomId) 하나. 폰 원격이 켜져 있어야(위의 문턱) 받아요.
+      case 'task.stop':
+      case 'wait.cancel':
+      case 'wait.now':
+      case 'wait.accept':
+      case 'wait.drop': {
+        if ((a.key === undefined) === (a.roomId === undefined)) throw refuse('bad_request', t('main.remoteAi.couldntProcessRequest'));
+        const scope = a.key !== undefined ? soloKeyArg(a.key) : roomArg(a.roomId);
+        if (op === 'task.stop') {
+          if (typeof a.taskId !== 'string' || !/^[\w.-]{1,120}$/.test(a.taskId)) throw refuse('bad_request', t('main.app.taskNumberIsntValid'));
+          if (!d.stopTask) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+          return { stopped: !!(await d.stopTask(scope, a.taskId)) };
+        }
+        if (!d.limitAction) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        return await d.limitAction(scope, op.slice(5));
+      }
       case 'room.watch': return this.watchView(from, roomArg(a.roomId));
       // 작업 공간(3a): room.* 는 옛 이름 그대로 작업 공간으로 이어요(옛 폰). ws.* 를 쓴 폰에만 작업 공간 알림(ws 이벤트)을 보내요(옛 폰이 모르는 이벤트를 받지 않게).
       case 'ws.info': {
@@ -766,7 +867,9 @@ export class RemoteAi {
     const live = snap.live ? liveView(snap.live) : null;
     // 같은 답에 진행(live)과 최근 줄이 함께 실리므로 진행이 쓴 바이트만큼 뺀 몫 안에서 조각을 얹습니다.
     const recent = typeof scope === 'string' && this.deps.soloRecent ? slimPage(((await this.deps.soloRecent(scope)) || []).slice(-LOG_PAGE), { room: PAGE_BYTES - (live ? jsonBytes(live) : 0) - 2048 }) : undefined;
-    return { scope: scopeOf(scope), live, queued: Array.isArray(snap.queue) ? snap.queue.length : 0, activity: this.deps.activity(scope) || null, ...(recent ? { recent } : {}) };
+    // 범위 상태(작업판·한도 기다림): 진행이 없어도(차례가 끝나도) 도는 백그라운드 작업과 기다림을 처음부터 보이게. 옛 폰은 모르는 칸이라 무시해요.
+    const extra = slimExtra(snap.extra);
+    return { scope: scopeOf(scope), live, queued: Array.isArray(snap.queue) ? snap.queue.length : 0, activity: this.deps.activity(scope) || null, ...(recent ? { recent } : {}), ...(Object.keys(extra).length ? { extra } : {}) };
   }
 
   // ---------- 승인
@@ -871,6 +974,8 @@ export class RemoteAi {
   /** 조정부의 live 이벤트(aiLive.mjs 의 payload): 보는 폰이 있으면 폰용으로 줄여 묶어 보냅니다. */
   live(scope, payload) {
     if (!payload || !this.prefs().remoteAi || !this.watching(scope).length) return;
+    // 범위 상태가 바뀜(작업판·한도 기다림): 새 이벤트 extra(바꿔 끼움). 옛 폰은 EVENTS 로 걸러 받지 않아요.
+    if (payload.extra && typeof payload.extra === 'object' && !payload.streamId) { this.toWatchers(scope, 'extra', { extra: slimExtra(payload.extra) }); return; }
     let item = null;
     if (payload.begin || payload.end) this.forgetThoughts(scope);
     if (payload.begin) item = { streamId: payload.streamId, begin: true, kind: str(payload.kind, 20) };
@@ -970,6 +1075,9 @@ export function slimRow(r) {
     ...(typeof r.model === 'string' && r.model ? { model: str(r.model, 300) } : {}),
     ...(r.busy ? { busy: true } : {}), ...(r.pinned ? { pinned: true } : {}), ...(r.unreadReply ? { unread: true } : {}), ...(r.fresh ? { fresh: true } : {}),
     ...(r.locked ? { locked: str(r.locked, 200) } : {}), ...(r.home ? { home: true } : {}),
+    // 목록 꼬리(설계 agent-visibility 3.1): 한도 기다림과 차례 없이 도는 백그라운드 작업 수
+    ...(r.limitWait && typeof r.limitWait.state === 'string' ? { limitWait: { state: str(r.limitWait.state, 20), resetAt: Number(r.limitWait.resetAt) > 0 ? Math.round(Number(r.limitWait.resetAt)) : null } } : {}),
+    ...(Number(r.bgTasks) > 0 ? { bgTasks: Math.min(99, Number(r.bgTasks)) } : {}),
   };
 }
 

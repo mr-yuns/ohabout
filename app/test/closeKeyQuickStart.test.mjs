@@ -163,7 +163,7 @@ test('빈 새 대화: 첫 요청 전에는 머리 줄의 폴더를 눌러 바꾸
   // 같은 탭 자리에서 그 폴더의 새 대화로, 입력칸에서 고른 모델은 이어 받음
   assert.match(home, /const model = acp \? '' : \(\(await window\.room\.aiInfo\(ai, false, api\.scope\)/);
   assert.match(home, /const key = await createSoloSession\(window\.room, ai, picked, model\);/);
-  assert.match(read('src/home.css'), /^button\.solo-folder-in \{ padding: 2px 4px;/m);
+  assert.match(read('src/home.css'), /^button\.solo-folder-in \{ height: var\(--h-chip\); padding: 0 var\(--sp-1\);/m);
 });
 
 // ---------- 두 목록의 같은 에이전트 연결 카드

@@ -8,7 +8,7 @@ import LoadingText from '@app/components/LoadingText.jsx';
 import { agentIconOf } from '@app/lib/agentCatalog.js';
 import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { AutoTextarea, Avatar, Busy, Header, Icon, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
+import { AutoTextarea, Avatar, Busy, Header, HelpFold, Icon, Sheet, SheetFooter, errorText, fieldMax, haptic } from './parts.jsx';
 import { roomsInSpace } from './workspace.js';
 import { ASK_WAIT_MS, answerBlocks, askProgressKey, askErrorText, askNoticeText, handoffText, notePhoneNoticed, phoneNoticed, shareText } from './ask.js';
 import './ask.css';
@@ -212,7 +212,9 @@ export default function Ask({ c, question, spaceId, status }) {
             {tn.st === 'notice' && (
               <div className="ak-a ak-note" role="group" aria-label={t('ai.ask.noticeLabel')}>
                 <div className="ak-ah"><span className="ak-eic"><Icon.Info size={16} /></span><b>{t('ai.ask.noticeTitle')}</b></div>
-                <p>{askNoticeText(agent, spaceId)}</p>
+                {/* 처음 안내는 세 줄 요약 + 펼침(점검 PX-017): 보내는 것·어디로·끄는 곳만 먼저 */}
+                <p>{t('mobile.ask.noticeShort', { name: agent?.name || t('home.board.agentFallback') })}</p>
+                <HelpFold className="ak-more" title={t('mobile.ask.noticeMore')}><p>{askNoticeText(agent, spaceId)}</p></HelpFold>
                 <div className="ak-acts"><button type="button" className="btn primary" onClick={() => accept(tn.key, tn.q)}>{t('ai.ask.continue')}</button><button type="button" className="btn" onClick={c.back}>{t('ai.ask.giveUp')}</button></div>
               </div>
             )}

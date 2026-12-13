@@ -1,8 +1,8 @@
 // 설정 탭(나): 계정(이름·직함), 비밀번호 바꾸기, 폰 알림, 내 기기 목록과 끝내기, 회사 정보와 가입 승인(회사 관리자),
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BRAND_NAME, PUBLIC_SITE_ORIGIN } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, Empty, Field, Header, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
+import { BRAND_NAME, PUBLIC_SITE_ORIGIN, SUPPORT_EMAIL } from '@core/brand.mjs';
+import { Avatar, AvatarColors, Busy, Choice, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
@@ -33,6 +33,7 @@ const PUSH_STATE_IDS = ['off', 'denied', 'ask', 'waiting', 'registered', 'failed
 const PUSH_SHORT_KEY = { off: 'off', ask: 'off', denied: 'off', waiting: 'waiting', registered: 'on', failed: 'failed' };
 const pushStateText = (t, state) => (PUSH_STATE_IDS.includes(state) ? t(`mobile.me.pushState.${state}`) : '');
 const pushShortText = (t, state) => (PUSH_SHORT_KEY[state] ? t(`mobile.me.pushShort.${PUSH_SHORT_KEY[state]}`) : '');
+const ISO_TONE = { ok: 'ok', stale: 'warn', failed: 'bad' };
 const ISOLATION_STATE_KEY = { ok: 'stateOk', stale: 'stateStale', failed: 'stateFailed', unknown: 'stateUnknown', missing: 'stateUnknown', checking: 'stateChecking' };
 
 function Page({ title, onBack, children, right, tab = false }) {
@@ -137,7 +138,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       if (next === 'none') toast(t('settings.bot.platformOff', { none: t('settings.agents.none'), rooms: r.rooms }));
       else toast(t('settings.bot.platformSet', { to: withJosa(platformName(next), TO_JOSA), name: platformName(next), rooms: r.rooms }));
     } catch (e) {
-      toast(errorText(e), 'error');
+      toast(errorText(e), 'bad');
     }
   };
   const defaultName = defaultBotName(user?.name, t);
@@ -159,12 +160,14 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       {supported ? (
         <div className="page-actions">
           <Busy className="btn primary wide" disabled={!bot || cleanAlias(alias) === (bot?.alias || '')} onClick={saveAlias}>{t('common.save')}</Busy>
+          {/* 비활성 단추에는 까닭 한 줄(점검 PX-036) */}
+          {bot && cleanAlias(alias) === (bot?.alias || '') ? <p className="page-actions-hint">{t('mobile.me.nothingChanged')}</p> : null}
         </div>
       ) : null}
       {user?.features?.botPlatform === true ? (
         <Section title={t('settings.bot.platform')} footer={gone ? t('settings.bot.platformDisconnectedDesc', { name: platformName(platform) }) : undefined}>
           <NavRow icon="Bot" tone="t1" title={t('settings.bot.cPlatform')} value={gone ? t('settings.bot.platformDisconnected', { name: platformName(platform) }) : platformName(platform)} disabled={!bot} onClick={() => setPlatformOpen((v) => !v)} />
-          <details className="bot-setting-help"><summary>{t('mobile.me.platformHelp')}</summary><p>{t('mobile.me.platformFooter', { unset: !!(bot && !platform) })}</p></details>
+          <HelpFold className="bot-setting-help" title={t('mobile.me.platformHelp')}><p>{t('mobile.me.platformFooter', { unset: !!(bot && !platform) })}</p></HelpFold>
         </Section>
       ) : null}
       {user?.features?.botPlatform === true ? (
@@ -202,10 +205,20 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       ) : null}
       <Section title={t('settings.isolation.title')}>
         {!isolation ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoLoading')}</span></span></div>
-          : isolationRows(isolation.platforms).map((r) => (
-            <NavRow key={r.id} chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={r.state === 'missing' ? t('mobile.me.isoMissing') : (r.state === 'failed' && r.reason ? reasonText(r.reason) : r.why) || r.version || undefined} value={t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`)} />
-          ))}
-        <details className="bot-setting-help"><summary>{t('mobile.me.safeHelp')}</summary><p>{t('settings.isolation.help')}</p></details>
+          : isolationRows(isolation.platforms).map((r) => {
+            // 상태 글은 색으로도 구분(확인함 초록·다시 확인 주황·실패 빨강), 설치 안 된 것은 '설치 안 됨'. 알 수 없는 오류 원문은 줄 아래 '자세히' 안에(점검 PX-035)
+            const raw = r.state === 'failed' && !r.reason && r.why ? r.why : '';
+            const sub = r.state === 'missing' ? t('mobile.me.isoMissing') : r.state === 'failed' ? (r.reason ? reasonText(r.reason) : t('mobile.me.isoFailedSub')) : r.why || r.version || undefined;
+            const value = r.state === 'missing' ? t('mobile.me.isoNotInstalled') : t(`settings.isolation.${ISOLATION_STATE_KEY[r.state] || ISOLATION_STATE_KEY.unknown}`);
+            return (
+              <React.Fragment key={r.id}>
+                <NavRow chevron={false} static lead={<AgentIcon icon={agentIconOf(r.id)} label={aiLabelOf(r.id) || r.id} size={22} />} title={aiLabelOf(r.id) || r.id} sub={sub}
+                  value={<span className={`iso-state ${ISO_TONE[r.state] || ''}`.trim()}>{value}</span>} />
+                {raw ? <HelpFold className="bot-setting-help iso-raw" title={t('chat.markdown.details')}><p>{raw}</p></HelpFold> : null}
+              </React.Fragment>
+            );
+          })}
+        <HelpFold className="bot-setting-help" title={t('mobile.me.safeHelp')}><p>{t('settings.isolation.help')}</p></HelpFold>
         {isolation && !isolation.platforms?.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.me.isoEmpty')}</span></span></div> : null}
       </Section>
       {user?.features?.sealed === true && onMemory ? (
@@ -254,7 +267,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
   });
   return (
     <Page title={t('nav.rail.themeMenu')} onBack={onBack}>
-      <Section title={t('settings.appearance.mode')} footer={t('mobile.me.themeFooter')}>
+      <Section className="seg-section" title={t('settings.appearance.mode')} footer={t('mobile.me.themeFooter')}>
         <div className="text-size-pick">
           <div className="seg seg-n" role="radiogroup" aria-label={t('settings.appearance.mode')} style={{ gridTemplateColumns: `repeat(${THEME_MODES.length}, minmax(0, 1fr))` }}>
             {THEME_MODES.map((m) => (
@@ -264,7 +277,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           </div>
         </div>
       </Section>
-      <Section title={t('mobile.me.textSize')} footer={t('mobile.me.textSizeFooter')}>
+      <Section className="seg-section" title={t('mobile.me.textSize')} footer={t('mobile.me.textSizeFooter')}>
         <div className="text-size-pick">
           <div className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.textSize')} style={{ gridTemplateColumns: `repeat(${TEXT_SIZES.length}, minmax(0, 1fr))` }}>
             {TEXT_SIZES.map((s) => (
@@ -278,7 +291,7 @@ export function DisplayPage({ theme, onTheme, onBack }) {
           </div>
         </div>
       </Section>
-      <Section title={t('mobile.me.aiView')} footer={t('mobile.me.aiViewFooter')}>
+      <Section className="seg-section" title={t('mobile.me.aiView')} footer={t('mobile.me.aiViewFooter')}>
         <div className="text-size-pick">
           <div className="seg seg-n" role="radiogroup" aria-label={t('mobile.me.aiView')} style={{ gridTemplateColumns: `repeat(${VIEW_MODES.length}, minmax(0, 1fr))` }}>
             {VIEW_MODES.map((m) => (
@@ -365,17 +378,21 @@ export default function Settings({ room, push, user, org, onGo, onBack, toast, t
         <NavRow icon="Megaphone" tone="t4" title={t('mobile.me.pushTitle')} value={state === 'denied' || state === 'failed' ? <span className="nav-warn">{pushShortText(t, state)}</span> : pushShortText(t, state)} onClick={() => onGo('settings.push')} />
       </Section>
       {/* 봇: 별칭·다른 사람이 내 봇 부르기·사용 기록. Mac 설정 › 봇과 같은 값이에요. */}
-      <Section>
+      <Section title={t('settings.group.agents')}>
         <NavRow icon="Bot" tone="t1" title={t('settings.nav.bot')} onClick={() => onGo('settings.bot')} />
         {user?.features?.svcBotConnectors === true || room?.remote ? <NavRow icon="Link" tone="t2" title={t('settings.nav.connections')} onClick={() => onGo('settings.connections')} /> : null}
+        {/* 작업 공간 규칙은 보기만(PR-07). Mac 과 같은 이름·아이콘 */}
+        {room?.remote ? <NavRow icon="Sparkle" tone="t3" title={t('settings.nav.rules')} onClick={() => onGo('settings.rules')} /> : null}
       </Section>
       <Section title={t('mobile.me.security')}>
         <NavRow icon="Shield" tone="t1" title={t('account.login.change')} onClick={() => onGo('settings.password')} />
         <NavRow icon="Phone" tone="t0" title={t('mobile.me.devices')} onClick={() => onGo('settings.devices')} />
         <ReplacementRequests room={room} toast={toast} />
       </Section>
-      <Section>
+      <Section title={t('settings.group.admin')}>
         <NavRow icon="Building" tone="t2" title={t('settings.nav.org')} value={company || (org?.isPublic ? t('mobile.me.none') : '')} onClick={() => onGo('org')} />
+        {/* 가입 승인(관리자만, PR-07): 회사 화면의 가입 승인 묶음으로 바로 */}
+        {org?.me?.orgAdmin ? <NavRow icon="PersonAdd" tone="t1" title={t('nav.rail.approvals')} onClick={() => onGo('org', { focus: 'pending' })} /> : null}
       </Section>
       {user.userBlocks === true || user.moderationReports === true ? (
         <Section title={t('settings.group.privacy')}>
@@ -534,6 +551,7 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
           <dl className="account-email"><dt className="field-label">{t('account.profile.email')}</dt><dd>{user.email}</dd></dl>
           <Field label={t('mobile.me.statusOptional')} hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
           <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('common.save')}</Busy>
+          {!changed ? <p className="page-actions-hint">{t('mobile.me.nothingChanged')}</p> : null}
         </div>
       </Section>
       {user.features?.selfHide === true ? (
@@ -673,6 +691,7 @@ export function PasswordPage({ room, toast, onBack }) {
       {problem ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
       <div className="page-actions">
         <Busy className="btn primary wide" disabled={!current || !next || !again} onClick={change} onError={(e) => setProblem(errorText(e))}>{t('account.login.apply')}</Busy>
+        {!current || !next || !again ? <p className="page-actions-hint">{t('mobile.me.pwFillAll')}</p> : null}
       </div>
     </Page>
   );
@@ -777,15 +796,75 @@ export function DevicesPage({ room, toast, onBack }) {
   );
 }
 
-export function OrgPage({ room, toast, onBack }) {
+/**
+ * 설정 › 작업 공간(보기만, 소유자 결정 PR-07): Mac 설정 › 작업 공간의 규칙을 같은 이름으로 보여 줘요. 바꾸기는 Mac 에서만.
+ * Mac 이 꺼져 있거나 옛 Mac 이면 까닭 한 줄.
+ */
+export function RulesPage({ room, onBack }) {
+  const { t } = useT();
+  const remote = room.remote;
+  const [rules, setRules] = useState(null);
+  const [problem, setProblem] = useState('');
+  const [again, setAgain] = useState(0);
+  const sid = remote?.mac?.sid || '';
+  useEffect(() => {
+    if (!remote || !sid) return undefined;
+    let live = true;
+    setProblem('');
+    remote.rules().then((r) => { if (live) setRules(r); }, (e) => { if (live) setProblem(e?.code === 'bad_op' ? t('mobile.me.rulesOldMac') : errorText(e)); });
+    return () => { live = false; };
+  }, [remote, sid, again, t]);
+  const onOff = (v) => <span className="nav-value">{v ? t('settings.org.onShort') : t('settings.org.offShort')}</span>;
+  const kv = (title, value) => <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">{title}</span></span>{value}</div>;
+  const n = (v, unit) => <span className="nav-value">{v == null ? '–' : t('mobile.me.rulesValue', { n: v, unit })}</span>;
+  return (
+    <Page title={t('settings.nav.rules')} onBack={onBack}>
+      {!remote || !sid ? <Section><p className="section-empty">{t('mobile.me.rulesNoMac')}</p></Section>
+        : problem ? <Section><p className="section-empty">{problem} <button type="button" className="link-btn" onClick={() => setAgain((x) => x + 1)}>{t('common.retry')}</button></p></Section>
+          : !rules ? <Section><p className="section-empty"><Spinner small /> {t('common.loading')}</p></Section> : (
+            <>
+              <Section title={t('settings.rules.tasks')}>
+                {kv(t('settings.rules.review'), onOff(rules.reviewBeforeShare))}
+                {kv(t('settings.rules.auto'), onOff(rules.aiAutoAnswer))}
+                {kv(t('settings.rules.flow'), onOff(rules.flowAutoJoin))}
+                {kv(t('settings.rules.askAi'), onOff(rules.askAi))}
+                {/* 한도가 풀리면 자동으로 이어서 하기(Mac 설정, 폰은 보기만). 옛 Mac 은 이 칸이 없어 줄을 숨겨요. */}
+                {typeof rules.aiAutoResume === 'boolean' ? kv(t('settings.rules.autoResume'), onOff(rules.aiAutoResume)) : null}
+              </Section>
+              <Section title={t('settings.rules.phone')}>
+                {kv(t('settings.rules.remote'), onOff(rules.remoteAi))}
+                {kv(t('settings.rules.remoteApprove'), onOff(rules.remoteApprovals))}
+              </Section>
+              <Section title={t('settings.rules.limits')} footer={t('mobile.me.rulesFooter')}>
+                {kv(t('settings.rules.mySettings'), onOff(rules.investigateWithMySettings))}
+                {kv(t('settings.rules.limitAsker'), n(rules.limits?.perAskerPerHour, t('settings.rules.perHour')))}
+                {kv(t('settings.rules.limitTotal'), n(rules.limits?.totalPerHour, t('settings.rules.perHour')))}
+                {kv(t('settings.rules.limitConcurrent'), n(rules.limits?.concurrent, t('settings.rules.count')))}
+                {kv(t('settings.rules.limitUsage'), n(rules.usageWarnAt, '%'))}
+              </Section>
+            </>
+          )}
+    </Page>
+  );
+}
+
+// focus: 'pending' 이면 열자마자 가입 승인 묶음으로 내려가요(설정 › 가입 승인, PR-07)
+export function OrgPage({ room, toast, onBack, focus = '' }) {
   const { t } = useT();
   const [org, setOrg] = useState(null);
   const [pending, setPending] = useState([]);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focus !== 'pending' || !org || focused.current) return;
+    focused.current = true;
+    requestAnimationFrame(() => document.querySelector('.org-pending')?.scrollIntoView({ block: 'start' }));
+  }, [focus, org]);
   const [problem, setProblem] = useState('');
   const [handoff, setHandoff] = useState(null); // undefined: 같은 회사 구성원을 고르는 중
   const [appointing, setAppointing] = useState(false); // 서브 관리자로 지정할 사람을 고르는 중
   const [appointPick, setAppointPick] = useState(null); // 고른 사람(아래 [지정]으로 확정)
   const [rejecting, setRejecting] = useState(null); // 가입 신청을 거절할지 묻는 중인 사람
+  const [approvingAll, setApprovingAll] = useState(false); // [모두 승인]을 확인하는 중
   const [askAuto, setAskAuto] = useState(false); // 가입 방식을 '승인 없이 바로 가입'으로 바꿀지 묻는 중
   const [hiding, setHiding] = useState(false); // 구성원 목록에서 숨길 사람을 고르는 중
   const [hidePick, setHidePick] = useState(null); // 고른 사람(아래 [숨기기]로 확정)
@@ -912,20 +991,22 @@ export function OrgPage({ room, toast, onBack }) {
                   {member.canScope ? <button type="button" className="btn small gray" onClick={() => setScopeAsk({ member, on: false })}>{t('settings.org.scopeOpen')}</button> : null}
                 </div>
               ))}
-              {!limited.length ? <p className="sheet-note">{t('settings.org.scopeNone')}</p> : null}
+              {!limited.length ? <p className="section-empty">{t('settings.org.scopeNone')}</p> : null}
               {scopeOthers.length ? <NavRow icon="Lock" tone="t3" title={t('settings.org.scopeAdd')} chevron={false} onClick={() => setScoping(true)} /> : null}
             </Section>
           ) : null}
           {org.me?.orgAdmin ? (
-            <Section title={t('settings.org.pending')} footer={autoOn ? t('mobile.me.pendingFooterAuto') : t('mobile.me.pendingFooterOrg')}>
+            <Section className="org-pending" title={t('settings.org.pending')} footer={autoOn ? t('mobile.me.pendingFooterAuto') : t('mobile.me.pendingFooterOrg')}>
+              {/* [모두 승인](소유자 결정 MX-P02, Mac 과 같게): 줄의 [승인]은 보조, 여러 건이면 목록 위 주 단추 하나 */}
+              {pending.length > 1 ? <div className="org-bulk"><button type="button" className="btn small primary" onClick={() => setApprovingAll(true)}>{t('ui.approveAll')}</button></div> : null}
               {pending.length ? pending.map((u) => (
                 <div key={u.id} className="org-person">
                   <span className="avatar">{initial(u.name)}</span>
                   <span className="tx"><b>{u.name}{u.title ? ` · ${u.title}` : ''}</b><small>{u.email} · {shortWhen(u.createdAt)}</small></span>
                   <button type="button" className="btn small gray" onClick={() => setRejecting(u)}>{t('ui.reject')}</button>
-                  <Busy className="btn small primary" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approve')}</Busy>
+                  <Busy className="btn small gray" onClick={() => decide(u, 'active')} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approve')}</Busy>
                 </div>
-              )) : <Empty icon="People" title={t('mobile.me.pendingNone')} />}
+              )) : <p className="section-empty">{t('mobile.me.pendingNone')}</p>}
             </Section>
           ) : null}
           {org.me?.orgRole === 'main' && Array.isArray(org.admins) && org.admins.some((admin) => admin.role === 'main') ? (
@@ -1019,6 +1100,21 @@ export function OrgPage({ room, toast, onBack }) {
               <Busy className="btn big primary" onClick={async () => { await setJoin(true); setAskAuto(false); }} onError={(e) => toast(errorText(e), 'bad')}>{t('account.login.apply')}</Busy>
             </div>
           </Sheet>
+          <Sheet open={approvingAll} title={t('ui.approveAllAsk', { n: pending.length })} onClose={() => setApprovingAll(false)}>
+            <div className="sheet-actions">
+              <button type="button" className="btn big gray" onClick={() => setApprovingAll(false)}>{t('common.cancel')}</button>
+              <Busy className="btn big primary" onClick={async () => {
+                // 중간에 실패해도 앞서 승인한 수를 알리고 목록을 다시 읽어요(목록 읽기 실패만 onError 가 알림)
+                let n = 0;
+                let err = null;
+                try { for (const u of pending) { await room.api('PATCH', `/api/org/users/${u.id}`, { status: 'active' }); n += 1; } } catch (e) { err = e; }
+                setApprovingAll(false);
+                await load();
+                if (err) toast(n ? t('ui.approvePartial', { n, failed: pending.length - n }) : errorText(err), 'bad');
+                else { haptic('ok'); toast(t('ui.approvedN', { n })); }
+              }} onError={(e) => toast(errorText(e), 'bad')}>{t('ui.approveAll')}</Busy>
+            </div>
+          </Sheet>
           <Sheet open={!!rejecting} title={rejecting ? t('mobile.me.rejectAsk', { name: rejecting.name }) : ''} onClose={() => setRejecting(null)}>
             <p className="sheet-note">{t('mobile.me.rejectNote')}</p>
             <div className="sheet-actions">
@@ -1052,6 +1148,7 @@ function ServiceRows() {
       {SERVICE_PAGES.map(([path, label, icon]) => (
         <NavRow key={path} icon={icon} tone="t5" title={t(label)} chevron={false} value={<Icon.Out size={16} className="nav-out" />} onClick={() => window.room.openExternal(PUBLIC_SITE_ORIGIN + path)} />
       ))}
+      <NavRow icon="Mail" tone="t5" title={t('settings.about.support')} sub={SUPPORT_EMAIL} chevron={false} value={<Icon.Out size={16} className="nav-out" />} onClick={() => window.room.openExternal(`mailto:${SUPPORT_EMAIL}`)} />
     </Section>
   );
 }

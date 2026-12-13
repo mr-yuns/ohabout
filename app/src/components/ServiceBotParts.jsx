@@ -110,11 +110,10 @@ export function ExtAskRow({ a, onAct, compact = false, primary = true, now = Dat
         {expired && <small className="svc-mut">{t('bots.ext.expired')}</small>}
       </div>
       <div className="svc-ask-btns">
-        {/* 알림 목록의 낮은 줄(compact): 작은 [무시] [이번만 실행] [늘 허용] 이 줄 아래에 나란히(알림 판·시안 pop.noti) */}
+        {/* 알림 목록의 낮은 줄(compact)도 [무시] [이번만 승인] + ⋯(항상 승인) 한 줄(소유자 결정 MX-P08: 좁은 칸에서 [항상 승인]이 혼자 둘째 줄로 꺾였음) */}
         <button type="button" className={`btn sm${compact ? ' text' : ''}`} disabled={!!busy} onClick={() => act('ignore')}>{t('home.svc.ignore')}</button>
         <button type="button" className={`btn sm${!compact && primary ? ' primary' : ''}`} disabled={!!busy} onClick={() => act('once')}>{expired ? t('home.svc.resend') : loop ? t('home.svc.runLoop') : t('home.svc.runOnce')}</button>
-        {compact && !loop && <button type="button" className="btn sm" disabled={!!busy} title={t('bots.ext.alwaysTitle')} onClick={() => act('always')}>{t('home.svc.allowAlways')}</button>}
-        {!compact && !loop && (
+        {!loop && (
           <>
             <button type="button" className="icon-btn sm" aria-label={t('bots.ext.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={14} /></button>
             {menu && (

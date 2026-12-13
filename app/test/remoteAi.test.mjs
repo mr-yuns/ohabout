@@ -39,6 +39,8 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     soloStop: async (key) => { calls.push(['soloStop', key]); return true; },
     soloRead: async (key) => { calls.push(['soloRead', key]); return key === 'claude:k1'; },
     roomAsk: async (roomId, text) => { calls.push(['roomAsk', roomId, text]); },
+    roomRewrite: async (roomId, text, style) => { calls.push(['roomRewrite', roomId, text, style]); return `${text}(다듬음)`; },
+    rules: async () => ({ reviewBeforeShare: true, aiAutoAnswer: 0, flowAutoJoin: false, askAi: true, remoteAi: true, remoteApprovals: false, investigateWithMySettings: false, limits: { perAskerPerHour: 10, totalPerHour: 9999, concurrent: 2 }, usageWarnAt: 80, secret: 'x' }),
     roomLog: async () => Array.from({ length: 45 }, (_, i) => ({ id: `l${i}`, type: i % 2 ? 'ai' : 'me', text: `줄 ${i}` })),
     roomStop: async (roomId) => { calls.push(['roomStop', roomId]); return true; },
     wsInfo: async (roomId) => { calls.push(['wsInfo', roomId]); return publicWorkspace(ws.get(roomId) || { has: false, available: true, carry: true, folder: '/Users/me/shop' }); },
@@ -782,7 +784,7 @@ test('ask.find: 찾을 말·워크스페이스 모양을 보고 Mac 의 찾기 �
   const t = setup();
   const r = t.resultOf(await t.ask('ask.find', { query: ' 배포 ', spaceId: 2 }));
   assert.deepEqual(t.calls.find((c) => c[0] === 'askFind'), ['askFind', '배포', 2]);
-  assert.deepEqual(r.value.hits, [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', preview: '롤백 담당은 박서준 님으로 확인했어요' }]);
+  assert.deepEqual(r.value.hits, [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', authorId: 9, authorIsAi: false, createdAt: '2026-12-05T14:16:00Z', preview: '롤백 담당은 박서준 님으로 확인했어요' }]);
   assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포' }, { from: null })).error?.code, 'bad_request', '보낸 폰을 모르면 거절');
   for (const args of [{}, { query: '' }, { query: 'a'.repeat(201) }, { query: '배포', spaceId: 0 }, { query: '배포', spaceId: '1' }]) assert.equal(t.resultOf(await t.ask('ask.find', args)).error?.code, 'bad_request');
 });
@@ -965,4 +967,71 @@ test('진행: 생각 글은 보내지 않아도 이어 붙인 글에서 제목�
   assert.equal(ch[1].title, '파일 먼저 보기', '글이 더 늘어도 제목 유지');
   assert.ok(!JSON.stringify(ch).includes('비밀'), '글은 보내지 않음');
   assert.equal(ch.at(-1).done, true);
+});
+
+test('폰 문장 다듬기(room.rewrite)는 화면과 같은 길로 다듬은 글만 돌려주고, 규칙 보기(rules)는 정해진 칸만 보내요(폰 점검 PR-06·PR-07)', async () => {
+  const t = setup();
+  const res = t.resultOf(await t.ask('room.rewrite', { roomId: 3, text: '안녕', style: 'polite' }));
+  assert.deepEqual(res.value, { text: '안녕(다듬음)' });
+  assert.deepEqual(t.calls.find((c) => c[0] === 'roomRewrite'), ['roomRewrite', 3, '안녕', 'polite']);
+  assert.equal(t.resultOf(await t.ask('room.rewrite', { roomId: 3, text: '안녕', style: 'weird' })).error.code, 'bad_request');
+  const rules = t.resultOf(await t.ask('rules', {})).value;
+  assert.deepEqual(rules, { reviewBeforeShare: true, aiAutoAnswer: false, flowAutoJoin: false, askAi: true, remoteAi: true, remoteApprovals: false, investigateWithMySettings: false, aiAutoResume: true, limits: { perAskerPerHour: 10, totalPerHour: null, concurrent: 2 }, usageWarnAt: 80 });
+});
+
+// ---------- 에이전트 진행 표시 PR 4(설계 agent-visibility 4.7): 작업판·한도 기다림을 폰에 실제로 보냄, 새 요청, 옛 폰·옛 Mac 호환
+const BOARD = [
+  { id: 'd1', kind: 'shell', title: 'npm test', state: 'done', startedAt: 1, endedAt: 9, output: '/Users/me/SECRET-OUTPUT', steps: [] },
+  { id: 'a1', kind: 'agent', title: '기준 측정 비교', agent: 'general-purpose', state: 'running', startedAt: 100, lastAt: 200, tools: 23, summary: '로그 파일을 비교하는 중', toolUseId: 'tu1', steps: [{ id: 'x1', label: '명령 실행', target: 'node bench.mjs', group: 'command', status: 'running', input: 'SECRET-INPUT' }] },
+];
+test('폰 작업판: 보는 중이면 extra 이벤트(도는 것 먼저, 출력 경로·도구 입력은 뺌), 처음 볼 때(watch)도 extra, 진행이 없어도', async () => {
+  const t = setup();
+  t.deps.liveSnapshot = async () => ({ live: null, queue: [], extra: { tasks: BOARD, wait: { state: 'scheduled', resetAt: 5e12, n: 1, kind: 'five_hour', platform: 'claude', sub: 2, waitingOn: true }, suggestion: '다음 요청 제안' } });
+  const view = t.resultOf(await t.ask('solo.watch', { key: 'claude:k1' })).value;
+  assert.equal(view.live, null);
+  assert.deepEqual(view.extra.tasks.map((x) => [x.id, x.state]), [['a1', 'running'], ['d1', 'done']]);
+  assert.deepEqual(view.extra.wait, { state: 'scheduled', resetAt: 5e12, n: 1, kind: 'five_hour', platform: 'claude', sub: 2, waitingOn: true });
+  assert.ok(view.extra.at > 0, 'Mac 시계(폰이 시계 차를 뺌)');
+  assert.equal(view.extra.suggestion, undefined);
+  const raw = JSON.stringify(view);
+  for (const s of ['SECRET-OUTPUT', 'SECRET-INPUT']) assert.ok(!raw.includes(s), s);
+  assert.deepEqual(view.extra.tasks[0].steps, [{ id: 'x1', label: '명령 실행', target: 'node bench.mjs', group: 'command', status: 'running' }]);
+  t.r.live('claude:k1', { extra: { tasks: [], wait: { state: 'running', resetAt: null, n: 0, kind: '', platform: 'claude' } } });
+  const ev = t.events('extra').at(-1);
+  assert.deepEqual(ev.extra.tasks, []);
+  assert.equal(ev.extra.wait.state, 'running');
+  t.r.live('claude:zzz', { extra: { tasks: BOARD } });
+  assert.equal(t.events('extra').length, 1, '보지 않는 범위에는 보내지 않음');
+  // 범위 상태가 비면(로그아웃 등) 빈 extra 로 지움
+  t.r.live('claude:k1', { extra: {} });
+  assert.deepEqual(t.events('extra').at(-1).extra, {});
+});
+
+test('폰용 조각·기록 줄: 보조 AI 줄의 작업 상태·시작 시각·요약, 결과 줄의 누가·파일·한도·이어 가기(옛 줄 모양은 그대로)', () => {
+  const p = slimPart({ id: 'tu1', kind: 'tool', tool: 'Agent', label: '보조 에이전트', target: '기준 측정 비교', group: 'agent', status: 'done', input: 'SECRET', startedAt: 100, note: '로그 파일을 비교하는 중', stats: { tools: 4, tokens: 900, ms: 1000 }, task: { id: 'a1', state: 'running' } });
+  assert.deepEqual(p, { id: 'tu1', kind: 'tool', tool: 'Agent', label: '보조 에이전트', target: '기준 측정 비교', status: 'done', group: 'agent', task: { id: 'a1', state: 'running' }, startedAt: 100, note: '로그 파일을 비교하는 중', stats: { tools: 4, tokens: 900, ms: 1000 } });
+  assert.deepEqual(slimPart({ id: 'r', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.js', group: 'read', status: 'done', startedAt: 5 }), { id: 'r', kind: 'tool', tool: 'Read', label: '읽기', target: 'a.js', status: 'done', group: 'read' }, '보통 도구 줄은 예전 모양 그대로');
+  const bg = slimEntry({ id: 'b', type: 'ai', auto: 'edit', text: '백그라운드 실행이 파일 3개를 고쳤어요.', bg: { task: '기준 측정 비교', n: 3, files: ['a.mjs', 'b.mjs', 'c.mjs', 'd', 'e', 'f'] } });
+  assert.deepEqual([bg.auto, bg.bg], ['edit', { task: '기준 측정 비교', n: 3, files: ['a.mjs', 'b.mjs', 'c.mjs', 'd', 'e'] }]);
+  assert.equal(bg.text, '백그라운드 실행이 파일 3개를 고쳤어요.', '옛 폰은 이 글을 그대로');
+  assert.deepEqual([slimEntry({ id: 'x', type: 'ai', auto: true, autoTask: '폰 점검', text: '답' }).autoTask, slimEntry({ id: 'x', type: 'ai', auto: true, text: '답' }).auto], ['폰 점검', true]);
+  assert.deepEqual(slimEntry({ id: 'l', type: 'error', text: '작업을 끝내지 못했어요', limit: { resetAt: 1234 } }).limit, { resetAt: 1234 });
+  assert.deepEqual(slimEntry({ id: 's', type: 'session', text: '한도가 풀려 이어서 진행했어요', resume: { at: 9, n: 1 } }).resume, { at: 9, n: 1 });
+  assert.deepEqual(slimRow({ key: 'claude:k', ai: 'claude', at: 1, limitWait: { state: 'scheduled', resetAt: 77 }, bgTasks: 2 }), { key: 'claude:k', ai: 'claude', name: '', cwd: '', at: 1, limitWait: { state: 'scheduled', resetAt: 77 }, bgTasks: 2 });
+});
+
+test('새 요청 task.stop·wait.*: Mac 의 같은 길로, 모양이 틀리면 실행부에 닿지 않음, 옛 Mac(의존 없음)은 bad_op', async () => {
+  const t = setup();
+  t.deps.stopTask = async (scope, id) => { t.calls.push(['stopTask', scope, id]); return true; };
+  t.deps.limitAction = async (scope, action) => { t.calls.push(['limitAction', scope, action]); return { ok: true }; };
+  assert.equal(t.resultOf(await t.ask('task.stop', { key: 'claude:k1', taskId: 'a1' })).value.stopped, true);
+  assert.deepEqual(t.resultOf(await t.ask('wait.cancel', { roomId: 12 })).value, { ok: true });
+  for (const op of ['wait.now', 'wait.accept', 'wait.drop']) await t.ask(op, { key: 'claude:k1' });
+  assert.deepEqual(t.calls.filter((c) => ['stopTask', 'limitAction'].includes(c[0])), [['stopTask', 'claude:k1', 'a1'], ['limitAction', 12, 'cancel'], ['limitAction', 'claude:k1', 'now'], ['limitAction', 'claude:k1', 'accept'], ['limitAction', 'claude:k1', 'drop']]);
+  assert.equal(t.resultOf(await t.ask('task.stop', { key: 'claude:k1', taskId: '../x y' })).ok, false);
+  assert.equal(t.resultOf(await t.ask('wait.now', { key: 'claude:k1', roomId: 1 })).ok, false, '범위는 하나만');
+  delete t.deps.limitAction;
+  delete t.deps.stopTask;
+  assert.equal(t.resultOf(await t.ask('wait.now', { key: 'claude:k1' })).error.code, 'bad_op');
+  assert.equal(t.resultOf(await t.ask('task.stop', { key: 'claude:k1', taskId: 'a1' })).error.code, 'bad_op');
 });

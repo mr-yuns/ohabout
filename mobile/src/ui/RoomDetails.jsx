@@ -7,7 +7,10 @@ import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiM
 import { botMemoryName, botNameOf, botOthersHere, botPlatformHere } from '@core/botName.mjs';
 import { roomKind, roomKindName, thisRoom } from '@core/roomTerms.mjs';
 import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
-import { Avatar, Choice, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, Choice, HelpFold, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { roomExitAction } from '@app/lib/roomExit.js';
+import { leaveDmAsk } from '@app/lib/dmList.js';
+import { leaveRoomAsk } from '@app/lib/historyText.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
 import { RoomSvcSection } from './ServiceBots.jsx';
 import RoomInvite from './RoomInvite.jsx';
@@ -57,7 +60,7 @@ function BotOthersChoice({ value, fallback, busy, onChange, place = null }) {
   return (
     <section className="room-details-bot" aria-busy={busy}>
       <div className="room-details-prefs">
-        <Switch label={botOthersHere(place, t)} hint={t('mobile.me.othersHelp')} checked={on} disabled={busy} onChange={(v) => onChange(v ? 'members' : 'off')} />
+        <Switch label={botOthersHere(place, t)} checked={on} disabled={busy} onChange={(v) => onChange(v ? 'members' : 'off')} />
       </div>
       <p className="sheet-note room-details-bot-state">
         {own ? tSlots(t, 'mobile.details.botOwn', { reset: <button type="button" className="link-btn" disabled={busy} onClick={() => { haptic('tap'); onChange(null); }}>{t('mobile.details.botReset')}</button> }) : t('mobile.details.botFollows')}
@@ -122,10 +125,17 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
       {platform ? <BotPlatformChoice {...platform} place={place} /> : null}
       {chain || onMemory ? (
         <div className="room-details-prefs">
-          {chain ? <Switch label={t('settings.bot.chain')} hint={t('bots.core.chainHelp')} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
+          {chain ? <Switch label={t('settings.bot.chain')} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
           {onMemory ? <NavRow icon="Bookmark" tone="t3" title={botMemoryName(place, t)} sub={t('mobile.details.memorySub', { where: thisRoom(place, '에서', t) })} // hangul-ok: phase 4.4 (josa arg of the core helper)
              onClick={onMemory} /> : null}
         </div>
+      ) : null}
+      {/* 봇 줄 설명은 2~3줄이라 줄 아래에 펼쳐 두지 않고 접어 둬요(점검 PX-015) */}
+      {bot || chain ? (
+        <HelpFold className="room-details-help" title={t('mobile.details.botHelp')}>
+          {bot ? <p>{t('mobile.me.othersHelp')}</p> : null}
+          {chain ? <p>{t('bots.core.chainHelp')}</p> : null}
+        </HelpFold>
       ) : null}
       {members.length > 0 ? (
         <section className="room-details-members">
@@ -224,7 +234,8 @@ const cannotRead = (e) => [401, 403, 404].includes(e?.status) || ['no_room', 'no
 const unsupportedPrefs = (e) => [405, 501].includes(e?.status) || (e?.status === 404 && !e.code)
   || ['not_found', 'not_room_server'].includes(e?.code);
 
-export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, botDefault = 'members', botPlatform = '', onMemory = null, toast = null }) {
+// onBookmarks: 북마크 목록 화면으로(소유자 결정 PR-01). onLeft: 채널·다이렉트 메시지에서 나간 뒤(방 화면을 닫고 목록을 다시 받음, PR-10)
+export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, botDefault = 'members', botPlatform = '', onMemory = null, toast = null, onBookmarks = null, onLeft = null, startInvite = false }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(load·이벤트)에 그때의 언어로 글을 만들어요(deps 에 넣지 않아 언어를 바꿔도 다시 불러오지 않음)
   tRef.current = t;
@@ -241,6 +252,9 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const [busy, setBusy] = useState(false);
   const [noSettings, setNoSettings] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  // 빈 채널의 [사람 초대](MX-P05)로 열면 초대 시트부터
+  useEffect(() => { if (open && startInvite) setInviteOpen(true); }, [open, startInvite]);
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const [denied, setDenied] = useState(false);
   const writing = useRef(false);
   const gone = useRef(false);
@@ -419,6 +433,17 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     }
   }
   const info = data?.info || snapshot?.room;
+  // 방 하나를 받은 자료에는 joined 가 없을 수 있어 구성원 목록에 내가 있는지로 봐요
+  const exit = onLeft && info ? roomExitAction({ ...info, joined: info.joined ?? !!data?.members?.some((m) => m.userId === userId) }) : null;
+  // 다이렉트 메시지는 나가면 내 화면의 메시지만 지우고(/clear), 채널은 구성원에서 빠져요(/leave). Mac(App.jsx)과 같은 요청이에요.
+  const leave = async () => {
+    await room.api('POST', `/api/rooms/${roomId}/${exit === 'leaveDm' ? 'clear' : 'leave'}`);
+    setLeaveOpen(false);
+    onClose();
+    haptic('ok');
+    toast?.(t(exit === 'leaveDm' ? 'mobile.details.leftDm' : 'mobile.details.leftChannel'));
+    onLeft();
+  };
   const memberRows = data?.members || snapshot?.members || [];
   const mine = memberRows.find((m) => m.userId === userId);
   const botRow = mine && !mine.bot && 'botOthers' in mine && !info?.archived
@@ -443,8 +468,19 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
           {open && mine ? <RoomSvcSection room={room} roomId={roomId} info={info} toast={toast} /> : null}
           {collectionError && <p className="room-details-error" role="alert">{collectionError}</p>}
           {open && onJump && <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={id => { onClose(); onJump(id); }} />}
+          {/* 북마크 목록으로 가는 자리(PR-01): 북마크한 직후 알림의 [보기] 말고도 늘 여기서 열어요 */}
+          {onBookmarks ? <div className="room-details-prefs"><NavRow icon="Bookmark" tone="t3" title={t('chat.bookmarks.title')} sub={t('chat.bookmarks.desc')} onClick={() => { onClose(); onBookmarks(); }} /></div> : null}
+          {/* 나가기(PR-10): Mac 방 메뉴와 같은 서버 동작·같은 확인 글. 혼자 남은 채널은 나가기가 아니라 삭제라 Mac 에서 해요 */}
+          {exit === 'leave' || exit === 'leaveDm' ? <div className="room-details-prefs room-details-leave"><NavRow icon="Exit" tone="danger" danger chevron={false} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onClick={() => setLeaveOpen(true)} /></div> : null}
         </>
       ) : null}
+    </Sheet>
+    <Sheet open={open && leaveOpen} onClose={() => setLeaveOpen(false)} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}>
+      <div className="logout-sheet">
+        <p className="sheet-note">{exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId))}</p>
+        <Busy className="sheet-item danger strong" onClick={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }}><Icon.Exit size={20} /><span>{t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}</span></Busy>
+        <button type="button" className="sheet-item cancel" onClick={() => { haptic('tap'); setLeaveOpen(false); }}><span>{t('common.cancel')}</span></button>
+      </div>
     </Sheet>
     {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}
     </>

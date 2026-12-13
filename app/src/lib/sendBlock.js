@@ -27,8 +27,8 @@ export const SEND_BLOCK_NOTE = tTable('misc.send', ['keyWaiting', 'uploading', '
  */
 export function composerWarnings({ fileError = '', rewriteError = '', connected, over, length = 0, limit = 0, blockNote = '', queued = false }) {
   const list = [rewriteError, fileError];
-  // 연결이 끊겼을 때는 방 머리 줄 아래 연결 띠가 알려요(시안 strip.conn.long: 입력칸에는 안내가 없음). 입력칸에는 더 붙이지 않아요.
-  if (!connected) { /* 띠가 알림 */ }
+  // 연결이 끊긴 동안은 입력칸 아래에도 늘 까닭을 보여요(MX-010·P09 대신 할 일): 줄을 세울 수 있는 입력칸은 '연결되는 대로 보내요', 아니면 '지금은 못 보내요'.
+  if (!connected) list.push(tNow(queued ? 'misc.send.offlineQueued' : 'misc.send.offline'));
   else if (over) list.push(tNow('misc.send.over', { length: num(length), limit: num(limit) }));
   else if (blockNote) list.push(blockNote);
   return list.filter(Boolean);

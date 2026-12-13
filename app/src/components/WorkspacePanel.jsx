@@ -559,6 +559,8 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           <h2>{t('workspace.name')}</h2>
           {/* 개인정보 안내는 여기 한 곳에만 둡니다(자물쇠와 말풍선). */}
           <Tip text={t('workspace.panel.private')}>{(id) => <span className="private-note" tabIndex={0} aria-label={t('workspace.panel.private')} aria-describedby={id}><Icon.Lock size={12} /></span>}</Tip>
+          {/* 탭 줄이 제목을 대신하는 칸에서도 머리가 비지 않게(MX-007): 열린 작업 공간이면 폴더 이름, 아니면 '나만 볼 수 있어요' */}
+          <span className="panel-sub ws-head-sub">{ws?.has && ws.folder ? pathParts(ws.folder).base || ws.folder : t('workspace.panel.private')}</span>
         </div>
         {/* 채팅방 봇의 플랫폼·모델은 채널 머리글의 내 봇 칩(BotChip.jsx)에서, 내 역할은 채널 정보에서 바꿔요. 이 패널에는 작업 공간 플랫폼·작업 폴더(머리줄 칩)·모델(입력칸 아래)·작업 공간 설정(⋯ 메뉴)을 둬요. */}
         {/* 넓게 보기: 이 작업 공간을 에이전트 탭의 탭으로 크게 열어요(이미 열려 있으면 그 탭으로) */}
@@ -686,8 +688,9 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           {!wsLocal?.aiDown && !(!ready && local?.folderState === 'ok') && !isAcpPlatform(wsAi) && <Tools roomId={room.id} ai={wsAi} />}
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
           <AiChat api={api} scopeKey={room.id} ai={wsAi} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
-            empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} /> : firstAction && <EmptyState action={firstAction} />}
-            composer={wsGate ? <WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && ['claude', 'codex'].includes(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} /> : null}
+            // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
+            empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && ['claude', 'codex'].includes(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
+            composer={wsGate ? <span hidden /> : null} // 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠)
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}
             top={!room.archived && !wsGate && <>

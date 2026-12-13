@@ -1782,6 +1782,11 @@ export const FEATURE_ROWS = Object.freeze([
  },
  {
   "area": "17",
+  "name": "설정 › 언어 탭 열기",
+  "mode": "B"
+ },
+ {
+  "area": "17",
   "name": "링크 미리보기",
   "mode": "D"
  },

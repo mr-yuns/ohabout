@@ -44,7 +44,8 @@ function useWorkspace(remote, roomId) {
     } catch (e) {
       if (request.current === id) {
         setWs(null);
-        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : { text: errorText(e), retry: true });
+        // Mac 이 꺼져 있으면 위 'Mac 꺼짐' 띠가 이미 알려요: 같은 말을 한 줄 더 두지 않아요(점검 PX-051)
+        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : e?.code === 'offline' ? { text: '', retry: false, offline: true } : { text: errorText(e), retry: true });
       }
     } finally { if (request.current === id) setLoading(false); }
   }, [remote, roomId, t]);
@@ -207,14 +208,14 @@ export function FlowStartBar({ remote, roomId, ws, toast, onWs }) {
 
 /** 한 방의 작업 공간 */
 /** 남의 글이 든 세션 알림(3a-2): Mac(WorkspaceParts.jsx SharedNotice)과 같은 글, [닫기]는 Mac 과 같은 길(ws.noticeClose). 막지 않아요. */
-export function SharedNotice({ remote, roomId, ws, onWs }) {
+export function SharedNotice({ remote, roomId, ws, onWs, toast = null }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   if (!ws?.sharedNotice) return null;
   const close = async () => {
     if (busy) return;
     setBusy(true);
-    try { const next = await remote.ws.noticeClose(roomId); if (next) onWs?.(next); } catch { /* 다음에 다시 보임 */ } finally { setBusy(false); }
+    try { const next = await remote.ws.noticeClose(roomId); if (next) onWs?.(next); } catch (e) { toast?.(errorText(e), 'bad'); /* 알림은 남아 다시 누를 수 있어요(점검 B-006) */ } finally { setBusy(false); }
   };
   return (
     <div className="ws-alert" role="note">
@@ -226,14 +227,14 @@ export function SharedNotice({ remote, roomId, ws, onWs }) {
 }
 
 /** 남의 글·바깥 글 차례에서 작업 기억이 바뀜(3a-2 2차): Mac(WorkspaceParts.jsx MemoryNotice)과 같은 글. 파일은 Mac 에 있어 폰은 [확인했어요]만. */
-export function MemoryNotice({ remote, roomId, ws, onWs }) {
+export function MemoryNotice({ remote, roomId, ws, onWs, toast = null }) {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   if (!ws?.memoryTaint) return null;
   const ok = async () => {
     if (busy) return;
     setBusy(true);
-    try { const next = await remote.ws.memoryOk(roomId); if (next) onWs?.(next); } catch { /* 다음에 다시 보임 */ } finally { setBusy(false); }
+    try { const next = await remote.ws.memoryOk(roomId); if (next) onWs?.(next); } catch (e) { toast?.(errorText(e), 'bad'); /* 알림은 남아 다시 누를 수 있어요(점검 B-006) */ } finally { setBusy(false); }
   };
   return (
     <div className="ws-alert" role="note">
@@ -245,13 +246,13 @@ export function MemoryNotice({ remote, roomId, ws, onWs }) {
 }
 
 /** 같은 세션 알림·작업 기억 알림의 한 묶음(3a-2 3차): Mac(WorkspaceParts.jsx WorkspaceNotes)과 같은 차례·낮은 강조의 줄, 둘 다 없으면 그리지 않아요. */
-export function WorkspaceNotes({ remote, roomId, ws, onWs }) {
+export function WorkspaceNotes({ remote, roomId, ws, onWs, toast = null }) {
   const { t } = useT();
   if (!ws?.sharedNotice && !ws?.memoryTaint) return null;
   return (
     <div className="ws-alerts" role="group" aria-label={t('workspace.alerts')}>
-      <SharedNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} />
-      <MemoryNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} />
+      <SharedNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} toast={toast} />
+      <MemoryNotice remote={remote} roomId={roomId} ws={ws} onWs={onWs} toast={toast} />
     </div>
   );
 }
@@ -326,12 +327,12 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       // 작업 공간 정보를 받지 못한 까닭(옛 Mac 이면 업데이트 안내)은 소개 글에 붙이지 않고 머리줄의 안내 줄(칩 아래 줄과 같은 모양)로 따로 보여요(5단계 1차 검토 M7)
       head={<>
         {loading && !ws ? <MacWaitNotice mac={remote.mac} /> : null}
-        {failed && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
+        {failed?.text && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
           <p className="ws-note" role="status">{failed.text}</p>
           {failed.retry && remote.mac ? <button type="button" className="link-btn" onClick={read}>{t('common.retry')}</button> : null}
         </div> : null}
         <WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} />
-        <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} />
+        <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />
         {decisionId && ws?.has && reviewed !== target ? <div className="ws-alert"><p>{t('mobile.wsScreen.reviewPrivate')}</p><Busy className="btn primary" onClick={review}>{t('mobile.wsScreen.reviewStart')}</Busy></div> : null}
         {!decisionId && ws?.has && ws.collaborationStart === 'failed' ? <div className="ws-alert"><p role="status">{t('mobile.wsScreen.startFailed')}</p><Busy className="btn" onClick={() => open(false)}>{t('common.retry')}</Busy></div> : null}
         {ws?.has ? <FlowStartBar remote={remote} roomId={roomId} ws={ws} toast={toast} onWs={setWs} /> : null}
@@ -339,6 +340,9 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       composer={gate ? <><OpenBar ws={ws} onOpen={open} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div> : null}
       intro={gate ? (
         <Empty icon="Bot" title={wsRoomText(t).noneTitle(kind)}>{wsText(t).phoneOpenMac}</Empty>
+      ) : failed?.offline ? (
+        // Mac 이 꺼져 있을 때는 지금 보낼 수 있는 것처럼 읽히지 않게(점검 PX-051)
+        <Empty icon="Bot" title={t('mobile.wsScreen.macOffTitle')}>{wsRoomText(t).introText(kind)}</Empty>
       ) : (
         <Empty icon="Bot" title={wsRoomText(t).introTitle(kind)}>{wsRoomText(t).introText(kind)}</Empty>
       )}

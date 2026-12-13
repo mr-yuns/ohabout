@@ -34,14 +34,14 @@
 .pull-refresh[data-pull="ready"] .pull-refresh-ring { color: var(--ink); }
 
 /* 옅은 안내: 당길 때만 보이고, 새로 읽는 동안·끝날 때는 숨깁니다. */
-.pull-refresh-hint { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.pull-refresh-hint { font-size: var(--fs-caption); color: var(--muted); white-space: nowrap; }
 .pull-refresh-go { display: none; }
 .pull-refresh[data-pull="ready"] .pull-refresh-more { display: none; }
 .pull-refresh[data-pull="ready"] .pull-refresh-go { display: inline; }
 .pull-refresh:not([data-pull]) .pull-refresh-hint, .pull-refresh[data-state="busy"] .pull-refresh-hint { display: none; }
 
 /* 실패 한 줄: 목록 바로 위 */
-.pull-refresh-error { margin: 0 0 6px; font-size: var(--fs-sm); color: var(--danger-ink, var(--danger)); overflow-wrap: anywhere; }
+.pull-refresh-error { margin: 0 0 6px; font-size: var(--fs-meta); color: var(--danger-ink, var(--danger)); overflow-wrap: anywhere; }
 
 /* 움직임 줄이기: 자라고 줄어드는 움직임은 없애되, 새로 읽는 동안의 스피너는 계속 돌아요('일하는 중'이라는 정보라서요, loading.css). */
 @media (prefers-reduced-motion: reduce) {

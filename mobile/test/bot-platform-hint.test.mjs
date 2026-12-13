@@ -14,5 +14,5 @@ test('설정 › 봇(폰): 플랫폼 고르기는 Mac 과 같은 규칙(연결�
   const me = readFileSync(new URL('../src/ui/Me.jsx', import.meta.url), 'utf8');
   assert.match(me, /const isOn = connectedInInfo\(Array\.isArray\(macAis\) \? macAis : null\)[\s\S]*sheetPlatformIds\(CHAT_PLATFORM_IDS, macAis, platform\)/);
   assert.match(me, /<Choice [^>]*lead=\{<AgentIcon/);
-  assert.match(me, /<NavRow key=\{r\.id\} chevron=\{false\} static lead=\{<AgentIcon icon=\{agentIconOf\(r\.id\)\}/);
+  assert.match(me, /<React\.Fragment key=\{r\.id\}>\s*<NavRow chevron=\{false\} static lead=\{<AgentIcon icon=\{agentIconOf\(r\.id\)\}/);
 });

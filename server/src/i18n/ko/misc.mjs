@@ -228,7 +228,7 @@ export default {
   },
   outbox: {
     files: '파일 {n}개',
-    notReady: (p) => `보낼 때 ${thisRoom(p.kind, '에서')} 봇 호출을 받을 기기를 확인하지 못했어요. 주인의 Mac이 꺼져 있을 수 있어요. 구성원 목록에 ‘호출 가능’이 표시되면 다시 보내 주세요.`,
+    notReady: (p) => `보낼 때 ${thisRoom(p.kind, '에서')} 봇이 부름을 받을 기기를 확인하지 못했어요. 주인의 Mac이 꺼져 있을 수 있어요. 구성원 목록에 ‘부를 수 있음’이 표시되면 다시 보내 주세요.`,
   },
   postSent: {
     stale: '이전 질문은 이미 처리됐어요. 수정한 초안을 확인한 뒤 다시 보내 주세요.',
@@ -287,6 +287,9 @@ export default {
     uploading: '파일을 올리고 있어요.',
     failedUploads: '실패한 첨부를 다시 올리거나 뺀 뒤 보낼 수 있어요.',
     noTarget: '담당자를 선택해 주세요.',
+    offline: '연결이 끊겨 있어 지금은 보낼 수 없어요.',
+    offlineQueued: '연결이 끊겨 있어요. 보내면 연결되는 대로 보내요.',
+    queuedSend: '연결되면 보내요',
     disabledTarget: '계정을 사용할 수 없는 사람이 담당자에 있어요.',
     over: '지금 {length}자예요. {limit}자까지 보낼 수 있어요.',
     duePassed: '선택한 기한이 이미 지났어요. 기한을 다시 선택해 주세요.',

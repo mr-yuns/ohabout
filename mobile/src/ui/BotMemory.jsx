@@ -57,7 +57,7 @@ export function BotMemoryPage({ room, roomId, title = '', place = null, toast, o
     haptic('ok');
     if (r.pending) toast?.(t('mobile.botMemory.savedOnPhone'));
   };
-  const fail = (e) => toast?.(errorText(e), 'error');
+  const fail = (e) => toast?.(errorText(e), 'bad');
   const lines = state?.lines || [];
   const editor = (id) => (
     <div className="form-card bot-memory-edit">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BusyButton } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
+import { pathParts } from '../lib/pathParts.js';
 
 // 개인 기본 작업 폴더. 폴더 경로는 저장할 뿐, 이 컴포넌트가 AI를 호출하거나 공유하지 않습니다.
 export default function DefaultFolderField({ value = '', onChange, compact = false }) {
@@ -23,7 +24,8 @@ export default function DefaultFolderField({ value = '', onChange, compact = fal
   return (
     <div className={`default-folder${compact ? ' compact' : ''}`}>
       <div className="readonly default-folder-value" title={value || undefined}>
-        {value ? <span className="mono">{value}</span> : <span className="hint">{t('settings.folder.none')}</span>}
+        {/* 좁은 칸(compact)에서는 폴더 이름을 굵게 늘 보이고 앞쪽 경로만 말줄임(MX-021: '/private/var/…'처럼 쓸모없는 앞부분만 보였음). 전체 경로는 말풍선 */}
+        {value ? (compact ? <span className="df-path"><b>{pathParts(value).base || value}</b><span className="mono">{pathParts(value).dir}</span></span> : <span className="mono">{value}</span>) : <span className="hint">{t('settings.folder.none')}</span>}
       </div>
       <div className="set-actions left">
         <BusyButton className="btn sm" busy={busy} busyText={t('settings.folder.changing')} onClick={() => change(true)}>{value ? t('settings.folder.change') : t('settings.folder.pick')}</BusyButton>

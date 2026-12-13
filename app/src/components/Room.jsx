@@ -204,12 +204,12 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                   <button type="button" className={`head-chip flow-chip${flowChip.open ? ' on' : ''}`} aria-expanded={flowChip.open} title={t(flowChip.open ? 'flow.bar.titleOpen' : 'flow.bar.titleClosed', { aria: flowChip.line.aria })}
                     aria-label={t(flowChip.open ? 'flow.bar.ariaOpen' : 'flow.bar.ariaClosed', { aria: flowChip.line.aria })} onClick={flowChip.onToggle}>
                     {(LINE_DOT[flowChip.line.tone] || LINE_DOT.idle).spin ? <i className="spin sm accent" aria-hidden="true" /> : <Dot tone={(LINE_DOT[flowChip.line.tone] || LINE_DOT.idle).tone} />}
-                    {fit.stageLabel && <span>{flowChip.line.countText || flowChip.line.label}</span>}
+                    {fit.chipText && <span>{flowChip.line.countText || flowChip.line.label}</span>}
                   </button>
                 )}
                 {noticeChip && (
                   <button type="button" className="head-chip notice-chip" aria-label={t('chat.room.showNotice')} title={t('chat.room.showNotice')} onClick={onShowNotice}>
-                    <Icon.Megaphone size={13} />{fit.stageLabel && <span>{t('chat.room.notice')}</span>}{noticeChip.unseen && <NewDot />}
+                    <Icon.Megaphone size={13} />{fit.chipText && <span>{t('chat.room.notice')}</span>}{noticeChip.unseen && <NewDot />}
                   </button>
                 )}
                 {room.archived && <span className="chip">{t('chat.room.archived')}</span>}
@@ -265,7 +265,7 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
         onInvite={me && !room.dm && !room.archived ? () => onRoomAction(room.id, 'invite') : undefined} />}
       {/* 머리글이 좁아 아바타 묶음이 숨으면 ⋯ 메뉴의 "구성원"으로 같은 목록을 엽니다. */}
       {menu && <RoomMenu anchor={menu} info={info} user={user} header align="right" onClose={() => setMenu(null)} onAction={onRoomAction}
-        folded={[!fit.people && { label: t('chat.room.members'), icon: <Icon.People size={16} />, run: () => setPeople(menu) }, !fit.search && onSearch && { label: t('chat.room.find'), icon: <Icon.Search size={16} />, run: onSearch }, !fit.rename && canRename && { label: t('chat.room.rename'), icon: <Icon.Edit size={16} />, run: () => setTitleEdit(room.title) }, ...(fit.extraIcons ? [] : [onShowBookmarks && { label: t('chat.room.bookmarks'), icon: <Icon.Bookmark size={16} />, run: onShowBookmarks }, onPopout && { label: t('chat.room.popout'), icon: <Icon.Out size={16} />, run: onPopout }])].filter(Boolean)} />}
+        folded={[!fit.people && { label: t('chat.room.members'), icon: <Icon.People size={16} />, run: () => setPeople(menu) }, !fit.search && onSearch && { label: t('chat.room.find'), icon: <Icon.Search size={16} />, hint: '⌘F', run: onSearch }, !fit.rename && canRename && { label: t('chat.room.rename'), icon: <Icon.Edit size={16} />, run: () => setTitleEdit(room.title) }, ...(fit.extraIcons ? [] : [onShowBookmarks && { label: t('chat.room.bookmarks'), icon: <Icon.Bookmark size={16} />, run: onShowBookmarks }, onPopout && { label: t('chat.room.popout'), icon: <Icon.Out size={16} />, run: onPopout }])].filter(Boolean)} />}
     </header>
   );
 }
@@ -912,8 +912,14 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
           {items.length === 0 && !snap.hasMore && (me && hiddenHistory(snap, info) ? (
             <EmptyState title={t('chat.room.olderGone')} />
           ) : (
-            <EmptyState title={emptyRoomText({ me }).title}
-              action={me && !room.dm && !room.archived && members.filter((x) => !x.disabled).length <= 1 && <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}>{t('chat.room.invite')}</button>} />
+            // 빈 채널(소유자 결정 MX-P05): [첫 메시지 쓰기](입력칸으로) · [사람 초대](채널만). 보관한 방·들어가지 않은 방은 안내만
+            <EmptyState icon={<Icon.Chat size={22} />} title={emptyRoomText({ me }).title}
+              action={me && !room.archived && (
+                <div className="empty-actions">
+                  <button type="button" className="btn primary" onClick={(e) => e.currentTarget.closest('.main')?.querySelector('.composer-input')?.focus()}><Icon.Compose size={14} />{t('chat.room.firstMessage')}</button>
+                  {!room.dm && <button type="button" className="btn" onClick={() => onRoomAction(room.id, 'invite')}><Icon.PersonAdd size={14} />{t('chat.room.invite')}</button>}
+                </div>
+              )}>{me && !room.archived ? t('chat.room.emptyHint') : null}</EmptyState>
           ))}
           {drawn.map((it, idx) => {
             if (it.type === 'day') return <div key={it.key} className="day-line"><span>{dayLabel(it.at)}</span></div>;

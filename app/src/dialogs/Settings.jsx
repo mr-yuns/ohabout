@@ -1,4 +1,4 @@
-import { BRAND_NAME } from '../../core/brand.mjs';
+import { BRAND_NAME, SUPPORT_EMAIL } from '../../core/brand.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppMark } from '../ui/AppMark.jsx';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
@@ -325,7 +325,7 @@ function LicensesDialog({ onClose }) {
   );
 }
 
-function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
+function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToast }) {
   const { t } = useT();
   const [appVersion, setAppVersion] = useState('');
   const [wiped, setWiped] = useState(false);
@@ -385,6 +385,16 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
         <ServiceLinks />
       </div>
       <div className="set-rows">
+        {onReplaySetup && (
+          <div className="set-row">
+            <SetTitle title={t('settings.about.setup')} desc={t('settings.about.setupDesc')} />
+            <button type="button" className="btn sm" onClick={onReplaySetup}>{t('settings.about.replaySetup')}</button>
+          </div>
+        )}
+        <div className="set-row">
+          <SetTitle title={t('settings.about.support')} desc={t('settings.about.supportDesc', { email: SUPPORT_EMAIL })} />
+          <button type="button" className="btn sm" onClick={() => window.room.openExternal(`mailto:${SUPPORT_EMAIL}`)}><Icon.Mail size={14} />{t('settings.about.supportMail')}</button>
+        </div>
         <div className="set-row">
           <SetTitle title={t('settings.licenses.title')} desc={t('settings.about.ossDesc')} />
           <button type="button" className="btn sm" onClick={() => setOss(true)}>{t('settings.about.view')}</button>
@@ -976,6 +986,15 @@ function AiRules({ prefs, onPrefs }) {
           <SetTitle title={t('settings.rules.askAi')} desc={t('settings.rules.askAiDesc')} />
           <Toggle checked={prefs.askAi !== false} onChange={(v) => onPrefs({ askAi: v })} label={t('settings.rules.askAi')} />
         </div>
+        {/* 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
+        <div className="set-row">
+          <SetTitle title={t('settings.rules.autoResume')} desc={t('settings.rules.autoResumeDesc')} />
+          <Toggle checked={prefs.aiAutoResume !== false} onChange={(v) => onPrefs({ aiAutoResume: v })} label={t('settings.rules.autoResume')} />
+        </div>
+        <div className="set-row">
+          <SetTitle title={t('settings.rules.taskSummaries')} desc={t('settings.rules.taskSummariesDesc')} />
+          <Toggle checked={prefs.aiTaskSummaries !== false} onChange={(v) => onPrefs({ aiTaskSummaries: v })} label={t('settings.rules.taskSummaries')} />
+        </div>
         {/* 게임 심판 허용은 설정 › 봇 › 다른 사람이 내 봇 부르기로 옮겼어요. */}
       </div>
       <h3>{t('settings.rules.phone')}</h3>
@@ -1136,8 +1155,9 @@ function Notify({ prefs, onPrefs, rooms, onRoomMute, onOpenRoomInfo, onToast }) 
       <h3>{t('settings.notify.receive')}</h3>
       <div className="set-rows">
         <div className="set-row">
-          <SetTitle title={t('settings.nav.notify')} desc={t('settings.notify.desc')} />
-          <span className="set-ctl"><button type="button" className="btn sm text" disabled={testing} onClick={sendTest}>{t('settings.notify.test')}</button><Toggle checked={prefs.notifications !== false} onChange={(v) => onPrefs({ notifications: v })} label={t('settings.nav.notify')} /></span>
+          {/* [시험 알림]은 설명 아래 보조 단추로(MX-023: 토글 바로 왼쪽 회색 글자라 토글 설명처럼 보였음) */}
+          <div className="set-title-wrap"><SetTitle title={t('settings.nav.notify')} desc={t('settings.notify.desc')} /><button type="button" className="btn sm set-test-btn" disabled={testing} onClick={sendTest}>{t('settings.notify.test')}</button></div>
+          <span className="set-ctl"><Toggle checked={prefs.notifications !== false} onChange={(v) => onPrefs({ notifications: v })} label={t('settings.nav.notify')} /></span>
         </div>
         <div className="set-row">
           <SetTitle title={t('settings.notify.dnd')} desc={t('settings.notify.dndDesc')} />
@@ -1208,18 +1228,14 @@ function LookPreview({ compact, link, size, name }) {
   );
 }
 
-function Appearance({ prefs, onPrefs, user }) {
-  const [fontSize, fontStep] = useChatFont();
-  // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
-  const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
-  const { t } = useT(); // 언어 줄의 글(언어가 바뀌면 바로 다시 그려짐)
+// 설정 › 언어(MX-043, 소유자 결정 PR-09): '화면' 안에 있던 언어 고르기를 따로 된 탭으로 옮겼어요(같은 고르기, 폰 설정 첫 목록의 '언어'와 같은 자리).
+function LanguageTab({ prefs, onPrefs }) {
+  const { t } = useT(); // 언어가 바뀌면 바로 다시 그려짐
   const language = cleanLanguage(prefs.language);
   return (
     <>
-      <h2>{t('settings.nav.appearance')}</h2>
-      <p className="set-sub">{t('settings.appearance.sub')}</p>
-      <div className="set-look">
-      <div className="set-look-c">
+      <h2>{t('settings.nav.language')}</h2>
+      <p className="set-sub">{t('settings.language.sub')}</p>
       <div className="set-rows">
         <div className="set-row stack">
           <SetTitle title={t('settings.language.title')} desc={t('settings.language.hint')} />
@@ -1233,6 +1249,23 @@ function Appearance({ prefs, onPrefs, user }) {
             ))}
           </div>
         </div>
+      </div>
+    </>
+  );
+}
+
+function Appearance({ prefs, onPrefs, user }) {
+  const [fontSize, fontStep] = useChatFont();
+  // 테마(밝기·강조색)는 왼쪽 막대의 테마 단추와 같은 부품(components/ThemePicker.jsx)
+  const [theme, setTheme] = useTheme(prefs.theme, (next) => onPrefs({ theme: next }));
+  const { t } = useT();
+  return (
+    <>
+      <h2>{t('settings.nav.appearance')}</h2>
+      <p className="set-sub">{t('settings.appearance.sub')}</p>
+      <div className="set-look">
+      <div className="set-look-c">
+      <div className="set-rows">
         <div className="set-row stack">
           <SetTitle title={t('settings.appearance.mode')} />
           <div className="set-ttiles" role="radiogroup" aria-label={t('settings.appearance.mode')}>
@@ -1393,6 +1426,19 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
     }
   }
 
+  // [모두 승인](MX-P02): 한 번 확인한 뒤 차례로 승인하고 알림 줄은 한 번만
+  async function approveAll(list) {
+    setError('');
+    let n = 0;
+    try {
+      for (const u of list) { await window.room.api('POST', `/api/admin/users/${u.id}`, { status: 'active' }); n += 1; }
+    } catch (e) {
+      setError(e.message);
+    }
+    if (n) onToast(t('ui.approvedN', { n }));
+    await load();
+    onChanged?.();
+  }
   async function update(u, body, done, undo = null) {
     setError('');
     try {
@@ -1478,10 +1524,12 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
       )}
       {error && <ErrorLine text={error} onRetry={!users ? () => { setError(''); window.room.api('GET', '/api/admin/settings').then((r) => setSettings(r.settings)).catch(() => {}); load(); } : undefined} />}
       {!users && !error && <p className="hint"><LoadingText /></p>}
-      {ask && <Confirm title={ask.title} confirmLabel={ask.confirmLabel} danger={ask.danger} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
+      {ask && <Confirm title={ask.title} confirmLabel={ask.confirmLabel} danger={ask.danger} onClose={() => setAsk(null)} onConfirm={async () => { if (ask.all) await approveAll(ask.all); else if (ask.reset) await resetPassword(ask.u); else await update(ask.u, ask.body, ask.done, ask.undo); setAsk(null); }} />}
       {groups.filter((g) => g.list.length).map((g) => (
         <div key={g.key} className="user-group">
-          <div className="mini-label">{g.label}<span className="set-countchip">{g.key === 'pending' ? t('settings.users.waiting', { n: g.list.length }) : g.list.length}</span></div>
+          <div className="mini-label">{g.label}<span className="set-countchip">{g.key === 'pending' ? t('settings.users.waiting', { n: g.list.length }) : g.list.length}</span>
+            {/* [모두 승인](소유자 결정 MX-P02): 줄의 [승인]은 보조, 묶음 위 주 단추 하나(회사 관리자 후보·회사 관리자가 승인할 신청은 빼고 한 번 확인) */}
+            {g.key === 'pending' && g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate).length > 1 && (() => { const all = g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate); return <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all, title: t('ui.approveAllAsk', { n: all.length }), confirmLabel: t('ui.approveAll') })}>{t('ui.approveAll')}</button>; })()}</div>
           <ul className="user-list flat">
             {g.list.map((u) => (
               <li key={u.id}>
@@ -1500,8 +1548,8 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
                     <button className="btn sm" onClick={() => setAsk({ u, body: { status: 'disabled' }, done: t('settings.users.declined', { name: u.name }), title: t('settings.users.askDecline', { name: u.name }) })}>{t('ui.reject')}</button>
                     {/* 회사 관리자 후보는 승인하면 그 회사의 관리자가 되므로 한 번 확인합니다. */}
                     {u.orgAdminCandidate
-                      ? <button className="btn primary sm" onClick={() => setAsk({ u, body: { status: 'active' }, done: t('settings.users.approved', { name: u.name }), title: t('settings.users.askApprove', { name: u.name, domain: u.domain }) })}>{t('ui.approve')}</button>
-                      : <BusyButton className="btn primary sm" onClick={() => update(u, { status: 'active' }, t('settings.users.approved', { name: u.name }))}>{t('ui.approve')}</BusyButton>}
+                      ? <button className="btn sm" onClick={() => setAsk({ u, body: { status: 'active' }, done: t('settings.users.approved', { name: u.name }), title: t('settings.users.askApprove', { name: u.name, domain: u.domain }) })}>{t('ui.approve')}</button>
+                      : <BusyButton className="btn sm" onClick={() => update(u, { status: 'active' }, t('settings.users.approved', { name: u.name }))}>{t('ui.approve')}</BusyButton>}
                   </>
                 )}
                 {/* 내 계정은 행 메뉴가 없어, 구성원 목록에서 숨기기만 따로 둡니다(앱 관리자 계정을 다른 사람 목록에서 빼고 싶을 때). */}
@@ -1658,6 +1706,18 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
       setError(e.message);
     }
   }
+  // [모두 승인]: 한 사람씩 승인하되 알림은 한 번, 중간 실패는 수와 마지막 오류로 남기고 목록은 늘 다시 읽어요.
+  async function reviewAll(all) {
+    setError('');
+    let n = 0;
+    let failed = 0;
+    let last = '';
+    for (const u of all) {
+      try { await window.room.orgReview(u.id, 'active'); n += 1; } catch (e) { failed += 1; last = e.message; }
+    }
+    if (failed) { onToast(t('ui.approvePartial', { n, failed })); setError(last); } else if (n) onToast(t('ui.approvedN', { n }));
+    await load();
+  }
   return (
     <>
       <PullRefresh pull={pull} />
@@ -1689,7 +1749,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
           <div className="set-row" data-setting="org-home">
             <SetTitle title={t('settings.org.home')} desc={t('settings.org.homeDesc')} />
             <span className="set-value">{home ? home.name : <span className="hint">{t('settings.org.homeNone')}</span>}</span>
-            {canAppoint && <button type="button" className="btn text sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
+            {canAppoint && <button type="button" className="btn sm" onClick={() => setHomeOpen(true)}>{t('settings.org.homeChange')}</button>}
           </div>
         )}
         {/* 회사 전용 가입: 켜면 관리자가 아닌 회사 계정은 전체 워크스페이스에 들어가지 않아요. 기본 워크스페이스가 있어야 켤 수 있어요. */}
@@ -1721,7 +1781,10 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
           {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
           {!list && !error && <p className="list-empty"><LoadingText /></p>}
           {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>}
-          {ask && <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />}
+          {ask && (ask.all
+            ? <Confirm title={t('ui.approveAllAsk', { n: ask.all.length })} confirmLabel={t('ui.approveAll')} onClose={() => setAsk(null)} onConfirm={async () => { await reviewAll(ask.all); setAsk(null); }} />
+            : <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />)}
+          {list && list.length > 1 && <div className="set-bulk-row"><button type="button" className="btn primary sm" onClick={() => setAsk({ all: list })}>{t('ui.approveAll')}</button></div>}
           {list && list.length > 0 && (
             <ul className="user-list flat set-card">
               {list.map((u) => (
@@ -1732,7 +1795,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
                     <span className="member-sub">{[u.title, u.email, u.createdAt && t('settings.org.requested', { when: whenText(u.createdAt) })].filter(Boolean).join(' · ')}</span>
                   </span>
                   <button className="btn text sm" onClick={() => setAsk({ u })}>{t('ui.reject')}</button>
-                  <BusyButton className="btn primary sm" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>
+                  <BusyButton className="btn sm" onClick={() => review(u, 'active')}>{t('ui.approve')}</BusyButton>
                 </li>
               ))}
             </ul>
@@ -2015,7 +2078,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'account', group: 'personal', label: t('settings.nav.account'), icon: <Icon.Person size={16} />, keys: t('settings.keys.account') },
     ...(connOn ? [{ id: 'connections', group: 'personal', label: t('settings.nav.connections'), icon: <Icon.Link size={16} />, keys: t('settings.keys.connections') }] : []),
     { id: 'notify', group: 'personal', label: t('settings.nav.notify'), icon: <Icon.Bell size={16} />, keys: t('settings.keys.notify') },
-    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance', { language: languageKeys() }) },
+    { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance') },
+    { id: 'language', group: 'personal', label: t('settings.nav.language'), icon: <Icon.Globe size={16} />, keys: t('settings.keys.language', { language: languageKeys() }) },
     { id: 'bot', group: 'agents', label: t('settings.nav.bot'), icon: <Icon.Bot size={16} />, keys: t('settings.keys.bot') },
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: t('settings.keys.rules') },
     { id: 'ai', group: 'agents', label: t('settings.nav.ai'), icon: <Icon.Plug size={16} />, keys: t('settings.keys.ai') },
@@ -2057,7 +2121,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div key={g} className="set-nav-group" role="group" aria-label={groupLabel[g]}>
             <div className="set-nav-title">{groupLabel[g]}</div>
             {shownTabs.filter((tb) => tb.group === g).map((tb) => (
-              <button key={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => setTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && <CountBadge n={pendingUsers} />}{tb.id === 'org' && <CountBadge n={orgPending} />}{tb.id === 'connections' && <CountBadge n={conn.needs} />}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
+              <button key={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => setTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && <CountBadge n={pendingUsers} />}{tb.id === 'org' && <CountBadge n={orgPending} />}{tb.id === 'connections' && conn.needs > 0 && <span className="set-warn" role="img" aria-label={t('settings.nav.connNeeds', { n: conn.needs })} title={t('settings.nav.connNeeds', { n: conn.needs })}><Icon.Warn size={13} /></span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
             ))}
           </div>
         ))}
@@ -2077,7 +2141,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}
-          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onWiped={onWiped} onToast={onToast} />}
+          {tab === 'language' && <LanguageTab prefs={prefs} onPrefs={onPrefs} />}
+          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}

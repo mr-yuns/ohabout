@@ -105,7 +105,7 @@ export default {
     more: 'More: {title}',
     ignore: 'Ignore',
     runLoop: 'Keep running',
-    runOnce: 'Run once',
+    runOnce: 'Approve once',
     skip: 'Skip',
     assign: 'Assign',
     confirm: 'Review',
@@ -114,6 +114,6 @@ export default {
     needMe: 'Needs my review',
     extMenu: 'External request',
     allowHint: 'Adds it to the external allow list',
-    allowAlways: 'Always allow',
+    allowAlways: 'Always approve',
   },
 };

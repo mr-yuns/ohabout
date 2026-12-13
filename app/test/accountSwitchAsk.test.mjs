@@ -22,7 +22,7 @@ test('메인: account:switchAsk 는 일하는 중일 때만 묻고, asked 로 �
   const main = read('electron/main.mjs');
   const askFn = main.slice(main.indexOf("handle('account:switchAsk'"), main.indexOf("handle('account:switch', "));
   assert.match(askFn, /if \(!orchestrator\.busyRooms\(\)\.length\) return true;/);
-  assert.match(askFn, /return !!\(await confirmBox\(\{ message: switchAsk\(\) \}\)\)\.ok;/);
+  assert.match(askFn, /return !!\(await confirmBox\(switchAsk\(id\)\)\)\.ok;/);
   const sw = main.slice(main.indexOf("handle('account:switch', "), main.indexOf("handle('account:remove'"));
   assert.match(sw, /const asked = opts\?\.asked === true;/);
   assert.match(sw, /if \(!asked && orchestrator\.busyRooms\(\)\.length\) \{/);

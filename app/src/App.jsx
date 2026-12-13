@@ -45,7 +45,7 @@ import { applyCard, askContextOf, screenTarget, undoCard } from './lib/askCards.
 import { svcDeskStorageKey } from './lib/svcDesk.js';
 import { useWorkspace } from './lib/useWorkspace.js';
 import { workspaceStorageKey } from './lib/workspaceStorage.js';
-import { canPair, coversDesks, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
+import { canPair, coversDesks, deskForList, desksCovered, DESK_MIN_H, focusKind, pairMins, pairNeed, hiddenDesk, paneSideRule, panesForClosing, paneWidthFresh, sidePeekKept, stripPlace, viewedRoom, workRatio, workView } from './lib/workspace.js';
 import WorkDivider from './components/WorkDivider.jsx';
 import WorkDrop from './components/WorkDrop.jsx';
 import { chatActiveRoom, chatGeometry, chatLeaves, chatRooms, chatTabCount } from './lib/chatDesk.js';
@@ -276,6 +276,8 @@ export default function App() {
   const svc = useServiceBots(config.windowRoomId || switchingAccount ? null : user, config.serverUrl, sessionGen, (n) => { const t = svcNoticeToast(n); if (t) notify(t.text, null, t.tone, t.action); });
   const [svcView, setSvcView] = useState({ botId: null, tab: 'home' });
   const list = config.windowRoomId ? 'home' : work.list === 'svcbot' && !svc.enabled ? 'home' : work.list;
+  const listRef = useRef(list); // 메뉴 명령(⌘I)이 지금 구역을 읽을 때
+  listRef.current = list;
   // 홈 대시보드(components/HomeBoard.jsx): 막대의 홈을 고르면 둘째 칸 목록 없이 오른쪽 화면 전체에 섹션으로 보여요(별도 창은 쓰지 않음).
   const boardOn = list === 'home' && !config.windowRoomId;
   // 홈·서비스 봇을 보는 중에 방이나 작업이 열리면(검색·알림·단축키 등) 그 종류의 목록으로 옮겨 책상을 다시 보여요.
@@ -705,6 +707,16 @@ export default function App() {
       if (view.show !== kind) setMainView(view.show === 'chat' ? 'chat' : 'work');
     }
   });
+  // 구역과 빈 책상 맞추기(MX-001): 막대에서 구역을 바꿨는데 보이는 책상이 다른 종류이고 탭이 하나도 없으면
+  // 그 구역의 책상으로 바꿔 보여요(채널 구역에서 에이전트 빈 화면, 에이전트 구역에서 '채널 만들기' 빈 화면이 뜨지 않게).
+  // 탭이 있는 책상은 구역을 넘어 그대로 이어져요(작업 공간 하나).
+  useEffect(() => {
+    if (config.windowRoomId || view.show === 'both') return;
+    const want = deskForList(list);
+    if (!want || want === mainView) return;
+    const shownTabs = mainView === 'work' ? desk.tabs.length : chatTabCount(chatDesk);
+    if (!shownTabs) setMainView(want);
+  }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
   workBothRef.current = view.show === 'both';
   // 옆 칸을 칸 기준으로 놓을지(두 책상이 함께 보이거나 채팅 책상이 칸으로 나뉨, lib/workspace.js paneSideRule)
   const paneRule = paneSideRule({ both: view.show === 'both', chatPanes: view.chat ? chatLeaves(chatDesk).length : 1, popout: !!config.windowRoomId });
@@ -3206,7 +3218,9 @@ export default function App() {
   const chatMins = { minWidths: chatMinWidths, baseWidths: chatMinWidths.map(() => chatPaneMin()), prefer: chatLeafIds.indexOf(chatDesk.focus) };
   function openQuoteSource(id, threadId) {
     if (threadId) return openRoom(roomId, id, threadId);
-    if (openThreadNow && layout.threadMode === 'overlay') setThread(null);
+    // 스레드가 방 본문을 가리고 있으면(겹쳐 띄움·좁은 칸에서 덮음·칸을 차지함) 스레드를 닫고 원본으로 가요(MX-046). 나란히 보이면 강조만.
+    const covers = layout.threadMode !== 'dock' || !!document.querySelector('.chat-pane[data-narrow] .pane-thread');
+    if (openThreadNow && covers) setThread(null);
     setFocus({ messageId: id, nonce: Date.now() });
   }
   const searchThread = openThreadNow && snap.me ? () => setOverlay({ type: 'search', threadScope: {roomId, rootId: openThreadNow.rootId} }) : undefined;
@@ -3232,6 +3246,8 @@ export default function App() {
       if (cmd === 'sidebar') toggleListRef.current?.();
       // 세션 정보 칸은 홈에만 있습니다(채널의 내 AI 에는 두지 않음). 채널에서 누르면 숨은 상태만 바뀌어 나중에 홈에서 엉뚱하게 열리지 않게 무시합니다.
       if (cmd === 'sessionInfo' && !snapRef.current) toggleInfoPane(soloKeyRef.current);
+      // 채널·다이렉트 메시지를 보고 있으면 ⌘I 는 그 방의 정보 칸을 열고 닫아요(방 메뉴의 '채널 정보' 키캡과 같음, MX-P06). 홈·서비스 봇 화면이 가리고 있으면 그대로
+      else if (cmd === 'sessionInfo' && snapRef.current && mainViewRef.current === 'chat' && !coversDesks(listRef.current)) openSide(rightRef.current.open && !rightRef.current.ai ? null : 'info');
   }
   runMenuRef.current = runMenu;
   // 묻기 창 카드: [열기]는 메뉴와 같은 길로 화면만 열고, [적용]은 설정을 저장하고 되돌릴 값을 돌려줘요.
@@ -3781,8 +3797,15 @@ export default function App() {
   ];
   // 홈 숫자 카드: 질문은 내 차례 창, 안 읽은 메시지는 아래 안 읽은 것 칸으로, 나머지는 에이전트 목록으로
   const boardStat = (key) => {
-    if (key === 'ask') { loadTurnNow(); setOverlay({ type: 'myTurn' }); } // 시안 mod-home: 질문 카드는 내 차례 창
+    // 숫자와 도착 화면이 같은 것을 가리키게(MX-002·003): 질문 → 내 차례 창의 판정·질문만, 기다림 → 기다리는 첫 작업, 끝남 → 에이전트 목록의 가장 최근 날(오늘) 묶음
+    if (key === 'ask') { loadTurnNow(); setOverlay({ type: 'myTurn', only: 'asks' }); }
     else if (key === 'unread') document.querySelector('.home-board [data-board="unread"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (key === 'wait' && agentWaiting.length) {
+      const w = agentWaiting[0];
+      if (w.req || w.tab) openAgentWaiting(w);
+      else { goHome(); setSoloKey(w.key); }
+    }
+    else if (key === 'done') { showList('agent'); requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector('.solo-list .solo-day')?.scrollIntoView({ block: 'start' }))); }
     else showList('agent');
   };
   // 홈 대시보드의 에이전트 줄: 목록 줄을 누를 때와 같은 길(홈 폴더 확인, 옮기지 않은 옛 채널 세션은 채널의 작업 공간으로)
@@ -3832,7 +3855,7 @@ export default function App() {
         alerts={alertsProps} alertsCount={alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents })} onAlertsOpen={loadTurnNow} onAlertsAll={() => showList('alerts')}
         space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
         onCreate={(parentId = null) => setOverlay({ type: 'newSpace', parentId })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })} /></ErrorBoundary>}
-      {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space}
+      {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
         list={list} counts={railCounts(rooms)} svcBots={svc.enabled ? svc.counts : null} agentTurns={waitingSessions(soloRequests).size + waitingTerminals(desk.tabs, termStatus, waitingSessions(soloRequests))}
         onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onProfile={() => setOverlay({ type: 'settings', tab: 'account', focusProfile: true })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
@@ -3922,14 +3945,16 @@ export default function App() {
         <main className="empty-main">
           <div className="empty-main-top drag" />
           {chatStrips}
-          <EmptyState icon={<Icon.Chat size={22} />} title={tNow('nav.app.nothingOpen')} action={(
+          {list === 'alerts' ? (
+            <EmptyState icon={<Icon.Bell size={22} />} title={tNow('nav.app.alertsNothingOpen')}>{tNow('nav.app.alertsPick')}</EmptyState>
+          ) : <EmptyState icon={<Icon.Chat size={22} />} title={tNow('nav.app.nothingOpen')} action={(
             <div className="empty-actions">
               <button type="button" className="btn primary" onClick={() => setOverlay({ type: 'new' })}><Icon.Plus size={14} />{tNow('room.dlg.newTitle')}</button>
               <button type="button" className="btn" onClick={() => setOverlay({ type: 'dm' })}><Icon.Chat size={14} />{tNow('room.dlg.dmTitle')}</button>
             </div>
           )}>
             {tNow('nav.app.pickFromList')}
-          </EmptyState>
+          </EmptyState>}
         </main>
       ) : !homeShown && (() => {
         const waitHere = roomWait?.roomId === currentId;
@@ -4035,7 +4060,7 @@ export default function App() {
           else newBoardAgent();
           setTimeout(markDone, 350);
         }} />}
-      {overlay?.type === 'myTurn' && <MyTurnDialog turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
+      {overlay?.type === 'myTurn' && <MyTurnDialog only={overlay.only || ''} turn={turn} flowChecks={flowChecks} rooms={rooms} local={turnLocal} loading={turnLoad.busy || (!turn && !turnError)} error={turnError} onRetry={loadTurnNow} onClose={close} onOpen={openTurnItem} />}
       {overlay?.type === 'remind' && <RemindDialog onClose={close} onSave={async (at) => {
         setReminderRefs(await window.room.reminderSet(overlay.roomId, overlay.messageId, overlay.threadId, at));
         close();

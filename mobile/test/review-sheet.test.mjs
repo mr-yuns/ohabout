@@ -207,10 +207,13 @@ test('[검토] 줄: 시트를 열 수 있는 자리에서만 [검토], 누르는
   const css = read('src/ui/review.css');
   assert.match(css, /\.rv-text \{[^}]*white-space: pre-wrap; overflow-wrap: anywhere/, '긴 코드 줄은 줄바꿈');
   assert.doesNotMatch(read('src/ui/Review.jsx'), /paths/, '이번 차례 파일 이름 목록을 보내지 않음');
-  for (const sel of ['.rv-chip', '.rv-select select', '.rv-file', '.rv-back', '.rv-x', '.rv-tray-count', '.ai-changed-go']) {
+  for (const sel of ['.rv-select select', '.rv-file', '.rv-back', '.rv-x', '.rv-tray-count', '.ai-changed-go']) {
     const rule = css.split('\n').find((l) => l.startsWith(`${sel} {`));
     assert.ok(rule && /(min-height|height): ?(var\(--tap\)|3\.25rem)/.test(rule), `${sel} 은 44px 이상`);
   }
+  // 범위 칩은 필터 칩 하나(보이는 32) + 위아래로 넓힌 누름 자리 44
+  assert.match(css, /\.rv-chip \{[^}]*min-height: 32px/);
+  assert.match(css, /\.rv-chip::after \{ content: ''; position: absolute; inset: -6px 0; \}/);
 });
 
 test('연결: 바뀐 파일 줄과 ⋯ 메뉴가 시트를 열고, 쓰는 길(스테이지·되돌리기)은 폰 소스 어디에도 없어요', () => {

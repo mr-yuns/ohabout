@@ -2,7 +2,7 @@
 // 내 신고는 상태로 보기 고르기 + 신고 카드(제목·상태 · 이유·날짜 · 정리 예정 · [신고 n 확인]) + [이전 신고 더 보기] + 안내 글,
 // 차단한 사용자는 한 카드 안의 줄 오른쪽에 작은 [차단 해제]. 목록 새로 고침은 위로 당겨서(PullRefresh).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Avatar, Empty, Icon, Sheet, haptic } from './parts.jsx';
+import { Avatar, Icon, Sheet, haptic } from './parts.jsx';
 import PullRefresh from '@app/components/PullRefresh.jsx';
 import LoadingText from '@app/components/LoadingText.jsx';
 import { usePullRefresh } from '@app/lib/usePullRefresh.js';
@@ -88,7 +88,8 @@ export function ReportsList({ api, initial = null }) {
       {loading && !result.items.length ? <p className="rep-note" role="status"><LoadingText /></p> : null}
       {error ? <p className="rep-err" role="alert">{error}</p> : null}
       {error && !loading && !result.items.length ? <div className="rep-pad"><button type="button" className="btn big gray" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div> : null}
-      {empty ? <Empty icon="Flag" title={t('report.history.empty')}>{t('report.history.emptyHint')}</Empty> : null}
+      {/* 빈 상태는 설정 하위 화면 공통: 카드 안 한 줄 + 카드 아래 설명(점검 PX-013) */}
+      {empty ? <><div className="section-body"><p className="section-empty">{t('report.history.empty')}</p></div><p className="section-foot">{t('report.history.emptyHint')}</p></> : null}
       {result.items.length ? (
         <>
           <div className="rep-filter"><label><span>{t('report.history.filter')}</span>
@@ -101,7 +102,7 @@ export function ReportsList({ api, initial = null }) {
               <div className="h"><b>{t(item.kind === 'message' ? 'report.history.messageReport' : 'report.history.userReport')} #{item.id}</b><span className={`rep-pill ${item.status}`}>{REPORT_STATES[item.status]}</span></div>
               <p>{REPORT_REASONS[item.reason]} · <time dateTime={item.createdAt}>{reportWhen(item.createdAt, t)}</time></p>
               {item.expiresAt ? <p className="s">{(() => { const [a, b] = t('mobile.reports.expiresLine', { date: '\u0001' }).split('\u0001'); return <>{a}<time dateTime={item.expiresAt}>{dayText(item.expiresAt, t)}</time>{b}</>; })()}</p> : null}
-              <button type="button" className="rep-open" onClick={() => { haptic('tap'); setDetail(item); }}>{t('report.history.check', { id: item.id })}</button>
+              <button type="button" className="rep-open" aria-label={t('report.history.check', { id: item.id })} onClick={() => { haptic('tap'); setDetail(item); }}>{t('report.history.checkShort')}</button>
             </article>
           ))}
           {!shown.length ? <p className="rep-note">{t('mobile.reports.noneInStatus')}</p> : null}
@@ -153,7 +154,7 @@ export function BlockedList({ api, toast = noop, initial = null }) {
       <PullRefresh pull={pull} />
       {error ? <p className="rep-err" role="alert">{error} <button type="button" className="rep-retry" onClick={() => setLoad((n) => n + 1)}>{t('misc.block.reload')}</button></p> : null}
       {!items && !error ? <p className="rep-note" role="status"><LoadingText /></p> : null}
-      {items && !items.length ? <Empty icon="Shield" title={t('misc.block.empty')}>{t('misc.block.emptyHint')}</Empty> : null}
+      {items && !items.length ? <><div className="section-body"><p className="section-empty">{t('misc.block.empty')}</p></div><p className="section-foot">{t('misc.block.emptyHint')}</p></> : null}
       {items?.length ? (
         <>
           <div className="section-body">

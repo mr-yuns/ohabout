@@ -125,7 +125,7 @@ test('#29 알림: 오류는 따로 표시하고 더 오래 두며, 직접 닫을
   assert.match(css, /\.person-chip button \{[^}]*opacity: \.55;[^}]*\}\n\.person-chip button:hover, \.person-chip button:focus-visible \{ opacity: 1;/);
   // 보내기 전 첨부는 칩이 아니라 Claude 입력칸 같은 정사각형 타일: 테두리·바탕은 토큰, 그림은 잘리지 않게, × 는 올리거나 포커스할 때만. 올리는 중인 타일만 회색
   assert.ok(!css.includes('.attach-chip'));
-  assert.match(css, /\.attach-tile \{ --tile: 104px;[^}]*width: var\(--tile\); height: var\(--tile\); border-radius: var\(--r-lg\); border: 1px solid var\(--line\); background: var\(--surface\);/);
+  assert.match(css, /\.attach-tile \{ --tile: 104px;[^}]*width: var\(--tile\); height: var\(--tile\); border-radius: var\(--r-card\); border: 1px solid var\(--line\); background: var\(--surface\);/);
   assert.match(css, /\.attach-thumb \{[^}]*object-fit: contain; \}/);
   assert.match(css, /\.attach-tile \.attach-x \{ position: absolute; top: 4px; right: 4px;[^}]*opacity: 0;/);
   assert.match(css, /\.attach-tile:hover \.attach-x, \.attach-tile:focus-within \.attach-x \{ opacity: 1; \}/);
@@ -206,7 +206,8 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
   const { composerWarnings } = await import('../src/lib/sendBlock.js');
   const ok = { connected: true, over: false, length: 10, limit: 8000 };
   assert.deepEqual(composerWarnings(ok), []);
-  assert.deepEqual(composerWarnings({ ...ok, connected: false }), []); // 연결 띠가 알려요
+  assert.deepEqual(composerWarnings({ ...ok, connected: false }), ['연결이 끊겨 있어 지금은 보낼 수 없어요.']); // 끊긴 동안 입력칸 아래에도 늘 까닭(P09 대신 할 일)
+  assert.deepEqual(composerWarnings({ ...ok, connected: false, queued: true }), ['연결이 끊겨 있어요. 보내면 연결되는 대로 보내요.']);
   assert.deepEqual(composerWarnings({ ...ok, over: true, length: 9000 }), ['지금 9,000자예요. 8,000자까지 보낼 수 있어요.']);
   assert.deepEqual(composerWarnings({ ...ok, fileError: '파일이 너무 커요.', rewriteError: '다듬지 못했어요.', blockNote: '파일을 올리고 있어요.' }), ['다듬지 못했어요.', '파일이 너무 커요.', '파일을 올리고 있어요.']);
   const css = read('src/styles.css');
@@ -217,12 +218,12 @@ test('#39 입력칸 아래 경고·오류: 도구 단추 줄 밖에서 줄을 �
 
 test('#40 좁은 창: 방 머리글이 좁으면 제목보다 단계 이름·참여자·일부 아이콘을 먼저 줄이고, 제목 최소 폭을 늘림', async () => {
   const { headerFit, computeLayout, SIDEBAR_W } = await import('../src/lib/layout.js');
-  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
-  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
-  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, people: false, extraIcons: true, search: true, rename: true, botName: 'short' });
-  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: true, rename: true, botName: 'short' });
+  assert.deepEqual(headerFit(null), { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
+  assert.deepEqual(headerFit(900), { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' });
+  assert.deepEqual(headerFit(540), { spaceTag: false, stageLabel: false, chipText: true, people: false, extraIcons: true, search: true, rename: true, botName: 'short' });
+  assert.deepEqual(headerFit(356), { spaceTag: false, stageLabel: false, chipText: false, people: false, extraIcons: false, search: true, rename: true, botName: 'short' });
   // 아주 좁은 칸(두 책상 나란히): 찾기·이름 바꾸기도 더 보기로
-  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, people: false, extraIcons: false, search: false, rename: false, botName: 'icon' });
+  assert.deepEqual(headerFit(252), { spaceTag: false, stageLabel: false, chipText: false, people: false, extraIcons: false, search: false, rename: false, botName: 'icon' });
   // 내 봇 칩의 플랫폼 이름은 늘 읽혀요(2026-12-09 소유자): 단계 이름·얼굴·공간 꼬리표·북마크/별도 창 아이콘을 먼저 접고, 아이콘만은 분할 칸처럼 340 아래에서만
   assert.equal(headerFit(760).botName, 'full');
   assert.equal(headerFit(699).botName, 'short');

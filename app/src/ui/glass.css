@@ -44,15 +44,15 @@
    옅은 유리 길 위로 진한 유리 알약 하나(.slide-thumb.liquid, lib/slideThumb.js)가 고른 칸으로 미끄러져요(--spring, 500ms). */
 .liquid-seg {
   position: relative; isolation: isolate; display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
-  padding: 3px; border-radius: var(--r-chrome); background: var(--glass-soft); box-shadow: var(--hi), inset 0 0 0 1px var(--line);
+  padding: 4px; border-radius: var(--r-chrome); background: var(--glass-soft); box-shadow: var(--hi), inset 0 0 0 1px var(--line);
 }
 .liquid-seg.block { display: grid; width: 100%; }
 .liquid-seg-item {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 30px; padding: 0 14px; margin: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: var(--h-sm, 28px); padding: 0 16px; margin: 0;
   border: 0; border-radius: var(--r-chrome); background: transparent; color: var(--sub); font-size: var(--fs-sm2, var(--fs-sm)); font-weight: 500; white-space: nowrap; cursor: pointer;
   transition: color var(--dur-fast) var(--ease-soft);
 }
-.liquid-seg.lg .liquid-seg-item { height: calc(var(--tap, 44px) - 6px); font-size: var(--fs-md); }
+.liquid-seg.lg .liquid-seg-item { height: calc(var(--tap, 44px) - 8px); font-size: var(--fs-md); } /* 바탕 안쪽 4 + 칸 + 4 = 누르는 칸 44 */
 .liquid-seg-item > span { overflow: hidden; text-overflow: ellipsis; }
 .liquid-seg-item:hover:enabled, .liquid-seg-item.on { color: var(--ink); }
 .liquid-seg-item.on { font-weight: 600; }
@@ -108,7 +108,7 @@
    빨간 숫자(.count-badge) = 나를 부르거나 내 답을 기다리는 것(승인·질문·대기). 회색 점(.new-dot) = 새 글만 있음.
    둘레는 판 색 고리(--rim-solid)로 끊어요. .corner 면 아이콘 칸의 오른쪽 위에 붙어요(부모 position: relative). */
 .count-badge {
-  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 var(--sp-1);
   border-radius: var(--r-chrome); background: var(--badge); color: var(--badge-ink); font-size: var(--fs-xs); font-weight: 600; line-height: 1;
   font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--rim-solid);
 }
@@ -183,10 +183,10 @@
 
 /* ---------- 업데이트 단추: 테두리 빛 회전(RingButton) ----------
    단추 둘레 2px 로 강조색·오로라 색의 원뿔 빛이 천천히 돌아요. progress(0~100)를 주면 돌지 않고 그만큼 찬 고리가 돼요. */
-.ring-btn { position: relative; isolation: isolate; overflow: hidden; display: inline-grid; padding: 2px; margin: 0; border: 0; border-radius: var(--r-card); background: transparent; color: var(--accent-ink); cursor: pointer; }
+.ring-btn { position: relative; isolation: isolate; overflow: hidden; display: inline-grid; padding: 4px; margin: 0; border: 0; border-radius: var(--r-card); background: transparent; color: var(--accent-ink); cursor: pointer; }
 .ring-btn-glow { position: absolute; z-index: -1; inset: -50%; background: conic-gradient(from 0deg, var(--accent), var(--aurora-2), var(--aurora-3), var(--aurora-4), var(--accent)); animation: g-spin var(--dur-ring) linear infinite; }
 .ring-btn[data-progress] .ring-btn-glow { inset: 0; animation: none; background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), var(--line-strong) 0); }
-.ring-btn-face { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 0 10px; border-radius: inherit; background: var(--glass-strong-solid); font-size: var(--fs-sm); font-weight: 600; }
+.ring-btn-face { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 0 12px; border-radius: inherit; background: var(--glass-strong-solid); font-size: var(--fs-sm); font-weight: 600; }
 .ring-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ring-btn:disabled { cursor: default; opacity: .6; }
 @keyframes g-spin { to { transform: rotate(360deg); } }

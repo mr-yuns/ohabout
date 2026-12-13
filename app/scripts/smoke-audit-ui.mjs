@@ -1,6 +1,6 @@
 // 2026-11-21 전수 점검에서 고친 화면을 실제 개발용 Electron 창에서 눌러 확인합니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤 node scripts/smoke-audit-ui.mjs 로 실행합니다. 임시 로컬 서버와 임시 프로필만 씁니다.
-//   - 설정 › 작업 공간의 "작업 흐름에 봇 자동 참여"(기본 켜짐)
+//   - 설정 › 작업 공간의 "작업 흐름에 작업 공간 자동 참여"(기본 켜짐)
 //   - 알림 판(위 막대 종 단추)이 "불러오는 중"에 머물지 않음
 //   - 채널 설정에서 이름을 고친 뒤 Esc 로 닫히지 않음(쓰던 내용 보존), 고치지 않았으면 Esc 로 닫힘
 //   - 새 채널 창의 AI 지침에 파일을 붙이면 쓰던 지침 뒤에 이어 붙음
@@ -28,8 +28,8 @@ try {
   await admin.clickCss('button.rail-me');
   await admin.click('설정…', '[role=menuitem]');
   await admin.click('작업 공간', '.settings button');
-  await admin.shows('.settings', '작업 흐름에 봇 자동 참여');
-  const autoJoin = await admin.read(`(() => { const t = [...document.querySelectorAll('.settings [role=switch], .settings input[type=checkbox]')].find(el => (el.ariaLabel || el.closest('label')?.innerText || '').includes('작업 흐름에 봇 자동 참여')); return t ? (t.getAttribute('aria-checked') ?? String(t.checked)) : 'missing'; })()`);
+  await admin.shows('.settings', '작업 흐름에 작업 공간 자동 참여');
+  const autoJoin = await admin.read(`(() => { const t = [...document.querySelectorAll('.settings [role=switch], .settings input[type=checkbox]')].find(el => (el.ariaLabel || el.closest('label')?.innerText || '').includes('작업 흐름에 작업 공간 자동 참여')); return t ? (t.getAttribute('aria-checked') ?? String(t.checked)) : 'missing'; })()`);
   if (autoJoin !== 'true') throw new Error(`자동 참여 스위치가 켜져 있지 않아요: ${autoJoin}`);
   ok('설정 › 작업 공간의 작업 흐름 자동 참여 스위치가 기본으로 켜져 있음');
   await admin.click('앱으로 돌아가기', '.settings button');
@@ -44,6 +44,8 @@ try {
   ok('모두 보기가 둘째 칸 알림 목록을 엶');
 
   // 3) 새 채널 창: AI 지침을 쓴 뒤 파일을 붙이면 뒤에 이어 붙음
+  // 알림 구역의 빈 책상은 알림 안내만 보여요(MX-001). 채널 구역으로 옮겨 채널 빈 책상의 [채널 만들기]를 눌러요.
+  await admin.clickCss('.rail-btn[aria-label^="채널"]');
   await admin.click('채널 만들기', '.empty-actions button');
   await admin.fill('#room-title', '점검 채널');
   await admin.click('기능 개발', '[role=dialog] [role=radio]');
@@ -60,7 +62,8 @@ try {
   ok('AI 지침에 파일을 붙이면 쓰던 지침 뒤에 이어 붙고 그렇다고 알림');
   await admin.click('만들기', '[role=dialog] button');
   await admin.shows('.room-header', '점검 채널');
-  await admin.click('나중에', '[role=dialog][aria-label="작업 흐름 시작"] button');
+  // 채널을 만든 뒤 작업 흐름 시작 창은 이제 저절로 뜨지 않아요(작업 공간에서 시작, ce472ea2). 떠 있으면만 닫아요.
+  if (await admin.read(`!!document.querySelector('[role=dialog][aria-label="작업 흐름 시작"]')`)) await admin.click('나중에', '[role=dialog][aria-label="작업 흐름 시작"] button');
 
   // 4) 채널 설정: 고친 뒤 Esc 로 닫히지 않음, 고치지 않았으면 Esc 로 닫힘
   await admin.click('더 보기', '.room-header button');
@@ -86,7 +89,7 @@ try {
   await member.shows('h1', '승인을 기다리고');
   await admin.clickCss('button.rail-me');
   await admin.click('설정…', '[role=menuitem]');
-  await admin.clickCss('.settings .set-tab:has(.badge.accent)');
+  await admin.clickCss('.settings .set-tab:has(.count-badge)');
   await admin.click('승인', '.user-list button');
   await admin.shows('.modal.confirm', '가입을 승인할까요?');
   await admin.click('승인', '.modal.confirm button');

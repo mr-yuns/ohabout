@@ -572,9 +572,9 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     assert.match(tool, /<span class="ap-sub">Claude Code · ‘파일 만들기’<\/span><span class="ap-more-n">뒤에 2건 더<\/span>/);
     assert.match(tool, /echo hi &gt; hello\.txt/);
     assert.match(tool, /명령 실행 \(Bash\)/);
-    assert.match(tool, />한 번 승인</);
+    assert.match(tool, />이번만 승인</);
     assert.match(tool, />거절</);
-    assert.match(tool, /계속 허용·다시 묻지 않기는 Mac에서만/);
+    assert.match(tool, /항상 승인·다시 묻지 않기는 Mac에서만/);
     assert.match(tool, /분 \d\d초 남음/);
     assert.doesNotMatch(tool, /Mac에서 승인이 필요해요/);
     const long = Array.from({ length: 40 }, (_, i) => (i % 2 ? `+ 넣는 줄 ${i}` : `- 지우는 줄 ${i}`)).join('\n');
@@ -595,7 +595,7 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
       const mac = sheet({ id: 3, scope: { kind: 'solo', key: 'claude:k1' }, ai: 'claude', tool: 'Bash', kind: why === 'form' ? 'form' : 'tool', canRespond: false, macOnly: why, ...(why === 'long' ? { detail: 'x'.repeat(10) } : {}) });
       assert.match(mac, /Mac에서 승인이 필요해요/, why);
       assert.match(mac, WHY[why], why);
-      assert.doesNotMatch(mac, /한 번 승인|답 보내기|승인하고 진행/, why);
+      assert.doesNotMatch(mac, /이번만 승인|답 보내기|승인하고 진행/, why);
       assert.doesNotMatch(mac, /class="ap-pre/, `${why}: 폰에서는 내용을 보이지 않음`);
     }
     const plan = sheet({ id: 4, scope: { kind: 'solo', key: 'codex:k' }, ai: 'codex', tool: 'plan', kind: 'plan', canRespond: true, detail: '# 계획\n1. 파일 만들기', planChoices: [{ value: 'plan-default', label: '지금 승인 방식', description: '' }, { value: 'plan-acceptEdits', label: '', description: '' }] });
@@ -612,13 +612,13 @@ test('승인 시트: canRespond true 면 명령·바뀌는 내용 전문(길면 
     // 말씨 기준(docs/glossary.md): '써 주세요' → '입력해 주세요'
     assert.match(choice, /보기에 없으면 직접 입력해 주세요/);
     assert.match(choice, /disabled=""[^>]*>답 보내기<\/button>/, '고르기 전에는 보낼 수 없음');
-    const { ApprovalPill } = await load('/src/ui/Approvals.jsx');
+    const { ApprovalStrip } = await load('/src/ui/Approvals.jsx');
     // 위쪽 알림 줄은 Mac 띠와 같은 글(두 앱 공통 표 3). 예전 "승인 요청 2"는 누가 어디서 기다리는지 알 수 없었어요.
     const pending = [{ id: 1, ai: 'claude', scope: { kind: 'solo', key: 'k' }, roomTitle: '에이전트 · 파일 만들기' }, { id: 2, ai: 'codex', scope: { kind: 'solo', key: 'j' } }];
     // 에이전트가 섞이면(Claude Code·Codex) 첫 건의 이름으로 모두를 부르지 않고 주어 없이(최종 검토 M5), 한 에이전트면 지금 글
-    assert.match(renderToStaticMarkup(React.createElement(ApprovalPill, { list: pending, onOpen: () => {} })), /승인·답을 기다리는 작업 2건 · ‘파일 만들기’ 외/);
-    assert.match(renderToStaticMarkup(React.createElement(ApprovalPill, { list: [pending[0], { ...pending[0], id: 3 }], onOpen: () => {} })), /Claude Code가 승인을 기다려요 \(2건\) · ‘파일 만들기’/);
-    assert.equal(renderToStaticMarkup(React.createElement(ApprovalPill, { list: [], onOpen: () => {} })), '');
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalStrip, { list: pending, onOpen: () => {} })), /승인·답을 기다리는 작업 2건 · ‘파일 만들기’ 외/);
+    assert.match(renderToStaticMarkup(React.createElement(ApprovalStrip, { list: [pending[0], { ...pending[0], id: 3 }], onOpen: () => {} })), /Claude Code가 승인을 기다려요 \(2건\) · ‘파일 만들기’/);
+    assert.equal(renderToStaticMarkup(React.createElement(ApprovalStrip, { list: [], onOpen: () => {} })), '');
     // 최종 검토 G2: 닫히는 동안(요청이 비어도) 마지막으로 보인 요청으로 그려 제목이 기본 "도구를 써도 될까요?"로 바뀌지 않아요.
     // 시트를 여는지는 지금 요청으로만 정해요(요청이 없으면 닫힘).
     const closed = renderToStaticMarkup(React.createElement(ApprovalSheet, { a: null, onClose: () => {}, onRespond: async () => {} }));
@@ -790,7 +790,7 @@ test('보기 방식: 보통은 접지 않고(이어진 일만 접음), 자세히
     assert.match(steps, /파일 읽기<\/span><span class="ai-step-target">r1\.js/);
     assert.match(steps, /명령 실행<\/span><span class="ai-step-target">npm test<\/span><span class="ai-step-state error">종료 1 · 3\.2초<\/span><span class="ai-step-state error">실패/);
     assert.match(steps, /ai-step-target">src\/cart\.js<\/span><span class="ai-diff-n"><span class="add">\+8<\/span> <span class="del">−2<\/span>/)
-    assert.match(steps, /생각함 · 4초<\/span><span class="ai-step-target plain">실패 원인 찾기<\/span>/, '생각 제목은 쪼개지 않은 한 덩어리 글(고정폭 글꼴 아님)');
+    assert.match(steps, /생각함 · 4초<\/span><span class="ai-step-target plain think-title">· 실패 원인 찾기<\/span>/, '생각 제목은 쪼개지 않은 한 덩어리 글(고정폭 글꼴 아님)');
     assert.match(readFileSync(fileURLToPath(new URL('../src/mobile.css', import.meta.url)), 'utf8'), /\.ai-step-target\.plain \{ font-family: inherit/);
     assert.match(steps, /승인함/);
     assert.equal([...steps.matchAll(/class="spin /g)].length, 0, '끝난 줄에는 도는 표시 없음(종류 아이콘)');
@@ -944,7 +944,7 @@ test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추�
   const css = readFileSync(fileURLToPath(new URL('../src/mobile.css', import.meta.url)), 'utf8');
   assert.match(css, /\.ai-step-head \{[^}]*min-height: var\(--tap\);/);
   assert.match(css, /\.ai-wait-row \{[^}]*min-height: var\(--tap\);/);
-  assert.match(css, /\.ai-dock-step::before \{ content: ''; position: absolute; inset: calc\(\(2rem - var\(--tap\)\) \/ 2\); \}/);
+  assert.match(css, /\.ai-dock-step \{[^}]*width: var\(--tap\); height: var\(--tap\); margin: -8px 0;/); // 아이콘 단추 44·12(SPEC 2.2), 머리 줄 높이는 음수 바깥 여백으로 그대로
 });
 
 test('대화 화면의 사용 한도 줄은 Mac 처럼 경고 구간일 때만(평소에는 정보 시트, 최종 검토 S15)', () => {

@@ -106,7 +106,7 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.match(channels, /조용한-방/);
     assert.doesNotMatch(channels, /옛-채널-1|옛-채널-2|마에스트로/, '오래된 채널·다이렉트 메시지는 빼요');
     assert.match(html.slice(at('다이렉트 메시지')), /마에스트로/);
-    assert.match(html, /<h2><span class="home-group-t">답을 기다리는 작업<\/span><span class="home-group-n">1<\/span><\/h2>/, '승인 요청은 숫자 카드 아래 따로 모아요');
+    assert.match(html, /<h2><span class="home-group-t">승인 요청<\/span><span class="home-group-n">1<\/span><\/h2>/, '승인 요청은 숫자 카드 아래 따로 모아요(카드 이름과 겹치지 않는 묶음 이름, PX-037)');
     assert.match(html, /<h2><span class="home-group-t">에이전트<\/span><button type="button" class="home-group-link" aria-label="에이전트 더 보기">더 보기/);
     assert.match(html, /마에스트로 님과의 다이렉트 메시지/, '승인 요청이 온 곳은 그 방의 종류로');
     assert.match(html, /aria-label="알림, 120개"/);
@@ -134,13 +134,13 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
       assert.doesNotMatch(limited, /home-ask-allow/, '상세 확인이 필요하면 홈에서 바로 허용할 수 없어요');
       assert.match(limited, /home-ask-main/);
     }
-    assert.match(teamHome, /<span>허용 7개<\/span>/, '0개인 질문은 적지 않아요(군더더기)');
+    assert.match(teamHome, /<span>승인 7개<\/span>/, '0개인 질문은 적지 않아요(군더더기), Mac 과 같은 말');
     assert.match(teamHome, /채널 \d개, DM \d개/);
     const { ROUTES } = await server.ssrLoadModule('/src/ui/routes.jsx');
     const allRoute = ROUTES.homeUnread({ active: true }, team);
     assert.equal(allRoute.props.active, true);
     const allUnread = renderToStaticMarkup(allRoute);
-    assert.match(allUnread, /<h1 tabindex="-1">안 읽은 것<\/h1>/i);
+    assert.match(allUnread, /<h1 tabindex="-1">안 읽은 메시지<\/h1>/i, "화면 제목 = 홈 카드 이름(PX-037)");
     assert.equal((allUnread.match(/class="room-row/g) || []).length, 7);
     assert.doesNotMatch(allUnread, /다른 팀 방/);
   } finally {
@@ -160,8 +160,10 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     assert.match(ch, /<h1 class="big-title">채널<\/h1>/);
     assert.ok(ch.indexOf('제품-개발') < ch.indexOf('디자인'), '최근 순 한 목록');
     assert.doesNotMatch(ch, /마에스트로/, '채널 탭에는 다이렉트 메시지가 없음');
-    assert.ok(ch.indexOf('디자인') < ch.indexOf('보관한 채널'), '보관한 채널은 맨 아래 한 줄');
-    assert.match(ch, /<span class="archive-name">보관한 채널<\/span>/);
+    // 보관한 채널 줄은 보관한 채널을 받아 1개 이상일 때만(소유자 결정 PR-08) — 서버 그리기에서는 아직 받지 않아 없음. 자리는 목록 맨 아래(소스로 확인)
+    assert.doesNotMatch(ch, /archive-name/, '받기 전·0개면 줄 없음');
+    const chatsSrc = readFileSync(new URL('../src/ui/Chats.jsx', import.meta.url), 'utf8');
+    assert.ok(chatsSrc.indexOf('className="archive-row"') > chatsSrc.indexOf('cards.map'), '보관한 채널은 맨 아래 한 줄');
     assert.match(ch, /aria-label="채널 거르기"/);
     assert.match(ch, /<span class="chat-chip-name">안 읽음<\/span><span class="chat-chip-count">1<\/span>/);
     assert.doesNotMatch(ch, /<span class="chat-chip-name">(그룹|다이렉트)<\/span>/, '그룹·다이렉트 칩은 탭이 맡아 빠짐');
@@ -198,7 +200,8 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     const { default: HomeAi } = await server.ssrLoadModule('/src/ui/HomeAi.jsx');
     const { NoticeBell } = await server.ssrLoadModule('/src/ui/tabParts.jsx');
     const ai = renderToStaticMarkup(React.createElement(HomeAi, { room: c.room, toast: noop, active: true, onOpen: noop, bell: React.createElement(NoticeBell, { c }) }));
-    assert.doesNotMatch(ai, /새 작업/, 'Mac이 연결되지 않으면 새 작업 버튼을 숨김');
+    // Mac 이 꺼져도 새 작업 단추는 자리를 지키고 옅게(누르면 까닭 안내, PX-052)
+    assert.match(ai, /<button type="button" class="icon-btn dim" aria-label="새 작업">/, 'Mac이 연결되지 않으면 새 작업 단추는 옅게');
     assert.match(ai, /aria-label="알림, 120개"><svg[\s\S]*?<\/button><\/div>/, '에이전트 탭도 같은 자리에 알림 단추');
     assert.match(ai, /아직 연결된 Mac이 없어요/);
     assert.doesNotMatch(ai, /<textarea/, 'Mac이 연결되지 않으면 본문 입력창을 만들지 않음');

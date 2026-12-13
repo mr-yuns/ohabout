@@ -207,12 +207,12 @@ test('화면 규칙: 심판 고르기 까닭(스위치 꺼짐·AI 없음·Mac �
   ];
   const ch = refereeChoices(members, 1);
   assert.equal(ch[0].id, 1);
-  assert.equal(ch.find((c) => c.id === 2).reason, '다른 사람의 봇 호출을 받지 않아요');
+  assert.equal(ch.find((c) => c.id === 2).reason, '다른 사람이 봇을 부르지 못하게 해 두었어요');
   assert.equal(ch.find((c) => c.id === 3).reason, '이곳에서 봇이 쉬고 있어요', '방 종류를 모르면 종류 없는 말');
   assert.equal(refereeChoices(members, 1, false).find((c) => c.id === 3).reason, '이 채널에서 봇이 쉬고 있어요');
   assert.equal(refereeChoices(members, 1, true).find((c) => c.id === 3).reason, '이 다이렉트 메시지에서 봇이 쉬고 있어요');
   // 새 서버의 botOthersOff(대화 값·설정 기본값을 합친 값)도 같은 까닭이에요
-  assert.equal(refereeChoices([{ userId: 6, name: '도윤', ai: 'kiro', online: true, botOthersOff: true }], 1)[0].reason, '다른 사람의 봇 호출을 받지 않아요');
+  assert.equal(refereeChoices([{ userId: 6, name: '도윤', ai: 'kiro', online: true, botOthersOff: true }], 1)[0].reason, '다른 사람이 봇을 부르지 못하게 해 두었어요');
   assert.match(ch.find((c) => c.id === 4).reason, /Mac이 꺼져/);
   assert.equal(ch.find((c) => c.id === 5).ok, true);
   // 내 AI 는 내가 스위치를 꺼도 쓸 수 있어요(스위치는 다른 사람이 쓰는 것만)

@@ -119,6 +119,8 @@ export const api = { listClaude: async()=>claude, listCodex: async()=>codex, lis
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'rm -rf dist && npm run build', description: '빌드 다시 하기' }, signal: o.signal }),
     o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'git commit -am "export csv"' }, signal: o.signal }),
   ]));
+  // 에이전트 진행 표시 촬영(설계 agent-visibility): 작업판·한도 기다림·이어 가기(shotParts.mjs visRun)
+  if (p.includes('[작업판') || p.includes('[한도]') || p.startsWith('사용 한도가 풀렸습니다')) return (await import(${JSON.stringify(pathToFileURL(join(import.meta.dirname, 'shotParts.mjs')).href)})).visRun(o, p);
   if (p.includes('[승인]')) return hold(() => o.askApproval({ ai: o.ai || 'claude', tool: 'Bash', input: { command: 'npm test -- payment' }, signal: o.signal }));
   if (p.includes('[질문]') && o.askUser) return hold(() => o.askUser([{ id: 'q1', question: '어느 폴더로 옮길까요?', header: '위치', multiSelect: false, options: [{ label: 'src', description: '' }, { label: 'lib', description: '' }] }], o.signal));
   // AI에게 묻기(askRun.mjs): 지침에 '발췌'가 있는 도구 없는 한 번 실행이면 정해진 답과 근거 표시([번호])를 돌려줘요. ROOM_FAKE_ASK=hang 은 멈출 때까지 기다리고, fail 은 실패해요.
@@ -197,7 +199,8 @@ export const limits = {
     const child = spawn(electron, ['.', '--remote-debugging-port=0', '--use-mock-keychain', ...KEEP_DRAWING, ...extraArgs], {
       cwd: appDir,
       env: { ...process.env, CFFIXED_USER_HOME: profile, ROOM_USER_DATA: profile, ROOM_SERVER_URL: h.serverUrl,
-        VITE_DEV_URL: '', ROOM_TEST_AUTO: '', ROOM_TEST_QUIT: 'stop', ROOM_FAKE_SESSIONS: join(root, 'sessions.mjs'), ROOM_FAKE_AI: join(root, 'ai.mjs'), ...extraEnv },
+        VITE_DEV_URL: '', ROOM_TEST_AUTO: '', ROOM_TEST_QUIT: 'stop', ROOM_TEST_HIDE_WINDOW: process.env.SHOW_WINDOW === '1' ? '' : '1', // 시험 창은 사람 화면에 보이지 않게(보며 고칠 때 SHOW_WINDOW=1)
+        ROOM_FAKE_SESSIONS: join(root, 'sessions.mjs'), ROOM_FAKE_AI: join(root, 'ai.mjs'), ...extraEnv },
       stdio: ['ignore', 'ignore', 'pipe'],
       // ownGroup: 자기 프로세스 그룹으로 띄워 stopClient 가 그룹째 끝냄(시뮬레이터). 끄는 쪽이 꼭 stopClient 를 불러야 해요(터미널 Ctrl-C 가 창에 가지 않음).
       detached: ownGroup,

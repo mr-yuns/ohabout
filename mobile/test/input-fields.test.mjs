@@ -8,9 +8,8 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const css = read('../src/mobile.css');
 const parts = read('../src/ui/parts.jsx');
 
-test('입력칸은 알약 둥글기가 아니라 20px 둥근 상자라 긴 글이 칸 밖으로 나가지 않는다', () => {
-  assert.match(css, /\.composer-field \{[^}]*border-radius: var\(--r-xl\)/);
-  assert.match(css, /\.large-text \.composer-field \{ border-radius: var\(--r-xl\); \}/);
+test('입력칸 둥글기는 한 줄 높이의 반(한 줄이면 알약, 여러 줄이면 모서리만 둥근 상자)이라 긴 글이 칸 밖으로 나가지 않는다', () => {
+  assert.match(css, /\.composer-field \{[^}]*border-radius: calc\(var\(--composer-control\) \/ 2\)/);
   assert.doesNotMatch(css, /\.composer-field \{[^}]*border-radius: var\(--r-pill\)/);
   assert.doesNotMatch(css, /\.composer-field \{[^}]*overflow: hidden/); // 보내기 단추의 누르는 칸이 잘림
 });
@@ -18,7 +17,7 @@ test('입력칸은 알약 둥글기가 아니라 20px 둥근 상자라 긴 글�
 test('대화·AI 입력칸은 같은 자동 높이 훅을 쓰고, 키보드가 떠 있으면 한도를 줄인다', () => {
   for (const f of ['Composer.jsx', 'AiParts.jsx']) assert.match(read(`../src/ui/${f}`), /useAutoGrow\(input, text, composerMax\)/);
   assert.match(parts, /export const composerMax = fieldMax\(0\.3, 160\)/);
-  assert.match(css, /\.kb \.ap-pill \{ display: none; \}/);
+  assert.match(css, /\.kb \.ap-strip:not\(\.inline\) \{ display: none; \}/);
 });
 
 test('크기 조절 손잡이는 없고, 늘어나는 칸은 AutoTextarea 를 쓴다', () => {
@@ -56,21 +55,24 @@ test('긴 글을 붙여 넣어 뒤가 잘리는지 알아본다', async () => {
   }
 });
 
-test('channel, DM and thread composers keep an aligned button target and collapse an unused status row', () => {
+test('every composer (channel, DM, thread, AI, workspace) shares one aligned control size and collapses an unused status row', () => {
   const roomCss = read('../src/ui/room.css');
-  function rule(selector) {
-    const block = roomCss.split(selector + ' {')[1]?.split('}')[0];
-    assert.ok(block, selector);
-    return block;
+  // 마지막 규칙이 이기므로 같은 선택자의 마지막 블록을 봄(입력창 하나: mobile.css '입력창 하나')
+  function rule(src, selector) {
+    const parts = src.split('\n' + selector + ' {');
+    assert.ok(parts.length > 1, selector);
+    return parts[parts.length - 1].split('}')[0];
   }
-  assert.match(rule('.room-screen .status-line:empty'), /height: 0/);
-  assert.match(rule('.room-screen .composer'), /--composer-control: max\(44px, 2\.75rem\)/);
-  assert.match(rule('.room-screen .composer-attach'), /height: var\(--composer-control\)/);
-  assert.match(rule('.room-screen .composer-field'), /padding: 0/);
-  const field = rule('.room-screen .composer textarea');
-  assert.doesNotMatch(field, /font-size:/, 'the field inherits the shared composer text size');
-  assert.match(field, /padding: calc\(\(var\(--composer-control\) - 1\.4em\) \/ 2\) 2px calc\(\(var\(--composer-control\) - 1\.4em\) \/ 2\)/);
-  const send = rule('.room-screen .composer-field .composer-send');
+  assert.match(rule(roomCss, '.room-screen .status-line:empty'), /height: 0/);
+  assert.match(rule(css, '.composer'), /--composer-control: max\(44px, 2\.75rem\)/);
+  assert.match(rule(css, '.composer-attach'), /height: var\(--composer-control\)/);
+  assert.match(rule(css, '.composer-field'), /padding: 0/);
+  assert.match(rule(css, '.composer-field'), /min-height: var\(--composer-control\)/);
+  const field = rule(css, '.composer textarea');
+  assert.match(field, /font-size: var\(--fs-input\)/, '입력칸 글자는 16(iOS 확대 방지)');
+  assert.match(field, /min-height: calc\(var\(--composer-control\) - 2px\)/);
+  const send = rule(css, '.composer-field .composer-send');
   assert.match(send, /height: var\(--composer-control\)/);
   assert.match(send, /background-clip: content-box/);
+  assert.doesNotMatch(roomCss, /\.room-screen \.composer-(attach|field|send)/, '방 화면만 다른 입력창 모양을 두지 않음');
 });

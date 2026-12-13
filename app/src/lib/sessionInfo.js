@@ -65,21 +65,29 @@ export function outputsOf(entries, live) {
 export function tasksOf(entries, live, now = Date.now(), level = null) {
   const map = new Map();
   const known = Array.isArray(level);
-  const alive = new Set(known ? level.map((t) => t.id) : []);
+  // level: 작업판(extra.tasks, electron/ai/taskBoard.mjs) — 상태가 있는 칸(끝난 것 포함). 상태 칸이 없으면(옛 모양) 도는 작업으로 봅니다.
+  const board = known ? level.filter((t) => t && t.id) : [];
+  const onBoard = new Set(board.map((t) => t.id));
+  const alive = new Set(board.filter((t) => !t.state || ['running', 'waiting', 'paused'].includes(t.state)).map((t) => t.id));
   for (const { p } of all(entries, live)) {
     if (p?.kind !== 'tool' || !(p.group === 'agent' || p.bg)) continue;
     let state = p.task?.state || (p.status === 'running' ? 'running' : p.status === 'error' ? 'failed' : p.status === 'stopped' ? 'stopped' : 'completed');
-    if (known && p.task?.id && alive.has(p.task.id)) continue; // 아래 목록에서 도는 작업으로 보임
+    if (known && p.task?.id && onBoard.has(p.task.id)) continue; // 아래 작업판 줄로 보임
     // 백그라운드 명령은 도구 결과("백그라운드에서 돌아요")가 오면 도구 칸이 끝나므로, 작업 상태를 모르면 돌던 것으로 보지 않습니다.
     let running = state === 'running' && !(p.bg && !p.task && p.status !== 'running');
-    if (known && running && p.task?.id) { running = false; state = 'completed'; }
+    if (known && running && p.task?.id && !alive.has(p.task.id)) { running = false; state = 'completed'; }
     const end = p.task?.endedAt || 0;
     const ms = p.stats?.ms || (p.startedAt ? Math.max(0, (end || (running ? now : p.startedAt)) - p.startedAt) : 0);
     map.set(p.id, { id: p.id, kind: p.group === 'agent' ? 'agent' : 'shell', title: p.target || p.label || '', note: p.note || '', state: running ? 'running' : state === 'running' ? 'completed' : state, ms, taskId: p.task?.id || '' });
   }
   const list = [...map.values()];
-  const levelRows = known ? level.map((t) => ({ id: `task:${t.id}`, kind: t.kind || 'shell', title: t.title || '', note: t.note || '', state: 'running', ms: t.startedAt ? Math.max(0, now - t.startedAt) : 0, taskId: t.id })) : [];
-  return { running: [...levelRows, ...list.filter((t) => t.state === 'running')], ended: list.filter((t) => t.state !== 'running').reverse() };
+  const SHOWN_STATE = { done: 'completed', limit: 'failed' };
+  const levelRows = board.map((t) => {
+    const running = alive.has(t.id);
+    const ms = t.startedAt ? Math.max(0, ((running ? 0 : t.endedAt) || now) - t.startedAt) : 0;
+    return { id: `task:${t.id}`, kind: t.kind || 'shell', title: t.title || '', note: t.summary || t.note || '', state: running ? 'running' : SHOWN_STATE[t.state] || t.state, ms, taskId: t.id };
+  });
+  return { running: [...levelRows.filter((t) => t.state === 'running'), ...list.filter((t) => t.state === 'running')], ended: [...levelRows.filter((t) => t.state !== 'running'), ...list.filter((t) => t.state !== 'running').reverse()] };
 }
 
 /**

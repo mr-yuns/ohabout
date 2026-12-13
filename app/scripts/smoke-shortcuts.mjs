@@ -1,6 +1,7 @@
 // 메뉴 단축키(⌘K 찾기 · ⌘, 설정 · ⌘⇧H 에이전트 · ⌘⇧B 서비스 봇)를 실제 키 입력으로 눌러 봅니다(AI 는 실행하지 않음).
 // macOS 에서 npm run build 뒤 node scripts/smoke-shortcuts.mjs 로 실행합니다. 임시 로컬 서버와 임시 프로필만 쓰고,
 // 키 입력은 시스템 이벤트(osascript)로 보내 Electron 응용 메뉴의 단축키가 실제로 일하는지 봅니다(손쉬운 사용 권한이 필요).
+// 터미널(또는 실행한 앱)에 시스템 설정 › 개인정보 보호 및 보안 › 손쉬운 사용 권한이 없는 Mac 에서는 키 입력이 막혀 실패해요(앱 결함 아님). 권한 있는 Mac 에서만 돌려요.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';

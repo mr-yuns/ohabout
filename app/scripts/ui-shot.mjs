@@ -21,6 +21,7 @@
 //   { "gitRepo": "real-shop" }                     촬영 홈의 work/<이름> 을 실제 git 저장소로(main·fix/cart-total 커밋 + 커밋하지 않은 변경, shotParts.mjs shotRepo)
 //   { "gitChanges": "식" }                         화면에서 식으로 읽은 폴더(촬영 홈 아래, 예: 작업 공간 worktree)에 같은 커밋하지 않은 변경
 //   { "wait": 500 }                                ms 만큼 기다림
+// 장면 칸 "scale": 2(기기 배율) · "clip": "선택자"(그 요소 둘레만 잘라 찍음): 부품을 확대해 끝선·테두리·초점 고리를 볼 때.
 // 장면 사이에 상태가 이어지므로, 장면은 앞 장면이 남긴 모양에서 시작해도 되도록 쓰거나 첫 칸에 Escape 를 넣습니다.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -215,14 +216,16 @@ try {
   for (const scene of picked) {
     if (scene.popout) { try { await shootPopout(scene); } catch (err) { console.error('장면 실패:', scene.name, String(err.message || err).slice(0, 120)); failed++; } continue; }
     const [width, height] = scene.size || [1176, 744];
-    await session.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await session.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scene.scale || 1, mobile: false });
     await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scene.theme === 'dark' ? 'dark' : 'light' }] });
     await delay(SETTLE);
     try { await steps(ui, scene.steps || []); } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
     if (!held && !hovering) await ui.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); // 끌기를 쥔 채 찍는 장면(hold)은 마우스를 그 자리에 둬요 // 마지막으로 누른 자리에 마우스가 남아 줄이 눌린 듯 보이지 않게 구석으로 치움
     await delay(SETTLE);
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
-    const shot = await session.send('Page.captureScreenshot', { format: 'png' });
+    // 장면 칸 "clip": "선택자" 면 그 요소 둘레(여백 12px)만 잘라 찍어요. "scale": 2 와 함께 쓰면 부품의 끝선·테두리 겹침을 확대해 봐요.
+    const box = scene.clip ? await ui.read(`(() => { const r = document.querySelector(${JSON.stringify(scene.clip)})?.getBoundingClientRect(); return r ? { x: Math.max(0, r.x - 12), y: Math.max(0, r.y - 12), width: r.width + 24, height: r.height + 24 } : null; })()`) : null;
+    const shot = await session.send('Page.captureScreenshot', { format: 'png', ...(box ? { clip: { ...box, scale: 1 } } : {}) });
     await writeFile(file, Buffer.from(shot.result.data, 'base64'));
     hovering = false;
     console.log('저장:', file);

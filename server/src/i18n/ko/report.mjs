@@ -48,6 +48,7 @@ export default {
     userReport: '사용자 신고',
     closeDetail: '상세 닫기',
     check: '신고 {id} 확인',
+    checkShort: '확인',
     expires: '이후 정리 예정',
     loading: '불러오는 중',
     more: '이전 신고 더 보기',

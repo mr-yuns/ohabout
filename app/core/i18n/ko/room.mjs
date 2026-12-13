@@ -29,7 +29,7 @@ export default {
     title: '직함',
     status: '상태 메시지',
     email: '이메일',
-    roleIn: '{room} 역할',
+    roleIn: (p) => (p.dm ? '역할' : `${p.room} 역할`), // 다이렉트 메시지 프로필은 '역할'만(MX-027: 라벨이 세 줄로 꺾였음)
     roleNone: '아직 정하지 않았어요.',
     bot: '봇',
     botOff: '{room} 쉬는 중',
@@ -117,7 +117,7 @@ export default {
     roleFailed: '내 역할을 저장하지 못했어요.',
     messageTo: '{name} 님에게 메시지 보내기',
     openingDm: '다이렉트 메시지를 여는 중',
-    aiTitle: '{bot} 호출: {call} · 작업 공간(질문 조사·작업 흐름): {research}',
+    aiTitle: '{bot} 부르기: {call} · 작업 공간(질문 조사·작업 흐름): {research}',
     records: '기록',
     materials: '자료',
     confirmed: '확정',

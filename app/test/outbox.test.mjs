@@ -16,7 +16,7 @@ test('AI 호출이 거절되면 당시의 상태를 안내하고 재연결돼도
     const failed = applyFail([row], row.cid, {code, message}, false);
     assert.deepEqual(queuedInOrder(failed), []);
     assert.equal(pendingMessage(failed[0]).pending, 'failed');
-    assert.match(pendingMessage(failed[0]).pendingError, /보낼 때.*기기를 확인하지 못했어요.*호출 가능/);
+    assert.match(pendingMessage(failed[0]).pendingError, /보낼 때.*기기를 확인하지 못했어요.*부를 수 있음/);
     assert.equal(failed[0].body.clientId, row.cid);
   }
   const other = {code:'ai_mention_unavailable', message:'이 스레드를 볼 수 있는 구성원의 AI만 부를 수 있어요.'};
@@ -153,7 +153,7 @@ test('끊겨 있어도 일반 글은 줄을 세우고, 질문은 막음', async 
   assert.equal(sendBlockReason(base), 'offline');
   assert.equal(sendBlockReason({ ...base, queueOffline: true }), '');
   assert.equal(sendBlockReason({ ...base, queueOffline: true, asking: true, targetCount: 1 }), 'offline');
-  assert.deepEqual(composerWarnings({ connected: false, queued: true }), []); // 끊김은 연결 띠가 알림(입력칸에는 안내 없음)
+  assert.deepEqual(composerWarnings({ connected: false, queued: true }), ['연결이 끊겨 있어요. 보내면 연결되는 대로 보내요.']); // 끊긴 동안 입력칸 아래에도 늘 까닭(P09 대신 할 일)
 });
 
 test('긴 방 첫 그림: 끝쪽 150줄만 먼저, 보던 글·새 메시지 줄·찾아간 글은 들어가게', async () => {

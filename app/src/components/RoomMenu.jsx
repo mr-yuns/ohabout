@@ -22,7 +22,7 @@ export default function RoomMenu({ anchor, info, user, header = false, groups = 
       {beside && !header && <><MenuItem icon={<Icon.Split size={16} />} onClick={go('beside')}>{t('chat.roomMenu.beside')}</MenuItem><hr /></>}
       <MenuItem icon={<Icon.Star size={16} filled={info.favorite} />} onClick={go('favorite')}>{info.favorite ? t('chat.roomMenu.unfavorite') : t('chat.roomMenu.favorite')}</MenuItem>
       {info.joined && <MenuItem icon={info.muted ? <Icon.Bell size={16} /> : <Icon.BellOff size={16} />} onClick={go('mute')}>{info.muted ? t('chat.roomMenu.unmute') : t('chat.roomMenu.mute')}</MenuItem>}
-      {info.joined && <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!info.unread} onClick={go('readAll')}>{t('chat.roomMenu.readAll')}</MenuItem>}
+      {info.joined && <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!info.unread} hint={info.unread ? undefined : t('chat.roomMenu.noUnread')} onClick={go('readAll')}>{t('chat.roomMenu.readAll')}</MenuItem>}
       {/* 즐겨찾는 그룹에 넣기(사이드바 줄의 메뉴에서만) */}
       {groups && info.joined && (
         <>
@@ -33,9 +33,10 @@ export default function RoomMenu({ anchor, info, user, header = false, groups = 
           <hr />
         </>
       )}
-      {folded.map((f) => <MenuItem key={f.label} icon={f.icon} onClick={() => { onClose(); f.run(); }}>{f.label}</MenuItem>)}
+      {/* 단축키가 있는 항목은 오른쪽에 키(분할 메뉴와 같은 모양, 소유자 결정 MX-P06) */}
+      {folded.map((f) => <MenuItem key={f.label} icon={f.icon} hint={f.hint} onClick={() => { onClose(); f.run(); }}>{f.label}</MenuItem>)}
       {(!header || info.joined) && <hr />}
-      {!header && <MenuItem icon={<Icon.Panel size={16} />} onClick={go('info')}>{t('chat.roomMenu.info', { kind: roomKind(info) || '' })}</MenuItem>}
+      {!header && <MenuItem icon={<Icon.Panel size={16} />} hint="⌘I" onClick={go('info')}>{t('chat.roomMenu.info', { kind: roomKind(info) || '' })}</MenuItem>}
       {info.joined && <MenuItem icon={<Icon.Clip size={16} />} onClick={go('files')}>{t('chat.roomMenu.files')}</MenuItem>}
       {header && info.joined && <MenuItem icon={<Icon.Person size={16} />} onClick={go('members')}>{t('chat.roomMenu.myRole')}</MenuItem>}
       {manage && !info.archived && <MenuItem icon={<Icon.PersonAdd size={16} />} onClick={go('invite')}>{t('chat.room.invite')}</MenuItem>}
