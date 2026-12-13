@@ -1086,7 +1086,6 @@ const limitStore = {
 // Dev-only sim hooks: ROOM_TEST_FLOW_FAST shortens the human waits (FLOW_FAST); ROOM_TEST_READ_DOCS reads channel links from that folder (otherwise readPlanDocument).
 const orchestrator = new Orchestrator({ connection: secureConn, askApproval, askChoice, askForm, askConfirm: askFlowConfirm, undoDir: join(app.getPath('userData'), 'undo'), deviceId: store.get('deviceId'), attachRoot: join(app.getPath('userData'), 'attachments'), aiModels: async (ai) => (localAgentAllowed(ai) ? await modelCatalog.models(ai) : []), ...(simHooks.flowFast ? FLOW_FAST : {}),
   deps: { localAgentAllowed, limitStore, limitPrecheck: (w) => (w.platform === 'codex' && !fakeAi ? codexUsageAllowed() : null), promptTap: simHooks.promptTap || undefined, readDocument: simHooks.readDocs ? testDocumentReader(simHooks.readDocs) : undefined, askReadyTest: devEnv('ROOM_TEST_ASK_ACP') === 'assist' ? () => ({ ready: 'ok', reason: '', assist: true }) : null, acpSettings: (ai, roomId) => acpSettingsFor(ai, roomId), worktrees: taskWorktrees, workspaces, workspaceMemory, runners: { acp: (o) => acpPool.run(o), acpPrepare: (o) => acpPool.prepare(o), acpClose: (key) => acpPool.close(key), acpList: (o) => acpPool.listSessions(o), acpRead: (o) => acpPool.readSession(o), ...(fakeAi ? { claude: fakeAi.run, codex: fakeAi.run, ...(fakeAi.side ? { claudeSide: fakeAi.side, codexSide: fakeAi.side } : {}) } : {}) }, ...(fakeAi?.sessionApi ? { sessionApi: fakeAi.sessionApi } : {}), ...(fakeAi?.codexApi ? { codexApi: fakeAi.codexApi } : {}), solo: { localAgentAllowed, store: soloStore, api: soloApi, chats: agentChats, confirm: (q) => confirmBox(q), roomTitle: (roomId) => search.rooms.get(roomId)?.title || '', dataDir: app.getPath('userData') } } });
-setLiveSummaries(prefsNow().aiTaskSummaries !== false); // 보조 에이전트 진행 요약(설정 › 에이전트, 기본 켬)
 // 이 계정의 기본 AI(작업 흐름 채널에 초대받았을 때 채널을 열지 않아도 맞추는 데 씁니다)
 orchestrator.defaultAi = () => prefsNow().defaultAi;
 // 작업 공간 기본 플랫폼(설정 › AI, 계정별 개인 설정): orchestrator.workspaceAi·agentAi 가 작업 공간 플랫폼이 없는 방에서 읽어요(R2).
@@ -6146,6 +6145,7 @@ function buildMenu() {
 
 conn.configure({ serverUrl: store.get('serverUrl') });
 app.whenReady().then(async () => {
+  try { setLiveSummaries(prefsNow().aiTaskSummaries !== false); } catch {} // 보조 에이전트 진행 요약(설정 › 규칙, 기본 켬)
   app.setAboutPanelOptions({ applicationName: BRAND_NAME });
   updateDockIcon();
   nativeTheme.on('updated', updateDockIcon);

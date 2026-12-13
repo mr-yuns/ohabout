@@ -13,6 +13,7 @@ const TICK_MS = 5000; // 경과·"8초 전" 을 다시 그리는 간격(1초마�
 
 // 범위마다 닫은(×) 실패·멈춤 줄: 화면을 다시 열어도 다시 뜨지 않게 메모리에 둡니다.
 const dismissedBy = new Map();
+const openBy = new Map(); // 범위 → 판을 펼쳐 두었는지
 const dismissedOf = (scope) => { if (!dismissedBy.has(scope)) dismissedBy.set(scope, new Set()); return dismissedBy.get(scope); };
 
 function useNow(active, ms = TICK_MS) {
@@ -32,7 +33,9 @@ function useNow(active, ms = TICK_MS) {
  */
 export const BackgroundTray = memo(function BackgroundTray({ tasks, scope, canStop = false, onStop, onGoTurn, resetAt = 0, narrow = false }) {
   const { t } = useT();
-  const [open, setOpen] = useState(false);
+  // 펼침은 범위마다 기억(차례가 끝나 입력칸 위 칸이 다시 그려져도 펼친 채로)
+  const [open, setOpenState] = useState(() => openBy.get(scope) === true);
+  const setOpen = (fn) => setOpenState((cur) => { const next = typeof fn === 'function' ? fn(cur) : fn; openBy.set(scope, next); return next; });
   const [rowOpen, setRowOpen] = useState(() => new Set());
   const [endedOpen, setEndedOpen] = useState(false);
   const [, bump] = useState(0);

@@ -3197,14 +3197,15 @@ export class Orchestrator extends EventEmitter {
           if (!stopped) appLog.warn('ai', `작업을 끝내지 못했어요 (${errAi || 'ai'}, ${label})`, e); // hangul-ok: 이 Mac 의 기록(appLog)
           // quietGate: 아무것도 보내지 않은 채 확인 카드로 이어 가는 차례(넘기기·흐름 [시작]의 flow_gate, 3a-2 후속). 카드가 곧 뜨므로 오류 알림·오류 줄을 남기지 않아요.
           if (!silent && !e?.quietGate) {
-            if (!stopped) this.emit('error', roomId, new Error(msg));
+            // 한도로 멈춘 내 대화는 입력칸 위 기다림 카드가 알리므로 오류 알림(토스트)을 띄우지 않아요(설계 agent-visibility 4.6).
+            if (!stopped && !(limitWait && (e?.aiLimit || e?.code === 'ai_limit'))) this.emit('error', roomId, new Error(msg));
             // 그때까지의 진행(생각·도구·고친 파일)은 오류 줄에 함께 남깁니다(같은 말풍선이 그대로 끝나게).
             const parts = finalParts(this.live.parts(roomId), '', { ended: abort.signal.reason === 'timeout' ? 'timeout' : 'stopped' });
             // 한도로 멈춘 내 대화: 풀리는 때를 기다려 이어 갑니다(limitWait). 기록 줄은 빨간 오류 대신 조용한 한도 줄로 그려요(limit).
             const limited = !stopped && limitWait && (e?.aiLimit || e?.code === 'ai_limit');
             const resetAt = limited && Number(e.limitUntil) > 0 ? Number(e.limitUntil) - 60e3 : limited && Number(e.resetAt) > 0 ? Number(e.resetAt) : null;
             if (limited) {
-              const sub = (this.claudeLive.board?.(roomId) || []).filter((x) => x.state === 'limit').length;
+              const sub = (this.live.extra(roomId).tasks || []).filter((x) => x.state === 'limit').length; // 함께 한도로 멈춘 보조 에이전트(작업판)
               try { this.limitWait.hit(roomId, { platform: errAi || '', kind: e.limitKind || '', resetAt, sub, title: this.scopeTitle(roomId) }); } catch (err) { appLog.warn('limit', '한도 기다림을 걸지 못했어요', err); } // hangul-ok: 이 Mac 의 기록(appLog)
             }
             this.emit('log', roomId, this.logOf(roomId).appendLog(roomId, { type: 'error', stopped, ...(limited ? { limit: { resetAt } } : {}), ...(queued?.kind === 'chat' ? { userEntryId: item.id } : {}), text: quit ? t('notes.local.orch.quitStopped', { undo: !!e?.undo }) : stopped ? t('notes.local.orch.taskStopped') : t('notes.local.orch.taskFailed', { msg }), ...(!stopped && e?.detail ? { detail: String(e.detail).slice(-4000) } : {}), questionId: questionId || undefined, retry: !!questionId, ...(e?.undo ? { undo: e.undo } : {}), ...(e?.changed?.length ? { changed: e.changed } : {}), ...(parts.length ? { parts, streamId: this.live.streamId(roomId) } : {}) }));

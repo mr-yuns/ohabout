@@ -158,3 +158,67 @@ export function shotRepo(dir) {
   shotGit(dir, 'commit', '-qam', 'money: round');
   shotChanges(dir);
 }
+
+// ---------- 에이전트 진행 표시 촬영(설계 agent-visibility): 백그라운드 작업판·한도 기다림·이어 가기. 실제 앱의 liveFeed 와 작업판 칸 모양 그대로.
+//   [작업판]       차례가 돌고 보조 에이전트 3개 + 그 아래 명령 하나가 백그라운드에서 돎(하나는 승인 기다림). 멈출 때까지 기다림
+//   [작업판 끝]    같은 작업을 띄운 뒤 차례가 끝남(접힌 차례 + 입력칸 위 작업판, 보조 에이전트는 계속 돎)
+//   [작업판 실패]  끝난 뒤 하나는 실패·하나는 한도로 멈춤·하나는 잘 끝남(30초 안)
+//   [한도]         한도로 멈춘 차례(오전 몇 시에 이어서): 보조 에이전트 3개도 한도로 멈춤 → 입력칸 위 기다림 카드
+//   이어 가기 말(사용 한도가 풀렸습니다…)  한도 뒤 이어 간 차례: 작업을 다시 돌리고 답을 씀
+const MIN = 60e3;
+function visBoard(mode, now = Date.now()) {
+  const step = (id, label, target, group, status) => ({ id, label, target, group, status });
+  const a = (id, tu, title, extra = {}) => ({ id, kind: 'agent', title, agent: 'general-purpose', state: 'running', toolUseId: tu, startedAt: now - 4.2 * MIN, lastAt: now - 8e3, tools: 23, steps: [], ...extra });
+  const base = [
+    a('a1', 'tu-a1', '기준 측정 비교', { summary: '로그 파일을 비교하는 중', lastTool: 'Bash', steps: [step('s1', '파일 읽기', 'bench/base.json', 'read', 'done'), step('s2', '코드 찾기', 'measure(', 'search', 'done'), step('s3', '명령 실행', 'node bench/compare.mjs', 'command', 'running')] }),
+    a('a2', 'tu-a2', '폰 화면 점검', { state: 'waiting', startedAt: now - 2.6 * MIN, lastAt: now - 31e3, tools: 9, summary: '스크린샷을 찍어 간격을 재는 중', steps: [step('p1', '명령 실행', 'node scripts/ui-shot.mjs', 'command', 'running')] }),
+    a('a3', 'tu-a3', '문서 링크 확인', { startedAt: now - 1.4 * MIN, lastAt: now - 3e3, tools: 14, summary: '깨진 링크 2개를 찾음', steps: [step('d1', '파일 읽기', 'docs/remote-ai.md', 'read', 'done'), step('d2', '웹', 'https://code.claude.com/docs', 'web', 'running')] }),
+    { id: 'b1', kind: 'shell', title: '촬영 묶음 실행', parent: 'a1', state: 'running', startedAt: now - 2.05 * MIN, lastAt: now - 12e3, steps: [] },
+  ];
+  if (mode === 'run' || mode === 'done') return base;
+  if (mode === 'fail') return [
+    { ...base[0], state: 'done', endedAt: now - 12e3, result: '기준보다 3% 빨라졌어요' },
+    { ...base[1], state: 'failed', endedAt: now - 40e3, error: 'ui-shot.mjs 가 종료 코드 1로 끝났어요' },
+    { ...base[2], state: 'limit', endedAt: now - 55e3, error: 'rate_limit' },
+    { ...base[3], state: 'stopped', endedAt: now - 70e3 },
+  ];
+  if (mode === 'limit') return base.slice(0, 3).map((x) => ({ ...x, state: 'limit', endedAt: now - 2 * MIN, error: 'rate_limit' }));
+  if (mode === 'resume') return base.slice(0, 3).map((x, i) => ({ ...x, startedAt: now - (40 + i * 7) * 1e3, lastAt: now - 4e3, tools: 3 + i, summary: ['측정을 다시 시작하는 중', '멈춘 화면부터 다시 찍는 중', '남은 링크를 확인하는 중'][i] }));
+  return [];
+}
+const AGENT_PARTS = [['tu-a1', 'a1', '기준 측정 비교'], ['tu-a2', 'a2', '폰 화면 점검'], ['tu-a3', 'a3', '문서 링크 확인']];
+export async function visRun(o, p) {
+  const resume = p.startsWith('사용 한도가 풀렸습니다');
+  const mode = resume ? 'resume' : p.includes('[작업판 실패]') ? 'fail' : p.includes('[작업판 끝]') ? 'done' : p.includes('[한도]') ? 'limit' : 'run';
+  const feed = liveFeed(o.onPart, { persist: false });
+  const tasks = (list) => { try { o.live?.onTasks?.(o.scope, list); } catch {} };
+  if (mode !== 'resume') {
+    feed.thinking('기준 측정·폰 점검·문서 확인을 나눠서 동시에 돌리면 빨라요.');
+    feed.part();
+    feed.text('세 가지를 보조 에이전트에 나눠 백그라운드에서 돌릴게요.');
+    feed.part();
+  } else {
+    feed.text('한도로 멈췄던 보조 에이전트 3개를 이어서 다시 돌릴게요.');
+    feed.part();
+  }
+  for (const [tu, id, title] of AGENT_PARTS) {
+    feed.tool(tu, { tool: 'Agent', label: '보조 에이전트', target: title, group: 'agent' });
+    feed.task(tu, { id, state: mode === 'limit' ? 'failed' : mode === 'fail' ? { a1: 'completed', a2: 'failed', a3: 'failed' }[id] : 'running' });
+    feed.toolDone(tu, { status: 'done', output: 'Async agent launched successfully.' });
+  }
+  tasks(visBoard(mode));
+  if (mode === 'run') {
+    feed.tool('m1', { tool: 'Bash', label: '명령 실행', target: 'npm run build', group: 'command', input: 'npm run build' });
+    await new Promise((r) => o.signal?.addEventListener?.('abort', r));
+    return { text: '', sessionId: o.sessionId };
+  }
+  if (mode === 'limit') {
+    const resetAt = Date.now() + (2 * 60 + 13) * MIN;
+    throw Object.assign(new Error('Claude couldn’t finish (rate_limit).'), { own: true, providerMessage: "You've hit your limit · resets 3:40am (Asia/Seoul)", limit: { resetAt, kind: 'five_hour' } });
+  }
+  const text = mode === 'resume' ? '한도가 풀려 멈췄던 곳부터 이어 가고 있어요. 보조 에이전트 3개가 다시 돌고 있고, 끝나면 결과를 모아 알려 드릴게요.'
+    : mode === 'fail' ? '세 작업 중 기준 측정만 끝났어요. 폰 화면 점검은 촬영 스크립트가 실패했고, 문서 링크 확인은 사용 한도로 멈췄어요.'
+      : '세 작업을 백그라운드에서 돌리고 있어요. 끝나는 대로 결과를 정리해 드릴게요.';
+  feed.text(text);
+  return { text, sessionId: o.sessionId || 'shot-vis', parts: [] };
+}
