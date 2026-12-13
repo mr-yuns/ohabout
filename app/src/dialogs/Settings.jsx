@@ -1514,7 +1514,7 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
         <div key={g.key} className="user-group">
           <div className="mini-label">{g.label}<span className="set-countchip">{g.key === 'pending' ? t('settings.users.waiting', { n: g.list.length }) : g.list.length}</span>
             {/* [모두 승인](소유자 결정 MX-P02): 줄의 [승인]은 보조, 묶음 위 주 단추 하나(회사 관리자 후보·회사 관리자가 승인할 신청은 빼고 한 번 확인) */}
-            {g.key === 'pending' && g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate).length > 1 && (() => { const all = g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate); return <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all, title: t('ui.approveAllAsk', { n: all.length }), label: t('ui.approveAll') })}>{t('ui.approveAll')}</button>; })()}</div>
+            {g.key === 'pending' && g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate).length > 1 && (() => { const all = g.list.filter((u) => u.approvalBy !== 'org' && !u.orgAdminCandidate); return <button type="button" className="btn primary sm set-bulk" onClick={() => setAsk({ all, title: t('ui.approveAllAsk', { n: all.length }), confirmLabel: t('ui.approveAll') })}>{t('ui.approveAll')}</button>; })()}</div>
           <ul className="user-list flat">
             {g.list.map((u) => (
               <li key={u.id}>
