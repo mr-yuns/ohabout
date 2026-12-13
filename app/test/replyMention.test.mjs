@@ -47,3 +47,19 @@ test('Mac 화면: 방 답장은 replyTo.mention, 스레드는 열 때 한 번 me
   assert.match(composer, /if \(!target \|\| \(dm && !target\.bot\)\) return false;/);
   assert.match(composer, /if \(!insertReplyMention\(replyTo\.mention\)\) input\.current\?\.focus\(\);/);
 });
+
+test('손대지 않은 자동 @는 다른 글에 답하면 바뀌고, 무언가 쓴 뒤에는 쌓임', async () => {
+  const { replyMentionUntouched } = await import('../electron/aiMentionText.mjs');
+  const park = replyMentionOf({ authorId: 3 }, members, 1);
+  const bot = replyMentionOf({ authorId: 2, authorIsAi: true }, members, 1);
+  const a = replyMentionInsert('', [], park);
+  assert.equal(a.text, '@박서준 ');
+  const b = replyMentionInsert(a.text, a.picks, bot, park);
+  assert.equal(b.text, '@이동료님의 봇 ');
+  assert.deepEqual(resolveAiMentions(b.text + '고마워요', members, b.picks, { meId: 1 }).ids, [2]);
+  const c = replyMentionInsert('@박서준 확인 부탁해요', [], bot, park);
+  assert.equal(c.text, '@이동료님의 봇 @박서준 확인 부탁해요');
+  assert.equal(replyMentionUntouched('@박서준 ', park), true);
+  assert.equal(replyMentionUntouched('@박서준 네', park), false);
+  assert.equal(replyMentionUntouched('@박서준', null), false);
+});

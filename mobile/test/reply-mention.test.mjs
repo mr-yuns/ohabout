@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { replyMentionPatch } from '../src/ui/roomDraft.js';
+import { replyCancelPatch, replyMentionPatch } from '../src/ui/roomDraft.js';
 
 const members = [
   { userId: 1, name: '나주인', ai: 'claude', aiMentionStatus: 'online' },
@@ -10,7 +10,8 @@ const members = [
 ];
 
 test('채널: 사람 글 답장은 @이름, 봇 글 답장은 @봇 이름과 고른 봇 자리', () => {
-  assert.deepEqual(replyMentionPatch({ text: '', aiPicks: [] }, { authorId: 2 }, members, 1), { text: '@이동료 ', aiPicks: [] });
+  const pp = replyMentionPatch({ text: '', aiPicks: [] }, { authorId: 2 }, members, 1);
+  assert.deepEqual([pp.text, pp.aiPicks, pp.autoMention.token], ['@이동료 ', [], '이동료']);
   const p = replyMentionPatch({ text: '', aiPicks: [] }, { authorId: 2, authorIsAi: true }, members, 1);
   assert.equal(p.text, '@이동료님의 봇 ');
   assert.deepEqual(p.aiPicks, [{ userId: 2, name: '이동료', start: 0, end: 8 }]);
@@ -27,4 +28,13 @@ test('방 화면: 답장과 스레드 열기에서 같은 함수를 씀', () => 
   const src = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
   assert.match(src, /draft\.edit\(\{ replyTo: x, askTo: null, \.\.\.replyMentionPatch\(/);
   assert.match(src, /threadMentioned\.current === threadId/);
+});
+
+test('손대지 않은 자동 @: 다른 글에 답하면 바뀌고, 답장을 취소하면 지워짐(Mac 과 같음)', () => {
+  const a = replyMentionPatch({ text: '', aiPicks: [] }, { authorId: 2 }, members, 1);
+  const b = replyMentionPatch(a, { authorId: 2, authorIsAi: true }, members, 1);
+  assert.equal(b.text, '@이동료님의 봇 ');
+  assert.deepEqual(replyCancelPatch(b), { replyTo: null, autoMention: null, text: '', aiPicks: [] });
+  assert.deepEqual(replyCancelPatch({ ...b, text: '@이동료님의 봇 고마워요' }), { replyTo: null, autoMention: null });
+  assert.match(readFileSync(new URL('../src/ui/Composer.jsx', import.meta.url), 'utf8'), /draft\.edit\(replyCancelPatch\(draft\.snapshot\(\)\)\)/);
 });

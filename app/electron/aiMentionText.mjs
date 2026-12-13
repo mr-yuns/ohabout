@@ -188,12 +188,23 @@ export function replyMentionOf(message, members, meId = null) {
  * replyMentionOf 의 대상을 입력칸 앞에 넣은 새 글. cur: 지금 글, picks: 고른 봇 자리(moveAiPicks 와 같은 모양).
  * 이미 글 속에 같은 @표기가 있으면 그대로 둬요(null). 봇이면 고른 봇 자리를 더해요(사람은 글 속 이름으로 찾아요).
  */
-export function replyMentionInsert(cur, picks, target) {
+/** 자동으로 넣은 @표기를 사람이 손대지 않았는지: 입력칸이 그 @표기 하나뿐인가. */
+export function replyMentionUntouched(cur, auto) {
+  return !!auto?.token && String(cur || '').trim() === `@${auto.token}`;
+}
+
+/**
+ * 답장 대상의 @표기를 입력칸 앞에 넣어요. prev 는 바로 전에 자동으로 넣은 대상이에요:
+ * 입력칸이 그 @표기 하나뿐이면(손대지 않음) 쌓지 않고 새 대상으로 바꿔요.
+ */
+export function replyMentionInsert(cur, picks, target, prev = null) {
   if (!target?.token) return null;
-  const text = String(cur || '');
+  const swap = replyMentionUntouched(cur, prev);
+  const text = swap ? '' : String(cur || '');
+  const base = swap ? [] : (picks || []);
   const head = `@${target.token} `;
   if (text.includes(`@${target.token}`)) return null;
-  const moved = (picks || []).map((p) => ({ ...p, start: p.start + head.length, end: p.end + head.length }));
+  const moved = base.map((p) => ({ ...p, start: p.start + head.length, end: p.end + head.length }));
   return {
     text: head + text,
     caret: head.length + text.length,

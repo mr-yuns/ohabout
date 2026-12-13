@@ -18,7 +18,7 @@ import './conversations.css';
 import { GamePickerSheet, GameSetupSheet } from './Game.jsx';
 import { askableMembers, botNameOf, mentionLabelOf } from '@core/botName.mjs';
 import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
-import { mentionChoices, pickMentionEdit } from './roomDraft.js';
+import { mentionChoices, pickMentionEdit, replyCancelPatch } from './roomDraft.js';
 import { SvcPick } from './ServiceBots.jsx';
 import { aiLabelOf, MSG_LIMIT } from '@app/lib/format.js';
 import { REWRITE_STYLES, rewriteDropReason, rewriteSourceMatches } from '@app/lib/rewrite.js';
@@ -302,7 +302,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         <div className="composer-reply">
           <Icon.Reply size={16} />
           <span className="composer-reply-text"><b>{replyHead(replyTo, '', null, null, t).who}</b> · {replyHead(replyTo, '', null, null, t).text}</span>
-          <button type="button" className="icon-btn small" onClick={() => draft.edit({ replyTo: null })} aria-label={t('composer.cancelReply')}><Icon.Close size={16} /></button>
+          <button type="button" className="icon-btn small" onClick={() => draft.edit(replyCancelPatch(draft.snapshot()))} aria-label={t('composer.cancelReply')}><Icon.Close size={16} /></button>
         </div>
       ) : null}
       {sendError ? (
