@@ -1167,7 +1167,8 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 채널에서 찾기의 범위 칩: × 또는 빈 칸에서 Backspace 로 지우면 전체 검색 */
 .ai-card-login { display: flex; gap: 8px; margin-top: 2px; }
 .callout-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.scope-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 40%; height: var(--h-xs); padding: 0 4px 0 8px; border-radius: var(--r-chip); background: var(--accent-bg); border: 1px solid var(--accent-line); color: var(--accent-ink); line-height: 1; /* 입력 안 칩(SPEC 1.4) */ font-size: var(--fs-meta); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scope-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 40%; height: var(--h-xs); padding: 0 4px 0 8px; border-radius: var(--r-chip); background: var(--accent-bg); border: 1px solid var(--accent-line); color: var(--accent-ink); line-height: 1; /* 입력 안 칩(SPEC 1.4) */ font-size: var(--fs-meta); font-weight: 500; white-space: nowrap;  }
+.scope-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* 말줄임은 글자 칸만: 칩은 넘침을 자르지 않아 × 의 누름 자리(24)가 살아 있음 */
 .scope-chip button { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; color: inherit; opacity: .7; transition: background var(--dur-fast) var(--ease-soft), opacity var(--dur-fast) var(--ease-soft); }
 .scope-chip button:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
 .palette-list { flex: 1; overflow-y: auto; padding: 8px; min-height: 0; }
