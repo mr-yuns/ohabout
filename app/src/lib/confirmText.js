@@ -51,7 +51,8 @@ export function confirmAction(title) {
     if (m && (!best || m.index < best.at)) best = { at: m.index, key: KO_KEY[label], danger };
   }
   // 영어 제목은 한국어 제목에서 아무것도 못 찾았고 제목에 한글이 없을 때만 봅니다(한국어 제목이 영어 이름으로 시작해도 한국어 단추가 바뀌지 않게).
-  if (!best && !/[가-힣]/.test(t)) { // hangul-ok: detects Korean titles
+  // 따옴표 안의 이름은 빼고 봐요(영어 화면의 Delete "배포 준비"? 처럼 한글 이름이 든 영어 제목도 영어 동사로, 빨간 단추가 그대로).
+  if (!best && !/[가-힣]/.test(t.replace(/["“'‘][^"”'’]*["”'’]/g, ''))) { // hangul-ok: detects Korean titles
     for (const [re, key, danger] of EN_ACTIONS) {
       const m = re.exec(t.trim());
       if (m && (!best || m.index < best.at)) best = { at: m.index, key, danger };
