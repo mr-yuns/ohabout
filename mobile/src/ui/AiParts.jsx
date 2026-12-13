@@ -7,7 +7,7 @@
 //   (단계 줄·접은 일·승인 칸은 AiSteps.jsx)
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
-import { activityLine, clock } from '@app/lib/format.js';
+import { activityLine, clock as clockOf } from '@app/lib/format.js';
 import { toWire } from '@app/lib/listInput.js';
 import { questionAnswer, QUESTION_STATE_LABEL } from '@app/lib/aiParts.js';
 import { useAiView } from '@app/lib/aiView.js';
@@ -23,7 +23,9 @@ import { createI18n, t as tNow } from '@core/i18n/index.mjs';
 import { switchLine } from '@core/workspaceSwitch.mjs';
 import { aiName, imageProblem } from './aiState.js';
 import { ChangedRow, ReviewContext, ReviewSheet } from './Review.jsx';
-import { AiDock, DockProvider, LiveParts, LiveStatus, TodoStrip, TurnParts, useDock } from './AiSteps.jsx';
+import { AiDock, DockProvider, LiveParts, LiveStatus, TaskBoard, TodoStrip, TurnParts, useDock } from './AiSteps.jsx';
+import { LimitCard, TaskStrip } from './AiTasks.jsx';
+import { bgEditText, clock } from '@app/lib/aiTasks.js';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
 import { LimitNote, useLimits } from './AiLimits.jsx';
@@ -184,7 +186,7 @@ export function useAiScope({ room, remote, scope }) {
     feed.start();
     return () => { off(); feed.stop(); };
   }, [feed]);
-  return { ...state, busy: state.live.on || !!state.activity, load: feed.load, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop: feed.drop };
+  return { ...state, busy: state.live.on || !!state.activity, load: feed.load, loadOlder: feed.loadOlder, send: feed.send, stop: feed.stopRun, drop: feed.drop, stopTask: feed.stopTask, limitAction: feed.limitAction };
 }
 
 // ---------- 기록 줄과 진행 칸
@@ -254,7 +256,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
   const copy = async () => { const ok = await copyText(e.text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenu(false); };
   const press = useLongPress(() => { if (e.text && !lastReply) setMenu(true); });
   const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값
-  const when = e.at ? clock(e.at) : '';
+  const when = e.at ? clockOf(e.at) : '';
   if (e.type === 'me') {
     return (
       <div className={`ai-row me${e.failed ? ' failed' : ''}`}>
@@ -281,8 +283,10 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
       <div className="ai-row ai">
         <div className="ai-card" {...(e.text && !lastReply ? press : {})}>
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
+          {/* 요청 없이 이어 온 답(Mac 과 같은 안내): 백그라운드 작업이 끝나 스스로 답함(끝난 작업 이름) · 한도가 풀려 이어 감 */}
+          {e.auto === true ? <p className="ai-auto-note"><Icon.Info size={13} />{e.autoTask ? t('ai.tasks.autoReply', { name: e.autoTask }) : t('ai.chat.autoReply')}</p> : null}
           <Work e={e} ai={ai} me={me} mode={mode} answer={!!e.text} />
-          <Markdown html text={e.text} names={[]} me={me?.name} />
+          <Markdown html text={e.auto === 'edit' && e.bg ? bgEditText(e.bg) : e.text} names={[]} me={me?.name} />
           {e.cut ? <p className="ai-cut">{t('mobile.aiParts.longCut')}</p> : null}
           {e.stopped ? <p className="ai-tag-line">{t('ai.status.stopped')}</p> : e.partial ? <p className="ai-tag-line">{t('mobile.aiParts.partial')}</p> : null}
           {e.changed ? <ChangedRow e={e} /> : null}
@@ -309,6 +313,10 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
       </div>
     );
   }
+  // 한도로 멈춘 줄: 빨간 오류 대신 조용한 한 줄(이어 가기는 입력칸 위 카드가 맡음, Mac 과 같음)
+  if (e.type === 'error' && e.limit) {
+    return <div className="msg-system ai-limit-row"><span><Icon.Clock size={13} />{Number(e.limit.resetAt) > 0 ? t('ai.limitWait.line', { time: clock(Number(e.limit.resetAt)) }) : t('ai.limitWait.lineUnknown')}</span></div>;
+  }
   if (e.type === 'error') {
     return (
       <div className="ai-row ai">
@@ -318,7 +326,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
   }
   // 플랫폼을 바꾼 구분 줄은 바뀐 플랫폼의 아이콘을 글 앞에 둬요(Mac 과 같음, 머리줄 플랫폼 칩과 같은 아이콘).
   if (e.type === 'session' && e.wsSwitch) return <div className="msg-system ws-switch-line"><span><AgentIcon icon={agentIconOf(e.wsSwitch.to)} label={e.wsSwitch.name || aiName(e.wsSwitch.to)} size={13} />{switchLine({ name: e.wsSwitch.name || aiName(e.wsSwitch.to), count: e.wsSwitch.count }, t)}</span></div>;
-  return <div className="msg-system"><span>{e.text}</span></div>;
+  return <div className="msg-system"><span>{e.type === 'session' && e.resume ? t('ai.limitWait.resumed') : e.text}</span></div>;
 });
 
 /**
@@ -395,7 +403,7 @@ export function LiveCard({ ai, scope = null, live, activity, me }) {
         {/* 진행 줄은 한 단계만 "~하는 중"(엔진이 알린 단계가 있으면 그것만, 없으면 요청 이름). 두 문장을 이어 붙이지 않아요(G4).
             승인을 기다리는 동안은 승인 칸이 곧 표시라 반짝 글씨를 두지 않아요(한 자리에 표시 하나). */}
         {activity && !runningTool && !thinking && !waiting ? <p className="ai-activity"><span className="ai-shimmer">{activityLine(activity)}</span></p> : null}
-        {live.on ? <LiveStatus since={live.since} waiting={waiting} /> : null}
+        {live.on ? <LiveStatus since={live.since} waiting={waiting} parts={parts} /> : null}
       </div>
     </div>
   );
@@ -592,13 +600,18 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
           {s.loading && !offline ? <Skeleton rows={4} kind="messages" /> : null}
           {s.cursor ? <div className="older" aria-live="polite"><LoadingLine active={older} text={t('mobile.aiParts.older')} idle={<button type="button" className="link-btn" onClick={loadOlder}>{t('mobile.aiParts.olderIdle')}</button>} /></div> : null}
           {empty ? <div className="ai-intro">{intro}</div> : null}
+          <TaskBoard tasks={s.extra.tasks} skew={s.skew} heardAt={s.heardAt}>
           {s.entries.map((e) => <AiEntry key={e.id} e={e} ai={ai} me={me} onRetry={composeReady && !offline ? retry : null} onDrop={s.drop} extra={entryExtra} lastReply={e.id === lastReplyId} toast={toast} />)}
           <LiveCard ai={ai} scope={scope} live={s.live} activity={s.activity} me={me} />
+          </TaskBoard>
           {s.notice ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {s.notice}</p> : null}
         </div>
       </div>
       <AiDock dock={dock} approvals={approvals} />
       {s.live.on ? <TodoStrip parts={s.live.parts} /> : null}
+      {/* 백그라운드 작업판과 한도 기다림(설계 agent-visibility 3.5·4.6): 한도 기다림이 있으면 그 카드가 작업판 자리(도는 작업이 있으면 함께) */}
+      {s.extra.wait ? <LimitCard wait={s.extra.wait} skew={s.skew} onAction={s.noLimitAction ? null : (a) => s.limitAction(a)} toast={toast} /> : null}
+      {s.extra.tasks.length && (!s.extra.wait || s.extra.wait.state === 'running' || s.extra.tasks.some((x) => ['running', 'waiting', 'paused'].includes(x.state) && !x.fg)) ? <TaskStrip tasks={s.extra.tasks} skew={s.skew} onStop={s.noTaskStop ? null : (x) => s.stopTask(x.id)} toast={toast} /> : null}
       {composer || <AiComposer disabled={offline || !composeReady} busy={s.busy} queued={s.queued} placeholder={placeholder} onSend={send} onStop={s.stop} toast={toast} />}
     </div>
     </ReviewContext.Provider>

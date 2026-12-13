@@ -33,14 +33,16 @@ export class ScopeFeed extends Store {
     this.running = false;
     this.lastMac = null;
     this.answered = null; // 진행이 끝나기 전에 온 답 줄의 id
-    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, notice: '' };
-    for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop']) this[k] = this[k].bind(this);
+    // extra: 범위 상태(Mac 의 작업판 tasks·한도 기다림 wait, 설계 agent-visibility) · skew: 폰 시계 − Mac 시계(경과를 셀 때 뺌) · heardAt: 마지막 진행 소식
+    this.state = { entries: [], cursor: null, loading: true, problem: '', live: { on: false, parts: [], since: 0, dropped: 0 }, activity: null, queued: 0, notice: '', extra: { tasks: [], wait: null }, skew: 0, heardAt: 0 };
+    for (const k of ['load', 'rewatch', 'loadOlder', 'send', 'stopRun', 'drop', 'stopTask', 'limitAction']) this[k] = this[k].bind(this);
     this.on = {
       stream: (e) => {
         if (!this.#mine(e)) return;
         const items = e.items || [];
         if (items.some((i) => i.begin)) this.answered = null;
         const r = this.view.apply(items);
+        this.state.heardAt = Date.now();
         // 진행이 끝나기 전에 답 줄이 먼저 왔으면, 끝날 때 진행 칸을 그 답에 접어 넣습니다.
         if (!this.view.live && this.answered) this.#fold(this.answered);
         else this.#sync();
@@ -57,7 +59,8 @@ export class ScopeFeed extends Store {
         if (this.view.live) this.answered = entry.id;
         else if (this.view.parts.length) this.#fold(entry.id);
       },
-      activity: (e) => { if (this.#mine(e)) this.set({ activity: e.activity || null }); },
+      activity: (e) => { if (this.#mine(e)) this.set({ activity: e.activity || null, heardAt: Date.now() }); },
+      extra: (e) => { if (this.#mine(e)) this.set(extraOf(e.extra)); },
       error: (e) => { if (this.#mine(e)) this.set({ notice: String(e.message || tNow('mobile.aiState.runFailed')) }); },
       macs: () => {
         const now = this.remote.mac?.sid || null;
@@ -87,7 +90,7 @@ export class ScopeFeed extends Store {
   // watch 결과로 진행 칸을 새로 채웁니다. withRecent: 이번 실행에서 주고받은 줄도 바로 합침(처음 불러올 때는 지난 쪽 다음에 합침).
   #snap(snap, withRecent = true) {
     this.view.reset(snap);
-    const patch = { live: this.#live(), activity: snap?.activity || null, queued: Number(snap?.queued) || 0 };
+    const patch = { live: this.#live(), activity: snap?.activity || null, queued: Number(snap?.queued) || 0, heardAt: Date.now(), ...extraOf(snap?.extra) };
     if (withRecent && snap?.recent?.length) patch.entries = mergeEntries(this.state.entries, snap.recent);
     this.set(patch);
   }
@@ -96,7 +99,7 @@ export class ScopeFeed extends Store {
   start() {
     if (this.running) return;
     this.running = true;
-    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs']) this.remote.on(ev, this.on[ev]);
+    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs', 'extra']) this.remote.on(ev, this.on[ev]);
     this.room?.on?.('foreground', this.on.foreground);
     this.timer = this.timers.set(this.rewatch, this.rewatchMs);
     this.lastMac = this.remote.mac?.sid || null;
@@ -107,7 +110,7 @@ export class ScopeFeed extends Store {
   stop() {
     if (!this.running) return;
     this.running = false;
-    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs']) this.remote.off(ev, this.on[ev]);
+    for (const ev of ['stream', 'entry', 'activity', 'error', 'macs', 'extra']) this.remote.off(ev, this.on[ev]);
     this.room?.off?.('foreground', this.on.foreground);
     this.timers.clear(this.timer);
     if (this.remote.mac) this.api.unwatch().catch(() => {});
@@ -162,7 +165,24 @@ export class ScopeFeed extends Store {
   }
 
   stopRun() { return this.api.stop(); }
+  /** 백그라운드 작업 하나 멈추기(옛 Mac 이면 bad_op: 화면이 단추를 숨김) */
+  async stopTask(id) {
+    try { return await this.api.stopTask(id); } catch (e) { if (e?.code === 'bad_op') this.set({ noTaskStop: true }); throw e; }
+  }
+  /** 한도 기다림 카드의 단추: cancel·now·accept·drop */
+  async limitAction(action) {
+    try { return await this.api.limitAction(action); } catch (e) { if (e?.code === 'bad_op') this.set({ noLimitAction: true }); throw e; }
+  }
   drop(id) { this.set({ entries: this.state.entries.filter((x) => x.id !== id) }); }
+}
+
+/**
+ * Mac 이 보낸 범위 상태(slimExtra) → 화면 상태 조각. 없으면(옛 Mac·빈 상태) 작업판·카드를 비웁니다.
+ * skew: 받은 때 폰 시계 − 보낸 때 Mac 시계(at). 작업판의 시각은 Mac 시계라 경과를 셀 때 폰 시계에서 이만큼 뺍니다.
+ */
+export function extraOf(extra) {
+  const x = extra && typeof extra === 'object' ? extra : {};
+  return { extra: { tasks: Array.isArray(x.tasks) ? x.tasks : [], wait: x.wait && typeof x.wait === 'object' && typeof x.wait.state === 'string' ? x.wait : null }, skew: Number(x.at) > 0 ? Date.now() - Number(x.at) : 0 };
 }
 
 const byId = (a, b) => a.id - b.id;

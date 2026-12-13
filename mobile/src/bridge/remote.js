@@ -49,7 +49,8 @@ export function imageData(src) {
   return src;
 }
 const reconnecting = () => tNow('mobile.bridge.reconnecting');
-const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
+// extra: 범위 상태(작업판·한도 기다림, 설계 agent-visibility 4.7). 옛 Mac 은 보내지 않아 폰은 작업판·카드를 숨겨요.
+const EVENTS = new Set(['stream', 'activity', 'entry', 'error', 'approval', 'approval_closed', 'settings', 'ws', 'solo', 'ask', 'extra']); // solo: Mac 의 작업 목록이 바뀜(다시 받기)
 const soloScope = (key) => ({ kind: 'solo', key });
 const roomScope = (roomId) => ({ kind: 'room', roomId });
 
@@ -103,6 +104,10 @@ export class RemoteAi extends Emitter {
       watch: (roomId) => this.request('room.watch', { roomId }),
       unwatch: (roomId) => this.request('unwatch', { scope: roomScope(roomId) }),
     };
+    // 백그라운드 작업 멈추기·한도 기다림 단추(설계 agent-visibility 4.7): 홈 대화(key)나 채널(roomId) 하나. 옛 Mac 은 bad_op → 화면이 단추를 숨김
+    const scopeArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
+    this.tasks = { stop: (scope, taskId) => this.request('task.stop', { ...scopeArgs(scope), taskId }) };
+    this.wait = { action: (scope, action) => this.request(`wait.${action}`, scopeArgs(scope)) };
     // 변경 사항 보기(docs/remote-ai.md): Mac 이 그 범위의 폴더에서만 git 을 읽어 줄여 보내요(파일 하나의 diff 는 120KB 까지, 넘으면 tooLarge).
     const reviewArgs = (s) => (s?.kind === 'room' ? { roomId: s.roomId } : { key: s?.key });
     this.review = {

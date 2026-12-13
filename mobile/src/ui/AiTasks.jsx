@@ -1,0 +1,155 @@
+// 폰의 백그라운드 작업판과 한도 기다림 카드(설계 agent-visibility 3.5·4.6): Mac 의 BackgroundTray·LimitWaitCard 와 같은 정보·같은 말.
+//   TaskStrip  입력칸 위 한 줄(높이 44): "● 백그라운드 작업 3개 · 마지막 활동 12초 전 ›", 누르면 TaskSheet
+//   TaskSheet  줄 목록(이름·상태·경과·마지막 활동, 둘째 줄 요약) → 줄을 누르면 그 작업의 단계(이름·대상·상태만, 출력은 Mac 에서)
+//   LimitCard  떠 있는 카드(둥글기 20·안쪽 16, 단추 44): 언제 이어 가는지, [지금 취소]·[지금 다시 시도] 등
+// 글·계산은 @app/lib/aiTasks.js(Mac 과 같음). 시각은 Mac 시계라 skew(폰 − Mac)를 뺀 "Mac 의 지금"으로 셉니다.
+import React, { useEffect, useMemo, useState } from 'react';
+import { useT } from '@app/lib/i18n.jsx';
+import { LIVE_STATES, limitWaitText, stateWord, taskNote, taskTail, trayHead, trayView } from '@app/lib/aiTasks.js';
+import { Icon, Sheet, errorText, haptic } from './parts.jsx';
+
+const KIND_ICON = { agent: 'Bot', shell: 'Terminal', terminal: 'Terminal', monitor: 'Search', workflow: 'Layers', other: 'Layers' };
+
+/** 5초마다 다시 그리는 "Mac 의 지금"(도는 것이 있을 때만 돎) */
+function useMacNow(active, skew = 0, ms = 5000) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return undefined;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(timer);
+  }, [active, ms]);
+  return now - (Number(skew) || 0);
+}
+
+/**
+ * 입력칸 위 한 줄과 작업 시트. tasks: Mac 이 보낸 작업판 · skew · onStop(task): 없으면(옛 Mac) [멈추기]를 숨김
+ */
+export function TaskStrip({ tasks, skew = 0, onStop = null, toast = null }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const live = (tasks || []).some((x) => LIVE_STATES.has(x.state) && !x.fg);
+  const now = useMacNow(live || open, skew);
+  const view = useMemo(() => trayView(tasks, { now }), [tasks, now]);
+  const head = trayHead(view, now);
+  if (!head) return null;
+  const tone = view.live.length ? (view.live.some((x) => x.state === 'waiting') ? 'wait' : 'run') : view.trouble.some((x) => x.state === 'limit') ? 'limit' : view.trouble.length ? 'bad' : 'done';
+  return (
+    <>
+      <button type="button" className="ai-task-strip" aria-haspopup="dialog" onClick={() => { haptic('select'); setOpen(true); }}>
+        <i className={`ai-task-dot ${tone}`} aria-hidden="true" />
+        <span className="ai-task-strip-text">{head}</span>
+        <Icon.Right size={14} className="ai-task-chev" />
+      </button>
+      <TaskSheet open={open} onClose={() => setOpen(false)} view={view} now={now} onStop={onStop} toast={toast} />
+    </>
+  );
+}
+
+export function TaskSheet({ open, onClose, view, now, onStop = null, toast = null }) {
+  const { t } = useT();
+  const [picked, setPicked] = useState(null);
+  const [endedOpen, setEndedOpen] = useState(false);
+  useEffect(() => { if (!open) setPicked(null); }, [open]);
+  const rows = [...view.live, ...view.trouble, ...view.recent];
+  const task = picked ? [...rows, ...view.ended].find((x) => x.id === picked) : null;
+  const stop = async (x) => {
+    try { await onStop?.(x); haptic('light'); } catch (e) { toast?.(errorText(e), 'bad'); }
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title={task ? (task.title || t(`ai.tasks.kind.${task.kind}`)) : t('ai.tasks.title')}>
+      {task ? (
+        <div className="ai-task-detail">
+          <p className="ai-task-detail-state">{taskTail(task, { now, compact: true })}</p>
+          {taskNote(task) ? <p className="ai-task-detail-note">{taskNote(task)}</p> : null}
+          <h3 className="ai-task-steps-title">{t('ai.tasks.steps')}</h3>
+          {task.steps?.length ? (
+            <ul className="ai-task-steps">
+              {task.steps.map((s) => (
+                <li key={s.id} className={`ai-task-step ${s.status}`}>
+                  {s.status === 'running' ? <i className="ai-task-dot run" aria-hidden="true" /> : s.status === 'error' ? <Icon.Close size={13} className="ai-tool-bad" /> : <Icon.Check size={13} className="ai-kind" />}
+                  <span className="ai-task-step-label">{s.label}</span>
+                  {s.target ? <span className="ai-task-step-target">{s.target}</span> : null}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="ai-task-empty">{t('ai.tasks.noSteps')}</p>}
+          <div className="ai-task-detail-actions">
+            <button type="button" className="btn" onClick={() => setPicked(null)}>{t('common.back')}</button>
+            {onStop && LIVE_STATES.has(task.state) ? <button type="button" className="btn danger" onClick={() => stop(task)}>{t('ai.tasks.stop')}</button> : null}
+          </div>
+        </div>
+      ) : (
+        <>
+          <ul className="ai-task-list" role="list">
+            {rows.map((x) => <TaskRow key={x.id} x={x} now={now} onPick={() => setPicked(x.id)} />)}
+          </ul>
+          {view.ended.length ? (
+            <>
+              <button type="button" className="link-btn ai-task-more" aria-expanded={endedOpen} onClick={() => setEndedOpen((v) => !v)}>{t('ai.tasks.ended', { n: view.ended.length })}</button>
+              {endedOpen ? <ul className="ai-task-list" role="list">{view.ended.map((x) => <TaskRow key={x.id} x={x} now={now} onPick={() => setPicked(x.id)} />)}</ul> : null}
+            </>
+          ) : null}
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+function TaskRow({ x, now, onPick }) {
+  const { t } = useT();
+  const I = Icon[KIND_ICON[x.kind]] || Icon.Layers;
+  const note = taskNote(x);
+  const tone = x.state === 'limit' || x.state === 'waiting' ? ' warn' : x.state === 'failed' ? ' bad' : '';
+  return (
+    <li className={`ai-task-row${x.depth ? ' kid' : ''}`}>
+      <button type="button" className="ai-task-row-btn" onClick={onPick}>
+        <span className="ai-task-icon"><I size={16} className="ai-kind" />{LIVE_STATES.has(x.state) ? <i className="ai-task-dot sm run" aria-hidden="true" /> : null}</span>
+        <span className="ai-task-main">
+          <span className="ai-task-name">{x.title || t(`ai.tasks.kind.${x.kind}`)}</span>
+          <span className={`ai-task-state${tone}`}>{taskTail(x, { now, compact: true })}</span>
+          {note ? <span className="ai-task-note">{note}</span> : null}
+        </span>
+        <Icon.Right size={14} className="ai-task-chev" />
+      </button>
+    </li>
+  );
+}
+
+/** 한도 기다림 카드. onAction(action) 이 없으면(옛 Mac) 단추를 숨기고 글만 보입니다. */
+export function LimitCard({ wait, skew = 0, onAction = null, toast = null }) {
+  const { t } = useT();
+  const now = useMacNow(wait?.state === 'scheduled', skew, 30e3);
+  const [busy, setBusy] = useState('');
+  if (!wait || wait.state === 'running') return null;
+  const text = limitWaitText(wait, now);
+  const act = async (a) => {
+    if (busy) return;
+    setBusy(a);
+    try { await onAction?.(a); haptic('light'); } catch (e) { toast?.(errorText(e), 'bad'); } finally { setBusy(''); }
+  };
+  if (wait.state === 'cancelled') return <p className="ai-limit-line" role="status"><Icon.Clock size={14} />{text.title}</p>;
+  const btn = (a, label, cls = '') => <button type="button" className={`btn small${cls}`} disabled={!!busy} aria-busy={busy === a || undefined} onClick={() => act(a)}>{label}</button>;
+  return (
+    <div className={`ai-limit-card ${wait.state}`} role="status" aria-live="polite">
+      <div className="ai-limit-top">
+        <Icon.Clock size={18} className="ai-limit-icon" />
+        <div className="ai-limit-body">
+          <b>{text.title}</b>
+          {text.line ? <span className="ai-limit-line2">{text.line}</span> : null}
+          {text.subs ? <span className="ai-limit-note">{text.subs}</span> : null}
+        </div>
+      </div>
+      {onAction ? (
+        <div className="ai-limit-actions">
+          {wait.state === 'scheduled' ? <>{btn('cancel', t('ai.limitWait.cancel'))}{btn('now', t('ai.limitWait.now'))}</> : null}
+          {wait.state === 'confirm' ? <>{btn('drop', t('ai.limitWait.confirmDrop'))}{btn('now', t('ai.limitWait.confirmGo'), ' primary')}</> : null}
+          {wait.state === 'offer' ? <>{btn('now', t('ai.limitWait.now'))}{wait.resetAt ? btn('accept', t('ai.limitWait.offerBtn')) : null}</> : null}
+          {wait.state === 'unknown' || wait.state === 'repeat' ? btn('now', t('ai.limitWait.retry')) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export { stateWord };

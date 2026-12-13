@@ -48,6 +48,8 @@ export function scopeApi(remote, scope) {
       history: (cursor) => remote.solo.history(key, cursor),
       send: (text, o) => remote.solo.send(key, text, o),
       stop: () => remote.solo.stop(key),
+      stopTask: (taskId) => remote.tasks.stop(scope, taskId),
+      limitAction: (action) => remote.wait.action(scope, action),
     };
   }
   const roomId = Number(scope.roomId);
@@ -57,6 +59,8 @@ export function scopeApi(remote, scope) {
     history: (cursor) => remote.room.log(roomId, cursor),
     send: (text, o) => remote.room.ask(roomId, text, o),
     stop: () => remote.room.stop(roomId),
+    stopTask: (taskId) => remote.tasks.stop(scope, taskId),
+    limitAction: (action) => remote.wait.action(scope, action),
   };
 }
 
