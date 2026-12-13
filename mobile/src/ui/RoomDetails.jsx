@@ -1,13 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { roleLabel } from '@app/lib/stages.js';
-import { tSlots } from '@app/lib/tSlots.jsx';
 import { aiLabelOf, distinctInitials } from '@app/lib/format.js';
 import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
-import { botMemoryName, botNameOf, botOthersHere, botPlatformHere } from '@core/botName.mjs';
-import { roomKind, roomKindName, thisRoom } from '@core/roomTerms.mjs';
-import { CHAT_PLATFORM_IDS } from '../../../app/electron/agentPlatforms.mjs';
-import { Avatar, Choice, ConfirmSheet, HelpFold, Icon, LoadingLine, NavRow, Section, Sheet, Switch, errorText, haptic } from './parts.jsx';
+import { botNameOf } from '@core/botName.mjs';
+import { roomKind, roomKindName } from '@core/roomTerms.mjs';
+import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, Sheet, Switch, errorText, haptic } from './parts.jsx';
 import { roomExitAction } from '@app/lib/roomExit.js';
 import { leaveDmAsk } from '@app/lib/dmList.js';
 import { leaveRoomAsk } from '@app/lib/historyText.js';
@@ -52,59 +50,8 @@ function lettersOf(members) {
   return letterCache.get(members);
 }
 
-// 이 채널(다이렉트 메시지)에서 다른 사람이 내 봇 부르기(Mac 정보 칸의 같은 줄): 즐겨찾기·알림 끄기와 같은 한 줄 스위치.
-// value 는 내 구성원 줄의 botOthers(null 이면 설정 › 봇의 기본값을 따름). 스위치는 실제로 적용되는 값(value 가 없으면 fallback)을 보여 줘요.
-// 바꾸면 'members' 또는 'off' 로 이곳에서만 따로 정하고, 따로 정한 뒤에는 [기본값으로]로 되돌려요.
-// place: 방 종류('dm'·'channel', 모르면 null — 줄 이름이 종류 없는 말이 됨, core/roomTerms.mjs)
-function BotOthersChoice({ value, fallback, busy, onChange, place = null }) {
-  const { t } = useT();
-  const own = value === 'members' || value === 'off' ? value : null;
-  const on = (own || (fallback === 'off' ? 'off' : 'members')) === 'members';
-  return (
-    <section className="room-details-bot" aria-busy={busy}>
-      <div className="room-details-prefs">
-        <Switch label={botOthersHere(place, t)} checked={on} disabled={busy} onChange={(v) => onChange(v ? 'members' : 'off')} />
-      </div>
-      <p className="sheet-note room-details-bot-state">
-        {own ? tSlots(t, 'mobile.details.botOwn', { reset: <button type="button" className="link-btn" disabled={busy} onClick={() => { haptic('tap'); onChange(null); }}>{t('mobile.details.botReset')}</button> }) : t('mobile.details.botFollows')}
-      </p>
-    </section>
-  );
-}
-
-// 이 채널(다이렉트 메시지)의 봇 플랫폼(Mac 정보 칸의 같은 줄, docs/features.md "봇"): 기본 따르기·이곳에 고정·봇 쉬기.
-// value: 'follow'·플랫폼 id·'none', def: 봇 기본 플랫폼. 봇은 Mac 에서 답하므로 Mac 에서 연결한 플랫폼이어야 해요.
-// 현재 값을 보여 주는 줄을 누르면 시트에서 고릅니다(목록을 정보 화면 안에 펼치지 않음).
-// 시트의 줄마다 플랫폼 아이콘(Mac 정보 칸의 봇 플랫폼 고르기와 같은 것): 기본 따르기는 기본 플랫폼의 아이콘, 쉬기는 꺼짐 아이콘.
-function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
-  const { t } = useT();
-  const [open, setOpen] = useState(false);
-  const name = (id) => (id === 'none' ? t('room.info.botRestHere', { where: thisRoom(place, '에서', t) }) : aiLabelOf(id) || id); // hangul-ok: phase 4.4 (josa arg of the core helper)
-  const hasDef = !!def && def !== 'none';
-  const followLabel = t('room.info.followPlatform', { name: hasDef ? name(def) : t('room.info.notSet') }); // Mac 과 같은 "기본 따르기(Claude)"
-  const now = value === 'follow' ? followLabel : name(value);
-  const icon = (id) => <PlatformIcon id={id} label={id === 'none' ? t('room.info.botRest') : name(id)} size={20} />;
-  return (
-    <section className="room-details-bot" aria-busy={busy}>
-      <h3>{botPlatformHere(place, t)}</h3>
-      <div className="room-details-prefs">
-        <NavRow title={t('chat.fmt.platform')} value={now} onClick={() => setOpen(true)} disabled={busy} />
-      </div>
-      <Sheet open={open} onClose={() => setOpen(false)} title={botPlatformHere(place, t)}>
-        <p className="sheet-note">{t('mobile.details.platformNote', { memory: botMemoryName(place, t) })}</p>
-        <Section>
-          {[{ id: 'follow', label: followLabel, disabled: !hasDef, lead: icon(hasDef ? def : 'none') }, ...CHAT_PLATFORM_IDS.map((id) => ({ id, label: name(id), lead: icon(id) })), { id: 'none', label: name('none'), lead: icon('none') }]
-            .map((o) => <Choice key={o.id} name="bot-platform-here" lead={o.lead} checked={value === o.id} label={o.label} disabled={busy || o.disabled} onChange={() => { if (value !== o.id) { setOpen(false); onChange(o.id); } }} />)}
-        </Section>
-      </Sheet>
-    </section>
-  );
-}
-
-// bot: 이곳에서 다른 사람이 내 봇 부르기 { value, fallback, busy, onChange }. 서비스 봇·볼 수 없을 때는 없음.
-// platform: 이곳의 봇 플랫폼 { value, def, busy, onChange }, chain: 봇끼리 서로 부르기 { on, busy, onChange }, onMemory: 이곳의 기억 화면으로
 // info: 방(서버 방 줄, kind·dm 으로 종류를 앎). 없으면 줄 이름이 종류 없는 말(core/roomTerms.mjs).
-export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, bot = null, platform = null, chain = null, onMemory = null, onInvite = null, userId = null, visibility = null }) {
+export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, onInvite = null, userId = null, visibility = null }) {
   const { t } = useT();
   const place = roomKind(info);
   return (
@@ -128,24 +75,7 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
           <Switch label={t('chat.roomMenu.mute')} hint={prefs.mute === 'off' ? t('mobile.details.muteKeywords') : t('mobile.details.muteMentions')} checked={prefs.muted} disabled={busy} onChange={(value) => onChange('muted', value)} />
         </div>
       ) : !loading ? <p className="sheet-note">{t('mobile.details.noSettings', { kind: roomKindName(place, t) })}</p> : null}
-      {/* 봇 설정(부르기·플랫폼·서로 부르기·기억)은 '내 봇' 묶음으로 모아요(글라스 시안 제안). 방 설정(즐겨찾기·알림)은 위 */}
-      {bot || platform || chain || onMemory ? <h3 className="room-details-group">{t('mobile.details.botGroup')}</h3> : null}
-      {bot ? <BotOthersChoice {...bot} place={place} /> : null}
-      {platform ? <BotPlatformChoice {...platform} place={place} /> : null}
-      {chain || onMemory ? (
-        <div className="room-details-prefs">
-          {chain ? <Switch label={t('settings.bot.chain')} checked={chain.on} disabled={chain.busy} onChange={chain.onChange} /> : null}
-          {onMemory ? <NavRow icon="Bookmark" tone="t3" title={botMemoryName(place, t)} sub={t('mobile.details.memorySub', { where: thisRoom(place, '에서', t) })} // hangul-ok: phase 4.4 (josa arg of the core helper)
-             onClick={onMemory} /> : null}
-        </div>
-      ) : null}
-      {/* 봇 줄 설명은 2~3줄이라 줄 아래에 펼쳐 두지 않고 접어 둬요(점검 PX-015) */}
-      {bot || chain ? (
-        <HelpFold className="room-details-help" title={t('mobile.details.botHelp')}>
-          {bot ? <p>{t('mobile.me.othersHelp')}</p> : null}
-          {chain ? <p>{t('bots.core.chainHelp')}</p> : null}
-        </HelpFold>
-      ) : null}
+      {/* 내 봇(플랫폼·모델·부르기·기억)은 채널 정보에 두지 않고 방 머리글의 내 봇 칩 한곳에서 정해요(BotSetup.jsx, Mac 과 같음, 2026-12-13 소유자) */}
       {members.length > 0 ? (
         <section className="room-details-members">
           <h3>{t('room.members.head', { n: members.length })}</h3>
@@ -244,11 +174,10 @@ const unsupportedPrefs = (e) => [405, 501].includes(e?.status) || (e?.status ===
   || ['not_found', 'not_room_server'].includes(e?.code);
 
 // onBookmarks: 북마크 목록 화면으로(소유자 결정 PR-01). onLeft: 채널·다이렉트 메시지에서 나간 뒤(방 화면을 닫고 목록을 다시 받음, PR-10)
-export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, botDefault = 'members', botPlatform = '', onMemory = null, toast = null, onBookmarks = null, onLeft = null, startInvite = false }) {
+export default function RoomDetails({ room, roomId, userId, snapshot, messages = [], open, onClose, onProfile, onJump, toast = null, onBookmarks = null, onLeft = null, startInvite = false }) {
   const { t } = useT();
   const tRef = useRef(t); // 볼 수 없게 된 때(load·이벤트)에 그때의 언어로 글을 만들어요(deps 에 넣지 않아 언어를 바꿔도 다시 불러오지 않음)
   tRef.current = t;
-  const [botBusy, setBotBusy] = useState(false);
   const [collectionMessages, setCollectionMessages] = useState(messages);
   const [collectionMore, setCollectionMore] = useState(true);
   const [collectionLoading, setCollectionLoading] = useState(false);
@@ -399,51 +328,6 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
     }
   }
 
-  // 이 대화에서 다른 사람이 내 봇 부르기: 서버에 저장하면 구성원 변경 알림(member.changed)으로 다시 불러와요.
-  async function changeBotOthers(value) {
-    setBotBusy(true);
-    setWriteError('');
-    try {
-      await room.api('PUT', `/api/rooms/${roomId}/me/bot-others`, { value });
-      haptic('ok');
-      await load();
-    } catch (e) {
-      setWriteError(errorText(e));
-    } finally {
-      setBotBusy(false);
-    }
-  }
-  // 이 대화의 봇 플랫폼: 기본 따르기는 고정 풀기(/api/me/bot/unpin), 그 밖은 이 대화에 고정(join pinned)
-  async function changePlatform(next) {
-    setBotBusy(true);
-    setWriteError('');
-    try {
-      // 쉬던 대화의 기본 따르기는 기본 플랫폼으로 켜면서 고정을 풀어요(서버 unpin 은 봇 쉬기를 그대로 둠, Mac 과 같은 규칙).
-      if (next === 'follow' && mine?.ai === 'none' && botPlatform && botPlatform !== 'none') await room.api('POST', `/api/rooms/${roomId}/join`, { role: mine?.role || '', ai: botPlatform, pinned: false });
-      else if (next === 'follow') await room.api('POST', '/api/me/bot/unpin', { roomIds: [roomId] });
-      else await room.api('POST', `/api/rooms/${roomId}/join`, { role: mine?.role || '', ai: next, pinned: true });
-      haptic('ok');
-      await load();
-    } catch (e) {
-      setWriteError(errorText(e));
-    } finally {
-      setBotBusy(false);
-    }
-  }
-  // 봇끼리 서로 부르기(3.7): 대화 구성원 누구나, 끄면 지금 주고받던 봇끼리 대화도 멈춰요
-  async function changeChain(on) {
-    setBotBusy(true);
-    setWriteError('');
-    try {
-      await room.api('PATCH', `/api/rooms/${roomId}`, { botChain: on });
-      haptic('ok');
-      await load();
-    } catch (e) {
-      setWriteError(errorText(e));
-    } finally {
-      setBotBusy(false);
-    }
-  }
   // 공개 범위 바꾸기: 이름·설명처럼 채널 구성원이면 바꿔요(서버가 다시 확인). 바뀌면 room.changed 이벤트로 다시 불러와요.
   async function changeVisibility(isPublic) {
     setVisBusy(true);
@@ -472,11 +356,6 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   };
   const memberRows = data?.members || snapshot?.members || [];
   const mine = memberRows.find((m) => m.userId === userId);
-  const botRow = mine && !mine.bot && 'botOthers' in mine && !info?.archived
-    ? { value: mine.botOthers, fallback: botDefault, busy: botBusy || loading, onChange: changeBotOthers } : null;
-  const platformRow = mine && !mine.bot && 'aiPinned' in mine && !info?.archived
-    ? { value: mine.aiPinned === false && mine.ai !== 'none' ? 'follow' : mine.ai, def: botPlatform, busy: botBusy || loading, onChange: changePlatform } : null;
-  const chainRow = mine && !mine.bot && info && !info.dm && 'botChain' in info && !info.archived ? { on: info.botChain !== false, busy: botBusy || loading, onChange: changeChain } : null;
   // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
   const canInvite = !!mine && !!info && !info.dm && !info.archived;
   const isPublic = info?.visibility === 'public';
@@ -494,7 +373,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
       {!denied ? (
         <>
           {loading ? <p className="sheet-note" role="status">{t(info?.dm ? 'mobile.details.loadingDm' : 'mobile.details.loadingChannel')}</p> : null}
-          <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} visibility={visibilityRow} bot={botRow} platform={platformRow} chain={chainRow} onMemory={mine ? onMemory : null} onInvite={canInvite ? () => setInviteOpen(true) : null} userId={userId}
+          <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} visibility={visibilityRow} onInvite={canInvite ? () => setInviteOpen(true) : null} userId={userId}
             loading={loading || !!readError} busy={busy || loading} noSettings={noSettings} onChange={change}
             onProfile={onProfile ? (person) => { onClose(); onProfile(person); } : undefined} />
           {/* 서비스 봇 줄(설계안 7.8): Mac ⋯ › 서비스 봇 창과 같은 목록·[빼기]·[내 봇 두기]. 서비스 봇을 켠 계정만(방 화면이 SvcRoomContext 를 줌) */}

@@ -190,7 +190,10 @@ const FAKE_MAC = `(async () => {
     }
     // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
     if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
-      ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: true, choices: [{ id: 'default', name: '기본 모델' }] })) };
+      ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: !(F.botLogin && id === 'codex'), available: true, ...(F.botLogin && id === 'codex' ? { login: 'needed' } : {}),
+        choices: id === 'claude' && F.botModels ? [{ id: 'claude-opus-4-5', name: 'Opus 4.5', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' }, { id: 'claude-sonnet-4-5', name: 'Sonnet 4.5', efforts: ['low', 'medium', 'high'] }] : [{ id: 'default', name: '기본 모델' }] })) };
+    // 내 봇 시트의 모델·추론 강도(채팅방 봇 칸, app/electron/remoteAi.mjs room.botOptions): 고른 값을 기억했다 돌려줘요
+    if (op === 'room.botOptions') { F.botOpts = { ...(F.botOpts || { model: '', effort: '' }), ...(args.options || {}) }; return F.botOpts; }
     // 목록 줄 동작(폰 P2, remoteAi 의 solo.pin·rename·fork·manage 와 같은 모양): 찍을 때는 결과만 돌려줌
     if (op === 'solo.pin') return { pinned: !!args?.pinned };
     if (op === 'solo.rename') return { name: String(args?.name || ''), savedToAi: true };

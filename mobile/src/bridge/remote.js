@@ -11,6 +11,7 @@
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
+//   remote.botOptions(roomId, ai, options?): 채팅방 봇의 모델·추론 강도(머리글의 내 봇 시트, Mac 의 botOptions 칸). options 없이 부르면 읽기만
 //   remote.approvals.list()/respond(id, answer, expectedMacSid)
 //   remote.ask.status()/start({ question, spaceId, turns, context })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
 //     폰이 보낼 수 있는 값은 질문·워크스페이스·앞선 질문과 답뿐이에요(읽을 방·글은 Mac 이 정함).
@@ -218,6 +219,14 @@ export class RemoteAi extends Emitter {
   /** 에이전트 사용 한도(Claude·Codex 의 5시간·주간 한도). Mac 이 받아 둔 값이라 자주 불러도 플랫폼에 다시 묻지 않아요. 옛 Mac 은 요청을 몰라 오류가 나요. */
   limits() {
     return this.request('limits');
+  }
+
+  /**
+   * 채팅방 봇의 모델·추론 강도(머리글의 내 봇 시트): options 없이 부르면 지금 값 { model, effort } 만 읽고,
+   * { model?, effort? } 를 주면 그 방의 봇 칸에 저장해요(Mac 내 봇 창과 같은 칸). 옛 Mac 은 요청을 몰라 bad_op 로 실패해요.
+   */
+  botOptions(roomId, ai, options) {
+    return this.request('room.botOptions', { roomId, ai, ...(options ? { options } : {}) });
   }
 
   /** 작업 공간 규칙(Mac 설정 › 작업 공간, 보기만). 옛 Mac 은 요청을 몰라 bad_op 로 실패해요. */

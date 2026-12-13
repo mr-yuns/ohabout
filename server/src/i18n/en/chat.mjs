@@ -104,7 +104,6 @@ export default {
     viewMembers: (p, h) => `View ${h.plural(p.n, { one: '# member', other: '# members' })}`,
     membersN: (p, h) => h.plural(p.n, { one: '# member', other: '# members' }),
     botChip: 'My bot · {name}',
-    botSub: 'My bot {name}',
     botChipRest: 'Resting',
     botChipRestShort: 'Bot resting',
     botChipChange: 'Change my bot platform, role and folder',

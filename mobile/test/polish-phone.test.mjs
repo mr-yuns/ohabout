@@ -95,11 +95,10 @@ test('PX-013 설정 하위 화면: 첫 화면 묶음 머리글, 빈 상태 한 �
 
 test('PX-014·PX-015·PX-016·PX-018: 한도 이름 열 고정, 채널 정보 머리글은 카드 밖·설명은 접기, 글자 단추 색, 안내 카드 간격', () => {
   assert.match(read('src/ui/tasks.css'), /\.limit-line > b \{ flex: 0 0 7\.5rem; width: 7\.5rem;/);
+  // 봇 줄과 그 설명 접기는 채널 정보에서 머리글의 내 봇 시트로 옮겼어요(2026-12-13, ui/BotSetup.jsx). 시트의 긴 설명은 줄 아래 작은 글·부르기 시트 안 설명.
   const rd = read('src/ui/RoomDetails.jsx');
-  assert.doesNotMatch(rd, /hint=\{t\('mobile\.me\.othersHelp'\)\}|hint=\{t\('bots\.core\.chainHelp'\)\}/);
-  assert.match(rd, /<HelpFold className="room-details-help" title=\{t\('mobile\.details\.botHelp'\)\}>/);
-  const rdc = read('src/ui/roomDetails.css');
-  assert.doesNotMatch(rdc, /\.room-details-prefs, \.room-details-bot \{ margin: 10px 0; border:/, '봇 묶음 감싸개는 카드가 아님');
+  assert.doesNotMatch(rd, /HelpFold|mobile\.details\.botHelp/);
+  assert.doesNotMatch(read('src/ui/roomDetails.css'), /\.room-details-bot\b/);
   assert.match(read('src/ui/search.css'), /\.room-find \.ms-cancel \{ color: var\(--ink\); \}/);
   assert.match(read('src/ui/reportsBlocks.css'), /\.rep-open \{[^}]*color: var\(--accent-ink\);[^}]*font-weight: 500;/);
   assert.match(read('src/mobile.css'), /\.state-card \{[^}]*margin: 1rem var\(--gut\) 12px;/);

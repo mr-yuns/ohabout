@@ -111,7 +111,6 @@ export default {
     membersN: '구성원 {n}명',
     viewSvc: '서비스 봇 {n}개 보기',
     botChip: '내 봇 · {name}',
-    botSub: '내 봇 {name}',
     botChipRest: '쉬는 중',
     botChipRestShort: '봇 쉬는 중',
     botChipChange: '내 봇 플랫폼·역할·폴더 바꾸기',

@@ -64,9 +64,11 @@ test('I1·I2·I3: 쉬던 대화의 기본 따르기는 기본 플랫폼으로 �
   assert.doesNotMatch(setup, /saveRole|savedRole/);
   // N2: 보관한 칩(aria-disabled)은 마우스를 올려도 바탕이 바뀌지 않음
   assert.match(src('src/styles.css'), /\.bot-head-chip\.ai-switch\[aria-disabled="true"\]:hover \{ background: var\(--chip\);/);
-  const phone = src('../mobile/src/ui/RoomDetails.jsx');
-  assert.match(phone, /if \(next === 'follow' && mine\?\.ai === 'none' && botPlatform && botPlatform !== 'none'\) await room\.api\('POST', `\/api\/rooms\/\$\{roomId\}\/join`, \{ role: mine\?\.role \|\| '', ai: botPlatform, pinned: false \}\);/);
-  assert.match(phone, /ai: next, pinned: true \}\);/);
+  // 폰 내 봇 시트도 같은 규칙: 쉬던 곳의 기본 따르기는 기본 플랫폼으로 켜며 고정을 풀고, 플랫폼을 고르면 고정
+  const phone = src('../mobile/src/ui/BotSetup.jsx');
+  assert.match(phone, /usesAi \? room\.api\('POST', '\/api\/me\/bot\/unpin', \{ roomIds: \[roomId\] \}\) : join\(def, false\)/);
+  assert.match(phone, /if \(\(next === ai && !\(following && next !== 'none'\)\) \|\| saving \|\| archived\) return;/);
+  assert.doesNotMatch(src('../mobile/src/ui/RoomDetails.jsx'), /\/join`|\/api\/me\/bot\/unpin/, '폰 채널 정보에도 봇 플랫폼 고르기가 없음');
 });
 
 test('선택 창: 기본 따르기 줄(설정의 봇 기본 플랫폼)은 서버가 고정 여부를 줄 때만, 고르면 /api/me/bot/unpin', () => {
@@ -88,18 +90,23 @@ test('문구: 내 봇 칩·기본 따르기 알림이 한국어·영어에 있�
   const ko = (await import('../core/i18n/ko/index.mjs')).default;
   const en = (await import('../core/i18n/en/index.mjs')).default;
   for (const pack of [ko, en]) {
-    for (const k of ['botChip', 'botSub', 'botChipRest', 'botChipChange']) assert.ok(pack.chat.room[k], k);
+    for (const k of ['botChip', 'botChipRest', 'botChipRestShort', 'botChipChange']) assert.ok(pack.chat.room[k], k);
     assert.equal(typeof pack.ai.setup.followed, 'function');
     for (const k of ['bot', 'platformAria', 'platformChange', 'platformArchived']) assert.equal(pack.workspace.panel[k], undefined, k);
+    assert.equal(pack.chat.room.botSub, undefined, '폰 머리 부제의 "내 봇 이름"은 내 봇 칩으로 옮김');
   }
   assert.equal(ko.ai.setup.followed({ where: '이 채널의', kind: 'channel', name: 'Claude' }), '이 채널의 봇이 기본 플랫폼(Claude)을 따라요.');
   assert.equal(en.ai.setup.followed({ where: '', kind: 'dm', name: 'Claude' }), 'The bot in this direct message follows the default platform (Claude).');
 });
 
-test('폰: 대화 머리 부제 끝에 "내 봇 이름"(누르면 대화 정보의 봇 플랫폼 칸), 스레드·서비스 봇 줄에는 없음', () => {
+test('폰: 방 머리글 오른쪽의 내 봇 칩(스레드·서비스 봇 줄에는 없음)이 내 봇 시트를 열고, 머리 부제에는 봇 이름을 두지 않음', () => {
   const screen = src('../mobile/src/ui/RoomScreen.jsx');
-  assert.match(screen, /const botSub = !threadId && meRow && !meRow\.bot && 'aiPinned' in meRow && !snap\?\.room\?\.archived \? t\('chat\.room\.botSub', \{ name: !meRow\.ai \|\| meRow\.ai === 'none' \? t\('chat\.room\.botChipRest'\) : aiLabelOf\(meRow\.ai\) \|\| meRow\.ai \}\) : '';/);
-  assert.match(screen, /, botSub\]\.filter\(Boolean\)\.join\(' · '\);/);
-  // 대화 정보의 봇 플랫폼 칸(기본 따르기·고정·쉬기)은 그대로
-  assert.match(src('../mobile/src/ui/RoomDetails.jsx'), /value: mine\.aiPinned === false && mine\.ai !== 'none' \? 'follow' : mine\.ai, def: botPlatform/);
+  assert.match(screen, /const showBotChip = !threadId && !!meRow && !meRow\.bot && 'aiPinned' in meRow;/);
+  assert.match(screen, /<BotHeadChip ai=\{meRow\.ai\}/);
+  assert.match(screen, /<BotSetupSheet open=\{active && botOpen\}/);
+  assert.doesNotMatch(screen, /botSub|chat\.room\.botSub/);
+  // 칩 모양 규칙은 Mac 칩과 같아요: 쉬면 "봇 쉬는 중", 화면 읽기는 "내 봇 · 이름"
+  const chip = src('../mobile/src/ui/BotSetup.jsx');
+  assert.match(chip, /t\('chat\.room\.botChipRestShort'\)/);
+  assert.match(chip, /aria-label=\{t\('chat\.room\.botChip', \{ name \}\)\}/);
 });
