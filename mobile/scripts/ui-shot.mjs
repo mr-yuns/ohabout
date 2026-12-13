@@ -264,7 +264,11 @@ const FAKE_MAC = `(async () => {
     if (F.ws && op === 'room.log') return { entries: [{ id: 'w1', type: 'me', text: '배포 전에 확인할 것을 정리해 줘', at: at(14, 20) }, { ...TURN_ROW, id: 'w2', at: at(14, 25), history: false }], cursor: null };
     if (F.ws && op === 'room.watch') return { scope: { kind: 'room', roomId: args.roomId }, live: null, queued: 0, activity: null };
     if (op === 'ask.status') return { enabled: true, noticed: true, agent: F.agent ? agent : null, ready: 'ok' };
-    if (op === 'ask.find') return { hits: String(args.query || '').includes('배포') ? hits : [] };
+    if (op === 'ask.find') { // 거르기 칩(filter)만 골라도 찾음: 봇 답·보낸 사람만 가짜로 걸러요
+      const f = args.filter || null;
+      if (!String(args.query || '').includes('배포') && !f) return { hits: [] };
+      return { hits: hits.filter((h) => (f?.kind !== 'ai' || h.authorIsAi) && (!f?.authorId || h.authorId === f.authorId)) };
+    }
     if (op === 'ask.stop') return { stopped: true };
     if (op === 'ask.start') {
       const id = 'fake' + Math.random().toString(16).slice(2, 8);
