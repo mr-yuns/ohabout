@@ -1514,7 +1514,9 @@ async function remoteInfo() {
     if (isAcpPlatform(id)) return koModels(id, acpModels(acpCatalog.get(id).settings)).slice(0, 50).map((m) => ({ id: m.id, name: m.name }));
     const models = await modelCatalog.models(id).catch(() => []);
     // Mac 의 모델 단추와 같은 목록: 계열끼리 모아 새 버전을 위로
-    return sortModels(models.slice(0, 50).map(m => ({ id: m.id || m.value || m, name: m.name || m.displayName || m.id || m.value || m })).filter(m => typeof m.id === 'string' && m.id !== 'default'));
+    // 추론 강도 단계(폰의 서비스 봇 모델 고르기가 씀): 그 모델이 아는 단계만, 기본 단계는 defaultEffort
+    const efforts = (m) => (Array.isArray(m.efforts) ? { efforts: m.efforts.filter((e) => typeof e === 'string' && /^[a-z]{1,20}$/.test(e)).slice(0, 10), ...(typeof m.defaultEffort === 'string' ? { defaultEffort: m.defaultEffort } : {}) } : {});
+    return sortModels(models.slice(0, 50).map(m => ({ id: m.id || m.value || m, name: m.name || m.displayName || m.id || m.value || m, ...efforts(m) })).filter(m => typeof m.id === 'string' && m.id !== 'default'));
   };
   const ids = CHAT_PLATFORM_IDS.filter((id) => ai[id]?.connected === true);
   const lists = await Promise.all(ids.map(choicesOf));

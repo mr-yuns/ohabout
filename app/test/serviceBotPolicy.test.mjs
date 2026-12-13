@@ -40,8 +40,9 @@ test('플랫폼마다 권한 값: Claude permissionMode · Codex 프리셋 · AC
 });
 
 test('봇 설정 모양: 대화형 플랫폼만, 절대 경로만, 모르는 권한은 매번 묻기', () => {
-  const s = cleanSettings({ purpose: ' CI 지켜보기 ', platform: 'codex', folder: '/Users/a/proj/', repo: '../x', permission: 'god', model: 'gpt-5', extra: 1 });
-  assert.deepEqual(s, { purpose: 'CI 지켜보기', instructions: '', platform: 'codex', model: 'gpt-5', folder: '/Users/a/proj', repo: '', permission: 'ask', replyConfirm: true });
+  const s = cleanSettings({ purpose: ' CI 지켜보기 ', platform: 'codex', folder: '/Users/a/proj/', repo: '../x', permission: 'god', model: 'gpt-5', effort: 'high', extra: 1 });
+  assert.deepEqual(s, { purpose: 'CI 지켜보기', instructions: '', platform: 'codex', model: 'gpt-5', effort: 'high', folder: '/Users/a/proj', repo: '', permission: 'ask', replyConfirm: true });
+  assert.equal(cleanSettings({ effort: 'HIGH; rm' }).effort, '', '추론 강도는 영문 소문자 단계만');
   assert.equal(cleanSettings({ replyConfirm: false }).replyConfirm, false, '원본 답 확인은 끌 때만 false(M3)');
   assert.equal(cleanSettings({ platform: 'amp' }).platform, '', '터미널 플랫폼은 봇이 쓰지 못함');
   assert.equal(cleanSettings({ folder: '/a/../b' }).folder, '');

@@ -50,7 +50,7 @@ import { replyBack, replyText, shouldReply } from './connectTools.mjs';
 import { FAIL_TEXT, cardNote, noteText, prBody, prTitle, resultParams, screen as screenDefault, summaryL10n } from './post.mjs';
 import { sharedText } from '../../core/l10n.mjs';
 import { addUsage } from './execute.mjs';
-import { isAcpPlatform } from '../agentPlatforms.mjs';
+import { CHAT_PLATFORM_IDS, isAcpPlatform } from '../agentPlatforms.mjs';
 import { setupRules, takeSetups } from '../../core/serviceBotSetup.mjs';
 import { branchOf, ciPaths, closeWorktree, finishWorktree, openWorktree } from './worktree.mjs';
 import { defaultRun as lookDefaultRun, gather as lookGather, lookSections, lookSystem, parseLook } from './lookAround.mjs';
@@ -488,6 +488,7 @@ export class SvcRunner extends EventEmitter {
     if (acp && plan.mode === 'owner' && plan.foreign) plan = { mode: 'safe', foreign: true };
     job.mode = plan.mode;
     job.platform = settings.platform;
+    job.settings = settings; // 봇 대화의 설정 제안 지침에 지금 플랫폼·모델·추론 강도를 알려 줘요
     const home = this.home.ensure(bot, settings);
     await this.#openCard(job);
     const src = await this.#source(job, { bot, payload, me, instructions });
@@ -549,6 +550,7 @@ export class SvcRunner extends EventEmitter {
   async #lookAround(job, { bot, settings, payload }) {
     job.mode = 'safe';
     job.platform = settings.platform;
+    job.settings = settings; // 봇 대화의 설정 제안 지침에 지금 플랫폼·모델·추론 강도를 알려 줘요
     const home = this.home.ensure(bot, settings);
     await this.#openCard(job);
     this.#step(job, '@readLinks');
@@ -559,7 +561,7 @@ export class SvcRunner extends EventEmitter {
     try {
       this.#step(job, '@pickSuggest');
       r = await this.execute({
-        platform: settings.platform, mode: 'safe', permission: 'ask', cwd: home, readDirs: [], model: settings.model,
+        platform: settings.platform, mode: 'safe', permission: 'ask', cwd: home, readDirs: [], model: settings.model, effort: settings.effort,
         system: lookSystem(bot.name, this.ownerName()),
         prompt: composePrompt({ files: filesSection(this.home.files(bot.id)), trigger: `둘러보기${payload?.missed ? ' (주인 Mac이 꺼져 있던 동안 놓친 회차를 한 번 따라잡아요)' : ''}`, sections: lookSections({ ...g, slot: payload?.slot || '' }), request: '위 자료를 둘러보고 주인에게 제안할 것만 블록으로 남기세요.' }), // hangul-ok: AI 프롬프트(둘러보기 요청)
         askApproval: async () => 'deny', onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal, forceAsk: forcedApproval,
@@ -590,6 +592,7 @@ export class SvcRunner extends EventEmitter {
     const { item } = job;
     job.mode = 'safe';
     job.platform = settings.platform;
+    job.settings = settings; // 봇 대화의 설정 제안 지침에 지금 플랫폼·모델·추론 강도를 알려 줘요
     const home = this.home.ensure(bot, settings);
     await this.#openCard(job);
     const files = this.home.files(bot.id);
@@ -600,7 +603,7 @@ export class SvcRunner extends EventEmitter {
       this.#step(job, '@tidyMemory');
       const today = new Date(this.now()).toISOString().slice(0, 10);
       r = await this.execute({
-        platform: settings.platform, mode: 'safe', permission: 'ask', cwd: home, readDirs: [], model: settings.model,
+        platform: settings.platform, mode: 'safe', permission: 'ask', cwd: home, readDirs: [], model: settings.model, effort: settings.effort,
         system: upkeepSystem(bot.name), prompt: upkeepPrompt({ memory: files.memory, soul: files.soul, today }),
         askApproval: async () => 'deny', onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal, forceAsk: forcedApproval,
       });
@@ -739,7 +742,8 @@ export class SvcRunner extends EventEmitter {
     const slack = slackInfo ? { connections: (slackInfo.connections || []).length, connected: !!on('slack'), installed: !!slackInfo.app?.installed, channels: (slackInfo.channels || []).slice(0, 50).map((c) => ({ id: c.id, name: c.name })) } : null;
     const gst = googleInfo ? await this.google?.status().catch(() => null) : null;
     const google = googleInfo ? { connected: !!gst?.connected && !gst.relogin, email: gst?.email || '', gmail: !!on('gmail'), calendar: !!on('calendar'), thisMac: googleInfo.host === this.device() } : null;
-    job.setup = { rules: setupRules({ rooms: roomList, people: [...people.values()], tz, github, gitlab, jira, slack, google }), known: { rooms: roomList.map((r) => r.id), people: [...people.keys()] } };
+    const run = { platform: job.settings?.platform || '', model: job.settings?.model || '', effort: job.settings?.effort || '', platforms: CHAT_PLATFORM_IDS };
+    job.setup = { rules: setupRules({ rooms: roomList, people: [...people.values()], tz, github, gitlab, jira, slack, google, run }), known: { rooms: roomList.map((r) => r.id), people: [...people.keys()] } };
     return {
       trigger: '봇 주인이 서비스 봇 화면의 대화에서 말했어요.', sections, mention: false, slug: 'chat', chat: true, // hangul-ok: AI 프롬프트(봇 대화)
       request: `주인의 말(답할 것):\n${fence(ask, 'room_message')}`, // hangul-ok: AI 프롬프트(봇 대화)
@@ -780,7 +784,7 @@ export class SvcRunner extends EventEmitter {
         const prompt = composePrompt({ files, trigger: src.trigger, instructions, sections, moreLeft: src.mention ? (final ? 0 : MORE_MAX - more) : null, request: src.request, extra });
         this.#step(job, round ? '@resume' : mode === 'safe' ? '@safe' : '@work');
         const r = await this.execute({
-          platform: settings.platform, mode, permission, cwd, readDirs, readOnlyDirs, prompt, system, model: settings.model, foreign,
+          platform: settings.platform, mode, permission, cwd, readDirs, readOnlyDirs, prompt, system, model: settings.model, effort: settings.effort, foreign,
           askApproval: (req) => this.#ask(job, this.#forced(req)), onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal,
           forceAsk: forcedApproval,
         });

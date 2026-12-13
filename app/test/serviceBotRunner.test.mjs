@@ -360,7 +360,7 @@ test('IPC(createSvcIpc): 봇 설정을 풀어 보이고 잠가 저장, 실행 �
   assert.equal(saved.length, 1);
   assert.deepEqual([saved[0].name, saved[0].handle], ['새 이름', 'new-bot']);
   assert.equal(saved[0].baseRev, 1);
-  assert.deepEqual(openAtRest(saved[0].sealed, me, { key: 'svcbot:3', rev: 2 }), { purpose: '새 목적', instructions: '', platform: 'codex', model: '', folder: '', repo: '', permission: 'auto', replyConfirm: true });
+  assert.deepEqual(openAtRest(saved[0].sealed, me, { key: 'svcbot:3', rev: 2 }), { purpose: '새 목적', instructions: '', platform: 'codex', model: '', effort: '', folder: '', repo: '', permission: 'auto', replyConfirm: true });
   assert.equal(bot.settings.platform, 'codex');
   await assert.rejects(ipc.saveSettings(3, {}, -1), /판 번호/);
   const runs = await ipc.runs(3, { limit: 5 });

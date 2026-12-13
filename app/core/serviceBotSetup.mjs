@@ -12,6 +12,7 @@
 //   place      { room }                             채널·다이렉트 메시지에 두기
 //   who        { whoCanAsk:'me'|'room'|'list', people:[사용자 번호] }
 //   permission { permission:'ask'|'acceptEdits'|'auto'|'bypass' }
+//   settings   { platform, model, effort, purpose }   봇이 쓰는 AI 플랫폼·모델·추론 강도·목적(바꿀 칸만, 하나는 있어야 함)
 //   connect    { provider:'github'|'gitlab'|'jira', repos:[저장소·프로젝트 경로·Jira 키] }   [연결] 카드: GitHub 앱 설치·GitLab 프로젝트 웹훅·Jira 사이트 → 켜기
 //              (PR 9·10). 서버에 그 공급자가 있을 때만 지침에 알려요. Jira 는 projects 로 와도 repos 로 받아요
 //   rule       { provider, title, groups:[묶음 id], repos, branches, statuses(Jira), room, instructions, action:'ai'|'raw', replySource }   [규칙 켜기] 카드
@@ -23,7 +24,7 @@
 import { cleanSchedule } from './serviceBotSchedule.mjs';
 
 export const SETUP_MAX = 5;
-export const SETUP_TYPES = ['schedule', 'webhook', 'mention', 'place', 'who', 'permission', 'connect', 'rule'];
+export const SETUP_TYPES = ['schedule', 'webhook', 'mention', 'place', 'who', 'permission', 'settings', 'connect', 'rule'];
 export const SETUP_PROVIDERS = ['github', 'gitlab', 'jira', 'slack', 'gmail', 'calendar'];
 // GitHub 이벤트 묶음 id·이름과 저장소 이름 모양(hookPresets/github.mjs 의 GH_GROUPS·isGhRepo 와 같아야 해요: 방 핵심은 같은 폴더만 불러와서
 // 여기 따로 둬요. test/svcGithub.test.mjs 가 견줘요)
@@ -62,6 +63,11 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
 const text = (v, max) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '');
 const line = (v, max) => text(v, max * 2).replace(/\s+/g, ' ').slice(0, max);
 const id = (v) => (Number.isSafeInteger(v) && v > 0 ? v : null);
+// 설정 제안의 플랫폼·모델·추론 강도 모양(electron/serviceBots/policy.mjs cleanSettings 와 같은 글자 규칙, 저장할 때 한 번 더 맞춰요)
+const PLATFORM_RE = /^[a-z][a-z0-9-]{0,39}$/;
+const MODEL_RE = /^[A-Za-z0-9._:\-[\]/]{1,120}$/;
+const EFFORT_RE = /^[a-z]{1,20}$/;
+export const SETTINGS_FIELDS = ['platform', 'model', 'effort', 'purpose'];
 
 /**
  * 블록 하나의 JSON 을 쓸 수 있는 제안으로. 쓸 수 없으면 null.
@@ -102,6 +108,16 @@ export function cleanSetup(raw, known = {}) {
     }
     case 'permission':
       return SETUP_PERMISSIONS.includes(v.permission) ? { type: 'permission', permission: v.permission } : null;
+    case 'settings': {
+      const out = { type: 'settings' };
+      if (typeof v.platform === 'string' && PLATFORM_RE.test(v.platform)) out.platform = v.platform;
+      // 모델·추론 강도는 '' 이면 기본값으로 돌리기
+      if (typeof v.model === 'string' && (v.model === '' || MODEL_RE.test(v.model))) out.model = v.model;
+      if (typeof v.effort === 'string' && (v.effort === '' || EFFORT_RE.test(v.effort))) out.effort = v.effort;
+      const purpose = text(v.purpose, 2000);
+      if (purpose) out.purpose = purpose;
+      return Object.keys(out).length > 1 ? out : null;
+    }
     case 'connect': {
       if (!SETUP_PROVIDERS.includes(v.provider)) return null;
       return { type: 'connect', provider: v.provider, repos: ['slack', 'gmail', 'calendar'].includes(v.provider) ? [] : repoList(v.repos ?? v.projects, v.provider) };
@@ -185,7 +201,7 @@ export function setupsOf(list, known = {}) {
  */
 // google: { connected(이 Mac 의 Google 로그인), email, gmail(이 봇에서 켬), calendar(이 봇에서 켬), thisMac(이 봇의 실행 Mac 에서 도는 대화) } — 서버에 Google 이 꽂혀 있을 때만
 // hangul-ok-start: setupRules 는 봇(AI)에게 붙이는 지침 글이에요. 줄마다 한국어 설명·JSON 예시·방 이름 꼬리표(채널·다이렉트 메시지)가 들어 있고 전부 프롬프트라 번역하지 않아요.
-export function setupRules({ rooms = [], people = [], tz = 'Asia/Seoul', github = null, gitlab = null, jira = null, slack = null, google = null } = {}) {
+export function setupRules({ rooms = [], people = [], tz = 'Asia/Seoul', github = null, gitlab = null, jira = null, slack = null, google = null, run = null } = {}) {
   const roomLines = rooms.slice(0, 60).map((r) => `  - ${r.id}: ${line(r.title, 60) || '(이름 없음)'}${r.dm ? ' (다이렉트 메시지)' : ' (채널)'}${r.placed ? ' · 봇을 둠' : ''}`);
   const peopleLines = people.slice(0, PEOPLE_MAX).map((p) => `  - ${p.id}: ${line(p.name, 40)}`);
   return [
@@ -198,6 +214,8 @@ export function setupRules({ rooms = [], people = [], tz = 'Asia/Seoul', github 
     '  · place: {"type":"place","room":번호} — 그 채널·다이렉트 메시지에 봇 두기',
     '  · who: {"type":"who","whoCanAsk":"me"|"room"|"list","people":[사용자 번호]} — 누가 부를 수 있나(list 는 people 필요)',
     '  · permission: {"type":"permission","permission":"ask"|"acceptEdits"|"auto"|"bypass"} — 매번 묻기·편집 자동 수락·나 대신 판단·모든 권한',
+    `  · settings: {"type":"settings","platform":"claude","model":"모델 id","effort":"high","purpose":"봇의 목적"} — 봇이 쓰는 AI 플랫폼·모델·추론 강도·목적 바꾸기(바꿀 칸만 넣어요. model·effort 를 "" 로 두면 기본값)${run ? `. 지금: 플랫폼 ${run.platform || '(없음)'}, 모델 ${run.model || '기본'}, 추론 강도 ${run.effort || '기본'}` : ''}${run?.platforms?.length ? `. 플랫폼 id: ${run.platforms.join(', ')}` : ''}`,
+    '  effort 는 low·medium·high 같은 단계예요. 플랫폼을 바꾸면 모델·추론 강도는 그 플랫폼의 기본값으로 돌아가니, 모르면 빼요.',
     '  "room" 은 결과를 올릴 곳이에요. 결과는 봇을 둔 곳에만 올릴 수 있어서, 아직 두지 않은 곳이면 place 제안도 함께 내요. 정하지 않으면 빼요(봇 화면에만 남음).',
     ...(github ? [
       `  · connect: {"type":"connect","provider":"github","repos":["owner/name"]} — GitHub 연결(이 서버의 ${github.slug} 앱 설치 → 저장소 고르기). 주인이 저장소를 말하면 repos 에 넣어요`,
@@ -235,6 +253,10 @@ export function setupRules({ rooms = [], people = [], tz = 'Asia/Seoul', github 
       ? (() => { const no = [...(slack ? [] : ['Slack']), ...(google ? [] : ['Google']), ...(github ? [] : ['GitHub']), ...(gitlab ? [] : ['GitLab']), ...(jira ? [] : ['Jira'])]; return no.length ? `  ${no.join('·')} 같은 다른 외부 연결은 아직 이 서버에서 쓸 수 없어요. 그 경우 웹훅(github·gitlab·jira 프리셋)으로 받을 수 있다고 알려 줘요.` : ''; })()
       : '  GitHub·Slack·Google 같은 외부 연결은 아직 이 서버에서 쓸 수 없어요. 연결을 제안하지 말고, 웹훅(github·gitlab·jira 프리셋)으로 받을 수 있다고 알려 줘요.',
     '  블록 앞의 답 글에는 무엇을 제안하는지 한두 줄로 써요. 블록 안에 남의 글이나 웹훅 내용을 옮기지 않아요.',
+    '- 주인이 "매일 아침 9시에 CI 실패를 요약해서 #배포 채널에 올려 줘", "GitHub 연결해 줘", "모델을 바꿔 줘"처럼 봇이 스스로 돌 일이나 설정을 말하면,',
+    '  설정 화면이나 탭으로 가라고 안내하지 말고 이 답에서 바로 알맞은 제안 블록을 내요. 필요한 것을 모두 함께 내요(예: 예약 + 결과를 올릴 채널에 두기 + 연결).',
+    '  채널 이름은 아래 목록에서 가장 가까운 번호로 바꿔 넣어요. 시각·주기가 애매하면 흔한 값(평일 09:00 등)으로 제안하고 답 글에 그렇게 정했다고 알려요.',
+    '  주인이 [적용]을 한 번 누르면 끝나게 블록을 완성해요. 알 수 없는 값(저장소 이름 등)만 답 글로 되물어요.',
     roomLines.length ? `  주인의 채널·다이렉트 메시지(번호: 이름):\n${roomLines.join('\n')}` : '  주인이 들어간 채널이 없어요(room 은 빼요).',
     peopleLines.length ? `  봇을 둔 곳의 사람(번호: 이름):\n${peopleLines.join('\n')}` : '',
   ].filter(Boolean).join('\n');
@@ -264,6 +286,8 @@ export function setupDone(s, state = {}) {
       return bot.whoCanAsk === s.whoCanAsk && (s.whoCanAsk !== 'list' || sameSet(bot.askList || [], s.people));
     case 'permission':
       return (state.settings?.permission || 'ask') === s.permission;
+    case 'settings':
+      return SETTINGS_FIELDS.every((k) => !(k in s) || (state.settings?.[k] || '') === s[k]);
     case 'connect': {
       const k = (state.connectors || []).find((c) => c.provider === s.provider && c.state === 'on');
       if (['slack', 'gmail', 'calendar'].includes(s.provider)) return !!k && ['ok', 'expiring'].includes(k.status);

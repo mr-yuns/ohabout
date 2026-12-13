@@ -30,7 +30,8 @@ const absPath = (v) => (typeof v === 'string' && v.startsWith('/') && v.length <
 
 /**
  * 봇 설정(주인 열쇠로 잠근 svc_bots.sealed, 키 svcbot:<봇>)을 실행에 쓸 모양으로. 모르는 값은 기본값(권한은 매번 묻기)으로 떨어져요.
- * { purpose, instructions, platform, model, folder, repo, permission, replyConfirm }
+ * { purpose, instructions, platform, model, effort, folder, repo, permission, replyConfirm }
+ *   model·effort: 그 플랫폼의 모델·추론 강도(''=기본값). 플랫폼이 추론 강도를 모르면 실행부가 무시해요
  *   platform: 대화형 플랫폼(Claude·Codex·ACP) id, 없으면 '' → 실행하지 않음(no_platform)
  *   folder: 봇이 읽을 수 있게 넣는 폴더(절대 경로) · repo: 코드 일을 하는 git 저장소(절대 경로, 있으면 실행마다 새 worktree)
  */
@@ -41,6 +42,7 @@ export function cleanSettings(raw) {
     instructions: str(s.instructions, SETTINGS_TEXT_MAX),
     platform: typeof s.platform === 'string' && isChatPlatform(s.platform) ? s.platform : '',
     model: typeof s.model === 'string' && /^[A-Za-z0-9._:\-[\]/]{1,120}$/.test(s.model) ? s.model : '',
+    effort: typeof s.effort === 'string' && /^[a-z]{1,20}$/.test(s.effort) ? s.effort : '',
     folder: absPath(s.folder),
     repo: absPath(s.repo),
     permission: SVC_PERMISSIONS.includes(s.permission) ? s.permission : 'ask',

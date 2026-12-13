@@ -79,7 +79,7 @@ const friendly = (message, code) => Object.assign(new Error(message), { friendly
  * @param {object} o
  * @param {Record<string, Function>} o.runners 실행부(claude·codex·acp)
  * @param {(platform:string) => boolean} [o.available] 이 Mac 에서 그 플랫폼을 쓸 수 있는지(연결한 에이전트)
- * @returns {(a: { platform:string, mode:'owner'|'safe', permission:string, cwd:string, readDirs?:string[], prompt:string, system:string, model?:string,
+ * @returns {(a: { platform:string, mode:'owner'|'safe', permission:string, cwd:string, readDirs?:string[], prompt:string, system:string, model?:string, effort?:string,
  *   askApproval:Function, onProgress?:Function, signal?:AbortSignal }) => Promise<{ text:string, usage:object }>}
  * @param {string} [o.codexHomeDir] 봇 전용 CODEX_HOME 을 둘 곳(앱 폴더 안). 없으면 평소 홈
  * @param {(dir:string) => string|null} [o.codexHome] 봇 홈 준비(시험에서 바꿈)
@@ -91,7 +91,7 @@ export function createExecute({ runners, available = () => true, now = Date.now,
     try { return codexHome(codexHomeDir) || null; } catch (e) { warn(`봇 전용 Codex 홈을 준비하지 못했어요: ${e?.message || e}`); return null; } // hangul-ok: log
   };
   // readDirs: 쓰기도 되는 더 연 폴더(worktree 실행의 봇 폴더: MEMORY.md), readOnlyDirs: 읽기만 여는 폴더(봇 설정의 "읽을 폴더", 보안 리뷰 H4)
-  return async function execute({ platform, mode, permission, cwd, readDirs = [], readOnlyDirs = [], prompt, system, model = '', askApproval, onProgress, signal, forceAsk = forcedApproval, foreign = false }) {
+  return async function execute({ platform, mode, permission, cwd, readDirs = [], readOnlyDirs = [], prompt, system, model = '', effort = '', askApproval, onProgress, signal, forceAsk = forcedApproval, foreign = false }) {
     if (!platform || !available(platform)) throw friendly(t('main.execute.botsAgentPlatformCant'), 'platform_unavailable');
     const codexHomeArg = () => {
       const home = botCodexHome();
@@ -103,6 +103,8 @@ export function createExecute({ runners, available = () => true, now = Date.now,
     };
     const started = now();
     const deny = async () => 'deny';
+    // 추론 강도: Claude·Codex 만(ACP 는 모델 칸으로만 고름). 값은 claudeRunOptions·codexRunOptions 가 그 플랫폼의 단계인지 다시 봐요.
+    const tuned = effort ? { effort } : {};
     const dirs = [...new Set([cwd, ...readDirs, ...readOnlyDirs].filter(Boolean))];
     let r;
     if (isAcpPlatform(platform)) {
@@ -131,9 +133,9 @@ export function createExecute({ runners, available = () => true, now = Date.now,
         }
       }
       r = mode === 'safe'
-        ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: {}, askApproval: deny, onProgress, signal, noRecord: true, isolation: {} })
+        ? await run({ mode: 'summary', cwd, prompt, system, model, aiOptions: { ...tuned }, askApproval: deny, onProgress, signal, noRecord: true, isolation: {} })
         : await run({
-          mode: 'chat', cwd, prompt, system, model, aiOptions: { ...forcedAccess(platform, permission, !!forceAsk) }, askApproval, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true,
+          mode: 'chat', cwd, prompt, system, model, aiOptions: { ...tuned, ...forcedAccess(platform, permission, !!forceAsk) }, askApproval, onProgress, signal, noRecord: true, readDirs: readDirs.filter(Boolean), readOnlyDirs: readOnlyDirs.filter(Boolean), botRun: true,
           ...(platform === 'claude' && forceAsk ? { forceAsk } : {}), ...(platform === 'codex' ? codexHomeArg() : {}),
         });
     } else {
