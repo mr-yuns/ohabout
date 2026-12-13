@@ -736,9 +736,9 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
               <p className="room-intro-title">{dm ? snap.room.title : `# ${title}`}</p>
               <p className="room-intro-text">{dm ? t('mobile.room.firstMsgDm', { title: snap.room.title }) : snap.room.description || t('mobile.room.firstMsg')}</p>
               {/* 빈 채널(소유자 결정 MX-P05, Mac 과 같게): [첫 메시지 쓰기] · [사람 초대](채널만) */}
-              {!snap.room.archived ? (
+              {canWrite ? (
                 <div className="room-intro-actions">
-                  <button type="button" className="btn small primary" onClick={() => { haptic('tap'); document.querySelector('.composer textarea')?.focus(); }}>{t('chat.room.firstMessage')}</button>
+                  <button type="button" className="btn small primary" onClick={(e) => { haptic('tap'); e.currentTarget.closest('.screen')?.querySelector('.composer textarea')?.focus(); }}>{t('chat.room.firstMessage')}</button>
                   {!dm && lead ? <button type="button" className="btn small gray" onClick={() => { haptic('tap'); setInviteFirst(true); setDetailsOpen(true); }}>{t('chat.room.invite')}</button> : null}
                 </div>
               ) : null}

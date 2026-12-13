@@ -30,6 +30,8 @@ import { t as tNow } from '@core/i18n/index.mjs';
 import { Emitter, REMOTE_DIR, RemoteReplay, e2ee, isRemoteId, openSigned, sealSigned } from '@core/index.mjs';
 
 const TIMEOUT_MS = 30e3;
+// Mac 이 AI 를 실제로 돌려 답하는 요청은 더 기다려요(문장 다듬기: 30초를 넘기면 Mac 은 계속 도는데 폰만 'Mac이 조용해요'로 끝났어요).
+const SLOW_OPS = { 'room.rewrite': 120e3 };
 const SID = /^[0-9a-f]{24}$/;
 const AGENT_ID = /^[a-z0-9-]+$/;
 const DROPPED_AGENTS = new Set(['llm', 'internal']);
@@ -274,7 +276,7 @@ export class RemoteAi extends Emitter {
       const timer = setTimeout(() => {
         this.waiting.delete(sealed.id);
         reject(err('timeout', tNow('mobile.bridge.macSilent')));
-      }, this.timeoutMs);
+      }, Math.max(this.timeoutMs, SLOW_OPS[op] || 0));
       this.waiting.set(sealed.id, { resolve, reject, timer, macSid: mac.sid, to });
       // 보내는 쪽이 false 를 돌려주면 소켓이 열려 있지 않아 요청이 나가지 못한 거예요(폰이 다시 붙는 중).
       // 예전에는 소리 없이 버려진 채 30초를 기다리다 "Mac이 답하지 않아요"로 끝나, Mac 에는 요청이 오지 않는데 스피너만 돌았어요(최종 검토 B3).

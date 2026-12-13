@@ -71,6 +71,12 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
     c.room.api('GET', '/api/rooms?archived=1').then((r) => setArchived(r.rooms || []), () => setArchived('failed'));
   }, [c.room]);
   useEffect(() => { if (kind === 'channel' && active && archived === null) loadArchived(); }, [kind, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 채널을 보관하거나 풀면 내 채널 목록이 바뀌어요: 받아 둔 보관 목록도 줄을 숨기지 않은 채 다시 받아요(처음 받기 전에는 위 효과가 받음).
+  const roomIds = (rooms || []).map((r) => (r.archived ? `${r.id}:a` : r.id)).join(',');
+  useEffect(() => {
+    if (kind !== 'channel' || !active || !Array.isArray(archived)) return;
+    c.room.api('GET', '/api/rooms?archived=1').then((r) => setArchived(r.rooms || []), () => {});
+  }, [roomIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleArchived = () => setArchivedOpen((open) => !open);
   // 목록을 불러온 뒤 온 줄·새로 생긴 방만 차례로 떠오릅니다(@app/lib/arrivals.js).
   const enter = useArrivals(rooms.map((r) => r.id), !(loading && !rooms.length));
