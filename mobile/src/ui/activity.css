@@ -68,3 +68,11 @@
 .activity-work + .activity-work::before { left: 20px; right: 20px; }
 .activity-feed .big-title { margin-bottom: 8px; }
 .turn-when { display: inline-flex; align-items: center; gap: 4px; }
+
+/* 거르기(Mac 알림 판의 [모두]·[안 읽은 것만]): 시트 줄 오른쪽 끝에 고른 표시, 안 읽은 것만일 때 제목 아래 한 줄로 알려 바로 풀 수 있게 */
+.activity-pick-on { margin-left: auto; color: var(--accent-ink); }
+.activity-filter-note { display: flex; align-items: center; gap: 8px; margin: 0 calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); color: var(--sub); font-size: var(--fs-md); }
+.activity-filter-note svg { flex: none; }
+.activity-filter-note .link-btn { margin-left: auto; min-height: var(--tap); padding: 0 4px; }
+/* 북마크 바로 가기(Mac 알림 목록 맨 위 줄과 같은 자리): 한 줄짜리 카드 */
+.activity-feed .section.activity-jump .section-body { background: transparent; }
