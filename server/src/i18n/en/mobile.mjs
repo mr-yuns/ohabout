@@ -251,6 +251,7 @@ export default {
   search: {
     hitsMore: (p) => `${p.n}+ messages`,
     hits: (p, h) => h.plural(p.n, { one: '# message', other: '# messages' }),
+    showAll: (p, h) => h.plural(p.n, { one: 'Show # message', other: 'Show all # messages' }),
     clear: 'Clear',
     noteMacoff: 'You can ask AI when your Mac is on',
     noteCheck: 'You can ask AI once safe run is confirmed on your Mac',

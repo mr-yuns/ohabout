@@ -58,3 +58,12 @@
 .ms-recent-row { display: flex; align-items: center; }
 .ms-recent-row > .ms-act { flex: 1; min-width: 0; }
 .ms-recent-x { flex: none; color: var(--muted); margin-right: calc(var(--gut) - 12px); }
+
+/* 거르기 칩이 Mac 과 같이 여덟 개(보낸 사람 · 오늘 · 최근 7일 · 최근 30일 · 질문 · 판정 요청 · 파일 · AI)라 한 줄로 두고 옆으로 밀어요(세 줄로 쌓여 결과를 밀어내지 않게).
+   칸 위아래 여백 8px 안에 누름 자리(위아래 6px)가 들어가 잘리지 않아요. */
+.room-find-filters { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.room-find-filters::-webkit-scrollbar { display: none; }
+.room-find-filters > :is(button, select) { flex: none; white-space: nowrap; }
+.room-find-filters select { max-width: 60vw; }
+.ms-filters { padding-top: 0; }
+.ms-show-all { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap); margin: 0 var(--gut); padding: 0; }

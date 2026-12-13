@@ -252,6 +252,7 @@ export default {
   search: {
     hitsMore: '메시지 {n}개 이상',
     hits: '메시지 {n}개',
+    showAll: '메시지 {n}개 모두 보기',
     clear: '지우기',
     noteMacoff: 'Mac이 켜져 있을 때 AI에게 물어볼 수 있어요',
     noteCheck: 'Mac에서 안전 실행 확인을 마치면 AI에게 물어볼 수 있어요',
