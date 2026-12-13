@@ -9,7 +9,8 @@ import { useArrivals } from '@app/lib/arrivals.js';
 import { RoomRow, byRecent } from './Rooms.jsx';
 import { BigHead, BigTitle, NoticeBell, SearchField } from './tabParts.jsx';
 import { ChatFind } from './Search.jsx';
-import { GroupChips, RoomGroupSheet } from './ChatGroups.jsx';
+import { GroupChips } from './ChatGroups.jsx';
+import { useRoomActions } from './RowActions.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { ALL_GROUP, filterByGroup, validSelection } from '@app/lib/chatGroups.js';
 import { groupsForKind, roomsOfKind } from './navLists.js';
@@ -34,7 +35,6 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const T = kindText(kind, t);
   const [finding, setFinding] = useState(false); // 찾기 칸을 눌러 연 찾기 화면(제목·칩이 접히고 [취소])
   useEffect(() => { if (!active) setFinding(false); }, [active]); // 탭이 바뀌거나 방이 덮이면 닫아요(안 보이는 [취소]를 뒤로 가기가 누르지 않게)
-  const [longRoom, setLongRoom] = useState(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [archived, setArchived] = useState(null);
   const { bind, indicator } = usePull(onRefresh);
@@ -81,7 +81,9 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const toggleArchived = () => setArchivedOpen((open) => !open);
   // 목록을 불러온 뒤 온 줄·새로 생긴 방만 차례로 떠오릅니다(@app/lib/arrivals.js).
   const enter = useArrivals(rooms.map((r) => r.id), !(loading && !rooms.length));
-  const row = (r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={setLongRoom} enter={enter(r.id)} />;
+  // 줄 동작(P2): 밀기 칸과 길게 누르기 시트(Mac 줄 메뉴와 같은 항목·권한), 확인·방 정보 시트(RowActions.jsx). 보관한 채널 줄도 같은 길(보관 해제)
+  const actions = useRoomActions({ c, kind, groups });
+  const row = (r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={actions.openMenu} swipe={actions.swipeFor(r)} enter={enter(r.id)} />;
 
   return (
     <div className={`screen tab-screen home-screen chats-screen ${kind}-screen`}>
@@ -125,12 +127,12 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
             <button type="button" className="archive-row" aria-expanded={archivedOpen} onClick={toggleArchived}>
               <span className="archive-icon" aria-hidden="true"><Icon.Archive size={18} /></span><span className="archive-name">{t('nav.archived.channels')}</span>{archivedShown ? <b>{archivedShown.length}</b> : null}<Icon.Chevron open={archivedOpen} size={14} />
             </button>
-            {archivedOpen && archivedShown?.length ? <ul className="rows">{byRecent(archivedShown).map((r) => <RoomRow key={r.id} r={r} onOpen={onOpen} />)}</ul> : null}
+            {archivedOpen && archivedShown?.length ? <ul className="rows">{byRecent(archivedShown).map((r) => <RoomRow key={r.id} r={r} onOpen={onOpen} onLong={actions.openMenu} swipe={actions.swipeFor(r)} />)}</ul> : null}
             {archivedOpen && archived === 'failed' ? <p className="sec-empty inline-error" role="alert">{t('mobile.chats.archivedFailed')} <button type="button" className="link-btn" onClick={loadArchived}>{t('common.retry')}</button></p> : null}
           </div>
         ) : null}
       </div>
-      <RoomGroupSheet c={c} kind={kind} groups={groups} room={longRoom} onClose={() => setLongRoom(null)} />
+      {actions.elements}
     </div>
   );
 }

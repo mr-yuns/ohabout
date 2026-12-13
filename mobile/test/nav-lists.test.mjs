@@ -127,6 +127,6 @@ test('c-·d- 그룹은 다른 목록에 보이지 않아, 다른 종류의 방�
 
 test('방 줄 길게 누르기 시트: 그 탭에 보이는 그룹만 고르고, 저장은 전체 그룹으로 해서 다른 탭 그룹이 사라지지 않음', () => {
   const root = new URL('../src/ui/', import.meta.url);
-  assert.match(readFileSync(new URL('Chats.jsx', root), 'utf8'), /<RoomGroupSheet c=\{c\} kind=\{kind\} groups=\{groups\} room=\{longRoom\}/);
-  assert.match(readFileSync(new URL('ChatGroups.jsx', root), 'utf8'), /toggleRoomInGroup\(c\.shared\.chatGroups, g\.id, room\.id\)/);
+  assert.match(readFileSync(new URL('Chats.jsx', root), 'utf8'), /useRoomActions\(\{ c, kind, groups \}\)/);
+  assert.match(readFileSync(new URL('RowActions.jsx', root), 'utf8'), /toggleRoomInGroup\(c\.shared\.chatGroups, id\.slice\(6\), row\.id\)/);
 });

@@ -191,6 +191,12 @@ const FAKE_MAC = `(async () => {
     // 에이전트 탭이 쓰는 Mac 응답(모양은 app/electron/remoteAi.mjs 의 run: info 390·solo.list 391·solo.history 392·solo.watch 417·approval.list 554·ws.info 436 과 같게, 시안 목록과 맞춘 견본)
     if (op === 'info') return { device: 'MacBook Pro', agentSessionModels: true, roomFolder: true, approvals: true, folders: ['/Users/me/real-shop', '/Users/me/infra', '/Users/me/ohabout'], defaultFolder: '/Users/me/real-shop', folderLevels: {},
       ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: true, choices: [{ id: 'default', name: '기본 모델' }] })) };
+    // 목록 줄 동작(폰 P2, remoteAi 의 solo.pin·rename·fork·manage 와 같은 모양): 찍을 때는 결과만 돌려줌
+    if (op === 'solo.pin') return { pinned: !!args?.pinned };
+    if (op === 'solo.rename') return { name: String(args?.name || ''), savedToAi: true };
+    if (op === 'solo.fork') return { key: (args?.key || 'claude:x') + '-fork' };
+    if (op === 'solo.manage') return { action: args?.action, total: 1, done: 1, ok: 1, failed: 0, reason: '', stopped: 0, skipped: { channel: 0, busy: 0, elsewhere: 0, fresh: 0, unavailable: 0 } };
+    if (op === 'solo.read') return {};
     if (op === 'solo.list') return { rows: F.vis ? SOLO_ROWS.map((r) => (r.key === VIS_KEY ? { ...r, busy: F.vis === 'run' || F.vis === 'done' || F.vis === 'resumed', ...(F.vis === 'limit' ? { busy: false, limitWait: { state: 'scheduled', resetAt: visResetAt } } : {}), ...(F.vis === 'done' || F.vis === 'resumed' ? { bgTasks: 3 } : {}) } : r)) : SOLO_ROWS };
     if (op === 'solo.history') {
       if (args?.key === SOLO_ROWS[0].key) return { entries: [{ id: 'h1', type: 'me', text: '배포 스크립트 점검하고 실패하는 테스트 고쳐 줘', at: at(17, 0), history: true }], cursor: null };

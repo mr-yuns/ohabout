@@ -11,7 +11,9 @@ import { dayBucket, sessionStatus } from '@app/lib/soloList.js';
 import { loadIndicator, useShownWhile } from '@app/lib/loadPhase.js';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, haptic, usePull } from './parts.jsx';
+import { AutoTextarea, Busy, Choice, Empty, ErrorState, Icon, IconButton, Section, Sheet, SheetFooter, Skeleton, Spinner, errorText, haptic, useLongPress, usePull } from './parts.jsx';
+import { SwipeRow } from './SwipeRow.jsx';
+import { useTaskActions } from './RowActions.jsx';
 import { AiChat, MacChip, MacConnection, useMacs } from './AiParts.jsx';
 import { LimitNote, LimitStrip, useLimits } from './AiLimits.jsx';
 import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
@@ -68,7 +70,8 @@ const AgentMark = ({ ai }) => <AgentIcon icon={agentIconOf(ai)} label={aiName(ai
 
 // kinds: Mac 정보에서 만든 에이전트 목록. 목록에 없는 에이전트의 대화(연결을 끊은 뒤 남은 것)도 묶음에 넣습니다.
 // enter: (key) => 막 도착한 줄의 표시(@app/lib/arrivals.js). 불러오기를 기다린 뒤 온 줄·새로 생긴 줄만 차례로 떠오릅니다.
-export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter = null, now = Date.now() }) {
+// actions: 줄 동작(RowActions.jsx useTaskActions). 있으면 줄을 밀고 길게 눌러 Mac 작업 메뉴와 같은 일을 해요(없으면 탭으로 열기만, 홈 탭·흐린 지난 목록).
+export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter = null, now = Date.now(), actions = null }) {
   const sorted = recentSoloRows(rows);
   if (groupByAgent) {
     const all = [...kinds, ...agentKinds([...new Set(sorted.map((r) => r.ai))].filter((id) => !kinds.some((k) => k.id === id)).map((id) => ({ id, name: aiName(id) })))];
@@ -76,7 +79,7 @@ export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter
       .filter((group) => group.items.length)
       .map(({ id, label, items }) => (
         <section key={id} className="task-group task-agent-group"><h2>{label} <span>{items.length}</span></h2><ul>
-          {items.map((r) => <TaskRow key={r.key} row={r} onOpen={onOpen} enter={enter?.(r.key)} />)}
+          {items.map((r) => <TaskRow key={r.key} row={r} onOpen={onOpen} enter={enter?.(r.key)} actions={actions} />)}
         </ul></section>
       ));
   }
@@ -91,12 +94,12 @@ export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter
   return groups.map(({ title, items }) => (
     <section key={title} className="task-group">
       <h2>{title}</h2>
-      <ul>{items.map((r) => <TaskRow key={r.key} row={r} onOpen={onOpen} enter={enter?.(r.key)} />)}</ul>
+      <ul>{items.map((r) => <TaskRow key={r.key} row={r} onOpen={onOpen} enter={enter?.(r.key)} actions={actions} />)}</ul>
     </section>
   ));
 }
 
-export function TaskRow({ row: r, onOpen, enter = null }) {
+export function TaskRow({ row: r, onOpen, enter = null, actions = null }) {
   const { t } = useT();
   const folder = folderName(r.cwd);
   const name = r.name || t('solo.unnamedTask');
@@ -105,15 +108,20 @@ export function TaskRow({ row: r, onOpen, enter = null }) {
   // 목록 꼬리(Mac 과 같은 말): 한도 기다림("오전 3:40 이어서")·차례 없이 도는 백그라운드 작업("백그라운드 2")
   const tail = sessionStatus({ busy: !!r.busy, limit: r.limitWait || null, bg: r.bgTasks || 0 });
   const tailText = tail.state === 'limit' || tail.state === 'bg' ? tail.text : '';
-  const label = [name, platformLabel, folder, when, tailText, r.busy && !tailText && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked')].filter(Boolean).join(', ');
-  return <li className={enter?.className} style={enter?.style}>
-    <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} onClick={() => { haptic('tap'); onOpen(r); }}>
+  const swipe = actions ? actions.swipeFor(r) : null;
+  const label = [name, platformLabel, folder, when, tailText, r.busy && !tailText && t('mobile.aiHome.busy'), r.unread && t('solo.status.unread'), r.pinned && t('mobile.aiHome.pinned'), r.locked && t('mobile.aiHome.locked'), swipe && t('mobile.rows.hint')].filter(Boolean).join(', ');
+  const open = () => { haptic('tap'); onOpen(r); };
+  const press = useLongPress(() => actions?.openMenu(r), { onTap: open });
+  const Row = swipe ? SwipeRow : 'li';
+  const rowProps = swipe ? { id: `task:${r.key}`, lead: swipe.lead, trail: swipe.trail, onAct: swipe.onAct, onMenu: swipe.onMenu, menuLabel: swipe.menuLabel } : {};
+  return <Row className={enter?.className} style={enter?.style} {...rowProps}>
+    <button type="button" className={`task-line${r.unread ? ' unread' : ''}${r.busy ? ' busy' : ''}`} aria-label={label} {...(actions ? press : { onClick: open })}>
       <span className={`task-symbol ${r.ai}`} aria-hidden="true"><AgentMark ai={r.ai} /></span>
       <span className="task-text" aria-hidden="true"><strong>{name}</strong><small>{r.pinned ? <Icon.Pin size={12} /> : null}{r.locked ? <Icon.Lock size={12} /> : null}{platformLabel}{folder ? <><span className="task-dot">·</span><Icon.Folder size={13} />{folder}</> : null}</small></span>
       {/* 일하는 중은 시각 아래 강조색 스피너 하나, 새 답변은 같은 자리의 강조색 점(제목은 굵게). 화면 읽기는 줄 이름의 '진행 중'·'새 답변'으로 들어요. */}
       <span className="task-trailing" aria-hidden="true"><span>{when}</span>{tailText ? <span className={`task-tail ${tail.state}`}>{tail.state === 'limit' ? <Icon.Clock size={12} /> : <i className="ai-task-dot run" />}{tailText}</span> : r.busy ? <Spinner small accent /> : r.unread ? <i className="task-unread" /> : null}</span>
     </button>
-  </li>;
+  </Row>;
 }
 
 /** 에이전트 탭 */
@@ -238,6 +246,8 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     timer = setTimeout(refresh, 15000);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [rows, remote, sid, active, offline]);
+  // 줄 동작(P2): Mac 작업 메뉴와 같은 고정·읽음·이름 바꾸기·분기·보관·삭제를 Mac 에 맡겨요(remoteAi solo.*). 하고 나면 목록을 다시 받아요.
+  const taskActions = useTaskActions({ remote, toast, onOpen, reload: () => load() });
   const kinds = agentKinds(info?.ais);
   const connectedKinds = chipKinds(kinds, info?.ais, rows);
   const visibleRows = rows && (platform === 'all' ? rows : tasksOnPlatform(rows, platform));
@@ -316,7 +326,8 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
             {t('mobile.aiHome.noTasksBody')}
           </Empty>
         ) : null}
-        {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} /></div> : null}
+        {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} actions={taskActions} /></div> : null}
+        {!offline ? taskActions.elements : null}
         {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게(누를 수 없음) 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052) */}
         {offline && !svcView && lastRows?.length ? (
           <div className="task-offline">

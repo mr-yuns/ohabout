@@ -60,7 +60,9 @@ test('서버 연결: 시작에 GET /api/me/settings, 바꾸면 PUT, settings.cha
 
 test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/다이렉트 메시지 선택·그룹 지우기), 칩에 안 읽은 수, [+] 로 만들기, 방 줄 길게 눌러 그룹에 넣기', async () => {
   await withServer(async (server) => {
-    const { GroupChips, RoomGroupSheet } = await server.ssrLoadModule('/src/ui/ChatGroups.jsx');
+    const { GroupChips } = await server.ssrLoadModule('/src/ui/ChatGroups.jsx');
+    const { SheetItems } = await server.ssrLoadModule('/src/ui/RowActions.jsx');
+    const { roomSheetItems } = await server.ssrLoadModule('/src/ui/rowActions.js');
     const groups = [{ id: 'a', name: '우리 팀', roomIds: [10] }, { id: 'b', name: '프로젝트', roomIds: [] }];
     const rooms = [{ id: 10, joined: true, unread: 4 }];
     const html = renderToStaticMarkup(React.createElement(GroupChips, { c: { go: noop, setShared: noop }, groups, rooms, selected: 'a', onSelect: noop }));
@@ -70,7 +72,8 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     assert.match(html, /aria-label="즐겨찾는 그룹 만들기"/);
     assert.match(html, /chat-chip-n[^>]*>4</);
     const src = read('src/ui/ChatGroups.jsx');
-    for (const key of ['mobile.groups.rename', 'nav.group.dm.pick', 'nav.group.channel.pick', 'nav.group.delete', 'chat.roomMenu.newGroup']) assert.ok(src.includes(key), key);
+    for (const key of ['mobile.groups.rename', 'nav.group.dm.pick', 'nav.group.channel.pick', 'nav.group.delete']) assert.ok(src.includes(key), key);
+    assert.ok(read('src/ui/rowActions.js').includes('chat.roomMenu.newGroup'), '새 그룹 만들기는 방 줄 시트에');
     assert.equal(ko('mobile.groups.rename'), '이름 바꾸기');
     assert.equal(ko('nav.group.delete'), '그룹 지우기');
     assert.equal(ko('chat.roomMenu.newGroup'), '새 그룹 만들기…');
@@ -79,8 +82,9 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     assert.match(html, /aria-label="채널 거르기"/, '탭 종류를 주지 않으면 채널 탭');
     const dmChips = renderToStaticMarkup(React.createElement(GroupChips, { c: { go: noop, setShared: noop }, kind: 'dm', groups, rooms, selected: 'a', onSelect: noop }));
     assert.match(dmChips, /aria-label="다이렉트 메시지 거르기"/);
-    assert.match(read('src/ui/Chats.jsx'), /onLong=\{setLongRoom\}/);
-    const sheet = renderToStaticMarkup(React.createElement(RoomGroupSheet, { c: { go: noop, setShared: noop }, groups, room: { id: 10, title: '제품' }, onClose: noop }));
+    assert.match(read('src/ui/Chats.jsx'), /onLong=\{actions\.openMenu\}/);
+    // 방 줄 시트(목록 줄 동작, RowActions.jsx)의 그룹 칸: 넣은 그룹은 체크 + (넣음), 끝에 새 그룹 만들기
+    const sheet = renderToStaticMarkup(React.createElement(SheetItems, { items: roomSheetItems({ id: 10, title: '제품', joined: true }, { id: 1 }, { groups }), onPick: noop }));
     assert.match(sheet, /우리 팀 \(넣음\)/);
     assert.match(sheet, /프로젝트/);
     assert.match(sheet, /새 그룹 만들기…/);
@@ -109,6 +113,6 @@ test('칩·그룹 시트: 닫히는 동안(room·menu·confirm 이 null) 눌려�
   assert.match(src, /const g = menu; if \(!g\) return; close\(\);/);
   assert.match(src, /onClick=\{\(\) => \{ if \(!menu\) return; setConfirm\(menu\); close\(\); \}\}/);
   assert.match(src, /if \(!g\) return; \/\/ 닫히는 동안/);
-  assert.match(src, /onClick=\{\(\) => \{ if \(!room\) return; const id = room\.id;/);
-  assert.match(src, /onClick=\{\(\) => \{ if \(!room\) return; onClose\(\); c\.setShared/);
+  // 방 줄 시트(RowActions.jsx): 닫히는 동안 눌린 항목은 무시
+  assert.match(read('src/ui/RowActions.jsx'), /const row = menu; if \(!row\) return; setMenu\(null\); void run\(row, id\);/);
 });

@@ -12,6 +12,19 @@ export default {
     mentions: (p) => `나를 부른 글 ${p.n}개`,
     unread: (p) => `안 읽은 글 ${p.n}개`,
   },
+  // 목록 줄 밀기 칸(짧은 이름)과 화면 읽기 글(채널·DM·작업 줄, rowActions.js). 시트 항목은 Mac 메뉴 글(chat.roomMenu.*·solo.menu.*)을 그대로 써요.
+  rows: {
+    read: '읽음',
+    favorite: '즐겨찾기',
+    unfavorite: '즐겨찾기 해제',
+    mute: '알림 끄기',
+    unmute: '알림 켜기',
+    leave: '나가기',
+    pin: '고정',
+    unpin: '고정 해제',
+    more: '{title} 동작 더 보기',
+    hint: '길게 누르거나 옆으로 밀면 동작',
+  },
   chats: {
     unreadChip: '안 읽음',
     archivedFailed: '보관한 채널을 불러오지 못했어요.',
@@ -39,7 +52,6 @@ export default {
     deleteKeepChannel: '채널은 그대로 남아요.',
     deleteKeepDm: '다이렉트 메시지는 그대로 남아요.',
     erase: '지우기',
-    roomTitle: '{title} · 그룹에 넣기',
     added: '{name} (넣음)',
     searchDm: '다이렉트 메시지 이름 검색',
   },
