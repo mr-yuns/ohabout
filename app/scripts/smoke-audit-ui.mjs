@@ -62,7 +62,8 @@ try {
   ok('AI 지침에 파일을 붙이면 쓰던 지침 뒤에 이어 붙고 그렇다고 알림');
   await admin.click('만들기', '[role=dialog] button');
   await admin.shows('.room-header', '점검 채널');
-  await admin.click('나중에', '[role=dialog][aria-label="작업 흐름 시작"] button');
+  // 채널을 만든 뒤 작업 흐름 시작 창은 이제 저절로 뜨지 않아요(작업 공간에서 시작, ce472ea2). 떠 있으면만 닫아요.
+  if (await admin.read(`!!document.querySelector('[role=dialog][aria-label="작업 흐름 시작"]')`)) await admin.click('나중에', '[role=dialog][aria-label="작업 흐름 시작"] button');
 
   // 4) 채널 설정: 고친 뒤 Esc 로 닫히지 않음, 고치지 않았으면 Esc 로 닫힘
   await admin.click('더 보기', '.room-header button');
@@ -88,7 +89,7 @@ try {
   await member.shows('h1', '승인을 기다리고');
   await admin.clickCss('button.rail-me');
   await admin.click('설정…', '[role=menuitem]');
-  await admin.clickCss('.settings .set-tab:has(.badge.accent)');
+  await admin.clickCss('.settings .set-tab:has(.count-badge)');
   await admin.click('승인', '.user-list button');
   await admin.shows('.modal.confirm', '가입을 승인할까요?');
   await admin.click('승인', '.modal.confirm button');

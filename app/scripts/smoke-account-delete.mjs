@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createHarness, until } from './electronHarness.mjs';
 
 const h = await createHarness({ prefix: 'ohabout-account-delete-', serverOptions: { accountDeletionEnabled: true, publicEmailDomains: ['example.invalid'] } });
@@ -57,7 +58,14 @@ try {
   await member.fill('#password', password);
   await member.click('로그인', 'form button');
   await member.has('button.rail-me[aria-label="점검 관리자 계정"]', 60000);
-  await h.onboarding(member); // 이 Mac 에 처음 들어온 계정이면 처음 설정이 떠요(건너뛰기)
+  // 다른 Mac 에서 처음 설정을 끝낸 계정이 이 Mac 에 처음 들어오면 '이 Mac에서 처음 열었어요'(에이전트·알림만) 처음 설정이 떠요.
+  // 첫 단계가 환영이 아니라 [전부 나중에 하기]가 없어서(h.onboarding 은 못 씀) 닫고 그만둬요.
+  for (let i = 0; i < 40 && !(await member.read(`!!document.querySelector('.ob-sheet')`)); i++) await delay(100);
+  if (await member.read(`!!document.querySelector('.ob-sheet')`)) {
+    await member.click('처음 설정 닫기', '.ob button');
+    await member.click('그만두기', '.modal button');
+    await member.gone('.ob-sheet');
+  }
   await member.clickCss('button.rail-me');
   await member.click('member@example.invalid', '[role=menuitem]');
   await member.has('button.rail-me[aria-label="점검 팀원 계정"]', 60000);
@@ -93,6 +101,7 @@ try {
   // 관리자 계정은 이 Mac 에서 로그아웃하면 로그인 화면이 뜬다(삭제된 계정은 저장된 계정 목록에 남지 않는다).
   await member.clickCss('button.rail-me');
   await member.click('로그아웃', '[role=menuitem]');
+  await member.click('로그아웃', '.modal.confirm button'); // 로그아웃 전에는 늘 확인 창이 떠요(electron/logoutAsk.mjs)
   await member.has('#email');
   if (await member.read(`[...document.querySelectorAll('.saved-account')].some((el) => el.innerText.includes('member@example.invalid'))`)) throw new Error('삭제된 계정이 저장된 계정 목록에 남았어요.');
 

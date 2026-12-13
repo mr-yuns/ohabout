@@ -116,7 +116,7 @@ try {
   await mac4.shows('h1', '승인을 기다리고');
   await mac1.clickCss('button.rail-me');
   await mac1.click('설정…', '[role=menuitem]');
-  await mac1.clickCss('.settings .set-tab:has(.badge.accent)');
+  await mac1.clickCss('.settings .set-tab:has(.count-badge)');
   await mac1.click('승인', '.user-list button');
   await mac4.has(sheet, 40000);
   await mac4.shows('.ob-title', '환영해요');
