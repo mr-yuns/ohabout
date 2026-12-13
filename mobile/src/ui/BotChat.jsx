@@ -134,8 +134,8 @@ export function PermissionSheet({ open, bot, save, onClose }) {
         <div className="svc-sheet-confirm" role="alertdialog" aria-label={t(`bots.st.widen.${widen}`)}>
           <p>{t(`bots.st.widen.${widen}`)}</p>
           <div className="svc-sheet-btns">
-            <button type="button" className="btn lg" onClick={() => setWiden(null)}>{t('common.cancel')}</button>
-            <button type="button" className={`btn lg ${widen === 'bypass' ? 'danger' : 'primary'}`} onClick={() => apply(widen)}>{t('bots.setup.action.change')}</button>
+            <button type="button" className="btn text lg" onClick={() => setWiden(null)}>{t('common.cancel')}</button>
+            <button type="button" className={`btn lg ${widen === 'bypass' ? 'danger-solid' : 'primary'}`} onClick={() => apply(widen)}>{t('bots.setup.action.change')}</button>
           </div>
         </div>
       ) : (

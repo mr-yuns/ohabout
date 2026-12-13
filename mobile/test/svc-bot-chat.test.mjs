@@ -23,7 +23,12 @@ test('봇 자세히: [홈 · 대화 · 설정] 나눔, 대화 칸은 BotChatPane
   const src = read('../src/ui/ServiceBots.jsx');
   assert.match(src, /className="seg seg-n svc-seg svc-bot-seg" role="tablist"/);
   assert.match(src, /view === 'chat' \? <BotChatPane /);
-  assert.match(src, /<BotAiRows room=\{room\} bot=\{bot\} svc=\{svc\} toast=\{toast\} \/>/);
+  // 설정은 Mac 설정 화면과 같은 한 화면(묶음 줄 봇 설정 · 연결 · 트리거 · 기억), 맨 위 묶음의 첫 줄은 에이전트 줄
+  assert.match(src, /view === 'settings' \? <BotSettingsPane /);
+  const settings = read('../src/ui/ServiceBotsSettings.jsx');
+  assert.match(settings, /SETTINGS_SECTIONS\.map\(\(s\) => \(\s*<button key=\{s\.id\} type="button" className=\{`svc-secnav-b/);
+  assert.ok(settings.indexOf("sec('general'") < settings.indexOf("sec('connections'") && settings.indexOf("sec('connections'") < settings.indexOf("sec('triggers'") && settings.indexOf("sec('triggers'") < settings.indexOf("sec('memory'"), 'Mac 과 같은 묶음 차례');
+  assert.match(settings, /\{hero\}\s*<BotAiRows room=\{room\} bot=\{bot\} svc=\{svc\} toast=\{toast\} \/>/);
 });
 
 test('폰 대화: 글은 고를 수 있고 길게 누르면 [복사]·[글 선택해서 복사], 칩은 시트로(화면을 옮기지 않음)', () => {

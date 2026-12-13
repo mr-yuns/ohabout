@@ -267,3 +267,36 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-setup-m-f { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .svc-setup-m-f .svc-setup-m-done, .svc-setup-m-f .svc-mute { margin: 0 auto 0 0; }
 .svc-setup-m-done { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-ink); font-size: var(--fs-sm); }
+
+/* 봇 자세히 [설정] 한 화면(ServiceBotsSettings.jsx, Mac ServiceBotSettingsHub 와 같음): 위 묶음 줄 + 묶음 넷 */
+.svc-secnav { flex: none; display: flex; gap: 4px; padding: 0 calc(var(--gut) + var(--right)) 8px calc(var(--gut) + var(--left)); overflow-x: auto; scrollbar-width: none; border-bottom: .5px solid var(--sep); }
+.svc-secnav::-webkit-scrollbar { display: none; }
+/* Mac .svc-secnav-b 와 같은 모양(알약 · --sub 500 · 켜지면 --accent-soft), 보이는 32 · 누름 자리 44 */
+.svc-secnav-b { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-chrome); background: transparent; color: var(--sub); font: 500 var(--fs-sub)/var(--lh-tight) var(--font); white-space: nowrap; }
+.svc-secnav-b::after { content: ''; position: absolute; inset: -6px 0; }
+.svc-secnav-b:active { background: var(--press); }
+.svc-secnav-b.on { background: var(--accent-soft); color: var(--accent-ink); }
+.svc-secnav-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 600; line-height: 18px; text-align: center; }
+.svc-secnav-b.on .svc-secnav-n { background: var(--surface); color: var(--accent-ink); }
+.svc-secnav-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.svc-sethub { padding-top: 4px; }
+.svc-sethub-sec + .svc-sethub-sec { margin-top: 8px; padding-top: 16px; border-top: .5px solid var(--sep); }
+.svc-sethub-h { margin: 0 calc(var(--gut) + var(--right)) 12px calc(var(--gut) + var(--left)); color: var(--ink); font-size: var(--fs-title-s); font-weight: 600; }
+.svc-sub-h { margin: 16px var(--gut) 8px; color: var(--sub); font-size: var(--fs-sm); font-weight: 600; }
+.svc-sec-note { margin: 8px var(--gut) 0; color: var(--sub); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.svc-choice-list, .svc-people { margin: 0 var(--gut); background: var(--surface); border: 1px solid var(--rim); border-radius: var(--r-md); overflow: hidden; }
+.svc-choice-list > .switch-row + .switch-row::before { content: ''; position: absolute; top: 0; right: 0; left: 16px; border-top: .5px solid var(--sep); }
+.svc-people { margin-top: 8px; padding: 4px; }
+.svc-reach-m { margin: 8px var(--gut) 0; padding: 12px; border-radius: var(--r-md); background: var(--warn-bg); color: var(--ink); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.svc-reach-m b { display: flex; align-items: center; gap: 6px; color: var(--warn-ink); font-weight: 600; }
+.svc-reach-m p { margin: 4px 0 0; color: var(--ink-2); }
+.svc-reach-m .svc-reach-names { color: var(--ink); }
+.svc-reach-m .btn { margin-top: 8px; }
+.svc-audit-m .svc-row { min-height: 48px; }
+.svc-more { margin: 4px var(--gut) 0; min-height: var(--tap); }
+.svc-mac-last { margin-bottom: 24px; }
+.svc-chip.gray { background: var(--chip); color: var(--ink-2); }
+/* 봇 홈이 비었을 때(Mac .svc-home-empty): 한 줄 안내 + [대화 열기] */
+.svc-home-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px var(--gut) 16px; padding: 16px; border: 1px solid var(--rim); border-radius: var(--r-md); background: var(--surface); color: var(--ink-2); font-size: var(--fs-md); line-height: var(--lh-body); }
+.svc-home-empty > svg { color: var(--accent-ink); }
+.svc-home-empty p { margin: 0; }

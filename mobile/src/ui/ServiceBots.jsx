@@ -12,7 +12,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState, useSync
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
-import { HOME_SVC_KINDS, agoText, cardOf, chipOf, homeSvcGroups, homeSvcItems, svcMentionRole, took, triggerSummary, triggerTitle } from '@app/lib/serviceBots.js';
+import { HOME_SVC_KINDS, agoText, cardOf, chipOf, homeSvcGroups, homeSvcItems, svcMentionRole, took, triggerSummary } from '@app/lib/serviceBots.js';
 import { aiCheckLabel, aiLabelOf, clock, dateText, initial } from '@app/lib/format.js';
 import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, extWho, failText, autoScheduleText, upkeepLine } from '@app/lib/svcText.js';
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
@@ -30,11 +30,11 @@ import {
   RoomSvc, revertUpkeepOnMac, askKind, askQuestion, askWhere, botChip, botNameOf, endedRuns, liveRuns, loadRunLog, missedOf, needCount, nextOf, placeChoices, placeName, placeNote, runStateText, runTitle, svcApprovals, svcStore, upcoming,
 } from './serviceBots.js';
 import { autoTrigger, openSuggestions, plainTriggers, upkeepRevertible } from '@core/serviceBotAuto.mjs';
-import { BotAiRows, BotChatPane } from './BotChat.jsx';
+import { BotChatPane } from './BotChat.jsx';
+import { BotSettingsPane, TriggerRows } from './ServiceBotsSettings.jsx';
 import './serviceBots.css';
 
 const OBJ = '을/를'; // hangul-ok: josa patterns for the ko helper (never shown)
-const TO = '으로/로'; // hangul-ok: josa pattern for the ko helper (never shown)
 const AT = '에'; // hangul-ok: josa pattern for the ko helper (never shown)
 
 /** 내 서비스 봇 자료(로그인마다 하나, serviceBots.js SvcStore) */
@@ -471,20 +471,9 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
   const live = runs.filter((r) => ['running', 'needs_owner', 'waiting_mac'].includes(r.state));
   const ended = endedRuns(runs).slice(0, 10);
   const chip = botChip(bot, { asks: asks.length + missed.length, runs, next: nextOf(bot, triggers) });
-  const paused = bot.state === 'paused';
   const places = (bot.places || []).map((p) => ({ ...p, room: rooms.find((r) => r.id === p.roomId) || null }));
-  const toggleTrigger = async (tg) => { const next = tg.state === 'on' ? 'paused' : 'on'; await svc.store.setTriggerState(bot.id, tg.id, next); haptic('ok'); toast?.(next === 'on' ? t('mobile.svc.trigOn') : t('mobile.svc.trigPaused')); };
-  const togglePause = async () => {
-    await svc.store.setBotState(bot.id, paused ? 'on' : 'paused');
-    haptic('ok');
-    toast?.(t(paused ? 'mobile.svc.botResumed' : 'mobile.svc.botPaused', { name: bot.name, object: josa(bot.name, OBJ) }));
-  };
-  const unplace = async (p) => {
-    await svc.store.unplace(p.roomId, bot.id);
-    await svc.store.loadBot(bot.id, { bot: true });
-    haptic('ok');
-    toast?.(t('mobile.svc.unplaced', { where: p.room ? placeName(p.room) : t('mobile.svc.elsewhere') }));
-  };
+  const plat = bot.settings?.platform || bot.platform || '';
+  const nothing = !asks.length && !missed.length && !botExt.length && !live.length && !triggers.length && !ended.length;
   const view = seg || (asks.length || missed.length || botExt.length ? 'home' : 'chat');
   const segLabel = {
     home: t('bots.tab.home'),
@@ -508,7 +497,7 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
         <h2>{bot.name}</h2>
         <p>
           <span className={`svc-chip ${chip.tone}`}>{chip.key === 'asks' ? <Icon.Shield size={13} /> : null}{chip.text}</span>
-          <span className="svc-hero-sub">{[bot.platform ? aiLabelOf(bot.platform) || bot.platform : '', `@${bot.handle}`].filter(Boolean).join(' · ')}</span>
+          <span className="svc-hero-sub">{[`@${bot.handle}`, plat ? aiLabelOf(plat) || plat : t('bots.head.noAgent'), places.length ? (places.length === 1 ? t('bots.head.placeOne', { room: title(places[0].roomId) || t('mobile.svc.hiddenPlace') }) : t('bots.head.placeMany', { room: title(places[0].roomId) || t('mobile.svc.hiddenPlace'), n: places.length - 1 })) : t('bots.head.noPlace')].join(' · ')}</span>
         </p>
       </div>
     </div>
@@ -547,7 +536,17 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
           </section>
         ) : null}
 
-        <section className="svc-sec">
+        {nothing ? (
+          <div className="svc-home-empty">
+            <Icon.Sparkle size={20} />
+            <p>{t('bots.homeTab.emptyHint')}</p>
+            <button type="button" className="btn primary sm" onClick={() => { haptic('tap'); setSeg('chat'); }}>{t('bots.homeTab.openChat')}</button>
+          </div>
+        ) : null}
+
+        {triggers.length ? <TriggerRows bot={bot} svc={svc} roomTitle={title} toast={toast} /> : null}
+
+        {!nothing ? <section className="svc-sec">
           <h2 className="svc-sec-h">{t('bots.tf.sortRecent')}</h2>
           {ended.length ? (
             <ul className="svc-rows">
@@ -562,63 +561,10 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
               ))}
             </ul>
           ) : <p className="svc-empty-line">{t('home.svc.empty.recent')}</p>}
-        </section>
+        </section> : null}
       </div>
       ) : null}
-      {view === 'settings' ? (
-      <div className="scroll grouped svc-detail">
-        {hero}
-
-        <BotAiRows room={room} bot={bot} svc={svc} toast={toast} />
-
-        <section className="svc-sec">
-          <h2 className="svc-sec-h">{t('bots.tab.triggers')} <span>{triggers.length}</span><em>{t('mobile.svc.trigEditMac')}</em></h2>
-          {triggers.length ? (
-            <ul className="svc-rows">
-              {triggers.map((tg) => (
-                <li key={tg.id} className="svc-row">
-                  <span className="svc-run-icon gray" aria-hidden="true">{tg.kind === 'schedule' ? <Icon.Clock size={16} /> : tg.kind === 'webhook' ? <Icon.Plug size={16} /> : <Icon.At size={16} />}</span>
-                  <span className="svc-row-text">
-                    <b>{triggerTitle(tg, bot.name)}</b>
-                    <small>{[tg.state === 'on' ? (tg.kind === 'schedule' && tg.nextAt && !paused ? t('mobile.svc.trigNext', { when: agoNext(tg.nextAt) }) : t('bots.homeTab.on')) : t('ai.status.stopped'), tg.origin && tg.origin !== 'self' ? originWord(tg.origin) : '', tg.targetRoom ? t('mobile.svc.resultTo', { where: title(tg.targetRoom) }) : ''].filter(Boolean).join(' · ')}</small>
-                  </span>
-                  <Busy className={`btn sm${tg.state === 'on' ? '' : ' primary'}`} onClick={() => toggleTrigger(tg)} onError={(e) => toast?.(errorText(e), 'bad')}>{tg.state === 'on' ? t('ai.status.stopped') : t('room.info.turnOn')}</Busy>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="svc-empty-line">{t('mobile.svc.trigNone')}</p>}
-        </section>
-
-        <AutoSection room={room} bot={bot} runs={runs} triggers={allTriggers} store={svc.store} toast={toast} />
-
-        <BotConnLines room={room} bot={bot} />
-
-        <section className="svc-sec">
-          <h2 className="svc-sec-h">{t('bots.st.placeRow')} <span>{places.length}</span><button type="button" className="link-btn svc-sec-act" onClick={() => { haptic('tap'); setPlacing(true); }}>{t('bots.setup.action.place')}</button></h2>
-          {places.length ? (
-            <ul className="svc-rows">
-              {places.map((p) => (
-                <li key={p.roomId} className="svc-row">
-                  <button type="button" className="svc-row-main" onClick={() => { if (p.room) { haptic('tap'); onRoom(p.roomId); } }} disabled={!p.room}>
-                    <span className={`svc-room-tile t${p.roomId % 6}`} aria-hidden="true">{initial(p.room?.title || '?')}</span>
-                    <span className="svc-row-text"><b>{p.room ? placeName(p.room) : t('mobile.svc.hiddenPlace')}</b><small>{p.placedAt ? t('mobile.svc.placedOn', { when: dateText(p.placedAt) }) : ''}</small></span>
-                  </button>
-                  <Busy className="btn sm" onClick={() => unplace(p)} onError={(e) => toast?.(errorText(e), 'bad')}>{t('chat.poll.remove')}</Busy>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="svc-empty-line">{t('mobile.svc.noPlaces', { name: bot.name, to: josa(bot.name, TO) })}</p>}
-        </section>
-
-        <div className="svc-pause">
-          <Busy className="btn wide lg" onClick={togglePause} onError={(e) => toast?.(errorText(e), 'bad')}>
-            {paused ? <><Icon.Play size={16} /> {t('mobile.svc.resumeBot', { name: bot.name })}</> : <><Icon.Pause size={16} /> {t('mobile.svc.pauseBot', { name: bot.name })}</>}
-          </Busy>
-          <p className="svc-pause-note">{paused ? t('mobile.svc.resumeNote') : t('mobile.svc.pauseNote')}</p>
-          <p className="svc-mac-note"><Icon.Panel size={15} /> {t('mobile.svc.macOnlyMake')}</p>
-        </div>
-      </div>
-      ) : null}
+      {view === 'settings' ? <BotSettingsPane room={room} rooms={rooms} bot={bot} svc={svc} toast={toast} hero={hero} onRoom={onRoom} onPlace={() => setPlacing(true)} /> : null}
       <PlaceSheet open={placing} bot={bot} myBots={svc.bots || []} rooms={rooms} store={svc.store} toast={toast} onClose={() => setPlacing(false)} />
       <ExtAskSheet a={extOpen} onAct={extAct} onClose={() => setExtOpen(null)} />
       <RunSheet run={openRun} bot={bot} triggers={allTriggers} roomTitle={title} onClose={() => setOpenRun(null)} />
@@ -974,7 +920,7 @@ const connWho = (c) => [c.providerLabel, c.label].filter(Boolean).join(' · ');
  * 봇 자세히의 연결 상태 줄(설계안 7.8: 읽기 전용, 끊김·승인 대기면 "Mac에서 고쳐 주세요").
  * 서버가 외부 연결을 켜지 않았으면(404) 그리지 않아요.
  */
-function BotConnLines({ room, bot }) {
+export function BotConnLines({ room, bot }) {
   const [list, setList] = useState(null);
   useEffect(() => {
     let live = true;
