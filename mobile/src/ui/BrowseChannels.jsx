@@ -64,8 +64,8 @@ export default function BrowseChannels({ c }) {
                   <small>{[t('room.browse.members', { n: r.memberCount }), r.description].filter(Boolean).join(' · ')}</small>
                 </span>
                 {joined.includes(r.id)
-                  ? <button type="button" className="btn small" onClick={() => { haptic('tap'); c.openRoom(r.id, { fresh: true }); }}>{t('room.browse.open')}</button>
-                  : <Busy className="btn small primary" aria-label={t('room.browse.joinName', { name: r.title })} onClick={() => join(r)}>{t('room.browse.join')}</Busy>}
+                  ? <button type="button" className="btn sm" onClick={() => { haptic('tap'); c.openRoom(r.id, { fresh: true }); }}>{t('room.browse.open')}</button>
+                  : <Busy className="btn sm primary" aria-label={t('room.browse.joinName', { name: r.title })} onClick={() => join(r)}>{t('room.browse.join')}</Busy>}
               </li>
             ))}
           </ul>
