@@ -579,7 +579,7 @@ button.work-card:active { transform: scale(.985); }
 .decide-lead { margin: 0 0 8px; font-size: var(--fs-md); font-weight: 600; color: var(--warn-ink); }
 .decide-note { min-height: 2.9rem; resize: none; }
 .decide-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-.decide-btn { flex-direction: column; gap: 0; min-height: 3.25rem; padding: 4px; }
+.decide-btn { flex-direction: column; gap: 0; min-width: 0; min-height: 3.25rem; padding: 4px; font-size: var(--fs-md); white-space: normal; overflow-wrap: anywhere; text-align: center; } /* 세 칸이 좁아도(영어 Conditional·320 폭) 글이 테두리에 닿지 않게 */
 .decide-btn.conditional { border-color: var(--field-edge); background: var(--glass-strong); }
 .decide-btn.reject { border-color: var(--danger); color: var(--danger); background: var(--glass-strong); }
 .decide-btn small { font-size: var(--fs-xs); font-weight: 500; opacity: .85; }

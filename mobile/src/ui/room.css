@@ -290,6 +290,7 @@ div.stage-item { cursor: default; }
 .notice-others .nav-row + .nav-row { border-top: .5px solid var(--line); }
 .notice-others .nav-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-actions { margin: 4px 0 8px; }
+.notice-actions > .btn { min-width: 0; padding-inline: 8px; white-space: nowrap; } /* 영어 Go to message 가 두 줄로 늘지 않게 */
 
 /* 메시지 선택(Mac 고르기 모드): 줄 전체가 고르기 단추, 왼쪽 동그라미. 글 안의 단추·링크는 누르지 않아요 */
 .pick-wrap { position: relative; padding-left: 32px; }
