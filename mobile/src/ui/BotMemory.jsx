@@ -8,6 +8,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { botMemoryName } from '@core/botName.mjs';
 import { MEMORY_TEXT_MAX } from '@core/botMemoryMerge.mjs';
 import { Busy, Empty, Field, Header, Icon, NavRow, Section, errorText, haptic } from './parts.jsx';
+import './botMemory.css';
 
 function Page({ title, onBack, children }) {
   return (
@@ -30,7 +31,7 @@ export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack, initial =
         {!list ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.loading')}</span></span></div>
           : list.error ? <NavRow title={list.error} value={t('common.retry')} onClick={() => { setList(null); void load(); }} />
             : !list.length ? <div className="nav-row static"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.empty')}</span></span></div>
-              : list.map((r) => <NavRow key={r.roomId} icon="Chat" tone="t4" title={titleOf(r.roomId)} value={shortWhen(r.updatedAt)} onClick={() => onOpen(r.roomId)} />)}
+              : list.map((r) => { const place = rooms.find((x) => x.id === r.roomId); return <NavRow key={r.roomId} icon={place?.dm ? 'Dm' : 'Channels'} tone="t4" title={titleOf(r.roomId)} sub={place ? botMemoryName(place, t) : ''} value={shortWhen(r.updatedAt)} onClick={() => onOpen(r.roomId)} />; })}
       </Section>
     </Page>
   );
@@ -42,13 +43,14 @@ export function BotMemoryPage({ room, roomId, title = '', place = null, toast, o
   const [state, setState] = useState(initial); // null 불러오는 중 · { error } · { lines, offline, pending }
   const [editing, setEditing] = useState(''); // 고치는 줄 번호('new' = 새 줄)
   const [text, setText] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     room.botMemory(roomId).then((r) => live && setState(r)).catch((e) => live && setState({ error: errorText(e) }));
     const changed = (x) => { if (live && x?.roomId === roomId) setState((s) => ({ ...(s && !s.error ? s : {}), lines: x.lines || [] })); };
     room.on('botMemory', changed);
     return () => { live = false; room.off('botMemory', changed); };
-  }, [room, roomId]);
+  }, [room, roomId, attempt]);
   const save = async (op, id = '', value = '') => {
     const r = await room.botMemoryEdit({ roomId, op, id, text: value });
     setState(r);
@@ -64,16 +66,17 @@ export function BotMemoryPage({ room, roomId, title = '', place = null, toast, o
       <Field label={id === 'new' ? t('ai.memory.label') : t('mobile.botMemory.editLabel')}>
         <input value={text} maxLength={MEMORY_TEXT_MAX} placeholder={t('mobile.botMemory.placeholder')} autoFocus onChange={(e) => setText(e.target.value)} />
       </Field>
-      <div className="page-actions">
-        <Busy className="btn primary wide" disabled={!text.trim()} onError={fail} onClick={() => save(id === 'new' ? 'add' : 'edit', id === 'new' ? '' : id, text.trim())}>{t('common.save')}</Busy>
-        <button type="button" className="btn wide" onClick={() => setEditing('')}>{t('common.cancel')}</button>
+      {/* Mac 과 같은 차례·모양: 오른쪽 끝 [취소](글 단추) [저장](주 단추) */}
+      <div className="bot-memory-edit-foot">
+        <button type="button" className="btn text" onClick={() => setEditing('')}>{t('common.cancel')}</button>
+        <Busy className="btn primary" disabled={!text.trim() || text.trim() === (lines.find((l) => l.id === id)?.text || '')} onError={fail} onClick={() => save(id === 'new' ? 'add' : 'edit', id === 'new' ? '' : id, text.trim())}>{t('common.save')}</Busy>
       </div>
     </div>
   );
   return (
     <Page title={title ? `${title} ${botMemoryName(place, t)}` : botMemoryName(place, t)} onBack={onBack}>
       {!state ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.loading')}</span></span></div>
-        : state.error ? <Empty icon="Info" title={t('mobile.botMemory.loadFailed')}>{state.error}</Empty>
+        : state.error ? <Empty icon="Info" title={t('mobile.botMemory.loadFailed')} primary={{ label: t('common.retry'), onClick: () => { setState(null); setAttempt((n) => n + 1); } }}>{state.error}</Empty>
           : (
             <>
               {state.offline ? <p className="inline-note" role="status"><Icon.Info size={16} /> {t('mobile.botMemory.offline')}{state.pending ? ` ${t('mobile.botMemory.pending')}` : ''}</p> : null}

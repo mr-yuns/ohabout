@@ -5,6 +5,7 @@
 import React, { useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { AutoTextarea, Busy, ConfirmSheet, Icon, Sheet, SheetAction, SheetFooter, Spinner, errorText, haptic } from './parts.jsx';
+import { copyText } from '@app/lib/copy.js';
 import { memoWhen } from '@app/lib/homeBoard.js';
 import { linkParts } from '@app/lib/externalLink.js';
 import MemoConflict, { DeletedMemoDraft } from '@app/components/MemoConflict.jsx';
@@ -63,7 +64,7 @@ export default function HomeMemo({ room, toast, Group }) {
   const latest = edit && memos.find((m) => m.id === edit.m.id);
   const shown = all ? memos : memos.slice(0, SHOWN);
   return (
-    <Group title={t('home.memo.title')} n={memos.length} link={memos.length > SHOWN ? (all ? t('home.board.collapse') : t('nav.row.more')) : ''} onLink={() => setAll(!all)}>
+    <Group title={t('home.memo.title')} n={memos.length} link={memos.length > SHOWN ? (all ? t('home.board.collapse') : t('home.memo.viewAll', { n: memos.length })) : ''} onLink={() => setAll(!all)}>
       <div className="memo-new">
         <AutoTextarea className="memo-input" rows={1} value={text} maxLength={MEMO_MAX} placeholder={t('mobile.memo.placeholder')} aria-label={t('home.memo.new')} onChange={(e) => setText(e.target.value)} />
         {/* [저장]은 글을 쓰기 시작하면 칸 아래 오른쪽에 나와요(빈 칸 옆에 꺼진 단추가 늘 붙어 있지 않게) */}
@@ -93,6 +94,7 @@ export default function HomeMemo({ room, toast, Group }) {
           <>
             <SheetAction icon="Pin" onClick={() => { const m = sheet; setSheet(null); run(() => room.memoPin(m.id, !m.pinned), m.pinned ? t('mobile.memo.unpinned') : t('mobile.memo.pinnedDone')).catch(() => {}); }}>{sheet.pinned ? t('home.memo.unpin') : t('home.memo.pin')}</SheetAction>
             {!sheet.locked ? memoLinks(sheet.text).map((href) => <SheetAction key={href} icon="Out" sub={linkLabel(href)} onClick={() => { setSheet(null); window.room.openExternal?.(href); }}>{t('mobile.memo.openLink')}</SheetAction>) : null}
+            {!sheet.locked ? <SheetAction icon="Copy" onClick={async () => { const m = sheet; setSheet(null); const ok = await copyText(m.text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); }}>{t('ai.task.copy')}</SheetAction> : null}
             {!sheet.locked ? <SheetAction icon="Edit" onClick={() => { const m = sheet; setSheet(null); setEdit({ m: { ...m }, text: m.text }); }}>{t('mobile.memo.editAction')}</SheetAction> : null}
             <SheetAction icon="Trash" danger onClick={() => { const m = sheet; setSheet(null); setAsk(m); }}>{t('home.memo.remove')}</SheetAction>
           </>
