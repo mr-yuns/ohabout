@@ -1277,7 +1277,7 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .composer-field { align-items: flex-end; min-height: var(--composer-control); padding: 0; border: 1px solid var(--field-edge); border-radius: calc(var(--composer-control) / 2); background: var(--glass-strong); font-size: var(--fs-input); box-shadow: var(--hi), var(--shadow-glass); transition: border-color .15s, box-shadow .15s; }
 .composer-field:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 3px var(--focus-ring); }
 .composer textarea { flex: 1; min-width: 0; min-height: calc(var(--composer-control) - 2px); padding: 8px 4px 8px 12px; line-height: var(--lh-long); overflow-wrap: anywhere; font-size: var(--fs-input); }
-.composer-field .composer-send { flex: 0 0 var(--composer-control); width: var(--composer-control); height: var(--composer-control); margin: -1px -1px -1px 0; padding: 8px; background-clip: content-box; } /* 누름 자리 44, 보이는 원 28(가운데) */
+.composer-field .composer-send { flex: 0 0 var(--composer-control); width: var(--composer-control); height: var(--composer-control); margin: -1px -1px -1px 0; padding: 8px; background-clip: content-box; font-size: var(--fs-body); } /* 누름 자리 44, 보이는 원 28(가운데) */
 .ai-composer.off .composer-field { background: var(--chip); }
 
 /* 시트(3-12): 그림자, 손잡이 36×5, 제목 19/700(한글이 붙어 보이지 않게 자간 보통), 닫기 30 회색 원(누르는 칸 44), 목록 줄 52 + 아이콘 뒤부터 0.5px 선 */
@@ -1472,4 +1472,4 @@ button.ws-chip { border: 0; margin: 0; font-family: inherit; line-height: 1; cur
 .composer-offline { margin: 4px var(--gut) 0; font-size: var(--fs-sm); color: var(--sub); } /* 끊긴 동안 보내기를 막은 까닭(MX-010) */
 
 /* 숫자 배지 .count-badge(공용 glass.css 는 Mac 18)를 폰 규격 20 으로(SPEC 2.4) */
-.count-badge { min-width: 20px; height: 20px; padding: 0 4px; }
+:root .count-badge { min-width: 20px; height: 20px; padding: 0 4px; } /* glass.css 가 뒤에 읽혀도 이기게 */

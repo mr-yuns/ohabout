@@ -63,13 +63,13 @@
 .m-link::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: max(100%, var(--tap)); transform: translateX(-50%); } /* 짧은 글('로그인')도 누름 자리 44 */
 .m-link:disabled { color: var(--sub); font-weight: 500; font-variant-numeric: tabular-nums; }
 /* 오로라 바탕 위에 홀로 놓인 글자 단추(이메일 바꾸기·로그인으로): 진한 유리 알약을 깔아 글자 대비 4.5:1 */
-.m-link.solo { padding: 0 16px; border-radius: var(--r-pill); background: var(--glass-strong); }
+.m-link.solo { padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--glass-strong); } /* 보조 단추 모양(44·12·테두리 1) */
 .m-ib { width: 44px; height: 44px; border: 0; background: transparent; display: grid; place-items: center; border-radius: var(--r-md); color: var(--ink); position: relative; flex: none; padding: 0; }
 /* 뒤로: 유리 원(44pt) */
 .m-auth .m-backb { border-radius: 50%; background: var(--glass); box-shadow: var(--hi), inset 0 0 0 1px var(--rim), var(--shadow-glass); }
 .m-backb:disabled { opacity: .5; }
 .m-fld { display: flex; flex-direction: column; gap: 8px; }
-.m-fld > span, .m-lblrow > label, .m-lblrow > span { font-size: var(--fs-sub); color: var(--sub); font-weight: 600; padding-left: 0; }
+.m-fld > span:not(.m-pw):not(.m-done), .m-lblrow > label, .m-lblrow > span { font-size: var(--fs-sub); color: var(--sub); font-weight: 600; padding-left: 0; }
 .m-lblrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; margin-bottom: -8px; }
 .m-lblrow .m-link { min-height: 36px; font-size: var(--fs-sub); position: relative; }
 .m-lblrow .m-link::after { inset: -4px -4px; left: -4px; width: auto; transform: none; } /* 보이는 높이 36, 누르는 칸 44 */

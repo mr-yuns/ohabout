@@ -29,5 +29,5 @@
 .m-swatch .dot { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; color: var(--on-accent); transition: box-shadow .2s var(--ease-out), transform .09s; } .m-swatch button:active .dot { transform: scale(.9); }
 .m-swatch .dot svg { opacity: 0; transform: scale(.4); transition: opacity .12s, transform var(--dur-pop) var(--spring-pop); } .m-swatch .on .dot { box-shadow: 0 0 0 2.5px var(--m-card), 0 0 0 4.5px var(--accent); } .m-swatch .on .dot svg { opacity: 1; transform: none; } .m-swatch .on { color: var(--ink); font-weight: 600; }
 .m-swatch .dot.custom { background: var(--c, var(--swatch-custom)); } .m-swatch button:not(.on) .dot.custom { background: var(--swatch-rainbow); } .m-swatch .on .dot.custom { box-shadow: 0 0 0 2.5px var(--m-card), 0 0 0 4.5px var(--c, var(--accent)); }
-.m-setup .m-fld > span { font-size: var(--fs-md); color: var(--sub); font-weight: 500; }
+.m-setup .m-fld > span:not(.m-pw):not(.m-done) { font-size: var(--fs-md); color: var(--sub); font-weight: 500; }
 .m-row:has(.switch) { min-height: 48px; }
