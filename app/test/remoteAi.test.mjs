@@ -62,6 +62,8 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     wsSetPlatform: async (roomId, platform) => { calls.push(['wsSetPlatform', roomId, platform]); if (platform === 'codex') throw Object.assign(new Error('작업이 끝난 뒤에 바꿀 수 있어요.'), { code: 'ws_busy', friendly: true }); return { changed: true, count: 2 }; },
     // 채팅방 봇의 모델·추론 강도(폰 내 봇 시트): Mac 은 main.mjs roomBotOptions(그 방의 botOptions 칸)
     roomBotOptions: async (roomId, ai, options) => { calls.push(['roomBotOptions', roomId, ai, options]); return { model: options?.model ?? 'claude-opus', effort: options?.effort ?? 'high', secret: 'x' }; },
+    // 에이전트 작업의 모델·추론 강도(폰 작업 화면 모델 칩): Mac 은 main.mjs soloOptions(그 작업의 칸)
+    soloOptions: async (key, options) => { calls.push(['soloOptions', key, options]); return { model: options?.model ?? 'claude-opus', effort: options?.effort ?? 'high', mode: 'default', permission: 'bypassPermissions' }; },
     // AI에게 묻기·메시지 찾기(폰): 실제 실행은 main.mjs startAsk. 여기서는 받은 값과 보낸 이벤트를 기록해요.
     askStatus: async () => ({ enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native', secret: 'x' }, ready: 'ok', leak: 'y' }),
     askStart: async (req, emit, sid) => { calls.push(['askStart', req, sid]); if (req.question === '꺼짐') throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' }); if (req.question === '이상함') throw new Error('/Users/me/secret 경로 오류'); asks.push(emit); return { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } }; },
@@ -666,6 +668,26 @@ test('내 봇 시트(폰): room.botOptions 는 모델·추론 강도 글자만 �
   assert.match(body, /aiOptionScope\(ai, \{ roomId: roomNo\(roomId\), use: 'bot' \}/, 'Mac 내 봇 창과 같은 봇 칸(botOptions)');
   assert.match(body, /\['model', 'effort'\]\.filter/, '폰이 보낸 모델·추론 강도만 고쳐요');
   assert.match(body, /roomOptionsPatch\(store\.room\(scope\.roomId\), ai, own, 'bot'\)/);
+});
+
+test('작업 화면 모델 칩(폰): solo.options 는 모델·추론 강도 글자만 받아 그 작업의 칸으로, 승인 방식은 읽기만', async () => {
+  assert.ok(REMOTE_OPS.includes('solo.options'));
+  const t = setup();
+  const key = 'solo:claude:abc';
+  const read = t.resultOf(await t.ask('solo.options', { key }));
+  assert.deepEqual([read.ok, read.value], [true, { model: 'claude-opus', effort: 'high', mode: 'default' }], '돌려주는 칸은 모델·추론 강도·지금 승인 방식뿐');
+  const saved = t.resultOf(await t.ask('solo.options', { key, options: { model: 'claude-sonnet', effort: 'low' } }));
+  assert.deepEqual([saved.ok, saved.value], [true, { model: 'claude-sonnet', effort: 'low', mode: 'default' }]);
+  for (const args of [{ key: 'nope' }, { key, options: { permission: 'bypassPermissions' } }, { key, options: { approval: 'full-access' } }, { key, options: { model: 7 } },
+    { key, options: ['x'] }, { key, options: 'x' }, { key: 7 }, { key, options: { effort: 'x'.repeat(161) } }]) {
+    assert.equal(t.resultOf(await t.ask('solo.options', args)).ok, false, JSON.stringify(args));
+  }
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'soloOptions'), [['soloOptions', key, null], ['soloOptions', key, { model: 'claude-sonnet', effort: 'low' }]], '승인 방식 같은 다른 칸·틀린 모양은 Mac 실행부에 닿지 않음');
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const body = main.split('soloOptions: async')[1].split('\n    },\n')[0];
+  assert.match(body, /aiOptionScope\(ai, \{ key \}/, 'Mac 작업 화면 모델 메뉴와 같은 작업 칸');
+  assert.match(body, /\['model', 'effort'\]\.filter/, '폰이 보낸 모델·추론 강도만 고쳐요');
+  assert.match(body, /own\[k\] = merged\[k\]/, '그 작업에 따로 둔 승인 방식은 그대로');
 });
 
 test('작업 공간 플랫폼(4단계): ws.platform 은 대화용 플랫폼 id 모양만 보고 Mac 의 같은 길로, 공개 정보에 고르기 목록·까닭, 옛 Mac 이면 칸 없음', async () => {

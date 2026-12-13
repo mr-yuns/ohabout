@@ -193,6 +193,8 @@ const FAKE_MAC = `(async () => {
       ais: [['claude', 'Claude Code'], ['codex', 'Codex'], ['kiro', 'Kiro'], ['gemini', 'Gemini CLI']].map(([id, name]) => ({ id, name, connected: true, ok: !(F.botLogin && id === 'codex'), available: true, ...(F.botLogin && id === 'codex' ? { login: 'needed' } : {}),
         choices: id === 'claude' && F.botModels ? [{ id: 'claude-opus-4-5', name: 'Opus 4.5', efforts: ['low', 'medium', 'high'], defaultEffort: 'high' }, { id: 'claude-sonnet-4-5', name: 'Sonnet 4.5', efforts: ['low', 'medium', 'high'] }] : [{ id: 'default', name: '기본 모델' }] })) };
     // 내 봇 시트의 모델·추론 강도(채팅방 봇 칸, app/electron/remoteAi.mjs room.botOptions): 고른 값을 기억했다 돌려줘요
+    // 작업 화면 모델 칩(remoteAi solo.options): 고른 모델·추론 강도를 기억했다 돌려주고, 승인 방식은 Claude 매번 묻기 · Codex 내 설정 따르기
+    if (op === 'solo.options') { F.taskOpts = { ...(F.taskOpts || { model: '', effort: '' }), ...(args.options || {}) }; return { ...F.taskOpts, mode: String(args.key || '').includes(':codex:') ? '' : 'default' }; }
     if (op === 'room.botOptions') { F.botOpts = { ...(F.botOpts || { model: '', effort: '' }), ...(args.options || {}) }; return F.botOpts; }
     // 목록 줄 동작(폰 P2, remoteAi 의 solo.pin·rename·fork·manage 와 같은 모양): 찍을 때는 결과만 돌려줌
     if (op === 'solo.pin') return { pinned: !!args?.pinned };

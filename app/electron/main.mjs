@@ -44,7 +44,7 @@ import { copyUndoFiles } from './undoCopy.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
-import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels } from './aiOptions.mjs';
+import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels, claudeMode, codexModeNow } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
@@ -1503,6 +1503,31 @@ const remoteAi = new RemoteAi({
       }
       const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
       return { model: now.model || '', effort: now.effort || '' };
+    },
+    // 에이전트 작업의 모델·추론 강도(폰 작업 화면의 모델 칩): Mac 작업 화면의 모델 메뉴(AiMeter, ai:setOptions { key })와 같은 칸·같은 맞추기.
+    // 폰은 모델·추론 강도만 바꾸고, 그 작업에 따로 둔 다른 값(승인 방식 등)은 그대로라 폰에서 보호를 낮출 수 없어요. 승인 방식은 보여 주기만(mode).
+    soloOptions: async (rawKey, patch) => {
+      needUser();
+      const key = soloNo(rawKey);
+      const ai = optionAi(parseSolo(key).ai);
+      if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
+      const scope = aiOptionScope(ai, { key }, soloStore, search.rooms);
+      const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
+      if (patch) {
+        const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
+        const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
+        const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
+        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
+        const own = { ...(scopeOwn(scope, ai) || {}) };
+        for (const k of Object.keys(pick)) own[k] = merged[k];
+        await saveScopeOptions(scope, ai, own);
+        const prefs = store.get('prefs') || {};
+        store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, merged)));
+        if (isAcpPlatform(ai)) await acpPool.apply(acpScopeKey(scope), normalizeAiOptions(ai, currentOptions(ai, scope), models)).catch(() => null);
+      }
+      const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
+      const mode = isAcpPlatform(ai) ? now.approval || '' : ai === 'claude' ? claudeMode(now, FOLLOW_MODES.has(followedClaudeUserMode()) ? followedClaudeUserMode() : '') : codexModeNow(now);
+      return { model: now.model || '', effort: now.effort || '', mode };
     },
     wsHandoffRetry: async (roomId, logId) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.retryHandoff(id, uuid(logId, 'entryNo')); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
     flowNote: async (roomId, taskId, text, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { how: String(r?.how || '') }; },

@@ -11,6 +11,7 @@
 //   remote.room.ask(roomId, text, { image })/log(roomId, cursor)/stop(roomId)/watch(roomId)/unwatch(roomId)
 //   remote.review.list(scope, req)/diff(scope, req): 변경 사항 보기(읽기만). scope: { kind:'solo', key } | { kind:'room', roomId }, req: { folder, scope('uncommitted'|'staged'|'turn'|'branch'), base?, paths?, path? }. 쓰는 요청(스테이지·되돌리기)은 없어요.
 //   remote.ws.info(roomId)/open(roomId, { carry, folder? })/on(roomId, fn): 작업 공간(3a). folder: 폴더가 없을 때 폰이 고른 폴더(3b 검토 F9, Mac 이 remoteFolder 로 다시 판단)
+//   remote.taskOptions(key, options?): 에이전트 작업의 모델·추론 강도(작업 화면 모델 칩), 승인 방식은 읽기만(mode). options 없이 부르면 읽기만
 //   remote.botOptions(roomId, ai, options?): 채팅방 봇의 모델·추론 강도(머리글의 내 봇 시트, Mac 의 botOptions 칸). options 없이 부르면 읽기만
 //   remote.approvals.list()/respond(id, answer, expectedMacSid)
 //   remote.ask.status()/start({ question, spaceId, turns, context })/stop(id)/find(query, spaceId): AI에게 묻기·메시지 찾기(Mac 이 답함). start 는 { id, agent } 를 주고 답·실패는 'ask' 이벤트({ id, state: 'answer'|'error', ... })로 와요.
@@ -227,6 +228,14 @@ export class RemoteAi extends Emitter {
    */
   botOptions(roomId, ai, options) {
     return this.request('room.botOptions', { roomId, ai, ...(options ? { options } : {}) });
+  }
+
+  /**
+   * 에이전트 작업의 모델·추론 강도(작업 화면 입력칸 아래 모델 칩, Mac 작업 화면의 모델 메뉴와 같은 칸): options 없이 부르면 지금 값
+   * { model, effort, mode } 만 읽고, { model?, effort? } 를 주면 그 작업에 저장해요. 승인 방식(mode)은 읽기만이에요. 옛 Mac 은 bad_op.
+   */
+  taskOptions(key, options) {
+    return this.request('solo.options', { key, ...(options ? { options } : {}) });
   }
 
   /** 작업 공간 규칙(Mac 설정 › 작업 공간, 보기만). 옛 Mac 은 요청을 몰라 bad_op 로 실패해요. */
