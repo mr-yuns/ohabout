@@ -4,24 +4,64 @@
 import { shortAiName } from './agentPlatforms.mjs';
 import { t } from '../core/i18n/index.mjs';
 
-// "resets 12:20pm", "resets at 3pm", "try again at 14:05" 같은 말에서 한도가 풀리는 시각을 읽습니다.
-// → { hour, minute, ap }(hour 는 적힌 그대로, ap 는 'am'·'pm'·''(24시간 표기)) 또는 null
-function resetTime(raw) {
-  const m = /(?:resets?|try again)\s*(?:at|in)?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\d:])/i.exec(raw);
-  if (!m || (!m[2] && !m[3])) return null;
-  const hour = Number(m[1]);
-  const minute = m[2] || '00';
+// "resets 12:20pm", "resets at 3pm", "try again at 14:05", "resets 3:40am (Asia/Seoul)", "resets Dec 16, 9am (Asia/Seoul)" 같은 말에서 한도가 풀리는 시각을 읽습니다.
+// → { hour, minute, ap, zone?, month?, day? }(hour 는 적힌 그대로, ap 는 'am'·'pm'·''(24시간 표기), zone 은 괄호 안 IANA 시간대) 또는 null
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export function resetTime(raw) {
+  const m = /(?:resets?|try again)\s*(?:at|in|on)?\s*(?:([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s*(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?![\d:])(?:\s*\(([A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}|UTC)\))?/i.exec(String(raw || ''));
+  if (!m || (!m[4] && !m[5])) return null;
+  const hour = Number(m[3]);
+  const minute = m[4] || '00';
   if (hour > 23 || Number(minute) > 59) return null;
-  return { hour, minute, ap: m[3] ? m[3].toLowerCase() : '' };
+  const month = m[1] ? MONTHS.indexOf(m[1].toLowerCase()) : -1;
+  return { hour, minute, ap: m[5] ? m[5].toLowerCase() : '', ...(m[6] && validZone(m[6]) ? { zone: m[6] } : {}), ...(month >= 0 && Number(m[2]) >= 1 && Number(m[2]) <= 31 ? { month, day: Number(m[2]) } : {}) };
+}
+const validZone = (z) => { try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return true; } catch { return false; } };
+
+// 그 시간대의 벽시계 시각(년·월·일·시·분) → 실제 시각(ms). 시간대를 모르면 이 Mac 의 시간대.
+function zonedMs(zone, y, mo, d, h, mi) {
+  if (!zone) return new Date(y, mo, d, h, mi, 0, 0).getTime();
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  const wall = (ms) => { const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map((x) => [x.type, Number(x.value)])); return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second); };
+  const target = Date.UTC(y, mo, d, h, mi, 0);
+  let ms = target - (wall(target) - target);
+  ms += target - wall(ms); // 서머타임 경계에서 한 번 더 맞춤
+  return ms;
+}
+// 그 시간대에서 지금의 년·월·일
+function zonedToday(zone, now) {
+  if (!zone) { const d = new Date(now); return [d.getFullYear(), d.getMonth(), d.getDate()]; }
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(now)).map((x) => [x.type, Number(x.value)]));
+  return [p.year, p.month - 1, p.day];
 }
 
-// 그 시각이 다음에 오는 때(ms). 지났으면 다음 날.
-function nextAt({ hour, minute, ap }, now = Date.now()) {
+/** 읽은 시각(resetTime)이 다음에 오는 때(ms). 날짜가 없으면 오늘, 지났으면 다음 날. 날짜가 있으면 그날(지났으면 내년). 괄호의 시간대를 따릅니다. */
+export function nextAt({ hour, minute, ap, zone = '', month, day }, now = Date.now()) {
   const h = ap ? (hour % 12) + (ap === 'pm' ? 12 : 0) : hour % 24;
-  const at = new Date(now);
-  at.setHours(h, Number(minute), 0, 0);
-  if (at.getTime() <= now) at.setDate(at.getDate() + 1);
-  return at.getTime();
+  const [y, mo, d] = zonedToday(zone, now);
+  if (Number.isInteger(month) && day) {
+    let at = zonedMs(zone, y, month, day, h, Number(minute));
+    if (at <= now - 36e5) at = zonedMs(zone, y + 1, month, day, h, Number(minute));
+    return at;
+  }
+  let at = zonedMs(zone, y, mo, d, h, Number(minute));
+  if (at <= now) at = zonedMs(zone, y, mo, d + 1, h, Number(minute));
+  return at;
+}
+
+// Codex app-server 의 차례 실패 이유(TurnError.codexErrorInfo, codex-rs app-server-protocol v2 shared.rs CodexErrorInfo, 0.174 확인):
+// 단위 값은 "usageLimitExceeded" 같은 글, 자료가 있는 값은 { httpConnectionFailed: { httpStatusCode } } 같은 객체예요.
+const CODEX_LIMIT_INFO = new Set(['usageLimitExceeded', 'rateLimitExceeded', 'apiKeySpendLimitExceeded', 'projectSpendLimitExceeded', 'organizationSpendLimitExceeded', 'gatewaySpendLimitExceeded', 'sessionBudgetExceeded']);
+export function codexInfoKind(info) {
+  if (typeof info === 'string') return info;
+  if (info && typeof info === 'object') return Object.keys(info)[0] || '';
+  return '';
+}
+/** 한도 종류(limitWait.mjs 의 창 묶기): five_hour·weekly·spend·rate·unknown */
+export function codexLimitKind(info) {
+  const k = codexInfoKind(info);
+  if (!CODEX_LIMIT_INFO.has(k)) return '';
+  return k === 'usageLimitExceeded' ? 'usage' : k === 'rateLimitExceeded' ? 'rate' : 'spend';
 }
 
 /**
@@ -52,14 +92,21 @@ export function aiErrorL10n(e, ai) {
     return say('agents.aiError.model', { name });
   }
   if (e?.code === 'missing' || /failed to launch|ENOENT|spawn|command not found|executable.*not found|설치되어 있지/i.test(raw)) return say('agents.aiError.launch', { name }); // hangul-ok: 옛 실행부가 낸 한국어 오류도 알아보는 정규식(데이터)
-  if (/rate.?limit|usage limit|session limit|hit your [a-z0-9 -]*limit|limit reached|quota|too many requests|\b429\b/i.test(raw)) {
+  // 한도: 실행부가 알아본 한도(e.limit: Claude rate_limit_event·assistant.error, Codex codexErrorInfo) 또는 공급자 글.
+  const codexLimit = codexLimitKind(e?.codexErrorInfo);
+  if ((e?.limit && typeof e.limit === 'object') || codexLimit || /rate.?limit|usage limit|session limit|spend limit|hit your [a-z0-9' -]*limit|limit reached|quota|too many requests|\b429\b/i.test(raw)) {
     const when = resetTime(raw);
-    const text = when ? say('agents.aiError.limitAt', { name, ...when }) : say('agents.aiError.limit', { name });
-    // 받는 쪽이 글이 아니라 코드로 알아보게: code 'ai_limit', 풀리는 때(epoch ms)는 아는 경우만 resetAt.
+    // 풀리는 때: 실행부가 준 시각(가장 믿음) → 글의 시각(괄호의 시간대를 따름). 지난 시각은 버립니다.
+    const given = Number(e?.limit?.resetAt) > Date.now() ? Number(e.limit.resetAt) : 0;
+    const at = given || (when ? nextAt(when) : 0);
+    const text = at ? say('agents.aiError.limitAt', { name, ...(given || when.zone || when.month !== undefined ? clockOf(at) : { hour: when.hour, minute: when.minute, ap: when.ap }) }) : say('agents.aiError.limit', { name });
+    // 받는 쪽이 글이 아니라 코드로 알아보게: code 'ai_limit', 풀리는 때(epoch ms)는 아는 경우만 resetAt, 한도 종류는 limitKind.
     if (e && typeof e === 'object' && e.code !== 'stopped') {
       if (e.code !== 'ai_limit') e.kind = e.code;
       e.code = 'ai_limit';
-      if (when) e.resetAt = nextAt(when);
+      if (at) e.resetAt = at;
+      const kind = String(e.limit?.kind || codexLimit || '');
+      if (kind) e.limitKind = kind.slice(0, 40);
     }
     return text;
   }
@@ -72,6 +119,12 @@ export function aiErrorL10n(e, ai) {
   const detail = message.replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!detail) return say('agents.aiError.unfinished', { name });
   return e?.own || /[가-힣]/.test(detail) ? { text: detail } : say('agents.aiError.relay', { name, detail }); // hangul-ok: 한국어로 쓴 안내인지 알아보는 정규식(데이터)
+}
+
+// 그 시각을 이 Mac 의 시계로 다시 읽은 { hour, minute, ap } (사전 글 agents.aiError.limitAt 이 그리는 모양: 오전·오후 12시간 표기)
+function clockOf(ms) {
+  const d = new Date(ms);
+  return { hour: d.getHours(), minute: String(d.getMinutes()).padStart(2, '0'), ap: d.getHours() < 12 ? 'am' : 'pm' };
 }
 
 /** 옛 한국어 한도 안내 글("… 오후 2:40 이후에 다시 할 수 있어요")에서 풀리는 때를 읽습니다: { limitWhen: '14:40', limitUntil: ms }. 모르면 {}. */
