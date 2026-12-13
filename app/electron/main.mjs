@@ -44,7 +44,7 @@ import { copyUndoFiles } from './undoCopy.mjs';
 import { claudeHistory, codexHistory } from './soloSessions.mjs';
 import { wipeRetiredLlmData } from './retiredLlm.mjs';
 import { sessionSlot } from './aiSession.mjs';
-import { roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels } from './aiOptions.mjs';
+import { AI_KEYS, roomOptionsOf, roomOptionsPatch, storedAiOptions, scopedAiOptions, prefsWithAiOptions, normalizeAiOptions, globalAfterScopedSave, fullAccessNeedsConfirm, fullAccessQuestion, FOLLOW_MODES, sortModels } from './aiOptions.mjs';
 import { acpSlashItems, findRunnable } from './aiCommands.mjs';
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { ReviewDraftMemory } from './answerReviewDrafts.mjs';
@@ -1481,6 +1481,29 @@ const remoteAi = new RemoteAi({
     wsHandoffPost: async (roomId, logId, text) => { needUser(); const r = await orchestrator.postHandoffResult(roomNo(roomId), uuid(logId, 'entryNo'), cleanText(text, 20000, 'postBody')); return { posted: Number.isSafeInteger(r?.posted) ? r.posted : null, ...(r?.noCard ? { noCard: true } : {}) }; },
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 머리줄 고르기와 같은 길
     wsSetPlatform: async (roomId, platform) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.wsSetPlatform(id, platform); orchestrator.reportStatus(id); return { changed: !!r?.changed, count: r?.count || 0 }; },
+    // 채팅방 봇의 모델·추론 강도(폰 머리글의 내 봇 시트): Mac 의 내 봇 창(AiMeter modelOnly, ai:setOptions { roomId, use: 'bot' })과 같은 칸(botOptions)·같은 맞추기.
+    // 폰은 모델·추론 강도만 바꿔요. 승인 방식 같은 다른 값은 이 방에 따로 둔 값 그대로라(없으면 전역값을 따름) 폰에서 보호를 낮출 수 없어요.
+    roomBotOptions: async (roomId, rawAi, patch) => {
+      needUser();
+      const ai = optionAi(rawAi);
+      if (!localAgentAllowed(ai)) throw localError(t('main.app.connectAgentFirstThen4'));
+      const scope = aiOptionScope(ai, { roomId: roomNo(roomId), use: 'bot' }, soloStore, search.rooms);
+      const models = isAcpPlatform(ai) ? (acpChoices(ai, scope).state === 'live' ? acpChoices(ai, scope).models : []) : await modelCatalog.models(ai);
+      if (patch) {
+        // aiOptionsPatch 는 모든 칸을 채워 돌려주므로(빈 값 = 기본값) 폰이 보낸 칸(모델·추론 강도)만 골라 써요.
+        const keys = ['model', 'effort'].filter((k) => Object.hasOwn(patch, k) && AI_KEYS[ai].includes(k));
+        const clean = aiOptionsPatch(ai, Object.fromEntries(keys.map((k) => [k, patch[k]])));
+        const pick = Object.fromEntries(keys.map((k) => [k, clean[k] || '']));
+        const merged = normalizeAiOptions(ai, { ...currentOptions(ai, scope), ...pick }, models);
+        const own = { ...(scopeOwn(scope, ai) || {}) };
+        for (const k of Object.keys(pick)) own[k] = merged[k];
+        store.setRoom(scope.roomId, roomOptionsPatch(store.room(scope.roomId), ai, own, 'bot'));
+        const prefs = store.get('prefs') || {};
+        store.set('prefs', prefsWithAiOptions(prefs, ai, globalAfterScopedSave(prefs, ai, merged)));
+      }
+      const now = normalizeAiOptions(ai, currentOptions(ai, scope), models);
+      return { model: now.model || '', effort: now.effort || '' };
+    },
     wsHandoffRetry: async (roomId, logId) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.retryHandoff(id, uuid(logId, 'entryNo')); orchestrator.reportStatus(id); return { started: !!r?.started, cancelled: !!r?.cancelled }; },
     flowNote: async (roomId, taskId, text, carry, folder) => { needUser(); const id = roomNo(roomId); const r = await orchestrator.flowNote(id, idNo(taskId, 'taskNo'), cleanText(text, 4000, 'extraInstruction'), { carry: flowCarry(carry), pickFolder: phonePick(id, folder) }); return { how: String(r?.how || '') }; },
     liveSnapshot: (scope) => orchestrator.live.snapshot(scope),

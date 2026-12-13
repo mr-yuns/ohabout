@@ -60,6 +60,8 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     wsHandoffRetry: async (roomId, entryId) => { calls.push(['wsHandoffRetry', roomId, entryId]); return { started: true, cancelled: false }; },
     // 작업 공간 플랫폼 바꾸기(4단계): Mac 은 orchestrator.wsSetPlatform(연결·준비·바쁨을 다시 봄)
     wsSetPlatform: async (roomId, platform) => { calls.push(['wsSetPlatform', roomId, platform]); if (platform === 'codex') throw Object.assign(new Error('작업이 끝난 뒤에 바꿀 수 있어요.'), { code: 'ws_busy', friendly: true }); return { changed: true, count: 2 }; },
+    // 채팅방 봇의 모델·추론 강도(폰 내 봇 시트): Mac 은 main.mjs roomBotOptions(그 방의 botOptions 칸)
+    roomBotOptions: async (roomId, ai, options) => { calls.push(['roomBotOptions', roomId, ai, options]); return { model: options?.model ?? 'claude-opus', effort: options?.effort ?? 'high', secret: 'x' }; },
     // AI에게 묻기·메시지 찾기(폰): 실제 실행은 main.mjs startAsk. 여기서는 받은 값과 보낸 이벤트를 기록해요.
     askStatus: async () => ({ enabled: true, noticed: true, agent: { id: 'codex', name: 'Codex', maker: 'OpenAI', via: 'native', secret: 'x' }, ready: 'ok', leak: 'y' }),
     askStart: async (req, emit, sid) => { calls.push(['askStart', req, sid]); if (req.question === '꺼짐') throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' }); if (req.question === '이상함') throw new Error('/Users/me/secret 경로 오류'); asks.push(emit); return { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } }; },
@@ -645,6 +647,25 @@ test('홈 대화 폴더 확인(3b 검토 J2): 막는 폴더(없어진 폴더 포
     await r.confirmFolder(join(home, 'shop'));
     assert.deepEqual([marked, asked.length], [[join(home, 'shop')], 0], '보통 폴더는 묻지 않고 표시');
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('내 봇 시트(폰): room.botOptions 는 모델·추론 강도 글자만 받아 Mac 의 봇 칸으로, 읽기만이면 options 없이', async () => {
+  assert.ok(REMOTE_OPS.includes('room.botOptions'));
+  const t = setup();
+  const read = t.resultOf(await t.ask('room.botOptions', { roomId: 4, ai: 'claude' }));
+  assert.deepEqual([read.ok, read.value], [true, { model: 'claude-opus', effort: 'high' }], '돌려주는 칸은 모델·추론 강도뿐');
+  const saved = t.resultOf(await t.ask('room.botOptions', { roomId: 4, ai: 'codex', options: { model: 'gpt-5', effort: 'low' } }));
+  assert.deepEqual([saved.ok, saved.value], [true, { model: 'gpt-5', effort: 'low' }]);
+  for (const args of [{ roomId: 4, ai: 'llm' }, { roomId: 4, ai: 'claude', options: { permission: 'bypassPermissions' } }, { roomId: 4, ai: 'claude', options: { model: 7 } },
+    { roomId: 4, ai: 'claude', options: ['x'] }, { roomId: 4, ai: 'claude', options: 'x' }, { roomId: '4', ai: 'claude' }, { roomId: 4, ai: 'claude', options: { model: 'x'.repeat(161) } }]) {
+    assert.equal(t.resultOf(await t.ask('room.botOptions', args)).ok, false, JSON.stringify(args));
+  }
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'roomBotOptions'), [['roomBotOptions', 4, 'claude', null], ['roomBotOptions', 4, 'codex', { model: 'gpt-5', effort: 'low' }]], '승인 방식 같은 다른 칸·틀린 모양은 Mac 실행부에 닿지 않음');
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  const body = main.split('roomBotOptions: async')[1].split('\n    },\n')[0];
+  assert.match(body, /aiOptionScope\(ai, \{ roomId: roomNo\(roomId\), use: 'bot' \}/, 'Mac 내 봇 창과 같은 봇 칸(botOptions)');
+  assert.match(body, /\['model', 'effort'\]\.filter/, '폰이 보낸 모델·추론 강도만 고쳐요');
+  assert.match(body, /roomOptionsPatch\(store\.room\(scope\.roomId\), ai, own, 'bot'\)/);
 });
 
 test('작업 공간 플랫폼(4단계): ws.platform 은 대화용 플랫폼 id 모양만 보고 Mac 의 같은 길로, 공개 정보에 고르기 목록·까닭, 옛 Mac 이면 칸 없음', async () => {
