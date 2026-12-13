@@ -118,7 +118,7 @@ test('검색(⌘K): 고른 줄 표시가 미끄러지고, 아래 동작 줄은 �
 });
 
 test('입력칸: 보내기는 쓸 수 있을 때 강조색, 글쇠 안내는 넉넉할 때만', () => {
-  assert.match(css, /\.send\.ready \{ background: var\(--accent\); border-color: var\(--accent\); color: var\(--on-accent\); \}/);
+  assert.match(css, /\.send\.ready \{ background: var\(--accent\); border-color: transparent; color: var\(--on-accent\); \}/);
   assert.match(css, /@container composer \(max-width: 640px\) \{ \.composer-keys \{ display: none; \} \}/);
   assert.match(read('src/components/Composer.jsx'), /<span className="composer-keys" aria-hidden="true"><Kbd keys="↵" \/>보내기<Kbd keys="⇧↵" \/>줄바꿈<\/span>/);
 });

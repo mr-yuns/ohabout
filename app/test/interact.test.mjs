@@ -100,7 +100,7 @@ test('펼치는 칸: 실제 높이만큼 열림(interpolate-size + @starting-sty
 });
 
 test('키캡(.kbd): 둥글기 4, 테두리 없이 아래 1px 안쪽 그림자, 글자색을 따라 옅게 칠함, 채운 단추 위에서는 선만', () => {
-  const rule = css.match(/\n\.kbd \{[^}]*\}/)[0];
+  const rule = css.match(/\nkbd, \.kbd \{[^}]*\}/)[0]; // 맨 kbd 도 같은 키캡
   assert.match(rule, /border-radius: var\(--r-key\)/);
   assert.match(rule, /border: 0;/);
   assert.match(rule, /background: color-mix\(in srgb, currentColor 9%, transparent\)/);

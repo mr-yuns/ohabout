@@ -166,7 +166,7 @@ test('꼬리표: 세션마다 다른 사실만 줄에(대화 이름만·다른 �
 test('화면: 세션 줄은 같은 격자(체크 상자·플랫폼·이름·시각 칸), 한 줄로 줄인 줄도 같은 들여쓰기, 줄 사이 간격, 흐름 배치', () => {
   const css = readFileSync(new URL('../src/home.css', import.meta.url), 'utf8');
   // 플랫폼 칸은 18px 아이콘 하나(2026-11 디자인 점검: 글자 배지는 폭이 달라 제목 시작이 어긋났음)
-  assert.match(css, /\.solo-row \{ display: grid; grid-template-columns: 18px minmax\(0, 1fr\) auto;[^}]*padding-left: 26px;/);
+  assert.match(css, /\.solo-row \{ display: grid; grid-template-columns: 18px minmax\(0, 1fr\) auto;[^}]*padding-left: 24px;/);
   assert.match(css, /\.solo-row\.picking \{ grid-template-columns: 16px 18px minmax\(0, 1fr\) auto; \}/);
   assert.ok(!/\.solo-row\.compact \{[^}]*padding-left/.test(css), '한 줄로 줄인 줄만 다른 들여쓰기를 두지 않음');
   assert.match(css, /\.vrow \{ padding: 1px 0; \}/);

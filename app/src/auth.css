@@ -1,13 +1,13 @@
 /* 로그인 전 화면: 왼쪽 소개 면 + 오른쪽 양식 카드. 색·그림자·둥글기는 theme/tokens.css 토큰만 씁니다. */
 .auth { --au-font: var(--font); }
 /* 단추는 앱 공용 .btn·.icon-btn(styles.css·ui/glass.css) 하나를 써요(MX-033: 로그인·처음 설정 단추가 앱 안 단추와 다른 부품처럼 보였음). */
-.auth .input { height: 36px; width: 100%; min-width: 0; border-radius: var(--r-ctl); border: 1px solid var(--field-line); background: var(--surface); color: var(--ink); padding: 0 11px; font: 400 13px/1.2 var(--font); outline: none; box-shadow: none; }
+.auth .input { height: var(--h-input); width: 100%; min-width: 0; border-radius: var(--r-ctl); border: 1px solid var(--field-line); background: var(--surface); color: var(--ink); padding: 0 var(--sp-3); font: 400 var(--fs-ui)/1.2 var(--font); outline: none; box-shadow: none; }
 .auth .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
 .auth .input::placeholder { color: var(--muted); }
-.auth .pill { height: 22px; padding: 0 8px; border-radius: var(--r-chrome); font-size: var(--fs-caption); display: inline-flex; align-items: center; gap: 5px; font-weight: 500; background: var(--chip); color: var(--sub); white-space: nowrap; }
+.auth .pill { height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); display: inline-flex; align-items: center; gap: var(--sp-1); font-weight: 500; background: var(--chip); color: var(--sub); white-space: nowrap; }
 .auth .pill.ok { background: var(--ok-bg); color: var(--ok-ink); } .auth .pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .auth .kbds { display: inline-flex; gap: 2px; margin-left: 2px; }
-.auth .kbd { font: 500 11px/1 var(--font); min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-key); display: inline-flex; align-items: center; justify-content: center; border: 0; background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 24%, transparent); }
+.auth .kbd { font: 500 var(--fs-caption)/1 var(--font); min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-key); display: inline-flex; align-items: center; justify-content: center; border: 0; background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 24%, transparent); }
 .auth svg.i { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .auth .avatar { width: 32px; height: 32px; border-radius: var(--r-chrome); display: grid; place-items: center; font-size: var(--fs-ui); font-weight: 600; flex: none; }
 .auth .avatar.bot { border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent-ink); }
@@ -104,11 +104,11 @@
 .au-form { display: flex; flex-direction: column; gap: 13px; }
 .au-fld { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .au-lbl { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; } .au-lbl label { font-size: var(--fs-ui); font-weight: 500; } .au-lbl label small { color: var(--muted); font-weight: 400; font-size: var(--fs-meta); }
-.au-fld .input { height: 38px; font-size: var(--fs-body); }
+.au-fld .input { height: var(--h-lg); font-size: var(--fs-body); } /* 로그인 전 화면 입력 lg 40(SPEC 1.3) */
 .au-fld .input:disabled { background: var(--panel); color: var(--sub); }
 .au-bad .input { border-color: var(--danger); } .au-bad .input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent); }
 .au-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.au-pw { position: relative; } .au-pw .input { padding-right: 40px; } .au-pw .au-eye { position: absolute; right: 5px; top: 5px; }
+.au-pw { position: relative; } .au-pw .input { padding-right: calc(var(--h-sm) + var(--sp-2)); } /* 눈 단추(28) 자리 */ .au-pw .au-eye { position: absolute; right: 5px; top: 5px; }
 .au-hint { color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-body); display: flex; gap: 6px; align-items: flex-start; word-break: keep-all; } .au-hint .i { flex: none; margin-top: 2px; color: var(--muted); } .au-hint.c { justify-content: center; margin-top: -4px; }
 .au-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; }
 .au-keep { padding: 2px 0; font-size: var(--fs-ui); } .au-keep:disabled { opacity: .5; }
@@ -197,7 +197,7 @@
 .au-old { margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 12px; border-radius: var(--r-ctl); border: 1px dashed var(--line-strong); background: color-mix(in srgb, var(--surface) 60%, transparent); font-size: var(--fs-ui); color: var(--ink-2);  }
 .au-old > .i { color: var(--muted); flex: none; } .au-old .grow { flex: 1; min-width: 0; } .au-old.ok { border-style: solid; border-color: transparent; background: var(--ok-bg); color: var(--ok-ink); } .au-old.ok > .i { color: var(--ok-ink); }
 .au-links { margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 2px; flex: none; }
-.au-links button { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-meta); padding: 3px 7px; border-radius: var(--r-chip);  } .au-links button:hover { background: var(--hover); color: var(--sub); }
+.au-links button { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-meta); padding: 4px 8px; border-radius: var(--r-chip);  } .au-links button:hover { background: var(--hover); color: var(--sub); }
 .au-links i { width: 2px; height: 2px; border-radius: 50%; background: var(--idle); }
 
 /* ---------- 시작(불러오는 중) ---------- */
@@ -381,7 +381,7 @@
 .au-form { gap: 14px; }
 .au-fld { gap: 7px; }
 .au-lbl label { font-size: var(--fs-ui); font-weight: 600; }
-.auth .au-fld .input, .auth .input.au-in { height: 44px; border-radius: var(--r-ctl); border: 0; background: var(--glass-strong-solid); box-shadow: inset 0 0 0 1px var(--field-line); padding: 0 14px; font-size: var(--fs-body); transition: box-shadow var(--dur-fast, .15s); }
+.auth .au-fld .input, .auth .input.au-in { height: var(--h-lg); border-radius: var(--r-ctl); border: 0; background: var(--glass-strong-solid); box-shadow: inset 0 0 0 1px var(--field-line); padding: 0 var(--sp-3); font-size: var(--fs-body); transition: box-shadow var(--dur-fast, .15s); }
 .auth .au-fld .input:focus, .auth .input.au-in:focus { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
 .auth .au-bad .input { box-shadow: inset 0 0 0 1.5px var(--danger); }
 .au-foot { font-size: var(--fs-body); color: var(--sub); text-align: center; } .au-foot .au-link { font-weight: 600; font-size: var(--fs-body); }

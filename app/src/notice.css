@@ -5,7 +5,7 @@
 .notice-row, .notice-inner { max-width: calc(var(--col) + 48px); margin: 0 auto; padding: 0 var(--cmp-gutter); }
 .notice-row { display: flex; align-items: center; gap: 8px; } /* 공지 줄(시안 chat.room): 아이콘 타일 · 공지 + "본문 · 글쓴이" 한 줄 · [열기] */
 .notice-ic { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-chip); background: var(--accent-soft); color: var(--accent-ink); }
-.notice-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px 0 0; font-size: var(--fs-meta); color: var(--ink-2); text-align: left; border-radius: var(--r-chip); }
+.notice-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 0; font-size: var(--fs-meta); color: var(--ink-2); text-align: left; border-radius: var(--r-chip); }
 .notice-head > svg { flex: none; color: var(--accent-ink); }
 .notice-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .notice-who { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--sub); }

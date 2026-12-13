@@ -19,9 +19,9 @@
 .marble-scene.still { height: 132px; }
 .marble-scene.still > .marble-tag { position: absolute; top: 8px; left: 8px; }
 .marble-tags-row { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; pointer-events: none; }
-.marble-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--r-chrome); background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--ink-2); font-size: var(--fs-caption); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
+.marble-tag { display: inline-flex; align-items: center; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chrome); background: color-mix(in srgb, var(--surface) 92%, transparent); color: var(--ink-2); font-size: var(--fs-caption); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
 .marble-tags-row.big { top: 12px; left: 12px; }
-.marble-tags-row.big .marble-tag { height: 26px; padding: 0 11px; font-size: var(--fs-meta); }
+.marble-tags-row.big .marble-tag { height: var(--h-xs); padding: 0 var(--sp-3); font-size: var(--fs-meta); }
 .marble-tag.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .marble-live-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
 .marble-top3 { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; min-width: 0; overflow: hidden; }
@@ -42,7 +42,7 @@
 .marble-rest { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-meta); color: var(--ink-2); }
 .marble-rest i { margin-right: 4px; font-style: normal; color: var(--sub); font-variant-numeric: tabular-nums; }
 .marble-table, .marble-ranks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.marble-table li, .marble-ranks li, .marble-ranks li > button { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 2px 8px; box-sizing: border-box; }
+.marble-table li, .marble-ranks li, .marble-ranks li > button { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 4px 8px; box-sizing: border-box; }
 .marble-table li + li { border-top: 1px solid var(--line-soft); }
 .marble-table li.me, .marble-ranks li.me { background: var(--accent-soft); border-radius: var(--r-ctl); }
 .marble-table li.last { background: var(--warn-bg); border-radius: var(--r-ctl); }

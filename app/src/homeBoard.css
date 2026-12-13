@@ -40,7 +40,7 @@
 .board-sec-h.warn h2 { color: var(--warn-ink); }
 .board-n { flex: none; white-space: nowrap; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-chrome); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
 .board-sec-h.warn .board-n { background: var(--warn-bg); color: var(--warn-ink); }
-.board-link { margin-left: auto; flex: none; white-space: nowrap; border: 0; background: none; color: var(--sub); font-size: var(--fs-ui); display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 4px; border-radius: var(--r-chip); cursor: default; }
+.board-link { margin-left: auto; flex: none; white-space: nowrap; border: 0; background: none; color: var(--sub); font-size: var(--fs-ui); display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px; border-radius: var(--r-chip); cursor: default; }
 .board-link:hover { color: var(--ink); background: var(--chip); }
 .board-link:active { transform: scale(.97); }
 .board-card { border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-card); overflow: hidden; }
@@ -50,7 +50,7 @@
 .board-empty .link-btn, .board-empty .link-btn:visited { border: 0; background: none; padding: 0; height: auto; color: var(--accent-ink); font-size: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: default; }
 
 /* 줄 하나: 얼굴 · (이름 · 시각) / (한 줄 글 · 배지) */
-.board-row { cursor: default; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--ink); min-width: 0; transition: background .12s, transform .1s var(--ease-out); }
+.board-row { cursor: default; width: 100%; min-height: 60px; padding: 12px 16px; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--ink); min-width: 0; transition: background .12s, transform .1s var(--ease-out); }
 .board-row + .board-row, .board-card > * + * { border-top: 1px solid var(--line-soft); }
 .board-row:hover { background: color-mix(in srgb, var(--surface) 94%, var(--ink) 4%); }
 .board-row:active { transform: scale(.992); }
@@ -67,7 +67,7 @@
 .board-when { margin-left: auto; flex: none; font-size: var(--fs-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
 .board-row-sub small { flex: 1; min-width: 0; font-size: var(--fs-ui); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
 .board-row-sub small > span { overflow: hidden; text-overflow: ellipsis; }
-.board-count { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-chrome); background: var(--chip); color: var(--ink); font-size: var(--fs-meta); font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.board-count { flex: none; min-width: var(--h-badge); height: var(--h-badge); padding: 0 var(--sp-1); border-radius: var(--r-chrome); background: var(--chip); color: var(--ink); font-size: var(--fs-caption); /* 숫자 배지(SPEC 1.4) */ font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
 .board-count.quiet { color: var(--sub); }
 .board-judge { flex: none; height: 20px; padding: 0 7px; border-radius: var(--r-chrome); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-meta); font-weight: 600; display: inline-flex; align-items: center; }
 .board-need.wait { color: var(--warn-ink); }
@@ -119,7 +119,7 @@
 /* 내 메모(components/HomeMemo.jsx): 한 줄 전체 카드. 맨 위 쓰기 칸, 아래 목록은 카드 안에서 스크롤(20개, [모두 보기]면 모두). */
 .memo-card { display: flex; flex-direction: column; }
 .memo-new { display: flex; align-items: flex-start; gap: 8px; padding: 12px; }
-.memo-input { flex: 1; min-width: 0; min-height: 36px; max-height: 176px; resize: none; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--bg); padding: 7px 10px; font: inherit; font-size: var(--fs-body); line-height: 20px; color: var(--ink); overflow-y: auto; outline: none; transition: box-shadow .14s, border-color .14s; }
+.memo-input { flex: 1; min-width: 0; min-height: 36px; max-height: 176px; resize: none; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--bg); padding: 8px 12px; font: inherit; font-size: var(--fs-body); line-height: 20px; color: var(--ink); overflow-y: auto; outline: none; transition: box-shadow .14s, border-color .14s; }
 .memo-input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--focus-ring); }
 .memo-input[readonly] { color: var(--sub); background: var(--panel); }
 .memo-save { flex: none; align-self: flex-start; margin-top: 2px; }
@@ -161,7 +161,7 @@
 .board-hd h1 { font-weight: 600; letter-spacing: -.03em; }
 .board-grid { gap: 16px; }
 .board-stats { gap: 16px; }
-.board-stat.glass-panel { position: relative; gap: 6px; padding: 18px 18px 16px; border-radius: var(--r-panel); border-color: var(--rim); color: var(--ink); text-align: left; }
+.board-stat.glass-panel { position: relative; gap: 8px; padding: 16px 16px 16px; border-radius: var(--r-panel); border-color: var(--rim); color: var(--ink); text-align: left; }
 .board-stat.glass-panel:hover { background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass-strong), var(--glass-strong)); }
 .board-stat-t { display: flex; align-items: center; gap: 6px; font-weight: 500; color: var(--ink-2, var(--ink)); }
 .board-stat-t > svg { margin-left: auto; color: var(--muted); flex: none; }
@@ -171,7 +171,7 @@
 .board-cols { gap: 16px; }
 .board-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .board-sec { gap: 0; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); overflow: hidden; }
-.board-sec-h { min-height: 50px; padding: 10px 14px 6px 18px; }
+.board-sec-h { min-height: 48px; padding: 12px 16px 8px 16px; }
 .board-sec-h h2 { font-weight: 600; }
 .board-sec-h .count-badge { flex: none; }
 .board-n { min-width: 0; height: auto; padding: 0; background: none; color: var(--muted); font-size: var(--fs-ui); font-weight: 500; }
@@ -190,11 +190,11 @@
 /* 내 메모: 쓰기 칸은 입력칸 경계(--field-line), 목록은 카드 안 스크롤 없이, 아래 [모두 보기 n] */
 .memo-card { border-top: 0 !important; }
 .memo-new { padding: 2px 14px 12px; }
-.memo-input { border: 0; background: var(--glass-strong-solid); box-shadow: inset 0 0 0 1px var(--field-line); border-radius: var(--r-ctl); padding: 9px 12px; }
+.memo-input { border: 0; background: var(--glass-strong-solid); box-shadow: inset 0 0 0 1px var(--field-line); border-radius: var(--r-ctl); padding: 8px 12px; }
 .memo-input:focus { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
 .memo-list { max-height: none; overflow: visible; }
 .memo-row:hover { background: var(--hover); }
-.memo-foot { display: flex; padding: 10px 18px 12px; border-top: 1px solid var(--line-soft); }
+.memo-foot { display: flex; padding: 12px 16px; border-top: 1px solid var(--line-soft); }
 .memo-foot .link-btn { border: 0; background: none; padding: 0; height: 24px; color: var(--accent-ink); font-weight: 600; font-size: var(--fs-ui); }
 .board-connect.board-empty { border: 1px solid var(--rim); border-radius: var(--r-panel); background: linear-gradient(160deg, var(--sheen), transparent 42%), var(--glass-strong-solid); box-shadow: var(--hi), var(--shadow-glass); padding: 14px 18px; }
 /* 서비스 봇 카드: 안쪽 묶음은 카드 안 여백만 두고 줄 사이 선으로(카드 속 카드 그림자 없음) */

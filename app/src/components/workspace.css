@@ -1,6 +1,6 @@
 /* 작업 공간 패널의 머리줄 칩·열기 줄(WorkspaceParts.jsx). 지금 앱의 칩·안내 글 모양을 그대로 따라요. */
 .ws-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 12px 8px; border-bottom: 1px solid var(--line); min-width: 0; }
-.ws-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 20px; padding: 0 7px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; line-height: 20px; }
+.ws-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; line-height: 20px; }
 .ws-chip svg { flex: none; }
 .ws-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ws-chip-folder, .ws-chip-branch { max-width: min(220px, 100%); flex: 0 1 auto; }
@@ -10,7 +10,7 @@
 button.ws-chip { border: 0; margin: 0; font-family: inherit; cursor: pointer; transition: background var(--dur-fast), color var(--dur-fast); }
 button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { color: var(--ink); background: color-mix(in srgb, var(--chip), var(--ink) 7%); }
 /* 플랫폼 칩의 앞머리 아이콘(13px, 고르기 줄·내 봇 칩과 같은 것): 아이콘 쪽 여백을 조금 줄여 글자 칩과 같은 무게로 */
-.ws-chip-platform { padding-left: 5px; gap: 5px; }
+.ws-chip-platform { padding-left: 4px; gap: 4px; }
 .ws-chip-platform .agent-icon img { border-radius: 2px; }
 .ws-note { flex-basis: 100%; margin: 4px 0 0; color: var(--sub); font-size: var(--fs-meta); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .ws-note.warn { color: var(--danger); }
@@ -38,7 +38,7 @@ button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { colo
 .ws-left-row p.ws-left-where { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
 .ws-left-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
 /* 흐름 작업의 시작 줄(FlowStartRow.jsx, 3a-2): "할 일이 왔어요" [시작]·[지시 더하기]. 진행 현황 위와 작업 공간 패널 머리줄 아래에 같은 모양으로. */
-.flow-go { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel, transparent); min-width: 0; }
+.flow-go { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin: 8px 12px; padding: 12px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel, transparent); min-width: 0; }
 .flow-go-incoming, .flow-go-confirming { border-color: var(--accent); }
 .flow-go-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .flow-go-text b { font-size: 13px; }

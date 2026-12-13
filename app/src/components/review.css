@@ -29,18 +29,18 @@
 .review-file + .review-file { margin-top: 2px; }
 .review-file-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; min-height: 30px; padding-right: 4px; border-radius: var(--r-chip); background: var(--panel); }
 .review-file-head:hover { background: var(--hover); }
-.review-file-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 6px; color: var(--ink-2); text-align: left; }
+.review-file-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 8px; color: var(--ink-2); text-align: left; }
 .review-file-btn > svg { flex: none; color: var(--sub); }
 .review-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-meta); }
 .review-path .review-dir { color: var(--sub); }
 .review-path b { font-weight: 500; color: var(--ink); }
-.review-badge { flex: none; padding: 0 5px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); line-height: 17px; }
+.review-badge { flex: none; padding: 0 4px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-caption); line-height: 17px; }
 .review-badge.added { color: var(--ok-ink); }
 .review-badge.deleted { color: var(--danger-ink); }
 .review-file-btn .part-count { margin-left: auto; }
 .review-file-tools { flex: none; display: flex; align-items: center; gap: 0; opacity: 0; transition: opacity var(--dur-fast); }
 .review-file-head:hover .review-file-tools, .review-file-head:focus-within .review-file-tools, .review-file.open .review-file-tools { opacity: 1; }
-.review-file-tools .link-btn { height: 22px; padding: 0 5px; font-size: var(--fs-caption); }
+.review-file-tools .link-btn { font-size: var(--fs-caption); }
 .review-file-tools > .icon-tip { display: none; }
 .review-file-tools .review-file-more { width: 22px; height: 22px; }
 /* 좁은 칸: 첫 동작(보통 [스테이지])만 보이고 나머지는 ⋯ 메뉴로 */
@@ -57,7 +57,7 @@
 .review-hunk-head { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 4px 0 8px; background: var(--hover); color: var(--muted); font-size: var(--fs-caption); }
 .review-hunk-range { flex: none; }
 .review-hunk-ctx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.review-hunk-head .link-btn { height: 22px; padding: 0 5px; font-size: var(--fs-caption); }
+.review-hunk-head .link-btn { font-size: var(--fs-caption); }
 .review-hunk .diff-view { margin: 0; border: 0; border-radius: 0; background: transparent; }
 
 /* 줄 의견: 줄을 가리키면(포커스해도) 줄 번호 칸 위에 + 단추 */
@@ -70,7 +70,7 @@
 .review-note-text { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .review-note .icon-btn { width: var(--h-xs); height: var(--h-xs); }
 .review-note-edit { display: flex; flex-direction: column; gap: 6px; }
-.review-note-edit textarea { width: 100%; min-height: 52px; resize: vertical; padding: 6px 8px; border: 1px solid var(--field-line); border-radius: var(--r-chip); background: var(--surface); color: var(--ink); font-family: inherit; font-size: var(--fs-meta); line-height: var(--lh-ui); }
+.review-note-edit textarea { width: 100%; min-height: 52px; resize: vertical; padding: 8px 8px; border: 1px solid var(--field-line); border-radius: var(--r-chip); background: var(--surface); color: var(--ink); font-family: inherit; font-size: var(--fs-meta); line-height: var(--lh-ui); }
 .review-note-edit textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
 .review-note-actions { display: flex; justify-content: flex-end; gap: 4px; }
 

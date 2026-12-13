@@ -49,7 +49,7 @@
 
 /* 수 다시 보기 */
 .omok-replay { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: var(--r-ctl); background: var(--field, var(--chip)); }
-.omok-rbtn { display: inline-grid; grid-auto-flow: column; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border: 0; border-radius: var(--r-chip); background: none; color: var(--ink-2); cursor: pointer; }
+.omok-rbtn { display: inline-grid; grid-auto-flow: column; place-items: center; min-width: 32px; height: 32px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-chip); background: none; color: var(--ink-2); cursor: pointer; }
 .omok-rbtn:not(:disabled):hover { background: var(--hover, var(--press)); }
 .omok-rbtn:disabled { opacity: .35; cursor: default; }
 .omok-rbtn[aria-pressed="true"] { color: var(--accent-ink); }

@@ -1,13 +1,13 @@
 /* AI에게 묻기 답 창(dialogs/AskPanel.jsx): 찾기 창(.palette)과 같은 자리·너비에서 이어 펼치고, 길면 안쪽(.ak-body)이 스크롤해요. 색·둥글기·그림자는 토큰만. */
 .overlay.top.pinned > .palette.ask-panel { max-height: min(max(640px, 72vh), calc(100% - 16px)); }
 .ask-panel { display: flex; flex-direction: column; }
-.ak-hd { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 18px; font-size: var(--fs-body); border-bottom: 1px solid var(--line-soft); color: var(--ink); flex: none; }
+.ak-hd { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; font-size: var(--fs-body); border-bottom: 1px solid var(--line-soft); color: var(--ink); flex: none; }
 .ak-hd > svg { color: var(--accent-ink); }
 .ak-hd b { font-weight: 600; }
 .ak-hd .grow { flex: 1; }
 .ak-body { flex: 1; min-height: 120px; overflow-y: auto; padding: 16px 20px 6px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 12%, transparent) transparent; }
 .ak-q { display: flex; gap: 10px; align-items: flex-start; }
-.ak-q p { margin: 0; padding: 7px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-key); background: var(--chip); font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; }
+.ak-q p { margin: 0; padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-card) var(--r-key); background: var(--chip); font-size: var(--fs-body); line-height: var(--lh-body); user-select: text; }
 .ak-qav { flex: none; margin-top: 1px; display: inline-flex; }
 .ak-qav .avatar.sm { width: 24px; height: 24px; }
 .ak-a { display: flex; flex-direction: column; gap: 10px; padding: 0 0 6px 34px; font-size: var(--fs-body); line-height: var(--lh-body); }
@@ -40,8 +40,8 @@
 .ak-cap { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 20px 10px; font-size: var(--fs-meta); color: var(--sub); flex: none; }
 .ak-cap svg { color: var(--muted); flex: none; }
 .ak-form { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px 14px; border-top: 1px solid var(--line-soft); flex: none; }
-.ak-form .input { flex: 1; height: 38px; border-radius: var(--r-chrome); padding: 0 14px; }
-.ak-form .send { width: 34px; height: 34px; margin-left: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.ak-form .input { flex: 1; } /* 입력 md(36·둥글기 10) 그대로 */
+.ak-form .send { margin-left: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .ak-form .send:not(:disabled):hover { background: var(--accent-hover); }
 .ak-form .input:disabled { opacity: .5; }
 
