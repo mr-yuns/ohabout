@@ -194,6 +194,10 @@ button.solo-folder-in:enabled:hover, button.solo-folder-in[aria-expanded="true"]
 .solo-status { flex: none; display: inline-block; width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; }
 .solo-status.turn { background: var(--warn); }
 .solo-status.failed { background: var(--danger); }
+/* 한도 기다림("3:40 이어서")·백그라운드 작업("백그라운드 2") 꼬리: 줄 끝 작은 글(설계 agent-visibility 3.1) */
+.solo-status-text { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-caption); color: var(--sub); white-space: nowrap; }
+.solo-status-text.limit { color: var(--warn-ink); }
+.solo-bg-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .desk-tab-group .icon-btn { flex: none; height: var(--h-xs); width: var(--h-xs); }
 .session-tab-drop-marker { position: absolute; top: 8px; bottom: 8px; left: 0; width: 2px; z-index: 4; background: var(--accent); pointer-events: none; }
 .desk-content { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: auto; }

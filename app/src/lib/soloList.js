@@ -5,6 +5,7 @@
 import { filterSessions, historyAgent, scopeRows, SCOPE_EXCEPT_MAX } from '../../electron/soloRange.mjs';
 import { aiLabelOf, agentLabel, aiCheckLabel, num } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
+import { clock as clockText } from './aiTasks.js';
 import { CHAT_PLATFORM_IDS, isAcpPlatform } from '../../electron/agentPlatforms.mjs';
 
 import { sessionRoomOf as channelName } from '../../core/workspaceText.mjs';
@@ -484,8 +485,14 @@ export function failNote(message) {
  * 세션 하나의 상태 → { state: 'turn'|'busy'|'failed'|'done'|'', tip }
  * wait: waitKind 값(기다리는 요청이 있으면), busy: 일하는 중, failed: 마지막 차례가 오류로 끝난 까닭(한 줄), unread: 새 답변
  */
-export function sessionStatus({ wait = '', busy = false, failed = '', unread = false } = {}) {
+// limit: 한도 기다림({ state, resetAt }, limitWait.mjs) · bg: 차례 없이 도는 백그라운드 작업 수 · working: 차례가 도는 중(화면이 아는 진행)
+export function sessionStatus({ wait = '', busy = false, failed = '', unread = false, limit = null, bg = 0, working = false } = {}) {
   if (wait) return { state: 'turn', tip: waitTip(wait) };
+  if (limit && !working && ['scheduled', 'confirm', 'offer', 'unknown', 'repeat'].includes(limit.state)) {
+    const at = Number(limit.resetAt) > 0 ? clockText(limit.resetAt) : '';
+    return { state: 'limit', text: limit.state === 'scheduled' && at ? t('ai.limitWait.listTail', { time: at }) : t('ai.limitWait.label'), tip: at ? t('ai.limitWait.at', { time: at }) : t('ai.limitWait.label') };
+  }
+  if (busy && !working && bg > 0) return { state: 'bg', text: t('solo.status.bg', { n: bg }), tip: t('ai.tasks.head', { n: bg }) };
   if (busy) return { state: 'busy', tip: t('solo.status.busy') };
   if (failed) return { state: 'failed', tip: t('solo.status.failed', { note: failNote(failed) }) };
   if (unread) return { state: 'done', tip: t('solo.status.unread') };

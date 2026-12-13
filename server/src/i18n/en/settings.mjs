@@ -191,6 +191,10 @@ export default {
     checkingAll: 'Checking {done}/{total}',
   },
   rules: {
+    autoResume: 'Continue automatically when the limit resets',
+    autoResumeDesc: 'Restarts work stopped by a usage limit at the reset time. Actions that need approval still ask.',
+    taskSummaries: 'Agent progress summaries',
+    taskSummariesDesc: 'Shows a one-line summary of what each Claude agent is doing, about every 30 seconds. Making them uses a little more of your plan.',
     sub: 'Set how your agent researches questions in the work area and posts answers to channels or direct messages.',
     tasks: 'What they do',
     review: 'Review before sharing',

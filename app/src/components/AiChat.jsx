@@ -44,7 +44,8 @@ import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage
 import { busyPlaceholder, steerFallback, aiSendKey, applyLive, dockIndex, dockParts, elapsedText, emptyLive, entryFlags, entryParts, entryTook, fromSnapshot, queueNote, todoStrip } from '../lib/aiParts.js';
 import { ApprovalDock, ChangedFiles, Docked, FileOpener, FindQuery, MemoMarkdown, PartList, PartsView, ReviewOpen, TaskBoardCtx, TodoStrip, TurnParts, fileParts } from './AiParts.jsx';
 import { BackgroundTray } from './BackgroundTray.jsx';
-import { LIVE_STATES, ago, bgEditText, cleanBoard, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
+import { LimitWaitCard } from './LimitWaitCard.jsx';
+import { LIVE_STATES, ago, bgEditText, cleanBoard, clock as limitClock, hasRunningCommand, quietFor, span } from '../lib/aiTasks.js';
 import ReviewPane from './ReviewPane.jsx';
 import { openReviewPane, useReviewPane } from '../lib/review.js';
 import { findCount, findRanges, stepIndex } from '../lib/chatFind.js';
@@ -226,11 +227,16 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
   if (e.type === 'shell') return <ShellEntry e={e} api={api} onToast={onToast} working={working} />;
   // 세션 구분 줄: 새 세션으로 시작했거나(직접·폴더 바꿈·이어 가던 세션 없음) 그 위의 대화는 이어지지 않아요.
   // 작업 공간 플랫폼을 바꾼 구분 줄은 바뀐 플랫폼의 아이콘을 글 앞에 둬요(머리줄 플랫폼 칩과 같은 아이콘).
-  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.wsSwitch && <PlatformIcon id={e.wsSwitch.to} label={shortAiName(e.wsSwitch.to)} size={13} />}{e.wsSwitch ? switchLine({ name: shortAiName(e.wsSwitch.to), count: e.wsSwitch.count }, t) : e.text}</span><time>{clock(e.at)}</time></div>;
+  if (e.type === 'session') return <div className="ai-session-line" role="separator"><span>{e.wsSwitch && <PlatformIcon id={e.wsSwitch.to} label={shortAiName(e.wsSwitch.to)} size={13} />}{e.wsSwitch ? switchLine({ name: shortAiName(e.wsSwitch.to), count: e.wsSwitch.count }, t) : e.resume ? t('ai.limitWait.resumed') : e.text}</span><time>{clock(e.at)}</time></div>;
   if (e.type === 'error') {
     // 멈추거나 실패해도 그때까지의 진행(생각·도구·고친 파일)은 같은 말풍선에 그대로 남습니다.
     const parts = entryParts(e);
-    const line = (
+    // 한도로 멈춘 줄(limit): 빨간 오류 대신 조용한 한 줄 "사용 한도에 닿았어요 · 오전 3:40에 이어서 해요"(이어 가기는 입력칸 위 카드가 맡음)
+    const line = e.limit ? (
+      <div className="ai-event limit"><Icon.Clock size={14} /><span>{Number(e.limit.resetAt) > 0 ? t('ai.limitWait.line', { time: limitClock(e.limit.resetAt) }) : t('ai.limitWait.lineUnknown')}</span>
+        {e.undo && <UndoButton e={e} api={api} working={working} onToast={onToast} />}
+      </div>
+    ) : (
       <div className={`ai-event${e.stopped ? '' : ' error'}`}><Icon.Info size={14} /><span>{sentenceLines(e.text)}</span>
         {e.undo && <UndoButton e={e} api={api} working={working} onToast={onToast} />}
         {e.retry && e.questionId && last && !working && api.retry && <BusyButton className="btn sm" onClick={() => api.retry(e.questionId).catch((err) => onToast(err.message, null, 'error'))}>{t('ai.chat.reresearch')}</BusyButton>}
@@ -1249,6 +1255,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const pendingApproval = approvals.length > 0 || live.parts.some((p) => p.kind === 'approval' && p.state === 'pending');
   // 작업판(범위 상태 extra.tasks): 차례가 끝나도 도는 보조 에이전트·명령(설계 agent-visibility 3.3). 기록 속 보조 AI 줄도 이 상태를 봅니다(TaskBoardCtx).
   const board = useMemo(() => cleanBoard(live.extra?.tasks), [live.extra?.tasks]);
+  const limitWait = live.extra?.wait && typeof live.extra.wait === 'object' ? live.extra.wait : null; // 한도 뒤 이어 가기 기다림(limitWait.mjs)
   const boardById = useMemo(() => (Array.isArray(live.extra?.tasks) ? new Map(board.map((x) => [x.id, x])) : null), [board, live.extra?.tasks]);
   const runningAgents = board.filter((x) => x.kind === 'agent' && LIVE_STATES.has(x.state)).length;
   const boardLastAt = Math.max(0, ...board.filter((x) => LIVE_STATES.has(x.state)).map((x) => Number(x.lastAt) || 0));
@@ -1839,7 +1846,9 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
       <div className="ai-composer-wrap" onKeyDown={(e) => { if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.code === 'KeyF') { e.preventDefault(); e.stopPropagation(); openFind(); } }}>
         {dock.length > 0 && <ApprovalDock list={dock} index={dockAt} onPick={(id) => setDockId(id)} onToast={onToast} dockRef={dockRef} />}
         {todo && <TodoStrip strip={todo} />}
-        {board.length > 0 && <BackgroundTray tasks={board} scope={scopeKey} canStop={!!api.stopTask} onStop={(x) => Promise.resolve(api.stopTask?.(x.id)).catch((e) => onToast(e.message, null, 'error'))} onGoTurn={goTurn} />}
+        {/* 한도 기다림이 있으면 작업판 자리에 기다림 카드(설계 4.6). 그때도 도는 작업이 있으면 작업판을 함께 둡니다. */}
+        {limitWait && <LimitWaitCard wait={limitWait} onAction={(a) => api.limitAction?.(a)} onToast={onToast} />}
+        {board.length > 0 && (!limitWait || limitWait.state === 'running' || board.some((x) => LIVE_STATES.has(x.state) && !x.fg)) && <BackgroundTray tasks={board} scope={scopeKey} canStop={!!api.stopTask} onStop={(x) => Promise.resolve(api.stopTask?.(x.id)).catch((e) => onToast(e.message, null, 'error'))} onGoTurn={goTurn} resetAt={limitWait?.resetAt || 0} />}
         {top}
         {composer}
         {!composer && <>

@@ -922,6 +922,18 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .ai-tray-step-label { flex: none; }
 .ai-tray-empty { margin: 0; font-size: var(--fs-caption); }
 .ai-tray-more { display: inline-flex; align-items: center; gap: var(--sp-1); margin: var(--sp-1) 0 0 var(--sp-1); }
+/* 한도 기다림 카드(LimitWaitCard.jsx, 설계 agent-visibility 4.6): 좁은 카드(둥글기 16·안쪽 12), 단추 sm 28, 시계 아이콘만(움직이는 표시 없음) */
+.ai-limit-card { display: flex; align-items: flex-start; gap: var(--sp-3); flex-wrap: wrap; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); padding: var(--sp-3); }
+.ai-limit-icon { flex: none; color: var(--warn-ink); margin-top: 2px; }
+.ai-limit-card.confirm .ai-limit-icon { color: var(--accent); }
+.ai-limit-body { display: flex; flex-direction: column; gap: var(--sp-1); flex: 1; min-width: 200px; font-size: var(--fs-ui); }
+.ai-limit-title { font-weight: 600; color: var(--ink); }
+.ai-limit-line2 { color: var(--ink-2); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
+.ai-limit-note { color: var(--sub); font-size: var(--fs-meta); }
+.ai-limit-actions { display: flex; gap: var(--sp-2); align-items: center; margin-left: auto; align-self: center; }
+.ai-limit-line { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: 0 var(--sp-1); font-size: var(--fs-meta); color: var(--sub); }
+.ai-event.limit { color: var(--warn-ink); }
+.ai-event.limit svg { color: var(--warn-ink); }
 .ai-event { display: flex; align-items: flex-start; gap: 7px; font-size: var(--fs-meta); color: var(--sub); line-height: var(--lh-body); }
 .ai-event svg { color: var(--muted); flex: none; margin-top: 2px; }
 .ai-event span { flex: 1; min-width: 0; }

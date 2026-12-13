@@ -177,7 +177,7 @@ const SessionRow = React.memo(function SessionRow({ row: raw, providerLabel, com
           <span className={`solo-ai solo-ai-icon ${row.ai}`} title={providerLabel} aria-label={providerLabel}><AgentIcon icon={agentIconOf(row.ai)} label={providerLabel} size={15} /></span>
           <span className="solo-row-name" title={name}>{name}</span>
           <span className="solo-row-end">
-            <SessionStatus status={pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply }), terminalTabStatus(term))} />
+            <SessionStatus status={pickStatus(sessionStatus({ wait, busy: !!row.busy, failed, unread: !!row.unreadReply, limit: row.limitWait || null, bg: row.bgTasks || 0, working: busy }), terminalTabStatus(term))} />
             <span className="solo-row-when">{row.at ? shortWhen(new Date(row.at).toISOString()) : ''}</span>
           </span>
           {tags.length > 0 && (

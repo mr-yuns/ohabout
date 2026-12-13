@@ -58,6 +58,7 @@ import { actionRows, scopeRows } from './soloRange.mjs';
 import { cleanSessionName, restartLine } from './aiSession.mjs';
 import { commandRequest, guardPrompt, opPrompt, parseSlashInput } from './aiCommands.mjs';
 import { HOME_ACTIVITY_RULE, myFilesNote } from './prompts.mjs';
+import { RESUME_PROMPT } from './limitWait.mjs';
 import { aiErrorL10n, limitTime } from './aiError.mjs';
 import { scopedAiOptions, runAiOptions } from './aiOptions.mjs';
 import { undoKeeper, undoRestore } from './undo.mjs';
@@ -124,9 +125,10 @@ export function aiLimitOf(e, err) {
   const coded = [err, e].find((x) => x && typeof x === 'object' && x.code === 'ai_limit');
   if (coded) {
     const at = Number(coded.resetAt);
-    if (!(at > 0)) return { aiLimit: true };
+    const kind = coded.limitKind ? { limitKind: String(coded.limitKind).slice(0, 40) } : {}; // 한도 종류(한도 기다림의 창 묶기)
+    if (!(at > 0)) return { aiLimit: true, ...kind };
     const d = new Date(at);
-    return { aiLimit: true, limitWhen: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, limitUntil: at + 60e3 };
+    return { aiLimit: true, limitWhen: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, limitUntil: at + 60e3, ...kind };
   }
   if (err && typeof err === 'object' && /사용 한도에 걸렸어요/.test(String(err.message))) return { aiLimit: true, ...limitTime(err.message) }; // hangul-ok: legacy limit text from aiError.mjs before codes
   return null;
@@ -333,6 +335,11 @@ export class SoloRunner {
     const rows = sessionRows({ claude: r.claude, codex: r.codex, codexArchived: r.codexArchived, acp, archived: this.store.archivedIds('claude'), metas, channels: this.channels(), busy: this.busyKeys(), elsewhere: r.elsewhere, folder: (cwd) => this.folderFlag(cwd) });
     for (const row of rows) {
       if (row.fresh && this.log(row.key).some(e => !e.rewound && ['me','ai','error'].includes(e.type))) row.hasLocalTranscript = true;
+      // 목록 꼬리(설계 agent-visibility 3.1): 한도 기다림("3:40 이어서")과 차례 없이 도는 백그라운드 작업 수("백그라운드 2")
+      const wait = this.orch.limitWait?.view(row.key);
+      if (wait) row.limitWait = { state: wait.state, resetAt: wait.resetAt };
+      const bg = (this.orch.claudeLive?.board?.(row.key) || []).filter((x) => !x.fg && ['running', 'waiting', 'paused'].includes(x.state)).length;
+      if (bg) row.bgTasks = bg;
     }
     return rows;
   }
@@ -862,13 +869,15 @@ export class SoloRunner {
       this.store.put(key, { ai: c.ai, submitted: true, at: Date.now(), ...(draft ? { name: draft } : {}) });
       o.emit('soloList');
     }
+    // 사람이 말을 보내면 한도 기다림을 끝내고 그 말을 보냅니다(설계 agent-visibility 4.1).
+    o.limitWait?.supersede(key);
     // 진행 줄 옆 짧은 글은 '~하는 중'(원칙 8절)
     return o.enqueue(key, jobLabel('processing'), async (signal, userEntryId) => {
       const mine = this.emitLog(key, this.logs.appendLog(key, { id: userEntryId, type: 'me', text: body, ...(files.length ? { files, batch: attach.batch } : {}) }));
       // 동시에 도는 홈 세션은 SOLO_CONCURRENT 개까지입니다. 넘으면 다른 세션이 끝날 때까지 기다립니다(채널의 한도와 따로 셈).
       if (this.slots.active >= SOLO_CONCURRENT) o.progress(key, jobLabel('soloWait'));
       return this.slots.run(() => (signal.aborted || gen !== this.gen ? undefined : this.chatJob(key, { body, prompt, files, attach, saved, run, signal, gen, op, reviewTarget, mine })));
-    }, { private: true, long: true, queued: { kind: 'chat', text: body, steerAi: !run && !op && !attach ? c.ai : undefined, files: files.map(({ name, size, image }) => ({ name, size, image: !!image })), batch: attach?.batch } });
+    }, { private: true, long: true, limitWait: true, queued: { kind: 'chat', text: body, steerAi: !run && !op && !attach ? c.ai : undefined, files: files.map(({ name, size, image }) => ({ name, size, image: !!image })), batch: attach?.batch } });
   }
 
   // 줄에서 차례가 와 자리를 얻은 뒤의 한 번의 요청.
@@ -882,6 +891,7 @@ export class SoloRunner {
     if (gen !== this.gen) return;
     if (answer.permissionMode) this.keepPermission(key, answer.permissionMode);
     if (answer.codexMode) this.keepCodexMode(key, answer.codexMode);
+    if (!signal?.aborted) this.orch.limitWait?.succeeded(key);
     const row = this.appendReply(key, { text: answerText, ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
     background?.bind(row);
   }
@@ -902,7 +912,25 @@ export class SoloRunner {
       const autoTask = o.recentTaskName?.(key) || '';
       const row = this.appendReply(key, { text, streamId, auto: true, ...(autoTask ? { autoTask } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       background?.bind(row);
-    }, { private: true, long: true });
+      o.limitWait?.succeeded(key);
+    }, { private: true, long: true, limitWait: true });
+  }
+
+  /** 한도가 풀려 이어 가기(orchestrator.resumeAfterLimit 의 홈 대화 쪽): 안내 줄을 남기고 이어 가기 말을 보냅니다(사람 말풍선 없음). */
+  resumeTurn(key, w = {}) {
+    const o = this.orch;
+    const gen = this.gen;
+    return o.enqueue(key, jobLabel('resume'), async (signal) => {
+      this.emitLog(key, this.logs.appendLog(key, { type: 'session', resume: { at: Date.now(), n: Number(w.n) || 0 }, text: t('ai.limitWait.resumed') }));
+      const streamId = `c${Date.now()}`;
+      const background = parseSolo(key)?.ai === 'claude' ? o.claudeBackgroundReply?.(key) : null;
+      const answer = await this.slots.run(() => (signal.aborted || gen !== this.gen ? undefined : this.run(key, RESUME_PROMPT, { streamId, signal, gen, onBackgroundParts: background?.record, promptUuid: crypto.randomUUID() })));
+      if (!answer || gen !== this.gen) return;
+      const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
+      const row = this.appendReply(key, { text, streamId, auto: 'resume', ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      background?.bind(row);
+      if (!signal.aborted) o.limitWait?.succeeded(key);
+    }, { private: true, long: true, limitWait: true });
   }
 
   // 한 번의 실행. 채널의 내 대화(runAi 의 chat)와 같은 실행 함수를 같은 모드로 부르고, 방 정보·세션 칸 대신 홈 세션의 정보를 씁니다.

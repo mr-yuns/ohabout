@@ -3,6 +3,7 @@
 //   lastTool?, summary?, result?, error?, retry?, output?, toolUseId?, steps[] }. 시각은 Mac 의 시계라 폰은 at(받은 때의 Mac 시계)과 자기 시계의 차를 빼서 셉니다.
 // 시험: test/aiTasks.test.mjs
 import { t } from '../../core/i18n/index.mjs';
+import { shortAiName } from '../../electron/agentPlatforms.mjs';
 
 export const QUIET_MS = 180e3; // 이만큼 아무 소식(조각·진행·heartbeat)이 없으면 "소식 없음"(설계 3.1, 진행 요약은 heartbeat 가 아님)
 export const DONE_SHOW_MS = 30e3; // 잘 끝난 작업을 판에 남겨 두는 시간(Claude Code 의 하위 에이전트 판과 같은 30초)
@@ -165,4 +166,34 @@ export function partTaskState(p, boardById = null) {
   // 판을 아는데(열어 둔 세션) 그 작업이 없으면 앱이 다시 켜졌거나 세션이 닫힌 것: 돌고 있다고 보이지 않게 끝난 것으로
   if (own === 'running' && boardById) return 'done';
   return own;
+}
+
+/**
+ * 한도 기다림 카드의 글(Mac LimitWaitCard·폰 같은 카드): { title, line, subs }.
+ * wait: { state, resetAt, n, platform, sub?, waitingOn? } (electron/limitWait.mjs waitView)
+ */
+export function limitWaitText(wait, now = Date.now()) {
+  if (!wait) return { title: '', line: '', subs: '' };
+  const name = shortAiName(wait.platform) || 'AI';
+  const at = Number(wait.resetAt) > 0 ? clock(wait.resetAt) : '';
+  const subs = Number(wait.sub) > 0 && ['scheduled', 'confirm', 'offer', 'unknown'].includes(wait.state) ? t('ai.limitWait.subs', { n: Number(wait.sub) }) : '';
+  switch (wait.state) {
+    case 'scheduled': {
+      const left = Number(wait.resetAt) - now;
+      const line = [at && t('ai.limitWait.at', { time: at }), left > 60e3 && t('ai.limitWait.left', { time: spanShort(left) }), wait.waitingOn && t('ai.limitWait.waitingOn')].filter(Boolean).join(' · ');
+      return { title: t('ai.limitWait.hit', { name }), line, subs };
+    }
+    case 'confirm': return { title: t('ai.limitWait.confirm'), line: '', subs };
+    case 'unknown': return { title: t('ai.limitWait.hit', { name }), line: t('ai.limitWait.unknown'), subs };
+    case 'repeat': return { title: t('ai.limitWait.repeat'), line: '', subs: '' };
+    case 'offer': return { title: t('ai.limitWait.hit', { name }), line: at ? t(Number(wait.resetAt) - now > 24 * 3600e3 ? 'ai.limitWait.offerFar' : 'ai.limitWait.offer', { time: at }) : '', subs };
+    case 'cancelled': return { title: t('ai.limitWait.cancelled'), line: '', subs: '' };
+    case 'running': return { title: t('ai.limitWait.resumed'), line: '', subs: '' };
+    default: return { title: '', line: '', subs: '' };
+  }
+}
+// 남은 시간: "2시간 13분" · "13분"(초는 빼고)
+function spanShort(ms) {
+  const m = Math.max(1, Math.round(ms / 60e3));
+  return m < 60 ? t('ai.tasks.mins', { n: m }) : t('ai.duration.hour', { h: Math.floor(m / 60), m: m % 60 });
 }

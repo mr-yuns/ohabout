@@ -74,6 +74,7 @@ import { autoAnswerOn, baselinePatch, baselinePending, shouldRunAi, autoAnswerNo
 import { TERMINAL_BUSY, isSolo, isTerminalScope, normSessionId, parseSolo, soloTitle } from './soloScope.mjs';
 import { SoloRunner, aiLimitOf } from './soloRunner.mjs';
 import { ClaudeLive } from './ai/claudeLive.mjs';
+import { LimitWaits, RESUME_PROMPT } from './limitWait.mjs';
 import { kindNames, screenBotAnswer, secretHeldNotice, secretNotice } from './secretText.mjs';
 import { knownSecrets } from './ai/isolation.mjs';
 import { filesSection, planRead, readPlanned } from './botFiles.mjs';
@@ -292,7 +293,11 @@ export class Orchestrator extends EventEmitter {
     this.aborts = new Set(); // 지금 도는 작업들
     this.epoch = 0; // 로그아웃하면 올려서, 줄 서 있던 작업이 시작되지 않게 합니다.
     // 방마다 지금 쓰는 중인 진행(조각)과 줄 서 있는 요청. 메모리에만 두고, 화면이 방을 열 때 받아 갑니다(aiLive.mjs).
-    this.live = new AiLive({ emit: (roomId, payload) => this.emit('live', roomId, payload), delay: liveDelay });
+    this.live = new AiLive({ emit: (roomId, payload) => {
+      this.emit('live', roomId, payload);
+      // 한도 뒤 이어 가는 차례가 첫 조각을 받음: 같은 한도 창의 다음 범위를 이어 갈 수 있음(limitWait.mjs progressed)
+      if (payload?.changes && this.limitWait?.get(roomId)?.state === 'running') this.limitWait.progressed(roomId);
+    }, delay: liveDelay });
     this.waiting = new Map(); // roomId → 줄 서 있는 일 [{ id, kind, label, text, files, batch, held, cancelled, open }]
     this.redrafting = new Set(); // 내가 방금 다시 조사를 시킨 질문
     this.reviewActions = new Set(); // 같은 검토 답에 대한 두 창의 공유·폐기 경합을 막습니다.
@@ -327,11 +332,18 @@ export class Orchestrator extends EventEmitter {
     // 홈에서 보관·삭제하는 중인 `${ai}:${세션 번호}`(그동안 채널·홈에서 그 세션을 시작하지 않음).
     // 그 세션을 열어 둔 Claude(#4)는 정리가 일하는 중인지 다시 확인한 뒤 닫습니다(soloRunner.manageOne).
     this.managing = new Set();
+    this.bgCounts = new Map(); // 범위 → 차례 없이 도는 백그라운드 작업 수(홈 목록 꼬리를 다시 그릴지)
     this.bgEdits = new Map(); // 범위 → 차례 사이에 백그라운드 보조 AI 가 고친 파일의 되돌리기 보관({ keeper, timer })
     // 내 대화의 Claude 세션을 요청마다 닫지 않고 열어 둡니다(#4, claudeLive.mjs). 백그라운드 작업 목록·다음 요청 제안은 범위의 진행 상태(extra)로 화면에 갑니다.
     // 요청 없이 Claude Code 가 스스로 시작한 차례(백그라운드 작업이 끝났다는 알림)는 그 범위의 줄에 세워 받아 갑니다(liveTurn).
     this.claudeLive = deps.claudeLive || new ClaudeLive({
-      onTasks: (scope, list) => { this.live.setExtra(scope, { tasks: list }); this.emit('tasks', scope, list); },
+      onTasks: (scope, list) => {
+        this.live.setExtra(scope, { tasks: list });
+        this.emit('tasks', scope, list);
+        // 홈 목록 꼬리("백그라운드 2")가 바뀌면 목록을 다시 그리게(도는 수가 바뀔 때만)
+        const n = list.filter((x) => !x.fg && ['running', 'waiting', 'paused'].includes(x.state)).length;
+        if (isSolo(scope) && (this.bgCounts.get(scope) || 0) !== n) { this.bgCounts.set(scope, n); this.emit('soloList', { cached: true }); }
+      },
       onUnprompted: (scope) => this.liveTurn(scope),
       onIdleCompact: (scope, sid) => {
         if (Number.isSafeInteger(scope) && sid && this.roomPromptState.get(scope)?.claudeSessionId?.sessionId === normSessionId(sid)) {
@@ -342,6 +354,18 @@ export class Orchestrator extends EventEmitter {
       idle: (scope) => this.liveIdle(scope),
     });
     this.solo = new SoloRunner(this, deps.solo || {});
+    // 한도 뒤 자동 이어 가기(설계 agent-visibility 4장): 범위의 기다림을 들고 풀리는 시각에 이어 가는 차례를 줄 세웁니다.
+    // 저장(limit-waits.json)·확인(Codex ordinaryUsageAllowed)·알림은 main.mjs 가 넣어요(deps.limitStore·limitPrecheck·limitNotify). 없으면 메모리만.
+    this.limitWait = deps.limitWait || new LimitWaits({
+      load: () => deps.limitStore?.load?.() || [], save: (list) => deps.limitStore?.save?.(list),
+      enabled: () => this.prefs?.()?.aiAutoResume !== false,
+      account: () => (this.me ? this.handledKey() : ''),
+      fire: (scope, w) => this.resumeAfterLimit(scope, w),
+      emit: (scope, view) => { this.live.setExtra(scope, { wait: view }); this.emit('wait', scope, view); if (isSolo(scope)) this.emit('soloList', { cached: true }); },
+      precheck: (w) => (deps.limitPrecheck ? deps.limitPrecheck(w) : null),
+      notify: (scope, w) => this.emit('limitResume', scope, { ...w, title: this.scopeTitle(scope) }),
+      log: (line) => appLog.info('limit', line),
+    });
     setInterval(() => this.refreshStatus(), 45e3).unref?.();
     // 다른 기기가 응답 도중 꺼졌거나 호출 한도에 걸렸던 경우에도 다음 로그인까지 기다리지 않습니다.
     setInterval(() => {
@@ -532,6 +556,7 @@ export class Orchestrator extends EventEmitter {
    */
   dropRoom(roomId) {
     this.gone.add(roomId);
+    this.limitWait?.drop(roomId); // 이어 갈 곳이 없어짐
     return this.stopRoomWork(roomId, 'drop');
   }
 
@@ -584,6 +609,9 @@ export class Orchestrator extends EventEmitter {
   setUser(user) {
     const same = this.me && user && this.me.id === user.id;
     this.me = user;
+    // 한도 기다림: 처음 로그인할 때 저장된 것을 읽고(꺼진 사이 시각이 지났으면 확인 받기), 계정이 바뀌면 그 계정의 것만 보입니다.
+    if (this.limitWait && !this.limitWait.started && user) { try { this.limitWait.start(); } catch (e) { appLog.warn('limit', '한도 기다림을 읽지 못했어요', e); } } // hangul-ok: 이 Mac 의 기록(appLog)
+    else if (this.limitWait?.started && !same) this.limitWait.accountChanged();
     this.svc?.setUser(user); // 서비스 봇 실행기: 서버가 켜 둔 계정만 돌고, 로그아웃하면 받은 요청을 돌려놓아요
     this.googlePoller?.setUser(user); // Gmail·Calendar 1분 확인: 로그인해 있는 동안만(로그아웃하면 멈추고 외부 이벤트는 다시 로그인할 때까지 멈춤)
     this.store.setScope(user ? this.handledKey() : '');
@@ -1850,6 +1878,7 @@ export class Orchestrator extends EventEmitter {
    * 내 AI 기록에 구분 줄을 남깁니다. 다음 Codex 스레드는 sessionStartSource: clear 로 시작합니다.
    */
   newSession(roomId, ai, text = t('notes.local.orch.newSession')) {
+    this.limitWait?.drop(roomId); // 새 세션: 멈춘 세션을 이어 가지 않음
     const busy = this.sessionBusyReason(roomId);
     if (busy) throw new Error(busy);
     if (this.workspaces && !this.workspaces.has(roomId)) throw friendly(noWorkspaceText(this.roomDm(roomId)));
@@ -3100,7 +3129,8 @@ export class Orchestrator extends EventEmitter {
   // [보내기]를 누르면 그때 맨 뒤로 새로 줄을 서고, [취소]·로그아웃이면 바로 끝냅니다. 돌려주는 약속은 실제로 돈 일의 결과입니다.
   // automatic: 받은 질문 자동 조사(자동 조사 스위치를 끄면 이 작업만 멈춤, main.mjs room:setAutoAnswer).
   // onHold: 승인 카드를 기다리는 동안 BOT_WAIT_REFRESH_MS 마다 부를 일(질문 조사가 서버에 맡아 둔 것을 이어 감).
-  enqueue(roomId, label, job, { private: isPrivate = false, questionId = null, propagate = false, silent = false, queued = null, long = false, mentionReply = false, automatic = false, onHold = null, why = questionId ? 'question' : '' } = {}) {
+  // limitWait: 내 대화의 차례(요청·스스로 시작한 차례·한도 뒤 이어 가기)라 한도로 실패하면 이어 가기 기다림을 겁니다(limitWait.mjs).
+  enqueue(roomId, label, job, { private: isPrivate = false, questionId = null, propagate = false, silent = false, queued = null, long = false, mentionReply = false, automatic = false, onHold = null, why = questionId ? 'question' : '', limitWait = false } = {}) {
     const epoch = this.epoch;
     const current = this.roomGuard(roomId);
     const soloGen = this.solo?.gen; // 홈 세션: 이 Mac 에서 내 자료 삭제 뒤에는 멈춘 작업의 기록 줄을 남기지 않음
@@ -3165,7 +3195,14 @@ export class Orchestrator extends EventEmitter {
             if (!stopped) this.emit('error', roomId, new Error(msg));
             // 그때까지의 진행(생각·도구·고친 파일)은 오류 줄에 함께 남깁니다(같은 말풍선이 그대로 끝나게).
             const parts = finalParts(this.live.parts(roomId), '', { ended: abort.signal.reason === 'timeout' ? 'timeout' : 'stopped' });
-            this.emit('log', roomId, this.logOf(roomId).appendLog(roomId, { type: 'error', stopped, ...(queued?.kind === 'chat' ? { userEntryId: item.id } : {}), text: quit ? t('notes.local.orch.quitStopped', { undo: !!e?.undo }) : stopped ? t('notes.local.orch.taskStopped') : t('notes.local.orch.taskFailed', { msg }), ...(!stopped && e?.detail ? { detail: String(e.detail).slice(-4000) } : {}), questionId: questionId || undefined, retry: !!questionId, ...(e?.undo ? { undo: e.undo } : {}), ...(e?.changed?.length ? { changed: e.changed } : {}), ...(parts.length ? { parts, streamId: this.live.streamId(roomId) } : {}) }));
+            // 한도로 멈춘 내 대화: 풀리는 때를 기다려 이어 갑니다(limitWait). 기록 줄은 빨간 오류 대신 조용한 한도 줄로 그려요(limit).
+            const limited = !stopped && limitWait && (e?.aiLimit || e?.code === 'ai_limit');
+            const resetAt = limited && Number(e.limitUntil) > 0 ? Number(e.limitUntil) - 60e3 : limited && Number(e.resetAt) > 0 ? Number(e.resetAt) : null;
+            if (limited) {
+              const sub = (this.claudeLive.board?.(roomId) || []).filter((x) => x.state === 'limit').length;
+              try { this.limitWait.hit(roomId, { platform: errAi || '', kind: e.limitKind || '', resetAt, sub, title: this.scopeTitle(roomId) }); } catch (err) { appLog.warn('limit', '한도 기다림을 걸지 못했어요', err); } // hangul-ok: 이 Mac 의 기록(appLog)
+            }
+            this.emit('log', roomId, this.logOf(roomId).appendLog(roomId, { type: 'error', stopped, ...(limited ? { limit: { resetAt } } : {}), ...(queued?.kind === 'chat' ? { userEntryId: item.id } : {}), text: quit ? t('notes.local.orch.quitStopped', { undo: !!e?.undo }) : stopped ? t('notes.local.orch.taskStopped') : t('notes.local.orch.taskFailed', { msg }), ...(!stopped && e?.detail ? { detail: String(e.detail).slice(-4000) } : {}), questionId: questionId || undefined, retry: !!questionId, ...(e?.undo ? { undo: e.undo } : {}), ...(e?.changed?.length ? { changed: e.changed } : {}), ...(parts.length ? { parts, streamId: this.live.streamId(roomId) } : {}) }));
           }
         }
         if (propagate) throw e;
@@ -4348,6 +4385,8 @@ export class Orchestrator extends EventEmitter {
     const requestText = body || (saved.length ? '(글 없이 파일만 붙였습니다. 붙인 파일을 보고 무슨 내용인지 짧게 알려 주세요.)' : QUOTES_ONLY_REQUEST); // hangul-ok: AI 프롬프트(파일만 붙인 요청)
     const prompt = [requestText, workspaceOpening && WORKSPACE_OPEN_REQUEST, extra].filter(Boolean).join('\n\n');
     const run = command ? { ai: command.ai, ...commandRequest(command.ai, command.item, slash.args, extra) } : null;
+    // 사람이 말을 보내면 한도 기다림을 끝내고 그 말을 보냅니다(설계 4.1).
+    this.limitWait?.supersede(roomId);
     // 진행 줄 옆 짧은 글은 '~하는 중'(원칙 8절)
     return this.enqueue(roomId, jobLabel('processing'), async (signal, userEntryId) => {
       // Re-read only after this turn reaches the front; a pending decision may have changed.
@@ -4375,8 +4414,9 @@ export class Orchestrator extends EventEmitter {
       const row = this.logs.appendLog(roomId, { type: 'ai', text: answerText, ...decisionReview, ...this.live?.tookOf(roomId, streamId), ...(activityPost ? { activityPost } : {}), ...(answer.partial ? {partial:true} : {}), ...(answer.texts?.length > 1 ? { answerTexts: answer.texts } : {}), streamId, ...(answer.provider ? { provider: answer.provider, privateAi: true } : {}), ...(!answer.rewind && transcript.sid ? { transcript } : {}), ...(answer.roomContext ? { roomContext: answer.roomContext } : {}), ...(answer.rewind && mine?.id ? { rewind: { ...answer.rewind, me: mine.id } } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', roomId, row);
       background?.bind(row);
+      if (!signal.aborted) this.limitWait?.succeeded(roomId);
       if (workspaceOpening) return !signal.aborted && !answer.partial && !!answerText?.trim();
-    }, { private: true, long: true, propagate: workspaceOpening, queued: { kind: 'chat', text: body, ...origin, steerAi: !workspaceOpening && !run && !op && !attach && !quotes.length ? ai : undefined, files: files.map(({ name, size, image }) => ({ name, size, image: !!image })), batch: attach?.batch, ...(quotes.length ? { quotes: quotes.length, quoteList: quotes } : {}) } });
+    }, { private: true, long: true, limitWait: true, propagate: workspaceOpening, queued: { kind: 'chat', text: body, ...origin, steerAi: !workspaceOpening && !run && !op && !attach && !quotes.length ? ai : undefined, files: files.map(({ name, size, image }) => ({ name, size, image: !!image })), batch: attach?.batch, ...(quotes.length ? { quotes: quotes.length, quoteList: quotes } : {}) } });
   }
 
   /**
@@ -4780,7 +4820,41 @@ export class Orchestrator extends EventEmitter {
       const row = this.logs.appendLog(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: true, ...(autoTask ? { autoTask } : {}), ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
       this.emit('log', scope, row);
       background.bind(row);
-    }, { private: true, long: true });
+      this.limitWait?.succeeded(scope);
+    }, { private: true, long: true, limitWait: true });
+  }
+
+  /**
+   * 한도가 풀려 이어 가기(limitWait.mjs fire): 그 범위의 줄에 보통 요청과 같이 세워(승인·되돌리기 보관·작업 공간 규칙 그대로)
+   * 이어 가기 말(RESUME_PROMPT)을 보냅니다. 기록에는 사람 말풍선 대신 "한도가 풀려 이어서 진행했어요" 안내 줄을 남깁니다.
+   * → 그 차례가 끝날 때 풀리는 약속(또 한도면 enqueue 의 실패 처리가 다시 기다림을 겁니다)
+   */
+  resumeAfterLimit(scope, w = {}) {
+    if (!this.me || this.roomUnavailable(scope)) return Promise.resolve();
+    if (isSolo(scope)) return this.solo.resumeTurn(scope, w);
+    return this.enqueue(scope, jobLabel('resume'), async (signal) => {
+      this.emit('log', scope, this.logs.appendLog(scope, { type: 'session', resume: { at: Date.now(), n: Number(w.n) || 0 }, text: t('ai.limitWait.resumed') }));
+      const streamId = `c${Date.now()}`;
+      const background = this.workspaceAi(scope) === 'claude' ? this.claudeBackgroundReply(scope) : null;
+      const answer = await this.runAi(scope, RESUME_PROMPT, { streamId, mode: 'chat', signal, onBackgroundParts: background?.record, promptUuid: crypto.randomUUID(), nameHint: '' });
+      if (!answer) return;
+      const text = (answer.texts || []).length > 1 ? answer.texts.join('\n\n') : answer.text;
+      const row = this.logs.appendLog(scope, { type: 'ai', text, streamId, ...this.live?.tookOf(scope, streamId), auto: 'resume', ...(answer.parts?.length ? { parts: answer.parts } : {}), ...(answer.refs?.length ? { refs: answer.refs } : {}), ...(answer.usage ? { usage: answer.usage } : {}), ...(answer.undo ? { undo: answer.undo } : {}), ...(answer.changed?.length ? { changed: answer.changed } : {}) });
+      this.emit('log', scope, row);
+      background?.bind(row);
+      if (!signal.aborted) this.limitWait?.succeeded(scope);
+    }, { private: true, long: true, limitWait: true });
+  }
+
+  /** 한도 기다림 카드의 단추(화면·폰): cancel(지금 취소) · now(지금 다시 시도·이어서 하기·다시 시도) · accept(그 시각에 이어서 하기) · drop(그만두기) */
+  async limitAction(scope, action) {
+    const w = this.limitWait?.get(scope);
+    if (!w) return { ok: false };
+    if (action === 'cancel') return { ok: this.limitWait.cancel(scope) };
+    if (action === 'drop') { this.limitWait.drop(scope); return { ok: true }; }
+    if (action === 'accept') return { ok: this.limitWait.accept(scope) };
+    if (action === 'now') { this.limitWait.tryNow(scope).catch(() => {}); return { ok: true }; }
+    return { ok: false };
   }
 
   choiceAsker(scope, title, ai, turnSignal) {
@@ -4869,6 +4943,7 @@ export class Orchestrator extends EventEmitter {
     const epoch = this.epoch, userId = this.me?.id;
     const solo = isSolo(scope);
     if (this.running.has(scope) || (this.waiting.get(scope) || []).some((x) => !x.cancelled)) throw friendly(t('notes.local.orch.workAreaBusy'));
+    this.limitWait?.drop(scope); // 되감으면 멈춘 곳이 바뀜: 한도 뒤 이어 가지 않음
     // 홈: 실행과 같은 판정(채널에 묶인 세션·위험 폴더·확인받지 않은 폴더)을 거칩니다.
     if (solo) await this.solo.fileContext(scope);
     const logs = solo ? this.solo.logs : this.logs;

@@ -103,6 +103,7 @@ export default {
   agentAnswered: '{subject} ‘{title}’에 답했어요.',
   agentAnsweredNoTitle: '{subject} 답했어요.',
   status: {
+    bg: '백그라운드 {n}',
     busy: '일하는 중',
     failed: '멈췄어요: {note}',
     unread: '새 답변',
