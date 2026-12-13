@@ -84,3 +84,8 @@ html[data-reduced-motion] .spin { animation-duration: .8s !important; animation-
 :where(html[data-reduced-motion]) .sk { animation: none; }
 :where(html[data-reduced-motion]) .load-bar::after { animation: none; width: 100%; opacity: .3; }
 :where(html[data-reduced-motion]) .ai-shimmer { animation: none; background: none; color: var(--sub); }
+
+/* 처리 중 스피너 뒤 글자 간격(2026-12-13 "연결 확인하는 중" 스피너가 글자에 붙어 보임):
+   gap 이 없는 글 단추(연결 줄 .strip-btn, 로그인 글 링크 .au-link, 폰 저장 계정 줄 .saved-account-pick)는 스피너 뒤에 6px 을 둬요.
+   gap 이 있는 단추(.btn·.link-btn·.sheet-item 등)는 그 gap 을 그대로 써요. 측정 규칙 R9(아이콘·글자 붙음)가 지켜요. */
+:is(.strip-btn, .au-link, .saved-account-pick)[aria-busy="true"] > .spin:not(:last-child) { margin-inline-end: 6px; vertical-align: -2px; }
