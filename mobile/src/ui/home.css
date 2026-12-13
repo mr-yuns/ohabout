@@ -87,3 +87,6 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 /* 승인한 줄: 잠깐 '승인했어요' + 그려지는 체크(초록), 곧 사라져요 */
 .home-ask-ok { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 12px; border-radius: var(--r-pill); background: var(--ok-bg, var(--accent-soft)); color: var(--ok-ink); font-size: var(--fs-md); font-weight: 600; }
 .home-ask.done .home-ask-main { opacity: .6; }
+/* 빈 묶음 글 옆 만들기 단추(Mac 홈 board-empty 의 link-btn): 글자에 붙여 한 줄로, 좁으면 다음 줄 */
+.home-screen .home-group .sec-empty { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; }
+.home-screen .home-group .home-empty-act { min-height: var(--tap); margin: -12px 0; color: var(--accent-ink); font-weight: 500; }

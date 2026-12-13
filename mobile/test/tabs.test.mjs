@@ -107,7 +107,8 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.doesNotMatch(channels, /옛-채널-1|옛-채널-2|마에스트로/, '오래된 채널·다이렉트 메시지는 빼요');
     assert.match(html.slice(at('다이렉트 메시지')), /마에스트로/);
     assert.match(html, /<h2><span class="home-group-t">승인 요청<\/span><span class="home-group-n">1<\/span><\/h2>/, '승인 요청은 숫자 카드 아래 따로 모아요(카드 이름과 겹치지 않는 묶음 이름, PX-037)');
-    assert.match(html, /<h2><span class="home-group-t">에이전트<\/span><button type="button" class="home-group-link" aria-label="에이전트 더 보기">더 보기/);
+    assert.match(html, /<h2><span class="home-group-t">에이전트<\/span><button type="button" class="home-group-link" aria-label="에이전트 모두 보기">모두 보기/, '묶음 링크는 Mac 홈과 같은 말(모두 보기)');
+    assert.match(html, /<h2><span class="home-group-t">채널<\/span><span class="home-group-n">\d+<\/span>/, 'Mac 홈처럼 채널 수');
     assert.match(html, /마에스트로 님과의 다이렉트 메시지/, '승인 요청이 온 곳은 그 방의 종류로');
     assert.match(html, /aria-label="알림, 120개"/);
     const empty = renderToStaticMarkup(React.createElement(ApprovalContext.Provider, { value: { list: [], open: noop } },
@@ -115,7 +116,8 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.match(empty, /안 읽은 것이 없어요/);
     assert.match(empty, /참여한 채널이 없어요/);
     assert.match(empty, /다이렉트 메시지가 없어요/);
-    assert.match(empty, /최근 작업이 없어요/);
+    assert.match(empty, /최근 작업이 없어요\.<button type="button" class="link-btn home-empty-act">새 작업<\/button>/, 'Mac 홈처럼 빈 묶음에서 바로 만들기');
+    assert.match(empty, /참여한 채널이 없어요\.?<button type="button" class="link-btn home-empty-act">새 채널<\/button>/);
     const teamRooms = Array.from({ length: 7 }, (_, i) => ({ id: 40 + i, spaceId: 8, title: `시험 채널 ${i}`, joined: true, unread: 1 }));
     const otherRoom = { id: 77, spaceId: 9, title: '다른 팀 방', joined: true, unread: 2 };
     const team = ctx({ rooms: [...teamRooms, otherRoom], space: { id: 8, memberIds: [] } });
@@ -125,7 +127,7 @@ test('홈 탭(Mac 홈 대시보드와 같은 섹션): 안 읽은 것(종류를 �
     assert.doesNotMatch(teamHome, /다른 팀 방/);
     const unreadCard = teamHome.split('<h2><span class="home-group-t">안 읽은 것')[1].split('<h2><span class="home-group-t">채널')[0];
     assert.equal((unreadCard.match(/class="room-row/g) || []).length, 5);
-    assert.match(unreadCard, /더 보기/);
+    assert.match(unreadCard, /모두 보기/);
     assert.equal((teamHome.match(/class="home-ask"/g) || []).length, 2, '답을 기다리는 작업 카드는 승인 2개까지');
     assert.match(teamHome, /home-ask-allow/, '[허용] 단추');
     for (const flags of [{ canRespond: false }, { outside: true }, { context: { kind: 'question' } }]) {
