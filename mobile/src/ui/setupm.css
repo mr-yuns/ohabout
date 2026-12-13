@@ -31,3 +31,9 @@
 .m-swatch .dot.custom { background: var(--c, var(--swatch-custom)); } .m-swatch button:not(.on) .dot.custom { background: var(--swatch-rainbow); } .m-swatch .on .dot.custom { box-shadow: 0 0 0 2.5px var(--m-card), 0 0 0 4.5px var(--c, var(--accent)); }
 .m-setup .m-fld > span:not(.m-pw):not(.m-done) { font-size: var(--fs-md); color: var(--sub); font-weight: 500; }
 .m-row:has(.switch) { min-height: 48px; }
+/* 처음 설정 › 프로필: 아바타를 누르면 사진 고르기(오른쪽 아래 + 표시, 설정 › 계정과 같은 자리) */
+.m-avbtn { position: relative; border: 0; padding: 0; background: transparent; border-radius: 50%; }
+.m-avbtn:active { opacity: .8; }
+.m-avbtn .m-avcam { position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 2px var(--m-bg, var(--bg)); }
+/* 처음 설정(쌓임 70) 위로 사진 자르기 시트가 떠요 */
+body:has(.m-setup) .sheet-back { z-index: 80; }

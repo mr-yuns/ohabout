@@ -8,3 +8,21 @@
 .account-email { margin: 0; display: grid; gap: 8px; }
 .account-email dd { margin: 0; color: var(--sub); overflow-wrap: anywhere; user-select: text; }
 .account-card .field-hint { text-align: right; }
+/* 프로필 사진(Mac 설정 › 계정 set-prof-pic): 아바타를 누르면 사진 선택, 오른쪽 아래 카메라 표시. 아래 [사진 선택] [사진 삭제] */
+.profile-pic { position: relative; border: 0; padding: 0; background: transparent; border-radius: 50%; min-width: var(--tap); min-height: var(--tap); }
+.profile-pic:active { opacity: .8; }
+.profile-pic-edit { position: absolute; right: -2px; bottom: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-soft); }
+.profile-pic-btns { display: flex; gap: 8px; align-items: center; justify-content: center; }
+.profile-hero .inline-error { margin: 0 16px; text-align: center; }
+.account-card .field-error { margin: -4px 0 0; color: var(--danger-ink); font-size: var(--fs-md); }
+/* 저장하지 않은 변경 표시 + [되돌리기] [저장](Mac set-foot-bar) */
+.account-dirty { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--warn-ink); font-size: var(--fs-md); }
+.account-dirty i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); flex: none; }
+.account-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.account-actions .btn.primary { flex: 1; }
+/* 사진 위치 맞추기 시트(AccountPhoto.jsx, Mac .crop-frame 과 같은 둥근 틀) */
+.crop-frame { position: relative; overflow: hidden; margin: 4px auto 0; border-radius: var(--r-card); background: var(--chip); touch-action: none; }
+.crop-frame img { position: absolute; left: 0; top: 0; max-width: none; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.crop-frame::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0, 0, 0, .45); pointer-events: none; }
+.crop-zoom { display: flex; align-items: center; gap: 12px; margin: 16px auto 12px; max-width: 280px; min-height: var(--tap); font-size: var(--fs-md); color: var(--sub); padding: 0 16px; }
+.crop-zoom input[type=range] { flex: 1; accent-color: var(--accent); height: auto; }

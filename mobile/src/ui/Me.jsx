@@ -2,7 +2,8 @@
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN, SUPPORT_EMAIL } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic, putPhoto } from './parts.jsx';
+import { usePhotoPicker } from './AccountPhoto.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import pkg from '../../package.json';
@@ -505,13 +506,19 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   const [tone, setTone] = useState(user.tone ?? null);
   const [title, setTitle] = useState(user.title || '');
   const [statusText, setStatusText] = useState(user.statusText || '');
+  // 프로필 사진(Mac 설정 › 계정과 같은 값): undefined 그대로 · '' 지우기 · data URL 새 사진. 저장할 때 함께 보내요.
+  const [photo, setPhoto] = useState(undefined);
+  const [photoError, setPhotoError] = useState('');
+  const [pickPhoto, photoNode] = usePhotoPicker({ onPick: (src) => { setPhotoError(''); setPhoto(src); }, onError: setPhotoError });
+  const hasPhoto = photo ? true : photo === undefined && user.photoV > 0;
   const [canDelete, setCanDelete] = useState(false);
   useEffect(() => {
     let active = true;
     room.health().then((health) => { if (active) setCanDelete(health.accountDeletion === true); }).catch(() => {});
     return () => { active = false; };
   }, [room]);
-  const changed = name.trim() && (tone !== (user.tone ?? null) || name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || '').trim());
+  const dirty = tone !== (user.tone ?? null) || name.trim() !== user.name || title.trim() !== (user.title || '') || statusText.trim() !== (user.statusText || '').trim() || photo !== undefined;
+  const changed = !!name.trim() && dirty;
   // 구성원 목록에서 나 숨기기(서버가 features.selfHide 를 알릴 때만). 관리자가 숨긴 것은 여기서 알 수 없고 풀 수도 없어요.
   const [selfHidden, setSelfHidden] = useState(!!user.selfHidden);
   const [hideBusy, setHideBusy] = useState(false);
@@ -531,8 +538,15 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
       setHideBusy(false);
     }
   };
+  // 되돌리기: 저장하지 않은 칸·색·사진을 마지막으로 저장한 값으로(Mac 계정의 [되돌리기])
+  const revert = () => { haptic('tap'); setName(user.name || ''); setTitle(user.title || ''); setStatusText(user.statusText || ''); setTone(user.tone ?? null); setPhoto(undefined); setPhotoError(''); };
   const save = async () => {
-    const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim(), ...(tone !== (user.tone ?? null) ? { tone } : {}) });
+    const sentPhoto = photo;
+    const out = await room.api('PATCH', '/api/me', { name: name.trim(), title: title.trim(), statusText: statusText.trim(), ...(tone !== (user.tone ?? null) ? { tone } : {}), ...(photo !== undefined ? { photo } : {}) });
+    if (sentPhoto) putPhoto(out.user.id, out.user.photoV, sentPhoto);
+    setPhoto((p) => (p === sentPhoto ? undefined : p));
+    // 서버가 정리해 저장한 값으로 칸을 맞춰요(보이지 않는 글자·겹친 빈칸을 뺀 값). 그래야 저장한 뒤에도 '저장 안 함'으로 남지 않아요.
+    setName(out.user.name || ''); setTitle(out.user.title || ''); setStatusText(out.user.statusText || ''); setTone(out.user.tone ?? null);
     onUser(out.user);
     haptic('ok');
     toast(t('mobile.me.saved'));
@@ -540,17 +554,31 @@ export function AccountPage({ room, user, onUser, toast, onBack, onDelete }) {
   return (
     <Page title={t('settings.nav.account')} onBack={onBack}>
       <div className="profile-hero">
-        <Avatar id={user.id} name={name || user.name} tone={tone} photoV={user.photoV} size="xl" />
+        <button type="button" className="profile-pic" onClick={() => { haptic('tap'); pickPhoto(); }} aria-label={t('account.profile.pickPhoto')}>
+          <Avatar id={user.id} name={name || user.name} tone={tone} photoV={user.photoV} photo={photo} size="xl" />
+          <span className="profile-pic-edit" aria-hidden="true"><Icon.Camera size={16} /></span>
+        </button>
+        <div className="profile-pic-btns">
+          <button type="button" className="btn sm" onClick={() => { haptic('tap'); pickPhoto(); }}>{t('account.profile.pickPhoto')}</button>
+          {hasPhoto ? <button type="button" className="btn text sm" onClick={() => { haptic('tap'); setPhoto(''); }}>{t('account.profile.removePhoto')}</button> : null}
+        </div>
+        {photoError ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {photoError}</p> : null}
         <AvatarColors value={tone ?? (Number(user.id) || 0) % 6} onChange={setTone} />
+        {photoNode}
       </div>
       <Section className="account-card" footer={t('mobile.me.photoNote')}>
         <div className="form-card">
-          <Field label={t('account.profile.name')} hint={`${name.length}/30`}><input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
-          <Field label={t('mobile.me.titleOptional')} hint={`${title.length}/30`}><input value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
+          <Field label={t('account.profile.name')} hint={`${name.length}/30`}><input value={name} maxLength={30} aria-invalid={!name.trim()} onChange={(e) => setName(e.target.value)} autoComplete="name" /></Field>
+          {!name.trim() ? <p className="field-error" role="alert">{t('account.profile.nameRequired')}</p> : null}
+          <Field label={t('mobile.me.titleOptional')} hint={`${title.length}/30`}><input value={title} maxLength={30} placeholder={t('account.profile.titlePh')} onChange={(e) => setTitle(e.target.value)} autoComplete="organization-title" /></Field>
           <dl className="account-email"><dt className="field-label">{t('account.profile.email')}</dt><dd>{user.email}</dd></dl>
           <Field label={t('mobile.me.statusOptional')} hint={`${statusText.length}/60`}><input value={statusText} maxLength={60} placeholder={t('account.profile.statusPh')} onChange={(e) => setStatusText(e.target.value)} /></Field>
-          <Busy className="btn primary wide" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('common.save')}</Busy>
-          {!changed ? <p className="page-actions-hint">{t('mobile.me.nothingChanged')}</p> : null}
+          {dirty ? <p className="account-dirty" role="status"><i aria-hidden="true" />{t('account.profile.dirty')}</p> : null}
+          <div className="account-actions">
+            {dirty ? <button type="button" className="btn text lg" onClick={revert}>{t('account.profile.revert')}</button> : null}
+            <Busy className="btn primary lg" disabled={!changed} onClick={save} onError={(e) => toast(errorText(e), 'bad')}>{t('common.save')}</Busy>
+          </div>
+          {!dirty ? <p className="page-actions-hint">{t('mobile.me.nothingChanged')}</p> : null}
         </div>
       </Section>
       {user.features?.selfHide === true ? (

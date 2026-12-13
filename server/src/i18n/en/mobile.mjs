@@ -540,7 +540,7 @@ export default {
     offline: "Couldn't reach the server.",
     addAccountSub: 'Your current account stays on this phone',
     saved: 'Saved.',
-    photoNote: 'Change your profile photo in the Mac app settings.',
+    photoNote: 'Your name, photo, color and status are one profile, shared with the Mac app.',
     titleOptional: 'Title (optional)',
     statusOptional: 'Status message (optional)',
     delItems: 'What gets deleted',

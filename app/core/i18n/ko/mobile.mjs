@@ -541,7 +541,7 @@ export default {
     offline: '서버에 닿지 못했어요.',
     addAccountSub: '지금 계정은 이 폰에 그대로 남아요',
     saved: '저장했어요.',
-    photoNote: '프로필 사진은 Mac 앱의 설정에서 바꿔요.',
+    photoNote: '이름·사진·색·상태 메시지는 Mac 앱과 같은 프로필로 함께 바뀌어요.',
     titleOptional: '직함(선택)',
     statusOptional: '상태 메시지(선택)',
     delItems: '삭제되는 자료',

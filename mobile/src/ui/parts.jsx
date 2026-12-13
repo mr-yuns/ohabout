@@ -159,6 +159,8 @@ export function LoadingLine({ active, text, idle = null }) {
 const photos = new Map();
 const PHOTO = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 export const clearPhotos = () => photos.clear();
+/** 방금 올린 내 사진은 서버에서 다시 받지 않아요(Mac profiles.js putPhoto 와 같음). */
+export const putPhoto = (id, v, src) => { if (PHOTO.test(src || '')) photos.set(`${id}:${v}`, src); };
 
 function usePhoto(id, v) {
   const room = useRoom();
@@ -184,9 +186,11 @@ function usePhoto(id, v) {
  * size: 'xs'(20) · 'sm'(28) · 'md'(36) · 'lg'(44) · 'xl'(56)
  */
 // letter: 얼굴 글자를 따로 줄 때(같은 첫 글자를 쓰는 구성원을 구분, @app/lib/format.js 의 distinctInitials). 없으면 이름의 첫 글자.
-export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, channel = false, label, letter }) {
+// photo: 저장 전 미리 보기(계정 화면에서 고른 사진 data URL, '' 은 사진 지우기). 없으면 서버의 사진.
+export function Avatar({ id, name, tone, photoV = 0, size = 'md', ai = false, channel = false, label, letter, photo }) {
   const { t } = useT();
-  const src = usePhoto(ai || channel ? 0 : id, photoV);
+  const stored = usePhoto(ai || channel ? 0 : id, photoV);
+  const src = photo === undefined ? stored : PHOTO.test(photo) ? photo : '';
   // AI 는 Mac(ui.jsx Avatar)처럼 프로필 색을 쓰지 않고 글쓴이 번호로 정한 색 + 'AI' 글자(로봇 그림 대신, 최종 검토 취향 5).
   const toneNo = !ai && Number.isInteger(tone) ? tone : (Number(id) || 0) % 6;
   const cls = `avatar ${size} tone-${toneNo}${ai ? ' ai' : ''}${channel ? ' channel' : ''}${src ? ' photo' : ''}`;

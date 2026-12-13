@@ -20,3 +20,24 @@ test('2.9 Mac 연결 안내: 설정 › 봇과 에이전트 맨 위 줄, 에이�
   assert.ok(ko('mobile.aiParts.macSetting').includes(ko('settings.nav.rules')));
   assert.ok(en('mobile.aiParts.macSetting').includes(en('settings.nav.rules')));
 });
+
+test('2.32 계정·2.7 처음 설정: Mac 처럼 프로필 사진 고르기·자르기·지우기, 저장 전 미리 보기, 되돌리기', () => {
+  const photo = read('src/ui/AccountPhoto.jsx');
+  // Mac 과 같은 함수로 96×96 JPEG 로 잘라요
+  assert.match(photo, /import \{ CROP_VIEW, clampCrop, cropArea, cropPhoto, loadPhoto \} from '@app\/lib\/profiles\.js';/);
+  assert.match(photo, /onApply\(cropPhoto\(img, cropArea\(pos\)\)\)/);
+  assert.match(photo, /accept="image\/png,image\/jpeg,image\/webp"/);
+  const me = read('src/ui/Me.jsx');
+  assert.match(me, /\.\.\.\(photo !== undefined \? \{ photo \} : \{\}\)/);
+  assert.match(me, /if \(sentPhoto\) putPhoto\(out\.user\.id, out\.user\.photoV, sentPhoto\);/);
+  assert.match(me, /onClick=\{\(\) => \{ haptic\('tap'\); setPhoto\(''\); \}\}>\{t\('account\.profile\.removePhoto'\)\}/);
+  assert.match(me, /\{dirty \? <button type="button" className="btn text lg" onClick=\{revert\}>\{t\('account\.profile\.revert'\)\}<\/button> : null\}/);
+  assert.match(me, /\{!name\.trim\(\) \? <p className="field-error" role="alert">\{t\('account\.profile\.nameRequired'\)\}<\/p> : null\}/);
+  // 사진은 이제 폰에서도 바꿔요(예전 안내 "Mac 앱에서 바꿔요" 없앰)
+  assert.doesNotMatch(ko('mobile.me.photoNote'), /Mac 앱의 설정에서/);
+  const parts = read('src/ui/parts.jsx');
+  assert.match(parts, /const src = photo === undefined \? stored : PHOTO\.test\(photo\) \? photo : '';/);
+  const setup = read('src/ui/Setup.jsx');
+  assert.match(setup, /\.\.\.\(state\.photo !== undefined \? \{ photo: state\.photo \} : \{\}\)/);
+  assert.match(read('src/ui/setupm.css'), /body:has\(\.m-setup\) \.sheet-back \{ z-index: 80; \}/);
+});
