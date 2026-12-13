@@ -81,6 +81,19 @@ test('홈 찾기 거르기: Mac 이 준 결과를 보낸 사람 · 기간 · 봇
   assert.equal(ko('mobile.search.showAll', { n: 12 }), '메시지 12개 모두 보기');
 });
 
+test('홈 찾기 거르기: Mac ⌘K 와 같은 종류 4개, 고른 칩은 Mac 에 보내 걸러 받고, 찾는 말 없이 칩만 골라도 찾음', () => {
+  const src = read('src/ui/Search.jsx');
+  assert.match(src, /const HOME_KINDS = SEARCH_KINDS;/);
+  assert.match(src, /remote\.ask\.find\(query, spaceId, filter\)/);
+  assert.match(src, /if \(\(!query && !filter\) \|\| !online/);
+  assert.match(src, /filterPayload\(\{ person: authorId \? \{ id: authorId, name: senderNames\.get\(authorId\) \|\| '' \} : null, period, kind \}\)/);
+  assert.match(src, /const showFilters = state === 'on';/);
+  assert.match(src, /if \(!hits\.length\) return null;/, '찾는 말이 없어도 칩으로 찾은 결과를 보임');
+  assert.match(src, /\{!query && !filtered && recent\.length \? \(/, '칩을 고르면 최근 검색은 숨김');
+  const bridge = read('src/bridge/remote.js');
+  assert.match(bridge, /find: \(query, spaceId = null, filter = null\) => this\.request\('ask\.find', \{ query, spaceId, \.\.\.\(filter \? \{ filter \} : \{\}\) \}\)/);
+});
+
 test('서비스 봇 설정 한 화면: 누가 부를 수 있나(넓히는 고르기는 한 번 더 묻기) · 기록(보기만) · 둔 곳은 연결 묶음', () => {
   const src = read('src/ui/ServiceBotsSettings.jsx');
   assert.match(src, /if \(id === 'room'\) setWiden\(true\);/);

@@ -434,6 +434,18 @@ export function slimHit(h) {
 }
 const ASK_CODES = new Set(['off', 'noagent', 'notice', 'busy', 'needcheck', 'blocked']); // 묻기를 시작하지 못한 까닭 중 폰이 사실대로 알려 줄 것
 const ASK_FIND_MAX = 20;
+const ASK_FIND_KINDS = new Set(['question', 'decision', 'file', 'ai']);
+// 폰이 보낸 찾기 거르기 값: 아는 칸만, 맞는 모양만 남겨요. 남는 것이 없으면 null(거르기 없음). 맞지 않는 칸이 있으면 요청을 거절해요.
+export function askFindFilter(raw) {
+  if (raw === undefined || raw === null) return null;
+  const bad = () => refuse('bad_request', t('main.remoteAi.searchTextIsntValid'));
+  if (typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some((k) => !['authorId', 'authorName', 'since', 'kind'].includes(k))) throw bad();
+  const f = {};
+  if (raw.authorId !== undefined) { if (!Number.isSafeInteger(raw.authorId) || raw.authorId <= 0) throw bad(); f.authorId = raw.authorId; f.authorName = str(raw.authorName, 80); }
+  if (raw.since !== undefined) { if (!Number.isFinite(raw.since) || raw.since <= 0) throw bad(); f.since = raw.since; }
+  if (raw.kind !== undefined) { if (!ASK_FIND_KINDS.has(raw.kind)) throw bad(); f.kind = raw.kind; }
+  return Object.keys(f).length ? f : null;
+}
 
 export class RemoteAi {
   /**
@@ -843,9 +855,11 @@ export class RemoteAi {
       case 'ask.find': {
         if (!from) throw refuse('bad_request', t('main.remoteAi.cantTellWhichPhone'));
         const q = typeof a.query === 'string' ? a.query.trim() : '';
-        if (!q || q.length > 200) throw refuse('bad_request', t('main.remoteAi.searchTextIsntValid'));
+        // filter: 홈 찾기의 거르기 칩(Mac ⌘K 와 같은 보낸 사람·기간·종류). 값은 Mac 이 다시 걸러요(searchIndex.mjs searchFilter). 칩만 고르면 찾는 말이 없어도 찾아요.
+        const filter = askFindFilter(a.filter);
+        if ((!q && !filter) || q.length > 200) throw refuse('bad_request', t('main.remoteAi.searchTextIsntValid'));
         if (a.spaceId !== undefined && a.spaceId !== null && (!Number.isSafeInteger(a.spaceId) || a.spaceId <= 0)) throw refuse('bad_request', t('main.remoteAi.workspaceNumberIsntValid'));
-        const hits = (await d.askFind(q, a.spaceId ?? null)) || [];
+        const hits = (await d.askFind(q, a.spaceId ?? null, filter)) || [];
         return { hits: hits.map(slimHit).filter(Boolean).slice(0, ASK_FIND_MAX) };
       }
       case 'unwatch': {

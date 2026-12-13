@@ -12,7 +12,7 @@ import { useT } from '@app/lib/i18n.jsx';
 import { roomsInSpace } from './workspace.js';
 import { askExamples, askSpaceId, askState } from './ask.js';
 import { addRecent, clearRecent, readRecent, removeRecent } from './recentSearch.js';
-import { SEARCH_KINDS, SEARCH_PERIODS, filterLabel, periodStart } from '@app/lib/searchFilters.js';
+import { SEARCH_KINDS, SEARCH_PERIODS, filterLabel, filterPayload, periodStart } from '@app/lib/searchFilters.js';
 import './search.css';
 
 const NONE = { on() {}, off() {}, mac: null, macs: [], macGen: 0, picked: null, ask: null }; // 시험처럼 Mac 연결이 없는 곳
@@ -54,7 +54,7 @@ function useAskState(remote) {
 // 폰이 아는 방 목록 기준으로 가입했고 보관하지 않은 방의 글만 남깁니다(나간 방·보관한 방의 글은 뺌).
 export const knownHits = (hits, rooms) => { const known = new Set((rooms || []).filter((r) => r.joined && !r.archived).map((r) => r.id)); return (hits || []).filter((h) => known.has(h.roomId)); };
 
-function useMessageHits(c, query) {
+function useMessageHits(c, query, filter = null) {
   const remote = c.room?.remote || NONE;
   const { state, status, online } = useAskState(remote);
   const spaceId = askSpaceId(c.space);
@@ -62,11 +62,11 @@ function useMessageHits(c, query) {
   const rooms = c.rooms;
   useEffect(() => {
     setHits([]);
-    if (!query || !online || state === 'update' || typeof remote.ask?.find !== 'function') return undefined;
+    if ((!query && !filter) || !online || state === 'update' || typeof remote.ask?.find !== 'function') return undefined;
     let live = true;
-    const timer = setTimeout(() => { remote.ask.find(query, spaceId).then((list) => { if (live) setHits(knownHits(list, rooms)); }, () => {}); }, FIND_MS);
+    const timer = setTimeout(() => { remote.ask.find(query, spaceId, filter).then((list) => { if (live) setHits(knownHits(list, rooms)); }, () => {}); }, FIND_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, [query, online, state, remote, spaceId, rooms]);
+  }, [query, online, state, remote, spaceId, rooms, filterKey(filter)]); // eslint-disable-line react-hooks/exhaustive-deps
   return { hits, state, status, spaceId };
 }
 
@@ -74,7 +74,7 @@ export function MessageHits({ hits, query, c, onOpen = null }) {
   const { t } = useT();
   const [all, setAll] = useState(false); // 처음 5개, [모두 보기]로 Mac 이 준 결과 전부(Mac 찾기 창처럼 결과를 버리지 않게)
   useEffect(() => { setAll(false); }, [query]);
-  if (!query || !hits.length) return null;
+  if (!hits.length) return null; // 찾는 말 없이 거르기 칩만 골라도 Mac 이 찾은 글을 보여요
   const openHit = (h) => { haptic('tap'); onOpen?.(); c.openRoom(h.roomId, h.threadId ? { threadId: h.threadId, focusId: h.id } : { focusId: h.id }); };
   const shown = all ? hits : hits.slice(0, SHOWN_HITS);
   // 얼굴 색은 방·목록과 같은 프로필 색(다이렉트 메시지 상대·나), 모르면 글쓴이 번호로(Avatar 기본). 예전 Mac 은 번호를 주지 않아 이름으로(점검 PX-019).
@@ -136,9 +136,10 @@ export function ChatFind({ c, joined, placeholder, noun, none, onClose }) {
   );
 }
 
-// 홈 찾기의 거르기 칩(Mac ⌘K 의 보낸 사람·기간·종류): 메시지 찾기는 켜진 Mac 이 하고 결과에 글쓴이·시각·봇 글 표시만 오므로(원격 ask.find),
-// 폰에서는 받은 결과를 보낸 사람·기간·봇 답으로 걸러요. 질문·판정·첨부 종류는 Mac 이 결과에 종류를 실어 줘야 해서 아직 두지 않아요.
-const HOME_KINDS = SEARCH_KINDS.filter((k) => k.id === 'ai');
+// 홈 찾기의 거르기 칩(Mac ⌘K 의 보낸 사람·기간·종류 4개): 고른 칩은 Mac 에 함께 보내 Mac 의 찾기 색인이 걸러요(원격 ask.find filter,
+// Mac 이 searchFilter 로 다시 확인). 칩만 골라도 찾아요. 받은 결과는 폰에서도 보낸 사람·기간·봇 답으로 한 번 더 걸러 칩과 어긋나지 않게 해요.
+const HOME_KINDS = SEARCH_KINDS;
+const filterKey = (f) => (f ? JSON.stringify(f) : '');
 export function filterHomeHits(hits, { authorId = 0, period = '', kind = '' } = {}, now = new Date()) {
   const since = periodStart(period, now);
   return (hits || []).filter((h) => (!authorId || h.authorId === authorId)
@@ -152,20 +153,23 @@ export default function Search({ c, onClose, onTab }) {
   const input = useRef(null);
   useEffect(() => { const timer = setTimeout(() => input.current?.focus(), 320); return () => clearTimeout(timer); }, []);
   const query = q.trim();
-  const { hits: found, state, status, spaceId } = useMessageHits(c, query);
   const [authorId, setAuthorId] = useState(0);
   const [period, setPeriod] = useState('');
   const [kind, setKind] = useState('');
   const filtered = !!(authorId || period || kind);
+  const [senderNames, setSenderNames] = useState(() => new Map());
+  // 기간은 칩을 고른 때를 기준으로(다시 그릴 때마다 시각이 바뀌어 찾기를 되풀이하지 않게)
+  const filter = useMemo(() => filterPayload({ person: authorId ? { id: authorId, name: senderNames.get(authorId) || '' } : null, period, kind }) || null, [authorId, period, kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { hits: found, state, status, spaceId } = useMessageHits(c, query, filter);
   const hits = filtered ? filterHomeHits(found, { authorId, period, kind }) : found;
   // 보낸 사람 고르기: 받은 결과의 글쓴이(고른 사람은 결과가 바뀌어도 남겨 둠)
-  const [senderNames, setSenderNames] = useState(() => new Map());
   useEffect(() => {
     const add = (found || []).filter((h) => h.authorId && h.authorName && !senderNames.has(h.authorId));
     if (add.length) setSenderNames((m) => { const next = new Map(m); for (const h of add) next.set(h.authorId, h.authorName); return next; });
   }, [found]); // eslint-disable-line react-hooks/exhaustive-deps
   const senders = [...senderNames].filter(([id]) => id === authorId || (found || []).some((h) => h.authorId === id));
-  const showFilters = !!query && state === 'on' && (found.length > 0 || filtered);
+  // Mac ⌘K 처럼 Mac 에 찾을 수 있으면 칩을 늘 보여요(찾는 말 없이 칩만 골라도 찾음)
+  const showFilters = state === 'on';
   const joined = useMemo(() => roomsInSpace(c.rooms, c.space).filter((r) => r.joined && !r.archived), [c.rooms, c.space]);
   const rows = useMemo(() => (query ? joined.filter((r) => matchesQuery(r.title, query)) : []), [joined, query]);
   // 최근 검색(PR-03): 묻거나 결과를 연 검색어만 남겨요(치는 도중의 글자는 남기지 않음)
@@ -173,7 +177,7 @@ export default function Search({ c, onClose, onTab }) {
   const [recent, setRecent] = useState(() => readRecent(uid));
   const remember = () => { if (query) setRecent(addRecent(uid, query)); };
   const ask = (text) => { haptic('tap'); remember(); c.go('ask', { question: text, spaceId, status }); };
-  const asks = state === 'on' ? (query ? [query] : askExamples(t)) : [];
+  const asks = state === 'on' ? (query ? [query] : filtered ? [] : askExamples(t)) : [];
   const agentName = status?.agent?.name || t('home.board.agentFallback');
   const note = state === 'macoff' ? t('mobile.search.noteMacoff')
     : state === 'noagent' ? t('nav.search.noAgent')
@@ -203,7 +207,7 @@ export default function Search({ c, onClose, onTab }) {
             {state === 'blocked' ? <div className="ms-note-act"><button type="button" className="btn" onClick={() => c.toast(t('mobile.search.toastChange'), 'info')}>{t('nav.search.changeAgent')}</button></div> : null}
           </section>
         ) : null}
-        {!query && recent.length ? (
+        {!query && !filtered && recent.length ? (
           <section className="ms-group ms-recent">
             <h2><span>{t('mobile.search.recent')}</span><button type="button" className="link-btn ms-recent-clear" onClick={() => { haptic('tap'); setRecent(clearRecent(uid)); }}>{t('mobile.search.recentClear')}</button></h2>
             <ul className="ms-actions">{recent.map((text) => (

@@ -156,7 +156,7 @@ export class RemoteAi extends Emitter {
       status: () => this.request('ask.status'),
       start: ({ question, spaceId = null, turns = [], context = null }) => this.request('ask.start', { question, spaceId, turns, ...(context ? { context } : {}) }),
       stop: (id) => this.request('ask.stop', { id }),
-      find: (query, spaceId = null) => this.request('ask.find', { query, spaceId }).then((v) => v.hits || []),
+      find: (query, spaceId = null, filter = null) => this.request('ask.find', { query, spaceId, ...(filter ? { filter } : {}) }).then((v) => v.hits || []),
       on: (fn) => this.on('ask', fn),
       off: (fn) => this.off('ask', fn),
     };

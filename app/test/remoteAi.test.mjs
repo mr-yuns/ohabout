@@ -69,7 +69,7 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
     askStart: async (req, emit, sid) => { calls.push(['askStart', req, sid]); if (req.question === '꺼짐') throw Object.assign(new Error('설정에서 AI에게 묻기를 꺼 두었어요.'), { code: 'off' }); if (req.question === '이상함') throw new Error('/Users/me/secret 경로 오류'); asks.push(emit); return { id: 'ask-1', agent: { id: 'codex', name: 'Codex', maker: 'OpenAI' } }; },
     askStop: async (id, sid) => { calls.push(['askStop', id, sid]); return id === 'ask-1'; },
     askAbort: () => { calls.push(['askAbort']); },
-    askFind: async (query, spaceId) => { calls.push(['askFind', query, spaceId]); return [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', body: '롤백 담당은 박서준 님으로 확인했어요', text: '전문은 보내지 않아요', authorId: 9 }, { id: 'x' }]; },
+    askFind: async (query, spaceId, filter) => { calls.push(['askFind', query, spaceId, filter]); return [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', createdAt: '2026-12-05T14:16:00Z', body: '롤백 담당은 박서준 님으로 확인했어요', text: '전문은 보내지 않아요', authorId: 9 }, { id: 'x' }]; },
   };
   const timers = { set: (fn) => { const t = { fn }; timers.pending.push(t); return t; }, clear: () => {}, pending: [] };
   const r = new RemoteAi({
@@ -856,10 +856,30 @@ test('ask.start: 모양이 틀린 값·보낸 폰을 모르는 요청은 거절�
 test('ask.find: 찾을 말·워크스페이스 모양을 보고 Mac 의 찾기 색인에 맡기며, 결과는 미리보기·방·시각만(글 전문·작성자 번호는 버림, 20건까지)', async () => {
   const t = setup();
   const r = t.resultOf(await t.ask('ask.find', { query: ' 배포 ', spaceId: 2 }));
-  assert.deepEqual(t.calls.find((c) => c[0] === 'askFind'), ['askFind', '배포', 2]);
+  assert.deepEqual(t.calls.find((c) => c[0] === 'askFind'), ['askFind', '배포', 2, null]);
   assert.deepEqual(r.value.hits, [{ id: 7, roomId: 3, threadId: null, roomTitle: '배포 준비', authorName: '박서준', authorId: 9, authorIsAi: false, createdAt: '2026-12-05T14:16:00Z', preview: '롤백 담당은 박서준 님으로 확인했어요' }]);
   assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포' }, { from: null })).error?.code, 'bad_request', '보낸 폰을 모르면 거절');
   for (const args of [{}, { query: '' }, { query: 'a'.repeat(201) }, { query: '배포', spaceId: 0 }, { query: '배포', spaceId: '1' }]) assert.equal(t.resultOf(await t.ask('ask.find', args)).error?.code, 'bad_request');
+});
+
+test('ask.find filter: 홈 찾기의 거르기 칩(보낸 사람·기간·종류 4개)만 넘기고, 칩만 골라도 찾으며, 모르는 칸·모양은 거절', async () => {
+  const t = setup();
+  t.resultOf(await t.ask('ask.find', { query: '배포', filter: { authorId: 9, authorName: '박서준', since: 1765000000000, kind: 'file' } }));
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'askFind').at(-1), ['askFind', '배포', null, { authorId: 9, authorName: '박서준', since: 1765000000000, kind: 'file' }]);
+  t.resultOf(await t.ask('ask.find', { query: '', filter: { kind: 'question' } }));
+  assert.deepEqual(t.calls.filter((c) => c[0] === 'askFind').at(-1), ['askFind', '', null, { kind: 'question' }], '찾는 말 없이 칩만');
+  for (const kind of ['decision', 'ai']) assert.ok(t.resultOf(await t.ask('ask.find', { query: '', filter: { kind } })).value, kind);
+  for (const filter of [{ kind: 'all' }, { authorId: 0 }, { authorId: '9' }, { since: -1 }, { extra: 1 }, [], 'file', { kind: 'question', roomId: 3 }]) {
+    assert.equal(t.resultOf(await t.ask('ask.find', { query: '배포', filter })).error?.code, 'bad_request', JSON.stringify(filter));
+  }
+  assert.equal(t.resultOf(await t.ask('ask.find', { query: '', filter: {} })).error?.code, 'bad_request', '찾는 말도 칩도 없으면 거절');
+  assert.equal(t.resultOf(await t.ask('ask.find', { query: '', filter: null })).error?.code, 'bad_request');
+});
+
+test('ask.find filter: Mac 은 폰이 보낸 거르기를 ⌘K 와 같은 searchFilter 로 다시 확인해 찾기 색인에 넘겨요', () => {
+  const main = readFileSync(new URL('../electron/main.mjs', import.meta.url), 'utf8');
+  assert.match(main, /askFind: \(query, spaceId, filter\) => remoteAsk\.find\(query, spaceId, filter\)/);
+  assert.match(main, /find: \(query, spaceId, rawFilter\) => \{ needUser\(\); const filter = searchFilter\(rawFilter\);[^\n]*search\.find\([^\n]*, 20, null, undefined, filter\)/);
 });
 
 test('ask.stop: 번호만 넘기고 멈춘 것을 알려요(자기가 시작한 묻기인지는 Mac 이 확인)', async () => {
@@ -887,7 +907,7 @@ test('main.mjs: 폰의 묻기는 화면과 같은 startAsk 를 쓰고(처음 안
   assert.match(block, /return startAsk\(req, \{ owner: `remote:\$\{sid\}`, emit \}\)/);
   assert.match(block, /if \(!sid \|\| run\?\.owner !== `remote:\$\{sid\}`\) return false;/);
   assert.match(main, /if \(clean\.askAi === false\) abortAsks\(\);/);
-  assert.match(block, /search\.find\(cleanText\(query, 200, 'searchText'\), spaceId == null \? null : idNo\(spaceId, 'workspaceNo'\), 20\)/);
+  assert.match(block, /search\.find\(query \|\| !filter \? cleanText\(query, 200, 'searchText'\) : '', spaceId == null \? null : idNo\(spaceId, 'workspaceNo'\), 20, null, undefined, filter\)/);
   assert.doesNotMatch(block, /conn\.api|orchestrator\.conn|\.api\(|fetch\(|sendMessage|\/api\//);
   assert.match(main, /askStart: \(req, emit, sid\) => remoteAsk\.start\(req, emit, sid\)/);
 });

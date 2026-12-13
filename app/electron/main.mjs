@@ -1457,7 +1457,7 @@ const remoteAi = new RemoteAi({
     askStart: (req, emit, sid) => remoteAsk.start(req, emit, sid),
     askStop: (id, sid) => remoteAsk.stop(id, sid),
     askAbort: () => remoteAsk.abortAll(),
-    askFind: (query, spaceId) => remoteAsk.find(query, spaceId),
+    askFind: (query, spaceId, filter) => remoteAsk.find(query, spaceId, filter),
     roomLog: (roomId) => { needUser(); return orchestrator.shellAttachmentLog(roomNo(roomId)); },
     // 폰의 변경 사항 보기(읽기만, remoteReview.mjs): 폴더는 Mac 화면(ai:review*·solo:review*)과 같은 판정(reviewRoomDirs·reviewSoloDirs)으로 정해요. 바꾸는 요청은 이어 두지 않음.
     review: (kind, scope, req, opts) => { needUser(); return runRemoteReview(kind, scope, req, remoteReviewHost, opts); },
@@ -4323,7 +4323,8 @@ const remoteAsk = {
   stop: (rawId, sid) => { needUser(); const run = askRuns.get(uuid(rawId, 'questionNo')); if (!sid || run?.owner !== `remote:${sid}`) return false; run.ac.abort('stopped'); return true; },
   abortAll: () => { for (const run of askRuns.values()) if (String(run.owner).startsWith('remote:')) run.ac.abort('stopped'); },
   // 폰의 메시지 찾기: 이 Mac 의 찾기 색인(내가 참여한 방의 풀린 글)에서만. 결과는 줄여서 줘요(remoteAi.mjs slimHit).
-  find: (query, spaceId) => { needUser(); return search.find(cleanText(query, 200, 'searchText'), spaceId == null ? null : idNo(spaceId, 'workspaceNo'), 20); },
+  // filter: 홈 찾기의 거르기 칩(⌘K 와 같은 searchFilter 로 다시 확인). 칩만 고르면 찾는 말이 비어도 찾아요.
+  find: (query, spaceId, rawFilter) => { needUser(); const filter = searchFilter(rawFilter); return search.find(query || !filter ? cleanText(query, 200, 'searchText') : '', spaceId == null ? null : idNo(spaceId, 'workspaceNo'), 20, null, undefined, filter); },
 };
 handle('ask:stop', (rawId) => {
   needUser();
