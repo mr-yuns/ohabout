@@ -75,7 +75,7 @@ button.svc-row:active, .svc-row-main:active { background: var(--press); }
 .svc-all svg { color: var(--chevron); }
 
 /* 상태 칩 */
-.svc-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap; text-decoration: none; }
+.svc-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--ink-2); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap; text-decoration: none; } /* 상태 칩: Mac .chip 과 같은 모양 */
 .svc-chip.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .svc-chip.acc { background: var(--accent-soft); color: var(--accent-ink); }
 .svc-chip.bad { background: var(--danger-bg); color: var(--danger-ink); }

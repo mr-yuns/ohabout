@@ -87,7 +87,7 @@
 .m-saved .chev { color: var(--muted); }
 .m-savedrow { display: flex; align-items: center; position: relative; } .m-savedrow + .m-savedrow { border-top: 1px solid var(--line); }
 .m-savedrow:active { background: var(--press); }
-.m-saved .m-savedrow > button:first-child { flex: 1; min-width: 0; } .m-saved .m-savedx { width: 44px; height: 44px; min-height: 44px; flex: none; padding: 0; border-radius: var(--r-md); justify-content: center; color: var(--muted); }
+.m-saved .m-savedrow > button:first-child { flex: 1; min-width: 0; } .m-saved .m-savedx { width: 44px; height: 44px; min-height: 44px; flex: none; padding: 0; border-radius: var(--r-ctl); justify-content: center; color: var(--muted); } /* 아이콘 단추(.icon-btn)와 같은 둥글기 */
 .m-person { border-radius: var(--r-panel); padding: 12px 16px; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; }
 .m-person .tx { flex: 1; min-width: 0; } .m-person .tx b { display: block; font-size: var(--fs-lg); font-weight: 600; } .m-person .tx small { display: block; font-size: var(--fs-md); color: var(--muted); }
 .m-auth .avatar, .m-center .avatar { width: 40px; height: 40px; border-radius: 50%; /* 사람 얼굴은 어디서나 원(채널·워크스페이스만 둥근 네모, 점검 PX-041) */ display: grid; place-items: center; font-size: var(--fs-lg); font-weight: 600; flex: none; }
