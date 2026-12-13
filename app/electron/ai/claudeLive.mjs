@@ -10,16 +10,19 @@
 // - 백그라운드 작업이 남아 있으면 프로세스를 그대로 두고, 작업이 없고 idleMs 동안 쓰지 않으면 닫습니다.
 // - 요청이 없는데 Claude Code 가 스스로 시작한 차례(백그라운드 작업이 끝났다는 알림에 답함)는 모아 두었다가 onUnprompted 로 알립니다.
 //   부른 쪽이 줄을 세워 attach 로 받아 가거나, 그 전에 온 내 요청이 함께 받아 갑니다(같은 말풍선).
-// - 백그라운드 작업 목록은 background_tasks_changed(전체 목록, 바꿔 끼움)로 들고 onTasks 로 알립니다.
+// - 백그라운드 작업 목록은 background_tasks_changed(전체 목록, 바꿔 끼움)로 들고(busy 판단), 화면에는 작업판(taskBoard.mjs: 상태·진행·최근 단계)을 onTasks 로 알립니다.
 // Electron 과 SDK 를 직접 부르지 않습니다(query 를 만드는 start 를 받음). 시험: test/claudeLive.test.mjs
 import * as appLog from '../appLog.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { ownError } from './ownError.mjs';
+import { boardShape, boardView, taskBoard } from './taskBoard.mjs';
 
 export const LIVE_IDLE_MS = 10 * 60e3; // 백그라운드 작업이 없고 이만큼 쓰지 않으면 닫음
 // 열어 둔 세션(Claude Code 프로세스) 전체의 상한. 하나가 수백 MB 를 쓰고 MCP 서버도 따로 띄우므로, 범위를 많이 오가도 이 Mac 이
 // 무거워지지 않게 둡니다. 넘치면 가장 오래 쉰 것부터 닫되, 일하는 중이거나 백그라운드 작업·받아 갈 차례가 있는 것은 닫지 않습니다.
 export const LIVE_MAX_OPEN = 6;
+// 작업판(taskBoard.mjs)의 진행만 바뀐 것(도구 수·요약·마지막 활동)은 이만큼 묶어 알립니다. 줄이 생기거나 상태가 바뀌면 곧바로.
+export const BOARD_FLUSH_MS = 1000;
 
 /** 요청을 흘려 넣는 입력: push 로 넣고 close 로 닫는 비동기 반복자. */
 export function inputChannel() {
@@ -109,6 +112,9 @@ class Host {
     this.chan = inputChannel();
     this.ac = new AbortController();
     this.tasks = [];
+    this.board = []; // 작업판(taskBoard.mjs): 백그라운드·앞에서 도는 보조 AI·명령의 상태와 최근 단계(끝난 것 일부 포함)
+    this.boardTimer = null;
+    this.limit = null; // 이 세션이 받은 한도 알림(rate_limit_event rejected): { resetAt(ms), kind, at }
     this.backgroundOwners = new Map(); // 도구 호출 번호 → 작업을 시작한 차례
     this.sink = null; // 지금 메시지를 받는 곳(요청 하나, 또는 스스로 시작한 차례를 받아 간 일)
     this.sinkOwnsU = false; // 받는 곳이 스스로 시작한 차례의 주인인지(아니면 그 차례를 함께 받아 감)
@@ -141,6 +147,9 @@ class Host {
     if (compact && (msg.parent_tool_use_id || (this.sessionId && this.sessionId !== msg.session_id))) return;
     if (!msg?.parent_tool_use_id && msg?.session_id && typeof msg.session_id === 'string') this.sessionId = msg.session_id;
     if (compact && !this.sink) this.pool.onIdleCompact(this.scope, this.sessionId);
+    const board = taskBoard(this.board, msg, this.pool.now());
+    if (board !== this.board) this.setBoard(board);
+    if (msg?.type === 'rate_limit_event') this.noteLimit(msg.rate_limit_info);
     if (msg?.type === 'system' && msg.subtype === 'background_tasks_changed') this.setTasks(liveTasks(msg.tasks, this.tasks, this.pool.now()));
     else if (msg?.type === 'system' && msg.subtype === 'task_notification' && msg.task_id && this.tasks.some((t) => t.id === msg.task_id)) this.setTasks(this.tasks.filter((t) => t.id !== msg.task_id));
     const taskEvent = msg?.type === 'system' && ['task_started', 'task_progress', 'task_notification'].includes(msg.subtype);
@@ -185,10 +194,36 @@ class Host {
     try { this.sink?.handle(msg, { foreign, own }); } catch (e) { appLog.warn('claude', '열어 둔 세션의 메시지를 처리하지 못했어요', e); } // hangul-ok: log line, not shown
   }
 
+  /** 한도 알림(rate_limit_event): 막혔으면 풀리는 시각을 기억하고, 다시 허용되면 지웁니다. */
+  noteLimit(info) {
+    if (!info || typeof info !== 'object') return;
+    if (info.status === 'rejected') {
+      const at = Number(info.resetsAt) > 0 ? Math.round(Number(info.resetsAt) * 1000) : 0;
+      this.limit = { resetAt: at || null, kind: String(info.rateLimitType || ''), at: this.pool.now() };
+    } else if (info.status === 'allowed') this.limit = null;
+  }
+
+  /** 작업판을 바꿉니다: 줄이 생기거나 상태가 바뀌면 곧바로, 진행만 바뀌면 BOARD_FLUSH_MS 안에 한 번 알립니다. */
+  setBoard(board) {
+    const shape = boardShape(board) !== boardShape(this.board);
+    this.board = board;
+    if (shape) return this.flushBoard();
+    if (this.boardTimer) return;
+    this.boardTimer = setTimeout(() => this.flushBoard(), this.pool.boardMs);
+    this.boardTimer.unref?.();
+  }
+
+  flushBoard() {
+    clearTimeout(this.boardTimer);
+    this.boardTimer = null;
+    try { this.pool.onTasks(this.scope, boardView(this.board)); } catch {}
+  }
+
   setTasks(list) {
     const before = JSON.stringify(this.tasks.map((t) => t.id));
     this.tasks = list;
-    if (before !== JSON.stringify(list.map((t) => t.id))) { try { this.pool.onTasks(this.scope, list.map((t) => ({ ...t }))); } catch {} }
+    // 화면에 알리는 것은 작업판(setBoard)입니다. 이 목록은 "닫으면 잃는 백그라운드 작업이 있는지"(busy)와 다시 열 때 멈춘 수에만 씁니다.
+    if (before !== JSON.stringify(list.map((t) => t.id))) appLog.info('claude', `백그라운드 작업 ${list.length}개`); // hangul-ok: log line, not shown
     this.armIdle();
   }
 
@@ -279,7 +314,9 @@ class Host {
     this.chan.close();
     if (!this.ac.signal.aborted) this.ac.abort('ended');
     if (this.pool.hosts.get(this.scope) === this) this.pool.hosts.delete(this.scope);
-    if (this.tasks.length) { this.tasks = []; try { this.pool.onTasks(this.scope, []); } catch {} }
+    clearTimeout(this.boardTimer);
+    this.boardTimer = null;
+    if (this.tasks.length || this.board.length) { this.tasks = []; this.board = []; try { this.pool.onTasks(this.scope, []); } catch {} }
     const err = error || new Error(was ? t('agents.live.closing') : t('agents.live.ended'));
     if (this.why) err.closedBy = this.why;
     const sink = this.sink;
@@ -294,8 +331,9 @@ class Host {
 
 export class ClaudeLive {
   // idle(scope): 받을 곳이 없을 때 쓸 범위 단위의 승인·되돌리기 보관·입력 폼 함수({ askApproval, onEdit, onElicit, roomAllowed }), 없으면 묻지 않고 거절
-  constructor({ idleMs = LIVE_IDLE_MS, maxOpen = LIVE_MAX_OPEN, idle = null, onTasks = () => {}, onUnprompted = () => {}, onIdleCompact = () => {}, onSuggestion = () => {}, onClosed = () => {}, now = Date.now } = {}) {
+  constructor({ idleMs = LIVE_IDLE_MS, maxOpen = LIVE_MAX_OPEN, idle = null, onTasks = () => {}, onUnprompted = () => {}, onIdleCompact = () => {}, onSuggestion = () => {}, onClosed = () => {}, now = Date.now, boardMs = BOARD_FLUSH_MS } = {}) {
     this.idleMs = idleMs;
+    this.boardMs = boardMs;
     this.maxOpen = maxOpen;
     this.idle = idle;
     this.onTasks = onTasks;
@@ -418,5 +456,16 @@ export class ClaudeLive {
 
   tasks(scope) {
     return (this.get(scope)?.tasks || []).map((t) => ({ ...t }));
+  }
+
+  /** 그 범위의 작업판(화면에 보내는 모양) */
+  board(scope) {
+    return boardView(this.get(scope)?.board || []);
+  }
+
+  /** 그 범위의 세션이 받은 마지막 한도 알림({ resetAt, kind, at }) 또는 null */
+  limitOf(scope) {
+    const l = this.get(scope)?.limit;
+    return l ? { ...l } : null;
   }
 }

@@ -18,7 +18,7 @@
 //       state: asking(답 기다림) · answered · skipped(답하지 않음·거절) · stopped. 실시간 답하기는 승인 줄의 선택 카드가 맡고, 이 조각은 읽기 전용 기록입니다.
 //   parent: 보조 AI(Task/Agent, Codex 의 협업 에이전트) 안에서 한 일이면 그 보조 AI 칸의 id. 화면은 그 칸을 펼치면 아래에 묶어 보입니다.
 //   보조 AI 칸에는 note(진행 요약)·stats({ tokens, tools, ms })가 붙을 수 있습니다.
-//   보조 AI 칸과 백그라운드 명령(bg: Claude 의 run_in_background)에는 startedAt 과, 실행부가 알려 준 작업 상태
+//   모든 도구 칸에는 시작 시각 startedAt 이 붙습니다(도는 동안 경과 표시). 보조 AI 칸과 백그라운드 명령(bg: Claude 의 run_in_background)에는 실행부가 알려 준 작업 상태
 //   task({ id, state: running·completed·failed·stopped, endedAt? })가 붙습니다(세션 정보 칸의 백그라운드 작업).
 import { keepText } from './aiStore.mjs';
 import { t as tr } from '../../core/i18n/index.mjs';
@@ -243,7 +243,7 @@ export function liveFeed(onPart, { now = Date.now, persist = true } = {}) {
       const key = id || nid('u');
       if (byId(key) >= 0) return key;
       if (parent) subOpen.delete(parent);
-      push({ id: key, kind: 'tool', tool, label: one(label, 60), target: one(target), group, input: String(input ?? '').slice(0, INPUT_MAX), output: '', status: 'running', sub: !!sub, ...(parent ? { parent: String(parent) } : {}), ...(bg ? { bg: true } : {}), ...(bg || group === 'agent' ? { startedAt: now() } : {}), ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}), ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}) });
+      push({ id: key, kind: 'tool', tool, label: one(label, 60), target: one(target), group, input: String(input ?? '').slice(0, INPUT_MAX), output: '', status: 'running', sub: !!sub, ...(parent ? { parent: String(parent) } : {}), ...(bg ? { bg: true } : {}), startedAt: now(), ...fileOf(path, line), ...(/^https?:\/\//i.test(String(url || '')) ? { url: String(url).slice(0, 2000) } : {}), ...(toolKind ? { toolKind: String(toolKind) } : {}), ...(toolName ? { toolName: String(toolName) } : {}), ...(located ? { located: true } : {}) });
       return key;
     },
     // 도구 칸에 나중에 안 사실을 붙입니다(Codex 가 끝날 때 알려 준 이미지 경로, ACP 뒤 알림에서 온 종류·제목·입력·위치 등). 빈 값은 그대로 둡니다.

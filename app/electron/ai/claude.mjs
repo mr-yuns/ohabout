@@ -29,6 +29,7 @@ import { turnTracker } from './claudeLive.mjs';
 import { prepareIsolation } from './isolation.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { ownError } from './ownError.mjs';
+import { toolStep } from './toolSteps.mjs';
 import { ASK_TOOL_NAMES, ASK_TOOL_LIMITS } from '../askTools.mjs';
 import { isolatedAiOptions, testIsolation } from '../simHooks.mjs';
 
@@ -663,6 +664,9 @@ function claudeOptionsBase({ mode = 'chat', cwd, system, readDirs = [], model, s
     if (sessionId) options.resume = sessionId;
     // 생각 요약: 내 설정에 정한 값이 없을 때만 켭니다(내 비공개 대화). 빠른 모드 등 위에서 정한 flag 설정과 합칩니다.
     if (mode === 'chat' && askSummaries) options.settings = { ...(options.settings || {}), showThinkingSummaries: true };
+    // 사용 한도에 걸리면 Claude Code 가 스스로 기다렸다 이어 가지 않게 합니다(앱이 limitWait.mjs 로 이어 가므로 두 번 돌지 않게, 설계 4.4).
+    // SDK 설정 autoContinueAtUsageLimit(sdk.d.ts 0.3.336 Settings, 기본 true) — 터미널의 기다림과 같은 것이라 앱 세션에서는 끕니다.
+    if (mode === 'chat') options.settings = { ...(options.settings || {}), autoContinueAtUsageLimit: false };
     if (mode === 'question-own') {
       options.settings = { ...fast, permissions: { deny: claudeDenyRules() } };
       options.maxTurns = INVESTIGATE_MAX_TURNS;
@@ -1178,7 +1182,8 @@ function claudeApprovals({ mode, work, mine = false, cwd, readDirs = [], askAppr
  */
 export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [], onPart, onProgress, onInit, onSession, sessionId = null, note = () => {}, onContextCompacted = null, persist = true } = {}) {
   const feed = liveFeed(onPart, { persist });
-  const st = { finalText: '', texts: [], newSessionId: sessionId || null, lastAssistant: '', ctxTokens: 0, usage: null, mcp: [], init: null, localOutput: '' };
+  // limit: 이 차례에 받은 한도 알림(rate_limit_event rejected, 풀리는 시각의 가장 믿을 근거) · apiError: 본 차례 답의 오류 종류(assistant.error)
+  const st = { finalText: '', texts: [], newSessionId: sessionId || null, lastAssistant: '', ctxTokens: 0, usage: null, mcp: [], init: null, localOutput: '', limit: null, apiError: '' };
   const tasks = []; // 새 할 일 도구(TaskCreate/TaskUpdate)로 만든 목록
   const pendingRefs = new Map(); // 도구 호출 번호 -> 성공하면 달 참고 자료
   const statusSeen = new Set(); // 한 번만 알릴 상태(한도 경고)
@@ -1203,6 +1208,8 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     if (mode === 'chat') showHookEvent(feed, msg, onProgress);
     if (msg.type === 'system' && msg.subtype === 'local_command_output' && typeof msg.content === 'string') st.localOutput += (st.localOutput ? '\n\n' : '') + msg.content;
     // 재시도·대화 줄이기·한도 같은 상태: 진행 줄에 잠깐 보이거나 대화 안에 한 줄로 남깁니다(statusLine.mjs).
+    if (msg.type === 'rate_limit_event' && msg.rate_limit_info?.status === 'rejected') st.limit = claudeLimitInfo(msg.rate_limit_info);
+    if (msg.type === 'assistant' && !sub && typeof msg.error === 'string' && msg.error) st.apiError = msg.error;
     const said = claudeStatus(msg, statusSeen);
     if (said && typeof said.progress === 'string' && (said.progress || mode === 'chat')) { if (said.progressKey) sayProgress(onProgress, said.progressKey, said.progressParams); else sayText(onProgress, said.progress); }
     if (said?.notice && mode === 'chat') feed.notice(said.notice.text, said.notice.tone);
@@ -1226,7 +1233,7 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     if (msg.type === 'assistant') {
       const content = msg.message?.content || [];
       const text = content.filter((c) => c.type === 'text').map((c) => c.text).join('');
-      if (text && !sub) st.lastAssistant = text;
+      if (text && !sub && !msg.error) st.lastAssistant = text; // 오류로 만든 답(assistant.error: 한도·과금 등)의 글은 답으로 쓰지 않음
       if (text && sub) feed.subText(parent, text, { fresh: true });
       const u = msg.message?.usage;
       if (u && !sub) st.ctxTokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
@@ -1276,12 +1283,19 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     const tokens = claudeTokens(msg);
     if (st.ctxTokens && window) st.usage = { used: st.ctxTokens, window, ...tokens };
     else if (tokens.input || tokens.output) st.usage = { ...(st.usage || {}), ...tokens };
+    // 오류로 끝난 차례(is_error): 열어 둔 세션에서는 SDK 가 예외를 던지지 않고 subtype 'success' 에 오류 글(예: 사용 한도 "You've hit your limit · resets 3:40am")을
+    // 담아 보냅니다(sdk.mjs readMessages). 답으로 받지 않고 오류로 던져 한도면 ai_limit·풀리는 시각이 붙게 합니다. 함께 받아 간 남의 차례면 글만 버립니다.
+    if (msg.subtype === 'success' && msg.is_error) {
+      if (foreign) return;
+      throw claudeErrorResult(String(msg.result || st.lastAssistant || ''), { limit: st.limit, apiError: st.apiError, noOutput: !st.lastAssistant });
+    }
     if (msg.subtype === 'success') { st.finalText = msg.result || st.lastAssistant; if (st.finalText) st.texts.push(st.finalText); }
     else if (msg.subtype === 'error_max_turns' && st.lastAssistant) st.finalText = st.lastAssistant; // 조사 횟수 상한에 닿으면 거기까지 쓴 답을 씁니다.
     else if (!foreign) {
       const detail = Array.isArray(msg.errors) && msg.errors.length ? ` ${String(msg.errors[0]).slice(0, 200)}` : '';
       const err = ownError(t('agents.claude.unfinished', { subtype: msg.subtype, detail }));
       if (detail) err.providerMessage = detail.trim(); // 공급자가 준 원문: friendlyAiError 가 이것으로 한도·로그인·연결 안내를 고릅니다.
+      if (st.limit || st.apiError === 'rate_limit') err.limit = st.limit || { resetAt: null, kind: '' };
       err.noOutput = !st.lastAssistant; // 아무 답도 못 쓰고 끝났는지(기록용). 새 세션으로 다시 하는 것은 세션이 없을 때만입니다(sessionMissing).
       throw err;
     }
@@ -1295,6 +1309,26 @@ export function claudeTurn({ mode = 'chat', mine = false, cwd = '', readDirs = [
     },
   };
 }
+
+/** rate_limit_event 의 rate_limit_info → { resetAt(ms|null), kind } (한도 기다림의 근거, limitWait.mjs) */
+export function claudeLimitInfo(info = {}) {
+  const at = Number(info.resetsAt) > 0 ? Math.round(Number(info.resetsAt) * 1000) : null;
+  return { resetAt: at, kind: String(info.rateLimitType || '').slice(0, 40), ...(info.overageDisabledReason ? { overage: String(info.overageDisabledReason).slice(0, 60) } : {}), ...(info.limitScope ? { scope: String(info.limitScope).slice(0, 20) } : {}) };
+}
+
+/**
+ * 오류로 끝난 결과(is_error)를 던질 오류로. 글이 한도면 limit 을 붙여(rate_limit_event 의 시각이 있으면 그것) friendlyAiError 가 ai_limit·resetAt 을 정합니다.
+ * 글은 공급자 원문(providerMessage)으로 두고, 화면 글은 friendlyAiError 가 이 Mac 의 언어로 만듭니다.
+ */
+export function claudeErrorResult(text, { limit = null, apiError = '', noOutput = true } = {}) {
+  const detail = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  const err = ownError(t('agents.claude.unfinished', { subtype: apiError || 'error', detail: detail ? ` ${detail}` : '' }));
+  if (detail) err.providerMessage = detail;
+  if (limit || apiError === 'rate_limit' || LIMIT_RESULT.test(detail)) err.limit = limit || { resetAt: null, kind: '' };
+  err.noOutput = noOutput;
+  return err;
+}
+const LIMIT_RESULT = /usage limit|rate.?limit|session limit|hit your [a-z0-9' -]*limit|limit reached|spend limit/i;
 
 // 시험에서 바꿔 끼우는 자리(가짜 SDK query·실행 파일 찾기·내 Claude 설정의 권한 모드). 앱에서는 늘 실제 것을 씁니다.
 // userMode: under the dev-only sim isolation hook the person's ~/.claude/settings.json defaultMode is never read (the app's own default).
@@ -1453,11 +1487,17 @@ export function liveIdleCtx(host, cwd) {
  * perTaskStopAffordance: 작업마다 [멈추기]를 보여 주므로, Esc 가 백그라운드 보조 AI 까지 멈추지 않습니다(SDK 설명).
  * promptSuggestions: 다음 요청 제안(#18, result 뒤 prompt_suggestion).
  */
+// 보조 AI 진행 요약을 켤지(설정 › 에이전트 aiTaskSummaries, 기본 켬). main.mjs 가 설정이 바뀔 때 알려 줘요. 바뀌면 실행 옵션의 모양(liveSig)이 달라져 쉴 때 다시 엽니다.
+let summariesOn = true;
+export function setLiveSummaries(on) { summariesOn = on !== false; }
+export const liveSummaries = () => summariesOn;
+
 export function liveQueryOptions(host, base, { spawn = spawnClaude } = {}) {
   const tail = { text: '' };
   host.tail = tail;
   host.idleCtx = liveIdleCtx(host, base.cwd);
-  const options = { ...base, abortController: host.ac, includePartialMessages: true, includeHookEvents: true, perTaskStopAffordance: true, promptSuggestions: true };
+  // agentProgressSummaries: 도는 보조 AI 마다 약 30초에 한 줄 진행 요약(task_progress.summary, 소유자 결정 1: 켬, 설정에서 끌 수 있음)
+  const options = { ...base, abortController: host.ac, includePartialMessages: true, includeHookEvents: true, perTaskStopAffordance: true, promptSuggestions: true, agentProgressSummaries: liveSummaries() };
   options.spawnClaudeCodeProcess = (o) => spawn(o, { signal: host.ac.signal, tail });
   options.canUseTool = async (name, input, opts) => {
     try { return await host.consumer().canUseTool(name, input, opts); } catch (e) { appLog.warn('claude', '열어 둔 세션의 승인을 받지 못해 거절해요', e); return { behavior: 'deny', message: DENY_MESSAGE }; } // hangul-ok: log line, not shown
@@ -1502,7 +1542,7 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
     // 받을 것이 없거나, 그사이 다른 요청이 붙어 함께 받아 가는 중이면 할 일이 없습니다(오류로 보이지 않게).
     if (!host || !host.pendingTurn) return null;
   } else {
-    ({ host, restarted, deferred } = await pool.ensure(scope, { sig: liveSig(base), sessionId: sessionId || '', model: base.model || '', permissionMode: base.permissionMode || '', start: (h) => claudeDeps.query({ prompt: h.chan.messages, options: liveQueryOptions(h, base) }) }));
+    ({ host, restarted, deferred } = await pool.ensure(scope, { sig: liveSig({ ...base, agentProgressSummaries: liveSummaries() }), sessionId: sessionId || '', model: base.model || '', permissionMode: base.permissionMode || '', start: (h) => claudeDeps.query({ prompt: h.chan.messages, options: liveQueryOptions(h, base) }) }));
   }
   if (signal?.aborted) throw ownError(t('agents.stoppedDot'), { code: 'stopped' });
   const blocked = [];
@@ -1537,6 +1577,8 @@ async function runClaudeLive({ live: pool, scope, attach = false, cwd, prompt = 
       if (onAbort) signal?.removeEventListener?.('abort', onAbort);
       onSteer?.(null);
       if (!err) return resolve(turn.result({ planMode, blocked }));
+      // 한도 오류인데 이 차례가 한도 알림을 받지 못했으면(차례 사이에 와 세션이 받아 둠) 세션이 기억한 풀리는 시각을 씁니다.
+      if (err && typeof err === 'object' && err.limit && !err.limit.resetAt && host.limit?.resetAt) err.limit = { ...err.limit, resetAt: host.limit.resetAt, kind: err.limit.kind || host.limit.kind };
       const detail = tailText(host.tail);
       if (detail && typeof err === 'object' && !err.detail) err.detail = detail;
       if (!signal?.aborted) appLog.warn('claude', `열어 둔 Claude 세션의 차례가 실패했어요${detail ? ` stderr: ${detail.slice(-1500)}` : ''}`, err); // hangul-ok: log line, not shown
@@ -1778,18 +1820,7 @@ function toolInput(name, input) {
   try { return JSON.stringify(input, null, 2); } catch { return ''; }
 }
 
-// 내 AI 창의 도구 칸 한 줄: [무엇을, 대상, 묶음]. 이 Mac 에서만 보입니다. 같은 묶음이 연달아 나오면 화면이 한 줄로 묶습니다.
-export function toolStep(name, input = {}) {
-  const base = (p) => String(p || '').split('/').pop();
-  if (['Read', 'NotebookRead'].includes(name)) return [t('agents.look.read'), base(input.file_path || input.notebook_path), 'read'];
-  if (['Grep', 'Glob', 'LS', 'ToolSearch'].includes(name)) return [t('agents.look.findCode'), input.pattern || input.query || base(input.path), 'search'];
-  if (name === 'Bash') return [t('agents.look.execute'), input.description || input.command, 'command'];
-  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) return [t('agents.look.edit'), base(input.file_path || input.notebook_path), 'edit'];
-  if (name.startsWith('mcp__')) return [t('agents.look.mcpTool', { server: name.split('__')[1] }), name.split('__').slice(2).join('__'), 'mcp'];
-  if (['WebSearch', 'WebFetch'].includes(name)) return [t('agents.look.web'), input.query || input.url, 'web'];
-  if (['Task', 'Agent'].includes(name)) return [t('agents.look.subAgent'), input.description || input.subagent_type, 'agent'];
-  return [name, '', 'other'];
-}
+export { toolStep };
 
 // 도구 이름 → [사전 키, 값]. 진행 줄 info 와 toolLabel 이 같이 씁니다.
 export function toolKey(name) {
