@@ -136,7 +136,8 @@ export default function FlowStartRow({ roomId, flow: given = null, ws = null, ar
           {buttons.map((b) => (
             <BusyButton key={b.id} className={`btn sm${b.primary ? ' primary' : ''}`} busy={busy === b.id} disabled={!!busy && busy !== b.id} onClick={() => (b.id === 'start' ? start() : b.id === 'check' ? (onCheck ? onCheck(row) : openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })) : setNote(''))}>{b.label}</BusyButton>
           ))}
-          {row.kind === 'incoming' && ws && ws.available !== false && !ws.has && <span className="hint flow-go-wide">{flowStartText(t).needWorkspace}</span>}
+          {/* 위에 '[시작]을 누르면 …에서 시작해요' 줄(row.sub)이 있으면 같은 뜻이라 다시 쓰지 않아요 */}
+          {row.kind === 'incoming' && !row.sub && ws && ws.available !== false && !ws.has && <span className="hint flow-go-wide">{flowStartText(t).needWorkspace}</span>}
         </div>
       )}
     </div>
