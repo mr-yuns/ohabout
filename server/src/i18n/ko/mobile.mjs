@@ -131,7 +131,6 @@ export default {
     quickEmoji: { thumbsUp: '좋아요', check: '확인', eyes: '눈', pray: '감사', heart: '하트', smile: '웃음', party: '축하', thinking: '생각 중' },
     moreEmoji: '이모지 더 보기',
     replyInThread: '스레드에서 답하기',
-    quoteReply: '답장(인용)',
     copyBody: '본문 복사',
     lockedNote: '아직 보이지 않는 메시지는 보이게 된 뒤 반응하거나 복사할 수 있어요.',
     addEmoji: '이모지 추가',

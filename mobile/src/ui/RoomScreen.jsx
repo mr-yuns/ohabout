@@ -978,7 +978,7 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
               <button type="button" className="react-btn react-more" aria-label={t('mobile.room.moreEmoji')} onClick={() => { haptic('tap'); setMoreReact(menu); setMenuId(null); }}><Icon.Plus size={20} /></button>
             </div>
             {!threadId && !menu.threadId ? <SheetAction icon="Chat" onClick={() => { onThread(menu.id); setMenuId(null); }}>{t('mobile.room.replyInThread')}</SheetAction> : null}
-            {!threadId && replyable(menu) ? <SheetAction icon="Reply" onClick={() => { reply(menu); setMenuId(null); }}>{t('mobile.room.quoteReply')}</SheetAction> : null}
+            {!threadId && replyable(menu) ? <SheetAction icon="Reply" onClick={() => { reply(menu); setMenuId(null); }}>{t('misc.msg.quote', { kind: roomKind(snap?.room) })}</SheetAction> : null}
             {/* 선택(Mac 메시지 메뉴의 [선택]): 이 글을 고른 채 고르기 모드로 */}
             {!threadId && pickable(menu) ? <SheetAction icon="Select" onClick={() => { const next = startPick(menu); setMenuId(null); if (next) setPick(next); }}>{t('misc.msg.pick')}</SheetAction> : null}
             {canAskBot && !menu.concealed && menu.kind !== 'system' ? <SheetAction icon="Bot" onClick={() => { askBot(menu); setMenuId(null); }}>{t('misc.msg.askBot')}</SheetAction> : null}

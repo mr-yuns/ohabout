@@ -131,7 +131,6 @@ export default {
     quickEmoji: { thumbsUp: 'Thumbs up', check: 'Check mark', eyes: 'Eyes', pray: 'Thank you', heart: 'Heart', smile: 'Smile', party: 'Party', thinking: 'Thinking' },
     moreEmoji: 'More emoji',
     replyInThread: 'Reply in thread',
-    quoteReply: 'Reply with quote',
     copyBody: 'Copy text',
     lockedNote: "Messages that aren't visible yet can be reacted to or copied once they show.",
     addEmoji: 'Add emoji',
