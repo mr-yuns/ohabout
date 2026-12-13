@@ -29,12 +29,15 @@ export async function saveRoomPreference(room, roomId, field, value) {
 export function RoomDetailsButton({ info, sub, open, onClick }) {
   const { t } = useT();
   const { title, dm } = info;
+  // 공개 범위 표시(Mac 채널 머리와 같은 아이콘): 공개 채널은 지구, 비공개 채널은 자물쇠. 다이렉트 메시지는 없음
+  const mark = dm ? '' : t(info.visibility === 'public' ? 'room.dlg.visPublicMark' : 'room.dlg.visPrivateMark');
   return (
-    <button type="button" className="room-details-trigger" aria-label={[title, sub, t(dm ? 'mobile.details.infoDm' : 'mobile.details.infoChannel')].filter(Boolean).join(', ')}
+    <button type="button" className="room-details-trigger" aria-label={[title, mark, sub, t(dm ? 'mobile.details.infoDm' : 'mobile.details.infoChannel')].filter(Boolean).join(', ')}
       aria-haspopup="dialog" aria-expanded={open} onClick={() => { haptic('tap'); onClick(); }}>
       <span className="room-details-trigger-title">
         {dm ? <Avatar id={dm.userId} name={title} tone={dm.tone} photoV={dm.photoV} size="xs" /> : null}
         <span className="room-details-trigger-name">{title}</span>
+        {mark ? (info.visibility === 'public' ? <Icon.Globe size={12} className="room-details-vis" /> : <Icon.Lock size={12} className="room-details-vis" />) : null}
         <Icon.Down size={14} />
       </span>
       {sub ? <span className="room-details-trigger-sub">{sub}</span> : null}
@@ -101,7 +104,7 @@ function BotPlatformChoice({ value, def, busy, onChange, place = null }) {
 // bot: 이곳에서 다른 사람이 내 봇 부르기 { value, fallback, busy, onChange }. 서비스 봇·볼 수 없을 때는 없음.
 // platform: 이곳의 봇 플랫폼 { value, def, busy, onChange }, chain: 봇끼리 서로 부르기 { on, busy, onChange }, onMemory: 이곳의 기억 화면으로
 // info: 방(서버 방 줄, kind·dm 으로 종류를 앎). 없으면 줄 이름이 종류 없는 말(core/roomTerms.mjs).
-export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, bot = null, platform = null, chain = null, onMemory = null, onInvite = null, userId = null }) {
+export function RoomDetailsBody({ info, members = [], prefs, loading = false, busy = false, noSettings = false, onChange, onProfile, bot = null, platform = null, chain = null, onMemory = null, onInvite = null, userId = null, visibility = null }) {
   const { t } = useT();
   const place = roomKind(info);
   return (
@@ -113,6 +116,12 @@ export function RoomDetailsBody({ info, members = [], prefs, loading = false, bu
         </div>
       ) : null}
       {onInvite ? <div className="room-details-prefs"><NavRow icon="PersonAdd" tone="accent" title={t('room.dlg.inviteBtn')} sub={t('mobile.details.inviteSub')} onClick={onInvite} /></div> : null}
+      {/* 공개 범위(Mac 채널 설정과 같은 값): 켜면 공개 채널(워크스페이스 누구나 찾아 참여), 끄면 비공개(초대받은 사람만). 켤 때는 한 번 묻습니다 */}
+      {visibility ? (
+        <div className="room-details-prefs" aria-busy={visibility.busy}>
+          <Switch label={t('room.dlg.visPublicMark')} hint={t(visibility.isPublic ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')} checked={visibility.isPublic} disabled={visibility.busy || visibility.disabled} onChange={visibility.onChange} />
+        </div>
+      ) : null}
       {prefs && !noSettings ? (
         <div className="room-details-prefs" aria-busy={busy}>
           <Switch label={t('chat.room.favorite')} checked={prefs.favorite} disabled={busy} onChange={(value) => onChange('favorite', value)} />
@@ -255,6 +264,8 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   // 빈 채널의 [사람 초대](MX-P05)로 열면 초대 시트부터
   useEffect(() => { if (open && startInvite) setInviteOpen(true); }, [open, startInvite]);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [publicAsk, setPublicAsk] = useState(false); // 공개로 바꾸기 전 확인 시트
+  const [visBusy, setVisBusy] = useState(false);
   const [denied, setDenied] = useState(false);
   const writing = useRef(false);
   const gone = useRef(false);
@@ -432,6 +443,20 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
       setBotBusy(false);
     }
   }
+  // 공개 범위 바꾸기: 이름·설명처럼 채널 구성원이면 바꿔요(서버가 다시 확인). 바뀌면 room.changed 이벤트로 다시 불러와요.
+  async function changeVisibility(isPublic) {
+    setVisBusy(true);
+    setWriteError('');
+    try {
+      await room.api('PATCH', `/api/rooms/${roomId}`, { visibility: isPublic ? 'public' : 'private' });
+      haptic('ok');
+      await load();
+    } catch (e) {
+      setWriteError(errorText(e));
+    } finally {
+      setVisBusy(false);
+    }
+  }
   const info = data?.info || snapshot?.room;
   // 방 하나를 받은 자료에는 joined 가 없을 수 있어 구성원 목록에 내가 있는지로 봐요
   const exit = onLeft && info ? roomExitAction({ ...info, joined: info.joined ?? !!data?.members?.some((m) => m.userId === userId) }) : null;
@@ -453,6 +478,11 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const chainRow = mine && !mine.bot && info && !info.dm && 'botChain' in info && !info.archived ? { on: info.botChain !== false, busy: botBusy || loading, onChange: changeChain } : null;
   // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
   const canInvite = !!mine && !!info && !info.dm && !info.archived;
+  const isPublic = info?.visibility === 'public';
+  const visibilityRow = mine && info && !info.dm ? {
+    isPublic, busy: visBusy || loading, disabled: !!info.archived,
+    onChange: (on) => (on ? setPublicAsk(true) : changeVisibility(false)),
+  } : null;
   return (
     <>
     <Sheet open={open && !inviteOpen} onClose={onClose} title={denied || !info?.title ? t(info?.dm ? 'mobile.details.infoDm' : 'mobile.details.infoChannel') : t(info?.dm ? 'mobile.details.titleDm' : 'mobile.details.titleChannel', { title: info.title })}>
@@ -461,7 +491,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
       {!denied ? (
         <>
           {loading ? <p className="sheet-note" role="status">{t(info?.dm ? 'mobile.details.loadingDm' : 'mobile.details.loadingChannel')}</p> : null}
-          <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} bot={botRow} platform={platformRow} chain={chainRow} onMemory={mine ? onMemory : null} onInvite={canInvite ? () => setInviteOpen(true) : null} userId={userId}
+          <RoomDetailsBody info={info} members={memberRows} prefs={data?.prefs} visibility={visibilityRow} bot={botRow} platform={platformRow} chain={chainRow} onMemory={mine ? onMemory : null} onInvite={canInvite ? () => setInviteOpen(true) : null} userId={userId}
             loading={loading || !!readError} busy={busy || loading} noSettings={noSettings} onChange={change}
             onProfile={onProfile ? (person) => { onClose(); onProfile(person); } : undefined} />
           {/* 서비스 봇 줄(설계안 7.8): Mac ⋯ › 서비스 봇 창과 같은 목록·[빼기]·[내 봇 두기]. 서비스 봇을 켠 계정만(방 화면이 SvcRoomContext 를 줌) */}
@@ -480,6 +510,14 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
         <p className="sheet-note">{exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId))}</p>
         <Busy className="sheet-item danger strong" onClick={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }}><Icon.Exit size={20} /><span>{t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}</span></Busy>
         <button type="button" className="sheet-item cancel" onClick={() => { haptic('tap'); setLeaveOpen(false); }}><span>{t('common.cancel')}</span></button>
+      </div>
+    </Sheet>
+    <Sheet open={open && publicAsk} onClose={() => setPublicAsk(false)} title={t('room.dlg.visPublicAsk')}>
+      <div className="logout-sheet">
+        {/* 들어온 사람이 무엇을 보는지는 '새 구성원에게 이전 메시지 보이기'를 따르고, 메시지는 구성원이 승인한 뒤 열려요(Mac 확인 창과 같은 글) */}
+        <p className="sheet-note">{t('room.dlg.visPublicAskBody', { history: info?.historyVisible !== false })}</p>
+        <Busy className="sheet-item strong" onClick={async () => { setPublicAsk(false); await changeVisibility(true); }}><Icon.Globe size={20} /><span>{t('room.dlg.visPublicConfirm')}</span></Busy>
+        <button type="button" className="sheet-item cancel" onClick={() => { haptic('tap'); setPublicAsk(false); }}><span>{t('common.cancel')}</span></button>
       </div>
     </Sheet>
     {canInvite ? <RoomInvite room={room} roomId={roomId} info={info} members={memberRows} user={{ id: userId }} open={open && inviteOpen} onClose={() => setInviteOpen(false)} toast={toast || (() => {})} onDone={load} /> : null}

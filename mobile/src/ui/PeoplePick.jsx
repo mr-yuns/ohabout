@@ -174,14 +174,14 @@ export function useMyPresets(room) {
  * 진행 방식·담당 역할·링크·AI 지침은 Mac 의 새 그룹 대화 창과 같은 요청으로 보냅니다(만든 뒤 지침·링크는 PATCH 로 한 번에 올림).
  * 지침·링크를 올리지 못하면 대화는 그대로 열고 알림 글을 돌려줍니다.
  */
-export async function createGroup(c, { picked, title = '', spaceId = null, space = null, description = '', preset = 'discussion', mine = null, link = '', myRole = '', roles = {} }) {
+export async function createGroup(c, { picked, title = '', spaceId = null, space = null, description = '', preset = 'discussion', mine = null, link = '', myRole = '', roles = {}, visibility = 'private' }) {
   const name = (title.trim() || groupDefaultName(picked.map((p) => p.name), 40)).slice(0, NAME_MAX);
   const fill = presetFill(preset, { space, mine }) || presetFill('discussion', { space });
   const feature = fill.kind === 'feature';
   const linkValue = linkFieldShown(preset) ? cleanLinks(link).value : '';
   const guide = feature ? guideToUpload(fill.guide) : '';
   const s = await c.room.api('POST', '/api/rooms', {
-    title: name, description: description.trim(), kind: fill.kind, visibility: 'private', ...(spaceId ? { spaceId } : {}),
+    title: name, description: description.trim(), kind: fill.kind, visibility: visibility === 'public' ? 'public' : 'private', ...(spaceId ? { spaceId } : {}),
     role: roleText(myRole), chosen: false,
     invite: picked.map((p) => ({ userId: p.id, role: roleText(roles[p.id]) })),
     // 공간 기본값과 다를 때만 단계를 실어 보냅니다. flow 는 Mac 처럼 늘 끈 채로 만듭니다(AI·폴더를 고르기 전에 AI가 일을 시작하지 않게).
@@ -242,6 +242,7 @@ export function GroupPick({ c }) {
   const [link, setLink] = useState('');
   const [myRole, setMyRole] = useState('');
   const [roles, setRoles] = useState({}); // 함께할 사람 번호 → 담당 역할
+  const [visibility, setVisibility] = useState('private'); // 공개 범위(기본 비공개: 위에서 고른 사람만 들어와요. Mac 새 채널 창과 같음)
   const space = spaces.find((x) => x.id === spaceId) || defaultSpace;
   const fill = presetFill(preset, { space, mine }) || presetFill('discussion', { space });
   const feature = fill.kind === 'feature';
@@ -255,7 +256,7 @@ export function GroupPick({ c }) {
   const create = async () => {
     setError('');
     try {
-      const notice = await createGroup(c, { picked, title, spaceId, space, description, preset, mine, link, myRole, roles });
+      const notice = await createGroup(c, { picked, title, spaceId, space, description, preset, mine, link, myRole, roles, visibility });
       if (notice) toast(notice, 'bad');
     } catch (e) { setError(errorText(e)); toast(errorText(e), 'bad'); throw e; }
   };
@@ -282,6 +283,17 @@ export function GroupPick({ c }) {
           <span className="field-label">{t('room.dlg.channelName')} <small>{t('ui.optional')}</small></span>
           <input value={title} maxLength={NAME_MAX} onChange={(e) => setTitle(e.target.value)} placeholder={autoTitle || t('mobile.people.titleAuto')} />
         </label>
+        <section className="group-opts" aria-label={t('room.dlg.visibility')}>
+          <h2 className="field-label">{t('room.dlg.visibility')}</h2>
+          <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.visibility')}>
+            {['private', 'public'].map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={visibility === v} className={`preset-card${visibility === v ? ' on' : ''}`} onClick={() => { if (v !== visibility) { haptic('select'); setVisibility(v); } }}>
+                <b>{t(v === 'public' ? 'room.dlg.visPublic' : 'room.dlg.visPrivate')}</b>
+                <small>{t(v === 'public' ? 'room.dlg.visPublicDesc' : 'room.dlg.visPrivateDesc')}</small>
+              </button>
+            ))}
+          </div>
+        </section>
         <section className="group-opts" aria-label={t('room.dlg.how')}>
           <h2 className="field-label">{t('room.dlg.how')}</h2>
           <div className="preset-cards" role="radiogroup" aria-label={t('room.dlg.how')}>

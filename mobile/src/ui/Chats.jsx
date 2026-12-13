@@ -65,6 +65,7 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const reconnecting = conn?.status === 'waiting' || conn?.status === 'connecting';
   const visibleProblem = problem && !(reconnecting && problemCode === 'offline') ? problem : '';
   const compose = () => c.go(kind === 'dm' ? 'dmPick' : 'groupPick');
+  const browse = () => c.go('browseChannels'); // 채널 둘러보기(공개 채널 찾아 참여, Mac 채널 목록 머리의 같은 단추)
   // 보관한 채널은 채널 탭을 열 때 한 번 받아 둬요: 0개면 줄을 숨기고(소유자 결정 PR-08), 받지 못하면 줄을 두고 펼치면 안내 + [다시 시도](점검 B-004).
   const loadArchived = useCallback(() => {
     setArchived(null);
@@ -97,7 +98,10 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
         {visibleProblem && rooms.length ? <p className="inline-error" role="alert"><Icon.Info size={16} /> {visibleProblem}</p> : null}
         {loading && !rooms.length ? <Skeleton rows={8} /> : null}
         {!loading && !(problem && !rooms.length) && !joined.length ? (
-          <Empty icon={kind === 'dm' ? 'Chat' : 'Hash'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<button type="button" className="btn primary" onClick={compose}><Icon.Compose size={18} /> {T.compose}</button>}>{T.noneHint}</Empty>
+          <Empty icon={kind === 'dm' ? 'Chat' : 'Hash'} title={showSwitcher(c.spaces) ? T.noneInSpace : T.none} action={<div className="empty-actions">
+            <button type="button" className="btn primary" onClick={compose}><Icon.Compose size={18} /> {T.compose}</button>
+            {kind === 'channel' ? <button type="button" className="btn" onClick={browse}><Icon.Globe size={18} /> {t('nav.browseChannels')}</button> : null}
+          </div>}>{T.noneHint}</Empty>
         ) : null}
         {joined.length ? (ordered.length ? <div className="list-swap" key={`${filter}:${selected}`}>{cards.map((g) => (
           <section key={g.key} className="task-group home-group">
@@ -109,6 +113,13 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
             ? <Empty icon={kind === 'dm' ? 'Chat' : 'Channels'} title={T.groupEmpty} action={<button type="button" className="btn" onClick={() => c.go('chatGroup', { fields: 'rooms', groupId: selected, kind })}>{T.pick}</button>} />
             : <p className="sec-empty">{filter === 'unread' ? T.unread : T.empty}</p>
         )) : null}
+        {kind === 'channel' && !inGroup && joined.length ? (
+          <div className="archive-block">
+            <button type="button" className="archive-row browse-row" onClick={browse}>
+              <span className="archive-icon" aria-hidden="true"><Icon.Globe size={18} /></span><span className="browse-row-name">{t('nav.browseChannels')}</span><Icon.Right size={14} />
+            </button>
+          </div>
+        ) : null}
         {kind === 'channel' && !inGroup && joined.length && (archived === 'failed' || archivedShown?.length) ? (
           <div className="archive-block">
             <button type="button" className="archive-row" aria-expanded={archivedOpen} onClick={toggleArchived}>

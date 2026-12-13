@@ -23,7 +23,8 @@ test('대화 제목과 인원이 같은 정보 열기 단추에 있고 VoiceOver
     const html = renderToStaticMarkup(React.createElement(RoomDetailsButton, {
       info: { id: 12, title: '배포 점검' }, sub: '구성원 2명', open: false, onClick: noop,
     }));
-    assert.match(html, /<button[^>]+aria-label="배포 점검, 구성원 2명, 채널 정보"[^>]+aria-haspopup="dialog"[^>]+aria-expanded="false"/);
+    // 공개 범위(비공개 채널·공개 채널)를 이름 뒤에 읽어 줌(머리의 자물쇠·지구 아이콘과 같은 뜻)
+    assert.match(html, /<button[^>]+aria-label="배포 점검, 비공개 채널, 구성원 2명, 채널 정보"[^>]+aria-haspopup="dialog"[^>]+aria-expanded="false"/);
     assert.match(html, /구성원 2명<\/span><\/button>/);
   });
 });

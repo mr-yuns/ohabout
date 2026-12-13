@@ -8,6 +8,7 @@ import { HomeUnread } from './Home.jsx';
 import Profile from './Profile.jsx';
 import { DmPick, GroupPick } from './PeoplePick.jsx';
 import { GroupEdit } from './ChatGroups.jsx';
+import BrowseChannels from './BrowseChannels.jsx';
 import RoomScreen from './RoomScreen.jsx';
 import { botOthersOf } from '@core/settings.mjs';
 import { AboutPage, AccountDeletionPage, AccountPage, BlocksPage, BotPage, DevicesPage, DisplayPage, LanguagePage, OrgPage, PasswordPage, PushPage, ReportsPage, RulesPage } from './Me.jsx';
@@ -35,6 +36,7 @@ export const ROUTES = {
   profile: (p, c) => <Profile c={c} person={p.person} fromPicker={!!p.fromPicker} />,
   dmPick: (p, c) => <DmPick c={c} />,
   groupPick: (p, c) => <GroupPick c={c} />,
+  browseChannels: (p, c) => <BrowseChannels c={c} />, // 채널 탭의 '채널 둘러보기': 공개 채널 찾아 참여
   chatGroup: (p, c) => <GroupEdit c={c} fields={p.fields} groupId={p.groupId} roomId={p.roomId} kind={p.kind} />,
   approvals: (p, c) => <ApprovalsScreen rooms={c.rooms} onBack={c.back} />,
   notifications: (p, c) => <Activity c={c} active={p.active} onBack={c.back} />,

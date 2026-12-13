@@ -1147,6 +1147,12 @@ button.ai-step-head:active, .ai-work-head:active, .ai-wait-row:active { backgrou
 .picked-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 2rem; padding: 0 8px 0 4px; border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; }
 .picked-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-chat-title { padding: 8px var(--gut) 0; }
+/* 채널 둘러보기(BrowseChannels.jsx): 안내·워크스페이스 고르기·공개 채널 줄(초대 링크 줄과 같은 모양)을 새 채널 화면과 같은 여백에 */
+.browse-channels .browse-desc { margin: 12px var(--gut) 0; }
+.browse-channels .browse-space { padding: 12px var(--gut) 4px; }
+.browse-channels .search { margin-top: 12px; }
+.browse-channels .browse-rows { margin: 8px var(--gut) 0; }
+.browse-channels .browse-rows .invite-link:first-child { border-top: 0; }
 .group-opts { display: flex; flex-direction: column; gap: 16px; padding: 16px var(--gut) 4px; }
 .group-opts .field-label small { font-weight: 500; color: var(--muted); }
 .group-opts > h2.field-label { margin: 0 0 -8px; } /* '진행 방식' 제목과 카드 사이도 다른 칸 이름과 같은 8px(점검 PX-045) */
@@ -1306,7 +1312,7 @@ ul.picked { margin: 0; list-style: none; }
 .archive-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 calc(var(--gut) + var(--right)) 0 calc(var(--gut) + var(--left)); border: 0; border-top: .5px solid var(--sep); background: none; color: var(--ink); text-align: left; font-size: var(--fs-base); }
 .archive-row:active { background: var(--press); }
 .archive-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; color: var(--sub); }
-.archive-name { flex: 1; }
+.archive-name, .browse-row-name { flex: 1; } /* browse-row-name: 채널 탭의 '채널 둘러보기' 줄(보관한 채널 줄과 같은 모양) */
 .archive-row b { color: var(--sub); font-weight: 500; font-size: var(--fs-md); }
 .archive-row > svg:last-child { color: var(--muted); }
 /* 워크스페이스(머리줄 왼쪽): 알약 대신 글자 단추 */

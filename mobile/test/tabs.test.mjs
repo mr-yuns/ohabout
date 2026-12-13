@@ -162,6 +162,7 @@ test('채널 탭·DM 탭은 그 종류만 최근 순 한 목록, 칩은 전체·
     assert.doesNotMatch(ch, /마에스트로/, '채널 탭에는 다이렉트 메시지가 없음');
     // 보관한 채널 줄은 보관한 채널을 받아 1개 이상일 때만(소유자 결정 PR-08) — 서버 그리기에서는 아직 받지 않아 없음. 자리는 목록 맨 아래(소스로 확인)
     assert.doesNotMatch(ch, /archive-name/, '받기 전·0개면 줄 없음');
+    assert.match(ch, /<span class="browse-row-name">채널 둘러보기<\/span>/, '채널 탭 끝의 채널 둘러보기 줄(공개 채널 찾아 참여)');
     const chatsSrc = readFileSync(new URL('../src/ui/Chats.jsx', import.meta.url), 'utf8');
     assert.ok(chatsSrc.indexOf('className="archive-row"') > chatsSrc.indexOf('cards.map'), '보관한 채널은 맨 아래 한 줄');
     assert.match(ch, /aria-label="채널 거르기"/);
