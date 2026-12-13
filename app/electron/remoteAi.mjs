@@ -26,7 +26,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -619,6 +619,37 @@ export class RemoteAi {
       }
       // 폰에서 그 작업을 보고 있음: 새 답변을 읽음으로(Mac 목록·탭의 점도 함께 꺼짐)
       case 'solo.read': return { read: !!(await d.soloRead(soloKeyArg(a.key))) };
+      // 목록 줄의 밀기·길게 누르기(폰 P2): Mac 작업 메뉴(soloList.js sessionMenuItems)의 고정·이름 바꾸기·분기·보관·삭제와 같은 실행부.
+      // 옛 Mac 은 이 요청을 몰라 bad_op → 폰이 까닭을 알려요. 보관한 작업은 폰 목록에 오지 않아 보관 해제는 받지 않아요.
+      case 'solo.pin': {
+        if (typeof a.pinned !== 'boolean') throw refuse('bad_request', t('notes.local.solo.badPin'));
+        if (!d.soloPin) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = await d.soloPin(soloKeyArg(a.key), a.pinned);
+        return { pinned: !!r?.pinned };
+      }
+      case 'solo.rename': {
+        if (typeof a.name !== 'string' || !a.name.trim() || a.name.length > 200) throw refuse('bad_request', t('notes.local.solo.nameRequired'));
+        if (!d.soloRename) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = await d.soloRename(soloKeyArg(a.key), a.name);
+        return { name: str(r?.name, 200), savedToAi: r?.savedToAi === 'later' ? 'later' : r?.savedToAi !== false };
+      }
+      case 'solo.fork': {
+        if (!d.soloFork) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const next = await d.soloFork(soloKeyArg(a.key));
+        return { key: typeof next === 'string' ? next : str(next?.key, 240) };
+      }
+      // 하나만(폰 줄 하나). 삭제는 폰이 자기 확인 시트로 물은 뒤에만 보내요(실행부가 Mac 확인 창을 다시 띄우지 않음).
+      case 'solo.manage': {
+        if (!['archive', 'delete'].includes(a.action)) throw refuse('bad_request', t('main.app.couldntProcessRequestPlease'));
+        if (!d.soloManage) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+        const r = (await d.soloManage(a.action, soloKeyArg(a.key))) || {};
+        const n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+        const sk = r.skipped && typeof r.skipped === 'object' ? r.skipped : {};
+        return {
+          action: a.action, total: n(r.total), done: n(r.done), ok: n(r.ok), failed: n(r.failed), reason: str(r.reason, 300), stopped: !!r.stopped, ...(r.cancelled ? { cancelled: true } : {}),
+          skipped: { channel: n(sk.channel), busy: n(sk.busy), elsewhere: n(sk.elsewhere), fresh: n(sk.fresh), unavailable: n(sk.unavailable) },
+        };
+      }
       case 'solo.start': {
         if (!isChatPlatform(a.ai)) throw refuse('bad_request', t('main.app.platformNameIsntValid')); // Claude·Codex 와 ACP 에이전트(Mac 이 다시 연결 여부를 봄)
         if (typeof a.folder !== 'string') throw refuse('bad_request', t('main.remoteAi.folderIsntValid'));

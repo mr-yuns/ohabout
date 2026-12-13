@@ -1438,6 +1438,17 @@ const remoteAi = new RemoteAi({
     soloStart: remoteSoloStart,
     soloSend: remoteSoloSend,
     soloStop: (key) => { needUser(); return orchestrator.cancel(soloNo(key)); },
+    // 폰 목록 줄의 밀기·길게 누르기(P2): Mac 화면의 solo:pin·solo:rename·solo:fork·solo:manage 와 같은 실행부.
+    // 삭제는 폰이 확인 시트로 물은 뒤에만 와서 Mac 확인 창을 다시 띄우지 않아요(confirmed). 다른 정리와 겹치면 runManage 가 막아요.
+    soloPin: (key, pinned) => { needUser(); return orchestrator.solo.pin(soloNo(key), pinned); },
+    soloRename: (key, raw) => { needUser(); return orchestrator.solo.rename(soloNo(key), cleanText(raw, 200, 'taskName')); },
+    soloFork: (key) => { needUser(); return orchestrator.solo.fork(soloNo(key)); },
+    soloManage: (action, key) => {
+      needUser();
+      if (!['archive', 'delete'].includes(action)) throw localError(t('main.app.couldntProcessRequestPlease'));
+      const k = soloNo(key);
+      return runManage((opts) => orchestrator.solo.manage(action, [k], { ...opts, confirmed: action === 'delete' }));
+    },
     roomAsk: remoteRoomAsk,
     // 문장 다듬기(폰): 화면의 ai:rewrite 와 같은 검사·같은 실행
     roomRewrite: (roomId, text, style) => { needUser(); if (!orchestrator.me) throw localError(t('main.app.signUse')); return orchestrator.rewrite(roomNo(roomId), cleanText(text, 20000, 'rewriteBody'), style); },

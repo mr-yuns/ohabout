@@ -123,6 +123,36 @@ test('요청 → 실행부 → 결과: 정보·목록(채널·보관 대화와 �
   assert.equal(t.calls.length, 6, "기록 읽기 하나와 실행 다섯");
 });
 
+test('목록 줄 동작(폰 P2): 고정·이름 바꾸기·분기·보관·삭제는 Mac 실행부로, 모양이 틀린 값은 실행부에 닿지 않고 옛 Mac 은 bad_op', async () => {
+  const t = setup();
+  Object.assign(t.deps, {
+    soloPin: async (key, pinned) => { t.calls.push(['soloPin', key, pinned]); return { key, pinned }; },
+    soloRename: async (key, name) => { t.calls.push(['soloRename', key, name]); return { name, savedToAi: 'later' }; },
+    soloFork: async (key) => { t.calls.push(['soloFork', key]); return 'claude:fork1'; },
+    soloManage: async (action, key) => { t.calls.push(['soloManage', action, key]); return { action, total: 1, done: 1, ok: action === 'archive' ? 1 : 0, keys: [key], skipped: { channel: 0, busy: action === 'delete' ? 1 : 0, elsewhere: 0, fresh: 0, unavailable: 0, extra: 9 }, failed: 0, reason: '', stopped: false, secret: '/Users/me' }; },
+  });
+  for (const op of ['solo.pin', 'solo.rename', 'solo.fork', 'solo.manage']) assert.ok(REMOTE_OPS.includes(op), op);
+  assert.deepEqual(t.resultOf(await t.ask('solo.pin', { key: 'claude:k1', pinned: true })).value, { pinned: true });
+  assert.deepEqual(t.resultOf(await t.ask('solo.rename', { key: 'claude:k1', name: '주문 정리 2' })).value, { name: '주문 정리 2', savedToAi: 'later' });
+  assert.deepEqual(t.resultOf(await t.ask('solo.fork', { key: 'claude:k1' })).value, { key: 'claude:fork1' });
+  const archived = t.resultOf(await t.ask('solo.manage', { action: 'archive', key: 'claude:k1' })).value;
+  assert.deepEqual([archived.ok, archived.skipped], [1, { channel: 0, busy: 0, elsewhere: 0, fresh: 0, unavailable: 0 }]);
+  assert.ok(!JSON.stringify(archived).includes('/Users/me'), '실행부의 다른 값은 싣지 않음');
+  assert.equal(t.resultOf(await t.ask('solo.manage', { action: 'delete', key: 'claude:k1' })).value.skipped.busy, 1);
+  // 모양이 틀린 값: 실행부에 닿지 않음
+  const before = t.calls.length;
+  for (const [op, args] of [['solo.pin', { key: 'claude:k1', pinned: 'yes' }], ['solo.pin', { key: '../x', pinned: true }], ['solo.rename', { key: 'claude:k1', name: '  ' }], ['solo.rename', { key: 'claude:k1', name: 'a'.repeat(201) }], ['solo.manage', { action: 'unarchive', key: 'claude:k1' }], ['solo.manage', { action: 'wipe', key: 'claude:k1' }], ['solo.fork', { key: 7 }]]) {
+    const r = t.resultOf(await t.ask(op, args));
+    assert.equal(r.ok, false, `${op} ${JSON.stringify(args)}`);
+    assert.equal(r.error.code, 'bad_request');
+  }
+  assert.equal(t.calls.length, before);
+  assert.deepEqual(t.calls.slice(-5).map((c) => c[0]), ['soloPin', 'soloRename', 'soloFork', 'soloManage', 'soloManage']);
+  // 옛 Mac(실행부가 없음)은 모르는 요청이라고 알려요
+  const old = setup();
+  assert.equal(old.resultOf(await old.ask('solo.pin', { key: 'claude:k1', pinned: true })).error.code, 'bad_op');
+});
+
 test('스트리밍: 보는 폰에만, 글 조각은 이어 붙여 묶고 생각 글·도구 입력/출력은 싣지 않으며, 끝·기록 줄·활동·오류가 순서대로', async () => {
   const t = setup();
   await t.ask('solo.send', { key: 'claude:k1', text: '시작' }, { from: PHONE });

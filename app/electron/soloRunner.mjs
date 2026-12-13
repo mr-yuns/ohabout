@@ -1173,7 +1173,8 @@ export class SoloRunner {
    * 도는 동안의 상태는 this.job(jobState() 로 화면에, 조정부의 busyRooms 로 끄기 확인에). onProgress({ action, done, total })
    * → { action, total, done, ok, skipped: { channel, busy, elsewhere, fresh, unavailable }, failed, reason, stopped }
    */
-  async manage(action, keys, { signal = null, onProgress = () => {}, concurrency = MANAGE_CONCURRENCY } = {}) {
+  // confirmed: 폰이 자기 확인 시트로 이미 물은 삭제(원격 solo.manage, 한 번에 하나). 이때는 Mac 의 확인 창을 다시 띄우지 않아요(폰을 든 사람이 Mac 앞에 없음).
+  async manage(action, keys, { signal = null, onProgress = () => {}, concurrency = MANAGE_CONCURRENCY, confirmed = false } = {}) {
     if (!MANAGE_ACTIONS.includes(action)) throw friendly(t('notes.local.solo.requestFailed'));
     if (!this.orch.me || !this.store || !this.source) throw friendly(t('notes.local.solo.signInFirst'));
     if (this.job) throw friendly(t('notes.local.solo.cleaningUp'));
@@ -1185,7 +1186,7 @@ export class SoloRunner {
     // 다른 앱(Claude Code)에서 열려 있는 세션은 삭제할 때 Claude 세션마다 다시 읽습니다(처리하는 동안 새로 열 수 있음. 읽기는 작은 폴더 하나라 가볍습니다).
     const openNow = async () => new Set((await Promise.resolve().then(() => api.claudeElsewhere?.() || []).catch(() => [])).map(normSessionId));
     // 삭제는 되돌릴 수 없으므로 메인 프로세스의 확인 창(질문은 여기서 정함)을 거칩니다. 거절하면 아무것도 지우지 않습니다.
-    if (action === 'delete') {
+    if (action === 'delete' && !confirmed) {
       const busy = this.busyKeys();
       const answer = this.confirm ? await this.confirm({ message: deleteAsk(list, { busy: list.filter((k) => busy.has(k)).length }) }) : { ok: false };
       if (!answer?.ok) return { ...out, cancelled: true };

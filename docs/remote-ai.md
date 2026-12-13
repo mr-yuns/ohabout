@@ -70,6 +70,10 @@
 | `solo.start` | `{ ai, folder, model? }` ai: `claude`·`codex`, folder: 경로·`''`(기본 작업 폴더) | `{ key }` | `remoteFolder` 확인 → `solo.create` |
 | `solo.send` | `{ key, text, image? }` image: `{ name, data(base64url) }` 128KB 이하 그림 | `{ queued:true }` | `solo.prepare(key,{remote:true})` → `solo.chat` (solo:chat 과 같음, "/" 명령·앱 명령 없음) |
 | `solo.stop` | `{ key }` | `{ stopped }` | `orchestrator.cancel` |
+| `solo.pin` | `{ key, pinned }` | `{ pinned }` 폰 목록 줄의 밀기·길게 누르기(고정·고정 해제). 옛 Mac 은 `bad_op` | `solo.pin`(Mac 화면의 `solo:pin` 과 같음) |
+| `solo.rename` | `{ key, name }`(200자 안) | `{ name, savedToAi }` savedToAi: `true`·`false`·`'later'`(Mac 의 이름 바꾸기 알림과 같은 뜻) | `solo.rename`(`solo:rename` 과 같음) |
+| `solo.fork` | `{ key }` | `{ key }` 새로 갈라진 작업 | `solo.fork`(`solo:fork` 와 같음) |
+| `solo.manage` | `{ action:'archive'|'delete', key }` 줄 하나 | `{ action, total, done, ok, failed, reason, stopped, skipped:{ channel, busy, elsewhere, fresh, unavailable } }` 폰이 `manageResult` 로 알림 글을 만듦. 삭제는 폰이 확인 시트로 물은 뒤에만 보내므로 Mac 확인 창을 다시 띄우지 않음. 보관 해제는 없음(보관한 대화는 폰 목록에 오지 않음) | `solo.manage(action, [key], { confirmed })`(`solo:manage` 와 같은 `runManage` 줄 세우기) |
 | `solo.watch` | `{ key }` | `{ scope, live:{ streamId, kind, startedAt, parts }|null, queued, activity, recent }` | `live.snapshot`, 이번 실행의 줄 |
 | `room.ask` | `{ roomId, text, image? }` | `{ queued:true }` | `notReadyReason` → `orchestrator.chat` (ai:chat 과 같음) |
 | `room.rewrite` | `{ roomId, text, style }` style: `short`·`polite`·`question` | `{ text }` 다듬은 글(보내지 않음, 폰이 미리 보고 [이 글로 바꾸기]로만 입력칸에 넣음). 옛 Mac 은 `bad_op` | `orchestrator.rewrite`(Mac 입력창의 문장 다듬기 `ai:rewrite` 와 같음) |
