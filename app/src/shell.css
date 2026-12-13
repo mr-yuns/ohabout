@@ -343,7 +343,7 @@
 
 /* 카드(투표·사다리·게임): 같은 문법 — 올린 면, 1px 선, --r-lg, 옅은 그림자 */
 .poll-card, .ladder-card, .game-card { background: var(--surface); border-color: var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-soft); }
-.poll-card { width: min(400px, 100%); padding: 12px; gap: 7px; }
+.poll-card { width: min(400px, 100%); padding: 12px; gap: 8px; }
 .poll-option { min-height: 34px; border-radius: var(--r-ctl); transition: border-color var(--dur-fast), transform var(--dur-press, 90ms) var(--ease-soft); }
 .poll-option:not(:disabled):hover { border-color: var(--muted); }
 .poll-option:not(:disabled):active { transform: scale(.985); }
@@ -404,7 +404,7 @@
 /* ---------- 찾기(⌘K) ---------- 유리 면, --r-xxl, 고른 줄 표시가 미끄러지고(slideThumb 'pal'), 항목 앞 타일 */
 .palette { background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-pop), inset 0 1px 0 var(--edge); width: 560px; }
 .palette-input { height: 52px; padding: 0 16px; border-bottom-color: var(--line); }
-.palette-list { position: relative; isolation: isolate; padding: 6px 8px 8px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 12%, transparent) transparent; }
+.palette-list { position: relative; isolation: isolate; padding: 8px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 12%, transparent) transparent; }
 .palette-list::-webkit-scrollbar { width: 6px; }
 .palette-list::-webkit-scrollbar-track { background: transparent; }
 .palette-list::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); }

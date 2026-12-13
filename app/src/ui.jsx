@@ -517,7 +517,7 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     items[nextMenuIndex(items.length, items.indexOf(document.activeElement), key)]?.focus();
   } : undefined;
   return createPortal(
-    <div className={`menu${className ? ` ${className}` : ''}`} ref={ref} style={{ ...style, width }} role="menu" aria-label={label} onKeyDown={onKeyDown}>
+    <div className={`menu${className ? ` ${className}` : ''}`} ref={ref} style={{ ...style, minWidth: width }} role="menu" aria-label={label} onKeyDown={onKeyDown}>
       {children}
     </div>,
     document.body,
