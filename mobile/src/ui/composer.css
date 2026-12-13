@@ -22,3 +22,8 @@
 .composer-card .composer-reply { margin: 0 0 2px; padding: 2px 0 4px 10px; border-radius: 0; border-bottom: 1px solid var(--line-soft); background: none; color: var(--sub); font-size: var(--fs-md); }
 .composer-card .composer-ask { color: var(--t0-ink); }
 .composer-card .composer-files { margin: 6px 6px 2px; }
+/* 멘션 칠하기(Mac textarea::highlight(ohabout-mention) 과 같은 색): 멘션이 있을 때만 글 칸 글자를 투명하게 하고, 뒤 판(.composer-mirror)에 같은 글을 같은 자리에 그려 멘션만 강조색으로 */
+.composer-card .composer-text { position: relative; }
+.composer-card .composer-mirror { position: absolute; inset: 0; max-height: 10rem; overflow: hidden; padding: 8px 8px 4px; font-size: var(--fs-input); line-height: var(--lh-long); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); pointer-events: none; }
+.composer-card .composer-mirror .mention { color: var(--accent-ink); }
+.composer .composer-card textarea.composer-input.has-marks { position: relative; color: transparent; caret-color: var(--ink); -webkit-text-fill-color: transparent; }

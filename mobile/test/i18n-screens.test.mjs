@@ -160,3 +160,19 @@ test('채널·다이렉트 메시지 목록(Chats): en 은 영어에 한글 없�
     assert.ok(textOf(koDm).includes('다이렉트 메시지'));
   });
 });
+
+test('입력칸 멘션 칠하기(Mac useMentionHighlights 와 같은 이름·범위): 사람·봇 멘션만 .mention 으로, 멘션이 없으면 판도 없음', async () => {
+  await withScreens(async (server, draw) => {
+    const { default: Composer } = await server.ssrLoadModule('/src/ui/Composer.jsx');
+    const box = (text) => {
+      const state = { text, replyTo: null, askTo: null, busy: false, error: '', files: [] };
+      const draft = { subscribe: () => () => {}, snapshot: () => state, edit() {} };
+      return React.createElement(Composer, { room: {}, roomId: 1, draft, members: [{ userId: 1, name: '김하늘' }, { userId: 2, name: '이동료', ai: 'claude' }], me: { id: 1 }, onSend() {}, onOpenFile() {}, toast() {}, svcBots: [{ id: 5, name: 'CI 지킴이' }] });
+    };
+    const html = draw('ko', box('@이동료 확인 부탁해요 @CI 지킴이 a@이동료.com'));
+    assert.match(html, /<div class="composer-mirror" aria-hidden="true"><span class="mention">@이동료<\/span> 확인 부탁해요 <span class="mention">@CI 지킴이<\/span> a@이동료\.com/);
+    assert.match(html, /class="composer-input has-marks"/);
+    const plain = draw('ko', box('그냥 글'));
+    assert.doesNotMatch(plain, /composer-mirror|has-marks/);
+  });
+});

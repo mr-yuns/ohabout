@@ -4,7 +4,7 @@
 // + 단추: 사진 찍기 · 사진·파일 · 투표 만들기 · 게임(Mac + 메뉴의 파일 첨부·투표 만들기·게임). 사람에게 질문을 고르면 글 칸 위에 "○○ 님에게 질문" 줄이 붙고,
 // 보내면 일반 글 대신 그 사람에게 질문으로 올라갑니다(Mac 의 질문 모드와 같은 질문 카드).
 // 화면 키보드가 올라오면 입력칸이 키보드와 같은 움직임으로 따라 올라가 키보드 바로 위에 붙습니다(keyboard.js).
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { TEXT_MAX, FILE_MAX } from '@core/content.mjs';
 import EmojiPicker from '@app/components/EmojiPicker.jsx';
@@ -23,6 +23,8 @@ import './composer.css';
 import { askableMembers, botNameOf, mentionLabelOf } from '@core/botName.mjs';
 import { aiMentionStatusLabel } from '../../../app/electron/aiMentionText.mjs';
 import { mentionChoices, pickMentionEdit, replyCancelPatch } from './roomDraft.js';
+import { draftMentionRanges, mentionSource } from '@app/lib/mentions.js';
+import { mentionNamesOf } from '@app/lib/mentionPick.js';
 import { SvcPick } from './ServiceBots.jsx';
 import { aiLabelOf, MSG_LIMIT } from '@app/lib/format.js';
 import { REWRITE_STYLES, rewriteDropReason, rewriteSourceMatches } from '@app/lib/rewrite.js';
@@ -85,6 +87,10 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
   const listRef = useListInput();
   const setInput = useCallback((el) => { input.current = el; listRef(el); }, [listRef]);
   const others = members.filter((m) => m.userId !== me.id && m.name && !m.disabled);
+  // 입력칸 멘션 칠하기(Mac Composer 의 useMentionHighlights 와 같은 이름·같은 범위·같은 색 --accent-ink).
+  // Mac 은 Chromium 의 값 범위 강조를 쓰지만 iOS·Android 웹뷰에는 없어, 글 칸 뒤에 같은 글을 그린 판(.composer-mirror)에서 멘션만 칠해요.
+  const mentionRe = useMemo(() => mentionSource([...mentionNamesOf(members), ...svcBots.map((b) => b.name)], !dm && others.length > 0), [members, svcBots, dm, others.length]);
+  const mirror = useRef(null);
   // 질문 받을 사람(Mac 과 같은 core/botName.mjs askableMembers)
   const askable = askableMembers(others);
   const tools = composerTools({ thread, dm, others: askable.length });
@@ -357,8 +363,19 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
             })}
           </ul>
         ) : null}
+        <div className="composer-text">
+        {(() => {
+          const marks = draftMentionRanges(text, mentionRe);
+          if (!marks.length) return null;
+          const parts = [];
+          let at = 0;
+          marks.forEach(([a, b], i) => { if (a > at) parts.push(text.slice(at, a)); parts.push(<span key={i} className="mention">{text.slice(a, b)}</span>); at = b; });
+          parts.push(`${text.slice(at)}\u200b`); // 끝 줄바꿈도 글 칸과 같은 높이로
+          return <div ref={mirror} className="composer-mirror" aria-hidden="true">{parts}</div>;
+        })()}
         <textarea
-          ref={setInput} className="composer-input" rows={1} value={text} placeholder={t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : t('composer.ph.message')} enterKeyHint="enter"
+          ref={setInput} className={`composer-input${draftMentionRanges(text, mentionRe).length ? ' has-marks' : ''}`} rows={1}
+          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} value={text} placeholder={t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : t('composer.ph.message')} enterKeyHint="enter"
           onPaste={onPaste}
           onFocus={() => setPasteTarget(true)}
           onBlur={() => setPasteTarget(false)}
@@ -370,6 +387,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
           onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
           maxLength={TEXT_MAX + 1}
         />
+        </div>
         {/* 도구 줄(Mac 과 같은 차례): [+ 넣기] 이모지 @ | 사람에게 질문 · 문장 다듬기 ……… 보내기. 눌러도 글 칸의 키보드를 내리지 않아요. */}
         <div className="composer-tools">
           <button type="button" className={`icon-btn composer-plus${toolMenu ? ' on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => { haptic('tap'); setToolMenu(true); }} aria-label={t('composer.add')} aria-haspopup="dialog"><Icon.Plus size={20} /></button>
