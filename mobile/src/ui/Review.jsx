@@ -148,8 +148,8 @@ export function ScopeBar({ sc, onScope, folders, folder, onFolder, bases, base, 
   const multi = folders.length > 1;
   return (
     <div className="rv-bar">
-      <div className="rv-seg chat-chips" role="radiogroup" aria-label={t('review.scope.label')} data-hscroll>
-        {REVIEW_SCOPES.map((s) => <button key={s} type="button" role="radio" aria-checked={sc === s} className={`chat-chip rv-chip${sc === s ? ' on' : ''}`} onClick={() => onScope(s)}>{t(`review.scope.${s}`)}</button>)}
+      <div className="rv-seg chat-chips" role="group" aria-label={t('review.scope.label')} data-hscroll>
+        {REVIEW_SCOPES.map((s) => <button key={s} type="button" aria-pressed={sc === s} className={`chat-chip rv-chip${sc === s ? ' on' : ''}`} onClick={() => onScope(s)}>{t(`review.scope.${s}`)}</button>)}
       </div>
       {multi || bases.length ? (
         <div className="rv-pick">

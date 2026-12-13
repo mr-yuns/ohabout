@@ -483,11 +483,13 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
       ) : null}
       {/* Mac 작업 화면 입력칸과 같은 카드: 위에 글 칸, 아래 도구 줄 [그림 붙이기] · (모델·승인 방식 칩, foot) ……… 보내기/멈추기(ui/composer.css) */}
       <div className="composer-card">
+        <div className="composer-text">
         <textarea
           ref={setInput} className="composer-input" rows={1} value={text} disabled={disabled} placeholder={disabled ? t('mobile.aiParts.macOffPlaceholder') : placeholder}
           aria-label={placeholder} enterKeyHint="enter" maxLength={TEXT_MAX + 1} onChange={(e) => setText(e.target.value)}
           onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(t('mobile.composer.pasteCut', { max: TEXT_MAX }), 'bad'); } }}
         />
+        </div>
         <div className="composer-tools">
           <button type="button" className="icon-btn composer-attach-tool" disabled={disabled} onClick={() => { haptic('tap'); picker.current?.click(); }} aria-label={t('mobile.aiParts.attach')}><Icon.Clip size={20} /></button>
           <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
