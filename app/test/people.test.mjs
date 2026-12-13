@@ -166,7 +166,7 @@ test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명�
   assert.match(head, /<details className="more-settings">\s*<summary>진행 단계<\/summary>\s*<StageEditor/);
   for (const f of ['진행 방식', '채널 목표와 기준 자료', '링크', '내 담당 역할', '함께할 사람의 담당 역할']) { assert.ok(head.includes(`label="${f}"`), f); assert.ok(!more.includes(`label="${f}"`), f); }
   // 한 명만 골라도 다이렉트 메시지로 바꾸지 않고 그룹으로 만든다: 방 만들기 요청에 invite 를 그대로 실음
-  assert.match(d, /kind, visibility: 'private', spaceId: space\?\.id, role: roleText\(myRole\), ai: startAi\(defaultAi\), invite: invite\.map/);
+  assert.match(d, /kind, visibility, spaceId: space\?\.id, role: roleText\(myRole\), ai: startAi\(defaultAi\), invite: invite\.map/);
   assert.ok(!/api\('POST', '\/api\/dm'/.test(d));
 });
 

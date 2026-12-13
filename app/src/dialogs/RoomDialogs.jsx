@@ -2,7 +2,7 @@ import { roomKeys } from '../lib/roomNav.js';
 import { CHAT_TAB_SHORTCUTS } from '../lib/sessionKeys.js';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { modEnterHandler } from '../lib/submitKey.js';
-import { Avatar, BusyButton, ErrorLine, Field, Icon, IconButton, Kbd, Modal, Seg, Select, Toggle } from '../ui.jsx';
+import { Avatar, BusyButton, Confirm, ErrorLine, Field, Icon, IconButton, Kbd, Modal, RoomTile, Seg, Select, Toggle } from '../ui.jsx';
 import { sentenceLines } from '../lib/lines.js';
 import { ROLE_PRESETS } from '../lib/format.js';
 import { GUIDE_MAX } from '../lib/guideFile.js';
@@ -32,6 +32,11 @@ const artifactKinds = (t) => ['plan', 'design', 'api', 'handoff', 'other'].map((
 // 칸 제목 옆 도움말(? 말풍선) 글. 늘 보이던 설명 글을 여기로 옮겼습니다(칸 아래 hint 는 입력 검사·상태처럼 바뀌는 글에만 씀).
 // 고를 역할: 이 채널 단계에 적힌 역할을 먼저, 그다음 자주 쓰는 역할(내 AI 메뉴의 역할 칩과 같은 목록)
 const roleOptions = (stages) => [...new Set([...stages.flatMap(stageRoles), ...ROLE_PRESETS])];
+// 채널 공개 범위 고르기(만들기·설정 창이 같이 씀): 비공개(기본, 초대받은 사람만)·공개(워크스페이스 구성원이 찾아 참여)
+const visibilityOptions = (t) => [
+  { value: 'private', label: t('room.dlg.visPrivate'), desc: t('room.dlg.visPrivateDesc') },
+  { value: 'public', label: t('room.dlg.visPublic'), desc: t('room.dlg.visPublicDesc') },
+];
 
 /**
  * 역할 입력칸: 적으면서 앱 모양의 추천 목록에서 고릅니다(브라우저 기본 목록 대신). 방향키·Enter 로 고르고 Esc 로 목록만 닫습니다.
@@ -171,6 +176,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   const [titleTouched, setTitleTouched] = useState(false); // 이름 칸을 건드린 뒤에만 '입력해 주세요'를 보여 줍니다.
   const [description, setDescription] = useState('');
   const [invite, setInvite] = useState([]);
+  const [visibility, setVisibility] = useState('private'); // 공개 범위(기본 비공개). 비공개면 위 '함께할 사람'에서 고른 사람만 들어와요.
   const [myRole, setMyRole] = useState('');
   const [guideLoading, setGuideLoading] = useState(false);
   // 진행 방식(lib/presets.js): 고르면 진행 단계·작업 흐름·AI 지침 서식이 채워지고, 그 뒤에도 고칠 수 있습니다. 처음에는 자유 논의.
@@ -228,7 +234,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   const finalTitle = title.trim() || autoTitle;
   const { busy, error, submit } = useSubmit(async () => {
     const snap = await window.room.api('POST', '/api/rooms', {
-      title: finalTitle, description: description.trim(), kind, visibility: 'private', spaceId: space?.id, role: roleText(myRole), ai: startAi(defaultAi), invite: invite.map((u) => ({ userId: u.id, role: roleText(u.role) })),
+      title: finalTitle, description: description.trim(), kind, visibility, spaceId: space?.id, role: roleText(myRole), ai: startAi(defaultAi), invite: invite.map((u) => ({ userId: u.id, role: roleText(u.role) })),
       ...(kind === 'feature' && stagesChanged ? { stages: stagesPayload(stages) } : {}),
       // Creating the channel records shared context. Starting a personal work area is a separate action.
       // 서버는 flow 를 주지 않으면 기능 개발 방을 켠 채로 만들므로 false 를 꼭 실어 보냅니다.
@@ -268,7 +274,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   const guidePlaceholder = guideExample(t, preset);
   // 처음 모습에서 바꾼 것이 있으면 Esc 로 닫지 않습니다. 만들 때 보내는 값(워크스페이스·내 역할·진행 방식·작업 흐름 포함)을 모두 봅니다.
   const edited = !!(title.trim() || description.trim() || guideEdited || invite.length || stagesEdited || link.trim()
-    || myRole.trim() || flow !== first.flow || spaceId !== viewing?.id || preset !== 'discussion');
+    || myRole.trim() || flow !== first.flow || spaceId !== viewing?.id || preset !== 'discussion' || visibility !== 'private');
 
   return (
     <Modal lockOutside lockEscape={edited} size="pick-dialog" title={t('room.dlg.newTitle')} onClose={onClose} foot={(
@@ -296,6 +302,9 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
       <Field label={t('room.dlg.channelName')} htmlFor="room-title" optional={invite.length > 0} hint={title.trim() || !titleTouched ? undefined : t('room.dlg.nameAuto')}>
         <input id="room-title" className="input" value={title} maxLength={80} placeholder={autoTitle || t('room.dlg.nameEx')} onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !blockReason && !busy && submit()} />
         {same && finalTitle && <span className="hint warn">{t('room.dlg.sameName')}</span>}
+      </Field>
+      <Field label={t('room.dlg.visibility')}>
+        <Seg cols={2} aria-label={t('room.dlg.visibility')} value={visibility} onChange={setVisibility} options={visibilityOptions(t)} />
       </Field>
       {/* 그룹 대화의 진행 방식·진행 단계·담당 역할은 늘 펼쳐 보여요(그룹 대화를 열 때 고르는 것). 워크스페이스·설명·AI 지침만 더 보기에 둡니다. */}
       <Field label={t('room.dlg.how')}>
@@ -415,6 +424,9 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
   const [title, setTitle, titleChanged] = useBaseField(room.title, sameText);
   const [description, setDescription, descriptionChanged] = useBaseField(room.description || '', sameText);
   const [kind, setKind, kindChanged] = useBaseField(room.kind);
+  // 공개 범위: 이름·설명처럼 채널 구성원이면 바꿔요. 비공개 → 공개는 저장 전에 한 번 묻습니다(누가 찾아 들어오고 무엇을 보게 되는지).
+  const [visibility, setVisibility, visibilityChanged] = useBaseField(room.visibility === 'public' ? 'public' : 'private');
+  const [askPublic, setAskPublic] = useState(false);
   // AI 지침·링크 칸: 바뀌었는지는 칸을 채운 때의 값(base)과 견줍니다(lib/lockedField.js). 창을 연 동안 열쇠가 도착하거나 다른 사람이 바꿔도
   // 내가 고치지 않은 칸을 보내 지우거나 되돌리지 않게. guideDraft: 방을 만들 때 쓴 지침을 올리지 못해 다시 올리는 경우
   const [guideField, setGuideField] = useState(() => openField({ text: room.aiGuide, locked: room.aiGuideLocked, draft: guideDraft }));
@@ -453,6 +465,7 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
   if (titleChanged) patch.title = title.trim();
   if (descriptionChanged) patch.description = description.trim();
   if (kindChanged) patch.kind = kind;
+  if (visibilityChanged && !room.dm) patch.visibility = visibility;
   if (kind === 'feature' && stagesChanged) patch.stages = stagesPayload(stages);
   if (kind === 'feature' && flowChanged) patch.flow = flow;
   if (guideChanged) patch.aiGuide = aiGuide.trim();
@@ -464,15 +477,22 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
     if (edited) await window.room.api('PATCH', `/api/rooms/${room.id}`, patch);
     onClose();
   });
+  const save = () => (patch.visibility === 'public' && room.visibility !== 'public' ? setAskPublic(true) : submit());
   return (
+    <>
     <Modal lockOutside lockEscape={edited} title={t('room.dlg.settingsTitle')} onClose={onClose} foot={(
       <>
         <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
-        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.saving')} disabled={!title.trim() || guideLoading || !!stagesError || guideOver || !!linkCheck.problem} onClick={submit}>{t('common.save')}</BusyButton>
+        <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.saving')} disabled={!title.trim() || guideLoading || !!stagesError || guideOver || !!linkCheck.problem} onClick={save}>{t('common.save')}</BusyButton>
       </>
     )}>
       <Field label={t('room.dlg.channelName')} htmlFor="rs-title"><input id="rs-title" className="input" autoFocus value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></Field>
       <Field label={t('room.dlg.description')} htmlFor="rs-desc" optional help={t('room.dlg.descHelp')}><input id="rs-desc" className="input" value={description} maxLength={300} onChange={(e) => setDescription(e.target.value)} /></Field>
+      {!room.dm && (
+        <Field label={t('room.dlg.visibility')}>
+          <Seg cols={2} aria-label={t('room.dlg.visibility')} value={visibility} onChange={setVisibility} options={visibilityOptions(t)} />
+        </Field>
+      )}
       <Field label={t('room.dlg.type')}>
         <Seg cols={2} value={kind} onChange={setKind} options={[
           { value: 'feature', label: t('room.dlg.typeFeature'), desc: t('room.dlg.typeFeatureDesc') },
@@ -516,6 +536,12 @@ export function RoomSettingsDialog({ snap, space, guideDraft, linkDraft, onClose
       )}
       {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
     </Modal>
+    {askPublic && (
+      // 들어온 사람이 무엇을 보는지는 '새 구성원에게 이전 메시지 보이기'를 따라요(저장할 값 기준). 메시지는 구성원이 승인한 뒤 열려요.
+      <Confirm title={`${t('room.dlg.visPublicAsk')}\n${t('room.dlg.visPublicAskBody', { history: hasHistory ? historyVisible : room.historyVisible !== false })}`}
+        confirmLabel={t('room.dlg.visPublicConfirm')} danger={false} onClose={() => setAskPublic(false)} onConfirm={async () => { setAskPublic(false); await submit(); }} />
+    )}
+    </>
   );
 }
 
@@ -625,3 +651,66 @@ export function DmDialog({ user, online, space, favorites = [], onClose, onPick 
   );
 }
 
+
+// 채널 둘러보기: 고른 워크스페이스의 공개 채널 가운데 아직 참여하지 않은 것(서버가 비공개 채널은 주지 않음).
+// [참여]를 누르면 바로 구성원이 되고, 그 줄이 [열기]로 바뀌어요. 메시지는 구성원이 승인하면 보여요(그 사이 입력칸이 기다리는 중으로 보임).
+export function BrowseChannelsDialog({ space: viewing, spaces = [], onClose, onJoined, onOpen }) {
+  const { t } = useT();
+  const [spaceId, setSpaceId] = useState(viewing?.id ?? spaces.find((x) => x.isDefault)?.id ?? spaces[0]?.id);
+  const [q, setQ] = useState('');
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const [joined, setJoined] = useState([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!spaceId) return undefined;
+    let alive = true;
+    setResult(null);
+    window.room.api('GET', `/api/spaces/${spaceId}/public-rooms`)
+      .then((r) => alive && setResult({ rooms: r.rooms || [] }), (e) => alive && setResult({ error: failure(e, 'room.browse.loadFailed') }));
+    return () => { alive = false; };
+  }, [spaceId, attempt]);
+  const needle = q.trim().toLowerCase();
+  const list = (result?.rooms || []).filter((r) => !needle || `${r.title} ${r.description || ''}`.toLowerCase().includes(needle));
+  async function join(r) {
+    setError('');
+    try {
+      await window.room.api('POST', `/api/rooms/${r.id}/join-public`, {});
+      setJoined((ids) => [...ids, r.id]);
+      await onJoined?.(r.id);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  return (
+    <Modal size="pick-dialog" title={t('room.browse.title')} desc={t('room.browse.desc')} onClose={onClose}>
+      {spaces.length > 1 && (
+        <Field label={t('room.browse.workspace')} htmlFor="browse-space">
+          <Select id="browse-space" value={spaceId} onChange={setSpaceId} icon={<Icon.Layers size={14} />} options={spaces.map((x) => ({ value: x.id, label: x.isDefault ? t('nav.allWorkspaces') : x.name }))} />
+        </Field>
+      )}
+      <div className="user-search">
+        <div className="search-field"><Icon.Search size={16} /><input autoFocus value={q} placeholder={t('room.browse.searchPh')} onChange={(e) => setQ(e.target.value)} aria-label={t('room.browse.search')} /></div>
+        {result?.error && <ErrorLine text={failureText(t, result.error)} onRetry={() => setAttempt((n) => n + 1)} />}
+        <ul className="user-list browse-list" aria-busy={!result}>
+          {list.map((r) => (
+            <li key={r.id}>
+              <RoomTile id={r.id} title={r.title} size={28} />
+              <span className="member-text">
+                <span className="member-name">{r.title}</span>
+                <span className="member-sub">{[t('room.browse.members', { n: r.memberCount }), r.description].filter(Boolean).join(' · ')}</span>
+              </span>
+              {joined.includes(r.id)
+                ? <button type="button" className="btn sm" onClick={() => onOpen(r.id)}>{t('room.browse.open')}</button>
+                : <BusyButton className="btn sm primary" aria-label={t('room.browse.joinName', { name: r.title })} onClick={() => join(r)}>{t('room.browse.join')}</BusyButton>}
+            </li>
+          ))}
+          {result?.rooms && list.length === 0 && (
+            <li className="user-empty">{needle ? t('room.browse.noMatch') : sentenceLines(`${t('room.browse.empty')} ${t('room.browse.emptyHint')}`)}</li>
+          )}
+        </ul>
+      </div>
+      {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
+    </Modal>
+  );
+}

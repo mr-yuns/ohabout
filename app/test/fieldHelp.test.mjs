@@ -50,8 +50,10 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
   assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional=\{invite\.length > 0\} hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
   assert.match(room, /onChange=\{\(e\) => \{ setTitle\(e\.target\.value\); setTitleTouched\(true\); \}\}/);
-  assert.doesNotMatch(room, /공개 범위|visibility, setVisibility/); // 공개 범위 칸은 없음(모든 방이 초대 전용)
-  assert.match(room, /kind, visibility: 'private', spaceId: space\?\.id/);
+  // 공개 범위: 이름이 설명하는 칸이라 도움말 없이 고르기 칸만(고르기마다 설명 글), 새 채널은 기본 비공개
+  assert.match(room, /<Field label="공개 범위">\n\s*<Seg cols=\{2\} aria-label="공개 범위" value=\{visibility\}/);
+  assert.match(room, /useState\('private'\); \/\/ 공개 범위\(기본 비공개\)/);
+  assert.match(room, /kind, visibility, spaceId: space\?\.id/);
   assert.match(read('dialogs/SpaceDialogs.jsx'), /<Field label="설명" htmlFor="space-desc" optional>/);
   assert.match(read('dialogs/SpaceDialogs.jsx'), /<Field label="새 채널의 기본 진행 단계">/);
   // 개선 요청 첨부: 물음표 대신 칸 옆 작은 글

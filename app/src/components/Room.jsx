@@ -192,6 +192,10 @@ export function RoomHeader({ preview = false, spaceName, snap, user, info, onlin
                 <h1 title={room.description ? `${room.title}\n${room.description}` : room.title}>{room.title}</h1>
                 {canRename && fit.rename && <IconButton className="room-title-edit" label={t('chat.room.rename')} onClick={() => setTitleEdit(room.title)}><Icon.Edit size={14} /></IconButton>}
                 {info.favorite && !room.dm && <span className="head-meta fav" aria-label={t('chat.room.favorite')}><Icon.Star size={14} /></span>}
+                {/* 공개 범위 표시: 공개 채널(워크스페이스 누구나 참여)·비공개 채널(초대받은 사람만). 바꾸기는 채널 설정에서 */}
+                {!room.dm && (room.visibility === 'public'
+                  ? <span className="head-meta" role="img" title={t('room.dlg.visPublicMark')} aria-label={t('room.dlg.visPublicMark')}><Icon.Globe size={14} /></span>
+                  : <span className="head-meta" role="img" title={t('room.dlg.visPrivateMark')} aria-label={t('room.dlg.visPrivateMark')}><Icon.Lock size={14} /></span>)}
                 {room.questionContext && <span className="head-meta" title={t('chat.room.questionContext')}><Icon.Bot size={14} /></span>}
                 {info.muted && <span className="head-meta" title={t('chat.room.muted')}><Icon.BellOff size={14} /></span>}
                 {room.kind === 'feature' && (

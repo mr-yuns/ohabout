@@ -259,12 +259,12 @@ test('초대: 초대하는 앱이 방 열쇠를 새 참여자용으로 잠가 �
   assert.equal(pub.vault.decryptForRoom(P.room, 'chat', 1, P.firstMessage.body), '비공개 방의 첫 글');
 });
 
-test('공개로 만들어도 초대 전용: 방 열쇠는 구성원마다 잠그고, 초대받지 않은 공간 구성원은 열쇠를 받지 못함(초대하면 받음)', async () => {
+test('공개 채널도 방 열쇠는 구성원마다 잠그고, 들어오지 않은 공간 구성원은 열쇠를 받지 못함(초대하면 받음)', async () => {
   const { admin, back, pub } = P;
-  // 옛 앱이 공개로 보내도 서버는 초대 전용 방으로 만들고, 앱은 서버가 알려 준 대로 구성원마다 잠근 열쇠를 올림(공간 열쇠로 잠근 줄 없음)
+  // 공개 채널로 만들어도 서버는 열쇠 구조를 늘 '구성원마다'(private)로 알려 주고, 앱은 구성원마다 잠근 열쇠를 올림(공간 열쇠로 잠근 줄 없음)
   const snap = await viaApp(back, 'POST', '/api/rooms', { title: '공개 방', visibility: 'public' });
   const roomId = snap.room.id;
-  assert.equal(snap.room.visibility, 'private');
+  assert.equal(snap.room.visibility, 'public');
   assert.deepEqual(db('SELECT version, user_id, space_key_version FROM room_keys WHERE room_id = ?', roomId).map((r) => ({ ...r })), [{ version: 1, user_id: back.user.id, space_key_version: null }]);
   const sealed = await back.vault.encryptForRoom(roomId, 'chat', '초대 전용 방의 글');
   for (const p of [admin, pub]) {
@@ -347,12 +347,14 @@ test('팀 공간: 만든 앱이 공간 열쇠를 만들고, 넣을 때 건네주
   for (const p of [admin, back, pub]) assert.deepEqual(p.problems, []);
 });
 
-test('공개 범위는 없음: 공개로 바꿀 수 없고, 공개 방이던 때에 공간 열쇠로 잠가 둔 지난 열쇠는 구성원만 읽기 전용으로 풀며 새 열쇠는 구성원마다 잠금', async () => {
+test('공개로 바꿔도 열쇠는 그대로 구성원마다, 예전 공개 방이던 때에 공간 열쇠로 잠가 둔 지난 열쇠는 구성원만 읽기 전용으로 풀며 새 열쇠는 구성원마다 잠금', async () => {
   const { admin, back, pub } = P;
   const room = (await viaApp(admin, 'POST', '/api/rooms', { title: '옛 공개 방', invite: [{ userId: back.user.id }] })).room;
   const first = await admin.vault.encryptForRoom(room.id, 'chat', '공개 방이던 때의 글');
-  // 공개로 바꾸는 요청(옛 앱)은 거절되고, 열쇠는 그대로
-  await assert.rejects(admin.api('PATCH', `/api/rooms/${room.id}`, { visibility: 'public' }), { code: 'invite_only' });
+  // 공개 채널로 바꿔도 열쇠는 그대로(공간 열쇠로 다시 잠그지 않음). 다시 비공개로 되돌려 둠
+  await admin.api('PATCH', `/api/rooms/${room.id}`, { visibility: 'public' });
+  assert.deepEqual(db('SELECT visibility, key_stale, key_version FROM rooms WHERE id = ?', room.id).map((r) => ({ ...r })), [{ visibility: 'public', key_stale: 0, key_version: 1 }]);
+  await admin.api('PATCH', `/api/rooms/${room.id}`, { visibility: 'private' });
   assert.deepEqual(db('SELECT visibility, key_stale, key_version FROM rooms WHERE id = ?', room.id).map((r) => ({ ...r })), [{ visibility: 'private', key_stale: 0, key_version: 1 }]);
   // 예전 서버가 남긴 모양으로 되돌림: 1번 열쇠가 공간 열쇠로 잠긴 줄 하나뿐(받는 사람 0). 새 서버는 켤 때 이런 방을 "열쇠를 바꿔야 함"으로 표시함
   const home = db('SELECT space_id FROM rooms WHERE id = ?', room.id)[0].space_id;

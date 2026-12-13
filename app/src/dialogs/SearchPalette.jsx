@@ -32,6 +32,7 @@ const ACTIONS = [
   action('dm', Icon.Dm),
   action('theme', Icon.Moon, '⌘⇧L'),
   action('settings', Icon.Gear, '⌘,'),
+  action('browseChannels', Icon.Channels),
 ];
 const actionOf = (it, t) => (it.type === 'ask' ? t('nav.search.askAi') : it.type === 'act' ? t('nav.search.run') : it.type === 'room' ? (it.r.dm ? t('nav.search.openDm') : t('nav.search.openChannel')) : it.m.threadId ? t('nav.search.viewInThread') : t('nav.search.goToMessage'));
 

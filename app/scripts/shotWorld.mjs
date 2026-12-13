@@ -109,6 +109,8 @@ export const CHANNELS = [
     [[12, 5, 9, 5], 'lee', '새벽 경보는 DB 연결 풀 문제였어요. 정리해서 공유할게요.'],
   ], phoneMsgs: [[[11, 26, 3, 20], 'park', '새벽에 결제 API 응답이 느렸어요.']] },
   { key: 'infra', title: '인프라 점검', tone: 5, who: ['lee', 'park', 'me'], msgs: [], phoneTitle: '인프라 알림', phoneMsgs: [[[11, 27, 18, 2], 'lee', '배포 파이프라인이 끝났어요 · 3분 12초']] },
+  // 내가 아직 들어가지 않은 공개 채널: '채널 둘러보기'에 보임(내 채널 목록에는 없음)
+  { key: 'notice', title: '사내 공지', public: true, description: '회사 소식과 행사 안내', who: ['lee', 'kim', 'park'], msgs: [[[12, 1, 9, 0], 'lee', '12월 송년회는 19일 금요일이에요.']] },
 ];
 // 폰 기준 화면의 다이렉트 메시지: 세 사람만, 마지막 글이 다름
 export const PHONE_DMS = [
@@ -441,9 +443,9 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
     }
     const flow = FLOW[ch.key];
     const botAi = (k) => BOTS[ch.key]?.[k] || 'none';
-    const room = (await P[owner].c.req('POST', '/api/rooms', { title: (phone && ch.phoneTitle) || ch.title, kind: flow ? 'feature' : 'discussion', ...(ch.description ? { description: ch.description } : {}), ...(flow ? { stages: flow.stages.map((label) => ({ label })) } : {}), ai: botAi(owner), spaceId: space.id, role: PEOPLE[owner].title, invite: rest.map((k) => ({ userId: P[k].id })) })).room;
+    const room = (await P[owner].c.req('POST', '/api/rooms', { title: (phone && ch.phoneTitle) || ch.title, kind: flow ? 'feature' : 'discussion', ...(ch.description ? { description: ch.description } : {}), ...(flow ? { stages: flow.stages.map((label) => ({ label })) } : {}), ai: botAi(owner), spaceId: space.id, ...(ch.public ? { visibility: 'public' } : {}), role: PEOPLE[owner].title, invite: rest.map((k) => ({ userId: P[k].id })) })).room;
     ids.rooms[ch.key] = room.id;
-    roomTimes.set(room.id, { created: at(11, 25, 9, 0) + CHANNELS.indexOf(ch) * 60e3, last: 0, key: ch.key, unread: (phone && ch.phoneUnread !== undefined ? ch.phoneUnread : ch.unread) ?? 0, sent: [] });
+    roomTimes.set(room.id, { created: at(11, 25, 9, 0) + CHANNELS.indexOf(ch) * 60e3, last: 0, key: ch.key, unread: (phone && ch.phoneUnread !== undefined ? ch.phoneUnread : ch.unread) ?? 0, sent: [], notMine: !ch.who.includes('me') });
     for (const k of rest) await P[k].c.vault.sync();
     for (const k of rest) await soft(`${ch.title} 입장`, () => P[k].c.req('POST', `/api/rooms/${room.id}/join`, { role: PEOPLE[k].title, ai: botAi(k) }));
     await me.vault.sync();
@@ -487,6 +489,7 @@ export async function buildWorld({ base, db, clock, password, host = '', log = (
   // 알림 몇 개가 쌓이도록: 안 읽은 글은 이미 위에서 남은 상태. 읽음 처리는 하지 않음.
   // 안 읽은 수를 기준에 맞춤(나주인이 아닌 사람이 쓴 글 중 마지막 N개만 안 읽음)
   for (const [roomId, info] of roomTimes) {
+    if (info.notMine) continue; // 내가 들어가지 않은 공개 채널(채널 둘러보기 견본)
     const keep = Math.max(0, info.sent.length - info.unread);
     if (!info.unread) await soft('읽음', () => me.api('POST', `/api/rooms/${roomId}/read`, { all: true }));
     else if (keep > 0) await soft('읽음', () => me.api('POST', `/api/rooms/${roomId}/read`, { lastId: info.sent[keep - 1] }));
