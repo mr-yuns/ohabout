@@ -66,7 +66,7 @@
 .invite-pane { display: flex; flex-direction: column; gap: 12px; }
 .invite-back { align-self: flex-start; gap: 4px; }
 .invite-field { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
-.invite-field input { min-height: 48px; padding: 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font-size: var(--fs-input); } /* 입력칸 하나(48·12·테두리 --field-line·16) */
+.invite-field input { min-height: 48px; padding: 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font-size: var(--fs-input); } /* 입력칸 하나(48·12·테두리 --field-line·16) */
 .invite-h { margin: 8px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--sub); }
 .invite-links { margin: 0; padding: 0; list-style: none; }
 .invite-link { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-top: .5px solid var(--sep); }

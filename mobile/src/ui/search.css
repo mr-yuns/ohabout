@@ -1,7 +1,7 @@
 /* 찾기 화면(Search.jsx): 홈 위에 덮임. 입력칸 높이 40, 왼쪽 16, 취소와 12, 막대 높이 56, 막대 아래 가는 선 */
 .search-screen { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--tray-img), var(--tray); }
 .ms-bar { flex: none; display: flex; align-items: center; gap: 12px; height: calc(56px + var(--top)); padding: var(--top) calc(16px + var(--right)) 0 calc(16px + var(--left)); border-bottom: .5px solid var(--sep); }
-.ms-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-md); background: var(--surface); color: var(--sub); font-size: var(--fs-input); } /* 찾기칸 하나(mobile.css .search 와 같은 모양) */
+.ms-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 4px 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--sub); font-size: var(--fs-input); } /* 찾기칸 하나(mobile.css .search 와 같은 모양) */
 .ms-field:focus-within { border-color: var(--accent-ink); box-shadow: 0 0 0 3px var(--focus-ring); }
 .ms-field input { flex: 1; min-width: 0; height: 100%; padding: 0; margin: 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--ink); font-size: var(--fs-input); }
 .ms-field input:focus, .ms-field input:focus-visible { outline: 0; box-shadow: none; }

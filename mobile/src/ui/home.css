@@ -54,7 +54,7 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 
 /* 내 메모 */
 .home-screen .home-group .memo-new { flex-direction: column; align-items: stretch; padding: 12px 16px; gap: 8px; }
-.home-screen .home-group .memo-input { flex: none; border: 1px solid var(--field-edge); box-shadow: none; background: var(--glass-strong); border-radius: var(--r-md); padding: 8px 12px; font-size: var(--fs-input); line-height: var(--lh-body); min-height: 44px; }
+.home-screen .home-group .memo-input { flex: none; border: 1px solid var(--field-edge); box-shadow: none; background: var(--glass-strong); border-radius: var(--r-ctl); padding: 8px 12px; font-size: var(--fs-input); line-height: var(--lh-body); min-height: 44px; }
 .home-screen .home-group .memo-new-foot { display: flex; justify-content: flex-end; animation: fade .15s ease both; }
 .home-screen .home-group .memo-save { min-height: 44px; border-radius: var(--r-md); font-weight: 600; }
 .home-screen .home-group .memo-list { border-top: 1px solid var(--line); }
@@ -65,7 +65,7 @@ button.home-stat-c:focus-visible { outline: 2px solid var(--accent); outline-off
 .home-screen .home-group .memo-meta { font-size: var(--fs-sm); gap: 4px; }
 
 /* 찾기 칸(누르면 찾기 화면) */
-.home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); height: 40px; min-height: 0; margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); padding: 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-md); background: var(--surface); box-shadow: none; color: var(--sub); font-size: var(--fs-body); position: relative; text-align: left; }
+.home-screen .m-find { display: flex; align-items: center; gap: 8px; width: calc(100% - 2 * var(--gut) - var(--left) - var(--right)); height: 40px; min-height: 0; margin: 0 calc(var(--gut) + var(--right)) 16px calc(var(--gut) + var(--left)); padding: 0 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); box-shadow: none; color: var(--sub); font-size: var(--fs-body); position: relative; text-align: left; }
 .home-screen .m-find > svg { flex: none; width: 16px; height: 16px; } /* 찾기칸과 같은 모양(40·12·테두리)의 단추: 누르면 찾기 화면 */
 .home-screen .m-find::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: max(100%, var(--tap)); transform: translateY(-50%); } /* 누름 자리 44 */
 
