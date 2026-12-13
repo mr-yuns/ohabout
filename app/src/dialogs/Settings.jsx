@@ -325,7 +325,7 @@ function LicensesDialog({ onClose }) {
   );
 }
 
-function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
+function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToast }) {
   const { t } = useT();
   const [appVersion, setAppVersion] = useState('');
   const [wiped, setWiped] = useState(false);
@@ -385,6 +385,12 @@ function About({ whatsNewDot = false, onWhatsNew, onWiped, onToast }) {
         <ServiceLinks />
       </div>
       <div className="set-rows">
+        {onReplaySetup && (
+          <div className="set-row">
+            <SetTitle title={t('settings.about.setup')} desc={t('settings.about.setupDesc')} />
+            <button type="button" className="btn sm" onClick={onReplaySetup}>{t('settings.about.replaySetup')}</button>
+          </div>
+        )}
         <div className="set-row">
           <SetTitle title={t('settings.about.support')} desc={t('settings.about.supportDesc', { email: SUPPORT_EMAIL })} />
           <button type="button" className="btn sm" onClick={() => window.room.openExternal(`mailto:${SUPPORT_EMAIL}`)}><Icon.Mail size={14} />{t('settings.about.supportMail')}</button>
@@ -2115,7 +2121,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}
           {tab === 'language' && <LanguageTab prefs={prefs} onPrefs={onPrefs} />}
-          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onWiped={onWiped} onToast={onToast} />}
+          {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
           {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}
