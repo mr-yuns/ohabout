@@ -1,6 +1,6 @@
 /* 설정 화면 틀: 창 바탕(--tray) 위에 왼쪽 메뉴가 얹히고, 본문은 둥근 카드로 떠 있어요. 같은 부품의 옛 정의(styles.css)를 이기게 shell.css 뒤에 불러요. */
 .page.settings { background: var(--tray-img), var(--tray); padding: 8px 8px 8px 0; box-sizing: border-box; font-size: var(--fs-ui); }
-.page.settings .set-nav { flex: none; width: 248px; padding: 43px 8px 4px 10px; background: transparent; border-right: 0; overflow-y: auto; scrollbar-width: none; }
+.page.settings .set-nav { flex: none; width: 248px; padding: 0 12px 12px; background: transparent; border-right: 0; overflow-y: auto; scrollbar-width: none; }
 .page.settings .set-nav::-webkit-scrollbar { display: none; }
 .page.settings .set-back { margin-bottom: 4px; color: var(--sub); }
 .page.settings .set-profile { margin: 13px 0 14px; padding: 8px; border-radius: var(--r-ctl); }
@@ -160,7 +160,7 @@
 .set-body .rep-filter { display: inline-flex; align-items: center; gap: 7px; font-weight: 400; width: max-content; position: relative; }
 .set-body .rep-filter-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .set-body .rep-filter svg { display: block; position: absolute; left: 10px; color: var(--sub); pointer-events: none; }
-.set-body .rep-filter select { width: auto; max-width: 100%; min-width: 0; text-overflow: ellipsis; height: var(--h-md); min-height: var(--h-md); padding: 0 var(--sp-6) 0 var(--sp-6); border-radius: var(--r-ctl); font-size: var(--fs-ui); box-shadow: var(--shadow-soft); }
+.set-body .rep-filter select { width: auto; max-width: 100%; min-width: 0; text-overflow: ellipsis; height: var(--h-md); min-height: var(--h-md); padding: 0 var(--sp-6) 0 var(--sp-6); border-radius: var(--r-ctl); font-size: var(--fs-meta); box-shadow: var(--shadow-soft); }
 .set-body .rep-warn { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--r-ctl); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-ui); }
 /* 관리자 전용 탭 머리 오른쪽의 표시 */
 .set-adminpill { position: absolute; right: 32px; top: 36px; display: inline-flex; align-items: center; gap: 4px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; }
@@ -179,8 +179,8 @@
 .set-updpill { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); }
 .set-updpill.ok { background: var(--ok-bg); color: var(--ok-ink); }
 .set-updpill.acc { background: var(--accent-soft); color: var(--accent-ink); }
-.set-find { display: flex; align-items: center; gap: 8px; height: var(--h-md); padding: 0 var(--sp-3); border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); color: var(--muted); }
-.set-find input { flex: 1; border: 0; outline: 0; background: transparent; font-size: var(--fs-ui); color: var(--ink); }
+.set-find { display: flex; align-items: center; gap: 8px; height: var(--h-md); padding: 0 var(--sp-3); font-size: var(--fs-meta); border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); color: var(--muted); }
+.set-find input { flex: 1; border: 0; outline: 0; background: transparent; font-size: var(--fs-meta); color: var(--ink); }
 .set-oss { display: flex; flex-direction: column; margin-top: 10px; max-height: 320px; overflow: auto; }
 .set-ossrow { border-top: 1px solid var(--line-soft); padding: 8px 2px; }
 .set-ossrow summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
@@ -251,7 +251,7 @@
 .page.settings .set-back { position: sticky; top: 0; z-index: 3; flex: none; height: 40px; margin: 0 -12px 4px; padding: 32px 24px 0; box-sizing: content-box; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); /* 끝까지 불투명 + 아래 선(MX-013: 스크롤된 프로필 줄이 비쳐 글자가 겹쳤음) */ color: var(--ink); font-weight: 600; }
 .page.settings .set-profile { margin: 6px 0 12px; }
 .page.settings .set-profile .avatar { width: 40px; height: 40px; border-radius: var(--r-ctl); }
-.page.settings .set-search { height: var(--h-md); border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: none; padding: 0 var(--sp-3); } /* 입력 sm(SPEC 1.3): 목록 위 검색칸과 같음 */
+.page.settings .set-search { height: var(--h-md); border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--surface); box-shadow: none; padding: 0 var(--sp-3); font-size: var(--fs-meta); } /* 입력 sm(SPEC 1.3): 목록 위 검색칸과 같음 */
 .page.settings .set-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--focus-ring); }
 .page.settings .set-nav-title { font-weight: 600; color: var(--sub); }
 .page.settings .set-tab { height: 34px; padding: 0 12px; }

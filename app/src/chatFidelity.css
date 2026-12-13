@@ -32,8 +32,8 @@
 .c-groups .side-group-add { width: var(--h-sm); height: var(--h-sm); padding: 0; margin: 0; } /* 옆 묶음 칩(28)과 같은 높이 */
 
 /* 묶음 머리 */
-.sidebar .c-lab { margin-top: 8px; padding: 4px; gap: 4px; min-height: 20px; font-size: var(--fs-meta); }
-.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; min-height: var(--h-xs); padding: 0 4px; margin-left: -2px; flex: 1; min-width: 0; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); } /* 가리킴 바탕이 줄 폭을 채움 */
+.sidebar .c-lab { margin-top: 8px; padding: 4px 0; gap: 4px; min-height: 20px; font-size: var(--fs-meta); }
+.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; min-height: var(--h-xs); padding: 0 8px; margin-left: 0; flex: 1; min-width: 0; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); } /* 가리킴 바탕이 줄 폭을 채움 */
 .sidebar .c-labb:hover { background: var(--side-hover); color: var(--ink); }
 .sidebar .c-labb > .chev { color: var(--muted); }
 .sidebar .c-labb svg[width="11"]:not(.chev) { color: var(--warn-ink); fill: currentColor; } /* 막대 바탕(오로라) 위 3:1 */

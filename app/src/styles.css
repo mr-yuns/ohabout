@@ -299,6 +299,7 @@ input[type="checkbox"], input[type="radio"] {
 .choice:disabled:hover { border-color: var(--line-strong); }
 .choice.on, .choice-input.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-ink); }
 .choice.dashed { color: var(--sub); }
+.choice { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); } /* 아이콘과 글자 세로 가운데 */
 .choice-input { width: 108px; user-select: text; font-weight: 400; }
 
 .search-field { display: flex; align-items: center; gap: 8px; height: var(--h-input); padding: 0 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--field-line); color: var(--sub); transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
@@ -687,7 +688,7 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 
 .composer-wrap { position: relative; }
 /* 입력칸 규격: 채팅·내 AI·스레드가 같은 상자를 씁니다(.composer). 좌우 여백과 바닥 간격은 --cmp-gutter·--cmp-bottom 으로 한곳에서 정합니다. */
-:root { --ai-column: 46rem; --cmp-gutter: 18px; --cmp-bottom: 16px; --cmp-radius: var(--r-card); --cmp-minh: 24px; }
+:root { --ai-column: 46rem; --cmp-gutter: 16px; --cmp-bottom: 16px; --cmp-radius: var(--r-card); --cmp-minh: 24px; }
 /* 처음 여는 방·에이전트 대화를 받는 동안의 자리표시(뼈대, ui.jsx 의 MessageSkeleton): 글 자리 다섯 줄과 입력칸 자리.
    바탕과 빛 물결(300ms 뒤부터, 줄마다 조금씩 늦게)은 목록 뼈대와 같은 loading.css 의 .sk 예요. 움직임 줄이기면 정지 회색 덩어리예요. */
 .skel-list { display: flex; flex-direction: column; gap: 18px; }
@@ -760,9 +761,9 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .bar-label { font-weight: 500; color: var(--ink-2); }
 .bar-sep { width: 1px; height: 14px; background: var(--line); margin: 0 2px; }
 .bar-check { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); }
-.bar-close { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--r-chip); color: var(--muted); flex: none; }
+.bar-close { display: inline-flex; align-items: center; justify-content: center; width: var(--h-xs); height: var(--h-xs); border-radius: var(--r-chip); color: var(--muted); flex: none; }
 .bar-close:hover { background: var(--hover); color: var(--ink); }
-.picker { display: inline-flex; align-items: center; gap: 8px; height: var(--h-sm); padding: 0 8px 0 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-soft); font-size: var(--fs-meta); font-weight: 500; color: var(--ink); transition: background var(--dur-fast), border-color var(--dur-fast); }
+.picker { display: inline-flex; align-items: center; gap: 8px; height: var(--h-sm); padding: 0 8px 0 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid transparent; box-shadow: var(--shadow-soft); font-size: var(--fs-meta); font-weight: 500; color: var(--ink); transition: background var(--dur-fast), border-color var(--dur-fast); }
 .picker:enabled:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--surface), var(--ink) 4%); }
 .picker[aria-expanded="true"] { border-color: var(--line-strong); background: color-mix(in srgb, var(--surface), var(--ink) 4%); }
 .picker svg { color: var(--muted); }
@@ -870,7 +871,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .ws-flow-slot:empty { display: none; }
 .ws-flow-slot:focus { outline: none; }
 /* 승인 칸이 떠 있는 동안 좁은 칸의 "할 일이 왔어요" 카드는 한 줄(제목 · [시작])로 접고, 누르면 펼쳐요(자리에 초점이 들어온 동안). */
-.side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 6px 12px 0; padding: 3px 6px 3px 10px; cursor: pointer; }
+.side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 8px var(--cmp-gutter) 0; padding: 4px 8px 4px 12px; cursor: pointer; }
 .side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go-text { flex: 1 1 0; flex-direction: row; align-items: baseline; gap: 6px; overflow: hidden; white-space: nowrap; }
 .side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go-text > b { flex: none; }
 .side-panel.ai-panel:has(.ai-dock) .ws-flow-slot:not(:focus-within) .flow-go-title { flex: 1 1 0; color: var(--sub); }
@@ -1183,7 +1184,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 .palette-snippet { font-size: var(--fs-meta); color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-meta { font-size: var(--fs-meta); color: var(--sub); flex: none; }
 .palette-empty { padding: 28px 16px; text-align: center; color: var(--sub); font-size: var(--fs-ui); }
-.palette-foot { display: flex; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--line-soft); font-size: var(--fs-meta); color: var(--sub); flex: none; }
+.palette-foot { display: flex; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line-soft); font-size: var(--fs-meta); color: var(--sub); flex: none; }
 .palette-foot span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
 
 /* ---------- 설정 ---------- */
@@ -1331,7 +1332,7 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* ---------- 3차 점검에서 더한 것 ---------- */
 /* 연결 안내 줄: 지금 다시 연결 */
 .conn-strip { height: auto; min-height: 28px; padding: 4px 12px; }
-.strip-btn { margin-left: 8px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); font-weight: 500; color: var(--warn-ink); border: 1px solid currentColor; opacity: .85; }
+.strip-btn { margin-left: 8px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); font-weight: 500; color: var(--warn-ink); background: color-mix(in srgb, var(--warn) 14%, transparent); border: 0; } /* 상태 칩(누름) 모양 */
 .strip-btn:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
 
 /* 입력칸 보조 문구 */
@@ -1669,7 +1670,7 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 .msg:hover .reaction.add, .reaction.add:focus-visible, .msg.menu-open .reaction.add { opacity: 1; }
 .reaction[data-tip]:is(:hover, :focus-visible)::after { content: attr(data-tip); position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 20; max-width: 240px; width: max-content; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--glass-strong-solid); border: 1px solid var(--rim); box-shadow: var(--hi), var(--shadow-menu); color: var(--ink-2); font-size: var(--fs-meta); font-weight: 400; line-height: var(--lh-body); /* 공용 말풍선(.tip, 유리)과 같은 모양(MX-040) */ white-space: normal; pointer-events: none; }
 .emoji-picker { width: 276px; max-width: min(276px, calc(100vw - 24px)); max-height: min(360px, 60vh); overflow: auto; padding: 8px; }
-.emoji-search { width: 100%; min-height: var(--h-md); height: var(--h-md); margin-bottom: 8px; }
+.emoji-search { width: 100%; min-height: var(--h-md); height: var(--h-md); margin-bottom: 8px; font-size: var(--fs-meta); }
 .emoji-device-hint { margin: 0 4px 6px; color: var(--sub); font-size: var(--fs-caption); line-height: var(--lh-ui); }
 .emoji-group { padding: 3px 0 7px; }
 .emoji-group-title { padding: 4px 4px 3px; color: var(--sub); font-size: var(--fs-caption); font-weight: 600; }

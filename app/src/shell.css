@@ -89,7 +89,7 @@
 /* 그 자리에서 치는 찾기 칸(에이전트 목록, components/ListFind.jsx): 같은 모양에 글자 넣는 칸과 지우기 단추 */
 .side-find-input { cursor: text; }
 .side-find-input:active { transform: none; }
-.side-find-input:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: var(--ring); }
+.side-find-input:focus-within { background: var(--surface); border-color: var(--focus-line); box-shadow: var(--ring); }
 .side-find-input svg { flex: none; }
 .side-find-input input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); outline: none; user-select: text; }
 .side-find-input input::placeholder { color: var(--sub); }
@@ -286,7 +286,8 @@
 .room-tool-group .btn.sm { border-color: transparent; background: transparent; box-shadow: none; border-radius: var(--r-chip); }
 .room-tool-group .icon-btn { width: 28px; height: 28px; }
 .room-tool-group .icon-btn.active, .room-tool-group .icon-btn[aria-pressed="true"] { background: var(--active); color: var(--ink); }
-.avatar-stack { margin-right: 0; padding: 3px 4px 3px 9px; }
+.avatar-stack { margin-right: 0; padding: 0 4px 0 12px; background: var(--chip); font-size: var(--fs-meta); --stack-ring: var(--chip); } /* 머리 줄 칩(28 알약)과 같은 모양 */
+.avatar-stack:hover { background: var(--active); --stack-ring: var(--active); }
 .avatar-stack .avatar.sm { width: 24px; height: 24px; margin-left: -6px; transition: transform var(--dur) var(--ease-out); }
 .chat-preview .room-heading .room-head-face .avatar { width: 30px; height: 30px; }
 
@@ -396,7 +397,7 @@
 .rpop .menu-item.two-line .mi-icon .avatar { width: 28px; height: 28px; font-size: var(--fs-meta); margin: 0; }
 .rpop .mi-sub-line { font-size: var(--fs-caption); color: var(--sub); }
 .online-row { position: relative; }
-.online-row > .menu-item { padding-right: 76px; }
+.online-row > .menu-item { padding-right: calc(2 * var(--h-sm) + var(--sp-2) + var(--sp-3)); } /* 줄 오른쪽에 뜨는 단추 두 개(28) 자리 */
 .online-dm { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); height: var(--h-xs); padding: 0 9px; opacity: 0; transition: opacity var(--dur-fast); }
 .online-row:is(:hover, :focus-within) > .online-dm { opacity: 1; }
 .rpop hr { margin: 4px 6px; }
@@ -410,8 +411,8 @@
 .palette-list::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .palette-label { font-weight: 600; font-size: var(--fs-meta); color: var(--sub); }
 .palette-title { font-weight: 600; }
-.palette-empty { padding: 34px 20px; }
-.palette-more.hint { display: flex; align-items: center; gap: 6px; margin: 6px 10px; padding: 0; }
+.palette-empty { padding: 32px 24px; }
+.palette-more.hint { display: flex; align-items: center; gap: 8px; margin: 8px 0; padding: 0 12px; }
 .palette-more.hint > svg { flex: none; }
 .palette-meta-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-meta); color: var(--sub); }
 .palette-meta-line > b { color: var(--ink); font-size: var(--fs-ui); font-weight: 600; }
@@ -420,7 +421,7 @@
 .palette-item.two { align-items: flex-start; }
 .palette-item.two .palette-snippet { font-size: var(--fs-ui); color: var(--ink-2); line-height: var(--lh-body); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .palette-count { font-variant-numeric: tabular-nums; }
-.palette-item { min-height: 40px; gap: 10px; border-radius: var(--r-ctl); }
+.palette-item { min-height: 40px; gap: 12px; border-radius: var(--r-ctl); }
 .palette-item.two { min-height: 48px; }
 .palette-list > .slide-thumb.pal { background: var(--chip); border-radius: var(--r-ctl); }
 .palette-list:has(> .slide-thumb.on) > .palette-item.on { background: transparent; }

@@ -238,7 +238,7 @@ export function ServiceBotConnections({ bot, svc, rooms, roomTitle, onTab, onToa
       <div className="svc-conn-top">
         <span className="svc-mut">{t('bots.ct.count', { n: count })}</span>
         <span className="grow" />
-        <button type="button" className="link-btn" onClick={onOpenSettings}>{t('bots.ct.openConn')}</button>
+        <button type="button" className="btn sm" onClick={onOpenSettings}>{t('bots.ct.openConn')}</button>
         <button type="button" className="btn sm primary" aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.Plus size={13} />{t('bots.ct.add')}</button>
         {menu && (
           <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={240} label={t('bots.ct.add')}>

@@ -38,7 +38,7 @@ button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { colo
 .ws-left-row p.ws-left-where { font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }
 .ws-left-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
 /* 흐름 작업의 시작 줄(FlowStartRow.jsx, 3a-2): "할 일이 왔어요" [시작]·[지시 더하기]. 진행 현황 위와 작업 공간 패널 머리줄 아래에 같은 모양으로. */
-.flow-go { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin: 8px 12px; padding: 12px 12px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel, transparent); min-width: 0; }
+.flow-go { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin: 8px var(--cmp-gutter); padding: 12px; /* 아래 입력창과 같은 좌우 끝선 */ border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel, transparent); min-width: 0; }
 .flow-go-incoming, .flow-go-confirming { border-color: var(--accent); }
 .flow-go-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .flow-go-text b { font-size: 13px; }

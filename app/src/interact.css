@@ -149,3 +149,4 @@ kbd, .kbd { display: inline-flex; align-items: center; justify-content: center; 
    글 줄 안의 이름·멘션·파일 이름은 문장 안 단추라 그대로(예외). */
 :is(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact) { position: relative; }
 :is(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact)::before { content: ''; position: absolute; inset: -4px; }
+input[type="checkbox"]::before { inset: -6px; } /* 테두리(1.5) 안쪽 기준이라 조금 더: 13 + 12 = 25 */
