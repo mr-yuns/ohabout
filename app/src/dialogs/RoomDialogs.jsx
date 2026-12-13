@@ -668,7 +668,7 @@ export function BrowseChannelsDialog({ space: viewing, spaces = [], onClose, onJ
     let alive = true;
     setResult(null);
     window.room.api('GET', `/api/spaces/${spaceId}/public-rooms`)
-      .then((r) => alive && setResult({ rooms: r.rooms || [] }), (e) => alive && setResult({ error: failure(e, 'room.browse.loadFailed') }));
+      .then((r) => alive && setResult({ rooms: r.rooms || [] }), (e) => alive && setResult(e?.code === 'not_found' ? { old: true } : { error: failure(e, 'room.browse.loadFailed') })); // 이 경로가 없는 예전 서버
     return () => { alive = false; };
   }, [spaceId, attempt]);
   const needle = q.trim().toLowerCase();
@@ -706,6 +706,7 @@ export function BrowseChannelsDialog({ space: viewing, spaces = [], onClose, onJ
                 : <BusyButton className="btn sm primary" aria-label={t('room.browse.joinName', { name: r.title })} onClick={() => join(r)}>{t('room.browse.join')}</BusyButton>}
             </li>
           ))}
+          {result?.old && <li className="user-empty" role="status">{t('room.browse.serverOld')}</li>}
           {result?.rooms && list.length === 0 && (
             <li className="user-empty">{needle ? t('room.browse.noMatch') : sentenceLines(`${t('room.browse.empty')} ${t('room.browse.emptyHint')}`)}</li>
           )}

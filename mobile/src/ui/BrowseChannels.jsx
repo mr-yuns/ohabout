@@ -22,7 +22,8 @@ export default function BrowseChannels({ c }) {
     let alive = true;
     setResult(null);
     room.api('GET', `/api/spaces/${spaceId}/public-rooms`)
-      .then((r) => alive && setResult({ rooms: r.rooms || [] }), (e) => alive && setResult({ error: errorText(e, t('room.browse.loadFailed')) }));
+      // 이 경로가 없는 예전 서버(404 not_found)면 "없는 경로예요" 대신 서버가 올라가면 쓸 수 있다고 알려요(다시 시도해도 같아서 단추 없음).
+      .then((r) => alive && setResult({ rooms: r.rooms || [] }), (e) => alive && setResult(e?.code === 'not_found' ? { old: true } : { error: errorText(e, t('room.browse.loadFailed')) }));
     return () => { alive = false; };
   }, [room, spaceId, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   const needle = query.trim().toLowerCase();
@@ -49,6 +50,7 @@ export default function BrowseChannels({ c }) {
           </label>
         ) : null}
         <SearchField value={query} onChange={setQuery} placeholder={t('room.browse.searchPh')} />
+        {result?.old ? <Empty icon="Globe" title={t('room.browse.serverOld')} /> : null}
         {result?.error ? <ErrorState text={result.error} onRetry={() => setAttempt((n) => n + 1)} /> : null}
         {!result ? <Skeleton rows={4} /> : null}
         {result?.rooms && !list.length ? (

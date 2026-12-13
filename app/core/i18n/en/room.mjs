@@ -178,6 +178,7 @@ export default {
     emptyHint: 'Channels created as public show up here.',
     noMatch: 'No results.',
     loadFailed: "Couldn't load channels.",
+    serverOld: 'You can browse public channels once the server is updated.',
   },
   dlg: {
     goalAndMaterials: 'Channel goal and reference material',

@@ -172,6 +172,7 @@ export default {
     emptyHint: '채널을 만들 때 공개를 선택하면 여기에 보여요.',
     noMatch: '검색 결과가 없어요.',
     loadFailed: '채널 목록을 불러오지 못했어요.',
+    serverOld: '서버가 새 버전으로 올라가면 공개 채널을 둘러볼 수 있어요.',
   },
   dlg: {
     goalAndMaterials: '채널 목표와 기준 자료',

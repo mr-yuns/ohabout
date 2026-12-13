@@ -220,7 +220,7 @@ test('연결: 바뀐 파일 줄과 ⋯ 메뉴가 시트를 열고, 쓰는 길(�
   const parts = read('src/ui/AiParts.jsx');
   assert.match(parts, /<ChangedRow e=\{e\} \/>/);
   assert.match(parts, /<ReviewSheet req=\{review\}/);
-  assert.match(parts, /<SheetAction icon="Edit" onClick=\{\(\) => openReview\(\{ scope: 'uncommitted' \}\)\}>\{t\('review\.open'\)\}<\/SheetAction>/);
+  assert.match(parts, /<SheetAction icon="Doc" onClick=\{\(\) => openReview\(\{ scope: 'uncommitted' \}\)\}>\{t\('review\.open'\)\}<\/SheetAction>/);
   for (const f of ['src/ui/Review.jsx', 'src/bridge/remote.js']) assert.doesNotMatch(read(f), /reviewAct|review\.act|stageHunk|revertHunk|stageAll|revertAll/, f);
   assert.match(read('src/main.jsx'), /import '\.\/ui\/review\.css'/);
 });

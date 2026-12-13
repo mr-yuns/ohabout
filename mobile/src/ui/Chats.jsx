@@ -14,6 +14,7 @@ import { useRoomActions } from './RowActions.jsx';
 import { roomsInSpace, showSwitcher } from './workspace.js';
 import { ALL_GROUP, filterByGroup, validSelection } from '@app/lib/chatGroups.js';
 import { groupsForKind, roomsOfKind } from './navLists.js';
+import { dmShown } from '@app/lib/dmList.js';
 import './conversations.css';
 import './chatsFidelity.css';
 
@@ -45,7 +46,8 @@ export default function Chats({ c, active = true, kind = 'channel', rooms, loadi
   const setSel = (id) => c.setGroupSel(kind, id);
   // 고른 워크스페이스에 보이는 방만 다룹니다(검색·칩·개수 모두 그 안에서). 규칙은 Mac 과 같은 visibleInSpace.
   const space = c.space || null;
-  const joined = useMemo(() => roomsInSpace(roomsOfKind(rooms, kind).filter((r) => r.joined && !r.archived), space), [rooms, kind, space]);
+  // 나간(내 화면의 글을 지운) 다이렉트 메시지는 새 글이 올 때까지 목록에서 빼요(Mac 과 같은 규칙 @app/lib/dmList.js dmShown).
+  const joined = useMemo(() => roomsInSpace(roomsOfKind(rooms, kind).filter((r) => r.joined && !r.archived && dmShown(r)), space), [rooms, kind, space]);
   const archivedShown = useMemo(() => (Array.isArray(archived) ? roomsInSpace(roomsOfKind(archived, kind), space) : null), [archived, kind, space]);
   const shown = useMemo(() => byRecent(joined), [joined]);
   // 거르기 칩(이 기기에서만 기억): 전체·안 읽음. 즐겨찾는 그룹 칩을 고르면 '전체'로 돌아감

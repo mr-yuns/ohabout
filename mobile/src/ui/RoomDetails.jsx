@@ -10,7 +10,8 @@ import { aiMentionStatus, aiMentionStatusLabel } from '../../../app/electron/aiM
 import { botNameOf } from '@core/botName.mjs';
 import { roomKind, roomKindName } from '@core/roomTerms.mjs';
 import { Avatar, ConfirmSheet, Icon, LoadingLine, NavRow, Sheet, Switch, errorText, haptic } from './parts.jsx';
-import { roomExitAction } from '@app/lib/roomExit.js';
+import { roomExitAction, deleteRoomAsk, deleteHasMembers } from '@app/lib/roomExit.js';
+import { splitConfirmTitle } from '@app/lib/confirmText.js';
 import { leaveDmAsk } from '@app/lib/dmList.js';
 import { leaveRoomAsk } from '@app/lib/historyText.js';
 import { PlatformIcon } from '@app/components/AgentIcon.jsx';
@@ -238,6 +239,7 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   // 빈 채널의 [사람 초대](MX-P05)로 열면 초대 시트부터
   useEffect(() => { if (open && startInvite) setInviteOpen(true); }, [open, startInvite]);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [delAsk, setDelAsk] = useState(null); // 채널 삭제 확인 { last }: 혼자 남은 채널(Mac 방 메뉴의 "채널 삭제"와 같음)
   const [publicAsk, setPublicAsk] = useState(false); // 공개로 바꾸기 전 확인 시트
   const [visBusy, setVisBusy] = useState(false);
   const [denied, setDenied] = useState(false);
@@ -392,13 +394,39 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
   const exit = onLeft && info ? roomExitAction({ ...info, joined: info.joined ?? !!data?.members?.some((m) => m.userId === userId) }) : null;
   // 다이렉트 메시지는 나가면 내 화면의 메시지만 지우고(/clear), 채널은 구성원에서 빠져요(/leave). Mac(App.jsx)과 같은 요청이에요.
   const leave = async () => {
-    await room.api('POST', `/api/rooms/${roomId}/${exit === 'leaveDm' ? 'clear' : 'leave'}`);
+    try {
+      await room.api('POST', `/api/rooms/${roomId}/${exit === 'leaveDm' ? 'clear' : 'leave'}`);
+    } catch (e) {
+      // 그사이 혼자 남았으면 방 서버가 거절해요. 나가기가 경고 없이 삭제가 되지 않게 삭제 확인으로 다시 물어요(Mac·목록 줄과 같음).
+      if (e?.code !== 'last_member') throw e;
+      setLeaveOpen(false);
+      setDelAsk({ last: true });
+      return;
+    }
     setLeaveOpen(false);
     onClose();
     haptic('ok');
     toast?.(t(exit === 'leaveDm' ? 'mobile.details.leftDm' : 'mobile.details.leftChannel'));
     onLeft();
   };
+  // 혼자 남은 채널은 나갈 수 없어 삭제해요(Mac 방 메뉴와 같은 요청·같은 확인 글). 그사이 누가 들어왔으면 까닭을 알리고 다시 읽어요.
+  const removeRoom = async () => {
+    try {
+      await room.api('DELETE', `/api/rooms/${roomId}`);
+    } catch (e) {
+      if (e?.code !== 'has_members') throw e;
+      setDelAsk(null);
+      toast?.(deleteHasMembers());
+      void load();
+      return;
+    }
+    setDelAsk(null);
+    onClose();
+    haptic('ok');
+    toast?.(t('nav.app.deleted'));
+    onLeft();
+  };
+  const delText = delAsk ? splitConfirmTitle(deleteRoomAsk(info?.title || '', { last: delAsk.last })) : null;
   const memberRows = data?.members || snapshot?.members || [];
   const mine = memberRows.find((m) => m.userId === userId);
   // 초대는 채널에서 참여 중인 사람이 해요(다이렉트 메시지는 두 사람이라 초대가 없고, 보관한 채널은 닫혀 있어요).
@@ -431,14 +459,17 @@ export default function RoomDetails({ room, roomId, userId, snapshot, messages =
           {open && onJump && <RoomCollection messages={collectionMessages} loadingOlder={collectionLoading} hasMore={collectionMore} onLoadOlder={loadOlderCollection} onJump={id => { onClose(); onJump(id); }} />}
           {/* 북마크 목록으로 가는 자리(PR-01): 북마크한 직후 알림의 [보기] 말고도 늘 여기서 열어요 */}
           {onBookmarks ? <div className="room-details-prefs"><NavRow icon="Bookmark" tone="t3" title={t('chat.bookmarks.title')} sub={t('chat.bookmarks.desc')} onClick={() => { onClose(); onBookmarks(); }} /></div> : null}
-          {/* 나가기(PR-10): Mac 방 메뉴와 같은 서버 동작·같은 확인 글. 혼자 남은 채널은 나가기가 아니라 삭제라 Mac 에서 해요 */}
+          {/* 나가기(PR-10): Mac 방 메뉴와 같은 서버 동작·같은 확인 글. 혼자 남은 채널은 나가기 대신 채널 삭제(Mac 과 같음) */}
           {exit === 'leave' || exit === 'leaveDm' ? <div className="room-details-prefs room-details-leave"><NavRow icon="Exit" tone="danger" danger chevron={false} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onClick={() => setLeaveOpen(true)} /></div> : null}
+          {exit === 'deleteRoom' ? <div className="room-details-prefs room-details-leave"><NavRow icon="Trash" tone="danger" danger chevron={false} title={t('chat.roomMenu.deleteRoom')} onClick={() => setDelAsk({ last: false })} /></div> : null}
         </>
       ) : null}
     </Sheet>
     <ConfirmSheet open={open && leaveOpen} onClose={() => setLeaveOpen(false)} title={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')}
       note={exit === 'leaveDm' ? leaveDmAsk(info?.title) : leaveRoomAsk(info?.title || '', !!snapshot?.openRequests?.some((r) => r.targetUserId === userId))}
       confirm={t(exit === 'leaveDm' ? 'chat.roomMenu.leaveDm' : 'chat.roomMenu.leave')} onConfirm={leave} onError={(e) => { setLeaveOpen(false); toast?.(errorText(e), 'bad'); }} />
+    <ConfirmSheet open={open && !!delAsk} onClose={() => setDelAsk(null)} title={delText?.q || t('chat.roomMenu.deleteRoom')} note={delText?.sub}
+      confirm={t('chat.roomMenu.deleteRoom')} onConfirm={removeRoom} onError={(e) => { setDelAsk(null); toast?.(errorText(e), 'bad'); }} />
     {/* 공개로 바꾸기 확인(Mac 확인 창과 같은 글): 들어온 사람이 무엇을 보는지는 '새 구성원에게 이전 메시지 보이기'를 따르고, 메시지는 구성원이 승인한 뒤 열려요 */}
     <ConfirmSheet open={open && publicAsk} onClose={() => setPublicAsk(false)} title={t('room.dlg.visPublicAsk')} danger={false}
       note={t('room.dlg.visPublicAskBody', { history: info?.historyVisible !== false })}

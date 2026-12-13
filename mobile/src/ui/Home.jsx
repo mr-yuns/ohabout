@@ -2,6 +2,7 @@
 // ① 안 읽은 것(채널·다이렉트 메시지를 가리지 않고 최근 순) ② 채널 ③ 다이렉트 메시지(각각 최근 5개, 안 읽은 수는 배지)
 // ④ 에이전트(승인 요청을 맨 위에, 그다음 손이 가야 할 작업 → 최근 작업으로 5개까지) ⑤ 서비스 봇(내 확인 필요 → 진행 중·기다리는 중 → 다가오는 예정 → 최근 결과, 보일 것이 없으면 숨김, ServiceBots.jsx HomeSvcSection). 줄 수 규칙은 Mac 과 같은 함수(@app/lib/homeBoard.js).
 // 폰은 한 줄로 길게 내려가 섹션마다 5개까지만(Mac 카드는 20개), 섹션 머리의 [더 보기 ›]는 그 탭으로 옮겨요. 머리줄 오른쪽 끝은 다른 탭과 같은 자리의 알림 단추(종)예요.
+import { withShownDms } from '@app/lib/dmList.js';
 import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { Busy, DrawCheck, Header, Icon, Odometer, Skeleton, errorText, haptic, usePull } from './parts.jsx';
@@ -108,7 +109,8 @@ export default function Home({ c, active = true, onOpenTask, onTab = () => {} })
   const approvals = useContext(ApprovalContext);
   const { bind, indicator } = usePull(c.refreshAll);
   const loading = c.listState.loading && !c.rooms.length;
-  const spaceRooms = useMemo(() => roomsInSpace(c.rooms, c.space), [c.rooms, c.space]);
+  // 나간 다이렉트 메시지(글이 없는 1:1)는 홈 묶음에도 빼요(Mac 홈과 같은 withShownDms)
+  const spaceRooms = useMemo(() => withShownDms(roomsInSpace(c.rooms, c.space)), [c.rooms, c.space]);
   const unread = useMemo(() => boardUnread(spaceRooms), [spaceRooms]);
   const channels = useMemo(() => boardRecent(spaceRooms, 'channel'), [spaceRooms]);
   const dms = useMemo(() => boardRecent(spaceRooms, 'dm'), [spaceRooms]);

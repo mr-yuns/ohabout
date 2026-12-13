@@ -585,15 +585,17 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
     <div className="screen ai-screen">
       <Header title={title} sub={sub} onBack={onBack} right={<IconButton icon="More" label={t('session.info.title')} onClick={() => setInfoOpen(true)} />} />
       <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title={t('session.info.title')}>
-        <SheetAction icon="Edit" onClick={() => openReview({ scope: 'uncommitted' })}>{t('review.open')}</SheetAction>
-        {infoActions ? infoActions(() => setInfoOpen(false)) : null}
+        {/* 위: 이 작업이 무엇인지(카드로 묶은 사실), 아래: 할 수 있는 일. 사실 줄이 동작 줄 밑에 구분 없이 붙어 있던 것(2026-12-14 소유자 지적) */}
         {info ? (
-          <dl className="ai-facts">
+          <dl className="ai-facts ai-facts-card">
             {info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
             <div><dt>{t('mobile.aiParts.runMac')}</dt><dd>{mac?.device || 'Mac'}</dd></div>
             {limit ? <div><dt>{t('ai.chat.limits')}</dt><dd>{summaryLine(limit).replace(`${limit.name} · `, '')}</dd></div> : null}
           </dl>
         ) : null}
+        {/* 변경 사항 검토는 문서 아이콘(이름 바꾸기의 연필과 겹치지 않게) */}
+        <SheetAction icon="Doc" onClick={() => openReview({ scope: 'uncommitted' })}>{t('review.open')}</SheetAction>
+        {infoActions ? <><hr className="sheet-sep" />{infoActions(() => setInfoOpen(false))}</> : null}
       </Sheet>
       <ReviewSheet req={review} onClose={() => setReview(null)} remote={remote} scope={scope} send={send} ready={!offline} toast={toast} />
       <MacPick remote={remote} macs={macs} mac={mac} />
