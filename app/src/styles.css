@@ -201,7 +201,7 @@ hr { border: 0; border-top: 1px solid var(--line-soft); margin: 4px 0; }
 .mini-label { font-size: var(--fs-meta); font-weight: 500; color: var(--sub); margin: 12px 0 6px; }
 .mini-label > span:not(.tip-wrap, .set-countchip) { color: var(--sub); font-weight: 400; margin-left: 2px; }
 
-.toggle { width: 36px; height: 20px; border-radius: var(--r-chrome); background: var(--switch-off); box-shadow: inset 0 0 0 1px var(--field-line); /* 토글 하나(Mac·폰 같은 모양, MX-034): 꺼짐 = 옅은 바탕 + 경계 3:1 */ position: relative; flex: none; transition: background var(--dur-fast); }
+.toggle { width: 36px; height: 20px; border-radius: var(--r-chrome); background: var(--switch-off); box-shadow: inset 0 0 0 1px var(--field-edge); /* 토글 하나(Mac·폰 같은 모양, MX-034): 꺼짐 = 옅은 바탕 + 경계 3:1 */ position: relative; flex: none; transition: background var(--dur-fast); }
 .toggle i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform var(--dur-fast); }
 .toggle.on { background: var(--accent); box-shadow: none; }
 .toggle.on i { transform: translateX(16px); }
@@ -361,7 +361,7 @@ input[type="checkbox"], input[type="radio"] {
 .side-label { display: flex; align-items: center; gap: 4px; padding: 12px 8px 3px; font-size: var(--fs-caption); font-weight: 400; color: var(--sub); }
 .side-label.fold { width: 100%; gap: 2px; border-radius: var(--r-chip); margin-top: 8px; padding-top: 4px; } /* 위 간격은 상자 밖으로: 포커스 테두리 안에서 글자가 가운데 */
 .side-label.fold:hover { color: var(--sub); }
-.side-empty { padding: 4px 10px; font-size: var(--fs-meta); color: var(--sub); }
+.side-empty { padding: 4px 8px; font-size: var(--fs-meta); color: var(--sub); }
 /* 대화 목록 불러오는 중: 대화 줄(# · 이름)과 같은 높이의 뼈대(바탕·빛은 loading.css 의 .sk) */
 /* 사이드바 바탕(--side-bg) 위의 뼈대(대화 목록·에이전트 목록): --chip 은 바탕과 거의 같아 안 보여서, 줄을 고를 때 바탕(--side-on)으로 덩어리를 그려요. */
 .side-skeleton, .solo-skeleton { --sk-base: var(--side-on); --sk-shine: var(--sk-side-shine); }
@@ -765,7 +765,7 @@ html.swipe-reply-dragging, html.swipe-reply-dragging * { -webkit-user-select: no
 .bar-close:hover { background: var(--hover); color: var(--ink); }
 .picker { display: inline-flex; align-items: center; gap: 8px; height: var(--h-sm); padding: 0 8px 0 12px; border-radius: var(--r-ctl); background: var(--surface); border: 1px solid transparent; box-shadow: var(--shadow-soft); font-size: var(--fs-meta); font-weight: 500; color: var(--ink); transition: background var(--dur-fast), border-color var(--dur-fast); }
 .picker:enabled:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--surface), var(--ink) 4%); }
-.picker[aria-expanded="true"] { border-color: var(--line-strong); background: color-mix(in srgb, var(--surface), var(--ink) 4%); }
+.picker[aria-expanded="true"] { background: var(--active); } /* 열린 칩은 바탕만(모양은 그대로) */
 .picker svg { color: var(--muted); }
 .mini-seg { display: inline-flex; padding: 4px; border-radius: var(--r-chip); background: var(--chip); }
 .mini-seg button { height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); }
@@ -1566,7 +1566,8 @@ html .modal.modal:focus, html[data-input] .modal.modal:focus-visible { outline: 
 /* ---------- 디자인 다듬기: 차분한 강조와 정돈 ---------- */
 /* 버튼: 올렸을 때 테두리가 튀지 않게 */
 .btn.primary:hover, .btn.danger:hover, .btn.text:hover { border-color: transparent; }
-.seg-item:enabled:hover, .choice:hover, .picker:enabled:hover, .file-chip:hover { border-color: var(--line-focus); }
+.seg-item:enabled:hover, .choice:hover, .file-chip:hover { border-color: var(--line-focus); }
+.picker:enabled:hover { background: var(--hover); }
 .seg-item.on, .seg-item.on:hover, .choice.on, .choice.on:hover { border-color: var(--accent); }
 .seg-item.on .seg-label { color: var(--ink); font-weight: 600; }
 
