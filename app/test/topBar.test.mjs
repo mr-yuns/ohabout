@@ -2,30 +2,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { topBarCols, paletteBox, PALETTE_TOP, TB_CMD_MIN, TB_BELL } from '../src/lib/topBar.js';
+import { topBarCols, paletteBox, PALETTE_TOP, TB_CMD_MIN, TB_CMD_MAX, TB_BELL } from '../src/lib/topBar.js';
 import { SIDEBAR_W, RAIL_W, TOP_H } from '../src/lib/layout.js';
 import { canPair } from '../src/lib/workspace.js';
 import { readKoSource } from './koSource.mjs';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
-test('칸 자리(1176 창): 워크스페이스 칸 96~304, 입력창 칸 312~1114, 종 칸 1122~1168', () => {
+test('칸 자리(1176 창): 워크스페이스 칸 96~304, 입력창 자리 312~1114 가운데 검색 알약 393~1033(640), 종 칸 1122~1168', () => {
   const c = topBarCols(SIDEBAR_W, 1176);
-  assert.deepEqual(c, { wsLeft: 96, wsWidth: 208, cmdLeft: 312, cmdWidth: 802, bellLeft: 1122, bellWidth: 46 });
-  assert.equal(c.cmdLeft, RAIL_W + SIDEBAR_W); // 입력창 칸 왼쪽 = 본문 카드 왼쪽
-  assert.equal(c.cmdLeft + c.cmdWidth, c.bellLeft - 8); // 입력창 칸 오른쪽 끝 = 종 칸 왼쪽 − 8
+  assert.deepEqual(c, { wsLeft: 96, wsWidth: 208, cmdLeft: 393, cmdWidth: 640, bellLeft: 1122, bellWidth: 46 });
+  const slot = [RAIL_W + SIDEBAR_W, c.bellLeft - 8]; // 입력창 자리: 본문 카드 왼쪽 ~ 종 칸 왼쪽 − 8
+  assert.equal(c.cmdLeft - slot[0], slot[1] - (c.cmdLeft + c.cmdWidth)); // 알약은 그 자리 가운데
+  assert.equal(c.cmdWidth, TB_CMD_MAX);
   assert.equal(c.bellLeft + c.bellWidth, 1176 - 8); // 종 칸 오른쪽 끝 = 창 오른쪽 여백 8 = 본문 카드 오른쪽 끝
   assert.equal(c.bellWidth, TB_BELL); // 종 칸은 높이 46 과 같은 정사각형
 });
 
 test('목록을 넓히면 따라가고(344 → 96~412 | 420), 접히거나 없는 화면도 같은 너비라서 그 값 그대로', () => {
   const c = topBarCols(344, 1176);
-  assert.deepEqual([c.wsLeft, c.wsLeft + c.wsWidth, c.cmdLeft], [96, 412, 420]);
+  assert.deepEqual([c.wsLeft, c.wsLeft + c.wsWidth, c.cmdLeft, c.cmdWidth], [96, 412, 447, 640]); // 자리 420~1114 가운데
 });
 
 test('최소 창(960)과 아주 좁은 창: 입력창 칸이 240 아래로 줄지 않게 워크스페이스 칸을 줄임', () => {
   const narrow = topBarCols(SIDEBAR_W, 960);
   assert.equal(narrow.wsWidth, 208);
+  assert.deepEqual([narrow.cmdLeft, narrow.cmdWidth], [312, 586]); // 자리가 640 보다 좁으면 알약이 자리를 꽉 채움
   assert.ok(narrow.cmdWidth >= TB_CMD_MIN);
   const wide = topBarCols(420, 700);
   assert.equal(wide.cmdWidth, TB_CMD_MIN);
@@ -50,6 +52,7 @@ test('조립: 위 막대는 창 끄는 영역, 워크스페이스 칸(SpaceSwitc
   const css = read('src/shell.css');
   assert.match(css, /\.tb-ws \{ flex: none; width: var\(--tb-ws\);/);
   assert.match(css, /\.tb-ws, \.tb-cmd \{ height: 46px;/);
+  assert.ok(css.includes(`.tb-cmd { flex: 0 1 ${TB_CMD_MAX}px; margin-inline: auto; }`), '검색 알약 최대 너비·가운데가 lib/topBar.js TB_CMD_MAX 와 같아야 찾기 창이 알약 자리에서 열려요');
   assert.match(css, /\.topbar \{ position: absolute; top: 0; left: 0; right: 0;[^}]*padding: 8px 8px 0 96px; \}/);
   assert.match(css, /\.app \{ box-sizing: border-box; padding-top: var\(--top-h\); \}/);
   assert.match(css, /\.app\.popout \{ isolation: isolate; padding: calc\(var\(--gap-card\) \+ 1px\); \}/); // 별도 창은 이 padding 이 이겨 위 막대 자리가 없음
@@ -66,15 +69,15 @@ test('칸이 놓이는 높이는 위 막대 자리를 뺀 값: 창 높이 820 �
   assert.match(app, /const workH = appH \|\| winH - TOP_H;/);
 });
 
-test('찾기 창 자리: 입력창 칸의 왼쪽·위에서 이어 펼치고 너비는 입력창 칸 너비 그대로(큰 창에서도)', () => {
+test('찾기 창 자리: 검색 알약의 왼쪽·위에서 이어 펼치고 너비는 알약 너비 그대로(큰 창에서도)', () => {
   const c = topBarCols(SIDEBAR_W, 1176);
-  assert.deepEqual(paletteBox(c.cmdLeft, c.cmdWidth), { left: 312, top: PALETTE_TOP, width: 802 });
+  assert.deepEqual(paletteBox(c.cmdLeft, c.cmdWidth), { left: 393, top: PALETTE_TOP, width: 640 });
   assert.equal(PALETTE_TOP, 8);
-  const full = topBarCols(SIDEBAR_W, 2558); // 전체 화면: 입력창 칸이 아주 넓어도 찾기 창이 그 폭을 그대로 채움
-  assert.ok(full.cmdWidth > 2000);
-  assert.deepEqual(paletteBox(full.cmdLeft, full.cmdWidth), { left: full.cmdLeft, top: 8, width: full.cmdWidth });
+  const full = topBarCols(SIDEBAR_W, 2558); // 전체 화면: 알약은 640 그대로 가운데, 찾기 창도 그 자리·폭
+  assert.equal(full.cmdWidth, TB_CMD_MAX);
+  assert.deepEqual(paletteBox(full.cmdLeft, full.cmdWidth), { left: full.cmdLeft, top: 8, width: TB_CMD_MAX });
   const drag = topBarCols(344, 1176); // 목록을 끌어 넓히면 찾기 창도 따라 움직임
-  assert.equal(paletteBox(drag.cmdLeft, drag.cmdWidth).left, 420);
+  assert.equal(paletteBox(drag.cmdLeft, drag.cmdWidth).left, 447);
   const narrow = topBarCols(420, 700);
   assert.equal(paletteBox(narrow.cmdLeft, narrow.cmdWidth).width, TB_CMD_MIN);
 });
