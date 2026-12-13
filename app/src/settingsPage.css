@@ -247,7 +247,7 @@
    오로라 위 두 유리 판: 왼쪽 메뉴 판(중간 유리, 흐림은 이 고정 판에만)과 오른쪽 본문 판(진한 유리). 판 사이 12px.
    메뉴 판은 따로 스크롤하고 맨 위 [앱으로 돌아가기]는 늘 보여요(점검 M-15). 메뉴 배지는 빨간 숫자(CountBadge, 나를 부름)만. */
 .page.settings { padding: 12px; gap: 12px; background: var(--tray-img), var(--tray); }
-.page.settings .set-nav { width: 280px; padding: 0 10px 12px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass)); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--hi), var(--shadow-glass); }
+.page.settings .set-nav { width: 280px; padding: 0 12px 12px; border-radius: var(--r-panel); border: 1px solid var(--rim); background: linear-gradient(160deg, var(--sheen), transparent 42%), linear-gradient(var(--glass), var(--glass)); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--hi), var(--shadow-glass); }
 .page.settings .set-back { position: sticky; top: 0; z-index: 3; flex: none; height: 40px; margin: 0 -12px 4px; padding: 32px 24px 0; box-sizing: content-box; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); /* 끝까지 불투명 + 아래 선(MX-013: 스크롤된 프로필 줄이 비쳐 글자가 겹쳤음) */ color: var(--ink); font-weight: 600; }
 .page.settings .set-profile { margin: 6px 0 12px; }
 .page.settings .set-profile .avatar { width: 40px; height: 40px; border-radius: var(--r-ctl); }

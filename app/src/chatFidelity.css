@@ -7,7 +7,7 @@
 .sidebar-top .side-space-name { font-size: var(--fs-body); }
 .side-top-btn { gap: 1px; }
 .sidebar .room-list { margin: 0; padding: 2px 0 12px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.sidebar .room-row { padding: 0 9px; border-radius: var(--r-ctl); }
+.sidebar .room-row { padding: 0 8px; border-radius: var(--r-ctl); }
 .sidebar .room-row .room-icon { width: 18px; height: 18px; display: grid; place-items: center; }
 .sidebar .room-row .room-tile { font-weight: 600; font-size: var(--fs-caption); }
 .sidebar .room-title { font-size: var(--fs-ui); }
@@ -26,18 +26,18 @@
 .c-gchip { position: relative; height: var(--h-sm); padding: 0 var(--sp-3); border: 0; background: transparent; border-radius: var(--r-ctl); font-size: var(--fs-meta); font-weight: 500; color: var(--sub); /* 도구 칩(SPEC 1.4) */ display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .14s, background .14s; }
 .c-gchip:hover:not(.on) { background: var(--side-hover); color: var(--ink); }
 .c-gchip.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
-.c-gchip.on svg { color: var(--warn); fill: currentColor; }
+.c-gchip.on svg { color: var(--warn-ink); fill: currentColor; }
 .c-gchip b { font-size: var(--fs-caption); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: var(--r-chrome); min-width: 16px; height: 16px; padding: 0 var(--sp-1); display: inline-grid; place-items: center; }
 .c-gchip.add { width: var(--h-sm); padding: 0; justify-content: center; color: var(--muted); }
-.c-groups .side-group-add { width: 24px; height: 24px; padding: 0; margin: 0; }
+.c-groups .side-group-add { width: var(--h-sm); height: var(--h-sm); padding: 0; margin: 0; } /* 옆 묶음 칩(28)과 같은 높이 */
 
 /* 묶음 머리 */
-.sidebar .c-lab { padding: 12px 4px 4px 4px; gap: 4px; min-height: 20px; font-size: var(--fs-meta); }
-.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; min-height: var(--h-xs); padding: 0 4px; margin-left: -2px; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); }
+.sidebar .c-lab { margin-top: 8px; padding: 4px; gap: 4px; min-height: 20px; font-size: var(--fs-meta); }
+.sidebar .c-labb { border: 0; background: transparent; display: inline-flex; align-items: center; gap: 4px; min-height: var(--h-xs); padding: 0 4px; margin-left: -2px; flex: 1; min-width: 0; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--sub); } /* 가리킴 바탕이 줄 폭을 채움 */
 .sidebar .c-labb:hover { background: var(--side-hover); color: var(--ink); }
 .sidebar .c-labb > .chev { color: var(--muted); }
-.sidebar .c-labb svg[width="11"]:not(.chev) { color: var(--warn); fill: currentColor; }
-.sidebar .c-labn { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 4px; }
+.sidebar .c-labb svg[width="11"]:not(.chev) { color: var(--warn-ink); fill: currentColor; } /* 막대 바탕(오로라) 위 3:1 */
+.sidebar .c-labn { color: var(--sub); font-variant-numeric: tabular-nums; margin-left: 4px; }
 .sidebar .c-archb { width: 100%; text-align: left; margin-top: 0; border-radius: 0; padding-top: 12px; }
 
 /* 맨 아래 에이전트 연결 카드 */
@@ -52,7 +52,7 @@
 
 /* ---------- 메시지 ---------- */
 .thread-inner { max-width: none; margin: 0; padding: 12px 16px 16px; }
-.msg { padding: 4px 8px; margin: 8px 0 0; column-gap: 10px; }
+.msg { padding: 4px 8px; margin: 8px 0 0; column-gap: 12px; }
 .msg.grouped { margin-top: 0; padding-top: 2px; padding-bottom: 2px; }
 .msg-body { font-size: var(--fs-ui); line-height: var(--lh-body); }
 .msg.theirs .msg-clip { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }

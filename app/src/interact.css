@@ -147,5 +147,5 @@ kbd, .kbd { display: inline-flex; align-items: center; justify-content: center; 
 
 /* 누르는 자리 24(WCAG 2.5.8, SPEC 0장): 보이는 크기가 24 보다 작은 부품은 모양은 그대로 두고 투명한 가상 요소로 누르는 자리만 넓혀요.
    글 줄 안의 이름·멘션·파일 이름은 문장 안 단추라 그대로(예외). */
-:is(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"]) { position: relative; }
-:is(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"])::before { content: ''; position: absolute; inset: -4px; }
+:is(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact) { position: relative; }
+:is(.toggle, .help-icon, button.ws-chip, .strip-btn, .svc-room.as-btn, .scope-chip button, input[type="checkbox"], .who-btn.name, .quote.compact)::before { content: ''; position: absolute; inset: -4px; }

@@ -22,7 +22,7 @@ export function BoardSection({ id, title, count = 0, calls = false, tone = '', l
         <h2 id={`board-${id}`}>{title}</h2>
         {count > 0 && (calls ? <CountBadge n={count} /> : <span className="board-n">{count > 99 ? '99+' : count}</span>)}
         {tools}
-        {link && onLink && <button type="button" className="board-link" onClick={onLink}>{link}<Icon.Right size={11} /></button>}
+        {link && onLink && <button type="button" className="btn sm board-link" onClick={onLink}>{link}<Icon.Right size={11} /></button>}
       </div>
       {children}
       {foot}

@@ -119,7 +119,7 @@ test('사용자가 정한 나머지: 구역 설명·단추 옆 안내·연결된
   assert.match(read('components/Presets.jsx'), /\{withGuideChoice && withGuide && <span className="hint warn">\{sentenceLines\('서버 관리자가 이 지침을 볼 수 있어요\./);
   // 말풍선: 열린 동안 스크롤하면 닫힘, mini-label 의 글자 꾸밈은 도움말 래퍼에 걸리지 않음
   assert.match(read('ui.jsx'), /window\.addEventListener\('scroll', hide, true\);/);
-  assert.match(read('styles.css'), /\.mini-label > span:not\(\.tip-wrap\) \{/);
+  assert.match(read('styles.css'), /\.mini-label > span:not\(\.tip-wrap, \.set-countchip\) \{/); // 개수 꼬리표도 그 꾸밈을 받지 않음
   assert.doesNotMatch(settings, /HelpTip label="팀 워크스페이스"|HelpTip label="감사 기록"|AUDIT_HELP/);
   assert.doesNotMatch(settings, /<p className="set-desc">\{sentenceLines\('아직 시험 중인 기능이에요|<p className="hint">\{sentenceLines\('(공간을 지우면|서버 관리자가 공간에)/);
   // 그대로 둠: 위험 경고는 늘 보임

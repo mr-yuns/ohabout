@@ -114,6 +114,7 @@
   --accent-line: color-mix(in srgb, var(--accent) 36%, var(--bg));
   --accent-bg: color-mix(in srgb, var(--accent) 6%, var(--bg));
   --focus-ring: color-mix(in srgb, var(--accent) 22%, transparent);
+  --focus-line: var(--accent); /* 초점 받은 입력칸 테두리(어둡게는 밝은 강조색: 초점 고리 위에서도 3:1) */
   --on-accent: #ffffff;
   --badge-ink: #ffffff;
 
@@ -207,6 +208,7 @@
   --seg-on: #14171d;
   --accent: #276cee;
   --accent-ink: #93b6f8;
+  --focus-line: var(--accent-ink);
   --ok: #2fb463;
   --ok-ink: #7fd39c;
   --ok-bg: #1b3024;

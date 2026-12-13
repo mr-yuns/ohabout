@@ -78,7 +78,7 @@
 .side-title .side-space-name { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .side-find {
   flex: none; display: flex; align-items: center; gap: 8px; height: var(--h-md); margin: 0 8px 8px; padding: 0 8px 0 12px; /* 목록 위 검색칸: 높이 32 · 둥글기 10 · 테두리 1(아래 [새 작업]과 같은 문법) */
-  border-radius: var(--r-ctl); border: 1px solid var(--side-line); background: color-mix(in srgb, var(--surface) 72%, transparent);
+  border-radius: var(--r-ctl); border: 1px solid var(--field-line); background: color-mix(in srgb, var(--surface) 72%, transparent); /* 입력 sm(SPEC 1.3): 경계 3:1 */
   color: var(--sub); font-size: var(--fs-meta); box-shadow: var(--shadow-soft); -webkit-app-region: no-drag;
   transition: background var(--dur-fast) var(--ease-soft), border-color var(--dur-fast), transform var(--dur-press, 90ms) var(--ease-soft);
 }
@@ -145,7 +145,7 @@
 .agent-limits > svg { flex: none; }
 .agent-limits-title { flex: none; font-weight: 600; }
 .agent-limits-worst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.agent-limits.warn .agent-limits-worst { color: var(--warn-ink); }
+.agent-limits.warn .agent-limits-worst { color: color-mix(in srgb, var(--warn-ink) 72%, var(--ink)); } /* 막대 바탕 위 작은 글자 4.5:1 */
 .agent-limits.danger .agent-limits-worst { color: var(--danger-ink); }
 .agent-limits-menu .ctx-menu-line.limit.warn { color: var(--warn-ink); }
 .side-foot-icons > * { margin-left: -4px; box-shadow: 0 0 0 1.5px var(--tray); border-radius: var(--r-chip); }
@@ -321,7 +321,7 @@
 .new-line::after { content: ''; flex: 1; height: 1px; background: var(--accent-line); }
 .msg:hover, html[data-input="key"] .msg:focus-within { background: var(--hover); }
 /* 내 글 말풍선(오른쪽 아래만 덜 둥근 꼬리) */
-.msg.mine .msg-clip { padding: 7px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); }
+.msg.mine .msg-clip { padding: 8px 12px; border-radius: var(--r-card) var(--r-card) var(--r-chip) var(--r-card); }
 .msg.mine.grouped .msg-clip { border-top-right-radius: var(--r-chip); }
 .msg.mine .msg-body .mention { background: color-mix(in srgb, var(--accent) 16%, transparent); border-radius: var(--r-chip); padding: 0 4px; }
 /* 봇 글의 플랫폼 칩 */
@@ -500,7 +500,7 @@ html { --lights-start: 16px; --lights-end: 68px; } /* 앱 본체는 :root 로 �
 .pane:has(.side-tabs-close) > .compact-pane-switch::before { right: 44px; } /* 탭 묶음 바탕은 닫기 단추 앞까지 */
 
 /* ---------- 미리보기 칸(ChatPreview) ---------- 실제 대화와 같은 머리 줄 틀(Room.jsx RoomHeader)이라 간격도 같게, 아래 점선 상자는 실제 입력칸과 같은 자리·높이·모서리 */
-.chat-preview .room-heading { gap: 10px; }
+.chat-preview .room-heading { gap: 12px; }
 .chat-preview .dock .chat-preview-composer { box-sizing: border-box; height: calc(60px + max(var(--cmp-minh), var(--fs-reading) * 1.55)); margin-bottom: 0; padding: 12px 12px 8px 16px; border-radius: var(--cmp-radius); font-size: var(--fs-reading); line-height: var(--lh-body); }
 /* 실제 입력칸(.composer)은 너비 274px 이하에서 도구 줄이 두 줄로 접혀 114px 가 돼요(도구 단추 합 254 + 사이 틈이 한 줄에 안 들어감, 칸 너비 약 320 이하).
    미리보기 상자도 같은 너비에서 같은 높이라 칸을 눌러 실제 채팅이 돼도 입력칸 자리가 그대로예요. 도구 줄 단추가 바뀌면 이 값도 함께 바꿔요(시험이 잡음). */
