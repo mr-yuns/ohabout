@@ -190,7 +190,7 @@ test('PR-03 최근 검색: 5개까지, 새것이 앞, 같은 말은 한 번, 하
   assert.deepEqual(clearRecent(1, st), []);
   assert.deepEqual(readRecent(1, { getItem: () => { throw new Error('x'); } }), []);
   const src = read('src/ui/Search.jsx');
-  assert.match(src, /\{!query && recent\.length \? \(/);
+  assert.match(src, /\{!query && !filtered && recent\.length \? \(/);
   assert.match(src, /<MessageHits hits=\{hits\} query=\{query\} c=\{c\} onOpen=\{remember\} \/>/);
 });
 

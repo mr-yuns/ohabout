@@ -92,7 +92,7 @@ test('Ask.jsx: 폰은 질문·워크스페이스·앞선 쌍만 보내고(방·�
   assert.equal((ask.match(/remote\.solo\.send\(/g) || []).length, 1);
   assert.ok(ask.indexOf('async function sendTask') < ask.indexOf('remote.solo.send('), '보내기는 sendTask 안에서만');
   const search = src('ui/Search.jsx');
-  assert.match(search, /remote\.ask\.find\(query, spaceId\)/);
+  assert.match(search, /remote\.ask\.find\(query, spaceId, filter\)/);
   assert.match(search, /c\.go\('ask', \{ question: text, spaceId, status \}\)/);
   assert.match(src('ui/routes.jsx'), /ask: \(p, c\) => <Ask /);
 });
