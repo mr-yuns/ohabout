@@ -29,5 +29,5 @@
 .poll-edit-option { display: flex; align-items: center; gap: 4px; }
 .poll-edit-option input { flex: 1; min-width: 0; }
 .poll-edit-options .poll-add { align-self: flex-start; }
-.poll-switches { border: .5px solid var(--line); border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
+.poll-switches { border: .5px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .poll-switches .switch-row + .switch-row { border-top: .5px solid var(--line-soft); }

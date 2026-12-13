@@ -296,11 +296,12 @@ div.stage-item { cursor: default; }
 .pick-wrap { position: relative; padding-left: 32px; }
 .pick-wrap > .msg { pointer-events: none; }
 .pick-wrap.off > .msg { opacity: .45; }
+.pick-wrap .msg-role { display: none; } /* 고르는 동안 좁아진 이름 줄에서 역할 꼬리표는 숨김 */
 .pick-wrap.on { background: var(--accent-soft); }
 .pick-row { position: absolute; inset: 0; z-index: 2; width: 100%; padding: 0; border: 0; background: none; }
 .pick-mark { position: absolute; left: 12px; top: 12px; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--field-edge); border-radius: 50%; background: var(--surface); color: var(--on-accent); }
 .pick-wrap.on .pick-mark { border-color: var(--accent); background: var(--accent); }
-.pick-bar { flex: none; margin: 0 calc(12px + var(--right)) 0 calc(12px + var(--left)); padding: 4px 4px calc(4px + var(--bottom)) 12px; }
+.pick-bar { flex: none; margin: 0 calc(12px + var(--right)) 0 calc(12px + var(--left)); padding: 8px 0 calc(4px + var(--bottom)); } /* 끝선은 메시지 판·입력칸과 같게 */
 .pick-bar-row { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-soft); }
 .pick-count { color: var(--sub); font-size: var(--fs-md); }
 .pick-count b { color: var(--ink); }

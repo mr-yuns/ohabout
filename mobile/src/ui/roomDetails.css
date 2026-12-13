@@ -96,5 +96,5 @@
 .room-details-threads .nav-row { min-height: 3.4rem; padding: 8px 4px; }
 .room-details-threads .nav-row + .nav-row { border-top: .5px solid var(--line); }
 .room-details-threads .nav-row > svg { flex: none; color: var(--sub); }
-.room-details-threads .nav-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-details-threads .nav-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* 원글 첫 줄은 두 줄까지 */
 .room-details-threads .quiet-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); padding: 0 4px; border: 0; border-top: .5px solid var(--line); background: none; color: var(--accent-ink); font-size: var(--fs-md); font-weight: 600; text-align: left; }
