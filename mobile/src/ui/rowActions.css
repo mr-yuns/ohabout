@@ -23,7 +23,7 @@
 .row-act.accent { background: var(--accent); color: var(--on-accent); }
 .row-act.warn { background: var(--warn); color: var(--on-warn); }
 .row-act.danger { background: var(--danger); color: var(--on-danger); }
-.row-act.neutral { background: var(--chip); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.row-act.neutral { background: var(--chip); color: var(--ink); }
 .row-act:active { opacity: .8; }
 /* 가득 밀기: 가장자리 칸이 드러난 자리를 다 차지해 "놓으면 이 동작"을 알려요 */
 .swipe-row[data-full="lead"] > .row-acts.lead > .row-act:not(.edge),

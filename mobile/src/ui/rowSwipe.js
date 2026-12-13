@@ -144,6 +144,7 @@ export function useRowSwipe(id, counts, onFire, o = ROW_SWIPE) {
   const paint = useCallback((x, mode, fullSide = '') => {
     const el = ref.current;
     if (!el) return;
+    x = Math.round(x); // 정수 px 로(글자가 흐려지거나 줄 끝 글이 반 px 넘쳐 잘리지 않게)
     el.style.setProperty('--row-x', `${x}px`);
     el.style.setProperty('--row-lead', `${Math.max(0, x)}px`);
     el.style.setProperty('--row-trail', `${Math.max(0, -x)}px`);
