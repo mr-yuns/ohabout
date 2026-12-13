@@ -12,7 +12,6 @@ import { upEditOldRange, upEditTarget } from '../lib/upEdit.js';
 import { roomNow } from '../lib/roomCache.js';
 import { useTimers } from '../lib/timers.js';
 import { askBotQuote, authorLabelOf } from '../../core/botName.mjs';
-import { replyMentionOf } from '../../electron/aiMentionText.mjs';
 import { activityPlainText } from '../../core/activityRequest.mjs';
 import { useT } from '../lib/i18n.jsx';
 
@@ -26,22 +25,6 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
   const { t } = useT();
   const { room, members, me } = snap;
   const canPost = !!me && !room.archived && !room.dmUnavailable;
-  // 스레드를 열면 답한 사람·봇을 입력칸 앞에 @로 넣어요(2026-12-13 소유자 요청). 고른 댓글이 있으면 그 글쓴이, 없으면 내 글을 건너뛰고
-  // 가장 최근에 답한 사람·봇, 댓글이 없으면 원글 글쓴이. 부를 수 없는 글(서비스 봇·나간 사람·부르기를 꺼 둔 봇)이면 넣지 않아요. 열 때 한 번만.
-  const [mentionTo, setMentionTo] = useState(null);
-  const mentionedView = useRef(null);
-  useEffect(() => {
-    if (!canPost || !thread.replies || mentionedView.current === thread.viewId) return;
-    mentionedView.current = thread.viewId;
-    const focus = thread.focusId ? [thread.root, ...thread.replies].find((m) => m?.id === thread.focusId) : null;
-    const order = focus ? [focus] : [...thread.replies].reverse().concat(thread.root ? [thread.root] : []);
-    for (const m of order) {
-      if (!m || isGone(m)) continue;
-      const target = replyMentionOf(m, members, user.id);
-      if (target) { setMentionTo({ nonce: thread.viewId, target }); break; }
-      if (!(m.authorId === user.id && !m.authorIsAi)) break;
-    }
-  }, [thread.viewId, !!thread.replies, canPost]); // eslint-disable-line react-hooks/exhaustive-deps
   const scroll = useRef(null);
   const stick = useRef(true);
   const [flashId, setFlashId] = useState(null);
@@ -233,7 +216,7 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
       </div>
       {canPost && replies && (
         <div className="thread-dock">
-          <Composer onToast={onToast} roomId={room.id} draftKey={`${draftKey}:t${thread.rootId}`} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} threadMode focusOnOpen={thread.actionFocusNonce == null} queueOffline keyWaiting={snap?.keyState === 'waiting'} onSend={onSend} onUpEdit={upEdit} threadRoot={thread.root} botAsk={botAsk} mentionTo={mentionTo}
+          <Composer onToast={onToast} roomId={room.id} draftKey={`${draftKey}:t${thread.rootId}`} user={user} members={members} connected={connected} dm={!!room.dm} rewriteEnabled={rewriteEnabled} threadMode focusOnOpen={thread.actionFocusNonce == null} queueOffline keyWaiting={snap?.keyState === 'waiting'} onSend={onSend} onUpEdit={upEdit} threadRoot={thread.root} botAsk={botAsk}
             onNeedAi={onNeedAi} />
         </div>
       )}

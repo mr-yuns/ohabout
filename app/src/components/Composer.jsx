@@ -102,7 +102,7 @@ function flySend(btn) {
   btn.addEventListener('animationend', end);
 }
 
-export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, mentionTo = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [] }) {
+export default function Composer({ onToast, roomId, draftKey, user, members, connected, dm = false, threadMode = false, focusOnOpen = true, rewriteEnabled = false, queueOffline = false, keyWaiting = false, onSend, onUpEdit, quoteReq = null, replyTo = null, botAsk = null, onReplyCancel, threadRoot = null, onNeedAi, svcBots = [] }) {
   const { t } = useT();
   // 기억해 둔 질문 모드·첨부는 처음 그릴 때부터 넣습니다(입력칸 높이가 그린 뒤에 바뀌어 방 화면의 스크롤 자리가 밀리지 않게).
   const first = useRef(undefined);
@@ -302,11 +302,6 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
     setAnchor(null);
     if (!insertReplyMention(replyTo.mention)) input.current?.focus();
   }, [replyTo?.nonce]);
-  // 스레드를 열 때(ThreadPanel): 마지막으로 답한 사람·봇(또는 고른 댓글의 글쓴이)을 @로 넣어요.
-  useEffect(() => {
-    if (!mentionTo) return;
-    insertReplyMention(mentionTo.target);
-  }, [mentionTo?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   // [봇에게 묻기]: 입력칸 앞에 (스레드면 인용 블록과) "@내 봇 "을 넣고 그 자리를 내 봇을 고른 것으로 둡니다. 인용 답장은 원문에 걸어요.
   useEffect(() => {
     if (!botAsk) return;

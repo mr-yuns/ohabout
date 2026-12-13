@@ -36,13 +36,12 @@ test('입력칸 앞에 넣고, 이미 있으면 두며, 봇 자리는 보낼 때
   assert.deepEqual([p.text, p.picks], ['@이동료 ', []]);
 });
 
-test('Mac 화면: 방 답장은 replyTo.mention, 스레드는 열 때 한 번 mentionTo 로 입력칸에 넣음', async () => {
+test('Mac 화면: 방 답장은 replyTo.mention 으로 넣고, 스레드는 열 때 넣지 않음(2026-12-14 소유자 결정)', async () => {
   const { readFileSync } = await import('node:fs');
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   assert.match(src('src/components/Room.jsx'), /onReply: \(m\) => setReplyTo\(\{ mention: replyMentionOf\(m, members, user\.id\)/);
   const thread = src('src/components/ThreadPanel.jsx');
-  assert.match(thread, /mentionedView\.current === thread\.viewId/);
-  assert.match(thread, /botAsk=\{botAsk\} mentionTo=\{mentionTo\}/);
+  assert.doesNotMatch(thread, /replyMentionOf|mentionTo/);
   const composer = src('src/components/Composer.jsx');
   assert.match(composer, /if \(!target \|\| \(dm && !target\.bot\)\) return false;/);
   assert.match(composer, /if \(!insertReplyMention\(replyTo\.mention\)\) input\.current\?\.focus\(\);/);

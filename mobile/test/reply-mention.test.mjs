@@ -24,10 +24,11 @@ test('다이렉트 메시지는 사람을 넣지 않고 봇만, 내 글이면 �
   assert.deepEqual(replyMentionPatch({ text: '', aiPicks: [] }, { authorId: 1 }, members, 1), {});
 });
 
-test('방 화면: 답장과 스레드 열기에서 같은 함수를 씀', () => {
+test('방 화면: 답장에서만 넣고 스레드를 열 때는 넣지 않음(2026-12-14 소유자 결정)', () => {
   const src = readFileSync(new URL('../src/ui/RoomScreen.jsx', import.meta.url), 'utf8');
   assert.match(src, /draft\.edit\(\{ replyTo: x, askTo: null, \.\.\.replyMentionPatch\(/);
-  assert.match(src, /threadMentioned\.current === threadId/);
+  assert.doesNotMatch(src, /threadMentioned/);
+  assert.equal(src.match(/replyMentionPatch\(/g).length, 1);
 });
 
 test('손대지 않은 자동 @: 다른 글에 답하면 바뀌고, 답장을 취소하면 지워짐(Mac 과 같음)', () => {
