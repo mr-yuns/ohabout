@@ -38,7 +38,7 @@
 .sidebar .c-labb > .chev { color: var(--muted); }
 .sidebar .c-labb svg[width="11"]:not(.chev) { color: var(--warn-ink); fill: currentColor; } /* 막대 바탕(오로라) 위 3:1 */
 .sidebar .c-labn { color: var(--sub); font-variant-numeric: tabular-nums; margin-left: 4px; }
-.sidebar .c-archb { width: 100%; text-align: left; margin-top: 0; border-radius: 0; padding-top: 12px; }
+.sidebar .c-archb { width: 100%; text-align: left; margin-top: 8px; border-radius: var(--r-chip); padding-top: 4px; } /* 위 간격은 상자 밖(여백)으로: 글자가 줄 가운데 */
 
 /* 맨 아래 에이전트 연결 카드 */
 .sidebar .side-foot { margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r-ctl); }

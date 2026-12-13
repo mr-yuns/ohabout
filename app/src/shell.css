@@ -448,7 +448,7 @@
 .palette-item > .kbds { margin-left: auto; flex: none; }
 .palette-face { flex: none; display: inline-flex; }
 .palette-face .avatar.sm { width: 26px; height: 26px; }
-.palette-foot { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 60%, transparent); font-size: var(--fs-meta); color: var(--sub); }
+.palette-foot { display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 60%, transparent); font-size: var(--fs-meta); color: var(--sub); }
 .palette-foot > span { display: inline-flex; align-items: center; gap: 6px; }
 .palette-foot .kbds { margin-left: 0; }
 .palette-brand { color: var(--sub); font-weight: 600; }
