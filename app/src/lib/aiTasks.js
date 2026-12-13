@@ -1,0 +1,168 @@
+// 백그라운드 작업판과 세션 상태 낱말(설계 agent-visibility 3.1·3.3)의 순수 함수. Mac(BackgroundTray·AiChat)과 폰(TaskStrip·TaskSheet)이 함께 씁니다.
+// 칸 모양은 electron/ai/taskBoard.mjs 의 주석과 같습니다: { id, kind, title, agent?, parent?, state, fg?, startedAt, endedAt?, lastAt, tools?, tokens?,
+//   lastTool?, summary?, result?, error?, retry?, output?, toolUseId?, steps[] }. 시각은 Mac 의 시계라 폰은 at(받은 때의 Mac 시계)과 자기 시계의 차를 빼서 셉니다.
+// 시험: test/aiTasks.test.mjs
+import { t } from '../../core/i18n/index.mjs';
+
+export const QUIET_MS = 180e3; // 이만큼 아무 소식(조각·진행·heartbeat)이 없으면 "소식 없음"(설계 3.1, 진행 요약은 heartbeat 가 아님)
+export const DONE_SHOW_MS = 30e3; // 잘 끝난 작업을 판에 남겨 두는 시간(Claude Code 의 하위 에이전트 판과 같은 30초)
+export const LIVE_STATES = new Set(['running', 'waiting', 'paused']);
+export const TROUBLE_STATES = new Set(['limit', 'failed', 'stopped']);
+const ORDER = { waiting: 0, running: 1, paused: 1, limit: 2, failed: 2, stopped: 2, done: 3 };
+const KINDS = new Set(['agent', 'shell', 'monitor', 'workflow', 'terminal', 'other']);
+const STATES = new Set(['running', 'waiting', 'paused', 'limit', 'failed', 'stopped', 'done']);
+
+/** 받은 작업판을 믿을 수 있는 모양으로(모르는 종류·상태는 other·running). */
+export function cleanBoard(list) {
+  return (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && x.id).map((x) => ({
+    ...x, kind: KINDS.has(x.kind) ? x.kind : 'other', state: STATES.has(x.state) ? x.state : 'running', title: String(x.title || ''), steps: Array.isArray(x.steps) ? x.steps : [],
+  }));
+}
+
+/** 경과 시간 글: "12초" · "3분 4초" · "1시간 2분" */
+export function span(ms) {
+  const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  if (s < 60) return t('ai.duration.sec', { s });
+  const m = Math.floor(s / 60);
+  if (m < 60) return t('ai.duration.min', { m, s: s % 60 });
+  return t('ai.duration.hour', { h: Math.floor(m / 60), m: m % 60 });
+}
+/** "8초 전"·"3분 전"(마지막 활동). 5초 안이면 "방금". */
+export function ago(at, now = Date.now()) {
+  const ms = Math.max(0, now - (Number(at) || 0));
+  if (ms < 5e3) return t('ai.tasks.justNow');
+  const s = Math.round(ms / 1000);
+  if (s < 60) return t('ai.tasks.ago', { time: t('ai.tasks.secs', { n: s }) });
+  const m = Math.floor(s / 60);
+  if (m < 60) return t('ai.tasks.ago', { time: t('ai.tasks.mins', { n: m }) });
+  return t('ai.tasks.ago', { time: t('ai.tasks.hours', { n: Math.floor(m / 60) }) });
+}
+
+/**
+ * 작업판을 판에 보일 줄로 나눕니다.
+ * - live: 도는 것(사람 기다림 → 돌고 있음, 시작 순). 부모가 판에 있으면 그 아래(depth 1, 한 단계만)
+ * - trouble: 한도·실패·멈춤(닫기 전까지, dismissed 에 있으면 뺌)
+ * - recent: 잘 끝난 지 30초 안 · ended: 그보다 오래된 끝난 것(접어 둠)
+ * fg(앞에서 도는 보조 AI)는 차례 안의 줄이 이미 보이므로 판에 넣지 않습니다(showFg 면 넣음).
+ */
+export function trayView(board, { now = Date.now(), dismissed = null, showFg = false } = {}) {
+  const all = cleanBoard(board).filter((x) => showFg || !x.fg);
+  const gone = (x) => dismissed && dismissed.has(x.id);
+  const live = all.filter((x) => LIVE_STATES.has(x.state)).sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.startedAt || 0) - (b.startedAt || 0));
+  const trouble = all.filter((x) => TROUBLE_STATES.has(x.state) && !gone(x)).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+  const done = all.filter((x) => x.state === 'done').sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+  const recent = done.filter((x) => now - (x.endedAt || 0) < DONE_SHOW_MS && !gone(x));
+  const ended = done.filter((x) => !recent.includes(x));
+  const ids = new Set(live.map((x) => x.id));
+  // 부모 아래로: 부모가 도는 줄에 있으면 그 바로 뒤에(깊으면 같은 한 단계)
+  const top = live.filter((x) => !x.parent || !ids.has(x.parent));
+  const kids = live.filter((x) => x.parent && ids.has(x.parent));
+  const ordered = [];
+  for (const x of top) {
+    ordered.push({ ...x, depth: 0 });
+    for (const k of kids.filter((y) => y.parent === x.id)) ordered.push({ ...k, depth: 1 });
+  }
+  for (const k of kids) if (!ordered.some((y) => y.id === k.id)) ordered.push({ ...k, depth: 1 });
+  const lastAt = Math.max(0, ...live.map((x) => Number(x.lastAt) || 0));
+  return { live: ordered, trouble, recent, ended, lastAt, agents: live.filter((x) => x.kind === 'agent').length, shells: live.filter((x) => x.kind === 'shell' || x.kind === 'terminal').length, others: live.filter((x) => !['agent', 'shell', 'terminal'].includes(x.kind)).length };
+}
+
+/** 판의 접힌 한 줄 글: 도는 것이 있으면 "백그라운드 작업 3개 · 보조 에이전트 2 · 명령 1 · 마지막 활동 12초 전", 끝난 것만 있으면 "백그라운드 작업 끝남 · 3개 중 1개 실패". 보일 것이 없으면 ''. */
+export function trayHead(view, now = Date.now()) {
+  const n = view.live.length;
+  if (n) {
+    const mix = [view.agents && t('ai.tasks.mixAgents', { n: view.agents }), view.shells && t('ai.tasks.mixShells', { n: view.shells }), view.others && t('ai.tasks.mixOthers', { n: view.others })].filter(Boolean);
+    return [t('ai.tasks.head', { n }), ...(mix.length > 1 || (mix.length === 1 && n > 1) ? mix : []), view.lastAt ? t('ai.tasks.lastAct', { ago: ago(view.lastAt, now) }) : ''].filter(Boolean).join(' · ');
+  }
+  const ended = view.trouble.length + view.recent.length;
+  if (!ended) return '';
+  const bad = view.trouble.length;
+  return bad ? t('ai.tasks.endedBad', { n: ended, bad }) : t('ai.tasks.endedAll', { n: ended });
+}
+
+/** 줄의 상태 낱말: 돌고 있음·승인 기다리는 중·잠시 멈춤·한도로 멈춤·실패·멈춤·끝남 */
+export function stateWord(state) {
+  return t(`ai.tasks.state.${STATES.has(state) ? state : 'running'}`);
+}
+
+/**
+ * 줄 꼬리: 돌면 "돌고 있음 · 4분 12초 · 도구 23개 · 8초 전"(다시 시도 중이면 그 표시), 끝났으면 "끝남 · 6분 2초", 한도면 "한도로 멈춤 · 오전 3:40에 풀려요".
+ * compact: 폰처럼 좁은 곳(도구 수는 뺌)
+ */
+export function taskTail(x, { now = Date.now(), compact = false, resetAt = 0 } = {}) {
+  const liveState = LIVE_STATES.has(x.state);
+  const took = x.startedAt ? Math.max(0, (liveState ? now : x.endedAt || now) - x.startedAt) : 0;
+  const parts = [stateWord(x.state)];
+  if (x.retry && liveState) parts[0] = t('ai.tasks.retrying', { n: x.retry.n, max: x.retry.max || '?' });
+  if (x.state === 'limit' && resetAt > now) parts.push(t('ai.tasks.resetsAt', { time: clock(resetAt) }));
+  else if (took >= 1000) parts.push(span(took));
+  if (!compact && x.tools > 0) parts.push(t('ai.tasks.tools', { n: x.tools }));
+  if (liveState && x.lastAt) parts.push(ago(x.lastAt, now));
+  return parts.join(' · ');
+}
+
+/** 줄 둘째 줄(흐린 글): 진행 요약 → 결과 요약(끝났으면) → 오류 → 마지막 도구 */
+export function taskNote(x) {
+  if (TROUBLE_STATES.has(x.state)) return String(x.error && x.error !== 'rate_limit' ? x.error : x.result || x.summary || '');
+  if (x.state === 'done') return String(x.result || x.summary || '');
+  return String(x.summary || x.lastTool || '');
+}
+
+/** "오전 3:40"(이 기기의 언어·시계) */
+export function clock(ms) {
+  const d = new Date(ms);
+  const h = d.getHours();
+  return t('ai.tasks.clock', { ap: h < 12 ? 'am' : 'pm', hour: h % 12 || 12, minute: String(d.getMinutes()).padStart(2, '0') });
+}
+
+/**
+ * 소식 없음: 돌고 있는데(working 또는 도는 백그라운드 작업) 마지막 활동에서 QUIET_MS 가 넘었는지 → 조용한 시간(ms) 또는 0.
+ * 사람 기다림(승인·질문)·한도 대기·도는 명령(경과를 보임) 중에는 0.
+ */
+export function quietFor({ working = false, lastAt = 0, now = Date.now(), waiting = false, limitWait = false, runningCommand = false } = {}) {
+  if (!working || waiting || limitWait || runningCommand || !(lastAt > 0)) return 0;
+  const ms = now - lastAt;
+  return ms >= QUIET_MS ? ms : 0;
+}
+
+/** 진행 조각 중 지금 도는 명령이 있는지(경과를 보이므로 소식 없음에서 뺌) */
+export function hasRunningCommand(parts) {
+  return (Array.isArray(parts) ? parts : []).some((p) => p?.kind === 'tool' && p.status === 'running' && (p.group === 'command' || p.tool === 'Bash'));
+}
+
+/** 백그라운드 편집 줄(bgEdit)의 글: "‘기준 측정 비교’가 파일 3개를 고쳤어요 · a.mjs, b.mjs 외 1개" */
+export function bgEditText(bg) {
+  if (!bg || typeof bg !== 'object') return '';
+  const n = Number(bg.n) || (Array.isArray(bg.files) ? bg.files.length : 0);
+  const head = bg.task ? t('ai.tasks.edited', { name: String(bg.task), n }) : Number(bg.agents) > 1 ? t('ai.tasks.editedMany', { k: Number(bg.agents), n }) : t('ai.tasks.editedBg', { n });
+  const files = Array.isArray(bg.files) ? bg.files.filter(Boolean).slice(0, 3) : [];
+  const more = n - files.length;
+  if (!files.length) return head;
+  return `${head} · ${files.join(', ')}${more > 0 ? t('ai.tasks.moreFiles', { n: more }) : ''}`;
+}
+
+/** 끝난 차례의 보조 AI 줄(Agent 조각)들의 지금 상태 셈: 작업판에 있으면 그 상태, 없으면 조각의 상태(running 인데 판이 모르면 끝난 것으로). */
+export function agentRunCounts(parts, boardById = null) {
+  const out = { total: 0, running: 0, failed: 0, done: 0 };
+  for (const p of Array.isArray(parts) ? parts : []) {
+    if (p?.kind !== 'tool' || p.group !== 'agent' || !p.task?.id) continue;
+    out.total += 1;
+    const st = partTaskState(p, boardById);
+    if (LIVE_STATES.has(st)) out.running += 1;
+    else if (TROUBLE_STATES.has(st) || st === 'failed') out.failed += 1;
+    else out.done += 1;
+  }
+  return out;
+}
+
+/** 보조 AI·백그라운드 명령 조각의 지금 작업 상태(작업판 우선). 작업 번호가 없으면 ''. */
+export function partTaskState(p, boardById = null) {
+  const id = p?.task?.id;
+  if (!id) return '';
+  const b = boardById?.get?.(id);
+  if (b) return b.state;
+  const own = p.task.state === 'completed' ? 'done' : p.task.state || '';
+  // 판을 아는데(열어 둔 세션) 그 작업이 없으면 앱이 다시 켜졌거나 세션이 닫힌 것: 돌고 있다고 보이지 않게 끝난 것으로
+  if (own === 'running' && boardById) return 'done';
+  return own;
+}
