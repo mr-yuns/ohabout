@@ -78,7 +78,7 @@ const MENU_ICON = { pin: Icon.Pin, read: Icon.CheckAll, rename: Icon.Edit, fork:
 // target: { key, ai, name, has, channel?, archived?, elsewhere?, busy? } · anchor(⋯ 단추) 또는 at(오른쪽 클릭한 자리 {x, y})
 // 항목과 막힌 까닭은 lib/soloList.js 의 sessionMenuItems 가 정하고, 고른 항목은 onAct(id) 로 넘깁니다.
 // view: 열어 둔 작업의 머리 줄 메뉴에만 보기 방식(간단히·보통·자세히, ⌃O) 구획을 둡니다(목록 줄 메뉴에는 없음).
-function SessionMenu({ target, anchor, at, align = 'right', working = false, job = false, picking = false, beside = false, view = false, onClose, onAct, onToast }) {
+function SessionMenu({ target, anchor, at, align = 'right', working = false, wait = '', job = false, picking = false, beside = false, view = false, onClose, onAct, onToast }) {
   const { t } = useT();
   const [resume, setResume] = useState(null);
   const [atEl, setAtEl] = useState(null);
@@ -90,7 +90,7 @@ function SessionMenu({ target, anchor, at, align = 'right', working = false, job
     else window.room.soloResume(target.key, 'info').then((r) => alive && setResume(r)).catch((e) => alive && setResume({ ok: false, reason: e.message }));
     return () => { alive = false; };
   }, [target.key, target.has, target.channel, target.ai]);
-  const { items, notes } = sessionMenuItems(target, { resume, working, job, picking, beside });
+  const { items, notes } = sessionMenuItems(target, { resume, working, wait, job, picking, beside });
   const where = anchor || atEl;
   return (
     <>
@@ -284,7 +284,7 @@ function ChipMenu({ chip, at, pinned, onClose, onPin, onSettings }) {
   );
 }
 
-export function SessionList({ noAgents = false, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
+export function SessionList({ noAgents = false, onScreen = true, onPickCount = null, shown = true, beside = false, motion = null, onMotionEnd = () => {}, resize = null, data, reading = false, check, defaultFolder, sel, activity = {}, waiting = new Map(), failed = {}, termByKey = new Map(), job, pickReq, onPickUsed, onPick, onJump, onNew, onNewMore, lastAi = '', onRefresh, onManage, onStop, onSessionAct, onSettings, onToast }) {
   const { t } = useT();
   const [query, setQueryState] = useState(memo.query);
   const [agent, setAgent] = useState(memo.historyFilter);
@@ -382,6 +382,10 @@ export function SessionList({ noAgents = false, shown = true, beside = false, mo
   // 내용으로만 맞은 줄이 섞여 있으면(이름 검색 범위로는 다시 셀 수 없음) 지금 보이는 줄에서 셉니다.
   const contentMix = !!hits?.size;
   const picked = useMemo(() => (contentMix ? pickedRows(picking, filtered, { ...scope, query: '' }, (r) => canPick(r.key)) : pickedRows(picking, rows, scope, (r) => canPick(r.key))), [picking, rows, filtered, scope, canPick, contentMix]);
+  // 선택 모드의 고른 수를 Home 에 알려 오른쪽 빈 칸이 '선택한 작업 N개'를 보이게 해요(선택 모드가 아니면 null).
+  const pickCount = picking ? picked.length : null;
+  useEffect(() => { onPickCount?.(pickCount); }, [pickCount, onPickCount]);
+  useEffect(() => () => onPickCount?.(null), [onPickCount]);
   // ---- 가상 목록: 보이는 줄(과 위아래 여유)만 그립니다. 줄 높이는 그린 뒤 재서 기억하고(lib/virtualList.js), 재기 전에는 어림값을 씁니다.
   // 그려진 줄은 흐름(앞 줄 높이 누적)으로 쌓아 서로 겹치지 않고, 잰 값은 위아래 여백(스크롤 길이)과 보이는 범위 계산에만 씁니다.
   const heights = memo.heights;
@@ -478,6 +482,9 @@ export function SessionList({ noAgents = false, shown = true, beside = false, mo
   const jobStarted = !!job && job.done > 0;
   useEffect(() => { if (jobStarted) setPicking(null); }, [jobStarted]);
   useEffect(() => { setPicking((cur) => (cur?.all ? pickStart() : cur)); }, [query]);
+  // 선택 모드는 Esc(어디에 포커스가 있든)와 다른 화면으로 가기(채팅 목록으로 바꿈·홈·채널)로 끝나요(U-045).
+  useEscape(() => setPicking(null), !!picking);
+  useEffect(() => { if (!onScreen || !shown) setPicking(null); }, [onScreen, shown]);
   // 대화 머리 줄의 세션 메뉴에서 "선택"을 고름: 그 세션을 선택한 채 선택 모드로
   // 대화 머리 줄의 '선택' 요청은 한 번만 씁니다(남겨 두면 목록을 다시 열 때마다 선택 모드가 다시 켜짐).
   useEffect(() => { if (pickReq?.key) { setPicking(pickStart(canPick(pickReq.key) ? [pickReq.key] : [], pickReq.key)); onPickUsed?.(); } }, [pickReq]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -696,7 +703,7 @@ export function SessionList({ noAgents = false, shown = true, beside = false, mo
         )}
       </div>
       {menu && (
-        <SessionMenu target={menuTarget(menu.row, !!activity[menu.row.key])} anchor={menu.anchor} at={menu.at} working={!!activity[menu.row.key]} job={busyAll} beside={beside}
+        <SessionMenu target={menuTarget(menu.row, !!activity[menu.row.key])} anchor={menu.anchor} at={menu.at} working={!!activity[menu.row.key]} wait={waiting.get(menu.row.key) || ''} job={busyAll} beside={beside}
           onClose={() => setMenu(null)} onAct={(id) => act(id, menu.row)} />
       )}
       {job ? (
@@ -1125,7 +1132,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         </div>
         </div>
       </header>
-      {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} job={busyJob} view onClose={() => setMenu(null)} onAct={act} onToast={onToast} />}
+      {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} wait={waitingSessions(approvals).get(skey) || ''} job={busyJob} view onClose={() => setMenu(null)} onAct={act} onToast={onToast} />}
       {aiMenu && <Menu anchor={aiMenu} align="left" width={260} label={t('solo.ui.startOther')} onClose={() => setAiMenu(null)}>
         {startChoices.chat.map((r) => (
           <MenuItem key={r.id} icon={<AgentIcon icon={agentIconOf(r.id)} label={r.label} size={15} muted={!r.ok} />} checked={r.id === ai} radio disabled={!r.ok} title={r.ok ? undefined : `${r.label}: ${r.note}`} hint={r.ok ? undefined : r.note}
@@ -1222,6 +1229,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const [job, setJob] = useState(null); // 도는 보관·삭제: { action, done, total, stopping }
   const [ask, setAsk] = useState(null); // 확인 창: { action, rows, title, after, scope }
   const [pickReq, setPickReq] = useState(null); // 대화 머리 줄의 세션 메뉴에서 고른 "선택": { key, n }
+  const [pickCount, setPickCount] = useState(null); // 목록이 선택 모드면 고른 수(오른쪽 빈 칸 안내), 아니면 null
   const [jump, setJump] = useState(null); // 내용으로 찾은 세션을 열 때 옮겨 갈 자리: { key, entryId, query, n }
   // 그 탭을 닫으면 옮겨 갈 자리도 지웁니다(남겨 두면 다시 열 때 옛 검색어로 찾기 줄이 다시 열림).
   useEffect(() => { if (jump && !desk.tabs.some((t) => t.id === jump.key)) setJump(null); }, [desk.tabs, jump]);
@@ -1620,7 +1628,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const stop = () => { setJob((cur) => (cur ? { ...cur, stopping: true } : cur)); window.room.soloManageStop().catch(() => {}); };
 
   // 에이전트 목록: 주 창은 둘째 칸 자리(listSlot)에 portal 로, 별도 창·자리가 없을 때는 예전처럼 이 화면 안 왼쪽에.
-  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onJump={setJump} onNew={newChat} onNewMore={(ai) => setNewAt({ ai })} lastAi={readLastAi(undefined, lastAiScope)} onRefresh={() => Promise.all([readCheck(true), load(true, false, true)])} resize={narrow ? null : listResize}
+  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onJump={setJump} onNew={newChat} onNewMore={(ai) => setNewAt({ ai })} lastAi={readLastAi(undefined, lastAiScope)} onRefresh={() => Promise.all([readCheck(true), load(true, false, true)])} resize={narrow ? null : listResize}
     onManage={manage} onStop={stop} onSessionAct={sessionAct} onSettings={onSettings} onToast={onToast} />;
 
   return (
@@ -1635,7 +1643,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
         <div className={`solo-body${listOpen ? '' : ' list-closed'}${narrow ? ' narrow' : ''}${listMotion ? ' list-moving' : ''}${inSlot ? ' slotted' : ''}`}>
           {listOpen && narrow && !inSlot && <div className="solo-scrim" onMouseDown={(e) => { if (!menuDismissedBy(e.nativeEvent)) setListOpen(false); }} />}
           {!inSlot && listEl}
-          <SessionDesk paneMin={(tab) => (tab.kind === 'chat' ? soloPaneMin(!!infoOpenOf[tab.id]) : 0)} strip={connStrip ? <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} /> : null} work={work} rows={rows} activity={deskActivity} waiting={waiting} failed={failed} agents={connectedChat} noAgents={noAgents} onConnect={onSettings} listOpen={listOpen} onShowList={() => { showList(); focusListFind(); }}
+          <SessionDesk paneMin={(tab) => (tab.kind === 'chat' ? soloPaneMin(!!infoOpenOf[tab.id]) : 0)} strip={connStrip ? <ConnStrip note={connNote} long={connStrip === 'long'} onReconnect={onReconnect} /> : null} work={work} rows={rows} activity={deskActivity} waiting={waiting} failed={failed} agents={connectedChat} noAgents={noAgents} onConnect={onSettings} picked={pickCount} listOpen={listOpen} onShowList={() => { showList(); focusListFind(); }}
           renderChat={(tab, focused, paneW, shown = focused) => rows.find(r => r.key === tab.id)?.channel?.workspace ? workspaceTab(tab, rows.find(r => r.key === tab.id).channel, focused) : <SoloView defaultFolder={defaultFolder} renderWorkspace={(channel) => workspaceTab(tab, channel, focused)} unreadJump={unreadJump?.key === tab.id ? unreadJump : null} obscured={narrow && listOpen} visible={shown && !deskCovered} skey={tab.id} row={rows.find(r => r.key === tab.id)} check={check} activity={activity[tab.id]}
               listOpen={true} focused={focused} infoMode={paneW ? infoPaneMode(paneW, 0) : infoPaneMode(bodyW, listOpen && !narrow ? listWidth : 0)} /* 칸이 나뉘면 그 칸의 폭으로(작업 폭이 최소 폭보다 좁아지지 않게) */
               onInfoOpen={(open) => setInfoOpenOf((cur) => (!!cur[tab.id] === open ? cur : { ...cur, [tab.id]: open }))}

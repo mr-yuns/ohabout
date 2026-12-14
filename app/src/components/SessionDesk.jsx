@@ -40,7 +40,7 @@ export function SessionStatus({ status }) {
 // strip: 창 전체 알림 띠(연결 끊김). 책상에 한 번만, 카드 안 탭 줄 바로 아래·칸들(캔버스) 위의 흐름 속에 둬요:
 // 포커스 칸을 바꿔도 아무 칸도 움직이지 않고(터미널 줄 수 그대로), 띠가 뜨고 사라질 때만 캔버스 전체가 띠 높이만큼 움직여요.
 // noAgents: 연결한 에이전트가 없음(확인 뒤). 빈 칸이 [에이전트 연결](onConnect = 설정 › 에이전트 연결) 하나로 안내해요(U-043).
-export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], noAgents = false, onConnect = null, listOpen, onShowList, renderChat, strip = null }) {
+export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], noAgents = false, onConnect = null, picked = null, listOpen, onShowList, renderChat, strip = null }) {
   const { t } = useT();
   const desk = useContext(TerminalContext);
   const { tabs, panes, activePane } = desk;
@@ -216,6 +216,12 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
       <h2>{t('session.desk.noAgents')}</h2>
       <p className="desk-empty-sub">{t('session.desk.noAgentsSub')}</p>
       {onConnect && <div className="desk-choices"><button type="button" className="btn primary" onClick={onConnect}><Icon.Plug size={14} />{t('agent.foot.connect')}</button></div>}
+    </>;
+    // 목록이 선택 모드면(줄을 눌러도 작업이 열리지 않음) 빈 칸이 고른 수와 끝내는 법을 알려요(U-045).
+    if (picked !== null) return <>
+      <span className="desk-empty-marks" aria-hidden="true"><span className="agent-icon-tile" style={{ '--tile': '30px' }}><Icon.Select size={16} /></span></span>
+      <h2 aria-live="polite">{t('solo.ui.pickedPane', { n: picked })}</h2>
+      <p className="desk-empty-sub">{t('solo.ui.pickedPaneSub')}</p>
     </>;
     return <>
       <span className="desk-empty-marks" aria-hidden="true">{marks.map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={localAgentOf(id)?.label || id} tile size={18} />)}</span>

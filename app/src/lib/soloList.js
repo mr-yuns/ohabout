@@ -354,11 +354,12 @@ export function pickRequest(state, scope, rows, max) {
  * → { items: [{ id, label, danger?, disabled, why } | { sep: true }], notes: [한 줄] }
  */
 // beside: 목록 줄 메뉴에서 '옆에 나란히 열기'(한 작업 공간)를 보일지. 방에 묶인 대화·보관한 대화는 빼요.
-export function sessionMenuItems(target, { resume = null, working = false, job = false, picking = false, beside = false } = {}) {
+// wait: 이 작업이 기다리는 것(waitingSessions 의 값). 있으면 '일하는 중' 대신 목록 줄·탭과 같은 상태 글('승인을 기다려요' 등)을 까닭으로 써요(U-046).
+export function sessionMenuItems(target, { resume = null, working = false, job = false, picking = false, beside = false, wait = '' } = {}) {
   const tg = target || {};
   const channel = tg.channel ? t('solo.block.channel', whereOf(tg.channel)) : '';
   const unsent = !tg.has ? t('solo.menu.unsent') : '';
-  const busy = working || tg.busy ? t('solo.menu.busy') : '';
+  const busy = working || tg.busy ? (wait ? waitTip(wait) : t('solo.menu.busy')) : '';
   const jobWhy = job ? t('solo.menu.job') : '';
   // 다른 곳에서 열기 판정의 까닭은 첫 문장만(짧게)
   const far = !resume ? '' : !resume.ok ? String(resume.reason || '').split(/(?<=[.?!])\s/)[0] : '';

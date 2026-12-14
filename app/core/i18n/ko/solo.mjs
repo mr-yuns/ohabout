@@ -123,6 +123,8 @@ export default {
     pickBar: '작업 선택',
     selectAll: '전체 선택',
     picked: (p, h) => `${h.number(p.n)}개 선택됨`,
+    pickedPane: (p, h) => `선택한 작업 ${h.number(p.n)}개`,
+    pickedPaneSub: '목록 위에서 보관하거나 삭제해요. Esc를 누르면 선택을 끝내요.',
     chipMenu: '{name} 메뉴',
     notConnected: ' · 연결 안 됨',
     unstrip: '띠에서 빼기',

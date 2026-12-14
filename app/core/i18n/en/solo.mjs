@@ -126,6 +126,8 @@ export default {
     pickBar: 'Select tasks',
     selectAll: 'Select all',
     picked: (p, h) => `${h.number(p.n)} selected`,
+    pickedPane: (p, h) => h.plural(p.n, { one: '# task selected', other: '# tasks selected' }),
+    pickedPaneSub: 'Archive or delete them from the bar above the list. Press Esc to stop selecting.',
     chipMenu: '{name} menu',
     notConnected: ' · Not connected',
     unstrip: 'Remove from bar',

@@ -30,3 +30,21 @@ test('에이전트로 거르기(U-044): 칩 메뉴에는 새 작업·작업만 �
   assert.doesNotMatch(menu, /onNew|onOnly/);
   assert.match(menu, /띠에서 빼기/);
 });
+
+test('작업 선택 모드(U-045): Esc(어디서든)와 다른 화면으로 가면 끝, 오른쪽 빈 칸은 고른 수', () => {
+  const home = src('src/components/Home.jsx');
+  const desk = src('src/components/SessionDesk.jsx');
+  assert.match(home, /useEscape\(\(\) => setPicking\(null\), !!picking\);/);
+  assert.match(home, /useEffect\(\(\) => \{ if \(!onScreen \|\| !shown\) setPicking\(null\); \}, \[onScreen, shown\]\);/);
+  assert.match(home, /<SessionList noAgents=\{noAgents\} onScreen=\{active\} onPickCount=\{setPickCount\}/);
+  assert.match(desk, /if \(picked !== null\) return <>/);
+  assert.match(desk, /<h2 aria-live="polite">선택한 작업/);
+});
+
+test('작업 메뉴의 안내 줄은 줄 상태와 같은 글(U-046)', async () => {
+  const { sessionMenuItems } = await import('../src/lib/soloList.js');
+  const target = { key: 'k', ai: 'claude', name: '주문 내역', has: true, busy: true };
+  assert.deepEqual(sessionMenuItems(target, { working: true, wait: 'approval' }).notes, ['승인을 기다려요.']);
+  assert.deepEqual(sessionMenuItems(target, { working: true, wait: 'question' }).notes, [`${(await import('../core/i18n/index.mjs')).t('solo.wait.question').replace(/[.]?$/, '.')}`]);
+  assert.deepEqual(sessionMenuItems(target, { working: true }).notes, ['에이전트가 일하는 중이에요.']);
+});
