@@ -191,3 +191,12 @@ test('봇 칩 메뉴(U-058): "지금"은 쓰이는 줄 하나에만, [내 봇 �
   assert.match(setup, /className="mode-refresh" onClick=\{\(\) => runCheck\(true\)\}/);
   assert.doesNotMatch(src('src/components/BotChip.jsx'), /onAskBot/);
 });
+
+test('할 일이 와 있으면 빈 작업 공간 안내는 한 줄(U-059)', async () => {
+  const panel = src('src/components/WorkspacePanel.jsx');
+  assert.match(panel, /const todoWaiting = !room\.archived && \['incoming', 'confirming'\]\.includes\(flowStartRow\(flowNow, t\)\?\.kind\);/);
+  assert.match(panel, /<FlowStartRow roomId=\{room\.id\} flow=\{flowNow\} onFlowState=\{setFlowNow\}/);
+  assert.match(panel, /empty=\{wsGate && todoWaiting \? <p className="hint ws-todo-next">할 일을 시작하면 작업 공간이 열려요\.<\/p> : wsGate \? <EmptyState/);
+  const { readFileSync } = await import('node:fs');
+  assert.match(readFileSync(new URL('../src/components/workspace.css', import.meta.url), 'utf8'), /\.ws-todo-next \{ margin: 0; padding: 8px 12px; \}/);
+});

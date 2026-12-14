@@ -257,6 +257,7 @@ export default {
     room: {
       noneTitle: '{where} 작업 공간이 없어요',
       noneText: '{where} 작업 공간이 없어요.',
+      startToOpen: '할 일을 시작하면 작업 공간이 열려요.',
       alsoOther: '{where} 작업 공간이 다른 Mac{paren}에도 열려 있어요. 한 Mac에서만 쓰도록 한쪽에서 작업 공간을 닫아 주세요.',
       folderOut: '폴더 내용이 답으로 {room} 나갈 수 있어요.',
       folderAsk: '‘{name}’ 폴더를 {where} 작업 폴더로 연결할까요?',
