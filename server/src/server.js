@@ -693,6 +693,8 @@ export function createRoomServer({
   requestLog = 'errors', slowMs = 1000, watchMs = 30e3, watchFails = 5, onFatal = null, feedbackKeepDays = 90, purgeEmptyRooms = true,
   publicMode = false, accountDeletionEnabled = false, accountRecoveryEnabled = false, supportEmail = '', reportKeepDays = REPORT_KEEP_DAYS,
   officialSite = 'auto',
+  // healthToken: 외부 감시가 /api/health 의 운영 상태 코드(problems)를 받을 때 X-Ohabout-Health-Token 머리로 보내는 값(ROOM_HEALTH_TOKEN). 비우면 컨테이너 안 확인만 받아요.
+  healthToken = '',
   krRanges, // 시험용: 한국 IP 범위를 직접 넘겨요(비우면 kr-ranges.json, null 이면 IP 판단 없음)
   // signupCode: 가입할 때 메일 인증번호를 받을지(운영 설정은 SIGNUP_CODE, 코드로 띄우면 기본 꺼짐). mailer: 인증번호를 보내는 곳(createMailer, 시험은 가짜).
   // publicEmailDomains: 공개 메일 도메인에 더할 것(PUBLIC_EMAIL_DOMAINS).
@@ -5965,12 +5967,17 @@ export function createRoomServer({
       const info = release()?.info;
       const hidden = info && isLegacy(req) && /^ohabout-/.test(info.file);
       const warnings = healthWarnings();
+      // 운영 상태 코드(problems: 백업 실패·디스크 부족 등)는 로그인 없이 아무에게나 주지 않아요(고장 난 때를 골라 공격하지 못하게).
+      // 컨테이너 안의 상태 확인(healthcheck.js: 이 컴퓨터에서 프록시를 거치지 않고 부름)과 감시 값(healthToken)을 보낸 외부 감시에만 줘요.
+      const given = String(req.headers['x-ohabout-health-token'] || '');
+      const direct = ['127.0.0.1', '::1'].includes(normIp(req.socket.remoteAddress)) && !req.headers['x-forwarded-for'] && !req.headers.forwarded;
+      const detailed = direct || (!!healthToken && safeEqual(given, healthToken));
       return {
         ok: true, app: APP_ID, product: APP_ID, version: 2, appVersion: info && !hidden ? info.version || null : null, signupApproval: signupApproval(),
         // serverId: 이 서버의 고유 번호(DB meta). 앱이 이 Mac 의 자료를 서버 주소 대신 이 번호로 나눕니다(주소가 바뀌어도 같은 자료).
         // passwordMin: 새로 정하는 비밀번호의 최소 길이(서버는 비밀번호를 모르므로 앱이 확인함).
         serverId: q.metaGet.get('server_id')?.value || null, passwordMin: publicMode ? PUBLIC_PASSWORD_MIN : PASSWORD_MIN,
-        wsAuth: 'message', wsBeat: true, keeps: true, encrypted, healthy: !warnings.some((w) => w.level === 'error'), problems: warnings.map((w) => w.code),
+        wsAuth: 'message', wsBeat: true, keeps: true, encrypted, healthy: !warnings.some((w) => w.level === 'error'), ...(detailed ? { problems: warnings.map((w) => w.code) } : {}),
         ...(accountDeletionEnabled ? { accountDeletion: true } : {}),
         ...(passwordRecovery ? { accountRecovery: true, trustedDeviceRecovery: true } : {}),
         moderationReports: true,
@@ -9746,6 +9753,11 @@ export function configFromEnv(env = process.env) {
       publicMode,
       accountDeletionEnabled: env.ROOM_ACCOUNT_DELETION === '1',
       accountRecoveryEnabled: env.ROOM_ACCOUNT_RECOVERY === '1',
+      healthToken: (() => {
+        const v = String(env.ROOM_HEALTH_TOKEN || '').trim();
+        if (v && (v.length < 16 || v.length > 200 || /[^\x21-\x7e]/.test(v))) throw bad('ROOM_HEALTH_TOKEN', '16~200자, 공백 없는 영문·숫자·기호'); // hangul-ok: 운영자가 보는 설정 오류·로그(요청한 사람에게 보이지 않음)
+        return v;
+      })(),
       supportEmail: readSupportEmail(env.ROOM_SUPPORT_EMAIL),
       officialSite,
       reportKeepDays: num('ROOM_REPORT_KEEP_DAYS', REPORT_KEEP_DAYS, { min: 1 }),

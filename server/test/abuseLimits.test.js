@@ -63,3 +63,22 @@ test('비밀번호 복구 표: 가득 차도 다른 사람의 복구가 막히�
   for (let i = 0; i < 200; i += 1) rec.check(`x${i}@example.com`, `2001:db9:${i}::/64`, null, '00000000');
   assert.deepEqual(rec.check('owner@example.com', '198.51.100.7', user, own.code), { valid: true });
 });
+
+test('/api/health: 운영 상태 코드(problems)는 프록시를 거친 바깥 요청에 주지 않고, 컨테이너 안 확인과 감시 값을 보낸 요청에만', async () => {
+  const { createRoomServer } = await import('../src/server.js');
+  const srv = createRoomServer({ rateLimit: false, trustProxy: 1, healthToken: 'monitor-token-0123456789' });
+  await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.server.address().port}`;
+  const get = async (headers = {}) => (await fetch(`${base}/api/health`, { headers })).json();
+  try {
+    const outside = await get({ 'X-Forwarded-For': '203.0.113.7' });
+    assert.equal(outside.problems, undefined);
+    // 앱이 쓰는 값은 그대로
+    for (const k of ['ok', 'app', 'product', 'healthy', 'serverId', 'passwordMin', 'signupCode', 'orgs', 'push', 'wsAuth']) assert.ok(k in outside, k);
+    assert.equal((await get({ 'X-Forwarded-For': '203.0.113.7', 'X-Ohabout-Health-Token': 'wrong-token-0123456789x' })).problems, undefined);
+    assert.ok(Array.isArray((await get({ 'X-Forwarded-For': '203.0.113.7', 'X-Ohabout-Health-Token': 'monitor-token-0123456789' })).problems));
+    assert.ok(Array.isArray((await get()).problems), '컨테이너 안 확인(프록시 없이 이 컴퓨터에서)');
+  } finally {
+    await srv.close();
+  }
+});
