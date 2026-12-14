@@ -170,6 +170,10 @@ export default {
     serverOld: '서버가 새 버전으로 올라가면 공개 채널을 둘러볼 수 있어요.',
   },
   dlg: {
+    required: '(필수)',
+    whyDisabled: {
+      pickPerson: '메시지를 보낼 사람을 선택해 주세요.',
+    },
     goalAndMaterials: '채널 목표와 기준 자료',
     kind: {
       plan: '기획 문서',

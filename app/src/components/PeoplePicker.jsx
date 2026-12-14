@@ -8,7 +8,8 @@ import { failure, failureText } from '../lib/failure.js';
 // 사람 고르는 목록(다이렉트 메시지 보내기·그룹 대화 만들기): 검색칸 + 모든 사람(즐겨찾기 먼저, 가나다). 나는 뺍니다.
 // mode 'single': 한 번 누르면 고르기만, 두 번 누르거나 Enter 면 onOpen. mode 'multi': 누르면 체크가 켜지고 꺼집니다(onToggle).
 // ↑↓ 로 줄을 옮기고, 검색칸에 포커스가 있는 채로 씁니다. 사람은 한 번에(PEOPLE_LIST_MAX 까지) 받아 거르고, 상한까지 찼으면 검색어로 서버에서 더 찾아 합칩니다.
-export default function PeoplePicker({ user, spaceId, online, favorites = [], mode = 'single', selected = [], placeholder, autoFocus = false, onSelect, onToggle, onOpen, onLoaded }) {
+// compact: 목록을 낮게(약 네 줄). 아래 칸(채널 이름 등)이 목록에 묻히지 않게(U-036).
+export default function PeoplePicker({ user, spaceId, online, favorites = [], mode = 'single', selected = [], placeholder, autoFocus = false, compact = false, onSelect, onToggle, onOpen, onLoaded }) {
   const { t } = useT();
   const [q, setQ] = useState('');
   const [users, setUsers] = useState(null);
@@ -89,7 +90,7 @@ export default function PeoplePicker({ user, spaceId, online, favorites = [], mo
         {/* 키 안내: ↑↓ 로 줄을 옮기고 ↵ 로 고름(다이렉트 메시지는 열기) */}
         <span className="pick-keys" aria-hidden="true"><Kbd keys="↑" /><Kbd keys="↓" />{t('nav.people.keyMove')}<Kbd keys="↵" />{t('ui.select')}</span></div>
       {error && !users && <div className="error-text error-line" role="alert">{failureText(t, error)}<button type="button" className="btn text sm" onClick={() => setAttempt((n) => n + 1)}>{t('common.retry')}</button></div>}
-      <ul id="pick-list" ref={listRef} className="pick-list" role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
+      <ul id="pick-list" ref={listRef} className={`pick-list${compact ? ' compact' : ''}`} role="listbox" aria-multiselectable={mode === 'multi' || undefined} aria-label={t('nav.people.list')} aria-busy={!users && !error}>
         {favRows.length > 0 && <li className="pick-label" role="presentation"><Icon.Star size={11} filled />{t('nav.people.favorites')}</li>}
         {favRows.map(row)}
         {favRows.length > 0 && others.length > 0 && <li className="pick-label" role="presentation">{t('nav.people.everyone')}</li>}

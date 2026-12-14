@@ -176,6 +176,10 @@ export default {
     serverOld: 'You can browse public channels once the server is updated.',
   },
   dlg: {
+    required: '(required)',
+    whyDisabled: {
+      pickPerson: 'Choose someone to message.',
+    },
     goalAndMaterials: 'Channel goal and reference material',
     kind: {
       plan: 'Planning doc',

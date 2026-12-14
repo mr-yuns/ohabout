@@ -212,3 +212,15 @@ test('U-040: 정보 칸 투표·게임 머리의 새 게임은 입력칸과 같�
   assert.match(info, /canPost=\{!room\.archived && !room\.dmUnavailable\}/);
   assert.match(src('components/Composer.jsx'), /<GamePicker roomId=\{roomId\} dm=\{dm\}/, '같은 창(Game.jsx GamePicker)');
 });
+
+test('U-036: 새 채널·새 다이렉트 메시지 창: 꺼진 까닭은 단추 옆, 이름 칸 (필수) 표시, 사람 목록은 낮게', () => {
+  const d = src('dialogs/RoomDialogs.jsx');
+  assert.match(d, /<span className="foot-reason foot-why" id="room-new-why" role="status">\{blockReason\}<\/span>/);
+  assert.match(d, /<span className="foot-reason foot-why" id="room-dm-why" role="status">\{t\('room\.dlg\.whyDisabled\.pickPerson'\)\}<\/span>/);
+  assert.match(d, /label=\{invite\.length > 0 \? t\('room\.dlg\.channelName'\) : <>\{t\('room\.dlg\.channelName'\)\}<span className="optional">\{t\('room\.dlg\.required'\)\}<\/span><\/>\}/);
+  // 칸 순서: 사람 → 이름 → 공개 범위 → 진행 방식 → … → 설정 더 보기
+  const order = ['room.dlg.withWho', 'room.dlg.channelName', 'room.dlg.visibility', 'room.dlg.how', 'room.dlg.moreSettings'].map((k) => d.indexOf(`t('${k}')`, d.indexOf('export function NewRoomDialog')));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.match(src('chatFidelity.css'), /\.foot-reason\.foot-why \{ margin-left: auto;/);
+  assert.match(src('chatFidelity.css'), /\.pick-list\.compact \{ max-height: 188px; \}/);
+});

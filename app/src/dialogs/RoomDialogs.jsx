@@ -283,8 +283,8 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
   return (
     <Modal lockOutside lockEscape={edited} size="pick-dialog" title={t('room.dlg.newTitle')} onClose={onClose} foot={(
       <div className="modal-keys" onKeyDown={onModEnter}>
-        {/* 만들 수 없는 이유는 마우스를 올리지 않아도 단추 왼쪽에 늘 보여요(MX-004·006) */}
-        {blockReason && !busy && <span className="foot-reason" id="room-new-why" role="status">{blockReason}</span>}
+        {/* 만들 수 없는 이유는 마우스를 올리지 않아도 단추 바로 옆에 한 줄로 늘 보여요(MX-004·006, U-036) */}
+        {blockReason && !busy && <span className="foot-reason foot-why" id="room-new-why" role="status">{blockReason}</span>}
         <button className="btn text" onClick={onClose}>{t('common.cancel')}</button>
         <BusyButton className="btn primary" busy={busy} busyText={t('room.dlg.creating')} disabled={!!blockReason} title={blockReason || undefined} aria-describedby={blockReason ? 'room-new-why' : undefined} onClick={submit}>{t('room.dlg.create')}<Kbd keys="⌘↵" /></BusyButton>
       </div>
@@ -292,7 +292,7 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
       <div className="modal-keys" onKeyDown={onModEnter}>
       <Field label={t('room.dlg.withWho')} aside={<span className="hint" aria-live="polite">{t('room.dlg.pickedCount', { n: invite.length })}{invite.length === 0 ? t('room.dlg.inviteLater') : ''}</span>}>
         {/* 고른 사람 칩 줄은 목록 아래: 고를 때마다 찾기 칸·목록이 밀려 내려가지 않게(다이렉트 메시지 창과 찾기 칸 자리가 같음) */}
-        <PeoplePicker autoFocus mode="multi" user={user} spaceId={space?.id} online={online} favorites={favorites} selected={invite.map((u) => u.id)} placeholder={t('room.dlg.peoplePh')}
+        <PeoplePicker autoFocus compact mode="multi" user={user} spaceId={space?.id} online={online} favorites={favorites} selected={invite.map((u) => u.id)} placeholder={t('room.dlg.peoplePh')}
           onToggle={(u) => setInvite((rows) => (rows.some((row) => row.id === u.id) ? rows.filter((row) => row.id !== u.id) : [...rows, { id: u.id, name: u.name, role: '' }]))} />
         {invite.length > 0 && (
           <ul className="pick-chips" aria-label={t('room.dlg.pickedPeople')}>
@@ -303,7 +303,8 @@ export function NewRoomDialog({ defaultAi = '', user, online = null, favorites =
           </ul>
         )}
       </Field>
-      <Field label={t('room.dlg.channelName')} htmlFor="room-title" optional={invite.length > 0} hint={title.trim() || !titleTouched ? undefined : t('room.dlg.nameAuto')}>
+      {/* 이름은 사람을 고르지 않았을 때만 꼭 적어야 해요(고르면 이름을 이어 써요). 꼭 적을 때는 '(필수)' 표시(U-036, 규칙은 그대로) */}
+      <Field label={invite.length > 0 ? t('room.dlg.channelName') : <>{t('room.dlg.channelName')}<span className="optional">{t('room.dlg.required')}</span></>} htmlFor="room-title" optional={invite.length > 0} hint={title.trim() || !titleTouched ? undefined : t('room.dlg.nameAuto')}>
         <input id="room-title" className="input" value={title} maxLength={80} placeholder={autoTitle || t('room.dlg.nameEx')} onChange={(e) => { setTitle(e.target.value); setTitleTouched(true); }} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !blockReason && !busy && submit()} />
         {same && finalTitle && <span className="hint warn">{t('room.dlg.sameName')}</span>}
       </Field>
@@ -647,8 +648,10 @@ export function DmDialog({ user, online, space, favorites = [], onClose, onPick 
     // 그룹 채팅 만들기와 같은 창 너비(pick-dialog 560)·같은 사람 고르기 칸(같은 Field 라벨 아래 PeoplePicker): 두 창의 머리·찾기 칸·사람 줄 자리가 같아요.
     <Modal size="pick-dialog" title={t('room.dlg.dmTitle')} onClose={onClose} foot={(
       <>
+        {/* [대화하기]가 꺼진 까닭도 단추 바로 옆 한 줄(U-036) */}
+        {!chosen && <span className="foot-reason foot-why" id="room-dm-why" role="status">{t('room.dlg.whyDisabled.pickPerson')}</span>}
         <button type="button" className="btn text" onClick={onClose}>{t('common.cancel')}</button>
-        <button type="button" className="btn primary" disabled={!chosen} onClick={() => open(chosen)}><Icon.Chat size={14} />{t('room.dlg.dmChat')}</button>
+        <button type="button" className="btn primary" disabled={!chosen} aria-describedby={chosen ? undefined : 'room-dm-why'} onClick={() => open(chosen)}><Icon.Chat size={14} />{t('room.dlg.dmChat')}</button>
       </>
     )}>
       <Field label={t('room.dlg.withWho')}>
