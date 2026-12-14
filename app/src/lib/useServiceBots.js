@@ -64,7 +64,9 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
     if (r) setRuns((m) => ({ ...m, [id]: r }));
   }, [isCurrent]);
 
-  const reload = useCallback(async () => {
+  // opts.pull: 목록 당기기·⌘R 이 부름. 실패하면 이미 보이는 목록은 두고 throw 해 그 칸에 한 줄 + [다시 시도]로 보여요(U-041).
+  const reload = useCallback(async (opts) => {
+    const pull = opts?.pull === true;
     if (!enabled || !isCurrent()) return;
     const read = ++session.listRead;
     try {
@@ -80,12 +82,15 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
       await Promise.all(list.map((b) => loadBot(b.id)));
     } catch (e) {
       if (!isCurrent() || read !== session.listRead) return;
+      if (pull && botsRef.current) throw e;
       setError(failure(e, 'bots.loadFailed'));
       setBots((b) => b || []);
     }
   }, [enabled, isCurrent, session, loadBot]);
 
-  const reloadBot = useCallback(async (id) => {
+  // opts.pull: 봇 화면 당기기·⌘R. 읽지 못하면(지운 봇 말고) throw 해 그 칸에 실패 줄을 보여요.
+  const reloadBot = useCallback(async (id, opts) => {
+    const pull = opts?.pull === true;
     if (!isCurrent()) return;
     changed(id);
     const read = session.botReads.get(id);
@@ -99,6 +104,7 @@ export default function useServiceBots(user, serverUrl, sessionGen, onNotice) {
       if (!current()) return;
       // 지운 봇(404)은 목록에서 빼요
       if (e?.status === 404 || e?.code === 'no_svc_bot' || e?.code === 'not_found') { dropBot(id); return; }
+      if (pull) throw e;
     }
     await loadBot(id);
   }, [isCurrent, changed, session, dropBot, loadBot]);

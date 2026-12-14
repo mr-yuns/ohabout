@@ -47,7 +47,7 @@ import AgentImport from './AgentImport.jsx';
 import { startStillCurrent } from '../lib/workspace.js';
 import '../workspace-layout.css';
 import AgentFoot from './AgentFoot.jsx';
-import AgentLimits from './AgentLimits.jsx';
+import AgentLimits, { refreshAgentLimits } from './AgentLimits.jsx';
 import ListFind from './ListFind.jsx';
 import ListHead from './ListHead.jsx';
 import { useListSwap } from '../lib/listSwap.js';
@@ -327,9 +327,9 @@ export function SessionList({ noAgents = false, onScreen = true, onPickCount = n
   const [menu, setMenu] = useState(null); // 세션 메뉴: { row, anchor | at }
   const [renaming, setRenaming] = useState(''); // 그 자리에서 이름을 고치는 세션
   const box = useRef(null);
-  // 목록 새로 고침: 목록 맨 위에서 위로 당겨서(단추 없음). 창 포커스·주기적 다시 읽기는 Home 이 이미 하므로 다시 보일 때 읽기(staleMs)는 끕니다.
-  // 고른 것을 다루는 중(job)에는 당기지 않습니다.
-  const pull = usePullRefresh(onRefresh, { scrollRef: box, staleMs: 0, disabled: !onRefresh || !!job });
+  // 목록 새로고침: 목록 맨 위에서 위로 당겨서(단추 없음), ⌘R·F5 도 같아요. 작업 목록·에이전트 연결 상태·사용 한도를 함께 다시 읽어요(U-041).
+  // 숨었던 목록이 다시 보일 때는 기본(60초)보다 오래된 목록이면 조용히 다시 읽어요. 고른 것을 다루는 중(job)에는 당기지 않습니다.
+  const pull = usePullRefresh(onRefresh, { scrollRef: box, disabled: !onRefresh || !!job });
   // 이 목록 칸에는 불러오기 표시가 하나만 보여요(lib/loadPhase.js 의 loadIndicator). 당기는 동안은 당기기 스피너만,
   // 처음 불러오기는 뼈대만, 이미 보이는 목록을 다시 읽을 때는 머리 아래 막대만이에요. 창 포커스 읽기가 당기기와 겹쳐도 막대는 숨어요.
   // 막대는 300ms 안에 끝나는 읽기에는 나타나지 않고, 한 번 보이면 500ms 는 남아요(useShownWhile).
@@ -941,6 +941,21 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
       setHist(next);
     }).catch((e) => onToast(e.message, null, 'error')).finally(() => setOlderBusy(false));
   }, [skey, api, olderBusy, onToast]);
+  // 대화 칸 당기기·⌘R(U-041): 작업 정보(이름·폴더·이어 갈 수 있는지)와 최근 기록을 다시 읽어요. 앞쪽을 더 읽어 둔 기록은 남기고 최근 쪽만 바꿔 끼워요.
+  // 실패하면 throw(대화 칸 끝에 한 줄 + [다시 시도]), 보이는 기록은 지우지 않아요. 모델·사용량은 AiChat 이 같이 다시 읽어요.
+  const refreshTask = useCallback(async () => {
+    const [x, r] = await Promise.all([window.room.soloInfo(skey), api.history(null)]);
+    setInfo(x);
+    const cur = memo.history.get(skey) || (histRef.current?.skey === skey ? histRef.current : null);
+    const fresh = r?.entries || [];
+    const seen = new Set(fresh.map((e) => e.id));
+    const kept = (cur?.pages || 1) > 1 ? (cur.entries || []).filter((e) => !seen.has(e.id)) : [];
+    const next = { skey, entries: [...kept, ...fresh], cursor: kept.length ? cur.cursor : r?.cursor || null, stamp: cur?.stamp ?? stamp, pages: kept.length ? cur.pages : 1 };
+    memo.history.delete(skey);
+    memo.history.set(skey, next);
+    while (memo.history.size > HISTORY_KEEP) memo.history.delete(memo.history.keys().next().value);
+    setHist(next);
+  }, [skey, api, stamp]);
   const entries = useMemo(() => [...(hist?.entries || []), ...log.entries], [hist, log.entries]);
   // 입력칸(AiChat)이 '보낼 말이 하나도 없음'이라고 알려 준 것: 줄 서 있는 요청이나 쓰는 중인 답이 있으면 시작 화면을 접습니다.
   const [chatBlank, setChatBlank] = useState(true);
@@ -1147,7 +1162,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
       {/* 새 답변은 이 작업이 화면에 보이면(나뉜 칸·채팅 옆에 놓인 칸 포함, 홈·서비스 봇 화면이 덮으면 아님) 바로 읽음이 돼요(ReadReply.jsx) */}
       {row?.unreadReply && visible && !obscured && <ReadReply view={viewRef} scope={skey} unread={row.unreadReply} entries={entries} jump={unreadJump} loaded={log.logLoaded && !!hist} />}
       <AiChat focused={focused} api={api} scopeKey={skey} ai={ai} ready={ready} working={working} activity={activity} entries={entries} live={log.live} approvals={approvals} approvalFocus={approvalFocus}
-        draftKey={draftKey} usageWarnAt={usageWarnAt} folder={sessionFolder} onToast={onToast} actions={chatActions}
+        draftKey={draftKey} usageWarnAt={usageWarnAt} folder={sessionFolder} onToast={onToast} actions={chatActions} onRefresh={refreshTask}
         older={{ more: !!hist?.cursor, loading: olderBusy, load: loadOlder }} jump={jump}
         idleText={startPage ? t('solo.ui.idleStart', { name: agentName(ai) }) : t('solo.ui.idleAsk', { name: agentName(ai) })} offText={!info ? t('solo.ui.checkingTask') : t('solo.ui.cantContinue')}
         // 새 대화(아직 주고받은 말이 없음): 빈 본문 대신 어느 에이전트가 어느 폴더에서 일할지 한 줄로(실제 시험에서 본문이 완전히 비어 보였음)
@@ -1395,16 +1410,18 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   // 주기적 읽기·메인의 바뀜 알림·당겨서 새로 고침(제 표시가 있음)은 quiet 로, 기억해 둔 목록 읽기(cached, 곧 끝남)와 함께 막대 없이 읽어요.
   // 당기는 중에 창 포커스 읽기가 겹쳐 reading 이 켜져도, 한 칸에 표시는 하나라서 막대는 숨고 당기기 스피너만 보여요(loadIndicator).
   const [reading, setReading] = useState(false);
-  const load = useCallback((force = false, cached = false, quiet = false) => {
+  // pull: 당기기·⌘R 이 부른 읽기. 실패하면 알림 대신 throw 해 목록 위 한 줄 + [다시 시도]로 보여요(보이는 목록은 그대로).
+  const load = useCallback((force = false, cached = false, quiet = false, pull = false) => {
     if (!quiet && !cached) setReading(true);
     if (listRequest.current) {
       listRequest.current.again = true;
       listRequest.current.force ||= force;
       listRequest.current.cached &&= cached;
+      listRequest.current.pull ||= pull;
       return listRequest.current.result;
     }
     const owner = memo;
-    const request = { again: false, force, cached };
+    const request = { again: false, force, cached, pull };
     listRequest.current = request;
     request.result = (async () => {
       try {
@@ -1419,6 +1436,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
         } while (request.again);
       } catch (e) {
         if (owner === memo && !memo.list) setData({ rows: [], errors: { claude: e.message, codex: e.message }, folders: [], home: '' });
+        else if (owner === memo && request.pull) throw e;
         // 이미 목록이 있으면 그대로 두되, 직접 새로 고친 것이면 실패를 알립니다(낡은 목록을 새것으로 알지 않게).
         else if (owner === memo && force) toastRef.current?.(tNow('solo.ui.reloadFailed', { error: e.message }), null, 'error');
       } finally {
@@ -1628,7 +1646,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
   const stop = () => { setJob((cur) => (cur ? { ...cur, stopping: true } : cur)); window.room.soloManageStop().catch(() => {}); };
 
   // 에이전트 목록: 주 창은 둘째 칸 자리(listSlot)에 portal 로, 별도 창·자리가 없을 때는 예전처럼 이 화면 안 왼쪽에.
-  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onJump={setJump} onNew={newChat} onNewMore={(ai) => setNewAt({ ai })} lastAi={readLastAi(undefined, lastAiScope)} onRefresh={() => Promise.all([readCheck(true), load(true, false, true)])} resize={narrow ? null : listResize}
+  const listEl = (listOpen || listMotion === 'closing') && <SessionList noAgents={noAgents} onScreen={active} onPickCount={setPickCount} shown={!listSlot || listShown} beside={!!work?.canBeside?.('agent')} motion={listMotion} onMotionEnd={endListMotion} data={data} reading={reading} check={check} defaultFolder={defaultFolder} sel={sel} activity={activity} waiting={waiting} failed={failed} termByKey={termByKey} job={job} pickReq={pickReq} onPickUsed={() => setPickReq(null)} onPick={pick} onJump={setJump} onNew={newChat} onNewMore={(ai) => setNewAt({ ai })} lastAi={readLastAi(undefined, lastAiScope)} onRefresh={({ silent } = {}) => (silent ? load(false, false, true) : Promise.all([readCheck(true), load(true, false, true, true), refreshAgentLimits()]))} resize={narrow ? null : listResize}
     onManage={manage} onStop={stop} onSessionAct={sessionAct} onSettings={onSettings} onToast={onToast} />;
 
   return (

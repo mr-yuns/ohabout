@@ -38,6 +38,9 @@ import { caretAtEdge, historyDir, historyMove, myPrompts, searchPrompts } from '
 import { useScrollFollow } from '../lib/scrollFollow.js';
 import { usageNotice, usageWarned } from '../../electron/usage.mjs';
 import { limitName, limitStateKey } from '../../core/aiLimits.mjs';
+import { LimitList } from './AgentLimits.jsx';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { effortAt, effortIndex, effortNowText, effortUnknown } from '../lib/effort.js';
 import { ACP_MODES, AI_KEYS, CLAUDE_MODES, CODEX_MODES, claudeMode, codexModeNow, codexModePatch, modeLabel, normalizeAiOptions, optionChoices, optionsParts, optionsSummary, sortModels } from '../../electron/aiOptions.mjs';
 import { contextRing, usageLabel, usageLine, usagePercent } from '../lib/aiUsage.js';
@@ -424,12 +427,8 @@ export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = fa
           <div className="menu-label">{t('session.info.section.context')}</div>
           <p className="ctx-menu-line">{ctx.value || ctx.tip}</p>
           {(limits.length > 0 || empty) && <div className="menu-label">{t('ai.chat.limits')}</div>}
-          {empty && <p className="ctx-menu-line hint">{t(empty)}</p>}
-          {limits.map((l, i) => (
-            <p key={`${l.label}:${i}`} className={`ctx-menu-line limit${usageWarned(l, warnAt) ? ' danger' : ''}`}>
-              <i className="limit-bar"><b style={{ width: `${Math.min(100, l.used)}%` }} /></i>{limitName(l)} {l.used}%
-            </p>
-          ))}
+          {/* 한도 막대 줄은 에이전트 목록의 사용 한도 메뉴와 같은 부품(AgentLimits.jsx LimitList, U-041) */}
+          <LimitList limits={limits} warnAt={warnAt} empty={empty} />
           {onRefresh && <><div className="menu-sep" role="separator" /><MenuItem icon={<Icon.Refresh size={16} />} onClick={() => { setMenu(null); onRefresh(); }}>{t('ai.chat.usageRefresh')}</MenuItem></>}
         </Menu>
       )}
@@ -441,7 +440,8 @@ export function ContextRing({ ctx, limits = [], empty = '', warnAt, loading = fa
 // 경고 구간 안내는 onNotice 로 넘겨 입력칸 위에 한 줄로 보입니다. inline 이 아니면(채널 만들기 창 등) 예전처럼 한 줄에 모두 둡니다.
 // modelOnly: 모델(추론 강도 등 모델 메뉴의 값) 칩만 그려요. 승인 방식·에이전트 모드 칩은 없어요(채널 봇 창: 봇은 늘 안전 실행이라 승인 방식을 고르지 않음).
 // rows: 칩 대신 메뉴 줄 모양(내 봇 선택 창, AiSetup.jsx): 모델 한 줄, 추론 강도 한 줄. 값은 말줄임 없이 다 보이고, 누르면 같은 모델 메뉴가 줄 옆에 열려요.
-export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline = false, rows = false, modelOnly = false, context = null, middle = null, onNotice, onToast, onSaving }) {
+// reload: 이 값이 바뀌면(대화 칸 당기기·⌘R) 받아 둔 값을 건너뛰고 모델·사용량을 다시 읽어요(U-041).
+export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline = false, rows = false, modelOnly = false, context = null, middle = null, reload = 0, onNotice, onToast, onSaving }) {
   const { t } = useT();
   // ACP 에이전트(Kiro·Gemini 등): 모델·에이전트 설정(모드·생각 수준 등)은 에이전트가 세션을 열 때 알려 준 목록에서 고르고(info.state: live 열린 세션 · saved 마지막에 받은 목록 · none 아직 없음),
   // 승인 방식은 ohabout 정책(ACP_MODES)입니다. 모드 종류(category 'mode') 설정은 칩을 따로 두고, 그 밖의 설정은 모델 메뉴 아래에 둡니다.
@@ -511,6 +511,7 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
     if (!was.first && busy) return; // 일을 시작할 때는 다시 읽지 않습니다.
     load(!was.first && (was.ai !== ai || was.busy));
   }, [ai, busy]);
+  useEffect(() => { if (reload) load(true); }, [reload]); // eslint-disable-line react-hooks/exhaustive-deps
   const allModels = info?.models || [];
   // ACP 는 에이전트가 준 차례 그대로(에이전트가 정한 우선순위), Claude·Codex 는 계열끼리 모으고 새 버전이 위
   const models = useMemo(() => (acp ? allModels : sortModels(allModels.filter((m) => m.id !== 'default'))), [allModels, acp]);
@@ -763,7 +764,6 @@ export function AiMeter({ ai, busy, warnAt, openReq = null, scope = null, inline
           </span>
         ))}
       </div>
-      <IconButton label={t('ai.chat.usageRefresh')} busy={loading} busyLabel={t('ai.chat.rereading')} onClick={() => load(true)}><Icon.Refresh size={14} /></IconButton>
       {notice && <p className="limit-notice" role="status">{notice}</p>}
       {menus}
     </div>
@@ -1010,7 +1010,7 @@ function QueuedRequest({ q, why, onAction }) {
  * composer: 입력칸 대신 둘 것(이어 갈 수 없는 홈 세션의 짧은 안내와 단추). 주면 모델 줄·입력칸을 그리지 않습니다.
  */
 export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, live, approvals = [], approvalFocus = 0, draftKey = '', usageWarnAt, folder, channel = null, older = null, jump = null, focused = true, reviewKey = null,
-  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onToast }) {
+  prefill = null, onPrefillUsed, loaded = true, top = null, empty = null, start = null, onBlank = null, idleText = null, offText = null, actions = null, composer = null, onRefresh = null, onToast }) {
   const { t, locale } = useT();
   const view = useAiView(); // 끝난 차례를 보이는 방식(이 Mac 하나에 한 값, ⌃O)
   // 변경 사항 창: 바뀐 파일 카드의 [검토]가 그 차례의 파일로 엽니다. 채널 작업 공간은 이 대화 위를 넓게 덮는 시트로(옆에 둘 자리가 없음),
@@ -1196,6 +1196,10 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
   const stick = useRef(true);
   const restoring = useRef(null);
   const follow = useScrollFollow(list, [scopeKey]);
+  // 대화 칸 당기기·⌘R(onRefresh 를 준 곳만, 지금은 에이전트 작업): 부른 쪽이 상태·기록을 다시 읽고, 여기서는 모델·사용량을 다시 읽어요(AiMeter reload).
+  // 실패하면 목록 끝에 한 줄 + [다시 시도](PullRefresh), 보이는 기록은 그대로예요.
+  const [meterReload, setMeterReload] = useState(0);
+  const pull = usePullRefresh(async () => { await onRefresh?.(); setMeterReload((n) => n + 1); }, { scrollRef: list, edge: 'bottom', disabled: !onRefresh });
   useLayoutEffect(() => {
     const mem = scrollMemo.get(scopeKey);
     stick.current = !mem || mem.stick;
@@ -1834,6 +1838,8 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               );
             })()}
             {queued.map((q) => <QueuedRequest key={q.id} q={q} why={activity?.why} onAction={queueAction} />)}
+            {/* 대화 칸 새로고침(U-041): 맨 위는 '이전 기록 더 읽기'라 최신 끝(아래)에서 더 내려 당겨요(⌘R 도 같음). 표시는 목록 맨 끝. */}
+            {onRefresh && <PullRefresh pull={pull} />}
           </div>
           </AgentFiles>
           </ReviewOpen.Provider>
@@ -1996,7 +2002,7 @@ export function AiChat({ api, scopeKey, ai, ready, working, activity, entries, l
               {shellMode ? <span className="composer-note shell-note">{t('ai.chat.shellMode')}</span> : <AttachButton attach={attach} disabled={!ready} onDone={() => input.current?.focus()} />}
               {/* ACP 대화도 같은 줄: 첨부 · 모델 · 승인 방식 · (에이전트 모드) … 컨텍스트 링 · 보내기 */}
               {(() => {
-                const meter = <AiMeter key={`${scopeKey}:${ai}`} inline ai={ai} busy={working} warnAt={usageWarnAt} openReq={meterReq} scope={api.scope || null} context={ring} onNotice={setLimitNote} onSaving={setOptionsSaving}
+                const meter = <AiMeter key={`${scopeKey}:${ai}`} inline ai={ai} busy={working} warnAt={usageWarnAt} openReq={meterReq} reload={meterReload} scope={api.scope || null} context={ring} onNotice={setLimitNote} onSaving={setOptionsSaving}
                   middle={attach.error ? <span className="composer-note warn grow">{attach.error}</span> : optionsSaving ? <span className="composer-note grow" role="status">{t('ai.chat.optionsSaving')}</span> : <span className="grow" />}
                 onToast={onToast} />;
                 return optsEl ? <>{createPortal(React.cloneElement(meter, { middle: null }), optsEl)}<span className="composer-hint grow"><kbd>↵</kbd> {t('ai.chat.hintSend')} · <kbd>⇧</kbd><kbd>↵</kbd> {t('ai.chat.hintNewline')}</span></> : meter;

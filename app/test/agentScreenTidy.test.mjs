@@ -48,3 +48,38 @@ test('작업 메뉴의 안내 줄은 줄 상태와 같은 글(U-046)', async () 
   assert.deepEqual(sessionMenuItems(target, { working: true, wait: 'question' }).notes, [`${(await import('../core/i18n/index.mjs')).t('solo.wait.question').replace(/[.]?$/, '.')}`]);
   assert.deepEqual(sessionMenuItems(target, { working: true }).notes, ['에이전트가 일하는 중이에요.']);
 });
+
+test('손동작 새로고침(U-041): ↻ 단추 대신 당기기·⌘R, 한도 줄은 한 부품', () => {
+  const home = src('src/components/Home.jsx');
+  const chat = src('src/components/AiChat.jsx');
+  const limits = src('src/components/AgentLimits.jsx');
+  const review = src('src/components/ReviewPane.jsx');
+  const bots = src('src/components/ServiceBots.jsx');
+  // 화면마다 따로 있던 ↻ 단추가 없음(대화 링 메뉴의 '사용량 새로고침' 한 항목만 남김)
+  assert.doesNotMatch(limits, /agent-limits-refresh|<IconButton/);
+  assert.doesNotMatch(chat, /<IconButton label="사용량 새로고침"/);
+  assert.doesNotMatch(review, /<IconButton label="다시 읽기"|review\.refresh/);
+  // 한도 줄 그리기는 LimitList 하나를 바닥 메뉴와 링 메뉴가 같이 씀
+  assert.match(limits, /export function LimitList\(\{ limits = \[\], warnAt, empty = .. \}\)/);
+  assert.match(chat, /<LimitList limits=\{limits\} warnAt=\{warnAt\} empty=\{empty\} \/>/);
+  // 에이전트 목록 당기기는 연결 상태·목록·사용 한도를 함께, 화면이 오래 묵었을 때는 목록만 조용히
+  assert.match(home, /onRefresh=\{\(\{ silent \} = \{\}\) => \(silent \? load\(false, false, true\) : Promise\.all\(\[readCheck\(true\), load\(true, false, true, true\), refreshAgentLimits\(\)\]\)\)\}/);
+  // 작업 대화는 아래 끝에서 당기기(채팅 방향), 에이전트 작업·작업 공간 둘 다
+  assert.match(chat, /usePullRefresh\([^\n]*\{ scrollRef: list, edge: 'bottom', disabled: !onRefresh \}\)/);
+  assert.match(chat, /\{onRefresh && <PullRefresh pull=\{pull\} \/>\}/);
+  assert.match(home, /onRefresh=\{refreshTask\}/);
+  assert.match(src('src/components/WorkspaceTab.jsx'), /onRefresh=\{async \(\) => \{ setLocal\(await window\.room\.local\(roomId\)\); await readWs\(\); \}\}/);
+  // 검토 칸·서비스 봇 목록·봇 칸(대화 탭은 아래 끝)
+  assert.match(review, /usePullRefresh\(\(\) => load\(\{ pull: true \}\), \{ scrollRef, staleMs: 0 \}\)/);
+  assert.match(bots, /scrollRef: listRef, disabled: svc\.bots === null/);
+  assert.match(bots, /\{ edge: tab === 'chat' \? 'bottom' : 'top' \}/);
+  for (const f of ['ServiceBotHome', 'ServiceBotChat', 'ServiceBotSettingsHub']) {
+    assert.match(src(`src/components/${f}.jsx`), /\{pull && <PullRefresh pull=\{pull\} \/>\}/, f);
+  }
+});
+
+test('당기기 실패는 보이던 목록을 지우지 않고 던져요(U-041)', () => {
+  const svc = src('src/lib/useServiceBots.js');
+  assert.match(svc, /if \(pull && botsRef\.current\) throw e;/);
+  assert.match(src('src/components/ReviewPane.jsx'), /if \(pull && dataRef\.current && !dataRef\.current\.error\) throw e;/);
+});

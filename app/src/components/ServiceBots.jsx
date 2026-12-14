@@ -3,6 +3,8 @@ import { Confirm, EmptyState, Icon, IconButton, LoadingText, Menu, MenuItem } fr
 import { CountBadge } from '../ui/glass.jsx';
 import ListHead from './ListHead.jsx';
 import ListFind from './ListFind.jsx';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import HomeSvc from './HomeSvc.jsx';
 import AgentIcon from './AgentIcon.jsx';
 import { SvcAvatar, SvcGlyph, SvcRoomChip } from './ServiceBotParts.jsx';
@@ -37,13 +39,17 @@ function BotList({ svc, sel, onSel, onCreate, onTemplate, roomTitle, hidden, res
   const bots = svc.bots || [];
   const groups = groupBots(bots, svc.askCount, query);
   const statusOf = (b) => statusFor(svc, b, now);
+  // 목록 새로고침(U-041): 맨 위에서 더 당기기·⌘R·F5. 봇 목록·실행·확인 요청을 다시 읽어요. 실패하면 목록 위 한 줄 + [다시 시도].
+  const listRef = useRef(null);
+  const pull = usePullRefresh(({ silent } = {}) => Promise.all([svc.reload({ pull: !silent }), svc.loadExtAsks?.()]), { scrollRef: listRef, disabled: svc.bots === null });
   return (
     <aside className="sidebar svc-side" data-list={hidden ? 'closed' : 'open'} hidden={hidden || undefined} aria-label={svcBotWord()}>
       <ListHead title={svcBotWord()} label={svcBotWord()}>
         <IconButton label={t('bots.list.new')} onClick={onCreate}><Icon.Plus size={15} /></IconButton>
       </ListHead>
       <ListFind placeholder={t('bots.list.find')} value={query} onChange={setQuery} />
-      <div className="room-list svc-list">
+      <div className="room-list svc-list" ref={listRef}>
+        <PullRefresh pull={pull} />
         {svc.bots === null && <div className="side-empty side-first" role="status"><LoadingText text={t('common.loading')} /></div>}
         {svc.error && <div className="side-empty" role="alert">{failureText(t, svc.error)} <button type="button" className="link-btn" onClick={svc.reload}>{t('common.retry')}</button></div>}
         {svc.bots && !bots.length && (
@@ -264,6 +270,8 @@ function BotPane({ bot, tab, onTab, svc, now, common }) {
   const [deleting, setDeleting] = useState(null);
   const status = useMemo(() => statusFor(svc, bot, now), [svc, bot, now, locale]);
   const { roomTitle, onToast: toast } = common;
+  // 봇 화면 새로고침(U-041): 홈·설정은 맨 위에서 더 당기기, 대화는 최신 끝(아래)에서 더 내리기, ⌘R 도 같아요. 봇·트리거·실행·확인 요청을 다시 읽어요.
+  const pull = usePullRefresh(({ silent } = {}) => Promise.all([svc.reloadBot(bot.id, { pull: !silent }), svc.loadExtAsks?.()]), { edge: tab === 'chat' ? 'bottom' : 'top' });
   return (
     <div className="svc-botview">
       <DetailHead bot={bot} svc={svc} status={status} roomTitle={roomTitle} onTab={onTab} onDelete={() => setDeleting(bot)} toast={toast} />
@@ -277,9 +285,9 @@ function BotPane({ bot, tab, onTab, svc, now, common }) {
       )}
       {TABS.filter((t) => t.id !== tab).map((t) => <div hidden role="tabpanel" id={`${tabId}-pane-${t.id}`} aria-labelledby={`${tabId}-tab-${t.id}`} key={t.id} />)}
       <div className={`svc-body svc-body-${tab}`} role="tabpanel" id={`${tabId}-pane-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} key={`${bot.id}:${tab}`}>
-        {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} />}
-        {tab === 'chat' && <ServiceBotChat {...common} bot={bot} onTab={onTab} />}
-        {tab === 'settings' && <ServiceBotSettingsHub bot={bot} svc={svc} view={common.view} onTab={onTab} now={now} common={common} />}
+        {tab === 'home' && <ServiceBotHome {...common} bot={bot} onTab={onTab} now={now} pull={pull} />}
+        {tab === 'chat' && <ServiceBotChat {...common} bot={bot} onTab={onTab} pull={pull} />}
+        {tab === 'settings' && <ServiceBotSettingsHub bot={bot} svc={svc} view={common.view} onTab={onTab} now={now} common={common} pull={pull} />}
       </div>
       {deleting && <DeleteBot bot={deleting} svc={svc} toast={toast} onClose={() => setDeleting(null)} />}
     </div>

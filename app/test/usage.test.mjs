@@ -40,7 +40,9 @@ test('#89 화면: 새로고침 아이콘에 이름이 있고(IconButton 이 aria
   const panel = readFileSync(new URL('../src/components/AiChat.jsx', import.meta.url), 'utf8'); // 모델·사용 한도 줄(채널과 홈이 함께 씀)
   const ui = readFileSync(new URL('../src/ui.jsx', import.meta.url), 'utf8');
   const settings = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
-  assert.match(panel, /<IconButton label="사용량 새로고침"[^\n]*<Icon\.Refresh/);
+  // 사용량 줄의 ↻ 단추는 없앴어요(U-041): 작업 대화는 당기기·⌘R, 작은 링 메뉴에만 '사용량 새로고침' 항목 하나
+  assert.doesNotMatch(panel, /<IconButton label="사용량 새로고침"/);
+  assert.match(panel, /<MenuItem icon=\{<Icon\.Refresh size=\{16\} \/>\}[^\n]*>사용량 새로고침<\/MenuItem>/);
   assert.match(ui, /<Tip text=\{tip\} kbd=\{shown \? '' : shortcut\} className="icon-tip">/); // 처리 중에는 단축키 없이 짧은 처리 중 글 // 이름은 브라우저 title 대신 앱 말풍선으로
   assert.match(ui, /aria-label=\{label\} aria-describedby=/);
   assert.match(settings, /usageWarnAt/);

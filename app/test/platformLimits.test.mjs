@@ -113,7 +113,9 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   assert.match(chat, /Promise\.all\(\[infoDone, limitsDone\]\)\.finally\(\(\) => setLoading\(false\)\)/, '둘 다 끝나야 "다시 확인" 표시가 멎음');
   assert.match(chat, /if \(n === limitsReq\.current\) setAcpLimits\(v\)/, '느린 옛 응답이 새 값을 덮지 않음');
   assert.match(chat, /empty=\{emptyKey\}/);
-  assert.match(chat, /\{empty && <p className="ctx-menu-line hint">\{t\(empty\)\}<\/p>\}/);
+  // 한도 줄 그리기는 AgentLimits.jsx 의 LimitList 하나(링 메뉴·목록 바닥 메뉴가 같이 씀, U-041)
+  assert.match(chat, /<LimitList limits=\{limits\} warnAt=\{warnAt\} empty=\{empty\} \/>/);
+  assert.match(src('src/components/AgentLimits.jsx'), /\{empty && <p className="ctx-menu-line hint">\{t\(empty\)\}<\/p>\}/);
   assert.match(chat, /info \? \{ limits: info\.limits \|\| \[\], source: true \}/, 'Claude·Codex 가 비면 "읽지 못했어요"(플랫폼 탓 아님)');
   assert.match(chat, /\{emptyShort && <span className="limit none">\{t\(emptyShort\)\}<\/span>\}/, '작업 시작 창의 한 줄에도 같은 상태 글');
   assert.match(chat, /statusLimits && !statusLimits\.limits\.length && <><dt>\{t\('ai\.chat\.limits'\)\}<\/dt><dd>\{t\(limitStateKey\(statusLimits\)\)\}<\/dd><\/>/);
@@ -123,7 +125,7 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   const strip = src('src/components/AgentLimits.jsx');
   assert.match(strip, /window\.room\.aiLimitsAll\?\.\(force\)/);
   assert.match(strip, /cleanLimits\(v\)/);
-  assert.match(strip, /\{t\(limitStateKey\(p\)\)\}/, '메뉴에서는 짧은 상태 글(긴 문장이 플랫폼마다 반복되지 않게)');
+  assert.match(strip, /empty=\{p\.limits\.length \? '' : limitStateKey\(p\)\}/, '메뉴에서는 짧은 상태 글(긴 문장이 플랫폼마다 반복되지 않게)');
   assert.match(chat, /const notice = usageNotice\(limits, warnAt\)/, 'ACP 한도도 경고 구간 안내');
 });
 

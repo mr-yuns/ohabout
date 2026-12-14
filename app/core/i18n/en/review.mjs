@@ -4,7 +4,6 @@ export default {
   open: 'Review changes',
   review: 'Review',
   close: 'Close changes',
-  refresh: 'Refresh',
   folder: 'Folder',
   base: 'Base branch',
   scope: { label: 'Compare', uncommitted: 'Uncommitted', staged: 'Staged', turn: 'This turn', branch: 'Base branch' },

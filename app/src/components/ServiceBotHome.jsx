@@ -9,6 +9,7 @@ import { AutoRunDetail, useSuggestions } from './ServiceBotAuto.jsx';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
 import { extLabelText, runLogSteps } from '../../core/serviceBotText.mjs';
 import { useT } from '../lib/i18n.jsx';
+import PullRefresh from './PullRefresh.jsx';
 
 // 봇 자세히의 홈 탭(서비스 봇 설계안 7.3.1): 위에서 아래로 내 확인 필요 → 진행 중 → 기다리는 중 → 트리거 + 맨 아래 최근 끝난 실행.
 // 확인 필요는 이 Mac 실행기가 기다리는 승인(기한 없음)과, 실행하지 못하고 만료된 요청([다시 보내기]), 기억 확인 필요, 둘러보기 제안([넘기기]·[시키기], PR 13)이에요.
@@ -25,7 +26,7 @@ function Section({ title, count, tone = '', aside = null, children }) {
   );
 }
 
-export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom, onToast, now, user }) {
+export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom, onToast, now, user, pull = null }) {
   const { t } = useT();
   // GitHub PR 이 기다리는 까닭(CI·리뷰·충돌, 서버 svc_gh_pr_state): 이 봇이 일한 PR 가운데 열린 것
   const gh = useGithubBot(bot, user?.features?.svcBotConnectors === true);
@@ -119,6 +120,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
   const nothing = !askCount && !live.length && !waiting.length && !ghWait.length && !triggers.length && !ended.length;
   return (
     <div className="svc-scroll">
+      {pull && <PullRefresh pull={pull} />}
       {nothing && (
         <div className="svc-home-empty">
           <Icon.Sparkle size={18} />

@@ -15,6 +15,7 @@ import { SlackConnect, useSlack } from './ServiceBotSlack.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { GoogleSteps, useGoogle } from './ServiceBotGoogle.jsx';
 import { useT } from '../lib/i18n.jsx';
+import PullRefresh from './PullRefresh.jsx';
 
 // 봇 자세히의 대화 탭(서비스 봇 설계안 7.3, 7.3.5): 주인이 봇에게 직접 일을 시키고, 설정은 봇이 답 끝에 낸 제안을 카드로 보여 주인이 눌러야 바뀌어요.
 // 2026-12-13 개편: 글은 고르고·끌고·복사할 수 있고(.selectable, 마우스를 올리면 [복사]), 입력칸의 칩(플랫폼·모델·추론 강도·권한·결과 올릴 곳)은
@@ -220,7 +221,7 @@ function useConnectors(bot, on) {
   return { list, load };
 }
 
-export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onToast, view, user }) {
+export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onToast, view, user, pull = null }) {
   const { t } = useT();
   const extOn = user?.features?.svcBotConnectors === true;
   const conns = useConnectors(bot, extOn);
@@ -312,6 +313,8 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
             </React.Fragment>
           );
         })}
+        {/* 대화 칸은 최신 끝(아래)에서 더 내려 새로고침해요(U-041) */}
+        {pull && <PullRefresh pull={pull} />}
       </div>
       {!plat && <p className="svc-chat-warn" role="note"><Icon.Info size={12} />{t('bots.svcChat.noPlat')}</p>}
       <div className="svc-comp">
