@@ -4,7 +4,7 @@ export default {
     sub: 'Choose the language for the app.',
     title: 'Language',
     hint: "Match system uses your Mac's language and region.",
-    hintPhone: "Automatic follows this device's language and region.",
+    hintPhone: "Match system uses this device's language and region.",
   },
   nav: {
     connNeeds: '{n} connections to check',
@@ -39,6 +39,7 @@ export default {
   about: {
     support: 'Support email',
     supportDesc: 'Send questions or problems to {email}.',
+    feedbackDesc: 'Send problems or ideas to the app admin.',
     supportMail: 'Email us',
     checkFailed: "Couldn't check for a new version.",
     checking: 'Checking',
@@ -152,6 +153,7 @@ export default {
     aliasDesc: 'Others call your bot with @nickname. Leave it blank to use the default name. The default name is "{name}".',
     cPlatform: 'Default platform',
     platformDesc: 'In new channels and direct messages, and anywhere the platform isn\'t pinned, your bot replies with this platform. If it\'s Off, your bot rests there. Changing it doesn\'t break the thread: your bot carries on from its memory and recent messages. You can pin this for each channel and direct message from My bot in its header.',
+    changeInAi: 'Change in Agent connections',
     platformDisconnected: '{name} · not connected on your Mac',
     platformDisconnectedDesc: "Your bot can't reply with {name} until you connect it again in Settings › Agent connections on your Mac. Select another platform to use now.",
     cOthers: 'Let others call my bot',
@@ -518,6 +520,7 @@ export default {
     connections: 'external connections GitHub GitLab Jira Slack server public address external accounts link unlink',
     notify: 'do not disturb notification hours keywords test notification channel notification exceptions muted channels Dock badge bounce',
     bot: 'bot name nickname let others call my bot calls usage history game referee',
+    consent: 'agent data sharing consent send allow platform Claude Codex',
     rules: 'review before sharing auto-research flow auto-join phone approval question research limits usage warning agent settings ACP',
     ai: 'Claude Codex Kiro default platform model approval mode working folder MCP tools',
     org: 'company domain admin sign-up approval workspace',

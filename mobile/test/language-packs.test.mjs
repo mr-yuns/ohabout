@@ -26,12 +26,12 @@ test('언어 화면: 자동 + 등록된 모든 팩을 그 언어 이름으로, b
     const { LanguagePage } = await server.ssrLoadModule('/src/ui/Me.jsx');
     const { I18nProvider } = await server.ssrLoadModule(appPath('src/lib/i18n.jsx'));
     const draw = (locale, language) => renderToStaticMarkup(React.createElement(I18nProvider, { locale }, React.createElement(LanguagePage, { language, onLanguage() {}, onBack() {} })));
-    assert.deepEqual(rows(draw('ko', 'pt')), [['자동(기기 따름)', ''], ['English', ''], ['العربية', '베타'], ['한국어', ''], ['Português', '베타']]);
-    assert.deepEqual(rows(draw('en', 'auto')), [['Automatic (device)', ''], ['English', ''], ['العربية', 'Beta'], ['한국어', ''], ['Português', 'Beta']]);
+    assert.deepEqual(rows(draw('ko', 'pt')), [['시스템 설정 따르기', ''], ['English', ''], ['العربية', '베타'], ['한국어', ''], ['Português', '베타']]);
+    assert.deepEqual(rows(draw('en', 'auto')), [['Match system', ''], ['English', ''], ['العربية', 'Beta'], ['한국어', ''], ['Português', 'Beta']]);
     const pt = draw('pt', 'pt');
     assert.match(pt, /Idioma/, '번역한 키는 그 언어');
-    assert.match(pt, /Automático \(dispositivo\)/);
-    assert.match(pt, /Automatic follows this device&#x27;s language and region\./, '빠진 키는 영어');
+    assert.match(pt, />Sistema</);
+    assert.match(pt, /Match system uses this device&#x27;s language and region\./, '빠진 키는 영어');
     assert.match(pt, /<span lang="ar" dir="rtl">العربية<\/span>/);
   });
 });

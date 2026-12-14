@@ -281,10 +281,11 @@ export function DisplayPage({ theme, onTheme, onBack }) {
     <Page title={t('nav.rail.themeMenu')} onBack={onBack}>
       <Section className="seg-section" title={t('settings.appearance.mode')} footer={t('mobile.me.themeFooter')}>
         <div className="text-size-pick">
-          <div className="seg seg-n" role="radiogroup" aria-label={t('settings.appearance.mode')} style={{ gridTemplateColumns: `repeat(${THEME_MODES.length}, minmax(0, 1fr))` }}>
+          {/* '시스템 설정 따르기'는 한 줄로: 그 칸은 글 너비만큼, 나머지 칸이 남은 너비를 나눠요 */}
+          <div className="seg seg-n" role="radiogroup" aria-label={t('settings.appearance.mode')} style={{ gridTemplateColumns: THEME_MODES.map((m) => (m === 'system' ? 'max-content' : 'minmax(0, 1fr)')).join(' ') }}>
             {THEME_MODES.map((m) => (
               <button key={m} type="button" role="radio" aria-checked={now.mode === m} className={now.mode === m ? 'on' : ''}
-                onClick={() => { if (now.mode !== m) { haptic('select'); set({ mode: m }); } }}><span>{t(`settings.mode.${m}`)}</span></button>
+                onClick={() => { if (now.mode !== m) { haptic('select'); set({ mode: m }); } }}><span style={{ whiteSpace: 'nowrap' }}>{t(`settings.mode.${m}`)}</span></button>
             ))}
           </div>
         </div>
@@ -353,7 +354,7 @@ export function LanguagePage({ language, onLanguage, onBack }) {
   return (
     <Page title={t('settings.language.title')} onBack={onBack}>
       <Section footer={t('settings.language.hintPhone')}>
-        {languageChoices().map(({ value, name, dir, beta }) => <Choice key={value} name="language" checked={now === value} label={value === 'auto' ? t('common.languageAuto') : <span lang={value} dir={dir}>{name}</span>} hint={beta ? t('common.languageBeta') : ''} onChange={() => onLanguage(value)} />)}
+        {languageChoices().map(({ value, name, dir, beta }) => <Choice key={value} name="language" checked={now === value} label={value === 'auto' ? t('settings.mode.system') : <span lang={value} dir={dir}>{name}</span>} hint={beta ? t('common.languageBeta') : ''} onChange={() => onLanguage(value)} />)}
       </Section>
     </Page>
   );
@@ -846,8 +847,10 @@ export function DevicesPage({ room, toast, onBack }) {
   const { t } = useT();
   const [list, setList] = useState(null);
   const [ask, setAsk] = useState(null); // 로그아웃시킬 기기(확인 시트)
+  const [acts, setActs] = useState(null); // 동작 시트를 연 기기(Mac 의 ⋯ 메뉴와 같은 목록)
   const [problem, setProblem] = useState('');
-  const load = useCallback(() => room.api('GET', '/api/me/devices').then((r) => { setList(r.devices); setProblem(''); }).catch((e) => setProblem(errorText(e))), [room]);
+  const fetchList = useCallback(() => room.api('GET', '/api/me/devices').then((r) => { setList(r.devices); setProblem(''); }), [room]);
+  const load = useCallback(() => fetchList().catch((e) => setProblem(errorText(e))), [fetchList]);
   useEffect(() => { load(); }, [load]);
   const end = async (d) => {
     await room.api('DELETE', `/api/me/devices/${d.id}`);
@@ -857,7 +860,7 @@ export function DevicesPage({ room, toast, onBack }) {
     return load();
   };
   return (
-    <Page title={t('mobile.me.devices')} onBack={onBack}>
+    <Page title={t('mobile.me.devices')} onBack={onBack} onPull={fetchList}>
       {/* 못 불러왔을 때 Mac(ErrorLine)처럼 다시 시도할 수 있게 */}
       {problem && !list ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); load(); }}>{t('common.retry')}</button></p> : null}
       {!list && !problem ? <Skeleton rows={3} kind="devices" /> : null}
@@ -871,13 +874,18 @@ export function DevicesPage({ room, toast, onBack }) {
                 <span className="note-sub">{t('account.devices.sub', { mobile: d.client === 'mobile', current: false, last: shortWhen(d.lastSeen), push: !!d.push })}</span>
                 <span className="note-sub">{t('mobile.me.devFirstLogin', { at: dateText(d.createdAt) })}</span>
               </span>
-              {!d.current ? <button type="button" className="btn sm device-end" onClick={() => setAsk(d)}>{t('mobile.me.devEnd')}</button> : null}
+              {!d.current ? <button type="button" className="icon-btn device-more" aria-label={t('account.devices.menuFor', { name: d.device || t('account.devices.device') })} aria-haspopup="dialog" onClick={() => { haptic('tap'); setActs(d); }}><Icon.More size={20} /></button> : null}
             </div>
           ))}
         </Section>
       ) : null}
-      <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={t('mobile.me.devEndAsk', { name: ask?.device || (ask?.client === 'mobile' ? t('account.devices.phone') : 'Mac') })}
-        note={t('mobile.me.devEndNote')} confirm={t('mobile.me.devEnd')}
+      {/* 기기 동작(Mac 과 같은 목록·이름): 이름 바꾸기 · 이 기기에서 로그아웃 */}
+      <Sheet open={!!acts} onClose={() => setActs(null)} title={acts?.device || (acts?.client === 'mobile' ? t('account.devices.phone') : 'Mac')}>
+        <SheetAction icon="Edit" onClick={() => { setActs(null); toast(t('account.devices.renameHint')); }}>{t('account.devices.rename')}</SheetAction>
+        <SheetAction icon="Exit" danger onClick={() => { const d = acts; setActs(null); setAsk(d); }}>{t('account.devices.signOut')}</SheetAction>
+      </Sheet>
+      <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={t('account.devices.askSignOut', { name: ask?.device || t('account.devices.thisDevice') })}
+        note={t('mobile.me.devEndNote')} confirm={t('account.signOut')}
         onConfirm={async () => { const d = ask; await end(d); setAsk(null); }} onError={(e) => toast(errorText(e), 'bad')} />
     </Page>
   );

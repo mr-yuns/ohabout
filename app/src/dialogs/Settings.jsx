@@ -4,7 +4,7 @@ import { AppMark } from '../ui/AppMark.jsx';
 import SettingsConnections, { useSvcConnect } from './SettingsConnections.jsx';
 import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Field, FullPage, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem, Modal, NewDot, RoomTile, Seg, Select, Toggle, radioKeys, radioTabs } from '../ui.jsx';
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
-import { connectedInCheck, pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
+import { connectedInCheck, platformDisconnected } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
 import BotConsentSettings from '../components/BotConsentSettings.jsx';
 import BotMemoryEditor from '../components/BotMemory.jsx';
@@ -29,6 +29,8 @@ import { putPhoto, loadPhoto, cropPhoto } from '../lib/profiles.js';
 import PhotoCrop from './PhotoCrop.jsx';
 import { SpaceTile } from '../components/SpaceSwitcher.jsx';
 import FeedbackAdmin from './FeedbackAdmin.jsx';
+import FeedbackDialog from './FeedbackDialog.jsx';
+import '../accountDelete.css';
 import ReportHistory from '../components/ReportHistory.jsx';
 import { BlockedUsers } from '../components/UserBlocks.jsx';
 import ServiceLinks from '../components/ServiceLinks.jsx';
@@ -342,6 +344,7 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
   // 업데이트가 실패한 까닭: 지나가는 알림이 아니라 이 카드 아래에 남겨 둡니다(진행 줄의 실패도 같이 보임).
   const [updFail, setUpdFail] = useState('');
   const [oss, setOss] = useState(false);
+  const [feedback, setFeedback] = useState(false); // 의견 보내기 창(내 메뉴와 같은 창)
   const takeInfo = (i) => { if (i) setHow({ canInstall: !!i.canInstall, moveNeeded: !!i.moveNeeded, command: i.command || '' }); return i; };
   useEffect(() => { window.room.feedbackEnv?.().then((e) => setAppVersion(e?.appVersion || '')).catch(() => {}); }, []);
   useEffect(() => { window.room.updateInfo?.().then((i) => takeInfo(i)?.version && setUpd({ state: 'new', version: i.version })).catch(() => {}); }, []);
@@ -398,6 +401,10 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
           </div>
         )}
         <div className="set-row">
+          <SetTitle title={t('nav.rail.feedback')} desc={t('settings.about.feedbackDesc')} />
+          <button type="button" className="btn sm" onClick={() => setFeedback(true)}><Icon.Chat size={14} />{t('nav.rail.feedback')}</button>
+        </div>
+        <div className="set-row">
           <SetTitle title={t('settings.about.support')} desc={t('settings.about.supportDesc', { email: SUPPORT_EMAIL })} />
           <button type="button" className="btn sm" onClick={() => window.room.openExternal(`mailto:${SUPPORT_EMAIL}`)}><Icon.Mail size={14} />{t('settings.about.supportMail')}</button>
         </div>
@@ -411,16 +418,18 @@ function About({ whatsNewDot = false, onWhatsNew, onReplaySetup, onWiped, onToas
         </div>
       </div>
       {oss && <LicensesDialog onClose={() => setOss(false)} />}
+      {feedback && <FeedbackDialog onClose={() => setFeedback(false)} onToast={onToast} />}
+      {/* 이 Mac 에서 내 자료 지우기는 계정 삭제와 같은 위험 영역 모양(제목 · 카드 · 설명 · 빨간 단추) */}
       <h3>{t('settings.about.leftover')}</h3>
-      <div className="set-rows">
-        <div className="set-row set-wipe">
-          <div className="set-title-wrap">
-            <div className="set-title"><b>{t('settings.about.wipe')}</b></div>
-            <p className="set-row-desc">{t('settings.about.wipeDesc')}</p>
-            {wiped && <p className="hint ok" role="status"><Icon.Check size={13} /> {t('settings.about.wiped')}</p>}
-            {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
-          </div>
-          <BusyButton className="btn sm set-danger-btn" onClick={async () => { setWiped(false); setError(''); try { const r = await window.room.wipeLocal(); if (r?.wiped) { setWiped(true); onWiped?.(); } } catch (e) { setError(e.message); } }}><Icon.Trash size={14} />{t('settings.about.wipe')}</BusyButton>
+      <div className="set-group set-card account-delete set-wipe">
+        <div className="account-delete-text">
+          <b>{t('settings.about.wipe')}</b>
+          <p className="set-row-desc">{t('settings.about.wipeDesc')}</p>
+        </div>
+        {wiped && <p className="hint ok" role="status"><Icon.Check size={13} /> {t('settings.about.wiped')}</p>}
+        {error && <div className="error-text" role="alert">{sentenceLines(error)}</div>}
+        <div className="set-actions left">
+          <BusyButton className="btn danger" onClick={async () => { setWiped(false); setError(''); try { const r = await window.room.wipeLocal(); if (r?.wiped) { setWiped(true); onWiped?.(); } } catch (e) { setError(e.message); } }}><Icon.Trash size={14} />{t('settings.about.wipe')}</BusyButton>
         </div>
       </div>
     </>
@@ -497,15 +506,21 @@ function LocalAgentRow({ agent, info, isDefault, tools, tick, onReload, onSetDef
     <div className={`agent-row${open ? ' open' : ''}`}>
       <div className="agent-row-main">
         <AgentIcon icon={agent.icon} label={agent.label} tile size={18} />
-        <div className="agent-row-text">
-          <span className="agent-row-name">{agent.label}{isDefault && <span className="me-tag">{t('settings.agents.default')}</span>}</span>
-          <span className="agent-row-sub"><code>{agent.cmd}</code> · {agent.maker}</span>
-        </div>
+        {/* 줄(이름 칸)을 누르면 자세히 펼치기, ⋯ = 동작 목록(따로 › 단추 없음) */}
+        {expandable && ready ? (
+          <button type="button" className="agent-row-text agent-row-toggle" aria-expanded={open} aria-label={t(open ? 'settings.agents.collapse' : 'settings.agents.expand', { name: agent.label })} onClick={() => setOpen(!open)}>
+            <span className="agent-row-name">{agent.label}{isDefault && <span className="me-tag">{t('settings.agents.default')}</span>}</span>
+            <span className="agent-row-sub"><code>{agent.cmd}</code> · {agent.maker}</span>
+          </button>
+        ) : (
+          <div className="agent-row-text">
+            <span className="agent-row-name">{agent.label}{isDefault && <span className="me-tag">{t('settings.agents.default')}</span>}</span>
+            <span className="agent-row-sub"><code>{agent.cmd}</code> · {agent.maker}</span>
+          </div>
+        )}
         <StatusPill status={info ? status : { text: t('settings.agents.checking'), tone: 'idle', checking: true }} />
         {!connected && info && <BusyButton className="btn sm" onClick={connect}>{t('settings.agents.connect')}</BusyButton>}
         {expandable && connected && status.login && <AiLoginButton ai={agent.id} label={t('settings.agents.signIn')} onChecked={onReload} onError={setProblem} />}
-        {/* 펼침 화살표가 없는 줄(ACP·터미널 플랫폼 등)도 같은 너비를 비워 둬 상태 알약이 줄마다 같은 자리에 섭니다 */}
-        {expandable && ready ? <button type="button" className="icon-btn agent-row-expand" aria-expanded={open} aria-label={t(open ? 'settings.agents.collapse' : 'settings.agents.expand', { name: agent.label })} onClick={() => setOpen(!open)}><Icon.Chevron open={open} size={14} /></button> : <span className="agent-row-expand-gap" aria-hidden="true" />}
         <button type="button" className="icon-btn" aria-label={t('settings.agents.menuFor', { name: agent.label })} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></button>
       </div>
       {problem && <p className="error-text agent-row-note" role="alert">{sentenceLines(problem)}</p>}
@@ -623,7 +638,12 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
   // 고정하지 않은 대화의 봇 플랫폼도 함께 바뀌어요. 옛 서버(features.botPlatform 없음)면 이 Mac 에만 둬요.
   const setDefault = (id) => {
     onPrefs({ defaultAi: id });
-    window.room.api('PUT', '/api/me/bot', { platform: id === 'none' ? 'none' : id }).catch(() => {});
+    // 봇 탭에 있던 기본 플랫폼과 같은 알림(몇 개 대화가 따라 바뀌었는지)
+    window.room.api('PUT', '/api/me/bot', { platform: id === 'none' ? 'none' : id }).then((r) => {
+      const name = chatAgents().find((a) => a.id === id)?.label || t('settings.agents.none');
+      if (id === 'none') onToast?.(t('settings.bot.platformOff', { none: t('settings.agents.none'), rooms: r?.rooms || 0 }));
+      else onToast?.(t('settings.bot.platformSet', { to: withJosa(name, '으로로'), name, rooms: r?.rooms || 0 })); // hangul-ok: josa argument
+    }).catch((e) => onToast?.(e.message || t('settings.bot.platformFailed'), null, 'error'));
   };
   const agMatch = (a) => !agq.trim() || `${a.label} ${a.id} ${a.cmd || ''} ${a.maker || ''}`.toLowerCase().includes(agq.trim().toLowerCase());
   const connectAll = async () => {
@@ -707,7 +727,7 @@ function SetFold({ title, sum = '', className = '', children }) {
   );
 }
 
-function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
+function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast, onOpenTab }) {
   const { t } = useT();
   const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(설정의 기본값 스위치만 보임)
   const [bot, setBot] = useState(null); // { alias, defaultName, name }
@@ -764,34 +784,12 @@ function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
   // 봇 기본 플랫폼(3.5): 이 Mac 에서 연결한 대화용 에이전트 가운데서 골라요. 바꾸면 고정하지 않은 대화도 따라 바뀌어요.
   const platformOn = user?.features?.botPlatform === true;
   const [check, setCheck] = useState(null);
-  const [platformBusy, setPlatformBusy] = useState(false);
   useEffect(() => { if (platformOn) window.room.checkAi(false).then(setCheck).catch(() => setCheck({ failed: true })); }, [platformOn]);
   const platform = bot?.platform ?? prefs.bot?.platform ?? '';
   const platformGone = platformDisconnected(platform, connectedInCheck(check));
   const platformGoneName = chatAgents().find((a) => a.id === platform)?.label || platform;
-  const platformChoices = [
-    ...pickablePlatformIds(chatAgents().map((a) => a.id), (id) => check?.[id]?.connected === true, platform).map((id) => {
-      const label = chatAgents().find((a) => a.id === id).label;
-      return { value: id, label: id === platform && platformGone ? t('settings.bot.platformDisconnected', { name: label }) : label };
-    }),
-    { value: 'none', label: t('settings.agents.none') },
-    ...(platform ? [] : [{ value: '', label: t('settings.bot.notChosen'), disabled: true }]),
-  ];
-  const setPlatform = async (next) => {
-    setPlatformBusy(true);
-    try {
-      const r = await window.room.api('PUT', '/api/me/bot', { platform: next });
-      setBot(r.bot);
-      if (next !== 'none') onPrefs({ defaultAi: next }); // 이 Mac 의 새 대화·에이전트 화면 기본값도 같게
-      const name = chatAgents().find((a) => a.id === next)?.label || t('settings.agents.none');
-      if (next === 'none') onToast?.(t('settings.bot.platformOff', { none: t('settings.agents.none'), rooms: r.rooms || 0 }));
-      else onToast?.(t('settings.bot.platformSet', { to: withJosa(name, '으로로'), name, rooms: r.rooms || 0 })); // hangul-ok: josa argument
-    } catch (e) {
-      onToast?.(e.message || t('settings.bot.platformFailed'), null, 'error');
-    } finally {
-      setPlatformBusy(false);
-    }
-  };
+  // 기본 플랫폼은 에이전트 연결 › 기본값 한 곳에서 바꿔요(여기는 지금 값 + 그리로 가는 링크).
+  const platformName = platform === 'none' ? t('settings.agents.none') : platform ? (platformGone ? t('settings.bot.platformDisconnected', { name: platformGoneName }) : platformGoneName) : t('settings.bot.notChosen');
   // 방 기억이 있는 대화(서버의 목록, 내용 없이). 누르면 그 대화의 기억을 펼쳐 보고 고쳐요.
   const memoryOn = user?.features?.sealed === true;
   const [memRooms, setMemRooms] = useState(null);
@@ -799,9 +797,9 @@ function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
   useEffect(() => { if (memoryOn) window.room.botMemoryRooms().then(setMemRooms).catch(() => setMemRooms({ error: true })); }, [memoryOn]);
   return (
     <>
+      <PullRefresh pull={pull} />
       <h2>{t('settings.nav.bot')}</h2>
       <p className="set-sub">{t('settings.bot.sub')}</p>
-      <BotConsentSettings rooms={channels} />
       <h3>{t('settings.bot.name')}</h3>
       <div className="set-rows">
         <div className="set-row bot-alias-row">
@@ -823,7 +821,7 @@ function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
           <div className="set-rows">
             <div className="set-row">
               <SetTitle title={t('settings.bot.cPlatform')} desc={platformGone ? `${t('settings.bot.platformDesc')} ${t('settings.bot.platformDisconnectedDesc', { name: platformGoneName })}` : t('settings.bot.platformDesc')} />
-              <Select size="sm" className="set-select" aria-label={t('settings.bot.cPlatform')} disabled={!check || !bot || platformBusy} value={platform} onChange={setPlatform} options={platformChoices} />
+              <span className="set-ctl set-linkval"><span className="set-val">{platformName}</span>{onOpenTab && <button type="button" className="btn text sm" onClick={() => onOpenTab('ai')}>{t('settings.bot.changeInAi')}<Icon.Right size={13} /></button>}</span>
             </div>
           </div>
         </>
@@ -2118,6 +2116,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     { id: 'appearance', group: 'personal', label: t('settings.nav.appearance'), icon: <Icon.Panel size={16} />, keys: t('settings.keys.appearance') },
     { id: 'language', group: 'personal', label: t('settings.nav.language'), icon: <Icon.Globe size={16} />, keys: t('settings.keys.language', { language: languageKeys() }) },
     { id: 'bot', group: 'agents', label: t('settings.nav.bot'), icon: <Icon.Bot size={16} />, keys: t('settings.keys.bot') },
+    // 에이전트 전송 동의는 따로 한 줄(폰 설정과 같게)
+    { id: 'consent', group: 'agents', label: t('composer.consent.heading'), icon: <Icon.Shield size={16} />, keys: t('settings.keys.consent') },
     { id: 'rules', group: 'agents', label: t('settings.nav.rules'), icon: <Icon.Sparkle size={16} />, keys: t('settings.keys.rules') },
     { id: 'ai', group: 'agents', label: t('settings.nav.ai'), icon: <Icon.Plug size={16} />, keys: t('settings.keys.ai') },
     ...(showOrg ? [{ id: 'org', group: 'admin', label: t('settings.nav.org'), icon: <Icon.Building size={16} />, keys: t('settings.keys.org') }] : []),
@@ -2176,7 +2176,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
           {(aiSeen || tab === 'ai') && <div className="set-pane" hidden={tab !== 'ai'}><Ai prefs={prefs} onPrefs={onPrefs} onToast={onToast} shown={tab === 'ai'} /></div>}
           {tab === 'connections' && connOn && <SettingsConnections conn={conn} onToast={onToast} />}
-          {tab === 'bot' && <BotSettings key={JSON.stringify([serverUrl, user.id])} user={user} rooms={rooms} prefs={prefs} onPrefs={onPrefs} onToast={onToast} />}
+          {tab === 'consent' && <><h2>{t('composer.consent.heading')}</h2><BotConsentSettings rooms={rooms} /></>}
+          {tab === 'bot' && <BotSettings key={JSON.stringify([serverUrl, user.id])} user={user} rooms={rooms} prefs={prefs} onPrefs={onPrefs} onToast={onToast} onOpenTab={pickTab} />}
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}

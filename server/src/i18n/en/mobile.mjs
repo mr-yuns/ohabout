@@ -586,8 +586,6 @@ export default {
     pwMin: 'At least {min} characters',
     devEndedFooter: "If you don't recognize a device, sign it out and change your password.",
     devFirstLogin: (p) => `First signed in ${p.at}`,
-    devEnd: 'Sign out of this device',
-    devEndAsk: 'Sign out of "{name}"?',
     devEndNote: 'They need to sign in again on that device to use it.',
     devThis: 'This device',
     autoOnToast: 'People who verify a company email can now join right away.',

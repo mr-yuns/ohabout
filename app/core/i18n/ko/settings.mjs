@@ -4,7 +4,7 @@ export default {
     sub: '앱 화면에 쓸 언어를 정해요.',
     title: '언어',
     hint: '시스템 설정 따르기를 선택하면 Mac의 언어와 지역을 따라요.',
-    hintPhone: '자동은 이 기기의 언어와 지역을 따라요.',
+    hintPhone: '시스템 설정 따르기를 선택하면 이 기기의 언어와 지역을 따라요.',
   },
   nav: {
     connNeeds: '확인할 연결 {n}개',
@@ -38,6 +38,7 @@ export default {
   about: {
     support: '고객 지원 이메일',
     supportDesc: '궁금한 점이나 문제는 {email} 에서 받아요.',
+    feedbackDesc: '불편한 점이나 바라는 점을 앱 관리자에게 보내요.',
     supportMail: '이메일 보내기',
     checkFailed: '새 버전을 확인하지 못했어요.',
     checking: '확인하는 중',
@@ -151,6 +152,7 @@ export default {
     aliasDesc: '다른 사람이 @별칭으로 내 봇을 불러요. 비워 두면 기본 이름을 사용해요. 기본 이름은 ‘{name}’이에요.',
     cPlatform: '기본 플랫폼',
     platformDesc: '새 채널·다이렉트 메시지와 플랫폼을 고정하지 않은 곳에서 봇이 이 플랫폼으로 답해요. ‘사용 안 함’이면 그런 곳에서 봇이 쉬어요. 바꿔도 봇은 봇 기억과 최근 메시지로 이어 가요. 채널과 다이렉트 메시지마다 머리글의 내 봇에서 고정할 수 있어요.',
+    changeInAi: '에이전트 연결에서 바꾸기',
     platformDisconnected: '{name} · Mac에서 연결이 끊겼어요',
     platformDisconnectedDesc: 'Mac의 설정 › 에이전트 연결에서 다시 연결하기 전까지는 {name} 플랫폼으로 봇이 답하지 못해요. 지금 쓸 다른 플랫폼을 선택해 주세요.',
     cOthers: '다른 사람이 내 봇 부르기',
@@ -517,6 +519,7 @@ export default {
     connections: '외부 연결 GitHub GitLab Jira Slack 서버 공개 주소 외부 계정 연결 끊기',
     notify: '방해 금지 알림 받는 시간 키워드 시험 알림 채널별 알림 예외 알림 끈 채널 Dock 숫자 흔들기',
     bot: '봇 이름 별칭 다른 사람이 내 봇 부르기 호출 사용 기록 게임 심판',
+    consent: '에이전트 전송 동의 보내기 허용 플랫폼 Claude Codex',
     rules: '공유 전 확인 자동 조사 작업 흐름 자동 참여 폰 승인 질문 조사 한도 사용량 경고 에이전트 설정 ACP 남의 글',
     ai: 'Claude Codex Kiro 기본 플랫폼 모델 승인 방식 작업 폴더 MCP 도구',
     org: '회사 도메인 관리자 가입 승인 워크스페이스',

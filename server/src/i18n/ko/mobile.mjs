@@ -587,8 +587,6 @@ export default {
     pwMin: '{min}자 이상',
     devEndedFooter: '모르는 기기가 있으면 그 기기에서 로그아웃하고 비밀번호를 바꿔 주세요.',
     devFirstLogin: (p) => `처음 로그인 · ${p.at}`,
-    devEnd: '이 기기에서 로그아웃',
-    devEndAsk: '‘{name}’에서 로그아웃할까요?',
     devEndNote: '그 기기에서는 다시 로그인해야 사용할 수 있어요.',
     devThis: '이 기기',
     autoOnToast: '이제 같은 회사 이메일 인증을 마치면 바로 들어와요.',

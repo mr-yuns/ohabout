@@ -313,3 +313,10 @@
 /* WP4 U-087: 왼쪽 목록을 스크롤해도 프로필 카드가 [앱으로 돌아가기] 줄 아래에서 반쯤 잘리지 않게, 카드도 그 아래에 고정해요 */
 .page.settings .set-nav > .set-profile { position: sticky; top: 52px; z-index: 2; margin: 0 -12px 8px; padding: 10px 20px; border-radius: 0; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); }
 .page.settings .set-nav-hint { color: var(--sub); }
+/* WP4 U-088: 에이전트 줄은 이름 칸을 눌러 펼쳐요(› 단추 없음) · 봇 탭의 기본 플랫폼은 값 + 에이전트 연결로 가는 링크 */
+.agent-row-toggle { border: 0; background: none; padding: 4px 6px; margin: -4px -6px; text-align: left; font: inherit; color: inherit; border-radius: var(--r-ctl); cursor: pointer; }
+.agent-row-toggle:hover { background: var(--hover); }
+.set-linkval { display: inline-flex; align-items: center; gap: 8px; }
+.set-linkval .set-val { color: var(--sub); font-size: var(--fs-ui); }
+/* WP4 U-088: '시스템 설정 따르기'는 언어·화면 모드 고르기에서 한 줄로 */
+.set-ttile.set-lang[data-lang="auto"] { white-space: nowrap; overflow-wrap: normal; }
