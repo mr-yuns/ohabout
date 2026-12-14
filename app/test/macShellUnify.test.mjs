@@ -60,6 +60,7 @@ test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리�
   assert.match(board, /card\('wait', t\('home\.board\.cardWait'\), waits\.agentTasks, waitTasksSub\(waits\)/);
   assert.match(board, /card\('ask', t\('home\.board\.cardAsk'\), askN, waitAsksSub\(waits\)/);
   assert.match(src('components/AlertsBell.jsx'), /waitTotalLabel\(alerts\.waits\)/);
+  assert.match(src('components/AlertsBell.jsx'), /turnCount: !\(alerts\.waits\?\.total > 0\),/, '요약 줄이 있으면 묶음 제목에 다른 수를 다시 적지 않음');
 });
 
 test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 Filter 아이콘으로 모두·안 읽은 것만, 북마크 줄 없음(⌘K 북마크), 실패 줄은 목록 맨 위', () => {

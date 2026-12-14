@@ -22,7 +22,8 @@ function Panel({ anchor, alerts, count, onClose, onAll }) {
   const busy = !!alerts.readingAll;
   const close = (after) => (...args) => { onClose(); return after?.(...args); };
   // 판 안의 줄·바로 가기를 누르면 판을 닫고 그 동작을 해요. 스레드 숨기기는 판을 연 채로 둡니다. 결정 단추는 판에 없어요(U-015, 줄을 누르면 그 자리로).
-  const list = { ...alerts, unreadOnly, onTurn: close(alerts.onTurn), onThread: close(alerts.onThread), onAgent: close(alerts.onAgent), onSvcAsk: close(alerts.onSvcAsk), onSvcExt: alerts.onSvcExt ? close(alerts.onSvcExt) : undefined };
+  // 머리 아래 '내 차례 N' 줄(waitCounts)이 있으면 목록의 '내 차례' 묶음 제목에는 수를 다시 적지 않아요(같은 이름에 다른 수가 둘 보이지 않게).
+  const list = { ...alerts, unreadOnly, turnCount: !(alerts.waits?.total > 0), onTurn: close(alerts.onTurn), onThread: close(alerts.onThread), onAgent: close(alerts.onAgent), onSvcAsk: close(alerts.onSvcAsk), onSvcExt: alerts.onSvcExt ? close(alerts.onSvcExt) : undefined };
   const shown = unreadOnly ? freshCount(alerts) : count; // 안 읽은 것만 볼 때 머리 숫자는 거른 수
   useEscape(() => { onClose(); anchor.focus?.({ preventScroll: true }); }, true, 1);
   useFocusTrap(ref, false); // 열면 첫 단추로 포커스(마우스로 열어도), Tab 은 판 안에서만 돌고, 닫으면 연 단추로 돌려줘요
