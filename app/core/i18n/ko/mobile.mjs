@@ -1051,6 +1051,8 @@ export default {
     tooLong: (p, h) => `한 번에 ${h.number(p.n)}자까지 보낼 수 있어요.`,
     older: '이전 기록을 불러오는 중',
     olderIdle: '위로 올리면 이전 기록을 불러와요',
+    share: '공유',
+    shareFailed: '공유하지 못했어요.',
   },
   aiHome: {
     needMacOn: 'Mac이 켜져 있어야 새 작업을 시작할 수 있어요.',

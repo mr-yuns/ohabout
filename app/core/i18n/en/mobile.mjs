@@ -1050,6 +1050,8 @@ export default {
     tooLong: (p, h) => `You can send up to ${h.number(p.n)} characters at a time.`,
     older: 'Loading earlier history',
     olderIdle: 'Scroll up to load earlier history',
+    share: 'Share',
+    shareFailed: "Couldn't share.",
   },
   aiHome: {
     needMacOn: 'Your Mac needs to be on to start a new task.',

@@ -255,9 +255,15 @@ function Work({ e, ai, me, mode, answer }) {
 export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop, extra = null, lastReply = false, toast = null }) {
   const { t } = useT();
   const [menu, setMenu] = useState(false);
-  // 답 글 복사: 마지막 답은 카드 아래 [복사] 줄, 지난 답은 카드를 길게 눌러 여는 시트에서(Mac 은 마지막 답의 동작만 늘 보이고 지난 답은 마우스를 올릴 때 보여요)
+  // 답 글 복사·공유: 어느 답이든 카드를 길게 누르면 작은 시트(복사 · 공유, U-121). 마지막 답은 카드 아래 [복사] 줄도 늘 보여요(같은 이름).
+  // 공유는 폰의 공유 창(navigator.share)이 있을 때만 보여요(없는 폰은 복사만).
   const copy = async () => { const ok = await copyText(e.text); toast?.(ok ? t('ai.task.copied') : t('chat.msg.copyFailed'), ok ? '' : 'bad'); setMenu(false); };
-  const press = useLongPress(() => { if (e.text && !lastReply) setMenu(true); });
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const share = async () => {
+    setMenu(false);
+    try { await navigator.share({ text: e.text }); } catch (err) { if (err?.name !== 'AbortError') toast?.(t('mobile.aiParts.shareFailed'), 'bad'); }
+  };
+  const press = useLongPress(() => { if (e.text) setMenu(true); });
   const mode = useAiView(); // 끝난 차례를 보이는 방식(간단히·보통·자세히), 이 폰 하나에 한 값
   const when = e.at ? clockOf(e.at) : '';
   if (e.type === 'me') {
@@ -284,7 +290,7 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
   if (e.type === 'ai') {
     return (
       <div className="ai-row ai">
-        <div className="ai-card" {...(e.text && !lastReply ? press : {})}>
+        <div className="ai-card" {...(e.text ? press : {})}>
           <div className="ai-head"><AiAvatar ai={ai} /><b>{aiName(ai)}</b>{when ? <time>{when}</time> : null}</div>
           {/* 요청 없이 이어 온 답(Mac 과 같은 안내): 백그라운드 작업이 끝나 스스로 답함(끝난 작업 이름) · 한도가 풀려 이어 감 */}
           {e.auto === true ? <p className="ai-auto-note"><Icon.Info size={13} />{e.autoTask ? t('ai.tasks.autoReply', { name: e.autoTask }) : t('ai.chat.autoReply')}</p> : null}
@@ -299,7 +305,12 @@ export const AiEntry = React.memo(function AiEntry({ e, ai, me, onRetry, onDrop,
           {extra ? extra(e) : null}
           {e.text && lastReply ? <p className="ai-actions"><button type="button" className="link-btn" onClick={() => { haptic('tap'); copy(); }}><Icon.Copy size={14} /> {t('ai.task.copy')}</button></p> : null}
         </div>
-        {e.text ? <Sheet open={menu} onClose={() => setMenu(false)} title={aiName(ai)}><SheetAction icon="Copy" onClick={copy}>{t('ai.task.copy')}</SheetAction></Sheet> : null}
+        {e.text ? (
+          <Sheet open={menu} onClose={() => setMenu(false)} title={aiName(ai)}>
+            <SheetAction icon="Copy" onClick={copy}>{t('ai.task.copy')}</SheetAction>
+            {canShare ? <SheetAction icon="Share" onClick={share}>{t('mobile.aiParts.share')}</SheetAction> : null}
+          </Sheet>
+        ) : null}
       </div>
     );
   }
