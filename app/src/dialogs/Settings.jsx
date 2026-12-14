@@ -683,6 +683,20 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
       {/* 3. 터미널로 여는 에이전트: ACP 를 내지 않는 CLI. 새 대화에서 고르면 그 폴더의 터미널 탭으로 열려요. */}
       <AgentGroup title={t('settings.agents.termTitle')} hint={t('settings.agents.termHint')} collapsed
         agents={terminalAgents().filter(agMatch)} search={!!agq.trim()} check={check} defaultChoice={defaultChoice} tools={tools} tick={modelsTick} onReload={() => load(true)} onSetDefault={setDefault} />
+      {/* 4. 에이전트 작업: 에이전트가 일하는 방식(작업 공간 탭에서 옮김, U-075). 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
+      <div className="set-group agent-group">
+        <div className="agent-group-title">{t('settings.rules.agentWork')}</div>
+        <div className="set-rows">
+          <div className="set-row">
+            <SetTitle title={t('settings.rules.autoResume')} desc={t('settings.rules.autoResumeDesc')} />
+            <Toggle checked={prefs.aiAutoResume !== false} onChange={(v) => onPrefs({ aiAutoResume: v })} label={t('settings.rules.autoResume')} />
+          </div>
+          <div className="set-row">
+            <SetTitle title={t('settings.rules.taskSummaries')} desc={t('settings.rules.taskSummariesDesc')} />
+            <Toggle checked={prefs.aiTaskSummaries !== false} onChange={(v) => onPrefs({ aiTaskSummaries: v })} label={t('settings.rules.taskSummaries')} />
+          </div>
+        </div>
+      </div>
     </>
   );
 }
@@ -1003,20 +1017,15 @@ function AiRules({ prefs, onPrefs }) {
           <SetTitle title={t('settings.rules.flow')} desc={t('settings.rules.flowDesc')} />
           <Toggle checked={prefs.flowAutoJoin !== false} onChange={(v) => onPrefs({ flowAutoJoin: v })} label={t('settings.rules.flow')} />
         </div>
+        {/* 게임 심판 허용은 설정 › 봇 › 다른 사람이 내 봇 부르기로 옮겼어요. 자동 이어서 하기·진행 요약은 에이전트 연결 › 에이전트 작업으로(U-075). */}
+      </div>
+      {/* AI에게 묻기는 검색 창의 기능이라 '검색' 묶음으로(U-075) */}
+      <h3>{t('settings.rules.search')}</h3>
+      <div className="set-rows">
         <div className="set-row">
           <SetTitle title={t('settings.rules.askAi')} desc={t('settings.rules.askAiDesc')} />
           <Toggle checked={prefs.askAi !== false} onChange={(v) => onPrefs({ askAi: v })} label={t('settings.rules.askAi')} />
         </div>
-        {/* 한도가 풀리면 자동으로 이어서 하기(소유자 결정 2: 기본 켬) · 보조 에이전트 진행 요약(소유자 결정 1: 기본 켬), 설계 agent-visibility */}
-        <div className="set-row">
-          <SetTitle title={t('settings.rules.autoResume')} desc={t('settings.rules.autoResumeDesc')} />
-          <Toggle checked={prefs.aiAutoResume !== false} onChange={(v) => onPrefs({ aiAutoResume: v })} label={t('settings.rules.autoResume')} />
-        </div>
-        <div className="set-row">
-          <SetTitle title={t('settings.rules.taskSummaries')} desc={t('settings.rules.taskSummariesDesc')} />
-          <Toggle checked={prefs.aiTaskSummaries !== false} onChange={(v) => onPrefs({ aiTaskSummaries: v })} label={t('settings.rules.taskSummaries')} />
-        </div>
-        {/* 게임 심판 허용은 설정 › 봇 › 다른 사람이 내 봇 부르기로 옮겼어요. */}
       </div>
       <h3>{t('settings.rules.phone')}</h3>
       <div className="set-rows">

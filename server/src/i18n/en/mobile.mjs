@@ -917,7 +917,7 @@ export default {
     step2: 'Sign in with the same account as this phone',
     step3: 'Keep the Mac app open',
     step3Sub: 'While the Mac app is open, you can start and approve work from your phone.',
-    step4: 'Keep using the work area from your phone on',
+    step4: "Keep using your Mac's agents from your phone on",
     step4Sub: 'Mac Settings › {place} (on by default).',
     install: 'Open install guide',
     withoutTitle: 'Works without a Mac',

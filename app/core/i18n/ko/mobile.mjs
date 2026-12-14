@@ -918,7 +918,7 @@ export default {
     step2: '이 폰과 같은 계정으로 로그인해요',
     step3: 'Mac 앱을 켜 두어요',
     step3Sub: 'Mac 앱이 켜져 있는 동안 폰에서 작업을 시작하고 승인할 수 있어요.',
-    step4: '폰에서 작업 공간 사용을 켜 두어요',
+    step4: '폰에서 Mac 에이전트 사용을 켜 두어요',
     step4Sub: 'Mac 설정 › {place}(처음에는 켜져 있어요).',
     install: '설치 안내 열기',
     withoutTitle: 'Mac 없이도 돼요',
