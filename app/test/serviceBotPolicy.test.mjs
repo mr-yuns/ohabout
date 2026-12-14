@@ -376,3 +376,21 @@ test('무엇이 깨웠나: Mac 홈 탭 확인 줄의 어디서(채널 > 실행�
   assert.equal(askWhereText({ roomId: null, where: 'GitHub 이벤트(CI 실패) · acme/api#12' }, title), 'GitHub 이벤트(CI 실패) · acme/api#12');
   assert.equal(askWhereText({ roomId: null }, title), '봇 대화');
 });
+
+test('Codex 저장소 승인과 ACP 준비 확인 후 전송 동의를 다시 확인해요', async () => {
+  const events = [];
+  const run = () => events.push('sent');
+  const execute = createExecute({
+    runners: { codex: run, acp: run },
+    codexGuard: async () => true, codexProject: async () => ['example-project-config'],
+    acpReady: async () => { events.push('ready'); return { ready: 'ok' }; },
+  });
+  const opts = {
+    cwd: '/example', permission: 'ask', prompt: 'request', system: 'rules',
+    askApproval: async () => { events.push('approved'); return 'once'; },
+    verifyConsent: async () => { events.push('verify'); throw new Error('revoked'); },
+  };
+  await assert.rejects(execute({ ...opts, platform: 'codex', mode: 'owner' }), /revoked/);
+  await assert.rejects(execute({ ...opts, platform: 'gemini', mode: 'safe' }), /revoked/);
+  assert.deepEqual(events, ['approved', 'verify', 'ready', 'verify']);
+});

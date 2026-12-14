@@ -6,6 +6,7 @@ import { Avatar, BusyButton, Confirm, CountBadge, Dot, EmptyState, ErrorLine, Fi
 import { aiCheckLabel, dateText, num, whenText } from '../lib/format.js';
 import { connectedInCheck, pickablePlatformIds, platformDisconnected } from '../../core/platformPick.mjs';
 import { BOT_ALIAS_MAX, isolationBusy, isolationCheckTargets, isolationRows, isolationSummary, aliasProblem, cleanAlias, defaultBotName, withJosa } from '../../core/botName.mjs';
+import BotConsentSettings from '../components/BotConsentSettings.jsx';
 import BotMemoryEditor from '../components/BotMemory.jsx';
 import MyStyleSettings from '../components/MyStyleSettings.jsx';
 import { ACCENT_OPTIONS, AccentPicker, THEME_MODE_OPTIONS, useTheme } from '../components/ThemePicker.jsx';
@@ -688,7 +689,7 @@ function SetFold({ title, sum = '', className = '', children }) {
   );
 }
 
-function BotSettings({ user, prefs, onPrefs, onToast }) {
+function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
   const { t } = useT();
   const supported = user?.features?.personalBot === true; // 옛 서버는 별칭·사용 기록 경로가 없어요(설정의 기본값 스위치만 보임)
   const [bot, setBot] = useState(null); // { alias, defaultName, name }
@@ -779,6 +780,7 @@ function BotSettings({ user, prefs, onPrefs, onToast }) {
     <>
       <h2>{t('settings.nav.bot')}</h2>
       <p className="set-sub">{t('settings.bot.sub')}</p>
+      <BotConsentSettings rooms={channels} />
       <h3>{t('settings.bot.name')}</h3>
       <div className="set-rows">
         <div className="set-row bot-alias-row">
@@ -2137,7 +2139,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
           {(aiSeen || tab === 'ai') && <div className="set-pane" hidden={tab !== 'ai'}><Ai prefs={prefs} onPrefs={onPrefs} onToast={onToast} shown={tab === 'ai'} /></div>}
           {tab === 'connections' && connOn && <SettingsConnections conn={conn} onToast={onToast} />}
-          {tab === 'bot' && <BotSettings user={user} prefs={prefs} onPrefs={onPrefs} onToast={onToast} />}
+          {tab === 'bot' && <BotSettings key={JSON.stringify([serverUrl, user.id])} user={user} rooms={rooms} prefs={prefs} onPrefs={onPrefs} onToast={onToast} />}
           {tab === 'rules' && <AiRules prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'rules' && <LeftoverWorkspaces onToast={onToast} />}
           {tab === 'appearance' && <Appearance prefs={prefs} onPrefs={onPrefs} user={user} />}

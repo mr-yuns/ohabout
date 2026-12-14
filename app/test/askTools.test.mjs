@@ -253,7 +253,7 @@ test('guide_search: scoreGuide 의 앞 3개를 그대로, open 이 없으면 nul
 
 test('search_messages: 지금 묻기와 같은 범위, 번호는 이어 매기고 비밀값은 가려요', async (t) => {
   const index = await askWorld(t);
-  const s = createAskSession({ spaceId: 10, deps: fakeDeps({ index, screen: (x) => x.replace(/금요일/g, '[가림]') }) });
+  const s = createAskSession({ provider: 'claude', spaceId: 10, deps: fakeDeps({ aiConsents: async () => ({ authors: [5] }), index, screen: (x) => x.replace(/금요일/g, '[가림]') }) });
   s.seed({ excerpts: [{ n: 1 }, { n: 2 }] });
   const r = JSON.parse((await s.call('search_messages', { query: '배포 일정', workspace: 20 })).content[0].text);
   const texts = r.messages.map((m) => m.text).join('\n');
@@ -276,7 +276,7 @@ test('search_messages: 전체 보기에서는 워크스페이스로 좁혀도 �
   const index = await askWorld(t, { dm: true });
   const rooms = () => joinedRoomsOf(index.rooms, index.kinds, () => null);
   assert.ok(rooms().some((r) => r.id === 5 && r.dm && r.spaceId === 10), '시험 세계에 워크스페이스 10 의 다이렉트 메시지가 있어요');
-  const s = createAskSession({ deps: fakeDeps({ index, rooms }) });
+  const s = createAskSession({ provider: 'claude', deps: fakeDeps({ aiConsents: async () => ({ authors: [5] }), index, rooms }) });
   for (const args of [{ query: '배포 비밀' }, { query: '배포 비밀', workspace: 10 }]) {
     const r = JSON.parse((await s.call('search_messages', args)).content[0].text);
     assert.ok(r.messages.length > 0, '채널 글은 찾아요');
@@ -290,7 +290,7 @@ test('search_messages: 전체 보기에서는 워크스페이스로 좁혀도 �
 test('search_messages: 워크스페이스를 고른 묻기에서도 그 워크스페이스의 다이렉트 메시지 글을 넘기지 않아요', async (t) => {
   const index = await askWorld(t, { dm: true });
   const rooms = () => joinedRoomsOf(index.rooms, index.kinds, () => null);
-  const s = createAskSession({ spaceId: 10, deps: fakeDeps({ index, rooms }) });
+  const s = createAskSession({ provider: 'claude', spaceId: 10, deps: fakeDeps({ aiConsents: async () => ({ authors: [5] }), index, rooms }) });
   const r = JSON.parse((await s.call('search_messages', { query: '배포 비밀' })).content[0].text);
   assert.ok(r.messages.length > 0, '채널 글은 찾아요');
   assert.ok(r.messages.every((m) => m.roomId !== 5));
@@ -302,7 +302,7 @@ test('search_messages: 워크스페이스를 고른 묻기에서도 그 워크�
 test('search_messages: 전체 보기에서 다이렉트 메시지만 있는 워크스페이스나 번호가 아닌 값은 거절해요', async (t) => {
   const index = await askWorld(t, { dm: true });
   const rooms = () => [...joinedRoomsOf(index.rooms, index.kinds, () => null), { id: 6, title: '', spaceId: 30, dm: true }];
-  const s = createAskSession({ deps: fakeDeps({ index, rooms }) });
+  const s = createAskSession({ provider: 'claude', deps: fakeDeps({ aiConsents: async () => ({ authors: [5] }), index, rooms }) });
   for (const workspace of [30, '10', 10.5, -10, 0]) {
     assert.equal((await s.call('search_messages', { query: '배포', workspace })).content[0].text, '모르는 워크스페이스예요.', String(workspace));
   }
@@ -337,7 +337,7 @@ test('channel_info: 구성원 수를 못 읽으면 null', async () => {
 
 test('find_people: 차단한 사람·숨긴 사람은 빼고, 워크스페이스를 넘겨요', async () => {
   const asked = [];
-  const s = createAskSession({ spaceId: 10, deps: fakeDeps({ blocked: (id) => id === 99, people: async (q, sp) => { asked.push([q, sp]); return [{ id: 5, name: '박서준', title: '개발' }, { id: 99, name: '차단됨', title: '' }, { id: 6, name: '숨김', title: '', hidden: true }, { id: 8, name: '내가 숨김', title: '', selfHidden: true }]; } }) });
+  const s = createAskSession({ provider: 'claude', context: { roomId: 1 }, spaceId: 10, deps: fakeDeps({ aiConsents: async () => ({ authors: [5, 6, 8, 99] }), blocked: (id) => id === 99, people: async (q, sp) => { asked.push([q, sp]); return [{ id: 5, name: '박서준', title: '개발' }, { id: 99, name: '차단됨', title: '' }, { id: 6, name: '숨김', title: '', hidden: true }, { id: 8, name: '내가 숨김', title: '', selfHidden: true }]; } }) });
   assert.deepEqual(JSON.parse((await s.call('find_people', { query: '박' })).content[0].text).people, [{ id: 5, name: '박서준', title: '개발' }]);
   assert.deepEqual(asked, [['박', 10]]);
   assert.deepEqual([...s.known.people], [5]);
@@ -405,7 +405,7 @@ test('읽기 결과 하나는 6000자를 넘지 않아요', async () => {
 });
 
 test('읽기 함수가 던져도 호출은 던지지 않고 짧은 거절로 돌려주며 호출로 세요', async () => {
-  const s = createAskSession({ deps: fakeDeps({ people: async () => { throw new Error('서버 오류'); }, bots: async () => { throw new Error('x'); } }) });
+  const s = createAskSession({ provider: 'claude', context: { roomId: 1 }, deps: fakeDeps({ aiConsents: async () => ({ authors: [5] }), people: async () => { throw new Error('서버 오류'); }, bots: async () => { throw new Error('x'); } }) });
   const r = await s.call('find_people', { query: '박' });
   assert.equal(r.isError, true);
   assert.equal(r.content[0].text, '지금은 읽지 못했어요. 잠시 뒤에 다시 해 보세요.');
@@ -437,8 +437,8 @@ test('service_bot_info: 가릴 수 없으면(screen 이 null) 목적 글은 보�
 });
 
 test('search_messages: 6000자를 넘는 묶음은 글 단위로 잘리고 번호가 이어져요', async () => {
-  const rows = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, roomId: 1, threadId: null, roomTitle: '배포 준비', authorName: '가온', authorIsAi: false, createdAt: '2026-12-05T00:00:00.000Z', text: `${i}번 ` + '가'.repeat(500) }));
-  const s = createAskSession({ deps: fakeDeps({ index: { excerpts: () => rows } }) });
+  const rows = Array.from({ length: 20 }, (_, i) => ({ id: i + 1, roomId: 1, threadId: null, roomTitle: '배포 준비', authorId: 5, authorName: '가온', authorIsAi: false, createdAt: '2026-12-05T00:00:00.000Z', text: `${i}번 ` + '가'.repeat(500) }));
+  const s = createAskSession({ provider: 'claude', deps: fakeDeps({ aiConsents: async () => ({ authors: [5] }), index: { excerpts: () => rows } }) });
   s.seed({ excerpts: [{ n: 1 }, { n: 2 }] });
   const text = (await s.call('search_messages', { query: '배포' })).content[0].text;
   const r = JSON.parse(text);

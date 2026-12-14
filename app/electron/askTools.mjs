@@ -9,6 +9,7 @@
 //   · 앞선 카드·확인된 번호·보고 있는 채널은 이번 실행에서 다시 확인해요(나간 채널·차단한 사람·틀린 카드는 버리고, 봇 번호는 이어 받지 않음).
 //   · 질문·답·카드는 서버로 보내지 않아요. 이 모듈은 네트워크를 쓰지 않아요.
 
+import { CHAT_PLATFORM_IDS } from './agentPlatforms.mjs';
 import { BRAND_NAME } from '../core/brand.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { actionList, cleanProposal, cleanScreen, proposalProblem, SCREENS, X_PREF_KEYS } from '../core/appActions.mjs';
@@ -53,7 +54,7 @@ export const ASK_TOOL_TEXT = Object.freeze({
 const SETTINGS_AREAS = ['notify', 'appearance', 'ask', 'agents', 'bot', 'security'];
 const ACTION_AREAS = ['notify', 'appearance'];
 // 세션이 받아 들고 있는 deps 이름. 모두 읽기만 하는 함수(와 찾기 색인)예요. 여기 없는 이름은 버려요.
-const READ_DEPS = ['index', 'screen', 'rooms', 'roomInfo', 'people', 'blocked', 'prefs', 'bots', 'bot', 'triggers', 'user'];
+const READ_DEPS = ['index', 'screen', 'aiConsents', 'rooms', 'roomInfo', 'people', 'blocked', 'prefs', 'bots', 'bot', 'triggers', 'user'];
 const AREA_KEYS = Object.freeze({
   notify: ['notifications', 'dnd', 'notifyHours', 'notifyKeywords', 'dockBadge', 'dockBounce'],
   appearance: ['theme', 'linkPreview', 'compactChat'],
@@ -145,7 +146,7 @@ export function askSessionByToken(token) {
  * 묻기 한 번의 세션을 만들어요. 실행이 끝나면 부르는 쪽이 close() 해요.
  * spaceId: 고른 워크스페이스(전체 보기는 null), context: 보고 있는 채널 { roomId, threadId }, prior: 같은 창의 앞선 묻기 { cards, known }.
  */
-export function createAskSession({ spaceId = null, context = null, prior = null, deps = {}, now = Date.now } = {}) {
+export function createAskSession({ provider = null, spaceId = null, context = null, prior = null, deps = {}, now = Date.now } = {}) {
   const d = {};
   for (const k of READ_DEPS) if (deps?.[k] !== undefined) d[k] = deps[k];
   Object.freeze(d);
@@ -184,6 +185,8 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
   for (const c of Array.isArray(prior?.cards) ? prior.cards.slice(0, ASK_TOOL_LIMITS.cards) : []) {
     if (!isObject(c) || typeof c.action !== 'string') continue;
     const clean = c.kind === 'B' ? cleanScreen(c.action, c.args, user()) : cleanProposal(c.action, c.args, known);
+    // 이전 답에서 가져온 자유 입력(예: 알림 낱말)은 작성자 동의를 다시 확인할 수 없어요.
+    if (clean?.kind !== 'B' && !['notify.dnd', 'notify.enabled', 'appearance.mode', 'appearance.accent'].includes(c.action)) continue;
     if (clean && clean.kind === c.kind) priorCards.push({ id: typeof c.id === 'string' && c.id ? c.id : randomUUID(), ...clean });
   }
 
@@ -205,20 +208,37 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
   const roomView = (r) => ({ id: r.id, title: roomTitle(r), kind: r.dm ? 'dm' : 'channel', workspace: r.spaceId ?? null, mute: r.mute ?? 'on', archived: !!r.archived });
   const botView = (b) => ({ id: b.id, name: line(b.name, 80), handle: line(b.handle, 80), thisMac: !!b.thisMac });
 
+  // 첫 발췌와 도구 호출마다 다시 확인해요. 앞선 동의나 다른 채널의 동의를 재사용하지 않아요.
+  async function authors(roomId) {
+    if (!CHAT_PLATFORM_IDS.includes(provider) || !isId(roomId) || ended()) return new Set();
+    try {
+      const result = await d.aiConsents?.(roomId, provider);
+      if (Array.isArray(result?.authors) && result.authors.every(isId)) return new Set(result.authors);
+    } catch { /* 확인할 수 없으면 아무도 허용하지 않아요. */ }
+    return new Set();
+  }
+  async function consentedExcerpts(rows) {
+    const ids = new Set(rows.map((x) => x.roomId));
+    const allowed = new Map(await Promise.all([...ids].map(async (id) => [id, await authors(id)])));
+    if (ended()) return [];
+    return rows.filter((x) => allowed.get(x.roomId).has(x.authorId) && !blocked(x.authorId))
+      .map((x, i) => ({ ...x, n: i + 1 }));
+  }
+
   const tools = {
     guide_search: ({ query }) => {
       const tokens = questionTokens(typeof query === 'string' ? query.slice(0, 200) : '');
       const items = scoreGuide(tokens).slice(0, 3).map(({ x }) => ({ id: x.id, title: x.title, body: x.body, examples: [...(x.examples || [])], open: x.open || null }));
       return ok({ items });
     },
-    search_messages: reading(({ query, workspace }) => {
+    search_messages: reading(async ({ query, workspace }) => {
       // 다이렉트 메시지는 어느 범위에서도 넘기지 않아요(색인이 빼요). 전체 보기에서 workspace 로 좁힐 때는 채널이 있는 워크스페이스 번호만 받아요.
       let space = spaceId;
       if (space === null && workspace !== undefined && workspace !== null) {
         if (!isId(workspace) || !rooms().some((r) => !r.dm && r.spaceId === workspace)) return refuse(ASK_TOOL_TEXT.space);
         space = workspace;
       }
-      const picked = pickExcerpts(d.index, { question: typeof query === 'string' ? query.slice(0, 200) : '', spaceId: space, screen: d.screen });
+      const picked = await consentedExcerpts(pickExcerpts(d.index, { question: typeof query === 'string' ? query.slice(0, 200) : '', spaceId: space, screen: d.screen }));
       const shaped = picked.map((x, i) => ({ x, n: nextN + i }));
       const { messages } = fit('messages', shaped.map(({ x, n }) => ({ n, roomId: x.roomId, room: line(x.roomTitle, 80), author: line(x.authorName, 80), at: x.createdAt, threadId: x.threadId ?? null, text: fence(x.text) })));
       for (const m of messages) {
@@ -248,8 +268,10 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
       if (!q) return ok({ people: [] });
       // 메일 주소 전체로 찾으면 서버가 "찾아본 사람"으로 기록해 보이는 범위가 넓어져요(앱 상태가 바뀜). 묻기에서는 이름으로만 찾아요.
       if (q.includes('@')) return refuse(ASK_TOOL_TEXT.email);
+      if (!viewing || viewing.dm || (spaceId !== null && viewing.spaceId !== spaceId)) return ok({ people: [] });
       const found = await d.people?.(q, spaceId);
-      const list = (Array.isArray(found) ? found : []).filter((p) => isObject(p) && isId(p.id) && !blocked(p.id) && p.hidden !== true && p.selfHidden !== true).slice(0, PEOPLE_MAX).map((p) => ({ id: p.id, name: line(p.name, 80), title: line(p.title, 80) }));
+      const allowed = await authors(viewing.id);
+      const list = (Array.isArray(found) ? found : []).filter((p) => isObject(p) && allowed.has(p.id) && !blocked(p.id) && p.hidden !== true && p.selfHidden !== true).slice(0, PEOPLE_MAX).map((p) => ({ id: p.id, name: line(p.name, 80), title: line(p.title, 80) }));
       const { people } = fit('people', list);
       for (const p of people) known.people.add(p.id);
       return ok({ people });
@@ -303,6 +325,7 @@ export function createAskSession({ spaceId = null, context = null, prior = null,
   const session = {
     token,
     spaceId,
+    consentedExcerpts,
     context: ctx,
     priorCards,
     cards,

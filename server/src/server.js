@@ -22,6 +22,7 @@ import { createGitlab, gitlabConfig, issueDescription, issueLabels, issueReferen
 import { createGithub, githubConfig } from './github.js';
 import { backupDateMs } from './backupRetention.js';
 import { createPasswordRecovery, RECOVERY_SECONDS } from './passwordRecovery.js';
+import { createAiConsent } from './aiConsent.mjs';
 import { SETTING_KEYS, STATUS_KEYS, BOT_OTHERS, botOthersOf, cleanSetting, cleanBot, refereeFromBot, botFromReferee, botPlatformOk } from './userSettings.mjs';
 import { PUSH_TOKEN_RE, createPushSenders, pushConfigFromEnv } from './push.js';
 import { pollDeadline, pollIsClosed } from './poll.mjs';
@@ -1652,6 +1653,8 @@ export function createRoomServer({
       WHERE d.room_id = ? AND rq.kind = 'decision_request' AND json_extract(rq.meta, '$.questionId') = ? AND d.outcome != 'superseded' ORDER BY d.id LIMIT 1`),
   };
 
+  const aiConsent = createAiConsent({ db, q, now, HttpError, auth, visibleRoom, hit, aiOk, aiValue, pendingAccountDeletions });
+
   // 가입 시 확인한 열쇠에만 기본 공간 자격을 발급합니다. pending 증명은 별도의 승인 전에는 사용할 수 없습니다.
   const recordSignup = (spaceId, user) => {
     if (!proofKey) return;
@@ -1770,10 +1773,12 @@ export function createRoomServer({
   // 읽음 위치·스레드 읽음 자리도 함께 올려 지운 대화가 안 읽은 수에 남지 않게 합니다.
   function clearMember(roomId, userId, fromId) {
     q.clearMember.run(fromId, roomId, userId);
+    aiConsent.forget(roomId, userId);
     memberFloorCache.delete(roomId);
   }
   function removeMember(roomId, userId) {
     q.deleteMember.run(roomId, userId);
+    aiConsent.forget(roomId, userId);
     q.wsDelete.run(roomId, userId); // 나간 대화의 작업 공간 줄(앱의 작업 공간 폴더는 그 Mac 에 남아요)
     // 대화방 게임: 모집·진행·멈춤 판에서 나감으로 처리하고(주인 넘겨받기·규칙 모듈 onLeave), 심판이었으면 기다리던 일을 멈춰요(games.js).
     games.onMemberRemoved(roomId, userId);
@@ -5267,6 +5272,7 @@ export function createRoomServer({
     'DELETE FROM room_bot_items WHERE room_id = ?', // 채팅방 봇 항목과 설정(roomBot.js)
     'DELETE FROM room_bots WHERE room_id = ?',
     "DELETE FROM key_requests WHERE kind = 'room' AND target_id = ?",
+    "DELETE FROM user_settings WHERE key = 'ai-consent:' || ?",
     'DELETE FROM members WHERE room_id = ?',
     'DELETE FROM rooms WHERE id = ?',
   ].map((sql) => db.prepare(sql));
@@ -5339,7 +5345,7 @@ export function createRoomServer({
   // keepDms: 1:1 대화에서는 나가지 않아요(회사 전용으로 바꿀 때. 다시 열면 그 대화가 돌아와요).
   function dropFromSpace(space, target, { keepDms = false } = {}) {
     for (const room of q.spaceRoomsOfUser.all(target.id, space.id)) {
-      if (keepDms && isDm(room)) continue;
+      if (keepDms && isDm(room)) { aiConsent.forget(room.id, target.id); continue; }
       leaveRoom(room, target);
       // 혼자 있던 방은 볼 사람이 없어지므로 보관해 둡니다(지우지 않음).
       if (!room.archived && q.memberCount.get(room.id).n === 0) q.archiveRoom.run(now(), room.id);
@@ -6031,6 +6037,7 @@ export function createRoomServer({
         lastBackup: backupState.lastAt, lastBackupOk: backupState.lastAt ? !backupState.error && backupState.check !== 'failed' : null,
       };
     }),
+    ...aiConsent.routes(R, T),
     ...games.routes(R),
     ...svc.routes(R, T),
     ...svcTrig.routes(R, T),

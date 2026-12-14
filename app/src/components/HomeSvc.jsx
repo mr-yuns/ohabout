@@ -123,12 +123,15 @@ export default function HomeSvc({ svc, roomTitle = () => '', roomOk = () => true
   const kinds = HOME_SVC_KINDS.filter((k) => k.id === 'all' || k.id === res.kind || counts[k.id] > 0);
   const suggest = (it, action) => run(it.key, async () => {
     try {
+      if (action === 'asked' && !await svc.approveService(it.botId)) return;
       await actSuggestion(it.botId, it.sug, action, svc);
       if (action === 'asked') onToast(suggestAsked());
     } catch (e) { onToast(e.message, null, 'error'); }
   });
   const retry = (it) => run(it.key, async () => {
-    try { await window.room.svcBotRetry(it.item.id); await Promise.all([reloadInbox(it.botId), svc.loadBot(it.botId)]); onToast(t('home.svc.resent')); } catch (e) { onToast(e.message, null, 'error'); }
+    try {
+      if (['mention', 'chat', 'manual'].includes(it.item.kind) && !await svc.approveService(it.botId, it.item.roomId)) return;
+      await window.room.svcBotRetry(it.item.id); await Promise.all([reloadInbox(it.botId), svc.loadBot(it.botId)]); onToast(t('home.svc.resent')); } catch (e) { onToast(e.message, null, 'error'); }
   });
   const ext = (it, action) => run(it.key, () => onExtAct(it.ext, action));
   const open = (it) => onOpenSvc({ botId: it.botId, tab: 'home', ...(it.kind === 'ask' ? { ask: it.ask.id } : {}) });

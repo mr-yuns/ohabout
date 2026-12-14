@@ -609,6 +609,7 @@ export default {
     no_settings: '봇 설정을 이 Mac에서 읽지 못했어요.',
     no_platform: '봇이 쓸 에이전트 플랫폼을 정하지 않았어요.',
     platform_unavailable: '이 Mac에서 봇의 에이전트 플랫폼을 쓸 수 없어요.',
+    ai_consent: '이 AI로 보내는 데 동의했는지 확인할 수 없어요. 전송 설정을 확인하고 다시 시도해 주세요.',
     mention_gone: '부른 메시지를 읽을 수 없어요(지웠거나 볼 수 없음).',
     empty_request: '부른 메시지에 할 일이 없어요.',
     secret_withheld: '결과에 비밀값처럼 보이는 것이 있어 올리지 않았어요.',

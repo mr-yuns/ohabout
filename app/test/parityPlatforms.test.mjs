@@ -134,6 +134,7 @@ test('봇 차례·맥락·방 기억: 모든 플랫폼에서 같은 프롬프트
     const snap = { room: { id: 3, title: '점심방', botChain: true }, me: { ai, botAlias: '도우미' }, members: [{ userId: 7, name: '나', ai, botAlias: '도우미', fromId: 0, aiMentionStatus: 'online' }, { userId: 5, name: '셋째', ai: 'codex', fromId: 0, aiMentionStatus: 'online' }], messages: [] };
     o.conn = { connected: true, api: async (method, path, body) => {
       calls.push([method, path, body]);
+      if (path.startsWith('/api/rooms/3/ai-consents?provider=')) return { authors: [2, 5, 7, 8, 9], callers: [2, 5, 7, 8, 9] };
       if (path.endsWith('/ai-mention-claim')) return { revision: 0 };
       if (method === 'GET' && path === '/api/rooms/3/messages/90') return { message: src };
       if (method === 'GET' && path === '/api/rooms/3') return snap;

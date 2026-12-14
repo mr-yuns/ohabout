@@ -4,6 +4,7 @@ import { BRAND_NAME } from '@core/brand.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Auth, { MBrand, MSpin, Offline } from './Auth.jsx';
 import { closeModal, visibleSearchCancel } from './backTargets.js';
+import AiConsentPrompt from './AiConsentPrompt.jsx';
 import InviteSheet from './InviteSheet.jsx';
 import { createInviteFlow, EMPTY_INVITE, listenInviteUrls } from './inviteFlow.js';
 import { forgetRoomDrafts } from './roomDraft.js';
@@ -468,6 +469,7 @@ function MobileAppBody({ room, push, prefs, App, opener, onLanguage }) {
             </HeaderStatusContext.Provider>
           )} />
           {/* 뒤에 남은 수: 승인 요청 화면(서비스 봇 요청은 빼고 셈)과 같은 묶음에서 세요. 전에는 서비스 봇 요청까지 세어 '4건 기다리는 중' 화면에서 '뒤에 6건 더'로 보였어요. */}
+          <AiConsentPrompt room={room} userId={user.id} rooms={rooms} toast={toast} />
           <ApprovalSheet a={approvals.current} rooms={rooms} more={Math.max(0, approvals.list.filter((x) => !x.svcBot === !approvals.current?.svcBot).length - 1)} onClose={approvals.close} onRespond={approvals.respond} />
           <InviteSheet
             user={user} invite={{ ...inviteState, pending: inviteState.pending && !approvals.current }} onClose={invite.dismiss} onSwitch={(options) => invite.switchAccount(user.id, options)}

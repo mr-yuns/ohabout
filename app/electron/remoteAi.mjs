@@ -16,7 +16,8 @@
 import { isChatPlatform, shortAiName } from './agentPlatforms.mjs';
 import { ipcErrorKey } from './ipcErrorKey.mjs';
 import { changedFiles, entryParts, entryTook, nestParts, runCounts, runSummary, thinkingTitle, turnFold } from '../src/lib/aiParts.js';
-import { REMOTE_BODY_MAX, REMOTE_DIR, REMOTE_PAGE_BYTES, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
+import { withRemoteConsent } from './remoteConsent.mjs';
+import { remoteAiScope, REMOTE_BODY_MAX, REMOTE_DIR, REMOTE_PAGE_BYTES, RemoteReplay, isRemoteId, openSigned, sealSigned } from '../core/remote.mjs';
 import { AI_FULL_PARTS_MAX, fullPart } from './remoteImage.mjs';
 import * as appLog from './appLog.mjs';
 import { roomKind, thisRoom } from '../core/roomTerms.mjs';
@@ -26,7 +27,7 @@ import { ASK_TOOL_NAMES } from './askTools.mjs';
 import { REVIEW_REMOTE_DIFF_BYTES, reviewRemoteDiff, reviewRemoteInput, reviewRemoteList } from './remoteReview.mjs';
 
 const IMAGE_REF = /^[a-f0-9]{64}\.(png|jpg|gif|webp)$/;
-export const REMOTE_OPS = ['info', 'limits', 'rules', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
+export const REMOTE_OPS = ['info', 'limits', 'rules', 'consent.preflight', 'solo.list', 'solo.history', 'solo.read', 'solo.pin', 'solo.rename', 'solo.fork', 'solo.manage', 'solo.start', 'solo.send', 'solo.stop', 'solo.watch', 'room.ask', 'room.rewrite', 'room.log', 'room.stop', 'room.watch', 'ws.info', 'ws.open', 'ws.reviewDecision', 'ws.flowStart', 'ws.flowNote', 'ws.noticeClose', 'ws.memoryOk', 'ws.handoff', 'ws.handoffPost', 'ws.handoffRetry', 'ws.platform', 'room.botOptions', 'solo.options', 'unwatch', 'approval.list', 'approval.respond', 'ai.image', 'svcBots.runLog', 'svcBots.revertUpkeep', 'task.stop', 'wait.cancel', 'wait.now', 'wait.accept', 'wait.drop', 'ask.status', 'ask.start', 'ask.stop', 'ask.find', 'review.list', 'review.diff'];
 const OPS = new Set(REMOTE_OPS);
 const WATCH_MS = 30 * 60e3; // 폰이 한 범위를 보고 있다고 보는 시간(그 범위로 요청하거나 watch 할 때마다 늘어남)
 const FLUSH_MS = 150; // 스트리밍 조각을 묶어 보내는 간격
@@ -605,6 +606,49 @@ export class RemoteAi {
   }
 
   async run(op, a, from) {
+    const preflight = op === 'consent.preflight';
+    const scope = remoteAiScope(preflight ? a.op : op, a);
+    if (!scope) {
+      if (preflight) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));
+      return this.#execute(op, a, from);
+    }
+    const target = scope === 'ask' ? null : scope === 'private' ? soloKeyArg(a.key) : roomArg(a.roomId);
+    const required = () => refuse('consent_required', t('mobile.aiConsent.required'));
+    const changed = () => refuse('consent_changed', t('mobile.aiConsent.changed'));
+    const { userId, publicKey } = this.meFn() || {};
+    if (!userId || !publicKey || !this.deps.aiProvider) throw required();
+    const checkAccount = () => {
+      const current = this.meFn();
+      if (!this.prefs().remoteAi || current?.userId !== userId || current?.publicKey !== publicKey) throw changed();
+    };
+    const lookup = async () => {
+      const id = await this.deps.aiProvider(scope, target);
+      checkAccount();
+      return id;
+    };
+    if (preflight) {
+      const provider = await lookup();
+      if (typeof provider !== 'string' || !isChatPlatform(provider)) throw required();
+      return { provider };
+    }
+    const provider = a.consentProvider;
+    if (typeof provider !== 'string' || !isChatPlatform(provider)) throw required();
+    const roomId = scope === 'workspace' ? target : null;
+    const hasImage = !!a.image;
+    const verify = async () => {
+      let result;
+      try { result = await this.deps.aiConsents(); } catch { throw required(); }
+      checkAccount();
+      const granted = (kind, id) => Array.isArray(result?.grants) && result.grants.some((g) =>
+        g?.provider === provider && g.version === 1 && g.scope === kind && g.roomId === id);
+      if (!granted(scope, roomId) || (hasImage && !granted('images', null))) throw required();
+    };
+    await verify();
+    if (await lookup() !== provider) throw changed();
+    return withRemoteConsent({ provider, roomId: scope === 'rewrite' ? target : roomId, verify }, () => this.#execute(op, a, from));
+  }
+
+  async #execute(op, a, from) {
     const d = this.deps;
     switch (op) {
       case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals };

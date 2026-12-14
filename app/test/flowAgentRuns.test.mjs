@@ -153,6 +153,8 @@ test('bot work stays on the bot', async (t) => {
     room: { aiOptions: { claude: { model: 'room-claude' }, codex: { model: 'room-codex' } }, botOptions: { claude: { model: 'bot-claude' } } },
   });
   server.humanPost(PARK.id, '오늘 회의는 3시예요.');
+  const api = app.orch.conn.api.bind(app.orch.conn);
+  app.orch.conn.api = async (m, p, b) => p === '/api/rooms/1/ai-consents?provider=claude' ? { authors: [PARK.id], callers: [ME.id] } : api(m, p, b);
   await app.orch.summarize(1, 0);
   await app.orch.runAi(1, '봇 호출', { mode: 'summary', noRecord: true }); // answerMention 이 부르는 모양
   const bot = runs.filter((r) => r.args.mode === 'summary');

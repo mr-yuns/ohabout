@@ -30,6 +30,11 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
   const ws = new Map(); // 방 번호 → 작업 공간 정보(Mac 의 workspaceInfo 모양)
   const p = { ...prefs };
   const deps = {
+    aiProvider: () => 'claude',
+    aiConsents: async () => ({ grants: [
+      ...['ask', 'private', 'images', 'rewrite'].map((scope) => ({ provider: 'claude', version: 1, scope, roomId: null })),
+      ...[1, 3, 12].map((roomId) => ({ provider: 'claude', version: 1, scope: 'workspace', roomId })),
+    ] }),
     info: info || (async () => ({ device: 'MacBook', ais: [{ id: 'claude', ok: true }], folders: ['/work/shop'], defaultFolder: '' })),
     soloList: async () => [{ key: 'claude:k1', ai: 'claude', name: '주문 정리', cwd: '/work/shop', at: 5, sessionId: 'SECRET-SESSION' }, { key: 'claude:k2', ai: 'claude', channel: { roomId: 1 } }, { key: 'codex:k3', ai: 'codex', archived: true }],
     soloHistory: async (key, cursor) => { calls.push(['soloHistory', key, cursor]); return { entries: [{ id: 'e1', type: 'me', text: '안녕' }, { id: 'e2', type: 'ai', text: '반가워요', at: 'x' }, { id: 'e3', type: 'tool-noise' }], cursor: 'c2' }; },
@@ -78,7 +83,7 @@ function setup({ prefs = { remoteAi: true, remoteApprovals: true }, approvals = 
   });
   // 폰 흉내: 요청을 잠가 보내고, 받은 것은 풀어 봄
   const ask = async (op, args, { from = PHONE, at } = {}) => {
-    const { id, body } = sealToSelf({ op, args }, ME, { dir: 'p2m', ...(at ? { at } : {}) });
+    const { id, body } = sealToSelf({ op, args: { consentProvider: 'claude', ...args } }, ME, { dir: 'p2m', ...(at ? { at } : {}) });
     await r.onMessage({ type: 'remote', id, fromSid: from, body });
     return id;
   };
@@ -319,7 +324,7 @@ test('설정·보안·폴더 권한을 바꾸는 요청은 없음: 모르는 종
 
 test('받는 규칙: 재전송·방향이 다른 것·변조·다른 사람 것은 버리고, 앱 기록에는 요청 종류만 남김', async () => {
   const t = setup();
-  const { id, body } = sealToSelf({ op: 'solo.send', args: { key: 'claude:k1', text: 'MARKER-비밀 내용' } }, ME, { dir: 'p2m' });
+  const { id, body } = sealToSelf({ op: 'solo.send', args: { consentProvider: 'claude', key: 'claude:k1', text: 'MARKER-비밀 내용' } }, ME, { dir: 'p2m' });
   await t.r.onMessage({ type: 'remote', id, fromSid: PHONE, body });
   await t.r.onMessage({ type: 'remote', id, fromSid: PHONE, body });
   assert.equal(t.calls.length, 1, '같은 번호는 한 번만');
@@ -1146,4 +1151,39 @@ test('새 요청 task.stop·wait.*: Mac 의 같은 길로, 모양이 틀리면 �
   delete t.deps.stopTask;
   assert.equal(t.resultOf(await t.ask('wait.now', { key: 'claude:k1' })).error.code, 'bad_op');
   assert.equal(t.resultOf(await t.ask('task.stop', { key: 'claude:k1', taskId: 'a1' })).error.code, 'bad_op');
+});
+
+test('원격 AI는 제공자·범위·채널·버전이 일치하는 최신 동의와 그림의 별도 동의를 요구한다', async () => {
+  const { r, deps, calls } = setup();
+  const args = { roomId: 12, text: 'private', consentProvider: 'claude' };
+  const allow = { provider: 'claude', scope: 'workspace', roomId: 12, version: 1 };
+  assert.deepEqual(await r.run('consent.preflight', { op: 'room.ask', roomId: 12 }, PHONE), { provider: 'claude' });
+  await assert.rejects(r.run('room.ask', { ...args, consentProvider: undefined }, PHONE), { code: 'consent_required' });
+  for (const patch of [{ provider: 'codex' }, { scope: 'private' }, { roomId: 13 }, { version: 2 }]) {
+    deps.aiConsents = async () => ({ grants: [{ ...allow, ...patch }] });
+    await assert.rejects(r.run('room.ask', args, PHONE), { code: 'consent_required' });
+  }
+  deps.aiConsents = async () => { throw new Error('offline'); };
+  await assert.rejects(r.run('room.ask', args, PHONE), { code: 'consent_required' });
+  deps.aiConsents = async () => ({ grants: [allow] });
+  await assert.rejects(r.run('room.ask', { ...args, image: { data: 'AA==' } }, PHONE), { code: 'consent_required' });
+  deps.aiProvider = () => 'codex';
+  await assert.rejects(r.run('room.ask', args, PHONE), { code: 'consent_changed' });
+  assert.deepEqual(calls, []);
+});
+
+test('대기하던 원격 작업은 실행할 때 제공자 변경과 동의 철회를 다시 확인한다', async () => {
+  const { checkRemoteConsent } = await import('../electron/remoteConsent.mjs');
+  const { r, deps } = setup();
+  const args = { roomId: 12, text: 'private', consentProvider: 'claude' };
+  deps.roomAsk = async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    await assert.rejects(checkRemoteConsent('codex', 12), { code: 'consent_changed' });
+    await assert.rejects(checkRemoteConsent('claude', 13), { code: 'consent_changed' });
+    await checkRemoteConsent('claude', 12);
+    deps.aiConsents = () => ({ grants: [] });
+    await checkRemoteConsent('claude', 12);
+  };
+  await assert.rejects(r.run('room.ask', args, PHONE), { code: 'consent_required' });
+  await checkRemoteConsent('codex', 13);
 });

@@ -26,9 +26,8 @@
 .ak-sic { width: 22px; height: 22px; display: grid; place-items: center; flex: none; color: var(--sub); }
 .ak-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .ak-sk { display: block; height: 11px; border-radius: var(--r-xs); background: var(--chip); }
-.ak-err p, .ak-note p { color: var(--sub); }
+.ak-err p { color: var(--sub); }
 .ak-eic { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--danger) 14%, var(--bg)); color: var(--danger); }
-.ak-note .ak-eic { background: var(--accent-soft); color: var(--accent-ink); }
 .ak-foot { flex: none; background: color-mix(in srgb, var(--surface) 70%, var(--tray)); border-top: .5px solid var(--sep); }
 .ak-cap { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px var(--gut) 0; font-size: var(--fs-sm); color: var(--sub); }
 .ak-cap > svg { color: var(--muted); flex: none; }

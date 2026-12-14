@@ -664,7 +664,7 @@ export class SearchIndex {
    * 내가 참여한 채널(색인에 있는 방)의 글만, spaceId 를 주면 그 워크스페이스의 채널만 봅니다. 풀지 못한 글·지운 글·차단한 사람의 글은 색인에 없거나 여기서 뺍니다.
    * 다이렉트 메시지와 종류를 모르는 방은 전체 보기에서도 워크스페이스에서도 읽지 않아요(서버는 다이렉트 메시지에도 워크스페이스 번호를 붙이고, 종류를 모르면 닫히는 쪽).
    * 화면 찾기와 달리 글 전문(text)을 돌려주므로, 밖으로 보낼 때는 부르는 쪽이 글자 수를 줄여야 합니다.
-   * @returns {Array<{id, roomId, threadId, authorName, authorIsAi, roomTitle, createdAt, text, score}>}
+   * @returns {Array<{id, roomId, threadId, authorId, authorName, authorIsAi, roomTitle, createdAt, text, score}>}
    */
   excerpts(tokens, spaceId = null, { limit = 40, recent = 6, skip = null, recentInHitRooms = false } = {}) {
     const wanted = (Array.isArray(tokens) ? tokens : []).map((t) => String(t || '').normalize('NFC').trim()).filter((t) => t.length >= 2);
@@ -703,7 +703,7 @@ export class SearchIndex {
       const key = `${h.m.roomId}:${h.m.id}`;
       if (seen.has(key) || out.length >= limit) continue;
       seen.add(key);
-      out.push({ id: h.m.id, roomId: h.m.roomId, threadId: h.m.threadId || null, authorName: h.m.authorName, authorIsAi: !!h.m.authorIsAi, roomTitle: h.title, createdAt: h.m.createdAt, text: h.m.text, score: h.score });
+      out.push({ id: h.m.id, roomId: h.m.roomId, threadId: h.m.threadId || null, authorId: h.m.authorId, authorName: h.m.authorName, authorIsAi: !!h.m.authorIsAi, roomTitle: h.title, createdAt: h.m.createdAt, text: h.m.text, score: h.score });
     }
     return out;
   }

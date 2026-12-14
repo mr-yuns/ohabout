@@ -121,6 +121,7 @@ export const placeName = (room) => (room?.dm ? t('mobile.rooms.dmLabel', { title
 export class SvcStore {
   constructor(room) {
     this.room = room;
+    this.epoch = room.epoch;
     this.state = { bots: null, triggers: {}, runs: {}, inbox: {}, extAsks: [], extError: '', extLoading: true, error: '' };
     this.extRequest = 0;
     this.extActions = new Set();
@@ -238,7 +239,13 @@ export class SvcStore {
   async ask(botId, text, roomId = null) { const r = await this.room.svcAsk(botId, { text, roomId }); await this.loadBot(botId); return r; }
   /** 봇 설정 일부 바꾸기(칩·설정 카드): 이 폰 열쇠로 다시 잠가 저장해요(session.svcSaveSettings) */
   async saveSettings(botId, patch) { await this.room.svcSaveSettings(botId, patch); await this.loadBot(botId, { bot: true }); }
-  async retry(botId, inboxId) { await this.room.api('POST', `/api/svc-bots/inbox/${inboxId}/retry`); await this.loadBot(botId); }
+  async retry(botId, inboxId) {
+    const item = this.state.inbox[botId]?.find((x) => x.id === inboxId);
+    if (!item?.kind || item.botId !== botId || this.room.epoch !== this.epoch) throw new Error(t('mobile.aiConsent.changed'));
+    if (['mention', 'chat', 'manual'].includes(item.kind)) await this.room.authorizeService(botId, item.roomId);
+    await this.room.api('POST', `/api/svc-bots/inbox/${inboxId}/retry`);
+    await this.loadBot(botId);
+  }
   /**
    * 둘러보기 제안에 답하기: 'dismissed'([넘기기]) · 'asked'([시키기] = 제안을 봇 대화로 보냄, 주인이 시킨 일). Mac 홈(ServiceBotAuto.jsx actSuggestion)과 같은 순서·같은 글.
    * 보내는 글은 core/serviceBotAuto.mjs suggestionAsk, 봉한 본문은 core/serviceBotInbox.mjs chatAskBody(Mac 과 같은 함수).

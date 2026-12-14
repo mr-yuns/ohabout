@@ -36,6 +36,7 @@ function harness({ source = {}, runText = '정리했어요.', snap = room(), mem
   const byId = new Map([...history, src].map((m) => [m.id, m]));
   o.conn = { connected: true, api: async (method, path, body) => {
     calls.push([method, path, body]);
+    if (path.startsWith('/api/rooms/3/ai-consents?provider=')) return { authors: [2, 5, 7, 8, 9], callers: [2, 5, 7, 8, 9] };
     if (path.endsWith('/ai-mention-claim')) return { revision: src.bodyRev };
     if (path.endsWith('/bot-chain/stop')) return { ok: true, stopped: 1 };
     const one = /\/messages\/(\d+)$/.exec(path);
@@ -118,7 +119,9 @@ test('봇끼리 부르기: 답에 다른 구성원의 봇을 부르면 meta.aiMe
   assert.match(h.prompts[0], /부를 수 있는 봇: .*@동료님의 봇/);
 });
 
-test('봇끼리 부르기의 되풀이: 부른 봇이 같은 말을 되풀이하거나 내 답이 앞의 답과 같으면 올리지 않고 그 줄기만 멈춰요', async () => {
+test('봇끼리 부르기의 되풀이: 부른 봇이 같은 말을 되풀이하거나 내 답이 앞의 답과 같으면 올리지 않고 그 줄기만 멈춰요', async (t) => {
+  const originals = history.slice(58, 60);
+  t.after(() => history.splice(58, 2, ...originals));
   // 셋째의 봇(#61)이 같은 말을 되풀이해 나를 부름: 61 → 내 봇 답(60) → 셋째의 봇(59)
   history[58] = { ...history[58], authorId: 5, authorIsAi: true, body: '@도우미 점심 장소를 정해 주세요', meta: { aiMentions: [7], aiMentionReplyTo: 58 } };
   history[59] = { ...history[59], authorId: 7, authorIsAi: true, body: '김밥천국이 좋아요 @셋째님의 봇', meta: { aiMentions: [5], aiMentionReplyTo: 59 } };
@@ -235,4 +238,69 @@ test('모든 플랫폼에서 같은 차례: 맥락·기억·블록 처리가 플
   const first = seen.get(CHAT_PLATFORM_IDS[0]);
   assert.deepEqual(first, { prompts: 2, body: '답', saved: [['후보 정리']] });
   for (const [ai, shape] of seen) assert.deepEqual(shape, first, ai);
+});
+
+function withConsent(h, response) {
+  const api = h.o.conn.api;
+  h.o.conn.api = async (method, path, body) => {
+    if (path === '/api/rooms/3/ai-consents?provider=claude') return response();
+    return api(method, path, body);
+  };
+  return h;
+}
+
+test('호출 동의만 있으면 질문은 전달하고, 작성자 동의가 없는 이름·인용·기억·대화는 제외해요', async () => {
+  const memory = [
+    { id: 'aaaaaaaa', text: 'private-memory', src: [45, 46], by: 'bot', at: '2026-11-30T00:00:00.000Z' },
+    { id: 'bbbbbbbb', text: 'unknown-memory', src: [], by: 'owner', at: '2026-11-30T00:00:00.000Z' },
+    { id: 'cccccccc', text: 'shared-memory', src: [45], by: 'bot', at: '2026-11-30T00:00:00.000Z' },
+  ];
+  const source = { authorId: 2, authorName: '동료', meta: { aiMentions: [7], replyTo: 46 } };
+  const h = withConsent(harness({ source, memory }), () => ({ authors: [7], callers: [2] }));
+  await h.o.answerMention(3, 90);
+  assert.equal(h.prompts.length, 1);
+  assert.match(h.prompts[0], /지금까지 나온 후보/);
+  assert.match(h.prompts[0], /shared-memory/);
+  assert.doesNotMatch(h.prompts[0], /셋째|동료|잡담 46|private-memory|unknown-memory|점심방/);
+  const empty = withConsent(harness({ source, memory }), () => ({ authors: [], callers: [2] }));
+  await empty.o.answerMention(3, 90);
+  assert.match(empty.prompts[0], /지금까지 나온 후보/);
+  assert.doesNotMatch(empty.prompts[0], /도우미|셋째|동료|잡담|shared-memory/);
+});
+
+test('호출 미동의, 동의 조회 실패, 대기 중 철회, 추가 차례 직전 철회 시 전송하지 않아요', async () => {
+  for (const authorId of [2, 7]) {
+    for (const response of [() => ({ authors: [2, 7], callers: [] }), () => ({}), () => { throw new Error('offline'); }]) {
+      const h = withConsent(harness({ source: { authorId } }), response);
+      await h.o.answerMention(3, 90);
+      assert.deepEqual(h.prompts, []);
+      assert.equal(posts(h.calls).length, 0);
+    }
+  }
+  for (const revokeAt of [2, 3]) {
+    let checks = 0;
+    const h = withConsent(harness({ runText: '<ohabout-more/>' }), () => ({ authors: ++checks >= revokeAt ? [7] : [7, 5], callers: [7] }));
+    await h.o.answerMention(3, 90);
+    assert.equal(h.prompts.length, revokeAt - 2);
+    assert.equal(posts(h.calls).length, 0);
+  }
+});
+
+test('놓친 내용 요약은 동의한 작성자만 포함하고 질문 수신자 정보를 자동 첨부하지 않아요', async () => {
+  const h = withConsent(harness(), () => ({ authors: [7], callers: [7] }));
+  const api = h.o.conn.api;
+  h.o.conn.api = async (method, path, b) => path.includes('?after=') ? { messages: [
+    { ...history[0], kind: 'question', targetName: 'hidden-target', meta: { targets: [{ name: 'hidden-target' }] }, body: 'visible-question' },
+    { ...history[1], body: 'hidden-chat' },
+    { ...history[0], meta: { botRequestBy: 5 }, body: 'hidden-bot' },
+  ] } : api(method, path, b);
+  h.o.notReadyWhy = () => null;
+  h.o.logs = { appendLog: (_r, e) => e };
+  h.o.screenPrivate = (_r, text) => text;
+  let job;
+  h.o.enqueue = (_r, _l, run) => { job = run(new AbortController().signal); };
+  assert.deepEqual(await h.o.summarize(3, 0), { count: 1 });
+  await job;
+  assert.match(h.prompts[0], /visible-question/);
+  assert.doesNotMatch(h.prompts[0], /hidden-|셋째/);
 });

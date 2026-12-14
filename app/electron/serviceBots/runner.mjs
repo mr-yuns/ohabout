@@ -37,10 +37,10 @@ import { BRAND_NAME } from '../../core/brand.mjs';
 import { EventEmitter } from 'node:events';
 import { openInbox, openOwnerAsk } from '../../core/serviceBotInbox.mjs';
 import { openOwned, sealAtRest, sealOwned } from '../../core/sealed.mjs';
-import { BotContext } from '../botContext.mjs';
+import { BotContext, sharedWithBot } from '../botContext.mjs';
 import { fence, oneLineName } from '../prompts.mjs';
 import { authorLabelOf } from '../../core/botName.mjs';
-import { quoteWho } from '../../core/quotes.mjs';
+import { quoteOf, quoteWho } from '../../core/quotes.mjs';
 import { getLocale, has, koT, t } from '../../core/i18n/index.mjs'; // koT: 봇 프롬프트(한국어), t: 이 Mac 의 사람에게만 보이는 글. 방·기록에 남는 글은 wT(쓴 사람 언어)
 import {
   LOCAL_SOURCES, MORE_MAX, SVC_PERMISSIONS, capPermission, cleanSettings, permissionRank, composePrompt, entryAutoRead, extSection, filesSection, googleRules, mentionQuestion, messageSection, parseReply, rawCard, runPlan, sourceWhere, systemRules, webhookSection,
@@ -702,6 +702,38 @@ export class SvcRunner extends EventEmitter {
     return { ...settings, permission: base };
   }
 
+  // Only in-app calls use these grants. Scheduled jobs, connectors and webhooks
+  // have their own triggers, even when their output goes to a channel.
+  async #consent(job, callerId) {
+    const { item, bot, platform } = job;
+    const { roomId } = item;
+    const deny = () => { throw failure('ai_consent'); };
+    if (!Number.isSafeInteger(callerId) || callerId <= 0 || this.me()?.userId !== bot.ownerId) deny();
+    if (roomId === null && item.kind !== 'mention') {
+      const result = await this.api('GET', '/api/me/ai-consents').catch(deny);
+      if (!Array.isArray(result?.grants) || !result.grants.some((g) => g?.version === 1 && g.scope === 'service' && g.provider === platform && g.roomId === null)) deny();
+      return new Set();
+    }
+    if (!Number.isSafeInteger(roomId) || roomId <= 0) deny();
+    const result = await this.api('GET', `/api/rooms/${roomId}/ai-consents?provider=${encodeURIComponent(platform)}`).catch(deny);
+    if (!Array.isArray(result?.serviceCallers) || !result.serviceCallers.includes(callerId) || !Array.isArray(result.authors)) deny();
+    return new Set(result.authors.filter((id) => Number.isSafeInteger(id) && id > 0));
+  }
+
+  async #guardCall(job, callerId) {
+    const { bot } = job;
+    const authors = await this.#consent(job, callerId);
+    // A prompt may be reused after a long approval wait or a request for more context.
+    job.verifyConsent = async () => {
+      const current = await this.api('GET', `/api/svc-bots/${bot.id}`).then((r) => r?.bot, () => null);
+      if (!current || current.ownerId !== bot.ownerId || current.rev !== bot.rev || current.sealed !== bot.sealed) throw failure('ai_consent');
+      const fresh = await this.#consent(job, callerId);
+      if (this.me()?.userId !== bot.ownerId || (job.item.kind === 'mention' && [...authors].some((id) => !fresh.has(id)))) throw failure('ai_consent');
+      job.ac.signal.throwIfAborted();
+    };
+    return authors;
+  }
+
   /** 무엇이 깨웠는지와 넣을 자료(설계안 3.1·6.3) */
   async #source(job, { bot, payload, me }) {
     const { item } = job;
@@ -710,16 +742,18 @@ export class SvcRunner extends EventEmitter {
       const room = item.roomId;
       const { message } = await this.api('GET', `/api/rooms/${room}/messages/${item.messageId}`).catch(() => ({}));
       if (!message || message.deleted || message.locked || message.concealed) throw failure('mention_gone');
+      const authors = await this.#guardCall(job, message.authorId);
+      if (message.authorIsAi && !sharedWithBot(message, authors)) throw failure('ai_consent');
       const question = mentionQuestion(message.body, bot.name);
       if (!question) throw failure('empty_request');
       const snap = await this.api('GET', `/api/rooms/${room}?limit=1`).catch(() => ({}));
       job.roomTitle = snap?.room?.title || '';
       const members = snap?.members || [];
       const own = message.authorId === me.userId && !message.authorIsAi;
-      const asker = oneLineName(message.authorName || koT('flow.member'), 80); // AI 프롬프트용(한국어)
+      const asker = oneLineName((authors.has(message.authorId) && message.authorName) || koT('flow.member'), 80); // AI 프롬프트용(한국어)
       const shownAsker = oneLineName(message.authorName || t('flow.member'), 80); // 이 Mac 의 승인 카드용
       const place = (bot.places || []).find((p) => p.roomId === room);
-      const ctx = new SvcContext({ roomId: room, source: message, members, api: (m, p) => this.api(m, p), caller: { userId: message.authorId, fromId: null }, placedAt: place?.placedAt });
+      const ctx = new SvcContext({ roomId: room, source: message, authors, members, api: (m, p) => this.api(m, p), caller: { userId: message.authorId, fromId: null }, placedAt: place?.placedAt });
       const sections = [];
       const first = await ctx.first().catch(() => '');
       if (first) sections.push(first);
@@ -727,19 +761,26 @@ export class SvcRunner extends EventEmitter {
       const replyTo = message.meta?.replyTo;
       if (Number.isSafeInteger(replyTo) && replyTo > 0 && !message.threadId) {
         const q = await this.api('GET', `/api/rooms/${room}/messages/${replyTo}`).then((r) => r?.message, () => null);
-        if (q && !q.deleted && !q.locked && String(q.body || '').trim()) {
+        if (sharedWithBot(q, authors) && String(q.body || '').trim()) {
           sections.push(messageSection('부른 메시지가 답장한 메시지:', { author: authorLabelOf(q), text: q.body, own: q.authorId === me.userId && !q.authorIsAi })); // hangul-ok: AI 프롬프트(부른 메시지 자료)
         }
       }
-      for (const q of (Array.isArray(message.meta?.quotes) ? message.meta.quotes : []).slice(0, 10)) {
-        if (q?.text) sections.push(messageSection('부른 메시지에 붙인 인용:', { author: quoteWho(q, koT), text: q.text, own: q.authorId === me.userId && !q.ai })); // hangul-ok: AI 프롬프트(부른 메시지 자료)
+      for (const ref of (Array.isArray(message.meta?.quotes) ? message.meta.quotes : []).slice(0, 10)) {
+        if (!authors.has(ref?.authorId) || !Number.isSafeInteger(ref.id) || ref.id <= 0) continue;
+        const original = await this.api('GET', `/api/rooms/${room}/messages/${ref.id}`).then((r) => r?.message, () => null);
+        if (!sharedWithBot(original, authors) || original.authorId !== ref.authorId) continue;
+        const q = quoteOf(original);
+        if (q.text && q.text === ref.text) sections.push(messageSection('부른 메시지에 붙인 인용:', { author: quoteWho(q, koT), text: q.text, own: q.authorId === me.userId && !q.ai })); // hangul-ok: AI 프롬프트(부른 메시지 자료)
       }
       return {
-        trigger: `‘${oneLineName(job.roomTitle || '채널', 80)}’에서 ${asker}님이 봇을 불렀어요(${own ? '봇 주인' : '다른 구성원'}).`, // hangul-ok: AI 프롬프트(이번 실행)
+        trigger: `채널에서 ${asker}님이 봇을 불렀어요(${own ? '봇 주인' : '다른 구성원'}).`, // hangul-ok: AI 프롬프트(이번 실행)
         sections, request: `${asker}님의 요청(답할 것):\n${fence(question, own ? 'room_message' : 'flow_input')}`, mention: true, ctx, asker: own ? '' : shownAsker, slug: '', own, // hangul-ok: AI 프롬프트(요청)
       };
     }
-    if (item.kind === 'chat' || item.kind === 'manual') return this.#ownerSource(job, { bot, payload, me });
+    if (item.kind === 'chat' || item.kind === 'manual') {
+      await this.#guardCall(job, me.userId);
+      return this.#ownerSource(job, { bot, payload, me });
+    }
     if (item.kind === 'ext') {
       // 외부 출처(6.4): 남의 글이라 출처 표지를 단 flow_input 펜스로. 주인(이은 외부 계정)이 직접 부른 글만 주인 글 펜스.
       const own = item.askerId === me.userId && item.cap !== 'safe';
@@ -783,6 +824,7 @@ export class SvcRunner extends EventEmitter {
     const pastUnchecked = [];
     for (const r of runs) {
       if (past.length + pastUnchecked.length >= CHAT_HISTORY) break;
+      if (r.roomId !== item.roomId || r.platform !== job.platform) continue;
       if (r.id === item.runId || r.kind !== 'chat' || r.state !== 'done' || !r.summary) continue;
       try {
         // 주인 서명이 확인된 요약만 주인 글 펜스에 넣고, 확인되지 않은 요약(옛 앱이 잠갔거나 서버가 만든 값)은 자료 펜스에 넣어요
@@ -860,7 +902,9 @@ export class SvcRunner extends EventEmitter {
         if (job.ac.signal.aborted) throw job.ac.signal.reason;
         const prompt = composePrompt({ files, trigger: src.trigger, instructions, sections, moreLeft: src.mention ? (final ? 0 : MORE_MAX - more) : null, request: src.request, extra });
         this.#step(job, round ? '@resume' : mode === 'safe' ? '@safe' : '@work');
+        if (job.verifyConsent) await job.verifyConsent();
         const r = await this.execute({
+          verifyConsent: job.verifyConsent,
           platform: settings.platform, mode, permission, cwd, readDirs, readOnlyDirs, prompt, system, model: settings.model, effort: settings.effort, foreign,
           // 이 서비스 밖 사람이 시작한 실행(메일·웹훅 등 외부 출처의 안전 모드, 이은 외부 계정으로 주인이 부른 것이 아님): ACP 는 도구를 하나도 쓰지 않게 해요(execute.mjs toolless, 보안 검토 2)
           toolless: mode === 'safe' && (job.item?.kind === 'webhook' || (job.item?.kind === 'ext' && !(job.item.askerId != null && Number(job.item.askerId) === Number(this.me()?.userId)))),

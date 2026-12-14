@@ -107,9 +107,9 @@ test('PX-014·PX-015·PX-016·PX-018: 한도 이름 열 고정, 채널 정보 �
   assert.match(read('src/mobile.css'), /\.state-card \{[^}]*margin: 1rem var\(--gut\) 12px;/);
 });
 
-test('PX-017 처음 묻기 안내는 요약 + 펼침, PX-019 찾기 결과 얼굴은 프로필 색·봇 얼굴', () => {
+test('PX-017 묻기 안내는 펼침, PX-019 찾기 결과 얼굴은 프로필 색·봇 얼굴', () => {
   const ask = read('src/ui/Ask.jsx');
-  assert.match(ask, /mobile\.ask\.noticeShort[\s\S]{0,200}<HelpFold className="ak-more"/);
+  assert.match(ask, /<HelpFold className="ak-more"[\s\S]{0,100}mobile\.ask\.noticeMore/);
   const s = read('src/ui/Search.jsx');
   assert.match(s, /<Avatar id=\{h\.authorId \|\| 0\} name=\{h\.authorName\} tone=\{h\.authorIsAi \? undefined : toneOfPerson\(h\)\} ai=\{!!h\.authorIsAi\}/);
 });

@@ -15,6 +15,7 @@ function harness({ review = false, original = {} } = {}) {
   o.limiter = { take: () => ({ok:true}) };
   o.conn = { connected: true, api: async (method, path, body) => {
     calls.push([method, path, body]);
+    if (path.startsWith('/api/rooms/3/ai-consents?provider=')) return { authors: [2, 5, 7, 8, 9], callers: [2, 5, 7, 8, 9] };
     if (path.endsWith('/ai-mention-claim')) return { revision: 4 };
     if (path.endsWith('/messages/11')) return {message:{id:11, roomId:3, authorId:7, authorName:'나', kind:'chat', bodyRev:4, body:'@나님의 AI 맛집 알려줘', meta:{aiMentions:[7]}, ...original}};
     if (method === 'GET' && path === '/api/rooms/3') return {room:{id:3,title:'테스트 방'},me:{ai:'codex'},members:[{userId:7,name:'나',ai:'codex'}],messages:[]};
@@ -218,6 +219,7 @@ function peerHarness({ roomValue = null, settings = {}, meta = {}, quoted = null
   o.isolation = { verified: async () => true }; // 격리를 확인한 플랫폼(확인 전 플랫폼의 실행 전 카드는 botApproval.test.mjs)
   o.conn = { connected: true, api: async (method, path, body) => {
     calls.push([method, path, body]);
+    if (path.startsWith('/api/rooms/3/ai-consents?provider=')) return { authors: [2, 5, 7, 8, 9], callers: [2, 5, 7, 8, 9] };
     if (path.endsWith('/ai-mention-claim')) return { revision: 0 };
     const id = Number(/\/messages\/(\d+)$/.exec(path)?.[1]);
     if (method === 'GET' && id === 40) return { message: quoted };

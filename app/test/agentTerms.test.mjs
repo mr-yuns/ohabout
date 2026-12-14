@@ -25,7 +25,7 @@ test('에이전트 글: 지침 파일·봇 읽기 블록·넘기기 글에 "채�
   const flow = noComments(read('electron/flow.mjs'));
   assert.deepEqual(flow.slice(flow.indexOf('const DATA_NOTE')).split('\n').filter((l) => OLD.test(l)), [], 'flow.mjs');
   const orch = noComments(read('electron/orchestrator.mjs'));
-  const head = orch.slice(orch.indexOf('function workspaceSection'), orch.indexOf('export class Orchestrator'));
+  const head = orch.slice(orch.indexOf('function botHeadOf('), orch.indexOf('export class Orchestrator'));
   assert.ok(head.length > 500);
   assert.deepEqual(head.split('\n').filter((l) => OLD.test(l)), [], 'orchestrator.mjs botHeadOf');
 });

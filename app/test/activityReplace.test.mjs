@@ -66,6 +66,7 @@ function harness({ revision, sent }) {
   o.limiter = { take: () => ({ ok: true }) };
   o.conn = { connected: true, api: async (method, path, body) => {
     calls.push([method, path, body]);
+    if (path.startsWith('/api/rooms/3/ai-consents?provider=')) return { authors: [2, 5, 7, 8, 9], callers: [2, 5, 7, 8, 9] };
     if (path.endsWith('/ai-mention-claim')) return { revision };
     const sentId = /\/messages\/sent\/(.+)$/.exec(path)?.[1];
     if (method === 'GET' && sentId) return { messages: sent[sentId] || [] };

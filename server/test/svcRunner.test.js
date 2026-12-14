@@ -171,13 +171,16 @@ test('그대로 올리기 글(카드가 아닌 봇 글)은 실행 중에도 고�
 
 test('남의 멘션: 안전 모드로 부른 글만 읽고, 결과 카드에 "△△님의 요청"(svcAskedBy)', async () => {
   const { runner, calls } = mkRunner('이동료님, CI 는 지금 초록이에요.');
+  const allowed = await call('PUT', '/api/me/ai-consents', { provider: 'claude', scope: 'service', version: 1, roomId: room, allowed: true }, T.peer);
+  assert.equal(allowed.status, 200, JSON.stringify(allowed.error));
   const sent = await call('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: '@CI 지킴이 지금 CI 어때?', meta: { svcMentions: [ID.bot] } }, T.peer);
   assert.equal(sent.status, 200, JSON.stringify(sent.error));
   runner.setUser({ id: ID.me, features: { serviceBots: true } });
   const run = await until(async () => (await runsOf()).find((r) => r.kind === 'mention' && r.state === 'done'), '멘션 실행');
   await runner.stop();
   assert.equal(calls[0].mode, 'summary');
-  assert.match(calls[0].prompt, /이동료님의 요청\(답할 것\):\n<flow_input_[0-9a-f]+>\n지금 CI 어때\?/);
+  assert.doesNotMatch(calls[0].prompt, /이동료|실행기 시험/);
+  assert.match(calls[0].prompt, /구성원님의 요청\(답할 것\):\n<flow_input_[0-9a-f]+>\n지금 CI 어때\?/);
   assert.ok(!calls[0].prompt.includes('배포 실패 원인은'), '채널의 앞 대화는 넣지 않음(더 읽기를 청하지 않았음)');
   const card = await messageAs(T.peer, run.cardMessageId);
   assert.equal(card.meta.svcAskedBy, ID.peer);
@@ -194,4 +197,18 @@ test('주인 Mac 이 꺼져 있던 동안 쌓인 요청: 켜면 받아 차례로
   await runner.stop();
   assert.equal(calls.length, 2);
   assert.deepEqual((await call('GET', `/api/svc-bots/${ID.bot}/inbox`, null, T.me)).items.filter((i) => i.state !== 'expired'), [], '대기열이 비었음');
+});
+
+test('서비스 봇을 부른 뒤 실행 Mac이 받기 전에 동의를 철회하면 플랫폼을 호출하지 않아요', async (t) => {
+  const grant = { provider: 'claude', scope: 'service', version: 1, roomId: room };
+  const { runner, calls } = mkRunner('unused');
+  t.after(() => runner.stop());
+  assert.equal((await call('PUT', '/api/me/ai-consents', { ...grant, allowed: true }, T.peer)).status, 200);
+  const sent = await call('POST', `/api/rooms/${room}/messages`, { kind: 'chat', body: '@CI 지킴이 확인', meta: { svcMentions: [ID.bot] } }, T.peer);
+  assert.equal(sent.status, 200, JSON.stringify(sent.error));
+  assert.equal((await call('PUT', '/api/me/ai-consents', { ...grant, allowed: false }, T.peer)).status, 200);
+  runner.setUser({ id: ID.me, features: { serviceBots: true } });
+  const failed = await until(async () => (await runsOf()).find((r) => r.kind === 'mention' && r.state === 'failed'), '철회 후 전송 차단');
+  assert.equal(failed.error, 'ai_consent');
+  assert.equal(calls.length, 0);
 });

@@ -180,6 +180,7 @@ export function useSuggestions(bot, svc, onToast, now = Date.now()) {
   // [시키기]: 바깥 자료로 만든 제안을 출처 표시와 함께 봇 대화로 보내요.
   const ask = (s) => run(`s:${s.runId}:${s.index}`, async () => {
     try {
+      if (!await svc.approveService(bot.id)) return;
       await actSuggestion(bot.id, s, 'asked', svc);
       onToast(suggestAsked());
     } catch (e) { onToast(e.message, null, 'error'); }

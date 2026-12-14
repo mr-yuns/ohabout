@@ -1,5 +1,23 @@
 // composer (en)
 export default {
+  consent: {
+    heading: 'AI sharing permissions',
+    note: "These permissions apply to your account. Revoking stops future sharing. It cannot recall data already sent.",
+    empty: 'No permissions granted.',
+    allow: 'Allow',
+    revoke: 'Revoke',
+    here: 'this conversation',
+    channel: 'Choose a channel or direct message',
+    provider: 'Choose an AI provider',
+    unknown: "Message not sent. We couldn't verify the AI provider for this bot. Check the bot owner and platform settings.",
+    failed: "Couldn't verify AI sharing permissions. Check your connection and try again.",
+    botAsk: 'Send personal bot requests and summary data to {provider}? When you call your bot or another member\'s bot in {room}, we send your request and relevant messages from people who agreed. Summaries of missed messages also use these messages. This applies to future requests on this account. Revoke in Settings › Bot.',
+    serviceAsk: 'Send service bot data to {provider}? For {room}, we send requests, relevant messages from people who agreed, bot settings and memory. This can include recent bot chats for the same conversation and connection details. This applies to future requests on this account. Revoke in Settings › Bot.',
+    privateAsk: 'Send private service bot requests to {provider}? This can include your request, recent bot chats, bot settings and memory, connection details and parts of your channel list. This applies to future private requests on this account. Revoke in Settings › Bot.',
+    contextDesc: 'Choose a conversation and an AI provider to share your messages as context when others call a bot or ask AI.',
+    contextAsk: 'Share your messages with {provider} as context? Your past and future messages in {room} may be sent when relevant to another member\'s bot request or AI question. Revoke in Settings › Bot.',
+    scope: { bot: 'Personal bots and summaries', service: 'Service bot requests', context: 'My messages as context', ask: 'Ask AI', private: 'My AI requests', images: 'Images', rewrite: 'Writing assistance', workspace: 'Workspace' },
+  },
   aiDirect: 'Answers directly',
   targetMore: '{name} +{n} more',
   targetSelect: 'Select',

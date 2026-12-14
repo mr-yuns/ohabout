@@ -555,7 +555,10 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     }
     after();
   };
-  const post = () => {
+  const checkingConsent = useRef(false);
+  const authorize = (meta) => room.authorizeBotCalls({ userId: me.id, roomId, meta, members: snap?.members, svcBots: svcRoom?.bots });
+  const post = async () => {
+    if (checkingConsent.current) return null;
     nearBottom.current = true;
     unreadFrom.current = 0;
     // 부를 수 없는 봇이 있으면 보내지 않고 입력칸 위에 까닭을 보여요(글은 입력칸에 그대로)
@@ -567,6 +570,18 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     const macro = !threadId && !dm && !draft.snapshot().askTo ? roomMacroOf(draft.snapshot().text, draft.snapshot().macroPick, roomBot.state) : null;
     if (macro && offline) { haptic('bad'); draft.update({ error: t('composer.macro.offline') }); return null; }
     if (macro?.rev !== undefined && !myBotForMacro((snap?.members || []).find((m) => m.userId === me.id)).ok) { haptic('bad'); draft.update({ error: t('composer.macro.needsBot') }); return null; }
+    if (bots.ids.length || svc.ids.length || macro?.rev !== undefined) {
+      const before = draft.snapshot();
+      checkingConsent.current = true;
+      try {
+        await authorize(requestBody(before).meta);
+        if (!visible.current || !scroller.current || before !== draft.snapshot()) return null;
+      } catch (e) {
+        haptic('bad');
+        draft.update({ error: errorText(e) });
+        return null;
+      } finally { checkingConsent.current = false; }
+    }
     if (newer.current) { draft.position = null; initialPosition.current = null; load(true); } // 예전 범위를 보던 중이면 최신으로 가서 보낸 글이 보이게
     const withCopy = alsoRef.current && !!threadId;
     const posted = draft.post((fields, cid) => {
@@ -577,7 +592,11 @@ export default function RoomScreen({ backBadge = 0, room, roomId, dmHint = null,
     return posted;
   };
   const deliverRef = useRef(deliver);
-  deliverRef.current = deliver;
+  deliverRef.current = async (item) => {
+    const meta = item.body?.meta;
+    if (meta?.aiMentions?.length || meta?.svcMentions?.length) await authorize(meta);
+    return deliver(item);
+  };
   const retry = useCallback((cid) => { haptic('tap'); nearBottom.current = true; draft.retry(cid, deliverRef.current); }, [draft]);
   const discard = useCallback((cid) => { haptic('tap'); draft.discard(cid); }, [draft]);
 

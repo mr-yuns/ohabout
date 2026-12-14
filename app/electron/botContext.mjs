@@ -12,6 +12,12 @@
 import { fence, oneLineName } from './prompts.mjs';
 import { botNameOf, legacyBotAuthor, promptAuthorTag, svcNameOf } from '../core/botName.mjs';
 
+export function sharedWithBot(m, authors) {
+  return !!m && authors.has(m.authorId) && !m.concealed && !m.deleted && !m.locked
+    && (m.meta?.botRequestBy == null || authors.has(m.meta.botRequestBy))
+    && (!m.meta?.botChain || (Array.isArray(m.meta.botChain.readers) && m.meta.botChain.readers.every((id) => authors.has(id))));
+}
+
 export const WINDOW = 40; // 한 번에 넣는 글 수(처음 창·더 읽기)
 export const WINDOW_CHARS = 8000; // 한 번에 넣는 글자 수
 export const MORE_MAX = 3; // 더 읽기 상한(4번째 요청은 무시)
@@ -131,21 +137,23 @@ export function blockRange(from, to) {
 /**
  * 봇 호출 하나의 맥락. 처음 창(first)·더 읽기(more)·검색(search)이 넣은 글의 번호를 모아 둬요(included: 방 기억 근거 확인).
  * @param {object} o
+ * @param {Set<number>} o.authors 이 채널·플랫폼에서 맥락 공유에 동의한 작성자
  * @param {number} o.roomId @param {object} o.source 부른 글(풀린 글) @param {Array} o.members 방 구성원(서버 구성원 줄)
  * @param {(method:string, path:string) => Promise<any>} o.api 방 서버 요청(풀린 글을 돌려줌)
  * @param {{ userId:number, fromId:number|null, readers?:number[] }|null} o.caller 안전 모드의 부른 사람(주인 모드는 null). 봇끼리 부르기면 readers(줄기의 사람)·fromId(그 사람들의 가장 늦은 시작점)
- * @param {(roomId:number, query:string, opt:{since?:number, until?:number, limit?:number}) => Array<{id:number, threadId?:number|null}>} [o.find] 찾기 색인
+ * @param {(roomId:number, query:string, opt:{since?:number, until?:number, limit?:number}) => Array<{id:number, threadId?:number|null, authorId:number}>} [o.find] 찾기 색인
  */
 export class BotContext {
-  constructor({ roomId, source, members = [], api, caller = null, find = null, now = Date.now }) {
+  constructor({ roomId, source, authors = new Set(), members = [], api, caller = null, find = null, now = Date.now }) {
     this.roomId = roomId;
     this.source = source;
-    this.members = members;
+    this.members = members.filter((m) => authors.has(m.userId));
     this.api = api;
     this.caller = caller;
     this.find = find;
     this.now = now;
-    this.visible = visibleTo(caller);
+    const readable = visibleTo(caller);
+    this.visible = (m) => sharedWithBot(m, authors) && readable(m);
     this.included = new Map(); // 번호 → 넣은 글(근거 확인·방 기억 보이기 범위에 씀)
     this.oldest = null; // 지금까지 넣은 가장 오래된 글(더 읽기의 시작점)
     this.threadDone = !source?.threadId; // 스레드 답글을 다 읽었는지
@@ -158,6 +166,20 @@ export class BotContext {
     // 봇끼리 부르기 줄기면 줄기의 사람 모두(서버가 그 가운데 가장 늦은 시작점으로 거름)
     const readers = this.caller.readers?.length ? this.caller.readers.join(',') : this.caller.userId;
     return `${path}${path.includes('?') ? '&' : '?'}readableBy=${readers}`;
+  }
+
+  // 저장된 기억에는 작성자 번호가 없어요. 최근 근거 글을 다시 확인하고, 확인할 수 없는 줄은 보내지 않아요.
+  async verifiedMemory(lines) {
+    const candidates = memoryFor(lines, this.caller).filter((l) => l.by === 'bot' && l.src?.length);
+    const ids = [...new Set(candidates.flatMap((l) => l.src))].slice(-8);
+    const allowed = new Set();
+    await Promise.all(ids.map(async (id) => {
+      if (!Number.isSafeInteger(id) || id <= 0) return;
+      const r = await this.api('GET', `/api/rooms/${this.roomId}/messages/${id}`).catch(() => null);
+      const m = r?.message;
+      if (m?.id === id && this.visible(m) && contextLine(m, this.members)) allowed.add(id);
+    }));
+    return candidates.filter((l) => l.src.every((id) => allowed.has(id)));
   }
 
   // 받은 글을 거르고(부른 사람이 읽을 수 있는 것·넣을 수 있는 종류·이미 넣지 않은 것) 새 것부터 글자 수 안에서 고른 뒤 오래된 것부터 줄로
@@ -260,7 +282,7 @@ export class BotContext {
       const r = await this.api('GET', this.#q(path)).catch(() => null);
       const list = r?.replies || r?.messages || [];
       // 서버가 준 글에 찾은 글이 없으면(부른 사람이 읽을 수 없음) 넣지 않아요.
-      if (!list.some((m) => m.id === h.id)) continue;
+      if (!list.some((m) => m.id === h.id && this.visible(m) && contextLine(m, this.members))) continue;
       const picked = this.#take(list, { max: AROUND * 2 + 1, chars: WINDOW_CHARS / 2 });
       if (picked.length) groups.push(picked.map((p) => p.line).join('\n'));
     }

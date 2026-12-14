@@ -89,7 +89,9 @@ const req = { op: 'solo.send', args: { key: 'claude:abc', text: '질문', n: [1,
 
 test('서명: 만들고 확인하면 값이 그대로 오고(서명 칸은 빠짐) 보낸·받는 기기가 나옴, 서버가 보는 body 에 서명·열쇠 평문이 없음', () => {
   const { id, body } = sealSigned(req, signer, { dir: 'p2m', from: 'phone-1', to: 'mac-1', at: AT });
-  assert.ok(!body.includes(sk.signPublicKey) && !body.includes('sig'));
+  // Random base64url ciphertext can contain the three letters sig. Check the actual JSON field.
+  assert.equal(body.split('.').length, 10);
+  assert.ok(!body.includes(sk.signPublicKey) && !body.includes('"sig"'));
   const out = openSigned(body, signer, { id, dir: 'p2m', now: AT + 1000 });
   assert.deepEqual(out, { value: req, at: AT, signed: true, from: 'phone-1', to: 'mac-1' });
   assert.equal(core.sealSigned, sealSigned, 'index 에서도 내보냄');

@@ -610,6 +610,7 @@ export default {
     no_settings: "Couldn't read the bot's settings on this Mac.",
     no_platform: 'No agent platform is set for the bot.',
     platform_unavailable: "The bot's agent platform isn't available on this Mac.",
+    ai_consent: "Could not confirm permission to send to this AI. Check your sharing settings and try again.",
     mention_gone: "Couldn't read the message that called the bot (it may have been deleted or you can't see it).",
     empty_request: 'The message that called the bot has nothing to do.',
     secret_withheld: "The result looked like it contained a secret, so it wasn't posted.",

@@ -8,6 +8,7 @@
 //   뒤로 감     { type: 'view', roomId: null, background: true } 를 보내고, 앞에 오면 보던 방으로 view 를 다시 보냄
 //   아이콘 배지 로그인·앞에 옴·방을 읽음·다른 기기에서 읽음·새 알림 때 서버의 안 읽은 수로 맞추고, 끝·계정 전환 때 0 (badge.js)
 import { t as tNow } from '@core/i18n/index.mjs';
+import { botGrants, ownedServiceGrant } from '@app/lib/botConsent.js';
 import { createBookmarks } from './bookmarks.js';
 import { Connection, Content, Emitter, KeyVault, MemoryStore, ROOM_PROTO, account, checkApi, e2ee } from '@core/index.mjs';
 import { getLocale } from '@core/i18n/index.mjs';
@@ -78,7 +79,9 @@ export class MobileRoom extends Emitter {
     this.deletion = null; // 삭제 요청 결과를 받을 때까지만 토큰과 요청 번호를 보관합니다.
     this.deletionBusy = false;
     // 원격 내 AI(docs/remote-ai.md): 이 폰에서 같은 사용자의 Mac의 내 AI를 씁니다. 요청·이벤트는 내 공개 열쇠로 잠겨 서버를 지납니다.
+    this.authorizeAi = (grant) => this.requestAiConsent?.([grant]) ?? false;
     this.remote = new RemoteAi({
+      authorizeAi: this.authorizeAi,
       // 열린 소켓으로 실제로 보냈는지 돌려줘요. 다시 붙는 중이면 conn.send 가 소리 없이 버리므로, 요청이 30초를 헛되이 기다리지 않게 알려요.
       send: (msg) => {
         if (this.conn.ws?.readyState !== 1) return false;
@@ -752,17 +755,50 @@ export class MobileRoom extends Emitter {
     try { return openInbox(body, me, { botId, inboxId }).value; } catch { return null; }
   }
 
+  async authorizeBotCalls({ roomId, meta, members, svcBots, userId, serviceId }) {
+    const { epoch } = this;
+    const check = () => {
+      if (epoch !== this.epoch || userId !== this.user?.id || userId !== this.vault.me?.userId) throw err('consent_changed', tNow('mobile.aiConsent.changed'));
+      if (!this.connected || !this.requestAiConsent) throw err('consent_required', tNow('mobile.aiConsent.required'));
+    };
+    check();
+    const getBot = async (id) => {
+      const me = this.#svcMe();
+      const { bot } = await this.api('GET', `/api/svc-bots/${id}`);
+      check();
+      if (bot?.id !== id || bot.ownerId !== userId || !bot.sealed) return null;
+      const opened = openOwned(bot.sealed, me, { key: `svcbot:${id}`, rev: bot.rev });
+      if (!opened.signed) throw err('svc_resave', tNow('mobile.bridge.svcResaveOnMac'));
+      return { id, ownerId: bot.ownerId, settings: opened.value };
+    };
+    const request = serviceId === undefined ? botGrants({ roomId, meta, members, svcBots, userId, getBot })
+      : ownedServiceGrant(serviceId, roomId, userId, getBot).then((grant) => [grant]);
+    const grants = await request.catch((e) => {
+      if (e.code === 'unknown_ai_provider') throw err(e.code, tNow('mobile.aiConsent.unknown'));
+      throw e;
+    });
+    check();
+    if (!grants.length || await this.requestAiConsent(grants) !== true) throw err('consent_required', tNow('mobile.aiConsent.required'));
+    check();
+  }
+
+  authorizeService(botId, roomId) {
+    const userId = this.user?.id;
+    return this.authorizeBotCalls({ userId, roomId, serviceId: botId });
+  }
+
   /**
    * 서비스 봇에게 봇 대화로 시키기(둘러보기 제안 [시키기]). 글은 이 폰 열쇠(주인 공개 열쇠)로 봉해 보내 서버는 읽지 못해요.
    * 봉한 본문은 Mac 과 같은 함수(core/serviceBotInbox.mjs chatAskBody)로 만들어요. → { request, run }
    */
-  svcAsk(botId, ask) {
+  async svcAsk(botId, ask) {
     // 서명 열쇠: 실행 Mac 은 주인 기기가 서명한 요청만 주인이 시킨 일로 돌려요(core/serviceBotInbox.mjs sealOwnerAsk)
     const me = this.vault.unlocked && this.vault.me ? { userId: this.vault.me.userId, publicKey: this.vault.me.publicKey, signKey: this.vault.me.signKey } : null;
     if (!me) throw err('locked', tNow('mobile.bridge.loginLost'));
     const id = Number(botId);
     if (!Number.isSafeInteger(id) || id <= 0) throw err('bad_input', tNow('mobile.bridge.unknownRequest'));
     const roomId = Number.isSafeInteger(ask?.roomId) && ask.roomId > 0 ? ask.roomId : null;
+    await this.authorizeService(id, roomId);
     return this.api('POST', `/api/svc-bots/${id}/ask`, chatAskBody(me, id, { text: ask?.text, origin: ask?.origin, roomId }));
   }
 

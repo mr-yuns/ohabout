@@ -12,11 +12,11 @@ const MAC1 = '1'.repeat(24);
 const MAC2 = '2'.repeat(24);
 
 // 가짜 Mac: 폰이 보낸 요청을 풀어 보고(op·args), 정한 답을 잠가 돌려줍니다.
-function setup({ timeoutMs = 2000 } = {}) {
+function setup({ timeoutMs = 2000, authorizeAi = () => true } = {}) {
   const sent = [];
-  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, timeoutMs });
+  const remote = new RemoteAi({ send: (m) => sent.push(m), me: () => ME, timeoutMs, authorizeAi });
   const opened = (m) => openFromSelf(m.body, ME, { id: m.id, dir: 'p2m' }).value;
-  const fromMac = (value, macSid = MAC1) => { const s = sealToSelf(value, ME, { dir: 'm2p' }); const msg = { type: 'remote', id: s.id, fromSid: macSid, body: s.body }; remote.onMessage(msg); return msg; };
+  const fromMac = (value, macSid = MAC1) => { const s = sealToSelf(value, ME, { dir: 'm2p', from: 'mac-dev' }); const msg = { type: 'remote', id: s.id, fromSid: macSid, body: s.body }; remote.onMessage(msg); return msg; };
   const answer = (m, value, ok = true) => fromMac(ok ? { t: 'result', re: m.id, ok: true, value } : { t: 'result', re: m.id, ok: false, error: value });
   remote.onMessage({ type: 'mac_status', macs: [{ sid: MAC1, device: 'MacBook', online: true, lastSeen: '2026-11-22T01:00:00Z', activeAt: 10 }, { sid: MAC2, device: 'iMac', online: true, lastSeen: '2026-11-22T00:00:00Z' }] });
   return { remote, sent, opened, fromMac, answer };
@@ -63,11 +63,14 @@ test('요청: 고른 Mac으로 잠가 보내고(서버가 보는 body 에 평문
   const t = setup();
   assert.equal(t.remote.mac.sid, MAC1, '마지막 입력이 더 최근인 Mac');
   const p = t.remote.solo.send('claude:k1', '비밀 질문', { image: { name: 'a.png', bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) } });
-  const m = t.sent[0];
+  assert.deepEqual(t.opened(t.sent[0]), { op: 'consent.preflight', args: { op: 'solo.send', key: 'claude:k1' } });
+  t.answer(t.sent[0], { provider: 'claude' });
+  await tick();
+  const m = t.sent[1];
   assert.deepEqual(Object.keys(m).sort(), ['body', 'id', 'toSid', 'type']);
   assert.equal(m.toSid, MAC1);
   assert.ok(!m.body.includes('비밀') && !m.body.includes('solo.send'));
-  assert.deepEqual(t.opened(m), { op: 'solo.send', args: { key: 'claude:k1', text: '비밀 질문', image: { name: 'a.png', data: e2ee.toBase64url(new Uint8Array([0x89, 0x50, 0x4e, 0x47])) } } });
+  assert.deepEqual(t.opened(m), { op: 'solo.send', args: { consentProvider: 'claude', key: 'claude:k1', text: '비밀 질문', image: { name: 'a.png', data: e2ee.toBase64url(new Uint8Array([0x89, 0x50, 0x4e, 0x47])) } } });
   t.answer(m, { queued: true });
   assert.deepEqual(await p, { queued: true });
   // 여러 요청의 모양
@@ -87,6 +90,11 @@ test('요청: 고른 Mac으로 잠가 보내고(서버가 보는 body 에 평문
   ];
   for (const [fn, op, args] of calls) {
     const done = fn();
+    if (op === 'room.ask') {
+      t.answer(t.sent.at(-1), { provider: 'claude' });
+      await tick();
+      args.consentProvider = 'claude';
+    }
     const sent = t.sent.at(-1);
     assert.deepEqual(t.opened(sent), { op, args }, op);
     t.answer(sent, op === 'solo.list' ? { rows: [{ key: 'claude:k1' }] } : op === 'solo.start' ? { key: 'codex:new' } : op === 'approval.list' ? { items: [] } : { ok: 1 });
@@ -245,6 +253,17 @@ test('폰 세션(MobileRoom): room.remote 가 방 서버 소켓으로 오가고,
   ws.fire('message', { data: JSON.stringify({ type: 'remote', id: res.id, fromSid: MAC1, body: res.body }) });
   assert.equal((await p).device, 'MacBook');
   assert.deepEqual(events, [], '원격 메시지는 방 이벤트로 넘기지 않음');
+  const grant = { provider: 'codex', scope: 'ask', roomId: null };
+  assert.equal(await room.remote.authorizeAi(grant), false);
+  const requested = [];
+  room.requestAiConsent = async grants => { requested.push(grants); return false; };
+  const denied = room.remote.ask.start({ question: 'private', expectedProvider: 'codex' });
+  const check = ws.sent.at(-1);
+  const preflight = sealToSelf({ t: 'result', re: check.id, ok: true, value: { provider: 'codex' } }, me, { dir: 'm2p', from: 'mac-test' });
+  ws.fire('message', { data: JSON.stringify({ type: 'remote', id: preflight.id, fromSid: MAC1, body: preflight.body }) });
+  await assert.rejects(denied, { code: 'consent_required' });
+  assert.deepEqual(requested, [[grant]]);
+  assert.equal(ws.sent.at(-1), check);
   // 소켓이 닫혔는데 닫힘 알림이 아직 오지 않은 사이(Mac 은 켜짐으로 보임): 버려질 요청을 보내지 않고 바로 알림(최종 검토 B3)
   const before = ws.sent.length;
   ws.readyState = 3;
@@ -287,9 +306,12 @@ test('ask: status·start·stop·find 가 정해진 요청으로 나가고, ask �
   assert.equal((await s).agent.name, 'Codex');
   assert.deepEqual(t.opened(t.sent[0]), { op: 'ask.status', args: {} });
   const st = t.remote.ask.start({ question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], roomIds: [1], context: { roomId: 3, threadId: null } });
+  assert.deepEqual(t.opened(t.sent[1]), { op: 'consent.preflight', args: { op: 'ask.start' } });
+  t.answer(t.sent.pop(), { provider: 'codex' });
+  await tick();
   t.answer(t.sent[1], { id: 'run1', agent: { id: 'codex', name: 'Codex' } });
   assert.deepEqual((await st).id, 'run1');
-  assert.deepEqual(t.opened(t.sent[1]), { op: 'ask.start', args: { question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], context: { roomId: 3, threadId: null } } }, '보는 채널 말고 그 밖의 값은 실리지 않음');
+  assert.deepEqual(t.opened(t.sent[1]), { op: 'ask.start', args: { consentProvider: 'codex', question: '배포 일정', spaceId: 4, turns: [{ q: 'a', a: 'b' }], context: { roomId: 3, threadId: null } } }, '보는 채널 말고 그 밖의 값은 실리지 않음');
   const f = t.remote.ask.find('배포', null);
   t.answer(t.sent[2], { hits: [{ id: 1, roomId: 2, roomTitle: '배포 준비', authorName: '가온', createdAt: 'c', preview: '배포', threadId: null }] });
   assert.equal((await f).length, 1);
@@ -464,4 +486,64 @@ test('응답은 요청의 받는 기기와 같은 Mac 의 것이어야 하고, �
   t.deliver(sealToSelf({ t: 'result', re: t.sent[1].id, ok: true, value: { device: 'B', ais: [] } }, ME, { dir: 'm2p', from: 'other-mac' }));
   await assert.rejects(q, (e) => e.code === 'timeout', '받는 기기와 다른 Mac 의 응답은 버림');
   assert.equal(t.remote.deviceOf.get(MAC1), 'mac-dev-1');
+});
+
+test('원격 AI 동의 거절 시 사전 조회에 본문·폴더·이미지를 보내지 않고 최종 요청도 보내지 않는다', async () => {
+  for (const [op, scope, target] of [
+    ['ask.start', 'ask', {}], ['solo.send', 'private', { key: 'claude:k1' }],
+    ['room.rewrite', 'rewrite', { roomId: 12 }],
+    ...['room.ask', 'ws.open', 'ws.flowStart', 'ws.flowNote', 'ws.reviewDecision', 'ws.handoff', 'ws.handoffRetry', 'wait.now', 'wait.accept']
+      .map((op) => [op, 'workspace', { roomId: 12 }]),
+  ]) {
+    const seen = [];
+    const t = setup({ authorizeAi: async (grant) => { seen.push(grant); return false; } });
+    const request = t.remote.request(op, { ...target, question: 'private', text: 'private', folder: '/private', image: { data: 'AA==' } });
+    assert.deepEqual(t.opened(t.sent[0]), { op: 'consent.preflight', args: { op, ...target } });
+    t.answer(t.sent[0], { provider: 'claude' });
+    await assert.rejects(request, { code: 'consent_required' });
+    assert.deepEqual(seen, [{ provider: 'claude', scope, roomId: scope === 'workspace' ? 12 : null }]);
+    assert.equal(t.sent.length, 1);
+  }
+});
+
+test('그림 거절·구버전 Mac·제공자 변경 시 원격 AI 요청 차단', async () => {
+  const seen = [];
+  const t = setup({ authorizeAi: async (grant) => { seen.push(grant); return grant.scope !== 'images'; } });
+  const image = t.remote.room.ask(2, 'private', { image: { bytes: new Uint8Array([1]) } });
+  t.answer(t.sent[0], { provider: 'codex' });
+  await assert.rejects(image, { code: 'consent_required' });
+  assert.deepEqual(seen, [{ provider: 'codex', scope: 'workspace', roomId: 2 }, { provider: 'codex', scope: 'images', roomId: null }]);
+  const old = t.remote.ask.start({ question: 'private' });
+  t.answer(t.sent[1], { code: 'bad_op' }, false);
+  await assert.rejects(old, { code: 'consent_required' });
+  const changed = t.remote.ask.start({ question: 'private', expectedProvider: 'codex' });
+  t.answer(t.sent[2], { provider: 'claude' });
+  await assert.rejects(changed, { code: 'consent_changed' });
+  assert.equal(t.sent.length, 3);
+  assert.equal(seen.length, 2);
+});
+
+test('동의를 받는 동안 다른 Mac을 선택하면 어느 Mac에도 본문을 보내지 않는다', async () => {
+  const t = setup({ authorizeAi: async () => { t.remote.pickMac(MAC2); return true; } });
+  const request = t.remote.ask.start({ question: 'private' });
+  t.answer(t.sent[0], { provider: 'claude' });
+  await assert.rejects(request, { code: 'consent_changed' });
+  assert.equal(t.sent.length, 1);
+});
+
+test('동의창에서 이미 닫힌 묻기 화면의 요청은 재개하지 않는다', async () => {
+  let active = true;
+  const t = setup({ authorizeAi: async () => { active = false; return true; } });
+  const request = t.remote.ask.start({ question: 'private', active: () => active });
+  t.answer(t.sent[0], { provider: 'claude' });
+  await assert.rejects(request, { code: 'consent_changed' });
+  assert.equal(t.sent.length, 1);
+});
+
+test('동의 응답이 누락되면 요청 본문을 보내지 않는다', async () => {
+  const t = setup({ authorizeAi: async () => undefined });
+  const request = t.remote.ask.start({ question: 'private' });
+  t.answer(t.sent[0], { provider: 'claude' });
+  await assert.rejects(request, { code: 'consent_required' });
+  assert.equal(t.sent.length, 1);
 });

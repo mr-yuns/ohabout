@@ -127,7 +127,7 @@ test('자료: 봇 설정은 이 폰 열쇠로 풀어 플랫폼만, 실행 요약
     'GET /api/svc-bots': { bots: [{ id: 1, name: 'CI 지킴이', handle: 'ci-guard', state: 'on', sealed: 'sealed-bot', rev: 3, places: [] }] },
     'GET /api/svc-bots/1/triggers': { triggers: [{ id: 7, kind: 'schedule', state: 'on', sealed: '지시문' }] },
     'GET /api/svc-bots/1/runs?limit=30': { runs: [{ id: 9, botId: 1, state: 'done', summary: 'sealed-run' }] },
-    'GET /api/svc-bots/1/inbox': { items: [{ id: 'x', state: 'expired' }] },
+    'GET /api/svc-bots/1/inbox': { items: [{ id: 'x', botId: 1, kind: 'schedule', state: 'expired' }] },
   });
   const store = new SvcStore(room);
   const off = store.subscribe(noop);
