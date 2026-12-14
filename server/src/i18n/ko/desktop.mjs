@@ -50,6 +50,7 @@ export default {
     help: '도움말',
     shortcuts: '단축키와 사용법',
     replaySetup: '처음 설정 다시 보기',
+    refresh: '새로고침',
   },
 
   dialog: {

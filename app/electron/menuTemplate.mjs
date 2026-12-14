@@ -53,6 +53,11 @@ export function menuTemplate({ t, appName, isPackaged, send, changeChatFont, app
     {
       label: t('desktop.menu.view'),
       submenu: [
+        // 새로고침(U-003): 배포판에도 늘 있어요. 창 전체를 다시 띄우지 않고 화면이 지금 보이는 칸을 모두 새로 읽어요(App.jsx runMenu 'refresh' → usePullRefresh refreshVisible).
+        // F5 는 같은 동작의 숨은 항목(macOS 는 숨은 항목의 단축키도 들어요). 목록 칸 안에서 누른 F5 는 그 칸이 먼저 받아 그 칸만 새로 읽어요.
+        { label: t('desktop.menu.refresh'), accelerator: 'CmdOrCtrl+R', click: command('refresh') },
+        { label: t('desktop.menu.refresh'), accelerator: 'F5', visible: false, acceleratorWorksWhenHidden: true, click: command('refresh') },
+        { type: 'separator' },
         { label: t('desktop.menu.theme'), accelerator: 'CmdOrCtrl+Shift+L', click: command('theme') },
         { label: t('desktop.menu.sidebar'), accelerator: 'CmdOrCtrl+\\', click: command('sidebar') },
         { label: t('desktop.menu.infoPanel'), accelerator: 'CmdOrCtrl+I', click: command('sessionInfo') },
@@ -67,7 +72,8 @@ export function menuTemplate({ t, appName, isPackaged, send, changeChatFont, app
         ] },
         { type: 'separator' },
         { role: 'togglefullscreen', label: t('desktop.menu.fullscreen') },
-        ...(isPackaged ? [] : [{ type: 'separator' }, { role: 'reload', label: t('desktop.menu.reload') }, { role: 'toggleDevTools', label: t('desktop.menu.devTools') }]),
+        // 개발판의 창 다시 띄우기는 ⌥⌘R 로(⌘R 은 위 새로고침).
+        ...(isPackaged ? [] : [{ type: 'separator' }, { role: 'reload', label: t('desktop.menu.reload'), accelerator: 'Alt+CmdOrCtrl+R' }, { role: 'toggleDevTools', label: t('desktop.menu.devTools') }]),
       ],
     },
     {

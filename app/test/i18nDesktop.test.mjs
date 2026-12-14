@@ -20,7 +20,9 @@ import { quoteWho, quotesText } from '../core/quotes.mjs';
 const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
 const noHangul = (text, what) => assert.ok(!HANGUL.test(String(text)), `${what}: ${text}`);
 const withLocale = (locale, fn) => { const before = getLocale(); setLocale(locale); try { return fn(); } finally { setLocale(before); } };
-const labels = (items) => items.flatMap((i) => (i.type === 'separator' ? [] : [i.label, ...(i.submenu ? labels(i.submenu) : [])]));
+// 새로고침(U-003)은 아래 따로 봐요(보기 메뉴 맨 위 ⌘R + 숨은 F5). 옛 메뉴 글 비교에서는 빼요.
+const REFRESH_KEYS = ['CmdOrCtrl+R', 'F5'];
+const labels = (items) => items.flatMap((i) => (i.type === 'separator' || REFRESH_KEYS.includes(i.accelerator) ? [] : [i.label, ...(i.submenu ? labels(i.submenu) : [])]));
 const build = () => menuTemplate({ t, appName: 'ohabout', isPackaged: false, send() {}, changeChatFont() {}, appWindows: () => [] });
 const fakeApp = (languages = ['en-US'], region = 'US') => ({ getPreferredSystemLanguages: () => languages, getLocaleCountryCode: () => region });
 
@@ -61,6 +63,25 @@ test('메뉴: 단축키와 동작은 언어와 상관없이 그대로', () => {
   assert.deepEqual(sent, [['menu:command', 'search']]);
   // 포장한 앱에는 개발자 도구가 없어요
   assert.ok(!labels(tpl).includes('개발자 도구') && !labels(tpl).includes('Developer tools'));
+});
+
+test('보기 › 새로고침: 배포판에도 ⌘R 과 숨은 F5 가 같은 화면 명령(refresh)을 보내고, 개발판 창 다시 띄우기는 ⌥⌘R', () => {
+  for (const isPackaged of [true, false]) {
+    const sent = [];
+    const tpl = menuTemplate({ t, appName: 'a', isPackaged, send: (...a) => sent.push(a), changeChatFont() {}, appWindows: () => [] });
+    const view = tpl[3].submenu;
+    assert.equal(view[0].accelerator, 'CmdOrCtrl+R');
+    assert.equal(view[0].label, t('desktop.menu.refresh'));
+    assert.deepEqual([view[1].accelerator, view[1].visible, view[1].acceleratorWorksWhenHidden], ['F5', false, true]);
+    view[0].click(); view[1].click();
+    assert.deepEqual(sent, [['menu:command', 'refresh'], ['menu:command', 'refresh']]);
+    assert.ok(!view.some((i) => i.role === 'reload' && i.accelerator !== 'Alt+CmdOrCtrl+R'), '⌘R 은 창을 다시 띄우지 않음');
+    assert.equal(view.some((i) => i.role === 'reload'), !isPackaged);
+  }
+  withLocale('ko', () => assert.equal(t('desktop.menu.refresh'), '새로고침'));
+  withLocale('en', () => assert.equal(t('desktop.menu.refresh'), 'Refresh'));
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /if \(cmd === 'refresh' && !refreshVisible\(\) && snapRef\.current\) reloadHere\(snapRef\.current\.room\.id\)/);
 });
 
 test('언어 바꾸기: 같은 언어로 다시 정하면 메뉴를 다시 만들지 않고, 바뀌면 새 언어로 만들어요', () => {

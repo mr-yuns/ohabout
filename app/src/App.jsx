@@ -65,6 +65,7 @@ import AiPanel, { clearAiDrafts, useAiLog } from './components/WorkspacePanel.js
 import { setTaskDrafts } from './lib/aiTask.js';
 import PreviewAiPanel from './components/PreviewAiPanel.jsx';
 import BotChip from './components/BotChip.jsx';
+import { refreshVisible } from './lib/usePullRefresh.js';
 import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
 import { PlanDialog } from './components/AiParts.jsx';
 import { RoomHistory, roomKey, sidebarOrder, stepRoom } from './lib/roomNav.js';
@@ -3235,6 +3236,7 @@ export default function App() {
   toggleLookRef.current = toggleLook;
   // 앱 메뉴 명령. 메뉴 단축키와 묻기 창의 카드 [열기]가 같이 써요.
   function runMenu(cmd) {
+      if (cmd === 'refresh' && !refreshVisible() && snapRef.current) reloadHere(snapRef.current.room.id).catch((e) => notify(e.message, null, 'error')); // ⌘R·F5·보기 › 새로고침: 보이는 칸 모두(U-003), 등록된 칸이 없으면 지금 대화
       if (cmd === 'home') showAgentListRef.current?.(); // ⌘⇧H: 막대의 에이전트 단추와 같게 둘째 칸 목록만 바꿈
       if (cmd === 'svcBots') showSvcListRef.current?.(); // ⌘⇧B: 막대의 서비스 봇 단추와 같음(서비스 봇을 끈 계정이면 아무것도 안 함)
       if (cmd === 'newRoom') setOverlay({ type: 'new' });

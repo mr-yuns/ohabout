@@ -55,6 +55,7 @@ export default {
     help: 'Help',
     shortcuts: 'Shortcuts and Tips',
     replaySetup: 'View First-Time Setup Again',
+    refresh: 'Refresh',
   },
 
   dialog: {
