@@ -176,6 +176,7 @@ export default {
       theme: '밝게·어둡게 바꾸기',
       settings: '설정 열기',
       browseChannels: '채널 둘러보기',
+      connectAgent: '에이전트 연결',
     },
     kw: {
       newRoom: '채널 만들기 새',
@@ -185,7 +186,9 @@ export default {
       settings: '설정',
       browseChannels: '채널 둘러보기 공개 참여 찾기',
       bookmarks: '북마크 저장 표시한 메시지',
+      connectAgent: '에이전트 연결 AI 클로드 코덱스',
     },
+    exRoom: '‘{name}’ 채널에서 정한 것만 요약해 줘',
     askAi: 'AI에게 묻기',
     run: '실행',
     openDm: '다이렉트 메시지 열기',

@@ -76,7 +76,8 @@ test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 F
   assert.ok(err > 0 && err < list.indexOf('{loading && ') && err < list.indexOf("t('chat.turn.title')"));
   assert.match(list, /<ErrorLine className="alerts-error" text=\{failureText\(t, threads\.error\)\} onRetry=\{threads\.retry\} \/>/);
   const pal = src('dialogs/SearchPalette.jsx');
-  assert.match(pal, /action\('bookmarks', Icon\.Bookmark, undefined, 'nav\.list\.bookmarks'\)/);
+  assert.match(pal, /action\('bookmarks', Icon\.Bookmark\)/);
+  assert.match(pal, /const LABEL_OF = \{ bookmarks: 'nav\.list\.bookmarks' \};/);
   assert.match(src('App.jsx'), /bookmarks: \(\) => setOverlay\(\{ type: 'bookmarks' \}\)/);
 });
 
@@ -162,4 +163,13 @@ test('U-023: 막대에 밝기 단추가 없고 내 메뉴에 내 프로필·화�
   assert.match(rail, /t\('nav\.rail\.myProfile'\)/);
   assert.match(rail, /\{t\('nav\.rail\.look'\)\}<Icon\.Chevron open=\{lookOpen\} className="mi-chev" \/>/);
   assert.doesNotMatch(src('App.jsx'), /onProfile=\{\(\) => setOverlay\(\{ type: 'settings', tab: 'account', focusProfile: true \}\)\}/);
+});
+
+test('U-024: ⌘K 는 채널이 없으면 없는 채널 이름이 든 예시 대신 처음 할 일(새 채널·에이전트 연결·설정 열기), 있으면 예시에 실제 채널 이름', () => {
+  const pal = src('dialogs/SearchPalette.jsx');
+  assert.match(pal, /const FIRST_ACTIONS = \['newRoom', 'connectAgent', 'settings'\];/);
+  assert.match(pal, /const asks = askMode === 'on' \? \(query \? \[query\] : fresh \? \[\] : examples\(\)\) : \[\];/);
+  assert.match(pal, /ex\[1\] = t\('nav\.search\.exRoom', \{ name: firstChannel\.title \}\);/);
+  assert.match(pal, /FIRST_ACTIONS\.filter\(\(id\) => id !== 'connectAgent' \|\| askMode !== 'noagent'\)/, '에이전트 연결 줄이 이미 있으면 두 번 보이지 않게');
+  assert.match(src('App.jsx'), /connectAgent: \(\) => setOverlay\(\{ type: 'settings', tab: 'ai' \}\),/);
 });

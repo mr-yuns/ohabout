@@ -178,6 +178,7 @@ export default {
       theme: 'Switch light or dark',
       settings: 'Open settings',
       browseChannels: 'Browse channels',
+      connectAgent: 'Connect an agent',
     },
     kw: {
       newRoom: 'channel create new',
@@ -187,7 +188,9 @@ export default {
       settings: 'settings preferences',
       browseChannels: 'browse public channels join find',
       bookmarks: 'bookmarks saved marked messages',
+      connectAgent: 'agent connect ai claude codex',
     },
+    exRoom: 'Summarize only what was decided in ‘{name}’',
     askAi: 'Ask AI',
     run: 'Run',
     openDm: 'Open direct message',

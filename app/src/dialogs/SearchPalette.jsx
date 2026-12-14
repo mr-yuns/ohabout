@@ -25,7 +25,8 @@ const ROOM_GROUP_MAX = 8; // ⌘K 방 묶음(채널·다이렉트 메시지)마�
 const ROOM_IDLE_MAX = { channel: 4, dm: 3 }; // 입력 전에는 묶음마다 이만큼만(찾을 말을 쓰면 위 값까지)
 // 맨 아래 "할 수 있는 일": 입력이 없으면 앞의 3개, 있으면 이름·낱말이 맞는 4개까지(onAction 의 키와 같음)
 // label·kw 는 읽을 때 풀어요(언어를 바꾸면 곧바로 따라가게).
-const action = (id, Ic, keys, labelKey = `nav.search.act.${id}`) => ({ id, Ic, keys, get label() { return tNow(labelKey); }, get kw() { return tNow(`nav.search.kw.${id}`); } });
+const LABEL_OF = { bookmarks: 'nav.list.bookmarks' }; // 다른 곳과 같은 이름을 쓰는 항목(북마크 창 입구, U-016)
+const action = (id, Ic, keys) => ({ id, Ic, keys, get label() { return tNow(LABEL_OF[id] || `nav.search.act.${id}`); }, get kw() { return tNow(`nav.search.kw.${id}`); } });
 const ACTIONS = [
   action('newRoom', Icon.Plus, '⌘N'),
   action('newTask', Icon.Bot, '⌘⇧N'),
@@ -33,8 +34,11 @@ const ACTIONS = [
   action('theme', Icon.Moon, '⌘⇧L'),
   action('settings', Icon.Gear, '⌘,'),
   action('browseChannels', Icon.Channels),
-  action('bookmarks', Icon.Bookmark, undefined, 'nav.list.bookmarks'), // 북마크 창 입구(U-016: 알림 목록의 북마크 줄 대신 ⌘K·채널 목록 머리)
+  action('bookmarks', Icon.Bookmark), // 북마크 창 입구(U-016: 알림 목록의 북마크 줄 대신 ⌘K·채널 목록 머리)
+  action('connectAgent', Icon.Bot),
 ];
+// 채널이 하나도 없을 때(처음 쓰는 사람, U-024) 입력 전 '할 수 있는 일': 없는 채널 이름이 든 예시 대신 처음 할 일 셋
+const FIRST_ACTIONS = ['newRoom', 'connectAgent', 'settings'];
 const actionOf = (it, t) => (it.type === 'ask' ? t('nav.search.askAi') : it.type === 'act' ? t('nav.search.run') : it.type === 'room' ? (it.r.dm ? t('nav.search.openDm') : t('nav.search.openChannel')) : it.m.threadId ? t('nav.search.viewInThread') : t('nav.search.goToMessage'));
 
 function highlight(text, q) {
@@ -193,8 +197,14 @@ export default function SearchPalette({ rooms, space, spaces = [], connected = t
   const box0 = sideW && winW ? (() => { const c = topBarCols(sideW, winW); return paletteBox(c.cmdLeft, c.cmdWidth); })() : null;
   const global = !threadScope && !inRoom;
   const askMode = global && onAsk ? askState(askStatus) : 'off';
-  const asks = askMode === 'on' ? (query ? [query] : askExamples()) : [];
-  const acts = global && onAction && !filtered ? ACTIONS.filter((a) => (box0 || a.id !== 'newTask') && (!query || a.label.toLowerCase().includes(query.toLowerCase()) || a.kw.toLowerCase().includes(query.toLowerCase()))).slice(0, query ? 4 : 3) : [];
+  // 입력 전 예시(U-024): 채널이 없으면 예시를 숨기고 처음 할 일만, 있으면 둘째 예시를 실제 채널 이름으로
+  const firstChannel = rooms.find((r) => !r.dm && !r.archived);
+  const fresh = global && !query && !firstChannel;
+  const examples = () => { const ex = askExamples(); ex[1] = t('nav.search.exRoom', { name: firstChannel.title }); return ex; };
+  const asks = askMode === 'on' ? (query ? [query] : fresh ? [] : examples()) : [];
+  const acts = !(global && onAction && !filtered) ? []
+    : fresh ? FIRST_ACTIONS.filter((id) => id !== 'connectAgent' || askMode !== 'noagent').map((id) => ACTIONS.find((a) => a.id === id))
+      : ACTIONS.filter((a) => (box0 || a.id !== 'newTask') && (!query || a.label.toLowerCase().includes(query.toLowerCase()) || a.kw.toLowerCase().includes(query.toLowerCase()))).slice(0, query ? 4 : 3);
   const items = [
     ...asks.map((text) => ({ key: `a${text}`, type: 'ask', text })),
     ...roomHits.map((r) => ({ key: `r${r.id}`, type: 'room', r })),

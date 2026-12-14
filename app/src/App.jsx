@@ -3308,7 +3308,7 @@ export default function App() {
   }
   const searchActions = {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
-    browseChannels: () => setOverlay({ type: 'browse' }), bookmarks: () => setOverlay({ type: 'bookmarks' }),
+    browseChannels: () => setOverlay({ type: 'browse' }), bookmarks: () => setOverlay({ type: 'bookmarks' }), connectAgent: () => setOverlay({ type: 'settings', tab: 'ai' }),
     theme: () => { close(); toggleLook(); },
   };
   // AI에게 묻기: 찾기 창에서 Enter 로 물으면 답 창이 같은 자리에서 이어서 펼쳐져요. 다른 창이 열리면(공유 창 제외) 답 창은 닫혀요.
