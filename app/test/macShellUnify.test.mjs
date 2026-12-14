@@ -136,6 +136,12 @@ test('U-020: 북마크를 넣거나 빼면 결과 알림 줄(넣으면 [보기]�
   assert.match(app, /else notify\(tNow\('chat\.bookmarks\.removed'\), null, 'info'\);/);
 });
 
+test('U-021: 접속 중 목록에서 사람을 누르면 그 사람의 이름·직함을 프로필 창에 함께 넘겨요', () => {
+  const rail = src('components/Rail.jsx');
+  assert.match(rail, /openProfile\(\{ userId: id, person: u \? \{ name: u\.name, title: u\.title, email: u\.email, statusText: u\.statusText \} : null \}\)/);
+  assert.match(rail, /usersRef\.current = users;/);
+});
+
 test('U-022: 막대 말풍선은 오른쪽, 가입 신청 이름에 수, 읽어 주는 이름에 수는 한 번만', async () => {
   const { tipPlace } = await import('../src/lib/tip.js');
   const anchor = { left: 20, right: 60, top: 100, bottom: 140 };
