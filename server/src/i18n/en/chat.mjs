@@ -355,9 +355,9 @@ export default {
     reactionsLabel: 'Message reactions',
   },
   approval: {
-    neverAsk: "Don't ask again · {rule}",
+    neverAsk: 'Always approve · {rule}',
     saveTo: 'Save to',
-    keepApproving: 'Keep approving the same request',
+    keepApproving: 'Always approve · this request',
     allow: 'Approve',
     allowOnce: 'Approve once',
     shareReply: (p) => `Share this reply to ${p.kind === 'dm' ? 'the direct message' : p.kind === 'channel' ? 'the channel' : 'this place'}?`,

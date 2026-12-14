@@ -361,9 +361,9 @@ export default {
     reactionsLabel: '메시지 반응',
   },
   approval: {
-    neverAsk: '다시 묻지 않기 · {rule}',
+    neverAsk: '항상 승인 · {rule}',
     saveTo: '저장할 곳',
-    keepApproving: '같은 요청 계속 승인',
+    keepApproving: '항상 승인 · 이 요청',
     allow: '승인',
     allowOnce: '이번만 승인',
     shareReply: (p) => `이 답변을 ${p.where} 공유할까요?`,
