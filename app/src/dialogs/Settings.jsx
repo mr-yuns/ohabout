@@ -1660,7 +1660,8 @@ function Users({ me, pendingUsers, onToast, onChanged }) {
 
 // 설정 › 회사: 회사(메일 도메인)와 회사 관리자. 회사 관리자는 같은 회사의 가입 신청을 승인·거절합니다(앱 관리자도 할 수 있음).
 // org: 방 서버의 GET /api/org. 공개 메일 사용자에게는 이 탭이 없습니다.
-function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast }) {
+// appPending·onOpenUsers: 앱 관리자에게는 회사 가입 신청과 따로인 '앱 가입 신청' 수를 사용자 관리로 가는 링크로 보여 줘요(U-076)
+function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast, appPending = 0, onOpenUsers }) {
   const { t } = useT();
   const admin = org.me?.orgAdmin === true;
   const [list, setList] = useState(null);
@@ -1802,6 +1803,7 @@ function Org({ org, meId, orgPending = 0, onOrgPending, onOrgRefresh, onToast })
           {error && <ErrorLine text={error} onRetry={!list ? load : undefined} />}
           {!list && !error && <p className="list-empty"><LoadingText /></p>}
           {list && list.length === 0 && <EmptyState titleAs="strong" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>}
+          {appPending > 0 && onOpenUsers && <p className="hint"><button type="button" className="link-btn" onClick={onOpenUsers}>{t('settings.org.appPendingLink', { n: appPending })}</button></p>}
           {ask && (ask.all
             ? <Confirm title={t('ui.approveAllAsk', { n: ask.all.length })} confirmLabel={t('ui.approveAll')} onClose={() => setAsk(null)} onConfirm={async () => { await reviewAll(ask.all); setAsk(null); }} />
             : <Confirm title={t('settings.users.askDecline', { name: ask.u.name })} onClose={() => setAsk(null)} onConfirm={async () => { await review(ask.u, 'rejected'); setAsk(null); }} />)}
@@ -2205,7 +2207,8 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'language' && <LanguageTab prefs={prefs} onPrefs={onPrefs} />}
           {tab === 'about' && <About whatsNewDot={whatsNewDot} onWhatsNew={onWhatsNew} onReplaySetup={onReplaySetup} onWiped={onWiped} onToast={onToast} />}
           {tab === 'notify' && <Notify prefs={prefs} onPrefs={onPrefs} rooms={rooms} onRoomMute={onRoomMute} onOpenRoomInfo={onOpenRoomInfo} onToast={onToast} />}
-          {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast} />}
+          {tab === 'org' && showOrg && <Org org={org} meId={user?.id} orgPending={orgPending} onOrgPending={onOrgPending} onOrgRefresh={onOrgRefresh} onToast={onToast}
+            appPending={user?.isAdmin ? pendingUsers : 0} onOpenUsers={() => pickTab('users')} />}
           {tab === 'feedback' && user.isAdmin && <FeedbackAdmin onToast={onToast} />}
           {tab === 'reports' && user.moderationReports === true && <><h2>{t('settings.nav.reports')}</h2><p className="set-sub">{t('settings.reportsSub')}</p><ReportHistory api={window.room.api} /></>}
           {tab === 'blocked' && user.userBlocks === true && <><h2>{t('settings.nav.blocked')}</h2><p className="set-sub">{t('settings.blockedSub')}</p><BlockedUsers api={window.room.api} /></>}
