@@ -156,7 +156,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   const auth = read('src/ui/Auth.jsx');
   assert.match(auth, /className="m-note center"/, 'PX-040');
   assert.doesNotMatch(read('src/ui/authm.css'), /\.m-center \.m-person \.avatar \{[^}]*var\(--r-card\)/, 'PX-041');
-  assert.match(auth, /const total = needCode \? 3 : 2;/, 'PX-042');
+  assert.match(auth, /const total = needCode \? 2 : 1;/, 'PX-042 · U-066 가입은 정보 → 코드 두 단계');
   assert.doesNotMatch(auth, /m-coderow">[\s\S]{0,300}auth\.changeEmail[\s\S]{0,40}<\/div>/, 'PX-043 이메일 바꾸기는 카드 밖');
   assert.match(auth, /addingBack \? t\('nav\.rail\.addAccount'\)/, 'PX-046');
   assert.doesNotMatch(read('src/mobile.css'), /\.pick-li \{[^}]*border-bottom/, 'PX-045');
