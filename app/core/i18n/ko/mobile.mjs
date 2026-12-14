@@ -376,6 +376,7 @@ export default {
     discardSub: '닫으면 입력한 내용은 사라져요.',
     keepWriting: '계속 쓰기',
     refreshing: '새로 고침하는 중',
+    pullHint: '아래로 당겨도 다시 시도해요.',
   },
   people: {
     findingEmail: '이메일로 찾는 중',

@@ -375,6 +375,7 @@ export default {
     discardSub: 'What you entered will be lost.',
     keepWriting: 'Keep writing',
     refreshing: 'Refreshing',
+    pullHint: 'You can also pull down to try again.',
   },
   people: {
     findingEmail: 'Looking up by email',

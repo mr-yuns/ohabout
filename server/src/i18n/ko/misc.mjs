@@ -19,6 +19,7 @@ export default {
   },
   pull: {
     busy: '목록을 새로 읽는 중',
+    failShort: '새로고침하지 못했어요.',
   },
   links: {
     aria: '고객 지원 및 정책',

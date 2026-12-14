@@ -317,6 +317,11 @@ textarea { resize: none; }
 .room-row.unread .room-preview { color: var(--ink-2); }
 .inline-error { display: flex; align-items: center; gap: 8px; margin: .5rem var(--gut); color: var(--danger-ink); font-size: var(--fs-md); flex-wrap: wrap; }
 .inline-error .link-btn { min-height: 0; padding: 0; }
+/* [다시 시도] 모양 하나(parts.jsx ErrorLine, Mac ui.jsx ErrorLine 과 같음): 실패 글 + 바로 오른쪽 작은 글자 단추 */
+.error-line .btn.text.sm { flex: none; padding-inline: var(--sp-2); color: var(--accent-ink); font-weight: 600; }
+/* 당기기 실패 줄(usePull): 칸 맨 위(아래 끝 칸은 맨 끝). 보이던 목록은 그대로 두고 한 줄만 더해요. */
+.pull-fail { margin-block: var(--sp-2); }
+.error-state-hint { margin-top: var(--sp-2); }
 .activity-preview { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); margin-block: var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface); overflow-wrap: anywhere; }
 /* 말풍선 안에서는 상자를 겹치지 않고 위 가는 선으로만 나눕니다(원칙 1장: 카드 안에 카드를 두지 않음) */
 .activity-preview ul { margin: 0; padding-inline-start: 16px; }
@@ -714,6 +719,11 @@ html.kb-fit .composer { padding-bottom: 8px; }
 .toast svg { flex: none; }
 .toast.bad { background: var(--danger-bg); color: var(--danger-ink); box-shadow: 0 0 0 1px var(--danger), var(--shadow-menu); } /* Mac .toast.error 와 같은 모양 */
 @keyframes drop-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } to { transform: translate(-50%, 0); } }
+/* 입력칸이 있는 화면(방·스레드·작업 대화)의 알림 줄은 머리줄 바로 아래(parts.jsx useToastPlace · toast(…, { place: 'top' })): 입력칸을 가리지 않게 */
+.toast.top { top: calc(var(--top) + var(--bar-row) + var(--sp-2)); bottom: auto; animation-name: drop-down; }
+.toast.top.leaving { animation-name: toast-out-up; }
+@keyframes drop-down { from { opacity: 0; transform: translate(-50%, -14px) scale(.96); } to { transform: translate(-50%, 0); } }
+@keyframes toast-out-up { to { opacity: 0; transform: translate(-50%, -8px) scale(.97); } }
 
 .viewer { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); animation: viewer-in .25s var(--ease) both; }
 .viewer.dark { background: #000; color: #f4f4f2; }

@@ -18,6 +18,7 @@ export default {
   },
   pull: {
     busy: 'Refreshing the list',
+    failShort: 'Couldn\'t refresh.',
   },
   links: {
     aria: 'Support and policies',
