@@ -3,7 +3,7 @@
 // app/core/aiLimits.mjs 의 limitState)로 보이고, 작업 화면의 한 줄은 그리지 않아요.
 // 값은 Mac 이 받아 둔 것을 'limits' 요청으로 받아요(1분 동안은 폰도 다시 묻지 않음). Mac 이 꺼져 있거나 값이 없으면 아무것도 그리지 않아요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Icon, Section, Sheet, SheetAction, Spinner, haptic } from './parts.jsx';
+import { Icon, Section, Sheet, haptic } from './parts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { barPercent, cleanLimits, limitLabel, limitLevel, limitName, limitState, limitStateKey, resetText, summaryLine, warnLine } from './aiLimits.js';
 
@@ -16,7 +16,7 @@ const seen = new Map(); // `${로그인 차례}:${sid}` → { at, data }
 export const useLimits = (room, sid, active) => useLimitsRefresh(room, sid, active).data;
 
 /**
- * useLimits 와 같은 값 + [새로고침](에이전트 탭): refresh() 는 Mac 이 받아 둔 값을 건너뛰고 연결한 플랫폼 모두를 다시 읽게 해요
+ * useLimits 와 같은 값 + 다시 읽기(에이전트 탭을 아래로 당길 때): refresh() 는 Mac 이 받아 둔 값을 건너뛰고 연결한 플랫폼 모두를 다시 읽게 해요
  * ('limits' 요청의 force. Mac 이 5초 안에 거듭 받은 요청엔 방금 값을 줘요). 옛 Mac 은 force 를 몰라 받아 둔 값을 줘요.
  * → { data, refresh, busy }
  */
@@ -74,14 +74,13 @@ function Bar({ used, level }) {
   return <span className={`limit-bar ${level}`} aria-hidden="true"><i style={{ width: `${barPercent(used)}%` }} /></span>;
 }
 
-/** 에이전트 탭 Mac 칩 아래 짧은 줄. 누르면 플랫폼별 자세히 시트. onRefresh: 줄 오른쪽 위 [새로고침](연결한 플랫폼 모두 다시 읽기, Mac 에이전트 탭과 같음) */
-export function LimitStrip({ data, onRefresh = null, busy = false }) {
+/** 에이전트 탭 Mac 칩 아래 짧은 줄. 누르면 플랫폼별 자세히 시트. 다시 읽기는 에이전트 탭을 아래로 당겨요(HomeAi usePull). */
+export function LimitStrip({ data }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   if (!data) return null;
   return (
     <>
-      <div className="limit-strip-wrap">
       <button type="button" className="limit-strip" aria-label={t('mobile.aiState.detailAria')} onClick={() => { haptic('tap'); setOpen(true); }}>
         <span className="limit-lines">
           {data.platforms.map((p) => (
@@ -97,18 +96,13 @@ export function LimitStrip({ data, onRefresh = null, busy = false }) {
         </span>
         <Icon.Right size={14} className="nav-chev" />
       </button>
-      {onRefresh ? (
-        <button type="button" className={`limit-refresh${busy ? ' busy' : ''}`} aria-label={t(busy ? 'ai.chat.rereading' : 'ai.chat.limitsRefresh')} aria-busy={busy || undefined} disabled={busy}
-          onClick={() => { haptic('tap'); onRefresh(); }}>{busy ? <Spinner small /> : <Icon.Refresh size={18} />}</button>
-      ) : null}
-      </div>
-      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} onRefresh={onRefresh} busy={busy} />
+      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} />
     </>
   );
 }
 
 /** 플랫폼별 자세히: 한도마다 막대와 "오후 3:20에 다시 채워져요". only 가 있으면 그 플랫폼만. */
-export function LimitSheet({ open, onClose, data, only = '', onRefresh = null, busy = false }) {
+export function LimitSheet({ open, onClose, data, only = '' }) {
   const { t } = useT();
   const list = (data?.platforms || []).filter((p) => !only || p.id === only);
   return (
@@ -129,7 +123,6 @@ export function LimitSheet({ open, onClose, data, only = '', onRefresh = null, b
           })}
         </Section>
       ))}
-      {onRefresh ? <SheetAction icon="Refresh" onClick={() => { if (!busy) onRefresh(); }}>{t(busy ? 'ai.chat.rereading' : 'ai.chat.limitsRefresh')}</SheetAction> : null}
       <p className="sheet-note">{t('mobile.aiState.limitNote')}</p>
     </Sheet>
   );

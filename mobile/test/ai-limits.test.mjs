@@ -93,8 +93,10 @@ test('그림: 값이 있으면 막대·주의 색이 붙고, 없으면(Mac 꺼�
 test('연결: 폰은 limits 요청을 보내고, 에이전트 탭·새 작업·작업 화면에 붙어 있음', () => {
   const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   assert.match(src('src/bridge/remote.js'), /limits\(force = false\) \{\s*return this\.request\('limits', force \? \{ force: true \} : \{\}\);/);
-  // 에이전트 탭 한도 줄에는 [새로고침](연결한 플랫폼 모두 다시 읽기)이 붙어요
-  assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} onRefresh=\{refreshLimits\} busy=\{limitsBusy\} \/>/);
+  // 에이전트 탭을 아래로 당기면 작업 목록과 함께 사용 한도도 모두 다시 읽어요(폰은 단추 없음)
+  assert.match(src('src/ui/HomeAi.jsx'), /usePull\(\(\) => Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)\]\)\)/);
+  assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} \/>/);
+  assert.doesNotMatch(src('src/ui/AiLimits.jsx'), /limit-refresh|limitsRefresh/);
   assert.match(src('src/ui/AiLimits.jsx'), /remote\.limits\(true\)/);
   assert.match(src('src/ui/HomeAi.jsx'), /<LimitNote data=\{limits\} ai=\{connection\}/);
   assert.match(src('src/ui/AiParts.jsx'), /<LimitNote data=\{limits\} ai=\{ai\}/);

@@ -977,7 +977,7 @@ export default {
     limitWarn: '{label} 한도를 {used}% 사용했어요.',
     limitAria: '{label} 한도 {used}% 사용',
     detailAria: '사용 한도 자세히 보기',
-    limitNote: 'Mac이 받아 둔 값이라 1분 정도 늦을 수 있어요. 한도 기준은 각 서비스가 정해요.',
+    limitNote: 'Mac이 받아 둔 값이라 1분 정도 늦을 수 있어요. 에이전트 탭을 아래로 당기면 바로 다시 읽어요. 한도 기준은 각 서비스가 정해요.',
     moreAria: '{line}. 자세히 보기',
     closedTimeout: '승인 요청에 10분 동안 답이 없어 닫혔어요.',
     closedAbort: '내 에이전트가 멈춰 승인 요청이 닫혔어요.',
