@@ -61,6 +61,8 @@ export default {
     minLen: 'At least {n} characters',
   },
   askSwitch: 'You have unsaved changes.\nSwitching accounts will discard your edits.',
+  askLeave: 'You have unsaved changes.\nLeaving will discard your edits.',
+  leave: 'Leave without saving',
   askAdd: 'You have unsaved changes.\nAdding an account will discard your edits.',
   deletion: {
     handoffServer: 'App admin',

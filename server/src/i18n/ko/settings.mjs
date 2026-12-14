@@ -533,6 +533,7 @@ export default {
   menu: '설정 메뉴',
   back: '앱으로 돌아가기',
   search: '설정 검색',
+  searchInvite: '사람 초대는 채널 메뉴(⋯)에서 해요.',
   adminOnly: '관리자에게만 보여요',
   adminOnlyNote: '관리자에게만 보여요.',
   noMatch: '‘{query}’에 맞는 설정이 없어요.',

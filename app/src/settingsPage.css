@@ -305,3 +305,7 @@
 .set-body .rep-toggle:hover { background: var(--hover); }
 .set-body .rep-toggle:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
 .set-body .rep-chev { flex: none; margin-left: auto; color: var(--muted); display: inline-flex; }
+
+/* WP4 U-087: 왼쪽 목록을 스크롤해도 프로필 카드가 [앱으로 돌아가기] 줄 아래에서 반쯤 잘리지 않게, 카드도 그 아래에 고정해요 */
+.page.settings .set-nav > .set-profile { position: sticky; top: 52px; z-index: 2; margin: 0 -12px 8px; padding: 10px 20px; border-radius: 0; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); }
+.page.settings .set-nav-hint { color: var(--sub); }

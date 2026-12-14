@@ -61,6 +61,8 @@ export default {
     minLen: '{n}자 이상',
   },
   askSwitch: '저장하지 않은 변경이 있어요.\n계정을 바꾸면 고친 내용이 사라져요.',
+  askLeave: '저장하지 않은 변경이 있어요.\n다른 곳으로 가면 고친 내용이 사라져요.',
+  leave: '저장하지 않고 이동',
   askAdd: '저장하지 않은 변경이 있어요.\n계정을 추가하면 고친 내용이 사라져요.',
   deletion: {
     handoffServer: '앱 관리자',

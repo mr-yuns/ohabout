@@ -2092,6 +2092,20 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
   // 회사 탭에 있다가 회사 정보가 없어지면(공개 메일·옛 서버) 계정 탭으로 돌아갑니다.
   useEffect(() => { if (tab === 'org' && org !== undefined && !showOrg) setTab('account'); }, [tab, showOrg]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = accountDirty;
+  // 계정 탭에 저장하지 않은 내용이 있으면: Esc 처럼 다른 메뉴로 가거나 [앱으로 돌아가기] 를 누를 때도 한 번 묻고, 가면 고친 내용을 버려요.
+  const [leaveAsk, setLeaveAsk] = useState(null); // { go }
+  const [accountKey, setAccountKey] = useState(0);
+  const guard = (go) => { if (dirty) setLeaveAsk({ go }); else go(); };
+  const pickTab = (id) => { if (id === tab) return; if (tab === 'account') guard(() => setTab(id)); else setTab(id); };
+  // 앱 관리자: 새 의견·새 신고 수를 왼쪽 메뉴 배지로(폰 설정과 같음)
+  const [adminNew, setAdminNew] = useState({ feedback: 0, moderation: 0 });
+  useEffect(() => {
+    if (!user.isAdmin) return undefined;
+    let live = true;
+    window.room.api('GET', '/api/feedback').then((r) => { if (live) setAdminNew((c) => ({ ...c, feedback: (r.items || []).filter((x) => x.status === 'new').length })); }).catch(() => {});
+    if (user.moderationReports === true) window.room.api('GET', '/api/admin/reports?status=new').then((r) => { if (live) setAdminNew((c) => ({ ...c, moderation: (r.items || []).length })); }).catch(() => {});
+    return () => { live = false; };
+  }, [user.isAdmin, user.moderationReports, tab === 'feedback' || tab === 'moderation']); // eslint-disable-line react-hooks/exhaustive-deps
   // 설정 › 연결(서비스 봇 외부 연결, PR 8): 서버가 외부 연결을 켠 계정만. 손볼 연결 수는 왼쪽 메뉴 배지로
   const connOn = user?.features?.svcBotConnectors === true;
   const conn = useSvcConnect(connOn);
@@ -2125,9 +2139,9 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
     // 설정은 팝업 창이 아니라 앱 화면 전체가 넘어가는 페이지입니다(Codex 처럼). 왼쪽 위 [앱으로 돌아가기]·Esc 로 원래 화면으로 돌아옵니다.
     <FullPage className="settings" label={t('settings.title')} onClose={onClose} lockEscape={dirty}>
       <nav ref={nav} className="set-nav" aria-label={t('settings.menu')}>
-        <button type="button" className="set-back" onClick={onClose}><Icon.Left size={16} />{t('settings.back')}<kbd className="kbd">esc</kbd></button>
+        <button type="button" className="set-back" onClick={() => guard(onClose)}><Icon.Left size={16} />{t('settings.back')}<kbd className="kbd">esc</kbd></button>
         {/* 프로필 카드: 누르면 계정 탭 */}
-        <button type="button" className="set-profile" onClick={() => setTab('account')}>
+        <button type="button" className="set-profile" onClick={() => pickTab('account')}>
           <Avatar id={user.id} name={user.name} />
           <span className="set-profile-text"><b>{user.name}</b><span>{user.email}</span></span>
         </button>
@@ -2136,7 +2150,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <input value={query} placeholder={t('settings.search')} aria-label={t('settings.search')} onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-              if (e.key === 'Enter' && shownTabs[0]) { e.preventDefault(); setTab(shownTabs[0].id); }
+              if (e.key === 'Enter' && shownTabs[0]) { e.preventDefault(); pickTab(shownTabs[0].id); }
               if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery(''); }
             }} />
         </label>
@@ -2144,11 +2158,13 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <div key={g} className="set-nav-group" role="group" aria-label={groupLabel[g]}>
             <div className="set-nav-title">{groupLabel[g]}</div>
             {shownTabs.filter((tb) => tb.group === g).map((tb) => (
-              <button key={tb.id} data-tab={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => setTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && <CountBadge n={pendingUsers} />}{tb.id === 'org' && <CountBadge n={orgPending} />}{tb.id === 'connections' && conn.needs > 0 && <span className="set-warn" role="img" aria-label={t('settings.nav.connNeeds', { n: conn.needs })} title={t('settings.nav.connNeeds', { n: conn.needs })}><Icon.Warn size={13} /></span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
+              <button key={tb.id} data-tab={tb.id} className={`set-tab${tab === tb.id ? ' on' : ''}`} aria-current={tab === tb.id ? 'page' : undefined} data-autofocus={tab === tb.id || undefined} onClick={() => pickTab(tb.id)}>{tb.icon}{tb.label}{tb.admin && <span className="set-adm" title={t('settings.adminOnly')}><Icon.Shield size={11} /></span>}{tb.id === 'users' && <CountBadge n={pendingUsers} />}{tb.id === 'org' && <CountBadge n={orgPending} />}{tb.id === 'feedback' && <CountBadge n={adminNew.feedback} />}{tb.id === 'moderation' && <CountBadge n={adminNew.moderation} />}{tb.id === 'connections' && conn.needs > 0 && <span className="set-warn" role="img" aria-label={t('settings.nav.connNeeds', { n: conn.needs })} title={t('settings.nav.connNeeds', { n: conn.needs })}><Icon.Warn size={13} /></span>}{tb.id === 'about' && whatsNewDot && onWhatsNew && <NewDot />}</button>
             ))}
           </div>
         ))}
         {!shownTabs.length && <p className="set-nav-empty">{t('settings.noMatch', { query: query.trim() })}</p>}
+        {/* 사람 초대는 설정이 아니라 채널 메뉴에서: 찾는 사람에게 길을 알려 줘요 */}
+        {INVITE_WORDS.test(q) && <p className="set-nav-empty set-nav-hint">{t('settings.searchInvite')}</p>}
       </nav>
       <div className="set-main">
         <div className="set-toolbar" aria-hidden="true" />
@@ -2156,7 +2172,7 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           <span className="set-tile" aria-hidden="true">{tabs.find((tb) => tb.id === tab)?.icon}</span>
           {tabs.find((tb) => tb.id === tab)?.admin && <span className="set-adminpill"><Icon.Shield size={11} />{t('settings.adminOnly')}</span>}
           {/* 계정 탭은 다른 탭으로 옮겨도 내려가지 않게 숨겨 둡니다(저장하지 않은 프로필이 사라지지 않게). */}
-          <div className="set-pane" hidden={tab !== 'account'}><Account user={user} onUser={onUser} onLogout={onLogout} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} onSwitchAccount={onSwitchAccount} /></div>
+          <div className="set-pane" hidden={tab !== 'account'}><Account key={accountKey} shown={tab === 'account'} user={user} onUser={onUser} onToast={onToast} focusProfile={focusProfile} onDirty={setAccountDirty} onSwitchAccount={onSwitchAccount} /></div>
           {/* AI 탭도 처음 연 뒤에는 숨겨 두기만 합니다(MCP 서버 추가 칸에 쓰던 내용이 사라지지 않게). */}
           {(aiSeen || tab === 'ai') && <div className="set-pane" hidden={tab !== 'ai'}><Ai prefs={prefs} onPrefs={onPrefs} onToast={onToast} shown={tab === 'ai'} /></div>}
           {tab === 'connections' && connOn && <SettingsConnections conn={conn} onToast={onToast} />}
@@ -2177,9 +2193,12 @@ export default function Settings({ user, serverUrl, prefs, initialTab = 'account
           {tab === 'users' && user.isAdmin && <ServerHealth serverUrl={serverUrl} />}
         </div>
       </div>
+      {leaveAsk && <Confirm title={t('account.askLeave')} confirmLabel={t('account.leave')} onClose={() => setLeaveAsk(null)}
+        onConfirm={() => { const { go } = leaveAsk; setLeaveAsk(null); setAccountDirty(false); setAccountKey((n) => n + 1); go(); }} />}
     </FullPage>
   );
 }
+const INVITE_WORDS = /초대|invite/i; // hangul-ok: 검색어 맞추기(사람이 찾는 말, 화면에 보이지 않음)
 
 // 메시지 보기 요청: 다른 구성원이 열쇠를 요청했는데 자동으로 건넬 수 없어 내 확인을 기다리는 것. 기다리는 요청이 있을 때만 보입니다.
 // 여기서는 창을 열기만 하고, 건네주기·거절은 그 창(메인 프로세스가 띄움)에서 합니다.

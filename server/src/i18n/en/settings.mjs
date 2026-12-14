@@ -534,6 +534,7 @@ export default {
   menu: 'Settings menu',
   back: 'Back to app',
   search: 'Search settings',
+  searchInvite: 'To invite people, use the channel menu (⋯).',
   adminOnly: 'Only admins can see this',
   adminOnlyNote: 'Only admins can see this.',
   noMatch: 'No settings match "{query}".',
