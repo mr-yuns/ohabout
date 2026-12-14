@@ -9,7 +9,7 @@ import { t as tNow } from '../../core/i18n/index.mjs';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ConnStrip from './ConnStrip.jsx';
-import { BusyButton, Confirm, EmptyState, Icon, IconButton, LiveNote, Menu, MenuItem, Modal, PickBox, Select, Tip, useEscape } from '../ui.jsx';
+import { BusyButton, Confirm, EmptyState, Icon, IconButton, Kbd, LiveNote, Menu, MenuItem, Modal, PickBox, Select, Tip, useEscape } from '../ui.jsx';
 import { menuDismissedBy } from '../lib/menuNav.js';
 import { providerDisplayName, aiLabelOf, aiCheckLabel, shortWhen, josa } from '../lib/format.js';
 import { sentenceLines } from '../lib/lines.js';
@@ -622,7 +622,7 @@ export function SessionList({ shown = true, beside = false, motion = null, onMot
         <button type="button" className="solo-new2-main" onClick={(e) => onNew(e.currentTarget)} title={newTarget ? t('solo.ui.newWith', { name: agentName(newTarget) }) : t('solo.ui.pickAgent')}>
           <Icon.Edit size={15} />
           <span className="solo-new2-text"><b>{t('solo.newTask')}</b><span className="solo-new2-to">{newTarget ? <><AgentIcon icon={agentIconOf(newTarget)} label={agentName(newTarget)} size={13} />{agentName(newTarget)}</> : t('solo.ui.pickAgent')}</span></span>
-          <span className="kbds" aria-hidden="true"><kbd>⌘</kbd><kbd>N</kbd></span>
+          <Kbd keys="⌘⇧N" />
         </button>
         <button type="button" className="solo-new2-more" aria-label={t('solo.ui.newOther')} title={t('solo.ui.newOtherOnce')} onClick={() => onNewMore(agent)}><Icon.Down size={13} /></button>
       </div>
