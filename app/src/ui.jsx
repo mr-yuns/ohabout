@@ -833,7 +833,8 @@ export function useBusyClick(busy, onClick) {
 // 아이콘 자체를 돌리지 않아요(새로고침 아이콘도 같아요).
 // 처리 중에는 말풍선이 busyLabel(예: '새로 읽는 중')로 바뀌고 aria-busy·aria-disabled 가 붙으며, 다시 눌러도 처리 함수를 부르지 않습니다.
 // ref 는 React 19 에서 보통 속성으로 넘어와 rest 와 함께 단추에 붙습니다(메뉴의 기준 단추로 쓸 때: <IconButton ref={plus}>).
-export function IconButton({ label, children, active, title, shortcut = '', busy = false, busyLabel, onClick, className = '', ...rest }) {
+// spinIcon: 처리 중에 원 스피너 대신 아이콘(children) 자체를 돌려요(새로고침 단추 전용, loading.css .icon-spin)
+export function IconButton({ label, children, active, title, shortcut = '', busy = false, busyLabel, onClick, className = '', spinIcon = false, ...rest }) {
   const { t } = useT();
   const [shown, click] = useBusyClick(busy, onClick);
   const tip = shown ? busyLabel ?? t('ui.busy') : title || label;
@@ -842,7 +843,7 @@ export function IconButton({ label, children, active, title, shortcut = '', busy
       {(id) => (
         <button type="button" className={`icon-btn${className ? ` ${className}` : ''}${active ? ' on' : ''}${shown ? ' busy' : ''}`} aria-label={label} aria-describedby={tip !== label ? id : undefined}
           {...rest} aria-busy={shown || undefined} aria-disabled={shown || rest['aria-disabled'] || undefined} onClick={onClick ? click : undefined}>
-          {shown ? <i className="spin md" aria-hidden="true" /> : children}
+          {shown ? (spinIcon ? <i className="spin icon-spin" aria-hidden="true">{children}</i> : <i className="spin md" aria-hidden="true" />) : children}
         </button>
       )}
     </Tip>

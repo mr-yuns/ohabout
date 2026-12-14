@@ -22,7 +22,7 @@ test('바깥 누르기·손잡이 끌기·Esc 는 tryClose(쓰던 글이 있으�
   assert.match(parts, /mobile\.parts\.discardQ/);
   assert.equal(ko('common.close'), '닫기');
   assert.equal(ko('mobile.parts.discardQ'), '작성 중인 내용이 있어요. 닫을까요?');
-  assert.match(parts, /<div className="sheet-items" hidden=\{asking\}>/);
+  assert.match(parts, /<div className="sheet-items" hidden=\{asking\} \{\.\.\.\(onPull \? pull\.bind : \{\}\)\}>/);
   // .sheet-items 는 display:flex 라 hidden 만으로는 숨지 않습니다.
   assert.match(css, /\.sheet-items\[hidden\] \{ display: none; \}/);
 });

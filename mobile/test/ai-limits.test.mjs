@@ -95,7 +95,11 @@ test('연결: 폰은 limits 요청을 보내고, 에이전트 탭·새 작업·�
   assert.match(src('src/bridge/remote.js'), /limits\(force = false\) \{\s*return this\.request\('limits', force \? \{ force: true \} : \{\}\);/);
   // 에이전트 탭을 아래로 당기면 작업 목록과 함께 사용 한도도 모두 다시 읽어요(폰은 단추 없음)
   assert.match(src('src/ui/HomeAi.jsx'), /usePull\(\(\) => Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)\]\)\)/);
-  assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} \/>/);
+  assert.match(src('src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} onRefresh=\{refreshLimits\} \/>/);
+  // 사용 한도 시트 안에서도 아래로 당기면 다시 읽어요(시트 안 손가락은 뒤 목록을 새로 고치지 않음)
+  assert.match(src('src/ui/AiLimits.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('ai\.chat\.limits'\)\} onPull=\{onRefresh\}>/);
+  assert.match(src('src/ui/parts.jsx'), /const behind = !!sheet && !sheet\.contains\(e\.currentTarget\);/);
+  assert.match(src('src/ui/AiParts.jsx'), /useLimitsRefresh\(room, mac\?\.sid \|\| '', !!mac && !off\)/);
   assert.doesNotMatch(src('src/ui/AiLimits.jsx'), /limit-refresh|limitsRefresh/);
   assert.match(src('src/ui/AiLimits.jsx'), /remote\.limits\(true\)/);
   assert.match(src('src/ui/HomeAi.jsx'), /<LimitNote data=\{limits\} ai=\{connection\}/);

@@ -976,7 +976,7 @@ export default {
     limitWarn: "You've used {used}% of the {label} limit.",
     limitAria: '{label} limit, {used}% used',
     detailAria: 'View usage limit details',
-    limitNote: 'These values come from your Mac, so they can be about a minute behind. Pull down on the Agents tab to read them again now. Each service sets its own limits.',
+    limitNote: 'These values come from your Mac, so they can be about a minute behind. Pull down here to read them again now. Each service sets its own limits.',
     moreAria: '{line}. View details',
     closedTimeout: 'The approval request closed after 10 minutes without an answer.',
     closedAbort: 'The approval request closed because your agent stopped.',

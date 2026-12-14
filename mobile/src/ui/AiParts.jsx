@@ -28,7 +28,7 @@ import { LimitCard, TaskStrip } from './AiTasks.jsx';
 import { bgEditText, clock } from '@app/lib/aiTasks.js';
 import { ScopeFeed } from './aiFeed.js';
 import { GRACE_MS } from './connNotice.js';
-import { LimitNote, useLimits } from './AiLimits.jsx';
+import { LimitNote, useLimitsRefresh } from './AiLimits.jsx';
 import { platformOf, summaryLine, warnLine } from './aiLimits.js';
 import './composer.css';
 
@@ -529,7 +529,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   const openReview = useCallback((r) => { setInfoOpen(false); setReview({ scope: 'uncommitted', ...r, n: Date.now() }); }, []);
   const remote = room.remote;
   const { macs, mac, off } = useMacs(remote);
-  const limits = useLimits(room, mac?.sid || '', !!mac && !off); // 이 에이전트의 사용 한도(한도를 모르는 에이전트는 정보 시트에만 "볼 수 없어요")
+  const { data: limits, refresh: refreshLimits } = useLimitsRefresh(room, mac?.sid || '', !!mac && !off); // 이 에이전트의 사용 한도(한도를 모르는 에이전트는 정보 시트에만 "볼 수 없어요")
   const limit = platformOf(limits, ai);
   const s = useAiScope({ room, remote, scope });
   const approvals = useContext(ApprovalContext);
@@ -601,7 +601,7 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
       <MacPick remote={remote} macs={macs} mac={mac} />
       <MacBanner remote={remote} macs={macs} mac={mac} off={off} />
       {/* 사용 한도 줄은 Mac 처럼 경고 구간에 들었을 때만(평소에는 정보 시트에서 봄). 대화 위 띠가 늘 두 줄로 붙어 있던 것(최종 검토 S15) */}
-      {limit && warnLine(limit, limits?.warnAt) ? <LimitNote data={limits} ai={ai} className="ai-limit" /> : null}
+      {limit && warnLine(limit, limits?.warnAt) ? <LimitNote data={limits} ai={ai} className="ai-limit" onRefresh={refreshLimits} /> : null}
       {head}
       <div className="msg-area">
         <div className="scroll messages ai-thread" ref={scroller} onScroll={onScroll}>

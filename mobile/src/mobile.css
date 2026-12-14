@@ -290,10 +290,12 @@ textarea { resize: none; }
 @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
 /* ---------- 목록 */
-/* 당겨서 새로 고침(parts.jsx usePull): 화살표·글 없이 원 하나. 당기는 동안 원이 차오르고(.pull-ring), 놓으면 같은 자리에서 .spin.lg 로 돌아요. 끝나면 칸이 220ms 에 줄어요. */
+/* 당겨서 새로 고침(parts.jsx usePull): 글 없이 새로고침 아이콘 하나. 당기는 동안 아이콘이 당긴 만큼 돌며 짙어지고(.pull-icon),
+   놓으면 같은 아이콘이 다 읽을 때까지 돌아요(공용 .spin.icon-spin: 도는 움직임만 빌리고 원 테두리는 지움). 끝나면 칸이 220ms 에 줄어요.
+   공용 loading.css 는 아이콘을 돌리지 않지만, 당겨서 새로 고침만은 상용 앱처럼 새로고침 모양이 돌게 해요(2026-12-14 소유자 결정). */
 .pull { display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--sub); transition: height 220ms var(--ease); }
 .pull.dragging { transition: none; }
-.pull-ring { display: block; flex: none; }
+.pull-icon { display: inline-flex; flex: none; line-height: 0; }
 /* 찾기 칸은 모든 화면(대화·사람·새 대화·모델 고르기)에서 같은 모양: 흰 바탕 + 옅은 테두리 */
 .search { display: flex; align-items: center; gap: 8px; margin: .65rem var(--gut) .25rem; padding: 0 8px 0 12px; min-height: 2.75rem; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--field); color: var(--muted); }
 .search input { border: 0; background: none; padding: 0; min-height: 0; height: 100%; box-shadow: none !important; color: var(--ink); }
