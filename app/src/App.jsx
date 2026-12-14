@@ -317,10 +317,11 @@ export default function App() {
   // null: 대화 보기에서 포커스 칸의 대화를 비웁니다(탭은 그대로. 워크스페이스를 바꿔 그 대화가 목록에 없을 때 등).
   // 작업을 보는 중이면 지금 대화가 원래 없으므로 아무것도 하지 않습니다(대화로 돌아오면 마지막 대화가 그대로 보이게).
   // 볼 수 없게 된 대화는 closeRoomView 로 탭을 닫습니다.
-  const setCurrentId = useCallback((id) => {
+  // tab: 'preview'(목록에서 그냥 누름 → 미리보기 탭) · 'pin'(⌘클릭·가운데 클릭 → 고정 탭) · 없음(다른 길: 지금처럼 고정 탭으로 열기), U-039
+  const setCurrentId = useCallback((id, tab = null) => {
     if (popoutRef.current) { setPopoutRoom(id); return; }
     if (id == null) { if (mainViewRef.current === 'chat') chatAct.current({ type: 'deselect' }); return; }
-    chatAct.current({ type: 'open', room: id });
+    chatAct.current({ type: 'open', room: id, preview: tab === 'preview', pin: tab === 'pin' });
     setMainView('chat');
   }, []);
   // 탭·분할 화면을 보이는지(주 창의 대화 보기. 열린 대화가 없어도 그 빈 화면에 왼쪽 목록의 대화를 끌어다 놓을 수 있게 늘 그림)와, 포커스가 없는 칸에 미리 보이는 대화들.
@@ -1296,7 +1297,7 @@ export default function App() {
     }
     openedVia.current = null;
   }, [currentId]);
-  const openRoom = useCallback((id, messageId, threadId, moveFocus = false) => {
+  const openRoom = useCallback((id, messageId, threadId, moveFocus = false, tab = null) => {
     openingRoomRef.current = id; // 바로 뒤 openSide 가 잠깐 여는 옆 칸을 이 방에 묶게(같은 사건 안, 다음 그리기에서 지움)
     setOverlay(null);
     if (config.windowRoomId && id !== config.windowRoomId) {
@@ -1320,7 +1321,7 @@ export default function App() {
     const sp = spacesRef.current.find((x) => x.id === spaceIdRef.current);
     if (row && sp && !visibleInSpace(row, sp)) switchSpace(row.dm ? dmSpaceOf(row, spacesRef.current)?.id : row.spaceId, { keepRoom: true });
     boardLeave.current?.(row?.dm ? 'dm' : 'channel');
-    setCurrentId(id);
+    setCurrentId(id, tab);
   }, [openThread, switchSpace, config.windowRoomId, notify]);
 
   async function acceptInvitation() {
@@ -2982,7 +2983,8 @@ export default function App() {
   };
   const actions = {
     // 일반 글(view 가 있음)은 보낼 줄로: 보내자마자 보이고, 실패·끊김은 그 자리에서 다룹니다. 질문은 지금처럼 서버가 받은 뒤에 붙입니다.
-    post: (body, view, retry = false) => (view && body.kind === 'chat' ? enqueue(roomId, null, body, view) : act(async () => {
+    // 글을 보내면 그 대화의 미리보기 탭은 고정 탭이 돼요(U-039, lib/chatDesk.js 'pin').
+    post: (body, view, retry = false) => (chatAct.current({ type: 'pin', room: roomId }), view && body.kind === 'chat' ? enqueue(roomId, null, body, view) : act(async () => {
       const messages = body.kind === 'question' && body.clientId ? await postQuestion(api, roomId, body, retry)
         : (await api('POST', `/api/rooms/${roomId}/messages`, body)).messages;
       const outcome = postOutcome(snapRef.current, roomId);
@@ -3113,6 +3115,7 @@ export default function App() {
     // 스레드 답글을 채널에도 함께 올리기: 답글이 서버에 닿은 뒤에 같은 글을 채널 본문에 한 번 더 보내요(답글이 실패하면 사본도 보내지 않음).
     // 사본에는 멘션·봇 호출·첨부를 넣지 않아요(알림·봇 호출이 두 번 가지 않게, 이미 답글에 붙은 파일은 서버가 다시 붙이지 못함). 첨부는 "파일 N개" 표시만(meta.fromThreadFiles).
     postThread: (body, view) => {
+      chatAct.current({ type: 'pin', room: roomId });
       const { alsoChannel, ...rest } = body;
       const rootId = threadRef.current?.rootId;
       const also = alsoChannel && rootId != null && body.kind === 'chat' ? { rootId, body: body.body, files: (body.files || []).length } : null;
@@ -3875,7 +3878,7 @@ export default function App() {
         online={online}
         onRoomAction={roomAction} canBeside={workCtl?.canBeside('chat')} onReadAll={readRoomsAll} onNewDm={() => setOverlay({ type: 'dm' })}
         chatGroups={chatGroups} chatGroupSel={chatGroupSel} onChatGroupSel={(id) => savePrefs({ chatGroupSel: id })} dmGroupSel={dmGroupSel} onDmGroupSel={(id) => savePrefs({ dmGroupSel: id })} onChatGroupAction={chatGroupAction}
-        onSelect={(id) => openRoom(id)} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
+        onSelect={(id, how) => openRoom(id, undefined, undefined, false, how?.pin ? 'pin' : 'preview')} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? alertsProps : null}

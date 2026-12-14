@@ -2,6 +2,8 @@
 // 작업 화면의 세션 데스크(sessionDesk.js)와 같은 분할 트리(sessionTree.js)와 칸 계산(sessionGeometry.js)을 씁니다.
 // 다른 점: 칸마다 자기 탭 줄이 있습니다. 트리의 잎은 칸 이름('p1' 같은 문자열)이고, 칸은 { tabs: 대화 번호들, active: 보이는 대화 } 입니다.
 // 한 대화는 한 칸에만 열립니다(다른 칸에서 다시 열면 그 칸으로 옮겨 갑니다).
+// 미리보기 탭(U-039): 목록에서 그냥 누른 대화는 칸의 미리보기 탭(pane.preview, 기울임 제목)으로 열리고, 다음에 그냥 누른 대화가 그 자리를 바꿔 씁니다.
+// 두 번 누르기·⌘클릭·가운데 클릭·글 보내기·끌어 놓기는 고정 탭('pin', 'open' 의 pin)으로 만듭니다. 다른 길(알림·찾기 등)로 연 대화는 지금처럼 고정 탭이에요.
 import { branch, isBranch, replaceTreeAt, splitRatio, treeAt, treeLeaves, treePaths } from './sessionTree.js';
 import { deskGeometry } from './sessionGeometry.js';
 
@@ -21,8 +23,15 @@ function withoutTab(pane, room) {
   const at = pane.tabs.indexOf(room);
   if (at < 0) return pane;
   const tabs = pane.tabs.filter(id => id !== room);
-  return { tabs, active: pane.active !== room ? pane.active : tabs[at] ?? tabs[at - 1] ?? null };
+  return keepPreview({ tabs, active: pane.active !== room ? pane.active : tabs[at] ?? tabs[at - 1] ?? null }, pane.preview);
 }
+
+// 미리보기 탭 표시는 그 탭이 칸에 남아 있을 때만 둡니다.
+function keepPreview(pane, preview) {
+  return preview != null && pane.tabs.includes(preview) ? { ...pane, preview } : pane;
+}
+const pinned = pane => (pane.preview == null ? pane : { tabs: pane.tabs, active: pane.active });
+export const chatPreviewRoom = (state, pid = state.focus) => state.panes[pid]?.preview ?? null;
 
 function setPane(state, pid, pane) {
   return { ...state, panes: { ...state.panes, [pid]: pane } };
@@ -55,7 +64,7 @@ function placeTab(pane, room, index) {
   const tabs = pane.tabs.filter(id => id !== room);
   const at = Number.isInteger(index) ? Math.max(0, Math.min(index, tabs.length)) : tabs.length;
   tabs.splice(at, 0, room);
-  return { tabs, active: room };
+  return keepPreview({ tabs, active: room }, pane.preview === room ? null : pane.preview);
 }
 
 const sameTabs = (a, b) => a.length === b.length && a.every((id, i) => id === b[i]);
@@ -107,11 +116,32 @@ export function chatDesk(state, action) {
   switch (action.type) {
     case 'open': {
       // 이미 열린 대화면 그 칸·탭으로 옮겨 가고, 아니면 포커스 칸(또는 고른 칸)의 끝에 탭을 더합니다.
+      // preview: 목록에서 그냥 누름 → 그 칸의 미리보기 탭 자리를 바꿔 씁니다(없으면 끝에 미리보기 탭). pin: ⌘클릭·가운데 클릭 → 고정 탭.
       const { room } = action;
       if (!validRoomId(room)) return state;
       const at = chatPaneOf(state, room);
-      if (at) return sameSelection(state, at, room) ? state : { ...setPane(state, at, { ...state.panes[at], active: room }), focus: at };
-      return { ...setPane(state, pid, placeTab(state.panes[pid], room)), focus: pid };
+      if (at) {
+        const pane = state.panes[at];
+        const fixed = action.pin && pane.preview === room;
+        if (sameSelection(state, at, room) && !fixed) return state;
+        return { ...setPane(state, at, { ...(fixed ? pinned(pane) : pane), active: room }), focus: at };
+      }
+      const pane = state.panes[pid];
+      if (action.preview && !action.pin) {
+        const slot = pane.preview != null ? pane.tabs.indexOf(pane.preview) : -1;
+        if (slot >= 0) {
+          const tabs = pane.tabs.map(id => (id === pane.preview ? room : id));
+          return { ...setPane(state, pid, { tabs, active: room, preview: room }), focus: pid };
+        }
+        return { ...setPane(state, pid, { ...placeTab(pane, room), preview: room }), focus: pid };
+      }
+      return { ...setPane(state, pid, placeTab(pane, room)), focus: pid };
+    }
+    // 미리보기 탭을 고정 탭으로(탭 두 번 누르기·목록 두 번 누르기·글 보내기)
+    case 'pin': {
+      const at = chatPaneOf(state, action.room);
+      if (!at || state.panes[at].preview !== action.room) return state;
+      return setPane(state, at, pinned(state.panes[at]));
     }
     case 'select': {
       const pane = state.panes[pid];
@@ -137,7 +167,12 @@ export function chatDesk(state, action) {
       const placed = placeTab(pane, action.room, action.to);
       return sameTabs(placed.tabs, pane.tabs) ? state : setPane(state, pid, { ...placed, active: pane.active });
     }
-    case 'drop': return dropRoom(state, action);
+    case 'drop': {
+      // 끌어 놓은 대화는 고정 탭이에요.
+      const next = dropRoom(state, action);
+      const at = next === state ? null : chatPaneOf(next, action.room);
+      return at && next.panes[at].preview === action.room ? setPane(next, at, pinned(next.panes[at])) : next;
+    }
     case 'split': {
       // 작업 화면과 같게: 지금 칸은 보이던 대화를 그대로 두고, 새 칸에는 이 칸의 다른 탭(가장 뒤의 것)을 옮겨 보입니다. 없으면 빈 칸입니다.
       if (action.direction !== 'rows' && action.direction !== 'columns') return state;
@@ -156,7 +191,7 @@ export function chatDesk(state, action) {
       const keep = state.panes[pid];
       const tabs = [...keep.tabs];
       for (const other of chatLeaves(state)) if (other !== pid) tabs.push(...state.panes[other].tabs.filter(id => !tabs.includes(id)));
-      return { ...state, layout: pid, panes: { [pid]: { tabs, active: keep.active } }, focus: pid };
+      return { ...state, layout: pid, panes: { [pid]: keepPreview({ tabs, active: keep.active }, keep.preview) }, focus: pid };
     }
     // 칸 닫기: 그 칸의 탭은 포커스를 받는 이웃 칸으로 옮깁니다. 하나뿐인 칸은 닫지 않습니다.
     case 'closePane': {
@@ -167,7 +202,7 @@ export function chatDesk(state, action) {
       const heir = next.focus;
       if (tabs.length) {
         const pane = next.panes[heir];
-        next = setPane(next, heir, { tabs: [...pane.tabs, ...tabs.filter(id => !pane.tabs.includes(id))], active: pane.active ?? tabs[0] });
+        next = setPane(next, heir, keepPreview({ tabs: [...pane.tabs, ...tabs.filter(id => !pane.tabs.includes(id))], active: pane.active ?? tabs[0] }, pane.preview));
       }
       return pid === wasFocus ? next : { ...next, focus: wasFocus };
     }

@@ -33,3 +33,6 @@
 .chat-preview-avatar { display: inline-flex; flex: none; }
 .chat-preview-composer { margin-bottom: 2px; padding: 13px 14px; border: 1px dashed var(--line-strong); border-radius: var(--cmp-radius); background: var(--surface); color: var(--sub); font-size: var(--fs-meta); cursor: pointer; }
 .chat-preview-wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; color: var(--sub); font-size: var(--fs-meta); }
+
+/* 미리보기 탭(U-039): 목록에서 그냥 누른 대화. 다음에 누른 대화가 이 자리를 바꿔 쓰고, 두 번 누르거나 글을 보내면 고정돼요. */
+.chat-tab.preview .desk-tab-name { font-style: italic; }

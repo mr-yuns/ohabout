@@ -156,3 +156,48 @@ test('U-038: 그룹 칩 ⋯(오른쪽 클릭과 같은 메뉴)·넘치면 끝 �
   assert.doesNotMatch(sort, /footer=|readAll/);
   assert.match(side, /<Menu anchor=\{moreMenu\}[^\n]*\n\s*<MenuItem icon=\{<Icon\.CheckAll size=\{16\} \/>\} disabled=\{!unreadIds\.length\}/);
 });
+
+test('U-039: 목록에서 그냥 누르면 미리보기 탭 하나를 바꿔 쓰고, 두 번 누르기·⌘클릭·글 보내기·끌어 놓기는 고정', async () => {
+  const { chatDesk, initialChatDesk, chatPreviewRoom } = await import('../src/lib/chatDesk.js');
+  let s = initialChatDesk();
+  for (const room of [1, 2, 3, 4, 5, 6]) s = chatDesk(s, { type: 'open', room, preview: true });
+  assert.deepEqual(s.panes.p1.tabs, [6], '여섯 번 눌러도 탭은 하나');
+  assert.equal(chatPreviewRoom(s), 6);
+  s = chatDesk(s, { type: 'pin', room: 6 });
+  assert.equal(chatPreviewRoom(s), null);
+  s = chatDesk(s, { type: 'open', room: 7, preview: true });
+  s = chatDesk(s, { type: 'open', room: 8, preview: true });
+  assert.deepEqual(s.panes.p1.tabs, [6, 8], '고정 탭은 남고 미리보기 자리만 바뀜');
+  // ⌘클릭(pin): 새로 열면 고정 탭, 미리보기 탭이면 고정
+  s = chatDesk(s, { type: 'open', room: 9, pin: true });
+  assert.deepEqual(s.panes.p1.tabs, [6, 8, 9]);
+  assert.equal(chatPreviewRoom(s), 8);
+  s = chatDesk(s, { type: 'open', room: 8, pin: true });
+  assert.equal(chatPreviewRoom(s), null);
+  // 다른 길(알림·찾기)로 열면 지금처럼 고정 탭, 이미 열린 미리보기 탭은 그대로
+  s = chatDesk(s, { type: 'open', room: 10, preview: true });
+  s = chatDesk(s, { type: 'open', room: 11 });
+  assert.deepEqual(s.panes.p1.tabs, [6, 8, 9, 10, 11]);
+  assert.equal(chatPreviewRoom(s), 10);
+  s = chatDesk(s, { type: 'open', room: 10 });
+  assert.equal(chatPreviewRoom(s), 10);
+  // 미리보기 탭을 닫으면 표시도 사라짐
+  s = chatDesk(s, { type: 'close', room: 10 });
+  assert.equal(chatPreviewRoom(s), null);
+  // 끌어 놓은 대화는 고정
+  s = chatDesk(s, { type: 'open', room: 12, preview: true });
+  s = chatDesk(s, { type: 'drop', room: 12, target: { pane: 0, zone: 'right' } });
+  assert.equal(chatPreviewRoom(s, 'p1'), null);
+  assert.equal(Object.values(s.panes).some((p) => p.preview != null), false);
+  // 화면 연결
+  const app = src('App.jsx');
+  assert.match(app, /onSelect=\{\(id, how\) => openRoom\(id, undefined, undefined, false, how\?\.pin \? 'pin' : 'preview'\)\}/);
+  assert.match(app, /chatAct\.current\(\{ type: 'open', room: id, preview: tab === 'preview', pin: tab === 'pin' \}\)/);
+  assert.equal((app.match(/chatAct\.current\(\{ type: 'pin', room: roomId \}\)/g) || []).length, 2, '본문·스레드 글 보내기');
+  const side = src('components/Sidebar.jsx');
+  assert.match(side, /onClick=\{\(e\) => onSelect\(r\.id, \{ pin: e\.metaKey \|\| e\.ctrlKey \}\)\}/);
+  assert.match(side, /onDoubleClick=\{\(\) => onSelect\(r\.id, \{ pin: true \}\)\} onAuxClick=/);
+  const desk = src('components/ChatDesk.jsx');
+  assert.match(desk, /onDoubleClick=\{previewTab \? \(\) => act\(\{ type: 'pin', room \}\) : undefined\}/);
+  assert.match(src('chatDesk.css'), /\.chat-tab\.preview \.desk-tab-name \{ font-style: italic; \}/);
+});

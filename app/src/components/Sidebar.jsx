@@ -124,7 +124,8 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
   return (
     <div className={`room-row-wrap${menu ? ' menu-open' : ''}${enter ? ` ${enter.className}` : ''}`} data-flip={r.id} style={enter?.style} onContextMenu={(e) => { e.preventDefault(); setMenu(e.currentTarget.querySelector('.room-more')); }}>
       {/* 끌어서 대화 화면의 칸에 놓으면 그 칸에 열거나 칸을 나눠 엽니다(components/ChatDesk.jsx). */}
-      <button className={`room-row${active ? ' active' : ''}${unread ? ' unread' : ''}${r.muted ? ' muted' : ''}`} onClick={() => onSelect(r.id)}
+      <button className={`room-row${active ? ' active' : ''}${unread ? ' unread' : ''}${r.muted ? ' muted' : ''}`} onClick={(e) => onSelect(r.id, { pin: e.metaKey || e.ctrlKey })}
+        onDoubleClick={() => onSelect(r.id, { pin: true })} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onSelect(r.id, { pin: true }); } }}
         data-drag-source="list" data-drag-id={r.id} data-drag-kind="chat" data-drag-dm={r.dm ? '1' : '0'} data-drag-label={r.title} title={r.title} aria-current={active ? 'page' : undefined}>
         {/* 줄 앞 표시: 다이렉트 메시지는 상대의 작은 아바타(+ 접속 점: 접속 중이면 초록, 접속하지 않으면 회색, 연결이 끊긴 동안은 없음), 채널은 채널 이름 첫 글자의 색 타일(ui.jsx RoomTile) */}
         {r.dm ? (
