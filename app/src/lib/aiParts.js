@@ -5,6 +5,7 @@ import { FOREIGN_CHOICES, foreignChoices, foreignTitleOf } from '../../core/flow
 import { roomPlace } from '../../core/roomTerms.mjs';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
+import { waitTaskKey } from './waitCounts.js';
 export { FOREIGN_CHOICES, foreignChoices };
 
 export const emptyLive = () => ({ streamId: null, seq: 0, kind: '', startedAt: 0, parts: [], queue: [], extra: {} });
@@ -592,24 +593,30 @@ export function approvalRoomName(req) {
 
 const waitKey = (x) => (x.choice ? 'chat.turn.aiWaitChoice' : x.form ? 'chat.turn.aiWaitForm' : 'chat.turn.aiWaitApproval');
 /**
- * 위쪽 알림 줄의 글 한 줄: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목을 붙이지 않음). 긴 제목은 CSS 말줄임으로 줄여요.
- * 여러 건에 요청한 쪽(에이전트·작업 공간)이나 종류(승인·질문·입력)가 섞이면 첫 건의 주어로 묶지 않고 주어 없이 "승인·답을 기다리는 작업 4건"(최종 검토 M5).
+ * 위쪽 알림 줄의 글 한 줄(U-008, 두 앱 같은 글).
+ *  · 작업 하나: "Claude Code가 승인을 기다려요 · ‘대화 제목’"(지금 보는 대화면 제목 없이). 같은 작업의 요청 여러 건은 작업 하나로 봐요.
+ *  · 작업 여럿: "다른 작업 {n}개가 승인·답을 기다려요 · ‘첫 작업 이름’"(currentId 가 있으면 지금 연 작업은 빼고 세요),
+ *    currentId 가 없으면(폰) "작업 {n}개가 …". 작업 열쇠는 lib/waitCounts.js waitTaskKey(수 세기와 같은 규칙).
+ * 긴 제목은 CSS 말줄임으로 줄여요.
  */
 /** 위쪽 승인 띠에 올릴 요청: 지금 보는 방(또는 에이전트 작업)과 관련된 것만(방이 없는 요청 포함). 다른 방의 요청은 종·막대 배지·홈 카드로 알려요(2026-12 점검 M-04). */
 export const approvalsHere = (list, currentId) => (list || []).filter((a) => !a.roomId || a.roomId === currentId);
 
 export function approvalBannerText(list, currentId) {
-  const first = list[0];
+  const first = list?.[0];
   if (!first) return '';
-  const waiting = waitKey(first);
-  const here = first.roomId === currentId || !first.roomId;
-  const name = here ? '' : approvalRoomName(first) || t(typeof first.roomId === 'string' ? 'ai.banner.agentTask' : 'ai.banner.otherPlace');
-  const more = list.length > 1;
-  const subject = approvalSubject(first);
-  if (more && list.some((x) => waitKey(x) !== waiting || approvalSubject(x) !== subject)) return t(name ? 'ai.banner.mixedIn' : 'ai.banner.mixed', { n: list.length, name });
-  const base = t(waiting, { subject });
-  if (!more && !name) return base;
-  return t(`ai.banner.${more ? (name ? 'moreIn' : 'more') : 'in'}`, { base, n: list.length, name });
+  const cur = currentId == null ? null : String(currentId);
+  const keys = [...new Set(list.map(waitTaskKey))];
+  if (keys.length === 1) {
+    const here = waitTaskKey(first) === cur || !first.roomId;
+    const name = here ? '' : approvalRoomName(first) || t(typeof first.roomId === 'string' ? 'ai.banner.agentTask' : 'ai.banner.otherPlace');
+    const base = t(waitKey(first), { subject: approvalSubject(first) });
+    return name ? t('ai.banner.in', { base, name }) : base;
+  }
+  const others = cur == null ? keys : keys.filter((k) => k !== cur);
+  const firstOther = list.find((x) => others.includes(waitTaskKey(x)));
+  const name = (firstOther && approvalRoomName(firstOther)) || '';
+  return t(cur == null ? 'ai.banner.tasks' : 'ai.banner.otherTasks', { n: others.length, name });
 }
 
 /**

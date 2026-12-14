@@ -176,11 +176,10 @@ export default {
   banner: {
     agentTask: '에이전트 작업',
     otherPlace: '다른 채널이나 다이렉트 메시지',
-    more: '{base} ({n}건)',
     in: '{base} · ‘{name}’',
-    moreIn: '{base} ({n}건) · ‘{name}’',
-    mixed: '승인·답을 기다리는 작업 {n}건',
-    mixedIn: '승인·답을 기다리는 작업 {n}건 · ‘{name}’ 외',
+    // 여러 작업(U-008): 지금 연 작업은 빼고 세요('다른'), 이름은 첫 작업
+    otherTasks: (p) => `다른 작업 ${p.n}개가 승인·답을 기다려요${p.name ? ` · ‘${p.name}’` : ''}`,
+    tasks: (p) => `작업 ${p.n}개가 승인·답을 기다려요${p.name ? ` · ‘${p.name}’` : ''}`,
   },
   questionState: {
     asking: '답을 기다리는 중',

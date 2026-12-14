@@ -176,11 +176,10 @@ export default {
   banner: {
     agentTask: 'Agent task',
     otherPlace: 'Another channel or direct message',
-    more: '{base} ({n})',
     in: '{base} · "{name}"',
-    moreIn: '{base} ({n}) · "{name}"',
-    mixed: '{n} tasks waiting for approval or an answer',
-    mixedIn: '{n} tasks waiting for approval or an answer · "{name}" and more',
+    // Several tasks (U-008): the open task is not counted ("other"); the name is the first task's
+    otherTasks: (p, h) => `${h.plural(p.n, { one: '# other task is', other: '# other tasks are' })} waiting for approval or an answer${p.name ? ` · "${p.name}"` : ''}`,
+    tasks: (p, h) => `${h.plural(p.n, { one: '# task is', other: '# tasks are' })} waiting for approval or an answer${p.name ? ` · "${p.name}"` : ''}`,
   },
   questionState: {
     asking: 'Waiting for your answer',

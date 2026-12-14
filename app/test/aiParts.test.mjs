@@ -71,19 +71,22 @@ test('승인 표시 위치: 보는 방은 승인 칸(창이 닫혀 있으면 가
   assert.deepEqual(approvalPlacement([a], { currentId: 10, aiShown: false, dismissed: new Set([1]) }), { modal: null, banner: [a] }); // 닫으면 알림 줄에 남음
   assert.equal(approvalPlacement([c], { currentId: 10, aiShown: true }).modal, c); // 되묻는 선택지는 창으로
   // 알림 줄 글은 "{주어} 승인을 기다려요 · ‘대화 제목’"(최종 디자인 검토 B4: 두 앱 같은 글, 긴 제목은 끝에 두어 CSS 말줄임)
-  assert.equal(approvalBannerText([b, a], 10), '내 에이전트가 승인을 기다려요 (2건) · ‘주문’');
+  assert.equal(approvalBannerText([b, a], 10), '다른 작업 1개가 승인·답을 기다려요 · ‘주문’', '여러 작업: 지금 연 작업은 빼고 "다른 작업 N개"(U-008)');
+  assert.equal(approvalBannerText([b, { ...b, id: 9 }], 10), '내 에이전트가 승인을 기다려요 · ‘주문’', '같은 작업의 요청 여러 건은 작업 하나');
   assert.equal(approvalBannerText([a], 10), '내 에이전트가 승인을 기다려요');
   assert.equal(approvalBannerText([{ ...b, choice: true }], 10), '내 에이전트가 묻고 있어요 · ‘주문’');
-  // 에이전트나 종류가 섞이면 주어 없이(첫 건의 에이전트로 모두를 부르지 않음), 영어 제목의 "Agent · "도 뗌(최종 검토 M5)
+  // 작업이 여럿이면 주어 없이 작업 수(첫 건의 에이전트로 모두를 부르지 않음), 영어 제목의 "Agent · "도 뗌(최종 검토 M5)
   const codex = { id: 5, roomId: 'solo:codex:x', ai: 'codex', roomTitle: 'Agent · 주문 내역 CSV 내보내기 추가' };
   const claudeAsk = { id: 6, roomId: 'solo:claude:y', ai: 'claude', choice: true, roomTitle: '에이전트 · 질문' };
   const mixed = [codex, { ...codex, id: 7 }, { ...codex, id: 8 }, claudeAsk];
-  assert.equal(approvalBannerText(mixed, 10), '승인·답을 기다리는 작업 4건 · ‘주문 내역 CSV 내보내기 추가’ 외');
-  assert.equal(approvalBannerText([codex, b], 'solo:codex:x'), '승인·답을 기다리는 작업 2건', '보는 대화의 요청이 먼저면 이름 없이');
+  assert.equal(approvalBannerText(mixed, 10), '다른 작업 2개가 승인·답을 기다려요 · ‘주문 내역 CSV 내보내기 추가’');
+  assert.equal(approvalBannerText([codex, b], 'solo:codex:x'), '다른 작업 1개가 승인·답을 기다려요 · ‘주문’', '보는 대화는 빼고 셈');
+  assert.equal(approvalBannerText(mixed, null), '작업 2개가 승인·답을 기다려요 · ‘주문 내역 CSV 내보내기 추가’', '지금 연 작업이 없으면(폰) "다른" 없이');
   assert.equal(approvalBannerText([codex], 10), 'Codex가 승인을 기다려요 · ‘주문 내역 CSV 내보내기 추가’');
   setLocale('en');
   try {
-    assert.equal(approvalBannerText(mixed, 10), '4 tasks waiting for approval or an answer · "주문 내역 CSV 내보내기 추가" and more');
+    assert.equal(approvalBannerText(mixed, 10), '2 other tasks are waiting for approval or an answer · "주문 내역 CSV 내보내기 추가"');
+    assert.equal(approvalBannerText([codex, b], 'solo:codex:x'), '1 other task is waiting for approval or an answer · "주문"');
     assert.equal(approvalBannerText([{ ...codex, roomTitle: 'Home · Fix cart' }], 10), 'Codex needs approval · "Fix cart"');
   } finally { setLocale('ko'); }
 });

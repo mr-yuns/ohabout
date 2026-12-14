@@ -432,4 +432,18 @@ export default {
     updateAsk: '{version} 버전으로 업데이트할까요?',
     installCmd: '{version} 버전 설치 명령을 복사할까요?\n터미널에 붙여 넣어 실행해 주세요.\n{command}',
   },
+  // 기다리는 일 수 이름(U-008, lib/waitCounts.js): 묶음 이름 + 수, 내역은 ' · ' 로 이어요
+  turn: {
+    total: '내 차례 {n}',
+    agentTasks: '답을 기다리는 작업 {n}',
+    approvals: '에이전트 승인 {n}',
+    agentQuestions: '에이전트 질문 {n}',
+    svc: '서비스 봇 확인 {n}',
+    decisions: '판정 {n}',
+    questions: '사람 질문 {n}',
+    subApprovals: '승인 {n}',
+    subQuestions: '질문 {n}',
+    subDecisions: '판정 {n}',
+    breakdown: (p) => [].concat(p.parts ?? []).filter(Boolean).join(' · '),
+  },
 };
