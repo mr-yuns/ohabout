@@ -72,3 +72,19 @@ test('U-103 판정 단추 글 = 결과 글(기술 검토 가능·조건부 가�
   assert.deepEqual(['approve', 'conditional', 'reject'].map((o) => ko(`chat.fmt.tech.${o}`)), ['가능', '조건부 가능', '불가']);
   assert.deepEqual(['approve', 'conditional', 'reject'].map((o) => ko(`chat.fmt.review.${o}`)), ['동의', '조건부 동의', '반대']);
 });
+
+test('U-095 당기기: 채널 둘러보기·사람 고르기·방 안 찾기·채널 설정(고친 칸이 없을 때만)·방(아래 끝)·채널 정보 시트', () => {
+  for (const f of ['BrowseChannels.jsx', 'PeoplePick.jsx', 'RoomMessageSearch.jsx', 'RoomSettings.jsx']) assert.match(read(`ui/${f}`), /usePull\(/, f);
+  assert.match(read('ui/RoomSettings.jsx'), /\{\.\.\.\(pull && !edited \? pull\.bind : \{\}\)\}/);
+  assert.match(read('ui/RoomScreen.jsx'), /usePull\(pullRoom, \{ edge: 'bottom' \}\)/);
+  assert.match(read('ui/RoomDetails.jsx'), /onPull=\{denied \? null : pullDetails\}/);
+  assert.match(read('mobile.css'), /html\.kb-fit \.tabbar \{ display: none; \}/);
+});
+
+test('U-106 채널 설정: 전송 동의는 설정으로 잇는 한 줄, 바로 저장되는 칸 표시, [저장] 위 범위 안내', () => {
+  const src = read('ui/RoomSettings.jsx');
+  assert.doesNotMatch(src, /AiConsentSettings/);
+  assert.match(src, /title=\{t\('mobile\.roomSettings\.consentWhere'\)\} onClick=\{\(\) => c\.go\('settings\.aiPermissions'\)\}/);
+  assert.match(src, /<p className="dock-hint">\{t\('mobile\.roomSettings\.saveScope'\)\}<\/p>/);
+  assert.match(read('ui/RoomBotSettings.jsx'), /<small className="rs-auto">\{t\('mobile\.roomSettings\.autoSaved'\)\}<\/small>/);
+});

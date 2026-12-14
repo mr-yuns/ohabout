@@ -4,8 +4,9 @@ import { useT } from '@app/lib/i18n.jsx';
 import { filterRoomHits, findRoomMessageBatch, refreshRoomSearchHit } from './roomSearch.js';
 import { SEARCH_KINDS, SEARCH_PERIODS, filterLabel } from '@app/lib/searchFilters.js';
 import './search.css';
-import { Icon, LoadingLine, errorText, haptic } from './parts.jsx';
+import { Icon, LoadingLine, errorText, haptic, usePull } from './parts.jsx';
 import { thisRoom } from '@core/roomTerms.mjs';
+import { useFadeEdges } from './ChatGroups.jsx';
 
 const usable = (q) => (String(q || '').trim().length >= 2 ? q : ''); // 검색어는 두 글자부터(Mac 찾기 창과 같음), 그보다 짧으면 칩만으로
 const inaccessible = (error) => [401, 403, 404].includes(error?.status)
@@ -139,6 +140,17 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
     }
   }
 
+  // 당겨서 다시 찾기(U-095): 지금 검색어·칩으로 처음부터 다시 찾아요. 보이던 결과는 새 결과가 올 때까지 그대로, 실패는 당기기 실패 줄로(던져요).
+  const pull = usePull(async () => {
+    if ((query.trim().length < 2 && !filtered) || request.current) return;
+    const out = await findRoomMessageBatch(room, { roomId, threadId, query: usable(query), before: null, filtered });
+    const hits = out.hits.map((hit) => refreshRoomSearchHit(hit, changes.current.get(hit.id), usable(query))).filter(Boolean);
+    setError('');
+    setResult({ query, hits, before: out.before, partial: !!out.partial });
+  });
+
+  const [chipRow, chipEdges] = useFadeEdges([open]); // 칩 줄이 넘치면 끝을 흐리게(U-108)
+
   function select(id) {
     haptic('tap');
     cancel();
@@ -168,7 +180,7 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
         </form>
         <button type="button" className="ms-cancel" data-close onClick={() => { haptic('tap'); cancel(); onClose(); }}>{t('common.cancel')}</button>
       </header>
-      <div className="room-find-filters" role="group" aria-label={t('nav.search.filters')}>
+      <div ref={chipRow} className={`room-find-filters${chipEdges}`} role="group" aria-label={t('nav.search.filters')}>
         <select aria-label={t('nav.search.sender')} value={authorId ?? ''} onChange={(event) => setAuthorId(Number(event.target.value) || null)}>
           <option value="">{t('nav.search.sender')}</option>
           {[...senders].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -176,7 +188,8 @@ export default function RoomMessageSearch({ room, roomId, threadId, spaceId, use
         {SEARCH_PERIODS.map((p) => <button type="button" key={p.id} aria-pressed={period === p.id} onClick={() => { haptic('select'); setPeriod(period === p.id ? '' : p.id); }}>{p.label}</button>)}
         {SEARCH_KINDS.map((k) => <button type="button" key={k.id} aria-pressed={kind === k.id} onClick={() => { haptic('select'); setKind(kind === k.id ? '' : k.id); }}>{k.label}</button>)}
       </div>
-      <div className="scroll list-scroll">
+      <div className="scroll list-scroll" {...pull.bind}>
+        {pull.indicator}
         {error ? <p className="room-search-note" role="alert">{error}</p> : null}
         {hits.length ? (
           <section className="room-find-card">
