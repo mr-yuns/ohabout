@@ -165,3 +165,9 @@
 /* U-036: 새 채널·새 다이렉트 메시지 창. 꺼진 까닭은 단추 바로 옆(오른쪽 묶음) 한 줄, 사람 목록은 낮게 해 이름 칸이 묻히지 않게 */
 .foot-reason.foot-why { margin-left: auto; margin-right: 4px; text-align: right; }
 .pick-list.compact { max-height: 188px; }
+
+/* U-037: 프로필 창 발판 왼쪽 ⋯(사람 동작), 이름을 찾는 동안의 뼈대 */
+.profile-dialog .modal-foot .profile-more { margin-right: auto; }
+.profile-card-name .profile-sk-name { display: block; width: 120px; height: 18px; border-radius: var(--r-chip); }
+.profile-lines .profile-sk-line { display: block; width: 70%; height: 14px; border-radius: var(--r-chip); }
+.profile-lines .profile-sk-line + .profile-sk-line { width: 52%; }

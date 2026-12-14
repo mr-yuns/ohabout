@@ -272,7 +272,9 @@ function OnlineButton({ count = 0, spaceId, spaceName = '', meId, onDm }) {
   const [users, setUsers] = useState(null);
   const close = () => setAnchor(null);
   const gate = useRef(null);
-  if (!gate.current) gate.current = createClickGate({ onSingle: (id) => { setAnchor(null); openProfile({ userId: id }); }, onDouble: (id) => { setAnchor(null); if (id !== meId) onDm?.(id); } });
+  const usersRef = useRef(null); // 프로필 창에 이름·직함을 함께 넘겨요(이름을 모른 채 열지 않게, U-037)
+  usersRef.current = users;
+  if (!gate.current) gate.current = createClickGate({ onSingle: (id) => { setAnchor(null); const u = usersRef.current?.find((x) => x.id === id); openProfile({ userId: id, person: u ? { name: u.name, title: u.title, email: u.email } : null }); }, onDouble: (id) => { setAnchor(null); if (id !== meId) onDm?.(id); } });
   useEffect(() => () => gate.current.cancel(), []);
   // 열 때(또는 워크스페이스가 바뀔 때)는 비우고 새로 받아요.
   useEffect(() => { if (anchor) setUsers(null); }, [anchor, spaceId]);

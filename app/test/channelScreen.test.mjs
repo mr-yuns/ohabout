@@ -224,3 +224,24 @@ test('U-036: 새 채널·새 다이렉트 메시지 창: 꺼진 까닭은 단추
   assert.match(src('chatFidelity.css'), /\.foot-reason\.foot-why \{ margin-left: auto;/);
   assert.match(src('chatFidelity.css'), /\.pick-list\.compact \{ max-height: 188px; \}/);
 });
+
+test('U-037: 프로필 창: 신고·차단은 발판 왼쪽 ⋯, 이름을 찾는 동안 뼈대, 실패면 한 줄 + [다시 시도]', async () => {
+  const { default: ProfileDialog } = await load('dialogs/ProfileDialog.jsx', 'profile');
+  const base = { person: { userId: 8, name: '박밥', email: 'bob@example.com' }, lines: [{ key: 'email', label: '이메일', value: 'bob@example.com', copy: true }], presence: '', online: false, action: 'dm', favorite: false,
+    onToggleFavorite() {}, onDm() {}, onClose() {}, onReport() {}, canBlock: true };
+  const html = renderToStaticMarkup(React.createElement(ProfileDialog, base));
+  assert.doesNotMatch(html, /danger-text|btn text danger/, '본문에 신고·차단 단추 없음');
+  assert.match(html, /class="[^"]*profile-more[^"]*"[^>]*aria-label="사람 동작 더 보기"/);
+  assert.ok(html.indexOf('profile-more') < html.indexOf('즐겨찾는 사람에 추가') && html.indexOf('즐겨찾는 사람에 추가') < html.indexOf('메시지 보내기'), '⋯ 왼쪽, 오른쪽에 즐겨찾기·메시지 보내기');
+  const loading = renderToStaticMarkup(React.createElement(ProfileDialog, { ...base, person: { userId: 8, name: '' }, lines: [], load: 'loading' }));
+  assert.match(loading, /profile-sk-name/);
+  assert.doesNotMatch(loading, /이름을 알 수 없어요/);
+  const failed = renderToStaticMarkup(React.createElement(ProfileDialog, { ...base, person: { userId: 8, name: '' }, lines: [], load: 'failed', onRetry() {} }));
+  assert.match(failed, /프로필을 불러오지 못했어요\./);
+  assert.match(failed, /다시 시도/);
+  const s = src('dialogs/ProfileDialog.jsx');
+  // 차단·차단 해제는 지금처럼 확인을 받은 뒤
+  assert.match(s, /\{asking && <Confirm title=\{blocked \? t\('misc\.block\.askUnblock'/);
+  assert.match(s, /run: \(\) => setAsking\(true\)/);
+  assert.match(src('components/Rail.jsx'), /openProfile\(\{ userId: id, person: u \? \{ name: u\.name, title: u\.title, email: u\.email \} : null \}\)/);
+});
