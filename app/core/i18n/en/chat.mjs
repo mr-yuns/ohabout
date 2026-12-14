@@ -665,6 +665,8 @@ export default {
     zoom: 'Expand this pane',
     unsplit: 'Remove split',
     reopen: 'Reopen closed tab',
+    listMore: 'List menu',
+    groupMore: '{name} group menu',
   },
   poll: {
     deadlineFuture: 'Set the closing date and time to later than now.',

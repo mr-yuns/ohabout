@@ -136,3 +136,23 @@ test('U-028: 목록·둘러보기·정보 칸은 맨 위 당기기, 채널 대�
   assert.match(tp, /usePullRefresh\(async \(\) => \{ await onPage\?\.\('refresh'\); \}, \{ scrollRef: scroll, edge: 'bottom'/);
   assert.match(tp, /<PullRefresh pull=\{pull\} \/>\n\s*<\/div>/);
 });
+
+test('U-038: 그룹 칩 ⋯(오른쪽 클릭과 같은 메뉴)·넘치면 끝 흐림·채널 0개면 칩 줄 숨김·빈 목록은 둘러보기만·스레드·북마크 줄·모두 읽음은 머리 ⋯', () => {
+  const side = src('components/Sidebar.jsx');
+  const rows = side.slice(side.indexOf('function GroupRows('), side.indexOf('function QuickRows('));
+  assert.match(rows, /className="c-gmore" aria-label=\{t\('chat\.desk\.groupMore', \{ name: g\.name \}\)\}/);
+  assert.match(rows, /setMenu\(open \? null : \{ id: g\.id, anchor: e\.currentTarget \}\)/);
+  assert.match(rows, /onContextMenu=\{\(e\) => \{ e\.preventDefault\(\); setMenu\(\{ id: g\.id, anchor: e\.currentTarget \}\); \}\}/);
+  assert.match(rows, /data-fade=\{fade \|\| undefined\}/);
+  const css = src('chatFidelity.css');
+  assert.match(css, /\.c-groups\[data-fade="end"\] \{[^}]*mask-image/);
+  assert.match(css, /\.c-gchip\.on svg \{ color: var\(--sub\); fill: none; \}/);
+  assert.match(side, /const groupRows = ofKind\.length > 0 && /);
+  assert.doesNotMatch(side, /className="btn sm primary" onClick=\{onNew\}/);
+  assert.doesNotMatch(side, /className="btn sm primary" onClick=\{onNewDm\}/);
+  assert.match(side, /quick\.onBookmarks && \(/);
+  // 정렬 메뉴는 정렬만, 모두 읽음은 목록 머리 ⋯
+  const sort = side.slice(side.indexOf('const sortButton = ('), side.indexOf('const moreButton'));
+  assert.doesNotMatch(sort, /footer=|readAll/);
+  assert.match(side, /<Menu anchor=\{moreMenu\}[^\n]*\n\s*<MenuItem icon=\{<Icon\.CheckAll size=\{16\} \/>\} disabled=\{!unreadIds\.length\}/);
+});

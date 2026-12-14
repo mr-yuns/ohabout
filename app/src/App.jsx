@@ -3879,7 +3879,7 @@ export default function App() {
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? alertsProps : null}
-        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }) }}
+        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
         onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
@@ -3902,7 +3902,6 @@ export default function App() {
         <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} connNote={connNote} connStrip={connStrip} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
           onBookmark={snap.me ? async (m, on) => { try { setBookmarkRefs(await window.room.bookmarkSet(snap.room.id, m.id, on)); } catch (e) { notify(e.message, null, 'error'); } } : undefined}
-          onShowBookmarks={() => setOverlay({ type: 'bookmarks' })}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
           onPopout={snap.me && !config.windowRoomId ? () => window.room.openRoomWindow(snap.room.id).catch(e => notify(e.message, null, 'error')) : undefined}
           missed={missed && missed.roomId === snap.room.id ? missed : null} onSummarize={actions.summarize} onDismissMissed={() => setMissed(null)} onTicket={actions.ticket} onAskAi={actions.askAi}

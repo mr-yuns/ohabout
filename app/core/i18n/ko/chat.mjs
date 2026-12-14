@@ -671,6 +671,8 @@ export default {
     zoom: '현재 칸 확대',
     unsplit: '분할 해제',
     reopen: '닫은 탭 다시 열기',
+    listMore: '목록 메뉴',
+    groupMore: '{name} 그룹 메뉴',
   },
   poll: {
     deadlineFuture: '마감 날짜와 시간을 지금보다 뒤로 정해 주세요.',

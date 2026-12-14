@@ -26,7 +26,8 @@
 .c-gchip { position: relative; height: var(--h-sm); padding: 0 var(--sp-3); border: 0; background: transparent; border-radius: var(--r-ctl); font-size: var(--fs-meta); font-weight: 500; color: var(--sub); /* 도구 칩(SPEC 1.4) */ display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; transition: color .14s, background .14s; }
 .c-gchip:hover:not(.on) { background: var(--side-hover); color: var(--ink); }
 .c-gchip.on { background: var(--surface); color: var(--ink); font-weight: 500; box-shadow: var(--shadow-soft), 0 0 0 1px var(--side-line); }
-.c-gchip.on svg { color: var(--warn-ink); fill: currentColor; }
+/* 그룹 칩의 폴더 아이콘은 즐겨찾기 별(노란 채움)과 헷갈리지 않게 글자색 그대로(U-038) */
+.c-gchip.on svg { color: var(--sub); fill: none; }
 .c-gchip b { font-size: var(--fs-caption); font-weight: 600; color: var(--on-accent); background: var(--accent); border-radius: var(--r-chrome); min-width: 16px; height: 16px; padding: 0 var(--sp-1); display: inline-grid; place-items: center; }
 .c-gchip.add { width: var(--h-sm); padding: 0; justify-content: center; color: var(--muted); }
 .c-groups .side-group-add { width: var(--h-sm); height: var(--h-sm); padding: 0; margin: 0; } /* 옆 묶음 칩(28)과 같은 높이 */
@@ -145,3 +146,13 @@
 .skel-composer.offline { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 12px 10px 10px 16px; color: var(--muted); font-size: var(--fs-body); }
 .skel-composer.offline .skel-ph { align-self: flex-start; min-width: 0; }
 .skel-composer.offline .send { margin-left: 0; opacity: .5; }
+
+/* U-038: 그룹 칩 끝의 ⋯(마우스를 올리거나 포커스가 있을 때, 메뉴가 열려 있을 때). 칩 줄이 넘치면 가려진 쪽 끝을 흐려요. */
+.c-gchip-wrap { position: relative; display: inline-flex; flex: none; }
+.c-gmore { position: absolute; top: 2px; right: 2px; bottom: 2px; width: 22px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-chrome); background: var(--side-hover); color: var(--sub); opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }
+.c-gchip-wrap:hover .c-gmore, .c-gchip-wrap:focus-within .c-gmore, .c-gchip-wrap.menu-open .c-gmore { opacity: 1; pointer-events: auto; }
+.c-gchip-wrap .c-gchip.on + .c-gmore { background: var(--surface); }
+.c-gmore:hover { color: var(--ink); }
+.c-groups[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+.c-groups[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 24px), transparent); }
+.c-groups[data-fade="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent); }

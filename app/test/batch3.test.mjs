@@ -267,11 +267,12 @@ test('#42 홈: 대화 목록 대신 혼자 쓰는 내 AI. 첫 대화가 없을 �
   assert.ok(!home.includes('home-actions') && !home.includes('onSearch') && !home.includes('hasJoined'));
   assert.ok(!home.includes('채팅 둘러보기') && !home.includes('onBrowse'));
   const side = read('src/components/Sidebar.jsx');
-  // 채널 목록의 빈 상태(시안 nav.ch.empty): 참여한 채널이 없어요 + [새 채널]. 새 채널은 머리의 + 와 ⌘N 으로도
-  for (const t of ['label="채널"', '참여한 채널이 없어요.', '새 채널</button>', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
+  // 채널 목록의 빈 상태: 참여한 채널이 없어요 + [채널 둘러보기]만(U-038). 새 채널은 머리의 + 와 ⌘N, 오른쪽 칸 하나(U-018)
+  for (const t of ['label="채널"', '참여한 채널이 없어요.', '다이렉트 메시지가 없어요.']) assert.ok(side.includes(t), t);
+  assert.ok(!side.includes('새 채널</button>'), '빈 목록의 [새 채널] 은 뺌');
   assert.match(side, /label="새 채널" shortcut="⌘N"/); // 머리의 +
   assert.doesNotMatch(side, /그룹 채팅|새 채팅/);
-  // 공개 채널 찾기: 채널 목록 머리의 [채널 둘러보기]와 빈 상태의 두 번째 단추(홈 화면에는 없음)
+  // 공개 채널 찾기: 채널 목록 머리의 [채널 둘러보기]와 빈 상태의 단추(홈 화면에는 없음)
   assert.ok(side.includes('채널 둘러보기') && side.includes('onBrowse') && !side.includes('room-lock'));
   assert.ok(!read('src/home.css').includes('.home-actions'));
 });

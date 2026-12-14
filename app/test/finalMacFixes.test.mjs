@@ -51,13 +51,14 @@ test('2 채널 목록 그룹 칩은 groupsForList 로 그 종류만 세어 DM �
   assert.match(read('src/components/Sidebar.jsx'), /const shownGroups = list === 'channel' \|\| list === 'dm' \? groupsForList\(chatGroups, groupKind, kindOf\) : \[\];/);
 });
 
-test('3 빠른 줄은 스레드 하나, 홈 질문 카드는 내 차례 창', () => {
+test('3 빠른 줄은 스레드·북마크(두 창 입구, U-038), 홈 질문 카드는 내 차례 창', () => {
   const side = read('src/components/Sidebar.jsx');
   assert.match(side, /<span className="room-title grow">스레드<\/span>/);
-  assert.doesNotMatch(side, /'내 차례'|'북마크'/);
+  assert.match(side, /<Icon\.Bookmark size=\{15\} \/><\/span><span className="room-title grow">북마크<\/span>/);
+  assert.doesNotMatch(side, /'내 차례'/);
   const app = read('src/App.jsx');
   assert.match(app, /if \(key === 'ask'\) \{ loadTurnNow\(\); setOverlay\(\{ type: 'myTurn', only: 'asks' \}\); \}/);
-  assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => setOverlay\(\{ type: 'threads' \}\) \}\}/);
+  assert.match(app, /quick=\{\{ threadN: [^\n]*onThreads: \(\) => setOverlay\(\{ type: 'threads' \}\), onBookmarks: \(\) => setOverlay\(\{ type: 'bookmarks' \}\) \}\}/);
 });
 
 test('4 연결 끊김 offline 까닭 글이 되살아 있고 입력칸에는 끊김 안내가 없음', () => {

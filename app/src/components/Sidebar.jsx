@@ -28,18 +28,41 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
   const { t } = useT();
   const [menu, setMenu] = useState(null); // { id, anchor }
   const all = selected === ALL_GROUP || !groups.some((g) => g.id === selected);
+  // 칩 줄이 넘치면 가로로 밀어 보고, 가려진 쪽 끝을 흐리게 해요(U-038).
+  const strip = useRef(null);
+  const [fade, setFade] = useState('');
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const start = el.scrollLeft > 1;
+      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setFade(start && end ? 'both' : start ? 'start' : end ? 'end' : '');
+    };
+    measure();
+    el.addEventListener('scroll', measure, { passive: true });
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    return () => { el.removeEventListener('scroll', measure); ro?.disconnect(); };
+  }, [groups.length]);
   return (
-    <div className="side-groups c-groups" role="group" aria-label={t('nav.group.label')}>
+    <div ref={strip} className="side-groups c-groups" data-fade={fade || undefined} role="group" aria-label={t('nav.group.label')}>
       <button type="button" className={`c-gchip${all ? ' on' : ''}`} aria-pressed={all} onClick={() => onSelect(ALL_GROUP)}>{t('nav.allGroups')}</button>
       {groups.map((g) => {
         const n = groupUnread(rooms, g);
         const on = selected === g.id;
+        const open = menu?.id === g.id;
+        // 칩에 마우스를 올리면 끝에 ⋯ 가 나와요. 오른쪽 클릭과 같은 메뉴예요.
         return (
-          <button key={g.id} type="button" className={`c-gchip side-group${on ? ' on' : ''}`} aria-pressed={on} title={on ? t('nav.group.again', { name: g.name }) : g.name} onClick={() => onSelect(on ? ALL_GROUP : g.id)}
-            onContextMenu={(e) => { e.preventDefault(); setMenu({ id: g.id, anchor: e.currentTarget }); }}>
-            <Icon.Folder size={12} /><span>{g.name}</span>
-            {n > 0 && <b aria-label={t('nav.group.unread', { n })}>{n > 99 ? '99+' : n}</b>}
-          </button>
+          <span key={g.id} className={`c-gchip-wrap${open ? ' menu-open' : ''}`}>
+            <button type="button" className={`c-gchip side-group${on ? ' on' : ''}`} aria-pressed={on} title={on ? t('nav.group.again', { name: g.name }) : g.name} onClick={() => onSelect(on ? ALL_GROUP : g.id)}
+              onContextMenu={(e) => { e.preventDefault(); setMenu({ id: g.id, anchor: e.currentTarget }); }}>
+              <Icon.Folder size={12} /><span>{g.name}</span>
+              {n > 0 && <b aria-label={t('nav.group.unread', { n })}>{n > 99 ? '99+' : n}</b>}
+            </button>
+            <button type="button" className="c-gmore" aria-label={t('chat.desk.groupMore', { name: g.name })} title={t('chat.desk.groupMore', { name: g.name })} aria-haspopup="menu" aria-expanded={open}
+              onClick={(e) => setMenu(open ? null : { id: g.id, anchor: e.currentTarget })}><Icon.More size={12} /></button>
+          </span>
         );
       })}
       <button type="button" className="c-gchip add side-group-add" aria-label={t('nav.group.create')} title={t('nav.group.create')} onClick={onCreate}><Icon.Plus size={12} /></button>
@@ -55,7 +78,7 @@ function GroupRows({ groups, rooms, selected, onSelect, onCreate, onAction, kind
   );
 }
 
-// 목록 맨 위 빠른 줄: 스레드(새 답글 점) 하나. 시안에 스레드를 모아 보는 입구가 없어 이 줄만 남겨요(내 차례는 알림 판·홈 숫자 카드, 북마크는 알림 판·방 머리에서).
+// 목록 맨 위 빠른 줄 '스레드·북마크'(U-038): 두 창의 입구를 한 줄에. 스레드는 새 답글이 있으면 점.
 function QuickRows({ quick }) {
   const { t } = useT();
   return (
@@ -64,6 +87,11 @@ function QuickRows({ quick }) {
         <span className="room-icon c-qi" aria-hidden="true"><Icon.Reply size={15} /></span><span className="room-title grow">{t('nav.quick.threads')}</span>
         {quick.threadN > 0 && <i className="c-qdot" title={t('nav.quick.newReplies')} />}
       </button>
+      {quick.onBookmarks && (
+        <button type="button" className="row c-qr room-row" onClick={quick.onBookmarks}>
+          <span className="room-icon c-qi" aria-hidden="true"><Icon.Bookmark size={15} /></span><span className="room-title grow">{t('chat.bookmarks.title')}</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -231,9 +259,11 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
   const [newMenu, setNewMenu] = useState(null);
   const sortButton = (
     <Select value={sort} options={ROOM_SORTS} aria-label={t('nav.sort.label')} menuWidth={280} onChange={(v) => { writeRoomSort(v); setSort(v); }}
-      trigger={({ expanded, toggle }) => <IconButton label={t('nav.sort.label')} aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Sort2 size={15} /></IconButton>}
-      footer={(close) => onReadAll && <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!unreadIds.length} hint={unreadIds.length ? undefined : t('nav.sort.noUnread')} onClick={() => { close(); onReadAll(unreadIds); }}>{t('nav.sort.readAll')}</MenuItem>} />
+      trigger={({ expanded, toggle }) => <IconButton label={t('nav.sort.label')} aria-haspopup="menu" aria-expanded={expanded} active={expanded} onClick={(e) => toggle(e.currentTarget)}><Icon.Sort2 size={15} /></IconButton>} />
   );
+  // 목록 머리 ⋯(U-038): 보이는 범위 모두 읽음. 정렬 메뉴 아래에 붙어 있던 것을 옮겼어요(정렬은 정렬만).
+  const [moreMenu, setMoreMenu] = useState(null);
+  const moreButton = onReadAll && <IconButton label={t('chat.desk.listMore')} aria-haspopup="menu" aria-expanded={!!moreMenu} active={!!moreMenu} onClick={(e) => setMoreMenu(moreMenu ? null : e.currentTarget)}><Icon.More size={15} /></IconButton>;
   const skeleton = <div className="side-skeleton" role="status" aria-label={t('nav.list.loading')}>{[0, 1, 2, 3].map((i) => <span key={i} className="side-skeleton-row" style={{ '--sk-i': i }}><i className="sk" /><b className="sk" /></span>)}</div>;
   const failed = (
     <div className="side-empty side-first" role="alert">
@@ -241,10 +271,11 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
       <button type="button" className="btn sm" onClick={onRetryRooms}>{t('common.retry')}</button>
     </div>
   );
-  const groupRows = shownGroups.length > 0 || list === 'channel' || list === 'dm'
+  // 채널(또는 다이렉트 메시지)이 하나도 없으면 그룹 칩 줄은 숨겨요(U-038).
+  const groupRows = ofKind.length > 0 && (shownGroups.length > 0 || list === 'channel' || list === 'dm')
     ? <GroupRows kind={groupKind} groups={shownGroups} rooms={roomList} selected={groupSel || ALL_GROUP} onSelect={selectGroup} onCreate={() => onChatGroupAction(null, 'create', groupKind)} onAction={(id, type) => onChatGroupAction(id, type, groupKind)} />
     : null;
-  const inGroup = groupSel ? (
+  const inGroup = groupSel && groupRows ? (
     <>
       {inGroupRooms.map(row)}
       {inGroupRooms.length === 0 && (
@@ -316,7 +347,7 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
             {roomsLoad === 'ready' && ofKind.length === 0 && (
               <div className="side-empty side-first">
                 {t('nav.group.channel.none')}
-                <button type="button" className="btn sm primary" onClick={onNew}><Icon.Plus size={14} />{t('nav.newChannel')}</button>
+                {/* 만들기는 오른쪽 칸의 [새 채널] 하나와 목록 머리 + 에 있어요(U-018·U-038). 여기서는 둘러보기만 */}
                 {onBrowse && <button type="button" className="btn sm" onClick={onBrowse}><Icon.Globe size={14} />{t('nav.browseChannels')}</button>}
               </div>
             )}
@@ -343,7 +374,6 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
             {roomsLoad === 'ready' && ofKind.length === 0 && (
               <div className="side-empty side-first">
                 {t('nav.group.dm.none')}
-                <button type="button" className="btn sm primary" onClick={onNewDm}><Icon.Plus size={14} />{t('nav.newDm')}</button>
               </div>
             )}
           </>
@@ -368,7 +398,13 @@ export default function Sidebar({ list = 'home', motion = null, onMotionEnd = ()
         {list === 'channel' && onBrowse && <IconButton label={t('nav.browseChannels')} onClick={onBrowse}><Icon.Globe size={15} /></IconButton>}
         {list === 'dm' && <IconButton label={t('nav.newDm')} onClick={onNewDm}><Icon.Plus size={15} /></IconButton>}
         {list !== 'alerts' && sortButton}
+        {list !== 'alerts' && moreButton}
       </ListHead>
+      {moreMenu && (
+        <Menu anchor={moreMenu} keyNav onClose={() => setMoreMenu(null)} align="right" width={240} label={t('chat.desk.listMore')}>
+          <MenuItem icon={<Icon.CheckAll size={16} />} disabled={!unreadIds.length} hint={unreadIds.length ? undefined : t('nav.sort.noUnread')} onClick={() => { setMoreMenu(null); onReadAll(unreadIds); }}>{t('nav.sort.readAll')}</MenuItem>
+        </Menu>
+      )}
       {newMenu && (
         <Menu anchor={newMenu} keyNav onClose={() => setNewMenu(null)} width={220} label={t('nav.create')}>
           <MenuItem icon={<Icon.Channels size={16} />} hint="⌘N" onClick={() => { setNewMenu(null); onNew(); }}>{t('nav.newChannel')}</MenuItem>
