@@ -134,3 +134,9 @@
 /* 정보 칸 진행 단계의 작업 흐름 상태 한 줄(U-030): 켜고 끄기는 채널 설정 한 곳 */
 .flow-state-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; font-size: var(--fs-meta); color: var(--sub); }
 .flow-state-line .link-btn { display: inline-flex; align-items: center; gap: 2px; }
+
+/* 공지 줄(U-031): 줄 누르기 하나로 펼쳐요(오른쪽 ⌄). 줄은 메시지 칸과 같은 왼쪽에서 시작해요(오른쪽 칸을 닫아도 가운데로 밀리지 않게). */
+.notice-row, .notice-inner, .flow-bar-in { max-width: none; margin: 0; padding: 0 16px; } /* 진행 줄도 같은 열 */
+.notice-head .notice-chev { flex: none; display: inline-flex; color: var(--sub); }
+.notice-head:hover .notice-chev { color: var(--ink); }
+.notice-actions { gap: 4px; }

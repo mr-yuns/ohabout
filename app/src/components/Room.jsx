@@ -50,12 +50,14 @@ const PIN_MS = FOUND_MS;
 
 const EMPTY = [];
 
-// 머리글 아래의 공지 줄(방에 고정된 글). 가장 최근에 고정한 글의 첫 줄을 보이고, ⌄ 로 펼치면 전체 내용과 나머지 공지를 봅니다.
-// 접어 두면(최소화) 줄은 사라지고 머리글의 확성기 단추만 남습니다. 새 글이 고정되면 다시 나옵니다(lib/notice.js).
+// 머리글 아래의 공지 줄(방에 고정된 글). 가장 최근에 고정한 글의 첫 줄을 보이고, 줄을 누르면(오른쪽 ⌄) 펼쳐 전체 내용과 나머지 공지를 봅니다.
+// 펼친 칸의 동작은 [메시지로 이동] 하나와 ⋯(공지 숨기기 · 공지 내리기)예요(U-031: 같은 일을 하는 [열기] 단추와 단추 덩어리를 줄임).
+// 접어 두면(최소화) 줄은 사라지고 머리글의 확성기 칩만 남습니다. 새 글이 고정되면 다시 나옵니다(lib/notice.js).
 function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(null);
+  const [more, setMore] = useState(null);
   const cur = pickNotice(list, sel);
   const others = list.filter((p) => p !== cur);
   const locked = lockedText(cur);
@@ -66,8 +68,8 @@ function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
         <button type="button" className="notice-head" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>
           <b className="notice-label">{t('chat.room.notice')}</b>
           <span className="notice-line">{[noticeLine(cur), noticeWho(cur)].filter(Boolean).join(' · ')}</span>
+          <span className="notice-chev" aria-hidden="true"><Icon.Chevron open={open} size={14} /></span>
         </button>
-        <button type="button" className="btn text sm notice-toggle" aria-expanded={open} aria-controls="notice-body" onClick={() => setOpen(!open)}>{open ? t('common.close') : t('chat.room.open')}</button>
       </div>
       <div className="notice-panel" id="notice-body" aria-hidden={!open} inert={!open}>
         <div className="notice-panel-in">
@@ -83,13 +85,18 @@ function NoticeBar({ list, canPost, names, me, onJump, onUnpin, onFold }) {
               </ul>
             )}
             <div className="notice-actions">
-              <button type="button" className="btn text sm" onClick={() => { setOpen(false); onFold(); }}>{t('chat.room.hideNotice')}</button>
               <button type="button" className="btn text sm" onClick={() => { setOpen(false); onJump(cur.messageId); }}>{t('chat.room.toMessage')}</button>
-              {canPost && <BusyButton type="button" className="btn text sm" onClick={() => onUnpin(cur)}>{t('chat.room.unpin')}</BusyButton>}
+              <IconButton label={t('chat.room.noticeMore')} aria-haspopup="menu" aria-expanded={!!more} active={!!more} onClick={(e) => setMore(more ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>
             </div>
           </div>
         </div>
       </div>
+      {more && (
+        <Menu anchor={more} onClose={() => setMore(null)} width={200} label={t('chat.room.noticeMore')}>
+          <MenuItem icon={<Icon.Minus size={16} />} onClick={() => { setMore(null); setOpen(false); onFold(); }}>{t('chat.room.hideNotice')}</MenuItem>
+          {canPost && <MenuItem icon={<Icon.Megaphone size={16} />} onClick={() => { setMore(null); quiet(onUnpin(cur)); }}>{t('chat.room.unpin')}</MenuItem>}
+        </Menu>
+      )}
     </div>
   );
 }
@@ -905,7 +912,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       {/* 공지 줄·놓친 내용 요약 줄과 함께 있으면 진행 줄을 낮게 그립니다(머리글 아래가 너무 두꺼워지지 않게). */}
       {topStrip}
       {flowLine && !flowFolded && <FlowBar line={flowLine} open={!!flowOpen} onToggle={onFlowToggle} onCta={onFlowCta} compact={!!showBar || (!!missed && botOn && !room.archived)} />}
-      {showBar && <NoticeBar list={notices} canPost={canPost} names={names} me={user.name} onJump={onFocusMessage} onUnpin={(p) => quiet(onPin({ id: p.messageId }, false))} onFold={foldNotice} />}
+      {showBar && <NoticeBar list={notices} canPost={canPost} names={names} me={user.name} onJump={onFocusMessage} onUnpin={(p) => onPin({ id: p.messageId }, false)} onFold={foldNotice} />}
 
       {/* 안 읽은 글이 많을 때: 내 AI에게 요약을 시킵니다. 요약은 "내 AI" 창에만 보이고 방에는 올라가지 않습니다. AI를 쓰지 않으면 보이지 않습니다. */}
       {missed && botOn && !room.archived && (

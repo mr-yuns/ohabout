@@ -59,3 +59,42 @@ test('U-032: ⋯ 와 오른쪽 클릭은 같은 목록(acts.list), 5분 지난 �
   assert.match(menu, /disabled=\{!!a\.disabled\}/);
   assert.match(menu, /className="mi-why"/);
 });
+
+test('U-029: 머리의 ☆·🔕 는 표시만, 🔖·↗ 단추 없음(↗ 는 목록의 새 창에서 열기), 칩은 짧은 꼴 → ⋯ 로 접힘', async () => {
+  const room = src('components/Room.jsx');
+  const header = room.slice(room.indexOf('export function RoomHeader('), room.indexOf('const headBots'));
+  assert.match(header, /<span className="head-meta fav" role="img" title=\{t\('chat\.room\.favoriteMark'\)\}[^>]*><Icon\.Star size=\{14\} filled \/><\/span>/);
+  assert.match(header, /<span className="head-meta" role="img" title=\{t\('chat\.room\.muted'\)\}/);
+  assert.doesNotMatch(header, /Icon\.Bookmark|onShowBookmarks|chat\.room\.popout/);
+  assert.match(header, /onNewWindow=\{onPopout \? \(\) => onPopout\(\) : null\}/);
+  assert.match(header, /fit\.chips === 'fold' && flowChip && \{/);
+  assert.match(header, /fit\.chips === 'fold' && noticeChip && \{/);
+  assert.match(src('chatFidelity.css'), /\.room-nrow \.head-meta \{ cursor: default; \}/);
+  const { headerFit } = await import('../src/lib/layout.js');
+  assert.equal(headerFit(650).chips, 'short');
+  assert.equal(headerFit(650).botName, 'full', "'내 봇'을 남겨요");
+});
+
+test('U-030: 얼굴 묶음은 정보 칸 구성원으로, 정보 칸 작업 흐름은 상태 한 줄 + 채널 설정 링크', () => {
+  const room = src('components/Room.jsx');
+  assert.match(room, /className="avatar-stack"[^\n]*onClick=\{\(\) => onRoomAction\(room\.id, 'members'\)\}/);
+  assert.doesNotMatch(room, /MembersMenu|aria-expanded=\{!!people\}/);
+  const flow = src('components/FlowPanel.jsx');
+  const stages = flow.slice(flow.indexOf('export function FlowStages('));
+  assert.doesNotMatch(stages, /<FlowSwitch /);
+  assert.match(stages, /t\(room\.flow \? 'flow\.panel\.flowIsOn' : 'flow\.panel\.flowIsOff'\)/);
+  assert.match(src('components/InfoPanel.jsx'), /onSettings=\{\(\) => onOpen\('roomSettings'\)\}/);
+});
+
+test('U-031: 공지 줄은 줄 누르기 하나(⌄), 펼친 칸은 [메시지로 이동] + ⋯(공지 숨기기·공지 내리기)', () => {
+  const room = src('components/Room.jsx');
+  const bar = room.slice(room.indexOf('function NoticeBar('), room.indexOf('function Banner('));
+  assert.doesNotMatch(bar, /notice-toggle|chat\.room\.open'/);
+  assert.match(bar, /className="notice-chev"/);
+  const actions = bar.slice(bar.indexOf('<div className="notice-actions">'), bar.indexOf('</div>', bar.indexOf('<div className="notice-actions">')));
+  assert.match(actions, /chat\.room\.toMessage/);
+  assert.match(actions, /chat\.room\.noticeMore/);
+  assert.doesNotMatch(actions, /hideNotice|chat\.room\.unpin/);
+  assert.match(bar, /<Menu anchor=\{more\}[\s\S]*chat\.room\.hideNotice[\s\S]*canPost && <MenuItem[^\n]*chat\.room\.unpin/);
+  assert.match(src('chatFidelity.css'), /\.notice-row, \.notice-inner, \.flow-bar-in \{ max-width: none; margin: 0;/);
+});
