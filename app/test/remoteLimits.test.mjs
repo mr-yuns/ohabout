@@ -1,7 +1,7 @@
 // 폰·Mac 대화 화면이 보는 사용 한도: 모양 정리·받아 둔 값 재사용(60초)·읽지 못했을 때 전 값 유지·연결한 플랫폼 모두(한도를 모르면 빈 목록)·느린 조회가 다른 플랫폼을 붙잡지 않음.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRemoteLimits, slimLimit, LIMITS_TTL_MS, LIMITS_STALE_MS } from '../electron/remoteLimits.mjs';
+import { createRemoteLimits, slimLimit, LIMITS_TTL_MS, LIMITS_STALE_MS, LIMITS_FORCE_MIN_MS } from '../electron/remoteLimits.mjs';
 
 const claude = [{ label: '5시간', used: 42, resetsAt: '2026-12-07T06:20:00.000Z' }, { label: '주간', used: 18.4, resetsAt: null }];
 const make = (over = {}) => {
@@ -193,4 +193,31 @@ test('읽은 값이 이미 지난 시각이면 저장하지 않아 TTL 이 그�
   assert.deepEqual(out.platforms[0].limits.map((l) => l.label), ['주간']);
   await read(); await read();
   assert.equal(n, 1);
+});
+
+test('[새로고침](force): 60초 안이어도 연결한 플랫폼 모두를 다시 읽고, 5초 안에 거듭 누르면 방금 읽은 값을 줘요', async () => {
+  const t = make();
+  await t.read();
+  assert.deepEqual(t.calls, { claude: 1, codex: 1 });
+  t.tick(1000);
+  await t.read({ force: true });
+  assert.deepEqual(t.calls, { claude: 1, codex: 1 }, '방금 읽은 값(5초 안)은 다시 부르지 않음');
+  t.tick(LIMITS_FORCE_MIN_MS);
+  const out = await t.read({ force: true });
+  assert.deepEqual(t.calls, { claude: 2, codex: 2 });
+  assert.equal(out.platforms.length, 2);
+  await t.read();
+  assert.deepEqual(t.calls, { claude: 2, codex: 2 }, '보통 읽기는 받아 둔 값');
+});
+
+test('[새로고침] 길: Mac IPC(ai:limitsAll force)·폰 원격(limits force)·폰 다리가 같은 force 를 넘겨요', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+  assert.match(read('electron/main.mjs'), /handle\('ai:limitsAll', \(force\) => remoteLimitsNow\(force === true\)\)/);
+  assert.match(read('electron/main.mjs'), /remoteLimitsRead\(\{ force: force === true \}\)/);
+  assert.match(read('electron/preload.cjs'), /aiLimitsAll: \(force\) => call\('ai:limitsAll', force === true\)/);
+  assert.match(read('electron/remoteAi.mjs'), /case 'limits': return d\.limits \? await d\.limits\(a\?\.force === true\)/);
+  assert.match(read('../mobile/src/bridge/remote.js'), /this\.request\('limits', force \? \{ force: true \} : \{\}\)/);
+  assert.match(read('src/components/AgentLimits.jsx'), /className="agent-limits-refresh"[^\n]*onClick=\{refresh\}/);
+  assert.match(read('../mobile/src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} onRefresh=\{refreshLimits\} busy=\{limitsBusy\} \/>/);
 });

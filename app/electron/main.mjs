@@ -1559,9 +1559,9 @@ const remoteLimitsRead = createRemoteLimits({
     : { ...otherLimits, claude: () => claudeInfo(false), codex: () => codexInfo() }, // 실제 조회기가 Claude·Codex 를 조용히 덮지 못하게
   nameOf: platformName,
 });
-async function remoteLimitsNow() {
+async function remoteLimitsNow(force = false) {
   needUser();
-  return { ...(await remoteLimitsRead()), warnAt: usageWarnAt(prefsNow().usageWarnAt) };
+  return { ...(await remoteLimitsRead({ force: force === true })), warnAt: usageWarnAt(prefsNow().usageWarnAt) };
 }
 async function remoteInfo() {
   needUser();
@@ -3936,7 +3936,7 @@ handle('ai:limits', async (rawAi, force) => {
   return { limits: await remoteLimitsRead.of(ai, force === true), source: remoteLimitsRead.has(ai) };
 });
 // 에이전트 탭의 사용 한도 메뉴(Mac): 폰의 에이전트 탭과 같은 값(연결한 플랫폼 모두, 같은 차례·같은 상태, 60초 받아 둔 값, 느린 조회는 플랫폼마다 기다림 제한).
-handle('ai:limitsAll', () => remoteLimitsNow());
+handle('ai:limitsAll', (force) => remoteLimitsNow(force === true)); // force: 에이전트 탭의 [새로고침]
 // 모델·세부 설정을 함께 저장합니다(다음 요청부터 적용). 아는 키·값 모양만 받고, 모델에 맞는지는 알고 있는 목록으로 다시 맞춥니다.
 const fullAccessAsk = { claude: null, codex: null }; // 떠 있는 전체 접근·모든 권한 건너뛰기 확인 창(AI 마다, 같은 요청은 합침)
 const riskyAsk = {}; // 떠 있는 ACP 위험 설정 확인 창(에이전트·범위·내용마다)

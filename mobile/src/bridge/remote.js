@@ -219,8 +219,8 @@ export class RemoteAi extends Emitter {
   }
 
   /** 에이전트 사용 한도(Claude·Codex 의 5시간·주간 한도). Mac 이 받아 둔 값이라 자주 불러도 플랫폼에 다시 묻지 않아요. 옛 Mac 은 요청을 몰라 오류가 나요. */
-  limits() {
-    return this.request('limits');
+  limits(force = false) {
+    return this.request('limits', force ? { force: true } : {});
   }
 
   /**

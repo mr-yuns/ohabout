@@ -141,4 +141,6 @@ test('SES SDK로 가입·복구 메일을 보내고, 발송 거절의 수신 주
   assert.ok(outgoing[1].mail.Content.Simple.Body.Html.Data.includes(recoveryCode.slice(0, 4)));
   assert.equal(failure.includes(rejected) || failure.includes(subject(outgoing[3])), false,
     'SES의 오류 본문에 든 수신 주소와 가입 번호는 서버 로그에 남기지 않습니다.');
+  assert.match(failure, /"error":"MessageRejected"/, '실패 까닭은 SES 오류 이름으로 남겨요(샌드박스 거절 등을 로그만 보고 알 수 있게)');
+  assert.match(failure, /"status":400/);
 });

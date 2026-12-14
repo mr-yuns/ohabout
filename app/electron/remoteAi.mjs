@@ -608,8 +608,8 @@ export class RemoteAi {
     const d = this.deps;
     switch (op) {
       case 'info': return { ...(await d.info()), approvals: this.prefs().remoteApprovals };
-      // 사용 한도: Mac 이 받아 둔 값(remoteLimits.mjs). 옛 Mac 은 이 요청을 몰라 폰이 줄을 숨겨요.
-      case 'limits': return d.limits ? await d.limits() : { platforms: [] };
+      // 사용 한도: Mac 이 받아 둔 값(remoteLimits.mjs). 옛 Mac 은 이 요청을 몰라 폰이 줄을 숨겨요. force: 폰 에이전트 탭의 [새로고침](모두 다시 읽음, 5초 안에 거듭 누르면 방금 값)
+      case 'limits': return d.limits ? await d.limits(a?.force === true) : { platforms: [] };
       // 작업 공간 규칙(설정 › 작업 공간)을 폰 설정에서 보기만(폰 점검 PR-07). 바꾸는 요청은 받지 않아요.
       case 'rules': {
         if (!d.rules) throw refuse('bad_op', t('main.remoteAi.macDoesntRecognizeRequest'));

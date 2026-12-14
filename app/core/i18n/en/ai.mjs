@@ -457,6 +457,7 @@ export default {
     usage: 'Usage',
     limits: 'Usage limits',
     usageRefresh: 'Check usage again',
+    limitsRefresh: 'Refresh all usage limits',
     modelChecking: 'Checking the model. Try again in a moment.',
     noPlanMode: "Plan mode isn't available in this Codex.",
     noFast: "This model doesn't support fast replies.",
