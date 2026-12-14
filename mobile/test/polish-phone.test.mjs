@@ -97,7 +97,8 @@ test('PX-013 설정 하위 화면: 첫 화면 묶음 머리글, 빈 상태 한 �
 });
 
 test('PX-014·PX-015·PX-016·PX-018: 한도 이름 열 고정, 채널 정보 머리글은 카드 밖·설명은 접기, 글자 단추 색, 안내 카드 간격', () => {
-  assert.match(read('src/ui/tasks.css'), /\.limit-line > b \{ flex: 0 0 7\.5rem; width: 7\.5rem;/);
+  // 한도 줄은 한 줄로 줄였어요(U-120): 이름 열 대신 가장 많이 쓴 한도 하나를 말줄임으로
+  assert.match(read('src/ui/tasks.css'), /\.limit-strip \.limit-one \{ flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
   // 봇 줄과 그 설명 접기는 채널 정보에서 머리글의 내 봇 시트로 옮겼어요(2026-12-13, ui/BotSetup.jsx). 시트의 긴 설명은 줄 아래 작은 글·부르기 시트 안 설명.
   const rd = read('src/ui/RoomDetails.jsx');
   assert.doesNotMatch(rd, /HelpFold|mobile\.details\.botHelp/);
@@ -161,7 +162,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   assert.match(auth, /addingBack \? t\('nav\.rail\.addAccount'\)/, 'PX-046');
   assert.doesNotMatch(read('src/mobile.css'), /\.pick-li \{[^}]*border-bottom/, 'PX-045');
   assert.match(read('src/ui/Profile.jsx'), /className="btn text danger-text lg wide pf-fav"/, 'PX-049: 신고는 조용한 위험 글자 단추(Mac .btn.text.danger-text)');
-  assert.match(read('src/ui/WorkspaceScreen.jsx'), /failed\?\.offline \? \(/, 'PX-051');
+  assert.doesNotMatch(read('src/ui/WorkspaceScreen.jsx'), /macOffTitle/, 'PX-051 → U-123: Mac 꺼짐은 위 띠 하나와 흐린 입력칸으로만');
   assert.match(read('src/ui/HomeAi.jsx'), /className="dim" onClick=\{\(\) => toast\?\.\(t\('mobile\.aiHome\.needMacOn'\), 'info'\)\}/, 'PX-052');
 });
 

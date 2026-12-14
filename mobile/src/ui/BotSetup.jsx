@@ -1,7 +1,7 @@
 // 폰 방 머리글의 내 봇 칩과 내 봇 시트(Mac BotChip.jsx · AiSetup.jsx AiSetupMenu 와 같은 차례·같은 말·같은 요청, 2026-12-13 소유자).
 // 채팅방에서 쓰는 내 봇은 이 시트 한곳에서 정해요. 채널 정보에는 봇 줄을 두지 않아요(작업 공간의 에이전트와 헷갈리지 않게).
 //   1. 내 봇 부르기: 입력칸 앞에 "@내 봇"을 넣어요(봇이 쉬거나 보관한 곳이면 없음)
-//   2. {where} 봇 플랫폼: 기본 따르기 · 켜진 Mac 이 알려 준 플랫폼(상태 글) · 사용 안 함, 새로고침
+//   2. {where} 봇 플랫폼: 기본 따르기 · 켜진 Mac 이 알려 준 플랫폼(상태 글) · 사용 안 함. 새로고침은 시트를 아래로 당겨요(U-119)
 //   3. 모델과 추론 강도: 이 방 봇 전용 칸(Mac 의 botOptions, remote.botOptions). 목록은 켜진 Mac 이 알려 줘요
 //   4. 부르기: 다른 사람이 내 봇 부르기(기본값 따르기·켜기·끄기) · 봇끼리 서로 부르기(채널만)
 //   끝으로 내 봇이 이곳에서 기억하는 것(봇 기억 화면으로)
@@ -68,14 +68,17 @@ export default function BotSetupSheet({ open, onClose, ...rest }) {
   const { t } = useT();
   const ai = rest.mine?.ai || 'none';
   const name = ai === 'none' ? t('chat.room.botChipRest') : aiLabelOf(ai) || ai;
+  // 시트를 아래로 당기면 켜진 Mac 에 플랫폼 상태·모델을 다시 물어요(↻ 단추 대신, U-119). 실패하면 시트 맨 위에 한 줄 + [다시 시도].
+  const reload = useRef(null);
   return (
-    <Sheet open={open} onClose={onClose} title={t('chat.room.botChip', { name })}>
-      <BotSetupBody {...rest} onClose={onClose} />
+    <Sheet open={open} onClose={onClose} title={t('chat.room.botChip', { name })} onPull={() => reload.current?.()}>
+      <BotSetupBody {...rest} onClose={onClose} pullRef={reload} />
     </Sheet>
   );
 }
 
-export function BotSetupBody({ room, roomId, info, mine, botDefault = 'members', botPlatform = '', onAskBot = null, onMemory = null, onChanged, onClose, toast, ais: givenAis }) {
+// pullRef: 시트를 당길 때 부를 다시 읽기(실패하면 던짐)를 여기에 넣어 둬요.
+export function BotSetupBody({ room, roomId, info, mine, botDefault = 'members', botPlatform = '', onAskBot = null, onMemory = null, onChanged, onClose, toast, ais: givenAis, pullRef = null }) {
   const { t } = useT();
   const place = roomKind(info);
   const kind = place;
@@ -89,16 +92,20 @@ export function BotSetupBody({ room, roomId, info, mine, botDefault = 'members',
   const following = known && mine.aiPinned === false && usesAi;
   const canFollow = known && !!def && def !== 'none';
   const defLabel = def === 'none' ? t('room.info.botRest') : aiLabelOf(def) || def || t('room.info.notSet');
-  // 켜진 Mac 이 알려 준 플랫폼(상태·모델 목록). null 읽는 중 · 'off' 켜진 Mac 없음. [새로고침]은 Mac 에 다시 물어요.
+  // 켜진 Mac 이 알려 준 플랫폼(상태·모델 목록). null 읽는 중 · 'off' 켜진 Mac 없음. 시트를 당기면(pullRef) Mac 에 다시 물어요.
   const macAis = useMacAis(room);
   const [fresh, setFresh] = useState(null);
-  const [checking, setChecking] = useState(false);
+  const [again, setAgain] = useState(0); // 당길 때 올라 이 곳 봇의 모델·추론 강도도 다시 읽어요
   const ais = givenAis !== undefined ? givenAis : fresh ?? macAis;
-  const recheck = () => {
-    if (checking || !room.remote) return;
-    setChecking(true);
-    room.remote.info().then((v) => setFresh(Array.isArray(v?.ais) ? v.ais : []), () => setFresh('off')).finally(() => setChecking(false));
+  const recheck = async () => {
+    if (!room.remote) return;
+    try {
+      const v = await room.remote.info();
+      setFresh(Array.isArray(v?.ais) ? v.ais : []);
+      setAgain((n) => n + 1);
+    } catch (e) { setFresh('off'); throw e; }
   };
+  if (pullRef) pullRef.current = recheck;
   const [saving, setSaving] = useState('');
   // 플랫폼 바꾸기와 기본 따르기는 차례대로 보내요(응답 순서가 뒤바뀌어 옛 값으로 되돌아가지 않게, Mac 과 같음).
   const chain = useRef(Promise.resolve());
@@ -133,14 +140,17 @@ export function BotSetupBody({ room, roomId, info, mine, botDefault = 'members',
   // 모델·추론 강도: 이 방 봇 전용 칸(Mac 의 botOptions). 켜진 Mac 이 있을 때만 읽고 바꿔요. 옛 Mac 은 요청을 몰라요(oldMac).
   const [opts, setOpts] = useState(null);
   const [modelOpen, setModelOpen] = useState(false);
+  const optsFor = useRef('');
   useEffect(() => {
-    setOpts(null);
+    // 다른 곳·플랫폼이면 비우고 다시 읽고, 당겨서 다시 읽을 때(again)는 보이던 값을 둔 채 바꿔 끼워요
+    const key = JSON.stringify([roomId, ai, usesAi, archived, Array.isArray(ais)]);
+    if (optsFor.current !== key) { optsFor.current = key; setOpts(null); }
     if (!usesAi || archived || !Array.isArray(ais) || !room.remote?.botOptions) return undefined;
     let live = true;
     room.remote.botOptions(roomId, ai).then((v) => { if (live) setOpts({ model: v?.model || '', effort: v?.effort || '' }); },
       (e) => { if (live) setOpts({ error: e?.code === 'bad_op' ? 'old' : errorText(e) }); });
     return () => { live = false; };
-  }, [room, roomId, ai, usesAi, archived, Array.isArray(ais)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [room, roomId, ai, usesAi, archived, Array.isArray(ais), again]); // eslint-disable-line react-hooks/exhaustive-deps
   const saveOpts = async (patch, note) => {
     try {
       const v = await room.remote.botOptions(roomId, ai, patch);
@@ -181,12 +191,7 @@ export function BotSetupBody({ room, roomId, info, mine, botDefault = 'members',
           <hr className="bs-sep" />
         </>
       ) : null}
-      <Head label={t('ai.setup.platformOf', { where: whereOf, kind })}>
-        {room.remote ? (
-          <button type="button" className="icon-btn bs-refresh" onClick={recheck} disabled={checking} aria-busy={checking || undefined}
-            aria-label={checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')}>{checking ? <Spinner small /> : <Icon.Refresh size={16} />}</button>
-        ) : null}
-      </Head>
+      <Head label={t('ai.setup.platformOf', { where: whereOf, kind })} />
       <div role="radiogroup" aria-label={t('ai.setup.platformOf', { where: whereOf, kind })}>
         {known ? (
           <Row role="radio" icon={<PlatformIcon id={def && def !== 'none' ? def : 'none'} label={defLabel} size={18} />} label={t('bots.core.followDefault')} checked={following}

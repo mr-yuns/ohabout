@@ -37,7 +37,7 @@ test('확인 카드의 어디서: 채널이면 채널 이름, 채널 없는 실�
 });
 
 test('확인 카드 글(목업 31·34): 종류 · 질문 한 줄 · 시트 제목, 봇 이름 받침에 맞춘 조사', () => {
-  assert.equal(askKind(pcWork), 'PC 작업 확인');
+  assert.equal(askKind(pcWork), 'Mac 작업 확인');
   assert.equal(askKind(bash), '명령 실행 승인');
   assert.equal(askKind({ act: 'file' }), '파일 수정 승인');
   assert.deepEqual(askQuestion(bash), { code: 'npm test -- payment', before: '', text: '을 실행할까요?' });
@@ -185,7 +185,7 @@ async function withUi(run) {
   } finally { await server.close(); }
 }
 
-test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 줄 + [거절][승인]), Mac 에서만 답할 수 있으면 단추 대신 안내', async () => {
+test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 줄 + [거절][이번만 승인]), Mac 에서만 답할 수 있으면 단추 대신 안내', async () => {
   await withUi(({ AgentSeg, AskCard, ApprovalContext }) => {
     const seg = renderToStaticMarkup(React.createElement(AgentSeg, { value: 'svc', onChange: noop, count: 3 }));
     assert.match(seg, /aria-label="서비스 봇, 확인 필요 3개"/);
@@ -194,9 +194,10 @@ test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 �
     const card = wrap(React.createElement(AskCard, { a: bash, where: '배포 준비' }));
     assert.ok(card.includes('CI 지킴이') && card.includes('· 명령 실행 승인') && card.includes('<code>npm test -- payment</code>을 실행할까요?'));
     assert.match(card, />거절<\/button>/);
-    assert.match(card, />승인<\/button>/);
+    // 카드 단추는 승인 시트와 같은 이름 [이번만 승인](U-122)
+    assert.match(card, />이번만 승인<\/button>/);
     const mac = wrap(React.createElement(AskCard, { a: { ...bash, canRespond: false } }));
-    assert.ok(mac.includes('Mac에서 답해 주세요') && !mac.includes('>승인<'));
+    assert.ok(mac.includes('Mac에서 답해 주세요') && !mac.includes('승인</button>'));
   });
 });
 
@@ -359,4 +360,23 @@ test('내 확인 필요 수(LOW8): 에이전트 탭 칩과 서비스 봇 칸 머
   const pane = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
   assert.match(ai, /const svcCount = svcOn \? needCount\(approvals\.list, svcSnap\) : 0;/);
   assert.match(pane, /const checkN = needCount\(approvals\.list, svc\);/);
+});
+
+test('서비스 봇 화면 당기기(U-119)·단추 이름(U-122): 목록·봇 자세히·대기 목록·연결은 당기기, 곧 실행 줄의 단추는 [멈추기]', async () => {
+  const src = readFileSync(new URL('../src/ui/ServiceBots.jsx', import.meta.url), 'utf8');
+  assert.equal((src.match(/usePull\(\(\) => Promise\.all\(\[pullSvc\(room\), approvals\.refresh\?\.\(\)\]\)/g) || []).length, 3, '대기 목록·내 봇 목록·봇 자세히');
+  assert.match(src, /<div className="scroll grouped svc-conn-page" \{\.\.\.pull\.bind\}>/, '설정 › 연결');
+  assert.match(src, />\{t\('mobile\.svc\.pauseSched'\)\}<\/Busy>/);
+  assert.doesNotMatch(src, /\{t\('ai\.status\.stopped'\)\}<\/Busy>/, '상태처럼 보이던 [멈춤] 없음');
+  assert.doesNotMatch(src, /className="link-btn" onClick=\{\(\) => setAgain/, '[다시 시도] 는 한 모양(ErrorLine)');
+  assert.match(readFileSync(new URL('../src/ui/BotChat.jsx', import.meta.url), 'utf8'), /usePull\(\(\) => pullSvc\(room\), \{ edge: 'bottom' \}\)/, '봇 대화는 아래 끝');
+  assert.match(readFileSync(new URL('../src/ui/ServiceBotsSettings.jsx', import.meta.url), 'utf8'), /usePull\(\(\) => pullSvc\(room\)\)/);
+  // pullSvc: 다시 읽고, 받지 못하면 던짐(보이던 자료는 그대로)
+  const { pullSvc, svcStore } = await import('../src/ui/serviceBots.js');
+  const failing = fakeRoom({ 'GET /api/svc-bots': () => { throw new Error('서버 끊김'); } });
+  svcStore(failing).state.bots = [{ id: 1, name: 'CI 지킴이' }];
+  await assert.rejects(() => pullSvc(failing), /서버 끊김|불러오지/);
+  assert.deepEqual(svcStore(failing).snapshot().bots.map((b) => b.name), ['CI 지킴이'], '보이던 봇은 그대로');
+  assert.equal(ko('mobile.svc.pauseSched'), '멈추기');
+  assert.equal(ko('bots.ask.pcWork'), 'Mac 작업 확인');
 });

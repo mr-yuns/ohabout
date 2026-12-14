@@ -293,7 +293,7 @@ export default {
     ownerOnlyFallback: 'Only the owner can call "{name}".',
   },
   ask: {
-    pcWork: 'Approve computer work',
+    pcWork: 'Approve Mac work',
     command: 'Approve command',
     file: 'Approve file edit',
     tool: 'Approve {tool}',

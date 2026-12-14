@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { CLAUDE_MODES, CODEX_MODES, ACP_MODES, EFFORT_LABEL } from '../../../app/electron/aiOptions.mjs';
+import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
 import { Choice, Icon, Sheet, errorText, haptic } from './parts.jsx';
 import { ModelSheet, useMacAis } from './BotChat.jsx';
 import { useMacs } from './AiParts.jsx';
@@ -41,10 +42,13 @@ export function useTaskOptions(room, key, toast) {
   return { opts, save };
 }
 
-/** 지금 승인 방식의 이름(모르면 '') */
+/**
+ * 지금 승인 방식의 이름(모르면 ''). 목록에 없는 값(Cursor 의 'default' 처럼 에이전트가 쓰는 이름)은 원문 대신 '기본 설정'
+ * (Mac 작업 화면과 같은 글, app/electron/agentPlatforms.mjs followLabel, U-125).
+ */
 export function modeLabel(ai, mode) {
   if (mode === null || mode === undefined) return '';
-  return modesOf(ai).find((m) => m.value === mode)?.label || mode;
+  return modesOf(ai).find((m) => m.value === mode)?.label || followLabel();
 }
 
 export function TaskMeter({ room, ai, task }) {

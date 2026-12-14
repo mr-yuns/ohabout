@@ -676,6 +676,7 @@ export default {
     resultTo: '결과 → {where}',
     soon: '곧 실행',
     pausedSched: '‘{title}’ 예약을 멈췄어요.',
+    pauseSched: '멈추기',
     macOnlyMake: '봇 만들기·이름 바꾸기·트리거 고치기·연결 설치는 Mac에서 해요. 에이전트·권한 방식·누가 부를 수 있나는 여기서도 바꿀 수 있어요.',
     replyCheckMac: '켜고 끄기는 Mac에서 해요.',
     memFilesMac: '봇의 성격 글(SOUL.md)과 기억 글(MEMORY.md)은 봇을 돌리는 Mac에서 보고 고쳐요.',
@@ -997,8 +998,8 @@ export default {
     limitFull: '{label} 한도를 다 사용했어요.',
     limitWarn: '{label} 한도를 {used}% 사용했어요.',
     limitAria: '{label} 한도 {used}% 사용',
-    detailAria: '사용 한도 자세히 보기',
     limitNote: 'Mac이 받아 둔 값이라 1분 정도 늦을 수 있어요. 이 화면을 아래로 당기면 바로 새로고침해요. 한도 기준은 각 서비스가 정해요.',
+    limitTop: '사용 한도 · 가장 높은 {name} {used}%',
     moreAria: '{line}. 자세히 보기',
     closedTimeout: '승인 요청에 10분 동안 답이 없어 닫혔어요.',
     closedAbort: '내 에이전트가 멈춰 승인 요청이 닫혔어요.',
@@ -1008,7 +1009,6 @@ export default {
     handled: '이미 처리된 승인 요청이에요.',
   },
   aiParts: {
-    macOffPlaceholder: '내 Mac이 켜져 있어야 보낼 수 있어요',
     macOffPhone: 'Mac에서 폰의 작업 공간 사용이 꺼져 있어요',
     pickedOff: '선택한 Mac({name})이 꺼져 있어요',
     macOff: '내 Mac 꺼짐',
@@ -1050,6 +1050,8 @@ export default {
     tooLong: (p, h) => `한 번에 ${h.number(p.n)}자까지 보낼 수 있어요.`,
     older: '이전 기록을 불러오는 중',
     olderIdle: '위로 올리면 이전 기록을 불러와요',
+    share: '공유',
+    shareFailed: '공유하지 못했어요.',
   },
   aiHome: {
     needMacOn: 'Mac이 켜져 있어야 새 작업을 시작할 수 있어요.',
@@ -1087,6 +1089,8 @@ export default {
     modeAria: '승인 방식: {name}',
     newWithName: '{name}와 새 작업',
     soloIntro: (p) => `${p.folder ? `내 Mac의 ‘${p.folder}’ 폴더에서 일해요. ` : ''}파일을 고치거나 명령을 실행하려 하면 폰으로 승인 요청이 와요.`,
+    pullToCheck: '아래로 당겨 다시 확인해요.',
+    whenMacOn: 'Mac이 켜지면 할 수 있어요.',
   },
   review: {
     unconfirmed: 'Mac에서 이 작업의 폴더를 한 번 열어 확인하면 폰에서도 볼 수 있어요.',
@@ -1140,7 +1144,6 @@ export default {
     unreadable: '이미지를 읽을 수 없어요.',
   },
   wsScreen: {
-    macOffTitle: 'Mac이 켜지면 여기서 요청할 수 있어요',
     reviewRequest: '작업 공간에서 검토',
     resumeDecision: '작업 공간에서 이어가기',
     reviewStart: '작업 공간에서 이 내용 검토',
@@ -1163,6 +1166,7 @@ export default {
     nowWith: '지금 · {text}',
     unavailable: '사용할 수 없음',
     andMore: '외 {n}개',
+    macNoAnswer: '내 Mac이 답하지 않아요. Mac 앱이 열려 있는지 확인해 주세요.',
   },
   draft: {
     sendFailed: '보내지 못했어요. 다시 시도해 주세요.',

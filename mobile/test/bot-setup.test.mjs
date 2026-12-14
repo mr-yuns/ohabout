@@ -62,7 +62,7 @@ test('시트 차례는 Mac 내 봇 창과 같다: 내 봇 부르기 → 봇 플�
   assert.match(html, /다른 사람이 내 봇 부르기<\/span><span class="bs-hint">기본값 따르기\(켜짐\)/, '세 갈래(기본값 따르기·켜기·끄기)의 지금 값');
   assert.match(html, /role="switch" class="switch" checked=""/, '봇끼리 서로 부르기 스위치');
   assert.match(html, /내 봇이 이 채널에서 기억하는 것/);
-  assert.match(html, /aria-label="플랫폼 상태 새로고침"/);
+  assert.doesNotMatch(html, /aria-label="플랫폼 상태 새로고침"/, '새로고침은 시트를 아래로 당겨서(U-119)');
   for (const word of ['에이전트', '작업 공간']) assert.doesNotMatch(html, new RegExp(word), `내 봇 시트에 "${word}" 없음`);
 });
 
@@ -131,4 +131,19 @@ test('요청: 플랫폼·기본 따르기·부르기·서로 부르기는 Mac �
   assert.match(screen, /draft\.edit\(askBotPatch\(draft\.snapshot\(\), meRow, null\)\)/);
   assert.match(screen, /onAskBot=\{canWrite \? askMyBot : null\}/);
   assert.doesNotMatch(screen, /botSub/, '머리 부제의 "내 봇 Claude"는 칩으로 옮김');
+});
+
+test('새로고침은 시트를 당겨서(U-119): ↻ 단추 없이 시트 onPull 이 켜진 Mac 에 다시 묻고, 실패하면 던짐', async () => {
+  const html = body();
+  assert.doesNotMatch(html, /bs-refresh|aria-label="새로고침"/, '↻ 단추 없음');
+  assert.match(read('src/ui/BotSetup.jsx'), /<Sheet open=\{open\} onClose=\{onClose\} title=\{t\('chat\.room\.botChip', \{ name \}\)\} onPull=\{\(\) => reload\.current\?\.\(\)\}>/);
+  assert.doesNotMatch(read('src/ui/botSetup.css'), /bs-refresh/);
+  // 당길 때 부르는 다시 읽기: 받은 목록을 넣고, 실패하면 'Mac 없음' 표시와 함께 던짐(시트 맨 위 실패 줄)
+  const ref = { current: null };
+  let calls = 0;
+  const flaky = { ...remote, info: async () => { calls += 1; throw new Error('끊김'); } };
+  renderToStaticMarkup(React.createElement(mod.BotSetupBody, { room: { ...room, remote: flaky }, roomId: 7, info: CHANNEL, mine: MINE, onChanged: noop, onClose: noop, toast: noop, ais: AIS, pullRef: ref }));
+  assert.equal(typeof ref.current, 'function');
+  await assert.rejects(() => ref.current(), /끊김/);
+  assert.equal(calls, 1);
 });

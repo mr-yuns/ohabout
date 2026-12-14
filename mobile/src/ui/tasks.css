@@ -109,13 +109,10 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .ap-lcard-pre.mono { font-family: var(--mono, ui-monospace, monospace); -webkit-line-clamp: 1; }
 
 /* 에이전트 사용 한도(Mac 에서 연결한 플랫폼 모두, 한도를 모르면 "볼 수 없어요"): 탭의 짧은 줄 + 막대, 시트의 줄, 새 작업·작업 화면의 한 줄. 색은 있는 변수만 씁니다(경고 기준 이상은 --warn, 다 쓰면 --danger). */
-.limit-strip { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 0 16px 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); text-align: left; }
-.limit-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.limit-line { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--fs-md); }
-.limit-line > b { flex: 0 0 7.5rem; width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } /* 이름 열 고정 폭: 플랫폼마다 %·막대 시작이 같은 자리(점검 PX-014) */
-.limit-item { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: var(--fs-sm); }
-.limit-item.warn { color: var(--warn-ink); }
-.limit-item.full { color: var(--danger-ink); }
+.limit-strip { display: flex; align-items: center; gap: 8px; width: calc(100% - 32px); min-height: var(--tap); margin: 0 16px 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--sub); font-size: var(--fs-md); text-align: left; } /* 한 줄(U-120) */
+.limit-strip .limit-one { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.limit-strip.warn { color: var(--warn-ink); }
+.limit-strip.full { color: var(--danger-ink); }
 .limit-bar { display: block; height: 4px; border-radius: var(--r-pill); background: var(--chip); overflow: hidden; }
 .limit-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .limit-bar.warn i { background: var(--warn); }
@@ -133,7 +130,7 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .limit-note.ai-limit { padding: 8px 16px; border-bottom: 1px solid var(--line); }
 
 /* Mac 꺼짐: 마지막으로 받은 목록은 흐리게, 새 작업 단추는 옅게(점검 PX-052) */
-.task-offline-list { opacity: .5; pointer-events: none; }
+.task-offline-list { opacity: .5; } /* 흐리게만: 누르면 흐린 작업 시트(U-123) */
 .icon-btn.dim { color: var(--muted); }
 
 /* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [모델 ⌄] · [승인 방식 ⌄] ……… 보내기.

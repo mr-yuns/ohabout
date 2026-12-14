@@ -7,14 +7,16 @@ import { shortWhen } from '@app/lib/format.js';
 import { useT } from '@app/lib/i18n.jsx';
 import { botMemoryName } from '@core/botName.mjs';
 import { MEMORY_TEXT_MAX } from '@core/botMemoryMerge.mjs';
-import { Busy, Empty, Field, Header, Icon, NavRow, Section, errorText, haptic } from './parts.jsx';
+import { Busy, Empty, Field, Header, Icon, NavRow, Section, errorText, haptic, usePull } from './parts.jsx';
 import './botMemory.css';
 
-function Page({ title, onBack, children }) {
+// onPull: 아래로 당겨 새로고침(U-119). 실패하면 던지고, 보이던 기억은 그대로 둬요(실패 줄 + [다시 시도]).
+function Page({ title, onBack, onPull, children }) {
+  const pull = usePull(onPull);
   return (
     <div className="screen">
       <Header title={title} onBack={onBack} />
-      <div className="scroll grouped">{children}</div>
+      <div className="scroll grouped" {...pull.bind}>{pull.indicator}{children}</div>
     </div>
   );
 }
@@ -26,7 +28,7 @@ export function BotMemoryRoomsPage({ room, rooms = [], onOpen, onBack, initial =
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const titleOf = (id) => rooms.find((r) => r.id === id)?.title || t('mobile.botMemory.left'); // 목록에 없는 방(나갔거나 보관함)
   return (
-    <Page title={t('settings.bot.cMemory')} onBack={onBack}>
+    <Page title={t('settings.bot.cMemory')} onBack={onBack} onPull={() => room.botMemoryRooms().then(setList)}>
       <Section footer={t('settings.bot.cMemoryHelp')}>
         {!list ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.loading')}</span></span></div>
           : list.error ? <NavRow title={list.error} value={t('common.retry')} onClick={() => { setList(null); void load(); }} />
@@ -61,6 +63,8 @@ export function BotMemoryPage({ room, roomId, title = '', place = null, toast, o
   };
   const fail = (e) => toast?.(errorText(e), 'bad');
   const lines = state?.lines || [];
+  // 당기면 기억을 다시 받아요. 받지 못하면 던져서 보이던 줄은 그대로 두고 실패 줄만 더해요(오류 화면이었으면 받은 것으로 바꿔요).
+  const reload = () => room.botMemory(roomId).then(setState);
   const editor = (id) => (
     <div className="form-card bot-memory-edit">
       <Field label={id === 'new' ? t('ai.memory.label') : t('mobile.botMemory.editLabel')}>
@@ -74,7 +78,7 @@ export function BotMemoryPage({ room, roomId, title = '', place = null, toast, o
     </div>
   );
   return (
-    <Page title={title ? `${title} ${botMemoryName(place, t)}` : botMemoryName(place, t)} onBack={onBack}>
+    <Page title={title ? `${title} ${botMemoryName(place, t)}` : botMemoryName(place, t)} onBack={onBack} onPull={reload}>
       {!state ? <div className="nav-row static" role="status"><span className="nav-text"><span className="nav-sub">{t('mobile.botMemory.loading')}</span></span></div>
         : state.error ? <Empty icon="Info" title={t('mobile.botMemory.loadFailed')} primary={{ label: t('common.retry'), onClick: () => { setState(null); setAttempt((n) => n + 1); } }}>{state.error}</Empty>
           : (

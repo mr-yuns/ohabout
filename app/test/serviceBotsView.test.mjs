@@ -210,7 +210,7 @@ test('사용량·핸들·알림 줄', () => {
   assert.equal(handleProblem('ab'), '영문 소문자·숫자·-로 3~30자예요.');
   assert.equal(handleProblem('ci-guard'), '');
   assert.equal(askRow({ id: 1, botName: '릴리스 봇', kind: 'tool', tool: 'Bash', createdAt: new Date(Date.now() - 180e3).toISOString() }, '배포 준비').title, '릴리스 봇 · 명령 실행 승인');
-  assert.match(askRow({ id: 2, botName: 'x', kind: 'svcRun' }).title, /PC 작업 확인/);
+  assert.match(askRow({ id: 2, botName: 'x', kind: 'svcRun' }).title, /Mac 작업 확인/);
 });
 
 test('템플릿 8개: 웹훅 거르기 이벤트는 프리셋이 아는 이름, 예약은 서버가 받는 모양', () => {

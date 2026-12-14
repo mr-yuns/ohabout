@@ -675,6 +675,7 @@ export default {
     resultTo: 'Result → {where}',
     soon: 'Up next',
     pausedSched: 'Paused the "{title}" schedule.',
+    pauseSched: 'Pause',
     macOnlyMake: 'Create and rename bots, change triggers and set up connections on the Mac. You can change the agent, approval mode and who can call the bot here too.',
     replyCheckMac: 'Turn this on or off on the Mac.',
     memFilesMac: "The bot's personality (SOUL.md) and memory (MEMORY.md) files are viewed and edited on the Mac that runs the bot.",
@@ -996,8 +997,8 @@ export default {
     limitFull: "You've used up the {label} limit.",
     limitWarn: "You've used {used}% of the {label} limit.",
     limitAria: '{label} limit, {used}% used',
-    detailAria: 'View usage limit details',
     limitNote: 'These values come from your Mac, so they can be about a minute behind. Pull down here to refresh them now. Each service sets its own limits.',
+    limitTop: 'Usage limits · highest: {name} {used}%',
     moreAria: '{line}. View details',
     closedTimeout: 'The approval request closed after 10 minutes without an answer.',
     closedAbort: 'The approval request closed because your agent stopped.',
@@ -1007,7 +1008,6 @@ export default {
     handled: 'This approval request was already handled.',
   },
   aiParts: {
-    macOffPlaceholder: 'Your Mac needs to be on to send',
     macOffPhone: 'Using the work area from your phone is turned off on your Mac',
     pickedOff: 'The Mac you selected ({name}) is off',
     macOff: 'Your Mac is off',
@@ -1049,6 +1049,8 @@ export default {
     tooLong: (p, h) => `You can send up to ${h.number(p.n)} characters at a time.`,
     older: 'Loading earlier history',
     olderIdle: 'Scroll up to load earlier history',
+    share: 'Share',
+    shareFailed: "Couldn't share.",
   },
   aiHome: {
     needMacOn: 'Your Mac needs to be on to start a new task.',
@@ -1086,6 +1088,8 @@ export default {
     modeAria: 'Approval mode: {name}',
     newWithName: 'New task with {name}',
     soloIntro: (p) => `${p.folder ? `Works in the '${p.folder}' folder on your Mac. ` : ''}When it wants to edit a file or run a command, an approval request comes to your phone.`,
+    pullToCheck: 'Pull down to check again.',
+    whenMacOn: 'You can do this when your Mac is on.',
   },
   review: {
     unconfirmed: 'Open this task\'s folder once on your Mac to confirm it, and you can review it here.',
@@ -1139,7 +1143,6 @@ export default {
     unreadable: "Couldn't read the image.",
   },
   wsScreen: {
-    macOffTitle: 'You can send requests here once your Mac is on',
     reviewRequest: 'Review in work area',
     resumeDecision: 'Continue in work area',
     reviewStart: 'Review this message',
@@ -1162,6 +1165,7 @@ export default {
     nowWith: 'Current · {text}',
     unavailable: 'Unavailable',
     andMore: 'and {n} more',
+    macNoAnswer: "Your Mac isn't answering. Check that the Mac app is open.",
   },
   draft: {
     sendFailed: "Couldn't send. Try again.",

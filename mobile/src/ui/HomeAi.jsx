@@ -22,8 +22,7 @@ import { ApprovalContext, ApprovalStrip, Remain } from './Approvals.jsx';
 import { agentKinds, aiName, approvalWhere, folderName, folderOptions, isAgentId, rememberAgents, soloScope } from './aiState.js';
 import { BigHead, BigTitle } from './tabParts.jsx';
 import { AgentSeg, SvcPane } from './ServiceBots.jsx';
-import { svcStore } from './serviceBots.js';
-import { needCount } from './serviceBots.js';
+import { needCount, pullSvc, svcStore } from './serviceBots.js';
 import './tasks.css';
 import { followLabel } from '../../../app/electron/agentPlatforms.mjs';
 import { useT } from '@app/lib/i18n.jsx';
@@ -33,6 +32,7 @@ export const newTaskAsk = { pending: false, at: 0 };
 
 // Orca처럼 기록은 하나로 모으고, 필요하면 에이전트별로 좁혀 봅니다.
 const PLATFORM_PREF = 'taskPlatform';
+const PULL_QUIET_MS = 2000; // 당긴 뒤 이 시간 안의 자동 다시 받기는 머리 아래 막대를 켜지 않아요
 const GROUP_PREF = 'taskGroupByAgent';
 
 // 저장된 보기가 없앤 에이전트(예전의 'llm'·'llm:<공급자>')면 최근 대화(all)로 돌아갑니다. 연결한 에이전트 목록은 Mac 정보가 와야 알 수 있어, 아이디 모양만 봅니다.
@@ -73,6 +73,9 @@ const AgentMark = ({ ai }) => <AgentIcon icon={agentIconOf(ai)} label={aiName(ai
 // kinds: Mac 정보에서 만든 에이전트 목록. 목록에 없는 에이전트의 대화(연결을 끊은 뒤 남은 것)도 묶음에 넣습니다.
 // enter: (key) => 막 도착한 줄의 표시(@app/lib/arrivals.js). 불러오기를 기다린 뒤 온 줄·새로 생긴 줄만 차례로 떠오릅니다.
 // actions: 줄 동작(RowActions.jsx useTaskActions). 있으면 줄을 밀고 길게 눌러 Mac 작업 메뉴와 같은 일을 해요(없으면 탭으로 열기만, 홈 탭·흐린 지난 목록).
+/** Mac 이 꺼졌을 때 흐린 줄의 시트 항목: 같은 작업 시트(rowActions.js taskSheetItems)를 모두 흐리게 */
+export const dimSheetItems = (row) => (row ? taskSheetItems(row).items.map((x) => (x.sep ? x : { ...x, disabled: true })) : []);
+
 export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter = null, now = Date.now(), actions = null }) {
   const sorted = recentSoloRows(rows);
   if (groupByAgent) {
@@ -145,7 +148,6 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     const t = setTimeout(() => { newTaskAsk.pending = false; }, Math.max(0, 15e3 - (Date.now() - newTaskAsk.at)));
     return () => clearTimeout(t);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const svcView = svcOn && seg === 'svc';
   const [platform, setPlatform] = useState(() => savedTaskPlatform(room.prefs));
   const [groupByAgent, setGroupByAgent] = useState(() => room.prefs?.get(GROUP_PREF) === '1');
   const choosePlatform = (id) => {
@@ -171,20 +173,27 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const approvals = React.useContext(ApprovalContext);
   const request = useRef(0);
   const seenKey = (s) => `${room.epoch ?? 0}:${s}`;
-  // pull: 당겨서 새로 고침, manual: [다시 확인]·[다시 시도]. 둘 다 누른 자리의 스피너가 따로 있어 머리 아래 막대(refreshing)를 켜지 않아요(한 영역에 표시 하나, G1).
+  // 보이는 작업 줄이 있는지(당기기가 실패해도 목록을 지우지 않고 실패 줄만 더해요, U-001)
+  const shown = useRef(false);
+  // 마지막으로 당긴 때: 당긴 직후 Mac 이 보낸 바뀜 알림으로 다시 받을 때는 머리 아래 막대를 켜지 않아요(당기기 표시와 막대가 함께 움직이던 것, U-119)
+  const pulledAt = useRef(0);
+  // pull: 당겨서 새로 고침(실패하면 던짐), manual: [다시 시도]. 둘 다 그 자리의 표시가 따로 있어 머리 아래 막대(refreshing)를 켜지 않아요(한 영역에 표시 하나, G1).
   const load = useCallback(async (opts) => {
     const currentSid = remote.mac?.sid;
     if (!currentSid) {
-      // 보낼 Mac 에 아직 다시 붙지 않았어요(Mac 앱이 다시 시작되는 중 등). 아무 표시 없이 끝내지 않고, 사람이 누른 것이면 까닭을 알려요.
+      // 보낼 Mac 에 아직 다시 붙지 않았어요(Mac 앱이 다시 시작되는 중 등). 아무 표시 없이 끝내지 않고, 사람이 한 것이면 까닭을 알려요.
       // Mac 이 다시 켜지면 세대(gen)가 올라 저절로 다시 받아요.
-      if (opts?.pull || opts?.manual) setProblem(t('mobile.aiHome.reconnecting'));
+      const why = t('mobile.aiHome.reconnecting');
+      if ((opts?.pull && !shown.current) || opts?.manual) setProblem(why);
+      if (opts?.pull) throw new Error(why);
       return;
     }
     const id = ++request.current;
     const started = Date.now();
     const key = seenKey(currentSid);
+    if (opts?.pull) pulledAt.current = started;
     setProblem('');
-    setRefreshing(!opts?.pull && !opts?.manual);
+    setRefreshing(!opts?.pull && !opts?.manual && started - pulledAt.current > PULL_QUIET_MS);
     setReading(true);
     try {
       const [list, v] = await Promise.all([readMacOnce(remote, 'solo.list', () => remote.solo.list()), readMacOnce(remote, 'info', () => remote.info())]);
@@ -196,11 +205,19 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
       setInfo(v);
       setFresh(true);
       lastSeen.set(key, newer ? { ...lastSeen.get(key), info: v } : { rows: list, info: v, at: Date.now() });
-    } catch (e) { if (id === request.current && remote.mac?.sid === currentSid) setProblem(errorText(e)); }
+    } catch (e) {
+      if (id === request.current && remote.mac?.sid === currentSid) {
+        // 당기기가 실패했는데 목록이 보이면 목록은 그대로 두고 당기기 실패 줄만(빈 화면일 때만 오류 화면)
+        if (!(opts?.pull && shown.current)) setProblem(errorText(e));
+      }
+      if (opts?.pull) throw e;
+    }
     finally { if (id === request.current) { setRefreshing(false); setReading(false); } }
   }, [remote, room]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 아래로 당겨 새로고침: 작업 목록과 함께 연결한 플랫폼 모두의 사용 한도도 다시 읽어요(2026-12-14 소유자 결정: 폰은 단추 대신 당기기, Mac 은 단추)
-  const { bind, indicator, busy: pullBusy } = usePull(() => Promise.all([load({ pull: true }), refreshLimits()]));
+  // 아래로 당겨 새로고침: 보고 있는 칸을 다시 읽어요(U-119). 작업 칸은 작업 목록과 연결한 플랫폼 모두의 사용 한도, 서비스 봇 칸은 서비스 봇 자료.
+  // 실패 줄은 칸마다 하나: 작업 칸은 목록이 보일 때 당기기 실패 줄, 빈 화면이면 오류 화면, 서비스 봇 칸은 그 칸의 실패 줄(SvcRefreshError).
+  const svcView = svcOn && seg === 'svc';
+  const { bind, indicator, busy: pullBusy, failLine: pullFail } = usePull(() => (svcView ? Promise.all([pullSvc(room), approvals.refresh?.()]) : Promise.all([load({ pull: true }), refreshLimits(), approvals.refresh?.()])), { failLine: false });
   const sid = mac?.sid || '';
   const offline = !mac || off;
   // 이 로그인에서 마지막으로 받은 작업 목록(Mac 이 꺼졌을 때 흐리게 보여 줄 것)
@@ -255,6 +272,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const kinds = agentKinds(info?.ais);
   const connectedKinds = chipKinds(kinds, info?.ais, rows);
   const visibleRows = rows && (platform === 'all' ? rows : tasksOnPlatform(rows, platform));
+  shown.current = !offline && !!visibleRows?.length;
   const enter = useArrivals(rows?.map((r) => r.key), !!rows);
   // 서비스 봇 실행의 승인은 서비스 봇 칸의 "내 확인 필요"에 한 번만 보여요(Mac 알림 목록과 같은 규칙, 같은 일은 한 번만)
   const taskApprovals = svcOn ? approvals.list.filter((a) => !a.svcBot) : approvals.list;
@@ -269,6 +287,9 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const waitingFirst = !offline && !problem && (!rows || (!fresh && !rows.length));
   const showFilters = !offline && !noAgents;
   const starter = useRef(null); // 머리줄의 새 대화 단추·빈 화면의 [새 대화]가 같은 시트를 엽니다
+  // Mac 이 꺼졌을 때 흐린 지난 목록의 줄: 밀기 없이 누르기·길게 누르기 모두 흐린 작업 시트(U-123)
+  const [dimRow, setDimRow] = useState(null);
+  const dimActions = { swipeFor: () => null, openMenu: setDimRow };
   const [sortOpen, setSortOpen] = useState(false);
   // 머리 줄 아래 막대: 이미 보이는 목록을 다시 받을 때만, 300ms 를 넘을 때부터(최소 500ms). 당기는 중·처음 받기(뼈대)·Mac 꺼짐에는 숨어요.
   const bar = useShownWhile(loadIndicator({ hasData: !!rows && !waitingFirst, pullBusy, refreshing, offline }) === 'bar');
@@ -282,6 +303,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': t('mobile.aiHome.reloadAria') } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
+        {!svcView && !offline && !problem ? pullFail : null}
         <BigTitle title={t('nav.lists.agent')} />
         <div className="task-mac"><MacChip remote={remote} macs={macs} mac={mac} off={off} /></div>
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
@@ -316,11 +338,12 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
             </Sheet>
           </div>
         ) : null}
-        {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} /> : null}
+        {!offline && problem ? <ErrorState text={problem} onRetry={() => load({ manual: true })} hint={t('mobile.parts.pullHint')} /> : null}
         {waitingFirst ? <Skeleton rows={4} kind="agents" /> : null}
         {active && reading && !offline && !problem ? <MacWaitNotice mac={mac} /> : null}
         {noAgents ? (
-          <Empty icon="Bot" title={t('mobile.aiHome.noAgentsTitle')} action={<Busy className="btn" onClick={() => load({ manual: true })}><Icon.Refresh size={16} /> {t('settings.agents.recheck')}</Busy>}>
+          // 다시 확인은 당기기로(단추와 겹치지 않게, U-119): 설명 아래 한 줄로 알려요
+          <Empty icon="Bot" title={t('mobile.aiHome.noAgentsTitle')} action={<p className="empty-text empty-pull-hint">{t('mobile.aiHome.pullToCheck')}</p>}>
             {t('mobile.aiHome.noAgentsBody')}
           </Empty>
         ) : null}
@@ -332,13 +355,18 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         ) : null}
         {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} actions={taskActions} /></div> : null}
         {!offline ? taskActions.elements : null}
-        {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게(누를 수 없음) 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052) */}
+        {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052).
+            줄을 누르거나 길게 누르면 같은 작업 시트를 흐린 항목으로 열고 까닭 한 줄을 보여요(반응 없이 막히던 것, U-123). */}
         {offline && !svcView && lastRows?.length ? (
           <div className="task-offline">
             <p className="sec-empty">{t('mobile.aiHome.lastList')}</p>
-            <div className="task-offline-list" inert="" aria-hidden="true"><TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={() => {}} enter={() => false} /></div>
+            <div className="task-offline-list"><TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={setDimRow} enter={() => false} actions={dimActions} /></div>
           </div>
         ) : null}
+        <Sheet open={!!dimRow} onClose={() => setDimRow(null)} title={dimRow ? dimRow.name || t('solo.unnamedTask') : ''}>
+          <SheetItems items={dimSheetItems(dimRow)} onPick={() => {}} />
+          <p className="sheet-note">{t('mobile.aiHome.whenMacOn')}</p>
+        </Sheet>
         </>}
       </div>
     </div>

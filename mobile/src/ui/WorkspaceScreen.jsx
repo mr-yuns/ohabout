@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { Busy, Choice, Empty, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
+import { Busy, Choice, Empty, ErrorLine, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { WorkspaceDecisionAction } from './WorkspaceDecisionAction.jsx';
@@ -28,7 +28,8 @@ function useWorkspace(remote, roomId) {
   const [loading, setLoading] = useState(false);
   const request = useRef(0);
   const device = useRef(null);
-  const read = useCallback(async () => {
+  // strict(당겨서 새로고침): 받지 못하면 던져요(까닭 줄은 그대로 그려요)
+  const read = useCallback(async (strict = false) => {
     const id = ++request.current;
     const sid = remote.mac?.sid;
     const gen = remote.macGen;
@@ -45,8 +46,12 @@ function useWorkspace(remote, roomId) {
       if (request.current === id) {
         setWs(null);
         // Mac 이 꺼져 있으면 위 'Mac 꺼짐' 띠가 이미 알려요: 같은 말을 한 줄 더 두지 않아요(점검 PX-051)
-        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : e?.code === 'offline' ? { text: '', retry: false, offline: true } : { text: errorText(e), retry: true });
+        // 설정 › Mac 연결과 같은 출처(켜진 Mac 목록, remote.mac)로 봐요: 목록에는 켜져 있는데 답이 없으면 '꺼져 있다'고 하지 않고 답이 없다고 알려요(U-124)
+        const off = e?.code === 'offline' && !remote.mac;
+        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : off ? { text: '', retry: false, offline: true }
+          : e?.code === 'offline' ? { text: t('mobile.wsScreen.macNoAnswer'), retry: true } : { text: errorText(e), retry: true });
       }
+      if (strict === true) throw e;
     } finally { if (request.current === id) setLoading(false); }
   }, [remote, roomId, t]);
   useEffect(() => {
@@ -319,7 +324,9 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
   return (
     <AiChat
       // ai: 작업 공간 플랫폼(Claude 등). 답 줄의 얼굴이 "작" 글자 하나가 아니라 Mac 처럼 그 에이전트 아이콘으로 보여요(최종 검토 S18)
-      room={room} scope={roomScope(roomId)} ai={ws?.platform || ''} me={me} toast={toast} onBack={onBack}
+      room={room} scope={roomScope(roomId)} ai={ws?.platform || ''} me={me} toast={toast} onBack={onBack} active={active}
+      // 아래 끝에서 밀어 올려 새로고침하면 기록과 함께 작업 공간 정보(폴더·브랜치·흐름)도 다시 물어요(U-119). Mac 이 꺼져 있으면 위 띠가 알려요.
+      onRefresh={() => (remote.mac ? read(true) : null)}
       title={t('workspace.name')} sub={roomTitle ? (isDirect(kind) ? roomTitle : `# ${roomTitle}`) : roomKindLabel(kind, t)}
       placeholder={t('ai.chat.idle')}
       composeReady={ws?.has === true && ws.available !== false}
@@ -328,8 +335,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       head={<>
         {loading && !ws ? <MacWaitNotice mac={remote.mac} /> : null}
         {failed?.text && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
-          <p className="ws-note" role="status">{failed.text}</p>
-          {failed.retry && remote.mac ? <button type="button" className="link-btn" onClick={read}>{t('common.retry')}</button> : null}
+          <ErrorLine className="ws-note" text={failed.text} onRetry={failed.retry && remote.mac ? () => { haptic('tap'); void read(); } : null} />
         </div> : null}
         <WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} />
         <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />
@@ -340,10 +346,8 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       composer={gate ? <><OpenBar ws={ws} onOpen={open} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div> : null}
       intro={gate ? (
         <Empty icon="Bot" title={wsRoomText(t).noneTitle(kind)}>{wsText(t).phoneOpenMac}</Empty>
-      ) : failed?.offline ? (
-        // Mac 이 꺼져 있을 때는 지금 보낼 수 있는 것처럼 읽히지 않게(점검 PX-051)
-        <Empty icon="Bot" title={t('mobile.wsScreen.macOffTitle')}>{wsRoomText(t).introText(kind)}</Empty>
       ) : (
+        // Mac 이 꺼져 있을 때는 위 띠 하나와 흐린 입력칸으로만 알려요(같은 안내가 세 번 보이던 것, U-123)
         <Empty icon="Bot" title={wsRoomText(t).introTitle(kind)}>{wsRoomText(t).introText(kind)}</Empty>
       )}
     />

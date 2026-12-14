@@ -8,7 +8,7 @@
 // 폰에서 하지 않음(결정 7): 만들기, 트리거 폼 고치기, 연결 설치·로그인, 기억, [지금 실행]. 그런 일은 "Mac에서 해요" 한 줄로 알려요.
 // 2026-12-13 부터 폰도 봇 대화·설정 카드 적용·에이전트와 권한 방식 바꾸기를 해요(설정은 이 폰 열쇠로 다시 잠가 저장, bridge/session.js svcSaveSettings).
 // 두기·빼기는 서버 배치 줄 하나만 넣고 지워요(봇은 계정이 아니라 열쇠 건네기가 없음, 설계안 2.3 가·결정 4).
-import React, { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Markdown } from '@app/lib/markdown.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tNow } from '@core/i18n/index.mjs';
@@ -18,7 +18,7 @@ import { EXT_ACT_DONE, extActLoop, connStatusOf, extAskTitle, extWho, failText, 
 import { josa, roomKind, thisRoom } from '@core/roomTerms.mjs';
 import { requestByLabel } from '@core/botName.mjs';
 import { extLabelText, runLogSteps } from '@core/serviceBotText.mjs';
-import { Busy, ConfirmSheet, Empty, Header, Icon, RoomContext, Section, Sheet, Spinner, errorText, haptic } from './parts.jsx';
+import { Busy, ConfirmSheet, Empty, ErrorLine, Header, Icon, RoomContext, Section, Sheet, Spinner, errorText, haptic, usePull } from './parts.jsx';
 import { ApprovalContext } from './Approvals.jsx';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
@@ -27,7 +27,7 @@ import { aiName, isAgentId } from './aiState.js';
 import { AGENT_PLATFORMS } from '../../../app/electron/agentPlatforms.mjs';
 import { roomsInSpace } from './workspace.js';
 import {
-  RoomSvc, revertUpkeepOnMac, askKind, askQuestion, askWhere, botChip, botNameOf, endedRuns, liveRuns, loadRunLog, missedOf, needCount, nextOf, placeChoices, placeName, placeNote, runStateText, runTitle, svcApprovals, svcStore, upcoming,
+  RoomSvc, pullSvc, revertUpkeepOnMac, askKind, askQuestion, askWhere, botChip, botNameOf, endedRuns, liveRuns, loadRunLog, missedOf, needCount, nextOf, placeChoices, placeName, placeNote, runStateText, runTitle, svcApprovals, svcStore, upcoming,
 } from './serviceBots.js';
 import { autoTrigger, openSuggestions, plainTriggers, upkeepRevertible } from '@core/serviceBotAuto.mjs';
 import { BotChatPane } from './BotChat.jsx';
@@ -44,16 +44,11 @@ export function useSvc(room) {
   return { ...s, store };
 }
 
+/** 서비스 봇 자료를 받지 못했을 때 한 줄 + [다시 시도](U-010 모양) */
 function SvcRefreshError({ svc }) {
-  const { t } = useT();
   const problem = svc.error || svc.extError;
   if (!problem) return null;
-  return (
-    <div className="inline-error" role="alert">
-      <span>{problem}</span>
-      <Busy className="btn sm" onClick={() => svc.error ? svc.store.load() : svc.store.loadExtAsks()}>{t('common.retry')}</Busy>
-    </div>
-  );
+  return <ErrorLine text={problem} onRetry={() => { haptic('tap'); void (svc.error ? svc.store.load() : svc.store.loadExtAsks()); }} />;
 }
 
 /** 봇 얼굴: 둥근 네모 + 첫 글자 + 오른쪽 아래 번개(Mac SvcAvatar 와 같은 모양) */
@@ -114,7 +109,7 @@ export function AskCard({ a, where = '', showBot = true }) {
       {a.canRespond ? (
         <div className="ap-btns svc-ask-btns">
           <Busy className="btn" onClick={() => answer('deny')} onError={(e) => setError(errorText(e))}>{t('ui.reject')}</Busy>
-          <Busy className="btn primary" onClick={() => answer('once')} onError={(e) => setError(errorText(e))}>{t('chat.approval.allow')}</Busy>
+          <Busy className="btn primary" onClick={() => answer('once')} onError={(e) => setError(errorText(e))}>{t('chat.approval.allowOnce')}</Busy>
         </div>
       ) : <p className="svc-ask-mac"><Icon.Panel size={15} /> {t('mobile.svc.macAnswer')}</p>}
     </div>
@@ -318,10 +313,14 @@ const QueueGroup = ({ children }) => children;
 
 export function SvcQueueScreen({ room, rooms, space, toast, kind = 'all', onBack }) {
   const { t } = useT();
+  const approvals = useContext(ApprovalContext);
+  // 당겨서 새로고침(U-119): 실패 까닭은 아래 칸의 실패 줄(SvcRefreshError)이 보여 줘요
+  const pull = usePull(() => Promise.all([pullSvc(room), approvals.refresh?.()]), { failLine: false });
   return (
     <div className="screen svc-queue-screen">
       <Header title={t('mobile.svc.queueTitle')} onBack={onBack} />
-      <div className="scroll grouped">
+      <div className="scroll grouped" {...pull.bind}>
+        {pull.indicator}
         <HomeSvcSection room={room} rooms={rooms} space={space} toast={toast} Group={QueueGroup} initialKind={kind} />
       </div>
     </div>
@@ -384,7 +383,7 @@ export function SvcPane({ room, rooms = [], toast, onBots, onBot }) {
               <li key={u.trigger.id} className="svc-row">
                 <SvcFace bot={u.bot} size={36} />
                 <span className="svc-row-text"><b>{u.bot.name} · {u.title}</b><small>{u.target ? t('mobile.svc.resultTo', { where: u.target }) : t('bots.line.botScreen')}</small></span>
-                <Busy className="btn sm" onClick={async () => { await svc.store.setTriggerState(u.bot.id, u.trigger.id, 'paused'); haptic('ok'); toast?.(t('mobile.svc.pausedSched', { title: u.title })); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('ai.status.stopped')}</Busy>
+                <Busy className="btn sm" onClick={async () => { await svc.store.setTriggerState(u.bot.id, u.trigger.id, 'paused'); haptic('ok'); toast?.(t('mobile.svc.pausedSched', { title: u.title })); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('mobile.svc.pauseSched')}</Busy>
               </li>
             ))}
           </ul>
@@ -413,10 +412,12 @@ export function SvcBotsScreen({ room, onBack, onOpen }) {
   // 확인할 것이 있는 봇이 먼저, 그다음 이름 차례(Mac 목록의 "확인 필요" 묶음과 같은 뜻)
   const need = (bot) => asks.filter((a) => Number(a.svcBot.botId) === bot.id).length + missedOf(svc.inbox[bot.id]).length;
   const bots = [...(svc.bots || [])].sort((a, b) => (need(b) > 0) - (need(a) > 0) || a.name.localeCompare(b.name, 'ko'));
+  const pull = usePull(() => Promise.all([pullSvc(room), approvals.refresh?.()]));
   return (
     <div className="screen">
       <Header title={t('mobile.svc.myBots')} onBack={onBack} />
-      <div className="scroll grouped">
+      <div className="scroll grouped" {...pull.bind}>
+        {pull.indicator}
         {svc.bots === null ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
         {svc.bots && !bots.length ? <Empty icon="Bot" title={t('bots.list.emptyTitle')}>{t('mobile.svc.noBotsShort')}</Empty> : null}
         <ul className="svc-rows list">
@@ -454,11 +455,13 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
   const [seg, setSeg] = useState(null); // 'home' | 'chat' | 'settings'(처음은 확인할 것이 있으면 홈, 없으면 대화)
   const bot = (svc.bots || []).find((b) => b.id === botId);
   const title = roomTitleOf(rooms);
+  // 봇 홈 칸을 아래로 당기면 서비스 봇 자료와 승인 대기를 다시 받아요(U-119). 대화 칸은 그 칸이, 설정 칸은 설정 칸이 따로 당겨요.
+  const pull = usePull(() => Promise.all([pullSvc(room), approvals.refresh?.()]));
   if (!bot) {
     return (
       <div className="screen">
         <Header title={t('nav.lists.svcbot')} onBack={onBack} />
-        <div className="scroll">{svc.bots === null ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : <Empty icon="Bot" title={t('mobile.svc.notFound')}>{t('mobile.svc.notFoundHelp')}</Empty>}</div>
+        <div className="scroll" {...pull.bind}>{pull.indicator}{svc.bots === null ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : <Empty icon="Bot" title={t('mobile.svc.notFound')}>{t('mobile.svc.notFoundHelp')}</Empty>}</div>
       </div>
     );
   }
@@ -508,7 +511,8 @@ export function SvcBotScreen({ room, rooms = [], botId, toast, onBack, onRoom })
       <div className="svc-bot-segwrap">{segBar}</div>
       {view === 'chat' ? <BotChatPane room={room} bot={bot} svc={svc} rooms={rooms} toast={toast} /> : null}
       {view === 'home' ? (
-      <div className="scroll grouped svc-detail">
+      <div className="scroll grouped svc-detail" {...pull.bind}>
+        {pull.indicator}
         {hero}
 
         {asks.length || missed.length || botExt.length ? (
@@ -974,7 +978,8 @@ export function agentConnRows(ais) {
     return { id: a.id, name: aiName(a.id), sub: p ? [p.cmd, p.maker].filter(Boolean).join(' · ') : '', tone: st.tone, label: st.text };
   });
 }
-export function AgentConnections({ room }) {
+// pullRef: 화면을 당길 때 부를 다시 읽기(읽지 못하면 던짐, 보이던 줄은 그대로). Mac 이 꺼져 있으면 할 일이 없어 그냥 끝나요.
+export function AgentConnections({ room, pullRef = null }) {
   const { t } = useT();
   const remote = room.remote;
   const { mac, off, gen } = useMacs(remote);
@@ -990,6 +995,12 @@ export function AgentConnections({ room }) {
     readMacOnce(remote, 'info', () => remote.info()).then((v) => { if (live) { setRows(agentConnRows(v?.ais)); setFailed(false); } }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [remote, sid, off, gen, again]);
+  if (pullRef) {
+    pullRef.current = async () => {
+      if (!sid || off) return;
+      try { const v = await readMacOnce(remote, 'info', () => remote.info()); setRows(agentConnRows(v?.ais)); setFailed(false); } catch (e) { setFailed(true); throw e; }
+    };
+  }
   useEffect(() => {
     const front = () => setAgain((n) => n + 1);
     room.on?.('foreground', front);
@@ -1008,7 +1019,7 @@ export function AgentConnections({ room }) {
         {sid && !off && !rows && !failed ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
         {rows && !rows.length ? <p className="section-empty">{t('mobile.svc.agentsNone')}</p> : null}
         {!sid || off ? <p className="section-empty">{t('mobile.svc.agentsNoMac')}</p> : null}
-        {failed ? <p className="section-empty">{t('mobile.svc.agentsFailed')} <button type="button" className="link-btn" onClick={() => setAgain((n) => n + 1)}>{t('common.retry')}</button></p> : null}
+        {failed ? <ErrorLine className="section-empty" text={t('mobile.svc.agentsFailed')} onRetry={() => { haptic('tap'); setAgain((n) => n + 1); }} /> : null}
       </Section>
       {sid && !off && !rows && !failed ? <MacWaitNotice mac={mac} /> : null}
     </>
@@ -1024,7 +1035,8 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
   const [error, setError] = useState('');
   const [open, setOpen] = useState(null);
   const [inst, setInst] = useState(null);
-  const load = async () => {
+  // strict(당겨서 새로고침): 받지 못하면 던져요(보이던 연결은 그대로, 까닭은 아래 실패 줄)
+  const load = async (strict = false) => {
     try {
       const d = await room.api('GET', '/api/svc-connect');
       setData(d);
@@ -1032,8 +1044,11 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
       setGh((d.providers || []).some((p) => p.id === 'github') ? await room.api('GET', '/api/svc-connect/github').catch(() => null) : null);
       const [gitlab, jira, slack] = await Promise.all(['gitlab', 'jira', 'slack'].map((p) => ((d.providers || []).some((x) => x.id === p) ? room.api('GET', `/api/svc-connect/${p}`).catch(() => null) : null)));
       setExt({ gitlab, jira, slack });
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) { setError(errorText(e)); if (strict === true) throw e; }
   };
+  const agents = useRef(null);
+  // 당겨서 새로고침(U-119·U-083 의 연결 화면): 에이전트 연결(내 Mac)과 서비스 연결을 함께 다시 읽어요. 실패 까닭은 각 묶음의 실패 줄이 보여요.
+  const pull = usePull(() => Promise.all([agents.current?.(), svcOn ? load(true) : null]), { failLine: false });
   const forget = async (i) => { await room.api('DELETE', `/api/svc-connect/github/installs/${i.installationId}`); haptic('ok'); toast?.(t('mobile.svc.forgotInstall', { account: i.account })); setInst(null); await load(); };
   useEffect(() => {
     if (!svcOn) return undefined;
@@ -1050,9 +1065,10 @@ export function ConnectionsPage({ room, toast, onBack, svcOn = true }) {
   return (
     <div className="screen">
       <Header title={t('settings.nav.connections')} onBack={onBack} />
-      <div className="scroll grouped svc-conn-page">
-        {room.remote ? <AgentConnections room={room} /> : null}
-        {svcOn && error ? <p className="inline-error" role="alert">{error}</p> : null}
+      <div className="scroll grouped svc-conn-page" {...pull.bind}>
+        {pull.indicator}
+        {room.remote ? <AgentConnections room={room} pullRef={agents} /> : null}
+        {svcOn && error ? <ErrorLine text={error} onRetry={() => { haptic('tap'); void load(); }} /> : null}
         {svcOn && !data && !error ? <p className="svc-loading"><Spinner small /> {t('common.loading')}</p> : null}
         {svcOn && data && !(data.mine || []).length && !(gh?.installs || []).length && !gh?.pending && !(data.identities || []).length ? (
           // 아무 연결도 없으면 빈 묶음 둘 대신 한 덩어리(소유자 결정 MX-P10, Mac 설정 › 연결과 같게)

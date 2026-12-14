@@ -252,8 +252,12 @@ export class ApprovalQueue extends Store {
     this.set({ list: [], openId: null });
   }
 
-  async refresh() {
-    if (!this.remote.mac || !this.running) return;
+  /** strict(당겨서 새로고침): 읽지 못하면 던져요(보이던 목록은 그대로). 평소(앱이 앞에 옴·Mac 이 켜짐)에는 조용히 다음을 기다려요. */
+  async refresh(strict = false) {
+    if (!this.remote.mac || !this.running) {
+      if (strict === true) throw Object.assign(new Error('offline'), { code: 'offline' });
+      return;
+    }
     // 목록을 요청한 뒤 수신한 이벤트도 적용합니다. 더 새 목록 요청이나 Mac 전환은 이 결과를 무효화합니다.
     const changes = new Map();
     this.refreshing = changes;
@@ -268,7 +272,7 @@ export class ApprovalQueue extends Store {
       const list = [...pending.values()].sort(byId);
       this.set({ list, openId: list.some((x) => x.id === this.state.openId) ? this.state.openId : null });
       return list;
-    } catch { /* Mac이 답하지 않으면 다음에 */ }
+    } catch (e) { if (strict === true) throw e; /* Mac이 답하지 않으면 다음에 */ }
     finally { if (this.refreshing === changes) this.refreshing = null; }
   }
 

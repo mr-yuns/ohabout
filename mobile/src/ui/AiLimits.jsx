@@ -1,5 +1,5 @@
-// 에이전트 사용 한도 보기(Mac 에서 연결한 플랫폼 모두): 에이전트 탭의 짧은 줄 + 자세히 시트, 새 작업·작업 화면의 한 줄.
-// 한도 값이 없는 플랫폼은 에이전트 탭의 줄과 시트에 상태 글(읽을 곳 없음 "한도를 볼 수 없어요"·아직 읽는 중 "확인 중"·못 읽음 "한도를 읽지 못했어요",
+// 에이전트 사용 한도 보기(Mac 에서 연결한 플랫폼 모두): 에이전트 탭의 한 줄(가장 많이 쓴 한도) + 자세히 시트, 새 작업·작업 화면의 한 줄.
+// 한도 값이 없는 플랫폼은 시트에 상태 글(읽을 곳 없음 "한도를 볼 수 없어요"·아직 읽는 중 "확인 중"·못 읽음 "한도를 읽지 못했어요",
 // app/core/aiLimits.mjs 의 limitState)로 보이고, 작업 화면의 한 줄은 그리지 않아요.
 // 값은 Mac 이 받아 둔 것을 'limits' 요청으로 받아요(1분 동안은 폰도 다시 묻지 않음). Mac 이 꺼져 있거나 값이 없으면 아무것도 그리지 않아요.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -74,26 +74,28 @@ function Bar({ used, level }) {
   return <span className={`limit-bar ${level}`} aria-hidden="true"><i style={{ width: `${barPercent(used)}%` }} /></span>;
 }
 
-/** 에이전트 탭 Mac 칩 아래 짧은 줄. 누르면 플랫폼별 자세히 시트. 다시 읽기는 에이전트 탭을 아래로 당겨요(HomeAi usePull). */
+/** 탭 줄에 쓸 값: 연결한 플랫폼의 한도 가운데 가장 많이 쓴 것 { name, used } (값이 하나도 없으면 null) */
+export function topLimit(data) {
+  let top = null;
+  for (const p of data?.platforms || []) for (const l of p.limits) if (!top || l.used > top.used) top = { name: p.name, used: l.used };
+  return top;
+}
+
+/**
+ * 에이전트 탭 Mac 칩 아래 한 줄: "사용 한도 · 가장 높은 Codex 31%  ›"(U-120). 플랫폼마다 한 줄씩 쌓여 작업 목록을 밀어내던 것을 줄였어요.
+ * 플랫폼별 값과 한도를 볼 수 없는 에이전트("한도를 볼 수 없어요")는 누르면 여는 시트에서만 보여요. 다시 읽기는 에이전트 탭을 아래로 당겨요(HomeAi usePull).
+ */
 export function LimitStrip({ data, onRefresh = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   if (!data) return null;
+  const top = topLimit(data);
+  const level = top ? limitLevel(top.used, data.warnAt) : 'ok';
+  const line = top ? t('mobile.aiState.limitTop', { name: top.name, used: top.used }) : t('ai.chat.limits');
   return (
     <>
-      <button type="button" className="limit-strip" aria-label={t('mobile.aiState.detailAria')} onClick={() => { haptic('tap'); setOpen(true); }}>
-        <span className="limit-lines">
-          {data.platforms.map((p) => (
-            <span key={p.id} className="limit-line" aria-label={summaryLine(p)}>
-              <b>{p.name}</b>
-              {!p.limits.length ? <span className="limit-item none"><span>{t(limitStateKey(p))}</span></span> : null}
-              {p.limits.map((l, i) => {
-                const level = limitLevel(l.used, data.warnAt);
-                return <span key={`${l.label}:${i}`} className={`limit-item ${level}`}><span>{limitName(l)} {l.used}%</span><Bar used={l.used} level={level} /></span>;
-              })}
-            </span>
-          ))}
-        </span>
+      <button type="button" className={`limit-strip ${level}`} aria-label={t('mobile.aiState.moreAria', { line })} onClick={() => { haptic('tap'); setOpen(true); }}>
+        <span className="limit-one">{line}</span>
         <Icon.Right size={14} className="nav-chev" />
       </button>
       <LimitSheet open={open} onClose={() => setOpen(false)} data={data} onRefresh={onRefresh} />

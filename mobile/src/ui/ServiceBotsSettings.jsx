@@ -13,10 +13,10 @@ import { KIND_LABEL, SETTINGS_SECTIONS, WHO, agoText, triggerTitle } from '@app/
 import { clock, dateText, initial } from '@app/lib/format.js';
 import { josa } from '@core/roomTerms.mjs';
 import { plainTriggers } from '@core/serviceBotAuto.mjs';
-import { Busy, Choice, ConfirmSheet, Icon, Spinner, errorText, haptic } from './parts.jsx';
+import { Busy, Choice, ConfirmSheet, Icon, Spinner, errorText, haptic, usePull } from './parts.jsx';
 import { AutoSection, BotConnLines } from './ServiceBots.jsx';
 import { BotAiRows } from './BotChat.jsx';
-import { placeName } from './serviceBots.js';
+import { placeName, pullSvc } from './serviceBots.js';
 
 const OBJ = '을/를'; // hangul-ok: josa pattern for the ko helper (never shown)
 const TO = '으로/로'; // hangul-ok: josa pattern for the ko helper (never shown)
@@ -217,6 +217,7 @@ export function BotSettingsPane({ room, rooms = [], bot, svc, toast, hero, onRoo
     if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) cur = SETTINGS_SECTIONS[SETTINGS_SECTIONS.length - 1].id;
     setOn((x) => (x === cur ? x : cur));
   };
+  const pull = usePull(() => pullSvc(room)); // 설정 칸을 아래로 당기면 봇 자료를 다시 받아요(U-119)
   const togglePause = async () => {
     await svc.store.setBotState(bot.id, paused ? 'on' : 'paused');
     haptic('ok');
@@ -245,7 +246,8 @@ export function BotSettingsPane({ room, rooms = [], bot, svc, toast, hero, onRoo
           </button>
         ))}
       </nav>
-      <div className="scroll grouped svc-detail svc-sethub" ref={scroller} onScroll={onScroll}>
+      <div className="scroll grouped svc-detail svc-sethub" ref={scroller} onScroll={onScroll} {...pull.bind}>
+        {pull.indicator}
         {sec('general', <>
           {hero}
           <BotAiRows room={room} bot={bot} svc={svc} toast={toast} />

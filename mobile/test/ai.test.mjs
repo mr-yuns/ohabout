@@ -524,7 +524,8 @@ test('Mac 꺼짐: Mac이 없거나 꺼져 있으면 띠와 비활성 입력, 고
       const off = html(k, { key: 'claude:k1', ai: 'claude', roomId: 7 }, fakeRemote({ online: false }));
       assert.match(off, /내 Mac 꺼짐/, k);
       assert.match(off, /<textarea[^>]*disabled=""/, k);
-      assert.match(off, /내 Mac이 켜져 있어야 보낼 수 있어요/, k);
+      // Mac 꺼짐은 위 띠 하나로만 알리고 입력칸은 흐리게(같은 안내를 입력칸에 또 쓰지 않음, U-123)
+      assert.doesNotMatch(off, /켜져 있어야 보낼 수 있어요/, k);
     }
     const { default: HomeAi } = await load('/src/ui/HomeAi.jsx');
     const tab = (remote) => renderToStaticMarkup(React.createElement(HomeAi, { room: ctxOf(remote).room, toast: () => {}, active: true, onOpen: () => {} }));
@@ -950,4 +951,84 @@ test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추�
 test('대화 화면의 사용 한도 줄은 Mac 처럼 경고 구간일 때만(평소에는 정보 시트, 최종 검토 S15)', () => {
   const src = readFileSync(fileURLToPath(new URL('../src/ui/AiParts.jsx', import.meta.url)), 'utf8');
   assert.match(src, /\{limit && warnLine\(limit, limits\?\.warnAt\) \? <LimitNote data=\{limits\} ai=\{ai\} className="ai-limit" onRefresh=\{refreshLimits\} \/> : null\}/);
+});
+
+// ---------- WP6: 당겨서 새로고침(U-119)·한도 한 줄(U-120)·답 길게 누르기(U-121)·Mac 꺼짐 안내(U-123)·작업 공간 머리(U-124)·승인 방식 이름(U-125)
+
+test('당겨서 새로고침: 승인 대기 목록은 strict 로 부르면 실패를 던지고(보이던 목록은 그대로), 평소에는 조용히 넘어감', async (t) => {
+  const remote = fakeRemote();
+  const queue = new ApprovalQueue({ remote });
+  t.after(() => queue.stop());
+  remote.replies['approval.list'] = [{ id: 1, canRespond: true }];
+  queue.start();
+  await settle();
+  remote.replies['approval.list'] = () => { throw err('busy', 'Mac이 바빠요'); };
+  await queue.refresh(); // 앱이 앞에 올 때 같은 평소 다시 읽기: 던지지 않음
+  await assert.rejects(() => queue.refresh(true), /Mac이 바빠요/);
+  assert.deepEqual(queue.state.list.map((a) => a.id), [1], '실패해도 보이던 요청은 남음');
+  const off = new ApprovalQueue({ remote: fakeRemote({ online: false }) });
+  off.start();
+  await assert.rejects(() => off.refresh(true), (e) => e.code === 'offline');
+  off.stop();
+});
+
+test('당겨서 새로고침·머리 단추: 작업 대화와 작업 공간은 아래 끝 당기기, 작업 공간 머리는 ⋯ 대신 [변경 사항 검토] 하나', async () => {
+  await screens(async (load) => {
+    const { ROUTES } = await load('/src/ui/routes.jsx');
+    const c = ctxOf(fakeRemote());
+    const html = (k, p) => renderToStaticMarkup(React.createElement(() => ROUTES[k](p, c)));
+    const chat = html('homeAi.chat', { key: 'claude:k1', ai: 'claude', name: '배포 점검', cwd: '/Users/me/work/shop' });
+    assert.match(chat, /<div class="pull bottom"/, '작업 대화: 최신 끝에서 밀어 올려 새로고침');
+    assert.match(chat, /aria-label="작업 정보"/, '작업 대화는 정보·동작이 여럿이라 ⋯ 그대로');
+    const ws = html('channelAi.room', { roomId: 7 });
+    assert.match(ws, /<div class="pull bottom"/, '작업 공간도 같은 당기기');
+    assert.match(ws, /aria-label="변경 사항 검토"/);
+    assert.doesNotMatch(ws, /aria-label="작업 정보"/, '항목이 하나뿐인 시트 대신 그 단추');
+  });
+  const src = (p) => readFileSync(new URL(`../src/ui/${p}`, import.meta.url), 'utf8');
+  // 작업 공간 정보를 받지 못한 줄은 [다시 시도] 모양 하나(U-010), Mac 꺼짐 제목은 따로 두지 않음(위 띠 하나)
+  const ws = src('WorkspaceScreen.jsx');
+  assert.match(ws, /<ErrorLine className="ws-note" text=\{failed\.text\}/);
+  assert.doesNotMatch(ws, /macOffTitle|className="link-btn" onClick=\{read\}/);
+  assert.match(ws, /onRefresh=\{\(\) => \(remote\.mac \? read\(true\) : null\)\}/);
+});
+
+test('에이전트 탭: 당기기는 보고 있는 칸을 읽고, 에이전트 없음 빈 화면은 단추 대신 당기기 안내', async () => {
+  const src = readFileSync(new URL('../src/ui/HomeAi.jsx', import.meta.url), 'utf8');
+  assert.match(src, /usePull\(\(\) => \(svcView \? Promise\.all\(\[pullSvc\(room\)/, '서비스 봇 칸은 서비스 봇 자료를');
+  assert.match(src, /Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)/, '작업 칸은 작업과 한도를');
+  assert.doesNotMatch(src, /settings\.agents\.recheck/, '[다시 확인] 단추 없음');
+  assert.match(src, /mobile\.aiHome\.pullToCheck/);
+  await screens(async (load) => {
+    const { default: HomeAi, dimSheetItems } = await load('/src/ui/HomeAi.jsx');
+    const html = renderToStaticMarkup(React.createElement(HomeAi, { room: ctxOf(fakeRemote()).room, toast: () => {}, active: true, onOpen: () => {} }));
+    assert.match(html, /<div class="scroll list-scroll"[^>]*><div class="pull"/);
+    // Mac 이 꺼졌을 때 흐린 작업 줄의 시트: 같은 작업 항목을 모두 흐리게
+    const items = dimSheetItems({ key: 'claude:k1', ai: 'claude', name: '배포', pinned: false });
+    assert.ok(items.some((x) => !x.sep), '항목이 있음');
+    assert.ok(items.filter((x) => !x.sep).every((x) => x.disabled), '모두 흐림');
+    assert.deepEqual(dimSheetItems(null), []);
+  });
+});
+
+test('승인 방식 이름: 목록에 없는 값(Cursor 의 default)은 원문 대신 "기본 설정"', async () => {
+  await screens(async (load) => {
+    const { modeLabel } = await load('/src/ui/AiTaskMeter.jsx');
+    assert.equal(modeLabel('cursor', 'default'), '기본 설정');
+    assert.equal(modeLabel('cursor', ''), '매번 묻기');
+    assert.equal(modeLabel('cursor', null), '');
+  });
+});
+
+test('에이전트 답 길게 누르기: 마지막 답도 시트(복사·공유), [복사] 줄은 그대로', async () => {
+  await screens(async (load) => {
+    const parts = await load('/src/ui/AiParts.jsx');
+    const row = (p) => renderToStaticMarkup(React.createElement(parts.AiEntry, { e: { type: 'ai', id: 'x', text: '끝났어요' }, ai: 'claude', me: { name: 'A' }, onRetry: () => {}, onDrop: () => {}, ...p }));
+    assert.match(row({ lastReply: true }), /class="ai-actions"[\s\S]*복사/);
+  });
+  const src = readFileSync(new URL('../src/ui/AiParts.jsx', import.meta.url), 'utf8');
+  assert.match(src, /const press = useLongPress\(\(\) => \{ if \(e\.text\) setMenu\(true\); \}\);/, '지난 답·마지막 답 모두');
+  assert.match(src, /<div className="ai-card" \{\.\.\.\(e\.text \? press : \{\}\)\}>/);
+  assert.match(src, /canShare \? <SheetAction icon="Share" onClick=\{share\}>\{t\('mobile\.aiParts\.share'\)\}/);
+  assert.doesNotMatch(src, /macOffPlaceholder/, 'Mac 꺼짐은 띠 하나(입력칸 안내 글 없음)');
 });
