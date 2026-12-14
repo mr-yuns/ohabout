@@ -417,7 +417,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
     requestAnimationFrame(() => thread.current?.querySelector(`[data-mid="${id}"][role="checkbox"]`)?.focus({ preventScroll: true }));
   }
   // 고르기 모드를 끝내면 고르기 줄·메시지의 체크 상자가 사라집니다. 포커스가 갈 곳을 잃었으면(다른 창이 가져가지 않았으면)
-  // 키보드로 쓰는 중이고 to 가 'message' 면 고르기를 시작한 메시지의 "선택" 단추(화면 안에 있을 때)로, 아니면 입력칸으로 옮깁니다.
+  // 키보드로 쓰는 중이고 to 가 'message' 면 고르기를 시작한 메시지의 ⋯ 단추(선택은 ⋯ 목록 안, 화면 안에 있을 때)로, 아니면 입력칸으로 옮깁니다.
   function endPick(to = 'message') {
     const anchor = pickRef.current?.anchor;
     setPick(null);
@@ -427,7 +427,7 @@ export default function Room({ onDm, topStrip = null, views, spaceName, onGuideO
       if (a && a !== document.body && a.isConnected && (a.tabIndex >= 0 || a.closest('[role="dialog"]'))) return;
       const el = thread.current;
       if (!el) return;
-      let back = to === 'message' && anchor != null && document.documentElement.dataset.input === 'key' ? el.querySelector(`[data-mid="${anchor}"] .msg-actions [data-act="pick"]`) : null;
+      let back = to === 'message' && anchor != null && document.documentElement.dataset.input === 'key' ? el.querySelector(`[data-mid="${anchor}"] .msg-actions [data-act="more"]`) : null;
       const box = el.getBoundingClientRect(), at = back?.closest('[data-mid]')?.getBoundingClientRect();
       if (at && (at.bottom < box.top || at.top > box.bottom)) back = null;
       (back || el.closest('.main')?.querySelector('.dock .composer-input'))?.focus({ preventScroll: true });

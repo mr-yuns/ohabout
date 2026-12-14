@@ -116,7 +116,7 @@ test('7. 고르기 모드: 시작하면 고른 메시지로, 끝나면(취소·E
   assert.match(room, /onCopy=\{copyPicked\} onCancel=\{\(\) => endPick\(\)\}/);
   const end = fnBody(room, 'function endPick(');
   assert.match(end, /if \(a && a !== document\.body && a\.isConnected && \(a\.tabIndex >= 0 \|\| a\.closest\('\[role="dialog"\]'\)\)\) return;/); // 다른 곳이 가져간 포커스는 두기
-  assert.match(end, /\.msg-actions \[data-act="pick"\]/);
+  assert.match(end, /\.msg-actions \[data-act="more"\]/); // 선택은 ⋯ 목록 안이라(호버 줄에 없음) 고른 메시지의 ⋯ 로 돌아가요
   assert.match(end, /\.dock \.composer-input/);
 });
 

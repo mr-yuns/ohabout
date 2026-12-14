@@ -57,6 +57,16 @@
 .msg-body { font-size: var(--fs-ui); line-height: var(--lh-body); }
 .msg.theirs .msg-clip { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
 .msg-head { gap: 6px; margin-bottom: 0; }
+/* 메시지 호버 줄(U-032): 내 글은 말풍선 칸(.msg-main) 안에서 말풍선 바로 위 왼쪽에 붙어요(줄 왼쪽 끝에 떠 위 글의 동작처럼 보이지 않게).
+   말풍선이 호버 줄보다 좁으면 줄 오른쪽 끝을 말풍선 오른쪽 끝에 맞춰 화면 밖으로 나가지 않게 해요(148px = 단추 다섯 + 여백). */
+.msg.mine > .msg-main { position: relative; }
+.msg.mine > .msg-main > .msg-actions { left: min(0px, calc(100% - 148px)); right: auto; max-width: none; z-index: 2; }
+.msg[data-swipe] > .msg-main > .msg-actions { opacity: 0; pointer-events: none; }
+/* 오른쪽 클릭 메뉴가 떠 있는 동안은 호버 줄을 숨겨요(같은 동작이 두 벌 보이지 않게). ⋯ 로 연 메뉴는 그 단추에 붙어 있어 그대로 둬요. */
+.msg.ctx-open .msg-actions, .msg.ctx-open:hover .msg-actions { opacity: 0; pointer-events: none; }
+/* 메뉴의 흐린 항목 아래 까닭 한 줄(예: 보낸 지 5분이 지나 수정할 수 없어요.) */
+.menu-item .mi-why-wrap { display: flex; flex-direction: column; gap: 1px; white-space: normal; }
+.menu-item .mi-why { font-size: var(--fs-caption); line-height: var(--lh-ui); color: var(--sub); white-space: normal; }
 .thread { scrollbar-gutter: stable; }
 .dock { max-width: none; margin: 0; padding: 0 16px 16px; }
 
