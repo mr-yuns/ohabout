@@ -437,6 +437,7 @@ export default {
   too_many_codes: '인증번호는 1분에 한 번만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.',
   too_many_codes_2: '오늘은 이 이메일로 인증번호를 더 받을 수 없어요. 내일 다시 시도해 주세요.',
   too_many_codes_3: '인증번호 요청이 너무 많아요. 1시간 뒤 다시 시도해 주세요.',
+  too_many_codes_4: '지금은 인증번호 요청이 몰려 있어요. 잠시 뒤 다시 시도해 주세요.',
   dm_room: '다이렉트 메시지에서는 설정을 바꿀 수 없어요.',
   dm_room_2: '다이렉트 메시지에서는 나갈 수 없어요.',
   dm_room_3: '다이렉트 메시지에서는 삭제할 수 없어요.',
@@ -727,6 +728,7 @@ export default {
   // 서비스 봇 규칙(이벤트 고르기) 모양 오류(core/hookPresets 의 cleanEvents 가 던짐, svcTriggers 가 요청의 언어로)
   hookListMax: (p) => `${withJosa(hookWhat(p), '은는')} ${p.max}개까지 고를 수 있어요.`,
   hookBad: (p) => `${hookWhat(p)} 값이 맞지 않아요: ${p.value}`,
+  hookGlobStars: '브랜치 규칙 하나에는 * 를 {max}개까지 쓸 수 있어요.',
   hookUnknownField: '모르는 칸이에요: {field}',
   hookPickGroup: '이벤트 묶음을 하나 이상 골라 주세요.',
   hookBadToggle: '켬·끔 값이 맞지 않아요.',

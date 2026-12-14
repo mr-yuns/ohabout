@@ -31,7 +31,7 @@ import { createSafeFetch } from './safeFetch.js';
 import { noteText, noteValue, tOf } from './connText.mjs';
 
 export const JIRA_BODY_MAX = 5 * 1024 * 1024;
-export const JIRA_SEEN_MS = 24 * 3600e3;
+export const JIRA_SEEN_MS = 7 * 24 * 3600e3; // 전달 기록을 두는 기간(7일) 내내 같은 전달·본문을 거르고, 본문 시각(timestamp)이 이보다 오래되면 받지 않아요
 export const JIRA_PREV_SECRET_MS = 10 * 60e3;
 const INFLIGHT_MAX = 16;
 export const JIRA_EMAIL_RETRY_MS = 3600e3; // 메일 잇기를 같은 계정에 다시 물어보는 간격
@@ -414,6 +414,11 @@ export function createJiraProvider({ fetchImpl = globalThis.fetch, outGapMs = 30
       try { value = JSON.parse(body.toString('utf8')); } catch {
         deliveries.add(delivery, conn.id, hash, '', 400, 'bad_json', t);
         return refuse(res, 400, 'bad_json', 'JSON 형식이 아니에요.'); // hangul-ok: GitHub·GitLab·Slack·Jira 같은 외부 시스템으로 보내는 글(이슈 본문·답글·웹훅 응답)
+      }
+      // 본문의 timestamp(Jira 가 보낸 시각, 서명 안)가 중복 거르기 기간보다 오래되면 다시 보낸 옛 전달이라 받지 않아요.
+      if (typeof value?.timestamp === 'number' && t - value.timestamp > JIRA_SEEN_MS) {
+        deliveries.add(delivery, conn.id, hash, clip(value?.webhookEvent, 60), 200, 'stale', t);
+        return send(res, 200, { ignored: true, reason: 'stale' });
       }
       deliveries.add(delivery, conn.id, hash, clip(value?.webhookEvent, 60), 202, '', t);
       send(res, 202, { accepted: true });

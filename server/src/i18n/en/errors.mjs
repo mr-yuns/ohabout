@@ -438,6 +438,7 @@ export default {
   too_many_codes: "You can only get a verification code once a minute. Please try again in a moment.",
   too_many_codes_2: "You can't get any more verification codes for this email today. Please try again tomorrow.",
   too_many_codes_3: "Too many verification code requests. Please try again in 1 hour.",
+  too_many_codes_4: "We're getting a lot of verification code requests right now. Please try again in a few minutes.",
   dm_room: "You can't change settings in a direct message.",
   dm_room_2: "You can't leave a direct message this way.",
   dm_room_3: "You can't delete a direct message this way.",
@@ -728,6 +729,7 @@ export default {
   // Errors for the rules that pick which events a service bot reacts to (thrown by core/hookPresets cleanEvents, rendered by svcTriggers in the request's language)
   hookListMax: (p) => `You can pick up to ${p.max} ${hookWhat(p)}.`,
   hookBad: (p) => `One of the ${hookWhat(p)} isn't valid: ${p.value}`,
+  hookGlobStars: 'A branch rule can use up to {max} * characters.',
   hookUnknownField: 'Unknown field: {field}',
   hookPickGroup: 'Select at least one event group.',
   hookBadToggle: "Something went wrong with this request. Update the app and try again.",

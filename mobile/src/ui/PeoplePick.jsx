@@ -1,14 +1,14 @@
 // 사람 고르기 화면 두 개(Mac 의 "다이렉트 메시지 보내기"·"그룹 대화 만들기"와 같은 말·같은 순서):
 //   DmPick    사람을 누르면 바로 그 다이렉트 메시지가 열립니다(두 번 누르기가 없어 한 번 누르기로 엽니다). 아바타를 누르면 프로필.
 //   GroupPick 고른 사람 칩(×)·"N명 선택"·검색·체크 목록·대화 이름(비우면 이름을 이어 씀)·설정 더 보기·[만들기].
-// 사람은 GET /api/users?limit=2000 으로 모두 받고(즐겨찾기 먼저·가나다·나는 뺌), 줄은 content-visibility 로 보이는 것만 그립니다.
+// 사람은 GET /api/users?limit=PEOPLE_LIST_MAX 로 받고(즐겨찾기 먼저·가나다·나는 뺌, 상한까지 찼으면 검색어로 서버에서 더 찾아 합침), 줄은 content-visibility 로 보이는 것만 그립니다.
 // 두 화면은 새 탭이 아니라 화면 위에 쌓이고, 프로필은 그 위에 쌓였다가 뒤로 가면 고르던 자리로 돌아옵니다.
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '@app/lib/i18n.jsx';
 import { t as tCore } from '@core/i18n/index.mjs'; // 화면 밖에서 부르는 createGroup 이 지금 언어로 풀어요
 import { Avatar, Busy, Empty, ErrorState, Header, Icon, LoadingLine, Skeleton, errorText, haptic } from './parts.jsx';
 import { SearchField } from './tabParts.jsx';
-import { filterPeople, groupDefaultName, peopleSub, splitFavorites } from '@app/lib/people.js';
+import { PEOPLE_LIST_MAX, filterPeople, groupDefaultName, peopleSub, splitFavorites } from '@app/lib/people.js';
 import { BUILTIN_PRESETS, guideToUpload, linkFieldShown, mineKey, nextGuide, presetCardDesc, presetFill } from '@app/lib/presets.js';
 import { GuideField } from './RoomSettings.jsx';
 import { roleLabel, roleText, sameStages, spaceStages, stageLabelOf, stageRoles, stagesPayload, stagesProblem } from '@app/lib/stages.js';
@@ -32,6 +32,12 @@ export async function lookupEmailPeople(room, spaceId, query) {
   return (result.users || []).filter(user => user.email?.toLowerCase() === email);
 }
 
+// 받은 목록이 상한(PEOPLE_LIST_MAX)까지 찼을 때: 검색어로 서버에서 다시 찾아요(받지 못한 사람까지).
+async function searchPeople(room, spaceId, query) {
+  const result = await room.api('GET', `/api/users?q=${encodeURIComponent(query)}&limit=50${spaceId ? `&spaceId=${spaceId}` : ''}`);
+  return result.users || [];
+}
+
 export function mergePeople(users, matches) {
   const byId = new Map(users.map(user => [user.id, user]));
   for (const user of matches) byId.set(user.id, user);
@@ -50,24 +56,26 @@ export function usePeople(room, spaceId, query = '') {
   const [lookup, setLookup] = useState(null);
   const [retry, setRetry] = useState(0);
   const email = exactEmail(query);
-  const matchingLookup = lookup?.email === email && lookup.spaceId === spaceId && lookup.room === room ? lookup : null;
+  const full = (users?.length || 0) >= PEOPLE_LIST_MAX;
+  const term = email || (full ? query.trim() : '');
+  const matchingLookup = lookup?.email === term && lookup.spaceId === spaceId && lookup.room === room ? lookup : null;
   useEffect(() => {
-    if (!email) return undefined;
+    if (!term) return undefined;
     let active = true;
     const timer = setTimeout(() => {
-      lookupEmailPeople(room, spaceId, email).then(matches => {
-        if (active) setLookup({ room, spaceId, email, matches });
+      (email ? lookupEmailPeople(room, spaceId, email) : searchPeople(room, spaceId, term)).then(matches => {
+        if (active) setLookup({ room, spaceId, email: term, matches });
       }).catch(error => {
-        if (active) setLookup({ room, spaceId, email, problem: errorText(error) });
+        if (active) setLookup({ room, spaceId, email: term, problem: errorText(error) });
       });
     }, 280);
     return () => { active = false; clearTimeout(timer); };
-  }, [email, room, spaceId, retry]);
+  }, [term, email, room, spaceId, retry]);
 
   const load = useCallback(async () => {
     setProblem('');
     try {
-      const r = await room.api('GET', `/api/users?q=&limit=2000${spaceId ? `&spaceId=${spaceId}` : ''}`);
+      const r = await room.api('GET', `/api/users?q=&limit=${PEOPLE_LIST_MAX}${spaceId ? `&spaceId=${spaceId}` : ''}`);
       setUsers(r.users || []);
     } catch (e) { setProblem(errorText(e)); }
     room.api('GET', `/api/online${spaceId ? `?spaceId=${spaceId}` : ''}`).then((r) => setOnline(new Set((r.users || []).map((u) => u.id)))).catch(() => {});
@@ -86,7 +94,7 @@ export function usePeople(room, spaceId, query = '') {
     users: matched?.length ? mergePeople(users || [], matched) : users,
     online, problem, load,
     lookupPending: !!email && !matchingLookup,
-    lookupProblem: matchingLookup?.problem,
+    lookupProblem: email ? matchingLookup?.problem : undefined,
     retryLookup: () => { setLookup(null); setRetry(n => n + 1); },
   };
 }

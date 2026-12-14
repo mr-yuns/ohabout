@@ -141,8 +141,9 @@ test('다이렉트 메시지 보내기 창: 한 번 누르면 고르기만, 두 
   assert.match(picker, /pick = \(u\) => \(mode === 'single' \? onSelect\?\.\(u\)/); // 한 번 누르기는 열지 않고 고르기만
   assert.match(picker, /e\.key === 'Enter'[^]*?if \(mode === 'single'\) onOpen\?\.\(u\)/); // Enter: 고른 줄, 없으면 첫 줄
   assert.match(picker, /e\.key === 'ArrowDown' \|\| e\.key === 'ArrowUp'/);
-  assert.match(picker, /limit=2000/); // 모든 사람을 한 번에
-  assert.match(picker, /splitFavorites\(filterPeople\(users, q\), favorites, user\.id\)/);
+  assert.match(picker, /limit=\$\{PEOPLE_LIST_MAX\}/); // 서버 상한까지 한 번에
+  assert.match(picker, /splitFavorites\(filterPeople\(pool, q\), favorites, user\.id\)/);
+  assert.match(picker, /full = \(users\?\.length \|\| 0\) >= PEOPLE_LIST_MAX/); // 상한까지 찼으면 검색어로 서버에서 더 찾음
   assert.match(picker, /<i className="presence" \/>/);
   assert.match(read('src/App.jsx'), /<DmDialog user=\{user\} online=\{connected \? online : null\} favorites=\{favoritePeople\}/);
 });
@@ -205,7 +206,7 @@ test('두 창 모두 가운데 뜨는 팝업(Modal)이고, 사람은 모두 받�
   assert.match(d, /<PeoplePicker autoFocus mode="multi"[^\n]*\n[^\n]*\n\s*\{invite\.length > 0 && \(\n\s*<ul className="pick-chips"/); // 칩 줄은 목록 아래(찾기 칸이 밀리지 않게)
   assert.match(read('src/components/PeoplePicker.jsx'), /<\/span>\n\s*\{\/\*[^\n]*\*\/\}\n\s*\{mode === 'multi' \? <input type="checkbox"/); // 고름 표시는 이름 뒤(줄 오른쪽 끝)
   const picker = read('src/components/PeoplePicker.jsx');
-  assert.match(picker, /api\('GET', `\/api\/users\?q=&limit=2000/); // 50명 상한 없이
+  assert.match(picker, /api\('GET', `\/api\/users\?q=&limit=\$\{PEOPLE_LIST_MAX\}/); // 50명 상한 없이(서버 상한까지)
   const css = read('src/styles.css');
   assert.match(css, /\.pick-list \{[^}]*max-height: 300px;[^}]*overflow-y: auto;/);
   assert.match(css, /\.pick-row \{ content-visibility: auto;/); // 천 명이어도 보이는 줄만 그림

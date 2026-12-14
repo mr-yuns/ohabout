@@ -246,7 +246,7 @@ function ruleOf(s) {
       r = parseRrule(s.rrule, s.tz, start);
       r.notBefore = toInstant(start.y, start.mo, start.d, start.h, start.mi, s.tz);
     }
-    if (compiled.size > 500) compiled.clear();
+    if (compiled.size >= 500) compiled.delete(compiled.keys().next().value); // 가장 오래된 것 하나만 밀어내요(다 비우면 COUNT 회차를 모두 다시 세요)
     compiled.set(key, r);
   }
   return r;
@@ -273,32 +273,46 @@ function nextRaw(s, r, after) {
   }
   return null;
 }
-// COUNT 가 있으면 start 부터 세어 n 번째까지만
-function countedRuns(s, r, upTo) {
+// COUNT 가 있으면 start 부터 세어 n 번째까지만. 회차 목록은 규칙마다 한 번만 만들어 두고 다시 써요
+// (부를 때마다 처음부터 세면 저장 확인의 600번 되풀이가 COUNT 만큼 곱해져 서버가 수십 초씩 멈춰요).
+function countedRuns(s, r) {
+  if (r.runs) return r.runs;
   const out = [];
   let t = (r.notBefore ?? 0) - 1;
   while (out.length < r.count) {
     t = nextRaw(s, r, t);
-    if (t == null || t > upTo) break;
+    if (t == null) break;
     out.push(t);
   }
+  r.runs = out;
   return out;
 }
+// 오름차순 목록에서 t 보다 큰 첫 자리
+const firstAfter = (list, t) => {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid] > t) hi = mid; else lo = mid + 1;
+  }
+  return lo;
+};
 
 /** after(ms) 보다 뒤의 첫 실행 시각(ms). 더 돌 회차가 없으면 null. */
 export function nextRun(s, after) {
   const r = ruleOf(s);
   if (!r.count) return nextRaw(s, r, after);
-  const all = countedRuns(s, r, Infinity);
-  return all.find((t) => t > after) ?? null;
+  const all = countedRuns(s, r);
+  return all[firstAfter(all, after)] ?? null;
 }
 
 /** t(ms) 이하의 가장 최근 실행 시각(ms). 없으면 null. 놓친 예약을 한 번만 따라잡을 때 써요. */
 export function lastRun(s, t) {
   const r = ruleOf(s);
   if (r.count) {
-    const all = countedRuns(s, r, t);
-    return all.length ? all[all.length - 1] : null;
+    const all = countedRuns(s, r);
+    const i = firstAfter(all, t);
+    return i ? all[i - 1] : null;
   }
   const lp = localParts(t, s.tz);
   const base = dayNumber(lp.y, lp.mo, lp.d);

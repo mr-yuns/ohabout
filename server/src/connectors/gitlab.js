@@ -31,7 +31,7 @@ import { createSafeFetch } from './safeFetch.js';
 import { noteText, noteValue } from './connText.mjs';
 
 export const GL_BODY_MAX = 5 * 1024 * 1024;
-export const GL_SEEN_MS = 24 * 3600e3;
+export const GL_SEEN_MS = 7 * 24 * 3600e3; // 전달 기록을 두는 기간(7일) 내내 같은 전달·본문을 걸러요(고정 토큰은 시각이 없어서)
 export const GL_PREV_SECRET_MS = 10 * 60e3;
 const INFLIGHT_MAX = 16;
 const DELIVERIES_SHOWN = 20;

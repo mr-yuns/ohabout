@@ -10,10 +10,11 @@ import { tmpdir } from 'node:os';
 import { createRoomServer } from '../src/server.js';
 import { createGitlabProvider, glBase } from '../src/connectors/gitlab.js';
 import { createJiraProvider, jiraBase } from '../src/connectors/jira.js';
+import { createGithubProvider } from '../src/connectors/github.js';
 import { createSafeFetch, isBlockedAddress } from '../src/connectors/safeFetch.js';
 import { appClient } from './support/client.js';
 
-let srv, call, dir, gl, jr, inner, innerPort;
+let srv, call, dir, gl, jr, gh, inner, innerPort;
 let innerHits = [];
 const T = {};
 
@@ -25,9 +26,10 @@ before(async () => {
   innerPort = inner.address().port;
   gl = createGitlabProvider({ outGapMs: 0, recheckMs: [] }); // 운영과 같음(allowLocal 꺼짐)
   jr = createJiraProvider({ outGapMs: 0 });
+  gh = createGithubProvider({ outGapMs: 0, recheckMs: [] }); // 운영과 같음(allowLocal 꺼짐)
   srv = createRoomServer({
     dbPath: join(dir, 'rooms.db'), rateLimit: false, allowedDomain: 'example.com', serviceBots: true, svcConnectors: true, requestLog: 'off',
-    publicUrl: 'https://ohabout.example.com', svcProviders: [gl, jr], svcTickMs: 3600e3,
+    publicUrl: 'https://ohabout.example.com', svcProviders: [gl, jr, gh], svcTickMs: 3600e3,
   });
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.server.address().port}`;
@@ -39,7 +41,7 @@ before(async () => {
   T.me = (await call('POST', '/api/login', { email: 'me@example.com', password: 'password-me-1' })).token;
 });
 after(async () => {
-  gl.close(); jr.close();
+  gl.close(); jr.close(); gh.close?.();
   await srv.close();
   await new Promise((r) => inner.close(r));
   rmSync(dir, { recursive: true, force: true });
@@ -109,4 +111,20 @@ test('3·13: GitLab 주소는 원점만, Jira Cloud 도 원점만(Data Center �
   assert.equal(jiraBase('https://jira.example.com/jira', 'dc').site, 'https://jira.example.com/jira');
   assert.throws(() => jiraBase('http://127.0.0.1:9000', 'dc'), /https/);
   assert.equal(jiraBase('http://127.0.0.1:9000', 'dc', { allowLocal: true }).site, 'http://127.0.0.1:9000');
+});
+
+test('3: 운영 설정(allowLocal 꺼짐)에서 GitHub(GHES) 주소도 내부 주소·http 를 받지 않아요(메타데이터 주소 포함)', async () => {
+  innerHits = [];
+  const app = (baseUrl) => call('POST', '/api/svc-connect/github/app', { baseUrl, appId: '1', privateKey: 'x', webhookSecret: 'w'.repeat(20) }, T.me);
+  const manifest = (baseUrl) => call('POST', '/api/svc-connect/github/manifest', { baseUrl, name: 'bot' }, T.me);
+  assert.match((await app(`http://127.0.0.1:${innerPort}`)).error.message, /https/);
+  assert.match((await manifest(`http://localhost:${innerPort}`)).error.message, /https/);
+  for (const u of [`https://127.0.0.1:${innerPort}`, 'https://169.254.169.254', 'https://[fd00::1]', 'https://[::ffff:169.254.169.254]', 'https://localhost']) {
+    for (const f of [app, manifest]) {
+      const r = await f(u);
+      assert.equal(r.status, 400, u);
+      assert.equal(r.error.code, 'svc_url_blocked', u);
+    }
+  }
+  assert.equal(innerHits.length, 0, '내부 서비스에 한 번도 닿지 않음');
 });

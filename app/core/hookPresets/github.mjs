@@ -281,6 +281,13 @@ const cleanList = (v, test, what) => {
   return out;
 };
 const GLOB_RE = /^[A-Za-z0-9_.\-/*]{1,100}$/;
+// 글롭 하나에 쓸 수 있는 * 개수(** 는 둘로 셈). 저장할 때 막아요.
+export const GLOB_STARS_MAX = 10;
+const cleanBranches = (v) => {
+  const out = cleanList(v, (x) => GLOB_RE.test(x), 'branches');
+  if (out.some((x) => x.split('*').length - 1 > GLOB_STARS_MAX)) throw hookError('errors.hookGlobStars', { max: GLOB_STARS_MAX });
+  return out;
+};
 const NAME_RE = /^[^\u0000-\u001f]{1,100}$/;
 const bool = (v, d) => (v === undefined ? d : v === true);
 
@@ -299,7 +306,7 @@ export function cleanRepoRule(raw, { groupIds = GH_GROUP_IDS, isRepo = isGhRepo,
   return {
     groups,
     repos: cleanList(raw.repos, isRepo, repoWhat),
-    branches: cleanList(raw.branches, (x) => GLOB_RE.test(x), 'branches'),
+    branches: cleanBranches(raw.branches),
     labels: cleanList(raw.labels, (x) => NAME_RE.test(x), 'labels'),
     workflows: cleanList(raw.workflows, (x) => NAME_RE.test(x), 'workflows'),
     environments: cleanList(raw.environments, (x) => NAME_RE.test(x), 'environments'),
@@ -311,10 +318,33 @@ export function cleanRepoRule(raw, { groupIds = GH_GROUP_IDS, isRepo = isGhRepo,
 /** GitHub 규칙 모양(트리거 events, 서버 cleanEvents) */
 export const cleanGhRule = (raw) => cleanRepoRule(raw);
 
-/** 브랜치 글롭(* 는 / 를 넘지 않음, ** 는 넘음) */
+/**
+ * 브랜치 글롭(* 는 / 를 넘지 않음, ** 는 넘음). 정규식을 만들지 않고 (글롭 칸 × 브랜치 글자) 표를 한 줄씩 채워요.
+ * 별이 아무리 많아도 걸리는 시간이 글롭 길이 × 브랜치 길이를 넘지 않아요(되돌아가며 다시 세지 않음).
+ */
+const BRANCH_MAX = 1024;
 export function ghBranchMatch(glob, branch) {
-  const re = new RegExp(`^${glob.split('**').map((part) => part.split('*').map(escapeRe).join('[^/]*')).join('.*')}$`);
-  return re.test(branch);
+  const g = String(glob);
+  const t = String(branch);
+  if (t.length > BRANCH_MAX) return false;
+  const tokens = [];
+  for (let i = 0; i < g.length; i++) {
+    if (g[i] !== '*') tokens.push(g[i]);
+    else if (g[i + 1] === '*') { tokens.push(2); i++; } else tokens.push(1);
+  }
+  let row = new Uint8Array(t.length + 1);
+  row[0] = 1;
+  for (const tok of tokens) {
+    const next = new Uint8Array(t.length + 1);
+    if (tok === 1 || tok === 2) {
+      next[0] = row[0];
+      for (let j = 1; j <= t.length; j++) next[j] = row[j] || (next[j - 1] && (tok === 2 || t[j - 1] !== '/')) ? 1 : 0;
+    } else {
+      for (let j = 1; j <= t.length; j++) next[j] = row[j - 1] && t[j - 1] === tok ? 1 : 0;
+    }
+    row = next;
+  }
+  return row[t.length] === 1;
 }
 
 /**
