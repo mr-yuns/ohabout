@@ -4,7 +4,7 @@ import { aiLabelOf, clock, shortWhen, whenText } from './format.js';
 import { draftMentionRanges, mentionSource } from './mentions.js';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
-import { AUTO_LABEL, autoScheduleText, failText, ghGroupLabel, ghRuleSentence, glGroupLabel, glRuleSentence, jiraGroupLabel, jiraRuleSentence, slackRuleSentence, gmailRuleSentence, calendarRuleSentence, upkeepLine } from './svcText.js';
+import { AUTO_LABEL, autoScheduleText, failText, svcWaitText, ghGroupLabel, ghRuleSentence, glGroupLabel, glRuleSentence, jiraGroupLabel, jiraRuleSentence, slackRuleSentence, gmailRuleSentence, calendarRuleSentence, upkeepLine } from './svcText.js';
 import { isAutoKind, openSuggestions } from '../../core/serviceBotAuto.mjs';
 import { SETTINGS_FIELDS, cleanSetup, setupsOf } from '../../core/serviceBotSetup.mjs';
 import { EFFORT_LABEL } from '../../electron/aiOptions.mjs';
@@ -102,6 +102,8 @@ export function agoText(iso, now = Date.now()) {
 }
 
 /** 걸린 시간 "40초"·"6분"·"1시간 5분" */
+/** 걸린 시간 글, 1초가 안 되면 ''(목록·사용량 줄에 '0초'가 보이지 않게) */
+export const tookShown = (ms) => (Math.round(Number(ms) / 1000) > 0 ? took(ms) : '');
 export function took(ms) {
   const s = Math.max(0, Math.round(Number(ms) / 1000) || 0);
   if (s < 60) return t('bots.took.sec', { n: s });
@@ -124,7 +126,8 @@ export function weekUsage(runs = [], now = Date.now()) {
     ms += Number(r.usage?.ms) || 0;
     tok += (Number(r.usage?.inputTokens) || 0) + (Number(r.usage?.outputTokens) || 0);
   }
-  return { count, ms, tokens: tok, text: count ? t('bots.weekUsage.some', { count, took: took(ms), tokens: tok ? tokens(tok) : '' }) : t('bots.weekUsage.none') };
+  // 1초도 안 걸렸으면 '0초'를 쓰지 않아요(U-055)
+  return { count, ms, tokens: tok, text: count ? t('bots.weekUsage.some', { count, took: tookShown(ms), tokens: tok ? tokens(tok) : '' }) : t('bots.weekUsage.none') };
 }
 
 // ---------- 트리거
@@ -519,7 +522,7 @@ export function runTitle(r, triggers = [], botName = '') {
 export function runStateText(r, now = Date.now()) {
   if (r.state === 'needs_owner') return t('bots.runState.needsOwner');
   if (r.state === 'running') return r.startedAt ? t('bots.runState.runningFor', { took: took(now - Date.parse(r.startedAt)) }) : t('bots.status.working');
-  if (r.state === 'waiting_mac') return r.expiresAt ? t('bots.runState.waitMacUntil', { when: nextText(r.expiresAt, now) }) : t('bots.runState.waitMac');
+  if (r.state === 'waiting_mac') return svcWaitText({ until: r.expiresAt ? nextText(r.expiresAt, now) : '' });
   if (r.state === 'failed') return t('bots.runState.failed', { text: failText(r.error) });
   if (r.state === 'cancelled') return t('bots.runState.cancelled');
   return [t('bots.runState.done'), r.usage?.ms ? took(r.usage.ms) : '', agoText(r.endedAt || r.startedAt, now)].filter(Boolean).join(' · ');

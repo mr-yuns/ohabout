@@ -118,7 +118,7 @@ export function ExtAskRow({ a, onAct, compact = false, primary = true, now = Dat
             <button type="button" className="icon-btn sm" aria-label={t('bots.ext.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(menu ? null : e.currentTarget)}><Icon.More size={14} /></button>
             {menu && (
               <Menu anchor={menu} align="right" onClose={() => setMenu(null)} width={220} label={t('home.svc.extMenu')}>
-                <MenuItem icon={<Icon.Check size={14} />} hint={t('home.svc.allowHint')} title={t('bots.ext.alwaysTitle')} onClick={() => { setMenu(null); act('always'); }}>{t('home.svc.allowAlways')}</MenuItem>
+                <MenuItem icon={<Icon.Shield size={14} />} hint={t('home.svc.allowHint')} title={t('bots.ext.alwaysTitle')} onClick={() => { setMenu(null); act('always'); }}>{t('home.svc.allowAlways')}</MenuItem>
               </Menu>
             )}
           </>

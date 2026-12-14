@@ -180,7 +180,7 @@ export default {
   },
   tokens: (p, h) => (p.n >= 1e8 ? `${Math.round(p.n / 1e7) / 10}억` : p.n >= 1e4 ? `${Math.round(p.n / 1e3) / 10}만` : h.number(p.n)),
   weekUsage: {
-    some: (p) => `이번 주 ${p.count}번 · ${p.took}${p.tokens ? ` · ${p.tokens} 토큰` : ''}`,
+    some: (p) => `이번 주 ${p.count}번${p.took ? ` · ${p.took}` : ''}${p.tokens ? ` · ${p.tokens} 토큰` : ''}`,
     none: '이번 주 실행 없음',
   },
   kind: {
@@ -240,7 +240,7 @@ export default {
     noPlaces: '아직 둔 곳이 없어요',
   },
   group: {
-    asks: '확인 필요',
+    asks: '서비스 봇 확인',
     mine: '내 봇',
     other: '이 Mac에서 실행하지 않음',
     gh: {
@@ -326,8 +326,8 @@ export default {
   runState: {
     needsOwner: '주인의 확인을 기다려요',
     runningFor: '일하는 중 · {took}째',
-    waitMac: '실행 Mac이 꺼져 있어 기다려요',
-    waitMacUntil: '실행 Mac이 꺼져 있어 기다려요 · {when}까지',
+    waitMac: '실행 Mac이 받길 기다려요',
+    waitMacUntil: '실행 Mac이 받길 기다려요 · {when}까지',
     failed: '실패 · {text}',
     cancelled: '멈춤',
     done: '끝',
@@ -855,10 +855,8 @@ export default {
     open: '열기',
     stop: '멈추기',
     queued: '봇마다 한 번에 하나씩 해요 · 앞 실행이 끝나면 시작',
-    waitHost: (p) => `실행 Mac이 받길 기다려요${p.when ? ` · ${p.when}까지` : ''}`,
-    waitMac: (p) => `주인 Mac이 받으면 곧 시작해요${p.when ? ` · ${p.when}까지 기다려요` : ''}`,
     chipQueued: '차례 대기',
-    chipMac: 'Mac 대기',
+    chipMac: '실행 Mac 대기',
     on: '켬',
     editInTab: '설정 › 트리거에서 수정',
     next: '다음 {when}',
@@ -915,7 +913,6 @@ export default {
     intro: '무슨 일을 맡길까요? 예: ‘평일 아침 9시에 어제 바뀐 것을 요약해서 배포 준비 채널에 올려 줘’, ‘이 웹훅이 오면 원인을 살펴 줘’. 말씀하시면 필요한 예약·웹훅·둘 곳을 카드로 보여 드릴게요.',
     runNow: '지금 실행 · {time}',
     sentElsewhere: '(보낸 글은 실행 Mac에서 열어요)',
-    waitHost: '실행 Mac이 받길 기다려요',
     soon: '곧 시작해요',
     needOwner: '주인의 확인을 기다려요 · 홈 탭에서 답해 주세요',
     cancelled: '실행을 멈췄어요.',

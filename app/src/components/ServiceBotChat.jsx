@@ -7,7 +7,7 @@ import { clock, dayLabel, sameDay } from '../lib/format.js';
 import { copyLabel, copyText, useCopy } from '../lib/copy.js';
 import { setupCard, setupCardsOf, settingsPatch, starterAsks } from '../lib/serviceBots.js';
 import { ruleEvents, setupDone } from '../../core/serviceBotSetup.mjs';
-import { failText } from '../lib/svcText.js';
+import { failText, svcWaitText } from '../lib/svcText.js';
 import { GithubConnect, useGithubBot } from './ServiceBotGithub.jsx';
 import { GitlabConnect, ManualHook, useGitlab } from './ServiceBotGitlab.jsx';
 import { JiraConnect, useJira } from './ServiceBotJira.jsx';
@@ -295,7 +295,7 @@ export default function ServiceBotChat({ bot, svc, rooms, roomTitle, onTab, onTo
               {r.kind === 'manual'
                 ? <div className="svc-sys"><Icon.Play size={11} />{t('bots.svcChat.runNow', { time: clock(at) })}</div>
                 : <div className="svc-me"><div className="svc-me-row"><span className="svc-msg-acts"><CopyAct text={asked} /></span><div className="svc-bub selectable">{asked || t('bots.svcChat.sentElsewhere')}</div></div><time>{clock(at)}</time></div>}
-              {r.state === 'waiting_mac' && <BotSays bot={bot}><div className="svc-waitline"><Icon.Clock size={13} />{bot.thisMac === false ? t('bots.svcChat.waitHost') : t('bots.svcChat.soon')}</div></BotSays>}
+              {r.state === 'waiting_mac' && <BotSays bot={bot}><div className="svc-waitline"><Icon.Clock size={13} />{bot.thisMac === false ? svcWaitText() : t('bots.svcChat.soon')}</div></BotSays>}
               {live && (
                 <BotSays bot={bot}>
                   <div className={`svc-waitline${r.state === 'needs_owner' ? ' warn' : ' acc'}`}>{r.state === 'needs_owner' ? <><Icon.Shield size={13} />{t('bots.svcChat.needOwner')}</> : <><i className="spin" aria-hidden="true" />{a?.step || t('bots.head.working')}</>}</div>

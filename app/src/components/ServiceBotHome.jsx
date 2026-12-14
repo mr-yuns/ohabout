@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, LoadingText } from '../ui.jsx';
 import { ExtAskRow, SvcRoomChip, TriggerIcon, useBusy } from './ServiceBotParts.jsx';
-import { ORIGIN_TAG, RUN_KIND, extActNotice, svcRunBlock, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, triggerTitle, weekUsage } from '../lib/serviceBots.js';
-import { EXT_ACT_DONE, extActLoop, extReplyText, failText, upkeepLine } from '../lib/svcText.js';
+import { ORIGIN_TAG, RUN_KIND, extActNotice, svcRunBlock, agoText, askKindName, askWhereText, firstLine, lastRunOf, nextText, took, tookShown, triggerTitle, weekUsage } from '../lib/serviceBots.js';
+import { EXT_ACT_DONE, extActLoop, extReplyText, failText, svcWaitText, upkeepLine } from '../lib/svcText.js';
 import { GithubWaiting, useGithubBot } from './ServiceBotGithub.jsx';
 import { useProviderBot } from './ServiceBotGitlab.jsx';
 import { AutoRunDetail, useSuggestions } from './ServiceBotAuto.jsx';
@@ -131,7 +131,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
         </div>
       )}
       {askCount > 0 && (
-        <Section title={t('home.svc.needMe')} count={askCount} tone="warn" aside={t('bots.homeTab.askAside')}>
+        <Section title={t('bots.group.asks')} count={askCount} tone="warn" aside={t('bots.homeTab.askAside')}>
           <div className="svc-card warn">
             {asks.map((a) => (
               <div key={a.id} className="svc-ask">
@@ -200,7 +200,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
                   <span className="svc-line-icon gray"><Icon.Clock size={14} /></span>
                   <div className="svc-line-text">
                     <b>{runTitle(r)}</b>
-                    <small>{queued ? t('bots.homeTab.queued') : t(bot.thisMac === false ? 'bots.homeTab.waitHost' : 'bots.homeTab.waitMac', { when: i?.expiresAt ? nextText(i.expiresAt, now) : '' })}</small>
+                    <small>{svcWaitText({ queued, until: i?.expiresAt ? nextText(i.expiresAt, now) : '' })}</small>
                   </div>
                   <span className="svc-chip">{queued ? t('bots.homeTab.chipQueued') : t('bots.homeTab.chipMac')}</span>
                 </div>
@@ -245,7 +245,7 @@ export default function ServiceBotHome({ bot, svc, roomTitle, onTab, onOpenRoom,
                 <span className={`svc-run-st ${r.state}`}>{r.state === 'done' ? <><Icon.Check size={11} />{t('bots.homeTab.chip.done')}</> : r.state === 'failed' ? <><Icon.Close size={11} />{t('bots.homeTab.result.failed')}</> : <><Icon.Pause size={11} />{t('bots.homeTab.result.cancelled')}</>}</span>
                 <b className="svc-run-title">{runTitle(r)}</b>
                 <small className="svc-run-where">{[r.roomId ? roomTitle(r.roomId) : r.kind === 'chat' ? RUN_KIND.chat : t('bots.homeTab.botScreen'), r.state !== 'failed' && r.error === 'missed' ? failText(r.error) : '', agoText(r.endedAt || r.createdAt, now)].filter(Boolean).join(' · ')}</small>
-                <small className="svc-run-took">{r.usage?.ms ? took(r.usage.ms) : ''}</small>
+                <small className="svc-run-took">{r.usage?.ms ? tookShown(r.usage.ms) : ''}</small>
               </button>
               {/* 실패한 실행: 까닭 한 줄 + [다시 시도](지금 실행과 같은 길, 권한·승인 그대로, U-054). 맨 위의 실패 줄에만. */}
               {r.state === 'failed' && (

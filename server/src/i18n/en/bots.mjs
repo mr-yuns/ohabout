@@ -181,7 +181,7 @@ export default {
   },
   tokens: (p, h) => (p.n >= 1e6 ? `${Math.round(p.n / 1e5) / 10}M` : p.n >= 1e4 ? `${Math.round(p.n / 100) / 10}K` : h.number(p.n)),
   weekUsage: {
-    some: (p, h) => `This week: ${h.plural(p.count, { one: '# run', other: '# runs' })} · ${p.took}${p.tokens ? ` · ${p.tokens} tokens` : ''}`,
+    some: (p, h) => `This week: ${h.plural(p.count, { one: '# run', other: '# runs' })}${p.took ? ` · ${p.took}` : ''}${p.tokens ? ` · ${p.tokens} tokens` : ''}`,
     none: 'No runs this week',
   },
   kind: {
@@ -241,7 +241,7 @@ export default {
     noPlaces: 'Not placed anywhere yet',
   },
   group: {
-    asks: 'Needs review',
+    asks: 'Service bot checks',
     mine: 'My bots',
     other: 'Not running on this Mac',
     gh: {
@@ -327,8 +327,8 @@ export default {
   runState: {
     needsOwner: 'Waiting for the owner',
     runningFor: 'Working · {took}',
-    waitMac: 'Waiting for the Mac that runs it to turn on',
-    waitMacUntil: 'Waiting for the Mac that runs it to turn on · until {when}',
+    waitMac: 'Waiting for the running Mac to pick it up',
+    waitMacUntil: 'Waiting for the running Mac to pick it up · until {when}',
     failed: 'Failed · {text}',
     cancelled: 'Stopped',
     done: 'Done',
@@ -856,8 +856,6 @@ export default {
     open: 'Open',
     stop: 'Stop',
     queued: 'One run at a time per bot · starts when the previous run ends',
-    waitHost: (p) => `Waiting for the running Mac to pick it up${p.when ? ` · until ${p.when}` : ''}`,
-    waitMac: (p) => `Starts soon once the owner's Mac picks it up${p.when ? ` · waits until ${p.when}` : ''}`,
     chipQueued: 'Queued',
     chipMac: 'Waiting for Mac',
     on: 'On',
@@ -916,7 +914,6 @@ export default {
     intro: 'What should it do? For example: "Summarize what changed yesterday at 9 am on weekdays and post it to the deploy-prep channel" or "When this webhook arrives, look into the cause". Tell me, and I will show the schedule, webhook and place it needs as cards.',
     runNow: 'Run now · {time}',
     sentElsewhere: '(Open the sent message on the running Mac)',
-    waitHost: 'Waiting for the running Mac to pick it up',
     soon: 'Starting soon',
     needOwner: "Waiting for the owner's confirmation · answer in the Home tab",
     cancelled: 'The run was stopped.',
