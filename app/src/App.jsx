@@ -3283,7 +3283,7 @@ export default function App() {
   // 찾기 창 맨 아래 "할 수 있는 일"(SearchPalette 의 ACTIONS 와 같은 키)
   const searchActions = {
     newRoom: () => setOverlay({ type: 'new' }), newTask: newBoardAgent, dm: () => setOverlay({ type: 'dm' }), settings: () => setOverlay({ type: 'settings' }),
-    browseChannels: () => setOverlay({ type: 'browse' }),
+    browseChannels: () => setOverlay({ type: 'browse' }), bookmarks: () => setOverlay({ type: 'bookmarks' }),
     theme: () => { close(); toggleLook(); },
   };
   // AI에게 묻기: 찾기 창에서 Enter 로 물으면 답 창이 같은 자리에서 이어서 펼쳐져요. 다른 창이 열리면(공유 창 제외) 답 창은 닫혀요.
@@ -3866,7 +3866,7 @@ export default function App() {
   const refreshHome = () => Promise.all([loadRooms(), pullTurn(), svc.enabled ? svc.reload() : null]);
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
-    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: () => openSvc({ queueKind: 'ext' }), svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), bookmarkCount: bookmarkRefs.length, onBookmarks: () => setOverlay({ type: 'bookmarks' }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts, waits: turnWaits } : null;
+    threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: () => openSvc({ queueKind: 'ext' }), svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts, waits: turnWaits } : null;
   return (
     <ConsentRooms.Provider value={{ rooms, spaces, active: snap?.room, spaceId: space?.id }}>
     <TerminalWorkspace lastClosed={lastClosedTab} onNextUnread={openNextUnread} onNextRequest={nextSoloRequest} onOpenAi={openAi} key={`${config.serverUrl}:${user.id}`} state={desk} dispatch={dispatchDesk} scope={homeShown ? soloKey || null : roomId} visible={!!homeShown} closeBlocked={!!overlay} termStatus={termStatus} onTermStatus={setTermStatus} onHome={config.windowRoomId ? () => setPopoutDesk(true) : goHome} onToast={notify} onChatCommand={runChat} onActivate={config.windowRoomId ? null : () => setMainView('work')}

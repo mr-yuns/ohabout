@@ -25,7 +25,7 @@ const ROOM_GROUP_MAX = 8; // ⌘K 방 묶음(채널·다이렉트 메시지)마�
 const ROOM_IDLE_MAX = { channel: 4, dm: 3 }; // 입력 전에는 묶음마다 이만큼만(찾을 말을 쓰면 위 값까지)
 // 맨 아래 "할 수 있는 일": 입력이 없으면 앞의 3개, 있으면 이름·낱말이 맞는 4개까지(onAction 의 키와 같음)
 // label·kw 는 읽을 때 풀어요(언어를 바꾸면 곧바로 따라가게).
-const action = (id, Ic, keys) => ({ id, Ic, keys, get label() { return tNow(`nav.search.act.${id}`); }, get kw() { return tNow(`nav.search.kw.${id}`); } });
+const action = (id, Ic, keys, labelKey = `nav.search.act.${id}`) => ({ id, Ic, keys, get label() { return tNow(labelKey); }, get kw() { return tNow(`nav.search.kw.${id}`); } });
 const ACTIONS = [
   action('newRoom', Icon.Plus, '⌘N'),
   action('newTask', Icon.Bot, '⌘⇧N'),
@@ -33,6 +33,7 @@ const ACTIONS = [
   action('theme', Icon.Moon, '⌘⇧L'),
   action('settings', Icon.Gear, '⌘,'),
   action('browseChannels', Icon.Channels),
+  action('bookmarks', Icon.Bookmark, undefined, 'nav.list.bookmarks'), // 북마크 창 입구(U-016: 알림 목록의 북마크 줄 대신 ⌘K·채널 목록 머리)
 ];
 const actionOf = (it, t) => (it.type === 'ask' ? t('nav.search.askAi') : it.type === 'act' ? t('nav.search.run') : it.type === 'room' ? (it.r.dm ? t('nav.search.openDm') : t('nav.search.openChannel')) : it.m.threadId ? t('nav.search.viewInThread') : t('nav.search.goToMessage'));
 

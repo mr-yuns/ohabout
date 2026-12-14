@@ -63,6 +63,7 @@
 .alerts-turn { flex: none; display: flex; align-items: baseline; gap: 8px; padding: 0 16px 6px; font-size: var(--fs-meta); color: var(--sub); min-width: 0; }
 .alerts-turn b { font-weight: 600; color: var(--ink); white-space: nowrap; }
 .alerts-turn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.alerts-error { margin: 6px 12px 4px; font-size: var(--fs-meta); }
 .alerts-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 8px; scrollbar-width: thin; }
 .alerts-foot { flex: none; display: flex; padding: 4px 8px 8px; border-top: 1px solid var(--line-soft, var(--line)); }
 .alerts-all { width: 100%; justify-content: center; color: var(--accent-ink); }

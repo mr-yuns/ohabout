@@ -57,10 +57,10 @@ test('알림 탭에는 알림과 Dock 동작을 유지하고 화면 표시 조�
 
 test('알림 목록의 스레드: 숨기기는 이 Mac의 목록에만 적용되고 알림은 채널 설정을 따른다고 숨기기 단추에 안내한다(예전 스레드 창의 자료)', async () => {
   const AlertsList = await loadDialog('AlertsList', 'components');
-  const html = renderToStaticMarkup(createElement(AlertsList, { onTurn() {}, onAgent() {}, onThread() {}, onBookmarks() {}, bookmarkCount: 4 }));
-  // 처음 읽는 동안은 표시 하나만(묶음마다 되풀이하지 않음). 북마크 바로 가기는 늘 맨 위
+  const html = renderToStaticMarkup(createElement(AlertsList, { onTurn() {}, onAgent() {}, onThread() {} }));
+  // 처음 읽는 동안은 표시 하나만(묶음마다 되풀이하지 않음). 북마크 줄은 알림 목록에 없어요(U-016: 입구는 ⌘K·채널 목록 머리)
   assert.equal((html.match(/불러오는 중/g) || []).length, 1);
-  assert.match(html, /<span class="room-title">북마크<\/span>/);
+  assert.doesNotMatch(html, /<span class="room-title">북마크<\/span>/);
   assert.doesNotMatch(html, /처리할 일이 없어요/);
   const { readKoSource } = await import('./koSource.mjs');
   const readFileSync = (url, enc) => readKoSource(url, enc);

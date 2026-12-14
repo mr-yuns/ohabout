@@ -61,3 +61,21 @@ test('U-015: 홈·종에는 결정 단추가 없고 한 줄 요약 + 그 자리�
   assert.match(board, /card\('ask', t\('home\.board\.cardAsk'\), askN, waitAsksSub\(waits\)/);
   assert.match(src('components/AlertsBell.jsx'), /waitTotalLabel\(alerts\.waits\)/);
 });
+
+test('U-016: 알림 판의 모두 읽음은 머리 ✓✓ 하나, 거르기는 Filter 아이콘으로 모두·안 읽은 것만, 북마크 줄 없음(⌘K 북마크), 실패 줄은 목록 맨 위', () => {
+  const bell = src('components/AlertsBell.jsx');
+  assert.equal((bell.match(/onReadAll\?\.\(\)/g) || []).length, 1, '모두 읽음 동작은 한 곳');
+  assert.match(bell, /<Icon\.Filter size=\{15\} \/>/);
+  assert.doesNotMatch(bell, /<Icon\.Sort /);
+  assert.match(bell, /<MenuItem icon=\{<Icon\.Eye size=\{16\} \/>\} checked=\{unreadOnly\}/);
+  const list = src('components/AlertsList.jsx');
+  assert.doesNotMatch(list, /onBookmarks|bookmarkCount/);
+  assert.doesNotMatch(src('App.jsx'), /bookmarkCount: bookmarkRefs\.length/);
+  // 실패 줄(ErrorLine)은 로딩·빈 상태·묶음보다 앞
+  const err = list.indexOf('<ErrorLine className="alerts-error" text={turnError}');
+  assert.ok(err > 0 && err < list.indexOf('{loading && ') && err < list.indexOf("t('chat.turn.title')"));
+  assert.match(list, /<ErrorLine className="alerts-error" text=\{failureText\(t, threads\.error\)\} onRetry=\{threads\.retry\} \/>/);
+  const pal = src('dialogs/SearchPalette.jsx');
+  assert.match(pal, /action\('bookmarks', Icon\.Bookmark, undefined, 'nav\.list\.bookmarks'\)/);
+  assert.match(src('App.jsx'), /bookmarks: \(\) => setOverlay\(\{ type: 'bookmarks' \}\)/);
+});

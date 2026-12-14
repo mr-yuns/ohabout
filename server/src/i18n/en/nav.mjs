@@ -155,6 +155,7 @@ export default {
   list: {
     loading: 'Loading the list',
     failed: "Couldn't load the list.",
+    bookmarks: 'Bookmarks',
   },
   home: {
     unread: 'Unread',
@@ -187,6 +188,7 @@ export default {
       theme: 'theme brightness dark mode light',
       settings: 'settings preferences',
       browseChannels: 'browse public channels join find',
+      bookmarks: 'bookmarks saved marked messages',
     },
     askAi: 'Ask AI',
     run: 'Run',

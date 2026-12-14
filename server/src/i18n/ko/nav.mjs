@@ -153,6 +153,7 @@ export default {
   list: {
     loading: '목록을 불러오고 있어요',
     failed: '목록을 불러오지 못했어요.',
+    bookmarks: '북마크',
   },
   home: {
     unread: '안 읽은 것',
@@ -185,6 +186,7 @@ export default {
       theme: '테마 밝기 어둡게 다크',
       settings: '설정',
       browseChannels: '채널 둘러보기 공개 참여 찾기',
+      bookmarks: '북마크 저장 표시한 메시지',
     },
     askAi: 'AI에게 묻기',
     run: '실행',
