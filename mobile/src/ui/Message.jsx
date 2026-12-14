@@ -44,8 +44,8 @@ const KIND = {
   decision_request: { label: 'chat.msg.dkRequest', icon: 'Flag', tone: 'warn' }, // 시안 m.room 판정 카드: 깃발 + 판정 요청 · 오른쪽 기한
   decision: { label: 'chat.msg.decision', icon: 'CheckAll', tone: 'ok' },
 };
-// 판정 단추: 확정·조건부·반려(서버 값 approve·conditional·reject). 아래 작은 글은 판정 종류에 맞는 말(가능·동의 등).
-export const OUTCOMES = [['approve', 'mobile.message.approve'], ['conditional', 'mobile.message.conditional'], ['reject', 'mobile.message.reject']]; // [서버 값, 사전 키]
+// 판정 단추(서버 값 approve·conditional·reject): 단추 글 = 결과 글(U-103). 기술 검토면 [가능][조건부 가능][불가], 의견 검토면 [동의][조건부 동의][반대]
+export const OUTCOMES = ['approve', 'conditional', 'reject'];
 
 export function Quotes({ quotes, people = null }) {
   const { t } = useT();
@@ -81,8 +81,8 @@ export function DecisionForm({ m, onDecide }) {
       <p className="decide-lead"><Icon.Clock size={13} />{t('mobile.message.waitMine')}</p>
       <textarea className="decide-note" rows={2} maxLength={500} placeholder={t('mobile.message.notePh')} aria-label={t('mobile.message.noteAria')} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="decide-btns">
-        {OUTCOMES.map(([outcome, labelKey]) => { const label = t(labelKey); return (
-          <Busy key={outcome} className={`btn decide-btn ${outcome === 'approve' ? 'primary' : outcome}`} aria-label={t('mobile.message.outcomeAria', { label, meaning: outcomeLabel(kind, outcome) })} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
+        {OUTCOMES.map((outcome) => { const label = outcomeLabel(kind, outcome); return (
+          <Busy key={outcome} className={`btn decide-btn ${outcome === 'approve' ? 'primary' : outcome}`} onClick={() => onDecide(m, outcome, note).then(() => { setError(''); haptic('ok'); })} onError={(e) => setError(e.message)}>
             <span>{label}</span>
           </Busy>
         ); })}
