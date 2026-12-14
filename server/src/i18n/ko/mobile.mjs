@@ -39,16 +39,8 @@ export default {
     mentions: (p) => `나를 부른 글 ${p.n}개`,
     unread: (p) => `안 읽은 글 ${p.n}개`,
   },
-  // 목록 줄 밀기 칸(짧은 이름)과 화면 읽기 글(채널·DM·작업 줄, rowActions.js). 시트 항목은 Mac 메뉴 글(chat.roomMenu.*·solo.menu.*)을 그대로 써요.
+  // 목록 줄의 화면 읽기 글(채널·DM·작업 줄, RowActions.jsx). 밀기 칸·시트 항목은 Mac 메뉴 글(chat.roomMenu.*·solo.menu.*)을 그대로 써요(rowActions.js).
   rows: {
-    read: '읽음',
-    favorite: '즐겨찾기',
-    unfavorite: '즐겨찾기 해제',
-    mute: '알림 끄기',
-    unmute: '알림 켜기',
-    leave: '나가기',
-    pin: '고정',
-    unpin: '고정 해제',
     more: '{title} 동작 더 보기',
     hint: '길게 누르거나 옆으로 밀면 동작',
   },

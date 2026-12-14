@@ -824,6 +824,8 @@ export default {
     unarchive: '보관 해제',
     deleteRoom: '채널 삭제',
     leave: '채널 나가기',
+    newWindow: '새 창에서 열기',
+    thisScreen: '이 화면',
   },
   roomLink: {
     hint: '공개 링크는 봇이 본문을 읽어요.',

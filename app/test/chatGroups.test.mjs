@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { ALL_GROUP, addGroup, cleanChatGroups, filterByGroup, groupNameProblem, kindIndex, newGroupId, groupUnread, pruneGroups, removeGroup, renameGroup, setGroupRooms, toggleRoomInGroup, validSelection } from '../src/lib/chatGroups.js';
 import { cleanPrefs } from '../electron/ipcGuard.mjs';
 import { readKoSource } from './koSource.mjs';
+import { roomActions } from '../src/lib/roomActions.js';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -94,7 +95,7 @@ test('화면 연결: 칩 줄·그룹 만들기 창·방 메뉴의 그룹에 넣�
   assert.match(side, /t\(`nav\.group\.\$\{kind\}\.pick`\)\}<\/MenuItem>/);
   // 방 메뉴의 그룹에 넣기는 그 방의 종류가 보이는 그룹만
   assert.match(side, /chatGroups=\{groupsForList\(chatGroups, roomKind\(r\), kindOf\)\}/);
-  assert.match(read('src/components/RoomMenu.jsx'), /그룹에 넣기[\s\S]*새 그룹 만들기…/);
+  assert.deepEqual(roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }, { groups: [{ id: 'g', name: '운영', roomIds: [4] }] }).filter((x) => x.title || x.id?.startsWith('group')).map((x) => x.title || x.id), ['chat.roomMenu.addToGroup', 'group:g', 'groupNew']);
   const app = read('src/App.jsx');
   assert.match(app, /지울까요\? 채널과 다이렉트 메시지는 그대로 남아요\./);
   assert.match(read('src/dialogs/ChatGroupDialog.jsx'), /그룹 이름/);

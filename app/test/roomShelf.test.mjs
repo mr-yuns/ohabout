@@ -12,6 +12,7 @@ import { ChatStore } from '../electron/chatStore.mjs';
 import { shelf } from '../electron/roomShelf.mjs';
 import { SearchIndex } from '../electron/searchIndex.mjs';
 import { linkLabel, shelfLists, shelfSummary } from '../src/lib/roomShelf.js';
+import { roomActions } from '../src/lib/roomActions.js';
 
 const entry = (id, extra = {}) => ({ id, threadId: 0, authorName: '윤시험', authorIsAi: false, createdAt: `2026-11-17T0${id % 10}:00:00Z`, ...extra });
 
@@ -124,7 +125,7 @@ test('목록에서 열기: 이번 실행에서 풀지 않은 메시지의 첨부
 test('연결: 채널 정보에 파일·링크 구역, 채널 메뉴의 파일·링크, 메인의 room:shelf 통로', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   assert.match(read('../src/components/InfoPanel.jsx'), /<ShelfSection room=\{room\}/);
-  assert.match(read('../src/components/RoomMenu.jsx'), /go\('files'\)/);
+  assert.ok(roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }).some((x) => x.id === 'files' && x.label === 'chat.roomMenu.files'));
   assert.match(read('../electron/main.mjs'), /handle\('room:shelf', \(rawRoom\) => \{\s*const roomId = roomNo\(rawRoom\);\s*const \{ rows, owners \} = shelf\(search\.entries\(roomId\)/);
   assert.match(read('../electron/preload.cjs'), /roomShelf: \(roomId\) => call\('room:shelf', roomId\)/);
 });

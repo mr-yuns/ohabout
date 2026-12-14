@@ -73,7 +73,7 @@ test('즐겨찾는 그룹 칩: 길게 누르면 메뉴(이름 바꾸기·채널/
     assert.match(html, /chat-chip-n[^>]*>4</);
     const src = read('src/ui/ChatGroups.jsx');
     for (const key of ['mobile.groups.rename', 'nav.group.dm.pick', 'nav.group.channel.pick', 'nav.group.delete']) assert.ok(src.includes(key), key);
-    assert.ok(read('src/ui/rowActions.js').includes('chat.roomMenu.newGroup'), '새 그룹 만들기는 방 줄 시트에');
+    assert.ok(roomSheetItems({ id: 10, joined: true }, { id: 1 }, { groups: [] }).some((x) => x.id === 'groupNew' && x.label === 'chat.roomMenu.newGroup'), '새 그룹 만들기는 방 줄 시트에');
     assert.equal(ko('mobile.groups.rename'), '이름 바꾸기');
     assert.equal(ko('nav.group.delete'), '그룹 지우기');
     assert.equal(ko('chat.roomMenu.newGroup'), '새 그룹 만들기…');

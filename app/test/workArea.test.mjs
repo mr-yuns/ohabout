@@ -278,6 +278,7 @@ test('workRatio: 두 책상 모두 최소 너비(368)보다 좁아지지 않게(
 // ---------- 코드 검토 반영
 import { sessionMenuItems } from '../src/lib/soloList.js';
 import { readKoSource } from './koSource.mjs';
+import { roomActions } from '../src/lib/roomActions.js';
 
 test('검토 1·M1: 숨은 에이전트 책상에서 시작하면 탭을 실제로 열 때만 책상을 보이게(취소·실패하면 화면 그대로)', () => {
   const home = src('src/components/Home.jsx');
@@ -333,7 +334,10 @@ test('검토 5: 목록 줄 메뉴의 옆에 나란히 열기(방에 묶인·보�
   assert.ok(!ids({}, false).includes('beside'));
   assert.ok(!ids({ archived: true }, true).includes('beside'));
   assert.ok(!ids({ channel: { roomId: 3 } }, true).includes('beside'));
-  assert.match(src('src/components/RoomMenu.jsx'), /\{beside && !header && <><MenuItem icon=\{<Icon\.Split size=\{16\} \/>\} onClick=\{go\('beside'\)\}>옆에 나란히 열기<\/MenuItem><hr \/><\/>\}/);
+  const room = { id: 4, joined: true, memberCount: 2 };
+  assert.ok(roomActions(room, { id: 1 }, { beside: true }).some((x) => x.id === 'beside' && x.label === 'chat.roomMenu.beside'));
+  assert.ok(!roomActions(room, { id: 1 }, { beside: true, platform: 'phone' }).some((x) => x.id === 'beside'), '폰에는 없음');
+  assert.ok(!roomActions({ ...room, archived: true }, { id: 1 }, { beside: true }).some((x) => x.id === 'beside'), '보관한 채널은 없음');
   assert.match(src('src/App.jsx'), /if \(type === 'beside'\) \{ actWork\(\{ type: 'place', kind: 'chat', side: placeSide \}\); return openRoom\(id\); \}/);
   assert.match(src('src/components/Home.jsx'), /if \(id === 'beside'\) \{ if \(await openRow\(key\)\) work\?\.place\('agent'\); return; \}/);
 });

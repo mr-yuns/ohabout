@@ -818,6 +818,8 @@ export default {
     unarchive: 'Unarchive',
     deleteRoom: 'Delete channel',
     leave: 'Leave channel',
+    newWindow: 'Open in new window',
+    thisScreen: 'This screen',
   },
   roomLink: {
     hint: 'For public links, the bot reads the page content.',

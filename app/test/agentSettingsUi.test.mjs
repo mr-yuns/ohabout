@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createI18n } from '../core/i18n/index.mjs';
+import { roomActions } from '../src/lib/roomActions.js';
 
 const src = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const dir = fs.mkdtempSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '.tmp-agent-settings-'));
@@ -101,7 +102,7 @@ test('my role is picked in channel info', async () => {
   const [koPack] = await packs();
   assert.ok(html.includes(koPack.room.info.myRole) && html.includes('aria-pressed="true"'), html);
   // 방 메뉴의 "내 역할과 봇 플랫폼"과 진행 줄의 바로 가기는 채널 정보의 구성원 구역을 열어요
-  assert.match(src('src/components/RoomMenu.jsx'), /onClick=\{go\('members'\)\}>\{t\('chat\.roomMenu\.myRole'\)\}/);
+  assert.deepEqual((({ id, label }) => [id, label])(roomActions({ id: 7, joined: true, memberCount: 3 }, { id: 5 }).find((x) => x.id === 'members')), ['members', 'chat.roomMenu.myRole']);
   const app = src('src/App.jsx');
   assert.match(app, /else if \(type === 'stages' \|\| type === 'guide' \|\| type === 'members'\) showRight\(type\);/);
   assert.match(app, /else if \(kind === 'setup'\) \{ if \(!snap\.me\?\.role\) showRight\('members'\); else showAiPane\(\); \}/);

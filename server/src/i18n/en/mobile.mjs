@@ -39,16 +39,8 @@ export default {
     mentions: (p, h) => h.plural(p.n, { one: '# mention of you', other: '# mentions of you' }),
     unread: (p, h) => h.plural(p.n, { one: '# unread message', other: '# unread messages' }),
   },
-  // Swipe action tiles (short names) and screen-reader text for channel, DM and task rows (rowActions.js). Sheet items reuse the Mac menu copy.
+  // Screen-reader text for channel, DM and task rows (RowActions.jsx). Swipe tiles and sheet items reuse the Mac menu copy (rowActions.js).
   rows: {
-    read: 'Read',
-    favorite: 'Favorite',
-    unfavorite: 'Unfavorite',
-    mute: 'Mute',
-    unmute: 'Unmute',
-    leave: 'Leave',
-    pin: 'Pin',
-    unpin: 'Unpin',
     more: 'More actions for {title}',
     hint: 'Press and hold or swipe for actions',
   },

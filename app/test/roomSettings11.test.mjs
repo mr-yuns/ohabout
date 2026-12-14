@@ -86,10 +86,10 @@ test('3 [보관]/[보관 해제]: 방 서버의 canArchive 를 쓰고, 없는 �
   assert.equal(canArchiveRoom({ createdBy: 3 }, { id: 7, isAdmin: true }), true);
   assert.equal(canArchiveRoom({ createdBy: 3, canArchive: undefined }, me), false);
   // 방 메뉴와 채널 머리의 [보관 해제]가 이 판정을 씀
-  assert.match(read('components/RoomMenu.jsx'), /const owner = canArchiveRoom\(info, user\);/);
+  assert.match(read('lib/roomActions.js'), /if \(manage && canArchiveRoom\(info, user\)\)/);
   const room = read('components/Room.jsx');
   assert.match(room, /const owner = canArchiveRoom\(\{ createdBy: room\.createdBy, canArchive: info\?\.canArchive \?\? snap\.canArchive \}, user\);/);
-  assert.doesNotMatch(room + read('components/RoomMenu.jsx'), /createdBy === user\.id \|\| user\.isAdmin/);
+  assert.doesNotMatch(room + read('lib/roomActions.js'), /createdBy === user\.id \|\| user\.isAdmin/);
 });
 
 test('4 로그인 화면: 서버 주소를 바꿔도 다시 그리지 않고(입력·가입 모드 유지), 이전 서버에만 맞던 상태만 비움', () => {

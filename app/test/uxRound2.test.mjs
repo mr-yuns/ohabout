@@ -10,6 +10,7 @@ import { profileLines, profilePerson } from '../src/lib/members.js';
 import { readKoSource } from './koSource.mjs';
 import { readFileSync } from 'node:fs';
 import { createI18n } from '../core/i18n/index.mjs';
+import { roomActions } from '../src/lib/roomActions.js';
 
 const read = (p) => readKoSource(new URL(`../${p}`, import.meta.url), 'utf8');
 const walk = (dir) => fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).map(String).filter((n) => /\.(jsx?|mjs|cjs)$/.test(n)).map((n) => `${dir}/${n}`);
@@ -52,8 +53,8 @@ test('안내 문구: 봇 플랫폼·역할은 ‘내 역할과 봇 플랫폼’�
   const ko = createI18n('ko');
   assert.equal(ko.t('chat.roomMenu.botSetup'), '내 봇 설정');
   assert.equal(ko.t('chat.roomMenu.myRole'), '내 역할');
-  assert.match(read('src/components/RoomMenu.jsx'), />내 봇 설정<\/MenuItem>/);
-  assert.match(read('src/components/RoomMenu.jsx'), />내 역할<\/MenuItem>/);
+  const labels = roomActions({ id: 4, joined: true, memberCount: 2 }, { id: 1 }).map((x) => x.label);
+  assert.ok(labels.includes('chat.roomMenu.botSetup') && labels.includes('chat.roomMenu.myRole'));
 });
 
 test('진행 단계 줄: 이름을 아직 적지 않은 단계는 줄임표가 아니라 "이름 없음"', () => {

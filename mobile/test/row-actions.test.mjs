@@ -1,9 +1,9 @@
-// 목록 줄 동작(src/ui/rowActions.js): 줄·권한마다 어떤 밀기 칸과 시트 항목이 보이는지. 시트는 Mac 줄 메뉴(RoomMenu.jsx·sessionMenuItems)와 같은 순서·글·권한.
+// 목록 줄 동작(src/ui/rowActions.js): 줄·권한마다 어떤 밀기 칸과 시트 항목이 보이는지. 시트는 Mac 줄 메뉴(roomActions.js·sessionMenuItems)와 같은 목록, 칸 글 = 목록 글.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { t } from '../../app/core/i18n/index.mjs';
-import { LEFT_OUT, TASK_SHEET_IDS, roomSheetItems, roomSwipe, taskSheetItems, taskSwipe, tidySeps } from '../src/ui/rowActions.js';
+import { LEFT_OUT, ROOM_SHEET_PENDING, TASK_SHEET_IDS, roomSheetItems, roomSwipe, taskSheetItems, taskSwipe, tidySeps } from '../src/ui/rowActions.js';
 
 const me = { id: 1 };
 const admin = { id: 9, isAdmin: true };
@@ -16,31 +16,38 @@ const alone = { ...channel, id: 12, memberCount: 1 };
 const dm = { id: 20, title: '이동료', joined: true, unread: 0, memberCount: 2, dm: { userId: 7, name: '이동료' } };
 const archived = { ...mine, id: 13, archived: true, unread: 0 };
 
-test('채널 밀기: 왼쪽 끝 = 모두 읽음(안 읽은 것이 있을 때) · 즐겨찾기, 오른쪽 끝 = 보관(권한) 또는 나가기 · 알림 끄기, [0] 이 가장자리', () => {
+test('채널 밀기: 가장자리([0])는 되돌리기 쉬운 것 — 오른쪽으로 모두 읽음 · 즐겨찾기, 왼쪽으로 알림 끄기 · 보관(권한) · 나가기', () => {
   assert.deepEqual(ids(roomSwipe(channel, me).lead), ['readAll', 'favorite']);
-  assert.deepEqual(ids(roomSwipe(channel, me).trail), ['leave', 'mute'], '만든 사람이 아니면 보관 대신 나가기');
-  assert.deepEqual(ids(roomSwipe(mine, me).trail), ['archive', 'mute'], '만든 사람(canArchive)은 보관');
-  assert.deepEqual(ids(roomSwipe({ ...channel, canArchive: undefined }, admin).trail), ['archive', 'mute'], '예전 서버: 서버 관리자도 보관');
-  assert.deepEqual(ids(roomSwipe(alone, me).trail), ['deleteRoom', 'mute'], '혼자 남은 채널은 나가기 대신 삭제');
+  assert.deepEqual(ids(roomSwipe(channel, me).trail), ['mute', 'leave'], '만든 사람이 아니면 보관 없이 나가기(안쪽)');
+  assert.deepEqual(ids(roomSwipe(mine, me).trail), ['mute', 'archive', 'leave'], '만든 사람(canArchive)은 보관도(안쪽)');
+  assert.deepEqual(ids(roomSwipe({ ...channel, canArchive: undefined }, admin).trail), ['mute', 'archive', 'leave'], '예전 서버: 서버 관리자도 보관');
+  assert.deepEqual(ids(roomSwipe(alone, me).trail), ['mute', 'deleteRoom'], '혼자 남은 채널은 나가기 대신 삭제');
   assert.deepEqual(ids(roomSwipe({ ...channel, unread: 0 }, me).lead), ['favorite'], '안 읽은 것이 없으면 읽음 칸 없음');
-  // 칸 모양: 토큰 색 이름과 짧은 이름
+  // 칸 모양: 토큰 색 이름과 목록과 같은 글
   const s = roomSwipe({ ...channel, favorite: true, muted: true }, me);
-  assert.deepEqual(s.lead.map((a) => [a.tone, a.label]), [['accent', 'mobile.rows.read'], ['warn', 'mobile.rows.unfavorite']]);
-  assert.deepEqual(s.trail.map((a) => [a.tone, a.label, a.icon]), [['danger', 'mobile.rows.leave', 'Exit'], ['neutral', 'mobile.rows.unmute', 'Bell']]);
+  assert.deepEqual(s.lead.map((a) => [a.tone, a.label]), [['accent', 'chat.roomMenu.readAll'], ['warn', 'chat.roomMenu.unfavorite']]);
+  assert.deepEqual(s.trail.map((a) => [a.tone, a.label, a.icon]), [['neutral', 'chat.roomMenu.unmute', 'Bell'], ['danger', 'chat.roomMenu.leave', 'Exit']]);
+  // 칸 글 = 시트 항목 글
+  const sheetLabel = Object.fromEntries(roomSheetItems(mine, me).filter((x) => x.label).map((x) => [x.id, x.label]));
+  for (const a of [...roomSwipe(mine, me).lead, ...roomSwipe(mine, me).trail]) assert.equal(a.label, sheetLabel[a.id], a.id);
 });
 
-test('DM 밀기: 오른쪽 끝 = 다이렉트 메시지 나가기 · 알림 끄기(보관 없음), 보관한 채널은 보관 해제만', () => {
-  assert.deepEqual(ids(roomSwipe(dm, me).trail), ['leaveDm', 'mute']);
-  assert.deepEqual(ids(roomSwipe({ ...dm, canArchive: true }, me).trail), ['leaveDm', 'mute'], 'DM 은 보관하지 않음');
+test('DM 밀기: 왼쪽으로 알림 끄기 · 다이렉트 메시지 나가기(보관 없음), 보관한 채널은 보관 해제만', () => {
+  assert.deepEqual(ids(roomSwipe(dm, me).trail), ['mute', 'leaveDm']);
+  assert.deepEqual(ids(roomSwipe({ ...dm, canArchive: true }, me).trail), ['mute', 'leaveDm'], 'DM 은 보관하지 않음');
+  assert.equal(roomSwipe(dm, me).trail[1].label, 'chat.roomMenu.leaveDm');
   assert.deepEqual(roomSwipe(archived, me), { lead: [], trail: [roomSwipe(archived, me).trail[0]] });
   assert.deepEqual(ids(roomSwipe(archived, me).trail), ['unarchive']);
   assert.deepEqual(ids(roomSwipe({ ...archived, canArchive: false, createdBy: 2 }, me).trail), ['leave'], '권한이 없으면 나가기');
 });
 
-test('채널 시트 = Mac RoomMenu 순서: 즐겨찾기 · 알림 · 모두 읽음 | 그룹 | 정보 · 파일 · 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기/삭제', () => {
+test('채널 시트 = roomActions(Mac RoomMenu 와 같은 목록): 즐겨찾기 · 알림 · 모두 읽음 | 그룹 | 정보 · 파일 | 초대 · 서비스 봇 · 채널 설정 | 보관 · 나가기/삭제', () => {
   const groups = [{ id: 'c-a', name: '운영', roomIds: [10] }, { id: 'c-b', name: '제품', roomIds: [] }];
   const items = roomSheetItems(channel, me, { groups, svcOn: true });
-  assert.deepEqual(sheet(items), ['favorite', 'mute', 'readAll', '|', '#chat.roomMenu.addToGroup', 'group:c-a', 'group:c-b', 'groupNew', '|', 'info', 'files', 'invite', 'svcBots', 'roomSettings', '|', 'leave']);
+  assert.deepEqual(sheet(items), ['favorite', 'mute', 'readAll', '|', '#chat.roomMenu.addToGroup', 'group:c-a', 'group:c-b', 'groupNew', '|', 'info', 'files', '|', 'invite', 'svcBots', 'roomSettings', '|', 'leave']);
+  // 내 역할·내 봇 설정은 시트를 여는 화면이 처리할 때만(withPending)
+  assert.deepEqual(ROOM_SHEET_PENDING, ['members', 'botSetup']);
+  assert.deepEqual(sheet(roomSheetItems(channel, me, { svcOn: true, withPending: true })), ['favorite', 'mute', 'readAll', '|', 'info', 'files', 'members', '|', 'invite', 'botSetup', 'svcBots', 'roomSettings', '|', 'leave']);
   assert.deepEqual(items.filter((x) => x.check !== undefined).map((x) => [x.text, x.check]), [['운영', true], ['제품', false]]);
   assert.equal(items.find((x) => x.id === 'info').params.kind, 'channel');
   assert.equal(items.find((x) => x.id === 'leave').danger, true);
@@ -57,7 +64,7 @@ test('채널 시트 = Mac RoomMenu 순서: 즐겨찾기 · 알림 · 모두 읽�
   const on = roomSheetItems({ ...channel, favorite: true, muted: true }, me);
   assert.deepEqual([on[0].label, on[1].label, on[1].icon], ['chat.roomMenu.unfavorite', 'chat.roomMenu.unmute', 'Bell']);
   // 채널 설정은 Mac 과 같은 자리(서비스 봇 다음), 같은 글·아이콘. 분할 보기만 폰 시트에 없음
-  assert.deepEqual(LEFT_OUT.room, ['beside']);
+  assert.deepEqual(LEFT_OUT.room, ['beside', 'newWindow']);
   assert.deepEqual((({ icon, label }) => [icon, label])(items.find((x) => x.id === 'roomSettings')), ['Gear', 'room.dlg.settingsTitle']);
   assert.ok(!sheet(roomSheetItems(archived, me)).includes('roomSettings'), '보관한 채널은 설정 없음(Mac 과 같음)');
   assert.ok(!sheet(roomSheetItems(dm, me)).includes('roomSettings'), 'DM 은 채널 설정 없음');
@@ -65,13 +72,14 @@ test('채널 시트 = Mac RoomMenu 순서: 즐겨찾기 · 알림 · 모두 읽�
 });
 
 test('DM 시트: 초대·보관 없이 정보 · 파일 · 서비스 봇 | 다이렉트 메시지 나가기', () => {
-  assert.deepEqual(sheet(roomSheetItems(dm, me, { groups: [], svcOn: true })), ['favorite', 'mute', 'readAll', '|', '#chat.roomMenu.addToGroup', 'groupNew', '|', 'info', 'files', 'svcBots', '|', 'leaveDm']);
+  assert.deepEqual(sheet(roomSheetItems(dm, me, { groups: [], svcOn: true })), ['favorite', 'mute', 'readAll', '|', '#chat.roomMenu.addToGroup', 'groupNew', '|', 'info', 'files', '|', 'svcBots', '|', 'leaveDm']);
   assert.equal(roomSheetItems(dm, me).find((x) => x.id === 'info').params.kind, 'dm');
 });
 
 test('보관한 채널 시트: 그룹·초대·서비스 봇 없이 보관 해제(권한) · 나가기', () => {
   const items = sheet(roomSheetItems(archived, me, { groups: [{ id: 'c-a', name: '운영', roomIds: [] }], svcOn: true }));
   assert.deepEqual(items, ['favorite', 'mute', 'readAll', '|', 'info', 'files', '|', 'unarchive', 'leave']);
+  assert.ok(!sheet(roomSheetItems(archived, me, { withPending: true })).includes('botSetup'), '보관한 채널은 내 봇 설정 없음');
   assert.ok(!sheet(roomSheetItems({ ...archived, canArchive: false, createdBy: 2 }, me)).includes('unarchive'));
 });
 
@@ -81,13 +89,13 @@ test('구분선 정리: 처음·끝·이어진 구분선은 빼요', () => {
 
 const task = { key: 'claude:k1', ai: 'claude', name: '주문 정리', cwd: '/w/shop', at: 1 };
 
-test('작업 밀기: 왼쪽 끝 = 고정 · 읽음(새 답이 있을 때), 오른쪽 끝 = 삭제(가장자리) · 보관, 보내기 전 작업은 보관 칸 없음', () => {
+test('작업 밀기: 오른쪽으로 읽음(새 답이 있을 때, 가장자리) · 고정, 왼쪽으로 보관(가장자리) · 삭제(안쪽), 보내기 전 작업은 보관 칸 없음', () => {
   assert.deepEqual(ids(taskSwipe(task).lead), ['pin']);
-  assert.deepEqual(ids(taskSwipe({ ...task, unread: true }).lead), ['pin', 'read']);
-  assert.deepEqual(taskSwipe({ ...task, pinned: true }).lead.map((a) => a.label), ['mobile.rows.unpin']);
-  assert.deepEqual(ids(taskSwipe(task).trail), ['delete', 'archive']);
+  assert.deepEqual(ids(taskSwipe({ ...task, unread: true }).lead), ['read', 'pin']);
+  assert.deepEqual(taskSwipe({ ...task, pinned: true }).lead.map((a) => a.label), ['solo.menu.unpin']);
+  assert.deepEqual(ids(taskSwipe(task).trail), ['archive', 'delete']);
   assert.deepEqual(ids(taskSwipe({ ...task, fresh: true }).trail), ['delete'], 'Mac 과 같게 보내기 전 작업은 보관 못 함');
-  assert.deepEqual(taskSwipe(task).trail.map((a) => a.tone), ['danger', 'accent']);
+  assert.deepEqual(taskSwipe(task).trail.map((a) => [a.tone, a.label]), [['accent', 'solo.verb.archiveLabel'], ['danger', 'common.delete']]);
 });
 
 test('작업 시트 = Mac sessionMenuItems 에서 폰이 할 수 있는 것만(같은 순서·글), 막힌 항목은 흐리게 + 까닭 한 줄', () => {
