@@ -292,7 +292,7 @@ export default {
     ownerOnlyFallback: (p) => `‘${p.name}’${roomJosa(p.name, '은/는')} 주인만 부를 수 있어요.`,
   },
   ask: {
-    pcWork: 'PC 작업 확인',
+    pcWork: 'Mac 작업 확인',
     command: '명령 실행 승인',
     file: '파일 수정 승인',
     tool: '{tool} 승인',

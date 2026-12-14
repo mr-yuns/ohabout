@@ -37,7 +37,7 @@ test('확인 카드의 어디서: 채널이면 채널 이름, 채널 없는 실�
 });
 
 test('확인 카드 글(목업 31·34): 종류 · 질문 한 줄 · 시트 제목, 봇 이름 받침에 맞춘 조사', () => {
-  assert.equal(askKind(pcWork), 'PC 작업 확인');
+  assert.equal(askKind(pcWork), 'Mac 작업 확인');
   assert.equal(askKind(bash), '명령 실행 승인');
   assert.equal(askKind({ act: 'file' }), '파일 수정 승인');
   assert.deepEqual(askQuestion(bash), { code: 'npm test -- payment', before: '', text: '을 실행할까요?' });
@@ -185,7 +185,7 @@ async function withUi(run) {
   } finally { await server.close(); }
 }
 
-test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 줄 + [거절][승인]), Mac 에서만 답할 수 있으면 단추 대신 안내', async () => {
+test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 줄 + [거절][이번만 승인]), Mac 에서만 답할 수 있으면 단추 대신 안내', async () => {
   await withUi(({ AgentSeg, AskCard, ApprovalContext }) => {
     const seg = renderToStaticMarkup(React.createElement(AgentSeg, { value: 'svc', onChange: noop, count: 3 }));
     assert.match(seg, /aria-label="서비스 봇, 확인 필요 3개"/);
@@ -194,9 +194,10 @@ test('화면: 나눔 칩 [작업 · 서비스 봇 n], 확인 카드(질문 한 �
     const card = wrap(React.createElement(AskCard, { a: bash, where: '배포 준비' }));
     assert.ok(card.includes('CI 지킴이') && card.includes('· 명령 실행 승인') && card.includes('<code>npm test -- payment</code>을 실행할까요?'));
     assert.match(card, />거절<\/button>/);
-    assert.match(card, />승인<\/button>/);
+    // 카드 단추는 승인 시트와 같은 이름 [이번만 승인](U-122)
+    assert.match(card, />이번만 승인<\/button>/);
     const mac = wrap(React.createElement(AskCard, { a: { ...bash, canRespond: false } }));
-    assert.ok(mac.includes('Mac에서 답해 주세요') && !mac.includes('>승인<'));
+    assert.ok(mac.includes('Mac에서 답해 주세요') && !mac.includes('승인</button>'));
   });
 });
 

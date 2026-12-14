@@ -114,7 +114,7 @@ export function AskCard({ a, where = '', showBot = true }) {
       {a.canRespond ? (
         <div className="ap-btns svc-ask-btns">
           <Busy className="btn" onClick={() => answer('deny')} onError={(e) => setError(errorText(e))}>{t('ui.reject')}</Busy>
-          <Busy className="btn primary" onClick={() => answer('once')} onError={(e) => setError(errorText(e))}>{t('chat.approval.allow')}</Busy>
+          <Busy className="btn primary" onClick={() => answer('once')} onError={(e) => setError(errorText(e))}>{t('chat.approval.allowOnce')}</Busy>
         </div>
       ) : <p className="svc-ask-mac"><Icon.Panel size={15} /> {t('mobile.svc.macAnswer')}</p>}
     </div>
@@ -384,7 +384,7 @@ export function SvcPane({ room, rooms = [], toast, onBots, onBot }) {
               <li key={u.trigger.id} className="svc-row">
                 <SvcFace bot={u.bot} size={36} />
                 <span className="svc-row-text"><b>{u.bot.name} · {u.title}</b><small>{u.target ? t('mobile.svc.resultTo', { where: u.target }) : t('bots.line.botScreen')}</small></span>
-                <Busy className="btn sm" onClick={async () => { await svc.store.setTriggerState(u.bot.id, u.trigger.id, 'paused'); haptic('ok'); toast?.(t('mobile.svc.pausedSched', { title: u.title })); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('ai.status.stopped')}</Busy>
+                <Busy className="btn sm" onClick={async () => { await svc.store.setTriggerState(u.bot.id, u.trigger.id, 'paused'); haptic('ok'); toast?.(t('mobile.svc.pausedSched', { title: u.title })); }} onError={(e) => toast?.(errorText(e), 'bad')}>{t('mobile.svc.pauseSched')}</Busy>
               </li>
             ))}
           </ul>

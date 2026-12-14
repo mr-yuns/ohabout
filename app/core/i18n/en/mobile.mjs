@@ -675,6 +675,7 @@ export default {
     resultTo: 'Result → {where}',
     soon: 'Up next',
     pausedSched: 'Paused the "{title}" schedule.',
+    pauseSched: 'Pause',
     macOnlyMake: 'Create and rename bots, change triggers and set up connections on the Mac. You can change the agent, approval mode and who can call the bot here too.',
     replyCheckMac: 'Turn this on or off on the Mac.',
     memFilesMac: "The bot's personality (SOUL.md) and memory (MEMORY.md) files are viewed and edited on the Mac that runs the bot.",

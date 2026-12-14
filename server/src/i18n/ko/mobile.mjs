@@ -676,6 +676,7 @@ export default {
     resultTo: '결과 → {where}',
     soon: '곧 실행',
     pausedSched: '‘{title}’ 예약을 멈췄어요.',
+    pauseSched: '멈추기',
     macOnlyMake: '봇 만들기·이름 바꾸기·트리거 고치기·연결 설치는 Mac에서 해요. 에이전트·권한 방식·누가 부를 수 있나는 여기서도 바꿀 수 있어요.',
     replyCheckMac: '켜고 끄기는 Mac에서 해요.',
     memFilesMac: '봇의 성격 글(SOUL.md)과 기억 글(MEMORY.md)은 봇을 돌리는 Mac에서 보고 고쳐요.',

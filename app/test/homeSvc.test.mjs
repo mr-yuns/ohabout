@@ -87,7 +87,7 @@ test('워크스페이스: 결과 채널이 지금 워크스페이스에 없는 �
 test('줄 글: 무엇 / 봇 이름 · 어디서 · 언제', () => {
   const { items } = homeSvcItems(BASE);
   const title = (id) => ({ 10: '배포 준비', 11: '인프라' })[id] || '';
-  assert.deepEqual(homeSvcLine(items[1], title, NOW), { title: 'PC 작업 확인', sub: 'CI 지킴이 · 배포 준비 · 5분 전' });
+  assert.deepEqual(homeSvcLine(items[1], title, NOW), { title: 'Mac 작업 확인', sub: 'CI 지킴이 · 배포 준비 · 5분 전' });
   assert.equal(homeSvcLine(items[0], title, NOW).title, '명령 실행 승인');
   assert.deepEqual(homeSvcLine(items[3], title, NOW), { title: '주인 Mac이 꺼져 있어 실행하지 못했어요', sub: 'CI 지킴이 · 인프라 · 1시간 전' });
   assert.deepEqual(homeSvcLine(items[4], title, NOW), { title: 'PR #12 리뷰 답하기', sub: '메일 비서 · 둘러보기 제안 · 10분 전' });

@@ -101,10 +101,10 @@ test('화면: Mac 카드와 폰 홈이 같은 함수·같은 묶음 이름, 내 
   assert.doesNotMatch(lib, /넣지 않아요\(봇 화면에서 봐요\)|꼭 답해야 할 것만/);
 });
 
-test('승인 종류 이름은 Mac·폰이 같은 함수(askKindName): PC 작업 확인 · 명령 실행 승인 · 파일 수정 승인 · <도구> 승인', async () => {
+test('승인 종류 이름은 Mac·폰이 같은 함수(askKindName): Mac 작업 확인 · 명령 실행 승인 · 파일 수정 승인 · <도구> 승인', async () => {
   const { askKindName, askRow, homeSvcLine } = await import('../src/lib/serviceBots.js');
-  assert.equal(askKindName({ kind: 'svcRun', tool: '서비스 봇 PC 작업' }), 'PC 작업 확인');
-  assert.equal(askKindName({ svcBot: { pcWork: true } }), 'PC 작업 확인');
+  assert.equal(askKindName({ kind: 'svcRun', tool: '서비스 봇 PC 작업' }), 'Mac 작업 확인');
+  assert.equal(askKindName({ svcBot: { pcWork: true } }), 'Mac 작업 확인');
   for (const tool of ['Bash', 'commandExecution', 'execute']) assert.equal(askKindName({ kind: 'tool', tool }), '명령 실행 승인', tool);
   assert.equal(askKindName({ act: 'command', tool: 'x' }), '명령 실행 승인');
   for (const tool of ['Edit', 'Write', 'fileChange']) assert.equal(askKindName({ kind: 'tool', tool }), '파일 수정 승인', tool);
