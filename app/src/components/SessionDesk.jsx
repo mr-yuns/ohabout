@@ -39,7 +39,8 @@ export function SessionStatus({ status }) {
 // work: App 의 작업 공간 조작(한 작업 공간, 숨은 채팅 표시·분할 메뉴의 옆에 놓기·자리 바꾸기·숨기기). 별도 창은 없음.
 // strip: 창 전체 알림 띠(연결 끊김). 책상에 한 번만, 카드 안 탭 줄 바로 아래·칸들(캔버스) 위의 흐름 속에 둬요:
 // 포커스 칸을 바꿔도 아무 칸도 움직이지 않고(터미널 줄 수 그대로), 띠가 뜨고 사라질 때만 캔버스 전체가 띠 높이만큼 움직여요.
-export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], listOpen, onShowList, onNewChat, renderChat, strip = null }) {
+// noAgents: 연결한 에이전트가 없음(확인 뒤). 빈 칸이 [에이전트 연결](onConnect = 설정 › 에이전트 연결) 하나로 안내해요(U-043).
+export default function SessionDesk({ paneMin = null, work = null, rows, activity, waiting = new Map(), failed = {}, agents = [], noAgents = false, onConnect = null, listOpen, onShowList, renderChat, strip = null }) {
   const { t } = useT();
   const desk = useContext(TerminalContext);
   const { tabs, panes, activePane } = desk;
@@ -110,7 +111,6 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
   const [dragResize, setDragResize] = useState(null);
   const content = useRef(null);
   const [contentSize, setContentSize] = useState({ width: 1, height: 1 });
-  const plus = useRef(null);
   // 탭 움직임(motion.css 의 탭 줄): 그린 뒤에 새로 연 탭은 살짝 떠오르고(lib/arrivals.js 로 새 탭만 가림), 닫거나 옮기면 옆 탭이 새 자리로 미끄러집니다(useFlip).
   const tabBar = useRef(null);
   // 탭이 넘칠 때만 양끝 흐림(lib/edgeFade.js). React 19 ref 콜백이 돌려준 정리 함수로 떼어요.
@@ -206,18 +206,22 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
     const span = horizontal ? divider.bounds.width : divider.bounds.height;
     return splitRatio((distance - gap / 2) / Math.max(1, span - gap));
   };
-  // 빈 칸: 무엇을 하는 곳인지 한 줄과, 새 대화(주 단추)·기존 대화 열기(보통 단추). 에이전트 아이콘으로 무엇과 일하는지 보여 줍니다(docs/design/screens/agents-home.md).
-  // 아이콘은 연결한 에이전트에서 셋까지(겹쳐 그림). 연결한 것이 없으면 아이콘을 두지 않아요(특정 플랫폼을 기본으로 보이지 않게).
+  // 빈 칸: 무엇을 하는 곳인지와, 새 작업은 목록 위 주 단추(⌘⇧N)로 한다는 한 줄(U-043, 새 작업 입구는 그 단추 하나).
+  // 목록을 접어 두었으면 목록에서 고를 수 없어 [기존 작업 열기] 하나를 둬요. 에이전트 아이콘은 연결한 것에서 셋까지(겹쳐 그림).
+  // 연결한 에이전트가 없으면 '아직 연결한 에이전트가 없어요' + [에이전트 연결] 하나만(목록 바닥 카드·띠·[새 작업]은 숨김).
   const marks = agents.slice(0, 3);
   function chooser(heading) {
+    if (noAgents) return <>
+      <span className="desk-empty-marks" aria-hidden="true"><span className="agent-icon-tile" style={{ '--tile': '30px' }}><Icon.Plug size={16} /></span></span>
+      <h2>{t('session.desk.noAgents')}</h2>
+      <p className="desk-empty-sub">{t('session.desk.noAgentsSub')}</p>
+      {onConnect && <div className="desk-choices"><button type="button" className="btn primary" onClick={onConnect}><Icon.Plug size={14} />{t('agent.foot.connect')}</button></div>}
+    </>;
     return <>
       <span className="desk-empty-marks" aria-hidden="true">{marks.map((id) => <AgentIcon key={id} icon={agentIconOf(id)} label={localAgentOf(id)?.label || id} tile size={18} />)}</span>
       <h2>{heading}</h2>
-      <p className="desk-empty-sub">{t('session.desk.emptySub')}</p>
-      <div className="desk-choices">
-        <button type="button" className="btn" onClick={onShowList}>{t('session.desk.openOld')}</button>
-        <button type="button" className="btn primary" onClick={onNewChat}><Icon.Plus size={14} />{t('session.desk.newTask')}</button>
-      </div>
+      <p className="desk-empty-sub">{listOpen ? t('session.desk.emptyPoint') : t('session.desk.emptyPointClosed')}</p>
+      {!listOpen && <div className="desk-choices"><button type="button" className="btn" onClick={onShowList}>{t('session.desk.openOld')}</button></div>}
     </>;
   }
   // 에이전트 책상을 누르거나 그 안에 포커스가 오면 포커스 축을 이쪽으로(채팅 책상과 나란히 놓였을 때).
@@ -244,18 +248,16 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
         </div>)}
       </div>
       <HiddenDesk work={work} own="agent" />
-      <IconButton ref={plus} label={t('session.desk.openNew')} shortcut="⌘T" aria-haspopup="menu" aria-expanded={menu === 'add'} onClick={() => setMenu('add')}><Icon.Plus size={16} /></IconButton>
+      {/* 탭 줄의 단추는 '닫은 탭 다시 열기' 하나(U-043): 새 작업은 목록 위 주 단추·⌘⇧N 이 맡아요. 다시 열 탭이 없으면 흐려요. */}
+      <IconButton label={t('session.desk.reopenTab')} shortcut="⌘⇧T" disabled={!desk.canReopen} onClick={() => desk.reopenClosed()}><Icon.Undo size={16} /></IconButton>
       {/* '새 답변 N' 단추는 없앴습니다: 왼쪽 목록 줄의 '새 답변' 표시와 겹치고 뜻이 드러나지 않았음. 다음 새 답변은 ⌘⌥U 로 엽니다(sessionKeys.js). */}
       {/* [대화형으로 보기]·[터미널에서 찾기]는 터미널 탭의 머리 줄(termHead)에 있어요: 대화 탭의 [터미널로 보기]와 같은 자리, 탭 줄의 단추는 탭마다 같게 */}
       <IconButton label={t('session.goTo')} shortcut="⌘P" onClick={desk.showSwitcher}><Icon.Compass size={16} /></IconButton>
       <IconButton label={t('session.shortcutsTitle')} onClick={desk.showKeys}><Icon.Keyboard size={16} /></IconButton>
-      <IconButton label={split ? t('session.desk.changeSplit') : t('session.desk.splitScreen')} aria-haspopup="menu" aria-expanded={!!menu && menu !== 'add'} onClick={e => setMenu(e.currentTarget)}><Icon.Split size={16} /></IconButton>
+      <IconButton label={split ? t('session.desk.changeSplit') : t('session.desk.splitScreen')} aria-haspopup="menu" aria-expanded={!!menu} onClick={e => setMenu(e.currentTarget)}><Icon.Split size={16} /></IconButton>
     </div>
-    {menu && desk.visible && <Menu anchor={menu === 'add' ? plus.current : menu} align="right" width={190} onClose={() => setMenu(null)}>
-      {menu === 'add' ? <>
-        {desk.canReopen && <MenuItem hint="⌘⇧T" onClick={() => { setMenu(null); desk.reopenClosed(); }}>{t('session.desk.reopenTab')}</MenuItem>}
-        <MenuItem onClick={() => { setMenu(null); onNewChat(); }}>{t('session.desk.newTask')}</MenuItem>
-      </> : <>
+    {menu && desk.visible && <Menu anchor={menu} align="right" width={190} onClose={() => setMenu(null)}>
+      <>
         <MenuItem hint="⌘D" disabled={compact} onClick={() => { setMenu(null); desk.split('columns'); }}>{t('session.desk.splitCols')}</MenuItem>
         <MenuItem hint="⌘⇧D" onClick={() => { setMenu(null); desk.split('rows'); }}>{t('session.desk.splitRows')}</MenuItem>
         {parent && !compact && <MenuItem onClick={() => { setMenu(null); desk.orient(parent.direction === 'rows' ? 'columns' : 'rows'); }}>
@@ -264,7 +266,7 @@ export default function SessionDesk({ paneMin = null, work = null, rows, activit
         {split && selected && <MenuItem hint="⌘⇧Enter" onClick={() => { setMenu(null); desk.toggleZoom(); }}>{desk.zoomedId ? t('session.desk.unzoom') : t('session.desk.zoom')}</MenuItem>}
         {split && <MenuItem hint="⌘⌥Enter" onClick={() => { setMenu(null); desk.unsplit(); }}>{t('session.desk.unsplit')}</MenuItem>}
         <WorkMenuItems work={work} kind="agent" close={() => setMenu(null)} />
-      </>}
+      </>
     </Menu>}
     {strip}
     <div className="desk-content" ref={content} data-session-drop-zone>

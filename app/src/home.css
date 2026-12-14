@@ -530,3 +530,4 @@ html[data-input="key"] .desk-tab-group button[role="tab"]:focus-visible { outlin
 .solo-agent-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; text-align: center; color: var(--sub); }
 .solo-agent-empty b { color: var(--ink); font-weight: 600; font-size: var(--fs-ui); }
 .solo-agent-empty span { font-size: var(--fs-meta); }
+.solo-empty-next { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; } /* 빈 목록 글 아래 다음 행동 단추 하나(U-061) */

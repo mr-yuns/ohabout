@@ -117,7 +117,7 @@ test('화면 연결: 새 대화 창·대화 화면·작업 공간·설정이 플
   assert.match(home, /return desk\.openAgent\(agent, chooseFolder \? undefined : selectedFolder \|\| ''\)\.then\(focusDeskInput\);/);
   assert.match(src('src/lib/homeAi.js'), /return isAcpPlatform\(ai\) \? room\.soloNew\(ai, folder\) : room\.soloNew\(ai, folder, model\);/); // 새 대화 창·바로 시작·폴더 바꾸기가 함께 씀(createSoloSession)
   assert.match(home, /if \(!ai \|\| !native\) return undefined;/, 'aiInfo 는 Claude·Codex 에만');
-  assert.match(home, /연결한 에이전트가 없어요\. 설정 › 에이전트 연결에서 연결해 주세요\./);
+  assert.match(home, /아직 연결한 에이전트가 없어요\./); // 길 안내 문장 대신 창 아래 [에이전트 연결] 단추(U-043)
   // 목록 줄·머리 줄 아이콘과 세션 키에서 플랫폼 알기
   assert.match(home, /<AgentIcon icon=\{agentIconOf\(row\.ai\)\}/);
   assert.match(home, /const ai = info\?\.ai \|\| row\?\.ai \|\| parseSolo\(skey\)\?\.ai \|\| '';/, 'Claude 를 기본으로 두지 않음');
@@ -141,5 +141,5 @@ test('화면 연결: 새 대화 창·대화 화면·작업 공간·설정이 플
   assert.match(settings, /\{expandable && ready \? <button type="button" className="icon-btn agent-row-expand"[\s\S]*?: <span className="agent-row-expand-gap" aria-hidden="true" \/>\}/);
   assert.match(settings, /\{expandable && <MenuItem icon=\{<Icon\.Star size=\{15\} \/>\}/);
   // 빈 칸 안내: 여러 에이전트에 맞는 문구
-  assert.match(src('src/components/SessionDesk.jsx'), /이 Mac에 연결한 에이전트와 단둘이 일해요\./);
+  assert.match(src('src/components/SessionDesk.jsx'), /목록 위 ‘새 작업’\(⌘⇧N\)으로 시작하거나/); // 빈 칸은 주 단추를 가리키는 한 줄(U-043)
 });

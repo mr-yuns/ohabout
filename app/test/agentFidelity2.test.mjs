@@ -44,6 +44,8 @@ test('에이전트 칩 띠: 좌우 넘기기·칩의 + 단추·오른쪽 클릭 
   assert.match(home, /aria-label="오른쪽으로"/);
   assert.match(home, /className="solo-cp" role="button" aria-label="\{name\}로 새 작업"/);
   assert.match(home, /onContextMenu=\{\(e\) => \{ e\.preventDefault\(\); setChipMenu\(\{ id, at:/);
-  for (const t of ['이 에이전트로 새 작업', '띠에서 빼기', '에이전트 연결 열기']) assert.ok(home.includes(t), t);
+  for (const t of ['띠에서 빼기', '에이전트 연결 열기']) assert.ok(home.includes(t), t);
+  // 칩 메뉴에는 새 작업·거르기가 없음(주 단추 ▾·칩 누르기와 같아서, U-043·U-044)
+  for (const t of ['이 에이전트로 새 작업', '이 에이전트 작업만 보기']) assert.ok(!home.includes(t), t);
   assert.match(home, /\{name\}\{josa\} 나눈 작업이 없어요/);
 });
