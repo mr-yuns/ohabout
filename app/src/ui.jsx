@@ -884,13 +884,16 @@ export function BusyButton({ busy = false, busyText = '', doneText = '', onClick
   );
 }
 
-// 목록을 불러오지 못했을 때의 오류 줄. onRetry 가 있으면 옆에 "다시 시도"를 둡니다(창을 닫았다 열지 않아도 되게).
-export function ErrorLine({ text, onRetry }) {
+// [다시 시도] 의 모양 하나(U-010): 실패 글 한 줄 + 바로 오른쪽 작은 글자 단추 [다시 시도](btn text sm).
+// 목록·칸을 불러오지 못했을 때, 당겨서 새로고침이 실패했을 때(PullRefresh), 저장·보내기가 실패한 자리에서 모두 이것을 씁니다.
+// 링크(.link)·회색 글·큰 단추로 다시 시도를 따로 만들지 않아요. 폰은 mobile/src/ui/parts.jsx 의 ErrorLine 이 같은 모양이에요.
+// onRetry 가 없으면 단추 없이 글만. retryLabel: 단추 이름을 바꿔야 할 때만(기본 '다시 시도'). className: 자리에 맞춘 여백용.
+export function ErrorLine({ text, onRetry, retryLabel, className = '' }) {
   const { t } = useT();
   return (
-    <div className="error-text error-line" role="alert">
+    <div className={`error-text error-line${className ? ` ${className}` : ''}`} role="alert">
       <span>{sentenceLines(text)}</span>
-      {onRetry && <button type="button" className="btn text sm" onClick={onRetry}>{t('common.retry')}</button>}
+      {onRetry && <button type="button" className="btn text sm" onClick={onRetry}>{retryLabel || t('common.retry')}</button>}
     </div>
   );
 }

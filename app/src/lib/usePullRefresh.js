@@ -1,4 +1,4 @@
-// 목록 새로 고침의 공통 방식: 목록 칸이 맨 위일 때 위로 더 당기면(트랙패드·마우스 휠·터치) 새로 읽습니다.
+// 목록 새로고침의 공통 방식: 목록 칸이 맨 위일 때 위로 더 당기면(트랙패드·마우스 휠·터치) 새로 읽습니다.
 // 앱 규칙(docs/features.md): 목록 새로 고침은 단추가 아니라 위로 당겨서 합니다. 목록이 아닌 상태 재확인·동작 단추는 그대로 둡니다.
 //
 // 쓰는 법(표시는 components/PullRefresh.jsx):
@@ -9,9 +9,14 @@
 // - scrollRef: 스크롤 칸 ref. 없으면 표시 자리에서 가장 가까운 스크롤 조상(overflow-y auto·scroll)을 씁니다.
 // - staleMs: 칸이 다시 보일 때(창 포커스 복귀·앱이 앞으로·숨긴 칸이 보임) 마지막으로 읽은 지 이보다 오래면 조용히 새로 읽습니다. 0 이면 끔.
 // - disabled: 당기기와 다시 보일 때 읽기를 모두 끕니다(읽을 수 없는 상태 등).
-// - 돌려주는 값: { anchorRef, state('idle'|'busy'|'done'), error, refresh({ silent }), markFresh(), clearError() }
+// - edge: 'top'(기본) 이면 맨 위에서 위로 더 당길 때, 'bottom' 이면 맨 아래(최신 끝)에서 아래로 더 내릴 때 새로 읽습니다.
+//   채널·DM·스레드·작업 대화처럼 맨 위가 '이전 메시지 더 읽기'인 칸은 'bottom' 을 쓰고, 표시(<PullRefresh pull={pull} />)를 목록 맨 끝에 둡니다.
+// - 돌려주는 값: { anchorRef, state('idle'|'busy'|'done'), error, edge, refresh({ silent }), markFresh(), clearError() }
 //   markFresh: 화면이 따로 목록을 읽었을 때 불러 두면, 다시 보일 때 불필요하게 또 읽지 않습니다.
+//   error: 직접 당겨 실패했을 때의 한 줄. PullRefresh 가 [다시 시도](= refresh)와 함께 그리고, 다음에 성공하면 지워집니다.
 // - 키보드: 목록 칸 안에 포커스가 있을 때 F5 로도 새로 읽습니다(당기기를 할 수 없는 사람도 쓸 수 있게).
+// - ⌘R·F5·보기 › 새로고침(U-003): 마운트된 당기기는 모두 등록부(registerPull)에 들어가고, refreshVisible() 이 지금 보이는 칸을 모두 새로 읽습니다.
+//   화면 쪽 약속: ① 실패하면 throw, ② 실패해도 지금 보이는 목록·숫자는 지우지 않음(실패 줄만 더함).
 //
 // 당기는 동안의 움직임(당긴 정도)은 화면을 다시 그리지 않고 표시 요소의 CSS 변수(--pull)와 data-pull 에 바로 씁니다(긴 목록도 끊기지 않게).
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -37,12 +42,13 @@ export function wheelDelta(e, pageHeight = 800) {
  * - 아래로 굴리면 그만큼 줄고, 맨 위를 벗어나면 그 묶음은 끝까지 세지 않습니다.
  * @returns {{ state: object, progress: number, fire: boolean }} progress 0..1, fire: 지금 새로 읽을 때
  */
-export function wheelPull(state, { dy, atTop, now }) {
+// edge 'bottom'(대화 칸): 맨 아래에서 아래로 더 굴린 거리로 셉니다(atEdge = 맨 아래, dy 가 양수일 때 자람). 규칙은 위와 같아요.
+export function wheelPull(state, { dy, atTop, atEdge = atTop, now, edge = 'top' }) {
   const fresh = !state || now - state.last > PULL_IDLE_MS;
-  const s = fresh ? { last: now, fromTop: atTop, acc: 0, fired: false } : { ...state, last: now };
-  if (!atTop) return { state: { ...s, fromTop: false, acc: 0 }, progress: 0, fire: false };
+  const s = fresh ? { last: now, fromTop: atEdge, acc: 0, fired: false } : { ...state, last: now };
+  if (!atEdge) return { state: { ...s, fromTop: false, acc: 0 }, progress: 0, fire: false };
   if (!s.fromTop || s.fired) return { state: s, progress: 0, fire: false };
-  const acc = Math.max(0, s.acc - dy);
+  const acc = Math.max(0, s.acc + (edge === 'bottom' ? dy : -dy));
   if (acc >= PULL_WHEEL_AT) return { state: { ...s, acc: 0, fired: true }, progress: 1, fire: true };
   return { state: { ...s, acc }, progress: acc / PULL_WHEEL_AT, fire: false };
 }
@@ -52,7 +58,13 @@ export function touchProgress(dy) {
   return dy <= 0 ? 0 : Math.min(1, (dy * 0.5) / PULL_TOUCH_AT);
 }
 
-/** 실패 알림 한 줄: "목록을 새로 읽지 못했어요. <까닭>" */
+/** 칸이 당기는 끝에 닿아 있는지(맨 위, 또는 edge 'bottom' 이면 맨 아래. 1px 은 소수점 반올림 여유). */
+export function atPullEdge(el, edge = 'top') {
+  if (!el) return false;
+  return edge === 'bottom' ? el.scrollTop + el.clientHeight >= el.scrollHeight - 1 : el.scrollTop <= 0;
+}
+
+/** 실패 알림 한 줄: "새로고침하지 못했어요. <까닭>" */
 export function pullErrorText(err, failText = tNow('misc.pullFail')) {
   const why = String(err?.message || '').trim();
   return why && why !== failText ? `${failText} ${why}` : failText;
@@ -138,20 +150,23 @@ export function pullRefresher({ call, setState, setError, failText = () => tNow(
  * 스크롤 칸 el 에 당기기(휠·터치·F5)를 붙이고, 당긴 정도를 표시 요소 anchor 에 바로 그립니다(--pull, data-pull). 떼는 함수를 돌려줍니다.
  * 다 당기면 그 모양을 둔 채 ctl.refresh() 를 부릅니다(진행 표시가 같은 높이로 이어받은 뒤 clearPull 로 지움).
  */
-export function attachPull({ anchor, el, ctl, idleMs = PULL_IDLE_MS, clock = () => performance.now() }) {
+export function attachPull({ anchor, el, ctl, edge = 'top', idleMs = PULL_IDLE_MS, clock = () => performance.now() }) {
   let wheel = null;
   let idle = 0;
   let touch = null; // { y, progress }
+  const bottom = edge === 'bottom';
   const draw = (progress, ready = false) => {
     if (progress <= 0) { clearPull(anchor); return; }
     anchor.setAttribute('data-pull', ready ? 'ready' : 'pull');
     anchor.style.setProperty('--pull', progress.toFixed(3));
+    // 아래 끝 당기기: 표시가 자라는 만큼 칸을 맨 아래에 붙여 둬요(자란 표시가 보이게).
+    if (bottom) el.scrollTop = el.scrollHeight;
   };
-  const atTop = () => el.scrollTop <= 0;
+  const atTop = () => atPullEdge(el, edge);
   const onWheel = (e) => {
     if (e.ctrlKey || Math.abs(e.deltaX || 0) > Math.abs(e.deltaY || 0)) return; // 확대(핀치)·가로 스크롤은 무시
     if (ctl.shown) return;
-    const r = wheelPull(wheel, { dy: wheelDelta(e, el.clientHeight), atTop: atTop(), now: clock() });
+    const r = wheelPull(wheel, { dy: wheelDelta(e, el.clientHeight), atEdge: atTop(), now: clock(), edge });
     wheel = r.state;
     clearTimeout(idle);
     if (r.fire) { void ctl.refresh(); return; }
@@ -165,7 +180,8 @@ export function attachPull({ anchor, el, ctl, idleMs = PULL_IDLE_MS, clock = () 
   const onTouchMove = (e) => {
     if (!touch) return;
     if (!atTop()) { touch = null; draw(0); return; }
-    touch.progress = touchProgress(e.touches[0].clientY - touch.y);
+    const dy = e.touches[0].clientY - touch.y;
+    touch.progress = touchProgress(bottom ? -dy : dy);
     draw(touch.progress, touch.progress >= 1);
   };
   const onTouchEnd = () => {
@@ -203,6 +219,36 @@ export function clearPull(anchor) {
   anchor.style.setProperty('--pull', '0');
 }
 
+// ---------- 보이는 칸 등록부(⌘R·F5·보기 › 새로고침, U-003)
+// 마운트된 당기기가 { visible(), refresh(), el? } 로 들어와요. refreshVisible() 이 지금 보이는 것을 모두 새로 읽습니다(각 칸에 도는 아이콘).
+const pulls = new Set();
+
+/** 당기기 하나를 등록부에 넣습니다. 빼는 함수를 돌려줍니다. ctl: { visible: () => boolean, refresh: () => Promise, el?: Element(포함 관계를 보는 데만) } */
+export function registerPull(ctl) {
+  pulls.add(ctl);
+  return () => { pulls.delete(ctl); };
+}
+
+/**
+ * 새로 읽을 칸 고르기(순수 함수, 시험용). 보이는 것만, 맨 위 창(aria-modal 창)이 있고 그 안에 보이는 칸이 있으면 그 창 안의 것만.
+ * top: 맨 위 창 요소(없으면 null). 창 안에 칸이 없으면(확인 창 등) 뒤의 보이는 칸을 그대로 읽어요.
+ */
+export function pickVisiblePulls(list, top = null) {
+  const shown = [...list].filter((c) => { try { return !!c.visible(); } catch { return false; } });
+  if (!top) return shown;
+  const inTop = shown.filter((c) => c.el && top.contains?.(c.el));
+  return inTop.length ? inTop : shown;
+}
+
+/** 지금 보이는 당기기 칸을 모두 새로 읽어요. 읽은 칸이 하나라도 있으면 true, 없으면 false(부른 쪽이 따로 정하게). */
+export function refreshVisible({ doc = typeof document === 'undefined' ? null : document } = {}) {
+  const modals = doc?.querySelectorAll?.('[aria-modal="true"]');
+  const top = modals?.length ? modals[modals.length - 1] : null;
+  const picked = pickVisiblePulls(pulls, top);
+  for (const c of picked) void c.refresh();
+  return picked.length > 0;
+}
+
 /**
  * 다시 보일 때 오래된 목록이면 조용히 새로 읽기: 창 포커스 복귀(focus)·앱이 앞으로 옴(visibilitychange)·숨겨 둔 칸이 다시 보임(IntersectionObserver).
  * visible(): 지금 사람이 볼 수 있는지(창이 숨지 않고 표시 자리가 화면에 그려져 있음).
@@ -233,7 +279,7 @@ export function watchStale({ el, ctl, staleMs, visible, doc = document, win = wi
   };
 }
 
-export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, staleMs = PULL_STALE_MS, failText = tNow('misc.pullFail') } = {}) {
+export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, staleMs = PULL_STALE_MS, failText = tNow('misc.pullFail'), edge = 'top' } = {}) {
   const [anchor, setAnchor] = useState(null);
   const [state, setState] = useState('idle');
   const [error, setError] = useState('');
@@ -260,13 +306,25 @@ export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, 
       const gap = /flex|grid/.test(cs.display) ? parseFloat(cs.rowGap) || 0 : 0;
       anchor.style.setProperty('--pull-gap', `${gap}px`);
     }
-    return attachPull({ anchor, el, ctl });
-  }, [anchor, disabled, scrollRef, ctl]);
+    return attachPull({ anchor, el, ctl, edge });
+  }, [anchor, disabled, scrollRef, ctl, edge]);
+
+  // ⌘R·F5·보기 › 새로고침: 보이는 동안 등록부에 둡니다(숨은 탭·접힌 칸은 visible() 이 거짓).
+  useEffect(() => {
+    if (!anchor || disabled) return undefined;
+    const visible = () => !document.hidden && anchor.isConnected && (anchor.parentElement?.getClientRects().length ?? 0) > 0;
+    return registerPull({ visible, refresh: () => ctl.refresh(), el: anchor });
+  }, [anchor, disabled, ctl]);
 
   // 진행 표시가 나타나면 당기던 모양을 지웁니다(끝날 때 높이가 부드럽게 줄어들게).
+  // 아래 끝 칸은 표시가 자라도 맨 아래가 보이게 붙여 둬요(이미 맨 아래였을 때만).
   useEffect(() => {
     if (anchor && state !== 'idle') clearPull(anchor);
-  }, [anchor, state]);
+    if (anchor && edge === 'bottom' && state === 'busy') {
+      const el = scrollRef?.current || scrollParentOf(anchor);
+      if (el && el.scrollHeight - el.clientHeight - el.scrollTop <= 48) el.scrollTop = el.scrollHeight;
+    }
+  }, [anchor, state, edge, scrollRef]);
 
   // 다시 보일 때 오래된 목록이면 조용히 새로 읽기
   useEffect(() => {
@@ -276,5 +334,5 @@ export function usePullRefresh(onRefresh, { scrollRef = null, disabled = false, 
     return watchStale({ el, ctl, staleMs, visible });
   }, [anchor, disabled, staleMs, scrollRef, ctl]);
 
-  return { anchorRef: setAnchor, state, error, refresh: ctl.refresh, markFresh: ctl.markFresh, clearError: useCallback(() => setError(''), []) };
+  return { anchorRef: setAnchor, state, error, edge, refresh: ctl.refresh, markFresh: ctl.markFresh, clearError: useCallback(() => setError(''), []) };
 }
