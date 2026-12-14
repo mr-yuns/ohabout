@@ -1334,7 +1334,7 @@ test('앱이 강제로 꺼져 남은 AI 프로세스를 다음에 켤 때 찾아
 });
 
 // ---------- L3 링크 미리보기
-test('L3 링크 미리보기: 확인한 숫자 주소로만 연결하고, 쿼리가 붙은 사내 주소는 가져오지 않음', async () => {
+test('L3 링크 미리보기: 확인한 숫자 주소로만 연결하고, 사내 주소는 쿼리가 없어도 가져오지 않음(보안 검토 6)', async () => {
   const hits = [];
   const server = createServer((req, res) => {
     hits.push({ url: req.url, host: req.headers.host });
@@ -1353,16 +1353,16 @@ test('L3 링크 미리보기: 확인한 숫자 주소로만 연결하고, 쿼리
     let lookups = 0;
     let pinned = null;
     const page = async (url, init) => { pinned = init.pin; return fetch(`http://127.0.0.1:${port}/x`); };
-    const r = await fetchPreview('http://wiki.test/x', { fetchImpl: page, lookup: async () => { lookups++; return [{ address: '10.0.0.5', family: 4 }]; } });
+    const r = await fetchPreview('http://wiki.test/x', { fetchImpl: page, lookup: async () => { lookups++; return [{ address: '93.184.216.34', family: 4 }]; } });
     assert.equal(r.title, '사내 위키');
     assert.equal(lookups, 1);
-    assert.deepEqual(pinned, { address: '10.0.0.5', family: 4 });
+    assert.deepEqual(pinned, { address: '93.184.216.34', family: 4 });
     // 두 번째 조회에서 이 Mac 자신을 가리키게 바꾸는 이름: 조회가 한 번뿐이고 그 주소로만 가므로 통하지 않음. 처음부터 막을 주소면 요청하지 않음
     let asked = 0;
     assert.equal(await fetchPreview('http://rebind.test/', { fetchImpl: async () => { asked++; return fetch(`http://127.0.0.1:${port}/x`); }, lookup: async () => [{ address: '127.0.0.1', family: 4 }] }), null);
     assert.equal(asked, 0);
-    // 쿼리가 붙은 사내 주소(주소만으로 동작하는 관리 주소일 수 있음)는 가져오지 않음
-    for (const url of ['http://10.0.0.5/admin/restart?now=1', 'http://192.168.0.1/cgi-bin/reboot?x=1', 'http://[fd00::1]/?a=1', 'http://wiki.test/admin?restart=1']) {
+    // 사내 주소(주소만으로 동작하는 관리 주소일 수 있음)는 쿼리가 있든 없든 가져오지 않음
+    for (const url of ['http://10.0.0.5/admin/restart?now=1', 'http://192.168.0.1/cgi-bin/reboot?x=1', 'http://[fd00::1]/?a=1', 'http://wiki.test/admin?restart=1', 'http://wiki.test/', 'http://192.168.0.1/reboot']) {
       assert.equal(await fetchPreview(url, { fetchImpl: async () => { asked++; return fetch(`http://127.0.0.1:${port}/x`); }, lookup: async () => [{ address: '10.0.0.5', family: 4 }] }), null, url);
     }
     assert.equal(asked, 0);

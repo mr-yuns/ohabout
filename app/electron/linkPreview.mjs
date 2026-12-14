@@ -1,10 +1,11 @@
 // 링크 미리보기: 메시지에 든 http(s) 주소의 제목·설명만 가져옵니다.
 // 메인 프로세스에서 쿠키·인증 없이 가져오고, 3초 안에 본문 앞부분만 읽어 <title> 과 og 태그만 뽑습니다.
-// 사내 사설 주소(10.x, 172.16~31.x, 192.168.x)는 사내 링크일 수 있어 허용하고,
-// 보는 사람의 Mac 자신(localhost, 127.x, ::1)과 링크로컬(169.254.x, fe80::/10) 주소로는 요청하지 않습니다.
+// 인터넷의 공개 주소로만 요청합니다(보안 검토 6). 보는 사람의 Mac 자신(localhost, 127.x, ::1), 링크로컬(169.254.x, fe80::/10),
+// 사내·집 사설 대역(10.x, 172.16~31.x, 192.168.x, 100.64~127.x, fc00::/7)과 그 밖의 특수 대역(멀티캐스트, IPv4 를 담은 IPv6 등)은
+// 가져오지 않습니다. 다른 사람이 올린 링크로 보는 사람의 Mac 이 공유기·사내 관리 화면에 요청을 보내게 만들 수 없게 하려는 것입니다
+// (사내 링크는 카드 없이 링크로만 보입니다).
 // 리다이렉트는 3번까지만 따라가고, 넘어간 주소도 같은 기준으로 다시 확인합니다.
-// - 이름으로 적힌 주소는 한 번 찾아본 숫자 주소로 바로 연결합니다(확인한 곳과 실제로 가는 곳이 달라지지 않게).
-// - 사내 사설 주소에 "?…" 가 붙은 링크는 가져오지 않습니다(주소만으로 동작하는 사내 관리 주소를 건드리지 않게).
+// - 이름으로 적힌 주소는 한 번 찾아본 숫자 주소로 바로 연결합니다(확인한 곳과 실제로 가는 곳이 달라지지 않게, DNS 리바인딩 막기).
 // - 1분에 가져오는 수에 상한을 둡니다(링크를 쏟아 내 보는 사람의 Mac 이 요청을 쏟게 만들 수 없게).
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
@@ -160,6 +161,7 @@ export function blockedAddress(address) {
 const isIpLiteral = (host) => host.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
 
 // 사내 사설 대역인지 봅니다(10.x, 172.16~31.x, 192.168.x, 100.64~127.x, fc00::/7).
+// IPv4 를 담은 IPv6(::ffff:a00:1 처럼 16진으로 적은 꼴 포함)는 publicAddress 가 따로 막습니다.
 export function privateAddress(address) {
   const a = String(address || '').toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
   const v4 = /^(?:::(?:ffff:)?)?(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(a);
@@ -168,6 +170,22 @@ export function privateAddress(address) {
     return n1 === 10 || (n1 === 172 && n2 >= 16 && n2 <= 31) || (n1 === 192 && n2 === 168) || (n1 === 100 && n2 >= 64 && n2 <= 127);
   }
   return /^f[cd][0-9a-f]{2}:/.test(a);
+}
+
+/**
+ * 인터넷의 공개 주소인지(링크 미리보기·기준 문서가 요청해도 되는 곳). IPv6 는 전역 유니캐스트(2000::/3)만, 그 가운데
+ * IPv4 를 담는 Teredo(2001:0::/32)·6to4(2002::/16)와 문서용(2001:db8::/32)은 뺍니다. IPv4 는 사설·이 Mac·링크로컬·멀티캐스트 이상(224~)·
+ * 시험용(198.18/15)·문서용(192.0.2/24, 198.51.100/24, 203.0.113/24)·특수(192.0.0/24)를 뺍니다.
+ */
+export function publicAddress(address) {
+  const a = String(address || '').toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+  if (blockedAddress(a) || privateAddress(a)) return false;
+  if (isIP(a) === 6) return /^[23][0-9a-f]{3}:/.test(a) && !/^(?:2001:0{0,4}:|2002:|2001:0?db8:)/.test(a);
+  if (isIP(a) !== 4) return false;
+  const [n1, n2, n3] = a.split('.').map(Number);
+  if (n1 >= 224 || (n1 === 198 && (n2 === 18 || n2 === 19))) return false;
+  if ((n1 === 192 && n2 === 0 && (n3 === 0 || n3 === 2)) || (n1 === 198 && n2 === 51 && n3 === 100) || (n1 === 203 && n2 === 0 && n3 === 113)) return false;
+  return true;
 }
 
 /**
@@ -200,9 +218,9 @@ function okUrl(raw) {
   if (blockedAddress(host)) return null; // 127.1, 0x7f.0.0.1 같은 표기도 URL이 127.0.0.1로 바꿔 줍니다.
   return u;
 }
-// 이름으로 적힌 주소는 실제로 어디로 가는지 찾아보고, 막아야 할 곳이 하나라도 있으면 요청하지 않습니다.
+// 이름으로 적힌 주소는 실제로 어디로 가는지 찾아보고, 공개 주소가 아닌 곳이 하나라도 있으면 요청하지 않습니다.
 // 가져와도 되면 연결할 숫자 주소(pin)를 돌려줍니다. 요청은 이 주소로만 갑니다.
-async function resolveTarget(url, lookup, signal, publicOnly = false) {
+async function resolveTarget(url, lookup, signal) {
   const host = url.hostname;
   let found;
   if (isIpLiteral(host)) {
@@ -210,16 +228,8 @@ async function resolveTarget(url, lookup, signal, publicOnly = false) {
   } else {
     const aborted = new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true }));
     found = await Promise.race([lookup(host, { all: true }), aborted]);
-    if (!found?.length || found.some((r) => blockedAddress(r.address))) return null;
   }
-  if (publicOnly && found.some(({ address }) => {
-    if (blockedAddress(address) || privateAddress(address)) return true;
-    if (isIP(address) === 6) return !/^[23][0-9a-f]{3}:/i.test(address) || /^(?:2001:0*:|2002:)/i.test(address);
-    const [first, second] = address.split('.').map(Number);
-    return isIP(address) !== 4 || first >= 224 || (first === 198 && [18,19].includes(second));
-  })) return null;
-  // 사내 사설 주소에 쿼리가 붙은 링크는 가져오지 않습니다.
-  if (url.search && found.some((r) => privateAddress(r.address))) return null;
+  if (!found?.length || found.some(({ address }) => !publicAddress(address))) return null;
   return isIpLiteral(host) ? {} : { address: found[0].address, family: found[0].family || (found[0].address.includes(':') ? 6 : 4) };
 }
 
@@ -238,7 +248,7 @@ async function pinnedResponse(url, { fetchImpl, lookup, signal, maxRedirects, ac
   for (let hop = 0; ; hop++) {
     signal.throwIfAborted();
     if (publicOnly && (url.protocol !== 'https:' || url.port)) return null;
-    const pin = await resolveTarget(url, lookup, signal, publicOnly);
+    const pin = await resolveTarget(url, lookup, signal);
     if (!pin) return null;
     const res = await fetchImpl(url, {
       method: 'GET', redirect: 'manual', credentials: 'omit', signal, pin,
