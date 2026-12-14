@@ -67,6 +67,7 @@ import PreviewAiPanel from './components/PreviewAiPanel.jsx';
 import BotChip from './components/BotChip.jsx';
 import { refreshVisible } from './lib/usePullRefresh.js';
 import { emptyPane } from './lib/emptyPane.js';
+import { startAchieved, startListPatch, START_COUNT } from './lib/startList.js';
 import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
 import { waitCounts } from './lib/waitCounts.js';
 import { PlanDialog } from './components/AiParts.jsx';
@@ -1496,6 +1497,15 @@ export default function App() {
   }, [setupDecision]); // eslint-disable-line react-hooks/exhaustive-deps
   const setupResume = setupDecision?.kind === 'resume' && !setupOpen && !setupLater ? setupDecision : null;
   const startListShown = !!setupMac?.done && !setupMac.list.closed && !setupOpen && !setupResume && !!userId && !config.windowRoomId;
+  // 시작 목록을 보일 때 이미 이룬 항목(채널 있음·구성원 2명 이상·봇을 부른 글)을 한 번 체크해 저장하고, 넷이 다 차면 접어요(U-019, lib/startList.js).
+  // 계정마다 한 번만(그 뒤 사람이 체크를 풀어도 다시 채우지 않음).
+  const startAutoFor = useRef(null);
+  useEffect(() => {
+    if (!startListShown || roomsLoad !== 'ready' || startAutoFor.current === userId) return;
+    startAutoFor.current = userId;
+    const patch = startListPatch(setupMac.list, startAchieved({ rooms, messages: snap?.messages || [], userId }));
+    if (patch) writeSetupMac({ list: patch });
+  }, [startListShown, roomsLoad, userId, rooms, snap, setupMac, writeSetupMac]);
   const setupProgress = useCallback(({ step, done }) => {
     if (setupOpen?.replay) return;
     const rec = {};
@@ -4088,11 +4098,11 @@ export default function App() {
         onGo={() => { writeSetupMac({ quit: false }); setSetupOpen({ flow: setupResume.flow, step: setupMac?.step || MAC_FLOWS[setupResume.flow][0], resumed: true, replay: false }); }}
         onLater={() => { setSetupLater(true); notify(tNow('nav.app.askLater'), null, 'info'); }} onClose={() => setSetupLater(true)} />}
       {startListShown && !approval && !overlay && <StartList done={setupMac.list.done} folded={setupMac.list.folded}
-        onToggle={(i) => writeSetupMac({ list: { ...setupMac.list, done: setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i] } })}
+        onToggle={(i) => { const done = setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i]; writeSetupMac({ list: { ...setupMac.list, done, ...(done.length >= START_COUNT ? { folded: true } : {}) } }); }}
         onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}
         onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify(tNow('nav.app.listClosed'), null, 'info'); }}
         onDo={(i) => {
-          const markDone = () => writeSetupMac({ list: { ...setupMac.list, done: [...new Set([...setupMac.list.done, i])] } });
+          const markDone = () => writeSetupMac({ list: startListPatch(setupMac.list, [i]) || setupMac.list });
           if (i === 0) setOverlay({ type: 'new' });
           else if (i === 1) { if (snap) setOverlay({ type: 'invite' }); else { if (rooms[0]) openRoom(rooms[0].id); notify(tNow('nav.app.openChannelFirst'), null, 'info'); return; } }
           else if (i === 2) { if (rooms[0] && !snap) openRoom(rooms[0].id); notify(tNow('nav.app.tryMention'), null, 'info'); }

@@ -111,3 +111,20 @@ test('U-018: 빈 오른쪽 칸은 왼쪽 목록에 맞는 안내와 단추 하�
   assert.match(app, /const pane = emptyPane\(\{ list, rooms: spaceRooms, roomsLoad, alertsN: alertsTotal \}\);/);
   assert.doesNotMatch(app, /tNow\('room\.dlg\.newTitle'\)\}<\/button>\s*<button type="button" className="btn" onClick=\{\(\) => setOverlay\(\{ type: 'dm' \}\)\}/, '단추 두 벌 없음');
 });
+
+test('U-019: 시작 목록은 이미 이룬 항목(채널·구성원 2명 이상·봇을 부른 글)을 체크하고, 넷이 다 차면 접고, 막대를 가리지 않아요', async () => {
+  const { startAchieved, startListPatch } = await import('../src/lib/startList.js');
+  assert.deepEqual(startAchieved({ rooms: [] }), []);
+  assert.deepEqual(startAchieved({ rooms: [{ id: 1, dm: { userId: 2 }, memberCount: 2 }] }), [], '다이렉트 메시지는 채널이 아님');
+  assert.deepEqual(startAchieved({ rooms: [{ id: 1, memberCount: 1 }] }), [0]);
+  assert.deepEqual(startAchieved({ rooms: [{ id: 1, memberCount: 3, last: { authorIsAi: true } }] }), [0, 1, 2]);
+  assert.deepEqual(startAchieved({ rooms: [{ id: 1, memberCount: 3, last: { authorIsAi: true, svcName: 'x' } }] }), [0, 1], '서비스 봇 글은 봇 부르기가 아님');
+  assert.deepEqual(startAchieved({ rooms: [{ id: 1 }], messages: [{ authorId: 7, meta: { aiMentions: ['a'] } }], userId: 7 }), [0, 2]);
+  assert.equal(startListPatch({ done: [0, 1], closed: false }, [0, 1]), null, '바뀐 것이 없으면 쓰지 않음');
+  assert.deepEqual(startListPatch({ done: [3], folded: false }, [0, 1]), { done: [3, 0, 1], folded: false });
+  assert.deepEqual(startListPatch({ done: [3], folded: false }, [0, 1, 2]), { done: [3, 0, 1, 2], folded: true }, '다 차면 접힘');
+  const app = src('App.jsx');
+  assert.match(app, /const patch = startListPatch\(setupMac\.list, startAchieved\(\{ rooms, messages: snap\?\.messages \|\| \[\], userId \}\)\);/);
+  assert.match(app, /startAutoFor\.current === userId\) return;/, '계정마다 한 번만');
+  assert.match(src('onboarding.css'), /\.ob-float \{ position: fixed; left: calc\(var\(--rail-col, 76px\) \+ 8px\);/);
+});

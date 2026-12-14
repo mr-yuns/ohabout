@@ -168,7 +168,7 @@ button.ob-agh:hover { color: var(--ink); } .ob-agg.fold:not(.open) > .ob-agh { b
 .ob-banner.show { transform: none; opacity: 1; animation: ob-bannerout .3s ease 3.2s forwards; } @keyframes ob-bannerout { to { transform: translateX(calc(100% + 30px)); opacity: 0; } }
 
 /* 앱 위에 남는 카드: 이어 하기, 시작 목록 */
-.ob-float { position: fixed; left: 60px; bottom: 16px; z-index: 44; width: 262px; border-radius: var(--r-card); padding: 12px; display: flex; flex-direction: column; gap: 9px; font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); animation: ob-floatin .5s var(--ease-out) .1s both; transform-origin: 15% 100%; }
+.ob-float { position: fixed; left: calc(var(--rail-col, 76px) + 8px); bottom: 16px; /* 막대 오른쪽, 목록 칸 위(막대 아이콘을 가리지 않게, U-019) */ z-index: 44; width: 262px; border-radius: var(--r-card); padding: 12px; display: flex; flex-direction: column; gap: 9px; font: 400 var(--fs-ui)/1.5 var(--font); color: var(--ink); animation: ob-floatin .5s var(--ease-out) .1s both; transform-origin: 15% 100%; }
 @keyframes ob-floatin { from { opacity: 0; transform: translateY(16px) scale(.94); } }
 .ob-float * { box-sizing: border-box; } .ob-float b, .ob-float small { margin: 0; } .ob-float .grow { flex: 1; min-width: 0; }
 .ob-float .glass, .ob-float.glass { background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); box-shadow: var(--shadow-chrome); }
