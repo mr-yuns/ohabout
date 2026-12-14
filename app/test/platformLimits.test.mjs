@@ -103,8 +103,8 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   const main = src('electron/main.mjs');
   assert.match(main, /ids: \(\) => pickablePlatformIds\(CHAT_PLATFORM_IDS, localAgentAllowed, ''\)/);
   assert.match(main, /fetchers: fakeAi\?\.limits\s*\? \{ claude: \(\) => claudeInfo\(false\), codex: \(\) => codexInfo\(\), \.\.\.otherLimits \}[^\n]*\n\s*: \{ \.\.\.otherLimits, claude: \(\) => claudeInfo\(false\), codex: \(\) => codexInfo\(\) \}/, '가짜 조회만 Claude·Codex 를 덮고, 실제 조회기는 덮지 못함');
-  assert.match(main, /handle\('ai:limitsAll', \(\) => remoteLimitsNow\(\)\)/, 'Mac 에이전트 탭은 폰과 같은 값');
-  assert.match(src('electron/preload.cjs'), /aiLimitsAll: \(\) => call\('ai:limitsAll'\)/);
+  assert.match(main, /handle\('ai:limitsAll', \(force\) => remoteLimitsNow\(force === true\)\)/, 'Mac 에이전트 탭은 폰과 같은 값([새로고침]은 force)');
+  assert.match(src('electron/preload.cjs'), /aiLimitsAll: \(force\) => call\('ai:limitsAll', force === true\)/);
   assert.match(main, /\(fakeAi \|\| fakeAcp\) \? \(fakeAi\?\.limits \|\| \{\}\) : platformLimitReaders\(/, '시험 실행에서는 설치된 CLI 를 부르지 않음');
   assert.match(main, /handle\('ai:limits', async \(rawAi, force\) => \{\s*const ai = optionAi\(rawAi\);\s*if \(!localAgentAllowed\(ai\)\) return \{ limits: \[\], source: false \};\s*return \{ limits: await remoteLimitsRead\.of\(ai, force === true\), source: remoteLimitsRead\.has\(ai\) \};/);
   assert.match(src('electron/preload.cjs'), /aiLimits: \(ai, force\) => call\('ai:limits', ai, force\)/);
@@ -121,7 +121,7 @@ test('연결: 모든 연결 플랫폼(봇 고르기와 같은 규칙)을 보내�
   const home = src('src/components/Home.jsx');
   assert.match(home, /<AgentLimits \/>\n\s*<\/div>\n\s*\{\/\*[^\n]*\*\/\}\n\s*<AgentFoot onOpen=\{onSettings\} \/>/, '에이전트 탭 목록 아래 연결 카드 바로 위');
   const strip = src('src/components/AgentLimits.jsx');
-  assert.match(strip, /window\.room\.aiLimitsAll\?\.\(\)/);
+  assert.match(strip, /window\.room\.aiLimitsAll\?\.\(force\)/);
   assert.match(strip, /cleanLimits\(v\)/);
   assert.match(strip, /\{t\(limitStateKey\(p\)\)\}/, '메뉴에서는 짧은 상태 글(긴 문장이 플랫폼마다 반복되지 않게)');
   assert.match(chat, /const notice = usageNotice\(limits, warnAt\)/, 'ACP 한도도 경고 구간 안내');

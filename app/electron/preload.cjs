@@ -204,7 +204,7 @@ contextBridge.exposeInMainWorld('roomBridge', {
   aiTools: (roomId) => call('ai:tools', roomId),
   aiInfo: (ai, force, scope) => call('ai:info', ai, force, scope),
   aiLimits: (ai, force) => call('ai:limits', ai, force),
-  aiLimitsAll: () => call('ai:limitsAll'),
+  aiLimitsAll: (force) => call('ai:limitsAll', force === true),
   aiSetOptions: (ai, options, scope) => call('ai:setOptions', ai, options, scope),
   aiModels: (ai, force) => call('ai:models', ai, force),
   aiAcpPrepare: (ai, scope) => call('ai:acpPrepare', ai, scope),

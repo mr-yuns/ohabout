@@ -7,6 +7,7 @@ import { cleanWin } from '../core/aiLimits.mjs';
 
 export const LIMITS_TTL_MS = 60e3;
 export const LIMITS_WAIT_MS = 12e3; // 폰 요청(30초)보다 넉넉히 짧게
+export const LIMITS_FORCE_MIN_MS = 5e3; // [새로고침]을 거듭 눌러도 이 시간 안에 끝난 조회는 다시 부르지 않아요(CLI 를 연달아 띄우지 않게)
 export const LIMITS_STALE_MS = 30 * 60e3; // 새로 읽지 못할 때 전에 읽은 값을 보여 주는 최대 시간(그 뒤엔 "한도를 읽지 못했어요")
 
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -27,18 +28,19 @@ export function slimLimit(l) {
  * @param {(id: string) => string} o.nameOf 화면에 보일 플랫폼 이름
  * @returns {(() => Promise<{platforms: {id, name, limits}[]}>) & { of: (id: string, force?: boolean) => Promise<object[]> }}
  */
-export function createRemoteLimits({ ids, fetchers, nameOf = (id) => id, now = Date.now, ttl = LIMITS_TTL_MS, wait = LIMITS_WAIT_MS }) {
+export function createRemoteLimits({ ids, fetchers, nameOf = (id) => id, now = Date.now, ttl = LIMITS_TTL_MS, wait = LIMITS_WAIT_MS, forceMin = LIMITS_FORCE_MIN_MS }) {
   const kept = new Map(); // id → { at(마지막으로 끝난 시각), okAt(한도 값을 받은 마지막 시각), limits }
   const loads = new Map(); // 도는 조회는 함께 기다립니다
   const tried = new Set(); // 한 번이라도 조회가 끝난(성공·실패) 플랫폼
   let epoch = 0; // reset 마다 올라가요: 그 전에 시작한 조회(예전 언어)의 결과는 저장하지 않아요
   // 받아 둔 값 중 아직 믿을 수 있는 것: 다시 채워질 시각(resetsAt)이 지난 줄과, 너무 오래된(LIMITS_STALE_MS) 값은 버려요.
   const usable = (hit) => (!hit || now() - hit.okAt > LIMITS_STALE_MS ? [] : hit.limits.filter((l) => !l.resetsAt || Date.parse(l.resetsAt) > now()));
-  async function one(id, force = false) {
+  async function one(id, force = false, floor = false) {
     if (typeof fetchers[id] !== 'function') return [];
     const hit = kept.get(id);
     // 받아 둔 값이 TTL 안이어도 지난 줄이 있으면 다시 읽어요(한도가 이미 채워졌을 수 있음)
     if (!force && hit && now() - hit.at < ttl && usable(hit).length === hit.limits.length) return hit.limits;
+    if (force && floor && hit && now() - hit.at < forceMin && usable(hit).length === hit.limits.length) return hit.limits; // 모두 새로고침: 방금 읽은 값
     if (!loads.has(id)) {
       const mine = epoch;
       const load = (async () => {
@@ -58,16 +60,17 @@ export function createRemoteLimits({ ids, fetchers, nameOf = (id) => id, now = D
     return loads.get(id);
   }
   // 플랫폼 하나를 wait 동안만 기다려요. 넘으면 전에 읽어 둔 값(없으면 빈 목록)을 보내고, 도는 조회는 끝까지 받아 둬 다음 요청에 써요.
-  function within(id) {
+  function within(id, force = false) {
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve(usable(kept.get(id))), wait); });
-    return Promise.race([one(id), late]).finally(() => clearTimeout(timer));
+    return Promise.race([one(id, force, force), late]).finally(() => clearTimeout(timer));
   }
-  async function read() {
+  /** 연결한 플랫폼 모두. force 면 받아 둔 값을 건너뛰고 모두 다시 읽어요(에이전트 탭의 [새로고침], Mac·폰). 기다리는 시간 제한은 같아요. */
+  async function read({ force = false } = {}) {
     const want = [...new Set(ids())];
     return { platforms: await Promise.all(want.map(async (id) => {
       const source = typeof fetchers[id] === 'function';
-      const limits = source ? await within(id) : [];
+      const limits = source ? await within(id, force === true) : [];
       return { id, name: text(nameOf(id), 40) || id, limits, source, checking: source && !limits.length && !tried.has(id) };
     })) };
   }
