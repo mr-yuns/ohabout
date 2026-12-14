@@ -366,7 +366,7 @@ function Message({ m, room, roomId, place = null, channel = '', canPublishActivi
     ? <p className="reply-head compact"><Icon.Reply size={13} /><span className="reply-head-who">{replyHead(byId.get(m.meta.replyTo) || null, '', null, people?.get(byId.get(m.meta.replyTo)?.authorId)).who}</span></p>
     : <ReplyHead room={room} roomId={roomId} id={m.meta.replyTo} known={byId.get(m.meta.replyTo)} by={m} onJump={onJump} people={people} />;
 
-  const edited = m.editedAt && !svcMeta ? <span className="msg-edited">{t('chat.msg.edited')}</span> : null;
+  const edited = m.editedAt && !svcMeta && !m.deleted ? <span className="msg-edited">{t('chat.msg.edited')}</span> : null;
   const head = svcMeta ? <SvcHead m={m} people={people} /> : (
     <div className="msg-head">
       {m.authorId && onProfile ? (
