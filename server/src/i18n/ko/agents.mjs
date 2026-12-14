@@ -3,7 +3,7 @@ export default {
   acp: {
     mode: '모드',
     approvalPreset: '승인 프리셋',
-    permissionMode: '권한 모드',
+    permissionMode: '승인 방식',
     model: '모델',
     thinkingLevel: '생각 수준',
     speed: '속도',

@@ -541,7 +541,7 @@ const main = {
     },
     codexMode: {
       default: {
-        label: 'Default settings',
+        label: 'Follow my Codex settings',
         desc: 'Uses safe run, approval mode and auto review from my Codex settings as they are.',
       },
       readOnly: {

@@ -143,7 +143,7 @@ test('서비스 봇 목록·홈·트리거·설정·연결 카드: ko 원문, en
     assert.match(en, /All <span>3<\/span>/);
   });
   pair(m.ServiceBotSettings, common, ({ ko, en }) => {
-    assert.match(ko, /권한 방식/);
+    assert.match(ko, /승인 방식/);
     for (const x of ['매번 묻기', '파일 쓰기·명령마다 승인', '편집 자동 수락', '파일은 바로, 명령은 승인', '나 대신 판단', '되는 플랫폼만', '모든 권한', '묻지 않아요']) assert.ok(ko.includes(x), x);
     assert.match(en, /Approval mode/);
     for (const x of ['Ask every time', 'Auto-accept edits', 'Full access']) assert.ok(en.includes(x), x);

@@ -464,9 +464,9 @@ const main = {
       mail: '이메일 보내기·삭제',
       calendar: '일정 삭제·거절',
     },
-    forcedReason: '병합·force push·메일 보내기 같은 바깥 쓰기는 권한 방식과 상관없이 늘 주인 확인을 받아요.',
+    forcedReason: '병합·force push·메일 보내기 같은 바깥 쓰기는 승인 방식과 상관없이 늘 주인 확인을 받아요.',
     unsurePrefix: '판정할 수 없는 명령',
-    unsureReason: '셸이 실행할 때에야 정해지는 명령이라 바깥 쓰기인지 알 수 없어, 권한 방식과 상관없이 주인 확인을 받아요.',
+    unsureReason: '셸이 실행할 때에야 정해지는 명령이라 바깥 쓰기인지 알 수 없어, 승인 방식과 상관없이 주인 확인을 받아요.',
     unsureLabel: '{prefix}({why})',
     nonTextArg: '글이 아닌 인자',
     issue: {
@@ -482,7 +482,7 @@ const main = {
     reasoningEffortValueIsnt: '추론 강도 값이 맞지 않아요.',
     speedValueIsntValid: '속도 값이 맞지 않아요.',
     thinkingValueIsntValid: '생각하기 값이 맞지 않아요.',
-    permissionModeValueIsnt: '권한 모드 값이 맞지 않아요.',
+    permissionModeValueIsnt: '승인 방식 값이 맞지 않아요.',
     approvalModeValueIsnt: '승인 방식 값이 맞지 않아요.',
     planModeValueIsnt: '계획 모드 값이 맞지 않아요.',
     reasoningSummaryValueIsnt: '추론 요약 값이 맞지 않아요.',
@@ -541,7 +541,7 @@ const main = {
     },
     codexMode: {
       default: {
-        label: '기본 설정',
+        label: '내 Codex 설정 따르기',
         desc: '내 Codex 설정의 샌드박스·승인 방식·자동 검토를 그대로 사용해요.',
       },
       readOnly: {
