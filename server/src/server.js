@@ -791,7 +791,8 @@ export function createRoomServer({
     acksPerMinute: 120, // 한 사람이 받았다는 확인을 보내는 횟수(앱이 묶어서 보냄)
     brokenKeysPerMinute: 30, // 한 사람이 "받은 열쇠를 쓸 수 없어요"라고 알려 다시 받는 횟수
     loginsPerMinutePerIp: 60, // 한 접속 주소의 로그인·재설정 요청 수
-    accountFailures: 30, // 한 계정이 10분 동안 틀릴 수 있는 횟수(접속 주소와 상관없이)
+    accountFailures: 30, // 한 계정이 10분 동안 틀릴 수 있는 횟수(접속 주소와 상관없이). 넘으면 처음 보는 주소 묶음마다 2번씩만
+    accountFailuresHard: 300, // 한 계정이 10분 동안 틀린 횟수가 이만큼이면 처음 보는 주소는 모두 막음(주소를 아주 많이 바꿔 가며 맞혀 보는 것 막기)
     pendingSocketsPerIp: 50, // 한 접속 주소에서 아직 인증하지 않은 소켓 수
     socketHoldMs: 2000, // 소켓 수 상한에 걸린 새 소켓을 닫기 전에 붙잡아 두는 시간(바로 닫으면 옛 앱이 0.5초마다 다시 붙음)
     drainMs: 30e3, // 거절한 요청의 남은 본문을 흘려 버리는 시간
@@ -2346,9 +2347,12 @@ export function createRoomServer({
     }
     return { kdfSalt: crypto.createHmac('sha256', preloginSecret).update(email).digest('hex').slice(0, 32), kdfN: q.commonKdfN.get()?.n || KDF_DEFAULT_N };
   }
-  // 로그인 잠금: (메일, 접속 주소)로 10분에 8번, 접속 주소와 상관없이 계정 하나에 10분에 LIM.accountFailures 번.
-  // 계정 단위 잠금은 남이 여러 주소에서 일부러 틀려 본인의 로그인을 막는 데 쓰일 수 있어서,
-  // 그 계정으로 로그인에 성공한 적이 있는 접속 주소는 계정 단위 잠금에서 빼 줍니다(그 주소도 10분에 8번 제한은 그대로).
+  // 로그인 잠금: (메일, 접속 주소 묶음)으로 10분에 8번. 계정 하나가 10분에 LIM.accountFailures 번 넘게 틀리면(여러 주소에서 맞혀 보는 중)
+  // 처음 보는 주소 묶음은 묶음마다 LOCKED_PAIR_TRIES 번까지만 받습니다. 계정을 통째로 잠그면 남이 여러 주소에서 일부러 틀려 본인을
+  // 계속 막을 수 있어서, 처음 보는 곳의 본인도 몇 번은 해 볼 수 있게 했어요. 틀린 횟수가 LIM.accountFailuresHard 번에 이르면
+  // (주소를 아주 많이 바꿔 가며 맞혀 보는 중) 처음 보는 주소는 모두 막습니다.
+  // 그 계정으로 로그인에 성공한 적이 있는 접속 주소는 계정 단위 제한에서 빼 줍니다(그 주소도 10분에 8번 제한은 그대로).
+  const LOCKED_PAIR_TRIES = 2;
   const lockNoted = new Map(); // email -> 감사 기록에 남긴 마지막 시각
   // 막힘이 풀리기까지 남은 초: 막힘 기준 아래로 내려가려면 가장 오래된 실패들이 10분 창에서 빠져야 해요(화면의 남은 시간 막대).
   const lockSeconds = (row) => Math.max(1, Math.min(600, Math.ceil((new Date(row?.at || Date.now()).getTime() + 10 * 60e3 - Date.now()) / 1000)));
@@ -2364,7 +2368,8 @@ export function createRoomServer({
         lockNoted.set(email, Date.now());
         audit(null, 'login.account_locked', { target, detail: email });
       }
-      throw new HttpError(429, 'locked', 'errors.locked', { retryAfter: lockSeconds(q.accountFailureAt.get(email, since, acct - LIM.accountFailures)) });
+      if (acct >= LIM.accountFailuresHard) throw new HttpError(429, 'locked', 'errors.locked', { retryAfter: lockSeconds(q.accountFailureAt.get(email, since, acct - LIM.accountFailuresHard)) });
+      if (own >= LOCKED_PAIR_TRIES) throw new HttpError(429, 'locked', 'errors.locked', { retryAfter: lockSeconds(q.failureAt.get(email, ip, since, own - LOCKED_PAIR_TRIES)) });
     }
   }
   // 비밀번호가 맞았을 때: 이 접속 주소에서 센 실패만 지우고(다른 주소에서 틀린 횟수는 그대로 둠), 이 주소를 기억합니다.

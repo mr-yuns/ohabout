@@ -43,3 +43,23 @@ test('예약 RRULE: COUNT 가 크고 회차가 촘촘해도 저장 확인이 금
   for (let i = 0; i < 600; i += 1) nextRun(s, first + i * 60e3);
   assert.ok(performance.now() - t1 < 200, '같은 규칙을 다시 부르면 다시 세지 않음');
 });
+
+test('비밀번호 복구 표: 가득 차도 다른 사람의 복구가 막히지 않고, 살아 있는 인증번호는 되도록 남김', async () => {
+  const { createPasswordRecovery } = await import('../src/passwordRecovery.js');
+  let now = 1_000_000;
+  const rec = createPasswordRecovery(() => now, { maxTracked: 50 });
+  const user = { id: 1, status: 'active', login_hash: 'h', sign_public_key: 'k', is_admin: 0, org_admin: 0 };
+  const own = rec.start('owner@example.com', '198.51.100.7', user);
+  assert.match(own.code, /^\d{8}$/);
+  // 남이 서로 다른 주소·메일 수백 개로 표를 채움
+  for (let i = 0; i < 400; i += 1) rec.start(`x${i}@example.com`, `2001:db8:${i}::/64`, null);
+  now += 1500;
+  for (let i = 400; i < 800; i += 1) rec.start(`x${i}@example.com`, `2001:db8:${i}::/64`, null);
+  // 처음 오는 다른 사람도 여전히 번호를 받음(예전에는 표가 차면 모두 limited)
+  const other = rec.start('other@example.com', '203.0.113.5', { ...user, id: 2 });
+  assert.equal(other.limited, undefined);
+  assert.match(other.code, /^\d{8}$/);
+  // 먼저 받아 둔 번호도 그대로 맞음, 확인 표도 가득 차지 않음
+  for (let i = 0; i < 200; i += 1) rec.check(`x${i}@example.com`, `2001:db9:${i}::/64`, null, '00000000');
+  assert.deepEqual(rec.check('owner@example.com', '198.51.100.7', user, own.code), { valid: true });
+});
