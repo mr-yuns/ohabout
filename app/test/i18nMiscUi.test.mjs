@@ -175,9 +175,9 @@ test('차단 단추와 담당자 고르기는 영어로 그려도 한글이 없�
 
 test('글 동작·다시 알림·잠긴 글 문구', () => {
   const labels = (locale, kind) => as(locale, () => m.messageActions({ dm: kind, canPost: true, pinned: true, bookmarks: true, reminders: true, canEdit: true, canReport: true, pickable: true, askBot: true }).all.map((a) => a.label).join('|'));
-  assert.match(labels('ko', false), /반응 추가\|.*선택\|채널에 인용 답장\|스레드에 답글\|복사\|공지 내리기\|북마크\|다시 알림\|수정\|메시지 신고\|삭제/);
+  assert.equal(labels('ko', false), '반응 추가|스레드에 답글|인용 답장|봇에게 묻기|복사|공지 내리기|북마크|다시 알림|선택|수정|메시지 신고|삭제');
   const en = labels('en', false);
-  assert.match(en, /Add reaction\|.*Quote reply in channel\|Reply in thread\|Copy\|Unpin notice\|Bookmark\|Remind me\|Edit\|Report message\|Delete/);
+  assert.equal(en, 'Add reaction|Reply in thread|Quote reply|Ask bot|Copy|Unpin notice|Bookmark|Remind me|Select|Edit|Report message|Delete');
   noHangul(en, 'message actions en');
   const at = new Date(2026, 10, 30, 15, 5).toISOString();
   const now = new Date(2026, 10, 30, 9, 0);

@@ -98,10 +98,11 @@ test('알릴 시각을 오늘·내일·날짜로 보여 줌', () => {
 
 test('메시지 ⋯ 메뉴: 다시 알림은 북마크 다음, 걸려 있으면 취소', () => {
   const ids = (list) => list.map((a) => a.id);
-  const full = messageActions({ canPost: true, bookmarks: true, reminders: true, canEdit: true });
-  assert.deepEqual(ids(full.more), ['pin', 'bookmark', 'remind', 'edit', 'delete']);
-  assert.equal(messageActions({ reminders: true, reminded: true }).more[0].label, '다시 알림 취소');
-  assert.equal(messageActions({ reminders: true }).more[0].label, '다시 알림');
+  const full = messageActions({ canPost: true, bookmarks: true, reminders: true, canEdit: true, canCopy: false });
+  assert.deepEqual(ids(full.more).slice(3), ['pin', 'bookmark', 'remind', 'edit', 'delete']);
+  const remind = (o) => messageActions({ canCopy: false, ...o }).more[0].label;
+  assert.equal(remind({ reminders: true, reminded: true }), '다시 알림 취소');
+  assert.equal(remind({ reminders: true }), '다시 알림');
   assert.ok(!ids(messageActions({ canPost: true }).more).includes('remind')); // 로그인 전처럼 연결이 없으면 보이지 않음
 });
 
