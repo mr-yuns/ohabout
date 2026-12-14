@@ -34,7 +34,7 @@ export const Head = ({ label, help, children }) => (
  * busyReason: 지금 바꿀 수 없는 까닭(일하는 중·승인 대기·대기 중인 요청) · blocked: 아예 바꿀 수 없는 까닭(보관된 채널 등)
  * children: 두 줄 뒤에 붙일 줄(채널의 "안 씀")
  */
-// following: 이 대화의 봇이 기본 플랫폼을 따르는 중이면 true(위의 "기본 따르기" 줄에 표시하고, 지금 플랫폼 줄은 '지금'만 보이며 다시 누르면 그 플랫폼에 고정)
+// following: 이 대화의 봇이 기본 플랫폼을 따르는 중이면 true(위의 "기본 따르기" 줄에 표시하고, 지금 플랫폼 줄에는 '지금'을 붙이지 않고(쓰이는 줄 하나에만, U-058) 다시 누르면 그 플랫폼에 고정)
 export function AiRows({ ai, check, checking = false, saving = false, busyReason = '', blocked = '', following = false, onPick, onRecheck, onLoginError, children = null }) {
   const { t } = useT();
   // 이 Mac 에서 연결한 대화용 에이전트 모두(Claude·Codex·ACP, 설정 › 에이전트 연결과 같은 아이콘·상태). 지금 쓰는 것은 연결을 끊었어도 보입니다.
@@ -45,7 +45,7 @@ export function AiRows({ ai, check, checking = false, saving = false, busyReason
     <>
       {rows.map(({ k, s }) => (
         // 앞머리는 플랫폼 아이콘(설정 › 에이전트 연결과 같은 것). 상태는 오른쪽 작은 글자(hint)로 알려요.
-        <MenuItem key={k} icon={<AgentIcon icon={agentIconOf(k)} label={aiLabelOf(k)} size={15} />} checked={!following && k === ai} hint={k === ai ? (s.tone === 'ok' ? t('ai.setup.now') : t('ai.setup.nowWith', { text: s.text })) : s.text}
+        <MenuItem key={k} icon={<AgentIcon icon={agentIconOf(k)} label={aiLabelOf(k)} size={15} />} checked={!following && k === ai} hint={k === ai && !following ? (s.tone === 'ok' ? t('ai.setup.now') : t('ai.setup.nowWith', { text: s.text })) : s.text}
           disabled={saving || !!blocked || (k !== ai && (!!busyReason || !s.ok || !!s.pending))} onClick={() => onPick(k)}>{aiLabelOf(k)}</MenuItem>
       ))}
       {children}
@@ -123,8 +123,8 @@ function BotCallRows({ room, mine, prefs, features, onToast }) {
   );
 }
 
-// onAskBot: 입력칸 앞에 "@내 봇"을 넣는 [내 봇 부르기](Room.jsx botAsk). 봇이 쉬는 중이거나 글을 쓸 수 없는 대화면 없어요.
-export default function AiSetupMenu({ anchor, snap, prefs = null, features = null, busyReason, onMine, onFollow, onAskBot = null, onToast, onClose }) {
+// '지금'은 실제로 쓰이는 줄 하나에만(기본 따르기 중이면 그 줄), [내 봇 부르기]는 입력칸 @ 목록과 같아 뺐어요(U-058).
+export default function AiSetupMenu({ anchor, snap, prefs = null, features = null, busyReason, onMine, onFollow, onToast, onClose }) {
   const { t } = useT();
   const { room, me } = snap;
   const kind = roomKind(room);
@@ -188,12 +188,6 @@ export default function AiSetupMenu({ anchor, snap, prefs = null, features = nul
   return (
     <Menu anchor={anchor} align="right" onClose={close} width={320} reflow={`${check ? 1 : 0}:${ai}:${following}`}>
       <div className="ai-setup">
-        {usesAi && onAskBot && !archived && (
-          <>
-            <MenuItem icon={<Icon.At size={15} />} hint={t('ai.setup.askBotHint')} onClick={() => { onAskBot(); onClose(); }}>{t('ai.setup.askBot')}</MenuItem>
-            <hr />
-          </>
-        )}
         <Head label={t('ai.setup.platformOf', { where: whereOf, kind })}>
           {/* AI 상태 새로고침: 확인 결과는 잠깐 다시 쓰므로(빨리 열리게), 설치·로그인·네트워크를 바꾼 뒤에는 여기서 새로 확인합니다. */}
           <button type="button" className="mode-refresh" onClick={() => runCheck(true)} disabled={checking} aria-busy={checking || undefined} aria-label={checking ? t('flow.startDialog.checkingNow') : t('flow.startDialog.refresh')} title={t('flow.startDialog.refresh')}>{checking ? <i className="spin sm" aria-hidden="true" /> : <Icon.Refresh size={14} />}</button>

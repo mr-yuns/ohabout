@@ -183,3 +183,11 @@ test('연결 카드의 부르는 법 칩은 한 줄(U-057)', async () => {
   assert.match(css, /span\.svc-copy \{ display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto;/);
   assert.match(css, /span\.svc-copy code \{[^}]*white-space: nowrap;/);
 });
+
+test('봇 칩 메뉴(U-058): "지금"은 쓰이는 줄 하나에만, [내 봇 부르기] 없음, ↻ 는 남김', () => {
+  const setup = src('src/components/AiSetup.jsx');
+  assert.match(setup, /hint=\{k === ai && !following \? /);
+  assert.doesNotMatch(setup, /onAskBot|<Icon\.At /);
+  assert.match(setup, /className="mode-refresh" onClick=\{\(\) => runCheck\(true\)\}/);
+  assert.doesNotMatch(src('src/components/BotChip.jsx'), /onAskBot/);
+});

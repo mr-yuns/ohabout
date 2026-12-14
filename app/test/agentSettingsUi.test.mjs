@@ -96,7 +96,8 @@ test('my role is picked in channel info', async () => {
   assert.match(setup, /<BotCallRows room=\{room\}/);
   assert.match(setup, /window\.room\.api\('PUT', `\/api\/rooms\/\$\{room\.id\}\/me\/bot-others`, \{ value: next \|\| null \}\)/);
   assert.match(setup, /window\.room\.api\('PATCH', `\/api\/rooms\/\$\{room\.id\}`, \{ botChain: v \}\)/);
-  assert.match(setup, /\{usesAi && onAskBot && !archived && \(/);
+  // [내 봇 부르기]는 입력칸 @ 목록과 같아 이 창에서 뺐어요(U-058)
+  assert.doesNotMatch(setup, /onAskBot/);
   const { MyRoleRow } = await load('../src/components/InfoPanel.jsx', 'info');
   const html = renderToStaticMarkup(React.createElement(MyRoleRow, { room: { id: 7, archived: false }, me: { userId: 5, role: '기획', ai: 'claude' }, onToast() {} }));
   const [koPack] = await packs();
