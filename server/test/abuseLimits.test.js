@@ -22,3 +22,24 @@ test('브랜치 글롭: 저장할 때 * 개수 상한(넘으면 400 이 되는 �
   assert.throws(() => cleanGhRule({ groups: ['push'], branches: ['*a'.repeat(GLOB_STARS_MAX + 1)] }), (e) => e.key === 'errors.hookGlobStars' && e.params.max === GLOB_STARS_MAX);
   assert.throws(() => cleanGhRule({ groups: ['push'], branches: ['**/'.repeat(6)] }), (e) => e.key === 'errors.hookGlobStars');
 });
+
+test('예약 RRULE: COUNT 가 크고 회차가 촘촘해도 저장 확인이 금방 끝남(회차 목록을 한 번만 셈)', async () => {
+  const { cleanSchedule, nextRun, lastRun } = await import('../src/serviceBotSchedule.mjs');
+  const now = Date.parse('2026-12-14T00:00:00Z');
+  const hours = Array.from({ length: 24 }, (_, i) => i).join(',');
+  const t0 = performance.now();
+  const s = cleanSchedule({ rrule: `FREQ=DAILY;COUNT=1000;BYHOUR=${hours};BYMINUTE=0,10,20,30,40,50`, tz: 'Asia/Seoul' }, now);
+  const took = performance.now() - t0;
+  assert.ok(took < 2000, `저장 확인이 너무 오래 걸림: ${Math.round(took)}ms`);
+  // 회차 계산은 그대로: 10분마다, 1000번째 뒤에는 없음
+  const first = nextRun(s, now);
+  assert.equal(nextRun(s, first) - first, 10 * 60e3);
+  const last = lastRun(s, Infinity);
+  assert.equal(nextRun(s, last), null);
+  assert.equal(lastRun(s, first), first);
+  assert.equal(lastRun(s, now), now, '시작 시각이 첫 회차');
+  assert.equal(lastRun(s, now - 1), null);
+  const t1 = performance.now();
+  for (let i = 0; i < 600; i += 1) nextRun(s, first + i * 60e3);
+  assert.ok(performance.now() - t1 < 200, '같은 규칙을 다시 부르면 다시 세지 않음');
+});
