@@ -491,6 +491,8 @@ export default {
     adminsDesc: '서브 관리자도 가입 승인과 회사 워크스페이스를 관리해요. 서브 관리자는 회사 관리자가 정해요.',
     remove: '해제',
     handoff: '대표 인계',
+    handoffPick: '회사 대표 권한을 넘길 사람을 골라 주세요.',
+    handoffTo: '넘기기',
     addSub: '서브 관리자 추가',
     makeSub: '서브 관리자로 지정',
     noSubCandidates: '서브 관리자로 정할 수 있는 같은 회사 사람이 없어요.',

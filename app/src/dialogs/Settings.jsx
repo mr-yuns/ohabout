@@ -1964,7 +1964,10 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
   const canAppoint = org.me?.canAppoint === true;
   const admins = Array.isArray(org.admins) ? org.admins : [];
   const others = (Array.isArray(org.members) ? org.members : []).filter((m) => !m.role);
+  // 대표 인계 받을 사람: 대표가 아닌 같은 회사 구성원(폰 회사 화면과 같은 후보)
+  const heirs = (Array.isArray(org.members) ? org.members : []).filter((m) => m.role !== 'main');
   const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false); // 대표 인계: 받을 사람 고르는 중
   const [handoff, setHandoff] = useState(null);
   const [error, setError] = useState('');
   async function setSub(u, sub) {
@@ -1993,11 +1996,11 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
                 <span className="member-sub">{u.email}</span>
               </span>
               {canAppoint && u.role === 'sub' && <BusyButton className="btn text sm" onClick={() => setSub(u, false)}>{t('settings.org.remove')}</BusyButton>}
-              {canAppoint && u.role === 'main' && <button className="btn text sm" onClick={() => setHandoff(u)}>{t('settings.org.handoff')}</button>}
+              {canAppoint && u.role === 'main' && heirs.length > 0 && <button className="btn text sm" aria-expanded={picking} onClick={() => { setAdding(false); setPicking((v) => !v); }}>{t('settings.org.handoff')}</button>}
             </li>
           ))}
           {/* 서브 관리자 추가: 관리자 카드 맨 아래 줄(+ 서브 관리자 추가) */}
-          {canAppoint && !adding && <li className="org-add-row"><button type="button" className="link-btn" onClick={() => setAdding(true)}><Icon.Plus size={14} />{t('settings.org.addSub')}</button></li>}
+          {canAppoint && !adding && <li className="org-add-row"><button type="button" className="link-btn" onClick={() => { setPicking(false); setAdding(true); }}><Icon.Plus size={14} />{t('settings.org.addSub')}</button></li>}
         </ul>
       )}
       {canAppoint && adding && (
@@ -2016,8 +2019,26 @@ function OrgAdmins({ org, onOrgRefresh, onToast }) {
           </ul>
         ) : <p className="list-empty">{t('settings.org.noSubCandidates')}</p>
       )}
+      {/* 대표 인계: 받을 사람을 고른 뒤 확인(폰과 같은 순서) */}
+      {canAppoint && picking && (
+        <>
+          <p className="hint">{t('settings.org.handoffPick')}</p>
+          <ul className="user-list flat set-card">
+            {heirs.map((u) => (
+              <li key={u.id}>
+                <Avatar id={u.id} name={u.name} />
+                <span className="member-text">
+                  <span className="member-name">{u.name}</span>
+                  <span className="member-sub">{[u.title, u.email].filter(Boolean).join(' · ')}</span>
+                </span>
+                <button type="button" className="btn sm" onClick={() => setHandoff(u)}>{t('settings.org.handoffTo')}</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {handoff && <Confirm title={t('settings.org.askHandoff', { name: handoff.name })} onClose={() => setHandoff(null)} onConfirm={async () => {
-        try { await window.room.orgMainAdmin(handoff.id); onToast(t('settings.org.handedOff', { name: handoff.name })); setHandoff(null); await onOrgRefresh?.(); }
+        try { await window.room.orgMainAdmin(handoff.id); onToast(t('settings.org.handedOff', { name: handoff.name })); setHandoff(null); setPicking(false); await onOrgRefresh?.(); }
         catch (e) { setError(e.message); setHandoff(null); }
       }} />}
     </div>

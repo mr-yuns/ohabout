@@ -492,6 +492,8 @@ export default {
     adminsDesc: 'Sub-admins also manage sign-up approvals and company workspaces. A company admin assigns sub-admins.',
     remove: 'Remove',
     handoff: 'Transfer primary admin role',
+    handoffPick: 'Choose who will take over the primary admin role.',
+    handoffTo: 'Hand over',
     addSub: 'Add sub-admin',
     makeSub: 'Make sub-admin',
     noSubCandidates: 'No one else at this company can be made a sub-admin.',
