@@ -25,6 +25,9 @@
 .page.settings .set-body .set-card { padding: 4px 16px; }
 .page.settings .set-body .set-row { padding: 13px 0; min-height: 56px; }
 .set-tile svg { width: 18px; height: 18px; }
+/* 당겨서 새로고침(표시·실패 줄)은 머리(아이콘 타일·제목·설명) 아래, 본문 맨 위에 보여요. 머리 위에 끼면 제목만 밀려 타일과 어긋나요. */
+.page.settings :is(.set-body, .set-pane) > :is(.pull-refresh, .pull-refresh-error) { order: 1; }
+.page.settings :is(.set-body, .set-pane) > :not(h2, .set-sub, .set-tile, .pull-refresh, .pull-refresh-error) { order: 2; }
 
 /* 왼쪽 메뉴: 관리자 전용 표시 */
 .page.settings .set-tab { text-align: left; }
