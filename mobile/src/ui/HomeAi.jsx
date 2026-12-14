@@ -73,6 +73,9 @@ const AgentMark = ({ ai }) => <AgentIcon icon={agentIconOf(ai)} label={aiName(ai
 // kinds: Mac 정보에서 만든 에이전트 목록. 목록에 없는 에이전트의 대화(연결을 끊은 뒤 남은 것)도 묶음에 넣습니다.
 // enter: (key) => 막 도착한 줄의 표시(@app/lib/arrivals.js). 불러오기를 기다린 뒤 온 줄·새로 생긴 줄만 차례로 떠오릅니다.
 // actions: 줄 동작(RowActions.jsx useTaskActions). 있으면 줄을 밀고 길게 눌러 Mac 작업 메뉴와 같은 일을 해요(없으면 탭으로 열기만, 홈 탭·흐린 지난 목록).
+/** Mac 이 꺼졌을 때 흐린 줄의 시트 항목: 같은 작업 시트(rowActions.js taskSheetItems)를 모두 흐리게 */
+export const dimSheetItems = (row) => (row ? taskSheetItems(row).items.map((x) => (x.sep ? x : { ...x, disabled: true })) : []);
+
 export function TaskList({ rows, onOpen, groupByAgent = false, kinds = [], enter = null, now = Date.now(), actions = null }) {
   const sorted = recentSoloRows(rows);
   if (groupByAgent) {
@@ -269,6 +272,9 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
   const waitingFirst = !offline && !problem && (!rows || (!fresh && !rows.length));
   const showFilters = !offline && !noAgents;
   const starter = useRef(null); // 머리줄의 새 대화 단추·빈 화면의 [새 대화]가 같은 시트를 엽니다
+  // Mac 이 꺼졌을 때 흐린 지난 목록의 줄: 밀기 없이 누르기·길게 누르기 모두 흐린 작업 시트(U-123)
+  const [dimRow, setDimRow] = useState(null);
+  const dimActions = { swipeFor: () => null, openMenu: setDimRow };
   const [sortOpen, setSortOpen] = useState(false);
   // 머리 줄 아래 막대: 이미 보이는 목록을 다시 받을 때만, 300ms 를 넘을 때부터(최소 500ms). 당기는 중·처음 받기(뼈대)·Mac 꺼짐에는 숨어요.
   const bar = useShownWhile(loadIndicator({ hasData: !!rows && !waitingFirst, pullBusy, refreshing, offline }) === 'bar');
@@ -332,13 +338,18 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         ) : null}
         {!offline && visibleRows?.length > 0 ? <div className="list-swap" key={`${platform}:${groupByAgent ? 'agent' : 'recent'}`}><TaskList rows={visibleRows} groupByAgent={groupByAgent} kinds={kinds} onOpen={onOpen} enter={enter} actions={taskActions} /></div> : null}
         {!offline ? taskActions.elements : null}
-        {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게(누를 수 없음) 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052) */}
+        {/* Mac 이 꺼져 있으면 마지막으로 받은 목록을 흐리게 보여 줘요. 목록이 통째로 사라지지 않게(점검 PX-052).
+            줄을 누르거나 길게 누르면 같은 작업 시트를 흐린 항목으로 열고 까닭 한 줄을 보여요(반응 없이 막히던 것, U-123). */}
         {offline && !svcView && lastRows?.length ? (
           <div className="task-offline">
             <p className="sec-empty">{t('mobile.aiHome.lastList')}</p>
-            <div className="task-offline-list" inert="" aria-hidden="true"><TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={() => {}} enter={() => false} /></div>
+            <div className="task-offline-list"><TaskList rows={lastRows} groupByAgent={groupByAgent} kinds={agentKinds(lastInfo?.ais)} onOpen={setDimRow} enter={() => false} actions={dimActions} /></div>
           </div>
         ) : null}
+        <Sheet open={!!dimRow} onClose={() => setDimRow(null)} title={dimRow ? dimRow.name || t('solo.unnamedTask') : ''}>
+          <SheetItems items={dimSheetItems(dimRow)} onPick={() => {}} />
+          <p className="sheet-note">{t('mobile.aiHome.whenMacOn')}</p>
+        </Sheet>
         </>}
       </div>
     </div>

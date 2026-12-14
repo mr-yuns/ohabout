@@ -340,10 +340,8 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       composer={gate ? <><OpenBar ws={ws} onOpen={open} />{pick.sheet}</> : ws && ws.available === false ? <div className="ws-open"><p className="hint">{wsText(t).unavailable}</p></div> : null}
       intro={gate ? (
         <Empty icon="Bot" title={wsRoomText(t).noneTitle(kind)}>{wsText(t).phoneOpenMac}</Empty>
-      ) : failed?.offline ? (
-        // Mac 이 꺼져 있을 때는 지금 보낼 수 있는 것처럼 읽히지 않게(점검 PX-051)
-        <Empty icon="Bot" title={t('mobile.wsScreen.macOffTitle')}>{wsRoomText(t).introText(kind)}</Empty>
       ) : (
+        // Mac 이 꺼져 있을 때는 위 띠 하나와 흐린 입력칸으로만 알려요(같은 안내가 세 번 보이던 것, U-123)
         <Empty icon="Bot" title={wsRoomText(t).introTitle(kind)}>{wsRoomText(t).introText(kind)}</Empty>
       )}
     />

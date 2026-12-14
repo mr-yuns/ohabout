@@ -256,9 +256,10 @@ test('검토 1차: 테마 요약(직접 고르기), 게임 설정 시트 이름,
     assert.match(en('mobile.game.marbleHint', { n: 1 }), /^1 ball ·/);
     const parts = await server.ssrLoadModule('/src/ui/AiParts.jsx');
     const box = (locale) => draw(locale, React.createElement(parts.AiComposer, { disabled: true, busy: false, queued: 0, placeholder: 'x', onSend: noop, onStop: noop, toast: noop }));
-    assert.ok(all(box('en')).includes('Your Mac needs to be on to send'));
+    // 꺼진 Mac 은 위 띠가 알리고 입력칸은 흐린 채 같은 안내 글을 둬요(U-123)
+    assert.ok(all(box('en')).includes('placeholder="x"'));
     assert.doesNotMatch(all(box('en')), hangul);
-    assert.ok(all(box('ko')).includes('내 Mac이 켜져 있어야 보낼 수 있어요'));
+    assert.doesNotMatch(all(box('ko')), /켜져 있어야/);
     const entry = (locale, e) => draw(locale, React.createElement(parts.AiEntry, { e: { type: 'ai', id: 'x', text: 'Done', ...e }, ai: 'claude', me: { name: 'A' }, onRetry: noop, onDrop: noop }));
     assert.match(entry('en', { note: 'Ran commands', noteBad: true }), /ai-tool-bad/);
     assert.match(entry('en', { note: 'Ran 3 commands · 1 failed' }), /ai-tool-bad/, 'Mac 이 보낸 영어 요약');

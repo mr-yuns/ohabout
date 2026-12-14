@@ -524,7 +524,8 @@ test('Mac 꺼짐: Mac이 없거나 꺼져 있으면 띠와 비활성 입력, 고
       const off = html(k, { key: 'claude:k1', ai: 'claude', roomId: 7 }, fakeRemote({ online: false }));
       assert.match(off, /내 Mac 꺼짐/, k);
       assert.match(off, /<textarea[^>]*disabled=""/, k);
-      assert.match(off, /내 Mac이 켜져 있어야 보낼 수 있어요/, k);
+      // Mac 꺼짐은 위 띠 하나로만 알리고 입력칸은 흐리게(같은 안내를 입력칸에 또 쓰지 않음, U-123)
+      assert.doesNotMatch(off, /켜져 있어야 보낼 수 있어요/, k);
     }
     const { default: HomeAi } = await load('/src/ui/HomeAi.jsx');
     const tab = (remote) => renderToStaticMarkup(React.createElement(HomeAi, { room: ctxOf(remote).room, toast: () => {}, active: true, onOpen: () => {} }));

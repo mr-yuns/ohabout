@@ -496,7 +496,7 @@ export function AiComposer({ disabled, busy, queued = 0, placeholder, onSend, on
       <div className="composer-card">
         <div className="composer-text">
         <textarea
-          ref={setInput} className="composer-input" rows={1} value={text} disabled={disabled} placeholder={disabled ? t('mobile.aiParts.macOffPlaceholder') : placeholder}
+          ref={setInput} className="composer-input" rows={1} value={text} disabled={disabled} placeholder={placeholder}
           aria-label={placeholder} enterKeyHint="enter" maxLength={TEXT_MAX + 1} onChange={(e) => setText(e.target.value)}
           onPaste={(e) => { const pasted = e.clipboardData?.getData('text/plain') || ''; if (pasted && pasteWillCut(e.currentTarget, pasted, TEXT_MAX)) { haptic('bad'); toast(t('mobile.composer.pasteCut', { max: TEXT_MAX }), 'bad'); } }}
         />

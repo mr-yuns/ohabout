@@ -130,7 +130,7 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 .limit-note.ai-limit { padding: 8px 16px; border-bottom: 1px solid var(--line); }
 
 /* Mac 꺼짐: 마지막으로 받은 목록은 흐리게, 새 작업 단추는 옅게(점검 PX-052) */
-.task-offline-list { opacity: .5; pointer-events: none; }
+.task-offline-list { opacity: .5; } /* 흐리게만: 누르면 흐린 작업 시트(U-123) */
 .icon-btn.dim { color: var(--muted); }
 
 /* 작업 화면 입력칸(AiParts.jsx AiComposer, Mac 작업 화면 입력칸과 같은 카드): 도구 줄 [그림] · [모델 ⌄] · [승인 방식 ⌄] ……… 보내기.

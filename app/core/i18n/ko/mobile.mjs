@@ -1009,7 +1009,6 @@ export default {
     handled: '이미 처리된 승인 요청이에요.',
   },
   aiParts: {
-    macOffPlaceholder: '내 Mac이 켜져 있어야 보낼 수 있어요',
     macOffPhone: 'Mac에서 폰의 작업 공간 사용이 꺼져 있어요',
     pickedOff: '선택한 Mac({name})이 꺼져 있어요',
     macOff: '내 Mac 꺼짐',
@@ -1090,6 +1089,8 @@ export default {
     modeAria: '승인 방식: {name}',
     newWithName: '{name}와 새 작업',
     soloIntro: (p) => `${p.folder ? `내 Mac의 ‘${p.folder}’ 폴더에서 일해요. ` : ''}파일을 고치거나 명령을 실행하려 하면 폰으로 승인 요청이 와요.`,
+    pullToCheck: '아래로 당겨 다시 확인해요.',
+    whenMacOn: 'Mac이 켜지면 할 수 있어요.',
   },
   review: {
     unconfirmed: 'Mac에서 이 작업의 폴더를 한 번 열어 확인하면 폰에서도 볼 수 있어요.',
@@ -1143,7 +1144,6 @@ export default {
     unreadable: '이미지를 읽을 수 없어요.',
   },
   wsScreen: {
-    macOffTitle: 'Mac이 켜지면 여기서 요청할 수 있어요',
     reviewRequest: '작업 공간에서 검토',
     resumeDecision: '작업 공간에서 이어가기',
     reviewStart: '작업 공간에서 이 내용 검토',

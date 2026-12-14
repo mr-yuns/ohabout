@@ -1008,7 +1008,6 @@ export default {
     handled: 'This approval request was already handled.',
   },
   aiParts: {
-    macOffPlaceholder: 'Your Mac needs to be on to send',
     macOffPhone: 'Using the work area from your phone is turned off on your Mac',
     pickedOff: 'The Mac you selected ({name}) is off',
     macOff: 'Your Mac is off',
@@ -1089,6 +1088,8 @@ export default {
     modeAria: 'Approval mode: {name}',
     newWithName: 'New task with {name}',
     soloIntro: (p) => `${p.folder ? `Works in the '${p.folder}' folder on your Mac. ` : ''}When it wants to edit a file or run a command, an approval request comes to your phone.`,
+    pullToCheck: 'Pull down to check again.',
+    whenMacOn: 'You can do this when your Mac is on.',
   },
   review: {
     unconfirmed: 'Open this task\'s folder once on your Mac to confirm it, and you can review it here.',
@@ -1142,7 +1143,6 @@ export default {
     unreadable: "Couldn't read the image.",
   },
   wsScreen: {
-    macOffTitle: 'You can send requests here once your Mac is on',
     reviewRequest: 'Review in work area',
     resumeDecision: 'Continue in work area',
     reviewStart: 'Review this message',
