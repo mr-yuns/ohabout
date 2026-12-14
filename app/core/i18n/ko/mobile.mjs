@@ -544,6 +544,7 @@ export default {
     nothingChanged: '바꾼 것이 없어요.',
     rulesNoMac: '켜져 있는 내 Mac이 있으면 작업 공간 규칙을 볼 수 있어요.',
     rulesOldMac: 'Mac 앱을 업데이트하면 여기서 규칙을 볼 수 있어요.',
+    rulesMacNoAnswer: '내 Mac이 답하지 않아요. Mac 앱이 열려 있는지 확인해 주세요.',
     rulesFooter: '규칙은 Mac 앱의 설정 › 작업 공간에서 바꿔요.',
     rulesValue: '{n}{unit}',
     pwFillAll: '세 칸을 모두 채우면 바꿀 수 있어요.',

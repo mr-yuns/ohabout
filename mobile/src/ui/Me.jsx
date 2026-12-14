@@ -14,6 +14,7 @@ import { MBrand } from './brand.jsx';
 import { markAdding } from './addAccount.js';
 import { OrgHomeForm } from './OrgHome.jsx';
 import { MacRowValue } from './SetupMac.jsx';
+import { useMacs } from './AiParts.jsx';
 import { RELEASES } from './SettingsApp.jsx';
 import { reasonText } from '@core/isolationReason.mjs';
 import { BOT_ALIAS_MAX, isolationRows, aliasProblem, cleanAlias, defaultBotName, withJosa } from '@core/botName.mjs';
@@ -887,26 +888,42 @@ export function DevicesPage({ room, toast, onBack }) {
  * Mac 이 꺼져 있거나 옛 Mac 이면 까닭 한 줄.
  */
 export function RulesPage({ room, onBack }) {
-  const { t } = useT();
   const remote = room.remote;
+  if (!remote) return <RulesView onBack={onBack} />;
+  return <RulesLive remote={remote} onBack={onBack} />;
+}
+
+// Mac 이 켜져 있는지는 설정 › Mac 연결과 같은 출처(켜진 Mac 목록, useMacs)로 봐요.
+// 목록에는 켜져 있는데 답이 없으면 '꺼져 있다'고 하지 않고 답이 없다고 알리고 [다시 시도]를 둬요(U-124 와 같은 말).
+function RulesLive({ remote, onBack }) {
+  const { t } = useT();
+  const { mac } = useMacs(remote);
   const [rules, setRules] = useState(null);
-  const [problem, setProblem] = useState('');
+  const [problem, setProblem] = useState(null);
   const [again, setAgain] = useState(0);
-  const sid = remote?.mac?.sid || '';
+  const sid = mac?.sid || '';
+  const problemOf = (e) => (e?.code === 'bad_op' ? { text: t('mobile.me.rulesOldMac'), retry: false }
+    : e?.code === 'offline' || e?.code === 'timeout' ? { text: t('mobile.me.rulesMacNoAnswer'), retry: true } : { text: errorText(e), retry: true });
   useEffect(() => {
-    if (!remote || !sid) return undefined;
+    if (!sid) return undefined;
     let live = true;
-    setProblem('');
-    remote.rules().then((r) => { if (live) setRules(r); }, (e) => { if (live) setProblem(e?.code === 'bad_op' ? t('mobile.me.rulesOldMac') : errorText(e)); });
+    setProblem(null);
+    remote.rules().then((r) => { if (live) setRules(r); }, (e) => { if (live) setProblem(problemOf(e)); });
     return () => { live = false; };
-  }, [remote, sid, again, t]);
+  }, [remote, sid, again, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pullRules = sid ? async () => { setRules(await remote.rules()); setProblem(null); } : undefined;
+  return <RulesView onBack={onBack} on={!!sid} rules={rules} problem={problem} onRetry={() => { haptic('tap'); setAgain((x) => x + 1); }} onPull={pullRules} />;
+}
+
+function RulesView({ onBack, on = false, rules = null, problem = null, onRetry, onPull }) {
+  const { t } = useT();
   const onOff = (v) => <span className="nav-value">{v ? t('settings.org.onShort') : t('settings.org.offShort')}</span>;
   const kv = (title, value) => <div className="nav-row info-row kv"><span className="nav-text"><span className="nav-title">{title}</span></span>{value}</div>;
   const n = (v, unit) => <span className="nav-value">{v == null ? '–' : t('mobile.me.rulesValue', { n: v, unit })}</span>;
   return (
-    <Page title={t('settings.nav.rules')} onBack={onBack}>
-      {!remote || !sid ? <Section><p className="section-empty">{t('mobile.me.rulesNoMac')}</p></Section>
-        : problem ? <Section><p className="section-empty">{problem} <button type="button" className="link-btn" onClick={() => setAgain((x) => x + 1)}>{t('common.retry')}</button></p></Section>
+    <Page title={t('settings.nav.rules')} onBack={onBack} onPull={onPull}>
+      {!on ? <Section><p className="section-empty">{t('mobile.me.rulesNoMac')}</p></Section>
+        : problem && !rules ? <Section><ErrorLine className="section-empty" text={problem.text} onRetry={problem.retry ? onRetry : null} /></Section>
           : !rules ? <Section><p className="section-empty"><Spinner small /> {t('common.loading')}</p></Section> : (
             <>
               <Section title={t('settings.rules.tasks')}>

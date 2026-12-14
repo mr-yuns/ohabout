@@ -543,6 +543,7 @@ export default {
     nothingChanged: 'No changes yet.',
     rulesNoMac: 'Turn on your Mac to see its work area rules.',
     rulesOldMac: 'Update the Mac app to see the rules here.',
+    rulesMacNoAnswer: "Your Mac isn't answering. Check that the Mac app is open.",
     rulesFooter: 'Change these rules on your Mac in Settings › Work area.',
     rulesValue: '{n} {unit}',
     pwFillAll: 'Fill in all three fields to change it.',

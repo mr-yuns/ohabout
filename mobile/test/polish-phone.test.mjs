@@ -208,6 +208,10 @@ test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인
   assert.doesNotMatch(me, /title=\{t\('nav\.rail\.approvals'\)\}/);
   assert.match(me, /badge=\{org\?\.me\?\.orgAdmin \? orgWaiting : 0\} onClick=\{\(\) => onGo\('org', orgWaiting \? \{ focus: 'pending' \} : undefined\)\}/);
   assert.match(me, /export function RulesPage\(/);
+  // Mac 켜짐은 설정 › Mac 연결과 같은 출처(useMacs), 목록엔 켜져 있는데 답이 없으면 ErrorLine + [다시 시도](점검 P59)
+  assert.match(me, /function RulesLive\(\{ remote, onBack \}\) \{\n  const \{ t \} = useT\(\);\n  const \{ mac \} = useMacs\(remote\);/);
+  assert.match(me, /e\?\.code === 'offline' \|\| e\?\.code === 'timeout' \? \{ text: t\('mobile\.me\.rulesMacNoAnswer'\), retry: true \}/);
+  assert.match(me, /<ErrorLine className="section-empty" text=\{problem\.text\} onRetry=\{problem\.retry \? onRetry : null\} \/>/);
   assert.match(me, /<Section className="org-pending"/);
   assert.match(read('src/ui/routes.jsx'), /'settings\.rules': \(p, c\) => <RulesPage room=\{c\.room\} onBack=\{c\.back\} \/>/);
   assert.match(read('src/bridge/remote.js'), /rules\(\) \{\n    return this\.request\('rules'\);/);
