@@ -18,7 +18,7 @@ export default {
     appearance: 'Appearance',
     users: 'User management',
     org: 'Company',
-    connections: 'Connections',
+    connections: 'Server & external accounts',
     feedback: 'Received feedback',
     moderation: 'Report management',
     blocked: 'Blocked users',
