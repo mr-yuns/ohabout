@@ -19,12 +19,12 @@ export const copy = {
     "downloadMac": "Mac 다운로드",
     "watchDemo": "앱 미리보기",
     "features": "기능 둘러보기",
-    "featuresTitle": "채널의 요청이 팀의 결과가 되기까지",
-    "featuresDesc": "동료의 에이전트를 부르고, 받은 일을 내 작업으로 이어서, 확인한 결과를 팀에 돌려주세요.",
+    "featuresTitle": "동료에게 묻고, 하던 작업에서 이어가요",
+    "featuresDesc": "개발자 Sophia가 Codex와 찾은 문제를 QA 담당자 Daniel이 Claude와 검토해요. 두 사람의 작업 공간에서 하나의 결정이 어떻게 이어지는지 살펴보세요.",
     "featureStories": "받은 요청에서 팀이 쓸 결과까지",
     "featureStoryLink": "기능 자세히 보기",
     "demoNav": "제품 화면 선택",
-    "enlarge": "화면 크게 보기",
+    "enlarge": "크게 보고 재생하기",
     "zoom": "화면 확대",
     "pauseVideo": "미리보기 영상 일시정지",
     "playVideo": "미리보기 영상 재생",
@@ -32,7 +32,7 @@ export const copy = {
     "seeGuides": "처음 시작하기",
     "seeGuidesDesc": "설치부터 첫 에이전트 호출, 검토한 결과 공유까지 순서대로 따라가세요.",
     "casesTitle": "함께할 수 있는 일",
-    "casesDesc": "일상 대화, 일정 조율, 내 Mac의 AI 활용, 필요한 내용 공유를 살펴보세요.",
+    "casesDesc": "팀 채널에서 이슈를 확인하고, 각자의 Mac에서 조사하고, 동료의 결정으로 작업을 이어가요.",
     "scenarios": "활용 사례 선택",
     "caseResult": "함께 남기는 결과",
     "relatedGuide": "관련 기능 가이드",
@@ -78,9 +78,9 @@ export const copy = {
     "guideBefore": "시작 전",
     "guideAfter": "완료 확인",
     "demo": "기능 시연",
-    "captured": "예시 계정으로 촬영한 Oh! About 화면이에요.",
+    "captured": "가상 팀의 메시지와 예시 응답으로 촬영했어요.",
     "caseCapture": "예시 메시지와 파일을 사용해 실제 앱 화면에서 촬영했어요.",
-    "screenshot": "전체 화면",
+    "screenshot": "시연 영상",
     "koName": "한국어",
     "enName": "영어",
     "nextStep": "다음 단계",
@@ -100,10 +100,10 @@ export const copy = {
     "downloadShort": "다운로드",
     "crumb": "현재 위치",
     "pager": "이전·다음",
-    "tourTitle": "앱에서 직접 살펴보세요",
+    "tourTitle": "기능별 사용 방법",
     "phonesTitle": "Mac에서 시작하고 iPhone에서 이어가요.",
     "phonesDesc": "채널의 새 메시지와 Mac에서 진행 중인 작업을 이동 중에도 확인해요. 에이전트를 실행하려면 Mac이 온라인 상태여야 해요.",
-    "heroAlt": "Orbit의 출시 채널 옆에서 Codex와 결제 개선 공지를 작성하는 장면",
+    "heroAlt": "Sophia의 질문을 Daniel이 검토하고 결정한 뒤 Sophia가 원래 작업에 반영해요.",
     "phoneHomeAlt": "폰 홈 화면: 기다리는 작업과 안 읽은 메시지",
     "phoneChatsAlt": "iPhone에서 Mac 작업 승인 요청을 검토하는 화면"
   },
@@ -127,12 +127,12 @@ export const copy = {
     "downloadMac": "Download for Mac",
     "watchDemo": "See the app",
     "features": "Explore features",
-    "featuresTitle": "From a channel request to shared work",
-    "featuresDesc": "Call a teammate's agent, continue the request in your own work area, then share what you've reviewed.",
+    "featuresTitle": "Ask a teammate. Pick up where you left off.",
+    "featuresDesc": "Sophia investigates with Codex. Daniel reviews with Claude. See how a decision travels between their private work areas.",
     "featureStories": "From request to result",
     "featureStoryLink": "Explore the feature",
     "demoNav": "Select a product view",
-    "enlarge": "Enlarge screen",
+    "enlarge": "Open video player",
     "zoom": "Expanded screen",
     "pauseVideo": "Pause preview videos",
     "playVideo": "Play preview videos",
@@ -140,7 +140,7 @@ export const copy = {
     "seeGuides": "Getting started",
     "seeGuidesDesc": "Follow the path from installation to calling your first agent and sharing reviewed work.",
     "casesTitle": "What you can do together",
-    "casesDesc": "See how everyday chat, shared plans, your Mac's AI, and simple file sharing fit together.",
+    "casesDesc": "Follow an issue from a channel discussion to a private investigation, a teammate’s decision and a shared result.",
     "scenarios": "Select a use case",
     "caseResult": "Shared outcome",
     "relatedGuide": "Related feature guide",
@@ -186,9 +186,9 @@ export const copy = {
     "guideBefore": "Before you start",
     "guideAfter": "Check the result",
     "demo": "Feature walkthrough",
-    "captured": "Recorded in Oh! About using sample accounts and conversations.",
+    "captured": "Recorded with a fictional team and sample replies.",
     "caseCapture": "Recorded in the app with fictional messages and files.",
-    "screenshot": "Application overview",
+    "screenshot": "Demo video",
     "koName": "Korean",
     "enName": "English",
     "nextStep": "Next step",
@@ -208,10 +208,10 @@ export const copy = {
     "downloadShort": "Download",
     "crumb": "Breadcrumb",
     "pager": "Previous and next",
-    "tourTitle": "Explore the workspace",
+    "tourTitle": "Feature walkthroughs",
     "phonesTitle": "Start on Mac. Continue on iPhone.",
     "phonesDesc": "Catch up on messages and check your tasks on the go. Your Mac must stay online to run agents.",
-    "heroAlt": "Drafting an update about checkout with Codex next to the Orbit release channel",
+    "heroAlt": "Daniel reviews Sophia’s question and Sophia continues the original task with his decision.",
     "phoneHomeAlt": "Phone home: pending tasks and unread messages",
     "phoneChatsAlt": "Reviewing a request from the Mac on iPhone"
   }
@@ -223,16 +223,16 @@ export const features = {
     "ko": {
       "label": "전체 화면",
       "shortLabel": "전체 화면",
-      "title": "워크스페이스에서 첫 메시지 보내기",
-      "description": "왼쪽에서 채널을 선택하고 주고받은 메시지를 확인하세요. 그 자리에서 동료나 에이전트에게 일을 요청할 수 있어요.",
-      "alt": "워크스페이스의 채널 목록과 주말 모임에 관한 메시지"
+      "title": "동료에게 묻고, 하던 작업에서 이어가요",
+      "description": "개발자 Sophia가 Codex와 찾은 문제를 QA 담당자 Daniel이 Claude와 검토해요. 두 사람의 작업 공간에서 하나의 결정이 어떻게 이어지는지 살펴보세요.",
+      "alt": "Sophia의 질문을 Daniel이 검토하고 결정한 뒤 Sophia가 원래 작업에 반영해요."
     },
     "en": {
       "label": "Overview",
       "shortLabel": "Overview",
-      "title": "Start in your workspace",
-      "description": "Select a channel to see its messages. Ask teammates and agents for help where the discussion is already happening.",
-      "alt": "The workspace channel list and messages about weekend plans"
+      "title": "Ask a teammate. Pick up where you left off.",
+      "description": "Sophia investigates with Codex. Daniel reviews with Claude. See how a decision travels between their private work areas.",
+      "alt": "Daniel reviews Sophia’s question and Sophia continues the original task with his decision."
     }
   },
   "channel": {
@@ -240,13 +240,13 @@ export const features = {
     "ko": {
       "label": "채널에서 부르기",
       "shortLabel": "채널",
-      "title": "에이전트에게 바로 요청하기",
+      "title": "채널에서 봇 부르기",
       "description": "채널이나 다이렉트 메시지에서 에이전트를 부르면 앞서 주고받은 내용을 바탕으로 답해요.",
-      "alt": "주말 모임 채널에서 메모 봇을 부르는 장면",
+      "alt": "Orbit 채널에서 봇에게 메시지를 정리해 달라고 요청하고 답을 확인하는 장면",
       "steps": [
         "워크스페이스에서 채널이나 다이렉트 메시지를 열어요.",
         "메시지에 @를 입력해 목록에서 호출할 봇을 선택해요.",
-        "예를 들어 “이번 주말 모임의 시간과 준비물을 정리해 줘”라고 요청하고 답을 확인해요."
+        "“오늘 정한 것과 남은 질문을 알려 줘”라고 물어보고 답을 확인해요."
       ],
       "note": "동료의 개인 봇을 사용할 때는 봇이 연결된 Mac이 켜져 있어야 해요.",
       "before": "워크스페이스에 참여하고 해당 채널이나 다이렉트 메시지에서 부를 수 있는 봇을 확인하세요.",
@@ -255,13 +255,13 @@ export const features = {
     "en": {
       "label": "Call in a channel",
       "shortLabel": "Channel",
-      "title": "Ask in a channel",
+      "title": "Ask a bot in the channel",
       "description": "Mention an agent in a channel or direct message and ask it to work from the messages your team already has.",
-      "alt": "Calling the notes agent in a channel about weekend plans",
+      "alt": "A bot summarizes the Orbit team discussion in the channel",
       "steps": [
         "Open a channel or direct message in your workspace.",
         "Type @ in the message field and select an available agent.",
-        "Try asking \"Can you pull together the time and what to bring this weekend?\" and read the answer in chat."
+        "Ask “What did we decide today, and what is still open?” and check the answer in the channel."
       ],
       "note": "A teammate's personal bot needs its connected Mac to be awake.",
       "before": "Join the workspace and identify a bot available in the channel.",
@@ -273,32 +273,32 @@ export const features = {
     "ko": {
       "label": "내 작업으로 이어가기",
       "shortLabel": "작업 공간",
-      "title": "요청을 내 작업 공간으로",
-      "description": "채널에서 받은 질문을 개인 작업으로 이어가며 필요한 에이전트와 자료를 확인해요.",
-      "alt": "주말 모임 채널 옆에 작업 공간을 연 화면",
+      "title": "채널 옆에서 내 에이전트와 작업하기",
+      "description": "동료의 요청을 보면서 나만 보는 공간에서 답을 준비해요.",
+      "alt": "Sophia가 출시 채널 옆에서 Codex와 결제 개선 공지를 작성하는 장면",
       "steps": [
-        "채널에 들어온 요청을 확인해요.",
-        "요청을 작업 공간으로 넘기는 카드에서 내 작업을 열어요.",
-        "원래 질문과 참고 자료를 확인하고 에이전트와 작업을 이어가요."
+        "출시 채널에서 동료가 요청한 공지 내용을 확인해요.",
+        "작업 공간 열기를 누르고 사용할 에이전트와 작업 폴더를 확인해요.",
+        "변경 사항을 고객에게 알릴 두 문장으로 정리해 달라고 요청해요."
       ],
       "note": "작업 공간에서 만든 개인 초안은 공유할 내용을 고르는 단계에서 검토할 수 있어요.",
-      "before": "개인 작업으로 이어갈 요청과 작업 공간이 필요해요.",
-      "after": "원래 질문과 참고 맥락이 있는 개인 작업에서 후속 요청을 진행할 수 있어요."
+      "before": "Mac에서 사용할 에이전트를 연결하고 채널을 열어요.",
+      "after": "작업 공간에서 초안을 검토해요. 공유를 선택하기 전까지는 동료에게 보이지 않아요."
     },
     "en": {
       "label": "Continue privately",
       "shortLabel": "Work area",
-      "title": "Continue in your work area",
-      "description": "Take a request from the channel into a personal task and review it with the agent and resources you need.",
-      "alt": "A weekend planning channel with its work area open on the Mac",
+      "title": "Draft a reply beside the conversation",
+      "description": "Keep the request in view while you work privately with your agent.",
+      "alt": "Sophia drafts a checkout update with Codex beside the release channel",
       "steps": [
-        "Review the incoming request in its channel.",
-        "Open a personal task from the handoff card.",
-        "Check the original question and references, then continue with your agent."
+        "Read the request in the release channel.",
+        "Open your work area and check the selected agent and folder.",
+        "Ask for a two-sentence explanation of the changes for customers."
       ],
       "note": "Review the material from your personal work area before sharing it.",
-      "before": "Have a request to hand off and a personal work area ready.",
-      "after": "Continue a personal task with the original question and context available."
+      "before": "Connect an agent on your Mac and open a channel.",
+      "after": "Review the private draft before choosing what to share."
     }
   },
   "share": {
@@ -308,7 +308,7 @@ export const features = {
       "shortLabel": "결과 공유",
       "title": "고른 내용과 파일을 공유하기",
       "description": "공유할 답과 파일을 직접 고르고 요청한 동료에게 보내요.",
-      "alt": "에이전트가 정리한 산책 코스를 모임 채널에 공유하는 화면",
+      "alt": "출시 공지를 검토한 뒤 채널로 보내고 게시된 메시지를 확인하는 장면",
       "steps": [
         "작업 공간에서 동료에게 전달할 답을 검토해요.",
         "공유 동작을 열고 보낼 문구와 필요한 파일을 골라요.",
@@ -323,7 +323,7 @@ export const features = {
       "shortLabel": "Share",
       "title": "Share what you select",
       "description": "Select the reply and files you want to share, then return them to the channel or direct message where your teammate asked.",
-      "alt": "Sharing an agent’s walking route suggestion to the weekend plans channel",
+      "alt": "Reviewing a release note, sharing it with the team and checking the posted message",
       "steps": [
         "Review the answer in your work area.",
         "Open the share action and select the message and files.",
@@ -340,101 +340,102 @@ export const useCases = {
   "conversation": {
     "feature": "channel",
     "ko": {
-      "label": "일상 대화",
-      "title": "일상 이야기는 채널과 다이렉트 메시지에서",
-      "description": "여럿과 나눌 이야기는 채널에서 계속하고, 가까운 사람에게는 다이렉트 메시지를 보내요.",
+      "label": "결정 사항 정리",
+      "title": "채널에서 결정된 내용 찾기",
+      "description": "검토를 시작하기 전에 봇에게 앞선 논의를 정리해 달라고 해요.",
       "steps": [
-        "모두와 나눌 이야기를 채널에 남겨요.",
-        "개인적으로 이어갈 얘기는 다이렉트 메시지에서 나눠요.",
-        "앞에서 나눈 메시지와 공유한 파일을 필요할 때 다시 열어요."
+        "확인하고 싶은 내용이 있는 채널을 열어요.",
+        "@를 입력하고 사용할 수 있는 봇을 선택해요.",
+        "합의된 내용과 남은 질문을 나눠 달라고 요청하고 팀과 함께 답을 확인해요."
       ],
-      "outcome": "안부, 사진, 링크를 한곳에서"
+      "outcome": "채널에서 함께 읽을 수 있는 요약"
     },
     "en": {
-      "label": "Everyday chat",
-      "title": "A place to stay in touch",
-      "description": "Keep the group discussion in a channel and send a direct message when it's one-on-one.",
+      "label": "Recap",
+      "title": "Catch up on a team discussion",
+      "description": "Ask a bot what has already been decided before starting a review.",
       "steps": [
-        "Post what everyone should see in a channel.",
-        "Move a one-on-one discussion to a direct message.",
-        "Reopen the messages or a shared file when you need it."
+        "Open the channel with the discussion.",
+        "Type @ and select an available bot.",
+        "Ask for decisions and open questions, then check the reply together."
       ],
-      "outcome": "Messages, photos, and links in one place"
+      "outcome": "A recap everyone in the channel can read"
     }
   },
   "planning": {
-    "feature": "channel",
+    "feature": "workspace",
     "ko": {
-      "label": "함께 일정 잡기",
-      "title": "흩어진 이야기를 함께 정리하기",
-      "description": "만날 시간이나 준비물이 여러 메시지에 흩어져 있다면 에이전트에게 모아 달라고 부탁하세요.",
+      "label": "동료와 결정",
+      "title": "결제 재시도 정책 검토하기",
+      "description": "주문 번호를 새로 만들어도 될까요? 개발자와 QA가 각자 확인한 근거로 결정해요.",
       "steps": [
-        "채널이나 다이렉트 메시지에서 가능한 시간과 준비물을 이야기해요.",
-        "@로 에이전트를 부르고 정리할 내용을 알려줘요.",
-        "요청을 보낸 곳에서 답을 읽고 서로 확인해요."
+        "개발자가 조사한 내용에서 동료에게 보낼 질문을 고르고 담당자를 지정해요.",
+        "QA 담당자는 내 작업 공간에서 검토를 눌러 자기 에이전트와 확인하고 이 답으로 결정을 눌러요.",
+        "개발자는 원래 질문에서 결정을 반영해 이어가기를 눌러요."
       ],
-      "outcome": "모두가 볼 수 있는 시간·장소·준비물"
+      "outcome": "다시 시도할 때도 처음 주문 번호를 유지한다는 결정과 이를 반영한 작업"
     },
     "en": {
-      "label": "Make plans together",
-      "title": "Pull the details together",
-      "description": "If times and things to bring are spread across messages, ask an agent for a quick summary.",
+      "label": "Decide",
+      "title": "Review a payment retry together",
+      "description": "Should a retry create a new order ID? Engineering and QA each check the evidence on their Mac.",
       "steps": [
-        "Talk through times and what to bring in a channel or direct message.",
-        "Mention an agent with @ and say what to gather.",
-        "Read the answer in the same channel and confirm it together."
+        "The developer selects a question and sends it to the reviewer.",
+        "QA reviews it with their own agent and confirms an answer as the decision.",
+        "The developer continues the original task with that decision."
       ],
-      "outcome": "A shared list of times, places, and things to bring"
-    }
+      "outcome": "An agreed retry policy and an updated implementation"
+    },
+    "scene": "team-review"
   },
   "personal": {
     "feature": "workspace",
     "ko": {
-      "label": "내 Mac의 AI 쓰기",
-      "title": "내 Mac에서 요청 이어받기",
-      "description": "함께 이야기하던 내용을 내 작업 공간으로 가져와 에이전트와 메모나 파일을 정리해요.",
+      "label": "공지 작성",
+      "title": "개발 결과로 고객 안내문 작성하기",
+      "description": "팀이 공유한 결제 화면 변경 사항을 고객이 이해하기 쉬운 말로 바꿔요.",
       "steps": [
-        "이어서 다룰 요청 메시지를 열어요.",
-        "앞서 주고받은 메시지와 함께 내 Mac의 작업 공간으로 가져와요.",
-        "에이전트와 내용을 정리하고 보낼 항목을 골라요."
+        "출시 채널에서 동료가 요청한 공지 내용을 확인해요.",
+        "작업 공간 열기를 누르고 사용할 에이전트와 작업 폴더를 확인해요.",
+        "변경 사항을 고객에게 알릴 두 문장으로 정리해 달라고 요청해요."
       ],
-      "outcome": "함께 나눈 이야기를 담은 나만의 메모와 파일"
+      "outcome": "공유 전에 다듬을 수 있는 개인 초안"
     },
     "en": {
-      "label": "Use AI on your Mac",
-      "title": "Keep going on your Mac",
-      "description": "Bring the messages into your work area and work with your agent on a note or file.",
+      "label": "Draft",
+      "title": "Turn a change into a customer update",
+      "description": "Use the changes shared by engineering to explain what customers will notice.",
       "steps": [
-        "Open the request you want to continue.",
-        "Bring it and its messages into your Mac work area.",
-        "Work with the agent and select what to send back."
+        "Read the request in the release channel.",
+        "Open your work area and check the selected agent and folder.",
+        "Ask for a two-sentence explanation of the changes for customers."
       ],
-      "outcome": "Notes and files with the original context at hand"
+      "outcome": "A private draft you can edit before sharing"
     }
   },
   "sharing": {
     "feature": "share",
     "ko": {
-      "label": "필요한 내용만 공유하기",
-      "title": "공유할 만큼만 골라 보내기",
-      "description": "작업 공간에서 만든 내용 중 함께 볼 문장과 파일을 선택해 요청한 사람에게 보내요.",
+      "label": "결과 공유",
+      "title": "검토한 공지를 팀에 돌려주기",
+      "description": "전체 작업 기록은 개인 공간에 남겨 두고 공지 문장만 올려요.",
       "steps": [
-        "공유할 메모나 파일을 열어요.",
-        "받는 곳과 보낼 항목을 확인해요.",
-        "상대가 받은 메시지와 첨부 파일을 확인해요."
+        "작업 공간에서 동료에게 전달할 답을 검토해요.",
+        "공유 동작을 열고 보낼 문구와 필요한 파일을 골라요.",
+        "받는 채널이나 다이렉트 메시지를 확인한 뒤 공유하고, 보낸 곳에서 결과를 확인해요."
       ],
-      "outcome": "요청한 사람이 필요한 답과 파일을 받아요"
+      "outcome": "동료가 바로 검토할 수 있는 출시 공지"
     },
     "en": {
-      "label": "Share what's needed",
-      "title": "Select what to share back",
-      "description": "Send the words and files you select from your work area to the original channel or direct message.",
+      "label": "Share",
+      "title": "Send the reviewed note back to the team",
+      "description": "Post the final wording while keeping your investigation private.",
       "steps": [
-        "Open the note or file you want to share.",
-        "Confirm the destination and which items to send.",
-        "Everyone can find the message and attachment in the same channel or direct message."
+        "Review the answer in your work area.",
+        "Open the share action and select the message and files.",
+        "Confirm the target channel or direct message, then check the result in the original channel or direct message."
       ],
-      "outcome": "The right message and file back in chat"
+      "outcome": "A release note ready for a teammate to review"
     }
   }
 };

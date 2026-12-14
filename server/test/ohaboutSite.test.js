@@ -71,15 +71,20 @@ test('한영 제품·활용·가이드·설치 페이지는 공개 GET 및 HEAD�
 test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동작의 사용 문서에 연결된다', async (t) => {
   const { base } = await site(t);
   const chapters = {
-    home: { home: 'home-and-notifications', 'first-steps': 'getting-started', 'team-workspace': 'workspaces', 'home-next': 'home-and-notifications' },
-    channel: { channel: 'chat-with-bots', 'channel-create': 'channels-and-dms', poll: 'polls', game: 'games', 'personal-bot': 'personal-bots' },
+    home: { home: 'home-and-notifications', 'first-steps': 'getting-started', 'team-workspace': 'workspaces', 'home-next': 'channels-and-dms' },
+    channel: { channel: 'chat-with-bots', 'channel-create': 'channels-and-dms', poll: 'polls', game: 'games', 'orbit-personal-bot': 'chat-with-bots', 'personal-bot': 'personal-bots' },
     dm: { dm: 'direct-messages', 'find-files': 'threads-files-and-search', 'dm-thread': 'threads-files-and-search' },
-    agents: { agents: 'sharing', workspace: 'agent-workspace', 'connect-agent': 'agents' },
-    'service-bots': { 'service-bots': 'service-bots', 'service-setup': 'service-bots' },
+    agents: { 'team-review': 'agent-workspace', 'team-flow': 'agent-workspace', agents: 'sharing', workspace: 'agent-workspace', 'connect-agent': 'agents' },
+    'service-bots': { 'orbit-service-bot': 'service-bots', 'service-bots': 'service-bots', 'service-setup': 'service-bots' },
   };
   for (const prefix of ['', '/ko']) {
     const html = await (await fetch(base + prefix)).text();
     assert.ok(html.includes(prefix ? '각자 쓰던 AI로,' : 'Your AI agents.'));
+    const hero = html.match(/<figure class="show"[\s\S]+?<\/figure>/)[0];
+    assert.ok(hero.includes(`data-light="/ohabout-assets/media/team-review${prefix ? '' : '-en'}.mp4"`));
+    assert.deepEqual([...hero.matchAll(/data-chapter="(\d+)"/g)].map(m => Number(m[1])), [0, 23, 40]);
+    assert.ok(hero.includes('Sophia') && hero.includes('Daniel') && hero.includes('data-narration-line'));
+    assert.doesNotMatch(html, /산책로|주말 모임|weekend plans|walking route|meetup guide/i);
     assert.ok(html.includes('Claude Code') && html.includes('Codex'));
     assert.ok(html.includes('href="#tour"') && html.includes('id="tour"'));
     assert.ok(html.includes(`href="${prefix}/docs/agent-workspace"`));
@@ -125,6 +130,12 @@ test('한영 홈의 탭과 각 장면이 밝게·어둡게 그림과 해당 동�
           assert.ok(Number(result.headers.get('content-length')) <= 400 * 1024, name + ' 은 400KB 이하여야 합니다.');
         }
       }
+    }
+    for (const route of ['/features/workspace', '/guides/share', '/use-cases/planning', '/docs/agent-workspace', '/docs/sharing']) {
+      const detail = await (await fetch(base + prefix + route)).text();
+      assert.match(detail, /data-enlarge/, route);
+      assert.match(detail, /<dialog class="zoom-dialog"/, route);
+      if (route.endsWith('planning') || route.endsWith('agent-workspace')) assert.ok(detail.includes('media/team-review'), route);
     }
     assert.doesNotMatch(html, /<track\b|data-preview|data-conversation-flow|section-\d+/i);
   }

@@ -19,28 +19,26 @@
   <a href="https://github.com/mr-yuns/ohabout/releases">Releases</a>
 </p>
 
-Oh! About is an open-source app for teams that work with AI. Use Claude Code, Codex or another supported agent on your Mac to investigate a request. Bring a teammate into the decision, continue the work in your private work area, then share the answer and files you reviewed in the original channel.
+**Oh! About is an open-source team messenger for Mac.** Instead of copying an agent’s findings into chat and pasting a teammate’s reply back into your prompt, review the question together in a channel. Each person works privately with their own agent. The team sees the questions, decisions and results you choose to share.
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/ohabout-preview-en-dark-still.webp">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ohabout-preview-en-still.webp">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ohabout-preview-en-dark.webp">
-  <img src="docs/images/ohabout-preview-en.webp" width="1176" height="744" alt="A release channel with a teammate's request and a private Codex work area drafting the announcement">
-</picture>
+## Will a payment retry create a second order?
 
-The Orbit release channel is a fictional example.
+[![Sophia and Daniel review the order ID policy in a shared channel and separate work areas](server/src/ohabout-site/media/team-review-en.webp)](https://www.ohabout.com/#tour)
 
-## What you can do
+**[Watch both sides of the review in 50 seconds](https://www.ohabout.com/#tour)** · No signup to watch. Orbit is a fictional team. Agent replies and test results are simulated.
 
-- **Work from a channel.** Open your private work area when you are ready. The first time you open it, Oh! About starts your agent session. Open it again to pick up where you left off. Teammates can each open their own work area.
-- **Ask a teammate for a decision.** Send a question in the channel, then continue with the answer in your work area. Choose the reply and files to share back with the team.
-- **Give a bot a place in the conversation.** Mention a personal bot with `@` for a chat reply. The owner chooses who can use it and handles requests for file edits or commands in their work area. With service bots enabled, channels can also receive events from GitHub, GitLab, Jira, Slack, Gmail and Google Calendar.
-- **Keep the conversation in one place.** Use channels and direct messages, with threads, reactions, mentions, pins, polls, scheduled messages, search and channel games. [Feature details (Korean)](docs/features.md)
+| Time | Who is working? | What gets handed over? |
+| --- | --- | --- |
+| 0:00 | Sophia investigates duplicate orders with Codex. | She asks QA if a retry should reuse the original order ID. |
+| 0:23 | Daniel checks the request with Claude in his own work area. | He records the decision to keep the original ID against Sophia’s question. |
+| 0:40 | Sophia resumes the task with the decision. | The original Codex session receives the decision and Sophia checks the results. |
 
-| Example | How it works |
-| --- | --- |
-| Prepare a release | Ask your agent to summarize changes. Ask a teammate which changes customers need to hear about, then share the reviewed announcement and attachments. |
-| Investigate an issue | Open the work area from the issue channel, give the agent relevant project context, then reply with the findings and the file you want a teammate to review. |
+## Working in a shared channel
+
+- **Ask in chat.** Mention an available personal bot with `@` to summarize decisions and open questions. [Watch a channel conversation](https://www.ohabout.com/docs/chat-with-bots)
+- **Hand off a task.** With channel workflows enabled, the next person’s agent uses the brief and previous results to suggest work. People confirm and start tasks, approve results and decide when to advance. [Watch the handoff](https://www.ohabout.com/#handoff) · [How it works](https://www.ohabout.com/docs/agent-workspace)
+- **Share selectively.** Send the reviewed replies and files back to a channel or direct message. [Watch the sharing demo](https://www.ohabout.com/docs/sharing)
+- **Keep talking.** Use threads, search shared files and links, run polls or play a game. Servers with service bots enabled can bring GitHub, GitLab and Jira events into channels. [Browse feature demos](https://www.ohabout.com/#demos)
 
 ## Supported AI agents
 
@@ -56,7 +54,7 @@ Install and sign in to the agent on your Mac with your own provider account. Ope
 1. Get **OhAbout** from the [Mac installation page](https://www.ohabout.com/install). It requires an Apple Silicon Mac with macOS 13 Ventura or later. The official app connects to the official server.
 2. Sign up with your email address. The app administrator approves the first company administrator. If your company administrator enables automatic signup, verify an email address from that domain to join directly. If approval is pending, sign in after it comes through.
 3. Connect an agent in Settings and select **Open your first personal task** in the getting started list. You don’t need a channel invitation.
-4. To work with teammates, select **Open work area** in a channel. Review the result and choose which replies and files to share. [User guide](https://www.ohabout.com/docs)
+4. Create a channel with one teammate and select **Open work area**. Send a review question, then bring the confirmed decision back into your task. [User guide](https://www.ohabout.com/docs)
 
 | Platform | Availability |
 | --- | --- |
