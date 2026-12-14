@@ -144,6 +144,7 @@ import { RemoteAi, remoteFolder, roomFolderFor, publicWorkspace } from './remote
 import { SvcRunner, MAX_RUNS as SVC_MAX_RUNS } from './serviceBots/runner.mjs';
 import { SvcHome } from './serviceBots/home.mjs';
 import { createExecute as createSvcExecute } from './serviceBots/execute.mjs';
+import { setAppDataDir } from './ai/sensitive.mjs';
 import { createSvcIpc } from './serviceBots/ipc.mjs';
 import { GoogleStore } from './serviceBots/google/store.mjs';
 import { GoogleService } from './serviceBots/google/service.mjs';
@@ -1128,6 +1129,8 @@ const isolationStatus = new IsolationStatus({
   runMcp: (id, prompt, o) => orchestrator.askMcpProbe(id, prompt, o),
 });
 orchestrator.isolation = isolationStatus;
+// 에이전트가 이 앱의 자료 폴더(로그인 토큰·열쇠)를 읽거나 고치지 않게 거절 규칙에 더해요(ai/sensitive.mjs, 보안 검토 4)
+setAppDataDir(app.getPath('userData'));
 orchestrator.isolationSupported = isolationSupported;
 // 앱이 켜질 때 남은 안전 실행 임시 홈(로그인 토큰 사본)을 나이와 상관없이 지워요. 같은 Mac 의 다른 ohabout이 지금 쓰는 것(주인 표시의 프로세스가 살아 있음)은 빼요.
 try { sweepIsolation({ warn: (t) => appLog.warn('isolation', t) }); } catch (e) { appLog.warn('isolation', '남은 안전 실행 임시 홈을 지우지 못했어요', e); } // hangul-ok: log
@@ -6246,6 +6249,14 @@ app.whenReady().then(async () => {
   nativeTheme.on('updated', updateDockIcon);
   nativeTheme.on('updated', vibrancyChanged);
   if (process.platform === 'darwin') systemPreferences.subscribeWorkspaceNotification('NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification', vibrancyChanged); // 실행 중 밝기가 바뀌어도 창 바탕색(창 크기를 줄일 때 잠깐 보임)을 맞춤
+  // 설정 파일의 로그인 토큰은 키체인으로 잠가 둡니다(store.mjs·configSecrets.mjs, 보안 검토 4). 창을 열기 전에 풀어 두고,
+  // 예전 판이 평문으로 둔 토큰은 이때 잠가 다시 씁니다. 풀지 못하면(키체인 접근 거절 등) 로그인하지 않은 것으로 보여요.
+  try {
+    const r = await store.openSecrets();
+    if (r.plain || r.failed) appLog.info('boot', `로그인 토큰 잠그기: 옮김 ${r.plain}, 풂 ${r.opened}, 풀지 못함 ${r.failed}`); // hangul-ok: log
+  } catch (e) {
+    appLog.warn('boot', '로그인 토큰을 풀지 못했어요', e); // hangul-ok: log
+  }
   // 0.5.0·0.5.1 이 키체인으로 잠가 둔 열쇠 파일을 옮깁니다(한 번만). 열쇠만 다시 잠그면 그때 받아 둔 대화는 그대로 읽힙니다.
   // 로그인을 되살리거나 보관소를 열기 전(창을 열기 전)에 합니다.
   try {

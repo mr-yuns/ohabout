@@ -13,7 +13,7 @@ import { fenceText } from '../src/lib/ticket.js';
 import { looksSensitive, findSensitive, explainSensitive, maskValue } from '../electron/secrets.mjs';
 import { NORMAL_ANSWERS, CODE_ANSWERS, SECRET_SAMPLES, CLI_SECRETS, CLI_FINE } from './fixtures/secretSamples.mjs';
 import { parseAnswer } from '../electron/draft.mjs';
-import { isSensitivePath, isSensitivePattern, SENSITIVE_GLOBS, SENSITIVE_FILES, SENSITIVE_DIRS, SENSITIVE_PATHS, claudeDenyRules, codexDenyGlobs, sensitiveInOutput } from '../electron/ai/sensitive.mjs';
+import { isSensitivePath, isSensitivePattern, SENSITIVE_GLOBS, SENSITIVE_FILES, SENSITIVE_DIRS, SENSITIVE_PATHS, claudeDenyRules, claudeReadDeny, claudeHomeDenyRules, setAppDataDir, codexDenyGlobs, sensitiveInOutput } from '../electron/ai/sensitive.mjs';
 import { matchesGlob } from 'node:path';
 import { insideFolder, touchesSensitive, judgeTool, claudeUserMode, claudeOptions, guardedWrite, chatPreToolUse, chatPostToolUse, splitHeredocs, gitChanges, GUARD_HOOK, GUARD_WAIT_MS, guardReason, INVESTIGATE_TOOLS, BLOCKED_TOOLS } from '../electron/ai/claude.mjs';
 import { permissionsWith, isolationConfig, codexThreadOptions, threadScopeProblem, ownAccess, chatAccess } from '../electron/ai/codex.mjs';
@@ -273,7 +273,7 @@ test('H1 질문 조사·요약은 내 Claude 설정을 싣지 않고, 읽기 도
   assert.deepEqual(q.allowedTools, []);
   for (const t of ['Bash', 'Write', 'Edit', 'WebFetch', 'WebSearch', 'Task', 'Skill']) assert.ok(q.disallowedTools.includes(t), t);
   assert.equal(q.settings.autoMemoryEnabled, false);
-  assert.deepEqual(q.settings.permissions.deny, claudeDenyRules());
+  assert.deepEqual(q.settings.permissions.deny, claudeReadDeny());
   assert.ok(q.settings.permissions.deny.some((r) => matchesGlob('.env', r.slice(5, -1))));
   assert.ok(q.maxTurns > 0 && q.maxTurns <= 100);
   assert.equal(q.permissionMode, 'default');
@@ -303,7 +303,26 @@ test('H1 질문 조사·요약은 내 Claude 설정을 싣지 않고, 읽기 도
   // "질문 조사 때 내 설정도 쓰기"를 켠 경우: 설정은 싣되 민감 파일 거절 규칙은 그대로
   const own = claudeOptions({ mode: 'question-own', cwd: '/w', system: 's' });
   assert.deepEqual(own.settingSources, ['user', 'project', 'local']);
-  assert.deepEqual(own.settings.permissions.deny, claudeDenyRules());
+  assert.deepEqual(own.settings.permissions.deny, claudeReadDeny());
+});
+
+test('보안 검토 4: 질문 조사·기준 문서·안전 실행은 작업 폴더 밖의 로그인·열쇠 폴더와 이 앱의 자료 폴더도 막아요(홈 기준 Claude 규칙, 절대 경로 판단)', () => {
+  setAppDataDir('/Users/me/dev-data');
+  try {
+    const home = claudeHomeDenyRules().map((r) => r.replace(/^(Read|Edit)\(/, '').slice(0, -1));
+    const hit = (p) => home.some((g) => matchesGlob(p, g.replace(/^~/, '/Users/me').replace(/^\/\//, '/')));
+    for (const p of ['/Users/me/.ssh/id_ed25519', '/Users/me/.aws/credentials', '/Users/me/Library/Keychains/login.keychain-db', '/Users/me/Library/Application Support/ohabout/config.json',
+      '/Users/me/Library/Application Support/OhAbout/session-key.bin', '/Users/me/.config/ohabout-cli/x', '/Users/me/dev-data/config.json']) {
+      assert.ok(hit(p), `홈 규칙 ${p}`);
+      if (!p.startsWith('/Users/me/dev-data')) assert.equal(isSensitivePath(p), true, `절대 경로 판단 ${p}`);
+    }
+    for (const p of ['/Users/me/work/src/a.js', '/Users/me/Library/Application Support/Code/x']) assert.equal(hit(p), false, p);
+    assert.ok(claudeHomeDenyRules().some((r) => r.startsWith('Edit(')), '고치기도 막음');
+    assert.deepEqual(claudeReadDeny(), [...claudeDenyRules(), ...claudeHomeDenyRules()]);
+    assert.ok(claudeHomeDenyRules().some((r) => r.includes('[dD][eE][vV]-[dD][aA][tT][aA]')), '지금 앱 자료 폴더(개발 실행 등)도 막음');
+    // 내 대화는 예전처럼 내 Claude 설정 그대로(앱이 거절 규칙을 더하지 않음, 홈 폴더 세션 원칙과 같음)
+    assert.equal(claudeOptions({ mode: 'chat', cwd: '/w', system: 's' }).settings?.permissions, undefined);
+  } finally { setAppDataDir(''); }
 });
 
 test('H1·H2 도구 판단: 질문 조사는 폴더 안 읽기만, 민감 파일·폴더 밖·다른 도구는 묻지 않고 막음', () => {

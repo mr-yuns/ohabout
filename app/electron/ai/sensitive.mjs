@@ -41,7 +41,9 @@ const SECRET_NAMED = [
 SENSITIVE_FILES.push(...SECRET_NAMED);
 
 // 폴더 이름(그 아래 전부)
-export const SENSITIVE_DIRS = ['.ssh', '.aws', '.kube', '.gnupg', '.azure', '.gcloud', '.docker', '.vault', 'secrets', '.secrets'];
+export const SENSITIVE_DIRS = ['.ssh', '.aws', '.kube', '.gnupg', '.azure', '.gcloud', '.docker', '.vault', 'secrets', '.secrets',
+  // 키체인 파일과 이 앱의 자료 폴더(로그인 토큰·열쇠, 보안 검토 4). 절대 경로로 물어도 isSensitivePath 가 알아봐요(띄어쓰기는 ? 로).
+  'Library/Keychains', 'Library/Application?Support/ohabout', 'Library/Application?Support/협업방', '.config/ohabout*']; // hangul-ok: 옛 앱 자료 폴더 이름(dataDir.mjs OLD_DATA_DIR_NAME)
 
 // 폴더와 파일을 함께 보는 경로
 export const SENSITIVE_PATHS = ['.git/config', '.git/credentials', '.git/modules/*/config', '.git/modules/*/*/config',
@@ -109,6 +111,25 @@ const foldCase = (glob) => glob.replace(/[a-z]/gi, (ch) => (ch.toLowerCase() ===
 
 /** Claude Code 의 읽기 거절 규칙. 파일 읽기뿐 아니라 내용 찾기·파일 찾기 결과에서도 빠지게 합니다. */
 export const claudeDenyRules = () => SENSITIVE_GLOBS.map((g) => `Read(${foldCase(g)})`);
+
+// 홈 기준 경로(보안 검토 4): 위 패턴(**/)은 Claude·Codex 에서 작업 폴더 기준이라, 작업 폴더 밖의 로그인·열쇠 폴더와 이 앱의 자료 폴더는 따로 막아요.
+export const HOME_SENSITIVE = ['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.azure', '.config/gh', 'Library/Keychains', ...appDataPaths()];
+// 이 앱의 자료 폴더(로그인 토큰·열쇠·대화 보관소).
+function appDataPaths() { return ['Library/Application Support/ohabout', 'Library/Application Support/협업방', '.config/ohabout*']; } // hangul-ok: 옛 앱 자료 폴더 이름(dataDir.mjs OLD_DATA_DIR_NAME)
+// 지금 앱 자료 폴더(개발 실행은 다른 곳일 수 있음). main.mjs 가 켤 때 정해요.
+let appDataDir = '';
+/** 지금 앱 자료 폴더(절대 경로)를 거절 규칙에 더해요. */
+export function setAppDataDir(dir) { appDataDir = typeof dir === 'string' && dir.startsWith('/') ? dir : ''; }
+/**
+ * Claude Code 의 홈 기준 거절 규칙(`~/…`, 절대 경로는 `//…`). 읽기(Read·Grep·Glob)와 고치기(Edit)를 함께 막아요.
+ * 내 대화(작업 공간·홈 폴더 세션)는 내 Claude 설정 그대로라 여기 규칙을 더하지 않아요.
+ */
+export const claudeHomeDenyRules = () => [
+  ...HOME_SENSITIVE.map((p) => `~/${p}/**`),
+  ...[appDataDir].filter((d) => typeof d === 'string' && d.startsWith('/')).map((d) => `/${d.replace(/\/+$/, '')}/**`),
+].flatMap((g) => [`Read(${foldCase(g)})`, `Edit(${foldCase(g)})`]);
+/** 질문 조사·기준 문서·안전 실행의 Claude 거절 규칙 전부(작업 폴더 기준 + 홈 기준). */
+export const claudeReadDeny = () => [...claudeDenyRules(), ...claudeHomeDenyRules()];
 
 /** Codex 샌드박스의 읽기 거절 패턴(작업 폴더 기준). */
 // Codex의 macOS seatbelt 프로필에는 규칙이 command 실행 환경으로 전달됩니다.
