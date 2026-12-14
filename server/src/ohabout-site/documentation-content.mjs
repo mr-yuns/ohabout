@@ -11,17 +11,17 @@ export const documentation = {
     releaseDescription: '최신 버전은 GitHub 릴리스에서 확인할 수 있어요. 아래에는 이전 Mac 버전의 변경 사항을 모았어요.',
     overview: {
       title: 'Oh! About이란?',
-      description: '채널과 다이렉트 메시지에서 대화하고, 필요할 때 에이전트와 봇을 불러 함께 정리하고 공유하세요.',
+      description: '각자 Mac에서 쓰는 에이전트로 동료의 결과를 검토하고 이어서 일할 수 있는 팀 메신저예요.',
       sections: [
         ['team', '무엇을 할 수 있나요?', [
-          '여러 사람과 나눌 이야기는 채널로, 한 사람과 나눌 이야기는 다이렉트 메시지로 보내요. 메시지에 나온 일정 후보를 봇에게 정리해 달라고 하거나, 투표를 올려 결정을 모을 수 있어요.',
-          '더 살펴볼 내용이 있으면 내 Mac의 에이전트와 작업 공간에서 이어가세요. 답이 준비되면 직접 읽어 보고, 보낼 문장과 파일을 선택해 요청을 받은 곳에 공유할 수 있어요.',
+          '개발자가 수정한 내용을 채널에 공유하면 QA 담당자는 자신의 작업 공간에서 그 내용을 검토할 수 있어요. 동료와 합의한 답은 원래 질문에 남고, 질문한 사람은 그 결정으로 기존 작업을 이어갈 수 있어요.',
+          '가벼운 질문은 채널이나 다이렉트 메시지에서 @로 봇을 불러 물어보세요. 작업 공간에서 조사한 내용은 필요한 답과 파일만 골라 공유할 수 있어요.',
         ]],
         ['first-step', '처음이라면', [
-          'Mac 앱을 설치하고 초대받은 워크스페이스에 들어가 첫 메시지를 보내 보세요. 에이전트 연결은 대화를 시작한 뒤에 해도 돼요.',
+          '동료 한 명과 채널을 만들어 검토할 일 한 가지를 올려 보세요. 혼자 시작할 때는 에이전트에서 첫 개인 작업을 열어요.',
         ]],
       ],
-      links: [['doc-start', '첫 메시지 보내기'], ['doc-home', '홈 둘러보기'], ['doc-agents', '내 에이전트 연결하기']],
+      links: [['doc-agent-workspace', '동료와 검토하기'], ['doc-start', '설치와 첫 시작'], ['doc-home', '홈 둘러보기'], ['doc-agents', '내 에이전트 연결하기']],
     },
     'doc-start': {
       title: '설치와 첫 시작',
@@ -340,6 +340,14 @@ export const documentation = {
           '연결한 에이전트와 작업 폴더를 확인하고, 필요한 참고 파일을 추가해요.',
           '알아보고 싶은 내용을 보내고, 도구 사용이나 파일 변경을 요청받으면 작업에 필요한 범위인지 확인해요.',
         ]],
+        ['team-flow', '개발 결과를 QA에 넘기기', [
+          '작업 흐름을 사용하는 채널에서만 단계별 제안을 받을 수 있어요. 각자 실행할 Mac에서 에이전트를 연결하고 채널의 진행 현황에서 참여 설정을 확인해요.',
+        ], [
+          '채널에 목표와 참고할 자료를 올리고 개발과 QA 단계를 설정해요. 각 단계의 담당 역할과 구성원을 확인해요.',
+          '개발 담당자가 작업 결과를 검토해 공유하고 QA 단계로 넘겨요. QA 담당자의 에이전트가 기획과 앞 단계의 결과를 참고해 검증할 일을 제안해요.',
+          'QA 담당자가 제안을 검토하고 할 일을 확정해요. 시작을 누르면 자기 작업 공간에서 진행돼요. 정책이 모호하면 결정 요청을 보내세요.',
+          '진행 현황에서 답을 기다리는 항목을 확인해요. 담당자가 결과를 승인해 채널에 공유하고 다음 단계로 넘겨요.',
+        ]],
         ['channel-work', '채널 자료로 협업 시작하기', [
           '담당자가 작업 공간 열기를 누르면 개인 플랫폼 세션이 열려요. 기능 개발이나 이슈 처리 채널에 목표·링크·Markdown이 있으면 내 역할에 맞는 첫 작업을 시작해요. 기존 세션을 연결해 진행한 일부터 이어갈 수도 있어요.',
           '동료의 판단이 필요하면 결정 요청에 보낼 내용과 담당자를 확인해요. 상대는 내 작업 공간에서 검토를 선택해 답을 작성해요. 논의를 계속하려면 답변만 보내기를, 합의한 내용이라면 이 답으로 결정을 눌러 원래 질문에 남겨요. 결정이 기록되면 요청한 사람은 결정을 반영해 이어가기를 눌러 다음 작업을 진행해요.',
@@ -444,17 +452,17 @@ export const documentation = {
     releaseDescription: 'See the latest version on GitHub. Notes for earlier Mac releases are listed below.',
     overview: {
       title: 'What is Oh! About?',
-      description: 'Talk in channels and direct messages, then bring in an agent or bot to organize and share what matters.',
+      description: 'A team messenger where each person can review shared work with the agent on their own Mac.',
       sections: [
         ['team', 'What can you do with it?', [
-          'Talk about a shared topic in a channel or keep a one-to-one conversation in a direct message (DM). Ask a bot to collect the dates people have suggested, or open a poll to make a decision together.',
-          'When something needs a closer look, keep working with an agent on your Mac. Read its answer, choose the words and files you want to send, and share them back in the original conversation.',
+          'When a developer shares a fix in a channel, QA can review it privately with their own agent. A confirmed decision stays with the question and can be brought into the original task.',
+          'For quick questions, mention a bot in a channel or direct message. When working privately, choose the replies and files to send back.',
         ]],
         ['first-step', 'Start here', [
-          'Install the Mac app, open the workspace you were invited to, and send your first message. You can connect an agent later.',
+          'Try reviewing a single issue with a teammate in a channel, or open a personal task in Agents to start alone.',
         ]],
       ],
-      links: [['doc-start', 'Send your first message'], ['doc-home', 'Explore Home'], ['doc-agents', 'Connect your agent']],
+      links: [['doc-agent-workspace', 'Review with a teammate'], ['doc-start', 'Get started'], ['doc-home', 'Explore Home'], ['doc-agents', 'Connect your agent']],
     },
     'doc-start': {
       title: 'Install and get started',
@@ -772,6 +780,14 @@ export const documentation = {
           'Start a task from Agents in the sidebar. If you are in a channel or a direct message, open the conversation’s workspace.',
           'Confirm the connected agent and working folder, then select the files you need as references.',
           'Send your request. If the agent asks to use a tool or change a file, check that the request fits the task before approving.',
+        ]],
+        ['team-flow', 'Hand off a fix to QA', [
+          'Stage suggestions require a channel with workflows enabled. Connect an agent on each Mac and check participation in the channel progress view.',
+        ], [
+          'Share the goal and reference material. Set up engineering and QA stages and check the roles and members for each.',
+          'Engineering reviews the result, shares it and hands it to QA. The QA agent uses the brief and the previous result to propose checks.',
+          'QA reviews and confirms the tasks. Choose Start to run a task in your own work area. Request a decision if a policy is unclear.',
+          'Check which answers are pending in the progress view. Review the result before sharing it and moving to the next stage.',
         ]],
         ['channel-work', 'Start from shared channel materials', [
           'Select Open work area to start your private platform session. In a feature or issue channel with a goal, links or Markdown, your agent starts work using the materials and your role. You can also connect an existing session.',

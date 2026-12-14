@@ -61,7 +61,7 @@ function media(c, id) {
     return `<figure class="shot">${picture(id, f.alt, false, lang)}<figcaption><span>${t.captured}</span>
       <a class="textlink" data-overview href="${poster}" target="_blank" rel="noopener">${icon('expand')}${t.enlarge}</a></figcaption></figure>`;
   }
-  return `<figure class="shot">${picture(id, f.alt, false, lang)}<figcaption><span>${t.captured}</span></figcaption></figure>`;
+  return `<figure class="shot">${picture(id, f.alt, false, lang)}<figcaption><span>${t.captured}</span>${enlargeButton(c)}</figcaption></figure>`;
 }
 
 function featureTabs(c, selected) {
@@ -100,17 +100,13 @@ function orbitPreview(c, id, title) {
 function orbitTour(c) {
   const { lang, t } = c;
   const l = landing[lang];
-  const scenes = [
-    ['orbit-personal-bot', l.bots[0]], ['orbit-decision', l.steps[0]],
-    ['orbit-share', l.steps[1]], ['orbit-service-bot', l.bots[1]],
-  ].map(([id, labels]) => ({ id, [lang]: labels }));
-  return `<section class="platforms" id="tour" tabindex="-1">
-    <h2>${esc(l.platforms)}</h2>
-    <ul>${platformMarks}<li>${icon('link')}ACP</li></ul>
-  </section>
-  <section class="solo">
-    <div><h2>${esc(l.personal)}</h2><p>${esc(l.personalBody)}</p>${textLink(url(lang, 'doc-agents'), l.guide)}</div>
-    ${orbitPreview(c, 'orbit-connect', l.personal)}
+  const scenes = ['channel', 'orbit-hero', 'orbit-decision', 'orbit-share'].map(id => ({ id, [lang]: l.previews[id] }));
+  return `<section class="handoff" id="handoff">
+    <h2>${esc(l.handoff)}</h2>
+    <p>${esc(l.handoffClip)}</p>
+    ${orbitPreview(c, 'team-flow', l.handoffClip)}
+    <ol>${l.stages.map(([role, body]) => `<li><h3>${esc(role)}</h3><p>${esc(body)}</p></li>`).join('')}</ol>
+    <p>${esc(l.optional)} ${textLink(url(lang, 'doc-agent-workspace'), t.seeGuide)}</p>
   </section>
   <section class="workflow" data-tabs>
     <h2>${esc(l.example)}</h2><p>${esc(l.story)}</p>
@@ -120,10 +116,21 @@ function orbitTour(c) {
         ${orbitPreview(c, id, name)}
         <p>${esc(body)} ${textLink(url(lang, doc), t.seeGuide)}</p>
       </div>`).join('')}
-    <small>${esc(l.sample)}</small>
+    ${textLink(url(lang, 'use-cases'), t.useCases)}
   </section>
-  <details class="more-scenes"><summary>${esc(l.more)}</summary>${homeTour(c)}</details>`;
+  <section class="platforms">
+    <h2>${esc(l.platforms)}</h2>
+    <ul>${platformMarks}<li>${icon('link')}ACP</li></ul>
+  </section>
+  <section class="solo">
+    <div><h2>${esc(l.personal)}</h2><p>${esc(l.personalBody)}</p>${textLink(url(lang, 'doc-agents'), l.guide)}</div>
+    ${orbitPreview(c, 'orbit-connect', l.personal)}
+  </section>
+  <details class="more-scenes" id="demos"><summary>${esc(l.more)}</summary>${homeTour(c)}</details>`;
 }
+
+// The three handoff points match the 50-second Orbit recording in both languages and themes.
+const reviewChapters = [0, 23, 40];
 
 function product(c) {
   const { t, lang } = c;
@@ -139,7 +146,12 @@ function product(c) {
         ${buttonLink('#tour', l.demo, 'play', 'btn demo')}
       </div>
       <div class="req">${t.requirements} · <a href="${url(lang, 'install')}">${esc(l.setup)}</a></div>
-      <div class="show">${picture('orbit-hero', t.heroAlt, true, lang)}</div>
+      <figure class="show" id="tour" tabindex="-1" aria-label="${esc(l.demo)}">${picture('team-review', l.previews['team-review'][1], true, lang)}
+        <figcaption>
+          <div class="chapters" data-chapters hidden>${l.chapters.map((label,index) => `<button type="button" data-chapter="${reviewChapters[index]}" data-narration="${esc(l.narration[index])}"><time>0:${String(reviewChapters[index]).padStart(2, '0')}</time>${esc(label)}</button>`).join('')}</div>
+          ${enlargeButton(c)}
+        </figcaption><p class="scene-caption" data-narration-line>${esc(t.heroAlt)}</p></figure>
+      <small class="demo-note">${esc(l.sample)}</small>
     </section>
     ${orbitTour(c)}
     <section id="iphone" class="phones" aria-labelledby="phones-heading">
@@ -152,7 +164,7 @@ function product(c) {
     </section>
     <section class="start"><div><h2>${esc(l.source)}</h2><p>${esc(l.sourceBody)}</p>
       <div class="source-links">${textLink(PUBLIC_REPOSITORY, 'GitHub')}${textLink(PUBLIC_REPOSITORY + '/blob/main/' + contributing, l.contribute)}</div></div>
-      ${buttonLink(url(lang, 'doc-start'), l.guide, 'arrow')}</section>
+      ${buttonLink(url(lang, 'doc-start'), t.seeGuides, 'arrow')}</section>
   </main>`;
 }
 
@@ -172,12 +184,14 @@ function casesPage(c) {
     </main>`;
   }
   const data = useCases[example], fId = data.feature, f = features[fId][lang];
+  const exampleClip = data.scene ?? fId;
+  const alt = data.scene ? landing[lang].previews[data.scene][1] : f.alt;
   return `<main id="content" tabindex="-1" class="wrap page">
     ${head(intro.title, intro.description, { crumb: crumbs(c, [t.useCases, url(lang, 'use-cases')], [intro.label]) })}
     <section id="cases" aria-label="${t.scenarios}">${caseTabs(c, example)}
       <div class="two"><div class="panel"><h2>${t.guideSteps}</h2>${listSteps(intro.steps)}
         <p class="after-steps">${textLink(url(lang, featureRoute(fId)), t.relatedFeature)}</p></div>
-        <figure class="shot">${picture(fId, f.alt, false, lang)}<figcaption><span>${t.caseCapture}</span></figcaption></figure></div>
+        <figure class="shot">${picture(exampleClip, alt, false, lang)}<figcaption><span>${t.caseCapture}</span>${enlargeButton(c)}</figcaption></figure></div>
       <div class="note"><b>${t.caseResult}</b> ${esc(intro.outcome)} ${textLink(url(lang, guideKey(fId)), t.relatedGuide)}</div>
     </section>
   </main>`;
@@ -302,7 +316,7 @@ export function renderOhaboutPage({ lang = DEFAULT_SITE_LANG, info = null, appro
   const desc = pageDescription(c);
   const page = renderContent(c);
   const canonical = c.origin + url(lang, route);
-  const zoom = route === 'features' || route === 'product' ? `<dialog class="zoom-dialog" aria-labelledby="zoom-title">
+  const zoom = page.includes('data-clip') ? `<dialog class="zoom-dialog" aria-labelledby="zoom-title">
     <div class="zoom-head"><h2 id="zoom-title">${c.t.screenshot}</h2><button type="button" class="btn sm ghost" data-close-zoom>${icon('close')}${c.t.close}</button></div>
     <div data-zoom-body></div></dialog>` : '';
   return `<!doctype html><html lang="${lang}"><head>

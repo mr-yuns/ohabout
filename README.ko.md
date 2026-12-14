@@ -19,28 +19,26 @@
   <a href="https://github.com/mr-yuns/ohabout/releases">릴리스</a>
 </p>
 
-Oh! About은 AI와 함께 일하는 팀을 위한 오픈소스 앱이에요. 내 Mac에서 Claude Code나 Codex 같은 에이전트로 요청을 살펴보세요. 동료에게 결정을 묻고 나만 보는 작업 공간에서 이어서 일한 뒤, 검토한 답과 파일을 원래 채널에 공유할 수 있어요.
+**Oh! About은 팀원 각자가 Mac에 연결한 AI와 함께 일하는 오픈소스 메신저입니다.** 에이전트가 정리한 내용을 메신저에 붙여 넣고, 동료의 답을 찾아 원래 작업에 다시 옮기던 과정을 한 채널에서 이어갑니다. 질문과 결정은 함께 보고, 조사 과정과 초안은 각자의 작업 공간에 둡니다.
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/images/ohabout-preview-dark-still.webp">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/ohabout-preview-still.webp">
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ohabout-preview-dark.webp">
-  <img src="docs/images/ohabout-preview.webp" width="1176" height="744" alt="출시 채널에 동료의 요청이 보이고, 나만 보는 작업 공간에 Codex가 작성한 공지 초안이 열린 화면">
-</picture>
+## 결제를 다시 시도해도 주문이 한 건만 만들어질까요?
 
-Orbit 출시 채널은 시연용 사례예요.
+[![개발자 Sophia와 QA 담당자 Daniel이 주문 번호 정책을 검토하는 채널과 개인 작업 공간](server/src/ohabout-site/media/team-review.webp)](https://www.ohabout.com/ko#tour)
 
-## 할 수 있는 일
+**[두 사람의 화면을 오가는 50초 시연 보기](https://www.ohabout.com/ko#tour)** · 가입 없이 볼 수 있습니다. Orbit은 가상의 팀이며 AI 답변과 테스트 결과는 예시입니다.
 
-- **채널에서 일을 시작해요.** 준비가 되면 나만 보는 작업 공간을 열어요. 처음 열 때 내 에이전트 세션이 시작되고, 다시 열면 하던 일부터 이어져요. 동료도 각자의 작업 공간을 열 수 있어요.
-- **동료에게 결정을 물어요.** 채널에서 질문을 보내고, 답을 받아 내 작업 공간에서 일을 이어가요. 팀에 보낼 답과 파일을 직접 골라 공유해요.
-- **대화에 봇을 불러요.** 채널에서 `@`로 개인 봇을 불러 대화해요. 봇 주인이 누가 부를 수 있는지 정하고, 파일을 고치거나 명령을 실행할 요청은 자기 작업 공간에서 처리해요. 서비스 봇이 켜진 서버에서는 GitHub, GitLab, Jira, Slack, Gmail, Google Calendar에서 온 이벤트도 채널에서 받아요.
-- **한곳에서 대화를 이어가요.** 채널과 다이렉트 메시지에서 스레드, 반응, 멘션, 고정, 투표, 예약 전송, 검색, 채널 게임을 쓸 수 있어요. [기능 자세히 보기](docs/features.md)
+| 시각 | 누가 무엇을 하나요? | 다음 사람이 받는 내용 |
+| --- | --- | --- |
+| 0:00 | 개발자 Sophia가 Codex로 중복 주문 원인을 조사합니다. | QA 담당자에게 “처음 주문 번호를 그대로 써도 되나요?”라는 질문을 보냅니다. |
+| 0:23 | Daniel이 자신의 작업 공간에서 Claude와 검토합니다. | 처음 주문 번호를 유지한다는 결정이 원래 질문에 남습니다. |
+| 0:40 | Sophia가 **결정을 반영해 이어가기**를 선택합니다. | 처음 작업하던 Codex 세션에서 결정에 따라 작업하고 검증 결과를 확인합니다. |
 
-| 사례 | 이렇게 써요 |
-| --- | --- |
-| 출시 준비 | 에이전트에게 변경 사항 정리를 맡겨요. 고객에게 무엇을 알릴지 동료에게 묻고, 검토한 공지와 첨부 파일을 공유해요. |
-| 이슈 조사 | 이슈 채널에서 작업 공간을 열고 에이전트에게 필요한 프로젝트 자료를 제공해요. 조사한 내용과 동료에게 검토받을 파일을 골라 답장해요. |
+## 같은 채널에서 함께 일하는 방법
+
+- **채팅에서 바로 묻기** — 대화가 길어지면 허용된 개인 봇을 `@`로 불러 결정 사항과 남은 질문을 정리합니다. [채팅 시연](https://www.ohabout.com/ko/docs/chat-with-bots)
+- **담당자에게 넘기기** — 작업 흐름을 켠 채널에서는 다음 담당자의 에이전트가 목표와 앞 단계 결과를 바탕으로 할 일을 제안합니다. 사람이 확인하고 시작하며, 결과를 올리고 다음 단계로 넘길 때도 승인합니다. [인계 시연](https://www.ohabout.com/ko#handoff) · [작업 흐름 설계](docs/flow-design.md)
+- **선택해서 공유하기** — 내 Mac에서 검토한 답과 파일을 골라 채널이나 다이렉트 메시지로 돌려보냅니다. [결과 공유 시연](https://www.ohabout.com/ko/docs/sharing)
+- **평소처럼 대화하기** — 스레드, 파일과 링크 검색, 투표와 게임을 지원합니다. 서버에서 서비스 봇을 켜면 GitHub·GitLab·Jira 등의 이벤트도 채널에서 받을 수 있습니다. [기능별 시연](https://www.ohabout.com/ko#demos)
 
 ## 지원하는 AI 에이전트
 
@@ -56,7 +54,7 @@ Mac에 에이전트를 설치하고 해당 서비스의 내 계정으로 로그�
 1. [Mac 설치 페이지](https://www.ohabout.com/ko/install)에서 **OhAbout**을 받아요. Apple Silicon Mac과 macOS 13 Ventura 이상이 필요해요. 공식 앱은 공식 서버에 연결돼요.
 2. 회사 이메일로 가입할 때 첫 회사 관리자는 앱 관리자의 승인을 받아요. 회사 관리자가 바로 가입을 허용했다면 같은 도메인의 이메일 인증으로 가입할 수 있어요. 승인 대기가 표시되면 승인 후 로그인해요.
 3. 설정에서 에이전트를 연결해요. 채널 초대가 없어도 시작 목록에서 **첫 개인 작업 열기**를 눌러 시작할 수 있어요.
-4. 동료와 함께하려면 채널의 **작업 공간 열기**를 눌러요. 결과를 검토한 뒤 채널에 보낼 내용과 파일을 골라요. [사용 안내](https://www.ohabout.com/ko/docs)
+4. 동료 한 명과 채널을 만들고 **작업 공간 열기**를 눌러요. 검토할 질문을 하나 보내고, 동료가 확정한 답을 원래 작업에 반영해 보세요. [사용 안내](https://www.ohabout.com/ko/docs)
 
 | 플랫폼 | 지원 현황 |
 | --- | --- |

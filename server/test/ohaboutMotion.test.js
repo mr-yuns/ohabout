@@ -48,6 +48,14 @@ function page({ system = 'light', saved = null, reduce = false, clips = 0 } = {}
     const box = element({ querySelector: selector => ({ video, '.clip-pause': button, picture })[selector] ?? null, closest: selector => selector === '[hidden]' && panel.hidden ? panel : null });
     return { box, video, button, picture, panel };
   });
+  const chapterButtonsForVideo = [0, 23, 40].map(time =>
+    element({ dataset: { chapter: String(time), narration: 'scene ' + time } }));
+  const caption = element({ textContent: 'Overview' });
+  const chapters = element({
+    hidden: true,
+    closest: () => element({ querySelector: selector => selector === 'video' ? clipBoxes[0].video : caption }),
+    querySelectorAll: () => chapterButtonsForVideo,
+  });
   const observers = [];
   const mutations = [];
   class FakeIntersectionObserver { constructor(run) { this.run = run; observers.push(this); } observe() {} }
@@ -56,6 +64,7 @@ function page({ system = 'light', saved = null, reduce = false, clips = 0 } = {}
   const documentElement = element();
   const document = element({
     documentElement, readyState: 'complete', body: element(), hidden: false,
+    querySelector: selector => selector === '[data-chapters]' && clips ? chapters : null,
     querySelectorAll: selector => ({
       'picture source[data-dark]': sources, '[data-theme-toggle]': [toggle], '[data-tabs]': [tabs, ...panels],
       '[data-clip]': clipBoxes.map(clip => clip.box), '[data-panel]': panels,
@@ -70,7 +79,7 @@ function page({ system = 'light', saved = null, reduce = false, clips = 0 } = {}
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
   });
   const tick = () => { for (const watcher of mutations) watcher.run(); }; // 패널의 hidden 이 바뀌면 브라우저가 부르는 것과 같아요.
-  return { documentElement, sources, toggle, storage, chapterButtons, panels, darkQuery, clipBoxes, visible, tick };
+  return { chapters, chapterButtonsForVideo, caption, documentElement, sources, toggle, storage, chapterButtons, panels, darkQuery, clipBoxes, visible, tick };
 }
 
 test('저장한 밝기가 없으면 시스템 설정을 따르고, 어두운 그림도 함께 맞춘다', () => {
@@ -217,4 +226,25 @@ test('스크립트가 없으면 영상 대신 정지 그림만 보인다', () =>
   assert.match(html, /<div class="clip" data-clip><picture>/);
   assert.match(html, /<video\b[^>]*\bhidden\b/);
   assert.match(css, /\.clip video\[hidden\], \.clip picture\[hidden\] \{ display: none; \}/);
+});
+
+test('review chapters track the speaker, support seeking while paused and reset on loop', () => {
+  const { clipBoxes: [hero], visible, chapters, chapterButtonsForVideo: buttons, caption } = page({ clips: 1 });
+  visible(0, 1);
+  const { video } = hero;
+  video.currentTime = 0;
+  video.dispatchEvent(new Event('loadedmetadata'));
+  assert.equal(chapters.hidden, false);
+  assert.equal(caption.textContent, 'scene 0');
+  video.currentTime = 23.2;
+  video.dispatchEvent(new Event('timeupdate'));
+  assert.equal(caption.textContent, 'scene 23');
+  hero.button.dispatchEvent(new Event('click'));
+  buttons[2].dispatchEvent(new Event('click'));
+  assert.equal(video.currentTime, 40);
+  assert.equal(video.playing, false);
+  assert.equal(caption.textContent, 'scene 40');
+  video.currentTime = 0;
+  video.dispatchEvent(new Event('timeupdate'));
+  assert.deepEqual(buttons.map(btn => btn.getAttribute('aria-pressed')), ['true', 'false', 'false']);
 });

@@ -38,25 +38,11 @@ ready(() => {
     });
   }
 
-  // 짧은 알림: 준비 중인 링크의 안내를 화면 아래에 잠깐 보여 줘요(스크린 리더에는 role="status" 로 읽혀요).
-  // 낭독기는 이미 있던 실시간 영역의 변화만 읽는 경우가 많아, 알림 칸은 처음부터 비워 둔 채 만들어 둬요.
-  let toast;
-  let toastTimer;
-  const sayItems = document.querySelectorAll('[data-say]');
-  if (sayItems.length) {
-    toast = document.createElement('div');
-    toast.className = 'toast';
-    toast.setAttribute('role', 'status');
-    document.body.append(toast);
-  }
-  for (const item of sayItems) {
-    item.addEventListener('click', event => {
-      event.preventDefault();
-      toast.textContent = item.dataset.say;
-      toast.classList.add('on');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove('on'), 3200);
-    });
+  const tour = document.querySelector('#demos');
+  if (tour) {
+    const revealTour = () => { if (window.location.hash === '#demos') tour.open = true; };
+    revealTour();
+    window.addEventListener('hashchange', revealTour);
   }
 
   // 탭: [data-tabs] 안의 [data-tab] 단추가 같은 이름의 [data-panel]을 보여 줘요(안쪽 [data-tabs]는 따로 움직여요).
@@ -160,6 +146,30 @@ ready(() => {
     syncClips();
   }
 
+  const chapters = document.querySelector('[data-chapters]');
+  if (chapters) {
+    const video = chapters.closest('figure').querySelector('video');
+    const buttons = [...chapters.querySelectorAll('[data-chapter]')];
+    const caption = chapters.closest('figure').querySelector('[data-narration-line]');
+    const original = caption.textContent;
+    const syncTime = () => {
+      chapters.hidden = reduceMotion.matches || !video.dataset.shown;
+      const current = buttons.filter(button => video.currentTime >= Number(button.dataset.chapter)).pop();
+      const line = chapters.hidden ? original : current?.dataset.narration ?? original;
+      if (caption.textContent !== line) caption.textContent = line;
+      for (const button of buttons) {
+        const pressed = String(button === current);
+        if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+      }
+    };
+    for (const button of buttons) button.addEventListener('click', () => {
+      video.currentTime = Number(button.dataset.chapter);
+      syncTime();
+    });
+    for (const type of ['loadedmetadata', 'timeupdate', 'error']) video.addEventListener(type, syncTime);
+    reduceMotion.addEventListener?.('change', syncTime);
+  }
+
   for (const button of document.querySelectorAll('[data-copy]')) {
     const code = button.parentElement.querySelector('[data-command]');
     const word = button.querySelector('span');
@@ -188,26 +198,32 @@ ready(() => {
     });
   }
 
-  // 화면 크게 보기: 그림을 큰 창에 한 번 더 보여 줘요. 창을 못 쓰는 브라우저에서는 전체 화면 그림 링크가 새 탭으로 열려요.
+  // The dialog provides native playback, seeking and full screen even when autoplay is off.
   const zoom = document.querySelector('.zoom-dialog');
   if (zoom && typeof zoom.showModal === 'function') {
     const close = zoom.querySelector('[data-close-zoom]');
     let opener;
+    let inlineVideo;
     const open = (trigger, figure) => {
       const picture = figure.querySelector('picture');
       if (!picture) return;
       opener = trigger;
       const body = [picture.cloneNode(true)];
-      const clip = figure.querySelector('[data-clip] video[data-shown]');
-      if (clip && !reduceMotion.matches) {
-        // 영상이 재생 중이던 그림은 크게 보기 창에서도 영상으로 보여 줘요(창이 열려 있는 동안 바깥 영상은 멈춰요).
+      const clip = figure.querySelector('[data-clip] video');
+      inlineVideo = clip;
+      if (clip) {
         const big = document.createElement('video');
-        big.muted = true; big.loop = true; big.playsInline = true; big.className = clip.className;
+        big.muted = true;
+        big.controls = true;
+        big.playsInline = true;
+        big.className = clip.className;
         big.setAttribute('aria-label', clip.getAttribute('aria-label') || '');
-        big.poster = clip.poster;
-        big.src = clip.getAttribute('src');
+        big.poster = clipPoster({ video: clip });
+        big.src = clipSrc({ video: clip });
+        if (clip.dataset.shown && clip.currentTime && !clip.ended) big.currentTime = clip.currentTime;
         body[0] = big;
-        big.play()?.catch(() => { /* 막히면 첫 장면으로 멈춰 있어요 */ });
+        // A deliberate play action is still available with reduced motion or paused previews.
+        if (!reduceMotion.matches && !userPaused) big.play()?.catch(() => {});
       }
       zoom.querySelector('[data-zoom-body]').replaceChildren(...body);
       document.dispatchEvent(new CustomEvent('ohabout-zoom', { detail: true }));
@@ -227,6 +243,11 @@ ready(() => {
     close.addEventListener('click', () => zoom.close());
     zoom.addEventListener('click', event => { if (event.target === zoom) zoom.close(); });
     zoom.addEventListener('close', () => {
+      const played = zoom.querySelector('video');
+      if (played && inlineVideo?.dataset.shown && played.currentSrc === inlineVideo.currentSrc) {
+        inlineVideo.currentTime = played.currentTime;
+      }
+      inlineVideo = null;
       zoom.querySelector('[data-zoom-body]').replaceChildren();
       document.dispatchEvent(new CustomEvent('ohabout-zoom', { detail: false }));
       if (opener?.isConnected) opener.focus({ preventScroll: true });

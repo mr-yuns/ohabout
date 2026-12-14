@@ -45,5 +45,5 @@ export function renderGuideExample(lang, route) {
   if (!scenes.length) return '';
   return `<div class="documentation-example" data-tabs>${sceneChips(lang, scenes, EXAMPLES[lang], ' chips-top')}
     ${scenes.map((scene, i) => `<figure class="shot" data-panel="${scene.id}"${i ? ' hidden' : ''}>${picture(scene.id, scene[lang][0] + ': ' + scene[lang][1], false, lang)}
-      <figcaption><span>${escape(scene[lang][1])}</span></figcaption></figure>`).join('')}</div>`;
+      <figcaption><span>${escape(scene[lang][1])}</span><button class="textlink enlarge" type="button" data-enlarge hidden>${escape(copy[lang].enlarge)}</button></figcaption></figure>`).join('')}</div>`;
 }
