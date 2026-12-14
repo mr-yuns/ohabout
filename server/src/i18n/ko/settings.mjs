@@ -635,6 +635,8 @@ export default {
     kindRequest: '요청 사항',
     kindIssue: '이슈',
     statusNew: '새 요청',
+    newOnly: '새 것만',
+    noNew: '새 의견이 없어요.',
     statusSeen: '확인함',
     statusDone: '끝냄',
     needKind: '종류를 선택해 주세요.',

@@ -500,18 +500,21 @@ export function AiPermissionsPage({ room, user, rooms, spaces, spaceId, onBack }
 export function ReportsPage({ room, onBack }) {
   const { t } = useT();
   const api = useCallback((...args) => room.api(...args), [room]);
-  return <Page title={t('settings.nav.reports')} onBack={onBack}><ReportsList api={api} /></Page>;
+  const pullRef = useRef(null);
+  return <Page title={t('settings.nav.reports')} onBack={onBack} onPull={() => pullRef.current?.()}><ReportsList api={api} pullRef={pullRef} /></Page>;
 }
 // 설정 › 신고 관리(앱 관리자 + 신고 기능): Mac 과 같은 목록(GET /api/admin/reports)을 상태로 거르고, 신고를 눌러 처리 상태·메모를 저장해요.
 export function ModerationPage({ room, onBack }) {
   const { t } = useT();
   const api = useCallback((...args) => room.api(...args), [room]);
-  return <Page title={t('settings.nav.moderation')} onBack={onBack}><p className="page-lead">{t('settings.moderationSub')}</p><ReportsList api={api} admin /></Page>;
+  const pullRef = useRef(null);
+  return <Page title={t('settings.nav.moderation')} onBack={onBack} onPull={() => pullRef.current?.()}><p className="page-lead">{t('settings.moderationSub')}</p><ReportsList api={api} admin pullRef={pullRef} /></Page>;
 }
 export function BlocksPage({ room, onBack, toast }) {
   const { t } = useT();
   const api = useCallback((...args) => room.api(...args), [room]);
-  return <Page title={t('settings.nav.blocked')} onBack={onBack}><BlockedList api={api} toast={toast} /></Page>;
+  const pullRef = useRef(null);
+  return <Page title={t('settings.nav.blocked')} onBack={onBack} onPull={() => pullRef.current?.()}><BlockedList api={api} toast={toast} pullRef={pullRef} /></Page>;
 }
 
 /** 계정 전환: 이 폰에 로그인해 둔 다른 계정으로 비밀번호 없이 바꾸고, 다른 계정을 추가합니다(지금 계정은 로그아웃하지 않고 세워 둠). */

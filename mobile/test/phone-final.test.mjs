@@ -142,12 +142,12 @@ test('앱 정보: 카드 없는 앱 아이콘 머리, 이 앱이 지키는 것�
   });
 });
 
-test('내 신고·차단한 사용자: 당겨서 새로 고침 칸이 맨 위, 빈 목록 안내', async () => {
+test('내 신고·차단한 사용자: 당겨서 새로 고침은 설정 하위 화면 공통 칸(화면 맨 위), 목록 안에는 따로 없음', async () => {
   await withServer(async (server) => {
     const { ReportsList, BlockedList } = await server.ssrLoadModule('/src/ui/ReportsBlocks.jsx');
     const api = async () => ({ items: [], next: null });
-    assert.match(renderToStaticMarkup(React.createElement(ReportsList, { api })), /<section class="reports-wrap" aria-label="내 신고 목록" aria-busy="true"><div class="pull-refresh"/);
-    assert.match(renderToStaticMarkup(React.createElement(BlockedList, { api })), /<section class="reports-wrap" aria-label="차단한 사용자"><div class="pull-refresh"/);
+    assert.match(renderToStaticMarkup(React.createElement(ReportsList, { api })), /^<section class="reports-wrap" aria-label="내 신고 목록" aria-busy="true"><p class="rep-note"/);
+    assert.match(renderToStaticMarkup(React.createElement(BlockedList, { api })), /^<section class="reports-wrap" aria-label="차단한 사용자"><p class="rep-note"/);
   });
 });
 

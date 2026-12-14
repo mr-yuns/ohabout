@@ -217,7 +217,9 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
   const [problem, setProblem] = useState('');
   const [openId, setOpenId] = useState(null);
   const [askDelete, setAskDelete] = useState(false);
-  const load = useCallback(() => room.api('GET', '/api/feedback').then((r) => { setItems(r.items); setNext(r.next); setProblem(''); }).catch((e) => setProblem(errorText(e))), [room]);
+  const [newOnly, setNewOnly] = useState(false); // '새 것만' 칩(Mac 과 같음)
+  const fetchItems = useCallback(() => room.api('GET', '/api/feedback').then((r) => { setItems(r.items); setNext(r.next); setProblem(''); }), [room]);
+  const load = useCallback(() => fetchItems().catch((e) => setProblem(errorText(e))), [fetchItems]);
   useEffect(() => { load(); }, [load]);
   const fail = (e) => { haptic('bad'); toast(errorText(e), 'bad'); };
   const more = async () => {
@@ -258,13 +260,20 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
     );
   }
   return (
-    <Page title={t('chat.feedback.title')} onBack={onBack}>
+    <Page title={t('chat.feedback.title')} onBack={onBack} onPull={fetchItems}>
       {problem && !items ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
       {!items && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {items && !items.length ? <Section><p className="section-empty">{t('chat.feedback.none')}</p></Section> : null}
       {items?.length ? (
+        <div className="rep-chips fa-chips" role="group" aria-label={t('chat.feedback.status')}>
+          <button type="button" className={`rep-chip${newOnly ? '' : ' on'}`} aria-pressed={!newOnly} onClick={() => setNewOnly(false)}>{t('report.history.allStates')}</button>
+          <button type="button" className={`rep-chip${newOnly ? ' on' : ''}`} aria-pressed={newOnly} onClick={() => { haptic('select'); setNewOnly(true); }}>{t('settings.feedback.newOnly')}</button>
+        </div>
+      ) : null}
+      {items?.length && newOnly && !items.some((x) => x.status === 'new') ? <Section><p className="section-empty">{t('settings.feedback.noNew')}</p></Section> : null}
+      {items?.some((x) => !newOnly || x.status === 'new') ? (
         <Section>
-          {items.map((x) => (
+          {items.filter((x) => !newOnly || x.status === 'new').map((x) => (
             <button key={x.id} type="button" className="nav-row fa-row" onClick={() => { haptic('tap'); setOpenId(x.id); }}>
               <span className={`chip fa-kind ${x.kind}`}>{kindLabel(x.kind)}</span>
               <span className="nav-text"><span className="nav-title">{x.title}</span><span className="nav-sub">{x.user.name} · {whenText(x.createdAt)}{x.files.length ? ` · ${t('chat.feedback.attached', { n: x.files.length })}` : ''}</span></span>

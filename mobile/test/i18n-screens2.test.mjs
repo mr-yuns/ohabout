@@ -177,9 +177,9 @@ test('신고(ReportDetail)·차단·봇 기억: en 은 영어, ko 는 원래 글
     const nextYear = new Date(new Date().getFullYear() + 1, 1, 3, 12).toISOString(); // 해가 바뀌어도 같은 모양(월·일만)
     const item = { id: 7, kind: 'message', status: 'reviewing', reason: 'spam', createdAt: new Date().toISOString(), expiresAt: nextYear };
     const detail = (locale, i) => draw(locale, React.createElement(r.ReportDetail, { item: i, onClose: noop }));
-    has(detail('en', item), ['Report progress', 'Received', 'Under review', 'Resolved', 'Message report', 'Reason', 'Spam or scam', 'Scheduled cleanup', 'After February 3', 'Today', 'Close details']);
+    has(detail('en', item), ['Report progress', 'Received', 'Under review', 'Resolved', 'Message report', 'Reason', 'Spam or scam', 'Scheduled cleanup', 'After February 3', 'Today', 'Close']);
     assert.doesNotMatch(all(detail('en', item)), hangul);
-    has(detail('ko', { ...item, kind: 'user', status: 'dismissed', reason: 'harassment', expiresAt: undefined, createdAt: '2026-11-03T05:00:00Z' }), ['처리 단계', '접수', '검토 중', '조치 없이 종료', '사용자 신고', '괴롭힘·위협', '11월 3일', '상세 닫기']);
+    has(detail('ko', { ...item, kind: 'user', status: 'dismissed', reason: 'harassment', expiresAt: undefined, createdAt: '2026-11-03T05:00:00Z' }), ['처리 단계', '접수', '검토 중', '조치 없이 종료', '사용자 신고', '괴롭힘·위협', '11월 3일', '닫기']);
     has(detail('ko', { ...item, expiresAt: nextYear }), ['오늘', '2월 3일 이후']); // ko 는 다른 해여도 월·일만(원래 글 그대로)
     const lists = { items: [{ ...item, id: 9 }, { ...item, id: 8, kind: 'user', status: 'resolved', expiresAt: undefined }], next: null };
     const list = (locale) => draw(locale, React.createElement(r.ReportsList, { api: async () => lists, initial: lists }));

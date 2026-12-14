@@ -157,10 +157,6 @@
 .set-body .block-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .set-body .block-card .btn { margin: 0 14px 0 0; }
 .set-body .block-card .block-confirm { grid-column: 1 / -1; padding: 0 14px 12px; margin: 0; }
-.set-body .rep-filter { display: inline-flex; align-items: center; gap: 7px; font-weight: 400; width: max-content; position: relative; }
-.set-body .rep-filter-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.set-body .rep-filter svg { display: block; position: absolute; left: 10px; color: var(--sub); pointer-events: none; }
-.set-body .rep-filter select { width: auto; max-width: 100%; min-width: 0; text-overflow: ellipsis; height: var(--h-md); min-height: var(--h-md); padding: 0 var(--sp-6) 0 var(--sp-6); border-radius: var(--r-ctl); font-size: var(--fs-meta); box-shadow: var(--shadow-soft); }
 .set-body .rep-warn { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--r-ctl); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-ui); }
 /* 관리자 전용 탭 머리 오른쪽의 표시 */
 .set-adminpill { position: absolute; right: 32px; top: 36px; display: inline-flex; align-items: center; gap: 4px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; }
@@ -300,3 +296,12 @@
 .set-permissions .set-row-btn .pick-box { position: static; flex: none; }
 .set-permissions .wc-platforms { max-height: min(300px, 42vh); overflow-y: auto; overscroll-behavior: contain; }
 .set-permissions .set-row-btn:disabled { cursor: default; opacity: .55; }
+
+/* WP4: 신고 거르기 칩·줄 누르기 = 자세히(U-086) */
+.set-body .rep-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-body .rep-chips .chip { height: var(--h-sm, 26px); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
+.set-body .rep-chips .chip.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.set-body .rep-toggle { cursor: pointer; border-radius: inherit; }
+.set-body .rep-toggle:hover { background: var(--hover); }
+.set-body .rep-toggle:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
+.set-body .rep-chev { flex: none; margin-left: auto; color: var(--muted); display: inline-flex; }

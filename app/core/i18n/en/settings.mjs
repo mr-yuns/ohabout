@@ -636,6 +636,8 @@ export default {
     kindRequest: 'Request',
     kindIssue: 'Issue',
     statusNew: 'New',
+    newOnly: 'New only',
+    noNew: 'No new feedback.',
     statusSeen: 'Seen',
     statusDone: 'Done',
     needKind: 'Select a type.',

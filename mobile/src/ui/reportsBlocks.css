@@ -9,8 +9,8 @@
 .rep-card p { margin: 0; font-size: var(--fs-md2); color: var(--sub); }
 .rep-open { align-self: flex-start; min-height: var(--tap); padding: 0; border: 0; background: none; color: var(--accent-ink); font-size: var(--fs-base); font-weight: 500; }
 .rep-pill { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--r-pill); background: var(--chip); color: var(--sub); font-size: var(--fs-sub); font-weight: 500; white-space: nowrap; }
-.rep-pill.new { background: var(--accent-soft); color: var(--accent-ink); }
-.rep-pill.reviewing { background: var(--warn-bg); color: var(--warn-ink); }
+.rep-pill.new { background: var(--warn-bg); color: var(--warn-ink); } /* 상태 색은 Mac(settingsPage .rep-st)과 같은 표: 새 신고 = 노랑, 검토 중 = 강조색, 처리됨 = 초록 */
+.rep-pill.reviewing { background: var(--accent-soft); color: var(--accent-ink); }
 .rep-pill.resolved { background: var(--ok-bg); color: var(--ok-ink); }
 .rep-pad { padding: 0 var(--gut); }
 .rep-pad .btn { width: 100%; }
@@ -46,3 +46,11 @@
 .rep-seg { display: grid; grid-template-columns: repeat(2, 1fr); }
 .rep-note-field { display: grid; gap: 8px; font-size: var(--fs-md); color: var(--sub); }
 .rep-note-field textarea { width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--field-edge); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-input); resize: vertical; }
+
+/* WP4: 거르기 칩·카드 누르기 = 자세히(U-086·U-092) */
+.rep-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px var(--gut) 12px; }
+.rep-chip { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-md); }
+.rep-chip.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+button.rep-card { width: calc(100% - 2 * var(--gut)); border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.rep-card .p { display: block; margin: 0; font-size: var(--fs-md2); color: var(--sub); }
+.rep-card .rep-open { display: inline-flex; align-items: center; gap: 2px; min-height: 0; margin-top: 4px; }

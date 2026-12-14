@@ -105,6 +105,7 @@ export default function FeedbackAdmin({ onToast }) {
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState(null);
   const [more, setMore] = useState(false);
+  const [newOnly, setNewOnly] = useState(false); // '새 것만' 칩: 받은 목록에서 새 의견만(최신순 그대로)
   const load = (before) => window.room.api('GET', `/api/feedback${before ? `?before=${before}` : ''}`);
   const [attempt, setAttempt] = useState(0); // 올리면 목록을 다시 불러옵니다("다시 시도")
   useEffect(() => {
@@ -157,8 +158,15 @@ export default function FeedbackAdmin({ onToast }) {
       {!items && !error && <p className="hint"><LoadingText /></p>}
       {items?.length === 0 && <p className="hint">{t('chat.feedback.none')}</p>}
       {items?.length > 0 && (
+        <div className="rep-chips fb-chips" role="group" aria-label={t('chat.feedback.status')}>
+          <button type="button" className={`chip${newOnly ? '' : ' on'}`} aria-pressed={!newOnly} onClick={() => setNewOnly(false)}>{t('report.history.allStates')}</button>
+          <button type="button" className={`chip${newOnly ? ' on' : ''}`} aria-pressed={newOnly} onClick={() => setNewOnly(true)}>{t('settings.feedback.newOnly')}</button>
+        </div>
+      )}
+      {items?.length > 0 && newOnly && !items.some((x) => x.status === 'new') && <p className="hint">{t('settings.feedback.noNew')}</p>}
+      {items?.length > 0 && (
         <ul className="fb-list" ref={listRef}>
-          {items.map((x) => (
+          {items.filter((x) => !newOnly || x.status === 'new').map((x) => (
             <li key={x.id}>
               <button className="fb-row" data-id={x.id} onClick={() => open(x.id)}>
                 <span className={`fb-kind ${x.kind}`}>{kindLabel(x.kind)}</span>
