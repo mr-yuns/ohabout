@@ -1165,6 +1165,7 @@ export default {
     nowWith: 'Current · {text}',
     unavailable: 'Unavailable',
     andMore: 'and {n} more',
+    macNoAnswer: "Your Mac isn't answering. Check that the Mac app is open.",
   },
   draft: {
     sendFailed: "Couldn't send. Try again.",

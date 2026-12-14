@@ -1166,6 +1166,7 @@ export default {
     nowWith: '지금 · {text}',
     unavailable: '사용할 수 없음',
     andMore: '외 {n}개',
+    macNoAnswer: '내 Mac이 답하지 않아요. Mac 앱이 열려 있는지 확인해 주세요.',
   },
   draft: {
     sendFailed: '보내지 못했어요. 다시 시도해 주세요.',

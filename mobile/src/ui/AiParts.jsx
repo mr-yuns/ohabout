@@ -599,12 +599,16 @@ export function AiChat({ room, scope, ai = '', title, sub, intro, placeholder, m
   // 아래 끝(최신 끝)에서 위로 밀어 올리면 새로고침(U-119, 방·스레드와 같은 edge 'bottom'): 기록·진행을 다시 받고, 화면이 준 것(onRefresh)도 함께.
   // 실패 줄은 하나만: 기록을 읽지 못한 까닭(problem)이 있으면 그 줄이, 아니면 당기기 실패 줄이 보여요.
   const pull = usePull(() => Promise.all([s.reload(), onRefresh ? onRefresh() : null]), { edge: 'bottom', failLine: false });
+  // 할 일이 하나뿐인 정보 시트(작업 공간: '변경 사항 검토' 한 줄)는 ⋯ 대신 그 단추를 바로 둬요(U-124).
+  const onlyReview = !info && !infoActions;
   const empty = !s.loading && !s.problem && !s.entries.length && !s.live.on && !s.live.parts.length;
   return (
     <DockProvider value={dock.ctx}>
     <ReviewContext.Provider value={openReview}>
     <div className="screen ai-screen">
-      <Header title={title} sub={sub} onBack={onBack} right={<IconButton icon="More" label={t('session.info.title')} onClick={() => setInfoOpen(true)} />} />
+      <Header title={title} sub={sub} onBack={onBack} right={onlyReview
+        ? <IconButton icon="Doc" label={t('review.open')} onClick={() => openReview({ scope: 'uncommitted' })} />
+        : <IconButton icon="More" label={t('session.info.title')} onClick={() => setInfoOpen(true)} />} />
       <Sheet open={infoOpen} onClose={() => setInfoOpen(false)} title={t('session.info.title')}>
         {/* 위: 이 작업이 무엇인지(카드로 묶은 사실), 아래: 할 수 있는 일. 사실 줄이 동작 줄 밑에 구분 없이 붙어 있던 것(2026-12-14 소유자 지적) */}
         {info ? (

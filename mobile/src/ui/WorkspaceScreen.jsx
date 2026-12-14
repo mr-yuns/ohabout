@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MacWaitNotice } from './MacWaitNotice.jsx';
 import { readMacOnce } from './macRead.js';
-import { Busy, Choice, Empty, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
+import { Busy, Choice, Empty, ErrorLine, Icon, Section, Sheet, errorText, haptic } from './parts.jsx';
 import { AiChat } from './AiParts.jsx';
 import { useT } from '@app/lib/i18n.jsx';
 import { WorkspaceDecisionAction } from './WorkspaceDecisionAction.jsx';
@@ -46,7 +46,10 @@ function useWorkspace(remote, roomId) {
       if (request.current === id) {
         setWs(null);
         // Mac 이 꺼져 있으면 위 'Mac 꺼짐' 띠가 이미 알려요: 같은 말을 한 줄 더 두지 않아요(점검 PX-051)
-        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : e?.code === 'offline' ? { text: '', retry: false, offline: true } : { text: errorText(e), retry: true });
+        // 설정 › Mac 연결과 같은 출처(켜진 Mac 목록, remote.mac)로 봐요: 목록에는 켜져 있는데 답이 없으면 '꺼져 있다'고 하지 않고 답이 없다고 알려요(U-124)
+        const off = e?.code === 'offline' && !remote.mac;
+        setFailed(e?.code === 'bad_op' ? { text: wsText(t).oldMac, retry: false } : off ? { text: '', retry: false, offline: true }
+          : e?.code === 'offline' ? { text: t('mobile.wsScreen.macNoAnswer'), retry: true } : { text: errorText(e), retry: true });
       }
       if (strict === true) throw e;
     } finally { if (request.current === id) setLoading(false); }
@@ -332,8 +335,7 @@ export function WorkspaceScreen({ room, roomId, roomTitle, place = null, decisio
       head={<>
         {loading && !ws ? <MacWaitNotice mac={remote.mac} /> : null}
         {failed?.text && !ws ? <div className="ws-head" role="group" aria-label={wsText(t).headLabel}>
-          <p className="ws-note" role="status">{failed.text}</p>
-          {failed.retry && remote.mac ? <button type="button" className="link-btn" onClick={read}>{t('common.retry')}</button> : null}
+          <ErrorLine className="ws-note" text={failed.text} onRetry={failed.retry && remote.mac ? () => { haptic('tap'); void read(); } : null} />
         </div> : null}
         <WorkspaceChips ws={ws} remote={remote} roomId={roomId} toast={toast} onWs={setWs} place={kind} />
         <WorkspaceNotes remote={remote} roomId={roomId} ws={ws} onWs={setWs} toast={toast} />
