@@ -38,7 +38,8 @@ import { lockSecret, openSecret } from './svcSeal.js';
 
 export const SVC_HOOK_BODY_MAX = 1024 * 1024; // 받는 본문 상한(1MB)
 export const SVC_HOOK_PER_MINUTE = 60; // 받기 주소마다 분당(서명이 맞은 것만 셈. 서명 없는 요청으로 정상 웹훅이 막히지 않게)
-export const SVC_HOOK_SEEN_MS = 24 * 3600e3; // 같은 전달 번호·본문을 거르는 시간
+export const SVC_HOOK_SEEN_MS = 7 * 24 * 3600e3; // 같은 전달 번호·본문을 거르는 시간(GitHub·고정 토큰 GitLab 은 서명에 시각이 없어서 넉넉히)
+export const SVC_HOOK_SEEN_PER_HOOK = 100_000; // 받기 주소 하나가 기억하는 지문 수(넘으면 오래된 것부터 지워 표가 끝없이 커지지 않게)
 export const SVC_SCHEDULE_GRACE_MS = 10 * 60e3; // missed 'skip' 에서 "제때"로 보는 늦음
 const HOOK_DRAIN_MAX = 1024 * 1024; // 1MB 를 넘은 본문을 거절한 뒤 흘려 버리는 최대량(예전 2MB 의 절반, 넘으면 끊음). 조금 넘은 본문은 413 사유를 받을 수 있게
 const HOOK_INFLIGHT_MAX = 32; // 동시에 본문을 받는 요청 수(서명 확인 전 본문이 메모리에 쌓이지 않게)
@@ -55,7 +56,8 @@ const GITLAB_SIGNING_RE = /^whsec_[A-Za-z0-9+/]{20,200}={0,2}$/;
 // 출처마다 전달 번호 머리 하나만 써요(서명된 요청에 다른 출처의 머리를 붙여 다시 보내는 것을 막음, 옛 hooks/ 중계와 같은 규칙)
 const DELIVERY = { github: 'x-github-delivery', jira: 'x-atlassian-webhook-identifier', generic: 'x-ohabout-delivery' };
 // 서명이 본문만 덮는 HMAC 출처: 전달 번호 머리는 서명 밖이라, 본문 지문도 함께 걸러요(가로챈 요청을 번호만 바꿔 다시 보내도 막힘).
-// 범용 받기도 HMAC 이라 같은 본문은 24시간에 한 번만 받아요(같은 내용을 두 번 보내려면 본문에 시각·번호를 넣어 주세요).
+// 범용 받기도 HMAC 이라 같은 본문은 7일에 한 번만 받아요(같은 내용을 두 번 보내려면 본문에 시각·번호를 넣어 주세요).
+// GitLab 고정 토큰(X-Gitlab-Token)은 본문을 서명하지 않지만, 번호만 바꿔 다시 보내는 것을 막으려고 본문 지문도 걸러요.
 // 범용 서명은 시각(X-Ohabout-Timestamp)을 함께 서명해 5분 안의 요청만 받아요(hookPresets/verify.mjs, 보안 검토 11번).
 const BODY_SIGNED = new Set(['github', 'jira', 'generic']);
 // 봉한 본문에 함께 넣는 머리(이벤트 이름·전달 번호만. 서명·비밀값 머리는 넣지 않음)
@@ -121,6 +123,7 @@ export function createSvcTriggers(d) {
     seen: db.prepare('SELECT 1 FROM svc_hook_seen WHERE hook_id = ? AND key = ? AND at > ?'),
     markSeen: db.prepare('INSERT OR REPLACE INTO svc_hook_seen (hook_id, key, at) VALUES (?, ?, ?)'),
     purgeSeen: db.prepare('DELETE FROM svc_hook_seen WHERE at < ?'),
+    trimSeen: db.prepare('DELETE FROM svc_hook_seen WHERE hook_id = ? AND at < (SELECT at FROM svc_hook_seen WHERE hook_id = ? ORDER BY at DESC LIMIT 1 OFFSET ?)'),
     dropTriggerInbox: db.prepare("DELETE FROM svc_bot_inbox WHERE trigger_id = ? AND state IN ('queued', 'claimed')"),
     cancelTriggerRuns: db.prepare("UPDATE svc_bot_runs SET state = 'cancelled', error = 'trigger_deleted', ended_at = ? WHERE trigger_id = ? AND state IN ('waiting_mac', 'running', 'needs_owner')"),
     count: db.prepare('SELECT COUNT(*) AS n FROM svc_bot_triggers WHERE bot_id = ?'),
@@ -298,6 +301,7 @@ export function createSvcTriggers(d) {
   // ---------- 웹훅 받기
 
   const counts = new Map(); // 받기 주소 → { minute, n }
+  const seenAdds = new Map(); // 받기 주소 → 지문을 줄인 뒤 받은 수(trimSeen)
   let inflight = 0;
   const reply = (res, status, body) => {
     if (res.headersSent) return;
@@ -309,7 +313,7 @@ export function createSvcTriggers(d) {
     const name = preset === 'gitlab' ? (secret.startsWith('whsec_') ? 'webhook-id' : 'x-gitlab-event-uuid') : DELIVERY[preset];
     const given = typeof headers[name] === 'string' ? headers[name].slice(0, 200) : '';
     const keys = given ? [`d:${given}`] : [];
-    if (BODY_SIGNED.has(preset) || !given) keys.push(`b:${crypto.createHash('sha256').update(body).digest('hex')}`);
+    if (BODY_SIGNED.has(preset) || preset === 'gitlab' || !given) keys.push(`b:${crypto.createHash('sha256').update(body).digest('hex')}`);
     // 그 받기 주소의 서명 비밀값으로 HMAC 해 둬요(DB 사본으로 본문 지문을 맞혀 볼 수 없게. 비밀값은 서버 보관 열쇠로 잠겨 있음).
     // 서버 보관 열쇠를 바꿔도 지문이 그대로라 24시간 중복 거르기가 처음부터 다시 시작하지 않아요(보안 검토 11번).
     return keys.map((k) => crypto.createHmac('sha256', secret).update(`ohabout/svc-hook-seen/v2|${h.id}|${k}`).digest('hex'));
@@ -371,6 +375,10 @@ export function createSvcTriggers(d) {
       return reply(res, 200, { duplicate: true });
     }
     for (const k of keys) t$.markSeen.run(h.id, k, t);
+    // 지문이 상한을 넘으면 오래된 것부터 지워요(500번 받을 때마다 한 번 확인)
+    const added = (seenAdds.get(h.id) || 0) + 1;
+    seenAdds.set(h.id, added % 500);
+    if (added >= 500) t$.trimSeen.run(h.id, h.id, SVC_HOOK_SEEN_PER_HOOK);
     if (fresh.state !== 'on' || now2.state !== 'on') {
       svc.audit(fresh, 'hook_call', { source: 'webhook', extId: trig.id, detail: `202:paused:${body.length}` });
       t$.hookHit.run(t, h.id);
@@ -394,6 +402,8 @@ export function createSvcTriggers(d) {
       svc.audit(fresh, 'hook_call', { source: 'webhook', extId: trig.id, detail: `202:${why}:${event}`.slice(0, 200) });
       return reply(res, 202, { ignored: true, reason: why });
     };
+    // Jira 본문의 timestamp(서명 안)가 중복 거르기 기간보다 오래되면 다시 보낸 옛 전달이라 받지 않아요.
+    if (h.preset === 'jira' && typeof value?.timestamp === 'number' && t - value.timestamp > SVC_HOOK_SEEN_MS) return skip('stale');
     if (filter.events?.length && !(out && filter.events.includes(out.event))) return skip('event');
     if (filter.projects?.length && !(out && filter.projects.includes(out.project))) return skip('project');
     if (filter.branches?.length && out?.branch !== undefined && !filter.branches.includes(out.branch)) return skip('branch');

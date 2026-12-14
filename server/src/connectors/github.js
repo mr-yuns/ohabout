@@ -35,7 +35,7 @@ import { clearStartCookie, newStartCookie, startCookieOk, startPage } from './oa
 import { GH_PERMISSIONS, GH_SUBSCRIBE, cleanGhRule, ghCalls, ghClassify, ghConflictEvent, ghEventText, ghRuleSkip, isGhRepo } from '../hookPresets/github.mjs';
 
 export const GH_BODY_MAX = 5 * 1024 * 1024; // GitHub 웹훅은 25MB 까지지만 서비스 봇에 쓸 것은 5MB 안
-export const GH_SEEN_MS = 24 * 3600e3;
+export const GH_SEEN_MS = 7 * 24 * 3600e3; // 전달 기록을 두는 기간(sweep 이 7일 뒤 지움) 내내 같은 전달·본문을 걸러요(서명에 시각이 없어 하루 뒤 재전송을 막으려고)
 export const GH_STATE_MS = 3600e3;
 export const GH_REACH_MS = 5 * 60e3; // 주인이 저장소에 닿는지 다시 물은 답을 기억하는 시간(fix-review 11)
 export const GH_WAIT_AFTER_MS = 60e3; // 부른 뒤 이만큼 실행 Mac 이 받지 않으면 "기다려요" 답
