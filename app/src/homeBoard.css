@@ -206,7 +206,14 @@
 /* 좁으면(한 기둥) 두 기둥 묶음을 풀어 홈 차례(lib/homeBoard.js HOME_ORDER, 폰과 같음)대로: 메모 > 에이전트 > 안 읽은 것 > 채널 > 다이렉트 메시지 */
 @container board (max-width: 759.9px) {
   .board-cols > .board-col { display: contents; }
-  .board-cols [data-board="memo"] { order: 1; } .board-cols [data-board="agent"] { order: 2; } .board-cols [data-board="unread"] { order: 3; } .board-cols [data-board="channel"] { order: 4; } .board-cols [data-board="dm"] { order: 5; }
+  .board-cols [data-board="memo"] { order: 1; } .board-cols [data-board="agent"] { order: 2; } .board-cols [data-board="unread"] { order: 3; }
 }
 /* 방 목록을 받지 못했을 때의 한 줄 + [다시 시도](ErrorLine, U-027): 다른 화면의 실패 줄과 같은 모양, 카드 안 자리만 맞춤 */
 .board-sec > .board-error { margin: 4px 16px 16px; }
+/* 에이전트 카드: 최근 5개 고정 높이, 카드 안 스크롤 없음(U-014) */
+.board-list.board-fixed { max-height: none; overflow: visible; }
+/* 방 줄의 ⋯(마우스를 올리면, 채널 목록 줄과 같은 방 동작 목록, U-014) */
+.board-row-wrap { position: relative; }
+.board-more { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border: 0; border-radius: var(--r-ctl); background: var(--glass-strong-solid, var(--surface)); color: var(--sub); display: grid; place-items: center; opacity: 0; transition: opacity .12s; }
+.board-row-wrap:hover .board-more, .board-row-wrap.menu-open .board-more, .board-more:focus-visible { opacity: 1; }
+.board-more:hover { background: var(--hover); color: var(--ink); }

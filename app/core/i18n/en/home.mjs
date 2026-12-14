@@ -36,8 +36,6 @@ export default {
     collapse: 'Show less',
     noRecent: 'No recent tasks.',
     newTask: 'New task',
-    noChannels: "You haven't joined any channels.",
-    noDms: 'No direct messages.',
   },
   memo: {
     justNow: 'Just now',

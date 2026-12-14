@@ -36,8 +36,6 @@ export default {
     collapse: '접기',
     noRecent: '최근 작업이 없어요.',
     newTask: '새 작업',
-    noChannels: '참여한 채널이 없어요.',
-    noDms: '다이렉트 메시지가 없어요.',
   },
   memo: {
     justNow: '방금',

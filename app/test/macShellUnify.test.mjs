@@ -26,3 +26,16 @@ test('U-027: 홈 보드의 방 목록 실패 줄은 공용 ErrorLine([다시 시
   assert.match(s, /<ErrorLine className="board-error" text=\{t\('nav\.list\.failed'\)\} onRetry=\{onRetryRooms\} \/>/);
   assert.doesNotMatch(s, /link-btn" onClick=\{onRetryRooms\}/);
 });
+
+test('U-014: 홈에는 안 읽은 것만(채널·다이렉트 메시지 전체 카드 없음), 에이전트 카드는 안쪽 스크롤 없이 최근 5개, 방 줄 우클릭·⋯ = 방 동작 목록', () => {
+  const s = src('components/HomeBoard.jsx');
+  assert.doesNotMatch(s, /BoardSection id="channel"/);
+  assert.doesNotMatch(s, /BoardSection id="dm"/);
+  assert.match(s, /BoardSection id="unread"/);
+  assert.match(s, /className="board-card board-list board-fixed"/);
+  assert.match(s, /max: Math\.max\(0, BOARD_MAX - terms\.length\)/);
+  assert.match(s, /onContextMenu=\{canMenu \? \(e\) => \{ e\.preventDefault\(\); setMenu\(/);
+  assert.match(s, /<RoomMenu anchor=\{menu\} info=\{r\} user=\{user\}/);
+  assert.match(src('homeBoard.css'), /\.board-list\.board-fixed \{ max-height: none; overflow: visible; \}/);
+  assert.match(src('App.jsx'), /user=\{user\} groups=\{chatGroups\} onRoomAction=\{roomAction\}/);
+});
