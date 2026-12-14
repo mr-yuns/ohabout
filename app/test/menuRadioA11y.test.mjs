@@ -90,7 +90,7 @@ test('같은 이름 단추: 대화 메뉴·폴더 정리·칸 닫기에 대상�
 
 test('메뉴를 여는 단추: aria-haspopup·aria-expanded, 메뉴는 label 을 aria-label 로', () => {
   assert.match(ui, /export function Menu\(\{[^}]*, label, className = '' \}\)/);
-  assert.match(ui, /<div className=\{`menu\$\{className \? ` \$\{className\}` : ''\}`\} ref=\{ref\} style=\{\{ \.\.\.style, minWidth: width \}\} role="menu" aria-label=\{label\} onKeyDown=\{onKeyDown\}>/);
+  assert.match(ui, /<div className=\{`menu\$\{className \? ` \$\{className\}` : ''\}`\} ref=\{ref\} style=\{\{ \.\.\.style, minWidth: width \}\} role="menu" aria-label=\{label\} onKeyDown=\{onKeyDown\} onScroll=\{markMore\}>/);
   assert.match(home, /<IconButton label=\{tidy\} aria-haspopup="menu" aria-expanded=\{!!menu\} disabled=\{disabled\}/);
   assert.match(home, /<Menu anchor=\{menu\} align="right" onClose=\{\(\) => setMenu\(null\)\} width=\{240\} label=\{tidy\}>/);
   assert.match(home, /label="‘\{name\}’ 작업 메뉴">/);

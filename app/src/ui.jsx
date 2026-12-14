@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { forgetMenuAnchor, opensMenu, rememberMenuAnchor, rememberOutside, returnsMenuFocus, takeOpener } from './lib/focusReturn.js';
 import { Icon } from './lib/icons.jsx';
 import { listenForMenuDismissal, menuDismissedBy, nextMenuIndex, nextRadioIndex, radioTabStop, typeaheadIndex } from './lib/menuNav.js';
+import { menuAvoid, menuPlace, scrollMore } from './lib/menuPlace.js';
 import { initial, toneOf } from './lib/format.js';
 import { useProfile, usePhoto } from './lib/profiles.js';
 import { dragAiWidth, keyAiDelta } from './lib/layout.js';
@@ -422,14 +423,21 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
       setStyle({ left: r.left - 6 - box.width, top: Math.max(8, Math.min(r.top, window.innerHeight - box.height - 8)), '--menu-origin': '100% 0' });
       return;
     }
-    const goUp = up || r.bottom + 6 + box.height > window.innerHeight - 8;
-    let left = align === 'right' ? r.right - box.width : r.left;
-    left = Math.max(8, Math.min(left, window.innerWidth - box.width - 8));
-    const top = goUp ? Math.max(8, r.top - 6 - box.height) : r.bottom + 6;
+    // 아래로 열 자리가 모자라면 위로, 둘 다 모자라면 넓은 쪽에 최대 높이 + 안쪽 굴림(끝 그림자 data-more).
+    // 위 막대(.topbar)·왼쪽 막대(.rail)는 덮지 않아요(lib/menuPlace.js, U-006). 높이는 줄이기 전 원래 높이(CSS 최대 높이 안)로 잽니다.
+    const el = ref.current;
+    const prevMax = el.style.maxHeight;
+    el.style.maxHeight = '';
+    const cssMax = parseFloat(getComputedStyle(el).maxHeight) || Infinity;
+    const natural = Math.min(cssMax, el.scrollHeight + (el.offsetHeight - el.clientHeight));
+    el.style.maxHeight = prevMax;
+    const p = menuPlace(r, { width: box.width, height: natural }, { width: window.innerWidth, height: window.innerHeight }, { align, up, avoid: menuAvoid() });
     // 연 단추 쪽에서 자라나게 합니다(motion.css 의 --menu-origin): 가로는 단추 가운데, 세로는 단추에 붙은 쪽.
-    const ox = Math.max(0, Math.min(box.width, r.left + r.width / 2 - left));
-    setStyle({ left, top, '--menu-origin': `${Math.round(ox)}px ${goUp ? '100%' : '0'}` });
+    setStyle({ left: p.left, top: p.top, ...(p.maxHeight ? { maxHeight: p.maxHeight } : {}), '--menu-origin': `${p.originX}px ${p.up ? '100%' : '0'}` });
   }, [anchor, align, up, reflow, beside, side, size]);
+  // 굴리는 메뉴: 아래(위)에 더 있으면 끝 그림자(styles.css .menu[data-more])
+  const markMore = () => { const el = ref.current; if (el) el.dataset.more = scrollMore(el); };
+  useLayoutEffect(markMore, [style]);
   useLayoutEffect(() => { const el = ref.current; return () => leave(el, 'menu'); }, []);
   useEffect(() => listenForMenuDismissal(ref.current, anchor, onClose), [anchor, onClose]);
   // 메뉴는 body 바로 아래에 그립니다. 흐림 효과가 있는 머리글 안에 그리면 자리가 어긋나 화면 밖으로 나갑니다.
@@ -517,7 +525,7 @@ export function Menu({ anchor, onClose, children, align = 'left', up = false, wi
     items[nextMenuIndex(items.length, items.indexOf(document.activeElement), key)]?.focus();
   } : undefined;
   return createPortal(
-    <div className={`menu${className ? ` ${className}` : ''}`} ref={ref} style={{ ...style, minWidth: width }} role="menu" aria-label={label} onKeyDown={onKeyDown}>
+    <div className={`menu${className ? ` ${className}` : ''}`} ref={ref} style={{ ...style, minWidth: width }} role="menu" aria-label={label} onKeyDown={onKeyDown} onScroll={markMore}>
       {children}
     </div>,
     document.body,

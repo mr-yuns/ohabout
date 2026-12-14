@@ -1132,6 +1132,9 @@ a.artifact-title:hover { color: var(--accent-ink); }
 /* 메뉴 판 한 정의(MX-040): 자리·모양은 여기, 유리 겉면(바탕·빛 테두리·그림자)은 ui/glass.css. 판 둥글기 16 · 안쪽 6 → 항목 둥글기 10 */
 .menu { position: fixed; z-index: 60; min-width: 160px; max-width: min(360px, calc(100vw - 16px)); max-height: 60vh; /* 정한 폭은 최소 폭: 꺼진 까닭 글이 붙어도 항목 이름이 잘리지 않게 내용만큼 넓어짐 */ overflow-y: auto; padding: var(--sp-1); border-radius: var(--r-card); animation: menu-in .1s ease-out; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-2px); } }
+/* 굴리는 메뉴(창이 낮아 최대 높이로 줄인 메뉴, lib/menuPlace.js): 아래·위에 더 있으면 그 끝에 옅은 그림자(ui.jsx Menu 가 data-more 를 붙임) */
+.menu[data-more="end"]::after, .menu[data-more="both"]::after { content: ''; position: sticky; bottom: calc(var(--sp-1) * -1); display: block; height: 18px; margin: -18px calc(var(--sp-1) * -1) calc(var(--sp-1) * -1); pointer-events: none; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--ink) 14%, transparent)); }
+.menu[data-more="start"]::before, .menu[data-more="both"]::before { content: ''; position: sticky; top: calc(var(--sp-1) * -1); display: block; height: 18px; margin: calc(var(--sp-1) * -1) calc(var(--sp-1) * -1) -18px; pointer-events: none; z-index: 1; background: linear-gradient(to top, transparent, color-mix(in srgb, var(--ink) 14%, transparent)); }
 .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--h-md); padding: 0 var(--sp-2); border-radius: var(--r-ctl); font-size: var(--fs-ui); color: var(--ink); }
 .menu-item:not(:disabled):hover { background: var(--hover); }
 .menu-item:disabled { opacity: .45; cursor: not-allowed; }
