@@ -105,7 +105,7 @@ export default {
     unblock: 'Unblock',
     block: 'Block user',
     askUnblock: 'Unblock {name}?',
-    askBlock: "If you block {name}, you can't exchange direct messages with each other. In channels, this person's messages and notifications are hidden.",
+    askBlock: "Block {name}?\nYou can't send each other direct messages.\nIn channels, their messages and alerts are hidden.",
     recheck: 'Check block status again',
     pullFail: 'Couldn\'t refresh.',
     aria: 'Blocked users',

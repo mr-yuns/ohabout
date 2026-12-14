@@ -106,7 +106,7 @@ export default {
     unblock: '차단 해제',
     block: '사용자 차단',
     askUnblock: '{name} 님의 차단을 해제할까요?',
-    askBlock: '{name} 님을 차단하면 서로 다이렉트 메시지를 주고받을 수 없어요. 채널에서는 이 사람의 글과 알림을 숨겨요.',
+    askBlock: '{name} 님을 차단할까요?\n서로 다이렉트 메시지를 주고받을 수 없어요.\n채널에서는 이 사람의 글과 알림을 숨겨요.',
     recheck: '차단 상태 다시 확인',
     pullFail: '새로고침하지 못했어요.',
     aria: '차단한 사용자',
