@@ -404,7 +404,7 @@ export default {
   },
   activity: {
     approvalsTitle: 'Approval requests {n}',
-    approvalsFooter: "Allow always and Don't ask again are set on your Mac.",
+    approvalsFooter: 'Always approve is set on your Mac.',
     loadingTurn: 'Loading requests to handle.',
     turnFailed: "Couldn't load requests.",
     threads: 'Threads {n}',

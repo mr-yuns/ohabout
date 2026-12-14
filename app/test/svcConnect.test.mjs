@@ -185,18 +185,18 @@ const h = React.createElement;
 const bot = { id: 3, name: 'CI 지킴이', handle: 'ci-guard', whoCanAsk: 'me', places: [{ roomId: 1, placedAt: '2026-12-01T00:00:00Z' }] };
 const svc = { triggers: { 3: [{ id: 1, kind: 'schedule', state: 'on', schedule: { every: 'weekdays', time: '09:00', tz: 'Asia/Seoul' }, nextAt: '2026-12-04T00:00:00Z' }, { id: 2, kind: 'webhook', state: 'on', action: 'ai', hook: { id: 'h', url: 'https://x/hooks/sb/h', preset: 'generic' } }] }, reloadBot() {}, loadBot() {} };
 
-test('연결 탭 틀: ohabout·예약·웹훅 카드(부르는 법·상태 칩), 공급자 카드 다섯 상태와 띠', () => {
+test('연결 탭 틀: ohabout·만든 웹훅 카드(부르는 법·상태 칩, 예약은 트리거에서만 U-056), 공급자 카드 다섯 상태와 띠', () => {
   const html = renderToStaticMarkup(h(UI.ServiceBotConnections, { bot, svc, rooms: [{ id: 1, title: '배포 준비' }], roomTitle: () => '배포 준비', onTab() {}, onToast() {}, user: { features: { svcBotConnectors: true } } }));
   assert.match(html, /Oh! About 채널·다이렉트 메시지/);
   assert.match(html, /<code>@CI 지킴이 할 말<\/code>/);
-  assert.match(html, /<b>예약<\/b><span class="svc-st ok">.*?연결됨/);
-  assert.match(html, /부를 수 없어요 · 정한 시각에 깨어나요/);
+  assert.doesNotMatch(html, /<b>예약<\/b>/, '예약은 트리거 묶음에서만');
   assert.match(html, /<b>웹훅<\/b>/);
-  assert.match(html, /연결 3개 · 끊으면 그 연결을 쓰는 트리거가 함께 멈춰요/);
+  assert.doesNotMatch(html, /예약 만들기|웹훅 만들기/);
+  assert.match(html, /연결 2개 · 끊으면 그 연결을 쓰는 트리거가 함께 멈춰요/);
   assert.match(html, /설정 › 연결 열기/);
   const off = renderToStaticMarkup(h(UI.ServiceBotConnections, { bot, svc: { ...svc, triggers: { 3: [] } }, rooms: [], roomTitle: () => '', onTab() {}, onToast() {}, user: { features: {} } }));
   assert.match(off, /설정 › 연결 열기/, '외부 연결을 끈 서버에서도 탭 머리에 링크는 늘 있어요(시안 svc.conn)');
-  assert.match(off, /<b>예약<\/b><span class="svc-st ">.*?꺼짐/);
+  assert.doesNotMatch(off, /<b>웹훅<\/b>/, '만든 웹훅이 없으면 웹훅 카드도 없음');
   // 시안 svc.conn: ohabout 카드는 오른쪽 위 [관리 ▾], 멘션 스위치는 '채널에 두기' 줄 오른쪽
   const ohHead = html.slice(html.indexOf('svc-conn-h'), html.indexOf('svc-how'));
   assert.match(ohHead, /관리<svg/);

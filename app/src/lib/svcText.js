@@ -11,6 +11,11 @@ import { GOOGLE_SCOPE } from '../../core/hookPresets/google.mjs';
 import { GOOGLE_MODES as CORE_MODES, GOOGLE_STEPS as CORE_STEPS } from '../../core/googleSteps.mjs';
 
 
+// ---------- 기다리는 실행의 까닭(U-055): 홈 카드·봇 홈·봇 대화가 같은 문장을 써요(홈 HomeSvc 는 lib/serviceBots.js runStateText 로 이 함수를 불러요).
+
+/** queued: 같은 봇의 앞 실행이 끝나길 기다림 · until: 기다림이 끝나는 때의 글(없으면 '') */
+export const svcWaitText = ({ queued = false, until = '' } = {}) => (queued ? t('bots.homeTab.queued') : until ? t('bots.runState.waitMacUntil', { when: until }) : t('bots.runState.waitMac'));
+
 // ---------- 실패 이유·연결 상태
 
 /** 실행이 멈춘 이유 한 줄(core FAIL_TEXT 와 같은 코드) */

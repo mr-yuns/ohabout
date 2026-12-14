@@ -4,7 +4,6 @@ export default {
   open: '변경 사항 검토',
   review: '검토',
   close: '변경 사항 닫기',
-  refresh: '새로고침',
   folder: '폴더',
   base: '기준 브랜치',
   scope: { label: '견줄 범위', uncommitted: '커밋하지 않은 변경', staged: '스테이징됨', turn: '이번 차례', branch: '기준 브랜치와 비교' },

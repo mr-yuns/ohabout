@@ -110,10 +110,10 @@ export default function SvcDesk({ desk, act, appRef, botOf, renderBot, emptyBody
                         const name = bot?.name || t('misc.svc.bot');
                         const shown = pane.active === id;
                         return (
-                          <div key={id} role="presentation" className={`desk-tab-group chat-tab${shown && focused ? ' current' : shown ? ' displayed' : ''}${tabArrival(`${pid}:${id}`) ? ' tab-enter' : ''}`} data-flip={`${pid}:${id}`}>
+                          <div key={id} role="presentation" className={`desk-tab-group chat-tab${shown && focused ? ' current' : shown ? ' displayed' : ''}${pane.preview === id ? ' preview' : ''}${tabArrival(`${pid}:${id}`) ? ' tab-enter' : ''}`} data-flip={`${pid}:${id}`}>
                             <button type="button" role="tab" id={`svc-tab-${id}`} aria-selected={shown} data-drag-source="tab" data-drag-kind="svcbot" data-drag-id={id} data-drag-label={name} title={name}
                               tabIndex={shown || (pane.active == null && i === 0) ? 0 : -1}
-                              onClick={() => act({ type: 'select', pane: pid, room: id })} onKeyDown={(e) => tabKey(e, pid, i)}>
+                              onClick={() => act({ type: 'select', pane: pid, room: id })} onDoubleClick={pane.preview === id ? () => act({ type: 'pin', room: id }) : undefined} onKeyDown={(e) => tabKey(e, pid, i)}>
                               {bot ? <SvcAvatar bot={bot} size={16} /> : <SvcGlyph size={16} />}
                               <span className="desk-tab-name">{name}</span>
                             </button>

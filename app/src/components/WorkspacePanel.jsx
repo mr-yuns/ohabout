@@ -38,7 +38,7 @@ import { ExtraFoldersDialog, useWorkspace, WorkspaceHead, WorkspaceNotes, Worksp
 import { adoptPlatforms, agentAiOf, autoAnswerNext, nextFolderName } from '../lib/agentSettings.js';
 import { PlatformChip } from './WorkspacePlatform.jsx';
 import FlowStartRow, { openFlowResult } from './FlowStartRow.jsx';
-import { flowStartText } from '../../core/flowStart.mjs';
+import { flowStartRow, flowStartText } from '../../core/flowStart.mjs';
 import { wsRoomText, wsText } from '../../core/workspaceText.mjs';
 import { useT } from '../lib/i18n.jsx';
 import { failure, failureText } from '../lib/failure.js';
@@ -488,6 +488,17 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
   // 작업 공간 플랫폼(4단계): 작업 공간이 있으면 그 플랫폼(봇 플랫폼과 따로), 없으면 봇 플랫폼(처음 열 때 그 값을 따름).
   const wsAi = ws?.has && ws.platform ? ws.platform : local?.wsAi && local.wsAi !== 'none' ? local.wsAi : me?.ai || 'none';
   const wsGate = !!ws && ws.available && !ws.has;
+  // 흐름의 시작 줄과 같은 흐름 상태(FlowStartRow 에 넘겨 한 번만 읽어요). 할 일이 와 있으면 [시작]이 작업 공간을 여니,
+  // 그 아래에 '작업 공간이 없어요'·[작업 공간 열기]를 또 두지 않고 한 줄로 이어요(U-059).
+  const [flowNow, setFlowNow] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    setFlowNow(null);
+    window.room.flowState?.(room.id).then((s) => alive && setFlowNow(s || null)).catch(() => {});
+    const off = window.room.onFlow?.((p) => { if (alive && p?.roomId === room.id) setFlowNow(p.state || null); });
+    return () => { alive = false; off?.(); };
+  }, [room.id]);
+  const todoWaiting = !room.archived && ['incoming', 'confirming'].includes(flowStartRow(flowNow, t)?.kind);
   const directedOpen = prefill?.roomId === room.id && !!(prefill.decisionMessageId || prefill.quotes?.length);
   const collaboration = room.kind === 'feature' && !room.dm && !!(room.description?.trim() || flowBasis(room));
   const folderPick = useFolderPick(room.id, onLocal);
@@ -682,7 +693,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           )}
           {/* 흐름 시작 줄을 감싸는 자리: 승인 칸이 떠 있는 동안 좁은 칸에서는 CSS 가 한 줄로 접고, 누르면(이 자리에 초점) 펼쳐요(styles.css .ws-flow-slot). 흐름 부품은 그대로예요. */}
           <div className="ws-flow-slot" tabIndex={-1}>
-            <FlowStartRow roomId={room.id} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
+            <FlowStartRow roomId={room.id} flow={flowNow} onFlowState={setFlowNow} ws={ws} archived={room.archived} onPick={local?.folderState !== 'ok' ? folderPick.pick : null} onToast={onToast} onCheck={(row) => { onFlowOpen?.(); requestAnimationFrame(() => openFlowResult(row.resultId, { onMissing: () => onToast?.(flowStartText(t).checkInFlow) })); }} />
           </div>
           {renaming && session?.has && <SessionBar roomId={room.id} ai={wsAi} session={session} onSaved={setSession} onToast={onToast} onDone={() => setRenaming(false)} />}
           {/* AI 자체를 실행할 수 없으면(로그인 필요 등) "연결된 도구"를 보이지 않습니다(연결된 것처럼 보이지 않게). 폴더만 없을 때는 그대로. */}
@@ -691,7 +702,7 @@ export default function AiPanel({ currentDeferredId, brief = null, snap, user, l
           <RefereeBand snap={snap} userId={user.id} onJump={(id) => onJump?.(id)} />
           <AiChat api={api} scopeKey={room.id} ai={wsAi} ready={ready && !!ws?.has} working={working} activity={activity} entries={entries} live={live} loaded={!api || log.logLoaded} approvals={approvals} approvalFocus={approvalFocus}
             // 작업 공간이 없을 때는 제목·설명·단추를 빈 화면 한 덩어리로(MX-007: 제목은 가운데, 설명·단추는 맨 아래로 흩어져 있었음)
-            empty={wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
+            empty={wsGate && todoWaiting ? <p className="hint ws-todo-next">{t('workspace.core.room.startToOpen')}</p> : wsGate ? <EmptyState title={wsRoomText(t).noneTitle(room)} action={<WorkspaceOpenBar ws={ws} roomId={room.id} collaboration={collaboration} skipFirst={directedOpen} onChooseSession={collaboration && canContinueAgentTask(wsAi) ? () => setAdopting(true) : null} archived={room.archived} needFolder={local?.folderState !== 'ok'} onPick={folderPick.pick} onToast={onToast} />} /> : firstAction && <EmptyState action={firstAction} />}
             composer={wsGate ? <span hidden /> : null} // 열기 단추는 위 빈 화면 안에(입력칸 자리는 비워 둠)
             draftKey={draftKey} usageWarnAt={usageWarnAt} folder={local?.folder} channel={channel} prefill={prefill} onPrefillUsed={onPrefillUsed} onToast={onToast} actions={chatActions}
             offText={room.archived ? t('workspace.panel.off.archived') : local?.folderState === 'none' ? t('workspace.panel.off.noFolder') : local?.folderState === 'missing' ? t('workspace.panel.off.missing') : t('workspace.panel.off.other')}

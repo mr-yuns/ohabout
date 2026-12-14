@@ -179,7 +179,7 @@ test('세부 설정 받기: 아는 키·값 모양만 통과하고 임의 옵션
     { model: 'opus', effort: 'high', speed: 'fast', thinking: '', permission: '' });
   // 승인 방식: Claude Code 권한 모드 그대로(모든 권한 건너뛰기 포함). 묻지 않고 거절(dontAsk)은 앱 메뉴에 없음(내 설정이면 따름)
   for (const m of ['default', 'acceptEdits', 'auto', 'plan', 'bypassPermissions']) assert.equal(aiOptionsPatch('claude', { permission: m }).permission, m, m);
-  for (const m of ['dontAsk', 'AUTO', 'weird']) assert.throws(() => aiOptionsPatch('claude', { permission: m }), /권한 모드/, m);
+  for (const m of ['dontAsk', 'AUTO', 'weird']) assert.throws(() => aiOptionsPatch('claude', { permission: m }), /승인 방식/, m);
   assert.throws(() => aiOptionsPatch('claude', { permission: 'accept-edits!' }), /설정 값/);
   // Codex 승인 프리셋: 읽기 전용·자동·전체 접근, 빈 값은 내 Codex 설정 따르기
   for (const m of ['read-only', 'auto', 'full-access', '']) assert.equal(aiOptionsPatch('codex', { approval: m }).approval, m, m);
@@ -264,7 +264,7 @@ test('승인 방식: 실행부마다 그 도구의 모드와 이름, 기본값�
   assert.deepEqual(CLAUDE_MODES.map((m) => [m.value, m.label, !!m.danger]), [['default', '매번 묻기', false], ['acceptEdits', '편집 자동 수락', false], ['auto', '자동', false], ['plan', '계획 모드', false], ['bypassPermissions', '모든 권한 건너뛰기', true]]);
   assert.ok(CLAUDE_MODES.every((m) => m.desc && !m.desc.includes('\n')));
   // Codex: 내 설정 따르기(기본) · 읽기 전용 · 자동 · 전체 접근(위험 표시) · 계획 모드(#9, 실험 API 를 알려 줄 때만 메뉴에, 승인 방식과 따로 둠)
-  assert.deepEqual(CODEX_MODES.map((m) => [m.value, m.label, !!m.danger, !!m.collab]), [['', '기본 설정', false, false], ['read-only', '읽기 전용', false, false], ['auto', '자동', false, false], ['full-access', '전체 접근', true, false], ['plan', '계획 모드', false, true]]);
+  assert.deepEqual(CODEX_MODES.map((m) => [m.value, m.label, !!m.danger, !!m.collab]), [['', '내 Codex 설정 따르기', false, false], ['read-only', '읽기 전용', false, false], ['auto', '자동', false, false], ['full-access', '전체 접근', true, false], ['plan', '계획 모드', false, true]]);
   assert.deepEqual([codexPreset('read-only'), codexPreset('auto'), codexPreset('full-access'), codexPreset(''), codexPreset('toString')],
     [{ sandbox: 'read-only', approvalPolicy: 'on-request' }, { sandbox: 'workspace-write', approvalPolicy: 'on-request' }, { sandbox: 'danger-full-access', approvalPolicy: 'never' }, null, null]);
   // Claude 기본값: 고른 것 > 내 Claude 설정의 defaultMode(따르는 것만) > 매번 묻기
@@ -278,7 +278,7 @@ test('승인 방식: 실행부마다 그 도구의 모드와 이름, 기본값�
   assert.deepEqual(['default', 'acceptEdits', 'auto', 'plan', 'dontAsk', 'bypassPermissions'].map(workMode), ['default', 'acceptEdits', 'auto', 'default', 'default', 'bypassPermissions'], '흐름 작업: 계획·묻지 않고 거절만 매번 묻기로(모든 권한 건너뛰기는 [실행]을 거친 차례)');
   // 모델 줄 단추에 보일 이름(지금 모드가 늘 보임)
   assert.deepEqual([modeLabel('claude', {}, ''), modeLabel('claude', {}, 'auto'), modeLabel('claude', { permission: 'plan' }, 'auto'), modeLabel('claude', {}, 'dontAsk')], ['매번 묻기', '자동', '계획 모드', '묻지 않고 거절']);
-  assert.deepEqual([modeLabel('codex', {}), modeLabel('codex', { approval: 'full-access' }), modeLabel('codex', { approval: 'auto', collab: 'plan' })], ['기본 설정', '전체 접근', '계획 모드']);
+  assert.deepEqual([modeLabel('codex', {}), modeLabel('codex', { approval: 'full-access' }), modeLabel('codex', { approval: 'auto', collab: 'plan' })], ['내 Codex 설정 따르기', '전체 접근', '계획 모드']);
 });
 
 test('머리글의 AI 이름으로 여는 내 AI 선택 창: 일하는 중·승인 대기·줄 선 요청이면 AI를 못 바꾸고, 저장은 한 함수(saveMine)로만', async () => {

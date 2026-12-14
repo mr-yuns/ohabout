@@ -369,7 +369,7 @@ test('적용: 목록 새로 고침 단추를 없애고 위로 당겨서 새로 �
 
 const koSrc = (p) => readKoSource(new URL(`../src/${p}`, import.meta.url), 'utf8');
 test('남기는 단추: 목록이 아닌 상태 재확인·동작은 그대로', () => {
-  assert.match(koSrc('components/AiChat.jsx'), /<IconButton label="사용량 새로고침"/);
+  assert.match(koSrc('components/AiChat.jsx'), /<MenuItem icon=\{<Icon\.Refresh size=\{16\} \/>\} onClick=\{\(\) => \{ setMenu\(null\); onRefresh\(\); \}\}>사용량 새로고침<\/MenuItem>/, '작은 링 메뉴의 항목 하나는 남김');
   assert.match(koSrc('components/McpList.jsx'), /다시 연결"/);
   assert.match(koSrc('components/FlowBrief.jsx'), /자료 다시 확인<\/BusyButton>/);
   assert.match(koSrc('components/AiSetup.jsx'), /AI 상태 새로고침/);

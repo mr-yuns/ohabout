@@ -405,7 +405,7 @@ export default {
   },
   activity: {
     approvalsTitle: '승인 요청 {n}',
-    approvalsFooter: '계속 허용·다시 묻지 않기는 Mac에서 정해요.',
+    approvalsFooter: '항상 승인은 Mac에서 정해요.',
     loadingTurn: '처리할 요청을 불러오고 있어요.',
     turnFailed: '요청을 불러오지 못했어요.',
     threads: '스레드 {n}',

@@ -6,7 +6,7 @@ import { readKoSource } from './koSource.mjs';
 
 const read = (f) => readKoSource(new URL(`../${f}`, import.meta.url), 'utf8');
 
-test('승인 카드: Bash 부제는 도구가 준 설명, 다시 묻지 않기 규칙은 코드로, 같은 요청 계속 승인 칸은 규칙이 있어도 함께', () => {
+test('승인 카드: Bash 부제는 도구가 준 설명, 항상 승인 · 규칙은 코드로, 항상 승인 · 이 요청 칸은 규칙이 있어도 함께', () => {
   assert.match(read('electron/main.mjs'), /에이전트 설명: \{said\}/);
   const dialog = read('src/dialogs/ApprovalDialog.jsx');
   assert.match(dialog, /const box = !req\.outside && !req\.noRemember;/);
@@ -44,6 +44,8 @@ test('에이전트 칩 띠: 좌우 넘기기·칩의 + 단추·오른쪽 클릭 
   assert.match(home, /aria-label="오른쪽으로"/);
   assert.match(home, /className="solo-cp" role="button" aria-label="\{name\}로 새 작업"/);
   assert.match(home, /onContextMenu=\{\(e\) => \{ e\.preventDefault\(\); setChipMenu\(\{ id, at:/);
-  for (const t of ['이 에이전트로 새 작업', '띠에서 빼기', '에이전트 연결 열기']) assert.ok(home.includes(t), t);
+  for (const t of ['띠에서 빼기', '에이전트 연결 열기']) assert.ok(home.includes(t), t);
+  // 칩 메뉴에는 새 작업·거르기가 없음(주 단추 ▾·칩 누르기와 같아서, U-043·U-044)
+  for (const t of ['이 에이전트로 새 작업', '이 에이전트 작업만 보기']) assert.ok(!home.includes(t), t);
   assert.match(home, /\{name\}\{josa\} 나눈 작업이 없어요/);
 });

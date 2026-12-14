@@ -4,10 +4,11 @@ import { aiLabelOf, clock, shortWhen, whenText } from './format.js';
 import { draftMentionRanges, mentionSource } from './mentions.js';
 import { t } from '../../core/i18n/index.mjs';
 import { tTable } from './tTable.js';
-import { AUTO_LABEL, autoScheduleText, failText, ghGroupLabel, ghRuleSentence, glGroupLabel, glRuleSentence, jiraGroupLabel, jiraRuleSentence, slackRuleSentence, gmailRuleSentence, calendarRuleSentence, upkeepLine } from './svcText.js';
+import { AUTO_LABEL, autoScheduleText, failText, svcWaitText, ghGroupLabel, ghRuleSentence, glGroupLabel, glRuleSentence, jiraGroupLabel, jiraRuleSentence, slackRuleSentence, gmailRuleSentence, calendarRuleSentence, upkeepLine } from './svcText.js';
 import { isAutoKind, openSuggestions } from '../../core/serviceBotAuto.mjs';
 import { SETTINGS_FIELDS, cleanSetup, setupsOf } from '../../core/serviceBotSetup.mjs';
 import { EFFORT_LABEL } from '../../electron/aiOptions.mjs';
+import { isChatPlatform } from '../../electron/agentPlatforms.mjs';
 
 // 폰(mobile)이 아직 한국어 고정으로 쓰는 core 의 이름 낱말: 이 파일 안의 글은 svcBotWord() 로 언어를 따라가요.
 export { SERVICE_BOT } from '../../core/botName.mjs';
@@ -101,6 +102,8 @@ export function agoText(iso, now = Date.now()) {
 }
 
 /** 걸린 시간 "40초"·"6분"·"1시간 5분" */
+/** 걸린 시간 글, 1초가 안 되면 ''(목록·사용량 줄에 '0초'가 보이지 않게) */
+export const tookShown = (ms) => (Math.round(Number(ms) / 1000) > 0 ? took(ms) : '');
 export function took(ms) {
   const s = Math.max(0, Math.round(Number(ms) / 1000) || 0);
   if (s < 60) return t('bots.took.sec', { n: s });
@@ -123,7 +126,8 @@ export function weekUsage(runs = [], now = Date.now()) {
     ms += Number(r.usage?.ms) || 0;
     tok += (Number(r.usage?.inputTokens) || 0) + (Number(r.usage?.outputTokens) || 0);
   }
-  return { count, ms, tokens: tok, text: count ? t('bots.weekUsage.some', { count, took: took(ms), tokens: tok ? tokens(tok) : '' }) : t('bots.weekUsage.none') };
+  // 1초도 안 걸렸으면 '0초'를 쓰지 않아요(U-055)
+  return { count, ms, tokens: tok, text: count ? t('bots.weekUsage.some', { count, took: tookShown(ms), tokens: tok ? tokens(tok) : '' }) : t('bots.weekUsage.none') };
 }
 
 // ---------- 트리거
@@ -238,6 +242,36 @@ const LIVE = ['running', 'needs_owner'];
  * info: { asks: 그 봇의 확인 필요 수, runs: 그 봇의 진행 중·기다리는 실행(서버 svc.run), active: 이 Mac에서 도는 실행, next: 다음 예약 시각, lastFailed: 최근 실패 }
  * → { key, tone: 'warn'|'acc'|'bad'|'', text }
  */
+/**
+ * [지금 실행]을 누를 수 없는 까닭(누를 수 있으면 ''). 메뉴·머리 단추가 같은 조건으로 흐려지고 말풍선에 이 글을 보여요(U-053).
+ * 조건은 실행 길이 원래 거절하는 것과 같아요: 대화 플랫폼을 정하지 않은 봇(lib/botConsent.js botGrant), 실행 Mac 이 없는 다른 Mac 의 봇.
+ */
+export function svcRunBlock(bot) {
+  if (!isChatPlatform(String(bot?.settings?.platform || ''))) return t('bots.action.needPlatform');
+  if (bot?.thisMac === false && !bot?.hostDevice) return t('bots.action.needMac');
+  return '';
+}
+
+/**
+ * 서비스 봇 동작 목록 하나(ACTION-MAP §4, U-052): 목록 줄 오른쪽 클릭·⋯·Shift+F10 과 봇 머리 ⋯ 가 같이 써요.
+ * → [{ id, icon, label, why?, danger? } | { sep: true }]. id: run·pause·resume·runHere·settings·rename·delete
+ * icon 은 Icon 의 이름(화면이 그려요). 멈춘 봇의 '다시 켜기'는 Power(지금 실행의 Play 와 다르게).
+ */
+export function serviceBotActions(bot) {
+  const paused = bot?.state === 'paused';
+  const why = svcRunBlock(bot);
+  return [
+    { id: 'run', icon: 'Play', label: t('bots.action.runNow'), why },
+    paused ? { id: 'resume', icon: 'Power', label: t('bots.action.resume') } : { id: 'pause', icon: 'Pause', label: t('bots.action.pause') },
+    ...(bot?.thisMac === false ? [{ id: 'runHere', icon: 'Laptop', label: t('bots.head.runHere') }] : []),
+    { sep: true },
+    { id: 'settings', icon: 'Gear', label: t('bots.head.openSettings') },
+    { id: 'rename', icon: 'Edit', label: t('bots.action.rename') },
+    { sep: true },
+    { id: 'delete', icon: 'Trash', label: t('bots.action.delete'), danger: true },
+  ];
+}
+
 export function botStatus(bot, info = {}, now = Date.now()) {
   const asks = Number(info.asks) || 0;
   const runs = info.runs || [];
@@ -488,7 +522,7 @@ export function runTitle(r, triggers = [], botName = '') {
 export function runStateText(r, now = Date.now()) {
   if (r.state === 'needs_owner') return t('bots.runState.needsOwner');
   if (r.state === 'running') return r.startedAt ? t('bots.runState.runningFor', { took: took(now - Date.parse(r.startedAt)) }) : t('bots.status.working');
-  if (r.state === 'waiting_mac') return r.expiresAt ? t('bots.runState.waitMacUntil', { when: nextText(r.expiresAt, now) }) : t('bots.runState.waitMac');
+  if (r.state === 'waiting_mac') return svcWaitText({ until: r.expiresAt ? nextText(r.expiresAt, now) : '' });
   if (r.state === 'failed') return t('bots.runState.failed', { text: failText(r.error) });
   if (r.state === 'cancelled') return t('bots.runState.cancelled');
   return [t('bots.runState.done'), r.usage?.ms ? took(r.usage.ms) : '', agoText(r.endedAt || r.startedAt, now)].filter(Boolean).join(' · ');

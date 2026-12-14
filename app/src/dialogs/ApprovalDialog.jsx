@@ -30,7 +30,7 @@ export function RuleChoice({ rule, on, dest, onToggle, onDest, disabled = false 
   );
 }
 /**
- * 승인 카드·창 아래의 기억 선택: "다시 묻지 않기"(엔진이 준 규칙)와 "이번 세션 동안 계속 승인"을 Claude·Codex 앱처럼 함께 보입니다.
+ * 승인 카드·창 아래의 기억 선택: "항상 승인 · {규칙}"(엔진이 준 규칙)과 "항상 승인 · 이 요청"(이번 작업 동안)을 Claude·Codex 앱처럼 함께 보입니다(U-062: 같은 머리말 + 범위).
  * 계속 승인 글은 엔진마다 다릅니다(req.rememberLabel: MCP 도구는 입력이 달라도 그 도구를 이 세션 동안 허용). 규칙만 있고 계속 승인 글이 없으면 규칙만 보입니다(예전과 같음).
  */
 export function RememberChoice({ req, remember, onRemember, rule, dest, onRule, onDest, tip }) {

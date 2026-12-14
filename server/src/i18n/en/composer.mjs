@@ -33,7 +33,7 @@ export default {
     here: 'this conversation',
     channel: 'Choose a channel or direct message',
     provider: 'Choose a platform',
-    unknown: "Message not sent. We couldn't verify the platform this bot uses. Check the bot owner and platform settings.",
+    unknown: "Not sent because the platform this bot uses couldn't be verified. If it's your bot, choose a platform in its settings. Otherwise, let the bot's owner know.",
     failed: "Couldn't verify AI sharing permissions. Check your connection and try again.",
     botAsk: 'Send personal bot requests and summary data to {provider}? When you call your bot or another member\'s bot in {room}, we send your request and relevant messages from people who agreed. Summaries of missed messages also use these messages. This applies to future requests on this account. Revoke in Settings › Bot.',
     serviceAsk: 'Send service bot data to {provider}? For {room}, we send requests, relevant messages from people who agreed, bot settings and memory. This can include recent bot chats for the same conversation and connection details. This applies to future requests on this account. Revoke in Settings › Bot.',

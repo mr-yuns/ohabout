@@ -43,7 +43,7 @@ test('진행 중·기다리는 중: 최근 것부터, 까닭(일하는 중·주�
   assert.deepEqual(r.live.map((l) => l.run.id), [22, 21, 11]);
   assert.equal(r.live[0].sub, '주인의 확인을 기다려요');
   assert.equal(r.live[0].title, '메일 비서 · 봇 대화 · 메일 정리해 줘');
-  assert.match(r.live[1].sub, /^실행 Mac이 꺼져 있어 기다려요 · .+까지$/);
+  assert.match(r.live[1].sub, /^실행 Mac이 받길 기다려요 · .+까지$/);
   assert.equal(r.live[2].sub, '일하는 중 · 6분째 · 결과 → 배포');
   assert.deepEqual(r.live.map((l) => l.tone), ['warn', 'wait', 'acc']);
 });

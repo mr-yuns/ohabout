@@ -5,12 +5,13 @@ import { ServiceBotConnections, ServiceBotMemory } from './ServiceBotTabs.jsx';
 import { SETTINGS_SECTIONS, tabTarget } from '../lib/serviceBots.js';
 import { plainTriggers } from '../../core/serviceBotAuto.mjs';
 import { useT } from '../lib/i18n.jsx';
+import PullRefresh from './PullRefresh.jsx';
 
 // 봇 자세히의 설정 화면 하나(2026-12-13 개편): 예전 탭 넷(연결·트리거·기억·설정)을 한 화면의 묶음으로 두고, 위의 묶음 줄로 옮겨 다녀요.
 // 묶음 줄을 누르면 그 묶음으로 스크롤하고, 스크롤하면 보고 있는 묶음이 묶음 줄에 켜져요.
 // 다른 곳에서 onTab('triggers', { draft })·알림의 { tab: 'memory' } 로 부르면 view 의 section(또는 예전 탭 이름)으로 바로 그 묶음을 열어요.
 
-export default function ServiceBotSettingsHub({ bot, svc, view, onTab, now, common }) {
+export default function ServiceBotSettingsHub({ bot, svc, view, onTab, now, common, pull = null }) {
   const { t } = useT();
   const want = tabTarget(view?.tab || 'settings', view?.section).section || 'general';
   const [on, setOn] = useState(want);
@@ -62,6 +63,7 @@ export default function ServiceBotSettingsHub({ bot, svc, view, onTab, now, comm
         ))}
       </nav>
       <div className="svc-sethub-scroll" ref={scroller} onScroll={onScroll} onWheel={letGo} onPointerDown={letGo} onKeyDown={letGo}>
+        {pull && <PullRefresh pull={pull} />}
         <div className="svc-sethub-body" ref={body}>
         {SETTINGS_SECTIONS.map((s) => (
           <section key={s.id} className={`svc-sethub-sec svc-sec-${s.id}`} id={`svc-${bot.id}-sec-${s.id}`} aria-label={s.label} ref={(el) => { refs.current[s.id] = el; }}>

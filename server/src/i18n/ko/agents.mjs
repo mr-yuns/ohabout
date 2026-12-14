@@ -3,7 +3,7 @@ export default {
   acp: {
     mode: '모드',
     approvalPreset: '승인 프리셋',
-    permissionMode: '권한 모드',
+    permissionMode: '승인 방식',
     model: '모델',
     thinkingLevel: '생각 수준',
     speed: '속도',
@@ -325,7 +325,7 @@ export default {
     hours: (p) => `${p.n}시간`,
   },
   remember: {
-    label: '이 작업 동안 이 도구 허용',
+    label: '항상 승인 · 이 작업 동안 이 도구',
     tip: '이 MCP 도구는 이번 작업 동안 다시 묻지 않아요(보내는 내용이 달라도).',
   },
   claude: {

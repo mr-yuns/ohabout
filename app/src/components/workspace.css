@@ -60,3 +60,6 @@ button.ws-chip:not(:disabled):hover, button.ws-chip[aria-expanded="true"] { colo
 .ws-entry-platform { display: grid; align-content: start; gap: 8px; padding: 12px; min-width: 0; }
 .ws-entry-platform > label { font-size: var(--fs-meta); font-weight: 600; color: var(--sub); }
 .ws-entry-platform .ws-open { border: 0; padding: 4px 0 0; }
+
+/* 할 일이 와 있을 때 빈 작업 공간 안내(U-059): 가운데 빈 화면 대신 시작 줄 바로 아래 한 줄 */
+.ws-todo-next { margin: 0; padding: 8px 12px; }
