@@ -757,7 +757,7 @@ export function startApp(server, user, { ai, disk = fakeDisk({ roomId: server.ro
     },
     // 이 Mac 의 실제 Claude·Codex 설정을 읽지 않게(시험은 사람의 설정에 기대지 않음, Codex 를 띄우지 않음)
     // 세션 이름 짓기도 가짜로(이 Mac 의 실제 Claude·Codex 세션 파일을 건드리거나 Codex 를 띄우지 않게)
-    deps: { ...(readDocument ? { readDocument } : {}), ...(myStyle ? { myStyle } : {}), store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
+    deps: { ...(readDocument ? { readDocument } : {}), ...(myStyle ? { myStyle } : {}), store: disk.store, logs: disk.logs, runners: { claude: runner, codex: runner, ...(acp ? { acp: runner } : {}) }, ...(acp ? { askReadyTest: () => ({ ready: 'ok', reason: '', assist: false }) } : {}), claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} } },
   });
   // This harness starts after the user has opened their channel workspace.
   // flowWorkspace.test.mjs covers cold starts with the real Workspaces registry.

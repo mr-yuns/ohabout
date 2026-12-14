@@ -610,6 +610,7 @@ export class SvcRunner extends EventEmitter {
         system: lookSystem(bot.name, this.ownerName()),
         prompt: composePrompt({ files: filesSection(this.home.files(bot.id)), trigger: `둘러보기${payload?.missed ? ' (주인 Mac이 꺼져 있던 동안 놓친 회차를 한 번 따라잡아요)' : ''}`, sections: lookSections({ ...g, slot: payload?.slot || '' }), request: '위 자료를 둘러보고 주인에게 제안할 것만 블록으로 남기세요.' }), // hangul-ok: AI 프롬프트(둘러보기 요청)
         askApproval: async () => 'deny', onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal, forceAsk: forcedApproval,
+        toolless: true, // 읽을 것은 모두 프롬프트에 있고(메일·링크 같은 밖의 글도), ACP 는 도구를 쓰지 않게 해요(보안 검토 2)
       });
     } finally {
       this.home.verify(snap, { foreign: false });
@@ -651,6 +652,7 @@ export class SvcRunner extends EventEmitter {
         platform: settings.platform, mode: 'safe', permission: 'ask', cwd: home, readDirs: [], model: settings.model, effort: settings.effort,
         system: upkeepSystem(bot.name), prompt: upkeepPrompt({ memory: files.memory, soul: files.soul, today }),
         askApproval: async () => 'deny', onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal, forceAsk: forcedApproval,
+        toolless: true, // 읽을 것은 모두 프롬프트에 있고(메일·링크 같은 밖의 글도), ACP 는 도구를 쓰지 않게 해요(보안 검토 2)
       });
       job.usage = addUsage(job.usage, r.usage);
       const p = parseUpkeep(r.text);
@@ -860,6 +862,8 @@ export class SvcRunner extends EventEmitter {
         this.#step(job, round ? '@resume' : mode === 'safe' ? '@safe' : '@work');
         const r = await this.execute({
           platform: settings.platform, mode, permission, cwd, readDirs, readOnlyDirs, prompt, system, model: settings.model, effort: settings.effort, foreign,
+          // 이 서비스 밖 사람이 시작한 실행(메일·웹훅 등 외부 출처의 안전 모드, 이은 외부 계정으로 주인이 부른 것이 아님): ACP 는 도구를 하나도 쓰지 않게 해요(execute.mjs toolless, 보안 검토 2)
+          toolless: mode === 'safe' && (job.item?.kind === 'webhook' || (job.item?.kind === 'ext' && !(job.item.askerId != null && Number(job.item.askerId) === Number(this.me()?.userId)))),
           askApproval: (req) => this.#ask(job, this.#forced(req)), onProgress: (label, info) => this.#step(job, progressStep(label, info)), signal: job.ac.signal,
           forceAsk: forcedApproval,
         });

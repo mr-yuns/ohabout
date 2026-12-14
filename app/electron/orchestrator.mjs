@@ -3780,11 +3780,22 @@ export class Orchestrator extends EventEmitter {
         // [실행] 없이 도는 남의 글 차례(카드 없음·[매번 묻기로 실행]): 도는 중에 에이전트가 묻지 않는 모드로 바뀌었다고 알리면 멈추고 flow_gate 로 끝내요(acp.mjs watchWide)
         const watchWide = !!flowKind && !(gatedNow && !askNow);
         const wideKey = `${roomId}:${me.ai}`;
+        // 질문 조사·할 일 제안·기준 문서 조사(남의 글 + 참고 폴더를 읽게 엶, 보안 검토 2): 안전 실행은 443 을 막지 않고 묻지 않고 도는 도구는 거절할 기회가 없어요.
+        // AI에게 묻기처럼 안전 실행 확인의 도구 시험을 통과한 에이전트만 쓰고, 격리하는 실행(요약 포함)은 도는 중에도 묻지 않고 돈 웹·실행 도구를 보면 끊어요(toolGuard).
+        if (mode === 'question') {
+          const { ready } = await this.askReady(me.ai);
+          if (ready !== 'ok') throw Object.assign(friendly(t(ready === 'blocked' ? 'notes.local.orch.readBlocked' : 'notes.local.orch.readNeedsCheck', { name: shortAiName(me.ai) || platformName(me.ai) })), { code: 'isolation' });
+        }
         const r = await this.runners.acp({ agent: me.ai, ...tapId, cwd, prompt: fullPrompt, fallbackPrompt: sessionFallbackPrompt, sessionId: sid0, scope: `room:${roomId}`, once: !slot, guardWide, watchWide,
-          ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] } } : {}),
+          ...(isolated ? { isolation: { readDirs: mode === 'question' ? [cwd, ...readDirs].filter(Boolean) : [] }, toolGuard: true } : {}),
           model: aiOptions.model, config: safe ? {} : aiOptions.config || {}, safe, ...(isolated ? { answerFirst: true } : {}), ...(askNow && !safe ? { calm: true } : {}), approval: policy, system: sysText,
           ...(slot ? { systemSent: !!sid0 && local[sysSlot] === sysMark(sid0) } : {}),
-          images: mode === 'chat' ? images : [], askApproval: approval, onElicit: mode === 'chat' && !work && !safe ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, onPart, onSession, signal }).catch((e) => { if (e?.acpWide) this.acpWide.set(wideKey, true); throw e; });
+          images: mode === 'chat' ? images : [], askApproval: approval, onElicit: mode === 'chat' && !work && !safe ? this.formAsker(roomId, snap.room.title, me.ai, signal) : null, onPart, onSession, signal }).catch(async (e) => {
+          if (e?.acpWide) this.acpWide.set(wideKey, true);
+          // 묻지 않고 도구를 쓴 것이 드러나면 그 에이전트를 막아 묻기·조사·봇 안전 모드에 더 쓰지 않아요(사람이 [막힘 풀기]로 풀어요)
+          if (isolated && e?.code === 'tools' && e.autoRan === true) { try { await this.isolation?.markTools?.(me.ai, false); } catch (err) { appLog.warn('ai', '도구 감시 결과를 적지 못했어요', err); } } // hangul-ok: 이 Mac 의 기록(appLog)
+          throw e;
+        });
         if (slot && typeof r.wide === 'boolean') this.acpWide.set(wideKey, r.wide);
         // 이어 쓰기를 못 하는 에이전트(session/load·resume 없음)인지 기억해요: 전환 구분 줄의 넘길 수를 새 세션 기준으로 셈(4단계).
         if (wsRec && slot && sid0) this.workspaces.setSession(roomId, me.ai, { noResume: r.restarted ? true : undefined });

@@ -17,9 +17,39 @@ function startOrch({ ai = 'kiro', acp, room = {}, aiOptions, prefs = { aiAutoAns
     deps: { store: disk.store, logs: disk.logs, runners: { claude: never, codex: never, acp, acpClose: (k) => closed.push(k) }, sessionApi: {} } });
   orch.setUser(me);
   orch.setAiAvailability({ claude: { available: true }, codex: { available: true }, kiro: { available: true, connected: true } });
+  // 조사(question)는 안전 실행 확인의 도구 시험을 통과한 ACP 에이전트만 써요(보안 검토 2). 이 파일의 다른 시험은 통과한 것으로 둬요.
+  orch.askReadyTest = async () => ({ ready: 'ok', reason: '', assist: false });
   if (aiOptions) disk.store.setRoom(1, { aiOptions: { [ai]: aiOptions } });
   return { orch, disk, closed };
 }
+
+test('보안 검토 2: ACP 조사는 도구 시험을 통과한 에이전트만, 격리 실행은 도구 감시(toolGuard), 묻지 않고 도구를 쓰면 그 에이전트를 막아요', async () => {
+  const seen = [];
+  let fail = null;
+  const acp = async (args) => { seen.push(args); if (fail) throw fail; return { text: '답', texts: ['답'], sessionId: 'ONCE', parts: [], refs: [], usage: null, restarted: false, systemSent: true }; };
+  const { orch } = startOrch({ acp });
+  const marked = [];
+  orch.isolation = { markTools: (id, v) => marked.push([id, v]) };
+  for (const [ready, re] of [['check', /먼저 확인해 주세요/], ['blocked', /조사에 쓰지 않아요/]]) {
+    orch.askReadyTest = async () => ({ ready, reason: '', assist: false });
+    await assert.rejects(orch.runAi(1, '조사', { mode: 'question', questionId: 3 }), (e) => e.code === 'isolation' && re.test(e.message));
+  }
+  assert.equal(seen.length, 0, '실행부를 부르지 않음');
+  // 요약은 폴더를 열지 않아 도구 시험을 요구하지 않고 도구 감시만 해요
+  await orch.runAi(1, '요약해 줘', { mode: 'summary' });
+  assert.deepEqual([seen.at(-1).toolGuard, seen.at(-1).isolation.readDirs], [true, []]);
+  orch.askReadyTest = async () => ({ ready: 'ok', reason: '', assist: false });
+  await orch.runAi(1, '조사', { mode: 'question', questionId: 3 });
+  assert.equal(seen.at(-1).toolGuard, true);
+  await orch.runAi(1, '내 대화', { mode: 'chat' });
+  assert.equal(seen.at(-1).toolGuard, undefined, '내 대화는 고른 승인 방식 그대로');
+  fail = Object.assign(new Error('도구'), { code: 'tools', autoRan: true, friendly: true });
+  await assert.rejects(orch.runAi(1, '조사', { mode: 'question', questionId: 4 }), /도구/); // runAi 는 오류 글만 넘겨요
+  assert.deepEqual(marked, [['kiro', false]]);
+  fail = Object.assign(new Error('도구'), { code: 'tools', autoRan: false, friendly: true });
+  await assert.rejects(orch.runAi(1, '요약해 줘', { mode: 'summary' }), /도구/);
+  assert.deepEqual(marked, [['kiro', false]], '묻고 거절당한 도구는 막지 않음');
+});
 
 test('채널의 ACP 내 AI: 내 대화와 흐름 작업은 같은 방 세션을 이어 쓰고(3a-2), 질문 조사·요약은 일회용, 일마다 승인 방식이 정해짐', async () => {
   const seen = [];

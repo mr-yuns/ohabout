@@ -55,7 +55,7 @@ function mac(server, user, { ai = 'kiro', aiOptions = null, folder = true, answe
     connection: server.connect(user), deviceId: `dev-${user.id}`, liveDelay: 5, flowDelay: 1,
     askApproval: async (req) => { if (req.kind === 'flowForeign') { cards.push(req); return answer(req); } return 'deny'; },
     // 이 Mac 의 실제 Claude·Codex 설정·세션 파일을 읽거나 Codex 를 띄우지 않게(세션 이름 짓기·내 설정 읽기도 가짜)
-    deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') } },
+    deps: { store: disk.store, logs: disk.logs, workspaces, claudeUserMode: () => '', ownAccess: { codex: async () => ({}) }, sessionApi: { claudeTitle: async () => '', claudeRename: async () => {}, codexName: async () => {} }, runners: { claude: runner('claude'), codex: runner('codex'), acp: runner('acp') }, askReadyTest: () => ({ ready: 'ok', reason: '', assist: false }) }, // ACP 조사는 도구 시험을 통과한 에이전트만(보안 검토 2)
   });
   orch.setUser(user);
   orch.setAiAvailability(Object.fromEntries(CHAT_PLATFORM_IDS.map((id) => [id, { available: true, connected: true }])));

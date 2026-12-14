@@ -624,6 +624,8 @@ export default {
     codex_project: '저장소에 Codex 설정(.codex)이 있어 주인이 허용하지 않아 실행하지 않았어요.',
     codex_home: '봇 전용 Codex 홈을 준비하지 못해 실행하지 않았어요(Codex 로그인이 파일이 아닌 키체인에 있으면 쓸 수 없어요).',
     acp_foreign: '남의 글로 시작한 실행은 ACP 에이전트로 이 Mac에서 일하지 않아요. Claude·Codex 로 바꿔 주세요.',
+    acp_unchecked: '이 에이전트는 안전 실행 확인이 필요해요. 설정 › 봇 › 안전 실행 상태를 봐 주세요.',
+    acp_tools: '에이전트가 이 실행에서 쓸 수 없는 도구를 쓰려 해서 멈췄어요.',
     upkeep_bad: '정리한 기억의 모양이 맞지 않아 기억을 바꾸지 않았어요.',
     memory_changed: '정리하는 동안 기억이 바뀌어 이번에는 쓰지 않았어요.',
     missed: '주인 Mac이 꺼져 있어 이 회차는 넘기고 다음 회차로 했어요.',

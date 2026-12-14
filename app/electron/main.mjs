@@ -1159,7 +1159,10 @@ const google = new GoogleService({
 google.on('changed', () => send('svcGoogle:changed'));
 const svcRunner = new SvcRunner({
   api: (method, path, body) => secureConn.api(method, path, body), me: svcKeys, device: () => String(store.get('deviceId') || ''), home: svcHome,
-  execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai), codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), warn: (t) => appLog.warn('svcBots', t) }),
+  execute: createSvcExecute({ runners: orchestrator.runners, available: (ai) => localAgentAllowed(ai),
+    // ACP 안전 모드는 AI에게 묻기와 같이 도구 시험을 통과한 에이전트만, 묻지 않고 도구를 쓰면 그 에이전트를 막아요(보안 검토 2)
+    acpReady: (ai) => orchestrator.askReady(ai), onAcpTools: (ai) => isolationStatus.markTools(ai, false),
+    codexHomeDir: join(app.getPath('userData'), 'svc-codex-home'), warn: (t) => appLog.warn('svcBots', t) }),
   askApproval: (req) => askApproval(req), screen: (text) => orchestrator.screenOut(text), env: () => childEnv(),
   maxRuns: () => Number(store.get('svcBotsMaxRuns')) || SVC_MAX_RUNS, ownerName: () => orchestrator.me?.name || '', connected: () => conn.connected,
   machine: () => ({ macName: macName(), userName: (() => { try { return userInfo().username || ''; } catch { return ''; } })() }), // 원본으로 나가는 답 검사(extGuard)

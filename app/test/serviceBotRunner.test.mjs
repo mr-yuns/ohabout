@@ -86,7 +86,7 @@ function setup({ settings = { platform: 'claude', permission: 'bypass', purpose:
   const home = new SvcHome({ root: () => root, server: () => 'https://h', userId: () => OWNER, seal: (b, k, bytes) => { logs.set(`${b}:${k}`, bytes.toString()); return Buffer.from('sealed'); } });
   const asked = [];
   const runner = new SvcRunner({ permissionSeen: ACCEPTED,
-    api: srv.api, me: () => me, device: () => 'mac-a', home, execute: createExecute({ runners: plat.runners }),
+    api: srv.api, me: () => me, device: () => 'mac-a', home, execute: createExecute({ runners: plat.runners, acpReady: async () => ({ ready: 'ok' }) }),
     askApproval: async (req) => { asked.push(req); req.onRequest?.({ id: 500 + asked.length }); return ask(req); },
     leaseEveryMs: 15, wakeEveryMs: 60000, cardEveryMs: 0, ackBackoffMs: [1, 1, 1], ...runnerOpts,
   });
@@ -284,7 +284,7 @@ test('끌 때(stop): 하던 일을 멈추고 카드를 "다시 기다려요"로 
   // 다시 켜면 같은 실행의 카드를 이어 써요(새 카드를 올리지 않음)
   srv.queue.push(webhookItem(11, { source: 'generic', action: 'ai', body: { text: 'x' } }));
   const plat2 = fakePlatform(['다시 해서 끝']);
-  runner.execute = createExecute({ runners: plat2.runners });
+  runner.execute = createExecute({ runners: plat2.runners, acpReady: async () => ({ ready: 'ok' }) });
   runner.setUser({ id: OWNER, features: { serviceBots: true } });
   await wait(() => srv.acks.length === 1, 'ack');
   assert.equal(srv.posts.length, 1, '앞 카드를 이어 씀');
@@ -515,6 +515,7 @@ test('ACP(M5): 남의 글로 시작한 실행은 ACP 로 이 Mac 에서 일하�
   assert.equal(asked.length, 0, 'PC 작업 확인을 묻지 않음');
   assert.equal(plat.calls.length, 1);
   assert.equal(plat.calls[0].safe, true);
+  assert.deepEqual([plat.calls[0].noTools, plat.calls[0].isolation?.readDirs], [true, []], '웹훅(밖에서 온 실행)은 도구 없이, 폴더도 열지 않음(보안 검토 2)');
   assert.match(openAtRest(srv.acks[0].summary, me, { key: 'svcrun:161', rev: 1 }).text, /ACP 에이전트로 이 Mac에서 이어 일하지 않아요/);
   // 주인이 직접 부른 외부 요청(주인 방식 + foreign)도 ACP 면 안전 모드로
   const it = item(62, { kind: 'ext', source: 'github', roomId: null, askerId: OWNER, ext: { label: 'o/r#1', thread: 'github:o/r#1' } });
@@ -523,6 +524,7 @@ test('ACP(M5): 남의 글로 시작한 실행은 ACP 로 이 Mac 에서 일하�
   await wait(() => srv.acks.length === 2, 'ack 2');
   assert.equal(plat.calls.at(-1).safe, true);
   assert.deepEqual(plat.calls.at(-1).isolation?.readDirs?.length > 0, true);
+  assert.deepEqual([plat.calls.at(-1).toolGuard, plat.calls.at(-1).noTools], [true, undefined], '주인이 부른 외부 요청은 도구 감시만');
   await runner.stop();
 });
 

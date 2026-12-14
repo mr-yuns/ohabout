@@ -538,6 +538,8 @@ export default {
       sessionInUse: 'This task is in use in Agents. Send again after it finishes.',
       sessionManaging: 'This task is being tidied up in Agents. Send again after it finishes.',
       foreignIsolated: 'Runs started by other people\'s messages only work as a safe run.',
+      readNeedsCheck: 'To research with {name}, check it first in Settings › Bot › Safe run status.',
+      readBlocked: "{name} can use the internet without asking, so it isn't used for research.",
       backgroundBusy: 'Start again after the work area task finishes running in the background.',
       accountChanged: 'The account changed.',
       questionLocked: 'Can\'t open the question.',
