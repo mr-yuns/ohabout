@@ -380,20 +380,31 @@ test('사람 찾기: 같은 회사만, 메일 주소 전체면 다른 회사 한
 test('전체 워크스페이스에서는 회사와 상관없이 모두 보임: 구성원·사진·접속·1:1 대화·초대·열쇠 이름', async () => {
   const all = (await call('GET', '/api/spaces', null, T.cand2)).spaces.find((s) => s.isDefault);
   // 전체 워크스페이스 구성원·memberIds 에 다른 회사·공개 메일 사람도 있음
-  const members = (await call('GET', `/api/spaces/${all.id}/members`, null, T.cand2)).members.map((m) => m.email);
-  for (const email of ['lee@other.example', 'g1@gmail.com', 'admin@example.com', 'boss@acme.example']) assert.ok(members.includes(email), email);
+  const memberRows = (await call('GET', `/api/spaces/${all.id}/members`, null, T.cand2)).members;
+  for (const id of [ID.lee, ID.g1, ID.admin, ID.boss]) assert.ok(memberRows.some((m) => m.id === id), String(id));
+  // 다른 회사·공개 메일 사람은 이름·직함만, 메일 주소는 빈 값(팀 공간·채널을 함께 쓰지 않음). 같은 회사는 그대로
+  for (const id of [ID.lee, ID.g1, ID.admin]) assert.equal(memberRows.find((m) => m.id === id).email, '', String(id));
+  assert.ok(memberRows.find((m) => m.id === ID.lee).name);
+  assert.equal(memberRows.find((m) => m.id === ID.boss).email, 'boss@acme.example');
   assert.ok(all.memberIds.includes(ID.lee));
   assert.ok((await call('GET', '/api/spaces', null, T.g2)).spaces.find((s) => s.isDefault).memberIds.includes(ID.g1), '공개 메일끼리도 보임');
   // 사람 찾기·초대 목록: 전체 워크스페이스 spaceId 로는 다른 회사 사람까지 모두, spaceId 없는 옛 앱은 같은 회사만
-  const inAll = (await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.cand2)).users.map((u) => u.id);
+  const inAllRows = (await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.cand2)).users;
+  const inAll = inAllRows.map((u) => u.id);
   for (const id of [ID.lee, ID.g1, ID.g2, ID.admin, ID.boss]) assert.ok(inAll.includes(id), String(id));
+  assert.deepEqual(inAllRows.filter((u) => u.email).map((u) => u.email).sort(), ['boss@acme.example', 'cand2@acme.example', 'dev3@acme.example', 'dev@acme.example'], '메일 주소는 같은 회사만');
+  // 메일 주소로 검색해도 다른 회사 사람은 걸리지 않고, 메일 주소 전체를 넣으면 그 한 명이 메일 주소와 함께
+  assert.ok(!(await call('GET', `/api/users?q=other.example&spaceId=${all.id}&limit=100`, null, T.cand2)).users.some((u) => u.email), '메일 일부로 모으기');
+  assert.deepEqual((await call('GET', `/api/users?q=lee@other.example&spaceId=${all.id}`, null, T.g2)).users.map((u) => u.email), ['lee@other.example']);
+  assert.equal((await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.g2)).users.find((u) => u.id === ID.lee).email, 'lee@other.example', '찾은 뒤에는 목록에도 메일 주소');
   // 사진
   assert.equal((await call('GET', `/api/users/${ID.lee}/photo`, null, T.cand2)).status, 200);
   assert.equal((await call('GET', `/api/users/${ID.boss}/photo`, null, T.cand2)).status, 200);
   // 접속 중인 사람
   const s1 = await openSocket(WebSocket, base, T.lee);
-  const online = (await call('GET', '/api/online', null, T.cand2)).users.map((u) => u.id);
-  assert.ok(online.includes(ID.lee));
+  const onlineRows = (await call('GET', '/api/online', null, T.cand2)).users;
+  assert.ok(onlineRows.some((u) => u.id === ID.lee));
+  assert.equal(onlineRows.find((u) => u.id === ID.lee).email, '');
   // 열쇠: 이름도 보임
   const keyUser = (await call('GET', `/api/keys/users?ids=${ID.lee}`, null, T.cand2)).users[0];
   assert.ok(keyUser.name);
@@ -403,6 +414,8 @@ test('전체 워크스페이스에서는 회사와 상관없이 모두 보임: �
   assert.equal(keyMembers.find((m) => m.userId === ID.boss).name, '보스');
   // 1:1 대화·방 초대: 메일 주소로 찾지 않아도 됨
   assert.ok((await call('POST', '/api/dm', { userId: ID.lee }, T.cand2)).room);
+  // 1:1 대화를 함께 쓰면 메일 주소도 보임
+  assert.equal((await call('GET', `/api/users?q=&spaceId=${all.id}&limit=100`, null, T.cand2)).users.find((u) => u.id === ID.lee).email, 'lee@other.example');
   const room = (await call('POST', '/api/rooms', { title: '함께', invite: [{ userId: ID.lee }, { userId: ID.boss }] }, T.cand2)).room;
   const roomMembers = (await call('GET', `/api/rooms/${room.id}`, null, T.cand2)).members.map((m) => m.userId);
   assert.ok(roomMembers.includes(ID.lee) && roomMembers.includes(ID.boss));

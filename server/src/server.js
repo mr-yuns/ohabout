@@ -788,6 +788,8 @@ export function createRoomServer({
     socketsPerUser: 10, // 한 사람이 동시에 여는 소켓 수
     requestsPerMinute: 600, // 한 사람의 API 요청 수
     roomsPerMinute: 10,
+    usersPerMinute: 120, // 한 사람이 1분에 사람 목록(GET /api/users)을 부르는 횟수(다른 회사 사람 목록을 긁어 모으지 못하게)
+    usersListMax: 500, // GET /api/users 가 한 번에 주는 사람 수 상한(앱의 PEOPLE_LIST_MAX 와 같게)
     acksPerMinute: 120, // 한 사람이 받았다는 확인을 보내는 횟수(앱이 묶어서 보냄)
     brokenKeysPerMinute: 30, // 한 사람이 "받은 열쇠를 쓸 수 없어요"라고 알려 다시 받는 횟수
     loginsPerMinutePerIp: 60, // 한 접속 주소의 로그인·재설정 요청 수
@@ -5081,7 +5083,17 @@ export function createRoomServer({
       defaultStages: spaceDefaultStages(s), stagesCustom: !!parseStages(s.default_stages), canStages: canSetSpaceStages(s, user), supportsSettingsPatch: true,
     };
   }
-  const spaceMemberOut = (u, viewer) => ({ ...publicUser(u), ...hiddenMark(viewer, u), spaceAdmin: !!u.space_admin, joinedAt: u.joined_at, online: isShownOnline(u.id), ...(u.status !== 'active' ? { disabled: true } : {}) });
+  // 다른 회사 사람의 메일 주소는 팀 공간이나 채널을 함께 쓰거나 메일 주소 전체로 찾은 적이 있을 때(LOOKUP_DAYS)만 보여 줘요.
+  // 전체 워크스페이스는 회사와 상관없이 모두가 들어 있어서, 그 목록으로 다른 회사 사람들의 메일 주소를 모으지 못하게 해요.
+  // 이름·직함·사진은 그대로예요(사람을 알아보고 고를 수 있게). 같은 회사(공개 메일 도메인 제외)·본인·앱 관리자에게는 그대로 줘요.
+  function emailShownTo(viewer, u) {
+    if (!viewer || !u || viewer.id === u.id || viewer.is_admin) return true;
+    const org = orgOf(viewer);
+    if (org && org === orgOf(u)) return true;
+    return !!q.sharedTeam.get(viewer.id, u.id, viewer.id, u.id, viewer.id, u.id, isoAt(Date.now() - LOOKUP_DAYS * DAY_MS));
+  }
+  const peopleOut = (viewer, u) => (emailShownTo(viewer, u) ? publicUser(u) : { ...publicUser(u), email: '' });
+  const spaceMemberOut = (u, viewer) => ({ ...peopleOut(viewer, u), ...hiddenMark(viewer, u), spaceAdmin: !!u.space_admin, joinedAt: u.joined_at, online: isShownOnline(u.id), ...(u.status !== 'active' ? { disabled: true } : {}) });
   // 구성원 목록: 공간을 관리할 수 있는 사람에게는 사용이 중지된 계정도 보여 줍니다(빼거나 관리자에서 해제할 수 있게).
   // 숨긴 계정은 본인, 그 공간을 관리하는 사람, 숨김을 관리하는 사람(앱 관리자·그 계정의 회사 관리자)에게만 보여요. hidden 표시는 숨김을 관리하는 사람에게만.
   const spaceMembersFor = (s, user) => {
@@ -6654,9 +6666,11 @@ export function createRoomServer({
       const text = clean(url.searchParams.get('q'), 120).toLowerCase();
       const s = `%${text.slice(0, 40)}%`;
       const spaceId = Number(url.searchParams.get('spaceId')) || null;
-      // limit: 한 번에 받을 사람 수(기본 50, 최대 2000). 사람 고르는 창이 모두를 불러올 때 씁니다. 보이는 사람의 범위는 같습니다.
+      hit(`users:${user.id}`, LIM.usersPerMinute, 'errors.too_fast_5');
+      // limit: 한 번에 받을 사람 수(기본 50, 최대 LIM.usersListMax). 사람 고르는 창이 모두를 불러올 때 씁니다. 보이는 사람의 범위는 같습니다.
+      // 상한까지 찬 목록을 받은 앱은 검색어로 다시 찾아 합칩니다(app/src/lib/people.js PEOPLE_LIST_MAX).
       const wanted = Math.floor(Number(url.searchParams.get('limit')));
-      const limit = wanted >= 1 ? Math.min(2000, wanted) : 50;
+      const limit = wanted >= 1 ? Math.min(LIM.usersListMax, wanted) : 50;
       let list;
       if (spaceId) {
         requireSpace(spaceId, user.id);
@@ -6669,11 +6683,12 @@ export function createRoomServer({
       const exact = EMAIL_RE.test(text) ? q.userByEmail.get(text) : null;
       // 회사 전용 계정이 끼면 같은 회사이거나 워크스페이스를 함께 쓸 때만 찾아져요.
       const scopeOk = (u) => !(user.org_only || u.org_only) || (!!orgOf(user) && orgOf(user) === orgOf(u)) || !!q.sharedSpace.get(user.id, u.id);
-      if (exact && exact.status === 'active' && listedFor(user, exact) && scopeOk(exact) && !list.some((u) => u.id === exact.id) && (!spaceId || inSpace(spaceId, exact.id))) {
+      // 찾은 기록(user_lookups)은 이미 목록에 있던 사람이어도 남겨요: 메일 주소를 아는 사람이니 목록에도 메일 주소를 보여 줘요(emailShownTo).
+      if (exact && exact.status === 'active' && listedFor(user, exact) && scopeOk(exact) && (!spaceId || inSpace(spaceId, exact.id))) {
         if (exact.id !== user.id) q.putLookup.run(user.id, exact.id, now());
-        list = [exact];
+        if (!list.some((u) => u.id === exact.id)) list = [exact];
       }
-      return { users: list.map(publicUser) };
+      return { users: list.map((u) => peopleOut(user, u)) };
     }),
     // 지금 앱을 켜고 접속해 있는 사람들
     // spaceId 를 주면 그 공간 구성원만(없으면 전체 공간) 돌려줍니다.
@@ -6684,7 +6699,7 @@ export function createRoomServer({
       if (Number.isSafeInteger(one) && one > 0) {
         const them = q.userById.get(one);
         const shared = one === user.id || (visibleSet(user, false).has(one) && !!q.sharedSpace.get(user.id, one));
-        return { users: shared && them?.status === 'active' && isShownOnline(one) ? [publicUser(them)] : [] };
+        return { users: shared && them?.status === 'active' && isShownOnline(one) ? [peopleOut(user, them)] : [] };
       }
       const space = requireSpace(Number(url.searchParams.get('spaceId')) || startSpaceOf(user), user.id);
       const inside = spaceIds(space.id);
@@ -6694,7 +6709,7 @@ export function createRoomServer({
       const users = [...sockets.keys()].filter((id) => inside.has(id) && isShownOnline(id)).map((id) => q.userById.get(id))
         .filter((u) => u && u.status === 'active' && (presence || listedFor(user, u)))
         .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-        .map((u) => (listedFor(user, u) || canManageHidden(user, u) ? { ...publicUser(u), ...hiddenMark(user, u) } : { id: u.id }));
+        .map((u) => (listedFor(user, u) || canManageHidden(user, u) ? { ...peopleOut(user, u), ...hiddenMark(user, u) } : { id: u.id }));
       return { users, total: inside.size };
     }),
     R('GET', '/api/admin/users', (req) => {
@@ -7082,7 +7097,7 @@ export function createRoomServer({
         if (exact.id !== user.id) q.putLookup.run(user.id, exact.id, now());
         list = [exact];
       }
-      return { users: list.map((u) => ({ ...publicUser(u), ...hiddenMark(user, u) })) };
+      return { users: list.map((u) => ({ ...peopleOut(user, u), ...hiddenMark(user, u) })) };
     }),
     R('POST', '/api/spaces/(\\d+)/members', (req, b, [id]) => {
       const user = auth(req);

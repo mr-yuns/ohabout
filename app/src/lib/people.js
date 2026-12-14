@@ -2,6 +2,9 @@
 import { compareNames } from './format.js';
 import { t } from '../../core/i18n/index.mjs';
 
+/** 서버가 사람 목록을 한 번에 주는 수의 상한(GET /api/users limit, 서버 LIM.usersListMax). 이만큼 받았으면 더 있을 수 있어 검색어로 서버에서 다시 찾아 합쳐요. */
+export const PEOPLE_LIST_MAX = 500;
+
 /** 한 번 누르기와 두 번 누르기를 가르는 시간(ms): 이 안에 한 번 더 누르면 두 번 누르기입니다. */
 export const CLICK_GAP = 220;
 
