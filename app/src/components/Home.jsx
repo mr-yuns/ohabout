@@ -619,7 +619,7 @@ export function SessionList({ shown = true, beside = false, motion = null, onMot
       {/* 새 대화: 대화 칸의 '새 대화' 줄과 같은 모양(앞에 연필). 아래 거르기로 플랫폼을 골라 두면 창 없이 그 플랫폼으로 바로 시작하므로(Home 의 newChat)
           어디로 가는지 줄에 '새 작업 · 플랫폼 이름'으로 보입니다. '전체 에이전트'면 새 작업 창에서 고릅니다. */}
       <div className="solo-new2" role="group" aria-label={t('solo.newTask')}>
-        <button type="button" className="solo-new2-main" onClick={(e) => onNew(e.currentTarget)} title={t('solo.ui.newWith', { name: agentName(newTarget) }) + (agent ? '' : t('solo.ui.lastUsed'))}>
+        <button type="button" className="solo-new2-main" onClick={(e) => onNew(e.currentTarget)} title={newTarget ? t('solo.ui.newWith', { name: agentName(newTarget) }) : t('solo.ui.pickAgent')}>
           <Icon.Edit size={15} />
           <span className="solo-new2-text"><b>{t('solo.newTask')}</b><span className="solo-new2-to">{newTarget ? <><AgentIcon icon={agentIconOf(newTarget)} label={agentName(newTarget)} size={13} />{agentName(newTarget)}</> : t('solo.ui.pickAgent')}</span></span>
           <span className="kbds" aria-hidden="true"><kbd>⌘</kbd><kbd>N</kbd></span>
@@ -856,7 +856,7 @@ function NewSession({ check, preferredAi, lastAi = '', defaultFolder, folders, h
 const resumeDone = (id) => tNow(`solo.ui.resume.${id}`);
 
 // renderWorkspace(channel): 목록 줄이 없어(목록을 읽기 전 되살린 탭) 세션 정보로 채널 작업 공간 세션임을 알았을 때 그 탭(WorkspaceTab)을 그려요.
-function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = null, check, activity, approvals, approvalFocus, usageWarnAt, draftKey, draftKeyOf, listOpen, busyJob, infoMode = 'dock', onInfoOpen = null, defaultFolder, onShowList, onOpenAi, onOpenKey = null, onOpenTerminal = null, onSwitched, onSessionAct, onPickHere, onNewAt, onToast, focused, onRenamed, renderWorkspace = null }) {
+function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = null, check, activity, approvals, approvalFocus, usageWarnAt, draftKey, draftKeyOf, listOpen, busyJob, infoMode = 'dock', onInfoOpen = null, defaultFolder, onShowList, onOpenAi, onOpenKey = null, onOpenTerminal = null, onSwitched, onSessionAct, onPickHere, onNewAt, onSwitchAi = null, onToast, focused, onRenamed, renderWorkspace = null }) {
   const { t } = useT();
   const viewRef = useRef(null);
   const desk = useContext(TerminalContext);
@@ -973,6 +973,7 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   // 작업 폴더 바꾸기: 아직 아무것도 보내지 않은 새 대화에서만(에이전트의 세션은 처음 보낼 때 그 폴더에서 만들어짐). 고르면 같은 탭 자리에서
   // 그 폴더의 새 대화로 바뀝니다(/clear 와 같게 모델은 이어 받음). 첫 요청을 보낸 뒤에는 폴더 표시의 말풍선이 바꿀 수 없다고 알려요.
   const [folderMenu, setFolderMenu] = useState(null);
+  const [aiMenu, setAiMenu] = useState(null); // 시작 화면의 플랫폼 칩 아래 고르기 목록(연결한 대화 에이전트, 고르면 같은 폴더에서 그 플랫폼으로 바꿈)
   const [moving, setMoving] = useState(false); // 폴더를 바꾸는 중(두 번 눌러 빈 대화가 남지 않게)
   const movingRef = useRef(false);
   const mounted = useRef(true);
@@ -1049,13 +1050,16 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
   if (info?.channel?.workspace && renderWorkspace) return renderWorkspace(info.channel);
   // 새 작업 시작 화면: 아직 한 번도 보내지 않은 새 탭(폴더를 바꿀 수 있는 동안). 보내면 그대로 이 탭이 작업으로 이어져요.
   const startPage = folderFree && !hist?.error && entries.length === 0 && chatBlank;
+  const startChoices = startPage ? newSessionChoices(check) : { chat: [], terminal: [] };
   const recentRows = (memo.list?.rows || []).filter((r) => r.id && !r.fresh && !r.archived && !r.channel && r.cwd);
   const recentFolders = (memo.list?.folders || []).slice(0, 5);
   const lastRow = recentRows.find((r) => !sessionFolder || r.cwd === sessionFolder) || recentRows[0] || null;
   const startPart = startPage ? (
     <div className="ai-start-more">
       <div className="ai-start-chips" role="group" aria-label={t('solo.ui.taskSettings')}>
-        <button type="button" className="ai-start-chip" onClick={(e) => onNewAt(e.currentTarget)} title={t('solo.ui.startOther')}>{agentName(ai)}<Icon.Down size={12} /></button>
+        {/* 플랫폼 칩: 창을 띄우지 않고 칩 아래에 연결한 대화 에이전트를 펼쳐요. 고르면 이 시작 화면이 그 플랫폼으로 바뀌고 모델·추론 칩도 따라 바뀌어요(2026-12-14 소유자 결정).
+            새 작업 창은 목록 거르기가 '전체'일 때 [새 작업]을 누를 때만 떠요. 플랫폼 아이콘은 늘 보여요. */}
+        <button type="button" className="ai-start-chip" aria-haspopup="menu" aria-expanded={!!aiMenu} onClick={(e) => setAiMenu(e.currentTarget)} title={t('solo.ui.startOther')}><AgentIcon icon={agentIconOf(ai)} label={agentName(ai)} size={14} />{agentName(ai)}<Icon.Down size={12} /></button>
         {folder.path && <button type="button" className="ai-start-chip" disabled={moving || !!folderBlock} aria-haspopup="menu" aria-expanded={!!folderMenu} onClick={(e) => setFolderMenu(e.currentTarget)} title={t('solo.ui.folderFreeTip', { path: folder.path })}><Icon.Folder size={14} />{folder.name}<small>{folder.path.slice(0, Math.max(0, folder.path.lastIndexOf('/')))}</small><Icon.Down size={12} /></button>}
         <span className="ai-start-opts" data-start-opts />
       </div>
@@ -1120,6 +1124,12 @@ function SoloView({ skey, row, unreadJump, obscured, visible = false, jump = nul
         </div>
       </header>
       {menu && <SessionMenu target={target} anchor={menu} align={menu.closest?.('.room-tools') ? 'right' : 'left'} working={working} job={busyJob} view onClose={() => setMenu(null)} onAct={act} onToast={onToast} />}
+      {aiMenu && <Menu anchor={aiMenu} align="left" width={260} label={t('solo.ui.startOther')} onClose={() => setAiMenu(null)}>
+        {startChoices.chat.map((r) => (
+          <MenuItem key={r.id} icon={<AgentIcon icon={agentIconOf(r.id)} label={r.label} size={15} muted={!r.ok} />} checked={r.id === ai} radio disabled={!r.ok} title={r.ok ? undefined : `${r.label}: ${r.note}`} hint={r.ok ? undefined : r.note}
+            onClick={() => { setAiMenu(null); if (r.id !== ai) onSwitchAi?.(skey, r.id, sessionFolder); }}>{r.label}</MenuItem>
+        ))}
+      </Menu>}
       {folderMenu && <Menu anchor={folderMenu} align="left" width={260} label={t('solo.ui.workFolder')} onClose={() => setFolderMenu(null)}>
         {defaultFolder && <MenuItem checked={sessionFolder === defaultFolder} onClick={() => moveFolder('')}>{t('solo.ui.defaultFolderIs', { name: folderName(defaultFolder, memo.list?.home).name })}</MenuItem>}
         {(memo.list?.folders || []).filter((p) => p !== defaultFolder).slice(0, 8).map((p) => <MenuItem key={p} checked={p === sessionFolder} title={folderName(p, memo.list?.home).path} onClick={() => moveFolder(p)}>{folderName(p, memo.list?.home).path}</MenuItem>)}
@@ -1282,7 +1292,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
         show();
         desk.openChat(tab.id);
         focusOpened();
-        return;
+        return tab.id;
       }
       const slot = JSON.stringify([pane, ai, launchFolder, model]);
       let session = opening.current.get(slot);
@@ -1305,6 +1315,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
       focusOpened();
       writeLastAi(ai, undefined, lastAiScope);
       load();
+      return key;
     } catch (e) {
       if (current() && e.code !== 'cancelled') { show(); desk.openNew(ai); onToast(e.message, null, 'error'); }
     }
@@ -1320,6 +1331,17 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
     // 숨은 에이전트 책상은 터미널이 실제로 열리면 보여요(TerminalWorkspace 의 open 이 성공한 뒤 onHome). 취소하면 화면은 그대로.
     if (narrow) setListOpen(false);
     return desk.openAgent(agent, chooseFolder ? undefined : selectedFolder || '').then(focusDeskInput);
+  }
+
+  // 시작 화면에서 플랫폼 칩으로 다른 플랫폼을 고름: 같은 폴더에서 그 플랫폼의 새 작업 탭을 열고(모델은 설정의 기본), 쓰지 않은 지금 시작 탭은 닫아요.
+  // 쓸 수 없는 플랫폼이면(목록에서 막혀 있지만 그 사이 바뀐 때) 그 플랫폼을 고른 새 작업 창으로 까닭을 보여요.
+  async function switchStartAi(fromKey, ai, folder = '') {
+    const plan = quickStartPlan(check, ai);
+    if (!plan.start) { if (plan.note) onToast(plan.note); setNewAt({ ai }); return; }
+    if (plan.start === 'terminal') { startTerminal(ai, { selectedFolder: folder }); return; }
+    const model = plan.native ? newSessionModel(await window.room.aiInfo(ai, false).catch(() => null)) : '';
+    const key = await startPlatform(ai, { selectedFolder: folder, model, quick: true });
+    if (key && key !== fromKey && liveDesk.current.tabs.some((tab) => tab.id === fromKey)) desk.closeChat(fromKey);
   }
 
   // 새 대화(목록 맨 위 줄·탭 줄의 +·빈 칸의 [새 대화]·⌘T 새 탭의 [새 대화]가 모두 여기로):
@@ -1608,7 +1630,7 @@ export default function Home({ listWidth = SIDEBAR_W, listResize = null, listSlo
               listOpen={true} focused={focused} infoMode={paneW ? infoPaneMode(paneW, 0) : infoPaneMode(bodyW, listOpen && !narrow ? listWidth : 0)} /* 칸이 나뉘면 그 칸의 폭으로(작업 폭이 최소 폭보다 좁아지지 않게) */
               onInfoOpen={(open) => setInfoOpenOf((cur) => (!!cur[tab.id] === open ? cur : { ...cur, [tab.id]: open }))}
               approvals={approvals.filter(a => a.roomId === tab.id)} approvalFocus={focused ? approvalFocus : 0} usageWarnAt={usageWarnAt} draftKey={draftKeyOf(tab.id)} draftKeyOf={draftKeyOf}
-              jump={jump?.key === tab.id ? jump : null} busyJob={!!job} onShowList={showList} onOpenAi={onOpenAi} onOpenKey={(key) => { desk.openChat(key); desk.closeChat(tab.id); }} onOpenTerminal={(a, f) => startTerminal(a, f ? { selectedFolder: f } : {})} onToast={onToast} onSessionAct={sessionAct} onNewAt={() => setNewAt({ ai: '' })}
+              jump={jump?.key === tab.id ? jump : null} busyJob={!!job} onShowList={showList} onOpenAi={onOpenAi} onOpenKey={(key) => { desk.openChat(key); desk.closeChat(tab.id); }} onOpenTerminal={(a, f) => startTerminal(a, f ? { selectedFolder: f } : {})} onToast={onToast} onSessionAct={sessionAct} onNewAt={() => setNewAt({ ai: '' })} onSwitchAi={switchStartAi}
               onPickHere={key => { showList(); setPickReq(cur => ({key, n:(cur?.n || 0)+1})); }}
               onSwitched={(key, replace = true) => { if (replace) desk.replaceChat(tab.id, key); else desk.openChat(key); load(); }} onRenamed={name => desk.renameChat(tab.id, name)} />} />
         </div>

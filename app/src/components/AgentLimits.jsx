@@ -54,7 +54,7 @@ export default function AgentLimits() {
         {worst ? <span className="agent-limits-worst" title={`${worst.p.name} · ${limitName(worst.l)} ${worst.l.used}%`}><span className="agent-limits-name">{worst.p.name}</span> <b>{worst.l.used}%</b></span> : null}
         <Icon.ChevronUp size={12} />
       </button>
-      <IconButton className="agent-limits-refresh" label={t('ai.chat.limitsRefresh')} busy={busy} busyLabel={t('ai.chat.rereading')} onClick={refresh}><Icon.Refresh size={14} /></IconButton>
+      <IconButton className="agent-limits-refresh" spinIcon label={t('ai.chat.limitsRefresh')} busy={busy} busyLabel={t('ai.chat.rereading')} onClick={refresh}><Icon.Refresh size={14} /></IconButton>
       {menu && (
         <Menu anchor={menu} up width={280} onClose={() => setMenu(null)} label={t('ai.chat.limits')}>
           <div className="menu-scroll agent-limits-menu">

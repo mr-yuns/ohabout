@@ -92,7 +92,8 @@ test('공통 부품: IconButton·BusyButton 은 busy·aria-busy·aria-disabled·
   assert.match(icon, /aria-busy=\{shown \|\| undefined\}/);
   assert.match(icon, /aria-disabled=\{shown \|\| rest\['aria-disabled'\] \|\| undefined\}/);
   assert.match(icon, /const tip = shown \? busyLabel \?\? '처리하는 중' : title \|\| label;/, '처리 중에는 말풍선이 짧은 처리 중 글');
-  assert.match(icon, /\{shown \? <i className="spin md" aria-hidden="true" \/> : children\}/, '아이콘 자리에 스피너(새로고침 아이콘도 돌리지 않음)');
+  // 아이콘 자리에 스피너. 새로고침 단추(spinIcon)만은 새로고침 아이콘 자체가 돌아요(2026-12-14 소유자 결정, loading.css .icon-spin)
+  assert.match(icon, /\{shown \? \(spinIcon \? <i className="spin icon-spin" aria-hidden="true">\{children\}<\/i> : <i className="spin md" aria-hidden="true" \/>\) : children\}/);
   const btn = ui.slice(ui.indexOf('export function BusyButton('));
   // 글 단추는 앞 아이콘 자리에 작은 스피너(.spin.sm)
   assert.match(btn, /\{shown && <i className="spin sm" aria-hidden="true" \/>\}/);

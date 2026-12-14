@@ -11,6 +11,9 @@
    accent 는 'AI가 일하는 중'(목록 줄·탭·도구 줄)과 업데이트에만 써요.
    아이콘(svg)이나 단추 자체를 돌리지 않아요. 처리 중이면 아이콘 자리에 이 <i class="spin"> 을 둬요. */
 @keyframes spin { to { transform: rotate(360deg); } }
+/* 예외 하나: 새로고침(다시 읽기)만은 상용 앱처럼 새로고침 아이콘 자체가 돌아요(2026-12-14 소유자 결정).
+   <i class="spin icon-spin"><Refresh/></i> 로 같은 spin 움직임을 쓰고 원 테두리만 지워요(폰 당겨서 새로 고침, Mac 한도 [새로고침]). */
+.spin.icon-spin { display: inline-flex; width: auto; height: auto; border: 0; border-radius: 0; line-height: 0; }
 .spin {
   --spin-s: 16px;
   --spin-w: 2px;

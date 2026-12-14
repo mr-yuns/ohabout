@@ -18,8 +18,6 @@ export default {
     back: (p) => `${p.title}${josa(p.title, '으로/로')} 돌아가기`,
   },
   pull: {
-    more: '위로 당겨 새로 고침',
-    go: '놓으면 새로 고침',
     busy: '목록을 새로 읽는 중',
   },
   links: {

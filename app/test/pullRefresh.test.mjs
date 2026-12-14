@@ -255,14 +255,14 @@ test('표시: 쉴 때는 숨은 자리(읽기 프로그램에도 숨김), 읽는
   const draw = (pull) => renderToStaticMarkup(React.createElement(PullRefresh, { pull: { anchorRef: () => {}, state: 'idle', error: '', ...pull } }));
   const idle = draw({});
   assert.match(idle, /class="pull-refresh" data-state="idle" aria-hidden="true"/);
-  assert.match(idle, /위로 당겨 새로 고침/);
+  assert.doesNotMatch(idle, /위로 당겨 새로 고침|놓으면/, '글자 안내 없이 아이콘만');
   assert.doesNotMatch(idle, /role="alert"|role="status"/);
   assert.match(draw({ state: 'busy' }), /role="status">목록을 새로 읽는 중</);
-  // 2026-11 불러오기 표시 통일: 당기는 동안은 차오르는 원(SVG), 놓으면 같은 자리에 앱의 하나뿐인 스피너(.spin.md)
-  assert.match(idle, /<svg class="pull-refresh-ring" viewBox="0 0 16 16"/);
+  // 2026-12-14: 당기는 동안은 새로고침 아이콘이 당긴 만큼 돌고, 놓으면 같은 아이콘이 다 읽을 때까지 돌아요(폰과 같음, 글자 없음)
+  assert.match(idle, /<span class="pull-refresh-icon"><svg/);
   assert.doesNotMatch(idle, /class="spin/);
-  assert.match(draw({ state: 'busy' }), /<i class="spin md" aria-hidden="true"><\/i>/);
-  assert.doesNotMatch(draw({ state: 'busy' }), /pull-refresh-ring/);
+  assert.match(draw({ state: 'busy' }), /<i class="spin icon-spin" aria-hidden="true"><svg/);
+  assert.doesNotMatch(draw({ state: 'busy' }), /pull-refresh-icon/);
   assert.match(draw({ error: '신고 목록을 새로 읽지 못했어요.' }), /<p class="pull-refresh-error" role="alert">신고 목록을 새로 읽지 못했어요\.<\/p>/);
 });
 
@@ -274,7 +274,7 @@ test('표시 CSS: 쉴 때 자리 없음, 당긴 만큼 자람, 움직임 줄이�
   // 2026-11 불러오기 표시 통일: 새로 읽는 동안은 하나뿐인 스피너(.spin.md)가 돌고, 움직임 줄이기에서도 멈추지 않아요(자라고 줄어드는 움직임만 없앰).
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.pull-refresh, \.pull-refresh-slot \{ transition: none; \}/);
   assert.doesNotMatch(css, /animation|@keyframes/);
-  assert.match(css, /\.pull-refresh-ring \{ width: 16px; height: 16px;/, '.spin.md 와 같은 16px');
+  assert.match(css, /\.pull-refresh-icon \{[^}]*transform: rotate\(calc\(var\(--pull\) \* 270deg\)\)/, '당긴 만큼 돎');
   for (const m of css.matchAll(/font-size:\s*([^;}]+)/g)) assert.match(m[1].trim(), /^var\(--fs-/);
   assert.doesNotMatch(css, /border-radius/);
 });

@@ -468,8 +468,10 @@ export function SheetFooter({ children }) {
  * 바깥 누르기는 누르기를 바깥(배경)에서 시작해 바깥에서 뗀 때만입니다. 시트 안에서 눌러 글을 고르다 배경에서 떼도 닫지 않습니다.
  * 머리의 × 는 묻지 않고 닫습니다.
  */
-export function Sheet({ open, onClose, title, children, head }) {
+export function Sheet({ open, onClose, title, children, head, onPull = null }) {
   const { t } = useT();
+  // onPull: 시트 내용을 아래로 당기면 다시 읽기(목록 화면과 같은 돌이 표시, 다 읽을 때까지 돌아요)
+  const pull = usePull(onPull);
   const [shown, setShown] = useState(open);
   const [foot, setFoot] = useState(null);
   const panel = useRef(null);
@@ -571,7 +573,7 @@ export function Sheet({ open, onClose, title, children, head }) {
           </div>
         ) : null}
         <SheetFootSlot.Provider value={foot}>
-          <div className="sheet-items" hidden={asking}>{children}</div>
+          <div className="sheet-items" hidden={asking} {...(onPull ? pull.bind : {})}>{onPull ? pull.indicator : null}{children}</div>
         </SheetFootSlot.Provider>
         <div className="sheet-footer" ref={setFoot} hidden={asking} />
       </div>
@@ -650,16 +652,10 @@ export const PULL_MIN_MS = 500;
 /** 끝난 뒤 칸이 줄어드는 시간(ms). mobile.css 의 .pull height 전환과 같아요. */
 const PULL_CLOSE_MS = 220;
 // 당기는 동안 차오르는 원: .spin.lg 와 같은 크기(22px)·굵기(2.5px)의 SVG. 넘으면(PULL_AT) 75% 까지 차요(놓으면 같은 자리에서 .spin.lg 로 돌아요).
-const PULL_R = 9.75;
-const PULL_C = 2 * Math.PI * PULL_R;
-function PullRing({ progress }) {
-  const arc = Math.max(0, Math.min(1, progress)) * 0.75 * PULL_C;
-  return (
-    <svg className="pull-ring" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-      <circle cx="11" cy="11" r={PULL_R} fill="none" stroke="currentColor" strokeOpacity=".18" strokeWidth="2.5" />
-      <circle cx="11" cy="11" r={PULL_R} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${arc} ${PULL_C}`} transform="rotate(-90 11 11)" />
-    </svg>
-  );
+// 당기는 동안: 새로고침 아이콘이 당긴 만큼 돌며 짙어지고, 놓을 자리(PULL_AT)에 닿으면 다 짙어져요(상용 앱과 같은 모양).
+function PullIcon({ progress }) {
+  const p = Math.max(0, Math.min(1, progress));
+  return <span className="pull-icon" style={{ transform: `rotate(${Math.round(p * 270)}deg)`, opacity: 0.35 + p * 0.65 }}><Icon.Refresh size={22} /></span>;
 }
 
 /**
@@ -704,7 +700,10 @@ export function usePull(onRefresh) {
     onTouchStart: (e) => {
       // 가로로 미는 줄(칩 줄·맵 고르기·코드·표)에서 시작한 손가락은 당겨서 새로 고침으로 보지 않아요(좌우로 밀다 새로 고침이 걸리지 않게).
       const sideways = e.target?.closest?.(H_SCROLL);
-      start.current = e.currentTarget.scrollTop <= 0 && !busy && !sideways ? e.touches[0].clientY : null;
+      // 시트는 body 에 그려도 React 이벤트는 그 시트를 연 화면으로 올라와요. 시트 안 손가락이 뒤에 깔린 목록까지 새로 고치지 않게 해요.
+      const sheet = e.target?.closest?.('.sheet');
+      const behind = !!sheet && !sheet.contains(e.currentTarget);
+      start.current = e.currentTarget.scrollTop <= 0 && !busy && !sideways && !behind ? e.touches[0].clientY : null;
       startX.current = e.touches[0].clientX;
       decided.current = false;
       armed.current = false;
@@ -734,7 +733,8 @@ export function usePull(onRefresh) {
   const h = busy ? 52 : closing ? 0 : pull;
   const indicator = (
     <div className={`pull${busy ? ' busy' : ''}${start.current !== null ? ' dragging' : ''}`} style={{ height: h }} aria-hidden={busy ? undefined : 'true'}>
-      {busy || closing ? <Spinner label={busy ? t('mobile.parts.refreshing') : ''} /> : h > 8 ? <PullRing progress={pull / PULL_AT} /> : null}
+      {/* 다시 읽는 동안: 같은 새로고침 아이콘이 다 읽을 때까지 돌아요(글자 없이, 2026-12-14 소유자 결정). 도는 움직임은 공용 .spin 을 그대로 써요. */}
+      {busy || closing ? <span className="spin icon-spin pull-icon" role={busy ? 'status' : undefined} aria-label={busy ? t('mobile.parts.refreshing') : undefined}><Icon.Refresh size={22} /></span> : h > 8 ? <PullIcon progress={pull / PULL_AT} /> : null}
     </div>
   );
   return { bind, indicator, busy };

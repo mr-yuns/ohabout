@@ -278,7 +278,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         right={<>{offline
           // Mac 이 꺼져도 새 작업 단추는 자리를 지키고, 누르면 까닭을 알려요(사라지면 어디서 시작하는지 몰랐어요, 점검 PX-052)
           ? <IconButton icon="Compose" label={t('home.board.newTask')} className="dim" onClick={() => toast?.(t('mobile.aiHome.needMacOn'), 'info')} />
-          : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
+          : <StartBox key={sid} sid={sid} remote={remote} info={info} limits={limits} refreshLimits={refreshLimits} platform={platform} onStarted={onOpen} starter={starter} />}{bell}</>} />
       <div className={`load-bar${bar ? ' on' : ''}`} {...(bar ? { role: 'progressbar', 'aria-label': t('mobile.aiHome.reloadAria') } : { 'aria-hidden': 'true' })} />
       <div className="scroll list-scroll" {...bind}>
         {indicator}
@@ -287,7 +287,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
         {svcView ? <SvcPane room={room} rooms={rooms} toast={toast} onBots={onSvcBots} onBot={onSvcBot} /> : <>
         <MacConnection remote={remote} macs={macs} mac={mac} off={off} onGuide={onMacGuide} />
-        {!offline ? <LimitStrip data={limits} /> : null}
+        {!offline ? <LimitStrip data={limits} onRefresh={refreshLimits} /> : null}
         {visibleApprovals.length ? (
           <section className="task-approvals" aria-label={t('mobile.aiHome.approvalsAria', { n: visibleApprovals.length })}>
             {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
@@ -346,7 +346,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
 }
 
 /** 새 대화 시트: AI·모델·폴더를 고르고 첫 부탁을 보낸 뒤 그 대화로 넘어갑니다. */
-function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
+function StartBox({ remote, sid, info, limits, refreshLimits, platform, onStarted, starter }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const [connection, setConnection] = useState('');
@@ -434,7 +434,7 @@ function StartBox({ remote, sid, info, limits, platform, onStarted, starter }) {
           </select></label>}
           {opts.length ? <label className="task-field"><span>{t('solo.ui.workFolder')}</span><select disabled={busy} value={value} onChange={(e) => setFolder(e.target.value)} aria-label={t('solo.ui.workFolder')}>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label> : null}
         </div>
-        {connection ? <LimitNote data={limits} ai={connection} className="task-limit" /> : null}
+        {connection ? <LimitNote data={limits} ai={connection} className="task-limit" onRefresh={refreshLimits} /> : null}
         {info && !available.length ? <p className="sheet-note">{t('mobile.aiHome.connectFirst')}</p> : info && connection && !ai?.ok ? <p className="sheet-note">{t('mobile.aiHome.checkConn', { name: aiName(kind) })}</p> : info && !opts.length ? <p className="sheet-note">{t('mobile.aiHome.openFolder')}</p> : null}
         <SheetFooter>
           {error ? <p className="inline-error" role="alert">{error}</p> : null}

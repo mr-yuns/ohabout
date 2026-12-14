@@ -18,7 +18,7 @@ test('설정 › 내 신고·차단한 사용자: 단추 없이 당겨서 새로
     const room = { api: async () => ({ items: [], next: null }) };
     const reports = renderToStaticMarkup(React.createElement(ReportsPage, { room, onBack: noop }));
     assert.match(reports, /<div class="scroll grouped"><section class="reports-wrap" aria-label="내 신고 목록" aria-busy="true"><div class="pull-refresh" data-state="idle" aria-hidden="true">/);
-    assert.match(reports, /위로 당겨 새로 고침/);
+    assert.match(reports, /<span class="pull-refresh-icon"><svg/, '글자 없이 새로고침 아이콘');
     assert.doesNotMatch(reports, />목록 새로 고침</);
     const blocks = renderToStaticMarkup(React.createElement(BlocksPage, { room, onBack: noop }));
     assert.match(blocks, /<section class="reports-wrap" aria-label="차단한 사용자"><div class="pull-refresh"/);

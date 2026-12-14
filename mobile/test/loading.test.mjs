@@ -98,12 +98,15 @@ test('처리 중 단추: 누르는 동안 처리 중이고 최소 400ms 보이�
   });
 });
 
-test('당겨서 새로 고침: 화살표·글 없이 원 하나(당기는 동안 차오름), 최소 500ms, 같은 목록의 막대는 숨김', () => {
+test('당겨서 새로 고침: 글 없이 새로고침 아이콘 하나(당기는 동안 돌며 짙어지고 다 읽을 때까지 돎), 최소 500ms, 같은 목록의 막대는 숨김', () => {
   const parts = read('ui/parts.jsx');
   assert.doesNotMatch(parts, /Icon\.Down size=\{20\}|'flip'/, '아래 화살표·뒤집힘 없음');
   assert.match(parts, /export const PULL_MIN_MS = 500;/);
-  assert.match(parts, /<PullRing progress=\{pull \/ PULL_AT\} \/>/);
-  assert.match(parts, /0\.75 \* PULL_C/, '넘으면 75% 까지 차오름(놓으면 .spin.lg)');
+  assert.match(parts, /<PullIcon progress=\{pull \/ PULL_AT\} \/>/);
+  assert.match(parts, /rotate\(\$\{Math\.round\(p \* 270\)\}deg\)/, '당긴 만큼 돎');
+  // 다시 읽는 동안: 같은 아이콘을 공용 .spin 움직임으로 돌리고, 글자는 화면에 쓰지 않아요(읽어 주기 이름만)
+  assert.match(parts, /className="spin icon-spin pull-icon" role=\{busy \? 'status' : undefined\} aria-label=\{busy \? t\('mobile\.parts\.refreshing'\) : undefined\}><Icon\.Refresh size=\{22\} \/><\/span>/);
+  assert.match(read('../../app/src/loading.css'), /\.spin\.icon-spin \{[^}]*border: 0/, '원 테두리 대신 아이콘');
   assert.doesNotMatch(read('mobile.css'), /\.pull svg\.flip/);
 });
 

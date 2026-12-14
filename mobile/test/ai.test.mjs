@@ -949,5 +949,5 @@ test('폰 누름 영역: 단계 줄·기다리는 줄은 44px, 넘기기 단추�
 
 test('대화 화면의 사용 한도 줄은 Mac 처럼 경고 구간일 때만(평소에는 정보 시트, 최종 검토 S15)', () => {
   const src = readFileSync(fileURLToPath(new URL('../src/ui/AiParts.jsx', import.meta.url)), 'utf8');
-  assert.match(src, /\{limit && warnLine\(limit, limits\?\.warnAt\) \? <LimitNote data=\{limits\} ai=\{ai\} className="ai-limit" \/> : null\}/);
+  assert.match(src, /\{limit && warnLine\(limit, limits\?\.warnAt\) \? <LimitNote data=\{limits\} ai=\{ai\} className="ai-limit" onRefresh=\{refreshLimits\} \/> : null\}/);
 });

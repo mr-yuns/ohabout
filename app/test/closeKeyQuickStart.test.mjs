@@ -75,8 +75,8 @@ const check = {
   aider: { connected: true, available: true, login: 'local' },
 };
 
-test('바로 시작 판단: 전체 에이전트가 고른 거르기면 마지막에 쓴 에이전트로 바로(쓸 수 있을 때만)', () => {
-  assert.deepEqual(quickStartPlan(check, '', 'claude'), { start: 'chat', ai: 'claude', native: true });
+test('바로 시작 판단: 거르기가 전체면 늘 새 작업 창(마지막에 쓴 에이전트가 있어도), 플랫폼을 골라 두면 그 플랫폼으로 바로', () => {
+  assert.deepEqual(quickStartPlan(check, '', 'claude'), { dialog: true, note: '' }, "'전체'에서는 늘 고르는 창");
   assert.deepEqual(quickStartPlan(check, '', 'aider'), { dialog: true, note: '' }, "'전체'에서는 터미널 에이전트를 바로 시작하지 않고 고르는 창");
   assert.deepEqual(quickStartPlan(check, '', 'codex'), { dialog: true, note: '' }, '로그인이 필요한 에이전트는 바로 시작하지 않고 고르는 창');
   assert.deepEqual(quickStartPlan(check, '', 'gemini'), { dialog: true, note: '' }, '연결이 없는 에이전트도 같게');
@@ -199,7 +199,7 @@ test('바로 시작: 도는 동안 다시 누르면 받지 않고, 누른 뒤 �
 });
 
 test('[새 작업] 단추의 도착은 바로 시작할 에이전트와 늘 같음(창을 띄울 거면 비움 → "에이전트 선택")', () => {
-  assert.equal(newTaskTarget(check, '', 'claude'), 'claude');
+  assert.equal(newTaskTarget(check, '', 'claude'), '', "'전체'면 마지막에 쓴 것이 있어도 창(에이전트 선택)");
   assert.equal(newTaskTarget(check, 'copilot', 'claude'), 'copilot', '거르기를 골랐으면 그 에이전트');
   assert.equal(newTaskTarget(check, '', ''), '', '마지막에 쓴 것이 없으면 창');
   assert.equal(newTaskTarget(check, '', 'aider'), '', "'전체'에서 마지막이 터미널 에이전트면 창");

@@ -75,7 +75,7 @@ function Bar({ used, level }) {
 }
 
 /** 에이전트 탭 Mac 칩 아래 짧은 줄. 누르면 플랫폼별 자세히 시트. 다시 읽기는 에이전트 탭을 아래로 당겨요(HomeAi usePull). */
-export function LimitStrip({ data }) {
+export function LimitStrip({ data, onRefresh = null }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   if (!data) return null;
@@ -96,17 +96,17 @@ export function LimitStrip({ data }) {
         </span>
         <Icon.Right size={14} className="nav-chev" />
       </button>
-      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} />
+      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} onRefresh={onRefresh} />
     </>
   );
 }
 
 /** 플랫폼별 자세히: 한도마다 막대와 "오후 3:20에 다시 채워져요". only 가 있으면 그 플랫폼만. */
-export function LimitSheet({ open, onClose, data, only = '' }) {
+export function LimitSheet({ open, onClose, data, only = '', onRefresh = null }) {
   const { t } = useT();
   const list = (data?.platforms || []).filter((p) => !only || p.id === only);
   return (
-    <Sheet open={open} onClose={onClose} title={t('ai.chat.limits')}>
+    <Sheet open={open} onClose={onClose} title={t('ai.chat.limits')} onPull={onRefresh}>
       {list.map((p) => (
         <Section key={p.id} title={p.name}>
           {!p.limits.length ? <p className="limit-none">{t(limitStateKey(p, true))}</p> : null}
@@ -129,7 +129,7 @@ export function LimitSheet({ open, onClose, data, only = '' }) {
 }
 
 /** 새 작업·작업 화면의 한 줄: 이 에이전트의 한도. 경고 기준을 넘으면 주의 색으로 안내 글도 붙여요. 한도를 모르는 에이전트(빈 limits)는 그리지 않아요. */
-export function LimitNote({ data, ai, className = '' }) {
+export function LimitNote({ data, ai, className = '', onRefresh = null }) {
   const { t } = useT();
   const p = data?.platforms?.find((x) => x.id === ai);
   const [open, setOpen] = useState(false);
@@ -142,7 +142,7 @@ export function LimitNote({ data, ai, className = '' }) {
         <span>{warn || summaryLine(p).replace(`${p.name} · `, '')}</span>
         <Icon.Right size={14} className="nav-chev" />
       </button>
-      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} only={ai} />
+      <LimitSheet open={open} onClose={() => setOpen(false)} data={data} only={ai} onRefresh={onRefresh} />
     </>
   );
 }

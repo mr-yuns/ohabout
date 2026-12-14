@@ -17,8 +17,6 @@ export default {
     back: 'Back to {title}',
   },
   pull: {
-    more: 'Pull down to refresh',
-    go: 'Release to refresh',
     busy: 'Refreshing the list',
   },
   links: {

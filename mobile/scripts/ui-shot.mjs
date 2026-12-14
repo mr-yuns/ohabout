@@ -430,6 +430,19 @@ try {
     await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
+  // 아래로 당기기(당겨서 새로 고침 확인용): 고른 칸 위쪽에서 손가락을 by 만큼 천천히 내리고 뗍니다. hold 면 떼지 않고 멈춰요(당기는 중 모양 찍기).
+  async function pullDown(selector, by, hold) {
+    const at = await until(async () => {
+      const r = await read(`(() => { const el = [...document.querySelectorAll(${css(selector)})].find((x) => x.getBoundingClientRect().width); if (!el) return false; const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(b.height / 2, 200) }; })()`);
+      return Number.isFinite(r?.x) ? r : false;
+    }, selector + ' 당기기');
+    await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    for (let i = 1; i <= 12; i += 1) {
+      await call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x, y: at.y + (by * i) / 12 }] });
+      await delay(16);
+    }
+    if (!hold) await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
   async function fill(selector, text, nth = 0) {
     const find = `document.querySelectorAll(${css(selector)})[${nth}]`;
     await until(async () => {
@@ -495,6 +508,8 @@ const steps = async (list) => {
       }
       else if (step.clickCss) await tap(`document.querySelectorAll(${css(step.clickCss)})[${step.nth || 0}]`, step.clickCss);
       else if (step.fill) await fill(step.fill[0], step.fill[1], step.fill[2] || 0);
+      else if (step.pull) await pullDown(step.pull, step.by || 260, step.hold);
+      else if (step.release) await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); // hold 로 멈춘 손가락 떼기
       else if (step.key) await key(step.key);
       else if (step.home) await home();
       else if (step.eval) { const value = await read(step.eval); if (step.print) console.log(step.eval.slice(0, 40), '=>', JSON.stringify(value)); }
@@ -564,7 +579,7 @@ const steps = async (list) => {
       await steps(scene.steps || []);
       if (site) await site.capture({ call, read, steps, scene, out: resolve(opt.out), lang: opt.lang });
     } catch (err) { console.error('장면 실패:', scene.name, scene.theme, String(err.message || err).slice(0, 120)); failed++; if (!opt.auth) await steps(RESET_STEPS).catch(() => {}); continue; } // 한 장면이 막혀도 나머지는 계속 찍음(끝에 실패 수만큼 종료 코드 1)
-    await delay(SETTLE);
+    await delay(scene.settle ?? SETTLE); // settle: 잠깐만 보이는 모양(새로 고치는 중 돌이 등)을 찍을 때 장면에서 줄여요
     if (site) continue;
     const file = join(resolve(opt.out), `${scene.name}.${scene.theme === 'dark' ? 'dark' : 'light'}.png`);
     const shot = await call('Page.captureScreenshot', { format: 'png' });
