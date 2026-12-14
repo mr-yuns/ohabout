@@ -63,10 +63,10 @@ test('가입 화면: signupCode 면 "인증번호 받기"·번호 칸, 다시 �
   assert.match(auth, /\['bad_code', 'too_many_codes'\]\.includes\(err\.code\)\) setError\(\{ message: signupCodeError\(err\)/);
 });
 
-test('회사 기능을 쓰는 Mac 가입 화면은 전역 승인 설정을 도메인 정책으로 표시하지 않아요', () => {
+test('Mac 가입 화면 부제는 서버 가입 방식 그대로이고, 회사 메일은 회사 방식을 따른다고 덧붙여요', () => {
   const auth = readFileSync(new URL('../src/components/Auth.jsx', import.meta.url), 'utf8');
-  assert.match(auth, /info\.orgs === true \? 'domain' : info\.signupApproval === false \? 'open' : 'approval'/);
-  assert.match(auth, /signupPolicy === 'domain' \? 'auth\.login\.domainSignupSub'/);
+  assert.match(auth, /setSignupPolicy\(info\.signupApproval === false \? 'open' : 'approval'\)/);
+  assert.match(auth, /t\(approval \? 'auth\.login\.applySub' : 'auth\.login\.signupSub'\)\}\$\{orgs \? ` \$\{t\('auth\.login\.orgSignupSub'\)\}` : ''\}/);
   assert.match(auth, /waitInfo\?\.approvalBy === 'org' \? t\('auth\.whoOrgAdmin'\) : waitInfo\?\.approvalBy === 'app' \? t\('auth\.login\.whoAppAdmin'\) : ''/);
   assert.match(auth, /waitInfo\?\.emailVerified \? \[\['done', t\('auth\.login\.stepEmail'\)\]\] : \[\]/);
 });
@@ -166,8 +166,8 @@ test('계정 숨기기: 사용자 관리 메뉴·숨김 표시, 설정 › 회�
 
 test('회사 설정의 빈 가입 대기·워크스페이스는 채널과 같은 빈 화면을 쓰고 로딩은 구분해요', () => {
   const fs = readFileSync(new URL('../src/dialogs/Settings.jsx', import.meta.url), 'utf8');
-  for (const key of ['noPending', 'noSpaces']) {
-    assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org." + key + "')}>" + "{t('settings.org." + key + "Hint')}</EmptyState>"));
-  }
+  assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org.noPending')}>{t('settings.org.noPendingHint')}</EmptyState>"));
+  // 워크스페이스가 없을 때: '새 워크스페이스' 링크가 바로 아래에 있으면 '왼쪽 위 메뉴에서' 안내는 빼요(U-094)
+  assert.ok(fs.includes("<EmptyState titleAs=\"strong\" title={t('settings.org.noSpaces')}>{onNewSpace ? null : t('settings.org.noSpacesHint')}</EmptyState>"));
   assert.match(fs, /!list && !error && <p className="list-empty"><LoadingText/);
 });

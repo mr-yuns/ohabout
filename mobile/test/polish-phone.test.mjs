@@ -158,7 +158,7 @@ test('P2 다듬기: 고정 색·화면 분절·안전 실행 상태·저장 까�
   const auth = read('src/ui/Auth.jsx');
   assert.match(auth, /className="m-note center"/, 'PX-040');
   assert.doesNotMatch(read('src/ui/authm.css'), /\.m-center \.m-person \.avatar \{[^}]*var\(--r-card\)/, 'PX-041');
-  assert.match(auth, /const total = needCode \? 3 : 2;/, 'PX-042');
+  assert.match(auth, /const total = needCode \? 2 : 1;/, 'PX-042 · U-066 가입은 정보 → 코드 두 단계');
   assert.doesNotMatch(auth, /m-coderow">[\s\S]{0,300}auth\.changeEmail[\s\S]{0,40}<\/div>/, 'PX-043 이메일 바꾸기는 카드 밖');
   assert.match(auth, /addingBack \? t\('nav\.rail\.addAccount'\)/, 'PX-046');
   assert.doesNotMatch(read('src/mobile.css'), /\.pick-li \{[^}]*border-bottom/, 'PX-045');
@@ -208,11 +208,17 @@ test('PR-04 알림 화면 머리 [모두 읽음]: 스레드·에이전트 새 �
   assert.match(src, /readAgent: \(r\) => c\.room\.remote\?\.solo\?\.read\(r\.key\)/);
 });
 
-test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인(관리자만, 회사 화면의 가입 승인 묶음으로)', () => {
+test('PR-07 설정: 작업 공간 규칙 보기(Mac rules 요청)·가입 승인(관리자만, 회사 줄의 숫자 배지 → 회사 화면의 가입 승인 묶음으로)', () => {
   const me = read('src/ui/Me.jsx');
   assert.match(me, /room\?\.remote \? <NavRow icon="Sparkle" tone="t3" title=\{t\('settings\.nav\.rules'\)\} onClick=\{\(\) => onGo\('settings\.rules'\)\} \/>/);
-  assert.match(me, /org\?\.me\?\.orgAdmin \? <NavRow icon="PersonAdd" tone="t1" title=\{t\('nav\.rail\.approvals'\)\} onClick=\{\(\) => onGo\('org', \{ focus: 'pending' \}\)\} \/>/);
+  // U-076: 가입 승인 줄은 따로 두지 않고 회사 줄 배지로(Mac 과 같은 입구 하나)
+  assert.doesNotMatch(me, /title=\{t\('nav\.rail\.approvals'\)\}/);
+  assert.match(me, /badge=\{org\?\.me\?\.orgAdmin \? orgWaiting : 0\} onClick=\{\(\) => onGo\('org', orgWaiting \? \{ focus: 'pending' \} : undefined\)\}/);
   assert.match(me, /export function RulesPage\(/);
+  // Mac 켜짐은 설정 › Mac 연결과 같은 출처(useMacs), 목록엔 켜져 있는데 답이 없으면 ErrorLine + [다시 시도](점검 P59)
+  assert.match(me, /function RulesLive\(\{ remote, onBack \}\) \{\n  const \{ t \} = useT\(\);\n  const \{ mac \} = useMacs\(remote\);/);
+  assert.match(me, /e\?\.code === 'offline' \|\| e\?\.code === 'timeout' \? \{ text: t\('mobile\.me\.rulesMacNoAnswer'\), retry: true \}/);
+  assert.match(me, /<ErrorLine className="section-empty" text=\{problem\.text\} onRetry=\{problem\.retry \? onRetry : null\} \/>/);
   assert.match(me, /<Section className="org-pending"/);
   assert.match(read('src/ui/routes.jsx'), /'settings\.rules': \(p, c\) => <RulesPage room=\{c\.room\} onBack=\{c\.back\} \/>/);
   assert.match(read('src/bridge/remote.js'), /rules\(\) \{\n    return this\.request\('rules'\);/);

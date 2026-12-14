@@ -35,7 +35,12 @@ function Note({ tone = 'info', icon = 'info', children, onClose }) {
   </div>
   );
 }
-const Err = ({ children, id }) => <div className="au-err" role="alert" id={id}><Ico n="alert" s={14} /><span>{children}</span></div>;
+function Err({ children, id, onRetry }) {
+  const { t } = useT();
+  return <div className="au-err" role="alert" id={id}><Ico n="alert" s={14} /><span>{children}</span>{onRetry && <button type="button" className="au-link sm au-retry" onClick={onRetry}>{t('common.retry')}</button>}</div>;
+}
+// 서버에 닿지 못한 오류는 [다시 시도]로 같은 요청을 한 번 더 보낼 수 있어요.
+const RETRYABLE = ['offline', 'server_busy', 'not_room_server'];
 function Fld({ label, htmlFor, optional, aside, bad, children }) {
   const { t } = useT();
   return (
@@ -159,7 +164,6 @@ function Shell({ scene, serverUrl, info, recovery, links = true, under, onClose,
         <div className="au-scroll">
           {under}
           <div className="au-card"><div className="au-pane">{children}</div></div>
-        </div>
         {links && (
           <nav className="au-links" aria-label={t('auth.linksLabel')}>
             <span className="au-lens" aria-hidden="true" />
@@ -168,6 +172,7 @@ function Shell({ scene, serverUrl, info, recovery, links = true, under, onClose,
             ))}
           </nav>
         )}
+        </div>
       </GlassPanel>
     </div>
   );
@@ -260,7 +265,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
     if (pending || device.state === 'waiting') return;
     // 로그인된 기기 없이 재설정은 되돌릴 수 없으니, 이전 메시지를 볼 수 없을 수 있다는 것을 알고 있는지 먼저 확인합니다.
     if (accountOnly && !confirmed && !device.pending && password === repeat) { setAcked(false); setAsk(true); return; }
-    if (password !== repeat && !device.pending) { setCodeBad(false); setProblem(t('auth.recovery.pwDiffer')); return; }
+    if (password !== repeat && !device.pending) { setCodeBad(false); setProblem(t('auth.pwDiffer')); return; }
     setProblem('');
     setCodeBad(false);
     setPending('finish');
@@ -294,6 +299,13 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
       <Head title={t('auth.recovery.title')} sub={!sentTo ? t('auth.recovery.subSend') : device.state === 'waiting' ? t('auth.recovery.subWaiting') : ''} />
       {!sentTo ? (
         <form className="au-form" noValidate onSubmit={request}>
+          {trustedDeviceRecovery && (
+            <div className="au-row au-nodevice">
+              <button type="button" className={`ck${accountOnly ? ' on' : ''}`} aria-pressed={accountOnly} disabled={!!pending} onClick={() => setAccountOnly(!accountOnly)}>
+                <span className="box"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" /></svg></span><span>{t('auth.recovery.noDevice')}</span></button>
+            </div>
+          )}
+          {accountOnly && <div className="au-note warn" role="note"><Ico n="alert" s={15} /><span><Lines text={t('auth.recovery.accountOnlyWarn')} /></span></div>}
           <Fld label={t('auth.recovery.email')} htmlFor="recovery-email" bad={!!problem}>
             <input id="recovery-email" className="input au-in" type="email" autoComplete="username" autoFocus spellCheck="false"
               value={email} onChange={(event) => { setEmail(event.target.value); setProblem(''); }} disabled={!!pending} required />
@@ -315,11 +327,9 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
               <div className="au-ro mono" aria-label={t('auth.recovery.codeEmail')}><Ico n="mail" s={14} />{sentTo}</div>
               <div className="au-fld">
                 <div className="au-lbl"><label htmlFor="recovery-code">{t('auth.recovery.code')}</label>
-                  <span className="au-lacts">
-                    <button type="button" className="btn sm au-resend" disabled={fieldsLocked || !!resendAfter} onClick={() => request()}>{wait > 0 ? t('auth.recovery.resendCodeIn', { n: wait }) : t('auth.recovery.resendCode')}</button>
-                    <button type="button" className="au-link sm" disabled={fieldsLocked} onClick={changeEmail}>{t('auth.changeEmail')}</button>
-                  </span></div>
+                  <button type="button" className="au-link sm" disabled={fieldsLocked} onClick={changeEmail}>{t('auth.changeEmail')}</button></div>
                 <CodeInput id="recovery-code" length={8} value={code} onChange={(v) => { setCode(v); setProblem(''); setCodeBad(false); }} status={codeBad ? 'bad' : ''} autoFocus disabled={fieldsLocked} label={t('auth.parts.code', { n: 8 })} describedBy={codeBad ? 'recovery-code-help recovery-code-error' : 'recovery-code-help'} />
+                <div className="au-resendrow"><button type="button" className="au-link sm au-resend" disabled={fieldsLocked || !!resendAfter} onClick={() => request()}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button></div>
                 <small className="au-hint" id="recovery-code-help"><Lines text={t('auth.recovery.codeHelp')} /></small>
               </div>
               <div className="au-two">
@@ -328,7 +338,7 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
                     onChange={(event) => { setPassword(event.target.value); if (!codeBad) setProblem(''); }} disabled={fieldsLocked} />
                   <Meter pw={password} min={pwMin} />
                 </Fld>
-                <Fld label={t('auth.recovery.repeat')} htmlFor="recovery-repeat">
+                <Fld label={t('auth.pwConfirm')} htmlFor="recovery-repeat">
                   <PwInput id="recovery-repeat" autoComplete="new-password" minLength={pwMin} value={repeat} show={showPw} onToggle={() => setShowPw(!showPw)}
                     onChange={(event) => { setRepeat(event.target.value); if (!codeBad) setProblem(''); }} disabled={fieldsLocked} />
                   <Match a={password} b={repeat} />
@@ -368,11 +378,12 @@ function PasswordRecovery({ serverUrl, initialEmail, pwMin, trustedDeviceRecover
 export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn, onSwitchAccount, onDeletionCheck }) {
   const { t } = useT();
   const [adoptError, setAdoptError] = useState('');
-  const [mode, setMode] = useState('login'); // login | signup | waiting(승인 대기) | reset(임시 비밀번호로 들어와 새 비밀번호 정하기) | recovery
+  const [mode, setMode] = useState('login'); // login | signup | waiting(승인 대기) | reset(임시 비밀번호로 들어와 새 비밀번호 정하기) | recovery | noRecovery(메일 재설정을 쓰지 않는 서버)
   const [newPw, setNewPw] = useState('');
   const [newPw2, setNewPw2] = useState('');
   const [resetInfo, setResetInfo] = useState(null); // 누가 언제 재설정했는지 { resetBy, resetAt, expiresAt } (임시 비밀번호가 맞을 때만 서버가 알려 줌)
-  const [signupPolicy, setSignupPolicy] = useState(null); // 'domain' | 'approval' | 'open'
+  const [signupPolicy, setSignupPolicy] = useState(null); // 'approval' | 'open'
+  const [orgs, setOrgs] = useState(false); // 회사(메일 도메인) 가입 방식을 따로 두는 서버
   // 새로 정하는 비밀번호의 최소 길이(방 서버가 알려 줌. 인터넷에 열린 서버는 더 김). 메인 프로세스도 같은 값으로 한 번 더 확인합니다.
   const [pwMin, setPwMin] = useState(PASSWORD_MIN);
   // 가입할 때 메일 인증번호가 필요한지(서버의 signupCode). 필요하면 첫 단계에서 번호를 받고 다음 단계에서 입력합니다.
@@ -385,11 +396,12 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   const [now, setNow] = useState(() => Date.now());
   const [sending, setSending] = useState(false);
   const [waitInfo, setWaitInfo] = useState(null); // { approvalBy, orgAdminCandidate, emailVerified }
-  const [form, setForm] = useState({ email: lastEmail || '', name: '', title: '', password: '' });
+  const [form, setForm] = useState({ email: lastEmail || '', name: '', title: '', password: '', password2: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null); // { message, code, field }
   const [showPw, setShowPw] = useState(false);
-  const [forgot, setForgot] = useState(false);
+  const [checking, setChecking] = useState(false); // 승인 대기: 지금 다시 확인하는 중
+  const [rejected, setRejected] = useState(false); // 승인 대기 중 가입 신청이 받아들여지지 않음
   const [keep, setKeep] = useState(true); // 로그인 유지(끄면 앱을 끌 때 이 Mac 의 로그인을 지움)
   const [recScene, setRecScene] = useState({ scene: 'intro', info: {} }); // 비밀번호 재설정 화면이 왼쪽 면에 알리는 장면
   const [locked, setLocked] = useState(null); // 로그인 시도가 많아 막힘 { until(ms), span(ms) }: 서버가 알려 준 남은 초로 남은 시간 막대와 초 세기를 그림
@@ -397,7 +409,8 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     let alive = true;
     window.room.serverInfo().then((info) => {
       if (!alive) return;
-      setSignupPolicy(info.orgs === true ? 'domain' : info.signupApproval === false ? 'open' : 'approval');
+      setSignupPolicy(info.signupApproval === false ? 'open' : 'approval');
+      setOrgs(info.orgs === true);
       setPwMin(passwordMinOf(info));
       setNeedCode(info.signupCode === true);
       setCanRecover(info.accountRecovery === true);
@@ -409,7 +422,8 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
   const approval = signupPolicy === 'approval';
   const signupTitle = t(approval ? 'auth.login.applyTitle' : 'auth.login.signupBtn');
   const signupAction = t(approval ? 'auth.login.applyBtn' : 'auth.login.signupBtn');
-  const signupSub = t(signupPolicy === 'domain' ? 'auth.login.domainSignupSub' : approval ? 'auth.login.applySub' : 'auth.login.signupSub');
+  // 부제는 서버의 가입 방식 그대로: 승인이 필요하면 신청, 아니면 바로 가입. 회사 메일은 회사가 정한 방식을 따른다는 것을 덧붙여요.
+  const signupSub = `${t(approval ? 'auth.login.applySub' : 'auth.login.signupSub')}${orgs ? ` ${t('auth.login.orgSignupSub')}` : ''}`;
   const waiting = mode === 'waiting';
   const resetting = mode === 'reset';
   const recovering = mode === 'recovery';
@@ -431,6 +445,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     setResetInfo(null);
     setSignupPolicy(null);
     setWaitInfo(null);
+    setOrgs(false);
     setPwMin(PASSWORD_MIN);
     setNeedCode(false);
     setCanRecover(false);
@@ -439,7 +454,8 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     setResendAt(0);
     setNewPw('');
     setNewPw2('');
-    setForgot(false);
+    setRejected(false);
+    setForm((f) => ({ ...f, password2: '' }));
   }, [serverUrl]);
 
   // 막힘 풀리기까지: 남은 시간을 1초마다 다시 세고, 끝나면 막힘 표시를 걷습니다.
@@ -490,7 +506,9 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     // 브라우저의 기본 말풍선 대신 우리 문구로 알려 줍니다.
     if (signup && !codeStep && !form.name?.trim()) return setError({ message: t('auth.login.needName'), field: 'name' });
     if (!form.email?.trim() || !form.password) return setError({ message: t('auth.login.needEmailPw'), field: form.email?.trim() ? 'password' : 'email' });
+    if (signup && !codeStep && !EMAIL.test(form.email.trim())) return setError({ message: t('errors.bad_email'), field: 'email' });
     if (signup && form.password.length < pwMin) return setError({ message: t('auth.login.pwMin', { n: pwMin }), field: 'password' });
+    if (signup && !codeStep && form.password !== form.password2) return setError({ message: t('auth.pwDiffer'), field: 'password2' });
     // 가입 첫 단계: 번호가 필요한 서버는 메일로 번호를 보내고 다음 단계로
     if (signup && needCode && !codeSent) { await sendCode(); return; }
     if (signup && needCode && !/^\d{6}$/.test(code.trim())) return setError({ message: t('auth.login.need6'), field: 'code' });
@@ -528,7 +546,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     e.preventDefault();
     if (busy) return;
     if (newPw.length < pwMin) return setError({ message: t('auth.login.pwMin', { n: pwMin }), field: 'new' });
-    if (newPw !== newPw2) return setError({ message: t('auth.login.pwsDiffer'), field: 'new2' });
+    if (newPw !== newPw2) return setError({ message: t('auth.pwDiffer'), field: 'new2' });
     setError(null);
     setBusy(true);
     try {
@@ -540,25 +558,32 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     }
   }
 
-  // 승인 대기: 5초마다 다시 확인해서, 승인되면 바로 들어갑니다.
+  // 승인 대기: 5초마다 다시 확인해서(확인하는 동안 작은 스피너), 승인되면 바로 들어갑니다.
+  // 신청이 받아들여지지 않았으면 빨간 줄 대신 안내 상자로 알려요(무슨 일·할 수 있는 일 + 로그인 화면으로).
   useEffect(() => {
-    if (!waiting) return undefined;
+    if (!waiting || rejected) return undefined;
+    let alive = true;
     const t = setInterval(async () => {
+      setChecking(true);
       const r = await checkWaiting(window.room, creds.current, keep);
+      if (!alive) return;
+      setChecking(false);
       if (r.user) onLoggedIn(r.user);
+      else if (r.error?.code === 'disabled') setRejected(true);
       else if (r.error) { setMode('login'); setError(r.error); }
     }, 5000);
-    return () => clearInterval(t);
-  }, [waiting]);
+    return () => { alive = false; clearInterval(t); setChecking(false); };
+  }, [waiting, rejected]);
 
   function switchMode(next) {
     setMode(next);
     setError(null);
+    setRejected(false);
     if (next !== 'signup') { setCodeSent(null); setCode(''); setResendAt(0); }
   }
 
   function openRecovery() {
-    if (!canRecover) { setForgot(true); return; }
+    if (!canRecover) { switchMode('noRecovery'); return; }
     setForm((state) => ({ ...state, password: '' }));
     setShowPw(false);
     switchMode('recovery');
@@ -583,14 +608,21 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
     const sub = waitInfo?.orgAdminCandidate && domain ? t('auth.login.waitCandidate', { domain }) : t('auth.login.waitNext');
     return (
       <Shell {...base} scene="admin" info={{ name: form.name || waitEmail.split('@')[0], email: waitEmail, title: form.title, who, tone: 3 }}>
+        {rejected ? (
+          <>
+            <Head title={t('auth.login.rejectedTitle')} />
+            <Note><Lines text={t('auth.login.rejectedText')} /></Note>
+          </>
+        ) : <>
         <Head title={t('auth.login.waitTitle')} sub={sub} />
-        <div className="au-wait" role="status"><span className="au-live" /><b>{waitEmail}</b><small>{t('auth.login.every5')}</small></div>
+        <div className="au-wait" role="status"><span className="au-live" /><b>{waitEmail}</b>{checking ? <small><i className="spin sm" aria-hidden="true" />{t('auth.login.checking')}</small> : <small>{t('auth.login.every5')}</small>}</div>
         <div className="au-stepw"><Steps items={[
           ['done', t('auth.login.stepApplied')],
           ...(waitInfo?.emailVerified ? [['done', t('auth.login.stepEmail')]] : []),
           ['now', who ? t('auth.login.stepWho', { who }) : t('auth.login.stepPending')],
           ['todo', t('auth.login.stepStart'), t('auth.login.waitFirstTask')],
         ]} /></div>
+        </>}
         <button type="button" className="btn lg au-full" onClick={() => switchMode('login')}>{t('auth.toLogin')}</button>
       </Shell>
     );
@@ -607,7 +639,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
               onChange={(e) => { setNewPw(e.target.value); setError(null); }} />
             <Meter pw={newPw} min={pwMin} />
           </Fld>
-          <Fld label={t('auth.login.again')} htmlFor="new-pw2" bad={bad('new2')}>
+          <Fld label={t('auth.pwConfirm')} htmlFor="new-pw2" bad={bad('new2')}>
             <PwInput id="new-pw2" autoComplete="new-password" value={newPw2} minLength={pwMin} show={showPw} onToggle={() => setShowPw(!showPw)} disabled={busy}
               onChange={(e) => { setNewPw2(e.target.value); setError(null); }} />
             <Match a={newPw} b={newPw2} />
@@ -616,6 +648,16 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
           <Go busy={busy} busyText={t('auth.login.changing')} disabled={newPw.length < pwMin || !newPw2}>{t('auth.login.changeLogin')}</Go>
         </form>
         <div className="au-foot"><button type="button" className="au-link" onClick={() => switchMode('login')}>{t('auth.toLogin')}</button></div>
+      </Shell>
+    );
+  }
+  if (mode === 'noRecovery') {
+    // 메일 재설정을 쓰지 않는 서버: 폰과 같은 '비밀번호 재설정' 화면에 안내 한 줄 + 로그인 화면으로.
+    return (
+      <Shell {...base} scene="intro">
+        <Head title={t('auth.recovery.title')} />
+        <Note><Lines text={t('auth.login.forgotNote')} /></Note>
+        <button type="button" className="btn lg au-full" onClick={() => switchMode('login')}>{t('auth.toLogin')}</button>
       </Shell>
     );
   }
@@ -637,14 +679,12 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
           <Head title={t('auth.login.checkTitle')} sub={t('auth.login.sentTo', { email: codeSent.email, minutes: codeSent.minutes })} />
           <form className="au-form" noValidate onSubmit={submit}>
             <div className="au-fld"><div className="au-lbl"><label htmlFor="signup-code">{t('auth.login.emailCode')}</label><small className="au-muted">{t('auth.login.pasteOk')}</small></div>
-              <CodeInput id="signup-code" length={6} value={code} onChange={(v) => { setCode(v); setError(null); }} status={bad('code') ? 'bad' : ''} autoFocus disabled={busy} label={t('auth.login.code6')} describedBy={bad('code') ? 'signup-code-error' : undefined} /></div>
+              <CodeInput id="signup-code" length={6} value={code} onChange={(v) => { setCode(v); setError(null); }} status={bad('code') ? 'bad' : ''} autoFocus disabled={busy} label={t('auth.login.code6')} describedBy={bad('code') ? 'signup-code-error' : undefined} />
+              <div className="au-resendrow"><button type="button" className="au-link sm au-resend" disabled={sending || wait > 0} onClick={sendCode}>{wait > 0 ? t('auth.resendIn', { n: wait }) : t('auth.resend')}</button></div></div>
             {error && <Err id={bad('code') ? 'signup-code-error' : undefined}><Lines text={error.message} /></Err>}
-            <div className="au-row">
-              <button type="button" className="btn sm au-resend" disabled={sending || wait > 0} onClick={sendCode}>{wait > 0 ? t('auth.login.resendIn', { n: wait }) : t('auth.login.resend')}</button>
-              <button type="button" className="au-link sm" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}>{t('auth.changeEmail')}</button>
-            </div>
             <Go busy={busy} busyText={t('auth.login.signingUp')} disabled={code.length !== 6}>{signupAction}</Go>
-            {signupPolicy === 'domain' && <small className="au-hint c">{t('auth.login.domainCodeHint')}</small>}
+            {orgs && <small className="au-hint c">{t('auth.login.domainCodeHint')}</small>}
+            <button type="button" className="au-link sm c" onClick={() => { setCodeSent(null); setCode(''); setResendAt(0); setError(null); }}>{t('auth.changeEmail')}</button>
           </form>
         </>
       ) : (
@@ -652,6 +692,7 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
           {signup && needCode && <StepBar n={1} total={2} />}
           <Head title={signup ? signupTitle : t('auth.login.loginTitle')} sub={signup ? signupSub : t('auth.login.loginSub')} />
           {!signup && notice && <Note><Lines text={notice} /></Note>}
+          {!signup && <SavedAccounts onSwitch={onSwitchAccount} />}
           {!signup && onDeletionCheck && <BusyButton className="btn wide" onClick={onDeletionCheck}>{t('account.deletion.checkResult')}</BusyButton>}
           <form className="au-form" noValidate onSubmit={submit}>
             {signup && (
@@ -661,7 +702,8 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
               </div>
             )}
             <Fld label={t('auth.login.companyEmail')} htmlFor="email" bad={bad('email')}>
-              <input id="email" className="input au-in" type="email" autoComplete="email" autoFocus={!signup && !form.email} value={form.email} onChange={set('email')} placeholder="name@company.com" spellCheck="false" required disabled={!signup && !!locked} />
+              <input id="email" className="input au-in" type="email" autoComplete="email" autoFocus={!signup && !form.email} value={form.email} onChange={set('email')} placeholder="name@company.com" spellCheck="false" required disabled={!signup && !!locked}
+                onBlur={() => { if (signup && form.email.trim() && !emailOk) setError({ message: t('errors.bad_email'), field: 'email' }); }} />
             </Fld>
             <Fld label={t('auth.login.password')} htmlFor="password" bad={bad('password')}
               aside={!signup && <button type="button" className="au-link sm" disabled={busy} onClick={openRecovery}>{t('auth.login.forgot')}</button>}>
@@ -669,6 +711,12 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
                 minLength={signup ? pwMin : undefined} placeholder={signup ? t('auth.pwMinPh', { n: pwMin }) : undefined} show={showPw} onToggle={() => setShowPw(!showPw)} disabled={busy || (!signup && !!locked)} />
               {signup && <Meter pw={form.password} min={pwMin} />}
             </Fld>
+            {signup && (
+              <Fld label={t('auth.pwConfirm')} htmlFor="password2" bad={bad('password2')}>
+                <PwInput id="password2" autoComplete="new-password" value={form.password2} onChange={set('password2')} show={showPw} onToggle={() => setShowPw(!showPw)} disabled={busy} />
+                <Match a={form.password} b={form.password2} />
+              </Fld>
+            )}
             {!signup && (
               <div className="au-row">
                 <button type="button" className={`ck au-keep${keep ? ' on' : ''}`} aria-pressed={keep} disabled={busy || !!locked} onClick={() => setKeep(!keep)}>
@@ -676,14 +724,13 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
                 <small className="au-muted grow">{keep ? t('auth.login.keepOn') : t('auth.login.keepOff')}</small>
               </div>
             )}
-            {!signup && forgot && <Note onClose={() => setForgot(false)}><Lines text={t('auth.login.forgotNote')} /></Note>}
             {!signup && locked && (
               <div className="au-lockbox" role="alert"><span className="au-lockic"><Ico n="lock" s={15} /></span>
                 <div className="grow"><b>{t('auth.login.lockedTitle')}</b><span>{t('auth.login.lockedSub')}</span>
                   <div className="au-drain"><span className="au-drainbar" style={{ '--p': `${Math.max(0, Math.min(100, ((locked.until - now) / locked.span) * 100))}%` }} /></div></div>
               </div>
             )}
-            {error && <Err><Lines text={error.message} /></Err>}
+            {error && <Err onRetry={!signup && RETRYABLE.includes(error.code) ? () => submit({ preventDefault() {} }) : undefined}><Lines text={error.message} /></Err>}
             <Go busy={busy || sending} busyText={signup ? (needCode ? t('auth.recovery.sending') : t('auth.login.signingUp')) : t('auth.login.loggingIn')} enter={!signup && !locked} disabled={!!locked && !signup}>
               {signup ? (needCode ? t('auth.getCode') : signupAction) : locked ? (() => { const s = Math.max(0, Math.ceil((locked.until - now) / 1000)); return t('auth.login.retryIn', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }); })() : t('auth.login.login')}
             </Go>
@@ -694,7 +741,6 @@ export default function Auth({ serverUrl, lastEmail, notice, oldData, onLoggedIn
               ? <span>{t('auth.login.haveAccount')} <button type="button" className="au-link" onClick={() => switchMode('login')}>{t('auth.login.login')}</button></span>
               : <span>{t('auth.login.firstTime')} <button type="button" className="au-link" onClick={() => switchMode('signup')}>{signupTitle}</button></span>}
           </div>
-          {!signup && <SavedAccounts onSwitch={onSwitchAccount} />}
         </>
       )}
     </Shell>
@@ -747,7 +793,7 @@ export function ConnectScreen({ serverUrl, tries = 1, onRetry, onOtherAccount })
         </>
       )}
       <BusyButton className="btn primary lg au-go" busyText={t('auth.connect.connectingBtn')} onClick={() => onRetry()}>{t('auth.connect.retryNow')}</BusyButton>
-      <div className="au-foot"><BusyButton type="button" className="au-link" onClick={onOtherAccount}>{t('auth.connect.otherAccount')}</BusyButton></div>
+      <div className="au-foot"><BusyButton type="button" className="au-link" onClick={onOtherAccount}>{t('account.signOut')}</BusyButton></div>
     </Shell>
   );
 }

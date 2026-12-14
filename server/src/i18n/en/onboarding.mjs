@@ -153,6 +153,8 @@ export default {
   dialogLabel: 'First-time setup',
   closeSetup: 'Close setup',
   skipAll: 'Do it all later',
+  skip: 'Skip',
+  next: 'Next',
   later: 'Do it later',
   prev: 'Back',
   start: 'Get started',

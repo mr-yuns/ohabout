@@ -157,10 +157,6 @@
 .set-body .block-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .set-body .block-card .btn { margin: 0 14px 0 0; }
 .set-body .block-card .block-confirm { grid-column: 1 / -1; padding: 0 14px 12px; margin: 0; }
-.set-body .rep-filter { display: inline-flex; align-items: center; gap: 7px; font-weight: 400; width: max-content; position: relative; }
-.set-body .rep-filter-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.set-body .rep-filter svg { display: block; position: absolute; left: 10px; color: var(--sub); pointer-events: none; }
-.set-body .rep-filter select { width: auto; max-width: 100%; min-width: 0; text-overflow: ellipsis; height: var(--h-md); min-height: var(--h-md); padding: 0 var(--sp-6) 0 var(--sp-6); border-radius: var(--r-ctl); font-size: var(--fs-meta); box-shadow: var(--shadow-soft); }
 .set-body .rep-warn { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--r-ctl); background: var(--warn-bg); color: var(--warn-ink); font-size: var(--fs-ui); }
 /* 관리자 전용 탭 머리 오른쪽의 표시 */
 .set-adminpill { position: absolute; right: 32px; top: 36px; display: inline-flex; align-items: center; gap: 4px; height: var(--h-chip); padding: 0 var(--sp-2); border-radius: var(--r-chip); background: var(--chip); color: var(--sub); font-size: var(--fs-meta); font-weight: 500; }
@@ -300,3 +296,40 @@
 .set-permissions .set-row-btn .pick-box { position: static; flex: none; }
 .set-permissions .wc-platforms { max-height: min(300px, 42vh); overflow-y: auto; overscroll-behavior: contain; }
 .set-permissions .set-row-btn:disabled { cursor: default; opacity: .55; }
+
+/* WP4: 신고 거르기 칩·줄 누르기 = 자세히(U-086) */
+.set-body .rep-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.set-body .rep-chips .chip { height: var(--h-sm, 26px); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-meta); cursor: pointer; }
+.set-body .rep-chips .chip.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.set-body .rep-toggle { cursor: pointer; border-radius: inherit; }
+.set-body .rep-toggle:hover { background: var(--hover); }
+.set-body .rep-toggle:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
+.set-body .rep-chev { flex: none; margin-left: auto; color: var(--muted); display: inline-flex; }
+
+/* WP4 U-084: 개선 요청 자세히의 머리 줄은 왼쪽 아이콘 타일·오른쪽 관리자 표시와 겹치지 않게 비켜 서고, 제목은 두 줄까지 + 말줄임 */
+.page.settings .set-body .fb-head { margin: 0 104px 0 40px; min-height: 36px; }
+.page.settings .set-body .fb-title-row h2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+/* WP4 U-087: 왼쪽 목록을 스크롤해도 프로필 카드가 [앱으로 돌아가기] 줄 아래에서 반쯤 잘리지 않게, 카드도 그 아래에 고정해요 */
+.page.settings .set-nav > .set-profile { position: sticky; top: 52px; z-index: 2; margin: 0 -12px 8px; padding: 10px 20px; border-radius: 0; background: var(--glass-solid); box-shadow: 0 1px 0 var(--line-soft); }
+.page.settings .set-nav-hint { color: var(--sub); }
+/* WP4 U-088: 에이전트 줄은 이름 칸을 눌러 펼쳐요(› 단추 없음) · 봇 탭의 기본 플랫폼은 값 + 에이전트 연결로 가는 링크 */
+.agent-row-toggle { border: 0; background: none; padding: 4px 6px; margin: -4px -6px; text-align: left; font: inherit; color: inherit; border-radius: var(--r-ctl); cursor: pointer; }
+.agent-row-toggle:hover { background: var(--hover); }
+.set-linkval { display: inline-flex; align-items: center; gap: 8px; }
+.set-linkval .set-val { color: var(--sub); font-size: var(--fs-ui); }
+/* WP4 U-088: '시스템 설정 따르기'는 언어·화면 모드 고르기에서 한 줄로 */
+.set-ttile.set-lang[data-lang="auto"] { white-space: nowrap; overflow-wrap: normal; }
+
+/* WP4 U-079: 워크스페이스 설정 창 — [저장] 이 감싸는 칸(이름·설명·진행 단계)을 테두리로, 구성원은 '바로 적용돼요' */
+.space-save-box { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-card, 12px); }
+.space-save-row { display: flex; justify-content: flex-end; }
+.space-members-head .space-instant { margin-left: 8px; font-style: normal; font-weight: 400; color: var(--sub); text-transform: none; letter-spacing: 0; }
+
+/* WP4 U-081: 서브 관리자 추가 — 찾기 · 한 사람 고르기 · [추가] 하나 */
+.org-sub-add { display: flex; flex-direction: column; gap: 8px; }
+.org-sub-add li[role="radio"] { cursor: pointer; }
+.org-sub-add li[role="radio"]:hover { background: var(--hover); }
+.org-sub-add li[role="radio"].on { background: var(--accent-soft); }
+.org-sub-add li[role="radio"] > svg { flex: none; margin-left: auto; color: var(--accent); }
+.org-sub-add .set-actions { display: flex; justify-content: flex-end; gap: 8px; }

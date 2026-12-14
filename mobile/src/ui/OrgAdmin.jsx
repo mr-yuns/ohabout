@@ -7,19 +7,13 @@ import { confirmAction } from '@app/lib/confirmText.js';
 import { dateText, whenText } from '@app/lib/format.js';
 import { FEEDBACK_STATUSES, kindLabel, statusLabel } from '@app/lib/feedback.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, Busy, ConfirmSheet, Header, Icon, Section, Sheet, SheetAction, Skeleton, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, ConfirmSheet, Icon, Section, Sheet, SheetAction, Skeleton, Switch, errorText, haptic } from './parts.jsx';
+import { Page } from './Me.jsx';
 import './orgAdmin.css';
+import './reportsBlocks.css';
 
 const orgOf = (u) => !!u.domain && !isPublicDomain(u.domain);
 
-function Page({ title, onBack, children }) {
-  return (
-    <div className="screen">
-      <Header title={title} onBack={onBack} />
-      <div className="scroll grouped">{children}</div>
-    </div>
-  );
-}
 
 function Tags({ u, me, pending }) {
   const { t } = useT();
@@ -47,15 +41,14 @@ export function UsersAdminPage({ room, me, toast, onBack, onProfile }) {
   const [ask, setAsk] = useState(null); // 확인 시트 { title, note, confirm, danger, run }
   const [temp, setTemp] = useState(null); // 방금 만든 임시 비밀번호 { u, password, expiresAt }
   const [copied, setCopied] = useState(false);
-  const load = useCallback(async () => {
-    try {
-      const [u, s] = await Promise.all([room.api('GET', '/api/admin/users'), room.api('GET', '/api/admin/settings')]);
-      setUsers(u.users);
-      setSettings(s.settings);
-      setProblem('');
-      room.api('GET', '/api/admin/audit?limit=100').then((r) => setAudit(r.entries)).catch(() => {});
-    } catch (e) { setProblem(errorText(e)); }
+  const fetchAll = useCallback(async () => {
+    const [u, s] = await Promise.all([room.api('GET', '/api/admin/users'), room.api('GET', '/api/admin/settings')]);
+    setUsers(u.users);
+    setSettings(s.settings);
+    setProblem('');
+    room.api('GET', '/api/admin/audit?limit=100').then((r) => setAudit(r.entries)).catch(() => {});
   }, [room]);
+  const load = useCallback(() => fetchAll().catch((e) => setProblem(errorText(e))), [fetchAll]);
   useEffect(() => {
     load();
     const on = (m) => { if (m?.kind === 'pending' || m?.kind === 'org_pending') load(); };
@@ -104,7 +97,7 @@ export function UsersAdminPage({ room, me, toast, onBack, onProfile }) {
   const canReset = r && (r.canResetPassword ?? !orgOf(r));
   const askAct = ask ? confirmAction(ask.title) : null;
   return (
-    <Page title={t('settings.nav.users')} onBack={onBack}>
+    <Page title={t('settings.nav.users')} onBack={onBack} onPull={fetchAll}>
       <p className="page-lead">{t('settings.users.sub')}</p>
       {problem && !users ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
       {!users && !problem ? <Skeleton rows={4} kind="rows" /> : null}
@@ -224,7 +217,9 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
   const [problem, setProblem] = useState('');
   const [openId, setOpenId] = useState(null);
   const [askDelete, setAskDelete] = useState(false);
-  const load = useCallback(() => room.api('GET', '/api/feedback').then((r) => { setItems(r.items); setNext(r.next); setProblem(''); }).catch((e) => setProblem(errorText(e))), [room]);
+  const [newOnly, setNewOnly] = useState(false); // '새 것만' 칩(Mac 과 같음)
+  const fetchItems = useCallback(() => room.api('GET', '/api/feedback').then((r) => { setItems(r.items); setNext(r.next); setProblem(''); }), [room]);
+  const load = useCallback(() => fetchItems().catch((e) => setProblem(errorText(e))), [fetchItems]);
   useEffect(() => { load(); }, [load]);
   const fail = (e) => { haptic('bad'); toast(errorText(e), 'bad'); };
   const more = async () => {
@@ -265,13 +260,20 @@ export function FeedbackAdminPage({ room, toast, onBack }) {
     );
   }
   return (
-    <Page title={t('chat.feedback.title')} onBack={onBack}>
+    <Page title={t('chat.feedback.title')} onBack={onBack} onPull={fetchItems}>
       {problem && !items ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
       {!items && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {items && !items.length ? <Section><p className="section-empty">{t('chat.feedback.none')}</p></Section> : null}
       {items?.length ? (
+        <div className="rep-chips fa-chips" role="group" aria-label={t('chat.feedback.status')}>
+          <button type="button" className={`rep-chip${newOnly ? '' : ' on'}`} aria-pressed={!newOnly} onClick={() => setNewOnly(false)}>{t('report.history.allStates')}</button>
+          <button type="button" className={`rep-chip${newOnly ? ' on' : ''}`} aria-pressed={newOnly} onClick={() => { haptic('select'); setNewOnly(true); }}>{t('settings.feedback.newOnly')}</button>
+        </div>
+      ) : null}
+      {items?.length && newOnly && !items.some((x) => x.status === 'new') ? <Section><p className="section-empty">{t('settings.feedback.noNew')}</p></Section> : null}
+      {items?.some((x) => !newOnly || x.status === 'new') ? (
         <Section>
-          {items.map((x) => (
+          {items.filter((x) => !newOnly || x.status === 'new').map((x) => (
             <button key={x.id} type="button" className="nav-row fa-row" onClick={() => { haptic('tap'); setOpenId(x.id); }}>
               <span className={`chip fa-kind ${x.kind}`}>{kindLabel(x.kind)}</span>
               <span className="nav-text"><span className="nav-title">{x.title}</span><span className="nav-sub">{x.user.name} · {whenText(x.createdAt)}{x.files.length ? ` · ${t('chat.feedback.attached', { n: x.files.length })}` : ''}</span></span>

@@ -156,9 +156,9 @@ export default {
     badPath: "The request address isn't valid.",
   },
   conn: {
-    notRoomServer: "Couldn't find a server at this address. Check the server address.",
+    notRoomServer: "Can't connect to the server right now. Try again in a moment or contact your admin.",
     disconnected: "You're disconnected from the server. Try again once you're reconnected.",
-    unreachable: "Can't connect to the server. Check the server address and your network.",
+    unreachable: "Can't connect to the server right now. Check your network and try again in a moment. If it keeps happening, contact your admin.",
     busy: "The server isn't responding right now. Try again in a moment.",
     uploadOffline: "Couldn't upload the file. Check your connection and try again.",
     uploadFailed: "Couldn't upload the file.",
@@ -174,7 +174,7 @@ export default {
       too_fast: 'Too many requests. Try again in a moment.',
       bad_content_type: "The server didn't accept the request format. Update the app to the latest version.",
       cross_site: 'The server rejected the request. Update the app.',
-      bad_host: "The server doesn't accept requests sent to this address. Check the server address.",
+      bad_host: "The server isn't accepting requests right now. Try again in a moment or contact your admin.",
     },
   },
   // Why something only you can read (core/sealed.mjs: channel memory, notes, service bot settings) couldn't be saved

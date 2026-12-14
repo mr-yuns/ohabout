@@ -137,8 +137,9 @@ test('화면 연결: 새 대화 창·대화 화면·작업 공간·설정이 플
   // 설정: 펼침·로그인·기본 AI 는 대화로 쓰는 에이전트 모두(연결된 도구 목록만 Claude·Codex)
   const settings = src('src/dialogs/Settings.jsx');
   assert.match(settings, /\{expandable && connected && status\.login && <AiLoginButton/);
-  // 펼침 화살표가 없는 줄도 같은 너비(agent-row-expand-gap)를 비워 상태 알약이 줄마다 같은 자리에 섭니다(화면 확인에서 줄마다 어긋나 있었음).
-  assert.match(settings, /\{expandable && ready \? <button type="button" className="icon-btn agent-row-expand"[\s\S]*?: <span className="agent-row-expand-gap" aria-hidden="true" \/>\}/);
+  // 줄(이름 칸)을 누르면 펼치고, 따로 › 단추는 없어요(U-088).
+  assert.match(settings, /\{expandable && ready \? \(\s*<button type="button" className="agent-row-text agent-row-toggle" aria-expanded=\{open\}/);
+  assert.doesNotMatch(settings, /agent-row-expand"/);
   assert.match(settings, /\{expandable && <MenuItem icon=\{<Icon\.Star size=\{15\} \/>\}/);
   // 빈 칸 안내: 여러 에이전트에 맞는 문구
   assert.match(src('src/components/SessionDesk.jsx'), /목록 위 ‘새 작업’\(⌘⇧N\)으로 시작하거나/); // 빈 칸은 주 단추를 가리키는 한 줄(U-043)

@@ -52,11 +52,11 @@ test('언어 화면: 세 선택지를 각 언어 이름으로 보여 주고 고�
     const { I18nProvider } = await server.ssrLoadModule('/@fs' + new URL('../../app/src/lib/i18n.jsx', import.meta.url).pathname);
     const draw = (locale, language) => renderToStaticMarkup(React.createElement(I18nProvider, { locale }, React.createElement(LanguagePage, { language, onLanguage() {}, onBack() {} })));
     const ko = draw('ko', 'en');
-    assert.match(ko, /자동\(기기 따름\)/);
+    assert.match(ko, /시스템 설정 따르기/);
     assert.match(ko, /한국어/);
     assert.match(ko, /English/);
     const en = draw('en', 'auto');
-    assert.match(en, /Automatic \(device\)/);
+    assert.match(en, /Match system/);
     assert.match(en, /한국어/, '언어 이름은 늘 그 언어로');
   });
 });

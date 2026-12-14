@@ -70,7 +70,7 @@ test('5·6 로그아웃: 늘 묻고, 취소하면 끝내지 않고, 키캡·닫�
   const deny = await runLogout({ working: false, confirm: async (o) => { calls.push(o); return { ok: false }; }, end: async () => calls.push('end') });
   assert.equal(deny, false);
   assert.ok(!calls.includes('end'));
-  assert.deepEqual({ approve: calls[0].approve, danger: calls[0].danger, keys: calls[0].keys }, { approve: '로그아웃', danger: true, keys: true });
+  assert.deepEqual({ approve: calls[0].approve, danger: calls[0].danger, keys: calls[0].keys }, { approve: '로그아웃', danger: false, keys: true });
   const ok = await runLogout({ working: true, confirm: async (o) => { calls.push(o.message); return { ok: true }; }, end: async () => calls.push('end') });
   assert.equal(ok, true);
   assert.ok(calls.includes('end'));

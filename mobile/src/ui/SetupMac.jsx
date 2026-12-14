@@ -9,8 +9,10 @@ import { useMacs } from './AiParts.jsx';
 import './setupMac.css';
 
 /** 설정 첫 화면의 줄 값: 켜진 Mac 이름 · 꺼짐 · 연결 안 됨 */
-export function MacRowValue({ remote }) {
+// connLost: 폰이 서버와 끊긴 동안에는 Mac 이 꺼졌는지 알 수 없어요('Mac 꺼짐' 이라고 하지 않음, U-093)
+export function MacRowValue({ remote, connLost = false }) {
   const { t } = useT();
+  if (connLost) return <span>{t('mobile.mac.unknown')}</span>;
   if (!remote) return <span>{t('mobile.mac.notLinked')}</span>;
   return <MacValue remote={remote} />;
 }

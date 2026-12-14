@@ -6,6 +6,8 @@ import { canSaveSpace, changeSpaceField, receiveSpaceEdits, resolveSpaceField, s
 import { defaultStageList, roleLabel, spaceStages, stageLabelOf, stagesProblem } from '../lib/stages.js';
 import StageEditor from '../components/StageEditor.jsx';
 import { useT } from '../lib/i18n.jsx';
+import PullRefresh from '../components/PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { shownName } from '../../core/displayNames.mjs';
 import { newSpaceParents } from '../lib/spaceMenu.js';
 
@@ -132,6 +134,13 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
   }
   // 다른 창에서 관리자만 바뀌어도 구성원 수는 같습니다. 새 워크스페이스 목록을 받으면 역할도 확인합니다.
   useEffect(() => { load(); return () => { memberRead.current++; }; }, [space]);
+  // 위로 당겨(또는 F5·⌘R) 구성원 목록을 새로 읽어요. 실패는 맨 위 한 줄(보이던 목록은 그대로).
+  const pull = usePullRefresh(async () => {
+    const read = ++memberRead.current;
+    const r = await api('GET', `/api/spaces/${space.id}/members`);
+    if (read === memberRead.current) { setMembers(r.members); setMemberError(''); }
+    await loadOrphans();
+  });
   const removeTarget = ask?.type === 'remove' && members?.find(m => m.id === ask.m.id);
   const canRemoveTarget = manage && removeTarget && (!removeTarget.spaceAdmin || removeTarget.disabled || admins > 1);
   useEffect(() => {
@@ -227,11 +236,12 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
           {!space.isDefault && (space.canDelete ?? user.isAdmin) && <button className="btn text danger-text" onClick={() => setAsk({ type: 'delete' })}>{t('space.dlg.delete')}</button>}
           {!space.isDefault && !homeLocked && members?.some((m) => m.id === user.id) && <button className="btn text" disabled={lastAdmin} aria-describedby={lastAdmin ? 'space-last-admin' : undefined} onClick={() => setAsk({ type: 'leave' })}>{t('space.dlg.leave')}</button>}
           <span className="foot-gap" />
-          {settings
-            ? (<><button className="btn text" disabled={saving} onClick={onClose}>{t('common.cancel')}</button><BusyButton className="btn primary" busyText={t('space.dlg.saving')} disabled={!canSave} onClick={saveAll}>{t('common.save')}</BusyButton></>)
-            : <button className="btn" data-autofocus onClick={onClose}>{t('common.close')}</button>}
+          {/* [저장] 은 이름·설명·진행 단계 칸 안에 있고, 구성원은 바로 적용돼요: 바닥은 [닫기] 하나(U-079) */}
+          <button className="btn" data-autofocus={settings ? undefined : true} disabled={saving} onClick={onClose}>{t('common.close')}</button>
         </>
       )}>
+        <PullRefresh pull={pull} />
+        {settings && <div className="space-save-box">
         <fieldset disabled={saving} style={{ display: 'contents' }}>
         {mayEditInfo && (
           <>
@@ -261,7 +271,10 @@ export function SpaceSettingsDialog({ space, user, online, fresh, initialAsk = n
             <button type="button" className="btn sm" onClick={() => setEdits(prev => resolveSpaceField(prev, latest, field, false))}>{t('space.dlg.useLatest')}</button>
           </div>;
         })}
-        <div className="mini-label space-members-head">{t('space.dlg.members')} <span>{members ? t('space.menu.members', { n: members.filter((m) => !m.disabled).length }) : ''}</span></div>
+          <div className="space-save-row"><BusyButton className="btn primary sm" busyText={t('space.dlg.saving')} disabled={!canSave} onClick={saveAll}>{t('common.save')}</BusyButton></div>
+        </div>}
+        <div className="mini-label space-members-head">{t('space.dlg.members')} <span>{members ? t('space.menu.members', { n: members.filter((m) => !m.disabled).length }) : ''}</span>
+          {manage && space.isAdmin && <em className="space-instant">{t('space.dlg.instant')}</em>}</div>
         {/* 구성원을 넣는 일은 이 공간의 공간 관리자만 합니다. 서버 관리자여도 공간 관리자가 아니면 넣을 수 없습니다(공간의 대화는 구성원만 읽음). */}
         {manage && !space.isAdmin && <p className="hint">{sentenceLines(t('space.dlg.adminOnly'))}</p>}
         {manage && space.isAdmin && (adding

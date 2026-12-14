@@ -282,7 +282,7 @@ export default {
   no_preset: "Workflow style not found.",
   not_found_2: "Couldn't find the photo.",
   self_2: "Change your own password in Settings › Account.",
-  org_owned_2: "For company accounts, the person needs to reset their own password.",
+  org_owned_2: "Company accounts reset their own password from 'Forgot your password?' on the sign-in screen.",
   not_active_2: "This account is waiting for approval. Please approve it first.",
   not_active_3: "This account has been deactivated. Please reactivate it first.",
   not_org_admin_2: "Sub-admins are set by the main company admin.",

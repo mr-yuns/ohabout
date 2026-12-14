@@ -78,7 +78,7 @@ export const ROUTES = {
   // Mac 연결 안내(흐름 2.9): 설정 › 봇과 에이전트 · 에이전트 탭의 'Mac 없음' 빈 화면에서 들어와요
   'settings.mac': (p, c) => <MacGuidePage room={c.room} user={c.user} onBack={c.back} />,
   'settings.account': (p, c) => <AccountPage room={c.room} user={c.user} onUser={c.setUser} toast={c.toast} onBack={c.back} onDelete={() => c.go('settings.account.delete')} />,
-  'settings.account.delete': (p, c) => <AccountDeletionPage room={c.room} onBack={c.back} />,
+  'settings.account.delete': (p, c) => <AccountDeletionPage room={c.room} onBack={c.back} onGo={c.go} />,
   'settings.password': (p, c) => <PasswordPage room={c.room} toast={c.toast} onBack={c.back} />,
   'settings.push': (p, c) => <PushPage room={c.room} push={c.push} toast={c.toast} onBack={c.back} />,
   'settings.aiPermissions': (p, c) => <AiPermissionsPage room={c.room} user={c.user} rooms={c.rooms} spaces={c.spaces} spaceId={c.space?.id} onBack={c.back} />,

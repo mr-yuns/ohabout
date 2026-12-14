@@ -35,7 +35,7 @@ test('connection: 앱이 쓰는 연결 오류는 core.conn.* 열쇠를 싣고, �
   const down = conn(async () => { throw new TypeError('fetch failed'); });
   const unreachable = await caught(() => down.api('POST', '/api/x', {}));
   assert.equal(unreachable.code, 'offline');
-  assert.equal(keyed(unreachable, '서버에 연결할 수 없어요. 서버 주소와 네트워크를 확인해 주세요.'), "Can't connect to the server. Check the server address and your network.");
+  assert.equal(keyed(unreachable, '지금 서버에 연결할 수 없어요. 네트워크를 확인하고 잠시 뒤 다시 시도해 주세요. 계속되면 관리자에게 문의해 주세요.'), "Can't connect to the server right now. Check your network and try again in a moment. If it keeps happening, contact your admin.");
   down.everConnected = true;
   keyed(await caught(() => down.api('POST', '/api/x', {})), '서버와 연결이 끊겨 있어요. 다시 연결되면 다시 시도해 주세요.');
   keyed(await caught(() => down.upload('/api/files', new Uint8Array(1))), '파일을 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
@@ -43,7 +43,7 @@ test('connection: 앱이 쓰는 연결 오류는 core.conn.* 열쇠를 싣고, �
   keyed(await caught(() => down.probe('https://other.example')), '이 주소에 연결할 수 없어요. 주소와 네트워크를 확인해 주세요.');
   keyed(await caught(() => down.api('GET', 'https://evil.example/api/x')), '요청 주소가 맞지 않아요.');
   keyed(await caught(() => conn(json(502, null)).api('GET', '/api/x')), '서버가 잠시 응답하지 않아요. 조금 뒤에 다시 시도해 주세요.');
-  keyed(await caught(() => conn(json(404, 'nope')).api('GET', '/api/x')), '이 주소에서 서버를 찾지 못했어요. 서버 주소를 확인해 주세요.');
+  keyed(await caught(() => conn(json(404, 'nope')).api('GET', '/api/x')), '지금 서버에 연결할 수 없어요. 잠시 뒤 다시 시도하거나 관리자에게 문의해 주세요.');
   keyed(await caught(() => conn(json(429, { error: { code: 'too_fast' } })).api('GET', '/api/x')), '요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.');
   keyed(await caught(() => conn(json(413, { error: { code: 'file_too_large', message: 'file_too_large' } })).upload('/api/files', new Uint8Array(1))), '파일이 너무 커요. 하나에 20MB까지 올릴 수 있어요.');
   keyed(await caught(() => conn(json(500, { error: { code: 'oops' } })).upload('/api/files', new Uint8Array(1))), '파일을 올리지 못했어요.');
