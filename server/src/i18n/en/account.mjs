@@ -96,6 +96,7 @@ export default {
     disabled: 'Deactivated',
     copy: 'Copy {label}',
     report: 'Report user',
+    loadFailed: "Couldn't load the profile.",
   },
   photo: {
     title: 'Adjust photo',

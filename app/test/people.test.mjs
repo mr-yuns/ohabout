@@ -134,7 +134,9 @@ test('다이렉트 메시지 보내기 창: 한 번 누르면 고르기만, 두 
   const dialogs = read('src/dialogs/RoomDialogs.jsx');
   assert.match(dialogs, /title="새 다이렉트 메시지"/);
   assert.match(dialogs, /placeholder="이름 · 직함 · 이메일 검색" onSelect=\{setChosen\} onOpen=\{open\}/);
-  assert.match(dialogs, /<button type="button" className="btn primary" disabled=\{!chosen\} onClick=\{\(\) => open\(chosen\)\}>[^]*?대화하기<\/button>/);
+  assert.match(dialogs, /<button type="button" className="btn primary" disabled=\{!chosen\} aria-describedby=\{chosen \? undefined : 'room-dm-why'\} onClick=\{\(\) => open\(chosen\)\}>[^]*?대화하기<\/button>/);
+  // 꺼진 까닭은 단추 바로 옆 한 줄(U-036)
+  assert.match(dialogs, /\{!chosen && <span className="foot-reason foot-why" id="room-dm-why" role="status">메시지를 보낼 사람을 선택해 주세요\.<\/span>\}/);
   assert.match(dialogs, />취소<\/button>/);
   const picker = read('src/components/PeoplePicker.jsx');
   assert.match(picker, /onClick=\{\(\) => pick\(u\)\} onDoubleClick=\{mode === 'single' \? \(\) => onOpen\?\.\(u\) : undefined\}/);
@@ -171,11 +173,12 @@ test('그룹 대화 만들기 창: 고른 사람 칩(N명 선택·빼기), 0명�
   assert.ok(!/api\('POST', '\/api\/dm'/.test(d));
 });
 
-test('채널·다이렉트 메시지 목록: 새로 만들기 + 는 목록 머리(정렬 왼쪽)에, 비었을 때는 빈 상태의 단추로', () => {
+test('채널·다이렉트 메시지 목록: 새로 만들기 + 는 목록 머리(정렬 왼쪽)에, 빈 목록 안에는 두지 않음', () => {
   const side = read('src/components/Sidebar.jsx');
   assert.match(side, /label="새 채널" shortcut="⌘N"[^\n]*onClick=\{onNew\}><Icon\.Plus size=\{15\} \/>/);
   assert.match(side, /label="새 다이렉트 메시지" onClick=\{onNewDm\}><Icon\.Plus size=\{15\} \/>/);
-  assert.match(side, /onClick=\{onNewDm\}><Icon\.Plus size=\{14\} \/>새 다이렉트 메시지<\/button>/);
+  // 비었을 때 만들기는 목록 머리 + 와 오른쪽 칸 하나(U-018·U-038). 빈 목록 안에는 새로 만들기 단추를 두지 않아요
+  assert.doesNotMatch(side, /onClick=\{onNewDm\}><Icon\.Plus size=\{14\} \/>새 다이렉트 메시지<\/button>/);
   assert.doesNotMatch(side, /onAdd=\{onNewDm\}/);
   assert.ok(!side.includes('SidebarLeft')); // 접기 단추는 App 의 .list-toggle 하나
 });
@@ -203,7 +206,7 @@ test('두 창 모두 가운데 뜨는 팝업(Modal)이고, 사람은 모두 받�
   assert.match(read('src/components/PeoplePicker.jsx'), /<input type="radio" tabIndex=\{-1\} aria-hidden="true"/); // 한 명 고르기도 같은 칸에 고름 표시
   assert.match(d, /<Modal lockOutside lockEscape=\{edited\} size="pick-dialog" title="새 채널"/);
   assert.match(read('src/shell.css'), /\.modal\.pick-dialog \{ width: 560px; \}\n\.modal\.pick-dialog \.modal-body \{ scrollbar-gutter: stable; \}/); // 두 창 같은 너비, 스크롤 자리도 같게
-  assert.match(d, /<PeoplePicker autoFocus mode="multi"[^\n]*\n[^\n]*\n\s*\{invite\.length > 0 && \(\n\s*<ul className="pick-chips"/); // 칩 줄은 목록 아래(찾기 칸이 밀리지 않게)
+  assert.match(d, /<PeoplePicker autoFocus compact mode="multi"[^\n]*\n[^\n]*\n\s*\{invite\.length > 0 && \(\n\s*<ul className="pick-chips"/); // compact: 이름 칸이 목록에 묻히지 않게(U-036) // 칩 줄은 목록 아래(찾기 칸이 밀리지 않게)
   assert.match(read('src/components/PeoplePicker.jsx'), /<\/span>\n\s*\{\/\*[^\n]*\*\/\}\n\s*\{mode === 'multi' \? <input type="checkbox"/); // 고름 표시는 이름 뒤(줄 오른쪽 끝)
   const picker = read('src/components/PeoplePicker.jsx');
   assert.match(picker, /api\('GET', `\/api\/users\?q=&limit=\$\{PEOPLE_LIST_MAX\}/); // 50명 상한 없이(서버 상한까지)

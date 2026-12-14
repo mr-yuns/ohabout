@@ -96,6 +96,7 @@ export default {
     disabled: '사용 중지',
     copy: '{label} 복사',
     report: '사용자 신고',
+    loadFailed: '프로필을 불러오지 못했어요.',
   },
   photo: {
     title: '사진 위치 맞추기',

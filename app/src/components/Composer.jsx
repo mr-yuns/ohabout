@@ -914,7 +914,7 @@ export default function Composer({ onToast, roomId, draftKey, user, members, con
 
   const who = targetMember?.name;
   const polishWhere = thisRoom(dm, '에서는', t); // hangul-ok: josa arg of the core helper
-  const placeholder = threadMode ? t('composer.ph.reply') : !asking ? t('composer.ph.message')
+  const placeholder = blocked === 'offline' ? t('composer.ph.offline') : threadMode ? t('composer.ph.reply') : !asking ? t('composer.ph.message')
     : !targetMember ? t('composer.ph.pickOwner')
     : t('composer.ph.question');
   // 질문을 보내면 무슨 일이 일어나는지(상대 AI 상태에 맞게): 담당자 고르기 단추의 말풍선으로 둡니다.

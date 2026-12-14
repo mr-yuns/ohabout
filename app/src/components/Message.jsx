@@ -66,7 +66,7 @@ import { ACTIVITY_UNREADABLE_NOTE, activityPlainText } from '../../core/activity
 import ActivityPreview from './ActivityPreview.jsx';
 import HandoffCard from './HandoffCard.jsx';
 import { claimEdit, releaseEdit } from '../lib/editSession.js';
-import { sourceEdited, canEditMessage, editAnswers, editConfirmText, sourceEditedAfter } from '../lib/msgEdit.js';
+import { sourceEdited, canEditMessage, editableKind, editAnswers, editConfirmText, sourceEditedAfter } from '../lib/msgEdit.js';
 import { roomNow } from '../lib/roomCache.js';
 
 // [봇에게 묻기]를 걸 수 있는 글: 풀린, 지우지 않은, 보낸 글(종류는 대화·질문·봇 답·봇 메모·판정 요청·판정).
@@ -80,17 +80,21 @@ const ACT_ICON = {
   copySel: (p) => <Icon.Copy {...p} />, askBot: (p) => <Icon.Bot {...p} />, pin: (p) => <Icon.Pin {...p} />, bookmark: (p) => <Icon.Bookmark {...p} />, remind: (p) => <Icon.Clock {...p} />, edit: (p) => <Icon.Edit {...p} />, report: (p) => <Icon.Flag {...p} />, delete: (p) => <Icon.Trash {...p} />,
 };
 
-// ⋯ 더보기·오른쪽 클릭 메뉴: 아이콘 + 글자. 지우기는 위험 색으로 맨 아래 구분선 뒤에 둡니다.
+// ⋯ 더보기·오른쪽 클릭 메뉴: 아이콘 + 글자. 목록(lib/msgActions.js)의 순서·묶음(sep)·흐린 항목(disabled + 까닭 hint)을 그대로 그려요(U-004·U-032).
+// 고른 글자 복사(copySel)는 목록 앞에 붙고 그 뒤에 구분선이 와요.
 function ActionMenu({ anchor, items, onPick, onClose, align = 'right', focusOnOpen }) {
   const { t } = useT();
-  const safe = items.filter((a) => !a.danger);
-  const danger = items.filter((a) => a.danger);
-  const row = (a) => <MenuItem key={a.id} danger={a.danger} icon={ACT_ICON[a.id]?.({ size: 16, ...(a.id === 'bookmark' && a.on ? { filled: true } : {}) })} onClick={() => onPick(a.id)}>{a.label}</MenuItem>;
+  const glyph = (a, p) => (a.icon && Icon[a.icon] ? React.createElement(Icon[a.icon], p) : ACT_ICON[a.id]?.(p));
   return (
-    <Menu anchor={anchor} align={align} width={190} label={t('chat.msg.actionsLabel')} onClose={onClose} focusOnOpen={focusOnOpen}>
-      {safe.map(row)}
-      {safe.length > 0 && danger.length > 0 && <div className="menu-sep" role="separator" />}
-      {danger.map(row)}
+    <Menu anchor={anchor} align={align} width={220} label={t('chat.msg.actionsLabel')} onClose={onClose} focusOnOpen={focusOnOpen}>
+      {items.map((a, i) => (
+        <React.Fragment key={a.id}>
+          {i > 0 && (a.sep || items[i - 1].id === 'copySel') && <div className="menu-sep" role="separator" />}
+          <MenuItem danger={a.danger} disabled={!!a.disabled} title={a.disabled ? undefined : a.tip} icon={glyph(a, { size: 16, ...(a.id === 'bookmark' && a.on ? { filled: true } : {}) })} onClick={() => { if (!a.disabled) onPick(a.id); }}>
+            {a.disabled && a.hint ? <span className="mi-why-wrap"><span>{a.label}</span><span className="mi-why">{a.hint}</span></span> : a.label}
+          </MenuItem>
+        </React.Fragment>
+      ))}
     </Menu>
   );
 }
@@ -1176,7 +1180,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
     const target = aiOwners.length === 1 ? aiOwners[0] : mentionTarget(name, members);
     if (target) openProfile({ userId: target.userId, roomId: ctx.roomId || m.roomId });
   };
-  const acts = messageActions({ dm: typeof ctx.dm === 'boolean' ? ctx.dm : null, canPost: ctx.canPost, inThread: !!ctx.inThread, pinned: !!pinned, bookmarks: !!ctx.onBookmark, bookmarked, reminders: !!ctx.onRemind, reminded: !!reminder, pickable: !!ctx.onPickStart && pickable(m), canEdit, canDelete, askBot: !!ctx.onAskBot && !!ctx.canPost && taskable(m), canReport: mayReportMessage(m, user) });
+  const acts = messageActions({ dm: typeof ctx.dm === 'boolean' ? ctx.dm : null, canPost: ctx.canPost, inThread: !!ctx.inThread, pinned: !!pinned, bookmarks: !!ctx.onBookmark, bookmarked, reminders: !!ctx.onRemind, reminded: !!reminder, pickable: !!ctx.onPickStart && pickable(m), canEdit, editExpired: canDelete && !game && !canEdit && editableKind(m) && m.authorId === user.id && !m.locked && m.id != null, canDelete, askBot: !!ctx.onAskBot && !!ctx.canPost && taskable(m), canReport: mayReportMessage(m, user) });
   const moreBtn = () => root.current?.querySelector('.msg-actions [data-act="more"]') || root.current;
   // 동작 하나를 합니다(아이콘 줄·⋯ 메뉴·오른쪽 클릭 메뉴가 같이 씀). from: 아이콘 단추(반응 고르기를 그 단추에 붙임)
   function act(id, from) {
@@ -1218,7 +1222,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   } : undefined;
   // 메뉴에 "대화에 답장"이 있는 글만 밉니다(고치는 중·보내는 중·고르기 모드는 메뉴처럼 제외).
   if (menuOk && acts.bar.some((a) => a.id === 'reply')) swipe.current = { onReply: () => act('reply'), wheel: true };
-  const menuItems = actMenu ? [...(actMenu.sel ? [{ id: 'copySel', label: t('chat.msg.copySel') }] : []), ...(actMenu.full ? acts.all : acts.more)].map((a) => (a.id === 'bookmark' ? { ...a, on: bookmarked } : a.id === 'remind' && reminder && !reminder.fired ? { ...a, label: `${a.label} (${remindWhen(reminder.at)})` } : a)) : [];
+  const menuItems = actMenu ? [...(actMenu.sel ? [{ id: 'copySel', label: t('chat.msg.copySel') }] : []), ...acts.list].map((a) => (a.id === 'bookmark' ? { ...a, on: bookmarked } : a.id === 'remind' && reminder && !reminder.fired ? { ...a, label: `${a.label} (${remindWhen(reminder.at)})` } : a)) : [];
   // 고치는 중인 글은 고르지 않습니다(고치기 칸을 그대로 쓸 수 있게).
   const pickMark = pick && editing ? 'no' : pick;
   const picking = pickMark === 'on' || pickMark === 'off';
@@ -1246,7 +1250,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   } : {};
   // ⌘ 를 누른 채 글을 클릭하면 "선택" 단추를 누르지 않아도 바로 그 글을 고른 채 고르기 모드를 시작합니다(Finder 처럼).
   // 고르기 모드에 들어간 뒤에는 위의 pickProps 가 클릭(더하기·빼기)과 Shift+클릭(사이 글 한꺼번에)을 받습니다.
-  const cmdPickProps = !picking && menuOk && ctx.onPickStart && acts.all.some((a) => a.id === 'pick') ? {
+  const cmdPickProps = !picking && menuOk && ctx.onPickStart && acts.list.some((a) => a.id === 'pick') ? {
     onClickCapture: (e) => {
       if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.button !== 0) return;
       if (e.target.closest?.('input, textarea, [contenteditable="true"], [contenteditable=""]')) return;
@@ -1303,12 +1307,31 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
   const gutterTime = clock(m.createdAt).replace(/^오[전후] /, ''); // hangul-ok: strips the Korean AM/PM prefix (en keeps its own)
   const sideTime = right && pending ? <span className="msg-pending-mark" title={t(PENDING_TITLE[pending])}><Icon.Clock size={12} /></span> : null;
   const parentLabel = quoted && t('chat.msg.viewOriginalOf', { name: authorLabel(quoted, members), ai: !!quoted.authorIsAi });
+  // 호버 줄(지름길): 남의 글은 줄 오른쪽 위, 내 글(오른쪽 말풍선)은 말풍선 바로 위 왼쪽에 붙여 위 글의 동작처럼 보이지 않게 해요(U-032).
+  // 오른쪽 클릭 메뉴가 떠 있는 동안은 숨겨요(같은 동작이 두 벌 보이지 않게, .msg.ctx-open).
+  const actionBar = !editing && !pending && !pick ? (
+    <div className="msg-actions" onClick={releaseMouseFocus}>
+      {/* 목록의 지름길(반응·스레드에 답글·인용 답장·봇에게 묻기)만 아이콘으로, ⋯ 는 목록 전체(오른쪽 클릭과 같음) */}
+      {acts.bar.map((a) => (
+        <IconButton key={a.id} data-act={a.id} label={a.id === 'copy' ? copyLabel(copied) : a.label} aria-label={t('chat.msg.actionOf', { who, action: a.id === 'copy' ? copyLabel(copied) : a.label })} title={a.tip}
+          {...(a.id === 'react' ? { 'aria-haspopup': 'menu', 'aria-expanded': !!picker } : {})} onClick={(e) => act(a.id, e.currentTarget)}>
+          {a.id === 'copy' && copied === 'ok' ? <Icon.Check size={16} /> : ACT_ICON[a.id]({ size: 16 })}
+        </IconButton>
+      ))}
+      {acts.list.length > 0 && (
+        <IconButton data-act="more" label={t('chat.msg.more')} aria-haspopup="menu" aria-label={t('chat.msg.moreOf', { who })} aria-expanded={!!actMenu?.anchor} active={!!actMenu?.anchor}
+          onClick={(e) => { setPicker(null); setActMenu(actMenu && !actMenu.full ? null : { anchor: e.currentTarget, full: false, sel: '' }); }}>
+          <Icon.More size={16} />
+        </IconButton>
+      )}
+    </div>
+  ) : null;
   return (<>
     {nest && !replyDepth && <div className="reply-context">
       {quoted ? <Quote target={quoted} onJump={ctx.onJump} by={m} members={members} />
         : <ReplySource id={m.meta.replyTo} roomId={m.roomId} ctx={ctx} />}
     </div>}
-    <div className={`msg${right ? ' mine' : ''}${theirs ? ' theirs' : ''}${replyCard ? ' reply-card' : ''}${fresh ? ' fresh' : ''}${nest ? ' reply-child' : ''}${grouped ? ' grouped' : ''}${(stamp ?? !grouped) ? ' stamp' : ''}${flash ? ' flash' : ''}${toMe || mentioned ? ' to-me' : ''}${anyMenu ? ' menu-open' : ''}${pending ? ` pending ${pending}` : ''}${pickMark ? ` picking pick-${pickMark}` : ''}`} style={nest ? { '--reply-level': Math.min(nestLevel, 3) } : undefined} data-mid={m.id ?? undefined} data-cid={m.cid} data-reply-depth={replyDepth || undefined} ref={setRoot} onContextMenu={onContextMenu} onKeyDown={onMenuKey} {...pickProps} {...cmdPickProps}>
+    <div className={`msg${right ? ' mine' : ''}${theirs ? ' theirs' : ''}${replyCard ? ' reply-card' : ''}${fresh ? ' fresh' : ''}${nest ? ' reply-child' : ''}${grouped ? ' grouped' : ''}${(stamp ?? !grouped) ? ' stamp' : ''}${flash ? ' flash' : ''}${toMe || mentioned ? ' to-me' : ''}${anyMenu ? ' menu-open' : ''}${actMenu?.at ? ' ctx-open' : ''}${pending ? ` pending ${pending}` : ''}${pickMark ? ` picking pick-${pickMark}` : ''}`} style={nest ? { '--reply-level': Math.min(nestLevel, 3) } : undefined} data-mid={m.id ?? undefined} data-cid={m.cid} data-reply-depth={replyDepth || undefined} ref={setRoot} onContextMenu={onContextMenu} onKeyDown={onMenuKey} {...pickProps} {...cmdPickProps}>
       {nest && (replyDepth && !picking
         ? <button type="button" className="reply-elbow" aria-label={parentLabel} title={parentLabel} onClick={() => ctx.onJump(m.meta.replyTo)} />
         : <span className="reply-elbow" aria-hidden="true" />)}
@@ -1409,7 +1432,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
                 // AI 답의 일반 링크는 미리보기를 자동으로 가져오지 않습니다(방의 글에 숨은 지시가 AI 에게 바깥 주소를 쓰게 해, 보는 사람의 Mac 이 그 주소로 내용을 보내는 길을 막으려고).
                 return kind ? <ServiceCard key={url} url={url} kind={kind} /> : ctx.linkPreview && m.kind !== 'ai_draft' ? <LinkCard key={url} url={url} /> : null;
               })}
-              {m.editedAt && !svcMeta && <span className="msg-edited">{t('chat.msg.edited')}</span>}
+              {m.editedAt && !m.deleted && !svcMeta && <span className="msg-edited">{t('chat.msg.edited')}</span>}
               {/* 질문에 붙은 고른 글: 접혀 있고, 펼치면 글쓴이·시각·본문과 원래 글로 가는 단추 */}
               {m.kind === 'question' && m.meta?.quotes?.length > 0 && <QuoteFold roomId={m.roomId} quotes={m.meta.quotes} getMsg={ctx.getMsg} onJump={picking ? undefined : ctx.onOpenSource} />}
               {/* 협의 요청(선택지로 묻는 질문): 받는 사람은 안을 고르고, 다른 사람은 기다림만, 보낸 사람은 기한이 지나면 다시 묻기 */}
@@ -1439,6 +1462,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
               {!pending && <ThreadLink m={m} ctx={ctx} />}
             </>
           )}
+        {right && actionBar}
       </div>
       {/* 내 아바타(다른 사람 글의 왼쪽 아바타와 같은 부품·사진): 묶음 첫 글에만, 이어진 글은 같은 폭을 비워 말풍선 오른쪽 끝을 맞춥니다. */}
       {right && (
@@ -1446,23 +1470,7 @@ function Message({ m, grouped, stamp, replyDepth = 0, flash, qstate, quoted, pin
           {!grouped && <button type="button" className="who-btn avatar-btn" tabIndex={-1} aria-label={t('chat.msg.profileOf', { name: m.authorName })} onClick={() => showProfile(m, ctx)}><Avatar id={m.authorId} name={m.authorName} /></button>}
         </div>
       )}
-      {!editing && !pending && !pick && (
-        <div className="msg-actions" onClick={releaseMouseFocus}>
-          {/* 자주 쓰는 동작(반응·댓글·선택·복사)만 아이콘으로, 나머지(공지·북마크·고치기·지우기)는 ⋯ 더보기 메뉴로 */}
-          {acts.bar.map((a) => (
-            <IconButton key={a.id} data-act={a.id} label={a.id === 'copy' ? copyLabel(copied) : a.label} aria-label={t('chat.msg.actionOf', { who, action: a.id === 'copy' ? copyLabel(copied) : a.label })} title={a.tip}
-              {...(a.id === 'react' ? { 'aria-haspopup': 'menu', 'aria-expanded': !!picker } : {})} onClick={(e) => act(a.id, e.currentTarget)}>
-              {a.id === 'copy' && copied === 'ok' ? <Icon.Check size={16} /> : ACT_ICON[a.id]({ size: 16 })}
-            </IconButton>
-          ))}
-          {acts.more.length > 0 && (
-            <IconButton data-act="more" label={t('chat.msg.more')} aria-haspopup="menu" aria-label={t('chat.msg.moreOf', { who })} aria-expanded={!!actMenu?.anchor} active={!!actMenu?.anchor}
-              onClick={(e) => { setPicker(null); setActMenu(actMenu && !actMenu.full ? null : { anchor: e.currentTarget, full: false, sel: '' }); }}>
-              <Icon.More size={16} />
-            </IconButton>
-          )}
-        </div>
-      )}
+      {!right && actionBar}
       {actMenu?.at && createPortal(<span ref={setAtEl} className="ctx-anchor" aria-hidden="true" style={{ position: 'fixed', left: actMenu.at.x, top: actMenu.at.y, width: 0, height: 0 }} />, document.body)}
       {actMenu && menuItems.length > 0 && (actMenu.anchor || (actMenu.at && atEl)) && (
         <ActionMenu anchor={actMenu.anchor || atEl} align={actMenu.at ? 'left' : 'right'} items={menuItems} focusOnOpen={actMenu.focusOnOpen}

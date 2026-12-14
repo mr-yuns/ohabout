@@ -349,7 +349,7 @@
 "wait": 900
 },
 {
-"clickCss": ".notice-toggle"
+"clickCss": ".notice-head"
 },
 {
 "wait": 500

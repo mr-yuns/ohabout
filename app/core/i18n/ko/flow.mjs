@@ -552,6 +552,8 @@ export default {
     },
     flow: '작업 흐름',
     flowOn: '작업 흐름 켜기',
+    flowIsOn: '작업 흐름 켜짐',
+    flowIsOff: '작업 흐름 꺼짐',
     stages: '진행 단계',
   },
   core: {

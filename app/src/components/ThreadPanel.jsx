@@ -8,6 +8,8 @@ import { buildReplyItems, shownMessages } from '../lib/roomItems.js';
 import { isGone } from '../lib/locked.js';
 import { roomFiles } from '../lib/fileSource.js';
 import Composer from './Composer.jsx';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { upEditOldRange, upEditTarget } from '../lib/upEdit.js';
 import { roomNow } from '../lib/roomCache.js';
 import { useTimers } from '../lib/timers.js';
@@ -160,6 +162,9 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
   // 답글 쪽 옮기기: 다음 답글은 받아 온 곳부터 이어 읽도록 맨 아래 지키기를 풉니다(켜 두면 마지막 쪽이 붙는 순간 맨 끝으로 건너뜀).
   // 최신 답글로 이동은 어디에 있었든 맨 아래로 갑니다.
   const page = (direction) => { stick.current = direction === 'latest'; onPage?.(direction); };
+  // 최신 끝(맨 아래)에서 아래로 더 내리면 이 스레드의 답글을 제자리에서 다시 읽어요(U-028, ⌘R 등록부에도 들어가요).
+  // 실패는 위의 쪽 옮기기 줄(pageError)이 [다시 시도]와 함께 한 번만 알려요.
+  const pull = usePullRefresh(async () => { await onPage?.('refresh'); }, { scrollRef: scroll, edge: 'bottom', staleMs: 0, disabled: !onPage || !replies || !!thread.hasNewer || !!pageBusy });
   const pendingCount = pending.length;
   const pendingSeen = useRef(pendingCount);
   useLayoutEffect(() => {
@@ -212,6 +217,7 @@ export default function ThreadPanel({ thread, snap, user, connected, agentAi = n
           {items.map((it) => (it.type === 'day'
             ? <div key={it.key} className="day-line"><span>{dayLabel(it.at)}</span></div>
             : <Message key={it.key} m={it.m} grouped={false} flash={it.m.id != null && flashId === it.m.id} qstate={null} ctx={ctx} editNow={editReq && editReq.id === it.m.id ? editReq.nonce : 0} />))}
+          <PullRefresh pull={pull} />
         </div>
       </div>
       {canPost && replies && (

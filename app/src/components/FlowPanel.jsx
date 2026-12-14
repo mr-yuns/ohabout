@@ -1221,7 +1221,7 @@ export function FlowSwitch({ checked, onChange, disabled }) {
 }
 
 // 진행 단계(늘 펼침): 제목 줄의 작업 흐름 스위치, 단계 목록(지금 단계만 펼침), 맨 아래 "내 AI 자동 진행" 스위치.
-export function FlowStages({ snap, onStartFlow, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
+export function FlowStages({ snap, onStartFlow, onSettings = null, taskFocus, user, online, flow, local = null, clock = undefined, onFlowState, onTasks, onRoomPatch, onJump, onOpenThread, onToast }) {
   const { t } = useT();
   const { room, me } = snap;
   const roomId = room.id;
@@ -1232,13 +1232,6 @@ export function FlowStages({ snap, onStartFlow, taskFocus, user, online, flow, l
     if (focusedStage) setOpenMap(map => map[focusedStage] ? map : { ...map, [focusedStage]:true });
   }, [taskFocus, focusedStage]);
   const [ask, setAsk] = useState(null); // 단계 넘기기 확인 { open, stage, next }
-  const [flowBusy, setFlowBusy] = useState(false);
-  // 작업 흐름 켜고 끄기: 방 구성원이면 누구나. 바꾸면 방에 안내 한 줄이 남고, 켜면 그때부터 각자의 AI가 움직입니다.
-  async function setFlowOn(on) {
-    if (on && onStartFlow) return onStartFlow();
-    setFlowBusy(true);
-    try { await window.room.api('PATCH', `/api/rooms/${roomId}`, { flow: on }); } catch (e) { onToast(e.message, null, 'error'); } finally { setFlowBusy(false); }
-  }
   // 흐름의 일은 작업 공간 에이전트가 해요: 봇을 꺼 둬도 에이전트 플랫폼(room:local 의 agentAi, R2)이 있으면 자동 진행 스위치·제안 단추를 보여요.
   const agentAi = agentAiOf(local?.roomId === roomId ? local : null, me);
   const canAi = !!me && supportsAgentWork(agentAi) && !room.archived;
@@ -1259,8 +1252,13 @@ export function FlowStages({ snap, onStartFlow, taskFocus, user, online, flow, l
   return (
     <section id="info-stages" className="flow-stages-sec">
       <h3>{t('flow.panel.stages')} <span>{stages.length}</span>
-        <FlowSwitch checked={!!room.flow} disabled={flowBusy || !me || !!room.archived} onChange={setFlowOn} />
       </h3>
+      {/* 작업 흐름 켜고 끄기는 채널 설정 한 곳(U-030). 여기는 지금 상태 한 줄과 [시작](꺼져 있을 때, 시작 창: 플랫폼·폴더 확인) · 채널 설정으로 가는 링크 */}
+      <p className="flow-state-line">
+        <Dot tone={room.flow ? 'ok' : 'idle'} /><span>{t(room.flow ? 'flow.panel.flowIsOn' : 'flow.panel.flowIsOff')}</span>
+        {!room.flow && me && !room.archived && onStartFlow && <button type="button" className="link-btn" onClick={onStartFlow}>{t('flow.line.start')}</button>}
+        {me && !room.archived && onSettings && <button type="button" className="link-btn" onClick={onSettings}>{t('chat.room.changeInSettings')}<Icon.Right size={12} /></button>}
+      </p>
       <ol className="flow-stage-list">
         {stages.map((s, i) => {
           const state = stageState(stages, room.stage, s.id);

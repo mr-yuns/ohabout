@@ -103,11 +103,11 @@ test('글의 동작 줄(구조): 아이콘은 messageActions 의 bar 로만 그�
   const src = readKoSource(new URL('../src/components/Message.jsx', import.meta.url), 'utf8'); // 번역 키를 한국어 원문으로 풀어 읽음
   const bar = src.slice(src.indexOf('<div className="msg-actions"'), src.indexOf('</div>', src.indexOf('<div className="msg-actions"')));
   assert.match(bar, /acts\.bar\.map\(/);
-  assert.match(bar, /acts\.more\.length > 0 && \(\s*<IconButton data-act="more" label="더 보기" aria-haspopup="menu"/);
+  assert.match(bar, /acts\.list\.length > 0 && \(\s*<IconButton data-act="more" label="더 보기" aria-haspopup="menu"/);
   assert.doesNotMatch(bar, /label="(공지로 올리기|공지 내리기|북마크|고치기|지우기)"/); // 줄에는 없음
   assert.match(src, /onContextMenu=\{onContextMenu\}/);
   assert.match(src, /e\.key === 'ContextMenu' \|\| \(e\.shiftKey && e\.key === 'F10'\)/);
-  assert.match(src, /actMenu\.full \? acts\.all : acts\.more/);
+  assert.match(src, /\.\.\.acts\.list\]/); // ⋯ 와 오른쪽 클릭이 같은 목록(U-032)
   assert.match(src, /className=\{`msg[^`]*\$\{anyMenu \? ' menu-open' : ''\}/); // 메뉴가 열린 동안 단추 줄을 남김
 });
 

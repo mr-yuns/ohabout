@@ -2,34 +2,77 @@
 // 메시지의 이름·아바타, 구성원 목록, 방 정보의 구성원 줄, 접속 중인 사람 목록이 같은 창을 엽니다(lib/profileCard.js 의 openProfile).
 // 보일 줄과 단추는 lib/members.js 가 정합니다.
 import React, { useEffect, useState } from 'react';
-import { Avatar, Icon, IconButton, Modal } from '../ui.jsx';
+import { Avatar, Confirm, ErrorLine, Icon, IconButton, Menu, MenuItem, Modal } from '../ui.jsx';
 import { useT } from '../lib/i18n.jsx';
 import { copyLabel, useCopy } from '../lib/copy.js';
 import { useProfile } from '../lib/profiles.js';
 import { closeProfile, useProfileTarget } from '../lib/profileCard.js';
 import { presenceText, profileAction, profileLines, profilePerson } from '../lib/members.js';
+import { PEOPLE_LIST_MAX } from '../lib/people.js';
 import ReportDialog from './ReportDialog.jsx';
-import { ProfileBlockAction } from '../components/UserBlocks.jsx';
 
-export default function ProfileDialog({ person, lines, presence, online, action, favorite = null, onToggleFavorite, onDm, onEdit, onClose, onReport, canBlock }) {
+// 내 차단 목록(차단·차단 해제 메뉴 이름을 정하는 데 씀). on 이 거짓이면 읽지 않아요.
+function useBlocks(on) {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!on) return undefined;
+    let alive = true;
+    setError(false);
+    window.room.api('GET', '/api/me/blocks').then((out) => { if (alive) setItems(out?.items || []); }, () => { if (alive) setError(true); });
+    return () => { alive = false; };
+  }, [on, attempt]);
+  return { items, setItems, error, reload: () => setAttempt((n) => n + 1) };
+}
+
+// 발판(U-037, ACTION-MAP §5): 왼쪽 ⋯ = 사람 동작(이메일 복사 · 사용자 차단/차단 해제 · 사용자 신고), 오른쪽 = [즐겨찾는 사람에 추가][메시지 보내기].
+// 차단·차단 해제는 지금처럼 확인을 받은 뒤에 해요. load: 이름을 아직 모르면 'loading'(뼈대), 찾지 못하면 'failed'(+ [다시 시도]).
+export default function ProfileDialog({ person, lines, presence, online, action, favorite = null, onToggleFavorite, onDm, onEdit, onClose, onReport, canBlock, load = null, onRetry, onToast }) {
   const { t } = useT();
   const [copied, runCopy] = useCopy();
+  const [more, setMore] = useState(null);
+  const [asking, setAsking] = useState(false); // 차단(해제) 확인 창
+  const blocks = useBlocks(!!canBlock);
+  const blocked = !!blocks.items?.some((item) => item.userId === person.userId);
+  const email = lines.find((l) => l.key === 'email' && l.copy);
+  const items = [
+    email && { key: 'copyEmail', icon: <Icon.Copy size={16} />, label: t('account.profileCard.copy', { label: email.label }), run: () => runCopy(email.value) },
+    canBlock && blocks.items && { key: 'block', icon: <Icon.Stop size={16} />, label: blocked ? t('misc.block.unblock') : t('misc.block.block'), danger: !blocked, run: () => setAsking(true) },
+    canBlock && blocks.error && { key: 'blockRecheck', icon: <Icon.Stop size={16} />, label: t('misc.block.recheck'), run: () => blocks.reload() },
+    onReport && { key: 'report', icon: <Icon.Flag size={16} />, label: t('account.profileCard.report'), danger: true, run: onReport },
+  ].filter(Boolean).map((it, i, list) => ({ ...it, sep: i > 0 && list[i - 1].key === 'copyEmail' }));
+  const loading = load === 'loading';
+  const setBlocked = async () => {
+    try {
+      const result = await window.room.api(blocked ? 'DELETE' : 'PUT', `/api/me/blocks/${person.userId}`);
+      blocks.setItems((prior) => (result.blocked ? [...(prior || []), { ...person, createdAt: result.createdAt }] : (prior || []).filter((item) => item.userId !== person.userId)));
+      setAsking(false);
+    } catch (e) {
+      onToast?.(e.message || t('misc.block.changeFail'), null, 'error');
+    }
+  };
   return (
     <Modal title={t('account.profileCard.title')} size="profile-dialog" onClose={onClose} foot={(
       <>
-        <button type="button" className="btn text" data-autofocus={action ? undefined : true} onClick={onClose}>{t('common.close')}</button>
+        {items.length > 0 && <IconButton className="profile-more" label={t('room.people.more')} aria-haspopup="menu" aria-expanded={!!more} active={!!more} onClick={(e) => setMore(more ? null : e.currentTarget)}><Icon.More size={16} /></IconButton>}
+        {!action && <button type="button" className="btn text" data-autofocus onClick={onClose}>{t('common.close')}</button>}
         {favorite !== null && onToggleFavorite && <button type="button" className="btn text" aria-pressed={favorite} onClick={onToggleFavorite}><Icon.Star size={14} filled={favorite} />{favorite ? t('account.profileCard.unfavorite') : t('account.profileCard.favorite')}</button>}
         {action === 'dm' && <button type="button" className="btn primary" data-autofocus onClick={onDm}><Icon.Chat size={14} />{t('account.profileCard.dm')}</button>}
         {action === 'edit' && <button type="button" className="btn primary" data-autofocus onClick={onEdit}><Icon.Edit size={14} />{t('account.profileCard.edit')}</button>}
       </>
     )}>
-      <div className="profile-card">
+      <div className="profile-card" aria-busy={loading || undefined}>
         <span className="avatar-wrap"><Avatar id={person.userId} name={person.name} size="xl" />{online && <i className="presence" />}</span>
         <div className="profile-card-who">
-          <div className="profile-card-name selectable">{person.name || t('account.profileCard.unknownName')}{person.me && <span className="me-tag">{t('account.profileCard.me')}</span>}{person.disabled && <span className="me-tag">{t('account.profileCard.disabled')}</span>}</div>
+          {loading && !person.name
+            ? <div className="profile-card-name" role="status" aria-label={t('nav.people.loading')}><b className="sk profile-sk-name" /></div>
+            : <div className="profile-card-name selectable">{person.name || t('account.profileCard.unknownName')}{person.me && <span className="me-tag">{t('account.profileCard.me')}</span>}{person.disabled && <span className="me-tag">{t('account.profileCard.disabled')}</span>}</div>}
           {presence && <div className={`profile-card-presence${online ? ' on' : ''}`}>{presence}</div>}
         </div>
       </div>
+      {load === 'failed' && <ErrorLine text={t('account.profileCard.loadFailed')} onRetry={onRetry} />}
+      {loading && !lines.length && <div className="profile-lines" aria-hidden="true">{[0, 1].map((i) => <b key={i} className="sk profile-sk-line" style={{ '--sk-i': i }} />)}</div>}
       {lines.length > 0 && (
         <dl className="profile-lines">
           {lines.map((l) => (
@@ -43,8 +86,18 @@ export default function ProfileDialog({ person, lines, presence, online, action,
           ))}
         </dl>
       )}
-      {onReport && <button type="button" className="btn text danger" onClick={onReport}><Icon.Flag size={14} />{t('account.profileCard.report')}</button>}
-      {canBlock && <ProfileBlockAction key={person.userId} person={person} api={window.room.api} />}
+      {more && (
+        <Menu anchor={more} up keyNav onClose={() => setMore(null)} width={220} label={t('room.people.more')}>
+          {items.map((it) => (
+            <React.Fragment key={it.key}>
+              {it.sep && <div className="menu-sep" role="separator" />}
+              <MenuItem icon={it.icon} danger={it.danger} onClick={() => { setMore(null); it.run(); }}>{it.label}</MenuItem>
+            </React.Fragment>
+          ))}
+        </Menu>
+      )}
+      {asking && <Confirm title={blocked ? t('misc.block.askUnblock', { name: person.name }) : t('misc.block.askBlock', { name: person.name })} confirmLabel={blocked ? t('misc.block.unblock') : t('misc.block.block')} danger={!blocked}
+        onConfirm={setBlocked} onClose={() => setAsking(false)} />}
     </Modal>
   );
 }
@@ -55,16 +108,34 @@ export function ProfileHost({ snap, user, online, connected = true, favorites = 
   const profile = useProfile(target?.userId || 0);
   const [report, setReport] = useState(null);
   useEffect(() => () => closeProfile(), []); // 로그아웃 등으로 화면이 사라지면 닫아 둡니다
+  const inRoom = !!target && !!snap && target.roomId === snap.room.id;
+  const base = target && user ? profilePerson({ userId: target.userId, person: target.person, members: inRoom ? snap.members : [], profile, me: user }) : null;
+  // 이름을 모르고 연 프로필(접속 중인 사람 목록 등): 사람 목록에서 찾아 채워요. 찾는 동안 뼈대, 찾지 못하면 한 줄 + [다시 시도](U-037).
+  const [lookup, setLookup] = useState(null); // { userId, state: 'loading'|'failed'|'done', person }
+  const [attempt, setAttempt] = useState(0);
+  const needLookup = !!base && !base.name;
+  const lookupId = needLookup ? base.userId : 0;
+  useEffect(() => {
+    if (!lookupId) return undefined;
+    let alive = true;
+    setLookup({ userId: lookupId, state: 'loading' });
+    window.room.api('GET', `/api/users?q=&limit=${PEOPLE_LIST_MAX}`).then((r) => {
+      const u = (r?.users || []).find((x) => Number(x.id) === lookupId);
+      if (alive) setLookup(u ? { userId: lookupId, state: 'done', person: u } : { userId: lookupId, state: 'failed' });
+    }).catch(() => { if (alive) setLookup({ userId: lookupId, state: 'failed' }); });
+    return () => { alive = false; };
+  }, [lookupId, attempt]);
   if (!target || !user) return null;
-  const inRoom = !!snap && target.roomId === snap.room.id;
-  const person = profilePerson({ userId: target.userId, person: target.person, members: inRoom ? snap.members : [], profile, me: user });
+  const found = needLookup && lookup?.userId === base.userId ? lookup : null;
+  const person = found?.person ? profilePerson({ userId: target.userId, person: { ...found.person, ...(target.person || {}) }, members: inRoom ? snap.members : [], profile, me: user }) : base;
+  const load = needLookup ? (found?.state === 'failed' ? 'failed' : found?.state === 'done' ? null : 'loading') : null;
   if (report?.targetUserId === target.userId) {
     return <ReportDialog target={report} onClose={() => setReport(null)} onToast={onToast} />;
   }
   const known = connected && online instanceof Set ? online : null;
   const action = profileAction(person, { dmHere: inRoom && !!snap.room.dm });
   return (
-    <ProfileDialog person={person} lines={profileLines(person, { dm: inRoom && !!snap.room.dm })} presence={person.disabled ? '' : presenceText(known, person.userId)} online={!person.disabled && !!known?.has(person.userId)} action={action} favorite={onToggleFavorite && !person.me && !person.disabled ? favorites.includes(person.userId) : null} onToggleFavorite={() => onToggleFavorite?.(person.userId)}
+    <ProfileDialog load={load} onRetry={() => setAttempt((n) => n + 1)} onToast={onToast} person={person} lines={profileLines(person, { dm: inRoom && !!snap.room.dm })} presence={person.disabled ? '' : presenceText(known, person.userId)} online={!person.disabled && !!known?.has(person.userId)} action={action} favorite={onToggleFavorite && !person.me && !person.disabled ? favorites.includes(person.userId) : null} onToggleFavorite={() => onToggleFavorite?.(person.userId)}
       onClose={closeProfile} onDm={() => { closeProfile(); onDm?.(person.userId); }} onEdit={() => { closeProfile(); onEdit?.(); }}
       canBlock={user.userBlocks === true && !person.me && !person.disabled}
       onReport={user.moderationReports === true && !person.me && !person.disabled ? () => setReport({ kind: 'user', targetUserId: person.userId, name: person.name }) : undefined} />

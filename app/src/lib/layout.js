@@ -227,16 +227,15 @@ export const readSide = (saved) => (saved === 'left' ? 'left' : 'right');
  * 방 머리글(제목·단계 칩·참여자·도구)이 좁을 때 무엇을 줄일지(화면 없이 시험할 수 있는 순수 함수).
  * 제목이 "…"만 남지 않도록 제목 말고 덜 급한 것부터 줄입니다. 너비를 모르면(null) 모두 보입니다.
  *   spaceTag: 공간 이름 꼬리표, stageLabel: 단계 칩의 이름 글자(좁으면 번호만), people: 참여자 얼굴 묶음(방 정보 단추로 볼 수 있음),
- *   extraIcons: 북마크·별도 창 아이콘(좁으면 ⋯ 메뉴 안으로)
+ *   chips: 진행·공지 칩의 모양 — 'full'('● 할 일 3/5'·'📣 공지') → 'short'('3/5'·'📣') → 'fold'(머리 ⋯ 의 '이 화면' 묶음으로, U-029)
  */
 export function headerFit(width) {
   // 아주 좁으면(두 책상을 나란히 놓고 채팅 쪽을 좁힘·분할 칸) 대화에서 찾기와 이름 바꾸기 ✎ 도 '더 보기' 메뉴로 접어요(제목·도구가 겹치지 않게).
-  // botName: 내 봇 칩의 글자. 'full' 은 "내 봇 · Claude", 'short' 는 플랫폼 이름만("Claude"·"쉬는 중"), 'icon' 은 아이콘과 ▾만.
-  //   플랫폼 이름은 늘 읽혀야 해서(2026-12-09 소유자: 1100px 창에서 이름이 안 보임) 단계 이름·얼굴 묶음·공간 꼬리표·북마크·별도 창 아이콘을 먼저 접고,
-  //   아이콘만 남기는 것은 분할 칸처럼 가장 좁은 머리글(340 아래)뿐이에요. 칩의 aria-label 은 늘 "내 봇 · 이름" 전체예요.
-  // chipText: 진행·공지 칩의 짧은 글('3/5'·'공지')은 단계 이름보다 오래 남겨요(MX-012: 960 창에서 칩이 아이콘만 남아 뜻을 알 수 없었음).
-  if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, chipText: true, people: true, extraIcons: true, search: true, rename: true, botName: 'full' };
-  // people: 얼굴 묶음(약 110px)과 단계 이름은 700 아래에서 접어요. 분할 칸(머리글 약 520~560)에서 얼굴이 남아 제목이 한 글자만 보였고(2026-12-09),
-  //   내 봇 칩이 플랫폼 이름을 남기게 되면서(같은 날) 이름이 짧아지는 700 아래에서는 둘을 먼저 접어 제목 자리를 지켜요.
-  return { spaceTag: width >= 560, stageLabel: width >= 700, chipText: width >= 420, people: width >= 700, extraIcons: width >= 480, search: width >= 330, rename: width >= 300, botName: width >= 700 ? 'full' : width >= 340 ? 'short' : 'icon' };
+  // botName: 내 봇 칩의 글자. 'full' 은 "내 봇 · Claude"(자리가 모자라면 끝의 플랫폼 이름이 말줄임으로 줄어요), 'icon' 은 아이콘과 ▾만.
+  //   '내 봇'은 늘 남겨 누구 봇인지 보이게 하고(U-029, 점검 F-11: 'Claude'만 남아 누구 봇인지 사라졌음), 아이콘만 남기는 것은 분할 칸처럼 가장 좁은 머리글(340 아래)뿐이에요.
+  //   칩의 aria-label 은 늘 "내 봇 · 이름" 전체예요.
+  // chips: 칩이 잘려 '할'·'📣 공'만 남지 않게(점검 F-11) 700 아래에서는 짧은 꼴, 420 아래에서는 머리 ⋯ 메뉴로 접어요.
+  if (!Number.isFinite(width)) return { spaceTag: true, stageLabel: true, chips: 'full', people: true, search: true, rename: true, botName: 'full' };
+  // people: 얼굴 묶음(약 110px)과 단계 이름은 700 아래에서 접어요. 분할 칸(머리글 약 520~560)에서 얼굴이 남아 제목이 한 글자만 보였어요(2026-12-09).
+  return { spaceTag: width >= 560, stageLabel: width >= 700, chips: width >= 700 ? 'full' : width >= 420 ? 'short' : 'fold', people: width >= 700, search: width >= 330, rename: width >= 300, botName: width >= 340 ? 'full' : 'icon' };
 }

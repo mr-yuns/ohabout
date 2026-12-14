@@ -63,8 +63,10 @@ test('화면: 채널 생성의 단계 설정은 접혀 있고 기존 채널에�
   assert.match(dialogs, /<summary>진행 단계<\/summary>\n\s*<StageEditor key=\{preset\}/);
   assert.equal((dialogs.match(/aside=\{<FlowSwitch /g) || []).length, 1);
   assert.doesNotMatch(dialogs, /<Field label="작업 흐름"/);
-  // 방 정보의 진행 단계 제목 줄도 같은 스위치
-  assert.match(panel, /<h3>진행 단계 <span>\{stages\.length\}<\/span>\n\s*<FlowSwitch checked=\{!!room\.flow\} /);
+  // 방 정보의 진행 단계는 스위치 대신 상태 한 줄 + [시작](꺼져 있을 때 시작 창) + '채널 설정에서 바꾸기'(U-030: 켜고 끄기는 채널 설정 한 곳)
+  assert.match(panel, /<h3>진행 단계 <span>\{stages\.length\}<\/span>\n\s*<\/h3>\n[^\n]*\n\s*<p className="flow-state-line">/);
+  assert.doesNotMatch(panel.slice(panel.indexOf('export function FlowStages(')), /<FlowSwitch /);
+  assert.match(panel, /onClick=\{onSettings\}>채널 설정에서 바꾸기<Icon\.Right size=\{12\} \/><\/button>/);
   // 스위치: "작업 흐름" 글자 + 도움말 아이콘 + 스위치를 말풍선(Tip)으로 감싸고, 아이콘과 스위치가 같은 설명 글을 읽음. 브라우저 title 은 쓰지 않음
   assert.match(panel, /<Tip text=\{flowHelp\(\)\} className="flow-switch">/);
   assert.match(panel, /<HelpIcon label="작업 흐름" describedBy=\{tipId\} \/>/); // 도움말 아이콘은 ui.jsx 의 HelpIcon(Field 의 help 와 같은 단추)

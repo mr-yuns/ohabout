@@ -134,7 +134,7 @@ const AUDIT = [
   ['dialogs/ApprovalDialog.jsx', /<BusyButton className="btn" onClick=\{\(\) => onAnswer\('deny'\)\}>\{req.kind === 'mentionReply' \? '공유 안 함' : '거절'\}<\/BusyButton>/],
   ['dialogs/ApprovalDialog.jsx', /<BusyButton className="btn primary" disabled=\{req\.truncated\}/],
   ['dialogs/ChoiceDialog.jsx', /<BusyButton className="btn primary" disabled=\{!ready \|\| busy\}/],
-  ['components/Room.jsx', /<BusyButton type="button" className="btn text sm" onClick=\{\(\) => onUnpin\(cur\)\}>공지 내리기<\/BusyButton>/],
+  // 공지 내리기는 펼친 공지 칸 ⋯ 메뉴의 항목이에요(U-031). 메뉴는 바로 닫히고, 내려간 공지가 사라지는 것이 결과예요.
   ['components/Room.jsx', /<BusyButton className="btn sm primary" onClick=\{\(\) => quiet\(onSummarize\(\)\)\}>요약<\/BusyButton>/],
   // 질문 카드의 예전 [내 AI로 조사]는 [내 AI에게 맡기기](대화 상자를 여는 단추)로 바뀌었고, 판정 초안의 버리기·그만두기가 처리 중 표시를 씁니다.
   ['components/Message.jsx', /<BusyButton className="link-btn" onClick=\{\(\) => window\.room\.aiTaskClose\(m\.roomId, draft\.id, 'discarded'\)/],

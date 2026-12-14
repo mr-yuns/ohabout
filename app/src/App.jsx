@@ -320,10 +320,11 @@ export default function App() {
   // null: 대화 보기에서 포커스 칸의 대화를 비웁니다(탭은 그대로. 워크스페이스를 바꿔 그 대화가 목록에 없을 때 등).
   // 작업을 보는 중이면 지금 대화가 원래 없으므로 아무것도 하지 않습니다(대화로 돌아오면 마지막 대화가 그대로 보이게).
   // 볼 수 없게 된 대화는 closeRoomView 로 탭을 닫습니다.
-  const setCurrentId = useCallback((id) => {
+  // tab: 'preview'(목록에서 그냥 누름 → 미리보기 탭) · 'pin'(⌘클릭·가운데 클릭 → 고정 탭) · 없음(다른 길: 지금처럼 고정 탭으로 열기), U-039
+  const setCurrentId = useCallback((id, tab = null) => {
     if (popoutRef.current) { setPopoutRoom(id); return; }
     if (id == null) { if (mainViewRef.current === 'chat') chatAct.current({ type: 'deselect' }); return; }
-    chatAct.current({ type: 'open', room: id });
+    chatAct.current({ type: 'open', room: id, preview: tab === 'preview', pin: tab === 'pin' });
     setMainView('chat');
   }, []);
   // 탭·분할 화면을 보이는지(주 창의 대화 보기. 열린 대화가 없어도 그 빈 화면에 왼쪽 목록의 대화를 끌어다 놓을 수 있게 늘 그림)와, 포커스가 없는 칸에 미리 보이는 대화들.
@@ -1312,7 +1313,7 @@ export default function App() {
     }
     openedVia.current = null;
   }, [currentId]);
-  const openRoom = useCallback((id, messageId, threadId, moveFocus = false) => {
+  const openRoom = useCallback((id, messageId, threadId, moveFocus = false, tab = null) => {
     openingRoomRef.current = id; // 바로 뒤 openSide 가 잠깐 여는 옆 칸을 이 방에 묶게(같은 사건 안, 다음 그리기에서 지움)
     setOverlay(null);
     if (config.windowRoomId && id !== config.windowRoomId) {
@@ -1336,7 +1337,7 @@ export default function App() {
     const sp = spacesRef.current.find((x) => x.id === spaceIdRef.current);
     if (row && sp && !visibleInSpace(row, sp)) switchSpace(row.dm ? dmSpaceOf(row, spacesRef.current)?.id : row.spaceId, { keepRoom: true });
     boardLeave.current?.(row?.dm ? 'dm' : 'channel');
-    setCurrentId(id);
+    setCurrentId(id, tab);
   }, [openThread, switchSpace, config.windowRoomId, notify]);
 
   async function acceptInvitation() {
@@ -2874,6 +2875,8 @@ export default function App() {
     if (type === 'svcBots') return setOverlay({ type: 'svcBotsRoom', roomId: id }); // ⋯ › 서비스 봇(설계안 7.5)
     // 옆에 나란히 열기(한 작업 공간): 채팅 책상을 에이전트 책상 오른쪽에 나란히 놓고 그 채팅을 열어요.
     if (type === 'beside') { actWork({ type: 'place', kind: 'chat', side: placeSide }); return openRoom(id); }
+    // 새 창에서 열기(목록 줄 ⋯·우클릭, U-029): 채널 머리의 ↗ 와 같은 일
+    if (type === 'newWindow') return window.room.openRoomWindow(id).catch((e) => notify(e.message, null, 'error'));
     try {
       if (type === 'favorite' || type === 'mute') {
         const patch = type === 'favorite' ? { favorite: !row?.favorite } : { muted: !row?.muted };
@@ -3007,7 +3010,8 @@ export default function App() {
   };
   const actions = {
     // 일반 글(view 가 있음)은 보낼 줄로: 보내자마자 보이고, 실패·끊김은 그 자리에서 다룹니다. 질문은 지금처럼 서버가 받은 뒤에 붙입니다.
-    post: (body, view, retry = false) => (view && body.kind === 'chat' ? enqueue(roomId, null, body, view) : act(async () => {
+    // 글을 보내면 그 대화의 미리보기 탭은 고정 탭이 돼요(U-039, lib/chatDesk.js 'pin').
+    post: (body, view, retry = false) => (chatAct.current({ type: 'pin', room: roomId }), view && body.kind === 'chat' ? enqueue(roomId, null, body, view) : act(async () => {
       const messages = body.kind === 'question' && body.clientId ? await postQuestion(api, roomId, body, retry)
         : (await api('POST', `/api/rooms/${roomId}/messages`, body)).messages;
       const outcome = postOutcome(snapRef.current, roomId);
@@ -3138,6 +3142,7 @@ export default function App() {
     // 스레드 답글을 채널에도 함께 올리기: 답글이 서버에 닿은 뒤에 같은 글을 채널 본문에 한 번 더 보내요(답글이 실패하면 사본도 보내지 않음).
     // 사본에는 멘션·봇 호출·첨부를 넣지 않아요(알림·봇 호출이 두 번 가지 않게, 이미 답글에 붙은 파일은 서버가 다시 붙이지 못함). 첨부는 "파일 N개" 표시만(meta.fromThreadFiles).
     postThread: (body, view) => {
+      chatAct.current({ type: 'pin', room: roomId });
       const { alsoChannel, ...rest } = body;
       const rootId = threadRef.current?.rootId;
       const also = alsoChannel && rootId != null && body.kind === 'chat' ? { rootId, body: body.body, files: (body.files || []).length } : null;
@@ -3697,7 +3702,7 @@ export default function App() {
             onLocal={(loc) => { if (loc?.roomId === currentRef.current) setLocal(loc); }} /></ErrorBoundary>
   );
   const infoBody = showInfo && snap && (
-    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} local={local?.roomId === snap.room.id ? local : null} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
+    <ErrorBoundary key={snap.room.id} where="info" resetKey={snap.room.id}><InfoPanel snap={snap} user={user} prefs={prefs} onReload={() => reloadHere(snap.room.id)} local={local?.roomId === snap.room.id ? local : null} online={online} connected={connected} flow={flowNow} clock={Date.now() + clockSkew.current} focus={infoFocus} onFocusUsed={(n) => setInfoFocus((f) => (f?.nonce === n ? null : f))} onRoomPatch={(patch) => patchRoom(snap.room.id, patch)}
             onClose={() => openSide(null)} onOpen={actions.open} onDm={openDm} onExport={actions.exportDecisions} onToast={notify}
             onFlowState={(st) => putFlow(snap.room.id, st)} onFlowReload={() => loadFlow(snap.room.id)} onTasks={updateRoomTasks}
             onJump={(id) => { setFocus({ messageId: id, nonce: Date.now() }); if (layout.aiMode === 'overlay') openSide(null); }}
@@ -3913,16 +3918,16 @@ export default function App() {
         onList={showList} onSettings={() => setOverlay({ type: 'settings' })} onOpenLook={() => setOverlay({ type: 'settings', tab: 'appearance' })} onFeedback={() => setOverlay({ type: 'feedback' })} pendingUsers={pendingUsers} orgPending={orgPending} onPending={() => setOverlay({ type: 'settings', tab: 'users' })} onOrg={() => setOverlay({ type: 'settings', tab: 'org' })}
         onWhatsNew={NOTES ? () => setWhatsNew(true) : undefined} whatsNewDot={whatsNewDot} onLogout={logout} onSwitchAccount={switchAccount} onAccounts={() => setAccountsOpen(true)}
         update={update} updateProgress={updateProg} onUpdate={() => (update?.moveNeeded ? moveApp() : update?.canInstall && [...Object.values(activity), ...Object.values(soloActivity)].some(Boolean) ? startUpdate(true) : setOverlay({ type: 'update' }))} onUpdateRetry={retryUpdate} onlineCount={spaceOnline.size} onDm={openPerson} theme={prefs.theme} onTheme={(theme) => savePrefs({ theme })} onPendingChanged={() => { loadRooms().catch(() => {}); loadOrg(); }} /></ErrorBoundary>}
-      {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
+      {!config.windowRoomId && (!sideHidden || sideMotion === 'closing') && list !== 'agent' && list !== 'svcbot' && !boardOn && <ErrorBoundary where="sidebar" className="sidebar-error"><Sidebar list={list} motion={sideMotion} onMotionEnd={endSideMotion} navRef={sidebarNav} resize={sideHandle} aiStates={aiStates} drafts={drafts} user={user} rooms={spaceRooms} roomsLoad={roomsLoad} onRetryRooms={retryRooms} onRefreshRooms={() => Promise.all([loadRooms(), loadSpaces()])} archived={spaceArchived} currentId={currentId} connected={connected} keyAsks={keyAsks}
         space={space} spaces={spaces} onNewInSpace={(id) => setOverlay({ type: 'new', spaceId: id })}
         online={online}
         onRoomAction={roomAction} canBeside={workCtl?.canBeside('chat')} onReadAll={readRoomsAll} onNewDm={() => setOverlay({ type: 'dm' })}
         chatGroups={chatGroups} chatGroupSel={chatGroupSel} onChatGroupSel={(id) => savePrefs({ chatGroupSel: id })} dmGroupSel={dmGroupSel} onDmGroupSel={(id) => savePrefs({ dmGroupSel: id })} onChatGroupAction={chatGroupAction}
-        onSelect={(id) => openRoom(id)} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
+        onSelect={(id, how) => openRoom(id, undefined, undefined, false, how?.pin ? 'pin' : 'preview')} onNew={() => setOverlay({ type: 'new' })} onBrowse={() => setOverlay({ type: 'browse' })}
         onSettings={() => setOverlay({ type: 'settings' })}
         recent={recentRooms} agentWaiting={agentWaiting} onAgentOpen={openAgentWaiting}
         alerts={list === 'alerts' ? alertsProps : null}
-        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }) }}
+        quick={{ threadN: (alertThreads.items || []).filter((t) => (t.unread || 0) > 0).length, onThreads: () => setOverlay({ type: 'threads' }), onBookmarks: () => setOverlay({ type: 'bookmarks' }) }}
         onAgentSettings={() => setOverlay({ type: 'settings', tab: 'ai' })}
         onLoadArchived={() => { archivedOpen.current = true; api('GET', '/api/rooms?archived=1').then((a) => setArchived(a.rooms)).catch((e) => notify(e.message, null, 'error')); }} /></ErrorBoundary>}
       {/* 에이전트 목록 자리: Home 이 목록을 portal 로 그려요. 대화 목록 칸과 같은 이름(sidebar)이라 목록 열림을 보는 규칙이 그대로 맞아요(workspace-layout.css). */}
@@ -3945,7 +3950,6 @@ export default function App() {
         <Room key={snap.room.id} onDm={openPerson} topStrip={topStrip} views={roomCache.current} spaceName={space?.isDefault ? spaceTag(snap.room, spaces) : ''} snap={snap} user={user} info={roomInfo} local={local} online={online} connected={connected} connNote={connNote} connStrip={connStrip} draftKey={roomDraftKey(config.serverUrl, user.id, snap.room.id, !!config.windowRoomId)} prefScope={roomScope(config.serverUrl, user.id, snap.room.id)}
           bookmarkRefs={bookmarkRefs} reminderRefs={reminderRefs} onRemind={snap.me ? remindFor(snap.room.id) : undefined} rewriteEnabled={!!snap.me && snap.me.ai !== 'none'}
           onBookmark={snap.me ? (m, on) => bookmarkMsg(snap.room.id, m, on) : undefined}
-          onShowBookmarks={() => setOverlay({ type: 'bookmarks' })}
           onSearch={snap.me ? () => setOverlay({ type: 'search', roomScope: { roomId: snap.room.id, title: snap.room.title } }) : undefined}
           onPopout={snap.me && !config.windowRoomId ? () => window.room.openRoomWindow(snap.room.id).catch(e => notify(e.message, null, 'error')) : undefined}
           missed={missed && missed.roomId === snap.room.id ? missed : null} onSummarize={actions.summarize} onDismissMissed={() => setMissed(null)} onTicket={actions.ticket} onAskAi={actions.askAi}
@@ -4013,9 +4017,9 @@ export default function App() {
       ) : !homeShown && (() => {
         const waitHere = roomWait?.roomId === currentId;
         const skelRow = rooms.find((r) => r.id === currentId) || (archived || []).find((r) => r.id === currentId) || null;
-        const skel = <RoomSkeleton key={currentId} roomId={currentId} still={waitHere} room={skelRow} title={skelRow?.title || ''} />;
+        const skel = <RoomSkeleton key={currentId} roomId={currentId} still={waitHere} offline={waitHere && !!roomWait.waiting} room={skelRow} title={skelRow?.title || ''} />;
         if (!waitHere) return <div className="skel-host">{skel}{chatStrips}</div>; // 띠 유무와 상관없이 같은 틀(뼈대가 다시 마운트되지 않게)
-        // 열지 못한 채널(기억해 둔 화면 없음): 뼈대 위에 까닭과 [다시 시도]. 연결이 돌아오면 onConnStatus 가 다시 읽습니다.
+        // 열지 못한 채널(기억해 둔 화면 없음): 뼈대 위에 까닭과 [다시 시도]. 연결을 기다릴 때는 글만(다시 연결 단추는 위 띠 하나, U-034). 연결이 돌아오면 onConnStatus 가 다시 읽습니다.
         return (
           <div className="skel-host">
             {skel}
@@ -4024,7 +4028,7 @@ export default function App() {
               <span>{roomWait.waiting ? tNow('nav.app.loadWhenConnected') : tNow('nav.app.loadRoomFailed', {
             what: roomWord(skelRow, '을/를', tNow), // hangul-ok: phase 4.4 (josa arg of the core helper)
           })}</span>
-              <button type="button" className="btn sm" onClick={retryRoom}>{tNow('common.retry')}</button>
+              {!roomWait.waiting && <button type="button" className="btn sm" onClick={retryRoom}>{tNow('common.retry')}</button>}
             </div>
           </div>
         );

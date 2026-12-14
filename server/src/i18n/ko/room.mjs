@@ -52,6 +52,8 @@ export default {
     badOwner: '질문을 받을 담당자를 확인해 주세요.',
   },
   people: {
+    favorites: '즐겨찾는 사람',
+    more: '사람 동작 더 보기',
     disabled: '사용 중지',
     away: '자리 비움',
   },
@@ -69,11 +71,6 @@ export default {
   },
   members: {
     head: '구성원 {n}명',
-    headOnline: ' · 접속 중 {n}명',
-    meAria: ' (나)',
-    disabledAria: ', 사용 중지',
-    onlineAria: ', 접속 중',
-    profileAria: '. 프로필 보기',
     invite: '사람 초대',
   },
   info: {
@@ -175,6 +172,10 @@ export default {
     serverOld: '서버가 새 버전으로 올라가면 공개 채널을 둘러볼 수 있어요.',
   },
   dlg: {
+    required: '(필수)',
+    whyDisabled: {
+      pickPerson: '메시지를 보낼 사람을 선택해 주세요.',
+    },
     goalAndMaterials: '채널 목표와 기준 자료',
     kind: {
       plan: '기획 문서',

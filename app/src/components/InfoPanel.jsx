@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PullRefresh from './PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import PaneBack from './PaneBack.jsx';
 import { Avatar, BusyButton, Chip, Dot, HelpTip, Icon, IconButton, LoadingText, Menu, MenuItem } from '../ui.jsx';
 import { aiLabelOf, AI_STATUS, OUTCOME_TONE, outcomeLabel, shortWhen, dupNameSet, nameHint, fileSize, distinctInitials, ROLE_PRESETS } from '../lib/format.js';
@@ -20,7 +22,8 @@ import { openProfile } from '../lib/profileCard.js';
 import { avatarRow, focusTarget, guideSummary, jumpTargets, readFolds, recordSummary, writeFolds } from '../lib/infoPanel.js';
 import { activityShelfItems, activityShelfPage } from '../lib/roomActivity.js';
 import { gameName, gameSummary, isMyGameTurn, useGame } from '../lib/games.js';
-import { GameIcon } from './Game.jsx';
+import { GameIcon, GamePicker, GameSetupDialog } from './Game.jsx';
+import { LadderDialog } from './Ladder.jsx';
 import { shelfLists, shelfSummary } from '../lib/roomShelf.js';
 import { roomFiles } from '../lib/fileSource.js';
 import FilePreview from './FilePreview.jsx';
@@ -41,15 +44,17 @@ const STATUS_TONE = { online: 'ok', busy: 'accent', offline: 'idle' };
 const store = () => { try { return window.localStorage; } catch { return null; } };
 
 // 접는 구역의 제목 줄: 단추 하나(키보드로 열고 닫기). 접혀 있을 때는 오른쪽에 요약(summary)을 보입니다.
-function FoldHead({ label, count, open, onToggle, summary, id }) {
+// action: 머리 오른쪽 링크 단추(예: 투표·게임의 '새 게임', U-040)
+function FoldHead({ label, count, open, onToggle, summary, id, action = null }) {
   return (
-    <h3 className="fold-head">
+    <h3 className={`fold-head${action ? ' has-action' : ''}`}>
       <button type="button" className="fold-btn" aria-expanded={open} aria-controls={`${id}-body`} onClick={onToggle}>
         <span className="fold-chev" aria-hidden="true">{<Icon.Chevron open={open} size={14} />}</span>
         <span className="fold-label">{label}</span>
         {count !== undefined && count !== '' && <span className="fold-count">{count}</span>}
         {!open && summary && <span className="fold-sum">{summary}</span>}
       </button>
+      {action}
     </h3>
   );
 }
@@ -95,7 +100,7 @@ export function MyRoleRow({ room, me, onToast }) {
   );
 }
 
-export default function InfoPanel({ snap, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast }) {
+export default function InfoPanel({ snap, user, prefs = null, local = null, online, connected = true, flow = null, clock, focus = null, onFocusUsed, onRoomPatch, onClose, onOpen, onDm, onJump, onOpenThread, onOpenMessage, onArtifact, onRemoveArtifact, onExport, onFlowState, onFlowReload, onTasks, onToast, onReload = null }) {
   const { t } = useT();
   // 내가 대화 화면에서 숨긴 판정 카드(이 Mac 에만 기억). 여기서 다시 보이게 할 수 있습니다.
   const hidden = hiddenIds(useDecisionView(snap.room.id));
@@ -105,6 +110,12 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
   const [guideLong, setGuideLong] = useState(false); // 지침 전체를 펼쳤는지(길면 [더 보기])
   const scroll = useRef(null);
   const scrollFrame = useRef(0);
+  // 칸 맨 위에서 위로 더 당기면 구성원·파일·기록(이 대화)과 투표·게임, 작업 흐름을 한 번에 다시 읽어요(U-028). 보이던 내용은 그대로 두고, 실패하면 맨 위 한 줄.
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const pull = usePullRefresh(async () => {
+    await Promise.all([onReload(), hasFlow(snap.room) && onFlowReload ? Promise.resolve(onFlowReload()).catch(() => {}) : null]);
+    setRefreshNonce((n) => n + 1);
+  }, { scrollRef: scroll, staleMs: 0, disabled: !onReload });
   const { room, members, artifacts, decisions, messages, me } = snap;
   const [open, setOpen] = useState(() => readFolds(store(), room.id));
   const toggle = (k) => setOpen((o) => { const next = { ...o, [k]: !o[k] }; writeFolds(store(), room.id, next); return next; });
@@ -187,6 +198,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
         </nav>
       )}
       <div className="panel-scroll" ref={scroll}>
+        <PullRefresh pull={pull} />
         {feature && <ChannelWorkOverview snap={snap} connected={connected} waiting={waiting.filter(m => !m.locked && (m.meta?.title || m.body))} onOpen={onOpen} onJump={onJump} />}
         {/* 이 방의 참고 링크: 다섯 구역보다 위에 한 줄. 누르면 바로 열리고, 방 구성원은 연필 단추로 그 자리에서 고칩니다. */}
         {!dm && <LinkLine room={room} canEdit={!!snap.canEditGuide} onToast={onToast} />}
@@ -230,7 +242,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
             {/* 할 일이 왔어요 [시작]·[지시 더하기](3a-2): 흐름 작업은 담당자가 [시작]해야 작업 공간에서 돌아요 */}
             <FlowStartRow roomId={room.id} flow={flow} archived={room.archived} onToast={onToast} onFlowState={onFlowState} />
             <FlowChecks onOpenThread={onOpenThread} snap={snap} user={user} online={online} flow={flow} onFlowState={onFlowState} onFlowReload={onFlowReload} onToast={onToast} />
-            <FlowStages onStartFlow={() => onOpen('flowStart')} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
+            <FlowStages onStartFlow={() => onOpen('flowStart')} onSettings={() => onOpen('roomSettings')} taskFocus={focus?.roomId === room.id && focus.taskId ? focus : null} snap={snap} user={user} online={online} flow={flow} local={local} clock={clock} onFlowState={onFlowState} onTasks={onTasks} onRoomPatch={onRoomPatch} onJump={onJump} onOpenThread={onOpenThread} onToast={onToast} />
           </>}
           </details>
         )}
@@ -281,7 +293,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
 
         {/* 파일·링크: 이 Mac 에 받아 둔 메시지에서 모은 첨부와 링크. 참여한 채널만(검색과 같은 범위). 기본은 접힘(요약 "파일 3 · 링크 5"). */}
         {me && <ShelfSection room={room} version={shelfVersion} open={open.files} onToggle={() => toggle('files')} onOpenMessage={onOpenMessage} onToast={onToast} />}
-        {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
+        {me && <ActivityCollectionSection key={`${user.id}:${room.id}`} refresh={refreshNonce} canPost={!room.archived && !room.dmUnavailable} members={members} me={user} onToast={onToast} roomId={room.id} dm={!!room.dm} messages={messages} open={open.activities} onToggle={() => toggle('activities')} onOpenMessage={onOpenMessage}
           meId={user.id} nameOf={(id) => (members || []).find((m) => m.userId === id)?.name || ''} />}
 
         {/* 기록: 산출물과 판정 기록. 기본은 접힘(요약 "산출물 2 · 판정 3"). */}
@@ -353,7 +365,7 @@ export default function InfoPanel({ snap, user, prefs = null, local = null, onli
 }
 
 // 대화 목록에 아직 열지 않은 이전 페이지도 방 구성원 권한으로 읽습니다.
-function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle, onOpenMessage, meId = null, nameOf = () => '' }) {
+function ActivityCollectionSection({ roomId, refresh = 0, dm = null, canPost = false, members = [], me = null, onToast, messages, open, onToggle, onOpenMessage, meId = null, nameOf = () => '' }) {
   const { t } = useT();
   const [history, setHistory] = useState(null);
   const [problem, setProblem] = useState('');
@@ -410,6 +422,13 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
     return () => { generation.current += 1; pending.current = false; unsubscribe?.(); };
   }, [open, roomId, load]);
 
+  // 정보 칸을 당겨 새로 읽으면(refresh) 보이던 목록은 둔 채 최신 쪽을 다시 받아요.
+  const refreshed = useRef(refresh);
+  useEffect(() => {
+    if (refreshed.current === refresh) return;
+    refreshed.current = refresh;
+    if (open) void load(null);
+  }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   // 대화방 게임은 서버 목록(GET /games)으로 오래된 것도 찾아요. 불러온 글에 없는 카드는 글 하나씩 받아 제목을 풀어요(20개까지).
   const [olderGames, setOlderGames] = useState([]);
   useEffect(() => {
@@ -422,7 +441,7 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
       if (alive) setOlderGames(got.filter(Boolean));
     }).catch(() => {});
     return () => { alive = false; };
-  }, [open, denied, roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, denied, roomId, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => {
     if (denied) return [];
     const merged = new Map([...olderGames, ...(history?.messages || [])].map(message => [message.id, message]));
@@ -432,8 +451,14 @@ function ActivityCollectionSection({ roomId, dm = null, messages, open, onToggle
   const polls = items.filter(item => item.kind === 'poll').length;
   const summary = items.length ? t('room.info.collectionSummary', { polls, games: items.length - polls }) : '';
   const openMessage = (event, item) => onOpenMessage?.(item.id, item.threadId, event.detail === 0);
+  // 새 게임(U-040): 입력칸의 게임 고르기 창과 같은 창(GamePicker → 설정 창, 사다리는 사다리 창)
+  const [gameOpen, setGameOpen] = useState(null); // 'pick' | 게임 종류 | 'ladder'
+  const newGame = canPost && <button type="button" className="h3-action" onClick={() => setGameOpen('pick')}><Icon.Game size={14} />{t('chat.desk.newGame')}</button>;
   return <section id="info-activities" className="fold">
-    <FoldHead id="info-activities" label={t('room.info.collection')} open={open} onToggle={onToggle} summary={summary} />
+    <FoldHead id="info-activities" label={t('room.info.collection')} open={open} onToggle={onToggle} summary={summary} action={newGame} />
+    {gameOpen === 'pick' && <GamePicker roomId={roomId} dm={!!dm} onClose={() => setGameOpen(null)} onPick={(type) => setGameOpen(type)} />}
+    {gameOpen === 'ladder' && <LadderDialog roomId={roomId} dm={!!dm} members={members} me={me} onToast={onToast} onClose={() => setGameOpen(null)} />}
+    {gameOpen && gameOpen !== 'pick' && gameOpen !== 'ladder' && <GameSetupDialog roomId={roomId} type={gameOpen} members={members} me={me} dm={!!dm} onToast={onToast} onBack={() => setGameOpen('pick')} onClose={() => setGameOpen(null)} />}
     {open && <div id="info-activities-body" aria-busy={loading}>
       {problem && <p className="section-empty" role="alert">{failureText(t, problem)} <button type="button" className="link-btn" onClick={() => load(history?.before ?? null)}>{t('common.retry')}</button></p>}
       {!items.length && !problem && <p className="section-empty">{loading ? <LoadingText text={t('room.info.collectionLoading')} /> : t('room.info.collectionNone')}</p>}

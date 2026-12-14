@@ -48,7 +48,7 @@ test('도움말(help)은 이름만으로 드러나지 않거나 데이터가 밖
   assert.match(read('components/InfoPanel.jsx'), /<span className="bot-others-label">내 역할<HelpTip label="내 역할" text="진행 단계 담당자를 정할 때 사용해요\." \/><\/span>/);
   // 칸 아래에 남는 것: 입력 검사·경고·상태. 채널 이름 검사는 칸을 건드린 뒤에만 보임(열자마자 '입력해 주세요'가 뜨지 않게)
   // 말씨 기준(docs/glossary.md): '고르다' → '선택'
-  assert.match(room, /<Field label="채널 이름" htmlFor="room-title" optional=\{invite\.length > 0\} hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
+  assert.match(room, /<Field label=\{invite\.length > 0 \? '채널 이름' : <>채널 이름<span className="optional">\(필수\)<\/span><\/>\} htmlFor="room-title" optional=\{invite\.length > 0\} hint=\{title\.trim\(\) \|\| !titleTouched \? undefined : '비워 두면 선택한 사람 이름으로 정해요\.'\}>/);
   assert.match(room, /onChange=\{\(e\) => \{ setTitle\(e\.target\.value\); setTitleTouched\(true\); \}\}/);
   // 공개 범위: 이름이 설명하는 칸이라 도움말 없이 고르기 칸만(고르기마다 설명 글), 새 채널은 기본 비공개
   assert.match(room, /<Field label="공개 범위">\n\s*<Seg cols=\{2\} aria-label="공개 범위" value=\{visibility\}/);

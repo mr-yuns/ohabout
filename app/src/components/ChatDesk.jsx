@@ -226,14 +226,15 @@ export default function ChatDesk({ strips = null, spaceNameOf = null, scopeOf = 
                         const row = byId.get(room);
                         const name = nameOf(room);
                         const shown = pane.active === room;
+                        const previewTab = pane.preview === room; // 미리보기 탭(U-039): 기울임 제목, 두 번 누르면 고정
                         const isLive = shown && focused && currentId === room;
                         const unread = !isLive && row?.joined ? row.unread || 0 : 0;
                         const unreadText = t('chat.desk.unread', { n: unread });
                         return (
-                          <div key={room} role="presentation" className={`desk-tab-group chat-tab${shown && focused ? ' current' : shown ? ' displayed' : ''}${tabArrival(`${pid}:${room}`) ? ' tab-enter' : ''}`} data-flip={`${pid}:${room}`}>
+                          <div key={room} role="presentation" className={`desk-tab-group chat-tab${shown && focused ? ' current' : shown ? ' displayed' : ''}${previewTab ? ' preview' : ''}${tabArrival(`${pid}:${room}`) ? ' tab-enter' : ''}`} data-flip={`${pid}:${room}`}>
                             <button type="button" role="tab" id={`chat-tab-${room}`} aria-selected={shown} data-drag-source="tab" data-drag-kind="chat" data-drag-id={room} data-drag-label={name}
                               title={[unread ? `${name} · ${unreadText}` : name, focused && i < 9 ? `⌘${i + 1}` : ''].filter(Boolean).join(' · ')} tabIndex={shown || (pane.active == null && i === 0) ? 0 : -1}
-                              onClick={() => { act({ type: 'select', pane: pid, room }); focusChatInput(); }} onKeyDown={(e) => tabKey(e, pid, i)}>
+                              onClick={() => { act({ type: 'select', pane: pid, room }); focusChatInput(); }} onDoubleClick={previewTab ? () => act({ type: 'pin', room }) : undefined} onKeyDown={(e) => tabKey(e, pid, i)}>
                               {row?.dm || entryOf(room)?.snap?.room?.dm
                                 ? <Avatar id={(row?.dm || entryOf(room).snap.room.dm).userId} name={name} size="xs" />
                                 : <RoomTile id={room} title={name} size={16} />}

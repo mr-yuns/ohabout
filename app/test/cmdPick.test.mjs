@@ -7,7 +7,7 @@ import { messageActions } from '../src/lib/msgActions.js';
 const msg = readFileSync(new URL('../src/components/Message.jsx', import.meta.url), 'utf8');
 
 test('⌘+클릭: 고르기 모드가 아니고 "선택"이 있는 글에서만, ⌘ 하나만 누른 왼쪽 클릭이면 고르기 시작', () => {
-  assert.match(msg, /const cmdPickProps = !picking && menuOk && ctx\.onPickStart && acts\.all\.some\(\(a\) => a\.id === 'pick'\) \? \{/);
+  assert.match(msg, /const cmdPickProps = !picking && menuOk && ctx\.onPickStart && acts\.list\.some\(\(a\) => a\.id === 'pick'\) \? \{/);
   assert.match(msg, /if \(!e\.metaKey \|\| e\.shiftKey \|\| e\.altKey \|\| e\.ctrlKey \|\| e\.button !== 0\) return;/);
   assert.match(msg, /e\.target\.closest\?\.\('input, textarea, \[contenteditable="true"\], \[contenteditable=""\]'\)/);
   assert.match(msg, /e\.preventDefault\(\); \/\/ ⌘\+클릭이 링크·단추를 누르지 않게\n\s+e\.stopPropagation\(\);\n\s+window\.getSelection\?\.\(\)\?\.removeAllRanges\(\);\n\s+ctx\.onPickStart\(m\);/);
