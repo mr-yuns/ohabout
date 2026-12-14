@@ -30,7 +30,7 @@ function resolveQuotes(row, sources, t) {
   const items = (row.quotes || []).map((q) => {
     const hit = sources.find((s) => s.id === q.src || (q.src === 'guide' && s.kind === 'guide') || (s.url && s.url === q.src));
     if (hit) return { sourceId: hit.id, quote: q.text };
-    const made = q.src === 'guide' ? { id: q.src, kind: 'guide' } : q.src === 'answer' ? { id: q.src, kind: 'answer', title: t('flow.src.answer') } : /^https?:\/\//.test(q.src) ? { id: q.src, kind: 'link', url: q.src, title: q.src } : null;
+    const made = q.src === 'guide' ? { id: q.src, kind: 'guide' } : q.src === 'answer' ? { id: q.src, kind: 'answer', title: t('flow.panel.src.answer') } : /^https?:\/\//.test(q.src) ? { id: q.src, kind: 'link', url: q.src, title: q.src } : null;
     if (made && !extra.some((e) => e.id === made.id)) extra.push(made);
     return { sourceId: q.src, quote: q.text };
   });

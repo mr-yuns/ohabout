@@ -75,7 +75,7 @@ export function TaskSheet({ open, onClose, view, now, onStop = null, toast = nul
             </ul>
           ) : <p className="ai-task-empty">{t('ai.tasks.noSteps')}</p>}
           <div className="ai-task-detail-actions">
-            <button type="button" className="btn" onClick={() => setPicked(null)}>{t('common.back')}</button>
+            <button type="button" className="btn" onClick={() => setPicked(null)}>{t('mobile.parts.back')}</button>
             {onStop && LIVE_STATES.has(task.state) ? <button type="button" className="btn danger" onClick={() => stop(task)}>{t('ai.tasks.stop')}</button> : null}
           </div>
         </div>
