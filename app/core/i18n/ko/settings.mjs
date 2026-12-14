@@ -367,7 +367,7 @@ export default {
     tempUntil: '{when}까지 사용할 수 있어요.',
     waiting: '{n}명 대기',
     me: '나',
-    admin: '관리자',
+    admin: '앱 관리자',
     subAdmin: '서브 관리자',
     orgAdmin: '회사 관리자',
     candidateTitle: '승인하면 {domain}의 회사 관리자가 돼요.',

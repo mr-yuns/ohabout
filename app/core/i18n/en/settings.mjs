@@ -368,7 +368,7 @@ export default {
     tempUntil: 'Valid until {when}.',
     waiting: (p) => `${p.n} waiting`,
     me: 'Me',
-    admin: 'Admin',
+    admin: 'App admin',
     subAdmin: 'Sub-admin',
     orgAdmin: 'Company admin',
     candidateTitle: 'Once approved, they become the company admin of {domain}.',
