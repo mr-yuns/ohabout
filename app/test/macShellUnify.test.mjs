@@ -94,3 +94,20 @@ test('U-017: 홈 보드·서비스 봇 화면에도 연결 띠가 한 곳(단추
   // 띠의 단추는 [지금 다시 연결] 하나
   assert.equal((src('components/ConnStrip.jsx').match(/<BusyButton /g) || []).length, 1);
 });
+
+test('U-018: 빈 오른쪽 칸은 왼쪽 목록에 맞는 안내와 단추 하나(목록이 비면 비었다고, 알림이 없으면 고르라고 하지 않음)', async () => {
+  const { emptyPane } = await import('../src/lib/emptyPane.js');
+  const ch = { id: 1, title: 'a' };
+  const dm = { id: 2, title: 'b', dm: { userId: 3 } };
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [] }), { kind: 'noChannels', action: 'new' });
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [dm, { ...ch, archived: true }] }), { kind: 'noChannels', action: 'new' });
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [ch] }), { kind: 'pick', action: 'new' });
+  assert.deepEqual(emptyPane({ list: 'dm', rooms: [ch] }), { kind: 'noDms', action: 'dm' });
+  assert.deepEqual(emptyPane({ list: 'dm', rooms: [dm] }), { kind: 'pick', action: 'dm' });
+  assert.deepEqual(emptyPane({ list: 'channel', rooms: [], roomsLoad: 'loading' }), { kind: 'pick', action: 'new' }, '받기 전에는 비었다고 하지 않음');
+  assert.deepEqual(emptyPane({ list: 'alerts', alertsN: 0 }), { kind: 'alertsEmpty', action: null });
+  assert.deepEqual(emptyPane({ list: 'alerts', alertsN: 2 }), { kind: 'alerts', action: null });
+  const app = src('App.jsx');
+  assert.match(app, /const pane = emptyPane\(\{ list, rooms: spaceRooms, roomsLoad, alertsN: alertsTotal \}\);/);
+  assert.doesNotMatch(app, /tNow\('room\.dlg\.newTitle'\)\}<\/button>\s*<button type="button" className="btn" onClick=\{\(\) => setOverlay\(\{ type: 'dm' \}\)\}/, '단추 두 벌 없음');
+});

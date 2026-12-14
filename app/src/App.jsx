@@ -66,6 +66,7 @@ import { setTaskDrafts } from './lib/aiTask.js';
 import PreviewAiPanel from './components/PreviewAiPanel.jsx';
 import BotChip from './components/BotChip.jsx';
 import { refreshVisible } from './lib/usePullRefresh.js';
+import { emptyPane } from './lib/emptyPane.js';
 import { approvalBannerText, approvalsHere, approvalPlacement, approvalRoomName, approvalsAfter } from './lib/aiParts.js';
 import { waitCounts } from './lib/waitCounts.js';
 import { PlanDialog } from './components/AiParts.jsx';
@@ -3874,6 +3875,7 @@ export default function App() {
   const refreshAlerts = () => Promise.all([pullTurn(), alertThreads.refresh(), reloadAgentUnread(), svc.enabled ? svc.reload() : null]);
   const refreshHome = () => Promise.all([loadRooms(), pullTurn(), svc.enabled ? svc.reload() : null]);
   // 알림 목록의 자료·동작: 둘째 칸 알림 목록(모두 보기)과 위 막대 종 단추의 알림 판이 같은 것을 씁니다.
+  const alertsTotal = alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents }); // 종 배지·빈 칸 안내(U-018)가 같은 수
   const alertsProps = alertsOn ? { turn: turns, turnLoading: !turn && !turnError, turnError, onTurnRetry: loadTurnNow, onTurn: openTurnItem,
     threads: alertThreads, agents: alertAgents, onAgent: (row) => openUnreadRow(row).catch((e) => { if (e.code !== 'cancelled') notify(e.message, null, 'error'); }), svcAsks: svc.enabled ? svc.asks : [], svcExtAsks: svc.enabled ? svc.extAsks : [], onSvcExt: () => openSvc({ queueKind: 'ext' }), offline: !connected, svcRoomTitle, onSvcAsk: (a) => openSvc({ botId: a.botId, tab: 'home', ask: a.id }), onThread: (t) => openRoom(t.roomId, t.threadId, t.threadId), onReadAll: readAllAlertsNow, readingAll, onRefresh: refreshAlerts, waits: turnWaits } : null;
   return (
@@ -3884,7 +3886,7 @@ export default function App() {
       '--work-rows': `minmax(0, ${workRatio(workDrag ?? view.ratio, ...workSize(view))}fr) 0px minmax(0, ${1 - workRatio(workDrag ?? view.ratio, ...workSize(view))}fr)` }} ref={appRefCb}>
       {/* 위 막대: 워크스페이스 칸 + 입력창 칸(누르면 ⌘K 찾기 창). 칸 자리는 목록 칸 너비(sideColW)와 창 너비로(lib/topBar.js). 별도 창에는 없어요. */}
       {!config.windowRoomId && <ErrorBoundary where="topbar" className="sidebar-error"><TopBar sideW={sideColW} winW={winW} onSearch={() => setOverlay({ type: 'search' })}
-        alerts={alertsProps} alertsCount={alertsCount({ turn: turns.count, svcAsks: svc.enabled ? svc.counts.asks : 0, threads: alertThreads.items, agents: alertAgents })} onAlertsOpen={loadTurnNow} onAlertsAll={() => showList('alerts')}
+        alerts={alertsProps} alertsCount={alertsTotal} onAlertsOpen={loadTurnNow} onAlertsAll={() => showList('alerts')}
         space={space} spaces={spaces} badges={badges} elsewhereMark={elsewhereBadge(rooms, space)} user={user} onSwitch={(id) => switchSpace(id)}
         onCreate={(parentId = null) => setOverlay({ type: 'newSpace', parentId })} onSettings={() => setOverlay({ type: 'spaceSettings', spaceId: space?.id })} /></ErrorBoundary>}
       {!config.windowRoomId && <ErrorBoundary where="rail" className="sidebar-error"><Rail user={user} space={space} onToast={notify}
@@ -3978,16 +3980,16 @@ export default function App() {
         <main className="empty-main">
           <div className="empty-main-top drag" />
           {chatStrips}
-          {list === 'alerts' ? (
-            <EmptyState icon={<Icon.Bell size={22} />} title={tNow('nav.app.alertsNothingOpen')}>{tNow('nav.app.alertsPick')}</EmptyState>
-          ) : <EmptyState icon={<Icon.Chat size={22} />} title={tNow('nav.app.nothingOpen')} action={(
-            <div className="empty-actions">
-              <button type="button" className="btn primary" onClick={() => setOverlay({ type: 'new' })}><Icon.Plus size={14} />{tNow('room.dlg.newTitle')}</button>
-              <button type="button" className="btn" onClick={() => setOverlay({ type: 'dm' })}><Icon.Chat size={14} />{tNow('room.dlg.dmTitle')}</button>
-            </div>
-          )}>
-            {tNow('nav.app.pickFromList')}
-          </EmptyState>}
+          {(() => {
+            // 왼쪽 목록에 맞는 안내와 단추 하나(U-018, lib/emptyPane.js)
+            const pane = emptyPane({ list, rooms: spaceRooms, roomsLoad, alertsN: alertsTotal });
+            if (pane.kind === 'alerts') return <EmptyState icon={<Icon.Bell size={22} />} title={tNow('nav.app.alertsNothingOpen')}>{tNow('nav.app.alertsPick')}</EmptyState>;
+            if (pane.kind === 'alertsEmpty') return <EmptyState icon={<Icon.Bell size={22} />} title={tNow('alerts.list.emptyTitle')}>{tNow('nav.app.alertsEmptyPane')}</EmptyState>;
+            const dm = pane.action === 'dm';
+            const button = <button type="button" className="btn primary" onClick={() => setOverlay({ type: dm ? 'dm' : 'new' })}>{dm ? <Icon.Chat size={14} /> : <Icon.Plus size={14} />}{tNow(dm ? 'nav.newDm' : 'nav.newChannel')}</button>;
+            const title = pane.kind === 'noChannels' ? tNow('nav.app.noChannels') : pane.kind === 'noDms' ? tNow('nav.app.noDms') : tNow('nav.app.nothingOpen');
+            return <EmptyState icon={<Icon.Chat size={22} />} title={title} action={<div className="empty-actions">{button}</div>}>{pane.kind === 'pick' ? tNow('nav.app.pickFromList') : null}</EmptyState>;
+          })()}
         </main>
       ) : !homeShown && (() => {
         const waitHere = roomWait?.roomId === currentId;
