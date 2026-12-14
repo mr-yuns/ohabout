@@ -16,7 +16,8 @@ test('대화 입력칸(채널·1:1·질문에 답하기)의 안내 글은 "메�
     assert.equal(COMPOSER_PLACEHOLDER, undefined, '안내 글은 사전의 키 하나(composer.ph.message)');
     assert.equal(ko('composer.ph.message'), '메시지 입력');
     assert.equal(ko('composer.ph.reply'), '답글 입력');
-    assert.match(source('Composer.jsx'), /placeholder=\{thread \? t\('composer\.ph\.reply'\) : t\('composer\.ph\.message'\)\}/);
+    // 연결이 끊긴 동안은 '연결되면 보낼 수 있어요.'(Mac 과 같은 말, U-102)
+    assert.match(source('Composer.jsx'), /placeholder=\{offline \? t\('composer\.ph\.offline'\) : thread \? t\('composer\.ph\.reply'\) : t\('composer\.ph\.message'\)\}/);
   } finally {
     await server.close();
   }

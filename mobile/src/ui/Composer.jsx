@@ -338,7 +338,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
       ) : null}
       <input ref={picker} type="file" multiple hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { attach([...e.target.files]); e.target.value = ''; }} />
-      <div className="composer-card">
+      <div className={`composer-card${offline ? ' offline' : ''}`}>
         {askTo ? (
           <div className="composer-reply composer-ask">
             <Icon.Question size={16} />
@@ -402,7 +402,7 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         })()}
         <textarea
           ref={setInput} className={`composer-input${draftMentionRanges(text, mentionRe).length ? ' has-marks' : ''}`} rows={1}
-          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} value={text} placeholder={thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
+          onScroll={(e) => { if (mirror.current) mirror.current.scrollTop = e.currentTarget.scrollTop; }} value={text} placeholder={offline ? t('composer.ph.offline') : thread ? t('composer.ph.reply') : t('composer.ph.message')} aria-label={asking ? t('mobile.composer.askInputAria', { name: askTo.name }) : thread ? t('composer.ph.reply') : t('composer.ph.message')} enterKeyHint="enter"
           onPaste={onPaste}
           onFocus={() => setPasteTarget(true)}
           onBlur={() => setPasteTarget(false)}
@@ -471,7 +471,8 @@ export default function Composer({ room, roomId, draft, members, me, thread = fa
         </ul>
       </Sheet>
       {over ? <p className="inline-error">{t('mobile.composer.overLimit', { max: TEXT_MAX })}</p> : null}
-      {offline ? <p className="composer-offline" role="status">{t('misc.send.offline')}</p> : null}
+      {/* 끊긴 동안(U-102): 입력칸은 흐리게 두고 자리 글이 까닭을 말해요. 쓰던 글이 있으면 자리 글이 가려져 아래 줄로 알려요 */}
+      {offline && text ? <p className="composer-offline" role="status">{t('misc.send.offline')}</p> : offline ? <span className="sr-only" role="status">{t('composer.ph.offline')}</span> : null}
     </div>
   );
 }
