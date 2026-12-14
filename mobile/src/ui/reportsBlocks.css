@@ -49,7 +49,7 @@
 
 /* WP4: 거르기 칩·카드 누르기 = 자세히(U-086·U-092) */
 .rep-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px var(--gut) 12px; }
-.rep-chip { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-md); }
+.rep-chip { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); color: var(--sub); font: inherit; font-size: var(--fs-md); }
 .rep-chip.on { border-color: transparent; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
 button.rep-card { width: calc(100% - 2 * var(--gut)); border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .rep-card .p { display: block; margin: 0; font-size: var(--fs-md2); color: var(--sub); }
