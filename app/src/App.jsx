@@ -1507,6 +1507,9 @@ export default function App() {
     const patch = startListPatch(setupMac.list, startAchieved({ rooms, messages: snap?.messages || [], userId }));
     if (patch) writeSetupMac({ list: patch });
   }, [startListShown, roomsLoad, userId, rooms, snap, setupMac, writeSetupMac]);
+  // 시작 목록은 홈에서만 펼쳐 보여요. 다른 화면에서는 머리 줄로 접혀 목록·대화·입력칸을 덮지 않고, 펼치기를 누르면 그 화면에서만 잠깐 펼쳐요.
+  const [startPeek, setStartPeek] = useState(false);
+  useEffect(() => { setStartPeek(false); }, [boardOn, list]);
   const setupProgress = useCallback(({ step, done }) => {
     if (setupOpen?.replay) return;
     const rec = {};
@@ -4110,9 +4113,12 @@ export default function App() {
       {setupResume && !approval && !overlay && <ResumeCard progress={resumeProgress(setupResume.flow, setupMac?.step)}
         onGo={() => { writeSetupMac({ quit: false }); setSetupOpen({ flow: setupResume.flow, step: setupMac?.step || MAC_FLOWS[setupResume.flow][0], resumed: true, replay: false }); }}
         onLater={() => { setSetupLater(true); notify(tNow('nav.app.askLater'), null, 'info'); }} onClose={() => setSetupLater(true)} />}
-      {startListShown && !approval && !overlay && <StartList done={setupMac.list.done} folded={setupMac.list.folded}
+      {startListShown && !approval && !overlay && <StartList done={setupMac.list.done} folded={setupMac.list.folded || (!boardOn && !startPeek)}
         onToggle={(i) => { const done = setupMac.list.done.includes(i) ? setupMac.list.done.filter((n) => n !== i) : [...setupMac.list.done, i]; writeSetupMac({ list: { ...setupMac.list, done, ...(done.length >= START_COUNT ? { folded: true } : {}) } }); }}
-        onFold={() => writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } })}
+        onFold={() => {
+          if (boardOn) { writeSetupMac({ list: { ...setupMac.list, folded: !setupMac.list.folded } }); return; }
+          if (setupMac.list.folded) { writeSetupMac({ list: { ...setupMac.list, folded: false } }); setStartPeek(true); } else setStartPeek((v) => !v);
+        }}
         onClose={() => { writeSetupMac({ list: { ...setupMac.list, closed: true } }); notify(tNow('nav.app.listClosed'), null, 'info'); }}
         onDo={(i) => {
           const markDone = () => writeSetupMac({ list: startListPatch(setupMac.list, [i]) || setupMac.list });
