@@ -790,6 +790,10 @@ export function createRoomServer({
     socketsPerUser: 10, // 한 사람이 동시에 여는 소켓 수
     requestsPerMinute: 600, // 한 사람의 API 요청 수
     roomsPerMinute: 10,
+    ipRequestsPerMinute: 6000, // 한 접속 주소(IPv6 는 /64 묶음)의 요청 수(토큰 통: 1분에 이만큼 차오름). 회사 하나가 한 주소로 나가도 넉넉하게
+    ipRequestsBurst: 3000, // 한 접속 주소가 한꺼번에 보낼 수 있는 요청 수(토큰 통 크기). 웹훅 받기(/hooks/)는 따로 셈
+    exportsPerMinute: 10, // 한 사람이 1분에 결정 기록을 내보내는 횟수
+    triggerSavesPerMinute: 20, // 한 사람이 1분에 서비스 봇 트리거를 만들거나 고치는 횟수(예약 계산이 무거워서)
     usersPerMinute: 120, // 한 사람이 1분에 사람 목록(GET /api/users)을 부르는 횟수(다른 회사 사람 목록을 긁어 모으지 못하게)
     usersListMax: 500, // GET /api/users 가 한 번에 주는 사람 수 상한(앱의 PEOPLE_LIST_MAX 와 같게)
     acksPerMinute: 120, // 한 사람이 받았다는 확인을 보내는 횟수(앱이 묶어서 보냄)
@@ -919,7 +923,32 @@ export function createRoomServer({
     const t = Date.now();
     let c = counters.get(key);
     if (!c || t - c.at >= windowMs) counters.set(key, (c = { at: t, n: 0 }));
-    if (++c.n > max) throw new HttpError(429, 'too_fast', message, undefined, params);
+    if (++c.n > max) throw Object.assign(new HttpError(429, 'too_fast', message, undefined, params), { retryAfter: Math.max(1, Math.ceil((c.at + windowMs - t) / 1000)) });
+  }
+  // 접속 주소마다 토큰 통(1분에 perMinute 개씩 차오르고 burst 개까지 쌓임). 비었으면 다시 찰 때까지 남은 초, 아니면 0.
+  // 표는 주소 묶음 수만큼 자라므로 가득 찬(오래 조용한) 통은 주기적으로 지워요(sweepBuckets).
+  const buckets = new Map(); // 주소 묶음 → { tokens, at }
+  const BUCKETS_MAX = 100_000;
+  let bucketsSweptAt = 0;
+  function takeToken(key, perMinute, burst) {
+    if (!rateLimit) return 0;
+    const t = Date.now();
+    // 주소를 아주 많이 바꿔 가며 보내도 표가 끝없이 커지지 않게: 가득 차면 다 찬 통을 지우고(1초에 한 번), 그래도 차 있으면 가장 오래된 것을 밀어내요.
+    if (!buckets.has(key) && buckets.size >= BUCKETS_MAX) {
+      if (t - bucketsSweptAt >= 1000) { bucketsSweptAt = t; sweepBuckets(); }
+      if (buckets.size >= BUCKETS_MAX) buckets.delete(buckets.keys().next().value);
+    }
+    const b = buckets.get(key) || { tokens: burst, at: t };
+    b.tokens = Math.min(burst, b.tokens + ((t - b.at) * perMinute) / 60e3);
+    b.at = t;
+    buckets.set(key, b);
+    if (b.tokens < 1) return Math.max(1, Math.ceil(((1 - b.tokens) * 60) / perMinute));
+    b.tokens -= 1;
+    return 0;
+  }
+  function sweepBuckets() {
+    const t = Date.now();
+    for (const [k, b] of buckets) if (b.tokens + ((t - b.at) * LIM.ipRequestsPerMinute) / 60e3 >= LIM.ipRequestsBurst) buckets.delete(k);
   }
   // 1초에 max 번까지만 바로 실행하고, 넘친 것은 그 1초가 끝날 때 한 번만 실행합니다(마지막 상태는 꼭 전해지게).
   const gates = new Map(); // key -> { at, n, timer }
@@ -5937,6 +5966,7 @@ export function createRoomServer({
   // 받기 주소는 PUBLIC_URL(없으면 요청한 주소)을 앞에 붙여 보여 줘요.
   const svcTrig = createSvcTriggers({
     db, tx, clock, HttpError, enabled: serviceBots, svc, secretKey: svcKey.key, sendTo, drainBody,
+    limitSave: (user) => hit(`trigger:${user.id}`, LIM.triggerSavesPerMinute, 'errors.too_fast_20'),
     hookBase: (req) => { try { return originOf(req).replace(/\/+$/, ''); } catch { return ''; } },
   });
   svc.attach(svcTrig);
@@ -8266,6 +8296,7 @@ export function createRoomServer({
     }),
     // 방 전체의 판정을 질문·AI 답과 함께 돌려줍니다(결정 내보내기). 모두 잠긴 채로 주고, 앱이 풀어서 Markdown 으로 만듭니다. 방을 볼 수 있는 사람만 받습니다.
     R('GET', '/api/rooms/(\\d+)/decisions/export', (req, b, [id], url) => {
+      hit(`export:${auth(req).id}`, LIM.exportsPerMinute, 'errors.too_fast_5');
       const user = auth(req);
       const roomId = Number(id);
       const room = visibleRoom(roomId, user.id);
@@ -8822,6 +8853,16 @@ export function createRoomServer({
       res.end(JSON.stringify({ error: { code, message: errorText(req.locale, key) } }));
     };
     if (!hostAllowed(req)) return void refuse(421, 'bad_host', 'errors.bad_host_2');
+    // 접속 주소마다 요청 수 제한(스크립트가 여러 계정·토큰 없이 몰아 부르는 것). 웹훅 받기(/hooks/)는 GitHub 같은 곳이 여러 회사 몫을
+    // 같은 주소에서 보내므로 여기서 세지 않고 받기 주소마다 따로 세요(svcTriggers·공급자 모듈).
+    if (!String(req.url).startsWith('/hooks/')) {
+      const wait = takeToken(`ip:${ipKey(req)}`, LIM.ipRequestsPerMinute, LIM.ipRequestsBurst);
+      if (wait) {
+        res.setHeader('Retry-After', String(wait));
+        if (!req.complete) drainBody(req);
+        return void refuse(429, 'too_fast', 'errors.too_fast_5');
+      }
+    }
     // 폰 앱 출처에만 CORS 머리를 줍니다. 로그인은 쿠키가 아니라 Authorization: Bearer 라 자격 증명(쿠키) 허용은 주지 않습니다.
     res.setHeader('Vary', 'Origin');
     if (appOrigin(req)) {
@@ -9173,6 +9214,9 @@ export function createRoomServer({
       if (!e.status && clientGone(req, res, e)) return; // 상대가 끊은 연결
       if (status === 500) res.failure = errInfo(e); // 요청 로그 한 줄에 함께 남깁니다.
       if (!req.complete) drainBody(req, 8 * 1024 * 1024); // 너무 큰 본문(413)도 사유를 받을 수 있게
+      // 429 에는 다시 해도 되는 때(초)를 Retry-After 로도 알려요(스크립트·프록시가 읽게).
+      const retryAfter = status === 429 ? e.retryAfter ?? e.detail?.retryAfter : undefined;
+      if (Number.isFinite(retryAfter) && retryAfter > 0) res.setHeader('Retry-After', String(Math.ceil(retryAfter)));
       res.writeHead(status);
       // 서버 안에서 난 오류(DB 오류 등)는 오류 이름도 내용도 싣지 않습니다(server_error 와 안내 문구만).
       res.end(JSON.stringify({ error: { code: e.status ? e.code || 'server_error' : 'server_error', message: errorMessage(req, e), ...(e.status && e.detail ? { detail: e.detail } : {}) } }));
@@ -9603,6 +9647,7 @@ export function createRoomServer({
     for (const [ip, list] of signupTimes) if (!list.some((x) => Date.now() - x < SIGNUP_WINDOW_MS)) signupTimes.delete(ip);
     const t = Date.now();
     for (const [key, c] of counters) if (t - c.at >= 60e3) counters.delete(key);
+    sweepBuckets();
     for (const [key, g] of gates) if (!g.timer && t - g.at >= 1000) gates.delete(key);
     for (const [id, u] of uploads) if (!u.inflight && !u.list.some((x) => t - x.at < 3600e3)) uploads.delete(id);
     for (const [email, at] of lockNoted) if (t - at > 600e3) lockNoted.delete(email);

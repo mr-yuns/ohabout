@@ -91,7 +91,7 @@ export async function readHookBody(req, max = SVC_HOOK_BODY_MAX) {
 }
 
 export function createSvcTriggers(d) {
-  const { db, clock, HttpError, enabled, svc, secretKey, hookBase, sendTo } = d;
+  const { db, clock, HttpError, enabled, svc, secretKey, hookBase, sendTo, limitSave = () => {} } = d;
   let connect = null; // svcConnect.js(attachConnect): 외부 연결 트리거의 공급자·봇 연결
   const extKind = (kind) => !!connect?.providers.get(kind)?.triggers;
   const t$ = {
@@ -434,6 +434,7 @@ export function createSvcTriggers(d) {
       }),
       R('POST', '/api/svc-bots/(\\d+)/triggers', T((req, b, [id]) => {
         const user = svc.writer(req);
+        limitSave(user);
         const bot = svc.ownBot(user, id);
         let creationSource = '';
         if (b.creationId !== undefined) {
@@ -502,6 +503,7 @@ export function createSvcTriggers(d) {
       })),
       R('PATCH', '/api/svc-bots/(\\d+)/triggers/(\\d+)', T((req, b, [id, tid]) => {
         const user = svc.writer(req);
+        limitSave(user);
         const bot = svc.ownBot(user, id);
         const t = ownTrigger(bot, tid);
         if (b.configVersion !== undefined) {

@@ -82,3 +82,70 @@ test('/api/health: 운영 상태 코드(problems)는 프록시를 거친 바깥 
     await srv.close();
   }
 });
+
+test('접속 주소마다 요청 수 제한: 토큰 통이 비면 429 와 Retry-After, IPv6 는 /64 로 묶고 웹훅 받기는 세지 않음', async () => {
+  const { createRoomServer } = await import('../src/server.js');
+  const srv = createRoomServer({ trustProxy: 1, limits: { ipRequestsPerMinute: 60, ipRequestsBurst: 3 } });
+  await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.server.address().port}`;
+  const get = (ip, path = '/api/health') => fetch(base + path, { headers: { 'X-Forwarded-For': ip } });
+  try {
+    for (let i = 0; i < 3; i++) assert.equal((await get('2001:db8:1:2::10')).status, 200);
+    const over = await get('2001:db8:1:2::99'); // 같은 /64 의 다른 주소
+    assert.equal(over.status, 429);
+    assert.equal((await over.json()).error.code, 'too_fast');
+    assert.ok(Number(over.headers.get('retry-after')) >= 1, 'Retry-After');
+    assert.equal((await get('2001:db8:1:3::10')).status, 200, '다른 /64 는 따로');
+    assert.notEqual((await get('2001:db8:1:2::10', '/hooks/sb/x')).status, 429, '웹훅 받기는 주소 제한을 세지 않음');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('사람마다 제한(hit)에 걸린 429 도 Retry-After 를 보냄', async () => {
+  const { createRoomServer } = await import('../src/server.js');
+  const { appClient } = await import('./support/client.js');
+  const srv = createRoomServer({ allowedDomain: 'example.com', limits: { usersPerMinute: 2 } });
+  await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.server.address().port}`;
+  const raw = async (method, path, body, token) => {
+    const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, retryAfter: res.headers.get('retry-after'), ...(await res.json()) };
+  };
+  const call = appClient(raw);
+  try {
+    await call('POST', '/api/signup', { email: 'me@example.com', name: '나', password: 'password-me-1' });
+    const token = (await call('POST', '/api/login', { email: 'me@example.com', password: 'password-me-1' })).token;
+    for (let i = 0; i < 2; i++) assert.equal((await raw('GET', '/api/users?q=', null, token)).status, 200);
+    const over = await raw('GET', '/api/users?q=', null, token);
+    assert.equal(over.status, 429);
+    assert.ok(Number(over.retryAfter) >= 1 && Number(over.retryAfter) <= 60, `Retry-After ${over.retryAfter}`);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('서비스 봇 트리거 저장은 사람마다 1분 상한(예약 계산이 무거워서)', async () => {
+  const { createRoomServer } = await import('../src/server.js');
+  const { appClient } = await import('./support/client.js');
+  const srv = createRoomServer({ allowedDomain: 'example.com', serviceBots: true, limits: { triggerSavesPerMinute: 2 } });
+  await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.server.address().port}`;
+  const raw = async (method, path, body, token) => {
+    const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', 'X-Room-Proto': '3', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, ...(await res.json()) };
+  };
+  const call = appClient(raw);
+  try {
+    await call('POST', '/api/signup', { email: 'me@example.com', name: '나', password: 'password-me-1' });
+    const token = (await call('POST', '/api/login', { email: 'me@example.com', password: 'password-me-1' })).token;
+    const bot = (await call('POST', '/api/svc-bots', { name: '봇', handle: 'limit-bot', hostDevice: 'mac-a' }, token)).bot.id;
+    const save = () => call('POST', `/api/svc-bots/${bot}/triggers`, { kind: 'webhook', preset: 'generic' }, token);
+    assert.equal((await save()).status, 200);
+    assert.equal((await save()).status, 200);
+    const over = await save();
+    assert.deepEqual([over.status, over.error?.code], [429, 'too_fast']);
+  } finally {
+    await srv.close();
+  }
+});
