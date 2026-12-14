@@ -307,7 +307,8 @@ test('주인이 직접 시키기(봇 대화·지금 실행): 봇 대화는 주�
   assert.equal((await ask({ kind: 'chat', inboxId: id, sealed: '평문 글' })).error.code, 'bad_sealed');
   assert.equal((await ask({ kind: 'chat', inboxId: id, sealed: sealed(Date.now() - 3600e3) })).error.code, 'bad_sealed', '봉한 시각이 너무 멀면 거절');
   assert.equal((await ask({ kind: 'chat', inboxId: id, sealed: sealed(), roomId: room })).error.code, 'svc_bot_not_placed');
-  assert.equal((await ask({ kind: 'manual', sealed: sealed() })).error.code, 'bad_sealed');
+  assert.equal((await ask({ kind: 'manual', sealed: sealed() })).error.code, 'bad_request_id', '지금 실행의 봉한 본문은 요청 번호와 함께');
+  assert.equal((await ask({ kind: 'manual', inboxId: 'D'.repeat(21) + '1' })).error.code, 'bad_sealed', '요청 번호만 있고 본문이 없으면 거절');
   assert.equal((await ask({ kind: 'webhook' })).error.code, 'bad_kind');
   const body = sealed();
   const r = await ask({ kind: 'chat', inboxId: id, sealed: body });
@@ -326,6 +327,13 @@ test('주인이 직접 시키기(봇 대화·지금 실행): 봇 대화는 주�
   const m = await claim(T.me);
   assert.deepEqual([m.items[0].kind, m.items[0].sealedPayload], ['manual', '']);
   await call('POST', `/api/svc-bots/inbox/${m.items[0].id}/ack`, { device: DEVICE, result: 'done' }, T.me);
+  // 새 앱의 [지금 실행]: 주인 서명만 봉한 본문을 chat 과 같은 모양으로 실어요(서버는 풀지 않고 그대로 줄 세움)
+  const mid = 'E'.repeat(21) + '1';
+  const signedNow = sealed();
+  assert.equal((await ask({ kind: 'manual', inboxId: mid, sealed: signedNow })).status, 200);
+  const m2 = await claim(T.me);
+  assert.deepEqual([m2.items[0].id, m2.items[0].kind, m2.items[0].sealedPayload], [mid, 'manual', signedNow]);
+  await call('POST', `/api/svc-bots/inbox/${mid}/ack`, { device: DEVICE, result: 'done' }, T.me);
   const audit = (await call('GET', `/api/svc-bots/${bot.id}/audit`, null, T.me)).entries.map((e) => e.action);
   assert.ok(audit.includes('chat') && audit.includes('run_now'));
   await call('DELETE', `/api/svc-bots/${bot.id}`, null, T.me);

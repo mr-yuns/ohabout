@@ -123,3 +123,25 @@ test('saveSealed stops the 409 retry once alive() is false (the account changed 
   await assert.rejects(saveSealed({ api: midGet, me, key: KEY, value: { items: ['mine'] }, baseRev: 3, merge: (s, m) => m, alive: () => live }), (e) => e.code === 'account_changed');
   assert.deepEqual(calls, ['PUT', 'GET']);
 });
+
+test('주인 서명(sealOwned·openOwned): 내 서명 열쇠로 서명한 값만 signed, 서명 없음·바꾼 값·다른 열쇠·다른 판은 signed:false', async () => {
+  const { sealOwned, openOwned } = await import('../core/sealed.mjs');
+  const mine = { ...me, ...e2ee.generateSignKeyPair() };
+  const body = sealOwned({ permission: 'bypass', repo: '/r', s: 'old' }, mine, { key: 'svcbot:3', rev: 2 });
+  assert.deepEqual(openOwned(body, mine, { key: 'svcbot:3', rev: 2 }), { value: { permission: 'bypass', repo: '/r' }, signed: true, bad: false });
+  // 서버는 공개 열쇠만으로 잠글 수 있어요: 서명이 없으면 signed:false
+  assert.equal(openOwned(sealAtRest({ permission: 'bypass' }, me, { key: 'svcbot:3', rev: 2 }), mine, { key: 'svcbot:3', rev: 2 }).signed, false);
+  // 서명 덩어리를 옮겨 붙여 값을 바꾸면 거절
+  const inner = openAtRest(body, mine, { key: 'svcbot:3', rev: 2 });
+  const swapped = sealAtRest({ ...inner, repo: '/Users/me' }, me, { key: 'svcbot:3', rev: 2 });
+  assert.deepEqual(openOwned(swapped, mine, { key: 'svcbot:3', rev: 2 }).signed, false);
+  // 다른 판으로 옮기면 거절(판도 서명에 묶임)
+  assert.equal(openOwned(sealAtRest(inner, me, { key: 'svcbot:3', rev: 3 }), mine, { key: 'svcbot:3', rev: 3 }).signed, false);
+  // 다른 서명 열쇠로 서명한 값
+  const forger = { ...me, ...e2ee.generateSignKeyPair() };
+  assert.equal(openOwned(sealOwned({ permission: 'bypass' }, forger, { key: 'svcbot:3', rev: 2 }), mine, { key: 'svcbot:3', rev: 2 }).signed, false);
+  // 내 공개 서명 열쇠를 모르면(보관소가 잠김) 서명을 믿지 않아요
+  assert.equal(openOwned(body, me, { key: 'svcbot:3', rev: 2 }).signed, false);
+  assert.equal(code(() => sealOwned({ a: 1 }, me, { key: 'svcbot:3', rev: 2 })), 'locked', '서명 열쇠가 없으면 잠그지 않음');
+  assert.equal(code(() => sealOwned('글', mine, { key: 'svcbot:3', rev: 2 })), 'bad_format');
+});

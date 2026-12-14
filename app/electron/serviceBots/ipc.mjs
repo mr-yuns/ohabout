@@ -3,9 +3,9 @@
 // 실시간 서버 알림(svc.changed·svc.inbox·svc.run·방 이벤트 svc.placed·svc.run)은 지금처럼 server:event 로 화면에 가요.
 // 이 Mac 의 실행 진행(svcBots:active)·확인 필요(svcBots:asks)·안내(svcBots:notice)는 main.mjs 가 실행기 이벤트로 보내요.
 // 시험: test/serviceBotRunner.test.mjs (IPC 시험)
-import { openAtRest, sealAtRest } from '../../core/sealed.mjs';
+import { openOwned, sealOwned } from '../../core/sealed.mjs';
 import { cleanSettings } from './policy.mjs';
-import { chatAskBody, openInbox } from '../../core/serviceBotInbox.mjs';
+import { chatAskBody, manualAskBody, openInbox } from '../../core/serviceBotInbox.mjs';
 import { newRemoteId } from '../../core/remote.mjs';
 import { uncertainPost } from '../postReceipt.mjs';
 import { MAX_RUNS, MAX_RUNS_RANGE } from './runner.mjs';
@@ -56,7 +56,8 @@ export function createSvcIpc(d) {
   };
   const openSettings = (bot, keys) => {
     if (!bot.sealed) return { settings: null, settingsError: false };
-    try { return { settings: cleanSettings(openAtRest(bot.sealed, keys, { key: `svcbot:${bot.id}`, rev: bot.rev })), settingsError: false }; } catch { return { settings: null, settingsError: true }; }
+    // settingsUnsigned: 주인 서명이 없는 설정(옛 앱이 저장함). 실행 Mac 은 다시 저장할 때까지 안전 모드로만 돌려요.
+    try { const o = openOwned(bot.sealed, keys, { key: `svcbot:${bot.id}`, rev: bot.rev }); return { settings: cleanSettings(o.value), settingsError: false, ...(o.signed ? {} : { settingsUnsigned: true }) }; } catch { return { settings: null, settingsError: true }; }
   };
   const botView = (bot, keys) => {
     const { sealed, ...rest } = bot;
@@ -67,7 +68,7 @@ export function createSvcIpc(d) {
   const openSummary = (run, keys) => {
     if (!run.summary) return null;
     // 결과 글·덧붙임 글은 이 Mac 화면의 언어로(잠근 번역 재료가 있는 요약만, core/serviceBotText.mjs)
-    try { return runSummaryView(openAtRest(run.summary, keys, { key: `svcrun:${run.id}`, rev: 1 }), t); } catch { return null; }
+    try { return runSummaryView(openOwned(run.summary, keys, { key: `svcrun:${run.id}`, rev: 1 }).value, t); } catch { return null; }
   };
   const requireSameUser = (keys) => {
     const current = me();
@@ -76,10 +77,14 @@ export function createSvcIpc(d) {
   const patchSettings = async (botId, settings, baseRev, { name, handle } = {}, keys = me()) => {
     const id = botNo(botId);
     const rev = revNo(baseRev);
-    const sealed = sealAtRest(cleanSettings(settings), keys, { key: `svcbot:${id}`, rev: rev + 1 });
+    const clean = cleanSettings(settings);
+    // 주인 서명을 더해 잠가요(실행 Mac 은 서명이 확인된 설정만 주인 방식에 써요, core/sealed.mjs sealOwned)
+    const sealed = sealOwned(clean, keys, { key: `svcbot:${id}`, rev: rev + 1 });
     const fields = { ...(name === undefined ? {} : { name }), ...(handle === undefined ? {} : { handle }) };
     const { bot } = await d.api('PATCH', `/api/svc-bots/${id}`, { ...fields, sealed, baseRev: rev });
     requireSameUser(keys);
+    // 이 Mac 에서 주인이 고른 권한 방식이라 이 Mac 에서는 실행 전에 다시 묻지 않아요(runner.mjs #permissionCheck)
+    d.runner?.notePermission?.(id, clean.permission);
     return botView(bot, keys);
   };
   const triggerText = (text, replyConfirm) => {
@@ -91,7 +96,7 @@ export function createSvcIpc(d) {
     const tid = botNo(triggerId);
     if (!value) return d.api('PATCH', `${path}/${tid}`, body);
     const rev = revNo(baseRev);
-    const sealed = sealAtRest(value, keys, { key: `svctrig:${tid}`, rev: rev + 1 });
+    const sealed = sealOwned(value, keys, { key: `svctrig:${tid}`, rev: rev + 1 });
     return d.api('PATCH', `${path}/${tid}`, { ...body, sealed, baseRev: rev });
   };
   return {
@@ -157,7 +162,7 @@ export function createSvcIpc(d) {
         let instructions = '';
         let instructionsError = false;
         let replyConfirm = true; // 남이 시작한 실행의 원본 답을 보내기 전에 주인 확인(M3, 잠근 값에 false 일 때만 끔)
-        if (sealed) { try { const v = openAtRest(sealed, keys, { key: `svctrig:${t.id}`, rev: t.rev }); instructions = String(v?.instructions || ''); replyConfirm = v?.replyConfirm !== false; } catch { instructionsError = true; } }
+        if (sealed) { try { const v = openOwned(sealed, keys, { key: `svctrig:${t.id}`, rev: t.rev }).value; instructions = String(v?.instructions || ''); replyConfirm = v?.replyConfirm !== false; } catch { instructionsError = true; } }
         return { ...t, instructions, instructionsError, replyConfirm };
       });
     },
@@ -233,10 +238,11 @@ export function createSvcIpc(d) {
       // 봉한 본문은 폰과 같은 함수로(core/serviceBotInbox.mjs chatAskBody)
       return d.api('POST', `/api/svc-bots/${id}/ask`, chatAskBody(me(), id, { text, roomId: room, origin }, newRemoteId()));
     },
-    /** [지금 실행]: 봇의 목적대로 한 번(본문 없음). → { request, run } */
+    /** [지금 실행]: 봇의 목적대로 한 번(글은 없고 주인 서명만 봉해 실어요, core/serviceBotInbox.mjs manualAskBody). → { request, run } */
     async runNow(botId, { roomId = null } = {}) {
+      const id = botNo(botId);
       const room = roomId === null || roomId === undefined ? null : botNo(roomId);
-      return d.api('POST', `/api/svc-bots/${botNo(botId)}/ask`, { kind: 'manual', roomId: room });
+      return d.api('POST', `/api/svc-bots/${id}/ask`, manualAskBody(me(), id, { roomId: room }, newRemoteId()));
     },
     /** 이 Mac 의 동시 실행 수(설정 › 에이전트, 1~4, 기본 2) */
     maxRuns: () => {

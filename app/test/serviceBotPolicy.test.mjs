@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  capPermission, cleanSettings, composePrompt, entryAutoRead, mentionQuestion, messageSection, parseReply, platformAccess, rawText, runPlan, systemRules, webhookSection,
+  capPermission, cleanSettings, composePrompt, entryAutoRead, mentionQuestion, messageSection, parseReply, platformAccess, rawText, runPlan, systemRules, webhookSection, permissionRank,
 } from '../electron/serviceBots/policy.mjs';
 import { cardText, chips, failText, prTitle, screen, took } from '../electron/serviceBots/post.mjs';
 import { addUsage, createExecute, usageOf } from '../electron/serviceBots/execute.mjs';
@@ -12,12 +12,31 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 test('어떤 실행으로 시작할지: 주인 멘션·예약은 주인 방식, 남의 멘션·웹훅·모르는 종류는 안전 모드', () => {
-  assert.deepEqual(runPlan({ kind: 'mention', askerId: 7 }, 7), { mode: 'owner', foreign: false });
-  assert.deepEqual(runPlan({ kind: 'schedule' }, 7), { mode: 'owner', foreign: false });
-  assert.deepEqual(runPlan({ kind: 'mention', askerId: 8 }, 7), { mode: 'safe', foreign: true });
-  assert.deepEqual(runPlan({ kind: 'webhook' }, 7), { mode: 'safe', foreign: true });
-  assert.deepEqual(runPlan({ kind: 'github' }, 7), { mode: 'safe', foreign: true });
-  assert.deepEqual(runPlan({ kind: 'mention', askerId: null }, null), { mode: 'safe', foreign: true });
+  const ok = { settings: true };
+  assert.deepEqual(runPlan({ kind: 'mention', askerId: 7 }, 7, ok), { mode: 'owner', foreign: false });
+  assert.deepEqual(runPlan({ kind: 'schedule' }, 7, ok), { mode: 'owner', foreign: false });
+  assert.deepEqual(runPlan({ kind: 'mention', askerId: 8 }, 7, ok), { mode: 'safe', foreign: true });
+  assert.deepEqual(runPlan({ kind: 'webhook' }, 7, ok), { mode: 'safe', foreign: true });
+  assert.deepEqual(runPlan({ kind: 'github' }, 7, ok), { mode: 'safe', foreign: true });
+  assert.deepEqual(runPlan({ kind: 'mention', askerId: null }, null, ok), { mode: 'safe', foreign: true });
+});
+
+test('주인 확인(보안 검토 1): 서버가 적은 부른 사람만으로는 주인 방식이 아니에요', () => {
+  const ok = { settings: true };
+  // 봇 대화·[지금 실행]: 주인 기기 서명이 확인돼야 주인 방식(askerId 가 주인이어도 서명이 없으면 안전 모드)
+  for (const kind of ['chat', 'manual']) {
+    assert.deepEqual(runPlan({ kind, askerId: 7 }, 7, ok), { mode: 'safe', foreign: true }, `${kind}: 서명 없음`);
+    assert.deepEqual(runPlan({ kind, askerId: 7 }, 7, { ...ok, ask: true }), { mode: 'owner', foreign: false }, `${kind}: 서명 확인`);
+  }
+  // 봇 설정에 주인 서명이 없으면(옛 앱이 저장했거나 서버가 만든 값) 어떤 요청이든 안전 모드
+  for (const item of [{ kind: 'schedule' }, { kind: 'mention', askerId: 7 }, { kind: 'chat', askerId: 7 }, { kind: 'ext', askerId: 7 }]) {
+    assert.deepEqual(runPlan(item, 7, { settings: false, ask: true }), { mode: 'safe', foreign: true }, item.kind);
+  }
+  assert.deepEqual(runPlan({ kind: 'schedule' }, 7), { mode: 'safe', foreign: true }, '확인 값이 없으면 안전 쪽');
+  // 트리거 지시문에 주인 서명이 없으면 안전 모드
+  assert.deepEqual(runPlan({ kind: 'schedule' }, 7, { settings: true, instructions: false }), { mode: 'safe', foreign: true });
+  assert.equal(permissionRank('bypass') > permissionRank('auto') && permissionRank('auto') > permissionRank('acceptEdits') && permissionRank('acceptEdits') > permissionRank('ask'), true);
+  assert.equal(permissionRank('nope'), permissionRank('ask'));
 });
 
 test('권한 상한(결정 5): 남·웹훅 실행은 편집 자동 수락까지, 주인 실행은 고른 그대로, 모르는 값은 매번 묻기', () => {

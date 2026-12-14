@@ -1164,6 +1164,7 @@ export default {
     deleteBusy: 'Processing the deletion request.',
     deletePending: 'Check the result of the earlier deletion request first.',
     loginLostAgain: 'You were signed out. Sign in again.',
+    svcResaveOnMac: "You can't change this bot's settings on your phone. Save the bot settings once more on your Mac.",
     loginLost: 'You were signed out.',
     deleteNotSent: "Your account changed, so the deletion request wasn't sent.",
     deleteNoServer: "Couldn't confirm the server info for the deletion request.",

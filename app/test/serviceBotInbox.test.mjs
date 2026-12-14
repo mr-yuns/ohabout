@@ -37,3 +37,28 @@ test('방 핵심의 sealInbox 도 같은 모양이고, 서버 보관 열쇠로 �
   assert.equal(openSecret(key, 'hook-b', locked), null, '다른 주소의 줄로 바꿔 끼우면 풀리지 않음');
   assert.equal(openSecret(svcSecretKey(':memory:'), 'hook-a', locked), null, '다른 서버 열쇠');
 });
+
+test('주인 서명 요청(sealOwnerAsk·openOwnerAsk): 사용자·봇·요청 번호·종류·시각·본문에 묶여, 바꾸면 signed:false', async () => {
+  const { sealOwnerAsk, openOwnerAsk, chatAskBody, manualAskBody } = await import('../core/serviceBotInbox.mjs');
+  const { generateSignKeyPair } = await import('../core/e2ee.mjs');
+  const mine = { ...me, ...generateSignKeyPair() };
+  const body = sealOwnerAsk({ text: '안녕', s: 'x' }, mine, { botId: 5, inboxId: ID, kind: 'chat', at: 1000 });
+  assert.deepEqual(openOwnerAsk(body, mine, { botId: 5, inboxId: ID, kind: 'chat' }), { value: { text: '안녕' }, at: 1000, signed: true, bad: false });
+  assert.equal(openOwnerAsk(body, mine, { botId: 5, inboxId: ID, kind: 'manual' }).signed, false, '종류를 바꾸면');
+  // 서버가 주인 공개 열쇠로 봉한 요청(서명 없음)
+  assert.equal(openOwnerAsk(sealInbox({ text: '안녕' }, me, { botId: 5, inboxId: ID }), mine, { botId: 5, inboxId: ID, kind: 'chat' }).signed, false);
+  // 서명을 다른 본문에 옮겨 붙이면
+  const { value } = openInbox(body, mine, { botId: 5, inboxId: ID });
+  assert.equal(openOwnerAsk(sealInbox({ ...value, text: '다 지워' }, me, { botId: 5, inboxId: ID, at: 1000 }), mine, { botId: 5, inboxId: ID, kind: 'chat' }).signed, false);
+  // 시각을 바꿔 다시 봉하면
+  assert.equal(openOwnerAsk(sealInbox(value, me, { botId: 5, inboxId: ID, at: 2000 }), mine, { botId: 5, inboxId: ID, kind: 'chat' }).signed, false);
+  // 다른 서명 열쇠
+  const forger = { ...me, ...generateSignKeyPair() };
+  assert.equal(openOwnerAsk(sealOwnerAsk({ text: 'x' }, forger, { botId: 5, inboxId: ID, kind: 'chat' }), mine, { botId: 5, inboxId: ID, kind: 'chat' }).signed, false);
+  // 폰·Mac 이 같이 쓰는 본문 만들기도 서명해요
+  const chat = chatAskBody(mine, 5, { text: '요약해 줘' }, ID);
+  assert.equal(openOwnerAsk(chat.sealed, mine, { botId: 5, inboxId: ID, kind: 'chat' }).signed, true);
+  const manual = manualAskBody(mine, 5, { roomId: 9 }, ID);
+  assert.deepEqual([manual.kind, manual.inboxId, manual.roomId], ['manual', ID, 9]);
+  assert.equal(openOwnerAsk(manual.sealed, mine, { botId: 5, inboxId: ID, kind: 'manual' }).signed, true);
+});

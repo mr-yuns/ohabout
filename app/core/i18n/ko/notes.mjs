@@ -66,6 +66,7 @@ const WAIT = {
   prText: 'PR 제목·본문',
   gmailDraft: 'Gmail 답장 초안',
   calNote: 'Calendar 일정 메모',
+  permission: '권한 방식 확인',
 };
 const named = (table, v) => {
   if (typeof v !== 'string' || !v.startsWith('@')) return v == null ? '' : String(v);
@@ -694,6 +695,9 @@ export default {
       pcWorkDetail: (p) => [p.plan, '', '**봇이 지금까지 쓴 답**', '', p.text || '(없음)'].join('\n'),
       restored: (p) => `‘${p.bot}’ 실행이 ${p.files}${roomJosa(p.last, '을/를')} 고쳐 되돌렸어요.`,
       memoryChanged: '‘{bot}’ 기억이 남이 부른 실행 뒤 바뀌었어요. 설정 › 기억에서 확인해 주세요.',
+      resaveSettings: '‘{bot}’ 봇 설정을 이 Mac에서 확인하지 못해 읽기만 하는 안전 모드로 돌았어요. Mac에서 봇 설정을 한 번 다시 저장해 주세요.',
+      unsignedAsk: '‘{bot}’에게 온 요청이 내 기기에서 보낸 것인지 확인하지 못해 안전 모드로 돌았어요. 폰과 Mac의 Oh! About을 최신으로 업데이트해 주세요.',
+      permissionWider: (p) => `‘${p.bot}’ 봇의 권한 방식이 다른 기기에서 ‘${p.to}’${roomJosa(p.to, '으로/로')} 넓어졌어요. 이 Mac에서는 지금까지 ‘${p.from}’${roomJosa(p.from, '이었/였')}어요. 이 권한으로 실행할까요? 허용하지 않으면 이번에는 ‘${p.from}’${roomJosa(p.from, '으로/로')} 실행해요.`,
       suggested: (p) => `‘${p.bot}’${roomJosa(p.bot, '이/가')} 둘러보고 제안 ${p.n}개를 남겼어요. 봇 홈에서 확인해 주세요.`,
       upkeepRestored: (p) => `‘${p.bot}’ 기억 정리가 ${p.files}${roomJosa(p.last, '을/를')} 고쳐 되돌렸어요.`,
       moreFiles: '…그 밖에 {n}개',

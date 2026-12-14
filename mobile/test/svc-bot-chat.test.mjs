@@ -13,7 +13,7 @@ import { MobileRoom } from '../src/bridge/session.js';
 import { SvcStore } from '../src/ui/serviceBots.js';
 import { memoryBackends, memoryPrefs, memorySecure } from './support/fakes.mjs';
 import { e2ee } from '@core/index.mjs';
-import { openAtRest, sealAtRest } from '@core/sealed.mjs';
+import { openOwned, sealAtRest, sealOwned } from '@core/sealed.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -83,9 +83,9 @@ test('SvcStore: 대화 보내기는 결과 둘 곳과 함께, 설정 저장은 �
 test('session.svcSaveSettings: 지금 설정을 풀어 바꾼 칸만 덮고 rev+1 로 다시 잠가 baseRev 와 함께 보냄', async () => {
   const room = new MobileRoom({ secure: memorySecure(), prefs: memoryPrefs(), openBackend: (n) => memoryBackends().open(n), dropBackend: noop, fetch: async () => { throw new Error('no net'); }, WebSocket: class {} });
   const kp = e2ee.generateKeyPair();
-  const me = { userId: 7, publicKey: kp.publicKey, privateKey: kp.privateKey };
+  const me = { userId: 7, publicKey: kp.publicKey, privateKey: kp.privateKey, ...e2ee.generateSignKeyPair() };
   room.vault.me = me;
-  const before = sealAtRest({ platform: 'codex', model: 'gpt-5', permission: 'ask', purpose: 'CI', instructions: '그대로' }, me, { key: 'svcbot:3', rev: 4 });
+  const before = sealOwned({ platform: 'codex', model: 'gpt-5', permission: 'ask', purpose: 'CI', instructions: '그대로' }, me, { key: 'svcbot:3', rev: 4 });
   const sent = [];
   room.api = async (m, p, b) => {
     sent.push([m, p, b]);
@@ -98,7 +98,36 @@ test('session.svcSaveSettings: 지금 설정을 풀어 바꾼 칸만 덮고 rev+
   assert.equal(m, 'PATCH');
   assert.equal(p, '/api/svc-bots/3');
   assert.equal(body.baseRev, 4);
-  assert.deepEqual(openAtRest(body.sealed, me, { key: 'svcbot:3', rev: 5 }), { platform: 'codex', model: 'gpt-5', permission: 'auto', purpose: 'CI', instructions: '그대로', effort: 'high' });
+  const saved = openOwned(body.sealed, me, { key: 'svcbot:3', rev: 5 });
+  assert.deepEqual(saved.value, { platform: 'codex', model: 'gpt-5', permission: 'auto', purpose: 'CI', instructions: '그대로', effort: 'high' });
+  assert.equal(saved.signed, true, '폰도 주인 서명을 더해 잠가요(실행 Mac 이 확인)');
   room.vault.me = null;
   await assert.rejects(() => room.svcSaveSettings(3, { effort: 'low' }), { code: 'locked' });
+});
+
+test('session.svcSaveSettings: 주인 서명이 없는 설정(옛 앱·서버가 만든 값)은 폰에서 일부만 바꿔 서명하지 않고 Mac 에서 다시 저장하라고 알려요', async () => {
+  const room = new MobileRoom({ secure: memorySecure(), prefs: memoryPrefs(), openBackend: (n) => memoryBackends().open(n), dropBackend: noop, fetch: async () => { throw new Error('no net'); }, WebSocket: class {} });
+  const kp = e2ee.generateKeyPair();
+  const me = { userId: 7, publicKey: kp.publicKey, privateKey: kp.privateKey, ...e2ee.generateSignKeyPair() };
+  room.vault.me = me;
+  const forged = sealAtRest({ platform: 'claude', permission: 'bypass', repo: '/Users/me/important' }, me, { key: 'svcbot:3', rev: 4 });
+  const sent = [];
+  room.api = async (m, p, b) => { sent.push([m, p, b]); return { bot: { id: 3, rev: 4, sealed: forged } }; };
+  await assert.rejects(() => room.svcSaveSettings(3, { effort: 'high' }), (e) => e.code === 'svc_resave' && /Mac에서 봇 설정을 한 번 다시 저장해 주세요/.test(e.message));
+  assert.deepEqual(sent.map(([m]) => m), ['GET'], '서명해 보내지 않음');
+});
+
+test('session.svcAsk: 봇 대화 요청에 주인 서명을 더해 봉해요', async () => {
+  const { openOwnerAsk } = await import('@core/serviceBotInbox.mjs');
+  const room = new MobileRoom({ secure: memorySecure(), prefs: memoryPrefs(), openBackend: (n) => memoryBackends().open(n), dropBackend: noop, fetch: async () => { throw new Error('no net'); }, WebSocket: class {} });
+  const kp = e2ee.generateKeyPair();
+  const me = { userId: 7, publicKey: kp.publicKey, privateKey: kp.privateKey, ...e2ee.generateSignKeyPair() };
+  room.vault.me = me;
+  const sent = [];
+  room.api = async (m, p, b) => { sent.push([m, p, b]); return { request: b.inboxId }; };
+  await room.svcAsk(3, { text: '오늘 요약' });
+  const [, path, body] = sent[0];
+  assert.equal(path, '/api/svc-bots/3/ask');
+  const o = openOwnerAsk(body.sealed, me, { botId: 3, inboxId: body.inboxId, kind: 'chat' });
+  assert.deepEqual([o.value, o.signed], [{ text: '오늘 요약' }, true]);
 });

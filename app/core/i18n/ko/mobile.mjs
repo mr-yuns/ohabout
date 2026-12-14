@@ -1165,6 +1165,7 @@ export default {
     deleteBusy: '삭제 요청을 처리하는 중이에요.',
     deletePending: '앞서 보낸 삭제 요청의 결과를 먼저 확인해 주세요.',
     loginLostAgain: '로그인이 풀렸어요. 다시 로그인해 주세요.',
+    svcResaveOnMac: '이 봇 설정은 폰에서 바꿀 수 없어요. Mac에서 봇 설정을 한 번 다시 저장해 주세요.',
     loginLost: '로그인이 풀렸어요.',
     deleteNotSent: '계정이 바뀌어 삭제 요청을 보내지 않았어요.',
     deleteNoServer: '삭제 요청에 필요한 서버 정보를 확인하지 못했어요.',

@@ -1143,7 +1143,8 @@ const svcHome = new SvcHome({
   root: () => app.getPath('userData'), server: () => store.scopeBase(), userId: () => orchestrator.me?.id || 0,
   seal: (botId, kind, bytes) => sealLocal(botId, kind, bytes), open: (botId, kind, blob) => openLocal(botId, kind, blob),
 });
-const svcKeys = () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey } : null);
+// signKey·signPublicKey: 봇 설정·요청에 주인 서명을 더하고 확인해요(core/sealed.mjs sealOwned·serviceBotInbox.mjs sealOwnerAsk). 확인은 이 보관소의 공개 서명 열쇠로만.
+const svcKeys = () => (vault.unlocked && vault.me ? { userId: vault.me.userId, publicKey: vault.me.publicKey, privateKey: vault.me.privateKey, signKey: vault.me.signKey, signPublicKey: vault.me.signPublicKey } : null);
 // 서비스 봇 Google 연결(serviceBots/google/, 설계안 4.3 Google, PR 12): 주인의 Google Cloud 앱으로 이 Mac 에서 로그인하고(루프백 + PKCE),
 // 토큰은 이 Mac 키체인(Electron safeStorage, google.bin)에만 둬요. 앱이 켜져 있는 동안 1분마다 Gmail·Calendar 를 확인해 봉한 요청을 대기열에 넣어요.
 // 개발·시험: OHABOUT_GOOGLE_BASE 에 이 컴퓨터의 가짜 Google 주소를 주면 그곳으로 가요(개발 실행에서만 읽고, 127.0.0.1·localhost 만 받음).
@@ -1163,6 +1164,11 @@ const svcRunner = new SvcRunner({
   maxRuns: () => Number(store.get('svcBotsMaxRuns')) || SVC_MAX_RUNS, ownerName: () => orchestrator.me?.name || '', connected: () => conn.connected,
   machine: () => ({ macName: macName(), userName: (() => { try { return userInfo().username || ''; } catch { return ''; } })() }), // 원본으로 나가는 답 검사(extGuard)
   google,
+  // 이 Mac 이 받아들인 봇의 권한 방식(넓어지면 실행 전에 물음, runner.mjs #permissionCheck). 봇 폴더는 실행이 쓸 수 있어 앱 설정에 둬요(서버·사용자·봇마다).
+  permissionSeen: {
+    get: (botId) => { const all = store.get('svcPermissionSeen'); const k = `${store.scopeBase()}|${orchestrator.me?.id || 0}|${botId}`; return all && typeof all === 'object' && Object.hasOwn(all, k) ? all[k] : undefined; },
+    set: (botId, p) => { const all = store.get('svcPermissionSeen'); store.set('svcPermissionSeen', { ...(all && typeof all === 'object' ? all : {}), [`${store.scopeBase()}|${orchestrator.me?.id || 0}|${botId}`]: p }); },
+  },
   log: { info: (what, text, e) => appLog.info(what, text, e), warn: (what, text, e) => appLog.warn(what, text, e) },
 });
 orchestrator.svc = svcRunner;

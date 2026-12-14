@@ -59,15 +59,27 @@ export function cleanSettings(raw) {
  */
 //   외부 출처(ext: GitHub·GitLab·Jira·Slack, PR 8): 주인(이은 외부 계정)이 직접 부른 것만 주인 방식이고 그때도 권한은 편집 자동 수락까지(foreign, 6.1).
 //                 남·이벤트 규칙은 안전 모드로 시작, 목록 밖 요청을 [이번만 실행]으로 허용한 것(cap 'safe')도 안전 모드예요.
-export function runPlan(item, ownerId) {
+//   주인 확인(trust, runner.mjs 가 푼 값): 서버가 적은 부른 사람(askerId)만으로는 주인 방식으로 돌지 않아요(서버·토큰을 가진 사람이 만들 수 있어서).
+//     settings: 봇 설정에 주인 서명이 확인됨(아니면 모든 요청이 안전 모드) · instructions: 트리거 지시문이 있으면 주인 서명이 확인됨(아니면 안전 모드)
+//     ask: 봇 대화·[지금 실행] 본문에 주인 기기 서명이 확인됨
+//     예약은 서버가 깨우지만 하는 일(봇 설정·트리거 지시문)은 주인 서명이 확인된 것만이라 주인 방식이에요(서버가 할 수 있는 것은 주인이 정한 일을 다른 때 돌리기뿐).
+//     멘션은 runner 가 푼 글의 글쓴이로 다시 봐요(서버의 askerId 와 달라도 안전 쪽).
+export function runPlan(item, ownerId, trust = {}) {
+  const safe = { mode: 'safe', foreign: true };
+  if (trust.settings !== true || trust.instructions === false) return safe;
   if (item?.kind === 'ext') {
     const own = item.cap !== 'safe' && ownerId != null && Number(item.askerId) === Number(ownerId);
     return own ? { mode: 'owner', foreign: true } : { mode: 'safe', foreign: true };
   }
-  // 봇 대화(chat)·[지금 실행](manual)은 서버가 주인만 받지만, 부른 사람이 주인인지 여기서도 다시 봐요.
-  const byOwner = item?.kind === 'schedule' || (['mention', 'chat', 'manual'].includes(item?.kind) && Number(item.askerId) === Number(ownerId) && ownerId != null);
-  return byOwner ? { mode: 'owner', foreign: false } : { mode: 'safe', foreign: true };
+  const owner = ownerId != null;
+  const byOwner = item?.kind === 'schedule' ? true
+    : ['chat', 'manual'].includes(item?.kind) ? owner && trust.ask === true
+      : item?.kind === 'mention' && owner && Number(item.askerId) === Number(ownerId);
+  return byOwner ? { mode: 'owner', foreign: false } : safe;
 }
+
+/** 권한 방식의 넓이(넓을수록 큼). 모르는 값은 매번 묻기. */
+export const permissionRank = (p) => RANK[SVC_PERMISSIONS.includes(p) ? p : 'ask'];
 
 /** 권한 방식 상한: 남·웹훅이 부른 실행(foreign)은 "모든 권한"·"나 대신 판단"을 써도 편집 자동 수락까지로 낮춰요(결정 5). */
 export function capPermission(permission, foreign) {
