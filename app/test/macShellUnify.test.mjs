@@ -188,3 +188,21 @@ test('U-026: 워크스페이스 메뉴는 이름 ⌄ 와 우클릭이 같고, �
   assert.match(dlg, /const \[ask, setAsk\] = useState\(initialAsk \? \{ type: initialAsk \} : null\);/);
   assert.match(dlg, /const parentChoices = pickParent \? newSpaceParents\(spaces\) : \[\];/);
 });
+
+test('시작 목록은 홈에서만 펼쳐요: 다른 화면에서는 머리 줄로 접혀 목록·대화·입력칸을 덮지 않아요', () => {
+  const app = src('App.jsx');
+  assert.match(app, /<StartList done=\{setupMac\.list\.done\} folded=\{setupMac\.list\.folded \|\| \(!boardOn && !startPeek\)\}/);
+  assert.match(app, /useEffect\(\(\) => \{ setStartPeek\(false\); \}, \[boardOn, list\]\);/);
+  // 홈 밖에서 펼치기를 누르면 그 화면에서만 잠깐 펼치고, 저장된 접힘 값은 홈에서만 바꿔요.
+  assert.match(app, /if \(boardOn\) \{ writeSetupMac\(\{ list: \{ \.\.\.setupMac\.list, folded: !setupMac\.list\.folded \} \}\); return; \}/);
+});
+
+test('홈 줄 ⋯ 가 보일 때는 시각·안 읽은 수를 숨겨 그 위에 겹쳐 그리지 않아요', () => {
+  assert.match(src('homeBoard.css'), /\.board-row-wrap:hover :is\(\.board-when, \.board-count\), \.board-row-wrap\.menu-open :is\(\.board-when, \.board-count\)[^{]*\{ visibility: hidden; \}/);
+});
+
+test('설정 화면의 당겨서 새로고침 표시·실패 줄은 머리(타일·제목·설명) 아래에 와요', () => {
+  const css = src('settingsPage.css');
+  assert.match(css, /\.page\.settings :is\(\.set-body, \.set-pane\) > :is\(\.pull-refresh, \.pull-refresh-error\) \{ order: 1; \}/);
+  assert.match(css, /\.page\.settings :is\(\.set-body, \.set-pane\) > :not\(h2, \.set-sub, \.set-tile, \.pull-refresh, \.pull-refresh-error\) \{ order: 2; \}/);
+});
