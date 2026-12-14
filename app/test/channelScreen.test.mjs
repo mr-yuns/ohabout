@@ -245,3 +245,8 @@ test('U-037: 프로필 창: 신고·차단은 발판 왼쪽 ⋯, 이름을 찾�
   assert.match(s, /run: \(\) => setAsking\(true\)/);
   assert.match(src('components/Rail.jsx'), /openProfile\(\{ userId: id, person: u \? \{ name: u\.name, title: u\.title, email: u\.email \} : null \}\)/);
 });
+
+test('U-029: 목록 줄 ⋯·우클릭에 새 창에서 열기(머리 ↗ 를 옮김), App 은 같은 창 열기로', () => {
+  assert.match(src('components/Sidebar.jsx'), /onNewWindow=\{r\.joined \? \(id\) => onRoomAction\(id, 'newWindow'\) : null\}/);
+  assert.match(src('App.jsx'), /if \(type === 'newWindow'\) return window\.room\.openRoomWindow\(id\)\.catch\(\(e\) => notify\(e\.message, null, 'error'\)\);/);
+});

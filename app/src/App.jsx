@@ -2850,6 +2850,8 @@ export default function App() {
     if (type === 'svcBots') return setOverlay({ type: 'svcBotsRoom', roomId: id }); // ⋯ › 서비스 봇(설계안 7.5)
     // 옆에 나란히 열기(한 작업 공간): 채팅 책상을 에이전트 책상 오른쪽에 나란히 놓고 그 채팅을 열어요.
     if (type === 'beside') { actWork({ type: 'place', kind: 'chat', side: placeSide }); return openRoom(id); }
+    // 새 창에서 열기(목록 줄 ⋯·우클릭, U-029): 채널 머리의 ↗ 와 같은 일
+    if (type === 'newWindow') return window.room.openRoomWindow(id).catch((e) => notify(e.message, null, 'error'));
     try {
       if (type === 'favorite' || type === 'mute') {
         const patch = type === 'favorite' ? { favorite: !row?.favorite } : { muted: !row?.muted };

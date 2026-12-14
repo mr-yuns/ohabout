@@ -145,7 +145,8 @@ function RoomRow({ r, chatGroups = [], user, active, online, ai, draft, onSelect
         </span>
       </button>
       <button className="room-more" aria-label={t('nav.row.menu', { title: r.title })} title={t('nav.row.more')} aria-haspopup="menu" aria-expanded={!!menu} onClick={(e) => setMenu(e.currentTarget)}><Icon.More size={16} /></button>
-      {menu && <RoomMenu anchor={menu} info={r} user={user} groups={chatGroups} beside={beside && r.joined && !r.archived} onClose={() => setMenu(null)} onAction={onRoomAction} />}
+      {/* 새 창에서 열기: 채널 머리의 ↗ 를 이 메뉴로 옮겼어요(U-029). 참여한 대화만 */}
+      {menu && <RoomMenu anchor={menu} info={r} user={user} groups={chatGroups} beside={beside && r.joined && !r.archived} onNewWindow={r.joined ? (id) => onRoomAction(id, 'newWindow') : null} onClose={() => setMenu(null)} onAction={onRoomAction} />}
     </div>
   );
 }
