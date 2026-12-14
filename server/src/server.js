@@ -293,6 +293,10 @@ export function createMailer({ transport = '', from = '', region = 'ap-northeast
   };
 }
 
+// 메일 보내기 실패의 까닭(운영 로그용): SES 오류 이름·HTTP 상태만. 받는 주소·본문·오류 글(주소가 들어갈 수 있음)은 남기지 않아요.
+// 예: MessageRejected(샌드박스라 인증하지 않은 받는 주소)·AccessDeniedException(인스턴스 역할 권한)·NotFoundException(보내는 주소 인증 안 됨)
+export const mailError = (e) => ({ error: typeof e?.name === 'string' ? e.name.slice(0, 60) : 'unknown', ...(Number.isInteger(e?.$metadata?.httpStatusCode) ? { status: e.$metadata.httpStatusCode } : {}) });
+
 const SIGNUP_LIMIT = 5; // 한 접속 주소(IP)에서 1시간에 받을 가입 요청 수
 const SIGNUP_WINDOW_MS = 3600e3;
 // 앱이 보내는 통신 판 번호(X-Room-Proto 헤더, 소켓 주소의 proto). 없으면 0.3.0 까지의 옛 앱으로 봅니다.
@@ -2380,7 +2384,7 @@ export function createRoomServer({
   const mailText = (locale, key, params) => errorText(locale, `mail.${key}`, params);
   const mailHtml = (locale, kind, values) => renderMailHtml(kind, { locale, supportEmail: contactEmail, t: (key, params) => mailText(locale, key, params), ...values });
   function sendRecoveryMail(mail) {
-    Promise.resolve().then(() => mailer.send(mail)).catch(() => logLine('warn', 'password_recovery_mail_failed'));
+    Promise.resolve().then(() => mailer.send(mail)).catch((e) => logLine('warn', 'password_recovery_mail_failed', mailError(e)));
   }
   function startPasswordRecovery(body, ip, locale = 'ko') {
     const email = recoveryEmail(body);
@@ -2437,7 +2441,7 @@ export function createRoomServer({
         to: email,
         subject: mailText(locale, 'signupSubject', { code }),
         text: mailText(locale, 'signupBody', { code }), html: mailHtml(locale, 'signup', { code, email }),
-      })).catch(() => logLine('warn', 'mail_failed'));
+      })).catch((e) => logLine('warn', 'mail_failed', mailError(e)));
     }
     return { ok: true, expiresInSec: SIGNUP_CODE_SEC };
   }
