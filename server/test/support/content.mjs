@@ -28,6 +28,10 @@
 //                     by 가 다르거나, 같은 mid 가 한 방의 다른 글에서 또 나오면 "열 수 없는 글"로 봅니다
 //                     (같은 방 안에서 잠긴 글을 맞바꾸거나 베껴 넣어 글쓴이가 바뀌어 보이게 하지 못하게).
 //   room.guide      방별 AI 지침 { by, text }
+//   room.bot        채팅방 봇(채널마다 하나, server/src/roomBot.js)의 항목 하나 { by, item, kind: 'join'|'leave'|'macro', name?, desc?, text }
+//                   item 은 앱이 만든 무작위 항목 식별자(고쳐도 그대로)이고, kind 는 서버가 아는 항목 종류와 같아야 풀려요. name·desc 는 매크로만.
+//                   서버가 올리는 봇 글(kind 'system', meta.event 'room_bot')의 meta.roomBot { sealed, keyVersion } 도 항목의 잠긴 값을 그대로 옮긴 것이라
+//                   같은 이름(room.bot)으로 풀어요(올린 때의 문구 그대로 보임).
 //   artifact        산출물의 { by, kind, title, url, ref }
 //   task            할 일의 { by, owner?, title, note, workNote?, waitReason?, returnReason?, handoff?, authors? } (by 는 잠근 사람(createdBy), owner 는 맡은 사람이 by 와 다를 때만. docs/flow-design.md 3절)
 //                   authors(3a-2): { title?, note?, handoff?, result? } 그 칸을 처음 쓴 사람. 다시 잠가도(승인·상태 바꾸기) 고치지 않은 칸은 그대로 넘겨요(taskAuthors).
@@ -56,7 +60,14 @@ export const TASK_NOTE_MAX = 2000; // 할 일의 작업 메모·결과 요약·�
 const TASK_HANDOFF_MAX = 4000; // 끝낸 할 일의 "넘길 내용"(다음 담당자가 이어서 일할 수 있게 적은 전체 내용)
 export const DIRECTION_NOTE_MAX = 200; // 방향에 답할 때 붙이는 고칠 내용·반대 까닭 한 줄
 export const PASS_NOTE_MAX = 200; // "이 단계에서 할 일 없음" 표시의 이유 한 줄
-export const KIND = { message: (kind) => `msg.${kind}`, guide: 'room.guide', link: 'room.link', artifact: 'artifact', task: 'task', pass: 'stage.pass', file: 'file', direction: 'room.direction', directionNote: 'room.direction.note' };
+// 채팅방 봇(room.bot): 문구 글자 수, 매크로 이름(/ 뒤 낱말)·설명 한 줄, 매크로 수(서버 roomBot.js 와 같은 값), 잠긴 값의 크기 상한(서버와 같은 값)
+export const ROOM_BOT_TEXT_MAX = 2000;
+export const ROOM_MACRO_NAME_RE = /^[\p{L}\p{N}_-]{1,32}$/u;
+export const ROOM_MACRO_DESC_MAX = 100;
+export const ROOM_MACROS_MAX = 30;
+const ROOM_BOT_KINDS = ['join', 'leave', 'macro'];
+const ROOM_BOT_SEALED_MAX = 20000;
+export const KIND = { message: (kind) => `msg.${kind}`, guide: 'room.guide', link: 'room.link', artifact: 'artifact', task: 'task', pass: 'stage.pass', file: 'file', direction: 'room.direction', directionNote: 'room.direction.note', roomBot: 'room.bot' };
 // 파일은 파일마다 다른 열쇠를 한 번만 쓰므로 열쇠 번호가 따로 없습니다. 묶는 글의 번호 자리에는 늘 1 을 둡니다.
 const FILE_KEY_VERSION = 1;
 const IMAGE_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -71,7 +82,7 @@ const MESSAGE_FIELDS = ['kind', 'asAi', 'files', 'parentId', 'threadId', 'target
 // botHandoff(넘기기 카드)는 아래에서 따로 다뤄요: 제목·요약은 잠긴 덩어리(handoff)에만, 서버로는 상태 { state:'ask', open? }만 가요.
 // svcMentions·svcBot·svcAskedBy: 서비스 봇 부르기와 봇 결과 글 표지(서버가 확인하는 번호만, server/src/svcBots.js)
 const MESSAGE_META_FIELDS = ['replyTo', 'decisionMessageId', 'error', 'shared', 'needsDecision', 'dueAt', 'decisionKind', 'redraft', 'mentionAll', 'questionChanged', 'botRequestBy', 'botHop', 'botHandoffOf',
-  'svcMentions', 'svcBot', 'svcAskedBy', 'fromThread', 'fromThreadFiles', 'draftId']; // fromThread: 스레드 답글을 채널에도 올린 글의 원글 번호(서버가 확인), fromThreadFiles: 그 답글에 붙은 파일 수(표시만), draftId: 판정 요청이 달린 봇 답 글 번호(서버가 정함)
+  'svcMentions', 'svcBot', 'svcAskedBy', 'fromThread', 'fromThreadFiles', 'draftId', 'roomMacro']; // roomMacro: 채팅방 봇 매크로 부르기 { item, rev? }(서버가 확인, server/src/roomBot.js), fromThread: 스레드 답글을 채널에도 올린 글의 원글 번호(서버가 확인), fromThreadFiles: 그 답글에 붙은 파일 수(표시만), draftId: 판정 요청이 달린 봇 답 글 번호(서버가 정함)
 // 서버가 준 meta 가운데 내용이 들어갈 수 있는 칸. 풀기 전에 지워, 잠긴 덩어리에서 나온 값만 화면·찾기·AI 로 가게 합니다.
 const CONTENT_META = ['title', 'sources', 'note', 'text', 'body', 'quotes', 'questionBasis', 'ladder', 'l10n', 'consult', 'relay'];
 // 봇이 다시 쓴 글에 접어 붙이는 에이전트 원문(b.relay { original }): 봇 글에만, 원문은 본문과 같은 글자 수 상한 안에서 따로 잠가요(msg.relay).
@@ -95,6 +106,16 @@ function badConsultChoice(c, labels = null) {
   if (!CONSULT_CHOICES.includes(choice) || (labels && choice !== 'other' && !labels.includes(choice))) return true;
   if (choice === 'other') return !String(c.note ?? '').trim();
   return typeof c.optionText !== 'string' || !c.optionText.trim();
+}
+// 채팅방 봇 항목의 문구 칸을 다듬고 확인해요(잠그기 전). 문구는 비울 수 없고, 매크로는 / 뒤에 쓰는 이름(띄어쓰기 없음)과 한 줄 설명을 함께 잠가요.
+function roomBotValue(kind, v) {
+  const text = String(v.text ?? '').trim();
+  if (!text) throw refuse('empty', 'errors.empty');
+  if (text.length > ROOM_BOT_TEXT_MAX) throw refuse('too_long', 'core.content.tooLong', { limit: ROOM_BOT_TEXT_MAX, size: text.length });
+  if (kind !== 'macro') return { text };
+  const name = String(v.name ?? '').trim().replace(/^\/+/, '');
+  if (!ROOM_MACRO_NAME_RE.test(name)) throw refuse('bad_room_macro_name', 'core.content.badRoomMacroName', { max: 32 });
+  return { name, desc: oneLine(v.desc, ROOM_MACRO_DESC_MAX), text };
 }
 // 서비스 봇 글의 봇 이름 칸(core/botName.mjs svcNameField 와 같은 규칙. 이 파일은 server/test/support 에 사본이 있어 다른 핵심 모듈을 더 들이지 않아요)
 const svcNameField = (m) => {
@@ -135,6 +156,8 @@ const PLAIN_BODY = [
   ['POST', `/api/me/bot/unpin`], ['POST', `/api/rooms/${ID}/messages/${ID}/bot-continue`], ['POST', `/api/rooms/${ID}/bot-chain/stop`],
   // 넘기기 카드 상태(3b): { state } 만 보내요(제목·요약은 봇 답의 잠긴 본문 안)
   ['PATCH', `/api/rooms/${ID}/messages/${ID}/bot-handoff`],
+  // 채팅방 봇 켜기·끄기·이름(채널 제목처럼 평문). 문구·매크로는 아래 seal 의 #sealRoomBotItem 이 잠가요.
+  ['PATCH', `/api/rooms/${ID}/bot`],
   // 나만 읽는 잠긴 값(방 기억): 본문은 이미 내 공개 열쇠로 잠근 값이에요(core/sealed.mjs, 서버는 읽지 못함).
   ['PUT', `/api/me/sealed/[a-z]{1,20}:[A-Za-z0-9_-]{1,64}`],
   // 작업 공간 상태(docs/features.md "작업 공간"): 있음·상태·플랫폼만 평문이고, 보이기용 값(sealed)은 이미 내 공개 열쇠로 잠근 값이에요.
@@ -570,6 +593,8 @@ export class Content {
     }
     if (method === 'PUT' && (m = /^\/api\/rooms\/(\d+)\/direction$/.exec(p))) return this.#sealDirection(Number(m[1]), body);
     if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/direction\/answers$/.exec(p))) return this.#sealDirectionAnswer(Number(m[1]), body);
+    if (method === 'POST' && (m = /^\/api\/rooms\/(\d+)\/bot\/items$/.exec(p))) return this.#sealRoomBotItem(Number(m[1]), null, body);
+    if (method === 'PATCH' && (m = /^\/api\/rooms\/(\d+)\/bot\/items\/(\d+)$/.exec(p))) return this.#sealRoomBotItem(Number(m[1]), Number(m[2]), body);
     if (method === 'PATCH' && (m = /^\/api\/rooms\/(\d+)$/.exec(p))) {
       let out = body.aiGuide !== undefined ? await this.#sealGuide(Number(m[1]), body) : body;
       if (out.link !== undefined) out = await this.#sealLink(Number(m[1]), out);
@@ -1126,6 +1151,28 @@ export class Content {
     return { ...b, link: this.#sealWith(current, roomId, KIND.link, { by, text: value }), linkKey: current.keyVersion };
   }
 
+  // 채팅방 봇 항목(room.bot, 서버 roomBot.js): 문구와 매크로 이름·설명을 한 덩어리로 잠가요. 평문으로는 종류·동작·켬/끔·순서·판 번호만 보내요.
+  // 고칠 때 문구 칸을 하나라도 바꾸면 지금 항목을 풀어 바꾸지 않은 칸을 채우고 같은 항목 식별자(item)로 다시 잠가요(열 수 없는 항목은 모든 칸을 새로 받아야 해요).
+  async #sealRoomBotItem(roomId, itemId, b) {
+    if (itemId === null && !ROOM_BOT_KINDS.includes(b.kind)) throw refuse('bad_room_bot', 'errors.bad_room_bot');
+    const plain = itemId === null ? { kind: b.kind } : { baseRev: b.baseRev };
+    for (const k of ['mode', 'on', 'sort']) if (b[k] !== undefined) plain[k] = b[k];
+    if (itemId !== null && ['name', 'desc', 'text'].every((k) => b[k] === undefined)) return plain;
+    let kind = b.kind, uid = '', now = {};
+    if (itemId !== null) {
+      const raw = ((await this.api('GET', `/api/rooms/${roomId}/bot`))?.items || []).find((it) => it?.id === itemId);
+      if (!raw) throw refuse('no_room_bot_item', 'errors.no_room_bot_item', {}, 404);
+      kind = raw.kind;
+      const opened = this.openRoomBotItem(raw, roomId);
+      if (!opened.locked) ({ uid, ...now } = opened);
+    }
+    const value = roomBotValue(kind, { name: b.name ?? now.name, desc: b.desc ?? now.desc, text: b.text ?? now.text });
+    const current = await this.vault.currentRoomKey(roomId);
+    const sealed = this.#sealWith(current, roomId, KIND.roomBot, { by: this.#me(), item: uid || newMid(), kind, ...value });
+    if (sealed.length > ROOM_BOT_SEALED_MAX) throw refuse('too_long', 'errors.too_long');
+    return { ...plain, sealed, keyVersion: current.keyVersion };
+  }
+
   // ---------- 풀기(받은 응답·실시간 이벤트)
 
   // 잠긴 글을 풀고, 안에 적힌 글쓴이(by)가 서버가 알려 준 글쓴이(authorId)와 같은지 봅니다.
@@ -1250,7 +1297,7 @@ export class Content {
     }
     delete out.purged;
     // 서버가 만든 안내 글(누가 AI 지침을 바꿨다 등)만 평문입니다. 그 밖의 글이 잠기지 않은 채 오면 열 수 없는 글로 봅니다.
-    if (m.kind === 'system') return out;
+    if (m.kind === 'system') return m.meta?.event === 'room_bot' ? this.#openRoomBotPost(m, out) : out;
     // 서버가 준 meta 에 내용처럼 보이는 칸이 있으면 지웁니다. 제목·조사한 곳·메모는 잠긴 덩어리에서 나온 값만 씁니다.
     const serverConsult = out.meta.consult;
     const serverRelay = out.meta.relay;
@@ -1517,6 +1564,53 @@ export class Content {
     }
   }
 
+  /**
+   * 채팅방 봇 항목 하나를 풀어요(GET·POST·PATCH /api/rooms/:id/bot… 의 items[]·item). 잠근 사람(sealedBy)과 종류가 잠긴 안의 값과 같아야 해요.
+   * 푼 항목: { id, kind, mode, on, sort, rev, …, uid, text, name?, desc? }. 못 풀면 글자 칸을 비우고 locked('waiting'|'failed')를 붙여요.
+   */
+  openRoomBotItem(it, roomId) {
+    if (!it || typeof it !== 'object' || typeof it.sealed !== 'string') return it;
+    const { sealed, keyVersion, ...out } = it;
+    try {
+      const c = this.#roomBotValue(roomId, keyVersion, sealed);
+      if (c.by !== it.sealedBy || c.kind !== it.kind) throw new e2ee.E2eeError('decrypt_failed', '잠근 사람이나 종류가 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+      return { ...out, uid: c.item, text: c.text, ...(c.kind === 'macro' ? { name: c.name, desc: c.desc } : {}) };
+    } catch (e) {
+      return { ...out, text: '', ...(it.kind === 'macro' ? { name: '', desc: '' } : {}), locked: lockOf(e) };
+    }
+  }
+
+  // 채팅방 봇의 잠긴 값 하나를 풀고 모양을 봐요(항목·봇 글이 같이 씀)
+  #roomBotValue(roomId, keyVersion, sealed) {
+    const c = JSON.parse(this.vault.decryptForRoom(roomId, KIND.roomBot, keyVersion, sealed));
+    if (!c || typeof c !== 'object' || !Number.isSafeInteger(c.by) || typeof c.item !== 'string' || !c.item || !ROOM_BOT_KINDS.includes(c.kind) || typeof c.text !== 'string'
+      || (c.kind === 'macro' && (typeof c.name !== 'string' || !ROOM_MACRO_NAME_RE.test(c.name) || typeof c.desc !== 'string'))) {
+      throw new e2ee.E2eeError('decrypt_failed', '채널 봇 항목의 모양이 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+    }
+    return c;
+  }
+
+  // 서버가 올린 채팅방 봇 글(kind 'system', meta.event 'room_bot'): meta.roomBot 의 잠긴 값을 풀어 text(·name·desc)로 바꿔요.
+  // 잠긴 안의 종류가 글의 event 와, 잠근 사람이 meta 의 by 와 같아야 해요. 못 풀면 text 를 비우고 locked 를 붙여요(화면은 기본 문구로 그림).
+  #openRoomBotPost(m, out) {
+    const rb = out.meta.roomBot;
+    if (!rb || typeof rb !== 'object' || Array.isArray(rb)) {
+      delete out.meta.roomBot;
+      return out;
+    }
+    const people = (Array.isArray(rb.people) ? rb.people : []).filter((p) => Number.isSafeInteger(p?.id)).map((p) => ({ id: p.id, name: typeof p.name === 'string' ? p.name : '' }));
+    const base = { event: ROOM_BOT_KINDS.includes(rb.event) ? rb.event : '', item: Number.isSafeInteger(rb.item) ? rb.item : null, people,
+      botName: oneLineName(rb.botName, 40), ...(Number.isSafeInteger(rb.replyTo) ? { replyTo: rb.replyTo } : {}) };
+    try {
+      const c = this.#roomBotValue(m.roomId, rb.keyVersion, rb.sealed);
+      if (c.kind !== rb.event || c.by !== rb.by) throw new e2ee.E2eeError('decrypt_failed', '잠근 사람이나 종류가 맞지 않아요.'); // hangul-ok: 화면에는 e2ee PLAIN 표의 글이 보이고 이 글은 로그용(logDetail)
+      out.meta.roomBot = { ...base, text: c.text, ...(c.kind === 'macro' ? { name: c.name, desc: c.desc } : {}) };
+    } catch (e) {
+      out.meta.roomBot = { ...base, text: '', locked: lockOf(e) };
+    }
+    return out;
+  }
+
   #openGuide(room) {
     const { aiGuideKey, aiGuideBy, ...out } = room;
     if (!room.aiGuide) return { ...out, aiGuide: '' };
@@ -1586,6 +1680,22 @@ export class Content {
       return { ...out, rooms: Array.isArray(out.rooms) ? out.rooms.map((r) => (r.last ? { ...r, last: this.#preview(r.last) } : r)) : out.rooms };
     }
     if (/^\/api\/rooms\/\d+\/decisions\/export$/.test(p)) return this.#openExport(out);
+    // 채팅방 봇(GET /bot 과 쓰는 경로의 응답 { bot, items, item? }): 항목을 풀고, 같은 항목 식별자(uid)가 두 번 나오면 뒤의 것은 열 수 없는 항목으로 봐요.
+    if (/^\/api\/rooms\/\d+\/bot(\/items(\/\d+)?)?$/.test(p)) {
+      const roomId = Number(p.split('/')[3]);
+      const seen = new Set();
+      const once = (it) => {
+        const x = this.openRoomBotItem(it, roomId);
+        if (!x?.uid) return x;
+        if (seen.has(x.uid)) {
+          const { uid, ...rest } = x;
+          return { ...rest, text: '', ...(x.kind === 'macro' ? { name: '', desc: '' } : {}), locked: 'failed' };
+        }
+        seen.add(x.uid);
+        return x;
+      };
+      return { ...out, ...(Array.isArray(out.items) ? { items: out.items.map(once) } : {}), ...(out.item ? { item: this.openRoomBotItem(out.item, roomId) } : {}) };
+    }
     // 새 답글이 있는 내 스레드(알림 목록): 스레드마다 실린 원글을 풀어요.
     if (p === '/api/my-threads/unread' && Array.isArray(out.threads)) return { ...out, threads: out.threads.map((t) => (t?.root && typeof t.root === 'object' ? { ...t, root: this.openMessage(t.root) } : t)) };
     const o = { ...out };

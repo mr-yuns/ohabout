@@ -47,6 +47,7 @@ import { LEGACY_STAGES, StagesError, defaultStages, advanceState, canActOnStage,
 import { isEmoji } from './reactionEmoji.mjs';
 import { createSvcBots } from './svcBots.js';
 import { createSvcTriggers } from './svcTriggers.js';
+import { createRoomBot } from './roomBot.js';
 import { lockSvcSecretKey, openSvcSecretKey, rotateSvcSecretKey } from './svcSeal.js';
 import { createGithubProvider } from './connectors/github.js';
 import { createGitlabProvider } from './connectors/gitlab.js';
@@ -3329,6 +3330,7 @@ export function createRoomServer({
     setMember(room.id, target.id, role, 'none', lastId, now(), joinFloor(room, lastId));
     q.bumpPlanRevision.run(room.id);
     memberChanged(room.id, target.id);
+    roomBot.onJoin(room, target); // 채팅방 봇의 입장 인사: 구성원 줄을 넣은 뒤라 들어온 사람도 받아요
     notifyUser(target.id, 'invited', { roomId: room.id, roomTitle: room.title, from: by.name });
     sendTo(target.id, { type: 'rooms.changed' });
     return true;
@@ -3451,6 +3453,10 @@ export function createRoomServer({
         out.poll = { votes: m.deleted ? [] : [...(votes.get(m.id) || [])].sort(([a], [b]) => a - b).map(([choice, users]) => ({ choice, users })) };
       }
       if (m.meta?.game) out.game = gameOuts.get(m.id) || null;
+      // 채팅방 봇 글(roomBot.js): 저장한 사람 번호에 지금 이름을 붙여요(지운 계정은 "삭제된 계정")
+      if (m.kind === 'system' && m.meta?.event === 'room_bot' && Array.isArray(m.meta.roomBot?.people)) {
+        out.meta = { ...m.meta, roomBot: { ...m.meta.roomBot, people: m.meta.roomBot.people.map((id) => ({ id, name: q.userById.get(id)?.name || '' })) } };
+      }
       if (questionDecisions.has(m.id)) out.questionDecisions = [...questionDecisions.get(m.id).records.values()];
       const t = stats.get(m.id);
       if (t) {
@@ -4418,6 +4424,9 @@ export function createRoomServer({
     }
     // 봇 글이 쓴 플랫폼(그 대화의 봇 플랫폼). 나중에 플랫폼을 바꿔도 지난 글은 쓴 플랫폼 그대로 보여요.
     if (asAi && me.ai && me.ai !== 'none') meta.botPlatform = me.ai;
+    // 채팅방 봇 매크로(roomBot.js checkMacro): 채널 본문의 사람 글만. 문구 매크로는 글을 넣은 뒤 서버가 봇 글로 답하고, 에이전트 매크로는 표지만 남겨요.
+    const roomMacro = input.meta?.roomMacro !== undefined ? roomBot.checkMacro(destination, user, input.meta.roomMacro, { kind, asAi, threadId, aiMentions }) : null;
+    if (roomMacro) meta.roomMacro = roomMacro.meta;
     // 댓글이 달리기 전의 스레드 참여자(원글 작성자와 댓글을 단 사람들): 새 댓글을 알릴 사람입니다.
     const followers = threadRoot
       ? [...new Set([threadRoot.author_id, ...q.threadAuthors.all(JSON.stringify([threadId])).map((a) => a.author_id)])].filter((id) => memberIds(roomId).has(id))
@@ -4500,6 +4509,7 @@ export function createRoomServer({
       if (threadId) q.touchRoom.run(now(), roomId);
       created.push(messageOut(Number(r.lastInsertRowid)));
     }
+    if (roomMacro?.reply) created.push(messageOut(roomBot.macroReply(destination, user, created[0].id, roomMacro.meta.item)));
     for (const m of created) broadcastMessage(roomId, m, 'message.created', m.id === created[0].id ? replyRecipient : null);
     if (handoffDone) broadcastMessage(roomId, messageOut(handoffDone.card.id), 'message.updated');
     if (clientId) {
@@ -5128,6 +5138,7 @@ export function createRoomServer({
     if (room.kind === 'feature') q.bumpPlanRevision.run(roomId);
     removeMember(roomId, user.id);
     memberNote(room, user, role, false);
+    roomBot.onLeave(room, user); // 채팅방 봇의 나감 문구(남은 사람만 받음)
     dropTasksOf(roomId, user.id);
     // 나간 사람이 방 열쇠를 알고 있으므로, 다음 글부터 새 열쇠를 쓰게 합니다(모든 방이 구성원마다 잠근 방 열쇠를 씁니다).
     // 나간 사람 몫으로 서버에 둔 잠긴 열쇠 줄과 열쇠 요청도 지웁니다(나간 뒤에는 이 방의 열쇠를 서버에서 받을 길이 없게).
@@ -5177,6 +5188,8 @@ export function createRoomServer({
     'DELETE FROM room_prefs WHERE room_id = ?',
     'DELETE FROM room_keys WHERE room_id = ?',
     'DELETE FROM room_workspaces WHERE room_id = ?',
+    'DELETE FROM room_bot_items WHERE room_id = ?', // 채팅방 봇 항목과 설정(roomBot.js)
+    'DELETE FROM room_bots WHERE room_id = ?',
     "DELETE FROM key_requests WHERE kind = 'room' AND target_id = ?",
     'DELETE FROM members WHERE room_id = ?',
     'DELETE FROM rooms WHERE id = ?',
@@ -5880,6 +5893,10 @@ export function createRoomServer({
     hookBase: (req) => { try { return originOf(req).replace(/\/+$/, ''); } catch { return ''; } },
   });
   svc.attach(svcTrig);
+  // 채팅방 봇(roomBot.js): 채널마다 하나. 입장 인사·나감 문구·문구 매크로의 답은 서버가 잠긴 문구를 복사해 바로 올려요.
+  const roomBot = createRoomBot({
+    db, now, HttpError, auth, visibleRoom, requireMember, requireWritable, q, isDm, canEditContext, currentKey, sealedValue, broadcastRoom, broadcastMessage, messageOut,
+  });
   // 외부 연결 바탕(svcConnect.js): 공급자 모듈은 svcProviders 로 꽂아요. ohabout 쪽 메일은 가입 인증번호를 받는 서버(SIGNUP_CODE)이거나
   // 허용한 회사 도메인의 메일일 때 "확인된 메일"로 봐요(Slack·Jira 메일 자동 잇기, 결정 22).
   const svcConnect = createSvcConnect({
@@ -5936,6 +5953,7 @@ export function createRoomServer({
     ...svc.routes(R, T),
     ...svcTrig.routes(R, T),
     ...svcConnect.routes(R, T),
+    ...roomBot.routes(R, T),
     R('GET', '/api/admin/settings', (req) => { adminOnly(req); return { settings: adminSettings() }; }),
     // 승인을 꺼도 이미 기다리던 신청은 그대로 둡니다(관리자가 직접 승인하거나 거절).
     R('PATCH', '/api/admin/settings', (req, b) => {
@@ -7604,6 +7622,7 @@ export function createRoomServer({
       setMember(roomId, user.id, '', 'none', lastId, t, joinFloor(room, lastId));
       q.bumpPlanRevision.run(roomId);
       memberChanged(roomId, user.id);
+      roomBot.onJoin(room, user); // 채팅방 봇의 입장 인사(구성원 줄을 넣은 뒤)
       sendTo(user.id, { type: 'rooms.changed' });
       keysChanged([user.id], 'room', roomId);
       return roomSnapshot(roomId, user.id);

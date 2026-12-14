@@ -119,6 +119,7 @@ export default {
     badAiMentionReply: '봇 호출 원문을 확인해 주세요.',
     badBotHandoff: '넘기기 카드를 확인해 주세요.',
     badBotHandoffReply: '넘기기 카드의 답글을 확인해 주세요.',
+    badRoomMacroName: (p) => `매크로 이름은 띄어쓰기 없이 글자·숫자·_·-로 ${p.max}자까지 입력해 주세요.`,
     quotedTooLong: '선택한 메시지와 질문이 너무 길어요. 조금 줄여 주세요.',
     quotedTooLongEdit: '선택한 메시지와 질문을 합치면 너무 길어요. 질문을 짧게 수정해 주세요.',
     cannotOpenEdit: '열 수 없는 메시지는 수정할 수 없어요.',

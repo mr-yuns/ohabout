@@ -645,6 +645,37 @@ export function openDb(path) {
     updated_at TEXT NOT NULL,
     PRIMARY KEY (room_id, user_id)
   )`);
+  // 채팅방 봇(채널마다 하나, server/src/roomBot.js): 켬/끔·이름(채널 제목처럼 평문, 비우면 앱이 기본 이름으로 그림)·판 번호만 둬요.
+  // rev 는 봇 설정이나 항목이 바뀔 때마다 올라요(구성원 앱이 실시간 알림 room.bot.changed 를 받고 다시 읽음). 다이렉트 메시지에는 줄이 없어요.
+  db.exec(`CREATE TABLE IF NOT EXISTS room_bots (
+    room_id INTEGER PRIMARY KEY REFERENCES rooms(id),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    name TEXT NOT NULL DEFAULT '',
+    rev INTEGER NOT NULL DEFAULT 0,
+    updated_by INTEGER REFERENCES users(id),
+    updated_at TEXT NOT NULL
+  )`);
+  // 채팅방 봇의 항목: 입장 인사(join)·나감 문구(leave)는 방마다 하나, 매크로(macro)는 30개까지(roomBot.js ROOM_MACROS_MAX).
+  // 문구·매크로 이름·설명은 앱이 방 열쇠로 잠근 sealed(core/content.mjs 의 room.bot)라 서버는 읽지 못해요. key_version 은 그 열쇠 번호,
+  // sealed_by 는 잠근 사람(앱이 잠긴 안의 by 와 맞춰 봄)이에요. mode 는 매크로의 동작(text: 서버가 문구를 바로 올림, agent: 부른 사람의 봇이 일함).
+  db.exec(`CREATE TABLE IF NOT EXISTS room_bot_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id INTEGER NOT NULL REFERENCES rooms(id),
+    kind TEXT NOT NULL CHECK (kind IN ('join', 'leave', 'macro')),
+    mode TEXT NOT NULL DEFAULT 'text' CHECK (mode IN ('text', 'agent')),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    sealed TEXT NOT NULL,
+    key_version INTEGER NOT NULL,
+    sealed_by INTEGER REFERENCES users(id),
+    rev INTEGER NOT NULL DEFAULT 1,
+    sort INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users(id),
+    updated_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+  db.exec('CREATE INDEX IF NOT EXISTS room_bot_items_room ON room_bot_items (room_id, kind, sort, id)');
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS room_bot_items_one ON room_bot_items (room_id, kind) WHERE kind != 'macro'");
   // 사람의 봇(docs/features.md "봇"): 계정이 아니라 사람에게 딸린 이름표예요. 별칭은 다른 사람이 @별칭 으로 불러야 해서 평문으로 둬요.
   // alias_key 는 겹침 확인용 정규화 값(NFKC·공백 없앰·소문자, server.js botNameKey 와 같음)이에요.
   db.exec(`CREATE TABLE IF NOT EXISTS personal_bots (
@@ -1407,6 +1438,11 @@ export function eraseAccountData(db, userId, at, grantProofKey) {
       'DELETE FROM user_sealed WHERE user_id = ?1',
       'DELETE FROM memos WHERE user_id = ?1',
       'DELETE FROM room_workspaces WHERE user_id = ?1',
+      // 채팅방 봇: 지운 사람이 잠근 문구는 지우고(봇 지침·링크처럼), 만든·고친 사람 표시만 비워요. 이미 올라간 봇 글은 방에 그대로 남아요.
+      'DELETE FROM room_bot_items WHERE sealed_by = ?1',
+      'UPDATE room_bot_items SET created_by = NULL WHERE created_by = ?1',
+      'UPDATE room_bot_items SET updated_by = NULL WHERE updated_by = ?1',
+      'UPDATE room_bots SET updated_by = NULL WHERE updated_by = ?1',
       'DELETE FROM bot_calls WHERE owner_id = ?1 OR caller_id = ?1',
       // 서비스 봇(서비스 봇 설계안 2.1절): 지운 사람의 봇과 배치·대기열·실행·감사 기록·트리거·받기 주소를 모두 지워요(서버가 먼저 방마다 안내 줄을 남김. 여기는 빠진 것이 없게 한 번 더).
       // 남의 봇을 부른 요청은 봉한 본문째 지우고, 실행·감사 기록의 부른 사람·행위자 표시만 비워요.

@@ -796,4 +796,17 @@ export default {
   org_only_space: '회사 전용 계정은 회사 워크스페이스에만 넣을 수 있어요.',
   org_scope_denied: '이 계정은 바꿀 수 없어요.',
   public_mail_code_off: '이 서버는 가입 때 이메일 인증을 하지 않아 켤 수 없어요.',
+  // 채팅방 봇(server/src/roomBot.js)
+  dm_room_13: '다이렉트 메시지에는 채널 봇이 없어요.',
+  not_owner_5: '채널 봇은 채널을 만든 사람이나 관리자만 바꿀 수 있어요.',
+  bad_room_bot: '채널 봇 설정 값이 맞지 않아요.',
+  bad_room_bot_name: (p) => `채널 봇 이름은 한 줄로 ${p.max}자까지 입력할 수 있어요.`,
+  too_many_room_macros: (p) => `매크로는 ${p.max}개까지 만들 수 있어요.`,
+  room_bot_item_exists: '이미 있는 항목이에요. 있는 항목을 수정해 주세요.',
+  no_room_bot_item: '채널 봇 항목을 찾을 수 없어요.',
+  room_bot_stale: '다른 사람이 먼저 바꿨어요. 바뀐 내용을 확인하고 다시 저장해 주세요.',
+  bad_room_macro: '매크로는 채널 본문에서 사람이 보내는 메시지로만 쓸 수 있어요.',
+  room_macro_off: '이 매크로는 지금 쓸 수 없어요.',
+  room_macro_changed: '매크로가 바뀌었어요. 다시 선택해 주세요.',
+  room_macro_needs_bot: '이 매크로는 내 봇이 맡아요. 내 봇을 켠 뒤 다시 보내 주세요.',
 };

@@ -118,6 +118,7 @@ export default {
     badAiMentionReply: 'Check the original message that called the bot.',
     badBotHandoff: 'Check the handoff card.',
     badBotHandoffReply: 'Check the reply on the handoff card.',
+    badRoomMacroName: (p) => `A macro name can be up to ${p.max} letters, numbers, _ or - with no spaces.`,
     quotedTooLong: 'The selected messages and the question are too long. Shorten them a little.',
     quotedTooLongEdit: 'The selected messages and the question together are too long. Shorten the question.',
     cannotOpenEdit: "You can't edit a message that can't be opened.",
