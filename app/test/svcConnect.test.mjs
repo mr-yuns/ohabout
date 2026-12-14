@@ -221,7 +221,7 @@ test('설정 › 연결 틀: 관리자는 서버 묶음(공개 주소·다시 �
   assert.match(admin, /관리자에게만 보여요/);
   assert.match(admin, /https:\/\/ohabout\.example\.com/);
   assert.match(admin, /바깥에서 닿아요/);
-  assert.match(admin, /다시 확인/);
+  assert.doesNotMatch(admin, /다시 확인/, '공개 주소 다시 확인은 당겨서 새로 고침으로(U-082)');
   assert.match(admin, /GitHub 앱이 없어요.*GitHub Enterprise에 만들기….*github\.com에 만들기/, 'GitHub 앱은 전용 줄(PR 9)');
   assert.match(admin, /아직 연결한 서비스가 없어요.*이 서버에서 연결할 수 있는 서비스: GitLab · Jira/);
   assert.match(admin, /Jira 연결/, '손으로 잇는 공급자');
@@ -265,5 +265,5 @@ test('외부 요청 줄(Mac 홈 탭·알림 목록): 누가·어디서·첫 줄(
   assert.match(app, /svcExtAsks: svc\.enabled \? svc\.extAsks : \[\], onSvcExtAct: svcExtAct/);
   assert.match(app, /window\.room\.api\('GET', `\/api\/svc-runs\/\$\{runId\}\/where`\)/);
   assert.match(read('electron/main.mjs'), /const openForApp = \(url\) => inviteForApp\(url\) \|\| svcRunForApp\(url\);/);
-  assert.match(read('src/dialogs/Settings.jsx'), /\.\.\.\(connOn \? \[\{ id: 'connections', group: 'personal', label: '연결'/);
+  assert.match(read('src/dialogs/Settings.jsx'), /\.\.\.\(connOn \? \[\{ id: 'connections', group: 'personal', label: '서버·외부 계정 연결'/);
 });

@@ -2,7 +2,7 @@
 // 앱 정보, 로그아웃. 설정 첫 화면은 묶음 목록이고 줄을 누르면 한 화면씩 들어갑니다.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND_NAME, PUBLIC_SITE_ORIGIN, SUPPORT_EMAIL } from '@core/brand.mjs';
-import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, Skeleton, Spinner, Switch, errorText, haptic, putPhoto } from './parts.jsx';
+import { Avatar, AvatarColors, Busy, Choice, ConfirmSheet, ErrorLine, Field, Header, HelpFold, Icon, NavRow, Section, Sheet, SheetAction, Skeleton, Spinner, Switch, errorText, haptic, putPhoto, usePull } from './parts.jsx';
 import { usePhotoPicker } from './AccountPhoto.jsx';
 import { Match, Meter } from '@app/components/authParts.jsx';
 import { dateText, shortWhen } from '@app/lib/format.js';
@@ -41,20 +41,24 @@ const pushShortText = (t, state) => (PUSH_SHORT_KEY[state] ? t(`mobile.me.pushSh
 const ISO_TONE = { ok: 'ok', stale: 'warn', failed: 'bad' };
 const ISOLATION_STATE_KEY = { ok: 'stateOk', stale: 'stateStale', failed: 'stateFailed', unknown: 'stateUnknown', missing: 'stateUnknown', checking: 'stateChecking' };
 
-function Page({ title, onBack, children, right, tab = false }) {
+// onPull: 서버에서 읽어 보여 주는 화면은 당겨서 새로 고침(실패하면 맨 위 한 줄 + [다시 시도], 보이던 값은 그대로). 입력 화면은 주지 않아요.
+export function Page({ title, onBack, children, right, tab = false, onPull }) {
+  const pull = usePull(onPull);
+  const bind = onPull ? pull.bind : undefined;
+  const top = onPull ? pull.indicator : null;
   // 설정 탭의 첫 화면: 큰 제목, 뒤로 가기 없음(탭 막대로 오고 감). 안쪽 화면(계정·비밀번호 등)은 한 장씩 쌓입니다.
   if (tab) {
     return (
       <div className="screen tab-screen settings-tab">
         <BigHead title={title} />
-        <div className="scroll grouped"><BigTitle title={title} />{children}</div>
+        <div className="scroll grouped" {...bind}>{top}<BigTitle title={title} />{children}</div>
       </div>
     );
   }
   return (
     <div className="screen">
       <Header title={title} onBack={onBack} right={right} />
-      <div className="scroll grouped">{children}</div>
+      <div className="scroll grouped" {...bind}>{top}{children}</div>
     </div>
   );
 }
@@ -78,7 +82,8 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
     room.on('event', onEvent);
     return () => { live = false; room.off('event', onEvent); };
   }, [room]);
-  const load = useCallback(async () => {
+  // pulled: 당겨서 새로 고침이면 실패를 던져 맨 위 한 줄로 알리고, 보이던 값은 그대로 둬요.
+  const load = useCallback(async (pulled = false) => {
     if (!supported) return;
     try {
       const [b, u] = await Promise.all([room.api('GET', '/api/me/bot'), room.api('GET', '/api/me/bot/usage')]);
@@ -86,6 +91,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
       setAlias(b.bot.alias || '');
       setUsage(u);
     } catch (e) {
+      if (pulled) throw e;
       setUsage({ error: errorText(e) });
     }
   }, [room, supported]);
@@ -150,7 +156,7 @@ export function BotPage({ room, user, shared, onShared, toast, onBack, onMemory 
   const people = usage?.people || [];
   const rooms = usage?.rooms || [];
   return (
-    <Page title={t('settings.nav.bot')} onBack={onBack}>
+    <Page title={t('settings.nav.bot')} onBack={onBack} onPull={supported ? () => load(true) : undefined}>
       <Section footer={supported ? t('settings.bot.aliasDesc', { name: defaultName }) : t('settings.bot.noAlias')}>
         {supported ? (
           <div className="form-card">
@@ -770,11 +776,12 @@ export function PushPage({ room, push, toast, onBack }) {
   const [prefs, setPrefs] = useState(null);
   const [problem, setProblem] = useState('');
   const [state, setState] = useState(push?.state || 'off');
+  const fetchPrefs = useCallback(() => room.api('GET', '/api/me/push-prefs').then((r) => { setPrefs(r.prefs); setProblem(''); }), [room]);
   useEffect(() => {
-    room.api('GET', '/api/me/push-prefs').then((r) => setPrefs(r.prefs)).catch((e) => setProblem(errorText(e)));
+    fetchPrefs().catch((e) => setProblem(errorText(e)));
     const timer = setInterval(() => setState(push?.state || 'off'), 1000);
     return () => clearInterval(timer);
-  }, [room, push]);
+  }, [fetchPrefs, push]);
   const save = async (patch) => {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const before = prefs;
@@ -791,13 +798,13 @@ export function PushPage({ room, push, toast, onBack }) {
   };
   const unavailable = state === 'off'; // 이 빌드에서 알림을 쓸 수 없으면 스위치를 꺼 둬요(안내 문구와 어긋나지 않게)
   return (
-    <Page title={t('mobile.me.pushTitle')} onBack={onBack}>
+    <Page title={t('mobile.me.pushTitle')} onBack={onBack} onPull={async () => { setState(push?.state || 'off'); await fetchPrefs(); }}>
       <div className={`state-card ${state}`}>
         <Icon.Bell size={20} />
         <span>{pushStateText(t, state)}</span>
       </div>
       {state === 'ask' ? <div className="acts2" style={{ margin: '0 var(--left) 12px' }}><Busy className="btn primary wide" onClick={() => push.allow()} onError={(e) => toast(errorText(e), 'bad')}>{t('mobile.me.pushAllow')}</Busy></div> : null}
-      {problem && !prefs ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem}</p> : null}
+      {problem && !prefs ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); fetchPrefs().catch((e) => setProblem(errorText(e))); }}>{t('common.retry')}</button></p> : null}
       {!prefs && !problem ? <Skeleton rows={4} kind="rows" /> : null}
       {prefs ? (
         <>
@@ -948,14 +955,13 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
   const [askOnly, setAskOnly] = useState(null); // 회사 전용 가입을 켤지(true)·끌지(false) 묻는 중
   const [scoping, setScoping] = useState(false); // 회사 전용으로 바꿀 사람을 고르는 중
   const [scopeAsk, setScopeAsk] = useState(null); // { member, on } 회사 전용으로 바꾸거나 다시 열지 묻는 중
-  const load = useCallback(async () => {
-    try {
-      const o = await room.api('GET', '/api/org');
-      setOrg(o);
-      setProblem('');
-      if (o.me?.orgAdmin) setPending((await room.api('GET', '/api/org/pending')).users || []);
-    } catch (e) { setProblem(errorText(e)); }
+  const fetchOrg = useCallback(async () => {
+    const o = await room.api('GET', '/api/org');
+    setOrg(o);
+    setProblem('');
+    if (o.me?.orgAdmin) setPending((await room.api('GET', '/api/org/pending')).users || []);
   }, [room]);
+  const load = useCallback(() => fetchOrg().catch((e) => setProblem(errorText(e))), [fetchOrg]);
   useEffect(() => {
     load();
     const on = (m) => { if (m?.kind === 'org_pending') load(); };
@@ -1027,7 +1033,7 @@ export function OrgPage({ room, toast, onBack, focus = '' }) {
   const myRole = org?.me?.orgRole === 'main' ? t('mobile.me.roleMain') : org?.me?.orgRole === 'sub' ? t('settings.users.subAdmin') : t('mobile.me.roleMember');
   const initial = (name) => String(name || '?').trim()[0] || '?';
   return (
-    <Page title={t('settings.nav.org')} onBack={onBack}>
+    <Page title={t('settings.nav.org')} onBack={onBack} onPull={fetchOrg}>
       {problem && !org ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={() => { setProblem(''); load(); }}>{t('common.retry')}</button></p> : null}
       {!org && !problem ? <Skeleton rows={2} kind="rows" /> : null}
       {org ? (

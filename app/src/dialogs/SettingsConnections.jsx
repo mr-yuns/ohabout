@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BusyButton, Icon } from '../ui.jsx';
+import { BusyButton, ErrorLine, Icon } from '../ui.jsx';
+import PullRefresh from '../components/PullRefresh.jsx';
+import { usePullRefresh } from '../lib/usePullRefresh.js';
 import { useT } from '../lib/i18n.jsx';
 import { connLine, providerIcon } from '../lib/serviceBots.js';
 import { connStatusOf } from '../lib/svcText.js';
@@ -22,10 +24,15 @@ export function useSvcConnect(enabled) {
   const { t } = useT();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
+  // fetchData: 실패를 던져요(당겨서 새로 고침). load: 실패를 화면 글로 남겨요.
+  const fetchData = useCallback(async () => {
     if (!enabled) return;
-    try { setData(await window.room.api('GET', '/api/svc-connect')); setError(''); } catch (e) { setError(e?.message || t('settings.connections.loadFailed')); }
-  }, [enabled, t]);
+    setData(await window.room.api('GET', '/api/svc-connect'));
+    setError('');
+  }, [enabled]);
+  const load = useCallback(async () => {
+    try { await fetchData(); } catch (e) { setError(e?.message || t('settings.connections.loadFailed')); }
+  }, [fetchData, t]);
   useEffect(() => {
     void load();
     if (!enabled) return undefined;
@@ -33,7 +40,7 @@ export function useSvcConnect(enabled) {
   }, [enabled, load]);
   const needs = (data?.mine || []).concat(data?.serverConnections || []).filter((c) => ['relogin', 'admin', 'expiring'].includes(c.status)).length
     + (data?.admin && data?.server && !data.server.usable ? 1 : 0);
-  return { data, error, load, needs };
+  return { data, error, load, fetchData, needs };
 }
 
 function Chip({ status }) {
@@ -70,7 +77,7 @@ export const plainUrlProblem = (srv, t) => (PLAIN_URL_PROBLEM[srv?.problemCode] 
 
 export default function SettingsConnections({ conn, onToast }) {
   const { t } = useT();
-  const { data, error, load } = conn;
+  const { data, error, load, fetchData } = conn;
   const [adding, setAdding] = useState(null); // 손으로 잇는 공급자 id
   const [extId, setExtId] = useState('');
   const [label, setLabel] = useState('');
@@ -84,8 +91,14 @@ export default function SettingsConnections({ conn, onToast }) {
   const sl = useSlack(!!data && hasSlack);
   const hasGoogle = (data?.providers || []).some((p) => p.id === 'google');
   const gg = useGoogle(!!data && hasGoogle);
+  // 위로 당겨(또는 F5·⌘R) 새로 고침: 관리자면 서버 공개 주소도 다시 확인하고, 연결 목록·공급자 줄을 다시 읽어요([다시 확인] 단추 대신).
+  const pull = usePullRefresh(async () => {
+    if (data?.admin) await window.room.api('POST', '/api/svc-connect/server/check', {});
+    await fetchData();
+    await Promise.all([hasGithub && gh.load?.(), hasGitlab && gl.load?.(), hasJira && jr.load?.(), hasSlack && sl.load?.()].filter(Boolean));
+  });
   const own = (c) => (c.provider === 'gitlab' && !!gl.data) || (c.provider === 'jira' && !!jr.data) || (c.provider === 'slack' && !!sl.data) || (c.provider === 'google' && !!gg.st); // 공급자 자료를 받으면 공급자 줄이 따로 그려요
-  if (!data) return <><h2>{t('settings.nav.connections')}</h2>{error ? <p className="error-text" role="alert">{error}</p> : <p className="set-sub">{t('common.loading')}</p>}</>;
+  if (!data) return <><PullRefresh pull={pull} /><h2>{t('settings.nav.connections')}</h2>{error ? <ErrorLine text={error} onRetry={load} /> : <p className="set-sub">{t('common.loading')}</p>}</>;
   const srv = data.server || {};
   const providers = data.providers || [];
   const userProviders = providers.filter((p) => p.scope === 'user');
@@ -94,9 +107,6 @@ export default function SettingsConnections({ conn, onToast }) {
   const label0 = (id) => providers.find((p) => p.id === id)?.label || id;
   const drop = async (c, refresh = null) => {
     try { await window.room.api('DELETE', `/api/svc-connect/connections/${c.id}`); onToast(t('settings.connections.dropped', { provider: c.providerLabel })); await Promise.all([load(), refresh?.()]); } catch (e) { onToast(e.message, null, 'error'); }
-  };
-  const check = async () => {
-    try { await window.room.api('POST', '/api/svc-connect/server/check', {}); await load(); } catch (e) { onToast(e.message, null, 'error'); }
   };
   const unlink = async (i) => {
     try { await window.room.api('DELETE', `/api/svc-connect/identities/${i.provider}/${encodeURIComponent(i.extId)}`); onToast(t('settings.connections.unlinked')); await load(); } catch (e) { onToast(e.message, null, 'error'); }
@@ -118,6 +128,7 @@ export default function SettingsConnections({ conn, onToast }) {
   const allEmpty = noServer && noMine && noIds;
   return (
     <>
+      <PullRefresh pull={pull} />
       <h2>{t('settings.nav.connections')}</h2>
       <p className="set-sub">{t('settings.connections.sub')}</p>
 
@@ -134,7 +145,6 @@ export default function SettingsConnections({ conn, onToast }) {
             <small>{srv.publicUrl ? <code>{srv.publicUrl}</code> : <span className="conn-none">{t('settings.connections.empty')}</span>} · {t('settings.connections.publicUrlSub')}</small>
           </div>
           {reach.tone !== 'bad' && <span className={`conn-reach ${reach.tone}`}>{reach.tone === 'ok' ? <Icon.Check size={13} /> : null}{reach.text}</span>}
-          {data.admin && <BusyButton className="btn sm" onClick={check}>{t('settings.connections.recheck')}</BusyButton>}
         </div>
         {data.admin && hasGithub && <GithubServerRow gh={gh} serverName={serverNameOf(srv.publicUrl)} usable={!!srv.usable} onToast={onToast}
           onDrop={() => { const c = (data.serverConnections || []).find((x) => x.provider === 'github'); return c ? drop(c).then(gh.load) : null; }} />}

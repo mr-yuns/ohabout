@@ -7,19 +7,13 @@ import { confirmAction } from '@app/lib/confirmText.js';
 import { dateText, whenText } from '@app/lib/format.js';
 import { FEEDBACK_STATUSES, kindLabel, statusLabel } from '@app/lib/feedback.js';
 import { useT } from '@app/lib/i18n.jsx';
-import { Avatar, Busy, ConfirmSheet, Header, Icon, Section, Sheet, SheetAction, Skeleton, Switch, errorText, haptic } from './parts.jsx';
+import { Avatar, Busy, ConfirmSheet, Icon, Section, Sheet, SheetAction, Skeleton, Switch, errorText, haptic } from './parts.jsx';
+import { Page } from './Me.jsx';
 import './orgAdmin.css';
+import './reportsBlocks.css';
 
 const orgOf = (u) => !!u.domain && !isPublicDomain(u.domain);
 
-function Page({ title, onBack, children }) {
-  return (
-    <div className="screen">
-      <Header title={title} onBack={onBack} />
-      <div className="scroll grouped">{children}</div>
-    </div>
-  );
-}
 
 function Tags({ u, me, pending }) {
   const { t } = useT();
@@ -47,15 +41,14 @@ export function UsersAdminPage({ room, me, toast, onBack, onProfile }) {
   const [ask, setAsk] = useState(null); // 확인 시트 { title, note, confirm, danger, run }
   const [temp, setTemp] = useState(null); // 방금 만든 임시 비밀번호 { u, password, expiresAt }
   const [copied, setCopied] = useState(false);
-  const load = useCallback(async () => {
-    try {
-      const [u, s] = await Promise.all([room.api('GET', '/api/admin/users'), room.api('GET', '/api/admin/settings')]);
-      setUsers(u.users);
-      setSettings(s.settings);
-      setProblem('');
-      room.api('GET', '/api/admin/audit?limit=100').then((r) => setAudit(r.entries)).catch(() => {});
-    } catch (e) { setProblem(errorText(e)); }
+  const fetchAll = useCallback(async () => {
+    const [u, s] = await Promise.all([room.api('GET', '/api/admin/users'), room.api('GET', '/api/admin/settings')]);
+    setUsers(u.users);
+    setSettings(s.settings);
+    setProblem('');
+    room.api('GET', '/api/admin/audit?limit=100').then((r) => setAudit(r.entries)).catch(() => {});
   }, [room]);
+  const load = useCallback(() => fetchAll().catch((e) => setProblem(errorText(e))), [fetchAll]);
   useEffect(() => {
     load();
     const on = (m) => { if (m?.kind === 'pending' || m?.kind === 'org_pending') load(); };
@@ -104,7 +97,7 @@ export function UsersAdminPage({ room, me, toast, onBack, onProfile }) {
   const canReset = r && (r.canResetPassword ?? !orgOf(r));
   const askAct = ask ? confirmAction(ask.title) : null;
   return (
-    <Page title={t('settings.nav.users')} onBack={onBack}>
+    <Page title={t('settings.nav.users')} onBack={onBack} onPull={fetchAll}>
       <p className="page-lead">{t('settings.users.sub')}</p>
       {problem && !users ? <p className="inline-error page-error" role="alert"><Icon.Info size={16} /> {problem} <button type="button" className="link-btn" onClick={load}>{t('common.retry')}</button></p> : null}
       {!users && !problem ? <Skeleton rows={4} kind="rows" /> : null}

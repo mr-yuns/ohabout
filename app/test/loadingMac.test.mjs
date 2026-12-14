@@ -166,8 +166,9 @@ test('AI 진행 칸에서 움직이는 것은 하나: 첫 칸 전에는 반짝 �
   assert.match(chat, /<span className="part-label ai-shimmer">답을 쓰고 있어요<\/span>/);
 });
 
-test('설정 › 에이전트 연결: 처음 확인은 줄 알약만(점 자리 스피너), 머리 [다시 확인]은 누른 확인에만 스피너', () => {
+test('설정 › 에이전트 연결: 처음 확인은 줄 알약만(점 자리 스피너), 다시 확인은 머리 ↻ 대신 당겨서 새로 고침(U-082)', () => {
   const s = src('dialogs/Settings.jsx');
   assert.match(s, /setChecking\(refresh \? 'manual' : 'auto'\);/);
-  assert.match(s, /busy=\{checking === 'manual'\} busyLabel="확인하는 중"/);
+  assert.doesNotMatch(s, /set-head-action/);
+  assert.match(s, /const pull = usePullRefresh\(async \(\) => \{\n\s*const seq = \+\+loadSeq\.current;/);
 });

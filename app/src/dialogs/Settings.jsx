@@ -81,13 +81,15 @@ function SavedAccountsRow({ user, onSwitchAccount }) {
 }
 
 // 설정 › 계정 › 로그인한 기기: 서버가 아는 이 계정의 로그인 기기(폰·Mac). 다른 기기는 로그아웃시킬 수 있어요.
-function DevicesGroup({ onToast }) {
+function DevicesGroup({ onToast, refreshRef = null }) {
   const { t } = useT();
   const [list, setList] = useState(null);
   const [menu, setMenu] = useState(null);
   const [ask, setAsk] = useState(null);
   const [loadError, setLoadError] = useState('');
-  const load = () => window.room.api('GET', '/api/me/devices').then((r) => { setList(r.devices); setLoadError(''); }).catch((e) => setLoadError(e.message || t('account.devices.loadError')));
+  const fetchList = () => window.room.api('GET', '/api/me/devices').then((r) => { setList(r.devices); setLoadError(''); });
+  const load = () => fetchList().catch((e) => setLoadError(e.message || t('account.devices.loadError')));
+  if (refreshRef) refreshRef.current = fetchList;
   useEffect(() => { load(); }, [t]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list && !loadError) return null;
   if (loadError && !list) return (<><h3>{t('account.devices.title')}</h3><ErrorLine text={loadError} onRetry={() => { setLoadError(''); load(); }} /></>);
@@ -155,7 +157,10 @@ function SelfHide({ user, onUser, onToast }) {
   );
 }
 
-function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwitchAccount }) {
+function Account({ user, onUser, onToast, focusProfile, onDirty, onSwitchAccount, shown = true }) {
+  const devicesRef = useRef(null);
+  // 위로 당겨(또는 F5·⌘R) 새로 고침: 로그인한 기기 목록을 다시 읽어요(입력 칸은 그대로).
+  const pull = usePullRefresh(async () => { await devicesRef.current?.(); }, { disabled: !shown });
   const { t } = useT();
   const [name, setName] = useState(user.name);
   const [title, setTitle] = useState(user.title || '');
@@ -226,6 +231,7 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwi
   const closePw = () => { setPwOpen(false); setCur(''); setNext(''); setAgain(''); setError(''); };
   return (
     <>
+      <PullRefresh pull={pull} />
       <h2>{t('settings.nav.account')}</h2>
       <p className="set-sub">{t('account.sub')}</p>
       {/* 프로필 카드 하나: 위에 사진·이름, 가운데 칸, 아래에 저장(docs/design/screens/settings.md) */}
@@ -277,7 +283,7 @@ function Account({ user, onUser, onLogout, onToast, focusProfile, onDirty, onSwi
         <SavedAccountsRow user={user} onSwitchAccount={(id) => (dirty ? setAskSwitch({ id }) : onSwitchAccount(id))} />
       </div>
       {askSwitch && <Confirm title={askSwitch.id ? t('account.askSwitch') : t('account.askAdd')} confirmLabel={askSwitch.id ? t('account.saved.switch') : t('account.saved.add')} onClose={() => setAskSwitch(null)} onConfirm={() => { const id = askSwitch.id; setAskSwitch(null); onSwitchAccount(id); }} />}
-      <DevicesGroup onToast={onToast} />
+      <DevicesGroup onToast={onToast} refreshRef={devicesRef} />
       {pwOpen && (
         <Modal title={t('account.login.change')} size="sm" onClose={closePw}
           foot={<><button type="button" className="btn" onClick={closePw}>{t('common.cancel')}</button>
@@ -585,6 +591,18 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
     window.room.aiTools(null).then((t) => latest() && setTools(t)).catch(() => latest() && setTools({}));
     if (refresh) setModelsTick((n) => n + 1);
   };
+  // 위로 당겨(또는 F5·⌘R) 새로 고침: 연결 상태를 새로 확인해요. 실패는 맨 위 한 줄(보이던 줄은 그대로).
+  const pull = usePullRefresh(async () => {
+    const seq = ++loadSeq.current;
+    setChecking('manual');
+    try {
+      const [c, tl] = await Promise.all([window.room.checkAi(true), window.room.aiTools(null)]);
+      if (seq !== loadSeq.current) return;
+      setCheck(c);
+      setTools(tl);
+      setModelsTick((n) => n + 1);
+    } finally { if (seq === loadSeq.current) setChecking(false); }
+  }, { disabled: !shown });
   // 에이전트를 연결하거나 끊으면(다른 창에서 포함) 다시 읽습니다.
   useEffect(() => window.room.onAiChanged?.(() => load(false)), []);
   // 기본 AI 는 채널의 내 AI 로도 쓰여(새 방·초대받은 방) 대화로 쓰는 에이전트(Claude·Codex·ACP) 가운데 연결한 것에서 고릅니다.
@@ -616,7 +634,8 @@ function Ai({ prefs, onPrefs, onToast, shown = true }) {
   };
   return (
     <>
-      <h2 className="set-head">{t('settings.nav.ai')}<IconButton className="set-head-action" label={t('settings.agents.recheck')} title={t('settings.agents.recheck')} busy={checking === 'manual'} busyLabel={t('settings.agents.checking')} onClick={() => load(true)}><Icon.Refresh size={16} /></IconButton></h2>
+      <PullRefresh pull={pull} />
+      <h2>{t('settings.nav.ai')}</h2>
       <p className="set-sub">{t('settings.agents.sub')}</p>
       {/* 1. 기본값: 가장 자주 바꾸는 것이라 맨 위 */}
       <div className="set-group agent-group">
@@ -697,7 +716,8 @@ function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
   const [saving, setSaving] = useState(false);
   const [range, setRange] = useState(30); // 사용 기록 기간(7·30일)
   const [usage, setUsage] = useState(null); // null 불러오는 중 · { error } · 서버 묶음
-  const load = useCallback(async () => {
+  // pulled: 당겨서 새로 고침이면 실패를 던져 맨 위 한 줄로(보이던 사용 기록은 그대로)
+  const load = useCallback(async (pulled = false) => {
     if (!supported) return;
     try {
       const [b, u] = await Promise.all([window.room.api('GET', '/api/me/bot'), window.room.api('GET', '/api/me/bot/usage')]);
@@ -705,10 +725,12 @@ function BotSettings({ user, rooms: channels, prefs, onPrefs, onToast }) {
       setAlias(b.bot.alias || '');
       setUsage(u);
     } catch (e) {
+      if (pulled) throw e;
       setUsage({ error: e.message || t('settings.bot.usageFailed') });
     }
   }, [supported, t]);
   useEffect(() => { void load(); }, [load]);
+  const pull = usePullRefresh(() => load(true), { disabled: !supported });
   const saveAlias = async () => {
     const next = cleanAlias(alias);
     const problem = aliasProblem(next, t);

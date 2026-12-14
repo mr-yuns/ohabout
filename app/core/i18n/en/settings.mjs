@@ -575,7 +575,6 @@ export default {
     empty: 'Empty',
     publicUrlSub: 'GitHub, Slack, GitLab and Jira send events to this address',
     unreachable: 'Outside connections (GitHub, Slack, GitLab, Jira) are unavailable. The server public address is empty. Ask whoever runs the server to set an https address.',
-    recheck: 'Check again',
     noServerConn: 'No server connections',
     serverCan: 'Connections this server can create: {list}',
     serverNone: 'This server has no server-wide connections (such as a GitHub app) yet.',
