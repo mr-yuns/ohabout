@@ -108,8 +108,9 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   assert.match(bell, /<AlertsList \{\.\.\.list\} \/>/);
   assert.match(bell, /onTurn: close\(alerts\.onTurn\), onThread: close\(alerts\.onThread\), onAgent: close\(alerts\.onAgent\), onSvcAsk: close\(alerts\.onSvcAsk\)/);
   assert.match(bell, /모두 보기/);
-  // 머리: 모두 읽음 · 거르기(보기: 모두 / 안 읽은 것만 · 모두 읽음으로 표시). 읽음 표시는 스레드(방 서버 읽음 API)와 에이전트 새 답변(soloReadReply)에 이어져 있음
-  assert.match(bell, /label="모두 읽음으로 표시" disabled=\{!readable \|\| busy\} busy=\{busy\}/);
+  // 머리: 모두 읽음(한 곳, U-016) · 거르기(보기: 모두 / 안 읽은 것만). 읽음 표시는 스레드(방 서버 읽음 API)와 에이전트 새 답변(soloReadReply)에 이어져 있음
+  // 끊긴 동안은 흐림 + 말풍선(U-017)
+  assert.match(bell, /label="모두 읽음으로 표시" title=\{alerts\.offline && readable \? '연결되면 할 수 있어요\.' : undefined\} disabled=\{!readable \|\| busy\} aria-disabled=\{\(alerts\.offline && readable\) \|\| undefined\} busy=\{busy\}/);
   assert.match(bell, /label="거르기" aria-haspopup="menu"/);
   assert.match(bell, /안 읽은 것만/);
   assert.match(read('src/components/AlertsList.jsx'), /const turnRows = unreadOnly \? \[\] : \(turn\?\.mine \|\| \[\]\);/);
@@ -125,7 +126,8 @@ test('알림 판: 종 단추(위 막대 맨 오른쪽) 아래에 오른쪽 끝 �
   assert.match(css, /\.alerts-pop \{[^}]*max-height: 70vh;/);
   assert.match(css, /\.tb-bell \{[^}]*width: 46px; height: 46px;/);
   const app = read('src/App.jsx');
-  assert.match(app, /alerts=\{alertsProps\} alertsCount=\{alertsCount\(/);
+  assert.match(app, /alerts=\{alertsProps\} alertsCount=\{alertsTotal\}/);
+  assert.match(app, /const alertsTotal = alertsCount\(\{ turn: turns\.count,/); // 빈 오른쪽 칸 안내(U-018)와 같은 수
   assert.match(app, /onAlertsAll=\{\(\) => showList\('alerts'\)\}/); // 모두 보기 = 알림 목록 화면(둘째 칸)
   assert.match(app, /alerts=\{list === 'alerts' \? alertsProps : null\}/);
 });
