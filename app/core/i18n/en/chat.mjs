@@ -472,6 +472,8 @@ export default {
     noReceipt: "Can't open the send record for this reply. Reopen the window.",
     membersFail: "Couldn't load the owner list.",
     title: 'Share agent reply',
+    open: 'Share',
+    openTip: 'Share to a channel or direct message',
     to: 'Send to',
     search: 'Search channels or people',
     toList: 'Destinations',

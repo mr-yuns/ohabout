@@ -300,9 +300,10 @@ const AiEntry = memo(function AiEntry({ e, api, channel, working, last, unanswer
       {channel && e.roomContext && <ChannelContext info={e.roomContext} dm={channel.dm} />}
       {box && ShareBox ? <ShareBox initial={box === 'decision' ? decisionRequestDraft(plainAnswer) : plainAnswer} mode={box} canDecideReply={channel.canDecideReply} replyQuestion={box === 'reply' ? e.decisionReview : undefined} members={channel.members} roomId={channel.roomId} room={channel.dm} intentKey={channel.draftKey && `${channel.draftKey}:share:${e.id}:${box}`} files={fileParts([...entryParts(e), ...(e.changed || [])], folder)} onSubmit={channel.onShare} onComplete={shared} onCancel={() => setBox(null)} /> : (
         <div className={`ai-reply-actions${lastAi ? ' last' : ''}`}>
+          {/* 보낼 곳을 고르기 전이라 종류 없는 '공유'(창에서 고른 곳에 따라 [채널에 공유]·[다이렉트 메시지에 공유], U-051) */}
           {openShare && api.home && e.type === 'ai' && e.text?.trim() && <button type="button" className="link-btn"
-            title={shareLabel(false, t)}
-            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{shareLabel(false, t)}</button>}
+            title={t('chat.soloShare.openTip')}
+            onMouseDown={event => { if (!window.getSelection()?.isCollapsed) event.preventDefault(); }} onClick={sharePersonal}><Icon.Share size={14} />{t('chat.soloShare.open')}</button>}
           {/* 넘겨받은 요청의 답(3b)은 [방에 올리기](비밀값 검사·넘기기 카드의 답글)로만 나가요. 다른 공유·질문 길은 숨겨요. */}
           {e.handoff && channel?.HandoffPost && <channel.HandoffPost e={e} onToast={onToast} />}
           {ShareBox && !e.handoff && <button className="link-btn" onClick={() => setBox('share')}><Icon.Share size={14} />{shareLabel(channel.dm, t)}</button>}

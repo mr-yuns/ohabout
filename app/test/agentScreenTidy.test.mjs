@@ -107,3 +107,9 @@ test('머리 줄 브랜치는 작업 정보 칸과 같은 git 읽기 결과(U-04
   assert.match(home, /onGit=\{\(folders\) => setGitSeen\(\{ skey, folders \}\)\}/);
   assert.match(src('src/components/SessionInfo.jsx'), /onGitRef\.current\?\.\(next\);/);
 });
+
+test('작업 답의 공유 단추(U-051): 보낼 곳을 고르기 전에는 종류 없는 "공유"', () => {
+  const chat = src('src/components/AiChat.jsx');
+  assert.match(chat, /title="채널이나 다이렉트 메시지에 공유해요"[\s\S]{0,200}onClick=\{sharePersonal\}><Icon\.Share size=\{14\} \/>공유<\/button>/);
+  assert.doesNotMatch(chat, /shareLabel\(false, t\)/);
+});

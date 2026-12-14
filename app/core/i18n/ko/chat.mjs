@@ -478,6 +478,8 @@ export default {
     noReceipt: '이 답변의 전송 기록을 열 수 없어요. 창을 다시 열어 주세요.',
     membersFail: '담당자 목록을 불러오지 못했어요.',
     title: '에이전트 답변 공유',
+    open: '공유',
+    openTip: '채널이나 다이렉트 메시지에 공유해요',
     to: '보낼 곳',
     search: '채널이나 사람 검색',
     toList: '보낼 곳 목록',
