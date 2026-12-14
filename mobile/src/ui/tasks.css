@@ -110,11 +110,6 @@ html.kb .task-request textarea { min-height: 4.5rem; } /* 키보드가 떠 있�
 
 /* 에이전트 사용 한도(Mac 에서 연결한 플랫폼 모두, 한도를 모르면 "볼 수 없어요"): 탭의 짧은 줄 + 막대, 시트의 줄, 새 작업·작업 화면의 한 줄. 색은 있는 변수만 씁니다(경고 기준 이상은 --warn, 다 쓰면 --danger). */
 .limit-strip { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 0 16px 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); text-align: left; }
-/* 한도 줄 + 오른쪽 [새로고침](연결한 플랫폼 모두 다시 읽기, Mac 에이전트 탭 한도 줄 옆 단추와 같음) */
-.limit-strip-wrap { display: flex; align-items: center; gap: 8px; margin: 0 16px 8px; }
-.limit-strip-wrap > .limit-strip { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
-.limit-refresh { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); color: var(--sub); }
-.limit-refresh:active { background: var(--active); }
 .limit-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .limit-line { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: var(--fs-md); }
 .limit-line > b { flex: 0 0 7.5rem; width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } /* 이름 열 고정 폭: 플랫폼마다 %·막대 시작이 같은 자리(점검 PX-014) */

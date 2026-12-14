@@ -210,7 +210,7 @@ test('[새로고침](force): 60초 안이어도 연결한 플랫폼 모두를 �
   assert.deepEqual(t.calls, { claude: 2, codex: 2 }, '보통 읽기는 받아 둔 값');
 });
 
-test('[새로고침] 길: Mac IPC(ai:limitsAll force)·폰 원격(limits force)·폰 다리가 같은 force 를 넘겨요', async () => {
+test('[새로고침] 길: Mac IPC(ai:limitsAll force)·폰 원격(limits force)·폰 다리가 같은 force 를 넘기고, 폰은 당겨서 새로고침', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   assert.match(read('electron/main.mjs'), /handle\('ai:limitsAll', \(force\) => remoteLimitsNow\(force === true\)\)/);
@@ -219,5 +219,6 @@ test('[새로고침] 길: Mac IPC(ai:limitsAll force)·폰 원격(limits force)�
   assert.match(read('electron/remoteAi.mjs'), /case 'limits': return d\.limits \? await d\.limits\(a\?\.force === true\)/);
   assert.match(read('../mobile/src/bridge/remote.js'), /this\.request\('limits', force \? \{ force: true \} : \{\}\)/);
   assert.match(read('src/components/AgentLimits.jsx'), /className="agent-limits-refresh"[^\n]*onClick=\{refresh\}/);
-  assert.match(read('../mobile/src/ui/HomeAi.jsx'), /<LimitStrip data=\{limits\} onRefresh=\{refreshLimits\} busy=\{limitsBusy\} \/>/);
+  // 폰은 단추 대신 에이전트 탭을 아래로 당겨요(작업 목록과 함께 한도도 다시 읽기)
+  assert.match(read('../mobile/src/ui/HomeAi.jsx'), /usePull\(\(\) => Promise\.all\(\[load\(\{ pull: true \}\), refreshLimits\(\)\]\)\)/);
 });

@@ -199,14 +199,15 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
     } catch (e) { if (id === request.current && remote.mac?.sid === currentSid) setProblem(errorText(e)); }
     finally { if (id === request.current) { setRefreshing(false); setReading(false); } }
   }, [remote, room]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { bind, indicator, busy: pullBusy } = usePull(() => load({ pull: true }));
+  // 아래로 당겨 새로고침: 작업 목록과 함께 연결한 플랫폼 모두의 사용 한도도 다시 읽어요(2026-12-14 소유자 결정: 폰은 단추 대신 당기기, Mac 은 단추)
+  const { bind, indicator, busy: pullBusy } = usePull(() => Promise.all([load({ pull: true }), refreshLimits()]));
   const sid = mac?.sid || '';
   const offline = !mac || off;
   // 이 로그인에서 마지막으로 받은 작업 목록(Mac 이 꺼졌을 때 흐리게 보여 줄 것)
   const lastAny = offline ? [...lastSeen.entries()].filter(([k, v]) => k.startsWith(`${room.epoch ?? 0}:`) && v?.rows?.length).sort((a, b) => (b[1].at || 0) - (a[1].at || 0))[0]?.[1] : null;
   const lastRows = lastAny?.rows || null;
   const lastInfo = lastAny?.info || null;
-  const { data: limits, refresh: refreshLimits, busy: limitsBusy } = useLimitsRefresh(room, sid, active && !offline); // 연결한 플랫폼 모두의 사용 한도(Mac 이 받아 둔 값, Mac 이 꺼져 있거나 옛 Mac 이면 줄을 숨김)
+  const { data: limits, refresh: refreshLimits } = useLimitsRefresh(room, sid, active && !offline); // 연결한 플랫폼 모두의 사용 한도(Mac 이 받아 둔 값, Mac 이 꺼져 있거나 옛 Mac 이면 줄을 숨김)
   // 보낼 Mac이 바뀌거나 (다시) 켜질 때, 앱이 앞에 올 때, 이 탭으로 돌아올 때(실행 중 표시가 바뀜) 다시 받습니다.
   // gen: 같은 Mac 이 다시 시작돼 꺼졌다 켜진 것도 셉니다. 짧게 꺼졌다 켜지면 sid·offline 이 그대로라 예전에는 다시 받지 않았어요.
   useEffect(() => {
@@ -286,7 +287,7 @@ export default function HomeAi({ room, rooms = [], active, onOpen, bell = null, 
         {svcOn ? <AgentSeg value={seg} onChange={setSeg} count={svcCount} /> : null}
         {svcView ? <SvcPane room={room} rooms={rooms} toast={toast} onBots={onSvcBots} onBot={onSvcBot} /> : <>
         <MacConnection remote={remote} macs={macs} mac={mac} off={off} onGuide={onMacGuide} />
-        {!offline ? <LimitStrip data={limits} onRefresh={refreshLimits} busy={limitsBusy} /> : null}
+        {!offline ? <LimitStrip data={limits} /> : null}
         {visibleApprovals.length ? (
           <section className="task-approvals" aria-label={t('mobile.aiHome.approvalsAria', { n: visibleApprovals.length })}>
             {/* 시안(m.agents): 대기 요청이 여럿이어도 띠는 하나. 첫 요청을 열고, 몇 건인지는 아래 줄에 */}
