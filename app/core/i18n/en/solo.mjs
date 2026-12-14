@@ -146,7 +146,6 @@ export default {
     byAgent: 'By agent',
     byFolder: 'By folder',
     newWith: 'New task with {name}',
-    lastUsed: ' · Last used agent',
     pickAgent: 'Select an agent',
     newOther: 'New task with another agent',
     newOtherOnce: 'New task with another agent, just this once',

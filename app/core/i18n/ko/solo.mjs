@@ -143,7 +143,6 @@ export default {
     byAgent: '에이전트별',
     byFolder: '폴더별',
     newWith: '{name}로 새 작업',
-    lastUsed: ' · 마지막에 쓴 에이전트',
     pickAgent: '에이전트 선택',
     newOther: '다른 에이전트로 새 작업',
     newOtherOnce: '이번만 다른 에이전트로 새 작업',

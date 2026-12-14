@@ -94,13 +94,9 @@ export function quickStartFolder(defaultFolder = '', recent = []) {
  * → { dialog: true, note } 새 대화 창을 띄움(note 가 있으면 까닭을 알림) | { start: 'chat'|'terminal', ai } 바로 시작
  * 폴더는 메인에 물어야 해서(기본 폴더가 지워졌을 수 있음) 부른 쪽이 시작 직전에 quickStartFolder 로 정합니다.
  */
+// eslint-disable-next-line no-unused-vars
 export function quickStartPlan(check, filter = '', last = '') {
-  // 거르기가 '전체'면 마지막에 쓴 에이전트로 바로 시작합니다(그 에이전트를 지금 쓸 수 있을 때만. 아니면 고르는 창).
-  if (!filter && last && check) {
-    // '전체'에서는 대화 에이전트만 바로 시작합니다(터미널 에이전트는 어떤 폴더에서 열지 정하는 창을 거침).
-    const { chat } = newSessionChoices(check);
-    if (chat.some((r) => r.id === last && r.ok)) return quickStartPlan(check, last);
-  }
+  // 거르기가 '전체'면 늘 새 작업 창에서 고릅니다(창은 마지막에 쓴 에이전트를 먼저 골라 둠). 플랫폼을 골라 두었을 때만 창 없이 바로 시작해요(2026-12-14 소유자 결정).
   if (!filter) return { dialog: true, note: '' };
   const platform = AGENT_PLATFORMS.find((p) => p.id === filter);
   const label = platform?.label || filter;
